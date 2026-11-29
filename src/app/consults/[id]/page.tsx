@@ -1,7 +1,8 @@
 import { can } from "@/modules/auth/permissions";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
-import { consultFlags, getConsultation, pendingConsent } from "@/modules/customer/service";
+import { consultFlags, getConsultation, pendingConsent, revealPhone } from "@/modules/customer/service";
+import { formatPhone } from "@/modules/messaging/service";
 import { eq } from "drizzle-orm";
 import { customer } from "@/db/schema";
 import { portalOrderView } from "@/modules/partner/service";
@@ -46,8 +47,8 @@ function replyDraft(c: { customer: { name: string }; damageParts: string | null;
     .join("\n");
 }
 
-export default async function ConsultDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
-  const [{ id }, { error, notice }] = await Promise.all([params, searchParams]);
+export default async function ConsultDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string; show?: string }> }) {
+  const [{ id }, { error, notice, show }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
   const c = await getConsultation(db, id);
@@ -61,6 +62,9 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
   const v = c.vehicle;
   const resv = c.reservedAt ? seoulParts(c.reservedAt) : null;
   const ro = (await repairsOfConsults(db, [c.id])).get(c.id);
+  // 전체 번호는 누를 때만, 본 기록이 남는다(설계서 9.2). 고객 화면과 같은 권한(대표·공장장·상담원)
+  const canPhone = can(user, "customer.write");
+  const full = show === "phone" && canPhone && c.customer.hasPhone ? await revealPhone(db, user.id, c.customer.id) : null;
 
   return (
     <div>
@@ -115,7 +119,22 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
                 <Link href={`/customers/${c.customer.id}`} className="font-medium text-[var(--accent)] hover:underline">
                   {c.customer.name}
                 </Link>{" "}
-                <span className="text-[var(--muted)]">{c.customer.phone ?? "연락처 없음"}</span>
+                {full ? (
+                  <>
+                    <b className="tabular-nums">{formatPhone(full)}</b>{" "}
+                    <a href={`tel:${full.replace(/\D/g, "")}`} className="text-xs text-[var(--accent)] hover:underline">
+                      전화 걸기
+                    </a>
+                  </>
+                ) : (
+                  <span className="text-[var(--muted)]">{c.customer.phone ?? "연락처 없음"}</span>
+                )}
+                {c.customer.hasPhone && !full && canPhone && (
+                  <form method="get" className="inline">
+                    <input type="hidden" name="show" value="phone" />{" "}
+                    <button className="text-xs text-[var(--accent)] hover:underline">전체 번호 보기(기록 남음)</button>
+                  </form>
+                )}
               </Row>
               <Row k="개인정보 동의">
                 {c.consent.required ? <Badge tone="ok">필수 동의</Badge> : pending ? <Badge tone="warn">링크 동의 대기 · {fmtTime(pending.expiresAt)}까지</Badge> : <Badge tone="danger">필수 동의 없음</Badge>} {c.consent.marketing && <Badge>광고 문자 동의</Badge>} {c.consent.photo && <Badge>사진 홍보 동의</Badge>}
