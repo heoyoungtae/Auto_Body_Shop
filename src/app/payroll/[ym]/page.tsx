@@ -12,7 +12,7 @@ import { AssistForm } from "../../_assist";
 import { CheckGroup, DateField, SelectField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
-import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
+import { Badge, buttonClass, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { payrollAction } from "../actions";
 import { EmployerLines, SlipLines } from "../_lines";
 
@@ -69,9 +69,16 @@ export default async function PayrollRunPage({
         help="payroll.run"
         sub={`${r.docNo} · ${slips.length}명 · 지급 총액 ${won(r.totalGross)} · 공제 ${won(r.totalDeduct)} · 실지급 ${won(r.totalNet)} · 회사 부담 ${won(employerSum)}(인건비 합계 ${won(r.totalGross + employerSum)}) · ${r.status === "paid" ? `${r.payDate} 지급` : `지급일 ${r.payDate}`}`}
         actions={
-          <Link href="/payroll" className="text-sm text-[var(--accent)]">
-            ← 급여대장
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {slips.length > 0 && (
+              <Link href={`/payroll/${ym}/slips`} className={buttonClass("secondary")}>
+                명세서 전체 인쇄·PDF
+              </Link>
+            )}
+            <Link href="/payroll" className="text-sm text-[var(--accent)]">
+              ← 급여대장
+            </Link>
+          </div>
         }
       >
         {ym} 급여대장{" "}
