@@ -463,3 +463,20 @@ main pre {
 main > section + section {
   margin-top: 1rem;
 }
+
+/* 임금명세서 인쇄·PDF: 어두운 화면에서 인쇄해도 흰 종이에 검은 글씨, 한 장이 쪽 사이에서 잘리지 않게 */
+@media print {
+  .slip-sheet {
+    --fg: #000;
+    --muted: #444;
+    --line: #999;
+    --surface-2: transparent;
+    color: #000;
+  }
+  .slip-sheet tr {
+    break-inside: avoid;
+  }
+  .slip-page + .slip-page {
+    break-before: page;
+  }
+}

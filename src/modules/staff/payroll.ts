@@ -771,6 +771,26 @@ export async function getSlip(
   return { s, r, d: readSlip(s.dataEnc) };
 }
 
+/** 임금명세서에 적을 근로자 특정 정보(시행령 제27조의2 1호: 성명·생년월일·사원번호 등). 근로자 명부에서 읽는다 */
+export async function slipPeople(db: Db, userIds: string[]) {
+  const out = new Map<string, { birth: string; job: string; hiredOn: string }>();
+  if (!userIds.length) return out;
+  const rows = await db
+    .select({ id: staffProfile.userId, birthEnc: staffProfile.birthEnc, job: staffProfile.job, hiredOn: staffProfile.hiredOn })
+    .from(staffProfile)
+    .where(inArray(staffProfile.userId, userIds));
+  for (const r of rows) {
+    let birth = "";
+    try {
+      birth = r.birthEnc ? decrypt(r.birthEnc) : "";
+    } catch {
+      /* 깨진 값은 비움 */
+    }
+    out.set(r.id, { birth, job: r.job ?? "", hiredOn: r.hiredOn ?? "" });
+  }
+  return out;
+}
+
 export async function mySlips(db: Db, actor: Actor) {
   const rows = await db
     .select({ s: payslip, ym: payrollRun.ym, payDate: payrollRun.payDate })
