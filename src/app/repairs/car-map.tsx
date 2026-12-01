@@ -126,6 +126,12 @@ export function CarMap({
       </div>
       <svg viewBox={vb} className="car-map block h-auto w-full select-none" role="img" aria-label={label}>
         <defs>
+          {/* 선화 색 바꾸기: 아이폰 사파리는 SVG 요소에 CSS filter(invert 등)를 적용하지 않아 어두운 화면에서 검은 선이 사라졌다.
+              SVG 필터(flood + SourceAlpha)는 모든 브라우저에서 되므로 선 색을 --car-ink 로 칠한다. */}
+          <filter id={`${uid}-ink`} colorInterpolationFilters="sRGB">
+            <feFlood className="cm-ink" />
+            <feComposite in2="SourceAlpha" operator="in" />
+          </filter>
           {VIEW_DEFS.map((v) => (
             <clipPath key={v.view} id={`${uid}-sil-${v.view}`}>
               <path d={v.silhouette} />
@@ -203,7 +209,7 @@ export function CarMap({
                   })}
                 </g>
                 {/* 실제 차 선화: 누르기는 아래 부위로 통과 */}
-                <image href={v.art.img} x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} preserveAspectRatio="none" className="cm-art" aria-hidden="true" />
+                <image href={v.art.img} x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} preserveAspectRatio="none" className="cm-art" filter={`url(#${uid}-ink)`} aria-hidden="true" />
                 {/* 고르는 중인 부위의 3×3 칸 선 */}
                 {sel && (
                   <g pointerEvents="none" clipPath={sel.clip === false ? undefined : `url(#${uid}-sil-${v.view})`}>
