@@ -72,11 +72,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 {/* 직원은 사이드 메뉴, 손님(내 차 수첩)은 내 차 수첩 옆 메뉴 */}
                 {user ? <MenuButton /> : <MyMenu />}
                 <HomeLink staff={!!user} className="flex min-w-0 shrink items-center" title={APP_NAME}>
-                  {/* 가로 로고(대표 지시 2026-11-21). 어두운 화면이면 어두운 화면용 로고 */}
-                  <picture className="block shrink-0">
+                  {/* 가로 로고(대표 지시 2026-11-21). 어두운 화면이면 어두운 화면용 로고.
+                      좁은 휴대폰에서는 남는 폭만큼만 줄어들어 오른쪽 알림·도움말·계정 단추와 겹치지 않는다(2026-12-01) */}
+                  <picture className="block min-w-0">
                     <source media="(prefers-color-scheme: dark)" srcSet={brandUrl(brand, "logo-dark")} />
                     {/* eslint-disable-next-line @next/next/no-img-element -- 설정에서 올린 그림을 그대로 쓴다 */}
-                    <img src={brandUrl(brand, "logo-light")} alt={APP_NAME} width={logoW} height={logoH} className="h-8 w-auto max-w-[45vw] object-contain object-left sm:h-10 sm:max-w-none" />
+                    <img src={brandUrl(brand, "logo-light")} alt={APP_NAME} width={logoW} height={logoH} className="h-8 w-auto max-w-full object-contain object-left sm:h-10" />
                   </picture>
                 </HomeLink>
                 {user && (user.branches?.length ?? 0) > 1 && (
@@ -85,11 +86,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   </Suspense>
                 )}
                 {user && (
-                  <div className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-sm">
+                  <div className="ml-auto flex shrink-0 items-center gap-0.5 whitespace-nowrap text-sm sm:gap-1">
                     <Link href="/notifications" className="relative inline-flex size-11 items-center justify-center rounded-md hover:bg-[var(--surface-2)]" aria-label={`알림 ${unread}건`} title="알림">
                       <Icon d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                       {unread > 0 && (
-                        <span className="absolute top-1 right-1 min-w-5 rounded-full bg-[var(--danger)] px-1 text-center text-xs leading-5 font-semibold text-white">{unread > 99 ? "99+" : unread}</span>
+                        <span className="pointer-events-none absolute top-0.5 right-0.5 min-w-5 rounded-full bg-[var(--danger)] px-1 text-center text-[11px] leading-5 font-semibold tabular-nums text-white ring-2 ring-[var(--surface)]">{unread > 99 ? "99+" : unread}</span>
                       )}
                     </Link>
                     <Link href="/help" className="inline-flex size-11 items-center justify-center rounded-md hover:bg-[var(--surface-2)]" aria-label="도움말 센터" title="도움말 센터">
@@ -97,7 +98,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     </Link>
                     {/* 이름·역할·내 계정·로그아웃은 한 메뉴로 */}
                     <details className="relative">
-                      <summary className="flex h-11 list-none items-center gap-2 rounded-md px-2 hover:bg-[var(--surface-2)] [&::-webkit-details-marker]:hidden" aria-label="내 계정 메뉴">
+                      <summary className="flex h-11 min-w-11 list-none items-center justify-center gap-2 rounded-md px-1.5 sm:px-2 hover:bg-[var(--surface-2)] [&::-webkit-details-marker]:hidden" aria-label="내 계정 메뉴">
                         <span aria-hidden className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--accent-soft)] font-semibold text-[var(--accent)]">
                           {user.name.slice(0, 1)}
                         </span>
