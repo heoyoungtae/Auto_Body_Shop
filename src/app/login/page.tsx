@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const brand = await loadBrand(await getDb());
   const [lw, lh] = brandSize(brand, "logo-light");
   return (
-    <div className="mx-auto max-w-sm">
+    <div data-login-page className="mx-auto max-w-sm">
       {/* 가로형 공식 로고: 밝은 화면용·어두운 화면용 두 장 */}
       <picture className="mb-5 block">
         <source media="(prefers-color-scheme: dark)" srcSet={brandUrl(brand, "logo-dark")} />
