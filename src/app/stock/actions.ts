@@ -7,6 +7,7 @@ import { getDb } from "@/db/runtime";
 import { createSupplier } from "@/modules/purchase/supplier";
 import { addItemDoc, discardLot, orderLowStock, recordCount, resumeItem, retireItemDoc, saveItem, setTrackMode, stopItem, useStock, type ItemInput } from "@/modules/purchase/stock";
 import { UserError } from "@/modules/platform/errors";
+import { autoLinkOpenOrders, linkPastLines, removeFit, saveFit } from "@/modules/purchase/car-part";
 import { commitQuote, discardQuote, readQuote, setQuoteSupplier, type CommitRow } from "@/modules/purchase/quote-import";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
@@ -38,6 +39,9 @@ function itemInput(form: FormData): ItemInput {
     trackMode: s("trackMode") || undefined,
     buyUnit: s("buyUnit"),
     buyQty: s("buyUnit") && s("buyQty") ? num(s("buyQty")) : null,
+    partNo: s("partNo"),
+    source: s("source"),
+    fitScope: s("fitScope"),
   };
 }
 
@@ -75,6 +79,13 @@ export async function stockAction(form: FormData) {
       } else if (intent === "stop") {
         const r = await stopItem(db, user, id, { reason: s("stopReason"), note: s("stopNote"), replacedById: s("replacedById") });
         msg = r === "stopped" ? "사용 중지했습니다. 재고 목록의 '사용 중지'에서 볼 수 있습니다" : "소진 후 중지로 바꿨습니다. 새 발주는 막고, 남은 것을 다 쓰면 저절로 사용 중지됩니다";
+      } else if (intent === "fit-add") {
+        const n = (k: string) => (s(k) ? num(s(k)) || null : null);
+        await saveFit(db, user, id, { maker: s("fitMaker"), model: s("fitModel"), generation: s("fitGeneration"), yearFrom: n("fitYearFrom"), yearTo: n("fitYearTo"), position: s("fitPosition") });
+        msg = "맞는 차종을 더했습니다";
+      } else if (intent === "fit-remove") {
+        await removeFit(db, user, s("fitId"));
+        msg = "맞는 차종을 뺐습니다";
       } else if (intent === "resume") {
         await resumeItem(db, user, id);
         msg = "다시 쓰는 품목으로 되돌렸습니다";
@@ -221,4 +232,24 @@ export async function discardQuoteAction(form: FormData) {
     redirect(errorUrl(`/stock/import/${id}`, userMessage(e)));
   }
   redirect(noticeUrl("/stock/import", "견적서를 버렸습니다"));
+}
+
+/** 품목 연결 정리(/stock/link) */
+export async function linkAction(form: FormData) {
+  const user = await requireUser();
+  const s = str(form);
+  let msg = "";
+  try {
+    const db = await getDb();
+    if (s("intent") === "open") {
+      const r = await autoLinkOpenOrders(db, user);
+      msg = `발주서 ${r.orders}장에서 ${r.linked}줄을 이었습니다${r.created ? `(새로 간편 등록 ${r.created}개)` : ""}${r.left ? `. ${r.left}줄은 맞는 품목이 없어 발주서에서 고르세요` : ""}`;
+    } else {
+      const r = await linkPastLines(db, user, form.getAll("lineId").map(String), s("itemId") || null);
+      msg = `${r.lines}줄을 품목에 이었습니다${r.prices ? `. 매입 단가 ${r.prices}건을 단가 이력에 남겼습니다` : ""}`;
+    }
+  } catch (e) {
+    redirect(errorUrl("/stock/link", userMessage(e)));
+  }
+  redirect(noticeUrl("/stock/link", msg));
 }

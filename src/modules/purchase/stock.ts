@@ -1,5 +1,5 @@
 // 재고와 보관(STD-07 7절): 품목·안전 재고, 입고(발주 검수에서), 사용 기록(선입선출), 유효기간 알림·폐기, 실사
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { alias } from "drizzle-orm/pg-core";
 import { avgUnit, baseUnitWon, postMove } from "./cost";
@@ -18,6 +18,7 @@ import { createOrder } from "./order";
 import { branchStock } from "./transfer";
 import { actorBranch } from "@/modules/platform/docno";
 import { recordPrice, type PriceInput } from "./price";
+import { isFitScope, isPartSource } from "./car-part";
 import { belowSafety, COUNT_KINDS, countDiff, docExpiry, EXPIRY_ALERT_DAYS, fifoTake, isItemDocKind, isPackUnit, isStockKind, isStopReason, isVatMode, isTrackMode, recommendTrack, TRACK_MODES, type TrackMode, ITEM_DOC_KINDS, KIND_EXP_CATEGORY, splitVat, STOP_REASONS, suggestOrderQty, suggestBuyQty, type CountKind, type StockKind, type VatMode } from "./rules";
 
 export class StockError extends UserError {}
@@ -56,6 +57,10 @@ export type ItemInput = {
   /** 묶음 구매: 사는 단위(박스)와 입수(1박스 = ?개). 입수가 1 이하·비면 묶음 아님 */
   buyUnit?: string;
   buyQty?: number | null;
+  /** 부품: 부품번호·부품 구분(법정 부품 코드)·적용 범위(전용·공용·범용). 부품이 아니면 비움 */
+  partNo?: string;
+  source?: string;
+  fitScope?: string;
   /** 단가가 어디서 왔는지(견적서 일괄 등록이면 견적서 정보). 없으면 직접 입력 */
   price?: Omit<PriceInput, "itemId" | "supplierId" | "unitWon" | "vatMode" | "by" | "at" | "before">;
 };
@@ -98,7 +103,15 @@ export async function saveItem(db: Db, actor: Actor, id: string | null, input: I
   }
   if (trackMode === "none" && (input.expiryTracked || input.kind === "paint")) throw new StockError("도료·유효기간 관리 품목은 '관리 안 함'으로 둘 수 없습니다");
   if (trackMode === "none" && (input.openingQty ?? 0) > 0) throw new StockError("'관리 안 함' 품목은 수량을 세지 않습니다. 지금 수량을 비우거나 관리 방식을 바꾸세요");
+  if (input.source && !isPartSource(input.source)) throw new StockError("부품 구분(법정 부품 코드)을 골라 주세요");
+  if (input.fitScope && !isFitScope(input.fitScope)) throw new StockError("적용 범위를 골라 주세요");
+  if (input.kind === "car_part" && !input.source) throw new StockError("차량 부품은 부품 구분(A 신품·B 재제조품·C 중고품·D 인증대체부품·F 수입부품)을 골라 주세요");
   const v = {
+    partNo: clean(input.partNo),
+    source: input.source || null,
+    fitScope: input.fitScope || (input.kind === "car_part" ? "dedicated" : null),
+    // 공장장·대표가 품목 화면에서 저장하면 간편 등록 '보완 필요'가 풀린다
+    needsReview: false,
     trackMode,
     buyUnit: buyUnit || null,
     buyQty,
@@ -343,7 +356,7 @@ export async function orderLowStock(db: Db, actor: Actor, itemIds: string[], now
   return ids;
 }
 
-export type StockFilter = "all" | "low" | "expiry" | "paint" | "consumable" | "part" | "stopped" | "docs";
+export type StockFilter = "all" | "low" | "expiry" | "paint" | "consumable" | "part" | "car_part" | "review" | "stopped" | "docs";
 
 export async function listStock(db: Db, filter: StockFilter = "all", now = new Date()) {
   const today = seoulDate(now);
@@ -381,7 +394,7 @@ export async function listStock(db: Db, filter: StockFilter = "all", now = new D
     };
   });
   return rows.filter((r) =>
-    filter === "all" || filter === "stopped" ? true : filter === "low" ? r.low : filter === "expiry" ? r.expired.length || r.expiring.length : filter === "docs" ? !!r.docState : r.kind === filter,
+    filter === "all" || filter === "stopped" ? true : filter === "low" ? r.low : filter === "expiry" ? r.expired.length || r.expiring.length : filter === "docs" ? !!r.docState : filter === "review" ? r.needsReview : r.kind === filter,
   );
 }
 
@@ -531,6 +544,12 @@ export async function stockTodos(db: Db, actor: Actor, today: string, now = new 
   if (!rows.length) return out;
   const low = rows.filter((r) => r.low);
   if (low.length) out.push({ key: "stock-low", when: "today", what: `안전 재고 미달 ${low.length}개 품목`, detail: low.slice(0, 4).map((r) => `${r.name} ${r.qty}/${r.safetyQty}${r.unit}`).join(", "), href: "/stock?f=low", action: "발주 요청 만들기" });
+  // 간편 등록(견적·자동 발주)으로 생긴 품목: 거래처·매입가·부품 구분을 채운다
+  const review = rows.filter((r) => r.needsReview);
+  if (review.length) out.push({ key: "stock-review", when: "soon", what: `간편 등록 품목 보완 ${review.length}개`, detail: review.slice(0, 4).map((r) => r.name).join(", "), href: "/stock?f=review", action: "거래처·매입가 채우기" });
+  // 새 버전 전에 품목 없이 생긴 발주 줄(원칙: 등록되지 않은 부품은 쓰지 않는다)
+  const [nl] = await db.select({ n: sql<number>`count(*)::int` }).from(purchaseLine).innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId)).where(and(isNull(purchaseLine.stockItemId), ne(purchaseOrder.status, "cancelled")));
+  if (nl?.n) out.push({ key: "stock-unlinked", when: "soon", what: `품목에 연결되지 않은 발주 줄 ${nl.n}개`, detail: "새 버전 전에 생긴 줄입니다", href: "/stock/link", action: "품목 연결 정리" });
   const docDue = rows.filter((r) => r.docState);
   if (docDue.length) out.push({ key: "stock-docs", when: docDue.some((r) => r.docState === "expired") ? "late" : "soon", what: `성적서·인증서 기한 ${docDue.length}개 품목`, detail: docDue.slice(0, 4).map((r) => `${r.name}${r.docState === "expired" ? "(지남)" : ""}`).join(", "), href: "/stock?f=docs", action: "새 판 받아 올리기" });
   const expired = rows.filter((r) => r.expired.length);

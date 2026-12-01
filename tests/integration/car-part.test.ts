@@ -1,0 +1,126 @@
+// 등록되지 않은 부품은 쓰지 않는다(대표 2026-12-01): 자동 발주 품목 연결·간편 등록·거래처별 발주서·입고 즉시 수리 건 사용·지난 줄 정리
+import { beforeEach, describe, expect, it } from "vitest";
+import { and, eq, isNull } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import * as schema from "@/db/schema";
+import { myTodos } from "@/modules/dashboard/todo";
+import { judgeScope, linkPastLines, normPartNo, quickPart, SOURCE_PART_CODE, unlinkedPast } from "@/modules/purchase/car-part";
+import { approveOrder, createOrder, getOrder, receiveOrder, saveOrderHeader, sendOrder, submitOrder } from "@/modules/purchase/order";
+import { createSupplier, decideSupplier, evaluateInitial } from "@/modules/purchase/supplier";
+import { getItem, saveItem } from "@/modules/purchase/stock";
+import { seedShop, testDb } from "./db";
+import { approvedRepair } from "./flow";
+
+let db: Db;
+let ids: Awaited<ReturnType<typeof seedShop>>;
+beforeEach(async () => {
+  db = await testDb();
+  ids = await seedShop(db);
+});
+const now = new Date("2026-12-01T01:00:00Z");
+const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
+const manager = () => ({ id: ids.manager, roles: ["plant_manager" as const] });
+const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
+const GOOD = { quality: 25, delivery: 20, price: 15, docs: 15, safety: 8 };
+
+async function registered(name: string) {
+  const id = await createSupplier(db, manager(), { name, bizNo: "", kinds: ["parts"], items: "", contactName: "", phone: "", email: "", leadDays: 2, returnTerms: "", docs: ["biz", "price"], note: "" }, now);
+  await evaluateInitial(db, manager(), id, { scores: GOOD, note: "" }, now);
+  await decideSupplier(db, owner(), id, true, "", now);
+  return id;
+}
+
+describe("차량 부품 규칙", () => {
+  it("적용 범위 판별·부품번호 비교·법정 부품 코드", () => {
+    expect(judgeScope([])).toBe("universal");
+    expect(judgeScope([{ model: "아반떼", generation: "CN7" }])).toBe("dedicated");
+    expect(judgeScope([{ model: "아반떼", generation: "CN7" }, { model: "K3", generation: "BD" }])).toBe("shared");
+    expect(judgeScope([{ model: "아반떼" }], "universal")).toBe("universal");
+    expect(normPartNo("86511-aa 000")).toBe("86511AA000");
+    expect(SOURCE_PART_CODE.vendor).toBe("A");
+    expect(SOURCE_PART_CODE.cert).toBe("D");
+  });
+});
+
+describe("자동 발주는 등록 품목과 연결", () => {
+  it("견적 승인 → 부품 줄마다 간편 등록 품목(차종·보완 필요) → 입고 즉시 그 수리 건 사용 → 단가 이력", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const [po] = await db.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.repairOrderId, roId));
+    let g = await getOrder(db, po.id);
+    expect(g.lines.length).toBeGreaterThan(0);
+    expect(g.lines.every((l) => l.stockItemId)).toBe(true);
+    const it = (await getItem(db, g.lines[0].stockItemId!)).i;
+    expect(it.kind).toBe("car_part");
+    expect(it.needsReview).toBe(true);
+    expect(it.source).toBe("cert");
+    expect(it.fitScope).toBe("dedicated");
+    const fits = await db.select().from(schema.stockItemFit).where(eq(schema.stockItemFit.itemId, it.id));
+    expect(fits[0]).toMatchObject({ model: "아반떼", yearFrom: 2021, yearTo: 2021, position: "앞범퍼" });
+    // 견적 줄에도 품목이 적힌다
+    const [el] = await db.select().from(schema.estimateLine).where(eq(schema.estimateLine.id, g.lines[0].estimateLineId!));
+    expect(el.stockItemId).toBe(it.id);
+    // 보완 필요 할 일
+    expect((await myTodos(db, manager(), now)).some((t) => t.key === "stock-review")).toBe(true);
+
+    const sup = await registered("대한부품");
+    await saveOrderHeader(db, manager(), po.id, { supplierId: sup, dueOn: "2026-12-03", note: "" }, now);
+    await submitOrder(db, manager(), po.id, false, now);
+    await approveOrder(db, owner(), po.id, true, "", now);
+    await sendOrder(db, manager(), po.id, { via: "phone", replyDueOn: "2026-12-03" }, now);
+    g = await getOrder(db, po.id);
+    await receiveOrder(db, tech(), po.id, { lines: g.lines.map((l) => ({ lineId: l.id, ok: l.qty, bad: 0 })), checks: ["match", "look", "pack"], badNote: "", needNc: false }, now);
+    const after = (await getItem(db, it.id)).i;
+    expect(after.qty).toBe(0);
+    const moves = await db.select().from(schema.stockMove).where(eq(schema.stockMove.itemId, it.id));
+    expect(moves.map((m) => m.reason).sort()).toEqual(["receive", "use"]);
+    expect(moves.find((m) => m.reason === "use")!.repairOrderId).toBe(roId);
+    const hist = await db.select().from(schema.priceHistory).where(eq(schema.priceHistory.itemId, it.id));
+    expect(hist.some((h) => h.supplierId === sup)).toBe(true);
+  });
+
+  it("거래처가 있는 품목은 거래처별 발주서로 나뉘고 업체 단가가 미리 채워진다", async () => {
+    const sup = await registered("대한부품");
+    // 견적 전에 이 차의 앞범퍼를 거래처·매입가와 함께 간편 등록해 둔다(견적 줄 이름과 같은 이름)
+    const { roId: ro0 } = await approvedRepair(db, ids, now);
+    const [po0] = await db.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.repairOrderId, ro0));
+    const l0 = (await getOrder(db, po0.id)).lines[0];
+    const it0 = (await getItem(db, l0.stockItemId!)).i;
+    await saveItem(db, manager(), it0.id, { name: it0.name, kind: "car_part", spec: "", unit: "개", location: "", safetyQty: 0, unitWon: 165_000, vatMode: "included", expiryTracked: false, supplierId: sup, source: "cert", fitScope: "" }, now);
+    expect((await getItem(db, it0.id)).i).toMatchObject({ needsReview: false, unitWon: 150_000 });
+    // 다른 수리 건(같은 차) 견적 승인: 이 품목은 대한부품 발주서로, 단가는 업체 단가표(공급가 150,000)
+    await db.update(schema.vehicle).set({ plateNo: "99나9999" });
+    const { roId } = await approvedRepair(db, ids, new Date("2026-12-02T01:00:00Z"));
+    const pos = await db.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.repairOrderId, roId));
+    const withSup = pos.find((p) => p.supplierId === sup)!;
+    expect(withSup).toBeTruthy();
+    const lines = (await getOrder(db, withSup.id)).lines;
+    expect(lines.every((l) => l.stockItemId === it0.id && l.unitWon === 150_000)).toBe(true);
+  });
+});
+
+describe("품목 없는 줄 막기·정리", () => {
+  it("재고 발주의 품목 없는 줄은 승인 요청을 막고, 지난 줄은 정리 화면에서 잇는다", async () => {
+    const sup = await registered("한빛");
+    const poId = await createOrder(db, manager(), { kind: "stock", supplierId: sup, dueOn: "2026-12-03", lines: [{ name: "마스킹 테이프 48mm", qty: 2, unitWon: 3000 }] }, now);
+    await expect(submitOrder(db, manager(), poId, false, now)).rejects.toThrow(/등록 품목에 연결되지/);
+    // 지난 기록(보낸 발주서)처럼 만들어 정리한다
+    await db.update(schema.purchaseOrder).set({ status: "received", receivedAt: now }).where(eq(schema.purchaseOrder.id, poId));
+    await db.update(schema.purchaseLine).set({ receivedQty: 2 }).where(eq(schema.purchaseLine.orderId, poId));
+    const groups = await unlinkedPast(db);
+    expect(groups).toHaveLength(1);
+    const item = await saveItem(db, manager(), null, { name: "마스킹 테이프 48mm", kind: "consumable", spec: "", unit: "롤", location: "", safetyQty: 0, unitWon: 2800, expiryTracked: false, supplierId: sup, trackMode: "qty" }, now);
+    const r = await linkPastLines(db, manager(), groups[0].rows.map((x) => x.l.id), item, now);
+    expect(r).toMatchObject({ lines: 1, prices: 1 });
+    expect(await db.select().from(schema.purchaseLine).where(isNull(schema.purchaseLine.stockItemId))).toHaveLength(0);
+    const [h] = await db.select().from(schema.priceHistory).where(and(eq(schema.priceHistory.itemId, item), eq(schema.priceHistory.source, "backfill")));
+    expect(h.afterWon).toBe(3000);
+  });
+
+  it("간편 등록: 같은 부품번호면 새로 만들지 않고 차종을 더해 공용으로", async () => {
+    const a = await quickPart(db, ids.manager, { name: "앞범퍼 커버", partNo: "86511-AA000", partCode: "A", car: { maker: "현대", model: "아반떼", generation: "CN7", year: 2021 } }, now);
+    expect(a.created).toBe(true);
+    const b = await quickPart(db, ids.manager, { name: "프론트 범퍼", partNo: "86511AA000", car: { maker: "기아", model: "K3", generation: "BD", year: 2020 } }, now);
+    expect(b).toEqual({ id: a.id, created: false });
+    expect((await getItem(db, a.id)).i).toMatchObject({ fitScope: "shared", source: "maker" });
+  });
+});

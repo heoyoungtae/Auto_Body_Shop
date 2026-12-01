@@ -1,0 +1,380 @@
+// 차량 부품(주문형)과 '등록되지 않은 부품은 쓰지 않는다' 원칙(대표 2026-12-01).
+// 견적 부품 줄·발주 줄은 모두 등록 품목(stock_item)에 연결한다. 없으면 간편 등록(이름만, 차종·위치·부품 코드는 수리 건에서)하고
+// '보완 필요' 표시를 달아 공장장이 나중에 업체·사진 등을 채운다. 품목에는 맞는 차종(stock_item_fit)과 적용 범위(전용·공용·범용)를 둔다.
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, stockItem, stockItemFit, supplier, vehicle } from "@/db/schema";
+import { can } from "@/modules/auth/permissions";
+import type { Role } from "@/modules/auth/roles";
+import { writeAudit } from "@/modules/platform/audit";
+import { UserError } from "@/modules/platform/errors";
+import { partLabel } from "@/modules/repair/body-map";
+import { isPartCode, type PartCode } from "@/modules/repair/estimate-rules";
+import { recordPrice } from "./price";
+import { isVatMode, splitVat, type VatMode } from "./rules";
+
+export class CarPartError extends UserError {}
+type Actor = { id: string; roles: Role[] };
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * 부품 구분은 법정 서식(자동차관리법 시행규칙 별지 제89호의3 견적서·제89호의2 명세서)의 부품 코드 그대로 쓴다(대표 2026-12-01: "용어나 종류는 법정에 정해져 있으면 그에 따른다").
+ * A 신품만 제작사(순정)·부품업체(OEM·애프터마켓)로 한 번 더 나눠 둔다(법정 코드는 둘 다 A). 화면 이름도 법정 용어 그대로
+ */
+export const PART_SOURCES = { maker: "A 신품 – 제작사(순정)", vendor: "A 신품 – 부품업체(OEM·애프터마켓)", reman: "B 재제조품", used: "C 중고품(재생품 포함)", cert: "D 인증대체부품", import: "F 수입부품" } as const;
+export type PartSource = keyof typeof PART_SOURCES;
+export const isPartSource = (s: string): s is PartSource => s in PART_SOURCES;
+export const SOURCE_PART_CODE: Record<PartSource, PartCode> = { maker: "A", vendor: "A", reman: "B", used: "C", cert: "D", import: "F" };
+/** 부품 코드만 알 때의 구분 기본값(간편 등록) */
+export const PART_CODE_SOURCE: Record<PartCode, PartSource> = { A: "maker", B: "reman", C: "used", D: "cert", F: "import" };
+
+/** 적용 범위 */
+export const FIT_SCOPES = { dedicated: "전용", shared: "공용", universal: "범용" } as const;
+export type FitScope = keyof typeof FIT_SCOPES;
+export const isFitScope = (s: string): s is FitScope => s in FIT_SCOPES;
+export const FIT_SCOPE_HINT: Record<FitScope, string> = {
+  dedicated: "한 차종·한 세대에만 맞는 부품(예: 아반떼 CN7 앞범퍼)",
+  shared: "여러 차종·세대에 같이 맞는 부품(같은 순정 번호를 쓰는 형제 차종)",
+  universal: "차종과 상관없는 규격품(클립·볼트·전구·와이퍼·테이프 등)",
+};
+
+type FitKey = { maker?: string | null; model?: string | null; generation?: string | null };
+/**
+ * 맞는 차종 줄로 적용 범위를 판별한다. 줄이 없으면 범용, 모델·세대가 하나면 전용, 둘 이상이면 공용.
+ * 사람이 범용으로 정한 품목(manual)은 줄이 있어도 범용으로 둔다
+ */
+export function judgeScope(fits: FitKey[], manual?: string | null): FitScope {
+  if (manual === "universal") return "universal";
+  if (!fits.length) return "universal";
+  const keys = new Set(fits.map((f) => `${f.maker ?? ""}|${f.model ?? ""}|${f.generation ?? ""}`));
+  return keys.size > 1 ? "shared" : "dedicated";
+}
+
+/** 부품번호 비교용: 영문 대문자·숫자만(86511-AA000 = 86511AA000) */
+export const normPartNo = (s: string | null | undefined) => (s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+const normName = (s: string) => s.trim().replace(/\s+/g, " ");
+
+export type CarInfo = { maker: string | null; model: string | null; generation: string | null; year: number | null };
+/** 차종 이름(아반떼 CN7 2021) */
+export const carLabel = (c: Partial<CarInfo>) => [c.model || c.maker, c.generation, c.year ? String(c.year) : null].filter(Boolean).join(" ");
+
+/** 맞는 차종 한 줄이 이 차에 맞는가(비운 칸은 모두 맞음) */
+export function fitMatches(f: { maker: string | null; model: string | null; generation: string | null; yearFrom: number | null; yearTo: number | null }, c: CarInfo) {
+  if (f.maker && c.maker && f.maker !== c.maker) return false;
+  if (f.model && f.model !== c.model) return false;
+  if (f.generation && c.generation && f.generation !== c.generation) return false;
+  if (c.year && f.yearFrom && c.year < f.yearFrom) return false;
+  if (c.year && f.yearTo && c.year > f.yearTo) return false;
+  return true;
+}
+
+/** 쓸 수 있는 품목으로: 소진 후 중지·중지 품목이면 대체 품목(있으면) */
+async function usable(db: Db | Tx, id: string): Promise<string | null> {
+  let cur: string | null = id;
+  for (let i = 0; cur && i < 5; i++) {
+    const [it] = await db.select({ id: stockItem.id, active: stockItem.active, windDown: stockItem.windDown, rep: stockItem.replacedById }).from(stockItem).where(eq(stockItem.id, cur));
+    if (!it) return null;
+    if (it.active && !it.windDown) return it.id;
+    cur = it.rep;
+  }
+  return null;
+}
+
+/** 이미 등록된 부품 찾기: 부품번호가 같은 것 → 이름이 같은 부품(차량 부품·상비 부품) */
+export async function findPart(db: Db | Tx, input: { partNo?: string | null; name: string }): Promise<string | null> {
+  const no = normPartNo(input.partNo);
+  if (no.length >= 4) {
+    const rows = await db
+      .select({ id: stockItem.id })
+      .from(stockItem)
+      .where(sql`upper(regexp_replace(coalesce(${stockItem.partNo}, ''), '[^0-9A-Za-z]', '', 'g')) = ${no}`)
+      .orderBy(asc(stockItem.createdAt));
+    for (const r of rows) {
+      const u = await usable(db, r.id);
+      if (u) return u;
+    }
+  }
+  const name = normName(input.name);
+  if (!name) return null;
+  const rows = await db
+    .select({ id: stockItem.id, partNo: stockItem.partNo })
+    .from(stockItem)
+    .where(and(inArray(stockItem.kind, ["car_part", "part"]), sql`regexp_replace(trim(${stockItem.name}), '\\s+', ' ', 'g') = ${name}`))
+    .orderBy(asc(stockItem.createdAt));
+  for (const r of rows) {
+    // 부품번호가 서로 다르면 같은 이름이라도 다른 부품
+    if (no && r.partNo && normPartNo(r.partNo) !== no) continue;
+    const u = await usable(db, r.id);
+    if (u) return u;
+  }
+  return null;
+}
+
+/**
+ * 맞는 차종 더하기. 같은 제조사·모델·세대 줄이 있으면 그대로(연식 범위만 넓힘). 범용 품목은 더하지 않는다.
+ * 줄이 늘면 적용 범위를 다시 판별한다(전용 → 공용)
+ */
+export async function addFit(db: Db | Tx, itemId: string, car: CarInfo, position?: string | null) {
+  if (!car.model && !car.maker) return false;
+  const [it] = await db.select({ kind: stockItem.kind, fitScope: stockItem.fitScope }).from(stockItem).where(eq(stockItem.id, itemId));
+  if (!it || it.kind !== "car_part" || it.fitScope === "universal") return false;
+  const fits = await db.select().from(stockItemFit).where(eq(stockItemFit.itemId, itemId));
+  const same = fits.find((f) => (f.maker ?? null) === car.maker && (f.model ?? null) === car.model && (f.generation ?? null) === car.generation);
+  if (same) {
+    if (car.year && ((same.yearFrom && car.year < same.yearFrom) || (same.yearTo && car.year > same.yearTo))) {
+      await db
+        .update(stockItemFit)
+        .set({ yearFrom: same.yearFrom && car.year < same.yearFrom ? car.year : same.yearFrom, yearTo: same.yearTo && car.year > same.yearTo ? car.year : same.yearTo })
+        .where(eq(stockItemFit.id, same.id));
+    }
+    if (position && !same.position) await db.update(stockItemFit).set({ position }).where(eq(stockItemFit.id, same.id));
+    return false;
+  }
+  await db.insert(stockItemFit).values({ itemId, maker: car.maker, model: car.model, generation: car.generation, yearFrom: car.year, yearTo: car.year, position: position ?? null });
+  await db.update(stockItem).set({ fitScope: judgeScope([...fits, car]) }).where(eq(stockItem.id, itemId));
+  return true;
+}
+
+/**
+ * 간편 등록 입력. 견적 화면에서는 거래처·매입가·부가세 방식을 꼭 받는다(대표 2026-12-01: 자동 발주서에 업체·단가가 들어가야 하므로).
+ * unitWon 은 vatMode 대로 적은 값. 자동 발주처럼 거래처를 모르는 경로는 비워 두고 '보완 필요'로 남긴다
+ */
+export type QuickPartInput = { name: string; partNo?: string | null; partCode?: string | null; source?: string | null; unitWon?: number; vatMode?: string | null; supplierId?: string | null; car?: CarInfo | null; position?: string | null; universal?: boolean };
+
+/**
+ * 간편 등록: 이름만 있으면 차량 부품(주문형) 품목을 만든다. 부품번호가 같은 품목이 있으면 새로 만들지 않고 그 품목에 차종을 더한다.
+ * 부품 구분은 부품 코드에서(없으면 A 신품 제작사), 적용 범위는 차가 있으면 전용·없거나 범용 체크면 범용. '보완 필요'로 표시한다
+ */
+export async function quickPart(db: Db | Tx, actorId: string | null, input: QuickPartInput, now = new Date()): Promise<{ id: string; created: boolean }> {
+  const name = normName(input.name);
+  if (!name) throw new CarPartError("부품 이름을 적어 주세요");
+  const found = await findPart(db, { partNo: input.partNo, name });
+  if (found) {
+    if (input.car && !input.universal) await addFit(db, found, input.car, input.position);
+    return { id: found, created: false };
+  }
+  const code = input.partCode && isPartCode(input.partCode) ? input.partCode : null;
+  const source: PartSource = input.source && isPartSource(input.source) ? input.source : code ? PART_CODE_SOURCE[code] : "maker";
+  const vatMode: VatMode = input.vatMode && isVatMode(input.vatMode) ? input.vatMode : "excluded";
+  const supply = splitVat(Math.max(0, Math.round(input.unitWon ?? 0)), vatMode).supply;
+  if (input.supplierId) {
+    const [sp] = await db.select({ status: supplier.status, name: supplier.name }).from(supplier).where(eq(supplier.id, input.supplierId));
+    if (!sp) throw new CarPartError("거래처를 찾을 수 없습니다");
+    if (sp.status === "stopped" || sp.status === "rejected") throw new CarPartError(`${sp.name}은(는) 거래하지 않는 업체입니다. 다른 거래처를 고르세요`);
+  }
+  const scope: FitScope = input.universal || !input.car || (!input.car.model && !input.car.maker) ? "universal" : "dedicated";
+  const [it] = await db
+    .insert(stockItem)
+    .values({
+      name,
+      kind: "car_part",
+      unit: "개",
+      trackMode: "qty",
+      partNo: input.partNo?.trim() || null,
+      source,
+      fitScope: scope,
+      needsReview: true,
+      unitWon: supply,
+      vatMode,
+      supplierId: input.supplierId || null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning({ id: stockItem.id });
+  if (scope === "dedicated" && input.car) await db.insert(stockItemFit).values({ itemId: it.id, maker: input.car.maker, model: input.car.model, generation: input.car.generation, yearFrom: input.car.year, yearTo: input.car.year, position: input.position ?? null });
+  if (supply > 0 && input.supplierId) await recordPrice(db, { itemId: it.id, supplierId: input.supplierId, unitWon: supply, vatMode, source: "manual", by: actorId, at: now });
+  await writeAudit(db, { actorId, action: "stock.quick_part", entityType: "stock_item", entityId: it.id, after: { name, partNo: input.partNo ?? null, car: input.car ? carLabel(input.car) : null, scope } });
+  return { id: it.id, created: true };
+}
+
+/** 수리 건 차량의 차종 */
+export async function carOfRo(db: Db | Tx, roId: string | null): Promise<CarInfo | null> {
+  if (!roId) return null;
+  const [v] = await db
+    .select({ maker: vehicle.maker, model: vehicle.model, generation: vehicle.generation, year: vehicle.year })
+    .from(repairOrder)
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(eq(repairOrder.id, roId));
+  return v ? { maker: v.maker || null, model: v.model || null, generation: v.generation || null, year: v.year ?? null } : null;
+}
+
+/**
+ * 줄 하나의 등록 품목: 견적 줄에 품목이 있으면 그것 → 부품번호·이름이 같은 품목 → make 면 간편 등록(보완 필요).
+ * 찾은 품목에는 이 차종을 맞는 차종으로 더한다
+ */
+export async function resolveItem(
+  db: Db | Tx,
+  actorId: string | null,
+  l: { stockItemId?: string | null; name: string; partNo: string | null; partCode: string | null; unitWon: number },
+  ctx: { car: CarInfo | null; position?: string | null; make: boolean },
+  now = new Date(),
+): Promise<{ id: string | null; created: boolean }> {
+  let id = l.stockItemId ? await usable(db, l.stockItemId) : null;
+  if (!id) id = await findPart(db, { partNo: l.partNo, name: l.name });
+  if (id) {
+    if (ctx.car) await addFit(db, id, ctx.car, ctx.position);
+    return { id, created: false };
+  }
+  if (!ctx.make) return { id: null, created: false };
+  return quickPart(db, actorId, { name: l.name, partNo: l.partNo, partCode: l.partCode, unitWon: l.unitWon, car: ctx.car, position: ctx.position }, now);
+}
+
+/** 견적 줄의 손상 부위 이름(앞범퍼 등) */
+export async function positionsOf(db: Db | Tx, estLineIds: string[]) {
+  if (!estLineIds.length) return new Map<string, { stockItemId: string | null; position: string | null }>();
+  const rows = await db
+    .select({ id: estimateLine.id, stockItemId: estimateLine.stockItemId, part: roDamage.part })
+    .from(estimateLine)
+    .leftJoin(roDamage, eq(roDamage.id, estimateLine.damageId))
+    .where(inArray(estimateLine.id, estLineIds));
+  return new Map(rows.map((r) => [r.id, { stockItemId: r.stockItemId, position: r.part ? partLabel(r.part) : null }]));
+}
+
+/**
+ * 발주서의 품목 없는 줄을 등록 품목에 잇는다(작성 중·승인 대기 발주서만).
+ * 수리 건 발주면 없을 때 간편 등록(보완 필요), 재고 발주(도료·소모품)는 찾기만 한다.
+ * 이은 품목은 견적 줄에도 적어 둔다(다음 차수·작업 지시서에서 같은 품목을 쓰게)
+ */
+export async function linkOrderLines(db: Db | Tx, orderId: string, actorId: string | null, now = new Date()) {
+  const [o] = await db.select().from(purchaseOrder).where(eq(purchaseOrder.id, orderId));
+  if (!o || (o.status !== "draft" && o.status !== "review")) return { linked: 0, created: 0, left: 0 };
+  const lines = await db.select().from(purchaseLine).where(and(eq(purchaseLine.orderId, orderId), isNull(purchaseLine.stockItemId))).orderBy(asc(purchaseLine.seq));
+  if (!lines.length) return { linked: 0, created: 0, left: 0 };
+  const car = o.kind === "repair" ? await carOfRo(db, o.repairOrderId) : null;
+  const est = await positionsOf(db, lines.map((l) => l.estimateLineId).filter((x): x is string => !!x));
+  let linked = 0;
+  let created = 0;
+  for (const l of lines) {
+    const e = l.estimateLineId ? est.get(l.estimateLineId) : undefined;
+    const r = await resolveItem(db, actorId, { ...l, stockItemId: e?.stockItemId }, { car, position: e?.position, make: o.kind === "repair" }, now);
+    if (!r.id) continue;
+    if (r.created) created++;
+    await db.update(purchaseLine).set({ stockItemId: r.id }).where(eq(purchaseLine.id, l.id));
+    if (l.estimateLineId) await db.update(estimateLine).set({ stockItemId: r.id }).where(and(eq(estimateLine.id, l.estimateLineId), isNull(estimateLine.stockItemId)));
+    linked++;
+  }
+  return { linked, created, left: lines.length - linked };
+}
+
+/** 품목이 없는 발주 줄 번호(승인 요청 전 점검) */
+export const unlinkedLines = (lines: { name: string; stockItemId: string | null }[]) => lines.map((l, i) => ({ n: i + 1, name: l.name, ok: !!l.stockItemId })).filter((x) => !x.ok);
+
+// ── 지난 기록 정리(새 버전 전에 품목 없이 생긴 발주 줄) ──
+
+/** 작성 중·승인 대기 발주서를 모두 자동 연결 */
+export async function autoLinkOpenOrders(db: Db, actor: Actor, now = new Date()) {
+  if (!can(actor, "purchase.order")) throw new CarPartError("발주 줄 연결은 공장장·대표가 합니다");
+  const rows = await db
+    .selectDistinct({ id: purchaseOrder.id })
+    .from(purchaseOrder)
+    .innerJoin(purchaseLine, eq(purchaseLine.orderId, purchaseOrder.id))
+    .where(and(inArray(purchaseOrder.status, ["draft", "review"]), isNull(purchaseLine.stockItemId)));
+  const sum = { orders: rows.length, linked: 0, created: 0, left: 0 };
+  for (const r of rows) {
+    const x = await db.transaction((tx) => linkOrderLines(tx, r.id, actor.id, now));
+    sum.linked += x.linked;
+    sum.created += x.created;
+    sum.left += x.left;
+  }
+  await writeAudit(db, { actorId: actor.id, action: "stock.link_open", entityType: "purchase_order", entityId: "-", after: sum });
+  return sum;
+}
+
+/** 이미 보냈거나 입고 끝난 발주서의 품목 없는 줄을 같은 부품(부품번호, 없으면 이름)끼리 묶어서 */
+export async function unlinkedPast(db: Db) {
+  const rows = await db
+    .select({ l: purchaseLine, docNo: purchaseOrder.docNo, status: purchaseOrder.status, kind: purchaseOrder.kind, orderId: purchaseOrder.id, supplierId: purchaseOrder.supplierId, roId: purchaseOrder.repairOrderId, at: purchaseOrder.createdAt })
+    .from(purchaseLine)
+    .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+    .where(and(isNull(purchaseLine.stockItemId), ne(purchaseOrder.status, "cancelled")))
+    .orderBy(asc(purchaseOrder.createdAt), asc(purchaseLine.seq));
+  const groups = new Map<string, { key: string; name: string; partNo: string | null; open: number; rows: typeof rows; suggest: string | null }>();
+  for (const r of rows) {
+    const key = normPartNo(r.l.partNo) || `name:${normName(r.l.name)}`;
+    const g = groups.get(key) ?? { key, name: normName(r.l.name), partNo: r.l.partNo, open: 0, rows: [], suggest: null };
+    g.rows.push(r);
+    if (r.status === "draft" || r.status === "review") g.open++;
+    groups.set(key, g);
+  }
+  for (const g of groups.values()) g.suggest = await findPart(db, { partNo: g.partNo, name: g.name });
+  return [...groups.values()];
+}
+
+/**
+ * 지난 발주 줄 묶음을 품목에 잇는다. itemId 가 없으면 간편 등록으로 새로 만든다(첫 줄의 수리 건 차종).
+ * 금액·외상매입금·재고 수량은 바꾸지 않고, 입고된 줄은 그 매입 단가를 업체 단가표·단가 이력에 '지난 기록 정리'로 남긴다
+ */
+export async function linkPastLines(db: Db, actor: Actor, lineIds: string[], itemId: string | null, now = new Date()) {
+  if (!can(actor, "stock.manage")) throw new CarPartError("지난 기록 정리는 공장장·대표가 합니다");
+  if (!lineIds.length) throw new CarPartError("이을 줄을 골라 주세요");
+  const rows = await db
+    .select({ l: purchaseLine, o: purchaseOrder })
+    .from(purchaseLine)
+    .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+    .where(and(inArray(purchaseLine.id, lineIds), isNull(purchaseLine.stockItemId)))
+    .orderBy(asc(purchaseOrder.createdAt));
+  if (!rows.length) throw new CarPartError("이미 품목에 이어진 줄입니다");
+  return db.transaction(async (tx) => {
+    let target = itemId;
+    if (target) {
+      const [it] = await tx.select({ id: stockItem.id }).from(stockItem).where(eq(stockItem.id, target));
+      if (!it) throw new CarPartError("품목을 찾을 수 없습니다");
+    } else {
+      const f = rows[0];
+      target = (await quickPart(tx, actor.id, { name: f.l.name, partNo: f.l.partNo, partCode: f.l.partCode, unitWon: f.l.unitWon, car: await carOfRo(tx, f.o.repairOrderId) }, now)).id;
+    }
+    let prices = 0;
+    for (const { l, o } of rows) {
+      await tx.update(purchaseLine).set({ stockItemId: target }).where(eq(purchaseLine.id, l.id));
+      if (l.estimateLineId) await tx.update(estimateLine).set({ stockItemId: target }).where(and(eq(estimateLine.id, l.estimateLineId), isNull(estimateLine.stockItemId)));
+      const car = await carOfRo(tx, o.repairOrderId);
+      if (car) await addFit(tx, target, car);
+      if (l.receivedQty > 0 && l.unitWon > 0) {
+        await recordPrice(tx, { itemId: target, supplierId: o.supplierId, unitWon: l.unitWon, vatMode: "excluded", source: "backfill", ref: o.docNo, by: actor.id, at: o.receivedAt ?? o.createdAt });
+        prices++;
+      }
+    }
+    await writeAudit(tx, { actorId: actor.id, action: "stock.link_past", entityType: "stock_item", entityId: target!, after: { lines: rows.length, prices, docs: [...new Set(rows.map((r) => r.o.docNo))] } });
+    return { itemId: target!, lines: rows.length, prices };
+  });
+}
+
+/** 맞는 차종 줄 손으로 더하기·빼기(품목 화면) */
+export async function saveFit(db: Db, actor: Actor, itemId: string, input: { maker: string; model: string; generation: string; yearFrom: number | null; yearTo: number | null; position: string }) {
+  if (!can(actor, "stock.manage")) throw new CarPartError("맞는 차종은 공장장·대표가 정합니다");
+  const [it] = await db.select().from(stockItem).where(eq(stockItem.id, itemId));
+  if (!it) throw new CarPartError("품목을 찾을 수 없습니다");
+  const t = (s: string) => s.trim() || null;
+  if (!t(input.maker) && !t(input.model)) throw new CarPartError("제조사나 모델을 적어 주세요");
+  if (input.yearFrom && input.yearTo && input.yearFrom > input.yearTo) throw new CarPartError("연식 범위를 확인해 주세요(시작 ≤ 끝)");
+  await db.insert(stockItemFit).values({ itemId, maker: t(input.maker), model: t(input.model), generation: t(input.generation), yearFrom: input.yearFrom || null, yearTo: input.yearTo || null, position: t(input.position) });
+  const fits = await db.select().from(stockItemFit).where(eq(stockItemFit.itemId, itemId));
+  await db.update(stockItem).set({ fitScope: judgeScope(fits, it.fitScope) }).where(eq(stockItem.id, itemId));
+  await writeAudit(db, { actorId: actor.id, action: "stock.fit_add", entityType: "stock_item", entityId: itemId, after: input });
+}
+
+export async function removeFit(db: Db, actor: Actor, fitId: string) {
+  if (!can(actor, "stock.manage")) throw new CarPartError("맞는 차종은 공장장·대표가 정합니다");
+  const [f] = await db.select().from(stockItemFit).where(eq(stockItemFit.id, fitId));
+  if (!f) return;
+  await db.delete(stockItemFit).where(eq(stockItemFit.id, fitId));
+  const [it] = await db.select({ fitScope: stockItem.fitScope }).from(stockItem).where(eq(stockItem.id, f.itemId));
+  const fits = await db.select().from(stockItemFit).where(eq(stockItemFit.itemId, f.itemId));
+  await db.update(stockItem).set({ fitScope: fits.length ? judgeScope(fits, it?.fitScope) : it?.fitScope === "universal" ? "universal" : "dedicated" }).where(eq(stockItem.id, f.itemId));
+  await writeAudit(db, { actorId: actor.id, action: "stock.fit_remove", entityType: "stock_item", entityId: f.itemId, before: { model: f.model, generation: f.generation } });
+}
+
+export async function fitsOf(db: Db, itemId: string) {
+  return db.select().from(stockItemFit).where(eq(stockItemFit.itemId, itemId)).orderBy(asc(stockItemFit.createdAt));
+}
+
+/** 발주·견적 줄에서 고를 품목 목록(쓰는 품목만). 부품(차량 부품·상비 부품)을 앞에 */
+export async function itemPickList(db: Db) {
+  const rows = await db
+    .select({ id: stockItem.id, name: stockItem.name, partNo: stockItem.partNo, kind: stockItem.kind, spec: stockItem.spec, needsReview: stockItem.needsReview })
+    .from(stockItem)
+    .where(and(eq(stockItem.active, true), eq(stockItem.windDown, false)))
+    .orderBy(asc(stockItem.name));
+  const partFirst = (k: string) => (k === "car_part" || k === "part" ? 0 : 1);
+  return rows.sort((a, b) => partFirst(a.kind) - partFirst(b.kind));
+}

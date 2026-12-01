@@ -5,6 +5,7 @@ import { PAY_TERMS, payTermLabel } from "@/modules/money/rules";
 import { ShowWhen } from "../../consults/show-when";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
+import { itemPickList } from "@/modules/purchase/car-part";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import { can } from "@/modules/auth/permissions";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
@@ -19,7 +20,7 @@ import { AssistForm } from "../../_assist";
 import { CheckGroup, DateField, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
-import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
+import { Badge, buttonClass, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { PhotoStrip } from "../../photo-strip";
 import { BankLine } from "../../suppliers/bank-line";
 import { orderAction, removeReceiptPhotoAction, uploadReceiptPhotoAction } from "../actions";
@@ -45,6 +46,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const approverRole = o.approverRole as Role | null;
   const canApprove = status === "review" && approverRole && (user.roles.includes(approverRole) || user.roles.includes("owner")) && (o.createdBy !== user.id || user.roles.includes("owner"));
   const book = draft && o.kind === "stock" ? Object.fromEntries(await priceBook(db)) : {};
+  const picks = draft ? await itemPickList(db) : [];
+  const unlinked = lines.filter((l) => !l.stockItemId).length;
   const [sups, stock0, past] = draft ? await Promise.all([supplierOptions(db, o.kind === "repair" ? "parts" : undefined), o.kind === "stock" ? orderableStock(db) : Promise.resolve([]), pastLines(db, o.supplierId, o.kind)]) : [[], [], []];
   // 이 발주서 업체가 주 거래 업체인 품목과 미달 품목을 앞에
   const stock = [...stock0].sort((a, b) => Number(b.supplierId === o.supplierId) - Number(a.supplierId === o.supplierId) || Number(b.low) - Number(a.low));
@@ -223,6 +226,20 @@ export default async function PurchasePage({ params, searchParams }: { params: P
 
         <div className="xl:col-span-2">
           <Card title={`품목 ${lines.length}줄`} help={{ kind: "panel", id: "po.lines" }}>
+            {unlinked > 0 && (
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-3 py-2 text-sm">
+                <span>
+                  <b>품목 없는 줄 {unlinked}개</b> — 등록되지 않은 부품·자재는 쓰지 않습니다. 줄마다 품목을 고르거나, 자동 연결을 누르세요{o.kind === "repair" ? "(없으면 간편 등록·보완 필요)" : ""}.
+                </span>
+                {draft && (
+                  <form action={orderAction}>
+                    <input type="hidden" name="id" value={id} />
+                    <input type="hidden" name="intent" value="autolink" />
+                    <button className={buttonClass("secondary")}>품목 자동 연결</button>
+                  </form>
+                )}
+              </div>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-[var(--muted)]">
@@ -244,7 +261,15 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                       <td className="pr-2">
                         {l.name}
                         {l.estimateLineId && <span className="ml-1 text-xs text-[var(--muted)]">(견적)</span>}
-                        {l.stockItemId && <span className="ml-1 text-xs text-[var(--muted)]">(재고)</span>}
+                        {l.stockItemId ? (
+                          <Link href={`/stock/${l.stockItemId}`} className="ml-1 text-xs text-[var(--accent)]">
+                            (품목{items.get(l.stockItemId)?.needsReview ? " · 보완 필요" : ""})
+                          </Link>
+                        ) : (
+                          <span className="ml-1">
+                            <Badge tone="warn">품목 없음</Badge>
+                          </span>
+                        )}
                         {draft && (
                           <details className="mt-1">
                             <summary className="cursor-pointer text-xs text-[var(--accent)]">고치기</summary>
@@ -252,7 +277,10 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                               <input type="hidden" name="id" value={id} />
                               <input type="hidden" name="intent" value="line" />
                               <input type="hidden" name="lineId" value={l.id} />
-                              <input type="hidden" name="stockItemId" value={l.stockItemId ?? ""} />
+                              <div className="md:col-span-3">
+                                <SelectField help="po.stockItem" name="stockItemId" defaultValue={l.stockItemId ?? ""} placeholder="품목 고르기(없으면 아래 '새 품목으로 등록')" options={picks.map((p) => ({ value: p.id, label: `${p.name}${p.partNo ? ` · ${p.partNo}` : ""}${p.spec ? ` · ${p.spec}` : ""}${p.needsReview ? " (보완 필요)" : ""}` }))} />
+                                {!l.stockItemId && <CheckGroup help="po.newItem" name="newItem" options={[{ value: "1", label: "목록에 없으면 이 줄 이름으로 새 품목 등록(간편 등록)" }]} />}
+                              </div>
                               <TextField help="po.lineName" name="name" required defaultValue={l.name} />
                               <TextField help="po.partNo" name="partNo" defaultValue={l.partNo ?? ""} />
                               <TextField help="po.spec" name="spec" defaultValue={l.spec ?? ""} />

@@ -22,6 +22,8 @@ const TABS: [StockFilter, string][] = [
   ["paint", "도료"],
   ["consumable", "소모품"],
   ["part", "상비 부품"],
+  ["car_part", "차량 부품"],
+  ["review", "보완 필요"],
   ["docs", "문서 기한"],
   ["stopped", "사용 중지"],
 ];
@@ -70,6 +72,9 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                 </Link>
                 <Link href="/stock/import" className={buttonClass("secondary")}>
                   견적서로 품목 등록
+                </Link>
+                <Link href="/stock/link" className={buttonClass("secondary")}>
+                  품목 연결 정리
                 </Link>
               </>
             )}

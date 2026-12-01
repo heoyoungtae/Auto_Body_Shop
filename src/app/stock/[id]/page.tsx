@@ -7,12 +7,13 @@ import { EXP_CATEGORIES } from "@/modules/money/rules";
 import { addDays } from "@/modules/platform/time";
 import { DOC_RESULTS, docExpiry, EXPIRY_ALERT_DAYS, ITEM_DOC_KINDS, itemExpCategory, MOVE_REASON, STOCK_KINDS, STOP_REASONS, VAT_MODES, type ItemDocKind, type StockKind, type StopReason, type VatMode } from "@/modules/purchase/rules";
 import { chemicalOptions, getItem, replacementOptions, trackPolicy } from "@/modules/purchase/stock";
+import { FIT_SCOPES, fitsOf, type FitScope } from "@/modules/purchase/car-part";
 import { supplierOptions } from "@/modules/purchase/supplier";
 import { itemPriceHistory, itemPrices, PRICE_SOURCES, type PriceSource } from "@/modules/purchase/price";
 import { changePct, PRICE_RISE_ALERT_PCT } from "@/modules/purchase/quote-rules";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { DateField, RadioRow, SelectField, TextField } from "../../_input";
+import { DateField, NumberField, RadioRow, SelectField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
@@ -33,7 +34,7 @@ export default async function StockItemPage({ params, searchParams }: { params: 
   const today = seoulDate();
   const soon = addDays(today, EXPIRY_ALERT_DAYS);
   const [sups, chems, reps] = manage ? await Promise.all([supplierOptions(db), chemicalOptions(db), replacementOptions(db, id)]) : [[], [], []];
-  const [prices, history, tp] = await Promise.all([itemPrices(db, id, today), itemPriceHistory(db, id), trackPolicy(db)]);
+  const [prices, history, tp, fits] = await Promise.all([itemPrices(db, id, today), itemPriceHistory(db, id), trackPolicy(db), fitsOf(db, id)]);
   const liveDocs = docs.filter((x) => x.d.active);
   const oldDocs = docs.filter((x) => !x.d.active);
   const stopped = !i.active || i.windDown;
@@ -63,9 +64,16 @@ export default async function StockItemPage({ params, searchParams }: { params: 
         </Badge>{" "}
         {!i.active && <Badge>사용 중지</Badge>}
         {i.windDown && <Badge tone="warn">소진 후 중지</Badge>}
+        {i.needsReview && <Badge tone="warn">보완 필요</Badge>}
+        {i.fitScope && <Badge>{FIT_SCOPES[i.fitScope as FitScope] ?? i.fitScope}</Badge>}
       </PageTitle>
       <ErrorBox message={q.error} />
       {q.notice && <Notice>{q.notice}</Notice>}
+      {i.needsReview && (
+        <div className="mb-4 rounded-md border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-3 py-2.5 text-sm">
+          <b>보완 필요</b>: 견적·자동 발주에서 간편 등록한 품목입니다. 아래 &lsquo;품목 고치기&rsquo;에서 거래처·매입가·부품번호·부품 구분을 확인하고 저장하면 표시가 풀립니다. 보완 전에도 견적·발주에 쓸 수 있습니다.
+        </div>
+      )}
       {stopped && (
         <div className="mb-4 rounded-md border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-3 py-2.5 text-sm">
           <b>{i.active ? "소진 후 중지" : "사용 중지"}</b>: {STOP_REASONS[i.stopReason as StopReason] ?? "-"}
@@ -312,6 +320,49 @@ export default async function StockItemPage({ params, searchParams }: { params: 
             </AssistForm>
           )}
         </Card>
+        {(i.kind === "car_part" || fits.length > 0) && (
+          <Card title="맞는 차종" help={{ kind: "panel", id: "stock.fit" }}>
+            {fits.length ? (
+              <ul className="space-y-1 text-sm">
+                {fits.map((f) => (
+                  <li key={f.id} className="flex flex-wrap items-center gap-2">
+                    <span>
+                      {[f.maker, f.model, f.generation].filter(Boolean).join(" ") || "-"}
+                      {(f.yearFrom || f.yearTo) && ` · ${f.yearFrom ?? ""}~${f.yearTo ?? ""}년`}
+                      {f.position && ` · ${f.position}`}
+                    </span>
+                    {manage && (
+                      <form action={stockAction}>
+                        <input type="hidden" name="id" value={id} />
+                        <input type="hidden" name="intent" value="fit-remove" />
+                        <input type="hidden" name="fitId" value={f.id} />
+                        <button className="text-xs text-[var(--danger)]">빼기</button>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-[var(--muted)]">{i.fitScope === "universal" ? "범용 부품이라 차종을 적지 않습니다." : "아직 맞는 차종이 없습니다. 견적·발주에서 쓰면 그 차종이 저절로 더해집니다."}</p>
+            )}
+            <p className="mt-2 text-xs text-[var(--muted)]">적용 범위는 줄 수로 저절로 정합니다. 한 차종·세대만이면 전용, 둘 이상이면 공용입니다(품목 고치기에서 범용으로 바꿀 수 있음).</p>
+            {manage && (
+              <AssistForm id={`stock-fit-${id}`} action={stockAction} guard={false} className="mt-3 grid gap-3 md:grid-cols-3">
+                <input type="hidden" name="id" value={id} />
+                <input type="hidden" name="intent" value="fit-add" />
+                <TextField help="sf.maker" name="fitMaker" />
+                <TextField help="sf.model" name="fitModel" />
+                <TextField help="sf.generation" name="fitGeneration" />
+                <NumberField help="sf.yearFrom" name="fitYearFrom" min={1990} max={2100} />
+                <NumberField help="sf.yearTo" name="fitYearTo" min={1990} max={2100} />
+                <TextField help="sf.position" name="fitPosition" />
+                <div className="md:col-span-3">
+                  <SubmitButton variant="secondary">맞는 차종 더하기</SubmitButton>
+                </div>
+              </AssistForm>
+            )}
+          </Card>
+        )}
         {manage && (
           <Card title="품목 고치기" help={{ kind: "panel", id: "stock.item" }}>
             <AssistForm id={`stock-edit-${id}`} action={saveItemAction} fresh={await freshFor(db, "stock.item", id)} className="grid gap-3 md:grid-cols-2">
