@@ -5,6 +5,7 @@ import { defaultDecision, itemLabel, parseLine, REQ_METHOD_LABEL, requestOf, res
 import { parseTechbayNeeds } from "@/modules/partner/techbay-needs";
 import { defaultLaborTable } from "@/modules/repair/labor";
 import { buildLines, smallPartOf } from "@/modules/repair/estimate-rules";
+import { techbaySeed } from "@/modules/repair/partner-rate-rules";
 
 const ORDERS: Record<string, string[]> = {
   A: ["조 앞 범퍼 측면 긁힘 - 부분도색", "조 앞 휀다 가니시 긁힘 다수 - 도색", "조 앞 휀다 긁힘 다수 - 부분도색"],
@@ -98,6 +99,22 @@ describe("테크베이 실제 주문 견적 줄", () => {
   });
   it("작은 부품 사전", () => {
     expect(["휠 아치 몰딩", "번호판 가니시", "트림", "클래딩", "스키드플레이트", "리어 스포일러", "하단 스포일러(립)", "디퓨저(하단)", "미러 커버", "범퍼 커버", null].map(smallPartOf)).toEqual(["molding", "molding", "molding", "molding", "molding", "spoiler", null, null, null, null, null]);
+  });
+});
+
+describe("업체 단가표(테크베이)로 계산", () => {
+  const seed = techbaySeed();
+  const values = Object.fromEntries(Object.entries(seed).flatMap(([k, v]) => (v.dom == null ? [] : [[k, v.dom]])));
+  const p = { customerId: "c", name: "테크베이", onDate: "2026-12-01", origin: "dom" as const, values, spotPct: 50 };
+  const won = (lines: string[]) => {
+    const damages = lines.flatMap((t, i) => parseLine(i + 1, "판금/도색", t).items.map((it, j) => ({ id: `${i}-${j}`, part: it.part, subPart: it.sub ?? null, sizeCm: null, method: parseLine(i + 1, "", t).method ?? "partial", calibrate: false, paintScope: it.scope ?? "full", innerPanel: !!it.inner, withDetach: !!it.detach })));
+    return buildLines(damages, defaultLaborTable(), "solid", "general", null, p).map((l) => `${l.laborCode}:${l.laborWon}`);
+  };
+  it("부분도색은 SPOT-부위(판 단가의 절반), 재료비 줄 없음, 범퍼 재조립은 범퍼 탈부착", () => {
+    expect(won(["조 앞 범퍼 측면 긁힘 - 부분도색"])).toEqual(["SPOT-bumper:50000"]);
+    expect(won(["운전석 뒤 범퍼 상단(도색) 유격 - 재조립"])).toEqual(["PNT-bumper:100000", "RI-bumper:30000"]);
+    expect(won(["트렁크 리드 내부 , 외부 판금 도색 필요"])).toEqual(["SHT-trunk:dent:30000", "PNT-trunk:100000", "INR-trunk:50000"]);
+    expect(won(["조 앞 휀다 가니시 긁힘 다수 - 도색"])[1]).toBe("RI-molding:20000");
   });
 });
 

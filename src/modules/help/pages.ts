@@ -880,6 +880,25 @@ export const PAGE_HELP = {
     ],
     refs: ["자동차관리법 시행규칙 별지 제89호의3", "부가가치세법 시행규칙 별지 제7호 서식(사업자등록증)"],
   },
+  "settings.partnerRate": {
+    title: "업체 단가표",
+    purpose:
+      "테크베이처럼 따로 단가를 정한 업체의 견적 단가를 관리합니다(대표 결정 2026-12-01). 단가표가 있는 업체의 일반 수리 건은 견적을 만들 때 입고일의 이 단가가 저절로 들어갑니다.",
+    who: "견적 쓰는 직원이 보고, 대표·회계 담당이 바꿉니다(회계가 바꾸면 대표 알림)",
+    steps: [
+      "업체를 고르고 '단가표 만들기'를 누릅니다. 테크베이면 대표가 준 단가로 채울 수 있습니다.",
+      "항목 옆 '바꾸기'로 국산·수입 금액, 시행일, 사유를 적어 저장합니다.",
+      "기본 기준표에 없는 항목은 '업체 전용 항목 추가'로 더합니다.",
+      "많이 바꿀 때는 엑셀로 내려받아 고친 뒤 올립니다.",
+    ],
+    tips: [
+      "모든 단가는 고정 금액(시간 계산 없음)·부가세 별도입니다. 도장은 재료비 포함, 등급 구분 없이 같은 금액입니다.",
+      "'부분'이라는 말이 없으면 한판 도색이고, 부분 도색은 판 단가의 정한 비율(처음 50%)입니다.",
+      "판금은 부위 × 손상 종류(찌그러짐·찌그러짐+꺾임·부식)로 3만~15만 원 안에서 정합니다.",
+      "국산·수입은 차 제조사로 정합니다. 쉐보레·르노는 국산입니다.",
+      "단가를 바꿔도 이미 만든 견적·명세서·청구서는 그대로입니다(소급 없음). 작성 중 견적은 견적 머리의 '적용 단가로 다시 계산'으로 맞춥니다.",
+    ],
+  },
   "settings.labor": {
     title: "공임 기준표",
     purpose:
@@ -3713,6 +3732,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/consults/[id]/edit": "consults.edit",
   "/settings/shop": "settings.shop",
   "/settings/labor": "settings.labor",
+  "/settings/labor/partner": "settings.partnerRate",
   "/repairs": "repairs",
   "/repairs/[id]": "repairs.detail",
   "/repairs/[id]/estimate/[eid]": "repairs.estimate",
