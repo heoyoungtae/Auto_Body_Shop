@@ -124,7 +124,7 @@ export function poTotals(lines: { qty: number; unitWon: number }[]) {
   return { supply, total: supply + Math.round(supply * VAT) };
 }
 
-export function poIssues(o: { kind: string; supplierId: string | null; dueOn: string | null }, lines: { name: string; qty: number; unitWon: number; partCode: string | null }[]): string[] {
+export function poIssues(o: { kind: string; supplierId: string | null; dueOn: string | null }, lines: { name: string; qty: number; unitWon: number; partCode: string | null; stockItemId?: string | null }[]): string[] {
   const out: string[] = [];
   if (!o.supplierId) out.push("업체를 골라 주세요");
   if (!o.dueOn) out.push("요청 납기를 적어 주세요");
@@ -134,6 +134,8 @@ export function poIssues(o: { kind: string; supplierId: string | null; dueOn: st
     if (!(l.qty > 0)) out.push(`${i + 1}번 줄(${l.name}): 수량을 적어 주세요`);
     if (!(l.unitWon > 0)) out.push(`${i + 1}번 줄(${l.name}): 단가를 적어 주세요`);
     if (o.kind === "repair" && !l.partCode) out.push(`${i + 1}번 줄(${l.name}): 부품 구분(A·B·C·D·F)이 없습니다`);
+    // 등록되지 않은 품목은 쓰지 않는다(대표 2026-12-01)
+    if (l.stockItemId === null) out.push(`${i + 1}번 줄(${l.name}): 등록 품목에 연결되지 않았습니다. 줄의 '품목'에서 고르거나 새 품목으로 등록하세요`);
   });
   return out;
 }
@@ -142,7 +144,7 @@ export function poIssues(o: { kind: string; supplierId: string | null; dueOn: st
 export const lateForRepair = (replyDueOn: string | null, roDueOn: string | null) => !!(replyDueOn && roDueOn && replyDueOn > roDueOn);
 
 // ── 재고 ──
-export const STOCK_KINDS = { paint: "도료(퍼티·경화제 포함)", consumable: "소모품", part: "상비 부품" } as const;
+export const STOCK_KINDS = { paint: "도료(퍼티·경화제 포함)", consumable: "소모품", part: "상비 부품", car_part: "차량 부품(주문형)" } as const;
 export type StockKind = keyof typeof STOCK_KINDS;
 export const isStockKind = (s: string): s is StockKind => s in STOCK_KINDS;
 export const STOCK_UNITS = ["개", "통", "캔", "L", "kg", "롤", "장", "박스", "세트", "벌"] as const;
@@ -174,7 +176,7 @@ export const PACK_UNITS = ["ml", "L", "g", "kg"] as const;
 export const isPackUnit = (s: string): s is (typeof PACK_UNITS)[number] => (PACK_UNITS as readonly string[]).includes(s);
 
 /** 구분 → 지출 계정 기본값(money/rules EXP_CATEGORIES 키) */
-export const KIND_EXP_CATEGORY: Record<StockKind, string> = { paint: "paint", consumable: "consumable", part: "parts" };
+export const KIND_EXP_CATEGORY: Record<StockKind, string> = { paint: "paint", consumable: "consumable", part: "parts", car_part: "parts" };
 export const itemExpCategory = (i: { kind: string; expCategory: string | null }) => i.expCategory || KIND_EXP_CATEGORY[i.kind as StockKind] || "consumable";
 
 /** 사용 중지 사유 */
@@ -274,6 +276,7 @@ export function recommendTrack(
   if (i.kind === "paint") return { mode: "qty", reason: "도료·퍼티·경화제·신나는 유효기간·로트·MSDS 때문에 수량 관리" };
   if (i.expiryTracked || i.chemicalId) return { mode: "qty", reason: "유효기간·화학물질 품목은 수량 관리" };
   if (i.kind === "part") return { mode: "qty", reason: "상비 부품은 수리 건에 바로 쓰므로 수량 관리" };
+  if (i.kind === "car_part") return { mode: "qty", reason: "차량 부품은 들어오면 그 수리 건에 바로 쓰고, 남는 것(취소·반품 대기)만 재고에 남습니다" };
   if (i.unitWon >= p.high) return { mode: "qty", reason: `단가 ${won(i.unitWon)}로 ${won(p.high)} 이상` };
   if ((i.buyQty ?? 1) >= 10) return { mode: "count", reason: `묶음(입수 ${i.buyQty})으로 사서 조금씩 쓰는 소모품` };
   if (i.unitWon >= p.low) return { mode: "count", reason: `단가 ${won(i.unitWon)}로 ${won(p.low)}~${won(p.high)} 사이 소모품` };

@@ -1,6 +1,7 @@
 // 재고 품목 칸(새로 등록·고치기 같이 씀)
 import Link from "next/link";
 import { EXP_CATEGORIES } from "@/modules/money/rules";
+import { FIT_SCOPE_HINT, FIT_SCOPES, PART_SOURCES, type FitScope } from "@/modules/purchase/car-part";
 import { itemExpCategory, PACK_UNITS, shownUnitWon, STOCK_KINDS, STOCK_UNITS, TRACK_HINT, TRACK_MODES, VAT_MODES, isVatMode, type TrackMode, type VatMode } from "@/modules/purchase/rules";
 import { NumberField, RadioRow, SelectField, TextField } from "../_input";
 import { KindLinksCategory, PackPreview, TrackHint, VatPreview } from "./item-assist";
@@ -24,6 +25,9 @@ type I = {
   trackMode: string;
   buyUnit: string | null;
   buyQty: number | null;
+  partNo: string | null;
+  source: string | null;
+  fitScope: string | null;
 };
 
 export function ItemFields({
@@ -51,6 +55,9 @@ export function ItemFields({
       <TextField help="st.name" name="name" required defaultValue={i?.name} />
       <RadioRow help="st.kind" name="kind" required defaultValue={i?.kind} options={Object.entries(STOCK_KINDS).map(([value, label]) => ({ value, label }))} />
       <TextField help="st.spec" name="spec" defaultValue={i?.spec ?? ""} />
+      <TextField help="st.partNo" name="partNo" defaultValue={i?.partNo ?? ""} />
+      <RadioRow help="st.source" name="source" defaultValue={i?.source ?? ""} options={[{ value: "", label: "부품 아님" }, ...Object.entries(PART_SOURCES).map(([value, label]) => ({ value, label }))]} />
+      <RadioRow help="st.fitScope" name="fitScope" defaultValue={i?.fitScope ?? ""} options={[{ value: "", label: "부품 아님" }, ...Object.entries(FIT_SCOPES).map(([value, label]) => ({ value, label: `${label}(${FIT_SCOPE_HINT[value as FitScope]})` }))]} />
       <SelectField help="st.unit" name="unit" required defaultValue={i?.unit ?? "개"} options={STOCK_UNITS.map((u) => ({ value: u, label: u }))} />
       <SelectField help="st.buyUnit" name="buyUnit" defaultValue={i?.buyUnit ?? ""} placeholder="묶음 아님(재고 단위로 삼)" options={STOCK_UNITS.map((u) => ({ value: u, label: u }))} />
       <NumberField help="st.buyQty" name="buyQty" min={2} max={100000} defaultValue={i?.buyQty ?? null} />

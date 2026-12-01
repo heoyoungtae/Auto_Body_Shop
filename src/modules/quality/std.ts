@@ -77,7 +77,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-12:5": ["a28d1482"],
   "p:STD-11:5": ["241c0a6d"],
   "p:STD-06:7": ["30859b89"],
-  "p:STD-07:5": ["e1ddb712"],
+  "p:STD-07:5": ["e1ddb712", "f9b7f53a"],
   "p:STD-Q:11": ["b9a5c3"],
   "p:STD-12:7": ["7822bad1"],
   "p:STD-10:5": ["cfdf8c5"],
@@ -127,7 +127,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-Q:2": ["a6ad0636"],
   "p:STD-01:4": ["36087479", "8a6b9d9b"],
   "p:STD-02:5": ["d9f25568", "a61ba0af", "1fd534b3", "3e628df3"],
-  "p:STD-03:4": ["fb8860fd", "effcf91d", "ee072b1a"],
+  "p:STD-03:4": ["fb8860fd", "effcf91d", "ee072b1a", "8fcd8638"],
   "p:STD-04:2": ["c7b717fb"],
   "p:STD-04:5": ["91555ae"],
   "p:STD-04:6": ["165a6e1", "122be2f4"],
@@ -173,6 +173,9 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   // o:2.1, p:STD-02:4, f:F-02-01, a:D 는 위 배열 끝에 이번 예전 표시값을 더했다
   // 도장 블렌딩 빼기(대표 2026-12-01): o:4.2, p:STD-02:5, p:STD-03:4, p:STD-04:6, f:F-03-01 은 위 배열 끝에 예전 표시값을 더했다
   // 수리 방법 '도장만(판금 없음)' 더함(대표 2026-12-01): o:2.2, p:STD-02:5 는 위 배열 끝에 예전 표시값을 더했다
+  // 등록되지 않은 부품은 쓰지 않는다·간편 등록·자동 발주 품목 연결·법정 부품 코드(대표 2026-12-01): p:STD-07:5, p:STD-03:4 는 위 배열 끝에
+  "o:7.2": ["6de30037"],
+  "p:STD-07:6": ["9f76cb81"],
 };
 
 /** 초안에서 바뀐 절 제목: 예전 제목 그대로일 때만 std-seed.json 새 제목으로 바꾼다 */

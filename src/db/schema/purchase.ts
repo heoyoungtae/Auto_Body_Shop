@@ -257,10 +257,40 @@ export const stockItem = pgTable(
     replacedById: uuid("replaced_by_id").references((): AnyPgColumn => stockItem.id),
     stoppedBy: uuid("stopped_by").references(() => appUser.id),
     stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+    /** 부품번호(제조사 순정 번호를 기준으로). 업체 품번은 업체 단가표(supName)에 둔다. 찾기·같은 부품 알아보기에 쓴다 */
+    partNo: text("part_no"),
+    /** 부품 구분(car-part PART_SOURCES, 법정 부품 코드): maker A 신품 제작사(순정) · vendor A 신품 부품업체 · reman B 재제조품 · used C 중고품 · cert D 인증대체부품 · import F 수입부품 */
+    source: text("source"),
+    /** 적용 범위(car-part FIT_SCOPES): dedicated 전용(한 차종·세대) · shared 공용(여러 차종) · universal 범용(규격품) */
+    fitScope: text("fit_scope"),
+    /** 간편 등록(견적·자동 발주)으로 생겨 업체·사진 등을 채워야 하는 품목. 공장장이 품목 화면에서 저장하면 풀린다 */
+    needsReview: boolean("needs_review").notNull().default(false),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
   },
-  (t) => [index("stock_item_kind_idx").on(t.kind)],
+  (t) => [index("stock_item_kind_idx").on(t.kind), index("stock_item_part_no_idx").on(t.partNo)],
+);
+
+/**
+ * 차량 부품이 맞는 차종(여러 줄). 모델·세대가 비면 그 제조사 전체, 연식이 비면 그 세대 전체.
+ * position 은 손상 부위 이름(앞범퍼 등) — 견적 찾기에서 부위로 거른다
+ */
+export const stockItemFit = pgTable(
+  "stock_item_fit",
+  {
+    id: id(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => stockItem.id),
+    maker: text("maker"),
+    model: text("model"),
+    generation: text("generation"),
+    yearFrom: integer("year_from"),
+    yearTo: integer("year_to"),
+    position: text("position"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("stock_item_fit_item_idx").on(t.itemId), index("stock_item_fit_model_idx").on(t.model)],
 );
 
 /**

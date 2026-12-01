@@ -1,4 +1,5 @@
 "use server";
+import { linkOrderLines } from "@/modules/purchase/car-part";
 import { guardEdit, withLock } from "@/modules/platform/fresh";
 import { purchaseOrder } from "@/db/schema";
 // 발주·입고 검수(STD-07 5·6절, F-07-02) 화면의 서버 동작
@@ -69,8 +70,11 @@ export async function orderAction(form: FormData) {
         const intent = form.getAll("intent").map(String).pop();
         if (intent === "header") await saveOrderHeader(db, user, id, { supplierId: s("supplierId"), dueOn: s("dueOn"), note: s("note"), payTerm: s("payTerm"), payDay: s("payDay") ? num(s("payDay")) : null });
         else if (intent === "line") {
-          await saveOrderLine(db, user, id, s("lineId") || null, { name: s("name"), partNo: s("partNo"), spec: s("spec"), partCode: s("partCode") || null, qty: num(s("qty")), unitWon: num(s("unitWon")), stockItemId: s("stockItemId") || null });
+          await saveOrderLine(db, user, id, s("lineId") || null, { name: s("name"), partNo: s("partNo"), spec: s("spec"), partCode: s("partCode") || null, qty: num(s("qty")), unitWon: num(s("unitWon")), stockItemId: s("stockItemId") || null, newItem: s("newItem") === "1" });
           msg = s("lineId") ? "줄을 고쳤습니다" : "품목을 넣었습니다";
+        } else if (intent === "autolink") {
+          const r = await db.transaction((tx) => linkOrderLines(tx, id, user.id));
+          msg = r.left ? `품목 ${r.linked}줄을 이었습니다. ${r.left}줄은 맞는 품목이 없어 줄마다 고르세요` : `품목 ${r.linked}줄을 이었습니다${r.created ? `(새로 간편 등록 ${r.created}개 — 재고 화면에서 보완하세요)` : ""}`;
         } else if (intent === "lines") {
           // 한꺼번에 넣기: r{번호}_name 처럼 줄 번호가 붙은 칸을 줄마다 모은다
           const n = await addOrderLines(db, user, id, formLines(form));

@@ -1815,6 +1815,17 @@ export const PAGE_HELP = {
     ],
     tips: ["같은 업체의 다음 견적서는 업체 품명을 기억해 두어 저절로 같은 품목으로 맞춰집니다.", "사진 읽기는 나중에 붙입니다."],
   },
+  "stock.link": {
+    title: "품목 연결 정리",
+    purpose: "등록 품목에 연결되지 않은 발주 줄을 품목에 잇습니다. 원칙(대표 2026-12-01): 등록되지 않은 부품·자재는 쓰지 않습니다.",
+    who: "공장장 · 대표",
+    steps: [
+      "작성 중·승인 대기 발주서는 '모두 자동 연결'을 누릅니다. 부품번호·이름이 같은 품목에 잇고, 수리 건 부품은 없으면 간편 등록(보완 필요)합니다.",
+      "아래 표는 이미 보냈거나 입고 끝난 줄을 같은 부품(부품번호, 없으면 이름)끼리 묶은 것입니다.",
+      "추천 품목이 맞으면 '이 품목에 잇기', 다른 품목이면 골라서, 없으면 '새 품목으로 등록'을 누릅니다.",
+    ],
+    tips: ["금액·외상매입금·재고 수량은 바뀌지 않습니다.", "입고된 줄의 매입 단가는 업체 단가표·단가 이력에 '지난 기록 정리'로 남습니다."],
+  },
   "stock.importReview": {
     title: "견적서 확인",
     purpose: "읽은 견적서 줄마다 '단가만 갱신 / 새 품목 / 건너뜀'을 정해 한꺼번에 등록합니다.",
@@ -3598,6 +3609,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/stock/[id]": "stock.detail",
   "/stock/import": "stock.import",
   "/stock/import/[id]": "stock.importReview",
+  "/stock/link": "stock.link",
   "/stock/use": "stock.use",
   "/stock/transfers": "stock.transfers",
   "/stock/transfers/[id]": "stock.transfer",

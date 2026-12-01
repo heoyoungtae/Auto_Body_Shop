@@ -214,6 +214,8 @@ export const estimateLine = pgTable(
     note: text("note"),
     /** 견적을 고쳐 새 차수로 베낀 줄이면 처음 줄(맨 앞 차수)의 id. 발주·작업 지시서를 새 차수에 이어 붙일 때 쓴다 */
     fromLineId: uuid("from_line_id"),
+    /** 부품 줄의 등록 품목(stock_item). 원칙(대표 2026-12-01): 등록되지 않은 부품은 쓰지 않는다. 발주 줄이 이 품목을 이어받는다 */
+    stockItemId: uuid("stock_item_id"),
   },
   (t) => [index("estimate_line_est_idx").on(t.estimateId)],
 );

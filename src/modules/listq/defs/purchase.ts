@@ -60,6 +60,8 @@ export const STOCK_TABS = [
   { v: "paint", label: "도료" },
   { v: "consumable", label: "소모품" },
   { v: "part", label: "상비 부품" },
+  { v: "car_part", label: "차량 부품" },
+  { v: "review", label: "보완 필요" },
   { v: "docs", label: "문서 기한" },
   { v: "stopped", label: "사용 중지" },
 ] as const;
@@ -74,7 +76,7 @@ export const stockList: ListDef<Stock> = {
     { key: "created", label: "등록일", get: (r) => r.createdAt },
     { key: "stopped", label: "사용 중지일", get: (r) => r.stoppedAt },
   ],
-  text: (r) => [r.name, r.spec, r.location, r.supplierName, L(STOCK_KINDS, r.kind)],
+  text: (r) => [r.name, r.spec, r.partNo, r.location, r.supplierName, L(STOCK_KINDS, r.kind)],
   cols: [
     { label: "품목", get: (r) => r.name },
     { label: "구분", get: (r) => L(STOCK_KINDS, r.kind) },
