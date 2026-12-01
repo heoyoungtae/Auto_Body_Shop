@@ -496,8 +496,57 @@ main > section + section {
    열 수는 틀 폭이 정한다: 패널 최소 폭(--panel-min)이 들어가는 만큼 열이 생긴다. 패널은 _panel-pack.tsx 가 벽돌 쌓듯 붙인다.
    Card wide 는 한 줄을 다 쓴다. 휴대폰에서는 늘 한 열. */
 .panels {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--panel-min, 24rem)), 1fr)) !important;
+  /* auto-fit: 패널이 적으면 빈 열을 남기지 않고 있는 패널이 폭을 나눠 쓴다 */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--panel-min, 24rem)), 1fr)) !important;
 }
 .panels > [data-wide] {
   grid-column: 1 / -1;
+}
+
+/* ── 간격 하나로(대표 지시 2026-12-01 "모든 화면에서 패널 간의 간격이 일정하게").
+   패널 사이 가로·세로, 화면 블록(제목·안내·숫자 띠·패널 묶음) 사이를 모두 --gap 한 값으로 둔다. */
+:root {
+  --gap: 1rem;
+}
+/* 본문 바로 아래 블록 사이: 화면마다 mt-4·mb-4·mb-5 로 들쭉날쭉하던 것을 한 값으로 */
+main > * {
+  margin-bottom: 0 !important;
+}
+main > * + * {
+  margin-top: var(--gap) !important;
+}
+/* 빈 자리표(바로가기 앵커 등)는 간격을 만들지 않는다 */
+main > :empty {
+  margin-top: 0 !important;
+}
+/* 패널(section)이 든 grid·flex 와 Panels: 가로 간격도 같은 값(세로는 벽돌 쌓기가 같은 값으로 맞춘다) */
+main :is(.grid, .flex, .panels):has(> section, > div > section:first-child) {
+  column-gap: var(--gap) !important;
+  row-gap: var(--gap);
+}
+/* 위아래로 쌓은 패널 사이 */
+main :where([class*="space-y-"]) > section + section,
+main :where([class*="space-y-"]) > section + div,
+main :where([class*="space-y-"]) > div + section {
+  margin-top: var(--gap) !important;
+}
+
+/* ── 패널 속 정돈(대표 지시 2026-12-01 "패널 속의 내용도 예쁘게 잘 정돈").
+   제목 줄 아래 간격, 구분선 목록의 줄 높이·여백, 줄 끝의 시각·상태는 공통 값으로. */
+main section > h2:first-child,
+main section > div:first-child:has(> h2) {
+  min-height: 1.75rem;
+}
+main section ul.divide-y > li {
+  padding-block: 0.5rem;
+}
+main section ul.divide-y > li:first-child {
+  padding-top: 0.25rem;
+}
+main section ul.divide-y > li:last-child {
+  padding-bottom: 0;
+}
+/* 구분선 목록에서 숨긴 줄(더 보기용 data-more)이 뒤에 있어도, 보이는 마지막 줄 아래에는 선을 긋지 않는다 */
+main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
+  border-bottom-width: 0;
 }
