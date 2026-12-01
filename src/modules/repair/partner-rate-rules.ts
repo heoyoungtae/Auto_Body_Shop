@@ -103,7 +103,8 @@ export function techbaySeed(): Record<string, RatePair> {
   const out: Record<string, RatePair> = {};
   const set = (code: string, dom: number, imp: number) => (out[code] = { dom, imp: imp === dom ? null : imp });
   // 도장: 판당 국산 10만·수입 12만(재료비 포함, 등급 구분 없음). '부분'이 없으면 한판 도색
-  for (const g of ["bumper", "hood", "roof", "trunk", "door", "fender", "quarter", "sill"]) set(`PNT-${g}`, 100_000, 120_000);
+  // 미러 커버·필러·스포일러·몰딩(가니시·클래딩)도 같은 금액("모든 도장 금액은 재료비 포함 같은 금액")
+  for (const g of ["bumper", "hood", "roof", "trunk", "door", "fender", "quarter", "sill", "mirror", "pillar", "spoiler", "molding"]) set(`PNT-${g}`, 100_000, 120_000);
   // 탈부착(도장할 때·교환할 때 같은 금액)
   set("RI-bumper", 30_000, 50_000);
   set("RR-bumper", 30_000, 50_000);
