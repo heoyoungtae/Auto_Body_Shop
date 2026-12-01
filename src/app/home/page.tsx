@@ -46,7 +46,7 @@ import { requireUser } from "../_lib/session";
 import {
   Badge,
   buttonClass,
-  Card,
+  Card, Panels,
   ErrorBox,
   fmtTime,
   PageTitle,
@@ -272,8 +272,8 @@ export default async function HomePage({
           <Nothing>진행 중인 작업이 없습니다.</Nothing>
         ) : (
           <ul className="divide-y divide-[var(--line)] text-sm">
-            {wb.board.slice(0, 6).map((b) => (
-              <li
+            {wb.board.slice(0, 18).map((b, mi) => (
+              <li data-more={mi >= 6 ? "" : undefined} hidden={mi >= 6}
                 key={b.id}
                 className="flex items-center justify-between gap-2 py-1.5"
               >
@@ -310,8 +310,8 @@ export default async function HomePage({
           <Nothing>지금 시작할 공정이 없습니다.</Nothing>
         ) : (
           <ul className="divide-y divide-[var(--line)] text-sm">
-            {myw.slice(0, 8).map((t) => (
-              <li
+            {myw.slice(0, 20).map((t, mi) => (
+              <li data-more={mi >= 8 ? "" : undefined} hidden={mi >= 8}
                 key={t.key}
                 className="flex items-center justify-between gap-2 py-1.5"
               >
@@ -358,16 +358,16 @@ export default async function HomePage({
           건
         </p>
         <ul className="divide-y divide-[var(--line)] text-sm">
-          {sp.incidents.slice(0, 3).map((i) => (
-            <li key={i.id} className="py-1.5">
+          {sp.incidents.slice(0, 15).map((i, mi) => (
+            <li data-more={mi >= 3 ? "" : undefined} hidden={mi >= 3} key={i.id} className="py-1.5">
               <Link href={`/incidents/${i.id}`} className="hover:underline">
                 {i.docNo} {INC_KIND[i.kind as keyof typeof INC_KIND] ?? i.kind}{" "}
                 · {i.place}
               </Link>
             </li>
           ))}
-          {sp.waste.slice(0, 3).map((w) => (
-            <li
+          {sp.waste.slice(0, 15).map((w, mi) => (
+            <li data-more={mi >= 3 ? "" : undefined} hidden={mi >= 3}
               key={w.item}
               className="flex items-center justify-between gap-2 py-1.5"
             >
@@ -381,8 +381,8 @@ export default async function HomePage({
               </Badge>
             </li>
           ))}
-          {sp.legal.slice(0, 4).map((l) => (
-            <li
+          {sp.legal.slice(0, 16).map((l, mi) => (
+            <li data-more={mi >= 4 ? "" : undefined} hidden={mi >= 4}
               key={l.id}
               className="flex items-center justify-between gap-2 py-1.5"
             >
@@ -470,8 +470,8 @@ export default async function HomePage({
               <Nothing>예약 없음</Nothing>
             ) : (
               <ul className="divide-y divide-[var(--line)] text-sm">
-                {g.rows.slice(0, 6).map((r) => (
-                  <li
+                {g.rows.slice(0, 18).map((r, mi) => (
+                  <li data-more={mi >= 6 ? "" : undefined} hidden={mi >= 6}
                     key={r.id}
                     className="flex items-center justify-between gap-2 py-1.5"
                   >
@@ -509,8 +509,8 @@ export default async function HomePage({
           <Nothing>재연락·회신 기한·지난 예약 모두 처리했습니다.</Nothing>
         ) : (
           <ul className="divide-y divide-[var(--line)] text-sm">
-            {due.slice(0, 6).map((r) => (
-              <li
+            {due.slice(0, 18).map((r, mi) => (
+              <li data-more={mi >= 6 ? "" : undefined} hidden={mi >= 6}
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-2 py-1.5"
               >
@@ -540,8 +540,8 @@ export default async function HomePage({
           <Nothing>링크로 요청하고 답을 기다리는 고객이 없습니다.</Nothing>
         ) : (
           <ul className="divide-y divide-[var(--line)] text-sm">
-            {consents.slice(0, 6).map((c) => (
-              <li
+            {consents.slice(0, 18).map((c, mi) => (
+              <li data-more={mi >= 6 ? "" : undefined} hidden={mi >= 6}
                 key={c.customerId + String(c.expiresAt)}
                 className="flex flex-wrap items-center justify-between gap-2 py-1.5"
               >
@@ -609,8 +609,8 @@ export default async function HomePage({
           <Nothing>처리할 결재가 없습니다.</Nothing>
         ) : (
           <ul className="divide-y divide-[var(--line)] text-sm">
-            {todo.slice(0, 6).map((d) => (
-              <li key={d.id} className="py-2">
+            {todo.slice(0, 18).map((d, mi) => (
+              <li data-more={mi >= 6 ? "" : undefined} hidden={mi >= 6} key={d.id} className="py-2">
                 <Link href={`/approvals/${d.id}`} className="hover:underline">
                   {d.docNo} {d.title}
                 </Link>
@@ -738,24 +738,24 @@ export default async function HomePage({
           <Nothing>알림이 없습니다.</Nothing>
         ) : (
           <ul className="divide-y divide-[var(--line)] text-sm">
-            {notes.slice(0, 6).map((n) => (
-              <li
+            {notes.slice(0, 18).map((n, mi) => (
+              <li data-more={mi >= 6 ? "" : undefined} hidden={mi >= 6}
                 key={n.id}
-                className="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
+                className="flex items-baseline justify-between gap-x-4 py-2"
               >
-                {/* 글은 두 줄까지, 시각은 넓으면 오른쪽·좁으면 아래(2026-12-01 정돈) */}
+                {/* 글은 한 줄 말줄임(전체는 마우스를 올리면), 시각은 늘 오른쪽 끝(줄 높이를 고르게, 2026-12-01 정돈) */}
                 {n.link ? (
                   <Link
                     href={n.link}
                     title={n.title}
-                    className={`line-clamp-2 min-w-0 flex-[1_1_16rem] hover:underline ${n.readAt ? "text-[var(--muted)]" : "font-medium"}`}
+                    className={`min-w-0 flex-1 truncate hover:underline ${n.readAt ? "text-[var(--muted)]" : "font-medium"}`}
                   >
                     {n.title}
                   </Link>
                 ) : (
                   <span
                     title={n.title}
-                    className="line-clamp-2 min-w-0 flex-[1_1_16rem]"
+                    className="min-w-0 flex-1 truncate"
                   >
                     {n.title}
                   </span>
@@ -783,8 +783,8 @@ export default async function HomePage({
           <Nothing>아직 없습니다.</Nothing>
         ) : (
           <ul className="divide-y divide-[var(--line)] text-sm">
-            {mine.slice(0, 6).map((d) => (
-              <li
+            {mine.slice(0, 18).map((d, mi) => (
+              <li data-more={mi >= 6 ? "" : undefined} hidden={mi >= 6}
                 key={d.id}
                 className="flex items-center justify-between gap-2 py-2"
               >
@@ -868,7 +868,7 @@ export default async function HomePage({
       </PageTitle>
       <ErrorBox message={error} />
       {todo.length === 0 && mine.length === 0 && (
-        <div className="mb-4 rounded-md border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 py-2.5 text-sm">
+        <div className="rounded-md border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 py-2.5 text-sm">
           처음 쓰시나요?{" "}
           <Link href="/help" className="font-medium text-[var(--accent)]">
             도움말 센터
@@ -879,17 +879,14 @@ export default async function HomePage({
       )}
       {summary.length > 0 && (
         <div
-          className={`mb-4 grid divide-y divide-[var(--line)] rounded-lg border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow)] ${summary.length > 1 ? "md:grid-cols-[repeat(auto-fit,minmax(0,1fr))] md:divide-x md:divide-y-0" : ""}`}
+          className={`grid divide-y divide-[var(--line)] rounded-lg border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow)] ${summary.length > 1 ? "md:grid-cols-[repeat(auto-fit,minmax(0,1fr))] md:divide-x md:divide-y-0" : ""}`}
         >
           {summary.map((id) => live[id])}
         </div>
       )}
       {lists.length > 0 && (
-        <div
-          className={`gap-4 [&>section]:mb-4 [&>section]:break-inside-avoid ${lists.length >= 3 ? "md:columns-2 xl:columns-3" : lists.length === 2 ? "md:columns-2" : ""}`}
-        >
-          {lists.map((id) => live[id])}
-        </div>
+        // 패널 틀: 폭에 맞춰 열을 나누고, 벽돌 쌓기 뒤 열마다 바닥을 맞춘다(짧은 패널은 목록을 더 보여 채움, 2026-12-01)
+        <Panels min="26rem">{lists.map((id) => live[id])}</Panels>
       )}
       {calm.length > 0 && (
         <section aria-label="이상 없음" className="flex flex-wrap items-baseline gap-x-5 gap-y-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-4 py-2 text-sm">
@@ -907,7 +904,7 @@ export default async function HomePage({
       )}
       {planned.length > 0 && (
         <>
-          <h2 className="mt-6 mb-2 text-sm font-semibold text-[var(--muted)]">
+          <h2 className="text-sm font-semibold text-[var(--muted)]">
             내 역할에 열릴 패널(개발 예정)
           </h2>
           <div className="grid gap-4 opacity-60 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">

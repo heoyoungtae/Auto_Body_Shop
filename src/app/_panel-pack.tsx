@@ -26,9 +26,12 @@ function unpack(g: HTMLElement) {
   delete g.dataset.packed;
   g.style.removeProperty("grid-auto-rows");
   g.style.removeProperty("row-gap");
+  g.style.removeProperty("margin-bottom");
   for (const c of Array.from(g.children) as HTMLElement[]) {
     c.style.removeProperty("grid-row-end");
     c.style.removeProperty("align-self");
+    c.style.removeProperty("margin-bottom");
+    hideMore(c);
   }
 }
 
@@ -75,6 +78,71 @@ function stickSide(g: HTMLElement) {
   } else clear();
 }
 
+/** 펼쳐 보인 '더 보기' 줄(data-more) — 패널을 늘린 만큼 목록을 더 보여 빈 곳을 채운 것 */
+const shownMore = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>("[data-more]:not([hidden])"));
+
+/** 패널의 제 높이(늘어난 높이가 아니라 내용 높이). 늘려서 더 보여 준 줄은 빼고 잰다 */
+function natural(c: HTMLElement) {
+  let top = Infinity, bottom = -Infinity;
+  for (const k of Array.from(c.children)) {
+    const r = k.getBoundingClientRect();
+    if (r.height) { top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
+  }
+  if (bottom < top) return c.getBoundingClientRect().height;
+  const cs = getComputedStyle(c);
+  const extra = shownMore(c).reduce((n, e) => n + e.getBoundingClientRect().height, 0);
+  return bottom - top + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) - extra;
+}
+
+function hideMore(c: HTMLElement) {
+  for (const e of shownMore(c)) e.hidden = true;
+}
+
+/**
+ * 같은 띠(넓은 패널 사이) 안에서 열마다 마지막 패널을 가장 긴 열의 바닥까지 늘려, 패널 바닥이 한 줄로 맞게 한다(대표 지시 2026-12-01 "패널의 높이가 자동으로 맞춰지게").
+ * 늘린 패널에 숨겨 둔 목록 줄(data-more)이 있으면 들어가는 만큼 더 보여 안쪽이 비지 않게 한다.
+ */
+function equalize(kids: HTMLElement[], gap: number) {
+  const segs: HTMLElement[][] = [[]];
+  const full = Math.max(...kids.map((k) => k.getBoundingClientRect().width));
+  for (const k of kids) {
+    const wide = k.dataset.wide !== undefined || (kids.length > 1 && k.getBoundingClientRect().width >= full - 1 && kids.some((o) => o.getBoundingClientRect().width < full - 1));
+    if (wide) segs.push([], []);
+    else segs[segs.length - 1].push(k);
+  }
+  for (const seg of segs) {
+    if (seg.length < 2) continue;
+    const rects = seg.map((k) => k.getBoundingClientRect());
+    const bottom = Math.max(...rects.map((r) => r.bottom));
+    const last = new Map<number, number>();
+    seg.forEach((_, i) => {
+      const col = Math.round(rects[i].left);
+      const j = last.get(col);
+      if (j === undefined || rects[i].bottom > rects[j].bottom) last.set(col, i);
+    });
+    if (last.size < 2) continue;
+    for (const i of last.values()) {
+      const k = seg[i];
+      const lack = bottom - rects[i].bottom;
+      if (lack < 1) continue;
+      const span = Number(k.style.gridRowEnd.replace("span ", "")) || 1;
+      k.style.gridRowEnd = `span ${span + Math.round(lack / UNIT)}`;
+      k.style.alignSelf = "stretch";
+      // 칸 자리에는 아래 간격(gap)까지 들어 있으므로, 늘린 패널은 그만큼 아래를 비워 다른 열 바닥과 정확히 맞춘다
+      k.style.marginBottom = `${gap}px`;
+      // 늘어난 자리만큼 숨긴 목록 줄을 하나씩 보인다(넘치면 되돌림)
+      const room = rects[i].height + lack;
+      for (const e of Array.from(k.querySelectorAll<HTMLElement>("[data-more][hidden]"))) {
+        e.hidden = false;
+        if (natural(k) + shownMore(k).reduce((n, x) => n + x.getBoundingClientRect().height, 0) > room) {
+          e.hidden = true;
+          break;
+        }
+      }
+    }
+  }
+}
+
 function pack(g: HTMLElement) {
   if (g.closest("[data-no-pack], .report-sheet, [data-print]")) return unpack(g);
   const kids = (Array.from(g.children) as HTMLElement[]).filter((c) => c.getClientRects().length);
@@ -82,19 +150,24 @@ function pack(g: HTMLElement) {
   const own = g.dataset.pack !== undefined;
   if (kids.length < (own ? 2 : 3) || (!own && !kids.every(isPanel)) || cols(g) < 2) return unpack(g);
   // 오른쪽 붙박이 칸(sticky)이 있는 2단 배치는 그대로(내려도 따라오므로 빈 곳이 아님)
-  if (kids.some((c) => getComputedStyle(c).position === "sticky")) return unpack(g);
-  const gap = g.dataset.packed ? Number(g.dataset.gap) : parseFloat(getComputedStyle(g).rowGap) || 0;
+  if (kids.some((c) => getComputedStyle(c).position === "sticky" && !c.dataset.autoStick)) return unpack(g);
+  // 세로 간격은 가로 간격(공통 값 --gap)과 같게
+  const gap = parseFloat(getComputedStyle(g).columnGap) || 0;
   if (!g.dataset.packed) {
-    g.dataset.gap = String(gap);
     g.dataset.packed = "1";
     g.style.gridAutoRows = `${UNIT}px`;
     g.style.rowGap = "0px";
   }
-  for (const c of kids) c.style.alignSelf = "start";
-  for (const c of kids) {
-    const h = c.getBoundingClientRect().height;
-    c.style.gridRowEnd = `span ${Math.max(1, Math.ceil((h + gap) / UNIT))}`;
-  }
+  // 칸마다 아래 간격을 품고 있어 틀 맨 아래에 간격 하나가 더 남는다. 그만큼 당겨 다음 블록과의 간격도 같은 값으로
+  g.style.setProperty("margin-bottom", `-${gap}px`, "important");
+  const h = kids.map(natural);
+  kids.forEach((c, i) => {
+    c.style.alignSelf = "start";
+    c.style.removeProperty("margin-bottom");
+    c.style.gridRowEnd = `span ${Math.max(1, Math.ceil((h[i] + gap) / UNIT))}`;
+  });
+  kids.forEach(hideMore);
+  equalize(kids, gap);
 }
 
 export function PanelPack() {
