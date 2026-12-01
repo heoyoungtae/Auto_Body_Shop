@@ -65,8 +65,8 @@ export async function startRepair(db: Db, actorId: string, consultationId: strin
       .insert(repairOrder)
       // 상담에서 차 그림에 찍은 부위는 입고 도면의 수리 대상(O)으로 미리 찍어 둔다(다시 찍지 않게)
       .values({ docNo, branchId: c.branchId, consultationId, customerId: c.customerId, vehicleId: c.vehicleId!, insurance: c.insurance, insurer: c.insurer, claimNo: c.claimNo, inAt: now, keyTag: docNo,
-        // 입고 점검 처음 값(대표 2026-12-01): 남긴 물품 없음·보호 커버 씌움 체크, 받은 열쇠 1개. 다르면 직원이 고친다
-        valuablesNone: true, coversOn: true, keyCount: 1, advisorId: actorId, marks: consultMarks(c.damageZones) })
+        // 입고 점검 처음 값(대표 2026-12-01): 체크할 것이 남지 않게 남긴 물품 없음·보호 커버 씌움·점검 내용 확인·차량 이동 동의를 체크하고 받은 열쇠 1개. 다르면 직원이 고친다
+        valuablesNone: true, coversOn: true, keyCount: 1, agreeChecked: true, agreeMove: true, advisorId: actorId, marks: consultMarks(c.damageZones) })
       .returning({ id: repairOrder.id });
     await tx.update(consultation).set({ result: "converted", updatedAt: now }).where(eq(consultation.id, consultationId));
     await writeAudit(tx, { actorId, action: "repair.create", entityType: "repair_order", entityId: docNo, after: { consult: c.docNo } });
@@ -206,7 +206,7 @@ export async function reopenIntake(db: Db, actorId: string, id: string, reason: 
   const r = await roRow(db, id);
   if (r.status !== "checked") throw new RepairError("입고 점검을 마친 뒤, 견적을 시작하기 전에만 다시 점검할 수 있습니다");
   if (!reason.trim()) throw new RepairError("다시 점검하는 이유를 적어 주세요");
-  await db.update(repairOrder).set({ status: "intake", signaturePath: null, signedAt: null, agreeChecked: false, agreeMove: false, updatedAt: now }).where(eq(repairOrder.id, id));
+  await db.update(repairOrder).set({ status: "intake", signaturePath: null, signedAt: null, updatedAt: now }).where(eq(repairOrder.id, id));
   await writeAudit(db, { actorId, action: "repair.intake_reopen", entityType: "repair_order", entityId: r.docNo, before: { signedAt: r.signedAt, signaturePath: r.signaturePath }, after: { reason: reason.trim() } });
 }
 
