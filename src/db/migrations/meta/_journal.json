@@ -572,8 +572,15 @@
     {
       "idx": 81,
       "version": "7",
-      "when": 1796120564398,
-      "tag": "0081_car_part",
+      "when": 1796119892018,
+      "tag": "0081_partner_rate",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796122068907,
+      "tag": "0082_car_part",
       "breakpoints": true
     }
   ]

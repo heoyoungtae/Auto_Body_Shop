@@ -183,6 +183,13 @@ export const estimate = pgTable(
     approvalRef: text("approval_ref"),
     approvalSignature: text("approval_signature"),
     approvalRecordedBy: uuid("approval_recorded_by").references(() => appUser.id),
+    /** 이 견적을 계산한 단가(대표 결정 2026-12-01): '기본 공임 기준표', '보험사 ○○ 계약 공임', '업체 단가표: 테크베이' 등 */
+    rateLabel: text("rate_label"),
+    /** 업체 단가표로 계산했으면 그 업체와 기준일(입고일). 단가표를 바꿔도 이 견적은 이 날짜 단가로 계산한다(소급 없음) */
+    rateCustomerId: uuid("rate_customer_id").references(() => customer.id),
+    rateOn: text("rate_on"),
+    /** 국산(dom)·수입(imp). 업체 단가표가 국산·수입으로 나뉠 때 쓴다(처음 값은 제조사로) */
+    origin: text("origin"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -466,4 +473,29 @@ export const claimNote = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("claim_note_claim_idx").on(t.claimId)],
+);
+
+/**
+ * 업체별 단가표(대표 결정 2026-12-01, 테크베이 별도 단가). 공임 기준표 항목 코드마다 국산·수입 고정 금액(원, 부가세 별도)을 시행일과 함께 쌓는다.
+ * 같은 코드의 새 줄이 생겨도 지난 줄은 지우지 않는다(이력). valueWon 이 비면 '단가 없음'(견적에서 금액을 적음)으로 되돌린 것.
+ * 업체 전용 항목·부분 도장 비율은 app_config 'partner_rates' 에 둔다.
+ */
+export const partnerRate = pgTable(
+  "partner_rate",
+  {
+    id: id(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** 공임 기준표 코드(PNT-door, RI-bumper …), 판금은 'SHT-부위:손상'(SHT-door:dent), 업체 전용 항목은 P-001 */
+    code: text("code").notNull(),
+    /** dom=국산, imp=수입 */
+    origin: text("origin").notNull(),
+    valueWon: integer("value_won"),
+    effectiveFrom: text("effective_from").notNull(),
+    reason: text("reason").notNull(),
+    changedBy: uuid("changed_by").references(() => appUser.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("partner_rate_customer_idx").on(t.customerId, t.code)],
 );

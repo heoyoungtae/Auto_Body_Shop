@@ -35,6 +35,13 @@ export default async function LaborPage({ searchParams }: { searchParams: Promis
       <p className="my-3 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
         [확인 필요] 처음 숫자는 업계 공개 자료를 참고한 제안값입니다. 개업 전에 공장장이 실제 작업 시간을 재어 정하고 대표가 승인해 바꾸세요. 보험 수리는 보험사 계약 단가가 우선입니다.
       </p>
+      <p className="mb-3 text-sm">
+        테크베이처럼 따로 단가를 정한 업체는{" "}
+        <Link href="/settings/labor/partner" className="text-[var(--accent)] hover:underline">
+          업체 단가표
+        </Link>
+        에서 고정 금액(국산·수입)으로 정합니다. 그 업체의 일반 수리 건은 그 단가가 먼저입니다.
+      </p>
       <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="grid gap-4 md:grid-cols-2 xl:col-span-2">
           {sections.map((sec) => (

@@ -23,6 +23,9 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">거래처 청구서는 상담원·공장장·회계 담당·대표가 봅니다.</p>;
   const db = await getDb();
   const v = await billView(db, id);
+  // 업체 주문번호(테크베이 등)가 있으면 칸을 하나 더 둔다. 적용 단가표 이름은 청구서 위에(대표 결정 2026-12-01)
+  const hasOrder = v.lines.some((l) => l.orderNo);
+  const rateLabels = [...new Set(v.lines.map((l) => l.rateLabel?.replace(/ \(.*\)$/, "")).filter(Boolean))];
   const shop = await loadShopInfo(db);
   const today = seoulDate();
   // 통장 입금에서 열었으면 금액·날짜·입금자를 채운다
@@ -73,6 +76,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
               청구 기간 {v.b.ym} · 결제 조건 {payTermLabel(v.b.payTerm, v.c.payDay)}
             </p>
             <p className="font-semibold">입금 기한 {v.b.dueOn}</p>
+            {rateLabels.length > 0 && <p className="text-xs">적용 단가: {rateLabels.join(" · ")} (부가세 별도)</p>}
           </div>
           <div className="md:text-right">
             <p className="font-semibold">{shop.name || "(사업장 정보 미입력)"}</p>
@@ -88,6 +92,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
               <th className="pr-2">차량번호</th>
               <th className="pr-2">수리 번호</th>
               <th className="pr-2">정비명세서</th>
+              {hasOrder && <th className="pr-2">업체 주문번호</th>}
               <th className="pr-2 text-right">공급가</th>
               <th className="pr-2 text-right">부가세</th>
               <th className="text-right">합계</th>
@@ -100,6 +105,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
                 <td className="pr-2">{l.plateNo}</td>
                 <td className="pr-2">{l.roNo}</td>
                 <td className="pr-2">{l.statementNo}</td>
+                {hasOrder && <td className="pr-2">{l.orderNo ?? "—"}</td>}
                 <td className="pr-2 text-right tabular-nums">{won(l.supplyWon)}</td>
                 <td className="pr-2 text-right tabular-nums">{won(l.vatWon)}</td>
                 <td className="text-right tabular-nums">{won(l.totalWon)}</td>
@@ -108,7 +114,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-[var(--line-strong)] font-semibold">
-              <td colSpan={4} className="py-2">
+              <td colSpan={hasOrder ? 5 : 4} className="py-2">
                 합계 {v.lines.length}건
               </td>
               <td className="pr-2 text-right tabular-nums">{won(v.b.supplyWon)}</td>
@@ -117,7 +123,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
             </tr>
             {v.paid > 0 && (
               <tr>
-                <td colSpan={6} className="text-right">
+                <td colSpan={hasOrder ? 7 : 6} className="text-right">
                   받은 금액
                 </td>
                 <td className="text-right tabular-nums">{won(v.paid)}</td>
@@ -125,7 +131,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
             )}
             {v.paid > 0 && (
               <tr className="font-semibold">
-                <td colSpan={6} className="text-right">
+                <td colSpan={hasOrder ? 7 : 6} className="text-right">
                   남은 금액
                 </td>
                 <td className="text-right tabular-nums">{won(v.remain)}</td>

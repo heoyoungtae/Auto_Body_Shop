@@ -88,6 +88,9 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "o:1.2": ["75cf8379"],
   "p:STD-05:8": ["ae11cdcd"],
   "p:STD-03:3": ["869b070b"],
+  // 업체 단가표(테크베이 별도 단가, 대표 결정 2026-12-01)
+  "o:3.1": ["ffe624e"],
+  "p:STD-03:7": ["916fe0e0"],
   // 견적 고치기·변경 견적(대표 요청 2026-12-01)
   "p:STD-03:5": ["86992015"],
   "a:B": ["3877e046"],
@@ -127,7 +130,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-Q:2": ["a6ad0636"],
   "p:STD-01:4": ["36087479", "8a6b9d9b"],
   "p:STD-02:5": ["d9f25568", "a61ba0af", "1fd534b3", "3e628df3"],
-  "p:STD-03:4": ["fb8860fd", "effcf91d", "ee072b1a", "8fcd8638"],
+  "p:STD-03:4": ["fb8860fd", "effcf91d", "ee072b1a", "8fcd8638", "8f97b95a"],
   "p:STD-04:2": ["c7b717fb"],
   "p:STD-04:5": ["91555ae"],
   "p:STD-04:6": ["165a6e1", "122be2f4"],
@@ -140,7 +143,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-11:6": ["b9649166"],
   "p:STD-13:9": ["d85e0ef1"],
   "f:F-Q-12": ["316521cc"],
-  "f:F-03-01": ["a8e853c0", "534f547"],
+  "f:F-03-01": ["a8e853c0", "534f547", "e6c448bd"],
   "f:F-03-02": ["5fc88fb8"],
   "f:F-04-01": ["fe1e92ec", "39583c93"],
   "f:F-05-01": ["c5c3a3c8", "c5cbf2fb"],
