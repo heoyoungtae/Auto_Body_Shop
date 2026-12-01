@@ -648,7 +648,7 @@ export const FIELD_HELP = {
     label: "도장 손상 범위",
     hint: "어느 층까지 상했는지. 손톱으로 긁어 걸리면 클리어층보다 깊습니다",
     detail:
-      "클리어층만·베이스·프라이머까지 → 부분 판금+도장(블렌딩), 철판 노출 → 녹 방지 처리 포함 도장. 광택은 하지 않으므로 클리어층만 긁혀도 부분 도장을 제안하고, 손님이 원하지 않으면 '수리 안 함'을 고릅니다. STD-02 5절 판단 기준표.",
+      "클리어층만·베이스·프라이머까지 → 부분 판금+도장, 철판 노출 → 녹 방지 처리 포함 도장. 광택은 하지 않으므로 클리어층만 긁혀도 부분 도장을 제안하고, 손님이 원하지 않으면 '수리 안 함'을 고릅니다. STD-02 5절 판단 기준표.",
   },
   "dmg.flags": {
     label: "변형 상태",
@@ -1555,7 +1555,7 @@ export const FIELD_HELP = {
   "claim.scopeNote": {
     label: "미승인 항목·사유",
     hint: "보험사가 빼거나 깎은 항목과 이유",
-    example: "블렌딩 1판 불인정, 도장 재료비 10% 감액",
+    example: "범퍼 탈부착 1개 불인정, 도장 재료비 10% 감액",
     maxLength: 300,
   },
   "claim.docs": {
@@ -1592,7 +1592,7 @@ export const FIELD_HELP = {
   "claim.lineAdjustNote": {
     label: "깎인 이유",
     hint: "보험사가 알려 준 이유",
-    example: "블렌딩 불인정",
+    example: "탈부착 중복 불인정",
     maxLength: 60,
   },
   "claim.depreciationWon": {

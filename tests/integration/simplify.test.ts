@@ -181,7 +181,7 @@ describe("공정 3묶음·사진 묶음당 1장", () => {
     const paintPs = paint.steps.map((s) => s.process);
     await addStepPhoto(db, tech2(), paintStep.id, WEBP, now);
     await expect(finishGroup(db, tech2(), id, "paint", { checks: allChecks(paintPs), detail: { colorCode: "NKA" }, note: "" }, now)).rejects.toThrow(/배합 번호/);
-    await finishGroup(db, tech2(), id, "paint", { checks: allChecks(paintPs), detail: { colorCode: "NKA", mixNo: "M-1", tempC: "60", minutes: "30" }, note: "블렌딩" }, now);
+    await finishGroup(db, tech2(), id, "paint", { checks: allChecks(paintPs), detail: { colorCode: "NKA", mixNo: "M-1", tempC: "60", minutes: "30" }, note: "도장 끝" }, now);
     w = await getWorkOrder(db, id);
     expect(w.steps.find((s) => s.process === "color")!.detail).toEqual({ colorCode: "NKA", mixNo: "M-1" });
     expect(w.steps.find((s) => s.process === "dry")!.detail).toEqual({ tempC: "60", minutes: "30" });

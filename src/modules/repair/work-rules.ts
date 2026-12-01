@@ -9,7 +9,7 @@ export const PROCESSES = {
   putty: { label: "퍼티·서페이서", rank: 3, checks: ["퍼티 두께 제품 기준(통상 3mm) 이하", "단계별 샌딩·가이드 코트 사용", "핀홀·샌딩 자국·가장자리 단차 없음"], photo: true, std: "" },
   color: { label: "조색", rank: 3, checks: ["컬러 코드 배합에서 시작", "시편을 인접 패널과 자연광·색도등에서 비교", "배합 기록 저장"], photo: true, std: "시편 사진과 배합(도료 회사·배합 번호·로트)을 남깁니다. 퍼티·마스킹과 함께 진행할 수 있습니다." },
   mask: { label: "마스킹", rank: 4, checks: ["유리·고무·센서·번호판 덮음", "백 마스킹으로 테두리 자국 방지", "누락 부위 없음"], photo: false, std: "" },
-  paint: { label: "도장", rank: 6, checks: ["도장 부스 안에서 작업·온습도 기록", "도료 TDS의 도막 두께·플래시 타임 준수", "먼지·흘러내림·오렌지 필 없음"], photo: true, std: "인접 패널 블렌딩이 원칙입니다." },
+  paint: { label: "도장", rank: 6, checks: ["도장 부스 안에서 작업·온습도 기록", "도료 TDS의 도막 두께·플래시 타임 준수", "먼지·흘러내림·오렌지 필 없음"], photo: true, std: "다친 판만 칠합니다. 옆 판까지 번지게 칠하지 않습니다." },
   dry: { label: "건조", rank: 7, checks: ["TDS의 온도·시간 준수", "건조 전 이동하지 않음"], photo: false, std: "온도와 시간을 적습니다." },
   polish: { label: "도장 마무리(연마)", rank: 8, checks: ["먼지 자국·흐름 자국을 클리어층 두께 안에서만 연마", "연마 자국(스월)·버닝 없음"], photo: true, std: "새로 칠한 면만 다듬습니다." },
   calibrate: { label: "센서·카메라 보정", rank: 9, checks: ["경고등 꺼짐", "센서·카메라 기능 확인", "보정 결과지 받음(외주면 결과지)"], photo: true, std: "결과지를 사진으로 올립니다." },
