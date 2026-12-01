@@ -58,7 +58,10 @@ function stickSide(g: HTMLElement) {
       const r = c.getBoundingClientRect();
       if (r.height) { top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
     }
-    return k.tagName === "SECTION" || bottom < top ? k.scrollHeight : bottom - top;
+    if (bottom < top) return k.scrollHeight;
+    const cs = getComputedStyle(k);
+    // 늘어난(stretch) 높이가 아니라 내용 높이: 안쪽 요소들의 위·아래 + 안 여백
+    return bottom - top + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
   };
   const h = kids.map(inner);
   const short = h[0] < h[1] ? 0 : 1;

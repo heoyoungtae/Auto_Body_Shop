@@ -43,8 +43,8 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
         개선 제안
       </PageTitle>
       {q.notice && <Notice>{q.notice}</Notice>}
-      <div className="grid gap-4 xl:grid-cols-3">
-        <div className="xl:col-span-2">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
+        <div className="min-w-0">
           <Card title="제안 목록(F-08-06)" help={{ kind: "panel", id: "sg.list" }}>
             <div className="mb-3 flex flex-wrap gap-1.5 text-sm">
               {TABS.map(([k, label]) => (

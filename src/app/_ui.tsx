@@ -75,9 +75,9 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
 }
 
 /** 패널. 제목이 있으면 help 도 넘긴다(제목 옆 ? → 오른쪽 도움말 창). 빠지면 테스트가 실패한다 */
-export function Card({ title, children, actions, help, wide }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic; /** Panels 안에서 한 줄을 다 쓰는 넓은 패널(열이 많은 표 등) */ wide?: boolean }) {
+export function Card({ id, title, children, actions, help, wide }: { id?: string; title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic; /** Panels 안에서 한 줄을 다 쓰는 넓은 패널(열이 많은 표 등) */ wide?: boolean }) {
   return (
-    <section data-wide={wide ? "" : undefined} className="@container min-w-0 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]">
+    <section id={id} data-wide={wide ? "" : undefined} className="@container scroll-mt-20 min-w-0 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]">
       {(title || actions) && (
         <div className="mb-3 flex items-center justify-between gap-2">
           {title && (

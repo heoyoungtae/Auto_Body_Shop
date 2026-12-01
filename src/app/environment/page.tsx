@@ -24,7 +24,7 @@ import { requireUser } from "../_lib/session";
 import { SubmitButton } from "../_submit";
 import {
   Badge,
-  Card,
+  Card, Panels,
   Empty,
   ErrorBox,
   fmtTime,
@@ -128,8 +128,10 @@ export default async function EnvironmentPage({
         </AssistForm>
       )}
 
-      <div id="ops" />
+      <Panels min="30rem">
       <Card
+        id="ops"
+        wide
         title="방지시설 운영(F-10-01)"
         help={{ kind: "panel", id: "env.ops" }}
       >
@@ -308,8 +310,7 @@ export default async function EnvironmentPage({
         </div>
       </Card>
 
-      <div id="waste" />
-      <Card title="폐기물 보관 현황" help={{ kind: "panel", id: "env.stock" }}>
+      <Card id="waste" title="폐기물 보관 현황" help={{ kind: "panel", id: "env.stock" }}>
         {stock.length ? (
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-[var(--muted)]">
@@ -357,7 +358,6 @@ export default async function EnvironmentPage({
         </p>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-2">
         {field && (
           <Card title="발생 기록" help={{ kind: "panel", id: "env.gen" }}>
             <AssistForm
@@ -455,9 +455,9 @@ export default async function EnvironmentPage({
             )}
           </Card>
         )}
-      </div>
 
       <Card
+        wide
         title={`${ym} 폐기물 관리대장(F-10-02)`}
         help={{ kind: "panel", id: "env.ledger" }}
       >
@@ -498,6 +498,7 @@ export default async function EnvironmentPage({
           <Empty>이달 기록이 없습니다.</Empty>
         )}
       </Card>
+      </Panels>
     </>
   );
 }

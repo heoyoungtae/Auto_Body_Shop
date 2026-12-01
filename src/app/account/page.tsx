@@ -8,7 +8,7 @@ import { AssistForm } from "../_assist";
 import { PasswordField } from "../_input";
 import { SubmitButton } from "../_submit";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
-import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../_ui";
+import { Badge, Card, Panels, ErrorBox, fmtTime, Notice, PageTitle } from "../_ui";
 import { SignaturePad } from "../repairs/signature-pad";
 import { NeedImageNote, StampImageInput } from "../stamp-image";
 
@@ -72,6 +72,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         {notice && <Notice>{notice}</Notice>}
       </div>
 
+      <Panels min="30rem">
       <Card title="내 서명" help={{ kind: "panel", id: "account.signature" }}>
         <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
           <div>
@@ -106,12 +107,6 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         </div>
       </Card>
 
-      <p className="text-sm">
-        <a href={`/staff/${user.id}#files`} className="text-[var(--accent)] underline">
-          내 근로자 명부·서류함
-        </a>{" "}
-        <span className="text-[var(--muted)]">— 이력서·자격증 사본을 올리면 대표·회계 담당이 확인합니다</span>
-      </p>
 
       <Card title={`로그인된 기기 ${mine.length}곳`} help={{ kind: "panel", id: "account.sessions" }}>
         <ul className="divide-y divide-[var(--line)] text-sm">
@@ -143,6 +138,13 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </div>
         </AssistForm>
       </Card>
+      </Panels>
+      <p className="text-sm">
+        <a href={`/staff/${user.id}#files`} className="text-[var(--accent)] underline">
+          내 근로자 명부·서류함
+        </a>{" "}
+        <span className="text-[var(--muted)]">— 이력서·자격증 사본을 올리면 대표·회계 담당이 확인합니다</span>
+      </p>
     </div>
   );
 }
