@@ -175,7 +175,7 @@ describe("업체 주문 앱(테크베이)", () => {
       if (u.includes("/reconditioning_orders/?")) return json({ results: extra ? [{ hash_id: "ord3" }] : [{ hash_id: "ord1", requested_at: "2026-11-09T10:00:00" }, { hash_id: "ord2" }], next: null });
       // RO-2612-0005 와 같은 표기(대표 질문 2026-12-01): 조=조수석, 도색만 요청
       if (u.includes("/reconditioning_orders/ord3/"))
-        return json({ car: { car_number: "26허7952", model_part_name: "현대 싼타페 (MX5) (23년~현재)", year: 2024, mileage: 9000, exterior_description: "회색" }, groups: [{ type_display: "판금/도색", items: [{ content: "조 앞 범퍼 측면 긁힘 - 부분도색" }, { content: "조 앞 휀다 가니시 긁힘 다수 - 도색" }, { content: "운 뒤 도어 찍힘 - 판금" }] }] });
+        return json({ car: { car_number: "26허7952", model_part_name: "현대 싼타페 (MX5) (23년~현재)", year: 2024, mileage: 9000, exterior_description: "회색" }, groups: [{ type_display: "판금/도색", items: [{ content: "조 앞 범퍼 측면 긁힘 - 부분도색" }, { content: "조 앞 휀다 가니시 긁힘 다수 - 도색" }, { content: "운 뒤 도어 찍힘 - 판금" }] }], memo: "12/02 (수) 까지 필히 반납 부탁드립니다. <휴일 반납 시> 빈 구역에 주차해주세요. 1. 결과보고서 > 반납 위치 변경 2. 구역 선택 (예: [M2] A구역)" });
       if (u.includes("/reconditioning_orders/ord1/"))
         return json({ car: { car_number: "34나 5678", model_part_name: "현대 디 올 뉴 그랜저 (GN7) (22년~현재)", year: 2023, mileage: 21000, vin: "KMHL141CBPA123456", fuel: "gasoline", exterior_description: "흰색" }, groups: [{ type_display: "외판", items: [{ content: "앞범퍼 도색" }, { content: "운전석 문 덴트" }] }], memo: "광택 포함" });
       if (u.includes("/reconditioning_orders/ord2/")) return json({ car: { car_number: "" }, groups: [] });
@@ -204,6 +204,9 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(cs.channel).toBe("partner");
     expect(cs.needs).toMatch(/앞범퍼 도색/);
     expect(cs.needs).toMatch(/광택 포함/);
+    // 부위·예비 판단은 비우고(입고 전 확인에서 채움), 기타 요구만으로 넘어온다(2026-12-01)
+    expect(cs.damageParts).toBeNull();
+    expect(cs.methods).toEqual([]);
     // 이미 불러온 주문은 다시 안 보임
     expect((await techbayOrders(db, advisor(), tb.f)).rows.map((r) => r.hashId)).toEqual(["ord2"]);
     await expect(importTechbayOrders(db, advisor(), cid, ["ord1"], tb.f, now)).resolves.toHaveLength(0);
@@ -248,6 +251,13 @@ describe("업체 주문 앱(테크베이)", () => {
     await techbayLogin(db, advisor(), "123456", tb.f, now);
     const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
     const [made] = await importTechbayOrders(db, advisor(), cid, ["ord3"], tb.f, now);
+    // 희망 납기 = 메모의 반납일, 기타 요구는 작업 항목·메모로 나눠 보임
+    const [c0] = await db.select().from(consultation).where(eq(consultation.id, made.consultId));
+    expect(c0.wantDate).toBe("2026-12-02");
+    const { parseTechbayNeeds } = await import("@/modules/partner/techbay-needs");
+    const nv = parseTechbayNeeds(c0.needs)!;
+    expect(nv.items).toHaveLength(3);
+    expect(nv.memo.map((m) => m.steps.length)).toEqual([0, 2]);
     const { startRepair, seedDiagnosis, techbayGapsOf, settleTechbayGap, confirmDiagnosis, listDamage } = await import("@/modules/repair/service");
     const { confirmTechbayCheck, techbayCheckView } = await import("@/modules/partner/techbay-check");
     const view = (await techbayCheckView(db, made.consultId))!;

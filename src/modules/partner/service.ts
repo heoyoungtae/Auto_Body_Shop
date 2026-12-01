@@ -2,6 +2,8 @@
 // - 테크베이: 이 앱이 인증번호로 로그인해 '입고완료' 주문을 읽어 오고, 고른 주문을 업체 고객 앞 상담(CS)으로 만든다(차량·요청 항목을 불러옴).
 // - 그 밖의 앱: 그쪽 주문번호를 상담·수리 건에 손으로 이어 둔다.
 // - 진행 상태(입고·작업 시작·수리 완료·출고): 수리 건이 그 단계에 오면 '그쪽 앱에 등록할 일'이 생기고, 사람이 그쪽 앱에 등록한 뒤 '등록함'을 누른다.
+import { seoulDate } from "@/modules/platform/time";
+import { dueFromMemo } from "./techbay-needs";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, consultation, customer, portalOrder, repairOrder, vehicle } from "@/db/schema";
@@ -156,10 +158,13 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
         mileage: null,
         channel: "partner",
         damageTypes: [],
-        damageParts: (text.split("\n")[0] || "테크베이 주문").slice(0, 200),
+        // 부위·예비 판단은 비워 둔다(대표 2026-12-01): 작업 항목은 '기타 요구'에 줄마다, 손상 부위는 입고 전 확인에서 채운다
+        damageParts: undefined,
         methods: [],
         insurance: "self",
         needs: [`테크베이 주문 ${o.requestedAt ? `(요청 ${o.requestedAt.slice(0, 10)})` : ""}`.trim(), text, o.memo && `메모: ${o.memo}`, o.color && `외장: ${o.color}`].filter(Boolean).join("\n"),
+        // 희망 납기 = 메모의 반납일("12/02 (수) 까지 필히 반납")
+        wantDate: dueFromMemo(o.memo, o.requestedAt || seoulDate(now)) ?? undefined,
         result: "open",
       },
       now,
