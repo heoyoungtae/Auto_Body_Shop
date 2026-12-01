@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import type { CarLook } from "@/modules/repair/body-map";
 import { partLabel } from "@/modules/repair/body-map";
 import { ZONE_KIND_LABEL, type ZoneKind } from "@/modules/repair/damage-text";
-import { checkCount, isWorkRequest, NOT_OURS, parseLine, REQ_METHOD_LABEL, resolveCheck, type LineDecision, type Word, wordFrom, zonesOfCheck } from "@/modules/partner/techbay-items";
+import { checkCount, defaultDecision, isWorkRequest, itemLabel, NOT_OURS, parseLine, REQ_METHOD_LABEL, resolveCheck, type LineDecision, type Word, wordFrom, zonesOfCheck } from "@/modules/partner/techbay-items";
 import { HelpButton } from "../../../_help-drawer";
 import { CarMap, type MapPin, PinIcon, type PinShape } from "../../../repairs/car-map";
 import { SubmitButton } from "../../../_submit";
@@ -63,7 +63,7 @@ export function TechbayCheckForm({ consultId, items, words, car, action }: { con
         <ol className="divide-y divide-[var(--line)]">
           {items.map((it, i) => {
             const no = i + 1;
-            const d = dec[no] ?? {};
+            const d = dec[no] ?? defaultDecision(it.type);
             const p = parsed[i];
             const line = res.lines[i];
             const why = openOf.get(no);
@@ -90,9 +90,9 @@ export function TechbayCheckForm({ consultId, items, words, car, action }: { con
                       <>
                         {numOf.get(no) && <b>{circledNo(numOf.get(no)!)}</b>}
                         {line.items.map((x) => (
-                          <span key={`${x.part}${x.kind}`} className="inline-flex items-center gap-1">
+                          <span key={`${x.part}${x.kind}${x.sub ?? ""}`} className="inline-flex items-center gap-1">
                             <PinIcon shape={KINDS[x.kind].shape} color={KINDS[x.kind].color} size={12} />
-                            {partLabel(x.part)} {ZONE_KIND_LABEL[x.kind]}
+                            {itemLabel(x)}
                           </span>
                         ))}
                         {line.method && <span className="text-[var(--muted)]">요청: {REQ_METHOD_LABEL[line.method]}</span>}

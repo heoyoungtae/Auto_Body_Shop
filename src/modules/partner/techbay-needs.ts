@@ -3,7 +3,8 @@
 // 저장 글 모양(partner/service importTechbayOrders): 1줄 '테크베이 주문 (요청 YYYY-MM-DD)', 작업 항목 '[묶음] 내용' 한 줄씩, '메모: …', '외장: …'
 
 export type MemoLine = { text: string; steps: string[] };
-export type TechbayNeeds = { head: string; items: { type: string; content: string }[]; memo: MemoLine[]; color: string; other: string[] };
+/** late = 메모의 '누락N'에 같은 글이 있는 줄(처음 주문에 없다가 나중에 더해진 요청, 빠뜨리지 않게 표시) */
+export type TechbayNeeds = { head: string; items: { type: string; content: string; late?: string }[]; memo: MemoLine[]; color: string; other: string[] };
 
 /** 메모 한 덩어리 → 문장·제목(<휴일 반납 시>)·번호 단계(1. 2. …)로 나눈다 */
 export function memoLines(memo: string): MemoLine[] {
@@ -46,6 +47,13 @@ export function parseTechbayNeeds(text: string | null | undefined): TechbayNeeds
   }
   const memo = memoOf(lines);
   if (memo) r.memo = memoLines(memo);
+  const flat = (s: string) => s.replace(/\s+/g, "");
+  for (const m of r.memo) {
+    const k = /^누락\s*(\d+)\s*:\s*(.+)$/.exec(m.text);
+    if (!k) continue;
+    const it = r.items.find((x) => !x.late && flat(x.content) === flat(k[2]));
+    if (it) it.late = `누락${k[1]}`;
+  }
   // 예전에 한 줄로 붙어 저장된 글(작업 항목·메모가 한 줄)도 나눠 본다
   if (!r.items.length && /\[[^\]]+\]/.test(head)) return parseTechbayNeeds(splitFlat(head));
   return r;

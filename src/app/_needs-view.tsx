@@ -21,6 +21,11 @@ export function NeedsView({ text }: { text: string | null | undefined }) {
               <li key={i}>
                 {it.type && <span className="mr-1 rounded bg-[var(--line)] px-1 text-xs text-[var(--muted)]">{it.type}</span>}
                 {it.content}
+                {it.late && (
+                  <span className="ml-1">
+                    <Badge tone="warn">나중에 추가({it.late})</Badge>
+                  </span>
+                )}
               </li>
             ))}
           </ol>
