@@ -92,11 +92,14 @@ const WARNING_LIGHTS = [
   "냉각수 온도",
 ];
 
-function Row({ k, children }: { k: string; children: React.ReactNode }) {
+// 항목·내용 한 줄(대표 2026-12-01 '항목과 내용 정돈'). 항목 칸은 가장 긴 이름(차대번호·색상)에 맞춘 폭으로 줄이고 내용은 같은 세로줄에서 시작한다.
+// 패널이 좁으면(오른쪽 칸 등 18rem 미만) 항목을 위, 내용을 아래로 쌓는다. wide 는 긴 내용(요구)이라 늘 쌓아 패널 폭을 다 쓴다
+function Row({ k, wide, children }: { k: string; wide?: boolean; children: React.ReactNode }) {
+  const empty = children == null || children === false || children === "";
   return (
-    <div className="grid grid-cols-[7rem_1fr] gap-2 py-1.5">
-      <dt className="text-[var(--muted)]">{k}</dt>
-      <dd>{children || <span className="text-[var(--muted)]">—</span>}</dd>
+    <div className={`grid gap-x-3 gap-y-1 py-2 ${wide ? "" : "@[18rem]:grid-cols-[5.5rem_minmax(0,1fr)] @[18rem]:items-baseline"}`}>
+      <dt className="text-xs font-medium text-[var(--muted)] @[18rem]:text-sm @[18rem]:font-normal">{k}</dt>
+      <dd className="min-w-0 break-keep [overflow-wrap:anywhere]">{empty ? <span className="text-[var(--muted)]">—</span> : children}</dd>
     </div>
   );
 }
@@ -157,7 +160,7 @@ export default async function RepairDetail({
 
   const fromConsult = (
     <Card title="상담에서 불러온 값" help={{ kind: "panel", id: "ro.from" }}>
-      <dl className="text-sm">
+      <dl className="@container -my-2 divide-y divide-[var(--line)] text-sm">
         <Row k="손상">
           {[c.damageTypes.join(", "), c.damageParts]
             .filter(Boolean)
@@ -165,8 +168,12 @@ export default async function RepairDetail({
         </Row>
         <Row k="경위">{c.cause}</Row>
         <Row k="예비 판단">
-          {c.methods.join(", ")}{" "}
-          {c.structural && <Badge tone="warn">구조물 손상 의심</Badge>}
+          {(c.methods.length > 0 || c.structural) && (
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {c.methods.length > 0 && <span>{c.methods.join(", ")}</span>}
+              {c.structural && <Badge tone="warn">구조물 손상 의심</Badge>}
+            </span>
+          )}
         </Row>
         <Row k="보험">
           {[
@@ -180,7 +187,7 @@ export default async function RepairDetail({
         <Row k="부품·대차">
           {[c.partsPref, c.rental && "대차 필요"].filter(Boolean).join(" · ")}
         </Row>
-        <Row k="요구">{c.needs && <NeedsView text={c.needs} />}</Row>
+        <Row k="요구" wide>{c.needs?.trim() ? <NeedsView text={c.needs} /> : null}</Row>
         <Row k="희망 납기">{c.wantDate}</Row>
       </dl>
     </Card>
@@ -434,7 +441,8 @@ export default async function RepairDetail({
               </div>
             </Card>
           </div>
-          <div className="space-y-4 xl:sticky xl:top-[8.5rem]">
+          {/* PC 오른쪽 칸: 진행 막대 아래에 붙는다. 칸이 화면보다 길면(긴 요구 메모 등) 칸 안에서 내려 보게 해, 아래 내용이 화면 밖에 묻히지 않게 한다 */}
+          <div className="space-y-4 xl:sticky xl:top-[9rem] xl:-m-1 xl:max-h-[calc(100vh-9.5rem)] xl:overflow-y-auto xl:overscroll-contain xl:p-1">
             <Card
               title="고객 확인·서명"
               help={{ kind: "panel", id: "ro.sign" }}
@@ -911,7 +919,7 @@ export default async function RepairDetail({
               title="입고 점검 결과"
               help={{ kind: "panel", id: "ro.done" }}
             >
-              <dl className="grid text-sm sm:grid-cols-2 sm:gap-x-6">
+              <dl className="@container grid text-sm sm:grid-cols-2 sm:gap-x-6">
                 <Row k="주행거리">
                   {r.mileage != null &&
                     `${r.mileage.toLocaleString("ko-KR")}km`}
