@@ -102,9 +102,9 @@ export default async function RepairDetail({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; notice?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; view?: string }>;
 }) {
-  const [{ id }, { error, notice }] = await Promise.all([params, searchParams]);
+  const [{ id }, { error, notice, view: viewQ }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
   const r = await getRepair(db, id);
@@ -126,6 +126,11 @@ export default async function RepairDetail({
   const canDiagnose = can(user, "diag.write");
   const canConfirm = can(user, "diag.confirm");
   const open = r.status === "intake" && canWrite;
+  // 진행 막대에서 단계를 눌러 연 '그 단계 화면'(대표 요청 2026-12-01). 따로 된 화면이 없는 단계는
+  // 이 수리 건 화면에서 그 단계 칸만 모아 보여 준다
+  const VIEWS = { intake: "입고 점검", diag: "진단", estimate: "견적·승인", work: "작업" } as const;
+  const view = !open && viewQ && viewQ in VIEWS ? (viewQ as keyof typeof VIEWS) : undefined;
+  const show = (k: keyof typeof VIEWS) => !view || view === k;
   const v = r.vehicle;
   const c = r.consult;
   // 차량 기록의 주행거리가 이 수리 건에서 넣은 값이면 비교 대상이 아니다
@@ -190,17 +195,18 @@ export default async function RepairDetail({
               ? { label: "보험 청구", href: `/repairs/${r.id}/claim` }
               : undefined;
 
-  // 진행 막대의 끝난 단계를 누르면 그 단계 내용으로 간다(대표 요청 2026-12-01).
-  // 같은 화면에 있는 내용은 해당 칸으로 내려가고, 따로 있는 화면은 그 화면을 연다
+  // 진행 막대의 끝난 단계를 누르면 그 단계 화면으로 간다(대표 요청 2026-12-01).
+  // 상담·견적·작업 지시서·검사·출고·청구는 제 화면이 있고, 입고 점검·진단은 그 칸만 모은 화면(?view=)을 연다
+  const base = `/repairs/${r.id}`;
   const stepLinks: Record<string, string | undefined> = {
     consult: `/consults/${c.id}`,
-    intake: open ? undefined : "#intake",
-    diag: r.status !== "intake" ? "#diag" : undefined,
-    estimate: r.status === "estimating" || estimates.length > 0 ? "#estimates" : undefined,
-    work: r.status === "working" || wos.length > 0 ? "#work" : undefined,
-    inspect: `/repairs/${r.id}/inspect`,
-    delivery: `/repairs/${r.id}/delivery`,
-    claim: `/repairs/${r.id}/claim`,
+    intake: open ? base : `${base}?view=intake`,
+    diag: r.status !== "intake" ? `${base}?view=diag` : undefined,
+    estimate: lastEstimate ? `${base}/estimate/${lastEstimate.id}` : `${base}?view=estimate`,
+    work: wos.length === 1 ? `/work/${wos[0].id}` : `${base}?view=work`,
+    inspect: `${base}/inspect`,
+    delivery: `${base}/delivery`,
+    claim: `${base}/claim`,
   };
 
   return (
@@ -231,11 +237,19 @@ export default async function RepairDetail({
           </span>
         }
       >
-        수리 건 {r.docNo}
+        {view ? `${VIEWS[view]} — ${r.docNo}` : `수리 건 ${r.docNo}`}
       </PageTitle>
       <RoSteps steps={roSteps(r.status, r.insurance !== "self", claim?.status === "paid")} next={nextStep} links={stepLinks} who={`${r.docNo} · ${r.customer.name} · ${v.plateNo}`} />
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
+      {view && (
+        <p className="text-sm">
+          <Link href={base} className="text-[var(--accent)] hover:underline">
+            ← 수리 건 {r.docNo} 전체 보기
+          </Link>
+          <span className="text-[var(--muted)]"> · 지금은 &lsquo;{VIEWS[view]}&rsquo; 단계 내용만 보입니다.</span>
+        </p>
+      )}
 
       <p className="mt-3 text-sm">
         <Link
@@ -505,7 +519,7 @@ export default async function RepairDetail({
       ) : (
         <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start">
           <div className="space-y-4 xl:col-span-2">
-            {portal && (
+            {!view && portal && (
               <div id="portal" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
                 <Card title={`업체 주문 앱 — ${portal.platformLabel}`} help={{ kind: "panel", id: "ro.portal" }}>
                   <div className="space-y-2 text-sm">
@@ -530,7 +544,7 @@ export default async function RepairDetail({
                 </Card>
               </div>
             )}
-            {r.insurance !== "self" && (
+            {!view && r.insurance !== "self" && (
               <Card title="보험 청구" help={{ kind: "panel", id: "ro.claim" }}>
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <Badge
@@ -559,7 +573,7 @@ export default async function RepairDetail({
                 </div>
               </Card>
             )}
-            {(r.status === "inspecting" ||
+            {!view && (r.status === "inspecting" ||
               r.status === "ready" ||
               r.status === "delivered") && (
               <Card title="검사·출고" help={{ kind: "panel", id: "ro.qc" }}>
@@ -616,7 +630,7 @@ export default async function RepairDetail({
                 )}
               </Card>
             )}
-            {(r.status === "working" || wos.length > 0) && (
+            {show("work") && (r.status === "working" || wos.length > 0 || view === "work") && (
               <div id="work" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
                 <Card title="작업" help={{ kind: "panel", id: "ro.work" }}>
                   {wos.length ? (
@@ -665,7 +679,7 @@ export default async function RepairDetail({
                 </Card>
               </div>
             )}
-            {autoWo && canConfirm && !wos.length && ["intake", "checked", "estimating"].includes(r.status) && (
+            {!view && autoWo && canConfirm && !wos.length && ["intake", "checked", "estimating"].includes(r.status) && (
               <Card title="작업 지시서 자동" help={{ kind: "panel", id: "ro.autoWo" }}>
                 <form action={manualWorkOrderAction} className="flex flex-wrap items-center gap-2 text-sm">
                   <input type="hidden" name="roId" value={r.id} />
@@ -679,7 +693,7 @@ export default async function RepairDetail({
                 </form>
               </Card>
             )}
-            {(pos.length > 0 ||
+            {!view && (pos.length > 0 ||
               oss.length > 0 ||
               used.length > 0 ||
               (["working", "inspecting"].includes(r.status) &&
@@ -773,7 +787,7 @@ export default async function RepairDetail({
                 </div>
               </Card>
             )}
-            {(r.status === "estimating" || estimates.length > 0) && (
+            {show("estimate") && (r.status === "estimating" || estimates.length > 0 || view === "estimate") && (
               <div id="estimates" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
               <Card title="견적" help={{ kind: "panel", id: "ro.estimates" }}>
                 {estimates.length ? (
@@ -818,7 +832,7 @@ export default async function RepairDetail({
               </Card>
               </div>
             )}
-            {r.status !== "intake" && (
+            {show("diag") && r.status !== "intake" && (
               <div id="diag" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
               <Diagnosis
                 fresh={await freshForMany(db, "repair.damage", r.damages.map((d) => d.id))}
@@ -837,6 +851,7 @@ export default async function RepairDetail({
               />
               </div>
             )}
+            {show("intake") && (
             <div id="intake" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40 space-y-4">
             <Card
               title="입고 점검 결과"
@@ -884,11 +899,15 @@ export default async function RepairDetail({
               <BodyDiagram initial={r.marks} readOnly car={carOf(v)} />
             </Card>
             </div>
+            )}
+            {!view && (
             <Card title="고객에게 보일 사진" help={{ kind: "panel", id: "carbook.photos" }}>
               <CustomerPhotos roId={r.id} photos={custPhotos} editable={can(user, "customer.write")} />
             </Card>
+            )}
           </div>
           <div className="space-y-4">
+            {show("intake") && (
             <Card
               title="고객 확인·서명"
               help={{ kind: "panel", id: "ro.sign" }}
@@ -941,6 +960,7 @@ export default async function RepairDetail({
                 </p>
               )}
             </Card>
+            )}
             {fromConsult}
           </div>
         </div>
