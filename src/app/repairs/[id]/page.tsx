@@ -44,7 +44,8 @@ import { ShowWhen } from "../../consults/show-when";
 import { intakeAction, reopenAction, techbayGapAction } from "../actions";
 import { BodyDiagram } from "../body-diagram";
 import { Diagnosis } from "../diagnosis";
-import { listEstimates } from "@/modules/repair/estimate";
+import { listAllEstimates, listEstimates } from "@/modules/repair/estimate";
+import { estimateRoles } from "@/modules/repair/estimate-rules";
 import { ESTIMATE_STATUS_LABEL } from "@/modules/repair/estimate-rules";
 import { createEstimateAction } from "../actions";
 import { IntakeCheck } from "../intake-check";
@@ -111,8 +112,9 @@ export default async function RepairDetail({
   const user = await requireUser();
   const db = await getDb();
   const r = await getRepair(db, id);
-  const [estimates, wos, claim, cps, pos, oss, used] = await Promise.all([
+  const [estimates, allEstimates, wos, claim, cps, pos, oss, used] = await Promise.all([
     listEstimates(db, id),
+    listAllEstimates(db, id),
     workOrdersOfRo(db, id),
     claimOf(db, id),
     complaintsFor(db, id),
@@ -186,6 +188,7 @@ export default async function RepairDetail({
 
   // 진행 막대의 '다음' 단추: 다른 화면에서 할 일만(같은 화면에서 할 일은 아래 패널에 있다)
   const lastEstimate = estimates[0]; // 최근 차수가 먼저 옴
+  const estRoles = estimateRoles(allEstimates);
   const openWo = wos.find((w) => w.status !== "done") ?? wos[0];
   const nextStep =
     r.status === "estimating" && lastEstimate
@@ -795,28 +798,37 @@ export default async function RepairDetail({
             {show("estimate") && (r.status === "estimating" || estimates.length > 0 || view === "estimate") && (
               <div id="estimates" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
               <Card title="견적" help={{ kind: "panel", id: "ro.estimates" }}>
-                {estimates.length ? (
+                {allEstimates.length ? (
                   <ul className="divide-y divide-[var(--line)] text-sm">
-                    {estimates.map((e) => (
-                      <li
-                        key={e.id}
-                        className="flex flex-wrap items-center gap-2 py-2"
-                      >
-                        <Link
-                          href={`/repairs/${r.id}/estimate/${e.id}`}
-                          className="font-medium text-[var(--accent)] hover:underline"
+                    {allEstimates.map((e) => {
+                      const role = estRoles[e.id];
+                      return (
+                        <li
+                          key={e.id}
+                          className={`flex flex-wrap items-center gap-2 py-2 ${role === "archived" ? "text-[var(--muted)]" : ""}`}
                         >
-                          {e.docNo}
-                        </Link>
-                        <span>{e.rev}차</span>
-                        <Badge tone={e.status === "draft" ? "warn" : "accent"}>
-                          {ESTIMATE_STATUS_LABEL[e.status]}
-                        </Badge>
-                        <span className="ml-auto tabular-nums">
-                          {e.totalWon.toLocaleString("ko-KR")}원
-                        </span>
-                      </li>
-                    ))}
+                          <Link
+                            href={`/repairs/${r.id}/estimate/${e.id}`}
+                            className={`font-medium hover:underline ${role === "archived" ? "text-[var(--muted)]" : "text-[var(--accent)]"}`}
+                          >
+                            {e.docNo}
+                          </Link>
+                          <span>{e.rev}차</span>
+                          {role === "archived" ? (
+                            <Badge tone="neutral">보관됨(새 차수로 바뀜)</Badge>
+                          ) : (
+                            <Badge tone={e.status === "draft" ? "warn" : e.status === "declined" ? "neutral" : "accent"}>
+                              {ESTIMATE_STATUS_LABEL[e.status]}
+                            </Badge>
+                          )}
+                          {role === "current" && <Badge tone="ok">{e.status === "accepted" || e.status === "partial" ? "지금 유효 · 작업 근거" : "지금 견적"}</Badge>}
+                          {role === "change" && <Badge tone="warn">변경 견적 · 고객 승인 전</Badge>}
+                          <span className="ml-auto tabular-nums">
+                            {e.totalWon.toLocaleString("ko-KR")}원
+                          </span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="text-sm text-[var(--muted)]">

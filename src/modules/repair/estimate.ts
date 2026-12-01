@@ -340,6 +340,9 @@ export async function getEstimate(db: Db, id: string) {
   return { ...e, ro: r, vehicle: v, customer: cu, lines, writer: w?.name ?? null, reviewer: rv?.name ?? null };
 }
 
+/** 보관된(폐기·새 차수로 바뀐) 차수까지 모두, 최근 차수부터 */
+export const listAllEstimates = (db: Db, roId: string) => db.select().from(estimate).where(eq(estimate.repairOrderId, roId)).orderBy(desc(estimate.rev));
+
 export const listEstimates = (db: Db, roId: string) => db.select().from(estimate).where(and(eq(estimate.repairOrderId, roId), ne(estimate.status, "void"))).orderBy(desc(estimate.rev));
 
 /** 내 할 일용: 견적이 없는 견적 대기 수리 건, 검토 요청, 작성 중 */
