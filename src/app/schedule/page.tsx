@@ -90,7 +90,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       </PageTitle>
       {q.notice && <Notice>{q.notice}</Notice>}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
+      <div className="grid gap-4 2xl:grid-cols-[1fr_22rem]">
         <Card title={view === "week" ? `${md(week[0])} ~ ${md(week[6])} 주간` : `${ym.slice(0, 4)}년 ${Number(ym.slice(5))}월`} help={{ kind: "panel", id: "schedule.calendar" }}>
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
             <div className="flex gap-1">

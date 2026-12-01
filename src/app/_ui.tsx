@@ -75,9 +75,9 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
 }
 
 /** 패널. 제목이 있으면 help 도 넘긴다(제목 옆 ? → 오른쪽 도움말 창). 빠지면 테스트가 실패한다 */
-export function Card({ title, children, actions, help }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic }) {
+export function Card({ title, children, actions, help, wide }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic; /** Panels 안에서 한 줄을 다 쓰는 넓은 패널(열이 많은 표 등) */ wide?: boolean }) {
   return (
-    <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]">
+    <section data-wide={wide ? "" : undefined} className="@container min-w-0 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]">
       {(title || actions) && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           {title && (
@@ -91,6 +91,19 @@ export function Card({ title, children, actions, help }: { title?: ReactNode; ch
       )}
       {children}
     </section>
+  );
+}
+
+/**
+ * 패널 여러 개를 화면 폭에 맞춰 나란히 놓는 틀(대표 지시 2026-12-01 "화면 크기 변화에도 공간을 낭비하지 않게", "패널 배치로 빈 공간이 생기지 않게").
+ * 열 수를 화면마다 정하지 않는다. 틀의 폭에 따라 패널 최소 폭(min, 기본 24rem)이 들어가는 만큼 열이 저절로 생기고(휴대폰 1열 → PC 2~4열),
+ * _panel-pack.tsx 가 패널을 벽돌 쌓듯 붙여 짧은 패널 아래가 비지 않는다. 패널은 위에서부터 순서대로 놓고, 넓게 써야 할 패널은 Card wide.
+ */
+export function Panels({ children, min = "24rem", className = "" }: { children: ReactNode; /** 패널 하나의 최소 폭 */ min?: string; className?: string }) {
+  return (
+    <div data-pack="" className={`panels grid gap-4 ${className}`} style={{ ["--panel-min" as string]: min }}>
+      {children}
+    </div>
   );
 }
 

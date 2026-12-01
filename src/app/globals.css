@@ -191,33 +191,37 @@
   table.table-cards tbody {
     display: block;
   }
+  /* 카드 한 장 = 칸들을 작은 타일로 나란히(이름표 위, 값 아래). 짧은 값('—'·금액·상태)은 한 줄에 2~3개씩 놓여
+     칸마다 한 줄씩 길게 늘어서지 않는다(대표 지시 2026-12-01 공간 낭비 줄이기). 긴 글 칸(data-long)과 첫 칸은 한 줄을 다 쓴다 */
   table.table-cards tr {
-    display: block;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    gap: 0.125rem 0.5rem;
     border-bottom: 1px solid var(--line);
     padding: 0.5rem 0.25rem;
   }
-  /* 칸 안의 글·링크가 한 줄로 이어 흐르도록 block 으로 두고, 이름표(data-label)는 왼쪽에 띄운다.
-     flex 로 두면 글과 링크가 따로 떨어져 '( 8.5 )'처럼 세로로 쪼개진다(휴대폰 점검 2026-11-21) */
   table.table-cards td {
     display: block;
-    position: relative;
-    padding: 0.2rem 0.5rem !important;
+    min-width: 0;
+    padding: 0.125rem 0.25rem !important;
     border: 0 !important;
     text-align: left !important;
   }
-  table.table-cards td[data-label] {
-    padding-left: 6.75rem !important;
-    min-height: 1.75rem;
+  table.table-cards td:first-child,
+  table.table-cards td[data-long] {
+    grid-column: 1 / -1;
   }
   table.table-cards td[data-label]::before {
     content: attr(data-label);
-    position: absolute;
-    left: 0.5rem;
-    top: 0.2rem;
-    width: 5.5rem;
+    display: block;
     color: var(--muted);
     font-size: 0.75rem;
-    line-height: 1.5rem;
+    font-weight: 400;
+    line-height: 1.25rem;
+  }
+  /* 첫 칸은 카드 제목이라 이름표를 붙이지 않는다 */
+  table.table-cards td:first-child::before {
+    display: none;
   }
   table.table-cards td:empty {
     display: none;
@@ -486,4 +490,14 @@ main > section + section {
    휴대폰·태블릿(1024px 미만) 머리줄은 그대로 */
 @media (min-width: 1024px) {
   body:has([data-login-page]) #site-header { display: none; }
+}
+
+/* ── 패널 틀(Panels, 대표 지시 2026-12-01 "화면 크기 변화에도 공간을 낭비하지 않게").
+   열 수는 틀 폭이 정한다: 패널 최소 폭(--panel-min)이 들어가는 만큼 열이 생긴다. 패널은 _panel-pack.tsx 가 벽돌 쌓듯 붙인다.
+   Card wide 는 한 줄을 다 쓴다. 휴대폰에서는 늘 한 열. */
+.panels {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--panel-min, 24rem)), 1fr)) !important;
+}
+.panels > [data-wide] {
+  grid-column: 1 / -1;
 }

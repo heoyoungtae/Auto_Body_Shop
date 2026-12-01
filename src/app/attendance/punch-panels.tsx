@@ -32,7 +32,7 @@ export function TodayCard({ st, isToday, journalClosed, punchClose = false }: { 
   const title = isToday ? "오늘 출퇴근" : `${st.day} 출퇴근`;
   return (
     <Card title={title} help={{ kind: "panel", id: "punch.today" }}>
-      <div id="today" className="grid grid-cols-2 gap-2 text-center md:grid-cols-4">
+      <div id="today" className="grid grid-cols-2 gap-2 text-center @lg:grid-cols-4">
         {[
           ["정해진 시간", `${st.schedule.start}~${st.schedule.end}`],
           ["출근", st.inText ?? "—"],

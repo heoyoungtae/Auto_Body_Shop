@@ -43,17 +43,8 @@ export default async function ConsultsPage({ searchParams }: { searchParams: Pro
       </PageTitle>
       <div className="grid gap-4 xl:grid-cols-4 xl:items-start">
         <div className="space-y-3 xl:col-span-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <nav className="flex flex-wrap gap-1" aria-label="상담 거르기">
-              {CONSULT_TABS.map((t) => (
-                <Link key={t.v} href={href({ f: t.v === "active" ? null : t.v, d: null })} aria-current={t.v === f && !q.d ? "page" : undefined} className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm aria-[current=page]:border-[var(--accent)] aria-[current=page]:bg-[var(--accent-soft)] aria-[current=page]:font-semibold">
-                  {t.label}
-                  {t.v === "due" && due?.length ? <span className="ml-1 rounded-full bg-[var(--danger)] px-1.5 text-xs text-white">{due.length}</span> : null}
-                </Link>
-              ))}
-            </nav>
-          </div>
-          <ListBar r={r} />
+          {/* 상태 탭은 조회줄(ListBar)이 그린다. 따로 두면 같은 탭이 두 줄로 겹친다(공간 정돈 2026-12-01) */}
+          <ListBar r={r} badges={due?.length ? { due: due.length } : undefined} />
           {q.d && (
             <p className="text-sm">
               <b>{dayLabel(q.d, today)}</b> 입고 예약만 보는 중 · <Link href={href({ d: null, f: null })} className="text-[var(--accent)]">모두 보기</Link>
