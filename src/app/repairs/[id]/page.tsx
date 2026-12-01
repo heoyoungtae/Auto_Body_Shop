@@ -92,13 +92,13 @@ const WARNING_LIGHTS = [
   "냉각수 온도",
 ];
 
-// 항목·내용 한 줄(대표 2026-12-01 '항목과 내용 정돈'). 항목 칸은 가장 긴 이름(차대번호·색상)에 맞춘 폭으로 줄이고 내용은 같은 세로줄에서 시작한다.
-// 패널이 좁으면(오른쪽 칸 등 18rem 미만) 항목을 위, 내용을 아래로 쌓는다. wide 는 긴 내용(요구)이라 늘 쌓아 패널 폭을 다 쓴다
+// 항목·내용 한 줄(대표 2026-12-01 '항목과 내용 정돈'). 항목 칸은 가장 긴 이름(차대번호·색상)에 맞춘 폭, 내용은 같은 세로줄에서 시작한다.
+// 휴대폰·좁은 패널에서도 짧은 항목은 한 줄로 둔다(위아래로 쌓으면 공간 낭비, 대표 2026-12-01). wide 는 긴 내용(요구)만: 항목 아래에 패널 폭을 다 쓴다
 function Row({ k, wide, children }: { k: string; wide?: boolean; children: React.ReactNode }) {
   const empty = children == null || children === false || children === "";
   return (
-    <div className={`grid gap-x-3 gap-y-1 py-2 ${wide ? "" : "@[18rem]:grid-cols-[5.5rem_minmax(0,1fr)] @[18rem]:items-baseline"}`}>
-      <dt className="text-xs font-medium text-[var(--muted)] @[18rem]:text-sm @[18rem]:font-normal">{k}</dt>
+    <div className={`grid gap-x-3 gap-y-1 py-1.5 ${wide ? "" : "grid-cols-[5.5rem_minmax(0,1fr)] items-baseline"}`}>
+      <dt className={wide ? "text-xs font-medium text-[var(--muted)]" : "text-[var(--muted)]"}>{k}</dt>
       <dd className="min-w-0 break-keep [overflow-wrap:anywhere]">{empty ? <span className="text-[var(--muted)]">—</span> : children}</dd>
     </div>
   );
@@ -160,7 +160,7 @@ export default async function RepairDetail({
 
   const fromConsult = (
     <Card title="상담에서 불러온 값" help={{ kind: "panel", id: "ro.from" }}>
-      <dl className="@container -my-2 divide-y divide-[var(--line)] text-sm">
+      <dl className="-my-1.5 divide-y divide-[var(--line)] text-sm">
         <Row k="손상">
           {[c.damageTypes.join(", "), c.damageParts]
             .filter(Boolean)
@@ -919,7 +919,7 @@ export default async function RepairDetail({
               title="입고 점검 결과"
               help={{ kind: "panel", id: "ro.done" }}
             >
-              <dl className="@container grid text-sm sm:grid-cols-2 sm:gap-x-6">
+              <dl className="grid text-sm sm:grid-cols-2 sm:gap-x-6">
                 <Row k="주행거리">
                   {r.mileage != null &&
                     `${r.mileage.toLocaleString("ko-KR")}km`}
