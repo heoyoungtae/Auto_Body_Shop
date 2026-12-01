@@ -45,13 +45,7 @@ export default async function CorrPage({ searchParams }: { searchParams: Promise
       <ErrorBox message={q.error} />
       {q.notice && <Notice>{q.notice}</Notice>}
       <Card title="수발신 대장" help={{ kind: "panel", id: "corr.list" }}>
-        <div className="mb-3 flex flex-wrap gap-1.5 text-sm">
-          {CORR_TABS.map((t) => (
-            <Link key={t.v} href={`/corr${lr.qs({ f: t.v === "todo" ? null : t.v })}`} className={`rounded-full border px-3 py-1 ${f === t.v ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]" : "border-[var(--line)]"}`}>
-              {t.label}
-            </Link>
-          ))}
-        </div>
+        {/* 상태 탭은 조회줄(ListBar)이 그린다. 따로 두면 같은 탭이 두 줄로 겹친다(공간 정돈 2026-12-01) */}
         <ListBar r={lr} bare />
         {lr.rows.length ? (
           <ul className="divide-y divide-[var(--line)] text-sm">

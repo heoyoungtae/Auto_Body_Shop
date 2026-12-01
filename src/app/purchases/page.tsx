@@ -44,14 +44,8 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       </PageTitle>
       {q.notice && <Notice>{q.notice}</Notice>}
       <Card title="발주서" help={{ kind: "panel", id: "po.list" }}>
-        <div className="mb-3 flex flex-wrap gap-1.5 text-sm">
-          {TABS.map(([k, label]) => (
-            <Link key={k} href={`/purchases${lr.qs({ f: k === "open" ? null : k })}`} className={`rounded-full border px-3 py-1 ${f === k ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]" : "border-[var(--line)]"}`}>
-              {label}
-            </Link>
-          ))}
-        </div>
-          <ListBar r={lr} bare />
+        {/* 상태 탭은 조회줄(ListBar)이 그린다. 따로 두면 같은 탭이 두 줄로 겹친다(공간 정돈 2026-12-01) */}
+        <ListBar r={lr} bare />
         {rows.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

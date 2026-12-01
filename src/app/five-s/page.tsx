@@ -32,7 +32,7 @@ export default async function FiveSPage({ searchParams }: { searchParams: Promis
       {notice && <Notice>{notice}</Notice>}
       <Card title="구역 현황" help={{ kind: "panel", id: "five_s.board" }}>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[34rem] text-sm">
             <thead className="text-left text-xs text-[var(--muted)]">
               <tr>
                 <th className="py-1.5 pr-2">구역</th>

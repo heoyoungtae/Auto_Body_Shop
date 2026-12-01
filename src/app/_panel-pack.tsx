@@ -48,7 +48,7 @@ function stickSide(g: HTMLElement) {
       }
     }
   };
-  if (kids.length !== 2 || cols(g) !== 2 || g.closest("[data-no-pack], .report-sheet") || !matchMedia("(min-width: 1024px)").matches) return clear();
+  if (kids.length !== 2 || cols(g) < 2 || g.closest("[data-no-pack], .report-sheet") || !matchMedia("(min-width: 1024px)").matches) return clear();
   const [a, b] = kids.map((k) => k.getBoundingClientRect());
   if (Math.abs(a.top - b.top) > 4) return clear();
   // 이미 붙여 놓았으면 그 칸은 제 높이, 아니면 내용 높이로 잰다

@@ -79,18 +79,8 @@ export default async function IncidentsPage({
         아차사고 {st.near}건
       </p>
       <Card title="보고서" help={{ kind: "panel", id: "inc.list" }}>
-        <div className="mb-3 flex flex-wrap gap-1.5 text-sm">
-          {TABS.map(([k, label]) => (
-            <Link
-              key={k}
-              href={`/incidents${lr.qs({ f: k === "open" ? null : k })}`}
-              className={`rounded-full border px-3 py-1 ${f === k ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]" : "border-[var(--line)]"}`}
-            >
-              {label}
-            </Link>
-          ))}
-        </div>
-          <ListBar r={lr} bare />
+        {/* 상태 탭은 조회줄(ListBar)이 그린다. 따로 두면 같은 탭이 두 줄로 겹친다(공간 정돈 2026-12-01) */}
+        <ListBar r={lr} bare />
         {list.length ? (
           <ul className="divide-y divide-[var(--line)]">
             {list.map((x) => (
