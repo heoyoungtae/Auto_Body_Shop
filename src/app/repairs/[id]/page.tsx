@@ -191,6 +191,19 @@ export default async function RepairDetail({
               ? { label: "보험 청구", href: `/repairs/${r.id}/claim` }
               : undefined;
 
+  // 진행 막대의 끝난 단계를 누르면 그 단계 내용으로 간다(대표 요청 2026-12-01).
+  // 같은 화면에 있는 내용은 해당 칸으로 내려가고, 따로 있는 화면은 그 화면을 연다
+  const stepLinks: Record<string, string | undefined> = {
+    consult: `/consults/${c.id}`,
+    intake: open ? undefined : "#intake",
+    diag: r.status !== "intake" ? "#diag" : undefined,
+    estimate: r.status === "estimating" || estimates.length > 0 ? "#estimates" : undefined,
+    work: r.status === "working" || wos.length > 0 ? "#work" : undefined,
+    inspect: `/repairs/${r.id}/inspect`,
+    delivery: `/repairs/${r.id}/delivery`,
+    claim: `/repairs/${r.id}/claim`,
+  };
+
   return (
     <div>
       <PageTitle
@@ -221,7 +234,7 @@ export default async function RepairDetail({
       >
         수리 건 {r.docNo}
       </PageTitle>
-      <RoSteps steps={roSteps(r.status, r.insurance !== "self", claim?.status === "paid")} next={nextStep} who={`${r.docNo} · ${r.customer.name} · ${v.plateNo}`} />
+      <RoSteps steps={roSteps(r.status, r.insurance !== "self", claim?.status === "paid")} next={nextStep} links={stepLinks} who={`${r.docNo} · ${r.customer.name} · ${v.plateNo}`} />
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
 
@@ -500,7 +513,7 @@ export default async function RepairDetail({
         <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start">
           <div className="space-y-4 xl:col-span-2">
             {portal && (
-              <div id="portal">
+              <div id="portal" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
                 <Card title={`업체 주문 앱 — ${portal.platformLabel}`} help={{ kind: "panel", id: "ro.portal" }}>
                   <div className="space-y-2 text-sm">
                     <p className="flex flex-wrap items-center gap-2">
@@ -611,7 +624,7 @@ export default async function RepairDetail({
               </Card>
             )}
             {(r.status === "working" || wos.length > 0) && (
-              <div id="work">
+              <div id="work" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
                 <Card title="작업" help={{ kind: "panel", id: "ro.work" }}>
                   {wos.length ? (
                     <ul className="divide-y divide-[var(--line)] text-sm">
@@ -768,6 +781,7 @@ export default async function RepairDetail({
               </Card>
             )}
             {(r.status === "estimating" || estimates.length > 0) && (
+              <div id="estimates" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
               <Card title="견적" help={{ kind: "panel", id: "ro.estimates" }}>
                 {estimates.length ? (
                   <ul className="divide-y divide-[var(--line)] text-sm">
@@ -809,8 +823,10 @@ export default async function RepairDetail({
                     </form>
                   )}
               </Card>
+              </div>
             )}
             {r.status !== "intake" && (
+              <div id="diag" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
               <Diagnosis
                 fresh={await freshForMany(db, "repair.damage", r.damages.map((d) => d.id))}
                 roId={r.id}
@@ -826,7 +842,9 @@ export default async function RepairDetail({
                 subExtras={subExtras}
                 car={carOf(v)}
               />
+              </div>
             )}
+            <div id="intake" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40 space-y-4">
             <Card
               title="입고 점검 결과"
               help={{ kind: "panel", id: "ro.done" }}
@@ -872,6 +890,7 @@ export default async function RepairDetail({
             <Card title="차체 도면" help={{ kind: "panel", id: "ro.diagram" }}>
               <BodyDiagram initial={r.marks} readOnly car={carOf(v)} />
             </Card>
+            </div>
             <Card title="고객에게 보일 사진" help={{ kind: "panel", id: "carbook.photos" }}>
               <CustomerPhotos roId={r.id} photos={custPhotos} editable={can(user, "customer.write")} />
             </Card>
