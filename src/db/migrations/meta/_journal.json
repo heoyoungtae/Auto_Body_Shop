@@ -579,8 +579,15 @@
     {
       "idx": 82,
       "version": "7",
-      "when": 1796122068907,
-      "tag": "0082_car_part",
+      "when": 1796121596627,
+      "tag": "0082_damage_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796122643892,
+      "tag": "0083_car_part",
       "breakpoints": true
     }
   ]

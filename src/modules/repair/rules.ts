@@ -155,9 +155,9 @@ export const isPaintLayer = (s: string): s is PaintLayer => s in PAINT_LAYERS;
 
 /** 수리 방법. 덴트(PDR)·광택은 하지 않는다(대표 2026-11-22). none = 고치지 않고 안내만(광택 업체 등).
  * paint = 판금 없이 도장만(긁힘 등). 요청·손상에 판금이 없으면 판금 공임이 붙지 않게(대표 2026-12-01) */
-export const METHODS = { partial: "부분 판금+도장", paint: "도장만(판금 없음)", replace: "교환+도장", outsource: "외주 진단 후 결정", none: "수리 안 함(다른 업체 안내)" } as const;
+export const METHODS = { partial: "부분 판금+도장", paint: "도장만(판금 없음)", replace: "교환+도장", detach: "탈부착·재조립(도장 없음)", outsource: "외주 진단 후 결정", none: "수리 안 함(다른 업체 안내)" } as const;
 /** 차 그림에서 수리 방법을 나타내는 색(밝은·어두운 화면 모두 읽히는 중간 밝기) */
-export const METHOD_COLORS: Record<keyof typeof METHODS, string> = { partial: "#e08a1e", paint: "#0b84c6", replace: "#d4433b", outsource: "#7a52c7", none: "#8a8f98" };
+export const METHOD_COLORS: Record<keyof typeof METHODS, string> = { partial: "#e08a1e", paint: "#0b84c6", replace: "#d4433b", detach: "#4f8a3c", outsource: "#7a52c7", none: "#8a8f98" };
 /** 손상 정도(경 1·중 2·심 3): 따로 묻지 않고 크기·깊이·도장 손상·꺾임·파손으로 정한다 */
 export function damageSeverity(d: { sizeCm: number | null; depthMm?: number | null; paintLayer: string; crease?: boolean; broken?: boolean; structural?: boolean }): 1 | 2 | 3 {
   if (d.broken || d.structural || d.crease || d.paintLayer === "metal" || (d.sizeCm ?? 0) >= 25) return 3;

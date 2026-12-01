@@ -192,6 +192,9 @@ function readDamage(form: FormData): DamageInput {
     method: str("method") || undefined,
     methodReason: str("methodReason"),
     calibrate: cal === "" ? undefined : cal === "1",
+    paintScope: str("paintScope") === "part" ? "part" : "full",
+    innerPanel: flags.includes("inner"),
+    withDetach: flags.includes("detach"),
     note: str("note"),
   };
 }

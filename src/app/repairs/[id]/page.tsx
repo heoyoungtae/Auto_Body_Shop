@@ -8,7 +8,7 @@ import {
   type VehicleOption,
 } from "@/modules/customer/generations";
 import { getRepair, techbayGapsOf } from "@/modules/repair/service";
-import { REQ_METHOD_LABEL } from "@/modules/partner/techbay-items";
+import { itemLabel, REQ_METHOD_LABEL } from "@/modules/partner/techbay-items";
 import { ZONE_KIND_LABEL } from "@/modules/repair/damage-text";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import {
@@ -860,7 +860,7 @@ export default async function RepairDetail({
                         <span className="min-w-0 flex-1">
                           <b>{g.no}번</b> {g.text}
                           <span className="block text-xs text-[var(--muted)]">
-                            {g.items.length ? `읽은 것: ${g.items.map((it) => `${partLabel(it.part)} ${ZONE_KIND_LABEL[it.kind]}`).join(", ")}${g.method ? ` (${REQ_METHOD_LABEL[g.method]})` : ""}` : ""}
+                            {g.items.length ? `읽은 것: ${g.items.map(itemLabel).join(", ")}${g.method ? ` (${REQ_METHOD_LABEL[g.method]})` : ""}` : ""}
                             {g.why && <span className="text-[var(--warn)]"> {g.why}</span>}
                           </span>
                         </span>

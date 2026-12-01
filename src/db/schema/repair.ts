@@ -127,12 +127,18 @@ export const roDamage = pgTable(
     /** 도막 두께(μm): 손상 패널·인접 패널 각 3곳 이상 */
     filmPanel: jsonb("film_panel").$type<number[]>().notNull().default([]),
     filmAdjacent: jsonb("film_adjacent").$type<number[]>().notNull().default([]),
-    /** partial·replace·outsource·none(수리 안 함). 덴트(pdr)·광택(polish)은 2026-11-22에 없앴다 */
+    /** partial·paint(도장만)·replace·detach(탈부착·재조립)·outsource·none(수리 안 함). 덴트(pdr)·광택(polish)은 2026-11-22에 없앴다 */
     method: text("method").notNull(),
     /** 앱이 기준표로 제안한 방법(다르게 고르면 사유 필요) */
     suggested: text("suggested").notNull(),
     methodReason: text("method_reason"),
     calibrate: boolean("calibrate").notNull().default(false),
+    /** 도장 범위: full=한판(판 전체), part=부분도색(판 단가의 절반, 대표 2026-12-01) */
+    paintScope: text("paint_scope").notNull().default("full"),
+    /** 안쪽(내판)도 도장(판 도장의 50%) */
+    innerPanel: boolean("inner_panel").notNull().default(false),
+    /** 탈부착·재조립도 함께(도장하며 떼었다 붙임, 유격 재조립 등) */
+    withDetach: boolean("with_detach").notNull().default(false),
     note: text("note"),
     /** 입고 도면 O 표시에서 저절로 만든 줄. 다시 점검으로 도면을 고치면 서명 때 도면에 맞춰 고치거나 지운다 */
     fromIntake: boolean("from_intake").notNull().default(false),
