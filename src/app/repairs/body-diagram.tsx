@@ -36,7 +36,9 @@ export function BodyDiagram({ initial, readOnly = false, name = "marks", car }: 
   const where = (m: BodyMark) => `${partLabel(m.part)} · ${cellLabel(m.view, m.cell)}`;
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
+    <div className="@container">
+    {/* 패널이 넓을 때만 표시 목록을 도면 옆에(좁으면 도면 아래). 화면 폭(xl)이 아니라 패널 폭으로 정한다(대표 2026-12-01 공간 낭비) */}
+    <div className="grid gap-3 @3xl:grid-cols-[minmax(0,1fr)_14rem]">
       <input ref={hidden} type="hidden" name={name} value={JSON.stringify(marks)} />
       <div className="min-w-0">
         {!readOnly && (
@@ -115,6 +117,7 @@ export function BodyDiagram({ initial, readOnly = false, name = "marks", car }: 
           <p className="text-[var(--muted)]">표시 없음{readOnly ? "" : " — 기존 손상이 정말 없으면 그대로 두고, 고객과 함께 확인합니다"}</p>
         )}
       </div>
+    </div>
     </div>
   );
 }

@@ -92,13 +92,13 @@ const WARNING_LIGHTS = [
   "냉각수 온도",
 ];
 
-// 항목·내용 한 줄(대표 2026-12-01 '항목과 내용 정돈'). 항목 칸은 가장 긴 이름(차대번호·색상)에 맞춘 폭으로 줄이고 내용은 같은 세로줄에서 시작한다.
-// 패널이 좁으면(오른쪽 칸 등 18rem 미만) 항목을 위, 내용을 아래로 쌓는다. wide 는 긴 내용(요구)이라 늘 쌓아 패널 폭을 다 쓴다
+// 항목·내용 한 줄(대표 2026-12-01 '항목과 내용 정돈'). 항목 칸은 가장 긴 이름(차대번호·색상)에 맞춘 폭, 내용은 같은 세로줄에서 시작한다.
+// 휴대폰·좁은 패널에서도 짧은 항목은 한 줄로 둔다(위아래로 쌓으면 공간 낭비, 대표 2026-12-01). wide 는 긴 내용(요구)만: 항목 아래에 패널 폭을 다 쓴다
 function Row({ k, wide, children }: { k: string; wide?: boolean; children: React.ReactNode }) {
   const empty = children == null || children === false || children === "";
   return (
-    <div className={`grid gap-x-3 gap-y-1 py-2 ${wide ? "" : "@[18rem]:grid-cols-[5.5rem_minmax(0,1fr)] @[18rem]:items-baseline"}`}>
-      <dt className="text-xs font-medium text-[var(--muted)] @[18rem]:text-sm @[18rem]:font-normal">{k}</dt>
+    <div className={`grid gap-x-3 gap-y-1 py-1.5 ${wide ? "" : "grid-cols-[5.5rem_minmax(0,1fr)] items-baseline"}`}>
+      <dt className={wide ? "text-xs font-medium text-[var(--muted)]" : "text-[var(--muted)]"}>{k}</dt>
       <dd className="min-w-0 break-keep [overflow-wrap:anywhere]">{empty ? <span className="text-[var(--muted)]">—</span> : children}</dd>
     </div>
   );
@@ -160,7 +160,7 @@ export default async function RepairDetail({
 
   const fromConsult = (
     <Card title="상담에서 불러온 값" help={{ kind: "panel", id: "ro.from" }}>
-      <dl className="@container -my-2 divide-y divide-[var(--line)] text-sm">
+      <dl className="-my-1.5 divide-y divide-[var(--line)] text-sm">
         <Row k="손상">
           {[c.damageTypes.join(", "), c.damageParts]
             .filter(Boolean)
@@ -223,6 +223,153 @@ export default async function RepairDetail({
     delivery: `${base}/delivery`,
     claim: `${base}/claim`,
   };
+
+  const canOrder = can(user, "purchase.order") && ["working", "inspecting", "estimating"].includes(r.status);
+  const canUse = can(user, "stock.use") && ["working", "inspecting"].includes(r.status);
+  // 단추는 짧은 이름으로 한 줄에(오른쪽 칸 폭에서도 줄바꿈 없이). 기록이 없으면 '없음' 문구 대신 단추만 보인다
+  const purchaseBtn = "inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-sm font-medium hover:bg-[var(--surface-2)]";
+  const purchasePanel = (!view && (pos.length > 0 ||
+              oss.length > 0 ||
+              used.length > 0 ||
+              (["working", "inspecting"].includes(r.status) &&
+                (can(user, "purchase.order") || can(user, "stock.use")))) && (
+              <Card
+                title="부품·자재·외주"
+                help={{ kind: "panel", id: "ro.purchase" }}
+              >
+                {(pos.length > 0 || oss.length > 0 || used.length > 0) ? (
+                <ul className="-my-2 divide-y divide-[var(--line)] text-sm">
+                  {pos.map((o) => (
+                    <li
+                      key={o.id}
+                      className="flex flex-wrap items-center gap-2 py-2"
+                    >
+                      <Link
+                        href={`/purchases/${o.id}`}
+                        className="font-medium text-[var(--accent)] hover:underline"
+                      >
+                        {o.docNo}
+                      </Link>
+                      <span>부품 발주</span>
+                      <Badge tone={PO_TONE[o.status as PoStatus]}>
+                        {PO_STATUS[o.status as PoStatus]}
+                      </Badge>
+                      {(o.replyDueOn ?? o.dueOn) && (
+                        <span className="ml-auto">
+                          도착 {o.replyDueOn ?? o.dueOn}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                  {oss.map((j) => (
+                    <li
+                      key={j.id}
+                      className="flex flex-wrap items-center gap-2 py-2"
+                    >
+                      <Link
+                        href={`/outsource/${j.id}`}
+                        className="font-medium text-[var(--accent)] hover:underline"
+                      >
+                        {j.docNo}
+                      </Link>
+                      <span>
+                        외주 {OUT_TYPES[j.workType as OutType]} ·{" "}
+                        {j.supplierName}
+                      </span>
+                      <Badge tone={OS_TONE[j.status as OsStatus]}>
+                        {OS_STATUS[j.status as OsStatus]}
+                      </Badge>
+                      <span className="ml-auto">납기 {j.dueOn}</span>
+                    </li>
+                  ))}
+                  {used.length > 0 && (
+                    <li className="py-2 text-xs text-[var(--muted)]">
+                      쓴 자재:{" "}
+                      {used
+                        .map((u) => `${u.name} ${-u.m.qty}${u.unit}`)
+                        .join(", ")}
+                    </li>
+                  )}
+                </ul>
+                ) : canOrder || canUse ? null : (
+                  <p className="text-sm text-[var(--muted)]">아직 발주·외주·자재 기록이 없습니다.</p>
+                )}
+                {(canOrder || canUse) && (
+                  <div className={`flex gap-2 ${pos.length > 0 || oss.length > 0 || used.length > 0 ? "mt-3" : ""}`}>
+                    {canOrder && (
+                      <>
+                        <Link href={`/purchases/new?ro=${r.id}`} className={purchaseBtn} title="이 수리 건 부품 발주 더하기">
+                          + 부품 발주
+                        </Link>
+                        <Link href={`/outsource/new?ro=${r.id}`} className={purchaseBtn} title="이 수리 건 외주 의뢰">
+                          + 외주 의뢰
+                        </Link>
+                      </>
+                    )}
+                    {canUse && (
+                      <Link href={`/stock/use?ro=${r.id}`} className={purchaseBtn} title="이 수리 건에 쓴 자재 기록">
+                        + 자재 사용
+                      </Link>
+                    )}
+                  </div>
+                )}
+                
+              </Card>
+            ));
+  const estimatePanel = (show("estimate") && (r.status === "estimating" || estimates.length > 0 || view === "estimate") && (
+              <div id="estimates" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
+              <Card title="견적" help={{ kind: "panel", id: "ro.estimates" }}>
+                {allEstimates.length ? (
+                  <ul className="-my-2 divide-y divide-[var(--line)] text-sm">
+                    {allEstimates.map((e) => {
+                      const role = estRoles[e.id];
+                      return (
+                        <li
+                          key={e.id}
+                          className={`flex flex-wrap items-center gap-2 py-2 ${role === "archived" ? "text-[var(--muted)]" : ""}`}
+                        >
+                          <Link
+                            href={`/repairs/${r.id}/estimate/${e.id}`}
+                            className={`font-medium hover:underline ${role === "archived" ? "text-[var(--muted)]" : "text-[var(--accent)]"}`}
+                          >
+                            {e.docNo}
+                          </Link>
+                          <span>{e.rev}차</span>
+                          {role === "archived" ? (
+                            <Badge tone="neutral">보관됨(새 차수로 바뀜)</Badge>
+                          ) : (
+                            <Badge tone={e.status === "draft" ? "warn" : e.status === "declined" ? "neutral" : "accent"}>
+                              {ESTIMATE_STATUS_LABEL[e.status]}
+                            </Badge>
+                          )}
+                          {role === "current" && <Badge tone="ok">{e.status === "accepted" || e.status === "partial" ? "지금 유효 · 작업 근거" : "지금 견적"}</Badge>}
+                          {role === "change" && <Badge tone="warn">변경 견적 · 고객 승인 전</Badge>}
+                          <span className="ml-auto tabular-nums">
+                            {e.totalWon.toLocaleString("ko-KR")}원
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-[var(--muted)]">
+                    아직 견적이 없습니다. 진단과 공임 기준표로 항목을 채워
+                    시작합니다.
+                  </p>
+                )}
+                {r.status === "estimating" &&
+                  canWrite &&
+                  !estimates.some((e) => e.status === "draft") && (
+                    <form action={createEstimateAction} className="mt-3">
+                      <input type="hidden" name="id" value={r.id} />
+                      <SubmitButton>
+                        {estimates.length ? "새 차수 견적 쓰기" : "견적 쓰기"}
+                      </SubmitButton>
+                    </form>
+                  )}
+              </Card>
+              </div>
+            ));
 
   return (
     <div>
@@ -709,154 +856,11 @@ export default async function RepairDetail({
                 </form>
               </Card>
             )}
-            {!view && (pos.length > 0 ||
-              oss.length > 0 ||
-              used.length > 0 ||
-              (["working", "inspecting"].includes(r.status) &&
-                (can(user, "purchase.order") || can(user, "stock.use")))) && (
-              <Card
-                title="부품·자재·외주"
-                help={{ kind: "panel", id: "ro.purchase" }}
-              >
-                <ul className="divide-y divide-[var(--line)] text-sm">
-                  {pos.map((o) => (
-                    <li
-                      key={o.id}
-                      className="flex flex-wrap items-center gap-2 py-2"
-                    >
-                      <Link
-                        href={`/purchases/${o.id}`}
-                        className="font-medium text-[var(--accent)] hover:underline"
-                      >
-                        {o.docNo}
-                      </Link>
-                      <span>부품 발주</span>
-                      <Badge tone={PO_TONE[o.status as PoStatus]}>
-                        {PO_STATUS[o.status as PoStatus]}
-                      </Badge>
-                      {(o.replyDueOn ?? o.dueOn) && (
-                        <span className="ml-auto">
-                          도착 {o.replyDueOn ?? o.dueOn}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                  {oss.map((j) => (
-                    <li
-                      key={j.id}
-                      className="flex flex-wrap items-center gap-2 py-2"
-                    >
-                      <Link
-                        href={`/outsource/${j.id}`}
-                        className="font-medium text-[var(--accent)] hover:underline"
-                      >
-                        {j.docNo}
-                      </Link>
-                      <span>
-                        외주 {OUT_TYPES[j.workType as OutType]} ·{" "}
-                        {j.supplierName}
-                      </span>
-                      <Badge tone={OS_TONE[j.status as OsStatus]}>
-                        {OS_STATUS[j.status as OsStatus]}
-                      </Badge>
-                      <span className="ml-auto">납기 {j.dueOn}</span>
-                    </li>
-                  ))}
-                  {used.length > 0 && (
-                    <li className="py-2 text-xs text-[var(--muted)]">
-                      쓴 자재:{" "}
-                      {used
-                        .map((u) => `${u.name} ${-u.m.qty}${u.unit}`)
-                        .join(", ")}
-                    </li>
-                  )}
-                </ul>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {can(user, "purchase.order") &&
-                    ["working", "inspecting", "estimating"].includes(
-                      r.status,
-                    ) && (
-                      <>
-                        <Link
-                          href={`/purchases/new?ro=${r.id}`}
-                          className={buttonClass("secondary")}
-                        >
-                          부품 발주 더하기
-                        </Link>
-                        <Link
-                          href={`/outsource/new?ro=${r.id}`}
-                          className={buttonClass("secondary")}
-                        >
-                          외주 의뢰
-                        </Link>
-                      </>
-                    )}
-                  {can(user, "stock.use") &&
-                    ["working", "inspecting"].includes(r.status) && (
-                      <Link
-                        href={`/stock/use?ro=${r.id}`}
-                        className={buttonClass("secondary")}
-                      >
-                        자재 사용 기록
-                      </Link>
-                    )}
-                </div>
-              </Card>
-            )}
-            {show("estimate") && (r.status === "estimating" || estimates.length > 0 || view === "estimate") && (
-              <div id="estimates" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
-              <Card title="견적" help={{ kind: "panel", id: "ro.estimates" }}>
-                {allEstimates.length ? (
-                  <ul className="divide-y divide-[var(--line)] text-sm">
-                    {allEstimates.map((e) => {
-                      const role = estRoles[e.id];
-                      return (
-                        <li
-                          key={e.id}
-                          className={`flex flex-wrap items-center gap-2 py-2 ${role === "archived" ? "text-[var(--muted)]" : ""}`}
-                        >
-                          <Link
-                            href={`/repairs/${r.id}/estimate/${e.id}`}
-                            className={`font-medium hover:underline ${role === "archived" ? "text-[var(--muted)]" : "text-[var(--accent)]"}`}
-                          >
-                            {e.docNo}
-                          </Link>
-                          <span>{e.rev}차</span>
-                          {role === "archived" ? (
-                            <Badge tone="neutral">보관됨(새 차수로 바뀜)</Badge>
-                          ) : (
-                            <Badge tone={e.status === "draft" ? "warn" : e.status === "declined" ? "neutral" : "accent"}>
-                              {ESTIMATE_STATUS_LABEL[e.status]}
-                            </Badge>
-                          )}
-                          {role === "current" && <Badge tone="ok">{e.status === "accepted" || e.status === "partial" ? "지금 유효 · 작업 근거" : "지금 견적"}</Badge>}
-                          {role === "change" && <Badge tone="warn">변경 견적 · 고객 승인 전</Badge>}
-                          <span className="ml-auto tabular-nums">
-                            {e.totalWon.toLocaleString("ko-KR")}원
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-[var(--muted)]">
-                    아직 견적이 없습니다. 진단과 공임 기준표로 항목을 채워
-                    시작합니다.
-                  </p>
-                )}
-                {r.status === "estimating" &&
-                  canWrite &&
-                  !estimates.some((e) => e.status === "draft") && (
-                    <form action={createEstimateAction} className="mt-3">
-                      <input type="hidden" name="id" value={r.id} />
-                      <SubmitButton>
-                        {estimates.length ? "새 차수 견적 쓰기" : "견적 쓰기"}
-                      </SubmitButton>
-                    </form>
-                  )}
-              </Card>
-              </div>
-            )}
+            {/* 견적·부품 패널은 짧아 PC(xl)에서는 오른쪽 칸에 둔다(대표 2026-12-01 '패널 정돈·공간 낭비'). 휴대폰·좁은 화면은 이 자리 */}
+            <div className="space-y-4 xl:hidden">
+              {purchasePanel}
+              {estimatePanel}
+            </div>
             {show("diag") && r.status !== "intake" && (
               <div id="diag" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40 space-y-4">
               {tbGaps.length > 0 && (
@@ -919,7 +923,7 @@ export default async function RepairDetail({
               title="입고 점검 결과"
               help={{ kind: "panel", id: "ro.done" }}
             >
-              <dl className="@container grid text-sm sm:grid-cols-2 sm:gap-x-6">
+              <dl className="grid text-sm sm:grid-cols-2 sm:gap-x-6">
                 <Row k="주행거리">
                   {r.mileage != null &&
                     `${r.mileage.toLocaleString("ko-KR")}km`}
@@ -969,6 +973,10 @@ export default async function RepairDetail({
             )}
           </div>
           <div className="space-y-4">
+            <div className="hidden space-y-4 xl:block">
+              {purchasePanel}
+              {estimatePanel}
+            </div>
             {show("intake") && (
             <Card
               title="고객 확인·서명"
