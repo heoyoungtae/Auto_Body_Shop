@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diagnosisDiff, type LineDraft } from "@/modules/repair/estimate-rules";
+import { diagnosisDiff, estimateRoles, type LineDraft } from "@/modules/repair/estimate-rules";
 
 const base = { payer: "general" as const, partCode: null, qty: 1, unitWon: 0, laborMinutes: 0, laborWon: 0 };
 const want = (damageId: string, category: LineDraft["category"], laborCode: string | null, name: string): LineDraft => ({ ...base, damageId, category, laborCode, name });
@@ -30,5 +30,14 @@ describe("진단을 고친 뒤 견적 줄 맞추기", () => {
   it("진단 부위에 걸린 줄이라도 기준표 자동 코드가 아니면(손으로 고른 공임) 남긴다", () => {
     const lines = [line("k", "d1", "etc", "WASH")];
     expect(diagnosisDiff(lines, [want("d1", "sheet", "SHT-door", "판금")], new Set(["d1"])).remove).toEqual([]);
+  });
+});
+
+describe("견적 칸 차수 구분", () => {
+  it("보관된 차수는 archived, 승인 견적은 current, 승인 뒤 새 차수는 change", () => {
+    expect(estimateRoles([{ id: "c", rev: 3, status: "draft" }, { id: "b", rev: 2, status: "accepted" }, { id: "a", rev: 1, status: "void" }])).toEqual({ c: "change", b: "current", a: "archived" });
+  });
+  it("승인 전이면 최근 차수가 current", () => {
+    expect(estimateRoles([{ id: "b", rev: 2, status: "draft" }, { id: "a", rev: 1, status: "void" }])).toEqual({ b: "current", a: "archived" });
   });
 });

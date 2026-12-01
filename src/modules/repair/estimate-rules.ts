@@ -128,6 +128,22 @@ export function approvalGroups(lines: GroupLine[]): ApprovalGroup[] {
   });
 }
 
+/**
+ * 수리 건 견적 칸의 차수별 구분(대표 질문 2026-12-01 '1차는?'): 보관된 차수도 보이고, 어느 것이 지금 유효한지 표시.
+ * current=지금 유효(고객 승인, 작업 근거 / 승인 전이면 최근 차수), change=승인 뒤 고치는 변경 견적, archived=보관(새 차수로 바뀜·폐기)
+ */
+export function estimateRoles(list: { id: string; rev: number; status: string }[]): Record<string, "current" | "change" | "archived" | null> {
+  const live = list.filter((e) => e.status !== "void").sort((a, b) => b.rev - a.rev);
+  const ok = live.find((e) => e.status === "accepted" || e.status === "partial");
+  const out: Record<string, "current" | "change" | "archived" | null> = {};
+  for (const e of list) out[e.id] = e.status === "void" ? "archived" : null;
+  if (ok) {
+    out[ok.id] = "current";
+    for (const e of live) if (e.rev > ok.rev && e.status !== "declined") out[e.id] = "change";
+  } else if (live[0]) out[live[0].id] = "current";
+  return out;
+}
+
 /** 묶음 고른 결과 → 견적 상태 */
 export function approvalOutcome(approved: number, all: number): "accepted" | "partial" | "declined" {
   return approved === 0 ? "declined" : approved === all ? "accepted" : "partial";

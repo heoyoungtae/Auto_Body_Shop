@@ -6,7 +6,7 @@ import { resolveApprover } from "@/modules/platform/delegation";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
 import { shopMissing } from "@/modules/platform/shop";
-import { getEstimate } from "@/modules/repair/estimate";
+import { getEstimate, listEstimates } from "@/modules/repair/estimate";
 import { aosLinesTotal, loadAosEstimate } from "@/modules/repair/aos-estimate";
 import { aosEnabled } from "@/modules/repair/insurers";
 import { SheetFile } from "../../../../money/bank/sheet-file";
@@ -189,6 +189,8 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const pick = draft ? await pickList(db, e.paintGrade as PaintGrade) : { items: [], rate: 0 };
   const v = e.vehicle;
   const today = seoulDate();
+  // 보관된 견적이면 지금 견적(가장 최근 차수)으로 안내
+  const current = e.status === "void" ? (await listEstimates(db, e.repairOrderId))[0] : undefined;
   // '견적 고치기'(대표 요청 2026-12-01): 고객 승인 전에는 어느 상태든, 작업 단계에서는 승인한 견적을 변경 견적으로
   const roOpen = e.ro.status === "estimating" || (e.ro.status === "working" && (e.status === "accepted" || e.status === "partial"));
   const revise =
@@ -230,6 +232,20 @@ export default async function EstimatePage({ params, searchParams }: { params: P
       </PageTitle>
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
+      {e.status === "void" && (
+        <p className="mt-3 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm">
+          이 견적({e.rev}차)은 고쳐서 새 차수로 바뀌어 <b>보관된 견적</b>입니다. 기록으로만 남고 고칠 수도, 고객 승인을 받을 수도 없습니다.
+          {current && (
+            <>
+              {" "}지금 견적은{" "}
+              <Link href={`/repairs/${roId}/estimate/${current.id}`} className="text-[var(--accent)] underline">
+                {current.docNo}({current.rev}차, {ESTIMATE_STATUS_LABEL[current.status]})
+              </Link>
+              입니다.
+            </>
+          )}
+        </p>
+      )}
       <p className="mt-3 text-sm">
         {e.customer.name} · <b>{v.plateNo}</b> {[v.maker, v.model, v.generation].filter(Boolean).join(" ")} · 주행 {e.ro.mileage != null ? `${won(e.ro.mileage)}km` : "—"} · 차대번호 {v.vin ?? "—"}
       </p>
