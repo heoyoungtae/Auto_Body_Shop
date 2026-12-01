@@ -177,19 +177,21 @@ const sideShapes = (shapes: Shape[], s: "l" | "r") => shapes.map((x) => (x.part.
 
 /** 전체 그림 960×620 안의 다섯 면 위치 */
 export const MAP_W = 960;
-export const MAP_H = 620;
+export const MAP_H = 440;
 const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);
   if (hit) return hit;
   const b = CAR_ART[body];
   const art = (a: ArtView): ViewArt => ({ img: a.img, x: a.x, y: a.y, w: a.w, h: a.h });
+  // 전체 그림 배치(대표 2026-12-01 '공간 낭비'): 위 줄에 오른쪽 옆·왼쪽 옆, 아래 줄에 앞모습·위에서 본 모습·뒷모습.
+  // 예전 십자 배치(높이 620)는 네 귀퉁이가 비어 세로로 길었다. 표시는 부위·면·칸으로 저장하므로 배치를 바꿔도 기록은 그대로다
   const defs: ViewDef[] = [
-    { view: "right", x: 250, y: 30, w: 470, h: 170, flip: true, silhouette: b.side.sil, shapes: sideShapes(b.side.shapes, "r"), art: art(b.side) },
-    { view: "top", x: 250, y: 228, w: 470, h: 200, silhouette: b.top.sil, shapes: b.top.shapes, art: art(b.top) },
-    { view: "left", x: 250, y: 446, w: 470, h: 170, silhouette: b.side.sil, shapes: sideShapes(b.side.shapes, "l"), art: art(b.side) },
-    { view: "front", x: 24, y: 244, w: 200, h: 170, silhouette: b.front.sil, shapes: b.front.shapes, art: art(b.front) },
-    { view: "rear", x: 736, y: 244, w: 200, h: 170, silhouette: b.rear.sil, shapes: b.rear.shapes, art: art(b.rear) },
+    { view: "right", x: 4, y: 30, w: 470, h: 170, flip: true, silhouette: b.side.sil, shapes: sideShapes(b.side.shapes, "r"), art: art(b.side) },
+    { view: "left", x: 486, y: 30, w: 470, h: 170, silhouette: b.side.sil, shapes: sideShapes(b.side.shapes, "l"), art: art(b.side) },
+    { view: "front", x: 14, y: 248, w: 200, h: 170, silhouette: b.front.sil, shapes: b.front.shapes, art: art(b.front) },
+    { view: "top", x: 245, y: 232, w: 470, h: 200, silhouette: b.top.sil, shapes: b.top.shapes, art: art(b.top) },
+    { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: b.rear.shapes, art: art(b.rear) },
   ];
   defsCache.set(body, defs);
   return defs;

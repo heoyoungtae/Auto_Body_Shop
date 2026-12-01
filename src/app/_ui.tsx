@@ -79,7 +79,7 @@ export function Card({ title, children, actions, help }: { title?: ReactNode; ch
   return (
     <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]">
       {(title || actions) && (
-        <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           {title && (
             <h2 className="flex items-center gap-1.5 font-semibold">
               {title}
