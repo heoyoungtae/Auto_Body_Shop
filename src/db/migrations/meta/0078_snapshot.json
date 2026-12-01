@@ -1,5 +1,5 @@
 {
-  "id": "c7b8c88d-93af-4baa-8ce5-6206a19b6f79",
+  "id": "a7219fa2-11eb-44ce-840e-8753f55c880b",
   "prevId": "2e6e68ea-c23b-488a-8a68-3c44353c7d0f",
   "version": "7",
   "dialect": "postgresql",
@@ -16917,7 +16917,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'\uac1c'"
+          "default": "'개'"
         },
         "location": {
           "name": "location",
