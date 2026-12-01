@@ -40,6 +40,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { todayRow } from "@/modules/staff/punch";
 import { punchInAction } from "../attendance/actions";
 import { SubmitButton } from "../_submit";
+import { HelpButton, type HelpTopic } from "../_help-drawer";
 import { dayLabel } from "../_format";
 import { requireUser } from "../_lib/session";
 import {
@@ -79,7 +80,37 @@ const shortTime = (d: Date | string, today: string) => {
   return day === today ? hm : `${Number(day.slice(5, 7))}.${Number(day.slice(8))} ${hm}`;
 };
 // 숫자 요약 패널은 맨 위 한 줄에 모아 높이를 맞추고, 목록 패널은 그 아래에 빈틈 없이 쌓는다
-const SUMMARY: PanelId[] = ["kpi", "money", "month"];
+const SUMMARY: PanelId[] = ["kpi", "month", "money"];
+// 요약 띠 안의 한 묶음: 제목 줄(제목·기간·?·링크) + 숫자
+const Group = ({
+  title,
+  sub,
+  panel,
+  more,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  panel: Extract<HelpTopic, { kind: "panel" }>["id"];
+  more?: ReactNode;
+  children: ReactNode;
+}) => (
+  <section aria-label={title} className="min-w-0 px-4 py-3">
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <h2 className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm font-semibold">
+        {title}
+        {sub && (
+          <span className="whitespace-nowrap text-xs font-normal text-[var(--muted)]">
+            {sub}
+          </span>
+        )}
+        <HelpButton topic={{ kind: "panel", id: panel }} name={title} />
+      </h2>
+      {more}
+    </div>
+    {children}
+  </section>
+);
 const Nothing = ({ children }: { children: ReactNode }) => (
   <p className="text-sm text-[var(--muted)]">{children}</p>
 );
@@ -136,53 +167,72 @@ export default async function HomePage({
         : n >= 1e4
           ? `${Math.round(n / 1e4).toLocaleString("ko-KR")}만`
           : `${n.toLocaleString("ko-KR")}`;
-  const Tiles = ({
+  // 숫자 요약: 이름 위·숫자 아래로 작게, 칸 상자 없이 한 줄에 흐르게(2026-12-01 대표 "공간 낭비")
+  const Stats = ({
     items,
   }: {
-    items: { k: string; v: string; tone?: "danger" }[];
+    items: {
+      k: string;
+      v: string;
+      tone?: "danger";
+      href?: string;
+      hint?: string;
+    }[];
   }) => (
-    <dl className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2 text-center">
-      {items.map((x) => (
-        <div key={x.k} className="rounded-md bg-[var(--surface-2)] px-2 py-2">
-          <dt className="whitespace-nowrap text-xs text-[var(--muted)]">
-            {x.k}
-          </dt>
+    <dl className="flex flex-wrap gap-x-6 gap-y-2">
+      {items.map((x) => {
+        const v = (
           <dd
-            className={`whitespace-nowrap text-lg font-semibold tabular-nums ${x.tone === "danger" ? "text-[var(--danger)]" : ""}`}
+            className={`whitespace-nowrap text-lg leading-tight font-semibold tabular-nums ${x.tone === "danger" ? "text-[var(--danger)]" : ""}`}
           >
             {x.v}
           </dd>
-        </div>
-      ))}
+        );
+        return (
+          <div key={x.k} title={x.hint}>
+            <dt className="whitespace-nowrap text-xs text-[var(--muted)]">
+              {x.k}
+            </dt>
+            {x.href ? (
+              <Link href={x.href} className="hover:underline">
+                {v}
+              </Link>
+            ) : (
+              v
+            )}
+          </div>
+        );
+      })}
     </dl>
   );
 
   const live: Partial<Record<PanelId, ReactNode>> = {
     kpi: kpi && (
-      <Card
+      <Group
         key="kpi"
         title="경영 현황"
         sub={`${Number(kpi.today.slice(5, 7))}월 1일~오늘`}
-        help={{ kind: "panel", id: "dash.kpi" }}
-        actions={
+        panel="dash.kpi"
+        more={
           can(user, "report.mgmt") ? (
             <More href="/reports/summary">보고서</More>
           ) : undefined
         }
       >
-        <Tiles
+        <Stats
           items={[
             ...(kpi.sales != null && !has("money")
               ? [
-                  { k: "매출(원)", v: won(kpi.sales) },
-                  { k: "수금(원)", v: won(kpi.collected) },
+                  { k: "매출", v: `${won(kpi.sales)}원` },
+                  { k: "수금", v: `${won(kpi.collected)}원` },
                   {
-                    k: "미수(원)",
-                    v: won((kpi.arCustomer ?? 0) + (kpi.arInsurer ?? 0)),
+                    k: "미수",
+                    v: `${won((kpi.arCustomer ?? 0) + (kpi.arInsurer ?? 0))}원`,
                   },
                 ]
               : []),
-            { k: "상담", v: `${kpi.consults}건` },
+            // 이번 달 상담·문자 패널이 함께 보이면 같은 상담 수를 두 번 쓰지 않는다
+            ...(month ? [] : [{ k: "상담", v: `${kpi.consults}건` }]),
             { k: "입고·출고", v: `${kpi.intake}·${kpi.delivered}대` },
             ...(goalsOff
               ? []
@@ -190,20 +240,14 @@ export default async function HomePage({
                   {
                     k: "목표 미달",
                     v: `${kpi.goalMiss}개`,
+                    href: "/qms/goals",
+                    hint: "이번 달 지금까지 기록으로 본 품질목표 지표 수 · 누르면 관리표",
                     tone: kpi.goalMiss ? ("danger" as const) : undefined,
                   },
                 ]),
           ]}
         />
-        {!goalsOff && (
-          <p className="mt-2 text-xs text-[var(--muted)]">
-            목표 미달은 이번 달 지금까지 기록으로 본 품질목표 지표 수입니다.{" "}
-            <Link href="/qms/goals" className="text-[var(--accent)]">
-              관리표
-            </Link>
-          </p>
-        )}
-      </Card>
+      </Group>
     ),
     work: wb && (
       <Card
@@ -360,32 +404,36 @@ export default async function HomePage({
       </Card>
     ),
     money: mp && (
-      <Card
+      <Group
         key="money"
         title="매출·미수"
         sub={`${Number(mp.month.slice(5))}월`}
-        help={{ kind: "panel", id: "dash.money" }}
-        actions={<More href="/money" />}
+        panel="dash.money"
+        more={<More href="/money" />}
       >
-        <Tiles
+        <Stats
           items={[
-            { k: `매출 ${mp.salesCount}건(원)`, v: won(mp.sales) },
-            { k: "수금(원)", v: won(mp.collected) },
+            { k: `매출 ${mp.salesCount}건`, v: `${won(mp.sales)}원` },
+            { k: "수금", v: `${won(mp.collected)}원` },
             {
-              k: "고객 미수(원)",
-              v: won(mp.arCustomer),
+              k: "고객 미수",
+              v: `${won(mp.arCustomer)}원`,
               tone: mp.arOld ? "danger" : undefined,
             },
           ]}
         />
-        <p className="mt-2 text-sm">
-          보험사 미수 <b>{won(mp.arInsurer)}</b>원({mp.arInsurerCount}건) · 30일
-          넘은 고객 미수{" "}
-          <b className={mp.arOld ? "text-[var(--danger)]" : ""}>{mp.arOld}</b>건
-        </p>
-        <p className="mt-1 text-sm">
-          수납 안 적은 출고{" "}
-          <b className={mp.unrecorded ? "text-[var(--danger)]" : ""}>
+        <p className="mt-1.5 text-xs text-[var(--muted)]">
+          보험사 미수 <b className="text-[var(--fg)]">{won(mp.arInsurer)}</b>원(
+          {mp.arInsurerCount}건) · 30일 넘은 고객 미수{" "}
+          <b className={mp.arOld ? "text-[var(--danger)]" : "text-[var(--fg)]"}>
+            {mp.arOld}
+          </b>
+          건 · 수납 안 적은 출고{" "}
+          <b
+            className={
+              mp.unrecorded ? "text-[var(--danger)]" : "text-[var(--fg)]"
+            }
+          >
             {mp.unrecorded}
           </b>
           건 · 지급 기다리는 지출 결의{" "}
@@ -397,7 +445,7 @@ export default async function HomePage({
           </Link>
           건 · 결재 중 {mp.expInFlow}건
         </p>
-      </Card>
+      </Group>
     ),
     intake: intake && (
       <Card
@@ -515,20 +563,23 @@ export default async function HomePage({
       </Card>
     ),
     month: month && (
-      <Card
+      <Group
         key="month"
         title="이번 달 상담·문자"
         sub={`${Number(month.month.slice(5))}월`}
-        help={{ kind: "panel", id: "dash.month" }}
+        panel="dash.month"
+        more={
+          canAnyReport(user) ? <More href="/reports">통계·보고서</More> : undefined
+        }
       >
-        <Tiles
+        <Stats
           items={[
             { k: "상담", v: `${month.total}건` },
             { k: "예약 전환", v: month.rate == null ? "—" : `${month.rate}%` },
             { k: "문자·알림톡", v: `${month.messages}건` },
           ]}
         />
-        <p className="mt-2 text-xs text-[var(--muted)]">
+        <p className="mt-1.5 text-xs text-[var(--muted)]">
           {month.byChannel.length
             ? month.byChannel
                 .map(
@@ -545,14 +596,7 @@ export default async function HomePage({
             </span>
           )}
         </p>
-        {canAnyReport(user) && (
-          <p className="mt-1 text-xs">
-            <Link href="/reports" className="text-[var(--accent)]">
-              기간별 통계·보고서
-            </Link>
-          </p>
-        )}
-      </Card>
+      </Group>
     ),
     todo: (
       <Card
@@ -695,25 +739,31 @@ export default async function HomePage({
         ) : (
           <ul className="divide-y divide-[var(--line)] text-sm">
             {notes.slice(0, 6).map((n) => (
-              <li key={n.id} className="py-2">
-                {/* 글은 패널 폭을 다 쓰고 두 줄까지, 시각은 그 아래 작게(2026-12-01 정돈) */}
+              <li
+                key={n.id}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
+              >
+                {/* 글은 두 줄까지, 시각은 넓으면 오른쪽·좁으면 아래(2026-12-01 정돈) */}
                 {n.link ? (
                   <Link
                     href={n.link}
                     title={n.title}
-                    className={`line-clamp-2 hover:underline ${n.readAt ? "text-[var(--muted)]" : "font-medium"}`}
+                    className={`line-clamp-2 min-w-0 flex-[1_1_16rem] hover:underline ${n.readAt ? "text-[var(--muted)]" : "font-medium"}`}
                   >
                     {n.title}
                   </Link>
                 ) : (
-                  <span title={n.title} className="line-clamp-2">
+                  <span
+                    title={n.title}
+                    className="line-clamp-2 min-w-0 flex-[1_1_16rem]"
+                  >
                     {n.title}
                   </span>
                 )}
                 <time
                   dateTime={new Date(n.createdAt).toISOString()}
                   title={fmtTime(n.createdAt)}
-                  className="mt-0.5 block text-xs tabular-nums text-[var(--muted)]"
+                  className="shrink-0 text-xs tabular-nums text-[var(--muted)]"
                 >
                   {shortTime(n.createdAt, day.today)}
                 </time>
@@ -828,19 +878,23 @@ export default async function HomePage({
         </div>
       )}
       {summary.length > 0 && (
-        <div className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3 md:max-xl:[&>section:last-child:nth-child(odd)]:col-span-2">
+        <div
+          className={`mb-4 grid divide-y divide-[var(--line)] rounded-lg border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow)] ${summary.length > 1 ? "md:grid-cols-[repeat(auto-fit,minmax(0,1fr))] md:divide-x md:divide-y-0" : ""}`}
+        >
           {summary.map((id) => live[id])}
         </div>
       )}
       {lists.length > 0 && (
-        <div className="gap-4 md:columns-2 xl:columns-3 [&>section]:mb-4 [&>section]:break-inside-avoid">
+        <div
+          className={`gap-4 [&>section]:mb-4 [&>section]:break-inside-avoid ${lists.length >= 3 ? "md:columns-2 xl:columns-3" : lists.length === 2 ? "md:columns-2" : ""}`}
+        >
           {lists.map((id) => live[id])}
         </div>
       )}
       {calm.length > 0 && (
-        <section aria-label="이상 없음" className="mt-4 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-4 py-3">
-          <h2 className="mb-2 text-sm font-semibold text-[var(--ok)]">✓ 이상 없음 · {calm.length}개</h2>
-          <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+        <section aria-label="이상 없음" className="flex flex-wrap items-baseline gap-x-5 gap-y-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-4 py-2 text-sm">
+          <h2 className="font-semibold text-[var(--ok)]">✓ 이상 없음 {calm.length}개</h2>
+          <ul className="contents">
             {calm.map((id) => (
               <li key={id}>
                 <Link href={quiet[id]!.href} className="hover:underline">
