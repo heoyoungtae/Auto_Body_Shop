@@ -40,7 +40,7 @@
   --car-grille: #eceff2;
   --car-tire: #e6e9ec;
   --car-hover: #dcebfd;
-  --car-line: none;
+  --car-ink: #000000;
   --car-line-op: 0.88;
   color-scheme: light;
 }
@@ -74,8 +74,8 @@
     --car-grille: #22272d;
     --car-tire: #14171b;
     --car-hover: #1d3352;
-    --car-line: invert(1);
-    --car-line-op: 0.8;
+    --car-ink: #dfe4ea;
+    --car-line-op: 0.9;
     color-scheme: dark;
   }
 }
@@ -345,9 +345,10 @@
 .car-map .cm-off { cursor: not-allowed; opacity: .35; }
 .car-map .cm-sel, .car-map .cm-hi { stroke: var(--accent); stroke-width: 2.2; }
 .car-map .cm-hi { fill: var(--car-hover); }
-.car-map .cm-art { filter: var(--car-line); opacity: var(--car-line-op); pointer-events: none; }
+.car-map .cm-art { opacity: var(--car-line-op); pointer-events: none; }
+.car-map .cm-ink { flood-color: var(--car-ink); }
 /* 인쇄 쪽(손상 부위도): 어두운 화면에서도 흰 종이 색으로 */
-.print-light { --car-body: #ffffff; --car-glass: #e4eef7; --car-lamp: #fdf6e3; --car-tail: #fbe1dd; --car-grille: #eceff2; --car-tire: #e6e9ec; --car-line: none; --car-line-op: 0.9; --fg: #000; --muted: #444; }
+.print-light { --car-body: #ffffff; --car-glass: #e4eef7; --car-lamp: #fdf6e3; --car-tail: #fbe1dd; --car-grille: #eceff2; --car-tire: #e6e9ec; --car-ink: #000000; --car-line-op: 0.9; --fg: #000; --muted: #444; }
 @media print { .print-page { break-before: page; } }
 .car-map .cm-grid { stroke: var(--accent); stroke-width: 0.9; stroke-dasharray: 3 2.5; opacity: 0.85; }
 .car-map .cm-cell-sel { fill: var(--accent); opacity: 0.22; stroke: var(--accent); stroke-width: 1.2; }
