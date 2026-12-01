@@ -143,15 +143,16 @@ export const checksFor = (process: string, values: string[]) => values.filter((v
 /** 공정별 기록 칸(묶음 끝 때 나눠 담는다) */
 export const DETAIL_KEYS: Record<string, string[]> = { color: ["colorCode", "paintMaker", "mixNo", "lot"], dry: ["tempC", "minutes"], sheet: ["weld"] };
 
-/** 묶음을 끝낼 때 빠진 것. perGroupPhoto=묶음당 사진 1장(간소화), 아니면 사진이 필요한 공정마다 1장 */
-export function groupIssues(steps: { process: string; photos: number }[], input: { checks: string[]; detail: Record<string, string> }, perGroupPhoto: boolean) {
+/** 묶음을 끝낼 때 빠진 것. perGroupPhoto=묶음 단위 사진의 최소 장수(정책값, 0=선택), false면 사진이 필요한 공정마다 1장 */
+/** perGroupPhoto: 묶음 단위 사진이면 묶음에 있어야 하는 최소 장수(0=선택), 아니면 false(사진이 필요한 공정마다 1장) */
+export function groupIssues(steps: { process: string; photos: number }[], input: { checks: string[]; detail: Record<string, string> }, perGroupPhoto: number | false) {
   const out: string[] = [];
   const total = steps.reduce((a, s) => a + s.photos, 0);
   for (const s of steps) {
-    const issues = finishIssues(s.process, { checks: checksFor(s.process, input.checks), photos: perGroupPhoto ? 1 : s.photos, detail: input.detail });
+    const issues = finishIssues(s.process, { checks: checksFor(s.process, input.checks), photos: perGroupPhoto !== false ? 1 : s.photos, detail: input.detail });
     for (const i of issues) out.push(i.startsWith("자주 검사") || i.startsWith("사진") ? `${processLabel(s.process)}: ${i}` : i);
   }
-  if (perGroupPhoto && total < 1 && steps.some((s) => isProcess(s.process) && PROCESSES[s.process].photo)) out.push("묶음 사진을 한 장 이상 올려야 합니다");
+  if (perGroupPhoto !== false && total < perGroupPhoto && steps.some((s) => isProcess(s.process) && PROCESSES[s.process].photo)) out.push(`묶음 사진을 ${perGroupPhoto}장 이상 올려야 합니다(지금 ${total}장)`);
   return out;
 }
 
