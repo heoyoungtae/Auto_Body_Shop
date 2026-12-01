@@ -6,15 +6,16 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { createConsultation } from "@/modules/customer/service";
 import { DIRECTION_SLOTS } from "@/modules/repair/rules";
-import { addPhoto, confirmDiagnosis, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
-import { createEstimate, getEstimate, issueEstimate, reviewEstimate, saveEstimateHeader, saveLine, submitEstimate } from "@/modules/repair/estimate";
+import { addPhoto, confirmDiagnosis, listDamage, reopenDiagnosis, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
+import { createEstimate, getEstimate, issueEstimate, listEstimates, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { createWorkOrder } from "@/modules/repair/work";
 import { buildLines, totals } from "@/modules/repair/estimate-rules";
 import { defaultLaborTable } from "@/modules/repair/labor";
 import { changeLabor, loadLabor } from "@/modules/repair/labor-store";
 import { saveShopInfo, validBizNo } from "@/modules/platform/shop";
 import { approvalTodos, approvalView, approveByLink, approveInStore, recordInsurerApproval, sendApprovalLink } from "@/modules/repair/estimate-approval";
 import { approvalGroups } from "@/modules/repair/estimate-rules";
-import { repairOrder } from "@/db/schema";
+import { estimate as estimateT, purchaseLine, purchaseOrder, repairOrder, workOrder, workStep } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { seedShop, testDb } from "./db";
 
@@ -161,5 +162,86 @@ describe("견적(STD-03)", () => {
     expect((await approvalView(db, token, day1)).state).toBe("done");
     await expect(approveInStore(db, advisor(), id, { groups: [], name: "홍길동", signaturePng: PNG }, day1)).rejects.toThrow(/이미/);
     expect(await approvalTodos(db, day1)).toEqual([]);
+  });
+
+  it("견적 고치기: 검토 중은 작성 중으로, 보낸 견적은 새 차수로(폐기), 진단을 고치면 견적 줄이 맞춰지고, 승인 뒤에는 변경 견적을 다시 승인받는다", async () => {
+    const roId = await estimating();
+    await saveShopInfo(db, ids.owner, { name: "외관수리", ceo: "김대표", bizNo: "220-81-62517", repairRegNo: "제2026-1호", address: "경기도", phone: "031-000-0000" });
+    const roStatus = async () => (await db.select().from(repairOrder).where(eq(repairOrder.id, roId)))[0].status;
+    const priced = async (id: string) => {
+      const e = await getEstimate(db, id);
+      for (const l of e.lines.filter((x) => x.category === "part" && !x.unitWon))
+        await saveLine(db, advisor(), id, { id: l.id, payer: "general", category: "part", name: l.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "" }, now);
+    };
+    const issue = async (id: string) => {
+      await priced(id);
+      await submitEstimate(db, advisor(), id, now);
+      await reviewEstimate(db, boss(), id, true, "", now);
+      await issueEstimate(db, advisor(), id, now);
+    };
+    const { id: e1 } = await createEstimate(db, advisor(), roId, now);
+    await priced(e1);
+    await submitEstimate(db, advisor(), e1, now);
+    // 검토 중 → 작성 중으로(같은 견적)
+    expect(await reviseEstimate(db, advisor(), e1, now)).toMatchObject({ id: e1, mode: "reopen" });
+    expect((await getEstimate(db, e1)).status).toBe("draft");
+    // 보낸 견적 → 새 차수, 보낸 것은 폐기
+    await submitEstimate(db, advisor(), e1, now);
+    await reviewEstimate(db, boss(), e1, true, "", now);
+    await issueEstimate(db, advisor(), e1, now);
+    const r2 = await reviseEstimate(db, advisor(), e1, now);
+    expect(r2.mode).toBe("newRev");
+    const e2 = await getEstimate(db, r2.id);
+    expect([e2.rev, e2.status, (await getEstimate(db, e1)).status]).toEqual([2, "draft", "void"]);
+    expect(e2.lines.every((l) => l.fromLineId)).toBe(true);
+    expect(e2.lines.find((l) => l.category === "part")!.unitWon).toBe(180_000); // 고친 단가는 베껴 온다
+
+    // 진단을 고치면(앞문: 판금 → 교환) 작성 중 견적 줄이 맞춰진다. 손으로 넣은 줄은 남는다
+    await saveLine(db, advisor(), r2.id, { payer: "general", category: "etc", name: "실내 청소", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: 20_000, note: "" }, now);
+    await reopenDiagnosis(db, boss(), roId, now);
+    const door = (await listDamage(db, roId)).find((d) => d.part === "l_f_door")!;
+    await saveDamage(db, { id: ids.tech1, roles: ["technician"] }, roId, { id: door.id, part: "l_f_door", kind: "D", sizeCm: 8, depthMm: 2, paintLayer: "none", crease: false, broken: false, structural: false, method: "replace", methodReason: "고객 요청 교환" });
+    await confirmDiagnosis(db, boss(), roId, "", now);
+    const sy = await syncEstimateWithDiagnosis(db, ids.manager, roId, now);
+    expect(sy && !sy.resumed && sy.mode).toBe("draft");
+    let e = await getEstimate(db, r2.id);
+    const doorLines = e.lines.filter((l) => l.damageId === door.id);
+    expect(doorLines.some((l) => l.laborCode === "RR-door")).toBe(true);
+    expect(doorLines.some((l) => l.laborCode?.startsWith("SHT-"))).toBe(false);
+    expect(e.lines.some((l) => l.name === "실내 청소")).toBe(true);
+    // 바뀐 것 없이 다시 확인하면 아무것도 안 한다
+    await reopenDiagnosis(db, boss(), roId, now);
+    await confirmDiagnosis(db, boss(), roId, "", now);
+    expect(await syncEstimateWithDiagnosis(db, ids.manager, roId, now)).toBeNull();
+
+    // 고객 승인 → 작업 → 변경 견적(새 차수) → 다시 승인하면 앞 견적 폐기, 지시서·발주가 새 차수에 이어짐
+    await issue(r2.id);
+    e = await getEstimate(db, r2.id);
+    await approveInStore(db, advisor(), r2.id, { groups: approvalGroups(e.lines).map((g) => g.key), name: "홍길동", signaturePng: PNG }, now);
+    expect(await roStatus()).toBe("working");
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    const stepsBefore = await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id));
+    const r3 = await reviseEstimate(db, advisor(), r2.id, now);
+    expect(r3.mode).toBe("newRev");
+    expect(await roStatus()).toBe("estimating");
+    expect((await getEstimate(db, r2.id)).status).toBe("accepted"); // 앞 승인은 새 차수 승인 전까지 그대로
+    await saveLine(db, advisor(), r3.id, { payer: "general", category: "outsource", name: "휠 수리 외주", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: 60, laborWon: null, note: "" }, now);
+    await issue(r3.id);
+    e = await getEstimate(db, r3.id);
+    await approveInStore(db, advisor(), r3.id, { groups: approvalGroups(e.lines).map((g) => g.key), name: "홍길동", signaturePng: PNG }, now);
+    expect(await roStatus()).toBe("working");
+    expect((await getEstimate(db, r2.id)).status).toBe("void");
+    expect((await listEstimates(db, roId)).map((x) => [x.rev, x.status])).toEqual([[3, "accepted"]]);
+    const [w] = await db.select().from(workOrder).where(eq(workOrder.repairOrderId, roId));
+    expect(w.estimateId).toBe(r3.id);
+    expect((await db.select().from(workOrder).where(eq(workOrder.repairOrderId, roId))).length).toBe(1);
+    const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, w.id));
+    expect(steps.length).toBe(stepsBefore.length + 1);
+    const newIds = new Set(e.lines.map((l) => l.id));
+    expect(steps.every((s) => s.lineIds.every((x) => newIds.has(x)))).toBe(true);
+    // 부품 발주는 앞 차수에서 만든 것만(같은 처음 줄은 다시 넣지 않음)
+    const pls = await db.select({ id: purchaseLine.id }).from(purchaseLine).innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId)).where(eq(purchaseOrder.repairOrderId, roId));
+    expect(pls.length).toBe(e.lines.filter((l) => l.category === "part").length);
+    expect((await db.select().from(estimateT).where(eq(estimateT.repairOrderId, roId))).length).toBe(3);
   });
 });

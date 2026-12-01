@@ -177,17 +177,24 @@ export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, also
           )}
         </Card>
       )}
-      {status === "estimating" && (
+      {(status === "estimating" || status === "working") && (
         <Card title="공장장 확인" help={{ kind: "panel", id: "ro.diagConfirm" }}>
           <p className="text-sm">
             <Badge tone="ok">진단 확인됨</Badge> {diagNote}
           </p>
-          {canConfirm && (
-            <form action={confirmDiagnosisAction} className="mt-2">
+          {canConfirm ? (
+            <form action={confirmDiagnosisAction} className="mt-2 space-y-2">
               <input type="hidden" name="id" value={roId} />
               <input type="hidden" name="intent" value="reopen" />
-              <SubmitButton variant="secondary">진단 다시 열기</SubmitButton>
+              <p className="text-xs text-[var(--muted)]">
+                {status === "working"
+                  ? "고객 승인 뒤라도 진단을 고칠 수 있습니다. 고친 뒤 다시 확인하면 변경 견적(새 차수)이 진단에 맞춰 만들어지고 고객에게 다시 승인받습니다. 그동안 이미 승인한 공정은 계속할 수 있습니다."
+                  : "진단을 고친 뒤 다시 확인하면 견적 줄이 진단에 맞춰집니다(보낸 견적은 새 차수로). 단가를 고친 줄과 손으로 넣은 줄은 그대로 둡니다."}
+              </p>
+              <SubmitButton variant="secondary">진단 다시 열기(고치기)</SubmitButton>
             </form>
+          ) : (
+            <p className="mt-2 text-xs text-[var(--muted)]">진단을 고치려면 공장장(또는 대표)이 &lsquo;진단 다시 열기&rsquo;를 누릅니다.</p>
           )}
         </Card>
       )}

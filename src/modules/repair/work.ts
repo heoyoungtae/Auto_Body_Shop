@@ -69,6 +69,59 @@ async function makeWorkOrder(db: Db, actorId: string | null, roId: string, now: 
 }
 
 /**
+ * 변경 견적 승인(대표 요청 2026-12-01): 앞 승인 견적으로 나간 작업 지시서를 새 차수에 잇는다.
+ * 공정의 견적 줄은 같은 처음 줄(fromLineId)로 새 차수 줄에 바꿔 단다. 새 차수에서 빠진 줄만 걸린 공정은
+ * 시작 전이면 지우고, 시작했으면 기록으로 남긴다. 새로 승인한 줄은 그 공정이 있으면 붙이고 없으면 공정을 더한다.
+ */
+export async function rebaseWorkOrder(db: Db, roId: string, estimateId: string, actorId: string | null, now = new Date()) {
+  const wos = await db.select().from(workOrder).where(eq(workOrder.repairOrderId, roId)).orderBy(desc(workOrder.createdAt));
+  const w = wos.find((x) => x.estimateId !== estimateId) && !wos.some((x) => x.estimateId === estimateId) ? wos[0] : null;
+  if (!w) return null;
+  const [oldLines, newLines] = await Promise.all([
+    db.select().from(estimateLine).where(eq(estimateLine.estimateId, w.estimateId)),
+    db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, estimateId), eq(estimateLine.approved, true))),
+  ]);
+  const root = (l: { id: string; fromLineId: string | null }) => l.fromLineId ?? l.id;
+  const byRoot = new Map(newLines.map((l) => [root(l), l.id]));
+  const oldRoot = new Map(oldLines.map((l) => [l.id, root(l)]));
+  const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, w.id)).orderBy(asc(workStep.seq));
+  const covered = new Set<string>();
+  const dropped: string[] = [];
+  for (const st of steps) {
+    const ids = st.lineIds.map((x) => byRoot.get(oldRoot.get(x) ?? x)).filter((x): x is string => !!x);
+    ids.forEach((x) => covered.add(x));
+    if (!ids.length && st.lineIds.length && !st.startedAt) {
+      await db.delete(workStep).where(eq(workStep.id, st.id));
+      dropped.push(st.process);
+    } else if (ids.length || !st.lineIds.length) await db.update(workStep).set({ lineIds: ids.length ? ids : st.lineIds }).where(eq(workStep.id, st.id));
+  }
+  // 새로 승인한 줄(앞 지시서에 없던 줄)의 공정
+  const fresh = newLines.filter((l) => !covered.has(l.id));
+  const left = await db.select().from(workStep).where(eq(workStep.workOrderId, w.id)).orderBy(asc(workStep.seq));
+  const added: string[] = [];
+  if (fresh.length) {
+    const [r] = await db.select({ branchId: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, roId));
+    const want = fillWorkplaces(buildSteps(fresh).filter((s) => s.lineIds.length), await workplaceState(db, r?.branchId));
+    let seq = Math.max(0, ...left.map((s) => s.seq));
+    for (const s of want) {
+      const same = left.find((x) => x.process === s.process && !x.endedAt);
+      if (same) await db.update(workStep).set({ lineIds: [...same.lineIds.filter((x) => !s.lineIds.includes(x)), ...s.lineIds], stdMinutes: same.stdMinutes + s.stdMinutes }).where(eq(workStep.id, same.id));
+      else {
+        await db.insert(workStep).values({ ...s, workOrderId: w.id, seq: ++seq });
+        added.push(s.process);
+      }
+    }
+  }
+  // 다 끝난 지시서에 공정이 더해지면 다시 작업 중
+  await db.update(workOrder).set({ estimateId, ...(added.length && w.status === "done" ? { status: "working" as const, completedAt: null } : {}), updatedAt: now }).where(eq(workOrder.id, w.id));
+  // 공정이 다 끝난 지시서에 더할 공정이 없으면 그대로 검사로
+  if (!added.length && w.status === "done") await db.update(repairOrder).set({ status: "inspecting", updatedAt: now }).where(and(eq(repairOrder.id, roId), eq(repairOrder.status, "working")));
+  await writeAudit(db, { actorId, action: "work.rebase", entityType: "work_order", entityId: w.docNo, after: { estimate: estimateId, added, dropped, extraLines: fresh.length } });
+  await notifyRole(db, "plant_manager", `변경 견적 승인: 작업 지시서 ${w.docNo}에 반영(공정 추가 ${added.length} · 뺌 ${dropped.length})`, `wo-rebase-${w.docNo}-${now.getTime()}`, `/work/${w.id}`);
+  return { id: w.id, added, dropped };
+}
+
+/**
  * 간소화(simple.work_order_auto, 대표 2026-11-24): 고객이 견적을 승인하면 지시서를 바로 만들고,
  * 공정마다 남은 공정이 가장 적은 기술자 중 역량 단독 기준(STD-11 6절)을 넘는 사람을 담당으로 넣는다.
  * 맞는 사람이 없으면 그 공정은 비워 두고 공장장에게 알린다. 수리 건에서 '공장장이 직접 배정'을 골랐으면 하지 않는다.

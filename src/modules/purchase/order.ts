@@ -94,16 +94,19 @@ export async function draftFromEstimate(db: Db, estimateId: string, actorId: str
   if (!e || (e.status !== "accepted" && e.status !== "partial")) return null;
   const parts = await db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, estimateId), eq(estimateLine.category, "part"), eq(estimateLine.approved, true))).orderBy(asc(estimateLine.seq));
   if (!parts.length) return null;
+  // 변경 견적(새 차수)이면 앞 차수에서 이미 발주한 부품은 같은 처음 줄(fromLineId)로 알아보고 다시 넣지 않는다
+  const root = (l: { id: string; fromLineId: string | null }) => l.fromLineId ?? l.id;
   const used = new Set(
     (
       await db
-        .select({ id: purchaseLine.estimateLineId })
+        .select({ id: estimateLine.id, fromLineId: estimateLine.fromLineId })
         .from(purchaseLine)
         .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
-        .where(and(inArray(purchaseLine.estimateLineId, parts.map((p) => p.id)), ne(purchaseOrder.status, "cancelled")))
-    ).map((r) => r.id),
+        .innerJoin(estimateLine, eq(estimateLine.id, purchaseLine.estimateLineId))
+        .where(and(eq(purchaseOrder.repairOrderId, e.repairOrderId), ne(purchaseOrder.status, "cancelled")))
+    ).map(root),
   );
-  const left = parts.filter((p) => !used.has(p.id));
+  const left = parts.filter((p) => !used.has(root(p)));
   if (!left.length) return null;
   const [ro] = await db.select({ docNo: repairOrder.docNo, branchId: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
   const due = await roDueDate(db, e.repairOrderId);

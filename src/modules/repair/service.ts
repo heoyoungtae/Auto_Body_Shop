@@ -201,12 +201,16 @@ export async function signIntake(db: Db, actorId: string, id: string, input: Int
   await writeAudit(db, { actorId, action: "repair.intake_signed", entityType: "repair_order", entityId: r.docNo, after: { signer: png ? r.signerName : null, signSkipped: !png, mileage: r.mileage, photos: photos.length, mileageNow: v?.mileage } });
 }
 
-/** 서명 뒤에 고칠 것이 생겼을 때: 서명을 지우고 점검 중으로 되돌린다(견적 시작 전까지만) */
+/**
+ * 서명 뒤에 고칠 것이 생겼을 때: 서명을 지우고 점검 중으로 되돌린다.
+ * 고객이 견적을 승인하기 전(진단·견적 단계)까지 된다(대표 요청 2026-12-01). 다시 마치면 진단 줄이 새 도면에 맞춰지고,
+ * 공장장이 진단을 다시 확인하면 견적도 진단에 맞춰진다. 작업을 시작한 뒤에는 입고 때 기록이라 고치지 않는다.
+ */
 export async function reopenIntake(db: Db, actorId: string, id: string, reason: string, now = new Date()) {
   const r = await roRow(db, id);
-  if (r.status !== "checked") throw new RepairError("입고 점검을 마친 뒤, 견적을 시작하기 전에만 다시 점검할 수 있습니다");
+  if (r.status !== "checked" && r.status !== "estimating") throw new RepairError("입고 점검을 마친 뒤, 고객이 견적을 승인하기 전까지만 다시 점검할 수 있습니다");
   if (!reason.trim()) throw new RepairError("다시 점검하는 이유를 적어 주세요");
-  await db.update(repairOrder).set({ status: "intake", signaturePath: null, signedAt: null, agreeChecked: false, agreeMove: false, updatedAt: now }).where(eq(repairOrder.id, id));
+  await db.update(repairOrder).set({ status: "intake", signaturePath: null, signedAt: null, agreeChecked: false, agreeMove: false, diagConfirmedBy: null, diagConfirmedAt: null, updatedAt: now }).where(eq(repairOrder.id, id));
   await writeAudit(db, { actorId, action: "repair.intake_reopen", entityType: "repair_order", entityId: r.docNo, before: { signedAt: r.signedAt, signaturePath: r.signaturePath }, after: { reason: reason.trim() } });
 }
 
@@ -552,11 +556,15 @@ export async function confirmDiagnosis(db: Db, actor: { id: string; roles: Role[
   await notifyRole(db, "advisor", `견적 작성: ${r.docNo} 진단 확인됨`, `est-${r.docNo}`, `/repairs/${roId}`);
 }
 
-/** 견적을 쓰기 전이면 진단을 다시 연다 */
+/**
+ * 진단을 다시 연다(견적 단계, 또는 고객 승인 뒤 작업 단계에서도: 대표 요청 2026-12-01).
+ * 고쳐서 다시 확인하면 견적이 진단에 맞춰지고(작업 단계였으면 변경 견적 새 차수), 고객에게 다시 승인받는다.
+ * 그동안 이미 승인한 공정은 계속할 수 있다. 검사를 시작한 뒤에는 열지 않는다.
+ */
 export async function reopenDiagnosis(db: Db, actor: { id: string; roles: Role[] }, roId: string, now = new Date()) {
   if (!actor.roles.some((x) => CONFIRM_ROLES.includes(x))) throw new RepairError("진단 다시 열기는 공장장(또는 대표)이 합니다");
   const r = await roRow(db, roId);
-  if (r.status !== "estimating") throw new RepairError("견적 대기 상태에서만 진단을 다시 열 수 있습니다");
+  if (r.status !== "estimating" && r.status !== "working") throw new RepairError("견적·작업 단계에서만 진단을 다시 열 수 있습니다(검사를 시작한 뒤에는 검사에서 재작업으로)");
   await db.update(repairOrder).set({ status: "checked", diagConfirmedBy: null, diagConfirmedAt: null, updatedAt: now }).where(eq(repairOrder.id, roId));
-  await writeAudit(db, { actorId: actor.id, action: "repair.diagnosis_reopen", entityType: "repair_order", entityId: r.docNo });
+  await writeAudit(db, { actorId: actor.id, action: "repair.diagnosis_reopen", entityType: "repair_order", entityId: r.docNo, before: { status: r.status } });
 }

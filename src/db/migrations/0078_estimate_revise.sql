@@ -1,0 +1,1 @@
+ALTER TABLE "estimate_line" ADD COLUMN "from_line_id" uuid;

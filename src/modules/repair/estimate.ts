@@ -3,9 +3,9 @@
 // 작성(상담원) → 검토 요청 → 검토(전결: 200만 원 이하 공장장, 초과 대표) → 발급(법정 서식) → 고객 승인(다음 단계).
 import { branchShopInfo } from "@/modules/platform/branch";
 import { rolesFor } from "@/modules/auth/permissions";
-import { and, asc, desc, eq, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, consultation, customer, estimate, estimateLine, repairOrder, roDamage, vehicle } from "@/db/schema";
+import { appUser, consultation, customer, estimate, estimateLine, repairOrder, roDamage, vehicle, workOrder } from "@/db/schema";
 import type { Role } from "@/modules/auth/roles";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -18,7 +18,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { shopMissing } from "@/modules/platform/shop";
 import { userSignature } from "@/modules/auth/signature";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { buildLines, estimateIssues, isLineCategory, isPartCode, totals, type EstimateKind } from "./estimate-rules";
+import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, totals, type EstimateKind } from "./estimate-rules";
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
 import { laborForRo } from "./insurers";
 import { loadLabor } from "./labor-store";
@@ -47,7 +47,7 @@ function mustWrite(actor: Actor) {
 }
 
 function mustDraft(e: { status: string; docNo: string }) {
-  if (e.status !== "draft") throw new EstimateError(`${e.docNo}는 ${e.status === "review" ? "검토 중" : "검토가 끝난"} 견적이라 고칠 수 없습니다. 고치려면 검토자가 되돌리거나 새 차수로 씁니다`);
+  if (e.status !== "draft") throw new EstimateError(`${e.docNo}는 ${e.status === "review" ? "검토 중" : "검토가 끝난"} 견적이라 바로 고칠 수 없습니다. 견적 화면의 '견적 고치기'를 누르세요`);
 }
 
 /** 진단에서 견적 만들기. 이미 쓰는 중인 견적이 있으면 그것을 돌려준다 */
@@ -224,6 +224,107 @@ export async function issueEstimate(db: Db, actor: Actor, id: string, now = new 
   await db.update(estimate).set({ status: "void", updatedAt: now }).where(and(eq(estimate.repairOrderId, e.repairOrderId), eq(estimate.status, "sent"), ne(estimate.id, id)));
   await db.update(estimate).set({ status: "sent", issuedOn: today, validUntil: addDays(today, policy["estimate.valid_days"]), snapshot, updatedAt: now }).where(eq(estimate.id, id));
   await writeAudit(db, { actorId: actor.id, action: "estimate.issue", entityType: "estimate", entityId: e.docNo, after: { total: e.totalWon } });
+}
+
+// ── 이전 단계로 가서 고치기(대표 요청 2026-12-01)
+// 고객이 승인하기 전(수리 건이 '견적 대기')이면 어느 상태의 견적이든 고칠 수 있다.
+//  · 작성 중: 그대로 고친다.
+//  · 검토 요청·검토 끝(고객에게 아직 안 보냄): 작성 중으로 되돌린다. 고친 뒤 다시 검토 → 발급.
+//  · 고객에게 보냄·승인 안 함·유효기간 지남: 보낸 견적은 고치지 않고(법정 서식 발급분 보관) 새 차수로 베껴 고친다.
+//    보냈는데 답이 없던 견적은 바로 폐기해 고객 승인 링크를 닫는다(옛 견적으로 승인하는 일 막기). 새 차수를 발급해 다시 승인을 받는다.
+//  · 고객 승인(전체·일부) 뒤(작업 단계): 승인한 견적은 그대로 두고(지금 작업의 근거) 새 차수로 베껴 고친다(변경 견적).
+//    수리 건은 '견적·승인'으로 돌아가고, 이미 승인한 공정은 계속할 수 있다. 새 차수를 발급해 고객이 다시 승인하면
+//    앞 승인 견적은 폐기(새 차수로 바뀜)되고 작업 지시서·발주가 새 차수에 이어진다. 고객이 새 차수를 거절하면 앞 승인대로 작업.
+//  · 검사 시작 뒤(검사·출고 대기·출고): 고치지 못한다(재작업은 검사에서).
+export type ReviseMode = "draft" | "reopen" | "newRev";
+
+async function reopenOrCopy(db: Db, actorId: string, e: typeof estimate.$inferSelect, now: Date): Promise<{ id: string; docNo: string; mode: ReviseMode }> {
+  if (e.status === "draft") return { id: e.id, docNo: e.docNo, mode: "draft" };
+  if (e.status === "review" || e.status === "approved") {
+    await db.update(estimate).set({ status: "draft", reviewedBy: null, reviewedAt: null, updatedAt: now }).where(eq(estimate.id, e.id));
+    await writeAudit(db, { actorId, action: "estimate.reopen", entityType: "estimate", entityId: e.docNo, before: { status: e.status, reviewedBy: e.reviewedBy } });
+    return { id: e.id, docNo: e.docNo, mode: "reopen" };
+  }
+  // 이미 쓰는 중인 다음 차수가 있으면 그것을 고친다
+  const [open] = await db.select({ id: estimate.id, docNo: estimate.docNo }).from(estimate).where(and(eq(estimate.repairOrderId, e.repairOrderId), eq(estimate.status, "draft")));
+  if (open) return { id: open.id, docNo: open.docNo, mode: "draft" };
+  const [r] = await db.select({ branchId: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
+  const prev = await db.select({ rev: estimate.rev }).from(estimate).where(eq(estimate.repairOrderId, e.repairOrderId)).orderBy(desc(estimate.rev)).limit(1);
+  const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, e.id)).orderBy(asc(estimateLine.seq));
+  return db.transaction(async (tx) => {
+    const docNo = await branchDocNo(tx, "ES", now, r?.branchId);
+    const [n] = await tx
+      .insert(estimate)
+      .values({ docNo, repairOrderId: e.repairOrderId, rev: (prev[0]?.rev ?? e.rev) + 1, kind: e.kind, paintGrade: e.paintGrade, dueDate: e.dueDate, note: e.note, createdBy: actorId })
+      .returning({ id: estimate.id });
+    if (lines.length)
+      await tx.insert(estimateLine).values(
+        lines.map((l) => ({ estimateId: n.id, seq: l.seq, payer: l.payer, category: l.category, damageId: l.damageId, laborCode: l.laborCode, name: l.name, partCode: l.partCode, partNo: l.partNo, qty: l.qty, unitWon: l.unitWon, laborMinutes: l.laborMinutes, laborWon: l.laborWon, note: l.note, fromLineId: l.fromLineId ?? l.id })),
+      );
+    await recalc(tx, n.id);
+    if (e.status === "sent") await tx.update(estimate).set({ status: "void", updatedAt: now }).where(eq(estimate.id, e.id));
+    // 승인한 견적을 고치면 수리 건은 다시 '견적·승인'(변경 견적 승인 대기)
+    const changeOrder = e.status === "accepted" || e.status === "partial";
+    if (changeOrder) await tx.update(repairOrder).set({ status: "estimating", updatedAt: now }).where(and(eq(repairOrder.id, e.repairOrderId), eq(repairOrder.status, "working")));
+    await writeAudit(tx, { actorId, action: changeOrder ? "estimate.change_order" : "estimate.revise", entityType: "estimate", entityId: docNo, before: { from: e.docNo, status: e.status, total: e.totalWon }, after: { voided: e.status === "sent" } });
+    return { id: n.id, docNo, mode: "newRev" as const };
+  });
+}
+
+/** 견적 고치기 단추. 고칠 수 있는 견적(같은 것 또는 새 차수)을 돌려준다 */
+export async function reviseEstimate(db: Db, actor: Actor, id: string, now = new Date()) {
+  mustWrite(actor);
+  const e = await estRow(db, id);
+  const [r] = await db.select({ status: repairOrder.status, docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
+  if (r?.status !== "estimating" && r?.status !== "working")
+    throw new EstimateError(
+      r?.status === "checked" || r?.status === "intake"
+        ? `수리 건 ${r.docNo}이(가) ${r.status === "checked" ? "진단" : "입고 점검"}을 고치는 중이라, 마치고 진단을 다시 확인하면 견적이 그에 맞춰집니다`
+        : `수리 건 ${r?.docNo ?? ""}이(가) 검사를 시작한 뒤라 견적을 고칠 수 없습니다. 고칠 곳은 최종 검사에서 재작업으로 돌립니다`,
+    );
+  // 작업 단계에서는 승인한 견적(가장 최근)만 고친다(변경 견적)
+  if (r.status === "working" && e.status !== "accepted" && e.status !== "partial") {
+    const [cur] = await listEstimates(db, e.repairOrderId);
+    if (cur && cur.id !== e.id) return reopenOrCopy(db, actor.id, cur, now);
+  }
+  return reopenOrCopy(db, actor.id, e, now);
+}
+
+/**
+ * 진단을 고쳐 다시 확인했을 때 견적을 진단에 맞춘다(대표 요청 2026-12-01). 달라진 것이 없으면 아무것도 안 한다.
+ * 작성 중 견적은 그 자리에서, 검토 중·검토 끝은 작성 중으로 되돌려서, 보낸 견적은 새 차수로 베낀 뒤 맞춘다.
+ */
+export async function syncEstimateWithDiagnosis(db: Db, actorId: string, roId: string, now = new Date()) {
+  const [latest] = await listEstimates(db, roId);
+  if (!latest) return null;
+  const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+  const [v] = await db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId));
+  const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
+  const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+  const table = await laborForRo(db, roId, now);
+  const want = buildLines(damages, table, latest.paintGrade as PaintGrade, latest.kind as EstimateKind, c?.partsPref);
+  const ids = new Set(damages.map((d) => d.id));
+  const before = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, latest.id));
+  if (!Object.values(diagnosisDiff(before, want, ids)).some((x) => x.length)) {
+    // 작업 중에 진단을 다시 열었다가 바꾼 것 없이 확인하면, 승인한 견적대로 작업으로 돌아간다
+    if ((latest.status === "accepted" || latest.status === "partial") && r.status === "estimating") {
+      const wos = await db.select({ status: workOrder.status }).from(workOrder).where(eq(workOrder.repairOrderId, roId));
+      const allDone = wos.length > 0 && wos.every((w) => w.status === "done");
+      await db.update(repairOrder).set({ status: allDone ? "inspecting" : "working", updatedAt: now }).where(eq(repairOrder.id, roId));
+      return { resumed: true as const };
+    }
+    return null;
+  }
+  const target = await reopenOrCopy(db, actorId, latest, now);
+  const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, target.id));
+  const { remove, add } = diagnosisDiff(lines, want, ids);
+  if (remove.length) await db.delete(estimateLine).where(inArray(estimateLine.id, remove.map((l) => l.id)));
+  let seq = Math.max(0, ...lines.map((l) => l.seq));
+  if (add.length) await db.insert(estimateLine).values(add.map((l) => ({ ...l, estimateId: target.id, seq: ++seq })));
+  await recalc(db, target.id);
+  await writeAudit(db, { actorId, action: "estimate.sync_diagnosis", entityType: "estimate", entityId: target.docNo, after: { mode: target.mode, from: latest.docNo, removed: remove.map((l) => l.name), added: add.map((l) => l.name) } });
+  await notifyRole(db, "advisor", `견적을 진단에 맞춤: ${target.docNo} (빼기 ${remove.length} · 더하기 ${add.length})`, `est-sync-${target.docNo}-${now.getTime()}`, `/repairs/${roId}/estimate/${target.id}`);
+  return { ...target, resumed: false as const, from: latest.docNo, fromStatus: latest.status, removed: remove.length, added: add.length };
 }
 
 export async function getEstimate(db: Db, id: string) {

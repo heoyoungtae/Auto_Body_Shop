@@ -46,6 +46,7 @@ export default async function EditConsult({ params, searchParams }: { params: Pr
             channel={false}
             today={today}
             p={{ ...c, reservedDate: resv?.date, reservedTime: resv?.time }}
+            converted={c.result === "converted"}
           />
           <SaveCheck fullDates={cal.filter((d) => d.full && !(c.result === "reserved" && d.date === resv?.date)).map((d) => d.date)} closed={Object.fromEntries(cal.filter((d) => d.closed).map((d) => [d.date, d.closed!]))} />
           <SubmitButton>저장</SubmitButton>

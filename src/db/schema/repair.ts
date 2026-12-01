@@ -212,6 +212,8 @@ export const estimateLine = pgTable(
     /** 고객(보험사) 승인: null=아직, true=승인, false=승인 안 함 */
     approved: boolean("approved"),
     note: text("note"),
+    /** 견적을 고쳐 새 차수로 베낀 줄이면 처음 줄(맨 앞 차수)의 id. 발주·작업 지시서를 새 차수에 이어 붙일 때 쓴다 */
+    fromLineId: uuid("from_line_id"),
   },
   (t) => [index("estimate_line_est_idx").on(t.estimateId)],
 );

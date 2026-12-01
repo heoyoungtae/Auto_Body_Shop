@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDamage, removePhoto, reopenDiagnosis, reopenIntake, saveDamage, saveIntake, signIntake, startRepair, TechbayCheckNeeded, type DamageInput, type IntakeInput } from "@/modules/repair/service";
 import { parseCells } from "@/modules/repair/body-map";
-import { createEstimate, issueEstimate, removeLine, reviewEstimate, saveEstimateHeader, saveLine, submitEstimate } from "@/modules/repair/estimate";
+import { createEstimate, issueEstimate, removeLine, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { clearAosEstimate, importAosEstimate, uploadAosEstimate } from "@/modules/repair/aos-estimate";
 import { approveInStore, recordInsurerApproval, sendApprovalLink } from "@/modules/repair/estimate-approval";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -214,6 +214,7 @@ export async function confirmDiagnosisAction(form: FormData) {
   const user = await requireUser(rolesFor("diag.confirm"));
   const id = String(form.get("id") ?? "");
   let est: { id: string } | null = null;
+  let sync: Awaited<ReturnType<typeof syncEstimateWithDiagnosis>> = null;
   try {
     const root = await getDb();
     // 간소화 '공장장이 견적을 만들면 진단 확인 함께': 진단 확인에 이어 견적(초안)까지 만든다
@@ -221,13 +222,25 @@ export async function confirmDiagnosisAction(form: FormData) {
     await withLock(root, repairOrder, id, async (db) => {
       if (form.get("intent") === "reopen") return reopenDiagnosis(db, user, id);
       await confirmDiagnosis(db, user, id, String(form.get("diagNote") ?? ""));
-      if (alsoEstimate) est = await createEstimate(db, user, id);
+      // 진단을 고쳐 다시 확인했으면 견적을 진단에 맞춘다(대표 요청 2026-12-01)
+      sync = await syncEstimateWithDiagnosis(db, user.id, id);
+      if (alsoEstimate && !sync?.resumed) est = await createEstimate(db, user, id);
     });
   } catch (e) {
     redirect(errorUrl(`/repairs/${id}#diagnosis`, userMessage(e)));
   }
+  const sy = sync as Awaited<ReturnType<typeof syncEstimateWithDiagnosis>>;
+  if (sy?.resumed) redirect(noticeUrl(`/repairs/${id}`, "진단을 확인했습니다. 바뀐 것이 없어 승인한 견적대로 작업을 이어 갑니다"));
+  if (sy && !sy.resumed)
+    redirect(
+      noticeUrl(
+        `/repairs/${id}/estimate/${sy.id}`,
+        `진단을 확인하고 견적을 진단에 맞췄습니다(줄 빼기 ${sy.removed} · 더하기 ${sy.added}${sy.mode === "newRev" ? `, ${sy.from}에서 새 차수로` : sy.mode === "reopen" ? ", 작성 중으로 되돌림" : ""}). 단가를 확인하고 검토 요청 → 발급${sy.mode === "newRev" ? " → 고객 승인을 다시 받으세요" : "하세요"}`,
+      ),
+    );
   if (est) redirect(noticeUrl(`/repairs/${id}/estimate/${(est as { id: string }).id}`, "진단을 확인하고, 진단과 공임 기준표로 견적 항목을 채웠습니다. 부품 단가와 바뀐 것만 고치세요"));
-  redirect(noticeUrl(`/repairs/${id}`, form.get("intent") === "reopen" ? "진단을 다시 열었습니다" : "진단을 확인했습니다. 상담원에게 견적 작성 알림을 보냈습니다"));
+  if (form.get("intent") === "reopen") redirect(noticeUrl(`/repairs/${id}?view=diag`, "진단을 다시 열었습니다. 고친 뒤 '진단 확인'을 누르면 견적이 진단에 맞춰집니다"));
+  redirect(noticeUrl(`/repairs/${id}`, "진단을 확인했습니다. 상담원에게 견적 작성 알림을 보냈습니다"));
 }
 
 // ── 견적(STD-03)
@@ -259,6 +272,25 @@ export async function estimateAction(form: FormData) {
   const intent = s("intent");
   const root = await getDb();
   let msg = "저장했습니다";
+  // 견적 고치기(대표 요청 2026-12-01): 같은 견적을 작성 중으로 되돌리거나 새 차수로 베껴 그 화면으로 간다
+  if (intent === "revise") {
+    let to: Awaited<ReturnType<typeof reviseEstimate>>;
+    try {
+      to = await withLock(root, repairOrder, roId, (db) => reviseEstimate(db, user, id));
+    } catch (e) {
+      redirect(errorUrl(back, userMessage(e)));
+    }
+    redirect(
+      noticeUrl(
+        `/repairs/${roId}/estimate/${to.id}`,
+        to.mode === "reopen"
+          ? "작성 중으로 되돌렸습니다. 고친 뒤 다시 검토 요청 → 발급합니다"
+          : to.mode === "newRev"
+            ? `새 차수 ${to.docNo}로 베꼈습니다. 고친 뒤 검토 요청 → 발급 → 고객 승인을 다시 받습니다`
+            : "작성 중인 견적입니다. 바로 고치세요",
+      ),
+    );
+  }
   try {
     // 견적 하나는 한 번에 한 사람씩 처리한다(두 사람이 동시에 검토 요청·발급을 눌러도 한 번만). 고치기 양식은 먼저 고친 사람 확인
     await withLock(root, estimate, id, (locked) => guardEdit(locked, user, form, async (db) => {

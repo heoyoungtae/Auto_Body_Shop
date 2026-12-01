@@ -4,7 +4,7 @@ import { closedReason, type ShopCalendar } from "@/modules/platform/business-day
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, consent, MAIN_BRANCH_ID, consentRequest, consultation, customer, vehicle } from "@/db/schema";
+import { appUser, consent, MAIN_BRANCH_ID, consentRequest, consultation, customer, repairOrder, vehicle } from "@/db/schema";
 import { decrypt, encrypt, maskPhone, normalizePhone, phoneHash, randomToken, sha256 } from "@/modules/auth/crypto";
 import { sendNotice } from "@/modules/messaging/service";
 import { writeAudit } from "@/modules/platform/audit";
@@ -500,13 +500,21 @@ async function createConsultationTx(db: Db, actorId: string, input: ConsultInput
 /** 상담 내용 고치기(입고 전까지). 고객·차량은 그대로 두고 상담 칸만 */
 export async function updateConsultation(db: Db, actorId: string, id: string, input: Omit<ConsultInput, "customerId" | "newCustomer" | "consent" | "vehicleId" | "newVehicle" | "fromId" | "channel"> & { vehicleId?: string | null }, now = new Date()) {
   const c = await getConsultRow(db, id);
-  if (c.result === "converted") throw new CustomerError("입고된 상담은 고칠 수 없습니다. 수리 건에서 고쳐 주세요");
+  // 입고된 상담도 고칠 수 있다(대표 요청 2026-12-01: 이전 단계로 가서 고치기). 결과·예약은 '입고됨' 그대로 두고,
+  // 보험 칸은 수리 건에도 넣는다. 고객이 견적을 승인한 뒤(작업 단계부터)에는 보험 구분을 바꾸지 못한다(보험 청구 화면에서)
+  const converted = c.result === "converted";
   const insurer = input.insurance === "self" ? null : clean(input.insurer);
   if (input.insurance !== "self" && !insurer) throw new CustomerError("보험사를 적어 주세요");
   const claimNo = input.insurance === "self" ? null : clean(input.claimNo);
+  const [ro] = converted ? await db.select().from(repairOrder).where(eq(repairOrder.consultationId, id)) : [];
+  const insChanged = !!ro && (ro.insurance !== input.insurance || (ro.insurer ?? null) !== insurer || (ro.claimNo ?? null) !== claimNo);
+  if (ro && insChanged && !["intake", "checked", "estimating"].includes(ro.status))
+    throw new CustomerError(`수리 건 ${ro.docNo}이(가) 고객 승인 뒤 단계라 보험 칸은 여기서 바꿀 수 없습니다. 보험 청구 화면에서 고쳐 주세요`);
   if (input.estMin != null && input.estMax != null && input.estMin > input.estMax) throw new CustomerError("예상 금액의 최소가 최대보다 큽니다");
   if ((input.estMin != null || input.estMax != null) && !input.estNoticed) throw new CustomerError("예상 금액을 안내했으면 '실차 진단 후 확정됨을 안내함'에 체크해 주세요(STD-01 4단계)");
-  const res = await resultFields(db, input, input.insurance, claimNo, now, id);
+  const res = converted
+    ? { result: c.result, reservedAt: c.reservedAt, overCapacityOk: c.overCapacityOk, recontactOn: c.recontactOn, closeReason: c.closeReason }
+    : await resultFields(db, input, input.insurance, claimNo, now, id);
   const moved = res.reservedAt?.getTime() !== c.reservedAt?.getTime();
   await db
     .update(consultation)
@@ -537,7 +545,15 @@ export async function updateConsultation(db: Db, actorId: string, id: string, in
       updatedAt: now,
     })
     .where(eq(consultation.id, id));
-  await writeAudit(db, { actorId, action: "consult.update", entityType: "consultation", entityId: c.docNo, before: { result: c.result, reservedAt: c.reservedAt }, after: { result: res.result, reservedAt: res.reservedAt } });
+  if (ro && insChanged) await db.update(repairOrder).set({ insurance: input.insurance, insurer, claimNo, updatedAt: now }).where(eq(repairOrder.id, ro.id));
+  await writeAudit(db, {
+    actorId,
+    action: converted ? "consult.update_after_intake" : "consult.update",
+    entityType: "consultation",
+    entityId: c.docNo,
+    before: { result: c.result, reservedAt: c.reservedAt, ...(insChanged ? { insurance: ro.insurance, insurer: ro.insurer, claimNo: ro.claimNo } : {}) },
+    after: { result: res.result, reservedAt: res.reservedAt, ...(insChanged ? { insurance: input.insurance, insurer, claimNo, ro: ro.docNo } : {}) },
+  });
 }
 
 async function getConsultRow(db: Db, id: string) {

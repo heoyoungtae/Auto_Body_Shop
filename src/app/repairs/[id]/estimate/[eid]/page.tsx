@@ -189,6 +189,18 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const pick = draft ? await pickList(db, e.paintGrade as PaintGrade) : { items: [], rate: 0 };
   const v = e.vehicle;
   const today = seoulDate();
+  // '견적 고치기'(대표 요청 2026-12-01): 고객 승인 전에는 어느 상태든, 작업 단계에서는 승인한 견적을 변경 견적으로
+  const roOpen = e.ro.status === "estimating" || (e.ro.status === "working" && (e.status === "accepted" || e.status === "partial"));
+  const revise =
+    canWrite && roOpen && e.status !== "draft" && e.status !== "void"
+      ? e.status === "review" || e.status === "approved"
+        ? "누르면 작성 중으로 돌아갑니다. 고친 뒤 다시 검토 요청 → 발급합니다(검토 기록은 지워지고 감사 기록에 남음)."
+        : e.status === "sent"
+          ? `고객에게 보낸 이 견적은 고치지 않고 보관하며, ${e.rev + 1}차 견적으로 베껴 고칩니다. 이 견적은 폐기되어 고객 승인 링크가 닫힙니다. 고친 뒤 검토 → 발급 → 고객 승인을 다시 받습니다.`
+          : e.status === "declined"
+            ? `${e.rev + 1}차 견적으로 베껴 고칩니다. 고친 뒤 검토 → 발급 → 고객 승인을 다시 받습니다.`
+            : `고객이 승인한 견적입니다. 이 견적은 그대로 두고(지금 작업의 근거) ${e.rev + 1}차 변경 견적으로 베껴 고칩니다. 수리 건은 '견적·승인'으로 돌아가고, 이미 승인한 공정은 계속할 수 있습니다. 고객이 새 차수를 승인하면 작업 지시서·발주가 새 차수에 이어지고, 거절하면 앞 승인대로 작업합니다.`
+      : null;
 
   return (
     <div>
@@ -466,6 +478,16 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                 <p>
                   발급 {e.issuedOn} · 유효 {e.validUntil}까지
                 </p>
+              )}
+              {revise && (
+                <form action={estimateAction} className="space-y-2 border-t border-[var(--line)] pt-3">
+                  <Hidden roId={roId} id={eid} intent="revise" />
+                  <p className="text-xs text-[var(--muted)]">{revise}</p>
+                  <SubmitButton variant="secondary">견적 고치기</SubmitButton>
+                </form>
+              )}
+              {!revise && e.status !== "draft" && ["inspecting", "ready", "delivered"].includes(e.ro.status) && (
+                <p className="text-xs text-[var(--muted)]">검사를 시작한 뒤라 견적을 고칠 수 없습니다. 고칠 곳은 최종 검사에서 재작업으로 돌립니다.</p>
               )}
             </div>
           </Card>

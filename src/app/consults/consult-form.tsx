@@ -118,7 +118,7 @@ export function NewVehicleFields({ from, v, hints }: { from?: string; v?: Vehicl
 }
 
 /** 상담 내용·요구·예상 금액·결과. src 는 값을 불러온 곳(지난 상담 번호) */
-export function ConsultFields({ p, src, today, channel = true, vehicles = [] }: { p: ConsultPrefill; src?: string; today: string; channel?: boolean; /** 고를 수 있는 차량(그림 차형용) */ vehicles?: VehicleLookRow[] }) {
+export function ConsultFields({ p, src, today, channel = true, vehicles = [], converted = false }: { p: ConsultPrefill; src?: string; today: string; channel?: boolean; /** 고를 수 있는 차량(그림 차형용) */ vehicles?: VehicleLookRow[]; /** 입고된 상담 고치기: 결과·예약 칸은 숨긴다(입고됨 그대로) */ converted?: boolean }) {
   const f = (has: unknown) => (has != null && has !== "" && !(Array.isArray(has) && !has.length) ? src : undefined);
   return (
     <>
@@ -169,6 +169,11 @@ export function ConsultFields({ p, src, today, channel = true, vehicles = [] }: 
         </div>
       </Group>
 
+      {converted ? (
+        <p className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--muted)]">
+          이미 입고된 상담이라 결과·예약은 &lsquo;입고됨&rsquo; 그대로입니다. 보험 칸을 고치면 수리 건에도 함께 들어갑니다(고객이 견적을 승인하기 전까지).
+        </p>
+      ) : (
       <Group title="결과">
         <ShowWhen
           field="result"
@@ -188,6 +193,7 @@ export function ConsultFields({ p, src, today, channel = true, vehicles = [] }: 
           <SelectField help="consult.result" name="result" required defaultValue={p.result ?? "open"} options={opts({ open: RESULT_LABEL.open, reserved: RESULT_LABEL.reserved, recontact: RESULT_LABEL.recontact, declined: RESULT_LABEL.declined })} />
         </ShowWhen>
       </Group>
+      )}
     </>
   );
 }
