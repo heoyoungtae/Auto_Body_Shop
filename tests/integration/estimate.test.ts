@@ -84,7 +84,7 @@ describe("견적(STD-03)", () => {
     await expect(submitEstimate(db, advisor(), id, now)).rejects.toThrow(/부품 단가/);
     await expect(submitEstimate(db, advisor(), id, now)).rejects.not.toThrow(/등록년월일/);
     const part = e.lines.find((l) => l.category === "part")!;
-    await saveLine(db, advisor(), id, { id: part.id, payer: "general", category: "part", name: part.name, partCode: "D", partNo: "86511-AA000", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "" }, now);
+    await saveLine(db, advisor(), id, { id: part.id, payer: "general", category: "part", name: part.name, partCode: "D", partNo: "86511-AA000", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "", autoItem: true }, now);
     const paintBefore = e.lines.find((l) => l.laborCode === "PNT-bumper")!.laborWon;
     await saveEstimateHeader(db, advisor(), id, { kind: "general", paintGrade: "tricoat", dueDate: "2026-11-13", note: "", registeredOn: "2021-03-15" }, now);
     e = await getEstimate(db, id);
@@ -122,7 +122,7 @@ describe("견적(STD-03)", () => {
     const { id } = await createEstimate(db, advisor(), roId, now);
     let e = await getEstimate(db, id);
     const part = e.lines.find((l) => l.category === "part")!;
-    await saveLine(db, advisor(), id, { id: part.id, payer: "general", category: "part", name: part.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "" }, now);
+    await saveLine(db, advisor(), id, { id: part.id, payer: "general", category: "part", name: part.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "", autoItem: true }, now);
     await saveEstimateHeader(db, advisor(), id, { kind: "general", paintGrade: "metallic", dueDate: "", note: "", registeredOn: "2021-03-15" }, now);
     await submitEstimate(db, advisor(), id, now);
     await reviewEstimate(db, boss(), id, true, "", now);
@@ -173,7 +173,7 @@ describe("견적(STD-03)", () => {
     const priced = async (id: string) => {
       const e = await getEstimate(db, id);
       for (const l of e.lines.filter((x) => x.category === "part" && !x.unitWon))
-        await saveLine(db, advisor(), id, { id: l.id, payer: "general", category: "part", name: l.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "" }, now);
+        await saveLine(db, advisor(), id, { id: l.id, payer: "general", category: "part", name: l.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "", autoItem: true }, now);
     };
     const issue = async (id: string) => {
       await priced(id);

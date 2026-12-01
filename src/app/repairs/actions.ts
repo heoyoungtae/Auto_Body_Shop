@@ -286,7 +286,8 @@ export async function estimateAction(form: FormData) {
   };
   const roId = s("roId");
   const id = s("estimateId");
-  const back = `/repairs/${roId}/estimate/${id}`;
+  // 부품 넣기 양식에서 왔으면 그 양식을 펼친 채 돌아간다(다음 부품을 바로 찾게)
+  const back = `/repairs/${roId}/estimate/${id}${s("partFocus") ? "?part=1" : ""}`;
   const intent = s("intent");
   const root = await getDb();
   let msg = "저장했습니다";
@@ -317,7 +318,7 @@ export async function estimateAction(form: FormData) {
       const r = await rerateEstimate(db, user, id);
       msg = `${r.label}(으)로 다시 계산했습니다. 합계 ${r.total.toLocaleString("ko-KR")}원(부가세 포함). 부품 단가와 손으로 넣은 줄은 그대로입니다`;
     } else if (intent === "line")
-      await saveLine(db, user, id, { id: s("lineId") || undefined, payer: s("payer"), category: s("category"), name: s("name"), partCode: s("partCode"), partNo: s("partNo"), qty: n("qty") ?? 1, unitWon: n("unitWon") ?? 0, laborMinutes: n("laborMinutes"), laborWon: n("laborWon"), note: s("lineNote"), laborCode: form.has("laborCode") ? s("laborCode") : undefined });
+      await saveLine(db, user, id, { id: s("lineId") || undefined, payer: s("payer"), category: s("category"), name: s("name"), partCode: s("partCode"), partNo: s("partNo"), qty: n("qty") ?? 1, unitWon: n("unitWon") ?? 0, laborMinutes: n("laborMinutes"), laborWon: n("laborWon"), note: s("lineNote"), laborCode: form.has("laborCode") ? s("laborCode") : undefined, stockItemId: s("stockItemId") || null, newItem: s("newItem") === "1" ? { supplierId: s("supplierId"), unitWon: n("newUnitWon") ?? 0, vatMode: s("newVatMode"), source: s("newSource") } : null });
     else if (intent === "aosUpload") {
       const f = form.get("file");
       if (!(f instanceof File) || !f.size) throw new UserError("올릴 AOS 견적서 엑셀을 골라 주세요");
@@ -325,7 +326,7 @@ export async function estimateAction(form: FormData) {
       msg = `${f.name}에서 ${n}줄을 읽었습니다. 아래 '견적 내용' 위의 확인 칸에서 맞는지 보고 '견적에 넣기'를 누르세요`;
     } else if (intent === "aosImport") {
       const r = await importAosEstimate(db, user, id);
-      msg = `AOS 견적서 ${r.added}줄(합계 ${r.total.toLocaleString("ko-KR")}원, 부가세 별도)을 견적에 넣었습니다. 부품 구분(A·B·C·D·F)을 확인해 주세요`;
+      msg = `AOS 견적서 ${r.added}줄(합계 ${r.total.toLocaleString("ko-KR")}원, 부가세 별도)을 견적에 넣었습니다. 부품 줄은 등록 품목에 이었고 없던 부품은 간편 등록했습니다(보완 필요). 부품 구분(A·B·C·D·F)을 확인해 주세요`;
     } else if (intent === "aosClear") {
       await clearAosEstimate(db, user);
       msg = "올린 AOS 견적서를 지웠습니다";

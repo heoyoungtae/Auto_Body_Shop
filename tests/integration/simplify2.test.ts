@@ -106,7 +106,7 @@ describe("1-3 결재권자 본인 건 바로 승인", () => {
     const roId = await estimating(db, ids, now);
     const { id } = await createEstimate(db, advisor(), roId, now);
     const e = await getEstimate(db, id);
-    for (const l of e.lines.filter((x) => x.category === "part")) await saveLine(db, advisor(), id, { id: l.id, payer: l.payer, category: "part", name: l.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "" }, now);
+    for (const l of e.lines.filter((x) => x.category === "part")) await saveLine(db, advisor(), id, { id: l.id, payer: l.payer, category: "part", name: l.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "", autoItem: true }, now);
     await saveEstimateHeader(db, advisor(), id, { kind: e.kind, paintGrade: "metallic", dueDate: "2026-11-13", note: "", registeredOn: "2021-03-15" }, now);
     expect(await submitEstimate(db, owner(), id, now)).toBe("self");
     expect((await getEstimate(db, id)).status).toBe("approved");

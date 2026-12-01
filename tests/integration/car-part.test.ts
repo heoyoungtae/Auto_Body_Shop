@@ -4,12 +4,14 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import * as schema from "@/db/schema";
 import { myTodos } from "@/modules/dashboard/todo";
-import { judgeScope, linkPastLines, normPartNo, quickPart, SOURCE_PART_CODE, unlinkedPast } from "@/modules/purchase/car-part";
+import { estimatePartList, judgeScope, lastQuickDefaults, linkPastLines, normPartNo, quickPart, SOURCE_PART_CODE, unlinkedPast } from "@/modules/purchase/car-part";
+import { createEstimate, getEstimate, saveLine } from "@/modules/repair/estimate";
+import { estimateIssues } from "@/modules/repair/estimate-rules";
 import { approveOrder, createOrder, getOrder, receiveOrder, saveOrderHeader, sendOrder, submitOrder } from "@/modules/purchase/order";
 import { createSupplier, decideSupplier, evaluateInitial } from "@/modules/purchase/supplier";
 import { getItem, saveItem } from "@/modules/purchase/stock";
 import { seedShop, testDb } from "./db";
-import { approvedRepair } from "./flow";
+import { approvedRepair, estimating } from "./flow";
 
 let db: Db;
 let ids: Awaited<ReturnType<typeof seedShop>>;
@@ -122,5 +124,40 @@ describe("품목 없는 줄 막기·정리", () => {
     const b = await quickPart(db, ids.manager, { name: "프론트 범퍼", partNo: "86511AA000", car: { maker: "기아", model: "K3", generation: "BD", year: 2020 } }, now);
     expect(b).toEqual({ id: a.id, created: false });
     expect((await getItem(db, a.id)).i).toMatchObject({ fitScope: "shared", source: "maker" });
+  });
+});
+
+describe("견적 부품 줄은 등록 품목", () => {
+  it("품목 없으면 저장 막음 → 줄 안 간편 등록(거래처·매입가·부가세·구분) → 차종 맞춤 목록·단가 기본값·직전 값", async () => {
+    const advisor = { id: ids.advisor, roles: ["advisor" as const] };
+    const roId = await estimating(db, ids, now);
+    const { id } = await createEstimate(db, advisor, roId, now);
+    const base = { payer: "general", category: "part", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: null, note: "" };
+    // 진단에서 만든 부품 줄은 아직 품목이 없어 검토 요청 전 빠진 것으로 나온다
+    let g = await getEstimate(db, id);
+    expect(estimateIssues(g.lines, { registeredOn: null, mileage: 1 }).some((i) => /등록 품목/.test(i.msg))).toBe(true);
+    await expect(saveLine(db, advisor, id, { ...base, name: "후드" }, now)).rejects.toThrow(/등록 품목에서 고르세요/);
+    const sup = await registered("대한부품");
+    await expect(saveLine(db, advisor, id, { ...base, name: "후드", newItem: { supplierId: "", unitWon: 330_000, vatMode: "included", source: "vendor" } }, now)).rejects.toThrow(/거래처/);
+    await saveLine(db, advisor, id, { ...base, name: "후드", partNo: "66400-AA000", newItem: { supplierId: sup, unitWon: 330_000, vatMode: "included", source: "vendor" } }, now);
+    g = await getEstimate(db, id);
+    const hood = g.lines.find((l) => l.name === "후드")!;
+    // 공급가 300,000(부품 이윤율 0%), 부품 코드는 구분에서(A)
+    expect(hood).toMatchObject({ partCode: "A", unitWon: 300_000, partNo: "66400-AA000" });
+    const item = (await getItem(db, hood.stockItemId!)).i;
+    expect(item).toMatchObject({ kind: "car_part", source: "vendor", supplierId: sup, vatMode: "included", unitWon: 300_000, needsReview: true, fitScope: "dedicated" });
+    // 직전 값: 거래처·부가세 방식
+    expect(await lastQuickDefaults(db, ids.advisor)).toEqual({ supplierId: sup, vatMode: "included" });
+    // 찾기 목록: 이 차종 품목이 먼저, 다른 차종 전용은 뒤, 범용은 가운데
+    await quickPart(db, ids.manager, { name: "K3 후드", car: { maker: "기아", model: "K3", generation: "BD", year: 2020 } }, now);
+    await quickPart(db, ids.manager, { name: "클립 세트", universal: true }, now);
+    const list = await estimatePartList(db, roId, 0);
+    expect(list.map((x) => [x.name, x.tag])).toEqual([["후드", "fit"], ["클립 세트", "any"], ["K3 후드", "other"]]);
+    expect(list[0]).toMatchObject({ code: "A", unitWon: 300_000, supplier: "대한부품" });
+    expect((await estimatePartList(db, roId, 10))[0].unitWon).toBe(330_000);
+    // 고른 품목: 이름·단가 비워도 품목에서
+    await saveLine(db, advisor, id, { ...base, name: "", stockItemId: hood.stockItemId, qty: 2 }, now);
+    g = await getEstimate(db, id);
+    expect(g.lines.filter((l) => l.stockItemId === hood.stockItemId).map((l) => [l.name, l.qty, l.unitWon])).toContainEqual(["후드", 2, 300_000]);
   });
 });

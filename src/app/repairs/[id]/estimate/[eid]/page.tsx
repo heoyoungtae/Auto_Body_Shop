@@ -19,6 +19,11 @@ import { ESTIMATE_KIND, ESTIMATE_STATUS_LABEL, estimateIssues, LINE_CATEGORIES, 
 import { fmtMinutes, gradeWon, laborWon, lineNameOf, PAINT_GRADES, usesGradeCoef, type PaintGrade } from "@/modules/repair/labor";
 import { laborCatalog } from "@/modules/repair/labor-store";
 import { LaborPick, type PickItem } from "../../../labor-pick";
+import { PartPick } from "../../../part-pick";
+import { carLabel, carOfRo, estimatePartList, lastQuickDefaults, PART_SOURCES, type EstPartOpt } from "@/modules/purchase/car-part";
+import { supplierOptions } from "@/modules/purchase/supplier";
+import { loadPolicy } from "@/modules/platform/policy";
+import type { SupOpt } from "../../../../stock/supplier-picker";
 import { AssistForm } from "../../../../_assist";
 import { DateField, NumberField, SelectField, TextAreaField, TextField } from "../../../../_input";
 import { koMoney } from "../../../../_format";
@@ -156,10 +161,17 @@ async function pickList(db: Awaited<ReturnType<typeof getDb>>, grade: PaintGrade
 
 type Pick = { items: PickItem[]; rate: number };
 
-function LineFields({ l, kind, pick }: { l?: Line; kind: string; pick: Pick }) {
+/** 부품 찾기에 넘길 것(차종 맞춤 목록·간편 등록 기본값) */
+type PartCtx = { items: EstPartOpt[]; car: string; suppliers: SupOpt[]; canAddSupplier: boolean; defaults: { supplierId: string | null; vatMode: string } };
+
+function LineFields({ l, kind, pick, part }: { l?: Line; kind: string; pick: Pick; part: PartCtx }) {
   return (
     <div className="space-y-3">
-      {l?.category !== "part" && <LaborPick items={pick.items.filter((i) => !i.hiddenOnly || i.code === l?.laborCode)} rate={pick.rate} current={l?.laborCode} />}
+      {l?.category === "part" ? (
+        <PartPick {...part} sources={PART_SOURCES} current={{ id: l.stockItemId, name: l.name }} />
+      ) : (
+        <LaborPick items={pick.items.filter((i) => !i.hiddenOnly || i.code === l?.laborCode)} rate={pick.rate} current={l?.laborCode} />
+      )}
       <div className="grid gap-3 md:grid-cols-3">
         <SelectField help="est.payer" name="payer" defaultValue={l?.payer ?? kind} options={opts(ESTIMATE_KIND)} />
         <SelectField help="est.category" name="category" required defaultValue={l?.category ?? ""} placeholder="고르기" options={opts(LINE_CATEGORIES)} />
@@ -180,8 +192,8 @@ function LineFields({ l, kind, pick }: { l?: Line; kind: string; pick: Pick }) {
   );
 }
 
-export default async function EstimatePage({ params, searchParams }: { params: Promise<{ id: string; eid: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
-  const [{ id: roId, eid }, { error, notice }] = await Promise.all([params, searchParams]);
+export default async function EstimatePage({ params, searchParams }: { params: Promise<{ id: string; eid: string }>; searchParams: Promise<{ error?: string; notice?: string; part?: string }> }) {
+  const [{ id: roId, eid }, { error, notice, part: partFocus }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
   const e = await getEstimate(db, eid);
@@ -201,6 +213,14 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const rc = await ratesForEstimate(db, e);
   const pick = draft ? await pickList(db, e.paintGrade as PaintGrade, rc) : { items: [], rate: 0 };
   const hint = draft ? await rerateHint(db, e) : null;
+  // 부품 찾기: 수리 차 차종에 맞는 품목 먼저, 단가는 업체 단가표 → 매입가 + 부품 이윤율(정책값)
+  const partCtx: PartCtx = draft
+    ? await (async () => {
+        const pol = await loadPolicy(db, seoulDate());
+        const [items, car, suppliers, defaults] = await Promise.all([estimatePartList(db, e.repairOrderId, pol["estimate.part_margin_pct"]), carOfRo(db, e.repairOrderId), supplierOptions(db), lastQuickDefaults(db, user.id)]);
+        return { items, car: car ? carLabel(car) : "", suppliers, canAddSupplier: can(user, "supplier.manage"), defaults };
+      })()
+    : { items: [], car: "", suppliers: [], canAddSupplier: false, defaults: { supplierId: null, vatMode: "excluded" } };
   const v = e.vehicle;
   const today = seoulDate();
   // 보관된 견적이면 지금 견적(가장 최근 차수)으로 안내
@@ -400,7 +420,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                             <AssistForm id={`est-l-${l.id}`} action={estimateAction} fresh={freshLines[l.id]} className="mt-2 space-y-3 rounded-md border border-[var(--line)] p-3">
                               <Hidden roId={roId} id={eid} intent="line" />
                               <input type="hidden" name="lineId" value={l.id} />
-                              <LineFields l={l} kind={e.kind} pick={pick} />
+                              <LineFields l={l} kind={e.kind} pick={pick} part={partCtx} />
                               <SubmitButton>이 항목 저장</SubmitButton>
                             </AssistForm>
                             <form action={estimateAction} className="mt-1">
@@ -415,6 +435,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                           </>
                         )}
                         {l.partNo && <span className="block text-xs text-[var(--muted)]">부품번호 {l.partNo}</span>}
+                        {l.category === "part" && !l.stockItemId && <span className="block text-xs text-[var(--danger)]">등록 품목 없음: 눌러서 부품을 고르거나 간편 등록하세요</span>}
                       </td>
                       <td className="py-1.5 pr-2">{l.partCode}</td>
                       <td className="py-1.5 pr-2 text-right tabular-nums">{l.category === "part" ? l.qty : ""}</td>
@@ -451,11 +472,29 @@ export default async function EstimatePage({ params, searchParams }: { params: P
               </table>
             </div>
             {draft && (
+              <details className="mt-3" open={!!partFocus}>
+                <summary className="cursor-pointer text-sm font-semibold text-[var(--accent)]">+ 부품 넣기(차종 맞춤 찾기·없으면 Enter로 간편 등록)</summary>
+                <AssistForm id={`est-part-${eid}`} action={estimateAction} className="mt-3 space-y-3 rounded-md border border-[var(--line)] p-3">
+                  <Hidden roId={roId} id={eid} intent="line" />
+                  <input type="hidden" name="category" value="part" />
+                  <input type="hidden" name="payer" value={e.kind} />
+                  <input type="hidden" name="partFocus" value="1" />
+                  <PartPick {...partCtx} sources={PART_SOURCES} ownName autoFocus={!!partFocus} />
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <NumberField help="est.qty" name="qty" unit="개" min={1} max={99} defaultValue={1} />
+                    <NumberField help="est.unitWon" name="unitWon" unit="원" min={0} defaultValue={null} />
+                    <SelectField help="est.partCode" name="partCode" defaultValue="" placeholder="품목에서 저절로" options={opts(PART_CODES)} />
+                  </div>
+                  <SubmitButton>넣기</SubmitButton>
+                </AssistForm>
+              </details>
+            )}
+            {draft && (
               <details className="mt-3">
-                <summary className="cursor-pointer text-sm font-semibold text-[var(--accent)]">+ 항목 넣기(기준표에서 고르거나 직접 적기)</summary>
+                <summary className="cursor-pointer text-sm font-semibold text-[var(--accent)]">+ 공임·외주·기타 항목 넣기(기준표에서 고르거나 직접 적기)</summary>
                 <AssistForm id={`est-new-${eid}`} action={estimateAction} className="mt-3 space-y-3 rounded-md border border-[var(--line)] p-3">
                   <Hidden roId={roId} id={eid} intent="line" />
-                  <LineFields kind={e.kind} pick={pick} />
+                  <LineFields kind={e.kind} pick={pick} part={partCtx} />
                   <SubmitButton>넣기</SubmitButton>
                 </AssistForm>
               </details>
