@@ -9,7 +9,7 @@ import { AssistForm } from "../_assist";
 import { TextAreaField } from "../_input";
 import { SubmitButton } from "../_submit";
 import { requireUser } from "../_lib/session";
-import { Card, Empty, ErrorBox, Notice, PageTitle, StatusBadge } from "../_ui";
+import { Card, Empty, Panels, ErrorBox, Notice, PageTitle, StatusBadge } from "../_ui";
 import { requestLeaveAction } from "./actions";
 import { LeaveFields } from "./leave-form";
 import { FixCard, OrderCard, OrdersCard, TeamTodayCard, TodayCard } from "./punch-panels";
@@ -65,22 +65,17 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       </PageTitle>
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1fr_1fr]">
+      {/* 패널은 한 틀(Panels)에 순서대로 놓고, 화면 폭에 맞춰 열 수·자리를 저절로 정한다(빈 공간 없애기, 대표 지시 2026-12-01) */}
+      <Panels className="mt-4">
         <TodayCard st={st} isToday={day === today} journalClosed={journalClosed} punchClose={pol["simple.punch_close"] === 1} />
-        <div className="space-y-4">
-          <OrdersCard orders={orders} />
-          <FixCard missing={missing} pick={fix} />
-          {!orders.length && !missing.length && (
-            <Card title="출퇴근 안내" help={{ kind: "panel", id: "punch.today" }}>
-              <p className="text-sm text-[var(--muted)]">공업사 와이파이에 연결한 휴대폰이나 사무실 PC에서 출근을 누릅니다. 퇴근은 업무일지를 마감하면서 함께 누릅니다. 연장근무는 미리 신청해 승인받은 시간 중 실제로 남아 있던 시간만 인정됩니다.</p>
-            </Card>
-          )}
-        </div>
-      </div>
-      {(teamRows.length > 0 || orderer || cfg) && (
-        <div className="mt-4 grid gap-4 xl:grid-cols-[2fr_1fr]">
-          {teamRows.length > 0 && <TeamTodayCard rows={teamRows} day={today} />}
-          <div className="space-y-4">
+        <OrdersCard orders={orders} />
+        <FixCard missing={missing} pick={fix} />
+        {!orders.length && !missing.length && (
+          <Card title="출퇴근 안내" help={{ kind: "panel", id: "punch.today" }}>
+            <p className="text-sm text-[var(--muted)]">공업사 와이파이에 연결한 휴대폰이나 사무실 PC에서 출근을 누릅니다. 퇴근은 업무일지를 마감하면서 함께 누릅니다. 연장근무는 미리 신청해 승인받은 시간 중 실제로 남아 있던 시간만 인정됩니다.</p>
+          </Card>
+        )}
+        {teamRows.length > 0 && <TeamTodayCard rows={teamRows} day={today} />}
             {orderer && <OrderCard users={staff.filter((u) => u.id !== user.id)} today={today} defaultFrom={st.schedule.end} />}
             {cfg && (
               <Card title="공업사 인터넷 주소" help={{ kind: "panel", id: "punch.config" }}>
@@ -92,10 +87,6 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                 </p>
               </Card>
             )}
-          </div>
-        </div>
-      )}
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1fr_1fr]">
         <Card title="내 연차" help={{ kind: "panel", id: "leave.balance" }}>
           {bal ? (
             <>
@@ -167,9 +158,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             <SubmitButton>신청(상신)</SubmitButton>
           </AssistForm>
         </Card>
-      </div>
 
-      <div className="mt-4 space-y-4">
         <Card title="내 신청" help={{ kind: "panel", id: "leave.mine" }}>
           {mine.length ? (
             <ul className="divide-y divide-[var(--line)] text-sm">
@@ -191,6 +180,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
         {team && (
           <Card
+            wide
             title={`직원 근태 ${month}`}
             help={{ kind: "panel", id: "leave.team" }}
             actions={
@@ -238,7 +228,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             )}
           </Card>
         )}
-      </div>
+      </Panels>
     </>
   );
 }

@@ -28,7 +28,7 @@ function Hidden({ qs, omit }: { qs: string; omit: string[] }) {
  * 조회줄 한 줄(대표 결정 2026-11-23 PC 화면 개선): 상태 탭 · 기간 단추 · 기간 지정 · 찾기 · 건수·합계 · 인쇄·엑셀을 한 줄에 둔다.
  * 자리가 모자라면 다음 줄로 흐른다. 상태 탭(def.tabs)도 여기서 그리므로 화면에서 ListTabs 를 따로 두지 않는다.
  */
-export function ListBar<R>({ r, unitLabel = "건", bare = false }: { r: ListResult<R>; unitLabel?: string; /** 이미 있는 패널 안에 넣을 때(테두리 없이) */ bare?: boolean }) {
+export function ListBar<R>({ r, unitLabel = "건", bare = false, badges }: { r: ListResult<R>; unitLabel?: string; /** 이미 있는 패널 안에 넣을 때(테두리 없이) */ bare?: boolean; /** 상태 탭 옆 빨간 숫자(탭 값 → 건수) */ badges?: Record<string, number> }) {
   const { def, lq } = r;
   const base = def.href.split("?")[0];
   const dt = def.dates.find((d) => d.key === lq.dateKey);
@@ -41,7 +41,7 @@ export function ListBar<R>({ r, unitLabel = "건", bare = false }: { r: ListResu
         <HelpButton topic={{ kind: "panel", id: "list.bar" }} name="조회" />
         {def.tabs && (
           <>
-            <ListTabs r={r} inline />
+            <ListTabs r={r} inline badges={badges} />
             {sep}
           </>
         )}
@@ -141,7 +141,7 @@ export function ListPager<R>({ r }: { r: ListResult<R> }) {
 }
 
 /** 상태 탭 단추(기간·찾기 조건은 그대로, 쪽은 처음으로) */
-export function ListTabs<R>({ r, inline = false }: { r: ListResult<R>; /** 조회줄 안에서 그릴 때(ListBar 가 부름). 밖에서 부르면 아무것도 그리지 않는다(조회줄이 그림) */ inline?: boolean }) {
+export function ListTabs<R>({ r, inline = false, badges }: { r: ListResult<R>; /** 조회줄 안에서 그릴 때(ListBar 가 부름). 밖에서 부르면 아무것도 그리지 않는다(조회줄이 그림) */ inline?: boolean; badges?: Record<string, number> }) {
   if (!inline) return null;
   const t = r.def.tabs;
   if (!t) return null;
@@ -152,6 +152,7 @@ export function ListTabs<R>({ r, inline = false }: { r: ListResult<R>; /** 조�
       {t.options.map((o, i) => (
         <Link key={o.v} href={`${base}${r.qs({ [t.param]: i === 0 ? null : o.v })}`} className={buttonClass(o.v === cur ? "primary" : "secondary")} aria-current={o.v === cur ? "true" : undefined}>
           {o.label}
+          {badges?.[o.v] ? <span className="rounded-full bg-[var(--danger)] px-1.5 text-xs text-white">{badges[o.v]}</span> : null}
         </Link>
       ))}
     </div>

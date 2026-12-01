@@ -10,6 +10,7 @@ import { Suspense } from "react";
 import { BranchPicker } from "./_branch/picker";
 import { HelpProvider } from "./_help-drawer";
 import { TableCards } from "./_table-cards";
+import { PanelPack } from "./_panel-pack";
 import { AppAlerts } from "./_app-alerts";
 import { Shortcuts } from "./_shortcuts";
 import { HomeLink, MyMenu } from "./my/my-nav";
@@ -131,6 +132,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {user && <AppAlerts unread={unread} />}
             {user && <Shortcuts />}
             <TableCards />
+            <PanelPack />
           </NavProvider>
         </HelpProvider>
       </body>

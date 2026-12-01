@@ -14,7 +14,12 @@ function mark(table: HTMLTableElement) {
   if ([...heads, ...rows.flatMap((r) => Array.from(r.cells))].some((c) => c.colSpan > 1 || c.rowSpan > 1)) return;
   if (rows.some((r) => r.cells.length !== heads.length)) return;
   const labels = heads.map((h) => (h.textContent ?? "").replace(/\?/g, "").trim());
-  for (const r of rows) Array.from(r.cells).forEach((c, i) => labels[i] && c.setAttribute("data-label", labels[i]));
+  for (const r of rows)
+    Array.from(r.cells).forEach((c, i) => {
+      if (labels[i]) c.setAttribute("data-label", labels[i]);
+      // 긴 글·단추 묶음 칸은 카드에서 한 줄을 다 쓴다(짧은 칸만 타일로 나란히)
+      if ((c.textContent ?? "").trim().length > 14 || c.querySelector("form, textarea, input:not([type=hidden]), select")) c.setAttribute("data-long", "");
+    });
   table.dataset.cards = "1";
   table.classList.add("table-cards");
 }
