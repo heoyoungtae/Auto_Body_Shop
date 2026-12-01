@@ -84,6 +84,7 @@ export const DEFAULT_POLICY = {
   "simple.std_rev_quiet": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 개업 전 표준서 개정 교육 할 일 숨김", clause: "5절", min: 0, max: 1 },
   "simple.estimate_small": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 소액 견적 내부 검토 생략", clause: "3절", min: 0, max: 1 },
   "estimate.small_won": { value: 500000, unit: "원 이하", label: "소액 견적(내부 검토 생략) 기준", clause: "부록 B", min: 0, max: 5000000 },
+  "estimate.part_margin_pct": { value: 0, unit: "%", label: "견적 부품 이윤율(매입가에 더함)", clause: "4절", min: 0, max: 100 },
   "estimate.valid_days": {
     value: 30,
     unit: "일",

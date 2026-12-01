@@ -1,9 +1,9 @@
 // 차량 부품(주문형)과 '등록되지 않은 부품은 쓰지 않는다' 원칙(대표 2026-12-01).
 // 견적 부품 줄·발주 줄은 모두 등록 품목(stock_item)에 연결한다. 없으면 간편 등록(이름만, 차종·위치·부품 코드는 수리 건에서)하고
 // '보완 필요' 표시를 달아 공장장이 나중에 업체·사진 등을 채운다. 품목에는 맞는 차종(stock_item_fit)과 적용 범위(전용·공용·범용)를 둔다.
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, stockItem, stockItemFit, supplier, vehicle } from "@/db/schema";
+import { auditLog, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, stockItem, stockItemFit, supplier, supplierPrice, vehicle } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -377,4 +377,92 @@ export async function itemPickList(db: Db) {
     .orderBy(asc(stockItem.name));
   const partFirst = (k: string) => (k === "car_part" || k === "part" ? 0 : 1);
   return rows.sort((a, b) => partFirst(a.kind) - partFirst(b.kind));
+}
+
+/** 부품 단가 기본값: 업체 단가표(품목 주 거래처) → 품목 매입가(최근 매입가·이동평균), 거기에 부품 이윤율(정책값, 처음 0%) */
+export function partSaleWon(cost: number, marginPct: number) {
+  return Math.max(0, Math.round(cost * (1 + Math.max(0, marginPct) / 100)));
+}
+
+export type EstPartOpt = {
+  id: string;
+  name: string;
+  partNo: string | null;
+  code: PartCode | null;
+  /** fit: 이 차종 전용·공용, any: 범용, other: 다른 차종 전용·차종 미정 */
+  tag: "fit" | "any" | "other";
+  scope: string | null;
+  cars: string;
+  unitWon: number;
+  supplier: string | null;
+  needsReview: boolean;
+};
+
+/**
+ * 견적 부품 찾기 목록. 수리 건 차종에 맞는 품목(전용 → 공용) → 범용 → 나머지 순서.
+ * 단가는 업체 단가표 → 품목 매입가에 이윤율을 더한 값
+ */
+export async function estimatePartList(db: Db, roId: string, marginPct: number): Promise<EstPartOpt[]> {
+  const car = await carOfRo(db, roId);
+  const rows = await db
+    .select({ id: stockItem.id, name: stockItem.name, partNo: stockItem.partNo, source: stockItem.source, scope: stockItem.fitScope, unitWon: stockItem.unitWon, supplierId: stockItem.supplierId, supName: supplier.name, needsReview: stockItem.needsReview, kind: stockItem.kind })
+    .from(stockItem)
+    .leftJoin(supplier, eq(supplier.id, stockItem.supplierId))
+    .where(and(inArray(stockItem.kind, ["car_part", "part"]), eq(stockItem.active, true), eq(stockItem.windDown, false)))
+    .orderBy(asc(stockItem.name));
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  const fits = await db.select().from(stockItemFit).where(inArray(stockItemFit.itemId, ids));
+  const prices = await db.select({ itemId: supplierPrice.itemId, supplierId: supplierPrice.supplierId, unitWon: supplierPrice.unitWon }).from(supplierPrice).where(inArray(supplierPrice.itemId, ids));
+  const byItem = new Map<string, typeof fits>();
+  for (const f of fits) byItem.set(f.itemId, [...(byItem.get(f.itemId) ?? []), f]);
+  const rank = { fit: 0, any: 1, other: 2 } as const;
+  const scopeRank = (s: string | null) => (s === "dedicated" ? 0 : s === "shared" ? 1 : 2);
+  return rows
+    .map((r) => {
+      const fs = byItem.get(r.id) ?? [];
+      const universal = r.scope === "universal" || (r.kind === "part" && !fs.length);
+      const tag: EstPartOpt["tag"] = car && fs.some((f) => fitMatches(f, car)) ? "fit" : universal ? "any" : "other";
+      const sp = r.supplierId ? prices.find((p) => p.itemId === r.id && p.supplierId === r.supplierId) : undefined;
+      return {
+        id: r.id,
+        name: r.name,
+        partNo: r.partNo,
+        code: r.source && isPartSource(r.source) ? SOURCE_PART_CODE[r.source] : null,
+        tag,
+        scope: r.scope,
+        cars: [...new Set(fs.map((f) => carLabel({ maker: f.maker, model: f.model, generation: f.generation })))].filter(Boolean).slice(0, 3).join(", "),
+        unitWon: partSaleWon(sp?.unitWon ?? r.unitWon, marginPct),
+        supplier: r.supName,
+        needsReview: r.needsReview,
+      };
+    })
+    .sort((a, b) => rank[a.tag] - rank[b.tag] || scopeRank(a.scope) - scopeRank(b.scope) || a.name.localeCompare(b.name, "ko"));
+}
+
+/** 간편 등록 기본값: 이 사람이 직전에 간편 등록한 품목의 거래처·부가세 방식 */
+export async function lastQuickDefaults(db: Db, actorId: string): Promise<{ supplierId: string | null; vatMode: VatMode }> {
+  const [a] = await db
+    .select({ entityId: auditLog.entityId })
+    .from(auditLog)
+    .where(and(eq(auditLog.actorId, actorId), eq(auditLog.action, "stock.quick_part")))
+    .orderBy(desc(auditLog.id))
+    .limit(1);
+  const [it] = a?.entityId ? await db.select({ supplierId: stockItem.supplierId, vatMode: stockItem.vatMode }).from(stockItem).where(eq(stockItem.id, a.entityId)) : [];
+  return { supplierId: it?.supplierId ?? null, vatMode: it && isVatMode(it.vatMode) ? it.vatMode : "excluded" };
+}
+
+/** 견적 줄에 쓸 품목 하나(부품 코드·부품번호·단가 기본값) */
+export async function estimatePart(db: Db | Tx, itemId: string, marginPct: number) {
+  const id = await usable(db, itemId);
+  if (!id) return null;
+  const [r] = await db.select().from(stockItem).where(eq(stockItem.id, id));
+  const [sp] = r.supplierId ? await db.select({ unitWon: supplierPrice.unitWon }).from(supplierPrice).where(and(eq(supplierPrice.itemId, id), eq(supplierPrice.supplierId, r.supplierId))) : [];
+  return {
+    id,
+    name: r.name,
+    partNo: r.partNo,
+    code: r.source && isPartSource(r.source) ? SOURCE_PART_CODE[r.source] : null,
+    unitWon: partSaleWon(sp?.unitWon ?? r.unitWon, marginPct),
+  };
 }

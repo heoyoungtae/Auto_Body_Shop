@@ -1,0 +1,197 @@
+"use client";
+// 견적 부품 찾기(대표 2026-12-01 "등록되지 않은 부품은 쓰지 않는다", "견적은 최대한 빠르게").
+// 찾기 칸 하나: 이름·부품번호·초성으로 찾고, 수리 차 차종에 맞는 품목(전용 → 공용) → 범용 → 나머지 순서로 보인다.
+// Enter: 첫 품목을 고름 → 한 번 더 Enter 면 넣기. 찾는 품목이 없으면 Enter 로 그 줄에서 간편 등록(창 없음):
+// 거래처·매입가·부가세 방식·부품 구분만 넣고(거래처·부가세는 직전 값), 차종·위치·전용은 수리 건에서 저절로.
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { EstPartOpt } from "@/modules/purchase/car-part";
+import { VAT_MODES } from "@/modules/purchase/rules";
+import { findIn, normalize } from "../_menu-search";
+import { NumberField, RadioRow, Shell } from "../_input";
+import { SupplierPicker, type SupOpt } from "../stock/supplier-picker";
+
+const TAG: Record<EstPartOpt["tag"], { label: string; cls: string }> = {
+  fit: { label: "이 차종", cls: "text-[var(--ok)]" },
+  any: { label: "범용", cls: "text-[var(--muted)]" },
+  other: { label: "다른 차종", cls: "text-[var(--warn)]" },
+};
+
+const setValue = (el: HTMLInputElement | HTMLSelectElement | null, v: string) => {
+  if (!el) return;
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")?.set?.call(el, v);
+  el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+};
+
+export function PartPick({
+  items,
+  car,
+  suppliers,
+  canAddSupplier,
+  defaults,
+  current,
+  ownName = false,
+  sources,
+  autoFocus = false,
+}: {
+  /** 부품 넣기 양식을 펼친 채 돌아왔으면 찾기 칸에 바로 커서 */
+  autoFocus?: boolean;
+  /** 부품 구분(법정 코드) 이름. 서버 모듈을 브라우저로 끌어오지 않게 화면에서 넘긴다 */
+  sources: Record<string, string>;
+  items: EstPartOpt[];
+  /** 수리 차 차종(보여 주기) */
+  car: string;
+  suppliers: SupOpt[];
+  canAddSupplier: boolean;
+  /** 간편 등록 기본값: 직전에 간편 등록한 거래처·부가세 방식 */
+  defaults: { supplierId: string | null; vatMode: string };
+  current?: { id: string | null; name: string } | null;
+  /** 폼에 이름 칸이 없으면(빠른 부품 넣기) 이 부품이 이름을 보낸다 */
+  ownName?: boolean;
+}) {
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [value, setVal] = useState(current?.id ?? "");
+  const chosen = items.find((i) => i.id === value) ?? null;
+  const [q, setQ] = useState(chosen?.name ?? current?.name ?? "");
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  const hits = useMemo(() => {
+    const n = normalize(q);
+    if (!n || (chosen && q === chosen.name)) return items.slice(0, 40);
+    const no = q.toUpperCase().replace(/[^0-9A-Z]/g, "");
+    return items.filter((i) => findIn(normalize(i.name), n) >= 0 || (no.length >= 3 && (i.partNo ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").includes(no))).slice(0, 40);
+  }, [q, items, chosen]);
+
+  const form = () => box.current?.closest("form") ?? null;
+  const fillForm = (it: EstPartOpt | null, name: string) => {
+    const f = form();
+    if (!f) return;
+    const q2 = <T extends Element>(sel: string) => f.querySelector<T>(sel);
+    setValue(q2<HTMLSelectElement>('select[name="category"]'), "part");
+    if (!ownName) setValue(q2<HTMLInputElement>('input[name="name"]'), name);
+    if (it) {
+      setValue(q2<HTMLInputElement>('input[name="partNo"]'), it.partNo ?? "");
+      if (it.code) setValue(q2<HTMLSelectElement>('select[name="partCode"]'), it.code);
+      const raw = q2<HTMLInputElement>('input[name="unitWon"]');
+      const shown = raw?.dataset.rawFor ? (document.getElementById(raw.dataset.rawFor) as HTMLInputElement | null) : null;
+      setValue(shown, it.unitWon ? it.unitWon.toLocaleString("ko-KR") : "");
+    }
+  };
+
+  const pick = (it: EstPartOpt) => {
+    setVal(it.id);
+    setQ(it.name);
+    setOpen(false);
+    setAdding(false);
+    fillForm(it, it.name);
+  };
+
+  const startNew = () => {
+    if (!q.trim()) return;
+    setVal("");
+    setOpen(false);
+    setAdding(true);
+    fillForm(null, q.trim());
+    setTimeout(() => box.current?.querySelector<HTMLInputElement>('[data-quick] input[inputmode="numeric"], [data-quick] input[type="text"]')?.focus(), 0);
+  };
+
+  return (
+    <div ref={box} className="relative space-y-3 rounded-md border border-dashed border-[var(--line-strong)] p-3">
+      <Shell id={id} helpKey="est.partPick">
+        <input
+          ref={input}
+          id={id}
+          autoFocus={autoFocus}
+          type="search"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          autoComplete="off"
+          value={q}
+          placeholder="부품 이름·부품번호(초성 가능)"
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            setQ(e.currentTarget.value);
+            setOpen(true);
+            if (chosen && e.currentTarget.value !== chosen.name) setVal("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") return setOpen(false);
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            // 고른 뒤 한 번 더 Enter = 넣기
+            if (chosen && q === chosen.name) return form()?.requestSubmit();
+            if (hits[0] && normalize(q)) return pick(hits[0]);
+            startNew();
+          }}
+          className="block h-11 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base shadow-[var(--shadow)] outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15"
+        />
+        <input type="hidden" name="stockItemId" value={value} />
+        {ownName && <input type="hidden" name="name" value={chosen?.name ?? q.trim()} />}
+        <p className="mt-1 text-xs text-[var(--muted)]">
+          {car ? `수리 차 ${car}에 맞는 부품이 먼저 나옵니다. ` : ""}Enter로 첫 줄을 고르고, 한 번 더 Enter면 넣습니다. 없으면 이름을 치고 Enter로 바로 간편 등록합니다.
+        </p>
+        {chosen && (
+          <p className="mt-1 text-xs">
+            <b>{chosen.name}</b>
+            {chosen.code && ` · ${chosen.code}`}
+            {chosen.supplier && ` · ${chosen.supplier}`}
+            {chosen.tag === "other" && <span className="ml-1 text-[var(--warn)]">· 이 차종에 맞는지 확인되지 않은 품목입니다({chosen.cars || "차종 미정"})</span>}
+            {chosen.needsReview && <span className="ml-1 text-[var(--warn)]">· 보완 필요</span>}
+          </p>
+        )}
+      </Shell>
+      {open && (
+        <ul id={`${id}-list`} role="listbox" className="absolute inset-x-3 z-30 max-h-72 overflow-auto rounded-md border border-[var(--line)] bg-[var(--surface)] text-sm shadow-lg">
+          {hits.map((it) => (
+            <li key={it.id} role="option" aria-selected={it.id === value}>
+              <button type="button" onClick={() => pick(it)} className={`flex w-full flex-wrap items-baseline gap-x-2 px-3 py-2 text-left hover:bg-[var(--accent-soft)] ${it.id === value ? "font-semibold" : ""}`}>
+                <span>{it.name}</span>
+                <span className={`text-xs ${TAG[it.tag].cls}`}>{TAG[it.tag].label}</span>
+                {it.code && <span className="text-xs text-[var(--muted)]">{it.code}</span>}
+                {it.partNo && <span className="text-xs text-[var(--muted)]">{it.partNo}</span>}
+                {it.tag !== "fit" && it.cars && <span className="text-xs text-[var(--muted)]">({it.cars})</span>}
+                <span className="ml-auto tabular-nums text-xs">{it.unitWon ? `${it.unitWon.toLocaleString("ko-KR")}원` : "단가 없음"}</span>
+              </button>
+            </li>
+          ))}
+          {q.trim() && (
+            <li>
+              <button type="button" onClick={startNew} className="w-full px-3 py-2 text-left font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">
+                + &apos;{q.trim()}&apos; 간편 등록(Enter)
+              </button>
+            </li>
+          )}
+          {!hits.length && !q.trim() && <li className="px-3 py-2 text-[var(--muted)]">등록된 부품이 없습니다. 이름을 치고 Enter로 간편 등록하세요.</li>}
+        </ul>
+      )}
+      {adding && !value && (
+        <div data-quick className="grid gap-3 rounded-md bg-[var(--surface-2)] p-3 md:grid-cols-2">
+          <input type="hidden" name="newItem" value="1" />
+          <p className="text-sm md:col-span-2">
+            <b>&apos;{q.trim()}&apos;</b> 간편 등록: 차종{car ? `(${car})` : ""}·위치·전용은 저절로 들어가고, 공장장이 나중에 보완합니다.
+            <button type="button" onClick={() => setAdding(false)} className="ml-2 text-xs text-[var(--muted)] underline">
+              취소
+            </button>
+          </p>
+          <NumberField help="est.newUnitWon" name="newUnitWon" required min={1} unit="원" defaultValue={null} />
+          <RadioRow help="est.newVatMode" name="newVatMode" required defaultValue={defaults.vatMode} options={Object.entries(VAT_MODES).map(([v, label]) => ({ value: v, label }))} />
+          <div className="md:col-span-2">
+            <RadioRow help="est.newSource" name="newSource" required defaultValue="maker" options={Object.entries(sources).map(([v, label]) => ({ value: v, label }))} />
+          </div>
+          <div className="md:col-span-2">
+            <SupplierPicker suppliers={suppliers} defaultValue={defaults.supplierId} canCreate={canAddSupplier} helpKey="est.newSupplier" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

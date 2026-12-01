@@ -165,6 +165,7 @@ export async function clearAosEstimate(db: Db, actor: Actor) {
 /**
  * 올린 줄을 견적 초안에 더한다(이미 있는 줄은 그대로 두고 뒤에 더함). 보험 견적이면 보험 줄, 일반 견적이면 일반 줄로 넣는다.
  * 부품 구분은 새 부품(A)으로 넣는다. 엑셀에 구분이 없다. 넣은 뒤 부품 구분·가격은 화면에서 고친다.
+ * 부품 줄은 이름·부품번호로 등록 품목을 찾아 잇고, 없으면 간편 등록한다(보완 필요, 거래처는 발주 때 공장장이 고름)
  */
 export async function importAosEstimate(db: Db, actor: Actor, estimateId: string, now = new Date()) {
   const up = await loadAosEstimate(db, actor.id, estimateId);
@@ -187,6 +188,7 @@ export async function importAosEstimate(db: Db, actor: Actor, estimateId: string
       laborWon: l.category === "part" ? null : l.laborWon,
       note: l.note || "AOS 견적서",
       laborCode: undefined,
+      autoItem: l.category === "part",
     }, now);
   }
   await clearAosEstimate(db, actor);

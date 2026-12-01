@@ -73,14 +73,14 @@ describe("저장할 때 먼저 고친 사람 확인", () => {
     const head0 = await freshFor(db, "estimate.header", id);
     const lines0 = await freshForMany(db, "estimate.line", [a.id, b.id]);
     // 다른 사람이 b 줄을 고침 → 합계가 바뀜
-    await guardEdit(db, owner(), form(lines0[b.id]), (tx) => saveLine(tx, owner(), id, { id: b.id, payer: b.payer, category: b.category, name: b.name, partCode: b.partCode ?? "", partNo: b.partNo ?? "", qty: b.qty, unitWon: b.unitWon, laborMinutes: b.laborMinutes, laborWon: b.laborWon, note: "대표가 고침" }));
+    await guardEdit(db, owner(), form(lines0[b.id]), (tx) => saveLine(tx, owner(), id, { id: b.id, payer: b.payer, category: b.category, name: b.name, partCode: b.partCode ?? "", partNo: b.partNo ?? "", stockItemId: b.stockItemId, autoItem: true, qty: b.qty, unitWon: b.unitWon, laborMinutes: b.laborMinutes, laborWon: b.laborWon, note: "대표가 고침" }));
     // a 줄과 머리는 그대로 저장된다
-    await guardEdit(db, advisor(), form(lines0[a.id]), (tx) => saveLine(tx, advisor(), id, { id: a.id, payer: a.payer, category: a.category, name: a.name, partCode: a.partCode ?? "", partNo: a.partNo ?? "", qty: a.qty, unitWon: a.unitWon, laborMinutes: a.laborMinutes, laborWon: a.laborWon, note: "a 메모" }));
+    await guardEdit(db, advisor(), form(lines0[a.id]), (tx) => saveLine(tx, advisor(), id, { id: a.id, payer: a.payer, category: a.category, name: a.name, partCode: a.partCode ?? "", partNo: a.partNo ?? "", stockItemId: a.stockItemId, autoItem: true, qty: a.qty, unitWon: a.unitWon, laborMinutes: a.laborMinutes, laborWon: a.laborWon, note: "a 메모" }));
     await guardEdit(db, advisor(), form(head0), (tx) => saveEstimateHeader(tx, advisor(), id, head("머리")));
     const [la] = await db.select().from(estimateLine).where(eq(estimateLine.id, a.id));
     expect(la.note).toBe("a 메모");
     // 같은 b 줄을 옛 표로 고치면 막힌다
-    await expect(guardEdit(db, advisor(), form(lines0[b.id]), (tx) => saveLine(tx, advisor(), id, { id: b.id, payer: b.payer, category: b.category, name: b.name, partCode: b.partCode ?? "", partNo: b.partNo ?? "", qty: b.qty, unitWon: b.unitWon, laborMinutes: b.laborMinutes, laborWon: b.laborWon, note: "" }))).rejects.toBeInstanceOf(ConflictError);
+    await expect(guardEdit(db, advisor(), form(lines0[b.id]), (tx) => saveLine(tx, advisor(), id, { id: b.id, payer: b.payer, category: b.category, name: b.name, partCode: b.partCode ?? "", partNo: b.partNo ?? "", stockItemId: b.stockItemId, autoItem: true, qty: b.qty, unitWon: b.unitWon, laborMinutes: b.laborMinutes, laborWon: b.laborWon, note: "" }))).rejects.toBeInstanceOf(ConflictError);
   });
 
   it("표가 없는 양식(새로 만들기)은 그대로 저장한다", async () => {
@@ -101,7 +101,7 @@ describe("단계 단추 잠금", () => {
   it("검토 요청을 두 번 눌러도 한 번만 처리되고 늦은 쪽은 안내를 받는다", async () => {
     const id = await draftEstimate();
     const part = (await getEstimate(db, id)).lines.find((l) => l.category === "part")!;
-    await saveLine(db, advisor(), id, { id: part.id, payer: "general", category: "part", name: part.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "" }, now);
+    await saveLine(db, advisor(), id, { id: part.id, payer: "general", category: "part", name: part.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "", autoItem: true }, now);
     await saveEstimateHeader(db, advisor(), id, { ...head(""), registeredOn: "2021-03-15" }, now);
     await withLock(db, estimate, id, (tx) => submitEstimate(tx, advisor(), id, now));
     await expect(withLock(db, estimate, id, (tx) => submitEstimate(tx, advisor(), id, now))).rejects.toThrow();

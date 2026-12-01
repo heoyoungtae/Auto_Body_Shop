@@ -21,6 +21,8 @@ import { addDays, seoulDate } from "@/modules/platform/time";
 import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, totals, type EstimateKind } from "./estimate-rules";
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
 import { isOrigin, partnerWon } from "./partner-rate-rules";
+import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
+import { isVatMode } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
 
 export class EstimateError extends UserError {}
@@ -114,7 +116,50 @@ export async function saveEstimateHeader(db: Db, actor: Actor, id: string, input
   await writeAudit(db, { actorId: actor.id, action: "estimate.header", entityType: "estimate", entityId: e.docNo, after: { kind: input.kind, paintGrade: input.paintGrade } });
 }
 
-export type LineInput = { id?: string; payer: string; category: string; name: string; partCode: string; partNo: string; qty: number; unitWon: number; laborMinutes: number | null; laborWon: number | null; note: string; laborCode?: string };
+export type LineInput = {
+  id?: string;
+  payer: string;
+  category: string;
+  name: string;
+  partCode: string;
+  partNo: string;
+  qty: number;
+  unitWon: number;
+  laborMinutes: number | null;
+  laborWon: number | null;
+  note: string;
+  laborCode?: string;
+  /** 부품 줄: 고른 등록 품목 */
+  stockItemId?: string | null;
+  /** 부품 줄: 목록에 없어 줄 안에서 간편 등록(거래처·매입가·부가세 방식·부품 구분 필수) */
+  newItem?: { supplierId: string; unitWon: number; vatMode: string; source: string } | null;
+  /** 부품 줄: 품목을 이름·부품번호로 찾고 없으면 간편 등록(AOS 견적서 넣기. 거래처는 발주 때 공장장이 고름) */
+  autoItem?: boolean;
+};
+
+/** 부품 줄의 등록 품목(등록되지 않은 부품은 쓰지 않는다, 대표 2026-12-01) */
+async function lineItem(db: Db, actor: Actor, e: { repairOrderId: string }, input: LineInput, now: Date) {
+  const pol = await loadPolicy(db, seoulDate(now));
+  const margin = pol["estimate.part_margin_pct"];
+  let itemId = input.stockItemId || null;
+  const position = input.id ? ((await positionsOf(db, [input.id])).get(input.id)?.position ?? null) : null;
+  if (!itemId && input.newItem) {
+    const n = input.newItem;
+    if (!n.supplierId) throw new EstimateError("간편 등록: 거래처를 골라 주세요(자동 발주서에 업체가 들어갑니다)");
+    if (!(n.unitWon > 0)) throw new EstimateError("간편 등록: 매입가를 넣어 주세요");
+    if (!isVatMode(n.vatMode)) throw new EstimateError("간편 등록: 매입가의 부가세 포함 여부를 골라 주세요");
+    if (!isPartSource(n.source)) throw new EstimateError("간편 등록: 부품 구분(A·B·C·D·F)을 골라 주세요");
+    const car = await carOfRo(db, e.repairOrderId);
+    itemId = (await quickPart(db, actor.id, { name: input.name, partNo: input.partNo, source: n.source, unitWon: n.unitWon, vatMode: n.vatMode, supplierId: n.supplierId, car, position }, now)).id;
+  } else if (!itemId && input.autoItem) {
+    const car = await carOfRo(db, e.repairOrderId);
+    itemId = (await resolveItem(db, actor.id, { name: input.name, partNo: clean(input.partNo), partCode: input.partCode, unitWon: input.unitWon }, { car, position, make: true }, now)).id;
+  }
+  if (!itemId) throw new EstimateError("부품은 등록 품목에서 고르세요. 목록에 없으면 이름을 치고 Enter를 눌러 그 줄에서 간편 등록합니다(등록되지 않은 부품은 쓰지 않음)");
+  const item = await estimatePart(db, itemId, margin);
+  if (!item) throw new EstimateError("쓰지 않는 품목입니다. 다른 품목을 고르세요");
+  return item;
+}
 
 /** 항목 넣기·고치기. 공임은 표준 시간을 주면 시간당 공임으로 계산하고, 금액을 직접 주면 그 금액 */
 export async function saveLine(db: Db, actor: Actor, estimateId: string, input: LineInput, now = new Date()) {
@@ -122,10 +167,12 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
   const e = await estRow(db, estimateId);
   mustDraft(e);
   if (!isLineCategory(input.category)) throw new EstimateError("항목 구분을 골라 주세요");
-  if (!input.name.trim()) throw new EstimateError("항목 이름을 적어 주세요");
   if (input.payer !== "insurance" && input.payer !== "general") throw new EstimateError("보험·일반 구분을 골라 주세요");
   const isPart = input.category === "part";
-  if (isPart && !isPartCode(input.partCode)) throw new EstimateError("부품 코드(A·B·C·D·F)를 골라 주세요");
+  if (!input.name.trim() && !(isPart && input.stockItemId)) throw new EstimateError("항목 이름을 적어 주세요");
+  const item = isPart ? await lineItem(db, actor, e, input, now) : null;
+  const partCode = item?.code ?? input.partCode;
+  if (isPart && !isPartCode(partCode)) throw new EstimateError("부품 코드(A·B·C·D·F)를 골라 주세요");
   if (input.qty < 1 || input.qty > 99) throw new EstimateError("수량은 1~99입니다");
   const rc = await ratesForEstimate(db, e, now);
   const t = rc.t;
@@ -139,11 +186,13 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
   const values = {
     payer: input.payer,
     category: input.category,
-    name: input.name.trim(),
-    partCode: isPart ? input.partCode : null,
-    partNo: isPart ? clean(input.partNo) : null,
+    name: input.name.trim() || item?.name || "",
+    partCode: isPart ? partCode : null,
+    partNo: isPart ? (clean(input.partNo) ?? item?.partNo ?? null) : null,
+    stockItemId: item?.id ?? null,
     qty: input.qty,
-    unitWon: isPart ? Math.max(0, input.unitWon) : 0,
+    // 단가를 비우면 업체 단가표 → 매입가에 부품 이윤율(정책값)
+    unitWon: isPart ? (input.unitWon > 0 ? input.unitWon : (item?.unitWon ?? 0)) : 0,
     laborMinutes: minutes,
     laborWon: won,
     note: clean(input.note),
@@ -273,7 +322,7 @@ async function reopenOrCopy(db: Db, actorId: string, e: typeof estimate.$inferSe
       .returning({ id: estimate.id });
     if (lines.length)
       await tx.insert(estimateLine).values(
-        lines.map((l) => ({ estimateId: n.id, seq: l.seq, payer: l.payer, category: l.category, damageId: l.damageId, laborCode: l.laborCode, name: l.name, partCode: l.partCode, partNo: l.partNo, qty: l.qty, unitWon: l.unitWon, laborMinutes: l.laborMinutes, laborWon: l.laborWon, note: l.note, fromLineId: l.fromLineId ?? l.id })),
+        lines.map((l) => ({ estimateId: n.id, seq: l.seq, payer: l.payer, category: l.category, damageId: l.damageId, laborCode: l.laborCode, name: l.name, partCode: l.partCode, partNo: l.partNo, stockItemId: l.stockItemId, qty: l.qty, unitWon: l.unitWon, laborMinutes: l.laborMinutes, laborWon: l.laborWon, note: l.note, fromLineId: l.fromLineId ?? l.id })),
       );
     await recalc(tx, n.id);
     if (e.status === "sent") await tx.update(estimate).set({ status: "void", updatedAt: now }).where(eq(estimate.id, e.id));

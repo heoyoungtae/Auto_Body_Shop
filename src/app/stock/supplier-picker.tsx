@@ -29,7 +29,7 @@ export function SupplierPicker({
   suppliers: SupOpt[];
   defaultValue?: string | null;
   canCreate: boolean;
-  helpKey?: "st.supplierId" | "qt.supplierId";
+  helpKey?: "st.supplierId" | "qt.supplierId" | "est.newSupplier";
   /** 새 업체 창에 미리 넣을 상호·사업자번호(견적서에서 읽은 값) */
   newName?: string | null;
   newBizNo?: string | null;

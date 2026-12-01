@@ -187,11 +187,12 @@ export function totals(lines: { qty: number; unitWon: number; laborWon: number; 
 }
 
 /** 검토 요청 전에 빠진 것 */
-export function estimateIssues(lines: { category: string; name: string; partCode: string | null; unitWon: number; qty: number; laborWon: number }[], v: { registeredOn: string | null; mileage: number | null }): Issue[] {
+export function estimateIssues(lines: { category: string; name: string; partCode: string | null; unitWon: number; qty: number; laborWon: number; stockItemId?: string | null }[], v: { registeredOn: string | null; mileage: number | null }): Issue[] {
   const out: Issue[] = [];
   if (!lines.length) out.push({ field: "lines", msg: "견적 항목이 없습니다" });
   for (const l of lines) {
     if (l.category === "part" && !l.partCode) out.push({ field: "lines", msg: `${l.name}: 부품 코드(A·B·C·D·F)를 골라야 합니다(법정 서식)` });
+    if (l.category === "part" && l.stockItemId === null) out.push({ field: "lines", msg: `${l.name}: 등록 품목을 고르거나 그 줄에서 간편 등록해야 합니다(등록되지 않은 부품은 쓰지 않음)` });
     if (l.category === "part" && l.unitWon <= 0) out.push({ field: "lines", msg: `${l.name}: 부품 단가를 넣어야 합니다(납품 단가, 견적일 기준)` });
     if (l.category !== "part" && l.laborWon <= 0) out.push({ field: "lines", msg: `${l.name}: 공임 금액이 0원입니다` });
     if (l.qty < 1) out.push({ field: "lines", msg: `${l.name}: 수량은 1 이상입니다` });
