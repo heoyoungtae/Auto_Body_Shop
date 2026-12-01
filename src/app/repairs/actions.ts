@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDamage, removePhoto, reopenDiagnosis, reopenIntake, saveDamage, settleTechbayGap, saveIntake, signIntake, startRepair, TechbayCheckNeeded, type DamageInput, type IntakeInput } from "@/modules/repair/service";
 import { parseCells } from "@/modules/repair/body-map";
-import { createEstimate, issueEstimate, removeLine, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { createEstimate, issueEstimate, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { clearAosEstimate, importAosEstimate, uploadAosEstimate } from "@/modules/repair/aos-estimate";
 import { approveInStore, recordInsurerApproval, sendApprovalLink } from "@/modules/repair/estimate-approval";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -309,8 +309,11 @@ export async function estimateAction(form: FormData) {
   try {
     // 견적 하나는 한 번에 한 사람씩 처리한다(두 사람이 동시에 검토 요청·발급을 눌러도 한 번만). 고치기 양식은 먼저 고친 사람 확인
     await withLock(root, estimate, id, (locked) => guardEdit(locked, user, form, async (db) => {
-    if (intent === "header") await saveEstimateHeader(db, user, id, { kind: s("kind"), paintGrade: s("paintGrade"), dueDate: s("dueDate"), note: s("note"), registeredOn: s("registeredOn") });
-    else if (intent === "line")
+    if (intent === "header") await saveEstimateHeader(db, user, id, { kind: s("kind"), paintGrade: s("paintGrade"), dueDate: s("dueDate"), note: s("note"), registeredOn: s("registeredOn"), origin: s("origin") || undefined });
+    else if (intent === "rerate") {
+      const r = await rerateEstimate(db, user, id);
+      msg = `${r.label}(으)로 다시 계산했습니다. 합계 ${r.total.toLocaleString("ko-KR")}원(부가세 포함). 부품 단가와 손으로 넣은 줄은 그대로입니다`;
+    } else if (intent === "line")
       await saveLine(db, user, id, { id: s("lineId") || undefined, payer: s("payer"), category: s("category"), name: s("name"), partCode: s("partCode"), partNo: s("partNo"), qty: n("qty") ?? 1, unitWon: n("unitWon") ?? 0, laborMinutes: n("laborMinutes"), laborWon: n("laborWon"), note: s("lineNote"), laborCode: form.has("laborCode") ? s("laborCode") : undefined });
     else if (intent === "aosUpload") {
       const f = form.get("file");

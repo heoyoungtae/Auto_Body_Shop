@@ -588,6 +588,13 @@ export const PERMS = {
     std: "부록 B·D",
     roles: ["owner"],
   },
+  "rates.partner": {
+    area: "설정",
+    label: "업체 단가표(테크베이 등) 만들기·단가 바꾸기",
+    std: "STD-03 3.1·7절",
+    roles: ["owner", "accounting"],
+    note: "회계 담당이 바꾸면 대표에게 알림이 갑니다(대표 결정 2026-12-01)",
+  },
   "workplace.edit": {
     area: "설정",
     label: "작업장 목록 등록·수정·사용 중지",
