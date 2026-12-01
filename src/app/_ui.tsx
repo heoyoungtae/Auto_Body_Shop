@@ -75,14 +75,16 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
 }
 
 /** 패널. 제목이 있으면 help 도 넘긴다(제목 옆 ? → 오른쪽 도움말 창). 빠지면 테스트가 실패한다 */
-export function Card({ title, children, actions, help }: { title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic }) {
+export function Card({ title, sub, children, actions, help }: { title?: ReactNode; sub?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic }) {
   return (
     <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]">
       {(title || actions) && (
         <div className="mb-3 flex items-center justify-between gap-2">
           {title && (
-            <h2 className="flex items-center gap-1.5 font-semibold">
+            <h2 className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-semibold">
               {title}
+              {/* 기간 같은 덧붙임 말은 작게, 좁으면 제목 다음 줄로(2026-12-01 대시보드 정돈) */}
+              {sub && <span className="whitespace-nowrap text-xs font-normal text-[var(--muted)]">{sub}</span>}
               {help && <HelpButton topic={help} name={typeof title === "string" ? title : "이 패널"} />}
             </h2>
           )}

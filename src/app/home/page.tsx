@@ -59,10 +59,27 @@ const More = ({
   href: string;
   children?: ReactNode;
 }) => (
-  <Link href={href} className="text-sm text-[var(--accent)]">
+  <Link
+    href={href}
+    className="shrink-0 whitespace-nowrap text-sm text-[var(--accent)]"
+  >
     {children}
   </Link>
 );
+// 알림 시각: 오늘이면 시각만, 아니면 월.일 시각(좁은 패널에서 글을 밀어내지 않게)
+const shortTime = (d: Date | string, today: string) => {
+  const t = new Date(d);
+  const day = seoulDate(t);
+  const hm = t.toLocaleTimeString("ko-KR", {
+    timeZone: "Asia/Seoul",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  return day === today ? hm : `${Number(day.slice(5, 7))}.${Number(day.slice(8))} ${hm}`;
+};
+// 숫자 요약 패널은 맨 위 한 줄에 모아 높이를 맞추고, 목록 패널은 그 아래에 빈틈 없이 쌓는다
+const SUMMARY: PanelId[] = ["kpi", "money", "month"];
 const Nothing = ({ children }: { children: ReactNode }) => (
   <p className="text-sm text-[var(--muted)]">{children}</p>
 );
@@ -124,12 +141,14 @@ export default async function HomePage({
   }: {
     items: { k: string; v: string; tone?: "danger" }[];
   }) => (
-    <dl className="grid grid-cols-3 gap-2 text-center">
+    <dl className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2 text-center">
       {items.map((x) => (
         <div key={x.k} className="rounded-md bg-[var(--surface-2)] px-2 py-2">
-          <dt className="text-xs text-[var(--muted)]">{x.k}</dt>
+          <dt className="whitespace-nowrap text-xs text-[var(--muted)]">
+            {x.k}
+          </dt>
           <dd
-            className={`text-lg font-semibold tabular-nums ${x.tone === "danger" ? "text-[var(--danger)]" : ""}`}
+            className={`whitespace-nowrap text-lg font-semibold tabular-nums ${x.tone === "danger" ? "text-[var(--danger)]" : ""}`}
           >
             {x.v}
           </dd>
@@ -142,7 +161,8 @@ export default async function HomePage({
     kpi: kpi && (
       <Card
         key="kpi"
-        title={`경영 현황 · ${Number(kpi.today.slice(5, 7))}월 1일~오늘`}
+        title="경영 현황"
+        sub={`${Number(kpi.today.slice(5, 7))}월 1일~오늘`}
         help={{ kind: "panel", id: "dash.kpi" }}
         actions={
           can(user, "report.mgmt") ? (
@@ -342,7 +362,8 @@ export default async function HomePage({
     money: mp && (
       <Card
         key="money"
-        title={`매출·미수 · ${Number(mp.month.slice(5))}월`}
+        title="매출·미수"
+        sub={`${Number(mp.month.slice(5))}월`}
         help={{ kind: "panel", id: "dash.money" }}
         actions={<More href="/money" />}
       >
@@ -496,24 +517,17 @@ export default async function HomePage({
     month: month && (
       <Card
         key="month"
-        title={`이번 달 상담·문자 (${Number(month.month.slice(5))}월)`}
+        title="이번 달 상담·문자"
+        sub={`${Number(month.month.slice(5))}월`}
         help={{ kind: "panel", id: "dash.month" }}
       >
-        <dl className="grid grid-cols-3 gap-2 text-center">
-          {[
+        <Tiles
+          items={[
             { k: "상담", v: `${month.total}건` },
             { k: "예약 전환", v: month.rate == null ? "—" : `${month.rate}%` },
             { k: "문자·알림톡", v: `${month.messages}건` },
-          ].map((x) => (
-            <div
-              key={x.k}
-              className="rounded-md bg-[var(--surface-2)] px-2 py-2"
-            >
-              <dt className="text-xs text-[var(--muted)]">{x.k}</dt>
-              <dd className="text-lg font-semibold tabular-nums">{x.v}</dd>
-            </div>
-          ))}
-        </dl>
+          ]}
+        />
         <p className="mt-2 text-xs text-[var(--muted)]">
           {month.byChannel.length
             ? month.byChannel
@@ -681,20 +695,28 @@ export default async function HomePage({
         ) : (
           <ul className="divide-y divide-[var(--line)] text-sm">
             {notes.slice(0, 6).map((n) => (
-              <li key={n.id} className="flex justify-between gap-2 py-2">
+              <li key={n.id} className="py-2">
+                {/* 글은 패널 폭을 다 쓰고 두 줄까지, 시각은 그 아래 작게(2026-12-01 정돈) */}
                 {n.link ? (
                   <Link
                     href={n.link}
-                    className={n.readAt ? "text-[var(--muted)]" : "font-medium"}
+                    title={n.title}
+                    className={`line-clamp-2 hover:underline ${n.readAt ? "text-[var(--muted)]" : "font-medium"}`}
                   >
                     {n.title}
                   </Link>
                 ) : (
-                  <span>{n.title}</span>
+                  <span title={n.title} className="line-clamp-2">
+                    {n.title}
+                  </span>
                 )}
-                <span className="shrink-0 text-xs text-[var(--muted)]">
-                  {fmtTime(n.createdAt)}
-                </span>
+                <time
+                  dateTime={new Date(n.createdAt).toISOString()}
+                  title={fmtTime(n.createdAt)}
+                  className="mt-0.5 block text-xs tabular-nums text-[var(--muted)]"
+                >
+                  {shortTime(n.createdAt, day.today)}
+                </time>
               </li>
             ))}
           </ul>
@@ -743,6 +765,8 @@ export default async function HomePage({
   if (!notes.length) quiet.notes = { href: "/notifications", note: "새 알림 없음" };
   if (!mine.length) quiet.mine = { href: "/approvals", note: "올린 문서 없음" };
   const shown = ids.filter((id) => !PANELS[id].stage && !quiet[id]);
+  const summary = shown.filter((id) => SUMMARY.includes(id));
+  const lists = shown.filter((id) => !SUMMARY.includes(id));
   const calm = ids.filter((id) => !PANELS[id].stage && quiet[id]);
 
   return (
@@ -803,9 +827,16 @@ export default async function HomePage({
           제목·입력 칸 이름 옆의 ? 를 누르면 오른쪽에 그 도움말이 열립니다.
         </div>
       )}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {shown.map((id) => live[id])}
-      </div>
+      {summary.length > 0 && (
+        <div className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3 md:max-xl:[&>section:last-child:nth-child(odd)]:col-span-2">
+          {summary.map((id) => live[id])}
+        </div>
+      )}
+      {lists.length > 0 && (
+        <div className="gap-4 md:columns-2 xl:columns-3 [&>section]:mb-4 [&>section]:break-inside-avoid">
+          {lists.map((id) => live[id])}
+        </div>
+      )}
       {calm.length > 0 && (
         <section aria-label="이상 없음" className="mt-4 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-4 py-3">
           <h2 className="mb-2 text-sm font-semibold text-[var(--ok)]">✓ 이상 없음 · {calm.length}개</h2>
