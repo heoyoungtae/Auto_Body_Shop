@@ -20,7 +20,7 @@ export default async function MyLogin({ searchParams }: { searchParams: Promise<
   const s = await mySession();
   const codeStep = q.step === "code";
   return (
-    <div className="pt-2">
+    <div data-login-page className="pt-2">
       {/* 원본 로고(설정 › 로고·앱 아이콘) */}
       {/* eslint-disable-next-line @next/next/no-img-element -- 정적 로고 그림 */}
       <img src={brandUrl(brand, "original")} alt={shop.name} width={160} height={160} className="mx-auto mb-3 size-40 rounded-3xl" />

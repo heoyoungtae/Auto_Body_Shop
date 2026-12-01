@@ -480,3 +480,9 @@ main > section + section {
     break-before: page;
   }
 }
+
+/* PC 로그인 화면(직원 로그인·내 차 수첩 들어가기)에는 위 머리줄을 두지 않는다. 아래 큰 로고가 있어 작은 로고가 겹친다(대표 지시 2026-12-01).
+   휴대폰·태블릿(1024px 미만) 머리줄은 그대로 */
+@media (min-width: 1024px) {
+  body:has([data-login-page]) #site-header { display: none; }
+}
