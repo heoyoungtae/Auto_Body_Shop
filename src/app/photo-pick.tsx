@@ -10,7 +10,7 @@ type Props = {
   disabled?: boolean;
   /** 찍기 단추 글자(예: '다시 찍기') */
   shootLabel?: string;
-  /** slot: 자리 아래 가로 두 단추 / tile: 사진 줄 끝 세로 타일 */
+  /** slot: 자리 아래 가로 두 단추(칸 폭 나눔) / tile: 사진 줄 끝에 작은 두 단추를 한 줄로(대표 2026-12-01 "공간 낭비") */
   look?: "slot" | "tile";
   busyLabel?: string | null;
 };
@@ -35,16 +35,16 @@ export function PhotoPick({ onFiles, multiple = false, disabled = false, shootLa
   const btn =
     look === "slot"
       ? "min-h-9 flex-1 rounded border border-[var(--line-strong)] px-1.5 hover:bg-[var(--accent-soft)] disabled:opacity-50"
-      : "grid h-[2.375rem] w-28 place-items-center rounded border border-dashed border-[var(--line-strong)] text-xs hover:bg-[var(--accent-soft)] disabled:opacity-50";
+      : "inline-flex h-9 items-center gap-1 rounded border border-dashed border-[var(--line-strong)] px-3 text-sm whitespace-nowrap hover:bg-[var(--accent-soft)] disabled:opacity-50";
 
   return (
     <>
       <input type="file" data-assist="upload" ref={cam} accept="image/*" capture="environment" className="hidden" onChange={(e) => take(e.currentTarget.files, e.currentTarget)} />
       <input type="file" data-assist="upload" ref={file} accept="image/*" multiple={multiple} className="hidden" onChange={(e) => take(e.currentTarget.files, e.currentTarget)} />
       {busyLabel ? (
-        <p className={look === "slot" ? "mt-1 min-h-9 py-2 text-center text-[var(--muted)]" : "grid h-20 w-28 place-items-center text-xs text-[var(--muted)]"}>{busyLabel}</p>
+        <p className={look === "slot" ? "mt-1 min-h-9 py-2 text-center text-[var(--muted)]" : "flex h-9 items-center self-center px-1 text-sm text-[var(--muted)]"}>{busyLabel}</p>
       ) : (
-        <div className={look === "slot" ? "mt-1 flex gap-1" : "flex flex-col gap-1"}>
+        <div className={look === "slot" ? "mt-1 flex gap-1" : "flex gap-1 self-center"}>
           <button type="button" disabled={disabled} onClick={shoot} className={btn} title="카메라로 바로 찍습니다(PC는 웹캠)">
             📷 {shootLabel}
           </button>
