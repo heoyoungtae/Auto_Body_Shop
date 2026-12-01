@@ -359,11 +359,13 @@ async function startGroup(db: Db, actor: Actor, w: { id: string; docNo: string; 
   if (warnings.length) await notifyRole(db, "plant_manager", `${w.docNo} ${groupLabel(key)} 시작 — 설비 확인: ${warnings.join(" / ")}`, `work-eq-${w.id}-${key}`, `/work/${w.id}`);
 }
 
-/** 사진을 묶음당 1장으로 받나: 간소화가 켜져 있고 보험 수리가 아닐 때(보험 건은 공정마다) */
-export async function photoPerGroup(db: Db, roId: string, now = new Date()) {
-  if ((await loadPolicy(db, seoulDate(now)))["simple.photo_per_group"] !== 1) return false;
+/** 사진을 묶음 단위로 받나: 간소화가 켜져 있고 보험 수리가 아닐 때(보험 건은 공정마다 1장).
+ *  묶음 단위면 묶음에 있어야 하는 최소 장수(정책값 work.group_min_photos, 처음 0=선택), 아니면 false */
+export async function photoPerGroup(db: Db, roId: string, now = new Date()): Promise<number | false> {
+  const policy = await loadPolicy(db, seoulDate(now));
+  if (policy["simple.photo_per_group"] !== 1) return false;
   const [r] = await db.select({ insurance: repairOrder.insurance }).from(repairOrder).where(eq(repairOrder.id, roId));
-  return r?.insurance === "self";
+  return r?.insurance === "self" ? Math.max(0, Math.min(5, Math.round(policy["work.group_min_photos"]))) : false;
 }
 
 /**

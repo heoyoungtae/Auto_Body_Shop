@@ -68,9 +68,11 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
   const db = await getDb();
   const w = await getWorkOrder(db, id);
   const checkAll = (await loadPolicy(db, seoulDate()))["simple.check_all"] === 1;
-  // 간소화 '공정 3묶음'(simple.step_groups)·'공정 사진 묶음당 1장'(simple.photo_per_group, 보험 건 제외)
+  // 간소화 '공정 3묶음'(simple.step_groups)·'공정 사진 묶음 단위로 받기'(simple.photo_per_group, 보험 건 제외)
   const grouped = await groupMode(db);
-  const perGroup = grouped && (await photoPerGroup(db, w.ro.id));
+  // 묶음 단위 사진이면 묶음 최소 장수(정책값 work.group_min_photos, 처음 0=선택), 아니면 false
+  const minGroup = grouped ? await photoPerGroup(db, w.ro.id) : false;
+  const perGroup = minGroup !== false;
   const boss = can(user, "work.assign");
   const open = w.status !== "done";
   const v = w.vehicle;
@@ -126,7 +128,8 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
               // 묶음당 사진이면 사진을 받을 공정 하나(사진이 필요한 첫 공정)
               const target = todo.find((s) => isProcess(s.process) && PROCESSES[s.process].photo) ?? todo[0];
               const strips = g.steps.filter((s) => (perGroup ? s === target : !s.endedAt && isProcess(s.process) && PROCESSES[s.process].photo) || s.photos.length > 0);
-              const photoNeed = perGroup ? 1 : todo.filter((s) => isProcess(s.process) && PROCESSES[s.process].photo).length;
+              const needsPhoto = todo.some((s) => isProcess(s.process) && PROCESSES[s.process].photo);
+              const photoNeed = perGroup ? (needsPhoto ? minGroup || 0 : 0) : todo.filter((s) => isProcess(s.process) && PROCESSES[s.process].photo).length;
               const photoHave = perGroup ? todo.reduce((a, s) => a + s.photos.length, 0) : todo.filter((s) => isProcess(s.process) && PROCESSES[s.process].photo && s.photos.length > 0).length;
               const warn = [...new Set(todo.filter((s) => !s.startedAt).flatMap((s) => eqWarn.get(s.process) ?? []))];
               return (
@@ -170,7 +173,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                           </ul>
                         </div>
                       )}
-                      {can && !started && <p className="text-[var(--muted)]">시작 단추는 없습니다. 작업 사진을 처음 올린 때가 이 묶음의 시작으로 기록됩니다.</p>}
+                      {can && !started && <p className="text-[var(--muted)]">시작 단추는 없습니다. 작업 사진을 처음 올린 때가 이 묶음의 시작으로 기록되고, 사진 없이 끝내면 앞 묶음이 끝난 때부터로 계산합니다.</p>}
 
                       {strips.map((s) => (
                         <PhotoStrip key={s.id} fields={{ woId: w.id, stepId: s.id }} upload={uploadStepPhotoAction} remove={removeStepPhotoAction} photos={s.photos} editable={can && !s.endedAt} label={perGroup && s === target ? `${g.label} 사진` : processLabel(s.process)} />
@@ -191,8 +194,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                           ))}
                           <TextAreaField help="work.stepNote" name="stepNote" rows={2} />
                           <p className={`text-xs ${photoHave < photoNeed ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}>
-                            끝내려면: 자주 검사 모두 확인 · 사진 {perGroup ? "묶음에 1장 이상" : `사진이 필요한 공정마다 1장(${photoHave}/${photoNeed})`}
-                            {perGroup ? `(지금 ${photoHave}장)` : ""}
+                            끝내려면: 자주 검사 모두 확인 · 사진 {perGroup ? (photoNeed > 0 ? `묶음에 ${photoNeed}장 이상(지금 ${photoHave}장)` : `선택(지금 ${photoHave}장)`) : `사진이 필요한 공정마다 1장(${photoHave}/${photoNeed})`}
                           </p>
                           <SubmitButton>묶음 끝</SubmitButton>
                         </AssistForm>

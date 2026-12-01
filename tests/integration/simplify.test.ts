@@ -152,6 +152,7 @@ describe("공정 3묶음·사진 묶음당 1장", () => {
   it("묶음 단위로 첫 사진이 시작, '묶음 끝' 한 번으로 공정이 모두 끝나고 마지막 묶음이면 검사 대기", async () => {
     await turnOn("simple.step_groups");
     await turnOn("simple.photo_per_group");
+    await turnOn("work.group_min_photos"); // 묶음 최소 1장으로 올려 둔 경우
     const { roId } = await approvedRepair(db, ids, now, (names) => names.some((n) => n.includes("범퍼")));
     const { id } = await createWorkOrder(db, boss(), roId, now);
     let w = await getWorkOrder(db, id);
@@ -192,6 +193,22 @@ describe("공정 3묶음·사진 묶음당 1장", () => {
     expect((await finishGroup(db, tech(), id, "finish", { checks: allChecks(fin.steps.map((s) => s.process)), detail: {}, note: "" }, now)).done).toBe(true);
     const [r] = await db.select({ status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, roId));
     expect(r.status).toBe("inspecting");
+  });
+
+  it("묶음 사진 최소 처음 값 0이면 사진 없이 자주 검사만으로 묶음 끝(대표 2026-12-01)", async () => {
+    await turnOn("simple.step_groups");
+    await turnOn("simple.photo_per_group");
+    const { roId } = await approvedRepair(db, ids, now, (names) => names.some((n) => n.includes("범퍼")));
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const prep = groupSteps((await getWorkOrder(db, id)).steps)[0];
+    await assignGroup(db, boss(), id, "prep", { assignee: ids.tech1, planDate: "" }, now);
+    const ps = prep.steps.map((s) => s.process);
+    await expect(finishGroup(db, tech(), id, "prep", { checks: allChecks(ps).slice(1), detail: {}, note: "" }, now)).rejects.toThrow(/자주 검사/);
+    const later = new Date(now.getTime() + 30 * 60000);
+    await finishGroup(db, tech(), id, "prep", { checks: allChecks(ps), detail: {}, note: "" }, later);
+    const done = groupSteps((await getWorkOrder(db, id)).steps)[0];
+    expect(done.done).toBe(true);
+    expect(done.steps.every((s) => s.photos.length === 0 && s.startedAt && s.endedAt)).toBe(true);
   });
 
   it("보험 수리 건은 사진이 필요한 공정마다 1장", async () => {
