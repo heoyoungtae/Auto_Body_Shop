@@ -6,7 +6,7 @@
 // - 한도를 넘거나 받을 날이 지난 업체에 외상 출고하면 경고하고, 확인 체크를 받은 뒤 대표에게 알린다.
 import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { arBill, customer, payment, repairOrder, repairStatement, vehicle } from "@/db/schema";
+import { arBill, customer, estimate, payment, portalOrder, repairOrder, repairStatement, vehicle } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { isBusinessDay } from "@/modules/platform/business-days";
@@ -228,7 +228,9 @@ export async function billView(db: Db, billId: string) {
         .orderBy(asc(payment.receivedOn), asc(payment.createdAt))
     : [];
   const paid = pays.reduce((s, p) => s + p.amountWon, 0);
-  return { b, c, lines, pays, paid, remain: b.totalWon - paid, invoiceDeadline: monthlyInvoiceDeadline(b.ym) };
+  // 업체 쪽 주문번호(테크베이 등)와 견적을 계산한 단가표: 업체 정산 내역과 한 줄씩 맞춰 보기 쉽게(대표 결정 2026-12-01)
+  const extra = await billLineExtras(db, lines.map((l) => ({ roId: l.roId, statementId: l.statementId })));
+  return { b, c, lines: lines.map((l) => ({ ...l, ...extra[l.statementId] })), pays, paid, remain: b.totalWon - paid, invoiceDeadline: monthlyInvoiceDeadline(b.ym) };
 }
 
 /** 청구서 취소: 입금이 하나도 없을 때만. 묶인 출고 건은 다시 '청구 안 함'으로 */
@@ -357,4 +359,21 @@ export async function openBills(db: Db) {
   const bills = await db.select({ b: arBill, name: customer.name }).from(arBill).innerJoin(customer, eq(customer.id, arBill.customerId)).where(isNull(arBill.cancelledAt));
   const paid = await billPayments(db, bills.map((x) => x.b.id));
   return bills.map(({ b, name }) => ({ id: b.id, docNo: b.docNo, name, totalWon: b.totalWon, remain: b.totalWon - (paid.get(b.id) ?? 0), dueOn: b.dueOn })).filter((x) => x.remain > 0);
+}
+
+/** 청구서 줄마다 업체 주문번호(portal_order.extNo)와 견적의 적용 단가표 이름 */
+async function billLineExtras(db: Db, ls: { roId: string; statementId: string }[]): Promise<Record<string, { orderNo: string | null; rateLabel: string | null }>> {
+  if (!ls.length) return {};
+  const ros = await db.select({ id: repairOrder.id, consultationId: repairOrder.consultationId }).from(repairOrder).where(inArray(repairOrder.id, ls.map((l) => l.roId)));
+  const orders = await db.select({ cs: portalOrder.consultationId, no: portalOrder.extNo, ext: portalOrder.extId }).from(portalOrder).where(inArray(portalOrder.consultationId, ros.map((r) => r.consultationId)));
+  const sts = await db.select({ id: repairStatement.id, estimateId: repairStatement.estimateId }).from(repairStatement).where(inArray(repairStatement.id, ls.map((l) => l.statementId)));
+  const ests = await db.select({ id: estimate.id, label: estimate.rateLabel }).from(estimate).where(inArray(estimate.id, sts.map((x) => x.estimateId)));
+  const out: Record<string, { orderNo: string | null; rateLabel: string | null }> = {};
+  for (const l of ls) {
+    const cs = ros.find((r) => r.id === l.roId)?.consultationId;
+    const o = orders.find((x) => x.cs === cs);
+    const st = sts.find((x) => x.id === l.statementId);
+    out[l.statementId] = { orderNo: o ? (o.no ?? o.ext) : null, rateLabel: ests.find((x) => x.id === st?.estimateId)?.label ?? null };
+  }
+  return out;
 }

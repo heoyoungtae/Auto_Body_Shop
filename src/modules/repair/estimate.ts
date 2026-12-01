@@ -20,8 +20,8 @@ import { userSignature } from "@/modules/auth/signature";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, totals, type EstimateKind } from "./estimate-rules";
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
-import { laborForRo } from "./insurers";
-import { loadLabor } from "./labor-store";
+import { isOrigin, partnerWon } from "./partner-rate-rules";
+import { rateContext, ratesForEstimate } from "./partner-rate";
 
 export class EstimateError extends UserError {}
 
@@ -41,6 +41,9 @@ async function recalc(db: Db, id: string) {
   await db.update(estimate).set({ partsWon: t.parts, laborWon: t.labor, vatWon: t.vat, totalWon: t.total, updatedAt: new Date() }).where(eq(estimate.id, id));
   return t;
 }
+
+/** 견적에 남길 단가 기준(어느 단가표로 계산했는지) */
+const rateFields = (rc: Awaited<ReturnType<typeof rateContext>>) => ({ rateLabel: rc.label, rateCustomerId: rc.partner?.customerId ?? null, rateOn: rc.partner?.onDate ?? null, origin: rc.partner?.origin ?? null });
 
 function mustWrite(actor: Actor) {
   if (!actor.roles.some((r) => WRITERS.includes(r))) throw new EstimateError("견적은 상담원·공장장·대표가 씁니다");
@@ -64,12 +67,13 @@ export async function createEstimate(db: Db, actor: Actor, roId: string, now = n
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
   const kind: EstimateKind = r.insurance === "self" ? "general" : "insurance";
   const grade: PaintGrade = v.options.includes("paint3") ? "tricoat" : "metallic";
-  // 보험 건은 보험사 목록의 계약 시간당 공임(있으면)으로 계산한다
-  const table = await laborForRo(db, roId, now);
-  const lines = buildLines(damages, table, grade, kind, c?.partsPref);
+  // 단가는 저절로 고른다(대표 결정 2026-12-01): 보험 건은 보험사 계약 단가, 업체 단가표가 있는 업체는 입고일의 업체 단가, 그 밖은 기본 공임 기준표
+  const rc = await rateContext(db, roId, now);
+  const lines = buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner);
+  const rate = rateFields(rc);
   return db.transaction(async (tx) => {
     const docNo = await branchDocNo(tx, "ES", now, r.branchId);
-    const [e] = await tx.insert(estimate).values({ docNo, repairOrderId: roId, rev: (prev[0]?.rev ?? 0) + 1, kind, paintGrade: grade, createdBy: actor.id }).returning({ id: estimate.id });
+    const [e] = await tx.insert(estimate).values({ docNo, repairOrderId: roId, rev: (prev[0]?.rev ?? 0) + 1, kind, paintGrade: grade, createdBy: actor.id, ...rate }).returning({ id: estimate.id });
     if (lines.length) await tx.insert(estimateLine).values(lines.map((l, i) => ({ ...l, estimateId: e.id, seq: i + 1 })));
     await recalc(tx, e.id);
     await writeAudit(tx, { actorId: actor.id, action: "estimate.create", entityType: "estimate", entityId: docNo, after: { ro: r.docNo, lines: lines.length } });
@@ -77,7 +81,7 @@ export async function createEstimate(db: Db, actor: Actor, roId: string, now = n
   });
 }
 
-export type HeaderInput = { kind: string; paintGrade: string; dueDate: string; note: string; registeredOn: string };
+export type HeaderInput = { kind: string; paintGrade: string; dueDate: string; note: string; registeredOn: string; origin?: string };
 
 /** 머리 칸 저장. 도장 등급이 바뀌면 도장 줄 금액을 다시 계산하고, 등록년월일은 차량 기록에 넣는다(다음 견적에 다시 묻지 않음) */
 export async function saveEstimateHeader(db: Db, actor: Actor, id: string, input: HeaderInput, now = new Date()) {
@@ -90,8 +94,14 @@ export async function saveEstimateHeader(db: Db, actor: Actor, id: string, input
   if (input.registeredOn && (!/^\d{4}-\d{2}-\d{2}$/.test(input.registeredOn) || input.registeredOn > seoulDate(now))) throw new EstimateError("등록년월일을 확인해 주세요(오늘이나 그 전)");
   const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
   if (input.registeredOn) await db.update(vehicle).set({ registeredOn: input.registeredOn, updatedAt: now }).where(eq(vehicle.id, r.vehicleId));
-  if (input.paintGrade !== e.paintGrade) {
-    const t = await loadLabor(db, seoulDate(now));
+  // 업체 단가표 견적은 도장 등급 계수를 곱하지 않는다(고정 금액). 국산·수입을 바꾸면 그 단가로 다시 계산한다
+  if (e.rateCustomerId) {
+    if (input.origin && isOrigin(input.origin) && input.origin !== e.origin) {
+      await db.update(estimate).set({ origin: input.origin }).where(eq(estimate.id, id));
+      await rerateEstimate(db, actor, id, now, input.origin);
+    }
+  } else if (input.paintGrade !== e.paintGrade) {
+    const t = (await ratesForEstimate(db, e, now)).t;
     const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, id));
     // 도장 공임·재료비처럼 등급 계수를 곱하는 줄은 기준표 값 × 새 계수로 다시 계산한다
     for (const l of lines) {
@@ -117,11 +127,15 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
   const isPart = input.category === "part";
   if (isPart && !isPartCode(input.partCode)) throw new EstimateError("부품 코드(A·B·C·D·F)를 골라 주세요");
   if (input.qty < 1 || input.qty > 99) throw new EstimateError("수량은 1~99입니다");
-  const t = await laborForRo(db, e.repairOrderId, now);
+  const rc = await ratesForEstimate(db, e, now);
+  const t = rc.t;
   // 기준표에서 고른 줄은 코드를 남긴다(도장 등급을 바꾸면 다시 계산, 통계). 빈 값이면 손으로 적은 줄
-  const code = input.laborCode === undefined ? undefined : !isPart && input.laborCode && t[input.laborCode] != null ? input.laborCode : null;
+  // 업체 단가표 견적은 판금(SHT-부위:손상)·부분 도장(SPOT-부위)·업체 전용(P-001) 코드도 받는다
+  const known = (c: string) => t[c] != null || (!!rc.partner && (partnerWon(c, rc.partner) != null || /^(SHT-[\w]+:\w+|SPOT-\w+|P-\d+)$/.test(c)));
+  const code = input.laborCode === undefined ? undefined : !isPart && input.laborCode && known(input.laborCode) ? input.laborCode : null;
   const minutes = isPart ? 0 : (input.laborMinutes ?? 0);
-  const won = isPart ? 0 : input.laborWon != null && input.laborWon > 0 ? input.laborWon : laborWon(minutes, t);
+  const fixedWon = rc.partner && code ? partnerWon(code, rc.partner) : null;
+  const won = isPart ? 0 : input.laborWon != null && input.laborWon > 0 ? input.laborWon : fixedWon != null ? fixedWon : laborWon(minutes, t);
   const values = {
     payer: input.payer,
     category: input.category,
@@ -255,7 +269,7 @@ async function reopenOrCopy(db: Db, actorId: string, e: typeof estimate.$inferSe
     const docNo = await branchDocNo(tx, "ES", now, r?.branchId);
     const [n] = await tx
       .insert(estimate)
-      .values({ docNo, repairOrderId: e.repairOrderId, rev: (prev[0]?.rev ?? e.rev) + 1, kind: e.kind, paintGrade: e.paintGrade, dueDate: e.dueDate, note: e.note, createdBy: actorId })
+      .values({ docNo, repairOrderId: e.repairOrderId, rev: (prev[0]?.rev ?? e.rev) + 1, kind: e.kind, paintGrade: e.paintGrade, dueDate: e.dueDate, note: e.note, createdBy: actorId, rateLabel: e.rateLabel, rateCustomerId: e.rateCustomerId, rateOn: e.rateOn, origin: e.origin })
       .returning({ id: estimate.id });
     if (lines.length)
       await tx.insert(estimateLine).values(
@@ -301,8 +315,8 @@ export async function syncEstimateWithDiagnosis(db: Db, actorId: string, roId: s
   const [v] = await db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId));
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
-  const table = await laborForRo(db, roId, now);
-  const want = buildLines(damages, table, latest.paintGrade as PaintGrade, latest.kind as EstimateKind, c?.partsPref);
+  const rc = await ratesForEstimate(db, latest, now);
+  const want = buildLines(damages, rc.t, latest.paintGrade as PaintGrade, latest.kind as EstimateKind, c?.partsPref, rc.partner);
   const ids = new Set(damages.map((d) => d.id));
   const before = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, latest.id));
   if (!Object.values(diagnosisDiff(before, want, ids)).some((x) => x.length)) {
@@ -325,6 +339,43 @@ export async function syncEstimateWithDiagnosis(db: Db, actorId: string, roId: s
   await writeAudit(db, { actorId, action: "estimate.sync_diagnosis", entityType: "estimate", entityId: target.docNo, after: { mode: target.mode, from: latest.docNo, removed: remove.map((l) => l.name), added: add.map((l) => l.name) } });
   await notifyRole(db, "advisor", `견적을 진단에 맞춤: ${target.docNo} (빼기 ${remove.length} · 더하기 ${add.length})`, `est-sync-${target.docNo}-${now.getTime()}`, `/repairs/${roId}/estimate/${target.id}`);
   return { ...target, resumed: false as const, from: latest.docNo, fromStatus: latest.status, removed: remove.length, added: add.length };
+}
+
+/**
+ * 적용 단가로 다시 계산(작성 중 견적만). 수리 건에 지금 맞는 단가(업체 단가표가 새로 생겼거나 국산·수입을 바꾼 경우)로
+ * 진단에서 나온 공임 줄을 다시 만든다. 부품 줄(단가)·손으로 넣은 줄은 그대로 두고, 업체 단가표 견적이면 기준표에서 고른 줄의 금액만 업체 단가로 바꾼다.
+ * 단가표를 나중에 바꿔도 이 견적의 기준일(입고일) 단가는 그대로다(소급 없음, 대표 2026-12-01).
+ */
+export async function rerateEstimate(db: Db, actor: Actor, id: string, now = new Date(), origin?: string) {
+  mustWrite(actor);
+  const e = await estRow(db, id);
+  mustDraft(e);
+  const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
+  const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
+  const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, r.id)).orderBy(asc(roDamage.seq));
+  const rc = await rateContext(db, r.id, now, origin ?? e.origin);
+  const want = buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner).filter((l) => l.category !== "part");
+  const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, id)).orderBy(asc(estimateLine.seq));
+  const auto = lines.filter((l) => l.damageId && l.category !== "part" && l.laborCode);
+  if (auto.length) await db.delete(estimateLine).where(inArray(estimateLine.id, auto.map((l) => l.id)));
+  let seq = Math.max(0, ...lines.map((l) => l.seq));
+  if (want.length) await db.insert(estimateLine).values(want.map((l) => ({ ...l, estimateId: id, seq: ++seq })));
+  if (rc.partner)
+    for (const l of lines.filter((x) => !x.damageId && x.laborCode && x.category !== "part")) {
+      const w = partnerWon(l.laborCode!, rc.partner);
+      if (w != null && w !== l.laborWon) await db.update(estimateLine).set({ laborWon: w, laborMinutes: 0 }).where(eq(estimateLine.id, l.id));
+    }
+  await db.update(estimate).set({ ...rateFields(rc), updatedAt: now }).where(eq(estimate.id, id));
+  const t = await recalc(db, id);
+  await writeAudit(db, { actorId: actor.id, action: "estimate.rerate", entityType: "estimate", entityId: e.docNo, before: { rate: e.rateLabel, total: e.totalWon }, after: { rate: rc.label, total: t.total } });
+  return { label: rc.label, total: t.total };
+}
+
+/** 견적 화면용: 지금 수리 건에 맞는 단가가 이 견적을 만든 단가와 다르면(업체 단가표가 새로 생김 등) 알려 준다 */
+export async function rerateHint(db: Db, e: { repairOrderId: string; rateCustomerId: string | null; origin: string | null }, now = new Date()) {
+  const rc = await rateContext(db, e.repairOrderId, now, e.origin);
+  const differs = (rc.partner?.customerId ?? null) !== (e.rateCustomerId ?? null);
+  return { differs, label: rc.label, originGuessed: !!rc.originGuessed };
 }
 
 export async function getEstimate(db: Db, id: string) {

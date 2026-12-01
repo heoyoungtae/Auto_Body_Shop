@@ -6,7 +6,9 @@ import { resolveApprover } from "@/modules/platform/delegation";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
 import { shopMissing } from "@/modules/platform/shop";
-import { getEstimate, listEstimates } from "@/modules/repair/estimate";
+import { getEstimate, listEstimates, rerateHint } from "@/modules/repair/estimate";
+import { partnerDefs, ratesForEstimate, type RateCtx } from "@/modules/repair/partner-rate";
+import { ORIGINS, partnerWon } from "@/modules/repair/partner-rate-rules";
 import { aosLinesTotal, loadAosEstimate } from "@/modules/repair/aos-estimate";
 import { aosEnabled } from "@/modules/repair/insurers";
 import { SheetFile } from "../../../../money/bank/sheet-file";
@@ -15,7 +17,7 @@ import { EstimateMap } from "../../../estimate-map";
 import { carOf } from "@/modules/repair/body-map";
 import { ESTIMATE_KIND, ESTIMATE_STATUS_LABEL, estimateIssues, LINE_CATEGORIES, PART_CODES, totals } from "@/modules/repair/estimate-rules";
 import { fmtMinutes, gradeWon, laborWon, lineNameOf, PAINT_GRADES, usesGradeCoef, type PaintGrade } from "@/modules/repair/labor";
-import { laborCatalog, loadLabor } from "@/modules/repair/labor-store";
+import { laborCatalog } from "@/modules/repair/labor-store";
 import { LaborPick, type PickItem } from "../../../labor-pick";
 import { AssistForm } from "../../../../_assist";
 import { DateField, NumberField, SelectField, TextAreaField, TextField } from "../../../../_input";
@@ -128,9 +130,19 @@ function Hidden({ roId, id, intent }: { roId: string; id: string; intent: string
   );
 }
 
-/** 견적 줄 고르기 목록: 숨긴 항목은 빼고(이미 그 항목인 줄은 보이게), 금액은 지금 도장 등급으로 */
-async function pickList(db: Awaited<ReturnType<typeof getDb>>, grade: PaintGrade): Promise<Pick> {
-  const [all, t] = await Promise.all([laborCatalog(db), loadLabor(db)]);
+/** 견적 줄 고르기 목록: 숨긴 항목은 빼고(이미 그 항목인 줄은 보이게), 금액은 지금 도장 등급으로. 업체 단가표 견적이면 업체 고정 금액 */
+async function pickList(db: Awaited<ReturnType<typeof getDb>>, grade: PaintGrade, rc: RateCtx): Promise<Pick> {
+  const t = rc.t;
+  if (rc.partner) {
+    const p = rc.partner;
+    const defs = await partnerDefs(db, p.customerId);
+    const items = defs.map((d) => {
+      const w = partnerWon(d.code, p);
+      return { code: d.code, label: `${d.section} › ${d.name} — ${w == null ? "단가 없음" : `${w.toLocaleString("ko-KR")}원`}`, name: d.lineName, cat: d.cat, minutes: null, won: w ?? 0, hiddenOnly: d.hidden };
+    });
+    return { items, rate: t.RATE };
+  }
+  const all = await laborCatalog(db);
   const items = all
     .filter((d) => d.cat)
     .map((d) => {
@@ -186,7 +198,9 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const missingShop = shopMissing(shop);
   const aosOn = draft && (await aosEnabled(db));
   const aosUp = aosOn ? await loadAosEstimate(db, user.id, eid) : null;
-  const pick = draft ? await pickList(db, e.paintGrade as PaintGrade) : { items: [], rate: 0 };
+  const rc = await ratesForEstimate(db, e);
+  const pick = draft ? await pickList(db, e.paintGrade as PaintGrade, rc) : { items: [], rate: 0 };
+  const hint = draft ? await rerateHint(db, e) : null;
   const v = e.vehicle;
   const today = seoulDate();
   // 보관된 견적이면 지금 견적(가장 최근 차수)으로 안내
@@ -253,12 +267,34 @@ export default async function EstimatePage({ params, searchParams }: { params: P
       <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="space-y-4 xl:col-span-2">
           <Card title="견적 머리" help={{ kind: "panel", id: "est.header" }}>
+            <p className="mb-3 text-sm">
+              적용 단가: <b>{e.rateLabel ?? rc.label}</b>
+              {e.rateCustomerId && <span className="ml-1 text-xs text-[var(--muted)]">고정 금액·재료비 포함·도장 등급 구분 없음. 단가표를 나중에 바꿔도 이 견적은 그대로입니다</span>}
+              {e.rateCustomerId && can(user, "rates.partner") && (
+                <Link href={`/settings/labor/partner?c=${e.rateCustomerId}`} className="ml-2 text-xs text-[var(--accent)] hover:underline">
+                  업체 단가표 보기
+                </Link>
+              )}
+            </p>
+            {hint?.differs && (
+              <div className="mb-3 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+                <p>
+                  이 수리 건에 지금 맞는 단가는 <b>{hint.label}</b>입니다. 이 견적은 다른 단가로 만들어졌습니다.
+                </p>
+                <form action={estimateAction} className="mt-2">
+                  <Hidden roId={roId} id={eid} intent="rerate" />
+                  <SubmitButton variant="secondary">적용 단가로 다시 계산</SubmitButton>
+                  <span className="ml-2 text-xs text-[var(--muted)]">진단에서 나온 공임 줄만 다시 만듭니다. 부품 단가·손으로 넣은 줄은 그대로</span>
+                </form>
+              </div>
+            )}
             {draft ? (
               <AssistForm id={`est-h-${eid}`} domId={`est-h-form-${eid}`} action={estimateAction} fresh={freshHead} className="space-y-3">
                 <Hidden roId={roId} id={eid} intent="header" />
                 <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
                   <SelectField help="est.kind" name="kind" defaultValue={e.kind} options={opts(ESTIMATE_KIND)} from={`수리 건 ${e.ro.docNo}`} />
                   <SelectField help="est.paintGrade" name="paintGrade" defaultValue={e.paintGrade} options={opts(PAINT_GRADES)} />
+                  {e.rateCustomerId && <SelectField help="est.origin" name="origin" defaultValue={e.origin ?? "dom"} options={opts(ORIGINS)} from={v.maker ? `제조사 ${v.maker}` : undefined} />}
                   <DateField help="est.registeredOn" name="registeredOn" defaultValue={v.registeredOn ?? ""} from={v.registeredOn ? "차량 기록" : undefined} quick={[]} />
                   <DateField help="est.dueDate" name="dueDate" defaultValue={e.dueDate ?? ""} quick={["tomorrow", "week"]} />
                 </div>
@@ -269,6 +305,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
               <dl className="grid gap-1 text-sm sm:grid-cols-2">
                 <div>견적구분: {ESTIMATE_KIND[e.kind as keyof typeof ESTIMATE_KIND]}</div>
                 <div>도장 등급: {PAINT_GRADES[e.paintGrade as keyof typeof PAINT_GRADES]}</div>
+                {e.rateCustomerId && <div>국산·수입: {ORIGINS[(e.origin ?? "dom") as keyof typeof ORIGINS]}</div>}
                 <div>등록년월일: {v.registeredOn ?? "—"}</div>
                 <div>출고 예정: {e.dueDate ?? "—"}</div>
                 {e.note && <div className="sm:col-span-2 whitespace-pre-line">메모: {e.note}</div>}

@@ -23,6 +23,7 @@ import { carbookStatus } from "@/modules/carbook/service";
 import { carbookMileage, consentState } from "@/modules/carbook/records";
 import { inviteCarbookAction } from "../../settings/carbook/actions";
 import { portalOrders } from "@/modules/partner/service";
+import { partnerConfigs, ratePairs, upcomingRates } from "@/modules/repair/partner-rate";
 import { CUSTOMER_KINDS, INVOICE_MODES, PORTALS, PORTAL_STEPS } from "@/modules/money/credit-rules";
 
 export default async function CustomerDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string; show?: string }> }) {
@@ -39,6 +40,9 @@ export default async function CustomerDetail({ params, searchParams }: { params:
   const full = q.show === "phone" && canWrite ? await revealPhone(db, user.id, id) : null;
   const biz = c.kind === "business" ? c.biz : null;
   const credit = biz ? await creditCheck(db, c.id, 0) : null;
+  // 업체 단가표(대표 결정 2026-12-01): 있으면 이 업체 일반 수리 건 견적에 저절로 들어간다
+  const rateCfg = biz ? (await partnerConfigs(db))[c.id] : undefined;
+  const [ratesNow, ratesNext] = rateCfg ? await Promise.all([ratePairs(db, c.id), upcomingRates(db, c.id)]) : [{}, []];
   const orders = biz?.portal ? (await portalOrders(db, 300)).filter((o) => o.o.customerId === c.id).slice(0, 20) : [];
   const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
   const [cb, cbKm, cbConsent] = await Promise.all([carbookStatus(db, c.id), carbookMileage(db, c.id), consentState(db, c.id)]);
@@ -97,6 +101,22 @@ export default async function CustomerDetail({ params, searchParams }: { params:
                   {credit.limit != null && ` / 한도 ${won(credit.limit)}`}
                 </span>
                 {credit.overdue > 0 && <Badge tone="danger">연체 {won(credit.overdue)}</Badge>}
+                <span className="basis-full">
+                  적용 단가:{" "}
+                  {rateCfg ? (
+                    <>
+                      <b>업체 단가표</b> (정한 항목 {Object.keys(ratesNow).length}개, 고정 금액·부가세 별도, 입고일 기준)
+                      {ratesNext.length > 0 && <Badge tone="accent">시행 예정 {ratesNext[0].effectiveFrom}</Badge>}
+                    </>
+                  ) : (
+                    "기본 공임 기준표"
+                  )}
+                  {(can(user, "rates.partner") || (rateCfg && can(user, "estimate.write"))) && (
+                    <Link href={rateCfg ? `/settings/labor/partner?c=${c.id}` : "/settings/labor/partner"} className="ml-2 text-[var(--accent)] hover:underline">
+                      {rateCfg ? "업체 단가표 보기" : "업체 단가표 만들기"}
+                    </Link>
+                  )}
+                </span>
                 {can(user, "money.view") && (
                   <Link href={`/money/accounts/${c.id}`} className="text-[var(--accent)] hover:underline">
                     거래처 원장
