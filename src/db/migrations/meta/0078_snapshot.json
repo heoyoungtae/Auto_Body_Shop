@@ -1,5 +1,5 @@
 {
-  "id": "b2037094-867f-48e7-bc57-2c1599ea4619",
+  "id": "a7219fa2-11eb-44ce-840e-8753f55c880b",
   "prevId": "2e6e68ea-c23b-488a-8a68-3c44353c7d0f",
   "version": "7",
   "dialect": "postgresql",
@@ -4201,12 +4201,6 @@
         "note": {
           "name": "note",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "from_line_id": {
-          "name": "from_line_id",
-          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         }

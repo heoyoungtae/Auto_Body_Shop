@@ -84,7 +84,7 @@ describe("접수·입고(STD-02)", () => {
     expect(cs.result).toBe("converted");
     expect((await startRepair(db, ids.advisor, c.id, now)).id).toBe(id);
     // 입고 점검 처음 값(대표 2026-12-01): 남긴 물품 없음·보호 커버 체크, 받은 열쇠 1개
-    expect([r.valuablesNone, r.coversOn, r.keyCount]).toEqual([true, true, 1]);
+    expect([r.valuablesNone, r.coversOn, r.keyCount, r.agreeChecked, r.agreeMove]).toEqual([true, true, 1, true, true]);
   });
 
   it("입고 사진은 처음 값으로 선택: 사진 없이 점검을 마친다. 물품을 적으면 '없음' 체크보다 적은 것이 남는다", async () => {
@@ -148,7 +148,7 @@ describe("접수·입고(STD-02)", () => {
     await expect(reopenIntake(db, ids.advisor, id, " ", now)).rejects.toThrow(/이유/);
     await reopenIntake(db, ids.advisor, id, "주행거리 오기", now);
     const back = await getRepair(db, id);
-    expect([back.status, back.signedAt, back.agreeChecked]).toEqual(["intake", null, false]);
+    expect([back.status, back.signedAt, back.agreeChecked]).toEqual(["intake", null, true]); // 동의 체크는 처음 값(체크)대로 둔다
   });
 
   it("고객 서명 생략(정책값 처음 값): 서명 없이 점검을 마치고, 동의 체크·사진은 그대로 확인한다", async () => {
