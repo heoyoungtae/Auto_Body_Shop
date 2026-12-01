@@ -34,7 +34,6 @@ function readIntake(form: FormData): IntakeInput {
   }
   return {
     mileage: num("mileage"),
-    fuelPct: str("fuelPct") === "" ? null : Number(str("fuelPct")),
     vin: str("vin"),
     colorCode: str("colorCode"),
     bodyNotes: all("bodyNotes"),

@@ -41,7 +41,6 @@ const consult = (o: Partial<ConsultInput> = {}): ConsultInput => ({
 });
 const intake = (o: Partial<IntakeInput> = {}): IntakeInput => ({
   mileage: 45210,
-  fuelPct: 50,
   bodyNotes: [],
   warningLights: "",
   marks: [],

@@ -64,7 +64,9 @@ export async function startRepair(db: Db, actorId: string, consultationId: strin
     const [ro] = await tx
       .insert(repairOrder)
       // 상담에서 차 그림에 찍은 부위는 입고 도면의 수리 대상(O)으로 미리 찍어 둔다(다시 찍지 않게)
-      .values({ docNo, branchId: c.branchId, consultationId, customerId: c.customerId, vehicleId: c.vehicleId!, insurance: c.insurance, insurer: c.insurer, claimNo: c.claimNo, inAt: now, keyTag: docNo, advisorId: actorId, marks: consultMarks(c.damageZones) })
+      .values({ docNo, branchId: c.branchId, consultationId, customerId: c.customerId, vehicleId: c.vehicleId!, insurance: c.insurance, insurer: c.insurer, claimNo: c.claimNo, inAt: now, keyTag: docNo,
+        // 입고 점검 처음 값(대표 2026-12-01): 남긴 물품 없음·보호 커버 씌움 체크, 받은 열쇠 1개. 다르면 직원이 고친다
+        valuablesNone: true, coversOn: true, keyCount: 1, advisorId: actorId, marks: consultMarks(c.damageZones) })
       .returning({ id: repairOrder.id });
     await tx.update(consultation).set({ result: "converted", updatedAt: now }).where(eq(consultation.id, consultationId));
     await writeAudit(tx, { actorId, action: "repair.create", entityType: "repair_order", entityId: docNo, after: { consult: c.docNo } });
@@ -92,7 +94,6 @@ function mustBeOpen(r: { status: string; docNo: string }) {
 
 export type IntakeInput = {
   mileage: number | null;
-  fuelPct: number | null;
   vin?: string;
   colorCode?: string;
   bodyNotes: string[];
@@ -122,7 +123,6 @@ export async function saveIntake(db: Db, actorId: string, id: string, input: Int
   const ownMileage = r.mileage != null && v.mileage === r.mileage;
   const hard = intakeHardIssues({ mileage: input.mileage, lastMileage: ownMileage ? null : v.mileage, keyCount: input.keyCount });
   if (hard.length) throw new RepairError(hard[0].msg);
-  if (input.fuelPct != null && (input.fuelPct < 0 || input.fuelPct > 100)) throw new RepairError("연료량을 다시 골라 주세요");
   const vin = clean(input.vin);
   const color = clean(input.colorCode);
   const mileageChanged = input.mileage != null && input.mileage !== v.mileage;
@@ -132,12 +132,12 @@ export async function saveIntake(db: Db, actorId: string, id: string, input: Int
   if (mileageChanged && ownMileage) await db.update(vehicle).set({ mileage: input.mileage, mileageOn: seoulDate(now), updatedAt: now }).where(eq(vehicle.id, v.id));
   const values = {
     mileage: input.mileage,
-    fuelPct: input.fuelPct,
     bodyNotes: input.bodyNotes.filter((b) => BODY_NOTES.includes(b)),
     warningLights: clean(input.warningLights),
     marks: cleanMarks(input.marks),
-    valuables: input.valuablesNone ? null : clean(input.valuables),
-    valuablesNone: input.valuablesNone,
+    // '남긴 물품 없음'은 처음부터 체크돼 있으므로(대표 2026-12-01), 물품을 적었으면 적은 쪽을 따른다
+    valuables: clean(input.valuables),
+    valuablesNone: input.valuablesNone && !clean(input.valuables),
     devices: input.devices.filter((d) => DEVICES.includes(d)),
     keyCount: input.keyCount,
     keyTag: clean(input.keyTag) ?? r.docNo,
@@ -168,7 +168,6 @@ export async function signIntake(db: Db, actorId: string, id: string, input: Int
   const issues = intakeIssues(
     {
       mileage: r.mileage,
-      fuelPct: r.fuelPct,
       photoSlots: photos.map((p) => p.slot),
       valuables: r.valuables ?? "",
       valuablesNone: r.valuablesNone,

@@ -108,8 +108,8 @@ export function PhotoSlots({ roId, photos, readOnly = false, minPhotos, bulk = f
 
   return (
     <div id="photos" tabIndex={-1}>
-      <p className={`mb-3 text-sm ${dirDone >= need && bySlot("dash").length ? "text-[var(--ok)]" : "text-[var(--warn)]"}`}>
-        8방향 {dirDone}/{need}장 · 계기판 {bySlot("dash").length ? "있음" : "없음"}
+      <p className={`mb-3 text-sm ${need === 0 ? "text-[var(--muted)]" : dirDone >= need && bySlot("dash").length ? "text-[var(--ok)]" : "text-[var(--warn)]"}`}>
+        {need === 0 ? `선택 사항 · 8방향 ${dirDone}장` : `8방향 ${dirDone}/${need}장`} · 계기판 {bySlot("dash").length ? "있음" : "없음"}
         {!readOnly && <span className="text-[var(--muted)]"> — 정면에서 시작해 왼쪽으로 한 바퀴 돌며 찍습니다. 밝은 곳에서, 차 전체가 들어오게.</span>}
       </p>
       {bulk && !readOnly && (
@@ -127,7 +127,8 @@ export function PhotoSlots({ roId, photos, readOnly = false, minPhotos, bulk = f
         {PHOTO_SLOTS.map((slot) => {
           const list = bySlot(slot);
           const multi = MULTI_SLOTS.includes(slot);
-          const required = DIRECTION_SLOTS.includes(slot) || slot === "dash";
+          // 정책값 intake.min_photos가 0(처음 값)이면 입고 사진은 모두 선택(대표 2026-12-01)
+          const required = need > 0 && (DIRECTION_SLOTS.includes(slot) || slot === "dash");
           return (
             <li key={slot} className={`rounded-md border p-1.5 text-xs ${list.length ? "border-[var(--line)]" : required ? "border-dashed border-[var(--warn)]" : "border-dashed border-[var(--line)]"}`}>
               <p className="mb-1 flex items-center gap-1 font-medium">

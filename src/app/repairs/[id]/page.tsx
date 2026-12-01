@@ -11,7 +11,6 @@ import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import {
   BODY_NOTES,
   DEVICES,
-  FUEL_OPTIONS,
   fuelLabel,
   RO_STATUS_LABEL,
 } from "@/modules/repair/rules";
@@ -272,16 +271,10 @@ export default async function RepairDetail({
                   unit="km"
                   min={lastMileage ?? 0}
                   max={2000000}
-                  defaultValue={r.mileage}
+                  // 처음에는 차량 기록의 지금 주행거리를 넣어 둔다(대표 2026-12-01). 계기판과 다르면 고친다
+                  defaultValue={r.mileage ?? lastMileage ?? undefined}
+                  from={r.mileage == null && lastMileage != null ? "차량 기록" : undefined}
                   current={lastMileage ?? undefined}
-                  required
-                />
-                <SelectField
-                  help="ro.fuel"
-                  name="fuelPct"
-                  defaultValue={r.fuelPct != null ? String(r.fuelPct) : ""}
-                  placeholder="고르기"
-                  options={FUEL_OPTIONS}
                   required
                 />
                 <TextField
@@ -351,7 +344,7 @@ export default async function RepairDetail({
                     unit="개"
                     min={1}
                     max={9}
-                    defaultValue={r.keyCount}
+                    defaultValue={r.keyCount ?? 1}
                     required
                   />
                   <TextField
@@ -836,7 +829,7 @@ export default async function RepairDetail({
                   {r.mileage != null &&
                     `${r.mileage.toLocaleString("ko-KR")}km`}
                 </Row>
-                <Row k="연료량">{fuelLabel(r.fuelPct)}</Row>
+                {r.fuelPct != null && <Row k="연료량">{fuelLabel(r.fuelPct)}</Row>}
                 <Row k="경고등">{r.warningLights}</Row>
                 <Row k="차대번호·색상">
                   {[v.vin, v.colorCode].filter(Boolean).join(" · ")}

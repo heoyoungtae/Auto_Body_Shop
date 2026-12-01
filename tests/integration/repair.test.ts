@@ -46,7 +46,6 @@ const consult = (o: Partial<ConsultInput> = {}): ConsultInput => ({
 
 const intake = (o: Partial<IntakeInput> = {}): IntakeInput => ({
   mileage: 45210,
-  fuelPct: 50,
   bodyNotes: ["알루미늄 패널", "모르는 값"],
   warningLights: "없음",
   // 예전 도면 좌표(x·y) 2개 + 새 전개도(부위·면·칸) 1개 + 버릴 것 2개
@@ -84,6 +83,18 @@ describe("접수·입고(STD-02)", () => {
     const [cs] = await db.select().from(consultation).where(eq(consultation.id, c.id));
     expect(cs.result).toBe("converted");
     expect((await startRepair(db, ids.advisor, c.id, now)).id).toBe(id);
+    // 입고 점검 처음 값(대표 2026-12-01): 남긴 물품 없음·보호 커버 체크, 받은 열쇠 1개
+    expect([r.valuablesNone, r.coversOn, r.keyCount]).toEqual([true, true, 1]);
+  });
+
+  it("입고 사진은 처음 값으로 선택: 사진 없이 점검을 마친다. 물품을 적으면 '없음' 체크보다 적은 것이 남는다", async () => {
+    const { id } = await opened();
+    await saveIntake(db, ids.advisor, id, intake({ valuables: "트렁크: 우산 1개", valuablesNone: true }), now);
+    let r = await getRepair(db, id);
+    expect([r.valuables, r.valuablesNone]).toEqual(["트렁크: 우산 1개", false]);
+    await signIntake(db, ids.advisor, id, { ...intake(), signerName: "", signaturePng: null, consentNow: true }, now);
+    r = await getRepair(db, id);
+    expect(r.status).toBe("checked");
   });
 
   it("차량 없는 상담·거절된 상담은 입고할 수 없다", async () => {
@@ -112,8 +123,9 @@ describe("접수·입고(STD-02)", () => {
   });
 
   it("서명: 사진·서명이 모자라면 막고, 갖추면 잠근다. 동의가 없으면 그 자리에서 받는다. 다시 점검하면 풀린다", async () => {
-    // 고객 서명을 받는 설정(정책값 intake.sign_skip=0)
+    // 고객 서명을 받는 설정(정책값 intake.sign_skip=0), 입고 사진 8장 필수(정책값 intake.min_photos=8, 처음 값은 0=선택)
     await db.insert(policySetting).values({ key: "intake.sign_skip", value: 0, effectiveFrom: "2026-11-01", reason: "시험", changedBy: ids.owner });
+    await db.insert(policySetting).values({ key: "intake.min_photos", value: 8, effectiveFrom: "2026-11-01", reason: "시험", changedBy: ids.owner });
     const c = await createConsultation(db, ids.advisor, consult({ consent: undefined, requestConsent: true }), now);
     const { id } = await startRepair(db, ids.advisor, c.id, now);
     await expect(signIntake(db, ids.advisor, id, { ...intake(), signaturePng: PNG, consentNow: true }, now)).rejects.toThrow(/외관 사진이 0\/8장/);

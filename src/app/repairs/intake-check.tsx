@@ -21,10 +21,9 @@ export function IntakeCheck({ photoSlots, minPhotos, consentOk, lastMileage, sig
           intakeIssues(
             {
               mileage: n("mileage"),
-              fuelPct: v("fuelPct") === "" ? null : Number(v("fuelPct")),
               photoSlots,
               valuables: v("valuables"),
-              valuablesNone: all("valuablesNone").includes("1"),
+              valuablesNone: all("valuablesNone").includes("1") || !!v("valuables"),
               keyCount: n("keyCount"),
               coversOn: all("coversOn").includes("1"),
               agreeChecked: all("agree").some((v) => v === "checked" || v === "both"),
