@@ -64,7 +64,7 @@ export function PhotoStrip({ fields, photos, editable, label, upload: uploadActi
             )}
           </div>
         ))}
-        {editable && <PhotoPick look="tile" multiple disabled={busy} busyLabel={busy ? "올리는 중…" : null} onFiles={upload} />}
+        {editable && <PhotoPick look={photos.length ? "tile" : "row"} multiple disabled={busy} busyLabel={busy ? "올리는 중…" : null} onFiles={upload} />}
         {!editable && !photos.length && <span className="text-xs text-[var(--muted)]">사진 없음</span>}
       </div>
     </div>
