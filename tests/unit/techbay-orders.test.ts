@@ -1,0 +1,109 @@
+// 실제 테크베이 주문 7건 15줄(대표가 보낸 글, 2026-12-01)을 그대로 읽고 견적 줄까지 확인한다.
+// 운영 서버에는 아무것도 넣지 않는다(DB 없는 계산만).
+import { describe, expect, it } from "vitest";
+import { defaultDecision, itemLabel, parseLine, REQ_METHOD_LABEL, requestOf, resolveCheck } from "@/modules/partner/techbay-items";
+import { parseTechbayNeeds } from "@/modules/partner/techbay-needs";
+import { defaultLaborTable } from "@/modules/repair/labor";
+import { buildLines, smallPartOf } from "@/modules/repair/estimate-rules";
+
+const ORDERS: Record<string, string[]> = {
+  A: ["조 앞 범퍼 측면 긁힘 - 부분도색", "조 앞 휀다 가니시 긁힘 다수 - 도색", "조 앞 휀다 긁힘 다수 - 부분도색"],
+  C: ["조수석 뒤 도어 - 판금", "조수석 뒤 쿼터패널 - 판금", "운전석 뒤 범퍼 상단(도색) 유격 - 재조립"],
+  D: ["트렁크 리드 내부 , 외부 판금 도색 필요", "뒤범퍼 은색 트림 교체"],
+  E: ["앞 범퍼 클래딩(도색) - 한판도색", "운전석 앞 범퍼 - 부분도색"],
+  F: ["뒤 스키드플레이트 - 교체", "조수석 뒤 쿼터패널 - 한판도색"],
+  G: ["트렁크 스포일러 - 한판도색"],
+  H: ["운전석 뒤 쿼터패널 - 한판도색", "운전석 사이드미러 상부커버 - 한판도색"],
+};
+
+const read = (t: string) => {
+  const p = parseLine(1, "판금/도색", t);
+  return `${p.items.map(itemLabel).join(" / ")} (${p.method ? REQ_METHOD_LABEL[p.method] : "-"})`;
+};
+
+/** 읽은 줄 → 진단 줄 모양(service.insertTechbayLine 과 같게) → 견적 줄 */
+const estimate = (lines: string[]) => {
+  const damages = lines.flatMap((t, i) => {
+    const p = parseLine(i + 1, "판금/도색", t);
+    return p.items.map((it, j) => ({ id: `${i + 1}-${j}`, part: it.part, subPart: it.sub ?? null, sizeCm: null, method: p.method ?? "partial", calibrate: false, paintScope: it.scope ?? "full", innerPanel: !!it.inner, withDetach: !!it.detach }));
+  });
+  return buildLines(damages, defaultLaborTable(), "solid", "general").map((l) => `${l.laborCode ?? "부품"}${l.laborCode?.startsWith("PNT-") && l.name.includes("부분") ? "(절반)" : ""}`);
+};
+
+describe("테크베이 실제 주문 15줄 읽기", () => {
+  it("모든 줄을 부위·세부 부품·방법까지 바르게 읽는다", () => {
+    expect(Object.values(ORDERS).flat().map(read)).toEqual([
+      "앞범퍼 긁힘 · 부분 (도장만)",
+      "오른쪽 앞펜더 가니시 긁힘 (도장만)",
+      "오른쪽 앞펜더 긁힘 · 부분 (도장만)",
+      "오른쪽 뒷도어 찌그러짐 (판금·도장)",
+      "오른쪽 뒤펜더(쿼터) 찌그러짐 (판금·도장)",
+      "뒷범퍼 긁힘 · 탈부착 (도장만)",
+      "트렁크·테일게이트 찌그러짐 · 안쪽 포함 (판금·도장)",
+      "뒷범퍼 트림 찌그러짐 (교환)",
+      "앞범퍼 클래딩 긁힘 (도장만)",
+      "앞범퍼 긁힘 · 부분 (도장만)",
+      "뒷범퍼 스키드플레이트 찌그러짐 (교환)",
+      "오른쪽 뒤펜더(쿼터) 긁힘 (도장만)",
+      "트렁크·테일게이트 스포일러 긁힘 (도장만)",
+      "왼쪽 뒤펜더(쿼터) 긁힘 (도장만)",
+      "왼쪽 사이드미러 상부 커버 긁힘 (도장만)",
+    ]);
+  });
+
+  it("'-' 뒤가 방법, 괄호 속 (도색)은 도장도 함께, '부분'이 없으면 한판(대표 2026-12-01)", () => {
+    expect(requestOf("운전석 뒤 범퍼 상단(도색) 유격 - 재조립")).toEqual({ method: "paint", scope: "full", inner: false, detach: true });
+    expect(requestOf("범퍼 유격 - 재조립")).toMatchObject({ method: "detach", detach: false });
+    expect(requestOf("앞 범퍼 클래딩(도색) - 한판도색")).toMatchObject({ method: "paint", scope: "full" });
+    expect(requestOf("운전석 앞 범퍼 - 부분도색")).toMatchObject({ method: "paint", scope: "part" });
+    expect(requestOf("조 앞 휀다 가니시 긁힘 다수 - 도색")).toMatchObject({ method: "paint", scope: "full" });
+  });
+
+  it("[기능 정비] 줄은 처음부터 기타 요구로 둔다", () => {
+    expect(defaultDecision("기능 정비")).toEqual({ skip: true });
+    const r = resolveCheck([{ type: "기능 정비", content: "운 1열 시트 백커버 빠짐 - 정비" }, { type: "판금/도색", content: "조수석 뒤 도어 - 판금" }], {});
+    expect(r.open).toEqual([]);
+    expect(r.lines.map((l) => l.skip)).toEqual([true, false]);
+  });
+});
+
+describe("테크베이 실제 주문 견적 줄", () => {
+  it("A: 범퍼·펜더 부분도색은 절반, 가니시는 그 부품 도장+탈부착(펜더 판 전체로 잡지 않음)", () => {
+    expect(estimate(ORDERS.A)).toEqual(["PNT-bumper(절반)", "MAT-bumper", "PNT-molding", "RI-molding", "PNT-fender(절반)", "MAT-fender"]);
+  });
+  it("C: 판금 두 판 + 뒤범퍼 (도색) 재조립 = 범퍼 도장+탈부착", () => {
+    expect(estimate(ORDERS.C)).toEqual(["SHT-door", "PNT-door", "MAT-door", "SHT-quarter", "PNT-quarter", "MAT-quarter", "PNT-bumper", "MAT-bumper", "RI-bumper"]);
+  });
+  it("D: 트렁크 안쪽(내판) 도장을 더하고, 트림 교체는 범퍼 교환·도장이 아니라 트림 부품+탈부착", () => {
+    expect(estimate(ORDERS.D)).toEqual(["SHT-trunk", "PNT-trunk", "MAT-trunk", "INR-trunk", "RI-molding", "부품"]);
+  });
+  it("E: 클래딩과 범퍼 부분도색이 겹치지 않는다", () => {
+    expect(estimate(ORDERS.E)).toEqual(["PNT-molding", "RI-molding", "PNT-bumper(절반)", "MAT-bumper"]);
+  });
+  it("F·G·H: 스키드플레이트 교체, 스포일러만 도장, 미러 커버 도장", () => {
+    expect(estimate(ORDERS.F)).toEqual(["RI-molding", "부품", "PNT-quarter", "MAT-quarter"]);
+    expect(estimate(ORDERS.G)).toEqual(["PNT-spoiler"]);
+    expect(estimate(ORDERS.H)).toEqual(["PNT-quarter", "MAT-quarter", "PNT-mirror", "MAT-mirror"]);
+  });
+  it("같은 판 한판 도장이 있으면 부분도색은 넣지 않고, 같은 범위 두 번은 한 번만", () => {
+    expect(estimate(["조 앞 휀다 긁힘 - 한판도색", "조 앞 휀다 긁힘 - 부분도색"])).toEqual(["PNT-fender", "MAT-fender"]);
+    expect(estimate(["앞 범퍼 - 도색", "앞 범퍼 긁힘 - 도색"])).toEqual(["PNT-bumper", "MAT-bumper"]);
+  });
+  it("부분도색 금액은 판 도장의 절반, 내판도 절반", () => {
+    const t = defaultLaborTable();
+    const [p] = buildLines([{ id: "1", part: "f_bumper", sizeCm: null, method: "paint", calibrate: false, paintScope: "part" }], t, "solid", "general");
+    expect(p.laborWon).toBe(t["PNT-bumper"] / 2);
+    const inner = buildLines([{ id: "1", part: "trunk", sizeCm: null, method: "paint", calibrate: false, innerPanel: true }], t, "solid", "general").find((l) => l.laborCode === "INR-trunk")!;
+    expect(inner.laborWon).toBe(t["PNT-trunk"] / 2);
+  });
+  it("작은 부품 사전", () => {
+    expect(["휠 아치 몰딩", "번호판 가니시", "트림", "클래딩", "스키드플레이트", "리어 스포일러", "하단 스포일러(립)", "디퓨저(하단)", "미러 커버", "범퍼 커버", null].map(smallPartOf)).toEqual(["molding", "molding", "molding", "molding", "molding", "spoiler", null, null, null, null, null]);
+  });
+});
+
+describe("메모의 누락N", () => {
+  it("작업 항목 중 메모 '누락N'과 같은 줄에 표시한다", () => {
+    const t = "테크베이 주문 (요청 2026-12-01)\n[판금/도색] 트렁크 리드 내부 , 외부 판금 도색 필요\n[판금/도색] 뒤범퍼 은색 트림 교체\n메모: 누락1 : 트렁크 리드 내부 , 외부 판금 도색 필요 사유1 : 고지없음 누락2 : 뒤범퍼 은색 트림 교체 12/02 (수) 까지 필히 반납 부탁드립니다.\n외장: 톰보이 카키(TKS)";
+    expect(parseTechbayNeeds(t)!.items.map((i) => i.late)).toEqual(["누락1", "누락2"]);
+  });
+});

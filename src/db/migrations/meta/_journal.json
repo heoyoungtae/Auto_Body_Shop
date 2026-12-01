@@ -568,6 +568,13 @@
       "when": 1796107695435,
       "tag": "0080_estimate_revise",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796119809322,
+      "tag": "0081_damage_scope",
+      "breakpoints": true
     }
   ]
 }

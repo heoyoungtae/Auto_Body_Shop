@@ -38,6 +38,27 @@ function DamageFields({ d, options, others, extra, car }: { d?: Damage; options:
           defaultChecked={[...(d?.crease ? ["crease"] : []), ...(d?.broken ? ["broken"] : []), ...(d?.structural ? ["structural"] : [])]}
         />
       </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <SelectField
+          help="dmg.paintScope"
+          name="paintScope"
+          required
+          defaultValue={d?.paintScope ?? "full"}
+          options={[
+            { value: "full", label: "한판(판 전체) 도장" },
+            { value: "part", label: "부분도색(판 단가의 절반)" },
+          ]}
+        />
+        <CheckGroup
+          help="dmg.extra"
+          name="flags"
+          options={[
+            { value: "inner", label: "안쪽(내판)도 도장" },
+            { value: "detach", label: "탈부착·재조립 함께" },
+          ]}
+          defaultChecked={[...(d?.innerPanel ? ["inner"] : []), ...(d?.withDetach ? ["detach"] : [])]}
+        />
+      </div>
       <MethodHint options={options} />
       <div className="grid gap-4 md:grid-cols-3">
         <SelectField help="dmg.method" name="method" defaultValue={d && d.method !== d.suggested ? d.method : ""} placeholder="기준표 제안대로" options={opts(METHODS)} />
@@ -73,6 +94,9 @@ function Summary({ d }: { d: Damage }) {
         <span className="size-2.5 rounded-full" style={{ background: methodColor(d.method) }} />
         {METHODS[d.method as keyof typeof METHODS]}
       </span>
+      {d.paintScope === "part" && <Badge>부분도색</Badge>}
+      {d.innerPanel && <Badge>안쪽(내판) 포함</Badge>}
+      {d.withDetach && <Badge>탈부착·재조립</Badge>}
       {d.method !== d.suggested && <Badge tone="warn">제안과 다름</Badge>}
       {d.calibrate && <Badge tone="warn">센서 보정</Badge>}
     </span>

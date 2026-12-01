@@ -9,18 +9,22 @@ import { type BodyType, kindFit, partLabel, viewsOf, type View } from "@/modules
 import { circled, kindIn, partsIn, sideOf, ZONE_KIND_LABEL, type Zone, type ZoneKind } from "@/modules/repair/damage-text";
 
 /** 업체가 요청한 방법. pdr·polish 는 우리가 하지 않는 작업(공업사: 판금·도장만, 2026-11-22) */
-export type ReqMethod = "partial" | "paint" | "replace" | "pdr" | "polish";
-export const REQ_METHOD_LABEL: Record<ReqMethod, string> = { partial: "판금·도장", paint: "도장만", replace: "교환", pdr: "덴트", polish: "광택" };
+export type ReqMethod = "partial" | "paint" | "replace" | "detach" | "pdr" | "polish";
+export const REQ_METHOD_LABEL: Record<ReqMethod, string> = { partial: "판금·도장", paint: "도장만", replace: "교환", detach: "탈부착·재조립", pdr: "덴트", polish: "광택" };
 export const NOT_OURS: ReqMethod[] = ["pdr", "polish"];
 /** 상담 '예비 판단'(customer/rules METHODS) 이름 */
-export const REQ_METHOD_CONSULT: Record<OurMethod, string> = { partial: "판금·도장", paint: "도장", replace: "교환" };
+export const REQ_METHOD_CONSULT: Record<OurMethod, string> = { partial: "판금·도장", paint: "도장", replace: "교환", detach: "탈부착" };
 /** 우리가 하는 방법(진단 줄 수리 방법과 같은 이름) */
-export type OurMethod = "partial" | "paint" | "replace";
+export type OurMethod = "partial" | "paint" | "replace" | "detach";
 /** 기호 → 상담 '손상 유형'(customer/rules DAMAGE_TYPES) */
 export const KIND_CONSULT: Record<ZoneKind, string> = { D: "찌그러짐", S: "긁힘", C: "기타", R: "부식", W: "긁힘" };
 
 export type Word = { word: string; means: string };
-export type LineItem = { part: string; kind: ZoneKind };
+/**
+ * 요청 한 부위. sub=세부 부품(가니시·트림·클래딩·스포일러·스키드플레이트 등: 큰 판이 아니라 그 부품만 작업),
+ * scope=도장 범위(part=부분도색, 판 단가의 절반), inner=안쪽(내판)도 작업, detach=탈부착·재조립도 함께(대표 2026-12-01)
+ */
+export type LineItem = { part: string; kind: ZoneKind; sub?: string; scope?: "full" | "part"; inner?: boolean; detach?: boolean };
 export type LineStatus = "ok" | "check" | "none";
 export type ParsedLine = {
   /** 작업 항목 순서(1부터) */
@@ -44,8 +48,8 @@ export type ParsedLine = {
 const compact = (s: string) => s.toLowerCase().replace(/\s+/g, "");
 
 /**
- * 요청 방법. 교환이 먼저(부품 교환 뒤 도장). 판금이 적혀 있어야 판금+도장이고,
- * 도색·도장만 있으면 도장만(판금 공임이 붙지 않게, 대표 2026-12-01)
+ * 요청 방법(낱말만 보고). 교환이 먼저(부품 교환 뒤 도장). 판금이 적혀 있어야 판금+도장이고,
+ * 도색·도장만 있으면 도장만(판금 공임이 붙지 않게, 대표 2026-12-01). 재조립·유격·탈부착은 탈부착·재조립
  */
 export function methodIn(s: string): ReqMethod | null {
   const t = compact(s);
@@ -53,10 +57,51 @@ export function methodIn(s: string): ReqMethod | null {
   if (/판금|복원|용접|부식제거|녹제거|펴/.test(t)) return "partial";
   if (/덴트|pdr|무도장/.test(t)) return "pdr";
   if (/도색|도장|페인트|칠|터치업|붓터치/.test(t)) return "paint";
+  if (/재조립|탈부착|유격|체결|재장착|장착/.test(t)) return "detach";
   if (/수리/.test(t)) return "partial";
   if (/광택|폴리싱|컴파운드|기스제거|흠집제거/.test(t)) return "polish";
   return null;
 }
+
+/**
+ * 테크베이 문장 구조로 읽기(대표 2026-12-01): "[위치] 부위 [세부 부품] (부품 상태) 손상 - 요청 방법".
+ * '-' 뒤가 요청 방법이다. 괄호 속 '(도색)'은 그 부품도 도장한다는 뜻이고, '부분'이라는 말이 없으면 한판(판 전체) 도색이다.
+ * 예: '뒤 범퍼 상단(도색) 유격 - 재조립' → 탈부착·재조립 + 한판 도장
+ */
+export function requestOf(s: string): { method: ReqMethod | null; scope: "full" | "part"; inner: boolean; detach: boolean } {
+  const cut = s.search(/\s[-–—]\s*[^-–—]*$/);
+  const head = cut >= 0 ? s.slice(0, cut) : s;
+  const tail = cut >= 0 ? s.slice(cut).replace(/^\s*[-–—]\s*/, "") : "";
+  let method = (tail && methodIn(tail)) || methodIn(head.replace(/\([^)]*\)/g, " ")) || methodIn(s);
+  let detach = false;
+  const parenPaint = /\(\s*(도색|도장)\s*\)/.test(head);
+  if (method === "detach" && parenPaint) {
+    method = "paint";
+    detach = true;
+  } else if (method === "paint" && /재조립|탈부착|유격/.test(compact(s))) detach = true;
+  const scope = /부분|스팟|일부/.test(compact(tail || s)) ? "part" : "full";
+  const inner = /내부|안쪽|내판|안쪽면/.test(compact(head));
+  return { method, scope, inner, detach };
+}
+
+/** 큰 판에 붙은 작은 부품(테크베이에서 자주 나오는 말). 견적은 그 부품 공임으로 잡는다 */
+const SUB_WORDS: [RegExp, string][] = [
+  [/가니시|가니쉬/, "가니시"],
+  [/클래딩/, "클래딩"],
+  [/트림/, "트림"],
+  [/몰딩/, "몰딩"],
+  [/스키드플레이트|스키드/, "스키드플레이트"],
+  [/스포일러/, "스포일러"],
+  [/상부커버/, "상부 커버"],
+  [/하부커버/, "하부 커버"],
+  [/미러커버/, "미러 커버"],
+];
+export function subIn(s: string): string | undefined {
+  const t = compact(s);
+  return SUB_WORDS.find(([r]) => r.test(t))?.[1];
+}
+/** 부위 이름 없이 부품만 적었을 때 붙일 큰 부위(앞·뒤는 문장에서 읽는다) */
+const SUB_HOME: Record<string, string> = { 스키드플레이트: "범퍼", 스포일러: "트렁크" };
 
 /** 손상 낱말이 없을 때의 기호: 판금은 찌그러짐, 도색만이면 긁힘, 교환은 찌그러짐(유리·램프는 깨짐) */
 function defaultKind(part: string, line: string): ZoneKind {
@@ -87,7 +132,8 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
   const { text: raw, used } = applyWords(src, opts.words ?? []);
   // "조 앞,뒤 도어"·"앞/뒤 휀다"는 앞뒤 둘 다(쉼표로 나뉘어 앞쪽이 버려지지 않게)
   const line = raw.replace(/(앞|전)\s*[,，/·]\s*(뒤|뒷|후)/g, "앞뒤");
-  const method = methodIn(line);
+  const req = requestOf(line);
+  const method = req.method;
   const items: LineItem[] = [];
   const issues: string[] = [];
   const ask = { side: false, fr: false };
@@ -98,8 +144,10 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
     const s = sideOf(compact(seg)) ? seg : `${side}${seg}`;
     const sd = sideOf(compact(seg));
     if (sd) side = sd === "both" ? "양쪽 " : sd === "l" ? "왼쪽 " : "오른쪽 ";
-    // 괄호(예: '뒤펜더(쿼터)')는 걷어 낸다
-    const r = partsIn(s.replace(/[()[\]]/g, " "));
+    // 괄호(예: '뒤펜더(쿼터)')는 걷어 낸다. 부위 없이 작은 부품만 있으면('뒤 스키드플레이트') 그 부품이 붙는 큰 부위로 읽는다
+    const sub = subIn(seg);
+    let r = partsIn(s.replace(/[()[\]]/g, " "));
+    if (!r.parts.length && sub && SUB_HOME[sub]) r = partsIn(`${s.replace(/[()[\]]/g, " ")} ${SUB_HOME[sub]}`);
     for (const i of r.issues) {
       if (/왼쪽·오른쪽|어느 바퀴/.test(i)) ask.side = true;
       if (/앞·뒤|어느 바퀴/.test(i)) ask.fr = true;
@@ -112,7 +160,8 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
       }
       const k = kindIn(s, p.endsWith("_wheel"));
       const kind = ((k && kindFit(p, k)) || defaultKind(p, line)) as ZoneKind;
-      if (!items.some((x) => x.part === p && x.kind === kind)) items.push({ part: p, kind });
+      const extra = { ...(sub ? { sub } : {}), ...(req.scope === "part" ? { scope: "part" as const } : {}), ...(req.inner ? { inner: true } : {}), ...(req.detach ? { detach: true } : {}) };
+      if (!items.some((x) => x.part === p && x.kind === kind && x.sub === sub)) items.push({ part: p, kind, ...extra });
     }
   }
   if (method && NOT_OURS.includes(method)) issues.push(`${REQ_METHOD_LABEL[method]}은(는) 우리가 하지 않는 작업입니다. 판금·도장으로 받을지, 하지 않고 기타 요구로 둘지 골라 주세요`);
@@ -143,10 +192,13 @@ export type CheckedLine = {
   addedAt?: string;
 };
 
+/** 직원이 아직 고르지 않은 줄의 처음 값: [기능 정비] 줄(시트·실내 등)은 차체 작업이 아니므로 기타 요구로 둔다 */
+export const defaultDecision = (type: string): LineDecision => (/기능\s*정비/.test(type) ? { skip: true } : {});
+
 /** 판금·도장·교환을 요청한 줄인가(기타 요구로 두면 빠뜨린 것일 수 있다) */
 export const isWorkRequest = (text: string) => {
   const m = methodIn(text);
-  return m === "partial" || m === "paint" || m === "replace";
+  return m === "partial" || m === "paint" || m === "replace" || m === "detach";
 };
 export type CheckResult = { lines: CheckedLine[]; open: { no: number; why: string }[] };
 
@@ -156,7 +208,8 @@ export function resolveCheck(items: { type: string; content: string }[], decisio
   const open: { no: number; why: string }[] = [];
   items.forEach((it, i) => {
     const no = i + 1;
-    const d = decisions[no] ?? {};
+    // [기능 정비] 줄(시트·실내 등)은 차체 작업이 아니므로 처음부터 기타 요구로 둔다(직원이 바꿀 수 있다)
+    const d = decisions[no] ?? defaultDecision(it.type);
     const p = parseLine(no, it.type, it.content, { read: d.read?.trim() || undefined, words, body });
     if (d.skip) {
       lines.push({ no, type: p.type, text: p.text, read: p.read, skip: true, method: null, items: [] });
@@ -185,12 +238,18 @@ export function zonesOfCheck(lines: CheckedLine[], body?: BodyType): Zone[] {
   return out;
 }
 
+/** 읽은 부위 한 개: '앞펜더(우) 가니시 긁힘 · 부분 · 안쪽 포함 · 탈부착' */
+export function itemLabel(it: LineItem) {
+  const extra = [it.scope === "part" && "부분", it.inner && "안쪽 포함", it.detach && "탈부착"].filter(Boolean);
+  return `${partLabel(it.part)}${it.sub ? ` ${it.sub}` : ""} ${ZONE_KIND_LABEL[it.kind]}${extra.length ? ` · ${extra.join(" · ")}` : ""}`;
+}
+
 /** 확인한 줄 → 상담 '손상 부위' 글(①② 번호, 한 줄에 한 요청) */
 export function checkText(lines: CheckedLine[]): string {
   let n = 0;
   return lines
     .filter((l) => !l.skip && l.items.length)
-    .map((l) => `${circled(++n)} ${l.items.map((it) => `${partLabel(it.part)} ${ZONE_KIND_LABEL[it.kind]}`).join(", ")}${l.method ? ` (${REQ_METHOD_LABEL[l.method]})` : ""}`)
+    .map((l) => `${circled(++n)} ${l.items.map(itemLabel).join(", ")}${l.method ? ` (${REQ_METHOD_LABEL[l.method]})` : ""}`)
     .join("\n");
 }
 

@@ -71,7 +71,7 @@ describe("테크베이 작업 항목 풀이", () => {
     ];
     const ls = parseOrderItems(items, [], "suv");
     expect(ls.map((l) => l.status)).toEqual(["ok", "ok", "ok"]);
-    expect(ls.map((l) => l.items)).toEqual([[{ part: "f_bumper", kind: "S" }], [{ part: "r_f_fender", kind: "S" }], [{ part: "r_f_fender", kind: "S" }]]);
+    expect(ls.map((l) => l.items)).toEqual([[{ part: "f_bumper", kind: "S", scope: "part" }], [{ part: "r_f_fender", kind: "S", sub: "가니시" }], [{ part: "r_f_fender", kind: "S", scope: "part" }]]);
     // 판금이 적혀 있지 않으면 도장만
     expect(ls.map((l) => l.method)).toEqual(["paint", "paint", "paint"]);
     expect(p("운 뒤 도어 찍힘 - 판금").items).toEqual([{ part: "l_r_door", kind: "D" }]);
