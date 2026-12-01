@@ -409,7 +409,8 @@ export async function createConsultation(db: Db, actorId: string, input: Consult
 async function createConsultationTx(db: Db, actorId: string, input: ConsultInput, now: Date) {
   const today = seoulDate(now);
   const policy = await loadPolicy(db, today);
-  if (!input.damageTypes.length && !clean(input.damageParts) && !cleanMarks(input.damageZones).length) throw new CustomerError("손상 유형이나 부위를 하나 이상 적어 주세요");
+  // 기타 요구만 있어도 된다(대표 2026-12-01: 테크베이 주문은 부위·예비 판단 없이 기타 요구로 넘어옴)
+  if (!input.damageTypes.length && !clean(input.damageParts) && !cleanMarks(input.damageZones).length && !clean(input.needs)) throw new CustomerError("손상 유형·부위나 기타 요구를 하나 이상 적어 주세요");
   const estMin = input.estMin ?? null;
   const estMax = input.estMax ?? null;
   if (estMin != null && estMax != null && estMin > estMax) throw new CustomerError("예상 금액의 최소가 최대보다 큽니다");

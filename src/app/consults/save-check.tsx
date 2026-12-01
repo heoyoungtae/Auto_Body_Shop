@@ -21,7 +21,7 @@ function check(form: HTMLFormElement, fullDates: string[], closed: Record<string
   if (has("vin") && v("vin") && !VIN_RE.test(normalizeVin(v("vin")))) out.push({ field: "vin", msg: "차대번호는 영문·숫자 17자리입니다(I·O·Q 없음)" });
   const y = v("year");
   if (has("year") && y && !/^(19[89]\d|20\d\d)$/.test(y)) out.push({ field: "year", msg: "연식은 네 자리 연도로 적습니다(예: 2021)" });
-  if (!all("damageTypes").length && !v("damageParts")) out.push({ field: "damageTypes", msg: "손상 유형이나 부위를 하나 이상 적어야 합니다" });
+  if (!all("damageTypes").length && !v("damageParts") && !v("needs")) out.push({ field: "damageTypes", msg: "손상 유형·부위나 기타 요구를 하나 이상 적어야 합니다" });
   const num = (k: string) => (v(k) ? Number(v(k).replace(/[^\d]/g, "")) : null);
   const lo = num("estMin");
   const hi = num("estMax");

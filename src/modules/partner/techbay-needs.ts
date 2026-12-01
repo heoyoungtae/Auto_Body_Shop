@@ -1,0 +1,90 @@
+// 테크베이에서 불러온 상담 '기타 요구' 글 보기 좋게 나누기·메모에서 반납일(희망 납기) 읽기. 화면과 서버가 같이 쓴다(DB 없음).
+// 대표 요청 2026-12-01: "기타 요구에 테크베이 앱에서 불러온 것을 구분하여 보기 좋게 나열하라", "희망 납기도 메모 분석하여 넣고 있는가?"
+// 저장 글 모양(partner/service importTechbayOrders): 1줄 '테크베이 주문 (요청 YYYY-MM-DD)', 작업 항목 '[묶음] 내용' 한 줄씩, '메모: …', '외장: …'
+
+export type MemoLine = { text: string; steps: string[] };
+export type TechbayNeeds = { head: string; items: { type: string; content: string }[]; memo: MemoLine[]; color: string; other: string[] };
+
+/** 메모 한 덩어리 → 문장·제목(<휴일 반납 시>)·번호 단계(1. 2. …)로 나눈다 */
+export function memoLines(memo: string): MemoLine[] {
+  const t = memo
+    .replace(/[ \t]+/g, " ")
+    .replace(/\s*(<[^>]{1,30}>)\s*/g, "\n$1 ")
+    .replace(/\s+(?=\d{1,2}\s*\/\s*\d{1,2}\s*(\(|까지|반납))/g, "\n")
+    .replace(/(니다|세요|바랍니다|해요)\.\s*/g, "$1.\n")
+    .replace(/\s+(?=(누락|사유)\s*\d+\s*:)/g, "\n")
+    .replace(/\s+(?=\d{1,2}\.\s)/g, "\n");
+  const out: MemoLine[] = [];
+  for (const raw of t.split("\n")) {
+    const s = raw.trim();
+    if (!s) continue;
+    // 번호 단계는 바로 앞 줄 아래에 둔다
+    if (/^\d{1,2}\.\s/.test(s) && out.length) out[out.length - 1].steps.push(s.replace(/^\d{1,2}\.\s*/, ""));
+    else out.push({ text: s, steps: [] });
+  }
+  return out;
+}
+
+/** 테크베이에서 불러온 '기타 요구' 글이면 나눠서, 아니면 null */
+export function parseTechbayNeeds(text: string | null | undefined): TechbayNeeds | null {
+  if (!text || !/^테크베이 주문/.test(text.trim())) return null;
+  const lines = text.split("\n").map((s) => s.trim()).filter(Boolean);
+  const head = lines.shift()!;
+  const r: TechbayNeeds = { head, items: [], memo: [], color: "", other: [] };
+  // '메모:' 다음 줄부터 '외장:' 전까지는 모두 메모(메모 안의 '[M2] A구역' 같은 말을 작업 항목으로 읽지 않게)
+  let inMemo = false;
+  for (const l of lines) {
+    if (/^외장\s*:/.test(l)) {
+      r.color = l.replace(/^외장\s*:\s*/, "");
+      inMemo = false;
+    } else if (/^메모\s*:/.test(l)) inMemo = true;
+    else if (!inMemo) {
+      const m = /^\[([^\]]*)\]\s*(.*)$/.exec(l);
+      if (m) r.items.push({ type: m[1], content: m[2] });
+      else r.other.push(l);
+    }
+  }
+  const memo = memoOf(lines);
+  if (memo) r.memo = memoLines(memo);
+  // 예전에 한 줄로 붙어 저장된 글(작업 항목·메모가 한 줄)도 나눠 본다
+  if (!r.items.length && /\[[^\]]+\]/.test(head)) return parseTechbayNeeds(splitFlat(head));
+  return r;
+}
+
+/** 메모 부분(메모: 다음부터 외장: 전까지) */
+function memoOf(lines: string[]) {
+  const i = lines.findIndex((l) => /^메모\s*:/.test(l));
+  if (i < 0) return "";
+  const j = lines.findIndex((l, k) => k > i && /^외장\s*:/.test(l));
+  return lines.slice(i, j < 0 ? undefined : j).join("\n").replace(/^메모\s*:\s*/, "");
+}
+
+/** 한 줄로 붙은 글 → 저장 모양으로(작업 항목은 '메모:' 앞에서만 나눈다) */
+function splitFlat(s: string) {
+  const ci = s.search(/외장\s*:/);
+  const color = ci >= 0 ? s.slice(ci) : "";
+  const body = ci >= 0 ? s.slice(0, ci) : s;
+  const mi = body.search(/메모\s*:/);
+  const items = mi >= 0 ? body.slice(0, mi) : body;
+  const memo = mi >= 0 ? body.slice(mi) : "";
+  return [items.replace(/^(테크베이 주문\s*(\([^)]*\))?)\s*/, "$1\n").replace(/\s*(\[[^\]]+\])/g, "\n$1").trim(), memo.trim(), color.trim()].filter(Boolean).join("\n");
+}
+
+/**
+ * 메모의 반납일 → 희망 납기(YYYY-MM-DD). "12/02 (수) 까지", "11/23(월) 까지 반납" 같은 말.
+ * 해는 요청일(없으면 오늘)의 해. 요청일보다 두 달 넘게 앞이면 다음 해(12월 요청·1월 반납).
+ */
+export function dueFromMemo(memo: string | null | undefined, base: string): string | null {
+  if (!memo) return null;
+  const m = /(\d{1,2})\s*\/\s*(\d{1,2})\s*(?:\([^)]{1,3}\))?\s*(?:일\s*)?(?:까지|반납|내로|이내)/.exec(memo);
+  if (!m) return null;
+  const mo = Number(m[1]);
+  const d = Number(m[2]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const [by, bm] = base.slice(0, 10).split("-").map(Number);
+  if (!by) return null;
+  const y = mo < bm - 2 ? by + 1 : by;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCMonth() !== mo - 1) return null;
+  return dt.toISOString().slice(0, 10);
+}

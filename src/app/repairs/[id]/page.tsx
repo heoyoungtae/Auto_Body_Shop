@@ -1,4 +1,5 @@
 import { can } from "@/modules/auth/permissions";
+import { NeedsView } from "../../_needs-view";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { INSURANCE_LABEL } from "@/modules/customer/rules";
@@ -177,7 +178,7 @@ export default async function RepairDetail({
         <Row k="부품·대차">
           {[c.partsPref, c.rental && "대차 필요"].filter(Boolean).join(" · ")}
         </Row>
-        <Row k="요구">{c.needs}</Row>
+        <Row k="요구">{c.needs && <NeedsView text={c.needs} />}</Row>
         <Row k="희망 납기">{c.wantDate}</Row>
       </dl>
     </Card>
