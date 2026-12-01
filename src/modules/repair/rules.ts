@@ -98,7 +98,6 @@ export const DEVICES = ["블랙박스", "하이패스 단말기", "매립 내비
 /** 서명 전 점검에 쓰는 값 */
 export type IntakeSnapshot = {
   mileage: number | null;
-  fuelPct: number | null;
   photoSlots: string[];
   valuables: string;
   valuablesNone: boolean;
@@ -123,11 +122,11 @@ export function intakeIssues(s: IntakeSnapshot, minPhotos: number): Issue[] {
   const out: Issue[] = [];
   if (s.mileage == null) out.push({ field: "mileage", msg: "주행거리를 계기판에서 읽어 적어야 합니다" });
   else if (s.lastMileage != null && s.mileage < s.lastMileage) out.push({ field: "mileage", msg: `주행거리가 지난 기록(${s.lastMileage.toLocaleString("ko-KR")}km)보다 적습니다` });
-  if (s.fuelPct == null) out.push({ field: "fuelPct", msg: "연료량을 골라야 합니다" });
   const dirs = DIRECTION_SLOTS.filter((d) => s.photoSlots.includes(d)).length;
   const need = Math.min(minPhotos, DIRECTION_SLOTS.length);
-  if (dirs < need) out.push({ field: "photos", msg: `외관 사진이 ${dirs}/${need}장입니다. 8방향을 모두 찍어 올려야 합니다` });
-  if (!s.photoSlots.includes("dash")) out.push({ field: "photos", msg: "계기판 사진(경고등·주행거리)이 없습니다" });
+  // 입고 사진은 정책값 intake.min_photos(처음 0=선택)가 1 이상일 때만 막는다(대표 2026-12-01)
+  if (dirs < need) out.push({ field: "photos", msg: `외관 사진이 ${dirs}/${need}장입니다. ${need}방향 이상 찍어 올려야 합니다` });
+  if (need > 0 && !s.photoSlots.includes("dash")) out.push({ field: "photos", msg: "계기판 사진(경고등·주행거리)이 없습니다" });
   if (!s.valuablesNone && !s.valuables.trim()) out.push({ field: "valuables", msg: "남긴 물품을 적거나 '남긴 물품 없음'에 체크해야 합니다" });
   if (s.keyCount == null || s.keyCount < 1) out.push({ field: "keyCount", msg: "받은 열쇠 개수를 적어야 합니다(1개 이상)" });
   if (!s.coversOn) out.push({ field: "coversOn", msg: "시트·핸들·바닥 커버를 씌우고 체크해야 합니다" });

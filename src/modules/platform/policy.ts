@@ -36,9 +36,12 @@ export const DEFAULT_POLICY = {
     clause: "1.2",
   },
   "intake.min_photos": {
-    value: 8,
-    unit: "장",
+    // 입고 사진은 선택(대표 2026-12-01). 1~8로 올리면 그 장수와 계기판 사진이 다시 필수가 된다
+    value: 0,
+    unit: "장(0=선택)",
     label: "입고 사진 최소(8방향)",
+    min: 0,
+    max: 8,
     clause: "2.1",
   },
   "intake.sign_skip": {

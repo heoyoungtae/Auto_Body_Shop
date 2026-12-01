@@ -39,7 +39,7 @@ const parentDocNo = (table: IdTable, key: string) => async (db: Db, row: Row) =>
 export const FRESH = {
   "repair.intake": {
     table: repairOrder,
-    cols: ["mileage", "fuelPct", "bodyNotes", "warningLights", "marks", "valuables", "valuablesNone", "devices", "keyCount", "keyTag", "coversOn", "parkSpot", "delivered", "driverName", "intakeNote", "agreeChecked", "agreeMove", "signerName", "signedAt"],
+    cols: ["mileage", "bodyNotes", "warningLights", "marks", "valuables", "valuablesNone", "devices", "keyCount", "keyTag", "coversOn", "parkSpot", "delivered", "driverName", "intakeNote", "agreeChecked", "agreeMove", "signerName", "signedAt"],
     audit: "repair_order",
     doc: (r) => `repair:${r.id}`,
   },
