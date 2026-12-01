@@ -9,7 +9,7 @@ import { AssistForm } from "../../_assist";
 import { DateField, RadioRow, TextAreaField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
-import { Badge, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
+import { Badge, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { PhotoStrip } from "../../photo-strip";
 import { dailyAction, monthlyAction, removeDailyPhotoAction, uploadDailyPhotoAction } from "../actions";
 
@@ -41,7 +41,7 @@ export default async function ZonePage({ params, searchParams }: { params: Promi
       </PageTitle>
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
-      <div className="grid gap-4 xl:grid-cols-3">
+      <Panels min="34rem">
         <Card title="기준 사진" help={{ kind: "panel", id: "five_s.ref" }}>
           <p className="mb-2 text-sm text-[var(--muted)]">&lsquo;이 상태가 정상&rsquo;인 사진입니다. 일일 점검 사진은 같은 각도로 찍습니다.</p>
           <PhotoStrip fields={{ zone, ref: "1" }} upload={uploadDailyPhotoAction} remove={removeDailyPhotoAction} photos={z.refPhoto ? [z.refPhoto] : []} editable={boss} label="기준" />
@@ -100,7 +100,7 @@ export default async function ZonePage({ params, searchParams }: { params: Promi
             <p className="text-sm text-[var(--muted)]">공장장이 매월 첫 주에 평가합니다.</p>
           )}
         </Card>
-      </div>
+      </Panels>
     </>
   );
 }

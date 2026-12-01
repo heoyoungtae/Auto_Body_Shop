@@ -43,17 +43,11 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
         개선 제안
       </PageTitle>
       {q.notice && <Notice>{q.notice}</Notice>}
-      <div className="grid gap-4 xl:grid-cols-3">
-        <div className="xl:col-span-2">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
+        <div className="min-w-0">
           <Card title="제안 목록(F-08-06)" help={{ kind: "panel", id: "sg.list" }}>
-            <div className="mb-3 flex flex-wrap gap-1.5 text-sm">
-              {TABS.map(([k, label]) => (
-                <Link key={k} href={`/suggestions${lr.qs({ f: k })}`} className={`rounded-full border px-3 py-1 ${f === k ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]" : "border-[var(--line)]"}`}>
-                  {label}
-                </Link>
-              ))}
-            </div>
-          <ListBar r={lr} bare />
+            {/* 상태 탭은 조회줄(ListBar)이 그린다. 따로 두면 같은 탭이 두 줄로 겹친다(공간 정돈 2026-12-01) */}
+            <ListBar r={lr} bare />
             {rows.length ? (
               <ul className="divide-y divide-[var(--line)] text-sm">
                 {rows.map(({ s, proposer }) => (

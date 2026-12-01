@@ -48,7 +48,7 @@ function stickSide(g: HTMLElement) {
       }
     }
   };
-  if (kids.length !== 2 || cols(g) !== 2 || g.closest("[data-no-pack], .report-sheet") || !matchMedia("(min-width: 1024px)").matches) return clear();
+  if (kids.length !== 2 || cols(g) < 2 || g.closest("[data-no-pack], .report-sheet") || !matchMedia("(min-width: 1024px)").matches) return clear();
   const [a, b] = kids.map((k) => k.getBoundingClientRect());
   if (Math.abs(a.top - b.top) > 4) return clear();
   // 이미 붙여 놓았으면 그 칸은 제 높이, 아니면 내용 높이로 잰다
@@ -58,7 +58,10 @@ function stickSide(g: HTMLElement) {
       const r = c.getBoundingClientRect();
       if (r.height) { top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
     }
-    return k.tagName === "SECTION" || bottom < top ? k.scrollHeight : bottom - top;
+    if (bottom < top) return k.scrollHeight;
+    const cs = getComputedStyle(k);
+    // 늘어난(stretch) 높이가 아니라 내용 높이: 안쪽 요소들의 위·아래 + 안 여백
+    return bottom - top + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
   };
   const h = kids.map(inner);
   const short = h[0] < h[1] ? 0 : 1;

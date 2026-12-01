@@ -454,6 +454,7 @@ export function PasswordField({ help, name, label, required, rules, matchName, a
   });
   return (
     <Shell
+      fit
       id={id}
       helpKey={help}
       label={label}

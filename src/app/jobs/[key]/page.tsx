@@ -7,7 +7,7 @@ import { canWriteDocs } from "@/modules/staff/documents";
 import { isJobKey, JD_VERSION, JOBS, jobPosting, permsByArea, skillNames } from "@/modules/staff/job-rules";
 import { LEVELS } from "@/modules/staff/rules";
 import { requireUser } from "../../_lib/session";
-import { Badge, Card, PageTitle } from "../../_ui";
+import { Badge, Card, PageTitle, Panels } from "../../_ui";
 import { CopyButton } from "../../money/bank/copy-button";
 
 const List = ({ items }: { items: string[] }) => (items.length ? <ul className="list-disc space-y-0.5 pl-5">{items.map((x) => <li key={x}>{x}</li>)}</ul> : <span className="text-[var(--muted)]">없음</span>);
@@ -37,7 +37,8 @@ export default async function JobPage({ params }: { params: Promise<{ key: strin
       <PageTitle help="jobs.detail" std="F-11-08" sub={`${JD_VERSION} · 내용을 바꾸려면 문서 개정 요청서(F-Q-05)로 올립니다.`} actions={<Link href="/jobs" className="text-sm text-[var(--accent)]">← 직무기술서</Link>}>
         {j.title} 직무기술서
       </PageTitle>
-      <div className="mt-4 grid gap-4 xl:grid-cols-[3fr_2fr]">
+      {/* 패널은 한 틀에 놓고, 긴 '앱에서 하는 일'은 한 줄을 다 쓰며 묶음을 여러 단으로 흘린다(빈 공간 없애기 2026-12-01) */}
+      <Panels min="30rem" className="mt-4">
         <Card title="직무기술서" help={{ kind: "panel", id: "jobs.body" }}>
           <table className="w-full border-collapse text-sm">
             <tbody>
@@ -50,23 +51,6 @@ export default async function JobPage({ params }: { params: Promise<{ key: strin
             </tbody>
           </table>
         </Card>
-        <div className="space-y-4">
-          <Card title="앱에서 하는 일" help={{ kind: "panel", id: "jobs.perms" }}>
-            <p className="mb-2 text-xs text-[var(--muted)]">권한표(설정 › 권한표)에서 자동으로 만든 목록입니다. <Badge tone="accent">주 담당</Badge>은 이 직무와 대표만 하는 일입니다.</p>
-            {permsByArea(j.role).map(({ area, items }) => (
-              <div key={area} className="mb-2">
-                <h3 className="text-sm font-semibold">{area}</h3>
-                <ul className="mt-0.5 space-y-0.5 text-sm">
-                  {items.map((p) => (
-                    <li key={p.key}>
-                      {p.label} {p.alone && j.role !== "owner" && <Badge tone="accent">주 담당</Badge>}
-                      {p.note && <span className="block text-xs text-[var(--muted)]">{p.note}</span>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </Card>
           <Card title="신입 교육 자료" help={{ kind: "panel", id: "jobs.manuals" }}>
             <p className="text-sm">사내 교재(만들어 둘 목차)</p>
             <List items={j.manuals} />
@@ -88,8 +72,25 @@ export default async function JobPage({ params }: { params: Promise<{ key: strin
               </div>
             </Card>
           )}
-        </div>
-      </div>
+          <Card wide title="앱에서 하는 일" help={{ kind: "panel", id: "jobs.perms" }}>
+            <p className="mb-2 text-xs text-[var(--muted)]">권한표(설정 › 권한표)에서 자동으로 만든 목록입니다. <Badge tone="accent">주 담당</Badge>은 이 직무와 대표만 하는 일입니다.</p>
+            <div className="columns-[17rem] gap-6">
+            {permsByArea(j.role).map(({ area, items }) => (
+              <div key={area} className="mb-2 break-inside-avoid">
+                <h3 className="text-sm font-semibold">{area}</h3>
+                <ul className="mt-0.5 space-y-0.5 text-sm">
+                  {items.map((p) => (
+                    <li key={p.key}>
+                      {p.label} {p.alone && j.role !== "owner" && <Badge tone="accent">주 담당</Badge>}
+                      {p.note && <span className="block text-xs text-[var(--muted)]">{p.note}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            </div>
+          </Card>
+      </Panels>
     </>
   );
 }

@@ -14,7 +14,7 @@ import { requireUser } from "../../../_lib/session";
 import { SubmitButton } from "../../../_submit";
 import {
   Badge,
-  Card,
+  Card, Panels,
   ErrorBox,
   fmtTime,
   Notice,
@@ -97,11 +97,12 @@ export default async function MonthClosePage({
         </p>
       )}
 
+      <Panels min="34rem">
       <Card
         title="매출(정비명세서 발급 기준)"
         help={{ kind: "panel", id: "close.sales" }}
       >
-        <dl className="grid gap-3 text-sm sm:grid-cols-4">
+        <dl className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 text-sm">
           <Row
             k="매출 합계"
             v={won(s.sales.total)}
@@ -117,7 +118,7 @@ export default async function MonthClosePage({
         </dl>
       </Card>
       <Card title="수납" help={{ kind: "panel", id: "close.collected" }}>
-        <dl className="grid gap-3 text-sm sm:grid-cols-4">
+        <dl className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 text-sm">
           <Row k="받은 돈 합계" v={won(s.collected.total)} />
           <Row
             k="카드 · 현금 · 이체"
@@ -141,7 +142,7 @@ export default async function MonthClosePage({
         </dl>
       </Card>
       <Card title="매입·지출" help={{ kind: "panel", id: "close.expenses" }}>
-        <dl className="grid gap-3 text-sm sm:grid-cols-4">
+        <dl className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 text-sm">
           <Row
             k="매입(입고·외주 수용)"
             v={won(s.purchases.total)}
@@ -225,6 +226,7 @@ export default async function MonthClosePage({
             )}
         </ul>
       </Card>
+      </Panels>
 
       {m?.note && <p className="text-sm">올린 사람 메모: {m.note}</p>}
       {(!m || m.status === "returned") && ended && (
