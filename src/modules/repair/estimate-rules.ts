@@ -129,3 +129,23 @@ export function approvalGroups(lines: GroupLine[]): ApprovalGroup[] {
 export function approvalOutcome(approved: number, all: number): "accepted" | "partial" | "declined" {
   return approved === 0 ? "declined" : approved === all ? "accepted" : "partial";
 }
+
+const AUTO_CODE = /^(SHT-|RR-|PNT-|MAT-|OUT-|BLEND$|CAL$)/;
+const lineKey = (l: { damageId: string | null; category: string; laborCode: string | null }) => `${l.damageId}|${l.category}|${l.category === "part" ? "" : (l.laborCode ?? "")}`;
+
+/**
+ * 진단과 견적 줄 비교: 진단에서 지운 부위의 줄과, 수리 방법이 바뀌어 이제 맞지 않는 자동 줄은 빼고, 새로 필요한 자동 줄은 더한다.
+ * 손으로 넣은 줄(진단 줄과 이어지지 않은 줄)과 이미 있는 줄의 단가·공임 고친 값은 그대로 둔다.
+ */
+export function diagnosisDiff(
+  lines: { id: string; damageId: string | null; category: string; laborCode: string | null; name: string }[],
+  want: LineDraft[],
+  damageIds: Set<string>,
+) {
+  const wantKeys = new Set(want.map(lineKey));
+  const remove = lines.filter((l) => l.damageId && (!damageIds.has(l.damageId) || ((l.category === "part" || (l.laborCode && AUTO_CODE.test(l.laborCode))) && !wantKeys.has(lineKey(l)))));
+  const gone = new Set(remove.map((l) => l.id));
+  const have = new Set(lines.filter((l) => !gone.has(l.id)).map(lineKey));
+  const add = want.filter((w) => !have.has(lineKey(w)));
+  return { remove, add };
+}

@@ -937,7 +937,7 @@ export default async function RepairDetail({
                     점검 내용 확인·작업상 이동 동의 · 개인정보 필수 동의{" "}
                     {r.consent.required ? "있음" : "없음"}
                   </p>
-                  {r.status === "checked" && canWrite && (
+                  {(r.status === "checked" || r.status === "estimating") && canWrite && (
                     <form
                       action={reopenAction}
                       className="space-y-2 border-t border-[var(--line)] pt-3"
@@ -949,8 +949,18 @@ export default async function RepairDetail({
                         label="다시 점검하는 이유"
                         required
                       />
+                      {r.status === "estimating" && (
+                        <p className="text-xs text-[var(--muted)]">
+                          견적 단계에서 다시 점검하면 진단도 다시 확인해야 합니다. 다시 확인하면 견적이 진단에 맞춰집니다(보낸 견적은 새 차수).
+                        </p>
+                      )}
                       <SubmitButton variant="secondary">다시 점검</SubmitButton>
                     </form>
+                  )}
+                  {!["intake", "checked", "estimating"].includes(r.status) && (
+                    <p className="text-xs text-[var(--muted)]">
+                      고객이 견적을 승인한 뒤라 입고 점검은 고치지 않습니다(입고 때 차 상태 기록). 손상·수리 방법은 진단에서, 금액은 견적에서 고칩니다.
+                    </p>
                   )}
                 </div>
               ) : (

@@ -95,11 +95,9 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
                   </form>
                 )
               )}
-              {c.result !== "converted" && (
-                <Link href={`/consults/${c.id}/edit`} className={buttonClass("secondary")}>
-                  고치기·결과 바꾸기
-                </Link>
-              )}
+              <Link href={`/consults/${c.id}/edit`} className={buttonClass("secondary")}>
+                {c.result === "converted" ? "상담 내용 고치기" : "고치기·결과 바꾸기"}
+              </Link>
               <Link href={`/consults/new?from=${c.id}`} className={buttonClass("secondary")} title="이 상담의 고객·차량·손상·보험을 불러와 새 상담을 씁니다">
                 이 값으로 새 상담
               </Link>

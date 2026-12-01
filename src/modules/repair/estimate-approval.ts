@@ -19,7 +19,7 @@ import { addDays, seoulDate } from "@/modules/platform/time";
 import { koDateTime } from "@/modules/customer/rules";
 import { draftFromEstimate } from "@/modules/purchase/order";
 import { EstimateError, getEstimate } from "./estimate";
-import { autoWorkOrder } from "./work";
+import { autoWorkOrder, rebaseWorkOrder } from "./work";
 import { APPROVAL_METHOD, approvalGroups, approvalOutcome, totals, type ApprovalMethod } from "./estimate-rules";
 
 type Actor = { id: string; roles: Role[] };
@@ -115,6 +115,7 @@ async function apply(db: Db, id: string, groupKeys: string[], rec: Record_, now:
   if (!rec.approverName.trim()) throw new EstimateError("승인하는 분의 이름을 적어 주세요");
   const yes = new Set(groups.filter((g) => groupKeys.includes(g.key)).flatMap((g) => g.lineIds));
   const outcome = approvalOutcome(groups.filter((g) => groupKeys.includes(g.key)).length, groups.length);
+  let changeOrder = false;
   await db.transaction(async (tx) => {
     const ids = e.lines.map((l) => l.id);
     if (ids.length) {
@@ -125,8 +126,18 @@ async function apply(db: Db, id: string, groupKeys: string[], rec: Record_, now:
       .update(estimate)
       .set({ status: outcome, approvedAt: now, approvalMethod: rec.method, approverName: rec.approverName.trim(), approvalRef: rec.ref, approvalSignature: rec.signature, approvalRecordedBy: rec.recordedBy, updatedAt: now })
       .where(eq(estimate.id, id));
-    if (outcome !== "declined") await tx.update(repairOrder).set({ status: "working", updatedAt: now }).where(and(eq(repairOrder.id, e.repairOrderId), eq(repairOrder.status, "estimating")));
+    // 변경 견적(승인한 견적을 고친 새 차수, 대표 요청 2026-12-01): 승인하면 앞 승인 견적은 폐기(새 차수로 바뀜),
+    // 거절하면 앞 승인대로 작업을 이어 간다
+    const older = await tx
+      .select({ id: estimate.id })
+      .from(estimate)
+      .where(and(eq(estimate.repairOrderId, e.repairOrderId), ne(estimate.id, id), inArray(estimate.status, ["accepted", "partial"])));
+    if (outcome !== "declined" && older.length) await tx.update(estimate).set({ status: "void", updatedAt: now }).where(inArray(estimate.id, older.map((o) => o.id)));
+    if (outcome !== "declined" || older.length) await tx.update(repairOrder).set({ status: "working", updatedAt: now }).where(and(eq(repairOrder.id, e.repairOrderId), eq(repairOrder.status, "estimating")));
+    changeOrder = older.length > 0;
   });
+  // 작업 지시서가 앞 승인 견적으로 나가 있으면 새 차수에 잇는다(진행한 공정은 그대로, 새로 승인한 항목은 공정 추가)
+  if (changeOrder && outcome !== "declined") await rebaseWorkOrder(db, e.repairOrderId, id, rec.recordedBy, now);
   const ok = totals(e.lines.map((l) => ({ ...l, approved: yes.has(l.id) })), true).total;
   await writeAudit(db, { actorId: rec.recordedBy, action: `estimate.${outcome}`, entityType: "estimate", entityId: e.docNo, after: { method: rec.method, by: rec.approverName.trim(), ref: rec.ref, approvedTotal: ok, groups: `${groups.filter((g) => groupKeys.includes(g.key)).length}/${groups.length}` } });
   const msg = outcome === "declined" ? `견적 승인 안 함: ${e.docNo}(${e.ro.docNo}) — 고객에게 사유를 묻고 차량 반출을 안내하세요` : `견적 ${outcome === "accepted" ? "승인" : "일부 승인"}: ${e.docNo}(${e.ro.docNo}) ${won(ok)} — 작업을 준비하세요`;
