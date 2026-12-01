@@ -37,7 +37,8 @@ import {
   type PhotoSlot,
 } from "./rules";
 import { bodyOf, cleanCells, isView, shapeOf, viewsOf } from "./body-map";
-import { checkedLines, needsTechbayCheck } from "@/modules/partner/techbay-check";
+import { checkedLines, needsTechbayCheck, settleTechbayLine, techbayGaps } from "@/modules/partner/techbay-check";
+import type { LineItem, OurMethod } from "@/modules/partner/techbay-items";
 
 export class RepairError extends UserError {}
 /** 입고 전에 테크베이 작업 내용 확인 화면으로 보낸다 */
@@ -402,6 +403,64 @@ async function insertMarkedLines(db: Db, actorId: string, r: { id: string; consu
   return parts.length;
 }
 
+type CarRow = { options: string[] | null; bodyType: string | null; model: string | null } | undefined;
+/** 테크베이 요청 한 줄 → 진단 줄(부위마다). 요청 방법(판금+도장·도장만·교환)을 그대로 쓰고 기준표 제안과 다르면 사유를 남긴다 */
+async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no: number; text: string; items: LineItem[]; method: OurMethod | null }, v: CarRow, marked: Map<string, { view: string; cells: number[] }>, seq: number) {
+  for (const it of l.items) {
+    const k = it.kind === "W" ? "S" : it.kind;
+    const s = suggestMethod({ kind: k, paintLayer: "none", crease: false, broken: false, structural: false, sizeCm: null });
+    const method = l.method ?? s.method;
+    // 입고 도면에서 그 부위를 옮겨 찍었으면 그 자리, 아니면 대표 면 가운데
+    const at = marked.get(it.part) ?? { view: viewsOf(it.part, bodyOf(v))[0] ?? null, cells: [4] };
+    await db.insert(roDamage).values({
+      repairOrderId: roId,
+      seq: ++seq,
+      part: it.part,
+      view: at.view,
+      cells: at.view ? at.cells : [],
+      kind: k,
+      method,
+      suggested: s.method,
+      methodReason: method !== s.method ? "업체(테크베이) 요청 방법" : null,
+      calibrate: !!needsCalibration(it.part, v?.options ?? []),
+      note: `테크베이 요청 ${l.no}번: ${l.text} — 실제 손상을 보고 크기·도장 손상을 고치세요`,
+      createdBy: actorId,
+    });
+  }
+  return seq;
+}
+
+/** 진단에 들어가지 않은 테크베이 판금·도장·교환 요청 줄(기타 요구로 두었거나 부위를 못 알아본 줄) */
+export async function techbayGapsOf(db: Db, roId: string) {
+  const r = await roRow(db, roId);
+  const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
+  return techbayGaps(db, r.consultationId, bodyOf(v));
+}
+
+/**
+ * 빠진 요청 줄 정리(진단 단계): add = 다시 풀어 진단 줄로 넣기, keep = 기타 요구 맞음(또는 직접 넣음)으로 닫기.
+ * 이미 입고된 건도 이것으로 고친다(대표 질문 2026-12-01, RO-2612-0005)
+ */
+export async function settleTechbayGap(db: Db, actor: { id: string; roles: Role[] }, roId: string, no: number, mode: "add" | "keep") {
+  if (!actor.roles.some((x) => DIAG_ROLES.includes(x))) throw new RepairError("손상 진단은 기술자·공장장·대표가 합니다");
+  const r = await roRow(db, roId);
+  mustDiagnose(r);
+  const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
+  const g = (await techbayGaps(db, r.consultationId, bodyOf(v))).find((x) => x.no === no);
+  if (!g) throw new RepairError(`테크베이 요청 ${no}번 줄은 이미 정리했습니다`);
+  if (mode === "keep") {
+    await settleTechbayLine(db, r.consultationId, no, { kept: true }, bodyOf(v));
+    await writeAudit(db, { actorId: actor.id, action: "repair.techbay_keep", entityType: "repair_order", entityId: r.docNo, after: { no, text: g.text } });
+    return 0;
+  }
+  if (!g.items.length || g.why) throw new RepairError(`테크베이 요청 ${no}번 줄은 부위를 다 알아보지 못했습니다(${g.why}). 아래 '+ 손상 부위 넣기'로 직접 넣은 뒤 '직접 넣음·기타 요구 맞음'을 누르세요`);
+  const [{ n }] = await db.select({ n: sql<number>`coalesce(max(${roDamage.seq}), 0)::int` }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
+  const seq = await insertTechbayLine(db, actor.id, roId, g, v, markedParts(r.marks), n);
+  await settleTechbayLine(db, r.consultationId, no, { items: g.items, method: g.method }, bodyOf(v));
+  await writeAudit(db, { actorId: actor.id, action: "repair.techbay_add", entityType: "repair_order", entityId: r.docNo, after: { no, parts: g.items.map((i) => i.part), method: g.method } });
+  return seq - n;
+}
+
 /** 입고 도면의 수리 대상(O) 표시를 진단 줄로 옮긴다(다시 적지 않게). 이미 줄이 있으면 하지 않는다 */
 export async function seedDiagnosis(db: Db, actorId: string, id: string) {
   const r = await roRow(db, id);
@@ -415,29 +474,11 @@ export async function seedDiagnosis(db: Db, actorId: string, id: string) {
   const done = new Set<string>();
   if (tb?.length) {
     const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
-    for (const l of tb)
-      for (const it of l.skip ? [] : l.items) {
-        const k = it.kind === "W" ? "S" : it.kind;
-        const s = suggestMethod({ kind: k, paintLayer: "none", crease: false, broken: false, structural: false, sizeCm: null });
-        const method = l.method ?? s.method;
-        done.add(it.part);
-        // 입고 도면에서 그 부위를 옮겨 찍었으면 그 자리, 아니면 대표 면 가운데
-        const at = marked.get(it.part) ?? { view: viewsOf(it.part, bodyOf(v))[0] ?? null, cells: [4] };
-        await db.insert(roDamage).values({
-          repairOrderId: id,
-          seq: ++seq,
-          part: it.part,
-          view: at.view,
-          cells: at.view ? at.cells : [],
-          kind: k,
-          method,
-          suggested: s.method,
-          methodReason: method !== s.method ? "업체(테크베이) 요청 방법" : null,
-          calibrate: !!needsCalibration(it.part, v?.options ?? []),
-          note: `테크베이 요청 ${l.no}번: ${l.text} — 실제 손상을 보고 크기·도장 손상을 고치세요`,
-          createdBy: actorId,
-        });
-      }
+    for (const l of tb) {
+      if (l.skip) continue;
+      l.items.forEach((it) => done.add(it.part));
+      seq = await insertTechbayLine(db, actorId, id, l, v, marked, seq);
+    }
   }
   // 같은 부위에 찍은 O 표시들은 한 줄로 묶고, 처음 찍은 면의 칸들을 위치로 옮긴다
   return seq + (await insertMarkedLines(db, actorId, r, [...marked].filter(([p]) => !done.has(p)), seq));
@@ -550,6 +591,8 @@ export async function confirmDiagnosis(db: Db, actor: { id: string; roles: Role[
   mustDiagnose(r);
   const lines = await listDamage(db, roId);
   const issues = diagnosisIssues(lines);
+  // 테크베이 판금·도장 요청 줄이 진단에 빠져 있으면 확인하지 않는다(빠뜨리지 않게, 대표 2026-12-01)
+  for (const g of await techbayGapsOf(db, roId)) issues.push({ field: "lines", msg: `테크베이 요청 ${g.no}번(${g.text})이 진단에 없습니다. 진단 위 '확인 필요' 칸에서 넣거나 기타 요구로 닫으세요` });
   if (issues.length) throw new RepairError(issues.map((i) => i.msg).join(" / "));
   await db.update(repairOrder).set({ status: "estimating", diagConfirmedBy: actor.id, diagConfirmedAt: now, diagNote: clean(note), updatedAt: now }).where(eq(repairOrder.id, roId));
   await writeAudit(db, { actorId: actor.id, action: "repair.diagnosis_confirm", entityType: "repair_order", entityId: r.docNo, after: { lines: lines.map((l) => `${partLabel(l.part)}:${l.method}`) } });

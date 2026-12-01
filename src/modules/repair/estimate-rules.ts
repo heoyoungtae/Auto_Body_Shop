@@ -68,6 +68,9 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
     if (d.method === "partial") {
       push(labor(d, "sheet", `SHT-${g}`, `${name} 판금`));
       if (!NO_PAINT.has(g)) push(paint(d));
+    } else if (d.method === "paint") {
+      // 도장만(판금 없음, 대표 2026-12-01): 판금 공임을 붙이지 않는다
+      if (!NO_PAINT.has(g)) push(paint(d));
     } else if (d.method === "replace") {
       push(labor(d, "detach", `RR-${g}`, `${name} 탈부착(교환)`));
       out.push({ ...base, damageId: d.id, category: "part", laborCode: null, name: `${GROUP_LABEL[g]} 부품(${name})`, partCode: partCodeFromPref(partsPref) });

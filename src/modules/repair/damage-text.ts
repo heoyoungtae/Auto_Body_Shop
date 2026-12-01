@@ -41,7 +41,8 @@ const WORDS: [string, string][] = [
   ["사이드미러|백미러|아웃사이드미러|미러", "mirror"],
   ["사이드실|사이드스커트|로커패널|락커패널|로커|락커", "sill"],
   ["쿼터패널|쿼터", "quarter"],
-  ["펜더|휀더|휀다|펜다", "fender"],
+  // 휠하우스·휠아치(몰딩)는 바퀴가 아니라 펜더 쪽(뒤면 쿼터)
+  ["펜더|휀더|휀다|펜다|훼다|휠하우스|휠아치", "fender"],
   ["앞문|뒷문|뒤문|도어|(?<=석)문", "door"],
   ["범퍼", "bumper"],
   ["후드|본넷|보닛|본네트|bonnet|hood", "hood"],
@@ -51,10 +52,12 @@ const WORDS: [string, string][] = [
 ];
 const ALL = new RegExp(WORDS.map(([w]) => `(${w})`).join("|"), "g");
 
+const ABBR = (c: string) => new RegExp(`(^|[^가-힣])${c}(?=$|앞|뒤|뒷|측|쪽|휀|펜|훼|도어|문|사이드|미러|쿼터|헤드|테일|리어|프론트|프런트|범퍼|휠|바퀴|스텝|실|[^가-힣])`);
 export function sideOf(s: string): Side {
   if (/양쪽|양측|좌우|양옆|양면/.test(s)) return "both";
-  const l = /좌측|좌|왼쪽|왼|운전석|lh/.test(s);
-  const r = /우측|우(?!레탄)|오른쪽|오른|조수석|동승석|rh/.test(s);
+  // '운'·'조'는 운전석·조수석 줄임말(테크베이 "조 앞 휀다", 대표 질문 2026-12-01). 낱말 첫머리에서 앞·뒤·측·부위 이름이 이어질 때만
+  const l = /좌측|좌|왼쪽|왼|운전석|lh/.test(s) || ABBR("운").test(s);
+  const r = /우측|우(?!레탄)|오른쪽|오른|조수석|동승석|rh/.test(s) || ABBR("조").test(s);
   return l && r ? "both" : l ? "l" : r ? "r" : null;
 }
 function frOf(s: string): FR {

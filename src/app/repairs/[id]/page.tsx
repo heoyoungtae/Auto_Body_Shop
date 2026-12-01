@@ -6,7 +6,9 @@ import {
   VEHICLE_OPTIONS,
   type VehicleOption,
 } from "@/modules/customer/generations";
-import { getRepair } from "@/modules/repair/service";
+import { getRepair, techbayGapsOf } from "@/modules/repair/service";
+import { REQ_METHOD_LABEL } from "@/modules/partner/techbay-items";
+import { ZONE_KIND_LABEL } from "@/modules/repair/damage-text";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import {
   BODY_NOTES,
@@ -16,7 +18,7 @@ import {
 } from "@/modules/repair/rules";
 import { loadPolicy } from "@/modules/platform/policy";
 import { loadSubParts } from "@/modules/repair/sub-parts";
-import { carOf } from "@/modules/repair/body-map";
+import { carOf, partLabel } from "@/modules/repair/body-map";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import {
@@ -38,7 +40,7 @@ import {
   fmtTime,
 } from "../../_ui";
 import { ShowWhen } from "../../consults/show-when";
-import { intakeAction, reopenAction } from "../actions";
+import { intakeAction, reopenAction, techbayGapAction } from "../actions";
 import { BodyDiagram } from "../body-diagram";
 import { Diagnosis } from "../diagnosis";
 import { listEstimates } from "@/modules/repair/estimate";
@@ -120,6 +122,8 @@ export default async function RepairDetail({
   const [policy, subExtras, prog] = await Promise.all([loadPolicy(db, seoulDate()), loadSubParts(db), wos.length ? roProgress(db, id, r.damages.map((d) => d.id)) : null]);
   // 업체 주문 앱(테크베이 등)으로 들어온 주문: 그쪽 앱에 등록할 진행 상태
   const portal = await portalOrderView(db, { consultationId: r.consultationId });
+  // 테크베이 판금·도장 요청 중 진단에 빠진 줄(대표 질문 2026-12-01 "요구 3건인데 진단 1건")
+  const tbGaps = portal && r.status !== "intake" ? await techbayGapsOf(db, r.id) : [];
   const canWrite = can(user, "repair.write");
   // 내 차 수첩(고객용)에서 보일 사진
   const custPhotos = await photoChoices(db, r.id);
@@ -833,7 +837,44 @@ export default async function RepairDetail({
               </div>
             )}
             {show("diag") && r.status !== "intake" && (
-              <div id="diag" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
+              <div id="diag" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40 space-y-4">
+              {tbGaps.length > 0 && (
+                <Card title={`테크베이 요청 확인 필요 ${tbGaps.length}줄`} help={{ kind: "panel", id: "tb.gaps" }}>
+                  <p className="mb-2 text-sm text-[var(--muted)]">판금·도색 요청인데 진단 줄이 없습니다. 넣거나, 정말 기타 요구면 닫으세요. 이 칸이 비어야 진단 확인이 됩니다.</p>
+                  <ul className="divide-y divide-[var(--line)] text-sm">
+                    {tbGaps.map((g) => (
+                      <li key={g.no} className="flex flex-wrap items-center gap-2 py-2">
+                        <span className="min-w-0 flex-1">
+                          <b>{g.no}번</b> {g.text}
+                          <span className="block text-xs text-[var(--muted)]">
+                            {g.items.length ? `읽은 것: ${g.items.map((it) => `${partLabel(it.part)} ${ZONE_KIND_LABEL[it.kind]}`).join(", ")}${g.method ? ` (${REQ_METHOD_LABEL[g.method]})` : ""}` : ""}
+                            {g.why && <span className="text-[var(--warn)]"> {g.why}</span>}
+                          </span>
+                        </span>
+                        {r.status === "checked" && canDiagnose ? (
+                          <span className="flex gap-2">
+                            {g.items.length > 0 && !g.why && (
+                              <form action={techbayGapAction}>
+                                <input type="hidden" name="id" value={r.id} />
+                                <input type="hidden" name="no" value={g.no} />
+                                <SubmitButton>진단 줄로 넣기</SubmitButton>
+                              </form>
+                            )}
+                            <form action={techbayGapAction}>
+                              <input type="hidden" name="id" value={r.id} />
+                              <input type="hidden" name="no" value={g.no} />
+                              <input type="hidden" name="mode" value="keep" />
+                              <SubmitButton variant="secondary">직접 넣음·기타 요구 맞음</SubmitButton>
+                            </form>
+                          </span>
+                        ) : (
+                          <span className="text-xs text-[var(--muted)]">{r.status === "checked" ? "기술자·공장장이 넣습니다" : "공장장이 '진단 다시 열기'를 누르면 넣을 수 있습니다"}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
               <Diagnosis
                 fresh={await freshForMany(db, "repair.damage", r.damages.map((d) => d.id))}
                 roId={r.id}

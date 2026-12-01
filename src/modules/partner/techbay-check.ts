@@ -15,6 +15,10 @@ import {
   checkCount,
   checkText,
   cleanWords,
+  isWorkRequest,
+  type LineItem,
+  type OurMethod,
+  parseLine,
   KIND_CONSULT,
   type LineDecision,
   parseOrderItems,
@@ -119,4 +123,42 @@ export async function checkedLines(db: Db, consultationId: string): Promise<Chec
   const o = await orderOf(db, consultationId);
   const lines = (o?.checked as { lines?: CheckedLine[] } | null)?.lines;
   return Array.isArray(lines) ? lines : null;
+}
+
+// ── 입고 뒤: 기타 요구로 둔 판금·도장 요청 줄(대표 질문 2026-12-01 "요구가 3건인데 진단은 1건") ──
+/** 진단에 들어가지 않은 판금·도장·교환 요청 줄. 지금 규칙·낱말 사전으로 다시 풀어 본다(why 가 비어야 바로 넣을 수 있다) */
+export type TechbayGap = { no: number; type: string; text: string; items: LineItem[]; method: OurMethod | null; why: string | null };
+
+export async function techbayGaps(db: Db, consultationId: string, body?: CarLook["body"]): Promise<TechbayGap[]> {
+  const o = await orderOf(db, consultationId);
+  const lines = (o?.checked as { lines?: CheckedLine[] } | null)?.lines;
+  if (!Array.isArray(lines)) return [];
+  const words = await loadWords(db);
+  const out: TechbayGap[] = [];
+  for (const l of lines) {
+    if (l.kept || (!l.skip && l.items.length)) continue;
+    if (!isWorkRequest(l.read || l.text)) continue;
+    // 직원이 고쳐 적은 글이 있으면 그것, 못 알아보면 원문으로도 풀어 본다
+    let p = parseLine(l.no, l.type, l.text, { read: l.read, words, body });
+    if (!p.items.length && l.read !== l.text) p = parseLine(l.no, l.type, l.text, { words, body });
+    const m = p.method === "partial" || p.method === "paint" || p.method === "replace" ? p.method : null;
+    out.push({ no: l.no, type: l.type, text: l.text, items: p.items, method: m, why: !p.items.length ? (p.issues[0] ?? "부위 이름을 찾지 못했습니다") : p.issues[0] ?? null });
+  }
+  return out;
+}
+
+/** 줄 하나를 정리했다고 남긴다: 진단 줄로 넣었으면 그 부위로, 아니면 kept. 상담 손상 부위 글·그림도 맞춘다 */
+export async function settleTechbayLine(db: Db, consultationId: string, no: number, patch: { items: LineItem[]; method: OurMethod | null } | { kept: true }, body?: CarLook["body"], now = new Date()) {
+  const o = await orderOf(db, consultationId);
+  const ck = o?.checked as { at: string; by: string; lines: CheckedLine[] } | null;
+  if (!o || !ck?.lines) throw new TechbayCheckError("테크베이 확인 기록이 없습니다");
+  const lines = ck.lines.map((l) => (l.no !== no ? l : "kept" in patch ? { ...l, kept: true } : { ...l, skip: false, items: patch.items, method: patch.method, addedAt: now.toISOString() }));
+  await db.update(portalOrder).set({ checked: { ...ck, lines } }).where(eq(portalOrder.id, o.id));
+  if ("kept" in patch) return;
+  const [c] = await db.select().from(consultation).where(eq(consultation.id, consultationId));
+  if (!c) return;
+  const zones = zonesOfCheck(lines, body);
+  const types = [...new Set([...c.damageTypes, ...zones.map((z) => KIND_CONSULT[z.kind])])];
+  const methods = [...new Set([...c.methods, ...(patch.method ? [REQ_METHOD_CONSULT[patch.method]] : [])])];
+  await db.update(consultation).set({ damageZones: zones, damageParts: checkText(lines) || c.damageParts, damageTypes: types, methods, updatedAt: now }).where(eq(consultation.id, consultationId));
 }
