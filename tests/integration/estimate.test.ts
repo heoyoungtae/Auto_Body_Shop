@@ -54,12 +54,10 @@ describe("견적(STD-03)", () => {
       ["detach", "RR-bumper"],
       ["part", null],
       ["paint", "PNT-bumper"],
-      ["paint", "BLEND"],
       ["paint", "MAT-bumper"],
-      ["paint", "MAT-blend"],
       ["etc", "CAL"],
     ]); // 수리 안 함(none)은 줄이 없다
-    expect(lines[4].laborWon).toBe(108_000); // 재료비 90,000 × 펄 120%
+    expect(lines[3].laborWon).toBe(108_000); // 재료비 90,000 × 펄 120%
     // 세부 부위를 적으면 줄 이름에 붙고, 램프는 도장하지 않는다
     const sub = buildLines([{ id: "s", part: "f_bumper", subPart: "하단 스포일러(립)", sizeCm: 10, method: "partial", calibrate: false }], t, "solid", "general");
     expect(sub[0].name).toBe("앞범퍼(하단 스포일러(립)) 판금");

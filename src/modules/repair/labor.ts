@@ -53,6 +53,7 @@ const hours = (code: string, section: string, name: string, min: number, hint?: 
 const price = (code: string, section: string, name: string, won: number, hint?: string): LaborDef => ({ code, section, name, kind: "price", value: won, hint });
 const pct = (code: string, section: string, name: string, p: number, hint?: string): LaborDef => ({ code, section, name, kind: "pct", value: p, hint });
 
+// 블렌딩(옆 판 흐리게 칠하기)은 하지 않는다(대표 2026-12-01): 기준표·견적 자동 줄에서 뺐다
 const BASE: LaborDef[] = [
   price("RATE", "기본", "시간당 공임", 38_000, "표준 시간 × 이 단가가 공임입니다. 보험 수리는 보험사 계약 단가를 따릅니다"),
   // 도장: 패널당 단가 × 도장 등급 계수(STD-03 4절)
@@ -64,7 +65,6 @@ const BASE: LaborDef[] = [
   price("PNT-fender", "도장(패널당, 솔리드 기준)", "앞펜더", 180_000),
   price("PNT-quarter", "도장(패널당, 솔리드 기준)", "뒤펜더(쿼터)", 230_000),
   price("PNT-mirror", "도장(패널당, 솔리드 기준)", "사이드미러 커버", 80_000),
-  price("BLEND", "도장(패널당, 솔리드 기준)", "블렌딩(인접 패널, 1판)", 110_000, "색 차이를 없애려 옆 패널을 흐리게 칠하는 것. 도장 판마다 1판을 기본으로 붙입니다"),
   // 도장 재료비: 도료·클리어·프라이머·퍼티·사포·마스킹 등 소모품. 보험 견적은 공임과 따로 적는다. 등급 계수를 곱한다
   price("MAT-bumper", "도장 재료비(패널당, 솔리드 기준)", "범퍼", 90_000, "도료·부자재 등 소모품. 도장 등급 계수를 곱합니다"),
   price("MAT-hood", "도장 재료비(패널당, 솔리드 기준)", "후드", 110_000),
@@ -74,7 +74,6 @@ const BASE: LaborDef[] = [
   price("MAT-fender", "도장 재료비(패널당, 솔리드 기준)", "앞펜더", 70_000),
   price("MAT-quarter", "도장 재료비(패널당, 솔리드 기준)", "뒤펜더(쿼터)", 90_000),
   price("MAT-mirror", "도장 재료비(패널당, 솔리드 기준)", "사이드미러 커버", 30_000),
-  price("MAT-blend", "도장 재료비(패널당, 솔리드 기준)", "블렌딩(1판)", 40_000),
   // 도면에 없는 부위(견적에서 골라 넣음)
   price("PNT-sill", "도장(기타 부위)", "사이드실(로커패널, 한쪽)", 180_000),
   price("PNT-pillar", "도장(기타 부위)", "필러(A·B·C, 1개)", 120_000),
@@ -86,7 +85,7 @@ const BASE: LaborDef[] = [
   pct("COEF-pearl", "도장 등급 계수", "펄", 120),
   pct("COEF-tricoat", "도장 등급 계수", "3코트", 140),
   // 작은 수리
-  price("SPOT", "작은 수리", "부분(스팟) 도장(1곳)", 90_000, "패널 일부만 칠하는 작은 도장. 경계는 블렌딩"),
+  price("SPOT", "작은 수리", "부분(스팟) 도장(1곳)", 90_000, "패널 일부만 칠하는 작은 도장"),
   price("TOUCH", "작은 수리", "붓펜 터치업(1곳)", 20_000, "돌빵·작은 찍힘"),
   // 판금(부분 판금, 패널당)
   hours("SHT-bumper", "판금(부분, 패널당)", "범퍼(플라스틱 복원)", 90),
@@ -133,7 +132,7 @@ const BASE: LaborDef[] = [
 /** 견적 줄로 고를 때의 구분(코드 앞머리로) */
 export function catOf(code: string, kind: LaborKind): LaborCat | undefined {
   if (kind === "pct" || code === "RATE") return undefined;
-  if (/^(PNT-|MAT-|BLEND|SPOT|TOUCH)/.test(code)) return "paint";
+  if (/^(PNT-|MAT-|SPOT|TOUCH)/.test(code)) return "paint";
   if (code.startsWith("SHT-")) return "sheet";
   if (/^(RR-|RI-)/.test(code)) return "detach";
   if (code.startsWith("OUT-")) return "outsource";
@@ -144,7 +143,7 @@ export const LABOR_DEFAULTS: LaborDef[] = BASE.map((d) => ({ ...d, cat: catOf(d.
 /** 숨길 수 없는 항목: 모든 견적 계산의 바탕 */
 export const LABOR_LOCKED = new Set(["RATE", "COEF-solid", "COEF-metallic", "COEF-pearl", "COEF-tricoat"]);
 /** 도장 등급 계수를 곱하는 항목 */
-export const usesGradeCoef = (code: string) => /^(PNT-|MAT-|BLEND)/.test(code);
+export const usesGradeCoef = (code: string) => /^(PNT-|MAT-)/.test(code);
 
 
 export const LABOR_CODES = LABOR_DEFAULTS.map((d) => d.code);

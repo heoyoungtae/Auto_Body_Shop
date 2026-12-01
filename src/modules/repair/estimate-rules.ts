@@ -55,11 +55,9 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
     if (won == null) return [];
     const out: LineDraft[] = [
       { ...base, damageId: d.id, category: "paint", laborCode: `PNT-${g}`, name: `${partName(d.part, d.subPart)} 도장`, laborWon: won },
-      { ...base, damageId: d.id, category: "paint", laborCode: "BLEND", name: `${partName(d.part, d.subPart)} 인접 패널 블렌딩`, laborWon: gradeWon(t.BLEND, grade, t) },
     ];
     // 도장 재료비(도료·부자재)는 공임과 따로 적는다(보험 견적 관행)
     if (t[`MAT-${g}`] != null) out.push({ ...base, damageId: d.id, category: "paint", laborCode: `MAT-${g}`, name: `${partName(d.part, d.subPart)} 도장 재료비`, laborWon: gradeWon(t[`MAT-${g}`], grade, t) });
-    if (t["MAT-blend"] != null) out.push({ ...base, damageId: d.id, category: "paint", laborCode: "MAT-blend", name: `${partName(d.part, d.subPart)} 블렌딩 재료비`, laborWon: gradeWon(t["MAT-blend"], grade, t) });
     return out;
   };
   for (const d of damages) {

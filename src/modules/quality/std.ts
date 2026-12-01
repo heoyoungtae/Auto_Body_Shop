@@ -118,7 +118,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "o:0.3": ["73c2bc20"],
   "o:0.5": ["959d7ff0"],
   "o:2.2": ["fb23a5c0", "2fc34ebf"],
-  "o:4.2": ["93b49b1c"],
+  "o:4.2": ["93b49b1c", "a538752d"],
   "o:6.1": ["83c90784"],
   "o:8.7": ["79cfd28d"],
   "o:8.8": ["9a987d08"],
@@ -126,11 +126,11 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-00:2": ["23f8cf4c"],
   "p:STD-Q:2": ["a6ad0636"],
   "p:STD-01:4": ["36087479", "8a6b9d9b"],
-  "p:STD-02:5": ["d9f25568", "a61ba0af"],
-  "p:STD-03:4": ["fb8860fd", "effcf91d"],
+  "p:STD-02:5": ["d9f25568", "a61ba0af", "1fd534b3"],
+  "p:STD-03:4": ["fb8860fd", "effcf91d", "ee072b1a"],
   "p:STD-04:2": ["c7b717fb"],
   "p:STD-04:5": ["91555ae"],
-  "p:STD-04:6": ["165a6e1"],
+  "p:STD-04:6": ["165a6e1", "122be2f4"],
   "p:STD-05:4": ["fdff88f6"],
   "p:STD-05:5": ["2313db16", "14757cc9", "e5521fe0"],
   "p:STD-06:4": ["fc7376e1"],
@@ -140,7 +140,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-11:6": ["b9649166"],
   "p:STD-13:9": ["d85e0ef1"],
   "f:F-Q-12": ["316521cc"],
-  "f:F-03-01": ["a8e853c0"],
+  "f:F-03-01": ["a8e853c0", "534f547"],
   "f:F-03-02": ["5fc88fb8"],
   "f:F-04-01": ["fe1e92ec", "39583c93"],
   "f:F-05-01": ["c5c3a3c8", "c5cbf2fb"],
@@ -171,6 +171,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-11:7": ["e4cb267d", "92121c07"],
   // 입고 점검: 연료량 뺌·입고 사진 선택·주행거리 불러오기·물품 없음·커버·열쇠 1개 처음 값(대표 2026-12-01)
   // o:2.1, p:STD-02:4, f:F-02-01, a:D 는 위 배열 끝에 이번 예전 표시값을 더했다
+  // 도장 블렌딩 빼기(대표 2026-12-01): o:4.2, p:STD-02:5, p:STD-03:4, p:STD-04:6, f:F-03-01 은 위 배열 끝에 예전 표시값을 더했다
 };
 
 /** 초안에서 바뀐 절 제목: 예전 제목 그대로일 때만 std-seed.json 새 제목으로 바꾼다 */

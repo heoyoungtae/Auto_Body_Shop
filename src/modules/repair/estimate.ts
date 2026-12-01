@@ -93,7 +93,7 @@ export async function saveEstimateHeader(db: Db, actor: Actor, id: string, input
   if (input.paintGrade !== e.paintGrade) {
     const t = await loadLabor(db, seoulDate(now));
     const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, id));
-    // 도장 공임·블렌딩·재료비처럼 등급 계수를 곱하는 줄은 기준표 값 × 새 계수로 다시 계산한다
+    // 도장 공임·재료비처럼 등급 계수를 곱하는 줄은 기준표 값 × 새 계수로 다시 계산한다
     for (const l of lines) {
       if (l.laborCode && usesGradeCoef(l.laborCode) && t[l.laborCode] != null) await db.update(estimateLine).set({ laborWon: gradeWon(t[l.laborCode], input.paintGrade, t) }).where(eq(estimateLine.id, l.id));
     }

@@ -154,7 +154,7 @@ export type PaintLayer = keyof typeof PAINT_LAYERS;
 export const isPaintLayer = (s: string): s is PaintLayer => s in PAINT_LAYERS;
 
 /** 수리 방법. 덴트(PDR)·광택은 하지 않는다(대표 2026-11-22). none = 고치지 않고 안내만(광택 업체 등) */
-export const METHODS = { partial: "부분 판금+도장(블렌딩)", replace: "교환+도장", outsource: "외주 진단 후 결정", none: "수리 안 함(다른 업체 안내)" } as const;
+export const METHODS = { partial: "부분 판금+도장", replace: "교환+도장", outsource: "외주 진단 후 결정", none: "수리 안 함(다른 업체 안내)" } as const;
 /** 차 그림에서 수리 방법을 나타내는 색(밝은·어두운 화면 모두 읽히는 중간 밝기) */
 export const METHOD_COLORS: Record<keyof typeof METHODS, string> = { partial: "#e08a1e", replace: "#d4433b", outsource: "#7a52c7", none: "#8a8f98" };
 /** 손상 정도(경 1·중 2·심 3): 따로 묻지 않고 크기·깊이·도장 손상·꺾임·파손으로 정한다 */
@@ -181,10 +181,10 @@ export function suggestMethod(f: DamageFacts): { method: Method; why: string } {
   if (f.structural) return { method: "outsource", why: "보강재·프레임 손상 의심이나 간격 틀어짐은 외주 진단(STD-07) 후 결정합니다" };
   if (f.broken) return { method: "replace", why: "찢어짐·플라스틱 파손은 교환+도장이 우선입니다" };
   if (f.sizeCm != null && f.sizeCm >= 40 && f.kind === "D") return { method: "replace", why: "넓은 변형(40cm 이상)은 복원보다 교환이 나은지 먼저 봅니다" };
-  if (f.kind === "S" && (f.paintLayer === "clear" || f.paintLayer === "none")) return { method: "partial", why: "클리어층만 긁혔어도 광택은 하지 않으므로 부분 도장(블렌딩)입니다. 손님이 원하지 않으면 '수리 안 함'을 고르고 광택 업체를 안내합니다" };
+  if (f.kind === "S" && (f.paintLayer === "clear" || f.paintLayer === "none")) return { method: "partial", why: "클리어층만 긁혔어도 광택은 하지 않으므로 부분 도장입니다. 손님이 원하지 않으면 '수리 안 함'을 고르고 광택 업체를 안내합니다" };
   if (f.kind === "D" && f.paintLayer === "none" && !f.crease) return { method: "partial", why: "도장이 멀쩡한 찌그러짐도 덴트는 하지 않으므로 부분 판금+도장입니다. 손님이 원하지 않으면 '수리 안 함'을 고르고 덴트 업체를 안내합니다" };
   if (f.kind === "W") return { method: "partial", why: "휠 긁힘은 휠 수리(외주 포함)로 처리합니다. 부분 수리로 두고 메모에 적습니다" };
-  return { method: "partial", why: "베이스·프라이머까지 손상되었거나 꺾임이 있는 작은 찌그러짐은 부분 판금+도장(블렌딩)입니다" };
+  return { method: "partial", why: "베이스·프라이머까지 손상되었거나 꺾임이 있는 작은 찌그러짐은 부분 판금+도장입니다" };
 }
 
 /** 센서·카메라·레이더가 있는 부위: 수리 뒤 보정 필요(STD-02 5절). 차량 수리 사양(veh.options)으로 판단 */

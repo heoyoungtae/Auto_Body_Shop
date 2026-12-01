@@ -1,5 +1,5 @@
 {
-  "id": "13a068ac-5e5f-4969-a3c6-185a0669214c",
+  "id": "619e7a00-4195-4513-a9b3-f44d37eb8f8c",
   "prevId": "a7219fa2-11eb-44ce-840e-8753f55c880b",
   "version": "7",
   "dialect": "postgresql",
@@ -4201,12 +4201,6 @@
         "note": {
           "name": "note",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "from_line_id": {
-          "name": "from_line_id",
-          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         }
@@ -16923,7 +16917,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'개'"
+          "default": "'\uac1c'"
         },
         "location": {
           "name": "location",

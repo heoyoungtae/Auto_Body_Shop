@@ -59,9 +59,9 @@ describe("보험 청구 흐름", () => {
     await markRequested(db, advisor, roId, "사진 12장·견적 전송", now);
 
     const ins = v.amounts.insuranceWon;
-    await expect(saveScope(db, advisor, roId, { adjustedWon: ins - 100_000, customerExtraWon: 50_000, agreed: false, note: "블렌딩 불인정" }, now)).rejects.toThrow(/합의/);
+    await expect(saveScope(db, advisor, roId, { adjustedWon: ins - 100_000, customerExtraWon: 50_000, agreed: false, note: "탈부착 중복 불인정" }, now)).rejects.toThrow(/합의/);
     await expect(saveScope(db, advisor, roId, { adjustedWon: ins - 100_000, customerExtraWon: 0, agreed: false, note: "" }, now)).rejects.toThrow(/이유/);
-    await saveScope(db, advisor, roId, { adjustedWon: ins - 100_000, customerExtraWon: 50_000, agreed: true, note: "블렌딩 불인정" }, now);
+    await saveScope(db, advisor, roId, { adjustedWon: ins - 100_000, customerExtraWon: 50_000, agreed: true, note: "탈부착 중복 불인정" }, now);
     v = await claimView(db, roId);
     expect(v.amounts.insurerDue).toBe(ins - 300_000);
     expect(v.amounts.customerDue).toBe(v.amounts.generalWon + 250_000);
