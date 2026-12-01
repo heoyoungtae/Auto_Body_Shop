@@ -3,7 +3,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDamage, removePhoto, reopenDiagnosis, reopenIntake, saveDamage, saveIntake, signIntake, startRepair, TechbayCheckNeeded, type DamageInput, type IntakeInput } from "@/modules/repair/service";
+import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDamage, removePhoto, reopenDiagnosis, reopenIntake, saveDamage, settleTechbayGap, saveIntake, signIntake, startRepair, TechbayCheckNeeded, type DamageInput, type IntakeInput } from "@/modules/repair/service";
 import { parseCells } from "@/modules/repair/body-map";
 import { createEstimate, issueEstimate, removeLine, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { clearAosEstimate, importAosEstimate, uploadAosEstimate } from "@/modules/repair/aos-estimate";
@@ -208,6 +208,21 @@ export async function damageAction(form: FormData) {
     redirect(errorUrl(back + "#diagnosis", userMessage(e)));
   }
   redirect(noticeUrl(back, form.get("intent") === "remove" ? "진단 줄을 지웠습니다" : "진단을 저장했습니다") + "#diagnosis");
+}
+
+/** 테크베이 요청 중 진단에 빠진 줄: 진단 줄로 넣기 / 기타 요구 맞음으로 닫기(대표 질문 2026-12-01) */
+export async function techbayGapAction(form: FormData) {
+  const user = await requireUser(rolesFor("diag.write"));
+  const id = String(form.get("id") ?? "");
+  const no = Number(form.get("no") ?? 0);
+  const mode = form.get("mode") === "keep" ? "keep" : "add";
+  let n = 0;
+  try {
+    n = await withLock(await getDb(), repairOrder, id, (tx) => settleTechbayGap(tx, user, id, no, mode));
+  } catch (e) {
+    redirect(errorUrl(`/repairs/${id}#diagnosis`, userMessage(e)));
+  }
+  redirect(noticeUrl(`/repairs/${id}`, mode === "keep" ? `테크베이 요청 ${no}번 줄을 정리했습니다` : `테크베이 요청 ${no}번 줄을 진단 줄 ${n}개로 넣었습니다. 실제 손상을 보고 크기·도장 손상을 고치세요`) + "#diagnosis");
 }
 
 export async function confirmDiagnosisAction(form: FormData) {

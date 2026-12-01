@@ -62,6 +62,10 @@ describe("견적(STD-03)", () => {
     const sub = buildLines([{ id: "s", part: "f_bumper", subPart: "하단 스포일러(립)", sizeCm: 10, method: "partial", calibrate: false }], t, "solid", "general");
     expect(sub[0].name).toBe("앞범퍼(하단 스포일러(립)) 판금");
     const lamp = buildLines([{ id: "l", part: "l_headlamp", sizeCm: 5, method: "replace", calibrate: false }], t, "solid", "general");
+    // 도장만(판금 없음, 2026-12-01): 판금 공임이 붙지 않는다
+    const paintOnly = buildLines([{ id: "p", part: "r_f_fender", sizeCm: 10, method: "paint", calibrate: false }], t, "solid", "general");
+    expect(paintOnly.map((l) => l.category)).not.toContain("sheet");
+    expect(paintOnly.some((l) => l.category === "paint")).toBe(true);
     expect(lamp.map((l) => l.category)).toEqual(["detach", "part"]);
     expect(lines[1].partCode).toBe("D");
     expect(lines[0].laborWon).toBe(38_000); // 60분 × 38,000

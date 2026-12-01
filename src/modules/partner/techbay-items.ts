@@ -9,11 +9,13 @@ import { type BodyType, kindFit, partLabel, viewsOf, type View } from "@/modules
 import { circled, kindIn, partsIn, sideOf, ZONE_KIND_LABEL, type Zone, type ZoneKind } from "@/modules/repair/damage-text";
 
 /** 업체가 요청한 방법. pdr·polish 는 우리가 하지 않는 작업(공업사: 판금·도장만, 2026-11-22) */
-export type ReqMethod = "partial" | "replace" | "pdr" | "polish";
-export const REQ_METHOD_LABEL: Record<ReqMethod, string> = { partial: "판금·도장", replace: "교환", pdr: "덴트", polish: "광택" };
+export type ReqMethod = "partial" | "paint" | "replace" | "pdr" | "polish";
+export const REQ_METHOD_LABEL: Record<ReqMethod, string> = { partial: "판금·도장", paint: "도장만", replace: "교환", pdr: "덴트", polish: "광택" };
 export const NOT_OURS: ReqMethod[] = ["pdr", "polish"];
 /** 상담 '예비 판단'(customer/rules METHODS) 이름 */
-export const REQ_METHOD_CONSULT: Record<"partial" | "replace", string> = { partial: "판금·도장", replace: "교환" };
+export const REQ_METHOD_CONSULT: Record<OurMethod, string> = { partial: "판금·도장", paint: "도장", replace: "교환" };
+/** 우리가 하는 방법(진단 줄 수리 방법과 같은 이름) */
+export type OurMethod = "partial" | "paint" | "replace";
 /** 기호 → 상담 '손상 유형'(customer/rules DAMAGE_TYPES) */
 export const KIND_CONSULT: Record<ZoneKind, string> = { D: "찌그러짐", S: "긁힘", C: "기타", R: "부식", W: "긁힘" };
 
@@ -41,12 +43,17 @@ export type ParsedLine = {
 
 const compact = (s: string) => s.toLowerCase().replace(/\s+/g, "");
 
-/** 요청 방법. 판금·도색·교환이 함께 있으면 교환이 먼저(부품 교환 뒤 도장) */
+/**
+ * 요청 방법. 교환이 먼저(부품 교환 뒤 도장). 판금이 적혀 있어야 판금+도장이고,
+ * 도색·도장만 있으면 도장만(판금 공임이 붙지 않게, 대표 2026-12-01)
+ */
 export function methodIn(s: string): ReqMethod | null {
   const t = compact(s);
   if (/교환|교체|신품|새것으로/.test(t)) return "replace";
-  if (/판금|도색|도장|페인트|수리|복원|용접|부식제거|녹제거/.test(t)) return "partial";
+  if (/판금|복원|용접|부식제거|녹제거|펴/.test(t)) return "partial";
   if (/덴트|pdr|무도장/.test(t)) return "pdr";
+  if (/도색|도장|페인트|칠|터치업|붓터치/.test(t)) return "paint";
+  if (/수리/.test(t)) return "partial";
   if (/광택|폴리싱|컴파운드|기스제거|흠집제거/.test(t)) return "polish";
   return null;
 }
@@ -77,7 +84,9 @@ const SPLIT = /[,，/;]|및|그리고|&|\+/;
 /** 한 줄 → 부위·기호·방법. read 는 직원이 고쳐 적은 글(없으면 원문) */
 export function parseLine(no: number, type: string, text: string, opts: { read?: string; words?: Word[]; body?: BodyType } = {}): ParsedLine {
   const src = (opts.read ?? text).trim();
-  const { text: line, used } = applyWords(src, opts.words ?? []);
+  const { text: raw, used } = applyWords(src, opts.words ?? []);
+  // "조 앞,뒤 도어"·"앞/뒤 휀다"는 앞뒤 둘 다(쉼표로 나뉘어 앞쪽이 버려지지 않게)
+  const line = raw.replace(/(앞|전)\s*[,，/·]\s*(뒤|뒷|후)/g, "앞뒤");
   const method = methodIn(line);
   const items: LineItem[] = [];
   const issues: string[] = [];
@@ -120,7 +129,25 @@ export function parseOrderItems(items: { type: string; content: string }[], word
 // ── 확인(직원이 줄마다 고른 것) ─────────────────────
 /** 줄마다: 고쳐 적은 글, 기타 요구로 둠(손상 아님·하지 않음), 덴트·광택을 판금·도장으로 받음 */
 export type LineDecision = { read?: string; skip?: boolean; asPartial?: boolean };
-export type CheckedLine = { no: number; type: string; text: string; read: string; skip: boolean; method: "partial" | "replace" | null; items: LineItem[] };
+export type CheckedLine = {
+  no: number;
+  type: string;
+  text: string;
+  read: string;
+  skip: boolean;
+  method: OurMethod | null;
+  items: LineItem[];
+  /** 기타 요구로 둔 판금·도장 요청 줄을 진단에서 다시 보고 '기타 요구 맞음(또는 직접 넣음)'으로 닫았다 */
+  kept?: boolean;
+  /** 입고 뒤 진단에서 진단 줄로 넣었다(언제) */
+  addedAt?: string;
+};
+
+/** 판금·도장·교환을 요청한 줄인가(기타 요구로 두면 빠뜨린 것일 수 있다) */
+export const isWorkRequest = (text: string) => {
+  const m = methodIn(text);
+  return m === "partial" || m === "paint" || m === "replace";
+};
 export type CheckResult = { lines: CheckedLine[]; open: { no: number; why: string }[] };
 
 /** 직원이 고른 것을 받아 줄마다 끝났는지 본다. open 이 비어야 입고할 수 있다 */
@@ -140,7 +167,7 @@ export function resolveCheck(items: { type: string; content: string }[], decisio
     if (!p.items.length) open.push({ no, why: rest[0] ?? "부위 이름을 찾지 못했습니다" });
     else if (rest.length) open.push({ no, why: rest[0] });
     else if (notOurs && !d.asPartial) open.push({ no, why: `${REQ_METHOD_LABEL[p.method!]}은(는) 하지 않는 작업입니다. 판금·도장으로 받거나 기타 요구로 두세요` });
-    const method = notOurs ? (d.asPartial ? "partial" : null) : (p.method as "partial" | "replace" | null);
+    const method = notOurs ? (d.asPartial ? "partial" : null) : (p.method as OurMethod | null);
     lines.push({ no, type: p.type, text: p.text, read: p.read, skip: false, method, items: p.items });
   });
   return { lines, open };

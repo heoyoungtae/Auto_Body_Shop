@@ -164,7 +164,7 @@ describe("외상 출고 → 청구서 → 입금", () => {
 
 describe("업체 주문 앱(테크베이)", () => {
   /** 테크베이 API 흉내: 인증번호 → 로그인(쿠키) → 입고완료 목록 → 상세 */
-  function fakeTechbay() {
+  function fakeTechbay(extra = false) {
     const calls: string[] = [];
     const f = (async (url: string, init?: RequestInit) => {
       const u = String(url);
@@ -172,7 +172,10 @@ describe("업체 주문 앱(테크베이)", () => {
       const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
       if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
       if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": "sessionid=abc; Path=/" });
-      if (u.includes("/reconditioning_orders/?")) return json({ results: [{ hash_id: "ord1", requested_at: "2026-11-09T10:00:00" }, { hash_id: "ord2" }], next: null });
+      if (u.includes("/reconditioning_orders/?")) return json({ results: extra ? [{ hash_id: "ord3" }] : [{ hash_id: "ord1", requested_at: "2026-11-09T10:00:00" }, { hash_id: "ord2" }], next: null });
+      // RO-2612-0005 와 같은 표기(대표 질문 2026-12-01): 조=조수석, 도색만 요청
+      if (u.includes("/reconditioning_orders/ord3/"))
+        return json({ car: { car_number: "26허7952", model_part_name: "현대 싼타페 (MX5) (23년~현재)", year: 2024, mileage: 9000, exterior_description: "회색" }, groups: [{ type_display: "판금/도색", items: [{ content: "조 앞 범퍼 측면 긁힘 - 부분도색" }, { content: "조 앞 휀다 가니시 긁힘 다수 - 도색" }, { content: "운 뒤 도어 찍힘 - 판금" }] }] });
       if (u.includes("/reconditioning_orders/ord1/"))
         return json({ car: { car_number: "34나 5678", model_part_name: "현대 디 올 뉴 그랜저 (GN7) (22년~현재)", year: 2023, mileage: 21000, vin: "KMHL141CBPA123456", fuel: "gasoline", exterior_description: "흰색" }, groups: [{ type_display: "외판", items: [{ content: "앞범퍼 도색" }, { content: "운전석 문 덴트" }] }], memo: "광택 포함" });
       if (u.includes("/reconditioning_orders/ord2/")) return json({ car: { car_number: "" }, groups: [] });
@@ -237,5 +240,44 @@ describe("업체 주문 앱(테크베이)", () => {
     const raw = JSON.stringify((await db.select().from(appConfig)).map((r) => r.data));
     expect(raw).not.toContain("sessionid=abc");
     expect(raw).not.toContain('"abc"');
+  });
+
+  it("요청 줄마다 진단 줄, 도색만이면 판금 없음, 기타로 둔 판금·도색 줄은 진단에서 다시 넣는다(2026-12-01)", async () => {
+    const tb = fakeTechbay(true);
+    await techbayRequestCode(db, advisor(), "010-1234-5678", tb.f);
+    await techbayLogin(db, advisor(), "123456", tb.f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["ord3"], tb.f, now);
+    const { startRepair, seedDiagnosis, techbayGapsOf, settleTechbayGap, confirmDiagnosis, listDamage } = await import("@/modules/repair/service");
+    const { confirmTechbayCheck, techbayCheckView } = await import("@/modules/partner/techbay-check");
+    const view = (await techbayCheckView(db, made.consultId))!;
+    expect(view.lines.map((l) => l.status)).toEqual(["ok", "ok", "ok"]);
+    // 예전처럼 2번 줄을 기타 요구로 두고 입고해도
+    await confirmTechbayCheck(db, advisor(), made.consultId, { 2: { skip: true } }, [], now);
+    const { id: roId } = await startRepair(db, ids.advisor, made.consultId, now);
+    await db.update(repairOrder).set({ status: "checked" }).where(eq(repairOrder.id, roId));
+    expect(await seedDiagnosis(db, ids.advisor, roId)).toBe(2);
+    let lines = await listDamage(db, roId);
+    expect(lines.map((l) => [l.part, l.method])).toEqual([
+      ["f_bumper", "paint"],
+      ["l_r_door", "partial"],
+    ]);
+    // 빠진 판금·도색 요청은 '확인 필요'로 남고, 진단 확인을 막는다
+    const gaps = await techbayGapsOf(db, roId);
+    expect(gaps).toMatchObject([{ no: 2, items: [{ part: "r_f_fender", kind: "S" }], method: "paint", why: null }]);
+    const foreman = { id: ids.manager, roles: ["plant_manager" as const] };
+    await expect(confirmDiagnosis(db, foreman, roId, "")).rejects.toThrow(/테크베이 요청 2번/);
+    expect(await settleTechbayGap(db, foreman, roId, 2, "add")).toBe(1);
+    lines = await listDamage(db, roId);
+    expect(lines.map((l) => [l.seq, l.part, l.method])).toEqual([
+      [1, "f_bumper", "paint"],
+      [2, "l_r_door", "partial"],
+      [3, "r_f_fender", "paint"],
+    ]);
+    expect(await techbayGapsOf(db, roId)).toEqual([]);
+    await expect(settleTechbayGap(db, foreman, roId, 2, "add")).rejects.toThrow(/이미 정리/);
+    const [cs] = await db.select().from(consultation).where(eq(consultation.id, made.consultId));
+    expect((cs.damageParts ?? "").split("\n")).toHaveLength(3);
+    await confirmDiagnosis(db, foreman, roId, "");
   });
 });

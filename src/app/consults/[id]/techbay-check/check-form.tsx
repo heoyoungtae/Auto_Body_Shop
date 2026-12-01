@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import type { CarLook } from "@/modules/repair/body-map";
 import { partLabel } from "@/modules/repair/body-map";
 import { ZONE_KIND_LABEL, type ZoneKind } from "@/modules/repair/damage-text";
-import { checkCount, NOT_OURS, parseLine, REQ_METHOD_LABEL, resolveCheck, type LineDecision, type Word, wordFrom, zonesOfCheck } from "@/modules/partner/techbay-items";
+import { checkCount, isWorkRequest, NOT_OURS, parseLine, REQ_METHOD_LABEL, resolveCheck, type LineDecision, type Word, wordFrom, zonesOfCheck } from "@/modules/partner/techbay-items";
 import { HelpButton } from "../../../_help-drawer";
 import { CarMap, type MapPin, PinIcon, type PinShape } from "../../../repairs/car-map";
 import { SubmitButton } from "../../../_submit";
@@ -104,6 +104,9 @@ export function TechbayCheckForm({ consultId, items, words, car, action }: { con
                   </p>
                 )}
                 {why && !d.skip && <p className="text-sm text-[var(--warn)]">{why}</p>}
+                {d.skip && isWorkRequest(d.read?.trim() || it.content) && (
+                  <p className="text-sm text-[var(--warn)]">판금·도색 요청 줄입니다. 기타 요구로 두면 진단 줄이 생기지 않고, 진단에서 &lsquo;확인 필요&rsquo;로 다시 보여 줍니다. 좌우·앞뒤를 몰라서라면 위 단추로 고르세요.</p>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
                   {!d.skip && p.ask.side && (
                     <>

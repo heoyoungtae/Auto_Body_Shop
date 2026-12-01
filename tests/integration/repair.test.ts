@@ -203,7 +203,7 @@ describe("접수·입고(STD-02)", () => {
     expect([r.damages[1].view, r.damages[1].cells, r.damages[1].subPart]).toEqual([null, [], null]);
     expect(r.damages.map((d) => [d.part, d.method, d.suggested])).toEqual([
       ["f_bumper", "replace", "partial"],
-      ["l_f_door", "partial", "partial"],
+      ["l_f_door", "paint", "paint"],
     ]);
     await expect(saveDamage(db, { id: ids.advisor, roles: ["advisor"] }, id, { ...base })).rejects.toThrow(/기술자/);
     const todo = await myTodos(db, { id: ids.manager, roles: ["plant_manager"] }, now);
@@ -245,8 +245,8 @@ describe("접수·입고(STD-02)", () => {
     expect(suggestMethod({ ...f, sizeCm: 50 }).method).toBe("replace");
     expect(suggestMethod({ ...f, broken: true }).method).toBe("replace");
     expect(suggestMethod({ ...f, structural: true, broken: true }).method).toBe("outsource");
-    expect(suggestMethod({ ...f, kind: "S", paintLayer: "clear" }).method).toBe("partial"); // 광택은 하지 않음
-    expect(suggestMethod({ ...f, kind: "S", paintLayer: "primer" }).method).toBe("partial");
+    expect(suggestMethod({ ...f, kind: "S", paintLayer: "clear" }).method).toBe("paint"); // 광택은 하지 않음, 긁힘은 도장만
+    expect(suggestMethod({ ...f, kind: "S", paintLayer: "primer" }).method).toBe("paint");
     expect(needsCalibration("f_bumper", ["radar_front"])).toBeTruthy();
     expect(needsCalibration("f_bumper", ["pdc_rear"])).toBeNull();
     expect(needsCalibration("r_bumper", ["bsd"])).toBeTruthy();

@@ -147,6 +147,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "repair.damage_photo_remove": "손상 부위 사진 지움",
   "repair.sub_parts": "차 세부 부위 목록 바꿈",
   "repair.diagnosis_confirm": "손상 진단 확인",
+  "repair.techbay_add": "테크베이 요청 줄을 진단에 넣음",
+  "repair.techbay_keep": "테크베이 요청 줄을 기타 요구로 정리함",
   "repair.diagnosis_reopen": "손상 진단 다시 열기",
   "repair.deliver": "차량 출고(고객 인도)",
   "inspect.start": "최종 검사 시작",

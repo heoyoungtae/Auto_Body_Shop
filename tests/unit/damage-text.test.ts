@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { kindFit } from "@/modules/repair/body-map";
-import { parseDamageText, partsIn, renumberText, textFromZones, type Zone, zoneNumbers, zonesFromText, zonesText } from "@/modules/repair/damage-text";
+import { sideOf, parseDamageText, partsIn, renumberText, textFromZones, type Zone, zoneNumbers, zonesFromText, zonesText } from "@/modules/repair/damage-text";
 
 const parts = (s: string) => partsIn(s).parts;
 
 describe("손상 부위 글 → 부위", () => {
+  it("'조'·'운'은 조수석·운전석 줄임말(첫머리에서만)", () => {
+    expect(sideOf("조앞")).toBe("r");
+    expect(sideOf("조")).toBe("r");
+    expect(sideOf("조측")).toBe("r");
+    expect(sideOf("운뒤")).toBe("l");
+    expect(partsIn("조 앞 휀다").parts).toEqual(["r_f_fender"]);
+    expect(partsIn("운 사이드미러").parts).toEqual(["l_mirror"]);
+    // 다른 낱말 속의 '조'·'운'은 아니다
+    for (const w of ["조립", "구조", "조금", "운행", "운반", "조색"]) expect(sideOf(w)).toBe(null);
+  });
   it("흔한 말", () => {
     expect(parts("앞 범퍼")).toEqual(["f_bumper"]);
     expect(parts("본넷")).toEqual(["hood"]);

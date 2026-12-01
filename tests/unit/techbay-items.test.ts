@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyWords, checkCount, checkText, methodIn, parseLine, parseOrderItems, resolveCheck, wordFrom, zonesOfCheck } from "@/modules/partner/techbay-items";
+import { applyWords, isWorkRequest, checkCount, checkText, methodIn, parseLine, parseOrderItems, resolveCheck, wordFrom, zonesOfCheck } from "@/modules/partner/techbay-items";
 
 const p = (s: string) => parseLine(1, "외판", s);
 
@@ -52,7 +52,7 @@ describe("테크베이 작업 항목 풀이", () => {
     expect(r.open).toEqual([]);
     expect(r.lines[1]).toMatchObject({ method: "partial", items: [{ part: "l_f_door", kind: "D" }] });
     expect(checkCount(r.lines)).toEqual({ total: 4, damage: 3, other: 1 });
-    expect(checkText(r.lines).split("\n")).toEqual(["① 앞범퍼 긁힘 (판금·도장)", "② 왼쪽 앞도어 찌그러짐 (판금·도장)", "③ 왼쪽 앞펜더 찌그러짐 (판금·도장)"]);
+    expect(checkText(r.lines).split("\n")).toEqual(["① 앞범퍼 긁힘 (도장만)", "② 왼쪽 앞도어 찌그러짐 (판금·도장)", "③ 왼쪽 앞펜더 찌그러짐 (판금·도장)"]);
     expect(zonesOfCheck(r.lines, "sedan").map((z) => z.part)).toEqual(["f_bumper", "l_f_door", "l_f_fender"]);
   });
   it("낱말 사전으로 다음부터 알아듣는다", () => {
@@ -62,5 +62,29 @@ describe("테크베이 작업 항목 풀이", () => {
     expect(applyWords("가니쉬 교체", [{ word: "가니쉬", means: "왼쪽 앞도어" }]).used).toEqual(["가니쉬"]);
     const r = parseLine(1, "외판", "가니쉬 교체", { words: [{ word: "가니쉬", means: "왼쪽 앞도어" }] });
     expect(r).toMatchObject({ status: "ok", method: "replace", learned: ["가니쉬"] });
+  });
+  it("조·운 줄임말과 도색만 요청(대표 질문 2026-12-01, RO-2612-0005)", () => {
+    const items = [
+      { type: "판금/도색", content: "조 앞 범퍼 측면 긁힘 - 부분도색" },
+      { type: "판금/도색", content: "조 앞 휀다 가니시 긁힘 다수 - 도색" },
+      { type: "판금/도색", content: "조 앞 휀다 긁힘 다수 - 부분도색" },
+    ];
+    const ls = parseOrderItems(items, [], "suv");
+    expect(ls.map((l) => l.status)).toEqual(["ok", "ok", "ok"]);
+    expect(ls.map((l) => l.items)).toEqual([[{ part: "f_bumper", kind: "S" }], [{ part: "r_f_fender", kind: "S" }], [{ part: "r_f_fender", kind: "S" }]]);
+    // 판금이 적혀 있지 않으면 도장만
+    expect(ls.map((l) => l.method)).toEqual(["paint", "paint", "paint"]);
+    expect(p("운 뒤 도어 찍힘 - 판금").items).toEqual([{ part: "l_r_door", kind: "D" }]);
+    expect(p("조 뒤 휀다 찌그러짐 - 판금/도색")).toMatchObject({ method: "partial", items: [{ part: "r_quarter", kind: "D" }] });
+    expect(p("조 앞,뒤 도어 긁힘 - 도색").items.map((i) => i.part)).toEqual(["r_f_door", "r_r_door"]);
+    expect(p("운 앞 휠하우스 몰딩 긁힘 - 도색").items.map((i) => i.part)).toEqual(["l_f_fender"]);
+    expect(p("조 앞 도어 엣지 까짐 - 터치업").method).toBe("paint");
+    expect(p("앞 범퍼 교환").method).toBe("replace");
+  });
+  it("판금·도색 요청 줄인가", () => {
+    expect(isWorkRequest("조 앞 휀다 긁힘 - 부분도색")).toBe(true);
+    expect(isWorkRequest("트렁크 찍힘 - 판금")).toBe(true);
+    expect(isWorkRequest("실내 크리닝")).toBe(false);
+    expect(isWorkRequest("전체 광택")).toBe(false);
   });
 });
