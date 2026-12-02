@@ -38,26 +38,38 @@ function Hidden({ woId, stepId, intent }: { woId: string; stepId?: string; inten
   );
 }
 
-/** 공정별로 더 적는 것: 조색=배합, 건조=조건, 판금=용접 방식 */
-function DetailFields({ process }: { process: string }) {
-  if (process === "color")
-    return (
-      <div className="grid gap-3 md:grid-cols-2">
-        <TextField help="work.colorCode" name="colorCode" required />
-        <TextField help="work.paintMaker" name="paintMaker" />
-        <TextField help="work.mixNo" name="mixNo" required />
-        <TextField help="work.lot" name="lot" />
-      </div>
-    );
-  if (process === "dry")
-    return (
-      <div className="grid gap-3 md:grid-cols-2">
-        <NumberField help="work.tempC" name="tempC" unit="℃" min={0} max={150} required />
-        <NumberField help="work.minutes" name="minutes" unit="분" min={1} max={1440} required />
-      </div>
-    );
-  if (process === "sheet") return <TextField help="work.weld" name="weld" required suggestions={[{ value: "없음" }, { value: "스폿" }, { value: "MIG" }, { value: "MIG 브레이징" }]} />;
-  return null;
+/** 공정별로 더 적는 것: 판금=용접 방식(필수). 조색 배합·건조 조건은 선택이라 한 묶음으로 접어 둔다(대표 2026-12-02) */
+function DetailFields({ processes }: { processes: string[] }) {
+  const color = processes.includes("color");
+  const dry = processes.includes("dry");
+  return (
+    <>
+      {processes.includes("sheet") && <TextField help="work.weld" name="weld" required suggestions={[{ value: "없음" }, { value: "스폿" }, { value: "MIG" }, { value: "MIG 브레이징" }]} />}
+      {(color || dry) && (
+        <details className="rounded-md border border-[var(--line)] p-2">
+          <summary className="cursor-pointer text-sm text-[var(--accent)]">
+            {[color && "조색 배합(컬러 코드·도료 회사·배합 번호·로트)", dry && "건조 조건(온도·시간)"].filter(Boolean).join(" · ")} 적기 · 선택
+          </summary>
+          <div className="mt-2 grid gap-3 md:grid-cols-2">
+            {color && (
+              <>
+                <TextField help="work.colorCode" name="colorCode" />
+                <TextField help="work.paintMaker" name="paintMaker" />
+                <TextField help="work.mixNo" name="mixNo" />
+                <TextField help="work.lot" name="lot" />
+              </>
+            )}
+            {dry && (
+              <>
+                <NumberField help="work.tempC" name="tempC" unit="℃" min={0} max={150} />
+                <NumberField help="work.minutes" name="minutes" unit="분" min={1} max={1440} />
+              </>
+            )}
+          </div>
+        </details>
+      )}
+    </>
+  );
 }
 
 const DETAIL_LABEL: Record<string, string> = { colorCode: "컬러 코드", paintMaker: "도료 회사", mixNo: "배합 번호", lot: "로트", tempC: "온도(℃)", minutes: "시간(분)", weld: "용접 방식" };
@@ -189,9 +201,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                             options={todo.flatMap((s) => (isProcess(s.process) ? PROCESSES[s.process].checks.map((c) => ({ value: checkValue(s.process, c), label: `${processLabel(s.process)}: ${c}` })) : []))}
                             allLabel={checkAll ? "모두 이상 없음" : undefined}
                           />
-                          {todo.map((s) => (
-                            <DetailFields key={s.id} process={s.process} />
-                          ))}
+                          <DetailFields processes={todo.map((s) => s.process)} />
                           <TextAreaField help="work.stepNote" name="stepNote" rows={2} />
                           <p className={`text-xs ${photoHave < photoNeed ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}>
                             끝내려면: 자주 검사 모두 확인 · 사진 {perGroup ? (photoNeed > 0 ? `묶음에 ${photoNeed}장 이상(지금 ${photoHave}장)` : `선택(지금 ${photoHave}장)`) : `사진이 필요한 공정마다 1장(${photoHave}/${photoNeed})`}
@@ -285,11 +295,11 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                       <AssistForm id={`wf-${s.id}`} action={workAction} className="space-y-3 rounded-md border border-[var(--line)] p-3">
                         <Hidden woId={w.id} stepId={s.id} intent="finish" />
                         <CheckGroup help="work.checks" name="checks" options={p.checks.map((c) => ({ value: c, label: c }))} allLabel={checkAll ? "모두 이상 없음" : undefined} />
-                        <DetailFields process={s.process} />
+                        <DetailFields processes={[s.process]} />
                         <TextAreaField help="work.stepNote" name="stepNote" rows={2} />
                         <p className={`text-xs ${p.photo && !s.photos.length ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}>
                           끝내려면: 자주 검사 {p.checks.length}개 모두 확인{p.photo ? ` · 사진 1장 이상(지금 ${s.photos.length}장)` : ""}
-                          {s.process === "color" ? " · 컬러 코드·배합 번호" : s.process === "dry" ? " · 온도·시간" : s.process === "sheet" ? " · 용접 방식" : ""}
+                          {s.process === "sheet" ? " · 용접 방식" : ""}
                         </p>
                         <SubmitButton>공정 끝</SubmitButton>
                       </AssistForm>

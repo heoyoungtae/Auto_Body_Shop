@@ -377,8 +377,11 @@ function AssistFormInner({ id, draft = false, guard = true, bar = true, fresh, d
         setRestoredNote(false);
         props.onSubmit?.(e);
       }}
-      onInvalidCapture={() => {
+      onInvalidCapture={(e) => {
         submitting.current = false;
+        // 접어 둔 칸(<details>)에 잘못 적은 값이 있으면 펼쳐서 보이게 한다
+        const d = (e.target as HTMLElement).closest?.("details");
+        if (d && !d.open) d.open = true;
       }}
     >
       {banner && (

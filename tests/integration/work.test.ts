@@ -62,7 +62,7 @@ describe("작업(STD-04)", () => {
     await finishStep(db, tech(), mask.id, { checks: [...PROCESSES.mask.checks], detail: {}, note: "" }, now);
     await expect(startStep(db, tech(), paint.id, now)).rejects.toThrow(/조색/);
     await addStepPhoto(db, tech2(), color.id, WEBP);
-    await expect(finishStep(db, tech2(), color.id, { checks: [...PROCESSES.color.checks], detail: {}, note: "" }, now)).rejects.toThrow(/배합 번호/);
+    await expect(finishStep(db, tech2(), color.id, { checks: [...PROCESSES.color.checks].slice(1), detail: {}, note: "" }, now)).rejects.toThrow(/자주 검사/);
 
     w = await getWorkOrder(db, id);
     for (const s of w.steps.filter((x) => !x.endedAt)) {

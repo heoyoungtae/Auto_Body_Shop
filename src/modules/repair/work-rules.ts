@@ -71,8 +71,12 @@ export function finishIssues(process: string, input: { checks: string[]; photos:
   const missing = p.checks.filter((c) => !input.checks.includes(c));
   if (missing.length) out.push(`자주 검사 ${missing.length}개를 확인하지 않았습니다: ${missing.join(", ")}`);
   if (p.photo && input.photos < 1) out.push("사진을 한 장 이상 올려야 합니다");
-  if (process === "color" && (!input.detail.colorCode || !input.detail.mixNo)) out.push("조색: 컬러 코드와 배합 번호를 적어야 합니다");
-  if (process === "dry" && (!input.detail.tempC || !input.detail.minutes)) out.push("건조: 온도와 시간을 적어야 합니다");
+  // 조색(컬러 코드·배합 번호)·건조(온도·시간) 기록은 선택(대표 2026-12-02). 건조 값은 적었을 때만 범위를 본다
+  if (process === "dry") {
+    const bad = (v: string | undefined, min: number, max: number) => v !== undefined && v !== "" && !(Number.isFinite(Number(v)) && Number(v) >= min && Number(v) <= max);
+    if (bad(input.detail.tempC, 0, 150)) out.push("건조: 온도는 0~150℃로 적어 주세요");
+    if (bad(input.detail.minutes, 1, 1440)) out.push("건조: 시간은 1~1,440분으로 적어 주세요");
+  }
   if (process === "sheet" && !input.detail.weld) out.push("판금: 용접 방식을 적어야 합니다(용접 안 했으면 '없음')");
   return out;
 }
