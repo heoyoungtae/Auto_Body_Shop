@@ -105,6 +105,8 @@ export const ENTITY: Record<string, { noun: string; area: Area; href: string }> 
  * 일지가 원본 표에서 더 자세히 가져오는 기록(공정 시작·끝, 설비 점검)은 겹치지 않게 뺀다.
  */
 export const SKIP_ACTIONS = new Set([
+  // 업체 주문 앱: 등록함 누를 때 그쪽 상태를 읽은 기록(사람 업무 아님)
+  "portal.read",
   // 내 차 수첩: 고객이 스스로 들어오고 보는 기록(직원 업무가 아님)
   "carbook.login",
   "carbook.link",
