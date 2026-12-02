@@ -12,7 +12,7 @@ import { myTodos } from "@/modules/dashboard/todo";
 import { billView, cancelBill, createBill, creditAccounts, creditCheck, creditLedger, recordBillPayment, setBillInvoice } from "@/modules/money/credit";
 import { billDueDate, creditWarnings, monthlyInvoiceDeadline, reachedSteps } from "@/modules/money/credit-rules";
 import { customerReceivables } from "@/modules/money/receipts";
-import { importTechbayOrders, markPortalStep, portalOrderView, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus } from "@/modules/partner/service";
+import { importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus } from "@/modules/partner/service";
 import { deliver } from "@/modules/repair/inspect";
 import { DELIVERY_NOTICES } from "@/modules/repair/inspect-rules";
 import { approvedRepair, PNG } from "./flow";
@@ -297,6 +297,41 @@ describe("업체 주문 앱(테크베이)", () => {
     // 한 번 등록되면 다시 보내지 않는다
     expect(await syncTechbayReception(db, advisor(), { orderId: v.o.id }, f, now)).toBeNull();
     expect(calls.filter((c) => c.startsWith("POST /reconditioning_orders/"))).toHaveLength(2);
+  });
+
+  it("입고 시작 때 테크베이 요청 항목이 바뀌었으면 최종본으로 고치고 다시 확인하게 한다(대표 결정 2026-12-02)", async () => {
+    let items = [{ content: "앞범퍼 도색" }];
+    let memo = "12/05 (금) 까지 반납";
+    const f = (async (url: string, init?: RequestInit) => {
+      const u = String(url).replace("https://car-purchase-api.prnd.co.kr/reconditioning", "");
+      const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+      if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
+      if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": "sessionid=abc; Path=/" });
+      if (u.startsWith("/reconditioning_orders/?")) return json({ results: [{ hash_id: "ch1", requested_at: "2026-11-09T10:00:00" }], next: null });
+      if (u === "/reconditioning_orders/ch1/") return json({ status: "requested", revision: 1, car: { car_number: "56다7890", model_part_name: "기아 K5 (DL3) (19년~현재)" }, groups: [{ type_display: "판금/도색", items }], memo });
+      return json({}, {}, 404);
+    }) as unknown as typeof fetch;
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["ch1"], f, now, "requested");
+    expect(await refreshTechbayOrder(db, advisor(), made.consultId, f, now)).toEqual({ changed: false });
+    // 차가 오기 전에 테크베이가 항목·메모를 고침
+    items = [{ content: "앞범퍼 도색" }, { content: "운 뒤 도어 찍힘 - 판금" }];
+    memo = "12/06 (토) 까지 반납";
+    await db.update(portalOrder).set({ checked: { at: now.toISOString(), by: ids.advisor, lines: [] } }).where(eq(portalOrder.consultationId, made.consultId));
+    expect(await refreshTechbayOrder(db, advisor(), made.consultId, f, now)).toEqual({ changed: true, what: ["작업 항목", "메모"] });
+    const [cs] = await db.select().from(consultation).where(eq(consultation.id, made.consultId));
+    expect(cs.needs).toMatch(/운 뒤 도어 찍힘/);
+    expect(cs.needs).toMatch(/12\/06/);
+    expect(cs.wantDate).toBe("2026-12-06");
+    const [po] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, made.consultId));
+    expect(po.checked).toBeNull(); // 작업 내용 확인을 다시
+    expect((po.payload as { source?: string }).source).toBe("requested");
+    // 연결이 끊겨도 입고는 막지 않고 이유만
+    const { techbayLogout } = await import("@/modules/partner/service");
+    await techbayLogout(db, advisor());
+    expect(await refreshTechbayOrder(db, advisor(), made.consultId, f, now)).toMatchObject({ error: expect.stringMatching(/연결/) });
   });
 
   it("현행(입고완료에서 불러온 주문)은 입고 시작해도 테크베이에 보내지 않는다", async () => {

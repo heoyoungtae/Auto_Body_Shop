@@ -15,7 +15,7 @@ import { guardEdit, withLock } from "@/modules/platform/fresh";
 import { estimate, repairOrder } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { loadPolicy } from "@/modules/platform/policy";
-import { receptionSyncText, syncTechbayReception } from "@/modules/partner/service";
+import { receptionSyncText, refreshTechbayOrder, refreshText, syncTechbayReception } from "@/modules/partner/service";
 import { seoulDate } from "@/modules/platform/time";
 
 const STAFF = rolesFor("repair.write");
@@ -66,17 +66,20 @@ export async function startRepairAction(form: FormData) {
   const back = String(form.get("back") || `/consults/${consultId}`);
   let res: { id: string; created: boolean };
   let sync = "";
+  let fresh = "";
   try {
     const db = await getDb();
+    // 테크베이 주문이면 입고 직전에 다시 읽어, 바뀐 요청 항목·메모를 최종본으로(대표 결정 2026-12-02)
+    fresh = refreshText(await refreshTechbayOrder(db, user, consultId));
     res = await startRepair(db, user.id, consultId);
     // 상품화접수에서 불러온 테크베이 주문이면 그쪽 앱에도 입고완료(실패해도 입고는 그대로)
     if (res.created) sync = receptionSyncText(await syncTechbayReception(db, user, { consultationId: consultId }));
   } catch (e) {
     // 테크베이 주문은 작업 내용을 줄마다 확인한 뒤 입고한다
-    if (e instanceof TechbayCheckNeeded) redirect(`/consults/${consultId}/techbay-check`);
+    if (e instanceof TechbayCheckNeeded) redirect(fresh ? noticeUrl(`/consults/${consultId}/techbay-check`, fresh.replace(/^ · /, "")) : `/consults/${consultId}/techbay-check`);
     redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl(`/repairs/${res.id}`, res.created ? `수리 건을 열었습니다. 상담의 고객·차량·보험을 불러왔습니다. 차를 한 바퀴 돌며 점검하세요${sync}` : "이미 열린 수리 건입니다"));
+  redirect(noticeUrl(`/repairs/${res.id}`, res.created ? `수리 건을 열었습니다. 상담의 고객·차량·보험을 불러왔습니다. 차를 한 바퀴 돌며 점검하세요${fresh}${sync}` : "이미 열린 수리 건입니다"));
 }
 
 /** 점검 저장(중간 저장) 또는 서명 받고 마치기 */

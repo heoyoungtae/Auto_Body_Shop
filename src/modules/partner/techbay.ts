@@ -80,6 +80,31 @@ export function pickTechbayState(det: Record<string, unknown>) {
 }
 export type TechbayState = ReturnType<typeof pickTechbayState>;
 
+/** 목록 줄(o)과 상세(det)를 우리 주문 모양으로 */
+export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<string, unknown>): TechbayOrder {
+  const car = ((det.car ?? o.car ?? {}) as Record<string, unknown>) ?? {};
+  const cm = splitCar(car.model_part_name);
+  const items: { type: string; content: string }[] = [];
+  for (const g of (det.groups as { type_display?: string; type?: string; items?: { content?: string }[] }[] | undefined) ?? [])
+    for (const it of g.items ?? []) if (it?.content) items.push({ type: g.type_display ?? g.type ?? "", content: String(it.content).trim() });
+  return {
+    hashId,
+    requestedAt: String(o.requested_at ?? det.requested_at ?? ""),
+    plateNo: String(car.car_number ?? "").replace(/\s/g, ""),
+    make: cm.make,
+    model: cm.model,
+    carName: String(car.model_part_name ?? "").trim(),
+    year: Number(car.year) || null,
+    fuel: FUEL[String(car.fuel ?? "").toLowerCase()] ?? "",
+    mileage: Number(car.mileage) || 0,
+    vin: String(car.vin ?? "").toUpperCase(),
+    color: String(car.exterior_description ?? ""),
+    regDate: String(car.initial_registration_date ?? "").slice(0, 10),
+    items,
+    memo: String(det.memo ?? ""),
+  };
+}
+
 export type TechbayDeps = {
   fetch?: typeof fetch;
   url: string;
@@ -205,30 +230,16 @@ export function createTechbay(deps: TechbayDeps) {
       if (skip(hashId)) continue;
       const d = await authed(`/reconditioning_orders/${hashId}/`);
       if (!d) return { connected: false, rows: [] };
-      const det = (d.data ?? {}) as Record<string, unknown>;
-      const car = ((det.car ?? o.car ?? {}) as Record<string, unknown>) ?? {};
-      const cm = splitCar(car.model_part_name);
-      const items: { type: string; content: string }[] = [];
-      for (const g of (det.groups as { type_display?: string; type?: string; items?: { content?: string }[] }[] | undefined) ?? [])
-        for (const it of g.items ?? []) if (it?.content) items.push({ type: g.type_display ?? g.type ?? "", content: String(it.content).trim() });
-      out.push({
-        hashId,
-        requestedAt: String(o.requested_at ?? det.requested_at ?? ""),
-        plateNo: String(car.car_number ?? "").replace(/\s/g, ""),
-        make: cm.make,
-        model: cm.model,
-        carName: String(car.model_part_name ?? "").trim(),
-        year: Number(car.year) || null,
-        fuel: FUEL[String(car.fuel ?? "").toLowerCase()] ?? "",
-        mileage: Number(car.mileage) || 0,
-        vin: String(car.vin ?? "").toUpperCase(),
-        color: String(car.exterior_description ?? ""),
-        regDate: String(car.initial_registration_date ?? "").slice(0, 10),
-        items,
-        memo: String(det.memo ?? ""),
-      });
+      out.push(toOrder(hashId, o, (d.data ?? {}) as Record<string, unknown>));
     }
     return { connected: true, rows: out };
+  }
+
+  /** 주문 하나를 다시 읽기(로그인 없으면 null) — 입고 시작 때 요청 항목이 바뀌었는지 보려고 */
+  async function order(hashId: string): Promise<TechbayOrder | null> {
+    const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+    if (!d) return null;
+    return toOrder(hashId, {}, (d.data ?? {}) as Record<string, unknown>);
   }
 
   /** 주문 하나의 지금 상태(로그인 없으면 null) */
@@ -257,5 +268,5 @@ export function createTechbay(deps: TechbayDeps) {
     return { sent: true, state };
   }
 
-  return { status, requestCode, login, logout, orders, orderState, completeReception };
+  return { status, requestCode, login, logout, orders, order, orderState, completeReception };
 }

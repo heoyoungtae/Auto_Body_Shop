@@ -5,7 +5,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
 import type { LineDecision } from "@/modules/partner/techbay-items";
 import { startRepair } from "@/modules/repair/service";
-import { receptionSyncText, syncTechbayReception } from "@/modules/partner/service";
+import { PortalError, receptionSyncText, refreshTechbayOrder, syncTechbayReception } from "@/modules/partner/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../../_lib/session";
 
 const STAFF = rolesFor("repair.write");
@@ -30,6 +30,9 @@ export async function techbayCheckAction(form: FormData) {
   let msg = "";
   let roId = "";
   try {
+    // 확인하는 사이 테크베이에서 작업 항목이 바뀌었으면 최종본으로 고치고 다시 확인(대표 결정 2026-12-02)
+    const fr = await refreshTechbayOrder(db, user, consultId);
+    if (fr && "changed" in fr && fr.changed && fr.what.includes("작업 항목")) throw new PortalError("테크베이 주문의 작업 항목이 바뀌어 최종본으로 고쳤습니다. 바뀐 줄을 다시 확인한 뒤 입고하세요");
     const r = await confirmTechbayCheck(db, user, consultId, decisions, remember);
     const ro = await startRepair(db, user.id, consultId);
     roId = ro.id;
