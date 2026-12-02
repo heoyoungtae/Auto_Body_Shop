@@ -6,8 +6,9 @@ import { decrypt } from "@/modules/auth/crypto";
 import { addSupplierDocFiles, createSupplier, setSupplierBank, verifySupplierBank } from "@/modules/purchase/supplier";
 import { exportSuppliers, importSuppliers } from "@/modules/purchase/supplier-transfer";
 import { seedShop, testDb } from "./db";
+import { TINY_PNG } from "../fixtures/tiny-images";
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3]);
+const PNG = TINY_PNG;
 const base = { items: "", contactName: "김영업", phone: "031-111-2222", email: "", leadDays: 1, returnTerms: "", note: "" };
 
 describe("협력업체 내보내기·가져오기", () => {

@@ -16,7 +16,8 @@ import { UserError } from "./errors";
 import { apiReason, normalizeKey } from "./holidays";
 import { notifyRole } from "./notify";
 import { loadShopInfo } from "./shop";
-import { MAX_DOC_BYTES, readStored, sniffDoc, storeFile } from "./storage";
+import { makeSafe } from "./file-safety";
+import { DOC_TYPES, MAX_DOC_BYTES, readStored, sniffDoc, storeFile } from "./storage";
 import { seoulDate } from "./time";
 
 const KEY = "bizreg";
@@ -186,7 +187,7 @@ export async function addRegFile(db: Db, actor: Actor, f: { fileName: string; by
   if (f.bytes.length > MAX_DOC_BYTES) throw new UserError("파일이 8MB를 넘습니다. 사진은 줄여서 올려 주세요");
   const mime = sniffDoc(f.bytes);
   if (!mime) throw new UserError("PDF나 사진(JPG·PNG·WEBP)만 올립니다. 홈택스에서 내려받은 PDF가 가장 깨끗합니다");
-  const path = await storeFile("shop/bizreg", encryptBytes(f.bytes), "bin");
+  const path = await storeFile("shop/bizreg", encryptBytes(makeSafe(f.bytes, DOC_TYPES[mime])), "bin");
   const r = await loadBizReg(db);
   const file: RegFile = { path, fileName: f.fileName.slice(0, 120) || "사업자등록증", mime, size: f.bytes.length, at: now.toISOString(), by: actor.id };
   await put(db, KEY, { ...r, files: [file, ...r.files].slice(0, 20) }, actor.id, now);

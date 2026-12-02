@@ -7,6 +7,7 @@ import { ackJobDesc, jdAckStatus, myJobTitles } from "@/modules/staff/documents"
 import { onboardingList, onboardingOf, onboardingTodos } from "@/modules/staff/onboarding";
 import { saveProfile, type ProfileView } from "@/modules/staff/service";
 import { seedShop, testDb } from "./db";
+import { TINY_SIGN } from "../fixtures/tiny-images";
 
 let db: Db;
 let ids: Awaited<ReturnType<typeof seedShop>>;
@@ -17,7 +18,7 @@ beforeEach(async () => {
 const now = new Date("2026-11-14T01:00:00Z");
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
 const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
-const PNG = new Uint8Array(400).fill(7);
+const PNG = TINY_SIGN;
 const profile = (o: Partial<ProfileView> = {}): ProfileView => ({ job: "기술자(판금)", gender: "", birth: "1990-01-02", phone: "01012345678", emName: "", emRelation: "", emPhone: "", zip: "", address: "", addressDetail: "", career: "", hiredOn: "2026-11-02", contractKind: "regular", contractEnd: "", licenses: [], leftOn: "", leftReason: "", ...o });
 
 describe("직무기술서 확인", () => {

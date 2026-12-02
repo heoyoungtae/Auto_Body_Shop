@@ -95,6 +95,77 @@ export function readHtmlTable(html: string): Grid {
 }
 
 // ── XLSX(zip) ──
+// 압축 폭탄 막기(대표 2026-12-02 파일 올리기 보안): 몇 MB 파일이 몇 GB 로 풀려 서버 메모리를 다 쓰지 않게, 풀린 크기에 상한을 둔다
+export const UNZIP_LIMIT = { entryBytes: 50 * 1024 * 1024, totalBytes: 100 * 1024 * 1024, entries: 5000 } as const;
+const BOMB = "압축을 풀면 너무 커지는 엑셀 파일입니다. 엑셀에서 열어 필요한 시트만 새 파일로 저장해 올려 주세요";
+
+function inflateCapped(data: Buffer, left: number): Buffer {
+  try {
+    return inflateRawSync(data, { maxOutputLength: Math.max(1, Math.min(UNZIP_LIMIT.entryBytes, left)) });
+  } catch (e) {
+    if (e instanceof RangeError || (e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") throw new SheetError(BOMB);
+    throw new SheetError("엑셀 파일이 깨졌습니다(압축을 풀지 못함)");
+  }
+}
+
+/** zip 안 파일 이름 목록(풀지 않고 목록만) */
+function zipNames(b: Buffer): string[] {
+  let eocd = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 70000); i--)
+    if (b.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  if (eocd < 0) return [];
+  const n = Math.min(b.readUInt16LE(eocd + 10), UNZIP_LIMIT.entries);
+  let p = b.readUInt32LE(eocd + 16);
+  const names: string[] = [];
+  for (let k = 0; k < n && p + 46 <= b.length; k++) {
+    if (b.readUInt32LE(p) !== 0x02014b50) break;
+    const nameLen = b.readUInt16LE(p + 28);
+    names.push(b.subarray(p + 46, p + 46 + nameLen).toString("utf8"));
+    p += 46 + nameLen + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
+  }
+  return names;
+}
+
+export type SheetFormat = "xlsx" | "xls" | "html" | "csv";
+
+/** 실제 내용으로 본 표 파일 형식(이름의 확장자는 믿지 않음) */
+export function sheetFormat(bytes: Uint8Array): SheetFormat | null {
+  if (bytes.length < 4) return null;
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (b[0] === 0x50 && b[1] === 0x4b) return "xlsx";
+  if (b.readUInt32LE(0) === 0xe011cfd0 && b.readUInt32LE(4) === 0xe11ab1a1) return "xls";
+  if (b.subarray(0, 5).toString("latin1") === "%PDF-") return null;
+  const head = decodeText(b.subarray(0, 20000));
+  if (/<\s*(table|html|tr)\b/i.test(head)) return "html";
+  if (b[0] === 0xff && b[1] === 0xfe) return "csv";
+  // 글자 파일인지: 앞부분에 제어 문자(탭·줄바꿈 빼고)가 거의 없어야 한다
+  const ctrl = [...b.subarray(0, 4000)].filter((c) => c < 9 || (c > 13 && c < 32)).length;
+  return ctrl === 0 ? "csv" : null;
+}
+
+/** 매크로(VBA)가 든 엑셀인지. 서버는 매크로를 돌리지 않지만, 원본을 내려받아 PC 엑셀에서 열면 돌 수 있다 */
+export function sheetHasMacro(bytes: Uint8Array): boolean {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const f = sheetFormat(bytes);
+  if (f === "xlsx") return zipNames(b).some((n) => /vbaProject\.bin$|(^|\/)macrosheets\//i.test(n));
+  if (f === "xls") return b.includes(Buffer.from("_VBA_PROJECT", "utf16le")) || b.includes(Buffer.from("Macros", "utf16le"));
+  return false;
+}
+
+/** 표를 CSV 글자로(원본이 HTML 표일 때 원본 대신 보관) */
+export function gridToCsv(g: Grid): string {
+  const q = (v: Cell) => {
+    const s = v == null ? "" : String(v);
+    // 엑셀이 = + - @ 로 시작하는 칸을 수식으로 돌리지 않게 앞에 ' 를 붙인다
+    const t = /^[=+\-@]/.test(s) && !/^-?\d/.test(s) ? `'${s}` : s;
+    return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  return "\ufeff" + g.map((r) => (r ?? []).map(q).join(",")).join("\r\n");
+}
+
 function unzip(b: Buffer): Map<string, Buffer> {
   let eocd = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 70000); i--)
@@ -104,10 +175,12 @@ function unzip(b: Buffer): Map<string, Buffer> {
     }
   if (eocd < 0) throw new SheetError("엑셀 파일이 깨졌습니다(zip 끝을 찾지 못함)");
   const n = b.readUInt16LE(eocd + 10);
+  if (n > UNZIP_LIMIT.entries) throw new SheetError(BOMB);
   let p = b.readUInt32LE(eocd + 16);
   const out = new Map<string, Buffer>();
+  let total = 0;
   for (let k = 0; k < n; k++) {
-    if (b.readUInt32LE(p) !== 0x02014b50) break;
+    if (p + 46 > b.length || b.readUInt32LE(p) !== 0x02014b50) break;
     const method = b.readUInt16LE(p + 10);
     const csize = b.readUInt32LE(p + 20);
     const nameLen = b.readUInt16LE(p + 28);
@@ -121,7 +194,10 @@ function unzip(b: Buffer): Map<string, Buffer> {
     const lExtra = b.readUInt16LE(local + 28);
     const start = local + 30 + lNameLen + lExtra;
     const data = b.subarray(start, start + csize);
-    out.set(name.toLowerCase(), method === 0 ? Buffer.from(data) : inflateRawSync(data));
+    if (total >= UNZIP_LIMIT.totalBytes) throw new SheetError(BOMB);
+    const raw = method === 0 ? Buffer.from(data) : inflateCapped(data, UNZIP_LIMIT.totalBytes - total);
+    total += raw.length;
+    out.set(name.toLowerCase(), raw);
   }
   return out;
 }

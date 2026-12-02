@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getDb } from "@/db/runtime";
 import { canSeeFile, sessionOf } from "@/modules/carbook/service";
 import { COOKIE } from "@/modules/carbook/rules";
-import { contentTypeOf, readStored } from "@/modules/platform/storage";
+import { readStored, storedHeaders } from "@/modules/platform/storage";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const db = await getDb();
@@ -13,7 +13,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
   if (!(await canSeeFile(db, s, rel))) return new Response("볼 수 없는 파일입니다", { status: 403 });
   try {
     const body = await readStored(rel);
-    return new Response(new Uint8Array(body), { headers: { "content-type": contentTypeOf(rel), "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } });
+    return new Response(new Uint8Array(body), { headers: storedHeaders(rel, "private, max-age=86400") });
   } catch {
     return new Response("없는 파일입니다", { status: 404 });
   }

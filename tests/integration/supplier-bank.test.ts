@@ -7,6 +7,7 @@ import { myTodos } from "@/modules/dashboard/todo";
 import { holderMismatch, maskAccount } from "@/modules/purchase/rules";
 import { addSupplierDocFiles, createSupplier, getSupplier, removeSupplierDocFile, setSupplierBank, storedFileAllowed, supplierBank, verifySupplierBank } from "@/modules/purchase/supplier";
 import { seedShop, testDb } from "./db";
+import { TINY_PNG } from "../fixtures/tiny-images";
 
 let db: Db;
 let ids: Awaited<ReturnType<typeof seedShop>>;
@@ -85,7 +86,7 @@ describe("협력업체 입금 계좌", () => {
   it("서류 파일: 사진·PDF만, 붙이면 체크, 통장 사본은 회계·대표만 열람", async () => {
     const id = await createSupplier(db, manager(), { name: "사아부품", bizNo: "", kinds: ["parts"], items: "", contactName: "", phone: "", email: "", leadDays: 2, returnTerms: "", docs: [], note: "" }, now);
     const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF");
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+    const png = TINY_PNG;
     await expect(addSupplierDocFiles(db, manager(), id, [{ doc: "biz", name: "a.txt", bytes: new TextEncoder().encode("hello") }], now)).rejects.toThrow(/PDF/);
     await expect(addSupplierDocFiles(db, tech(), id, [{ doc: "biz", name: "a.pdf", bytes: pdf }], now)).rejects.toThrow(/공장장/);
     expect(await addSupplierDocFiles(db, manager(), id, [{ doc: "biz", name: "사업자등록증.pdf", bytes: pdf }, { doc: "bankbook", name: "통장.png", bytes: png }], now)).toBe(2);

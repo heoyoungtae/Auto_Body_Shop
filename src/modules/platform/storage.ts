@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, normalize, sep } from "node:path";
 import { UserError } from "./errors";
+import { makeSafe } from "./file-safety";
 
 export const storageRoot = () => process.env.STORAGE_DIR ?? join(process.cwd(), ".data/files");
 
@@ -23,12 +24,17 @@ export function resolveStored(rel: string): string {
   return join(storageRoot(), clean);
 }
 
-/** 파일을 저장하고 상대 경로를 돌려준다. dir 예: ro/RO-2611-0001 */
+/**
+ * 파일을 저장하고 상대 경로를 돌려준다. dir 예: ro/RO-2611-0001
+ * 저장 전에 사진은 숨은 정보(촬영 위치 등)·덧붙은 데이터를 지우고, PDF 는 위험 요소를 검사한다(file-safety.ts).
+ * 암호화해 두는 서류(.bin)는 암호화 전에 직접 makeSafe 를 부른다.
+ */
 export async function storeFile(dir: string, bytes: Uint8Array, ext: string): Promise<string> {
+  const safe = makeSafe(bytes, ext.toLowerCase());
   const rel = `${dir}/${randomUUID()}.${ext}`.toLowerCase();
   const abs = resolveStored(rel);
   await mkdir(dirname(abs), { recursive: true });
-  await writeFile(abs, bytes);
+  await writeFile(abs, safe);
   return rel;
 }
 
@@ -54,3 +60,14 @@ export function sniffDoc(b: Uint8Array): keyof typeof DOC_TYPES | null {
 
 export const contentTypeOf = (rel: string) =>
   rel.endsWith(".webp") ? "image/webp" : rel.endsWith(".png") ? "image/png" : rel.endsWith(".jpg") ? "image/jpeg" : rel.endsWith(".pdf") ? "application/pdf" : rel.endsWith(".mp4") ? "video/mp4" : "application/octet-stream";
+
+/** 브라우저 안에서 바로 보여 줄 형식(사진·PDF·영상). 그 밖(엑셀·CSV 등)은 내려받기로만 준다 */
+export const showsInline = (rel: string) => contentTypeOf(rel) !== "application/octet-stream";
+
+/** 보관 파일 응답 머리글: 형식 고정·짐작 금지, 엑셀 등은 내려받기로 */
+export const storedHeaders = (rel: string, cache: string): Record<string, string> => ({
+  "content-type": contentTypeOf(rel),
+  "cache-control": cache,
+  "x-content-type-options": "nosniff",
+  ...(showsInline(rel) ? {} : { "content-disposition": `attachment; filename="${rel.split("/").pop()}"` }),
+});

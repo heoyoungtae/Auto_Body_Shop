@@ -4,6 +4,7 @@ import type { Db } from "@/db/client";
 import { myTodos } from "@/modules/dashboard/todo";
 import { addReportPhoto, canInstruct, confirmTask, forwardTask, getInstruction, instructionDailyAlerts, issueInstruction, listInstructions, reportTask, returnTask, saveAssignRoles } from "@/modules/task/service";
 import { seedShop, testDb } from "./db";
+import { TINY_PNG } from "../fixtures/tiny-images";
 
 let db: Db;
 let ids: Awaited<ReturnType<typeof seedShop>>;
@@ -17,7 +18,7 @@ const mgr = () => ({ id: ids.manager, roles: ["plant_manager" as const] });
 const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
 const tech2 = () => ({ id: ids.tech2, roles: ["technician" as const] });
 const advisor = () => ({ id: ids.advisor, roles: ["advisor" as const] });
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(300).fill(1)]);
+const PNG = TINY_PNG;
 
 describe("업무지시", () => {
   it("대표 → 공장장 → 기술자 2명 전달, 보고 확인하면 위로 저절로 보고, 대표 확인으로 끝", async () => {
