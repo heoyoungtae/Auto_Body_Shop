@@ -17,6 +17,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { roDueDate } from "./order";
 import { isOutType, OUT_TYPES, type OsStatus } from "./rules";
 import { markEmergency, usableSupplier } from "./supplier";
+import { workKind } from "@/modules/repair/work-rules";
 
 export class OutsourceError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -58,7 +59,9 @@ export async function outsourceSeed(db: Db, roId: string) {
     .where(eq(repairOrder.id, roId));
   if (!ro) throw new OutsourceError("수리 건을 찾을 수 없습니다");
   const [e] = await db.select({ id: estimate.id, docNo: estimate.docNo }).from(estimate).where(and(eq(estimate.repairOrderId, roId), inArray(estimate.status, ["accepted", "partial", "sent", "approved"]))).orderBy(desc(estimate.createdAt)).limit(1);
-  const lines = e ? await db.select({ name: estimateLine.name, laborWon: estimateLine.laborWon, approved: estimateLine.approved }).from(estimateLine).where(and(eq(estimateLine.estimateId, e.id), eq(estimateLine.category, "outsource"))).orderBy(asc(estimateLine.seq)) : [];
+  // 외주 줄: 항목 구분 '기타' 중 외주 코드(OUT-)·이름에 '외주'(대표 2026-12-02 항목 구분 8가지, 예전 '외주' 구분은 기타로 옮김)
+  const all = e ? await db.select({ name: estimateLine.name, laborWon: estimateLine.laborWon, approved: estimateLine.approved, category: estimateLine.category, laborCode: estimateLine.laborCode }).from(estimateLine).where(eq(estimateLine.estimateId, e.id)).orderBy(asc(estimateLine.seq)) : [];
+  const lines = all.filter((l) => workKind(l) === "outsource");
   const dmg = await db.select({ structural: roDamage.structural, calibrate: roDamage.calibrate, method: roDamage.method }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
   const due = await roDueDate(db, roId);
   const use = lines.filter((l) => l.approved !== false);

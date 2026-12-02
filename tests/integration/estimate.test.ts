@@ -228,7 +228,7 @@ describe("견적(STD-03)", () => {
     expect(r3.mode).toBe("newRev");
     expect(await roStatus()).toBe("estimating");
     expect((await getEstimate(db, r2.id)).status).toBe("accepted"); // 앞 승인은 새 차수 승인 전까지 그대로
-    await saveLine(db, advisor(), r3.id, { payer: "general", category: "outsource", name: "휠 수리 외주", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: 60, laborWon: null, note: "" }, now);
+    await saveLine(db, advisor(), r3.id, { payer: "general", category: "etc", name: "휠 수리 외주", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: 60, laborWon: null, note: "" }, now);
     await issue(r3.id);
     e = await getEstimate(db, r3.id);
     await approveInStore(db, advisor(), r3.id, { groups: approvalGroups(e.lines).map((g) => g.key), name: "홍길동", signaturePng: PNG }, now);

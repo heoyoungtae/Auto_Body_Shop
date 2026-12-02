@@ -4,7 +4,7 @@
 // - 도장은 재료비를 따로 붙이지 않고 도장 등급(펄·3코트)도 곱하지 않는다. 부분 도장은 그 판 도장 단가의 정한 비율(처음 50%).
 // - 판금은 부위 × 손상 종류(찌그러짐·찌그러짐+꺾임·부식)로 정한다.
 // - 단가를 바꿔도 이미 만든 견적·명세서·청구서는 그대로다(소급 없음). 견적은 입고일의 단가표를 쓴다.
-import { GROUP_LABEL, LABOR_CATS, type LaborCat, type LaborDef, type PartGroup } from "./labor";
+import { GROUP_LABEL, LABOR_CATS, normLaborCat, type LaborCat, type LaborDef, type PartGroup } from "./labor";
 
 export const ORIGINS = { dom: "국산", imp: "수입" } as const;
 export type Origin = keyof typeof ORIGINS;
@@ -59,15 +59,15 @@ export function partnerCatalog(base: (LaborDef & { hidden?: boolean })[], own: P
     if (!d.cat || SKIP(d.code)) continue;
     if (d.code.startsWith("SHT-")) {
       for (const k of Object.keys(SHEET_KINDS) as SheetKind[]) {
-        out.push({ code: sheetCode(d.code, k), section: PARTNER_SHEET_SECTION, name: `${d.name} · ${SHEET_KINDS[k]}`, lineName: `${d.name} 판금`, cat: "sheet", hidden: d.hidden });
+        out.push({ code: sheetCode(d.code, k), section: PARTNER_SHEET_SECTION, name: `${d.name} · ${SHEET_KINDS[k]}`, lineName: `${d.name} 판금`, cat: d.cat === "restore" ? "restore" : "sheet", hidden: d.hidden });
       }
       continue;
     }
     out.push({ code: d.code, section: d.section.replace("(패널당, 솔리드 기준)", "(판당, 재료비 포함)"), name: d.name, lineName: lineNameOfDef(d), cat: d.cat, custom: d.custom, hidden: d.hidden });
     const g = panelGroup(d.code);
-    if (g && d.section.startsWith("도장(패널당")) out.push({ code: spotCode(g), section: PARTNER_SPOT_SECTION, name: d.name, lineName: `${d.name} 부분 도장`, cat: "paint", spot: true, hidden: d.hidden });
+    if (g && d.section.startsWith("도장(패널당")) out.push({ code: spotCode(g), section: PARTNER_SPOT_SECTION, name: d.name, lineName: `${d.name} 부분 도장`, cat: "spot", spot: true, hidden: d.hidden });
   }
-  for (const it of own) out.push({ code: it.code, section: it.section || PARTNER_OWN_SECTION, name: it.name, lineName: it.name, cat: it.cat, custom: true });
+  for (const it of own) out.push({ code: it.code, section: it.section || PARTNER_OWN_SECTION, name: it.name, lineName: it.name, cat: normLaborCat(it.cat), custom: true });
   return out;
 }
 

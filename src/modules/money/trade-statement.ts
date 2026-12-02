@@ -1,6 +1,8 @@
 // 거래명세서(업체가 정한 양식, 대표 결정 2026-12-02 A안): 업체 외상 화면에서 고른 외상 출고 건을 한 장(10대씩)에 싣는다.
-// 양식은 대표가 준 '거래명세서_202612.xlsx'(테크베이·헤이딜러 앞): 업체명·청구일자·수신, 총 청구금액(VAT 포함),
-// 순번·출고일자·차종·구분·차량번호·공급가액·세액·합계·정비 및 수리 작업내용, 합계.
+// 양식은 테크베이가 바꾼 새 양식(대표 2026-12-02 '헤이딜러_거래명세서 양식 도색'): 업체명·청구일자·수신, 총 청구금액(VAT 포함),
+// 순번·출고일자·차종·차량번호·공급가액·세액·합계·정비 및 수리 작업내용, 그리고 항목별 금액
+// (도색·판금·복원·범퍼 오버홀·탈부착(부위별)·부분도색(소형 부품 도색 포함)·부품(또는 기타)·합계), 합계.
+// 항목별 금액은 정비명세서 내역(견적 줄의 항목 구분, 공급가액)을 구분별로 더한 값이고, 항목별 합계는 공급가액과 같다.
 // 새로 적는 칸은 없다(중복 입력 금지): 출고일·금액은 정비명세서, 차종·작업내용은 테크베이 주문, 머리 칸은 업체 고객에 한 번 적어 둔 값.
 // - 작업내용 = 테크베이 주문의 작업 요청 줄(메모·외장 색은 넣지 않음). [기능 정비] 줄은 기본으로 뺀다(대표 결정 2026-12-02 추천안).
 // - 손으로 고친 작업내용은 정비명세서 줄(repair_statement.trade_work)에 기억한다. 비우면 다시 테크베이 요청 글.
@@ -14,6 +16,7 @@ import { UserError } from "@/modules/platform/errors";
 import { loadShopInfo } from "@/modules/platform/shop";
 import { seoulDate } from "@/modules/platform/time";
 import { techbayStatus } from "@/modules/partner/service";
+import { normCategory, type LineCategory } from "@/modules/repair/estimate-rules";
 import { creditLines } from "./credit";
 
 export class TradeError extends UserError {}
@@ -23,6 +26,37 @@ type Actor = { id: string; roles: Role[] };
 export const TRADE_ROWS = 10;
 /** 작업내용 줄 수·글자 상한 */
 const MAX_WORK = 1000;
+
+/** 새 양식의 항목별 금액 칸(왼쪽부터). 부품·기타는 한 칸(양식 '부품(또는 기타)') */
+export const TRADE_COLS = [
+  { key: "paint", label: "도색" },
+  { key: "sheet", label: "판금" },
+  { key: "restore", label: "복원" },
+  { key: "bumper", label: "범퍼 오버홀" },
+  { key: "detach", label: "탈부착\n(부위별)" },
+  { key: "spot", label: "부분도색\n(소형 부품 도색 포함)" },
+  { key: "other", label: "부품\n(또는 기타)" },
+] as const;
+export type TradeCol = (typeof TRADE_COLS)[number]["key"];
+export type TradeAmounts = Record<TradeCol, number>;
+const colOf = (c: LineCategory): TradeCol => (c === "part" || c === "etc" ? "other" : c);
+export const emptyAmounts = (): TradeAmounts => ({ paint: 0, sheet: 0, restore: 0, bumper: 0, detach: 0, spot: 0, other: 0 });
+
+/**
+ * 정비명세서 내역 → 항목별 금액(공급가액). 줄 금액 = 수량 × 단가 + 공임.
+ * 예전 구분(외주)은 기타로, 줄 합이 공급가액과 다르면(옛 기록·끝전) 차이를 '부품(또는 기타)'에 넣어 항목별 합계 = 공급가액이 되게 한다.
+ */
+export function tradeAmounts(snapshot: unknown, supplyWon: number): TradeAmounts {
+  const out = emptyAmounts();
+  const lines = (snapshot as { lines?: { category?: string; qty?: number; unitWon?: number; laborWon?: number }[] } | null)?.lines ?? [];
+  for (const l of Array.isArray(lines) ? lines : []) {
+    const won = (Number(l?.qty) || 0) * (Number(l?.unitWon) || 0) + (Number(l?.laborWon) || 0);
+    if (won) out[colOf(normCategory(l?.category))] += won;
+  }
+  const sum = Object.values(out).reduce((a, b) => a + b, 0);
+  if (sum !== supplyWon) out.other += supplyWon - sum;
+  return out;
+}
 
 export type TradeRow = {
   statementId: string;
@@ -36,6 +70,8 @@ export type TradeRow = {
   supplyWon: number;
   vatWon: number;
   totalWon: number;
+  /** 항목별 금액(공급가액, 합 = supplyWon) */
+  amounts: TradeAmounts;
   work: string[];
   /** 자동으로 채운 작업내용(손으로 고치기 전) */
   autoWork: string[];
@@ -52,6 +88,8 @@ export type TradeView = {
   supply: number;
   vat: number;
   total: number;
+  /** 항목별 금액 합 */
+  amounts: TradeAmounts;
 };
 
 /** 2026-12-05 → 2026.12.05 (대표 양식 날짜 모양) */
@@ -151,6 +189,7 @@ export async function tradeStatement(db: Db, customerId: string, by: { billId?: 
       supplyWon: l.supplyWon,
       vatWon: l.vatWon,
       totalWon: l.totalWon,
+      amounts: tradeAmounts(st?.snapshot, l.supplyWon),
       work: edited ? splitWork(st!.tradeWork) : autoWork,
       autoWork,
       edited,
@@ -179,7 +218,15 @@ export async function tradeStatement(db: Db, customerId: string, by: { billId?: 
     supply: rows.reduce((s, r) => s + r.supplyWon, 0),
     vat: rows.reduce((s, r) => s + r.vatWon, 0),
     total: rows.reduce((s, r) => s + r.totalWon, 0),
+    amounts: sumAmounts(rows),
   };
+}
+
+/** 여러 대의 항목별 금액 합 */
+export function sumAmounts(rows: { amounts: TradeAmounts }[]): TradeAmounts {
+  const out = emptyAmounts();
+  for (const r of rows) for (const k of Object.keys(out) as TradeCol[]) out[k] += r.amounts[k];
+  return out;
 }
 
 function mustView(actor: Actor) {
