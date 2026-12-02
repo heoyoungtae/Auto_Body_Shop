@@ -33,6 +33,10 @@ if docker compose ps --status running --services | grep -qx db; then
 fi
 
 g reset -q --hard "$new"
+# 이전 버전 되돌리기(대표 2026-12-02): 지금까지 돌던 앱 이미지를 기록 번호로 남겨 둔다(직전 3개까지, 아래 정리에서). minipc/rollback.sh 가 쓴다
+if [ "$cur" != "$new" ] && docker image inspect auto-body-shop-app:latest >/dev/null 2>&1; then
+  docker image tag auto-body-shop-app:latest "auto-body-shop-app:v-${cur:0:7}"
+fi
 if ! docker compose build -q app; then
   log "새 버전 만들기 실패: 이전 버전(${cur:0:7})을 그대로 씀"
   g reset -q --hard "$cur"
@@ -67,11 +71,20 @@ if [ ! -f /etc/cron.d/auto-body-shop-agent ] && [ -f "$DEPLOY/minipc/agent.sh" ]
   command -v jq >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq jq >/dev/null 2>&1 || true
   log "앱 설정 › 서버 연결을 켰습니다"
 fi
+# 보관 버전은 직전 3개까지(최근 것부터 남긴다. 지금 버전은 latest 로 따로 있다)
+docker image ls auto-body-shop-app --format '{{.Tag}}' | grep '^v-' | grep -vx "v-${new:0:7}" | tail -n +4 | while read -r t; do
+  docker image rm "auto-body-shop-app:$t" >/dev/null 2>&1
+done
 docker image prune -f >/dev/null
 docker builder prune -f --filter until=168h >/dev/null 2>&1 || true
 find "$dir" -name 'db-before-update-*.enc' -mtime +30 -delete
 if [ "$code" = 200 ]; then
   log "새 버전 올림 ${cur:0:7} → ${new:0:7}"
+elif [ "$cur" != "$new" ] && docker image inspect "auto-body-shop-app:v-${cur:0:7}" >/dev/null 2>&1; then
+  # 새 버전이 열리지 않으면 보관해 둔 직전 버전으로 저절로 되돌린다(대표 2026-12-02). DB 는 그대로 둔다
+  log "새 버전 ${new:0:7} 을 올렸지만 앱이 열리지 않음: 직전 버전(${cur:0:7})으로 저절로 되돌림"
+  bash "$DEPLOY/minipc/rollback.sh" "${cur:0:7}" auto
+  exit 1
 else
   log "새 버전 ${new:0:7} 을 올렸지만 앱이 열리지 않음(docker compose logs app 확인). 되돌릴 백업: $dir/db-before-update-$stamp.sql.gz.enc"
   exit 1
