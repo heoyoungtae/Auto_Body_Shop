@@ -192,6 +192,14 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
   return made;
 }
 
+/** 대표 요청(2026-12-02): 상품화 앱 입고완료 건에 부품 요청이 있는지 읽어 보기(쓰지 않음) */
+export async function techbayPartScan(db: Db, actor: Actor, f?: typeof fetch) {
+  must(actor);
+  const r = await wrap(async () => (await techbayClient(db, actor.id, f)).partScan());
+  if (r.connected) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "part_requests", rows: r.rows.map((x) => ({ ext: x.hashId, requests: x.requests, keys: x.keys, waiting: x.waiting.length })) } });
+  return r;
+}
+
 export type OrderRefresh = { changed: false } | { changed: true; what: string[] } | { error: string };
 
 /** 입고 시작 때: 테크베이 주문을 다시 읽어 요청 항목·메모가 바뀌었으면 최종본으로 바꾼다(대표 결정 2026-12-02).

@@ -105,6 +105,43 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
   };
 }
 
+/** 주문 상세·결과보고서에서 부품 요청 흔적 찾기(필드 이름을 몰라 넓게 찾는다).
+ *  - 이름에 part_request 가 든 칸(배열이면 개수)
+ *  - 결과 값이 부품대기(part_waiting 등·'부품대기')인 요청 항목 */
+export function findPartRequests(det: unknown, stmt: unknown) {
+  const keys: string[] = [];
+  let requests = 0;
+  const waiting: string[] = [];
+  const walk = (v: unknown, path: string, depth: number) => {
+    if (depth > 6 || !v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      v.forEach((x, i) => walk(x, `${path}[${i}]`, depth + 1));
+      return;
+    }
+    const r = v as Record<string, unknown>;
+    const content = typeof r.content === "string" ? r.content : "";
+    for (const [k, x] of Object.entries(r)) {
+      const p = path ? `${path}.${k}` : k;
+      if (/part_?request/i.test(k)) {
+        if (Array.isArray(x)) {
+          if (x.length) {
+            requests += x.length;
+            keys.push(`${p}(${x.length})`);
+          }
+        } else if (x !== null && x !== undefined && x !== "" && x !== false) {
+          requests += 1;
+          keys.push(p);
+        }
+      }
+      if (typeof x === "string" && /part_?wait|parts_?pending|부품\s*대기/i.test(x)) waiting.push(content || p);
+      walk(x, p, depth + 1);
+    }
+  };
+  walk(det, "", 0);
+  walk(stmt, "statement", 0);
+  return { requests, keys: [...new Set(keys)], waiting: [...new Set(waiting)] };
+}
+
 export type TechbayDeps = {
   fetch?: typeof fetch;
   url: string;
@@ -235,6 +272,37 @@ export function createTechbay(deps: TechbayDeps) {
     return { connected: true, rows: out };
   }
 
+  /** 입고완료 건마다 부품 요청·부품대기가 있는지(읽기만). 로그인 없으면 connected false */
+  async function partScan() {
+    const list: Record<string, unknown>[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const r = await authed(`/reconditioning_orders/?status=reception_completed&page=${page}`);
+      if (!r) return { connected: false, rows: [] };
+      const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
+      const rows = Array.isArray(d) ? d : (d?.results ?? []);
+      const fresh = rows.filter((x) => x?.hash_id && !list.some((y) => y.hash_id === x.hash_id));
+      if (!fresh.length) break;
+      list.push(...fresh);
+      if (rows.length < 20 && !(!Array.isArray(d) && d?.next)) break;
+    }
+    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; statementRead: boolean }[] = [];
+    for (const o of list) {
+      const hashId = String(o.hash_id);
+      const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+      if (!d) return { connected: false, rows: [] };
+      let stmt: unknown = null;
+      let statementRead = true;
+      try {
+        stmt = (await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/maintenance_statement/`))?.data ?? null;
+      } catch {
+        statementRead = false;
+      }
+      const ord = toOrder(hashId, o, (d.data ?? {}) as Record<string, unknown>);
+      out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, ...findPartRequests({ list: o, detail: d.data }, stmt) });
+    }
+    return { connected: true, rows: out };
+  }
+
   /** 주문 하나를 다시 읽기(로그인 없으면 null) — 입고 시작 때 요청 항목이 바뀌었는지 보려고 */
   async function order(hashId: string): Promise<TechbayOrder | null> {
     const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
@@ -268,5 +336,5 @@ export function createTechbay(deps: TechbayDeps) {
     return { sent: true, state };
   }
 
-  return { status, requestCode, login, logout, orders, order, orderState, completeReception };
+  return { status, requestCode, login, logout, orders, order, orderState, completeReception, partScan };
 }

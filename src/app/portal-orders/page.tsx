@@ -3,7 +3,7 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
-import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayStatus } from "@/modules/partner/service";
+import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { AssistForm } from "../_assist";
 import { CheckGroup, SelectField, TextField } from "../_input";
@@ -13,7 +13,7 @@ import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "..
 import { importAction, techbayAction } from "./actions";
 import { PortalSteps } from "./portal-steps";
 
-type Q = { customer?: string; load?: string; src?: string; error?: string; notice?: string };
+type Q = { customer?: string; load?: string; src?: string; parts?: string; error?: string; notice?: string };
 
 /** 업체 주문 앱: 테크베이에 로그인해 주문을 확인·불러오고, 그쪽 앱에 등록할 진행 상태를 챙긴다.
  *  ?src=requested 는 메뉴 '테크베이 상품화 접수'(대표 지시 2026-12-02): 상품화접수(입고 전) 주문을 상담으로 불러오고,
@@ -33,6 +33,14 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   if (q.load && st.connected && custId) {
     try {
       loaded = await techbayOrders(db, user, undefined, src);
+    } catch (e) {
+      loadError = userMessage(e);
+    }
+  }
+  let parts: Awaited<ReturnType<typeof techbayPartScan>> | null = null;
+  if (q.parts && st.connected) {
+    try {
+      parts = await techbayPartScan(db, user);
     } catch (e) {
       loadError = userMessage(e);
     }
@@ -101,6 +109,40 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
               </div>
             )}
           </Card>
+
+          {!req && st.connected && (
+            <Card title="입고완료 건 부품 요청 확인">
+              <div className="space-y-2 text-sm">
+                <form method="get" className="flex flex-wrap items-center gap-2">
+                  {custId && <input type="hidden" name="customer" value={custId} />}
+                  <input type="hidden" name="parts" value="1" />
+                  <button className={buttonClass("secondary")}>입고완료 건 부품 요청 확인</button>
+                  <span className="text-xs text-[var(--muted)]">상품화 앱의 입고완료 건을 하나씩 읽기만 합니다(바꾸지 않음)</span>
+                </form>
+                {parts && !parts.connected && <p className="text-[var(--danger)]">테크베이 연결이 끝났습니다. 인증번호로 다시 로그인하세요.</p>}
+                {parts?.connected &&
+                  (parts.rows.length ? (
+                    <ul className="divide-y divide-[var(--line)]">
+                      {parts.rows.map((r) => (
+                        <li key={r.hashId} className="py-1.5">
+                          <p className="flex flex-wrap items-center gap-2">
+                            <b>{r.plateNo || "번호 없음"}</b>
+                            <span className="text-xs text-[var(--muted)]">{r.carName}</span>
+                            {r.requests ? <Badge tone="warn">부품 요청 {r.requests}건</Badge> : <Badge tone="neutral">부품 요청 없음</Badge>}
+                            {r.waiting.length > 0 && <Badge tone="warn">부품대기 {r.waiting.length}</Badge>}
+                            {!r.statementRead && <span className="text-xs text-[var(--muted)]">결과보고서 못 읽음</span>}
+                          </p>
+                          {r.waiting.length > 0 && <p className="text-xs text-[var(--muted)]">부품대기: {r.waiting.join(", ")}</p>}
+                          {r.keys.length > 0 && <p className="text-xs text-[var(--muted)]">찾은 곳: {r.keys.join(", ")}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <Empty>상품화 앱에 입고완료 건이 없습니다.</Empty>
+                  ))}
+              </div>
+            </Card>
+          )}
 
           <Card title={req ? `상품화 접수에서 불러온 주문 ${shown.length}건` : `그쪽 앱에 등록할 진행 상태 ${todo.length}건`} help={{ kind: "panel", id: "portal.todo" }}>
             {shown.length ? (
