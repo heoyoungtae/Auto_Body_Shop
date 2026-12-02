@@ -304,7 +304,7 @@ export function createTechbay(deps: TechbayDeps) {
       list.push(...fresh);
       if (rows.length < 20 && !(!Array.isArray(d) && d?.next)) break;
     }
-    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; spots: string[]; statementRead: boolean; statementError: string; options: string; result: string }[] = [];
+    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; spots: string[]; statementRead: boolean; statementError: string; options: string; result: string; groups: string; status: string }[] = [];
     for (const o of list.slice(0, limit)) {
       const hashId = String(o.hash_id);
       const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
@@ -320,7 +320,7 @@ export function createTechbay(deps: TechbayDeps) {
       }
       const det = (d.data ?? {}) as Record<string, unknown>;
       const ord = toOrder(hashId, o, det);
-      out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, statementError, options: compactJson(det.return_location_options, 1500), result: compactJson(det.result, 4000), ...findPartRequests({ list: o, detail: d.data }, stmt) });
+      out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, statementError, options: compactJson(det.return_location_options, 1500), result: compactJson(det.result, 4000), groups: compactJson(det.groups, 5000), status: pickTechbayState(det).label, ...findPartRequests({ list: o, detail: d.data }, stmt) });
     }
     return { connected: true, rows: out };
   }
