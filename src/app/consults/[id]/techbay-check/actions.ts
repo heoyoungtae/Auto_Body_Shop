@@ -5,6 +5,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
 import type { LineDecision } from "@/modules/partner/techbay-items";
 import { startRepair } from "@/modules/repair/service";
+import { receptionSyncText, syncTechbayReception } from "@/modules/partner/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../../_lib/session";
 
 const STAFF = rolesFor("repair.write");
@@ -32,7 +33,9 @@ export async function techbayCheckAction(form: FormData) {
     const r = await confirmTechbayCheck(db, user, consultId, decisions, remember);
     const ro = await startRepair(db, user.id, consultId);
     roId = ro.id;
-    msg = `작업 항목 ${r.total}줄을 확인했습니다(손상 부위 ${r.damage} + 기타 요구 ${r.other}). 입고 도면에 수리할 곳을 찍어 두었습니다${r.learned ? `. 고쳐 적은 말 ${r.learned}개는 다음 주문부터 바로 알아듣습니다` : ""}. 차를 한 바퀴 돌며 점검하세요`;
+    // 상품화접수에서 불러온 주문이면 그쪽 앱에도 입고완료(실패해도 입고는 그대로)
+    const sync = ro.created ? receptionSyncText(await syncTechbayReception(db, user, { consultationId: consultId })) : "";
+    msg = `작업 항목 ${r.total}줄을 확인했습니다(손상 부위 ${r.damage} + 기타 요구 ${r.other}). 입고 도면에 수리할 곳을 찍어 두었습니다${r.learned ? `. 고쳐 적은 말 ${r.learned}개는 다음 주문부터 바로 알아듣습니다` : ""}. 차를 한 바퀴 돌며 점검하세요${sync}`;
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }

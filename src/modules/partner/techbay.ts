@@ -1,7 +1,7 @@
 // 테크베이(PRND 상품화, 공업사용) 연결 — 미래모터스 앱(server/techbay.js)과 같은 방식.
-// 휴대폰 인증번호로 로그인해 세션(쿠키)을 보관하고, '입고완료' 탭의 접수(주문) 건을 읽어 온다.
-// 읽기만 한다: 테크베이 쪽 진행 상태는 이 앱이 바꾸지 않고, 사람이 테크베이에서 등록한 뒤 이 앱에 '등록함'으로 남긴다.
-// 테크베이가 진행 상태를 바꾸는 주소를 공개하면(또는 확인되면) 여기에 붙인다.
+// 휴대폰 인증번호로 로그인해 세션(쿠키)을 보관하고, '상품화접수'·'입고완료' 탭의 접수(주문) 건을 읽어 온다.
+// 바꾸는 것은 하나뿐: '상품화접수'로 불러온 건을 우리 앱에서 입고 시작하면 그쪽에도 '입고 완료'를 보낸다(대표 지시 2026-12-02).
+// 그쪽 앱의 '입고 완료' 단추와 같은 요청(POST …/complete_reception/ {revision})이다. 그 밖의 진행 상태는 사람이 등록하고 '등록함'을 누른다.
 const BASE = "https://car-purchase-api.prnd.co.kr/reconditioning";
 export const TECHBAY_DEFAULT_URL = "https://techbay-reconditioning.prnd.co.kr";
 
@@ -41,7 +41,9 @@ export type TechbayOrder = {
 export class TechbayError extends Error {}
 
 /** 테크베이 주문 상태값 → 화면 글(목록 탭 이름과 같게) */
-const TB_STATUS: Record<string, string> = { reception_completed: "입고완료" };
+const TB_STATUS: Record<string, string> = { requested: "상품화접수", reception_completed: "입고완료", completed: "상품화완료" };
+/** 불러올 목록(그쪽 앱 탭): 상품화접수(입고 전) 또는 입고완료 */
+export type TechbayListStatus = "requested" | "reception_completed";
 const isTime = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(v);
 const RECEIVED_KEY = /(reception|receiv|arriv|check_?in|inbound|entered|warehous)/i;
 
@@ -165,27 +167,27 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** 로그인이 필요한 요청. 세션이 없거나 끝났으면(401·403) 보관한 세션을 지우고 null */
-  async function authed(path: string) {
+  async function authed(path: string, method = "GET", body: unknown = null) {
     const s = await deps.getSession();
     if (!s?.cookies.sessionid) return null;
-    const { res, data } = await call("GET", path, null, s);
+    const { res, data } = await call(method, path, body, s);
     if (res.status === 401 || res.status === 403) {
       await deps.putSession(null);
       return null;
     }
-    if (!res.ok) throw new TechbayError(msgOf(data, `테크베이에서 주문을 가져오지 못했습니다(${res.status})`));
+    if (!res.ok) throw new TechbayError(msgOf(data, method === "GET" ? `테크베이에서 주문을 가져오지 못했습니다(${res.status})` : `테크베이에 보내지 못했습니다(${res.status})`));
     const before = JSON.stringify(s.cookies);
     mergeCookies(s, res);
     if (JSON.stringify(s.cookies) !== before) await deps.putSession(s);
     return { data: data as unknown };
   }
 
-  /** '입고완료' 탭의 주문. skip(hashId) 가 true 인 것은 자세히 읽지 않는다(이미 불러온 것) */
-  async function orders(skip: (hashId: string) => boolean = () => false): Promise<{ connected: boolean; rows: TechbayOrder[] }> {
+  /** '입고완료'(또는 '상품화접수') 탭의 주문. skip(hashId) 가 true 인 것은 자세히 읽지 않는다(이미 불러온 것) */
+  async function orders(skip: (hashId: string) => boolean = () => false, listStatus: TechbayListStatus = "reception_completed"): Promise<{ connected: boolean; rows: TechbayOrder[] }> {
     const list: Record<string, unknown>[] = [];
     const seen = new Set<string>();
     for (let page = 1; page <= 10; page++) {
-      const r = await authed(`/reconditioning_orders/?status=reception_completed&page=${page}`);
+      const r = await authed(`/reconditioning_orders/?status=${listStatus}&page=${page}`);
       if (!r) return { connected: false, rows: [] };
       const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
       const rows = Array.isArray(d) ? d : (d?.results ?? []);
@@ -236,5 +238,24 @@ export function createTechbay(deps: TechbayDeps) {
     return pickTechbayState((d.data ?? {}) as Record<string, unknown>);
   }
 
-  return { status, requestCode, login, logout, orders, orderState };
+  /** 그쪽 앱의 '입고 완료'를 누른 것과 같게 한다. 이미 입고완료(또는 상품화완료)면 보내지 않는다.
+   *  로그인이 없거나 끝났으면 null. 보낸 뒤 다시 읽은 상태를 돌려준다 */
+  async function completeReception(hashId: string): Promise<{ sent: boolean; state: TechbayState } | null> {
+    const path = `/reconditioning_orders/${encodeURIComponent(hashId)}/`;
+    const d = await authed(path);
+    if (!d) return null;
+    const det = (d.data ?? {}) as Record<string, unknown>;
+    const before = pickTechbayState(det);
+    if (before.status === "reception_completed" || before.status === "completed") return { sent: false, state: before };
+    if (before.status !== "requested") throw new TechbayError(`테크베이 주문이 '${before.label || "알 수 없는 상태"}'라 입고 완료를 보낼 수 없습니다`);
+    if (det.revision === undefined || det.revision === null) throw new TechbayError("테크베이 주문의 판(revision)을 읽지 못해 입고 완료를 보내지 않았습니다");
+    const r = await authed(`${path}complete_reception/`, "POST", { revision: det.revision });
+    if (!r) return null;
+    const after = await authed(path);
+    const state = after ? pickTechbayState((after.data ?? {}) as Record<string, unknown>) : { ...before, status: "reception_completed", label: TB_STATUS.reception_completed };
+    if (state.status !== "reception_completed" && state.status !== "completed") throw new TechbayError(`입고 완료를 보냈지만 테크베이 상태가 '${state.label || state.status}'입니다. 테크베이에서 확인해 주세요`);
+    return { sent: true, state };
+  }
+
+  return { status, requestCode, login, logout, orders, orderState, completeReception };
 }

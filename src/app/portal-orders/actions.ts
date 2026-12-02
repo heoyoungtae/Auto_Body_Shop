@@ -1,7 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { importTechbayOrders, linkPortalOrder, markPortalStep, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings } from "@/modules/partner/service";
+import { can } from "@/modules/auth/permissions";
+import { importTechbayOrders, linkPortalOrder, PortalError, listStatusOf, markPortalStep, receptionSyncText, syncTechbayReception, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings } from "@/modules/partner/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -48,16 +49,18 @@ export async function techbayAction(form: FormData) {
 export async function importAction(form: FormData) {
   const user = await requireUser();
   const customerId = str(form, "customerId");
-  const back = `/portal-orders?customer=${customerId}&load=1`;
+  const src = listStatusOf(str(form, "src"));
+  const base = `/portal-orders?${src === "requested" ? "src=requested&" : ""}customer=${customerId}`;
+  const back = `${base}&load=1`;
   let msg = "";
   try {
-    const made = await importTechbayOrders(await getDb(), user, customerId, form.getAll("order").map(String));
+    const made = await importTechbayOrders(await getDb(), user, customerId, form.getAll("order").map(String), undefined, new Date(), src);
     const moved = made.filter((m) => m.moved).length;
-    msg = made.length ? `주문 ${made.length}건을 상담으로 만들었습니다(${made.map((m) => `${m.docNo} ${m.plateNo}`).join(", ")})${moved ? ` · 다른 고객의 차 ${moved}대를 이 업체로 옮김` : ""}. 차가 들어오면 상담에서 '입고 접수'를 하세요` : "불러올 주문이 없습니다(이미 불러왔거나 차량번호가 없음)";
+    msg = made.length ? `주문 ${made.length}건을 상담으로 만들었습니다(${made.map((m) => `${m.docNo} ${m.plateNo}`).join(", ")})${moved ? ` · 다른 고객의 차 ${moved}대를 이 업체로 옮김` : ""}. 차가 들어오면 상담에서 '입고 시작'을 누르세요${src === "requested" ? "(테크베이 상품화 앱에도 입고완료가 자동으로 갑니다)" : ""}` : "불러올 주문이 없습니다(이미 불러왔거나 차량번호가 없음)";
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl(`/portal-orders?customer=${customerId}`, msg));
+  redirect(noticeUrl(base, msg));
 }
 
 /** 그쪽 앱 주문번호 잇기, 진행 상태 '등록함' */
@@ -67,7 +70,13 @@ export async function portalStepAction(form: FormData) {
   let msg = "";
   try {
     const db = await getDb();
-    if (str(form, "intent") === "link") {
+    if (str(form, "intent") === "sync") {
+      if (!can(user, "portal.order")) throw new PortalError("업체 주문 앱은 대표·공장장·상담원이 씁니다");
+      const r = await syncTechbayReception(db, user, { orderId: str(form, "orderId") });
+      if (!r) throw new PortalError("보낼 것이 없습니다(이미 입고 등록했거나 상품화접수로 불러온 주문이 아닙니다)");
+      if (!r.ok) throw new PortalError(r.message);
+      msg = receptionSyncText(r).replace(/^ · /, "");
+    } else if (str(form, "intent") === "link") {
       await linkPortalOrder(db, user, str(form, "consultationId"), str(form, "extNo"));
       msg = "그쪽 앱 주문번호를 이었습니다";
     } else {
