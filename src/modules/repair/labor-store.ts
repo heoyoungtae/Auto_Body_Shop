@@ -6,7 +6,7 @@ import { appConfig, appUser, policySetting } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { seoulDate } from "@/modules/platform/time";
-import { LABOR_CATS, LABOR_DEFAULTS, LABOR_LOCKED, type LaborCat, type LaborDef, type LaborTable } from "./labor";
+import { LABOR_CATS, LABOR_DEFAULTS, LABOR_LOCKED, normLaborCat, type LaborCat, type LaborDef, type LaborTable } from "./labor";
 
 const K = (code: string) => `labor:${code}`;
 
@@ -29,7 +29,7 @@ const customItems = (db: Db) => cfg<LaborDef[]>(db, CUSTOM, []);
 /** 기준표 전체: 기본 항목 + 공업사가 더한 항목, 숨김 여부 */
 export async function laborCatalog(db: Db): Promise<(LaborDef & { hidden: boolean })[]> {
   const [custom, hidden] = await Promise.all([customItems(db), cfg<string[]>(db, HIDDEN, [])]);
-  return [...LABOR_DEFAULTS, ...custom.map((d) => ({ ...d, custom: true }))].map((d) => ({ ...d, hidden: hidden.includes(d.code) }));
+  return [...LABOR_DEFAULTS, ...custom.map((d) => ({ ...d, cat: normLaborCat(d.cat), custom: true }))].map((d) => ({ ...d, hidden: hidden.includes(d.code) }));
 }
 
 export async function findLaborDef(db: Db, code: string): Promise<LaborDef | undefined> {

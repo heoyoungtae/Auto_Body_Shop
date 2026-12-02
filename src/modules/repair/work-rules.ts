@@ -23,8 +23,33 @@ export const processLabel = (p: string) => (isProcess(p) ? PROCESSES[p].label : 
 export const WO_STATUS_LABEL = { planned: "작업 대기", working: "작업 중", done: "작업 끝·검사 대기" } as const;
 export const STEP_STATUS_LABEL = { waiting: "대기", ready: "시작 가능", started: "작업 중", done: "끝" } as const;
 
-type ApprovedLine = { id: string; category: string; laborMinutes: number; name: string };
+type ApprovedLine = { id: string; category: string; laborMinutes: number; name: string; laborCode?: string | null };
 export type StepDraft = { process: Process; lineIds: string[]; stdMinutes: number };
+
+/**
+ * 견적 줄이 어떤 일인지(공정을 고를 때). 항목 구분 8가지(대표 2026-12-02)를 일 종류로 바꾼다:
+ * 도색·부분도색 = 도장, 복원 = 판금(휠 도장 줄은 도장), 범퍼 오버홀 = 코드로(판금·도장·탈부착), 기타 중 외주 줄 = 외주.
+ */
+export function workKind(l: Pick<ApprovedLine, "category" | "name" | "laborCode">): "detach" | "part" | "sheet" | "paint" | "outsource" | "calibrate" | "etc" {
+  const code = l.laborCode ?? "";
+  switch (l.category) {
+    case "detach":
+    case "part":
+    case "sheet":
+    case "paint":
+      return l.category;
+    case "spot":
+      return "paint";
+    case "restore":
+      return /^(PNT-|SPOT|MAT-)/.test(code) ? "paint" : "sheet";
+    case "bumper":
+      return /^SHT-/.test(code) ? "sheet" : /^(RI-|RR-)/.test(code) ? "detach" : "paint";
+    case "outsource":
+      return "outsource";
+  }
+  if (/^OUT-/.test(code) || /외주/.test(l.name)) return "outsource";
+  return /보정|센서|카메라/.test(l.name) ? "calibrate" : "etc";
+}
 
 /** 승인한 견적 줄 → 공정. 승인하지 않은 줄은 넣지 않는다(STD-04 4절 1). 도장이 있으면 마스킹·조색·건조·도장 마무리(연마)를, 판금이면 퍼티를 붙인다 */
 export function buildSteps(lines: ApprovedLine[]): StepDraft[] {
@@ -37,18 +62,20 @@ export function buildSteps(lines: ApprovedLine[]): StepDraft[] {
   };
   for (const l of lines) {
     const m = l.laborMinutes;
-    if (l.category === "detach" || l.category === "part") add("detach", l, l.category === "detach" ? Math.round(m / 2) : 0);
-    if (l.category === "detach") add("assemble", l, m - Math.round(m / 2));
-    if (l.category === "part") add("assemble", l);
-    if (l.category === "sheet") {
+    const k = workKind(l);
+    if (k === "detach" || k === "part") add("detach", l, k === "detach" ? Math.round(m / 2) : 0);
+    if (k === "detach") add("assemble", l, m - Math.round(m / 2));
+    if (k === "part") add("assemble", l);
+    if (k === "sheet") {
       add("sheet", l, m);
       add("putty", l);
     }
-    if (l.category === "paint") {
+    if (k === "paint") {
       for (const p of ["mask", "color", "paint", "dry", "polish"] as const) add(p, l, p === "paint" ? m : 0);
     }
-    if (l.category === "outsource") add("outsource", l, m);
-    if (l.category === "etc") add(/보정|센서|카메라/.test(l.name) ? "calibrate" : "assemble", l, m);
+    if (k === "outsource") add("outsource", l, m);
+    if (k === "calibrate") add("calibrate", l, m);
+    if (k === "etc") add("assemble", l, m);
   }
   if (by.size) add("assemble");
   return [...by.values()].sort((a, b) => PROCESSES[a.process].rank - PROCESSES[b.process].rank);

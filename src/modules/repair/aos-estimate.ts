@@ -9,6 +9,7 @@ import { parseWon } from "@/modules/bank/rules";
 import { readSheet, type Grid } from "@/modules/bank/sheet-read";
 import { UserError } from "@/modules/platform/errors";
 import { getEstimate, saveLine } from "./estimate";
+import type { LineCategory } from "./estimate-rules";
 
 export class AosEstimateError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -16,7 +17,7 @@ type Actor = { id: string; roles: Role[] };
 export type AosLine = {
   /** 엑셀 No */
   no: number;
-  category: "detach" | "sheet" | "paint" | "part" | "etc";
+  category: LineCategory;
   name: string;
   /** 부품 번호(부품 줄) */
   partNo: string;
@@ -47,9 +48,11 @@ const dec = (v: unknown) => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** 작업 글자 → 견적 구분 */
-function categoryOf(work: string): AosLine["category"] {
-  if (/도장/.test(work)) return "paint";
+/** 작업 글자(+부품 이름) → 견적 구분(대표 2026-12-02 8가지) */
+export function categoryOf(work: string, name = ""): AosLine["category"] {
+  if (/오버홀/.test(work) && /범퍼/.test(name)) return "bumper";
+  if (/복원/.test(work)) return "restore";
+  if (/도장|도색/.test(work)) return /부분|스팟|터치/.test(work) ? "spot" : "paint";
   if (/탈착|탈부착|교환|분해|조립|탈거|장착/.test(work)) return "detach";
   if (/판금|수리|오버홀|성형|교정|용접|절단|보수/.test(work)) return "sheet";
   return "etc";
@@ -113,7 +116,7 @@ export function parseAosEstimate(grid: Grid, fileName = ""): AosEstimate {
     const partNo = cCode >= 0 ? text(r[cCode]) : "";
     const note = cNote >= 0 ? text(r[cNote]) : "";
     if (work) {
-      const category = categoryOf(work);
+      const category = categoryOf(work, name);
       lines.push({ no, category, name: `${name} ${work}`, partNo: "", qty: 1, unitWon: 0, laborMinutes: hq != null && hq > 0 ? Math.round(hq * 60) : 0, laborWon: labor, note });
       // 도장 줄의 부품가격은 도장 재료비다(AOS는 공임 쪽 '재료대'로 센다). 금액만 남기는 줄로 따로 둔다
       if (price > 0) lines.push({ no, category: "etc", name: `${name} 재료비`, partNo: "", qty: 1, unitWon: 0, laborMinutes: 0, laborWon: price, note: "AOS 도장 재료비" });

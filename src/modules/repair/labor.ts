@@ -44,9 +44,11 @@ export function partGroup(part: string): PartGroup {
  * [확인 필요] 숫자는 업계 공개 자료를 참고한 제안값이다. 개업 전 공장장이 실측해 확정한다.
  */
 export type LaborKind = "hours" | "price" | "pct";
-/** 견적 줄 구분(estimate-rules LINE_CATEGORIES 중 부품 빼고). 계수(pct) 항목은 줄로 고르지 않는다 */
-export type LaborCat = "detach" | "sheet" | "paint" | "outsource" | "etc";
-export const LABOR_CATS: LaborCat[] = ["detach", "sheet", "paint", "outsource", "etc"];
+/** 견적 줄 구분(estimate-rules LINE_CATEGORIES 중 부품 빼고, 대표 2026-12-02 8가지). 계수(pct) 항목은 줄로 고르지 않는다 */
+export type LaborCat = "paint" | "sheet" | "restore" | "bumper" | "detach" | "spot" | "etc";
+export const LABOR_CATS: LaborCat[] = ["paint", "sheet", "restore", "bumper", "detach", "spot", "etc"];
+/** 저장된 구분(예전 '외주' 포함) → 지금 구분 */
+export const normLaborCat = (c: string | null | undefined): LaborCat => ((LABOR_CATS as string[]).includes(c ?? "") ? (c as LaborCat) : "etc");
 export type LaborDef = { code: string; section: string; name: string; kind: LaborKind; value: number; hint?: string; cat?: LaborCat; custom?: boolean };
 
 const hours = (code: string, section: string, name: string, min: number, hint?: string): LaborDef => ({ code, section, name, kind: "hours", value: min, hint });
@@ -80,6 +82,8 @@ const BASE: LaborDef[] = [
   price("PNT-spoiler", "도장(기타 부위)", "스포일러", 120_000),
   price("PNT-molding", "도장(기타 부위)", "몰딩·가니시(1개)", 60_000),
   price("PNT-wheel", "도장(기타 부위)", "휠 도장(1개)", 120_000, "휠 복원(판금) 뒤 도장"),
+  // 복원(대표 2026-12-02 항목 구분 '복원'): 부품을 바꾸지 않고 되살리는 일
+  price("RST-headlamp", "복원", "헤드램프 복원(1개)", 50_000, "황변·흐림을 연마하고 코팅"),
   pct("COEF-solid", "도장 등급 계수", "솔리드", 100),
   pct("COEF-metallic", "도장 등급 계수", "메탈릭", 110),
   pct("COEF-pearl", "도장 등급 계수", "펄", 120),
@@ -132,10 +136,12 @@ const BASE: LaborDef[] = [
 /** 견적 줄로 고를 때의 구분(코드 앞머리로) */
 export function catOf(code: string, kind: LaborKind): LaborCat | undefined {
   if (kind === "pct" || code === "RATE") return undefined;
-  if (/^(PNT-|MAT-|SPOT|TOUCH)/.test(code)) return "paint";
+  if (/^(RST-|SHT-wheel|PNT-wheel)/.test(code)) return "restore";
+  if (code.startsWith("OVH-")) return "bumper";
+  if (/^(SPOT|TOUCH|PNT-molding|PNT-spoiler)/.test(code)) return "spot";
+  if (/^(PNT-|MAT-|INR-)/.test(code)) return "paint";
   if (code.startsWith("SHT-")) return "sheet";
   if (/^(RR-|RI-)/.test(code)) return "detach";
-  if (code.startsWith("OUT-")) return "outsource";
   return "etc";
 }
 

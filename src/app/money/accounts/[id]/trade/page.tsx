@@ -231,11 +231,11 @@ export default async function TradePage({
                 defaultValue={view.head.to}
                 from={view.head.toAuto ? "업체 이름" : undefined}
               />
-              <TextField
-                help="trade.kind"
+              {/* 새 양식(2026-12)에는 '구분' 칸이 없다. 적어 둔 값은 그대로 둔다 */}
+              <input
+                type="hidden"
                 name="tradeKind"
-                defaultValue={view.head.kind}
-                from={view.head.kindAuto ? "업체 이름" : undefined}
+                value={view.head.kindAuto ? "" : view.head.kind}
               />
               <SubmitButton variant="secondary">머리 칸 적어 두기</SubmitButton>
             </AssistForm>

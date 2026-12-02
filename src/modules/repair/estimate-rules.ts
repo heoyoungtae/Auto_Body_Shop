@@ -16,10 +16,20 @@ export function partCodeFromPref(pref: string | null | undefined): PartCode {
   return "A";
 }
 
-/** 견적 항목 구분(STD-03 4절: 탈부착·판금·도장·부품·외주·기타). 덴트·광택은 하지 않는다(대표 2026-11-22) */
-export const LINE_CATEGORIES = { detach: "탈부착", sheet: "판금", paint: "도장", part: "부품", outsource: "외주", etc: "기타(보정·청소)" } as const;
+/**
+ * 견적 항목 구분(STD-03 4절, 대표 2026-12-02 8가지): 도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품·기타.
+ * 테크베이 거래명세서의 항목별 금액 칸과 같다(부품·기타는 한 칸). 덴트·광택은 하지 않는다(대표 2026-11-22).
+ * - 도색: 판 전체(한판) 도장과 그 재료비·안쪽(내판) 도장
+ * - 부분도색: 판의 일부만 칠하는 도장, 작은 부품(가니시·몰딩·스포일러 등) 도장, 붓펜 터치업
+ * - 복원: 휠 복원(휠 판금·도장), 헤드램프 복원 등 부품을 바꾸지 않고 되살리는 일
+ * - 범퍼 오버홀: 범퍼 한 개를 판금하고 한판 도장까지 하는 일(그 범퍼의 판금·도장·탈부착 줄을 묶음)
+ * - 기타: 센서 보정·외주(프레임 계측·얼라인먼트)·탁송·세차 등. 예전 '외주' 구분은 기타로 옮겼다
+ */
+export const LINE_CATEGORIES = { paint: "도색", sheet: "판금", restore: "복원", bumper: "범퍼 오버홀", detach: "탈부착", spot: "부분도색", part: "부품", etc: "기타" } as const;
 export type LineCategory = keyof typeof LINE_CATEGORIES;
 export const isLineCategory = (s: string): s is LineCategory => s in LINE_CATEGORIES;
+/** 예전 구분 값(외주) → 지금 구분. 모르는 값은 기타 */
+export const normCategory = (s: string | null | undefined): LineCategory => (s && isLineCategory(s) ? s : "etc");
 
 export const ESTIMATE_KIND = { insurance: "보험", general: "일반" } as const;
 export type EstimateKind = keyof typeof ESTIMATE_KIND;
@@ -101,7 +111,8 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
   const paints = (m: string) => m === "partial" || m === "paint" || m === "replace";
   const fullKeys = new Set(damages.filter((d) => paints(d.method) && d.paintScope !== "part").map(paintKey));
   const painted = new Set<string>();
-  const paint = (d: Damage): LineDraft[] => {
+  /** 도장 줄. 구분: 부분도색·작은 부품은 '부분도색', 범퍼 오버홀 묶음이면 '범퍼 오버홀', 그 밖은 '도색'(대표 2026-12-02) */
+  const paint = (d: Damage, cat?: LineCategory): LineDraft[] => {
     const g = partGroup(d.part);
     const name = partName(d.part, d.subPart);
     const small = smallPartOf(d.subPart);
@@ -109,39 +120,40 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
     const part = d.paintScope === "part";
     if (painted.has(key) || (part && fullKeys.has(key))) return [];
     painted.add(key);
+    const c: LineCategory = small || part ? "spot" : (cat ?? "paint");
     if (small) {
       const code = small === "spoiler" ? "PNT-spoiler" : "PNT-molding";
       if (t[code] == null) return [];
-      return [{ ...base, damageId: d.id, category: "paint", laborCode: code, name: `${name} 도장`, ...(p ? fixed(code) : { laborWon: gradeWon(t[code], grade, t) }) }];
+      return [{ ...base, damageId: d.id, category: c, laborCode: code, name: `${name} 도장`, ...(p ? fixed(code) : { laborWon: gradeWon(t[code], grade, t) }) }];
     }
     if (t[`PNT-${g}`] == null) return [];
     const nm = part ? `${name} 부분 도장` : `${name} 도장`;
     if (p) {
       // 업체 단가: 재료비 줄 없음. 부분도색은 SPOT-부위(판 단가 × 비율), 내판은 판 단가의 절반
-      const lines: LineDraft[] = [{ ...base, damageId: d.id, category: "paint", laborCode: part ? `SPOT-${g}` : `PNT-${g}`, name: nm, ...fixed(part ? `SPOT-${g}` : `PNT-${g}`) }];
+      const lines: LineDraft[] = [{ ...base, damageId: d.id, category: c, laborCode: part ? `SPOT-${g}` : `PNT-${g}`, name: nm, ...fixed(part ? `SPOT-${g}` : `PNT-${g}`) }];
       if (d.innerPanel) {
         const f = fixed(`PNT-${g}`);
-        lines.push({ ...base, damageId: d.id, category: "paint", laborCode: `INR-${g}`, name: `${name} 안쪽(내판) 도장`, ...f, laborWon: half(f.laborWon) });
+        lines.push({ ...base, damageId: d.id, category: c, laborCode: `INR-${g}`, name: `${name} 안쪽(내판) 도장`, ...f, laborWon: half(f.laborWon) });
       }
       return lines;
     }
     const won = paintWon(g, grade, t)!;
-    const lines: LineDraft[] = [{ ...base, damageId: d.id, category: "paint", laborCode: `PNT-${g}`, name: nm, laborWon: part ? half(won) : won }];
+    const lines: LineDraft[] = [{ ...base, damageId: d.id, category: c, laborCode: `PNT-${g}`, name: nm, laborWon: part ? half(won) : won }];
     // 도장 재료비(도료·부자재)는 공임과 따로 적는다(보험 견적 관행). 부분도색은 절반
     if (t[`MAT-${g}`] != null) {
       const mat = gradeWon(t[`MAT-${g}`], grade, t);
-      lines.push({ ...base, damageId: d.id, category: "paint", laborCode: `MAT-${g}`, name: `${name} 도장 재료비`, laborWon: part ? half(mat) : mat });
+      lines.push({ ...base, damageId: d.id, category: c, laborCode: `MAT-${g}`, name: `${name} 도장 재료비`, laborWon: part ? half(mat) : mat });
     }
     // 안쪽(내판)도 도장: 판 도장의 50%
-    if (d.innerPanel) lines.push({ ...base, damageId: d.id, category: "paint", laborCode: `INR-${g}`, name: `${name} 안쪽(내판) 도장`, laborWon: half(won) });
+    if (d.innerPanel) lines.push({ ...base, damageId: d.id, category: c, laborCode: `INR-${g}`, name: `${name} 안쪽(내판) 도장`, laborWon: half(won) });
     return lines;
   };
   /** 탈부착·재조립: 작은 부품은 몰딩 탈부착, 범퍼·미러 등은 '탈부착(도장할 때)', 없으면 탈부착(교환) 공임 */
-  const detach = (d: Damage): LineDraft | null => {
+  const detach = (d: Damage, cat: LineCategory = "detach"): LineDraft | null => {
     const name = partName(d.part, d.subPart);
     if (smallPartOf(d.subPart)) return labor(d, "detach", "RI-molding", `${name} 탈부착`);
     const g = partGroup(d.part);
-    return t[`RI-${g}`] != null ? labor(d, "detach", `RI-${g}`, `${name} 탈부착·재조립`) : labor(d, "detach", `RR-${g}`, `${name} 탈부착·재조립`);
+    return t[`RI-${g}`] != null ? labor(d, cat, `RI-${g}`, `${name} 탈부착·재조립`) : labor(d, cat, `RR-${g}`, `${name} 탈부착·재조립`);
   };
   const priced = (d: Damage, category: LineCategory, code: string, name: string): LineDraft => ({ ...base, damageId: d.id, category, laborCode: code, name, ...(p ? fixed(code) : { laborWon: t[code] }) });
   for (const d of damages) {
@@ -159,9 +171,11 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
       push(detach(d));
       out.push({ ...base, damageId: d.id, category: "part", laborCode: null, name: `${name} 부품`, partCode: partCodeFromPref(partsPref) });
     } else if (d.method === "partial") {
-      push(labor(d, "sheet", `SHT-${g}`, `${name} 판금`));
-      if (!NO_PAINT.has(g)) push(paint(d));
-      if (d.withDetach) push(detach(d));
+      // 범퍼 오버홀: 범퍼를 판금하고 한판 도장까지 하면 그 범퍼의 판금·도장·탈부착 줄을 '범퍼 오버홀'로 묶는다. 휠 판금은 '복원'(대표 2026-12-02)
+      const ovh = g === "bumper" && d.paintScope !== "part";
+      push(labor(d, ovh ? "bumper" : g === "wheel" ? "restore" : "sheet", `SHT-${g}`, `${name} 판금`));
+      if (!NO_PAINT.has(g)) push(paint(d, ovh ? "bumper" : undefined));
+      if (d.withDetach) push(detach(d, ovh ? "bumper" : "detach"));
     } else if (d.method === "paint") {
       // 도장만(판금 없음, 대표 2026-12-01): 판금 공임을 붙이지 않는다
       if (!NO_PAINT.has(g)) push(paint(d));
@@ -171,7 +185,7 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
       out.push({ ...base, damageId: d.id, category: "part", laborCode: null, name: `${GROUP_LABEL[g]} 부품(${name})`, partCode: partCodeFromPref(partsPref) });
       if (!NO_PAINT.has(g)) push(paint(d));
     } else if (d.method === "detach") push(detach(d));
-    else if (d.method === "outsource") out.push(priced(d, "outsource", "OUT-DIAG", `${name} 외주 진단(프레임 계측)`));
+    else if (d.method === "outsource") out.push(priced(d, "etc", "OUT-DIAG", `${name} 외주 진단(프레임 계측)`));
     if (d.calibrate) out.push(priced(d, "etc", "CAL", `${name} 센서·카메라 보정`));
   }
   return out;
