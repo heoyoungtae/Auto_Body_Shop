@@ -129,13 +129,13 @@ export function SupplierPicker({
       {open && (
         <ul id={`${id}-list`} role="listbox" className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-md border border-[var(--line)] bg-[var(--surface)] text-sm shadow-lg">
           <li>
-            <button type="button" onClick={() => pick(null)} className="w-full px-3 py-2 text-left text-[var(--muted)] hover:bg-[var(--surface-2)]">
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(null)} className="w-full px-3 py-2 text-left text-[var(--muted)] hover:bg-[var(--surface-2)]">
               업체 미정(비워 두기)
             </button>
           </li>
           {hits.map((s) => (
             <li key={s.id} role="option" aria-selected={s.id === value}>
-              <button type="button" onClick={() => pick(s)} className={`flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--accent-soft)] ${s.id === value ? "font-semibold" : ""}`}>
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)} className={`flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--accent-soft)] ${s.id === value ? "font-semibold" : ""}`}>
                 {s.name}
                 {STATUS[s.status] && <span className="text-xs text-[var(--muted)]">({STATUS[s.status]})</span>}
               </button>

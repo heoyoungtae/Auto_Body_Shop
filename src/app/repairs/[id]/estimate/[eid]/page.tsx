@@ -25,7 +25,7 @@ import { supplierOptions } from "@/modules/purchase/supplier";
 import { loadPolicy } from "@/modules/platform/policy";
 import type { SupOpt } from "../../../../stock/supplier-picker";
 import { AssistForm } from "../../../../_assist";
-import { DateField, NumberField, SelectField, TextAreaField, TextField } from "../../../../_input";
+import { DateField, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../../../_input";
 import { koMoney } from "../../../../_format";
 import { SubmitButton } from "../../../../_submit";
 import { requireUser } from "../../../../_lib/session";
@@ -183,6 +183,7 @@ function LineFields({ l, kind, pick, part }: { l?: Line; kind: string; pick: Pic
         <NumberField help="est.qty" name="qty" unit="개" min={1} max={99} defaultValue={l?.qty ?? 1} />
         <NumberField help="est.unitWon" name="unitWon" unit="원" min={0} defaultValue={l?.unitWon ?? null} />
       </div>
+      {(!l || l.category === "part") && <RadioRow help="est.unitVat" name="unitVat" defaultValue="excluded" options={[{ value: "excluded", label: "부가세 별도" }, { value: "included", label: "부가세 포함" }]} />}
       <div className="grid gap-3 md:grid-cols-3">
         <NumberField help="est.laborMinutes" name="laborMinutes" unit="분" min={0} max={6000} defaultValue={l?.laborMinutes || null} />
         <NumberField help="est.laborWon" name="laborWon" unit="원" min={0} defaultValue={l?.laborWon || null} />
@@ -421,7 +422,12 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                               <Hidden roId={roId} id={eid} intent="line" />
                               <input type="hidden" name="lineId" value={l.id} />
                               <LineFields l={l} kind={e.kind} pick={pick} part={partCtx} />
-                              <SubmitButton>이 항목 저장</SubmitButton>
+                              <div className="flex flex-wrap items-center gap-3">
+                                <SubmitButton>이 항목 저장</SubmitButton>
+                                <a href="?part=1#est-add" className="text-sm font-medium text-[var(--accent)]">
+                                  + 새 항목 추가(아래 넣기 칸으로)
+                                </a>
+                              </div>
                             </AssistForm>
                             <form action={estimateAction} className="mt-1">
                               <Hidden roId={roId} id={eid} intent="removeLine" />
@@ -472,9 +478,10 @@ export default async function EstimatePage({ params, searchParams }: { params: P
               </table>
             </div>
             {draft && (
-              <details className="mt-3" open={!!partFocus}>
+              <details id="est-add" className="mt-3 scroll-mt-20" open={!!partFocus}>
                 <summary className="cursor-pointer text-sm font-semibold text-[var(--accent)]">+ 부품 넣기(차종 맞춤 찾기·없으면 Enter로 간편 등록)</summary>
                 <AssistForm id={`est-part-${eid}`} action={estimateAction} className="mt-3 space-y-3 rounded-md border border-[var(--line)] p-3">
+                  {partFocus && error && <ErrorBox message={error} />}
                   <Hidden roId={roId} id={eid} intent="line" />
                   <input type="hidden" name="category" value="part" />
                   <input type="hidden" name="payer" value={e.kind} />
@@ -483,8 +490,9 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                   <div className="grid gap-3 md:grid-cols-3">
                     <NumberField help="est.qty" name="qty" unit="개" min={1} max={99} defaultValue={1} />
                     <NumberField help="est.unitWon" name="unitWon" unit="원" min={0} defaultValue={null} />
-                    <SelectField help="est.partCode" name="partCode" defaultValue="" placeholder="품목에서 저절로" options={opts(PART_CODES)} />
+                    <RadioRow help="est.unitVat" name="unitVat" defaultValue="excluded" options={[{ value: "excluded", label: "부가세 별도" }, { value: "included", label: "부가세 포함" }]} />
                   </div>
+                  <SelectField help="est.partCode" name="partCode" defaultValue="" placeholder="품목에서 저절로" options={opts(PART_CODES)} />
                   <SubmitButton>넣기</SubmitButton>
                 </AssistForm>
               </details>
