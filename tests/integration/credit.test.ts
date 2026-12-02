@@ -12,7 +12,7 @@ import { myTodos } from "@/modules/dashboard/todo";
 import { billView, cancelBill, createBill, creditAccounts, creditCheck, creditLedger, recordBillPayment, setBillInvoice } from "@/modules/money/credit";
 import { billDueDate, creditWarnings, monthlyInvoiceDeadline, reachedSteps } from "@/modules/money/credit-rules";
 import { customerReceivables } from "@/modules/money/receipts";
-import { importTechbayOrders, markPortalStep, portalOrderView, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus } from "@/modules/partner/service";
+import { importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus } from "@/modules/partner/service";
 import { deliver } from "@/modules/repair/inspect";
 import { DELIVERY_NOTICES } from "@/modules/repair/inspect-rules";
 import { approvedRepair, PNG } from "./flow";
@@ -245,6 +245,104 @@ describe("업체 주문 앱(테크베이)", () => {
     const raw = JSON.stringify((await db.select().from(appConfig)).map((r) => r.data));
     expect(raw).not.toContain("sessionid=abc");
     expect(raw).not.toContain('"abc"');
+  });
+
+  it("상품화접수 불러오기 → 상담 → 입고 시작 때 상품화 앱에도 입고완료(대표 지시 2026-12-02)", async () => {
+    const calls: string[] = [];
+    let state = "requested";
+    let failPost = true;
+    const f = (async (url: string, init?: RequestInit) => {
+      const u = String(url).replace("https://car-purchase-api.prnd.co.kr/reconditioning", "");
+      const m = init?.method ?? "GET";
+      calls.push(`${m} ${u}${init?.body ? ` ${init.body}` : ""}`);
+      const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+      if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
+      if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": ["sessionid=abc; Path=/", "csrftoken=tok; Path=/"].join(", ") });
+      if (u.startsWith("/reconditioning_orders/?status=requested")) return json({ results: [{ hash_id: "rq1", requested_at: "2026-11-09T10:00:00" }], next: null });
+      if (u.startsWith("/reconditioning_orders/?")) return json({ results: [], next: null });
+      if (u === "/reconditioning_orders/rq1/complete_reception/" && m === "POST") {
+        if (failPost) return json({ toast: { message: "잠시 뒤 다시 시도해 주세요" } }, {}, 400);
+        state = "reception_completed";
+        return json({});
+      }
+      if (u === "/reconditioning_orders/rq1/") return json({ status: state, revision: 7, car: { car_number: "12가3456", model_part_name: "기아 K5 (DL3) (19년~현재)", year: 2022 }, groups: [], memo: "" });
+      return json({}, {}, 404);
+    }) as unknown as typeof fetch;
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
+    // 현행 목록(입고완료)에는 없고, 상품화접수 목록에만 보인다
+    expect((await techbayOrders(db, advisor(), f)).rows).toEqual([]);
+    expect((await techbayOrders(db, advisor(), f, "requested")).rows.map((r) => r.hashId)).toEqual(["rq1"]);
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["rq1"], f, now, "requested");
+    let v = (await portalOrderView(db, { consultationId: made.consultId }))!;
+    expect(v.autoIntake).toBe(true);
+    // 입고 전에는 보낼 것 없음
+    expect(await syncTechbayReception(db, advisor(), { consultationId: made.consultId }, f, now)).toBeNull();
+    const { startRepair } = await import("@/modules/repair/service");
+    await startRepair(db, ids.advisor, made.consultId, now);
+    // 그쪽이 거절하면: 입고는 그대로, 이유를 돌려주고 등록은 안 남김
+    const bad = await syncTechbayReception(db, advisor(), { consultationId: made.consultId }, f, now);
+    expect(bad).toEqual({ ok: false, message: "잠시 뒤 다시 시도해 주세요" });
+    v = (await portalOrderView(db, { consultationId: made.consultId }))!;
+    expect(v.todo).toEqual(["intake"]);
+    // 다시 보내기
+    failPost = false;
+    expect(await syncTechbayReception(db, advisor(), { orderId: v.o.id }, f, now)).toEqual({ ok: true, sent: true, label: "입고완료" });
+    const post = calls.filter((c) => c.startsWith("POST /reconditioning_orders/"));
+    expect(post).toEqual(['POST /reconditioning_orders/rq1/complete_reception/ {"revision":7}', 'POST /reconditioning_orders/rq1/complete_reception/ {"revision":7}']);
+    v = (await portalOrderView(db, { consultationId: made.consultId }))!;
+    expect(v.todo).toEqual([]);
+    expect(v.posted[0]).toMatchObject({ step: "intake", auto: true, ext: { status: "reception_completed" } });
+    // 한 번 등록되면 다시 보내지 않는다
+    expect(await syncTechbayReception(db, advisor(), { orderId: v.o.id }, f, now)).toBeNull();
+    expect(calls.filter((c) => c.startsWith("POST /reconditioning_orders/"))).toHaveLength(2);
+  });
+
+  it("입고 시작 때 테크베이 요청 항목이 바뀌었으면 최종본으로 고치고 다시 확인하게 한다(대표 결정 2026-12-02)", async () => {
+    let items = [{ content: "앞범퍼 도색" }];
+    let memo = "12/05 (금) 까지 반납";
+    const f = (async (url: string, init?: RequestInit) => {
+      const u = String(url).replace("https://car-purchase-api.prnd.co.kr/reconditioning", "");
+      const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+      if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
+      if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": "sessionid=abc; Path=/" });
+      if (u.startsWith("/reconditioning_orders/?")) return json({ results: [{ hash_id: "ch1", requested_at: "2026-11-09T10:00:00" }], next: null });
+      if (u === "/reconditioning_orders/ch1/") return json({ status: "requested", revision: 1, car: { car_number: "56다7890", model_part_name: "기아 K5 (DL3) (19년~현재)" }, groups: [{ type_display: "판금/도색", items }], memo });
+      return json({}, {}, 404);
+    }) as unknown as typeof fetch;
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["ch1"], f, now, "requested");
+    expect(await refreshTechbayOrder(db, advisor(), made.consultId, f, now)).toEqual({ changed: false });
+    // 차가 오기 전에 테크베이가 항목·메모를 고침
+    items = [{ content: "앞범퍼 도색" }, { content: "운 뒤 도어 찍힘 - 판금" }];
+    memo = "12/06 (토) 까지 반납";
+    await db.update(portalOrder).set({ checked: { at: now.toISOString(), by: ids.advisor, lines: [] } }).where(eq(portalOrder.consultationId, made.consultId));
+    expect(await refreshTechbayOrder(db, advisor(), made.consultId, f, now)).toEqual({ changed: true, what: ["작업 항목", "메모"] });
+    const [cs] = await db.select().from(consultation).where(eq(consultation.id, made.consultId));
+    expect(cs.needs).toMatch(/운 뒤 도어 찍힘/);
+    expect(cs.needs).toMatch(/12\/06/);
+    expect(cs.wantDate).toBe("2026-12-06");
+    const [po] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, made.consultId));
+    expect(po.checked).toBeNull(); // 작업 내용 확인을 다시
+    expect((po.payload as { source?: string }).source).toBe("requested");
+    // 연결이 끊겨도 입고는 막지 않고 이유만
+    const { techbayLogout } = await import("@/modules/partner/service");
+    await techbayLogout(db, advisor());
+    expect(await refreshTechbayOrder(db, advisor(), made.consultId, f, now)).toMatchObject({ error: expect.stringMatching(/연결/) });
+  });
+
+  it("현행(입고완료에서 불러온 주문)은 입고 시작해도 테크베이에 보내지 않는다", async () => {
+    const tb = fakeTechbay();
+    await techbayRequestCode(db, advisor(), "010-1234-5678", tb.f);
+    await techbayLogin(db, advisor(), "123456", tb.f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "헤이딜러", phone: "", memo: "", ...biz({ portal: "techbay" }) });
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["ord1"], tb.f, now);
+    expect((await portalOrderView(db, { consultationId: made.consultId }))!.autoIntake).toBe(false);
+    expect(await syncTechbayReception(db, advisor(), { consultationId: made.consultId }, tb.f, now)).toBeNull();
+    expect(tb.calls.some((c) => c.startsWith("POST /reconditioning_orders/"))).toBe(false);
   });
 
   it("요청 줄마다 진단 줄, 도색만이면 판금 없음, 기타로 둔 판금·도색 줄은 진단에서 다시 넣는다(2026-12-01)", async () => {

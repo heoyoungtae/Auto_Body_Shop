@@ -1,5 +1,7 @@
 // 업체 쪽 주문 앱(테크베이 등) — 대표 설명(2026-11-17): "업체 고객의 앱에 접속해 주문 확인, 진행 상태 등록 등을 한다".
 // - 테크베이: 이 앱이 인증번호로 로그인해 '입고완료' 주문을 읽어 오고, 고른 주문을 업체 고객 앞 상담(CS)으로 만든다(차량·요청 항목을 불러옴).
+//   대표 지시(2026-12-02): 원래 흐름은 '상품화 접수'를 읽어 상담으로 만들고, 입고 시작을 누르면 그쪽 앱의 그 건도 입고완료로 바꾼다.
+//   확인될 때까지 '입고완료 주문 읽어 오기'(현행)도 함께 둔다. 어느 쪽에서 불러왔는지는 payload.source 에 남긴다.
 // - 그 밖의 앱: 그쪽 주문번호를 상담·수리 건에 손으로 이어 둔다.
 // - 진행 상태(입고·작업 시작·수리 완료·출고): 수리 건이 그 단계에 오면 '그쪽 앱에 등록할 일'이 생기고, 사람이 그쪽 앱에 등록한 뒤 '등록함'을 누른다.
 import { seoulDate } from "@/modules/platform/time";
@@ -17,7 +19,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { actorBranch } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import type { PortalPosted } from "@/db/schema/customer";
-import { createTechbay, fmtPhone, phoneDigits, TECHBAY_DEFAULT_URL, TechbayError, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
+import { createTechbay, fmtPhone, phoneDigits, TECHBAY_DEFAULT_URL, TechbayError, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
 
 export class PortalError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -116,17 +118,21 @@ async function importedIds(db: Db) {
   return new Set((await db.select({ id: portalOrder.extId }).from(portalOrder).where(eq(portalOrder.platform, "techbay"))).map((r) => r.id));
 }
 
-/** 테크베이 '입고완료' 주문 가운데 아직 안 불러온 것 */
-export async function techbayOrders(db: Db, actor: Actor, f?: typeof fetch) {
+export const listStatusOf = (v: unknown): TechbayListStatus => (v === "requested" ? "requested" : "reception_completed");
+
+/** 테크베이 '입고완료'(또는 '상품화접수') 주문 가운데 아직 안 불러온 것 */
+export async function techbayOrders(db: Db, actor: Actor, f?: typeof fetch, listStatus: TechbayListStatus = "reception_completed") {
   must(actor);
   const done = await importedIds(db);
-  return wrap(async () => (await techbayClient(db, actor.id, f)).orders((h) => done.has(h)));
+  return wrap(async () => (await techbayClient(db, actor.id, f)).orders((h) => done.has(h), listStatus));
 }
 
 const itemsText = (o: TechbayOrder) => o.items.map((i) => (i.type ? `[${i.type}] ${i.content}` : i.content)).join("\n");
+/** 상담 '기타 요구' 글: 주문 머리, 작업 항목 줄마다, 메모, 외장 */
+const needsOf = (o: TechbayOrder) => [`테크베이 주문 ${o.requestedAt ? `(요청 ${o.requestedAt.slice(0, 10)})` : ""}`.trim(), itemsText(o), o.memo && `메모: ${o.memo}`, o.color && `외장: ${o.color}`].filter(Boolean).join("\n");
 
 /** 고른 테크베이 주문을 업체 고객 앞 상담(CS)으로 만든다. 차량·요청 항목·메모를 불러오고 그쪽 주문과 잇는다 */
-export async function importTechbayOrders(db: Db, actor: Actor, customerId: string, hashIds: string[], f?: typeof fetch, now = new Date()) {
+export async function importTechbayOrders(db: Db, actor: Actor, customerId: string, hashIds: string[], f?: typeof fetch, now = new Date(), listStatus: TechbayListStatus = "reception_completed") {
   must(actor);
   if (!can(actor, "consult.write")) throw new PortalError("상담을 쓸 수 있는 사람만 주문을 불러옵니다");
   const [c] = await db.select().from(customer).where(eq(customer.id, customerId));
@@ -134,7 +140,7 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
   const want = new Set(hashIds.filter(Boolean));
   if (!want.size) throw new PortalError("불러올 주문을 하나 이상 골라 주세요");
   const done = await importedIds(db);
-  const r = await wrap(async () => (await techbayClient(db, actor.id, f)).orders((h) => done.has(h) || !want.has(h)));
+  const r = await wrap(async () => (await techbayClient(db, actor.id, f)).orders((h) => done.has(h) || !want.has(h), listStatus));
   if (!r.connected) throw new PortalError("테크베이 연결이 끝났습니다. 인증번호로 다시 로그인해 주세요");
   const made: { consultId: string; docNo: string; plateNo: string; moved: boolean }[] = [];
   for (const o of r.rows) {
@@ -147,7 +153,6 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
       await moveVehicle(db, actor.id, same.id, customerId);
       moved = true;
     }
-    const text = itemsText(o);
     const row = await createConsultation(
       db,
       actor.id,
@@ -163,7 +168,7 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
         damageParts: undefined,
         methods: [],
         insurance: "self",
-        needs: [`테크베이 주문 ${o.requestedAt ? `(요청 ${o.requestedAt.slice(0, 10)})` : ""}`.trim(), text, o.memo && `메모: ${o.memo}`, o.color && `외장: ${o.color}`].filter(Boolean).join("\n"),
+        needs: needsOf(o),
         // 희망 납기 = 메모의 반납일("12/02 (수) 까지 필히 반납")
         wantDate: dueFromMemo(o.memo, o.requestedAt || seoulDate(now)) ?? undefined,
         result: "open",
@@ -177,14 +182,68 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
       extNo: o.hashId.slice(0, 10),
       requestedAt: o.requestedAt || null,
       plateNo: plate,
-      payload: o as unknown as Record<string, unknown>,
+      payload: { ...o, source: listStatus } as unknown as Record<string, unknown>,
       consultationId: row.id,
       createdBy: actor.id,
     });
-    await writeAudit(db, { actorId: actor.id, action: "portal.import", entityType: "consultation", entityId: row.docNo, after: { platform: "techbay", ext: o.hashId, plate } });
+    await writeAudit(db, { actorId: actor.id, action: "portal.import", entityType: "consultation", entityId: row.docNo, after: { platform: "techbay", ext: o.hashId, plate, source: listStatus } });
     made.push({ consultId: row.id, docNo: row.docNo, plateNo: plate, moved });
   }
   return made;
+}
+
+/** 대표 요청(2026-12-02): 상품화 앱 입고완료 건에 부품 요청이 있는지 읽어 보기(쓰지 않음) */
+export async function techbayPartScan(db: Db, actor: Actor, f?: typeof fetch) {
+  must(actor);
+  const r = await wrap(async () => (await techbayClient(db, actor.id, f)).partScan());
+  if (r.connected) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "part_requests", rows: r.rows.map((x) => ({ ext: x.hashId, requests: x.requests, keys: x.keys, waiting: x.waiting.length, spots: x.spots })) } });
+  return r;
+}
+
+export type OrderRefresh = { changed: false } | { changed: true; what: string[] } | { error: string };
+
+/** 입고 시작 때: 테크베이 주문을 다시 읽어 요청 항목·메모가 바뀌었으면 최종본으로 바꾼다(대표 결정 2026-12-02).
+ *  아직 수리 건이 없는 상담만. 항목이 바뀌면 작업 내용 확인을 다시 하게 한다(checked 비움).
+ *  읽지 못해도(로그인 끊김·연결 실패) 입고는 막지 않고 이유만 돌려준다. 테크베이 주문이 아니면 null */
+export async function refreshTechbayOrder(db: Db, actor: { id: string }, consultationId: string, f?: typeof fetch, now = new Date()): Promise<OrderRefresh | null> {
+  const [po] = await db.select().from(portalOrder).where(and(eq(portalOrder.consultationId, consultationId), eq(portalOrder.platform, "techbay")));
+  if (!po) return null;
+  const [ro] = await db.select({ id: repairOrder.id }).from(repairOrder).where(eq(repairOrder.consultationId, consultationId)).limit(1);
+  if (ro) return null;
+  let fresh: TechbayOrder | null;
+  try {
+    fresh = await (await techbayClient(db, actor.id, f)).order(po.extId);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.slice(0, 160) : "테크베이에서 읽지 못함" };
+  }
+  if (!fresh) return { error: "테크베이 연결이 끝나 요청 항목이 바뀌었는지 확인하지 못했습니다" };
+  const old = (po.payload ?? {}) as Partial<TechbayOrder> & { source?: string };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const what: string[] = [];
+  if (!same(old.items ?? [], fresh.items)) what.push("작업 항목");
+  if ((old.memo ?? "") !== fresh.memo) what.push("메모");
+  if ((old.color ?? "") !== fresh.color) what.push("외장");
+  if (!what.length) return { changed: false };
+  const merged = { ...old, ...fresh, requestedAt: old.requestedAt || fresh.requestedAt, source: old.source };
+  const [cs] = await db.select({ needs: consultation.needs, docNo: consultation.docNo }).from(consultation).where(eq(consultation.id, consultationId));
+  const due = dueFromMemo(merged.memo, merged.requestedAt || seoulDate(now));
+  await db
+    .update(consultation)
+    .set({ needs: needsOf(merged as TechbayOrder), ...(due ? { wantDate: due } : {}) })
+    .where(eq(consultation.id, consultationId));
+  await db
+    .update(portalOrder)
+    .set({ payload: merged as unknown as Record<string, unknown>, ...(what.includes("작업 항목") ? { checked: null } : {}) })
+    .where(eq(portalOrder.id, po.id));
+  await writeAudit(db, { actorId: actor.id, action: "portal.refresh", entityType: "consultation", entityId: cs?.docNo ?? consultationId, before: { needs: cs?.needs, items: old.items, memo: old.memo }, after: { what, items: fresh.items, memo: fresh.memo } });
+  return { changed: true, what };
+}
+
+/** 입고 시작 안내 글에 붙일 한 마디 */
+export function refreshText(r: OrderRefresh | null) {
+  if (!r) return "";
+  if ("error" in r) return ` · ${r.error}`;
+  return r.changed ? ` · 테크베이 주문의 ${r.what.join("·")}이(가) 바뀌어 최종본으로 고쳤습니다` : "";
 }
 
 /** 그 밖의 업체 앱: 상담에 그쪽 주문번호를 손으로 잇는다 */
@@ -235,6 +294,40 @@ export async function markPortalStep(db: Db, actor: Actor, orderId: string, step
   await writeAudit(db, { actorId: actor.id, action: "portal.step", entityType: "portal_order", entityId: v.o.extNo ?? v.o.extId, after: { step, ...(ext ? { ext } : {}) } });
 }
 
+/** '상품화접수'에서 불러온 주문인가(입고 시작 때 그쪽에 입고 완료를 보낼 건) */
+export const isFromRequested = (o: { platform: string; payload: unknown }) => o.platform === "techbay" && (o.payload as { source?: unknown } | null)?.source === "requested";
+
+export type ReceptionSync = { ok: true; sent: boolean; label: string } | { ok: false; message: string };
+
+/** 입고 시작(수리 건 열기) 뒤: 상품화접수에서 불러온 주문이면 테크베이 상품화 앱에도 '입고 완료'를 보내고 '입고 등록함'을 자동으로 남긴다.
+ *  입고는 막지 않는다: 실패하면 이유를 돌려주고, 업체 주문 앱의 '입고 등록함'(손으로)과 '다시 보내기'가 그대로 남는다.
+ *  해당 없는 상담(현행 '입고완료'에서 불러온 것, 다른 앱)이면 null */
+export async function syncTechbayReception(db: Db, actor: { id: string }, by: { consultationId?: string; orderId?: string }, f?: typeof fetch, now = new Date()): Promise<ReceptionSync | null> {
+  const v = await portalOrderView(db, by);
+  if (!v || !isFromRequested(v.o) || !v.ro) return null;
+  if (v.posted.some((p) => p.step === "intake")) return null;
+  const readAt = now.toISOString();
+  try {
+    const r = await (await techbayClient(db, actor.id, f)).completeReception(v.o.extId);
+    if (!r) throw new TechbayError("테크베이 연결이 끝났습니다. 업체 주문 앱에서 인증번호로 다시 로그인한 뒤 '상품화 앱에 입고완료 보내기'를 누르세요");
+    const posted: PortalPosted[] = [...v.posted, { step: "intake", at: readAt, by: actor.id, auto: true, note: r.sent ? "입고 시작 때 자동으로 보냄" : "그쪽 앱에 이미 입고완료", ext: { status: r.state.status, label: r.state.label, at: r.state.at, readAt } }];
+    await db.update(portalOrder).set({ posted }).where(eq(portalOrder.id, v.o.id));
+    await writeAudit(db, { actorId: actor.id, action: "portal.sync", entityType: "portal_order", entityId: v.o.extNo ?? v.o.extId, after: { step: "intake", sent: r.sent, status: r.state.status, ro: v.ro.docNo } });
+    return { ok: true, sent: r.sent, label: r.state.label };
+  } catch (e) {
+    const message = e instanceof Error ? e.message.slice(0, 200) : "테크베이에 보내지 못했습니다";
+    await writeAudit(db, { actorId: actor.id, action: "portal.sync_fail", entityType: "portal_order", entityId: v.o.extNo ?? v.o.extId, after: { step: "intake", error: message, ro: v.ro.docNo } });
+    return { ok: false, message };
+  }
+}
+
+/** 입고 시작 안내 글 뒤에 붙일 한 마디 */
+export function receptionSyncText(r: ReceptionSync | null) {
+  if (!r) return "";
+  if (r.ok) return r.sent ? " · 테크베이 상품화 앱에도 입고완료를 보냈습니다" : " · 테크베이 상품화 앱은 이미 입고완료였습니다";
+  return ` · 테크베이 상품화 앱에 입고완료를 보내지 못했습니다(${r.message}). 업체 주문 앱에서 다시 보내거나 그쪽 앱에서 직접 입고 완료를 누르세요`;
+}
+
 /** 상담 또는 주문 하나의 연결 상태: 수리 건 진행으로 등록할 단계, 이미 등록한 단계 */
 export async function portalOrderView(db: Db, by: { consultationId?: string; orderId?: string }) {
   const cond = by.orderId ? eq(portalOrder.id, by.orderId) : by.consultationId ? eq(portalOrder.consultationId, by.consultationId) : null;
@@ -254,6 +347,8 @@ export async function portalOrderView(db: Db, by: { consultationId?: string; ord
     reached,
     posted,
     todo: reached.filter((s) => !posted.some((p) => p.step === s)),
+    /** 상품화접수에서 불러와 입고완료를 이 앱이 보내는 건 */
+    autoIntake: isFromRequested(r.o),
   };
 }
 

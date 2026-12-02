@@ -242,5 +242,7 @@ export type PortalPosted = {
   at: string;
   by: string;
   note?: string;
+  /** 사람이 아니라 이 앱이 그쪽 앱에 직접 보낸 것(상품화접수 건의 입고완료) */
+  auto?: true;
   ext?: { status: string; label: string; at: string | null; readAt: string } | { error: string; readAt: string };
 };
