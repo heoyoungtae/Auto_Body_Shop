@@ -38,7 +38,9 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
     }
   }
   let parts: Awaited<ReturnType<typeof techbayPartScan>> | null = null;
-  if (q.parts && st.connected) {
+  // 임시(대표 2026-12-02): 상품화 앱 입고완료 건 부품 요청 확인. 대표만, 2단계(결과보고 동기화)에서 주문 카드에 저절로 보이면 지운다
+  const partsCheck = user.roles.includes("owner");
+  if (q.parts && st.connected && partsCheck) {
     try {
       parts = await techbayPartScan(db, user);
     } catch (e) {
@@ -110,13 +112,14 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
             )}
           </Card>
 
-          {!req && st.connected && (
-            <Card title="입고완료 건 부품 요청 확인">
-              <div className="space-y-2 text-sm">
+          {!req && st.connected && partsCheck && (
+            <details open={!!q.parts} className="rounded-md border border-dashed border-[var(--line)] text-sm">
+              <summary className="cursor-pointer px-3 py-2 text-xs text-[var(--muted)]">임시 확인(대표만, 확인 끝나면 지움): 입고완료 건 부품 요청</summary>
+              <div className="space-y-2 border-t border-[var(--line)] p-3">
                 <form method="get" className="flex flex-wrap items-center gap-2">
                   {custId && <input type="hidden" name="customer" value={custId} />}
                   <input type="hidden" name="parts" value="1" />
-                  <button className={buttonClass("secondary")}>입고완료 건 부품 요청 확인</button>
+                  <button className={buttonClass("secondary")}>읽어 보기</button>
                   <span className="text-xs text-[var(--muted)]">상품화 앱의 입고완료 건을 하나씩 읽기만 합니다(바꾸지 않음)</span>
                 </form>
                 {parts && !parts.connected && <p className="text-[var(--danger)]">테크베이 연결이 끝났습니다. 인증번호로 다시 로그인하세요.</p>}
@@ -141,7 +144,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     <Empty>상품화 앱에 입고완료 건이 없습니다.</Empty>
                   ))}
               </div>
-            </Card>
+            </details>
           )}
 
           <Card title={req ? `상품화 접수에서 불러온 주문 ${shown.length}건` : `그쪽 앱에 등록할 진행 상태 ${todo.length}건`} help={{ kind: "panel", id: "portal.todo" }}>
