@@ -11,6 +11,7 @@ import { BranchPicker } from "./_branch/picker";
 import { HelpProvider } from "./_help-drawer";
 import { TableCards } from "./_table-cards";
 import { PanelPack } from "./_panel-pack";
+import { VersionWatch } from "./_version-watch";
 import { AppAlerts } from "./_app-alerts";
 import { Shortcuts } from "./_shortcuts";
 import { HomeLink, MyMenu } from "./my/my-nav";
@@ -54,6 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <html lang="ko">
         <body className="min-h-screen">
           <HelpProvider>{children}</HelpProvider>
+          <VersionWatch />
         </body>
       </html>
     );
@@ -133,6 +135,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {user && <Shortcuts />}
             <TableCards />
             <PanelPack />
+            {/* 새 버전 알림·자동 새로고침(직원·손님 모두, 대표 2026-12-02) */}
+            <VersionWatch />
           </NavProvider>
         </HelpProvider>
       </body>

@@ -2,9 +2,15 @@
 // 맨 바깥 틀(layout)에서 오류가 나 error.tsx 도 못 띄울 때의 마지막 안내(스타일 파일 없이)
 import { useEffect } from "react";
 import { reportBrowserError } from "./_error-report";
+import { reloadForNewVersion } from "./_version-watch";
+import { isStaleVersionError } from "@/modules/platform/stale-version";
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  useEffect(() => reportBrowserError(error), [error]);
+  // 새 버전 뒤 옛 화면 오류면 기록하지 않고 새로 고친다(대표 2026-12-02). 막 새로 고쳤는데 또 나면 기록
+  useEffect(() => {
+    if (!isStaleVersionError(error)) return reportBrowserError(error);
+    if (!reloadForNewVersion({ fromError: true })) reportBrowserError(error, { force: true });
+  }, [error]);
   return (
     <html lang="ko">
       <body style={{ margin: 0, fontFamily: "system-ui, sans-serif", background: "#fff", color: "#1b1f24" }}>

@@ -43,6 +43,9 @@ const PUBLIC_BASES = [
   "/site-art",
   "/api/my",
   "/api/site-file",
+  // 새 버전 확인·화면 오류 보내기(대표 2026-12-02): 홈페이지 화면에서도 같은 주소로 묻는다
+  "/api/version",
+  "/api/errors",
   "/_next",
   "/icons",
   "/favicon",
