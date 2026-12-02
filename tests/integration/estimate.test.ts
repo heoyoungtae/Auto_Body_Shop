@@ -7,7 +7,7 @@ import type { Db } from "@/db/client";
 import { createConsultation } from "@/modules/customer/service";
 import { DIRECTION_SLOTS } from "@/modules/repair/rules";
 import { addPhoto, confirmDiagnosis, listDamage, reopenDiagnosis, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
-import { createEstimate, getEstimate, issueEstimate, listEstimates, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { createEstimate, discardRevision, dropUnchangedRevisions, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { createWorkOrder } from "@/modules/repair/work";
 import { buildLines, totals } from "@/modules/repair/estimate-rules";
 import { defaultLaborTable } from "@/modules/repair/labor";
@@ -246,5 +246,53 @@ describe("견적(STD-03)", () => {
     const pls = await db.select({ id: purchaseLine.id }).from(purchaseLine).innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId)).where(eq(purchaseOrder.repairOrderId, roId));
     expect(pls.length).toBe(e.lines.filter((l) => l.category === "part").length);
     expect((await db.select().from(estimateT).where(eq(estimateT.repairOrderId, roId))).length).toBe(3);
+  });
+  it("견적 고치기만 누르고 바꾼 것이 없으면 새 차수를 남기지 않는다(대표 2026-12-02)", async () => {
+    const roId = await estimating();
+    await saveShopInfo(db, ids.owner, { name: "외관수리", ceo: "김대표", bizNo: "220-81-62517", repairRegNo: "제2026-1호", address: "경기도", phone: "031-000-0000" });
+    const roStatus = async () => (await db.select().from(repairOrder).where(eq(repairOrder.id, roId)))[0].status;
+    const issue = async (id: string) => {
+      const e = await getEstimate(db, id);
+      for (const l of e.lines.filter((x) => x.category === "part" && !x.unitWon))
+        await saveLine(db, advisor(), id, { id: l.id, payer: "general", category: "part", name: l.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "", autoItem: true }, now);
+      await submitEstimate(db, advisor(), id, now);
+      await reviewEstimate(db, boss(), id, true, "", now);
+      await issueEstimate(db, advisor(), id, now);
+    };
+    const { id: e1 } = await createEstimate(db, advisor(), roId, now);
+    expect(await revisionState(db, e1)).toBeNull(); // 1차는 비교할 앞 차수가 없다
+    await issue(e1);
+
+    // 보낸 견적에서 베낀 2차를 취소하면 보낸 견적이 다시 살아난다
+    const s2 = await reviseEstimate(db, advisor(), e1, now);
+    expect((await getEstimate(db, e1)).status).toBe("void");
+    expect(await revisionState(db, s2.id)).toMatchObject({ unchanged: true, changeOrder: false });
+    expect(await dropUnchangedRevisions(db, ids.advisor, roId, { now })).toEqual([]); // 승인 전 베낌은 저절로 지우지 않음(같은 내용 다시 발급할 수 있음)
+    expect(await discardRevision(db, advisor(), s2.id, now)).toMatchObject({ revived: true, resumed: null });
+    expect((await getEstimate(db, e1)).status).toBe("sent");
+    expect((await listEstimates(db, roId)).map((x) => x.rev)).toEqual([1]);
+
+    // 승인 → 작업 → 견적 고치기(2차)만 누르고 나가면 2차는 지워지고 1차 승인대로 작업
+    const e = await getEstimate(db, e1);
+    await approveInStore(db, advisor(), e1, { groups: approvalGroups(e.lines).map((g) => g.key), name: "홍길동", signaturePng: PNG }, now);
+    const r2 = await reviseEstimate(db, advisor(), e1, now);
+    expect(await roStatus()).toBe("estimating");
+    await expect(submitEstimate(db, advisor(), r2.id, now)).rejects.toThrow(/달라진 것이 없습니다/);
+    expect(await dropUnchangedRevisions(db, ids.advisor, roId, { keep: r2.id, now })).toEqual([]); // 지금 그 견적을 보는 중이면 그대로
+    expect(await dropUnchangedRevisions(db, ids.manager, roId, { now })).toEqual([]); // 다른 사람: 10분 안에는 안 지움(고치는 중일 수 있음)
+    const d = await dropUnchangedRevisions(db, ids.advisor, roId, { now });
+    expect(d.map((x) => [x.docNo, x.resumed])).toEqual([[r2.docNo, "working"]]);
+    expect(await roStatus()).toBe("working");
+    expect((await getEstimate(db, e1)).status).toBe("accepted");
+    expect((await db.select().from(estimateT).where(eq(estimateT.repairOrderId, roId))).length).toBe(1);
+
+    // 고친 변경 견적은 저절로 지우지 않고, '고치기 취소'로만 버린다
+    const r3 = await reviseEstimate(db, advisor(), e1, now);
+    await saveLine(db, advisor(), r3.id, { payer: "general", category: "etc", name: "실내 청소", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: 20_000, note: "" }, now);
+    expect(await revisionState(db, r3.id)).toMatchObject({ unchanged: false, changeOrder: true });
+    expect(await dropUnchangedRevisions(db, ids.advisor, roId, { now: new Date(now.getTime() + 3600_000) })).toEqual([]);
+    expect(await discardRevision(db, advisor(), r3.id, now)).toMatchObject({ resumed: "working" });
+    expect(await roStatus()).toBe("working");
+    await expect(discardRevision(db, advisor(), e1, now)).rejects.toThrow(/작성 중이 아니라/);
   });
 });

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDamage, removePhoto, reopenDiagnosis, reopenIntake, saveDamage, settleTechbayGap, saveIntake, signIntake, startRepair, TechbayCheckNeeded, type DamageInput, type IntakeInput } from "@/modules/repair/service";
 import { parseCells } from "@/modules/repair/body-map";
-import { createEstimate, issueEstimate, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { createEstimate, issueEstimate, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { clearAosEstimate, importAosEstimate, uploadAosEstimate } from "@/modules/repair/aos-estimate";
 import { approveInStore, recordInsurerApproval, sendApprovalLink } from "@/modules/repair/estimate-approval";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -305,8 +305,25 @@ export async function estimateAction(form: FormData) {
         to.mode === "reopen"
           ? "작성 중으로 되돌렸습니다. 고친 뒤 다시 검토 요청 → 발급합니다"
           : to.mode === "newRev"
-            ? `새 차수 ${to.docNo}로 베꼈습니다. 고친 뒤 검토 요청 → 발급 → 고객 승인을 다시 받습니다`
+            ? `새 차수 ${to.docNo}로 베꼈습니다. 고친 뒤 검토 요청 → 발급 → 고객 승인을 다시 받습니다. 고칠 것이 없으면 '고치기 취소'를 누르세요(바꾸지 않고 나가면 변경 견적은 저절로 지워집니다)`
             : "작성 중인 견적입니다. 바로 고치세요",
+      ),
+    );
+  }
+  // 고치기 취소(대표 2026-12-02): 작성 중 새 차수를 지우고 앞 차수로 돌아간다
+  if (intent === "discard") {
+    let d: Awaited<ReturnType<typeof discardRevision>>;
+    try {
+      d = await withLock(root, repairOrder, roId, (db) => discardRevision(db, user, id));
+    } catch (e) {
+      redirect(errorUrl(back, userMessage(e)));
+    }
+    redirect(
+      noticeUrl(
+        `/repairs/${roId}/estimate/${d.base.id}`,
+        `${d.docNo}를 지우고 ${d.base.docNo}(${d.base.rev}차)로 돌아갔습니다.` +
+          (d.resumed ? ` 수리 건은 ${d.resumed === "working" ? "작업" : "검사"} 단계로 돌아갔습니다.` : "") +
+          (d.revived ? " 고객에게 보낸 견적을 다시 살려 승인 링크가 다시 열렸습니다." : ""),
       ),
     );
   }

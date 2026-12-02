@@ -6,7 +6,7 @@ import { resolveApprover } from "@/modules/platform/delegation";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
 import { shopMissing } from "@/modules/platform/shop";
-import { getEstimate, listEstimates, rerateHint } from "@/modules/repair/estimate";
+import { dropUnchangedRevisions, getEstimate, listEstimates, rerateHint, revisionState } from "@/modules/repair/estimate";
 import { partnerDefs, ratesForEstimate, type RateCtx } from "@/modules/repair/partner-rate";
 import { ORIGINS, partnerWon } from "@/modules/repair/partner-rate-rules";
 import { aosLinesTotal, loadAosEstimate } from "@/modules/repair/aos-estimate";
@@ -197,6 +197,8 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const [{ id: roId, eid }, { error, notice, part: partFocus }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
+  // 바꾼 것 없이 남은 변경 견적은 지운다(대표 2026-12-02). 지금 보는 견적이 그 작성 중 견적이면 건드리지 않는다
+  const dropped = can(user, "estimate.write") ? await dropUnchangedRevisions(db, user.id, roId, { keep: eid }) : [];
   const e = await getEstimate(db, eid);
   const shop = await branchShopInfo(db, e.ro.branchId);
   const [damages, damagePhotos] = await Promise.all([listDamage(db, e.repairOrderId), listDamagePhotos(db, e.repairOrderId)]);
@@ -204,6 +206,8 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const draft = e.status === "draft" && canWrite;
   // 동시 수정 확인 표(고치기 양식마다)
   const [freshHead, freshLines] = draft ? await Promise.all([freshFor(db, "estimate.header", eid), freshForMany(db, "estimate.line", e.lines.map((l) => l.id))]) : [undefined, {} as Record<string, string>];
+  // 작성 중 새 차수면 앞 차수와 비교(바꾼 것 없으면 '고치기 취소' 안내)
+  const revState = draft ? await revisionState(db, eid) : null;
   const t = totals(e.lines);
   const issues = estimateIssues(e.lines, { registeredOn: e.vehicle.registeredOn, mileage: e.ro.mileage });
   const reviewer = await resolveApprover(db, "estimate", e.totalWon, e.createdBy ? await rolesOf(db, e.createdBy) : []);
@@ -272,6 +276,27 @@ export default async function EstimatePage({ params, searchParams }: { params: P
       </PageTitle>
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
+      {dropped.map((d) => (
+        <Notice key={d.docNo}>
+          바꾼 것 없이 남아 있던 변경 견적 {d.docNo}를 지웠습니다. {d.base.docNo}({d.base.rev}차) 승인대로 작업합니다.
+        </Notice>
+      ))}
+      {revState?.unchanged && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2.5 text-sm">
+          <p className="min-w-0 flex-1">
+            이 {e.rev}차는{" "}
+            <Link href={`/repairs/${roId}/estimate/${revState.base.id}`} className="underline">
+              {revState.base.docNo}({revState.base.rev}차)
+            </Link>
+            와 <b>달라진 것이 아직 없습니다.</b> 고칠 것이 없으면 &lsquo;고치기 취소&rsquo;를 누르세요.
+            {revState.changeOrder && ` 바꾸지 않고 수리 건으로 나가도 저절로 지워지고 ${revState.base.rev}차 승인대로 작업합니다.`}
+          </p>
+          <form action={estimateAction}>
+            <Hidden roId={roId} id={eid} intent="discard" />
+            <SubmitButton variant="secondary">고치기 취소({revState.base.rev}차로)</SubmitButton>
+          </form>
+        </div>
+      )}
       {e.status === "void" && (
         <p className="mt-3 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm">
           이 견적({e.rev}차)은 고쳐서 새 차수로 바뀌어 <b>보관된 견적</b>입니다. 기록으로만 남고 고칠 수도, 고객 승인을 받을 수도 없습니다.
@@ -537,6 +562,16 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                   </SubmitButton>
                   {!v.registeredOn && <p className="text-xs text-[var(--muted)]">등록년월일은 선택 칸입니다. 비어 있으면 견적서 그 칸이 빈칸으로 나갑니다.</p>}
                 </>
+              )}
+              {revState && !revState.unchanged && (
+                <form action={estimateAction} className="space-y-2 border-t border-[var(--line)] pt-3">
+                  <Hidden roId={roId} id={eid} intent="discard" />
+                  <p className="text-xs text-[var(--muted)]">
+                    고치기 취소: 이 {e.rev}차와 고친 내용을 모두 버리고 {revState.base.docNo}({revState.base.rev}차)로 돌아갑니다.
+                    {revState.changeOrder ? " 수리 건은 앞 승인대로 작업으로 돌아갑니다." : revState.base.status === "void" ? " 고객에게 보냈던 견적을 다시 살립니다(승인 링크 다시 열림)." : ""}
+                  </p>
+                  <SubmitButton variant="danger">고치기 취소</SubmitButton>
+                </form>
               )}
               {e.status === "review" &&
                 (canReview ? (
