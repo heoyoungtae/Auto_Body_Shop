@@ -9,6 +9,18 @@ import { portalStepAction } from "./actions";
 
 type V = NonNullable<Awaited<ReturnType<typeof portalOrderView>>>;
 
+/** '등록함'을 누를 때 그쪽 앱에서 읽은 상태: "· 테크베이 입고완료 12-02 10:30" */
+function ExtNote({ ext }: { ext: NonNullable<V["posted"][number]["ext"]> }) {
+  if ("error" in ext) return <span className="text-[var(--muted)]"> · 그쪽 상태 못 읽음</span>;
+  return (
+    <span className="text-[var(--muted)]" title={`${seoulDateTime(ext.readAt)}에 테크베이에서 읽음`}>
+      {" "}
+      · 테크베이 {ext.label || "상태 모름"}
+      {ext.at ? ` ${seoulDateTime(ext.at).slice(5)}` : " (시각 없음)"}
+    </span>
+  );
+}
+
 /** 그쪽 앱과의 연결 상태 한 줄: 주문 불러오기 로그인, 진행 상태 자동 반영 여부 */
 export function PortalLinkLine({ link }: { link: PortalLink }) {
   const o = link.orders;
@@ -44,6 +56,7 @@ export function PortalSteps({ v, back }: { v: V; back: string }) {
           return (
             <span key={s} className="rounded-md border border-[var(--ok)] bg-[var(--ok-soft)] px-2 py-1 text-xs">
               ✓ {PORTAL_STEPS[s]} {seoulDateTime(done.at).slice(5)}
+              {done.ext && <ExtNote ext={done.ext} />}
             </span>
           );
         if (!v.reached.includes(s))

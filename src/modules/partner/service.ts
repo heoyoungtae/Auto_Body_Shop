@@ -16,6 +16,7 @@ import { isPortalStep, PORTAL_STEPS, PORTALS, reachedSteps, type PortalStep, typ
 import { writeAudit } from "@/modules/platform/audit";
 import { actorBranch } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
+import type { PortalPosted } from "@/db/schema/customer";
 import { createTechbay, fmtPhone, phoneDigits, TECHBAY_DEFAULT_URL, TechbayError, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
 
 export class PortalError extends UserError {}
@@ -206,17 +207,32 @@ export async function linkPortalOrder(db: Db, actor: Actor, consultationId: stri
   await writeAudit(db, { actorId: actor.id, action: "portal.link", entityType: "consultation", entityId: cs.cs.docNo, after: { ext: no } });
 }
 
+/** '등록함'을 누를 때 그쪽 앱의 지금 상태를 읽어 둔다(테크베이에 로그인돼 있을 때만). 실패해도 등록은 막지 않는다 */
+async function readPortalState(db: Db, platform: string, extId: string, now: Date, f?: typeof fetch): Promise<PortalPosted["ext"] | null> {
+  if (platform !== "techbay" || !extId) return null;
+  const readAt = now.toISOString();
+  try {
+    const st = await (await techbayClient(db, null, f)).orderState(extId);
+    if (!st) return null; // 로그인 안 됨: 읽지 않음
+    if (st.keys.length || st.status) await writeAudit(db, { actorId: null, action: "portal.read", entityType: "portal_order", entityId: extId, after: { status: st.status, keys: st.keys } });
+    return { status: st.status, label: st.label, at: st.at, readAt };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.slice(0, 120) : "읽지 못함", readAt };
+  }
+}
+
 /** 그쪽 앱에 진행 상태를 등록했다고 남긴다 */
-export async function markPortalStep(db: Db, actor: Actor, orderId: string, step: string, note: string, now = new Date()) {
+export async function markPortalStep(db: Db, actor: Actor, orderId: string, step: string, note: string, now = new Date(), f?: typeof fetch) {
   must(actor);
   if (!isPortalStep(step)) throw new PortalError("등록한 진행 상태를 골라 주세요");
   const v = await portalOrderView(db, { orderId });
   if (!v) throw new PortalError("없는 주문입니다");
   if (v.posted.some((p) => p.step === step)) throw new PortalError(`'${PORTAL_STEPS[step]}'은(는) 이미 등록했다고 적혀 있습니다`);
   if (!v.reached.includes(step)) throw new PortalError(`수리 건이 아직 '${PORTAL_STEPS[step]}' 단계가 아닙니다`);
-  const posted = [...v.posted, { step, at: now.toISOString(), by: actor.id, ...(note.trim() ? { note: note.trim() } : {}) }];
+  const ext = await readPortalState(db, v.o.platform, v.o.extId, now, f);
+  const posted: PortalPosted[] = [...v.posted, { step, at: now.toISOString(), by: actor.id, ...(note.trim() ? { note: note.trim() } : {}), ...(ext ? { ext } : {}) }];
   await db.update(portalOrder).set({ posted }).where(eq(portalOrder.id, orderId));
-  await writeAudit(db, { actorId: actor.id, action: "portal.step", entityType: "portal_order", entityId: v.o.extNo ?? v.o.extId, after: { step } });
+  await writeAudit(db, { actorId: actor.id, action: "portal.step", entityType: "portal_order", entityId: v.o.extNo ?? v.o.extId, after: { step, ...(ext ? { ext } : {}) } });
 }
 
 /** 상담 또는 주문 하나의 연결 상태: 수리 건 진행으로 등록할 단계, 이미 등록한 단계 */
