@@ -7,12 +7,12 @@ import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDa
 import { parseCells } from "@/modules/repair/body-map";
 import { createEstimate, issueEstimate, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { clearAosEstimate, importAosEstimate, uploadAosEstimate } from "@/modules/repair/aos-estimate";
-import { approveInStore, recordInsurerApproval, sendApprovalLink } from "@/modules/repair/estimate-approval";
+import { approveInStore, recordInsurerApproval, sendApprovalLink, partnerApproveOn, recordPartnerApproval } from "@/modules/repair/estimate-approval";
 import { ROLE_LABEL } from "@/modules/auth/roles";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 import { UserError } from "@/modules/platform/errors";
 import { guardEdit, withLock } from "@/modules/platform/fresh";
-import { estimate, repairOrder } from "@/db/schema";
+import { customer, estimate, repairOrder } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { loadPolicy } from "@/modules/platform/policy";
 import { receptionSyncText, refreshTechbayOrder, refreshText, syncTechbayReception } from "@/modules/partner/service";
@@ -370,6 +370,9 @@ export async function estimateAction(form: FormData) {
     } else if (intent === "sendLink") {
       const r = await sendApprovalLink(db, user, id);
       msg = r.ok ? `고객에게 승인 링크를 보냈습니다(${r.channel}${r.demo ? ", 데모: 실제로 나가지 않음" : ""})` : `승인 링크를 보내지 못했습니다: ${r.error ?? "발송 실패"}. 번호를 확인하거나 매장 서명으로 받으세요`;
+    } else if (intent === "partner") {
+      const r = await recordPartnerApproval(db, user, id, { groups: form.getAll("groups").map(String), name: s("approverName"), channel: s("channel"), note: s("partnerNote") });
+      msg = answerMsg(r.outcome, r.approvedTotal, r.workOrderId);
     } else if (intent === "store" || intent === "insurer") {
       const groups = form.getAll("groups").map(String);
       if (intent === "store") {
@@ -386,8 +389,11 @@ export async function estimateAction(form: FormData) {
     // 검토 요청이 막혀도 넣은 등록년월일 등은 저장된 채로 남는다(예전에는 따로 보내 칸이 비워졌음)
     // 간소화 '견적 발급 때 고객 링크 바로 보내기': 일반(자비) 견적이면 발급에 이어 승인 링크를 보낸다(보험은 보험사 회신)
     if (intent === "issue") {
-      const [e] = await root.select({ kind: estimate.kind }).from(estimate).where(eq(estimate.id, id));
-      if (e?.kind === "general" && (await loadPolicy(root, seoulDate()))["simple.estimate_send"] === 1) {
+      const [e] = await root.select({ kind: estimate.kind, cust: customer.kind }).from(estimate).innerJoin(repairOrder, eq(repairOrder.id, estimate.repairOrderId)).innerJoin(customer, eq(customer.id, repairOrder.customerId)).where(eq(estimate.id, id));
+      // 업체 담당자 승인을 켰으면 업체 고객에게는 링크를 보내지 않는다(담당자는 그쪽 앱·전화·카톡으로 승인, 대표 2026-12-03)
+      const partner = e?.cust === "business" && (await partnerApproveOn(root));
+      if (partner) msg = "법정 견적서를 발급했습니다. 견적서를 업체 담당자에게 보내고, 승인이 오면 아래 '업체 담당자 승인 기록'이나 업체 주문 앱 화면에서 기록하세요";
+      if (e?.kind === "general" && !partner && (await loadPolicy(root, seoulDate()))["simple.estimate_send"] === 1) {
         const r = await sendApprovalLink(root, user, id);
         msg = r.ok
           ? `법정 견적서를 발급하고 고객에게 승인 링크를 보냈습니다(${r.channel}${r.demo ? ", 데모: 실제로 나가지 않음" : ""}). '견적서 인쇄'로 2부를 뽑아 1부를 고객에게 드리세요`

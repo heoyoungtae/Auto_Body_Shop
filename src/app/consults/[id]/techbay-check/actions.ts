@@ -5,6 +5,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
 import type { LineDecision } from "@/modules/partner/techbay-items";
 import { startRepair } from "@/modules/repair/service";
+import { fastText, runTechbayFast, techbayFastOn } from "@/modules/repair/techbay-fast";
 import { PortalError, receptionSyncText, refreshTechbayOrder, syncTechbayReception } from "@/modules/partner/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../../_lib/session";
 
@@ -29,6 +30,7 @@ export async function techbayCheckAction(form: FormData) {
   const db = await getDb();
   let msg = "";
   let roId = "";
+  let to = "";
   try {
     // 확인하는 사이 테크베이에서 작업 항목이 바뀌었으면 최종본으로 고치고 다시 확인(대표 결정 2026-12-02)
     const fr = await refreshTechbayOrder(db, user, consultId);
@@ -39,8 +41,14 @@ export async function techbayCheckAction(form: FormData) {
     // 상품화접수에서 불러온 주문이면 그쪽 앱에도 입고완료(실패해도 입고는 그대로)
     const sync = ro.created ? receptionSyncText(await syncTechbayReception(db, user, { consultationId: consultId })) : "";
     msg = `작업 항목 ${r.total}줄을 확인했습니다(손상 부위 ${r.damage} + 기타 요구 ${r.other}). 입고 도면에 수리할 곳을 찍어 두었습니다${r.learned ? `. 고쳐 적은 말 ${r.learned}개는 다음 주문부터 바로 알아듣습니다` : ""}. 차를 한 바퀴 돌며 점검하세요${sync}`;
+    // 간소화 '테크베이 주문 한 번에 견적'(대표 2026-12-03, 설정에서 켰을 때만): 점검·진단 확인·견적까지 이어 하고 견적 화면으로
+    if (ro.created && (await techbayFastOn(db))) {
+      const f = await runTechbayFast(db, user, ro.id);
+      msg = `작업 항목 ${r.total}줄을 확인했습니다. ${fastText(f)}${sync}`;
+      to = f.estimateId ? `/repairs/${ro.id}/estimate/${f.estimateId}` : f.stop === "diag" ? `/repairs/${ro.id}#diagnosis` : "";
+    }
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl(`/repairs/${roId}`, msg));
+  redirect(noticeUrl(to || `/repairs/${roId}`, msg));
 }

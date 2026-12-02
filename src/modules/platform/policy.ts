@@ -82,6 +82,9 @@ export const DEFAULT_POLICY = {
   "simple.po_from_estimate": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 고객 승인 견적 부품 발주는 승인 생략", clause: "5.4", min: 0, max: 1 },
   "simple.survey_sample": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 만족도 설문은 같은 손님 6개월에 한 번", clause: "6.3", min: 0, max: 1 },
   "simple.std_rev_quiet": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 개업 전 표준서 개정 교육 할 일 숨김", clause: "5절", min: 0, max: 1 },
+  // 테크베이 견적 빠르게(대표 2026-12-03 1묶음 선택): 처음에는 꺼 둔다(대표 지시 "예기치 못한 변화가 업무에 지장"). 대표가 켜야 바뀐다
+  "simple.techbay_fast": { value: 0, unit: "(1=켬, 0=끔)", label: "간소화: 테크베이 주문 한 번에 견적(입고 점검·진단 확인·검토 생략·발급)", clause: "STD-02 5절·STD-03 3절", min: 0, max: 1 },
+  "simple.partner_approve": { value: 0, unit: "(1=켬, 0=끔)", label: "간소화: 업체 고객 담당자 승인 기록(서명 없이, 여러 대 한 번에)", clause: "STD-03 5절", min: 0, max: 1 },
   "simple.estimate_small": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 소액 견적 내부 검토 생략", clause: "3절", min: 0, max: 1 },
   "estimate.small_won": { value: 500000, unit: "원 이하", label: "소액 견적(내부 검토 생략) 기준", clause: "부록 B", min: 0, max: 5000000 },
   "estimate.part_margin_pct": { value: 0, unit: "%", label: "견적 부품 이윤율(매입가에 더함)", clause: "4절", min: 0, max: 100 },

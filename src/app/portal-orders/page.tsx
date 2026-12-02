@@ -6,11 +6,13 @@ import { seoulDateTime } from "@/modules/platform/time";
 import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { AssistForm } from "../_assist";
-import { CheckGroup, SelectField, TextField } from "../_input";
+import { CheckGroup, RadioRow, SelectField, TextField } from "../_input";
+import { partnerApproveOn, partnerAwaiting } from "@/modules/repair/estimate-approval";
+import { PARTNER_CHANNELS } from "@/modules/repair/estimate-rules";
 import { requireUser, userMessage } from "../_lib/session";
 import { SubmitButton } from "../_submit";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../_ui";
-import { importAction, techbayAction } from "./actions";
+import { importAction, partnerApproveAction, techbayAction } from "./actions";
 import { PortalSteps } from "./portal-steps";
 
 type Q = { customer?: string; load?: string; src?: string; parts?: string; error?: string; notice?: string };
@@ -25,7 +27,9 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   const user = await requireUser();
   if (!can(user, "portal.order")) return <p className="text-sm text-[var(--muted)]">업체 주문 앱은 대표·공장장·상담원이 씁니다.</p>;
   const db = await getDb();
-  const [st, custs, list] = await Promise.all([techbayStatus(db), portalCustomers(db), portalOrders(db)]);
+  const [st, custs, list, partnerOn] = await Promise.all([techbayStatus(db), portalCustomers(db), portalOrders(db), partnerApproveOn(db)]);
+  // 간소화 '업체 고객 담당자 승인 기록'을 켰을 때만: 승인 기다리는 업체 견적을 여러 대 한 번에 기록(대표 2026-12-03)
+  const awaiting = partnerOn ? await partnerAwaiting(db) : [];
   const techbayCusts = custs.filter((c) => c.portal === "techbay");
   const custId = q.customer && techbayCusts.some((c) => c.id === q.customer) ? q.customer : (techbayCusts[0]?.id ?? "");
   let loaded: { connected: boolean; rows: TechbayOrder[] } | null = null;
@@ -111,6 +115,32 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
               </div>
             )}
           </Card>
+
+          {partnerOn && (
+            <div id="partner-approve">
+              <Card title={`승인 기다리는 업체 견적 ${awaiting.length}건`} help={{ kind: "panel", id: "portal.partnerApprove" }}>
+                {awaiting.length ? (
+                  <AssistForm id="partner-approve" action={partnerApproveAction} className="space-y-3">
+                    <input type="hidden" name="back" value={back} />
+                    <CheckGroup
+                      help="portal.approveIds"
+                      name="est"
+                      options={awaiting.map((a) => ({
+                        value: a.id,
+                        label: `${a.plateNo} ${a.model ?? ""} · ${a.customerName} · ${a.docNo} · ${a.total.toLocaleString("ko-KR")}원${a.issuedOn ? ` · 발급 ${a.issuedOn.slice(5)}` : ""}`,
+                      }))}
+                    />
+                    <RadioRow help="approve.channel" name="channel" required options={Object.entries(PARTNER_CHANNELS).map(([value, label]) => ({ value, label }))} />
+                    <TextField help="approve.partnerName" name="approverName" required defaultValue={awaiting[0].customerName} from="고객 기록" />
+                    <TextField help="approve.partnerNote" name="partnerNote" />
+                    <SubmitButton>고른 견적 승인 기록</SubmitButton>
+                  </AssistForm>
+                ) : (
+                  <Empty>승인을 기다리는 업체 견적이 없습니다.</Empty>
+                )}
+              </Card>
+            </div>
+          )}
 
           {!req && st.connected && partsCheck && (
             <details open={!!q.parts} className="rounded-md border border-dashed border-[var(--line)] text-sm">

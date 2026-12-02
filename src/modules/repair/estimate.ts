@@ -221,7 +221,7 @@ export async function removeLine(db: Db, actor: Actor, estimateId: string, lineI
 }
 
 /** 검토 요청: 빠진 것이 없어야 하고, 전결(부록 B 견적 승인)으로 검토자 역할을 정해 알린다 */
-export async function submitEstimate(db: Db, actor: Actor, id: string, now = new Date()) {
+export async function submitEstimate(db: Db, actor: Actor, id: string, now = new Date(), fast?: "techbay") {
   mustWrite(actor);
   const e = await estRow(db, id);
   mustDraft(e);
@@ -231,6 +231,12 @@ export async function submitEstimate(db: Db, actor: Actor, id: string, now = new
   const g = await getEstimate(db, id);
   const issues = estimateIssues(g.lines, { registeredOn: g.vehicle.registeredOn, mileage: g.ro.mileage });
   if (issues.length) throw new EstimateError(issues.map((i) => i.msg).join(" / "));
+  // 간소화 '테크베이 주문 한 번에 견적'(simple.techbay_fast, 대표 2026-12-03): 업체 주문은 항목·단가가 정해져 있어 내부 검토 없이 발급
+  if (fast) {
+    await db.update(estimate).set({ status: "approved", reviewedBy: null, reviewedAt: now, updatedAt: now }).where(eq(estimate.id, id));
+    await writeAudit(db, { actorId: actor.id, action: "estimate.techbay_fast", entityType: "estimate", entityId: e.docNo, after: { total: e.totalWon } });
+    return null;
+  }
   // 간소화 '소액 견적 내부 검토 생략'(simple.estimate_small): 기준 이하면 검토 없이 바로 발급할 수 있게(STD-03 3절·부록 B)
   const pol = await loadPolicy(db, seoulDate(now));
   if (pol["simple.estimate_small"] === 1 && e.totalWon <= pol["estimate.small_won"]) {
@@ -532,7 +538,7 @@ export async function getEstimate(db: Db, id: string) {
   const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
   const [[v], [cu], lines, [w], [rv]] = await Promise.all([
     db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId)),
-    db.select({ id: customer.id, name: customer.name }).from(customer).where(eq(customer.id, r.customerId)),
+    db.select({ id: customer.id, name: customer.name, kind: customer.kind }).from(customer).where(eq(customer.id, r.customerId)),
     db.select().from(estimateLine).where(eq(estimateLine.estimateId, id)).orderBy(asc(estimateLine.seq)),
     e.createdBy ? db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, e.createdBy)) : Promise.resolve([]),
     e.reviewedBy ? db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, e.reviewedBy)) : Promise.resolve([]),

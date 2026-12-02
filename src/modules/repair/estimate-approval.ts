@@ -1,5 +1,5 @@
 // 고객 승인(STD-03 5절): 발급한 견적을 고객(보험이면 보험사)이 작업 묶음별로 승인한다.
-// 방법은 기록이 남는 것만: 문자 링크(고객 휴대폰에서 서명), 매장 서명, 보험사 회신. 전화로만 받은 승인은 인정하지 않는다.
+// 방법은 기록이 남는 것만: 문자 링크(고객 휴대폰에서 서명), 매장 서명, 보험사 회신, 업체 담당자 승인(간소화 켰을 때 업체 고객만: 받은 곳·담당자·기록한 직원). 개인 고객은 전화로만 받은 승인을 인정하지 않는다.
 // 승인 시각·승인자·방법·본인 확인 근거를 남기고, 승인한 줄만 작업 대상이 된다(totals(lines, true)).
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
@@ -20,7 +20,7 @@ import { koDateTime } from "@/modules/customer/rules";
 import { draftFromEstimate } from "@/modules/purchase/order";
 import { EstimateError, getEstimate } from "./estimate";
 import { autoWorkOrder, rebaseWorkOrder } from "./work";
-import { APPROVAL_METHOD, approvalGroups, approvalOutcome, totals, type ApprovalMethod } from "./estimate-rules";
+import { APPROVAL_METHOD, approvalGroups, approvalOutcome, isPartnerChannel, PARTNER_CHANNELS, totals, type ApprovalMethod } from "./estimate-rules";
 
 type Actor = { id: string; roles: Role[] };
 const WRITERS: Role[] = rolesFor("estimate.write");
@@ -194,6 +194,65 @@ export async function recordInsurerApproval(db: Db, actor: Actor, id: string, in
   if (e.kind !== "insurance") throw new EstimateError("보험사 회신은 보험 견적에만 씁니다. 일반 견적은 고객 승인을 받으세요");
   if (!input.ref.trim()) throw new EstimateError("보험사 접수번호와 회신 방법(팩스·전산 등)을 적어 주세요. 전화만으로는 인정하지 않습니다");
   return apply(db, id, input.groups, { method: "insurer", approverName: input.name, ref: input.ref.trim(), signature: null, recordedBy: actor.id }, now);
+}
+
+// ── 업체 고객 담당자 승인(간소화 simple.partner_approve, 대표 2026-12-03)
+// 테크베이 담당자는 우리 앱에 서명하지 않고 그쪽 앱이나 전화·카톡으로 승인한다. 받은 곳·담당자·메모·기록한 직원을 근거로 남긴다.
+
+export async function partnerApproveOn(db: Db, now = new Date()) {
+  return (await loadPolicy(db, seoulDate(now)))["simple.partner_approve"] === 1;
+}
+
+export type PartnerInput = { name: string; channel: string; note: string };
+
+async function partnerRecord(db: Db, actor: Actor, e: Awaited<ReturnType<typeof getEstimate>>, input: PartnerInput, now: Date): Promise<Record_> {
+  mustWrite(actor);
+  if (!(await partnerApproveOn(db, now))) throw new EstimateError("설정 › 간소화 '업체 고객 담당자 승인 기록'이 꺼져 있습니다");
+  if (e.customer.kind !== "business") throw new EstimateError(`${e.docNo}는 업체 고객 견적이 아닙니다. 개인 고객은 링크나 매장 서명으로 승인받습니다`);
+  if (!isPartnerChannel(input.channel)) throw new EstimateError("승인을 받은 곳(그쪽 앱·전화·카톡)을 골라 주세요");
+  const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
+  const note = input.note.trim().slice(0, 200);
+  const ref = [`${PARTNER_CHANNELS[input.channel]}로 받음`, `기록한 직원 ${u?.name ?? ""}`, note || null].filter(Boolean).join(" · ");
+  return { method: "partner", approverName: input.name, ref, signature: null, recordedBy: actor.id };
+}
+
+/** 견적 하나: 고른 작업 묶음만 승인(일부 승인 가능) */
+export async function recordPartnerApproval(db: Db, actor: Actor, id: string, input: PartnerInput & { groups: string[] }, now = new Date()) {
+  const e = await getEstimate(db, id);
+  return apply(db, id, input.groups, await partnerRecord(db, actor, e, input, now), now);
+}
+
+/** 여러 대 한 번에: 고른 견적마다 모든 작업을 승인한다. 하나가 막혀도 나머지는 기록하고 막힌 이유를 돌려준다 */
+export async function recordPartnerApprovals(db: Db, actor: Actor, ids: string[], input: PartnerInput, now = new Date()) {
+  if (!ids.length) throw new EstimateError("승인 온 견적을 하나 이상 골라 주세요");
+  const done: { docNo: string; total: number; workOrder: boolean }[] = [];
+  const failed: { docNo: string; why: string }[] = [];
+  for (const id of [...new Set(ids)].slice(0, 50)) {
+    const e = await getEstimate(db, id);
+    try {
+      const rec = await partnerRecord(db, actor, e, input, now);
+      const r = await apply(db, id, approvalGroups(e.lines).map((g) => g.key), rec, now);
+      done.push({ docNo: e.docNo, total: r.approvedTotal, workOrder: !!r.workOrderId });
+    } catch (err) {
+      if (!(err instanceof EstimateError)) throw err;
+      failed.push({ docNo: e.docNo, why: err.message });
+    }
+  }
+  return { done, failed };
+}
+
+/** 승인 기다리는 업체 고객 견적(발급함·답 없음·유효기간 안), 오래된 것 먼저 */
+export async function partnerAwaiting(db: Db, now = new Date()) {
+  const today = seoulDate(now);
+  const rows = await db
+    .select({ id: estimate.id, docNo: estimate.docNo, roId: estimate.repairOrderId, roNo: repairOrder.docNo, total: estimate.totalWon, issuedOn: estimate.issuedOn, validUntil: estimate.validUntil, customerName: customer.name, plateNo: vehicle.plateNo, model: vehicle.model })
+    .from(estimate)
+    .innerJoin(repairOrder, eq(repairOrder.id, estimate.repairOrderId))
+    .innerJoin(customer, eq(customer.id, repairOrder.customerId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(and(eq(estimate.status, "sent"), eq(customer.kind, "business")))
+    .orderBy(estimate.issuedOn, estimate.docNo);
+  return rows.filter((r) => !r.validUntil || r.validUntil >= today);
 }
 
 /** 내 할 일: 승인 받기(링크 안 보냄)·재연락(보낸 뒤 정책 날수 지남)·기한 지남 */

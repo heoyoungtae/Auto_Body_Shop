@@ -37,12 +37,13 @@ const turnOn = (key: PolicyKey) => db.insert(policySetting).values({ key, value:
 
 describe("간소화 설정", () => {
   it("처음 값은 간편 모드이고, 표준으로 모두 끄고 간편 모드로 다시 켠다. 같은 값이면 바꾸지 않는다", async () => {
-    // seedShop 이 시험용으로 끈 것 말고 처음 값(기본)은 모두 1
-    for (const i of SIMPLIFY_ITEMS) expect(i.simple).toBe(1);
+    // seedShop 이 시험용으로 끈 것 말고 간편 모드 값은 모두 1. 테크베이 한 번에 견적·업체 담당자 승인은 대표가 따로 켠다(2026-12-03)
+    const later = ["simple.techbay_fast", "simple.partner_approve"];
+    for (const i of SIMPLIFY_ITEMS) expect(i.simple).toBe(later.includes(i.key) ? 0 : 1);
     expect((await simplifyOverview(db)).mode).toBe("custom"); // 시험 seed: simple.* 0, 입고 서명 생략 1
     expect(await applySimplifyMode(db, ids.owner, "standard")).toBe(1); // 입고 서명 생략만 남아 있었음
     expect((await simplifyOverview(db)).mode).toBe("standard");
-    expect(await applySimplifyMode(db, ids.owner, "simple")).toBe(SIMPLIFY_ITEMS.length);
+    expect(await applySimplifyMode(db, ids.owner, "simple")).toBe(SIMPLIFY_ITEMS.length - later.length);
     expect((await simplifyOverview(db)).mode).toBe("simple");
     expect(await setSimple(db, ids.owner, "simple.check_all", true)).toBe(false);
     expect(await setSimple(db, ids.owner, "simple.check_all", false)).toBe(true);
