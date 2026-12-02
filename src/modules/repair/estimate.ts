@@ -3,9 +3,9 @@
 // 작성(상담원) → 검토 요청 → 검토(전결: 200만 원 이하 공장장, 초과 대표) → 발급(법정 서식) → 고객 승인(다음 단계).
 import { branchShopInfo } from "@/modules/platform/branch";
 import { rolesFor } from "@/modules/auth/permissions";
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, consultation, customer, estimate, estimateLine, repairOrder, roDamage, vehicle, workOrder } from "@/db/schema";
+import { appUser, consultation, customer, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, vehicle, workOrder } from "@/db/schema";
 import type { Role } from "@/modules/auth/roles";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -225,6 +225,9 @@ export async function submitEstimate(db: Db, actor: Actor, id: string, now = new
   mustWrite(actor);
   const e = await estRow(db, id);
   mustDraft(e);
+  const b = await revisionBase(db, e);
+  if (b && (b.status === "accepted" || b.status === "partial") && (await sameAsBase(db, e, b)))
+    throw new EstimateError(`${e.docNo}는 고객이 승인한 ${b.docNo}(${b.rev}차)와 달라진 것이 없습니다. 고칠 것이 없으면 '고치기 취소'를 누르세요(${b.rev}차대로 작업)`);
   const g = await getEstimate(db, id);
   const issues = estimateIssues(g.lines, { registeredOn: g.vehicle.registeredOn, mileage: g.ro.mileage });
   if (issues.length) throw new EstimateError(issues.map((i) => i.msg).join(" / "));
@@ -353,6 +356,101 @@ export async function reviseEstimate(db: Db, actor: Actor, id: string, now = new
     if (cur && cur.id !== e.id) return reopenOrCopy(db, actor.id, cur, now);
   }
   return reopenOrCopy(db, actor.id, e, now);
+}
+
+// ── 바꾼 것 없는 새 차수 지우기(대표 2026-12-02 "견적 고치기를 눌렀더라도 변경이 없다면 2차를 만들지 않아야 한다")
+// '견적 고치기'를 누르면 고칠 자리로 새 차수(작성 중)를 베껴 두는데, 아무것도 안 바꾸고 나가면 그 차수는 남기지 않는다.
+//  · 고객 승인 뒤 변경 견적(앞 차수 승인)인데 바꾼 것이 없으면 수리 건·견적 화면을 열 때 저절로 지우고 앞 승인대로 작업으로 돌아간다.
+//  · 작성 중인 새 차수는 언제든 '고치기 취소'로 지울 수 있다(고친 내용도 버림). 보낸 견적에서 베낀 것이면 보낸 견적을 다시 살린다.
+//  · 바꾼 것 없는 변경 견적은 검토 요청도 막는다(같은 견적을 고객에게 다시 승인받을 일 없음).
+
+/** 새 차수(작성 중)를 베껴 온 앞 차수. 1차이거나 작성 중이 아니면 없음 */
+async function revisionBase(db: Db, e: typeof estimate.$inferSelect) {
+  if (e.status !== "draft" || e.rev < 2) return null;
+  const [b] = await db
+    .select()
+    .from(estimate)
+    .where(and(eq(estimate.repairOrderId, e.repairOrderId), ne(estimate.id, e.id), lt(estimate.rev, e.rev)))
+    .orderBy(desc(estimate.rev))
+    .limit(1);
+  return b ?? null;
+}
+
+/** 견적 머리·줄이 앞 차수와 같은지(차례·번호·승인 표시는 보지 않음) */
+async function sameAsBase(db: Db, e: typeof estimate.$inferSelect, b: typeof estimate.$inferSelect) {
+  const head = (x: typeof estimate.$inferSelect) => [x.kind, x.paintGrade, x.dueDate ?? "", x.note ?? "", x.rateLabel ?? "", x.rateCustomerId ?? "", x.origin ?? ""].join("|");
+  if (head(e) !== head(b) || e.totalWon !== b.totalWon) return false;
+  const key = (l: typeof estimateLine.$inferSelect) =>
+    JSON.stringify([l.payer, l.category, l.damageId, l.laborCode, l.name, l.partCode ?? "", l.partNo ?? "", l.stockItemId, l.qty, l.unitWon, l.laborMinutes, l.laborWon, l.note ?? ""]);
+  const [a, c] = await Promise.all([db.select().from(estimateLine).where(eq(estimateLine.estimateId, e.id)), db.select().from(estimateLine).where(eq(estimateLine.estimateId, b.id))]);
+  if (a.length !== c.length) return false;
+  const x = a.map(key).sort();
+  const y = c.map(key).sort();
+  return x.every((k, i) => k === y[i]);
+}
+
+/** 견적 화면용: 작성 중 새 차수가 앞 차수와 어떤지 */
+export async function revisionState(db: Db, id: string) {
+  const e = await estRow(db, id);
+  const b = await revisionBase(db, e);
+  if (!b) return null;
+  return { base: { id: b.id, docNo: b.docNo, rev: b.rev, status: b.status }, unchanged: await sameAsBase(db, e, b), changeOrder: b.status === "accepted" || b.status === "partial" };
+}
+
+async function dropRevision(db: Db, actorId: string, e: typeof estimate.$inferSelect, b: typeof estimate.$inferSelect, why: "cancel" | "unchanged", now: Date) {
+  const [po] = await db.select({ id: purchaseOrder.id }).from(purchaseOrder).where(eq(purchaseOrder.estimateId, e.id)).limit(1);
+  const [pl] = po
+    ? [po]
+    : await db.select({ id: purchaseLine.id }).from(purchaseLine).innerJoin(estimateLine, eq(estimateLine.id, purchaseLine.estimateLineId)).where(eq(estimateLine.estimateId, e.id)).limit(1);
+  if (pl) throw new EstimateError(`${e.docNo}에 이어진 발주가 있어 지울 수 없습니다`);
+  const changeOrder = b.status === "accepted" || b.status === "partial";
+  // 보낸 견적에서 베꼈다면(베낄 때 폐기) 다시 보낸 상태로 살린다(고객 승인 링크도 다시 열림)
+  const revive = b.status === "void" && !!b.issuedOn && !b.approvedAt;
+  let resumed: "working" | "inspecting" | null = null;
+  await db.transaction(async (tx) => {
+    await tx.delete(estimateLine).where(eq(estimateLine.estimateId, e.id));
+    await tx.delete(estimate).where(eq(estimate.id, e.id));
+    if (revive) await tx.update(estimate).set({ status: "sent", updatedAt: now }).where(eq(estimate.id, b.id));
+    if (changeOrder) {
+      const [r] = await tx.select({ status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
+      if (r?.status === "estimating") {
+        const wos = await tx.select({ status: workOrder.status }).from(workOrder).where(eq(workOrder.repairOrderId, e.repairOrderId));
+        resumed = wos.length > 0 && wos.every((w) => w.status === "done") ? "inspecting" : "working";
+        await tx.update(repairOrder).set({ status: resumed, updatedAt: now }).where(eq(repairOrder.id, e.repairOrderId));
+      }
+    }
+    await writeAudit(tx, { actorId, action: "estimate.discard", entityType: "estimate", entityId: e.docNo, before: { rev: e.rev, total: e.totalWon, base: b.docNo, baseStatus: b.status }, after: { why, revived: revive, roStatus: resumed } });
+  });
+  return { docNo: e.docNo, base: { id: b.id, docNo: b.docNo, rev: b.rev }, revived: revive, resumed };
+}
+
+/** '고치기 취소': 작성 중인 새 차수를 지우고 앞 차수로 돌아간다(고친 내용도 버림) */
+export async function discardRevision(db: Db, actor: Actor, id: string, now = new Date()) {
+  mustWrite(actor);
+  const e = await estRow(db, id);
+  if (e.status !== "draft") throw new EstimateError(`${e.docNo}는 작성 중이 아니라 고치기를 취소할 수 없습니다`);
+  const b = await revisionBase(db, e);
+  if (!b) throw new EstimateError(`${e.docNo}는 첫 견적이라 고치기 취소가 없습니다`);
+  return dropRevision(db, actor.id, e, b, "cancel", now);
+}
+
+/**
+ * 수리 건·견적 화면을 열 때: 바꾼 것 없는 변경 견적(앞 차수 고객 승인)을 지우고 앞 승인대로 돌아간다.
+ * 다른 사람이 막 '견적 고치기'를 눌러 고치려는 중일 수 있어, 만든 사람 본인이 아니면 10분이 지난 것만 지운다.
+ */
+export async function dropUnchangedRevisions(db: Db, viewerId: string, roId: string, opt: { keep?: string; now?: Date } = {}) {
+  const now = opt.now ?? new Date();
+  const drafts = await db.select().from(estimate).where(and(eq(estimate.repairOrderId, roId), eq(estimate.status, "draft")));
+  const out: Awaited<ReturnType<typeof dropRevision>>[] = [];
+  for (const e of drafts) {
+    if (e.id === opt.keep) continue;
+    if (e.createdBy !== viewerId && now.getTime() - e.updatedAt.getTime() < 10 * 60_000) continue;
+    const b = await revisionBase(db, e);
+    if (!b || (b.status !== "accepted" && b.status !== "partial")) continue;
+    if (!(await sameAsBase(db, e, b))) continue;
+    out.push(await dropRevision(db, viewerId, e, b, "unchanged", now));
+  }
+  return out;
 }
 
 /**

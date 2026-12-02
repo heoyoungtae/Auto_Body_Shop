@@ -169,6 +169,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "estimate.issue": "견적서 발급",
   "estimate.reopen": "견적 고치기(작성 중으로)",
   "estimate.revise": "견적 고치기(새 차수)",
+  "estimate.discard": "견적 고치기 취소(새 차수 지움)",
   "estimate.change_order": "변경 견적(승인 뒤 새 차수)",
   "estimate.sync_diagnosis": "견적을 진단에 맞춤",
   "estimate.rerate": "견적을 적용 단가로 다시 계산",

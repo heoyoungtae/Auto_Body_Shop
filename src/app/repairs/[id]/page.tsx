@@ -45,7 +45,7 @@ import { ShowWhen } from "../../consults/show-when";
 import { intakeAction, reopenAction, techbayGapAction } from "../actions";
 import { BodyDiagram } from "../body-diagram";
 import { Diagnosis } from "../diagnosis";
-import { listAllEstimates, listEstimates } from "@/modules/repair/estimate";
+import { dropUnchangedRevisions, listAllEstimates, listEstimates } from "@/modules/repair/estimate";
 import { estimateRoles } from "@/modules/repair/estimate-rules";
 import { ESTIMATE_STATUS_LABEL } from "@/modules/repair/estimate-rules";
 import { createEstimateAction } from "../actions";
@@ -115,6 +115,8 @@ export default async function RepairDetail({
   const [{ id }, { error, notice, view: viewQ }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
+  // 바꾼 것 없이 남은 변경 견적(견적 고치기만 누르고 나감)은 지우고 앞 승인대로 돌아간다(대표 2026-12-02)
+  const dropped = can(user, "estimate.write") ? await dropUnchangedRevisions(db, user.id, id) : [];
   const r = await getRepair(db, id);
   // 출고 대기·출고한 건: 정비명세서 인쇄 단추(대표 2026-12-02 "출고대기에서 내역서를 출력할 수 있어야")
   const stmt = r.status === "ready" || r.status === "delivered" ? await statementOf(db, id) : null;
@@ -413,6 +415,11 @@ export default async function RepairDetail({
       <RoSteps steps={roSteps(r.status, r.insurance !== "self", claim?.status === "paid")} next={nextStep} links={stepLinks} who={`${r.docNo} · ${r.customer.name} · ${v.plateNo}`} />
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
+      {dropped.map((d) => (
+        <Notice key={d.docNo}>
+          바꾼 것 없이 남아 있던 변경 견적 {d.docNo}를 지웠습니다. {d.base.docNo}({d.base.rev}차) 승인대로 {d.resumed === "inspecting" ? "검사합니다" : "작업합니다"}.
+        </Notice>
+      ))}
       {view && (
         <p className="text-sm">
           <Link href={base} className="text-[var(--accent)] hover:underline">
