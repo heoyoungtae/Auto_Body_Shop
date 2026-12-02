@@ -47,6 +47,8 @@ services:
       INIT_OWNER_LOGIN: ${INIT_OWNER_LOGIN:-}
       INIT_OWNER_PASSWORD: ${INIT_OWNER_PASSWORD:-}
       INIT_OWNER_NAME: ${INIT_OWNER_NAME:-}
+      # 오라클 테스트 서버(메모리 1GB)는 백신을 띄우지 않는다. 비우면 검사 안 함
+      CLAMAV_HOST: ${CLAMAV_HOST:-}
     volumes:
       - files:/data/files
     depends_on:

@@ -30,6 +30,7 @@ import { noticeNotifyJob } from "@/modules/site/content";
 import { digestNotices } from "./staff-push";
 import { leavePromoteDaily } from "@/modules/staff/leave-promote";
 import { autoCloseDays } from "@/modules/money/close";
+import { virusSweep } from "./virus-sweep";
 
 export type JobResult = {
   job: string;
@@ -73,6 +74,8 @@ export const JOBS: Record<string, JobFn> = {
   /** 12:00·17:00: 급하지 않은 알림 묶음(간소화 simple.notice_digest, 꺼져 있으면 아무것도 안 함) */
   digest_noon: async (db, _today, now) => digestNotices(db, "noon", now),
   digest_eve: async (db, _today, now) => digestNotices(db, "eve", now),
+  /** 매일 03:00: 새 파일 바이러스 검사, 일요일은 전체 다시 검사(백신이 있는 미니 PC 만) */
+  virus_scan: async (db, _today, now) => virusSweep(db, now),
   reminders: async (db, _today, now) => `${await sendReminders(db, now)} · ${await carbookAlertsJob(db, now)} · ${await noticeNotifyJob(db, now)}`,
 };
 

@@ -5,6 +5,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, normalize, sep } from "node:path";
 import { UserError } from "./errors";
 import { makeSafe } from "./file-safety";
+import { scanUpload } from "./virus-scan";
 
 export const storageRoot = () => process.env.STORAGE_DIR ?? join(process.cwd(), ".data/files");
 
@@ -27,10 +28,13 @@ export function resolveStored(rel: string): string {
 /**
  * 파일을 저장하고 상대 경로를 돌려준다. dir 예: ro/RO-2611-0001
  * 저장 전에 사진은 숨은 정보(촬영 위치 등)·덧붙은 데이터를 지우고, PDF 는 위험 요소를 검사한다(file-safety.ts).
- * 암호화해 두는 서류(.bin)는 암호화 전에 직접 makeSafe 를 부른다.
+ * 백신이 켜져 있으면 바이러스 검사도 한다(virus-scan.ts).
+ * 암호화해 두는 서류(.bin)는 암호화 전에 직접 makeSafe·scanUpload 를 부른다.
  */
 export async function storeFile(dir: string, bytes: Uint8Array, ext: string): Promise<string> {
   const safe = makeSafe(bytes, ext.toLowerCase());
+  // 바이러스 검사(백신이 켜져 있을 때). 암호화한 .bin 은 암호화 전에 부른 쪽에서 검사한다
+  if (ext !== "bin") await scanUpload(safe, dir);
   const rel = `${dir}/${randomUUID()}.${ext}`.toLowerCase();
   const abs = resolveStored(rel);
   await mkdir(dirname(abs), { recursive: true });
@@ -38,7 +42,13 @@ export async function storeFile(dir: string, bytes: Uint8Array, ext: string): Pr
   return rel;
 }
 
-export const readStored = (rel: string) => readFile(resolveStored(rel));
+/** 바이러스가 발견되어 옮겨 둔 파일(화면에서 열지 않음) */
+export const QUARANTINE = "quarantine";
+
+export const readStored = async (rel: string) => {
+  if (normalize(rel).replace(/^([/\\])+/, "").split(sep)[0] === QUARANTINE) throw new UserError("격리된 파일입니다");
+  return readFile(resolveStored(rel));
+};
 
 export async function removeStored(rel: string) {
   await rm(resolveStored(rel), { force: true });

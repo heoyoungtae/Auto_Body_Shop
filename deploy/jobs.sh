@@ -10,6 +10,8 @@ while true; do
   # 급하지 않은 알림 묶음(설정 › 간소화 '알림 하루 2번 묶기'. 꺼져 있으면 아무것도 안 함)
   [ "$hm" = "1200" ] && call digest_noon
   [ "$hm" = "1700" ] && call digest_eve
+  # 바이러스 검사(백신이 있는 미니 PC 만, 없으면 아무것도 안 함). 21:30 자동 올리기와 겹치지 않게 새벽
+  [ "$hm" = "0300" ] && call virus_scan
   s=$(date +%S | sed 's/^0//')
   sleep $((60 - s))
 done
