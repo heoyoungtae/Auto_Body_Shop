@@ -422,12 +422,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                               <Hidden roId={roId} id={eid} intent="line" />
                               <input type="hidden" name="lineId" value={l.id} />
                               <LineFields l={l} kind={e.kind} pick={pick} part={partCtx} />
-                              <div className="flex flex-wrap items-center gap-3">
-                                <SubmitButton>이 항목 저장</SubmitButton>
-                                <a href="?part=1#est-add" className="text-sm font-medium text-[var(--accent)]">
-                                  + 새 항목 추가(아래 넣기 칸으로)
-                                </a>
-                              </div>
+                              <SubmitButton>이 항목 저장</SubmitButton>
                             </AssistForm>
                             <form action={estimateAction} className="mt-1">
                               <Hidden roId={roId} id={eid} intent="removeLine" />
