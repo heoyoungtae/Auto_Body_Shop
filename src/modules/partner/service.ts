@@ -196,7 +196,7 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
 export async function techbayPartScan(db: Db, actor: Actor, f?: typeof fetch) {
   must(actor);
   const r = await wrap(async () => (await techbayClient(db, actor.id, f)).partScan());
-  if (r.connected) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "part_requests", rows: r.rows.map((x) => ({ ext: x.hashId, requests: x.requests, keys: x.keys, waiting: x.waiting.length })) } });
+  if (r.connected) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "part_requests", rows: r.rows.map((x) => ({ ext: x.hashId, requests: x.requests, keys: x.keys, waiting: x.waiting.length, spots: x.spots })) } });
   return r;
 }
 

@@ -112,6 +112,8 @@ export function findPartRequests(det: unknown, stmt: unknown) {
   const keys: string[] = [];
   let requests = 0;
   const waiting: string[] = [];
+  /** 반납 위치(결과보고서 > 반납 위치 변경 > 구역 선택) 흔적: 이름에 return·location·zone·area·parking 이 든 칸 */
+  const spots: string[] = [];
   const walk = (v: unknown, path: string, depth: number) => {
     if (depth > 6 || !v || typeof v !== "object") return;
     if (Array.isArray(v)) {
@@ -133,13 +135,17 @@ export function findPartRequests(det: unknown, stmt: unknown) {
           keys.push(p);
         }
       }
+      if (/return|location|zone|area|parking|spot/i.test(k) && !/_at$/.test(k) && x !== null && x !== "" && x !== undefined) {
+        const val = typeof x === "object" ? (Array.isArray(x) ? `[${x.length}]` : String((x as Record<string, unknown>).name ?? (x as Record<string, unknown>).label ?? (x as Record<string, unknown>).display_name ?? JSON.stringify(x).slice(0, 60))) : String(x);
+        spots.push(`${p}=${val}`);
+      }
       if (typeof x === "string" && /part_?wait|parts_?pending|부품\s*대기/i.test(x)) waiting.push(content || p);
       walk(x, p, depth + 1);
     }
   };
   walk(det, "", 0);
   walk(stmt, "statement", 0);
-  return { requests, keys: [...new Set(keys)], waiting: [...new Set(waiting)] };
+  return { requests, keys: [...new Set(keys)], waiting: [...new Set(waiting)], spots: [...new Set(spots)].slice(0, 8) };
 }
 
 export type TechbayDeps = {
@@ -285,7 +291,7 @@ export function createTechbay(deps: TechbayDeps) {
       list.push(...fresh);
       if (rows.length < 20 && !(!Array.isArray(d) && d?.next)) break;
     }
-    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; statementRead: boolean }[] = [];
+    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; spots: string[]; statementRead: boolean }[] = [];
     for (const o of list) {
       const hashId = String(o.hash_id);
       const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);

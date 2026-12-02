@@ -114,7 +114,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
 
           {!req && st.connected && partsCheck && (
             <details open={!!q.parts} className="rounded-md border border-dashed border-[var(--line)] text-sm">
-              <summary className="cursor-pointer px-3 py-2 text-xs text-[var(--muted)]">임시 확인(대표만, 확인 끝나면 지움): 입고완료 건 부품 요청</summary>
+              <summary className="cursor-pointer px-3 py-2 text-xs text-[var(--muted)]">임시 확인(대표만, 확인 끝나면 지움): 입고완료 건 부품 요청·반납 위치</summary>
               <div className="space-y-2 border-t border-[var(--line)] p-3">
                 <form method="get" className="flex flex-wrap items-center gap-2">
                   {custId && <input type="hidden" name="customer" value={custId} />}
@@ -137,6 +137,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                           </p>
                           {r.waiting.length > 0 && <p className="text-xs text-[var(--muted)]">부품대기: {r.waiting.join(", ")}</p>}
                           {r.keys.length > 0 && <p className="text-xs text-[var(--muted)]">찾은 곳: {r.keys.join(", ")}</p>}
+                          <p className="text-xs text-[var(--muted)]">반납 위치: {r.spots.length ? r.spots.join(", ") : "찾지 못함"}</p>
                         </li>
                       ))}
                     </ul>
