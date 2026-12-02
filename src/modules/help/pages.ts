@@ -945,6 +945,21 @@ export const PAGE_HELP = {
     tips: ["직인이 없는 견적서는 무효입니다(서식 안내 4번).", "법정 서식 뒤에 '손상 부위도' 한 쪽이 붙어 나옵니다(차 그림과 번호별 부위·위치·수리 방법). 서식에 없는 참고 쪽이라 고객 설명용으로 씁니다."],
     refs: ["자동차관리법 제58조제5항, 시행규칙 제134조제2항"],
   },
+  "repairs.workerSheet": {
+    title: "작업자용 견적표 인쇄",
+    purpose: "고객이 승인한 작업 항목을 금액 없이 한 장으로 뽑아 차에 붙여 둡니다. 작업자는 이 종이만 보고 어디를 어떻게 고치는지 압니다.",
+    who: "상담원·공장장",
+    steps: [
+      "견적 화면이나 작업 지시서에서 '작업자용 인쇄'를 누릅니다.",
+      "'인쇄'를 눌러 한 장 뽑아 차 유리 안쪽 등 잘 보이는 곳에 붙입니다.",
+    ],
+    tips: [
+      "금액(단가·공임·합계)은 싣지 않습니다. 차량 번호·차종·색상 코드·출고 약속·수리 건 번호, 차 그림 번호, 번호별 부위·위치·작업만 크게 나옵니다.",
+      "도장은 '한판'(검은 칸)과 '부분'(테두리 칸)으로 구분해 적고, 그림에서도 마름모가 부분 도장입니다. 도장 재료비 줄은 일이 아니라 빠집니다.",
+      "일부 승인이면 승인한 항목만 나옵니다. 변경 견적이 새로 승인되면 위에 알림이 뜨니 새 차수로 다시 뽑아 붙이세요.",
+      "작업 지시서의 '지시 사항'(매뉴얼·TDS 특이 사항)이 있으면 아래에 함께 나옵니다.",
+    ],
+  },
   "repairs.inspect": {
     title: "최종 검사",
     purpose:
@@ -3789,6 +3804,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/repairs/[id]": "repairs.detail",
   "/repairs/[id]/estimate/[eid]": "repairs.estimate",
   "/repairs/[id]/estimate/[eid]/print": "repairs.estimatePrint",
+  "/repairs/[id]/estimate/[eid]/worker": "repairs.workerSheet",
   "/customers": "customers",
   "/customers/[id]": "customers.detail",
   "/consent/[token]": "public.consent",
