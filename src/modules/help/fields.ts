@@ -6137,6 +6137,16 @@ export const FIELD_HELP = {
     hint: "바꿀 것이 없으면 '바꿀 것 없음'. 바꿀 것이 있으면 위 '개정 요청'을 함께 누릅니다.",
     example: "바꿀 것 없음",
   },
+  "repairs.eraseConfirm": {
+    label: "수리 건 번호 확인",
+    hint: "잘못 지우지 않도록 이 수리 건 번호를 그대로 적습니다.",
+    example: "RO-2611-0001",
+  },
+  "repairs.eraseReason": {
+    label: "지우는 까닭",
+    hint: "감사 로그에 함께 남습니다.",
+    example: "시험 입력",
+  },
   "records.purgeReason": {
     label: "파기 사유",
     hint: "비워 두면 '보존 기간이 지남(부록 A)'으로 올라갑니다.",
