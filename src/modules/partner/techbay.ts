@@ -40,6 +40,44 @@ export type TechbayOrder = {
 
 export class TechbayError extends Error {}
 
+/** 테크베이 주문 상태값 → 화면 글(목록 탭 이름과 같게) */
+const TB_STATUS: Record<string, string> = { reception_completed: "입고완료" };
+const isTime = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(v);
+const RECEIVED_KEY = /(reception|receiv|arriv|check_?in|inbound|entered|warehous)/i;
+
+/** 그쪽 주문 상세에서 지금 상태와 입고(입고완료) 시각을 찾는다.
+ *  테크베이가 필드 이름을 공개하지 않아서, '…_at' 시각 칸 가운데 입고를 뜻하는 이름이나
+ *  상태 이력(배열) 중 입고완료 줄의 시각을 쓴다. 못 찾으면 at 없음. keys는 다음에 이름을 맞추려고 남긴다 */
+/** 시간대 표시가 없는 시각은 한국 시각으로 본다(국내 서비스) */
+const withZone = (v: string) => (/(Z|[+-]\d{2}:?\d{2})$/.test(v) ? v : `${v.replace(" ", "T")}+09:00`);
+
+export function pickTechbayState(det: Record<string, unknown>) {
+  const status = String(det.status ?? "");
+  const label = String(det.status_display ?? "") || TB_STATUS[status] || status;
+  const keys: string[] = [];
+  let at: string | null = null;
+  for (const [k, v] of Object.entries(det)) {
+    if (k.endsWith("_at") && isTime(v)) {
+      keys.push(k);
+      if (!at && !/request/i.test(k) && RECEIVED_KEY.test(k)) at = withZone(String(v));
+    }
+    if (Array.isArray(v))
+      for (const h of v as unknown[]) {
+        if (!h || typeof h !== "object") continue;
+        const r = h as Record<string, unknown>;
+        const st = String(r.status ?? r.to_status ?? r.type ?? "");
+        if (!/reception|receiv|입고/i.test(st)) continue;
+        const t = Object.entries(r).find(([hk, hv]) => hk.endsWith("_at") && isTime(hv));
+        if (t) {
+          keys.push(`${k}[].${t[0]}`);
+          if (!at) at = withZone(String(t[1]));
+        }
+      }
+  }
+  return { status, label, at, keys };
+}
+export type TechbayState = ReturnType<typeof pickTechbayState>;
+
 export type TechbayDeps = {
   fetch?: typeof fetch;
   url: string;
@@ -191,5 +229,12 @@ export function createTechbay(deps: TechbayDeps) {
     return { connected: true, rows: out };
   }
 
-  return { status, requestCode, login, logout, orders };
+  /** 주문 하나의 지금 상태(로그인 없으면 null) */
+  async function orderState(hashId: string): Promise<TechbayState | null> {
+    const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+    if (!d) return null;
+    return pickTechbayState((d.data ?? {}) as Record<string, unknown>);
+  }
+
+  return { status, requestCode, login, logout, orders, orderState };
 }

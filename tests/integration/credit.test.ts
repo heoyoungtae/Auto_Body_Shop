@@ -177,7 +177,7 @@ describe("업체 주문 앱(테크베이)", () => {
       if (u.includes("/reconditioning_orders/ord3/"))
         return json({ car: { car_number: "26허7952", model_part_name: "현대 싼타페 (MX5) (23년~현재)", year: 2024, mileage: 9000, exterior_description: "회색" }, groups: [{ type_display: "판금/도색", items: [{ content: "조 앞 범퍼 측면 긁힘 - 부분도색" }, { content: "조 앞 휀다 가니시 긁힘 다수 - 도색" }, { content: "운 뒤 도어 찍힘 - 판금" }] }], memo: "12/02 (수) 까지 필히 반납 부탁드립니다. <휴일 반납 시> 빈 구역에 주차해주세요. 1. 결과보고서 > 반납 위치 변경 2. 구역 선택 (예: [M2] A구역)" });
       if (u.includes("/reconditioning_orders/ord1/"))
-        return json({ car: { car_number: "34나 5678", model_part_name: "현대 디 올 뉴 그랜저 (GN7) (22년~현재)", year: 2023, mileage: 21000, vin: "KMHL141CBPA123456", fuel: "gasoline", exterior_description: "흰색" }, groups: [{ type_display: "외판", items: [{ content: "앞범퍼 도색" }, { content: "운전석 문 덴트" }] }], memo: "광택 포함" });
+        return json({ status: "reception_completed", requested_at: "2026-11-09T10:00:00+09:00", reception_completed_at: "2026-11-10T09:30:00+09:00", car: { car_number: "34나 5678", model_part_name: "현대 디 올 뉴 그랜저 (GN7) (22년~현재)", year: 2023, mileage: 21000, vin: "KMHL141CBPA123456", fuel: "gasoline", exterior_description: "흰색" }, groups: [{ type_display: "외판", items: [{ content: "앞범퍼 도색" }, { content: "운전석 문 덴트" }] }], memo: "광택 포함" });
       if (u.includes("/reconditioning_orders/ord2/")) return json({ car: { car_number: "" }, groups: [] });
       return json({}, {}, 404);
     }) as unknown as typeof fetch;
@@ -234,11 +234,13 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(v.todo).toEqual(["intake"]);
     expect((await myTodos(db, advisor(), now)).some((t) => t.key === `portal-${v.o.id}-intake`)).toBe(true);
     await expect(markPortalStep(db, advisor(), v.o.id, "working", "", now)).rejects.toThrow(/아직/);
-    await markPortalStep(db, advisor(), v.o.id, "intake", "", now);
+    await markPortalStep(db, advisor(), v.o.id, "intake", "", now, tb.f);
     await expect(markPortalStep(db, advisor(), v.o.id, "intake", "", now)).rejects.toThrow(/이미/);
     expect((await portalOrderView(db, { orderId: v.o.id }))!.todo).toEqual([]);
     const [po] = await db.select().from(portalOrder).where(eq(portalOrder.id, v.o.id));
     expect(po.posted[0]).toMatchObject({ step: "intake", by: ids.advisor });
+    // 누를 때 테크베이에 로그인돼 있으면 그쪽 상태·입고완료 시각을 읽어 같이 남긴다(대표 2026-12-02)
+    expect(po.posted[0].ext).toMatchObject({ status: "reception_completed", label: "입고완료", at: "2026-11-10T09:30:00+09:00" });
     // 세션 쿠키는 암호화해 보관
     const raw = JSON.stringify((await db.select().from(appConfig)).map((r) => r.data));
     expect(raw).not.toContain("sessionid=abc");
