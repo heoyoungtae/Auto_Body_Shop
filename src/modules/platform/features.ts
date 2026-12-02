@@ -24,7 +24,7 @@ export type Feature = {
 export const FEATURES: Feature[] = [
   { key: "schedule", title: "일정표", hrefs: ["/schedule"], note: "입고·출고 예정은 대시보드와 수리 건에서 그대로 봅니다." },
   { key: "tasks", title: "업무지시", hrefs: ["/tasks"], note: "말로 지시하고 기록을 남기지 않는 가게에 맞습니다." },
-  { key: "techbay", title: "업체 주문 앱(테크베이)", hrefs: ["/portal-orders", "/tv/techbay"], note: "테크베이 주문을 받지 않을 때 끕니다." },
+  { key: "techbay", title: "업체 주문 앱(테크베이)", hrefs: ["/portal-orders", "/portal-orders?src=requested", "/tv/techbay"], note: "테크베이 주문을 받지 않을 때 끕니다." },
   { key: "aos", title: "AOS 지급 엑셀 맞추기", hrefs: ["/claims/aos-paid"], note: "보험 지급은 보험 청구 화면에서 하나씩 확인합니다." },
   { key: "gifts", title: "기프티콘", hrefs: ["/gifts/send", "/gifts", "/settings/gift"], note: "감사 기프티콘을 보내지 않을 때 끕니다." },
   { key: "homepage", title: "홈페이지 관리", hrefs: ["/homepage/faq", "/homepage/notice", "/homepage/cases", "/homepage/articles", "/homepage/trust", "/settings/site"], note: "홈페이지 글은 그대로 공개됩니다. 손님 견적 요청함은 상담 화면에 남습니다." },

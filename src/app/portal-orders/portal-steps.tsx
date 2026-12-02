@@ -56,6 +56,7 @@ export function PortalSteps({ v, back }: { v: V; back: string }) {
           return (
             <span key={s} className="rounded-md border border-[var(--ok)] bg-[var(--ok-soft)] px-2 py-1 text-xs">
               ✓ {PORTAL_STEPS[s]} {seoulDateTime(done.at).slice(5)}
+              {done.auto && <span className="text-[var(--muted)]"> · 자동</span>}
               {done.ext && <ExtNote ext={done.ext} />}
             </span>
           );
@@ -63,6 +64,24 @@ export function PortalSteps({ v, back }: { v: V; back: string }) {
           return (
             <span key={s} className="rounded-md border border-dashed border-[var(--line)] px-2 py-1 text-xs text-[var(--muted)]">
               {PORTAL_STEPS[s]}
+            </span>
+          );
+        // 상품화접수에서 불러온 건: 입고완료는 이 앱이 보낸다(입고 시작 때 자동, 실패했으면 여기서 다시)
+        if (s === "intake" && v.autoIntake)
+          return (
+            <span key={s} className="flex flex-wrap items-center gap-2">
+              <form action={portalStepAction}>
+                <input type="hidden" name="intent" value="sync" />
+                <input type="hidden" name="orderId" value={v.o.id} />
+                <input type="hidden" name="back" value={back} />
+                <SubmitButton>상품화 앱에 입고완료 보내기</SubmitButton>
+              </form>
+              <form action={portalStepAction}>
+                <input type="hidden" name="orderId" value={v.o.id} />
+                <input type="hidden" name="step" value={s} />
+                <input type="hidden" name="back" value={back} />
+                <SubmitButton variant="secondary">그쪽에서 직접 했음</SubmitButton>
+              </form>
             </span>
           );
         return (

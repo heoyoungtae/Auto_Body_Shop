@@ -1,7 +1,7 @@
 // 테크베이(PRND 상품화, 공업사용) 연결 — 미래모터스 앱(server/techbay.js)과 같은 방식.
-// 휴대폰 인증번호로 로그인해 세션(쿠키)을 보관하고, '입고완료' 탭의 접수(주문) 건을 읽어 온다.
-// 읽기만 한다: 테크베이 쪽 진행 상태는 이 앱이 바꾸지 않고, 사람이 테크베이에서 등록한 뒤 이 앱에 '등록함'으로 남긴다.
-// 테크베이가 진행 상태를 바꾸는 주소를 공개하면(또는 확인되면) 여기에 붙인다.
+// 휴대폰 인증번호로 로그인해 세션(쿠키)을 보관하고, '상품화접수'·'입고완료' 탭의 접수(주문) 건을 읽어 온다.
+// 바꾸는 것은 하나뿐: '상품화접수'로 불러온 건을 우리 앱에서 입고 시작하면 그쪽에도 '입고 완료'를 보낸다(대표 지시 2026-12-02).
+// 그쪽 앱의 '입고 완료' 단추와 같은 요청(POST …/complete_reception/ {revision})이다. 그 밖의 진행 상태는 사람이 등록하고 '등록함'을 누른다.
 const BASE = "https://car-purchase-api.prnd.co.kr/reconditioning";
 export const TECHBAY_DEFAULT_URL = "https://techbay-reconditioning.prnd.co.kr";
 
@@ -41,7 +41,9 @@ export type TechbayOrder = {
 export class TechbayError extends Error {}
 
 /** 테크베이 주문 상태값 → 화면 글(목록 탭 이름과 같게) */
-const TB_STATUS: Record<string, string> = { reception_completed: "입고완료" };
+const TB_STATUS: Record<string, string> = { requested: "상품화접수", reception_completed: "입고완료", completed: "상품화완료" };
+/** 불러올 목록(그쪽 앱 탭): 상품화접수(입고 전) 또는 입고완료 */
+export type TechbayListStatus = "requested" | "reception_completed";
 const isTime = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(v);
 const RECEIVED_KEY = /(reception|receiv|arriv|check_?in|inbound|entered|warehous)/i;
 
@@ -77,6 +79,74 @@ export function pickTechbayState(det: Record<string, unknown>) {
   return { status, label, at, keys };
 }
 export type TechbayState = ReturnType<typeof pickTechbayState>;
+
+/** 목록 줄(o)과 상세(det)를 우리 주문 모양으로 */
+export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<string, unknown>): TechbayOrder {
+  const car = ((det.car ?? o.car ?? {}) as Record<string, unknown>) ?? {};
+  const cm = splitCar(car.model_part_name);
+  const items: { type: string; content: string }[] = [];
+  for (const g of (det.groups as { type_display?: string; type?: string; items?: { content?: string }[] }[] | undefined) ?? [])
+    for (const it of g.items ?? []) if (it?.content) items.push({ type: g.type_display ?? g.type ?? "", content: String(it.content).trim() });
+  return {
+    hashId,
+    requestedAt: String(o.requested_at ?? det.requested_at ?? ""),
+    plateNo: String(car.car_number ?? "").replace(/\s/g, ""),
+    make: cm.make,
+    model: cm.model,
+    carName: String(car.model_part_name ?? "").trim(),
+    year: Number(car.year) || null,
+    fuel: FUEL[String(car.fuel ?? "").toLowerCase()] ?? "",
+    mileage: Number(car.mileage) || 0,
+    vin: String(car.vin ?? "").toUpperCase(),
+    color: String(car.exterior_description ?? ""),
+    regDate: String(car.initial_registration_date ?? "").slice(0, 10),
+    items,
+    memo: String(det.memo ?? ""),
+  };
+}
+
+/** 주문 상세·결과보고서에서 부품 요청 흔적 찾기(필드 이름을 몰라 넓게 찾는다).
+ *  - 이름에 part_request 가 든 칸(배열이면 개수)
+ *  - 결과 값이 부품대기(part_waiting 등·'부품대기')인 요청 항목 */
+export function findPartRequests(det: unknown, stmt: unknown) {
+  const keys: string[] = [];
+  let requests = 0;
+  const waiting: string[] = [];
+  /** 반납 위치(결과보고서 > 반납 위치 변경 > 구역 선택) 흔적: 이름에 return·location·zone·area·parking 이 든 칸 */
+  const spots: string[] = [];
+  const walk = (v: unknown, path: string, depth: number) => {
+    if (depth > 6 || !v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      v.forEach((x, i) => walk(x, `${path}[${i}]`, depth + 1));
+      return;
+    }
+    const r = v as Record<string, unknown>;
+    const content = typeof r.content === "string" ? r.content : "";
+    for (const [k, x] of Object.entries(r)) {
+      const p = path ? `${path}.${k}` : k;
+      if (/part_?request/i.test(k)) {
+        if (Array.isArray(x)) {
+          if (x.length) {
+            requests += x.length;
+            keys.push(`${p}(${x.length})`);
+          }
+        } else if (x !== null && x !== undefined && x !== "" && x !== false) {
+          requests += 1;
+          keys.push(p);
+        }
+      }
+      if (/return|location|zone|area|parking|spot/i.test(k) && !/_at$/.test(k) && x !== null && x !== "" && x !== undefined) {
+        const val = typeof x === "object" ? (Array.isArray(x) ? `[${x.length}]` : String((x as Record<string, unknown>).name ?? (x as Record<string, unknown>).label ?? (x as Record<string, unknown>).display_name ?? JSON.stringify(x).slice(0, 60))) : String(x);
+        spots.push(`${p}=${val}`);
+      }
+      if (typeof x === "string" && /part_?wait|parts_?pending|부품\s*대기/i.test(x)) waiting.push(content || p);
+      walk(x, p, depth + 1);
+    }
+  };
+  walk(det, "", 0);
+  walk(stmt, "statement", 0);
+  return { requests, keys: [...new Set(keys)], waiting: [...new Set(waiting)], spots: [...new Set(spots)].slice(0, 8) };
+}
 
 export type TechbayDeps = {
   fetch?: typeof fetch;
@@ -165,27 +235,27 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** 로그인이 필요한 요청. 세션이 없거나 끝났으면(401·403) 보관한 세션을 지우고 null */
-  async function authed(path: string) {
+  async function authed(path: string, method = "GET", body: unknown = null) {
     const s = await deps.getSession();
     if (!s?.cookies.sessionid) return null;
-    const { res, data } = await call("GET", path, null, s);
+    const { res, data } = await call(method, path, body, s);
     if (res.status === 401 || res.status === 403) {
       await deps.putSession(null);
       return null;
     }
-    if (!res.ok) throw new TechbayError(msgOf(data, `테크베이에서 주문을 가져오지 못했습니다(${res.status})`));
+    if (!res.ok) throw new TechbayError(msgOf(data, method === "GET" ? `테크베이에서 주문을 가져오지 못했습니다(${res.status})` : `테크베이에 보내지 못했습니다(${res.status})`));
     const before = JSON.stringify(s.cookies);
     mergeCookies(s, res);
     if (JSON.stringify(s.cookies) !== before) await deps.putSession(s);
     return { data: data as unknown };
   }
 
-  /** '입고완료' 탭의 주문. skip(hashId) 가 true 인 것은 자세히 읽지 않는다(이미 불러온 것) */
-  async function orders(skip: (hashId: string) => boolean = () => false): Promise<{ connected: boolean; rows: TechbayOrder[] }> {
+  /** '입고완료'(또는 '상품화접수') 탭의 주문. skip(hashId) 가 true 인 것은 자세히 읽지 않는다(이미 불러온 것) */
+  async function orders(skip: (hashId: string) => boolean = () => false, listStatus: TechbayListStatus = "reception_completed"): Promise<{ connected: boolean; rows: TechbayOrder[] }> {
     const list: Record<string, unknown>[] = [];
     const seen = new Set<string>();
     for (let page = 1; page <= 10; page++) {
-      const r = await authed(`/reconditioning_orders/?status=reception_completed&page=${page}`);
+      const r = await authed(`/reconditioning_orders/?status=${listStatus}&page=${page}`);
       if (!r) return { connected: false, rows: [] };
       const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
       const rows = Array.isArray(d) ? d : (d?.results ?? []);
@@ -203,30 +273,47 @@ export function createTechbay(deps: TechbayDeps) {
       if (skip(hashId)) continue;
       const d = await authed(`/reconditioning_orders/${hashId}/`);
       if (!d) return { connected: false, rows: [] };
-      const det = (d.data ?? {}) as Record<string, unknown>;
-      const car = ((det.car ?? o.car ?? {}) as Record<string, unknown>) ?? {};
-      const cm = splitCar(car.model_part_name);
-      const items: { type: string; content: string }[] = [];
-      for (const g of (det.groups as { type_display?: string; type?: string; items?: { content?: string }[] }[] | undefined) ?? [])
-        for (const it of g.items ?? []) if (it?.content) items.push({ type: g.type_display ?? g.type ?? "", content: String(it.content).trim() });
-      out.push({
-        hashId,
-        requestedAt: String(o.requested_at ?? det.requested_at ?? ""),
-        plateNo: String(car.car_number ?? "").replace(/\s/g, ""),
-        make: cm.make,
-        model: cm.model,
-        carName: String(car.model_part_name ?? "").trim(),
-        year: Number(car.year) || null,
-        fuel: FUEL[String(car.fuel ?? "").toLowerCase()] ?? "",
-        mileage: Number(car.mileage) || 0,
-        vin: String(car.vin ?? "").toUpperCase(),
-        color: String(car.exterior_description ?? ""),
-        regDate: String(car.initial_registration_date ?? "").slice(0, 10),
-        items,
-        memo: String(det.memo ?? ""),
-      });
+      out.push(toOrder(hashId, o, (d.data ?? {}) as Record<string, unknown>));
     }
     return { connected: true, rows: out };
+  }
+
+  /** 입고완료 건마다 부품 요청·부품대기가 있는지(읽기만). 로그인 없으면 connected false */
+  async function partScan() {
+    const list: Record<string, unknown>[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const r = await authed(`/reconditioning_orders/?status=reception_completed&page=${page}`);
+      if (!r) return { connected: false, rows: [] };
+      const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
+      const rows = Array.isArray(d) ? d : (d?.results ?? []);
+      const fresh = rows.filter((x) => x?.hash_id && !list.some((y) => y.hash_id === x.hash_id));
+      if (!fresh.length) break;
+      list.push(...fresh);
+      if (rows.length < 20 && !(!Array.isArray(d) && d?.next)) break;
+    }
+    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; spots: string[]; statementRead: boolean }[] = [];
+    for (const o of list) {
+      const hashId = String(o.hash_id);
+      const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+      if (!d) return { connected: false, rows: [] };
+      let stmt: unknown = null;
+      let statementRead = true;
+      try {
+        stmt = (await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/maintenance_statement/`))?.data ?? null;
+      } catch {
+        statementRead = false;
+      }
+      const ord = toOrder(hashId, o, (d.data ?? {}) as Record<string, unknown>);
+      out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, ...findPartRequests({ list: o, detail: d.data }, stmt) });
+    }
+    return { connected: true, rows: out };
+  }
+
+  /** 주문 하나를 다시 읽기(로그인 없으면 null) — 입고 시작 때 요청 항목이 바뀌었는지 보려고 */
+  async function order(hashId: string): Promise<TechbayOrder | null> {
+    const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+    if (!d) return null;
+    return toOrder(hashId, {}, (d.data ?? {}) as Record<string, unknown>);
   }
 
   /** 주문 하나의 지금 상태(로그인 없으면 null) */
@@ -236,5 +323,24 @@ export function createTechbay(deps: TechbayDeps) {
     return pickTechbayState((d.data ?? {}) as Record<string, unknown>);
   }
 
-  return { status, requestCode, login, logout, orders, orderState };
+  /** 그쪽 앱의 '입고 완료'를 누른 것과 같게 한다. 이미 입고완료(또는 상품화완료)면 보내지 않는다.
+   *  로그인이 없거나 끝났으면 null. 보낸 뒤 다시 읽은 상태를 돌려준다 */
+  async function completeReception(hashId: string): Promise<{ sent: boolean; state: TechbayState } | null> {
+    const path = `/reconditioning_orders/${encodeURIComponent(hashId)}/`;
+    const d = await authed(path);
+    if (!d) return null;
+    const det = (d.data ?? {}) as Record<string, unknown>;
+    const before = pickTechbayState(det);
+    if (before.status === "reception_completed" || before.status === "completed") return { sent: false, state: before };
+    if (before.status !== "requested") throw new TechbayError(`테크베이 주문이 '${before.label || "알 수 없는 상태"}'라 입고 완료를 보낼 수 없습니다`);
+    if (det.revision === undefined || det.revision === null) throw new TechbayError("테크베이 주문의 판(revision)을 읽지 못해 입고 완료를 보내지 않았습니다");
+    const r = await authed(`${path}complete_reception/`, "POST", { revision: det.revision });
+    if (!r) return null;
+    const after = await authed(path);
+    const state = after ? pickTechbayState((after.data ?? {}) as Record<string, unknown>) : { ...before, status: "reception_completed", label: TB_STATUS.reception_completed };
+    if (state.status !== "reception_completed" && state.status !== "completed") throw new TechbayError(`입고 완료를 보냈지만 테크베이 상태가 '${state.label || state.status}'입니다. 테크베이에서 확인해 주세요`);
+    return { sent: true, state };
+  }
+
+  return { status, requestCode, login, logout, orders, order, orderState, completeReception, partScan };
 }
