@@ -28,6 +28,9 @@ export default async function CreditLedgerPage({ params, searchParams }: { param
         sub={`${r.c.bizNo ?? "사업자번호 없음"} · 결제 조건 ${r.term} · 잔액 ${won(r.summary.balance)}${r.summary.limit != null ? ` / 한도 ${won(r.summary.limit)}` : ""}`}
         actions={
           <div className="flex flex-wrap gap-2">
+            <Link href={`/money/accounts/${id}/trade`} className={buttonClass("secondary")}>
+              거래명세서
+            </Link>
             <Link href={`/customers/${id}`} className={buttonClass("secondary")}>
               업체 정보·거래 조건
             </Link>
@@ -43,7 +46,17 @@ export default async function CreditLedgerPage({ params, searchParams }: { param
       {q.notice && <Notice>{q.notice}</Notice>}
       {r.c.kind !== "business" && <p className="mb-3 text-sm text-[var(--warn)]">지금은 개인 고객입니다. 외상 출고는 업체 고객만 할 수 있습니다.</p>}
       <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
-        <Card title="청구서 만들기" help={{ kind: "panel", id: "credit.bill" }}>
+        <Card
+          title="청구서 만들기"
+          help={{ kind: "panel", id: "credit.bill" }}
+          actions={
+            unbilled.length ? (
+              <Link href={`/money/accounts/${id}/trade`} className="text-sm text-[var(--accent)]">
+                청구 전 거래명세서 뽑기 →
+              </Link>
+            ) : undefined
+          }
+        >
           {unbilled.length ? (
             canBill ? (
               <AssistForm id={`bill-new-${id}`} action={createBillAction} className="space-y-3">

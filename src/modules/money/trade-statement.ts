@@ -1,0 +1,226 @@
+// 거래명세서(업체가 정한 양식, 대표 결정 2026-12-02 A안): 업체 외상 화면에서 고른 외상 출고 건을 한 장(10대씩)에 싣는다.
+// 양식은 대표가 준 '거래명세서_202612.xlsx'(테크베이·헤이딜러 앞): 업체명·청구일자·수신, 총 청구금액(VAT 포함),
+// 순번·출고일자·차종·구분·차량번호·공급가액·세액·합계·정비 및 수리 작업내용, 합계.
+// 새로 적는 칸은 없다(중복 입력 금지): 출고일·금액은 정비명세서, 차종·작업내용은 테크베이 주문, 머리 칸은 업체 고객에 한 번 적어 둔 값.
+// - 작업내용 = 테크베이 주문의 작업 요청 줄(메모·외장 색은 넣지 않음). [기능 정비] 줄은 기본으로 뺀다(대표 결정 2026-12-02 추천안).
+// - 손으로 고친 작업내용은 정비명세서 줄(repair_statement.trade_work)에 기억한다. 비우면 다시 테크베이 요청 글.
+import { and, eq, inArray } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { arBill, customer, portalOrder, repairOrder, repairStatement } from "@/db/schema";
+import { can } from "@/modules/auth/permissions";
+import type { Role } from "@/modules/auth/roles";
+import { writeAudit } from "@/modules/platform/audit";
+import { UserError } from "@/modules/platform/errors";
+import { loadShopInfo } from "@/modules/platform/shop";
+import { seoulDate } from "@/modules/platform/time";
+import { techbayStatus } from "@/modules/partner/service";
+import { creditLines } from "./credit";
+
+export class TradeError extends UserError {}
+type Actor = { id: string; roles: Role[] };
+
+/** 양식 한 장에 싣는 차 수(대표 양식 10줄) */
+export const TRADE_ROWS = 10;
+/** 작업내용 줄 수·글자 상한 */
+const MAX_WORK = 1000;
+
+export type TradeRow = {
+  statementId: string;
+  roId: string;
+  roNo: string;
+  billNo: string | null;
+  deliveredOn: string;
+  carName: string;
+  kind: string;
+  plateNo: string;
+  supplyWon: number;
+  vatWon: number;
+  totalWon: number;
+  work: string[];
+  /** 자동으로 채운 작업내용(손으로 고치기 전) */
+  autoWork: string[];
+  edited: boolean;
+  /** 작업내용을 어디서 불러왔는지 */
+  workFrom: "techbay" | "statement" | "edited";
+};
+export type TradeView = {
+  customer: { id: string; name: string; portal: string | null };
+  head: { from: string; to: string; kind: string; date: string; fromAuto: boolean; toAuto: boolean; kindAuto: boolean };
+  billId: string | null;
+  billNo: string | null;
+  rows: TradeRow[];
+  supply: number;
+  vat: number;
+  total: number;
+};
+
+/** 2026-12-05 → 2026.12.05 (대표 양식 날짜 모양) */
+export const dotDate = (iso: string) => iso.replaceAll("-", ".");
+
+const isFuncFix = (type: string) => /기능\s*정비/.test(type);
+
+/** 테크베이 작업 요청 줄 → 작업내용 줄. [기능 정비]는 빼고, 같은 줄은 한 번만 */
+export function techbayWork(items: unknown): string[] {
+  const out: string[] = [];
+  for (const it of Array.isArray(items) ? items : []) {
+    const type = String((it as { type?: unknown })?.type ?? "");
+    const content = String((it as { content?: unknown })?.content ?? "").replace(/\s+/g, " ").trim();
+    if (!content || isFuncFix(type) || out.includes(content)) continue;
+    out.push(content);
+  }
+  return out;
+}
+
+/** 정비명세서 정비 내역(공임 줄 이름) → 작업내용 줄(테크베이 주문이 없는 업체용) */
+export function statementWork(snapshot: unknown): string[] {
+  const lines = ((snapshot as { lines?: { name?: string; category?: string }[] } | null)?.lines ?? []).filter((l) => l?.name && l.category !== "part");
+  return [...new Set(lines.map((l) => String(l.name).trim()).filter(Boolean))];
+}
+
+/** 손으로 고친 글 → 줄. 빈 줄·앞뒤 '-'·'•'는 정리 */
+export function splitWork(text: string | null | undefined): string[] {
+  return String(text ?? "")
+    .split(/\r?\n/)
+    .map((s) => s.replace(/^\s*[-•·]\s*/, "").trim())
+    .filter(Boolean);
+}
+
+/** 테크베이 차종 글: 받은 그대로가 있으면 그것, 아니면 제조사+차종 */
+function techbayCar(payload: Record<string, unknown> | null | undefined): string {
+  if (!payload) return "";
+  const raw = String(payload.carName ?? "").trim();
+  if (raw) return raw;
+  return [payload.make, payload.model].map((v) => String(v ?? "").trim()).filter(Boolean).join(" ");
+}
+
+/** 한 장(10대)씩 나누기. 빈 목록도 빈 양식 한 장 */
+export function tradePages<T>(rows: T[], per = TRADE_ROWS): T[][] {
+  if (!rows.length) return [[]];
+  const out: T[][] = [];
+  for (let i = 0; i < rows.length; i += per) out.push(rows.slice(i, i + per));
+  return out;
+}
+
+/**
+ * 거래명세서 자료. by.billId 면 그 청구서에 묶인 건, 아니면 by.statementIds(비면 청구 안 한 외상 전부).
+ * 청구일자: 청구서면 청구서 발행일, 아니면 오늘.
+ */
+export async function tradeStatement(db: Db, customerId: string, by: { billId?: string | null; statementIds?: string[] }, now = new Date()): Promise<TradeView> {
+  const [c] = await db.select().from(customer).where(eq(customer.id, customerId));
+  if (!c) throw new TradeError("없는 업체입니다");
+  const all = await creditLines(db, customerId);
+  let bill: typeof arBill.$inferSelect | undefined;
+  let lines = all;
+  if (by.billId) {
+    [bill] = await db.select().from(arBill).where(and(eq(arBill.id, by.billId), eq(arBill.customerId, customerId)));
+    if (!bill) throw new TradeError("이 업체의 청구서가 아닙니다");
+    lines = all.filter((l) => l.billId === bill!.id);
+  } else if (by.statementIds?.length) {
+    const ids = new Set(by.statementIds);
+    lines = all.filter((l) => ids.has(l.statementId));
+  } else {
+    lines = all.filter((l) => !l.billId && l.remain > 0);
+  }
+
+  // 정비명세서(고친 작업내용·명세서 내역) · 테크베이 주문(수리 건 → 상담 → 업체 주문)
+  const stIds = lines.map((l) => l.statementId);
+  const sts = stIds.length ? await db.select({ id: repairStatement.id, snapshot: repairStatement.snapshot, tradeWork: repairStatement.tradeWork }).from(repairStatement).where(inArray(repairStatement.id, stIds)) : [];
+  const ros = lines.length ? await db.select({ id: repairOrder.id, cs: repairOrder.consultationId }).from(repairOrder).where(inArray(repairOrder.id, lines.map((l) => l.roId))) : [];
+  const csIds = ros.map((r) => r.cs).filter((x): x is string => !!x);
+  const orders = csIds.length ? await db.select({ cs: portalOrder.consultationId, payload: portalOrder.payload }).from(portalOrder).where(inArray(portalOrder.consultationId, csIds)) : [];
+
+  const kindAuto = !c.tradeKind?.trim();
+  const kind = c.tradeKind?.trim() || c.name;
+  const rows: TradeRow[] = lines.map((l) => {
+    const st = sts.find((s) => s.id === l.statementId);
+    const cs = ros.find((r) => r.id === l.roId)?.cs;
+    const order = orders.find((o) => o.cs === cs);
+    const snap = (st?.snapshot ?? {}) as { carName?: string };
+    const fromOrder = order ? techbayWork(order.payload.items) : [];
+    const autoWork = fromOrder.length ? fromOrder : statementWork(st?.snapshot);
+    const edited = !!st?.tradeWork?.trim();
+    return {
+      statementId: l.statementId,
+      roId: l.roId,
+      roNo: l.roNo,
+      billNo: l.billNo,
+      deliveredOn: l.deliveredOn,
+      carName: techbayCar(order?.payload) || String(snap.carName ?? ""),
+      kind,
+      plateNo: l.plateNo,
+      supplyWon: l.supplyWon,
+      vatWon: l.vatWon,
+      totalWon: l.totalWon,
+      work: edited ? splitWork(st!.tradeWork) : autoWork,
+      autoWork,
+      edited,
+      workFrom: edited ? "edited" : fromOrder.length ? "techbay" : "statement",
+    };
+  });
+
+  // 업체명: 적어 둔 값 > 테크베이 업체(테크베이에 등록된 우리 이름) > 사업장 이름
+  let from = c.tradeFrom?.trim() ?? "";
+  const fromAuto = !from;
+  if (!from && c.portal === "techbay") {
+    try {
+      from = (await techbayStatus(db)).shop;
+    } catch {
+      from = "";
+    }
+  }
+  if (!from) from = (await loadShopInfo(db)).name;
+  const toAuto = !c.tradeTo?.trim();
+  return {
+    customer: { id: c.id, name: c.name, portal: c.portal },
+    head: { from, to: c.tradeTo?.trim() || c.name, kind, date: dotDate(bill?.issuedOn ?? seoulDate(now)), fromAuto, toAuto, kindAuto },
+    billId: bill?.id ?? null,
+    billNo: bill?.docNo ?? null,
+    rows,
+    supply: rows.reduce((s, r) => s + r.supplyWon, 0),
+    vat: rows.reduce((s, r) => s + r.vatWon, 0),
+    total: rows.reduce((s, r) => s + r.totalWon, 0),
+  };
+}
+
+function mustView(actor: Actor) {
+  if (!can(actor, "money.view")) throw new TradeError("거래명세서는 상담원·공장장·회계 담당·대표가 씁니다");
+}
+
+/** 머리 칸(업체명·수신·구분)을 업체 고객에 적어 둔다. 비우면 자동 */
+export async function saveTradeHead(db: Db, actor: Actor, customerId: string, input: { from: string; to: string; kind: string }) {
+  mustView(actor);
+  const [c] = await db.select().from(customer).where(eq(customer.id, customerId));
+  if (!c) throw new TradeError("없는 업체입니다");
+  const clean = (s: string) => {
+    const t = s.replace(/\s+/g, " ").trim();
+    if (t.length > 60) throw new TradeError("머리 칸은 60자까지 적습니다");
+    return t || null;
+  };
+  const next = { tradeFrom: clean(input.from), tradeTo: clean(input.to), tradeKind: clean(input.kind) };
+  await db.update(customer).set({ ...next, updatedAt: new Date() }).where(eq(customer.id, customerId));
+  await writeAudit(db, { actorId: actor.id, action: "trade.head", entityType: "customer", entityId: c.name, before: { from: c.tradeFrom, to: c.tradeTo, kind: c.tradeKind }, after: next });
+}
+
+/** 작업내용 고치기(정비명세서마다). 빈 글이면 테크베이 요청 글로 되돌린다 */
+export async function saveTradeWork(db: Db, actor: Actor, customerId: string, works: { statementId: string; text: string }[]) {
+  mustView(actor);
+  const mine = new Map((await creditLines(db, customerId)).map((l) => [l.statementId, l]));
+  const view = await tradeStatement(db, customerId, { statementIds: works.map((w) => w.statementId) });
+  let changed = 0;
+  for (const w of works) {
+    const l = mine.get(w.statementId);
+    if (!l) throw new TradeError("이 업체의 외상 출고 건이 아닌 것이 있습니다");
+    const lines = splitWork(w.text);
+    if (lines.join("\n").length > MAX_WORK) throw new TradeError(`${l.roNo} 작업내용이 너무 깁니다(${MAX_WORK}자까지)`);
+    const row = view.rows.find((r) => r.statementId === w.statementId);
+    // 자동 글과 같으면 고친 것으로 두지 않는다(나중에 주문 글이 바뀌면 따라가게)
+    const same = row && lines.join("\n") === row.autoWork.join("\n");
+    const value = !lines.length || same ? null : lines.join("\n");
+    const before = row?.edited ? row.work.join("\n") : null;
+    if (value === before) continue;
+    await db.update(repairStatement).set({ tradeWork: value }).where(eq(repairStatement.id, w.statementId));
+    await writeAudit(db, { actorId: actor.id, action: "trade.work", entityType: "repair_statement", entityId: l.statementNo, before: { work: before }, after: { work: value } });
+    changed++;
+  }
+  return changed;
+}

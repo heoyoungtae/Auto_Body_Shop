@@ -10,7 +10,7 @@ import { AssistForm } from "../../../../_assist";
 import { DateField, NumberField, SelectField, TextField } from "../../../../_input";
 import { requireUser } from "../../../../_lib/session";
 import { SubmitButton } from "../../../../_submit";
-import { Badge, Card, ErrorBox, Notice, PageTitle } from "../../../../_ui";
+import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../../../_ui";
 import { PrintButton } from "../../../../reports/print-button";
 import { billAction } from "../../actions";
 
@@ -47,6 +47,9 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           actions={
             <div className="flex flex-wrap gap-3">
               <PrintButton />
+              <Link href={`/money/accounts/${v.c.id}/trade?bill=${v.b.id}`} className={buttonClass("secondary")}>
+                거래명세서
+              </Link>
               <Link href="/money/cash" className="self-center text-sm text-[var(--accent)]">← 입출금</Link>
             </div>
           }

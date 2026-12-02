@@ -113,6 +113,11 @@ export async function deliveryAction(form: FormData) {
         });
         msg =
           "정비명세서를 발급했습니다. '정비명세서 인쇄'로 2부를 뽑아 1부를 고객에게 드리세요";
+        // 출고 대기에서 '정비명세서 먼저 발급·인쇄'(대표 2026-12-02): 발급하고 바로 인쇄 화면으로. 출고는 나중에
+        if (s("then") === "print") {
+          back = `/repairs/${roId}/statement`;
+          msg = "정비명세서를 발급했습니다. '인쇄'로 2부를 뽑으세요. 출고(설명·수납·인수)는 출고 화면에서 나중에 합니다";
+        }
       } else if (intent === "deliver" || intent === "issue_deliver") {
         // 간소화 '정비명세서 발급·인도 한 화면': 법정 정비명세서를 먼저 발급하고 이어서 인도한다
         if (intent === "issue_deliver") {
