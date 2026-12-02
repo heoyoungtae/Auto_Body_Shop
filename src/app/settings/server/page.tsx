@@ -493,10 +493,10 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
             <p className="text-sm text-[var(--muted)]">아직 이력이 없습니다. 서버가 다음 상태 알림 때 그동안의 업데이트 기록을 보내 줍니다.</p>
           )}
         </Card>
-        <Card title="24시간 흐름" wide help={{ kind: "panel", id: "server.trend" }}>
+        <Card title="24시간 흐름" help={{ kind: "panel", id: "server.trend" }}>
           {v.series.length ? (
             <>
-              <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-4">
                 {charts.map((c) => (
                   <Spark key={c.title} title={c.title} kind={c.kind} points={grid(v.series, now, c.pick)} />
                 ))}
