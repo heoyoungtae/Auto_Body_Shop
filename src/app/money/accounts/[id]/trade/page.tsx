@@ -2,7 +2,6 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { creditLines } from "@/modules/money/credit";
-import { tradeFileName } from "@/modules/money/trade-xlsx";
 import { tradeStatement } from "@/modules/money/trade-statement";
 import { AssistForm } from "../../../../_assist";
 import { CheckGroup, TextAreaField, TextField } from "../../../../_input";
@@ -16,7 +15,6 @@ import {
   Notice,
   PageTitle,
 } from "../../../../_ui";
-import { PdfButton, PrintButton } from "../../../../reports/print-button";
 import {
   createBillAction,
   tradeHeadAction,
@@ -107,12 +105,14 @@ export default async function TradePage({
           }
           actions={
             <div className="flex flex-wrap gap-2">
-              <PrintButton />
-              <PdfButton
-                fileName={tradeFileName(view).replace(/\.xlsx$/, "")}
-              />
               {view.rows.length > 0 && (
                 <>
+                  <Link
+                    href={`/money/accounts/${id}/trade/print${query ? `?${query}` : ""}`}
+                    className={buttonClass("primary")}
+                  >
+                    거래명세서 인쇄
+                  </Link>
                   <a
                     href={`/api/trade-statement/${id}${query ? `?${query}` : ""}`}
                     className={buttonClass("secondary")}
@@ -279,7 +279,17 @@ export default async function TradePage({
         </div>
       </div>
 
-      <TradeSheet view={view} />
+      {/* 미리 보기(인쇄는 '거래명세서 인쇄' 화면에서, 견적서·정비명세서처럼) */}
+      {view.rows.length > 0 && (
+        <div className="print:hidden">
+          <h2 className="mb-2 text-sm font-semibold text-[var(--muted)]">
+            미리 보기
+          </h2>
+          <div className="rounded-md border border-[var(--line)]">
+            <TradeSheet view={view} />
+          </div>
+        </div>
+      )}
     </>
   );
 }
