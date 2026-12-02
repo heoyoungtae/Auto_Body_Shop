@@ -81,7 +81,7 @@ const shortTime = (d: Date | string, today: string) => {
 };
 // 숫자 요약 패널은 맨 위 한 줄에 모아 높이를 맞추고, 목록 패널은 그 아래에 빈틈 없이 쌓는다
 const SUMMARY: PanelId[] = ["kpi", "month", "money"];
-// 요약 띠 안의 한 묶음: 제목 줄(제목·기간·?·링크) + 숫자
+// 요약 패널 하나: 제목 줄(제목·기간·?·링크) + 숫자. 셋을 한 띠로 묶지 않고 각각의 패널로(대표 지시 2026-12-02)
 const Group = ({
   title,
   sub,
@@ -95,7 +95,7 @@ const Group = ({
   more?: ReactNode;
   children: ReactNode;
 }) => (
-  <section aria-label={title} className="min-w-0 px-4 py-3">
+  <section aria-label={title} className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow)]">
     <div className="mb-2 flex items-center justify-between gap-2">
       <h2 className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm font-semibold">
         {title}
@@ -879,7 +879,7 @@ export default async function HomePage({
       )}
       {summary.length > 0 && (
         <div
-          className={`grid divide-y divide-[var(--line)] rounded-lg border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow)] ${summary.length > 1 ? "md:grid-cols-[repeat(auto-fit,minmax(0,1fr))] md:divide-x md:divide-y-0" : ""}`}
+          className={`grid gap-4 ${summary.length > 1 ? "md:grid-cols-[repeat(auto-fit,minmax(0,1fr))]" : ""}`}
         >
           {summary.map((id) => live[id])}
         </div>

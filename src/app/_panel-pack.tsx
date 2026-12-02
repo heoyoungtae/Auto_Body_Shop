@@ -14,7 +14,7 @@ const isPanel = (el: Element) => {
   const t = el.tagName;
   if (t === "SECTION" || t === "FIELDSET" || t === "DETAILS" || t === "ARTICLE") return true;
   // 패널을 위아래로 쌓은 열 상자(div > section, section …)
-  return t === "DIV" && el.firstElementChild?.tagName === "SECTION";
+  return (t === "DIV" || t === "FORM") && el.firstElementChild?.tagName === "SECTION";
 };
 
 function cols(g: HTMLElement) {
@@ -36,46 +36,56 @@ function unpack(g: HTMLElement) {
 }
 
 /**
- * 본문·옆 칸 2단(목록 + 새로 쓰기 같은)에서 옆 칸이 훨씬 짧으면, 짧은 칸을 화면 위에 붙여(sticky) 내려도 따라오게 한다.
- * 긴 칸을 읽는 동안 옆이 비어 보이지 않는다. 짧은 칸이 화면보다 길면 붙이지 않는다.
+ * 본문·옆 칸 2단(달력 + 그날 일정, 목록 + 새로 쓰기 같은)은 두 칸의 높이를 맞춘다(대표 지시 2026-12-02 "자동 맞춤").
+ * 짧은 칸을 긴 칸 바닥까지 늘리고(items-start 로 막아 둔 화면도), 칸이 패널 여러 개를 쌓은 열 상자면 마지막 패널을 늘린다.
+ * 늘린 패널에 숨겨 둔 목록 줄(data-more)이 있으면 들어가는 만큼 더 보인다.
  */
-function stickSide(g: HTMLElement) {
+function matchSide(g: HTMLElement) {
   const kids = (Array.from(g.children) as HTMLElement[]).filter((c) => c.getClientRects().length);
   const clear = () => {
     for (const c of Array.from(g.children) as HTMLElement[]) {
-      if (c.dataset.autoStick) {
-        delete c.dataset.autoStick;
-        c.style.removeProperty("position");
-        c.style.removeProperty("top");
-        c.style.removeProperty("align-self");
+      if (!c.dataset.autoMatch) continue;
+      delete c.dataset.autoMatch;
+      c.style.removeProperty("align-self");
+      if (c.tagName !== "SECTION") (c.lastElementChild as HTMLElement | null)?.style.removeProperty("min-height");
+      hideMore(c);
+    }
+  };
+  if (kids.length !== 2 || cols(g) < 2 || g.closest("[data-no-pack], .report-sheet, [data-print]") || !kids.every(isPanel)) return clear();
+  if (kids.some((c) => getComputedStyle(c).position === "sticky")) return clear();
+  const [a, b] = kids.map((k) => k.getBoundingClientRect());
+  if (Math.abs(a.top - b.top) > 4 || a.left === b.left) return clear();
+  for (const k of kids) {
+    k.dataset.autoMatch = "1";
+    k.style.alignSelf = "stretch";
+  }
+  // 패널을 쌓은 열 상자: 마지막 패널을 상자 바닥까지 늘린다(flex 로 바꾸면 쌓인 패널 사이 여백이 겹쳐 간격이 두 배가 된다)
+  // 열 상자의 맨 아래가 패널이 아니면(저장 단추 등) 늘리지 않는다
+  const lasts = kids.map((k) => (k.tagName !== "SECTION" && k.lastElementChild?.tagName === "SECTION" ? (k.lastElementChild as HTMLElement) : null));
+  lasts.forEach((l) => l?.style.removeProperty("min-height"));
+  const need = kids.map((k, i) => {
+    const l = lasts[i];
+    if (!l) return 0;
+    const pad = parseFloat(getComputedStyle(k).paddingBottom) || 0;
+    return k.getBoundingClientRect().bottom - pad - l.getBoundingClientRect().top;
+  });
+  lasts.forEach((l, i) => {
+    if (l && need[i] > l.getBoundingClientRect().height + 1) l.style.minHeight = `${need[i]}px`;
+  });
+  // 늘어난 패널에 숨긴 목록 줄을 들어가는 만큼 보인다
+  for (const k of kids) {
+    const panel = (k.tagName === "SECTION" ? k : k.lastElementChild?.tagName === "SECTION" ? k.lastElementChild : null) as HTMLElement | null;
+    if (!panel) continue;
+    hideMore(panel);
+    const room = panel.getBoundingClientRect().height;
+    for (const e of Array.from(panel.querySelectorAll<HTMLElement>("[data-more][hidden]"))) {
+      e.hidden = false;
+      if (natural(panel) + shownMore(panel).reduce((n, x) => n + x.getBoundingClientRect().height, 0) > room) {
+        e.hidden = true;
+        break;
       }
     }
-  };
-  if (kids.length !== 2 || cols(g) < 2 || g.closest("[data-no-pack], .report-sheet") || !matchMedia("(min-width: 1024px)").matches) return clear();
-  const [a, b] = kids.map((k) => k.getBoundingClientRect());
-  if (Math.abs(a.top - b.top) > 4) return clear();
-  // 이미 붙여 놓았으면 그 칸은 제 높이, 아니면 내용 높이로 잰다
-  const inner = (k: HTMLElement) => {
-    let top = Infinity, bottom = -Infinity;
-    for (const c of Array.from(k.children)) {
-      const r = c.getBoundingClientRect();
-      if (r.height) { top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
-    }
-    if (bottom < top) return k.scrollHeight;
-    const cs = getComputedStyle(k);
-    // 늘어난(stretch) 높이가 아니라 내용 높이: 안쪽 요소들의 위·아래 + 안 여백
-    return bottom - top + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-  };
-  const h = kids.map(inner);
-  const short = h[0] < h[1] ? 0 : 1;
-  const k = kids[short];
-  if (getComputedStyle(k).position === "sticky" && !k.dataset.autoStick) return;
-  if (h[1 - short] - h[short] > 300 && h[short] < innerHeight - 120) {
-    k.dataset.autoStick = "1";
-    k.style.position = "sticky";
-    k.style.top = "4.5rem";
-    k.style.alignSelf = "start";
-  } else clear();
+  }
 }
 
 /** 펼쳐 보인 '더 보기' 줄(data-more) — 패널을 늘린 만큼 목록을 더 보여 빈 곳을 채운 것 */
@@ -86,7 +96,11 @@ function natural(c: HTMLElement) {
   let top = Infinity, bottom = -Infinity;
   for (const k of Array.from(c.children)) {
     const r = k.getBoundingClientRect();
-    if (r.height) { top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
+    if (!r.height) continue;
+    // 안쪽 요소의 위·아래 여백(mb-3 같은)도 패널 높이에 든다. 빼면 패널이 칸을 넘어 아래 간격이 줄어든다
+    const ks = getComputedStyle(k);
+    top = Math.min(top, r.top - Math.max(0, parseFloat(ks.marginTop) || 0));
+    bottom = Math.max(bottom, r.bottom + Math.max(0, parseFloat(ks.marginBottom) || 0));
   }
   if (bottom < top) return c.getBoundingClientRect().height;
   const cs = getComputedStyle(c);
@@ -150,7 +164,7 @@ function pack(g: HTMLElement) {
   const own = g.dataset.pack !== undefined;
   if (kids.length < (own ? 2 : 3) || (!own && !kids.every(isPanel)) || cols(g) < 2) return unpack(g);
   // 오른쪽 붙박이 칸(sticky)이 있는 2단 배치는 그대로(내려도 따라오므로 빈 곳이 아님)
-  if (kids.some((c) => getComputedStyle(c).position === "sticky" && !c.dataset.autoStick)) return unpack(g);
+  if (kids.some((c) => getComputedStyle(c).position === "sticky")) return unpack(g);
   // 세로 간격은 가로 간격(공통 값 --gap)과 같게
   const gap = parseFloat(getComputedStyle(g).columnGap) || 0;
   if (!g.dataset.packed) {
@@ -180,10 +194,17 @@ export function PanelPack() {
     const watched = new Set<Element>();
     const run = () => {
       frame = 0;
-      main.querySelectorAll<HTMLElement>(".grid").forEach((g) => {
+      // 위아래 쌓기(space-y)였다가 넓은 화면에서 grid·flex 가 되는 상자는 쌓기 간격 규칙(globals.css)에서 뺀다
+      main.querySelectorAll<HTMLElement>('[class*="space-y-"]').forEach((el) => {
+        const d = getComputedStyle(el).display;
+        const flow = d === "grid" || d === "flex" ? "" : undefined;
+        if (flow === undefined) delete el.dataset.flow;
+        else el.dataset.flow = flow;
+      });
+      main.querySelectorAll<HTMLElement>('[class*="grid"]').forEach((g) => {
         if (getComputedStyle(g).display !== "grid") return unpack(g);
         pack(g);
-        if (!g.dataset.packed) stickSide(g);
+        if (!g.dataset.packed) matchSide(g);
         if (g.dataset.packed)
           for (const c of Array.from(g.children)) {
             if (!watched.has(c)) {

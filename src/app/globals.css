@@ -520,14 +520,14 @@ main > :empty {
   margin-top: 0 !important;
 }
 /* 패널(section)이 든 grid·flex 와 Panels: 가로 간격도 같은 값(세로는 벽돌 쌓기가 같은 값으로 맞춘다) */
-main :is(.grid, .flex, .panels):has(> section, > div > section:first-child) {
+main :is(.grid, .flex, .panels, [data-flow]):has(> section, > div > section:first-child) {
   column-gap: var(--gap) !important;
   row-gap: var(--gap);
 }
 /* 위아래로 쌓은 패널 사이 */
-main :where([class*="space-y-"]) > section + section,
-main :where([class*="space-y-"]) > section + div,
-main :where([class*="space-y-"]) > div + section {
+main :where([class*="space-y-"]:not([data-flow])) > section + section,
+main :where([class*="space-y-"]:not([data-flow])) > section + div,
+main :where([class*="space-y-"]:not([data-flow])) > div + section {
   margin-top: var(--gap) !important;
 }
 
