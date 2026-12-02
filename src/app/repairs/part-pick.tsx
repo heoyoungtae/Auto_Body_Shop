@@ -57,6 +57,28 @@ export function PartPick({
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
 
+  const [warn, setWarn] = useState("");
+  // 보내기 전에 바로 확인(서버에서 거절되면 안내가 화면 맨 위에만 떠 놓치기 쉬움)
+  useEffect(() => {
+    const f = box.current?.closest("form");
+    if (!f) return;
+    const check = (e: SubmitEvent) => {
+      const fd = new FormData(f);
+      let msg = "";
+      if (!fd.get("stockItemId") && fd.get("newItem") !== "1") msg = "부품을 목록에서 고르거나, 이름을 치고 Enter로 간편 등록하세요.";
+      else if (fd.get("newItem") === "1" && !fd.get("supplierId")) msg = "간편 등록: 거래처를 골라 주세요(목록에서 업체 이름을 누름).";
+      else if (fd.get("newItem") === "1" && !String(fd.get("newUnitWon") ?? "").replace(/[^\d]/g, "")) msg = "간편 등록: 매입가를 넣어 주세요.";
+      setWarn(msg);
+      if (msg) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        box.current?.scrollIntoView({ block: "center" });
+      }
+    };
+    f.addEventListener("submit", check, true);
+    return () => f.removeEventListener("submit", check, true);
+  }, []);
+
   useEffect(() => {
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("mousedown", close);
@@ -149,11 +171,12 @@ export function PartPick({
           </p>
         )}
       </Shell>
-      {open && (
-        <ul id={`${id}-list`} role="listbox" className="absolute inset-x-3 z-30 max-h-72 overflow-auto rounded-md border border-[var(--line)] bg-[var(--surface)] text-sm shadow-lg">
+      <div className="relative !mt-0">
+      {open && (hits.length > 0 || !!q.trim()) && (
+        <ul id={`${id}-list`} role="listbox" className="absolute inset-x-0 top-1 z-30 max-h-72 overflow-auto rounded-md border border-[var(--line)] bg-[var(--surface)] text-sm shadow-lg">
           {hits.map((it) => (
             <li key={it.id} role="option" aria-selected={it.id === value}>
-              <button type="button" onClick={() => pick(it)} className={`flex w-full flex-wrap items-baseline gap-x-2 px-3 py-2 text-left hover:bg-[var(--accent-soft)] ${it.id === value ? "font-semibold" : ""}`}>
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(it)} className={`flex w-full flex-wrap items-baseline gap-x-2 px-3 py-2 text-left hover:bg-[var(--accent-soft)] ${it.id === value ? "font-semibold" : ""}`}>
                 <span>{it.name}</span>
                 <span className={`text-xs ${TAG[it.tag].cls}`}>{TAG[it.tag].label}</span>
                 {it.code && <span className="text-xs text-[var(--muted)]">{it.code}</span>}
@@ -165,14 +188,15 @@ export function PartPick({
           ))}
           {q.trim() && (
             <li>
-              <button type="button" onClick={startNew} className="w-full px-3 py-2 text-left font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={startNew} className="w-full px-3 py-2 text-left font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">
                 + &apos;{q.trim()}&apos; 간편 등록(Enter)
               </button>
             </li>
           )}
-          {!hits.length && !q.trim() && <li className="px-3 py-2 text-[var(--muted)]">등록된 부품이 없습니다. 이름을 치고 Enter로 간편 등록하세요.</li>}
         </ul>
       )}
+      </div>
+      {warn && <p role="alert" className="rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]">{warn}</p>}
       {adding && !value && (
         <div data-quick className="grid gap-3 rounded-md bg-[var(--surface-2)] p-3 md:grid-cols-2">
           <input type="hidden" name="newItem" value="1" />

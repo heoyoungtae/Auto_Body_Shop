@@ -22,7 +22,7 @@ import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, 
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
 import { isOrigin, partnerWon } from "./partner-rate-rules";
 import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
-import { isVatMode } from "@/modules/purchase/rules";
+import { isVatMode, splitVat } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
 
 export class EstimateError extends UserError {}
@@ -129,6 +129,8 @@ export type LineInput = {
   laborWon: number | null;
   note: string;
   laborCode?: string;
+  /** 부품 줄: 적은 단가에 부가세가 들어 있으면 included(견적서 단가는 부가세 별도로 바꿔 저장) */
+  unitVat?: string;
   /** 부품 줄: 고른 등록 품목 */
   stockItemId?: string | null;
   /** 부품 줄: 목록에 없어 줄 안에서 간편 등록(거래처·매입가·부가세 방식·부품 구분 필수) */
@@ -192,7 +194,7 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
     stockItemId: item?.id ?? null,
     qty: input.qty,
     // 단가를 비우면 업체 단가표 → 매입가에 부품 이윤율(정책값)
-    unitWon: isPart ? (input.unitWon > 0 ? input.unitWon : (item?.unitWon ?? 0)) : 0,
+    unitWon: isPart ? (input.unitWon > 0 ? (input.unitVat === "included" ? splitVat(input.unitWon, "included").supply : input.unitWon) : (item?.unitWon ?? 0)) : 0,
     laborMinutes: minutes,
     laborWon: won,
     note: clean(input.note),

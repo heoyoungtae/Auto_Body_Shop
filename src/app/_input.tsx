@@ -88,7 +88,7 @@ export function Shell({
         {required && <span aria-label="필수" className="text-xs font-semibold text-[var(--danger)]">*</span>}
         <HelpButton topic={{ kind: "field", id: helpKey, label }} name={name} />
       </div>
-      <div className="fld-body min-w-0">
+      <div className="fld-body relative min-w-0">
         {children}
         {from && <p className="mt-1 text-xs text-[var(--accent)]">↳ {from}에서 불러옴</p>}
         {error ? (
@@ -97,8 +97,9 @@ export function Shell({
           </p>
         ) : (
           ("hint" in h || "example" in h) && (
-            // 한 줄 안내는 그 칸을 누르고 있을 때만 펼친다(늘 펼치면 화면이 길어짐). 화면 읽기 프로그램은 늘 읽는다(aria-describedby)
-            <p id={`${id}-msg`} className="mt-1 hidden text-xs text-[var(--muted)] group-focus-within/field:block">
+            // 한 줄 안내는 그 칸을 누르고 있을 때만 칸 아래에 떠서 보인다(늘 펼치면 화면이 길어짐). 자리를 차지하지 않게 띄운다:
+            // 자리를 차지하면 다른 단추를 누르는 순간 안내가 접히며 단추가 위로 밀려 첫 클릭이 헛돈다(2026-12-02 견적 '넣기'). 화면 읽기 프로그램은 늘 읽는다(aria-describedby)
+            <p id={`${id}-msg`} className="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden max-w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--muted)] shadow group-focus-within/field:block">
               {"hint" in h && h.hint}
               {"example" in h && h.example && <span className="ml-1">(예: {h.example})</span>}
             </p>
