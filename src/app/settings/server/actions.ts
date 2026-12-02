@@ -2,7 +2,7 @@
 // 설정 › 서버: 지금 새 버전 올리기(대표)
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { MODE_LABEL, requestModeChange, requestUpdate, setAutoUpdate } from "@/modules/platform/server-ops";
+import { MODE_LABEL, requestModeChange, requestRollback, requestUpdate, setAutoUpdate } from "@/modules/platform/server-ops";
 import { blockIpManually, setGeoBlock, unblockIp } from "@/modules/platform/security";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -72,4 +72,21 @@ export async function requestModeAction(form: FormData) {
     redirect(errorUrl("/settings/server#mode", userMessage(e)));
   }
   redirect(noticeUrl("/settings/server", `${MODE_LABEL[to as "direct" | "tunnel"]}(으)로 바꾸기를 요청했습니다. 1~5분 걸리고, 그동안 앱이 잠시 안 열릴 수 있습니다. 결과는 알림으로도 옵니다`));
+}
+
+/** 이전 버전으로 되돌리기(대표 2026-12-02). 앱 비밀번호를 다시 넣는다. 서버가 몇 초 안에 받아 1분 안에 바꿔 끼운다 */
+export async function requestRollbackAction(form: FormData) {
+  const user = await requireUser();
+  try {
+    await requestRollback(await getDb(), user, {
+      to: String(form.get("to") ?? ""),
+      password: String(form.get("appPassword") ?? ""),
+      reason: String(form.get("reason") ?? ""),
+      confirm: form.getAll("confirm").includes("yes"),
+    });
+  } catch (e) {
+    redirect(errorUrl("/settings/server#rollback", userMessage(e)));
+  }
+  // 진행·결과는 화면의 되돌리기 칸이 보여 준다
+  redirect("/settings/server#rollback");
 }

@@ -3,7 +3,8 @@
 // 앱(도커 안)은 서버를 직접 건드리지 않는다. 요청을 기록해 두면 미니 PC 가 가져가 update.sh 를 돌린다.
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig } from "@/db/schema";
+import { appConfig, appUser } from "@/db/schema";
+import { verifySecret } from "@/modules/auth/crypto";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
@@ -63,7 +64,15 @@ export type ServerStatus = {
   http80: string; // ok = 공유기 80 이 열려 http:// 가 https:// 로 넘어감, closed = 안 열림, "" = 모름(터널)
   tunnelReady: boolean; // 터널 토큰이 있어 터널로 바꿀 수 있음
   cfReady: boolean; // 클라우드플레어 API 토큰이 있어 직접 접속으로 바꿀 수 있음
+  // 이전 버전 되돌리기(대표 2026-12-02)
+  kept: KeptVersion[]; // 서버에 보관된 버전(최근 것부터, 지금 버전 뺌)
+  skip: string; // 되돌려서 예약 자동 올리기가 건너뛰는 버전(7자), 없으면 ""
 };
+/** 서버에 보관된 버전 하나. newer = 지금보다 새 버전(되돌린 뒤 다시 앞으로 갈 때).
+ *  dbChanges = 이 버전 뒤로 들어간 DB 변경 수, caution = 그중 값을 바꾼 변경(되돌리면 이전 버전이 모르는 값이 남을 수 있음) */
+export type KeptVersion = { sha: string; label: string; at: string; newer: boolean; dbChanges: number; caution: string[] };
+export type RollbackRequest = { to: string; toLabel: string; from: string; reason: string; at: string; by: string | null; taken: string | null };
+export type RollbackResult = { at: string; ok: boolean; to: string; message: string };
 export type AccessMode = "direct" | "tunnel";
 export const MODE_LABEL: Record<AccessMode, string> = { direct: "국내 직접 접속", tunnel: "클라우드플레어 터널" };
 export type ModeRequest = { to: AccessMode; at: string; by: string | null; taken: string | null };
@@ -155,7 +164,16 @@ export type Change = { pr: number | null; title: string; label?: string };
 export type UpdateEvent = { at: string; how: string; ok: boolean; from: string; to: string; fromLabel?: string; toLabel?: string; message: string; changes: Change[] };
 /** 날짜 버전(대표 2026-11-20): 26.11.20-7 = 그날 7번째 병합. 미니 PC 가 git 병합 순서로 매긴다 */
 const cleanLabel = (x: unknown) => (/^\d{2}\.\d{2}\.\d{2}-\d{1,4}$/.test(String(x ?? "")) ? String(x) : "");
-export const HOW_LABEL: Record<string, string> = { nightly: "예약 자동", button: "앱에서 지금 올리기", terminal: "미니 PC 터미널" };
+export const HOW_LABEL: Record<string, string> = {
+  nightly: "예약 자동",
+  button: "앱에서 지금 올리기",
+  terminal: "미니 PC 터미널",
+  rollback: "앱에서 되돌림",
+  "auto-rollback": "열리지 않아 저절로 되돌림",
+  "rollback-terminal": "미니 PC 터미널에서 되돌림",
+};
+const HOWS = Object.keys(HOW_LABEL);
+export const isRollback = (how: string) => how.includes("rollback");
 const HISTORY_MAX = 200;
 export type UpdateRequest = { at: string; by: string | null; taken: string | null; fromVersion?: string };
 export type UpdateResult = { at: string; ok: boolean; message: string };
@@ -182,6 +200,8 @@ type Data = {
   lastBuildSec?: number | null;
   modeReq?: ModeRequest | null;
   modeResult?: ModeResult | null;
+  rollbackReq?: RollbackRequest | null;
+  rollbackResult?: RollbackResult | null;
   auto?: AutoUpdate; status?: ServerStatus & { at: string }; request?: UpdateRequest | null; result?: UpdateResult | null; history?: UpdateEvent[] };
 
 async function load(db: Db): Promise<Data> {
@@ -217,7 +237,15 @@ export async function serverOpsView(db: Db, now = Date.now()) {
   const modePending = !!mr && !mr.taken && now - Date.parse(mr.at) < 15 * 60_000;
   const modeRunning = !!mr?.taken && (!d.modeResult || Date.parse(d.modeResult.at) < Date.parse(mr.taken)) && now - Date.parse(mr.taken) < 20 * 60_000;
   const mode = { req: mr, pending: modePending, running: modeRunning, result: d.modeResult ?? null };
-  return { mode, ddns: d.ddns ?? [], upToDate, series, traffic: trafficSummary(d.status ?? null, series, now), progress, health: serverHealth(d.status ?? null, silentMin, now), auto: d.auto ?? AUTO_DEFAULT, history: (d.history ?? []).map((e) => ({ ...e, changes: e.changes.filter((c) => isChangeTitle(c.title)) })), status: d.status ?? null, silentMin, silent: silentMin == null || silentMin > SILENT_MIN, request: req, pending, running, result: d.result ?? null };
+  // 이전 버전 되돌리기: 요청 뒤 15분 안 가져감 = 기다림, 가져간 뒤 15분 안 결과 없음 = 되돌리는 중
+  const rr = d.rollbackReq ?? null;
+  const rbPending = !!rr && !rr.taken && now - Date.parse(rr.at) < 15 * 60_000;
+  const rbRunning = !!rr?.taken && (!d.rollbackResult || Date.parse(d.rollbackResult.at) < Date.parse(rr.taken)) && now - Date.parse(rr.taken) < 15 * 60_000;
+  const st = d.status ?? null;
+  // 되돌린 버전을 건너뛰는 중: GitHub 맨 끝이 아직 그 버전일 때만(그 뒤로 새 버전이 나오면 자동 올리기가 다시 올린다)
+  const skipping = !!st?.skip && !!st.latest && st.skip.startsWith(st.latest) && st.version !== st.latest;
+  const rollback = { req: rr, pending: rbPending, running: rbRunning, result: d.rollbackResult ?? null, kept: st?.kept ?? [], skipping };
+  return { rollback, mode, ddns: d.ddns ?? [], upToDate, series, traffic: trafficSummary(d.status ?? null, series, now), progress, health: serverHealth(d.status ?? null, silentMin, now), auto: d.auto ?? AUTO_DEFAULT, history: (d.history ?? []).map((e) => ({ ...e, changes: e.changes.filter((c) => isChangeTitle(c.title)) })), status: d.status ?? null, silentMin, silent: silentMin == null || silentMin > SILENT_MIN, request: req, pending, running, result: d.result ?? null };
 }
 
 /** 대표만. 자동 올리기 켜기·끄기와 시각 */
@@ -239,6 +267,7 @@ export async function requestUpdate(db: Db, actor: Actor, now = new Date()) {
   if (v.pending) throw new UserError("이미 요청했습니다. 서버가 몇 초 안에 가져갑니다");
   if (v.running) throw new UserError("지금 새 버전을 올리는 중입니다. 끝나면 이 화면에 저절로 뜹니다");
   if (v.upToDate) throw new UserError("이미 최신 버전이라 올릴 것이 없습니다");
+  if (v.rollback.pending || v.rollback.running) throw new UserError("이전 버전으로 되돌리는 중입니다. 끝난 뒤 눌러 주세요");
   const d = await load(db);
   const request: UpdateRequest = { at: now.toISOString(), by: actor.id, taken: null };
   await save(db, { ...d, request }, actor.id);
@@ -256,6 +285,7 @@ export async function requestModeChange(db: Db, actor: Actor, to: string, now = 
   if (st.mode === to) throw new UserError(`이미 ${MODE_LABEL[to]}입니다`);
   if (v.mode.pending || v.mode.running) throw new UserError("접속 방식을 바꾸는 중입니다. 끝나면 이 화면에 뜹니다");
   if (v.running || v.pending) throw new UserError("새 버전을 올리는 중입니다. 끝난 뒤 바꿔 주세요");
+  if (v.rollback.pending || v.rollback.running) throw new UserError("이전 버전으로 되돌리는 중입니다. 끝난 뒤 바꿔 주세요");
   if (to === "tunnel" && !st.tunnelReady) throw new UserError("서버에 터널 토큰이 없어 터널로 바꿀 수 없습니다(서버 설명서 3단계)");
   if (!st.cfReady) throw new UserError("서버에 클라우드플레어 API 토큰이 없습니다. 설정 › 도메인에서 먼저 넣어 주세요");
   const d = await load(db);
@@ -263,6 +293,32 @@ export async function requestModeChange(db: Db, actor: Actor, to: string, now = 
   await save(db, { ...d, modeReq }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "server.mode_request", entityType: "app_config", entityId: KEY, before: { mode: st.mode }, after: modeReq });
   return modeReq;
+}
+
+/** 대표만. 이전 버전으로 되돌리기(대표 2026-12-02). 앱 비밀번호를 다시 넣어야 한다.
+ *  미니 PC 가 몇 초 안에 받아 보관해 둔 그 버전의 앱으로 바꿔 끼운다(1분 안). DB 는 그대로 둔다 */
+export async function requestRollback(db: Db, actor: Actor, input: { to: string; password: string; reason?: string; confirm?: boolean }, now = new Date()) {
+  if (!actor.roles.includes("owner")) throw new UserError("이전 버전으로 되돌리기는 대표만 합니다");
+  const [u] = await db.select({ hash: appUser.passwordHash }).from(appUser).where(eq(appUser.id, actor.id));
+  if (!u || !verifySecret(String(input.password ?? ""), u.hash)) {
+    await writeAudit(db, { actorId: actor.id, action: "server.rollback_auth_failed", entityType: "app_config", entityId: KEY, after: { to: input.to } });
+    throw new UserError("앱 비밀번호가 맞지 않습니다");
+  }
+  const v = await serverOpsView(db, now.getTime());
+  const st = v.status;
+  if (!st || v.silent) throw new UserError("서버 소식이 끊겨 있어 되돌릴 수 없습니다");
+  if (v.rollback.pending || v.rollback.running) throw new UserError("이미 되돌리는 중입니다. 끝나면 이 화면에 뜹니다");
+  if (v.pending || v.running) throw new UserError("새 버전을 올리는 중입니다. 끝난 뒤 되돌려 주세요(올린 새 버전이 열리지 않으면 저절로 되돌립니다)");
+  if (v.mode.pending || v.mode.running) throw new UserError("접속 방식을 바꾸는 중입니다. 끝난 뒤 되돌려 주세요");
+  const to = String(input.to ?? "").trim().slice(0, 7);
+  const k = st.kept.find((x) => x.sha === to);
+  if (!k) throw new UserError("서버에 보관된 버전이 아닙니다. 화면을 새로 열어 다시 골라 주세요");
+  if (k.caution.length && !input.confirm) throw new UserError("이 버전 뒤로 DB 값을 바꾼 변경이 있습니다. 주의 내용을 읽고 확인 칸에 표시해 주세요");
+  const d = await load(db);
+  const rollbackReq: RollbackRequest = { to, toLabel: k.label, from: st.version, reason: s(input.reason, 200).trim(), at: now.toISOString(), by: actor.id, taken: null };
+  await save(db, { ...d, rollbackReq }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "server.rollback_request", entityType: "app_config", entityId: KEY, before: { version: st.version, label: st.versionLabel }, after: { ...rollbackReq, dbChanges: k.dbChanges, caution: k.caution } });
+  return rollbackReq;
 }
 
 const s = (x: unknown, n = 200) => String(x ?? "").replace(/[\u0000-\u001f]/g, " ").slice(0, n);
@@ -310,7 +366,25 @@ function cleanStatus(b: Record<string, unknown>): ServerStatus {
     http80: b.http80 === "ok" || b.http80 === "closed" ? b.http80 : "",
     tunnelReady: b.tunnelReady === true,
     cfReady: b.cfReady === true,
+    kept: cleanKept(b.kept),
+    skip: /^[0-9a-f]{7,40}$/.test(String(b.skip ?? "")) ? String(b.skip).slice(0, 7) : "",
   };
+}
+function cleanKept(x: unknown): KeptVersion[] {
+  return (Array.isArray(x) ? x : [])
+    .slice(0, 5)
+    .map((k) => {
+      const o = (k ?? {}) as Record<string, unknown>;
+      return {
+        sha: /^[0-9a-f]{7}$/.test(String(o.sha ?? "")) ? String(o.sha) : "",
+        label: cleanLabel(o.label),
+        at: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(o.at ?? "")) ? String(o.at) : "",
+        newer: o.newer === true,
+        dbChanges: Math.max(0, Math.min(999, Math.floor(Number(o.dbChanges) || 0))),
+        caution: (Array.isArray(o.caution) ? o.caution : []).slice(0, 10).map((c) => s(c, 80)).filter(Boolean),
+      };
+    })
+    .filter((k) => k.sha);
 }
 function num(x: unknown, max: number) {
   const v = Number(x);
@@ -330,14 +404,14 @@ function cleanEvent(x: unknown): UpdateEvent | null {
   const o = (x ?? {}) as Record<string, unknown>;
   const at = s(o.at, 20);
   if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(at)) return null;
-  return { at, how: ["nightly", "button", "terminal"].includes(String(o.how)) ? String(o.how) : "nightly", ok: o.ok === true, from: s(o.from, 12), to: s(o.to, 12), fromLabel: cleanLabel(o.fromLabel), toLabel: cleanLabel(o.toLabel), message: s(o.message, 300), changes: cleanChanges(o.changes) };
+  return { at, how: HOWS.includes(String(o.how)) ? String(o.how) : "nightly", ok: o.ok === true, from: s(o.from, 12), to: s(o.to, 12), fromLabel: cleanLabel(o.fromLabel), toLabel: cleanLabel(o.toLabel), message: s(o.message, 300), changes: cleanChanges(o.changes) };
 }
 
 /** 미니 PC agent 가 1분마다 부른다(그 사이 5초마다 poll 로 요청만 묻는다). status 가 있으면 저장, result 가 있으면 올리기 결과 저장.
  *  돌려주는 update=true 면 agent 가 update.sh 를 돌린다(요청은 가져간 것으로 표시) */
 export async function agentReport(
   db: Db,
-  body: { status?: Record<string, unknown>; result?: { ok?: unknown; message?: unknown }; events?: unknown[]; progress?: { stage?: unknown }; labels?: Record<string, unknown>; poll?: unknown; serverErrors?: unknown[]; hot?: unknown; krRanges?: unknown; ddns?: unknown[]; domainInfo?: unknown; cfTokenResult?: unknown; modeResult?: { ok?: unknown; to?: unknown; message?: unknown } },
+  body: { status?: Record<string, unknown>; rollbackResult?: { ok?: unknown; to?: unknown; message?: unknown }; result?: { ok?: unknown; message?: unknown }; events?: unknown[]; progress?: { stage?: unknown }; labels?: Record<string, unknown>; poll?: unknown; serverErrors?: unknown[]; hot?: unknown; krRanges?: unknown; ddns?: unknown[]; domainInfo?: unknown; cfTokenResult?: unknown; modeResult?: { ok?: unknown; to?: unknown; message?: unknown } },
   now = new Date(),
 ) {
   // 짧은 확인(대표 2026-11-20 "1분 기다림이 왜 필요한가"): 미니 PC 가 1분 사이사이 5초마다 올리기 요청만 묻는다.
@@ -347,7 +421,9 @@ export async function agentReport(
     const r = p.request;
     const m = p.modeReq;
     const modeWaiting = !!m && !m.taken && now.getTime() - Date.parse(m.at) < 15 * 60_000;
-    if ((!r || r.taken || now.getTime() - Date.parse(r.at) >= 60 * 60_000) && !modeWaiting) return { update: false, auto: p.auto ?? AUTO_DEFAULT };
+    const rb = p.rollbackReq;
+    const rbWaiting = !!rb && !rb.taken && now.getTime() - Date.parse(rb.at) < 15 * 60_000;
+    if ((!r || r.taken || now.getTime() - Date.parse(r.at) >= 60 * 60_000) && !modeWaiting && !rbWaiting) return { update: false, auto: p.auto ?? AUTO_DEFAULT };
     body = {};
   }
   // 서버 오류(대표 2026-11-20 '오류 기록'): 미니 PC 가 앱·DB·관문·시스템 출력에서 고른 오류 줄. 한 번에 50줄까지
@@ -396,9 +472,24 @@ export async function agentReport(
     const fresh: UpdateEvent[] = [];
     for (const e of body.events.slice(0, 500).map(cleanEvent)) if (e && !seen.has(key(e))) (seen.add(key(e)), all.push(e), fresh.push(e));
     // 예약 자동 올리기가 실패하면 대표에게 알린다(단추로 올린 실패는 결과에서 알림). 처음 받는 옛 기록은 하루 안 것만
-    for (const e of fresh)
-      if (e.how === "nightly" && !e.ok && Date.parse(`${e.at.replace(" ", "T")}:00+09:00`) > now.getTime() - 24 * 3600_000)
+    for (const e of fresh) {
+      const recent = Date.parse(`${e.at.replace(" ", "T")}:00+09:00`) > now.getTime() - 24 * 3600_000;
+      if (e.how === "nightly" && !e.ok && recent && !/저절로 되돌림/.test(e.message))
         await notifyRole(db, "owner", `예약 자동 새 버전 올리기 실패: ${e.message}`, `server-auto:${e.at}`, "/settings/server");
+      // 새 버전이 열리지 않아 저절로 되돌렸으면(대표 2026-12-02) 대표에게 알리고 감사 기록에 남긴다
+      if (e.how === "auto-rollback" && recent) {
+        await writeAudit(db, { actorId: null, action: e.ok ? "server.rollback_auto" : "server.rollback_auto_failed", entityType: "app_config", entityId: KEY, after: e });
+        await notifyRole(
+          db,
+          "owner",
+          e.ok
+            ? `새 버전${e.fromLabel ? ` ${e.fromLabel}` : ""}이 열리지 않아 직전 버전${e.toLabel ? ` ${e.toLabel}` : ""}으로 저절로 되돌렸습니다. 앱은 그대로 쓰시면 되고, 자동 올리기는 고친 새 버전이 나올 때까지 그 버전을 건너뜁니다. Claude에게 알려 주세요`
+            : `새 버전이 열리지 않아 되돌리려 했지만 실패했습니다: ${e.message}. Claude에게 바로 알려 주세요`,
+          `server-rollback-auto:${e.at}`,
+          "/settings/server",
+        );
+      }
+    }
     next.history = all.sort((a, b) => b.at.localeCompare(a.at)).slice(0, HISTORY_MAX);
   }
   if (body.status) {
@@ -453,7 +544,8 @@ export async function agentReport(
       next.status = { ...next.status, version: to, versionLabel: done ? next.status.latestLabel : "", ...(done ? { behind: 0, pending: [] } : {}) };
     }
     await writeAudit(db, { actorId: null, action: result.ok ? "server.update_ok" : "server.update_failed", entityType: "app_config", entityId: KEY, after: result });
-    if (!result.ok) await notifyRole(db, "owner", `새 버전 올리기 실패: ${result.message}`, `server-update:${result.at.slice(0, 16)}`, "/settings/server");
+    // 저절로 되돌린 실패는 위 이력 알림이 맡는다
+    if (!result.ok && !/되돌림|되돌리기 실패/.test(result.message)) await notifyRole(db, "owner", `새 버전 올리기 실패: ${result.message}`, `server-update:${result.at.slice(0, 16)}`, "/settings/server");
   }
   // 접속 방식 바꾸기 결과
   if (body.modeResult && typeof body.modeResult === "object") {
@@ -464,6 +556,28 @@ export async function agentReport(
     await writeAudit(db, { actorId: null, action: mres.ok ? "server.mode_ok" : "server.mode_failed", entityType: "app_config", entityId: KEY, after: mres });
     await notifyRole(db, "owner", mres.ok ? `접속 방식을 ${MODE_LABEL[to]}(으)로 바꿨습니다` : `접속 방식 바꾸기 실패: ${mres.message}. 원래 방식으로 되돌렸습니다`, `server-mode:${mres.at}`, "/settings/server");
   }
+  // 이전 버전 되돌리기 결과(대표 2026-12-02). 결과가 안 와도 돌고 있는 버전이 고른 버전이 되면 끝난 것으로 본다
+  const rbTaken = d.rollbackReq?.taken ? Date.parse(d.rollbackReq.taken) : 0;
+  const rbOpen = rbTaken && !(d.rollbackResult && Date.parse(d.rollbackResult.at) >= rbTaken);
+  if (rbOpen && !body.rollbackResult && body.status && next.status?.version && next.status.version === d.rollbackReq?.to)
+    body = { ...body, rollbackResult: { ok: true, to: d.rollbackReq.to, message: `되돌림 ${d.rollbackReq.from} → ${d.rollbackReq.to}` } };
+  if (body.rollbackResult && typeof body.rollbackResult === "object" && (rbOpen || d.rollbackReq)) {
+    const r = body.rollbackResult;
+    const rres: RollbackResult = { at: now.toISOString(), ok: r.ok === true, to: s(r.to, 7), message: s(r.message, 300) };
+    next.rollbackResult = rres;
+    const label = d.rollbackReq?.to === rres.to ? d.rollbackReq.toLabel : "";
+    if (rres.ok && next.status && /^[0-9a-f]{7}$/.test(rres.to)) next.status = { ...next.status, version: rres.to, versionLabel: label, kept: next.status.kept.filter((k) => k.sha !== rres.to) };
+    await writeAudit(db, { actorId: null, action: rres.ok ? "server.rollback_ok" : "server.rollback_failed", entityType: "app_config", entityId: KEY, after: { ...rres, from: d.rollbackReq?.from ?? "", reason: d.rollbackReq?.reason ?? "" } });
+    await notifyRole(
+      db,
+      "owner",
+      rres.ok
+        ? `이전 버전${label ? ` ${label}` : ` ${rres.to}`}으로 되돌렸습니다. DB는 그대로입니다. 자동 올리기는 고친 새 버전이 나올 때까지 떠나온 버전을 건너뜁니다`
+        : `이전 버전으로 되돌리기 실패: ${rres.message}`,
+      `server-rollback:${rres.at}`,
+      "/settings/server",
+    );
+  }
   let modeTo: AccessMode | null = null;
   const mreq = d.modeReq;
   // 새 버전 올리기와 겹치지 않게(올리기 요청이 먼저면 그다음 차례에)
@@ -471,6 +585,13 @@ export async function agentReport(
   if (mreq && !mreq.taken && now.getTime() - Date.parse(mreq.at) < 15 * 60_000 && !updWaiting) {
     next.modeReq = { ...mreq, taken: now.toISOString() };
     modeTo = mreq.to;
+  }
+  // 되돌리기 요청을 넘긴다(새 버전 올리기·접속 방식 바꾸기와 겹치지 않게)
+  let rollbackTo: string | null = null;
+  const rq = d.rollbackReq;
+  if (rq && !rq.taken && now.getTime() - Date.parse(rq.at) < 15 * 60_000 && !updWaiting && !modeTo) {
+    next.rollbackReq = { ...rq, taken: now.toISOString() };
+    rollbackTo = rq.to;
   }
   let update = false;
   const req = d.request;
@@ -494,5 +615,5 @@ export async function agentReport(
   const blocked = await blockedIps(db, now.getTime());
   // 대표가 앱에서 넣은 새 클라우드플레어 토큰(이 PC 안에서만 오가는 응답). 미니 PC 가 확인해 .env 에 저장하고 결과를 알린다
   const cfTokenNew = await pendingCfToken(db, now);
-  return { update, auto: d.auto ?? AUTO_DEFAULT, ...(modeTo ? { modeTo } : {}), blocked, ...(cfTokenNew ? { cfTokenNew } : {}), ...((await needKr(db, now)) ? { needKr: true } : {}), ...(labelsFor.length && !body.labels ? { labelsFor } : {}) };
+  return { update, auto: d.auto ?? AUTO_DEFAULT, ...(modeTo ? { modeTo } : {}), ...(rollbackTo ? { rollbackTo } : {}), blocked, ...(cfTokenNew ? { cfTokenNew } : {}), ...((await needKr(db, now)) ? { needKr: true } : {}), ...(labelsFor.length && !body.labels ? { labelsFor } : {}) };
 }

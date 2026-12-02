@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
-import { HOW_LABEL, serverOpsView, SILENT_MIN, STAGES, type Change } from "@/modules/platform/server-ops";
+import { HOW_LABEL, isRollback, serverOpsView, SILENT_MIN, STAGES, type Change } from "@/modules/platform/server-ops";
 import { requireUser } from "../../_lib/session";
-import { NumberField, RadioRow, TextField } from "../../_input";
+import { CheckGroup, NumberField, PasswordField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
-import { blockIpAction, requestModeAction, requestUpdateAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction } from "./actions";
+import { blockIpAction, requestModeAction, requestRollbackAction, requestUpdateAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction } from "./actions";
 import { RULES, securityView } from "@/modules/platform/security";
 import { loadSweep } from "@/modules/platform/virus-sweep";
 import { clamHost, clamVersion, lastDown } from "@/modules/platform/virus-scan";
@@ -191,6 +191,11 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
             <p className="text-[var(--muted)]">
               {v.auto.on ? `새 버전은 매일 ${v.auto.time}에 저절로 올라갑니다.` : "자동 올리기가 꺼져 있어 새 버전은 저절로 올라가지 않습니다."} 지금 바로 올리려면 아래 단추를 누르세요.
             </p>
+            {v.rollback.skipping && (
+              <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2">
+                이전 버전으로 되돌려 둔 상태입니다. 예약 자동 올리기는 되돌린 버전(<span className="font-mono">{st?.latestLabel || st?.latest}</span>)을 건너뛰고, 고친 새 버전이 나오면 다시 올립니다. &lsquo;지금 새 버전 올리기&rsquo;를 누르면 되돌린 버전을 다시 올립니다.
+              </p>
+            )}
             {(v.pending || v.running) && (
               <div className="space-y-2 rounded-md bg-[var(--surface-2)] px-3 py-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -264,6 +269,68 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
             )}
           </div>
         </Card>
+        {owner && (
+          <Card id="rollback" title="이전 버전으로 되돌리기" help={{ kind: "panel", id: "server.rollback" }}>
+            <div className="space-y-3 text-sm">
+              <p className="text-[var(--muted)]">
+                새 버전에 버그가 있으면 고칠 때까지 이전 버전으로 1분 안에 되돌립니다. 그날 입력한 내용(DB)은 그대로 남습니다. 새 버전이 아예 열리지 않으면 서버가 저절로 되돌리고 알려 드립니다.
+              </p>
+              <AutoRefresh active={v.rollback.pending || v.rollback.running} every={5_000} />
+              {(v.rollback.pending || v.rollback.running) && (
+                <p className="rounded-md bg-[var(--surface-2)] px-3 py-2" aria-live="polite">
+                  {v.rollback.pending ? "요청함: 서버가 받아 가기를 기다리는 중(보통 5초 안)" : "되돌리는 중: 보관된 버전으로 바꿔 끼우고 열리는지 확인합니다(보통 1분)"} ·{" "}
+                  <span className="font-mono">{v.rollback.req?.toLabel || v.rollback.req?.to}</span>
+                  <span className="block text-xs text-[var(--muted)]">바꿔 끼우는 몇 초 동안 앱이 끊깁니다. 이 화면은 5초마다 저절로 확인합니다.</span>
+                </p>
+              )}
+              {v.rollback.result && !v.rollback.pending && !v.rollback.running && (
+                <p>
+                  마지막 되돌리기 {fmtTime(v.rollback.result.at)}: {v.rollback.result.ok ? <Badge tone="ok">성공</Badge> : <Badge tone="danger">실패</Badge>} {v.rollback.result.message}
+                  {v.rollback.req?.reason && <span className="block text-xs text-[var(--muted)]">이유: {v.rollback.req.reason}</span>}
+                </p>
+              )}
+              {v.rollback.kept.length ? (
+                <ul className="divide-y divide-[var(--line)] rounded-md border border-[var(--line)]">
+                  {v.rollback.kept.map((k) => (
+                    <li key={k.sha} className="px-3 py-2">
+                      <details>
+                        <summary className="flex cursor-pointer flex-wrap items-center gap-2">
+                          <b className="font-mono">{k.label || k.sha}</b>
+                          {k.label && <span className="font-mono text-xs text-[var(--muted)]">{k.sha}</span>}
+                          {k.at && <span className="text-xs text-[var(--muted)]">{k.at.slice(5)} 병합</span>}
+                          {k.newer ? <Badge tone="accent">지금보다 새 버전</Badge> : <Badge>이전 버전</Badge>}
+                          {!k.newer && k.dbChanges > 0 && <span className="text-xs text-[var(--muted)]">그 뒤 DB 변경 {k.dbChanges}개</span>}
+                          {k.caution.length > 0 && <Badge tone="warn">주의</Badge>}
+                        </summary>
+                        <form action={requestRollbackAction} className="mt-2 space-y-2">
+                          <input type="hidden" name="to" value={k.sha} />
+                          {k.caution.length > 0 ? (
+                            <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-xs">
+                              이 버전 뒤로 DB 값을 바꾼 변경이 있습니다({k.caution.join(", ")}). 되돌려도 데이터는 그대로지만, 새 버전이 바꾼 값(예: 새 구분 이름)이 이전 버전 화면에서 어색하게 보이거나 고를 수 없을 수 있습니다. 급한 버그가 아니면 고친 새 버전을 기다리는 편이 낫습니다.
+                            </p>
+                          ) : !k.newer ? (
+                            <p className="text-xs text-[var(--muted)]">{k.dbChanges > 0 ? `그 뒤에 더한 DB 칸·표 ${k.dbChanges}개는 그대로 두고, 이전 버전은 그 칸을 쓰지 않습니다. 데이터는 잃지 않습니다.` : "그 뒤 DB 변경이 없어 그대로 되돌립니다."}</p>
+                          ) : (
+                            <p className="text-xs text-[var(--muted)]">되돌렸던 새 버전으로 다시 갑니다. 고친 새 버전이 나왔다면 &lsquo;지금 새 버전 올리기&rsquo;가 낫습니다.</p>
+                          )}
+                          <TextField help="server.rollbackReason" name="reason" />
+                          <PasswordField help="server.rollbackPassword" name="appPassword" required autoComplete="current-password" />
+                          {k.caution.length > 0 && <CheckGroup help="server.rollbackConfirm" name="confirm" options={[{ value: "yes", label: "주의 내용을 읽었고 그래도 되돌립니다" }]} />}
+                          <SubmitButton disabled={v.silent || v.pending || v.running || v.rollback.pending || v.rollback.running}>{k.newer ? "이 버전으로 바꾸기" : "이 버전으로 되돌리기"}</SubmitButton>
+                        </form>
+                      </details>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-[var(--muted)]">
+                  {st ? "아직 보관된 이전 버전이 없습니다. 이 기능이 들어간 뒤 새 버전을 한 번 올리면 그때부터 직전 3개 버전을 서버에 남겨 둡니다." : "서버가 상태를 알려 오면 보관된 버전이 여기에 나옵니다."}
+                </p>
+              )}
+              {v.silent && <p className="text-xs text-[var(--danger)]">서버 소식이 끊겨 지금은 되돌릴 수 없습니다.</p>}
+            </div>
+          </Card>
+        )}
         <Card title="서버 정보" help={{ kind: "panel", id: "server.info" }}>
           <div
             className={`mb-3 rounded-md border px-3 py-2 text-sm ${v.health.level === "ok" ? "border-[var(--ok)] bg-[var(--ok-soft)]" : v.health.level === "warn" ? "border-[var(--warn)] bg-[var(--warn-soft)]" : "border-[var(--danger)] bg-[var(--danger-soft)]"}`}
@@ -471,20 +538,29 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                   <details>
                     <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
                       <span className="font-mono text-xs text-[var(--muted)]">{e.at}</span>
-                      {e.ok ? <Badge tone="ok">올림</Badge> : <Badge tone="danger">실패</Badge>}
+                      {e.ok ? isRollback(e.how) ? <Badge tone="warn">되돌림</Badge> : <Badge tone="ok">올림</Badge> : <Badge tone="danger">실패</Badge>}
                       <span className="text-xs text-[var(--muted)]">{HOW_LABEL[e.how] ?? e.how}</span>
                       {e.ok ? (
                         <span>
                           <span className="font-mono text-xs">
                             {e.fromLabel || e.from || "?"} → {e.toLabel || e.to}
                           </span>
-                          {e.changes.length > 0 && <span className="ml-2 text-xs">변경 {e.changes.length}개</span>}
+                          {e.changes.length > 0 && <span className="ml-2 text-xs">{isRollback(e.how) ? "빠진" : ""} 변경 {e.changes.length}개</span>}
                         </span>
                       ) : (
                         <span className="text-xs">{e.message}</span>
                       )}
                     </summary>
-                    <div className="mt-2 pl-1">{e.ok ? <Changes list={e.changes} /> : <p className="text-xs text-[var(--muted)]">이전 버전이 그대로 돌고 있습니다. 계속 실패하면 Claude에게 이 화면을 보여 주세요.</p>}</div>
+                    <div className="mt-2 pl-1">
+                      {e.ok ? (
+                        <>
+                          {isRollback(e.how) && e.changes.length > 0 && <p className="mb-1 text-xs text-[var(--muted)]">되돌려서 잠시 빠진 변경입니다. 고친 새 버전이 올라가면 다시 들어갑니다.</p>}
+                          <Changes list={e.changes} />
+                        </>
+                      ) : (
+                        <p className="text-xs text-[var(--muted)]">{isRollback(e.how) ? "원래 버전이 그대로 돌고 있습니다." : /저절로 되돌림/.test(e.message) ? "이력의 '되돌림' 줄처럼 직전 버전으로 저절로 되돌렸습니다." : "이전 버전이 그대로 돌고 있습니다."} 계속 실패하면 Claude에게 이 화면을 보여 주세요.</p>
+                      )}
+                    </div>
                   </details>
                 </li>
               ))}

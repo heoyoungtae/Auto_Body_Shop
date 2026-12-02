@@ -1247,6 +1247,22 @@ export const FIELD_HELP = {
     hint: "오류 번호, 또는 내용·화면 주소 일부",
     detail: "직원 오류 화면에 나온 오류 번호를 그대로 넣으면 그 오류가 나옵니다. 내용 일부(예: timeout)나 화면 주소 일부(예: /estimates)로도 찾습니다.",
   },
+  "server.rollbackReason": {
+    label: "되돌리는 이유",
+    hint: "예: 견적 저장이 안 됨(비워도 됨)",
+    maxLength: 200,
+    detail: "업데이트 이력과 감사 기록에 남습니다. 무엇이 안 되는지 적어 두면 Claude가 고칠 때 바로 찾습니다.",
+  },
+  "server.rollbackPassword": {
+    label: "내 앱 비밀번호",
+    hint: "이 앱에 로그인할 때 쓰는 비밀번호",
+    detail: "되돌리기는 앱 전체에 영향을 주므로, 지금 로그인한 대표가 맞는지 앱 비밀번호를 한 번 더 확인합니다. 틀리면 감사 기록에 남습니다.",
+  },
+  "server.rollbackConfirm": {
+    label: "주의 확인",
+    hint: "'주의'가 붙은 버전만",
+    detail: "이 버전 뒤로 DB 값을 바꾼 변경(예: 구분 이름 바꾸기)이 있습니다. 데이터는 그대로지만 이전 버전 화면이 그 값을 모를 수 있습니다. 읽고 표시해야 되돌립니다.",
+  },
   "server.autoTime": {
     label: "올릴 시각",
     hint: "손님이 적은 시각으로(처음엔 21:30)",

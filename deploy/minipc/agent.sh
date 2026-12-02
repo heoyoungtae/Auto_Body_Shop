@@ -57,13 +57,18 @@ history_events() {
   local tsv
   tsv=$(tail -c +$((off + 1)) "$log" 2>/dev/null | awk '
     /앱 설정에서 새 버전 올리기 요청/ { btn = 1; next }
+    /앱 설정에서 되돌리기 요청/ { btn = 0; next }
+    /^[0-9-]+ [0-9:]+ 되돌림 / { split($0, a, " "); h = (a[7] ~ /^저절로/) ? "auto-rollback" : (a[7] ~ /^앱에서/) ? "rollback" : "rollback-terminal"; print $1" "$2 "\037" h "\037ok\037" a[4] "\037" a[6] "\037"; btn = 0; next }
+    /^[0-9-]+ [0-9:]+ 되돌리기 실패/ { m = $0; sub(/^[0-9-]+ [0-9:]+ /, "", m); print $1" "$2 "\037" (m ~ /저절로/ ? "auto-rollback" : "rollback") "\037fail\037\037\037" m; btn = 0; next }
     /^[0-9-]+ [0-9:]+ 새 버전 올림 / { split($0, a, " "); print $1" "$2 "\037" (btn ? "button" : "nightly") "\037ok\037" a[6] "\037" a[8] "\037"; btn = 0; next }
     /^[0-9-]+ [0-9:]+ .*(실패|열리지 않음|건너뜀)/ { m = $0; sub(/^[0-9-]+ [0-9:]+ /, "", m); print $1" "$2 "\037" (btn ? "button" : "nightly") "\037fail\037\037\037" m; btn = 0; next }
     /^[0-9-]+ [0-9:]+ 이미 최신/ { btn = 0 }')
   local out="[]" at how kind from to msg ch
   while IFS=$'\037' read -r at how kind from to msg; do
     [ -z "$at" ] && continue
-    ch='[]'; [ "$kind" = ok ] && [ -n "$from" ] && ch=$(changes "$from" "$to")
+    ch='[]'
+    # 되돌림은 빠진 변경(되돌린 버전 → 떠나온 버전 사이)을 보낸다
+    if [ "$kind" = ok ] && [ -n "$from" ]; then case "$how" in *rollback*) ch=$(changes "$to" "$from") ;; *) ch=$(changes "$from" "$to") ;; esac; fi
     out=$(jq -c --arg at "$at" --arg how "$how" --argjson ok "$([ "$kind" = ok ] && echo true || echo false)" --arg from "$from" --arg to "$to" --arg msg "$msg" --argjson ch "${ch:-[]}" \
       --arg fromLabel "$(verlabel "$from")" --arg toLabel "$(verlabel "$to")" \
       '. + [{at:$at,how:$how,ok:$ok,from:$from,to:$to,fromLabel:$fromLabel,toLabel:$toLabel,message:$msg,changes:$ch}]' <<<"$out")
@@ -121,6 +126,27 @@ if [ ! -f "$STATE/slow" ] || [ -n "$(find "$STATE/slow" -mmin +9 2>/dev/null)" ]
   latestlabel=""; [ -n "$latest" ] && latestlabel=$(verlabel FETCH_HEAD)
   printf 'latestlabel=%s\n' "$latestlabel" > "$STATE/slow.label"
   printf 'latest=%s\nbehind=%s\npub=%s\nssdlife=%s\nssdtemp=%s\nssdok=%s\n' "$latest" "$behind" "$pub" "${ssdlife:--1}" "${ssdtemp:--1}" "${ssdok:-true}" > "$STATE/slow"
+  # 이전 버전 되돌리기(대표 2026-12-02): 서버에 보관된 버전(update.sh 가 남긴 auto-body-shop-app:v-번호)과,
+  # 되돌리면 이미 들어간 DB 변경 중 값을 바꾼 것(UPDATE·DELETE, 또는 rollback-unsafe 표시)이 있는지
+  head7=$(g rev-parse --short=7 HEAD); kept='[]'
+  for t in $(docker image ls auto-body-shop-app --format '{{.Tag}}' 2>/dev/null | grep -E '^v-[0-9a-f]{7}$' | head -n 5); do
+    s=${t#v-}
+    [ "$s" = "$head7" ] && continue
+    g cat-file -e "$s^{commit}" 2>/dev/null || continue
+    newer=false; g merge-base --is-ancestor HEAD "$s" 2>/dev/null && newer=true
+    mig=0; caution='[]'
+    if [ "$newer" = false ]; then
+      files=$(g diff --name-only --diff-filter=A "$s" HEAD -- src/db/migrations 2>/dev/null | grep '\.sql$')
+      if [ -n "$files" ]; then
+        mig=$(grep -c . <<<"$files")
+        caution=$(while read -r f; do grep -qiE '^\s*(UPDATE|DELETE FROM)\b|rollback-unsafe' "$REPO/$f" 2>/dev/null && basename "$f" .sql; done <<<"$files" | jq -Rsc 'split("\n") | map(select(length > 0)) | .[:10]')
+      fi
+    fi
+    at=$(sudo -u "$OWNER" env TZ=Asia/Seoul git -C "$REPO" log -1 --format=%cd --date=format-local:'%Y-%m-%d %H:%M' "$s" 2>/dev/null)
+    kept=$(jq -c --arg sha "$s" --arg label "$(verlabel "$s")" --arg at "$at" --argjson newer "$newer" --argjson db "${mig:-0}" --argjson c "${caution:-[]}" \
+      '. + [{sha:$sha,label:$label,at:$at,newer:$newer,dbChanges:$db,caution:$c}]' <<<"$kept" 2>/dev/null || echo "$kept")
+  done
+  echo "$kept" > "$STATE/kept.json"
   # 아직 안 올라간 변경(병합 제목) 미리 보기
   if [ "${behind:-0}" -gt 0 ]; then changes HEAD FETCH_HEAD > "$STATE/pending.json"; else echo '[]' > "$STATE/pending.json"; fi
 fi
@@ -204,8 +230,9 @@ status=$(jq -c --argjson p "$(cat "$STATE/pending.json" 2>/dev/null || echo '[]'
   --argjson appMs "$(num "$appms")" --argjson rxBytes "$(num "$rxb")" --argjson txBytes "$(num "$txb")" --argjson netSec "$(num "$netsec")" \
   --arg siteHost "${SITE_HOST:-}" --arg dnsIp "$(sed -n 's/^dnsip=//p' "$STATE/slow.domain" 2>/dev/null)" --arg certUntil "$(sed -n 's/^certuntil=//p' "$STATE/slow.domain" 2>/dev/null)" \
   --arg http80 "$(sed -n 's/^http80=//p' "$STATE/slow.domain" 2>/dev/null)" \
+  --argjson kept "$(cat "$STATE/kept.json" 2>/dev/null || echo '[]')" --arg skip "$(head -c 40 "$STATE/skip" 2>/dev/null)" \
   --argjson tunnelReady "$([ -n "${TUNNEL_TOKEN:-}" ] && echo true || echo false)" --argjson cfReady "$([ -n "${CF_API_TOKEN:-}" ] && echo true || echo false)" \
-  '. + {pending: $p} + $w + {appMs: $appMs, rxBytes: $rxBytes, txBytes: $txBytes, netSec: $netSec, siteHost: $siteHost, dnsIp: $dnsIp, certUntil: $certUntil, http80: $http80, tunnelReady: $tunnelReady, cfReady: $cfReady}' <<<"$status")
+  '. + {pending: $p, kept: $kept, skip: $skip} + $w + {appMs: $appMs, rxBytes: $rxBytes, txBytes: $txBytes, netSec: $netSec, siteHost: $siteHost, dnsIp: $dnsIp, certUntil: $certUntil, http80: $http80, tunnelReady: $tunnelReady, cfReady: $cfReady}' <<<"$status")
 post() { curl -fsS -m 30 -X POST -H "Authorization: Bearer $JOBS_TOKEN" -H 'Content-Type: application/json' -d "$1" "$URL" 2>/dev/null; }
 events=$(history_events)
 # 오류 줄 모으기(대표 2026-11-20 '오류 기록'): 지난번 뒤로 새로 생긴 줄 중 오류만 골라 50줄까지 보낸다.
@@ -316,7 +343,7 @@ fi
 
 # 올리기 요청은 1분을 기다리지 않게(대표 2026-11-20): 할 일이 없으면 이 차례가 끝나기 전(시작 50초까지) 5초마다 요청만 묻는다.
 # 같은 PC 안에서 오가는 짧은 확인이고, 요청이 없으면 앱은 아무것도 저장하지 않는다. 다음 차례와 겹치지 않게 50초에서 멈춘다
-while [ -z "$want" ] && [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ -z "$(jq -r '.modeTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ "$SECONDS" -lt 50 ]; do
+while [ -z "$want" ] && [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ -z "$(jq -r '.modeTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ -z "$(jq -r '.rollbackTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ "$SECONDS" -lt 50 ]; do
   sleep 5
   res=$(post '{"poll":true}') || res=""
 done
@@ -341,7 +368,15 @@ if [ "$mode_to" = direct ] || [ "$mode_to" = tunnel ]; then
   return 0
 fi
 
-if [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" = true ]; then
+rb_to=$(jq -r '.rollbackTo // empty' <<<"${res:-null}" 2>/dev/null | grep -E '^[0-9a-f]{7}$')
+# 이전 버전으로 되돌리기(대표 2026-12-02): 앱 설정 › 서버에서 대표가 고른 보관 버전으로 바꿔 끼운다(만들기 없음, 1분 안)
+if [ -n "$rb_to" ]; then
+  echo "$(TZ=Asia/Seoul date '+%F %R') 앱 설정에서 되돌리기 요청: $rb_to" >> "$HOME/update.log"
+  for i in $(seq 1 180); do pgrep -f 'minipc/update\.sh' >/dev/null || break; sleep 10; done
+  if bash "$DEPLOY/minipc/rollback.sh" "$rb_to" button >> "$HOME/update.log" 2>&1; then ok=true; else ok=false; fi
+  msg=$(tail -n 1 "$HOME/update.log")
+  result=$(jq -nc --argjson ok $ok --arg m "$msg" --arg to "$rb_to" '{rollbackResult:{ok:$ok,message:$m,to:$to}}')
+elif [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" = true ]; then
   # 대표가 '지금 새 버전 올리기'를 눌렀다
   echo "$(TZ=Asia/Seoul date '+%F %R') 앱 설정에서 새 버전 올리기 요청" >> "$HOME/update.log"
   # 예약 자동 올리기(예전 고정 21:30 포함)가 돌고 있으면 끝날 때까지 기다린 뒤 한 번 더 확인한다(새 버전이 없으면 '이미 최신')
@@ -371,7 +406,14 @@ if [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" = true ]; then
 elif [ -n "$want" ]; then
   # 예약 자동 올리기(새 버전이 없으면 update.sh 가 '이미 최신'만 남긴다)
   echo "$today" > "$STATE/auto_day"
-  bash "$DEPLOY/minipc/update.sh" >> "$HOME/update.log" 2>&1
+  # 되돌린 버전은 건너뛴다(대표 2026-12-02): GitHub 맨 끝이 아직 그 버전이면 쉬고, 그 뒤로 고친 새 버전이 나오면 올린다
+  skip=$(head -c 40 "$STATE/skip" 2>/dev/null); tip=""
+  [ -n "$skip" ] && tip=$(timeout 20 sudo -u "$OWNER" git -C "$REPO" ls-remote origin "refs/heads/$(g rev-parse --abbrev-ref HEAD)" 2>/dev/null | cut -f1)
+  if [ -n "$skip" ] && [ "$tip" = "$skip" ]; then
+    echo "$(TZ=Asia/Seoul date '+%F %R') 예약 자동 올리기 쉼: 되돌린 버전(${skip:0:7}) 뒤로 새 버전이 아직 없음" >> "$HOME/update.log"
+  else
+    bash "$DEPLOY/minipc/update.sh" >> "$HOME/update.log" 2>&1
+  fi
   result='{}'
 else
   return 0

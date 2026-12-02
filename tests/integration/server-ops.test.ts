@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { notification } from "@/db/schema";
-import { agentReport, progressPct, requestModeChange, requestUpdate, serverHealth, serverOpsView, setAutoUpdate } from "@/modules/platform/server-ops";
+import { agentReport, progressPct, requestModeChange, requestRollback, requestUpdate, serverHealth, serverOpsView, setAutoUpdate } from "@/modules/platform/server-ops";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -224,5 +224,59 @@ describe("서버 상태·지금 새 버전 올리기", () => {
     expect(v.status?.mode).toBe("tunnel");
     const notes = (await db.select().from(notification).where(eq(notification.userId, ids.owner))).map((n) => n.title);
     expect(notes.some((n) => n.includes("터널(으)로 바꿨습니다"))).toBe(true);
+  });
+
+  it("이전 버전 되돌리기(대표 2026-12-02): 대표만·비밀번호 확인·보관 버전만, 미니 PC 가 받아 가고 결과·이력·알림을 남긴다", async () => {
+    const owner = { id: ids.owner, roles: ["owner" as const] };
+    const kept = [
+      { sha: "bbb2222", label: "26.12.01-3", at: "2026-12-01 14:20", newer: false, dbChanges: 1, caution: [] },
+      { sha: "aaa1111", label: "26.11.30-1", at: "2026-11-30 10:00", newer: false, dbChanges: 2, caution: ["0086_line_category8"] },
+      { sha: "zz", label: "x", at: "", newer: false, dbChanges: 0, caution: [] },
+    ];
+    const base = { host: "abs-server", mode: "direct", version: "ccc3333", versionLabel: "26.12.02-5", latest: "ccc3333", behind: 0, kept };
+    await agentReport(db, { status: base }, t(0));
+    let v = await serverOpsView(db, t(0).getTime());
+    expect(v.rollback.kept.map((k) => k.sha)).toEqual(["bbb2222", "aaa1111"]); // 틀린 번호는 버림
+    await expect(requestRollback(db, { id: ids.manager, roles: ["plant_manager"] }, { to: "bbb2222", password: ids.password }, t(0))).rejects.toThrow(/대표/);
+    await expect(requestRollback(db, owner, { to: "bbb2222", password: "wrong" }, t(0))).rejects.toThrow(/비밀번호/);
+    await expect(requestRollback(db, owner, { to: "ddd4444", password: ids.password }, t(0))).rejects.toThrow(/보관된 버전/);
+    await expect(requestRollback(db, owner, { to: "aaa1111", password: ids.password }, t(0))).rejects.toThrow(/주의/);
+    await requestRollback(db, owner, { to: "bbb2222", password: ids.password, reason: "견적 저장 안 됨" }, t(0));
+    await expect(requestRollback(db, owner, { to: "bbb2222", password: ids.password }, t(0))).rejects.toThrow(/되돌리는 중/);
+    await expect(requestUpdate(db, owner, t(0))).rejects.toThrow();
+    expect((await serverOpsView(db, t(0).getTime())).rollback.pending).toBe(true);
+    // 짧은 확인에서도 바로 받아 가고, 한 번만
+    expect(((await agentReport(db, { poll: true }, t(0.1))) as { rollbackTo?: string }).rollbackTo).toBe("bbb2222");
+    expect(((await agentReport(db, { poll: true }, t(0.2))) as { rollbackTo?: string }).rollbackTo).toBeUndefined();
+    expect((await serverOpsView(db, t(0.5).getTime())).rollback.running).toBe(true);
+    await agentReport(
+      db,
+      {
+        rollbackResult: { ok: true, to: "bbb2222", message: "2026-12-02 10:01 되돌림 ccc3333 → bbb2222 앱에서" },
+        events: [{ at: "2026-12-02 10:01", how: "rollback", ok: true, from: "ccc3333", to: "bbb2222", message: "", changes: [{ pr: 180, title: "버그 있는 변경" }] }],
+      },
+      t(1),
+    );
+    v = await serverOpsView(db, t(1).getTime());
+    expect(v.rollback).toMatchObject({ pending: false, running: false, result: { ok: true, to: "bbb2222" } });
+    expect(v.status).toMatchObject({ version: "bbb2222", versionLabel: "26.12.01-3" });
+    expect(v.history[0]).toMatchObject({ how: "rollback", ok: true, to: "bbb2222" });
+    // 되돌린 버전을 건너뛰는 중(GitHub 맨 끝이 아직 그 버전)
+    await agentReport(db, { status: { ...base, version: "bbb2222", latest: "ccc3333", behind: 1, skip: "ccc3333deadbeef", kept: [] } }, t(2));
+    expect((await serverOpsView(db, t(2).getTime())).rollback.skipping).toBe(true);
+    await agentReport(db, { status: { ...base, version: "bbb2222", latest: "eee5555", behind: 2, skip: "ccc3333deadbeef", kept: [] } }, t(3));
+    expect((await serverOpsView(db, t(3).getTime())).rollback.skipping).toBe(false);
+    const notes = (await db.select().from(notification).where(eq(notification.userId, ids.owner))).map((n) => n.title);
+    expect(notes.some((n) => n.includes("이전 버전 26.12.01-3으로 되돌렸습니다"))).toBe(true);
+  });
+
+  it("새 버전이 열리지 않아 저절로 되돌리면 대표에게 알린다(같은 일은 한 번)", async () => {
+    const ev = { at: "2026-11-19 21:41", how: "auto-rollback", ok: true, from: "ccc3333", to: "bbb2222", fromLabel: "26.11.19-2", toLabel: "26.11.19-1", message: "", changes: [] };
+    await agentReport(db, { events: [{ at: "2026-11-19 21:40", how: "nightly", ok: false, from: "", to: "", message: "새 버전 ccc3333 을 올렸지만 앱이 열리지 않음: 직전 버전(bbb2222)으로 저절로 되돌림", changes: [] }, ev] }, t(700));
+    await agentReport(db, { events: [ev] }, t(701));
+    const notes = (await db.select().from(notification).where(eq(notification.userId, ids.owner))).map((n) => n.title);
+    expect(notes.filter((n) => n.includes("저절로 되돌렸습니다"))).toHaveLength(1);
+    expect(notes.some((n) => n.includes("예약 자동 새 버전 올리기 실패"))).toBe(false);
+    expect((await serverOpsView(db, t(701).getTime())).history.map((e) => e.how)).toEqual(["auto-rollback", "nightly"]);
   });
 });
