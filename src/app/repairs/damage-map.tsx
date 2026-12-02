@@ -3,12 +3,16 @@ import { TV_STATES } from "@/modules/dashboard/tv-rules";
 import type { roDamage } from "@/db/schema";
 import { cellsLabel, isView } from "@/modules/repair/body-map";
 import { damageSeverity, METHOD_COLORS, METHODS, partName } from "@/modules/repair/rules";
-import type { MapFill, MapPin } from "./car-map";
+import { type MapFill, type MapPin, PinIcon } from "./car-map";
 
 type Damage = typeof roDamage.$inferSelect;
 
 export const viewOf = (d: Damage) => (d.view && isView(d.view) ? d.view : null);
 export const methodColor = (m: string) => METHOD_COLORS[m as keyof typeof METHOD_COLORS] ?? "#8a949b";
+/** 도장하는 방법(판금+도장·도장만·교환+도장)에서만 도장 범위(한판·부분)가 뜻이 있다 */
+export const paintsBody = (m: string) => m === "partial" || m === "paint" || m === "replace";
+/** 부분 도장 줄인가(판 단가의 절반, 대표 2026-12-01). 그림에서는 마름모 기호로 한판과 가른다 */
+export const isPartPaint = (d: Pick<Damage, "method" | "paintScope">) => paintsBody(d.method) && d.paintScope === "part";
 /** 진단 줄 → 그림 칠(수리 방법 색, 정도가 셀수록 진하게) */
 export const damageFills = (list: Damage[], faint = false): MapFill[] =>
   list.map((d) => ({ part: d.part, view: viewOf(d), cells: d.cells, color: faint ? "#8a949b" : methodColor(d.method), strength: faint ? 0.3 : 0.3 + damageSeverity(d) * 0.15 }));
@@ -18,7 +22,8 @@ export const damagePins = (list: Damage[]): MapPin[] =>
     const view = viewOf(d);
     if (!view) return [];
     const cell = d.cells.length ? d.cells[Math.floor(d.cells.length / 2)] : 4;
-    return [{ key: d.id, part: d.part, view, cell, color: methodColor(d.method), text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${cellsLabel(view, d.cells)} · ${METHODS[d.method as keyof typeof METHODS] ?? d.method}` }];
+    const part = isPartPaint(d);
+    return [{ key: d.id, part: d.part, view, cell, color: methodColor(d.method), shape: part ? "diamond" : "circle", text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${cellsLabel(view, d.cells)} · ${METHODS[d.method as keyof typeof METHODS] ?? d.method}${part ? " · 부분 도장" : ""}` }];
   });
 
 export function MethodLegend() {
@@ -30,6 +35,10 @@ export function MethodLegend() {
           {METHODS[m]}
         </span>
       ))}
+      <span className="inline-flex items-center gap-1">
+        · <PinIcon shape="diamond" color="var(--muted)" size={11} />
+        마름모는 부분 도장(판 단가 절반), 동그라미는 한판 도장
+      </span>
       <span>· 칸이 진할수록 손상 정도가 심함(경·중·심)</span>
     </p>
   );

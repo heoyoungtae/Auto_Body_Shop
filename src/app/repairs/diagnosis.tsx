@@ -9,7 +9,7 @@ import { Badge, Card } from "../_ui";
 import { PhotoStrip } from "../photo-strip";
 import { confirmDiagnosisAction, damageAction, removeDamagePhotoAction, uploadDamagePhotoAction } from "./actions";
 import { CarMap } from "./car-map";
-import { damageFills, damagePins, MethodLegend, methodColor, viewOf } from "./damage-map";
+import { damageFills, damagePins, MethodLegend, methodColor, paintsBody, viewOf } from "./damage-map";
 import { MethodHint } from "./method-hint";
 import { PartPicker } from "./part-picker";
 
@@ -25,7 +25,7 @@ function DamageFields({ d, options, others, extra, car }: { d?: Damage; options:
         <NumberField help="dmg.size" name="sizeCm" unit="cm" min={0} max={500} defaultValue={d?.sizeCm ?? null} />
         <NumberField help="dmg.depth" name="depthMm" unit="mm" min={0} max={200} defaultValue={d?.depthMm ?? null} />
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
         <SelectField help="dmg.paintLayer" name="paintLayer" required defaultValue={d?.paintLayer ?? "none"} options={opts(PAINT_LAYERS)} />
         <CheckGroup
           help="dmg.flags"
@@ -36,18 +36,6 @@ function DamageFields({ d, options, others, extra, car }: { d?: Damage; options:
             { value: "structural", label: "보강재·프레임 의심, 간격 틀어짐" },
           ]}
           defaultChecked={[...(d?.crease ? ["crease"] : []), ...(d?.broken ? ["broken"] : []), ...(d?.structural ? ["structural"] : [])]}
-        />
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <SelectField
-          help="dmg.paintScope"
-          name="paintScope"
-          required
-          defaultValue={d?.paintScope ?? "full"}
-          options={[
-            { value: "full", label: "한판(판 전체) 도장" },
-            { value: "part", label: "부분도색(판 단가의 절반)" },
-          ]}
         />
         <CheckGroup
           help="dmg.extra"
@@ -60,8 +48,19 @@ function DamageFields({ d, options, others, extra, car }: { d?: Damage; options:
         />
       </div>
       <MethodHint options={options} />
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
         <SelectField help="dmg.method" name="method" defaultValue={d && d.method !== d.suggested ? d.method : ""} placeholder="기준표 제안대로" options={opts(METHODS)} />
+        {/* 도장 범위는 수리 방법 바로 옆(대표 2026-12-02 "부분 도장은 없네?"): 판금+도장·도장만·교환+도장에 쓴다 */}
+        <SelectField
+          help="dmg.paintScope"
+          name="paintScope"
+          required
+          defaultValue={d?.paintScope ?? "full"}
+          options={[
+            { value: "full", label: "한판 도장(판 전체)" },
+            { value: "part", label: "부분 도장(판 단가의 절반)" },
+          ]}
+        />
         <TextField help="dmg.methodReason" name="methodReason" defaultValue={d?.methodReason ?? ""} />
         <SelectField
           help="dmg.calibrate"
@@ -93,8 +92,8 @@ function Summary({ d }: { d: Damage }) {
       <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-2 py-0.5 text-xs font-medium">
         <span className="size-2.5 rounded-full" style={{ background: methodColor(d.method) }} />
         {METHODS[d.method as keyof typeof METHODS]}
+        {paintsBody(d.method) && <span className="text-[var(--muted)]">· {d.paintScope === "part" ? "부분 도장" : "한판"}</span>}
       </span>
-      {d.paintScope === "part" && <Badge>부분도색</Badge>}
       {d.innerPanel && <Badge>안쪽(내판) 포함</Badge>}
       {d.withDetach && <Badge>탈부착·재조립</Badge>}
       {d.method !== d.suggested && <Badge tone="warn">제안과 다름</Badge>}
