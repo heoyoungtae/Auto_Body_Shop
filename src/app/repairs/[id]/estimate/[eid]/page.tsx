@@ -15,7 +15,7 @@ import { SheetFile } from "../../../../money/bank/sheet-file";
 import { listDamage, listDamagePhotos } from "@/modules/repair/service";
 import { EstimateMap } from "../../../estimate-map";
 import { carOf } from "@/modules/repair/body-map";
-import { ESTIMATE_KIND, ESTIMATE_STATUS_LABEL, estimateIssues, LINE_CATEGORIES, PART_CODES, totals } from "@/modules/repair/estimate-rules";
+import { ESTIMATE_KIND, ESTIMATE_STATUS_LABEL, estimateIssues, LINE_CATEGORIES, PART_CODES, PARTNER_CHANNELS, totals } from "@/modules/repair/estimate-rules";
 import { fmtMinutes, gradeWon, laborWon, lineNameOf, PAINT_GRADES, usesGradeCoef, type PaintGrade } from "@/modules/repair/labor";
 import { laborCatalog } from "@/modules/repair/labor-store";
 import { LaborPick, type PickItem } from "../../../labor-pick";
@@ -32,7 +32,7 @@ import { requireUser } from "../../../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../../../_ui";
 import { estimateAction } from "../../../actions";
 import { SignaturePad } from "../../../signature-pad";
-import { approvalMethodLabel } from "@/modules/repair/estimate-approval";
+import { approvalMethodLabel, partnerApproveOn } from "@/modules/repair/estimate-approval";
 import { approvalGroups } from "@/modules/repair/estimate-rules";
 import { seoulDate } from "@/modules/platform/time";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
@@ -47,7 +47,7 @@ function groupOptions(lines: Est["lines"]) {
 }
 
 /** 고객 승인(STD-03 5절): 링크 보내기·매장 서명·보험사 회신, 받은 뒤에는 기록 */
-function Approval({ e, roId, canWrite, today, zones }: { e: Est; roId: string; canWrite: boolean; today: string; zones: ApprovalZone[] }) {
+function Approval({ e, roId, canWrite, today, zones, partner }: { e: Est; roId: string; canWrite: boolean; today: string; zones: ApprovalZone[]; partner: boolean }) {
   const answered = e.status === "accepted" || e.status === "partial" || e.status === "declined";
   if (answered) {
     const ok = totals(e.lines, true);
@@ -80,6 +80,28 @@ function Approval({ e, roId, canWrite, today, zones }: { e: Est; roId: string; c
   if (expired) return <p className="text-sm text-[var(--danger)]">유효기간({e.validUntil})이 지나 승인을 받을 수 없습니다. 고객이 원하면 수리 건에서 새 차수로 다시 견적합니다.</p>;
   if (!canWrite) return <p className="text-sm text-[var(--muted)]">상담원이 고객 승인을 받습니다.</p>;
   const opts = groupOptions(e.lines);
+  // 간소화 '업체 고객 담당자 승인 기록'(대표 2026-12-03): 업체 담당자는 우리 앱에 서명하지 않고 그쪽 앱·전화·카톡으로 승인한다
+  if (partner)
+    return (
+      <div className="space-y-3 text-sm">
+        <p className="text-[var(--muted)]">
+          업체 담당자가 그쪽 앱·전화·카톡으로 승인하면 받은 곳을 골라 기록합니다. 여러 대는{" "}
+          <Link href="/portal-orders#partner-approve" className="text-[var(--accent)] hover:underline">
+            업체 주문 앱
+          </Link>
+          에서 한 번에 기록합니다.
+        </p>
+        <AssistForm id={`est-partner-${e.id}`} action={estimateAction} className="space-y-3">
+          <Hidden roId={roId} id={e.id} intent="partner" />
+          <ApprovalMap zones={zones} car={carOf(e.vehicle)} />
+          <AmountChecklist help="approve.groups" name="groups" totalLabel="승인한 작업(부가세 별도)" options={opts} />
+          <RadioRow help="approve.channel" name="channel" required options={Object.entries(PARTNER_CHANNELS).map(([value, label]) => ({ value, label }))} />
+          <TextField help="approve.partnerName" name="approverName" required defaultValue={e.customer.name} from="고객 기록" />
+          <TextField help="approve.partnerNote" name="partnerNote" />
+          <SubmitButton>담당자 승인 기록</SubmitButton>
+        </AssistForm>
+      </div>
+    );
   return (
     <div className="space-y-3 text-sm">
       <p className="text-[var(--muted)]">전화로만 받은 승인은 인정하지 않습니다. 링크나 서명으로 받습니다.</p>
@@ -629,7 +651,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
           {e.issuedOn && e.status !== "void" && (
             <div id="approval">
               <Card title="고객 승인" help={{ kind: "panel", id: "est.approval" }}>
-                <Approval e={e} roId={roId} canWrite={canWrite} today={today} zones={approvalZones(approvalGroups(e.lines), damages)} />
+                <Approval e={e} roId={roId} canWrite={canWrite} today={today} zones={approvalZones(approvalGroups(e.lines), damages)} partner={e.customer.kind === "business" && (await partnerApproveOn(db))} />
               </Card>
             </div>
           )}

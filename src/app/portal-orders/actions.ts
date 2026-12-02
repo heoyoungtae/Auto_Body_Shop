@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { importTechbayOrders, linkPortalOrder, PortalError, listStatusOf, markPortalStep, receptionSyncText, syncTechbayReception, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings } from "@/modules/partner/service";
+import { recordPartnerApprovals } from "@/modules/repair/estimate-approval";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -83,6 +84,27 @@ export async function portalStepAction(form: FormData) {
       await markPortalStep(db, user, str(form, "orderId"), str(form, "step"), str(form, "note"));
       msg = "그쪽 앱에 등록했다고 적었습니다";
     }
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
+}
+
+/** 업체 담당자 승인 여러 대 한 번에(간소화 simple.partner_approve, 대표 2026-12-03) */
+export async function partnerApproveAction(form: FormData) {
+  const user = await requireUser();
+  const back = `${backOf(form, "/portal-orders")}#partner-approve`;
+  let msg = "";
+  try {
+    const r = await recordPartnerApprovals(await getDb(), user, form.getAll("est").map(String), { name: str(form, "approverName"), channel: str(form, "channel"), note: str(form, "partnerNote") });
+    const won = r.done.reduce((a, d) => a + d.total, 0);
+    msg = [
+      r.done.length ? `${r.done.length}대 승인을 기록했습니다(${r.done.map((d) => d.docNo).join(", ")}, 승인 금액 ${won.toLocaleString("ko-KR")}원)${r.done.some((d) => d.workOrder) ? ". 작업 지시서를 바로 만들었습니다" : ""}` : "",
+      r.failed.length ? `기록하지 못한 견적: ${r.failed.map((f) => `${f.docNo}(${f.why})`).join(", ")}` : "",
+    ]
+      .filter(Boolean)
+      .join(" / ");
+    if (!r.done.length) throw new PortalError(msg);
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }

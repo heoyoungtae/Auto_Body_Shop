@@ -217,8 +217,13 @@ export function estimateIssues(lines: { category: string; name: string; partCode
 }
 
 // ── 고객 승인(STD-03 5절). 화면과 서버가 함께 쓴다
-/** 승인 받은 방법. 전화로만 받은 승인은 인정하지 않는다(기록이 남는 방법만) */
-export const APPROVAL_METHOD = { link: "문자 링크(고객 휴대폰)", store: "매장에서 고객 서명", insurer: "보험사 회신(손해사정)" } as const;
+/** 승인 받은 방법. 전화로만 받은 승인은 인정하지 않는다(기록이 남는 방법만).
+ *  partner: 간소화 '업체 고객 담당자 승인 기록'(대표 2026-12-03)을 켰을 때 업체 고객만. 받은 곳·담당자·기록한 직원을 남긴다 */
+export const APPROVAL_METHOD = { link: "문자 링크(고객 휴대폰)", store: "매장에서 고객 서명", insurer: "보험사 회신(손해사정)", partner: "업체 담당자 승인" } as const;
+/** 업체 담당자 승인을 받은 곳(대표 2026-12-03: 테크베이 앱이나 전화·카톡) */
+export const PARTNER_CHANNELS = { app: "그쪽 앱(테크베이 등)", phone: "전화", kakao: "카톡·문자" } as const;
+export type PartnerChannel = keyof typeof PARTNER_CHANNELS;
+export const isPartnerChannel = (s: string): s is PartnerChannel => s in PARTNER_CHANNELS;
 export type ApprovalMethod = keyof typeof APPROVAL_METHOD;
 export const isApprovalMethod = (s: string): s is ApprovalMethod => s in APPROVAL_METHOD;
 

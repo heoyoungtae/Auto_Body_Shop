@@ -597,8 +597,9 @@ export async function removeDamage(db: Db, actor: { id: string; roles: Role[] },
 export const listDamage = (db: Db, roId: string) => db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
 
 /** 공장장 확인 → 견적 대기. 빠진 것이 있으면 막는다 */
-export async function confirmDiagnosis(db: Db, actor: { id: string; roles: Role[] }, roId: string, note: string, now = new Date()) {
-  if (!actor.roles.some((x) => CONFIRM_ROLES.includes(x))) throw new RepairError("진단 확인은 공장장(또는 대표)이 합니다");
+export async function confirmDiagnosis(db: Db, actor: { id: string; roles: Role[] }, roId: string, note: string, now = new Date(), auto?: "techbay") {
+  // auto: 간소화 '테크베이 주문 한 번에 견적'(대표 2026-12-03). 업체 주문은 작업 항목이 정해져 있어 확인을 앱이 대신하고, 누가 눌렀는지·자동이었음을 남긴다
+  if (!auto && !actor.roles.some((x) => CONFIRM_ROLES.includes(x))) throw new RepairError("진단 확인은 공장장(또는 대표)이 합니다");
   const r = await roRow(db, roId);
   mustDiagnose(r);
   const lines = await listDamage(db, roId);
@@ -607,7 +608,7 @@ export async function confirmDiagnosis(db: Db, actor: { id: string; roles: Role[
   for (const g of await techbayGapsOf(db, roId)) issues.push({ field: "lines", msg: `테크베이 요청 ${g.no}번(${g.text})이 진단에 없습니다. 진단 위 '확인 필요' 칸에서 넣거나 기타 요구로 닫으세요` });
   if (issues.length) throw new RepairError(issues.map((i) => i.msg).join(" / "));
   await db.update(repairOrder).set({ status: "estimating", diagConfirmedBy: actor.id, diagConfirmedAt: now, diagNote: clean(note), updatedAt: now }).where(eq(repairOrder.id, roId));
-  await writeAudit(db, { actorId: actor.id, action: "repair.diagnosis_confirm", entityType: "repair_order", entityId: r.docNo, after: { lines: lines.map((l) => `${partLabel(l.part)}:${l.method}`) } });
+  await writeAudit(db, { actorId: actor.id, action: auto ? "repair.diagnosis_auto" : "repair.diagnosis_confirm", entityType: "repair_order", entityId: r.docNo, after: { lines: lines.map((l) => `${partLabel(l.part)}:${l.method}`), ...(auto ? { auto } : {}) } });
   await notifyRole(db, "advisor", `견적 작성: ${r.docNo} 진단 확인됨`, `est-${r.docNo}`, `/repairs/${roId}`);
 }
 
