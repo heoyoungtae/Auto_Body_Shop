@@ -14,6 +14,7 @@ import { SubmitButton } from "../_submit";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../_ui";
 import { importAction, partnerApproveAction, techbayAction } from "./actions";
 import { PortalSteps } from "./portal-steps";
+import { WaitingCount } from "./waiting-count";
 
 type Q = { customer?: string; load?: string; src?: string; parts?: string; error?: string; notice?: string };
 
@@ -93,14 +94,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     <SelectField help="portal.customer" name="customer" required defaultValue={custId} options={techbayCusts.map((c) => ({ value: c.id, label: c.name }))} />
                   </div>
                   <button className={buttonClass()}>{req ? "상품화 접수 읽어 오기" : "입고완료 주문 읽어 오기"}</button>
-                  {waiting && (
-                    <span className="text-sm">
-                      {waiting.fresh ? <Badge tone="warn">읽어 올 수 있는 {waiting.fresh}건</Badge> : <Badge tone="neutral">새로 읽어 올 것 없음</Badge>}
-                      <span className="ml-2 text-xs text-[var(--muted)]">
-                        테크베이 {req ? "상품화접수" : "입고완료"} {waiting.total}건 중 이미 불러온 {waiting.total - waiting.fresh}건
-                      </span>
-                    </span>
-                  )}
+                  {waiting && <WaitingCount src={src} initial={waiting} label={req ? "상품화접수" : "입고완료"} />}
                 </form>
                 {loaded && !loaded.connected && <p className="text-sm text-[var(--danger)]">테크베이 연결이 끝났습니다. 인증번호로 다시 로그인하세요.</p>}
                 {loaded?.connected &&

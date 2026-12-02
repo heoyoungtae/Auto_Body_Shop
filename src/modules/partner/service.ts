@@ -199,7 +199,16 @@ export async function techbayWaitingCount(db: Db, actor: Actor, listStatus: Tech
     const ids = await (await techbayClient(db, actor.id, f)).listIds(listStatus);
     if (!ids) return null;
     const done = await importedIds(db);
-    return { total: ids.length, fresh: ids.filter((h) => !done.has(h)).length };
+    // 이미 불러왔지만 아직 입고 시작(수리 건) 전인 것: 따로 센다
+    const mine = ids.filter((h) => done.has(h));
+    let notStarted = 0;
+    if (mine.length) {
+      const rows = await db.select({ c: portalOrder.consultationId }).from(portalOrder).where(and(eq(portalOrder.platform, "techbay"), inArray(portalOrder.extId, mine)));
+      const cids = rows.map((r) => r.c).filter((c): c is string => !!c);
+      const started = cids.length ? new Set((await db.select({ c: repairOrder.consultationId }).from(repairOrder).where(inArray(repairOrder.consultationId, cids))).map((r) => r.c)) : new Set();
+      notStarted = cids.filter((c) => !started.has(c)).length;
+    }
+    return { total: ids.length, fresh: ids.length - mine.length, notStarted };
   } catch {
     return null;
   }
