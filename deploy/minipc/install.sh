@@ -90,7 +90,7 @@ fi
 
 say "6/8 앱 만들기·실행(처음에는 10~20분 걸림, 화면이 멈춘 것처럼 보여도 기다리세요)"
 sudo docker compose build app
-sudo docker compose up -d --remove-orphans db app jobs
+sudo docker compose up -d --remove-orphans db app jobs clamav
 grep -q '^TUNNEL_TOKEN=.\+' .env && sudo docker compose up -d tunnel
 for i in $(seq 1 60); do
   code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/login || true)

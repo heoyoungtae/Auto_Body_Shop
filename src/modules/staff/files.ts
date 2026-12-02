@@ -10,6 +10,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
+import { scanUpload } from "@/modules/platform/virus-scan";
 import { makeSafe } from "@/modules/platform/file-safety";
 import { DOC_TYPES, MAX_DOC_BYTES, readStored, removeStored, sniffDoc, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
@@ -65,7 +66,9 @@ export async function addStaffFile(db: Db, actor: Actor, userId: string, input: 
   if (!u) throw new StaffFileError("직원을 찾을 수 없습니다");
   const title = input.title.trim() || (input.kind === "license" && input.licenseName?.trim()) || STAFF_FILE_KINDS[input.kind];
   // 암호화한 내용은 .bin 으로 둔다(파일 보기 경로로는 열 수 없고 /api/staff-files 로만 연다)
-  const path = await storeFile(`hr/${userId}`, encryptBytes(makeSafe(input.bytes, DOC_TYPES[mime])), "bin");
+  const clean = makeSafe(input.bytes, DOC_TYPES[mime]);
+  await scanUpload(clean, `hr/${userId}`);
+  const path = await storeFile(`hr/${userId}`, encryptBytes(clean), "bin");
   const self = actor.id === userId && !roster(actor);
   const [row] = await db
     .insert(staffFile)

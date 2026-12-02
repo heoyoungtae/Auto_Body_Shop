@@ -7,6 +7,8 @@ import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
 import { blockIpAction, requestModeAction, requestUpdateAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction } from "./actions";
 import { RULES, securityView } from "@/modules/platform/security";
+import { loadSweep } from "@/modules/platform/virus-sweep";
+import { clamHost, clamVersion, lastDown } from "@/modules/platform/virus-scan";
 import { certDays } from "@/modules/platform/server-ops";
 import { UpdateWatch } from "./_watch";
 import { AutoRefresh } from "./_refresh";
@@ -55,6 +57,8 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   const v = await serverOpsView(db);
   const errToday = owner ? await errorCountToday(db) : 0;
   const sec = await securityView(db);
+  const vs = owner ? await loadSweep(db) : null;
+  const av = owner && clamHost() ? await clamVersion() : null;
   const cd = certDays(v.status);
   const st = v.status;
   const tr = v.traffic;
@@ -360,6 +364,33 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                     ))}
                   </ul>
                 </details>
+              )}
+            </div>
+          </Card>
+      )}
+      {owner && vs && (
+          <Card id="virus" title="바이러스 검사" help={{ kind: "panel", id: "server.virus" }}>
+            <div className="space-y-2 text-sm">
+              <p>
+                백신{" "}
+                {!clamHost() ? <Badge>이 서버는 안 씀</Badge> : av ? <Badge tone="ok">정상</Badge> : <Badge tone="warn">멈춤 — 파일은 받고 밤에 다시 검사</Badge>}
+                {av && <span className="ml-2 text-xs text-[var(--muted)]">정의 {av.split("/").slice(1).join(" · ")}</span>}
+              </p>
+              <p className="text-xs text-[var(--muted)]">
+                올릴 때 검사하고, 매일 새벽 3시에 그날 들어온 파일을, 일요일 밤에는 보관 파일 전체를 새 정의로 다시 검사합니다.
+                {vs.last && ` 마지막 밤 검사 ${fmtTime(vs.last.at)} · ${vs.last.scanned}개`}
+                {vs.lastFullAt && ` · 마지막 전체 검사 ${fmtTime(vs.lastFullAt)}`}
+                {vs.full && " · 전체 검사 이어서 하는 중"}
+                {lastDown && ` · 최근 백신 응답 없음 ${fmtTime(lastDown.toISOString())}`}
+              </p>
+              {(vs.found ?? []).length > 0 && (
+                <ul className="divide-y divide-[var(--line)] rounded-md border border-[var(--line)]">
+                  {(vs.found ?? []).slice(0, 10).map((f) => (
+                    <li key={f.path + f.at} className="px-3 py-2">
+                      <b>{f.name}</b> <span className="text-[var(--muted)]">{f.how} · {fmtTime(f.at)} · {f.path}(격리함)</span>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
           </Card>

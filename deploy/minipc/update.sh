@@ -48,7 +48,7 @@ if [ "${DIRECT:-}" = 1 ] && ! g diff --quiet "$cur" "$new" -- deploy/Caddyfile.d
     log "Caddy 새 설정이 맞지 않아 이전 설정을 그대로 씀(Claude 에게 알려 주세요)"
   fi
 fi
-docker compose up -d --remove-orphans db app jobs
+docker compose up -d --remove-orphans db app jobs clamav
 if [ "${DIRECT:-}" = 1 ]; then docker compose up -d caddy; elif grep -q '^TUNNEL_TOKEN=.\+' .env; then docker compose up -d tunnel; fi
 # jobs.sh 는 시작할 때 한 번 읽히므로 다시 띄운다
 docker compose restart jobs >/dev/null
