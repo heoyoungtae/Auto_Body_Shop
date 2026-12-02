@@ -32,6 +32,16 @@ export const PORTAL_STEPS = {
 export type PortalStep = keyof typeof PORTAL_STEPS;
 export const isPortalStep = (s: string): s is PortalStep => s in PORTAL_STEPS;
 
+/** 그쪽 앱과 진행 상태를 주고받는 방식. 지금은 'manual'(사람이 그쪽 앱에서 직접 바꾸고 '등록함')뿐이고,
+ *  나중에 자동 연동(관제시스템 등)이 들어오면 synced·sending·stopped를 쓴다 */
+export const PORTAL_SYNC = {
+  manual: "자동 반영 안 함",
+  synced: "자동 반영됨",
+  sending: "보내는 중",
+  stopped: "자동 반영 멈춤",
+} as const;
+export type PortalSync = keyof typeof PORTAL_SYNC;
+
 const RO_ORDER = ["intake", "checked", "estimating", "working", "inspecting", "ready", "delivered"];
 /** 수리 건 상태로 이미 지난 진행 단계(그쪽 앱에 등록해야 할 것) */
 export function reachedSteps(roStatus: string | null): PortalStep[] {

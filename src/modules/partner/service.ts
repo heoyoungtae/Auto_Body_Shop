@@ -12,7 +12,7 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { createConsultation, moveVehicle } from "@/modules/customer/service";
 import { normalizePlate } from "@/modules/customer/rules";
-import { isPortalStep, PORTAL_STEPS, PORTALS, reachedSteps, type PortalStep } from "@/modules/money/credit-rules";
+import { isPortalStep, PORTAL_STEPS, PORTALS, reachedSteps, type PortalStep, type PortalSync } from "@/modules/money/credit-rules";
 import { writeAudit } from "@/modules/platform/audit";
 import { actorBranch } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
@@ -240,6 +240,15 @@ export async function portalOrderView(db: Db, by: { consultationId?: string; ord
     todo: reached.filter((s) => !posted.some((p) => p.step === s)),
   };
 }
+
+/** 수리 건·상담 카드 머리에 보일 그쪽 앱과의 연결 상태 */
+export async function portalLinkStatus(db: Db, platform: string) {
+  const sync = "manual" as PortalSync;
+  if (platform !== "techbay") return { orders: null as null | { connected: boolean; at: string; shop: string }, sync };
+  const st = await techbayStatus(db);
+  return { orders: { connected: st.connected, at: st.at, shop: st.shop }, sync };
+}
+export type PortalLink = Awaited<ReturnType<typeof portalLinkStatus>>;
 
 /** 주문 앱 목록(최근): 불러온·이은 주문과 남은 등록 */
 export async function portalOrders(db: Db, limit = 100) {

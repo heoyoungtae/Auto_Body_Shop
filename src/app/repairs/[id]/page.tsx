@@ -78,8 +78,8 @@ import {
   type PoStatus,
 } from "@/modules/purchase/rules";
 import { CP_STATUS } from "@/modules/cs/rules";
-import { portalOrderView } from "@/modules/partner/service";
-import { PortalSteps } from "../../portal-orders/portal-steps";
+import { portalLinkStatus, portalOrderView } from "@/modules/partner/service";
+import { PortalLinkLine, PortalSteps } from "../../portal-orders/portal-steps";
 
 const opts = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
 const WARNING_LIGHTS = [
@@ -131,6 +131,7 @@ export default async function RepairDetail({
   const [policy, subExtras, prog] = await Promise.all([loadPolicy(db, seoulDate()), loadSubParts(db), wos.length ? roProgress(db, id, r.damages.map((d) => d.id)) : null]);
   // 업체 주문 앱(테크베이 등)으로 들어온 주문: 그쪽 앱에 등록할 진행 상태
   const portal = await portalOrderView(db, { consultationId: r.consultationId });
+  const portalLink = portal ? await portalLinkStatus(db, portal.o.platform) : null;
   // 테크베이 판금·도장 요청 중 진단에 빠진 줄(대표 질문 2026-12-01 "요구 3건인데 진단 1건")
   const tbGaps = portal && r.status !== "intake" ? await techbayGapsOf(db, r.id) : [];
   const canWrite = can(user, "repair.write");
@@ -700,6 +701,7 @@ export default async function RepairDetail({
                       </span>
                       {portal.todo.length > 0 ? <Badge tone="warn">그쪽 앱에 등록할 것 {portal.todo.length}단계</Badge> : <Badge tone="ok">등록할 것 없음</Badge>}
                     </p>
+                    {portalLink && <PortalLinkLine link={portalLink} />}
                     {portal.o.checked && (() => {
                       const ls = (portal.o.checked.lines ?? []) as { skip?: boolean; items?: unknown[] }[];
                       const dmg = ls.filter((l) => !l.skip && l.items?.length).length;
