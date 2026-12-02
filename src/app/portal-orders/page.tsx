@@ -3,7 +3,7 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
-import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus } from "@/modules/partner/service";
+import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus, techbayWaitingCount } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { AssistForm } from "../_assist";
 import { CheckGroup, RadioRow, SelectField, TextField } from "../_input";
@@ -41,6 +41,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
       loadError = userMessage(e);
     }
   }
+  // 들어올 때마다 그쪽 탭의 건수를 새로 읽는다(번호만, 읽어 온 목록을 보고 있을 때는 그 목록이 곧 건수라 생략)
+  const waiting = st.connected && custId && !loaded ? await techbayWaitingCount(db, user, src) : null;
   let parts: Awaited<ReturnType<typeof techbayPartScan>> | null = null;
   // 임시(대표 2026-12-02): 상품화 앱 입고완료 건 부품 요청 확인. 대표만, 2단계(결과보고 동기화)에서 주문 카드에 저절로 보이면 지운다
   const partsCheck = user.roles.includes("owner");
@@ -91,6 +93,14 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     <SelectField help="portal.customer" name="customer" required defaultValue={custId} options={techbayCusts.map((c) => ({ value: c.id, label: c.name }))} />
                   </div>
                   <button className={buttonClass()}>{req ? "상품화 접수 읽어 오기" : "입고완료 주문 읽어 오기"}</button>
+                  {waiting && (
+                    <span className="text-sm">
+                      {waiting.fresh ? <Badge tone="warn">읽어 올 수 있는 {waiting.fresh}건</Badge> : <Badge tone="neutral">새로 읽어 올 것 없음</Badge>}
+                      <span className="ml-2 text-xs text-[var(--muted)]">
+                        테크베이 {req ? "상품화접수" : "입고완료"} {waiting.total}건 중 이미 불러온 {waiting.total - waiting.fresh}건
+                      </span>
+                    </span>
+                  )}
                 </form>
                 {loaded && !loaded.connected && <p className="text-sm text-[var(--danger)]">테크베이 연결이 끝났습니다. 인증번호로 다시 로그인하세요.</p>}
                 {loaded?.connected &&

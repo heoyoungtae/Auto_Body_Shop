@@ -12,7 +12,7 @@ import { myTodos } from "@/modules/dashboard/todo";
 import { billView, cancelBill, createBill, creditAccounts, creditCheck, creditLedger, recordBillPayment, setBillInvoice } from "@/modules/money/credit";
 import { billDueDate, creditWarnings, monthlyInvoiceDeadline, reachedSteps } from "@/modules/money/credit-rules";
 import { customerReceivables } from "@/modules/money/receipts";
-import { importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus } from "@/modules/partner/service";
+import { techbayWaitingCount, importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus } from "@/modules/partner/service";
 import { deliver } from "@/modules/repair/inspect";
 import { DELIVERY_NOTICES } from "@/modules/repair/inspect-rules";
 import { approvedRepair, PNG } from "./flow";
@@ -274,7 +274,9 @@ describe("업체 주문 앱(테크베이)", () => {
     // 현행 목록(입고완료)에는 없고, 상품화접수 목록에만 보인다
     expect((await techbayOrders(db, advisor(), f)).rows).toEqual([]);
     expect((await techbayOrders(db, advisor(), f, "requested")).rows.map((r) => r.hashId)).toEqual(["rq1"]);
+    expect(await techbayWaitingCount(db, advisor(), "requested", f)).toEqual({ total: 1, fresh: 1 });
     const [made] = await importTechbayOrders(db, advisor(), cid, ["rq1"], f, now, "requested");
+    expect(await techbayWaitingCount(db, advisor(), "requested", f)).toEqual({ total: 1, fresh: 0 });
     let v = (await portalOrderView(db, { consultationId: made.consultId }))!;
     expect(v.autoIntake).toBe(true);
     // 입고 전에는 보낼 것 없음

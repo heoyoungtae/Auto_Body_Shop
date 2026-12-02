@@ -192,6 +192,19 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
   return made;
 }
 
+/** 화면에 들어올 때: 그쪽 탭에 있는 건수와 그 가운데 아직 안 불러온 건수(대표 요청 2026-12-03). 읽지 못하면 null */
+export async function techbayWaitingCount(db: Db, actor: Actor, listStatus: TechbayListStatus, f?: typeof fetch) {
+  must(actor);
+  try {
+    const ids = await (await techbayClient(db, actor.id, f)).listIds(listStatus);
+    if (!ids) return null;
+    const done = await importedIds(db);
+    return { total: ids.length, fresh: ids.filter((h) => !done.has(h)).length };
+  } catch {
+    return null;
+  }
+}
+
 /** 대표 요청(2026-12-02): 상품화 앱 입고완료 건에 부품 요청이 있는지 읽어 보기(쓰지 않음) */
 export async function techbayPartScan(db: Db, actor: Actor, f?: typeof fetch, tab: "reception_completed" | "completed" = "reception_completed") {
   must(actor);
