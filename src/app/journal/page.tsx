@@ -62,24 +62,36 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       {q.notice && <Notice>{q.notice}</Notice>}
 
       <Card title="날짜·직원" help={{ kind: "panel", id: "journal.day" }}>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* 날짜 넘기기·제목·조회 칸을 한 줄에(대표 지시 2026-12-02 "한 줄로"). 좁으면 다음 줄로 넘어간다 */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
           <Link href={url(addDays(date, -1))} className={`no-print ${buttonClass("secondary")}`}>◀ 앞날</Link>
           <b className="text-lg">
-            {j.user.name} · {date} ({dayLabel(date, today)})
+            {/* 직원 고르기 칸이 있으면 이름은 그 칸에 보이므로 화면에서는 날짜만(인쇄에는 이름도) */}
+            <span className={team && users.length > 1 ? "hidden print:inline" : undefined}>{j.user.name} · </span>
+            {dayLabel(date, today)}
           </b>
           {date < today && <Link href={url(addDays(date, 1))} className={`no-print ${buttonClass("secondary")}`}>다음날 ▶</Link>}
           {date !== today && <Link href={url(today)} className={`no-print ${buttonClass("secondary")}`}>오늘</Link>}
-          {date === today && <Badge tone="warn">오늘 · 지금까지 기록</Badge>}
+          {date === today && <Badge tone="warn">지금까지 기록</Badge>}
+          <form method="get" className="no-print contents">
+            {/* 칸을 상자로 한 번 감싸야 양식 칸 줄 흐름 규칙(globals.css :has(> .fld))이 한 줄 흐름을 깨지 않는다 */}
+            <div>
+              <DateField help="journal.date" name="d" defaultValue={date} quick={[]} plain />
+            </div>
+            {team && users.length > 1 ? (
+              // 직원 칸과 '일지 보기' 단추는 함께 줄을 넘는다(단추만 홀로 다음 줄로 가지 않게)
+              <div className="items-center">
+                <SelectField help="journal.user" name="u" defaultValue={target} options={users.map((u) => ({ value: u.id, label: u.id === user.id ? `${u.name}(나)` : u.name }))} />
+                <Button type="submit" variant="secondary">일지 보기</Button>
+              </div>
+            ) : (
+              <>
+                <input type="hidden" name="u" value={target} />
+                <Button type="submit" variant="secondary">일지 보기</Button>
+              </>
+            )}
+          </form>
         </div>
-        <form method="get" className="no-print mt-3 flex flex-wrap items-end gap-2">
-          <DateField help="journal.date" name="d" defaultValue={date} quick={["today"]} />
-          {team && users.length > 1 ? (
-            <SelectField help="journal.user" name="u" defaultValue={target} options={users.map((u) => ({ value: u.id, label: u.id === user.id ? `${u.name}(나)` : u.name }))} />
-          ) : (
-            <input type="hidden" name="u" value={target} />
-          )}
-          <Button type="submit" variant="secondary">일지 보기</Button>
-        </form>
       </Card>
 
       <Card title="하루 요약" help={{ kind: "panel", id: "journal.summary" }}>

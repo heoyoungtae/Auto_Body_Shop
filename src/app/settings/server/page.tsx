@@ -4,7 +4,7 @@ import { HOW_LABEL, serverOpsView, SILENT_MIN, STAGES, type Change } from "@/mod
 import { requireUser } from "../../_lib/session";
 import { NumberField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
-import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../_ui";
+import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
 import { blockIpAction, requestModeAction, requestUpdateAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction } from "./actions";
 import { RULES, securityView } from "@/modules/platform/security";
 import { certDays } from "@/modules/platform/server-ops";
@@ -152,11 +152,11 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
       >
         서버
       </PageTitle>
-      <div className="mb-4 space-y-2">
+      <div className="space-y-2 empty:hidden">
         <ErrorBox message={error} />
         {notice && <Notice>{notice}</Notice>}
       </div>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
+      <Panels min="30rem">
         <Card title="새 버전" help={{ kind: "panel", id: "server.update" }}>
           <div className="space-y-3 text-sm">
             {st ? (
@@ -290,10 +290,8 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
             </>
           ) : null}
         </Card>
-      </div>
       {owner && (
-        <div className="mt-4" id="security">
-          <Card title="보안(공격 막기)" help={{ kind: "panel", id: "server.security" }}>
+          <Card id="security" title="보안(공격 막기)" help={{ kind: "panel", id: "server.security" }}>
             <div className="space-y-3 text-sm">
               <p>
                 지금 막고 있는 주소 <b>{sec.blocks.length}</b>개 · 오늘 새로 막음 <b>{sec.todayBlocks}</b>번 · 외국 접속 막기{" "}
@@ -365,11 +363,9 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
               )}
             </div>
           </Card>
-        </div>
       )}
       {owner && st && (
-        <div className="mt-4" id="mode">
-          <Card title="접속 방식" help={{ kind: "panel", id: "server.mode" }}>
+          <Card id="mode" title="접속 방식" help={{ kind: "panel", id: "server.mode" }}>
             <AutoRefresh active={v.mode.pending || v.mode.running} />
             {(() => {
               const other = direct ? "tunnel" : "direct";
@@ -435,10 +431,38 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
               );
             })()}
           </Card>
-        </div>
       )}
-      <div className="mt-4">
-        <Card title="24시간 흐름" help={{ kind: "panel", id: "server.trend" }}>
+        <Card title="업데이트 이력" help={{ kind: "panel", id: "server.history" }}>
+          {v.history.length ? (
+            <ul className="divide-y divide-[var(--line)]">
+              {v.history.map((e, i) => (
+                <li key={`${e.at}-${i}`} className="py-2">
+                  <details>
+                    <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
+                      <span className="font-mono text-xs text-[var(--muted)]">{e.at}</span>
+                      {e.ok ? <Badge tone="ok">올림</Badge> : <Badge tone="danger">실패</Badge>}
+                      <span className="text-xs text-[var(--muted)]">{HOW_LABEL[e.how] ?? e.how}</span>
+                      {e.ok ? (
+                        <span>
+                          <span className="font-mono text-xs">
+                            {e.fromLabel || e.from || "?"} → {e.toLabel || e.to}
+                          </span>
+                          {e.changes.length > 0 && <span className="ml-2 text-xs">변경 {e.changes.length}개</span>}
+                        </span>
+                      ) : (
+                        <span className="text-xs">{e.message}</span>
+                      )}
+                    </summary>
+                    <div className="mt-2 pl-1">{e.ok ? <Changes list={e.changes} /> : <p className="text-xs text-[var(--muted)]">이전 버전이 그대로 돌고 있습니다. 계속 실패하면 Claude에게 이 화면을 보여 주세요.</p>}</div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-[var(--muted)]">아직 이력이 없습니다. 서버가 다음 상태 알림 때 그동안의 업데이트 기록을 보내 줍니다.</p>
+          )}
+        </Card>
+        <Card title="24시간 흐름" wide help={{ kind: "panel", id: "server.trend" }}>
           {v.series.length ? (
             <>
               <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -485,39 +509,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
             <p className="text-sm text-[var(--muted)]">아직 모인 기록이 없습니다. 서버가 1분마다 알려 오는 값을 5분 칸으로 모아 24시간까지 보여 줍니다.</p>
           )}
         </Card>
-      </div>
-      <div className="mt-4">
-        <Card title="업데이트 이력" help={{ kind: "panel", id: "server.history" }}>
-          {v.history.length ? (
-            <ul className="divide-y divide-[var(--line)]">
-              {v.history.map((e, i) => (
-                <li key={`${e.at}-${i}`} className="py-2">
-                  <details>
-                    <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
-                      <span className="font-mono text-xs text-[var(--muted)]">{e.at}</span>
-                      {e.ok ? <Badge tone="ok">올림</Badge> : <Badge tone="danger">실패</Badge>}
-                      <span className="text-xs text-[var(--muted)]">{HOW_LABEL[e.how] ?? e.how}</span>
-                      {e.ok ? (
-                        <span>
-                          <span className="font-mono text-xs">
-                            {e.fromLabel || e.from || "?"} → {e.toLabel || e.to}
-                          </span>
-                          {e.changes.length > 0 && <span className="ml-2 text-xs">변경 {e.changes.length}개</span>}
-                        </span>
-                      ) : (
-                        <span className="text-xs">{e.message}</span>
-                      )}
-                    </summary>
-                    <div className="mt-2 pl-1">{e.ok ? <Changes list={e.changes} /> : <p className="text-xs text-[var(--muted)]">이전 버전이 그대로 돌고 있습니다. 계속 실패하면 Claude에게 이 화면을 보여 주세요.</p>}</div>
-                  </details>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-[var(--muted)]">아직 이력이 없습니다. 서버가 다음 상태 알림 때 그동안의 업데이트 기록을 보내 줍니다.</p>
-          )}
-        </Card>
-      </div>
+      </Panels>
     </>
   );
 }

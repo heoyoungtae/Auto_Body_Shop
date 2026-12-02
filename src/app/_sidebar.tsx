@@ -117,8 +117,15 @@ export function Sidebar({ roles, unread, hidden = [] }: { roles: Role[]; unread:
   useEffect(() => {
     const t = setTimeout(() => {
       const el = navRef.current?.querySelector<HTMLElement>("[data-menu] [aria-current=page]");
-      // 위에 붙은 찾기 칸·★자주 쓰는 메뉴에 가리지 않게 가운데로
-      el?.scrollIntoView({ block: "center" });
+      if (!el) return;
+      // 위에 붙은 찾기 칸·★자주 쓰는 메뉴에 가리지 않게 가운데로. scrollIntoView 는 화면 본문까지 같이 내려
+      // 탭을 누를 때마다 본문이 몇십 px 씩 내려간 채로 열렸다(2026-12-02 대표 질문) → 메뉴 상자만 움직인다
+      let box: HTMLElement | null = el.parentElement;
+      while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      if (!box || box === document.scrollingElement || box === document.body) return;
+      const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+      if (r.top >= b.top + 48 && r.bottom <= b.bottom - 8) return; // 이미 보이면 그대로
+      box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
     }, 50);
     return () => clearTimeout(t);
   }, [current, here]);

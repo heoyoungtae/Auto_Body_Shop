@@ -366,7 +366,7 @@ const parse = (s: string) => {
 };
 
 /** 날짜 칸: 빠른 선택 단추, 요일·며칠 뒤 표시 */
-export function DateField({ help, name, label, required, from, defaultValue, min, quick = ["today", "tomorrow", "week", "nextMonth"] }: Common & { defaultValue?: string; min?: string; quick?: ("today" | "tomorrow" | "week" | "nextMonth")[] }) {
+export function DateField({ help, name, label, required, from, defaultValue, min, quick = ["today", "tomorrow", "week", "nextMonth"], plain }: Common & { defaultValue?: string; min?: string; quick?: ("today" | "tomorrow" | "week" | "nextMonth")[]; /** 요일 줄 없이 칸만(제목에 이미 날짜·요일이 있는 한 줄 조회용) */ plain?: boolean }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const ref = useRef<HTMLInputElement>(null);
@@ -390,7 +390,7 @@ export function DateField({ help, name, label, required, from, defaultValue, min
       }
     : null;
   return (
-    <Shell fit id={id} helpKey={help} label={label} required={required} error={v.error} from={from} aside={val && today ? <p className="mt-0.5 text-xs text-[var(--muted)]">{dayLabel(val, today)}</p> : null}>
+    <Shell fit id={id} helpKey={help} label={label} required={required} error={v.error} from={from} aside={val && today && !plain ? <p className="mt-0.5 text-xs text-[var(--muted)]">{dayLabel(val, today)}</p> : null}>
       <input
         ref={ref}
         id={id}
