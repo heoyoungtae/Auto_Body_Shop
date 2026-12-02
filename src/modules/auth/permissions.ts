@@ -49,6 +49,13 @@ export const PERMS = {
     std: "STD-02",
     roles: ["plant_manager", "owner"],
   },
+  "repair.erase_test": {
+    area: "수리",
+    label: "시험 입력 수리 건 지우기",
+    std: "STD-Q 8절",
+    roles: ["owner"],
+    note: "돈·명세서·입고·외주가 붙지 않은 건만. 지운 목록은 감사 로그에 남습니다",
+  },
   "estimate.write": {
     area: "수리",
     label: "견적 쓰기·고객 승인 받기",

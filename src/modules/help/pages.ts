@@ -3588,6 +3588,21 @@ export const PAGE_HELP = {
     who: "대표·품질 담당",
     steps: ["기록 보관함에서 기록 옆 '이력'을 누르면 열립니다.", "바뀐 칸은 '전 → 후'로 보입니다."],
   },
+  "repairs.erase": {
+    title: "시험 입력 지우기",
+    purpose: "운영 전에 시험 삼아 넣은 수리 건을 상담·견적·사진·서명까지 한꺼번에 지웁니다. 고객·차량과 회계 기록은 그대로 둡니다.",
+    who: "대표",
+    steps: [
+      "수리 건 화면 위쪽 '시험 입력 지우기'를 누릅니다(대표에게만 보입니다).",
+      "'지울 것' 목록을 확인합니다. 연결만 끊는 기록과 그대로 두는 기록도 함께 보입니다.",
+      "확인 칸에 수리 건 번호(예: RO-2611-0001)를 그대로 적고 지우기를 누릅니다.",
+    ],
+    tips: [
+      "입금 전표·정비명세서·보낸 발주서·재고 사용·외주·보험 청구·고객 불만이 붙은 건은 지울 수 없습니다. 그 기록을 먼저 취소하세요.",
+      "지우면 되돌릴 수 없습니다. 지운 목록과 까닭은 감사 로그에 남습니다.",
+      "수리 건 번호는 다시 쓰지 않습니다(다음 건은 다음 번호).",
+    ],
+  },
   "records.purge": {
     title: "보존·파기",
     purpose: "양식별 보존 기간(부록 A)이 지난 기록을 대장마다 세어 보이고, 지울 수 있는 기록은 대표 승인을 받아 지웁니다(STD-Q 8절).",
@@ -3786,6 +3801,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/work": "work",
   "/repairs/[id]/inspect": "repairs.inspect",
   "/repairs/[id]/delivery": "repairs.delivery",
+  "/repairs/[id]/erase": "repairs.erase",
   "/repairs/[id]/claim": "repairs.claim",
   "/claims": "claims",
   "/staff": "staff",

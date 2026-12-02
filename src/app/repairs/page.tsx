@@ -12,7 +12,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { dayLabel } from "../_format";
 import { SubmitButton } from "../_submit";
 import { requireUser } from "../_lib/session";
-import { Badge, buttonClass, Card, Empty, ErrorBox, PageTitle, fmtTime } from "../_ui";
+import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle, fmtTime } from "../_ui";
 import { HelpButton } from "../_help-drawer";
 import { startRepairAction } from "./actions";
 import { ListBar, ListPager } from "../_list-bar";
@@ -57,6 +57,7 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
         입고·진단
       </PageTitle>
       <ErrorBox message={q.error} />
+      {q.notice && <Notice>{q.notice}</Notice>}
       {/* 입고 예정이 없으면 한 줄 안내만 두고 목록이 화면 폭을 다 쓴다(대표 결정 2026-11-23 PC 화면 개선) */}
       {!arrivals.length && (
         <p className="mt-2 mb-3 flex flex-wrap items-center gap-1 text-sm text-[var(--muted)]">

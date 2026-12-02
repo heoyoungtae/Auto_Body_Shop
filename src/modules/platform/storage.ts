@@ -81,3 +81,10 @@ export const storedHeaders = (rel: string, cache: string): Record<string, string
   "x-content-type-options": "nosniff",
   ...(showsInline(rel) ? {} : { "content-disposition": `attachment; filename="${rel.split("/").pop()}"` }),
 });
+
+/** 보관 폴더 안의 한 폴더를 통째로 지운다(예: ro/ro-2611-0001). 맨 위 폴더(ro·estimate 등)는 지우지 않는다 */
+export async function removeStoredDir(rel: string) {
+  const clean = normalize(rel).replace(/^([/\\])+/, "").replace(/[/\\]+$/, "");
+  if (clean.split(sep).length < 2) throw new UserError("잘못된 폴더 경로입니다");
+  await rm(resolveStored(clean), { recursive: true, force: true });
+}

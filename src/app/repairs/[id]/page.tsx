@@ -396,6 +396,11 @@ export default async function RepairDetail({
             >
               업무지시
             </Link>
+            {can(user, "repair.erase_test") && r.status !== "delivered" && (
+              <Link href={`/repairs/${r.id}/erase`} className="text-sm text-[var(--muted)]" title="시험 삼아 넣은 수리 건을 상담·견적·사진까지 지웁니다(대표만)">
+                시험 입력 지우기
+              </Link>
+            )}
             <Badge tone={r.status === "intake" ? "warn" : "accent"}>
               {RO_STATUS_LABEL[r.status]}
             </Badge>
