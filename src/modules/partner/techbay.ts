@@ -148,6 +148,19 @@ export function findPartRequests(det: unknown, stmt: unknown) {
   return { requests, keys: [...new Set(keys)], waiting: [...new Set(waiting)], spots: [...new Set(spots)].slice(0, 8) };
 }
 
+/** 임시 확인용: 긴 글(사진 주소 등)은 자르고, 긴 배열은 앞 10개만 남긴 JSON */
+export function compactJson(v: unknown, max: number) {
+  const cut = (x: unknown, depth: number): unknown => {
+    if (typeof x === "string") return x.length > 60 ? `${x.slice(0, 57)}…` : x;
+    if (!x || typeof x !== "object" || depth > 6) return x;
+    if (Array.isArray(x)) return [...x.slice(0, 10).map((y) => cut(y, depth + 1)), ...(x.length > 10 ? [`…외 ${x.length - 10}개`] : [])];
+    return Object.fromEntries(Object.entries(x as Record<string, unknown>).map(([k, y]) => [k, cut(y, depth + 1)]));
+  };
+  if (v === undefined || v === null) return "";
+  const s = JSON.stringify(cut(v, 0), null, 1);
+  return s.length > max ? `${s.slice(0, max)}…(잘림)` : s;
+}
+
 export type TechbayDeps = {
   fetch?: typeof fetch;
   url: string;
@@ -279,10 +292,10 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** 입고완료 건마다 부품 요청·부품대기가 있는지(읽기만). 로그인 없으면 connected false */
-  async function partScan() {
+  async function partScan(tab: "reception_completed" | "completed" = "reception_completed", limit = 50) {
     const list: Record<string, unknown>[] = [];
-    for (let page = 1; page <= 10; page++) {
-      const r = await authed(`/reconditioning_orders/?status=reception_completed&page=${page}`);
+    for (let page = 1; page <= 10 && list.length < limit; page++) {
+      const r = await authed(`/reconditioning_orders/?status=${tab}&page=${page}`);
       if (!r) return { connected: false, rows: [] };
       const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
       const rows = Array.isArray(d) ? d : (d?.results ?? []);
@@ -291,20 +304,23 @@ export function createTechbay(deps: TechbayDeps) {
       list.push(...fresh);
       if (rows.length < 20 && !(!Array.isArray(d) && d?.next)) break;
     }
-    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; spots: string[]; statementRead: boolean }[] = [];
-    for (const o of list) {
+    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; spots: string[]; statementRead: boolean; statementError: string; options: string; result: string }[] = [];
+    for (const o of list.slice(0, limit)) {
       const hashId = String(o.hash_id);
       const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
       if (!d) return { connected: false, rows: [] };
       let stmt: unknown = null;
       let statementRead = true;
+      let statementError = "";
       try {
         stmt = (await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/maintenance_statement/`))?.data ?? null;
-      } catch {
+      } catch (e) {
         statementRead = false;
+        statementError = e instanceof Error ? e.message.slice(0, 160) : "읽지 못함";
       }
-      const ord = toOrder(hashId, o, (d.data ?? {}) as Record<string, unknown>);
-      out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, ...findPartRequests({ list: o, detail: d.data }, stmt) });
+      const det = (d.data ?? {}) as Record<string, unknown>;
+      const ord = toOrder(hashId, o, det);
+      out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, statementError, options: compactJson(det.return_location_options, 1500), result: compactJson(det.result, 4000), ...findPartRequests({ list: o, detail: d.data }, stmt) });
     }
     return { connected: true, rows: out };
   }

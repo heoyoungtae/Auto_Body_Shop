@@ -42,7 +42,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   const partsCheck = user.roles.includes("owner");
   if (q.parts && st.connected && partsCheck) {
     try {
-      parts = await techbayPartScan(db, user);
+      parts = await techbayPartScan(db, user, undefined, q.parts === "done" ? "completed" : "reception_completed");
     } catch (e) {
       loadError = userMessage(e);
     }
@@ -114,12 +114,12 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
 
           {!req && st.connected && partsCheck && (
             <details open={!!q.parts} className="rounded-md border border-dashed border-[var(--line)] text-sm">
-              <summary className="cursor-pointer px-3 py-2 text-xs text-[var(--muted)]">임시 확인(대표만, 확인 끝나면 지움): 입고완료 건 부품 요청·반납 위치</summary>
+              <summary className="cursor-pointer px-3 py-2 text-xs text-[var(--muted)]">임시 확인(대표만, 확인 끝나면 지움): 상품화 앱 부품 요청·반납 위치·결과</summary>
               <div className="space-y-2 border-t border-[var(--line)] p-3">
                 <form method="get" className="flex flex-wrap items-center gap-2">
                   {custId && <input type="hidden" name="customer" value={custId} />}
-                  <input type="hidden" name="parts" value="1" />
-                  <button className={buttonClass("secondary")}>읽어 보기</button>
+                  <button name="parts" value="1" className={buttonClass("secondary")}>입고완료 건 읽어 보기</button>
+                  <button name="parts" value="done" className={buttonClass("secondary")}>상품화완료 건 읽어 보기(최근 5건)</button>
                   <span className="text-xs text-[var(--muted)]">상품화 앱의 입고완료 건을 하나씩 읽기만 합니다(바꾸지 않음)</span>
                 </form>
                 {parts && !parts.connected && <p className="text-[var(--danger)]">테크베이 연결이 끝났습니다. 인증번호로 다시 로그인하세요.</p>}
@@ -138,11 +138,24 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                           {r.waiting.length > 0 && <p className="text-xs text-[var(--muted)]">부품대기: {r.waiting.join(", ")}</p>}
                           {r.keys.length > 0 && <p className="text-xs text-[var(--muted)]">찾은 곳: {r.keys.join(", ")}</p>}
                           <p className="text-xs text-[var(--muted)]">반납 위치: {r.spots.length ? r.spots.join(", ") : "찾지 못함"}</p>
+                          {r.statementError && <p className="text-xs text-[var(--muted)]">결과보고서 주소 실패 이유: {r.statementError}</p>}
+                          {r.options && (
+                            <details className="text-xs">
+                              <summary className="cursor-pointer text-[var(--accent)]">고를 수 있는 반납 구역</summary>
+                              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--panel-2,transparent)] p-2">{r.options}</pre>
+                            </details>
+                          )}
+                          {r.result && (
+                            <details className="text-xs">
+                              <summary className="cursor-pointer text-[var(--accent)]">결과(주문 상세 result) 원문</summary>
+                              <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--panel-2,transparent)] p-2">{r.result}</pre>
+                            </details>
+                          )}
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <Empty>상품화 앱에 입고완료 건이 없습니다.</Empty>
+                    <Empty>{q.parts === "done" ? "상품화완료" : "입고완료"} 건이 없습니다.</Empty>
                   ))}
               </div>
             </details>

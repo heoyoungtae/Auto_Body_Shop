@@ -12,3 +12,13 @@ describe("상품화 앱 부품 요청 찾기", () => {
     expect(findPartRequests({ part_requests: [], memo: "" }, null)).toEqual({ requests: 0, keys: [], waiting: [], spots: [] });
   });
 });
+
+describe("임시 확인 원문 줄이기", async () => {
+  const { compactJson } = await import("@/modules/partner/techbay");
+  it("긴 주소는 자르고 긴 목록은 10개만", () => {
+    const out = compactJson({ url: "x".repeat(100), list: Array.from({ length: 12 }, (_, i) => i) }, 5000);
+    expect(out).toContain("…외 2개");
+    expect(out).not.toContain("x".repeat(60));
+    expect(compactJson(null, 10)).toBe("");
+  });
+});
