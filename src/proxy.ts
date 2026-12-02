@@ -2,11 +2,22 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { blockReason, clientIp, getSecState } from "@/modules/platform/security-state";
 import { isHomepageHost, routeFor } from "@/modules/site/rules";
+import { CSP, cspHeaderName } from "@/modules/platform/csp";
+
+/** 화면(HTML)에 화면 보호 정책을 붙인다. 파일·API 응답(/api/)은 빼서 PDF 보기 등에 영향이 없게 한다 */
+function withCsp(res: NextResponse, path: string) {
+  if (!path.startsWith("/api/")) res.headers.set(cspHeaderName(), CSP);
+  return res;
+}
 
 const PAGE = (title: string, body: string) =>
   `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${title}</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif"><main style="max-width:26rem;padding:1.5rem;text-align:center;line-height:1.6"><h1 style="font-size:1.2rem">${title}</h1><p>${body}</p></main></body></html>`;
 
 export function proxy(req: NextRequest) {
+  return withCsp(route(req), req.nextUrl.pathname);
+}
+
+function route(req: NextRequest): NextResponse {
   // 홈페이지 주소(jmotors.co.kr)는 손님 화면만 연다. 직원 화면 주소로 오면 앱 주소로 보낸다(대표 결정 2026-11-21 A안)
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
   const onHomepage = isHomepageHost(host);

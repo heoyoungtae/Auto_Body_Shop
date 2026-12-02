@@ -1,0 +1,20 @@
+# 보안 업데이트 알림(대표 2026-12-02 '홈페이지 보안' H3): 앱 부품(npm)·GitHub 검사 도구를 매주 월요일 확인해
+# 새 판이 있으면 PR 을 연다. 작은 판 올림은 한 PR 로 묶는다. 검사(CI)가 통과하면 병합한다.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    open-pull-requests-limit: 3
+    groups:
+      minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
