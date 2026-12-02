@@ -6,8 +6,8 @@ import { consultFlags, getConsultation, pendingConsent, revealPhone } from "@/mo
 import { formatPhone } from "@/modules/messaging/service";
 import { eq } from "drizzle-orm";
 import { customer } from "@/db/schema";
-import { portalOrderView } from "@/modules/partner/service";
-import { PortalSteps } from "../../portal-orders/portal-steps";
+import { portalLinkStatus, portalOrderView } from "@/modules/partner/service";
+import { PortalLinkLine, PortalSteps } from "../../portal-orders/portal-steps";
 import { portalStepAction } from "../../portal-orders/actions";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, TextAreaField, TextField } from "../../_input";
@@ -56,6 +56,7 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
   const pending = c.consent.required ? null : await pendingConsent(db, c.customer.id);
   // 업체 주문 앱: 이어진 주문(테크베이에서 불러온 것 포함) 또는 주문번호 잇기
   const portal = await portalOrderView(db, { consultationId: id });
+  const portalLink = portal ? await portalLinkStatus(db, portal.o.platform) : null;
   const [bizCu] = await db.select({ kind: customer.kind, portal: customer.portal, portalUrl: customer.portalUrl }).from(customer).where(eq(customer.id, c.customer.id));
   const today = seoulDate();
   const canWrite = can(user, "consult.write");
@@ -154,6 +155,7 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
                     {portal.platformLabel} 주문 <b>{portal.o.extNo ?? portal.o.extId}</b>
                     {portal.o.requestedAt && ` · 요청 ${portal.o.requestedAt.slice(0, 10)}`}
                   </p>
+                  {portalLink && <PortalLinkLine link={portalLink} />}
                   {portal.ro ? (
                     <PortalSteps v={portal} back={`/consults/${id}`} />
                   ) : (
