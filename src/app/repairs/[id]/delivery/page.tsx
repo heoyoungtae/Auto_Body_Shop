@@ -137,6 +137,17 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
             </Card>
           )}
           {ready && desk && !st && oneStep && (
+            <Card title="정비명세서 먼저 뽑기" help={{ kind: "panel", id: "dl.issueFirst" }}>
+              <AssistForm id={`dlf-${id}`} action={deliveryAction} className="space-y-3">
+                <input type="hidden" name="roId" value={id} />
+                <input type="hidden" name="intent" value="issue" />
+                <input type="hidden" name="then" value="print" />
+                <NumberField help="dl.mileageOut" name="mileageOut" unit="km" min={r.mileage ?? 0} defaultValue={r.mileage} from={r.mileage != null ? "입고 점검" : undefined} required />
+                <SubmitButton variant="secondary">정비명세서 먼저 발급·인쇄</SubmitButton>
+              </AssistForm>
+            </Card>
+          )}
+          {ready && desk && !st && oneStep && (
             <Card title="2. 정비명세서 발급·설명·수납·인수" help={{ kind: "panel", id: "dl.oneStep" }}>
               <AssistForm id={`dlx-${id}`} action={deliveryAction} className="space-y-4">
                 <input type="hidden" name="roId" value={id} />

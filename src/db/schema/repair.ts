@@ -355,6 +355,8 @@ export const repairStatement = pgTable(
     creditDueOn: text("credit_due_on"),
     /** 묶인 거래처 청구서(ar_bill) */
     billId: uuid("bill_id"),
+    /** 거래명세서 '정비 및 수리 작업내용'을 손으로 고친 글(줄마다 한 항목). 비우면 업체 주문 작업 요청 줄을 쓴다 */
+    tradeWork: text("trade_work"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("repair_statement_no_uq").on(t.docNo), index("repair_statement_ro_idx").on(t.repairOrderId)],

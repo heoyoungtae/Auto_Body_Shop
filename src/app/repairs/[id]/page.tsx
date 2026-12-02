@@ -8,6 +8,7 @@ import {
   type VehicleOption,
 } from "@/modules/customer/generations";
 import { getRepair, techbayGapsOf } from "@/modules/repair/service";
+import { statementOf } from "@/modules/repair/inspect";
 import { itemLabel, REQ_METHOD_LABEL } from "@/modules/partner/techbay-items";
 import { ZONE_KIND_LABEL } from "@/modules/repair/damage-text";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
@@ -115,6 +116,8 @@ export default async function RepairDetail({
   const user = await requireUser();
   const db = await getDb();
   const r = await getRepair(db, id);
+  // 출고 대기·출고한 건: 정비명세서 인쇄 단추(대표 2026-12-02 "출고대기에서 내역서를 출력할 수 있어야")
+  const stmt = r.status === "ready" || r.status === "delivered" ? await statementOf(db, id) : null;
   const [estimates, allEstimates, wos, claim, cps, pos, oss, used] = await Promise.all([
     listEstimates(db, id),
     listAllEstimates(db, id),
@@ -758,6 +761,17 @@ export default async function RepairDetail({
                     >
                       {r.status === "ready" ? "출고하기" : "출고 기록"}
                     </Link>
+                  )}
+                  {stmt ? (
+                    <Link href={`/repairs/${r.id}/statement`} target="_blank" className={buttonClass("secondary")}>
+                      정비명세서 인쇄
+                    </Link>
+                  ) : (
+                    r.status === "ready" && (
+                      <Link href={`/repairs/${r.id}/delivery`} className={buttonClass("secondary")}>
+                        정비명세서 발급·인쇄
+                      </Link>
+                    )
                   )}
                   {can(user, "money.view") && (
                     <Link

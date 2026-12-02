@@ -26,6 +26,8 @@ export type TechbayOrder = {
   plateNo: string;
   make: string;
   model: string;
+  /** 테크베이가 보여 주는 차종 글 그대로(예: "아우디 Q5 (FY) (17년~24년)"). 거래명세서 차종 칸에 쓴다 */
+  carName?: string;
   year: number | null;
   fuel: string;
   mileage: number;
@@ -175,6 +177,7 @@ export function createTechbay(deps: TechbayDeps) {
         plateNo: String(car.car_number ?? "").replace(/\s/g, ""),
         make: cm.make,
         model: cm.model,
+        carName: String(car.model_part_name ?? "").trim(),
         year: Number(car.year) || null,
         fuel: FUEL[String(car.fuel ?? "").toLowerCase()] ?? "",
         mileage: Number(car.mileage) || 0,

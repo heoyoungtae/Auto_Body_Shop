@@ -449,6 +449,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "techbay.check": "테크베이 작업 내용 확인함",
   "techbay.word_remove": "테크베이 기억한 말 지움",
   "portal.import": "테크베이 주문 불러옴",
+  "trade.head": "거래명세서 머리 칸 적음",
+  "trade.work": "거래명세서 작업내용 고침",
   "portal.link": "업체 앱 주문번호 이음",
   "portal.step": "업체 앱에 진행 상태 등록함",
   "payment.reverse": "수납 취소 전표",

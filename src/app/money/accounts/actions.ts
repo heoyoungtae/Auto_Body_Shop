@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { linkCreated } from "@/modules/bank/service";
 import { cancelBill, createBill, recordBillPayment, setBillInvoice } from "@/modules/money/credit";
+import { saveTradeHead, saveTradeWork } from "@/modules/money/trade-statement";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -60,4 +61,38 @@ export async function billAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(to, msg));
+}
+
+/** 거래명세서 화면으로 돌아갈 주소(고른 차·청구서 그대로). 다른 곳으로는 보내지 않는다 */
+function tradeBack(form: FormData, customerId: string) {
+  const b = str(form, "back");
+  return b.startsWith(`/money/accounts/${customerId}/trade`) && !b.includes("//") ? b.replace(/[?&](error|notice)=[^&]*/g, "") : `/money/accounts/${customerId}/trade`;
+}
+
+/** 거래명세서 머리 칸(업체명·수신·구분)을 업체에 적어 두기 */
+export async function tradeHeadAction(form: FormData) {
+  const user = await requireUser();
+  const customerId = str(form, "customerId");
+  const back = tradeBack(form, customerId);
+  try {
+    await saveTradeHead(await getDb(), user, customerId, { from: str(form, "tradeFrom"), to: str(form, "tradeTo"), kind: str(form, "tradeKind") });
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, "머리 칸을 적어 두었습니다. 다음부터 이 업체 거래명세서에 그대로 나옵니다"));
+}
+
+/** 거래명세서 작업내용 고치기(차마다). 비우면 테크베이 요청 글로 돌아간다 */
+export async function tradeWorkAction(form: FormData) {
+  const user = await requireUser();
+  const customerId = str(form, "customerId");
+  const back = tradeBack(form, customerId);
+  let n = 0;
+  try {
+    const works = form.getAll("sid").map(String).map((sid) => ({ statementId: sid, text: String(form.get(`work_${sid}`) ?? "") }));
+    n = await saveTradeWork(await getDb(), user, customerId, works);
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, n ? `작업내용 ${n}대를 고쳐 두었습니다` : "바뀐 작업내용이 없습니다"));
 }

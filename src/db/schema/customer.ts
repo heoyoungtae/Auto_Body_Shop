@@ -35,6 +35,10 @@ export const customer = pgTable(
     portalUrl: text("portal_url"),
     /** 그쪽 앱 쓰는 요령(로그인 방법·상태 이름 등). 아이디·비밀번호는 적지 않는다 */
     portalNote: text("portal_note"),
+    /** 거래명세서(업체가 정한 양식, 테크베이 2026-12-02) 머리 칸: 업체명(그쪽에 등록된 우리 이름)·수신·구분. 비우면 자동(테크베이 연결 이름·업체 이름) */
+    tradeFrom: text("trade_from"),
+    tradeTo: text("trade_to"),
+    tradeKind: text("trade_kind"),
     createdBy: uuid("created_by").references(() => appUser.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
