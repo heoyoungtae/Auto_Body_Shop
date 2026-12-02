@@ -5,6 +5,7 @@ import { planIssues, scoreIssues } from "@/modules/quality/rules";
 import { addNcPhoto, closeNc, getNc, issueNc, listNc, ncDailyAlerts, openNc, planNc, recordNcAction, verifyNc } from "@/modules/quality/nc";
 import { fiveSBoard, myZonesToday, rateMonthly, recordDaily, setZone } from "@/modules/quality/five-s";
 import { seedShop, testDb } from "./db";
+import { TINY_PNG } from "../fixtures/tiny-images";
 
 let db: Db;
 let ids: Awaited<ReturnType<typeof seedShop>>;
@@ -18,7 +19,7 @@ const mgr = () => ({ id: ids.manager, roles: ["plant_manager" as const] });
 const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
 const tech2 = () => ({ id: ids.tech2, roles: ["technician" as const] });
 const quality = () => ({ id: ids.quality, roles: ["quality" as const] });
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(300).fill(1)]);
+const PNG = TINY_PNG;
 const plan = { whys: ["도장 먼지", "부스 필터 막힘"], rootCause: "equipment", corrective: "필터 교체 주기를 차압 기준으로", assigneeId: "", dueOn: "2026-11-20", stdRevision: false, revisionRef: "" };
 
 describe("부적합 규칙", () => {

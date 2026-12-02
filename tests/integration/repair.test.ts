@@ -13,6 +13,7 @@ import { addPhoto, confirmDiagnosis, getRepair, reopenDiagnosis, reopenIntake, s
 import { needsCalibration, suggestMethod } from "@/modules/repair/rules";
 import { readStored, resolveStored } from "@/modules/platform/storage";
 import { seedShop, testDb } from "./db";
+import { TINY_PNG, TINY_WEBP } from "../fixtures/tiny-images";
 
 beforeAll(() => {
   process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), "abs-files-"));
@@ -26,8 +27,8 @@ beforeEach(async () => {
 });
 
 const now = new Date("2026-11-09T01:00:00Z");
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3]);
-const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3, 4]);
+const PNG = TINY_PNG;
+const WEBP = TINY_WEBP;
 
 const consult = (o: Partial<ConsultInput> = {}): ConsultInput => ({
   newCustomer: { name: "홍길동", phone: "010-1234-5678" },

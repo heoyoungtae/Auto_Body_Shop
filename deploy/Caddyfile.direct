@@ -15,7 +15,13 @@
 		}
 		format json
 	}
-	request_body {
+	# 올리는 크기 상한. 홈페이지 주소(손님 견적 요청: 화면에서 줄인 사진 5장)는 12MB, 직원 앱은 20MB(대표 2026-12-02 보안 강화)
+	@homepage not host {$SITE_HOST}
+	request_body @homepage {
+		max_size 12MB
+	}
+	@staffapp host {$SITE_HOST}
+	request_body @staffapp {
 		max_size 20MB
 	}
 	# 새 버전으로 바꿔 끼우는 몇 초~30초 동안은 앱이 다시 뜰 때까지 요청을 붙잡아 기다린다(대표 2026-11-20 '업데이트 중 502')

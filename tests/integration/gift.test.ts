@@ -14,6 +14,7 @@ import {
 } from "@/modules/messaging/gift-send";
 import { giftConfig, saveGift, saveGiftImage } from "@/modules/messaging/service";
 import { seedShop, testDb } from "./db";
+import { TINY_PNG } from "../fixtures/tiny-images";
 
 let db: Db;
 let ids: Awaited<ReturnType<typeof seedShop>>;
@@ -228,7 +229,7 @@ describe("기프티콘", () => {
       saveGift(db, ids.owner, { ...base, templateId: "카드 하나" }),
     ).rejects.toThrow(/카드 아이디/);
     // 그림을 먼저 올려 두면 설정을 다시 저장해도 남는다
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    const png = TINY_PNG;
     await saveGiftImage(db, ids.owner, "banner", { bytes: png, fileName: "banner.png" });
     await expect(
       saveGiftImage(db, ids.owner, "card", { bytes: new Uint8Array([1, 2, 3]), fileName: "x.gif" }),

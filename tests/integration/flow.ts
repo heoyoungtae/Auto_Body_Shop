@@ -8,10 +8,11 @@ import { approveInStore } from "@/modules/repair/estimate-approval";
 import { approvalGroups } from "@/modules/repair/estimate-rules";
 import { saveShopInfo } from "@/modules/platform/shop";
 import type { seedShop } from "./db";
+import { TINY_PNG, TINY_WEBP } from "../fixtures/tiny-images";
 
 type Ids = Awaited<ReturnType<typeof seedShop>>;
-export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1]);
-export const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2]);
+export const PNG = TINY_PNG;
+export const WEBP = TINY_WEBP;
 
 export async function estimating(db: Db, ids: Ids, now: Date) {
   const c = await createConsultation(db, ids.advisor, { newCustomer: { name: "홍길동", phone: "010-1234-5678" }, consent: { required: true, photo: false, marketing: false, method: "phone" }, newVehicle: { plateNo: "12가3456", model: "아반떼", year: 2021, options: ["radar_front"] }, channel: "phone", damageTypes: ["찌그러짐"], damageParts: "앞범퍼", methods: [], insurance: "self", result: "open", partsPref: "품질인증 대체부품" }, now);

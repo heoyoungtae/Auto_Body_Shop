@@ -7,6 +7,7 @@ import { checkContract, contractNumbers, monthlyStdHours, type ContractTerms } f
 import { ackRules, approveContract, contractDefaults, rulesAckStatus, createPledge, getDocument, listDocuments, markDelivered, saveContract, signDocument, updateLeaveChecks } from "@/modules/staff/documents";
 import { saveProfile, type ProfileView } from "@/modules/staff/service";
 import { seedShop, testDb } from "./db";
+import { TINY_SIGN } from "../fixtures/tiny-images";
 
 let db: Db;
 let ids: Awaited<ReturnType<typeof seedShop>>;
@@ -20,7 +21,7 @@ const acct = () => ({ id: ids.account, roles: ["accounting" as const] });
 const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
 const tech2 = () => ({ id: ids.tech2, roles: ["technician" as const] });
 const profile: ProfileView = { job: "판금 기술자", gender: "", birth: "1990-01-02", phone: "01012345678", emName: "", emRelation: "", emPhone: "", zip: "12345", address: "서울 중구 세종대로 1", addressDetail: "101호", career: "", hiredOn: "2026-11-02", contractKind: "regular", contractEnd: "", licenses: [], leftOn: "", leftReason: "" };
-const PNG = new Uint8Array(400).fill(7);
+const PNG = TINY_SIGN;
 const terms = (o: Partial<ContractTerms> = {}): ContractTerms => ({
   contractType: "regular",
   startOn: "2026-11-02",

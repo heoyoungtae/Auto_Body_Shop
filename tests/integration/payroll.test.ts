@@ -35,6 +35,7 @@ import {
 } from "@/modules/staff/payroll-rules";
 import { workDay } from "@/db/schema";
 import { seedShop, testDb } from "./db";
+import { TINY_SIGN } from "../fixtures/tiny-images";
 
 const terms = (o: Partial<ContractTerms> = {}): ContractTerms => ({
   contractType: "regular",
@@ -258,7 +259,7 @@ beforeEach(async () => {
   db = await testDb();
   ids = await seedShop(db);
 });
-const PNG = new Uint8Array(400).fill(7);
+const PNG = TINY_SIGN;
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
 const acct = () => ({ id: ids.account, roles: ["accounting" as const] });
 const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });

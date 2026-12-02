@@ -7,7 +7,7 @@ import type { Db } from "@/db/client";
 import { branch, MAIN_BRANCH_ID, priceQuote, stockItem, supplier, supplierPrice, type QuoteLine } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
-import { readSheet, SheetError } from "@/modules/bank/sheet-read";
+import { gridToCsv, readSheet, SheetError, sheetFormat, sheetHasMacro } from "@/modules/bank/sheet-read";
 import { writeAudit } from "@/modules/platform/audit";
 import { nextDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
@@ -48,6 +48,10 @@ export async function readQuote(db: Db, actor: Actor, input: ReadInput, now = ne
   if (!hasFile && !txt) throw new QuoteError("엑셀 파일을 고르거나 표를 붙여 넣어 주세요");
   if (hasFile && input.file!.bytes.length > MAX_QUOTE_BYTES) throw new QuoteError("파일은 15MB 까지입니다");
   if (hasFile && /\.(jpe?g|png|webp|heic|gif|bmp)$/i.test(input.file!.name)) throw new QuoteError("사진은 아직 읽지 못합니다. 엑셀 양식에 옮겨 적어 올리거나, 표를 복사해 붙여 넣어 주세요");
+  // 원본 파일은 실제 내용으로 형식을 확인한다(대표 2026-12-02 파일 올리기 보안). 매크로 엑셀은 PC에서 열 때 돌 수 있어 받지 않는다
+  const format = hasFile ? sheetFormat(input.file!.bytes) : null;
+  if (hasFile && !format) throw new QuoteError("엑셀(xlsx·xls)이나 CSV 파일만 올립니다. 파일 이름만 바꾼 파일은 받지 않습니다");
+  if (hasFile && sheetHasMacro(input.file!.bytes)) throw new QuoteError("매크로가 든 엑셀입니다. 엑셀에서 '다른 이름으로 저장 › Excel 통합 문서(*.xlsx)'로 저장해 다시 올려 주세요");
   let grid;
   try {
     grid = hasFile ? readSheet(input.file!.bytes, input.file!.name) : pasteToGrid(txt);
@@ -95,7 +99,12 @@ export async function readQuote(db: Db, actor: Actor, input: ReadInput, now = ne
   const quotedOn = input.quotedOn && DATE.test(input.quotedOn) ? input.quotedOn : (r.quotedOn ?? seoulDate(now));
   const days = input.validDays ?? r.validDays;
   const lines = await judge(db, supplierId, r.lines, vatMode, now);
-  const path = hasFile ? await storeFile(`quotes/${docNo}`, input.file!.bytes, (/\.([a-z0-9]{2,5})$/i.exec(input.file!.name)?.[1] ?? "bin").toLowerCase()) : null;
+  // 보관: xlsx·xls·csv 는 원본 그대로, HTML 표('xls' 이름의 웹 문서)는 PC에서 열 때 글이 실행될 수 있어 읽은 표를 CSV 로 바꿔 둔다
+  const path = !hasFile
+    ? null
+    : format === "html"
+      ? await storeFile(`quotes/${docNo}`, new TextEncoder().encode(gridToCsv(grid)), "csv")
+      : await storeFile(`quotes/${docNo}`, input.file!.bytes, format!);
   const [q] = await db
     .insert(priceQuote)
     .values({

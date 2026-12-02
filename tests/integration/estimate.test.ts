@@ -18,6 +18,7 @@ import { approvalGroups } from "@/modules/repair/estimate-rules";
 import { estimate as estimateT, purchaseLine, purchaseOrder, repairOrder, workOrder, workStep } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { seedShop, testDb } from "./db";
+import { TINY_PNG, TINY_WEBP } from "../fixtures/tiny-images";
 
 beforeAll(() => {
   process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), "abs-files-"));
@@ -29,8 +30,8 @@ beforeEach(async () => {
   ids = await seedShop(db);
 });
 const now = new Date("2026-11-09T01:00:00Z");
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1]);
-const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2]);
+const PNG = TINY_PNG;
+const WEBP = TINY_WEBP;
 const advisor = () => ({ id: ids.advisor, roles: ["advisor" as const] });
 const boss = () => ({ id: ids.manager, roles: ["plant_manager" as const] });
 

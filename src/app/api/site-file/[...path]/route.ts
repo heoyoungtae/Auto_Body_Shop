@@ -2,7 +2,7 @@
 import { getDb } from "@/db/runtime";
 import { publicCaseFile } from "@/modules/site/content";
 import { publicShopFile } from "@/modules/site/trust";
-import { contentTypeOf, readStored } from "@/modules/platform/storage";
+import { readStored, storedHeaders } from "@/modules/platform/storage";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const rel = (await params).path.join("/");
@@ -11,7 +11,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
   try {
     const body = await readStored(rel);
     // 짧게만 담아 둔다: 동의를 거두거나 공개를 끄면 곧 안 보이게
-    return new Response(new Uint8Array(body), { headers: { "content-type": contentTypeOf(rel), "cache-control": "public, max-age=600", "x-content-type-options": "nosniff" } });
+    return new Response(new Uint8Array(body), { headers: storedHeaders(rel, "public, max-age=600") });
   } catch {
     return new Response("없는 사진입니다", { status: 404 });
   }

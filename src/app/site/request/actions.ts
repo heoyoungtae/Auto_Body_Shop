@@ -47,6 +47,8 @@ export async function webResetAction() {
 export async function webSubmitAction(form: FormData) {
   const jar = await cookies();
   const [proof = "", phone = ""] = (jar.get(WEB_COOKIE)?.value ?? "").split(".");
+  // 휴대폰 인증을 안 했으면 사진을 읽기 전에 돌려보낸다(인증 없는 큰 요청으로 서버 메모리를 잡아먹지 못하게, 대표 2026-12-02)
+  if (!proof || !phone) redirect(errorUrl("/request", `휴대폰 인증이 끝났거나 ${WEB_LIMIT.verifiedMinutes}분이 지났습니다. 인증번호를 다시 받아 주세요`));
   const photos: Uint8Array[] = [];
   for (const f of form.getAll("photo")) if (f instanceof File && f.size) photos.push(new Uint8Array(await f.arrayBuffer()));
   let zones: unknown = [];
