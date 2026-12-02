@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { importTechbayOrders, linkPortalOrder, PortalError, listStatusOf, markPortalStep, receptionSyncText, syncTechbayReception, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings } from "@/modules/partner/service";
+import { importTechbayOrders, linkPortalOrder, PortalError, listStatusOf, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings } from "@/modules/partner/service";
 import { recordPartnerApprovals } from "@/modules/repair/estimate-approval";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
@@ -109,4 +109,14 @@ export async function partnerApproveAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, msg));
+}
+
+/** 화면에 머무는 동안 건수 새로 읽기(읽기만) */
+export async function waitingCountAction(src: string) {
+  const user = await requireUser();
+  try {
+    return await techbayWaitingCount(await getDb(), user, listStatusOf(src));
+  } catch {
+    return null;
+  }
 }

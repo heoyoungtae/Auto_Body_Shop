@@ -3,7 +3,7 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
-import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus } from "@/modules/partner/service";
+import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus, techbayWaitingCount } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { AssistForm } from "../_assist";
 import { CheckGroup, RadioRow, SelectField, TextField } from "../_input";
@@ -14,6 +14,7 @@ import { SubmitButton } from "../_submit";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../_ui";
 import { importAction, partnerApproveAction, techbayAction } from "./actions";
 import { PortalSteps } from "./portal-steps";
+import { WaitingCount } from "./waiting-count";
 
 type Q = { customer?: string; load?: string; src?: string; parts?: string; error?: string; notice?: string };
 
@@ -41,6 +42,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
       loadError = userMessage(e);
     }
   }
+  // 들어올 때마다 그쪽 탭의 건수를 새로 읽는다(번호만, 읽어 온 목록을 보고 있을 때는 그 목록이 곧 건수라 생략)
+  const waiting = st.connected && custId && !loaded ? await techbayWaitingCount(db, user, src) : null;
   let parts: Awaited<ReturnType<typeof techbayPartScan>> | null = null;
   // 임시(대표 2026-12-02): 상품화 앱 입고완료 건 부품 요청 확인. 대표만, 2단계(결과보고 동기화)에서 주문 카드에 저절로 보이면 지운다
   const partsCheck = user.roles.includes("owner");
@@ -91,6 +94,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     <SelectField help="portal.customer" name="customer" required defaultValue={custId} options={techbayCusts.map((c) => ({ value: c.id, label: c.name }))} />
                   </div>
                   <button className={buttonClass()}>{req ? "상품화 접수 읽어 오기" : "입고완료 주문 읽어 오기"}</button>
+                  {waiting && <WaitingCount src={src} initial={waiting} label={req ? "상품화접수" : "입고완료"} />}
                 </form>
                 {loaded && !loaded.connected && <p className="text-sm text-[var(--danger)]">테크베이 연결이 끝났습니다. 인증번호로 다시 로그인하세요.</p>}
                 {loaded?.connected &&
@@ -161,6 +165,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                           <p className="flex flex-wrap items-center gap-2">
                             <b>{r.plateNo || "번호 없음"}</b>
                             <span className="text-xs text-[var(--muted)]">{r.carName}</span>
+                            {r.status && <Badge tone="neutral">{r.status}</Badge>}
                             {r.requests ? <Badge tone="warn">부품 요청 {r.requests}건</Badge> : <Badge tone="neutral">부품 요청 없음</Badge>}
                             {r.waiting.length > 0 && <Badge tone="warn">부품대기 {r.waiting.length}</Badge>}
                             {!r.statementRead && <span className="text-xs text-[var(--muted)]">결과보고서 못 읽음</span>}
@@ -179,6 +184,12 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                             <details className="text-xs">
                               <summary className="cursor-pointer text-[var(--accent)]">결과(주문 상세 result) 원문</summary>
                               <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--panel-2,transparent)] p-2">{r.result}</pre>
+                            </details>
+                          )}
+                          {r.groups && (
+                            <details className="text-xs">
+                              <summary className="cursor-pointer text-[var(--accent)]">요청 항목별 결과(주문 상세 groups) 원문</summary>
+                              <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--panel-2,transparent)] p-2">{r.groups}</pre>
                             </details>
                           )}
                         </li>

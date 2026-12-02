@@ -304,7 +304,7 @@ export function createTechbay(deps: TechbayDeps) {
       list.push(...fresh);
       if (rows.length < 20 && !(!Array.isArray(d) && d?.next)) break;
     }
-    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; spots: string[]; statementRead: boolean; statementError: string; options: string; result: string }[] = [];
+    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; spots: string[]; statementRead: boolean; statementError: string; options: string; result: string; groups: string; status: string }[] = [];
     for (const o of list.slice(0, limit)) {
       const hashId = String(o.hash_id);
       const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
@@ -320,9 +320,25 @@ export function createTechbay(deps: TechbayDeps) {
       }
       const det = (d.data ?? {}) as Record<string, unknown>;
       const ord = toOrder(hashId, o, det);
-      out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, statementError, options: compactJson(det.return_location_options, 1500), result: compactJson(det.result, 4000), ...findPartRequests({ list: o, detail: d.data }, stmt) });
+      out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, statementError, options: compactJson(det.return_location_options, 1500), result: compactJson(det.result, 4000), groups: compactJson(det.groups, 5000), status: pickTechbayState(det).label, ...findPartRequests({ list: o, detail: d.data }, stmt) });
     }
     return { connected: true, rows: out };
+  }
+
+  /** 탭의 주문 번호만(상세는 안 읽음): 화면에 들어올 때 '읽어 올 수 있는 건수'를 보이려고 */
+  async function listIds(listStatus: TechbayListStatus): Promise<string[] | null> {
+    const ids: string[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const r = await authed(`/reconditioning_orders/?status=${listStatus}&page=${page}`);
+      if (!r) return null;
+      const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
+      const rows = Array.isArray(d) ? d : (d?.results ?? []);
+      const fresh = rows.map((x) => String(x?.hash_id ?? "")).filter((h) => h && !ids.includes(h));
+      if (!fresh.length) break;
+      ids.push(...fresh);
+      if (rows.length < 20 && !(!Array.isArray(d) && d?.next)) break;
+    }
+    return ids;
   }
 
   /** 주문 하나를 다시 읽기(로그인 없으면 null) — 입고 시작 때 요청 항목이 바뀌었는지 보려고 */
@@ -358,5 +374,5 @@ export function createTechbay(deps: TechbayDeps) {
     return { sent: true, state };
   }
 
-  return { status, requestCode, login, logout, orders, order, orderState, completeReception, partScan };
+  return { status, requestCode, login, logout, orders, order, orderState, completeReception, partScan, listIds };
 }
