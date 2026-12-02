@@ -15,7 +15,7 @@ import { AssistForm } from "../../_assist";
 import { CheckGroup, DateField, NumberField, SelectField, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
-import { Badge, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../_ui";
+import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../_ui";
 import { removeStepPhotoAction, uploadStepPhotoAction, workAction } from "../actions";
 import { PhotoStrip } from "../../photo-strip";
 import { LEVELS, PROCESS_SKILL, SKILLS, type Levels } from "@/modules/staff/rules";
@@ -109,7 +109,14 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
             </Link>
           </>
         }
-        actions={<Badge tone={w.status === "done" ? "ok" : w.status === "working" ? "accent" : "warn"}>{WO_STATUS_LABEL[w.status]}</Badge>}
+        actions={
+          <>
+            <Badge tone={w.status === "done" ? "ok" : w.status === "working" ? "accent" : "warn"}>{WO_STATUS_LABEL[w.status]}</Badge>
+            <Link href={`/repairs/${w.ro.id}/estimate/${w.estimate.id}/worker`} className={buttonClass("secondary")} target="_blank" title="차에 붙여 둘 작업자용 한 장(금액 없음)">
+              작업자용 인쇄
+            </Link>
+          </>
+        }
       >
         작업 {w.docNo}
       </PageTitle>

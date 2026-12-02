@@ -260,6 +260,11 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                 견적서 인쇄
               </Link>
             )}
+            {(e.status === "accepted" || e.status === "partial") && (
+              <Link href={`/repairs/${roId}/estimate/${eid}/worker`} className={buttonClass("secondary")} target="_blank" title="차에 붙여 둘 작업자용 한 장(금액 없음)">
+                작업자용 인쇄
+              </Link>
+            )}
           </>
         }
       >
