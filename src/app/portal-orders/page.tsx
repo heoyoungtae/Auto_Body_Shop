@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
+import { seoulDateTime } from "@/modules/platform/time";
 import { portalCustomers, portalOrders, techbayOrders, techbayStatus } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { AssistForm } from "../_assist";
@@ -126,7 +127,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
               <Badge tone={st.connected ? "ok" : "neutral"}>{st.connected ? "연결됨" : "연결 안 됨"}</Badge>
               {st.connected && (
                 <span className="text-xs text-[var(--muted)]">
-                  {st.shop} · {st.phone} · {st.at.slice(0, 16).replace("T", " ")} 로그인
+                  {st.shop} · {st.phone} · {st.at ? seoulDateTime(st.at) : ""} 로그인
                 </span>
               )}
             </p>

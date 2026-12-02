@@ -21,7 +21,7 @@ import {
 import { loadPolicy } from "@/modules/platform/policy";
 import { loadSubParts } from "@/modules/repair/sub-parts";
 import { carOf, partLabel } from "@/modules/repair/body-map";
-import { seoulDate } from "@/modules/platform/time";
+import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import {
   CheckGroup,
@@ -705,7 +705,7 @@ export default async function RepairDetail({
                       const dmg = ls.filter((l) => !l.skip && l.items?.length).length;
                       return (
                         <p className="text-xs text-[var(--muted)]">
-                          작업 내용 확인함 {portal.o.checked.at.slice(0, 10)}: 작업 항목 {ls.length}줄 = 손상 부위 {dmg} + 기타 요구 {ls.length - dmg}
+                          작업 내용 확인함 {seoulDateTime(portal.o.checked.at).slice(0, 10)}: 작업 항목 {ls.length}줄 = 손상 부위 {dmg} + 기타 요구 {ls.length - dmg}
                         </p>
                       );
                     })()}
