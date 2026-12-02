@@ -109,8 +109,9 @@ describe("검사·출고(STD-05)", () => {
     const all = itemsFor(ctx.processes).map((i) => i.key);
     expect(all).toContain("surface");
     expect(all).toContain("film"); // 앞문 판금+도장
-    // 사진 부족 + 메모 없이 불합격 → 막음
-    await expect(judgeInspection(db, quality(), id, { passed: all, gapMm: 1, filmUm: FILM, failNote: "" }, now)).rejects.toThrow(/사진/);
+    // 작업 후 사진은 선택(정책값 0): 사진 항목을 묻지 않는다
+    expect(ctx.limits.photos).toBe(0);
+    expect(itemsFor(ctx.processes, false, true).map((i) => i.key)).not.toContain("photos");
     const res = await judgeInspection(db, quality(), id, { passed: all.filter((k) => k !== "surface"), gapMm: 1, filmUm: FILM, failNote: "앞문 아래 굴곡 남음" }, now);
     expect(res.pass).toBe(false);
     let [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));

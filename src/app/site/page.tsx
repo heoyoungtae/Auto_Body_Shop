@@ -61,7 +61,7 @@ export default async function SiteHome() {
       k: "도막 두께",
       v: `${p["inspect.film_min_um"]}~${p["inspect.film_max_um"]}μm`,
     },
-    { k: "작업 후 사진", v: `${p["inspect.after_photos"]}장 이상 기록` },
+    { k: "작업 후 사진", v: p["inspect.after_photos"] > 0 ? `${p["inspect.after_photos"]}장 이상 기록` : "찍은 사진 기록" },
     { k: "검사자", v: "작업자와 다른 사람" },
   ];
   const shown = v.home.order.filter(v.shows);

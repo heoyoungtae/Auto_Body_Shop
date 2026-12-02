@@ -17,17 +17,18 @@ export const INSPECT_ITEMS = [
 ] as const;
 export type InspectKey = (typeof INSPECT_ITEMS)[number]["key"];
 
-/** 이 수리에서 물어야 할 항목(한 공정도 없으면 해당 없음). skipFilm=간소화로 도막 두께 측정을 묻지 않음(자비 건) */
-export function itemsFor(processes: string[], skipFilm = false) {
-  return INSPECT_ITEMS.filter((i) => (!("need" in i) || i.need.some((p) => processes.includes(p))) && !(skipFilm && i.key === "film"));
+/** 이 수리에서 물어야 할 항목(한 공정도 없으면 해당 없음). skipFilm=간소화로 도막 두께 측정을 묻지 않음(자비 건),
+ *  noPhotos=작업 후 사진이 선택(정책값 inspect.after_photos 0)이라 사진 항목을 묻지 않음 */
+export function itemsFor(processes: string[], skipFilm = false, noPhotos = false) {
+  return INSPECT_ITEMS.filter((i) => (!("need" in i) || i.need.some((p) => processes.includes(p))) && !(skipFilm && i.key === "film") && !(noPhotos && i.key === "photos"));
 }
 
 export type InspectInput = { passed: string[]; gapMm: number | null; filmUm: number[]; failNote: string };
 type Limits = { gapMm: number; filmMin: number; filmMax: number; photos: number; skipFilm?: boolean };
 
-/** 판정: 체크 안 한 항목, 정책값을 벗어난 측정값은 불합격. 사진 장수 부족도 불합격 */
+/** 판정: 체크 안 한 항목, 정책값을 벗어난 측정값은 불합격. 사진 장수 부족도 불합격(정책값 0이면 사진은 선택) */
 export function judge(processes: string[], input: InspectInput, photos: number, lim: Limits) {
-  const items = itemsFor(processes, lim.skipFilm);
+  const items = itemsFor(processes, lim.skipFilm, lim.photos <= 0);
   const fails: { key: string; why: string }[] = [];
   for (const i of items) if (!input.passed.includes(i.key)) fails.push({ key: i.key, why: `${i.group} ${i.label}` });
   const has = (k: string) => items.some((i) => i.key === k);
@@ -37,7 +38,7 @@ export function judge(processes: string[], input: InspectInput, photos: number, 
     const out = input.filmUm.filter((v) => v < lim.filmMin || v > lim.filmMax);
     if (out.length) fails.push({ key: "film", why: `도막 두께 ${out.join("·")}μm가 ${lim.filmMin}~${lim.filmMax}μm 밖` });
   }
-  if (photos < lim.photos && input.passed.includes("photos")) fails.push({ key: "photos", why: `작업 후 사진 ${photos}장 < ${lim.photos}장` });
+  if (lim.photos > 0 && photos < lim.photos && input.passed.includes("photos")) fails.push({ key: "photos", why: `작업 후 사진 ${photos}장 < ${lim.photos}장` });
   const uniq = [...new Map(fails.map((f) => [f.key + f.why, f])).values()];
   return { items, fails: uniq, pass: uniq.length === 0 };
 }
