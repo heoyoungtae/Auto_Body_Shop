@@ -177,11 +177,11 @@ describe("공정 3묶음·사진 묶음당 1장", () => {
     await expect(finishGroup(db, tech2(), id, "prep", { checks: allChecks(prepPs), detail: {}, note: "" }, now)).rejects.toThrow(/담당/);
     await expect(finishGroup(db, tech(), id, "prep", { checks: allChecks(prepPs).slice(1), detail: {}, note: "" }, now)).rejects.toThrow(/자주 검사/);
     expect((await finishGroup(db, tech(), id, "prep", { checks: allChecks(prepPs), detail: {}, note: "" }, new Date(now.getTime() + 60 * 60000))).done).toBe(false);
-    // 도장: 배합·건조 조건을 함께 적어야 끝남, 기록은 공정별로 나뉘어 남는다
+    // 도장: 배합·건조 조건은 선택(적으면 건조 범위 확인), 기록은 공정별로 나뉘어 남는다
     const paint = groupSteps((await getWorkOrder(db, id)).steps)[1];
     const paintPs = paint.steps.map((s) => s.process);
     await addStepPhoto(db, tech2(), paintStep.id, WEBP, now);
-    await expect(finishGroup(db, tech2(), id, "paint", { checks: allChecks(paintPs), detail: { colorCode: "NKA" }, note: "" }, now)).rejects.toThrow(/배합 번호/);
+    await expect(finishGroup(db, tech2(), id, "paint", { checks: allChecks(paintPs), detail: { colorCode: "NKA", tempC: "200" }, note: "" }, now)).rejects.toThrow(/온도는 0~150/);
     await finishGroup(db, tech2(), id, "paint", { checks: allChecks(paintPs), detail: { colorCode: "NKA", mixNo: "M-1", tempC: "60", minutes: "30" }, note: "도장 끝" }, now);
     w = await getWorkOrder(db, id);
     expect(w.steps.find((s) => s.process === "color")!.detail).toEqual({ colorCode: "NKA", mixNo: "M-1" });

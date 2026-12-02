@@ -1896,7 +1896,7 @@ export const FIELD_HELP = {
   },
   "work.colorCode": {
     label: "컬러 코드",
-    hint: "차량의 페인트 코드(입고 점검의 색상 코드)",
+    hint: "차량의 페인트 코드(입고 점검의 색상 코드). 선택",
     example: "NKA",
     maxLength: 20,
   },
@@ -1908,7 +1908,7 @@ export const FIELD_HELP = {
   },
   "work.mixNo": {
     label: "배합 번호",
-    hint: "배합 프로그램의 배합 번호나 조정 내용",
+    hint: "배합 프로그램의 배합 번호나 조정 내용. 선택",
     example: "NKA-3 / 화이트 +2%",
     maxLength: 60,
   },
@@ -1917,8 +1917,8 @@ export const FIELD_HELP = {
     hint: "도료 로트 번호(색이 다를 때 추적용)",
     maxLength: 40,
   },
-  "work.tempC": { label: "건조 온도", hint: "도료 TDS의 온도" },
-  "work.minutes": { label: "건조 시간", hint: "도료 TDS의 시간" },
+  "work.tempC": { label: "건조 온도", hint: "도료 TDS의 온도. 선택(적으면 0~150℃)" },
+  "work.minutes": { label: "건조 시간", hint: "도료 TDS의 시간. 선택(적으면 1~1,440분)" },
   "work.weld": {
     label: "용접 방식",
     hint: "제조사 지정 방식. 용접하지 않았으면 '없음'",

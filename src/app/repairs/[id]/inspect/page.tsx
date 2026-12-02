@@ -25,7 +25,7 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
   const worked = ctx.workers.includes(user.id);
   // 직접 검사 사유는 지난번 적은 문장을 미리 채운다(고칠 수 있음)
   const selfNote = worked ? await lastIndependenceNote(db, user.id) : "";
-  const items = itemsFor(ctx.processes, ctx.limits.skipFilm);
+  const items = itemsFor(ctx.processes, ctx.limits.skipFilm, ctx.limits.photos <= 0);
   const L = ctx.limits;
 
   return (
@@ -73,7 +73,12 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
                 <div className="space-y-4">
                   <div>
                     <p className="mb-1 text-sm font-medium">
-                      작업 후 사진 <span className={open.photos.length + ctx.reused >= L.photos ? "text-[var(--ok)]" : "text-[var(--warn)]"}>{open.photos.length + ctx.reused}/{L.photos}장</span>{ctx.reused > 0 && ` (마무리 공정 사진 ${ctx.reused}장 인정, 간소화)`} — 입고 때와 같은 각도로
+                      작업 후 사진{" "}
+                      {L.photos > 0 ? (
+                        <span className={open.photos.length + ctx.reused >= L.photos ? "text-[var(--ok)]" : "text-[var(--warn)]"}>{open.photos.length + ctx.reused}/{L.photos}장</span>
+                      ) : (
+                        <span className="text-[var(--muted)]">{open.photos.length + ctx.reused}장 · 선택</span>
+                      )}{ctx.reused > 0 && ` (마무리 공정 사진 ${ctx.reused}장 인정, 간소화)`} — 입고 때와 같은 각도로
                     </p>
                     <PhotoStrip fields={{ roId: id, inspectionId: open.id }} upload={uploadInspectionPhotoAction} remove={removeInspectionPhotoAction} photos={open.photos} editable label="작업 후" />
                   </div>
@@ -87,7 +92,7 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
                       {items.some((i) => i.key === "film") && <TextField help="qc.filmUm" name="filmUm" />}
                     </div>
                     <p className="text-xs text-[var(--muted)]">
-                      기준: 간극 좌우 차 {L.gapMm}mm 이내 · {L.skipFilm ? "도막 두께 측정 생략(간소화, 자비 건)" : `도막 ${L.filmMin}~${L.filmMax}μm`} · 사진 {L.photos}장 이상(설정 › 정책값). 체크하지 않은 항목이나 기준 밖의 값이 있으면 불합격입니다.
+                      기준: 간극 좌우 차 {L.gapMm}mm 이내 · {L.skipFilm ? "도막 두께 측정 생략(간소화, 자비 건)" : `도막 ${L.filmMin}~${L.filmMax}μm`} · 사진 {L.photos > 0 ? `${L.photos}장 이상` : "선택"}(설정 › 정책값). 체크하지 않은 항목이나 기준 밖의 값이 있으면 불합격입니다.
                     </p>
                     <TextAreaField help="qc.failNote" name="failNote" rows={2} />
                     <SubmitButton>판정 저장</SubmitButton>

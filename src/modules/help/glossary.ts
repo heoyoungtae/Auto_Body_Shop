@@ -176,7 +176,7 @@ export const POLICY_HELP: Record<PolicyKey, string> = {
   "inspect.film_max_um":
     "최종 검사 도막 두께의 상한. 이보다 두꺼우면 균열·들뜸 위험으로 불합격입니다. 처음 값은 제안값입니다 [확인 필요: 쓰는 도료 TDS로 정함].",
   "inspect.after_photos":
-    "최종 검사 때 작업 전과 같은 각도로 찍는 작업 후 사진의 최소 장수(STD-05 5절).",
+    "최종 검사 때 작업 전과 같은 각도로 찍는 작업 후 사진의 최소 장수(STD-05 5절). 처음 값 0=선택, 1 이상이면 그 장수가 있어야 합격.",
   "delivery.no_wash_days":
     "출고 때 고객에게 안내하는 도장 후 세차·왁스 금지 기간. 정비명세서와 출고 안내에 찍힙니다(STD-05 8.3). 쓰는 도료 TDS에 맞춥니다.",
   "estimate.followup_days":

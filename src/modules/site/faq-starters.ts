@@ -56,7 +56,7 @@ export const FAQ_STARTERS: Starter[] = [
     category: "수리·작업",
     q: "수리가 잘 됐는지 어떻게 확인하나요?",
     a: (p) =>
-      `출고 전에 작업한 사람이 아닌 검사자가 패널 간극(좌우 차 ${p["inspect.gap_mm"]}mm 이내), 도막 두께(${p["inspect.film_min_um"]}~${p["inspect.film_max_um"]}μm), 색상·광택을 재서 기준에 맞는지 봅니다. 작업 후 사진 ${p["inspect.after_photos"]}장 이상을 남기고, 내 차 수첩에서 보실 수 있습니다.`,
+      `출고 전에 작업한 사람이 아닌 검사자가 패널 간극(좌우 차 ${p["inspect.gap_mm"]}mm 이내), 도막 두께(${p["inspect.film_min_um"]}~${p["inspect.film_max_um"]}μm), 색상·광택을 재서 기준에 맞는지 봅니다. 검사 결과${p["inspect.after_photos"] > 0 ? `와 작업 후 사진 ${p["inspect.after_photos"]}장 이상` : "와 찍은 작업 후 사진"}은 내 차 수첩에서 보실 수 있습니다.`,
   },
   {
     key: "parts",

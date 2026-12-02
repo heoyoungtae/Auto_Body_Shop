@@ -123,10 +123,13 @@ export const DEFAULT_POLICY = {
     clause: "5.5",
   },
   "inspect.after_photos": {
-    value: 4,
-    unit: "장 이상",
+    // 작업 후 사진은 선택(대표 2026-12-02). 1 이상으로 올리면 그 장수가 다시 필수가 된다
+    value: 0,
+    unit: "장(0=선택)",
     label: "최종 검사: 작업 후 사진",
     clause: "5.5",
+    min: 0,
+    max: 12,
   },
   "delivery.no_wash_days": {
     value: 7,
