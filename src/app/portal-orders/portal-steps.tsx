@@ -1,5 +1,6 @@
 // 그쪽 앱(테크베이 등) 진행 상태 '등록함' 단추 줄 — 업체 주문 앱 화면과 수리 건 화면이 같이 쓴다
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
+import { seoulDateTime } from "@/modules/platform/time";
 import type { portalOrderView } from "@/modules/partner/service";
 import { SubmitButton } from "../_submit";
 import { portalStepAction } from "./actions";
@@ -14,7 +15,7 @@ export function PortalSteps({ v, back }: { v: V; back: string }) {
         if (done)
           return (
             <span key={s} className="rounded-md border border-[var(--ok)] bg-[var(--ok-soft)] px-2 py-1 text-xs">
-              ✓ {PORTAL_STEPS[s]} {done.at.slice(5, 16).replace("T", " ")}
+              ✓ {PORTAL_STEPS[s]} {seoulDateTime(done.at).slice(5)}
             </span>
           );
         if (!v.reached.includes(s))

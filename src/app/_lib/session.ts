@@ -1,6 +1,7 @@
 // 화면 계층의 세션 처리(쿠키). 권한 판단은 모두 서버에서 한다(설계서 9.1).
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { withParam } from "./url-param";
 import { getDb } from "@/db/runtime";
 import type { Role } from "@/modules/auth/roles";
 import { getCurrentUser, type CurrentUser, type Meta } from "@/modules/auth/service";
@@ -46,11 +47,11 @@ export async function requestMeta(): Promise<Meta> {
 }
 
 export function errorUrl(path: string, message: string) {
-  return `${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(message)}`;
+  return withParam(path, "error", message);
 }
 
 export function noticeUrl(path: string, message: string) {
-  return `${path}${path.includes("?") ? "&" : "?"}notice=${encodeURIComponent(message)}`;
+  return withParam(path, "notice", message);
 }
 
 /** 서비스 오류(사람이 읽을 메시지)만 화면에 보여 준다. 그 밖의 오류는 그대로 던진다 */
