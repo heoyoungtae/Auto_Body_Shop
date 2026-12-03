@@ -133,6 +133,12 @@ describe("차형", () => {
     expect(partName("l_b_pillar")).toBe("운전석 B필러");
     expect(partGroup("r_d_pillar")).toBe("pillar");
     expect(SUB_PARTS.l_a_pillar).toContain("필러 외판");
+    // 번호 자리: A·B·C는 도어 선 위(대표 2026-12-03 "필러의 위치도 도어 선 위치로")
+    const sideL = viewDefsOf("sedan").find((v) => v.view === "left")!;
+    const at = (id: string) => sideL.shapes.find((x) => x.part === id)!;
+    expect(at("l_a_pillar").pin![0]).toBeCloseTo(at("l_f_door").box[0], -1);
+    expect(at("l_b_pillar").pin![0]).toBeCloseTo(at("l_r_door").box[0], -1);
+    expect(viewDefsOf("van").find((v) => v.view === "left")!.shapes.find((x) => x.part === "l_d_pillar")!.pin).toBeUndefined();
     // 필러 자리는 필러가 받는다(누르기): 필러 모양이 도어 모양보다 뒤(위)에 그려진다
     const left = viewDefsOf("sedan").find((v) => v.view === "left")!;
     const ids = left.shapes.map((s) => s.part);

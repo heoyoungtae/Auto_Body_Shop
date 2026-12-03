@@ -16,6 +16,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      35.8,
      89.2,
      40.2
+    ],
+    "pin": [
+     147.0,
+     82.0
     ]
    },
    {
@@ -26,6 +30,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      38.0,
      20.0,
      35.0
+    ],
+    "pin": [
+     249.1,
+     79.0
     ]
    },
    {
@@ -36,6 +44,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      34.5,
      41.2,
      24.5
+    ],
+    "pin": [
+     353.4,
+     65.0
     ]
    }
   ],
@@ -56,6 +68,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      18.1,
      79.0,
      44.9
+    ],
+    "pin": [
+     150.9,
+     69.0
     ]
    },
    {
@@ -66,6 +82,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      15.0,
      19.0,
      46.0
+    ],
+    "pin": [
+     270.9,
+     67.0
     ]
    },
    {
@@ -76,6 +96,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      15.2,
      76.0,
      42.8
+    ],
+    "pin": [
+     363.6,
+     64.0
     ]
    }
   ],
@@ -96,6 +120,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      30.0,
      64.0,
      36.0
+    ],
+    "pin": [
+     151.7,
+     72.0
     ]
    },
    {
@@ -106,6 +134,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      30.0,
      19.0,
      35.0
+    ],
+    "pin": [
+     244.7,
+     71.0
     ]
    },
    {
@@ -116,6 +148,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      29.0,
      27.0,
      33.0
+    ],
+    "pin": [
+     336.0,
+     68.0
     ]
    },
    {
@@ -146,6 +182,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      21.6,
      69.0,
      45.4
+    ],
+    "pin": [
+     129.3,
+     73.0
     ]
    },
    {
@@ -156,6 +196,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      18.0,
      17.0,
      48.0
+    ],
+    "pin": [
+     215.7,
+     72.0
     ]
    },
    {
@@ -166,6 +210,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      19.0,
      17.0,
      47.0
+    ],
+    "pin": [
+     312.0,
+     72.0
     ]
    },
    {
@@ -197,6 +245,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      14.4,
      48.0,
      52.6
+    ],
+    "pin": [
+     74.0,
+     73.0
     ]
    },
    {
@@ -207,6 +259,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      12.0,
      17.0,
      76.0
+    ],
+    "pin": [
+     202.0,
+     94.0
     ]
    }
   ],
@@ -225,6 +281,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      23.6,
      52.0,
      37.4
+    ],
+    "pin": [
+     135.0,
+     67.0
     ]
    },
    {
@@ -235,6 +295,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      22.0,
      13.0,
      37.0
+    ],
+    "pin": [
+     229.0,
+     65.0
     ]
    },
    {
@@ -245,6 +309,10 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      19.1,
      18.0,
      40.9
+    ],
+    "pin": [
+     301.5,
+     66.0
     ]
    }
   ],

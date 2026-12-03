@@ -180,7 +180,7 @@ export const carOf = (v: { bodyType?: string | null; model?: string | null; opti
 });
 
 /** 부위 구역 하나. d=경계(실루엣으로 잘림), box=3×3 칸을 나누는 사각형[x,y,w,h], clip=false 면 실루엣 밖으로 나오는 것(미러·바퀴), look=칠 모양(유리·램프·그릴) */
-export type Shape = { part: string; d: string; box: [number, number, number, number]; clip?: boolean; look?: "glass" | "lamp" | "tail" | "grille" };
+export type Shape = { part: string; d: string; box: [number, number, number, number]; clip?: boolean; look?: "glass" | "lamp" | "tail" | "grille"; /** 번호 기호 자리(면 좌표). 필러는 도어 선 위(대표 2026-12-03), 없으면 칸 가운데 */ pin?: [number, number] };
 export type ViewDef = { view: View; x: number; y: number; w: number; h: number; flip?: boolean; silhouette: string; shapes: Shape[]; art: ViewArt };
 
 /** 차 그림(선화) 한 면: 면 좌표 안 위치 */

@@ -3,6 +3,7 @@
 사용: python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts   (pip install shapely)
 - 경계는 pillar-zones.json(옆 470×170, 앞이 왼쪽, 차형별 a·b·c·d 다각형)에 있다.
 - 원본 도면 없이 지금 그림 파일(car-art-data.ts·car-art-pickup.ts)의 실루엣과 부위 구역만 읽는다.
+- 번호 기호 자리(pin)는 필러 아래 끝이 도어 선과 만나는 곳(A 앞도어 앞선·B 도어 사이·C 뒤도어 뒷선, D는 가운데).
 - 필러와 겹치는 다른 부위는 모양(d)에서 필러를 빼서 누르기·칠이 겹치지 않게 한다.
   칸 상자(box)는 그대로 둔다: 예전에 찍은 도어·쿼터 칸(0~8)이 같은 자리를 가리켜 기록이 바뀌지 않는다.
 """
@@ -50,6 +51,33 @@ def d_of(g):
     return ' '.join(out)
 
 
+def seam_x(side, part, y, end):
+    """부위(도어) 모양을 높이 y에서 가로로 자른 왼쪽(min)·오른쪽(max) 끝 x"""
+    s = next((x for x in side['shapes'] if x['part'] == part), None)
+    if not s:
+        return None
+    from shapely.geometry import LineString
+    cut = poly_of(s['d']).intersection(LineString([(-10, y), (480, y)]))
+    if cut.is_empty:
+        return None
+    b = cut.bounds
+    return b[0] if end == 'min' else b[2]
+
+
+def pin_of(side, k, g):
+    """번호 기호 자리(대표 2026-12-03 "필러의 위치도 도어 선 위치로"): 필러 아래 끝이 도어 선과 만나는 곳.
+    A=앞도어 앞선, B=앞·뒤 도어 사이(뒤도어 없으면 앞도어 뒷선), C=뒤도어 뒷선. D는 도어 선이 없어 필러 가운데"""
+    y = round(g.bounds[3] + 6, 1)
+    x = None
+    if k == 'a':
+        x = seam_x(side, 's_f_door', y, 'min')
+    elif k == 'b':
+        x = seam_x(side, 's_r_door', y, 'min') or seam_x(side, 's_f_door', y, 'max')
+    elif k == 'c':
+        x = seam_x(side, 's_r_door', y, 'max')
+    return [round(x, 1), y] if x is not None else None
+
+
 res = {}
 for body, zones in Z.items():
     side = ART[body]['side']
@@ -61,7 +89,11 @@ for body, zones in Z.items():
         if c.is_empty:
             raise SystemExit(f'{body} {k}: 실루엣 밖')
         x0, y0, x1, y1 = c.bounds
-        shapes.append({'part': f's_{k}_pillar', 'd': d_of(g), 'box': [round(x0, 1), round(y0, 1), round(x1 - x0, 1), round(y1 - y0, 1)]})
+        sh = {'part': f's_{k}_pillar', 'd': d_of(g), 'box': [round(x0, 1), round(y0, 1), round(x1 - x0, 1), round(y1 - y0, 1)]}
+        p = pin_of(side, k, g)
+        if p:
+            sh['pin'] = p
+        shapes.append(sh)
         pils.append(g)
     allp = unary_union(pils)
     cut = {}
