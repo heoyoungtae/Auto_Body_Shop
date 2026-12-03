@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { notification } from "@/db/schema";
+import { appConfig, notification } from "@/db/schema";
 import { errorGroups } from "@/modules/platform/error-log";
 import { agentReport, serverOpsView } from "@/modules/platform/server-ops";
 import { blockIpManually, noteLoginFail, resetLoginFails, saveKrRanges, securityView, setGeoBlock, unblockIp } from "@/modules/platform/security";
@@ -59,6 +59,27 @@ describe("공격 대책", () => {
     await expect(blockIpManually(db, owner(), "198.51.100.7", 1, t(3))).rejects.toThrow(/서버 자신/);
     await expect(blockIpManually(db, owner(), "192.168.0.2", 1, t(3))).rejects.toThrow(/IPv4/);
     await expect(blockIpManually(db, { id: ids.manager, roles: ["plant_manager"] }, "203.0.113.77", 1, t(3))).rejects.toThrow(/대표/);
+  });
+
+  it("폭주는 정적 파일을 빼고 세고, 공업사 인터넷(출퇴근 장소·TV 주소)은 3,000번까지 막지 않는다. 사유에 무엇을 불렀는지 적는다(대표 2026-12-03)", async () => {
+    await db.insert(appConfig).values({ key: "attendance", data: { ips: ["211.46.116.0/24"], sameAsServer: false, sameAsTv: true, tv: { v4: "203.0.113.50", v6: "", at: null } } });
+    const r = await agentReport(
+      db,
+      {
+        hot: [
+          { ip: "211.46.116.239", reqs: 900, app: 616, static: 284, pre: 500, files: 20, top: [{ p: "/repairs/:id", n: 300 }], scan: 0 },
+          { ip: "203.0.113.50", reqs: 2000, app: 1500, scan: 0 },
+          { ip: "198.18.0.2", reqs: 900, app: 300, static: 600, scan: 0 }, // 정적 파일이 대부분
+          { ip: "198.18.0.3", reqs: 800, app: 700, pre: 650, top: [{ p: "/repairs", n: 650 }], scan: 0 },
+          { ip: "203.0.113.51", reqs: 3500, app: 3200, scan: 0 },
+        ],
+      },
+      t(1),
+    );
+    expect((r as { blocked?: string[] }).blocked?.sort()).toEqual(["198.18.0.3", "203.0.113.51"]);
+    const v = await securityView(db, t(2).getTime());
+    expect(v.blocks.find((b) => b.ip === "198.18.0.3")?.reason).toBe("요청 폭주 1분 700번 · 화면 미리 불러오기 650 · 많이 부른 곳 /repairs 650");
+    expect(v.blocks.find((b) => b.ip === "203.0.113.51")?.reason).toMatch(/^요청 폭주 1분 3200번$/);
   });
 
   it("외국 접속 막기: 국내 목록을 받아야 켤 수 있고, 켜면 국내가 아닌 주소를 막는다", async () => {

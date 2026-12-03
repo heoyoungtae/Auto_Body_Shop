@@ -219,6 +219,7 @@ export function MenuSearch({
               found.map((f) => (
                 <li key={f.href} id={optId(f.href)} role="option" aria-selected={f.href === activeHref}>
                   <Link
+                    prefetch={false}
                     href={f.href}
                     tabIndex={-1}
                     onMouseDown={(e) => e.preventDefault()}
@@ -244,6 +245,7 @@ export function MenuSearch({
               h.href ? (
                 <li key={h.href} id={optId(h.href)} role="option" aria-selected={h.href === activeHref}>
                   <Link
+                    prefetch={false}
                     href={h.href}
                     tabIndex={-1}
                     onMouseDown={(e) => e.preventDefault()}
@@ -268,6 +270,7 @@ export function MenuSearch({
           </ul>
           {searching && (
             <Link
+              prefetch={false}
               href={`/help?q=${encodeURIComponent(q.trim())}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setQ("")}

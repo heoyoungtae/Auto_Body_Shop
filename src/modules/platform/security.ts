@@ -3,13 +3,14 @@
 //    그 주소를 정한 시간 동안 막는다. 앱(proxy.ts)이 403 으로 막고, 미니 PC(agent.sh)는 방화벽에서도 버린다.
 // 2) 외국 접속 막기(설정에서 켜고 끔): 국내(KR) 주소 목록에 없는 주소는 화면을 열 수 없다. 인증서 갱신(TLS)은 영향 없음.
 // 4) 차단되면 대표에게 알림(같은 주소는 하루 한 번), 서버 화면 '보안' 칸에서 보고 푼다.
-import { eq } from "drizzle-orm";
+import { eq, like, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig } from "@/db/schema";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
 import { notifyRole } from "./notify";
+import { ipAllowed } from "@/modules/staff/punch-rules";
 import { ipv4ToInt, isPrivateIp, isPublicIpv4, setSecState } from "./security-state";
 
 const KEY = "security";
@@ -20,7 +21,8 @@ export const RULES = {
   loginFails: 10, // 한 주소에서 10분 안에 로그인 실패 10번(여러 계정 합쳐)
   loginWindowMin: 10,
   loginBlockMin: 60,
-  floodPerMin: 600, // 1분에 요청 600번(초당 10번)
+  floodPerMin: 600, // 1분에 요청 600번(초당 10번). 그림·스크립트 같은 정적 파일은 세지 않는다(화면 하나에 수십 개 따라옴)
+  shopFloodPerMin: 3000, // 공업사 인터넷(설정 › 출퇴근 장소·TV 현황판이 잡은 주소)은 여러 PC·휴대폰이 한 주소를 같이 써서 5배까지 둔다(대표 2026-12-03)
   floodBlockMin: 60,
   scanPerMin: 20, // 1분에 없는 관리 화면·.env·.php 등 찾기 20번
   scanBlockMin: 24 * 60,
@@ -105,16 +107,53 @@ export function resetLoginFails() {
   fails.clear();
 }
 
-/** 미니 PC 가 접속 기록에서 센 주소별 최근 1분(요청 수·취약점 찾기 수). 기준을 넘으면 막는다 */
+/** 공업사 인터넷 주소(설정 › 출퇴근 장소에 적은 주소·범위와 TV 현황판이 잡은 IPv4). 여러 기기가 한 주소를 같이 쓴다 */
+async function shopIpRules(db: Db) {
+  const rows = await db.select({ data: appConfig.data }).from(appConfig).where(or(eq(appConfig.key, "attendance"), like(appConfig.key, "attendance:%")));
+  const rules: string[] = [];
+  for (const r of rows) {
+    const d = (r.data ?? {}) as { ips?: unknown; tv?: { v4?: unknown } };
+    if (Array.isArray(d.ips)) for (const x of d.ips) if (typeof x === "string" && x.trim()) rules.push(x.trim());
+    if (typeof d.tv?.v4 === "string" && d.tv.v4) rules.push(d.tv.v4);
+  }
+  return rules;
+}
+
+/** 폭주 사유 글: 무엇을 많이 불렀는지(대표 2026-12-03 '원인을 알 수 있는가') */
+export function floodReason(o: Record<string, unknown>, n: number, shop: boolean) {
+  const num = (k: string) => Math.max(0, Number(o[k]) || 0);
+  const parts: string[] = [];
+  if (num("pre")) parts.push(`화면 미리 불러오기 ${num("pre")}`);
+  if (num("files")) parts.push(`사진·파일 ${num("files")}`);
+  if (num("static")) parts.push(`정적 파일 ${num("static")}(세지 않음)`);
+  const top = Array.isArray(o.top)
+    ? (o.top as unknown[])
+        .slice(0, 3)
+        .map((x) => (x ?? {}) as { p?: unknown; n?: unknown })
+        .filter((x) => typeof x.p === "string" && Number(x.n) > 0)
+        .map((x) => `${String(x.p).slice(0, 60)} ${Number(x.n)}`)
+    : [];
+  if (top.length) parts.push(`많이 부른 곳 ${top.join(", ")}`);
+  return `요청 폭주 1분 ${n}번${shop ? "(공업사 인터넷)" : ""}${parts.length ? ` · ${parts.join(" · ")}` : ""}`;
+}
+
+/** 미니 PC 가 접속 기록에서 센 주소별 최근 1분(요청 수·취약점 찾기 수). 기준을 넘으면 막는다.
+ *  app 은 정적 파일(그림·스크립트)을 뺀 수(2026-12-03부터). 옛 미니 PC 스크립트가 보낸 값엔 없어 reqs 를 쓴다 */
 export async function noteHotIps(db: Db, hot: unknown, now = new Date()) {
   if (!Array.isArray(hot)) return;
+  let shop: string[] | null = null;
   for (const x of hot.slice(0, 50)) {
     const o = (x ?? {}) as Record<string, unknown>;
     const ip = String(o.ip ?? "");
     const reqs = Number(o.reqs) || 0;
+    const app = o.app == null ? reqs : Number(o.app) || 0;
     const scan = Number(o.scan) || 0;
     if (scan >= RULES.scanPerMin) await addBlock(db, ip, RULES.scanBlockMin, `취약점 찾기 1분 ${scan}번`, now);
-    else if (reqs >= RULES.floodPerMin) await addBlock(db, ip, RULES.floodBlockMin, `요청 폭주 1분 ${reqs}번`, now);
+    else if (app >= RULES.floodPerMin) {
+      shop ??= await shopIpRules(db);
+      const isShop = ipAllowed(ip, shop);
+      if (app >= (isShop ? RULES.shopFloodPerMin : RULES.floodPerMin)) await addBlock(db, ip, RULES.floodBlockMin, floodReason(o, app, isShop), now);
+    }
   }
 }
 
