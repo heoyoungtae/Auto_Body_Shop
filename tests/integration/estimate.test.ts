@@ -7,7 +7,7 @@ import type { Db } from "@/db/client";
 import { createConsultation } from "@/modules/customer/service";
 import { DIRECTION_SLOTS } from "@/modules/repair/rules";
 import { addPhoto, confirmDiagnosis, listDamage, reopenDiagnosis, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
-import { createEstimate, discardRevision, dropUnchangedRevisions, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { createEstimate, discardRevision, dropUnchangedRevisions, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, moveLineDamage, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { createWorkOrder } from "@/modules/repair/work";
 import { buildLines, totals } from "@/modules/repair/estimate-rules";
 import { defaultLaborTable } from "@/modules/repair/labor";
@@ -94,10 +94,13 @@ describe("견적(STD-03)", () => {
     expect(e.vehicle.registeredOn).toBe("2021-03-15");
     expect(e.totalWon).toBe(totals(e.lines).total);
     // 기준표에서 고른 줄(코드 남김)은 도장 등급을 바꾸면 다시 계산된다
-    await saveLine(db, advisor(), id, { payer: "general", category: "paint", name: "도어 도장 재료비", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: 126_000, note: "", laborCode: "MAT-door" }, now);
+    await saveLine(db, advisor(), id, { payer: "general", category: "paint", name: "왼쪽 앞도어 도장 재료비", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: 126_000, note: "", laborCode: "MAT-door" }, now);
     await saveEstimateHeader(db, advisor(), id, { kind: "general", paintGrade: "solid", dueDate: "2026-11-13", note: "", registeredOn: "2021-03-15" }, now);
     e = await getEstimate(db, id);
     expect(e.lines.find((l) => l.laborCode === "MAT-door")!.laborWon).toBe(90_000);
+    // 손으로 넣은 작업 줄은 이름의 부위로 번호가 저절로 붙는다(대표 2026-12-03)
+    const doorDmg = (await listDamage(db, roId)).find((d) => d.part === "l_f_door")!;
+    expect(e.lines.find((l) => l.laborCode === "MAT-door")!.damageId).toBe(doorDmg.id);
     await submitEstimate(db, advisor(), id, now);
     await expect(reviewEstimate(db, advisor(), id, true, "", now)).rejects.toThrow(/공장장/);
     await reviewEstimate(db, boss(), id, true, "", now);
@@ -220,6 +223,16 @@ describe("견적(STD-03)", () => {
     // 고객 승인 → 작업 → 변경 견적(새 차수) → 다시 승인하면 앞 견적 폐기, 지시서·발주가 새 차수에 이어짐
     await issue(r2.id);
     e = await getEstimate(db, r2.id);
+    // 발급한 견적도 줄 번호만 옮길 수 있다(금액·차수 그대로, 대표 2026-12-03 "기존에 잘못된 것도 바로잡게")
+    {
+      const bumper = (await listDamage(db, roId)).find((d) => d.part === "f_bumper")!;
+      const l = e.lines.find((x) => x.damageId === door.id && x.category !== "part")!;
+      await moveLineDamage(db, advisor(), r2.id, l.id, bumper.id);
+      expect((await getEstimate(db, r2.id)).lines.find((x) => x.id === l.id)!.damageId).toBe(bumper.id);
+      expect((await getEstimate(db, r2.id)).totalWon).toBe(e.totalWon);
+      await moveLineDamage(db, advisor(), r2.id, l.id, door.id);
+      await expect(moveLineDamage(db, advisor(), r2.id, l.id, "00000000-0000-0000-0000-000000000000")).rejects.toThrow("진단 번호가 아닙니다");
+    }
     await approveInStore(db, advisor(), r2.id, { groups: approvalGroups(e.lines).map((g) => g.key), name: "홍길동", signaturePng: PNG }, now);
     expect(await roStatus()).toBe("working");
     const wo = await createWorkOrder(db, boss(), roId, now);

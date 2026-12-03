@@ -39,8 +39,55 @@ import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import { AmountChecklist } from "../../../../_input";
 import { type ApprovalZone, ApprovalMap } from "../../../approval-map";
 import { approvalZones } from "../../../damage-map";
+import { damageLabel, lineDamageIssues, lineMismatches, type LineMismatch } from "@/modules/repair/line-damage";
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
+type Dmg = Awaited<ReturnType<typeof listDamage>>[number];
+
+/** 부위 번호 고르기 목록(진단 번호 + 그 밖의 작업) */
+const damageOpts = (damages: Dmg[]) => [{ value: "", label: "그 밖의 작업(번호 없음)" }, ...damages.map((d) => ({ value: d.id, label: damageLabel(d) }))];
+
+/**
+ * 줄마다 묶인 번호(대표 2026-12-03 번호·작업 어긋남). 어긋나면 빨간 줄과 '옮기기'.
+ * 번호만 바꾸는 것은 금액·승인과 상관없어 승인·발급한 견적에서도 된다(보관된 견적 빼고)
+ */
+function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: string; damageId: string | null }; damages: Dmg[]; m?: LineMismatch & { now: Dmg | null; suggest: Dmg | null }; roId: string; eid: string; canMove: boolean; draft: boolean }) {
+  const d = damages.find((x) => x.id === l.damageId);
+  const chip = (
+    <span className={`mr-1 inline-block rounded px-1 text-xs font-semibold ${m ? "bg-[var(--danger)] text-white" : "border border-[var(--line-strong)]"}`}>{d ? damageLabel(d) : "그 밖의 작업"}</span>
+  );
+  const move = (want: string, label: string, open: boolean) => (
+    <form action={estimateAction} className="mt-1 flex flex-wrap items-end gap-1.5 text-[var(--fg)]">
+      <Hidden roId={roId} id={eid} intent="moveLine" />
+      <input type="hidden" name="lineId" value={l.id} />
+      <SelectField help="est.damage" name="damageId" defaultValue={want} options={damageOpts(damages)} />
+      <SubmitButton variant={open ? "primary" : "secondary"}>{label}</SubmitButton>
+    </form>
+  );
+  return (
+    <>
+      {chip}
+      {m && (
+        <div className="my-1 rounded border border-[var(--danger)] px-2 py-1 text-xs text-[var(--danger)]">
+          {m.missing ? (
+            "부위 번호가 없습니다. 어느 번호의 일인지 골라 주세요(번호 없이 둘 수 있는 것은 구분 '기타'뿐)"
+          ) : (
+            <>
+              {m.now ? "이름에 적힌 부위와 번호가 다릅니다." : "번호가 없습니다."} 맞는 곳: <b>{m.suggest ? damageLabel(m.suggest) : "그 밖의 작업"}</b>
+            </>
+          )}
+          {canMove && move(m.suggest?.id ?? (m.missing ? (damages[0]?.id ?? "") : ""), "이 번호로 옮기기", true)}
+        </div>
+      )}
+      {!m && canMove && !draft && (
+        <details className="mt-0.5 text-xs text-[var(--muted)]">
+          <summary className="cursor-pointer">번호 바꾸기</summary>
+          {move(l.damageId ?? "", "옮기기", false)}
+        </details>
+      )}
+    </>
+  );
+}
 
 function groupOptions(lines: Est["lines"]) {
   return approvalGroups(lines).map((g) => ({ value: g.key, label: g.names.length > 1 ? `${g.names[0]} 외 ${g.names.length - 1}건` : g.names[0], sub: g.names.length > 1 ? g.names.join(" · ") : undefined, amount: g.sum }));
@@ -186,7 +233,7 @@ type Pick = { items: PickItem[]; rate: number };
 /** 부품 찾기에 넘길 것(차종 맞춤 목록·간편 등록 기본값) */
 type PartCtx = { items: EstPartOpt[]; car: string; suppliers: SupOpt[]; canAddSupplier: boolean; defaults: { supplierId: string | null; vatMode: string } };
 
-function LineFields({ l, kind, pick, part }: { l?: Line; kind: string; pick: Pick; part: PartCtx }) {
+function LineFields({ l, kind, pick, part, damages }: { l?: Line; kind: string; pick: Pick; part: PartCtx; damages: Dmg[] }) {
   return (
     <div className="space-y-3">
       {l?.category === "part" ? (
@@ -199,6 +246,7 @@ function LineFields({ l, kind, pick, part }: { l?: Line; kind: string; pick: Pic
         <SelectField help="est.category" name="category" required defaultValue={l?.category ?? ""} placeholder="고르기" options={opts(LINE_CATEGORIES)} />
         <TextField help="est.name" name="name" required defaultValue={l?.name ?? ""} />
       </div>
+      <SelectField help="est.damage" name="damageId" defaultValue={l?.damageId ?? ""} options={damageOpts(damages)} />
       <div className="grid gap-3 md:grid-cols-4">
         <SelectField help="est.partCode" name="partCode" defaultValue={l?.partCode ?? ""} placeholder="부품일 때만" options={opts(PART_CODES)} />
         <TextField help="est.partNo" name="partNo" defaultValue={l?.partNo ?? ""} />
@@ -231,7 +279,10 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   // 작성 중 새 차수면 앞 차수와 비교(바꾼 것 없으면 '고치기 취소' 안내)
   const revState = draft ? await revisionState(db, eid) : null;
   const t = totals(e.lines);
-  const issues = estimateIssues(e.lines, { registeredOn: e.vehicle.registeredOn, mileage: e.ro.mileage });
+  const mism = new Map(lineMismatches(e.lines, damages).map((m) => [m.lineId, m]));
+  const issues = [...estimateIssues(e.lines, { registeredOn: e.vehicle.registeredOn, mileage: e.ro.mileage }), ...lineDamageIssues(e.lines, damages)];
+  // 번호 옮기기: 금액과 상관없어 작성 중이 아니어도(보관된 견적 빼고) 된다
+  const canMove = canWrite && e.status !== "void";
   const reviewer = await resolveApprover(db, "estimate", e.totalWon, e.createdBy ? await rolesOf(db, e.createdBy) : []);
   const canReview = e.status === "review" && (user.roles.includes(reviewer) || user.roles.includes("owner"));
   const missingShop = shopMissing(shop);
@@ -452,6 +503,11 @@ export default async function EstimatePage({ params, searchParams }: { params: P
           )}
           <Card title="견적 내용" help={{ kind: "panel", id: "est.lines" }}>
             <EstimateMap damages={damages} photos={damagePhotos} scope={`est-lines-${e.id}`} car={carOf(e.vehicle)} />
+            {mism.size > 0 && (
+              <p className="my-2 rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]">
+                번호와 작업이 맞지 않는 줄이 <b>{mism.size}개</b> 있습니다. 빨간 줄의 &apos;이 번호로 옮기기&apos;를 누르세요. 번호만 바뀌고 금액·승인은 그대로입니다. 고친 뒤 작업자용 견적표를 다시 뽑아 붙이세요.
+              </p>
+            )}
             <div className="overflow-x-auto" id={`est-lines-${e.id}`}>
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-[var(--muted)]">
@@ -470,6 +526,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                     <tr key={l.id} className="align-top transition-colors" data-damage={l.damageId ?? undefined}>
                       <td className="py-1.5 pr-2 whitespace-nowrap">{ESTIMATE_KIND[l.payer as keyof typeof ESTIMATE_KIND]}</td>
                       <td className="py-1.5 pr-2">
+                        <LineDamage l={l} damages={damages} m={mism.get(l.id)} roId={roId} eid={eid} canMove={canMove} draft={draft} />
                         {draft ? (
                           <details>
                             <summary className="cursor-pointer">
@@ -478,7 +535,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                             <AssistForm id={`est-l-${l.id}`} action={estimateAction} fresh={freshLines[l.id]} className="mt-2 space-y-3 rounded-md border border-[var(--line)] p-3">
                               <Hidden roId={roId} id={eid} intent="line" />
                               <input type="hidden" name="lineId" value={l.id} />
-                              <LineFields l={l} kind={e.kind} pick={pick} part={partCtx} />
+                              <LineFields l={l} kind={e.kind} pick={pick} part={partCtx} damages={damages} />
                               <SubmitButton>이 항목 저장</SubmitButton>
                             </AssistForm>
                             <form action={estimateAction} className="mt-1">
@@ -554,7 +611,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                 <summary className="cursor-pointer text-sm font-semibold text-[var(--accent)]">+ 공임·외주·기타 항목 넣기(기준표에서 고르거나 직접 적기)</summary>
                 <AssistForm id={`est-new-${eid}`} action={estimateAction} className="mt-3 space-y-3 rounded-md border border-[var(--line)] p-3">
                   <Hidden roId={roId} id={eid} intent="line" />
-                  <LineFields kind={e.kind} pick={pick} part={partCtx} />
+                  <LineFields kind={e.kind} pick={pick} part={partCtx} damages={damages} />
                   <SubmitButton>넣기</SubmitButton>
                 </AssistForm>
               </details>

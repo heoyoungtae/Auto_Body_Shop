@@ -1,0 +1,71 @@
+// 견적 줄 ↔ 진단 번호 어긋남(대표 2026-12-03 캡처: RO-2612-0011 그랜저, 줄 이름이 한 칸씩 밀림)
+import { describe, expect, it } from "vitest";
+import { damageForName, lineDamageIssues, lineMismatches, partsInLine } from "@/modules/repair/line-damage";
+import { BODY_PARTS, partName } from "@/modules/repair/body-map";
+
+const D = [
+  { id: "d1", seq: 1, part: "roof", subPart: null },
+  { id: "d2", seq: 2, part: "f_bumper", subPart: null },
+  { id: "d3", seq: 3, part: "l_f_fender", subPart: null },
+  { id: "d4", seq: 4, part: "r_sill", subPart: null },
+  { id: "d5", seq: 5, part: "r_f_fender", subPart: null },
+];
+// 캡처 그대로: 자동 줄 9개 이름을 테크베이 요청 순서로 덮어쓰고 2줄은 새로 넣음
+const L = [
+  ["탑실링 탈부착", "d1", "detach"],
+  ["샤크 안테나 탈부착", "d1", "detach"],
+  ["루프 판금", "d2", "paint"],
+  ["루프 도장", "d2", "paint"],
+  ["앞범퍼 탈부착", "d3", "detach"],
+  ["앞범퍼 보수", "d3", "detach"],
+  ["앞범퍼 도장", "d4", "paint"],
+  ["라이트 탈부착", "d5", "detach"],
+  ["운전석 앞휀더 도장", "d5", "paint"],
+  ["조수석 앞휀더 도장", null, "paint"],
+  ["조수석 사이드 스커트 도장", null, "paint"],
+].map(([name, damageId, category], i) => ({ id: `l${i + 1}`, name: name!, damageId, category: category! }));
+
+describe("견적 줄 번호 어긋남", () => {
+  it("부위 이름 사전: 조·운·휀다·루프·탑실링", () => {
+    expect(partsInLine("조수석 앞휀더 도장")).toEqual(["r_f_fender"]);
+    expect(partsInLine("운전석 앞휀더 도장")).toEqual(["l_f_fender"]);
+    expect(partsInLine("탑실링 탈부착")).toEqual(["roof"]);
+    expect(partsInLine("라이트 탈부착")).toEqual([]);
+  });
+
+  it("진단 자동 줄 이름(모든 부위)은 자기 번호와 맞는다", () => {
+    for (const p of BODY_PARTS) expect(partsInLine(`${partName(p.id, null)} 도장`)).toContain(p.id);
+  });
+
+  it("캡처의 어긋난 줄을 모두 찾고 맞는 번호를 권한다", () => {
+    const m = Object.fromEntries(lineMismatches(L, D).map((x) => [x.name, x.suggest?.seq ?? null]));
+    expect(m).toEqual({
+      "루프 판금": 1,
+      "루프 도장": 1,
+      "앞범퍼 탈부착": 2,
+      "앞범퍼 보수": 2,
+      "앞범퍼 도장": 2,
+      "운전석 앞휀더 도장": 3,
+      "조수석 앞휀더 도장": 5,
+      "조수석 사이드 스커트 도장": 4,
+    });
+    // 부위를 알 수 없는 '라이트 탈부착'은 번호가 있으니 판단하지 않는다
+  });
+
+  it("번호 없는 작업 줄은 막고, 기타는 번호 없이 둔다", () => {
+    const lines = [
+      { id: "a", name: "광택 마무리", damageId: null, category: "paint" },
+      { id: "b", name: "탁송", damageId: null, category: "etc" },
+    ];
+    const m = lineMismatches(lines, D);
+    expect(m.map((x) => [x.lineId, !!x.missing])).toEqual([["a", true]]);
+    expect(lineDamageIssues(lines, D)[0].msg).toContain("부위 번호가 없습니다");
+    // 진단이 없는 수리 건은 묻지 않는다
+    expect(lineMismatches(lines, [])).toEqual([]);
+  });
+
+  it("바로잡은 뒤에는 경고가 없다", () => {
+    const fixed = L.map((l) => ({ ...l, damageId: damageForName(l.name, D)?.id ?? l.damageId }));
+    expect(lineMismatches(fixed, D)).toEqual([]);
+  });
+});

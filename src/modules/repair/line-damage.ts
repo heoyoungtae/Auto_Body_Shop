@@ -1,0 +1,79 @@
+// 견적 줄 ↔ 진단 번호 어긋남 찾기(대표 2026-12-03).
+// 견적 줄은 진단 줄(번호)에 묶여 작업자용 견적표·작업 진행에 쓰인다. 줄 이름만 고치면 묶인 번호는 그대로라,
+// 이름에 적힌 부위와 묶인 번호의 부위가 다르면 알려 주고 맞는 번호를 권한다.
+import { partsIn } from "./damage-text";
+import { partName, type Issue } from "./rules";
+
+type D = { id: string; seq: number; part: string };
+type L = { id: string; damageId: string | null; name: string; category?: string };
+
+/** 번호 없이 둘 수 있는 구분: 기타(탁송·세차·외주 진단 등)뿐. 작업·부품 줄은 반드시 번호(대표 2026-12-03 "번호로 묶이지 않는 작업은 없어야") */
+export const needsDamage = (category: string | undefined) => category !== "etc";
+
+/** 부위 이름이 없는 부속 → 그 부위(탑실링·샤크 안테나는 지붕) */
+const EXTRA: [RegExp, string][] = [[/탑실링|샤크안테나|루프랙|선루프|썬루프/, "roof"]];
+
+/** 줄 이름에 적힌 부위들. 부위를 알 수 없으면 빈 배열(판단하지 않음) */
+export function partsInLine(name: string): string[] {
+  const parts = [...partsIn(name).parts];
+  const s = name.replace(/\s+/g, "");
+  for (const [re, p] of EXTRA) if (re.test(s) && !parts.includes(p)) parts.push(p);
+  return parts;
+}
+
+export type LineMismatch = {
+  lineId: string;
+  name: string;
+  /** 지금 묶인 진단 줄(없으면 '그 밖의 작업') */
+  now: D | null;
+  /** 이름으로 보아 맞는 진단 줄. 없으면 null('그 밖의 작업'으로 빼기를 권함, 번호가 꼭 있어야 하는 줄이면 골라야 함) */
+  suggest: D | null;
+  /** 번호가 꼭 있어야 하는데 없음(이름으로도 못 찾음) */
+  missing?: boolean;
+};
+
+/** 이름으로 찾은 진단 줄 하나(여럿이거나 없으면 null). 새 줄·AOS 줄에 번호를 저절로 붙일 때 */
+export function damageForName<T extends D>(name: string, damages: T[]): T | null {
+  const said = partsInLine(name);
+  const c = damages.filter((d) => said.includes(d.part)).sort((a, b) => a.seq - b.seq);
+  return c[0] ?? null;
+}
+
+/**
+ * 어긋난 줄: 이름에 부위가 적혀 있는데 묶인 번호의 부위가 그중에 없을 때.
+ * 번호 없는 줄은 이름의 부위가 진단에 있을 때만(진단에 없는 부위의 기타 작업은 그대로 둔다).
+ */
+export function lineMismatches<T extends D>(lines: L[], damages: T[]): (LineMismatch & { now: T | null; suggest: T | null })[] {
+  const out: (LineMismatch & { now: T | null; suggest: T | null })[] = [];
+  for (const l of lines) {
+    const said = partsInLine(l.name);
+    const now = (l.damageId && damages.find((d) => d.id === l.damageId)) || null;
+    const cands = damages.filter((d) => said.includes(d.part)).sort((a, b) => a.seq - b.seq);
+    if (!now && damages.length && needsDamage(l.category)) {
+      // 작업·부품 줄인데 번호가 없다
+      out.push({ lineId: l.id, name: l.name, now, suggest: cands[0] ?? null, missing: !cands.length });
+      continue;
+    }
+    if (!said.length) continue;
+    if (now && said.includes(now.part)) continue;
+    if (!now && !cands.length) continue;
+    out.push({ lineId: l.id, name: l.name, now, suggest: cands[0] ?? null });
+  }
+  return out;
+}
+
+/** 번호·부위 이름(예: "1번 지붕") */
+export const damageLabel = (d: { seq: number; part: string; subPart?: string | null }) => `${d.seq}번 ${partName(d.part, d.subPart ?? null)}`;
+
+/** 검토 요청·인쇄 전 검사 문구 */
+export function mismatchMsg(m: { name: string; missing?: boolean; now: { seq: number; part: string; subPart?: string | null } | null; suggest: { seq: number; part: string; subPart?: string | null } | null }) {
+  if (m.missing) return `'${m.name}' 줄에 부위 번호가 없습니다. 어느 번호의 일인지 고르세요(번호 없이 둘 수 있는 것은 구분 '기타'뿐)`;
+  const where = m.now ? damageLabel(m.now) : "번호 없음(그 밖의 작업)";
+  const to = m.suggest ? damageLabel(m.suggest) : "그 밖의 작업";
+  return `'${m.name}' 줄이 ${where}에 묶여 있습니다(맞는 곳: ${to}). 견적 표에서 그 줄의 '옮기기'를 누르세요`;
+}
+
+/** 검토 요청 전 검사(estimateIssues와 같은 모양) */
+export function lineDamageIssues(lines: L[], damages: (D & { subPart?: string | null })[]): Issue[] {
+  return lineMismatches(lines, damages).map((m) => ({ field: "lines", msg: mismatchMsg(m) }));
+}

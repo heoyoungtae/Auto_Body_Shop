@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDamage, removePhoto, reopenDiagnosis, reopenIntake, saveDamage, settleTechbayGap, saveIntake, signIntake, startRepair, TechbayCheckNeeded, type DamageInput, type IntakeInput } from "@/modules/repair/service";
 import { parseCells } from "@/modules/repair/body-map";
-import { createEstimate, issueEstimate, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { createEstimate, issueEstimate, moveLineDamage, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { clearAosEstimate, importAosEstimate, uploadAosEstimate } from "@/modules/repair/aos-estimate";
 import { approveInStore, recordInsurerApproval, sendApprovalLink, partnerApproveOn, recordPartnerApproval } from "@/modules/repair/estimate-approval";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -343,7 +343,7 @@ export async function estimateAction(form: FormData) {
       const r = await rerateEstimate(db, user, id);
       msg = `${r.label}(으)로 다시 계산했습니다. 합계 ${r.total.toLocaleString("ko-KR")}원(부가세 포함). 부품 단가와 손으로 넣은 줄은 그대로입니다`;
     } else if (intent === "line")
-      await saveLine(db, user, id, { id: s("lineId") || undefined, payer: s("payer"), category: s("category"), name: s("name"), partCode: s("partCode"), partNo: s("partNo"), qty: n("qty") ?? 1, unitWon: n("unitWon") ?? 0, laborMinutes: n("laborMinutes"), laborWon: n("laborWon"), note: s("lineNote"), laborCode: form.has("laborCode") ? s("laborCode") : undefined, stockItemId: s("stockItemId") || null, unitVat: s("unitVat"), newItem: s("newItem") === "1" ? { supplierId: s("supplierId"), unitWon: n("newUnitWon") ?? 0, vatMode: s("newVatMode"), source: s("newSource") } : null });
+      await saveLine(db, user, id, { id: s("lineId") || undefined, payer: s("payer"), category: s("category"), name: s("name"), partCode: s("partCode"), partNo: s("partNo"), qty: n("qty") ?? 1, unitWon: n("unitWon") ?? 0, laborMinutes: n("laborMinutes"), laborWon: n("laborWon"), note: s("lineNote"), laborCode: form.has("laborCode") ? s("laborCode") : undefined, stockItemId: s("stockItemId") || null, unitVat: s("unitVat"), damageId: form.has("damageId") ? s("damageId") || null : undefined, newItem: s("newItem") === "1" ? { supplierId: s("supplierId"), unitWon: n("newUnitWon") ?? 0, vatMode: s("newVatMode"), source: s("newSource") } : null });
     else if (intent === "aosUpload") {
       const f = form.get("file");
       if (!(f instanceof File) || !f.size) throw new UserError("올릴 AOS 견적서 엑셀을 골라 주세요");
@@ -355,6 +355,9 @@ export async function estimateAction(form: FormData) {
     } else if (intent === "aosClear") {
       await clearAosEstimate(db, user);
       msg = "올린 AOS 견적서를 지웠습니다";
+    } else if (intent === "moveLine") {
+      await moveLineDamage(db, user, id, s("lineId"), s("damageId") || null);
+      msg = "항목의 번호를 옮겼습니다(금액·승인은 그대로). 작업자용 견적표를 다시 뽑아 붙이세요";
     } else if (intent === "removeLine") {
       await removeLine(db, user, id, s("lineId"));
       msg = "항목을 지웠습니다";

@@ -7,6 +7,7 @@ import { PAINT_GRADES } from "@/modules/repair/labor";
 import { METHODS, partName } from "@/modules/repair/rules";
 import { CarMap } from "./car-map";
 import { damageFills, damagePins, isPartPaint, viewOf } from "./damage-map";
+import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Line = Est["lines"][number];
@@ -61,6 +62,8 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
   for (const l of lines) if (l.damageId) byDamage.set(l.damageId, [...(byDamage.get(l.damageId) ?? []), l]);
   const shown = damages.filter((d) => byDamage.has(d.id));
   const loose = lines.filter((l) => !l.damageId || !shown.some((d) => d.id === l.damageId));
+  // 인쇄 전 검사(대표 2026-12-03): 번호와 작업이 어긋난 줄이 있으면 크게 알린다
+  const wrong = lineMismatches(lines, damages);
   const carName = [v.maker, v.model, v.generation].filter(Boolean).join(" ");
   const grade = PAINT_GRADES[e.paintGrade as keyof typeof PAINT_GRADES];
   const answered = e.status === "accepted" || e.status === "partial";
@@ -89,6 +92,16 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
           </p>
         </div>
       </header>
+      {wrong.length > 0 && (
+        <div className="mt-2 border-4 border-black px-2 py-1 text-[14px]">
+          <p className="font-black">⚠ 번호와 작업이 맞지 않는 줄이 {wrong.length}개 있습니다. 견적 화면에서 번호를 옮긴 뒤 다시 뽑으세요.</p>
+          <ul className="list-disc pl-5 text-[13px]">
+            {wrong.map((m) => (
+              <li key={m.lineId}>{mismatchMsg(m)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {!answered && <p className="mt-2 border-2 border-black px-2 py-1 text-[14px] font-bold">⚠ 고객 승인 전 견적입니다. 작업 범위가 바뀔 수 있습니다.</p>}
       {shown.length > 0 && (
         <div className="mt-2">
