@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { listUsers } from "@/modules/auth/service";
@@ -30,11 +29,6 @@ export default async function NewAuditPage({
       <PageTitle
         help="audits.new"
         sub="심사일·범위(장)·심사자·피심사자를 정합니다. 심사자는 피심사자에 들어갈 수 없습니다. 사내에서 독립성이 어려우면 외부 심사원 이름을 적습니다."
-        actions={
-          <Link href="/audits" className="text-sm text-[var(--accent)]">
-            ← 내부 심사
-          </Link>
-        }
       >
         내부심사 계획
       </PageTitle>

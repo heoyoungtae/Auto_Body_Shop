@@ -1,5 +1,6 @@
 // 공통 화면 조각. 작업장 태블릿에서 장갑 낀 손으로도 누를 수 있게 버튼·입력 높이를 44px 이상으로 둔다(설계서 4.1).
 import { StdText } from "./_std-text";
+import { CrumbSet, Crumbs } from "./_crumbs";
 import type { ComponentProps, ReactNode } from "react";
 import { STATUS_HELP } from "@/modules/help/glossary";
 import { HelpButton, type HelpTopic } from "./_help-drawer";
@@ -34,13 +35,29 @@ export function Button({ variant = "primary", className = "", ...props }: Compon
 }
 
 /** 화면 제목. help 키가 필수라서 도움말 없는 화면은 만들 수 없다. 제목 옆 ? 를 누르면 오른쪽 도움말 창이 열린다 */
-export function PageTitle({ children, sub, actions, help, std }: { children: ReactNode; sub?: ReactNode; actions?: ReactNode; help: PageHelpKey; /** 양식·표준서 번호. 설명 문장 뒤에 작게 붙인다(UI 개선 5) */ std?: string }) {
+export function PageTitle({ children, sub, actions, help, std, crumbs, crumb }: {
+  children: ReactNode;
+  sub?: ReactNode;
+  actions?: ReactNode;
+  help: PageHelpKey;
+  /** 양식·표준서 번호. 설명 문장 뒤에 작게 붙인다(UI 개선 5) */
+  std?: string;
+  /** 경로에서 메뉴와 이 화면 사이 단계(예: 설비 점검 화면의 '설비 이름'). 예전 '← 목록' 단추 자리를 대신한다(2026-12-03) */
+  crumbs?: { label: string; href: string }[];
+  /** 경로 맨 끝 이름(없으면 제목 글자) */
+  crumb?: string;
+}) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-2" data-page-help={help}>
       {/* 제목 칸은 최소 16rem 을 차지한다. 자리가 모자라면 단추 묶음이 아래 줄로 내려가고, 제목이 한 글자씩 세로로 쌓이지 않는다(휴대폰 점검 2026-11-21) */}
       <div className="min-w-0 flex-[1_1_16rem]">
+        {/* 태블릿·휴대폰: 머리줄에 자리가 없어 경로를 제목 바로 위 작은 한 줄로(PC 는 머리줄) */}
+        <Crumbs inline className="-mt-2 mb-0.5 -ml-1 flex lg:hidden print:hidden" />
         <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight sm:text-2xl">
-          <span className="min-w-0 break-keep">{children}</span>
+          <span className="min-w-0 break-keep">
+            {children}
+            <CrumbSet crumbs={crumbs} label={crumb} />
+          </span>
           <HelpButton topic={{ kind: "page", id: help }} name={PAGE_HELP[help].title} />
         </h1>
         {(sub || std) && (

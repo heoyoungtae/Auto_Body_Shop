@@ -47,11 +47,6 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
       <PageTitle
         help="tasks.detail"
         sub={`${nm(i.issuedBy)} 지시 · ${fmtTime(i.createdAt)} · 기한 ${i.dueOn}${i.needPhoto ? " · 사진 필수" : ""}`}
-        actions={
-          <Link href="/tasks" className="text-sm text-[var(--accent)]">
-            ← 업무지시
-          </Link>
-        }
       >
         {i.docNo} {i.title} {i.urgent && <Badge tone="danger">긴급</Badge>} {i.dueOn < today && tasks.some((t) => t.status !== "done") && <Badge tone="danger">기한 지남</Badge>}
       </PageTitle>

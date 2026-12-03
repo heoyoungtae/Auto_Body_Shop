@@ -86,7 +86,6 @@ export default async function RoMoneyPage({
             <Link href={`/repairs/${id}`} className="self-center text-sm text-[var(--accent)]">
               수리 건 보기
             </Link>
-            <Link href="/money/cash" className="self-center text-sm text-[var(--accent)]">← 입출금</Link>
           </div>
         }
       >

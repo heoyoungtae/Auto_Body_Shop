@@ -39,11 +39,6 @@ export default async function SuggestionPage({ params, searchParams }: { params:
       <PageTitle
         help="suggestions.detail"
         sub={`${s.docNo} · ${nm(s.proposerId)} · ${fmtTime(s.createdAt)}${s.area ? ` · ${s.area}` : ""}`}
-        actions={
-          <Link href="/suggestions" className="text-sm text-[var(--accent)]">
-            ← 개선 제안
-          </Link>
-        }
       >
         {s.title} <Badge tone={SG_TONE[status]}>{SG_STATUS[status]}</Badge>
       </PageTitle>

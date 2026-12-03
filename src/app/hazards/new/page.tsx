@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { listUsers } from "@/modules/auth/service";
@@ -37,11 +36,6 @@ export default async function NewHazardPage({
       <PageTitle
         help="hazards.new"
         sub="평가에는 작업자가 참여해야 합니다. 지난 평가의 줄을 불러오면 바뀐 것만 고치면 됩니다."
-        actions={
-          <Link href="/hazards" className="text-sm text-[var(--accent)]">
-            ← 위험성평가
-          </Link>
-        }
       >
         위험성평가 시작
       </PageTitle>

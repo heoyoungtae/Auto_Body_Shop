@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getDb } from "@/db/runtime";
 import { ROLE_LABEL } from "@/modules/auth/roles";
 import { unreadCount } from "@/modules/platform/notify";
@@ -15,7 +15,10 @@ import { VersionWatch } from "./_version-watch";
 import { AppAlerts } from "./_app-alerts";
 import { Shortcuts } from "./_shortcuts";
 import { HomeLink, MyMenu } from "./my/my-nav";
-import { MenuButton, NavProvider, Sidebar } from "./_sidebar";
+import { COLLAPSE_COOKIE } from "./_menu";
+import { MenuButton, NavProvider, Sidebar, SidebarToggle } from "./_sidebar";
+import { Crumbs } from "./_crumbs";
+import { LeaveGuard } from "./_leave-guard";
 import { APP_NAME, APP_SHORT_NAME, APP_THEME_COLOR } from "@/modules/platform/brand";
 import { brandSize, brandUrl, loadBrand } from "@/modules/platform/brand-assets";
 import { hiddenHrefs } from "@/modules/platform/features";
@@ -74,15 +77,24 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   ]);
   const counts: Record<string, number | "!"> = tbBadge != null ? { "/portal-orders?src=requested": tbBadge } : {};
   const [logoW, logoH] = brandSize(brand, "logo-light");
+  // PC 사이드 메뉴 접음(로고 왼쪽 단추). 서버가 처음부터 접힌 채로 그려 깜빡이지 않게 쿠키로 기억
+  const collapsed = (await cookies()).get(COLLAPSE_COOKIE)?.value === "1";
   return (
     <html lang="ko">
       <body className="min-h-screen">
         <HelpProvider>
-          <NavProvider>
+          <NavProvider collapsed={collapsed} roles={user?.roles ?? []} hidden={hidden}>
             <header id="site-header" className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--surface)]">
               <div className="flex min-h-14 items-center gap-2 px-2 sm:px-4">
                 {/* 직원은 사이드 메뉴, 손님(내 차 수첩)은 내 차 수첩 옆 메뉴 */}
-                {user ? <MenuButton /> : <MyMenu />}
+                {user ? (
+                  <>
+                    <MenuButton />
+                    <SidebarToggle />
+                  </>
+                ) : (
+                  <MyMenu />
+                )}
                 <HomeLink staff={!!user} className="flex min-w-0 shrink items-center" title={APP_NAME}>
                   {/* 가로 로고(대표 지시 2026-11-21). 어두운 화면이면 어두운 화면용 로고.
                       좁은 휴대폰에서는 남는 폭만큼만 줄어들어 오른쪽 알림·도움말·계정 단추와 겹치지 않는다(2026-12-01) */}
@@ -95,6 +107,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 {user && (user.branches?.length ?? 0) > 1 && (
                   <Suspense>
                     <BranchPicker branches={user.branches!} current={user.branchId!} view={user.viewBranchId ?? null} allBranches={!!user.allBranches} />
+                  </Suspense>
+                )}
+                {/* 경로: 홈부터 지금 화면까지(PC). 태블릿·휴대폰은 화면 제목 위(PageTitle) */}
+                {user && (
+                  <Suspense>
+                    <Crumbs className="ml-1 hidden flex-1 border-l border-[var(--line)] pl-2 lg:flex" />
                   </Suspense>
                 )}
                 {user && (
@@ -142,6 +160,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {/* 새 알림: 홈 화면 앱 첫 실행 때 알림 받기 묻기, 열려 있을 때 클랙슨 소리(대표 지시 2026-11-21) */}
             {user && <AppAlerts unread={unread} />}
             {user && <Shortcuts />}
+            {/* 저장하지 않은 내용이 있으면 다른 화면으로 가기 전에 묻는다(대표 지시 2026-12-03) */}
+            {user && <LeaveGuard />}
             <TableCards />
             <PanelPack />
             {/* 새 버전 알림·자동 새로고침(직원·손님 모두, 대표 2026-12-02) */}

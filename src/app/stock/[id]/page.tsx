@@ -51,9 +51,6 @@ export default async function StockItemPage({ params, searchParams }: { params: 
                 사용 기록
               </Link>
             )}
-            <Link href="/stock" className="self-center text-sm text-[var(--accent)]">
-              ← 재고
-            </Link>
           </div>
         }
       >

@@ -31,11 +31,6 @@ export default async function ZonePage({ params, searchParams }: { params: Promi
       <PageTitle
         help="five_s.zone"
         sub={`담당 ${z.ownerName ?? "없음"}${z.deputyName ? ` · 대행 ${z.deputyName}` : ""} · 이달 점검률 ${z.rate ?? "-"}%`}
-        actions={
-          <Link href="/five-s" className="text-sm text-[var(--accent)]">
-            ← 3정5S 현황
-          </Link>
-        }
       >
         {zone} {z.name} 구역
       </PageTitle>

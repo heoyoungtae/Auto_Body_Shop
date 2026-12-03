@@ -66,11 +66,6 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           <p className="text-sm">
             <Badge tone="neutral">{def.phase}</Badge> {def.wait}
           </p>
-          <p className="mt-2 text-sm">
-            <Link href={`/reports?tab=${def.family}`} className="text-[var(--accent)]">
-              {fam.label} 목록으로
-            </Link>
-          </p>
         </Card>
       </>
     );

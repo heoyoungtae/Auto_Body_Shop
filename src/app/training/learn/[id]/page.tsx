@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { stdHref } from "@/modules/quality/std-ref";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
@@ -32,11 +31,6 @@ export default async function LearnPage({ params, searchParams }: { params: Prom
         help="training.learn"
         std="STD-11 5절"
         sub={`${TR_KINDS[t.kind as TrKind]?.label ?? t.kind}${t.plannedHours ? ` · 계획 ${t.plannedHours}시간` : ""}${me?.dueOn ? ` · 시한 ${me.dueOn}` : ""}`}
-        actions={
-          <Link href="/todo" className="text-sm text-[var(--accent)]">
-            ← 내 할 일
-          </Link>
-        }
       >
         {t.title} {passed ? <Badge tone="ok">이수</Badge> : me?.dueOn ? <Badge tone="warn">학습 중</Badge> : null}
       </PageTitle>

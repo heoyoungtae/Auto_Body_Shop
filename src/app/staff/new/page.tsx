@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { can } from "@/modules/auth/permissions";
 import { ROLE_LABEL, ROLES } from "@/modules/auth/roles";
 import { AssistForm } from "../../_assist";
@@ -24,7 +23,7 @@ export default async function StaffNewPage({ searchParams }: { searchParams: Pro
   const manage = can(user, "account.manage");
   return (
     <>
-      <PageTitle help="staff.new" sub="로그인 계정과 근로자 명부를 한 번에 만듭니다." actions={<Link href="/staff" className="text-sm text-[var(--accent)]">← 직원 명부</Link>}>
+      <PageTitle help="staff.new" sub="로그인 계정과 근로자 명부를 한 번에 만듭니다.">
         직원 등록
       </PageTitle>
       <ErrorBox message={error} />

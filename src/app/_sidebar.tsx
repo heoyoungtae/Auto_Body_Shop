@@ -15,20 +15,77 @@ import {
 import type { Role } from "@/modules/auth/roles";
 import { can } from "@/modules/auth/permissions";
 import { linkHidden } from "@/modules/platform/features-link";
-import { MENU, TOP, type MenuItem } from "./_menu";
+import { COLLAPSE_COOKIE, MENU, TOP, type MenuItem } from "./_menu";
 import { MenuSearch, rememberRecent } from "./_menu-search-box";
 import { pickActive } from "./_menu-active";
 
-const NavCtx = createContext<{ open: boolean; setOpen: (v: boolean) => void }>({
+/** 경로(_crumbs.tsx)에 화면이 알려 주는 것: 화면 제목과, 메뉴와 이 화면 사이 단계(예: 설비 이름) */
+export type PageCrumbs = { path: string; title: string; crumbs?: { label: string; href: string }[] };
+
+type Nav = {
+  open: boolean;
+  setOpen: (v: boolean) => void;
+  /** PC 사이드 메뉴 접음(로고 왼쪽 단추, 대표 지시 2026-12-03). 이 기기 쿠키에 기억 */
+  collapsed: boolean;
+  setCollapsed: (v: boolean) => void;
+  /** 직원 화면인지(손님 '내 차 수첩'에는 경로를 두지 않는다) */
+  roles: Role[];
+  hidden: string[];
+  page: PageCrumbs | null;
+  setPage: (p: PageCrumbs | null) => void;
+};
+const NavCtx = createContext<Nav>({
   open: false,
   setOpen: () => {},
+  collapsed: false,
+  setCollapsed: () => {},
+  roles: [],
+  hidden: [],
+  page: null,
+  setPage: () => {},
 });
+export const useNav = () => useContext(NavCtx);
 
-export function NavProvider({ children }: { children: ReactNode }) {
+export function NavProvider({ children, collapsed: start = false, roles = [], hidden = [] }: { children: ReactNode; collapsed?: boolean; roles?: Role[]; hidden?: string[] }) {
   const [open, setOpen] = useState(false);
+  const [collapsed, setC] = useState(start);
+  const [page, setPage] = useState<PageCrumbs | null>(null);
+  const setCollapsed = useCallback((v: boolean) => {
+    setC(v);
+    document.cookie = `${COLLAPSE_COOKIE}=${v ? 1 : 0}; path=/; max-age=31536000; samesite=lax`;
+  }, []);
   return (
-    <NavCtx.Provider value={{ open, setOpen }}>{children}</NavCtx.Provider>
+    <NavCtx.Provider value={{ open, setOpen, collapsed, setCollapsed, roles, hidden, page, setPage }}>{children}</NavCtx.Provider>
   );
+}
+
+/** 로고 왼쪽 메뉴 접기·보이기 단추(PC). 태블릿·휴대폰은 ☰ 단추(MenuButton) */
+export function SidebarToggle() {
+  const { collapsed, setCollapsed } = useContext(NavCtx);
+  return (
+    <button
+      type="button"
+      onClick={() => setCollapsed(!collapsed)}
+      aria-expanded={!collapsed}
+      aria-controls="side-menu"
+      aria-label={collapsed ? "메뉴 보이기" : "메뉴 접기"}
+      title={collapsed ? "메뉴 보이기" : "메뉴 접기(본문을 넓게)"}
+      className="hidden size-11 items-center justify-center rounded-md hover:bg-[var(--surface-2)] lg:inline-flex"
+    >
+      <svg aria-hidden viewBox="0 0 24 24" className="size-[22px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d={collapsed ? "M9 4v16M13 10l2 2-2 2" : "M9 4v16M15 10l-2 2 2 2"} />
+      </svg>
+    </button>
+  );
+}
+
+/** 이 사람에게 보이는 메뉴인가(권한·역할·꺼 둔 기능). 사이드 메뉴·경로가 같이 쓴다 */
+export function menuAllowed(roles: Role[], hidden: string[]) {
+  return (i: MenuItem) =>
+    !(!!i.href && linkHidden(i.href, hidden)) &&
+    (!i.roles || i.roles.some((r) => roles.includes(r))) &&
+    (!i.perm || i.perm.some((k) => can({ roles }, k)));
 }
 
 export function MenuButton() {
@@ -79,7 +136,7 @@ export function Sidebar({ roles, unread, hidden = [], counts = {} }: { roles: Ro
   // ?f=warranty 같은 조건도 봐야 '보증 수리'와 '만족도·불만'을 가른다
   const search = useSearchParams().toString();
   const current = activeHref(path, search);
-  const { open, setOpen } = useContext(NavCtx);
+  const { open, setOpen, collapsed } = useContext(NavCtx);
   const [opened, setOpened] = useState<string[]>([]);
   const [future, setFuture] = useState(true);
   // ★ 자주 쓰는 메뉴(대표 결정 2026-11-23): 메뉴 옆 ☆ 를 눌러 고른다. 이 기기에 기억한다
@@ -131,10 +188,7 @@ export function Sidebar({ roles, unread, hidden = [], counts = {} }: { roles: Ro
   }, [current, here]);
   // 설정 › 간소화 '안 쓰는 기능 끄기'로 숨긴 메뉴는 메뉴·메뉴 찾기에서 뺀다. 그 아래 화면(새로 쓰기 등)도 함께
   const switchedOff = (i: MenuItem) => !!i.href && linkHidden(i.href, hidden);
-  const allowed = (i: MenuItem) =>
-    !switchedOff(i) &&
-    (!i.roles || i.roles.some((r) => roles.includes(r))) &&
-    (!i.perm || i.perm.some((k) => can({ roles }, k)));
+  const allowed = menuAllowed(roles, hidden);
   const visible = (i: MenuItem) => allowed(i) && (future || i.href);
   const isOpen = (id: string) => opened.includes(id) || here === id;
   const toggle = (id: string) => {
@@ -162,7 +216,7 @@ export function Sidebar({ roles, unread, hidden = [], counts = {} }: { roles: Ro
         ref={navRef}
         id="side-menu"
         aria-label="메뉴"
-        className={`fixed inset-y-0 left-0 z-30 w-64 shrink-0 overflow-y-auto border-r border-[var(--line)] bg-[var(--surface)] pb-6 transition-transform lg:sticky lg:top-14 lg:z-0 lg:h-[calc(100vh-3.5rem)] lg:translate-x-0 ${open ? "translate-x-0 shadow-[var(--shadow-lg)]" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-30 w-64 shrink-0 overflow-y-auto border-r border-[var(--line)] bg-[var(--surface)] pb-6 transition-transform lg:sticky lg:top-14 lg:z-0 lg:h-[calc(100vh-3.5rem)] lg:translate-x-0 ${collapsed ? "lg:hidden" : ""} ${open ? "translate-x-0 shadow-[var(--shadow-lg)]" : "-translate-x-full"}`}
       >
         <div className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[var(--line)] bg-[var(--surface)] px-3 lg:hidden">
           <span className="font-semibold">메뉴</span>

@@ -25,13 +25,6 @@ export default async function NewOutsourcePage({ searchParams }: { searchParams:
       <PageTitle
         help="outsource.new"
         sub="작업 범위·요구 결과·납기·금액을 적으면 전결 규정에 따라 승인을 요청합니다. 외주 결과도 최종 검사 대상입니다."
-        actions={
-          seed && (
-            <Link href={`/repairs/${seed.ro.id}`} className="text-sm text-[var(--accent)]">
-              ← 수리 건
-            </Link>
-          )
-        }
       >
         외주 의뢰
       </PageTitle>

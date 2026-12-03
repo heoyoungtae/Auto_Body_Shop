@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { listLegal } from "@/modules/quality/legal";
@@ -37,11 +36,6 @@ export default async function LegalRevCheckPage({
       <PageTitle
         help="legal.revcheck"
         sub={`이번 분기(${qs}부터) 확인 끝 ${done}건 · 남음 ${left.length}건. 국가법령정보센터에서 최근 개정 이력을 보고, 바뀐 것이 없으면 여러 건을 한 번에 기록합니다.`}
-        actions={
-          <Link href="/legal" className="text-sm text-[var(--accent)]">
-            ← 법규 대장
-          </Link>
-        }
       >
         분기 법령 개정 확인
       </PageTitle>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { chemicalOptions, lastVatMode, trackPolicy } from "@/modules/purchase/stock";
@@ -23,11 +22,6 @@ export default async function NewStockItemPage({ searchParams }: { searchParams:
       <PageTitle
         help="stock.new"
         sub="도료·소모품·상비 부품을 재고로 관리하려면 먼저 품목을 등록합니다. 지금 있는 수량을 적으면 기초 재고로 들어갑니다. 성적서·인증서는 등록한 뒤 품목 화면에서 올립니다."
-        actions={
-          <Link href="/stock" className="text-sm text-[var(--accent)]">
-            ← 재고
-          </Link>
-        }
       >
         재고 품목 등록
       </PageTitle>

@@ -93,7 +93,6 @@ export default async function ExpensePage({
         actions={
           <div className="flex flex-wrap gap-3">
             <Badge tone={TONE[status]}>{EXP_STATUS[status]}</Badge>
-            <Link href="/money/cash" className="self-center text-sm text-[var(--accent)]">← 입출금</Link>
           </div>
         }
       >

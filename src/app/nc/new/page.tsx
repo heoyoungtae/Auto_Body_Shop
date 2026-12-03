@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { NC_SOURCES, isNcSource } from "@/modules/quality/rules";
 import { AssistForm } from "../../_assist";
 import { RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
@@ -17,11 +16,6 @@ export default async function NewNcPage({ searchParams }: { searchParams: Promis
       <PageTitle
         help="nc.new"
         sub="누구나 발행합니다. 발행하면 품질 담당·공장장에게 알림이 가고, 원인 분석과 시정 조치는 그분들이 정합니다."
-        actions={
-          <Link href="/nc" className="text-sm text-[var(--accent)]">
-            ← 부적합 목록
-          </Link>
-        }
       >
         부적합 발행
       </PageTitle>

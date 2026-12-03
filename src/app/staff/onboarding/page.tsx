@@ -20,7 +20,7 @@ export default async function OnboardingPage() {
   const list = await onboardingList(await getDb(), today);
   return (
     <>
-      <PageTitle help="staff.onboarding" std="F-11-09" sub={`입사 ${ONBOARD_WINDOW_DAYS}일 안 직원입니다. 칸을 따로 적지 않고 명부·서류·교육·역량표 기록으로 저절로 채워집니다.`} actions={<Link href="/staff" className="text-sm text-[var(--accent)]">← 직원 명부</Link>}>
+      <PageTitle help="staff.onboarding" std="F-11-09" sub={`입사 ${ONBOARD_WINDOW_DAYS}일 안 직원입니다. 칸을 따로 적지 않고 명부·서류·교육·역량표 기록으로 저절로 채워집니다.`}>
         신입 오리엔테이션
       </PageTitle>
       {!list.length ? (

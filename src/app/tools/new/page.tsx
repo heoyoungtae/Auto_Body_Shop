@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { listUsers } from "@/modules/auth/service";
@@ -20,11 +19,6 @@ export default async function NewToolPage({ searchParams }: { searchParams: Prom
       <PageTitle
         help="tools.new"
         sub="치공구를 받으면 바로 등록합니다. 관리 번호(TL-)가 매겨지고, 라벨을 인쇄해 붙입니다."
-        actions={
-          <Link href="/tools" className="text-sm text-[var(--accent)]">
-            ← 치공구
-          </Link>
-        }
       >
         치공구 등록
       </PageTitle>

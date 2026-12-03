@@ -8,6 +8,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { FormBar } from "./_form-bar";
 import { Presence } from "./_presence";
+import { leaveReleased, registerDirty, type DirtyField } from "./_leave-guard";
 
 type Snapshot = Record<string, string[]>;
 
@@ -234,6 +235,33 @@ function ConflictPanel({ conflict, formRef, onReload, onClose }: { conflict: Con
   );
 }
 
+/** 칸 이름 → 사람이 읽는 칸 이름(라벨). 못 찾으면 칸 이름 그대로 */
+function fieldLabel(form: HTMLFormElement, name: string): string {
+  const el = Array.from(form.elements).find((x) => (x as HTMLInputElement).name === name) as HTMLElement | undefined;
+  if (!el) return name;
+  const raw = (el as HTMLInputElement).dataset?.rawFor;
+  const target = raw ? (document.getElementById(raw) ?? el) : el;
+  const aria = target.getAttribute("aria-label");
+  if (aria) return aria;
+  const byFor = target.id ? form.querySelector(`label[for="${CSS.escape(target.id)}"]`) : null;
+  const lab = byFor ?? target.closest("label") ?? target.closest("fieldset")?.querySelector("legend");
+  const t = (lab?.textContent ?? "").replace(/\s+/g, " ").replace(/\?$/, "").replace(/\*$/, "").trim();
+  return t.slice(0, 30) || name;
+}
+
+/** 처음 값과 달라진 칸(이름·새 값). 같은 이름 칸 여럿은 한 번만 */
+function changedFields(form: HTMLFormElement, base: Snapshot): DirtyField[] {
+  const now = snapshot(form);
+  const names = new Set([...Object.keys(now), ...Object.keys(base)]);
+  const out: DirtyField[] = [];
+  for (const n of names) {
+    if (JSON.stringify(now[n] ?? []) === JSON.stringify(base[n] ?? [])) continue;
+    const v = (now[n] ?? []).filter(Boolean).join(", ");
+    out.push({ label: fieldLabel(form, n), value: v.length > 24 ? v.slice(0, 24) + "…" : v || "(지움)" });
+  }
+  return out;
+}
+
 const isEmpty = (s: Snapshot) => Object.values(s).every((v) => v.every((x) => !x.trim()));
 const same = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -303,8 +331,11 @@ function AssistFormInner({ id, draft = false, guard = true, bar = true, fresh, d
     const ss = store("session");
     const raw = ss?.getItem(sKey);
     if (!raw) return;
+    // 저장하고 같은 화면으로 돌아왔으면(성공이든 오류든) 다시 '고친 것' 지키기를 시작한다
+    submitting.current = false;
     if (!error) {
-      // 성공해서 다시 온 경우: 보낸 값과 임시 저장본을 지운다
+      // 성공해서 다시 온 경우: 보낸 값과 임시 저장본을 지운다. 지금 값이 새 '처음 값'이다
+      initial.current = snapshot(form);
       ss?.removeItem(sKey);
       if (draft) store("local")?.removeItem(dKey);
       return;
@@ -349,7 +380,7 @@ function AssistFormInner({ id, draft = false, guard = true, bar = true, fresh, d
       }, 600);
     };
     const onUnload = (e: BeforeUnloadEvent) => {
-      if (!guard || submitting.current || !initial.current) return;
+      if (!guard || submitting.current || !initial.current || leaveReleased()) return;
       if (!same(snapshot(form), initial.current)) {
         e.preventDefault();
         e.returnValue = "";
@@ -357,7 +388,15 @@ function AssistFormInner({ id, draft = false, guard = true, bar = true, fresh, d
     };
     form.addEventListener("input", onInput);
     window.addEventListener("beforeunload", onUnload);
+    // 앱 안에서 다른 화면으로 갈 때도 묻는다(_leave-guard.tsx, 대표 지시 2026-12-03)
+    const unregister = guard
+      ? registerDirty(() => {
+          if (submitting.current || !initial.current || !form.isConnected) return null;
+          return changedFields(form, initial.current);
+        })
+      : () => {};
     return () => {
+      unregister();
       clearTimeout(timer);
       form.removeEventListener("input", onInput);
       window.removeEventListener("beforeunload", onUnload);

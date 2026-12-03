@@ -42,11 +42,6 @@ export default async function ToolPage({ params, searchParams }: { params: Promi
       <PageTitle
         help="tools.detail"
         sub={`${TOOL_KEEP[t.keep as ToolKeep]}${t.spec ? ` · ${t.spec}` : ""}${t.special ? " · 고가·특수(반출 기록)" : ""}`}
-        actions={
-          <Link href="/tools" className="text-sm text-[var(--accent)]">
-            ← 치공구
-          </Link>
-        }
       >
         {t.no} {t.name} <Badge tone={TOOL_TONE[status]}>{TOOL_STATUS[status]}</Badge> {t.outAt && <Badge tone="warn">반출 중</Badge>}
       </PageTitle>

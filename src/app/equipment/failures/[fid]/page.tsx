@@ -27,12 +27,8 @@ export default async function FailurePage({ params, searchParams }: { params: Pr
     <>
       <PageTitle
         help="equip.failure"
+        crumbs={[{ label: e.name, href: `/equipment/${e.id}` }]}
         sub={`${e.no} ${e.name} · 발생 ${fmtTime(f.occurredAt)} · 발견 ${names.get(f.foundBy) ?? "-"}`}
-        actions={
-          <Link href={`/equipment/${e.id}`} className="text-sm text-[var(--accent)]">
-            ← {e.name}
-          </Link>
-        }
       >
         고장 기록 {f.docNo} <Badge tone={open ? "danger" : "ok"}>{FAIL_STATUS[f.status as keyof typeof FAIL_STATUS]}</Badge>
       </PageTitle>

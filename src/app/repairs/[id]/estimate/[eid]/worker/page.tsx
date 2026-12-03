@@ -8,7 +8,7 @@ import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { seoulDateTime } from "@/modules/platform/time";
 import { requireUser } from "../../../../../_lib/session";
-import { buttonClass, PageTitle } from "../../../../../_ui";
+import { PageTitle } from "../../../../../_ui";
 import { PrintButton } from "../print/print-button";
 import { WorkerSheet } from "../../../../worker-sheet";
 
@@ -30,12 +30,10 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
       <div className="no-print mb-4">
         <PageTitle
           help="repairs.workerSheet"
+          crumbs={[{ label: `수리 건 ${e.ro.docNo}`, href: `/repairs/${roId}` }, { label: `견적 ${e.docNo}`, href: `/repairs/${roId}/estimate/${eid}` }]}
           sub="차에 붙여 둘 작업자용 한 장입니다. 금액은 싣지 않습니다."
           actions={
             <>
-              <Link href={`/repairs/${roId}/estimate/${eid}`} className={buttonClass("secondary")}>
-                견적으로 돌아가기
-              </Link>
               <PrintButton label="인쇄" />
             </>
           }

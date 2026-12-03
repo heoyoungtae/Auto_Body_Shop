@@ -65,9 +65,6 @@ export default async function NcPage({ params, searchParams }: { params: Promise
             <Link href={`/tasks/new?${new URLSearchParams({ refType: "nonconformance", refId: n.id, refLabel: `${n.docNo} ${n.content.slice(0, 20)}` }).toString()}`} className="text-sm text-[var(--accent)]">
               업무지시
             </Link>
-            <Link href="/nc" className="text-sm text-[var(--accent)]">
-              ← 부적합 목록
-            </Link>
           </span>
         }
       >

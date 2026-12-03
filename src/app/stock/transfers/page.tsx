@@ -31,11 +31,6 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
       <PageTitle
         help="stock.transfers"
         sub="지점 사이에 자재를 옮길 때 씁니다. 보내면 보낸 지점 재고에서 빠지고, 받는 지점이 '받음 확인'을 누르면 그 지점 재고에 들어갑니다."
-        actions={
-          <Link href="/stock" className="text-sm text-[var(--accent)]">
-            ← 재고
-          </Link>
-        }
       >
         재고 이동
       </PageTitle>

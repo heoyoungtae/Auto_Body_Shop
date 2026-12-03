@@ -34,9 +34,6 @@ export default async function CreditLedgerPage({ params, searchParams }: { param
             <Link href={`/customers/${id}`} className={buttonClass("secondary")}>
               업체 정보·거래 조건
             </Link>
-            <Link href="/money/accounts" className="self-center text-sm text-[var(--accent)]">
-              ← 업체 외상
-            </Link>
           </div>
         }
       >

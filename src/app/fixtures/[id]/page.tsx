@@ -44,11 +44,6 @@ export default async function FixturePage({ params, searchParams }: { params: Pr
       <PageTitle
         help="fixtures.detail"
         sub={`${FX_CATEGORIES[f.category as FxCategory]}${f.spec ? ` · ${f.spec}` : ""} · ${f.priceWon.toLocaleString("ko-KR")}원${f.asset ? " · 자산 비품" : ""}`}
-        actions={
-          <Link href="/fixtures" className="text-sm text-[var(--accent)]">
-            ← 비품·자산
-          </Link>
-        }
       >
         {f.no} {f.name} <Badge tone={FX_TONE[status]}>{FX_STATUS[status]}</Badge>
       </PageTitle>

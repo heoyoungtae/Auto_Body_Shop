@@ -57,11 +57,6 @@ export default async function SendGiftPage({
       <PageTitle
         help="gifts.send"
         sub={`${data.provider === "demo" ? "데모 모드(실제 발송 안 됨) · " : ""}이번 달 ${won(spent)}${data.monthLimit ? ` / 예산 ${won(data.monthLimit)}` : ""}${data.unitLimit ? ` · 건당 상한 ${won(data.unitLimit)}` : ""}`}
-        actions={
-          <Link href="/gifts" className="text-sm text-[var(--accent)]">
-            ← 기프티콘 이력
-          </Link>
-        }
       >
         기프티콘 보내기
       </PageTitle>

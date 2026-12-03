@@ -4,6 +4,7 @@
 // 어느 화면에서든 / 또는 Ctrl+K(맥은 ⌘K)로 바로 칸에 간다. ↑↓로 고르고 Enter로 열고, Esc로 지운다.
 // 칸을 누르기만 하면 ★자주 쓰는 메뉴(사이드 메뉴 ☆로 고른 것)를 먼저, 그 아래 최근에 연 메뉴 5개가 나온다(이 기기에만 기억, 대표 지시 2026-11-23 자주 쓰는 메뉴를 최근 메뉴 앞에). 권한 없는 메뉴는 부르는 쪽(allowed)에서 걸러 준다.
 import Link from "next/link";
+import { confirmLeave } from "./_leave-guard";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { HelpButton } from "./_help-drawer";
@@ -133,8 +134,10 @@ export function MenuSearch({
   // ↑↓·Enter 로 고르는 순서: 바로 가기 먼저, 그다음 메뉴
   const nav: { href: string }[] = [...(searching ? found : []), ...openable.map((h) => ({ href: h.href! }))];
 
-  const go = (h: { href?: string } | undefined) => {
+  const go = async (h: { href?: string; label?: string } | undefined) => {
     if (!h?.href) return;
+    // 저장하지 않은 내용이 있으면 먼저 묻는다(_leave-guard.tsx)
+    if (!(await confirmLeave(h.href, h.label))) return;
     setQ("");
     input.current?.blur();
     router.push(h.href);

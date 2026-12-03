@@ -34,7 +34,7 @@ export default async function JobPage({ params }: { params: Promise<{ key: strin
   if (j.entryLevel) rows.push(["입사 때 기대 단계", `경력 ${j.entryLevel.career}단계(${LEVELS[j.entryLevel.career as 1].label}) · 신입 ${j.entryLevel.newbie}단계(${LEVELS[j.entryLevel.newbie as 1].label})`]);
   return (
     <>
-      <PageTitle help="jobs.detail" std="F-11-08" sub={`${JD_VERSION} · 내용을 바꾸려면 문서 개정 요청서(F-Q-05)로 올립니다.`} actions={<Link href="/jobs" className="text-sm text-[var(--accent)]">← 직무기술서</Link>}>
+      <PageTitle help="jobs.detail" std="F-11-08" sub={`${JD_VERSION} · 내용을 바꾸려면 문서 개정 요청서(F-Q-05)로 올립니다.`}>
         {j.title} 직무기술서
       </PageTitle>
       {/* 패널은 한 틀에 놓고, 긴 '앱에서 하는 일'은 한 줄을 다 쓰며 묶음을 여러 단으로 흘린다(빈 공간 없애기 2026-12-01) */}

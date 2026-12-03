@@ -25,11 +25,6 @@ export default async function NewFixturePage({ searchParams }: { searchParams: P
       <PageTitle
         help="fixtures.new"
         sub="비품을 받으면 3일 안에 등록합니다. 관리 번호(FX-)가 매겨지고, 사용자를 정하면 그 사람에게 수령 확인 요청이 갑니다."
-        actions={
-          <Link href="/fixtures" className="text-sm text-[var(--accent)]">
-            ← 비품·자산
-          </Link>
-        }
       >
         비품 등록
       </PageTitle>

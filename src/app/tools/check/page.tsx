@@ -27,11 +27,6 @@ export default async function ToolCheckPage({ searchParams }: { searchParams: Pr
       <PageTitle
         help="tools.check"
         sub={`${label} 점검: ${list.length - left.length}/${list.length}개 끝. 분기 마지막 달(3·6·9·12월) 안에 마칩니다. 반출 중인 것은 돌아온 뒤 봅니다.`}
-        actions={
-          <Link href="/tools" className="text-sm text-[var(--accent)]">
-            ← 치공구
-          </Link>
-        }
       >
         치공구 분기 점검
       </PageTitle>

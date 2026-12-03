@@ -65,11 +65,6 @@ export default async function LegalItemPage({
       <PageTitle
         help="legal.detail"
         sub={`${x.area}${x.clause ? ` · ${x.clause}` : ""}${x.stdRef ? ` · 표준서 ${x.stdRef}` : ""}`}
-        actions={
-          <Link href="/legal" className="text-sm text-[var(--accent)]">
-            ← 법규 대장
-          </Link>
-        }
       >
         {x.lawName}{" "}
         <Badge

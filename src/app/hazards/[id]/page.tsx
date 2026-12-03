@@ -61,11 +61,6 @@ export default async function HazardPage({
       <PageTitle
         help="hazards.detail"
         sub={`${HA_KIND[x.kind as HaKind]} 평가 · 참여 ${x.participants.map((u) => names.get(u) ?? "-").join(", ")}${x.doneAt ? ` · ${fmtTime(x.doneAt)} ${x.doneBy ? names.get(x.doneBy) : ""} 확정` : ""}${x.reason ? ` · ${x.reason}` : ""}`}
-        actions={
-          <Link href="/hazards" className="text-sm text-[var(--accent)]">
-            ← 위험성평가
-          </Link>
-        }
       >
         {x.docNo}{" "}
         <Badge tone={draft ? "warn" : "ok"}>

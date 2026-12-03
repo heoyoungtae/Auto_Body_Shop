@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -25,16 +24,12 @@ export default async function EquipmentCheckPage({ params, searchParams }: { par
   const items = kind === "monthly" ? e.monthlyItems : e.dailyItems;
   const last = checks.find((c) => c.kind === kind);
   const today = seoulDate();
-  const back = (
-    <Link href={`/equipment/${id}`} className="text-sm text-[var(--accent)]">
-      ← {e.name}
-    </Link>
-  );
+  const crumbs = [{ label: e.name, href: `/equipment/${id}` }];
   const title = `${e.name} ${CHECK_KINDS[kind]}`;
   if (!can(user, "equip.check")) {
     return (
       <>
-        <PageTitle help="equip.check" actions={back}>
+        <PageTitle help="equip.check" crumbs={crumbs}>
           {title}
         </PageTitle>
         <ErrorBox message="설비 점검은 기술자·공장장·안전환경·품질 담당이 합니다." />
@@ -43,7 +38,7 @@ export default async function EquipmentCheckPage({ params, searchParams }: { par
   }
   return (
     <>
-      <PageTitle help="equip.check" sub={`${e.no} · ○ 양호 · △ 주의(조치 후 사용) · × 이상(사용 금지) · - 비가동`} actions={back}>
+      <PageTitle help="equip.check" sub={`${e.no} · ○ 양호 · △ 주의(조치 후 사용) · × 이상(사용 금지) · - 비가동`} crumbs={crumbs}>
         {title}
       </PageTitle>
       <ErrorBox message={error} />

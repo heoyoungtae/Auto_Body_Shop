@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { listUsers } from "@/modules/auth/service";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
@@ -23,11 +22,6 @@ export default async function NewEventPage({ searchParams }: { searchParams: Pro
       <PageTitle
         help="schedule.new"
         sub={scope === "shop" ? "모든 직원의 일정표에 올라가고, 참석자(비우면 전 직원)에게 알림이 갑니다." : "나만 보는 일정입니다. 대표도 남의 개인 일정은 볼 수 없습니다."}
-        actions={
-          <Link href={`/schedule?m=${date.slice(0, 7)}&d=${date}`} className="text-sm text-[var(--accent)]">
-            ← 일정표
-          </Link>
-        }
       >
         {scope === "shop" ? "사내 공용 일정 올리기" : "개인 일정 올리기"}
       </PageTitle>

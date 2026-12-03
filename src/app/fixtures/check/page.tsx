@@ -28,11 +28,6 @@ export default async function FixtureCheckPage({ searchParams }: { searchParams:
       <PageTitle
         help="fixtures.check"
         sub={`${year}년 실물 확인: ${rows.length - left.length}/${rows.length}개 끝. 대장 순서대로 실물을 보고 '있음'을 누릅니다. 없거나 부서졌으면 비품 이름을 눌러 경위를 적습니다(대표에게 보고).`}
-        actions={
-          <Link href="/fixtures" className="text-sm text-[var(--accent)]">
-            ← 비품·자산
-          </Link>
-        }
       >
         비품 실물 확인
       </PageTitle>

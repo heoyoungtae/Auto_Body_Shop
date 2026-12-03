@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -45,11 +44,6 @@ export default async function ChemicalPage({
       <PageTitle
         help="chemicals.detail"
         sub={`${x.category}${x.maker ? ` · ${x.maker}` : ""} · ${x.location}`}
-        actions={
-          <Link href="/chemicals" className="text-sm text-[var(--accent)]">
-            ← 화학물질·MSDS
-          </Link>
-        }
       >
         {x.name} {x.flammable && <Badge tone="danger">인화성</Badge>}{" "}
         {!x.active && <Badge>사용 중지</Badge>}

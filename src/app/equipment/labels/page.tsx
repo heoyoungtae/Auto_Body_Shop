@@ -1,4 +1,3 @@
-import Link from "next/link";
 import QRCode from "qrcode";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -33,9 +32,6 @@ export default async function EquipmentLabelsPage({ searchParams }: { searchPara
           actions={
             <div className="flex items-center gap-3">
               <PrintButton />
-              <Link href="/equipment" className="text-sm text-[var(--accent)]">
-                ← 설비 대장
-              </Link>
             </div>
           }
         >

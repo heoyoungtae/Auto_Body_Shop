@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { AssistForm } from "../../_assist";
@@ -19,11 +18,6 @@ export default async function NewSupplierPage({ searchParams }: { searchParams: 
       <PageTitle
         help="suppliers.new"
         sub="거래 전에 사업자등록·품목·단가표·납기·반품 조건을 확인합니다. 등록 평가는 저장한 뒤 다음 화면에서 합니다."
-        actions={
-          <Link href="/suppliers" className="text-sm text-[var(--accent)]">
-            ← 협력업체
-          </Link>
-        }
       >
         후보 업체 등록
       </PageTitle>

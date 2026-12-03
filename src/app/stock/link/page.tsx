@@ -6,7 +6,7 @@ import { AssistForm } from "../../_assist";
 import { SelectField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
-import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../_ui";
+import { Badge, Card, Empty, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { linkAction } from "../actions";
 
 /** 품목 연결 정리: 새 버전 전에 품목 없이 생긴 발주 줄을 등록 품목에 잇는다(원칙: 등록되지 않은 부품은 쓰지 않는다) */
@@ -23,11 +23,6 @@ export default async function StockLinkPage({ searchParams }: { searchParams: Pr
       <PageTitle
         help="stock.link"
         sub="품목에 연결되지 않은 발주 줄을 같은 부품끼리 묶어 보여 줍니다. 금액·외상매입금·재고 수량은 바꾸지 않습니다."
-        actions={
-          <Link href="/stock" className={buttonClass("secondary")}>
-            ← 재고
-          </Link>
-        }
       >
         품목 연결 정리
       </PageTitle>

@@ -49,11 +49,6 @@ export default async function OutsourcePage({ params, searchParams }: { params: 
       <PageTitle
         help="outsource.detail"
         sub={`${OUT_TYPES[j.workType as OutType]} · ${sup.name} · 납기 ${j.dueOn} · ${won(j.amountWon)}`}
-        actions={
-          <Link href="/outsource" className="text-sm text-[var(--accent)]">
-            ← 외주
-          </Link>
-        }
       >
         {j.docNo} <Badge tone={OS_TONE[status]}>{OS_STATUS[status]}</Badge> {j.redoCount > 0 && <Badge tone="warn">재작업 {j.redoCount}회</Badge>}
       </PageTitle>

@@ -110,11 +110,6 @@ export default async function ExitPage({
       <PageTitle
         help="exit.detail"
         sub={`${x.docNo} · 입사 ${hiredOn ?? "-"} · 퇴직 ${x.leftOn} · ${EXIT_REASONS[x.reason as keyof typeof EXIT_REASONS]}${x.noticeOn ? ` · 통보 ${x.noticeOn}` : ""} · 정산 기한 ${x.settleDue}`}
-        actions={
-          <Link href="/staff/exit" className="text-sm text-[var(--accent)]">
-            ← 퇴직 처리
-          </Link>
-        }
       >
         퇴직 점검표 · {name}{" "}
         <Badge tone={open ? "warn" : "ok"}>{open ? "진행 중" : "끝"}</Badge>

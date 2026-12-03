@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { listUsers } from "@/modules/auth/service";
@@ -30,11 +29,6 @@ export default async function EventPage({ params, searchParams }: { params: Prom
       <PageTitle
         help="schedule.detail"
         sub={scope === "shop" ? "사내 공용 일정 · 모든 직원이 봅니다" : "개인 일정 · 나만 봅니다"}
-        actions={
-          <Link href={`/schedule?m=${e.startOn.slice(0, 7)}&d=${e.startOn}`} className="text-sm text-[var(--accent)]">
-            ← 일정표
-          </Link>
-        }
       >
         {e.title}
       </PageTitle>

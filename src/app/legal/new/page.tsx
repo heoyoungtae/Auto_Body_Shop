@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { listUsers } from "@/modules/auth/service";
@@ -23,11 +22,6 @@ export default async function NewLegalPage({
       <PageTitle
         help="legal.new"
         sub="부록 C에 없는 법령이나 설비 증설·화학물질 추가·직원 수 변화로 새로 생긴 의무를 올립니다."
-        actions={
-          <Link href="/legal" className="text-sm text-[var(--accent)]">
-            ← 법규 대장
-          </Link>
-        }
       >
         법규 항목 추가
       </PageTitle>
