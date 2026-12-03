@@ -358,8 +358,9 @@ export async function estimateAction(form: FormData) {
       await clearAosEstimate(db, user);
       msg = "올린 AOS 견적서를 지웠습니다";
     } else if (intent === "moveLine") {
-      await moveLineDamage(db, user, id, s("lineId"), s("damageId") && s("damageId") !== "none" ? s("damageId") : null);
-      msg = "항목의 번호를 옮겼습니다(금액·승인은 그대로). 작업자용 견적표를 다시 뽑아 붙이세요";
+      const r = await moveLineDamage(db, user, id, s("lineId"), s("damageId") && s("damageId") !== "none" ? s("damageId") : null);
+      const gone = r?.removed.length ? ` 이제 쓰는 줄이 없는 ${r.removed.map((n) => `${n}번`).join("·")}은 차 그림에서 지웠습니다.` : "";
+      msg = `항목의 번호를 옮겼습니다(금액·승인은 그대로).${gone} 작업자용 견적표를 다시 뽑아 붙이세요`;
     } else if (intent === "lineOrder") {
       const dir = s("dir") === "up" ? "up" : s("dir") === "down" ? "down" : "sort";
       await moveLineOrder(db, user, id, s("lineId"), dir);
