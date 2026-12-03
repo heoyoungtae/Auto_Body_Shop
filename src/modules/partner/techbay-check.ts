@@ -28,6 +28,8 @@ import {
   wordFrom,
   zonesOfCheck,
 } from "./techbay-items";
+import { cleanOverrides, normWord, ruleRow, RULE_ROWS, type RuleOverrides } from "./techbay-rule-set";
+import { notifyRole } from "@/modules/platform/notify";
 
 export class TechbayCheckError extends UserError {}
 type Actor = { id: string; roles: readonly Role[] };
@@ -52,6 +54,66 @@ export async function removeWord(db: Db, actor: Actor, word: string) {
   await saveWords(db, list, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "techbay.word_remove", entityType: "app_config", entityId: WORDS, before: before.find((w) => w.word === word) });
 }
+
+// ── 기본 규칙 고치기·되돌리기(대표 결정 2026-12-03) ─────────────────────
+// 앱 원본 낱말표는 그대로 두고 고친 것(줄마다 더한 낱말·뺀 낱말)만 app_config techbay.rules 에 둔다.
+// 바꿀 때마다 바꾸기 전 전체를 이력에 남겨(최근 30번) 그때로 되돌릴 수 있다. 공장장이 바꾸면 대표에게 알린다.
+const RULES = "techbay.rules";
+const HISTORY_MAX = 30;
+export type RuleHistory = { at: string; by: string; what: string; before: RuleOverrides };
+type RulesData = { rows: RuleOverrides; history: RuleHistory[] };
+
+async function loadRulesData(db: Db): Promise<RulesData> {
+  const [c] = await db.select().from(appConfig).where(eq(appConfig.key, RULES));
+  const d = (c?.data ?? {}) as Partial<RulesData>;
+  return { rows: cleanOverrides(d.rows), history: Array.isArray(d.history) ? d.history.slice(-HISTORY_MAX) : [] };
+}
+export async function loadRules(db: Db): Promise<RuleOverrides> {
+  return (await loadRulesData(db)).rows;
+}
+export async function rulesHistory(db: Db) {
+  return (await loadRulesData(db)).history.slice().reverse();
+}
+async function putRules(db: Db, actor: Actor, rows: RuleOverrides, what: string, now: Date) {
+  if (!can(actor, "diag.confirm")) throw new TechbayCheckError("기본 규칙은 공장장·대표가 고칩니다");
+  const d = await loadRulesData(db);
+  const next = cleanOverrides(rows);
+  if (JSON.stringify(next) === JSON.stringify(d.rows)) throw new TechbayCheckError("바뀐 것이 없습니다");
+  // 이력 시각은 되돌리기 열쇠라 겹치지 않게
+  const last = d.history.at(-1)?.at;
+  const at = last && Date.parse(last) >= now.getTime() ? new Date(Date.parse(last) + 1).toISOString() : now.toISOString();
+  const data: RulesData = { rows: next, history: [...d.history, { at, by: actor.id, what, before: d.rows }].slice(-HISTORY_MAX) };
+  await db.insert(appConfig).values({ key: RULES, data, updatedBy: actor.id, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: actor.id, updatedAt: now } });
+  await writeAudit(db, { actorId: actor.id, action: "techbay.rules", entityType: "app_config", entityId: RULES, before: d.rows, after: { what, rows: next } });
+  if (!actor.roles.includes("owner")) await notifyRole(db, "owner", `테크베이 기본 규칙을 바꿨습니다: ${what}`, `tb-rules:${now.toISOString()}`, "/settings/techbay?tab=words");
+}
+const wordList = (s: string) => [...new Set(s.split(/[,，\n]/).map(normWord).filter(Boolean))];
+
+/** 한 줄 고치기: 쓰지 않을 기본 낱말(remove)과 더할 낱말(add, 쉼표로) */
+export async function saveRuleRow(db: Db, actor: Actor, key: string, input: { remove: string[]; add: string }, now = new Date()) {
+  const def = ruleRow(key);
+  if (!def) throw new TechbayCheckError("없는 규칙 줄입니다");
+  const add = wordList(input.add);
+  if (add.some((w) => w.length > 20)) throw new TechbayCheckError("더할 낱말은 20자까지입니다");
+  const rows = { ...(await loadRules(db)), [key]: { add, remove: input.remove.map(normWord) } };
+  await putRules(db, actor, rows, `${def.group} 한 줄 고침`, now);
+}
+
+/** 원래대로: 한 줄(key), 한 묶음(group), 전부(all) */
+export async function resetRules(db: Db, actor: Actor, target: { key?: string; group?: string }, now = new Date()) {
+  const cur = await loadRules(db);
+  const keep = Object.fromEntries(Object.entries(cur).filter(([k]) => (target.key ? k !== target.key : target.group ? ruleRow(k)?.group !== target.group : false)));
+  const what = target.key ? `${ruleRow(target.key)?.group ?? ""} 한 줄 원래대로` : target.group ? `${target.group} 묶음 원래대로` : "모든 기본 규칙 원래대로";
+  await putRules(db, actor, keep, what, now);
+}
+
+/** 이력의 그때(바꾸기 전) 상태로 되돌리기. at 은 이력 줄의 시각 */
+export async function restoreRules(db: Db, actor: Actor, at: string, now = new Date()) {
+  const h = (await loadRulesData(db)).history.find((x) => x.at === at);
+  if (!h) throw new TechbayCheckError("없는 이력입니다");
+  await putRules(db, actor, h.before, `이력(${at.slice(0, 16).replace("T", " ")} 바꾸기 전)으로 되돌림`, now);
+}
+export const RULE_KEYS = RULE_ROWS.map((r) => r.key);
 
 type Items = { type: string; content: string }[];
 const itemsOf = (payload: unknown): Items => {
@@ -79,7 +141,8 @@ export async function techbayCheckView(db: Db, consultationId: string) {
   const car: CarLook = carOf(v);
   const words = await loadWords(db);
   const items = itemsOf(o.payload);
-  return { order: o, consult: c, plateNo: v?.plateNo ?? o.plateNo ?? "", car, words, items, lines: parseOrderItems(items, words, car.body), checked: o.checked as { at: string; by: string; lines: CheckedLine[] } | null };
+  const rules = await loadRules(db);
+  return { order: o, consult: c, plateNo: v?.plateNo ?? o.plateNo ?? "", car, words, rules, items, lines: parseOrderItems(items, words, car.body, rules), checked: o.checked as { at: string; by: string; lines: CheckedLine[] } | null };
 }
 
 /**
@@ -91,7 +154,7 @@ export async function confirmTechbayCheck(db: Db, actor: Actor, consultationId: 
   const view = await techbayCheckView(db, consultationId);
   if (!view) throw new TechbayCheckError("테크베이 주문과 이어진 상담이 아닙니다");
   if (view.consult.result === "converted") throw new TechbayCheckError("이미 입고한 상담입니다");
-  const r = resolveCheck(view.items, decisions, view.words, view.car.body);
+  const r = resolveCheck(view.items, decisions, view.words, view.car.body, view.rules);
   if (r.open.length) throw new TechbayCheckError(`아직 정리하지 않은 줄이 있습니다: ${r.open.map((o) => `${o.no}번(${o.why})`).join(", ")}`);
   // 다음부터 알아듣기: 고쳐 적어서 알아본 줄만
   const learned: Word[] = [];
@@ -133,14 +196,14 @@ export async function techbayGaps(db: Db, consultationId: string, body?: CarLook
   const o = await orderOf(db, consultationId);
   const lines = (o?.checked as { lines?: CheckedLine[] } | null)?.lines;
   if (!Array.isArray(lines)) return [];
-  const words = await loadWords(db);
+  const [words, rules] = await Promise.all([loadWords(db), loadRules(db)]);
   const out: TechbayGap[] = [];
   for (const l of lines) {
     if (l.kept || (!l.skip && l.items.length)) continue;
-    if (!isWorkRequest(l.read || l.text)) continue;
+    if (!isWorkRequest(l.read || l.text, rules)) continue;
     // 직원이 고쳐 적은 글이 있으면 그것, 못 알아보면 원문으로도 풀어 본다
-    let p = parseLine(l.no, l.type, l.text, { read: l.read, words, body });
-    if (!p.items.length && l.read !== l.text) p = parseLine(l.no, l.type, l.text, { words, body });
+    let p = parseLine(l.no, l.type, l.text, { read: l.read, words, body, rules });
+    if (!p.items.length && l.read !== l.text) p = parseLine(l.no, l.type, l.text, { words, body, rules });
     const m = p.method === "partial" || p.method === "paint" || p.method === "replace" ? p.method : null;
     out.push({ no: l.no, type: l.type, text: l.text, items: p.items, method: m, why: !p.items.length ? (p.issues[0] ?? "부위 이름을 찾지 못했습니다") : p.issues[0] ?? null });
   }

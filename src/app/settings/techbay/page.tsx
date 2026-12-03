@@ -8,11 +8,16 @@ import { can } from "@/modules/auth/permissions";
 import { tvLinkView } from "@/modules/dashboard/tv";
 import { appUrl } from "@/modules/customer/service";
 import { techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
-import { loadWords } from "@/modules/partner/techbay-check";
+import { loadRules, loadWords, rulesHistory } from "@/modules/partner/techbay-check";
+import { itemLabel, parseLine, REQ_METHOD_LABEL, type RuleOverrides } from "@/modules/partner/techbay-items";
+import { ruleClashes } from "@/modules/partner/techbay-rules";
+import { ruleRow } from "@/modules/partner/techbay-rule-set";
+import { appUser as userTable } from "@/db/schema";
+import { inArray } from "drizzle-orm";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { techbayBaseRules } from "@/modules/partner/techbay-rules";
-import { BaseRulesCard, ConnectCard, TvCard, WatchCard, WordsCard } from "./cards";
+import { BaseRulesCard, ConnectCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 
 const TECHBAY_TABS = [
   { v: "connect", label: "연결" },
@@ -23,7 +28,7 @@ const TECHBAY_TABS = [
 ] as const;
 type Tab = (typeof TECHBAY_TABS)[number]["v"];
 
-export default async function TechbaySettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string; error?: string; notice?: string }> }) {
+export default async function TechbaySettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string; edit?: string; draft?: string; try?: string; error?: string; notice?: string }> }) {
   const q = await searchParams;
   const user = await requireUser();
   const tab: Tab = TECHBAY_TABS.some((t) => t.v === q.tab) ? (q.tab as Tab) : "connect";
@@ -51,7 +56,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "connect" && portal && <ConnectCard st={await techbayStatus(db)} back={back} />}
         {tab === "watch" && portal && <WatchCard watch={await techbayWatchInfo(db)} back={back} />}
         {tab === "words" && <WordsCard words={await loadWords(db)} canEdit={can(user, "diag.confirm")} back={back} />}
-        {tab === "words" && <BaseRulesCard groups={techbayBaseRules()} />}
+        {tab === "words" && (await rulesCard(db, user, q))}
         {tab === "tv" && (await tvCard(db, user, back))}
         {tab === "price" && (await priceCard(db))}
       </div>
@@ -74,5 +79,40 @@ async function priceCard(db: Awaited<ReturnType<typeof getDb>>) {
         업체 단가표 열기
       </Link>
     </Card>
+  );
+}
+
+/** 기본 규칙 카드(대표 결정 2026-12-03): 고친 것·시험해 보기(저장 전 초안 포함)·이력 */
+async function rulesCard(db: Awaited<ReturnType<typeof getDb>>, user: Awaited<ReturnType<typeof requireUser>>, q: { edit?: string; draft?: string; try?: string }) {
+  const [saved, hist, words] = await Promise.all([loadRules(db), rulesHistory(db), loadWords(db)]);
+  const edit = q.edit && ruleRow(q.edit) ? q.edit : undefined;
+  let draft: { remove: string[]; add: string } | null = null;
+  try {
+    const d = q.draft ? (JSON.parse(q.draft) as { remove?: unknown; add?: unknown }) : null;
+    if (d && edit) draft = { remove: Array.isArray(d.remove) ? d.remove.map(String) : [], add: String(d.add ?? "") };
+  } catch {
+    draft = null;
+  }
+  // 시험은 초안이 있으면 초안으로(저장하지 않음)
+  const rules: RuleOverrides = draft && edit ? { ...saved, [edit]: { remove: draft.remove, add: draft.add.split(/[,，]/) } } : saved;
+  const text = (q.try ?? "").trim().slice(0, 200);
+  let tryResult: TryResult | null = null;
+  if (text) {
+    const p = parseLine(1, "", text, { words, rules });
+    tryResult = { text, items: p.items.map(itemLabel), method: p.method ? REQ_METHOD_LABEL[p.method] : null, issues: p.issues };
+  }
+  const ids = [...new Set(hist.map((h) => h.by))];
+  const names = ids.length ? new Map((await db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(inArray(userTable.id, ids))).map((u) => [u.id, u.name])) : new Map<string, string>();
+  return (
+    <BaseRulesCard
+      groups={techbayBaseRules(saved)}
+      canEdit={can(user, "diag.confirm")}
+      edit={edit}
+      draft={draft}
+      tryText={text}
+      tryResult={tryResult}
+      clashes={ruleClashes(saved)}
+      history={hist.map((h) => ({ at: h.at, who: names.get(h.by) ?? "", what: h.what }))}
+    />
   );
 }

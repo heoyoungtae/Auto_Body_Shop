@@ -1,0 +1,120 @@
+// 테크베이 요청 줄을 읽는 기본 낱말표와, 설정 › 테크베이에서 고친 것(더한 낱말·뺀 낱말)을 합치는 곳.
+// 대표 결정(2026-12-03): 기본 규칙도 고칠 수 있게(낱말 더하기·빼기), 줄·묶음·전체를 원래대로 되돌릴 수 있게.
+// 앱 원본 낱말표는 그대로 두고 고친 것만 따로 저장한다(app_config techbay.rules). 화면과 서버가 같이 쓴다(DB 없음).
+import { DEFAULT_TEXT_RULES, FR_WORDS, KIND_WORDS, PART_WORDS, plainWords, SIDE_WORDS, type TextRules } from "@/modules/repair/damage-text";
+import type { ZoneKind } from "@/modules/repair/damage-text";
+
+export type ReqMethod = "partial" | "paint" | "replace" | "detach" | "pdr" | "polish";
+
+/** 요청 방법 낱말(위에서부터 먼저 맞음) */
+export const METHOD_WORDS: [ReqMethod, string][] = [
+  ["replace", "교환|교체|신품|새것으로"],
+  ["partial", "판금|복원|용접|부식제거|녹제거|펴"],
+  ["pdr", "덴트|pdr|무도장"],
+  ["paint", "도색|도장|페인트|칠|터치업|붓터치"],
+  ["detach", "재조립|탈부착|유격|체결|재장착|장착"],
+  ["partial", "수리"],
+  ["polish", "광택|폴리싱|컴파운드|기스제거|흠집제거"],
+];
+/** 큰 판에 붙은 작은 부품(정규식 조각, 이름) */
+export const SUB_WORDS: [string, string][] = [
+  ["가니시|가니쉬", "가니시"],
+  ["클래딩", "클래딩"],
+  ["트림", "트림"],
+  ["몰딩", "몰딩"],
+  ["스키드플레이트|스키드", "스키드플레이트"],
+  ["스포일러", "스포일러"],
+  ["상부커버", "상부 커버"],
+  ["하부커버", "하부 커버"],
+  ["미러커버", "미러 커버"],
+];
+/** 부위 이름 없이 부품만 적었을 때 붙일 큰 부위 */
+export const SUB_HOME: Record<string, string> = { 스키드플레이트: "범퍼", 스포일러: "트렁크" };
+export const SCOPE_PART_WORDS = "부분|스팟|일부";
+export const INNER_WORDS = "내부|안쪽|내판|안쪽면";
+
+export type RuleOverride = { add?: string[]; remove?: string[] };
+export type RuleOverrides = Record<string, RuleOverride>;
+export type RuleRowDef = { key: string; group: string; defaults: string };
+
+/** 고칠 수 있는 줄. key 는 저장 이름이라 바꾸지 않는다 */
+export const RULE_ROWS: RuleRowDef[] = [
+  ...METHOD_WORDS.map(([, w], i) => ({ key: `method:${i}`, group: "요청 방법", defaults: w })),
+  { key: "scope:part", group: "도장 범위·함께 하는 일", defaults: SCOPE_PART_WORDS },
+  { key: "scope:inner", group: "도장 범위·함께 하는 일", defaults: INNER_WORDS },
+  { key: "side:l", group: "좌우·앞뒤", defaults: `${SIDE_WORDS.l}|운` },
+  { key: "side:r", group: "좌우·앞뒤", defaults: `${SIDE_WORDS.r}|조` },
+  { key: "side:both", group: "좌우·앞뒤", defaults: SIDE_WORDS.both },
+  { key: "fr:f", group: "좌우·앞뒤", defaults: FR_WORDS.f },
+  { key: "fr:r", group: "좌우·앞뒤", defaults: FR_WORDS.r },
+  { key: "fr:both", group: "좌우·앞뒤", defaults: FR_WORDS.both },
+  ...PART_WORDS.map((p) => ({ key: `part:${p.part}`, group: "부위 이름", defaults: p.words.length ? DEFAULT_TEXT_RULES.parts.find(([, g]) => g === p.part)![0] : "" })),
+  ...SUB_WORDS.map(([w, name]) => ({ key: `sub:${name}`, group: "작은 부품", defaults: w })),
+  ...(["C", "R", "W", "D", "S"] as ZoneKind[]).map((k) => ({ key: `kind:${k}`, group: "손상 종류", defaults: KIND_WORDS[k] })),
+];
+export const ruleRow = (key: string) => RULE_ROWS.find((r) => r.key === key);
+
+/** 사람이 적은 낱말을 읽는 모양으로(띄어쓰기 빼고 소문자) */
+export const normWord = (w: string) => w.toLowerCase().replace(/\s+/g, "");
+const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** 한 줄의 지금 낱말: 기본 − 뺀 것 + 더한 것 */
+export function rowWords(def: string, o?: RuleOverride) {
+  const rm = new Set((o?.remove ?? []).map(normWord));
+  const pieces = def ? def.split("|") : [];
+  const kept = pieces.filter((p) => !rm.has(plainWords(p)[0] ?? p));
+  const keptPlain = kept.map((p) => plainWords(p)[0] ?? p);
+  const added = [...new Set((o?.add ?? []).map(normWord).filter((w) => w && !keptPlain.includes(w)))];
+  return { kept, keptPlain, added, removed: pieces.map((p) => plainWords(p)[0] ?? p).filter((p) => rm.has(p)) };
+}
+function rowSource(def: string, o?: RuleOverride, drop?: string) {
+  const r = rowWords(def, o);
+  return [...r.kept.filter((p) => p !== drop), ...r.added.filter((w) => w !== drop).map(esc)].join("|");
+}
+
+export type CompiledRules = { text: TextRules; method: [ReqMethod, string][]; scopePart: string; inner: string; sub: [string, string][] };
+export const DEFAULT_RULES: CompiledRules = { text: DEFAULT_TEXT_RULES, method: METHOD_WORDS, scopePart: SCOPE_PART_WORDS, inner: INNER_WORDS, sub: SUB_WORDS };
+
+const cache = new Map<string, CompiledRules>();
+/** 고친 것을 합친 낱말표. 고친 것이 없으면 기본표 그대로 */
+export function compileRules(ov?: RuleOverrides | null): CompiledRules {
+  if (!ov || !Object.keys(ov).length) return DEFAULT_RULES;
+  const k = JSON.stringify(ov);
+  const hit = cache.get(k);
+  if (hit) return hit;
+  const src = (key: string, drop?: string) => rowSource(ruleRow(key)?.defaults ?? "", ov[key], drop);
+  const has = (key: string, w: string) => {
+    const r = rowWords(ruleRow(key)?.defaults ?? "", ov[key]);
+    return r.keptPlain.includes(w) || r.added.includes(w);
+  };
+  const c: CompiledRules = {
+    text: {
+      parts: DEFAULT_TEXT_RULES.parts.map(([, g]) => [src(`part:${g}`), g]),
+      side: { both: src("side:both"), l: src("side:l", "운"), r: src("side:r", "조") },
+      fr: { both: src("fr:both"), f: src("fr:f"), r: src("fr:r") },
+      kind: { C: src("kind:C"), R: src("kind:R"), W: src("kind:W"), D: src("kind:D"), S: src("kind:S") },
+      abbr: { l: has("side:l", "운"), r: has("side:r", "조") },
+    },
+    method: METHOD_WORDS.map(([m], i) => [m, src(`method:${i}`)]),
+    scopePart: src("scope:part"),
+    inner: src("scope:inner"),
+    sub: SUB_WORDS.map(([, name]) => [src(`sub:${name}`), name]),
+  };
+  if (cache.size > 50) cache.clear();
+  cache.set(k, c);
+  return c;
+}
+
+/** 저장된 값 다듬기(모르는 줄·빈 값 버림) */
+export function cleanOverrides(raw: unknown): RuleOverrides {
+  const out: RuleOverrides = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!ruleRow(k) || !v || typeof v !== "object") continue;
+    const list = (x: unknown) => (Array.isArray(x) ? [...new Set(x.map((w) => normWord(String(w))).filter((w) => w && w.length <= 20))].slice(0, 50) : []);
+    const add = list((v as RuleOverride).add);
+    const remove = list((v as RuleOverride).remove);
+    if (add.length || remove.length) out[k] = { ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) };
+  }
+  return out;
+}

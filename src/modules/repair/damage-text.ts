@@ -61,17 +61,37 @@ const ABBR = (c: string) => new RegExp(`(^|[^가-힣])${c}(?=$|앞|뒤|뒷|측|�
 export const SIDE_WORDS = { both: "양쪽|양측|좌우|양옆|양면", l: "좌측|좌|왼쪽|왼|운전석|lh", r: "우측|우(?!레탄)|오른쪽|오른|조수석|동승석|rh" };
 /** 앞뒤 낱말 */
 export const FR_WORDS = { both: "앞뒤|앞·뒤|전후|전·후", f: "앞|전면|전방|프론트|프런트|front", r: "뒷|뒤|후면|후방|리어|rear" };
-export function sideOf(s: string): Side {
-  if (new RegExp(SIDE_WORDS.both).test(s)) return "both";
+/** 읽기 낱말표 묶음. 테크베이 요청 줄은 설정 › 테크베이에서 고친 표로 읽는다(대표 결정 2026-12-03), 그 밖은 기본표 */
+export type TextRules = {
+  parts: [string, string][];
+  side: { both: string; l: string; r: string };
+  fr: { both: string; f: string; r: string };
+  kind: Record<ZoneKind, string>;
+  abbr: { l: boolean; r: boolean };
+};
+const reCache = new Map<string, RegExp>();
+/** 빈 낱말표는 아무것도 맞지 않는다 */
+export const ruleRe = (src: string, flags = "") => {
+  const k = `${flags}\u0000${src}`;
+  let r = reCache.get(k);
+  if (!r) {
+    r = new RegExp(src || "(?!)", flags);
+    if (reCache.size > 500) reCache.clear();
+    reCache.set(k, r);
+  }
+  return r;
+};
+export function sideOf(s: string, w: TextRules = DEFAULT_TEXT_RULES): Side {
+  if (ruleRe(w.side.both).test(s)) return "both";
   // '운'·'조'는 운전석·조수석 줄임말(테크베이 "조 앞 휀다", 대표 질문 2026-12-01). 낱말 첫머리에서 앞·뒤·측·부위 이름이 이어질 때만
-  const l = new RegExp(SIDE_WORDS.l).test(s) || ABBR("운").test(s);
-  const r = new RegExp(SIDE_WORDS.r).test(s) || ABBR("조").test(s);
+  const l = ruleRe(w.side.l).test(s) || (w.abbr.l && ABBR("운").test(s));
+  const r = ruleRe(w.side.r).test(s) || (w.abbr.r && ABBR("조").test(s));
   return l && r ? "both" : l ? "l" : r ? "r" : null;
 }
-function frOf(s: string): FR {
-  if (new RegExp(FR_WORDS.both).test(s)) return "both";
-  const f = new RegExp(FR_WORDS.f).test(s);
-  const r = new RegExp(FR_WORDS.r).test(s);
+function frOf(s: string, w: TextRules = DEFAULT_TEXT_RULES): FR {
+  if (ruleRe(w.fr.both).test(s)) return "both";
+  const f = ruleRe(w.fr.f).test(s);
+  const r = ruleRe(w.fr.r).test(s);
   return f && r ? "both" : f ? "f" : r ? "r" : null;
 }
 const sides = (s: Side): ("l" | "r")[] => (s === "both" ? ["l", "r"] : s ? [s] : []);
@@ -80,18 +100,21 @@ const frs = (s: FR): ("f" | "r")[] => (s === "both" ? ["f", "r"] : s ? [s] : [])
 /** 조각 글에서 기호. 없으면 null(그림의 지금 기호를 쓴다) */
 /** 손상 낱말(위에서부터 먼저 맞음). 바퀴의 긁힘은 휠 긁힘 */
 export const KIND_WORDS: Record<ZoneKind, string> = { C: "깨짐|크랙|균열|파손|찢어|깨진|금감|금갔", R: "부식|녹", W: "휠긁힘|휠기스", D: "찌그|찍힘|들어감|함몰|움푹|덴트", S: "긁|기스|스크래치|까짐|벗겨" };
-export function kindIn(s: string, wheel: boolean): ZoneKind | null {
+export function kindIn(s: string, wheel: boolean, w: TextRules = DEFAULT_TEXT_RULES): ZoneKind | null {
   const t = s.replace(/\s+/g, "");
-  if (new RegExp(KIND_WORDS.C).test(t)) return "C";
-  if (new RegExp(KIND_WORDS.R).test(t)) return "R";
-  if (new RegExp(KIND_WORDS.W).test(t) || (wheel && /긁|기스|스크래치|까짐/.test(t))) return "W";
-  if (new RegExp(KIND_WORDS.D).test(t)) return "D";
-  if (new RegExp(KIND_WORDS.S).test(t)) return "S";
+  if (ruleRe(w.kind.C).test(t)) return "C";
+  if (ruleRe(w.kind.R).test(t)) return "R";
+  if (ruleRe(w.kind.W).test(t) || (wheel && /긁|기스|스크래치|까짐/.test(t))) return "W";
+  if (ruleRe(w.kind.D).test(t)) return "D";
+  if (ruleRe(w.kind.S).test(t)) return "S";
   return null;
 }
 
 /** 조각 글에서 부위 찾기. 좌우·앞뒤는 낱말 앞의 글에서 읽고, 같은 조각 안의 뒤 낱말로 이어진다 */
-export function partsIn(raw: string): { parts: string[]; issues: string[] } {
+export const DEFAULT_TEXT_RULES: TextRules = { parts: WORDS, side: SIDE_WORDS, fr: FR_WORDS, kind: KIND_WORDS, abbr: { l: true, r: true } };
+export function partsIn(raw: string, w: TextRules = DEFAULT_TEXT_RULES): { parts: string[]; issues: string[] } {
+  const list = w.parts === WORDS ? WORDS : w.parts.filter(([x]) => x);
+  const all = list === WORDS ? ALL : ruleRe(list.map(([x]) => `(${x})`).join("|"), "g");
   const parts: string[] = [];
   const issues: string[] = [];
   const add = (p: string) => !parts.includes(p) && parts.push(p);
@@ -99,15 +122,15 @@ export function partsIn(raw: string): { parts: string[]; issues: string[] } {
   let side: Side = null;
   let fr: FR = null;
   let at = 0;
-  for (const m of s.matchAll(ALL)) {
+  for (const m of s.matchAll(all)) {
     const gi = m.slice(1).findIndex((x) => x !== undefined);
-    const g = WORDS[gi]?.[1];
+    const g = list[gi]?.[1];
     if (!g) continue;
     const name = m[0];
     const pre = s.slice(at, m.index) + (/^(앞문|뒷문|뒤문|앞유리|뒷유리|뒤유리)$/.test(name) ? name : "");
     at = (m.index ?? 0) + name.length;
-    side = sideOf(pre) ?? side;
-    fr = frOf(pre) ?? (/^(쿼터|쿼터패널)$/.test(name) ? "r" : fr);
+    side = sideOf(pre, w) ?? side;
+    fr = frOf(pre, w) ?? (/^(쿼터|쿼터패널)$/.test(name) ? "r" : fr);
     const needSide = (what: string, make: (x: "l" | "r") => string[]) => {
       if (!side) issues.push(`${what}: 왼쪽·오른쪽을 알 수 없습니다`);
       for (const x of sides(side)) make(x).forEach(add);
