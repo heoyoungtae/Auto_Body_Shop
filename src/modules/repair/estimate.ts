@@ -24,7 +24,7 @@ import { isOrigin, partnerWon } from "./partner-rate-rules";
 import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
 import { isVatMode, splitVat } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
-import { damageForName, lineDamageIssues, methodForLine, needsDamage } from "./line-damage";
+import { damageForName, lineDamageIssues, methodForLine, needsDamage, neighborInGroup, orderedLines } from "./line-damage";
 import { BODY_PARTS, partName } from "./body-map";
 
 export class EstimateError extends UserError {}
@@ -39,7 +39,44 @@ async function estRow(db: Db, id: string) {
   return e;
 }
 
+/**
+ * 줄 순서를 진단 번호순으로 맞춘다(대표 2026-12-03). 견적서·작업자용 견적표·정비명세서가 이 순서(seq)로 나온다.
+ * 같은 번호 안은 지금 순서를 지키고, byCategory면 처음 차례(탈부착 → 판금 → 도장 → 부품)로 놓는다
+ */
+export async function resequence(db: Db, id: string, byCategory = false) {
+  const [e] = await db.select({ roId: estimate.repairOrderId }).from(estimate).where(eq(estimate.id, id));
+  if (!e) return;
+  const [lines, ds] = await Promise.all([
+    db.select({ id: estimateLine.id, seq: estimateLine.seq, damageId: estimateLine.damageId, category: estimateLine.category }).from(estimateLine).where(eq(estimateLine.estimateId, id)),
+    db.select({ id: roDamage.id, seq: roDamage.seq }).from(roDamage).where(eq(roDamage.repairOrderId, e.roId)),
+  ]);
+  const ordered = orderedLines(lines, ds, byCategory);
+  for (const [i, l] of ordered.entries()) if (l.seq !== i + 1) await db.update(estimateLine).set({ seq: i + 1 }).where(eq(estimateLine.id, l.id));
+}
+
+/** ▲▼ 같은 번호 안에서 한 칸 옮기기, 또는 '번호순으로 정렬'(sort). 금액·승인과 상관없어 승인·발급한 견적도 된다(보관 견적 빼고) */
+export async function moveLineOrder(db: Db, actor: Actor, estimateId: string, lineId: string, dir: "up" | "down" | "sort") {
+  mustWrite(actor);
+  const e = await estRow(db, estimateId);
+  if (e.status === "void") throw new EstimateError("보관된 견적은 고칠 수 없습니다. 지금 차수에서 고치세요");
+  if (dir === "sort") {
+    await resequence(db, estimateId, true);
+    await writeAudit(db, { actorId: actor.id, action: "estimate.line_order", entityType: "estimate", entityId: e.docNo, after: { sort: "번호순" } });
+    return;
+  }
+  await resequence(db, estimateId);
+  const lines = await db.select({ id: estimateLine.id, seq: estimateLine.seq, damageId: estimateLine.damageId, name: estimateLine.name }).from(estimateLine).where(eq(estimateLine.estimateId, estimateId)).orderBy(asc(estimateLine.seq));
+  const me = lines.find((l) => l.id === lineId);
+  if (!me) throw new EstimateError("없는 항목입니다");
+  const n = neighborInGroup(lines, lineId, dir);
+  if (!n) return;
+  await db.update(estimateLine).set({ seq: n.seq }).where(eq(estimateLine.id, me.id));
+  await db.update(estimateLine).set({ seq: me.seq }).where(eq(estimateLine.id, n.id));
+  await writeAudit(db, { actorId: actor.id, action: "estimate.line_order", entityType: "estimate", entityId: e.docNo, after: { line: me.name, dir } });
+}
+
 async function recalc(db: Db, id: string) {
+  await resequence(db, id);
   const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, id));
   const t = totals(lines);
   await db.update(estimate).set({ partsWon: t.parts, laborWon: t.labor, vatWon: t.vat, totalWon: t.total, updatedAt: new Date() }).where(eq(estimate.id, id));
@@ -79,6 +116,7 @@ export async function createEstimate(db: Db, actor: Actor, roId: string, now = n
     const docNo = await branchDocNo(tx, "ES", now, r.branchId);
     const [e] = await tx.insert(estimate).values({ docNo, repairOrderId: roId, rev: (prev[0]?.rev ?? 0) + 1, kind, paintGrade: grade, createdBy: actor.id, ...rate }).returning({ id: estimate.id });
     if (lines.length) await tx.insert(estimateLine).values(lines.map((l, i) => ({ ...l, estimateId: e.id, seq: i + 1 })));
+    await resequence(tx, e.id, true);
     await recalc(tx, e.id);
     await writeAudit(tx, { actorId: actor.id, action: "estimate.create", entityType: "estimate", entityId: docNo, after: { ro: r.docNo, lines: lines.length } });
     return { id: e.id, created: true };
@@ -244,6 +282,7 @@ export async function moveLineDamage(db: Db, actor: Actor, estimateId: string, l
   if (to === l.damageId) return;
   const seqOf = async (id: string | null) => (id ? ((await db.select({ seq: roDamage.seq }).from(roDamage).where(eq(roDamage.id, id)))[0]?.seq ?? null) : null);
   await db.update(estimateLine).set({ damageId: to }).where(eq(estimateLine.id, lineId));
+  await resequence(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.line_move", entityType: "estimate", entityId: e.docNo, before: { name: l.name, no: await seqOf(l.damageId) }, after: { name: l.name, no: await seqOf(to) } });
 }
 
@@ -267,6 +306,7 @@ export async function addDamageForLine(db: Db, actor: Actor, estimateId: string,
     .values({ repairOrderId: e.repairOrderId, seq, part, kind: "O", paintLayer: "none", method: m.method, suggested: m.method, methodReason: `견적에서 더함('${l.name}')`, paintScope: m.paintScope, note: `견적 ${e.docNo}에서 더한 부위`, updatedAt: now })
     .returning({ id: roDamage.id });
   await db.update(estimateLine).set({ damageId: d.id }).where(eq(estimateLine.id, lineId));
+  await resequence(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.damage_add", entityType: "estimate", entityId: e.docNo, after: { no: seq, part: partName(part, null), line: l.name } });
   return { seq };
 }

@@ -2,11 +2,11 @@
 // 차량·수리 건·출고 약속, 차 그림(번호), 번호별 부위·위치·작업(한판·부분 도장 구분), 부품, 지시 사항만 크게.
 import type { getEstimate } from "@/modules/repair/estimate";
 import type { roDamage } from "@/db/schema";
-import { cellsLabel, type CarLook } from "@/modules/repair/body-map";
+import type { CarLook } from "@/modules/repair/body-map";
 import { PAINT_GRADES } from "@/modules/repair/labor";
-import { METHODS, partName } from "@/modules/repair/rules";
+import { partName } from "@/modules/repair/rules";
 import { CarMap } from "./car-map";
-import { damageFills, damagePins, isPartPaint, viewOf } from "./damage-map";
+import { damageFills, damagePins, isPartPaint } from "./damage-map";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
@@ -120,7 +120,6 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
         </thead>
         <tbody>
           {shown.map((d) => {
-            const view = viewOf(d);
             return (
               <tr key={d.id} className="break-inside-avoid">
                 <td className={`${cell} text-center text-[22px] font-black`}>
@@ -129,13 +128,12 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
                   </span>
                 </td>
                 <td className={cell}>
+                  {/* 위치·수리 방법 작은 글씨는 싣지 않는다(대표 2026-12-03) */}
                   <p className="text-[17px] font-bold">{partName(d.part, d.subPart)}</p>
-                  <p className="text-[12px]">{view ? cellsLabel(view, d.cells) : "부위 전체"}</p>
-                  <p className="text-[12px]">{METHODS[d.method as keyof typeof METHODS] ?? d.method}</p>
                 </td>
                 <td className={cell}>
+                  {/* 진단 메모(테크베이 요청 문구 등)는 싣지 않는다(대표 2026-12-03) */}
                   <Work lines={byDamage.get(d.id) ?? []} />
-                  {d.note && <p className="mt-0.5 text-[13px]">메모: {d.note}</p>}
                 </td>
                 <td className={cell} />
               </tr>

@@ -75,8 +75,25 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
       <SubmitButton variant="secondary">새 번호로 더하기</SubmitButton>
     </form>
   );
+  // ▲▼ 같은 번호 안에서 순서 바꾸기(대표 2026-12-03). 견적서·작업자용 견적표가 이 순서로 나온다
+  const order = (dir: "up" | "down") => (
+    <form action={estimateAction} className="inline">
+      <Hidden roId={roId} id={eid} intent="lineOrder" />
+      <input type="hidden" name="lineId" value={l.id} />
+      <input type="hidden" name="dir" value={dir} />
+      <button type="submit" aria-label={dir === "up" ? "위로" : "아래로"} title={dir === "up" ? "같은 번호 안에서 위로" : "같은 번호 안에서 아래로"} className="mr-0.5 rounded border border-[var(--line)] px-1 text-xs leading-tight hover:bg-[var(--hover,transparent)]">
+        {dir === "up" ? "▲" : "▼"}
+      </button>
+    </form>
+  );
   return (
     <>
+      {canMove && (
+        <>
+          {order("up")}
+          {order("down")}
+        </>
+      )}
       {chip}
       {m && (
         <div className="my-1 rounded border border-[var(--danger)] px-2 py-1 text-xs text-[var(--danger)]">
@@ -516,6 +533,14 @@ export default async function EstimatePage({ params, searchParams }: { params: P
           )}
           <Card title="견적 내용" help={{ kind: "panel", id: "est.lines" }}>
             <EstimateMap damages={damages} photos={damagePhotos} scope={`est-lines-${e.id}`} car={carOf(e.vehicle)} />
+            {canMove && e.lines.length > 1 && (
+              <form action={estimateAction} className="my-2 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+                <Hidden roId={roId} id={eid} intent="lineOrder" />
+                <input type="hidden" name="dir" value="sort" />
+                <SubmitButton variant="secondary">번호순으로 정렬</SubmitButton>
+                <span>줄은 번호(1번 → 2번 → … → 그 밖의 작업)대로 모이고, 같은 번호 안은 ▲▼로 바꿉니다. 정렬하면 같은 번호 안은 탈부착 → 판금 → 도장 → 부품 차례가 됩니다. 견적서·작업자용 견적표·정비명세서가 이 순서로 나옵니다(금액·승인은 그대로).</span>
+              </form>
+            )}
             {mism.size > 0 && (
               <p className="my-2 rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]">
                 번호와 작업이 맞지 않는 줄이 <b>{mism.size}개</b> 있습니다. 빨간 줄의 &apos;이 번호로 옮기기&apos;를 누르세요. 번호만 바뀌고 금액·승인은 그대로입니다. 고친 뒤 작업자용 견적표를 다시 뽑아 붙이세요.
