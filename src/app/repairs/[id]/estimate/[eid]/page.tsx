@@ -52,6 +52,23 @@ const damageOpts = (damages: Dmg[], none = "") => [{ value: none, label: "그 �
 const NO_DAMAGE = "none";
 
 /**
+ * 고르기 칸 옆 작은 아이콘 단추(대표 2026-12-03 '이 번호로 바꾸기 대신 체크 아이콘').
+ * 아직 고르지 않았으면(required 칸이 비어 :invalid) 흐리게 막힌다(globals.css .pick-ok)
+ */
+function IconSubmit({ label, primary, children }: { label: string; primary?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="submit"
+      aria-label={label}
+      title={label}
+      className={`pick-btn h-11 w-11 shrink-0 rounded-md border text-lg font-bold leading-none ${primary ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]" : "border-[var(--line-strong)] text-[var(--accent)] hover:border-[var(--accent)]"}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
  * ▲▼ 같은 번호 안에서 순서 바꾸기(대표 2026-12-03). 표 맨 앞 칸에 위아래로 늘 둘 다 두고,
  * 묶음 첫 줄의 ▲·끝 줄의 ▼(한 줄뿐인 번호는 둘 다)는 흐리게 막는다. 견적서·작업자용 견적표가 이 순서로 나온다
  */
@@ -91,7 +108,7 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
   );
   // 번호 바꾸기(대표 2026-12-03 '옮기기 역할?'): 지금 번호는 빼고 다른 번호를 골라야 누를 수 있다
   const move = (want: string, open: boolean) => (
-    <form action={estimateAction} className="mt-1 flex flex-wrap items-end gap-1.5 text-[var(--fg)]">
+    <form action={estimateAction} className="pick-ok mt-1 flex flex-nowrap! items-end sm:[&>.fld]:shrink-0! [&>.fld]:min-w-0 gap-1.5 text-[var(--fg)]">
       <Hidden roId={roId} id={eid} intent="moveLine" />
       <input type="hidden" name="lineId" value={l.id} />
       {open ? (
@@ -99,17 +116,19 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
       ) : (
         <SelectField help="est.damage" name="damageId" required placeholder="다른 번호 고르기" options={damageOpts(damages, NO_DAMAGE).filter((o) => o.value !== (l.damageId ?? NO_DAMAGE))} />
       )}
-      <SubmitButton variant={open ? "primary" : "secondary"}>이 번호로 바꾸기</SubmitButton>
+      <IconSubmit label="이 번호로 바꾸기" primary={open}>
+        ✓
+      </IconSubmit>
     </form>
   );
   // 진단에 없는 부위를 새 번호로 더하기(대표 2026-12-03). 기본값은 줄 이름에 적힌 부위 중 진단에 없는 것
   const named = partsInLine(l.name).find((p) => !damages.some((d) => d.part === p)) ?? "";
   const add = (
-    <form action={estimateAction} className="mt-1 flex flex-wrap items-end gap-1.5 text-[var(--fg)]">
+    <form action={estimateAction} className="pick-ok mt-1 flex flex-nowrap! items-end sm:[&>.fld]:shrink-0! [&>.fld]:min-w-0 gap-1.5 text-[var(--fg)]">
       <Hidden roId={roId} id={eid} intent="addDamage" />
       <input type="hidden" name="lineId" value={l.id} />
       <SelectField help="est.newDamage" name="part" required defaultValue={named} placeholder="부위 고르기" options={BODY_PARTS.map((b) => ({ value: b.id, label: sideText(b.label) }))} />
-      <SubmitButton variant="secondary">새 번호로 더하기</SubmitButton>
+      <IconSubmit label="새 번호로 더하기">✓</IconSubmit>
     </form>
   );
   return (
