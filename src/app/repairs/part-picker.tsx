@@ -8,7 +8,7 @@ import { CarMap, type MapFill } from "./car-map";
 
 type Pick = { part: string; view: View | null; cells: number[] };
 
-export function PartPicker({ initial, subPart, others = [], from, extra = {}, car }: { initial?: Pick; subPart?: string | null; others?: MapFill[]; from?: string; /** 설정에서 더한 세부 부위 */ extra?: Record<string, string[]>; car?: CarLook }) {
+export function PartPicker({ initial, subPart, others = [], from, extra = {}, car, noSub = false }: { /** 세부 부위 칸을 그리지 않음(견적 임시 부위는 이름 칸을 따로 둔다) */ noSub?: boolean; initial?: Pick; subPart?: string | null; others?: MapFill[]; from?: string; /** 설정에서 더한 세부 부위 */ extra?: Record<string, string[]>; car?: CarLook }) {
   const [p, setP] = useState<Pick>(initial ?? { part: "", view: null, cells: [] });
   const box = useRef<HTMLDivElement>(null);
   const id = `pp-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -104,7 +104,7 @@ export function PartPicker({ initial, subPart, others = [], from, extra = {}, ca
           </div>
         </div>
       </Shell>
-      <TextField help="dmg.subPart" name="subPart" defaultValue={subPart ?? ""} placeholder={subs.length ? `예: ${subs.slice(0, 2).join(", ")}` : undefined} suggestions={subs.map((s) => ({ value: s }))} />
+      {!noSub && <TextField help="dmg.subPart" name="subPart" defaultValue={subPart ?? ""} placeholder={subs.length ? `예: ${subs.slice(0, 2).join(", ")}` : undefined} suggestions={subs.map((s) => ({ value: s }))} />}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDamage, removePhoto, reopenDiagnosis, reopenIntake, saveDamage, settleTechbayGap, saveIntake, signIntake, startRepair, TechbayCheckNeeded, type DamageInput, type IntakeInput } from "@/modules/repair/service";
 import { parseCells } from "@/modules/repair/body-map";
-import { addDamageForLine, createEstimate, issueEstimate, moveLineDamage, moveLineOrder, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { addDamageForLine, addNewPartLine, createEstimate, issueEstimate, moveLineDamage, moveLineOrder, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { clearAosEstimate, importAosEstimate, uploadAosEstimate } from "@/modules/repair/aos-estimate";
 import { approveInStore, recordInsurerApproval, sendApprovalLink, partnerApproveOn, recordPartnerApproval } from "@/modules/repair/estimate-approval";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -362,6 +362,9 @@ export async function estimateAction(form: FormData) {
       const dir = s("dir") === "up" ? "up" : s("dir") === "down" ? "down" : "sort";
       await moveLineOrder(db, user, id, s("lineId"), dir);
       msg = dir === "sort" ? "번호순으로 정렬했습니다(같은 번호 안은 탈부착 → 판금 → 도장 → 부품). 견적서·작업자용 견적표가 이 순서로 나옵니다" : "순서를 바꿨습니다";
+    } else if (intent === "newPart") {
+      const r = await addNewPartLine(db, user, id, { name: s("newName"), part: s("part"), view: s("view"), cells: parseCells(s("cells")), force: form.getAll("force").includes("1") }, { payer: s("payer"), category: s("category"), name: s("name"), partCode: s("partCode"), partNo: s("partNo"), qty: n("qty") ?? 1, unitWon: n("unitWon") ?? 0, laborMinutes: n("laborMinutes"), laborWon: n("laborWon"), note: s("lineNote"), laborCode: s("laborCode"), unitVat: s("unitVat") });
+      msg = `${r.seq}번 ${r.label}을(를) 임시 부위로 더하고 견적 줄을 넣었습니다.${r.first ? " 처음 쓰는 이름이라 대표·공장장에게 알렸습니다(설정 › 차 부위에서 정리)" : ""}`;
     } else if (intent === "addDamage") {
       const r = await addDamageForLine(db, user, id, s("lineId"), s("part"));
       msg = `${r.seq}번 부위를 더하고 그 줄을 옮겼습니다(금액·승인은 그대로). 작업자용 견적표를 다시 뽑아 붙이세요`;

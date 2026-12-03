@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { saveSubParts } from "@/modules/repair/sub-parts";
+import { settleNewPart } from "@/modules/repair/new-parts";
 import { removeWord } from "@/modules/partner/techbay-check";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -30,4 +31,17 @@ export async function removeTbWordAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, `'${word}'을(를) 지웠습니다. 다음 주문부터는 이 말을 따로 알아듣지 않습니다`));
+}
+
+/** 새로 적은 부위 정리(세부 부위로 올리기·합치기·정식 부위 요청·그대로 두기) */
+export async function settleNewPartAction(form: FormData) {
+  const user = await requireUser();
+  const g = (k: string) => String(form.get(k) ?? "");
+  let msg = "";
+  try {
+    msg = await settleNewPart(await getDb(), user, { part: g("part"), name: g("name"), action: g("action"), target: g("target") });
+  } catch (e) {
+    redirect(errorUrl("/settings/body-parts#new-parts", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/body-parts#new-parts", msg));
 }
