@@ -32,11 +32,6 @@ export default async function StockCountPage({ searchParams }: { searchParams: P
       <PageTitle
         help="stock.count"
         sub={`세어 본 실물 수량을 적으면 장부를 맞춥니다. 금액 차이가 ${p["stock.count_diff_pct"]}%를 넘으면 원인을 적고 부적합이 발행됩니다.`}
-        actions={
-          <Link href="/stock" className="text-sm text-[var(--accent)]">
-            ← 재고
-          </Link>
-        }
       >
         {brName ? `재고 실사 · ${brName}` : "재고 실사"}
       </PageTitle>

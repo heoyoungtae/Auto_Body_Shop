@@ -45,7 +45,7 @@ export default async function StaffProfilePage({ params, searchParams }: { param
   const lic = p?.licenses ?? [];
   return (
     <>
-      <PageTitle help="staff.profile" sub={p?.hiredOn ? `입사 ${p.hiredOn} · 근속 ${tenureText(p.hiredOn, p.leftOn || today)}` : "아직 명부를 적지 않았습니다."} actions={<Link href="/staff" className="text-sm text-[var(--accent)]">← 직원 명부</Link>}>
+      <PageTitle help="staff.profile" sub={p?.hiredOn ? `입사 ${p.hiredOn} · 근속 ${tenureText(p.hiredOn, p.leftOn || today)}` : "아직 명부를 적지 않았습니다."}>
         {u.name} 근로자 명부
       </PageTitle>
       <ErrorBox message={error} />

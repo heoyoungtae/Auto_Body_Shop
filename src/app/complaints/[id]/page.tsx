@@ -46,11 +46,6 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
       <PageTitle
         help="complaints.detail"
         sub={`${CHANNELS[c.channel as keyof typeof CHANNELS]} · ${CATEGORIES[c.category as keyof typeof CATEGORIES]} · 접수 ${fmtTime(c.receivedAt)} · ${c.receivedBy ? nm(c.receivedBy) : "설문 자동 접수"}`}
-        actions={
-          <Link href="/complaints" className="text-sm text-[var(--accent)]">
-            ← 불만·보증 목록
-          </Link>
-        }
       >
         {c.docNo} <Badge tone={CP_TONE[status] ?? "neutral"}>{CP_STATUS[status]}</Badge> {c.urgent && <Badge tone="danger">긴급</Badge>}
       </PageTitle>

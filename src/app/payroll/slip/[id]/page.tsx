@@ -37,17 +37,12 @@ export default async function PayslipPage({
       <div className="print:hidden">
         <PageTitle
           help="payroll.slip"
+          crumbs={office ? [{ label: `${r.ym} 급여대장`, href: `/payroll/${r.ym}` }] : [{ label: "내 임금명세서", href: "/payroll/me" }]}
           sub={`${shop.name || "사업장"} · 지급일 ${r.payDate}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <PrintButton />
               <PdfButton fileName={`임금명세서_${r.ym}_${d.name}`} />
-              <Link
-                href={office ? `/payroll/${r.ym}` : "/payroll/me"}
-                className="text-sm text-[var(--accent)]"
-              >
-                ← 돌아가기
-              </Link>
             </div>
           }
         >

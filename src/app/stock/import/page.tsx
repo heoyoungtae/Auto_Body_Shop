@@ -33,9 +33,6 @@ export default async function QuoteImportPage({ searchParams }: { searchParams: 
             <a href="/api/stock/quote-template" className={buttonClass("secondary")}>
               엑셀 양식 내려받기
             </a>
-            <Link href="/stock" className={buttonClass("secondary")}>
-              ← 재고
-            </Link>
           </div>
         }
       >

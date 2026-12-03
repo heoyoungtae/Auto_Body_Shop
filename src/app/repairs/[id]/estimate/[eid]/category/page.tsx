@@ -1,5 +1,4 @@
 // 견적 줄 항목 구분 고치기(대표 2026-12-03): 발급·승인·출고한 견적도 금액은 그대로 두고 구분만 고친다.
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { getEstimate } from "@/modules/repair/estimate";
 import { LINE_CATEGORIES } from "@/modules/repair/estimate-rules";
@@ -7,7 +6,7 @@ import { canRecategorize, categoryOptions, recategorizeView } from "@/modules/re
 import { AssistForm } from "../../../../../_assist";
 import { requireUser } from "../../../../../_lib/session";
 import { SubmitButton } from "../../../../../_submit";
-import { buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../../../../_ui";
+import { Card, Empty, ErrorBox, Notice, PageTitle } from "../../../../../_ui";
 import { recategorizeAction } from "../../../../recategorize-actions";
 import { RecategorizeRows } from "../../../../recategorize-rows";
 
@@ -28,16 +27,12 @@ export default async function EstimateCategoryPage({ params, searchParams }: { p
     <div>
       <PageTitle
         help="repairs.recategorize"
+        crumbs={[{ label: `수리 건 ${e.ro.docNo}`, href: `/repairs/${roId}` }, { label: `견적 ${e.docNo}`, href: `/repairs/${roId}/estimate/${eid}` }]}
         sub={
           <>
             견적 {e.docNo} · 금액은 그대로 두고 항목 구분만 고칩니다
             {view?.statementNos.length ? ` · 정비명세서 ${view.statementNos.join(", ")}에도 바로 반영` : ""}
           </>
-        }
-        actions={
-          <Link href={`/repairs/${roId}/estimate/${eid}`} className={buttonClass("secondary")}>
-            견적으로 돌아가기
-          </Link>
         }
       >
         항목 구분 고치기

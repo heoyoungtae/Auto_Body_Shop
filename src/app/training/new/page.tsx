@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { listUsers } from "@/modules/auth/service";
@@ -29,11 +28,6 @@ export default async function NewTrainingPage({
       <PageTitle
         help="training.new"
         sub="연간 계획에 없던 교육(채용 시, 작업 내용 변경 시, OJT 등)을 올립니다. 실시한 뒤 이수자를 기록합니다."
-        actions={
-          <Link href="/training" className="text-sm text-[var(--accent)]">
-            ← 교육 훈련
-          </Link>
-        }
       >
         교육 계획 올리기
       </PageTitle>

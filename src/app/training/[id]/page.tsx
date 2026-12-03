@@ -97,14 +97,6 @@ export default async function TrainingItemPage({
       <PageTitle
         help="training.detail"
         sub={`${t.docNo} · ${kind?.label ?? t.kind}${kind?.legal ? " · 법정 교육" : ""}`}
-        actions={
-          <Link
-            href={`/training?year=${t.year}`}
-            className="text-sm text-[var(--accent)]"
-          >
-            ← 교육 훈련
-          </Link>
-        }
       >
         {t.title}{" "}
         <Badge

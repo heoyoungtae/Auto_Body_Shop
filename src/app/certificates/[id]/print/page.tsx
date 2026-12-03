@@ -1,5 +1,4 @@
 // 재직증명서: 근로자 명부(입사일·종사 업무·생년월일·주소)와 공업사 정보·직인으로 찍는다. 발급일은 대표 승인일.
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { loadShopInfo, shopAddressLine } from "@/modules/platform/shop";
 import { certificateView } from "@/modules/staff/attendance";
@@ -9,7 +8,7 @@ import { appUser } from "@/db/schema";
 import { SignMark } from "../../../repairs/sign-mark";
 import { PrintButton } from "../../../repairs/[id]/estimate/[eid]/print/print-button";
 import { requireUser, userMessage } from "../../../_lib/session";
-import { buttonClass, ErrorBox, PageTitle } from "../../../_ui";
+import { ErrorBox, PageTitle } from "../../../_ui";
 
 const cell = "border border-black px-2 py-2";
 const head = `${cell} w-28 bg-neutral-100 text-center font-medium`;
@@ -44,9 +43,6 @@ export default async function CertificatePrint({ params }: { params: Promise<{ i
           sub={`${v.doc.docNo} · ${v.data.copies}부 · 대표 승인 ${v.issuedOn}`}
           actions={
             <>
-              <Link href="/certificates" className={buttonClass("secondary")}>
-                목록으로
-              </Link>
               <PrintButton />
             </>
           }

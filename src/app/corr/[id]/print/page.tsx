@@ -1,6 +1,5 @@
 // 회사 공문 인쇄(F-Q-12): 행정 공문 배치를 따른다 — 머리(로고·상호), 수신·참조·제목, 본문, 붙임·끝., 발신 명의와 직인,
 // 아래 칸(기안자·결재권자, 시행 문서번호·날짜, 주소·전화). 직인은 대표 승인 뒤에만 찍히고, 결재 중에는 '미리 보기' 표시가 붙는다.
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { loadBrand, brandUrl } from "@/modules/platform/brand-assets";
 import { loadShopInfo, shopAddressLine } from "@/modules/platform/shop";
@@ -12,7 +11,7 @@ import { inArray } from "drizzle-orm";
 import { appUser } from "@/db/schema";
 import { PrintButton } from "../../../repairs/[id]/estimate/[eid]/print/print-button";
 import { requireUser, userMessage } from "../../../_lib/session";
-import { buttonClass, ErrorBox, PageTitle } from "../../../_ui";
+import { ErrorBox, PageTitle } from "../../../_ui";
 
 const dot = (iso: string) => iso.replaceAll("-", ". ") + ".";
 
@@ -48,12 +47,10 @@ export default async function LetterPrint({ params }: { params: Promise<{ id: st
       <div className="no-print mb-4">
         <PageTitle
           help="corr.print"
+          crumbs={[{ label: r.no, href: `/corr/${r.id}` }]}
           sub={`${r.no} · ${approved ? "대표 승인됨: 인쇄하거나 'PDF로 저장'해 보냅니다" : "결재 중: 직인 없이 미리 봅니다"}`}
           actions={
             <>
-              <Link href={`/corr/${r.id}`} className={buttonClass("secondary")}>
-                돌아가기
-              </Link>
               <PrintButton />
             </>
           }

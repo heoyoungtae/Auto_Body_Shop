@@ -69,11 +69,6 @@ export default async function PurchasePage({ params, searchParams }: { params: P
       <PageTitle
         help="purchases.detail"
         sub={`${PO_KINDS[o.kind as PoKind]} · 만든 때 ${fmtTime(o.createdAt)} · ${nm(o.createdBy)}`}
-        actions={
-          <Link href="/purchases" className="text-sm text-[var(--accent)]">
-            ← 발주·입고
-          </Link>
-        }
       >
         {o.docNo} <Badge tone={PO_TONE[status]}>{PO_STATUS[status]}</Badge>
       </PageTitle>

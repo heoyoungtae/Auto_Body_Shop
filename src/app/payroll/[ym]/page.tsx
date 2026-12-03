@@ -75,9 +75,6 @@ export default async function PayrollRunPage({
                 명세서 전체 인쇄·PDF
               </Link>
             )}
-            <Link href="/payroll" className="text-sm text-[var(--accent)]">
-              ← 급여대장
-            </Link>
           </div>
         }
       >

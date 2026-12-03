@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { listStock } from "@/modules/purchase/stock";
@@ -23,11 +22,6 @@ export default async function StockUsePage({ searchParams }: { searchParams: Pro
       <PageTitle
         help="stock.use"
         sub="쓴 자재와 양을 적으면 재고에서 빠집니다. 유효기간 있는 도료는 빠른 것부터 빠지고, 지난 것은 쓸 수 없습니다."
-        actions={
-          <Link href="/stock" className="text-sm text-[var(--accent)]">
-            ← 재고
-          </Link>
-        }
       >
         자재 사용 기록
       </PageTitle>

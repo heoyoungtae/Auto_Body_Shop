@@ -21,11 +21,6 @@ export default async function NewEquipmentPage({ searchParams }: { searchParams:
   const { kind: kindQ, edit, error, exp } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
-  const back = (
-    <Link href={edit ? `/equipment/${edit}` : "/equipment"} className="text-sm text-[var(--accent)]">
-      ← {edit ? "설비" : "설비 대장"}
-    </Link>
-  );
   if (!can(user, "equip.manage")) {
     return (
       <>
@@ -47,7 +42,7 @@ export default async function NewEquipmentPage({ searchParams }: { searchParams:
   if (!kind || !isEqKind(kind)) {
     return (
       <>
-        <PageTitle help="equip.new" sub="종류를 고르면 표준서의 점검 항목과 중요도를 채워 드립니다. 저장 전에 고칠 수 있습니다." actions={back}>
+        <PageTitle help="equip.new" sub="종류를 고르면 표준서의 점검 항목과 중요도를 채워 드립니다. 저장 전에 고칠 수 있습니다." crumbs={cur ? [{ label: cur.name, href: `/equipment/${cur.id}` }] : undefined}>
           설비 등록
         </PageTitle>
         {pre && (
@@ -108,7 +103,7 @@ export default async function NewEquipmentPage({ searchParams }: { searchParams:
   const c = cur;
   return (
     <>
-      <PageTitle help="equip.new" sub={`${EQ_KINDS[kind].label} · ${cur ? `${cur.no} 고치기` : "번호(EQ-)는 저장할 때 매깁니다"}`} actions={back}>
+      <PageTitle help="equip.new" sub={`${EQ_KINDS[kind].label} · ${cur ? `${cur.no} 고치기` : "번호(EQ-)는 저장할 때 매깁니다"}`} crumbs={cur ? [{ label: cur.name, href: `/equipment/${cur.id}` }] : undefined}>
         {cur ? `${cur.name} 고치기` : "설비 등록"}
       </PageTitle>
       <ErrorBox message={error} />

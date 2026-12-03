@@ -55,14 +55,6 @@ export default async function AuditPage({
       <PageTitle
         help="audits.detail"
         sub={`심사일 ${x.plannedOn} · 심사자 ${x.auditorId ? names.get(x.auditorId) : `${x.externalAuditor}(외부)`} · 피심사자 ${x.auditeeIds.map((u) => names.get(u) ?? "-").join(", ")}`}
-        actions={
-          <Link
-            href={`/audits?y=${x.year}`}
-            className="text-sm text-[var(--accent)]"
-          >
-            ← 내부 심사
-          </Link>
-        }
       >
         {x.docNo}{" "}
         <Badge tone={AUDIT_TONE[status]}>{AUDIT_STATUS[status]}</Badge>

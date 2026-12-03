@@ -84,7 +84,6 @@ export default async function ClaimPage({ params, searchParams }: { params: Prom
         actions={
           <div className="flex flex-wrap gap-3">
             <Badge tone={v.status === "paid" ? "ok" : v.status === "none" ? "warn" : "accent"}>{CLAIM_STATUS_LABEL[v.status]}</Badge>
-            <Link href="/money/cash" className="self-center text-sm text-[var(--accent)]">← 입출금</Link>
           </div>
         }
       >

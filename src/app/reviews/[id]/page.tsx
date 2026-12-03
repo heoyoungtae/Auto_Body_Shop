@@ -64,16 +64,6 @@ export default async function ReviewPage({
       <PageTitle
         help="reviews.detail"
         sub={`${r.docNo} · 평가자 ${r.reviewerId ? names.get(r.reviewerId) : "-"}${r.confirmedAt ? ` · ${fmtTime(r.confirmedAt)} 확정` : ""}`}
-        actions={
-          !own && (
-            <Link
-              href={`/reviews?year=${r.year}`}
-              className="text-sm text-[var(--accent)]"
-            >
-              ← 인사평가
-            </Link>
-          )
-        }
       >
         {r.year}년 인사평가 · {names.get(r.userId)}{" "}
         <Badge tone={r.status === "confirmed" ? "ok" : "warn"}>

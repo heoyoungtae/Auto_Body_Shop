@@ -1,4 +1,3 @@
-import Link from "next/link";
 import QRCode from "qrcode";
 import { getDb } from "@/db/runtime";
 import { appUrl } from "@/modules/customer/service";
@@ -26,9 +25,6 @@ export default async function ToolLabelsPage({ searchParams }: { searchParams: P
           actions={
             <div className="flex items-center gap-3">
               <PrintButton />
-              <Link href="/tools" className="text-sm text-[var(--accent)]">
-                ← 치공구
-              </Link>
             </div>
           }
         >

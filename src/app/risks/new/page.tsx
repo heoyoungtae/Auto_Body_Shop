@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { loadPolicy } from "@/modules/platform/policy";
 import { AssistForm } from "../../_assist";
@@ -22,11 +21,6 @@ export default async function NewRiskPage({
       <PageTitle
         help="risks.new"
         sub="일어날 수 있는 나쁜 일(리스크)이나 잡으면 좋은 기회를 누구나 올립니다. 가능성과 영향을 1~3으로 매기면 점수가 나옵니다."
-        actions={
-          <Link href="/risks" className="text-sm text-[var(--accent)]">
-            ← 리스크·기회
-          </Link>
-        }
       >
         리스크·기회 올리기
       </PageTitle>

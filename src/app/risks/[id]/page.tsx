@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -66,11 +65,6 @@ export default async function RiskPage({
       <PageTitle
         help="risks.detail"
         sub={`${x.docNo} · ${RISK_KIND[x.kind as RiskKind]}${x.chapter ? ` · ${x.chapter}` : ""}${x.source ? ` · ${x.source}` : ""}`}
-        actions={
-          <Link href="/risks" className="text-sm text-[var(--accent)]">
-            ← 리스크·기회
-          </Link>
-        }
       >
         {x.content}{" "}
         <Badge tone={scoreTone(x.score, threshold)}>{x.score}점</Badge>{" "}

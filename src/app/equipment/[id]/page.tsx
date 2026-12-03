@@ -53,9 +53,6 @@ export default async function EquipmentDetailPage({ params, searchParams }: { pa
         sub={`${e.no} · ${kind.label} · 중요도 ${e.grade}`}
         actions={
           <>
-            <Link href="/equipment" className="text-sm text-[var(--accent)]">
-              ← 설비 대장
-            </Link>
             {live && doCheck && e.checkDaily && (
               <Link href={`/equipment/${id}/check`} className={buttonClass(todayDone ? "secondary" : "primary")}>
                 {todayDone ? "다시 점검" : "오늘 일상 점검"}

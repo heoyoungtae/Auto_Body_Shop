@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -32,14 +31,12 @@ export default async function PayslipBatchPage({ params }: { params: Promise<{ y
       <div className="print:hidden">
         <PageTitle
           help="payroll.slips"
+          crumbs={[{ label: `${ym} 급여대장`, href: `/payroll/${ym}` }]}
           sub={`${r.docNo} · ${slips.length}명 · 지급일 ${r.payDate} · 한 사람이 한 쪽씩 나옵니다`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <PrintButton />
               <PdfButton fileName={`임금명세서_${ym}_전체`} />
-              <Link href={`/payroll/${ym}`} className="text-sm text-[var(--accent)]">
-                ← 급여대장
-              </Link>
             </div>
           }
         >

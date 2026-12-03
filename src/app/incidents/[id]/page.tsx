@@ -61,11 +61,6 @@ export default async function IncidentPage({
       <PageTitle
         help="incidents.detail"
         sub={`${fmtTime(x.occurredAt)} · ${x.place}${x.process ? ` · ${x.process}` : ""} · 보고 ${x.reportedBy ? names.get(x.reportedBy) : "-"}(${fmtTime(x.reportedAt)})`}
-        actions={
-          <Link href="/incidents" className="text-sm text-[var(--accent)]">
-            ← 사고·아차사고
-          </Link>
-        }
       >
         {x.docNo}{" "}
         <Badge tone={x.kind === "accident" ? "danger" : "warn"}>

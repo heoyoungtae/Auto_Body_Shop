@@ -26,12 +26,8 @@ export default async function TransferPage({ params, searchParams }: { params: P
     <>
       <PageTitle
         help="stock.transfer"
+        crumbs={[{ label: "재고 이동", href: "/stock/transfers" }]}
         sub={`${nameOf(t.fromBranchId)} → ${nameOf(t.toBranchId)} · ${fmtTime(t.sentAt)} ${t.sentByName} 보냄`}
-        actions={
-          <Link href="/stock/transfers" className="text-sm text-[var(--accent)]">
-            ← 재고 이동
-          </Link>
-        }
       >
         {t.docNo} <Badge tone={open ? "warn" : t.status === "received" ? "ok" : "neutral"}>{TRANSFER_STATUS[t.status as keyof typeof TRANSFER_STATUS] ?? t.status}</Badge>
       </PageTitle>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { listUsers } from "@/modules/auth/service";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
@@ -24,11 +23,6 @@ export default async function NewTaskPage({ searchParams }: { searchParams: Prom
       <PageTitle
         help="tasks.new"
         sub="받는 사람의 내 할 일에 올라가고 알림이 갑니다. 여러 명을 고르면 사람마다 따로 보고합니다."
-        actions={
-          <Link href="/tasks" className="text-sm text-[var(--accent)]">
-            ← 업무지시
-          </Link>
-        }
       >
         업무지시 하기
       </PageTitle>

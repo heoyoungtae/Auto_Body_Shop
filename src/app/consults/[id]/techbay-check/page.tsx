@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
 import { techbayCheckView } from "@/modules/partner/techbay-check";
 import { requireUser } from "../../../_lib/session";
-import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../../_ui";
+import { Card, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { techbayCheckAction } from "./actions";
 import { TechbayCheckForm } from "./check-form";
 
@@ -22,13 +21,9 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
     <>
       <PageTitle
         help="consults.techbayCheck"
+        crumbs={[{ label: `상담 ${v.consult.docNo}`, href: `/consults/${id}` }]}
         std="STD-02 5절"
         sub={`${v.plateNo} · 상담 ${v.consult.docNo} · 테크베이 주문 ${v.order.extNo ?? v.order.extId}. 작업 항목을 줄마다 손상 부위로 나눴습니다. 확인 필요(△)·못 알아봄(✕) 줄을 모두 정리하면 입고가 시작됩니다.`}
-        actions={
-          <Link href={`/consults/${id}`} className={buttonClass("secondary")}>
-            상담으로 돌아가기
-          </Link>
-        }
       >
         테크베이 작업 내용 확인
       </PageTitle>

@@ -1,11 +1,10 @@
-import Link from "next/link";
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { repairStatement } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { tradeStatement } from "@/modules/money/trade-statement";
 import { requireUser, userMessage } from "../../../../_lib/session";
-import { buttonClass, Empty, ErrorBox, PageTitle } from "../../../../_ui";
+import { Empty, ErrorBox, PageTitle } from "../../../../_ui";
 import { PrintButton } from "../../../../reports/print-button";
 import { StatementSheet, type StatementSnap } from "../../../../repairs/statement-sheet";
 
@@ -31,12 +30,10 @@ export default async function StatementsPrint({ params, searchParams }: { params
       <div className="no-print mb-4 print:hidden">
         <PageTitle
           help="credit.statements"
+          crumbs={[{ label: view.customer.name, href: `/money/accounts/${id}` }, { label: "거래명세서", href: back }]}
           sub={`${view.customer.name} · ${sts.length}대 · 법정 서식 별지 제89호의2. 차마다 한 장씩 이어서 나옵니다(2부가 필요하면 인쇄 창에서 매수 2).`}
           actions={
             <>
-              <Link href={back} className={buttonClass("secondary")}>
-                거래명세서로 돌아가기
-              </Link>
               {sts.length > 0 && <PrintButton />}
             </>
           }

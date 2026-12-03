@@ -1,7 +1,6 @@
 import { seoulDate } from "@/modules/platform/time";
 import { payPolicy } from "@/modules/staff/payroll";
 import { isLegal5 } from "@/modules/staff/headcount";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
@@ -26,11 +25,7 @@ export default async function NewStaffDocPage({ params, searchParams }: { params
   const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, id));
   if (!u || !isDocKind(kind) || kind === "rules_ack" || kind === "jd_ack") notFound();
   const title = `${u.name} ${DOC_KINDS[kind].label}`;
-  const back = (
-    <Link href={`/staff/${id}`} className="text-sm text-[var(--accent)]">
-      ← {u.name} 명부
-    </Link>
-  );
+  const crumbs = [{ label: `${u.name} 명부`, href: `/staff/${id}` }];
   if (!canWriteDocs(user)) {
     return (
       <>
@@ -53,7 +48,7 @@ export default async function NewStaffDocPage({ params, searchParams }: { params
     const legal5 = await isLegal5(db, terms.startOn || undefined);
     return (
       <>
-        <PageTitle help="staff.docNew" sub={`고용노동부 표준근로계약서 항목입니다. ${source}에서 값을 불러왔습니다. 저장하면 ${user.roles.includes("owner") ? "직원에게 서명 요청이 갑니다" : "대표가 확인한 뒤 직원이 서명합니다"}.`} actions={back}>
+        <PageTitle help="staff.docNew" sub={`고용노동부 표준근로계약서 항목입니다. ${source}에서 값을 불러왔습니다. 저장하면 ${user.roles.includes("owner") ? "직원에게 서명 요청이 갑니다" : "대표가 확인한 뒤 직원이 서명합니다"}.`} crumbs={crumbs}>
           {title} {edit ? "고치기" : "쓰기"}
         </PageTitle>
         <ErrorBox message={error} />
@@ -72,7 +67,7 @@ export default async function NewStaffDocPage({ params, searchParams }: { params
   const [p] = await db.select({ leftOn: staffProfile.leftOn }).from(staffProfile).where(eq(staffProfile.userId, id));
   return (
     <>
-      <PageTitle help="staff.docNew" sub={kind === "pledge_join" ? "입사할 때, 계정을 쓰기 전에 받습니다(STD-13 9.1)." : "퇴직할 때 자료 반납·삭제를 함께 확인하고 받습니다(STD-13 9.3)."} actions={back}>
+      <PageTitle help="staff.docNew" sub={kind === "pledge_join" ? "입사할 때, 계정을 쓰기 전에 받습니다(STD-13 9.1)." : "퇴직할 때 자료 반납·삭제를 함께 확인하고 받습니다(STD-13 9.3)."} crumbs={crumbs}>
         {title}
       </PageTitle>
       <ErrorBox message={error} />

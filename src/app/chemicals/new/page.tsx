@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { lastLocations } from "@/modules/safety/chemical";
@@ -24,11 +23,6 @@ export default async function NewChemicalPage({
       <PageTitle
         help="chemicals.new"
         sub="도료·시너·경화제·퍼티·탈지제·접착제는 반입 전에 MSDS를 받아 등록합니다. 분류를 고르면 필요한 보호구가 골라집니다."
-        actions={
-          <Link href="/chemicals" className="text-sm text-[var(--accent)]">
-            ← 화학물질·MSDS
-          </Link>
-        }
       >
         화학물질 등록
       </PageTitle>

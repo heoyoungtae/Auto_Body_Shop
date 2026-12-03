@@ -1,11 +1,10 @@
 // 법정 서식 [별지 제89호의3 서식] 자동차점검ㆍ정비견적서(자동차관리법 시행규칙, 2023.6.9. 개정) 그대로 인쇄한다.
 // 차량·사업자 칸은 발급할 때 고정한 값(snapshot)을 쓴다. 하단 안내 문구는 서식 원문이다.
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { getEstimate } from "@/modules/repair/estimate";
 import { EstimateSheet } from "../../../../estimate-sheet";
 import { requireUser } from "../../../../../_lib/session";
-import { buttonClass, PageTitle } from "../../../../../_ui";
+import { PageTitle } from "../../../../../_ui";
 import { PrintButton } from "./print-button";
 import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
@@ -28,12 +27,10 @@ export default async function EstimatePrint({ params }: { params: Promise<{ id: 
       <div className="no-print mb-4">
         <PageTitle
           help="repairs.estimatePrint"
+          crumbs={[{ label: `수리 건 ${e.ro.docNo}`, href: `/repairs/${roId}` }, { label: `견적 ${e.docNo}`, href: `/repairs/${roId}/estimate/${eid}` }]}
           sub="법정 서식 별지 제89호의3. 2부를 뽑아 직인을 찍고 1부를 고객에게 드립니다."
           actions={
             <>
-              <Link href={`/repairs/${roId}/estimate/${eid}`} className={buttonClass("secondary")}>
-                견적으로 돌아가기
-              </Link>
               {issued && <PrintButton />}
             </>
           }

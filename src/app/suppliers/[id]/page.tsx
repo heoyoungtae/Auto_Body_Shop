@@ -77,11 +77,6 @@ export default async function SupplierPage({
       <PageTitle
         help="suppliers.detail"
         sub={`${s.kinds.map((k) => SUPPLIER_KINDS[k as keyof typeof SUPPLIER_KINDS]).join("·")} · ${s.bizNo ?? "사업자번호 없음"}${s.score != null ? ` · 최근 평가 ${s.score}점` : ""}`}
-        actions={
-          <Link href="/suppliers" className="text-sm text-[var(--accent)]">
-            ← 협력업체
-          </Link>
-        }
       >
         {s.name}{" "}
         <Badge tone={SUPPLIER_TONE[status]}>{SUPPLIER_STATUS[status]}</Badge>

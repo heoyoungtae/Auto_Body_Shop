@@ -1,6 +1,5 @@
 // 거래명세서에 실은 차들의 견적 줄 항목 구분을 한꺼번에 다시 분류(대표 2026-12-03).
 // 규칙대로 맞추기로 제안을 채워 미리 본 뒤 저장한다. 금액은 그대로이고, 저장하면 거래명세서 항목별 금액에 바로 반영된다.
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { tradeStatement } from "@/modules/money/trade-statement";
@@ -9,7 +8,7 @@ import { canRecategorize, categoryOptions, estimatesOfStatements, recategorizeVi
 import { AssistForm } from "../../../../../_assist";
 import { requireUser, userMessage } from "../../../../../_lib/session";
 import { SubmitButton } from "../../../../../_submit";
-import { buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../../../../_ui";
+import { Card, Empty, ErrorBox, Notice, PageTitle } from "../../../../../_ui";
 import { recategorizeAction } from "../../../../../repairs/recategorize-actions";
 import { RecategorizeRows } from "../../../../../repairs/recategorize-rows";
 
@@ -43,15 +42,11 @@ export default async function TradeCategoryPage({ params, searchParams }: { para
     <div>
       <PageTitle
         help="credit.tradeCategory"
+        crumbs={[{ label: view.customer.name, href: `/money/accounts/${id}` }, { label: "거래명세서", href: trade }]}
         sub={
           <>
             {view.customer.name} · {rows.length}대 · 규칙과 다른 줄 {differ}개 · 금액은 그대로 두고 구분만 고칩니다
           </>
-        }
-        actions={
-          <Link href={trade} className={buttonClass("secondary")}>
-            거래명세서로 돌아가기
-          </Link>
         }
       >
         항목 구분 다시 분류

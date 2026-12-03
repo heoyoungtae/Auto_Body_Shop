@@ -1,5 +1,4 @@
 // 거래명세서 인쇄(견적서·정비명세서 인쇄와 같은 모양): 위에 돌아가기·인쇄·PDF·엑셀 단추, 아래 양식만. 인쇄하면 양식만 나온다(A4 가로).
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { tradeStatement } from "@/modules/money/trade-statement";
@@ -30,12 +29,10 @@ export default async function TradePrint({ params, searchParams }: { params: Pro
       <div className="no-print mb-4 print:hidden">
         <PageTitle
           help="credit.tradePrint"
+          crumbs={[{ label: view.customer.name, href: `/money/accounts/${id}` }, { label: "거래명세서", href: `/money/accounts/${id}/trade${query}` }]}
           sub={`${view.customer.name} · ${view.rows.length}대 · 합계 ${view.total.toLocaleString("ko-KR")}원 · 테크베이 양식(2026-12). A4 가로로 한 장에 10대씩 나옵니다.`}
           actions={
             <>
-              <Link href={`/money/accounts/${id}/trade${query}`} className={buttonClass("secondary")}>
-                거래명세서로 돌아가기
-              </Link>
               {view.rows.length > 0 && (
                 <>
                   <a href={`/api/trade-statement/${id}${query}`} className={buttonClass("secondary")}>

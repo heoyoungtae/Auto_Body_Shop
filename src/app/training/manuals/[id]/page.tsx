@@ -28,11 +28,6 @@ export default async function ManualPage({ params, searchParams }: { params: Pro
       <PageTitle
         help="training.manual"
         sub={`${m.rev ? `${m.rev}판` : "초안"}${m.approvedAt ? ` · ${fmtTime(m.approvedAt)} ${names.get(m.approvedBy ?? "") ?? ""} 승인` : ""} · 근거 ${m.stdRevs.map((s) => `${s.no}(${s.rev})`).join(", ") || "없음"}`}
-        actions={
-          <Link href="/training/manuals" className="text-sm text-[var(--accent)]">
-            ← 사내 교재
-          </Link>
-        }
       >
         {m.no} {m.title} {m.status === "approved" ? <Badge tone="ok">사용 중</Badge> : <Badge tone="warn">승인 대기</Badge>}
       </PageTitle>

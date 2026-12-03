@@ -1,12 +1,11 @@
 // 법정 서식 [별지 제89호의2서식] 자동차점검ㆍ정비명세서(자동차관리법 시행규칙, 2025.2.14. 개정)를 인쇄한다.
 // 차량·사업자·정비 내역은 발급할 때 고정한 값(snapshot)을 쓴다. 하단 안내는 서식의 안내 사항이다.
 // [확인 필요] 표 배치는 서식 원문 글자에서 되살린 것이다. 실제 서식 PDF와 한 번 맞춰 본다.
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { statementOf } from "@/modules/repair/inspect";
 import { StatementSheet, type StatementSnap } from "../../statement-sheet";
 import { requireUser } from "../../../_lib/session";
-import { buttonClass, PageTitle } from "../../../_ui";
+import { PageTitle } from "../../../_ui";
 import { PrintButton } from "../estimate/[eid]/print/print-button";
 import { and, eq } from "drizzle-orm";
 import { estimate, estimateLine, repairOrder, vehicle } from "@/db/schema";
@@ -34,12 +33,10 @@ export default async function StatementPrint({ params }: { params: Promise<{ id:
       <div className="no-print mb-4">
         <PageTitle
           help="repairs.statement"
+          crumbs={[{ label: "수리 건", href: `/repairs/${id}` }, { label: "검사·출고", href: `/repairs/${id}/delivery` }]}
           sub="법정 서식 별지 제89호의2. 2부를 뽑아 직인을 찍고 1부를 고객에게 드립니다. 1부는 1년 이상 보관합니다."
           actions={
             <>
-              <Link href={`/repairs/${id}/delivery`} className={buttonClass("secondary")}>
-                출고로 돌아가기
-              </Link>
               {s && <PrintButton />}
             </>
           }

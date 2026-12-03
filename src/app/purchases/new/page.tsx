@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { repairOrder, vehicle } from "@/db/schema";
@@ -37,11 +36,6 @@ export default async function NewPurchasePage({ searchParams }: { searchParams: 
       <PageTitle
         help="purchases.new"
         sub={ro ? "견적에 없던 부품을 더 사야 할 때 씁니다(견적 승인 부품은 발주서가 저절로 만들어짐). 견적에 없는 부품은 추가 견적으로 고객 승인을 먼저 받으세요." : "도료·소모품 발주입니다. 업체·납기와 품목을 한 화면에서 함께 적습니다. 안전 재고 미달 품목은 '미달 모두 넣기'로 한 번에 넣습니다."}
-        actions={
-          <Link href="/purchases" className="text-sm text-[var(--accent)]">
-            ← 발주·입고
-          </Link>
-        }
       >
         발주서 만들기
       </PageTitle>

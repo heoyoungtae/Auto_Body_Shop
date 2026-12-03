@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { recentDelivered, roContext } from "@/modules/cs/service";
 import { CATEGORIES, CHANNELS } from "@/modules/cs/rules";
@@ -24,11 +23,6 @@ export default async function NewComplaintPage({ searchParams }: { searchParams:
       <PageTitle
         help="complaints.new"
         sub="불만을 들은 사람이 바로 등록합니다. 개인이 판단해 덮지 않습니다. 접수하면 담당 상담원에게 알림이 갑니다(STD-06 5.1)."
-        actions={
-          <Link href="/complaints" className="text-sm text-[var(--accent)]">
-            ← 불만·보증 목록
-          </Link>
-        }
       >
         불만·보증 수리 접수
       </PageTitle>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { FIVE_S_ZONES } from "@/modules/quality/rules";
 import { INC_KIND, INC_SEVERITY, PROCESSES } from "@/modules/safety/rules";
 import { seoulDate } from "@/modules/platform/time";
@@ -35,11 +34,6 @@ export default async function NewIncidentPage({
       <PageTitle
         help="incidents.new"
         sub="다쳤거나 다칠 뻔한 일을 바로 적습니다. 아차사고 보고는 탓하려는 것이 아니라 같은 일이 진짜 사고가 되지 않게 하려는 것입니다. 화재·중상은 119가 먼저입니다."
-        actions={
-          <Link href="/incidents" className="text-sm text-[var(--accent)]">
-            ← 사고·아차사고
-          </Link>
-        }
       >
         사고·아차사고 보고
       </PageTitle>

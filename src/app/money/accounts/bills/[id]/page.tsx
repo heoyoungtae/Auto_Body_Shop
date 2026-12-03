@@ -50,7 +50,6 @@ export default async function BillPage({ params, searchParams }: { params: Promi
               <Link href={`/money/accounts/${v.c.id}/trade?bill=${v.b.id}`} className={buttonClass("secondary")}>
                 거래명세서
               </Link>
-              <Link href="/money/cash" className="self-center text-sm text-[var(--accent)]">← 입출금</Link>
             </div>
           }
         >

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { getQuote } from "@/modules/purchase/quote-import";
@@ -7,7 +6,7 @@ import { supplierOptions } from "@/modules/purchase/supplier";
 import { AssistForm } from "../../../_assist";
 import { DateField, RadioRow } from "../../../_input";
 import { requireUser } from "../../../_lib/session";
-import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../../_ui";
+import { Badge, Card, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { commitQuoteAction, discardQuoteAction, quoteSupplierAction } from "../../actions";
 import { SupplierPicker } from "../../supplier-picker";
 import { QuoteReview } from "../quote-review";
@@ -27,12 +26,8 @@ export default async function QuoteReviewPage({ params, searchParams }: { params
     <>
       <PageTitle
         help="stock.importReview"
+        crumbs={[{ label: "견적서로 품목 등록", href: "/stock/import" }]}
         sub={draft ? "줄마다 처리를 정하고 '등록'을 누르면 새 품목은 등록되고, 이미 있는 품목은 업체 단가만 바뀝니다. 노란 줄은 사람이 정해야 하는 줄입니다." : "등록을 마친 견적서입니다. 품목 화면의 '업체별 단가'와 '단가 이력'에 이 견적서 번호가 남아 있습니다."}
-        actions={
-          <Link href="/stock/import" className={buttonClass("secondary")}>
-            ← 견적서 목록
-          </Link>
-        }
       >
         견적서 {q.docNo}
       </PageTitle>

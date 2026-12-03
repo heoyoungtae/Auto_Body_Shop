@@ -453,3 +453,6 @@ export const MENU: MenuGroup[] = [
     ],
   },
 ];
+
+/** PC 사이드 메뉴 접음을 기억하는 쿠키(로고 왼쪽 단추, 2026-12-03). 서버(layout)와 화면(_sidebar)이 같이 쓴다 */
+export const COLLAPSE_COOKIE = "menu_collapsed";

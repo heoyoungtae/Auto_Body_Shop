@@ -1,4 +1,3 @@
-import Link from "next/link";
 import QRCode from "qrcode";
 import { getDb } from "@/db/runtime";
 import { appUrl } from "@/modules/customer/service";
@@ -28,9 +27,6 @@ export default async function FixtureLabelsPage({ searchParams }: { searchParams
           actions={
             <div className="flex items-center gap-3">
               <PrintButton />
-              <Link href="/fixtures" className="text-sm text-[var(--accent)]">
-                ← 비품·자산
-              </Link>
             </div>
           }
         >
