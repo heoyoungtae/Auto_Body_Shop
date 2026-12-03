@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import type { CarLook } from "@/modules/repair/body-map";
 import { partLabel } from "@/modules/repair/body-map";
 import { ZONE_KIND_LABEL, type ZoneKind } from "@/modules/repair/damage-text";
-import { checkCount, defaultDecision, isWorkRequest, itemLabel, NOT_OURS, parseLine, REQ_METHOD_LABEL, resolveCheck, type LineDecision, type Word, wordFrom, zonesOfCheck } from "@/modules/partner/techbay-items";
+import { checkCount, defaultDecision, isWorkRequest, itemLabel, NOT_OURS, parseLine, REQ_METHOD_LABEL, resolveCheck, type LineDecision, type RuleOverrides, type Word, wordFrom, zonesOfCheck } from "@/modules/partner/techbay-items";
 import { HelpButton } from "../../../_help-drawer";
 import { CarMap, type MapPin, PinIcon, type PinShape } from "../../../repairs/car-map";
 import { SubmitButton } from "../../../_submit";
@@ -24,11 +24,11 @@ const circledNo = (n: number) => (n >= 1 && n <= 20 ? "①②③④⑤⑥⑦⑧�
 
 type D = LineDecision & { remember?: boolean };
 
-export function TechbayCheckForm({ consultId, items, words, car, action }: { consultId: string; items: { type: string; content: string }[]; words: Word[]; car: CarLook; action: (f: FormData) => Promise<void> }) {
+export function TechbayCheckForm({ consultId, items, words, rules, car, action }: { consultId: string; items: { type: string; content: string }[]; words: Word[]; rules?: RuleOverrides; car: CarLook; action: (f: FormData) => Promise<void> }) {
   const [dec, setDec] = useState<Record<number, D>>({});
   const set = (no: number, patch: Partial<D>) => setDec((d) => ({ ...d, [no]: { ...d[no], ...patch } }));
-  const res = useMemo(() => resolveCheck(items, dec, words, car.body), [items, dec, words, car.body]);
-  const parsed = useMemo(() => items.map((it, i) => parseLine(i + 1, it.type, it.content, { read: dec[i + 1]?.read?.trim() || undefined, words, body: car.body })), [items, dec, words, car.body]);
+  const res = useMemo(() => resolveCheck(items, dec, words, car.body, rules), [items, dec, words, car.body, rules]);
+  const parsed = useMemo(() => items.map((it, i) => parseLine(i + 1, it.type, it.content, { read: dec[i + 1]?.read?.trim() || undefined, words, body: car.body, rules })), [items, dec, words, car.body, rules]);
   const count = checkCount(res.lines);
   // 그림 번호 = 손상 부위 줄의 순서(상담 손상 부위 글의 ①②와 같음)
   const numOf = new Map<number, number>();
@@ -104,7 +104,7 @@ export function TechbayCheckForm({ consultId, items, words, car, action }: { con
                   </p>
                 )}
                 {why && !d.skip && <p className="text-sm text-[var(--warn)]">{why}</p>}
-                {d.skip && isWorkRequest(d.read?.trim() || it.content) && (
+                {d.skip && isWorkRequest(d.read?.trim() || it.content, rules) && (
                   <p className="text-sm text-[var(--warn)]">판금·도색 요청 줄입니다. 기타 요구로 두면 진단 줄이 생기지 않고, 진단에서 &lsquo;확인 필요&rsquo;로 다시 보여 줍니다. 좌우·앞뒤를 몰라서라면 위 단추로 고르세요.</p>
                 )}
                 <div className="flex flex-wrap items-center gap-2">

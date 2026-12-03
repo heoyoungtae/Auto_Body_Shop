@@ -6,10 +6,12 @@
 // - 줄마다 ok(다 알아봄)·check(확인 필요)·none(부위를 못 찾음). 알아보지 못한 것은 지어내지 않는다.
 // - 직원이 고쳐 읽은 말은 '낱말 사전'(app_config techbay.words)으로 남겨 다음 주문부터 바로 알아듣는다.
 import { type BodyType, kindFit, partLabel, viewsOf, type View } from "@/modules/repair/body-map";
-import { circled, kindIn, partsIn, sideOf, ZONE_KIND_LABEL, type Zone, type ZoneKind } from "@/modules/repair/damage-text";
+import { circled, kindIn, partsIn, ruleRe, sideOf, ZONE_KIND_LABEL, type Zone, type ZoneKind } from "@/modules/repair/damage-text";
+import { compileRules, type CompiledRules, DEFAULT_RULES, type ReqMethod, type RuleOverrides, SUB_HOME } from "./techbay-rule-set";
+export { METHOD_WORDS, SUB_WORDS, type ReqMethod, type RuleOverrides } from "./techbay-rule-set";
+export { SUB_HOME };
 
 /** 업체가 요청한 방법. pdr·polish 는 우리가 하지 않는 작업(공업사: 판금·도장만, 2026-11-22) */
-export type ReqMethod = "partial" | "paint" | "replace" | "detach" | "pdr" | "polish";
 export const REQ_METHOD_LABEL: Record<ReqMethod, string> = { partial: "판금·도장", paint: "도장만", replace: "교환", detach: "탈부착·재조립", pdr: "덴트", polish: "광택" };
 export const NOT_OURS: ReqMethod[] = ["pdr", "polish"];
 /** 상담 '예비 판단'(customer/rules METHODS) 이름 */
@@ -51,19 +53,9 @@ const compact = (s: string) => s.toLowerCase().replace(/\s+/g, "");
  * 요청 방법(낱말만 보고). 교환이 먼저(부품 교환 뒤 도장). 판금이 적혀 있어야 판금+도장이고,
  * 도색·도장만 있으면 도장만(판금 공임이 붙지 않게, 대표 2026-12-01). 재조립·유격·탈부착은 탈부착·재조립
  */
-/** 요청 방법 낱말(위에서부터 먼저 맞음). 설정 › 테크베이 '기본 규칙'에도 이 표를 그대로 보여 준다 */
-export const METHOD_WORDS: [ReqMethod, string][] = [
-  ["replace", "교환|교체|신품|새것으로"],
-  ["partial", "판금|복원|용접|부식제거|녹제거|펴"],
-  ["pdr", "덴트|pdr|무도장"],
-  ["paint", "도색|도장|페인트|칠|터치업|붓터치"],
-  ["detach", "재조립|탈부착|유격|체결|재장착|장착"],
-  ["partial", "수리"],
-  ["polish", "광택|폴리싱|컴파운드|기스제거|흠집제거"],
-];
-export function methodIn(s: string): ReqMethod | null {
+export function methodIn(s: string, r: CompiledRules = DEFAULT_RULES): ReqMethod | null {
   const t = compact(s);
-  return METHOD_WORDS.find(([, w]) => new RegExp(w).test(t))?.[0] ?? null;
+  return r.method.find(([, w]) => ruleRe(w).test(t))?.[0] ?? null;
 }
 
 /**
@@ -71,41 +63,27 @@ export function methodIn(s: string): ReqMethod | null {
  * '-' 뒤가 요청 방법이다. 괄호 속 '(도색)'은 그 부품도 도장한다는 뜻이고, '부분'이라는 말이 없으면 한판(판 전체) 도색이다.
  * 예: '뒤 범퍼 상단(도색) 유격 - 재조립' → 탈부착·재조립 + 한판 도장
  */
-export function requestOf(s: string): { method: ReqMethod | null; scope: "full" | "part"; inner: boolean; detach: boolean } {
+export function requestOf(s: string, r: CompiledRules = DEFAULT_RULES): { method: ReqMethod | null; scope: "full" | "part"; inner: boolean; detach: boolean } {
   const cut = s.search(/\s[-–—]\s*[^-–—]*$/);
   const head = cut >= 0 ? s.slice(0, cut) : s;
   const tail = cut >= 0 ? s.slice(cut).replace(/^\s*[-–—]\s*/, "") : "";
-  let method = (tail && methodIn(tail)) || methodIn(head.replace(/\([^)]*\)/g, " ")) || methodIn(s);
+  let method = (tail && methodIn(tail, r)) || methodIn(head.replace(/\([^)]*\)/g, " "), r) || methodIn(s, r);
   let detach = false;
   const parenPaint = /\(\s*(도색|도장)\s*\)/.test(head);
   if (method === "detach" && parenPaint) {
     method = "paint";
     detach = true;
   } else if (method === "paint" && /재조립|탈부착|유격/.test(compact(s))) detach = true;
-  const scope = /부분|스팟|일부/.test(compact(tail || s)) ? "part" : "full";
-  const inner = /내부|안쪽|내판|안쪽면/.test(compact(head));
+  const scope = ruleRe(r.scopePart).test(compact(tail || s)) ? "part" : "full";
+  const inner = ruleRe(r.inner).test(compact(head));
   return { method, scope, inner, detach };
 }
 
 /** 큰 판에 붙은 작은 부품(테크베이에서 자주 나오는 말). 견적은 그 부품 공임으로 잡는다 */
-export const SUB_WORDS: [RegExp, string][] = [
-  [/가니시|가니쉬/, "가니시"],
-  [/클래딩/, "클래딩"],
-  [/트림/, "트림"],
-  [/몰딩/, "몰딩"],
-  [/스키드플레이트|스키드/, "스키드플레이트"],
-  [/스포일러/, "스포일러"],
-  [/상부커버/, "상부 커버"],
-  [/하부커버/, "하부 커버"],
-  [/미러커버/, "미러 커버"],
-];
-export function subIn(s: string): string | undefined {
+export function subIn(s: string, r: CompiledRules = DEFAULT_RULES): string | undefined {
   const t = compact(s);
-  return SUB_WORDS.find(([r]) => r.test(t))?.[1];
+  return r.sub.find(([w]) => ruleRe(w).test(t))?.[1];
 }
-/** 부위 이름 없이 부품만 적었을 때 붙일 큰 부위(앞·뒤는 문장에서 읽는다) */
-export const SUB_HOME: Record<string, string> = { 스키드플레이트: "범퍼", 스포일러: "트렁크" };
-
 /** 손상 낱말이 없을 때의 기호: 판금은 찌그러짐, 도색만이면 긁힘, 교환은 찌그러짐(유리·램프는 깨짐) */
 function defaultKind(part: string, line: string): ZoneKind {
   const t = compact(line);
@@ -130,12 +108,13 @@ export function applyWords(text: string, words: Word[]): { text: string; used: s
 const SPLIT = /[,，/;]|및|그리고|&|\+/;
 
 /** 한 줄 → 부위·기호·방법. read 는 직원이 고쳐 적은 글(없으면 원문) */
-export function parseLine(no: number, type: string, text: string, opts: { read?: string; words?: Word[]; body?: BodyType } = {}): ParsedLine {
+export function parseLine(no: number, type: string, text: string, opts: { read?: string; words?: Word[]; body?: BodyType; rules?: RuleOverrides | null } = {}): ParsedLine {
+  const rs = compileRules(opts.rules);
   const src = (opts.read ?? text).trim();
   const { text: raw, used } = applyWords(src, opts.words ?? []);
   // "조 앞,뒤 도어"·"앞/뒤 휀다"는 앞뒤 둘 다(쉼표로 나뉘어 앞쪽이 버려지지 않게)
   const line = raw.replace(/(앞|전)\s*[,，/·]\s*(뒤|뒷|후)/g, "앞뒤");
-  const req = requestOf(line);
+  const req = requestOf(line, rs);
   const method = req.method;
   const items: LineItem[] = [];
   const issues: string[] = [];
@@ -144,13 +123,13 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
   for (const seg of line.split(SPLIT)) {
     if (!seg.trim()) continue;
     // 앞 조각의 좌우는 이어진다("좌측 앞도어, 뒷도어")
-    const s = sideOf(compact(seg)) ? seg : `${side}${seg}`;
-    const sd = sideOf(compact(seg));
+    const s = sideOf(compact(seg), rs.text) ? seg : `${side}${seg}`;
+    const sd = sideOf(compact(seg), rs.text);
     if (sd) side = sd === "both" ? "양쪽 " : sd === "l" ? "왼쪽 " : "오른쪽 ";
     // 괄호(예: '뒤펜더(쿼터)')는 걷어 낸다. 부위 없이 작은 부품만 있으면('뒤 스키드플레이트') 그 부품이 붙는 큰 부위로 읽는다
-    const sub = subIn(seg);
-    let r = partsIn(s.replace(/[()[\]]/g, " "));
-    if (!r.parts.length && sub && SUB_HOME[sub]) r = partsIn(`${s.replace(/[()[\]]/g, " ")} ${SUB_HOME[sub]}`);
+    const sub = subIn(seg, rs);
+    let r = partsIn(s.replace(/[()[\]]/g, " "), rs.text);
+    if (!r.parts.length && sub && SUB_HOME[sub]) r = partsIn(`${s.replace(/[()[\]]/g, " ")} ${SUB_HOME[sub]}`, rs.text);
     for (const i of r.issues) {
       if (/왼쪽·오른쪽|어느 바퀴/.test(i)) ask.side = true;
       if (/앞·뒤|어느 바퀴/.test(i)) ask.fr = true;
@@ -161,7 +140,7 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
         issues.push(`${partLabel(p)}: 이 차형 그림에는 없는 부위입니다`);
         continue;
       }
-      const k = kindIn(s, p.endsWith("_wheel"));
+      const k = kindIn(s, p.endsWith("_wheel"), rs.text);
       const kind = ((k && kindFit(p, k)) || defaultKind(p, line)) as ZoneKind;
       const extra = { ...(sub ? { sub } : {}), ...(req.scope === "part" ? { scope: "part" as const } : {}), ...(req.inner ? { inner: true } : {}), ...(req.detach ? { detach: true } : {}) };
       if (!items.some((x) => x.part === p && x.kind === kind && x.sub === sub)) items.push({ part: p, kind, ...extra });
@@ -174,8 +153,8 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
   return { no, type, text, read: src, items, method, issues: uniq, status, ask, learned: used };
 }
 
-export function parseOrderItems(items: { type: string; content: string }[], words: Word[] = [], body?: BodyType): ParsedLine[] {
-  return items.map((it, i) => parseLine(i + 1, it.type, it.content, { words, body }));
+export function parseOrderItems(items: { type: string; content: string }[], words: Word[] = [], body?: BodyType, rules?: RuleOverrides | null): ParsedLine[] {
+  return items.map((it, i) => parseLine(i + 1, it.type, it.content, { words, body, rules }));
 }
 
 // ── 확인(직원이 줄마다 고른 것) ─────────────────────
@@ -199,21 +178,21 @@ export type CheckedLine = {
 export const defaultDecision = (type: string): LineDecision => (/기능\s*정비/.test(type) ? { skip: true } : {});
 
 /** 판금·도장·교환을 요청한 줄인가(기타 요구로 두면 빠뜨린 것일 수 있다) */
-export const isWorkRequest = (text: string) => {
-  const m = methodIn(text);
+export const isWorkRequest = (text: string, rules?: RuleOverrides | null) => {
+  const m = methodIn(text, compileRules(rules));
   return m === "partial" || m === "paint" || m === "replace" || m === "detach";
 };
 export type CheckResult = { lines: CheckedLine[]; open: { no: number; why: string }[] };
 
 /** 직원이 고른 것을 받아 줄마다 끝났는지 본다. open 이 비어야 입고할 수 있다 */
-export function resolveCheck(items: { type: string; content: string }[], decisions: Record<number, LineDecision>, words: Word[] = [], body?: BodyType): CheckResult {
+export function resolveCheck(items: { type: string; content: string }[], decisions: Record<number, LineDecision>, words: Word[] = [], body?: BodyType, rules?: RuleOverrides | null): CheckResult {
   const lines: CheckedLine[] = [];
   const open: { no: number; why: string }[] = [];
   items.forEach((it, i) => {
     const no = i + 1;
     // [기능 정비] 줄(시트·실내 등)은 차체 작업이 아니므로 처음부터 기타 요구로 둔다(직원이 바꿀 수 있다)
     const d = decisions[no] ?? defaultDecision(it.type);
-    const p = parseLine(no, it.type, it.content, { read: d.read?.trim() || undefined, words, body });
+    const p = parseLine(no, it.type, it.content, { read: d.read?.trim() || undefined, words, body, rules });
     if (d.skip) {
       lines.push({ no, type: p.type, text: p.text, read: p.read, skip: true, method: null, items: [] });
       return;

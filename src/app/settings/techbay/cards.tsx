@@ -18,6 +18,7 @@ import { techbayAction } from "../../portal-orders/actions";
 import { removeTbWordAction } from "../body-parts/actions";
 import { tvLinkAction } from "../tv/actions";
 import type { RuleGroup } from "@/modules/partner/techbay-rules";
+import { ruleRowAction, rulesResetAction, ruleTryAction } from "./actions";
 
 type St = Awaited<ReturnType<typeof techbayStatus>>;
 type Watch = Awaited<ReturnType<typeof techbayWatchInfo>>;
@@ -320,35 +321,187 @@ export function TvCard({
   );
 }
 
-/** 앱에 들어 있는 기본 규칙(대표 요청 2026-12-03). 읽기 전용이고 기억한 말보다 뒤에 적용된다 */
-export function BaseRulesCard({ groups }: { groups: RuleGroup[] }) {
+/** 시험 문장을 읽은 결과 */
+export type TryResult = { text: string; items: string[]; method: string | null; issues: string[] };
+
+function TryView({ r }: { r: TryResult }) {
   return (
-    <Card title="기본 규칙(앱에 들어 있음)" help={{ kind: "panel", id: "set.tbRules" }}>
-      <p className="mb-2 text-sm text-[var(--muted)]">
-        테크베이 요청 줄을 읽을 때 앱이 처음부터 쓰는 규칙입니다. 여기서는 바꿀 수 없습니다. 기억한 말이 있으면 그 말을 먼저 바꿔 읽은 뒤 이 규칙을 씁니다.
+    <div className="mt-2 rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2 text-sm">
+      <p className="text-xs text-[var(--muted)]">&lsquo;{r.text}&rsquo; 읽은 결과</p>
+      <p>
+        <b>요청 방법</b> {r.method ?? "못 찾음"}
       </p>
-      <div className="space-y-2">
-        {groups.map((g) => (
-          <details key={g.title} className="rounded-md border border-[var(--line)]">
-            <summary className="cursor-pointer px-3 py-1.5 text-sm font-semibold">
-              {g.title} <span className="text-xs font-normal text-[var(--muted)]">· {g.rows.length}줄</span>
-            </summary>
-            <div className="border-t border-[var(--line)] px-3 py-2">
-              {g.note && <p className="mb-1.5 text-xs text-[var(--muted)]">{g.note}</p>}
-              <table className="w-full text-sm">
-                <tbody className="divide-y divide-[var(--line)]">
-                  {g.rows.map((r, i) => (
-                    <tr key={i}>
-                      <td className="py-1 pr-3 align-top">{r.words.map((w) => `'${w}'`).join(", ")}</td>
-                      <td className="w-2/5 py-1 align-top font-medium">→ {r.means}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        ))}
+      <p>
+        <b>부위</b> {r.items.length ? r.items.join(", ") : "못 찾음"}
+      </p>
+      {r.issues.length > 0 && <p className="text-[var(--danger)]">확인 필요: {r.issues.join(" / ")}</p>}
+    </div>
+  );
+}
+
+/** 기본 규칙(대표 2026-12-03): 보기, 줄마다 낱말 더하기·빼기, 줄·묶음·전체 원래대로, 이력으로 되돌리기, 시험해 보기 */
+export function BaseRulesCard({
+  groups,
+  canEdit,
+  edit,
+  draft,
+  tryText,
+  tryResult,
+  clashes,
+  history,
+}: {
+  groups: RuleGroup[];
+  canEdit: boolean;
+  edit?: string;
+  draft?: { remove: string[]; add: string } | null;
+  tryText?: string;
+  tryResult?: TryResult | null;
+  clashes: string[];
+  history: { at: string; who: string; what: string }[];
+}) {
+  const changed = groups.some((g) => g.rows.some((r) => r.added?.length || r.removed?.length));
+  return (
+    <Card title="기본 규칙" help={{ kind: "panel", id: "set.tbRules" }}>
+      <p className="mb-2 text-sm text-[var(--muted)]">
+        테크베이 요청 줄을 읽을 때 쓰는 규칙입니다. 기억한 말이 있으면 그 말을 먼저 바꿔 읽은 뒤 이 규칙을 씁니다.
+        {canEdit ? " 줄마다 '고치기'로 낱말을 더하거나 뺄 수 있습니다. 앱 원본은 그대로 남아 언제든 원래대로 되돌릴 수 있습니다." : " 바꾸기는 공장장·대표가 합니다."}
+      </p>
+      {clashes.length > 0 && (
+        <ul className="mb-2 list-disc rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] py-1.5 pr-3 pl-7 text-sm">
+          {clashes.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+      )}
+      <form id="rule-try" action={ruleTryAction} className="mb-3 flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <TextField help="set.ruleTry" name="try" defaultValue={edit ? "" : tryText} />
+        </div>
+        <SubmitButton variant="secondary">시험해 보기</SubmitButton>
+      </form>
+      {!edit && tryResult && <TryView r={tryResult} />}
+      <div className="mt-3 space-y-2">
+        {groups.map((g) => {
+          const gChanged = g.rows.some((r) => r.added?.length || r.removed?.length);
+          const open = gChanged || g.rows.some((r) => r.key === edit);
+          return (
+            <details key={g.title} open={open} className="rounded-md border border-[var(--line)]">
+              <summary className="cursor-pointer px-3 py-1.5 text-sm font-semibold">
+                {g.title} <span className="text-xs font-normal text-[var(--muted)]">· {g.rows.length}줄</span>
+                {gChanged && (
+                  <span className="ml-2">
+                    <Badge tone="warn">바꿈</Badge>
+                  </span>
+                )}
+              </summary>
+              <div className="border-t border-[var(--line)] px-3 py-2">
+                {g.note && <p className="mb-1.5 text-xs text-[var(--muted)]">{g.note}</p>}
+                <ul className="divide-y divide-[var(--line)] text-sm">
+                  {g.rows.map((r, i) => {
+                    const mod = !!(r.added?.length || r.removed?.length);
+                    return (
+                      <li key={r.key ?? i} id={r.key ? `rule-${r.key}` : undefined} className="py-1.5">
+                        <div className="flex flex-wrap items-start gap-2">
+                          <span className="min-w-0 flex-1">
+                            {r.key
+                              ? [
+                                  ...(r.defaults ?? []).map((w) => (
+                                    <span key={`d-${w}`} className={`mr-1.5 ${r.removed?.includes(w) ? "text-[var(--muted)] line-through" : ""}`}>
+                                      &lsquo;{w}&rsquo;
+                                    </span>
+                                  )),
+                                  ...(r.added ?? []).map((w) => (
+                                    <span key={`a-${w}`} className="mr-1.5 font-semibold text-[var(--ok)]">
+                                      ＋&lsquo;{w}&rsquo;
+                                    </span>
+                                  )),
+                                ]
+                              : r.words.map((w) => `'${w}'`).join(", ")}
+                          </span>
+                          <span className="w-2/5 font-medium">
+                            → {r.means} {mod && <Badge tone="warn">바꿈</Badge>}
+                          </span>
+                          {canEdit && r.key && r.key !== edit && (
+                            <Link href={`/settings/techbay?tab=words&edit=${encodeURIComponent(r.key)}#rule-${r.key}`} className="text-xs text-[var(--accent)] hover:underline">
+                              고치기
+                            </Link>
+                          )}
+                        </div>
+                        {canEdit && r.key && r.key === edit && (
+                          <form action={ruleRowAction} className="mt-2 space-y-2 rounded-md bg-[var(--surface-2)] p-2">
+                            <input type="hidden" name="key" value={r.key} />
+                            {(r.defaults ?? []).map((w) => (
+                              <input key={w} type="hidden" name="all" value={w} />
+                            ))}
+                            {(r.defaults ?? []).length > 0 && (
+                              <CheckGroup
+                                help="set.ruleKeep"
+                                name="keep"
+                                options={(r.defaults ?? []).map((w) => ({ value: w, label: w }))}
+                                defaultChecked={(r.defaults ?? []).filter((w) => !(draft ? draft.remove : (r.removed ?? [])).includes(w))}
+                              />
+                            )}
+                            <TextField help="set.ruleAdd" name="add" defaultValue={draft ? draft.add : (r.added ?? []).join(", ")} />
+                            <TextField help="set.ruleTry" name="try" defaultValue={tryText} />
+                            {tryResult && <TryView r={tryResult} />}
+                            <div className="flex flex-wrap gap-2">
+                              <SubmitButton name="intent" value="save">
+                                저장
+                              </SubmitButton>
+                              <SubmitButton name="intent" value="try" variant="secondary">
+                                시험만 해 보기
+                              </SubmitButton>
+                              {mod && (
+                                <SubmitButton name="intent" value="reset" variant="secondary">
+                                  이 줄 원래대로
+                                </SubmitButton>
+                              )}
+                              <Link href="/settings/techbay?tab=words" className={buttonClass("secondary")}>
+                                닫기
+                              </Link>
+                            </div>
+                          </form>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {canEdit && gChanged && (
+                  <form action={rulesResetAction} className="mt-2">
+                    <input type="hidden" name="group" value={g.title} />
+                    <SubmitButton variant="secondary">이 묶음 원래대로</SubmitButton>
+                  </form>
+                )}
+              </div>
+            </details>
+          );
+        })}
       </div>
+      {canEdit && changed && (
+        <form action={rulesResetAction} className="mt-3">
+          <SubmitButton variant="danger">모든 기본 규칙 원래대로</SubmitButton>
+        </form>
+      )}
+      {history.length > 0 && (
+        <details className="mt-3 rounded-md border border-[var(--line)]">
+          <summary className="cursor-pointer px-3 py-1.5 text-sm font-semibold">바꾼 이력 · 최근 {history.length}번</summary>
+          <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)] px-3 text-sm">
+            {history.map((h) => (
+              <li key={h.at} className="flex flex-wrap items-center gap-2 py-1.5">
+                <span className="flex-1">
+                  {seoulDateTime(h.at)} · {h.who} · {h.what}
+                </span>
+                {canEdit && (
+                  <form action={rulesResetAction}>
+                    <input type="hidden" name="at" value={h.at} />
+                    <SubmitButton variant="secondary">이것 바꾸기 전으로</SubmitButton>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </Card>
   );
 }
