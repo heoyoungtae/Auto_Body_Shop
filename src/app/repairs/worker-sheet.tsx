@@ -8,6 +8,7 @@ import { partName } from "@/modules/repair/rules";
 import { CarMap } from "./car-map";
 import { damageFills, damagePins, isPartPaint } from "./damage-map";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
+import { sideText } from "@/modules/repair/side-words";
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Line = Est["lines"][number];
@@ -22,13 +23,14 @@ export function workerLines(e: Pick<Est, "status" | "lines">) {
 /** 줄 이름 + 도장 범위를 눈에 띄게(부분 도장·안쪽 도장·한판) */
 function lineLabel(l: Line) {
   const code = l.laborCode ?? "";
-  if (l.category === "part") return { text: `${l.name}${l.partCode ? ` · ${l.partCode}` : ""}${l.partNo ? ` · ${l.partNo}` : ""}${l.qty > 1 ? ` × ${l.qty}` : ""}`, tag: "부품" };
+  const name = sideText(l.name);
+  if (l.category === "part") return { text: `${name}${l.partCode ? ` · ${l.partCode}` : ""}${l.partNo ? ` · ${l.partNo}` : ""}${l.qty > 1 ? ` × ${l.qty}` : ""}`, tag: "부품" };
   // 도장 줄: 도색·부분도색, 범퍼 오버홀·복원 안의 도장 줄(코드로 안다, 항목 구분 8가지 대표 2026-12-02)
   const paintLine = l.category === "paint" || l.category === "spot" || ((l.category === "bumper" || l.category === "restore") && /^(PNT-|INR-|SPOT)/.test(code));
-  if (!paintLine) return { text: l.name, tag: null };
-  if (code.startsWith("INR-")) return { text: l.name, tag: "안쪽" };
-  if (code.startsWith("SPOT-") || /부분\s*도장/.test(l.name)) return { text: l.name, tag: "부분" };
-  return { text: l.name, tag: "한판" };
+  if (!paintLine) return { text: name, tag: null };
+  if (code.startsWith("INR-")) return { text: name, tag: "안쪽" };
+  if (code.startsWith("SPOT-") || /부분\s*도장/.test(l.name)) return { text: name, tag: "부분" };
+  return { text: name, tag: "한판" };
 }
 
 const TAG_CLASS: Record<string, string> = {

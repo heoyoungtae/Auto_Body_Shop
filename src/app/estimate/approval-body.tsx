@@ -8,6 +8,7 @@ import { SubmitButton } from "../_submit";
 import { ErrorBox } from "../_ui";
 import { SignaturePad } from "../repairs/signature-pad";
 import { ApprovalMap } from "../repairs/approval-map";
+import { sideText } from "@/modules/repair/side-words";
 
 const won = (n: number) => n.toLocaleString("ko-KR");
 type Open = Extract<Awaited<ReturnType<typeof approvalView>>, { state: "open" }>;
@@ -28,7 +29,7 @@ export function ApprovalBody({ open, error, action, hidden }: { open: Open; erro
             {open.lines.map((l) => (
               <tr key={l.id}>
                 <td className="py-1.5 pr-2">
-                  {l.name}
+                  {sideText(l.name)}
                   <span className="ml-1 text-xs text-[var(--muted)]">
                     {LINE_CATEGORIES[l.category as keyof typeof LINE_CATEGORIES]}
                     {l.partCode ? ` · 부품 코드 ${l.partCode}` : ""}

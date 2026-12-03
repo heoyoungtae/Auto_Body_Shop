@@ -47,7 +47,7 @@ export function PinIcon({ shape, color, size = 14 }: { shape?: PinShape; color: 
 export type MapFill = { part: string; view?: View | null; cells: number[]; color: string; strength?: number };
 
 const FACES: ("all" | View)[] = ["all", "front", "left", "top", "right", "rear"];
-const FACE_LABEL = { all: "전체", front: "앞", left: "왼쪽", top: "위", right: "오른쪽", rear: "뒤" } as const;
+const FACE_LABEL = { all: "전체", front: "앞", left: "운전석", top: "위", right: "조수석", rear: "뒤" } as const;
 
 /** 면 안 좌표 → 전체 그림 좌표(오른쪽 옆은 좌우가 뒤집혀 있다) */
 const toMap = (v: ViewDef, x: number, y: number) => ({ x: v.x + (v.flip ? v.w - x : x), y: v.y + y });

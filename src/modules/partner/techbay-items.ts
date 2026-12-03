@@ -1,7 +1,7 @@
 // 테크베이 작업 내용(요청 항목) 풀이. 화면과 서버가 같이 쓴다(DB 없음). 대표 결정 2026-11-22:
 // "테크베이 작업 내용을 입고로 넘길 때 자동으로 풀어 손상 부위를 그림에 찍고 항목으로 나누고, 빠진 것이 없는지 확인받는다."
 // - 작업 항목 한 줄 = 한 요청. 줄 안의 부위는 상담 '글 → 그림' 풀이(repair/damage-text)를 그대로 쓴다.
-// - 한 줄에 부위가 여럿이면 나눈다("좌측 앞도어, 뒷도어 판금" → 왼쪽 앞도어·왼쪽 뒷도어). 앞 조각의 좌우는 쉼표 뒤로 이어진다.
+// - 한 줄에 부위가 여럿이면 나눈다("좌측 앞도어, 뒷도어 판금" → 운전석 앞도어·운전석 뒷도어). 앞 조각의 좌우는 쉼표 뒤로 이어진다.
 // - 요청 방법(판금·도장, 교환)과 손상 종류를 읽는다. 덴트·광택은 우리가 하지 않는 작업이라 직원이 고르게 한다.
 // - 줄마다 ok(다 알아봄)·check(확인 필요)·none(부위를 못 찾음). 알아보지 못한 것은 지어내지 않는다.
 // - 직원이 고쳐 읽은 말은 '낱말 사전'(app_config techbay.words)으로 남겨 다음 주문부터 바로 알아듣는다.
@@ -41,7 +41,7 @@ export type ParsedLine = {
   method: ReqMethod | null;
   issues: string[];
   status: LineStatus;
-  /** 왼쪽·오른쪽 / 앞·뒤를 몰라서 확인이 필요한가(화면 단추) */
+  /** 운전석·조수석 / 앞·뒤를 몰라서 확인이 필요한가(화면 단추) */
   ask: { side: boolean; fr: boolean };
   /** 낱말 사전으로 바꿔 읽은 말 */
   learned: string[];
@@ -125,13 +125,13 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
     // 앞 조각의 좌우는 이어진다("좌측 앞도어, 뒷도어")
     const s = sideOf(compact(seg), rs.text) ? seg : `${side}${seg}`;
     const sd = sideOf(compact(seg), rs.text);
-    if (sd) side = sd === "both" ? "양쪽 " : sd === "l" ? "왼쪽 " : "오른쪽 ";
+    if (sd) side = sd === "both" ? "양쪽 " : sd === "l" ? "운전석 " : "조수석 ";
     // 괄호(예: '뒤펜더(쿼터)')는 걷어 낸다. 부위 없이 작은 부품만 있으면('뒤 스키드플레이트') 그 부품이 붙는 큰 부위로 읽는다
     const sub = subIn(seg, rs);
     let r = partsIn(s.replace(/[()[\]]/g, " "), rs.text);
     if (!r.parts.length && sub && SUB_HOME[sub]) r = partsIn(`${s.replace(/[()[\]]/g, " ")} ${SUB_HOME[sub]}`, rs.text);
     for (const i of r.issues) {
-      if (/왼쪽·오른쪽|어느 바퀴/.test(i)) ask.side = true;
+      if (/운전석·조수석|어느 바퀴/.test(i)) ask.side = true;
       if (/앞·뒤|어느 바퀴/.test(i)) ask.fr = true;
     }
     issues.push(...r.issues);

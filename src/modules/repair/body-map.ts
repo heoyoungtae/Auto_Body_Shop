@@ -4,25 +4,26 @@
 import { type ArtBody, type ArtView, CAR_ART } from "./car-art-data";
 import { PICKUP_ART } from "./car-art-pickup";
 import { PILLAR_ART } from "./car-art-pillars";
+import { sideText } from "./side-words";
 
 export const VIEWS = ["right", "top", "left", "front", "rear"] as const;
 export type View = (typeof VIEWS)[number];
 export const isView = (s: string): s is View => (VIEWS as readonly string[]).includes(s);
 
 export const VIEW_LABEL: Record<View, string> = {
-  right: "오른쪽 옆",
+  right: "조수석 쪽 옆",
   top: "위에서 본 모습",
-  left: "왼쪽 옆",
+  left: "운전석 쪽 옆",
   front: "앞모습",
   rear: "뒷모습",
 };
-/** 그림 위 안내(좌우 혼동 방지) */
+/** 그림 위 안내(좌우 혼동 방지). 차의 좌우는 운전석·조수석으로 부른다(대표 2026-12-03), '왼쪽·오른쪽'은 그림 속 방향 */
 export const VIEW_HINT: Record<View, string> = {
   right: "차 앞이 오른쪽",
-  top: "앞이 왼쪽, 위쪽이 차 오른쪽",
+  top: "앞이 왼쪽, 위쪽이 조수석",
   left: "차 앞이 왼쪽",
-  front: "그림 왼쪽이 차 오른쪽",
-  rear: "그림 왼쪽이 차 왼쪽",
+  front: "그림 왼쪽이 조수석",
+  rear: "그림 왼쪽이 운전석",
 };
 
 /** 부위 목록. id 는 예전 도면과 같다(저장된 진단 줄·견적이 그대로 읽힘). 사이드실부터는 전개도에서, 적재함은 화물차·픽업 그림에서, 필러는 옆모습에서 새로 생긴 부위 */
@@ -66,7 +67,8 @@ export const BODY_PARTS: { id: string; label: string }[] = [
   ),
 ];
 export const isPart = (id: string) => BODY_PARTS.some((p) => p.id === id);
-export const partLabel = (id: string) => BODY_PARTS.find((p) => p.id === id)?.label ?? id;
+/** 부위 이름. 좌우는 운전석·조수석으로 보인다(sideText, 대표 2026-12-03). 목록의 label 은 예전 말 그대로 둔다 */
+export const partLabel = (id: string) => sideText(BODY_PARTS.find((p) => p.id === id)?.label ?? id);
 
 /**
  * 세부 부위: 그림 칸보다 잘게 나뉜 부품. 고르지 않아도 되고, 목록에 없으면 직접 적는다.
@@ -245,9 +247,9 @@ export function shapeOf(view: View, part: string, body?: BodyType): Shape | null
 const AXES: Record<View, { rows: [string, string, string]; cols: [string, string, string] }> = {
   left: { rows: ["위", "가운데", "아래"], cols: ["앞", "가운데", "뒤"] },
   right: { rows: ["위", "가운데", "아래"], cols: ["앞", "가운데", "뒤"] },
-  top: { rows: ["오른쪽", "가운데", "왼쪽"], cols: ["앞", "가운데", "뒤"] },
-  front: { rows: ["위", "가운데", "아래"], cols: ["차 오른쪽", "가운데", "차 왼쪽"] },
-  rear: { rows: ["위", "가운데", "아래"], cols: ["차 왼쪽", "가운데", "차 오른쪽"] },
+  top: { rows: ["조수석 쪽", "가운데", "운전석 쪽"], cols: ["앞", "가운데", "뒤"] },
+  front: { rows: ["위", "가운데", "아래"], cols: ["조수석 쪽", "가운데", "운전석 쪽"] },
+  rear: { rows: ["위", "가운데", "아래"], cols: ["운전석 쪽", "가운데", "조수석 쪽"] },
 };
 export const CELLS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
 export function cellLabel(view: View, cell: number): string {
