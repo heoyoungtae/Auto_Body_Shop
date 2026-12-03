@@ -88,7 +88,8 @@ describe("차형", () => {
     expect(truck).not.toContain("l_r_door");
     expect(partsOf("sedan").map((p) => p.id)).not.toContain("l_bed");
     // 세단·SUV 등은 적재함 말고 모든 부위
-    for (const b of ["sedan", "hatch", "suv", "van"] as BodyType[]) expect(partsOf(b).length, b).toBe(BODY_PARTS.length - 4);
+    // (세단·해치백은 D필러가 없다)
+    for (const b of ["sedan", "hatch", "suv", "van"] as BodyType[]) expect(partsOf(b).length, b).toBe(BODY_PARTS.length - 4 - (b === "sedan" || b === "hatch" ? 2 : 0));
     expect(viewsOf("l_bed", "truck")[0]).toBe("left");
     expect(viewsOf("trunk", "suv")).toContain("left");
     expect(viewsOf("trunk", "sedan")).not.toContain("left");
@@ -120,5 +121,21 @@ describe("차형", () => {
       for (const s of t.shapes) expect(p.shapes.some((x) => x.part === s.part), `${t.view} ${s.part}`).toBe(true);
     }
   });
-});
 
+  it("필러(A·B·C·D)는 옆모습 부위이고, 겹치는 부위의 칸 상자는 그대로다(예전 기록 유지)", () => {
+    expect(partsOf("sedan").map((p) => p.id)).toEqual(expect.arrayContaining(["l_a_pillar", "l_b_pillar", "l_c_pillar", "r_a_pillar", "r_b_pillar", "r_c_pillar"]));
+    expect(partsOf("sedan").map((p) => p.id)).not.toContain("l_d_pillar");
+    for (const b of ["suv", "van"] as BodyType[]) expect(partsOf(b).map((p) => p.id), b).toEqual(expect.arrayContaining(["l_d_pillar", "r_d_pillar"]));
+    expect(partsOf("truck").map((p) => p.id)).toEqual(expect.arrayContaining(["l_a_pillar", "l_b_pillar"]));
+    expect(partsOf("pickup").map((p) => p.id)).toEqual(expect.arrayContaining(["l_a_pillar", "l_b_pillar", "l_c_pillar"]));
+    expect(viewsOf("l_a_pillar")).toEqual(["left"]);
+    expect(viewsOf("r_c_pillar", "sedan")).toEqual(["right"]);
+    expect(partName("l_b_pillar")).toBe("운전석 B필러");
+    expect(partGroup("r_d_pillar")).toBe("pillar");
+    expect(SUB_PARTS.l_a_pillar).toContain("필러 외판");
+    // 필러 자리는 필러가 받는다(누르기): 필러 모양이 도어 모양보다 뒤(위)에 그려진다
+    const left = viewDefsOf("sedan").find((v) => v.view === "left")!;
+    const ids = left.shapes.map((s) => s.part);
+    expect(ids.indexOf("l_b_pillar")).toBeGreaterThan(ids.indexOf("l_f_door"));
+  });
+});

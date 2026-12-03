@@ -29,3 +29,14 @@ cp OUT/*.svg ../../public/car/
 python3 -I pickup.py OUT ../../src/modules/repair/car-art-pickup.ts
 cp OUT/pickup-*.svg ../../public/car/
 ```
+
+## 필러(A·B·C·D)
+
+옆모습 필러 구역은 원본 도면 없이 지금 그림 파일에서 만듭니다. 경계는 `pillar-zones.json`(차형별 a·b·c·d 다각형)에 있습니다.
+필러와 겹치는 도어·펜더·쿼터는 모양만 필러만큼 빼고, 칸 상자(box)는 그대로 두어 예전 기록의 칸이 같은 자리를 가리킵니다.
+다른 차형 그림을 다시 만들었으면 이것도 다시 돌립니다.
+
+```
+pip install shapely
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
+```

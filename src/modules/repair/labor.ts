@@ -2,7 +2,7 @@
 // 기본값은 개업 전 '제안값'이다. 공장장이 표준 시간을 정하고 대표가 승인해 바꾼다(설정 › 공임 기준표, 이력 남음).
 // 화면에서도 쓰므로 DB 를 부르지 않는다(읽기·저장은 labor-store.ts).
 
-export type PartGroup = "bumper" | "hood" | "roof" | "trunk" | "door" | "fender" | "quarter" | "mirror" | "glass" | "wheel" | "sill" | "lamp" | "grille";
+export type PartGroup = "bumper" | "hood" | "roof" | "trunk" | "door" | "fender" | "quarter" | "mirror" | "glass" | "wheel" | "sill" | "lamp" | "grille" | "pillar";
 
 export const GROUP_LABEL: Record<PartGroup, string> = {
   bumper: "범퍼",
@@ -18,6 +18,7 @@ export const GROUP_LABEL: Record<PartGroup, string> = {
   sill: "사이드실",
   lamp: "램프",
   grille: "그릴",
+  pillar: "필러",
 };
 
 /** 차체 도면 부위 → 공임 묶음 */
@@ -27,6 +28,7 @@ export function partGroup(part: string): PartGroup {
   if (part === "roof") return "roof";
   if (part === "trunk" || part === "bed_gate") return "trunk";
   if (part.endsWith("_bed")) return "quarter";
+  if (part.endsWith("_pillar")) return "pillar";
   if (part === "bed_floor") return "roof";
   if (part.includes("door")) return "door";
   if (part.endsWith("f_fender")) return "fender";
@@ -78,7 +80,7 @@ const BASE: LaborDef[] = [
   price("MAT-mirror", "도장 재료비(패널당, 솔리드 기준)", "사이드미러 커버", 30_000),
   // 도면에 없는 부위(견적에서 골라 넣음)
   price("PNT-sill", "도장(기타 부위)", "사이드실(로커패널, 한쪽)", 180_000),
-  price("PNT-pillar", "도장(기타 부위)", "필러(A·B·C, 1개)", 120_000),
+  price("PNT-pillar", "도장(기타 부위)", "필러(A·B·C·D, 1개)", 120_000),
   price("PNT-spoiler", "도장(기타 부위)", "스포일러", 120_000),
   price("PNT-molding", "도장(기타 부위)", "몰딩·가니시(1개)", 60_000),
   price("PNT-wheel", "도장(기타 부위)", "휠 도장(1개)", 120_000, "휠 복원(판금) 뒤 도장"),
@@ -111,6 +113,7 @@ const BASE: LaborDef[] = [
   hours("RR-fender", "탈부착(교환)", "앞펜더", 70),
   hours("RR-quarter", "탈부착(교환)", "뒤펜더(쿼터, 절단·용접)", 480),
   hours("RR-roof", "탈부착(교환)", "지붕(절단·용접)", 600),
+  hours("RR-pillar", "탈부착(교환)", "필러(절단·용접, 1개)", 480),
   hours("RR-mirror", "탈부착(교환)", "사이드미러", 30),
   hours("RR-glass", "탈부착(교환)", "유리", 90),
   hours("RR-wheel", "탈부착(교환)", "휠", 20),
