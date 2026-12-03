@@ -610,6 +610,13 @@
       "when": 1796215309129,
       "tag": "0086_line_category8",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796271320138,
+      "tag": "0087_pickup_body",
+      "breakpoints": true
     }
   ]
 }
