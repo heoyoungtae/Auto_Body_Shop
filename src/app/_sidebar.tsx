@@ -74,7 +74,7 @@ const groupOf = (h: string | undefined) =>
   h ? MENU.find((g) => g.items.some((i) => i.href === h && !i.also))?.id : undefined;
 const FAV_MAX = 8;
 
-export function Sidebar({ roles, unread, hidden = [] }: { roles: Role[]; unread: number; hidden?: string[] }) {
+export function Sidebar({ roles, unread, hidden = [], counts = {} }: { roles: Role[]; unread: number; hidden?: string[]; counts?: Record<string, number | "!"> }) {
   const path = usePathname();
   // ?f=warranty 같은 조건도 봐야 '보증 수리'와 '만족도·불만'을 가른다
   const search = useSearchParams().toString();
@@ -228,6 +228,15 @@ export function Sidebar({ roles, unread, hidden = [] }: { roles: Role[]; unread:
                           {i.href === "/notifications" && unread > 0 && (
                             <span className="rounded-full bg-[var(--danger)] px-1.5 text-xs text-white">
                               {unread}
+                            </span>
+                          )}
+                          {/* 메뉴 옆 숫자(테크베이 상품화 접수 감시 등). 0이면 숨김, '!'는 로그인 끊김 */}
+                          {counts[i.href] != null && (
+                            <span
+                              className="rounded-full bg-[var(--danger)] px-1.5 text-xs text-white"
+                              title={counts[i.href] === "!" ? "로그인이 끊겨 감시하지 못합니다" : "새로 들어온 건수"}
+                            >
+                              {counts[i.href]}
                             </span>
                           )}
                         </Link>
