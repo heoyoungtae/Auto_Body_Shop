@@ -14,6 +14,7 @@ import { aosEnabled } from "@/modules/repair/insurers";
 import { SheetFile } from "../../../../money/bank/sheet-file";
 import { listDamage, listDamagePhotos } from "@/modules/repair/service";
 import { EstimateMap } from "../../../estimate-map";
+import { PartPicker } from "../../../part-picker";
 import { carOf } from "@/modules/repair/body-map";
 import { ESTIMATE_KIND, ESTIMATE_STATUS_LABEL, estimateIssues, LINE_CATEGORIES, PART_CODES, PARTNER_CHANNELS, totals } from "@/modules/repair/estimate-rules";
 import { fmtMinutes, gradeWon, laborWon, lineNameOf, PAINT_GRADES, usesGradeCoef, type PaintGrade } from "@/modules/repair/labor";
@@ -25,7 +26,7 @@ import { supplierOptions } from "@/modules/purchase/supplier";
 import { loadPolicy } from "@/modules/platform/policy";
 import type { SupOpt } from "../../../../stock/supplier-picker";
 import { AssistForm } from "../../../../_assist";
-import { DateField, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../../../_input";
+import { CheckGroup, DateField, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../../../_input";
 import { koMoney } from "../../../../_format";
 import { SubmitButton } from "../../../../_submit";
 import { requireUser } from "../../../../_lib/session";
@@ -38,7 +39,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import { AmountChecklist } from "../../../../_input";
 import { type ApprovalZone, ApprovalMap } from "../../../approval-map";
-import { approvalZones } from "../../../damage-map";
+import { approvalZones, damageFills } from "../../../damage-map";
 import { damageLabel, lineDamageIssues, lineMismatches, partsInLine, type LineMismatch } from "@/modules/repair/line-damage";
 import { BODY_PARTS } from "@/modules/repair/body-map";
 import { sideText } from "@/modules/repair/side-words";
@@ -264,7 +265,7 @@ type Pick = { items: PickItem[]; rate: number };
 /** 부품 찾기에 넘길 것(차종 맞춤 목록·간편 등록 기본값) */
 type PartCtx = { items: EstPartOpt[]; car: string; suppliers: SupOpt[]; canAddSupplier: boolean; defaults: { supplierId: string | null; vatMode: string } };
 
-function LineFields({ l, kind, pick, part, damages }: { l?: Line; kind: string; pick: Pick; part: PartCtx; damages: Dmg[] }) {
+function LineFields({ l, kind, pick, part, damages, newPart = false }: { l?: Line; kind: string; pick: Pick; part: PartCtx; damages: Dmg[]; /** 임시 부위 넣기: 번호는 새로 만들고, 줄 이름은 비우면 부위 이름 + 구분 */ newPart?: boolean }) {
   return (
     <div className="space-y-3">
       {l?.category === "part" ? (
@@ -274,17 +275,18 @@ function LineFields({ l, kind, pick, part, damages }: { l?: Line; kind: string; 
       )}
       <div className="grid gap-3 md:grid-cols-3">
         <SelectField help="est.payer" name="payer" defaultValue={l?.payer ?? kind} options={opts(ESTIMATE_KIND)} />
-        <SelectField help="est.category" name="category" required defaultValue={l?.category ?? ""} placeholder="고르기" options={opts(LINE_CATEGORIES)} />
-        <TextField help="est.name" name="name" required defaultValue={l?.name ?? ""} />
+        <SelectField help="est.category" name="category" required defaultValue={l?.category ?? ""} placeholder="고르기" options={opts(LINE_CATEGORIES).filter((o) => !newPart || o.value !== "part")} />
+        <TextField help="est.name" name="name" required={!newPart} {...(newPart ? { placeholder: "비우면 부위 이름 + 구분(예: 뒤펜더(C필러) 도색)" } : {})} defaultValue={l?.name ?? ""} />
       </div>
-      <SelectField help="est.damage" name="damageId" defaultValue={l?.damageId ?? ""} options={damageOpts(damages)} />
-      <div className="grid gap-3 md:grid-cols-4">
+      {!newPart && <SelectField help="est.damage" name="damageId" defaultValue={l?.damageId ?? ""} options={damageOpts(damages)} />}
+      {/* 임시 부위 넣기는 공임 줄만(부품은 번호가 생긴 뒤 '부품 넣기'로 — 등록 품목을 골라야 해서) */}
+      {!newPart && <div className="grid gap-3 md:grid-cols-4">
         <SelectField help="est.partCode" name="partCode" defaultValue={l?.partCode ?? ""} placeholder="부품일 때만" options={opts(PART_CODES)} />
         <TextField help="est.partNo" name="partNo" defaultValue={l?.partNo ?? ""} />
         <NumberField help="est.qty" name="qty" unit="개" min={1} max={99} defaultValue={l?.qty ?? 1} />
         <NumberField help="est.unitWon" name="unitWon" unit="원" min={0} defaultValue={l?.unitWon ?? null} />
-      </div>
-      {(!l || l.category === "part") && <RadioRow help="est.unitVat" name="unitVat" defaultValue="excluded" options={[{ value: "excluded", label: "부가세 별도" }, { value: "included", label: "부가세 포함" }]} />}
+      </div>}
+      {!newPart && (!l || l.category === "part") && <RadioRow help="est.unitVat" name="unitVat" defaultValue="excluded" options={[{ value: "excluded", label: "부가세 별도" }, { value: "included", label: "부가세 포함" }]} />}
       <div className="grid gap-3 md:grid-cols-3">
         <NumberField help="est.laborMinutes" name="laborMinutes" unit="분" min={0} max={6000} defaultValue={l?.laborMinutes || null} />
         <NumberField help="est.laborWon" name="laborWon" unit="원" min={0} defaultValue={l?.laborWon || null} />
@@ -642,6 +644,20 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                   </div>
                   <SelectField help="est.partCode" name="partCode" defaultValue="" placeholder="품목에서 저절로" options={opts(PART_CODES)} />
                   <SubmitButton>넣기</SubmitButton>
+                </AssistForm>
+              </details>
+            )}
+            {draft && (
+              <details className="mt-3" id="new-part">
+                <summary className="cursor-pointer text-sm font-semibold text-[var(--accent)]">+ 목록에 없는 부위 넣기(임시 부위: 이름·위치·공임 한 번에)</summary>
+                <AssistForm id={`est-np-${eid}`} action={estimateAction} className="mt-3 space-y-3 rounded-md border border-[var(--line)] p-3">
+                  <Hidden roId={roId} id={eid} intent="newPart" />
+                  <p className="text-xs text-[var(--muted)]">부위 목록에 없는 곳(예: 새 차종의 가니시)을 견적을 멈추지 않고 넣습니다. 차 그림에서 가장 가까운 부위와 칸을 누르면 그 부위의 세부 부위로 새 번호가 생기고 이 줄이 그 번호에 묶입니다. 처음 쓰는 이름이면 대표·공장장에게 알림이 갑니다.</p>
+                  <TextField help="est.newPartName" name="newName" required />
+                  <PartPicker noSub car={carOf(e.vehicle)} others={damageFills(damages, true)} />
+                  <LineFields kind={e.kind} pick={pick} part={partCtx} damages={damages} newPart />
+                  <CheckGroup help="est.newPartForce" name="force" options={[{ value: "1", label: "이름에 다른 부위 낱말이 들어 있어도 그대로 넣기" }]} />
+                  <SubmitButton>새 부위와 줄 넣기</SubmitButton>
                 </AssistForm>
               </details>
             )}

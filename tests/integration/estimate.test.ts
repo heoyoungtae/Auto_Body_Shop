@@ -7,7 +7,7 @@ import type { Db } from "@/db/client";
 import { createConsultation } from "@/modules/customer/service";
 import { DIRECTION_SLOTS } from "@/modules/repair/rules";
 import { addPhoto, confirmDiagnosis, listDamage, reopenDiagnosis, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
-import { createEstimate, discardRevision, dropUnchangedRevisions, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, moveLineDamage, addDamageForLine, moveLineOrder, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { createEstimate, discardRevision, dropUnchangedRevisions, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, moveLineDamage, addDamageForLine, addNewPartLine, moveLineOrder, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { createWorkOrder } from "@/modules/repair/work";
 import { buildLines, totals } from "@/modules/repair/estimate-rules";
 import { defaultLaborTable } from "@/modules/repair/labor";
@@ -15,9 +15,12 @@ import { changeLabor, loadLabor } from "@/modules/repair/labor-store";
 import { saveShopInfo, validBizNo } from "@/modules/platform/shop";
 import { approvalTodos, approvalView, approveByLink, approveInStore, recordInsurerApproval, sendApprovalLink } from "@/modules/repair/estimate-approval";
 import { approvalGroups } from "@/modules/repair/estimate-rules";
-import { estimate as estimateT, purchaseLine, purchaseOrder, repairOrder, workOrder, workStep } from "@/db/schema";
+import { notification, estimate as estimateT, purchaseLine, purchaseOrder, repairOrder, workOrder, workStep } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { seedShop, testDb } from "./db";
+import { listNewParts, newPartProblem, settleNewPart } from "@/modules/repair/new-parts";
+import { loadSubParts } from "@/modules/repair/sub-parts";
+import { lineMismatches } from "@/modules/repair/line-damage";
 import { TINY_PNG, TINY_WEBP } from "../fixtures/tiny-images";
 
 beforeAll(() => {
@@ -111,6 +114,63 @@ describe("견적(STD-03)", () => {
     e = await getEstimate(db, id);
     expect([e.status, e.issuedOn, e.validUntil]).toEqual(["sent", "2026-11-09", "2026-12-09"]);
     expect((e.snapshot as { plateNo: string }).plateNo).toBe("12가3456");
+  });
+
+  it("목록에 없는 부위를 견적에서 바로 넣는다(임시 부위, 대표 2026-12-03): 가까운 부위의 세부 부위로 번호·줄을 함께, 처음이면 알림, 설정에서 정리", async () => {
+    expect(newPartProblem("r_quarter", "사이드 가니시")).toBeNull();
+    expect(newPartProblem("f_bumper", "A필러")?.soft).toBe(true);
+    expect(newPartProblem("f_bumper", "앞범퍼")).toMatchObject({ soft: false });
+    expect(newPartProblem("nope", "가니시")?.msg).toMatch(/가장 가까운 부위/);
+    expect(newPartProblem("l_a_pillar", "A필러")).toMatchObject({ soft: false });
+    expect(newPartProblem("r_f_fender", "펜더 몰딩")).toBeNull();
+    expect(newPartProblem("r_quarter", "운전석 뒤펜더")?.soft).toBe(true);
+    expect(newPartProblem("l_r_door", "휠 하우스 몰딩")?.soft).toBe(true);
+    const roId = await estimating();
+    const { id } = await createEstimate(db, advisor(), roId, now);
+    const line = { payer: "general", category: "paint", name: "", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: 50_000, note: "" };
+    await expect(addNewPartLine(db, advisor(), id, { name: "A필러", part: "f_bumper", view: "front", cells: [4] }, line, now)).rejects.toThrow(/이미 있는 부위/);
+    await expect(addNewPartLine(db, advisor(), id, { name: "앞범퍼", part: "f_bumper", view: "front", cells: [4], force: true }, line, now)).rejects.toThrow(/이미 있는 부위/);
+    expect((await addNewPartLine(db, advisor(), id, { name: "휠 하우스 몰딩", part: "l_r_door", view: "left", cells: [6], force: true }, line, now)).first).toBe(true);
+    const before = (await listDamage(db, roId)).length;
+    const r = await addNewPartLine(db, advisor(), id, { name: " 사이드  가니시 ", part: "r_quarter", view: "right", cells: [1, 2] }, line, now);
+    expect(r.first).toBe(true);
+    const ds = await listDamage(db, roId);
+    expect(ds.length).toBe(before + 1);
+    const d = ds.find((x) => x.seq === r.seq)!;
+    expect([d.part, d.subPart, d.view, d.cells, d.method]).toEqual(["r_quarter", "사이드 가니시", "right", [1, 2], "paint"]);
+    let e = await getEstimate(db, id);
+    const l = e.lines.find((x) => x.damageId === d.id)!;
+    expect(l.name).toMatch(/가니시\) 도색$/);
+    expect(l.laborWon).toBe(50_000);
+    expect(lineMismatches(e.lines, ds).some((m) => m.lineId === l.id)).toBe(false); // 번호·부위가 맞는다
+    const notes = await db.select().from(notification).where(eq(notification.userId, ids.manager));
+    expect(notes.some((n) => n.title.includes("사이드 가니시"))).toBe(true);
+    // 같은 이름 두 번째는 알리지 않는다
+    expect((await addNewPartLine(db, advisor(), id, { name: "사이드가니시", part: "r_quarter", view: "", cells: [] }, { ...line, name: "가니시 탈부착", category: "detach" }, now)).first).toBe(false);
+    // 정리 목록: 두 번 쓰임(빈칸 무시)
+    let fresh = await listNewParts(db);
+    const row = fresh.find((x) => x.part === "r_quarter")!;
+    expect(row.uses).toBe(2);
+    await expect(settleNewPart(db, advisor(), { part: "r_quarter", name: row.name, action: "promote" })).rejects.toThrow(/공장장·대표/);
+    await settleNewPart(db, boss(), { part: "r_quarter", name: row.name, action: "request" });
+    expect((await listNewParts(db)).find((x) => x.part === "r_quarter")!.requested).toBe(true);
+    await settleNewPart(db, boss(), { part: "r_quarter", name: row.name, action: "promote" });
+    expect((await loadSubParts(db)).r_quarter).toContain("사이드 가니시");
+    fresh = await listNewParts(db);
+    expect(fresh.some((x) => x.part === "r_quarter")).toBe(false);
+    // 합치기: 다른 이름을 있는 이름으로
+    await addNewPartLine(db, advisor(), id, { name: "가니쉬", part: "r_quarter", view: "right", cells: [1] }, line, now);
+    await settleNewPart(db, boss(), { part: "r_quarter", name: "가니쉬", action: "merge", target: "사이드 가니시" });
+    expect((await listDamage(db, roId)).filter((x) => x.subPart === "사이드 가니시").length).toBe(2);
+    expect((await listDamage(db, roId)).some((x) => x.subPart === "가니쉬")).toBe(false);
+    // 그대로 두기: 목록에서만 뺀다
+    await addNewPartLine(db, advisor(), id, { name: "임시 메모", part: "roof", view: "top", cells: [4] }, line, now);
+    await settleNewPart(db, boss(), { part: "roof", name: "임시 메모", action: "keep" });
+    expect((await listNewParts(db)).some((x) => x.part === "roof")).toBe(false);
+    // 작성 중이 아니면 넣을 수 없다
+    e = await getEstimate(db, id);
+    await db.update(estimateT).set({ status: "review" }).where(eq(estimateT.id, id));
+    await expect(addNewPartLine(db, advisor(), id, { name: "트림", part: "roof", view: "top", cells: [] }, line, now)).rejects.toThrow(/검토 중/);
   });
 
   it("공임 기준표는 시행일부터 바뀌고 사유가 필요하다", async () => {

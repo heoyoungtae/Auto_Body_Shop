@@ -18,14 +18,15 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { shopMissing } from "@/modules/platform/shop";
 import { userSignature } from "@/modules/auth/signature";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, totals, type EstimateKind } from "./estimate-rules";
+import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, LINE_CATEGORIES, totals, type EstimateKind } from "./estimate-rules";
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
 import { isOrigin, partnerWon } from "./partner-rate-rules";
 import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
 import { isVatMode, splitVat } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
 import { damageForName, lineDamageIssues, methodForLine, needsDamage, neighborInGroup, orderedLines } from "./line-damage";
-import { BODY_PARTS, partName } from "./body-map";
+import { BODY_PARTS, cleanCells, isView, partName, viewsOf } from "./body-map";
+import { cleanNewName, isFirstUse, newPartProblem } from "./new-parts";
 
 export class EstimateError extends UserError {}
 
@@ -309,6 +310,43 @@ export async function addDamageForLine(db: Db, actor: Actor, estimateId: string,
   await resequence(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.damage_add", entityType: "estimate", entityId: e.docNo, after: { no: seq, part: partName(part, null), line: l.name } });
   return { seq };
+}
+
+/**
+ * 목록에 없는 부위 넣기(임시 부위, 대표 2026-12-03 "견적 쓰다가 막히면 바로 처리해야").
+ * 이름·가장 가까운 큰 부위(그림에서 누른 면·칸)·공임을 한 번에 받아 진단 번호(큰 부위 + 세부 부위 = 새 이름)와 견적 줄을 같이 만든다.
+ * 부위 뜻(id)은 새로 생기지 않아 차 그림·승인·작업자용 견적표·테크베이 읽기가 그 큰 부위 기준으로 그대로 맞는다.
+ * 세부 부위 목록에 없던 이름이 처음 쓰이면 대표·공장장에게 알린다(설정 › 차 부위 '새로 적은 부위'에서 정리).
+ */
+export async function addNewPartLine(db: Db, actor: Actor, estimateId: string, p: { name: string; part: string; view: string; cells: number[]; /** 다른 부위 낱말이 들어 있어도 그대로 넣기 */ force?: boolean }, line: LineInput, now = new Date()) {
+  mustWrite(actor);
+  const e = await estRow(db, estimateId);
+  mustDraft(e);
+  const name = cleanNewName(p.name);
+  const bad = newPartProblem(p.part, name);
+  if (bad && (!bad.soft || !p.force)) throw new EstimateError(bad.msg);
+  if (!isLineCategory(line.category)) throw new EstimateError("항목 구분을 골라 주세요");
+  const first = await isFirstUse(db, p.part, name);
+  const view = isView(p.view) && viewsOf(p.part).includes(p.view) ? p.view : null;
+  const ds = await db.select({ seq: roDamage.seq }).from(roDamage).where(eq(roDamage.repairOrderId, e.repairOrderId));
+  const seq = Math.max(0, ...ds.map((d) => d.seq)) + 1;
+  const m = methodForLine(line.category);
+  const label = partName(p.part, name);
+  const [d] = await db
+    .insert(roDamage)
+    .values({ repairOrderId: e.repairOrderId, seq, part: p.part, view, cells: view ? cleanCells(p.cells) : [], subPart: name, kind: "O", paintLayer: "none", method: m.method, suggested: m.method, methodReason: `견적에서 더한 임시 부위('${label}')`, paintScope: m.paintScope, note: `견적 ${e.docNo}에서 더한 임시 부위`, createdBy: actor.id, updatedAt: now })
+    .returning({ id: roDamage.id });
+  await saveLine(db, actor, estimateId, { ...line, id: undefined, name: line.name.trim() || `${label} ${LINE_CATEGORIES[line.category]}`, damageId: d.id }, now);
+  await resequence(db, estimateId);
+  await writeAudit(db, { actorId: actor.id, action: "estimate.new_part", entityType: "estimate", entityId: e.docNo, after: { no: seq, part: label, first } });
+  if (first) await notifyNewPart(db, label, e.docNo);
+  return { seq, label, first };
+}
+
+async function notifyNewPart(db: Db, label: string, docNo: string) {
+  const title = `새 부위 '${label}'가 견적 ${docNo}에 쓰였습니다. 설정 › 차 부위에서 세부 부위로 올리거나 합쳐 주세요`;
+  const key = `new-part-${label}`;
+  for (const role of ["owner", "plant_manager"] as const) await notifyRole(db, role, title, key, "/settings/body-parts#new-parts");
 }
 
 export async function removeLine(db: Db, actor: Actor, estimateId: string, lineId: string) {
