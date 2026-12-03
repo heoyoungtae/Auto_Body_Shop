@@ -8,7 +8,13 @@ const num = (n: number) => n.toLocaleString("ko-KR");
 const amt = (n: number) => (n ? num(n) : "");
 const cell = "border border-black px-1.5 py-1";
 const head = `${cell} bg-neutral-100 text-center font-medium`;
-const money = `${cell} whitespace-nowrap px-1 text-right tabular-nums`;
+// 금액 칸: 7자리(1,430,000)는 10px, 8자리 이상은 글자를 줄여 칸 안에 넣는다(줄바꿈 없이). 2026-12-03 합계 줄 넘침 고침.
+const money = `${cell} whitespace-nowrap px-[3px] text-right tabular-nums tracking-[-0.01em]`;
+const fit = (s: string) => (s.length >= 12 ? "text-[8px]" : s.length >= 10 ? "text-[9px]" : "text-[10px]");
+/** 금액 칸 하나: 글자 길이에 따라 크기를 맞춘다 */
+function Money({ v, className = "" }: { v: string; className?: string }) {
+  return <td className={`${money} ${fit(v)} ${className}`}>{v}</td>;
+}
 const sumOf = (a: TradeAmounts) => Object.values(a).reduce((s, x) => s + x, 0);
 
 function Amounts({ a, total }: { a: TradeAmounts; total?: boolean }) {
@@ -16,11 +22,9 @@ function Amounts({ a, total }: { a: TradeAmounts; total?: boolean }) {
   return (
     <>
       {TRADE_COLS.map((c) => (
-        <td key={c.key} className={`${money} ${bg}`}>
-          {amt(a[c.key])}
-        </td>
+        <Money key={c.key} v={amt(a[c.key])} className={bg} />
       ))}
-      <td className={`${money} ${total ? "bg-neutral-100" : ""} font-semibold`}>{amt(sumOf(a))}</td>
+      <Money v={amt(sumOf(a))} className={`${total ? "bg-neutral-100" : ""} font-semibold`} />
     </>
   );
 }
@@ -31,9 +35,9 @@ function TotalRow({ label, supply, vat, a }: { label: string; supply: number; va
       <td colSpan={4} className={`${head} font-semibold tracking-[0.3em]`}>
         {label}
       </td>
-      <td className={`${money} bg-neutral-100 font-semibold`}>{num(supply)}</td>
-      <td className={`${money} bg-neutral-100 font-semibold`}>{num(vat)}</td>
-      <td className={`${money} bg-neutral-100 font-semibold`}>{num(supply + vat)}</td>
+      <Money v={num(supply)} className="bg-neutral-100 font-semibold" />
+      <Money v={num(vat)} className="bg-neutral-100 font-semibold" />
+      <Money v={num(supply + vat)} className="bg-neutral-100 font-semibold" />
       <td className={`${cell} bg-neutral-100`} />
       <Amounts a={a} total />
     </tr>
@@ -91,18 +95,19 @@ export function TradeSheet({ view }: { view: TradeView }) {
               <p className="mb-1.5">아래와 같은 내역으로 청구합니다.</p>
               <table className="w-full table-fixed border-collapse">
                 <colgroup>
-                  <col className="w-[2.6%]" />
-                  <col className="w-[7.2%]" />
-                  <col className="w-[8.6%]" />
+                  {/* 합 100%. 금액 칸은 8자리(99,999,999)까지 칸 안에 들어가는 폭 */}
+                  <col className="w-[2.4%]" />
+                  <col className="w-[6.6%]" />
+                  <col className="w-[7.6%]" />
+                  <col className="w-[6.2%]" />
                   <col className="w-[6.4%]" />
-                  <col className="w-[5.8%]" />
-                  <col className="w-[5%]" />
-                  <col className="w-[5.8%]" />
-                  <col className="w-[14.6%]" />
+                  <col className="w-[5.6%]" />
+                  <col className="w-[6.4%]" />
+                  <col className="w-[12.4%]" />
                   {TRADE_COLS.map((c) => (
-                    <col key={c.key} className="w-[5.5%]" />
+                    <col key={c.key} className="w-[5.6%]" />
                   ))}
-                  <col className="w-[5.5%]" />
+                  <col className="w-[7.2%]" />
                 </colgroup>
                 <thead>
                   <tr>
@@ -142,9 +147,9 @@ export function TradeSheet({ view }: { view: TradeView }) {
                         <td className={`${cell} whitespace-nowrap px-1 text-center tabular-nums`}>{r ? r.deliveredOn.replaceAll("-", ".") : ""}</td>
                         <td className={cell}>{r?.carName}</td>
                         <td className={`${cell} whitespace-nowrap text-center`}>{r?.plateNo}</td>
-                        <td className={money}>{r ? num(r.supplyWon) : ""}</td>
-                        <td className={money}>{r ? num(r.vatWon) : ""}</td>
-                        <td className={money}>{r ? num(r.totalWon) : ""}</td>
+                        <Money v={r ? num(r.supplyWon) : ""} />
+                        <Money v={r ? num(r.vatWon) : ""} />
+                        <Money v={r ? num(r.totalWon) : ""} />
                         <td className={`${cell} text-[10px]`}>
                           {r?.work.map((w, j) => (
                             <div key={j}>{w}</div>
