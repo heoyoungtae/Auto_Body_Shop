@@ -231,8 +231,9 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(await seedDiagnosis(db, ids.advisor, roId)).toBe(2);
     v = (await portalOrderView(db, { consultationId: cs.id }))!;
     expect(v.ro?.id).toBe(roId);
-    expect(v.todo).toEqual(["intake"]);
-    expect((await myTodos(db, advisor(), now)).some((t) => t.key === `portal-${v.o.id}-intake`)).toBe(true);
+    // 입고완료에서 불러온 테크베이 건은 그쪽이 이미 입고완료라 할 일이 없다(대표 결정 2026-12-03 '단추 없애고 상태만')
+    expect(v.todo).toEqual([]);
+    expect((await myTodos(db, advisor(), now)).some((t) => t.key === `portal-${v.o.id}-intake`)).toBe(false);
     await expect(markPortalStep(db, advisor(), v.o.id, "working", "", now)).rejects.toThrow(/아직/);
     await markPortalStep(db, advisor(), v.o.id, "intake", "", now, tb.f);
     await expect(markPortalStep(db, advisor(), v.o.id, "intake", "", now)).rejects.toThrow(/이미/);

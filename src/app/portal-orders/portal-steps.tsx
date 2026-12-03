@@ -22,7 +22,7 @@ function ExtNote({ ext }: { ext: NonNullable<V["posted"][number]["ext"]> }) {
 }
 
 /** 그쪽 앱과의 연결 상태 한 줄: 주문 불러오기 로그인, 진행 상태 자동 반영 여부 */
-export function PortalLinkLine({ link }: { link: PortalLink }) {
+export function PortalLinkLine({ link, techbay = false }: { link: PortalLink; techbay?: boolean }) {
   const o = link.orders;
   return (
     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -39,15 +39,63 @@ export function PortalLinkLine({ link }: { link: PortalLink }) {
           )}
         </span>
       )}
-      <span className="flex items-center gap-1">
-        <Badge tone={link.sync === "synced" ? "ok" : link.sync === "stopped" ? "danger" : "neutral"}>진행 상태 {PORTAL_SYNC[link.sync]}</Badge>
-        {link.sync === "manual" && <span className="text-[var(--muted)]">그쪽 앱에서 직접 바꾼 뒤 아래 &lsquo;등록함&rsquo;을 누릅니다</span>}
-      </span>
+      {techbay ? (
+        <span className="text-[var(--muted)]">입고완료는 입고 시작 때 저절로 보내고, 상품화 완료는 상품화 앱에서 합니다</span>
+      ) : (
+        <span className="flex items-center gap-1">
+          <Badge tone={link.sync === "synced" ? "ok" : link.sync === "stopped" ? "danger" : "neutral"}>진행 상태 {PORTAL_SYNC[link.sync]}</Badge>
+          {link.sync === "manual" && <span className="text-[var(--muted)]">그쪽 앱에서 직접 바꾼 뒤 아래 &lsquo;등록함&rsquo;을 누릅니다</span>}
+        </span>
+      )}
     </p>
   );
 }
 
+/** 테크베이(대표 결정 2026-12-03): '등록함' 단추 없이 상품화 앱 단계만 보여 준다.
+ *  입고완료: 상품화접수에서 불러온 건은 입고 시작 때 자동(실패했으면 다시 보내기), 입고완료에서 불러온 건은 불러올 때 이미 입고완료 */
+function TechbaySteps({ v, back }: { v: V; back: string }) {
+  const done = v.posted.find((p) => p.step === "intake");
+  const box = "rounded-md border px-2 py-1 text-xs";
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-xs text-[var(--muted)]">상품화 앱</span>
+      <span className={`${box} border-[var(--ok)] bg-[var(--ok-soft)]`}>✓ 상품화접수</span>
+      {done ? (
+        <span className={`${box} border-[var(--ok)] bg-[var(--ok-soft)]`}>
+          ✓ 입고완료 {seoulDateTime(done.at).slice(5)}
+          {done.auto && <span className="text-[var(--muted)]"> · 자동</span>}
+          {done.ext && <ExtNote ext={done.ext} />}
+        </span>
+      ) : !v.autoIntake ? (
+        <span className={`${box} border-[var(--ok)] bg-[var(--ok-soft)]`}>
+          ✓ 입고완료 <span className="text-[var(--muted)]">· 불러올 때 이미</span>
+        </span>
+      ) : v.reached.includes("intake") ? (
+        <span className="flex flex-wrap items-center gap-2">
+          <Badge tone="warn">입고완료 못 보냄</Badge>
+          <form action={portalStepAction}>
+            <input type="hidden" name="intent" value="sync" />
+            <input type="hidden" name="orderId" value={v.o.id} />
+            <input type="hidden" name="back" value={back} />
+            <SubmitButton>상품화 앱에 입고완료 보내기</SubmitButton>
+          </form>
+          <form action={portalStepAction}>
+            <input type="hidden" name="orderId" value={v.o.id} />
+            <input type="hidden" name="step" value="intake" />
+            <input type="hidden" name="back" value={back} />
+            <SubmitButton variant="secondary">그쪽에서 직접 했음</SubmitButton>
+          </form>
+        </span>
+      ) : (
+        <span className={`${box} border-dashed border-[var(--line)] text-[var(--muted)]`}>입고완료 · 입고 시작 때 저절로</span>
+      )}
+      <span className={`${box} border-dashed border-[var(--line)] text-[var(--muted)]`}>상품화 완료 · 상품화 앱에서</span>
+    </div>
+  );
+}
+
 export function PortalSteps({ v, back }: { v: V; back: string }) {
+  if (v.o.platform === "techbay") return <TechbaySteps v={v} back={back} />;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {(Object.keys(PORTAL_STEPS) as (keyof typeof PORTAL_STEPS)[]).map((s) => {
