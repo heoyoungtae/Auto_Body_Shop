@@ -199,14 +199,22 @@ if [ "$mode" = direct ]; then
   cid=$(docker compose ps -q caddy 2>/dev/null | head -n 1)
   src=""; [ -n "$cid" ] && src=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$cid" 2>/dev/null)
   if [ -n "$src" ] && [ -f "$src/access.log" ]; then
+    # 대표 2026-12-03 '사업장 PC 요청 폭주 1분 616번': 주소별로 무엇을 많이 불렀는지도 센다(정적 파일·화면 미리 불러오기·사진·많이 부른 곳 3개).
+    # 폭주 판정(app)은 정적 파일(그림·스크립트)을 뺀 수로 한다. 화면 하나를 열 때 정적 파일이 수십 개 따라오기 때문
     w=$(tail -n 20000 "$src/access.log" | jq -nRc --argjson since $(( $(date +%s) - 60 )) '
+      def st: (.request.uri // "") | test("^/_next/|^/favicon|\\.(png|jpe?g|webp|gif|svg|ico|css|js|map|woff2?)(\\?|$)"; "i");
+      def pre: (.request.headers // {}) as $h | ($h["Next-Router-Prefetch"] // $h["next-router-prefetch"] // null) != null;
+      def where: (.request.uri // "") | sub("\\?.*$"; "") | gsub("/[0-9a-fA-F-]{8,}(?=/|$)"; "/:id") | gsub("/[0-9]+(?=/|$)"; "/:n");
       [inputs | fromjson? | select(type == "object" and (.ts // 0) >= $since)] as $a |
-      ($a | map(select((.request.uri // "") | test("^/_next/|^/favicon|\\.(png|jpe?g|webp|gif|svg|ico|css|js|map|woff2?)(\\?|$)"; "i") | not) | (.duration // 0) * 1000) | sort) as $p |
+      ($a | map(select(st | not) | (.duration // 0) * 1000) | sort) as $p |
       {reqs: ($a | length), errors: ($a | map(select((.status // 0) >= 500)) | length),
        avgMs: (if ($p | length) > 0 then (($p | add) / ($p | length) | round) else -1 end),
        p95Ms: (if ($p | length) > 0 then ($p[([($p | length) * 0.95 | floor, ($p | length) - 1] | min)] | round) else -1 end),
        hot: ($a | group_by(.request.client_ip // .request.remote_ip // "") | map({ip: (.[0].request.client_ip // .[0].request.remote_ip // ""),
-         reqs: length, scan: (map(select((.request.uri // "") | test("wp-|\\.php|\\.env|/\\.git|phpmyadmin|/cgi-bin|/actuator|/vendor/|\\.aspx?(\\?|$)|/boaform|/HNAP|/\\.aws|/server-status"; "i"))) | length)})
+         reqs: length, app: (map(select(st | not)) | length), static: (map(select(st)) | length), pre: (map(select(pre)) | length),
+         files: (map(select((.request.uri // "") | startswith("/api/files"))) | length),
+         top: (map(select(st | not) | where) | group_by(.) | map({p: .[0], n: length}) | sort_by(-.n) | .[:3]),
+         scan: (map(select((.request.uri // "") | test("wp-|\\.php|\\.env|/\\.git|phpmyadmin|/cgi-bin|/actuator|/vendor/|\\.aspx?(\\?|$)|/boaform|/HNAP|/\\.aws|/server-status"; "i"))) | length)})
          | map(select(.ip != "" and (.reqs >= 120 or .scan >= 5))) | sort_by(-.reqs) | .[:50])}' 2>/dev/null)
     if jq -e 'type == "object" and (.reqs | type) == "number"' <<<"$w" >/dev/null 2>&1; then
       hot=$(jq -c '.hot // []' <<<"$w"); web=$(jq -c 'del(.hot)' <<<"$w")

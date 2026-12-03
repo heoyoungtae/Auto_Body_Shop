@@ -234,8 +234,10 @@ export function Sidebar({ roles, unread, hidden = [], counts = {} }: { roles: Ro
         <ul className="space-y-0.5 px-2 pt-2 pb-1" data-menu>
           {TOP.filter(allowed).map((i) => (
             <li key={i.label}>
+              {/* 사이드 메뉴는 미리 불러오지 않는다(대표 2026-12-03 '사업장 PC 요청 폭주'): 화면을 열거나 새로 받을 때마다 보이는 메뉴 수십 개를 서버에 미리 물어 요청이 몇 배로 늘었다 */}
               <Link
                 href={i.href!}
+                prefetch={false}
                 aria-current={current === i.href ? "page" : undefined}
                 className="flex min-h-10 items-center rounded-md px-3 text-sm font-semibold hover:bg-[var(--surface-2)] aria-[current=page]:bg-[var(--accent-soft)] aria-[current=page]:text-[var(--accent)] pointer-fine:lg:min-h-8"
               >
@@ -272,6 +274,7 @@ export function Sidebar({ roles, unread, hidden = [], counts = {} }: { roles: Ro
                         <div className="flex items-center">
                         <Link
                           href={i.href}
+                          prefetch={false}
                           aria-current={
                             current === i.href ? "page" : undefined
                           }

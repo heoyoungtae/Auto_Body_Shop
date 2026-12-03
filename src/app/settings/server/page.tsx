@@ -369,7 +369,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 {sec.geoOn ? <Badge tone="ok">켜짐</Badge> : <Badge>꺼짐</Badge>}
               </p>
               <p className="text-xs text-[var(--muted)]">
-                자동으로 막는 기준: 한 주소에서 {RULES.loginWindowMin}분 안에 로그인 실패 {RULES.loginFails}번(1시간), 1분에 요청 {RULES.floodPerMin}번(1시간), 1분에 취약점 찾기 {RULES.scanPerMin}번(하루). 막으면 대표에게 알림이 갑니다. 공유기 안 주소와 서버 자신의 주소는 막지 않습니다.
+                자동으로 막는 기준: 한 주소에서 {RULES.loginWindowMin}분 안에 로그인 실패 {RULES.loginFails}번(1시간), 1분에 요청 {RULES.floodPerMin}번(그림·스크립트 파일은 세지 않음, 공업사 인터넷은 {RULES.shopFloodPerMin}번, 1시간), 1분에 취약점 찾기 {RULES.scanPerMin}번(하루). 막으면 대표에게 알림이 갑니다. 공유기 안 주소와 서버 자신의 주소는 막지 않습니다.
               </p>
               {sec.blocks.length > 0 && (
                 <ul className="divide-y divide-[var(--line)] rounded-md border border-[var(--line)]">
