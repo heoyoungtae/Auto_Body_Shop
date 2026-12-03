@@ -139,3 +139,13 @@ describe("차형", () => {
     expect(ids.indexOf("l_b_pillar")).toBeGreaterThan(ids.indexOf("l_f_door"));
   });
 });
+
+describe("번호 올릴 면(shownView)", () => {
+  it("면이 없는 기록은 그 부위가 처음 보이는 면에 올린다(대표 2026-12-03 운전석 A필러)", async () => {
+    const { shownView } = await import("@/modules/repair/body-map");
+    expect(shownView("l_a_pillar", null)).toBe("left");
+    expect(shownView("r_f_door", "")).toBe("right");
+    expect(shownView("hood", "front")).toBe("front");
+    expect(shownView("l_a_pillar", "weird")).toBe("left");
+  });
+});

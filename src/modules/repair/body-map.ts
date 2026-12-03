@@ -232,6 +232,14 @@ export function viewsOf(part: string, body?: BodyType): View[] {
   const bodies = body ? [body] : (Object.keys(ART) as BodyType[]);
   return order.filter((v) => bodies.some((b) => viewDef(v, b).shapes.some((s) => s.part === part)));
 }
+/**
+ * 그림에 번호를 올릴 면. 면이 없는 기록(견적 '새 번호로 더하기'로 부위만 고른 줄 등)은 그 부위가 처음 보이는 면에 올린다
+ * (대표 2026-12-03 "12번 운전석 A필러가 차 그림에 안 나온다"). 저장 값은 그대로 두고 표시만 정한다
+ */
+export function shownView(part: string, view: string | null | undefined): View | null {
+  if (view && isView(view)) return view;
+  return viewsOf(part)[0] ?? null;
+}
 /** 부위 모양. 차형을 안 주면 세단부터 찾아 처음 나오는 것 */
 export function shapeOf(view: View, part: string, body?: BodyType): Shape | null {
   const bodies = body ? [body] : (Object.keys(ART) as BodyType[]);

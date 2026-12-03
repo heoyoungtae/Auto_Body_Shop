@@ -304,7 +304,7 @@ export async function addDamageForLine(db: Db, actor: Actor, estimateId: string,
   const m = methodForLine(l.category);
   const [d] = await db
     .insert(roDamage)
-    .values({ repairOrderId: e.repairOrderId, seq, part, kind: "O", paintLayer: "none", method: m.method, suggested: m.method, methodReason: `견적에서 더함('${l.name}')`, paintScope: m.paintScope, note: `견적 ${e.docNo}에서 더한 부위`, updatedAt: now })
+    .values({ repairOrderId: e.repairOrderId, seq, part, view: viewsOf(part)[0] ?? null, cells: [], kind: "O", paintLayer: "none", method: m.method, suggested: m.method, methodReason: `견적에서 더함('${l.name}')`, paintScope: m.paintScope, note: `견적 ${e.docNo}에서 더한 부위`, updatedAt: now })
     .returning({ id: roDamage.id });
   await db.update(estimateLine).set({ damageId: d.id }).where(eq(estimateLine.id, lineId));
   await resequence(db, estimateId);
