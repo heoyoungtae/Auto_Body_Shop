@@ -143,7 +143,7 @@ export async function settleNewPart(db: Db, actor: { id: string; roles: readonly
     const hit = rows.filter((r) => squash(r.name ?? "") === squash(name));
     for (const r of hit) await db.update(roDamage).set({ subPart: target, updatedAt: new Date() }).where(eq(roDamage.id, r.id));
     await saveState(db, actor.id, { requested: st.requested.filter((x) => x !== k), kept: st.kept });
-    await writeAudit(db, { actorId: actor.id, action: "repair.new_part_merge", entityType: "ro_damage", entityId: part, before: { name, count: hit.length }, after: { name: target } });
+    await writeAudit(db, { actorId: actor.id, action: "repair.new_part_merge", entityType: "app_config", entityId: KEY, before: { name, count: hit.length }, after: { name: target } });
     return `${label} ${hit.length}건을 ${partName(part, target)}(으)로 합쳤습니다. 견적 줄 이름·금액은 그대로입니다`;
   }
   if (input.action === "request") {
