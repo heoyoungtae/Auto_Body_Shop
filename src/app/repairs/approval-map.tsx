@@ -3,7 +3,7 @@
 // 그림에서 부위를 누르면 같은 폼의 작업 체크(name=groups)를 넣고 뺀다. 체크를 바꿔도 그림 색이 따라 바뀐다.
 // 체크 상태는 폼이 가진다(AmountChecklist). 여기서는 읽고, 누를 때 체크 칸을 대신 누를 뿐이다.
 import { useEffect, useRef, useState } from "react";
-import { cellsLabel, type CarLook, type View } from "@/modules/repair/body-map";
+import { cellsLabel, shownView, type CarLook, type View } from "@/modules/repair/body-map";
 import { CarMap, type MapFill, type MapPin } from "./car-map";
 
 export type ApprovalZone = { key: string; seq: number; part: string; view: View | null; cells: number[]; label: string };
@@ -37,11 +37,11 @@ export function ApprovalMap({ zones, car, name = "groups" }: { zones: ApprovalZo
   if (!zones.length) return null;
   const chosen = (k: string) => (on ? on.includes(k) : true);
   const fills: MapFill[] = zones.map((z) => ({ part: z.part, view: z.view, cells: z.cells, color: chosen(z.key) ? ON : OFF, strength: chosen(z.key) ? 0.6 : 0.35 }));
-  const pins: MapPin[] = zones.flatMap((z) =>
-    z.view
-      ? [{ key: z.key + z.seq, part: z.part, view: z.view, cell: z.cells.length ? z.cells[Math.floor(z.cells.length / 2)] : 4, color: chosen(z.key) ? ON : OFF, text: String(z.seq), title: `${z.seq}. ${z.label} · ${cellsLabel(z.view, z.cells)} · ${chosen(z.key) ? "승인" : "뺌"}` }]
-      : [],
-  );
+  const pins: MapPin[] = zones.flatMap((z) => {
+    // 면이 없는 번호(견적에서 부위만 골라 더한 것)도 그 부위가 처음 보이는 면에 올린다
+    const view = shownView(z.part, z.view);
+    return view ? [{ key: z.key + z.seq, part: z.part, view, cell: z.cells.length ? z.cells[Math.floor(z.cells.length / 2)] : 4, color: chosen(z.key) ? ON : OFF, text: String(z.seq), title: `${z.seq}. ${z.label} · ${cellsLabel(z.view, z.cells)} · ${chosen(z.key) ? "승인" : "뺌"}` }] : [];
+  });
   const pick = (part: string) => {
     const keys = new Set(zones.filter((z) => z.part === part).map((z) => z.key));
     if (!keys.size) return;

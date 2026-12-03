@@ -1,13 +1,15 @@
 // 진단 줄을 차 그림에 올리는 공통 값(진단·견적 화면이 같이 쓴다). 상태·이벤트가 없어 서버·브라우저 어디서나 부른다.
 import { TV_STATES } from "@/modules/dashboard/tv-rules";
 import type { roDamage } from "@/db/schema";
-import { cellsLabel, isView } from "@/modules/repair/body-map";
+import { cellsLabel, isView, shownView } from "@/modules/repair/body-map";
 import { damageSeverity, METHOD_COLORS, METHODS, partName } from "@/modules/repair/rules";
 import { type MapFill, type MapPin, PinIcon } from "./car-map";
 
 type Damage = typeof roDamage.$inferSelect;
 
 export const viewOf = (d: Damage) => (d.view && isView(d.view) ? d.view : null);
+/** 번호 기호를 올릴 면(면 없는 기록은 그 부위가 처음 보이는 면) */
+const pinView = (d: Damage) => shownView(d.part, d.view);
 export const methodColor = (m: string) => METHOD_COLORS[m as keyof typeof METHOD_COLORS] ?? "#8a949b";
 /** 도장하는 방법(판금+도장·도장만·교환+도장)에서만 도장 범위(한판·부분)가 뜻이 있다 */
 export const paintsBody = (m: string) => m === "partial" || m === "paint" || m === "replace";
@@ -19,7 +21,7 @@ export const damageFills = (list: Damage[], faint = false): MapFill[] =>
 /** 진단 줄 → 번호 기호(고른 칸 가운데, 칸이 없으면 부위 가운데) */
 export const damagePins = (list: Damage[]): MapPin[] =>
   list.flatMap((d) => {
-    const view = viewOf(d);
+    const view = pinView(d);
     if (!view) return [];
     const cell = d.cells.length ? d.cells[Math.floor(d.cells.length / 2)] : 4;
     const part = isPartPaint(d);
@@ -68,7 +70,7 @@ export const progressFills = (list: Damage[], prog: Map<string, Prog>): MapFill[
   });
 export const progressPins = (list: Damage[], prog: Map<string, Prog>, processName: (p: string) => string): MapPin[] =>
   list.flatMap((d) => {
-    const view = viewOf(d);
+    const view = pinView(d);
     if (!view) return [];
     const p = prog.get(d.id) ?? { state: "wait" as const, process: null };
     const cell = d.cells.length ? d.cells[Math.floor(d.cells.length / 2)] : 4;

@@ -18,6 +18,7 @@ import { approvalGroups } from "@/modules/repair/estimate-rules";
 import { notification, estimate as estimateT, purchaseLine, purchaseOrder, repairOrder, workOrder, workStep } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { seedShop, testDb } from "./db";
+import { viewsOf } from "@/modules/repair/body-map";
 import { listNewParts, newPartProblem, settleNewPart } from "@/modules/repair/new-parts";
 import { loadSubParts } from "@/modules/repair/sub-parts";
 import { lineMismatches } from "@/modules/repair/line-damage";
@@ -297,6 +298,8 @@ describe("견적(STD-03)", () => {
       const r = await addDamageForLine(db, advisor(), r2.id, l.id, "r_bumper");
       const nd = (await listDamage(db, roId)).find((d) => d.seq === r.seq)!;
       expect([r.seq, nd.part, (await listDamage(db, roId)).length]).toEqual([before + 1, "r_bumper", before + 1]);
+      // 그림에 번호가 보이게 면을 정해 둔다(대표 2026-12-03 "12번 운전석 A필러가 차 그림에 안 나온다")
+      expect(nd.view).toBe(viewsOf("r_bumper")[0]);
       expect((await getEstimate(db, r2.id)).lines.find((x) => x.id === l.id)!.damageId).toBe(nd.id);
       expect((await getEstimate(db, r2.id)).totalWon).toBe(e.totalWon);
       await moveLineDamage(db, advisor(), r2.id, l.id, door.id);
