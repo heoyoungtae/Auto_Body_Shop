@@ -16,7 +16,8 @@ function ExtNote({ ext }: { ext: NonNullable<V["posted"][number]["ext"]> }) {
     <span className="text-[var(--muted)]" title={`${seoulDateTime(ext.readAt)}에 테크베이에서 읽음`}>
       {" "}
       · 테크베이 {ext.label || "상태 모름"}
-      {ext.at ? ` ${seoulDateTime(ext.at).slice(5)}` : " (시각 없음)"}
+      {/* 그쪽이 시각을 주지 않으면 붙이지 않는다(대표 2026-12-03 "시각 없음을 표시할 필요가 있는가") */}
+      {ext.at ? ` ${seoulDateTime(ext.at).slice(5)}` : ""}
     </span>
   );
 }
@@ -64,7 +65,7 @@ function TechbaySteps({ v, back }: { v: V; back: string }) {
         <span className={`${box} border-[var(--ok)] bg-[var(--ok-soft)]`}>
           ✓ 입고완료 {seoulDateTime(done.at).slice(5)}
           {done.auto && <span className="text-[var(--muted)]"> · 자동</span>}
-          {done.ext && <ExtNote ext={done.ext} />}
+          {done.ext && !("error" in done.ext) && done.ext.at && <span className="text-[var(--muted)]"> · 그쪽 {seoulDateTime(done.ext.at).slice(5)}</span>}
         </span>
       ) : !v.autoIntake ? (
         <span className={`${box} border-[var(--ok)] bg-[var(--ok-soft)]`}>
@@ -89,6 +90,9 @@ function TechbaySteps({ v, back }: { v: V; back: string }) {
       ) : (
         <span className={`${box} border-dashed border-[var(--line)] text-[var(--muted)]`}>입고완료 · 입고 시작 때 저절로</span>
       )}
+      {/* 대표 질문(2026-12-03 "작업 완료가 빠진 것 아닌가"): 그쪽 주문 상태는 3가지뿐이지만,
+          상품화 완료 전에 결과보고서에 항목마다 결과(작업완료·작업불가·부품대기)와 사진을 적는다 */}
+      <span className={`${box} border-dashed border-[var(--line)] text-[var(--muted)]`}>작업 완료(결과보고서) · 상품화 앱에서</span>
       <span className={`${box} border-dashed border-[var(--line)] text-[var(--muted)]`}>상품화 완료 · 상품화 앱에서</span>
     </div>
   );
