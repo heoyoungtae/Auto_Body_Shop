@@ -52,13 +52,13 @@ describe("테크베이 작업 항목 풀이", () => {
     expect(r.open).toEqual([]);
     expect(r.lines[1]).toMatchObject({ method: "partial", items: [{ part: "l_f_door", kind: "D" }] });
     expect(checkCount(r.lines)).toEqual({ total: 4, damage: 3, other: 1 });
-    expect(checkText(r.lines).split("\n")).toEqual(["① 앞범퍼 긁힘 (도장만)", "② 왼쪽 앞도어 찌그러짐 (판금·도장)", "③ 왼쪽 앞펜더 찌그러짐 (판금·도장)"]);
+    expect(checkText(r.lines).split("\n")).toEqual(["① 앞범퍼 긁힘 (도장만)", "② 운전석 앞도어 찌그러짐 (판금·도장)", "③ 운전석 앞펜더 찌그러짐 (판금·도장)"]);
     expect(zonesOfCheck(r.lines, "sedan").map((z) => z.part)).toEqual(["f_bumper", "l_f_door", "l_f_fender"]);
   });
   it("낱말 사전으로 다음부터 알아듣는다", () => {
     const w = wordFrom("운전석쪽 휀다 판금", [{ part: "l_f_fender", kind: "D" }]);
-    expect(w).toEqual({ word: "운전석쪽 휀다", means: "왼쪽 앞펜더" });
-    expect(wordFrom("가니쉬 교체", [{ part: "l_f_door", kind: "D" }])).toEqual({ word: "가니쉬", means: "왼쪽 앞도어" });
+    expect(w).toEqual({ word: "운전석쪽 휀다", means: "운전석 앞펜더" });
+    expect(wordFrom("가니쉬 교체", [{ part: "l_f_door", kind: "D" }])).toEqual({ word: "가니쉬", means: "운전석 앞도어" });
     expect(applyWords("가니쉬 교체", [{ word: "가니쉬", means: "왼쪽 앞도어" }]).used).toEqual(["가니쉬"]);
     const r = parseLine(1, "외판", "가니쉬 교체", { words: [{ word: "가니쉬", means: "왼쪽 앞도어" }] });
     expect(r).toMatchObject({ status: "ok", method: "replace", learned: ["가니쉬"] });

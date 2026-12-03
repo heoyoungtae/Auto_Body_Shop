@@ -19,6 +19,7 @@ import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, fmtTime } from "
 import { removeStepPhotoAction, uploadStepPhotoAction, workAction } from "../actions";
 import { PhotoStrip } from "../../photo-strip";
 import { LEVELS, PROCESS_SKILL, SKILLS, type Levels } from "@/modules/staff/rules";
+import { sideText } from "@/modules/repair/side-words";
 
 /** 고르기 목록에 그 공정 직무의 역량 단계를 붙인다 */
 function lvText(levels: Levels, process: string) {
@@ -88,7 +89,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
   const boss = can(user, "work.assign");
   const open = w.status !== "done";
   const v = w.vehicle;
-  const lineName = (lid: string) => w.lines.find((l) => l.id === lid)?.name;
+  const lineName = (lid: string) => sideText(w.lines.find((l) => l.id === lid)?.name);
   // 시작 전에 보여 줄 설비 경고(STD-08 5.4)
   const damages = await listDamage(db, w.ro.id);
   const prog = damageProgress(damages.map((d) => d.id), w.lines, w.steps);
@@ -357,7 +358,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
             <ul className="space-y-0.5 text-sm">
               {w.lines.map((l) => (
                 <li key={l.id}>
-                  {l.name}
+                  {sideText(l.name)}
                   {l.partCode && <span className="text-xs text-[var(--muted)]"> · 부품 코드 {l.partCode}</span>}
                 </li>
               ))}

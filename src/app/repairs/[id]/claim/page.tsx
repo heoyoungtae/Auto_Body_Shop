@@ -15,6 +15,7 @@ import { SubmitButton } from "../../../_submit";
 import { requireUser } from "../../../_lib/session";
 import { Badge, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../../_ui";
 import { claimAction } from "../../claim-actions";
+import { sideText } from "@/modules/repair/side-words";
 
 const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 const won = (n: number | null | undefined) => (n == null ? "—" : `${n.toLocaleString("ko-KR")}원`);
@@ -234,7 +235,7 @@ export default async function ClaimPage({ params, searchParams }: { params: Prom
                         <tbody>
                           {a.insLines.map((l) => (
                             <tr key={l.id}>
-                              <td className="py-1 pr-2">{l.name}</td>
+                              <td className="py-1 pr-2">{sideText(l.name)}</td>
                               <td className="py-1 pr-2 text-right tabular-nums">{l.amount.toLocaleString("ko-KR")}</td>
                               <td className="py-1 pr-2">
                                 <input data-assist="grid" aria-label={`${l.name} 보험사 인정 금액`} name={`adj:${l.id}`} inputMode="numeric" defaultValue={adj[l.id]?.won ?? ""} placeholder="전액" className={box} />

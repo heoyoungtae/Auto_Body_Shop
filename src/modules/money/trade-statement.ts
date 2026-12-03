@@ -18,6 +18,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { techbayStatus } from "@/modules/partner/service";
 import { normCategory, type LineCategory } from "@/modules/repair/estimate-rules";
 import { creditLines } from "./credit";
+import { sideText } from "@/modules/repair/side-words";
 
 export class TradeError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -112,7 +113,7 @@ export function techbayWork(items: unknown): string[] {
 /** 정비명세서 정비 내역(공임 줄 이름) → 작업내용 줄(테크베이 주문이 없는 업체용) */
 export function statementWork(snapshot: unknown): string[] {
   const lines = ((snapshot as { lines?: { name?: string; category?: string }[] } | null)?.lines ?? []).filter((l) => l?.name && l.category !== "part");
-  return [...new Set(lines.map((l) => String(l.name).trim()).filter(Boolean))];
+  return [...new Set(lines.map((l) => sideText(String(l.name)).trim()).filter(Boolean))];
 }
 
 /** 손으로 고친 글 → 줄. 빈 줄·앞뒤 '-'·'•'는 정리 */

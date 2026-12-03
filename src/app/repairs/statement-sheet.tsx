@@ -3,6 +3,7 @@
 import { shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
 import type { repairStatement } from "@/db/schema";
 import { SignMark } from "./sign-mark";
+import { sideText } from "@/modules/repair/side-words";
 
 type Line = { payer: string; category: string; name: string; partCode: string | null; partNo: string | null; qty: number; unitWon: number; laborWon: number };
 export type StatementSnap = { owner: string; plateNo: string; carName: string; mileage: number | null; registeredOn: string | null; requestedOn: string; completedOn: string; shop: ShopInfo; writer: string | null; writerSign?: string | null; estimateNo: string; lines: Line[]; warranty: { kind: string; until: string }[]; legalFreeDays: number; noWashDays: number };
@@ -127,7 +128,7 @@ export function StatementSheet({ st, s, fileBase = "/api/files/" }: { st: typeof
         {s.lines.map((l, i) => (
           <tr key={i}>
             <td className={cell}>
-              {l.name}
+              {sideText(l.name)}
               {l.partNo ? ` (${l.partNo})` : ""}
             </td>
             <td className={`${cell} text-center`}>{l.partCode}</td>

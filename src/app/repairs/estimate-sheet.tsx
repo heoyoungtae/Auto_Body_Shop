@@ -4,6 +4,7 @@ import { shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
 import type { getEstimate } from "@/modules/repair/estimate";
 import { totals } from "@/modules/repair/estimate-rules";
 import { SignMark } from "./sign-mark";
+import { sideText } from "@/modules/repair/side-words";
 
 type Snap = { owner: string; plateNo: string; carName: string; mileage: number | null; registeredOn: string | null; vin: string | null; shop: ShopInfo; writer: string | null; writerSign?: string | null };
 const won = (n: number) => (n ? n.toLocaleString("ko-KR") : "");
@@ -145,7 +146,7 @@ export function EstimateSheet({ e, fileBase = "/api/files/" }: { e: Awaited<Retu
           <tr key={l.id}>
             <td className={`${cell} text-center`}>{l.payer === "insurance" ? "보험" : "일반"}</td>
             <td className={cell}>
-              {l.name}
+              {sideText(l.name)}
               {l.partNo ? ` (${l.partNo})` : ""}
             </td>
             <td className={`${cell} text-center`}>{l.partCode}</td>

@@ -110,11 +110,11 @@ export function TechbayCheckForm({ consultId, items, words, rules, car, action }
                 <div className="flex flex-wrap items-center gap-2">
                   {!d.skip && p.ask.side && (
                     <>
-                      <Button type="button" variant="secondary" onClick={() => prefix("왼쪽")}>
-                        왼쪽
+                      <Button type="button" variant="secondary" onClick={() => prefix("운전석")}>
+                        운전석
                       </Button>
-                      <Button type="button" variant="secondary" onClick={() => prefix("오른쪽")}>
-                        오른쪽
+                      <Button type="button" variant="secondary" onClick={() => prefix("조수석")}>
+                        조수석
                       </Button>
                       <Button type="button" variant="secondary" onClick={() => prefix("양쪽")}>
                         양쪽

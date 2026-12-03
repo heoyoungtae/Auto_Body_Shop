@@ -4,12 +4,13 @@
 //   글에서 빠진 부위는 그림에서도 지운다. 알아보지 못한 조각은 글로만 남긴다(지어내지 않는다).
 // - 그림 → 글: 바뀐 부위의 조각만 고치고 나머지(직접 적은 말, 알아보지 못한 글)는 그대로 둔다.
 import { type BodyType, cellLabel, cellsLabel, kindFit, partLabel, VIEWS, type View, viewsOf } from "./body-map";
+import { sideText } from "./side-words";
 
 export type ZoneKind = "D" | "S" | "C" | "R" | "W";
 export type Zone = { part: string; view: View; cell: number; kind: ZoneKind };
 export const ZONE_KIND_LABEL: Record<ZoneKind, string> = { D: "찌그러짐", S: "긁힘", C: "깨짐·크랙", R: "부식", W: "휠 긁힘" };
 
-/** 찍은 부위 → 문장. 같은 부위·기호·면은 칸을 모아 한 번만: "왼쪽 앞도어(아래 뒤) 찌그러짐" */
+/** 찍은 부위 → 문장. 같은 부위·기호·면은 칸을 모아 한 번만: "운전석 앞도어(아래 뒤) 찌그러짐" */
 export function zonesText(zones: Zone[]): string {
   const groups = new Map<string, Zone[]>();
   for (const z of zones) {
@@ -132,7 +133,7 @@ export function partsIn(raw: string, w: TextRules = DEFAULT_TEXT_RULES): { parts
     side = sideOf(pre, w) ?? side;
     fr = frOf(pre, w) ?? (/^(쿼터|쿼터패널)$/.test(name) ? "r" : fr);
     const needSide = (what: string, make: (x: "l" | "r") => string[]) => {
-      if (!side) issues.push(`${what}: 왼쪽·오른쪽을 알 수 없습니다`);
+      if (!side) issues.push(`${what}: 운전석·조수석을 알 수 없습니다`);
       for (const x of sides(side)) make(x).forEach(add);
     };
     if (g === "bumper") {
@@ -152,13 +153,15 @@ export function partsIn(raw: string, w: TextRules = DEFAULT_TEXT_RULES): { parts
     else if (g === "bed") needSide("적재함 옆판", (x) => [`${x}_bed`]);
     else if (g === "wheel") {
       if (/4짝|4개|네짝|4본|사짝|휠4/.test(s)) ["l_f_wheel", "r_f_wheel", "l_r_wheel", "r_r_wheel"].forEach(add);
-      else if (!side || !fr) issues.push(`바퀴: ${!side && !fr ? "어느 바퀴인지" : !side ? "왼쪽·오른쪽을" : "앞·뒤를"} 알 수 없습니다`);
+      else if (!side || !fr) issues.push(`바퀴: ${!side && !fr ? "어느 바퀴인지" : !side ? "운전석·조수석을" : "앞·뒤를"} 알 수 없습니다`);
       else for (const x of sides(side)) for (const y of frs(fr)) add(`${x}_${y}_wheel`);
     } else add(g);
   }
   return { parts, issues: [...new Set(issues)] };
 }
 
+/** 칸 이름 맞추기: 예전 말("오른쪽 앞"·"가운데 차 왼쪽")과 지금 말("조수석 쪽 앞"·"가운데 운전석 쪽")을 같게 본다 */
+const cellKey = (w: string) => sideText(w).replace(/\s*쪽/g, "").replace(/\s+/g, " ").trim();
 /** 괄호 속 자리 글 "위 앞·아래 뒤" → 그 부위의 면·칸. 못 읽으면 null */
 export function cellsIn(text: string, part: string, body?: BodyType, prefer?: View): { view: View; cells: number[] } | null {
   const words = text.split(/[·,，/]/).map((w) => w.trim().replace(/\s+/g, " ")).filter(Boolean);
@@ -168,7 +171,7 @@ export function cellsIn(text: string, part: string, body?: BodyType, prefer?: Vi
   for (const v of order) {
     const cells: number[] = [];
     for (const w of words) {
-      const c = [0, 1, 2, 3, 4, 5, 6, 7, 8].find((n) => cellLabel(v, n) === w);
+      const c = [0, 1, 2, 3, 4, 5, 6, 7, 8].find((n) => cellKey(cellLabel(v, n)) === cellKey(w));
       if (c === undefined) break;
       cells.push(c);
     }
@@ -176,7 +179,7 @@ export function cellsIn(text: string, part: string, body?: BodyType, prefer?: Vi
   }
   return null;
 }
-const looksLikeCells = (t: string) => /^[\s·,가-힣]*$/.test(t) && t.split(/[·,]/).every((w) => /^(정가운데|(위|가운데|아래|오른쪽|왼쪽) (앞|가운데|뒤|차 오른쪽|차 왼쪽))$/.test(w.trim().replace(/\s+/g, " ")));
+const looksLikeCells = (t: string) => /^[\s·,가-힣]*$/.test(t) && t.split(/[·,]/).every((w) => /^(정가운데|(위|가운데|아래|오른쪽|왼쪽|운전석 쪽|조수석 쪽) (앞|가운데|뒤|차 오른쪽|차 왼쪽|운전석 쪽|조수석 쪽))$/.test(w.trim().replace(/\s+/g, " ")));
 
 export type TextItem = { part: string; kind: ZoneKind | null; at: { view: View; cells: number[] } | null };
 export type Segment = { raw: string; sep: string; items: TextItem[]; issues: string[] };

@@ -41,6 +41,7 @@ import { type ApprovalZone, ApprovalMap } from "../../../approval-map";
 import { approvalZones } from "../../../damage-map";
 import { damageLabel, lineDamageIssues, lineMismatches, partsInLine, type LineMismatch } from "@/modules/repair/line-damage";
 import { BODY_PARTS } from "@/modules/repair/body-map";
+import { sideText } from "@/modules/repair/side-words";
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Dmg = Awaited<ReturnType<typeof listDamage>>[number];
@@ -71,7 +72,7 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
     <form action={estimateAction} className="mt-1 flex flex-wrap items-end gap-1.5 text-[var(--fg)]">
       <Hidden roId={roId} id={eid} intent="addDamage" />
       <input type="hidden" name="lineId" value={l.id} />
-      <SelectField help="est.newDamage" name="part" required defaultValue={named} placeholder="부위 고르기" options={BODY_PARTS.map((b) => ({ value: b.id, label: b.label }))} />
+      <SelectField help="est.newDamage" name="part" required defaultValue={named} placeholder="부위 고르기" options={BODY_PARTS.map((b) => ({ value: b.id, label: sideText(b.label) }))} />
       <SubmitButton variant="secondary">새 번호로 더하기</SubmitButton>
     </form>
   );
@@ -498,7 +499,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                           <tr key={i}>
                             <td className="py-1 pr-2">{LINE_CATEGORIES[l.category]}</td>
                             <td className="py-1 pr-2">
-                              {l.name}
+                              {sideText(l.name)}
                               {l.partNo && <span className="ml-1 text-xs text-[var(--muted)]">{l.partNo}</span>}
                             </td>
                             <td className="py-1 pr-2 text-right tabular-nums">{l.unitWon ? wonT(l.qty * l.unitWon) : ""}</td>
@@ -568,7 +569,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                         {draft ? (
                           <details>
                             <summary className="cursor-pointer">
-                              {l.name} <span className="text-xs text-[var(--muted)]">{LINE_CATEGORIES[l.category as keyof typeof LINE_CATEGORIES]}</span>
+                              {sideText(l.name)} <span className="text-xs text-[var(--muted)]">{LINE_CATEGORIES[l.category as keyof typeof LINE_CATEGORIES]}</span>
                             </summary>
                             <AssistForm id={`est-l-${l.id}`} action={estimateAction} fresh={freshLines[l.id]} className="mt-2 space-y-3 rounded-md border border-[var(--line)] p-3">
                               <Hidden roId={roId} id={eid} intent="line" />
@@ -584,7 +585,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                           </details>
                         ) : (
                           <>
-                            {l.name} <span className="text-xs text-[var(--muted)]">{LINE_CATEGORIES[l.category as keyof typeof LINE_CATEGORIES]}</span>
+                            {sideText(l.name)} <span className="text-xs text-[var(--muted)]">{LINE_CATEGORIES[l.category as keyof typeof LINE_CATEGORIES]}</span>
                           </>
                         )}
                         {l.partNo && <span className="block text-xs text-[var(--muted)]">부품번호 {l.partNo}</span>}

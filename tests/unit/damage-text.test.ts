@@ -27,7 +27,7 @@ describe("손상 부위 글 → 부위", () => {
   });
   it("모르는 것은 까닭을 남긴다", () => {
     expect(partsIn("도어").issues[0]).toMatch(/앞·뒤/);
-    expect(partsIn("앞펜더").issues[0]).toMatch(/왼쪽·오른쪽/);
+    expect(partsIn("앞펜더").issues[0]).toMatch(/운전석·조수석/);
     expect(parseDamageText("범퍼 아래쪽 이상한 소리")[0].issues.length).toBeGreaterThan(0);
     expect(parseDamageText("엔진 소리")[0]).toMatchObject({ items: [], issues: ["부위 이름을 찾지 못했습니다"] });
   });
@@ -66,11 +66,11 @@ describe("글 ↔ 그림", () => {
     const hood: Zone = { part: "hood", view: "top", cell: 4, kind: "S" };
     const text = "본넷 기스, 엔진 소리 남";
     // 새로 찍으면 끝에 붙고 직접 적은 글은 그대로
-    expect(textFromZones(text, [hood], [hood, door], "sedan")).toBe("본넷 기스\n엔진 소리 남\n왼쪽 앞도어(아래 가운데) 찌그러짐");
+    expect(textFromZones(text, [hood], [hood, door], "sedan")).toBe("본넷 기스\n엔진 소리 남\n운전석 앞도어(아래 가운데) 찌그러짐");
     // 찍은 것을 지우면 그 조각만 빠진다
     expect(textFromZones(text, [hood], [], "sedan")).toBe("엔진 소리 남");
     // 빈 글
-    expect(textFromZones("", [], [door], "sedan")).toBe("왼쪽 앞도어(아래 가운데) 찌그러짐");
+    expect(textFromZones("", [], [door], "sedan")).toBe("운전석 앞도어(아래 가운데) 찌그러짐");
   });
 });
 

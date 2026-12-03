@@ -43,7 +43,7 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
               <tbody className="divide-y divide-[var(--line)]">
                 {BODY_PARTS.map((b) => (
                   <tr key={b.id} className={pick === b.id ? "bg-[var(--accent-soft)]" : undefined}>
-                    <td className="py-1.5 pr-3 font-medium whitespace-nowrap">{b.label}</td>
+                    <td className="py-1.5 pr-3 font-medium whitespace-nowrap">{partLabel(b.id)}</td>
                     <td className="py-1.5 pr-3 text-[var(--muted)]">{(SUB_PARTS[b.id] ?? []).join(", ") || "—"}</td>
                     <td className="py-1.5 pr-3">{(extras[b.id] ?? []).join(", ")}</td>
                     {canEdit && (

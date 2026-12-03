@@ -35,9 +35,9 @@ describe("차량 전개도", () => {
     expect(cellAt(box, box[0] + 1, box[1] + box[3] - 1)).toBe(6);
     expect(cellAt(box, box[0] + box[2] - 1, box[1] + 1)).toBe(2);
     expect(cellLabel("left", 8)).toBe("아래 뒤");
-    expect(cellLabel("top", 0)).toBe("오른쪽 앞");
+    expect(cellLabel("top", 0)).toBe("조수석 쪽 앞");
     expect(cellLabel("front", 4)).toBe("정가운데");
-    expect(cellLabel("rear", 3)).toBe("가운데 차 왼쪽");
+    expect(cellLabel("rear", 3)).toBe("가운데 운전석 쪽");
     expect(cellsLabel("left", [])).toBe("전체");
     expect(cellsLabel("left", [6, 7])).toBe("아래 앞·아래 가운데");
     expect(parseCells("8, 7,x,9,7")).toEqual([7, 8]);
@@ -56,8 +56,8 @@ describe("차량 전개도", () => {
 
   it("세부 부위·공임 묶음·정도", () => {
     for (const p of BODY_PARTS) expect(SUB_PARTS[p.id]?.length, p.id).toBeGreaterThan(0);
-    expect(partName("l_f_door", "도어 몰딩")).toBe("왼쪽 앞도어(도어 몰딩)");
-    expect(partName("l_f_door", "")).toBe("왼쪽 앞도어");
+    expect(partName("l_f_door", "도어 몰딩")).toBe("운전석 앞도어(도어 몰딩)");
+    expect(partName("l_f_door", "")).toBe("운전석 앞도어");
     expect(partGroup("l_sill")).toBe("sill");
     expect(partGroup("r_taillamp")).toBe("lamp");
     expect(partGroup("grille")).toBe("grille");
