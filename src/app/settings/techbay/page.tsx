@@ -11,7 +11,8 @@ import { techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
 import { loadWords } from "@/modules/partner/techbay-check";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { ConnectCard, TvCard, WatchCard, WordsCard } from "./cards";
+import { techbayBaseRules } from "@/modules/partner/techbay-rules";
+import { BaseRulesCard, ConnectCard, TvCard, WatchCard, WordsCard } from "./cards";
 
 const TECHBAY_TABS = [
   { v: "connect", label: "연결" },
@@ -50,6 +51,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "connect" && portal && <ConnectCard st={await techbayStatus(db)} back={back} />}
         {tab === "watch" && portal && <WatchCard watch={await techbayWatchInfo(db)} back={back} />}
         {tab === "words" && <WordsCard words={await loadWords(db)} canEdit={can(user, "diag.confirm")} back={back} />}
+        {tab === "words" && <BaseRulesCard groups={techbayBaseRules()} />}
         {tab === "tv" && (await tvCard(db, user, back))}
         {tab === "price" && (await priceCard(db))}
       </div>

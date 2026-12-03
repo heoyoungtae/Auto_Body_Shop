@@ -51,32 +51,42 @@ const WORDS: [string, string][] = [
   ["알루미늄휠|알로이휠|휠|타이어|바퀴", "wheel"],
 ];
 const ALL = new RegExp(WORDS.map(([w]) => `(${w})`).join("|"), "g");
+/** 정규식 조각을 사람이 읽는 낱말로(설정 › 테크베이 '기본 규칙' 보기) */
+export const plainWords = (re: string) => re.split("|").map((w) => w.replace(/\(\?<?[=!][^)]*\)/g, "")).filter(Boolean);
+/** 부위 낱말 사전(앞에 있는 것이 먼저 맞음) */
+export const PART_WORDS: { part: string; words: string[] }[] = WORDS.map(([w, part]) => ({ part, words: plainWords(w) }));
 
 const ABBR = (c: string) => new RegExp(`(^|[^가-힣])${c}(?=$|앞|뒤|뒷|측|쪽|휀|펜|훼|도어|문|사이드|미러|쿼터|헤드|테일|리어|프론트|프런트|범퍼|휠|바퀴|스텝|실|[^가-힣])`);
+/** 좌우 낱말('운'·'조' 줄임말은 따로) */
+export const SIDE_WORDS = { both: "양쪽|양측|좌우|양옆|양면", l: "좌측|좌|왼쪽|왼|운전석|lh", r: "우측|우(?!레탄)|오른쪽|오른|조수석|동승석|rh" };
+/** 앞뒤 낱말 */
+export const FR_WORDS = { both: "앞뒤|앞·뒤|전후|전·후", f: "앞|전면|전방|프론트|프런트|front", r: "뒷|뒤|후면|후방|리어|rear" };
 export function sideOf(s: string): Side {
-  if (/양쪽|양측|좌우|양옆|양면/.test(s)) return "both";
+  if (new RegExp(SIDE_WORDS.both).test(s)) return "both";
   // '운'·'조'는 운전석·조수석 줄임말(테크베이 "조 앞 휀다", 대표 질문 2026-12-01). 낱말 첫머리에서 앞·뒤·측·부위 이름이 이어질 때만
-  const l = /좌측|좌|왼쪽|왼|운전석|lh/.test(s) || ABBR("운").test(s);
-  const r = /우측|우(?!레탄)|오른쪽|오른|조수석|동승석|rh/.test(s) || ABBR("조").test(s);
+  const l = new RegExp(SIDE_WORDS.l).test(s) || ABBR("운").test(s);
+  const r = new RegExp(SIDE_WORDS.r).test(s) || ABBR("조").test(s);
   return l && r ? "both" : l ? "l" : r ? "r" : null;
 }
 function frOf(s: string): FR {
-  if (/앞뒤|앞·뒤|전후|전·후/.test(s)) return "both";
-  const f = /앞|전면|전방|프론트|프런트|front/.test(s);
-  const r = /뒷|뒤|후면|후방|리어|rear/.test(s);
+  if (new RegExp(FR_WORDS.both).test(s)) return "both";
+  const f = new RegExp(FR_WORDS.f).test(s);
+  const r = new RegExp(FR_WORDS.r).test(s);
   return f && r ? "both" : f ? "f" : r ? "r" : null;
 }
 const sides = (s: Side): ("l" | "r")[] => (s === "both" ? ["l", "r"] : s ? [s] : []);
 const frs = (s: FR): ("f" | "r")[] => (s === "both" ? ["f", "r"] : s ? [s] : []);
 
 /** 조각 글에서 기호. 없으면 null(그림의 지금 기호를 쓴다) */
+/** 손상 낱말(위에서부터 먼저 맞음). 바퀴의 긁힘은 휠 긁힘 */
+export const KIND_WORDS: Record<ZoneKind, string> = { C: "깨짐|크랙|균열|파손|찢어|깨진|금감|금갔", R: "부식|녹", W: "휠긁힘|휠기스", D: "찌그|찍힘|들어감|함몰|움푹|덴트", S: "긁|기스|스크래치|까짐|벗겨" };
 export function kindIn(s: string, wheel: boolean): ZoneKind | null {
   const t = s.replace(/\s+/g, "");
-  if (/깨짐|크랙|균열|파손|찢어|깨진|금감|금갔/.test(t)) return "C";
-  if (/부식|녹/.test(t)) return "R";
-  if (/휠긁힘|휠기스/.test(t) || (wheel && /긁|기스|스크래치|까짐/.test(t))) return "W";
-  if (/찌그|찍힘|들어감|함몰|움푹|덴트/.test(t)) return "D";
-  if (/긁|기스|스크래치|까짐|벗겨/.test(t)) return "S";
+  if (new RegExp(KIND_WORDS.C).test(t)) return "C";
+  if (new RegExp(KIND_WORDS.R).test(t)) return "R";
+  if (new RegExp(KIND_WORDS.W).test(t) || (wheel && /긁|기스|스크래치|까짐/.test(t))) return "W";
+  if (new RegExp(KIND_WORDS.D).test(t)) return "D";
+  if (new RegExp(KIND_WORDS.S).test(t)) return "S";
   return null;
 }
 
