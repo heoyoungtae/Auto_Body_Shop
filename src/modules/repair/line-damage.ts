@@ -88,3 +88,27 @@ export function mismatchMsg(m: { name: string; missing?: boolean; now: { seq: nu
 export function lineDamageIssues(lines: L[], damages: (D & { subPart?: string | null })[]): Issue[] {
   return lineMismatches(lines, damages).map((m) => ({ field: "lines", msg: mismatchMsg(m) }));
 }
+
+// ── 줄 순서(대표 2026-12-03 "순서를 바꿀 수 있도록 하고 그 순서대로 견적서가 나오게")
+/** 같은 번호 안의 처음 차례: 탈부착 → 판금(복원·범퍼 오버홀) → 도장 → 부분도색 → 부품 → 기타 */
+const CAT_RANK: Record<string, number> = { detach: 0, sheet: 1, restore: 1, bumper: 1, paint: 2, spot: 3, part: 4, etc: 5 };
+const LAST = 1e9;
+
+/**
+ * 견적 줄 순서: 진단 번호순(1번 → 2번 → … → 그 밖의 작업)으로 묶는다.
+ * 같은 번호 안은 지금 순서(▲▼로 바꾼 것)를 지키고, byCategory면 처음 차례(탈부착 → 판금 → 도장 → 부품)로 다시 놓는다.
+ */
+export function orderedLines<T extends { id: string; seq: number; damageId: string | null; category: string }>(lines: T[], damages: { id: string; seq: number }[], byCategory = false): T[] {
+  const ds = new Map(damages.map((d) => [d.id, d.seq]));
+  const g = (l: T) => (l.damageId && ds.has(l.damageId) ? ds.get(l.damageId)! : LAST);
+  const r = (l: T) => (byCategory ? (CAT_RANK[l.category] ?? 9) : 0);
+  return [...lines].sort((a, b) => g(a) - g(b) || r(a) - r(b) || a.seq - b.seq);
+}
+
+/** ▲▼: 같은 번호 안에서 바로 위·아래 줄. 없으면 null(번호 묶음 끝) */
+export function neighborInGroup<T extends { id: string; damageId: string | null }>(ordered: T[], lineId: string, dir: "up" | "down"): T | null {
+  const i = ordered.findIndex((l) => l.id === lineId);
+  if (i < 0) return null;
+  const n = ordered[dir === "up" ? i - 1 : i + 1];
+  return n && (n.damageId ?? null) === (ordered[i].damageId ?? null) ? n : null;
+}

@@ -1,6 +1,6 @@
 // 견적 줄 ↔ 진단 번호 어긋남(대표 2026-12-03 캡처: RO-2612-0011 그랜저, 줄 이름이 한 칸씩 밀림)
 import { describe, expect, it } from "vitest";
-import { damageForName, lineDamageIssues, lineMismatches, methodForLine, partsInLine } from "@/modules/repair/line-damage";
+import { damageForName, lineDamageIssues, lineMismatches, methodForLine, neighborInGroup, orderedLines, partsInLine } from "@/modules/repair/line-damage";
 import { BODY_PARTS, partName } from "@/modules/repair/body-map";
 
 const D = [
@@ -86,5 +86,33 @@ describe("견적 줄 번호 어긋남", () => {
   it("바로잡은 뒤에는 경고가 없다", () => {
     const fixed = L.map((l) => ({ ...l, damageId: damageForName(l.name, D)?.id ?? l.damageId }));
     expect(lineMismatches(fixed, D)).toEqual([]);
+  });
+});
+
+describe("견적 줄 순서(번호순 + ▲▼)", () => {
+  const ds = [
+    { id: "d1", seq: 1 },
+    { id: "d2", seq: 2 },
+  ];
+  // 캡처(RO 1번 뒷도어 탈부착이 아래쪽)처럼 흩어진 줄
+  const lines = [
+    { id: "a", seq: 1, damageId: "d1", category: "sheet" },
+    { id: "b", seq: 2, damageId: "d1", category: "paint" },
+    { id: "c", seq: 3, damageId: "d2", category: "part" },
+    { id: "x", seq: 4, damageId: null, category: "etc" },
+    { id: "e", seq: 5, damageId: "d1", category: "detach" },
+    { id: "f", seq: 6, damageId: "d2", category: "detach" },
+  ];
+  it("번호순으로 묶고 같은 번호 안은 지금 순서", () => {
+    expect(orderedLines(lines, ds).map((l) => l.id)).toEqual(["a", "b", "e", "c", "f", "x"]);
+  });
+  it("정렬하면 같은 번호 안은 탈부착 → 판금 → 도장 → 부품", () => {
+    expect(orderedLines(lines, ds, true).map((l) => l.id)).toEqual(["e", "a", "b", "f", "c", "x"]);
+  });
+  it("▲▼는 같은 번호 안에서만", () => {
+    const o = orderedLines(lines, ds);
+    expect(neighborInGroup(o, "b", "up")?.id).toBe("a");
+    expect(neighborInGroup(o, "e", "down")).toBeNull();
+    expect(neighborInGroup(o, "c", "up")).toBeNull();
   });
 });

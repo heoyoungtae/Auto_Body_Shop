@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDamage, removePhoto, reopenDiagnosis, reopenIntake, saveDamage, settleTechbayGap, saveIntake, signIntake, startRepair, TechbayCheckNeeded, type DamageInput, type IntakeInput } from "@/modules/repair/service";
 import { parseCells } from "@/modules/repair/body-map";
-import { addDamageForLine, createEstimate, issueEstimate, moveLineDamage, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { addDamageForLine, createEstimate, issueEstimate, moveLineDamage, moveLineOrder, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { clearAosEstimate, importAosEstimate, uploadAosEstimate } from "@/modules/repair/aos-estimate";
 import { approveInStore, recordInsurerApproval, sendApprovalLink, partnerApproveOn, recordPartnerApproval } from "@/modules/repair/estimate-approval";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -358,6 +358,10 @@ export async function estimateAction(form: FormData) {
     } else if (intent === "moveLine") {
       await moveLineDamage(db, user, id, s("lineId"), s("damageId") || null);
       msg = "항목의 번호를 옮겼습니다(금액·승인은 그대로). 작업자용 견적표를 다시 뽑아 붙이세요";
+    } else if (intent === "lineOrder") {
+      const dir = s("dir") === "up" ? "up" : s("dir") === "down" ? "down" : "sort";
+      await moveLineOrder(db, user, id, s("lineId"), dir);
+      msg = dir === "sort" ? "번호순으로 정렬했습니다(같은 번호 안은 탈부착 → 판금 → 도장 → 부품). 견적서·작업자용 견적표가 이 순서로 나옵니다" : "순서를 바꿨습니다";
     } else if (intent === "addDamage") {
       const r = await addDamageForLine(db, user, id, s("lineId"), s("part"));
       msg = `${r.seq}번 부위를 더하고 그 줄을 옮겼습니다(금액·승인은 그대로). 작업자용 견적표를 다시 뽑아 붙이세요`;

@@ -7,7 +7,7 @@ import type { Db } from "@/db/client";
 import { createConsultation } from "@/modules/customer/service";
 import { DIRECTION_SLOTS } from "@/modules/repair/rules";
 import { addPhoto, confirmDiagnosis, listDamage, reopenDiagnosis, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
-import { createEstimate, discardRevision, dropUnchangedRevisions, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, moveLineDamage, addDamageForLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { createEstimate, discardRevision, dropUnchangedRevisions, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, moveLineDamage, addDamageForLine, moveLineOrder, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { createWorkOrder } from "@/modules/repair/work";
 import { buildLines, totals } from "@/modules/repair/estimate-rules";
 import { defaultLaborTable } from "@/modules/repair/labor";
@@ -240,6 +240,21 @@ describe("견적(STD-03)", () => {
       expect((await getEstimate(db, r2.id)).lines.find((x) => x.id === l.id)!.damageId).toBe(nd.id);
       expect((await getEstimate(db, r2.id)).totalWon).toBe(e.totalWon);
       await moveLineDamage(db, advisor(), r2.id, l.id, door.id);
+      // 줄 순서: 번호순으로 모이고, 발급한 견적도 ▲▼·번호순 정렬(대표 2026-12-03)
+      const seqOk = async () => {
+        const ls = (await getEstimate(db, r2.id)).lines;
+        const ds = new Map((await listDamage(db, roId)).map((d) => [d.id, d.seq]));
+        const g = ls.map((x) => (x.damageId ? ds.get(x.damageId)! : 1e9));
+        return g.every((v, i) => i === 0 || g[i - 1] <= v);
+      };
+      await moveLineOrder(db, advisor(), r2.id, l.id, "sort");
+      expect(await seqOk()).toBe(true);
+      const grp = (await getEstimate(db, r2.id)).lines.filter((x) => x.damageId === door.id);
+      if (grp.length > 1) {
+        await moveLineOrder(db, advisor(), r2.id, grp[1].id, "up");
+        expect((await getEstimate(db, r2.id)).lines.filter((x) => x.damageId === door.id)[0].id).toBe(grp[1].id);
+      }
+      expect(await seqOk()).toBe(true);
     }
     await approveInStore(db, advisor(), r2.id, { groups: approvalGroups(e.lines).map((g) => g.key), name: "홍길동", signaturePng: PNG }, now);
     expect(await roStatus()).toBe("working");
