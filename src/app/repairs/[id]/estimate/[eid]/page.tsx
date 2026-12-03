@@ -56,17 +56,18 @@ const NO_DAMAGE = "none";
  * 고르기 칸 옆 작은 아이콘 단추(대표 2026-12-03 '이 번호로 바꾸기 대신 체크 아이콘').
  * 아직 고르지 않았으면(required 칸이 비어 :invalid) 흐리게 막힌다(globals.css .pick-ok)
  */
-function IconSubmit({ label, primary, children }: { label: string; primary?: boolean; children: React.ReactNode }) {
+function IconSubmit({ label, children }: { label: string; children: React.ReactNode }) {
+  // 적용 단추(primary)와 같은 모양·높이(대표 2026-12-03 '체크 버튼을 적용 버튼으로')
   return (
-    <button
-      type="submit"
-      aria-label={label}
-      title={label}
-      className={`pick-btn h-11 w-11 shrink-0 rounded-md border text-lg font-bold leading-none ${primary ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]" : "border-[var(--line-strong)] text-[var(--accent)] hover:border-[var(--accent)]"}`}
-    >
+    <button type="submit" aria-label={label} title={label} className={`pick-btn ${buttonClass("primary")} w-11 shrink-0 px-0! text-xl! font-bold sm:h-auto! sm:self-stretch!`}>
       {children}
     </button>
   );
+}
+
+/** 고르기 칸 + ✓ 칸 상자와 ✓를 한 줄로 맞춘다(넓은 화면은 ✓ 높이를 칸 상자 높이에 맞춤). 안의 양식은 display: contents */
+function PickGrid({ children }: { children: React.ReactNode }) {
+  return <div className="mt-1 grid grid-cols-[minmax(0,max-content)_auto] items-end justify-start gap-1.5 sm:grid-cols-[19.5rem_auto] sm:items-stretch">{children}</div>;
 }
 
 /**
@@ -108,24 +109,19 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
     <span className={`mr-1 inline-block rounded px-1 text-xs font-semibold ${m ? "bg-[var(--danger)] text-white" : "border border-[var(--line-strong)] text-[var(--fg)]"}`}>{d ? damageLabel(d) : "그 밖의 작업"}</span>
   );
   // 번호 바꾸기(대표 2026-12-03 '옮기기 역할?'): 지금 번호는 빼고 다른 번호를 골라야 누를 수 있다
-  const move = (want: string, open: boolean) => (
-    <form action={estimateAction} className="pick-ok mt-1 flex flex-nowrap! items-end sm:[&>.fld]:shrink-0! [&>.fld]:min-w-0 gap-1.5 text-[var(--fg)]">
+  const move = (want: string) => (
+    <form action={estimateAction} className="pick-ok contents! text-[var(--fg)]">
       <Hidden roId={roId} id={eid} intent="moveLine" />
       <input type="hidden" name="lineId" value={l.id} />
-      {open ? (
-        <SelectField help="est.damage" name="damageId" defaultValue={want} options={damageOpts(damages)} />
-      ) : (
-        <SelectField help="est.damage" name="damageId" required placeholder="다른 번호 고르기" options={damageOpts(damages, NO_DAMAGE).filter((o) => o.value !== (l.damageId ?? NO_DAMAGE))} />
-      )}
-      <IconSubmit label="이 번호로 바꾸기" primary={open}>
-        ✓
-      </IconSubmit>
+      {/* 지금 번호는 목록에서 빼고, 고르기 전(빈 칸)에는 ✓가 막힌다. 빨간 줄은 맞는 번호를 미리 골라 둔다 */}
+      <SelectField help="est.damage" name="damageId" required defaultValue={want} placeholder="다른 번호 고르기" options={damageOpts(damages, NO_DAMAGE).filter((o) => o.value !== (l.damageId ?? NO_DAMAGE))} />
+      <IconSubmit label="이 번호로 바꾸기">✓</IconSubmit>
     </form>
   );
   // 진단에 없는 부위를 새 번호로 더하기(대표 2026-12-03). 기본값은 줄 이름에 적힌 부위 중 진단에 없는 것
   const named = partsInLine(l.name).find((p) => !damages.some((d) => d.part === p)) ?? "";
   const add = (
-    <form action={estimateAction} className="pick-ok mt-1 flex flex-nowrap! items-end sm:[&>.fld]:shrink-0! [&>.fld]:min-w-0 gap-1.5 text-[var(--fg)]">
+    <form action={estimateAction} className="pick-ok contents! text-[var(--fg)]">
       <Hidden roId={roId} id={eid} intent="addDamage" />
       <input type="hidden" name="lineId" value={l.id} />
       <SelectField help="est.newDamage" name="part" required defaultValue={named} placeholder="부위 고르기" options={BODY_PARTS.map((b) => ({ value: b.id, label: sideText(b.label) }))} />
@@ -144,8 +140,10 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
             <span className="sr-only">번호 바꾸기</span>
             {chip}
           </summary>
-          {move("", false)}
-          {add}
+          <PickGrid>
+            {move("")}
+            {add}
+          </PickGrid>
         </details>
       ) : (
         chip
@@ -159,8 +157,12 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
               {m.now ? "이름에 적힌 부위와 번호가 다릅니다." : "번호가 없습니다."} 맞는 곳: <b>{m.suggest ? damageLabel(m.suggest) : "그 밖의 작업"}</b>
             </>
           )}
-          {canMove && move(m.suggest?.id ?? (m.missing ? (damages[0]?.id ?? "") : ""), true)}
-          {canMove && !m.suggest && add}
+          {canMove && (
+            <PickGrid>
+              {move(m.suggest?.id ?? (m.missing ? (damages[0]?.id ?? "") : ""))}
+              {!m.suggest && add}
+            </PickGrid>
+          )}
         </div>
       )}
     </>
@@ -659,7 +661,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                       <td className="py-1.5 pr-2 text-right tabular-nums">{l.category === "part" ? won(l.qty * l.unitWon) : ""}</td>
                       <td className="py-1.5 pr-2 text-right tabular-nums">
                         {l.category === "part" ? "" : won(l.laborWon)}
-                        {l.laborMinutes > 0 && <span className="block text-xs text-[var(--muted)]">{fmtMinutes(l.laborMinutes)}</span>}
+                        {l.laborMinutes > 0 && <span className="block whitespace-nowrap text-xs text-[var(--muted)]">{fmtMinutes(l.laborMinutes)}</span>}
                       </td>
                     </tr>
                     );
