@@ -126,6 +126,13 @@ export default async function TradePage({
                   >
                     정비명세서 한꺼번에 인쇄
                   </Link>
+                  <Link
+                    href={`/money/accounts/${id}/trade/category${query ? `?${query}` : ""}`}
+                    className={buttonClass("secondary")}
+                    title="항목별 금액이 잘못 나뉘었으면 견적 줄의 항목 구분을 한꺼번에 다시 분류합니다(금액은 그대로)"
+                  >
+                    항목 구분 다시 분류
+                  </Link>
                 </>
               )}
             </div>
