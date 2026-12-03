@@ -230,6 +230,16 @@
   table.table-cards td:first-child {
     font-weight: 600;
   }
+  /* 견적 줄 ▲▼ 칸(대표 2026-12-03)은 한 줄을 차지하지 않고 카드 오른쪽 위에 붙인다 */
+  table.table-cards tr:has(> td.line-order) {
+    position: relative;
+    padding-right: 2.25rem;
+  }
+  table.table-cards td.line-order {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.25rem;
+  }
 }
 
 /* ── 입력 양식 짜임새(대표 지시 2026-11-12).
@@ -549,4 +559,10 @@ main section ul.divide-y > li:last-child {
 /* 구분선 목록에서 숨긴 줄(더 보기용 data-more)이 뒤에 있어도, 보이는 마지막 줄 아래에는 선을 긋지 않는다 */
 main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
   border-bottom-width: 0;
+}
+
+/* 고르기 칸 옆 아이콘 단추(✓·＋): 아직 고르지 않았으면 흐리게 막는다(대표 2026-12-03) */
+.pick-ok:has(select:invalid) .pick-btn {
+  opacity: 0.3;
+  pointer-events: none;
 }

@@ -295,8 +295,10 @@ export async function estimateAction(form: FormData) {
   const roId = s("roId");
   const id = s("estimateId");
   // 부품 넣기 양식에서 왔으면 그 양식을 펼친 채 돌아간다(다음 부품을 바로 찾게)
-  const back = `/repairs/${roId}/estimate/${id}${s("partFocus") ? "?part=1" : ""}`;
   const intent = s("intent");
+  // 줄 번호·순서를 바꾸면 누른 줄 자리로 돌아온다(대표 2026-12-03: 누르면 화면이 위로 튐)
+  const spot = intent === "lineOrder" && s("dir") === "sort" ? "#est-order" : ["lineOrder", "moveLine", "addDamage"].includes(intent) && s("lineId") ? `#line-${s("lineId")}` : "";
+  const back = `/repairs/${roId}/estimate/${id}${s("partFocus") ? "?part=1" : ""}${spot}`;
   const root = await getDb();
   let msg = "저장했습니다";
   // 견적 고치기(대표 요청 2026-12-01): 같은 견적을 작성 중으로 되돌리거나 새 차수로 베껴 그 화면으로 간다
@@ -356,7 +358,7 @@ export async function estimateAction(form: FormData) {
       await clearAosEstimate(db, user);
       msg = "올린 AOS 견적서를 지웠습니다";
     } else if (intent === "moveLine") {
-      await moveLineDamage(db, user, id, s("lineId"), s("damageId") || null);
+      await moveLineDamage(db, user, id, s("lineId"), s("damageId") && s("damageId") !== "none" ? s("damageId") : null);
       msg = "항목의 번호를 옮겼습니다(금액·승인은 그대로). 작업자용 견적표를 다시 뽑아 붙이세요";
     } else if (intent === "lineOrder") {
       const dir = s("dir") === "up" ? "up" : s("dir") === "down" ? "down" : "sort";
