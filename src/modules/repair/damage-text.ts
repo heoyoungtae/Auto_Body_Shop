@@ -41,6 +41,12 @@ const WORDS: [string, string][] = [
   ["사이드미러|백미러|아웃사이드미러|미러", "mirror"],
   ["사이드실|사이드스커트|로커패널|락커패널|로커|락커", "sill"],
   ["쿼터패널|쿼터", "quarter"],
+  // 필러(차 기둥, 대표 2026-12-03). 글은 소문자·띄어쓰기 없이 읽으므로 'A 필러'도 'a필러'. 글자 없이 '필러'만 있으면 어느 것인지 묻는다
+  ["a필러|a필라|에이필러|에이필라|프론트필러|프런트필러|a기둥", "a_pillar"],
+  ["b필러|b필라|비필러|비필라|센터필러|b기둥", "b_pillar"],
+  ["c필러|c필라|씨필러|씨필라|c기둥", "c_pillar"],
+  ["d필러|d필라|디필러|디필라|d기둥", "d_pillar"],
+  ["필러|필라", "pillar"],
   // 휠하우스·휠아치(몰딩)는 바퀴가 아니라 펜더 쪽(뒤면 쿼터)
   ["펜더|휀더|휀다|펜다|훼다|휠하우스|휠아치", "fender"],
   ["앞문|뒷문|뒤문|도어|(?<=석)문", "door"],
@@ -150,6 +156,8 @@ export function partsIn(raw: string, w: TextRules = DEFAULT_TEXT_RULES): { parts
     else if (g === "headlamp") needSide("헤드램프", (x) => [`${x}_headlamp`]);
     else if (g === "taillamp") needSide("리어램프", (x) => [`${x}_taillamp`]);
     else if (g === "bed") needSide("적재함 옆판", (x) => [`${x}_bed`]);
+    else if (/^[abcd]_pillar$/.test(g)) needSide(`${g[0].toUpperCase()}필러`, (x) => [`${x}_${g}`]);
+    else if (g === "pillar") issues.push("필러: A·B·C·D 중 어느 필러인지 알 수 없습니다");
     else if (g === "wheel") {
       if (/4짝|4개|네짝|4본|사짝|휠4/.test(s)) ["l_f_wheel", "r_f_wheel", "l_r_wheel", "r_r_wheel"].forEach(add);
       else if (!side || !fr) issues.push(`바퀴: ${!side && !fr ? "어느 바퀴인지" : !side ? "왼쪽·오른쪽을" : "앞·뒤를"} 알 수 없습니다`);
