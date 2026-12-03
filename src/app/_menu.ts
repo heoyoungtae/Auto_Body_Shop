@@ -54,12 +54,6 @@ export const MENU: MenuGroup[] = [
       // 홈페이지로 들어온 견적 요청도 상담의 시작이라 여기에도 보인다(원래 자리는 홈페이지 묶음)
       { label: "견적 요청함", perm: ["consult.write"], href: "/consults?f=online", std: "STD-01", also: true },
       {
-        label: "업체 주문 앱(테크베이)",
-        perm: ["portal.order"],
-        href: "/portal-orders",
-        std: "STD-01",
-      },
-      {
         label: "입고·진단",
         perm: ["repair.write", "diag.write", "diag.confirm"],
         href: "/repairs",

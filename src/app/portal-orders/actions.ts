@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { importTechbayOrders, linkPortalOrder, PortalError, listStatusOf, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayWatchSettings } from "@/modules/partner/service";
+import { importTechbayOrders, linkPortalOrder, PortalError, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayMissedSettings, techbaySkipMissed, techbayWatchSettings } from "@/modules/partner/service";
 import { recordPartnerApprovals } from "@/modules/repair/estimate-approval";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
@@ -37,6 +37,10 @@ export async function techbayAction(form: FormData) {
         await techbayWatchSettings(db, user, { on: str(form, "on") === "1", roles: form.getAll("roles").map(String), from: str(form, "from"), to: str(form, "to"), every: Number(str(form, "every")) });
         msg = str(form, "on") === "1" ? "상품화 접수 감시를 켰습니다" : "상품화 접수 감시를 껐습니다";
         break;
+      case "missed":
+        await techbayMissedSettings(db, user, { since: str(form, "since"), unskip: str(form, "unskip") === "1" });
+        msg = str(form, "unskip") === "1" ? "빼 둔 입고완료 건을 다시 보이게 했습니다" : "놓친 건 기준일을 저장했습니다";
+        break;
       case "logout":
         await techbayLogout(db, user);
         msg = "테크베이 연결을 끊었습니다";
@@ -50,22 +54,37 @@ export async function techbayAction(form: FormData) {
   redirect(noticeUrl(back, msg));
 }
 
-/** 고른 테크베이 주문을 업체 고객 앞 상담으로 */
+/** 고른 테크베이 주문을 업체 고객 앞 상담으로: A 상품화접수(입고 전)·B 놓친 건(이미 입고완료). intent=skip 이면 고른 놓친 건을 목록에서 뺀다 */
 export async function importAction(form: FormData) {
   const user = await requireUser();
   const customerId = str(form, "customerId");
-  const src = listStatusOf(str(form, "src"));
-  const base = `/portal-orders?${src === "requested" ? "src=requested&" : ""}customer=${customerId}`;
+  const base = `/portal-orders?customer=${customerId}`;
   const back = `${base}&load=1`;
   let msg = "";
+  let to = base;
   try {
-    const made = await importTechbayOrders(await getDb(), user, customerId, form.getAll("order").map(String), undefined, new Date(), src);
-    const moved = made.filter((m) => m.moved).length;
-    msg = made.length ? `주문 ${made.length}건을 상담으로 만들었습니다(${made.map((m) => `${m.docNo} ${m.plateNo}`).join(", ")})${moved ? ` · 다른 고객의 차 ${moved}대를 이 업체로 옮김` : ""}. 차가 들어오면 상담에서 '입고 시작'을 누르세요${src === "requested" ? "(테크베이 상품화 앱에도 입고완료가 자동으로 갑니다)" : ""}` : "불러올 주문이 없습니다(이미 불러왔거나 차량번호가 없음)";
+    const db = await getDb();
+    const missed = form.getAll("missed").map(String).filter(Boolean);
+    if (str(form, "intent") === "skip") {
+      const n = await techbaySkipMissed(db, user, missed);
+      msg = `입고완료 건 ${n}건을 목록에서 뺐습니다(불러오지 않음). 되살리려면 설정 › 테크베이 › 상품화 접수 감시`;
+      to = back;
+    } else {
+      const order = form.getAll("order").map(String).filter(Boolean);
+      if (!order.length && !missed.length) throw new PortalError("불러올 주문을 하나 이상 골라 주세요");
+      const made = [
+        ...(order.length ? await importTechbayOrders(db, user, customerId, order, undefined, new Date(), "requested") : []),
+        ...(missed.length ? await importTechbayOrders(db, user, customerId, missed, undefined, new Date(), "reception_completed") : []),
+      ];
+      const moved = made.filter((m) => m.moved).length;
+      msg = made.length
+        ? `주문 ${made.length}건을 상담으로 만들었습니다(${made.map((m) => `${m.docNo} ${m.plateNo}`).join(", ")})${moved ? ` · 다른 고객의 차 ${moved}대를 이 업체로 옮김` : ""}. 차가 들어오면 상담에서 '입고 시작'을 누르세요${order.length ? "(상품화접수 건은 테크베이 상품화 앱에도 입고완료가 자동으로 갑니다)" : ""}`
+        : "불러올 주문이 없습니다(이미 불러왔거나 차량번호가 없음)";
+    }
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl(base, msg));
+  redirect(noticeUrl(to, msg));
 }
 
 /** 그쪽 앱 주문번호 잇기, 진행 상태 '등록함' */
@@ -116,10 +135,10 @@ export async function partnerApproveAction(form: FormData) {
 }
 
 /** 화면에 머무는 동안 건수 새로 읽기(읽기만) */
-export async function waitingCountAction(src: string) {
+export async function waitingCountAction() {
   const user = await requireUser();
   try {
-    return await techbayWaitingCount(await getDb(), user, listStatusOf(src));
+    return await techbayWaitingCount(await getDb(), user);
   } catch {
     return null;
   }

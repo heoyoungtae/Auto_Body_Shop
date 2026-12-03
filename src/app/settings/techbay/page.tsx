@@ -7,7 +7,7 @@ import { customer } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { tvLinkView } from "@/modules/dashboard/tv";
 import { appUrl } from "@/modules/customer/service";
-import { techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
+import { techbayMissedInfo, techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
 import { loadRules, loadWords, rulesHistory } from "@/modules/partner/techbay-check";
 import { itemLabel, parseLine, REQ_METHOD_LABEL, type RuleOverrides } from "@/modules/partner/techbay-items";
 import { ruleClashes } from "@/modules/partner/techbay-rules";
@@ -17,7 +17,7 @@ import { inArray } from "drizzle-orm";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { techbayBaseRules } from "@/modules/partner/techbay-rules";
-import { BaseRulesCard, ConnectCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
+import { BaseRulesCard, ConnectCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 
 const TECHBAY_TABS = [
   { v: "connect", label: "연결" },
@@ -56,6 +56,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {(tab === "connect" || tab === "watch") && !portal && <p data-wide="" className="text-sm text-[var(--muted)]">테크베이 연결과 감시는 대표·공장장·상담원이 정합니다.</p>}
         {tab === "connect" && portal && <ConnectCard st={await techbayStatus(db)} back={back} />}
         {tab === "watch" && portal && <WatchCard watch={await techbayWatchInfo(db)} back={back} />}
+        {tab === "watch" && portal && <MissedCard missed={await techbayMissedInfo(db)} back={back} />}
         {tab === "words" && <WordsCard words={await loadWords(db)} canEdit={can(user, "diag.confirm")} back={back} />}
         {tab === "words" && (await rulesCard(db, user, q))}
         {tab === "tv" && (await tvCard(db, user, back))}

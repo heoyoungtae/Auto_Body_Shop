@@ -53,7 +53,7 @@ export function PortalLinkLine({ link, techbay = false }: { link: PortalLink; te
 }
 
 /** 테크베이(대표 결정 2026-12-03): '등록함' 단추 없이 상품화 앱 단계만 보여 준다.
- *  입고완료: 상품화접수에서 불러온 건은 입고 시작 때 자동(실패했으면 다시 보내기), 입고완료에서 불러온 건은 불러올 때 이미 입고완료 */
+ *  입고완료: 상품화접수에서 불러온 건은 입고 시작 때 자동(실패했으면 다시 보내기), 입고완료 목록에서 불러온 건(놓친 건 포함)은 상품화 앱에서 먼저 입고완료 */
 function TechbaySteps({ v, back }: { v: V; back: string }) {
   const done = v.posted.find((p) => p.step === "intake");
   const box = "rounded-md border px-2 py-1 text-xs";
@@ -69,7 +69,7 @@ function TechbaySteps({ v, back }: { v: V; back: string }) {
         </span>
       ) : !v.autoIntake ? (
         <span className={`${box} border-[var(--ok)] bg-[var(--ok-soft)]`}>
-          ✓ 입고완료 <span className="text-[var(--muted)]">· 불러올 때 이미</span>
+          ✓ 입고완료 <span className="text-[var(--muted)]">· 상품화 앱에서 먼저</span>
         </span>
       ) : v.reached.includes("intake") ? (
         <span className="flex flex-wrap items-center gap-2">
