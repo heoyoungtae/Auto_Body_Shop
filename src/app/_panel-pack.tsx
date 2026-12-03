@@ -42,6 +42,7 @@ function unpack(g: HTMLElement) {
  * 늘린 패널에 숨겨 둔 목록 줄(data-more)이 있으면 들어가는 만큼 더 보인다.
  */
 function matchSide(g: HTMLElement) {
+  unfloat(g);
   const kids = (Array.from(g.children) as HTMLElement[]).filter((c) => c.getClientRects().length);
   const clear = () => {
     for (const c of Array.from(g.children) as HTMLElement[]) {
@@ -60,6 +61,9 @@ function matchSide(g: HTMLElement) {
     k.dataset.autoMatch = "1";
     k.style.alignSelf = "stretch";
   }
+  // 한쪽이 패널 여러 개를 쌓은 열 상자이고 다른 쪽이 짧으면, 짧은 칸은 옆 패널 높이까지만 늘리고
+  // 그 아래 긴 쪽 패널들은 전체 폭으로 넓혀 빈 곳을 채운다(대표 지시 2026-12-03)
+  if (float(g, kids)) return;
   // 패널을 쌓은 열 상자: 마지막 패널을 상자 바닥까지 늘린다(flex 로 바꾸면 쌓인 패널 사이 여백이 겹쳐 간격이 두 배가 된다)
   // 열 상자의 맨 아래가 패널이 아니면(저장 단추 등) 늘리지 않는다
   const lasts = kids.map((k) => (k.tagName !== "SECTION" && k.lastElementChild?.tagName === "SECTION" ? (k.lastElementChild as HTMLElement) : null));
@@ -86,7 +90,116 @@ function matchSide(g: HTMLElement) {
         break;
       }
     }
+    // 채울 내용이 없으면 늘리지 않고 제 높이로 둔다(속이 텅 빈 큰 패널보다 낫다)
+    if (sparse(panel, room)) {
+      hideMore(panel);
+      if (panel === k) k.style.alignSelf = "start";
+      else panel.style.removeProperty("min-height");
+    }
   }
+}
+
+const FLOAT_STYLES = ["display", "grid-column", "grid-row", "margin-top", "margin-bottom", "align-self"];
+
+/** float 로 바꿔 둔 배치를 원래대로 */
+function unfloat(g: HTMLElement) {
+  if (!g.dataset.float) return;
+  delete g.dataset.float;
+  for (const e of Array.from(g.querySelectorAll<HTMLElement>("[data-float-item]"))) {
+    delete e.dataset.floatItem;
+    for (const p of FLOAT_STYLES) e.style.removeProperty(p);
+  }
+}
+
+/**
+ * 2단(긴 열 상자 + 짧은 옆 칸)에서 짧은 옆 칸 옆에 놓일 패널 k개만 2단으로 두고, 나머지는 전체 폭으로.
+ * 긴 열 상자를 display: contents 로 풀어 그 패널들을 바깥 grid 에 직접 놓는다(DOM 은 그대로).
+ * 바꿨으면 true.
+ */
+function float(g: HTMLElement, kids: HTMLElement[]) {
+  // 늘리기 전 제 높이로 잰다
+  for (const k of kids) {
+    k.style.alignSelf = "start";
+    if (k.tagName !== "SECTION") (k.lastElementChild as HTMLElement | null)?.style.removeProperty("min-height");
+    hideMore(k);
+  }
+  const h = kids.map((k) => k.getBoundingClientRect().height);
+  const li = h[0] >= h[1] ? 0 : 1;
+  const long = kids[li], side = kids[1 - li];
+  const cs = getComputedStyle(long);
+  const plain = long.tagName === "DIV" && !parseFloat(cs.paddingTop) && !parseFloat(cs.paddingBottom) && !parseFloat(cs.borderTopWidth) && cs.backgroundColor === "rgba(0, 0, 0, 0)";
+  const items = (Array.from(long.children) as HTMLElement[]).filter((c) => c.getClientRects().length);
+  const back = () => {
+    for (const k of kids) k.style.alignSelf = "stretch";
+    return false;
+  };
+  if (!plain || items.length < 2 || g.children.length !== 2) return back();
+  // 짧은 칸 높이를 덮는 데 필요한 긴 쪽 패널 수
+  const need = h[1 - li];
+  const top0 = items[0].getBoundingClientRect().top;
+  let n = 0;
+  while (n < items.length && items[n].getBoundingClientRect().bottom - top0 < need - 1) n++;
+  n = Math.min(n + 1, items.length);
+  if (n >= items.length) return back();
+  // 바깥 grid 의 열 줄 번호(1부터): 화면 위치로 찾는다
+  const tracks = getComputedStyle(g).gridTemplateColumns.split(" ").map(parseFloat);
+  const gap = parseFloat(getComputedStyle(g).columnGap) || 0;
+  const left0 = g.getBoundingClientRect().left + (parseFloat(getComputedStyle(g).paddingLeft) || 0) + (parseFloat(getComputedStyle(g).borderLeftWidth) || 0);
+  const lines: number[] = [];
+  let x = left0;
+  for (const t of tracks) {
+    lines.push(x);
+    x += t + gap;
+  }
+  lines.push(x);
+  const span = (r: DOMRect) => {
+    const a = lines.findIndex((l) => Math.abs(l - r.left) < 3);
+    const b = lines.findIndex((l) => Math.abs(l - gap - r.right) < 3 || Math.abs(l - r.right) < 3);
+    return a < 0 || b <= a ? null : `${a + 1} / ${b + 1}`;
+  };
+  const lc = span(long.getBoundingClientRect()), sc = span(side.getBoundingClientRect());
+  if (!lc || !sc) return back();
+  const mark = (e: HTMLElement) => (e.dataset.floatItem = "1");
+  g.dataset.float = "1";
+  mark(long);
+  long.style.display = "contents";
+  mark(side);
+  side.style.gridColumn = sc;
+  side.style.gridRow = `1 / span ${n}`;
+  side.style.alignSelf = "stretch";
+  items.forEach((e, i) => {
+    mark(e);
+    // 열 상자의 쌓기 간격(space-y)은 빼고 바깥 grid 의 간격만 쓴다
+    e.style.setProperty("margin-top", "0px", "important");
+    e.style.setProperty("margin-bottom", "0px", "important");
+    // 옆 칸 옆 패널은 줄 높이만큼(옆 칸이 조금 더 길면 그만큼 늘어 바닥이 맞는다)
+    e.style.alignSelf = i < n ? "stretch" : "start";
+    if (i < n) {
+      e.style.gridColumn = lc;
+      e.style.gridRow = `${i + 1}`;
+    } else e.style.gridColumn = "1 / -1";
+  });
+  // 옆 칸이 열 상자면 마지막 패널을 늘리고, 숨긴 목록 줄을 들어가는 만큼 보인다
+  const last = side.tagName !== "SECTION" && side.lastElementChild?.tagName === "SECTION" ? (side.lastElementChild as HTMLElement) : null;
+  if (last) {
+    last.style.removeProperty("min-height");
+    const pad = parseFloat(getComputedStyle(side).paddingBottom) || 0;
+    const want = side.getBoundingClientRect().bottom - pad - last.getBoundingClientRect().top;
+    if (want > last.getBoundingClientRect().height + 1) last.style.minHeight = `${want}px`;
+  }
+  const panel = (side.tagName === "SECTION" ? side : last) as HTMLElement | null;
+  if (panel) {
+    hideMore(panel);
+    const room = panel.getBoundingClientRect().height;
+    for (const e of Array.from(panel.querySelectorAll<HTMLElement>("[data-more][hidden]"))) {
+      e.hidden = false;
+      if (natural(panel) + shownMore(panel).reduce((m, y) => m + y.getBoundingClientRect().height, 0) > room) {
+        e.hidden = true;
+        break;
+      }
+    }
+  }
+  return true;
 }
 
 /** 펼쳐 보인 '더 보기' 줄(data-more) — 패널을 늘린 만큼 목록을 더 보여 빈 곳을 채운 것 */
@@ -107,6 +220,15 @@ function natural(c: HTMLElement) {
   const cs = getComputedStyle(c);
   const extra = shownMore(c).reduce((n, e) => n + e.getBoundingClientRect().height, 0);
   return bottom - top + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) - extra;
+}
+
+/**
+ * 늘려도 채울 내용이 없는 패널인가(대표 지시 2026-12-03 "내용이 많으면 모를까, 그렇지 않으면 늘리지 말 것").
+ * 숨긴 목록 줄을 다 보여도 늘어난 자리의 절반을 못 채우고 빈 곳이 120px 넘게 남으면 늘리지 않는다.
+ */
+function sparse(c: HTMLElement, room: number) {
+  const used = natural(c) + shownMore(c).reduce((n, x) => n + x.getBoundingClientRect().height, 0);
+  return used < room / 2 && room - used > 120;
 }
 
 function hideMore(c: HTMLElement) {
@@ -153,6 +275,13 @@ function equalize(kids: HTMLElement[], gap: number) {
           e.hidden = true;
           break;
         }
+      }
+      // 채울 내용이 없으면 늘리지 않는다(바닥은 안 맞아도 속이 텅 빈 큰 패널보다 낫다)
+      if (sparse(k, room)) {
+        hideMore(k);
+        k.style.gridRowEnd = `span ${span}`;
+        k.style.alignSelf = "start";
+        k.style.removeProperty("margin-bottom");
       }
     }
   }
