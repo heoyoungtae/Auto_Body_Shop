@@ -52,28 +52,30 @@ const damageOpts = (damages: Dmg[], none = "") => [{ value: none, label: "그 �
 const NO_DAMAGE = "none";
 
 /**
- * ▲▼ 같은 번호 안에서 순서 바꾸기(대표 2026-12-03). 표 맨 앞 칸에 위아래로, 묶음 첫 줄은 ▼만·끝 줄은 ▲만,
- * 한 줄뿐인 번호는 단추 없음. 견적서·작업자용 견적표가 이 순서로 나온다
+ * ▲▼ 같은 번호 안에서 순서 바꾸기(대표 2026-12-03). 표 맨 앞 칸에 위아래로 늘 둘 다 두고,
+ * 묶음 첫 줄의 ▲·끝 줄의 ▼(한 줄뿐인 번호는 둘 다)는 흐리게 막는다. 견적서·작업자용 견적표가 이 순서로 나온다
  */
 function LineOrder({ lineId, roId, eid, up, down }: { lineId: string; roId: string; eid: string; up: boolean; down: boolean }) {
-  const btn = (dir: "up" | "down", on: boolean) =>
-    on ? (
-      <form action={estimateAction}>
-        <Hidden roId={roId} id={eid} intent="lineOrder" />
-        <input type="hidden" name="lineId" value={lineId} />
-        <input type="hidden" name="dir" value={dir} />
-        <button type="submit" aria-label={dir === "up" ? "위로" : "아래로"} title={dir === "up" ? "같은 번호 안에서 위로" : "같은 번호 안에서 아래로"} className="block h-6 w-6 rounded border border-[var(--line)] text-xs leading-none hover:border-[var(--accent)] hover:text-[var(--accent)]">
-          {dir === "up" ? "▲" : "▼"}
-        </button>
-      </form>
-    ) : (
-      <span className="block h-6 w-6" aria-hidden />
-    );
-  if (!up && !down) return null;
+  const btn = (dir: "up" | "down", on: boolean) => (
+    <form action={estimateAction}>
+      <Hidden roId={roId} id={eid} intent="lineOrder" />
+      <input type="hidden" name="lineId" value={lineId} />
+      <input type="hidden" name="dir" value={dir} />
+      <button
+        type="submit"
+        disabled={!on}
+        aria-label={dir === "up" ? "위로" : "아래로"}
+        title={on ? (dir === "up" ? "같은 번호 안에서 위로" : "같은 번호 안에서 아래로") : dir === "up" ? "이 번호의 첫 줄입니다" : "이 번호의 끝 줄입니다"}
+        className="block h-6 w-6 rounded border border-[var(--line)] text-xs leading-none enabled:hover:border-[var(--accent)] enabled:hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-30"
+      >
+        {dir === "up" ? "▲" : "▼"}
+      </button>
+    </form>
+  );
   return (
     <div className="flex flex-col gap-1">
       {btn("up", up)}
-      {down && btn("down", true)}
+      {btn("down", down)}
     </div>
   );
 }
@@ -85,7 +87,7 @@ function LineOrder({ lineId, roId, eid, up, down }: { lineId: string; roId: stri
 function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: string; damageId: string | null; name: string; category: string }; damages: Dmg[]; m?: LineMismatch & { now: Dmg | null; suggest: Dmg | null }; roId: string; eid: string; canMove: boolean; draft: boolean }) {
   const d = damages.find((x) => x.id === l.damageId);
   const chip = (
-    <span className={`mr-1 inline-block rounded px-1 text-xs font-semibold ${m ? "bg-[var(--danger)] text-white" : "border border-[var(--line-strong)]"}`}>{d ? damageLabel(d) : "그 밖의 작업"}</span>
+    <span className={`mr-1 inline-block rounded px-1 text-xs font-semibold ${m ? "bg-[var(--danger)] text-white" : "border border-[var(--line-strong)] text-[var(--fg)]"}`}>{d ? damageLabel(d) : "그 밖의 작업"}</span>
   );
   // 번호 바꾸기(대표 2026-12-03 '옮기기 역할?'): 지금 번호는 빼고 다른 번호를 골라야 누를 수 있다
   const move = (want: string, open: boolean) => (
@@ -112,7 +114,22 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
   );
   return (
     <>
-      {chip}
+      {!m && canMove ? (
+        // 번호 바꾸기(대표 2026-12-03): 펼침 줄 대신 번호 칩 앞 연필. 칩이나 연필을 누르면 아래에 고르기 칸이 열린다
+        <details className="text-xs text-[var(--muted)]">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden" title="번호 바꾸기">
+            <span aria-hidden className="text-sm leading-none text-[var(--muted)] hover:text-[var(--accent)]">
+              ✎
+            </span>
+            <span className="sr-only">번호 바꾸기</span>
+            {chip}
+          </summary>
+          {move("", false)}
+          {add}
+        </details>
+      ) : (
+        chip
+      )}
       {m && (
         <div className="my-1 rounded border border-[var(--danger)] px-2 py-1 text-xs text-[var(--danger)]">
           {m.missing ? (
@@ -125,13 +142,6 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
           {canMove && move(m.suggest?.id ?? (m.missing ? (damages[0]?.id ?? "") : ""), true)}
           {canMove && !m.suggest && add}
         </div>
-      )}
-      {!m && canMove && (
-        <details className="mt-0.5 text-xs text-[var(--muted)]">
-          <summary className="cursor-pointer">번호 바꾸기</summary>
-          {move("", false)}
-          {add}
-        </details>
       )}
     </>
   );
