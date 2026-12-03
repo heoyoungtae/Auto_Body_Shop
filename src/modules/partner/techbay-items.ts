@@ -51,16 +51,19 @@ const compact = (s: string) => s.toLowerCase().replace(/\s+/g, "");
  * 요청 방법(낱말만 보고). 교환이 먼저(부품 교환 뒤 도장). 판금이 적혀 있어야 판금+도장이고,
  * 도색·도장만 있으면 도장만(판금 공임이 붙지 않게, 대표 2026-12-01). 재조립·유격·탈부착은 탈부착·재조립
  */
+/** 요청 방법 낱말(위에서부터 먼저 맞음). 설정 › 테크베이 '기본 규칙'에도 이 표를 그대로 보여 준다 */
+export const METHOD_WORDS: [ReqMethod, string][] = [
+  ["replace", "교환|교체|신품|새것으로"],
+  ["partial", "판금|복원|용접|부식제거|녹제거|펴"],
+  ["pdr", "덴트|pdr|무도장"],
+  ["paint", "도색|도장|페인트|칠|터치업|붓터치"],
+  ["detach", "재조립|탈부착|유격|체결|재장착|장착"],
+  ["partial", "수리"],
+  ["polish", "광택|폴리싱|컴파운드|기스제거|흠집제거"],
+];
 export function methodIn(s: string): ReqMethod | null {
   const t = compact(s);
-  if (/교환|교체|신품|새것으로/.test(t)) return "replace";
-  if (/판금|복원|용접|부식제거|녹제거|펴/.test(t)) return "partial";
-  if (/덴트|pdr|무도장/.test(t)) return "pdr";
-  if (/도색|도장|페인트|칠|터치업|붓터치/.test(t)) return "paint";
-  if (/재조립|탈부착|유격|체결|재장착|장착/.test(t)) return "detach";
-  if (/수리/.test(t)) return "partial";
-  if (/광택|폴리싱|컴파운드|기스제거|흠집제거/.test(t)) return "polish";
-  return null;
+  return METHOD_WORDS.find(([, w]) => new RegExp(w).test(t))?.[0] ?? null;
 }
 
 /**
@@ -85,7 +88,7 @@ export function requestOf(s: string): { method: ReqMethod | null; scope: "full" 
 }
 
 /** 큰 판에 붙은 작은 부품(테크베이에서 자주 나오는 말). 견적은 그 부품 공임으로 잡는다 */
-const SUB_WORDS: [RegExp, string][] = [
+export const SUB_WORDS: [RegExp, string][] = [
   [/가니시|가니쉬/, "가니시"],
   [/클래딩/, "클래딩"],
   [/트림/, "트림"],
@@ -101,7 +104,7 @@ export function subIn(s: string): string | undefined {
   return SUB_WORDS.find(([r]) => r.test(t))?.[1];
 }
 /** 부위 이름 없이 부품만 적었을 때 붙일 큰 부위(앞·뒤는 문장에서 읽는다) */
-const SUB_HOME: Record<string, string> = { 스키드플레이트: "범퍼", 스포일러: "트렁크" };
+export const SUB_HOME: Record<string, string> = { 스키드플레이트: "범퍼", 스포일러: "트렁크" };
 
 /** 손상 낱말이 없을 때의 기호: 판금은 찌그러짐, 도색만이면 긁힘, 교환은 찌그러짐(유리·램프는 깨짐) */
 function defaultKind(part: string, line: string): ZoneKind {

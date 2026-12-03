@@ -17,6 +17,7 @@ import { CopyButton } from "../../money/bank/copy-button";
 import { techbayAction } from "../../portal-orders/actions";
 import { removeTbWordAction } from "../body-parts/actions";
 import { tvLinkAction } from "../tv/actions";
+import type { RuleGroup } from "@/modules/partner/techbay-rules";
 
 type St = Awaited<ReturnType<typeof techbayStatus>>;
 type Watch = Awaited<ReturnType<typeof techbayWatchInfo>>;
@@ -315,6 +316,39 @@ export function TvCard({
           링크는 대표가 만들고 관리합니다.
         </p>
       )}
+    </Card>
+  );
+}
+
+/** 앱에 들어 있는 기본 규칙(대표 요청 2026-12-03). 읽기 전용이고 기억한 말보다 뒤에 적용된다 */
+export function BaseRulesCard({ groups }: { groups: RuleGroup[] }) {
+  return (
+    <Card title="기본 규칙(앱에 들어 있음)" help={{ kind: "panel", id: "set.tbRules" }}>
+      <p className="mb-2 text-sm text-[var(--muted)]">
+        테크베이 요청 줄을 읽을 때 앱이 처음부터 쓰는 규칙입니다. 여기서는 바꿀 수 없습니다. 기억한 말이 있으면 그 말을 먼저 바꿔 읽은 뒤 이 규칙을 씁니다.
+      </p>
+      <div className="space-y-2">
+        {groups.map((g) => (
+          <details key={g.title} className="rounded-md border border-[var(--line)]">
+            <summary className="cursor-pointer px-3 py-1.5 text-sm font-semibold">
+              {g.title} <span className="text-xs font-normal text-[var(--muted)]">· {g.rows.length}줄</span>
+            </summary>
+            <div className="border-t border-[var(--line)] px-3 py-2">
+              {g.note && <p className="mb-1.5 text-xs text-[var(--muted)]">{g.note}</p>}
+              <table className="w-full text-sm">
+                <tbody className="divide-y divide-[var(--line)]">
+                  {g.rows.map((r, i) => (
+                    <tr key={i}>
+                      <td className="py-1 pr-3 align-top">{r.words.map((w) => `'${w}'`).join(", ")}</td>
+                      <td className="w-2/5 py-1 align-top font-medium">→ {r.means}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        ))}
+      </div>
     </Card>
   );
 }
