@@ -47,7 +47,36 @@ type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Dmg = Awaited<ReturnType<typeof listDamage>>[number];
 
 /** 부위 번호 고르기 목록(진단 번호 + 그 밖의 작업) */
-const damageOpts = (damages: Dmg[]) => [{ value: "", label: "그 밖의 작업(번호 없음)" }, ...damages.map((d) => ({ value: d.id, label: damageLabel(d) }))];
+const damageOpts = (damages: Dmg[], none = "") => [{ value: none, label: "그 밖의 작업(번호 없음)" }, ...damages.map((d) => ({ value: d.id, label: damageLabel(d) }))];
+/** '다른 번호 고르기' 칸에서 '그 밖의 작업'의 값(빈 값은 '고르지 않음'이라서) */
+const NO_DAMAGE = "none";
+
+/**
+ * ▲▼ 같은 번호 안에서 순서 바꾸기(대표 2026-12-03). 표 맨 앞 칸에 위아래로, 묶음 첫 줄은 ▼만·끝 줄은 ▲만,
+ * 한 줄뿐인 번호는 단추 없음. 견적서·작업자용 견적표가 이 순서로 나온다
+ */
+function LineOrder({ lineId, roId, eid, up, down }: { lineId: string; roId: string; eid: string; up: boolean; down: boolean }) {
+  const btn = (dir: "up" | "down", on: boolean) =>
+    on ? (
+      <form action={estimateAction}>
+        <Hidden roId={roId} id={eid} intent="lineOrder" />
+        <input type="hidden" name="lineId" value={lineId} />
+        <input type="hidden" name="dir" value={dir} />
+        <button type="submit" aria-label={dir === "up" ? "위로" : "아래로"} title={dir === "up" ? "같은 번호 안에서 위로" : "같은 번호 안에서 아래로"} className="block h-6 w-6 rounded border border-[var(--line)] text-xs leading-none hover:border-[var(--accent)] hover:text-[var(--accent)]">
+          {dir === "up" ? "▲" : "▼"}
+        </button>
+      </form>
+    ) : (
+      <span className="block h-6 w-6" aria-hidden />
+    );
+  if (!up && !down) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      {btn("up", up)}
+      {down && btn("down", true)}
+    </div>
+  );
+}
 
 /**
  * 줄마다 묶인 번호(대표 2026-12-03 번호·작업 어긋남). 어긋나면 빨간 줄과 '옮기기'.
@@ -58,12 +87,17 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
   const chip = (
     <span className={`mr-1 inline-block rounded px-1 text-xs font-semibold ${m ? "bg-[var(--danger)] text-white" : "border border-[var(--line-strong)]"}`}>{d ? damageLabel(d) : "그 밖의 작업"}</span>
   );
-  const move = (want: string, label: string, open: boolean) => (
+  // 번호 바꾸기(대표 2026-12-03 '옮기기 역할?'): 지금 번호는 빼고 다른 번호를 골라야 누를 수 있다
+  const move = (want: string, open: boolean) => (
     <form action={estimateAction} className="mt-1 flex flex-wrap items-end gap-1.5 text-[var(--fg)]">
       <Hidden roId={roId} id={eid} intent="moveLine" />
       <input type="hidden" name="lineId" value={l.id} />
-      <SelectField help="est.damage" name="damageId" defaultValue={want} options={damageOpts(damages)} />
-      <SubmitButton variant={open ? "primary" : "secondary"}>{label}</SubmitButton>
+      {open ? (
+        <SelectField help="est.damage" name="damageId" defaultValue={want} options={damageOpts(damages)} />
+      ) : (
+        <SelectField help="est.damage" name="damageId" required placeholder="다른 번호 고르기" options={damageOpts(damages, NO_DAMAGE).filter((o) => o.value !== (l.damageId ?? NO_DAMAGE))} />
+      )}
+      <SubmitButton variant={open ? "primary" : "secondary"}>이 번호로 바꾸기</SubmitButton>
     </form>
   );
   // 진단에 없는 부위를 새 번호로 더하기(대표 2026-12-03). 기본값은 줄 이름에 적힌 부위 중 진단에 없는 것
@@ -76,25 +110,8 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
       <SubmitButton variant="secondary">새 번호로 더하기</SubmitButton>
     </form>
   );
-  // ▲▼ 같은 번호 안에서 순서 바꾸기(대표 2026-12-03). 견적서·작업자용 견적표가 이 순서로 나온다
-  const order = (dir: "up" | "down") => (
-    <form action={estimateAction} className="inline">
-      <Hidden roId={roId} id={eid} intent="lineOrder" />
-      <input type="hidden" name="lineId" value={l.id} />
-      <input type="hidden" name="dir" value={dir} />
-      <button type="submit" aria-label={dir === "up" ? "위로" : "아래로"} title={dir === "up" ? "같은 번호 안에서 위로" : "같은 번호 안에서 아래로"} className="mr-0.5 rounded border border-[var(--line)] px-1 text-xs leading-tight hover:bg-[var(--hover,transparent)]">
-        {dir === "up" ? "▲" : "▼"}
-      </button>
-    </form>
-  );
   return (
     <>
-      {canMove && (
-        <>
-          {order("up")}
-          {order("down")}
-        </>
-      )}
       {chip}
       {m && (
         <div className="my-1 rounded border border-[var(--danger)] px-2 py-1 text-xs text-[var(--danger)]">
@@ -105,14 +122,14 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
               {m.now ? "이름에 적힌 부위와 번호가 다릅니다." : "번호가 없습니다."} 맞는 곳: <b>{m.suggest ? damageLabel(m.suggest) : "그 밖의 작업"}</b>
             </>
           )}
-          {canMove && move(m.suggest?.id ?? (m.missing ? (damages[0]?.id ?? "") : ""), "이 번호로 옮기기", true)}
+          {canMove && move(m.suggest?.id ?? (m.missing ? (damages[0]?.id ?? "") : ""), true)}
           {canMove && !m.suggest && add}
         </div>
       )}
       {!m && canMove && (
         <details className="mt-0.5 text-xs text-[var(--muted)]">
           <summary className="cursor-pointer">번호 바꾸기</summary>
-          {move(l.damageId ?? "", "옮기기", false)}
+          {move("", false)}
           {add}
         </details>
       )}
@@ -535,7 +552,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
           <Card title="견적 내용" help={{ kind: "panel", id: "est.lines" }}>
             <EstimateMap damages={damages} photos={damagePhotos} scope={`est-lines-${e.id}`} car={carOf(e.vehicle)} />
             {canMove && e.lines.length > 1 && (
-              <form action={estimateAction} className="my-2 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+              <form id="est-order" action={estimateAction} className="my-2 scroll-mt-24 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
                 <Hidden roId={roId} id={eid} intent="lineOrder" />
                 <input type="hidden" name="dir" value="sort" />
                 <SubmitButton variant="secondary">번호순으로 정렬</SubmitButton>
@@ -551,6 +568,11 @@ export default async function EstimatePage({ params, searchParams }: { params: P
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-[var(--muted)]">
                   <tr>
+                    {canMove && (
+                      <th className="w-7 py-1.5 pr-1 font-medium">
+                        <span className="sr-only">순서</span>
+                      </th>
+                    )}
                     <th className="py-1.5 pr-2 font-medium">구분</th>
                     <th className="py-1.5 pr-2 font-medium">항목</th>
                     <th className="py-1.5 pr-2 font-medium">코드</th>
@@ -561,8 +583,17 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
-                  {e.lines.map((l) => (
-                    <tr key={l.id} className="align-top transition-colors" data-damage={l.damageId ?? undefined}>
+                  {e.lines.map((l, i) => {
+                    // 같은 번호 묶음의 첫 줄·끝 줄(▲▼는 같은 번호 안에서만 움직인다). 묶음 사이는 진한 선
+                    const first = i === 0 || (e.lines[i - 1].damageId ?? null) !== (l.damageId ?? null);
+                    const last = i === e.lines.length - 1 || (e.lines[i + 1].damageId ?? null) !== (l.damageId ?? null);
+                    return (
+                    <tr key={l.id} id={`line-${l.id}`} className={`scroll-mt-24 align-top transition-colors ${first && i > 0 ? "border-t-2 border-t-[var(--line-strong)]" : ""}`} data-damage={l.damageId ?? undefined}>
+                      {canMove && (
+                        <td className="line-order py-1.5 pr-1">
+                          <LineOrder lineId={l.id} roId={roId} eid={eid} up={!first} down={!last} />
+                        </td>
+                      )}
                       <td className="py-1.5 pr-2 whitespace-nowrap">{ESTIMATE_KIND[l.payer as keyof typeof ESTIMATE_KIND]}</td>
                       <td className="py-1.5 pr-2">
                         <LineDamage l={l} damages={damages} m={mism.get(l.id)} roId={roId} eid={eid} canMove={canMove} draft={draft} />
@@ -600,24 +631,25 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                         {l.laborMinutes > 0 && <span className="block text-xs text-[var(--muted)]">{fmtMinutes(l.laborMinutes)}</span>}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
                 <tfoot className="border-t-2 border-[var(--line-strong)] text-sm">
                   <tr>
-                    <td colSpan={5} className="py-1.5 pr-2 text-right">부품 · 공임</td>
+                    <td colSpan={canMove ? 6 : 5} className="py-1.5 pr-2 text-right">부품 · 공임</td>
                     <td className="py-1.5 pr-2 text-right tabular-nums">{won(t.parts)}</td>
                     <td className="py-1.5 pr-2 text-right tabular-nums">{won(t.labor)}</td>
                   </tr>
                   <tr>
-                    <td colSpan={6} className="py-1 pr-2 text-right">계</td>
+                    <td colSpan={canMove ? 7 : 6} className="py-1 pr-2 text-right">계</td>
                     <td className="py-1 pr-2 text-right tabular-nums">{won(t.sum)}</td>
                   </tr>
                   <tr>
-                    <td colSpan={6} className="py-1 pr-2 text-right">부가가치세(10%)</td>
+                    <td colSpan={canMove ? 7 : 6} className="py-1 pr-2 text-right">부가가치세(10%)</td>
                     <td className="py-1 pr-2 text-right tabular-nums">{won(t.vat)}</td>
                   </tr>
                   <tr className="font-bold">
-                    <td colSpan={6} className="py-1.5 pr-2 text-right">총액</td>
+                    <td colSpan={canMove ? 7 : 6} className="py-1.5 pr-2 text-right">총액</td>
                     <td className="py-1.5 pr-2 text-right tabular-nums">
                       {won(t.total)}원<span className="block text-xs font-normal text-[var(--muted)]">{koMoney(t.total)}</span>
                     </td>

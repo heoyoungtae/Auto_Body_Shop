@@ -230,6 +230,16 @@
   table.table-cards td:first-child {
     font-weight: 600;
   }
+  /* 견적 줄 ▲▼ 칸(대표 2026-12-03)은 한 줄을 차지하지 않고 카드 오른쪽 위에 붙인다 */
+  table.table-cards tr:has(> td.line-order) {
+    position: relative;
+    padding-right: 2.25rem;
+  }
+  table.table-cards td.line-order {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.25rem;
+  }
 }
 
 /* ── 입력 양식 짜임새(대표 지시 2026-11-12).
