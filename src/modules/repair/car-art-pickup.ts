@@ -316,8 +316,7 @@ export const PICKUP_ART: ArtBody = {
      12.0,
      182.0,
      36.0
-    ],
-    "look": "glass"
+    ]
    },
    {
     "part": "hood",
@@ -442,8 +441,7 @@ export const PICKUP_ART: ArtBody = {
      22.0,
      110.0,
      26.0
-    ],
-    "look": "glass"
+    ]
    },
    {
     "part": "bed_gate",
