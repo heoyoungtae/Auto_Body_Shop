@@ -22,10 +22,12 @@ export async function saveSubPartsAction(form: FormData) {
 export async function removeTbWordAction(form: FormData) {
   const user = await requireUser();
   const word = String(form.get("word") ?? "");
+  const b = String(form.get("back") ?? "");
+  const back = b.startsWith("/settings/") && !b.startsWith("//") ? b : "/settings/techbay?tab=words";
   try {
     await removeWord(await getDb(), user, word);
   } catch (e) {
-    redirect(errorUrl("/settings/body-parts#tb-words", userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl("/settings/body-parts#tb-words", `'${word}'을(를) 지웠습니다. 다음 주문부터는 이 말을 따로 알아듣지 않습니다`));
+  redirect(noticeUrl(back, `'${word}'을(를) 지웠습니다. 다음 주문부터는 이 말을 따로 알아듣지 않습니다`));
 }

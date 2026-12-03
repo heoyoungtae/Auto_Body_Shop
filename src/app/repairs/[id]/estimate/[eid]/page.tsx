@@ -342,6 +342,11 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                 작업자용 인쇄
               </Link>
             )}
+            {e.status !== "draft" && e.status !== "void" && (
+              <Link href={`/repairs/${roId}/estimate/${eid}/category`} className={buttonClass("secondary")} title="발급·승인·출고한 견적도 금액은 그대로 두고 항목 구분만 고칩니다">
+                항목 구분 고치기
+              </Link>
+            )}
           </>
         }
       >

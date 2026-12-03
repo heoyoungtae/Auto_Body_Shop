@@ -169,6 +169,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "estimate.line": "견적 줄 입력",
   "estimate.line_remove": "견적 줄 지움",
   "estimate.line_move": "견적 줄 부위 번호 옮김",
+  "estimate.recategorize": "견적 줄 항목 구분 고침",
   "estimate.submit": "견적 내부 검토 올림",
   "estimate.approve": "견적 내부 검토 승인",
   "estimate.return": "견적 내부 검토 반려",

@@ -8,7 +8,7 @@ import { TextAreaField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { removeTbWordAction, saveSubPartsAction } from "./actions";
+import { saveSubPartsAction } from "./actions";
 import { loadWords } from "@/modules/partner/techbay-check";
 
 /** 차 부위·세부 부위: 그림의 큰 부위는 고정이고, 그 안의 세부 부품 이름만 공업사가 더한다 */
@@ -61,26 +61,12 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
         </Card>
         <div id="edit" className="space-y-4">
           <div id="tb-words">
+            {/* 테크베이 설정은 설정 › 테크베이에 모았다(대표 결정 2026-12-03) */}
             <Card title="테크베이 작업 내용에서 기억한 말" help={{ kind: "panel", id: "set.tbWords" }}>
-              {words.length ? (
-                <ul className="divide-y divide-[var(--line)] text-sm">
-                  {words.map((w) => (
-                    <li key={w.word} className="flex flex-wrap items-center gap-2 py-1.5">
-                      <span className="flex-1">
-                        &lsquo;{w.word}&rsquo; → <b>{w.means}</b>
-                      </span>
-                      {canEdit && (
-                        <form action={removeTbWordAction}>
-                          <input type="hidden" name="word" value={w.word} />
-                          <SubmitButton variant="secondary">지우기</SubmitButton>
-                        </form>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-[var(--muted)]">아직 없습니다. 테크베이 작업 내용 확인 화면에서 고쳐 적은 줄의 &lsquo;다음부터 알아듣기&rsquo;를 체크하면 여기에 모입니다.</p>
-              )}
+              <p className="mb-2 text-sm text-[var(--muted)]">{words.length ? `${words.length}개를 기억하고 있습니다.` : "아직 없습니다."} 보기·지우기는 설정 › 테크베이에서 합니다.</p>
+              <Link href="/settings/techbay?tab=words" className={buttonClass("secondary")}>
+                설정 › 테크베이 › 기억한 말
+              </Link>
             </Card>
           </div>
           {pick ? (

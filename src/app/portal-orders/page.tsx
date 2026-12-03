@@ -3,17 +3,16 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
-import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus, techbayWaitingCount, techbayWatchInfo, WATCH_ROLES } from "@/modules/partner/service";
+import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus, techbayWaitingCount, techbayWatchInfo } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { AssistForm } from "../_assist";
-import { CheckGroup, NumberField, RadioRow, SelectField, TextField } from "../_input";
-import { ROLE_LABEL } from "@/modules/auth/roles";
+import { CheckGroup, RadioRow, SelectField, TextField } from "../_input";
 import { partnerApproveOn, partnerAwaiting } from "@/modules/repair/estimate-approval";
 import { PARTNER_CHANNELS } from "@/modules/repair/estimate-rules";
 import { requireUser, userMessage } from "../_lib/session";
 import { SubmitButton } from "../_submit";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../_ui";
-import { importAction, partnerApproveAction, techbayAction } from "./actions";
+import { importAction, partnerApproveAction } from "./actions";
 import { PortalSteps } from "./portal-steps";
 import { WaitingCount } from "./waiting-count";
 
@@ -234,74 +233,19 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
         </div>
 
         <Card title="테크베이 연결" help={{ kind: "panel", id: "portal.connect" }}>
-          <div className="space-y-3 text-sm">
-            <p className="flex flex-wrap items-center gap-2">
-              <Badge tone={st.connected ? "ok" : "neutral"}>{st.connected ? "연결됨" : "연결 안 됨"}</Badge>
-              {st.connected && (
-                <span className="text-xs text-[var(--muted)]">
-                  {st.shop} · {st.phone} · {st.at ? seoulDateTime(st.at) : ""} 로그인
-                </span>
-              )}
-            </p>
-            {st.connected ? (
-              <form action={techbayAction}>
-                <input type="hidden" name="intent" value="logout" />
-                <input type="hidden" name="back" value={back} />
-                <SubmitButton variant="secondary">연결 끊기</SubmitButton>
-              </form>
-            ) : (
-              <>
-                <AssistForm id="tb-code" action={techbayAction} className="space-y-2" guard={false}>
-                  <input type="hidden" name="intent" value="code" />
-                  <input type="hidden" name="back" value={back} />
-                  <TextField help="portal.phone" name="phone" required inputMode="tel" defaultValue={st.savedPhone} from={st.savedPhone ? "연결 설정" : undefined} />
-                  <SubmitButton variant="secondary">인증번호 받기</SubmitButton>
-                </AssistForm>
-                {st.waitingCode && (
-                  <AssistForm id="tb-login" action={techbayAction} className="space-y-2" guard={false}>
-                    <input type="hidden" name="intent" value="login" />
-                    <input type="hidden" name="back" value={back} />
-                    <TextField help="portal.code" name="code" required inputMode="numeric" autoComplete="one-time-code" />
-                    <SubmitButton>로그인</SubmitButton>
-                  </AssistForm>
-                )}
-              </>
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <Badge tone={st.connected ? "ok" : "danger"}>{st.connected ? "연결됨" : "연결 안 됨"}</Badge>
+            {st.connected && (
+              <span className="text-xs text-[var(--muted)]">
+                {st.shop} · {st.at ? seoulDateTime(st.at) : ""} 로그인
+              </span>
             )}
-            <details className="rounded-md border border-[var(--line)]">
-              <summary className="cursor-pointer px-3 py-2 text-xs text-[var(--accent)]">연결 설정(웹 주소·로그인 휴대폰)</summary>
-              <AssistForm id="tb-settings" action={techbayAction} className="space-y-2 border-t border-[var(--line)] p-3">
-                <input type="hidden" name="intent" value="settings" />
-                <input type="hidden" name="back" value={back} />
-                <TextField help="portal.url" name="url" type="url" defaultValue={st.url} />
-                <TextField help="portal.phone" name="phone" inputMode="tel" defaultValue={st.savedPhone} />
-                <SubmitButton variant="secondary">설정 저장</SubmitButton>
-              </AssistForm>
-            </details>
-          </div>
-        </Card>
-
-        <Card title="상품화 접수 감시" help={{ kind: "panel", id: "portal.watch" }}>
-          <div className="space-y-3 text-sm">
-            <p className="flex flex-wrap items-center gap-2">
-              <Badge tone={!watch.on ? "neutral" : watch.error ? "danger" : "ok"}>{!watch.on ? "꺼짐" : watch.error === "login" ? "로그인 끊김" : watch.error ? "읽기 실패" : "켜짐"}</Badge>
-              {watch.on && (
-                <span className="text-xs text-[var(--muted)]">
-                  영업일 {watch.from}~{watch.to}, {watch.every}분마다
-                  {watch.lastOk ? ` · 마지막 확인 ${seoulDateTime(watch.lastOk)}` : " · 아직 읽지 않음"}
-                </span>
-              )}
-            </p>
-            <AssistForm id="tb-watch" action={techbayAction} className="space-y-2">
-              <input type="hidden" name="intent" value="watch" />
-              <input type="hidden" name="back" value={back} />
-              <RadioRow help="portal.watchOn" name="on" defaultValue={watch.on ? "1" : "0"} options={[{ value: "1", label: "켜기", tone: "ok" }, { value: "0", label: "끄기" }]} />
-              <CheckGroup help="portal.watchRoles" name="roles" options={WATCH_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} defaultChecked={watch.roles} />
-              <TextField help="portal.watchFrom" name="from" type="time" required defaultValue={watch.from} />
-              <TextField help="portal.watchTo" name="to" type="time" required defaultValue={watch.to} />
-              <NumberField help="portal.watchEvery" name="every" unit="분" min={1} max={60} required defaultValue={watch.every} />
-              <SubmitButton variant="secondary">감시 설정 저장</SubmitButton>
-            </AssistForm>
-          </div>
+            {watch.on && <Badge tone={watch.error ? "danger" : "ok"}>{watch.error === "login" ? "감시: 로그인 끊김" : watch.error ? "감시: 읽기 실패" : `감시 켜짐 ${watch.from}~${watch.to}`}</Badge>}
+          </p>
+          {/* 테크베이 설정은 설정 › 테크베이 한 화면에 모았다(대표 결정 2026-12-03) */}
+          <Link href={`/settings/techbay${st.connected ? "" : "?tab=connect"}`} className={`${buttonClass(st.connected ? "secondary" : "primary")} mt-2`}>
+            {st.connected ? "설정 › 테크베이" : "설정 › 테크베이에서 로그인"}
+          </Link>
         </Card>
       </div>
     </>

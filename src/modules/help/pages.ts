@@ -487,6 +487,18 @@ export const PAGE_HELP = {
     ],
     refs: ["STD-12", "AOS 사용자지침서 7.9 보험금종결/지급조회"],
   },
+  "settings.techbay": {
+    title: "테크베이",
+    purpose: "테크베이(피알앤디) 관련 설정을 한곳에 모은 화면입니다. 상품화 앱 연결(로그인), 상품화 접수 감시, 작업 내용 확인에서 기억한 말, 테크베이용 TV 현황판 링크를 탭으로 나눠 봅니다. 단가는 업체 단가표에 그대로 있고 바로가기만 둡니다.",
+    who: "연결·감시는 대표·공장장·상담원, 기억한 말 지우기는 공장장·대표, TV 링크는 대표가 바꿉니다.",
+    steps: [
+      "'연결' 탭에서 테크베이에 등록된 휴대폰으로 인증번호를 받아 로그인합니다.",
+      "'상품화 접수 감시' 탭에서 켜기, 알림 받을 사람, 감시 시작·끝 시각, 간격을 정하고 저장합니다.",
+      "'기억한 말' 탭에서 잘못 기억한 말을 지웁니다.",
+      "'TV 현황판' 탭에서 테크베이 쪽에 건넬 현황판 링크를 만듭니다.",
+    ],
+    tips: ["감시는 영업일의 감시 시간에만 읽습니다. 로그인이 끊기면 사이드 메뉴 '테크베이 상품화 접수' 옆에 '!'가 뜹니다.", "업체 주문 앱 화면에는 연결 상태와 이 화면으로 가는 단추만 남겨 두었습니다."],
+  },
   "settings.tv": {
     title: "TV 현황판 연결",
     purpose:
@@ -945,6 +957,17 @@ export const PAGE_HELP = {
     ],
     tips: ["직인이 없는 견적서는 무효입니다(서식 안내 4번).", "법정 서식 뒤에 '손상 부위도' 한 쪽이 붙어 나옵니다(차 그림과 번호별 부위·위치·수리 방법). 서식에 없는 참고 쪽이라 고객 설명용으로 씁니다."],
     refs: ["자동차관리법 제58조제5항, 시행규칙 제134조제2항"],
+  },
+  "repairs.recategorize": {
+    title: "항목 구분 고치기",
+    purpose: "항목 구분이 8가지(도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품·기타)로 늘기 전에 만든 견적처럼 줄의 구분이 잘못 나뉘었을 때, 발급·승인·출고한 견적이라도 금액은 그대로 두고 구분만 고칩니다.",
+    who: "상담원·공장장·회계 담당·대표",
+    steps: [
+      "견적 화면 위의 '항목 구분 고치기'를 누릅니다.",
+      "'규칙대로 모두 맞추기'를 눌러 제안을 미리 보거나, 줄마다 '고칠 구분'을 직접 고릅니다. 바뀔 줄은 색으로 표시됩니다.",
+      "'구분 저장'을 누릅니다. 이 견적으로 발급한 정비명세서 내역의 구분도 같이 바뀌어 거래명세서 항목별 금액에 바로 반영됩니다.",
+    ],
+    tips: ["부품 줄은 바꾸지 않습니다.", "고친 내용은 감사 기록에 줄마다 이전·이후 구분으로 남습니다.", "작성 중인 견적은 견적 화면에서 줄을 열어 바로 고쳐도 됩니다."],
   },
   "repairs.workerSheet": {
     title: "작업자용 견적표 인쇄",
@@ -3034,6 +3057,18 @@ export const PAGE_HELP = {
     terms: ["거래명세서", "거래처 청구서", "외상매출금"],
     refs: ["사내 표준서 STD-12 12.3"],
   },
+  "credit.tradeCategory": {
+    title: "항목 구분 다시 분류",
+    purpose: "거래명세서에 실은 차들의 견적 줄 항목 구분을 한 화면에서 한꺼번에 다시 분류합니다. 금액은 그대로 두고 구분만 바뀌며, 저장하면 거래명세서 항목별 금액(도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품(또는 기타))에 바로 반영됩니다.",
+    who: "상담원·공장장·회계 담당·대표",
+    steps: [
+      "거래명세서 화면 위의 '항목 구분 다시 분류'를 누릅니다(거래명세서에 고른 차가 그대로 나옴).",
+      "'규칙대로 모두 맞추기'를 누르면 견적을 만들 때와 같은 규칙으로 모든 줄의 구분이 채워져 미리 보입니다. 바뀔 줄은 색으로 표시되고 위에 줄 수가 나옵니다.",
+      "규칙이 틀린 줄은 직접 고르고, '구분 저장'을 누르면 거래명세서로 돌아가 바뀐 금액을 봅니다.",
+    ],
+    tips: ["예: '부분도색' 작업이 도색 칸에 들어갔으면 부분도색으로, 범퍼 유격 재조립이 기타 칸에 들어갔으면 탈부착으로 고칩니다.", "부품 줄은 바꾸지 않습니다(거래명세서에서는 부품·기타가 한 칸).", "고친 내용은 감사 기록에 남습니다."],
+    terms: ["거래명세서"],
+  },
   "credit.tradePrint": {
     title: "거래명세서 인쇄",
     purpose: "거래명세서를 업체 양식(테크베이 2026-12 새 양식) 그대로 A4 가로로 뽑습니다. 견적서·정비명세서 인쇄처럼 위 단추로 인쇄·PDF 저장·엑셀 받기를 하고, 인쇄하면 양식만 나옵니다.",
@@ -3661,6 +3696,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/settings/simplify": "settings.simplify",
   "/money/expenses/recurring": "money.recurring",
   "/settings/tv": "settings.tv",
+  "/settings/techbay": "settings.techbay",
   "/settings/insurers": "settings.insurers",
   "/claims/aos-paid": "claims.aosPaid",
   "/settings/brand": "settings.brand",
@@ -3760,6 +3796,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/money/accounts/[id]/trade": "credit.trade",
   "/money/accounts/[id]/statements": "credit.statements",
   "/money/accounts/[id]/trade/print": "credit.tradePrint",
+  "/money/accounts/[id]/trade/category": "credit.tradeCategory",
   "/customers/new": "customers.new",
   "/portal-orders": "portal",
   "/money/payables/[id]": "payables.supplier",
@@ -3815,6 +3852,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/repairs/[id]/estimate/[eid]": "repairs.estimate",
   "/repairs/[id]/estimate/[eid]/print": "repairs.estimatePrint",
   "/repairs/[id]/estimate/[eid]/worker": "repairs.workerSheet",
+  "/repairs/[id]/estimate/[eid]/category": "repairs.recategorize",
   "/customers": "customers",
   "/customers/[id]": "customers.detail",
   "/consent/[token]": "public.consent",
