@@ -3,10 +3,11 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
-import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus, techbayWaitingCount } from "@/modules/partner/service";
+import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus, techbayWaitingCount, techbayWatchInfo, WATCH_ROLES } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { AssistForm } from "../_assist";
-import { CheckGroup, RadioRow, SelectField, TextField } from "../_input";
+import { CheckGroup, NumberField, RadioRow, SelectField, TextField } from "../_input";
+import { ROLE_LABEL } from "@/modules/auth/roles";
 import { partnerApproveOn, partnerAwaiting } from "@/modules/repair/estimate-approval";
 import { PARTNER_CHANNELS } from "@/modules/repair/estimate-rules";
 import { requireUser, userMessage } from "../_lib/session";
@@ -28,7 +29,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   const user = await requireUser();
   if (!can(user, "portal.order")) return <p className="text-sm text-[var(--muted)]">업체 주문 앱은 대표·공장장·상담원이 씁니다.</p>;
   const db = await getDb();
-  const [st, custs, list, partnerOn] = await Promise.all([techbayStatus(db), portalCustomers(db), portalOrders(db), partnerApproveOn(db)]);
+  const [st, custs, list, partnerOn, watch] = await Promise.all([techbayStatus(db), portalCustomers(db), portalOrders(db), partnerApproveOn(db), techbayWatchInfo(db)]);
   // 간소화 '업체 고객 담당자 승인 기록'을 켰을 때만: 승인 기다리는 업체 견적을 여러 대 한 번에 기록(대표 2026-12-03)
   const awaiting = partnerOn ? await partnerAwaiting(db) : [];
   const techbayCusts = custs.filter((c) => c.portal === "techbay");
@@ -168,12 +169,10 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                             {r.status && <Badge tone="neutral">{r.status}</Badge>}
                             {r.requests ? <Badge tone="warn">부품 요청 {r.requests}건</Badge> : <Badge tone="neutral">부품 요청 없음</Badge>}
                             {r.waiting.length > 0 && <Badge tone="warn">부품대기 {r.waiting.length}</Badge>}
-                            {!r.statementRead && <span className="text-xs text-[var(--muted)]">결과보고서 못 읽음</span>}
                           </p>
                           {r.waiting.length > 0 && <p className="text-xs text-[var(--muted)]">부품대기: {r.waiting.join(", ")}</p>}
                           {r.keys.length > 0 && <p className="text-xs text-[var(--muted)]">찾은 곳: {r.keys.join(", ")}</p>}
                           <p className="text-xs text-[var(--muted)]">반납 위치: {r.spots.length ? r.spots.join(", ") : "찾지 못함"}</p>
-                          {r.statementError && <p className="text-xs text-[var(--muted)]">결과보고서 주소 실패 이유: {r.statementError}</p>}
                           {r.options && (
                             <details className="text-xs">
                               <summary className="cursor-pointer text-[var(--accent)]">고를 수 있는 반납 구역</summary>
@@ -188,7 +187,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                           )}
                           {r.groups && (
                             <details className="text-xs">
-                              <summary className="cursor-pointer text-[var(--accent)]">요청 항목별 결과(주문 상세 groups) 원문</summary>
+                              <summary className="cursor-pointer text-[var(--accent)]">결과보고서: 요청 항목별 결과·사진(주문 상세 groups) 원문</summary>
                               <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--panel-2,transparent)] p-2">{r.groups}</pre>
                             </details>
                           )}
@@ -278,6 +277,30 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                 <SubmitButton variant="secondary">설정 저장</SubmitButton>
               </AssistForm>
             </details>
+          </div>
+        </Card>
+
+        <Card title="상품화 접수 감시" help={{ kind: "panel", id: "portal.watch" }}>
+          <div className="space-y-3 text-sm">
+            <p className="flex flex-wrap items-center gap-2">
+              <Badge tone={!watch.on ? "neutral" : watch.error ? "danger" : "ok"}>{!watch.on ? "꺼짐" : watch.error === "login" ? "로그인 끊김" : watch.error ? "읽기 실패" : "켜짐"}</Badge>
+              {watch.on && (
+                <span className="text-xs text-[var(--muted)]">
+                  영업일 {watch.from}~{watch.to}, {watch.every}분마다
+                  {watch.lastOk ? ` · 마지막 확인 ${seoulDateTime(watch.lastOk)}` : " · 아직 읽지 않음"}
+                </span>
+              )}
+            </p>
+            <AssistForm id="tb-watch" action={techbayAction} className="space-y-2">
+              <input type="hidden" name="intent" value="watch" />
+              <input type="hidden" name="back" value={back} />
+              <RadioRow help="portal.watchOn" name="on" defaultValue={watch.on ? "1" : "0"} options={[{ value: "1", label: "켜기", tone: "ok" }, { value: "0", label: "끄기" }]} />
+              <CheckGroup help="portal.watchRoles" name="roles" options={WATCH_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} defaultChecked={watch.roles} />
+              <TextField help="portal.watchFrom" name="from" type="time" required defaultValue={watch.from} />
+              <TextField help="portal.watchTo" name="to" type="time" required defaultValue={watch.to} />
+              <NumberField help="portal.watchEvery" name="every" unit="분" min={1} max={60} required defaultValue={watch.every} />
+              <SubmitButton variant="secondary">감시 설정 저장</SubmitButton>
+            </AssistForm>
           </div>
         </Card>
       </div>

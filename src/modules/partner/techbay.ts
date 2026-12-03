@@ -309,15 +309,10 @@ export function createTechbay(deps: TechbayDeps) {
       const hashId = String(o.hash_id);
       const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
       if (!d) return { connected: false, rows: [] };
-      let stmt: unknown = null;
-      let statementRead = true;
-      let statementError = "";
-      try {
-        stmt = (await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/maintenance_statement/`))?.data ?? null;
-      } catch (e) {
-        statementRead = false;
-        statementError = e instanceof Error ? e.message.slice(0, 160) : "읽지 못함";
-      }
+      // 결과보고서(요청 항목별 결과·사진)는 주문 상세 groups[].items[] 안에 있다. maintenance_statement 는 정비명세서라 읽지 않는다
+      const stmt: unknown = null;
+      const statementRead = true;
+      const statementError = "";
       const det = (d.data ?? {}) as Record<string, unknown>;
       const ord = toOrder(hashId, o, det);
       out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, statementError, options: compactJson(det.return_location_options, 1500), result: compactJson(det.result, 4000), groups: compactJson(det.groups, 5000), status: pickTechbayState(det).label, ...findPartRequests({ list: o, detail: d.data }, stmt) });
@@ -326,19 +321,25 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** 탭의 주문 번호만(상세는 안 읽음): 화면에 들어올 때 '읽어 올 수 있는 건수'를 보이려고 */
-  async function listIds(listStatus: TechbayListStatus): Promise<string[] | null> {
-    const ids: string[] = [];
+  async function listBrief(listStatus: TechbayListStatus): Promise<{ id: string; plate: string }[] | null> {
+    const out: { id: string; plate: string }[] = [];
     for (let page = 1; page <= 10; page++) {
       const r = await authed(`/reconditioning_orders/?status=${listStatus}&page=${page}`);
       if (!r) return null;
       const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
       const rows = Array.isArray(d) ? d : (d?.results ?? []);
-      const fresh = rows.map((x) => String(x?.hash_id ?? "")).filter((h) => h && !ids.includes(h));
+      const fresh = rows
+        .map((x) => ({ id: String(x?.hash_id ?? ""), plate: String(((x?.car ?? {}) as Record<string, unknown>).car_number ?? "").replace(/\s/g, "") }))
+        .filter((x) => x.id && !out.some((y) => y.id === x.id));
       if (!fresh.length) break;
-      ids.push(...fresh);
+      out.push(...fresh);
       if (rows.length < 20 && !(!Array.isArray(d) && d?.next)) break;
     }
-    return ids;
+    return out;
+  }
+  async function listIds(listStatus: TechbayListStatus): Promise<string[] | null> {
+    const r = await listBrief(listStatus);
+    return r ? r.map((x) => x.id) : null;
   }
 
   /** 주문 하나를 다시 읽기(로그인 없으면 null) — 입고 시작 때 요청 항목이 바뀌었는지 보려고 */
@@ -374,5 +375,5 @@ export function createTechbay(deps: TechbayDeps) {
     return { sent: true, state };
   }
 
-  return { status, requestCode, login, logout, orders, order, orderState, completeReception, partScan, listIds };
+  return { status, requestCode, login, logout, orders, order, orderState, completeReception, partScan, listIds, listBrief };
 }

@@ -4,7 +4,10 @@
 //   확인될 때까지 '입고완료 주문 읽어 오기'(현행)도 함께 둔다. 어느 쪽에서 불러왔는지는 payload.source 에 남긴다.
 // - 그 밖의 앱: 그쪽 주문번호를 상담·수리 건에 손으로 이어 둔다.
 // - 진행 상태(입고·작업 시작·수리 완료·출고): 수리 건이 그 단계에 오면 '그쪽 앱에 등록할 일'이 생기고, 사람이 그쪽 앱에 등록한 뒤 '등록함'을 누른다.
-import { seoulDate } from "@/modules/platform/time";
+import { seoulDate, seoulDateTime } from "@/modules/platform/time";
+import { loadShopCalendar } from "@/modules/platform/calendar";
+import { isBusinessDay } from "@/modules/platform/business-days";
+import { notifyRole } from "@/modules/platform/notify";
 import { dueFromMemo } from "./techbay-needs";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -25,7 +28,21 @@ export class PortalError extends UserError {}
 type Actor = { id: string; roles: Role[] };
 const KEY = "techbay";
 
-type Conf = { url?: string; phone?: string; sessionEnc?: string | null; pending?: TechbayPending | null };
+/** 상품화 접수 감시(대표 2026-12-03): 켜기·받을 사람·감시 시간·간격과 마지막 읽은 결과 */
+export type TechbayWatch = {
+  on?: boolean;
+  roles?: Role[];
+  from?: string;
+  to?: string;
+  every?: number;
+  seen?: string[];
+  fresh?: { id: string; plate: string }[];
+  error?: "login" | "read" | null;
+  fails?: number;
+  lastTry?: string;
+  lastOk?: string;
+};
+type Conf = { url?: string; phone?: string; sessionEnc?: string | null; pending?: TechbayPending | null; watch?: TechbayWatch };
 
 async function loadConf(db: Db): Promise<Conf> {
   const [c] = await db.select().from(appConfig).where(eq(appConfig.key, KEY));
@@ -426,4 +443,103 @@ export async function consultIdsWithOrders(db: Db, ids: string[]) {
   if (!ids.length) return new Map<string, string>();
   const rows = await db.select({ c: portalOrder.consultationId, no: portalOrder.extNo }).from(portalOrder).where(inArray(portalOrder.consultationId, ids));
   return new Map(rows.map((r) => [r.c!, r.no ?? ""]));
+}
+
+// ── 상품화 접수 감시(대표 2026-12-03) ─────────────────────────────────────────────
+// 우리 서버가 상품화 앱의 '상품화접수' 목록에서 주문 번호·차량번호만 읽어, 새 주문이 들어오면 알린다.
+// 대표 지시: 영업시간 밖에는 감시하지 않는다. 감시 시간(시작·끝)·간격·받을 사람은 설정에서 고른다. 처음엔 꺼 둔다.
+export const WATCH_ROLES: Role[] = ["owner", "plant_manager", "advisor"];
+export const WATCH_DEFAULT = { from: "08:00", to: "20:00", every: 5, roles: WATCH_ROLES };
+const WATCH_LINK = "/portal-orders?src=requested";
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function watchSettingsOf(w: TechbayWatch | undefined) {
+  return {
+    on: !!w?.on,
+    roles: (w?.roles ?? WATCH_DEFAULT.roles).filter((r) => WATCH_ROLES.includes(r)),
+    from: w?.from && HM.test(w.from) ? w.from : WATCH_DEFAULT.from,
+    to: w?.to && HM.test(w.to) ? w.to : WATCH_DEFAULT.to,
+    every: w?.every && w.every >= 1 && w.every <= 60 ? Math.round(w.every) : WATCH_DEFAULT.every,
+  };
+}
+
+async function saveWatch(db: Db, patch: Partial<TechbayWatch>, by: string | null) {
+  const c = await loadConf(db);
+  await saveConf(db, { watch: { ...(c.watch ?? {}), ...patch } }, by);
+}
+
+export async function techbayWatchInfo(db: Db) {
+  const w = (await loadConf(db)).watch;
+  return { ...watchSettingsOf(w), error: w?.error ?? null, lastOk: w?.lastOk ?? null, lastTry: w?.lastTry ?? null, waiting: (w?.fresh ?? []).length };
+}
+
+export async function techbayWatchSettings(db: Db, actor: Actor, input: { on: boolean; roles: string[]; from: string; to: string; every: number }) {
+  must(actor);
+  if (!HM.test(input.from) || !HM.test(input.to)) throw new PortalError("감시 시간은 '08:00'처럼 시:분으로 적어 주세요");
+  if (input.from >= input.to) throw new PortalError("감시 끝 시각은 시작 시각보다 늦어야 합니다");
+  const every = Math.round(Number(input.every));
+  if (!(every >= 1 && every <= 60)) throw new PortalError("감시 간격은 1분에서 60분 사이로 적어 주세요");
+  const roles = WATCH_ROLES.filter((r) => input.roles.includes(r));
+  if (input.on && !roles.length) throw new PortalError("알림 받을 사람을 한 명 이상 골라 주세요");
+  const before = (await loadConf(db)).watch;
+  // 새로 켤 때는 지난 기록을 비워, 켠 뒤 처음 읽을 때 이미 와 있던 주문도 한 번 알린다
+  const reset = input.on && !before?.on ? { seen: [], fresh: [], error: null, fails: 0, lastTry: undefined } : {};
+  await saveWatch(db, { on: input.on, roles, from: input.from, to: input.to, every, ...reset }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "techbay.watch", entityType: "app_config", entityId: KEY, after: { on: input.on, roles, from: input.from, to: input.to, every } });
+}
+
+/** 지금 감시 시간인지: 영업일이고 시작~끝 시각 사이 */
+export async function inWatchHours(db: Db, w: TechbayWatch | undefined, now: Date) {
+  const st = watchSettingsOf(w);
+  const hm = seoulDateTime(now).slice(11, 16);
+  if (hm < st.from || hm >= st.to) return false;
+  return isBusinessDay(await loadShopCalendar(db), seoulDate(now));
+}
+
+/** 미니 PC 의 1분 보고 때마다 불린다. 켜져 있고 감시 시간이며 간격이 지났을 때만 읽는다 */
+export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetch) {
+  const w = (await loadConf(db)).watch;
+  const st = watchSettingsOf(w);
+  if (!st.on) return { ran: false as const, why: "off" };
+  if (!(await inWatchHours(db, w, now))) return { ran: false as const, why: "closed" };
+  if (w?.lastTry && now.getTime() - Date.parse(w.lastTry) < st.every * 60_000 - 20_000) return { ran: false as const, why: "wait" };
+  await saveWatch(db, { lastTry: now.toISOString() }, null);
+  const day = seoulDate(now);
+  let list: { id: string; plate: string }[] | null;
+  try {
+    list = await (await techbayClient(db, null, f)).listBrief("requested");
+  } catch {
+    const fails = (w?.fails ?? 0) + 1;
+    await saveWatch(db, { fails, error: "read" }, null);
+    // 한두 번은 잠깐 끊긴 것일 수 있어 세 번 연달아 실패하면 대표에게(하루 한 번)
+    if (fails >= 3) await notifyRole(db, "owner", "테크베이 상품화 접수 감시: 상품화 앱을 읽지 못하고 있습니다", `tb-watch-fail:${day}`, WATCH_LINK);
+    return { ran: true as const, why: "read" };
+  }
+  if (!list) {
+    await saveWatch(db, { error: "login", fails: 0 }, null);
+    await notifyRole(db, "owner", "테크베이 로그인이 끊겨 상품화 접수를 감시하지 못합니다. 업체 주문 앱 화면에서 다시 로그인해 주세요", `tb-watch-login:${day}`, WATCH_LINK);
+    return { ran: true as const, why: "login" };
+  }
+  const done = await importedIds(db);
+  const seen = new Set(w?.seen ?? []);
+  const fresh = list.filter((x) => !done.has(x.id));
+  const neu = fresh.filter((x) => !seen.has(x.id));
+  if (neu.length) {
+    const first = neu[0].plate || "차량번호 없음";
+    const title = `테크베이 상품화 접수 ${neu.length}건 새로 들어옴: ${first}${neu.length > 1 ? ` 외 ${neu.length - 1}` : ""}`;
+    for (const r of st.roles) await notifyRole(db, r, title, `tb-new:${neu.map((x) => x.id).sort().join(",").slice(0, 180)}`, WATCH_LINK);
+  }
+  await saveWatch(db, { seen: list.map((x) => x.id).slice(0, 300), fresh, error: null, fails: 0, lastOk: now.toISOString() }, null);
+  return { ran: true as const, why: "ok", fresh: fresh.length, neu: neu.length };
+}
+
+/** 사이드 메뉴 '테크베이 상품화 접수' 옆 숫자. 감시를 껐으면 null, 로그인이 끊겼으면 '!' */
+export async function techbayWatchBadge(db: Db): Promise<number | "!" | null> {
+  const w = (await loadConf(db)).watch;
+  if (!w?.on) return null;
+  if (w.error === "login") return "!";
+  const fresh = w.fresh ?? [];
+  if (!fresh.length) return null;
+  const done = await importedIds(db);
+  return fresh.filter((x) => !done.has(x.id)).length || null;
 }

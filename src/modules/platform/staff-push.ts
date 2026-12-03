@@ -73,7 +73,7 @@ export async function pushPending(db: Db, now = new Date(), f: typeof fetch = fe
 }
 
 /** 바로 깨울 알림(고객 차의 흐름·안전·보안). 키가 없거나 처음 보는 키는 급하지 않은 것으로 본다(묶음으로 감) */
-const URGENT = ["est-", "work-", "qc-", "cp-", "jn-safety", "digest-", "sec-", "web-request", "consult-due", "inq-", "incident", "hz-", "eqfail-"];
+const URGENT = ["est-", "work-", "qc-", "cp-", "jn-safety", "digest-", "sec-", "web-request", "consult-due", "inq-", "incident", "hz-", "eqfail-", "tb-"];
 export const isUrgentNotice = (key: string | null) => !!key && URGENT.some((p) => key.startsWith(p));
 
 /**

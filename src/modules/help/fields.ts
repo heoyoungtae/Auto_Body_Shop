@@ -5568,6 +5568,30 @@ export const FIELD_HELP = {
     hint: "공업사용 사이트 주소(https)",
     example: "https://techbay-reconditioning.prnd.co.kr",
   },
+  "portal.watchOn": {
+    label: "상품화 접수 감시",
+    hint: "켜면 감시 시간 동안 상품화 앱의 '상품화접수' 목록을 읽어 새 주문을 알립니다",
+    detail: "주문 번호와 차량번호만 읽고 아무것도 누르지 않습니다. 영업일의 감시 시간에만 읽고, 그 밖에는 읽지 않습니다. 테크베이 로그인이 끊기면 대표에게 하루 한 번 알리고 메뉴 옆에 '!'가 뜹니다.",
+  },
+  "portal.watchRoles": {
+    label: "알림 받을 사람",
+    hint: "새 상품화 접수가 들어오면 알림(푸시·클랙슨)을 받을 역할",
+  },
+  "portal.watchFrom": {
+    label: "감시 시작",
+    hint: "영업일에 이 시각부터 감시합니다",
+    example: "08:00",
+  },
+  "portal.watchTo": {
+    label: "감시 끝",
+    hint: "이 시각부터는 감시하지 않습니다",
+    example: "20:00",
+  },
+  "portal.watchEvery": {
+    label: "감시 간격",
+    hint: "몇 분마다 읽을지(1~60분). 짧을수록 빨리 알지만 그쪽 서버를 자주 부릅니다",
+    example: "5",
+  },
   "portal.extNo": {
     label: "그쪽 주문번호",
     hint: "업체 앱에 보이는 주문(접수) 번호",

@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { importTechbayOrders, linkPortalOrder, PortalError, listStatusOf, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings } from "@/modules/partner/service";
+import { importTechbayOrders, linkPortalOrder, PortalError, listStatusOf, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayWatchSettings } from "@/modules/partner/service";
 import { recordPartnerApprovals } from "@/modules/repair/estimate-approval";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
@@ -32,6 +32,10 @@ export async function techbayAction(form: FormData) {
       case "login":
         await techbayLogin(db, user, str(form, "code"));
         msg = "테크베이에 연결했습니다";
+        break;
+      case "watch":
+        await techbayWatchSettings(db, user, { on: str(form, "on") === "1", roles: form.getAll("roles").map(String), from: str(form, "from"), to: str(form, "to"), every: Number(str(form, "every")) });
+        msg = str(form, "on") === "1" ? "상품화 접수 감시를 켰습니다" : "상품화 접수 감시를 껐습니다";
         break;
       case "logout":
         await techbayLogout(db, user);

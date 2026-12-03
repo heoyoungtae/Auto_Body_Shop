@@ -5,14 +5,14 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { appConfig, bankTx, consultation, customer, portalOrder, repairOrder, repairStatement } from "@/db/schema";
+import { appConfig, bankTx, notification, consultation, customer, portalOrder, repairOrder, repairStatement } from "@/db/schema";
 import { billPayFromTx, candidatesFor } from "@/modules/bank/service";
 import { consentState, createBusinessCustomer, updateBusiness, type BusinessInput } from "@/modules/customer/service";
 import { myTodos } from "@/modules/dashboard/todo";
 import { billView, cancelBill, createBill, creditAccounts, creditCheck, creditLedger, recordBillPayment, setBillInvoice } from "@/modules/money/credit";
 import { billDueDate, creditWarnings, monthlyInvoiceDeadline, reachedSteps } from "@/modules/money/credit-rules";
 import { customerReceivables } from "@/modules/money/receipts";
-import { techbayWaitingCount, importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus } from "@/modules/partner/service";
+import { techbayWaitingCount, importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus, techbayWatchBadge, techbayWatchSettings, techbayWatchTick } from "@/modules/partner/service";
 import { deliver } from "@/modules/repair/inspect";
 import { DELIVERY_NOTICES } from "@/modules/repair/inspect-rules";
 import { approvedRepair, PNG } from "./flow";
@@ -299,6 +299,63 @@ describe("업체 주문 앱(테크베이)", () => {
     // 한 번 등록되면 다시 보내지 않는다
     expect(await syncTechbayReception(db, advisor(), { orderId: v.o.id }, f, now)).toBeNull();
     expect(calls.filter((c) => c.startsWith("POST /reconditioning_orders/"))).toHaveLength(2);
+  });
+
+  it("상품화 접수 감시: 감시 시간에만 읽고, 새 주문을 묶어 알리고, 메뉴 숫자·로그인 끊김 '!'(대표 2026-12-03)", async () => {
+    let list = [{ hash_id: "rq1", car: { car_number: "12가 3456" } }, { hash_id: "rq2", car: { car_number: "34나5678" } }];
+    let out = false;
+    let reads = 0;
+    const f = (async (url: string) => {
+      const u = String(url).replace("https://car-purchase-api.prnd.co.kr/reconditioning", "");
+      const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+      if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
+      if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": ["sessionid=abc; Path=/", "csrftoken=tok; Path=/"].join(", ") });
+      if (out) return json({}, {}, 401);
+      if (u.startsWith("/reconditioning_orders/?status=requested")) {
+        reads++;
+        return json({ results: list, next: null });
+      }
+      const m = /^\/reconditioning_orders\/(\w+)\/$/.exec(u);
+      if (m) return json({ status: "requested", revision: 1, car: { car_number: "12가3456", model_part_name: "기아 K5 (DL3) (19년~현재)" }, groups: [], memo: "" });
+      return json({ results: [], next: null });
+    }) as unknown as typeof fetch;
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const titles = async (uid: string) => (await db.select().from(notification).where(eq(notification.userId, uid))).map((n) => n.title).filter((t) => t.includes("테크베이")).sort();
+    // 처음엔 꺼져 있음
+    expect(await techbayWatchTick(db, now, f)).toMatchObject({ ran: false, why: "off" });
+    expect(await techbayWatchBadge(db)).toBeNull();
+    await expect(techbayWatchSettings(db, advisor(), { on: true, roles: ["owner", "advisor"], from: "20:00", to: "08:00", every: 5 })).rejects.toThrow(/늦어야/);
+    await expect(techbayWatchSettings(db, tech(), { on: true, roles: ["owner"], from: "08:00", to: "20:00", every: 5 })).rejects.toThrow();
+    await techbayWatchSettings(db, advisor(), { on: true, roles: ["owner", "advisor"], from: "08:00", to: "20:00", every: 5 });
+    // 서울 10:00(화) — 읽고 두 건을 한 번에 알림
+    expect(await techbayWatchTick(db, now, f)).toMatchObject({ ran: true, why: "ok", neu: 2 });
+    expect(await titles(ids.advisor)).toEqual(["테크베이 상품화 접수 2건 새로 들어옴: 12가3456 외 1"]);
+    expect(await titles(ids.owner)).toEqual(["테크베이 상품화 접수 2건 새로 들어옴: 12가3456 외 1"]);
+    expect(await techbayWatchBadge(db)).toBe(2);
+    // 간격(5분) 전에는 읽지 않음
+    expect(await techbayWatchTick(db, new Date(now.getTime() + 60_000), f)).toMatchObject({ ran: false, why: "wait" });
+    // 감시 시간 밖(서울 20:30)·휴무일(토요일)에는 읽지 않음
+    expect(await techbayWatchTick(db, new Date("2026-11-10T11:30:00Z"), f)).toMatchObject({ ran: false, why: "closed" });
+    expect(await techbayWatchTick(db, new Date("2026-11-14T01:00:00Z"), f)).toMatchObject({ ran: false, why: "closed" });
+    expect(reads).toBe(1);
+    // 한 건을 불러오면 숫자가 줄고, 새 건만 다시 알림
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
+    await importTechbayOrders(db, advisor(), cid, ["rq1"], f, now, "requested");
+    expect(await techbayWatchBadge(db)).toBe(1);
+    list = [...list, { hash_id: "rq3", car: { car_number: "56다7890" } }];
+    expect(await techbayWatchTick(db, new Date(now.getTime() + 6 * 60_000), f)).toMatchObject({ ran: true, neu: 1 });
+    expect(await titles(ids.advisor)).toContain("테크베이 상품화 접수 1건 새로 들어옴: 56다7890");
+    expect(await techbayWatchBadge(db)).toBe(2);
+    // 로그인이 끊기면 '!' 와 대표에게 알림(하루 한 번)
+    out = true;
+    expect(await techbayWatchTick(db, new Date(now.getTime() + 12 * 60_000), f)).toMatchObject({ ran: true, why: "login" });
+    expect(await techbayWatchBadge(db)).toBe("!");
+    expect((await titles(ids.owner)).filter((t) => t.includes("로그인"))).toHaveLength(1);
+    expect((await titles(ids.advisor)).filter((t) => t.includes("로그인"))).toHaveLength(0);
+    // 끄면 숫자도 숨김
+    await techbayWatchSettings(db, advisor(), { on: false, roles: ["owner"], from: "08:00", to: "20:00", every: 5 });
+    expect(await techbayWatchBadge(db)).toBeNull();
   });
 
   it("입고 시작 때 테크베이 요청 항목이 바뀌었으면 최종본으로 고치고 다시 확인하게 한다(대표 결정 2026-12-02)", async () => {
