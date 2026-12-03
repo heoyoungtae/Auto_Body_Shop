@@ -561,7 +561,7 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
   border-bottom-width: 0;
 }
 
-/* 고르기 칸 옆 아이콘 단추(✓·＋): 아직 고르지 않았으면 흐리게 막는다(대표 2026-12-03) */
+/* 고르기 칸 옆 '적용' 단추: 아직 고르지 않았으면 흐리게 막는다(대표 2026-12-03) */
 .pick-ok:has(select:invalid) .pick-btn {
   opacity: 0.5;
   pointer-events: none;

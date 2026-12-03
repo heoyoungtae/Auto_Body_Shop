@@ -56,18 +56,18 @@ const NO_DAMAGE = "none";
  * 고르기 칸 옆 작은 아이콘 단추(대표 2026-12-03 '이 번호로 바꾸기 대신 체크 아이콘').
  * 아직 고르지 않았으면(required 칸이 비어 :invalid) 흐리게 막힌다(globals.css .pick-ok)
  */
-function IconSubmit({ label, children }: { label: string; children: React.ReactNode }) {
-  // 적용 단추(primary)와 같은 모양·높이(대표 2026-12-03 '체크 버튼을 적용 버튼으로')
+function ApplyButton({ label }: { label: string }) {
+  // '적용' 단추(대표 2026-12-03). 높이는 드롭다운과 같은 h-11, 드롭다운과 같은 높이에 맞춰 선다
   return (
-    <button type="submit" aria-label={label} title={label} className={`pick-btn ${buttonClass("primary")} w-11 shrink-0 px-0! text-xl! font-bold sm:h-auto! sm:self-stretch!`}>
-      {children}
+    <button type="submit" title={label} className={`pick-btn ${buttonClass("primary")} px-3! sm:self-center!`}>
+      적용
     </button>
   );
 }
 
-/** 고르기 칸 + ✓ 칸 상자와 ✓를 한 줄로 맞춘다(넓은 화면은 ✓ 높이를 칸 상자 높이에 맞춤). 안의 양식은 display: contents */
+/** 칸 상자와 '적용'을 한 줄로 맞춘다(넓은 화면은 드롭다운과 같은 높이에 가운데 맞춤). 안의 양식은 display: contents */
 function PickGrid({ children }: { children: React.ReactNode }) {
-  return <div className="mt-1 grid grid-cols-[minmax(0,max-content)_auto] items-end justify-start gap-1.5 sm:grid-cols-[19.5rem_auto] sm:items-stretch">{children}</div>;
+  return <div className="mt-1 grid grid-cols-[minmax(0,max-content)_auto] items-end justify-start gap-1.5 sm:grid-cols-[18.5rem_auto] sm:items-center">{children}</div>;
 }
 
 /**
@@ -113,9 +113,9 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
     <form action={estimateAction} className="pick-ok contents! text-[var(--fg)]">
       <Hidden roId={roId} id={eid} intent="moveLine" />
       <input type="hidden" name="lineId" value={l.id} />
-      {/* 지금 번호는 목록에서 빼고, 고르기 전(빈 칸)에는 ✓가 막힌다. 빨간 줄은 맞는 번호를 미리 골라 둔다 */}
+      {/* 지금 번호는 목록에서 빼고, 고르기 전(빈 칸)에는 '적용'이 막힌다. 빨간 줄은 맞는 번호를 미리 골라 둔다 */}
       <SelectField help="est.damage" name="damageId" required defaultValue={want} placeholder="다른 번호 고르기" options={damageOpts(damages, NO_DAMAGE).filter((o) => o.value !== (l.damageId ?? NO_DAMAGE))} />
-      <IconSubmit label="이 번호로 바꾸기">✓</IconSubmit>
+      <ApplyButton label="이 번호로 바꾸기" />
     </form>
   );
   // 진단에 없는 부위를 새 번호로 더하기(대표 2026-12-03). 기본값은 줄 이름에 적힌 부위 중 진단에 없는 것
@@ -125,7 +125,7 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
       <Hidden roId={roId} id={eid} intent="addDamage" />
       <input type="hidden" name="lineId" value={l.id} />
       <SelectField help="est.newDamage" name="part" required defaultValue={named} placeholder="부위 고르기" options={BODY_PARTS.map((b) => ({ value: b.id, label: sideText(b.label) }))} />
-      <IconSubmit label="새 번호로 더하기">✓</IconSubmit>
+      <ApplyButton label="새 번호로 더하기" />
     </form>
   );
   return (
