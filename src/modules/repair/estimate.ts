@@ -24,6 +24,7 @@ import { isOrigin, partnerWon } from "./partner-rate-rules";
 import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
 import { isVatMode, splitVat } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
+import { damageForName, lineDamageIssues, needsDamage } from "./line-damage";
 
 export class EstimateError extends UserError {}
 
@@ -137,6 +138,8 @@ export type LineInput = {
   newItem?: { supplierId: string; unitWon: number; vatMode: string; source: string } | null;
   /** 부품 줄: 품목을 이름·부품번호로 찾고 없으면 간편 등록(AOS 견적서 넣기. 거래처는 발주 때 공장장이 고름) */
   autoItem?: boolean;
+  /** 묶을 진단 줄(번호). 빈 값이면 '그 밖의 작업', undefined면 그대로(대표 2026-12-03 번호 어긋남) */
+  damageId?: string | null;
 };
 
 /** 부품 줄의 등록 품목(등록되지 않은 부품은 쓰지 않는다, 대표 2026-12-01) */
@@ -178,6 +181,13 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
   if (input.qty < 1 || input.qty > 99) throw new EstimateError("수량은 1~99입니다");
   const rc = await ratesForEstimate(db, e, now);
   const t = rc.t;
+  let damageId = input.damageId === undefined ? undefined : await damageOfRo(db, e.repairOrderId, input.damageId);
+  // 작업·부품 줄에 번호가 없으면 이름의 부위로 저절로 붙인다(새 줄·AOS 줄 포함, 대표 2026-12-03)
+  if (!damageId && needsDamage(input.category) && (input.damageId !== undefined || !input.id)) {
+    const ds = await db.select({ id: roDamage.id, seq: roDamage.seq, part: roDamage.part }).from(roDamage).where(eq(roDamage.repairOrderId, e.repairOrderId));
+    const hit = damageForName(input.name, ds);
+    if (hit) damageId = hit.id;
+  }
   // 기준표에서 고른 줄은 코드를 남긴다(도장 등급을 바꾸면 다시 계산, 통계). 빈 값이면 손으로 적은 줄
   // 업체 단가표 견적은 판금(SHT-부위:손상)·부분 도장(SPOT-부위)·업체 전용(P-001) 코드도 받는다
   const known = (c: string) => t[c] != null || (!!rc.partner && (partnerWon(c, rc.partner) != null || /^(SHT-[\w]+:\w+|SPOT-\w+|P-\d+)$/.test(c)));
@@ -202,13 +212,38 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
   if (input.id) {
     const [old] = await db.select().from(estimateLine).where(and(eq(estimateLine.id, input.id), eq(estimateLine.estimateId, estimateId)));
     if (!old) throw new EstimateError("없는 항목입니다");
-    await db.update(estimateLine).set({ ...values, ...(code !== undefined ? { laborCode: code } : {}) }).where(eq(estimateLine.id, input.id));
+    await db.update(estimateLine).set({ ...values, ...(code !== undefined ? { laborCode: code } : {}), ...(damageId !== undefined ? { damageId } : {}) }).where(eq(estimateLine.id, input.id));
   } else {
     const lines = await db.select({ seq: estimateLine.seq }).from(estimateLine).where(eq(estimateLine.estimateId, estimateId));
-    await db.insert(estimateLine).values({ ...values, estimateId, seq: Math.max(0, ...lines.map((l) => l.seq)) + 1, laborCode: code ?? null, damageId: null });
+    await db.insert(estimateLine).values({ ...values, estimateId, seq: Math.max(0, ...lines.map((l) => l.seq)) + 1, laborCode: code ?? null, damageId: damageId ?? null });
   }
   await recalc(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.line", entityType: "estimate", entityId: e.docNo, after: { name: values.name, parts: values.qty * values.unitWon, labor: values.laborWon } });
+}
+
+/** 진단 줄 id가 이 수리 건 것인지 확인. 빈 값이면 null('그 밖의 작업') */
+async function damageOfRo(db: Db, roId: string, damageId: string | null) {
+  if (!damageId) return null;
+  const [d] = await db.select({ id: roDamage.id }).from(roDamage).where(and(eq(roDamage.id, damageId), eq(roDamage.repairOrderId, roId)));
+  if (!d) throw new EstimateError("이 수리 건의 진단 번호가 아닙니다");
+  return d.id;
+}
+
+/**
+ * 견적 줄의 번호(진단 줄)만 옮긴다(대표 2026-12-03 "기존에 잘못된 것도 바로잡을 수 있게").
+ * 금액·이름·승인은 그대로라 승인·발급한 견적도 새 차수 없이 고친다(보관된 견적은 안 됨). 감사 기록에 전후 번호를 남긴다.
+ */
+export async function moveLineDamage(db: Db, actor: Actor, estimateId: string, lineId: string, damageId: string | null) {
+  mustWrite(actor);
+  const e = await estRow(db, estimateId);
+  if (e.status === "void") throw new EstimateError("보관된 견적은 고칠 수 없습니다. 지금 차수에서 고치세요");
+  const [l] = await db.select().from(estimateLine).where(and(eq(estimateLine.id, lineId), eq(estimateLine.estimateId, estimateId)));
+  if (!l) throw new EstimateError("없는 항목입니다");
+  const to = await damageOfRo(db, e.repairOrderId, damageId);
+  if (to === l.damageId) return;
+  const seqOf = async (id: string | null) => (id ? ((await db.select({ seq: roDamage.seq }).from(roDamage).where(eq(roDamage.id, id)))[0]?.seq ?? null) : null);
+  await db.update(estimateLine).set({ damageId: to }).where(eq(estimateLine.id, lineId));
+  await writeAudit(db, { actorId: actor.id, action: "estimate.line_move", entityType: "estimate", entityId: e.docNo, before: { name: l.name, no: await seqOf(l.damageId) }, after: { name: l.name, no: await seqOf(to) } });
 }
 
 export async function removeLine(db: Db, actor: Actor, estimateId: string, lineId: string) {
@@ -229,7 +264,8 @@ export async function submitEstimate(db: Db, actor: Actor, id: string, now = new
   if (b && (b.status === "accepted" || b.status === "partial") && (await sameAsBase(db, e, b)))
     throw new EstimateError(`${e.docNo}는 고객이 승인한 ${b.docNo}(${b.rev}차)와 달라진 것이 없습니다. 고칠 것이 없으면 '고치기 취소'를 누르세요(${b.rev}차대로 작업)`);
   const g = await getEstimate(db, id);
-  const issues = estimateIssues(g.lines, { registeredOn: g.vehicle.registeredOn, mileage: g.ro.mileage });
+  const dmg = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, e.repairOrderId));
+  const issues = [...estimateIssues(g.lines, { registeredOn: g.vehicle.registeredOn, mileage: g.ro.mileage }), ...lineDamageIssues(g.lines, dmg)];
   if (issues.length) throw new EstimateError(issues.map((i) => i.msg).join(" / "));
   // 간소화 '테크베이 주문 한 번에 견적'(simple.techbay_fast, 대표 2026-12-03): 업체 주문은 항목·단가가 정해져 있어 내부 검토 없이 발급
   if (fast) {
