@@ -259,12 +259,13 @@ def top_shapes(p, sil, H=200):
 
 
 def front_shapes(p, sil, W=200, H=170):
+    # 앞·뒷모습 유리는 다른 차형처럼 색을 칠하지 않는다(대표 2026-12-03). 위 모습 앞유리만 유리색
     lx1, lx2, ly1, ly2 = p['lamp']
     gx1, gx2, gy1, gy2 = p['grille']
     lampR, lampL, gr = rect(lx1, ly1, lx2, ly2), rect(*flipx((lx1, ly1, lx2, ly2))), rect(gx1, gy1, gx2, gy2)
     fx1, fx2, fy1, fy2 = p['fender']
     fenR, fenL = rect(fx1, fy1, fx2, fy2), rect(*flipx((fx1, fy1, fx2, fy2)))
-    out = [shape('windshield', rect(0, 0, W, p['belt']), sil, 'glass'),
+    out = [shape('windshield', rect(0, 0, W, p['belt']), sil),
            shape('hood', rect(0, p['belt'], W, p['hoodB']).difference(gr).difference(fenR).difference(fenL), sil),
            shape('f_bumper', rect(0, p['bumper'], W, H).difference(gr).difference(lampR).difference(lampL), sil),
            shape('r_f_fender', fenR, sil), shape('l_f_fender', fenL, sil),
@@ -280,7 +281,7 @@ def rear_shapes(p, sil, W=200, H=170):
     lampL, lampR = rect(lx1, ly1, lx2, ly2), rect(*flipx((lx1, ly1, lx2, ly2)))
     gx1, gx2, gy1, gy2 = p['glass']
     out = [shape('roof', rect(0, 0, W, p['belt']).difference(rect(gx1, gy1, gx2, gy2)), sil),
-           shape('rear_glass', rect(gx1, gy1, gx2, gy2), sil, 'glass'),
+           shape('rear_glass', rect(gx1, gy1, gx2, gy2), sil),
            shape('bed_gate', rect(0, p['belt'], W, p['bumper']).difference(lampL).difference(lampR), sil),
            shape('r_bumper', rect(0, p['bumper'], W, H).difference(lampL).difference(lampR), sil),
            shape('l_taillamp', lampL, sil, 'tail'), shape('r_taillamp', lampR, sil, 'tail')]
