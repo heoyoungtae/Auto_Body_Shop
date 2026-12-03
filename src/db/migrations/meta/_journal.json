@@ -617,6 +617,13 @@
       "when": 1796271320138,
       "tag": "0087_pickup_body",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796271380138,
+      "tag": "0088_orphan_estimate_damage",
+      "breakpoints": true
     }
   ]
 }

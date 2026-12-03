@@ -302,7 +302,10 @@ describe("견적(STD-03)", () => {
       expect(nd.view).toBe(viewsOf("r_bumper")[0]);
       expect((await getEstimate(db, r2.id)).lines.find((x) => x.id === l.id)!.damageId).toBe(nd.id);
       expect((await getEstimate(db, r2.id)).totalWon).toBe(e.totalWon);
-      await moveLineDamage(db, advisor(), r2.id, l.id, door.id);
+      const mv = await moveLineDamage(db, advisor(), r2.id, l.id, door.id);
+      // 견적에서 더한 번호를 아무 줄도 안 쓰면 지운다(대표 2026-12-03 "번호가 없어졌는데 차 그림에 남아 있다"). 진단에서 찍은 번호는 그대로
+      expect(mv?.removed).toEqual([r.seq]);
+      expect((await listDamage(db, roId)).length).toBe(before);
       // 줄 순서: 번호순으로 모이고, 발급한 견적도 ▲▼·번호순 정렬(대표 2026-12-03)
       const seqOk = async () => {
         const ls = (await getEstimate(db, r2.id)).lines;

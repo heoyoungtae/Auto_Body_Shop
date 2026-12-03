@@ -3,9 +3,9 @@
 // 작성(상담원) → 검토 요청 → 검토(전결: 200만 원 이하 공장장, 초과 대표) → 발급(법정 서식) → 고객 승인(다음 단계).
 import { branchShopInfo } from "@/modules/platform/branch";
 import { rolesFor } from "@/modules/auth/permissions";
-import { and, asc, desc, eq, inArray, lt, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, lt, ne, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, consultation, customer, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, vehicle, workOrder } from "@/db/schema";
+import { appUser, consultation, customer, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, roPhoto, vehicle, workOrder } from "@/db/schema";
 import type { Role } from "@/modules/auth/roles";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -270,6 +270,30 @@ async function damageOfRo(db: Db, roId: string, damageId: string | null) {
 }
 
 /**
+ * 견적에서 더한 번호('새 번호로 더하기'·'목록에 없는 부위 넣기')를 이제 어느 견적 줄도 쓰지 않으면 지운다
+ * (대표 2026-12-03 "부위 번호 변경 적용하여 해당 번호가 없어졌는데 차량 이미지에 여전히 남아있다").
+ * 진단에서 찍은 번호와 사진이 붙은 번호는 그대로 둔다. 마이그레이션 0088과 같은 규칙
+ */
+export async function pruneEstimateDamages(db: Db, roId: string, actorId: string, docNo: string) {
+  const fromEst = await db
+    .select({ id: roDamage.id, seq: roDamage.seq, part: roDamage.part, subPart: roDamage.subPart })
+    .from(roDamage)
+    .where(and(eq(roDamage.repairOrderId, roId), or(like(roDamage.methodReason, "견적에서 더%"), like(roDamage.note, "견적 %에서 더한%"))));
+  if (!fromEst.length) return [];
+  const ids = fromEst.map((d) => d.id);
+  const [used, shot] = await Promise.all([
+    db.select({ id: estimateLine.damageId }).from(estimateLine).where(inArray(estimateLine.damageId, ids)),
+    db.select({ id: roPhoto.damageId }).from(roPhoto).where(inArray(roPhoto.damageId, ids)),
+  ]);
+  const keep = new Set([...used, ...shot].map((x) => x.id));
+  const gone = fromEst.filter((d) => !keep.has(d.id));
+  if (!gone.length) return [];
+  await db.delete(roDamage).where(inArray(roDamage.id, gone.map((d) => d.id)));
+  await writeAudit(db, { actorId, action: "estimate.damage_prune", entityType: "estimate", entityId: docNo, after: { removed: gone.map((d) => `${d.seq}번 ${partName(d.part, d.subPart)}`) } });
+  return gone.map((d) => d.seq);
+}
+
+/**
  * 견적 줄의 번호(진단 줄)만 옮긴다(대표 2026-12-03 "기존에 잘못된 것도 바로잡을 수 있게").
  * 금액·이름·승인은 그대로라 승인·발급한 견적도 새 차수 없이 고친다(보관된 견적은 안 됨). 감사 기록에 전후 번호를 남긴다.
  */
@@ -282,9 +306,11 @@ export async function moveLineDamage(db: Db, actor: Actor, estimateId: string, l
   const to = await damageOfRo(db, e.repairOrderId, damageId);
   if (to === l.damageId) return;
   const seqOf = async (id: string | null) => (id ? ((await db.select({ seq: roDamage.seq }).from(roDamage).where(eq(roDamage.id, id)))[0]?.seq ?? null) : null);
+  const from = await seqOf(l.damageId);
   await db.update(estimateLine).set({ damageId: to }).where(eq(estimateLine.id, lineId));
   await resequence(db, estimateId);
-  await writeAudit(db, { actorId: actor.id, action: "estimate.line_move", entityType: "estimate", entityId: e.docNo, before: { name: l.name, no: await seqOf(l.damageId) }, after: { name: l.name, no: await seqOf(to) } });
+  await writeAudit(db, { actorId: actor.id, action: "estimate.line_move", entityType: "estimate", entityId: e.docNo, before: { name: l.name, no: from }, after: { name: l.name, no: await seqOf(to) } });
+  return { removed: await pruneEstimateDamages(db, e.repairOrderId, actor.id, e.docNo) };
 }
 
 /**
@@ -356,6 +382,7 @@ export async function removeLine(db: Db, actor: Actor, estimateId: string, lineI
   await db.delete(estimateLine).where(and(eq(estimateLine.id, lineId), eq(estimateLine.estimateId, estimateId)));
   await recalc(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.line_remove", entityType: "estimate", entityId: e.docNo });
+  await pruneEstimateDamages(db, e.repairOrderId, actor.id, e.docNo);
 }
 
 /** 검토 요청: 빠진 것이 없어야 하고, 전결(부록 B 견적 승인)으로 검토자 역할을 정해 알린다 */

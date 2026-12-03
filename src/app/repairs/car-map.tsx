@@ -240,10 +240,11 @@ export function CarMap({
             const s = v?.shapes.find((x) => x.part === p.part);
             if (!v || !s) return null;
             const r = cellRect(s.box, p.cell);
-            const k = `${p.view}-${p.part}-${p.cell}`;
+            // 필러처럼 가는 부위는 칸 대신 정해 둔 자리(도어 선 위, 대표 2026-12-03)에 올린다
+            const k = s.pin ? `${p.view}-${p.part}` : `${p.view}-${p.part}-${p.cell}`;
             const n = seen.get(k) ?? 0;
             seen.set(k, n + 1);
-            const at = toMap(v, r.x + r.w / 2, r.y + r.h / 2);
+            const at = s.pin ? toMap(v, s.pin[0], s.pin[1]) : toMap(v, r.x + r.w / 2, r.y + r.h / 2);
             return (
               <g
                 key={p.key}
