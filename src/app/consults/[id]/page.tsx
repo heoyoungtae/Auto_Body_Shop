@@ -155,7 +155,7 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
                     {portal.platformLabel} 주문 <b>{portal.o.extNo ?? portal.o.extId}</b>
                     {portal.o.requestedAt && ` · 요청 ${portal.o.requestedAt.slice(0, 10)}`}
                   </p>
-                  {portalLink && <PortalLinkLine link={portalLink} />}
+                  {portalLink && <PortalLinkLine link={portalLink} techbay={portal.o.platform === "techbay"} />}
                   {portal.ro ? (
                     <PortalSteps v={portal} back={`/consults/${id}`} />
                   ) : (

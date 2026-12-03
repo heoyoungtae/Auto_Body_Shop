@@ -386,7 +386,9 @@ export async function portalOrderView(db: Db, by: { consultationId?: string; ord
     ro: ro ?? null,
     reached,
     posted,
-    todo: reached.filter((s) => !posted.some((p) => p.step === s)),
+    // 테크베이(대표 결정 2026-12-03 '단추 없애고 상태만'): 그쪽 앱 단계는 상품화접수 → 입고완료 → 상품화 완료뿐이라
+    // 작업 시작·수리 완료·출고 '등록함'은 두지 않는다. 남는 일은 상품화접수에서 불러온 건의 입고완료를 보내지 못했을 때뿐
+    todo: r.o.platform === "techbay" ? (isFromRequested(r.o) && reached.includes("intake") && !posted.some((p) => p.step === "intake") ? (["intake"] as PortalStep[]) : []) : reached.filter((s) => !posted.some((p) => p.step === s)),
     /** 상품화접수에서 불러와 입고완료를 이 앱이 보내는 건 */
     autoIntake: isFromRequested(r.o),
   };

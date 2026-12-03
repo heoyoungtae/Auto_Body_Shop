@@ -706,9 +706,9 @@ export default async function RepairDetail({
                       <span>
                         {portal.customerName} 주문 <b>{portal.o.extNo ?? portal.o.extId}</b>
                       </span>
-                      {portal.todo.length > 0 ? <Badge tone="warn">그쪽 앱에 등록할 것 {portal.todo.length}단계</Badge> : <Badge tone="ok">등록할 것 없음</Badge>}
+                      {portal.o.platform === "techbay" ? (portal.todo.length > 0 ? <Badge tone="warn">입고완료 다시 보내야 함</Badge> : null) : portal.todo.length > 0 ? <Badge tone="warn">그쪽 앱에 등록할 것 {portal.todo.length}단계</Badge> : <Badge tone="ok">등록할 것 없음</Badge>}
                     </p>
-                    {portalLink && <PortalLinkLine link={portalLink} />}
+                    {portalLink && <PortalLinkLine link={portalLink} techbay={portal.o.platform === "techbay"} />}
                     {portal.o.checked && (() => {
                       const ls = (portal.o.checked.lines ?? []) as { skip?: boolean; items?: unknown[] }[];
                       const dmg = ls.filter((l) => !l.skip && l.items?.length).length;
