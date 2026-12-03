@@ -1,7 +1,8 @@
-// 차량 전개도(차형 5종): 앞·뒤·위·왼쪽·오른쪽 다섯 면을 펼친 그림과 부위 구역, 부위 안 3×3 칸.
+// 차량 전개도(차형 6종): 앞·뒤·위·왼쪽·오른쪽 다섯 면을 펼친 그림과 부위 구역, 부위 안 3×3 칸.
 // 화면(car-map.tsx)과 서버(입고 도면·진단 줄 검사)가 같이 쓰므로 DB·브라우저를 부르지 않는다.
 // 그림은 실제 차 도면(GetOutlines 무료 도면, CC BY 4.0)을 선화로 바꾼 것이다(엠블럼은 지움). 부위 경계는 거칠게 잡고 실루엣으로 잘라 곡선이 되게 한다.
-import { type ArtView, CAR_ART } from "./car-art-data";
+import { type ArtBody, type ArtView, CAR_ART } from "./car-art-data";
+import { PICKUP_ART } from "./car-art-pickup";
 
 export const VIEWS = ["right", "top", "left", "front", "rear"] as const;
 export type View = (typeof VIEWS)[number];
@@ -23,7 +24,7 @@ export const VIEW_HINT: Record<View, string> = {
   rear: "그림 왼쪽이 차 왼쪽",
 };
 
-/** 부위 목록. id 는 예전 도면과 같다(저장된 진단 줄·견적이 그대로 읽힘). 사이드실부터는 전개도에서, 적재함은 화물차 그림에서 새로 생긴 부위 */
+/** 부위 목록. id 는 예전 도면과 같다(저장된 진단 줄·견적이 그대로 읽힘). 사이드실부터는 전개도에서, 적재함은 화물차·픽업 그림에서 새로 생긴 부위 */
 export const BODY_PARTS: { id: string; label: string }[] = [
   { id: "f_bumper", label: "앞범퍼" },
   { id: "hood", label: "후드" },
@@ -53,7 +54,7 @@ export const BODY_PARTS: { id: string; label: string }[] = [
   { id: "l_taillamp", label: "왼쪽 리어램프" },
   { id: "r_taillamp", label: "오른쪽 리어램프" },
   { id: "grille", label: "그릴" },
-  // 화물차 적재함
+  // 화물차·픽업 적재함(픽업은 뒤펜더(쿼터) 자리가 적재함 옆판)
   { id: "l_bed", label: "왼쪽 적재함 옆판" },
   { id: "r_bed", label: "오른쪽 적재함 옆판" },
   { id: "bed_gate", label: "적재함 뒷문" },
@@ -77,6 +78,8 @@ const SUB = {
   glass: ["유리", "유리 몰딩"],
   lamp: ["램프 렌즈", "램프 하우징"],
   wheel: ["휠 림", "휠 캡", "타이어 옆면"],
+  // 적재함 옆판: 1톤 화물(측판·기둥·로프 고리)과 픽업(휠 아치·주유구·레일)을 같이 쓴다
+  bed: ["적재함 옆판(측판)", "휠 아치 몰딩", "주유구 도어", "적재함 레일·몰딩", "옆판 기둥", "로프 고리"],
 };
 export const SUB_PARTS: Record<string, string[]> = {
   f_bumper: SUB.bumperF,
@@ -87,10 +90,10 @@ export const SUB_PARTS: Record<string, string[]> = {
   windshield: SUB.glass,
   rear_glass: SUB.glass,
   grille: ["그릴", "엠블럼"],
-  l_bed: ["적재함 옆판(측판)", "옆판 기둥", "로프 고리", "적재함 몰딩"],
-  r_bed: ["적재함 옆판(측판)", "옆판 기둥", "로프 고리", "적재함 몰딩"],
-  bed_gate: ["뒷문 판", "뒷문 잠금 고리", "뒷문 경첩"],
-  bed_floor: ["바닥판", "바닥 보강재", "적재함 덮개"],
+  l_bed: SUB.bed,
+  r_bed: SUB.bed,
+  bed_gate: ["뒷문 판", "뒷문 손잡이", "뒷문 잠금 고리", "뒷문 경첩"],
+  bed_floor: ["바닥판", "바닥 보강재", "적재함 라이너", "적재함 덮개", "롤바(스포츠바)"],
   ...Object.fromEntries(
     ["l", "r"].flatMap((s) => [
       [`${s}_f_door`, SUB.door],
@@ -135,14 +138,16 @@ export const partName = (part: string, sub?: string | null) => (sub ? `${partLab
 
 // ── 그림 ─────────────────────────────────────────────
 
-/** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차만 적재함 부위가 있음) */
-export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", suv: "SUV", van: "승합·미니밴", truck: "소형 화물(1톤)" } as const;
+/** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차·픽업만 적재함 부위가 있음) */
+export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", suv: "SUV", van: "승합·미니밴", pickup: "픽업트럭", truck: "소형 화물(1톤)" } as const;
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
 /** 차종 이름 → 차형(흔한 국산·수입 모델). 모르면 null(세단으로 그림) */
 const MODEL_BODY: [RegExp, BodyType][] = [
-  [/포터|봉고|라보|마이티|트럭|화물|픽업|무쏘|렉스턴\s*스포츠|코란도\s*스포츠|타스만|콜로라도|레인저|타코마|프론티어/i, "truck"],
+  // 픽업을 1톤 화물보다 먼저 본다('픽업트럭'이 '트럭'에 걸리지 않게). 렉스턴 스포츠(칸)는 SUV '렉스턴'보다 먼저
+  [/픽업|렉스턴\s*스포츠|렉스턴\s*칸|코란도\s*스포츠|액티언\s*스포츠|무쏘|타스만|콜로라도|레인저|타코마|프론티어|힐럭스|나바라|트리톤|글래디에이터|사이버트럭|F-?150|실버라도|툰드라|램\s*1500/i, "pickup"],
+  [/포터|봉고|라보|마이티|트럭|화물/i, "truck"],
   [/스타리아|스타렉스|카니발|쏠라티|그랜드\s*스타렉스|코란도\s*투리스모|로디우스|트라제|오딧세이|시에나|알파드|마스터|스프린터|PV5/i, "van"],
   [/싼타페|투싼|팰리세이드|코나|베뉴|넥쏘|아이오닉\s*5|아이오닉\s*9|캐스퍼|쏘렌토|스포티지|모하비|셀토스|니로|EV3|EV5|EV6|EV9|쏘울|토레스|렉스턴|코란도|티볼리|액티언|QM6|그랑\s*콜레오스|XM3|아르카나|트레일블레이저|트랙스|이쿼녹스|트래버스|타호|GV60|GV70|GV80|X[1-7]\b|GL[ABCES]|Q[2-8]\b|XC[4-9]0|RAV4|CR-?V|티구안|투아렉|레인지로버|디스커버리|랭글러|체로키|모델\s*[YX]/i, "suv"],
   [/i30|i40|벨로스터|프라이드|모닝|레이|스파크|클리오|골프|폴로|미니|프리우스|모델\s*3P|아이오닉(?!\s*[569])|왜건|투어링|에스테이트|슈팅브레이크/i, "hatch"],
@@ -178,11 +183,13 @@ const sideShapes = (shapes: Shape[], s: "l" | "r") => shapes.map((x) => (x.part.
 /** 전체 그림 960×620 안의 다섯 면 위치 */
 export const MAP_W = 960;
 export const MAP_H = 440;
+/** 차형별 그림(픽업은 따로 만든 파일) */
+const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART };
 const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);
   if (hit) return hit;
-  const b = CAR_ART[body];
+  const b = ART[body];
   const art = (a: ArtView): ViewArt => ({ img: a.img, x: a.x, y: a.y, w: a.w, h: a.h });
   // 전체 그림 배치(대표 2026-12-01 '공간 낭비'): 위 줄에 오른쪽 옆·왼쪽 옆, 아래 줄에 앞모습·위에서 본 모습·뒷모습.
   // 예전 십자 배치(높이 620)는 네 귀퉁이가 비어 세로로 길었다. 표시는 부위·면·칸으로 저장하므로 배치를 바꿔도 기록은 그대로다
@@ -206,12 +213,12 @@ export const partsOf = (body: BodyType = "sedan") => BODY_PARTS.filter((p) => vi
 /** 부위가 나오는 면(처음 것이 대표 면). 차형을 안 주면 어느 차형에든 나오는 면(저장 값 검사용) */
 export function viewsOf(part: string, body?: BodyType): View[] {
   const order: View[] = part.startsWith("l_") ? ["left", "top", "front", "rear"] : part.startsWith("r_") && part !== "r_bumper" ? ["right", "top", "front", "rear"] : ["top", "front", "rear", "left", "right"];
-  const bodies = body ? [body] : (Object.keys(CAR_ART) as BodyType[]);
+  const bodies = body ? [body] : (Object.keys(ART) as BodyType[]);
   return order.filter((v) => bodies.some((b) => viewDef(v, b).shapes.some((s) => s.part === part)));
 }
 /** 부위 모양. 차형을 안 주면 세단부터 찾아 처음 나오는 것 */
 export function shapeOf(view: View, part: string, body?: BodyType): Shape | null {
-  const bodies = body ? [body] : (Object.keys(CAR_ART) as BodyType[]);
+  const bodies = body ? [body] : (Object.keys(ART) as BodyType[]);
   for (const b of bodies) {
     const s = viewDef(view, b).shapes.find((x) => x.part === part);
     if (s) return s;

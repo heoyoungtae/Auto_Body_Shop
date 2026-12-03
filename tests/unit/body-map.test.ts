@@ -98,5 +98,27 @@ describe("차형", () => {
     expect(partGroup("l_bed")).toBe("quarter");
     expect(partGroup("bed_gate")).toBe("trunk");
   });
+
+  it("픽업트럭: 차종 이름으로 짐작하고, 적재함·뒷도어가 있으며 트렁크·쿼터는 없다", () => {
+    for (const m of ["렉스턴 스포츠", "렉스턴스포츠 칸", "KG모빌리티 렉스턴 스포츠 Q200", "코란도 스포츠", "액티언 스포츠", "무쏘", "무쏘 EV", "콜로라도", "타스만", "레인저", "픽업트럭"]) expect(bodyGuess(m), m).toBe("pickup");
+    expect(bodyGuess("렉스턴")).toBe("suv");
+    expect(bodyGuess("포터 II")).toBe("truck");
+    expect(bodyGuess("봉고3 트럭")).toBe("truck");
+    const pickup = partsOf("pickup").map((p) => p.id);
+    expect(pickup).toEqual(expect.arrayContaining(["l_bed", "r_bed", "bed_gate", "bed_floor", "l_r_door", "r_r_door", "hood", "l_taillamp"]));
+    expect(pickup).not.toContain("trunk");
+    expect(pickup).not.toContain("l_quarter");
+    expect(viewsOf("l_bed", "pickup")[0]).toBe("left");
+    expect(SUB_PARTS.l_bed).toContain("주유구 도어");
+  });
+
+  it("예전에 화물차 그림으로 찍은 부위는 픽업 그림에서도 같은 면에 있다(기록 유지)", () => {
+    const truck = viewDefsOf("truck");
+    const pickup = viewDefsOf("pickup");
+    for (const t of truck) {
+      const p = pickup.find((x) => x.view === t.view)!;
+      for (const s of t.shapes) expect(p.shapes.some((x) => x.part === s.part), `${t.view} ${s.part}`).toBe(true);
+    }
+  });
 });
 
