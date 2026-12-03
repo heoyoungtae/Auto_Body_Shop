@@ -220,7 +220,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                           </Link>
                         )
                       )}
-                      {o.todo.length ? <Badge tone="warn">등록할 것: {o.todo.map((s) => PORTAL_STEPS[s]).join("·")}</Badge> : o.posted.length ? <Badge tone="ok">등록 끝</Badge> : null}
+                      {/* 테크베이는 '등록 끝' 표시를 하지 않는다(대표 2026-12-03 "등록 끝 표시는 필요한가"): 단계 칩이 이미 보여 준다 */}
+                      {o.o.platform === "techbay" ? (o.todo.length ? <Badge tone="warn">입고완료 다시 보내야 함</Badge> : null) : o.todo.length ? <Badge tone="warn">등록할 것: {o.todo.map((s) => PORTAL_STEPS[s]).join("·")}</Badge> : o.posted.length ? <Badge tone="ok">등록 끝</Badge> : null}
                     </p>
                     {(o.todo.length > 0 || (req && o.posted.length > 0)) && <PortalSteps v={o} back={back} />}
                   </li>
