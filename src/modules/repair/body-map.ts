@@ -3,6 +3,7 @@
 // 그림은 실제 차 도면(GetOutlines 무료 도면, CC BY 4.0)을 선화로 바꾼 것이다(엠블럼은 지움). 부위 경계는 거칠게 잡고 실루엣으로 잘라 곡선이 되게 한다.
 import { type ArtBody, type ArtView, CAR_ART } from "./car-art-data";
 import { PICKUP_ART } from "./car-art-pickup";
+import { PILLAR_ART } from "./car-art-pillars";
 
 export const VIEWS = ["right", "top", "left", "front", "rear"] as const;
 export type View = (typeof VIEWS)[number];
@@ -24,7 +25,7 @@ export const VIEW_HINT: Record<View, string> = {
   rear: "그림 왼쪽이 차 왼쪽",
 };
 
-/** 부위 목록. id 는 예전 도면과 같다(저장된 진단 줄·견적이 그대로 읽힘). 사이드실부터는 전개도에서, 적재함은 화물차·픽업 그림에서 새로 생긴 부위 */
+/** 부위 목록. id 는 예전 도면과 같다(저장된 진단 줄·견적이 그대로 읽힘). 사이드실부터는 전개도에서, 적재함은 화물차·픽업 그림에서, 필러는 옆모습에서 새로 생긴 부위 */
 export const BODY_PARTS: { id: string; label: string }[] = [
   { id: "f_bumper", label: "앞범퍼" },
   { id: "hood", label: "후드" },
@@ -59,6 +60,10 @@ export const BODY_PARTS: { id: string; label: string }[] = [
   { id: "r_bed", label: "오른쪽 적재함 옆판" },
   { id: "bed_gate", label: "적재함 뒷문" },
   { id: "bed_floor", label: "적재함 바닥" },
+  // 필러(차 기둥, 대표 2026-12-03): 옆모습에만. 세단·해치백·픽업 A·B·C, SUV·승합 D까지, 1톤 화물 A·B
+  ...(["l", "r"] as const).flatMap((s) =>
+    (["A", "B", "C", "D"] as const).map((k) => ({ id: `${s}_${k.toLowerCase()}_pillar`, label: `${s === "l" ? "왼쪽" : "오른쪽"} ${k}필러` })),
+  ),
 ];
 export const isPart = (id: string) => BODY_PARTS.some((p) => p.id === id);
 export const partLabel = (id: string) => BODY_PARTS.find((p) => p.id === id)?.label ?? id;
@@ -72,13 +77,14 @@ const SUB = {
   bumperR: ["범퍼 커버", "디퓨저(하단)", "반사판", "범퍼 레일·브래킷"],
   door: ["도어 외판", "도어 손잡이", "도어 몰딩", "창틀(벨트) 몰딩"],
   fender: ["펜더 패널", "휠 아치 몰딩", "사이드 리피터"],
-  quarter: ["쿼터 패널", "휠 아치 몰딩", "주유구 도어", "C필러"],
+  quarter: ["쿼터 패널", "휠 아치 몰딩", "주유구 도어"],
   sill: ["사이드실(로커) 패널", "사이드 스커트", "사이드 스텝"],
   mirror: ["미러 커버", "미러 유리", "방향지시등"],
   glass: ["유리", "유리 몰딩"],
   lamp: ["램프 렌즈", "램프 하우징"],
   wheel: ["휠 림", "휠 캡", "타이어 옆면"],
   // 적재함 옆판: 1톤 화물(측판·기둥·로프 고리)과 픽업(휠 아치·주유구·레일)을 같이 쓴다
+  pillar: ["필러 외판", "필러 몰딩·가니시", "루프 사이드 몰딩"],
   bed: ["적재함 옆판(측판)", "휠 아치 몰딩", "주유구 도어", "적재함 레일·몰딩", "옆판 기둥", "로프 고리"],
 };
 export const SUB_PARTS: Record<string, string[]> = {
@@ -106,6 +112,7 @@ export const SUB_PARTS: Record<string, string[]> = {
       [`${s}_taillamp`, SUB.lamp],
       [`${s}_f_wheel`, SUB.wheel],
       [`${s}_r_wheel`, SUB.wheel],
+      ...["a", "b", "c", "d"].map((k) => [`${s}_${k}_pillar`, SUB.pillar]),
     ]),
   ),
 };
@@ -179,6 +186,12 @@ export type ViewArt = { img: string; x: number; y: number; w: number; h: number 
 
 // 차형별 그림과 부위 구역은 car-art-data.ts(도면에서 자동 생성)에 있다.
 const sideShapes = (shapes: Shape[], s: "l" | "r") => shapes.map((x) => (x.part.startsWith("s_") ? { ...x, part: `${s}_${x.part.slice(2)}` } : x));
+/** 옆모습 + 필러(car-art-pillars.ts): 겹치는 부위는 필러만큼 뺀 모양으로, 칸 상자(box)는 그대로 */
+const withPillars = (shapes: Shape[], body: BodyType): Shape[] => {
+  const p = PILLAR_ART[body];
+  if (!p) return shapes;
+  return [...shapes.map((x) => (p.cut[x.part] ? { ...x, d: p.cut[x.part] } : x)), ...p.shapes];
+};
 
 /** 전체 그림 960×620 안의 다섯 면 위치 */
 export const MAP_W = 960;
@@ -189,7 +202,8 @@ const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);
   if (hit) return hit;
-  const b = ART[body];
+  const b0 = ART[body];
+  const b = { ...b0, side: { ...b0.side, shapes: withPillars(b0.side.shapes, body) } };
   const art = (a: ArtView): ViewArt => ({ img: a.img, x: a.x, y: a.y, w: a.w, h: a.h });
   // 전체 그림 배치(대표 2026-12-01 '공간 낭비'): 위 줄에 오른쪽 옆·왼쪽 옆, 아래 줄에 앞모습·위에서 본 모습·뒷모습.
   // 예전 십자 배치(높이 620)는 네 귀퉁이가 비어 세로로 길었다. 표시는 부위·면·칸으로 저장하므로 배치를 바꿔도 기록은 그대로다

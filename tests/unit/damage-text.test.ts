@@ -25,6 +25,15 @@ describe("손상 부위 글 → 부위", () => {
     expect(parts("적재함 뒷문")).toEqual(["bed_gate"]);
     expect(parts("오른쪽 적재함 옆판")).toEqual(["r_bed"]);
   });
+  it("필러: A·B·C·D 와 좌우를 읽고, 글자가 없으면 묻는다", () => {
+    expect(parts("운전석 A필러 찌그러짐")).toEqual(["l_a_pillar"]);
+    expect(parts("조수석 비필러 도색")).toEqual(["r_b_pillar"]);
+    expect(parts("좌측 c 필러, 우측 D필러")).toEqual(["l_c_pillar", "r_d_pillar"]);
+    expect(parts("양쪽 센터필러")).toEqual(["l_b_pillar", "r_b_pillar"]);
+    expect(partsIn("좌측 필러 긁힘").issues.join()).toContain("어느 필러");
+    expect(partsIn("A필러 찌그러짐").issues.join()).toContain("왼쪽·오른쪽");
+  });
+
   it("모르는 것은 까닭을 남긴다", () => {
     expect(partsIn("도어").issues[0]).toMatch(/앞·뒤/);
     expect(partsIn("앞펜더").issues[0]).toMatch(/왼쪽·오른쪽/);
