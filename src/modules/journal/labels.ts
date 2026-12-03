@@ -462,6 +462,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "techbay.login": "테크베이 로그인",
   "techbay.logout": "테크베이 연결 끊음",
   "techbay.watch": "테크베이 상품화 접수 감시 설정",
+  "techbay.missed": "테크베이 놓친 건 기준일·빼 두기",
   "techbay.check": "테크베이 작업 내용 확인함",
   "techbay.word_remove": "테크베이 기억한 말 지움",
   "techbay.rules": "테크베이 기본 규칙 바꿈(낱말 더하기·빼기·원래대로)",

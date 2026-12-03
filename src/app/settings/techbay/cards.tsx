@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ROLE_LABEL } from "@/modules/auth/roles";
 import type {
+  techbayMissedInfo,
   techbayStatus,
   techbayWatchInfo,
 } from "@/modules/partner/service";
@@ -22,6 +23,7 @@ import { ruleRowAction, rulesResetAction, ruleTryAction } from "./actions";
 
 type St = Awaited<ReturnType<typeof techbayStatus>>;
 type Watch = Awaited<ReturnType<typeof techbayWatchInfo>>;
+type Missed = Awaited<ReturnType<typeof techbayMissedInfo>>;
 
 export function ConnectCard({ st, back }: { st: St; back: string }) {
   return (
@@ -184,6 +186,40 @@ export function WatchCard({ watch, back }: { watch: Watch; back: string }) {
             defaultValue={watch.every}
           />
           <SubmitButton variant="secondary">감시 설정 저장</SubmitButton>
+        </AssistForm>
+      </div>
+    </Card>
+  );
+}
+
+/** 놓친 건(상품화 앱에서 먼저 입고완료) 기준일·빼 둔 건(대표 2026-12-03) */
+export function MissedCard({ missed, back }: { missed: Missed; back: string }) {
+  return (
+    <Card title="놓친 건 기준" help={{ kind: "panel", id: "portal.missed" }}>
+      <div className="space-y-3 text-sm">
+        <p className="text-xs text-[var(--muted)]">
+          {missed.since
+            ? `지금은 ${missed.since} 이후 요청한 주문만 놓친 건으로 셉니다${missed.fixed ? "(정해 둔 날)" : "(테크베이 주문을 처음 불러온 날)"}.`
+            : "아직 테크베이 주문을 하나도 불러오지 않아 놓친 건을 세지 않습니다."}
+          {missed.skipped ? ` '불러오지 않음'으로 빼 둔 건 ${missed.skipped}건.` : ""}
+        </p>
+        <AssistForm id="tb-missed" action={techbayAction} className="space-y-2">
+          <input type="hidden" name="intent" value="missed" />
+          <input type="hidden" name="back" value={back} />
+          <TextField
+            help="portal.missedSince"
+            name="since"
+            type="date"
+            defaultValue={missed.fixed ? (missed.since ?? "") : ""}
+          />
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton variant="secondary">기준일 저장</SubmitButton>
+            {missed.skipped > 0 && (
+              <SubmitButton variant="secondary" name="unskip" value="1">
+                빼 둔 {missed.skipped}건 다시 보이기
+              </SubmitButton>
+            )}
+          </div>
         </AssistForm>
       </div>
     </Card>

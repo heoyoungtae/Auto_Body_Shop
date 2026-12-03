@@ -3,7 +3,7 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
-import { listStatusOf, portalCustomers, portalOrders, techbayOrders, techbayPartScan, techbayStatus, techbayWaitingCount, techbayWatchInfo } from "@/modules/partner/service";
+import { portalCustomers, portalOrders, techbayIntakeOrders, techbayPartScan, techbayStatus, techbayWaitingCount, techbayWatchInfo } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { AssistForm } from "../_assist";
 import { CheckGroup, RadioRow, SelectField, TextField } from "../_input";
@@ -18,32 +18,30 @@ import { WaitingCount } from "./waiting-count";
 
 type Q = { customer?: string; load?: string; src?: string; parts?: string; error?: string; notice?: string };
 
-/** 업체 주문 앱: 테크베이에 로그인해 주문을 확인·불러오고, 그쪽 앱에 등록할 진행 상태를 챙긴다.
- *  ?src=requested 는 메뉴 '테크베이 상품화 접수'(대표 지시 2026-12-02): 상품화접수(입고 전) 주문을 상담으로 불러오고,
- *  입고 시작 때 그쪽 앱에도 입고완료를 보낸다. 확인될 때까지 현행(입고완료 주문 읽어 오기)과 함께 쓴다 */
+/** 테크베이 상품화 접수(대표 지시 2026-12-02·12-03): 상품화접수(입고 전) 주문을 상담으로 불러오고, 입고 시작 때 그쪽 앱에도 입고완료를 보낸다.
+ *  상품화 앱에서 누가 먼저 입고완료를 눌러 상품화접수 목록에서 빠진 건(놓친 건)도 같은 단추로 함께 읽는다.
+ *  예전 '업체 주문 앱(입고완료 주문 읽어 오기)' 메뉴는 없앴고(대표 2026-12-03), 그 이력도 이 화면 목록에 함께 보인다. ?src 는 옛 주소라 무시한다 */
 export default async function PortalOrdersPage({ searchParams }: { searchParams: Promise<Q> }) {
   const q = await searchParams;
-  const src = listStatusOf(q.src);
-  const req = src === "requested";
   const user = await requireUser();
-  if (!can(user, "portal.order")) return <p className="text-sm text-[var(--muted)]">업체 주문 앱은 대표·공장장·상담원이 씁니다.</p>;
+  if (!can(user, "portal.order")) return <p className="text-sm text-[var(--muted)]">테크베이 상품화 접수는 대표·공장장·상담원이 씁니다.</p>;
   const db = await getDb();
   const [st, custs, list, partnerOn, watch] = await Promise.all([techbayStatus(db), portalCustomers(db), portalOrders(db), partnerApproveOn(db), techbayWatchInfo(db)]);
   // 간소화 '업체 고객 담당자 승인 기록'을 켰을 때만: 승인 기다리는 업체 견적을 여러 대 한 번에 기록(대표 2026-12-03)
   const awaiting = partnerOn ? await partnerAwaiting(db) : [];
   const techbayCusts = custs.filter((c) => c.portal === "techbay");
   const custId = q.customer && techbayCusts.some((c) => c.id === q.customer) ? q.customer : (techbayCusts[0]?.id ?? "");
-  let loaded: { connected: boolean; rows: TechbayOrder[] } | null = null;
+  let loaded: Awaited<ReturnType<typeof techbayIntakeOrders>> | null = null;
   let loadError = "";
   if (q.load && st.connected && custId) {
     try {
-      loaded = await techbayOrders(db, user, undefined, src);
+      loaded = await techbayIntakeOrders(db, user);
     } catch (e) {
       loadError = userMessage(e);
     }
   }
-  // 들어올 때마다 그쪽 탭의 건수를 새로 읽는다(번호만, 읽어 온 목록을 보고 있을 때는 그 목록이 곧 건수라 생략)
-  const waiting = st.connected && custId && !loaded ? await techbayWaitingCount(db, user, src) : null;
+  // 들어올 때마다 건수를 새로 읽는다(번호만, 읽어 온 목록을 보고 있을 때는 그 목록이 곧 건수라 생략)
+  const waiting = st.connected && custId && !loaded ? await techbayWaitingCount(db, user) : null;
   let parts: Awaited<ReturnType<typeof techbayPartScan>> | null = null;
   // 임시(대표 2026-12-02): 상품화 앱 입고완료 건 부품 요청 확인. 대표만, 2단계(결과보고 동기화)에서 주문 카드에 저절로 보이면 지운다
   const partsCheck = user.roles.includes("owner");
@@ -54,68 +52,80 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
       loadError = userMessage(e);
     }
   }
-  const qs = [req && "src=requested", custId && `customer=${custId}`].filter(Boolean).join("&");
-  const back = `/portal-orders${qs ? `?${qs}` : ""}`;
-  const todo = list.filter((o) => o.todo.length && o.ro);
-  // 상품화 접수 화면: 상품화접수에서 불러온 주문만(입고 전·입고완료 보내기 남은 것 먼저)
-  const shown = req ? list.filter((o) => o.autoIntake) : list;
+  const back = `/portal-orders${custId ? `?customer=${custId}` : ""}`;
+  const label = (r: TechbayOrder) =>
+    `${r.plateNo || "번호 없음"} ${[r.make, r.model, r.year && `${r.year}년`, r.mileage && `${r.mileage.toLocaleString("ko-KR")}km`].filter(Boolean).join(" ")} · ${r.items.length ? r.items.map((i) => i.content).join(", ").slice(0, 80) : "항목 없음"}${r.requestedAt ? ` · 요청 ${r.requestedAt.slice(0, 10)}` : ""}`;
   return (
     <>
       <PageTitle
         help="portal"
-        sub={
-          req
-            ? "테크베이 상품화 앱의 '상품화접수'(차가 오기 전) 주문을 읽어 와 상담으로 만듭니다. 차가 와서 '입고 시작'을 누르면 상품화 앱의 그 건도 자동으로 입고완료가 됩니다."
-            : "테크베이처럼 업체 고객이 자기 앱으로 주문하는 경우입니다. 이 화면에서 주문을 읽어 와 상담으로 만들고, 수리가 진행되면 그쪽 앱에 진행 상태를 등록했는지 챙깁니다."
-        }
+        sub="테크베이 상품화 앱의 '상품화접수'(차가 오기 전) 주문을 읽어 와 상담으로 만듭니다. 차가 와서 '입고 시작'을 누르면 상품화 앱의 그 건도 자동으로 입고완료가 됩니다. 상품화 앱에서 먼저 입고완료된 건(놓친 건)도 함께 읽어 옵니다."
         actions={
           <a href={st.url} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary")}>
             테크베이 열기 ↗
           </a>
         }
       >
-        {req ? "테크베이 상품화 접수" : "업체 주문 앱"}
+        테크베이 상품화 접수
       </PageTitle>
       <ErrorBox message={q.error || loadError} />
       {q.notice && <Notice>{q.notice}</Notice>}
       <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="space-y-4 xl:col-span-2">
-          <Card title={req ? "상품화 접수 불러오기" : "테크베이 주문 불러오기"} help={{ kind: "panel", id: "portal.import" }}>
+          <Card title="상품화 접수 불러오기" help={{ kind: "panel", id: "portal.import" }}>
             {!techbayCusts.length ? (
               <Empty action={<Link href="/customers/new" className={buttonClass()}>업체 고객 등록</Link>}>테크베이로 주문하는 업체 고객이 없습니다. 업체 고객을 등록하고 '주문 앱'을 테크베이로 고르세요.</Empty>
             ) : !st.connected ? (
-              <p className="text-sm text-[var(--muted)]">먼저 오른쪽 '테크베이 연결'에서 인증번호로 로그인하세요.</p>
+              <p className="text-sm text-[var(--muted)]">먼저 오른쪽 '테크베이 연결'에서 설정 › 테크베이로 가 인증번호로 로그인하세요.</p>
             ) : (
               <div className="space-y-3">
                 <form method="get" className="flex flex-wrap items-end gap-2">
                   <input type="hidden" name="load" value="1" />
-                  {req && <input type="hidden" name="src" value="requested" />}
                   <div className="min-w-56">
                     <SelectField help="portal.customer" name="customer" required defaultValue={custId} options={techbayCusts.map((c) => ({ value: c.id, label: c.name }))} />
                   </div>
-                  <button className={buttonClass()}>{req ? "상품화 접수 읽어 오기" : "입고완료 주문 읽어 오기"}</button>
-                  {waiting && <WaitingCount src={src} initial={waiting} label={req ? "상품화접수" : "입고완료"} />}
+                  <button className={buttonClass()}>상품화 접수 읽어 오기</button>
+                  {waiting && <WaitingCount initial={waiting} />}
                 </form>
-                {loaded && !loaded.connected && <p className="text-sm text-[var(--danger)]">테크베이 연결이 끝났습니다. 인증번호로 다시 로그인하세요.</p>}
-                {loaded?.connected &&
-                  (loaded.rows.length ? (
-                    <AssistForm id="portal-import" action={importAction} className="space-y-3">
-                      <input type="hidden" name="customerId" value={custId} />
-                      <input type="hidden" name="src" value={src} />
-                      <CheckGroup
-                        help="portal.orders"
-                        name="order"
-                        defaultChecked={loaded.rows.map((r) => r.hashId)}
-                        options={loaded.rows.map((r) => ({
-                          value: r.hashId,
-                          label: `${r.plateNo || "번호 없음"} ${[r.make, r.model, r.year && `${r.year}년`, r.mileage && `${r.mileage.toLocaleString("ko-KR")}km`].filter(Boolean).join(" ")} · ${r.items.length ? r.items.map((i) => i.content).join(", ").slice(0, 80) : "항목 없음"}${r.requestedAt ? ` · 요청 ${r.requestedAt.slice(0, 10)}` : ""}`,
-                        }))}
-                      />
-                      <SubmitButton>고른 주문을 상담으로 만들기</SubmitButton>
-                    </AssistForm>
-                  ) : (
-                    <Empty>새로 불러올 주문이 없습니다(이미 불러온 주문은 빼고 보입니다).</Empty>
-                  ))}
+                {loaded && !loaded.connected && <p className="text-sm text-[var(--danger)]">테크베이 연결이 끝났습니다. 설정 › 테크베이에서 인증번호로 다시 로그인하세요.</p>}
+                {loaded?.connected && (
+                  <>
+                    {/* 대표 2026-12-03: 단추는 하나, 무엇을 읽어 왔는지는 나눠 보인다(입고완료는 있을 때만) */}
+                    <p className="flex flex-wrap items-center gap-2 text-sm">
+                      <Badge tone={loaded.requested.length + loaded.missed.length ? "warn" : "neutral"}>읽어 온 {loaded.requested.length + loaded.missed.length}건</Badge>
+                      <span className="text-xs text-[var(--muted)]">
+                        테크베이 상품화접수 {loaded.requested.length}건{loaded.missed.length ? ` · 입고완료 ${loaded.missed.length}건(상품화 앱에서 먼저, ${loaded.since} 이후 요청)` : ""}
+                      </span>
+                    </p>
+                    {loaded.requested.length || loaded.missed.length ? (
+                      <AssistForm id="portal-import" action={importAction} className="space-y-3">
+                        <input type="hidden" name="customerId" value={custId} />
+                        {loaded.requested.length > 0 && (
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium">A. 상품화접수 {loaded.requested.length}건 · 입고 전</p>
+                            <CheckGroup help="portal.orders" name="order" defaultChecked={loaded.requested.map((r) => r.hashId)} options={loaded.requested.map((r) => ({ value: r.hashId, label: label(r) }))} />
+                          </div>
+                        )}
+                        {loaded.missed.length > 0 && (
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium">B. 입고완료 {loaded.missed.length}건 · 상품화 앱에서 먼저 입고완료된 놓친 건(입고완료는 다시 보내지 않음)</p>
+                            <CheckGroup help="portal.missed" name="missed" defaultChecked={loaded.missed.map((r) => r.hashId)} options={loaded.missed.map((r) => ({ value: r.hashId, label: label(r) }))} />
+                          </div>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <SubmitButton>고른 주문을 상담으로 만들기</SubmitButton>
+                          {loaded.missed.length > 0 && (
+                            <SubmitButton variant="secondary" name="intent" value="skip">
+                              고른 입고완료 건은 불러오지 않음(목록에서 빼기)
+                            </SubmitButton>
+                          )}
+                        </div>
+                      </AssistForm>
+                    ) : (
+                      <Empty>새로 불러올 주문이 없습니다(이미 불러온 주문은 빼고 보입니다).</Empty>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </Card>
@@ -146,7 +156,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
             </div>
           )}
 
-          {!req && st.connected && partsCheck && (
+          {st.connected && partsCheck && (
             <details open={!!q.parts} className="rounded-md border border-dashed border-[var(--line)] text-sm">
               <summary className="cursor-pointer px-3 py-2 text-xs text-[var(--muted)]">임시 확인(대표만, 확인 끝나면 지움): 상품화 앱 부품 요청·반납 위치·결과</summary>
               <div className="space-y-2 border-t border-[var(--line)] p-3">
@@ -200,10 +210,10 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
             </details>
           )}
 
-          <Card title={req ? `상품화 접수에서 불러온 주문 ${shown.length}건` : `그쪽 앱에 등록할 진행 상태 ${todo.length}건`} help={{ kind: "panel", id: "portal.todo" }}>
-            {shown.length ? (
+          <Card title={`불러온 주문 ${list.length}건`} help={{ kind: "panel", id: "portal.todo" }}>
+            {list.length ? (
               <ul className="divide-y divide-[var(--line)] text-sm">
-                {shown.map((o) => (
+                {list.map((o) => (
                   <li key={o.o.id} className="space-y-1 py-2">
                     <p className="flex flex-wrap items-center gap-2">
                       <b>{o.o.plateNo ?? "-"}</b>
@@ -220,10 +230,12 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                           </Link>
                         )
                       )}
+                      {/* 예전 '입고완료 주문 읽어 오기'와 놓친 건으로 불러온 것(대표 2026-12-03: 이력은 이 화면으로) */}
+                      {o.o.platform === "techbay" && !o.autoIntake && <span className="text-xs text-[var(--muted)]">입고완료 목록에서 불러옴</span>}
                       {/* 테크베이는 '등록 끝' 표시를 하지 않는다(대표 2026-12-03 "등록 끝 표시는 필요한가"): 단계 칩이 이미 보여 준다 */}
                       {o.o.platform === "techbay" ? (o.todo.length ? <Badge tone="warn">입고완료 다시 보내야 함</Badge> : null) : o.todo.length ? <Badge tone="warn">등록할 것: {o.todo.map((s) => PORTAL_STEPS[s]).join("·")}</Badge> : o.posted.length ? <Badge tone="ok">등록 끝</Badge> : null}
                     </p>
-                    {(o.todo.length > 0 || (req && o.posted.length > 0)) && <PortalSteps v={o} back={back} />}
+                    {(o.o.platform === "techbay" || o.todo.length > 0) && <PortalSteps v={o} back={back} />}
                   </li>
                 ))}
               </ul>

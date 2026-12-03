@@ -80,6 +80,9 @@ export function pickTechbayState(det: Record<string, unknown>) {
 }
 export type TechbayState = ReturnType<typeof pickTechbayState>;
 
+/** 목록 줄의 요청 시각(없으면 빈 글) */
+export const requestedOf = (o: Record<string, unknown> | null | undefined) => String(o?.requested_at ?? "");
+
 /** 목록 줄(o)과 상세(det)를 우리 주문 모양으로 */
 export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<string, unknown>): TechbayOrder {
   const car = ((det.car ?? o.car ?? {}) as Record<string, unknown>) ?? {};
@@ -264,7 +267,7 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** '입고완료'(또는 '상품화접수') 탭의 주문. skip(hashId) 가 true 인 것은 자세히 읽지 않는다(이미 불러온 것) */
-  async function orders(skip: (hashId: string) => boolean = () => false, listStatus: TechbayListStatus = "reception_completed"): Promise<{ connected: boolean; rows: TechbayOrder[] }> {
+  async function orders(skip: (hashId: string, row: Record<string, unknown>) => boolean = () => false, listStatus: TechbayListStatus = "reception_completed"): Promise<{ connected: boolean; rows: TechbayOrder[] }> {
     const list: Record<string, unknown>[] = [];
     const seen = new Set<string>();
     for (let page = 1; page <= 10; page++) {
@@ -283,7 +286,7 @@ export function createTechbay(deps: TechbayDeps) {
     const out: TechbayOrder[] = [];
     for (const o of list) {
       const hashId = String(o.hash_id);
-      if (skip(hashId)) continue;
+      if (skip(hashId, o)) continue;
       const d = await authed(`/reconditioning_orders/${hashId}/`);
       if (!d) return { connected: false, rows: [] };
       out.push(toOrder(hashId, o, (d.data ?? {}) as Record<string, unknown>));
@@ -321,15 +324,15 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** 탭의 주문 번호만(상세는 안 읽음): 화면에 들어올 때 '읽어 올 수 있는 건수'를 보이려고 */
-  async function listBrief(listStatus: TechbayListStatus): Promise<{ id: string; plate: string }[] | null> {
-    const out: { id: string; plate: string }[] = [];
+  async function listBrief(listStatus: TechbayListStatus): Promise<{ id: string; plate: string; at: string }[] | null> {
+    const out: { id: string; plate: string; at: string }[] = [];
     for (let page = 1; page <= 10; page++) {
       const r = await authed(`/reconditioning_orders/?status=${listStatus}&page=${page}`);
       if (!r) return null;
       const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
       const rows = Array.isArray(d) ? d : (d?.results ?? []);
       const fresh = rows
-        .map((x) => ({ id: String(x?.hash_id ?? ""), plate: String(((x?.car ?? {}) as Record<string, unknown>).car_number ?? "").replace(/\s/g, "") }))
+        .map((x) => ({ id: String(x?.hash_id ?? ""), plate: String(((x?.car ?? {}) as Record<string, unknown>).car_number ?? "").replace(/\s/g, ""), at: requestedOf(x) }))
         .filter((x) => x.id && !out.some((y) => y.id === x.id));
       if (!fresh.length) break;
       out.push(...fresh);

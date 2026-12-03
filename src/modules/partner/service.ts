@@ -22,7 +22,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { actorBranch } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import type { PortalPosted } from "@/db/schema/customer";
-import { createTechbay, fmtPhone, phoneDigits, TECHBAY_DEFAULT_URL, TechbayError, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
+import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TechbayError, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
 
 export class PortalError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -36,13 +36,16 @@ export type TechbayWatch = {
   to?: string;
   every?: number;
   seen?: string[];
-  fresh?: { id: string; plate: string }[];
+  /** late: 놓친 건(상품화 앱에서 먼저 입고완료) */
+  fresh?: { id: string; plate: string; late?: boolean }[];
   error?: "login" | "read" | null;
   fails?: number;
   lastTry?: string;
   lastOk?: string;
 };
-type Conf = { url?: string; phone?: string; sessionEnc?: string | null; pending?: TechbayPending | null; watch?: TechbayWatch };
+/** 놓친 건 기준(대표 2026-12-03): 이 날짜 이후 요청만 놓친 건으로 센다. skip 은 '불러오지 않음'으로 빼 둔 주문 */
+export type TechbayMissed = { since?: string; skip?: string[] };
+type Conf = { url?: string; phone?: string; sessionEnc?: string | null; pending?: TechbayPending | null; watch?: TechbayWatch; missed?: TechbayMissed };
 
 async function loadConf(db: Db): Promise<Conf> {
   const [c] = await db.select().from(appConfig).where(eq(appConfig.key, KEY));
@@ -137,6 +140,66 @@ async function importedIds(db: Db) {
 
 export const listStatusOf = (v: unknown): TechbayListStatus => (v === "requested" ? "requested" : "reception_completed");
 
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+/** 놓친 건 기준일: 정해 둔 날, 없으면 이 앱에서 테크베이 주문을 처음 불러온 날. 하나도 안 불러왔으면 null(놓친 건 없음) */
+async function missedSince(db: Db, conf: Conf) {
+  if (conf.missed?.since && YMD.test(conf.missed.since)) return conf.missed.since;
+  const [r] = await db.select({ at: portalOrder.createdAt }).from(portalOrder).where(eq(portalOrder.platform, "techbay")).orderBy(portalOrder.createdAt).limit(1);
+  return r ? seoulDate(r.at) : null;
+}
+/** 놓친 건 고르기: 상품화 앱 입고완료 목록 가운데 아직 안 불러왔고, 빼 두지 않았고, 기준일 이후 요청한 것(요청일을 모르면 넣음) */
+function missedFilter(done: Set<string>, since: string | null, skip: Set<string>) {
+  return (id: string, at: string) => !!since && !done.has(id) && !skip.has(id) && (!at || at.slice(0, 10) >= since);
+}
+async function missedRule(db: Db) {
+  const conf = await loadConf(db);
+  const since = await missedSince(db, conf);
+  return { since, isMissed: missedFilter(await importedIds(db), since, new Set(conf.missed?.skip ?? [])) };
+}
+
+/** 설정 › 테크베이에 보일 놓친 건 기준 */
+export async function techbayMissedInfo(db: Db) {
+  const conf = await loadConf(db);
+  return { since: await missedSince(db, conf), fixed: !!(conf.missed?.since && YMD.test(conf.missed.since)), skipped: (conf.missed?.skip ?? []).length };
+}
+
+/** 기준일 바꾸기(빈 값이면 '처음 불러온 날'로), 빼 둔 건 되살리기 */
+export async function techbayMissedSettings(db: Db, actor: Actor, input: { since: string; unskip?: boolean }) {
+  must(actor);
+  const since = input.since.trim();
+  if (since && !YMD.test(since)) throw new PortalError("기준일은 '2026-12-01'처럼 적어 주세요");
+  const before = (await loadConf(db)).missed ?? {};
+  const missed: TechbayMissed = { ...(since ? { since } : {}), skip: input.unskip ? [] : (before.skip ?? []) };
+  await saveConf(db, { missed }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "techbay.missed", entityType: "app_config", entityId: KEY, after: { since: since || null, unskip: !!input.unskip } });
+}
+
+/** 놓친 건 가운데 불러오지 않을 것을 목록에서 빼 둔다(예: 이 앱을 쓰기 전 차) */
+export async function techbaySkipMissed(db: Db, actor: Actor, ids: string[]) {
+  must(actor);
+  const want = [...new Set(ids.filter(Boolean))];
+  if (!want.length) throw new PortalError("뺄 주문을 하나 이상 골라 주세요");
+  const before = (await loadConf(db)).missed ?? {};
+  const skip = [...new Set([...(before.skip ?? []), ...want])].slice(-500);
+  await saveConf(db, { missed: { ...before, skip } }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "techbay.missed", entityType: "app_config", entityId: KEY, after: { skip: want } });
+  return want.length;
+}
+
+/** 상품화 접수 읽어 오기(대표 2026-12-03 '단추 하나로 함께'): 상품화접수(입고 전)와 놓친 건(상품화 앱에서 먼저 입고완료)을 한 번에 */
+export async function techbayIntakeOrders(db: Db, actor: Actor, f?: typeof fetch) {
+  must(actor);
+  const done = await importedIds(db);
+  const { since, isMissed } = await missedRule(db);
+  return wrap(async () => {
+    const c = await techbayClient(db, actor.id, f);
+    const requested = await c.orders((h) => done.has(h), "requested");
+    if (!requested.connected) return { connected: false, requested: [] as TechbayOrder[], missed: [] as TechbayOrder[], since };
+    const missed = since ? await c.orders((h, row) => !isMissed(h, requestedOf(row)), "reception_completed") : { connected: true, rows: [] as TechbayOrder[] };
+    return { connected: missed.connected, requested: requested.rows, missed: missed.rows, since };
+  });
+}
+
 /** 테크베이 '입고완료'(또는 '상품화접수') 주문 가운데 아직 안 불러온 것 */
 export async function techbayOrders(db: Db, actor: Actor, f?: typeof fetch, listStatus: TechbayListStatus = "reception_completed") {
   must(actor);
@@ -209,11 +272,12 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
   return made;
 }
 
-/** 화면에 들어올 때: 그쪽 탭에 있는 건수와 그 가운데 아직 안 불러온 건수(대표 요청 2026-12-03). 읽지 못하면 null */
-export async function techbayWaitingCount(db: Db, actor: Actor, listStatus: TechbayListStatus, f?: typeof fetch) {
+/** 화면에 들어올 때: 상품화접수 건수와 그 가운데 아직 안 불러온 건수, 놓친 건 수(대표 요청 2026-12-03). 읽지 못하면 null */
+export async function techbayWaitingCount(db: Db, actor: Actor, f?: typeof fetch) {
   must(actor);
   try {
-    const ids = await (await techbayClient(db, actor.id, f)).listIds(listStatus);
+    const c = await techbayClient(db, actor.id, f);
+    const ids = await c.listIds("requested");
     if (!ids) return null;
     const done = await importedIds(db);
     // 이미 불러왔지만 아직 입고 시작(수리 건) 전인 것: 따로 센다
@@ -225,7 +289,10 @@ export async function techbayWaitingCount(db: Db, actor: Actor, listStatus: Tech
       const started = cids.length ? new Set((await db.select({ c: repairOrder.consultationId }).from(repairOrder).where(inArray(repairOrder.consultationId, cids))).map((r) => r.c)) : new Set();
       notStarted = cids.filter((c) => !started.has(c)).length;
     }
-    return { total: ids.length, fresh: ids.length - mine.length, notStarted };
+    const { since, isMissed } = await missedRule(db);
+    const late = since ? await c.listBrief("reception_completed") : [];
+    if (!late) return null;
+    return { total: ids.length, fresh: ids.length - mine.length, notStarted, missed: late.filter((x) => isMissed(x.id, x.at)).length };
   } catch {
     return null;
   }
@@ -349,7 +416,7 @@ export async function syncTechbayReception(db: Db, actor: { id: string }, by: { 
   const readAt = now.toISOString();
   try {
     const r = await (await techbayClient(db, actor.id, f)).completeReception(v.o.extId);
-    if (!r) throw new TechbayError("테크베이 연결이 끝났습니다. 업체 주문 앱에서 인증번호로 다시 로그인한 뒤 '상품화 앱에 입고완료 보내기'를 누르세요");
+    if (!r) throw new TechbayError("테크베이 연결이 끝났습니다. 설정 › 테크베이에서 인증번호로 다시 로그인한 뒤 '상품화 앱에 입고완료 보내기'를 누르세요");
     const posted: PortalPosted[] = [...v.posted, { step: "intake", at: readAt, by: actor.id, auto: true, note: r.sent ? "입고 시작 때 자동으로 보냄" : "그쪽 앱에 이미 입고완료", ext: { status: r.state.status, label: r.state.label, at: r.state.at, readAt } }];
     await db.update(portalOrder).set({ posted }).where(eq(portalOrder.id, v.o.id));
     await writeAudit(db, { actorId: actor.id, action: "portal.sync", entityType: "portal_order", entityId: v.o.extNo ?? v.o.extId, after: { step: "intake", sent: r.sent, status: r.state.status, ro: v.ro.docNo } });
@@ -365,7 +432,7 @@ export async function syncTechbayReception(db: Db, actor: { id: string }, by: { 
 export function receptionSyncText(r: ReceptionSync | null) {
   if (!r) return "";
   if (r.ok) return r.sent ? " · 테크베이 상품화 앱에도 입고완료를 보냈습니다" : " · 테크베이 상품화 앱은 이미 입고완료였습니다";
-  return ` · 테크베이 상품화 앱에 입고완료를 보내지 못했습니다(${r.message}). 업체 주문 앱에서 다시 보내거나 그쪽 앱에서 직접 입고 완료를 누르세요`;
+  return ` · 테크베이 상품화 앱에 입고완료를 보내지 못했습니다(${r.message}). 테크베이 상품화 접수 화면에서 다시 보내거나 그쪽 앱에서 직접 입고 완료를 누르세요`;
 }
 
 /** 상담 또는 주문 하나의 연결 상태: 수리 건 진행으로 등록할 단계, 이미 등록한 단계 */
@@ -507,9 +574,14 @@ export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetc
   if (w?.lastTry && now.getTime() - Date.parse(w.lastTry) < st.every * 60_000 - 20_000) return { ran: false as const, why: "wait" };
   await saveWatch(db, { lastTry: now.toISOString() }, null);
   const day = seoulDate(now);
-  let list: { id: string; plate: string }[] | null;
+  let list: { id: string; plate: string; at: string }[] | null;
+  let late: { id: string; plate: string; at: string }[] | null = [];
+  const rule = await missedRule(db);
   try {
-    list = await (await techbayClient(db, null, f)).listBrief("requested");
+    const c = await techbayClient(db, null, f);
+    list = await c.listBrief("requested");
+    // 놓친 건(대표 2026-12-03): 상품화 앱에서 누가 먼저 입고완료를 누르면 상품화접수 목록에서 빠지므로 입고완료 목록도 본다
+    if (list && rule.since) late = await c.listBrief("reception_completed");
   } catch {
     const fails = (w?.fails ?? 0) + 1;
     await saveWatch(db, { fails, error: "read" }, null);
@@ -517,21 +589,25 @@ export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetc
     if (fails >= 3) await notifyRole(db, "owner", "테크베이 상품화 접수 감시: 상품화 앱을 읽지 못하고 있습니다", `tb-watch-fail:${day}`, WATCH_LINK);
     return { ran: true as const, why: "read" };
   }
-  if (!list) {
+  if (!list || !late) {
     await saveWatch(db, { error: "login", fails: 0 }, null);
-    await notifyRole(db, "owner", "테크베이 로그인이 끊겨 상품화 접수를 감시하지 못합니다. 업체 주문 앱 화면에서 다시 로그인해 주세요", `tb-watch-login:${day}`, WATCH_LINK);
+    await notifyRole(db, "owner", "테크베이 로그인이 끊겨 상품화 접수를 감시하지 못합니다. 설정 › 테크베이에서 다시 로그인해 주세요", `tb-watch-login:${day}`, WATCH_LINK);
     return { ran: true as const, why: "login" };
   }
   const done = await importedIds(db);
   const seen = new Set(w?.seen ?? []);
-  const fresh = list.filter((x) => !done.has(x.id));
+  const missed = late.filter((x) => rule.isMissed(x.id, x.at));
+  const fresh: { id: string; plate: string; late?: boolean }[] = [...list.filter((x) => !done.has(x.id)).map((x) => ({ id: x.id, plate: x.plate })), ...missed.map((x) => ({ id: x.id, plate: x.plate, late: true }))];
   const neu = fresh.filter((x) => !seen.has(x.id));
-  if (neu.length) {
-    const first = neu[0].plate || "차량번호 없음";
-    const title = `테크베이 상품화 접수 ${neu.length}건 새로 들어옴: ${first}${neu.length > 1 ? ` 외 ${neu.length - 1}` : ""}`;
-    for (const r of st.roles) await notifyRole(db, r, title, `tb-new:${neu.map((x) => x.id).sort().join(",").slice(0, 180)}`, WATCH_LINK);
-  }
-  await saveWatch(db, { seen: list.map((x) => x.id).slice(0, 300), fresh, error: null, fails: 0, lastOk: now.toISOString() }, null);
+  const say = async (rows: typeof neu, head: string) => {
+    if (!rows.length) return;
+    const first = rows[0].plate || "차량번호 없음";
+    const title = `${head.replace("N", String(rows.length))}: ${first}${rows.length > 1 ? ` 외 ${rows.length - 1}` : ""}`;
+    for (const r of st.roles) await notifyRole(db, r, title, `tb-new:${rows.map((x) => x.id).sort().join(",").slice(0, 180)}`, WATCH_LINK);
+  };
+  await say(neu.filter((x) => !x.late), "테크베이 상품화 접수 N건 새로 들어옴");
+  await say(neu.filter((x) => x.late), "테크베이 놓친 건 N건(상품화 앱에서 먼저 입고완료)");
+  await saveWatch(db, { seen: [...list, ...missed].map((x) => x.id).slice(0, 300), fresh, error: null, fails: 0, lastOk: now.toISOString() }, null);
   return { ran: true as const, why: "ok", fresh: fresh.length, neu: neu.length };
 }
 
@@ -543,5 +619,6 @@ export async function techbayWatchBadge(db: Db): Promise<number | "!" | null> {
   const fresh = w.fresh ?? [];
   if (!fresh.length) return null;
   const done = await importedIds(db);
-  return fresh.filter((x) => !done.has(x.id)).length || null;
+  const skip = new Set((await loadConf(db)).missed?.skip ?? []);
+  return fresh.filter((x) => !done.has(x.id) && !skip.has(x.id)).length || null;
 }

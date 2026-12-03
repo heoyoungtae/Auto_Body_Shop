@@ -12,7 +12,7 @@ import { myTodos } from "@/modules/dashboard/todo";
 import { billView, cancelBill, createBill, creditAccounts, creditCheck, creditLedger, recordBillPayment, setBillInvoice } from "@/modules/money/credit";
 import { billDueDate, creditWarnings, monthlyInvoiceDeadline, reachedSteps } from "@/modules/money/credit-rules";
 import { customerReceivables } from "@/modules/money/receipts";
-import { techbayWaitingCount, importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus, techbayWatchBadge, techbayWatchSettings, techbayWatchTick } from "@/modules/partner/service";
+import { techbayIntakeOrders, techbayMissedInfo, techbayMissedSettings, techbaySkipMissed, techbayWaitingCount, importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus, techbayWatchBadge, techbayWatchSettings, techbayWatchTick } from "@/modules/partner/service";
 import { deliver } from "@/modules/repair/inspect";
 import { DELIVERY_NOTICES } from "@/modules/repair/inspect-rules";
 import { approvedRepair, PNG } from "./flow";
@@ -275,9 +275,9 @@ describe("업체 주문 앱(테크베이)", () => {
     // 현행 목록(입고완료)에는 없고, 상품화접수 목록에만 보인다
     expect((await techbayOrders(db, advisor(), f)).rows).toEqual([]);
     expect((await techbayOrders(db, advisor(), f, "requested")).rows.map((r) => r.hashId)).toEqual(["rq1"]);
-    expect(await techbayWaitingCount(db, advisor(), "requested", f)).toEqual({ total: 1, fresh: 1, notStarted: 0 });
+    expect(await techbayWaitingCount(db, advisor(), f)).toEqual({ total: 1, fresh: 1, notStarted: 0, missed: 0 });
     const [made] = await importTechbayOrders(db, advisor(), cid, ["rq1"], f, now, "requested");
-    expect(await techbayWaitingCount(db, advisor(), "requested", f)).toEqual({ total: 1, fresh: 0, notStarted: 1 });
+    expect(await techbayWaitingCount(db, advisor(), f)).toEqual({ total: 1, fresh: 0, notStarted: 1, missed: 0 });
     let v = (await portalOrderView(db, { consultationId: made.consultId }))!;
     expect(v.autoIntake).toBe(true);
     // 입고 전에는 보낼 것 없음
@@ -300,6 +300,66 @@ describe("업체 주문 앱(테크베이)", () => {
     // 한 번 등록되면 다시 보내지 않는다
     expect(await syncTechbayReception(db, advisor(), { orderId: v.o.id }, f, now)).toBeNull();
     expect(calls.filter((c) => c.startsWith("POST /reconditioning_orders/"))).toHaveLength(2);
+  });
+
+  it("놓친 건: 상품화 앱에서 먼저 입고완료된 건도 같은 단추로 함께 읽고, 기준일·빼 두기·감시 알림(대표 2026-12-03)", async () => {
+    const reqList = [{ hash_id: "rq1", requested_at: "2026-11-09T10:00:00", car: { car_number: "12가3456" } }];
+    const doneList = [
+      { hash_id: "old1", requested_at: "2026-10-01T10:00:00", car: { car_number: "11가1111" } },
+      { hash_id: "late1", requested_at: "2026-11-09T09:00:00", car: { car_number: "22나 2222" } },
+      { hash_id: "late2", requested_at: "2026-11-09T11:00:00", car: { car_number: "33다3333" } },
+    ];
+    const posts: string[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      const u = String(url).replace("https://car-purchase-api.prnd.co.kr/reconditioning", "");
+      const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+      if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
+      if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": ["sessionid=abc; Path=/", "csrftoken=tok; Path=/"].join(", ") });
+      if ((init?.method ?? "GET") === "POST") posts.push(u);
+      if (u.startsWith("/reconditioning_orders/?status=requested")) return json({ results: reqList, next: null });
+      if (u.startsWith("/reconditioning_orders/?status=reception_completed")) return json({ results: doneList, next: null });
+      const m = /^\/reconditioning_orders\/(\w+)\/$/.exec(u);
+      if (m) return json({ status: m[1] === "rq1" ? "requested" : "reception_completed", revision: 1, car: { car_number: "12가3456", model_part_name: "기아 K5 (DL3) (19년~현재)" }, groups: [], memo: "" });
+      return json({ results: [], next: null });
+    }) as unknown as typeof fetch;
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
+    // 아직 하나도 안 불러왔으면 입고완료 목록은 모두 이 앱 전 차로 보고 세지 않는다
+    expect((await techbayMissedInfo(db)).since).toBeNull();
+    let r = await techbayIntakeOrders(db, advisor(), f);
+    expect(r.requested.map((x) => x.hashId)).toEqual(["rq1"]);
+    expect(r.missed).toEqual([]);
+    // 기준일을 정하면 그 뒤 요청만 놓친 건
+    await expect(techbayMissedSettings(db, advisor(), { since: "11/01" })).rejects.toThrow(/2026-12-01/);
+    await techbayMissedSettings(db, advisor(), { since: "2026-11-01" });
+    r = await techbayIntakeOrders(db, advisor(), f);
+    expect(r.missed.map((x) => x.hashId).sort()).toEqual(["late1", "late2"]);
+    expect(await techbayWaitingCount(db, advisor(), f)).toEqual({ total: 1, fresh: 1, notStarted: 0, missed: 2 });
+    // 놓친 건 하나는 불러오지 않음으로 빼고, 하나는 상담으로
+    await techbaySkipMissed(db, advisor(), ["late2"]);
+    expect((await techbayMissedInfo(db)).skipped).toBe(1);
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["late1"], f, now, "reception_completed");
+    expect(await techbayWaitingCount(db, advisor(), f)).toEqual({ total: 1, fresh: 1, notStarted: 0, missed: 0 });
+    // 놓친 건은 입고 시작 때 입고완료를 다시 보내지 않는다
+    const v = (await portalOrderView(db, { consultationId: made.consultId }))!;
+    expect(v.autoIntake).toBe(false);
+    const { startRepair } = await import("@/modules/repair/service");
+    await startRepair(db, ids.advisor, made.consultId, now);
+    expect(await syncTechbayReception(db, advisor(), { consultationId: made.consultId }, f, now)).toBeNull();
+    expect((await portalOrderView(db, { consultationId: made.consultId }))!.todo).toEqual([]);
+    expect(posts).toEqual([]);
+    // 빼 둔 건 되살리기
+    await techbayMissedSettings(db, advisor(), { since: "2026-11-01", unskip: true });
+    expect((await techbayIntakeOrders(db, advisor(), f)).missed.map((x) => x.hashId)).toEqual(["late2"]);
+    // 감시: 상품화접수와 놓친 건을 따로 알린다
+    await techbayWatchSettings(db, advisor(), { on: true, roles: ["advisor"], from: "08:00", to: "20:00", every: 5 });
+    expect(await techbayWatchTick(db, now, f)).toMatchObject({ ran: true, why: "ok", fresh: 2, neu: 2 });
+    const titles = (await db.select().from(notification).where(eq(notification.userId, ids.advisor))).map((n) => n.title).filter((t) => t.includes("테크베이")).sort();
+    expect(titles).toEqual(["테크베이 놓친 건 1건(상품화 앱에서 먼저 입고완료): 33다3333", "테크베이 상품화 접수 1건 새로 들어옴: 12가3456"]);
+    expect(await techbayWatchBadge(db)).toBe(2);
+    await techbaySkipMissed(db, advisor(), ["late2"]);
+    expect(await techbayWatchBadge(db)).toBe(1);
   });
 
   it("상품화 접수 감시: 감시 시간에만 읽고, 새 주문을 묶어 알리고, 메뉴 숫자·로그인 끊김 '!'(대표 2026-12-03)", async () => {
