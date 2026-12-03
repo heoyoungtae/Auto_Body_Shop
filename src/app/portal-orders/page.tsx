@@ -168,12 +168,10 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                             {r.status && <Badge tone="neutral">{r.status}</Badge>}
                             {r.requests ? <Badge tone="warn">부품 요청 {r.requests}건</Badge> : <Badge tone="neutral">부품 요청 없음</Badge>}
                             {r.waiting.length > 0 && <Badge tone="warn">부품대기 {r.waiting.length}</Badge>}
-                            {!r.statementRead && <span className="text-xs text-[var(--muted)]">결과보고서 못 읽음</span>}
                           </p>
                           {r.waiting.length > 0 && <p className="text-xs text-[var(--muted)]">부품대기: {r.waiting.join(", ")}</p>}
                           {r.keys.length > 0 && <p className="text-xs text-[var(--muted)]">찾은 곳: {r.keys.join(", ")}</p>}
                           <p className="text-xs text-[var(--muted)]">반납 위치: {r.spots.length ? r.spots.join(", ") : "찾지 못함"}</p>
-                          {r.statementError && <p className="text-xs text-[var(--muted)]">결과보고서 주소 실패 이유: {r.statementError}</p>}
                           {r.options && (
                             <details className="text-xs">
                               <summary className="cursor-pointer text-[var(--accent)]">고를 수 있는 반납 구역</summary>
@@ -188,7 +186,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                           )}
                           {r.groups && (
                             <details className="text-xs">
-                              <summary className="cursor-pointer text-[var(--accent)]">요청 항목별 결과(주문 상세 groups) 원문</summary>
+                              <summary className="cursor-pointer text-[var(--accent)]">결과보고서: 요청 항목별 결과·사진(주문 상세 groups) 원문</summary>
                               <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--panel-2,transparent)] p-2">{r.groups}</pre>
                             </details>
                           )}

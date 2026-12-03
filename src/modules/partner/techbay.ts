@@ -309,15 +309,10 @@ export function createTechbay(deps: TechbayDeps) {
       const hashId = String(o.hash_id);
       const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
       if (!d) return { connected: false, rows: [] };
-      let stmt: unknown = null;
-      let statementRead = true;
-      let statementError = "";
-      try {
-        stmt = (await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/maintenance_statement/`))?.data ?? null;
-      } catch (e) {
-        statementRead = false;
-        statementError = e instanceof Error ? e.message.slice(0, 160) : "읽지 못함";
-      }
+      // 결과보고서(요청 항목별 결과·사진)는 주문 상세 groups[].items[] 안에 있다. maintenance_statement 는 정비명세서라 읽지 않는다
+      const stmt: unknown = null;
+      const statementRead = true;
+      const statementError = "";
       const det = (d.data ?? {}) as Record<string, unknown>;
       const ord = toOrder(hashId, o, det);
       out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, statementError, options: compactJson(det.return_location_options, 1500), result: compactJson(det.result, 4000), groups: compactJson(det.groups, 5000), status: pickTechbayState(det).label, ...findPartRequests({ list: o, detail: d.data }, stmt) });
