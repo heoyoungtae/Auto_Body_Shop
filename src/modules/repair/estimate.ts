@@ -24,7 +24,8 @@ import { isOrigin, partnerWon } from "./partner-rate-rules";
 import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
 import { isVatMode, splitVat } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
-import { damageForName, lineDamageIssues, needsDamage } from "./line-damage";
+import { damageForName, lineDamageIssues, methodForLine, needsDamage } from "./line-damage";
+import { BODY_PARTS, partName } from "./body-map";
 
 export class EstimateError extends UserError {}
 
@@ -244,6 +245,30 @@ export async function moveLineDamage(db: Db, actor: Actor, estimateId: string, l
   const seqOf = async (id: string | null) => (id ? ((await db.select({ seq: roDamage.seq }).from(roDamage).where(eq(roDamage.id, id)))[0]?.seq ?? null) : null);
   await db.update(estimateLine).set({ damageId: to }).where(eq(estimateLine.id, lineId));
   await writeAudit(db, { actorId: actor.id, action: "estimate.line_move", entityType: "estimate", entityId: e.docNo, before: { name: l.name, no: await seqOf(l.damageId) }, after: { name: l.name, no: await seqOf(to) } });
+}
+
+/**
+ * 견적 화면에서 손상 부위(진단 번호)를 새로 더하고 그 줄을 옮긴다(대표 2026-12-03 "손상부위를 추가수정할 수는 없는가?").
+ * 진단을 다시 열지 않고 번호만 더한다. 견적 줄·금액·승인은 그대로라 승인·발급한 견적도 새 차수 없이 된다.
+ * 수리 방법은 그 줄 구분에서 정한다(탈부착 → 탈부착·재조립, 도색 → 도장만, 부분도색 → 부분 도장, 부품 → 교환, 그 밖 → 부분 판금).
+ */
+export async function addDamageForLine(db: Db, actor: Actor, estimateId: string, lineId: string, part: string, now = new Date()) {
+  mustWrite(actor);
+  const e = await estRow(db, estimateId);
+  if (e.status === "void") throw new EstimateError("보관된 견적은 고칠 수 없습니다. 지금 차수에서 고치세요");
+  if (!BODY_PARTS.some((b) => b.id === part)) throw new EstimateError("더할 부위를 골라 주세요");
+  const [l] = await db.select().from(estimateLine).where(and(eq(estimateLine.id, lineId), eq(estimateLine.estimateId, estimateId)));
+  if (!l) throw new EstimateError("없는 항목입니다");
+  const ds = await db.select({ seq: roDamage.seq }).from(roDamage).where(eq(roDamage.repairOrderId, e.repairOrderId));
+  const seq = Math.max(0, ...ds.map((d) => d.seq)) + 1;
+  const m = methodForLine(l.category);
+  const [d] = await db
+    .insert(roDamage)
+    .values({ repairOrderId: e.repairOrderId, seq, part, kind: "O", paintLayer: "none", method: m.method, suggested: m.method, methodReason: `견적에서 더함('${l.name}')`, paintScope: m.paintScope, note: `견적 ${e.docNo}에서 더한 부위`, updatedAt: now })
+    .returning({ id: roDamage.id });
+  await db.update(estimateLine).set({ damageId: d.id }).where(eq(estimateLine.id, lineId));
+  await writeAudit(db, { actorId: actor.id, action: "estimate.damage_add", entityType: "estimate", entityId: e.docNo, after: { no: seq, part: partName(part, null), line: l.name } });
+  return { seq };
 }
 
 export async function removeLine(db: Db, actor: Actor, estimateId: string, lineId: string) {

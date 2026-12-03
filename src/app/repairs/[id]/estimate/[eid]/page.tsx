@@ -39,7 +39,8 @@ import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import { AmountChecklist } from "../../../../_input";
 import { type ApprovalZone, ApprovalMap } from "../../../approval-map";
 import { approvalZones } from "../../../damage-map";
-import { damageLabel, lineDamageIssues, lineMismatches, type LineMismatch } from "@/modules/repair/line-damage";
+import { damageLabel, lineDamageIssues, lineMismatches, partsInLine, type LineMismatch } from "@/modules/repair/line-damage";
+import { BODY_PARTS } from "@/modules/repair/body-map";
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Dmg = Awaited<ReturnType<typeof listDamage>>[number];
@@ -51,7 +52,7 @@ const damageOpts = (damages: Dmg[]) => [{ value: "", label: "그 밖의 작업(�
  * 줄마다 묶인 번호(대표 2026-12-03 번호·작업 어긋남). 어긋나면 빨간 줄과 '옮기기'.
  * 번호만 바꾸는 것은 금액·승인과 상관없어 승인·발급한 견적에서도 된다(보관된 견적 빼고)
  */
-function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: string; damageId: string | null }; damages: Dmg[]; m?: LineMismatch & { now: Dmg | null; suggest: Dmg | null }; roId: string; eid: string; canMove: boolean; draft: boolean }) {
+function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: string; damageId: string | null; name: string; category: string }; damages: Dmg[]; m?: LineMismatch & { now: Dmg | null; suggest: Dmg | null }; roId: string; eid: string; canMove: boolean; draft: boolean }) {
   const d = damages.find((x) => x.id === l.damageId);
   const chip = (
     <span className={`mr-1 inline-block rounded px-1 text-xs font-semibold ${m ? "bg-[var(--danger)] text-white" : "border border-[var(--line-strong)]"}`}>{d ? damageLabel(d) : "그 밖의 작업"}</span>
@@ -62,6 +63,16 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
       <input type="hidden" name="lineId" value={l.id} />
       <SelectField help="est.damage" name="damageId" defaultValue={want} options={damageOpts(damages)} />
       <SubmitButton variant={open ? "primary" : "secondary"}>{label}</SubmitButton>
+    </form>
+  );
+  // 진단에 없는 부위를 새 번호로 더하기(대표 2026-12-03). 기본값은 줄 이름에 적힌 부위 중 진단에 없는 것
+  const named = partsInLine(l.name).find((p) => !damages.some((d) => d.part === p)) ?? "";
+  const add = (
+    <form action={estimateAction} className="mt-1 flex flex-wrap items-end gap-1.5 text-[var(--fg)]">
+      <Hidden roId={roId} id={eid} intent="addDamage" />
+      <input type="hidden" name="lineId" value={l.id} />
+      <SelectField help="est.newDamage" name="part" required defaultValue={named} placeholder="부위 고르기" options={BODY_PARTS.map((b) => ({ value: b.id, label: b.label }))} />
+      <SubmitButton variant="secondary">새 번호로 더하기</SubmitButton>
     </form>
   );
   return (
@@ -77,12 +88,14 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
             </>
           )}
           {canMove && move(m.suggest?.id ?? (m.missing ? (damages[0]?.id ?? "") : ""), "이 번호로 옮기기", true)}
+          {canMove && !m.suggest && add}
         </div>
       )}
-      {!m && canMove && !draft && (
+      {!m && canMove && (
         <details className="mt-0.5 text-xs text-[var(--muted)]">
           <summary className="cursor-pointer">번호 바꾸기</summary>
           {move(l.damageId ?? "", "옮기기", false)}
+          {add}
         </details>
       )}
     </>

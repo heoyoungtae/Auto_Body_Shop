@@ -1,6 +1,6 @@
 // 견적 줄 ↔ 진단 번호 어긋남(대표 2026-12-03 캡처: RO-2612-0011 그랜저, 줄 이름이 한 칸씩 밀림)
 import { describe, expect, it } from "vitest";
-import { damageForName, lineDamageIssues, lineMismatches, partsInLine } from "@/modules/repair/line-damage";
+import { damageForName, lineDamageIssues, lineMismatches, methodForLine, partsInLine } from "@/modules/repair/line-damage";
 import { BODY_PARTS, partName } from "@/modules/repair/body-map";
 
 const D = [
@@ -62,6 +62,25 @@ describe("견적 줄 번호 어긋남", () => {
     expect(lineDamageIssues(lines, D)[0].msg).toContain("부위 번호가 없습니다");
     // 진단이 없는 수리 건은 묻지 않는다
     expect(lineMismatches(lines, [])).toEqual([]);
+  });
+
+  it("진단에 없는 부위의 돕는 작업은 그 번호에 둔다(뒤펜더 도장하려고 뒤범퍼 탈부착)", () => {
+    const d = [{ id: "q", seq: 1, part: "r_quarter" }];
+    const lines = [
+      { id: "a", name: "뒤범퍼 탈부착", damageId: "q", category: "detach" },
+      { id: "b", name: "오른쪽 뒤펜더(쿼터) 도장", damageId: "q", category: "paint" },
+    ];
+    expect(lineMismatches(lines, d)).toEqual([]);
+    // 뒤범퍼가 진단에 따로 있으면 그쪽을 권한다
+    const d2 = [...d, { id: "rb", seq: 2, part: "r_bumper" }];
+    expect(lineMismatches(lines, d2).map((m) => m.suggest?.seq)).toEqual([2]);
+  });
+
+  it("새 부위를 더할 때 줄 구분으로 수리 방법을 정한다", () => {
+    expect(methodForLine("detach")).toEqual({ method: "detach", paintScope: "full" });
+    expect(methodForLine("spot")).toEqual({ method: "paint", paintScope: "part" });
+    expect(methodForLine("part").method).toBe("replace");
+    expect(methodForLine("sheet").method).toBe("partial");
   });
 
   it("바로잡은 뒤에는 경고가 없다", () => {

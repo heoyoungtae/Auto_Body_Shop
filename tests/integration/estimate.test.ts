@@ -7,7 +7,7 @@ import type { Db } from "@/db/client";
 import { createConsultation } from "@/modules/customer/service";
 import { DIRECTION_SLOTS } from "@/modules/repair/rules";
 import { addPhoto, confirmDiagnosis, listDamage, reopenDiagnosis, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
-import { createEstimate, discardRevision, dropUnchangedRevisions, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, moveLineDamage, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { createEstimate, discardRevision, dropUnchangedRevisions, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, moveLineDamage, addDamageForLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { createWorkOrder } from "@/modules/repair/work";
 import { buildLines, totals } from "@/modules/repair/estimate-rules";
 import { defaultLaborTable } from "@/modules/repair/labor";
@@ -232,6 +232,14 @@ describe("견적(STD-03)", () => {
       expect((await getEstimate(db, r2.id)).totalWon).toBe(e.totalWon);
       await moveLineDamage(db, advisor(), r2.id, l.id, door.id);
       await expect(moveLineDamage(db, advisor(), r2.id, l.id, "00000000-0000-0000-0000-000000000000")).rejects.toThrow("진단 번호가 아닙니다");
+      // 진단에 없는 부위를 견적에서 새 번호로 더한다(승인·발급한 견적도, 대표 2026-12-03)
+      const before = (await listDamage(db, roId)).length;
+      const r = await addDamageForLine(db, advisor(), r2.id, l.id, "r_bumper");
+      const nd = (await listDamage(db, roId)).find((d) => d.seq === r.seq)!;
+      expect([r.seq, nd.part, (await listDamage(db, roId)).length]).toEqual([before + 1, "r_bumper", before + 1]);
+      expect((await getEstimate(db, r2.id)).lines.find((x) => x.id === l.id)!.damageId).toBe(nd.id);
+      expect((await getEstimate(db, r2.id)).totalWon).toBe(e.totalWon);
+      await moveLineDamage(db, advisor(), r2.id, l.id, door.id);
     }
     await approveInStore(db, advisor(), r2.id, { groups: approvalGroups(e.lines).map((g) => g.key), name: "홍길동", signaturePng: PNG }, now);
     expect(await roStatus()).toBe("working");

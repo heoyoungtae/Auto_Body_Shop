@@ -56,10 +56,21 @@ export function lineMismatches<T extends D>(lines: L[], damages: T[]): (LineMism
     }
     if (!said.length) continue;
     if (now && said.includes(now.part)) continue;
+    // 이름의 부위가 진단에 없으면 그 번호 일을 돕는 작업으로 본다(예: 뒤펜더 도장하려고 뒤범퍼 탈부착, 대표 2026-12-03)
+    if (now && !cands.length) continue;
     if (!now && !cands.length) continue;
     out.push({ lineId: l.id, name: l.name, now, suggest: cands[0] ?? null });
   }
   return out;
+}
+
+/** 견적에서 새 부위를 더할 때 줄 구분 → 수리 방법(도장 범위) */
+export function methodForLine(category: string): { method: "partial" | "paint" | "replace" | "detach"; paintScope: "full" | "part" } {
+  if (category === "detach") return { method: "detach", paintScope: "full" };
+  if (category === "paint") return { method: "paint", paintScope: "full" };
+  if (category === "spot") return { method: "paint", paintScope: "part" };
+  if (category === "part") return { method: "replace", paintScope: "full" };
+  return { method: "partial", paintScope: "full" };
 }
 
 /** 번호·부위 이름(예: "1번 지붕") */
