@@ -65,7 +65,7 @@ export default async function CustomerDetail({ params, searchParams }: { params:
       <ErrorBox message={q.error} />
       {q.notice && <Notice>{q.notice}</Notice>}
       <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start">
-        <div className="space-y-4 xl:col-span-2">
+        <div className={`space-y-4 ${biz ? "xl:col-span-3" : "xl:col-span-2"}`}>
           <Card title="고객 정보" help={{ kind: "panel", id: "customer.info" }}>
             <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
               연락처 <b className="tabular-nums">{full ? formatPhone(full) : (c.phone ?? "없음")}</b>
@@ -76,6 +76,12 @@ export default async function CustomerDetail({ params, searchParams }: { params:
                 </form>
               )}
             </div>
+            {/* 업체 고객은 동의 패널 대신 한 줄 안내(대표 지시 2026-12-03 "필요 이상으로 자리를 차지") */}
+            {biz && (
+              <p className="-mt-1 mb-3 text-xs text-[var(--muted)]">
+                개인정보 동의(F-13-01) 대상 아님 — 업체 대표번호·업무 연락입니다. 담당자 개인 휴대폰은 메모에 적지 말고 개인 고객으로 동의를 받으세요.
+              </p>
+            )}
             {canWrite && (
               <AssistForm id={`customer-${c.id}`} action={updateCustomerAction} fresh={freshCust} className="space-y-4">
                 <input type="hidden" name="id" value={c.id} />
@@ -250,12 +256,8 @@ export default async function CustomerDetail({ params, searchParams }: { params:
           </Card>
         </div>
 
-        <div className="space-y-4">
-        {biz ? (
-          <Card title="개인정보 동의(F-13-01)" help={{ kind: "panel", id: "customer.consent" }}>
-            <p className="text-sm text-[var(--muted)]">업체 고객은 개인정보 동의 대상이 아닙니다(업체 대표번호·담당 업무 연락). 담당자 개인 휴대폰을 따로 받으면 메모에 적지 말고 개인 고객으로 동의를 받아 주세요.</p>
-          </Card>
-        ) : (
+        {!biz && (
+          <div className="space-y-4">
         <Card title="개인정보 동의(F-13-01)" help={{ kind: "panel", id: "customer.consent" }}>
           <div className="space-y-3 text-sm">
             <p className="flex flex-wrap gap-1">
@@ -281,8 +283,6 @@ export default async function CustomerDetail({ params, searchParams }: { params:
             </ul>
           </div>
         </Card>
-        )}
-        {!biz && (
           <Card title="내 차 수첩" help={{ kind: "panel", id: "carbook.customer" }}>
             <div className="space-y-2 text-sm">
               {cb.since ? (
@@ -311,8 +311,8 @@ export default async function CustomerDetail({ params, searchParams }: { params:
               )}
             </div>
           </Card>
+          </div>
         )}
-        </div>
       </div>
     </div>
   );
