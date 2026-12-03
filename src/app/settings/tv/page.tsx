@@ -96,46 +96,11 @@ export default async function TvSettingsPage({ searchParams }: { searchParams: P
           </Card>
         )}
         <Card title="테크베이용 현황판 링크" help={{ kind: "panel", id: "tv.techbay" }}>
-          <p className="mb-2 text-sm text-[var(--muted)]">
-            테크베이 고객 차만, 공정별 색으로 보여 줍니다. 위쪽은 오늘 입고 → 각 공정 → 출고 대기 → 오늘 출고 순서이고, 입고·출고 예정 칸은 없습니다. 열쇠가 따로라 테크베이 쪽에 건네도 다른 손님 차는 보이지 않습니다.{" "}
-            <Link href="/tv/techbay" className="text-[var(--accent)] hover:underline">
-              앱에서 열기
-            </Link>
-          </p>
-          {tb.canEdit ? (
-            <div className="space-y-2 text-sm">
-              {tbUrl ? (
-                <>
-                  <p className="break-all rounded-md bg-[var(--surface-2)] px-3 py-2 font-mono text-xs">{tbUrl}</p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CopyButton text={tbUrl} label="링크 복사" />
-                    <a href={tbUrl} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
-                      새 창으로 열기
-                    </a>
-                    <form action={tvLinkAction}>
-                      <input type="hidden" name="intent" value="issue" />
-                      <input type="hidden" name="board" value="techbay" />
-                      <SubmitButton variant="danger">새로 만들기(예전 링크 막기)</SubmitButton>
-                    </form>
-                    <form action={tvLinkAction}>
-                      <input type="hidden" name="intent" value="revoke" />
-                      <input type="hidden" name="board" value="techbay" />
-                      <SubmitButton variant="secondary">링크 끊기</SubmitButton>
-                    </form>
-                  </div>
-                  <p className="text-xs text-[var(--muted)]">만든 때 {tb.at ? fmtTime(tb.at) : "-"}.</p>
-                </>
-              ) : (
-                <form action={tvLinkAction}>
-                  <input type="hidden" name="intent" value="issue" />
-                  <input type="hidden" name="board" value="techbay" />
-                  <SubmitButton>테크베이용 링크 만들기</SubmitButton>
-                </form>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-[var(--muted)]">{tb.made ? "테크베이용 링크가 만들어져 있습니다." : "아직 테크베이용 링크가 없습니다."} 링크는 대표가 만들고 관리합니다.</p>
-          )}
+          {/* 테크베이 설정은 설정 › 테크베이에 모았다(대표 결정 2026-12-03) */}
+          <p className="mb-2 text-sm text-[var(--muted)]">테크베이 고객 차만 보이는 현황판 링크는 설정 › 테크베이에서 만들고 관리합니다.</p>
+          <Link href="/settings/techbay?tab=tv" className={buttonClass("secondary")}>
+            설정 › 테크베이 › TV 현황판
+          </Link>
         </Card>
         <Card title="TV에 띄우는 방법" help={{ kind: "panel", id: "tv.howto" }}>
           <ol className="list-decimal space-y-1 pl-5 text-sm">

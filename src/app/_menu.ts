@@ -432,6 +432,8 @@ export const MENU: MenuGroup[] = [
       { label: "카카오 알림톡", perm: ["settings.edit"], href: "/settings/kakao" },
       { label: "기프티콘 공급사", perm: ["settings.edit"], href: "/settings/gift" },
       { label: "출퇴근 장소(와이파이)", roles: ["owner"], href: "/settings/punch" },
+      // 테크베이 설정을 한 화면에(대표 결정 2026-12-03)
+      { label: "테크베이", perm: ["portal.order"], href: "/settings/techbay", std: "STD-01" },
       { label: "TV 현황판 연결", href: "/settings/tv" },
       // TV에 띄우는 화면. 맨 위에서 옮김(대표 결정 2026-11-23)
       { label: "TV 현황판", href: "/tv" },

@@ -9,6 +9,9 @@ export async function tvLinkAction(form: FormData) {
   const user = await requireUser();
   const db = await getDb();
   let msg = "";
+  // 설정 › 테크베이에서 누르면 그 화면으로 돌아간다
+  const b = String(form.get("back") ?? "");
+  const back = b.startsWith("/settings/") && !b.startsWith("//") ? b : "/settings/tv";
   try {
     // board=techbay 는 테크베이용 현황판 링크(열쇠 따로)
     const kind = form.get("board") === "techbay" ? "techbay" : "all";
@@ -21,7 +24,7 @@ export async function tvLinkAction(form: FormData) {
       msg = `${name}를 만들었습니다. 예전 링크로 띄운 TV가 있으면 새 링크로 다시 여세요`;
     }
   } catch (e) {
-    redirect(errorUrl("/settings/tv", userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl("/settings/tv", msg));
+  redirect(noticeUrl(back, msg));
 }

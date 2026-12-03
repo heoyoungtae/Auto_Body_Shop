@@ -487,6 +487,18 @@ export const PAGE_HELP = {
     ],
     refs: ["STD-12", "AOS 사용자지침서 7.9 보험금종결/지급조회"],
   },
+  "settings.techbay": {
+    title: "테크베이",
+    purpose: "테크베이(피알앤디) 관련 설정을 한곳에 모은 화면입니다. 상품화 앱 연결(로그인), 상품화 접수 감시, 작업 내용 확인에서 기억한 말, 테크베이용 TV 현황판 링크를 탭으로 나눠 봅니다. 단가는 업체 단가표에 그대로 있고 바로가기만 둡니다.",
+    who: "연결·감시는 대표·공장장·상담원, 기억한 말 지우기는 공장장·대표, TV 링크는 대표가 바꿉니다.",
+    steps: [
+      "'연결' 탭에서 테크베이에 등록된 휴대폰으로 인증번호를 받아 로그인합니다.",
+      "'상품화 접수 감시' 탭에서 켜기, 알림 받을 사람, 감시 시작·끝 시각, 간격을 정하고 저장합니다.",
+      "'기억한 말' 탭에서 잘못 기억한 말을 지웁니다.",
+      "'TV 현황판' 탭에서 테크베이 쪽에 건넬 현황판 링크를 만듭니다.",
+    ],
+    tips: ["감시는 영업일의 감시 시간에만 읽습니다. 로그인이 끊기면 사이드 메뉴 '테크베이 상품화 접수' 옆에 '!'가 뜹니다.", "업체 주문 앱 화면에는 연결 상태와 이 화면으로 가는 단추만 남겨 두었습니다."],
+  },
   "settings.tv": {
     title: "TV 현황판 연결",
     purpose:
@@ -3661,6 +3673,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/settings/simplify": "settings.simplify",
   "/money/expenses/recurring": "money.recurring",
   "/settings/tv": "settings.tv",
+  "/settings/techbay": "settings.techbay",
   "/settings/insurers": "settings.insurers",
   "/claims/aos-paid": "claims.aosPaid",
   "/settings/brand": "settings.brand",
