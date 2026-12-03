@@ -72,7 +72,7 @@ export const vehicle = pgTable(
     colorCode: text("color_code"),
     /** 수리 사양: 레이더·센서·카메라·램프·선루프·3코트 도장 등(VEHICLE_OPTIONS 키) */
     options: jsonb("options").$type<string[]>().notNull().default([]),
-    /** 차형(세단·해치백·SUV·승합·화물, body-map BODY_TYPES). 비우면 차종 이름으로 짐작 */
+    /** 차형(세단·해치백·SUV·승합·픽업·화물, body-map BODY_TYPES). 비우면 차종 이름으로 짐작 */
     bodyType: text("body_type"),
     /** 마지막으로 안 주행거리(km)와 그날. 상담 때는 고객 말, 입고 때는 계기판 확인 값 */
     mileage: integer("mileage"),

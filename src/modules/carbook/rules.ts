@@ -144,7 +144,7 @@ const plusDays = (date: string, n: number) => fromDayNo(dayNo(date) + n);
  */
 export const INSPECTION = { firstYears: 4, everyYears: 2, windowDays: 31 } as const;
 export function nextInspection(registeredOn: string | null, bodyType: string | null, today: string) {
-  if (!registeredOn || bodyType === "van" || bodyType === "truck") return null;
+  if (!registeredOn || bodyType === "van" || bodyType === "truck" || bodyType === "pickup") return null;
   let end = plusDays(addMonths(registeredOn, INSPECTION.firstYears * 12), -1);
   // 이미 지난 주기는 넘긴다(끝나는 날 + 검사 기간이 지났으면 다음 주기)
   while (plusDays(end, INSPECTION.windowDays) < today) end = addMonths(end, INSPECTION.everyYears * 12);
