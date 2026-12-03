@@ -53,7 +53,7 @@ export default async function SiteSettingsPage({ searchParams }: { searchParams:
         {notice && <Notice>{notice}</Notice>}
       </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start">
-        <div className="xl:row-span-2">
+        <div>
           <Card title="문구·견적 요청" help={{ kind: "panel", id: "site.settings" }}>
             <AssistForm id="site-settings" action={saveSiteAction} className="space-y-4">
               <CheckGroup help="site.cfg.requests" name="requests" options={[{ value: "on", label: "홈페이지에서 견적 요청 받기" }]} defaultChecked={cfg.requests ? ["on"] : []} />

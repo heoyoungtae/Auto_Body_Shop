@@ -216,7 +216,7 @@ export function Sidebar({ roles, unread, hidden = [], counts = {} }: { roles: Ro
         ref={navRef}
         id="side-menu"
         aria-label="메뉴"
-        className={`fixed inset-y-0 left-0 z-30 w-64 shrink-0 overflow-y-auto border-r border-[var(--line)] bg-[var(--surface)] pb-6 transition-transform lg:sticky lg:top-14 lg:z-0 lg:h-[calc(100vh-3.5rem)] lg:translate-x-0 ${collapsed ? "lg:hidden" : ""} ${open ? "translate-x-0 shadow-[var(--shadow-lg)]" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-30 w-64 shrink-0 overflow-y-auto overflow-x-hidden border-r border-[var(--line)] bg-[var(--surface)] pb-6 transition-transform lg:sticky lg:top-14 lg:z-0 lg:h-[calc(100vh-3.5rem)] lg:translate-x-0 ${collapsed ? "lg:hidden" : ""} ${open ? "translate-x-0 shadow-[var(--shadow-lg)]" : "-translate-x-full"}`}
       >
         <div className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[var(--line)] bg-[var(--surface)] px-3 lg:hidden">
           <span className="font-semibold">메뉴</span>

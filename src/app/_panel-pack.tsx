@@ -29,6 +29,7 @@ function unpack(g: HTMLElement) {
   g.style.removeProperty("margin-bottom");
   for (const c of Array.from(g.children) as HTMLElement[]) {
     c.style.removeProperty("grid-row-end");
+    c.style.removeProperty("grid-row-start");
     c.style.removeProperty("align-self");
     c.style.removeProperty("margin-bottom");
     hideMore(c);
@@ -176,6 +177,10 @@ function pack(g: HTMLElement) {
   g.style.setProperty("margin-bottom", `-${gap}px`, "important");
   const h = kids.map(natural);
   kids.forEach((c, i) => {
+    // 화면에 row-span-2 처럼 시작 쪽 span 이 걸려 있으면 끝 쪽 span 이 무시되어(CSS 규칙) 패널이 4px 두 줄만 차지하고
+    // 아래 패널이 그 위로 겹쳐 그려진다(설정 › 홈페이지, 2026-12-03). 높이는 여기서 정하므로 시작 쪽 span 은 풀어 둔다
+    c.style.removeProperty("grid-row-start");
+    if (getComputedStyle(c).gridRowStart.startsWith("span")) c.style.gridRowStart = "auto";
     c.style.alignSelf = "start";
     c.style.removeProperty("margin-bottom");
     c.style.gridRowEnd = `span ${Math.max(1, Math.ceil((h[i] + gap) / UNIT))}`;
