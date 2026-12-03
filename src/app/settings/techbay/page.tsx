@@ -15,7 +15,7 @@ import { ruleRow } from "@/modules/partner/techbay-rule-set";
 import { appUser as userTable } from "@/db/schema";
 import { inArray } from "drizzle-orm";
 import { requireUser } from "../../_lib/session";
-import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
+import { buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { techbayBaseRules } from "@/modules/partner/techbay-rules";
 import { BaseRulesCard, ConnectCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 
@@ -51,15 +51,16 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
           </Link>
         ))}
       </nav>
-      <div className="max-w-3xl space-y-4">
-        {(tab === "connect" || tab === "watch") && !portal && <p className="text-sm text-[var(--muted)]">테크베이 연결과 감시는 대표·공장장·상담원이 정합니다.</p>}
+      {/* 화면 폭에 맞춰 패널을 벽돌처럼 놓는다(대표 2026-12-03 "화면 폭에 맞게 자동 조정") */}
+      <Panels>
+        {(tab === "connect" || tab === "watch") && !portal && <p data-wide="" className="text-sm text-[var(--muted)]">테크베이 연결과 감시는 대표·공장장·상담원이 정합니다.</p>}
         {tab === "connect" && portal && <ConnectCard st={await techbayStatus(db)} back={back} />}
         {tab === "watch" && portal && <WatchCard watch={await techbayWatchInfo(db)} back={back} />}
         {tab === "words" && <WordsCard words={await loadWords(db)} canEdit={can(user, "diag.confirm")} back={back} />}
         {tab === "words" && (await rulesCard(db, user, q))}
         {tab === "tv" && (await tvCard(db, user, back))}
         {tab === "price" && (await priceCard(db))}
-      </div>
+      </Panels>
     </>
   );
 }
