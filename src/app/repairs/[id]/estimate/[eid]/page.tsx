@@ -76,7 +76,7 @@ function PickGrid({ children }: { children: React.ReactNode }) {
  */
 function LineOrder({ lineId, roId, eid, up, down }: { lineId: string; roId: string; eid: string; up: boolean; down: boolean }) {
   const btn = (dir: "up" | "down", on: boolean) => (
-    <form action={estimateAction}>
+    <form action={estimateAction} data-tip={on ? (dir === "up" ? "같은 번호 안에서 위로 옮기기" : "같은 번호 안에서 아래로 옮기기") : dir === "up" ? "이 번호의 첫 줄이라 위로 못 옮깁니다" : "이 번호의 끝 줄이라 아래로 못 옮깁니다"}>
       <Hidden roId={roId} id={eid} intent="lineOrder" />
       <input type="hidden" name="lineId" value={lineId} />
       <input type="hidden" name="dir" value={dir} />
@@ -84,7 +84,6 @@ function LineOrder({ lineId, roId, eid, up, down }: { lineId: string; roId: stri
         type="submit"
         disabled={!on}
         aria-label={dir === "up" ? "위로" : "아래로"}
-        title={on ? (dir === "up" ? "같은 번호 안에서 위로" : "같은 번호 안에서 아래로") : dir === "up" ? "이 번호의 첫 줄입니다" : "이 번호의 끝 줄입니다"}
         className="block h-6 w-6 rounded border border-[var(--line)] text-xs leading-none enabled:hover:border-[var(--accent)] enabled:hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-30"
       >
         {dir === "up" ? "▲" : "▼"}
@@ -133,7 +132,7 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
       {!m && canMove ? (
         // 번호 바꾸기(대표 2026-12-03): 펼침 줄 대신 번호 칩 앞 연필. 칩이나 연필을 누르면 아래에 고르기 칸이 열린다
         <details className="text-xs text-[var(--muted)]">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden" title="번호 바꾸기">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden" data-tip="부위 번호 바꾸기(다른 번호로 옮기거나 새 번호 더하기)">
             <span aria-hidden className="text-sm leading-none text-[var(--muted)] hover:text-[var(--accent)]">
               ✎
             </span>

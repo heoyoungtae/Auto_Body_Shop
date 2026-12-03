@@ -566,3 +566,32 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
   opacity: 0.5;
   pointer-events: none;
 }
+
+/* 마우스를 올리면 보이는 리본(풍선 도움말, 대표 2026-12-03). data-tip 글을 오른쪽에 띄운다.
+   막힌 단추는 감싼 요소에 붙여야 흐림(opacity)이 리본에 옮지 않는다. 휴대폰처럼 마우스가 없으면 안 보인다 */
+[data-tip] {
+  position: relative;
+}
+@media (hover: hover) {
+  [data-tip]:hover::after,
+  [data-tip]:focus-visible::after,
+  [data-tip]:has(:focus-visible)::after {
+    content: attr(data-tip);
+    position: absolute;
+    left: calc(100% + 6px);
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 60;
+    white-space: nowrap;
+    pointer-events: none;
+    border-radius: 6px;
+    background: var(--fg);
+    color: var(--bg);
+    padding: 3px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    box-shadow: var(--shadow);
+  }
+}
+
