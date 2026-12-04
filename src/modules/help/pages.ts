@@ -425,6 +425,23 @@ export const PAGE_HELP = {
     ],
     refs: ["STD-02 5절 손상 진단"],
   },
+  "settings.estimateRules": {
+    title: "견적 자동 규칙",
+    purpose: "진단에서 견적 줄을 저절로 만들 때 쓰는 규칙을 보고 고칩니다(STD-03 4절). 앱에 숨은 기준 없이 모든 규칙을 설정에서 관리합니다(대표 2026-12-04). 지금은 '도장할 때 함께 떼는 부품' 규칙이 있습니다.",
+    who: "모든 직원이 보고, 대표가 바꿉니다(권한표 '설정 바꾸기').",
+    steps: [
+      "표에서 도장하는 부위마다 함께 떼는 부위를 봅니다.",
+      "바꿀 규칙의 '고치기'를 누르거나, 새 규칙은 '규칙 더하기'를 누릅니다.",
+      "도장하는 부위 하나와 함께 떼는 부위를 고르고 '저장'을 누릅니다.",
+      "잠시 쓰지 않을 규칙은 '끄기', 필요 없는 규칙은 '지우기'를 누릅니다.",
+    ],
+    tips: [
+      "규칙을 바꾸면 다음에 만드는 견적부터 씁니다. 이미 만든 견적 줄은 그대로입니다.",
+      "차마다 필요 없는 탈부착 줄은 견적에서 지우면 됩니다. 규칙은 늘 그런 경우만 둡니다.",
+      "'처음 규칙으로 되돌리기'를 누르면 앞펜더·뒤펜더·뒷범퍼 처음 규칙 5개로 돌아갑니다.",
+    ],
+    refs: ["STD-03 4절 견적"],
+  },
   tv: {
     title: "TV 현황판",
     purpose:
@@ -3724,6 +3741,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/tv/techbay": "tvTechbay",
   "/settings/body-parts": "settings.bodyParts",
   "/settings/estimate-basis": "settings.estimateBasis",
+  "/settings/estimate-rules": "settings.estimateRules",
   "/settings/branches": "settings.branches",
   "/settings/workplaces": "settings.workplaces",
   "/settings/calendar": "settings.calendar",
