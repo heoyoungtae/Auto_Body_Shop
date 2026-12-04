@@ -19,17 +19,23 @@ const num = (n: number) => n.toLocaleString("ko-KR");
 /** 청구한 것은 최근 이만큼(나머지는 보기 청구서별) */
 const BILLED_MAX = 12;
 
-export async function BillDraftsCard({ db, id, canBill, today }: { db: Db; id: string; canBill: boolean; today: string }) {
+export async function BillDraftsCard({ db, id, canBill, today, q = "" }: { db: Db; id: string; canBill: boolean; today: string; /** 조회 줄 찾기: 걸린 청구서만 펼친다(대표 2026-12-05) */ q?: string }) {
   const basis = await loadLedgerBasis(db);
   const dr = { ...(await billDrafts(db, id)), remindDays: basis.remindDays };
   // 항목별 금액·차종은 거래명세서 계산 그대로(대표 2026-12-05 열: 순번·출고일자·차종·차량번호·항목별·공급가액·부가세·합계, 거래명세서 번호 링크는 둠)
   // 청구한 것(발행한 청구서, 취소 뺌): 접어 두고 펼치면 같은 칸(대표 2026-12-05 "청구할 것 아래에 청구한 것도, 접더라도")
   const cl = await creditLedger(db, id);
-  const issued = cl.bills.filter((b) => !b.cancelledAt).slice(0, BILLED_MAX);
-  const billedLines = cl.lines.filter((l) => issued.some((b) => b.id === l.billId));
+  const allIssued = cl.bills.filter((b) => !b.cancelledAt);
+  const billedLines = cl.lines.filter((l) => !!l.billId && allIssued.some((b) => b.id === l.billId));
   const docIds = [...new Set(billedLines.map((l) => l.tradeDocId).filter((x): x is string => !!x))];
   const docNos = new Map((docIds.length ? await db.select().from(tradeDoc).where(inArray(tradeDoc.id, docIds)) : []).map((d) => [d.id, tradeDocNoText(d)]));
-  const ids = [...dr.drafts.flatMap((d) => d.lines.map((l) => l.statementId)), ...billedLines.map((l) => l.statementId)];
+  // 조회 줄 찾기에 걸린 청구서만 펼친다(대표 2026-12-05). 오래돼 목록 밖이어도 걸리면 보인다
+  const key = q.replace(/\s/g, "").toLowerCase();
+  const hit = (b: (typeof allIssued)[number]) =>
+    !!key && [b.docNo, b.taxInvoiceNo ?? "", ...billedLines.filter((l) => l.billId === b.id).flatMap((l) => [l.plateNo, l.roNo, l.statementNo, l.tradeDocId ? (docNos.get(l.tradeDocId) ?? "") : ""])].some((x) => x.replace(/\s/g, "").toLowerCase().includes(key));
+  const hits = new Set(allIssued.filter(hit).map((b) => b.id));
+  const issued = allIssued.filter((b, i) => i < BILLED_MAX || hits.has(b.id));
+  const ids = [...dr.drafts.flatMap((d) => d.lines.map((l) => l.statementId)), ...billedLines.filter((l) => issued.some((b) => b.id === l.billId)).map((l) => l.statementId)];
   const view = ids.length ? await tradeStatement(db, id, { statementIds: ids }) : null;
   const rows = new Map((view?.rows ?? []).map((r) => [r.statementId, r]));
   // 테크베이는 차량번호를 누를 일이 없다(대표 2026-12-05)
@@ -40,6 +46,45 @@ export async function BillDraftsCard({ db, id, canBill, today }: { db: Db; id: s
       help={{ kind: "panel", id: "credit.drafts" }}
       actions={<span className="text-xs text-[var(--muted)]">청구 기간 {dr.periodLabel}</span>}
     >
+      {issued.length > 0 && (
+        <details className="mb-3 border-b border-[var(--line)] pb-2" open={hits.size > 0}>
+          <summary className="cursor-pointer text-sm font-semibold">
+            청구한 것 {issued.length}장
+            <span className="ml-2 font-normal text-[var(--muted)]">
+              남은 돈 {won(issued.reduce((a, b) => a + Math.max(0, b.remain), 0))}
+              {allIssued.length > issued.length ? ` · 최근 ${BILLED_MAX}장(전부는 보기 '청구서별')` : ""}
+            </span>
+          </summary>
+          <div className="mt-2 space-y-2">
+            {issued.map((b) => {
+              const ls = billedLines.filter((l) => l.billId === b.id).map((l) => ({ ...l, tradeDocNo: l.tradeDocId ? (docNos.get(l.tradeDocId) ?? null) : null }));
+              return (
+                <details key={b.id} className="rounded-lg border border-[var(--line)] p-2.5" open={hits.has(b.id)}>
+                  <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
+                    <Link href={`/money/accounts/bills/${b.id}`} className="font-semibold text-[var(--accent)]">
+                      {b.docNo}
+                    </Link>
+                    <span className="tabular-nums">{b.periodFrom && b.periodTo ? periodText(b.periodFrom, b.periodTo) : `${b.ym} 출고분`}</span>
+                    <span className="text-[var(--muted)]">· 발행 {b.issuedOn} · {ls.length}대</span>
+                    {b.remain <= 0 ? (
+                      <Badge tone="ok">다 받음</Badge>
+                    ) : (
+                      <Badge tone={b.dueOn < today ? "danger" : "warn"}>
+                        남은 {won(b.remain)} · {b.dueOn}
+                        {b.dueOn < today ? " 지남" : ""}
+                      </Badge>
+                    )}
+                    {!b.sentOn && b.remain > 0 && <Badge tone="warn">업체 전달 전</Badge>}
+                    {!b.taxInvoiceNo && <Badge tone="warn">세금계산서 번호 없음</Badge>}
+                    <b className="ml-auto tabular-nums">{won(b.totalWon)}</b>
+                  </summary>
+                  <CarTable lines={ls} rows={rows} techbay={techbay} id={id} adjust={false} />
+                </details>
+              );
+            })}
+          </div>
+        </details>
+      )}
       {dr.drafts.length ? (
         <div className="space-y-3">
           {dr.drafts.map((d) => (
@@ -73,45 +118,7 @@ export async function BillDraftsCard({ db, id, canBill, today }: { db: Db; id: s
       ) : (
         <Empty>청구할 외상 출고가 없습니다. 외상으로 출고하면 청구 기간별로 저절로 모입니다.</Empty>
       )}
-      {issued.length > 0 && (
-        <details className="mt-3 border-t border-[var(--line)] pt-2" open={!dr.drafts.length}>
-          <summary className="cursor-pointer text-sm font-semibold">
-            청구한 것 {issued.length}장
-            <span className="ml-2 font-normal text-[var(--muted)]">
-              남은 돈 {won(issued.reduce((a, b) => a + Math.max(0, b.remain), 0))}
-              {cl.bills.filter((b) => !b.cancelledAt).length > BILLED_MAX ? ` · 최근 ${BILLED_MAX}장(전부는 보기 '청구서별')` : ""}
-            </span>
-          </summary>
-          <div className="mt-2 space-y-2">
-            {issued.map((b) => {
-              const ls = billedLines.filter((l) => l.billId === b.id).map((l) => ({ ...l, tradeDocNo: l.tradeDocId ? (docNos.get(l.tradeDocId) ?? null) : null }));
-              return (
-                <details key={b.id} className="rounded-lg border border-[var(--line)] p-2.5">
-                  <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
-                    <Link href={`/money/accounts/bills/${b.id}`} className="font-semibold text-[var(--accent)]">
-                      {b.docNo}
-                    </Link>
-                    <span className="tabular-nums">{b.periodFrom && b.periodTo ? periodText(b.periodFrom, b.periodTo) : `${b.ym} 출고분`}</span>
-                    <span className="text-[var(--muted)]">· 발행 {b.issuedOn} · {ls.length}대</span>
-                    {b.remain <= 0 ? (
-                      <Badge tone="ok">다 받음</Badge>
-                    ) : (
-                      <Badge tone={b.dueOn < today ? "danger" : "warn"}>
-                        남은 {won(b.remain)} · {b.dueOn}
-                        {b.dueOn < today ? " 지남" : ""}
-                      </Badge>
-                    )}
-                    {!b.sentOn && b.remain > 0 && <Badge tone="warn">업체 전달 전</Badge>}
-                    {!b.taxInvoiceNo && <Badge tone="warn">세금계산서 번호 없음</Badge>}
-                    <b className="ml-auto tabular-nums">{won(b.totalWon)}</b>
-                  </summary>
-                  <CarTable lines={ls} rows={rows} techbay={techbay} id={id} adjust={false} />
-                </details>
-              );
-            })}
-          </div>
-        </details>
-      )}
+
     </Card>
   );
 }
