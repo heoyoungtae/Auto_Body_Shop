@@ -12,11 +12,11 @@ import { damageFills, damagePins, isPartPaint } from "./damage-map";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 import { sideText } from "@/modules/repair/side-words";
 
-/** 한 쪽에 넣을 작업 줄 수. 다 합쳐 ONE_PAGE_UNITS 이하면 한 장(FitPage 가 줄여 맞춤),
- * 넘어 여러 장이면 첫 쪽(차 그림 있음)은 FIRST_PAGE_UNITS 까지만 넣어 글씨가 너무 작아지지 않게 한다 */
+/** 한 쪽에 넣을 작업 줄 수. 다 합쳐 ONE_PAGE_UNITS 이하면 한 장(FitPage 가 줄여 맞춤).
+ * 넘으면 쪽마다 머리·차 그림을 다시 넣고(대표 2026-12-04) 쪽당 PAGE_UNITS 안팎으로 고르게 나눈다.
+ * 모든 쪽은 같은 비율로 줄여 글씨 크기가 같다(FitPage group) */
 const ONE_PAGE_UNITS = 34;
-const FIRST_PAGE_UNITS = 26;
-const PAGE_UNITS = 50;
+const PAGE_UNITS = 26;
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Line = Est["lines"][number];
@@ -84,12 +84,14 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
   const rows: Row[] = [...shown.map((d) => ({ key: d.id, d, work: byDamage.get(d.id) ?? [] })), ...(loose.length ? [{ key: "loose", d: null, work: loose }] : [])];
   const unitsOf = (r: Row) => Math.max(1, r.work.length) + 0.5;
   const total = rows.reduce((a, r) => a + unitsOf(r), 0);
+  // 쪽마다 머리·차 그림이 같이 들어가므로 쪽당 넣을 양은 같다(PAGE_UNITS). 쪽 수를 정한 뒤 고르게 나눈다
+  const n = Math.max(1, Math.ceil(total / (total <= ONE_PAGE_UNITS ? Infinity : PAGE_UNITS)));
+  const target = total / n;
   const pages: Row[][] = [[]];
   let used = 0;
   for (const r of rows) {
     const units = unitsOf(r);
-    const cap = total <= ONE_PAGE_UNITS ? Infinity : pages.length === 1 && shown.length ? FIRST_PAGE_UNITS : PAGE_UNITS;
-    if (pages[pages.length - 1].length && used + units > cap) {
+    if (pages.length < n && pages[pages.length - 1].length && used + units / 2 > target) {
       pages.push([]);
       used = 0;
     }
@@ -102,7 +104,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
       {pages.map((page, i) => {
         const no = i + 1;
         return (
-          <FitPage key={no} className={no > 1 ? "print-page mt-6 print:mt-0" : ""}>
+          <FitPage key={no} className={no > 1 ? "print-page mt-6 print:mt-0" : ""} group={`worker-${e.id}`}>
             <article className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[15px] leading-snug text-black print:max-w-none print:p-0">
               <header className="flex items-start justify-between gap-3 border-b-4 border-black pb-2">
                 <div className="min-w-0">
@@ -137,7 +139,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
                 </div>
               )}
               {no === 1 && !answered && <p className="mt-2 border-2 border-black px-2 py-1 text-[14px] font-bold">⚠ 고객 승인 전 견적입니다. 작업 범위가 바뀔 수 있습니다.</p>}
-              {no === 1 && shown.length > 0 && (
+              {shown.length > 0 && (
                 <div className="mt-2">
                   <CarMap label="작업 부위" fills={damageFills(shown)} pins={damagePins(shown)} car={car} plain />
                   <p className="text-[11px]">동그라미 = 한판 도장, 마름모 = 부분 도장. 번호는 아래 표의 번호입니다.</p>

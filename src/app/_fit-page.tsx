@@ -10,15 +10,19 @@ const MM = 96 / 25.4;
 const AVAIL = (297 - 24) * MM * 0.97;
 const MIN = 0.55;
 
-export function FitPage({ children, pad = 32, className = "" }: { children: React.ReactNode; className?: string; /** 화면에서만 있는 위아래 안쪽 여백(px, 인쇄 때는 없음) */ pad?: number }) {
+export function FitPage({ children, pad = 32, className = "", group }: { children: React.ReactNode; className?: string; /** 같은 서식의 여러 쪽: 모든 쪽을 가장 많이 줄인 쪽 비율로 맞춰 글씨 크기를 같게(대표 2026-12-04) */ group?: string; /** 화면에서만 있는 위아래 안쪽 여백(px, 인쇄 때는 없음) */ pad?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const own = (x: HTMLElement) => {
+      const h = x.scrollHeight - pad;
+      return h > AVAIL ? Math.max(MIN, Math.floor((AVAIL / h) * 100) / 100) : 1;
+    };
     const fit = () => {
-      const h = el.scrollHeight - pad;
-      const f = h > AVAIL ? Math.max(MIN, Math.floor((AVAIL / h) * 100) / 100) : 1;
-      el.style.setProperty("--fit", String(f));
+      const all = group ? [...document.querySelectorAll<HTMLElement>(`.fit-page[data-fit-group="${CSS.escape(group)}"]`)] : [el];
+      const f = Math.min(...all.map(own));
+      for (const x of all) x.style.setProperty("--fit", String(f));
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -28,9 +32,9 @@ export function FitPage({ children, pad = 32, className = "" }: { children: Reac
       ro.disconnect();
       window.removeEventListener("beforeprint", fit);
     };
-  }, [pad]);
+  }, [pad, group]);
   return (
-    <div ref={ref} className={`fit-page ${className}`}>
+    <div ref={ref} className={`fit-page ${className}`} data-fit-group={group}>
       {children}
     </div>
   );
