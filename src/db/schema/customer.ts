@@ -45,6 +45,8 @@ export const customer = pgTable(
     tradeForm: text("trade_form"),
     /** 수납 단위(빈 값 = 설정 기본값): bill 청구서별 · ro 수리 건별도 받음(대표 2026-12-04 "테크베이는 청구서별 수납") */
     payBy: text("pay_by"),
+    /** 업체 확인(대표 2026-12-05 확인 링크): trade 거래명세서마다 · bill 청구서마다 · off 받지 않음. 비우면 기본값 */
+    confirmBy: text("confirm_by"),
     createdBy: uuid("created_by").references(() => appUser.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

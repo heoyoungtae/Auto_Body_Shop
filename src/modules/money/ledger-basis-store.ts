@@ -7,12 +7,12 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { AP_CHECK_TERMS, billPeriodLabel, customerLedgerRule, DEFAULT_LEDGER_BASIS, isPayBy, isSendDay, isTradeForm, normLedgerBasis, parseBillPeriod, PAY_BY, TRADE_FORMS, type LedgerBasis } from "./ledger-rules";
+import { AP_CHECK_TERMS, billPeriodLabel, CONFIRM_BY, isConfirmBy, customerLedgerRule, DEFAULT_LEDGER_BASIS, isPayBy, isSendDay, isTradeForm, normLedgerBasis, parseBillPeriod, PAY_BY, TRADE_FORMS, type LedgerBasis } from "./ledger-rules";
 
 const KEY = "ledger.basis";
 const HISTORY_MAX = 50;
 type Actor = { id: string; roles: readonly Role[] };
-type CustBefore = { id: string; name: string; billPeriod: string | null; tradeForm: string | null; payBy?: string | null };
+type CustBefore = { id: string; name: string; billPeriod: string | null; tradeForm: string | null; payBy?: string | null; confirmBy?: string | null };
 export type LedgerHistory = { at: string; by: string; what: string; before: Partial<LedgerBasis>; cust?: CustBefore };
 type Stored = LedgerBasis & { history: LedgerHistory[] };
 
@@ -25,8 +25,9 @@ async function loadStored(db: Db): Promise<Stored> {
 
 /** 지금 거래처 청구 기준(저장한 것이 없으면 처음 값) */
 export async function loadLedgerBasis(db: Db): Promise<LedgerBasis> {
-  const { period, form, autoIssue, remindDays, daySub, payBy, sendDay, apCheck } = await loadStored(db);
-  return { period, form, autoIssue, remindDays, daySub, payBy, sendDay, apCheck };
+  const { history: _h, ...basis } = await loadStored(db);
+  void _h;
+  return basis;
 }
 
 export async function ledgerBasisHistory(db: Db) {
@@ -36,7 +37,7 @@ export async function ledgerBasisHistory(db: Db) {
 /** 업체 고객마다 실제로 쓰는 청구 기간·양식 */
 export async function ledgerCustomers(db: Db) {
   const basis = await loadLedgerBasis(db);
-  const cs = await db.select({ id: customer.id, name: customer.name, portal: customer.portal, payTerm: customer.payTerm, payDay: customer.payDay, billPeriod: customer.billPeriod, tradeForm: customer.tradeForm, payBy: customer.payBy }).from(customer).where(eq(customer.kind, "business")).orderBy(asc(customer.name));
+  const cs = await db.select({ id: customer.id, name: customer.name, portal: customer.portal, payTerm: customer.payTerm, payDay: customer.payDay, billPeriod: customer.billPeriod, tradeForm: customer.tradeForm, payBy: customer.payBy, confirmBy: customer.confirmBy }).from(customer).where(eq(customer.kind, "business")).orderBy(asc(customer.name));
   return cs.map((c) => ({ ...c, rule: customerLedgerRule(c, basis) }));
 }
 
@@ -62,6 +63,9 @@ export async function saveLedgerBasis(db: Db, actor: Actor, input: Partial<Ledge
   if (input.form !== undefined && !isTradeForm(input.form)) throw new UserError("거래명세서 양식을 골라 주세요");
   if (input.remindDays !== undefined && !(input.remindDays >= 0 && input.remindDays <= 30)) throw new UserError("발행 대기 알림은 0~30일입니다");
   if (input.sendDay !== undefined && !isSendDay(input.sendDay)) throw new UserError("청구서 전달 기한은 다음 달 1~28일입니다");
+  if (input.confirmBy !== undefined && !isConfirmBy(input.confirmBy)) throw new UserError("업체 확인 단위를 골라 주세요");
+  if (input.confirmDays !== undefined && !(input.confirmDays >= 0 && input.confirmDays <= 60)) throw new UserError("확인으로 보는 날수는 0~60일입니다(0 = 보지 않음)");
+  if (input.confirmLinkDays !== undefined && !(input.confirmLinkDays >= 1 && input.confirmLinkDays <= 90)) throw new UserError("확인 링크 기간은 1~90일입니다");
   const next = normLedgerBasis({ ...cur, ...input });
   const before: Partial<LedgerBasis> = {};
   const what: string[] = [];
@@ -97,13 +101,25 @@ export async function saveLedgerBasis(db: Db, actor: Actor, input: Partial<Ledge
     before.apCheck = cur.apCheck;
     what.push(`매입처 청구서 대조 ${next.apCheck.length ? next.apCheck.map((k) => AP_CHECK_TERMS[k as keyof typeof AP_CHECK_TERMS]).join("·") : "안 함"}`);
   }
+  if (next.confirmBy !== cur.confirmBy) {
+    before.confirmBy = cur.confirmBy;
+    what.push(`업체 확인 ${CONFIRM_BY[next.confirmBy]}`);
+  }
+  if (next.confirmDays !== cur.confirmDays) {
+    before.confirmDays = cur.confirmDays;
+    what.push(next.confirmDays ? `답 없으면 ${next.confirmDays}일 뒤 확인으로 봄` : "답 없어도 확인으로 보지 않음");
+  }
+  if (next.confirmLinkDays !== cur.confirmLinkDays) {
+    before.confirmLinkDays = cur.confirmLinkDays;
+    what.push(`확인 링크 ${next.confirmLinkDays}일`);
+  }
   if (!what.length) throw new UserError("바뀐 것이 없습니다");
   await writeHistory(db, actor, next, { what: `기본값: ${what.join(", ")}`, before }, now);
   return next;
 }
 
 /** 업체 하나의 청구 기간·양식(빈 값 = 기본값 따름) */
-export async function saveCustomerLedger(db: Db, actor: Actor, customerId: string, input: { billPeriod: string; tradeForm: string; payBy?: string }, now = new Date()) {
+export async function saveCustomerLedger(db: Db, actor: Actor, customerId: string, input: { billPeriod: string; tradeForm: string; payBy?: string; confirmBy?: string }, now = new Date()) {
   mustEdit(actor);
   const [c] = await db.select().from(customer).where(eq(customer.id, customerId));
   if (!c || c.kind !== "business") throw new UserError("업체 고객이 아닙니다");
@@ -113,17 +129,21 @@ export async function saveCustomerLedger(db: Db, actor: Actor, customerId: strin
   if (tf && !isTradeForm(tf)) throw new UserError("거래명세서 양식을 골라 주세요");
   const pb = input.payBy === undefined ? (c.payBy ?? "") : input.payBy.trim();
   if (pb && !isPayBy(pb)) throw new UserError("수납 단위를 골라 주세요");
+  const cb = input.confirmBy === undefined ? (c.confirmBy ?? "") : input.confirmBy.trim();
+  if (cb && !isConfirmBy(cb)) throw new UserError("업체 확인 단위를 골라 주세요");
+  const confirmBy = cb || null;
   const billPeriod = bp || null;
   const tradeForm = tf || null;
   const payBy = pb || null;
-  if (billPeriod === c.billPeriod && tradeForm === c.tradeForm && payBy === c.payBy) throw new UserError("바뀐 것이 없습니다");
-  await db.update(customer).set({ billPeriod, tradeForm, payBy, updatedAt: now }).where(eq(customer.id, customerId));
+  if (billPeriod === c.billPeriod && tradeForm === c.tradeForm && payBy === c.payBy && confirmBy === c.confirmBy) throw new UserError("바뀐 것이 없습니다");
+  await db.update(customer).set({ billPeriod, tradeForm, payBy, confirmBy, updatedAt: now }).where(eq(customer.id, customerId));
   const what = [
     billPeriod !== c.billPeriod ? `청구 기간 ${billPeriod ? billPeriodLabel(parseBillPeriod(billPeriod)!) : "기본값"}` : "",
     tradeForm !== c.tradeForm ? `양식 ${tradeForm ? TRADE_FORMS[tradeForm as keyof typeof TRADE_FORMS] : "기본값"}` : "",
     payBy !== c.payBy ? `수납 ${payBy ? PAY_BY[payBy as keyof typeof PAY_BY] : "기본값"}` : "",
+    confirmBy !== c.confirmBy ? `업체 확인 ${confirmBy ? CONFIRM_BY[confirmBy as keyof typeof CONFIRM_BY] : "기본값"}` : "",
   ].filter(Boolean);
-  await writeHistory(db, actor, await loadLedgerBasis(db), { what: `${c.name}: ${what.join(", ")}`, before: {}, cust: { id: c.id, name: c.name, billPeriod: c.billPeriod, tradeForm: c.tradeForm, payBy: c.payBy } }, now);
+  await writeHistory(db, actor, await loadLedgerBasis(db), { what: `${c.name}: ${what.join(", ")}`, before: {}, cust: { id: c.id, name: c.name, billPeriod: c.billPeriod, tradeForm: c.tradeForm, payBy: c.payBy, confirmBy: c.confirmBy } }, now);
 }
 
 /** 이력 한 줄 되돌리기 */
@@ -132,7 +152,7 @@ export async function revertLedgerBasis(db: Db, actor: Actor, at: string, now = 
   const d = await loadStored(db);
   const h = d.history.find((x) => x.at === at);
   if (!h) throw new UserError("되돌릴 이력을 찾지 못했습니다. 화면을 새로 고쳐 주세요");
-  if (h.cust) return saveCustomerLedger(db, actor, h.cust.id, { billPeriod: h.cust.billPeriod ?? "", tradeForm: h.cust.tradeForm ?? "", payBy: h.cust.payBy ?? "" }, now);
+  if (h.cust) return saveCustomerLedger(db, actor, h.cust.id, { billPeriod: h.cust.billPeriod ?? "", tradeForm: h.cust.tradeForm ?? "", payBy: h.cust.payBy ?? "", confirmBy: h.cust.confirmBy ?? "" }, now);
   const cur = await loadLedgerBasis(db);
   const next = normLedgerBasis({ ...cur, ...h.before });
   await writeHistory(db, actor, next, { what: `되돌림: ${h.what}`, before: Object.fromEntries(Object.keys(h.before).map((k) => [k, cur[k as keyof LedgerBasis]])) }, now);

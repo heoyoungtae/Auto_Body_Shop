@@ -1,5 +1,7 @@
 // 매출처 원장(한 업체)의 '청구할 것': 청구 기간별로 저절로 모인 외상 출고 — 발행·제외(대표 2026-12-04 한 업체 화면을 원장 조회 하나로)
 import { Fragment } from "react";
+import { confirmRuleOf, confirmStatuses, CONFIRM_STATE_LABEL, isConfirmed, type ConfirmStatus } from "@/modules/money/ar-confirm";
+import { seoulDateTime } from "@/modules/platform/time";
 import Link from "next/link";
 import type { Db } from "@/db/client";
 import { billDrafts } from "@/modules/money/bill-draft";
@@ -41,6 +43,11 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "" }: { db: D
   const rows = new Map((view?.rows ?? []).map((r) => [r.statementId, r]));
   // 테크베이는 차량번호를 누를 일이 없다(대표 2026-12-05)
   const techbay = view?.customer.portal === "techbay";
+  // 업체 확인(대표 2026-12-05 확인 링크): 거래명세서마다면 기간별로 몇 장 확인했는지, 청구서마다면 청구서마다 상태
+  const crule = await confirmRuleOf(db, id);
+  const draftDocIds = dr.drafts.flatMap((d) => d.docs.map((x) => x.id).filter((x): x is string => !!x));
+  const tConf = crule.by === "trade" ? await confirmStatuses(db, "trade", draftDocIds) : new Map();
+  const bConf = crule.by === "bill" ? await confirmStatuses(db, "bill", issued.map((b) => b.id)) : new Map();
   return (
     <Card
       title="청구할 것"
@@ -76,6 +83,7 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "" }: { db: D
                       </Badge>
                     )}
                     {!b.sentOn && b.remain > 0 && <Badge tone="warn">업체 전달 전</Badge>}
+                    {bConf.get(b.id) && <ConfirmBadge s={bConf.get(b.id)!} />}
                     {!b.taxInvoiceNo && <Badge tone="warn">세금계산서 번호 없음</Badge>}
                     <b className="ml-auto tabular-nums">{won(b.totalWon)}</b>
                   </summary>
@@ -97,6 +105,11 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "" }: { db: D
                   <span className="text-[var(--muted)]">
                     · 거래명세서 {d.docs.length}장 · {d.lines.length}대
                   </span>
+                  {crule.by === "trade" && d.docs.length > 0 && (() => {
+                    const n = d.docs.filter((x) => x.id && isConfirmed(tConf.get(x.id)?.state ?? "none")).length;
+                    const bad = d.docs.filter((x) => x.id && tConf.get(x.id)?.state === "dispute").length;
+                    return <Badge tone={bad ? "danger" : n === d.docs.length ? "ok" : "warn"}>업체 확인 {n}/{d.docs.length}장{bad ? ` · 이의 ${bad}` : ""}</Badge>;
+                  })()}
                 </span>
                 <span className="flex items-center gap-2">
                   <b className="tabular-nums">{won(d.totalWon)}</b>
@@ -114,7 +127,7 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "" }: { db: D
               {d.state === "open" && <p className="mt-1 text-xs text-[var(--muted)]">기간이 끝나면({d.to}) 발행 대기가 됩니다 · 받을 날 예정 {d.dueOn}</p>}
             </div>
           ))}
-          {!canBill && <p className="text-xs text-[var(--muted)]">발행·제외은 회계 담당·대표가 합니다.</p>}
+          {!canBill && <p className="text-xs text-[var(--muted)]">발행·제외는 회계 담당·대표가 합니다.</p>}
         </div>
       ) : (
         <Empty>청구할 외상 출고가 없습니다. 외상으로 출고하면 청구 기간별로 저절로 모입니다.</Empty>
@@ -234,4 +247,10 @@ function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: M
           </table>
         </div>
   );
+}
+
+/** 청구서 한 장의 업체 확인 상태 */
+function ConfirmBadge({ s }: { s: ConfirmStatus }) {
+  const tone = s.state === "dispute" ? "danger" : isConfirmed(s.state) ? "ok" : s.state === "none" ? "neutral" : "warn";
+  return <Badge tone={tone}>{s.state === "waiting" && s.sentAt ? `링크 보냄(${seoulDateTime(s.sentAt)})` : CONFIRM_STATE_LABEL[s.state]}</Badge>;
 }

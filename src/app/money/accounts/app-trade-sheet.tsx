@@ -40,7 +40,7 @@ export function wonWords(n: number): string {
   return out;
 }
 
-export function AppTradeSheet({ view, barLeft, shop, buyer, docNo, date }: { view: TradeView; /** 맞춤 아이콘 줄 왼쪽 글 */ barLeft?: ReactNode; shop: ShopInfo; buyer: { name: string; bizNo: string | null; contactName: string | null }; docNo: string; date: string }) {
+export function AppTradeSheet({ view, barLeft, shop, buyer, docNo, date, title = "거래명세서" }: { view: TradeView; /** 청구서로 쓸 때 제목 */ title?: string; /** 맞춤 아이콘 줄 왼쪽 글 */ barLeft?: ReactNode; shop: ShopInfo; buyer: { name: string; bizNo: string | null; contactName: string | null }; docNo: string; date: string }) {
   const pages = tradePages(view.rows, APP_TRADE_ROWS);
   return (
     <>
@@ -55,7 +55,7 @@ export function AppTradeSheet({ view, barLeft, shop, buyer, docNo, date }: { vie
 <article data-keep-table className="mx-auto flex w-[186mm] print:w-auto flex-col bg-white p-4 text-[11px] leading-snug text-black print:h-[268mm] print:min-w-0 print:max-w-none print:p-0">
               <div className="grid grid-cols-[1fr_auto_1fr] items-end">
                 <span />
-                <h1 className="my-2 text-center text-2xl font-bold tracking-[0.6em]">거래명세서</h1>
+                <h1 className="my-2 text-center text-2xl font-bold tracking-[0.6em]">{title}</h1>
                 <span className="text-right tabular-nums">
                   No. {docNo}
                 </span>

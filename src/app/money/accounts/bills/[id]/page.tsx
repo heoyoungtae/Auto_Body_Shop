@@ -17,11 +17,12 @@ import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../../
 import { PrintButton } from "../../../../reports/print-button";
 import { billAction } from "../../actions";
 import { TradeSheet } from "../../trade-sheet";
+import { ConfirmBox } from "../../confirm-box";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
 /** 거래처 청구서(BL): 인쇄해 업체에 보내고, 월 합계 세금계산서 번호와 입금을 적는다 */
-export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string; tx?: string; sub?: string }> }) {
+export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string; tx?: string; sub?: string; share?: string }> }) {
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">거래처 청구서는 상담원·공장장·회계 담당·대표가 봅니다.</p>;
@@ -95,6 +96,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
               </>
             )
           )}
+          {live && <ConfirmBox db={db} kind="bill" docId={v.b.id} customerId={v.c.id} no={v.b.docNo} totalWon={v.b.totalWon} canSend={can(user, "money.view")} share={q.share} />}
           {v.b.taxInvoiceNo ? <Badge tone="ok">세금계산서 {v.b.taxInvoiceNo} ({v.b.taxInvoiceOn})</Badge> : live && <Badge tone="warn">세금계산서 {v.invoiceDeadline}까지 발행</Badge>}
         </div>
       </div>
