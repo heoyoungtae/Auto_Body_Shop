@@ -54,6 +54,8 @@ export type TvCar = {
   stage: TbStage;
   doing: boolean;
   stages: TbStage[];
+  /** 공정(순서대로) — 입고 차량 현황표의 남은 작업 */
+  steps: { label: string; started: boolean; ended: boolean; assignee: string | null }[];
 };
 /** 오늘 출고한 차(테크베이 현황판 목록 맨 아래) */
 export type TvGone = { id: string; plate: string; model: string; at: string; orderNo: string | null };
@@ -192,7 +194,7 @@ export async function tvBoard(db: Db, now = new Date(), scope: TvScope & { label
     const due = wo?.dueDate ?? est?.dueDate ?? null;
     const tags = tagsOf(r.insurance, r.kind, r.portal);
     if (c.rework) tags.push("재작업");
-    return { id: r.id, plate: r.plate, model: r.model ?? "", state: c.state, sub: c.sub, tags, done: c.done, total: c.total, current: c.current, due, dueWord: due ? dayWord(due, today) : "미정", late: lateDays(due, today), inAt: r.inAt.toISOString(), orderNo: orderOf(r.consultationId), ...tbStageOf(c.state, mySteps), stages: mySteps.map((s) => stageOfProcess(s.process)) };
+    return { id: r.id, plate: r.plate, model: r.model ?? "", state: c.state, sub: c.sub, tags, done: c.done, total: c.total, current: c.current, due, dueWord: due ? dayWord(due, today) : "미정", late: lateDays(due, today), inAt: r.inAt.toISOString(), orderNo: orderOf(r.consultationId), ...tbStageOf(c.state, mySteps), stages: mySteps.map((s) => stageOfProcess(s.process)), steps: mySteps.map(({ label, started, ended, assignee }) => ({ label, started, ended, assignee })) };
   });
   // 작업장 TV: 그 작업장에 아직 안 끝난 공정이 있는 차만(지금 하는 공정·앞으로 올 공정)
   const inWp = (roId: string) => {

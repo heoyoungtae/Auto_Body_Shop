@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { resetRules, restoreRules, saveRuleRow } from "@/modules/partner/techbay-check";
 import { changePolicy, loadPolicy } from "@/modules/platform/policy";
+import { rscSettings, rscSheetSettings, rscTest } from "@/modules/partner/rsc-service";
 import { seoulDate } from "@/modules/platform/time";
 import { errorUrl, noticeUrl, requireOwner, requireUser, userMessage } from "../../_lib/session";
 
@@ -80,6 +81,31 @@ export async function techbayColorAction(form: FormData) {
     else {
       await changePolicy(db, user.id, { key: "intake.techbay_color", value: on ? 1 : 0, effectiveFrom: today, reason: `설정 › 테크베이에서 ${on ? "켬" : "끔"}: 외장 색을 차량 색상 코드에 넣기` }, today);
       msg = on ? "켰습니다. 앞으로 불러오는 주문의 외장 색상 코드를 차량 정보에 넣습니다" : "껐습니다. 외장 색은 상담 '기타 요구' 글에만 남습니다";
+    }
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
+}
+
+/** 관제시스템 로그인 정보 저장·지우기·연결 시험, 현황표에 싣는 기준(대표만, 2026-12-04) */
+export async function rscAction(form: FormData) {
+  const user = await requireOwner();
+  const intent = str(form, "intent");
+  const back = "/settings/techbay?tab=rsc";
+  let msg = "";
+  try {
+    const db = await getDb();
+    if (intent === "test") msg = await rscTest(db, user);
+    else if (intent === "clear") {
+      await rscSettings(db, user, { url: "", vendorId: "", username: "", password: "", clear: true });
+      msg = "관제 로그인 정보를 지웠습니다. 현황표는 이 앱 공정으로만 뽑힙니다";
+    } else if (intent === "sheet") {
+      await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0" });
+      msg = "현황표 기준을 저장했습니다";
+    } else {
+      await rscSettings(db, user, { url: str(form, "url"), vendorId: str(form, "vendorId"), username: str(form, "username"), password: String(form.get("password") ?? "") });
+      msg = "저장했습니다. '연결 시험'으로 확인해 보세요";
     }
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));

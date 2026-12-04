@@ -4,6 +4,7 @@ import { workBoard } from "@/modules/repair/work";
 import { WO_STATUS_LABEL, processLabel } from "@/modules/repair/work-rules";
 import { requireUser } from "../_lib/session";
 import { Badge, Card, Empty, PageTitle } from "../_ui";
+import { PrintLink } from "../_print-link";
 
 /** 작업 현황판(STD-04): 차량별 지금 공정, 출고 약속일 지연, 지시서가 아직 없는 승인 건 */
 export default async function WorkBoardPage() {
@@ -11,7 +12,7 @@ export default async function WorkBoardPage() {
   const { board, needOrder } = await workBoard(await getDb(), new Date(), user.viewBranchId);
   return (
     <>
-      <PageTitle help="work" std="F-04-01 · STD-04" sub="작업 지시서를 만들고 공정 진행을 봅니다.">
+      <PageTitle help="work" std="F-04-01 · STD-04" sub="작업 지시서를 만들고 공정 진행을 봅니다." actions={<PrintLink href="/repairs/sheet?back=/work" variant="secondary" title="업무 시작 전 입고 차량과 남은 작업을 A4 한 장으로 뽑습니다">현황 인쇄</PrintLink>}>
         작업·공정
       </PageTitle>
       <div className="mt-4 space-y-4">
