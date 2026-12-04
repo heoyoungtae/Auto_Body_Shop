@@ -197,6 +197,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 role={user.roles.map((r) => ROLE_LABEL[r]).join("·")}
                 hasPin={!!user.hasPin}
                 method={look.lock.method}
+                text={look.lock.text}
               />
             )}
             {/* 저장하지 않은 내용이 있으면 다른 화면으로 가기 전에 묻는다(대표 지시 2026-12-03) */}

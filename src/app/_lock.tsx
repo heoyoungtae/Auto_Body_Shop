@@ -12,16 +12,22 @@ const LAST = "lock:last";
 const CH = "app-lock";
 export const LOCK_EVENT = "app:lock";
 
-type PanelProps = { name: string; role: string; hasPin: boolean; method: "pin" | "password"; since?: string; onUnlocked: () => void };
+type PanelProps = { name: string; role: string; hasPin: boolean; method: "pin" | "password"; /** 화면 보호기 문구(설정 › 앱 설정) */ text: string; since?: string; onUnlocked: () => void };
 
-/** 잠금 화면: 암호 칸 하나만(대표 2026-12-04 "정보 없이 암호 칸만, 단추 없이 엔터로").
- *  - 비밀번호·PIN 어느 쪽을 적어도 된다(서버가 둘 다 맞춰 봄). Enter 로 확인.
+/** 이만큼 아무것도 안 적으면 암호 칸을 닫고 다시 화면 보호기로 */
+const ASK_IDLE_MS = 30_000;
+
+/** 잠금 화면(대표 2026-12-04·05): 화면 보호기처럼 화면 전체에 문구만 크게 띄우고,
+ *  클릭·터치·키를 누르면 암호 칸 하나만 나온다(단추 없음, Enter 로 확인).
+ *  - 비밀번호·PIN 어느 쪽을 적어도 된다(서버가 둘 다 맞춰 봄). 처음 누른 글자는 칸에 그대로 들어간다.
  *  - 틀리면 칸을 흔들고 비운다. 5번 틀리면 로그아웃.
  *  - 다른 사람으로 로그인: Esc 를 빠르게 두 번(화면에 안 보이는 길, 도움말에만 적음). */
-export function LockPanel({ hasPin, method, onUnlocked }: PanelProps) {
+export function LockPanel({ hasPin, method, text, onUnlocked }: PanelProps) {
+  const [ask, setAsk] = useState(false);
   const [pw, setPw] = useState("");
   const [bad, setBad] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState<Date | null>(null);
   const ref = useRef<HTMLInputElement>(null);
   const esc = useRef(0);
 
@@ -34,6 +40,7 @@ export function LockPanel({ hasPin, method, onUnlocked }: PanelProps) {
       setPw("");
       if (r.ok) {
         setBad(0);
+        setAsk(false);
         onUnlocked();
         return;
       }
@@ -47,63 +54,87 @@ export function LockPanel({ hasPin, method, onUnlocked }: PanelProps) {
     [busy, onUnlocked],
   );
 
+  // 화면 보호기 시계(1분마다)
   useEffect(() => {
-    ref.current?.focus();
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 20_000);
+    return () => clearInterval(t);
+  }, []);
+
+  // 아무 키: 암호 칸 열기(처음 누른 글자는 칸에 넣음). Esc 두 번: 다른 사람으로 로그인
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        const t = Date.now();
+        if (t - esc.current < 1500) lockLogoutAction();
+        esc.current = t;
+        return;
+      }
+      if (ask) return;
       e.preventDefault();
-      const now = Date.now();
-      if (now - esc.current < 1500) lockLogoutAction();
-      esc.current = now;
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) setPw(e.key);
+      setAsk(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [ask]);
+
+  // 암호 칸을 열고 한동안 안 적으면 다시 화면 보호기
+  useEffect(() => {
+    if (!ask) return;
+    ref.current?.focus();
+    const t = setTimeout(() => {
+      setPw("");
+      setAsk(false);
+    }, ASK_IDLE_MS);
+    return () => clearTimeout(t);
+  }, [ask, pw, bad]);
 
   return (
-    <form
+    <div
       role="dialog"
       aria-modal="true"
       aria-label="앱 잠금"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit(pw);
-      }}
-      onClick={() => ref.current?.focus()}
-      className="w-full max-w-[16rem]"
+      onPointerDown={() => setAsk(true)}
+      className="fixed inset-0 z-[200] flex cursor-default select-none flex-col items-center justify-center gap-8 bg-[var(--bg)] p-4 print:hidden"
     >
-      <input
-        key={bad}
-        ref={ref}
-        type="password"
-        aria-label="암호"
-        data-assist="preview"
-        aria-invalid={bad > 0}
-        autoFocus
-        inputMode={method === "pin" && hasPin ? "numeric" : undefined}
-        autoComplete="current-password"
-        value={pw}
-        readOnly={busy}
-        onChange={(e) => setPw(e.target.value)}
-        className={`block h-11 w-full rounded-md border bg-[var(--surface)] px-3 text-center text-lg tracking-widest shadow-[var(--shadow-lg)] outline-none focus:border-[var(--accent)] ${bad ? "lock-shake border-[var(--danger)]" : "border-[var(--line-strong)]"}`}
-      />
-    </form>
+      <p className="max-w-[90vw] break-keep text-center text-5xl font-semibold tracking-tight sm:text-7xl">{text}</p>
+      {ask ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(pw);
+          }}
+          className="w-full max-w-[16rem]"
+        >
+          <input
+            key={bad}
+            ref={ref}
+            type="password"
+            aria-label="암호"
+            data-assist="preview"
+            aria-invalid={bad > 0}
+            autoFocus
+            inputMode={method === "pin" && hasPin ? "numeric" : undefined}
+            autoComplete="current-password"
+            value={pw}
+            readOnly={busy}
+            onChange={(e) => setPw(e.target.value)}
+            className={`block h-11 w-full rounded-md border bg-[var(--surface)] px-3 text-center text-lg tracking-widest outline-none focus:border-[var(--accent)] ${bad ? "lock-shake border-[var(--danger)]" : "border-[var(--line-strong)]"}`}
+          />
+        </form>
+      ) : (
+        <p className="h-11 text-2xl tabular-nums text-[var(--muted)]">{now ? hhmm(now) : ""}</p>
+      )}
+    </div>
   );
 }
 
 const hhmm = (d: Date) => d.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
 
-/** 화면 덮개(잠긴 동안). 뒤 화면은 흐리게 가린다 */
-function Cover(props: Omit<PanelProps, "onUnlocked"> & { onUnlocked: () => void }) {
-  return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[var(--bg)]/85 p-4 backdrop-blur-xl print:hidden">
-      <LockPanel {...props} />
-    </div>
-  );
-}
-
 /** 모든 직원 화면에 붙는 자리 비우기 감시 */
-export function IdleLock({ minutes, shared, name, role, hasPin, method }: { minutes: { pc: number; mobile: number; shared: number }; /** 이 기기는 공용 기기 */ shared: boolean; name: string; role: string; hasPin: boolean; method: "pin" | "password" }) {
+export function IdleLock({ minutes, shared, name, role, hasPin, method, text }: { minutes: { pc: number; mobile: number; shared: number }; /** 이 기기는 공용 기기 */ shared: boolean; name: string; role: string; hasPin: boolean; method: "pin" | "password"; text: string }) {
   const path = usePathname();
   const router = useRouter();
   const [since, setSince] = useState<string | null>(null);
@@ -147,7 +178,8 @@ export function IdleLock({ minutes, shared, name, role, hasPin, method }: { minu
     const c = new BroadcastChannel(CH);
     chan.current = c;
     c.onmessage = (e) => {
-      if (e.data === "locked") lock("manual", true);
+      // TV 현황판 탭은 다른 탭이 잠가도 그대로 둔다
+      if (e.data === "locked" && !window.location.pathname.startsWith("/tv")) lock("manual", true);
       if (e.data === "unlocked") unlocked(true);
     };
     return () => c.close();
@@ -206,23 +238,21 @@ export function IdleLock({ minutes, shared, name, role, hasPin, method }: { minu
   }, [minutes.pc, minutes.mobile, minutes.shared, shared, path, lock]);
 
   if (!since) return null;
-  return <Cover name={name} role={role} hasPin={pinNow} method={method} since={since} onUnlocked={() => unlocked()} />;
+  return <LockPanel name={name} role={role} hasPin={pinNow} method={method} text={text} since={since} onUnlocked={() => unlocked()} />;
 }
 
 /** 잠긴 채로 새로 고치거나 다른 주소를 열었을 때의 잠금 화면(/lock). 풀면 홈으로 */
 export function LockScreen(props: Omit<PanelProps, "onUnlocked">) {
   return (
-    <div className="flex min-h-[70vh] items-center justify-center">
-      <LockPanel
-        {...props}
-        onUnlocked={() => {
-          try {
-            new BroadcastChannel(CH).postMessage("unlocked");
-          } catch {}
-          window.location.href = "/home";
-        }}
-      />
-    </div>
+    <LockPanel
+      {...props}
+      onUnlocked={() => {
+        try {
+          new BroadcastChannel(CH).postMessage("unlocked");
+        } catch {}
+        window.location.href = "/home";
+      }}
+    />
   );
 }
 
