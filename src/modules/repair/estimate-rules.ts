@@ -188,7 +188,39 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
     else if (d.method === "outsource") out.push(priced(d, "etc", "OUT-DIAG", `${name} 외주 진단(프레임 계측)`));
     if (d.calibrate) out.push(priced(d, "etc", "CAL", `${name} 센서·카메라 보정`));
   }
+  // 도장하려고 함께 떼는 부품(대표 2026-12-04): 앞펜더 → 같은 쪽 헤드램프·앞범퍼, 뒤펜더(쿼터) → 같은 쪽 리어램프·뒷범퍼, 뒷범퍼 → 양쪽 리어램프·뒷범퍼.
+  // 한판·부분 도장 모두. 이미 그 부품을 떼는 줄(탈부착·교환)이 있으면 더하지 않는다(앞펜더 양쪽이어도 앞범퍼는 한 줄).
+  // 그 부품이 진단에 번호로 있으면 그 번호에, 없으면 도장하는 번호에 '돕는 작업'으로 붙인다(번호 어긋남 알림 안 남). 필요 없으면 견적에서 지우면 된다
+  const byId = new Map(damages.map((d) => [d.id, d]));
+  const detached = new Set<string>();
+  for (const l of out) {
+    const d = l.damageId ? byId.get(l.damageId) : undefined;
+    if (d && !smallPartOf(d.subPart) && l.laborCode && /^(RI|RR)-(bumper|lamp|headlamp|taillamp)$/.test(l.laborCode)) detached.add(d.part);
+  }
+  for (const d of damages) {
+    for (const target of alsoDetach(d)) {
+      if (detached.has(target)) continue;
+      const host = damages.find((x) => x.part === target && !smallPartOf(x.subPart)) ?? d;
+      const g = partGroup(target);
+      const code = g === "bumper" ? "RI-bumper" : target.endsWith("headlamp") ? "RI-headlamp" : "RI-taillamp";
+      const ovh = g === "bumper" && host.part === target && host.method === "partial" && host.paintScope !== "part";
+      const line = labor(host, ovh ? "bumper" : "detach", code, `${partName(target, null)} 탈부착·재조립`);
+      if (!line) continue;
+      out.push(line);
+      detached.add(target);
+    }
+  }
   return out;
+}
+
+/** 이 진단 줄을 도장할 때 함께 떼었다 붙일 부위(대표 2026-12-04). 작은 부품(몰딩 등)만 칠하면 없음 */
+export function alsoDetach(d: { part: string; subPart?: string | null; method: string }): string[] {
+  if (!(d.method === "partial" || d.method === "paint" || d.method === "replace") || smallPartOf(d.subPart)) return [];
+  const m = /^([lr])_(f_fender|quarter)$/.exec(d.part);
+  if (m) return m[2] === "f_fender" ? [`${m[1]}_headlamp`, "f_bumper"] : [`${m[1]}_taillamp`, "r_bumper"];
+  // 뒷범퍼는 양쪽 리어램프 아래까지 이어져 있어 두 쪽 모두 뗀다
+  if (d.part === "r_bumper") return ["l_taillamp", "r_taillamp", "r_bumper"];
+  return [];
 }
 
 /** 합계: 부품 = 수량 × 단가, 공임 = 공임 금액, 부가세 10%(원 단위 반올림) */

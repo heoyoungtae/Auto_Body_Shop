@@ -70,10 +70,10 @@ describe("테크베이 실제 주문 15줄 읽기", () => {
 
 describe("테크베이 실제 주문 견적 줄", () => {
   it("A: 범퍼·펜더 부분도색은 절반, 가니시는 그 부품 도장+탈부착(펜더 판 전체로 잡지 않음)", () => {
-    expect(estimate(ORDERS.A)).toEqual(["PNT-bumper(절반)", "MAT-bumper", "PNT-molding", "RI-molding", "PNT-fender(절반)", "MAT-fender"]);
+    expect(estimate(ORDERS.A)).toEqual(["PNT-bumper(절반)", "MAT-bumper", "PNT-molding", "RI-molding", "PNT-fender(절반)", "MAT-fender", "RI-headlamp", "RI-bumper"]);
   });
   it("C: 판금 두 판 + 뒤범퍼 (도색) 재조립 = 범퍼 도장+탈부착", () => {
-    expect(estimate(ORDERS.C)).toEqual(["SHT-door", "PNT-door", "MAT-door", "SHT-quarter", "PNT-quarter", "MAT-quarter", "PNT-bumper", "MAT-bumper", "RI-bumper"]);
+    expect(estimate(ORDERS.C)).toEqual(["SHT-door", "PNT-door", "MAT-door", "SHT-quarter", "PNT-quarter", "MAT-quarter", "PNT-bumper", "MAT-bumper", "RI-bumper", "RI-taillamp", "RI-taillamp"]);
   });
   it("D: 트렁크 안쪽(내판) 도장을 더하고, 트림 교체는 범퍼 교환·도장이 아니라 트림 부품+탈부착", () => {
     expect(estimate(ORDERS.D)).toEqual(["SHT-trunk", "PNT-trunk", "MAT-trunk", "INR-trunk", "RI-molding", "부품"]);
@@ -82,12 +82,12 @@ describe("테크베이 실제 주문 견적 줄", () => {
     expect(estimate(ORDERS.E)).toEqual(["PNT-molding", "RI-molding", "PNT-bumper(절반)", "MAT-bumper"]);
   });
   it("F·G·H: 스키드플레이트 교체, 스포일러만 도장, 미러 커버 도장", () => {
-    expect(estimate(ORDERS.F)).toEqual(["RI-molding", "부품", "PNT-quarter", "MAT-quarter"]);
+    expect(estimate(ORDERS.F)).toEqual(["RI-molding", "부품", "PNT-quarter", "MAT-quarter", "RI-taillamp", "RI-bumper"]);
     expect(estimate(ORDERS.G)).toEqual(["PNT-spoiler"]);
-    expect(estimate(ORDERS.H)).toEqual(["PNT-quarter", "MAT-quarter", "PNT-mirror", "MAT-mirror"]);
+    expect(estimate(ORDERS.H)).toEqual(["PNT-quarter", "MAT-quarter", "PNT-mirror", "MAT-mirror", "RI-taillamp", "RI-bumper"]);
   });
   it("같은 판 한판 도장이 있으면 부분도색은 넣지 않고, 같은 범위 두 번은 한 번만", () => {
-    expect(estimate(["조 앞 휀다 긁힘 - 한판도색", "조 앞 휀다 긁힘 - 부분도색"])).toEqual(["PNT-fender", "MAT-fender"]);
+    expect(estimate(["조 앞 휀다 긁힘 - 한판도색", "조 앞 휀다 긁힘 - 부분도색"])).toEqual(["PNT-fender", "MAT-fender", "RI-headlamp", "RI-bumper"]);
     expect(estimate(["앞 범퍼 - 도색", "앞 범퍼 긁힘 - 도색"])).toEqual(["PNT-bumper", "MAT-bumper"]);
   });
   it("부분도색 금액은 판 도장의 절반, 내판도 절반", () => {
@@ -112,7 +112,7 @@ describe("업체 단가표(테크베이)로 계산", () => {
   };
   it("부분도색은 SPOT-부위(판 단가의 절반), 재료비 줄 없음, 범퍼 재조립은 범퍼 탈부착", () => {
     expect(won(["조 앞 범퍼 측면 긁힘 - 부분도색"])).toEqual(["SPOT-bumper:50000"]);
-    expect(won(["운전석 뒤 범퍼 상단(도색) 유격 - 재조립"])).toEqual(["PNT-bumper:100000", "RI-bumper:30000"]);
+    expect(won(["운전석 뒤 범퍼 상단(도색) 유격 - 재조립"])).toEqual(["PNT-bumper:100000", "RI-bumper:30000", "RI-taillamp:30000", "RI-taillamp:30000"]);
     expect(won(["트렁크 리드 내부 , 외부 판금 도색 필요"])).toEqual(["SHT-trunk:dent:30000", "PNT-trunk:100000", "INR-trunk:50000"]);
     expect(won(["조 앞 휀다 가니시 긁힘 다수 - 도색"])[1]).toBe("RI-molding:20000");
   });
