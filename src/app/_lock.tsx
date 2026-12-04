@@ -6,7 +6,9 @@
 // - 공용 기기로 표시한 기기는 잠그는 대신 로그아웃. TV 현황판 화면·인쇄 미리보기([data-lock-wait])는 잠그지 않는다.
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { lockLogoutAction, lockNowAction, unlockAction } from "./lock/actions";
+import type { LockWeather } from "@/modules/platform/lock-weather";
+import { dayNow, LockScene, weatherIcon } from "./_lock-scene";
+import { lockLogoutAction, lockNowAction, lockWeatherAction, unlockAction } from "./lock/actions";
 
 const LAST = "lock:last";
 const CH = "app-lock";
@@ -54,11 +56,24 @@ export function LockPanel({ hasPin, method, text, onUnlocked }: PanelProps) {
     [busy, onUnlocked],
   );
 
-  // 화면 보호기 시계(1분마다)
+  // 화면 보호기 시계
   useEffect(() => {
     setNow(new Date());
-    const t = setInterval(() => setNow(new Date()), 20_000);
+    const t = setInterval(() => setNow(new Date()), 10_000);
     return () => clearInterval(t);
+  }, []);
+
+  // 날씨: 처음과 20분마다(서버가 가져와 기억함). 못 가져오면 시각만
+  const [wx, setWx] = useState<LockWeather | null>(null);
+  useEffect(() => {
+    let live = true;
+    const get = () => lockWeatherAction().then((w) => live && setWx(w)).catch(() => {});
+    get();
+    const t = setInterval(get, 20 * 60_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
   }, []);
 
   // 아무 키: 암호 칸 열기(처음 누른 글자는 칸에 넣음). Esc 두 번: 다른 사람으로 로그인
@@ -91,46 +106,64 @@ export function LockPanel({ hasPin, method, text, onUnlocked }: PanelProps) {
     return () => clearTimeout(t);
   }, [ask, pw, bad]);
 
+  const time = now ? hhmm(now) : "";
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="앱 잠금"
       onPointerDown={() => setAsk(true)}
-      className="fixed inset-0 z-[200] flex cursor-default select-none flex-col items-center justify-center gap-8 bg-[var(--bg)] p-4 print:hidden"
+      className="fixed inset-0 z-[200] cursor-default select-none overflow-hidden bg-[#0b1020] text-white print:hidden"
     >
-      <p className="max-w-[90vw] break-keep text-center text-5xl font-semibold tracking-tight sm:text-7xl">{text}</p>
-      {ask ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit(pw);
-          }}
-          className="w-full max-w-[16rem]"
-        >
-          <input
-            key={bad}
-            ref={ref}
-            type="password"
-            aria-label="암호"
-            data-assist="preview"
-            aria-invalid={bad > 0}
-            autoFocus
-            inputMode={method === "pin" && hasPin ? "numeric" : undefined}
-            autoComplete="current-password"
-            value={pw}
-            readOnly={busy}
-            onChange={(e) => setPw(e.target.value)}
-            className={`block h-11 w-full rounded-md border bg-[var(--surface)] px-3 text-center text-lg tracking-widest outline-none focus:border-[var(--accent)] ${bad ? "lock-shake border-[var(--danger)]" : "border-[var(--line-strong)]"}`}
-          />
-        </form>
-      ) : (
-        <p className="h-11 text-2xl tabular-nums text-[var(--muted)]">{now ? hhmm(now) : ""}</p>
-      )}
+      <LockScene wx={wx} day={now ? dayNow(now) : true} />
+      <div className="relative flex h-full flex-col items-center justify-center gap-3 p-4 [text-shadow:0_2px_12px_rgba(0,0,0,0.45)]">
+        <div className={`flex flex-col items-center gap-1 ${ask ? "" : "lock-float"}`}>
+          <p className="text-7xl font-extralight tabular-nums tracking-tight sm:text-9xl">
+            {time.slice(0, 2)}
+            <span className="lock-colon">:</span>
+            {time.slice(3)}
+          </p>
+          <p className="text-lg font-medium opacity-90 sm:text-2xl">{now ? dateLine(now) : ""}</p>
+          {wx && (
+            <p className="mt-1 text-lg opacity-90 sm:text-2xl">
+              <span aria-hidden>{weatherIcon(wx.kind, wx.day)}</span> {wx.temp}° {wx.label}
+              {wx.place ? ` · ${wx.place}` : ""}
+            </p>
+          )}
+          <p className="mt-6 max-w-[90vw] break-keep text-center text-2xl font-semibold opacity-95 sm:text-4xl">{text}</p>
+        </div>
+        <div className="h-12 w-full max-w-[16rem]">
+          {ask && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit(pw);
+              }}
+            >
+              <input
+                key={bad}
+                ref={ref}
+                type="password"
+                aria-label="암호"
+                data-assist="preview"
+                aria-invalid={bad > 0}
+                autoFocus
+                inputMode={method === "pin" && hasPin ? "numeric" : undefined}
+                autoComplete="current-password"
+                value={pw}
+                readOnly={busy}
+                onChange={(e) => setPw(e.target.value)}
+                className={`block h-11 w-full rounded-full border bg-black/35 px-4 text-center text-lg tracking-widest text-white outline-none backdrop-blur-md focus:border-white/80 ${bad ? "lock-shake border-red-400" : "border-white/40"}`}
+              />
+            </form>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
+const dateLine = (d: Date) => d.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long" });
 const hhmm = (d: Date) => d.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** 모든 직원 화면에 붙는 자리 비우기 감시 */

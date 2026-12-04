@@ -4,8 +4,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { getCurrentUser, lockSession, logout, setLockPin, unlockSession } from "@/modules/auth/service";
-import { SHARED_DEVICE_COOKIE } from "@/modules/platform/app-look";
-import { clearSessionCookie, errorUrl, noticeUrl, requireUser, sessionToken, userMessage } from "../_lib/session";
+import { loadAppLook, SHARED_DEVICE_COOKIE } from "@/modules/platform/app-look";
+import { dataGoKrKey } from "@/modules/platform/holidays";
+import { lockWeather, type LockWeather } from "@/modules/platform/lock-weather";
+import { clearSessionCookie, errorUrl, noticeUrl, requestMeta, requireUser, sessionToken, sessionUser, userMessage } from "../_lib/session";
 
 /** 잠그기. 공용 기기로 표시한 기기는 잠그는 대신 로그아웃한다 */
 export async function lockNowAction(why: "idle" | "manual"): Promise<{ loggedOut: boolean; hasPin?: boolean }> {
@@ -28,6 +30,15 @@ export async function unlockAction(secret: string): Promise<{ ok: boolean; logge
   const r = await unlockSession(db, token, secret);
   if (!r.ok && r.loggedOut) await clearSessionCookie();
   return r;
+}
+
+/** 잠금 화면(화면 보호기) 날씨. 잠긴 세션도 부를 수 있다(로그인한 사람만) */
+export async function lockWeatherAction(): Promise<LockWeather | null> {
+  if (!(await sessionUser())) return null;
+  const look = await loadAppLook(await getDb());
+  if (!look.lock.weather) return null;
+  const db = await getDb();
+  return lockWeather({ place: look.lock.place, ip: (await requestMeta()).ip ?? null, source: look.lock.source, kmaKey: look.lock.source === "kma" ? await dataGoKrKey(db) : null });
 }
 
 /** 다른 사람으로 로그인(잠금 화면) */

@@ -95,6 +95,10 @@ export type UnlockMethod = keyof typeof UNLOCK_METHODS;
 /** PIN 을 이만큼 연달아 틀리면 로그아웃 */
 export const PIN_TRIES = 5;
 
+/** 잠금 화면 날씨 받는 곳 */
+export const WEATHER_SOURCES = { kma: "기상청(공공데이터)", openmeteo: "Open-Meteo(인증키 없이)" } as const;
+export type WeatherSource = keyof typeof WEATHER_SOURCES;
+
 export type LockRules = {
   /** PC(마우스·넓은 화면) */
   pcMin: number;
@@ -109,9 +113,15 @@ export type LockRules = {
   sessionHours: number;
   /** 잠금 화면(화면 보호기)에 크게 띄우는 문구(대표 2026-12-05) */
   text: string;
+  /** 잠금 화면에 날씨를 보일지 */
+  weather: boolean;
+  /** 날씨 지역 이름(예: 부천). 비우면 접속한 IP 의 위치 */
+  place: string;
+  /** 날씨 받는 곳. 기상청은 공공데이터포털 인증키(설정 › 영업일·휴무일과 같은 키)가 있어야 하고, 없거나 실패하면 Open-Meteo */
+  source: WeatherSource;
 };
 export const LOCK_TEXT_MAX = 40;
-export const DEFAULT_LOCK: LockRules = { pcMin: 10, mobileMin: 30, sharedMin: 5, method: "pin", hide: true, sessionHours: 12, text: "자리 비움" };
+export const DEFAULT_LOCK: LockRules = { pcMin: 10, mobileMin: 30, sharedMin: 5, method: "pin", hide: true, sessionHours: 12, text: "자리 비움", weather: true, place: "", source: "kma" };
 /** 이 기기는 공용 기기(쿠키) */
 export const SHARED_DEVICE_COOKIE = "lock_shared";
 
@@ -125,6 +135,9 @@ export function normLock(v: unknown): LockRules {
     method: o.method === "password" ? "password" : "pin",
     hide: o.hide === undefined ? DEFAULT_LOCK.hide : o.hide === true || o.hide === "1" || o.hide === "on",
     sessionHours: one(o.sessionHours, SESSION_HOURS, DEFAULT_LOCK.sessionHours as 12),
+    weather: o.weather === undefined ? DEFAULT_LOCK.weather : o.weather === true || o.weather === "1" || o.weather === "on",
+    source: o.source === "openmeteo" ? "openmeteo" : "kma",
+    place: typeof o.place === "string" ? o.place.replace(/\s+/g, " ").trim().slice(0, 30) : "",
     text: (typeof o.text === "string" ? o.text.replace(/\s+/g, " ").trim().slice(0, LOCK_TEXT_MAX) : "") || DEFAULT_LOCK.text,
   };
 }
@@ -213,6 +226,9 @@ export function lookDiff(a: AppLook, b: AppLook): string {
   if (la.hide !== lb.hide) out.push(lb.hide ? "잠긴 동안 알림 내용 숨김" : "잠긴 동안 알림 내용 보임");
   if (la.sessionHours !== lb.sessionHours) out.push(`로그인 유지 ${lb.sessionHours}시간`);
   if (la.text !== lb.text) out.push(`잠금 화면 문구 '${lb.text}'`);
+  if (la.weather !== lb.weather) out.push(lb.weather ? "잠금 화면 날씨 보임" : "잠금 화면 날씨 숨김");
+  if (la.source !== lb.source) out.push(`날씨 받는 곳 ${WEATHER_SOURCES[lb.source]}`);
+  if (la.place !== lb.place) out.push(`날씨 지역 ${lb.place || "접속 IP 위치"}`);
   const ia = a.install, ib = b.install;
   if (ia.display !== ib.display) out.push(`설치한 앱 보이는 방식 ${DISPLAYS[ib.display]}`);
   if (ia.start !== ib.start) out.push(`시작 화면 ${START_PAGES[ib.start]}`);

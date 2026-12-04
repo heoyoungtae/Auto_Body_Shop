@@ -1019,6 +1019,35 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
 /* 종이 양식 미리 보기는 화면 폭에 맞춰 키우지만(FitPaper) 인쇄는 원래 크기 */
 @media print { [data-fit-paper] > * { zoom: 1 !important; } }
 
+/* 잠금 화면 하늘 그림(_lock-scene.tsx) */
+.lock-scene > span { position: absolute; pointer-events: none; }
+.lock-sun { top: 9%; right: 12%; width: 120px; height: 120px; border-radius: 9999px; background: radial-gradient(circle, #fff7c2 0%, #ffd54a 45%, rgba(255, 196, 0, 0) 72%); box-shadow: 0 0 120px 40px rgba(255, 214, 90, 0.45); animation: lock-glow 6s ease-in-out infinite; }
+.lock-moon { top: 10%; right: 14%; width: 84px; height: 84px; border-radius: 9999px; background: transparent; box-shadow: 18px -10px 0 0 #f4f1de; filter: drop-shadow(0 0 18px rgba(244, 241, 222, 0.45)); }
+.lock-star { border-radius: 9999px; background: #fff; animation: lock-twinkle 4s ease-in-out infinite; }
+.lock-cloud { left: -40%; border-radius: 9999px; filter: blur(6px); animation: lock-drift 100s linear infinite; }
+.lock-cloud::before, .lock-cloud::after { content: ""; position: absolute; border-radius: 9999px; background: inherit; }
+.lock-cloud::before { width: 55%; height: 150%; left: 15%; top: -60%; }
+.lock-cloud::after { width: 40%; height: 120%; left: 48%; top: -40%; }
+.lock-rain { top: -10%; width: 2px; height: 70px; background: linear-gradient(transparent, rgba(220, 232, 255, 0.9)); animation: lock-fall 1s linear infinite; }
+.lock-snow { top: -5%; border-radius: 9999px; background: #fff; filter: blur(0.5px); animation: lock-snowfall 10s linear infinite; }
+.lock-fog { left: -50%; width: 200%; height: 22%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent); filter: blur(18px); animation: lock-fogmove 40s ease-in-out infinite alternate; }
+.lock-flash { inset: 0; background: #fff; opacity: 0; animation: lock-flash 9s linear infinite; }
+.lock-float { animation: lock-float 60s ease-in-out infinite alternate; }
+.lock-colon { animation: lock-blink 2s steps(1) infinite; }
+@keyframes lock-glow { 50% { transform: scale(1.08); box-shadow: 0 0 150px 55px rgba(255, 214, 90, 0.55); } }
+@keyframes lock-twinkle { 50% { opacity: 0.2; } }
+@keyframes lock-drift { to { transform: translateX(190vw); } }
+@keyframes lock-fall { to { transform: translate(-60px, 120vh); } }
+@keyframes lock-snowfall { 25% { transform: translate(20px, 30vh); } 50% { transform: translate(-15px, 60vh); } 75% { transform: translate(18px, 90vh); } 100% { transform: translate(0, 112vh); } }
+@keyframes lock-fogmove { to { transform: translateX(25%); } }
+@keyframes lock-flash { 0%, 90%, 92%, 94%, 100% { opacity: 0; } 91%, 93% { opacity: 0.55; } }
+@keyframes lock-float { 0% { transform: translate(-2vw, -2vh); } 50% { transform: translate(2vw, 1vh); } 100% { transform: translate(-1vw, 2vh); } }
+@keyframes lock-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  .lock-scene > span, .lock-float, .lock-colon { animation: none !important; }
+  .lock-rain, .lock-snow, .lock-flash { display: none; }
+}
+
 /* 입고 차량 현황(대표 2026-12-04): 화면에서 A4 종이 모양(여백 12mm 포함). 인쇄 때는 틀 없이 흐름대로 */
 @media screen {
   .sheet-paper {

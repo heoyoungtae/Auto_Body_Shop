@@ -40,6 +40,17 @@ export async function holidaySyncStatus(db: Db) {
   return { hasKey: !!c.keyEnc, lastAt: c.lastAt ?? null, lastStatus: c.lastStatus ?? null, lastMessage: c.lastMessage ?? null };
 }
 
+/** 공공데이터포털 인증키(공휴일과 같이 씀: 잠금 화면 기상청 날씨 등). 없거나 풀지 못하면 null */
+export async function dataGoKrKey(db: Db): Promise<string | null> {
+  const c = await loadCfg(db);
+  if (!c.keyEnc) return null;
+  try {
+    return decrypt(c.keyEnc);
+  } catch {
+    return null;
+  }
+}
+
 export async function saveHolidayKey(db: Db, actorId: string, key: string) {
   const k = key.trim();
   if (k && (k.length < 20 || /\s/.test(k))) throw new UserError("인증키 형식이 아닙니다. 공공데이터포털 마이페이지의 '일반 인증키(Decoding)'를 그대로 붙여 넣으세요");
