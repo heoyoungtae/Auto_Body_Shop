@@ -1056,6 +1056,15 @@ export const DEFAULT_POLICY = {
     min: 1,
     max: 30,
   },
+  // 손상 부위도(견적서·정비명세서 인쇄 붙임 쪽)에서 위치·정도 칸 감추기(대표 2026-12-04 '위치와 정도는 감춰라'). 1=감춤, 0=보임
+  "diagnosis.print_hide_detail": {
+    value: 1,
+    unit: "(1=감춤, 0=보임)",
+    label: "손상 부위도 인쇄에서 위치·정도 감추기",
+    clause: "2",
+    min: 0,
+    max: 1,
+  },
   "supplier.nts_fresh_days": {
     value: 7,
     unit: "일",

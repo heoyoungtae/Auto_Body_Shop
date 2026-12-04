@@ -12,7 +12,8 @@ import { estimate, estimateLine, repairOrder, vehicle } from "@/db/schema";
 import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { DamageSheet } from "../../damage-sheet";
-import { PreviewZoom } from "../../../_preview-zoom";
+import { FitPaperBar } from "../../../_fit-paper";
+import { loadPolicy } from "@/modules/platform/policy";
 import { backFrom } from "../../../_back-from";
 
 type Snap = StatementSnap;
@@ -31,6 +32,8 @@ export default async function StatementPrint({ params, searchParams }: { params:
   const [ro] = st ? await db.select({ vehicleId: repairOrder.vehicleId }).from(repairOrder).where(eq(repairOrder.id, id)) : [];
   const [veh] = ro ? await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId)) : [];
   const s = (st?.snapshot ?? null) as Snap | null;
+  // 손상 부위도에서 위치·정도 감추기(설정 › 정책값, 대표 2026-12-04)
+  const hideDetail = (await loadPolicy(db))["diagnosis.print_hide_detail"] === 1;
 
   return (
     <div>
@@ -49,10 +52,12 @@ export default async function StatementPrint({ params, searchParams }: { params:
         {!s && <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">아직 발급하지 않았습니다. 출고 화면에서 &lsquo;정비명세서 발급&rsquo;을 누르세요.</p>}
       </div>
       {st && s && (
-        <PreviewZoom title={`정비명세서 인쇄 ${st.docNo}`} back={from?.href ?? `/repairs/${id}/delivery`}>
-          <StatementSheet st={st} s={s} />
-          <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" />
-        </PreviewZoom>
+        // 거래명세서 화면처럼(대표 2026-12-05): 메뉴가 보이는 보통 화면에 A4 종이, 위 가운데 화면 폭·한 장 맞춤
+        <>
+          <FitPaperBar />
+          <StatementSheet st={st} s={s} paper />
+          <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" hideDetail={hideDetail} paper />
+        </>
       )}
     </div>
   );

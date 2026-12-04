@@ -98,3 +98,18 @@ export function FitPaper({ children, max = 2.5 }: { children: ReactNode; /** 폭
     </div>
   );
 }
+
+/**
+ * A4 종이 한 쪽(여백 12mm 그림 포함, globals.css .sheet-paper)을 화면 폭·한 장에 맞춰 보인다.
+ * 견적서·정비명세서·손상 부위도 인쇄 화면이 거래명세서 화면처럼(대표 2026-12-05) 메뉴가 보이는 보통 화면에서 쓴다.
+ * 첫 쪽 위에는 FitPaperBar 를 한 번 놓는다. 인쇄 때는 틀 없이 흐름대로.
+ */
+export function PaperPage({ children, first = false }: { children: ReactNode; first?: boolean }) {
+  return (
+    <div className={first ? "" : "mt-6 print:mt-0"}>
+      <FitPaper max={1.6}>
+        <div className="sheet-paper mx-auto">{children}</div>
+      </FitPaper>
+    </div>
+  );
+}

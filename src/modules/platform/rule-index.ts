@@ -40,6 +40,7 @@ export const RULES: RuleEntry[] = [
   { k: "parts", g: "estimate", name: "차 부위 목록·코드·그림 면·차형", state: "view", where: "설정 › 견적 기준(보기만)", href: "/settings/estimate-basis", note: "차 그림과 그동안의 기록에 묶여 있어 개발로 더합니다. 없는 부위는 견적의 '목록에 없는 부위 넣기'로 씁니다." },
   { k: "lineCat", g: "estimate", name: "손으로 적은 견적 줄의 항목 구분(8가지)을 정하는 낱말", state: "settings", where: "설정 › 견적 기준 › 구분·차형 낱말", href: "/settings/estimate-basis?tab=words" },
   { k: "bodyType", g: "estimate", name: "차종 이름 → 차형(세단·SUV…) 짐작 낱말", state: "settings", where: "설정 › 견적 기준 › 구분·차형 낱말", href: "/settings/estimate-basis?tab=words" },
+  { k: "damageSheet", g: "estimate", name: "손상 부위도 인쇄(견적서·정비명세서 붙임)에서 위치·정도 감추기", state: "settings", where: "설정 › 정책값 › 고객·수리 업무", href: "/settings/policies?g=work" },
   // 작업·검사(2묶음)
   { k: "procChecks", g: "work", name: "공정별 자주 검사·사진 필수·기준 메모", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis" },
   { k: "inspect", g: "work", name: "최종 검사 항목(F-05-01)·차례·묻는 공정", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis?tab=inspect" },
