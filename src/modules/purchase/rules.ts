@@ -57,22 +57,22 @@ export const EVAL_ITEMS = [
   { key: "safety", label: "안전·환경 준수", max: 10 },
 ] as const;
 export type EvalKey = (typeof EVAL_ITEMS)[number]["key"];
-/** 등록 기준(4.2) */
-export const REGISTER_MIN = 70;
-/** 긴급 사용 뒤 등록 평가를 마칠 기한(일) */
-export const EMERGENCY_DAYS = 7;
+// 등록 기준 점수·긴급 사용 뒤 평가 기한은 정책값(supplier.register_min·supplier.emergency_days)
 
 export function missingDocs(kinds: string[], docs: string[]): SupplierDoc[] {
   return (Object.keys(SUPPLIER_DOCS) as SupplierDoc[]).filter((d) => (SUPPLIER_DOCS[d].need as readonly string[]).some((k) => kinds.includes(k)) && !docs.includes(d));
 }
 
-export function evalTotal(scores: Record<string, number>) {
-  return EVAL_ITEMS.reduce((s, i) => s + Math.max(0, Math.min(i.max, Math.round(scores[i.key] ?? 0))), 0);
+/** 평가 항목 이름·배점(설정 › 돈·구매 기준). 항목 키 다섯 개는 그대로이고 이름·배점만 바뀐다 */
+export type EvalItem = { key: EvalKey; label: string; max: number };
+
+export function evalTotal(scores: Record<string, number>, items: readonly EvalItem[] = EVAL_ITEMS) {
+  return items.reduce((s, i) => s + Math.max(0, Math.min(i.max, Math.round(scores[i.key] ?? 0))), 0);
 }
 
-export function evalIssues(scores: Record<string, number>): string[] {
+export function evalIssues(scores: Record<string, number>, items: readonly EvalItem[] = EVAL_ITEMS): string[] {
   const out: string[] = [];
-  for (const i of EVAL_ITEMS) {
+  for (const i of items) {
     const v = scores[i.key];
     if (v == null || !Number.isFinite(v)) out.push(`${i.label} 점수를 적어 주세요`);
     else if (v < 0 || v > i.max) out.push(`${i.label}은(는) 0~${i.max}점입니다`);
@@ -92,10 +92,11 @@ export function annualOutcome(total: number, lastYearTotal: number | null, p: { 
 export const OUTCOME_LABEL = { ok: "유지", improve: "개선 요청", stop: "거래 중지" } as const;
 
 /** 앱 실적으로 정기 평가 참고 점수를 제안: 납기 준수율 → 납기 점수, 불량 입고 → 품질 점수 */
-export function suggestScores(stats: { onTimePct: number | null; badLines: number; lines: number; claims: number }): Partial<Record<EvalKey, number>> {
+export function suggestScores(stats: { onTimePct: number | null; badLines: number; lines: number; claims: number }, items: readonly EvalItem[] = EVAL_ITEMS): Partial<Record<EvalKey, number>> {
   const out: Partial<Record<EvalKey, number>> = {};
-  if (stats.onTimePct != null) out.delivery = Math.round((25 * stats.onTimePct) / 100);
-  if (stats.lines > 0) out.quality = Math.max(0, Math.round(30 * (1 - stats.badLines / stats.lines)) - stats.claims * 3);
+  const max = (k: EvalKey) => items.find((i) => i.key === k)?.max ?? 0;
+  if (stats.onTimePct != null) out.delivery = Math.round((max("delivery") * stats.onTimePct) / 100);
+  if (stats.lines > 0) out.quality = Math.max(0, Math.round(max("quality") * (1 - stats.badLines / stats.lines)) - stats.claims * 3);
   return out;
 }
 
@@ -117,6 +118,10 @@ export const RECEIPT_CHECKS = {
   expiry: { label: "도료 유효기간·로트 번호", paint: true },
 } as const;
 export type ReceiptCheck = keyof typeof RECEIPT_CHECKS;
+/** 설정 › 돈·구매 기준의 검수 항목 한 줄. paint: 도료가 있을 때만 묻는다 */
+export type ReceiptCfg = { key: string; label: string; on: boolean; paint: boolean; builtin: boolean };
+/** 이번 입고에서 물을 검수 항목 */
+export const receiptNeed = (list: readonly ReceiptCfg[], hasPaint: boolean) => list.filter((c) => c.on && (!c.paint || hasPaint));
 
 export const VAT = 0.1;
 export function poTotals(lines: { qty: number; unitWon: number }[]) {
@@ -149,8 +154,6 @@ export type StockKind = keyof typeof STOCK_KINDS;
 export const isStockKind = (s: string): s is StockKind => s in STOCK_KINDS;
 export const STOCK_UNITS = ["개", "통", "캔", "L", "kg", "롤", "장", "박스", "세트", "벌"] as const;
 export const MOVE_REASON = { receive: "입고", use: "사용", count: "실사 조정", discard: "폐기(유효기간)", transfer: "지점 이동" } as const;
-/** 유효기간 알림(7절: 30일 전) */
-export const EXPIRY_ALERT_DAYS = 30;
 export const COUNT_KINDS = { monthly: "월말 실사(도료·고가 소모품)", quarterly: "분기 말 전체 실사" } as const;
 export type CountKind = keyof typeof COUNT_KINDS;
 

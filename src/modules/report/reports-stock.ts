@@ -4,7 +4,8 @@
 import { and, gt, gte, inArray, lte, ne } from "drizzle-orm";
 import { repairOrder, stockCount, stockItem, stockLot, stockMove } from "@/db/schema";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { belowSafety, COUNT_KINDS, EXPIRY_ALERT_DAYS, STOCK_KINDS } from "@/modules/purchase/rules";
+import { loadPolicy } from "@/modules/platform/policy";
+import { belowSafety, COUNT_KINDS, STOCK_KINDS } from "@/modules/purchase/rules";
 import { type Builder, type Ctx, type Row, type TrendDef, daysBetween, m, pct, round1, sum, tsRange } from "./kit";
 
 type Item = typeof stockItem.$inferSelect;
@@ -87,7 +88,8 @@ export const stock: Builder = async (c) => {
   const bal = balanceAt(items, moves, c.p.to);
   const prev = balanceAt(items, moves, c.q.to);
   const held = items.filter((i) => (bal.get(i.id)?.qty ?? 0) > 0);
-  const soon = addDays(c.today, EXPIRY_ALERT_DAYS);
+  const alertDays = (await loadPolicy(c.db, c.today))["stock.expiry_alert_days"];
+  const soon = addDays(c.today, alertDays);
   const lots = await c.db.select().from(stockLot).where(gt(stockLot.qty, 0));
   const byId = new Map(items.map((i) => [i.id, i]));
   const lotRows = lots.filter((l) => l.expiresOn <= soon && byId.has(l.itemId)).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
@@ -104,7 +106,7 @@ export const stock: Builder = async (c) => {
       m("won", "재고 금액", "원", won, totalWon(prev), { note: `${c.p.to} 끝 기준, 공급가(이동평균)` }),
       m("items", "재고 있는 품목", "건", held.length, items.filter((i) => (prev.get(i.id)?.qty ?? 0) > 0).length),
       m("low", "안전재고 미달", "건", low.length, null, { now: true, better: "down", href: "/stock?f=low" }),
-      m("expiry", `유효기간 ${EXPIRY_ALERT_DAYS}일 안·지남`, "건", lotRows.length, null, { now: true, better: "down", href: "/stock?f=expiry" }),
+      m("expiry", `유효기간 ${alertDays}일 안·지남`, "건", lotRows.length, null, { now: true, better: "down", href: "/stock?f=expiry" }),
     ],
     tables: [
       {
@@ -128,7 +130,7 @@ export const stock: Builder = async (c) => {
       },
       {
         key: "stockExpiry",
-        title: `유효기간 ${EXPIRY_ALERT_DAYS}일 안·지난 로트(지금)`,
+        title: `유효기간 ${alertDays}일 안·지난 로트(지금)`,
         help: "rep.t.stockExpiry",
         now: true,
         cols: [{ label: "품목" }, { label: "로트" }, { label: "유효기간" }, { label: "남은 수량", num: true }, { label: "남은 날", unit: "일", num: true }],

@@ -13,6 +13,7 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { DOC_TYPES, MAX_DOC_BYTES, removeStored, sniffDoc, storeFile } from "@/modules/platform/storage";
 import { loadPolicy } from "@/modules/platform/policy";
+import { loadMoneyBasis } from "./money-basis-store";
 import { isPayTerm } from "@/modules/money/rules";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import {
@@ -20,14 +21,11 @@ import {
   bankAccountIssue,
   holderMismatch,
   maskAccount,
-  EMERGENCY_DAYS,
-  EVAL_ITEMS,
   evalIssues,
   evalTotal,
   isSupplierKind,
   missingDocs,
   OUTCOME_LABEL,
-  REGISTER_MIN,
   SUPPLIER_DOCS,
   suggestScores,
   type SupplierDoc,
@@ -136,18 +134,19 @@ export async function updateSupplier(db: Db, actor: Actor, id: string, input: Su
   await writeAudit(db, { actorId: actor.id, action: "supplier.update", entityType: "supplier", entityId: id, after: { name: v.name, kinds: v.kinds, docs: v.docs } });
 }
 
-/** 등록 평가(4.2): 점수를 적고 70점 이상이면 대표에게 등록 제안. 미달이면 후보로 남는다 */
+/** 등록 평가(4.2): 점수를 적고 등록 기준(정책값, 처음 70점) 이상이면 대표에게 등록 제안. 미달이면 후보로 남는다 */
 export async function evaluateInitial(db: Db, actor: Actor, id: string, input: { scores: Record<string, number>; note: string }, now = new Date()) {
   if (!can(actor, "supplier.manage")) throw new SupplierError("등록 평가는 공장장이 합니다");
   const s = await supRow(db, id);
   if (s.status !== "candidate" && s.status !== "rejected") throw new SupplierError("후보 업체만 등록 평가를 합니다");
-  const issues = evalIssues(input.scores);
+  const { evalItems } = await loadMoneyBasis(db);
+  const issues = evalIssues(input.scores, evalItems);
   if (issues.length) throw new SupplierError(issues.join(" / "));
   const miss = missingDocs(s.kinds, s.docs);
   if (miss.length) throw new SupplierError(`먼저 서류를 확인해 주세요: ${miss.map((d) => SUPPLIER_DOCS[d].label).join(", ")}`);
-  const total = evalTotal(input.scores);
+  const total = evalTotal(input.scores, evalItems);
   await db.insert(supplierEval).values({ supplierId: id, kind: "initial", year: Number(seoulDate(now).slice(0, 4)), scores: input.scores, total, note: clean(input.note), evaluatedBy: actor.id, evaluatedAt: now });
-  const pass = total >= REGISTER_MIN;
+  const pass = total >= (await loadPolicy(db, seoulDate(now)))["supplier.register_min"];
   await db.update(supplier).set({ score: total, status: pass ? "proposed" : "candidate", updatedAt: now }).where(eq(supplier.id, id));
   await writeAudit(db, { actorId: actor.id, action: "supplier.evaluate", entityType: "supplier", entityId: id, after: { total, pass } });
   if (pass) await notifyRole(db, "owner", `협력업체 등록 승인 요청: ${s.name} ${total}점`, `sup-propose-${id}-${now.getTime()}`, `/suppliers/${id}`);
@@ -190,9 +189,10 @@ export async function usableSupplier(db: Db, id: string, emergency: boolean, tod
   return s;
 }
 
-/** 긴급 사용 기록: 7일 안에 등록 평가 */
+/** 긴급 사용 기록: 정책값 날수(처음 7일) 안에 등록 평가 */
 export async function markEmergency(db: Db, id: string, today: string) {
-  await db.update(supplier).set({ emergencyOn: today, emergencyDue: addDays(today, EMERGENCY_DAYS) }).where(eq(supplier.id, id));
+  const days = (await loadPolicy(db, today))["supplier.emergency_days"];
+  await db.update(supplier).set({ emergencyOn: today, emergencyDue: addDays(today, days) }).where(eq(supplier.id, id));
 }
 
 /** 앱 실적(4.4): 한 해 동안 발주 건 납기 준수율, 불량 입고 줄 수, 불만 처리부 연결은 아직 없어 0 */
@@ -224,11 +224,12 @@ export async function evaluateAnnual(db: Db, actor: Actor, id: string, input: { 
   if (!can(actor, "supplier.manage")) throw new SupplierError("정기 평가는 공장장이 합니다");
   const s = await supRow(db, id);
   if (s.status !== "registered" && s.status !== "stopped") throw new SupplierError("등록 업체만 정기 평가를 합니다");
-  const issues = evalIssues(input.scores);
+  const { evalItems } = await loadMoneyBasis(db);
+  const issues = evalIssues(input.scores, evalItems);
   if (issues.length) throw new SupplierError(issues.join(" / "));
   const [dup] = await db.select({ id: supplierEval.id }).from(supplierEval).where(and(eq(supplierEval.supplierId, id), eq(supplierEval.kind, "annual"), eq(supplierEval.year, input.year)));
   if (dup) throw new SupplierError(`${input.year}년 정기 평가는 이미 했습니다`);
-  const total = evalTotal(input.scores);
+  const total = evalTotal(input.scores, evalItems);
   const stats = await supplierStats(db, id, input.year);
   await db.insert(supplierEval).values({ supplierId: id, kind: "annual", year: input.year, scores: input.scores, total, stats, note: clean(input.note), evaluatedBy: actor.id, evaluatedAt: now });
   await db.update(supplier).set({ score: total, updatedAt: now }).where(eq(supplier.id, id));
@@ -440,7 +441,9 @@ export async function getSupplier(db: Db, id: string, now = new Date()) {
     .where(eq(purchaseOrder.supplierId, id))
     .orderBy(desc(purchaseOrder.createdAt))
     .limit(20);
-  return { s: { ...s, bankAccountEnc: null }, hasBank: !!s.bankAccountEnc, evals, names, stats, suggested: suggestScores(stats), orders, year, missing: missingDocs(s.kinds, s.docs) };
+  const { evalItems } = await loadMoneyBasis(db);
+  const registerMin = (await loadPolicy(db, seoulDate(now)))["supplier.register_min"];
+  return { s: { ...s, bankAccountEnc: null }, hasBank: !!s.bankAccountEnc, evals, names, stats, suggested: suggestScores(stats, evalItems), evalItems, registerMin, orders, year, missing: missingDocs(s.kinds, s.docs) };
 }
 
 /** 내 할 일: 대표 등록 승인·정기 평가 확정, 공장장 긴급 사용 뒤 등록 평가, 12월 정기 평가 */
@@ -466,5 +469,3 @@ export async function supplierTodos(db: Db, actor: Actor, today: string) {
   }
   return out;
 }
-
-export const EVAL_LABELS = Object.fromEntries(EVAL_ITEMS.map((i) => [i.key, i.label])) as Record<string, string>;

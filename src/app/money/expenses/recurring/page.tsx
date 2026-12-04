@@ -22,7 +22,9 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
   const db = await getDb();
   const today = seoulDate();
   const ym = today.slice(0, 7);
-  const on = (await loadPolicy(db, today))["simple.recurring_expense"] === 1;
+  const pol = await loadPolicy(db, today);
+  const on = pol["simple.recurring_expense"] === 1;
+  const diffPct = pol["money.recur_diff_pct"];
   const items = await listRecurring(db);
   const owner = user.roles.includes("owner");
   const drafter = can(user, "expense.draft");
@@ -31,7 +33,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
     <>
       <PageTitle
         help="money.recurring"
-        sub="임차료·전기·통신·보험료처럼 매달 같은 곳에 나가는 돈입니다. 대표가 한 번 등록하면(등록이 곧 승인) 매달 한 번 눌러 지출 결의서를 올리고, 금액이 지난번과 20% 안이면 대표 결재를 다시 받지 않습니다."
+        sub="임차료·전기·통신·보험료처럼 매달 같은 곳에 나가는 돈입니다. 대표가 한 번 등록하면(등록이 곧 승인) 매달 한 번 눌러 지출 결의서를 올리고, 금액이 지난번과 정해 둔 비율(설정 › 정책값) 안이면 대표 결재를 다시 받지 않습니다."
       >
         정기 결의
       </PageTitle>
@@ -44,7 +46,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
             <ul className="divide-y divide-[var(--line)] text-sm">
               {items.map((x) => {
                 const done = x.lastYm === ym;
-                const cover = coveredByRegistration(x, x.lastWon ?? x.supplyWon + x.vatWon, today);
+                const cover = coveredByRegistration(x, x.lastWon ?? x.supplyWon + x.vatWon, today, diffPct);
                 return (
                   <li key={x.id} className="space-y-2 py-3">
                     <div className="flex flex-wrap items-center gap-2">

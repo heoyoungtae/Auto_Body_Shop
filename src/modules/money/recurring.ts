@@ -41,8 +41,8 @@ export type Recurring = {
 };
 
 const KEY = "recurring_expenses";
-/** 지난번과 이만큼 넘게 다르면 다시 결재 */
-export const RECUR_DIFF = 0.2;
+/** 지난번과 이만큼 넘게 다르면 다시 결재(정책값 money.recur_diff_pct 의 처음 값) */
+export const RECUR_DIFF_PCT = 20;
 const YEAR_DAYS = 365;
 
 export async function listRecurring(db: Db): Promise<Recurring[]> {
@@ -118,11 +118,11 @@ export async function removeRecurring(db: Db, actor: Actor, id: string, now = ne
   await writeAudit(db, { actorId: actor.id, action: "expense.recurring_remove", entityType: "app_config", entityId: id, before: { purpose: x.purpose, payeeName: x.payeeName } });
 }
 
-/** 이번 달 금액이 등록 승인으로 갈음되는가(지난번·등록 금액과 20% 안, 등록 승인 1년 안) */
-export function coveredByRegistration(x: Recurring, amount: number, today: string) {
+/** 이번 달 금액이 등록 승인으로 갈음되는가(지난번·등록 금액과 정책값 % 안, 등록 승인 1년 안) */
+export function coveredByRegistration(x: Recurring, amount: number, today: string, diffPct = RECUR_DIFF_PCT) {
   if (addDays(x.approvedOn, YEAR_DAYS) < today) return { ok: false, why: "등록 승인이 1년 지나 다시 결재를 받습니다(연 1회 확인)" };
   const base = x.lastWon ?? x.supplyWon + x.vatWon;
-  if (base > 0 && Math.abs(amount - base) > base * RECUR_DIFF) return { ok: false, why: `지난번(${base.toLocaleString("ko-KR")}원)과 20% 넘게 달라 다시 결재를 받습니다` };
+  if (base > 0 && Math.abs(amount - base) > (base * diffPct) / 100) return { ok: false, why: `지난번(${base.toLocaleString("ko-KR")}원)과 ${diffPct}% 넘게 달라 다시 결재를 받습니다` };
   return { ok: true, why: "" };
 }
 
@@ -160,7 +160,7 @@ export async function draftRecurring(db: Db, actor: Actor, id: string, input: { 
     },
     now,
   );
-  const cover = coveredByRegistration(x, supply + vat, today);
+  const cover = coveredByRegistration(x, supply + vat, today, (await loadPolicy(db, today))["money.recur_diff_pct"]);
   let auto = 0;
   if (cover.ok) {
     // 결재선에 등록 승인한 사람(대표)의 단계가 오면 등록 승인으로 갈음한다. 다른 사람 단계(검토 등)는 그대로

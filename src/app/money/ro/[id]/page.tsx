@@ -5,7 +5,6 @@ import { can } from "@/modules/auth/permissions";
 import { receiptView } from "@/modules/money/receipts";
 import { receiptPrefill } from "@/modules/bank/service";
 import {
-  AR_DUN_DAYS,
   daysBetween,
   PAY_IN_METHODS,
   RECEIPT_KINDS,
@@ -61,7 +60,9 @@ export default async function RoMoneyPage({
   const may = can(user, "money.receive");
   // 통장 입금에서 왔으면(?tx=) 금액·날짜·입금자를 그 입금에서 채운다
   const txPre = q.tx ? await receiptPrefill(await getDb(), user, q.tx) : null;
-  const cashMust = (await loadPolicy(await getDb()))["tax.cash_receipt_must"];
+  const pol = await loadPolicy(await getDb());
+  const cashMust = pol["tax.cash_receipt_must"];
+  const dunDays = pol["money.ar_dun_days"];
   const method = (
     txPre
       ? "transfer"
@@ -116,7 +117,7 @@ export default async function RoMoneyPage({
             </dd>
             {days != null && v.remain > 0 && (
               <dd>
-                <Badge tone={days >= AR_DUN_DAYS ? "danger" : "neutral"}>
+                <Badge tone={days >= dunDays ? "danger" : "neutral"}>
                   출고 {days}일
                 </Badge>
               </dd>

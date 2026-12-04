@@ -10,8 +10,9 @@ import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import { can } from "@/modules/auth/permissions";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
 import { getOrder, pastLines } from "@/modules/purchase/order";
-import { buyUnitOf, lateForRepair, packLabel, suggestBuyQty, PO_KINDS, PO_STATUS, PO_TONE, RECEIPT_CHECKS, SENT_VIA, SUPPLIER_STATUS, type PoKind, type PoStatus, type SupplierStatus } from "@/modules/purchase/rules";
+import { buyUnitOf, lateForRepair, packLabel, suggestBuyQty, PO_KINDS, PO_STATUS, PO_TONE, receiptNeed, SENT_VIA, SUPPLIER_STATUS, type PoKind, type PoStatus, type SupplierStatus } from "@/modules/purchase/rules";
 import { orderableStock } from "@/modules/purchase/stock";
+import { loadMoneyBasis } from "@/modules/purchase/money-basis-store";
 import { priceBook } from "@/modules/purchase/price";
 import { supplierBank, supplierOptions } from "@/modules/purchase/supplier";
 import { PART_CODES } from "@/modules/repair/estimate-rules";
@@ -55,6 +56,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const lineName = new Map(lines.map((l) => [l.id, l.name]));
   // 동시 수정 확인 표(작성 중일 때 머리·품목 줄)
   const [freshHead, freshLines] = draft ? await Promise.all([freshFor(db, "po.header", id), freshForMany(db, "po.line", lines.map((l) => l.id))]) : [undefined, {} as Record<string, string>];
+  const receiptList = (await loadMoneyBasis(db)).receipt;
   const anyPaint = lines.some((l) => l.stockItemId && items.get(l.stockItemId)?.expiryTracked);
   const left = lines.filter((l) => l.qty > l.receivedQty);
   const late = lateForRepair(o.replyDueOn, roDue);
@@ -353,7 +355,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                     </fieldset>
                   );
                 })}
-                <CheckGroup help="po.checks" name="checks" options={Object.entries(RECEIPT_CHECKS).filter(([, c]) => !("paint" in c) || anyPaint).map(([value, c]) => ({ value, label: c.label }))} />
+                <CheckGroup help="po.checks" name="checks" options={receiptNeed(receiptList, !!anyPaint).map((c) => ({ value: c.key, label: c.label }))} />
                 <TextAreaField help="po.badNote" name="badNote" rows={2} />
                 <RadioRow help="po.needNc" name="needNc" defaultValue="0" options={[
                   { value: "0", label: "발행 안 함" },

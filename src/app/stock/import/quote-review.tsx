@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import type { QuoteLine } from "@/db/schema";
 import type { FieldHelpKey } from "@/modules/help/fields";
-import { changePct, PRICE_RISE_ALERT_PCT } from "@/modules/purchase/quote-rules";
+import { changePct, PRICE_RISE_ALERT_PCT as RISE_DEFAULT } from "@/modules/purchase/quote-rules";
 import { PACK_UNITS, STOCK_KINDS, STOCK_UNITS, TRACK_MODES, type TrackMode } from "@/modules/purchase/rules";
 import { HelpButton } from "../../_help-drawer";
 import { SubmitButton } from "../../_submit";
@@ -24,7 +24,7 @@ const MATCH: Record<QuoteLine["match"], { label: string; cls: string }> = {
 };
 type Filter = "all" | "todo" | "update" | "new" | "skip";
 
-export function QuoteReview({ lines, items, nowPrice, readTotalWon, vatLabel, disabled, noSupplier = false }: { lines: QuoteLine[]; items: Item[]; nowPrice: Record<string, number | null>; readTotalWon: number | null; vatLabel: string; disabled: boolean; noSupplier?: boolean }) {
+export function QuoteReview({ lines, items, nowPrice, readTotalWon, vatLabel, disabled, noSupplier = false, risePct = RISE_DEFAULT }: { lines: QuoteLine[]; items: Item[]; nowPrice: Record<string, number | null>; readTotalWon: number | null; vatLabel: string; disabled: boolean; noSupplier?: boolean; risePct?: number }) {
   const [rows, setRows] = useState<Row[]>(() =>
     lines.map((l, idx) => ({
       idx,
@@ -65,7 +65,7 @@ export function QuoteReview({ lines, items, nowPrice, readTotalWon, vatLabel, di
   const rises = rows.filter((r) => {
     if (r.action !== "update" || !r.itemId) return false;
     const p = changePct(nowPrice[r.itemId] ?? null, Number(digits(r.unitWon)) || 0);
-    return p != null && p >= PRICE_RISE_ALERT_PCT;
+    return p != null && p >= risePct;
   }).length;
   const shown = rows.filter((r) =>
     filter === "all" ? true : filter === "todo" ? todo.includes(r) || pickedTwice.has(r.idx) : r.action === filter,
@@ -282,7 +282,7 @@ export function QuoteReview({ lines, items, nowPrice, readTotalWon, vatLabel, di
                         <>
                           {won(cur)}원{" "}
                           {pct != null && pct !== 0 && (
-                            <b className={pct >= PRICE_RISE_ALERT_PCT ? "text-[var(--danger)]" : pct > 0 ? "text-[var(--warn)]" : "text-[var(--ok)]"}>
+                            <b className={pct >= risePct ? "text-[var(--danger)]" : pct > 0 ? "text-[var(--warn)]" : "text-[var(--ok)]"}>
                               {pct > 0 ? "+" : ""}
                               {pct}%
                             </b>
@@ -308,7 +308,7 @@ export function QuoteReview({ lines, items, nowPrice, readTotalWon, vatLabel, di
           </p>
         )}
         {readTotalWon != null && readTotalWon === total && <p className="text-[var(--ok)]">견적서 합계 {won(readTotalWon)}원과 맞습니다.</p>}
-        {rises > 0 && <p className="text-[var(--danger)]">{PRICE_RISE_ALERT_PCT}% 넘게 오른 품목 {rises}개: 등록하면 대표에게 알림이 갑니다.</p>}
+        {rises > 0 && <p className="text-[var(--danger)]">{risePct}% 넘게 오른 품목 {rises}개: 등록하면 대표에게 알림이 갑니다.</p>}
         {todo.length > 0 && <p className="text-[var(--warn)]">확인 필요 {todo.length}줄: 처리를 고르거나(비슷한 품목은 후보를 누름), 우리 품목·새 품명을 채워 주세요.</p>}
       </div>
       {!disabled && (

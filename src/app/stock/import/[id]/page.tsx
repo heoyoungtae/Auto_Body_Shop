@@ -1,5 +1,6 @@
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
+import { loadPolicy } from "@/modules/platform/policy";
 import { getQuote } from "@/modules/purchase/quote-import";
 import { isVatMode, VAT_MODES } from "@/modules/purchase/rules";
 import { supplierOptions } from "@/modules/purchase/supplier";
@@ -79,7 +80,7 @@ export default async function QuoteReviewPage({ params, searchParams }: { params
                 {q.status === "done" && ` · 새 ${q.added} · 갱신 ${q.updated} · 건너뜀 ${q.skipped}`}
               </p>
             )}
-            <QuoteReview lines={q.lines} items={items.map((i) => ({ id: i.id, name: i.name, spec: i.spec, unit: i.unit, kind: i.kind }))} nowPrice={nowPrice} readTotalWon={q.readTotalWon} vatLabel={VAT_MODES[vm]} disabled={!edit} noSupplier={!q.supplierId} />
+            <QuoteReview lines={q.lines} items={items.map((i) => ({ id: i.id, name: i.name, spec: i.spec, unit: i.unit, kind: i.kind }))} nowPrice={nowPrice} readTotalWon={q.readTotalWon} vatLabel={VAT_MODES[vm]} disabled={!edit} noSupplier={!q.supplierId} risePct={(await loadPolicy(db))["stock.price_rise_pct"]} />
             {edit && !q.supplierId && <p className="text-sm text-[var(--danger)]">위에서 견적 업체를 먼저 골라야 등록됩니다.</p>}
           </AssistForm>
           {edit && (

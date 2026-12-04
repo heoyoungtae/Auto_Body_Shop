@@ -15,7 +15,7 @@ import { notifyRole } from "@/modules/platform/notify";
 import { storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { recordPrice } from "./price";
-import { guessKind, matchLines, pasteToGrid, PRICE_RISE_ALERT_PCT, readQuoteGrid, suggestUnit, type RawQuoteLine } from "./quote-rules";
+import { guessKind, matchLines, pasteToGrid, readQuoteGrid, suggestUnit, type RawQuoteLine } from "./quote-rules";
 import { isPackUnit, isStockKind, type SupplierKind, isTrackMode, isVatMode, recommendTrack, splitVat, STOCK_UNITS, type VatMode } from "./rules";
 import { loadPolicy } from "@/modules/platform/policy";
 import { lastVatMode, saveItem } from "./stock";
@@ -243,6 +243,7 @@ export async function commitQuote(db: Db, actor: Actor, id: string, input: Commi
   if (!DATE.test(input.quotedOn)) throw new QuoteError("견적일을 적어 주세요");
   if (input.validUntil && (!DATE.test(input.validUntil) || input.validUntil < input.quotedOn)) throw new QuoteError("유효기간은 견적일 뒤 날짜입니다");
   const vatMode: VatMode = isVatMode(input.vatMode) ? input.vatMode : "excluded";
+  const risePct = (await loadPolicy(db, seoulDate(now)))["stock.price_rise_pct"];
   const rows = input.rows.filter((r) => r.action !== "skip");
   if (!rows.length) throw new QuoteError("등록하거나 갱신할 줄이 없습니다");
   // 줄 검사: 몇 번째 줄이 틀렸는지 알려 준다
@@ -323,7 +324,7 @@ export async function commitQuote(db: Db, actor: Actor, id: string, input: Commi
         if (!it.supplierId || it.supplierId === sup.id) await tx.update(stockItem).set({ unitWon: supply, vatMode, supplierId: sup.id, updatedAt: now }).where(eq(stockItem.id, it.id));
         return res;
       });
-      if (res.pct != null && res.pct >= PRICE_RISE_ALERT_PCT) rises.push(`${it.name} ${res.before!.toLocaleString("ko-KR")}→${supply.toLocaleString("ko-KR")}원(+${res.pct}%)`);
+      if (res.pct != null && res.pct >= risePct) rises.push(`${it.name} ${res.before!.toLocaleString("ko-KR")}→${supply.toLocaleString("ko-KR")}원(+${res.pct}%)`);
       lines[r.idx] = { ...l, itemId: it.id };
       updated++;
     }
@@ -333,7 +334,7 @@ export async function commitQuote(db: Db, actor: Actor, id: string, input: Commi
     .update(priceQuote)
     .set({ status: "done", supplierId: sup.id, quotedOn: input.quotedOn, validUntil: input.validUntil || null, vatMode, lines, added, updated, skipped, doneAt: now })
     .where(and(eq(priceQuote.id, id), eq(priceQuote.status, "draft")));
-  if (rises.length) await notifyRole(db, "owner", `견적 단가 ${PRICE_RISE_ALERT_PCT}% 넘게 오름(${sup.name} ${q.docNo}): ${rises.slice(0, 5).join(", ")}${rises.length > 5 ? ` 외 ${rises.length - 5}개` : ""}`, `quote-rise-${q.id}`, `/stock/import/${q.id}`);
+  if (rises.length) await notifyRole(db, "owner", `견적 단가 ${risePct}% 넘게 오름(${sup.name} ${q.docNo}): ${rises.slice(0, 5).join(", ")}${rises.length > 5 ? ` 외 ${rises.length - 5}개` : ""}`, `quote-rise-${q.id}`, `/stock/import/${q.id}`);
   await writeAudit(db, { actorId: actor.id, action: "stock.quote_commit", entityType: "price_quote", entityId: q.docNo, after: { supplier: sup.name, added, updated, skipped, rises: rises.length } });
   return { added, updated, skipped, rises: rises.length };
 }

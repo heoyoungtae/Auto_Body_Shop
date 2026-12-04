@@ -41,6 +41,7 @@ import {
 import { mapSheet, MapError, type FileKind } from "./sheet-map";
 import { readSheet, SheetError } from "./sheet-read";
 import { parseBankSms, SENDER_BANK, splitSender } from "./sms-parse";
+import { loadMoneyBasis } from "@/modules/purchase/money-basis-store";
 
 export class BankError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -527,6 +528,7 @@ export async function runMatching(db: Db, now = new Date()) {
   if (!open.length) return { linked: 0, classed: 0 };
   const P = await pools(db, now);
   const cardTxs = open.some((t) => t.kind === "card_cancel" || t.kind === "card_buy") ? await db.select().from(bankTx).where(eq(bankTx.kind, "card")) : [];
+  const { bankWords } = await loadMoneyBasis(db);
   let linked = 0;
   let classed = 0;
   for (const t of open) {
@@ -544,7 +546,7 @@ export async function runMatching(db: Db, now = new Date()) {
       continue;
     }
     if (sure.length === 0) {
-      const cls = autoClass(t.kind, t.party, t.memo);
+      const cls = autoClass(t.kind, t.party, t.memo, bankWords);
       if (cls) {
         await db.update(bankTx).set({ cls, matchKind: "class", matchedAuto: true, matchedAt: now }).where(eq(bankTx.id, t.id));
         classed++;

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
+import { loadPolicy } from "@/modules/platform/policy";
 import { can } from "@/modules/auth/permissions";
 import {
-  AR_DUN_DAYS,
   PAY_IN_METHODS,
   RECEIPT_KINDS,
 } from "@/modules/money/rules";
@@ -44,6 +44,7 @@ export default async function MoneyPage({
     );
   const db = await getDb();
   const today = seoulDate();
+  const dunDays = (await loadPolicy(db, today))["money.ar_dun_days"];
   const [todo, car, iar, pays] = await Promise.all([
     unrecordedDeliveries(db),
     customerReceivables(db),
@@ -87,8 +88,8 @@ export default async function MoneyPage({
         <Card title="고객 미수" help={{ kind: "panel", id: "money.ar" }}>
           <a href="#ar" className="block text-2xl font-semibold hover:underline">{won(carSum)}</a>
           <p className="text-xs text-[var(--muted)]">
-            {car.length}건 · {AR_DUN_DAYS}일 넘음{" "}
-            {car.filter((r) => (r.days ?? 0) >= AR_DUN_DAYS).length}건
+            {car.length}건 · {dunDays}일 넘음{" "}
+            {car.filter((r) => (r.days ?? 0) >= dunDays).length}건
           </p>
         </Card>
         <Card title="보험사 미수" help={{ kind: "panel", id: "money.insurer" }}>
@@ -150,7 +151,7 @@ export default async function MoneyPage({
                   받을 {won(r.due)} · 받음 {won(r.paid)}
                 </span>
                 {r.days != null && (
-                  <Badge tone={r.days >= AR_DUN_DAYS ? "danger" : "neutral"}>
+                  <Badge tone={r.days >= dunDays ? "danger" : "neutral"}>
                     출고 {r.days}일
                   </Badge>
                 )}
@@ -186,7 +187,7 @@ export default async function MoneyPage({
                 <span className="text-xs text-[var(--muted)]">
                   {r.roDocNo} {r.plateNo} · {r.claimedOn} 청구
                 </span>
-                <Badge tone={r.days >= AR_DUN_DAYS ? "danger" : "neutral"}>
+                <Badge tone={r.days >= dunDays ? "danger" : "neutral"}>
                   {r.days}일
                 </Badge>
                 {r.dunnedOn && (
