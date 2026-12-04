@@ -44,25 +44,54 @@ function TotalRow({ label, supply, vat, a }: { label: string; supply: number; va
   );
 }
 
+/** 쪽 아래: 가운데 쪽 번호, 오른쪽 전체 쪽 수(대표 2026-12-04) */
+export function PageFoot({ page, pages }: { page: number; pages: number }) {
+  return (
+    <div className="mt-2 grid grid-cols-3 text-[10px] tabular-nums print:mt-auto">
+      <span />
+      <span className="text-center">{page}</span>
+      <span className="text-right">총 {pages}쪽</span>
+    </div>
+  );
+}
+
+type Item = { kind: "row"; r: TradeView["rows"][number]; n: number } | { kind: "sub"; on: string; supply: number; vat: number; a: TradeAmounts };
+
+/** 차 줄(+ 출고일별 소계 줄). 소계는 출고일이 둘 이상일 때만 */
+function tradeItems(rows: TradeView["rows"], daySub: boolean): Item[] {
+  const out: Item[] = [];
+  const days = new Set(rows.map((r) => r.deliveredOn));
+  rows.forEach((r, i) => {
+    out.push({ kind: "row", r, n: i + 1 });
+    const next = rows[i + 1];
+    if (daySub && days.size > 1 && (!next || next.deliveredOn !== r.deliveredOn)) {
+      const same = rows.filter((x) => x.deliveredOn === r.deliveredOn);
+      out.push({ kind: "sub", on: r.deliveredOn, supply: same.reduce((s, x) => s + x.supplyWon, 0), vat: same.reduce((s, x) => s + x.vatWon, 0), a: sumAmounts(same) });
+    }
+  });
+  return out;
+}
+
 /**
- * 테크베이 요구 양식. 청구서도 같은 양식으로 제목·기간·번호만 바꿔 쓴다(대표 2026-12-04).
- * 총 청구금액은 모든 쪽에 같은 전체 금액을 싣는다(대표 2026-12-04 "페이지마다 동일").
+ * 테크베이 요구 양식. 청구서도 같은 양식으로 제목(옆 괄호에 청구 기간)·번호만 바꿔 쓴다(대표 2026-12-04).
+ * 총 청구금액은 모든 쪽에 같은 전체 금액, 합계 줄은 마지막 쪽에만. 쪽 아래 가운데 쪽 번호·오른쪽 전체 쪽 수.
+ * 청구서는 설정에 따라 출고일별 소계 줄을 넣는다.
  */
-export function TradeSheet({ view, docNo, title = "거래명세서", period }: { view: TradeView; /** 번호(TS·BL). 오른쪽 위에 */ docNo?: string; title?: string; /** 청구 기간 글(청구서) */ period?: string }) {
-  const pages = tradePages(view.rows);
+export function TradeSheet({ view, docNo, title = "거래명세서", period, daySub = false }: { view: TradeView; /** 번호(TS·BL). 오른쪽 위에 */ docNo?: string; title?: string; /** 청구 기간 글(청구서 제목 옆 괄호) */ period?: string; daySub?: boolean }) {
+  const pages = tradePages(tradeItems(view.rows, daySub));
   return (
     <>
       {/* 칸이 많아 A4 가로로 뽑는다 */}
       <style>{"@media print { @page { size: A4 landscape; margin: 10mm; } }"}</style>
-      {pages.map((rows, p) => {
-        const start = p * TRADE_ROWS;
-        const supply = rows.reduce((s, r) => s + r.supplyWon, 0);
-        const vat = rows.reduce((s, r) => s + r.vatWon, 0);
+      {pages.map((items, p) => {
         const last = p === pages.length - 1;
         return (
           <div key={p} className={`overflow-x-auto print:overflow-visible ${p ? "print-page mt-8 print:mt-0" : ""}`}>
-            <article data-keep-table className="mx-auto min-w-[270mm] max-w-[277mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
-              <h1 className="mb-1 text-center text-lg font-bold tracking-[0.6em]">{title}</h1>
+            <article data-keep-table className="mx-auto flex min-w-[270mm] max-w-[277mm] flex-col bg-white p-4 text-[11px] leading-snug text-black print:h-[186mm] print:min-w-0 print:max-w-none print:p-0">
+              <h1 className="mb-1 text-center text-lg font-bold">
+                <span className="tracking-[0.6em]">{title}</span>
+                {period && <span className="text-[13px] font-semibold tabular-nums">({period})</span>}
+              </h1>
               <div className="mb-1.5 flex items-end justify-between gap-6">
                 <table className="w-[100mm] border-collapse text-[10px]">
                   <tbody>
@@ -74,12 +103,6 @@ export function TradeSheet({ view, docNo, title = "거래명세서", period }: {
                       <td className={`${head} py-0.5`}>청구일자</td>
                       <td className={`${cell} py-0.5 tabular-nums`}>{view.head.date}</td>
                     </tr>
-                    {period && (
-                      <tr>
-                        <td className={`${head} py-0.5`}>청구 기간</td>
-                        <td className={`${cell} py-0.5 tabular-nums`}>{period}</td>
-                      </tr>
-                    )}
                     <tr>
                       <td className={`${head} py-0.5`}>수신</td>
                       <td className={`${cell} py-0.5`}>{view.head.to}</td>
@@ -87,13 +110,7 @@ export function TradeSheet({ view, docNo, title = "거래명세서", period }: {
                   </tbody>
                 </table>
                 <div className="text-right">
-                  {(docNo || pages.length > 1) && (
-                    <p className="mb-1 text-[10px] tabular-nums">
-                      {docNo ? `No. ${docNo}` : ""}
-                      {docNo && pages.length > 1 ? " · " : ""}
-                      {pages.length > 1 ? `${p + 1} / ${pages.length}쪽` : ""}
-                    </p>
-                  )}
+                  {docNo && <p className="mb-1 text-[10px] tabular-nums">No. {docNo}</p>}
                   <table className="border-collapse">
                     <tbody>
                       <tr>
@@ -152,10 +169,24 @@ export function TradeSheet({ view, docNo, title = "거래명세서", period }: {
                 </thead>
                 <tbody>
                   {Array.from({ length: TRADE_ROWS }, (_, i) => {
-                    const r = rows[i];
+                    const it = items[i];
+                    if (it?.kind === "sub")
+                      return (
+                        <tr key={i} className="h-[7mm] break-inside-avoid">
+                          <td colSpan={4} className={`${head} text-[10px]`}>
+                            {it.on.replaceAll("-", ".")} 소계
+                          </td>
+                          <Money v={num(it.supply)} className="bg-neutral-100" />
+                          <Money v={num(it.vat)} className="bg-neutral-100" />
+                          <Money v={num(it.supply + it.vat)} className="bg-neutral-100" />
+                          <td className={`${cell} bg-neutral-100`} />
+                          <Amounts a={it.a} total />
+                        </tr>
+                      );
+                    const r = it?.r;
                     return (
                       <tr key={i} className="h-[7mm] break-inside-avoid">
-                        <td className={`${cell} whitespace-nowrap px-0.5 text-center`}>{start + i + 1}</td>
+                        <td className={`${cell} whitespace-nowrap px-0.5 text-center`}>{it ? it.n : ""}</td>
                         <td className={`${cell} whitespace-nowrap px-0.5 text-center text-[10px] tabular-nums`}>{r ? r.deliveredOn.replaceAll("-", ".") : ""}</td>
                         <td className={cell}>{r?.carName}</td>
                         <td className={`${cell} whitespace-nowrap text-center`}>{r?.plateNo}</td>
@@ -171,11 +202,11 @@ export function TradeSheet({ view, docNo, title = "거래명세서", period }: {
                       </tr>
                     );
                   })}
-                  <TotalRow label="합계" supply={supply} vat={vat} a={sumAmounts(rows)} />
-                  {last && pages.length > 1 && <TotalRow label={`전체 합계(${view.rows.length}대)`} supply={view.supply} vat={view.vat} a={view.amounts} />}
+                  {last && <TotalRow label={pages.length > 1 ? `합계(${view.rows.length}대)` : "합계"} supply={view.supply} vat={view.vat} a={view.amounts} />}
                 </tbody>
               </table>
-              <p className="mt-1.5 text-[9px] text-neutral-700">항목별 금액은 부가세를 뺀 공급가액이며, 항목별 합계는 공급가액과 같습니다.</p>
+              {last && <p className="mt-1.5 text-[9px] text-neutral-700">항목별 금액은 부가세를 뺀 공급가액이며, 항목별 합계는 공급가액과 같습니다.</p>}
+              <PageFoot page={p + 1} pages={pages.length} />
             </article>
           </div>
         );

@@ -25,8 +25,8 @@ async function loadStored(db: Db): Promise<Stored> {
 
 /** 지금 거래처 청구 기준(저장한 것이 없으면 처음 값) */
 export async function loadLedgerBasis(db: Db): Promise<LedgerBasis> {
-  const { period, form, autoIssue, remindDays } = await loadStored(db);
-  return { period, form, autoIssue, remindDays };
+  const { period, form, autoIssue, remindDays, daySub } = await loadStored(db);
+  return { period, form, autoIssue, remindDays, daySub };
 }
 
 export async function ledgerBasisHistory(db: Db) {
@@ -79,6 +79,10 @@ export async function saveLedgerBasis(db: Db, actor: Actor, input: Partial<Ledge
   if (next.remindDays !== cur.remindDays) {
     before.remindDays = cur.remindDays;
     what.push(`발행 대기 알림 ${next.remindDays}일`);
+  }
+  if (next.daySub !== cur.daySub) {
+    before.daySub = cur.daySub;
+    what.push(`청구서 일자별 소계 ${next.daySub ? "넣음" : "안 넣음"}`);
   }
   if (!what.length) throw new UserError("바뀐 것이 없습니다");
   await writeHistory(db, actor, next, { what: `기본값: ${what.join(", ")}`, before }, now);

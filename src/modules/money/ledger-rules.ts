@@ -96,14 +96,16 @@ export type LedgerBasis = {
   autoIssue: boolean;
   /** 발행 대기가 이만큼(일) 지나도 발행하지 않으면 대표에게 알림 */
   remindDays: number;
+  /** 청구서 인쇄에 출고일별 소계 줄을 넣을지(대표 2026-12-04 "일자별 소계를 넣을지는 선택") */
+  daySub: boolean;
 };
-export const DEFAULT_LEDGER_BASIS: LedgerBasis = { period: "month_end", form: "app", autoIssue: false, remindDays: 3 };
+export const DEFAULT_LEDGER_BASIS: LedgerBasis = { period: "month_end", form: "app", autoIssue: false, remindDays: 3, daySub: false };
 
 export function normLedgerBasis(d: Record<string, unknown>): LedgerBasis {
   const period = parseBillPeriod(String(d.period ?? "")) ? String(d.period) : DEFAULT_LEDGER_BASIS.period;
   const form = isTradeForm(String(d.form ?? "")) ? (d.form as TradeForm) : DEFAULT_LEDGER_BASIS.form;
   const rd = Math.round(Number(d.remindDays));
-  return { period, form, autoIssue: d.autoIssue === true, remindDays: Number.isFinite(rd) && rd >= 0 && rd <= 30 ? rd : DEFAULT_LEDGER_BASIS.remindDays };
+  return { period, form, autoIssue: d.autoIssue === true, remindDays: Number.isFinite(rd) && rd >= 0 && rd <= 30 ? rd : DEFAULT_LEDGER_BASIS.remindDays, daySub: d.daySub === true };
 }
 
 /** 업체 하나에 실제로 쓰는 청구 기간·양식(업체 값 > 기본값) */
