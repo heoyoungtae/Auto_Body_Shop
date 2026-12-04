@@ -16,7 +16,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { LEAVE_FORM, pendingOrders, type LeaveData } from "./attendance";
 import type { ContractTerms } from "./contract-rules";
-import { LEAVE_KINDS } from "./leave-rules";
+import { LEAVE_KINDS, weekStart } from "./leave-rules";
 import { durText, hm, hmText, ipAllowed, lateEarly, normalizeIp, recognizedMinutes, seoulHM, unapprovedMinutes, v6Prefix64, validIpRule, type Span } from "./punch-rules";
 
 export class PunchError extends UserError {}
@@ -297,7 +297,28 @@ export async function punchOut(db: Db, actor: Actor, ip: string | null, now = ne
     if (!actor.roles.includes("owner"))
       await notifyRole(db, role, `승인 없이 늦게 남음: ${u?.name ?? ""} ${row.day} ${durText(st.unapproved)} (퇴근 ${st.outText})`, `overstay-${row.id}`, `/attendance?d=${row.day}`);
   }
+  await weeklyHoursCheck(db, actor, row.day);
   return st;
+}
+
+/** 휴게를 뺀 근무 분: 8시간 이상이면 1시간, 4시간 이상이면 30분을 뺀다(근로기준법 제54조 최소 휴게) */
+export const workedMinutes = (span: Span) => {
+  const m = Math.max(0, span.to - span.from);
+  return m - (m >= 480 ? 60 : m >= 240 ? 30 : 0);
+};
+
+/** 한 주(월~일) 근무가 정책값 '주간 근로시간 경고'(처음 48시간)를 넘으면 공장장(공장장이면 대표)에게 한 주에 한 번 알린다 */
+export async function weeklyHoursCheck(db: Db, actor: { id: string; roles: readonly Role[] }, day: string) {
+  if (actor.roles.includes("owner")) return null;
+  const ws = weekStart(day);
+  const days = await actualDays(db, ws, day, [actor.id]);
+  const minutes = [...days.values()].reduce((a, d) => a + (d.span ? workedMinutes(d.span) : 0), 0);
+  const warn = (await loadPolicy(db, day))["work.weekly_hours_warn"];
+  if (minutes <= warn * 60) return minutes;
+  const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
+  const role = actor.roles.includes("plant_manager") ? "owner" : "plant_manager";
+  await notifyRole(db, role, `주간 근로시간 경고: ${u?.name ?? ""} ${ws}부터 ${durText(minutes)}(기준 ${warn}시간, 법정 한도 52시간)`, `week-hours-${actor.id}-${ws}`, `/attendance?d=${day}`);
+  return minutes;
 }
 
 // ── 하루 현황(본인 카드·팀 현황·내 할 일 공통) ─────────────────

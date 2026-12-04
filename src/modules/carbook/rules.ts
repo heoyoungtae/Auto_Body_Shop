@@ -5,6 +5,7 @@ import type { RO_STATUSES } from "@/db/schema";
 export const OTP = { digits: 6, minutes: 3, maxTries: 5, lockMinutes: 30, perDay: 10, perIpHour: 30 } as const;
 /** 문자 인증 로그인은 90일, 알림톡 링크로 들어온 로그인(그 수리 건만)은 30일 유지. 링크 자체는 90일 동안 열린다 */
 export const SESSION_DAYS = { full: 90, link: 30 } as const;
+/** 링크 열림 처음 값(지금 값은 정책값 carbook.link_days) */
 export const LINK_DAYS = 90;
 export const COOKIE = "abs_my";
 /** 인증번호를 기다리는 동안 휴대폰 번호를 잠시 담아 두는 쿠키(10분) */
@@ -63,8 +64,17 @@ export function daysLeft(until: string, today: string) {
 }
 
 /** 설정 › 내 차 수첩(대표) */
-export type CarbookConfig = { enabled: boolean; notice: string; hours: string };
-export const DEFAULT_CONFIG: CarbookConfig = { enabled: true, notice: "", hours: "" };
+export type ItemInterval = { km: number | null; months: number | null };
+export type CarbookConfig = { enabled: boolean; notice: string; hours: string; /** 소모품 기본 교체 주기(처음 값 ITEMS). 대표 2026-12-04 "앱 안의 기준을 모두 설정으로" */ items: Record<string, ItemInterval> };
+const posInt = (v: unknown, max: number) => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v.replace(/,/g, "")) : NaN;
+  return Number.isInteger(n) && n > 0 && n <= max ? n : null;
+};
+/** 저장된 주기를 다듬는다(모르는 소모품은 버리고, 빠진 것은 처음 값, 빈 칸 = 주기 없음) */
+export function normItemIntervals(raw: unknown): Record<string, ItemInterval> {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, Partial<Record<"km" | "months", unknown>> | undefined>;
+  return Object.fromEntries(Object.entries(DEFAULT_ITEM_INTERVALS).map(([k, v]) => [k, d[k] ? { km: posInt(d[k]!.km, 500_000), months: posInt(d[k]!.months, 240) } : { ...v }]));
+}
 
 // ── 2단계: 내 기록·알림 ──
 
@@ -108,6 +118,8 @@ export const ITEMS = {
   etc: { label: "기타 정비", km: null, months: null },
 } as const;
 export type Item = keyof typeof ITEMS;
+export const DEFAULT_ITEM_INTERVALS: Record<string, ItemInterval> = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [k, { km: v.km, months: v.months }]));
+export const DEFAULT_CONFIG: CarbookConfig = { enabled: true, notice: "", hours: "", items: DEFAULT_ITEM_INTERVALS };
 
 export const FEES = { insurance: "자동차 보험", tax: "자동차세", inspection: "정기검사", parking: "주차·통행료" } as const;
 export type Fee = keyof typeof FEES;
@@ -159,20 +171,20 @@ export function nextYearly(date: string | null, today: string) {
   return d;
 }
 
-/** 하루 평균 주행거리를 모를 때 쓰는 값(1년 1만 5천 km) */
+/** 하루 평균 주행거리를 모를 때 쓰는 처음 값(1년 1만 5천 km). 지금 값은 정책값 carbook.km_per_day */
 export const DEFAULT_KM_PER_DAY = 40;
 
 /**
  * 주행거리 도우미: 공업사가 확인한 값과 손님 기록을 날짜순으로 이어 하루 평균을 내고, 오늘 값을 짐작한다.
  * 30일보다 짧은 기간이면 기본값(하루 40km)을 쓴다.
  */
-export function mileageGuess(points: { on: string; km: number }[], today: string) {
+export function mileageGuess(points: { on: string; km: number }[], today: string, kmPerDay = DEFAULT_KM_PER_DAY) {
   const p = points.filter((x) => x.km > 0 && x.on <= today).sort((a, b) => (a.on === b.on ? a.km - b.km : a.on < b.on ? -1 : 1));
   if (!p.length) return null;
   const last = p[p.length - 1];
   const first = p[0];
   const span = dayNo(last.on) - dayNo(first.on);
-  const perDay = span >= 30 && last.km > first.km ? (last.km - first.km) / span : DEFAULT_KM_PER_DAY;
+  const perDay = span >= 30 && last.km > first.km ? (last.km - first.km) / span : kmPerDay;
   const today_ = Math.round(last.km + perDay * Math.max(0, dayNo(today) - dayNo(last.on)));
   return { km: today_, last, perDay: Math.round(perDay), measured: span >= 30 && last.km > first.km };
 }

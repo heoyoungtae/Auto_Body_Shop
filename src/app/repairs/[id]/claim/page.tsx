@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { freshFor } from "@/modules/platform/fresh";
 import { claimView } from "@/modules/repair/claims";
-import { AOS_STEPS, CLAIM_DOCS, CLAIM_STATUS_LABEL, COVERAGE_LABEL, DISPUTE_LABEL, DUN_DAYS, NOTE_KIND_LABEL, OTHER_PAYER, SETTLE_LABEL } from "@/modules/repair/claim-rules";
+import { AOS_STEPS, CLAIM_DOCS, CLAIM_STATUS_LABEL, COVERAGE_LABEL, DISPUTE_LABEL, NOTE_KIND_LABEL, OTHER_PAYER, SETTLE_LABEL } from "@/modules/repair/claim-rules";
 import { INSURER_KIND_LABEL, listInsurers, pctText } from "@/modules/repair/insurers";
 import { RO_STATUS_LABEL } from "@/modules/repair/rules";
 import { seoulDate } from "@/modules/platform/time";
@@ -317,7 +317,7 @@ export default async function ClaimPage({ params, searchParams }: { params: Prom
                   <AssistForm id={`claim-dun-${id}-${seq}`} action={claimAction} className="space-y-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] p-3">
                     <Hidden roId={id} intent="dun" seq={seq} />
                     <p className="text-sm font-medium">
-                      청구 후 {DUN_DAYS}일이 지났습니다({due.dunFrom}부터). 보험사·손해사정사에 독촉합니다.
+                      청구 후 {due.dunDays}일이 지났습니다({due.dunFrom}부터). 보험사·손해사정사에 독촉합니다.
                       {c.dunnedAt && ` 마지막 독촉 ${fmtTime(c.dunnedAt)} — ${c.dunNote}`}
                     </p>
                     <TextField help="claim.dunNote" name="dunNote" required />

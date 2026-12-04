@@ -30,7 +30,7 @@ describe("보험 청구 규칙", () => {
     expect(splitClaim({ insuranceWon: 1_000_000, generalWon: 50_000, adjustedWon: 900_000, deductibleWon: 200_000, customerExtraWon: 30_000 })).toEqual({ adjusted: 900_000, insurerDue: 700_000, customerDue: 280_000, unapproved: 100_000, shopLoss: 70_000 });
     expect(splitClaim({ insuranceWon: 300_000, generalWon: 0, adjustedWon: null, deductibleWon: 500_000, customerExtraWon: 0 }).insurerDue).toBe(0);
     // 금요일 입고 → 다음 영업일 월요일, 출고 후 3영업일
-    expect(claimDeadlines({ inDate: "2026-11-13", deliveredDate: "2026-11-13", claimedDate: "2026-11-13" })).toEqual({ requestBy: "2026-11-16", claimBy: "2026-11-18", dunFrom: "2026-12-13" });
+    expect(claimDeadlines({ inDate: "2026-11-13", deliveredDate: "2026-11-13", claimedDate: "2026-11-13" })).toEqual({ requestBy: "2026-11-16", claimBy: "2026-11-18", dunFrom: "2026-12-13", dunDays: 30 });
   });
 });
 

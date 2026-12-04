@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { removeDetachRule, resetDetachRules, ruleText, saveDetachRule, toggleDetachRule } from "@/modules/repair/detach-rules";
+import { removeDetachRule, resetDetachRules, ruleText, saveDetachRule, savePairOnce, toggleDetachRule } from "@/modules/repair/detach-rules";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/estimate-rules";
@@ -42,4 +42,16 @@ export async function detachRuleOpAction(form: FormData) {
     redirect(errorUrl(BACK, userMessage(e)));
   }
   redirect(noticeUrl(BACK, msg));
+}
+
+/** 좌우 램프 한 줄·한 값 켜고 끄기 */
+export async function pairOnceAction(form: FormData) {
+  const user = await requireUser();
+  const on = form.get("on") === "on";
+  try {
+    await savePairOnce(await getDb(), user, on);
+  } catch (e) {
+    redirect(errorUrl(BACK, userMessage(e)));
+  }
+  redirect(noticeUrl(BACK, on ? "좌우 램프 탈부착은 한쪽이든 양쪽이든 한 줄·한 값으로 넣습니다" : "좌우 램프 탈부착을 쪽마다 한 줄씩 넣습니다"));
 }

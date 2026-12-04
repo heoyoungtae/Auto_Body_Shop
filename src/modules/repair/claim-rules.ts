@@ -104,11 +104,15 @@ export const AOS_STEPS = { estimateAt: "선견적 AOS 전송", guaranteeAt: "지
 export type AosStep = keyof typeof AOS_STEPS;
 export const isAosStep = (s: string): s is AosStep => s in AOS_STEPS;
 
-/** 기한: 손해사정 요청 = 입고 후 1영업일, 청구 = 출고 후 3영업일, 독촉 = 청구 후 30일 */
-export function claimDeadlines(p: { inDate: string; deliveredDate?: string | null; claimedDate?: string | null }, cal: ShopCalendar = DEFAULT_CALENDAR) {
+/** 기한(정책값, 처음 값): 손해사정 요청 = 입고 후 1영업일, 청구 = 출고 후 3영업일, 독촉 = 청구 후 30일 */
+export type ClaimDays = { request: number; claim: number; dun: number };
+export const DEFAULT_CLAIM_DAYS: ClaimDays = { request: 1, claim: 3, dun: DUN_DAYS };
+export const claimDaysOf = (p: { "insurance.request_business_days": number; "insurance.claim_business_days": number; "insurance.dunning_days": number }): ClaimDays => ({ request: p["insurance.request_business_days"], claim: p["insurance.claim_business_days"], dun: p["insurance.dunning_days"] });
+export function claimDeadlines(p: { inDate: string; deliveredDate?: string | null; claimedDate?: string | null }, cal: ShopCalendar = DEFAULT_CALENDAR, days: ClaimDays = DEFAULT_CLAIM_DAYS) {
   return {
-    requestBy: addBusinessDays(p.inDate, 1, cal),
-    claimBy: p.deliveredDate ? addBusinessDays(p.deliveredDate, 3, cal) : null,
-    dunFrom: p.claimedDate ? addDays(p.claimedDate, DUN_DAYS) : null,
+    requestBy: addBusinessDays(p.inDate, days.request, cal),
+    claimBy: p.deliveredDate ? addBusinessDays(p.deliveredDate, days.claim, cal) : null,
+    dunFrom: p.claimedDate ? addDays(p.claimedDate, days.dun) : null,
+    dunDays: days.dun,
   };
 }

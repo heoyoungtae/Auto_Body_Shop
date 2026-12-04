@@ -152,22 +152,40 @@ export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", suv: "S
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
-/** 차종 이름 → 차형(흔한 국산·수입 모델). 모르면 null(세단으로 그림) */
-const MODEL_BODY: [RegExp, BodyType][] = [
-  // 픽업을 1톤 화물보다 먼저 본다('픽업트럭'이 '트럭'에 걸리지 않게). 렉스턴 스포츠(칸)는 SUV '렉스턴'보다 먼저
-  [/픽업|렉스턴\s*스포츠|렉스턴\s*칸|코란도\s*스포츠|액티언\s*스포츠|무쏘|타스만|콜로라도|레인저|타코마|프론티어|힐럭스|나바라|트리톤|글래디에이터|사이버트럭|F-?150|실버라도|툰드라|램\s*1500/i, "pickup"],
-  [/포터|봉고|라보|마이티|트럭|화물/i, "truck"],
-  [/스타리아|스타렉스|카니발|쏠라티|그랜드\s*스타렉스|코란도\s*투리스모|로디우스|트라제|오딧세이|시에나|알파드|마스터|스프린터|PV5/i, "van"],
-  [/싼타페|투싼|팰리세이드|코나|베뉴|넥쏘|아이오닉\s*5|아이오닉\s*9|캐스퍼|쏘렌토|스포티지|모하비|셀토스|니로|EV3|EV5|EV6|EV9|쏘울|토레스|렉스턴|코란도|티볼리|액티언|QM6|그랑\s*콜레오스|XM3|아르카나|트레일블레이저|트랙스|이쿼녹스|트래버스|타호|GV60|GV70|GV80|X[1-7]\b|GL[ABCES]|Q[2-8]\b|XC[4-9]0|RAV4|CR-?V|티구안|투아렉|레인지로버|디스커버리|랭글러|체로키|모델\s*[YX]/i, "suv"],
-  [/i30|i40|벨로스터|프라이드|모닝|레이|스파크|클리오|골프|폴로|미니|프리우스|모델\s*3P|아이오닉(?!\s*[569])|왜건|투어링|에스테이트|슈팅브레이크/i, "hatch"],
-];
-export function bodyGuess(model: string | null | undefined): BodyType | null {
+/**
+ * 차종 이름 → 차형 낱말(흔한 국산·수입 모델). 설정 › 견적 기준 › 차형·구분 낱말에서 고친다(대표 2026-12-04 "앱 안의 기준을 모두 설정으로").
+ * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 승합 → SUV → 해치백.
+ * 낱말은 띄어쓰기 없이 적고(이름의 띄어쓰기는 무시), 영문·숫자 두 글자 이하(X5·Q7)는 뒤에 다른 글자가 붙으면 안 걸린다. 모르면 null(세단으로 그림)
+ */
+export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "van", "suv", "hatch"] as const satisfies readonly BodyType[];
+export type BodyWords = Record<(typeof BODY_WORD_ORDER)[number], string[]>;
+const range = (pre: string, from: number, to: number, post = "") => Array.from({ length: to - from + 1 }, (_, i) => `${pre}${from + i}${post}`);
+export const DEFAULT_BODY_WORDS: BodyWords = {
+  // 아이오닉 6은 세단(해치백 '아이오닉'보다 먼저)
+  sedan: ["아이오닉6"],
+  pickup: ["픽업", "렉스턴스포츠", "렉스턴칸", "코란도스포츠", "액티언스포츠", "무쏘", "타스만", "콜로라도", "레인저", "타코마", "프론티어", "힐럭스", "나바라", "트리톤", "글래디에이터", "사이버트럭", "F150", "F-150", "실버라도", "툰드라", "램1500"],
+  truck: ["포터", "봉고", "라보", "마이티", "트럭", "화물"],
+  van: ["스타리아", "스타렉스", "카니발", "쏠라티", "그랜드스타렉스", "코란도투리스모", "로디우스", "트라제", "오딧세이", "시에나", "알파드", "마스터", "스프린터", "PV5"],
+  suv: ["싼타페", "투싼", "팰리세이드", "코나", "베뉴", "넥쏘", "아이오닉5", "아이오닉9", "캐스퍼", "쏘렌토", "스포티지", "모하비", "셀토스", "니로", "EV3", "EV5", "EV6", "EV9", "쏘울", "토레스", "렉스턴", "코란도", "티볼리", "액티언", "QM6", "그랑콜레오스", "XM3", "아르카나", "트레일블레이저", "트랙스", "이쿼녹스", "트래버스", "타호", "GV60", "GV70", "GV80", ...range("X", 1, 7), "GLA", "GLB", "GLC", "GLE", "GLS", ...range("Q", 2, 8), ...range("XC", 4, 9, "0"), "RAV4", "CR-V", "CRV", "티구안", "투아렉", "레인지로버", "디스커버리", "랭글러", "체로키", "모델Y", "모델X"],
+  hatch: ["i30", "i40", "벨로스터", "프라이드", "모닝", "레이", "스파크", "클리오", "골프", "폴로", "미니", "프리우스", "모델3P", "아이오닉", "왜건", "투어링", "에스테이트", "슈팅브레이크"],
+};
+const esc = (c: string) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** 낱말 → 찾는 식(글자 사이 띄어쓰기 무시, 짧은 영문·숫자는 뒤 경계) */
+function wordRe(w: string) {
+  const t = w.replace(/\s+/g, "");
+  const body = [...t].map(esc).join("\\s*");
+  return new RegExp(/^[A-Za-z0-9-]{1,2}$/.test(t) ? `${body}(?![A-Za-z0-9])` : body, "i");
+}
+const reCache = new Map<string, RegExp>();
+const re = (w: string) => reCache.get(w) ?? (reCache.set(w, wordRe(w)), reCache.get(w)!);
+export function bodyGuess(model: string | null | undefined, words: BodyWords = DEFAULT_BODY_WORDS): BodyType | null {
   const m = (model ?? "").trim();
   if (!m) return null;
-  return MODEL_BODY.find(([re]) => re.test(m))?.[1] ?? null;
+  for (const t of BODY_WORD_ORDER) if ((words[t] ?? []).some((w) => w && re(w).test(m))) return t === "sedan" ? null : t;
+  return null;
 }
 /** 차량 기록 → 그릴 차형: 직접 고른 것, 없으면 차종 이름으로 짐작, 그래도 모르면 세단 */
-export const bodyOf = (v: { bodyType?: string | null; model?: string | null } | null | undefined): BodyType => (isBodyType(v?.bodyType) ? v.bodyType : bodyGuess(v?.model)) ?? "sedan";
+export const bodyOf = (v: { bodyType?: string | null; model?: string | null } | null | undefined, words?: BodyWords): BodyType => (isBodyType(v?.bodyType) ? v.bodyType : bodyGuess(v?.model, words)) ?? "sedan";
 /** 그림에 그리는 부착물(차량 수리 사양 키) */
 export const ATTACH_OPTIONS = ["spoiler", "side_step", "roof_rack", "sunroof"];
 /** 그림에 그리지 않는 부착물은 그림 위에 이름표로 알린다 */

@@ -7,6 +7,7 @@ export const BASIS_TABS = [
   { k: "order", href: "/settings/estimate-basis", label: "부위·차례" },
   { k: "detach", href: "/settings/estimate-rules", label: "같이 넣는 작업" },
   { k: "calc", href: "/settings/estimate-basis?tab=calc", label: "계산 비율" },
+  { k: "words", href: "/settings/estimate-basis?tab=words", label: "구분·차형 낱말" },
   { k: "labor", href: "/settings/labor", label: "공임 기준표" },
   { k: "partner", href: "/settings/labor/partner", label: "업체 단가표" },
   { k: "subparts", href: "/settings/body-parts", label: "세부 부위" },

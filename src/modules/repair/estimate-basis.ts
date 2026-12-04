@@ -2,7 +2,7 @@
 // 부위 차례: 진단 번호(1번, 2번…)와 견적 줄이 이 차례로 놓인다(대표 2026-12-04 "견적항목 번호 붙일 때 우선 순위도 설정").
 // 같은 번호 안 차례: 한 번호 안의 견적 줄을 놓는 차례(처음 값은 예전 앱 차례 탈부착 → 판금 → 도장 → 부분도색 → 부품 → 기타).
 // 화면과 서버가 같이 쓰므로 DB를 부르지 않는다. 저장·불러오기는 estimate-basis-store.ts.
-import { BODY_PARTS, isPart } from "./body-map";
+import { BODY_PARTS, BODY_WORD_ORDER, DEFAULT_BODY_WORDS, isPart, type BodyWords } from "./body-map";
 
 /** 처음 부위 차례: 앞에서 뒤로, 같은 자리면 운전석 먼저(앞 → 앞쪽 옆 → 가운데 → 뒤쪽 옆 → 뒤) */
 export const DEFAULT_PART_ORDER: string[] = [
@@ -118,12 +118,41 @@ export const CALC_WORDS = {
 } as const;
 export const WORDS_MAX = 30;
 
-export type EstimateBasis = { partOrder: string[]; catOrder: CatStep[]; calc: EstimateCalc };
+/**
+ * 손으로 적은 견적 줄(공임 코드 없음)의 이름으로 항목 구분을 정하는 낱말(대표 2026-12-04 "앱 안의 기준을 모두 설정으로").
+ * 이 차례대로 보고 처음 걸린 구분을 쓴다. 공임 코드로 정하는 것(OVH-·RI-·SHT- 등)은 코드와 묶여 있어 그대로 둔다.
+ */
+export const CAT_WORD_ORDER = ["restore", "bumper", "spot", "detach", "sheet", "paint", "etc"] as const;
+export type CatWordKey = (typeof CAT_WORD_ORDER)[number];
+export type CatWords = Record<CatWordKey, string[]>;
+export const DEFAULT_CAT_WORDS: CatWords = {
+  restore: ["복원"],
+  bumper: ["오버홀"],
+  spot: ["부분도장", "부분도색", "터치업", "붓펜"],
+  detach: ["탈부착", "재조립", "탈착", "떼었다"],
+  sheet: ["판금"],
+  paint: ["도장", "도색"],
+  etc: ["외주", "보정", "탁송", "세차"],
+};
+
+export type EstimateBasis = { partOrder: string[]; catOrder: CatStep[]; calc: EstimateCalc; catWords: CatWords; bodyWords: BodyWords };
 export const DEFAULT_BASIS: EstimateBasis = {
   partOrder: DEFAULT_PART_ORDER,
   catOrder: DEFAULT_CAT_ORDER,
   calc: DEFAULT_CALC,
+  catWords: DEFAULT_CAT_WORDS,
+  bodyWords: DEFAULT_BODY_WORDS,
 };
+
+/** 낱말 묶음(차례가 정해진 키마다 낱말 목록). 저장된 것이 없는 키는 처음 값 */
+function normWordSets<K extends string>(raw: unknown, keys: readonly K[], def: Record<K, string[]>, max = 80): Record<K, string[]> {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(keys.map((k) => [k, Array.isArray(d[k]) || typeof d[k] === "string" ? normLongWords(d[k]).slice(0, max) : [...def[k]]])) as Record<K, string[]>;
+}
+export const normCatWords = (raw: unknown) => normWordSets(raw, CAT_WORD_ORDER, DEFAULT_CAT_WORDS);
+export const normBodyWords = (raw: unknown): BodyWords => normWordSets(raw, BODY_WORD_ORDER, DEFAULT_BODY_WORDS);
+/** 줄 이름(띄어쓰기 뺀 것)에 그 구분의 낱말이 들었는가 */
+export const nameHas = (name: string, words: readonly string[]) => words.some((w) => w && name.includes(w));
 
 /** 낱말 목록: 쉼표·줄바꿈으로 나눈 글도 받는다. 띄어쓰기는 빼고(세부 부위도 띄어쓰기 없이 견줌), 겹친 것·빈 것은 뺀다 */
 export function normWords(raw: unknown): string[] {
@@ -136,6 +165,17 @@ export function normWords(raw: unknown): string[] {
   }
   return out.slice(0, WORDS_MAX);
 }
+/** 차형 낱말처럼 긴 목록(80개까지) */
+const normLongWords = (raw: unknown) => {
+  const list = typeof raw === "string" ? raw.split(/[,，\n]/) : Array.isArray(raw) ? raw : [];
+  const out: string[] = [];
+  for (const x of list) {
+    if (typeof x !== "string") continue;
+    const w = x.replace(/\s+/g, "").slice(0, 20);
+    if (w && !out.includes(w)) out.push(w);
+  }
+  return out;
+};
 
 const pct = (v: unknown, d: number) => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
@@ -186,6 +226,8 @@ export const normBasis = (raw: unknown): EstimateBasis => {
     partOrder: normPartOrder(d.partOrder),
     catOrder: normCatOrder(d.catOrder),
     calc: normCalc(d.calc),
+    catWords: normCatWords(d.catWords),
+    bodyWords: normBodyWords(d.bodyWords),
   };
 };
 

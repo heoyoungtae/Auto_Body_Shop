@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { COMMON_TRIMS, generationFor, generationsOf, genLabel, VEHICLE_OPTIONS, yearMismatch } from "@/modules/customer/generations";
 import { decodeVin, MAKER_NAMES, MAKERS, makerOf } from "@/modules/customer/vehicles";
-import { BODY_TYPES, bodyGuess } from "@/modules/repair/body-map";
+import { BODY_TYPES, bodyGuess, type BodyWords } from "@/modules/repair/body-map";
 import { CheckGroup, SelectField, TextField } from "../_input";
 
 export type VehicleValues = {
@@ -21,7 +21,7 @@ export type VehicleValues = {
   options?: string[] | null;
   bodyType?: string | null;
 };
-export type VehicleHints = { colors: Record<string, string[]>; trims: Record<string, string[]> };
+export type VehicleHints = { colors: Record<string, string[]>; trims: Record<string, string[]>; /** 차형 낱말(설정 › 견적 기준) */ bodyWords?: BodyWords };
 
 function setField(form: HTMLFormElement, name: string, value: string) {
   const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
@@ -141,7 +141,7 @@ export function VehicleFields({ v, from, hints = { colors: {}, trims: {} } }: { 
           name="bodyType"
           defaultValue={v?.bodyType ?? ""}
           from={tag(v?.bodyType)}
-          placeholder={`차종 이름으로 짐작(${BODY_TYPES[bodyGuess(model) ?? "sedan"]}${bodyGuess(model) ? "" : " — 모름"})`}
+          placeholder={`차종 이름으로 짐작(${BODY_TYPES[bodyGuess(model, hints.bodyWords) ?? "sedan"]}${bodyGuess(model, hints.bodyWords) ? "" : " — 모름"})`}
           options={Object.entries(BODY_TYPES).map(([value, label]) => ({ value, label }))}
         />
       </div>

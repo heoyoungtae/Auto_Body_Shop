@@ -16,6 +16,7 @@ import { UserError } from "@/modules/platform/errors";
 import { apiReason, normalizeKey } from "@/modules/platform/holidays";
 import { notifyRole } from "@/modules/platform/notify";
 import { seoulDate } from "@/modules/platform/time";
+import { loadPolicy } from "@/modules/platform/policy";
 
 export type { SupplierNts };
 export const NTS_STATUS_API = "https://api.odcloud.kr/api/nts-businessman/v1/status";
@@ -24,6 +25,7 @@ export { NTS_GUIDE };
 /** 거래 중으로 보는 업체(매달 다시 확인·할 일 대상) */
 export const NTS_ACTIVE = ["registered", "proposed", "candidate"] as const;
 /** 다시 확인하지 않고 그대로 쓰는 기간(지급 결의 화면을 열 때) */
+/** 처음 값(지금 값은 정책값 supplier.nts_fresh_days) */
 export const NTS_FRESH_DAYS = 7;
 
 type Actor = { id: string; roles: Role[] };
@@ -187,12 +189,12 @@ export async function supplierNtsDaily(db: Db, now = new Date(), f?: typeof fetc
   return `협력업체 ${r.ok ? r.message : `국세청 확인 못 함: ${r.message}`}`;
 }
 
-/** 지급 결의 화면을 열 때: 결과가 7일보다 오래됐으면 다시 묻는다(오늘 이미 못 받았으면 묻지 않음). 실패해도 조용히 */
+/** 지급 결의 화면을 열 때: 결과가 정책값(처음 7일)보다 오래됐으면 다시 묻는다(오늘 이미 못 받았으면 묻지 않음). 실패해도 조용히 */
 export async function freshenSupplierNts(db: Db, id: string, now = new Date(), f?: typeof fetch): Promise<SupplierNts | null> {
   const [r] = await db.select({ nts: supplier.nts, bizNo: supplier.bizNo }).from(supplier).where(eq(supplier.id, id));
   if (!r) return null;
   const n = r.nts;
-  const old = !n?.at || now.getTime() - new Date(n.at).getTime() > NTS_FRESH_DAYS * 86_400_000;
+  const old = !n?.at || now.getTime() - new Date(n.at).getTime() > (await loadPolicy(db, seoulDate(now)))["supplier.nts_fresh_days"] * 86_400_000;
   const triedToday = !!n?.tryAt && seoulDate(new Date(n.tryAt)) === seoulDate(now);
   if (old && !triedToday && (r.bizNo ?? "").replace(/\D/g, "").length === 10) {
     await checkSuppliersNts(db, { ids: [id], now, f, timeoutMs: 6_000 }).catch(() => null);

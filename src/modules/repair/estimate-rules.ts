@@ -97,7 +97,7 @@ const pctOf = (won: number, pct: number) => Math.round((won * pct) / 100 / 10) *
  * 부분도색은 판 단가의 50%(업체 단가표는 SPOT-부위), 안쪽(내판)은 판 도장의 50%, 작은 부품은 그 부품 공임(대표 2026-12-01).
  * 비율과 작은 부품 낱말은 설정 › 견적 기준 › 계산 비율(calc)에서 고친다.
  */
-export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC): LineDraft[] {
+export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, pairOnce = true): LineDraft[] {
   const smallPartOf = (sub: string | null | undefined) => smallOf(sub, calc);
   const out: LineDraft[] = [];
   const base = { payer: kind, partCode: null, qty: 1, unitWon: 0, laborMinutes: 0, laborWon: 0 };
@@ -200,6 +200,7 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
   // 그 부품이 진단에 번호로 있으면 그 번호에, 없으면 도장하는 번호에 '돕는 작업'으로 붙인다(번호 어긋남 알림 안 남). 필요 없으면 견적에서 지우면 된다
   const byId = new Map(damages.map((d) => [d.id, d]));
   const detached = new Set<string>();
+  const pairLines = new Map<string, LineDraft>();
   for (const l of out) {
     const d = l.damageId ? byId.get(l.damageId) : undefined;
     if (d && !smallPartOf(d.subPart) && l.laborCode && /^(RI|RR)-/.test(l.laborCode) && !SMALL_DETACH.test(l.laborCode)) detached.add(d.part);
@@ -207,6 +208,14 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
   for (const d of damages) {
     for (const target of alsoDetach(d, rules, calc)) {
       if (detached.has(target)) continue;
+      // 좌우 램프는 한쪽이든 양쪽이든 한 줄·한 값(대표 2026-12-04 "양쪽 둘다 떼고 한쪽이든 양쪽이든 3만원", 설정에서 끌 수 있음)
+      const pk = /^[lr]_(headlamp|taillamp)$/.exec(target)?.[1];
+      const twin = pk && pairOnce ? pairLines.get(pk) : undefined;
+      if (twin) {
+        twin.name = `${partName(target, null).replace(/^(운전석|조수석|왼쪽|오른쪽)\s*/, "")}(양쪽) 탈부착·재조립`;
+        detached.add(target);
+        continue;
+      }
       const host = damages.find((x) => x.part === target && !smallPartOf(x.subPart)) ?? d;
       const g = partGroup(target);
       const code = g === "lamp" ? (target.endsWith("headlamp") ? "RI-headlamp" : "RI-taillamp") : t[`RI-${g}`] != null ? `RI-${g}` : `RR-${g}`;
@@ -215,6 +224,7 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
       if (!line) continue;
       out.push(line);
       detached.add(target);
+      if (pk) pairLines.set(pk, line);
     }
   }
   return out;

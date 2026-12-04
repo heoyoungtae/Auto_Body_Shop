@@ -8,6 +8,7 @@ import { getNc, quickCloseBlock } from "@/modules/quality/nc";
 import { NC_SOURCES, NC_STATUS, NC_TONE, ROOT_CAUSES, type NcStatus } from "@/modules/quality/rules";
 import { seoulDate } from "@/modules/platform/time";
 import { addDays } from "@/modules/platform/time";
+import { loadPolicy } from "@/modules/platform/policy";
 import { AssistForm } from "../../_assist";
 import { DateField, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
@@ -46,6 +47,7 @@ export default async function NcPage({ params, searchParams }: { params: Promise
   const isAssignee = n.assigneeId === user.id;
   const closed = n.status === "closed";
   const today = seoulDate();
+  const pol = await loadPolicy(await getDb());
   const users = handler ? await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true)).orderBy(appUser.name) : [];
   const href = refHref(n.refType, n.refId);
   const effectOk = n.status === "done" && n.effectOn && n.recurred === false;
@@ -119,7 +121,7 @@ export default async function NcPage({ params, searchParams }: { params: Promise
               <TextAreaField help="nc.corrective" name="corrective" required rows={3} defaultValue={n.corrective ?? ""} />
               <div className="grid gap-3 sm:grid-cols-2">
                 <SelectField help="nc.assignee" name="assigneeId" required defaultValue={n.assigneeId ?? ""} placeholder="고르세요" options={users.map((u) => ({ value: u.id, label: u.name }))} />
-                <DateField help="nc.dueOn" name="dueOn" required min={today} defaultValue={n.dueOn ?? addDays(today, 7)} from={n.dueOn && n.status === "open" ? "출처 기준 기한" : undefined} quick={["week", "nextMonth"]} />
+                <DateField help="nc.dueOn" name="dueOn" required min={today} defaultValue={n.dueOn ?? addDays(today, pol["nc.correction_days"])} from={n.dueOn && n.status === "open" ? "출처 기준 기한" : undefined} quick={["week", "nextMonth"]} />
                 <RadioRow help="nc.stdRevision" name="stdRevision" required defaultValue={n.stdRevision ? "1" : "0"} options={[
                   { value: "0", label: "아니오" },
                   { value: "1", label: "예" },
@@ -193,6 +195,7 @@ export default async function NcPage({ params, searchParams }: { params: Promise
             <AssistForm id={`nc-verify-${id}`} action={ncAction} className="space-y-3">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="intent" value="verify" />
+              {n.actionAt && <p className="text-xs text-[var(--muted)]">효과 확인 때: 조치 {pol["nc.effect_check_days"]}일 뒤인 {addDays(seoulDate(n.actionAt), pol["nc.effect_check_days"])}쯤(정책값). 그날이 되면 품질 담당에게 알립니다.</p>}
               <DateField help="nc.effectOn" name="effectOn" required defaultValue={today} quick={["today"]} />
               <RadioRow help="nc.recurred" name="recurred" required options={[
                 { value: "0", label: "재발 없음", tone: "ok" },

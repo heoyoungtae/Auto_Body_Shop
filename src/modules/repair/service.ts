@@ -6,6 +6,7 @@ import { renumberDamages } from "./estimate-basis-store";
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
+import { loadBasis } from "./estimate-basis-store";
 import { appUser, consultation, customer, repairOrder, repairStatement, roDamage, roPhoto, vehicle } from "@/db/schema";
 import type { Role } from "@/modules/auth/roles";
 import { notifyRole } from "@/modules/platform/notify";
@@ -247,8 +248,7 @@ export async function removePhoto(db: Db, actorId: string, photoId: string) {
   await writeAudit(db, { actorId, action: "repair.photo_remove", entityType: "repair_order", entityId: r.docNo, after: { slot: p.slot } });
 }
 
-/** 손상 부위(진단 줄)에 근접 사진 붙이기. 진단부터 출고 전까지, 줄마다 6장까지 */
-export const DAMAGE_PHOTO_MAX = 6;
+/** 손상 부위(진단 줄)에 근접 사진 붙이기. 진단부터 출고 전까지, 줄마다 정책값(처음 6장)까지 */
 const DAMAGE_PHOTO_STATUSES = ["checked", "estimating", "working", "inspecting"];
 export async function addDamagePhoto(db: Db, actor: { id: string; roles: Role[] }, roId: string, damageId: string, bytes: Uint8Array, meta: { width?: number; height?: number } = {}) {
   if (!actor.roles.some((x) => DIAG_ROLES.includes(x) || x === "advisor")) throw new RepairError("손상 부위 사진은 기술자·공장장·상담원·대표가 붙입니다");
@@ -257,7 +257,8 @@ export async function addDamagePhoto(db: Db, actor: { id: string; roles: Role[] 
   const [d] = await db.select().from(roDamage).where(and(eq(roDamage.id, damageId), eq(roDamage.repairOrderId, roId)));
   if (!d) throw new RepairError("없는 진단 줄입니다");
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(roPhoto).where(eq(roPhoto.damageId, damageId));
-  if (n >= DAMAGE_PHOTO_MAX) throw new RepairError(`손상 부위 사진은 ${DAMAGE_PHOTO_MAX}장까지입니다. 필요 없는 사진을 지우고 올리세요`);
+  const photoMax = (await loadPolicy(db))["diagnosis.damage_photo_max"];
+  if (n >= photoMax) throw new RepairError(`손상 부위 사진은 ${photoMax}장까지입니다. 필요 없는 사진을 지우고 올리세요`);
   if (!bytes.length) throw new RepairError("사진이 비어 있습니다");
   if (bytes.length > MAX_IMAGE_BYTES) throw new RepairError("사진이 너무 큽니다(6MB까지). 화면에서 다시 올리면 줄여서 보냅니다");
   const type = sniffImage(bytes);
@@ -417,7 +418,7 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
     const s = suggestMethod({ kind: k, paintLayer: "none", crease: false, broken: false, structural: false, sizeCm: null });
     const method = l.method ?? s.method;
     // 입고 도면에서 그 부위를 옮겨 찍었으면 그 자리, 아니면 대표 면 가운데
-    const at = marked.get(it.part) ?? { view: viewsOf(it.part, bodyOf(v))[0] ?? null, cells: [4] };
+    const at = marked.get(it.part) ?? { view: viewsOf(it.part, bodyOf(v, (await loadBasis(db)).bodyWords))[0] ?? null, cells: [4] };
     await db.insert(roDamage).values({
       repairOrderId: roId,
       seq: ++seq,
@@ -446,7 +447,7 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
 export async function techbayGapsOf(db: Db, roId: string) {
   const r = await roRow(db, roId);
   const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
-  return techbayGaps(db, r.consultationId, bodyOf(v));
+  return techbayGaps(db, r.consultationId, bodyOf(v, (await loadBasis(db)).bodyWords));
 }
 
 /**
@@ -458,17 +459,17 @@ export async function settleTechbayGap(db: Db, actor: { id: string; roles: Role[
   const r = await roRow(db, roId);
   mustDiagnose(r);
   const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
-  const g = (await techbayGaps(db, r.consultationId, bodyOf(v))).find((x) => x.no === no);
+  const g = (await techbayGaps(db, r.consultationId, bodyOf(v, (await loadBasis(db)).bodyWords))).find((x) => x.no === no);
   if (!g) throw new RepairError(`테크베이 요청 ${no}번 줄은 이미 정리했습니다`);
   if (mode === "keep") {
-    await settleTechbayLine(db, r.consultationId, no, { kept: true }, bodyOf(v));
+    await settleTechbayLine(db, r.consultationId, no, { kept: true }, bodyOf(v, (await loadBasis(db)).bodyWords));
     await writeAudit(db, { actorId: actor.id, action: "repair.techbay_keep", entityType: "repair_order", entityId: r.docNo, after: { no, text: g.text } });
     return 0;
   }
   if (!g.items.length || g.why) throw new RepairError(`테크베이 요청 ${no}번 줄은 부위를 다 알아보지 못했습니다(${g.why}). 아래 '+ 손상 부위 넣기'로 직접 넣은 뒤 '직접 넣음·기타 요구 맞음'을 누르세요`);
   const [{ n }] = await db.select({ n: sql<number>`coalesce(max(${roDamage.seq}), 0)::int` }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
   const seq = await insertTechbayLine(db, actor.id, roId, g, v, markedParts(r.marks), n);
-  await settleTechbayLine(db, r.consultationId, no, { items: g.items, method: g.method }, bodyOf(v));
+  await settleTechbayLine(db, r.consultationId, no, { items: g.items, method: g.method }, bodyOf(v, (await loadBasis(db)).bodyWords));
   await writeAudit(db, { actorId: actor.id, action: "repair.techbay_add", entityType: "repair_order", entityId: r.docNo, after: { no, parts: g.items.map((i) => i.part), method: g.method } });
   return seq - n;
 }

@@ -53,19 +53,19 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** 새 고객: 이름·연락처·동의 */
-export function NewCustomerFields({ name, phone }: { name?: string; phone?: string }) {
+export function NewCustomerFields({ name, phone, linkDays }: { name?: string; phone?: string; linkDays?: number }) {
   return (
     <Group title="고객">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField help="cust.name" name="newName" required defaultValue={name} autoComplete="off" />
         <TextField help="cust.phone" name="newPhone" required defaultValue={phone} inputMode="tel" autoComplete="off" />
       </div>
-      <ConsentFields />
+      <ConsentFields linkDays={linkDays} />
     </Group>
   );
 }
 
-export function ConsentFields({ checked = ["required"], method = "phone", narrow = false, link = true }: { checked?: string[]; method?: string; narrow?: boolean; link?: boolean }) {
+export function ConsentFields({ checked = ["required"], method = "phone", narrow = false, link = true, linkDays = CONSENT_LINK_DAYS }: { checked?: string[]; method?: string; narrow?: boolean; link?: boolean; /** 동의 링크 열림 날수(정책값) */ linkDays?: number }) {
   const boxes = (
     <CheckGroup
       help="consent.items"
@@ -100,7 +100,7 @@ export function ConsentFields({ checked = ["required"], method = "phone", narrow
           visit: boxes,
           link: (
             <p className="rounded-md border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2 text-sm">
-              저장하면 고객 휴대폰으로 동의 링크를 보냅니다(알림톡이 준비됐으면 알림톡, 아니면 문자). 고객이 {CONSENT_LINK_DAYS}일 안에 동의하지 않으면 연락처는 자동으로 지워지고 상담 기록만 남습니다.
+              저장하면 고객 휴대폰으로 동의 링크를 보냅니다(알림톡이 준비됐으면 알림톡, 아니면 문자). 고객이 {linkDays}일 안에 동의하지 않으면 연락처는 자동으로 지워지고 상담 기록만 남습니다.
             </p>
           ),
         }}
