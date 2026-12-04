@@ -1,0 +1,124 @@
+// 거래처 원장 규칙(대표 2026-12-04 "거래명세서는 일자별로 자동, 청구서는 정해진 청구 기간별로 자동, 발행으로 번호와 함께 확정").
+// 화면과 서버가 같이 쓴다(DB 없음). 기준 값은 설정 › 돈·구매 기준 › 거래처 청구(app_config 'ledger.basis')에서 고치고, 업체마다 덮어쓸 수 있다.
+
+/** 청구 기간 종류 */
+export const BILL_PERIODS = {
+  month_end: "매월 1일 ~ 말일",
+  month_day: "매월 ○일 마감",
+  half: "보름(1~15일, 16일~말일)",
+  week: "매주 ○요일 마감",
+  each: "건별(거래명세서 한 장마다)",
+} as const;
+export type BillPeriodKind = keyof typeof BILL_PERIODS;
+export const isBillPeriodKind = (s: string): s is BillPeriodKind => s in BILL_PERIODS;
+export const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
+
+/** 청구 기간 규칙(저장 글: month_end · month_day:25 · half · week:5 · each) */
+export type BillPeriod = { kind: BillPeriodKind; day?: number };
+
+export function parseBillPeriod(raw: string | null | undefined): BillPeriod | null {
+  const [k, n] = String(raw ?? "").trim().split(":");
+  if (!isBillPeriodKind(k)) return null;
+  if (k === "month_day") {
+    const d = Math.round(Number(n));
+    return d >= 1 && d <= 28 ? { kind: k, day: d } : null;
+  }
+  if (k === "week") {
+    const d = Math.round(Number(n));
+    return d >= 0 && d <= 6 ? { kind: k, day: d } : null;
+  }
+  return { kind: k };
+}
+export const billPeriodText = (p: BillPeriod) => (p.kind === "month_day" || p.kind === "week" ? `${p.kind}:${p.day}` : p.kind);
+export function billPeriodLabel(p: BillPeriod) {
+  if (p.kind === "month_day") return `매월 ${p.day}일 마감`;
+  if (p.kind === "week") return `매주 ${WEEKDAYS[p.day ?? 0]}요일 마감`;
+  return BILL_PERIODS[p.kind];
+}
+
+const DAY = 864e5;
+const toT = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+const toIso = (t: number) => new Date(t).toISOString().slice(0, 10);
+const addDays = (iso: string, n: number) => toIso(toT(iso) + n * DAY);
+function lastDay(ym: string) {
+  const [y, m] = ym.split("-").map(Number);
+  return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+}
+function shiftYm(ym: string, n: number) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+const dd = (n: number) => String(n).padStart(2, "0");
+
+/** 이 날(출고일)이 들어가는 청구 기간. 건별은 그날 하루 */
+export function billPeriodOf(on: string, p: BillPeriod): { from: string; to: string } {
+  const ym = on.slice(0, 7);
+  const d = Number(on.slice(8, 10));
+  switch (p.kind) {
+    case "month_end":
+      return { from: `${ym}-01`, to: lastDay(ym) };
+    case "half":
+      return d <= 15 ? { from: `${ym}-01`, to: `${ym}-15` } : { from: `${ym}-16`, to: lastDay(ym) };
+    case "month_day": {
+      const cut = p.day ?? 25;
+      // 마감일 다음 날 ~ 다음 달 마감일
+      if (d <= cut) return { from: addDays(`${shiftYm(ym, -1)}-${dd(cut)}`, 1), to: `${ym}-${dd(cut)}` };
+      return { from: addDays(`${ym}-${dd(cut)}`, 1), to: `${shiftYm(ym, 1)}-${dd(cut)}` };
+    }
+    case "week": {
+      const wd = new Date(toT(on)).getUTCDay();
+      const ahead = ((p.day ?? 6) - wd + 7) % 7;
+      const to = addDays(on, ahead);
+      return { from: addDays(to, -6), to };
+    }
+    case "each":
+      return { from: on, to: on };
+  }
+}
+
+/** 기간 글(예: 2026-12-01 ~ 12-31) */
+export function periodText(from: string, to: string) {
+  if (from === to) return from;
+  return from.slice(0, 4) === to.slice(0, 4) ? `${from} ~ ${to.slice(5)}` : `${from} ~ ${to}`;
+}
+
+/** 거래명세서 양식 */
+export const TRADE_FORMS = { app: "우리 앱 양식", techbay: "테크베이 요구 양식" } as const;
+export type TradeForm = keyof typeof TRADE_FORMS;
+export const isTradeForm = (s: string): s is TradeForm => s in TRADE_FORMS;
+
+/** 거래처 청구 기준(설정): 기본 청구 기간·기본 양식·자동 발행·발행 대기 알림 */
+export type LedgerBasis = {
+  period: string;
+  form: TradeForm;
+  /** 기간이 끝나면 사람이 누르지 않아도 발행(처음: 안 함, 대표 "발행을 통해 확정") */
+  autoIssue: boolean;
+  /** 발행 대기가 이만큼(일) 지나도 발행하지 않으면 대표에게 알림 */
+  remindDays: number;
+};
+export const DEFAULT_LEDGER_BASIS: LedgerBasis = { period: "month_end", form: "app", autoIssue: false, remindDays: 3 };
+
+export function normLedgerBasis(d: Record<string, unknown>): LedgerBasis {
+  const period = parseBillPeriod(String(d.period ?? "")) ? String(d.period) : DEFAULT_LEDGER_BASIS.period;
+  const form = isTradeForm(String(d.form ?? "")) ? (d.form as TradeForm) : DEFAULT_LEDGER_BASIS.form;
+  const rd = Math.round(Number(d.remindDays));
+  return { period, form, autoIssue: d.autoIssue === true, remindDays: Number.isFinite(rd) && rd >= 0 && rd <= 30 ? rd : DEFAULT_LEDGER_BASIS.remindDays };
+}
+
+/** 업체 하나에 실제로 쓰는 청구 기간·양식(업체 값 > 기본값) */
+export function customerLedgerRule(c: { billPeriod?: string | null; tradeForm?: string | null }, basis: LedgerBasis) {
+  const own = parseBillPeriod(c.billPeriod);
+  const period = own ?? parseBillPeriod(basis.period) ?? { kind: "month_end" as const };
+  const form: TradeForm = isTradeForm(c.tradeForm ?? "") ? (c.tradeForm as TradeForm) : basis.form;
+  return { period, periodOwn: !!own, form, formOwn: isTradeForm(c.tradeForm ?? "") };
+}
+
+/** 청구 기간 고르기 목록(한 칸으로 고름) */
+export const BILL_PERIOD_OPTIONS: { value: string; label: string }[] = [
+  { value: "month_end", label: BILL_PERIODS.month_end },
+  { value: "half", label: BILL_PERIODS.half },
+  ...Array.from({ length: 28 }, (_, i) => ({ value: `month_day:${i + 1}`, label: `매월 ${i + 1}일 마감` })),
+  ...WEEKDAYS.map((w, i) => ({ value: `week:${i}`, label: `매주 ${w}요일 마감` })),
+  { value: "each", label: BILL_PERIODS.each },
+];

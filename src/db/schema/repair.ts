@@ -357,6 +357,8 @@ export const repairStatement = pgTable(
     billId: uuid("bill_id"),
     /** 거래명세서 '정비 및 수리 작업내용'을 손으로 고친 글(줄마다 한 항목). 비우면 업체 주문 작업 요청 줄을 쓴다 */
     tradeWork: text("trade_work"),
+    /** 일자별 거래명세서(trade_doc, TS). 외상 출고하면 그 업체·출고일 거래명세서에 저절로 들어간다(대표 2026-12-04) */
+    tradeDocId: uuid("trade_doc_id"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("repair_statement_no_uq").on(t.docNo), index("repair_statement_ro_idx").on(t.repairOrderId)],

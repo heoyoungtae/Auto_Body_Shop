@@ -605,6 +605,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "estimate.basis": "견적 기준(부위·같은 번호 안 차례) 바꿈",
   "work.basis": "작업·검사 기준 바꿈",
   "money.basis": "돈·구매 기준 바꿈",
+  "ledger.basis": "거래처 청구 기준 바꿈",
   "people.basis": "인사 기준 바꿈",
   "quality.basis": "품질·안전 기준 바꿈",
   "estimate.basis_import": "견적 기준 엑셀 올려 적용",

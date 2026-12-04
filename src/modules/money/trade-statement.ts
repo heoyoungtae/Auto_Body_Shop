@@ -8,7 +8,7 @@
 // - 손으로 고친 작업내용은 정비명세서 줄(repair_statement.trade_work)에 기억한다. 비우면 다시 테크베이 요청 글.
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { arBill, customer, portalOrder, repairOrder, repairStatement } from "@/db/schema";
+import { arBill, customer, portalOrder, repairOrder, repairStatement, tradeDoc } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -144,13 +144,19 @@ export function tradePages<T>(rows: T[], per = TRADE_ROWS): T[][] {
  * 거래명세서 자료. by.billId 면 그 청구서에 묶인 건, 아니면 by.statementIds(비면 청구 안 한 외상 전부).
  * 청구일자: 청구서면 청구서 발행일, 아니면 오늘.
  */
-export async function tradeStatement(db: Db, customerId: string, by: { billId?: string | null; statementIds?: string[] }, now = new Date()): Promise<TradeView> {
+export async function tradeStatement(db: Db, customerId: string, by: { billId?: string | null; statementIds?: string[]; tradeDocId?: string | null }, now = new Date()): Promise<TradeView> {
   const [c] = await db.select().from(customer).where(eq(customer.id, customerId));
   if (!c) throw new TradeError("없는 업체입니다");
   const all = await creditLines(db, customerId);
   let bill: typeof arBill.$inferSelect | undefined;
   let lines = all;
-  if (by.billId) {
+  let tradeOn: string | null = null;
+  if (by.tradeDocId) {
+    const [d] = await db.select().from(tradeDoc).where(and(eq(tradeDoc.id, by.tradeDocId), eq(tradeDoc.customerId, customerId)));
+    if (!d) throw new TradeError("이 업체의 거래명세서가 아닙니다");
+    tradeOn = d.tradeOn;
+    lines = all.filter((l) => l.tradeDocId === d.id);
+  } else if (by.billId) {
     [bill] = await db.select().from(arBill).where(and(eq(arBill.id, by.billId), eq(arBill.customerId, customerId)));
     if (!bill) throw new TradeError("이 업체의 청구서가 아닙니다");
     lines = all.filter((l) => l.billId === bill!.id);
@@ -212,7 +218,7 @@ export async function tradeStatement(db: Db, customerId: string, by: { billId?: 
   const toAuto = !c.tradeTo?.trim();
   return {
     customer: { id: c.id, name: c.name, portal: c.portal },
-    head: { from, to: c.tradeTo?.trim() || c.name, kind, date: dotDate(bill?.issuedOn ?? seoulDate(now)), fromAuto, toAuto, kindAuto },
+    head: { from, to: c.tradeTo?.trim() || c.name, kind, date: dotDate(tradeOn ?? bill?.issuedOn ?? seoulDate(now)), fromAuto, toAuto, kindAuto },
     billId: bill?.id ?? null,
     billNo: bill?.docNo ?? null,
     rows,
