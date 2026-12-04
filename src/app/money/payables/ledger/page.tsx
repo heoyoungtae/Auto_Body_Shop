@@ -7,6 +7,8 @@ import { can } from "@/modules/auth/permissions";
 import { supplierLedger } from "@/modules/money/payable";
 import { freshenSupplierNts, ntsWarning } from "@/modules/purchase/supplier-nts";
 import { NtsWarn } from "../../../suppliers/nts-warn";
+import { apBillBoard } from "@/modules/money/ap-bill";
+import { ApBillCard } from "./ap-bill-card";
 import { SettleCard } from "./settle-card";
 import { AP_ENTRY_LABEL, counterpartOf, AP_KIND, AP_STATES, AP_VIEWS, apLedger, apSuppliers, normApQuery, type ApQuery } from "@/modules/money/ap-ledger";
 import { EXP_STATUS, payTermLabel } from "@/modules/money/rules";
@@ -61,6 +63,7 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
   const one = q.supplierId ? await supplierLedger(db, q.supplierId) : null;
   const nts = one ? (one.open.length ? await freshenSupplierNts(db, one.s.id) : one.s.nts) : null;
   const other = one ? await counterpartOf(db, "supplier", one.s.bizNo) : null;
+  const board = one ? await apBillBoard(db, one.s.id) : null;
   const keep = Object.entries({ from: q.from, to: q.to, view: q.view, state: q.state, q: q.q })
     .filter(([, v]) => v)
     .map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
@@ -135,7 +138,10 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
         {one && (
           <div className="mb-4">
             <NtsWarn text={ntsWarning(one.s.name, nts)} supplierId={one.s.id} />
-            <SettleCard r={one} draft={can(user, "expense.draft")} today={today} />
+            <div className="grid items-start gap-4 xl:grid-cols-2">
+              {board && <ApBillCard b={board} supplierId={one.s.id} draft={can(user, "expense.draft")} today={today} />}
+              <SettleCard r={one} draft={can(user, "expense.draft")} today={today} waitIds={board?.groups.flatMap((g) => g.items.map((x) => x.id)) ?? []} />
+            </div>
           </div>
         )}
       </div>
@@ -261,7 +267,7 @@ function ItemsTable({ r, all }: { r: R; all: boolean }) {
                       {x.settleNo} <Badge tone={x.status === "paid" ? "ok" : "accent"}>{EXP_STATUS[x.status as keyof typeof EXP_STATUS] ?? x.status}</Badge>
                     </>
                   ) : (
-                    "결의 전"
+                    x.apBillId ? "청구서 대조함" : "결의 전"
                   )}
                 </td>
               </tr>

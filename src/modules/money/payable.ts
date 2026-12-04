@@ -15,6 +15,8 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { itemExpCategory, VAT } from "@/modules/purchase/rules";
 import { monthLocked } from "./lock";
+import { loadLedgerBasis } from "./ledger-basis-store";
+import { needsApBill } from "./ledger-rules";
 import { backToBusinessDay, cardDueOn, expStatus, isPayTerm, PO_KIND_CATEGORY, payableKind, splitByShare, termDate, type ExpStatus, type PayTerm } from "./rules";
 
 type Actor = { id: string; roles: Role[] };
@@ -304,9 +306,16 @@ export async function supplierLedger(db: Db, supplierId: string, now = new Date(
 
 /** 지급 결의에 넣을 채무(그 업체의 아직 결의 안 한 것 중 고른 것). 없거나 이미 결의 중이면 오류 문구 */
 export async function settleTargets(db: Db, supplierId: string, ids: string[]) {
-  const open = (await listPayables(db, supplierId)).filter((x) => x.status === "open");
+  const all = (await listPayables(db, supplierId)).filter((x) => x.status === "open");
+  // 월 결제 등(설정)은 매입처 청구서를 대조해 확인한 것만 결의한다(대표 2026-12-04)
+  const basis = await loadLedgerBasis(db);
+  const open = all.filter((x) => !needsApBill(x.payTerm, basis) || !!x.apBillId);
   const picked = ids.length ? open.filter((x) => ids.includes(x.id)) : [];
-  if (ids.length && picked.length !== ids.length) return { error: "고른 채무 중 이미 지급 결의했거나 없는 것이 있습니다. 목록을 새로 열어 다시 고르세요", picked: [], open };
+  if (ids.length && picked.length !== ids.length) {
+    const wait = all.filter((x) => ids.includes(x.id) && !open.includes(x));
+    if (wait.length) return { error: `${wait.map((x) => x.sourceNo).join(", ")}은(는) 매입처 청구서를 대조해 확인한 뒤에 지급 결의합니다. 매입처 원장의 '받은 청구서 대조'에서 먼저 확인하세요`, picked: [], open };
+    return { error: "고른 채무 중 이미 지급 결의했거나 없는 것이 있습니다. 목록을 새로 열어 다시 고르세요", picked: [], open };
+  }
   return { error: null, picked, open };
 }
 
@@ -317,17 +326,20 @@ export async function payableTodos(db: Db, actor: Actor, today: string, now = ne
   const p = await loadPolicy(db, today);
   const until = addDays(today, p["money.pay_alert_days"]);
   const { groups } = await payableGroups(db, now);
+  const basis = await loadLedgerBasis(db);
   for (const g of groups) {
     const due = g.items.filter((x) => x.status === "open" && x.dueOn <= until);
     if (!due.length || !g.supplierId) continue;
     const first = due[0].dueOn;
+    // 청구서 대조 전인 것이 있으면 대조가 먼저(대표 2026-12-04)
+    const check = due.some((x) => needsApBill(x.payTerm, basis) && !x.apBillId);
     out.push({
       key: `pay-due-${g.supplierId}-${first}`,
       when: first < today ? "late" : first === today ? "today" : "soon",
-      what: `지급 결의: ${g.name} ${won(due.reduce((a, x) => a + x.amountWon, 0))}(${due.length}건)`,
+      what: `${check ? "청구서 대조·" : ""}지급 결의: ${g.name} ${won(due.reduce((a, x) => a + x.amountWon, 0))}(${due.length}건)`,
       detail: `기한 ${first}${first < today ? " 지남" : ""}`,
-      href: `/money/payables/${g.supplierId}`,
-      action: "지급 결의 쓰기",
+      href: `/money/payables/ledger?s=${g.supplierId}`,
+      action: check ? "업체 청구서 대조" : "지급 결의 쓰기",
     });
   }
   return out;

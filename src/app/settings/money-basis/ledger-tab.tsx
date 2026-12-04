@@ -4,11 +4,11 @@ import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { ledgerBasisHistory, ledgerCustomers, loadLedgerBasis } from "@/modules/money/ledger-basis-store";
-import { BILL_PERIOD_OPTIONS, billPeriodLabel, DEFAULT_LEDGER_BASIS, parseBillPeriod, TRADE_FORMS, PAY_BY } from "@/modules/money/ledger-rules";
+import { AP_CHECK_TERMS, BILL_PERIOD_OPTIONS, billPeriodLabel, DEFAULT_LEDGER_BASIS, parseBillPeriod, TRADE_FORMS, PAY_BY } from "@/modules/money/ledger-rules";
 import { AR_PAY_TERMS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { MiniSelect, NumberField, RadioRow, SelectField } from "../../_input";
+import { CheckGroup, MiniSelect, NumberField, RadioRow, SelectField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, Card, Empty } from "../../_ui";
 import { revertLedgerAction, saveLedgerBasisAction, saveLedgerCustomerAction } from "./actions";
@@ -35,6 +35,8 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
             <NumberField help="ledger.sendDay" name="sendDay" required defaultValue={basis.sendDay} />
             <RadioRow help="ledger.payBy" name="payBy" required defaultValue={basis.payBy} options={PAY_OPTS} />
             <RadioRow help="ledger.daySub" name="daySub" required defaultValue={basis.daySub ? "1" : "0"} options={[{ value: "0", label: "안 넣음" }, { value: "1", label: "출고일마다 소계" }]} />
+            <input type="hidden" name="apCheckSent" value="1" />
+            <CheckGroup help="ledger.apCheck" name="apCheck" defaultChecked={basis.apCheck} options={Object.entries(AP_CHECK_TERMS).map(([value, label]) => ({ value, label }))} />
             <SubmitButton>저장</SubmitButton>
           </AssistForm>
         ) : (
@@ -53,6 +55,8 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
             <dd>{PAY_BY[basis.payBy]}</dd>
             <dt className="text-[var(--muted)]">청구서 일자별 소계</dt>
             <dd>{basis.daySub ? "넣음" : "안 넣음"}</dd>
+            <dt className="text-[var(--muted)]">매입처 청구서 대조</dt>
+            <dd>{basis.apCheck.length ? basis.apCheck.map((k) => AP_CHECK_TERMS[k as keyof typeof AP_CHECK_TERMS]).join("·") : "안 함"}</dd>
           </dl>
         )}
       </Card>

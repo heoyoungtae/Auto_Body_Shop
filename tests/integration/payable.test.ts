@@ -106,7 +106,7 @@ describe("지급·마감", () => {
     expect(g.totals).toMatchObject({ trade: 220_000, overdue: 0, dueThisMonth: 110_000, dueNextMonth: 110_000 });
     expect(g.groups[0]).toMatchObject({ supplierId: sid, toSettle: 220_000 });
     const todo = (await myTodos(db, acct(), now)).find((t) => t.key.startsWith(`pay-due-${sid}`));
-    expect(todo).toMatchObject({ when: "today", href: `/money/payables/${sid}` });
+    expect(todo).toMatchObject({ when: "today", href: `/money/payables/ledger?s=${sid}` });
     expect(todo!.what).toMatch(/110,000원\(1건\)/);
 
     // 결의서로 승인한 카드 지출 → 지급(사용)하면 카드 결제일(12-14)까지 미지급금(카드)
@@ -220,5 +220,46 @@ describe("매입처 원장 조회(대표 2026-12-04)", () => {
     const [c] = await db.insert(schema.customer).values({ name: "한빛상사", kind: "business", bizNo: "220-81-62517" }).returning();
     expect(await counterpartOf(db, "supplier", "2208162517")).toMatchObject({ href: `/money/accounts/${c.id}` });
     expect(await counterpartOf(db, "customer", "220-81-62517")).toMatchObject({ href: `/money/payables/${sid}` });
+  });
+});
+
+describe("매입처 청구서 대조 뒤 지급 결의(대표 2026-12-04)", () => {
+  it("월 결제 업체는 청구서 증빙을 붙이고 금액을 맞춰 확인한 건만 결의하고, 결의 전이면 확인을 취소한다", async () => {
+    const { apBillBoard, checkApBill, cancelApBill } = await import("@/modules/money/ap-bill");
+    const sid = await sup({ payTerm: "next_end" });
+    await receivedPo(sid, "PO-2610-0007", new Date("2026-10-20T01:00:00Z"));
+    await receivedPo(sid, "PO-2610-0008", new Date("2026-10-25T01:00:00Z"));
+    await syncPayables(db, now);
+    const b = await apBillBoard(db, sid, now);
+    expect(b.groups.map((g) => [g.ym, g.items.length, g.sum])).toEqual([["2026-10", 2, 220_000]]);
+    const [p1, p2] = b.groups[0].items;
+    const settle = (payableIds: string[]) =>
+      createExpense(db, acct(), { category: "", supplierId: "", payeeName: "", sourceKind: "settle", sourceId: sid, payableIds, purpose: "", supplyWon: 100_000, vatWon: 10_000, evidenceKind: "tax_invoice", evidenceNo: "TI-1", evidenceOn: "2026-11-10", dueOn: "", payMethod: "transfer", files: [] }, now);
+    // 대조 전에는 결의 못 함
+    await expect(settle([p1.id])).rejects.toThrow(/청구서를 대조/);
+    const pdf = { name: "청구서.pdf", bytes: new TextEncoder().encode("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF") };
+    const base = { supplierId: sid, payableIds: [p1.id], billNo: "B-10", billedOn: "2026-10-31", amountWon: 110_000, diffNote: "", files: [pdf] };
+    // 증빙 없으면, 금액이 다른데 까닭이 없으면 안 됨
+    await expect(checkApBill(db, acct(), { ...base, files: [] }, now)).rejects.toThrow(/증빙/);
+    await expect(checkApBill(db, acct(), { ...base, amountWon: 100_000 }, now)).rejects.toThrow(/까닭/);
+    const c = await checkApBill(db, acct(), { ...base, amountWon: 100_000, diffNote: "단가 할인 1만" }, now);
+    expect(c).toMatchObject({ count: 1, ourWon: 110_000, diff: -10_000 });
+    const b2 = await apBillBoard(db, sid, now);
+    expect(b2.groups[0].items.map((x) => x.id)).toEqual([p2.id]);
+    expect(b2.bills[0]).toMatchObject({ billNo: "B-10", amountWon: 100_000, ourWon: 110_000, settled: false });
+    expect(b2.bills[0].files).toHaveLength(1);
+    // 같은 건을 두 번 대조할 수 없음
+    await expect(checkApBill(db, acct(), base, now)).rejects.toThrow(/이미 대조/);
+    // 확인한 것은 결의되고, 결의 뒤엔 확인 취소 못 함
+    await settle([p1.id]);
+    await expect(cancelApBill(db, acct(), c.id, "잘못 적음", now)).rejects.toThrow(/결의를 취소/);
+    // 다른 것은 확인 → 취소하면 다시 대조 전
+    const c2 = await checkApBill(db, acct(), { ...base, payableIds: [p2.id], billNo: "B-11", amountWon: 110_000 }, now);
+    await cancelApBill(db, acct(), c2.id, "번호 잘못", now);
+    expect((await apBillBoard(db, sid, now)).groups[0].items.map((x) => x.id)).toEqual([p2.id]);
+    // 설정에서 대조를 끄면 바로 결의된다
+    const { saveLedgerBasis } = await import("@/modules/money/ledger-basis-store");
+    await saveLedgerBasis(db, { id: ids.owner, roles: ["owner"] }, { apCheck: [] }, now);
+    await settle([p2.id]);
   });
 });
