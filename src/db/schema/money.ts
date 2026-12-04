@@ -204,6 +204,25 @@ export const payable = pgTable(
 );
 
 /**
+ * 거래명세서(TS, 대표 2026-12-04): 업체 고객의 외상 출고를 업체·출고일마다 한 장으로 저절로 묶는다.
+ * 금액은 묶인 정비명세서(repair_statement.trade_doc_id)에서 계산하고, 청구서가 발행되면 잠긴다
+ */
+export const tradeDoc = pgTable(
+  "trade_doc",
+  {
+    id: id(),
+    docNo: text("doc_no").notNull(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** 출고일(YYYY-MM-DD, 서울) */
+    tradeOn: text("trade_on").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("trade_doc_no_uq").on(t.docNo), uniqueIndex("trade_doc_day_uq").on(t.customerId, t.tradeOn)],
+);
+
+/**
  * 거래처 청구서(BL). 업체 고객의 외상 출고(정비명세서)를 달마다 한 장으로 모아 청구한다.
  * 받을 날은 업체 결제 조건으로 계산하고, 입금은 수리 건별 입금 전표(payment.billId)로 나눠 적는다
  */

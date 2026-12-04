@@ -44,6 +44,7 @@ export const DOC_PREFIXES = [
   "RC",
   "OL",
   "PG",
+  "TS",
 ] as const;
 export type DocPrefix = (typeof DOC_PREFIXES)[number];
 

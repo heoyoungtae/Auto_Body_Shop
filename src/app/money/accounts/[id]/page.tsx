@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { creditLedger } from "@/modules/money/credit";
+import { tradeDocList } from "@/modules/money/trade-doc";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../../_assist";
 import { CheckGroup, TextField } from "../../../_input";
@@ -17,7 +18,9 @@ export default async function CreditLedgerPage({ params, searchParams }: { param
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">업체 외상은 상담원·공장장·회계 담당·대표가 봅니다.</p>;
-  const r = await creditLedger(await getDb(), id);
+  const db = await getDb();
+  const docs = await tradeDocList(db, id);
+  const r = await creditLedger(db, id);
   const today = seoulDate();
   const unbilled = r.lines.filter((l) => !l.billId && l.remain > 0);
   const canBill = can(user, "money.close_month");
@@ -100,6 +103,52 @@ export default async function CreditLedgerPage({ params, searchParams }: { param
             </ul>
           ) : (
             <Empty>아직 청구서가 없습니다.</Empty>
+          )}
+        </Card>
+      </div>
+      <div className="mt-4">
+        <Card title="거래명세서(일자별)" help={{ kind: "panel", id: "credit.tradeDocs" }}>
+          {docs.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-[var(--muted)]">
+                  <tr>
+                    <th className="py-1.5 pr-2">출고일</th>
+                    <th className="pr-2">번호</th>
+                    <th className="pr-2 text-right">대수</th>
+                    <th className="pr-2 text-right">공급가액</th>
+                    <th className="pr-2 text-right">합계</th>
+                    <th>청구서</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--line)]">
+                  {docs.map((d) => (
+                    <tr key={d.id}>
+                      <td className="py-1.5 pr-2 tabular-nums">{d.tradeOn}</td>
+                      <td className="pr-2">
+                        <Link href={`/money/accounts/trade-docs/${d.id}`} className="text-[var(--accent)]">
+                          {d.docNo}
+                        </Link>
+                      </td>
+                      <td className="pr-2 text-right tabular-nums">{d.count}</td>
+                      <td className="pr-2 text-right tabular-nums">{won(d.supplyWon)}</td>
+                      <td className="pr-2 text-right tabular-nums">{won(d.totalWon)}</td>
+                      <td className="text-xs">
+                        {d.billId ? (
+                          <Link href={`/money/accounts/bills/${d.billId}`} className="text-[var(--accent)]">
+                            {d.billNo}
+                          </Link>
+                        ) : (
+                          "청구 전"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty>아직 거래명세서가 없습니다. 외상으로 출고하면 출고일마다 저절로 생깁니다.</Empty>
           )}
         </Card>
       </div>

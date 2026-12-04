@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { EVAL_ITEMS } from "@/modules/purchase/rules";
 import { isMoneyPart, removeReceiptItem, resetMoneyBasis, revertMoneyBasis, saveBankWords, saveEvalItems, saveReceiptItem, toggleReceiptItem } from "@/modules/purchase/money-basis-store";
+import { revertLedgerBasis, saveCustomerLedger, saveLedgerBasis } from "@/modules/money/ledger-basis-store";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/money-basis";
@@ -69,4 +70,24 @@ export async function resetMoneyAction(form: FormData) {
 export async function revertMoneyAction(form: FormData) {
   const user = await requireUser();
   await run("history", async () => revertMoneyBasis(await getDb(), user, s(form, "at")), "그 바꿈이 바꾼 것만 바로 전으로 되돌렸습니다(되돌린 것도 이력에 남습니다)");
+}
+
+// ── 거래처 청구(대표 2026-12-04)
+export async function saveLedgerBasisAction(form: FormData) {
+  const user = await requireUser();
+  await run(
+    "ledger",
+    async () => saveLedgerBasis(await getDb(), user, { period: s(form, "period"), form: s(form, "form") as "app" | "techbay", autoIssue: s(form, "autoIssue") === "1", remindDays: Number(s(form, "remindDays").replace(/[^\d]/g, "") || "-1") }),
+    "거래처 청구 기본값을 저장했습니다. 다음에 모이는 청구서부터 씁니다",
+  );
+}
+
+export async function saveLedgerCustomerAction(form: FormData) {
+  const user = await requireUser();
+  await run("ledger", async () => saveCustomerLedger(await getDb(), user, s(form, "customerId"), { billPeriod: s(form, "billPeriod"), tradeForm: s(form, "tradeForm") }), "업체 청구 기간·양식을 저장했습니다");
+}
+
+export async function revertLedgerAction(form: FormData) {
+  const user = await requireUser();
+  await run("ledger", async () => revertLedgerBasis(await getDb(), user, s(form, "at")), "그 바꿈을 되돌렸습니다(되돌린 것도 이력에 남습니다)");
 }

@@ -17,6 +17,7 @@ import { notifyRole } from "@/modules/platform/notify";
 import { seoulDate } from "@/modules/platform/time";
 import { billDueDate, creditDueDate, creditWarnings, forwardToBusinessDay, monthlyInvoiceDeadline } from "./credit-rules";
 import { assertOpenDay } from "./lock";
+import { assignTradeDoc } from "./trade-doc";
 import { bankCalendar } from "./payable";
 import { daysBetween, isPayInMethod, payTermLabel } from "./rules";
 
@@ -46,6 +47,8 @@ export type CreditLine = {
   dueOn: string;
   billId: string | null;
   billNo: string | null;
+  /** 일자별 거래명세서(TS) */
+  tradeDocId: string | null;
 };
 
 /** 업체 고객의 외상 출고 건(정비명세서 payMethod=credit)과 받은 금액. customerId 를 주면 그 업체만 */
@@ -84,6 +87,7 @@ export async function creditLines(db: Db, customerId?: string): Promise<(CreditL
       dueOn: bill && !bill.cancelledAt ? bill.dueOn : (st.creditDueOn ?? deliveredOn),
       billId: bill && !bill.cancelledAt ? bill.id : null,
       billNo: bill && !bill.cancelledAt ? bill.docNo : null,
+      tradeDocId: st.tradeDocId,
     };
   });
 }
@@ -129,6 +133,8 @@ export async function afterCreditDelivery(db: Db, roId: string, roNo: string, st
   const c = await businessCustomer(db, customerId);
   const dueOn = await creditDueOn(db, seoulDate(now), c.payTerm, c.payDay);
   await db.update(repairStatement).set({ creditDueOn: dueOn }).where(eq(repairStatement.id, statementId));
+  // 그 업체·출고일 거래명세서(TS)에 저절로 넣는다(대표 2026-12-04)
+  await assignTradeDoc(db, statementId);
   if (warnings.length) await notifyRole(db, "owner", `외상 경고 확인 후 출고: ${c.name} ${roNo} — ${warnings.join(" / ")}`, `credit-warn-${roNo}`, `/money/accounts/${customerId}`);
   return dueOn;
 }

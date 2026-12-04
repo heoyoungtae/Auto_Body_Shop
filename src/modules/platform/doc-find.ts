@@ -8,6 +8,7 @@ import type { Db } from "@/db/client";
 import {
   approvalDoc,
   arBill,
+  tradeDoc,
   complaint,
   consultation,
   corrDoc,
@@ -181,6 +182,7 @@ const KINDS: Kind[] = [
       })),
   },
   { prefixes: ["BL"], perm: ["money.view"], find: plain("거래처 청구서", arBill, (id) => `/money/accounts/bills/${id}`) },
+  { prefixes: ["TS"], perm: ["money.view"], find: plain("거래명세서", tradeDoc, (id) => `/money/accounts/trade-docs/${id}`) },
   { prefixes: ["PO"], perm: ["purchase.order", "purchase.receive", "purchase.invoice"], find: plain("발주서", purchaseOrder, (id) => `/purchases/${id}`) },
   { prefixes: ["OS"], perm: ["purchase.order", "outsource.notice"], find: plain("외주 의뢰서", outsourceJob, (id) => `/outsource/${id}`) },
   { prefixes: ["ST"], perm: ["stock.manage"], find: plain("재고 이동", stockTransfer, (id) => `/stock/transfers/${id}`) },

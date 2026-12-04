@@ -1,0 +1,171 @@
+// 우리 앱 거래명세서 양식(대표 2026-12-04 "테크베이는 거래처 요구 양식, 나머지는 우리 앱 양식").
+// A4 세로, 견적서·정비명세서 인쇄와 같은 모양(검은 선·회색 머리 칸). 공급자·공급받는자, 차마다 한 줄(차량번호·차종·작업 내용·공급가액·세액·합계).
+// 15줄이 넘으면 다음 장으로 잇고 마지막 장에 전체 합계.
+import { tradePages, type TradeView } from "@/modules/money/trade-statement";
+import { formatBizNo, shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
+
+export const APP_TRADE_ROWS = 15;
+const num = (n: number) => n.toLocaleString("ko-KR");
+const cell = "border border-black px-1.5 py-1";
+const head = `${cell} bg-neutral-100 text-center font-medium`;
+const money = `${cell} whitespace-nowrap text-right tabular-nums`;
+
+const DIGITS = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+const SMALL = ["", "십", "백", "천"];
+const BIG = ["", "만", "억", "조"];
+/** 473000 → 사십칠만삼천 (금액 한글 읽기, 거래명세서 '금 ○원정') */
+export function wonWords(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "영";
+  let out = "";
+  let g = 0;
+  let x = Math.floor(n);
+  while (x > 0) {
+    const part = x % 10000;
+    if (part) {
+      let s = "";
+      const ds = String(part).padStart(4, "0").split("").map(Number);
+      ds.forEach((d, i) => {
+        if (!d) return;
+        const pos = 3 - i;
+        s += (d === 1 && pos > 0 ? "" : DIGITS[d]) + SMALL[pos];
+      });
+      out = s + BIG[g] + out;
+    }
+    x = Math.floor(x / 10000);
+    g++;
+  }
+  return out;
+}
+
+export function AppTradeSheet({ view, shop, buyer, docNo, date }: { view: TradeView; shop: ShopInfo; buyer: { name: string; bizNo: string | null; contactName: string | null }; docNo: string; date: string }) {
+  const pages = tradePages(view.rows, APP_TRADE_ROWS);
+  return (
+    <>
+      <style>{"@media print { @page { size: A4 portrait; margin: 12mm; } }"}</style>
+      {pages.map((rows, p) => {
+        const start = p * APP_TRADE_ROWS;
+        const last = p === pages.length - 1;
+        return (
+          <div key={p} className={`overflow-x-auto print:overflow-visible ${p ? "print-page mt-8 print:mt-0" : ""}`}>
+            <article className="mx-auto min-w-[180mm] max-w-[186mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
+              <div className="flex items-end justify-between">
+                <span className="tabular-nums">No. {docNo}</span>
+                <h1 className="my-2 text-center text-2xl font-bold tracking-[0.6em]">거래명세서</h1>
+                <span className="tabular-nums">{pages.length > 1 ? `${p + 1} / ${pages.length}쪽` : ""}</span>
+              </div>
+              <div className="mb-2 grid grid-cols-2 gap-2">
+                <table className="w-full border-collapse">
+                  <tbody>
+                    <tr>
+                      <td rowSpan={4} className={`${head} w-[7mm] px-0.5 leading-tight`}>
+                        공<br />급<br />자
+                      </td>
+                      <td className={`${head} w-[20mm]`}>등록번호</td>
+                      <td className={`${cell} tabular-nums`}>{shop.bizNo ? formatBizNo(shop.bizNo) : ""}</td>
+                    </tr>
+                    <tr>
+                      <td className={head}>상호</td>
+                      <td className={cell}>
+                        {shop.name}
+                        {shop.ceo ? ` (대표 ${shop.ceo})` : ""}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className={head}>주소</td>
+                      <td className={`${cell} text-[10px]`}>{shopAddressLine(shop)}</td>
+                    </tr>
+                    <tr>
+                      <td className={head}>전화</td>
+                      <td className={cell}>{shop.phone}</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <table className="w-full border-collapse">
+                  <tbody>
+                    <tr>
+                      <td rowSpan={4} className={`${head} w-[7mm] px-0.5 leading-tight`}>
+                        공<br />급<br />받<br />는<br />자
+                      </td>
+                      <td className={`${head} w-[20mm]`}>등록번호</td>
+                      <td className={`${cell} tabular-nums`}>{buyer.bizNo ? formatBizNo(buyer.bizNo) : ""}</td>
+                    </tr>
+                    <tr>
+                      <td className={head}>상호</td>
+                      <td className={cell}>{buyer.name}</td>
+                    </tr>
+                    <tr>
+                      <td className={head}>담당</td>
+                      <td className={cell}>{buyer.contactName ?? ""}</td>
+                    </tr>
+                    <tr>
+                      <td className={head}>거래일자</td>
+                      <td className={`${cell} tabular-nums`}>{date}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <table className="mb-2 w-full border-collapse">
+                <tbody>
+                  <tr>
+                    <td className={`${head} w-[32mm] py-2 text-[12px] font-semibold`}>합계 금액</td>
+                    <td className={`${cell} py-2 text-[13px] font-bold`}>
+                      금 {wonWords(view.total)}원정 <span className="tabular-nums">(₩ {num(view.total)})</span>
+                      <span className="ml-2 text-[10px] font-normal">부가세 포함</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <table className="w-full table-fixed border-collapse">
+                <colgroup>
+                  <col className="w-[6%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[31%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[13%]" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    {["순번", "차량번호", "차종", "작업 내용", "공급가액", "세액", "합계"].map((h) => (
+                      <th key={h} className={head}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: APP_TRADE_ROWS }, (_, i) => {
+                    const r = rows[i];
+                    return (
+                      <tr key={i} className="h-[7.5mm] break-inside-avoid">
+                        <td className={`${cell} text-center`}>{r ? start + i + 1 : ""}</td>
+                        <td className={`${cell} whitespace-nowrap text-center`}>{r?.plateNo}</td>
+                        <td className={cell}>{r?.carName}</td>
+                        <td className={`${cell} text-[10px]`}>{r?.work.join(", ")}</td>
+                        <td className={money}>{r ? num(r.supplyWon) : ""}</td>
+                        <td className={money}>{r ? num(r.vatWon) : ""}</td>
+                        <td className={money}>{r ? num(r.totalWon) : ""}</td>
+                      </tr>
+                    );
+                  })}
+                  {last && (
+                    <tr>
+                      <td colSpan={4} className={`${head} font-semibold tracking-[0.3em]`}>
+                        합계{pages.length > 1 ? `(${view.rows.length}대)` : ""}
+                      </td>
+                      <td className={`${money} bg-neutral-100 font-semibold`}>{num(view.supply)}</td>
+                      <td className={`${money} bg-neutral-100 font-semibold`}>{num(view.vat)}</td>
+                      <td className={`${money} bg-neutral-100 font-semibold`}>{num(view.total)}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              {last && <p className="mt-2">위와 같이 공급합니다. 대금은 청구서에 적힌 받을 날까지 보내 주십시오.</p>}
+            </article>
+          </div>
+        );
+      })}
+    </>
+  );
+}

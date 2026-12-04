@@ -1,0 +1,120 @@
+// 거래처 청구 기준 저장·불러오기(app_config 'ledger.basis', 대표 2026-12-04 "모든 규칙은 설정에서").
+// 기본값(청구 기간·양식·자동 발행·발행 대기 알림)과 업체별 덮어쓰기(customer.bill_period·trade_form). 바꿀 때마다 이력을 남기고 한 줄씩 되돌린다.
+import { asc, eq } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { appConfig, customer } from "@/db/schema";
+import { can } from "@/modules/auth/permissions";
+import type { Role } from "@/modules/auth/roles";
+import { writeAudit } from "@/modules/platform/audit";
+import { UserError } from "@/modules/platform/errors";
+import { billPeriodLabel, customerLedgerRule, DEFAULT_LEDGER_BASIS, isTradeForm, normLedgerBasis, parseBillPeriod, TRADE_FORMS, type LedgerBasis } from "./ledger-rules";
+
+const KEY = "ledger.basis";
+const HISTORY_MAX = 50;
+type Actor = { id: string; roles: readonly Role[] };
+type CustBefore = { id: string; name: string; billPeriod: string | null; tradeForm: string | null };
+export type LedgerHistory = { at: string; by: string; what: string; before: Partial<LedgerBasis>; cust?: CustBefore };
+type Stored = LedgerBasis & { history: LedgerHistory[] };
+
+async function loadStored(db: Db): Promise<Stored> {
+  const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
+  const d = (c?.data ?? {}) as Record<string, unknown>;
+  const history = (Array.isArray(d.history) ? d.history : []).filter((h): h is LedgerHistory => !!h && typeof h === "object" && typeof (h as LedgerHistory).at === "string");
+  return { ...normLedgerBasis(d), history };
+}
+
+/** 지금 거래처 청구 기준(저장한 것이 없으면 처음 값) */
+export async function loadLedgerBasis(db: Db): Promise<LedgerBasis> {
+  const { period, form, autoIssue, remindDays } = await loadStored(db);
+  return { period, form, autoIssue, remindDays };
+}
+
+export async function ledgerBasisHistory(db: Db) {
+  return (await loadStored(db)).history.slice().reverse();
+}
+
+/** 업체 고객마다 실제로 쓰는 청구 기간·양식 */
+export async function ledgerCustomers(db: Db) {
+  const basis = await loadLedgerBasis(db);
+  const cs = await db.select({ id: customer.id, name: customer.name, portal: customer.portal, payTerm: customer.payTerm, payDay: customer.payDay, billPeriod: customer.billPeriod, tradeForm: customer.tradeForm }).from(customer).where(eq(customer.kind, "business")).orderBy(asc(customer.name));
+  return cs.map((c) => ({ ...c, rule: customerLedgerRule(c, basis) }));
+}
+
+export const canEditLedgerBasis = (actor: Actor) => can(actor, "settings.edit") || can(actor, "money.close_month");
+const mustEdit = (actor: Actor) => {
+  if (!canEditLedgerBasis(actor)) throw new UserError("거래처 청구 기준은 회계 담당·대표가 바꿉니다");
+};
+
+async function writeHistory(db: Db, actor: Actor, data: LedgerBasis, entry: Omit<LedgerHistory, "at" | "by">, now: Date) {
+  const d = await loadStored(db);
+  const last = d.history.at(-1)?.at;
+  const at = last && Date.parse(last) >= now.getTime() ? new Date(Date.parse(last) + 1).toISOString() : now.toISOString();
+  const stored: Stored = { ...data, history: [...d.history, { at, by: actor.id, ...entry }].slice(-HISTORY_MAX) };
+  await db.insert(appConfig).values({ key: KEY, data: stored, updatedBy: actor.id, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data: stored, updatedBy: actor.id, updatedAt: now } });
+  await writeAudit(db, { actorId: actor.id, action: "ledger.basis", entityType: "app_config", entityId: KEY, before: entry.cust ?? entry.before, after: { what: entry.what } });
+}
+
+/** 기본값 저장 */
+export async function saveLedgerBasis(db: Db, actor: Actor, input: Partial<LedgerBasis>, now = new Date()) {
+  mustEdit(actor);
+  const cur = await loadLedgerBasis(db);
+  if (input.period !== undefined && !parseBillPeriod(input.period)) throw new UserError("청구 기간을 골라 주세요(○일 마감은 1~28일)");
+  if (input.form !== undefined && !isTradeForm(input.form)) throw new UserError("거래명세서 양식을 골라 주세요");
+  if (input.remindDays !== undefined && !(input.remindDays >= 0 && input.remindDays <= 30)) throw new UserError("발행 대기 알림은 0~30일입니다");
+  const next = normLedgerBasis({ ...cur, ...input });
+  const before: Partial<LedgerBasis> = {};
+  const what: string[] = [];
+  if (next.period !== cur.period) {
+    before.period = cur.period;
+    what.push(`청구 기간 ${billPeriodLabel(parseBillPeriod(next.period)!)}`);
+  }
+  if (next.form !== cur.form) {
+    before.form = cur.form;
+    what.push(`양식 ${TRADE_FORMS[next.form]}`);
+  }
+  if (next.autoIssue !== cur.autoIssue) {
+    before.autoIssue = cur.autoIssue;
+    what.push(`자동 발행 ${next.autoIssue ? "함" : "안 함"}`);
+  }
+  if (next.remindDays !== cur.remindDays) {
+    before.remindDays = cur.remindDays;
+    what.push(`발행 대기 알림 ${next.remindDays}일`);
+  }
+  if (!what.length) throw new UserError("바뀐 것이 없습니다");
+  await writeHistory(db, actor, next, { what: `기본값: ${what.join(", ")}`, before }, now);
+  return next;
+}
+
+/** 업체 하나의 청구 기간·양식(빈 값 = 기본값 따름) */
+export async function saveCustomerLedger(db: Db, actor: Actor, customerId: string, input: { billPeriod: string; tradeForm: string }, now = new Date()) {
+  mustEdit(actor);
+  const [c] = await db.select().from(customer).where(eq(customer.id, customerId));
+  if (!c || c.kind !== "business") throw new UserError("업체 고객이 아닙니다");
+  const bp = input.billPeriod.trim();
+  const tf = input.tradeForm.trim();
+  if (bp && !parseBillPeriod(bp)) throw new UserError("청구 기간을 골라 주세요(○일 마감은 1~28일)");
+  if (tf && !isTradeForm(tf)) throw new UserError("거래명세서 양식을 골라 주세요");
+  const billPeriod = bp || null;
+  const tradeForm = tf || null;
+  if (billPeriod === c.billPeriod && tradeForm === c.tradeForm) throw new UserError("바뀐 것이 없습니다");
+  await db.update(customer).set({ billPeriod, tradeForm, updatedAt: now }).where(eq(customer.id, customerId));
+  const what = [
+    billPeriod !== c.billPeriod ? `청구 기간 ${billPeriod ? billPeriodLabel(parseBillPeriod(billPeriod)!) : "기본값"}` : "",
+    tradeForm !== c.tradeForm ? `양식 ${tradeForm ? TRADE_FORMS[tradeForm as keyof typeof TRADE_FORMS] : "기본값"}` : "",
+  ].filter(Boolean);
+  await writeHistory(db, actor, await loadLedgerBasis(db), { what: `${c.name}: ${what.join(", ")}`, before: {}, cust: { id: c.id, name: c.name, billPeriod: c.billPeriod, tradeForm: c.tradeForm } }, now);
+}
+
+/** 이력 한 줄 되돌리기 */
+export async function revertLedgerBasis(db: Db, actor: Actor, at: string, now = new Date()) {
+  mustEdit(actor);
+  const d = await loadStored(db);
+  const h = d.history.find((x) => x.at === at);
+  if (!h) throw new UserError("되돌릴 이력을 찾지 못했습니다. 화면을 새로 고쳐 주세요");
+  if (h.cust) return saveCustomerLedger(db, actor, h.cust.id, { billPeriod: h.cust.billPeriod ?? "", tradeForm: h.cust.tradeForm ?? "" }, now);
+  const cur = await loadLedgerBasis(db);
+  const next = normLedgerBasis({ ...cur, ...h.before });
+  await writeHistory(db, actor, next, { what: `되돌림: ${h.what}`, before: Object.fromEntries(Object.keys(h.before).map((k) => [k, cur[k as keyof LedgerBasis]])) }, now);
+}
+
+export const isDefaultLedger = (b: LedgerBasis) => JSON.stringify(b) === JSON.stringify(DEFAULT_LEDGER_BASIS);

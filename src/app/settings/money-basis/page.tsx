@@ -17,12 +17,15 @@ import { NumberField, RadioRow, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
+import { canEditLedgerBasis } from "@/modules/money/ledger-basis-store";
+import { LedgerTab } from "./ledger-tab";
 import { receiptRowAction, resetMoneyAction, revertMoneyAction, saveBankWordsAction, saveEvalAction, saveReceiptAction } from "./actions";
 
 const TABS = [
   { k: "", label: "통장 자동 분류" },
   { k: "receipt", label: "입고 검수" },
   { k: "eval", label: "업체 평가" },
+  { k: "ledger", label: "거래처 청구" },
   { k: "numbers", label: "숫자 기준" },
   { k: "view", label: "보기만" },
   { k: "history", label: "바꾼 이력" },
@@ -41,7 +44,7 @@ export default async function MoneyBasisPage({ searchParams }: { searchParams: P
   const tab = TABS.some((t) => t.k === q.tab) ? (q.tab as string) : "";
   return (
     <>
-      <PageTitle help="settings.moneyBasis" std="STD-07·12" sub={`통장 자동 분류 낱말, 입고 검수 항목, 협력업체 평가 항목, 돈·구매 숫자 기준을 보고 고칩니다.${canEdit ? "" : " 바꾸는 것은 대표가 합니다."}`}>
+      <PageTitle help="settings.moneyBasis" std="STD-07·12" sub={`통장 자동 분류 낱말, 입고 검수 항목, 협력업체 평가 항목, 거래처 청구 기간·거래명세서 양식, 돈·구매 숫자 기준을 보고 고칩니다.${canEdit ? "" : " 바꾸는 것은 대표가 합니다."}`}>
         돈·구매 기준
       </PageTitle>
       <nav className="no-print mb-4 flex flex-wrap gap-1.5" aria-label="돈·구매 기준 탭">
@@ -58,6 +61,7 @@ export default async function MoneyBasisPage({ searchParams }: { searchParams: P
       {tab === "" && <BankCards words={mb.bankWords} canEdit={canEdit} changed={!isDefaultMoney(mb, "bankWords")} />}
       {tab === "receipt" && <ReceiptCards items={mb.receipt} canEdit={canEdit} edit={q.k} changed={!isDefaultMoney(mb, "receipt")} />}
       {tab === "eval" && <EvalCard items={mb.evalItems} canEdit={canEdit} changed={!isDefaultMoney(mb, "evalItems")} />}
+      {tab === "ledger" && <LedgerTab canEdit={canEditLedgerBasis(user)} />}
       {tab === "numbers" && <NumbersCard canEdit={canEdit} />}
       {tab === "view" && <ViewCard />}
       {tab === "history" && <HistoryCard canEdit={canEdit} />}

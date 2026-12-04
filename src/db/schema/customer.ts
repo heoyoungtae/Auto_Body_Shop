@@ -39,6 +39,10 @@ export const customer = pgTable(
     tradeFrom: text("trade_from"),
     tradeTo: text("trade_to"),
     tradeKind: text("trade_kind"),
+    /** 청구 기간(대표 2026-12-04): 비우면 설정 › 거래처 청구 기준의 기본값. month_end · month_day:N · half · week:W(0 일~6 토) · each */
+    billPeriod: text("bill_period"),
+    /** 거래명세서 양식: app 우리 앱 양식 · techbay 테크베이 요구 양식. 비우면 기본값 */
+    tradeForm: text("trade_form"),
     createdBy: uuid("created_by").references(() => appUser.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
