@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { counterpartOf } from "@/modules/money/ap-ledger";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -18,7 +19,7 @@ export default async function SupplierPayablePage({ params }: { params: Promise<
   const { id } = await params;
   const user = await requireUser();
   if (!can(user, "expense.draft") && !can(user, "expense.pay"))
-    return <p className="text-sm text-[var(--muted)]">외상매입금·미지급금은 공장장·회계 담당·대표가 봅니다.</p>;
+    return <p className="text-sm text-[var(--muted)]">매입처 원장은 공장장·회계 담당·대표가 봅니다.</p>;
   const db = await getDb();
   const r = await supplierLedger(db, id);
   if (!r) notFound();
@@ -26,6 +27,7 @@ export default async function SupplierPayablePage({ params }: { params: Promise<
   const nts = r.open.length ? await freshenSupplierNts(db, id) : r.s.nts;
   const today = seoulDate();
   const draft = can(user, "expense.draft");
+  const other = await counterpartOf(db, "supplier", r.s.bizNo);
   const dueIds = r.open.filter((x) => x.dueOn <= today || x.dueOn.slice(0, 7) === today.slice(0, 7)).map((x) => x.id);
   return (
     <>
@@ -34,14 +36,27 @@ export default async function SupplierPayablePage({ params }: { params: Promise<
         sub={`결제 조건 ${payTermLabel(r.s.payTerm, r.s.payDay)} · 잔액 ${won(r.balance)}${r.prepaid.length ? ` · 선급금 잔액(미입고) ${won(r.prepaid.reduce((a, x) => a + x.balance, 0))}` : ""}`}
         actions={
           <div className="flex flex-wrap gap-2">
+            <Link href={`/money/payables/ledger?s=${id}`} className={buttonClass("secondary")}>
+              원장 조회·인쇄
+            </Link>
             <Link href={`/suppliers/${id}#bank`} className={buttonClass("secondary")}>
               업체 정보·계좌
             </Link>
           </div>
         }
       >
-        {r.s.name} 거래처 원장
+        {r.s.name} 매입처
       </PageTitle>
+      {other && (
+        <p className="mb-3 text-sm">
+          이 업체는 우리 매출처(업체 고객)이기도 합니다:{" "}
+          <Link href={other.href} className="text-[var(--accent)]">
+            {other.name} {other.label}
+          </Link>{" "}
+          <span className="text-xs text-[var(--muted)]">(받을 돈과 낼 돈은 상계하지 않고 따로 봅니다)</span>
+        </p>
+      )}
+
       <NtsWarn text={ntsWarning(r.s.name, nts)} supplierId={id} />
       <div className="grid gap-4 xl:grid-cols-2">
         <Card title="지급 결의할 것" help={{ kind: "panel", id: "pay.settle" }}>

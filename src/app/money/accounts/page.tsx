@@ -7,10 +7,10 @@ import { Badge, buttonClass, Card, Empty, PageTitle } from "../../_ui";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
-/** 업체 외상(외상매출금): 업체 고객마다 잔액·연체·청구 안 한 금액·한도. 협력업체 외상매입금 화면과 같은 모양 */
+/** 매출처 원장 첫 화면(예전 업체 외상, 대표 2026-12-04 회계 › 거래처 원장): 업체 고객마다 잔액·연체·청구 안 한 금액·한도. 협력업체 외상매입금 화면과 같은 모양 */
 export default async function CreditAccountsPage() {
   const user = await requireUser();
-  if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">업체 외상은 상담원·공장장·회계 담당·대표가 봅니다.</p>;
+  if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">매출처 원장은 상담원·공장장·회계 담당·대표가 봅니다.</p>;
   const rows = await creditAccounts(await getDb());
   const sum = (k: "balance" | "overdue" | "unbilled") => rows.reduce((s, r) => s + r[k], 0);
   const tile = (label: string, v: number, tone = "") => (
@@ -35,7 +35,7 @@ export default async function CreditAccountsPage() {
           </>
         }
       >
-        업체 외상(외상매출금)
+        매출처 원장
       </PageTitle>
       <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4">
         {tile("외상매출금 잔액", sum("balance"))}
