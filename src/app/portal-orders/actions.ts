@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { importTechbayOrders, linkPortalOrder, PortalError, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayMissedSettings, techbaySkipMissed, techbayWatchSettings } from "@/modules/partner/service";
+import { colorFillText, importTechbayOrders, linkPortalOrder, PortalError, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayMissedSettings, techbaySkipMissed, techbayWatchSettings } from "@/modules/partner/service";
 import { recordPartnerApprovals } from "@/modules/repair/estimate-approval";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
@@ -78,7 +78,7 @@ export async function importAction(form: FormData) {
       ];
       const moved = made.filter((m) => m.moved).length;
       msg = made.length
-        ? `주문 ${made.length}건을 상담으로 만들었습니다(${made.map((m) => `${m.docNo} ${m.plateNo}`).join(", ")})${moved ? ` · 다른 고객의 차 ${moved}대를 이 업체로 옮김` : ""}. 차가 들어오면 상담에서 '입고 시작'을 누르세요${order.length ? "(상품화접수 건은 테크베이 상품화 앱에도 입고완료가 자동으로 갑니다)" : ""}`
+        ? `주문 ${made.length}건을 상담으로 만들었습니다(${made.map((m) => `${m.docNo} ${m.plateNo}`).join(", ")})${moved ? ` · 다른 고객의 차 ${moved}대를 이 업체로 옮김` : ""}${colorFillText(made)}. 차가 들어오면 상담에서 '입고 시작'을 누르세요${order.length ? "(상품화접수 건은 테크베이 상품화 앱에도 입고완료가 자동으로 갑니다)" : ""}`
         : "불러올 주문이 없습니다(이미 불러왔거나 차량번호가 없음)";
     }
   } catch (e) {

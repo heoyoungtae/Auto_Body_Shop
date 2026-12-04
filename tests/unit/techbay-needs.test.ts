@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueFromMemo, memoLines, parseTechbayNeeds } from "@/modules/partner/techbay-needs";
+import { colorCodeOf, dueFromMemo, memoLines, parseTechbayNeeds } from "@/modules/partner/techbay-needs";
 
 const MEMO =
   "12/02 (수) 까지 필히 반납 부탁드립니다. 부품 수급이 불가하여 반납일까지 완료가 어려운 차량이 있다면, 카톡방에 공유 부탁드립니다. <휴일 반납 시> ‘A구역’과 ‘D구역’ 중 빈 주차구역에 주차해주시고, 공업사 앱 결과보고서에서 반납 위치를 반드시 변경해주세요. 1. 결과보고서 > 반납 위치 변경 2. 구역 선택 (예: [M2] A구역) 3. 상세 위치에 실제 주차 칸 입력 (알파벳+숫자, 예: A30) 4. 차량 사진 첨부";
@@ -35,5 +35,18 @@ describe("테크베이 기타 요구 나누기(2026-12-01)", () => {
     expect(dueFromMemo("01/05 (화) 까지", "2026-12-20")).toBe("2027-01-05");
     expect(dueFromMemo("광택 포함", "2026-12-01")).toBeNull();
     expect(dueFromMemo("13/40 까지", "2026-12-01")).toBeNull();
+  });
+});
+
+describe("외장 색 → 색상 코드(대표 결정 2026-12-04)", () => {
+  it("괄호 안 영문·숫자 코드만 읽는다", () => {
+    expect(colorCodeOf("판테라 그레이(PG9)")).toBe("PG9");
+    expect(colorCodeOf("어비스 블랙 펄 ( a2b )")).toBe("A2B");
+    expect(colorCodeOf("스노우 화이트 펄（SWP）")).toBe("SWP");
+    expect(colorCodeOf("NKA")).toBe("NKA");
+    expect(colorCodeOf("회색")).toBeNull();
+    expect(colorCodeOf("흰색(펄)")).toBeNull();
+    expect(colorCodeOf("검정(2023)")).toBeNull();
+    expect(colorCodeOf("")).toBeNull();
   });
 });

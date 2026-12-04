@@ -1983,7 +1983,7 @@ export const FIELD_HELP = {
   },
   "work.colorCode": {
     label: "컬러 코드",
-    hint: "차량의 페인트 코드(입고 점검의 색상 코드). 선택",
+    hint: "차량 정보의 색상 코드가 미리 들어옵니다(테크베이 주문은 외장 색에서). 다르면 고쳐 적기. 선택",
     example: "NKA",
     maxLength: 20,
   },

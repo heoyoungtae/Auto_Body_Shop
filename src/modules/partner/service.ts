@@ -8,7 +8,8 @@ import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { isBusinessDay } from "@/modules/platform/business-days";
 import { notifyRole } from "@/modules/platform/notify";
-import { dueFromMemo } from "./techbay-needs";
+import { colorCodeOf, dueFromMemo } from "./techbay-needs";
+import { loadPolicy } from "@/modules/platform/policy";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, consultation, customer, portalOrder, repairOrder, vehicle } from "@/db/schema";
@@ -211,6 +212,29 @@ const itemsText = (o: TechbayOrder) => o.items.map((i) => (i.type ? `[${i.type}]
 /** 상담 '기타 요구' 글: 주문 머리, 작업 항목 줄마다, 메모, 외장 */
 const needsOf = (o: TechbayOrder) => [`테크베이 주문 ${o.requestedAt ? `(요청 ${o.requestedAt.slice(0, 10)})` : ""}`.trim(), itemsText(o), o.memo && `메모: ${o.memo}`, o.color && `외장: ${o.color}`].filter(Boolean).join("\n");
 
+/** 외장 색상 코드 넣은 결과: 넣음 · 이미 같음 · 다른 코드가 적혀 있어 그대로 둠(알림) */
+export type ColorFill = { kind: "filled" | "same" | "differs"; code: string; was?: string };
+
+/** 차량 색상 코드가 비어 있으면 테크베이 코드로 채운다. 이미 적힌 코드는 바꾸지 않는다 */
+async function fillColor(db: Db, actorId: string, v: { id: string; plateNo: string; colorCode: string | null }, code: string): Promise<ColorFill> {
+  const was = (v.colorCode ?? "").trim().toUpperCase();
+  if (was === code) return { kind: "same", code };
+  if (was) return { kind: "differs", code, was };
+  await db.update(vehicle).set({ colorCode: code, updatedAt: new Date() }).where(eq(vehicle.id, v.id));
+  await writeAudit(db, { actorId, action: "vehicle.update", entityType: "vehicle", entityId: v.plateNo, before: { colorCode: null }, after: { colorCode: code, from: "techbay" } });
+  return { kind: "filled", code };
+}
+
+/** 불러오기 안내에 붙일 색상 코드 한 마디 */
+export function colorFillText(made: { plateNo: string; color?: ColorFill }[]) {
+  const filled = made.filter((m) => m.color?.kind === "filled").length;
+  const diff = made.filter((m) => m.color?.kind === "differs");
+  return [
+    filled ? ` · 외장 색상 코드 ${filled}대 차량 정보에 넣음` : "",
+    diff.length ? ` · 색상 코드가 테크베이와 다른 차 ${diff.map((m) => `${m.plateNo}(기록 ${m.color!.was}, 테크베이 ${m.color!.code})`).join(", ")}: 차량 정보에서 확인하세요` : "",
+  ].join("");
+}
+
 /** 고른 테크베이 주문을 업체 고객 앞 상담(CS)으로 만든다. 차량·요청 항목·메모를 불러오고 그쪽 주문과 잇는다 */
 export async function importTechbayOrders(db: Db, actor: Actor, customerId: string, hashIds: string[], f?: typeof fetch, now = new Date(), listStatus: TechbayListStatus = "reception_completed") {
   must(actor);
@@ -222,7 +246,8 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
   const done = await importedIds(db);
   const r = await wrap(async () => (await techbayClient(db, actor.id, f)).orders((h) => done.has(h) || !want.has(h), listStatus));
   if (!r.connected) throw new PortalError("테크베이 연결이 끝났습니다. 인증번호로 다시 로그인해 주세요");
-  const made: { consultId: string; docNo: string; plateNo: string; moved: boolean }[] = [];
+  const made: { consultId: string; docNo: string; plateNo: string; moved: boolean; color?: ColorFill }[] = [];
+  const colorOn = (await loadPolicy(db, seoulDate(now)))["intake.techbay_color"] === 1;
   for (const o of r.rows) {
     if (!o.plateNo) continue;
     const plate = normalizePlate(o.plateNo);
@@ -233,6 +258,9 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
       await moveVehicle(db, actor.id, same.id, customerId);
       moved = true;
     }
+    // 외장 색 → 차량 색상 코드(대표 결정 2026-12-04, 설정 › 테크베이에서 끔). 빈 칸만 채운다
+    const code = colorOn ? colorCodeOf(o.color) : null;
+    const color: ColorFill | undefined = !code ? undefined : same ? await fillColor(db, actor.id, same, code) : { kind: "filled", code };
     const row = await createConsultation(
       db,
       actor.id,
@@ -240,7 +268,7 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
         branchId: actorBranch(actor),
         customerId,
         vehicleId: same?.id,
-        newVehicle: same ? undefined : { plateNo: plate, vin: o.vin || undefined, maker: o.make || undefined, model: o.model || undefined, year: o.year, mileage: o.mileage || null, colorCode: undefined },
+        newVehicle: same ? undefined : { plateNo: plate, vin: o.vin || undefined, maker: o.make || undefined, model: o.model || undefined, year: o.year, mileage: o.mileage || null, colorCode: code ?? undefined },
         mileage: null,
         channel: "partner",
         damageTypes: [],
@@ -267,7 +295,7 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
       createdBy: actor.id,
     });
     await writeAudit(db, { actorId: actor.id, action: "portal.import", entityType: "consultation", entityId: row.docNo, after: { platform: "techbay", ext: o.hashId, plate, source: listStatus } });
-    made.push({ consultId: row.id, docNo: row.docNo, plateNo: plate, moved });
+    made.push({ consultId: row.id, docNo: row.docNo, plateNo: plate, moved, color });
   }
   return made;
 }
@@ -332,7 +360,13 @@ export async function refreshTechbayOrder(db: Db, actor: { id: string }, consult
   if ((old.color ?? "") !== fresh.color) what.push("외장");
   if (!what.length) return { changed: false };
   const merged = { ...old, ...fresh, requestedAt: old.requestedAt || fresh.requestedAt, source: old.source };
-  const [cs] = await db.select({ needs: consultation.needs, docNo: consultation.docNo }).from(consultation).where(eq(consultation.id, consultationId));
+  const [cs] = await db.select({ needs: consultation.needs, docNo: consultation.docNo, vehicleId: consultation.vehicleId }).from(consultation).where(eq(consultation.id, consultationId));
+  // 외장이 바뀌었고 차량 색상 코드가 비어 있으면 채운다(이미 적힌 코드는 그대로)
+  const code = what.includes("외장") ? colorCodeOf(fresh.color) : null;
+  if (code && cs?.vehicleId && (await loadPolicy(db, seoulDate(now)))["intake.techbay_color"] === 1) {
+    const [v] = await db.select({ id: vehicle.id, plateNo: vehicle.plateNo, colorCode: vehicle.colorCode }).from(vehicle).where(eq(vehicle.id, cs.vehicleId));
+    if (v) await fillColor(db, actor.id, v, code);
+  }
   const due = dueFromMemo(merged.memo, merged.requestedAt || seoulDate(now));
   await db
     .update(consultation)
