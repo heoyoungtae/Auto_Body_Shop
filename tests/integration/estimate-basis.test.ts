@@ -10,7 +10,7 @@ import { createConsultation } from "@/modules/customer/service";
 import { DIRECTION_SLOTS } from "@/modules/repair/rules";
 import { addPhoto, confirmDiagnosis, listDamage, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
 import { createEstimate, getEstimate, moveLineOrder } from "@/modules/repair/estimate";
-import { basisAudit, basisHistory, loadBasis, resetBasis, revertBasis, saveCatOrder, savePartOrder } from "@/modules/repair/estimate-basis-store";
+import { basisAudit, basisHistory, loadBasis, resetBasis, revertBasis, saveCalc, saveCatOrder, savePartOrder } from "@/modules/repair/estimate-basis-store";
 import { DEFAULT_PART_ORDER } from "@/modules/repair/estimate-basis";
 import { seedShop, testDb } from "./db";
 import { TINY_PNG, TINY_WEBP } from "../fixtures/tiny-images";
@@ -158,5 +158,22 @@ describe("설정 › 견적 기준", () => {
     await revertBasis(db, owner(), h[0].at, new Date(now.getTime() + 1000));
     expect((await loadBasis(db)).partOrder).toEqual(DEFAULT_PART_ORDER);
     expect((await basisAudit(db)).filter((a) => a.action === "estimate.basis").length).toBe(2);
+  });
+
+  it("계산 비율: 저장·이력·처음 값으로, 예전 이력 되돌리기는 비율을 건드리지 않는다", async () => {
+    await savePartOrder(db, owner(), [...DEFAULT_PART_ORDER].reverse(), "뒤집기", now);
+    await saveCalc(db, owner(), { spotPct: "60", moldingWords: "몰딩, 엠블럼" }, new Date(now.getTime() + 1000));
+    let b = await loadBasis(db);
+    expect([b.calc.spotPct, b.calc.innerPct, b.calc.moldingWords]).toEqual([60, 50, ["몰딩", "엠블럼"]]);
+    const h = await basisHistory(db);
+    expect(h[0].what).toMatch(/부분도색 50% → 60%/);
+    expect(h[0].what).toMatch(/\+엠블럼/);
+    // 부위 차례 이력을 되돌려도 비율은 그대로
+    await revertBasis(db, owner(), h[1].at, new Date(now.getTime() + 2000));
+    b = await loadBasis(db);
+    expect(b.partOrder).toEqual(DEFAULT_PART_ORDER);
+    expect(b.calc.spotPct).toBe(60);
+    await resetBasis(db, owner(), "calc", new Date(now.getTime() + 3000));
+    expect((await loadBasis(db)).calc.spotPct).toBe(50);
   });
 });

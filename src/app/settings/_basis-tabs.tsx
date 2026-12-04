@@ -4,13 +4,15 @@ import Link from "next/link";
 import { buttonClass } from "../_ui";
 
 export const BASIS_TABS = [
-  { k: "order", href: "/settings/estimate-basis", label: "차 부위·차례" },
+  { k: "order", href: "/settings/estimate-basis", label: "부위·차례" },
   { k: "detach", href: "/settings/estimate-rules", label: "같이 넣는 작업" },
+  { k: "calc", href: "/settings/estimate-basis?tab=calc", label: "계산 비율" },
   { k: "labor", href: "/settings/labor", label: "공임 기준표" },
   { k: "partner", href: "/settings/labor/partner", label: "업체 단가표" },
   { k: "subparts", href: "/settings/body-parts", label: "세부 부위" },
-  { k: "techbay", href: "/settings/techbay?tab=words", label: "테크베이 글 읽기" },
-  { k: "numbers", href: "/settings/policies?g=work", label: "견적 숫자(정책값)" },
+  { k: "techbay", href: "/settings/techbay?tab=words", label: "테크베이 글" },
+  { k: "numbers", href: "/settings/policies?g=work", label: "견적 숫자" },
+  { k: "xlsx", href: "/settings/estimate-basis?tab=import", label: "엑셀" },
   { k: "history", href: "/settings/estimate-basis?tab=history", label: "바꾼 이력" },
 ] as const;
 export type BasisTab = (typeof BASIS_TABS)[number]["k"];

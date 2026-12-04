@@ -9,7 +9,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { partLabel } from "./body-map";
-import { CAT_STEPS, type CatStep, damagesInPartOrder, DEFAULT_BASIS, type EstimateBasis, normBasis } from "./estimate-basis";
+import { CAT_STEPS, type CatStep, damagesInPartOrder, DEFAULT_BASIS, type EstimateBasis, type EstimateCalc, normBasis, normCalc } from "./estimate-basis";
 
 const KEY = "estimate.basis";
 const HISTORY_MAX = 50;
@@ -31,8 +31,8 @@ async function loadStored(db: Db): Promise<Stored> {
 
 /** 지금 견적 기준(저장한 것이 없으면 처음 값) */
 export async function loadBasis(db: Db): Promise<EstimateBasis> {
-  const { partOrder, catOrder } = await loadStored(db);
-  return { partOrder, catOrder };
+  const { partOrder, catOrder, calc } = await loadStored(db);
+  return { partOrder, catOrder, calc };
 }
 
 export async function basisHistory(db: Db) {
@@ -40,12 +40,12 @@ export async function basisHistory(db: Db) {
 }
 
 /** 처음 값과 다른지(화면 '처음 값으로' 단추·규칙 한눈에) */
-export const isDefaultBasis = (b: EstimateBasis) => JSON.stringify(b.partOrder) === JSON.stringify(DEFAULT_BASIS.partOrder) && JSON.stringify(b.catOrder) === JSON.stringify(DEFAULT_BASIS.catOrder);
+export const isDefaultBasis = (b: EstimateBasis, k?: keyof EstimateBasis) => (k ? [k] : (Object.keys(DEFAULT_BASIS) as (keyof EstimateBasis)[])).every((x) => JSON.stringify(b[x]) === JSON.stringify(DEFAULT_BASIS[x]));
 
 async function put(db: Db, actor: Actor, next: EstimateBasis, what: string, now: Date) {
   if (!can(actor, "settings.edit")) throw new UserError("견적 기준은 대표가 바꿉니다(권한표 '설정 바꾸기')");
   const d = await loadStored(db);
-  const before = { partOrder: d.partOrder, catOrder: d.catOrder };
+  const before: EstimateBasis = { partOrder: d.partOrder, catOrder: d.catOrder, calc: d.calc };
   const clean = normBasis(next);
   if (JSON.stringify(clean) === JSON.stringify(before)) throw new UserError("바뀐 것이 없습니다");
   // 이력 시각은 되돌리기 열쇠라 겹치지 않게
@@ -85,21 +85,49 @@ export async function saveCatOrder(db: Db, actor: Actor, order: CatStep[], now =
   return put(db, actor, { ...cur, catOrder: order }, `같은 번호 안 차례: ${order.map((s) => CAT_STEPS[s].label).join(" → ")}`, now);
 }
 
-/** 처음 값으로(부위 차례·같은 번호 안 차례 중 하나 또는 둘 다) */
-export async function resetBasis(db: Db, actor: Actor, which: "part" | "cat" | "all", now = new Date()) {
+/** 계산 비율·작은 부품 낱말 저장 */
+export async function saveCalc(db: Db, actor: Actor, raw: Partial<Record<keyof EstimateCalc, unknown>>, now = new Date()) {
   const cur = await loadBasis(db);
-  const next = {
-    partOrder: which === "cat" ? cur.partOrder : DEFAULT_BASIS.partOrder,
-    catOrder: which === "part" ? cur.catOrder : DEFAULT_BASIS.catOrder,
-  };
-  return put(db, actor, next, which === "part" ? "부위 차례를 처음 값으로" : which === "cat" ? "같은 번호 안 차례를 처음 값으로" : "견적 기준을 모두 처음 값으로", now);
+  const calc = normCalc({ ...cur.calc, ...raw });
+  const what: string[] = [];
+  if (calc.spotPct !== cur.calc.spotPct) what.push(`부분도색 ${cur.calc.spotPct}% → ${calc.spotPct}%`);
+  if (calc.innerPct !== cur.calc.innerPct) what.push(`내판 ${cur.calc.innerPct}% → ${calc.innerPct}%`);
+  for (const k of ["moldingWords", "spoilerWords", "notSmallWords"] as const) {
+    const add = calc[k].filter((w) => !cur.calc[k].includes(w));
+    const del = cur.calc[k].filter((w) => !calc[k].includes(w));
+    if (add.length || del.length) what.push(`${k === "moldingWords" ? "몰딩" : k === "spoilerWords" ? "스포일러" : "작은 부품 아님"} 낱말${add.length ? ` +${add.join("·")}` : ""}${del.length ? ` −${del.join("·")}` : ""}`);
+  }
+  return put(db, actor, { ...cur, calc }, `계산 비율: ${what.join(", ") || "바꿈"}`, now);
 }
 
-/** 이력 한 줄 되돌리기: 그 바꿈 바로 전 모습으로 */
+const RESET_WHAT = { part: "부위 차례를 처음 값으로", cat: "같은 번호 안 차례를 처음 값으로", calc: "계산 비율·작은 부품 낱말을 처음 값으로", all: "견적 기준을 모두 처음 값으로" } as const;
+export type ResetWhich = keyof typeof RESET_WHAT;
+export const isResetWhich = (s: string): s is ResetWhich => s in RESET_WHAT;
+
+/** 처음 값으로(부위 차례·같은 번호 안 차례·계산 비율 중 하나 또는 모두) */
+export async function resetBasis(db: Db, actor: Actor, which: ResetWhich, now = new Date()) {
+  const cur = await loadBasis(db);
+  const next: EstimateBasis = {
+    partOrder: which === "part" || which === "all" ? DEFAULT_BASIS.partOrder : cur.partOrder,
+    catOrder: which === "cat" || which === "all" ? DEFAULT_BASIS.catOrder : cur.catOrder,
+    calc: which === "calc" || which === "all" ? DEFAULT_BASIS.calc : cur.calc,
+  };
+  return put(db, actor, next, RESET_WHAT[which], now);
+}
+
+/** 이력 한 줄 되돌리기: 그 바꿈이 바꾼 칸만 바로 전 모습으로(그 뒤에 바꾼 다른 칸은 그대로) */
 export async function revertBasis(db: Db, actor: Actor, at: string, now = new Date()) {
-  const h = (await loadStored(db)).history.find((x) => x.at === at);
-  if (!h) throw new UserError("되돌릴 이력을 찾지 못했습니다. 화면을 새로 고쳐 주세요");
-  return put(db, actor, h.before, `되돌림: ${h.what}`, now);
+  const d = await loadStored(db);
+  const i = d.history.findIndex((x) => x.at === at);
+  if (i < 0) throw new UserError("되돌릴 이력을 찾지 못했습니다. 화면을 새로 고쳐 주세요");
+  const h = d.history[i];
+  const cur: EstimateBasis = { partOrder: d.partOrder, catOrder: d.catOrder, calc: d.calc };
+  // 그 바꿈 바로 뒤 모습 = 다음 이력의 '전' (없으면 지금)
+  const after = normBasis(d.history[i + 1]?.before ?? cur);
+  const before = normBasis({ ...after, ...h.before }); // 예전 이력에 없던 칸은 바뀌지 않은 것으로
+  const next = { ...cur };
+  for (const k of Object.keys(DEFAULT_BASIS) as (keyof EstimateBasis)[]) if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) (next as Record<string, unknown>)[k] = before[k];
+  return put(db, actor, next, `되돌림: ${h.what}`, now);
 }
 
 /** 한 자리 옮기기 설명(이력 글) */
@@ -140,6 +168,7 @@ export async function renumberDamages(db: Db, roId: string, partOrder?: readonly
 export const BASIS_AUDIT: Record<string, string> = {
   "estimate.basis": "부위·같은 번호 안 차례",
   "estimate.detach_rules": "같이 넣는 작업",
+  "estimate.basis_import": "엑셀 올리기",
   "labor.change": "공임 기준표",
   "labor.add": "공임 기준표 항목 더함",
   "partner_rate.create": "업체 단가표 만듦",
@@ -174,6 +203,6 @@ export async function basisAudit(db: Db, limit = 80) {
 /** 감사 기록 한 줄 → 짧은 설명 */
 export function auditWhat(after: unknown): string {
   const a = (after && typeof after === "object" ? after : {}) as Record<string, unknown>;
-  for (const k of ["what", "label", "name", "part", "code", "word"]) if (typeof a[k] === "string" && a[k]) return a[k] as string;
+  for (const k of ["what", "label", "name", "part", "code", "word", "file"]) if (typeof a[k] === "string" && a[k]) return a[k] as string;
   return "";
 }

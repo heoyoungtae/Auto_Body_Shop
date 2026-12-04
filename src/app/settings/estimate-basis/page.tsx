@@ -4,7 +4,7 @@
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { BODY_PARTS, BODY_TYPES, type BodyType, partLabel, partsOf, VIEW_LABEL, viewsOf } from "@/modules/repair/body-map";
-import { areaOf, CAT_STEPS, DEFAULT_BASIS, PART_AREAS } from "@/modules/repair/estimate-basis";
+import { areaOf, CAT_STEPS, DEFAULT_BASIS, DEFAULT_CALC, type EstimateBasis, PART_AREAS } from "@/modules/repair/estimate-basis";
 import { auditWhat, BASIS_AUDIT, basisAudit, basisHistory, isDefaultBasis, loadBasis } from "@/modules/repair/estimate-basis-store";
 import { loadSubParts, subPartsOf } from "@/modules/repair/sub-parts";
 import { seoulDateTime } from "@/modules/platform/time";
@@ -12,9 +12,13 @@ import { appUser } from "@/db/schema";
 import { inArray } from "drizzle-orm";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
-import { Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
+import { buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
-import { resetBasisAction, revertBasisAction, saveCatOrderAction, savePartOrderAction } from "./actions";
+import { applyBasisImportAction, resetBasisAction, revertBasisAction, saveCalcAction, saveCatOrderAction, savePartOrderAction, stageBasisImportAction } from "./actions";
+import { NumberField, TextField } from "../../_input";
+import { pendingBasisImport } from "@/modules/repair/estimate-basis-xlsx";
+import { AssistForm } from "../../_assist";
+import { SheetFile } from "../../money/bank/sheet-file";
 import { OrderEditor, type OrderRow } from "./order-editor";
 
 const BODIES = Object.keys(BODY_TYPES) as BodyType[];
@@ -40,6 +44,8 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
   const canEdit = can(user, "settings.edit");
   const db = await getDb();
   const history = q.tab === "history";
+  const xlsx = q.tab === "import";
+  const calcTab = q.tab === "calc";
   const [basis, extras] = await Promise.all([loadBasis(db), loadSubParts(db)]);
   const has = Object.fromEntries(BODIES.map((b) => [b, new Set(partsOf(b).map((p) => p.id))]));
   const partRows: OrderRow[] = BODY_PARTS.map((p) => {
@@ -73,16 +79,22 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
   }));
   return (
     <>
-      <PageTitle help="settings.estimateBasis" std="STD-03 4절" sub="견적에 쓰는 기준을 한곳에서 봅니다. 위 탭으로 같이 넣는 작업·공임 기준표·업체 단가표·세부 부위·테크베이 글 읽기·견적 숫자로 갑니다.">
+      <PageTitle help="settings.estimateBasis" std="STD-03 4절" sub="견적에 쓰는 기준을 한곳에서 보고 고칩니다. 앱 전체 규칙은 설정 › 규칙 한눈에서 봅니다.">
         견적 기준
       </PageTitle>
-      <BasisTabs on={history ? "history" : "order"} />
+      <BasisTabs on={history ? "history" : xlsx ? "xlsx" : calcTab ? "calc" : "order"} />
       <div className="mb-3 space-y-2">
         <ErrorBox message={q.error} />
         {q.notice && <Notice>{q.notice}</Notice>}
       </div>
       {history ? (
         <HistoryCards canEdit={canEdit} />
+      ) : xlsx ? (
+        <XlsxCards canEdit={canEdit} />
+      ) : calcTab ? (
+        <div className="max-w-2xl">
+          <CalcCard basis={basis} canEdit={canEdit} />
+        </div>
       ) : (
         // 왼쪽 넓은 부위 표, 오른쪽 좁은 칸(같은 번호 안 차례·번호가 붙는 때)이 따라온다(빈 공간 없이)
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -118,7 +130,41 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
   );
 }
 
-function ResetForm({ which, label }: { which: "part" | "cat"; label: string }) {
+function CalcCard({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }) {
+  return (
+    <Card title="계산 비율 · 작은 부품" help={{ kind: "panel", id: "set.calc" }}>
+      {canEdit ? (
+        <AssistForm id="basis-calc" action={saveCalcAction} className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField help="basis.spotPct" name="spotPct" required unit="%" min={0} max={100} defaultValue={basis.calc.spotPct} current={basis.calc.spotPct} suggested={DEFAULT_CALC.spotPct} />
+            <NumberField help="basis.innerPct" name="innerPct" required unit="%" min={0} max={100} defaultValue={basis.calc.innerPct} current={basis.calc.innerPct} suggested={DEFAULT_CALC.innerPct} />
+          </div>
+          <TextField help="basis.moldingWords" name="moldingWords" defaultValue={basis.calc.moldingWords.join(", ")} />
+          <TextField help="basis.spoilerWords" name="spoilerWords" defaultValue={basis.calc.spoilerWords.join(", ")} />
+          <TextField help="basis.notSmallWords" name="notSmallWords" defaultValue={basis.calc.notSmallWords.join(", ")} />
+          <SubmitButton>계산 비율 저장</SubmitButton>
+        </AssistForm>
+      ) : (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+          <dt className="text-[var(--muted)]">부분도색</dt>
+          <dd>판 도장의 {basis.calc.spotPct}%</dd>
+          <dt className="text-[var(--muted)]">안쪽(내판)</dt>
+          <dd>판 도장의 {basis.calc.innerPct}%</dd>
+          <dt className="text-[var(--muted)]">몰딩 공임</dt>
+          <dd>{basis.calc.moldingWords.join(", ") || "—"}</dd>
+          <dt className="text-[var(--muted)]">스포일러 공임</dt>
+          <dd>{basis.calc.spoilerWords.join(", ") || "—"}</dd>
+          <dt className="text-[var(--muted)]">작은 부품 아님</dt>
+          <dd>{basis.calc.notSmallWords.join(", ") || "—"}</dd>
+        </dl>
+      )}
+      <p className="mt-2 text-xs text-[var(--muted)]">업체 단가표를 쓰는 견적의 부분도색은 그 업체의 부분도색 단가(SPOT)를 씁니다. 이미 만든 견적 줄은 바뀌지 않습니다.</p>
+      {canEdit && JSON.stringify(basis.calc) !== JSON.stringify(DEFAULT_BASIS.calc) && <ResetForm which="calc" label="계산 비율을 처음 값으로" />}
+    </Card>
+  );
+}
+
+function ResetForm({ which, label }: { which: "part" | "cat" | "calc"; label: string }) {
   return (
     <form action={resetBasisAction} className="mt-2">
       <input type="hidden" name="which" value={which} />
@@ -141,7 +187,7 @@ async function HistoryCards({ canEdit }: { canEdit: boolean }) {
   );
   return (
     <Panels>
-      <Card title="부위·같은 번호 안 차례 이력" help={{ kind: "panel", id: "set.basisHistory" }}>
+      <Card title="부위 차례·같은 번호 안 차례·계산 비율 이력" help={{ kind: "panel", id: "set.basisHistory" }}>
         {mine.length ? (
           <ul className="divide-y divide-[var(--line)] text-sm">
             {mine.map((h) => (
@@ -191,6 +237,80 @@ async function HistoryCards({ canEdit }: { canEdit: boolean }) {
         )}
         <p className="mt-2 text-xs text-[var(--muted)]">공임 기준표·업체 단가표·테크베이 규칙은 그 화면에서도 이력과 되돌리기를 봅니다.</p>
       </Card>
+    </Panels>
+  );
+}
+
+async function XlsxCards({ canEdit }: { canEdit: boolean }) {
+  const p = canEdit ? await pendingBasisImport(await getDb()) : null;
+  return (
+    <Panels>
+      <Card title="엑셀 받기·올리기" help={{ kind: "panel", id: "set.basisXlsx" }}>
+        <p className="mb-3 text-sm">견적 기준 전체를 엑셀 한 파일로 받습니다. 고쳐서 아래로 올리면 바뀐 것만 먼저 보여 줍니다.</p>
+        <a href="/api/estimate-basis" className={buttonClass("secondary")}>
+          엑셀로 받기
+        </a>
+        {canEdit ? (
+          <AssistForm id="basis-import" action={stageBasisImportAction} className="mt-4 space-y-3" guard={false}>
+            <SheetFile help="basis.file" />
+            <SubmitButton>올려서 바뀐 것 보기</SubmitButton>
+          </AssistForm>
+        ) : (
+          <p className="mt-3 text-sm text-[var(--muted)]">올리기(바꾸기)는 대표가 합니다.</p>
+        )}
+      </Card>
+      {p && (
+        <Card wide title={`올린 엑셀 — 바뀐 것 ${p.changes.length}가지`} help={{ kind: "panel", id: "set.basisPending" }}>
+          <p className="mb-2 text-xs text-[var(--muted)]">
+            {p.file} · {seoulDateTime(p.at)} 올림. 아직 아무것도 바뀌지 않았습니다.
+          </p>
+          {p.changes.length ? (
+            <form action={applyBasisImportAction}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
+                      <th className="py-1.5 pr-2 font-medium whitespace-nowrap">적용</th>
+                      <th className="py-1.5 pr-3 font-medium">시트</th>
+                      <th className="py-1.5 pr-3 font-medium">무엇</th>
+                      <th className="py-1.5 pr-3 font-medium">지금</th>
+                      <th className="py-1.5 font-medium">엑셀</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--line)]">
+                    {p.changes.map((c) => (
+                      <tr key={c.id} className={c.skip ? "text-[var(--muted)]" : undefined}>
+                        <td className="py-1 pr-2 align-top">
+                          {c.skip ? "건너뜀" : <input type="checkbox" data-assist="group" name="pick" value={c.id} defaultChecked={!c.id.startsWith("det-del-")} className="size-4" aria-label={`${c.what} 적용`} />}
+                        </td>
+                        <td className="py-1 pr-3 align-top whitespace-nowrap">{c.sheet}</td>
+                        <td className="py-1 pr-3 align-top">
+                          {c.what}
+                          {c.skip && <div className="text-xs text-[var(--warn)]">{c.skip}</div>}
+                        </td>
+                        <td className="py-1 pr-3 align-top">{c.before}</td>
+                        <td className="py-1 align-top font-medium">{c.after}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <SubmitButton>고른 것 적용</SubmitButton>
+                <SubmitButton variant="secondary" name="intent" value="drop" noValidate>
+                  버리기(아무것도 안 바꿈)
+                </SubmitButton>
+              </div>
+            </form>
+          ) : (
+            <form action={applyBasisImportAction} className="flex flex-wrap items-center gap-2 text-sm">
+              <span>지금 기준과 다른 것이 없습니다.</span>
+              <input type="hidden" name="intent" value="drop" />
+              <SubmitButton variant="secondary">닫기</SubmitButton>
+            </form>
+          )}
+        </Card>
+      )}
     </Panels>
   );
 }

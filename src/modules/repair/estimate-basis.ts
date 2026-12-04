@@ -95,11 +95,61 @@ export type CatStep = keyof typeof CAT_STEPS;
 export const DEFAULT_CAT_ORDER: CatStep[] = ["detach", "sheet", "paint", "spot", "part", "etc"];
 export const isCatStep = (s: string): s is CatStep => s in CAT_STEPS;
 
-export type EstimateBasis = { partOrder: string[]; catOrder: CatStep[] };
+/**
+ * 견적 계산 비율과 작은 부품 낱말(대표 2026-12-01 정한 값이 처음 값, 2026-12-04 "모든 규칙은 설정에서").
+ * spotPct: 부분도색 = 판 도장(재료비 포함)의 몇 %, innerPct: 안쪽(내판) 도장 = 판 도장의 몇 %.
+ * 세부 부위 이름에 낱말이 들어 있으면 작은 부품: moldingWords는 몰딩 공임, spoilerWords는 스포일러 공임, notSmallWords는 큰 판의 일부(먼저 봄).
+ */
+export type EstimateCalc = { spotPct: number; innerPct: number; moldingWords: string[]; spoilerWords: string[]; notSmallWords: string[] };
+export const DEFAULT_CALC: EstimateCalc = {
+  spotPct: 50,
+  innerPct: 50,
+  moldingWords: ["가니시", "가니쉬", "몰딩", "트림", "클래딩", "스커트", "스키드"],
+  spoilerWords: ["스포일러"],
+  notSmallWords: ["(립)", "디퓨저"],
+};
+export const CALC_WORDS = {
+  moldingWords: "몰딩 공임으로 보는 낱말",
+  spoilerWords: "스포일러 공임으로 보는 낱말",
+  notSmallWords: "작은 부품이 아닌 낱말(큰 판의 일부)",
+} as const;
+export const WORDS_MAX = 30;
+
+export type EstimateBasis = { partOrder: string[]; catOrder: CatStep[]; calc: EstimateCalc };
 export const DEFAULT_BASIS: EstimateBasis = {
   partOrder: DEFAULT_PART_ORDER,
   catOrder: DEFAULT_CAT_ORDER,
+  calc: DEFAULT_CALC,
 };
+
+/** 낱말 목록: 쉼표·줄바꿈으로 나눈 글도 받는다. 띄어쓰기는 빼고(세부 부위도 띄어쓰기 없이 견줌), 겹친 것·빈 것은 뺀다 */
+export function normWords(raw: unknown): string[] {
+  const list = typeof raw === "string" ? raw.split(/[,，\n]/) : Array.isArray(raw) ? raw : [];
+  const out: string[] = [];
+  for (const x of list) {
+    if (typeof x !== "string") continue;
+    const w = x.replace(/\s+/g, "").slice(0, 20);
+    if (w && !out.includes(w)) out.push(w);
+  }
+  return out.slice(0, WORDS_MAX);
+}
+
+const pct = (v: unknown, d: number) => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : d;
+};
+
+export function normCalc(raw: unknown): EstimateCalc {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const words = (k: keyof typeof CALC_WORDS) => (Array.isArray(d[k]) || typeof d[k] === "string" ? normWords(d[k]) : DEFAULT_CALC[k]);
+  return {
+    spotPct: pct(d.spotPct, DEFAULT_CALC.spotPct),
+    innerPct: pct(d.innerPct, DEFAULT_CALC.innerPct),
+    moldingWords: words("moldingWords"),
+    spoilerWords: words("spoilerWords"),
+    notSmallWords: words("notSmallWords"),
+  };
+}
 
 /** 저장된 부위 차례를 고른다: 모르는 부위·겹친 부위는 빼고, 빠진 부위는 처음 차례 자리 근처(앞 부위 바로 뒤)에 넣는다 */
 export function normPartOrder(raw: unknown): string[] {
@@ -132,6 +182,7 @@ export const normBasis = (raw: unknown): EstimateBasis => {
   return {
     partOrder: normPartOrder(d.partOrder),
     catOrder: normCatOrder(d.catOrder),
+    calc: normCalc(d.calc),
   };
 };
 

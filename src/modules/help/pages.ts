@@ -393,6 +393,19 @@ export const PAGE_HELP = {
     ],
     refs: ["STD-08 설비·현장 관리", "본점·지점 구분 방식 제안(2026-11-19)"],
   },
+  "settings.rules": {
+    title: "규칙 한눈에",
+    purpose: "앱이 따르는 규칙(기준)이 어디서 정해지는지 한 목록으로 봅니다. 대표 원칙(2026-12-04): 앱 안에 박힌 기준은 알 수 없으므로 모든 규칙은 설정에서 관리합니다. 아직 앱 안에 박힌 규칙은 회색으로 보이고, 묶음 차례(1 견적 → 2 작업·검사 → 3 돈·구매 → 4 인사·품질)로 설정에 옮깁니다.",
+    who: "모든 직원이 봅니다. 규칙을 바꾸는 것은 각 설정 화면에서 대표가 합니다.",
+    steps: [
+      "위 분야 단추로 견적·수리, 작업·검사 등 분야만 골라 봅니다.",
+      "'설정에서 고침' 규칙은 '고치는 곳'을 눌러 그 설정 화면으로 갑니다.",
+      "견적 기준은 처음 값에서 바꿨으면 '처음 값에서 바꿈'이 붙습니다.",
+      "'엑셀로 받기'로 목록 전체를 받아 둘 수 있습니다(보기용).",
+    ],
+    tips: ["상태 이름(작성 중·승인 등)·단계 이름처럼 규칙이 아닌 이름은 목록에 넣지 않습니다.", "법령이 정한 값(세율·4대보험·최저임금·법정 서식)은 보기만 합니다. 최저임금·공휴일은 앱이 스스로 갱신합니다."],
+    refs: ["모든 규칙 설정에서 관리 검토(2026-12-04)"],
+  },
   "settings.estimateBasis": {
     title: "견적 기준",
     purpose: "견적에 쓰는 기준을 한곳에서 보고 고칩니다(대표 원칙: 앱 안에 박힌 기준 없이 모든 규칙은 설정에서). 이 화면에서는 차 부위 목록과 부위 차례(진단 번호·견적 줄 차례), 같은 번호 안 차례를 정하고, 위 탭으로 같이 넣는 작업·공임 기준표·업체 단가표·세부 부위·테크베이 글 읽기·견적 숫자로 갑니다.",
@@ -3740,6 +3753,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/tv": "tv",
   "/tv/techbay": "tvTechbay",
   "/settings/body-parts": "settings.bodyParts",
+  "/settings/rules": "settings.rules",
   "/settings/estimate-basis": "settings.estimateBasis",
   "/settings/estimate-rules": "settings.estimateRules",
   "/settings/branches": "settings.branches",
