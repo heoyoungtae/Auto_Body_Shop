@@ -232,13 +232,17 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
             {list.length ? (
               // 대표 2026-12-04 "정렬하고": 칸을 세로로 맞춘 표. 입고 전(RO 없음)이 위, 그다음 RO 번호 큰 것부터
               <div id="portal-list" className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="text-sm">
                   <tbody className="divide-y divide-[var(--line)]">
                     {sorted.map((o) => {
                       const live = liveOf(o.o);
-                      const q = [o.o.plateNo, o.customerName, o.o.extNo ?? o.o.extId, o.ro?.docNo ?? "상담 입고 전", live?.label].filter(Boolean).join(" ");
+                      const q = [seoulDateTime(o.o.createdAt.toISOString()).slice(5), o.o.plateNo, o.customerName, o.o.extNo ?? o.o.extId, o.ro?.docNo ?? "상담 입고 전", live?.label].filter(Boolean).join(" ");
                       return (
                         <tr key={o.o.id} data-q={q}>
+                          {/* 대표 2026-12-05 "불러온 일시를 앞에" */}
+                          <td className="whitespace-nowrap py-1.5 pr-3 text-xs tabular-nums text-[var(--muted)]" title="이 앱으로 불러온 일시">
+                            {seoulDateTime(o.o.createdAt.toISOString()).slice(5)}
+                          </td>
                           <td className="whitespace-nowrap py-1.5 pr-3 font-semibold">{o.o.plateNo ?? "-"}</td>
                           <td className="whitespace-nowrap py-1.5 pr-3">{o.customerName}</td>
                           <td className="whitespace-nowrap py-1.5 pr-3 text-xs text-[var(--muted)]">{o.o.extNo ?? o.o.extId}</td>
