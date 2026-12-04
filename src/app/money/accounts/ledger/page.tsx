@@ -9,7 +9,7 @@ import { creditLedger } from "@/modules/money/credit";
 import { arLedger, KIND_LABEL, LEDGER_STATES, LEDGER_VIEWS, normLedgerQuery, type LedgerQuery } from "@/modules/money/ar-ledger";
 import { ledgerCustomers } from "@/modules/money/ledger-basis-store";
 import { seoulDate } from "@/modules/platform/time";
-import { DateField, MiniSelect, TextField } from "../../../_input";
+import { DateRangeField, MiniSelect, TextField } from "../../../_input";
 import { requireUser } from "../../../_lib/session";
 import { SubmitButton } from "../../../_submit";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../../_ui";
@@ -94,13 +94,12 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
             </form>
           </span>
         </PageTitle>
-        <form method="get" className="mb-3 flex flex-wrap items-end gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-2.5">
+        <form method="get" className="mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
           {q.customerId && <input type="hidden" name="c" value={q.customerId} />}
-          <DateField help="ledger.from" name="from" defaultValue={q.from} quick={[]} plain />
-          <DateField help="ledger.to" name="to" defaultValue={q.to} quick={[]} plain />
-          <span className="flex !flex-none items-center gap-1 text-sm">
+          <DateRangeField help="ledger.range" fromName="from" toName="to" from={q.from} to={q.to} />
+          <span className="flex !flex-none items-center gap-0.5 text-sm">
             {quick.map((x) => (
-              <Link key={x.label} href={`/money/accounts/ledger?${qs(q, { from: x.from, to: x.to })}`} className={buttonClass(q.from === x.from && q.to === x.to ? "primary" : "secondary")}>
+              <Link key={x.label} href={`/money/accounts/ledger?${qs(q, { from: x.from, to: x.to })}`} className={`${buttonClass(q.from === x.from && q.to === x.to ? "primary" : "secondary")} !h-9 !px-2 !text-xs`}>
                 {x.label}
               </Link>
             ))}
@@ -113,11 +112,11 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
               <MiniSelect help="ledger.state" name="state" defaultValue={q.state} options={opts(LEDGER_STATES)} />
             </span>
           )}
-          <div className="w-72 !flex-none">
-            <TextField help="ledger.q" name="q" defaultValue={q.q} />
-          </div>
-          <span className="flex !flex-none items-center">
-            <SubmitButton>조회</SubmitButton>
+          <span className="!min-w-72 !flex-1 !flex-nowrap items-center">
+            <TextField help="ledger.q" name="q" defaultValue={q.q} clearable />
+            <span className="!flex-none">
+              <SubmitButton>조회</SubmitButton>
+            </span>
           </span>
         </form>
         <ErrorBox message={p.error} />
