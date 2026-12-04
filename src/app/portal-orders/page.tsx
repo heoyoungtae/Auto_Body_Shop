@@ -13,7 +13,8 @@ import { requireUser, userMessage } from "../_lib/session";
 import { SubmitButton } from "../_submit";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../_ui";
 import { importAction, partnerApproveAction } from "./actions";
-import { PortalSteps } from "./portal-steps";
+import { PortalSteps, TechbayCells } from "./portal-steps";
+import { ListSearch } from "./list-search";
 import { WaitingCount } from "./waiting-count";
 import { RefreshStates } from "./refresh-states";
 
@@ -58,6 +59,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
     const a = liveOf(o.o)?.at ?? null;
     return a && (!m || a > m) ? a : m;
   }, null);
+  // 입고 전(RO 없음)이 위(불러온 차례 그대로), 그다음 RO 번호 큰 것부터
+  const sorted = [...list].sort((a, b) => (a.ro ? 1 : 0) - (b.ro ? 1 : 0) || (b.ro?.docNo ?? "").localeCompare(a.ro?.docNo ?? ""));
   const back = `/portal-orders${custId ? `?customer=${custId}` : ""}`;
   const label = (r: TechbayOrder) =>
     `${r.plateNo || "번호 없음"} ${[r.make, r.model, r.year && `${r.year}년`, r.mileage && `${r.mileage.toLocaleString("ko-KR")}km`].filter(Boolean).join(" ")} · ${r.items.length ? r.items.map((i) => i.content).join(", ").slice(0, 80) : "항목 없음"}${r.requestedAt ? ` · 요청 ${r.requestedAt.slice(0, 10)}` : ""}`;
@@ -219,36 +222,55 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
           <Card
             title={`불러온 주문 ${list.length}건`}
             help={{ kind: "panel", id: "portal.todo" }}
-            actions={st.connected && list.some((o) => o.o.platform === "techbay") ? <RefreshStates last={lastLive} /> : undefined}
+            actions={
+              <span className="flex flex-wrap items-center gap-2">
+                {list.length > 0 && <ListSearch target="portal-list" total={list.length} />}
+                {st.connected && list.some((o) => o.o.platform === "techbay") && <RefreshStates last={lastLive} />}
+              </span>
+            }
           >
             {list.length ? (
-              <ul className="divide-y divide-[var(--line)] text-sm">
-                {list.map((o) => (
-                  <li key={o.o.id} className="py-1.5">
-                    {/* 대표 2026-12-04: 차 한 건 한 줄(번호판·업체·주문·RO·단계 칩). 좁은 화면에서는 이어서 줄바꿈 */}
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <b className="whitespace-nowrap">{o.o.plateNo ?? "-"}</b>
-                      <span className="whitespace-nowrap">{o.customerName}</span>
-                      <span className="whitespace-nowrap text-xs text-[var(--muted)]">주문 {o.o.extNo ?? o.o.extId}</span>
-                      {o.ro ? (
-                        <Link href={`/repairs/${o.ro.id}#portal`} className="whitespace-nowrap text-[var(--accent)] hover:underline">
-                          {o.ro.docNo}
-                        </Link>
-                      ) : (
-                        o.o.consultationId && (
-                          <Link href={`/consults/${o.o.consultationId}`} className="whitespace-nowrap text-[var(--accent)] hover:underline">
-                            상담(입고 전)
-                          </Link>
-                        )
-                      )}
-                      {/* 테크베이는 '등록 끝' 표시를 하지 않는다(대표 2026-12-03 "등록 끝 표시는 필요한가"): 단계 칩이 이미 보여 준다 */}
-                      {o.o.platform !== "techbay" && (o.todo.length ? <Badge tone="warn">등록할 것: {o.todo.map((s) => PORTAL_STEPS[s]).join("·")}</Badge> : o.posted.length ? <Badge tone="ok">등록 끝</Badge> : null)}
-                      {o.o.platform === "techbay" && <PortalSteps v={o} back={back} inline />}
-                    </p>
-                    {o.o.platform !== "techbay" && o.todo.length > 0 && <PortalSteps v={o} back={back} />}
-                  </li>
-                ))}
-              </ul>
+              // 대표 2026-12-04 "정렬하고": 칸을 세로로 맞춘 표. 입고 전(RO 없음)이 위, 그다음 RO 번호 큰 것부터
+              <div id="portal-list" className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <tbody className="divide-y divide-[var(--line)]">
+                    {sorted.map((o) => {
+                      const live = liveOf(o.o);
+                      const q = [o.o.plateNo, o.customerName, o.o.extNo ?? o.o.extId, o.ro?.docNo ?? "상담 입고 전", live?.label].filter(Boolean).join(" ");
+                      return (
+                        <tr key={o.o.id} data-q={q}>
+                          <td className="whitespace-nowrap py-1.5 pr-3 font-semibold">{o.o.plateNo ?? "-"}</td>
+                          <td className="whitespace-nowrap py-1.5 pr-3">{o.customerName}</td>
+                          <td className="whitespace-nowrap py-1.5 pr-3 text-xs text-[var(--muted)]">{o.o.extNo ?? o.o.extId}</td>
+                          <td className="whitespace-nowrap py-1.5 pr-3">
+                            {o.ro ? (
+                              <Link href={`/repairs/${o.ro.id}#portal`} className="text-[var(--accent)] hover:underline">
+                                {o.ro.docNo}
+                              </Link>
+                            ) : (
+                              o.o.consultationId && (
+                                <Link href={`/consults/${o.o.consultationId}`} className="text-[var(--accent)] hover:underline">
+                                  상담(입고 전)
+                                </Link>
+                              )
+                            )}
+                          </td>
+                          {o.o.platform === "techbay" ? (
+                            <TechbayCells v={o} back={back} />
+                          ) : (
+                            <td colSpan={4} className="py-1.5">
+                              <span className="flex flex-wrap items-center gap-2">
+                                {o.todo.length ? <Badge tone="warn">등록할 것: {o.todo.map((s) => PORTAL_STEPS[s]).join("·")}</Badge> : o.posted.length ? <Badge tone="ok">등록 끝</Badge> : null}
+                                {o.todo.length > 0 && <PortalSteps v={o} back={back} />}
+                              </span>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <Empty>아직 불러온·이은 주문이 없습니다.</Empty>
             )}

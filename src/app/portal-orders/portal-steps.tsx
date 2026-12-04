@@ -1,5 +1,6 @@
 // 그쪽 앱(테크베이 등) 진행 상태 '등록함' 단추 줄 — 업체 주문 앱 화면과 수리 건 화면이 같이 쓴다
 import Link from "next/link";
+import { Fragment, type ReactNode } from "react";
 import { PORTAL_STEPS, PORTAL_SYNC } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { liveOf, type PortalLink, type portalOrderView } from "@/modules/partner/service";
@@ -54,9 +55,9 @@ export function PortalLinkLine({ link, techbay = false }: { link: PortalLink; te
 
 /** 테크베이(대표 결정 2026-12-03): '등록함' 단추 없이 상품화 앱 단계만 보여 준다.
  *  입고완료: 상품화접수에서 불러온 건은 입고 시작 때 자동(실패했으면 다시 보내기), 입고완료 목록에서 불러온 건(놓친 건 포함)은 상품화 앱에서 먼저 입고완료.
- *  대표 2026-12-04 "'상품화 앱에서' 문구 삭제하고 한 줄로": 칩은 단계 이름만, 설명은 마우스를 올리면(title). 바깥 틀 없이(contents) 차 줄에 이어 붙는다.
+ *  대표 2026-12-04 "'상품화 앱에서' 문구 삭제하고 한 줄로": 칩은 단계 이름만, 설명은 마우스를 올리면(title). 목록에서는 단계마다 표 칸(TechbayCells).
  *  상품화 완료 등 그쪽 지금 상태는 갱신(payload.live)에서 읽는다 */
-function TechbaySteps({ v, back, inline }: { v: V; back: string; inline?: boolean }) {
+function techbayChips(v: V, back: string): ReactNode[] {
   const done = v.posted.find((p) => p.step === "intake");
   const live = liveOf(v.o);
   const finished = live?.status === "completed";
@@ -65,10 +66,9 @@ function TechbaySteps({ v, back, inline }: { v: V; back: string; inline?: boolea
   const ok = `${box} border-[var(--ok)] bg-[var(--ok-soft)]`;
   const wait = `${box} border-dashed border-[var(--line)] text-[var(--muted)]`;
   const odd = live && !["requested", "reception_completed", "completed"].includes(live.status);
-  return (
-    <span className={inline ? "contents" : "flex flex-wrap items-center gap-2"}>
-      <span className={ok} title="상품화 앱 상품화접수">✓ 상품화접수</span>
-      {done ? (
+  return [
+    <span key="req" className={ok} title="상품화 앱 상품화접수">✓ 상품화접수</span>,
+    done ? (
         <span className={ok} title={done.auto ? "입고 시작 때 상품화 앱에 저절로 보냄" : "상품화 앱 입고완료"}>
           ✓ 입고완료 {seoulDateTime(done.at).slice(5)}
           {done.auto && <span className="text-[var(--muted)]"> 자동</span>}
@@ -95,10 +95,10 @@ function TechbaySteps({ v, back, inline }: { v: V; back: string; inline?: boolea
         </>
       ) : (
         <span className={wait} title="입고 시작 때 상품화 앱에 저절로 보냄">입고완료</span>
-      )}
-      {/* 대표 2026-12-04: '결과보고서(상태)' — 부품대기 n / 작업불가 n / 작업완료 n 중 있는 것만, 모두 없으면 '없음'.
-          입고완료 전에는 결과보고서가 없어 흐리게 '결과보고서'만 */}
-      {(() => {
+      ),
+    // 대표 2026-12-04: '결과보고서(상태)' — 부품대기 n / 작업불가 n / 작업완료 n 중 있는 것만, 모두 없으면 '없음'.
+    // 입고완료 전에는 결과보고서가 없어 흐리게 '결과보고서'만
+    (() => {
         const rp = live?.report;
         if (!inThere && !rp) return <span className={wait} title="입고완료 뒤 상품화 앱 결과보고서에 항목별 결과·사진을 적음">결과보고서</span>;
         const parts = rp ? [rp.pending && `부품대기 ${rp.pending}`, rp.fail && `작업불가 ${rp.fail}`, rp.done && `작업완료 ${rp.done}`].filter(Boolean).join(" / ") : "";
@@ -108,18 +108,35 @@ function TechbaySteps({ v, back, inline }: { v: V; back: string; inline?: boolea
             결과보고서({parts || "없음"})
           </span>
         );
-      })()}
+      })(),
+    <span key="fin" className="inline-flex items-center gap-2">
       <span className={finished ? ok : wait} title="상품화 앱에서 상품화 완료">
         {finished ? "✓ " : ""}상품화 완료
       </span>
       {odd && <Badge tone="warn">상품화 앱: {live.label || live.status}</Badge>}
-    </span>
+    </span>,
+  ];
+}
+
+function TechbaySteps({ v, back }: { v: V; back: string }) {
+  return <span className="flex flex-wrap items-center gap-2">{techbayChips(v, back).map((c, i) => <Fragment key={i}>{c}</Fragment>)}</span>;
+}
+
+/** 상품화 접수 목록 표(대표 2026-12-04 "정렬"): 단계마다 칸 하나씩, 줄마다 같은 자리에 선다 */
+export function TechbayCells({ v, back }: { v: V; back: string }) {
+  return (
+    <>
+      {techbayChips(v, back).map((c, i) => (
+        <td key={i} className="whitespace-nowrap py-1.5 pr-2 align-middle">
+          {i === 1 ? <span className="flex items-center gap-2">{c}</span> : c}
+        </td>
+      ))}
+    </>
   );
 }
 
-/** inline: 테크베이 칩을 바깥 줄(flex)에 이어 붙인다(상품화 접수 목록 한 줄) */
-export function PortalSteps({ v, back, inline }: { v: V; back: string; inline?: boolean }) {
-  if (v.o.platform === "techbay") return <TechbaySteps v={v} back={back} inline={inline} />;
+export function PortalSteps({ v, back }: { v: V; back: string }) {
+  if (v.o.platform === "techbay") return <TechbaySteps v={v} back={back} />;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {(Object.keys(PORTAL_STEPS) as (keyof typeof PORTAL_STEPS)[]).map((s) => {
