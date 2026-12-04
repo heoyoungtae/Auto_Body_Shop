@@ -43,6 +43,8 @@ export const MENU: MenuGroup[] = [
     id: "repair",
     label: "수리 업무",
     items: [
+      // 업무 시작 전 입고 차량 현황 보기·A4 한 장 인쇄(대표 2026-12-04 "수리의 첫 번째 메뉴로")
+      { label: "입고 차량 현황", href: "/repairs/sheet", std: "STD-02" },
       // 테크베이 상품화 앱의 '상품화접수'를 상담으로 불러오기(대표 지시 2026-12-02). 입고 시작 때 그쪽에도 입고완료가 간다
       { label: "테크베이 상품화 접수", perm: ["portal.order"], href: "/portal-orders?src=requested", std: "STD-01" },
       {

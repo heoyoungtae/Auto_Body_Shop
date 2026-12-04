@@ -22,7 +22,7 @@ export function ShopSheetView({ s }: { s: ShopSheet }) {
     "whitespace-nowrap border border-black px-1 py-0.5 text-left font-bold";
   const td = "border border-black px-1 py-0.5 align-top";
   return (
-    <FitPage>
+    <FitPage stretch={["tr[data-row]", 300]}>
       <article
         data-keep-table
         className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[13px] leading-snug text-black print:max-w-none print:p-0"
@@ -86,7 +86,7 @@ export function ShopSheetView({ s }: { s: ShopSheet }) {
               </tr>
             )}
             {s.rows.map((r, i) => (
-              <tr key={r.key} className={r.late > 0 ? "font-semibold" : ""}>
+              <tr key={r.key} data-row="" className={r.late > 0 ? "font-semibold" : ""}>
                 <td className={`${td} text-center`}>{i + 1}</td>
                 <td className={td}>
                   <b className="text-[14px]">{r.plate}</b>
