@@ -1,12 +1,12 @@
-// 입고 차량 현황 A4 한 장 인쇄(대표 2026-12-05 "이 포맷은 인쇄를 눌렀을 때 화면으로"): 실시간 화면의 '인쇄'를 누르면
-// 같은 탭에서 이 미리보기가 뜨고, 맨 위 '인쇄'로 뽑는다. 줄이 적으면 행 높이를 늘려 한 쪽을 채우고 많으면 줄인다(_fit-page).
+// 입고 차량 현황 A4 한 장 인쇄(대표 2026-12-05 "이 포맷은 인쇄를 눌렀을 때 화면으로", "사이드 메뉴·머리줄은 정상 화면으로"):
+// 실시간 화면의 '인쇄'를 누르면 같은 탭에서 이 화면으로 온다. 사이드 메뉴·머리줄이 그대로 있는 보통 화면에 A4 종이 모양으로 보여 주고,
+// '인쇄'는 종이만 뽑는다(메뉴·머리줄은 인쇄에서 빠짐). 줄이 적으면 행 높이를 늘려 한 쪽을 채우고 많으면 줄인다(_fit-page).
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { shopSheet } from "@/modules/dashboard/shop-sheet";
 import { requireUser } from "../../../_lib/session";
 import { PageTitle } from "../../../_ui";
-import { PreviewZoom } from "../../../_preview-zoom";
 import { PrintButton } from "../../[id]/estimate/[eid]/print/print-button";
 import { ShopSheetView } from "../shop-sheet-view";
 
@@ -17,33 +17,30 @@ export default async function ShopSheetPrint() {
   const owner = can(user, "settings.edit");
   return (
     <div>
-      <div className="no-print mb-4">
+      <div className="no-print mb-3">
         <PageTitle
           help="repairs.shopSheet"
-          crumbs={[{ label: "입고 차량 현황", href: "/repairs/sheet" }]}
           actions={<PrintButton label="인쇄" />}
         >
           입고 차량 현황 인쇄
         </PageTitle>
+        {s.rsc && !s.rsc.ok && (
+          <p className="mt-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+            관제시스템을 읽지 못했습니다: {s.rsc.error}. 테크베이 차도 우리 앱 공정으로 실었습니다.{" "}
+            {owner && (
+              <Link href="/settings/techbay?tab=rsc" className="font-semibold text-[var(--accent)] underline">
+                관제시스템 설정
+              </Link>
+            )}
+          </p>
+        )}
       </div>
-      <PreviewZoom
-        title="입고 차량 현황"
-        back="/repairs/sheet"
-        notice={
-          s.rsc && !s.rsc.ok ? (
-            <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
-              관제시스템을 읽지 못했습니다: {s.rsc.error}. 테크베이 차도 우리 앱 공정으로 실었습니다.{" "}
-              {owner && (
-                <Link href="/settings/techbay?tab=rsc" className="font-semibold text-[var(--accent)] underline">
-                  관제시스템 설정
-                </Link>
-              )}
-            </p>
-          ) : null
-        }
-      >
-        <ShopSheetView s={s} />
-      </PreviewZoom>
+      {/* 화면에서는 A4 종이 모양(가로가 좁으면 옆으로 밀어 봄), 인쇄에서는 그냥 흐름대로 */}
+      <div className="overflow-x-auto print:overflow-visible">
+        <div className="sheet-paper mx-auto">
+          <ShopSheetView s={s} />
+        </div>
+      </div>
     </div>
   );
 }
