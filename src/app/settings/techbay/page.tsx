@@ -18,12 +18,15 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { techbayBaseRules } from "@/modules/partner/techbay-rules";
+import { rscInfo } from "@/modules/partner/rsc-service";
+import { RscCard, RscSheetCard } from "./rsc-card";
 import { BaseRulesCard, ColorCard, ConnectCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 
 const TECHBAY_TABS = [
   { v: "connect", label: "연결" },
   { v: "watch", label: "상품화 접수 감시" },
   { v: "words", label: "기억한 말" },
+  { v: "rsc", label: "관제시스템" },
   { v: "tv", label: "TV 현황판" },
   { v: "price", label: "단가" },
 ] as const;
@@ -38,7 +41,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
   const portal = can(user, "portal.order");
   return (
     <>
-      <PageTitle help="settings.techbay" std="STD-01" sub="테크베이 상품화 앱 연결과 감시, 작업 내용에서 기억한 말, 테크베이용 TV 현황판을 한곳에서 정합니다.">
+      <PageTitle help="settings.techbay" std="STD-01" sub="테크베이 상품화 앱 연결과 감시, 작업 내용에서 기억한 말, 도색/판금 관제시스템 연결, 테크베이용 TV 현황판을 한곳에서 정합니다.">
         테크베이
       </PageTitle>
       <div className="mb-3 space-y-2">
@@ -61,6 +64,8 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "watch" && portal && <MissedCard missed={await techbayMissedInfo(db)} back={back} />}
         {tab === "words" && <WordsCard words={await loadWords(db)} canEdit={can(user, "diag.confirm")} back={back} />}
         {tab === "words" && (await rulesCard(db, user, q))}
+        {tab === "rsc" && <RscCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
+        {tab === "rsc" && <RscSheetCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "tv" && (await tvCard(db, user, back))}
         {tab === "price" && (await priceCard(db))}
       </Panels>

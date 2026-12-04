@@ -1,0 +1,189 @@
+// 입고 차량 현황표(대표 2026-12-04 "업무 시작 전 현재 입고된 차량 현황을 A4 용지 한 장으로 출력"):
+// 우리 앱에 입고된(출고·취소 전) 차를 TV 현황판과 같은 기준으로 모으고, 차마다 남은 작업을 붙인다.
+// 테크베이 차는 관제시스템 '차량 정보 › 공정 진행 중'의 파츠 × 작업 표에서 체크 안 된 작업을 남은 작업으로 쓴다.
+// 관제에서 공정 진행 중인데 우리 앱에 입고 안 된 차는 '관제에만 있음'으로 맨 아래에 싣는다(설정에서 끌 수 있음).
+import type { Db } from "@/db/client";
+import { normalizePlate } from "@/modules/customer/rules";
+import {
+  rscRemaining,
+  rscRemainText,
+  type RscCar,
+} from "@/modules/partner/rsc";
+import {
+  rscInfo,
+  rscShopCars,
+  type RscRead,
+} from "@/modules/partner/rsc-service";
+import { tvBoard, type TvCar } from "./tv";
+import { TV_STATES } from "./tv-rules";
+
+export type SheetRow = {
+  key: string;
+  plate: string;
+  model: string;
+  tags: string[];
+  inAt: string | null;
+  due: string | null;
+  dueWord: string;
+  late: number;
+  state: string;
+  sub: string;
+  /** 남은 작업 줄(테크베이 관제 차는 파츠마다 한 줄) */
+  remain: string[];
+  /** 남은 작업을 어디서 읽었나: app 우리 앱 공정 · rsc 관제 */
+  from: "app" | "rsc";
+  note: string | null;
+};
+
+export type ShopSheet = {
+  shop: string;
+  today: string;
+  at: string;
+  rows: SheetRow[];
+  kpi: {
+    inShop: number;
+    techbay: number;
+    work: number;
+    hold: number;
+    ready: number;
+    late: number;
+    dueToday: number;
+  };
+  incoming: { when: string; plate: string; model: string; kind: string }[];
+  /** 관제를 읽었나: null 설정 안 함·끔 */
+  rsc: { ok: boolean; at: string; error?: string; n: number } | null;
+  memo: boolean;
+};
+
+/** 우리 앱 공정에서 남은 작업 한 줄: "▶판금(김기사) · 도장 · 조립" */
+export function appRemain(c: Pick<TvCar, "steps" | "sub">): string[] {
+  const left = c.steps.filter((s) => !s.ended);
+  if (!left.length) return [];
+  return [
+    left
+      .map(
+        (s) =>
+          `${s.started ? "▶" : ""}${s.label}${s.assignee ? `(${s.assignee})` : ""}`,
+      )
+      .join(" · "),
+  ];
+}
+
+/** 우리 앱 차와 관제 차를 번호판으로 잇는다(띄어쓰기 무시) */
+export function mergeRsc(
+  cars: TvCar[],
+  rsc: RscCar[],
+  opts: { rscOnly: boolean },
+) {
+  const key = (p: string) => normalizePlate(p);
+  const byPlate = new Map(
+    rsc.filter((r) => r.plate).map((r) => [key(r.plate), r]),
+  );
+  const used = new Set<string>();
+  const rows: SheetRow[] = cars.map((c) => {
+    const r = byPlate.get(key(c.plate));
+    const base = {
+      key: c.id,
+      plate: c.plate,
+      model: c.model,
+      tags: c.tags,
+      inAt: c.inAt,
+      due: c.due,
+      dueWord: c.dueWord,
+      late: c.late,
+      state: TV_STATES[c.state].label,
+      sub: c.sub,
+    };
+    if (r) {
+      used.add(key(r.plate));
+      if (r.group === "in_progress") {
+        const parts = rscRemaining(r);
+        return {
+          ...base,
+          remain: parts.map((p) => rscRemainText(p)),
+          from: "rsc" as const,
+          note: parts.length ? null : "관제: 작업 모두 체크됨",
+        };
+      }
+      return {
+        ...base,
+        remain: [],
+        from: "rsc" as const,
+        note: `관제: ${r.status || "상품화 완료"}`,
+      };
+    }
+    const techbay = c.tags.includes("테크베이");
+    return {
+      ...base,
+      remain: appRemain(c),
+      from: "app" as const,
+      note: techbay && rsc.length ? "관제 공정 진행 중 목록에 없음" : null,
+    };
+  });
+  if (opts.rscOnly) {
+    for (const r of rsc) {
+      if (r.group !== "in_progress" || used.has(key(r.plate))) continue;
+      rows.push({
+        key: `rsc-${r.id}`,
+        plate: r.plate,
+        model: r.model,
+        tags: ["테크베이"],
+        inAt: r.intakeAt ? `${r.intakeAt.replace(/Z?$/, "")}Z` : null,
+        due: null,
+        dueWord: "",
+        late: 0,
+        state: "관제에만 있음",
+        sub: "우리 앱 입고 전",
+        remain: rscRemaining(r).map((p) => rscRemainText(p)),
+        from: "rsc",
+        note: null,
+      });
+    }
+  }
+  return rows;
+}
+
+export async function shopSheet(
+  db: Db,
+  now = new Date(),
+  f?: typeof fetch,
+): Promise<ShopSheet> {
+  const [board, info] = await Promise.all([tvBoard(db, now), rscInfo(db)]);
+  const opts = info.sheet;
+  const read: RscRead | null = opts.rsc ? await rscShopCars(db, f, now) : null;
+  const rscCars = read?.ok ? read.cars : [];
+  const rows = mergeRsc(board.cars, rscCars, { rscOnly: opts.rscOnly });
+  return {
+    shop: board.shop,
+    today: board.today,
+    at: now.toISOString(),
+    rows,
+    kpi: {
+      inShop: board.cars.length,
+      techbay: board.cars.filter((c) => c.tags.includes("테크베이")).length,
+      work: board.kpi.work,
+      hold: board.kpi.hold,
+      ready: board.kpi.ready,
+      late: board.kpi.late,
+      dueToday: board.cars.filter((c) => c.due === board.today).length,
+    },
+    incoming: board.incoming
+      .filter((i) => i.today || i.kind === "업체 주문")
+      .map((i) => ({
+        when: i.when,
+        plate: i.plate,
+        model: i.model,
+        kind: i.kind,
+      })),
+    rsc: read
+      ? read.ok
+        ? {
+            ok: true,
+            at: read.at,
+            n: read.cars.filter((c) => c.group === "in_progress").length,
+          }
+        : { ok: false, at: read.at, error: read.error, n: 0 }
+      : null,
+    memo: opts.memo,
+  };
+}

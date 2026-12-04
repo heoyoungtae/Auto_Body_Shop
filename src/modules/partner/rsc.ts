@@ -1,0 +1,237 @@
+// 테크베이 도색/판금 관제시스템(RSC, PRND) 읽기 — 입고 차량 현황표(대표 2026-12-04):
+// "테크베이 차량은 관제시스템의 차량정보 메뉴에서 공정진행중의 파츠 × 작업의 체크되지 않은 작업을 참고한다."
+// 관제 화면 '차량 정보'의 파츠 × 작업 표: 칸에 체크 상자가 있으면 그 파츠에 그 작업이 맡겨진 것이고, 체크(완료)가 안 된 칸이 남은 작업이다.
+// 화면이 쓰는 내부 호출을 그대로 읽기만 한다(2026-12-04 대표 PC 브라우저 창에서 확인):
+//   POST /api/auth/login {username,password} → {token}(Bearer, 약 30일)
+//   GET  /api/vehicles/search?cursor&limit(≤50)&vendor_id&status_group=in_progress|awaiting_completion → {items:[{vehicle}], next_cursor}
+//   GET  /api/vehicles/{id}?include_inactive=true&vendor_id → parts[].assigned_tasks[](status 대기·진행중·완료)
+// 쓰기(잡기·완료 등)는 하지 않는다. 한 번에 하나씩, 차 수만큼만 부른다.
+
+export const RSC_DEFAULT_URL = "https://reconditioning-shop-control.prnd.co.kr";
+export const RSC_DEFAULT_VENDOR = 228;
+
+export class RscError extends Error {}
+
+export type RscTask = {
+  name: string;
+  order: number;
+  status: string;
+  done: boolean;
+  doing: boolean;
+  who: string | null;
+};
+export type RscPart = {
+  name: string;
+  location: string | null;
+  status: string;
+  tasks: RscTask[];
+};
+export type RscCar = {
+  id: number;
+  plate: string;
+  model: string;
+  /** 관제 차량 상태(공정 진행 중·상품화 완료 …) */
+  status: string;
+  group: string;
+  intakeAt: string | null;
+  urgent: boolean;
+  parts: RscPart[];
+};
+
+type Obj = Record<string, unknown>;
+const o = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
+const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+
+/** 관제 차량 상세 → 파츠 × 작업(꺼진 파츠는 뺌, 작업은 공정 차례대로) */
+export function rscCarOf(v: unknown, group = ""): RscCar {
+  const x = o(v);
+  const parts = (Array.isArray(x.parts) ? x.parts : [])
+    .map(o)
+    .filter((p) => p.is_active !== false)
+    .map((p) => ({
+      name: s(o(p.part_type).name) || "파츠",
+      location: s(o(p.location).name) || null,
+      status: s(p.status),
+      tasks: (Array.isArray(p.assigned_tasks) ? p.assigned_tasks : [])
+        .map(o)
+        .map((t) => {
+          const st = s(t.status);
+          return {
+            name: s(o(t.task_type).name) || "작업",
+            order: Number(o(t.task_type).order_priority ?? 99),
+            status: st,
+            done: st === "완료" || !!t.completed_at,
+            doing: st === "진행중" || st === "진행 중",
+            who: s(t.claimed_by_display_name) || null,
+          };
+        })
+        .sort((a, b) => a.order - b.order),
+    }));
+  return {
+    id: Number(x.id),
+    plate: s(x.car_number),
+    model: [s(x.brand), s(x.model)].filter(Boolean).join(" "),
+    status: s(x.status),
+    group: group || s(x.status_group),
+    intakeAt: s(x.intake_at ?? x.created_at) || null,
+    urgent: !!x.is_urgent,
+    parts,
+  };
+}
+
+/** 체크 안 된 작업(남은 작업)만 남긴 파츠. 다 끝난 파츠는 뺀다 */
+export function rscRemaining(c: RscCar) {
+  return c.parts
+    .map((p) => ({ ...p, tasks: p.tasks.filter((t) => !t.done) }))
+    .filter((p) => p.tasks.length > 0);
+}
+
+/** 한 줄 글: "앞범퍼(샌딩룸#12-1) ▶샌딩 · 조색/도장 · 부착" — ▶ 는 지금 하는 작업 */
+export function rscRemainText(p: RscPart, withLocation = true) {
+  const tasks = p.tasks
+    .map(
+      (t) =>
+        `${t.doing ? "▶" : ""}${t.name}${t.doing && t.who ? `(${t.who})` : ""}`,
+    )
+    .join(" · ");
+  return `${p.name}${withLocation && p.location ? `(${p.location})` : ""} ${tasks}`;
+}
+
+export type RscDeps = {
+  fetch?: typeof fetch;
+  url: string;
+  vendorId: number;
+  username: string;
+  password: string;
+  getToken: () => Promise<string | null>;
+  putToken: (t: string | null) => Promise<void>;
+};
+
+export function createRsc(deps: RscDeps) {
+  const doFetch = deps.fetch ?? globalThis.fetch;
+  const origin = (() => {
+    try {
+      return new URL(deps.url).origin;
+    } catch {
+      return RSC_DEFAULT_URL;
+    }
+  })();
+
+  async function raw(
+    method: string,
+    path: string,
+    token: string | null,
+    body?: unknown,
+  ) {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (body) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = `Bearer ${token}`;
+    let res: Response;
+    try {
+      res = await doFetch(origin + path, {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      throw new RscError(
+        "관제시스템에 연결하지 못했습니다(인터넷 연결 또는 관제 서버 확인)",
+      );
+    }
+    let data: unknown = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+    return { res, data };
+  }
+
+  async function login() {
+    if (!deps.username || !deps.password)
+      throw new RscError(
+        "관제 아이디·비밀번호가 설정에 없습니다(설정 › 테크베이 › 관제시스템)",
+      );
+    const { res, data } = await raw("POST", "/api/auth/login", null, {
+      username: deps.username,
+      password: deps.password,
+    });
+    const token = s(o(data).token);
+    if (!res.ok || !token) {
+      const d = o(data).detail;
+      throw new RscError(
+        `관제 로그인 실패${typeof d === "string" ? `: ${d}` : ""}(아이디·비밀번호 확인)`,
+      );
+    }
+    await deps.putToken(token);
+    return token;
+  }
+
+  /** 읽기(GET). 토큰이 없거나 만료(401)면 한 번만 다시 로그인 */
+  async function get(path: string) {
+    let token = (await deps.getToken()) ?? (await login());
+    let r = await raw("GET", path, token);
+    if (r.res.status === 401 || r.res.status === 403) {
+      token = await login();
+      r = await raw("GET", path, token);
+    }
+    if (!r.res.ok)
+      throw new RscError(`관제시스템이 읽기를 거절했습니다(${r.res.status})`);
+    return r.data;
+  }
+
+  const q = (extra: Record<string, string | number>) =>
+    new URLSearchParams({
+      vendor_id: String(deps.vendorId),
+      ...Object.fromEntries(
+        Object.entries(extra).map(([k, v]) => [k, String(v)]),
+      ),
+    }).toString();
+
+  /** 상태 묶음(in_progress 공정 진행 중, awaiting_completion 상품화 완료)의 차 목록(목록 한 줄씩) */
+  async function list(group: string) {
+    const out: Obj[] = [];
+    let cursor = 0;
+    for (let page = 0; page < 6; page++) {
+      const d = o(
+        await get(
+          `/api/vehicles/search?${q({ cursor, limit: 50, status_group: group })}`,
+        ),
+      );
+      const items = Array.isArray(d.items) ? d.items : [];
+      for (const it of items) {
+        const v = o(o(it).vehicle);
+        if (v.id !== undefined && (!v.status_group || v.status_group === group))
+          out.push(v);
+      }
+      if (
+        d.next_cursor === null ||
+        d.next_cursor === undefined ||
+        items.length < 50
+      )
+        break;
+      cursor = Number(d.next_cursor);
+    }
+    return out;
+  }
+
+  /** 공정 진행 중(차마다 상세를 읽어 파츠 × 작업까지)과 상품화 완료(목록의 상태만) 차 */
+  async function shopCars(): Promise<RscCar[]> {
+    const cars: RscCar[] = [];
+    for (const v of await list("in_progress"))
+      cars.push(
+        rscCarOf(
+          await get(
+            `/api/vehicles/${Number(v.id)}?${q({ include_inactive: "true" })}`,
+          ),
+          "in_progress",
+        ),
+      );
+    for (const v of await list("awaiting_completion"))
+      cars.push(rscCarOf(v, "awaiting_completion"));
+    return cars;
+  }
+
+  return { login, shopCars };
+}
