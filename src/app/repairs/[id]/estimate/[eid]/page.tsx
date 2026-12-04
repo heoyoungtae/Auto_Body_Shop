@@ -65,8 +65,10 @@ const NO_DAMAGE = "none";
 function ApplyButton({ label }: { label: string }) {
   // '적용' 단추(대표 2026-12-03). 높이는 드롭다운과 같은 h-11, 드롭다운과 같은 높이에 맞춰 선다
   return (
-    <button type="submit" title={label} className={`pick-btn ${buttonClass("primary")} px-3! sm:self-center!`}>
-      적용
+    <button type="submit" title={label} aria-label={label} className={`pick-btn ${buttonClass("primary")} px-3! sm:self-center!`}>
+      {/* 휴대폰은 ✓ 아이콘으로 자리를 줄인다(대표 2026-12-04 '지저분하다') */}
+      <span aria-hidden className="max-sm:hidden">적용</span>
+      <span aria-hidden className="text-lg leading-none sm:hidden">✓</span>
     </button>
   );
 }
@@ -88,8 +90,9 @@ function CategoryPick({ l, roId, eid, can: ok }: { l: { id: string; category: st
         <input type="hidden" name="back" value={`/repairs/${roId}/estimate/${eid}`} />
         <input type="hidden" name="ln" value={l.id} />
         <MiniSelect help="est.category" name={`cat_${l.id}`} required placeholder="고르기" options={categoryOptions(false).filter((o) => o.value !== l.category)} />
-        <button type="submit" title="이 구분으로 바꾸기(금액은 그대로)" className={`pick-btn ${buttonClass("primary")} h-9! min-h-0! px-2.5! text-sm`}>
-          적용
+        <button type="submit" title="이 구분으로 바꾸기(금액은 그대로)" aria-label="이 구분으로 바꾸기" className={`pick-btn ${buttonClass("primary")} h-9! min-h-0! px-2.5! text-sm`}>
+          <span aria-hidden className="max-sm:hidden">적용</span>
+          <span aria-hidden className="text-base leading-none sm:hidden">✓</span>
         </button>
       </form>
     </details>
@@ -187,12 +190,13 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
       )}
       {m && (
         <div className={`my-1 rounded border px-2 py-1 text-xs ${m.block ? "border-[var(--danger)] text-[var(--danger)]" : "border-[var(--warn)] bg-[var(--warn-soft)] text-[var(--warn)]"}`}>
-          {!m.block && "확인해 보세요(알림일 뿐, 검토 요청은 됩니다). "}
+          {/* 휴대폰에서는 긴 설명(est-long)을 빼고 짧게(globals.css) */}
+          {!m.block && <span className="est-long">확인해 보세요(알림일 뿐, 검토 요청은 됩니다). </span>}
           {m.missing ? (
             "부위 번호가 없습니다. 어느 번호의 일인지 골라 주세요(번호 없이 둘 수 있는 것은 구분 '기타'뿐)"
           ) : m.absent?.length ? (
             <>
-              이름에 적힌 <b>{m.absent.map((p) => partName(p, null)).join(", ")}</b>이(가) 진단 번호에 없습니다. 아래 &lsquo;새 번호로 더하기&rsquo;로 번호를 만드세요
+              이름에 적힌 <b>{m.absent.map((p) => partName(p, null)).join(", ")}</b>이(가) 진단 번호에 없습니다.<span className="est-long"> 아래 &lsquo;새 번호로 더하기&rsquo;로 번호를 만드세요</span>
             </>
           ) : (
             <>
