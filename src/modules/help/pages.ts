@@ -1133,12 +1133,14 @@ export const PAGE_HELP = {
     tips: ["부품 줄은 바꾸지 않습니다.", "고친 내용은 감사 기록에 줄마다 이전·이후 구분으로 남습니다.", "작성 중인 견적은 견적 화면에서 줄을 열어 바로 고쳐도 됩니다."],
   },
   "repairs.shopSheet": {
-    title: "차량 현황 인쇄(입고 중인 차)",
-    purpose: "업무 시작 전에 지금 입고된(출고 전) 차와 차마다 남은 작업을 A4 한 장으로 뽑습니다. 테크베이 차는 관제시스템 '차량 정보 › 공정 진행 중'의 파츠 × 작업에서 체크 안 된 작업을 남은 작업으로 싣습니다.",
+    title: "차량 현황(실시간·A4 인쇄)",
+    purpose: "지금 입고된(출고 전) 차와 차마다 남은 작업을 실시간으로 보고, 업무 시작 전에는 A4 한 장으로 뽑습니다. 테크베이 차는 관제시스템 '차량 정보 › 공정 진행 중'의 파츠 × 작업에서 체크 안 된 작업을 남은 작업으로 싣습니다.",
     who: "공장장·대표(누구나 볼 수 있음)",
     steps: [
-      "수리 업무 맨 위 '입고 차량 현황'을 엽니다. 화면에 A4 한 장 모양으로 보입니다.",
-      "오른쪽 위 '인쇄'를 누릅니다. 차가 적으면 행 높이를 늘려 한 쪽을 채우고(메모 칸이 넓어짐), 많으면 한 쪽에 맞게 줄여 뽑힙니다.",
+      "수리 업무 맨 위 '입고 차량 현황'을 엽니다. 실시간 현황이 나오고, 설정한 간격(처음 60초)마다 저절로 새로 봅니다.",
+      "위 숫자 상자(작업 중·부품·외주 대기·오늘 출고 약속·지연 등)를 누르면 그 차만 보입니다. 다시 누르면 전체로 돌아갑니다.",
+      "차량번호를 누르면 그 수리 건으로 갑니다.",
+      "오른쪽 위 '인쇄'를 누르면 A4 한 장 양식 미리보기가 뜹니다. 맨 위 '인쇄'로 뽑습니다. 차가 적으면 행 높이를 늘려 한 쪽을 채우고(메모 칸이 넓어짐), 많으면 한 쪽에 맞게 줄여 뽑힙니다.",
     ],
     tips: [
       "차례는 지연된 차 → 출고 약속이 빠른 차 → 먼저 들어온 차입니다(TV 현황판과 같음).",
@@ -4071,6 +4073,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/repairs/[id]/estimate/[eid]/print": "repairs.estimatePrint",
   "/repairs/[id]/estimate/[eid]/worker": "repairs.workerSheet",
   "/repairs/sheet": "repairs.shopSheet",
+  "/repairs/sheet/print": "repairs.shopSheet",
   "/repairs/[id]/estimate/[eid]/category": "repairs.recategorize",
   "/customers": "customers",
   "/customers/[id]": "customers.detail",

@@ -6181,6 +6181,11 @@ export const FIELD_HELP = {
     label: "메모 칸",
     hint: "현황표 오른쪽에 손으로 적는 빈 메모 칸을 둡니다",
   },
+  "rsc.sheetLive": {
+    label: "실시간 현황 새로 보기",
+    hint: "입고 차량 현황 화면을 이 간격마다 저절로 새로 봅니다(관제도 이때 다시 읽음, 30~600초)",
+    example: "60",
+  },
   "portal.url": {
     label: "테크베이 웹 주소",
     hint: "공업사용 사이트 주소(https)",

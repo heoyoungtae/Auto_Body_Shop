@@ -16,7 +16,7 @@ import {
   type RscRead,
 } from "@/modules/partner/rsc-service";
 import { tvBoard, type TvCar } from "./tv";
-import { TV_STATES } from "./tv-rules";
+import { TV_STATES, type TvState } from "./tv-rules";
 
 export type SheetRow = {
   key: string;
@@ -28,12 +28,27 @@ export type SheetRow = {
   dueWord: string;
   late: number;
   state: string;
+  /** 상태 구분(색). 관제에만 있는 차는 null */
+  tone: TvState | null;
+  /** 우리 앱 수리 건 id(관제에만 있는 차는 null) */
+  ro: string | null;
+  /** 공정 막대: 끝난 수·전체 */
+  done: number;
+  total: number;
   sub: string;
   /** 남은 작업 줄(테크베이 관제 차는 파츠마다 한 줄) */
   remain: string[];
+  /** 남은 작업을 나눈 것(실시간 화면용): 부위·위치·작업(지금 하는 작업 now) */
+  work: SheetWork[];
   /** 남은 작업을 어디서 읽었나: app 우리 앱 공정 · rsc 관제 */
   from: "app" | "rsc";
   note: string | null;
+};
+
+export type SheetWork = {
+  part: string | null;
+  loc: string | null;
+  steps: { label: string; now: boolean; who: string | null }[];
 };
 
 export type ShopSheet = {
@@ -54,7 +69,23 @@ export type ShopSheet = {
   /** 관제를 읽었나: null 설정 안 함·끔 */
   rsc: { ok: boolean; at: string; error?: string; n: number } | null;
   memo: boolean;
+  /** 실시간 화면 새로 보는 간격(초) */
+  live: number;
 };
+
+function appWork(c: Pick<TvCar, "steps">): SheetWork[] {
+  const left = c.steps.filter((s) => !s.ended);
+  return left.length
+    ? [{ part: null, loc: null, steps: left.map((s) => ({ label: s.label, now: s.started, who: s.assignee })) }]
+    : [];
+}
+function rscWork(parts: ReturnType<typeof rscRemaining>): SheetWork[] {
+  return parts.map((p) => ({
+    part: p.name,
+    loc: p.location || null,
+    steps: p.tasks.map((t) => ({ label: t.name, now: !!t.doing, who: t.doing ? t.who || null : null })),
+  }));
+}
 
 /** 우리 앱 공정에서 남은 작업 한 줄: "▶판금(김기사) · 도장 · 조립" */
 export function appRemain(c: Pick<TvCar, "steps" | "sub">): string[] {
@@ -93,6 +124,10 @@ export function mergeRsc(
       dueWord: c.dueWord,
       late: c.late,
       state: TV_STATES[c.state].label,
+      tone: c.state,
+      ro: c.id,
+      done: c.done,
+      total: c.total,
       sub: c.sub,
     };
     if (r) {
@@ -102,6 +137,7 @@ export function mergeRsc(
         return {
           ...base,
           remain: parts.map((p) => rscRemainText(p)),
+          work: rscWork(parts),
           from: "rsc" as const,
           note: parts.length ? null : "관제: 작업 모두 체크됨",
         };
@@ -109,6 +145,7 @@ export function mergeRsc(
       return {
         ...base,
         remain: [],
+        work: [],
         from: "rsc" as const,
         note: `관제: ${r.status || "상품화 완료"}`,
       };
@@ -117,6 +154,7 @@ export function mergeRsc(
     return {
       ...base,
       remain: appRemain(c),
+      work: appWork(c),
       from: "app" as const,
       note: techbay && rsc.length ? "관제 공정 진행 중 목록에 없음" : null,
     };
@@ -134,8 +172,13 @@ export function mergeRsc(
         dueWord: "",
         late: 0,
         state: "관제에만 있음",
+        tone: null,
+        ro: null,
+        done: 0,
+        total: 0,
         sub: "우리 앱 입고 전",
         remain: rscRemaining(r).map((p) => rscRemainText(p)),
+        work: rscWork(rscRemaining(r)),
         from: "rsc",
         note: null,
       });
@@ -144,6 +187,10 @@ export function mergeRsc(
   return rows;
 }
 
+// 실시간 화면을 여러 사람이 열어 두어도 관제를 너무 자주 읽지 않게, 방금(25초 안) 읽은 것은 다시 쓴다
+let lastRead: { t: number; read: RscRead } | null = null;
+const READ_REUSE_MS = 25_000;
+
 export async function shopSheet(
   db: Db,
   now = new Date(),
@@ -151,7 +198,14 @@ export async function shopSheet(
 ): Promise<ShopSheet> {
   const [board, info] = await Promise.all([tvBoard(db, now), rscInfo(db)]);
   const opts = info.sheet;
-  const read: RscRead | null = opts.rsc ? await rscShopCars(db, f, now) : null;
+  let read: RscRead | null = null;
+  if (opts.rsc) {
+    if (!f && lastRead && Date.now() - lastRead.t < READ_REUSE_MS) read = lastRead.read;
+    else {
+      read = await rscShopCars(db, f, now);
+      if (!f && read) lastRead = { t: Date.now(), read };
+    }
+  }
   const rscCars = read?.ok ? read.cars : [];
   // 읽은 김에 테크베이 차의 빈 차량 정보도 채운다(대표 2026-12-04). 실패해도 현황표는 뽑힌다
   if (read?.ok) await rscFillFrom(db, rscCars, now).catch(() => {});
@@ -188,5 +242,6 @@ export async function shopSheet(
         : { ok: false, at: read.at, error: read.error, n: 0 }
       : null,
     memo: opts.memo,
+    live: opts.live,
   };
 }

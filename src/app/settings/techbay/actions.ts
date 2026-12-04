@@ -106,7 +106,7 @@ export async function rscAction(form: FormData) {
       await rscFillSettings(db, user, { on: str(form, "on") !== "0", color: pick("color"), paint: pick("paint"), origin: pick("origin"), year: pick("year"), extras: pick("extras"), due: pick("due"), every: Number(str(form, "every")), hours: Number(str(form, "hours")) });
       msg = "관제 차량 정보 채우기 설정을 저장했습니다";
     } else if (intent === "sheet") {
-      await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0" });
+      await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0", live: Number(str(form, "live")) });
       msg = "현황표 기준을 저장했습니다";
     } else {
       await rscSettings(db, user, { url: str(form, "url"), vendorId: str(form, "vendorId"), username: str(form, "username"), password: String(form.get("password") ?? "") });

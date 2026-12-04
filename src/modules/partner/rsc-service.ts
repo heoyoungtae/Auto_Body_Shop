@@ -27,11 +27,18 @@ const KEY = "techbay-rsc";
 type Actor = { id: string; roles: Role[] };
 
 /** 현황표 기준(처음 값: 관제 남은 작업 싣기 켬, 관제에만 있는 차도 싣기 켬, 손글씨 메모 칸 켬) */
-export type ShopSheetOpts = { rsc: boolean; rscOnly: boolean; memo: boolean };
+export type ShopSheetOpts = {
+  rsc: boolean;
+  rscOnly: boolean;
+  memo: boolean;
+  /** 실시간 현황 화면을 저절로 새로 보는 간격(초, 대표 2026-12-05 "메뉴 누르면 실시간 현황") */
+  live: number;
+};
 export const SHEET_DEFAULTS: ShopSheetOpts = {
   rsc: true,
   rscOnly: true,
   memo: true,
+  live: 60,
 };
 
 type Conf = {
@@ -172,6 +179,8 @@ export async function rscSheetSettings(
   sheet: ShopSheetOpts,
 ) {
   mustOwner(actor);
+  if (!Number.isInteger(sheet.live) || sheet.live < 30 || sheet.live > 600)
+    throw new UserError("새로 보는 간격은 30~600초입니다");
   const before = (await rscInfo(db)).sheet;
   await saveConf(db, { sheet }, actor.id);
   await writeAudit(db, {
