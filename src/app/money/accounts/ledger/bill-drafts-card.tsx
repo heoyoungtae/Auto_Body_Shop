@@ -1,4 +1,4 @@
-// 매출처 원장(한 업체)의 '청구할 것': 청구 기간별로 저절로 모인 외상 출고 — 발행·빼기(대표 2026-12-04 한 업체 화면을 원장 조회 하나로)
+// 매출처 원장(한 업체)의 '청구할 것': 청구 기간별로 저절로 모인 외상 출고 — 발행·조율(대표 2026-12-04 한 업체 화면을 원장 조회 하나로)
 import Link from "next/link";
 import type { Db } from "@/db/client";
 import { billDrafts } from "@/modules/money/bill-draft";
@@ -101,7 +101,7 @@ export async function BillDraftsCard({ db, id, canBill }: { db: Db; id: string; 
                             )}
                             {l.billDeferOn && (
                               <span className="ml-1 text-xs text-[var(--warn)]" title={l.billDeferNote ?? ""}>
-                                넘김({l.billDeferNote})
+                                조율: 다음 기간({l.billDeferNote})
                               </span>
                             )}
                           </td>
@@ -124,7 +124,15 @@ export async function BillDraftsCard({ db, id, canBill }: { db: Db; id: string; 
                                 </form>
                               ) : (
                                 <details className="text-xs">
-                                  <summary className="cursor-pointer text-[var(--muted)]">빼기</summary>
+                                  <summary className="inline-flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center rounded p-1 text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent)]" title="조율: 이 차를 다음 청구 기간으로 넘기기" aria-label="조율: 이 차를 다음 청구 기간으로 넘기기">
+                                    {/* 조율 아이콘(대표 2026-12-05: '빼기' 글자는 누르면 사라질 것 같아 보임) */}
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                                      <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+                                      <circle cx="16" cy="6" r="2" />
+                                      <circle cx="10" cy="12" r="2" />
+                                      <circle cx="18" cy="18" r="2" />
+                                    </svg>
+                                  </summary>
                                   <form action={deferLineAction} className="mt-1 w-64 space-y-1 text-left">
                                     <input type="hidden" name="customerId" value={id} />
                                     <input type="hidden" name="st" value={l.statementId} />
@@ -143,7 +151,7 @@ export async function BillDraftsCard({ db, id, canBill }: { db: Db; id: string; 
               {d.state === "open" && <p className="mt-1 text-xs text-[var(--muted)]">기간이 끝나면({d.to}) 발행 대기가 됩니다 · 받을 날 예정 {d.dueOn}</p>}
             </div>
           ))}
-          {!canBill && <p className="text-xs text-[var(--muted)]">발행·빼기는 회계 담당·대표가 합니다.</p>}
+          {!canBill && <p className="text-xs text-[var(--muted)]">발행·조율은 회계 담당·대표가 합니다.</p>}
         </div>
       ) : (
         <Empty>청구할 외상 출고가 없습니다. 외상으로 출고하면 청구 기간별로 저절로 모입니다.</Empty>
