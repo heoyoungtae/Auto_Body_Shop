@@ -146,10 +146,19 @@ export function RscSheetCard({
             options={ONOFF}
             defaultValue={s.memo ? "1" : "0"}
           />
+          <NumberField
+            help="rsc.sheetLive"
+            name="live"
+            unit="초"
+            min={30}
+            max={600}
+            required
+            defaultValue={s.live}
+          />
           <div className="flex flex-wrap gap-2">
             <SubmitButton>저장</SubmitButton>
             <PrintLink
-              href="/repairs/sheet"
+              href="/repairs/sheet/print"
               variant="secondary"
             >
               현황표 보기
@@ -161,6 +170,7 @@ export function RscSheetCard({
           <li>관제 남은 작업 싣기: {s.rsc ? "켬" : "끔"}</li>
           <li>관제에만 있는 차도 싣기: {s.rscOnly ? "켬" : "끔"}</li>
           <li>메모 칸: {s.memo ? "켬" : "끔"}</li>
+          <li>실시간 현황 새로 보기: {s.live}초마다</li>
         </ul>
       )}
     </Card>

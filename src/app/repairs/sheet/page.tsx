@@ -1,14 +1,18 @@
-// 입고 차량 현황(대표 2026-12-04): 업무 시작 전 입고된 차와 남은 작업을 보고 A4 한 장으로 뽑는다.
-// 수리 업무 첫 메뉴. 사이드 메뉴가 보이는 보통 화면에 A4 모양으로 보여 주고, '인쇄'는 종이만 뽑는다(메뉴·머리줄은 인쇄에서 빠짐).
-// 줄이 적으면 행 높이를 늘려 한 쪽을 채우고(메모 칸이 넓어짐), 많으면 한 쪽에 맞게 줄인다(_fit-page).
+// 입고 차량 현황(대표 2026-12-04, 12-05 "메뉴 누르면 실시간 현황, A4 양식은 인쇄를 눌렀을 때"):
+// 수리 업무 첫 메뉴. 메뉴를 누르면 실시간 현황(숫자 상자로 거르기·수리 건 바로 가기, 설정한 간격마다 저절로 새로 봄),
+// '인쇄'를 누르면 같은 탭에서 A4 한 장 양식 미리보기(print/)로 가서 거기서 뽑는다.
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { shopSheet } from "@/modules/dashboard/shop-sheet";
 import { requireUser } from "../../_lib/session";
 import { PageTitle } from "../../_ui";
-import { PrintButton } from "../[id]/estimate/[eid]/print/print-button";
-import { ShopSheetView } from "./shop-sheet-view";
+import { PrintLink } from "../../_print-link";
+import { LiveRefresh } from "../../money/bank/live-refresh";
+import { LiveView } from "./live-view";
+
+const hm = (iso: string) =>
+  new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date(iso));
 
 export default async function ShopSheetPage() {
   const user = await requireUser();
@@ -17,11 +21,16 @@ export default async function ShopSheetPage() {
   const owner = can(user, "settings.edit");
   return (
     <div>
-      <div className="no-print mb-3">
+      <div className="mb-3">
         <PageTitle
           help="repairs.shopSheet"
-          sub="업무 시작 전 입고된 차와 차마다 남은 작업. 테크베이 차는 관제시스템 공정 진행 중의 체크 안 된 작업입니다."
-          actions={<PrintButton label="인쇄" />}
+          sub={
+            <>
+              지금 입고된 차와 차마다 남은 작업. 테크베이 차는 관제시스템 공정 진행 중의 체크 안 된 작업입니다. {hm(s.at)} 기준{" "}
+              <LiveRefresh seconds={s.live} />
+            </>
+          }
+          actions={<PrintLink href="/repairs/sheet/print">인쇄</PrintLink>}
         >
           입고 차량 현황
         </PageTitle>
@@ -51,12 +60,7 @@ export default async function ShopSheetPage() {
           </p>
         ) : null}
       </div>
-      {/* 화면에서는 A4 종이 모양(가로가 좁으면 옆으로 밀어 봄), 인쇄에서는 그냥 흐름대로 */}
-      <div className="overflow-x-auto print:overflow-visible">
-        <div className="sheet-paper">
-          <ShopSheetView s={s} />
-        </div>
-      </div>
+      <LiveView s={s} />
     </div>
   );
 }
