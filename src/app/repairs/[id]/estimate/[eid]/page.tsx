@@ -41,6 +41,7 @@ import { AmountChecklist } from "../../../../_input";
 import { type ApprovalZone, ApprovalMap } from "../../../approval-map";
 import { approvalZones, damageFills } from "../../../damage-map";
 import { damageLabel, lineDamageIssues, lineMismatches, partsInLine, type LineMismatch } from "@/modules/repair/line-damage";
+import { partName } from "@/modules/repair/rules";
 import { BODY_PARTS } from "@/modules/repair/body-map";
 import { sideText } from "@/modules/repair/side-words";
 
@@ -151,6 +152,10 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
         <div className="my-1 rounded border border-[var(--danger)] px-2 py-1 text-xs text-[var(--danger)]">
           {m.missing ? (
             "부위 번호가 없습니다. 어느 번호의 일인지 골라 주세요(번호 없이 둘 수 있는 것은 구분 '기타'뿐)"
+          ) : m.absent?.length ? (
+            <>
+              이름에 적힌 <b>{m.absent.map((p) => partName(p, null)).join(", ")}</b>이(가) 진단 번호에 없습니다. 아래 &lsquo;새 번호로 더하기&rsquo;로 번호를 만드세요
+            </>
           ) : (
             <>
               {m.now ? "이름에 적힌 부위와 번호가 다릅니다." : "번호가 없습니다."} 맞는 곳: <b>{m.suggest ? damageLabel(m.suggest) : "그 밖의 작업"}</b>
