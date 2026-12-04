@@ -29,6 +29,21 @@ describe("결과보고서 결과 세기(대표 2026-12-04)", () => {
     expect(resultCounts(det).items.map((i) => i.result)).toEqual(["부품대기", "작업완료", "", "작업불가", "작업완료", "weird"]);
     expect(resultCounts({})).toEqual({ pending: 0, fail: 0, done: 0, unknown: [], items: [] });
     const one = resultCounts({ groups: [{ type_display: "판금/도색", items: [{ content: "앞범퍼 도색", result: "parts_pending", result_memo: "부품 주문함", result_media_files: [1, 2] }] }] });
-    expect(one.items[0]).toEqual({ type: "판금/도색", content: "앞범퍼 도색", result: "부품대기", memo: "부품 주문함", photos: 2 });
+    expect(one.items[0]).toEqual({ type: "판금/도색", content: "앞범퍼 도색", result: "부품대기", memo: "부품 주문함", photos: 2, urls: [] });
+  });
+});
+
+describe("결과 사진 주소 찾기(대표 2026-12-05)", () => {
+  it("글 주소·이름 칸·안쪽 칸·'/…' 주소를 찾고, 번호만 있으면 빈 목록", async () => {
+    const { mediaUrls, mediaShape } = await import("@/modules/partner/techbay");
+    expect(mediaUrls(["https://a.example/1.jpg", { url: "https://a.example/2.jpg" }, { file: { original: "https://a.example/3.jpg" } }, { path: "/media/4.jpg" }])).toEqual([
+      "https://a.example/1.jpg",
+      "https://a.example/2.jpg",
+      "https://a.example/3.jpg",
+      "https://car-purchase-api.prnd.co.kr/media/4.jpg",
+    ]);
+    expect(mediaUrls([12, 13])).toEqual([]);
+    expect(mediaUrls(["http://insecure/1.jpg"])).toEqual([]);
+    expect(mediaShape({ id: 1, name: "a" })).toBe("id:number,name:string");
   });
 });

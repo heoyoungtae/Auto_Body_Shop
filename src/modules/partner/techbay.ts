@@ -84,8 +84,43 @@ export type TechbayState = ReturnType<typeof pickTechbayState>;
  *  주문 상세 groups[].items[].result: 확인된 값은 parts_pending(부품대기). 나머지 값 이름은 아직 못 봐서
  *  result_display(화면 글)와 값 이름의 뜻(불가·impossible·unable / 완료·complete·done)으로 가른다. 모르는 값은 unknown 에 남긴다 */
 /** 결과보고서 요청 항목 한 줄(대표 2026-12-05 "결과보고서 클릭 시 내용을 볼 수 있을까"): 구분·요청 내용·결과·메모·사진 수 */
-export type ResultItem = { type: string; content: string; result: string; memo: string; photos: number };
-export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[] };
+export type ResultItem = { type: string; content: string; result: string; memo: string; photos: number; urls?: string[] };
+
+/** 결과 사진 주소 찾기(대표 2026-12-05 "앱 링크로 보면 안 되는데"): 사진 칸 모양을 몰라 넓게 찾는다.
+ *  글이면 그대로, 묶음이면 url·file·image·original 같은 이름 칸을 먼저, 없으면 안쪽 아무 주소. '/…'는 테크베이 API 주소로 */
+const MEDIA_KEYS = ["url", "file_url", "file", "image_url", "image", "original", "original_url", "media_file", "src", "thumbnail_url", "thumbnail"];
+const absUrl = (v: unknown) => {
+  if (typeof v !== "string") return "";
+  if (/^https:\/\//i.test(v)) return v;
+  if (v.startsWith("/") && !v.startsWith("//")) return new URL(v, BASE).href;
+  return "";
+};
+export function mediaUrls(media: unknown, max = 8): string[] {
+  const out: string[] = [];
+  const deep = (x: unknown, d: number): string => {
+    const u = absUrl(x);
+    if (u || !x || typeof x !== "object" || d > 3) return u;
+    for (const v of Object.values(x as Record<string, unknown>)) {
+      const f = deep(v, d + 1);
+      if (f) return f;
+    }
+    return "";
+  };
+  for (const m of Array.isArray(media) ? media : []) {
+    let u = absUrl(m);
+    if (!u && m && typeof m === "object") {
+      const r = m as Record<string, unknown>;
+      for (const k of MEDIA_KEYS) if ((u = absUrl(r[k]) || (r[k] && typeof r[k] === "object" ? deep(r[k], 1) : ""))) break;
+      if (!u) u = deep(r, 0);
+    }
+    if (u && !out.includes(u)) out.push(u);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+/** 사진 칸 모양(값은 빼고 이름·종류만): 주소를 못 찾았을 때 감사 로그로 남겨 다음에 맞춘다 */
+export const mediaShape = (m: unknown): string => (m && typeof m === "object" ? Object.entries(m as Record<string, unknown>).map(([k, v]) => `${k}:${Array.isArray(v) ? "array" : typeof v}`).join(",") : typeof m);
+export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[] };
 export function resultCounts(det: Record<string, unknown>): ResultCounts {
   const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [], items: [] };
   const groups = Array.isArray(det.groups) ? (det.groups as unknown[]) : [];
@@ -120,7 +155,13 @@ export function resultCounts(det: Record<string, unknown>): ResultCounts {
         result: label,
         memo: String(r.result_memo ?? "").trim(),
         photos: Array.isArray(media) ? media.length : 0,
+        urls: mediaUrls(media),
       });
+      if (Array.isArray(media) && media.length && !mediaUrls(media, 1).length) {
+        const sh = mediaShape(media[0]);
+        out.mediaShapes ??= [];
+        if (!out.mediaShapes.includes(sh)) out.mediaShapes.push(sh);
+      }
     }
   }
   return out;
@@ -399,6 +440,15 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** 주문 하나의 지금 상태(로그인 없으면 null) */
+  /** 결과 사진 받아 오기: 테크베이(prnd.co.kr) 주소면 로그인 쿠키를 붙인다. 다른 곳(사진 저장소)은 그대로 */
+  async function media(url: string): Promise<Response> {
+    const u = new URL(url);
+    if (u.protocol !== "https:") throw new TechbayError("사진 주소가 아닙니다");
+    const headers: Record<string, string> = { Accept: "image/*,video/*" };
+    const s = await deps.getSession();
+    if (s && /(^|\.)prnd\.co\.kr$/i.test(u.hostname)) headers.Cookie = cookieHeader(s);
+    return doFetch(u.href, { headers, redirect: "follow", signal: AbortSignal.timeout(15000) });
+  }
   /** 주문 하나의 지금 상태와 결과보고서 결과 수(로그인 없으면 null) */
   async function orderReport(hashId: string): Promise<{ state: TechbayState; report: ResultCounts } | null> {
     const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
@@ -431,5 +481,5 @@ export function createTechbay(deps: TechbayDeps) {
     return { sent: true, state };
   }
 
-  return { status, requestCode, login, logout, orders, order, orderState, orderReport, completeReception, partScan, listIds, listBrief };
+  return { status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, partScan, listIds, listBrief };
 }

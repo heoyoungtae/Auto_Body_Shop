@@ -107,7 +107,7 @@ function techbayChips(v: V, back: string): ReactNode[] {
         const chip = <span className={tone}>결과보고서({parts || "없음"})</span>;
         // 대표 2026-12-05 "결과보고서 클릭 시 내용을 볼 수 있을까" → "팝업창": 누르면 요청 항목별 결과·메모·사진 수 창
         if (!rp?.items?.length) return <span title="상품화 앱 결과보고서의 요청 항목별 결과(다음 갱신 때 내용도 읽음)">{chip}</span>;
-        return <ReportDialog chip={chip} title={v.o.plateNo ?? v.o.extNo ?? ""} items={rp.items} url={v.url} />;
+        return <ReportDialog chip={chip} title={v.o.plateNo ?? v.o.extNo ?? ""} items={rp.items} orderId={v.o.id} />;
       })(),
     <span key="fin" className="inline-flex items-center gap-2">
       <span className={finished ? ok : wait} title="상품화 앱에서 상품화 완료">

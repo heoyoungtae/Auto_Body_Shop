@@ -343,16 +343,18 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
     let changed = 0;
     let detailReads = 0;
     const unknown = new Set<string>();
+    const shapes = new Set<string>();
     for (const r of rows) {
       const old = (r.payload as { live?: PortalLive } | null)?.live;
       let live: PortalLive | null = null;
       if (reqSet.has(r.extId)) live = { status: "requested", label: "상품화접수", at };
-      else if (old?.status === "completed" && old.report?.items) live = { ...old, at };
+      else if (old?.status === "completed" && old.report?.items?.every((x) => x.urls)) live = { ...old, at };
       else if (detailReads < 40) {
         detailReads++;
         const d = await c.orderReport(r.extId).catch(() => null);
         if (d) {
           d.report.unknown.forEach((u) => unknown.add(u));
+          d.report.mediaShapes?.forEach((m) => shapes.add(m));
           live = { status: d.state.status, label: d.state.label, at, report: { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items } };
         } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
       } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
@@ -361,11 +363,24 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
       await db.update(portalOrder).set({ payload: { ...(r.payload ?? {}), live } }).where(eq(portalOrder.id, r.id));
     }
     // 결과 값 이름을 아직 다 모른다: 처음 보는 값은 감사 로그에 남겨 다음에 이름을 맞춘다
-    if (unknown.size) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "result_values", unknown: [...unknown] } });
+    if (unknown.size || shapes.size) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "result_values", unknown: [...unknown], mediaShapes: [...shapes] } });
     return { at, changed };
   } catch {
     return null;
   }
+}
+/** 결과보고서 사진 한 장(대표 2026-12-05 "앱 링크로 보면 안 되는데"): 갱신 때 남긴 주소만 받아 우리 앱에서 보여 준다(주소를 밖에서 받지 않음) */
+export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, item: number, photo: number, f?: typeof fetch) {
+  must(actor);
+  const [po] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(and(eq(portalOrder.id, orderId), eq(portalOrder.platform, "techbay")));
+  const url = liveOf({ payload: po?.payload })?.report?.items?.[item]?.urls?.[photo];
+  if (!url) throw new PortalError("없는 사진입니다");
+  const res = await (await techbayClient(db, actor.id, f)).media(url);
+  const type = res.headers.get("content-type") ?? "";
+  if (!res.ok || !/^(image|video)\//i.test(type)) throw new PortalError("사진을 받아 오지 못했습니다. ↻ 로 다시 갱신해 보세요");
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > 25 * 1024 * 1024) throw new PortalError("사진이 너무 큽니다");
+  return { bytes, type };
 }
 export type PortalLive = { status: string; label: string; at: string; report?: { pending: number; fail: number; done: number; items?: ResultItem[] } };
 /** 주문에 남은 상품화 앱 상태(갱신으로 읽은 것) */
