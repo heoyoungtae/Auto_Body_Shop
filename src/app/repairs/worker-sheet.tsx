@@ -6,9 +6,17 @@ import type { CarLook } from "@/modules/repair/body-map";
 import { PAINT_GRADES } from "@/modules/repair/labor";
 import { partName } from "@/modules/repair/rules";
 import { CarMap } from "./car-map";
+import { FitPage } from "../_fit-page";
+import { PageNo } from "../_pages";
 import { damageFills, damagePins, isPartPaint } from "./damage-map";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 import { sideText } from "@/modules/repair/side-words";
+
+/** 한 쪽에 넣을 작업 줄 수. 다 합쳐 ONE_PAGE_UNITS 이하면 한 장(FitPage 가 줄여 맞춤).
+ * 넘으면 쪽마다 머리·차 그림을 다시 넣고(대표 2026-12-04) 쪽당 PAGE_UNITS 안팎으로 고르게 나눈다.
+ * 모든 쪽은 같은 비율로 줄여 글씨 크기가 같다(FitPage group) */
+const ONE_PAGE_UNITS = 34;
+const PAGE_UNITS = 26;
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Line = Est["lines"][number];
@@ -71,101 +79,132 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
   const answered = e.status === "accepted" || e.status === "partial";
   const cell = "border border-black px-2 py-1.5 align-top";
   const head = "border border-black bg-neutral-100 px-2 py-1 text-center text-[13px] font-semibold";
+  // 쪽 나누기(대표 2026-12-04): 줄 수(작업 줄 수)로 재어 넘치면 같은 양식으로 다음 쪽, '1/2쪽' 표시. 차 그림은 첫 쪽에만
+  type Row = { key: string; d: Damage | null; work: Line[] };
+  const rows: Row[] = [...shown.map((d) => ({ key: d.id, d, work: byDamage.get(d.id) ?? [] })), ...(loose.length ? [{ key: "loose", d: null, work: loose }] : [])];
+  const unitsOf = (r: Row) => Math.max(1, r.work.length) + 0.5;
+  const total = rows.reduce((a, r) => a + unitsOf(r), 0);
+  // 쪽마다 머리·차 그림이 같이 들어가므로 쪽당 넣을 양은 같다(PAGE_UNITS). 쪽 수를 정한 뒤 고르게 나눈다
+  const n = Math.max(1, Math.ceil(total / (total <= ONE_PAGE_UNITS ? Infinity : PAGE_UNITS)));
+  const target = total / n;
+  const pages: Row[][] = [[]];
+  let used = 0;
+  for (const r of rows) {
+    const units = unitsOf(r);
+    if (pages.length < n && pages[pages.length - 1].length && used + units / 2 > target) {
+      pages.push([]);
+      used = 0;
+    }
+    pages[pages.length - 1].push(r);
+    used += units;
+  }
+  const of = pages.length;
   return (
-    <article className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[15px] leading-snug text-black print:max-w-none print:p-0">
-      <header className="flex items-start justify-between gap-3 border-b-4 border-black pb-2">
-        <div className="min-w-0">
-          <p className="text-[44px] font-black leading-none tracking-tight">{v.plateNo}</p>
-          <p className="mt-1 text-[20px] font-bold">{carName || "차종 —"}</p>
-          <p className="mt-0.5 text-[15px]">
-            색상 코드 <b>{v.colorCode ?? "—"}</b>
-            {grade ? ` · ${grade}` : ""} · {e.customer.name}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="text-[13px]">출고 약속</p>
-          <p className="text-[28px] font-black leading-none">{dueDate ?? "—"}</p>
-          <p className="mt-2 text-[13px]">
-            수리 건 <b>{e.ro.docNo}</b>
-          </p>
-          <p className="text-[13px]">
-            견적 {e.docNo}
-            {e.rev > 1 ? ` (${e.rev}차)` : ""}
-          </p>
-        </div>
-      </header>
-      {wrong.length > 0 && (
-        <div className="mt-2 border-4 border-black px-2 py-1 text-[14px]">
-          <p className="font-black">⚠ 번호와 작업이 맞지 않는 줄이 {wrong.length}개 있습니다. 견적 화면에서 번호를 옮긴 뒤 다시 뽑으세요.</p>
-          <ul className="list-disc pl-5 text-[13px]">
-            {wrong.map((m) => (
-              <li key={m.lineId}>{mismatchMsg(m)}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {!answered && <p className="mt-2 border-2 border-black px-2 py-1 text-[14px] font-bold">⚠ 고객 승인 전 견적입니다. 작업 범위가 바뀔 수 있습니다.</p>}
-      {shown.length > 0 && (
-        <div className="mt-2">
-          <CarMap label="작업 부위" fills={damageFills(shown)} pins={damagePins(shown)} car={car} plain />
-          <p className="text-[11px]">동그라미 = 한판 도장, 마름모 = 부분 도장. 번호는 아래 표의 번호입니다.</p>
-        </div>
-      )}
-      <table className="mt-2 w-full border-collapse">
-        <thead>
-          <tr>
-            <td className={`${head} w-[11mm]`}>번호</td>
-            <td className={`${head} w-[52mm]`}>부위·위치</td>
-            <td className={head}>작업</td>
-            <td className={`${head} w-[12mm]`}>확인</td>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((d) => {
-            return (
-              <tr key={d.id} className="break-inside-avoid">
-                <td className={`${cell} text-center text-[22px] font-black`}>
-                  <span className={isPartPaint(d) ? "inline-block rotate-45 border-2 border-black px-1" : ""}>
-                    <span className={isPartPaint(d) ? "inline-block -rotate-45" : ""}>{d.seq}</span>
-                  </span>
-                </td>
-                <td className={cell}>
-                  {/* 위치·수리 방법 작은 글씨는 싣지 않는다(대표 2026-12-03) */}
-                  <p className="text-[17px] font-bold">{partName(d.part, d.subPart)}</p>
-                </td>
-                <td className={cell}>
-                  {/* 진단 메모(테크베이 요청 문구 등)는 싣지 않는다(대표 2026-12-03) */}
-                  <Work lines={byDamage.get(d.id) ?? []} />
-                </td>
-                <td className={cell} />
-              </tr>
-            );
-          })}
-          {loose.length > 0 && (
-            <tr className="break-inside-avoid">
-              <td className={`${cell} text-center`}>—</td>
-              <td className={`${cell} font-bold`}>그 밖의 작업</td>
-              <td className={cell}>
-                <Work lines={loose} />
-              </td>
-              <td className={cell} />
-            </tr>
-          )}
-          {!lines.length && (
-            <tr>
-              <td className={`${cell} text-center`} colSpan={4}>
-                승인된 작업 항목이 없습니다.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-      {orderNote && (
-        <p className="mt-2 border border-black px-2 py-1.5 text-[14px]">
-          <b>지시 사항</b> {orderNote}
-        </p>
-      )}
-      <p className="mt-2 text-right text-[11px]">작업자용(금액 없음) · {printedAt} 인쇄 · 견적이 바뀌면 다시 뽑아 붙이세요</p>
-    </article>
+    <>
+      {pages.map((page, i) => {
+        const no = i + 1;
+        return (
+          <FitPage key={no} className={no > 1 ? "print-page mt-6 print:mt-0" : ""} group={`worker-${e.id}`}>
+            <article className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[15px] leading-snug text-black print:max-w-none print:p-0">
+              <header className="flex items-start justify-between gap-3 border-b-4 border-black pb-2">
+                <div className="min-w-0">
+                  <p className="text-[44px] font-black leading-none tracking-tight">{v.plateNo}</p>
+                  <p className="mt-1 text-[20px] font-bold">{carName || "차종 —"}</p>
+                  <p className="mt-0.5 text-[15px]">
+                    색상 코드 <b>{v.colorCode ?? "—"}</b>
+                    {grade ? ` · ${grade}` : ""} · {e.customer.name}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <PageNo no={no} of={of} className="text-[18px]" />
+                  <p className="text-[13px]">출고 약속</p>
+                  <p className="text-[28px] font-black leading-none">{dueDate ?? "—"}</p>
+                  <p className="mt-2 text-[13px]">
+                    수리 건 <b>{e.ro.docNo}</b>
+                  </p>
+                  <p className="text-[13px]">
+                    견적 {e.docNo}
+                    {e.rev > 1 ? ` (${e.rev}차)` : ""}
+                  </p>
+                </div>
+              </header>
+              {no === 1 && wrong.length > 0 && (
+                <div className="mt-2 border-4 border-black px-2 py-1 text-[14px]">
+                  <p className="font-black">⚠ 번호와 작업이 맞지 않는 줄이 {wrong.length}개 있습니다. 견적 화면에서 번호를 옮긴 뒤 다시 뽑으세요.</p>
+                  <ul className="list-disc pl-5 text-[13px]">
+                    {wrong.map((m) => (
+                      <li key={m.lineId}>{mismatchMsg(m)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {no === 1 && !answered && <p className="mt-2 border-2 border-black px-2 py-1 text-[14px] font-bold">⚠ 고객 승인 전 견적입니다. 작업 범위가 바뀔 수 있습니다.</p>}
+              {shown.length > 0 && (
+                <div className="mt-2">
+                  <CarMap label="작업 부위" fills={damageFills(shown)} pins={damagePins(shown)} car={car} plain />
+                  <p className="text-[11px]">동그라미 = 한판 도장, 마름모 = 부분 도장. 번호는 아래 표의 번호입니다.</p>
+                </div>
+              )}
+              <table className="mt-2 w-full border-collapse">
+                <thead>
+                  <tr>
+                    <td className={`${head} w-[11mm]`}>번호</td>
+                    <td className={`${head} w-[52mm]`}>부위·위치</td>
+                    <td className={head}>작업</td>
+                    <td className={`${head} w-[12mm]`}>확인</td>
+                  </tr>
+                </thead>
+                <tbody>
+                  {page.map(({ key, d, work }) =>
+                    d ? (
+                      <tr key={key} className="break-inside-avoid">
+                        <td className={`${cell} text-center text-[22px] font-black`}>
+                          <span className={isPartPaint(d) ? "inline-block rotate-45 border-2 border-black px-1" : ""}>
+                            <span className={isPartPaint(d) ? "inline-block -rotate-45" : ""}>{d.seq}</span>
+                          </span>
+                        </td>
+                        <td className={cell}>
+                          {/* 위치·수리 방법 작은 글씨는 싣지 않는다(대표 2026-12-03) */}
+                          <p className="text-[17px] font-bold">{partName(d.part, d.subPart)}</p>
+                        </td>
+                        <td className={cell}>
+                          {/* 진단 메모(테크베이 요청 문구 등)는 싣지 않는다(대표 2026-12-03) */}
+                          <Work lines={work} />
+                        </td>
+                        <td className={cell} />
+                      </tr>
+                    ) : (
+                      <tr key={key} className="break-inside-avoid">
+                        <td className={`${cell} text-center`}>—</td>
+                        <td className={`${cell} font-bold`}>그 밖의 작업</td>
+                        <td className={cell}>
+                          <Work lines={work} />
+                        </td>
+                        <td className={cell} />
+                      </tr>
+                    ),
+                  )}
+                  {!lines.length && (
+                    <tr>
+                      <td className={`${cell} text-center`} colSpan={4}>
+                        승인된 작업 항목이 없습니다.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              {no === of && orderNote && (
+                <p className="mt-2 border border-black px-2 py-1.5 text-[14px]">
+                  <b>지시 사항</b> {orderNote}
+                </p>
+              )}
+              <p className="mt-2 text-right text-[11px]">
+                {no < of ? `다음 쪽에 이어집니다 (${no}/${of}쪽) · ` : of > 1 ? `${no}/${of}쪽 · ` : ""}작업자용(금액 없음) · {printedAt} 인쇄 · 견적이 바뀌면 다시 뽑아 붙이세요
+              </p>
+            </article>
+          </FitPage>
+        );
+      })}
+    </>
   );
 }

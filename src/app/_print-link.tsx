@@ -18,7 +18,8 @@ export function PrintLink({ href, children, variant, title }: { href: string; ch
     const f = document.createElement("iframe");
     f.setAttribute("aria-hidden", "true");
     f.tabIndex = -1;
-    f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    // 크기가 0이면 한 장 맞추기(_fit-page)가 높이를 잘못 재므로 A4 크기로, 화면 밖에 둔다
+    f.style.cssText = "position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0;visibility:hidden";
     frame.current = f;
     const done = () => setBusy(false);
     f.onload = async () => {

@@ -157,6 +157,11 @@
     size: A4;
     margin: 12mm;
   }
+  /* 한 장에 맞춰 인쇄(_fit-page.tsx): 줄인 만큼 폭을 넓혀 줄여도 쪽 폭을 다 쓴다 */
+  .fit-page {
+    zoom: var(--fit, 1);
+    width: calc(186mm / var(--fit, 1));
+  }
 }
 
 /* 오른쪽 도움말 창이 열리면 넓은 화면에서는 본문을 왼쪽으로 비켜서 가리지 않게 한다 */
