@@ -1,15 +1,20 @@
 // 매입처 원장(대표 2026-12-04: 매출처·매입처 원장은 따로, 조회·인쇄 틀은 같게. 메뉴 회계 › 거래처 원장).
 // 제목 오른쪽 매입처 고르기, 그 아래 한 줄 조건(기간·보기·상태·찾기) → 조회. 인쇄하면 조건과 표만(A4 세로). 엑셀도 같은 칸.
+// 한 업체를 고르면 이 화면이 그 업체 화면이다(대표 2026-12-04 "두 화면을 하나로"): 머리에 결제 조건·잔액, 조회 줄 아래 '지급 결의할 것'.
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { AP_ENTRY_LABEL, AP_KIND, AP_STATES, AP_VIEWS, apLedger, apSuppliers, normApQuery, type ApQuery } from "@/modules/money/ap-ledger";
-import { EXP_STATUS } from "@/modules/money/rules";
+import { supplierLedger } from "@/modules/money/payable";
+import { freshenSupplierNts, ntsWarning } from "@/modules/purchase/supplier-nts";
+import { NtsWarn } from "../../../suppliers/nts-warn";
+import { SettleCard } from "./settle-card";
+import { AP_ENTRY_LABEL, counterpartOf, AP_KIND, AP_STATES, AP_VIEWS, apLedger, apSuppliers, normApQuery, type ApQuery } from "@/modules/money/ap-ledger";
+import { EXP_STATUS, payTermLabel } from "@/modules/money/rules";
 import { seoulDate } from "@/modules/platform/time";
 import { DateField, MiniSelect, TextField } from "../../../_input";
 import { requireUser } from "../../../_lib/session";
 import { SubmitButton } from "../../../_submit";
-import { Badge, buttonClass, Card, Empty, PageTitle } from "../../../_ui";
+import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { PrintButton } from "../../../reports/print-button";
 import { AutoSubmit } from "../../accounts/ledger/auto-submit";
 
@@ -52,6 +57,10 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
     { label: "올해", from: `${today.slice(0, 4)}-01-01`, to: today },
   ];
   const sname = q.supplierId ? r.suppliers[0]?.name : "매입처 전체";
+  // 한 업체: 결제 조건·잔액, 국세청 휴·폐업 경고, 양쪽 거래 업체, 지급 결의할 것
+  const one = q.supplierId ? await supplierLedger(db, q.supplierId) : null;
+  const nts = one ? (one.open.length ? await freshenSupplierNts(db, one.s.id) : one.s.nts) : null;
+  const other = one ? await counterpartOf(db, "supplier", one.s.bizNo) : null;
   const keep = Object.entries({ from: q.from, to: q.to, view: q.view, state: q.state, q: q.q })
     .filter(([, v]) => v)
     .map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
@@ -60,8 +69,15 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
       <div className="no-print print:hidden">
         <PageTitle
           help="ap.ledger"
+          crumb={one ? one.s.name : "매입처 전체"}
+          sub={one ? `${one.s.bizNo ?? "사업자번호 없음"} · 결제 조건 ${payTermLabel(one.s.payTerm, one.s.payDay)} · 잔액 ${won(one.balance)}원${one.prepaid.length ? ` · 선급금 잔액(미입고) ${won(one.prepaid.reduce((a, x) => a + x.balance, 0))}원` : ""}` : undefined}
           actions={
             <>
+              {one && (
+                <Link href={`/suppliers/${one.s.id}#bank`} className={buttonClass("secondary")}>
+                  업체 정보·계좌
+                </Link>
+              )}
               <a href={`/api/ap-ledger?${qs(q)}`} className={buttonClass("secondary")}>
                 엑셀로 받기
               </a>
@@ -105,6 +121,23 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
             <SubmitButton>조회</SubmitButton>
           </span>
         </form>
+        <ErrorBox message={p.error} />
+        {p.notice && <Notice>{p.notice}</Notice>}
+        {one && other && (
+          <p className="mb-3 text-sm">
+            이 업체는 우리 매출처(업체 고객)이기도 합니다:{" "}
+            <Link href={other.href} className="text-[var(--accent)]">
+              {other.name} {other.label}
+            </Link>{" "}
+            <span className="text-xs text-[var(--muted)]">(상계하지 않고 따로 봅니다)</span>
+          </p>
+        )}
+        {one && (
+          <div className="mb-4">
+            <NtsWarn text={ntsWarning(one.s.name, nts)} supplierId={one.s.id} />
+            <SettleCard r={one} draft={can(user, "expense.draft")} today={today} />
+          </div>
+        )}
       </div>
       {/* 인쇄 머리 */}
       <div className="mb-2 hidden print:block">

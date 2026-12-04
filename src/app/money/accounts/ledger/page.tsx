@@ -1,17 +1,21 @@
 // 매출처 원장(대표 2026-12-04 "거래처 원장은 검색조건 조회를 통해 목록을 형성하고 출력할 수 있다").
 // 제목 오른쪽 거래처 고르기(대표 2026-12-04), 그 아래 한 줄 조건(기간·보기·상태·찾기) → 조회. 인쇄하면 조건과 표만 나온다(A4 세로). 엑셀도 같은 칸.
+// 한 업체를 고르면 이 화면이 그 업체 화면이다(대표 2026-12-04 "두 화면을 하나로"): 머리에 결제 조건·잔액·한도, 조회 줄 아래 '청구할 것'(발행·빼기).
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
+import { counterpartOf } from "@/modules/money/ap-ledger";
+import { creditLedger } from "@/modules/money/credit";
 import { arLedger, KIND_LABEL, LEDGER_STATES, LEDGER_VIEWS, normLedgerQuery, type LedgerQuery } from "@/modules/money/ar-ledger";
 import { ledgerCustomers } from "@/modules/money/ledger-basis-store";
 import { seoulDate } from "@/modules/platform/time";
 import { DateField, MiniSelect, TextField } from "../../../_input";
 import { requireUser } from "../../../_lib/session";
 import { SubmitButton } from "../../../_submit";
-import { Badge, buttonClass, Card, Empty, PageTitle } from "../../../_ui";
+import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { PrintButton } from "../../../reports/print-button";
 import { AutoSubmit } from "./auto-submit";
+import { BillDraftsCard } from "./bill-drafts-card";
 
 const won = (n: number) => n.toLocaleString("ko-KR");
 const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
@@ -52,6 +56,9 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
     { label: "올해", from: `${today.slice(0, 4)}-01-01`, to: today },
   ];
   const cname = q.customerId ? r.customers[0]?.name : "업체 전체";
+  // 한 업체: 결제 조건·잔액·한도, 양쪽 거래 업체, 청구할 것
+  const one = q.customerId && r.customers.length ? await creditLedger(db, q.customerId) : null;
+  const other = one ? await counterpartOf(db, "customer", one.c.bizNo) : null;
   const keep = (skip: keyof LedgerQuery) =>
     Object.entries({ from: q.from, to: q.to, view: q.view, state: q.state, q: q.q, c: q.customerId ?? "" })
       .filter(([k, v]) => v && k !== (skip === "customerId" ? "c" : skip))
@@ -61,8 +68,20 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
       <div className="no-print print:hidden">
         <PageTitle
           help="credit.ledger"
+          crumb={one ? one.c.name : "업체 전체"}
+          sub={one ? `${one.c.bizNo ?? "사업자번호 없음"} · 결제 조건 ${one.term} · 잔액 ${won(one.summary.balance)}원${one.summary.limit != null ? ` / 한도 ${won(one.summary.limit)}원` : ""}` : undefined}
           actions={
             <>
+              {one && (
+                <>
+                  <Link href={`/money/accounts/${one.c.id}/trade`} className={buttonClass("secondary")}>
+                    거래명세서 골라 뽑기
+                  </Link>
+                  <Link href={`/customers/${one.c.id}`} className={buttonClass("secondary")}>
+                    업체 정보·거래 조건
+                  </Link>
+                </>
+              )}
               <a href={`/api/ar-ledger?${qs(q)}`} className={buttonClass("secondary")}>
                 엑셀로 받기
               </a>
@@ -94,7 +113,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
           <span className="flex !flex-none items-center">
             <MiniSelect help="ledger.view" name="view" defaultValue={q.view} options={opts(LEDGER_VIEWS)} />
           </span>
-          {q.view !== "ledger" && (
+          {(q.view === "cars" || q.view === "bills") && (
             <span className="flex !flex-none items-center">
               <MiniSelect help="ledger.state" name="state" defaultValue={q.state} options={opts(LEDGER_STATES)} />
             </span>
@@ -106,19 +125,37 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
             <SubmitButton>조회</SubmitButton>
           </span>
         </form>
+        <ErrorBox message={p.error} />
+        {p.notice && <Notice>{p.notice}</Notice>}
+        {one && other && (
+          <p className="mb-3 text-sm">
+            이 업체는 우리 매입처이기도 합니다:{" "}
+            <Link href={other.href} className="text-[var(--accent)]">
+              {other.name} {other.label}
+            </Link>{" "}
+            <span className="text-xs text-[var(--muted)]">(상계하지 않고 따로 봅니다)</span>
+          </p>
+        )}
+        {one && one.c.kind !== "business" && <p className="mb-3 text-sm text-[var(--warn)]">지금은 개인 고객입니다. 외상 출고는 업체 고객만 할 수 있습니다.</p>}
+        {one && (
+          <div className="mb-4">
+            <BillDraftsCard db={db} id={one.c.id} canBill={can(user, "money.close_month")} />
+          </div>
+        )}
       </div>
       {/* 인쇄 머리 */}
       <div className="mb-2 hidden print:block">
         <h1 className="text-xl font-bold">매출처 원장 · {cname}</h1>
         <p className="text-xs">
           {q.from} ~ {q.to} · {LEDGER_VIEWS[q.view]}
-          {q.view !== "ledger" && q.state !== "all" ? ` · ${LEDGER_STATES[q.state]}` : ""}
+          {(q.view === "cars" || q.view === "bills") && q.state !== "all" ? ` · ${LEDGER_STATES[q.state]}` : ""}
           {q.q ? ` · 찾기 '${q.q}'` : ""} · 뽑은 날 {today}
         </p>
       </div>
       <style>{"@media print { @page { size: A4 portrait; margin: 12mm; } }"}</style>
       {q.view === "ledger" && <LedgerTables r={r} all={!q.customerId} />}
       {q.view === "cars" && <CarsTable r={r} all={!q.customerId} />}
+      {q.view === "docs" && <DocsTable r={r} all={!q.customerId} />}
       {q.view === "bills" && <BillsTable r={r} all={!q.customerId} />}
     </>
   );
@@ -250,6 +287,69 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
               <td className={num}>{won(sum("paid"))}</td>
               <td className={num}>{won(sum("remain"))}</td>
               <td colSpan={2} />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+function DocsTable({ r, all }: { r: R; all: boolean }) {
+  if (!r.docs.length) return <Empty>이 기간에 거래명세서가 없습니다. 외상으로 출고하면 출고일마다 저절로 생깁니다.</Empty>;
+  const sum = (k: "count" | "supplyWon" | "vatWon" | "totalWon") => r.docs.reduce((s, d) => s + d[k], 0);
+  return (
+    <Card title={`거래명세서별 ${r.docs.length}장`} help={{ kind: "panel", id: "credit.tradeDocs" }}>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-[var(--muted)]">
+            <tr>
+              <th className={th}>출고일</th>
+              {all && <th className={th}>업체</th>}
+              <th className={th}>번호</th>
+              <th className={`${th} text-right`}>대수</th>
+              <th className={`${th} text-right`}>공급가액</th>
+              <th className={`${th} text-right`}>세액</th>
+              <th className={`${th} text-right`}>합계</th>
+              <th className={th}>청구서</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--line)]">
+            {r.docs.map((d) => (
+              <tr key={d.id}>
+                <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{d.tradeOn}</td>
+                {all && <td className="pr-2">{d.customerName}</td>}
+                <td className="whitespace-nowrap pr-2">
+                  <Link href={`/money/accounts/trade-docs/${d.id}`} className="text-[var(--accent)]">
+                    {d.noText}
+                  </Link>{" "}
+                  {d.state === "open" && <Badge tone="warn">작성 중</Badge>}
+                  {d.resend && <Badge tone="warn">다시 줄 것</Badge>}
+                </td>
+                <td className={num}>{d.count}</td>
+                <td className={num}>{won(d.supplyWon)}</td>
+                <td className={num}>{won(d.vatWon)}</td>
+                <td className={num}>{won(d.totalWon)}</td>
+                <td className="whitespace-nowrap text-xs">
+                  {d.billId ? (
+                    <Link href={`/money/accounts/bills/${d.billId}`} className="text-[var(--accent)]">
+                      {d.billNo}
+                    </Link>
+                  ) : (
+                    "청구 전"
+                  )}
+                </td>
+              </tr>
+            ))}
+            <tr className="font-semibold">
+              <td colSpan={all ? 3 : 2} className="py-1.5 pr-2">
+                합계
+              </td>
+              <td className={num}>{sum("count")}</td>
+              <td className={num}>{won(sum("supplyWon"))}</td>
+              <td className={num}>{won(sum("vatWon"))}</td>
+              <td className={num}>{won(sum("totalWon"))}</td>
+              <td />
             </tr>
           </tbody>
         </table>
