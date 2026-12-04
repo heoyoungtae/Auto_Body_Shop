@@ -96,11 +96,19 @@ function TechbaySteps({ v, back, inline }: { v: V; back: string; inline?: boolea
       ) : (
         <span className={wait} title="입고 시작 때 상품화 앱에 저절로 보냄">입고완료</span>
       )}
-      {/* 대표 질문(2026-12-03 "작업 완료가 빠진 것 아닌가"): 그쪽 주문 상태는 3가지뿐이지만,
-          상품화 완료 전에 결과보고서에 항목마다 결과(작업완료·작업불가·부품대기)와 사진을 적는다 */}
-      <span className={finished ? ok : wait} title="상품화 앱 결과보고서에 항목별 결과·사진을 적음">
-        {finished ? "✓ " : ""}작업 완료
-      </span>
+      {/* 대표 2026-12-04: '결과보고서(상태)' — 부품대기 n / 작업불가 n / 작업완료 n 중 있는 것만, 모두 없으면 '없음'.
+          입고완료 전에는 결과보고서가 없어 흐리게 '결과보고서'만 */}
+      {(() => {
+        const rp = live?.report;
+        if (!inThere && !rp) return <span className={wait} title="입고완료 뒤 상품화 앱 결과보고서에 항목별 결과·사진을 적음">결과보고서</span>;
+        const parts = rp ? [rp.pending && `부품대기 ${rp.pending}`, rp.fail && `작업불가 ${rp.fail}`, rp.done && `작업완료 ${rp.done}`].filter(Boolean).join(" / ") : "";
+        const tone = rp?.pending || rp?.fail ? `${box} border-[var(--warn)] bg-[var(--warn-soft)]` : rp?.done ? ok : wait;
+        return (
+          <span className={tone} title="상품화 앱 결과보고서의 요청 항목별 결과">
+            결과보고서({parts || "없음"})
+          </span>
+        );
+      })()}
       <span className={finished ? ok : wait} title="상품화 앱에서 상품화 완료">
         {finished ? "✓ " : ""}상품화 완료
       </span>

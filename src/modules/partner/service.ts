@@ -327,8 +327,9 @@ export async function techbayWaitingCount(db: Db, actor: Actor, f?: typeof fetch
 }
 
 /** 불러온 주문 목록의 상품화 앱 지금 상태(대표 2026-12-04 "메뉴 들어갔을 때 상품화 앱 읽어 갱신, 갱신 버튼 누르면 다시").
- *  상품화접수·입고완료 탭 번호만 읽어 맞추고, 두 탭 어디에도 없는 건만 하나씩 상세를 읽는다(상품화완료는 끝이라 다시 읽지 않음).
- *  읽은 상태는 주문 payload.live 에 남긴다. 로그인 안 됐거나 읽지 못하면 null(화면은 예전 상태 그대로) */
+ *  상품화접수·입고완료 탭 번호만 읽어 맞춘다. 입고완료 건(결과보고서를 적는 중)과 두 탭에 없는 건은 상세를 하나씩 읽어
+ *  결과보고서 결과 수(부품대기·작업불가·작업완료)도 남긴다. 상품화완료는 끝이라 결과까지 읽은 뒤엔 다시 읽지 않는다.
+ *  한 번에 상세는 최대 40건. 읽은 상태는 주문 payload.live 에 남긴다. 로그인 안 됐거나 읽지 못하면 null(화면은 예전 상태 그대로) */
 export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetch, now = new Date()): Promise<{ at: string; changed: number } | null> {
   must(actor);
   try {
@@ -341,31 +342,32 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
     const rows = await db.select({ id: portalOrder.id, extId: portalOrder.extId, payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.platform, "techbay")).orderBy(desc(portalOrder.createdAt)).limit(100);
     let changed = 0;
     let detailReads = 0;
+    const unknown = new Set<string>();
     for (const r of rows) {
       const old = (r.payload as { live?: PortalLive } | null)?.live;
-      let status = reqSet.has(r.extId) ? "requested" : recSet.has(r.extId) ? "reception_completed" : "";
-      let label = status === "requested" ? "상품화접수" : status === "reception_completed" ? "입고완료" : "";
-      if (!status) {
-        if (old?.status === "completed") {
-          status = old.status;
-          label = old.label;
-        } else if (detailReads < 30) {
-          detailReads++;
-          const st = await c.orderState(r.extId).catch(() => null);
-          if (!st) continue;
-          status = st.status;
-          label = st.label;
-        } else continue;
-      }
-      if (old?.status !== status) changed++;
-      await db.update(portalOrder).set({ payload: { ...(r.payload ?? {}), live: { status, label, at } } }).where(eq(portalOrder.id, r.id));
+      let live: PortalLive | null = null;
+      if (reqSet.has(r.extId)) live = { status: "requested", label: "상품화접수", at };
+      else if (old?.status === "completed" && old.report) live = { ...old, at };
+      else if (detailReads < 40) {
+        detailReads++;
+        const d = await c.orderReport(r.extId).catch(() => null);
+        if (d) {
+          d.report.unknown.forEach((u) => unknown.add(u));
+          live = { status: d.state.status, label: d.state.label, at, report: { pending: d.report.pending, fail: d.report.fail, done: d.report.done } };
+        } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
+      } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
+      if (!live) continue;
+      if (old?.status !== live.status || JSON.stringify(old?.report ?? null) !== JSON.stringify(live.report ?? null)) changed++;
+      await db.update(portalOrder).set({ payload: { ...(r.payload ?? {}), live } }).where(eq(portalOrder.id, r.id));
     }
+    // 결과 값 이름을 아직 다 모른다: 처음 보는 값은 감사 로그에 남겨 다음에 이름을 맞춘다
+    if (unknown.size) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "result_values", unknown: [...unknown] } });
     return { at, changed };
   } catch {
     return null;
   }
 }
-export type PortalLive = { status: string; label: string; at: string };
+export type PortalLive = { status: string; label: string; at: string; report?: { pending: number; fail: number; done: number } };
 /** 주문에 남은 상품화 앱 상태(갱신으로 읽은 것) */
 export const liveOf = (o: { payload: unknown }): PortalLive | null => ((o.payload as { live?: PortalLive } | null)?.live ?? null);
 
