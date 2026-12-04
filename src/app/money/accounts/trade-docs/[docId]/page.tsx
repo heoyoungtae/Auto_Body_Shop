@@ -58,7 +58,7 @@ export default async function TradeDocPage({ params }: { params: Promise<{ docId
       {!view.rows.length ? (
         <Empty>이 거래명세서에 남은 차가 없습니다(수리 건이 취소됨).</Empty>
       ) : head.form === "techbay" ? (
-        <TradeSheet view={view} />
+        <TradeSheet view={view} docNo={head.doc.docNo} />
       ) : (
         <AppTradeSheet view={view} shop={await loadShopInfo(db)} buyer={{ name: head.customer.name, bizNo: head.customer.bizNo, contactName: head.customer.contactName }} docNo={head.doc.docNo} date={head.doc.tradeOn.replaceAll("-", ".")} />
       )}
