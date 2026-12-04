@@ -12,6 +12,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { dayLabel } from "../_format";
 import { SubmitButton } from "../_submit";
 import { requireUser } from "../_lib/session";
+import { PrintLink } from "../_print-link";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle, fmtTime } from "../_ui";
 import { HelpButton } from "../_help-drawer";
 import { startRepairAction } from "./actions";
@@ -57,11 +58,16 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
         help="repairs" std="F-02-01 · STD-02"
         sub="예약된 차를 입고 받고, 입고 점검표를 채워 수리 건을 엽니다."
         actions={
-          canWrite && (
-            <Link href="/consults/new" className={buttonClass("secondary")} title="예약 없이 온 차는 상담을 먼저 씁니다. 전화번호·차량번호로 찾으면 고객·차량을 다시 치지 않습니다">
-              예약 없이 온 차(새 상담)
-            </Link>
-          )
+          <>
+            <PrintLink href="/repairs/sheet" variant="secondary" title="업무 시작 전 입고 차량과 남은 작업을 A4 한 장으로 뽑습니다">
+              현황 인쇄
+            </PrintLink>
+            {canWrite && (
+              <Link href="/consults/new" className={buttonClass("secondary")} title="예약 없이 온 차는 상담을 먼저 씁니다. 전화번호·차량번호로 찾으면 고객·차량을 다시 치지 않습니다">
+                예약 없이 온 차(새 상담)
+              </Link>
+            )}
+          </>
         }
       >
         입고·진단

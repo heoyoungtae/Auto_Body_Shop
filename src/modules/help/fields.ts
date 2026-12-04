@@ -6088,6 +6088,38 @@ export const FIELD_HELP = {
     hint: "문자로 받은 숫자(5분 안에)",
     example: "123456",
   },
+  "rsc.url": {
+    label: "관제 주소",
+    hint: "테크베이 도색/판금 관제시스템 주소(https). 보통 그대로 둡니다",
+    example: "https://reconditioning-shop-control.prnd.co.kr",
+  },
+  "rsc.vendor": {
+    label: "업체 번호",
+    hint: "관제시스템 안의 공업사 번호. 제이모터스는 228",
+    example: "228",
+  },
+  "rsc.username": {
+    label: "관제 아이디",
+    hint: "관제시스템에 로그인하는 아이디(관리자 계정 권장)",
+    example: "jmotors",
+  },
+  "rsc.password": {
+    label: "관제 비밀번호",
+    hint: "바꿀 때만 넣기(빈칸이면 그대로)",
+    detail: "암호화해 저장하고 화면·기록에 다시 보이지 않습니다. 관제시스템에서 비밀번호를 바꿨으면 여기도 고치세요. 이 앱은 관제를 읽기만 하고 아무것도 누르지 않습니다.",
+  },
+  "rsc.sheetRsc": {
+    label: "관제 남은 작업 싣기",
+    hint: "켜면 입고 차량 현황표의 테크베이 차 남은 작업을 관제 '공정 진행 중' 파츠 × 작업의 체크 안 된 칸으로 싣습니다",
+  },
+  "rsc.sheetOnly": {
+    label: "관제에만 있는 차도 싣기",
+    hint: "관제에서 공정 진행 중인데 이 앱에 입고 안 된 차도 현황표 맨 아래에 싣습니다",
+  },
+  "rsc.sheetMemo": {
+    label: "메모 칸",
+    hint: "현황표 오른쪽에 손으로 적는 빈 메모 칸을 둡니다",
+  },
   "portal.url": {
     label: "테크베이 웹 주소",
     hint: "공업사용 사이트 주소(https)",
