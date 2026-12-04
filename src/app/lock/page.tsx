@@ -20,7 +20,7 @@ export default async function LockPage() {
       <div className="sr-only">
         <PageTitle help="lock">잠금</PageTitle>
       </div>
-      <LockScreen name={me.name} role={me.roles.map((r) => ROLE_LABEL[r]).join("·")} hasPin={!!me.hasPin} method={look.lock.method} />
+      <LockScreen name={me.name} role={me.roles.map((r) => ROLE_LABEL[r]).join("·")} hasPin={!!me.hasPin} method={look.lock.method} text={look.lock.text} />
     </>
   );
 }

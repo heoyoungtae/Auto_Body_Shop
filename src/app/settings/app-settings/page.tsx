@@ -4,7 +4,7 @@ import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
-import { ACCENTS, contrast, DARK_BG, DEFAULT_LOOK, DENSITIES, FONT_STEPS, FONTS, LIGHT_BG, loadAppLook, LOCK_MINUTES, lockLabel, DISPLAYS, type Display, START_PAGES, type StartPage, HINT_DAYS, SESSION_HOURS, UNLOCK_METHODS, type UnlockMethod, lookDiff, lookHistory, SHORT_NAME_FIT, THEMES, type Accent, type Density, type Theme } from "@/modules/platform/app-look";
+import { ACCENTS, contrast, DARK_BG, DEFAULT_LOOK, DENSITIES, FONT_STEPS, FONTS, LIGHT_BG, loadAppLook, LOCK_MINUTES, LOCK_TEXT_MAX, lockLabel, DISPLAYS, type Display, START_PAGES, type StartPage, HINT_DAYS, SESSION_HOURS, UNLOCK_METHODS, type UnlockMethod, lookDiff, lookHistory, SHORT_NAME_FIT, THEMES, type Accent, type Density, type Theme } from "@/modules/platform/app-look";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import { RadioRow, SelectField, TextField } from "../../_input";
@@ -75,6 +75,7 @@ export default async function CompanyAppSettingsPage({ searchParams }: { searchP
                 <SelectField help="app.lockPc" name="lockPc" required defaultValue={String(look.lock.pcMin)} options={LOCK_MINUTES.map((m) => ({ value: String(m), label: lockLabel(m) }))} />
                 <SelectField help="app.lockMobile" name="lockMobile" required defaultValue={String(look.lock.mobileMin)} options={LOCK_MINUTES.map((m) => ({ value: String(m), label: lockLabel(m) }))} />
                 <SelectField help="app.lockShared" name="lockShared" required defaultValue={String(look.lock.sharedMin)} options={LOCK_MINUTES.map((m) => ({ value: String(m), label: lockLabel(m) }))} />
+                <TextField help="app.lockText" name="lockText" required maxLength={LOCK_TEXT_MAX} defaultValue={look.lock.text} />
                 <RadioRow help="app.lockMethod" name="lockMethod" required defaultValue={look.lock.method} options={(Object.keys(UNLOCK_METHODS) as UnlockMethod[]).map((k) => ({ value: k, label: UNLOCK_METHODS[k] }))} />
                 <RadioRow help="app.lockHide" name="lockHide" required defaultValue={look.lock.hide ? "1" : "0"} options={[{ value: "1", label: "내용 숨김" }, { value: "0", label: "내용 보임" }]} />
                 <SelectField help="app.sessionHours" name="sessionHours" required defaultValue={String(look.lock.sessionHours)} options={SESSION_HOURS.map((h) => ({ value: String(h), label: `${h}시간` }))} />
