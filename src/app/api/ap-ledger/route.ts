@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     widths = [18, 12, 6, 16, 32, 13, 13, 13];
   } else if (q.view === "items") {
     rows = [["매입처", "생긴 날", "원 전표", "계정", "계산서", "공급가", "부가세", "금액", "지급 기한", "지급 결의"]];
-    for (const x of r.items) rows.push([x.supplierName, x.accruedOn, x.label, AP_KIND[x.kind] ?? x.kind, x.invoiceNo ?? "", x.supplyWon, x.vatWon, x.amountWon, x.dueOn, x.settleNo ?? "결의 전"]);
+    for (const x of r.items) rows.push([x.supplierName, x.accruedOn, x.label, AP_KIND[x.kind] ?? x.kind, x.invoiceNo ?? "", x.supplyWon, x.vatWon, x.amountWon, x.dueOn, x.settleNo ?? (x.apBillId ? "청구서 대조함" : "결의 전")]);
     widths = [18, 12, 20, 12, 16, 12, 12, 12, 12, 16];
   } else {
     rows = [["매입처", "날짜", "지급 결의", "건수", "금액", "상태", "보낸 곳"]];
