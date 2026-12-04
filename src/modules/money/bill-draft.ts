@@ -13,7 +13,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { createBill, creditLines, type CreditLine } from "./credit";
 import { billDueDate } from "./credit-rules";
 import { loadLedgerBasis } from "./ledger-basis-store";
-import { billPeriodLabel, billPeriodOf, customerLedgerRule, periodText } from "./ledger-rules";
+import { billPeriodLabel, billPeriodOf, customerLedgerRule, periodText, tradeDocNoText } from "./ledger-rules";
 import { daysBetween } from "./rules";
 import { syncTradeDocs } from "./trade-doc";
 
@@ -40,7 +40,7 @@ export type BillDraft = {
 /** 업체 하나의 작성 중·발행 대기 청구서(번호 없음). 오래된 기간 먼저 */
 export async function billDrafts(db: Db, customerId: string, now = new Date()) {
   const today = seoulDate(now);
-  await syncTradeDocs(db, customerId);
+  await syncTradeDocs(db, customerId, now);
   const [c] = await db.select().from(customer).where(eq(customer.id, customerId));
   if (!c) throw new UserError("없는 고객입니다");
   const rule = customerLedgerRule(c, await loadLedgerBasis(db));
@@ -57,7 +57,7 @@ export async function billDrafts(db: Db, customerId: string, now = new Date()) {
       g = { from: p.from, to: p.to, state: p.to < today ? "ready" : "open", lines: [], docs: [], supplyWon: 0, vatWon: 0, totalWon: 0, dueOn: billDueDate(p.to.slice(0, 7), today, c.payTerm, c.payDay), waitDays: p.to < today ? daysBetween(p.to, today) - 1 : 0 };
       groups.set(k, g);
     }
-    g.lines.push({ ...l, tradeDocNo: d?.docNo ?? null });
+    g.lines.push({ ...l, tradeDocNo: d ? tradeDocNoText(d) : null });
     g.supplyWon += l.supplyWon;
     g.vatWon += l.vatWon;
     g.totalWon += l.totalWon;
@@ -65,7 +65,7 @@ export async function billDrafts(db: Db, customerId: string, now = new Date()) {
     if (doc) {
       doc.count++;
       doc.totalWon += l.totalWon;
-    } else g.docs.push({ id: d?.id ?? null, docNo: d?.docNo ?? null, tradeOn: d?.tradeOn ?? l.deliveredOn, count: 1, totalWon: l.totalWon });
+    } else g.docs.push({ id: d?.id ?? null, docNo: d ? tradeDocNoText(d) : null, tradeOn: d?.tradeOn ?? l.deliveredOn, count: 1, totalWon: l.totalWon });
   }
   const drafts = [...groups.values()].sort((a, b) => a.from.localeCompare(b.from));
   for (const g of drafts) g.docs.sort((a, b) => a.tradeOn.localeCompare(b.tradeOn));

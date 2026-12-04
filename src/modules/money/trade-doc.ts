@@ -8,7 +8,7 @@ import { nextDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { seoulDate } from "@/modules/platform/time";
 import { loadLedgerBasis } from "./ledger-basis-store";
-import { customerLedgerRule } from "./ledger-rules";
+import { customerLedgerRule, tradeDocNoText, tradeDocState, type TradeDocState } from "./ledger-rules";
 
 /** 출고일 낮 12시(서울) — 번호의 연월을 출고한 달로 매기려고 */
 const noonOf = (iso: string) => new Date(`${iso}T03:00:00Z`);
@@ -37,7 +37,7 @@ async function tradeDocFor(db: Db, customerId: string, tradeOn: string): Promise
 }
 
 /** 거래명세서가 아직 없는 외상 출고(지난 자료 포함)를 모두 넣는다. 화면을 열 때·매일 작업에서 부른다 */
-export async function syncTradeDocs(db: Db, customerId?: string) {
+export async function syncTradeDocs(db: Db, customerId?: string, now = new Date()) {
   const conds = [eq(repairStatement.payMethod, "credit"), isNull(repairStatement.tradeDocId), isNotNull(repairStatement.deliveredAt)];
   if (customerId) conds.push(eq(repairOrder.customerId, customerId));
   const rows = await db
@@ -47,6 +47,9 @@ export async function syncTradeDocs(db: Db, customerId?: string) {
     .where(and(...conds))
     .orderBy(asc(repairStatement.deliveredAt));
   for (const r of rows) await assignTradeDoc(db, r.id);
+  // 출고일이 지난 것은 확정(작업내용 굳힘). trade-statement 를 쓰므로 늦게 불러 순환을 피한다
+  const { confirmTradeDocs } = await import("./trade-doc-confirm");
+  await confirmTradeDocs(db, customerId, now);
   return rows.length;
 }
 
@@ -62,11 +65,20 @@ export type TradeDocRow = {
   billId: string | null;
   billNo: string | null;
   locked: boolean;
+  /** 번호(고친 판이면 -1, -2) */
+  noText: string;
+  state: TradeDocState;
+  rev: number;
+  revNote: string | null;
+  sentOn: string | null;
+  /** 업체에 준 뒤에 고쳐서 다시 줘야 함 */
+  resend: boolean;
 };
 
 /** 업체 하나의 거래명세서 목록(최근 것 먼저). from·to 로 출고일 범위 */
-export async function tradeDocList(db: Db, customerId: string, range: { from?: string; to?: string } = {}): Promise<TradeDocRow[]> {
-  await syncTradeDocs(db, customerId);
+export async function tradeDocList(db: Db, customerId: string, range: { from?: string; to?: string } = {}, now = new Date()): Promise<TradeDocRow[]> {
+  await syncTradeDocs(db, customerId, now);
+  const today = seoulDate(now);
   const docs = (await db.select().from(tradeDoc).where(eq(tradeDoc.customerId, customerId)).orderBy(desc(tradeDoc.tradeOn))).filter((d) => (!range.from || d.tradeOn >= range.from) && (!range.to || d.tradeOn <= range.to));
   if (!docs.length) return [];
   const sts = await db
@@ -80,14 +92,21 @@ export async function tradeDocList(db: Db, customerId: string, range: { from?: s
     const billed = mine.find((s) => s.billId && !s.cancelled);
     const total = mine.reduce((a, s) => a + s.total, 0);
     const vat = mine.reduce((a, s) => a + s.vat, 0);
-    return { id: d.id, docNo: d.docNo, tradeOn: d.tradeOn, count: mine.length, supplyWon: total - vat, vatWon: vat, totalWon: total, billId: billed?.billId ?? null, billNo: billed?.billNo ?? null, locked: !!billed };
+    return { id: d.id, docNo: d.docNo, tradeOn: d.tradeOn, count: mine.length, supplyWon: total - vat, vatWon: vat, totalWon: total, billId: billed?.billId ?? null, billNo: billed?.billNo ?? null, locked: !!billed, ...docMeta(d, !!billed, today) };
   });
 }
 
+/** 번호·상태·고침·준 날 */
+export function docMeta(d: typeof tradeDoc.$inferSelect, billed: boolean, today: string) {
+  return { noText: tradeDocNoText(d), state: tradeDocState(d, billed, today), rev: d.rev, revNote: d.revNote, sentOn: d.sentOn, resend: d.sentRev != null && d.sentRev < d.rev };
+}
+
 /** 거래명세서 한 장: 업체·양식·번호 */
-export async function tradeDocHead(db: Db, docId: string) {
+export async function tradeDocHead(db: Db, docId: string, now = new Date()) {
+  const [d0] = await db.select({ c: tradeDoc.customerId }).from(tradeDoc).where(eq(tradeDoc.id, docId));
+  if (!d0) throw new UserError("없는 거래명세서입니다");
+  await syncTradeDocs(db, d0.c, now);
   const [d] = await db.select().from(tradeDoc).where(eq(tradeDoc.id, docId));
-  if (!d) throw new UserError("없는 거래명세서입니다");
   const [c] = await db.select().from(customer).where(eq(customer.id, d.customerId));
   const rule = customerLedgerRule(c, await loadLedgerBasis(db));
   return { doc: d, customer: c, form: rule.form };

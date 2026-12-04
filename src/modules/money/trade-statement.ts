@@ -79,6 +79,8 @@ export type TradeRow = {
   edited: boolean;
   /** 작업내용을 어디서 불러왔는지 */
   workFrom: "techbay" | "statement" | "edited";
+  /** 거래명세서가 확정됨(출고일 지남): 고치려면 까닭을 적는다 */
+  confirmed: boolean;
 };
 export type TradeView = {
   customer: { id: string; name: string; portal: string | null };
@@ -174,6 +176,9 @@ export async function tradeStatement(db: Db, customerId: string, by: { billId?: 
   const csIds = ros.map((r) => r.cs).filter((x): x is string => !!x);
   const orders = csIds.length ? await db.select({ cs: portalOrder.consultationId, payload: portalOrder.payload }).from(portalOrder).where(inArray(portalOrder.consultationId, csIds)) : [];
 
+  const docIds = [...new Set(lines.map((l) => l.tradeDocId).filter((x): x is string => !!x))];
+  const tds = docIds.length ? await db.select({ id: tradeDoc.id, tradeOn: tradeDoc.tradeOn, confirmedAt: tradeDoc.confirmedAt }).from(tradeDoc).where(inArray(tradeDoc.id, docIds)) : [];
+  const today = seoulDate(now);
   const kindAuto = !c.tradeKind?.trim();
   const kind = c.tradeKind?.trim() || c.name;
   const rows: TradeRow[] = lines.map((l) => {
@@ -183,7 +188,9 @@ export async function tradeStatement(db: Db, customerId: string, by: { billId?: 
     const snap = (st?.snapshot ?? {}) as { carName?: string };
     const fromOrder = order ? techbayWork(order.payload.items) : [];
     const autoWork = fromOrder.length ? fromOrder : statementWork(st?.snapshot);
-    const edited = !!st?.tradeWork?.trim();
+    const own = st?.tradeWork?.trim() ? splitWork(st.tradeWork) : null;
+    // 확정 때 굳힌 글은 자동 글과 같으면 '고침'으로 보지 않는다
+    const edited = !!own && own.join("\n") !== autoWork.join("\n");
     return {
       statementId: l.statementId,
       roId: l.roId,
@@ -197,10 +204,11 @@ export async function tradeStatement(db: Db, customerId: string, by: { billId?: 
       vatWon: l.vatWon,
       totalWon: l.totalWon,
       amounts: tradeAmounts(st?.snapshot, l.supplyWon),
-      work: edited ? splitWork(st!.tradeWork) : autoWork,
+      work: own ?? autoWork,
       autoWork,
       edited,
       workFrom: edited ? "edited" : fromOrder.length ? "techbay" : "statement",
+      confirmed: tds.some((d) => d.id === l.tradeDocId && (!!d.confirmedAt || d.tradeOn < today)),
     };
   });
 
@@ -256,25 +264,45 @@ export async function saveTradeHead(db: Db, actor: Actor, customerId: string, in
 }
 
 /** 작업내용 고치기(정비명세서마다). 빈 글이면 테크베이 요청 글로 되돌린다 */
-export async function saveTradeWork(db: Db, actor: Actor, customerId: string, works: { statementId: string; text: string }[]) {
+export async function saveTradeWork(db: Db, actor: Actor, customerId: string, works: { statementId: string; text: string }[], reason = "", now = new Date()) {
   mustView(actor);
   const mine = new Map((await creditLines(db, customerId)).map((l) => [l.statementId, l]));
-  const view = await tradeStatement(db, customerId, { statementIds: works.map((w) => w.statementId) });
-  let changed = 0;
+  const view = await tradeStatement(db, customerId, { statementIds: works.map((w) => w.statementId) }, now);
+  // 확정된 거래명세서(출고일 지남)는 까닭을 적어야 고치고, 고침본(-1)이 된다. 청구서가 발행된 것은 못 고친다
+  const today = seoulDate(now);
+  const docIds = [...new Set([...mine.values()].map((l) => l.tradeDocId).filter((x): x is string => !!x))];
+  const docs = docIds.length ? await db.select().from(tradeDoc).where(inArray(tradeDoc.id, docIds)) : [];
+  const confirmedDoc = (sid: string) => {
+    const d = docs.find((x) => x.id === mine.get(sid)?.tradeDocId);
+    return d && (d.confirmedAt || d.tradeOn < today) ? d : null;
+  };
+  const plan: { w: (typeof works)[number]; l: NonNullable<ReturnType<typeof mine.get>>; value: string | null; before: string | null }[] = [];
   for (const w of works) {
     const l = mine.get(w.statementId);
     if (!l) throw new TradeError("이 업체의 외상 출고 건이 아닌 것이 있습니다");
     const lines = splitWork(w.text);
     if (lines.join("\n").length > MAX_WORK) throw new TradeError(`${l.roNo} 작업내용이 너무 깁니다(${MAX_WORK}자까지)`);
     const row = view.rows.find((r) => r.statementId === w.statementId);
-    // 자동 글과 같으면 고친 것으로 두지 않는다(나중에 주문 글이 바뀌면 따라가게)
-    const same = row && lines.join("\n") === row.autoWork.join("\n");
-    const value = !lines.length || same ? null : lines.join("\n");
-    const before = row?.edited ? row.work.join("\n") : null;
-    if (value === before) continue;
-    await db.update(repairStatement).set({ tradeWork: value }).where(eq(repairStatement.id, w.statementId));
-    await writeAudit(db, { actorId: actor.id, action: "trade.work", entityType: "repair_statement", entityId: l.statementNo, before: { work: before }, after: { work: value } });
-    changed++;
+    const auto = row?.autoWork.join("\n") ?? "";
+    const shown = row?.work.join("\n") ?? "";
+    // 확정 전: 자동 글과 같으면 고친 것으로 두지 않는다(나중에 주문 글이 바뀌면 따라가게). 확정 뒤: 글을 그대로 굳혀 둔다
+    const frozen = !!confirmedDoc(w.statementId);
+    const want = lines.length ? lines.join("\n") : auto;
+    if (want === shown) continue;
+    if (frozen && l.billId) throw new TradeError(`${l.plateNo}: 청구서 ${l.billNo}가 발행된 거래명세서라 고칠 수 없습니다. 청구서를 취소한 뒤 고치세요`);
+    const value = !frozen && want === auto ? null : want;
+    plan.push({ w, l, value, before: row?.edited ? shown : null });
   }
-  return changed;
+  const revDocs = plan.map((p) => confirmedDoc(p.w.statementId)?.id).filter((x): x is string => !!x);
+  if (revDocs.length && !reason.trim()) {
+    const nos = [...new Set(revDocs)].map((id) => docs.find((d) => d.id === id)!.docNo).join(", ");
+    throw new TradeError(`확정된 거래명세서(${nos})를 고칩니다. 고친 까닭을 적어 주세요(고침본 번호로 다시 나옵니다)`);
+  }
+  for (const p of plan) {
+    await db.update(repairStatement).set({ tradeWork: p.value }).where(eq(repairStatement.id, p.w.statementId));
+    await writeAudit(db, { actorId: actor.id, action: "trade.work", entityType: "repair_statement", entityId: p.l.statementNo, before: { work: p.before }, after: { work: p.value, reason: reason.trim() || undefined } });
+  }
+  const { reviseTradeDocs } = await import("./trade-doc-confirm");
+  const revised = await reviseTradeDocs(db, actor.id, revDocs, reason.trim(), now);
+  return { changed: plan.length, revised };
 }

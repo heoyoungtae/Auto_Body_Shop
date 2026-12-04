@@ -122,3 +122,14 @@ export const BILL_PERIOD_OPTIONS: { value: string; label: string }[] = [
   ...WEEKDAYS.map((w, i) => ({ value: `week:${i}`, label: `매주 ${w}요일 마감` })),
   { value: "each", label: BILL_PERIODS.each },
 ];
+
+/** 거래명세서 번호(확정 뒤 고친 판은 뒤에 -1, -2) */
+export const tradeDocNoText = (d: { docNo: string; rev?: number | null }) => (d.rev ? `${d.docNo}-${d.rev}` : d.docNo);
+
+/** 거래명세서 상태: open 작성 중(출고 당일) · confirmed 확정(출고일 지남) · locked 청구서 발행으로 잠김 */
+export type TradeDocState = "open" | "confirmed" | "locked";
+export const TRADE_DOC_STATES: Record<TradeDocState, string> = { open: "작성 중", confirmed: "확정", locked: "청구 잠김" };
+export function tradeDocState(d: { tradeOn: string; confirmedAt?: Date | string | null }, billed: boolean, today: string): TradeDocState {
+  if (billed) return "locked";
+  return d.confirmedAt || d.tradeOn < today ? "confirmed" : "open";
+}

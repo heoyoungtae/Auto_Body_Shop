@@ -88,14 +88,14 @@ export async function tradeWorkAction(form: FormData) {
   const user = await requireUser();
   const customerId = str(form, "customerId");
   const back = tradeBack(form, customerId);
-  let n = 0;
+  let r = { changed: 0, revised: [] as string[] };
   try {
     const works = form.getAll("sid").map(String).map((sid) => ({ statementId: sid, text: String(form.get(`work_${sid}`) ?? "") }));
-    n = await saveTradeWork(await getDb(), user, customerId, works);
+    r = await saveTradeWork(await getDb(), user, customerId, works, str(form, "reviseReason"));
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl(back, n ? `작업내용 ${n}대를 고쳐 두었습니다` : "바뀐 작업내용이 없습니다"));
+  redirect(noticeUrl(back, r.changed ? `작업내용 ${r.changed}대를 고쳐 두었습니다${r.revised.length ? `. 고침본 ${r.revised.join(", ")} — 업체에 다시 주세요` : ""}` : "바뀐 작업내용이 없습니다"));
 }
 
 /** 기간별 청구서 발행(번호·받을 날 확정) */
@@ -129,6 +129,22 @@ export async function deferLineAction(form: FormData) {
       const r = await deferBillLine(db, user, customerId, str(form, "st"), str(form, "reason"));
       msg = `${r.plateNo}을(를) 다음 청구 기간(${r.on}부터)으로 넘겼습니다`;
     }
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
+}
+
+/** 거래명세서를 업체에 준 날 적기(지금 판) */
+export async function tradeDocSentAction(form: FormData) {
+  const user = await requireUser();
+  const docId = str(form, "docId");
+  const back = `/money/accounts/trade-docs/${docId}`;
+  let msg = "";
+  try {
+    const { markTradeDocSent } = await import("@/modules/money/trade-doc-confirm");
+    const r = await markTradeDocSent(await getDb(), user, docId);
+    msg = `${r.no}를 ${r.on}에 업체에 준 것으로 적었습니다`;
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }

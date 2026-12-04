@@ -79,14 +79,15 @@ describe("거래명세서", () => {
     // 머리 칸·작업내용 고치기(정비 기사는 못 함)
     await expect(saveTradeHead(db, tech(), a.customerId, { from: "x", to: "y", kind: "z" })).rejects.toThrow(/거래명세서/);
     await saveTradeHead(db, advisor(), a.customerId, { from: "[I동] 제이모터스", to: "헤이딜러", kind: "" });
-    expect(await saveTradeWork(db, advisor(), a.customerId, [{ statementId: q5.statementId, text: "조 앞 범퍼 측면 긁힘 - 한판도색\n조 앞 휀다 판금" }])).toBe(1);
+    // 출고일이 지나 확정된 거래명세서: 까닭을 적어야 고치고 고침본이 된다
+    expect((await saveTradeWork(db, advisor(), a.customerId, [{ statementId: q5.statementId, text: "조 앞 범퍼 측면 긁힘 - 한판도색\n조 앞 휀다 판금" }], "업체 요청")).changed).toBe(1);
     const v2 = await tradeStatement(db, a.customerId, { statementIds: [q5.statementId] }, now);
     expect(v2.rows).toHaveLength(1);
     expect(v2.rows[0]).toMatchObject({ edited: true, workFrom: "edited", work: ["조 앞 범퍼 측면 긁힘 - 한판도색", "조 앞 휀다 판금"] });
     expect(v2.head).toMatchObject({ from: "[I동] 제이모터스", to: "헤이딜러", kind: "피알앤디테크베이", fromAuto: false, kindAuto: true });
 
     // 비우면 테크베이 요청 글로 돌아감
-    await saveTradeWork(db, advisor(), a.customerId, [{ statementId: q5.statementId, text: " " }]);
+    await saveTradeWork(db, advisor(), a.customerId, [{ statementId: q5.statementId, text: " " }], "되돌림");
     expect((await tradeStatement(db, a.customerId, { statementIds: [q5.statementId] }, now)).rows[0].workFrom).toBe("techbay");
 
     // 청구서로 묶으면 청구서 기준(청구일자 = 발행일), 엑셀도 같은 칸
