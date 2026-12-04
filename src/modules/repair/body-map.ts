@@ -61,7 +61,7 @@ export const BODY_PARTS: { id: string; label: string }[] = [
   { id: "r_bed", label: "오른쪽 적재함 옆판" },
   { id: "bed_gate", label: "적재함 뒷문" },
   { id: "bed_floor", label: "적재함 바닥" },
-  // 필러(차 기둥, 대표 2026-12-03): 옆모습에만. 세단·해치백·픽업 A·B·C, SUV·승합 D까지, 1톤 화물 A·B
+  // 필러(차 기둥, 대표 2026-12-03): 옆모습에만. 세단·픽업 A·B·C, 해치백(왜건)·SUV·승합 D까지(뒤측면 유리 뒤쪽, 대표 2026-12-04 기준표), 1톤 화물 A·B
   ...(["l", "r"] as const).flatMap((s) =>
     (["A", "B", "C", "D"] as const).map((k) => ({ id: `${s}_${k.toLowerCase()}_pillar`, label: `${s === "l" ? "왼쪽" : "오른쪽"} ${k}필러` })),
   ),

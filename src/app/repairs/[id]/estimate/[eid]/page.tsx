@@ -41,6 +41,9 @@ import { AmountChecklist } from "../../../../_input";
 import { type ApprovalZone, ApprovalMap } from "../../../approval-map";
 import { approvalZones, damageFills } from "../../../damage-map";
 import { damageLabel, lineDamageIssues, lineMismatches, partsInLine, type LineMismatch } from "@/modules/repair/line-damage";
+import { partName } from "@/modules/repair/rules";
+import { canRecategorize, categoryOptions } from "@/modules/repair/line-recategorize";
+import { recategorizeAction } from "../../../recategorize-actions";
 import { BODY_PARTS } from "@/modules/repair/body-map";
 import { sideText } from "@/modules/repair/side-words";
 
@@ -62,6 +65,42 @@ function ApplyButton({ label }: { label: string }) {
     <button type="submit" title={label} className={`pick-btn ${buttonClass("primary")} px-3! sm:self-center!`}>
       적용
     </button>
+  );
+}
+
+/**
+ * 줄의 항목 구분(도색·판금·탈부착 …). 누르면 아래에 고르기 칸과 '적용'이 열린다(대표 2026-12-04 "항목 구분 고치는 것은 어디?").
+ * 금액은 그대로 두고 구분만 바꾼다(recategorizeLines, 정비명세서 항목별 금액에도 반영). 부품 줄은 바꾸지 않는다
+ */
+function CategoryPick({ l, roId, eid, can: ok }: { l: { id: string; category: string }; roId: string; eid: string; can: boolean }) {
+  const label = LINE_CATEGORIES[l.category as keyof typeof LINE_CATEGORIES] ?? l.category;
+  if (!ok || l.category === "part") return <span className="font-medium">{label}</span>;
+  return (
+    <details className="inline [&[open]]:block">
+      <summary className="inline cursor-pointer list-none font-medium underline decoration-dotted underline-offset-4 hover:text-[var(--accent)] [&::-webkit-details-marker]:hidden" data-tip="항목 구분 바꾸기(금액은 그대로)">
+        {label}
+      </summary>
+      {/* 표 칸이 크게 늘지 않게 작은 고르기 칸 + 적용 한 줄(대표 '공간 낭비' 싫어함) */}
+      <form action={recategorizeAction} className="pick-ok mt-1 flex items-center gap-1 text-[var(--fg)]">
+        <input type="hidden" name="back" value={`/repairs/${roId}/estimate/${eid}`} />
+        <input type="hidden" name="ln" value={l.id} />
+        <select name={`cat_${l.id}`} required defaultValue="" aria-label="바꿀 항목 구분" className="h-9 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-1.5 text-sm">
+          <option value="" disabled>
+            고르기
+          </option>
+          {categoryOptions(false)
+            .filter((o) => o.value !== l.category)
+            .map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+        </select>
+        <button type="submit" title="이 구분으로 바꾸기(금액은 그대로)" className={`pick-btn ${buttonClass("primary")} h-9! min-h-0! px-2.5! text-sm`}>
+          적용
+        </button>
+      </form>
+    </details>
   );
 }
 
@@ -151,6 +190,10 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
         <div className="my-1 rounded border border-[var(--danger)] px-2 py-1 text-xs text-[var(--danger)]">
           {m.missing ? (
             "부위 번호가 없습니다. 어느 번호의 일인지 골라 주세요(번호 없이 둘 수 있는 것은 구분 '기타'뿐)"
+          ) : m.absent?.length ? (
+            <>
+              이름에 적힌 <b>{m.absent.map((p) => partName(p, null)).join(", ")}</b>이(가) 진단 번호에 없습니다. 아래 &lsquo;새 번호로 더하기&rsquo;로 번호를 만드세요
+            </>
           ) : (
             <>
               {m.now ? "이름에 적힌 부위와 번호가 다릅니다." : "번호가 없습니다."} 맞는 곳: <b>{m.suggest ? damageLabel(m.suggest) : "그 밖의 작업"}</b>
@@ -363,6 +406,8 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const issues = [...estimateIssues(e.lines, { registeredOn: e.vehicle.registeredOn, mileage: e.ro.mileage }), ...lineDamageIssues(e.lines, damages)];
   // 번호 옮기기: 금액과 상관없어 작성 중이 아니어도(보관된 견적 빼고) 된다
   const canMove = canWrite && e.status !== "void";
+  // 항목 구분 바로 고치기(대표 2026-12-04 "항목 구분 고치는 것은 어디?"): 금액은 그대로, 작성 중·발급·승인 모두
+  const canRecat = canRecategorize(user) && e.status !== "void";
   const reviewer = await resolveApprover(db, "estimate", e.totalWon, e.createdBy ? await rolesOf(db, e.createdBy) : []);
   const canReview = e.status === "review" && (user.roles.includes(reviewer) || user.roles.includes("owner"));
   const missingShop = shopMissing(shop);
@@ -626,13 +671,16 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                           <LineOrder lineId={l.id} roId={roId} eid={eid} up={!first} down={!last} />
                         </td>
                       )}
-                      <td className="py-1.5 pr-2 whitespace-nowrap">{ESTIMATE_KIND[l.payer as keyof typeof ESTIMATE_KIND]}</td>
+                      <td className="py-1.5 pr-2 whitespace-nowrap">
+                        <CategoryPick l={l} roId={roId} eid={eid} can={canRecat} />
+                        <span className="block text-xs text-[var(--muted)]">{ESTIMATE_KIND[l.payer as keyof typeof ESTIMATE_KIND]}</span>
+                      </td>
                       <td className="py-1.5 pr-2">
                         <LineDamage l={l} damages={damages} m={mism.get(l.id)} roId={roId} eid={eid} canMove={canMove} draft={draft} />
                         {draft ? (
                           <details>
                             <summary className="cursor-pointer">
-                              {sideText(l.name)} <span className="text-xs text-[var(--muted)]">{LINE_CATEGORIES[l.category as keyof typeof LINE_CATEGORIES]}</span>
+                              {sideText(l.name)}
                             </summary>
                             <AssistForm id={`est-l-${l.id}`} action={estimateAction} fresh={freshLines[l.id]} className="mt-2 space-y-3 rounded-md border border-[var(--line)] p-3">
                               <Hidden roId={roId} id={eid} intent="line" />
@@ -647,9 +695,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                             </form>
                           </details>
                         ) : (
-                          <>
-                            {sideText(l.name)} <span className="text-xs text-[var(--muted)]">{LINE_CATEGORIES[l.category as keyof typeof LINE_CATEGORIES]}</span>
-                          </>
+                          sideText(l.name)
                         )}
                         {l.partNo && <span className="block text-xs text-[var(--muted)]">부품번호 {l.partNo}</span>}
                         {l.category === "part" && !l.stockItemId && <span className="block text-xs text-[var(--danger)]">등록 품목 없음: 눌러서 부품을 고르거나 간편 등록하세요</span>}

@@ -76,6 +76,14 @@ describe("견적 줄 번호 어긋남", () => {
     expect(lineMismatches(lines, d2).map((m) => m.suggest?.seq)).toEqual([2]);
   });
 
+  it("도장·판금·부품 줄은 이름의 부위가 진단에 없으면 새 번호를 더하라고 알린다(대표 2026-12-03 A필러)", () => {
+    const d = [{ id: "q", seq: 3, part: "l_quarter" }];
+    const lines = [{ id: "a", name: "운전석 A필러 한판도색", damageId: "q", category: "paint" }];
+    const m = lineMismatches(lines, d);
+    expect(m.map((x) => x.absent)).toEqual([["l_a_pillar"]]);
+    expect(lineDamageIssues(lines, d)[0].msg).toContain("새 번호로 더하기");
+  });
+
   it("새 부위를 더할 때 줄 구분으로 수리 방법을 정한다", () => {
     expect(methodForLine("detach")).toEqual({ method: "detach", paintScope: "full" });
     expect(methodForLine("spot")).toEqual({ method: "paint", paintScope: "part" });

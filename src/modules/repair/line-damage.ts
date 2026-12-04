@@ -30,7 +30,13 @@ export type LineMismatch = {
   suggest: D | null;
   /** 번호가 꼭 있어야 하는데 없음(이름으로도 못 찾음) */
   missing?: boolean;
+  /** 이름에 적힌 부위가 진단에 없음(새 번호로 더해야 함). 그 부위 id들 */
+  absent?: string[];
 };
+
+/** 다른 번호의 일을 돕는 작업으로 볼 수 있는 구분: 탈부착(예: 뒤펜더 도장하려고 뒤범퍼 탈부착)과 기타.
+ * 도장·판금·부품 줄은 이름의 부위 그 자체를 고치는 일이라 진단에 그 부위가 없으면 알린다(대표 2026-12-03 "A필러 경고가 사라진 이유는?") */
+export const helpsOther = (category: string | undefined) => category === "detach" || category === "etc";
 
 /** 이름으로 찾은 진단 줄 하나(여럿이거나 없으면 null). 새 줄·AOS 줄에 번호를 저절로 붙일 때 */
 export function damageForName<T extends D>(name: string, damages: T[]): T | null {
@@ -56,8 +62,12 @@ export function lineMismatches<T extends D>(lines: L[], damages: T[]): (LineMism
     }
     if (!said.length) continue;
     if (now && said.includes(now.part)) continue;
-    // 이름의 부위가 진단에 없으면 그 번호 일을 돕는 작업으로 본다(예: 뒤펜더 도장하려고 뒤범퍼 탈부착, 대표 2026-12-03)
-    if (now && !cands.length) continue;
+    // 이름의 부위가 진단에 없으면: 탈부착·기타는 그 번호 일을 돕는 작업으로 본다(예: 뒤펜더 도장하려고 뒤범퍼 탈부착, 대표 2026-12-03).
+    // 도장·판금·부품 줄은 그 부위를 고치는 일이라 새 번호를 더하라고 알린다
+    if (now && !cands.length) {
+      if (!helpsOther(l.category)) out.push({ lineId: l.id, name: l.name, now, suggest: null, absent: said });
+      continue;
+    }
     if (!now && !cands.length) continue;
     out.push({ lineId: l.id, name: l.name, now, suggest: cands[0] ?? null });
   }
@@ -77,7 +87,8 @@ export function methodForLine(category: string): { method: "partial" | "paint" |
 export const damageLabel = (d: { seq: number; part: string; subPart?: string | null }) => `${d.seq}번 ${partName(d.part, d.subPart ?? null)}`;
 
 /** 검토 요청·인쇄 전 검사 문구 */
-export function mismatchMsg(m: { name: string; missing?: boolean; now: { seq: number; part: string; subPart?: string | null } | null; suggest: { seq: number; part: string; subPart?: string | null } | null }) {
+export function mismatchMsg(m: { name: string; missing?: boolean; absent?: string[]; now: { seq: number; part: string; subPart?: string | null } | null; suggest: { seq: number; part: string; subPart?: string | null } | null }) {
+  if (m.absent?.length) return `'${m.name}' 줄의 부위(${m.absent.map((p) => partName(p, null)).join(", ")})가 진단 번호에 없는데 ${m.now ? damageLabel(m.now) : "다른 번호"}에 묶여 있습니다. 견적 표에서 그 줄의 '새 번호로 더하기'로 번호를 만드세요`;
   if (m.missing) return `'${m.name}' 줄에 부위 번호가 없습니다. 어느 번호의 일인지 고르세요(번호 없이 둘 수 있는 것은 구분 '기타'뿐)`;
   const where = m.now ? damageLabel(m.now) : "번호 없음(그 밖의 작업)";
   const to = m.suggest ? damageLabel(m.suggest) : "그 밖의 작업";
