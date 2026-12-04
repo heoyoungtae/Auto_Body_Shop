@@ -26,8 +26,7 @@ export default async function ShopSheetPage() {
           help="repairs.shopSheet"
           sub={
             <>
-              지금 입고된 차와 차마다 남은 작업. 테크베이 차는 관제시스템 공정 진행 중의 체크 안 된 작업입니다. {hm(s.at)} 기준{" "}
-              <LiveRefresh seconds={s.live} />
+              {hm(s.at)} 기준 <LiveRefresh seconds={s.live} />
             </>
           }
           actions={<PrintLink href="/repairs/sheet/print">인쇄</PrintLink>}

@@ -38,9 +38,17 @@ export type SheetRow = {
   sub: string;
   /** 남은 작업 줄(테크베이 관제 차는 파츠마다 한 줄) */
   remain: string[];
+  /** 남은 작업을 나눈 것(실시간 화면용): 부위·위치·작업(지금 하는 작업 now) */
+  work: SheetWork[];
   /** 남은 작업을 어디서 읽었나: app 우리 앱 공정 · rsc 관제 */
   from: "app" | "rsc";
   note: string | null;
+};
+
+export type SheetWork = {
+  part: string | null;
+  loc: string | null;
+  steps: { label: string; now: boolean; who: string | null }[];
 };
 
 export type ShopSheet = {
@@ -64,6 +72,20 @@ export type ShopSheet = {
   /** 실시간 화면 새로 보는 간격(초) */
   live: number;
 };
+
+function appWork(c: Pick<TvCar, "steps">): SheetWork[] {
+  const left = c.steps.filter((s) => !s.ended);
+  return left.length
+    ? [{ part: null, loc: null, steps: left.map((s) => ({ label: s.label, now: s.started, who: s.assignee })) }]
+    : [];
+}
+function rscWork(parts: ReturnType<typeof rscRemaining>): SheetWork[] {
+  return parts.map((p) => ({
+    part: p.name,
+    loc: p.location || null,
+    steps: p.tasks.map((t) => ({ label: t.name, now: !!t.doing, who: t.doing ? t.who || null : null })),
+  }));
+}
 
 /** 우리 앱 공정에서 남은 작업 한 줄: "▶판금(김기사) · 도장 · 조립" */
 export function appRemain(c: Pick<TvCar, "steps" | "sub">): string[] {
@@ -115,6 +137,7 @@ export function mergeRsc(
         return {
           ...base,
           remain: parts.map((p) => rscRemainText(p)),
+          work: rscWork(parts),
           from: "rsc" as const,
           note: parts.length ? null : "관제: 작업 모두 체크됨",
         };
@@ -122,6 +145,7 @@ export function mergeRsc(
       return {
         ...base,
         remain: [],
+        work: [],
         from: "rsc" as const,
         note: `관제: ${r.status || "상품화 완료"}`,
       };
@@ -130,6 +154,7 @@ export function mergeRsc(
     return {
       ...base,
       remain: appRemain(c),
+      work: appWork(c),
       from: "app" as const,
       note: techbay && rsc.length ? "관제 공정 진행 중 목록에 없음" : null,
     };
@@ -153,6 +178,7 @@ export function mergeRsc(
         total: 0,
         sub: "우리 앱 입고 전",
         remain: rscRemaining(r).map((p) => rscRemainText(p)),
+        work: rscWork(rscRemaining(r)),
         from: "rsc",
         note: null,
       });
