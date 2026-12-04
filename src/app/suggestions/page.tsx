@@ -33,7 +33,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
     <>
       <PageTitle
         help="suggestions"
-        sub="현장에서 보이는 문제와 개선안을 누구나 올립니다. 공장장이 14일 안에 채택·보류·불채택과 이유를 회신하고, 채택안은 실행해 효과를 확인합니다."
+        sub="현장에서 보이는 문제와 개선안, 필요 없는 물건(불요품)을 누구나 올립니다. 공장장이 기한 안에 채택·보류·불채택과 이유를 회신하고, 채택안은 실행해 효과를 확인합니다."
         actions={
           <Link href="/suggestions/new" className={buttonClass()}>
             제안하기
@@ -56,7 +56,8 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
                       {s.title}
                     </Link>
                     <Badge tone={SG_TONE[s.status as SgStatus]}>{SG_STATUS[s.status as SgStatus]}</Badge>
-                    {s.status === "submitted" && s.replyDue < today && <Badge tone="danger">회신 늦음</Badge>}
+                    {s.redTag && <Badge tone="danger">빨간 딱지 {s.replyDue.slice(5)}까지</Badge>}
+                    {s.status === "submitted" && s.replyDue < today && <Badge tone="danger">{s.redTag ? "처분 결정 늦음" : "회신 늦음"}</Badge>}
                     <span className="ml-auto text-xs text-[var(--muted)]">
                       {s.docNo} · {proposer} · {fmtTime(s.createdAt)}
                       {s.area ? ` · ${s.area}` : ""}

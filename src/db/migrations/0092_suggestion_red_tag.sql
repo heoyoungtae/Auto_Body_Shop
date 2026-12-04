@@ -1,0 +1,1 @@
+ALTER TABLE "suggestion" ADD COLUMN "red_tag" boolean DEFAULT false NOT NULL;
