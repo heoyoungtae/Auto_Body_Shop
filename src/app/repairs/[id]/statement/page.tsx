@@ -13,11 +13,14 @@ import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { DamageSheet } from "../../damage-sheet";
 import { PreviewZoom } from "../../../_preview-zoom";
+import { backFrom } from "../../../_back-from";
 
 type Snap = StatementSnap;
 
-export default async function StatementPrint({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function StatementPrint({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ back?: string }> }) {
+  const [{ id }, q] = await Promise.all([params, searchParams]);
+  // 매출처 원장·거래명세서에서 열면 돌아가기도 그 화면으로(대표 2026-12-05). 앱 안 회계 화면 주소만 받는다
+  const from = backFrom(q.back);
   await requireUser();
   const db = await getDb();
   const st = await statementOf(db, id);
@@ -34,7 +37,7 @@ export default async function StatementPrint({ params }: { params: Promise<{ id:
       <div className="no-print mb-4">
         <PageTitle
           help="repairs.statement"
-          crumbs={[{ label: "수리 건", href: `/repairs/${id}` }, { label: "검사·출고", href: `/repairs/${id}/delivery` }]}
+          crumbs={from ? [{ label: from.label, href: from.href }] : [{ label: "수리 건", href: `/repairs/${id}` }, { label: "검사·출고", href: `/repairs/${id}/delivery` }]}
           actions={
             <>
               {s && <PrintButton />}
@@ -46,7 +49,7 @@ export default async function StatementPrint({ params }: { params: Promise<{ id:
         {!s && <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">아직 발급하지 않았습니다. 출고 화면에서 &lsquo;정비명세서 발급&rsquo;을 누르세요.</p>}
       </div>
       {st && s && (
-        <PreviewZoom title={`정비명세서 인쇄 ${st.docNo}`} back={`/repairs/${id}/delivery`}>
+        <PreviewZoom title={`정비명세서 인쇄 ${st.docNo}`} back={from?.href ?? `/repairs/${id}/delivery`}>
           <StatementSheet st={st} s={s} />
           <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" />
         </PreviewZoom>
