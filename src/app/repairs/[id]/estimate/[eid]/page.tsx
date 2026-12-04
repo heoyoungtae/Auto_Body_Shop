@@ -27,6 +27,7 @@ import { supplierOptions } from "@/modules/purchase/supplier";
 import { loadPolicy } from "@/modules/platform/policy";
 import type { SupOpt } from "../../../../stock/supplier-picker";
 import { AssistForm } from "../../../../_assist";
+import { HelpButton } from "../../../../_help-drawer";
 import { CheckGroup, DateField, MiniSelect, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../../../_input";
 import { koMoney } from "../../../../_format";
 import { SubmitButton } from "../../../../_submit";
@@ -614,7 +615,6 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                 <AssistForm id={`est-aos-${eid}`} action={estimateAction} className="space-y-3" guard={false}>
                   <Hidden roId={roId} id={eid} intent="aosUpload" />
                   <SheetFile help="aosEst.file" />
-                  <p className="text-xs text-[var(--muted)]">AOS 견적서(내역서) 화면에서 엑셀로 저장한 파일을 올리면 탈착·판금·도장 공임, 부품, 도장 재료비를 읽어 견적 줄로 넣습니다. AOS가 낸 금액 그대로입니다.</p>
                   <SubmitButton>올려서 읽어 보기</SubmitButton>
                 </AssistForm>
               )}
@@ -627,7 +627,8 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                 <Hidden roId={roId} id={eid} intent="lineOrder" />
                 <input type="hidden" name="dir" value="sort" />
                 <SubmitButton variant="secondary">번호순으로 정렬</SubmitButton>
-                <span>줄은 번호(1번 → 2번 → … → 그 밖의 작업)대로 모이고, 같은 번호 안은 ▲▼로 바꿉니다. 정렬하면 같은 번호 안은 탈부착 → 판금 → 도장 → 부품 차례가 됩니다. 견적서·작업자용 견적표·정비명세서가 이 순서로 나옵니다(금액·승인은 그대로).</span>
+                {/* 설명은 늘 펼쳐 두지 않고 ? 도움말로(대표 2026-12-04) */}
+                <HelpButton topic={{ kind: "field", id: "est.lineOrder" }} name="번호순으로 정렬" />
               </form>
             )}
             {mismBlock > 0 && (
@@ -773,7 +774,6 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                 <summary className="cursor-pointer text-sm font-semibold text-[var(--accent)]">+ 목록에 없는 부위 넣기(임시 부위: 이름·위치·공임 한 번에)</summary>
                 <AssistForm id={`est-np-${eid}`} action={estimateAction} className="mt-3 space-y-3 rounded-md border border-[var(--line)] p-3">
                   <Hidden roId={roId} id={eid} intent="newPart" />
-                  <p className="text-xs text-[var(--muted)]">부위 목록에 없는 곳(예: 새 차종의 가니시)을 견적을 멈추지 않고 넣습니다. 차 그림에서 가장 가까운 부위와 칸을 누르면 그 부위의 세부 부위로 새 번호가 생기고 이 줄이 그 번호에 묶입니다. 처음 쓰는 이름이면 대표·공장장에게 알림이 갑니다.</p>
                   <TextField help="est.newPartName" name="newName" required />
                   <PartPicker noSub car={carOf(e.vehicle)} others={damageFills(damages, true)} />
                   <LineFields kind={e.kind} pick={pick} part={partCtx} damages={damages} newPart />
