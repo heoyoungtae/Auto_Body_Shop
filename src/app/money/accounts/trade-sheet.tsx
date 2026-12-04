@@ -44,7 +44,7 @@ function TotalRow({ label, supply, vat, a }: { label: string; supply: number; va
   );
 }
 
-export function TradeSheet({ view }: { view: TradeView }) {
+export function TradeSheet({ view, docNo }: { view: TradeView; /** 거래명세서 번호(TS). 오른쪽 위에 */ docNo?: string }) {
   const pages = tradePages(view.rows);
   return (
     <>
@@ -57,62 +57,64 @@ export function TradeSheet({ view }: { view: TradeView }) {
         const last = p === pages.length - 1;
         return (
           <div key={p} className={`overflow-x-auto print:overflow-visible ${p ? "print-page mt-8 print:mt-0" : ""}`}>
-            <article className="mx-auto min-w-[270mm] max-w-[277mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
-              <h1 className="my-2 text-center text-2xl font-bold tracking-[0.6em]">거래명세서</h1>
-              <div className="mb-3 flex items-end justify-between gap-6">
-                <table className="w-[110mm] border-collapse">
+            <article data-keep-table className="mx-auto min-w-[270mm] max-w-[277mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
+              <h1 className="mb-1 text-center text-lg font-bold tracking-[0.6em]">거래명세서</h1>
+              <div className="mb-1.5 flex items-end justify-between gap-6">
+                <table className="w-[100mm] border-collapse text-[10px]">
                   <tbody>
                     <tr>
-                      <td className={`${head} w-[26mm]`}>업체명</td>
-                      <td className={cell}>{view.head.from}</td>
+                      <td className={`${head} w-[22mm] py-0.5`}>업체명</td>
+                      <td className={`${cell} py-0.5`}>{view.head.from}</td>
                     </tr>
                     <tr>
-                      <td className={head}>청구일자</td>
-                      <td className={`${cell} tabular-nums`}>{view.head.date}</td>
+                      <td className={`${head} py-0.5`}>청구일자</td>
+                      <td className={`${cell} py-0.5 tabular-nums`}>{view.head.date}</td>
                     </tr>
                     <tr>
-                      <td className={head}>수신</td>
-                      <td className={cell}>{view.head.to}</td>
+                      <td className={`${head} py-0.5`}>수신</td>
+                      <td className={`${cell} py-0.5`}>{view.head.to}</td>
                     </tr>
                   </tbody>
                 </table>
                 <div className="text-right">
-                  {pages.length > 1 && (
-                    <p className="mb-1 text-[10px]">
-                      {p + 1} / {pages.length}쪽
+                  {(docNo || pages.length > 1) && (
+                    <p className="mb-1 text-[10px] tabular-nums">
+                      {docNo ? `No. ${docNo}` : ""}
+                      {docNo && pages.length > 1 ? " · " : ""}
+                      {pages.length > 1 ? `${p + 1} / ${pages.length}쪽` : ""}
                     </p>
                   )}
                   <table className="border-collapse">
                     <tbody>
                       <tr>
-                        <td className={`${head} px-3 py-2 text-[12px] font-semibold`}>총 청구금액(VAT 포함)</td>
-                        <td className={`${cell} min-w-[45mm] px-3 py-2 text-right text-[15px] font-bold tabular-nums`}>₩ {num(supply + vat)}</td>
+                        <td className={`${head} px-2 py-1 text-[11px] font-semibold`}>총 청구금액(VAT 포함)</td>
+                        <td className={`${cell} min-w-[40mm] px-2 py-1 text-right text-[13px] font-bold tabular-nums`}>₩ {num(supply + vat)}</td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
               </div>
-              <p className="mb-1.5">아래와 같은 내역으로 청구합니다.</p>
+              <p className="mb-1 text-[10px]">아래와 같은 내역으로 청구합니다.</p>
               <table className="w-full table-fixed border-collapse">
                 <colgroup>
                   {/* 합 100%. 금액 칸은 8자리(99,999,999)까지 칸 안에 들어가는 폭 */}
-                  <col className="w-[2.4%]" />
-                  <col className="w-[6.6%]" />
-                  <col className="w-[7.6%]" />
+                  <col className="w-[3.2%]" />
+                  <col className="w-[6.4%]" />
+                  <col className="w-[7.4%]" />
                   <col className="w-[6.2%]" />
-                  <col className="w-[6.4%]" />
-                  <col className="w-[5.6%]" />
-                  <col className="w-[6.4%]" />
-                  <col className="w-[12.4%]" />
+                  <col className="w-[6%]" />
+                  <col className="w-[5.2%]" />
+                  <col className="w-[6%]" />
+                  <col className="w-[19.6%]" />
                   {TRADE_COLS.map((c) => (
-                    <col key={c.key} className="w-[5.6%]" />
+                    <col key={c.key} className="w-[4.8%]" />
                   ))}
-                  <col className="w-[7.2%]" />
+                  <col className="w-[6.4%]" />
                 </colgroup>
                 <thead>
                   <tr>
                     {["순번", "출고일자", "차종", "차량번호", "공급가액", "세액", "합계"].map((h) => (
-                      <th key={h} rowSpan={2} className={`${head} px-0.5`}>
+                      <th key={h} rowSpan={2} className={`${head} whitespace-nowrap px-0.5`}>
                         {h}
                       </th>
                     ))}
@@ -142,15 +144,15 @@ export function TradeSheet({ view }: { view: TradeView }) {
                   {Array.from({ length: TRADE_ROWS }, (_, i) => {
                     const r = rows[i];
                     return (
-                      <tr key={i} className="h-[8.5mm] break-inside-avoid">
-                        <td className={`${cell} px-0.5 text-center`}>{start + i + 1}</td>
-                        <td className={`${cell} whitespace-nowrap px-1 text-center tabular-nums`}>{r ? r.deliveredOn.replaceAll("-", ".") : ""}</td>
+                      <tr key={i} className="h-[7mm] break-inside-avoid">
+                        <td className={`${cell} whitespace-nowrap px-0.5 text-center`}>{start + i + 1}</td>
+                        <td className={`${cell} whitespace-nowrap px-0.5 text-center text-[10px] tabular-nums`}>{r ? r.deliveredOn.replaceAll("-", ".") : ""}</td>
                         <td className={cell}>{r?.carName}</td>
                         <td className={`${cell} whitespace-nowrap text-center`}>{r?.plateNo}</td>
                         <Money v={r ? num(r.supplyWon) : ""} />
                         <Money v={r ? num(r.vatWon) : ""} />
                         <Money v={r ? num(r.totalWon) : ""} />
-                        <td className={`${cell} text-[10px]`}>
+                        <td className={`${cell} py-0.5 text-[10px] leading-tight`}>
                           {r?.work.map((w, j) => (
                             <div key={j}>{w}</div>
                           ))}

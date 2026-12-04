@@ -106,7 +106,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
         const no = i + 1;
         return (
           <FitPage key={no} className={no > 1 ? "print-page mt-6 print:mt-0" : ""} group={`worker-${e.id}`}>
-            <article className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[15px] leading-snug text-black print:max-w-none print:p-0">
+            <article data-keep-table className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[15px] leading-snug text-black print:max-w-none print:p-0">
               <header className="flex items-start justify-between gap-3 border-b-4 border-black pb-2">
                 <div className="min-w-0">
                   <p className="text-[44px] font-black leading-none tracking-tight">{v.plateNo}</p>

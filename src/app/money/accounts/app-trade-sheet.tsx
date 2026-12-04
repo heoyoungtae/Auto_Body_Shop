@@ -48,10 +48,13 @@ export function AppTradeSheet({ view, shop, buyer, docNo, date }: { view: TradeV
         return (
           <div key={p} className={`overflow-x-auto print:overflow-visible ${p ? "print-page mt-8 print:mt-0" : ""}`}>
             <article data-keep-table className="mx-auto min-w-[180mm] max-w-[186mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
-              <div className="flex items-end justify-between">
-                <span className="tabular-nums">No. {docNo}</span>
+              <div className="grid grid-cols-[1fr_auto_1fr] items-end">
+                <span />
                 <h1 className="my-2 text-center text-2xl font-bold tracking-[0.6em]">거래명세서</h1>
-                <span className="tabular-nums">{pages.length > 1 ? `${p + 1} / ${pages.length}쪽` : ""}</span>
+                <span className="text-right tabular-nums">
+                  No. {docNo}
+                  {pages.length > 1 ? ` · ${p + 1} / ${pages.length}쪽` : ""}
+                </span>
               </div>
               <div className="mb-2 grid grid-cols-2 gap-2">
                 <table className="w-full border-collapse">

@@ -54,17 +54,11 @@ export default async function TradeDocPage({ params }: { params: Promise<{ docId
         >
           거래명세서 {head.doc.docNo} {locked ? <Badge tone="ok">청구서 {billNo} 발행 · 잠김</Badge> : <Badge tone="warn">청구 전</Badge>}
         </PageTitle>
-        <p className="text-xs text-[var(--muted)]">
-          양식은 설정 › 돈·구매 기준 › 거래처 청구에서 업체마다 고릅니다.{" "}
-          <Link href="/settings/money-basis?tab=ledger" className="text-[var(--accent)]">
-            양식 바꾸기
-          </Link>
-        </p>
       </div>
       {!view.rows.length ? (
         <Empty>이 거래명세서에 남은 차가 없습니다(수리 건이 취소됨).</Empty>
       ) : head.form === "techbay" ? (
-        <TradeSheet view={view} />
+        <TradeSheet view={view} docNo={head.doc.docNo} />
       ) : (
         <AppTradeSheet view={view} shop={await loadShopInfo(db)} buyer={{ name: head.customer.name, bizNo: head.customer.bizNo, contactName: head.customer.contactName }} docNo={head.doc.docNo} date={head.doc.tradeOn.replaceAll("-", ".")} />
       )}

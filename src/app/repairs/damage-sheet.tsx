@@ -13,7 +13,7 @@ const head = `${cell} bg-neutral-100 text-center font-medium`;
 export function DamageSheet({ damages, car, docNo, plateNo, carName, kind }: { damages: Damage[]; car: CarLook; docNo: string; plateNo: string; carName: string; kind: "estimate" | "statement" }) {
   if (!damages.length) return null;
   return (
-    <article className="print-light print-page mx-auto mt-6 max-w-[190mm] bg-white p-4 text-[11px] leading-snug text-black print:mt-0 print:max-w-none print:p-0">
+    <article data-keep-table className="print-light print-page mx-auto mt-6 max-w-[190mm] bg-white p-4 text-[11px] leading-snug text-black print:mt-0 print:max-w-none print:p-0">
       <h2 className="text-center text-lg font-bold tracking-[0.2em]">손상 부위도</h2>
       <p className="mt-1 text-center text-[10px]">
         {kind === "estimate" ? "견적서" : "정비명세서"} {docNo} 붙임 · {plateNo} {carName} · 법정 서식에 덧붙이는 참고 쪽입니다
