@@ -40,7 +40,7 @@ export default async function EstimatePrint({ params }: { params: Promise<{ id: 
         {!issued && <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">아직 발급하지 않은 견적입니다. 검토를 마치고 &lsquo;법정 견적서 발급&rsquo;을 누른 뒤 인쇄하세요.</p>}
       </div>
       {issued && (
-        <PreviewZoom>
+        <PreviewZoom title={`견적서 인쇄 ${e.docNo}`} back={`/repairs/${roId}/estimate/${eid}`}>
           <EstimateSheet e={e} />
           <DamageSheet damages={damages} car={carOf(e.vehicle)} docNo={e.docNo} plateNo={s.plateNo ?? e.vehicle.plateNo} carName={s.carName ?? ""} kind="estimate" />
         </PreviewZoom>

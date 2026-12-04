@@ -166,10 +166,34 @@
 
 /* 인쇄 미리보기(_preview-zoom.tsx): 화면에서만. 쪽마다 A4 종이(210×297mm, 여백 12mm) 모양 그대로(대표 2026-12-04) */
 @media screen {
+  /* 메뉴·머리줄 위로 화면 전체를 덮는다(대표 2026-12-04 "한 화면에 한 페이지를 가득"). 인쇄 때는 그냥 흐름대로 */
+  .pv-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface-2);
+  }
+  .pv-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px;
+  }
   .preview-zoom {
     zoom: var(--pv, 1);
     width: 210mm;
-    padding: 4mm 0;
+  }
+  /* 폭이 넉넉하면 두 쪽을 나란히 */
+  .preview-zoom.pv-two {
+    width: calc(420mm + 6mm);
+    display: flex;
+    align-items: flex-start;
+    gap: 6mm;
+  }
+  .preview-zoom.pv-two > * {
+    flex: none;
   }
   .preview-zoom > * {
     box-sizing: border-box;

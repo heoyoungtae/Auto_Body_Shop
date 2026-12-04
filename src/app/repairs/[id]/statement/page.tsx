@@ -46,7 +46,7 @@ export default async function StatementPrint({ params }: { params: Promise<{ id:
         {!s && <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">아직 발급하지 않았습니다. 출고 화면에서 &lsquo;정비명세서 발급&rsquo;을 누르세요.</p>}
       </div>
       {st && s && (
-        <PreviewZoom>
+        <PreviewZoom title={`정비명세서 인쇄 ${st.docNo}`} back={`/repairs/${id}/delivery`}>
           <StatementSheet st={st} s={s} />
           <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" />
         </PreviewZoom>
