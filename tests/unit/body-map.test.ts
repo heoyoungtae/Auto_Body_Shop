@@ -125,7 +125,7 @@ describe("차형", () => {
   it("필러(A·B·C·D)는 옆모습 부위이고, 겹치는 부위의 칸 상자는 그대로다(예전 기록 유지)", () => {
     expect(partsOf("sedan").map((p) => p.id)).toEqual(expect.arrayContaining(["l_a_pillar", "l_b_pillar", "l_c_pillar", "r_a_pillar", "r_b_pillar", "r_c_pillar"]));
     expect(partsOf("sedan").map((p) => p.id)).not.toContain("l_d_pillar");
-    for (const b of ["suv", "van"] as BodyType[]) expect(partsOf(b).map((p) => p.id), b).toEqual(expect.arrayContaining(["l_d_pillar", "r_d_pillar"]));
+    for (const b of ["hatch", "suv", "van"] as BodyType[]) expect(partsOf(b).map((p) => p.id), b).toEqual(expect.arrayContaining(["l_d_pillar", "r_d_pillar"]));
     expect(partsOf("truck").map((p) => p.id)).toEqual(expect.arrayContaining(["l_a_pillar", "l_b_pillar"]));
     expect(partsOf("pickup").map((p) => p.id)).toEqual(expect.arrayContaining(["l_a_pillar", "l_b_pillar", "l_c_pillar"]));
     expect(viewsOf("l_a_pillar")).toEqual(["left"]);

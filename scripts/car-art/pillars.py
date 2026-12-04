@@ -107,7 +107,7 @@ for body, zones in Z.items():
     res[body] = {'shapes': shapes, 'cut': cut}
 
 head = '''// 자동 생성 파일(scripts/car-art/pillars.py) — 직접 고치지 말 것. 경계는 scripts/car-art/pillar-zones.json.
-// 옆모습 A·B·C·D 필러 구역(대표 2026-12-03). 세단·해치백·픽업은 A·B·C, SUV·승합은 D까지, 1톤 화물은 A·B.
+// 옆모습 A·B·C·D 필러 구역(대표 2026-12-03). 세단·픽업은 A·B·C, 해치백(왜건)·SUV·승합은 D까지, 1톤 화물은 A·B.
 // cut: 필러와 겹치는 부위의 새 모양(d). 칸 상자(box)는 그대로라 예전 기록의 칸이 같은 자리를 가리킨다.
 import type { Shape } from "./body-map";
 
