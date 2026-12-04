@@ -77,14 +77,14 @@ export async function saveLedgerBasisAction(form: FormData) {
   const user = await requireUser();
   await run(
     "ledger",
-    async () => saveLedgerBasis(await getDb(), user, { period: s(form, "period"), form: s(form, "form") as "app" | "techbay", autoIssue: s(form, "autoIssue") === "1", remindDays: Number(s(form, "remindDays").replace(/[^\d]/g, "") || "-1"), daySub: s(form, "daySub") === "1", payBy: s(form, "payBy") as "bill" | "ro", sendDay: Number(s(form, "sendDay").replace(/[^\d]/g, "") || "-1"), ...(s(form, "apCheckSent") ? { apCheck: form.getAll("apCheck").map(String) } : {}) }),
+    async () => saveLedgerBasis(await getDb(), user, { period: s(form, "period"), form: s(form, "form") as "app" | "techbay", autoIssue: s(form, "autoIssue") === "1", remindDays: Number(s(form, "remindDays").replace(/[^\d]/g, "") || "-1"), daySub: s(form, "daySub") === "1", payBy: s(form, "payBy") as "bill" | "ro", sendDay: Number(s(form, "sendDay").replace(/[^\d]/g, "") || "-1"), confirmBy: s(form, "confirmBy") as "trade" | "bill" | "off", confirmDays: Number(s(form, "confirmDays").replace(/[^\d]/g, "") || "-1"), confirmLinkDays: Number(s(form, "confirmLinkDays").replace(/[^\d]/g, "") || "-1"), ...(s(form, "apCheckSent") ? { apCheck: form.getAll("apCheck").map(String) } : {}) }),
     "거래처 청구 기본값을 저장했습니다. 다음에 모이는 청구서부터 씁니다",
   );
 }
 
 export async function saveLedgerCustomerAction(form: FormData) {
   const user = await requireUser();
-  await run("ledger", async () => saveCustomerLedger(await getDb(), user, s(form, "customerId"), { billPeriod: s(form, "billPeriod"), tradeForm: s(form, "tradeForm"), payBy: s(form, "payBy") }), "업체 청구 기간·양식·수납을 저장했습니다");
+  await run("ledger", async () => saveCustomerLedger(await getDb(), user, s(form, "customerId"), { billPeriod: s(form, "billPeriod"), tradeForm: s(form, "tradeForm"), payBy: s(form, "payBy"), confirmBy: s(form, "confirmBy") }), "업체 청구 기간·양식·수납·확인을 저장했습니다");
 }
 
 export async function revertLedgerAction(form: FormData) {

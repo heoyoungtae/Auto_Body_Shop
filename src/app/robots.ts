@@ -10,7 +10,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   const h = await headers();
   if (!isHomepageHost(h.get("x-forwarded-host") ?? h.get("host"))) return { rules: { userAgent: "*", disallow: "/" } };
   return {
-    rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/my", "/request/", "/estimate/", "/consent/", "/survey/", "/verify"] },
+    rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/my", "/request/", "/estimate/", "/consent/", "/confirm/", "/survey/", "/verify"] },
     sitemap: `${siteUrl()}/sitemap.xml`,
     host: siteUrl(),
   };

@@ -98,6 +98,14 @@ export const KAKAO_TEMPLATES = {
     vars: ["고객명", "업체명", "차량번호", "설문링크"],
     text: "#{고객명} 고객님, #{업체명}입니다.\n#{차량번호} 수리 서비스는 만족스러우셨나요?\n\n더 나은 서비스를 위해 1분 설문에 답해 주세요.\n#{설문링크}",
   },
+  trade_confirm: {
+    title: "거래명세서·청구서 확인 요청",
+    usage: "거래처 원장: 거래명세서·청구서 화면의 '문자로 확인 요청'(업체 담당자가 링크에서 확인·이의)",
+    std: "STD-12",
+    vars: ["고객명", "업체명", "문서명", "금액", "확인링크", "기한", "업체전화"],
+    text: "#{고객명}님, #{업체명}입니다.\n#{문서명}(#{금액})을 보내 드립니다.\n\n아래 링크에서 내용을 보시고 '확인' 또는 '이의 있음'을 눌러 주세요(#{기한} 안).\n#{확인링크}\n\n문의: #{업체전화}",
+    changedOn: "2026-12-05",
+  },
 } satisfies Record<string, KakaoTemplate>;
 
 export type KakaoKey = keyof typeof KAKAO_TEMPLATES;
@@ -137,4 +145,6 @@ export const SAMPLE_VARS: Record<string, string> = {
   추가금액: "45,000원",
   작업내용: "앞범퍼 판금·도장",
   설문링크: "https://example.com/s/abc",
+  문서명: "거래명세서 TS-2612-0001",
+  금액: "2,717,509원",
 };

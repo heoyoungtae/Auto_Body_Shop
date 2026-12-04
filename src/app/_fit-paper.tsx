@@ -29,7 +29,8 @@ function useMode() {
 }
 
 /** 종이 위 한 줄: 폭 맞춤 · 한 장 맞춤(첫 쪽 위에 한 번) */
-export function FitPaperBar() {
+/** left: 종이 위 한 줄 왼쪽에 함께 둘 글(대표 2026-12-05 "아이콘 한 줄 더 위로": 고침본·준 날 줄과 같은 줄) */
+export function FitPaperBar({ left }: { left?: ReactNode } = {}) {
   const mode = useMode();
   const pick = (m: Mode) => {
     try {
@@ -53,9 +54,12 @@ export function FitPaperBar() {
     </button>
   );
   return (
-    <div className="mb-2 flex justify-center gap-1.5 print:hidden">
+    <div className="mb-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 print:hidden">
+      <div className="min-w-0 text-sm">{left}</div>
+      <div className="flex gap-1.5">
       {btn("width", "화면 폭 맞춤", <path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" />)}
       {btn("page", "한 장 맞춤", <><rect x="6" y="3" width="12" height="18" rx="1.5" /><path d="M9 8h6M9 12h6M9 16h4" /></>)}
+      </div>
     </div>
   );
 }

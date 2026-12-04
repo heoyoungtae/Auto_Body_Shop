@@ -122,9 +122,11 @@ export function TextField({
   from,
   suggestions,
   lower,
+  clearable,
   ...rest
-}: Common & Omit<ComponentProps<"input">, "name" | "required"> & { suggestions?: { value: string; label?: string }[]; lower?: boolean }) {
+}: Common & Omit<ComponentProps<"input">, "name" | "required"> & { suggestions?: { value: string; label?: string }[]; lower?: boolean; /** 오른쪽 × 단추: 비우고 바로 조회(조회 칸, 대표 2026-12-05) */ clearable?: boolean }) {
   const id = useId();
+  const [hasVal, setHasVal] = useState(!!String(rest.defaultValue ?? rest.value ?? ""));
   const h = FIELD_HELP[help];
   const fmt = "format" in h ? h.format : undefined;
   const v = useKoValidity(label ?? h.label, fmt?.message);
@@ -153,11 +155,33 @@ export function TextField({
           const shape = lower ? "lower" : t.shape;
           if (shape && !ne.isComposing) applyShape(el, shape, ne.inputType ?? "", prev.current);
           prev.current = el.value;
+          if (clearable) setHasVal(!!el.value);
           v.revalidate(el);
         }}
         style={t.maxWidth ? { width: t.maxWidth, maxWidth: "100%" } : undefined}
-        className={`h-11 ${inputBox}`}
+        className={`h-11 ${inputBox}${clearable ? " pr-9" : ""}`}
       />
+      {clearable && hasVal && (
+        <button
+          type="button"
+          aria-label="지우기"
+          title="지우기"
+          onClick={(e) => {
+            const el = document.getElementById(id) as HTMLInputElement | null;
+            if (!el) return;
+            el.value = "";
+            prev.current = "";
+            setHasVal(false);
+            const f = el.form;
+            if (f) f.requestSubmit();
+            else el.focus();
+            e.currentTarget.blur();
+          }}
+          className="absolute right-1.5 top-[22px] flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-base text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--fg)]"
+        >
+          ×
+        </button>
+      )}
       {suggestions?.length ? (
         <datalist id={`${id}-list`}>
           {suggestions.map((s) => (
@@ -423,6 +447,21 @@ export function DateField({ help, name, label, required, from, defaultValue, min
           ))}
         </div>
       )}
+    </Shell>
+  );
+}
+
+/** 기간 한 칸: 시작일 ~ 끝일(조회 줄, 대표 2026-12-05 "기간 시작일 ~ 끝일로 줄이고") */
+export function DateRangeField({ help, fromName, toName, from, to }: { help: FieldHelpKey; fromName: string; toName: string; from?: string; to?: string }) {
+  const id = useId();
+  const h = FIELD_HELP[help];
+  return (
+    <Shell fit id={id} helpKey={help}>
+      <span className="flex items-center gap-1">
+        <input id={id} type="date" name={fromName} defaultValue={from} aria-label={`${h.label} 시작일`} style={{ width: "8.8em" }} className={`h-11 ${inputBox}`} />
+        <span className="text-[var(--muted)]">~</span>
+        <input type="date" name={toName} defaultValue={to} aria-label={`${h.label} 끝일`} style={{ width: "8.8em" }} className={`h-11 ${inputBox}`} />
+      </span>
     </Shell>
   );
 }

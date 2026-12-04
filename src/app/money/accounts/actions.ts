@@ -110,13 +110,27 @@ export async function issueDraftAction(form: FormData) {
   let id: string;
   let msg: string;
   try {
-    const r = await issueDraft(await getDb(), user, customerId, str(form, "from"), str(form, "to"), str(form, "note"));
+    const db = await getDb();
+    // 업체 확인을 다 받지 않았어도 발행은 막지 않고 알린다(대표 2026-12-04 "입력 도움은 알림만")
+    const warn = await unconfirmedNote(db, customerId, str(form, "from"), str(form, "to"));
+    const r = await issueDraft(db, user, customerId, str(form, "from"), str(form, "to"), str(form, "note"));
     id = r.id;
-    msg = `청구서 ${r.docNo}(${won(r.total)})를 발행했습니다. 받을 날 ${r.dueOn}`;
+    msg = `청구서 ${r.docNo}(${won(r.total)})를 발행했습니다. 받을 날 ${r.dueOn}${warn}`;
   } catch (e) {
     redirect(errorUrl(`/money/accounts/ledger?c=${customerId}`, userMessage(e)));
   }
   redirect(noticeUrl(`/money/accounts/bills/${id}`, msg));
+}
+
+async function unconfirmedNote(db: Awaited<ReturnType<typeof getDb>>, customerId: string, from: string, to: string) {
+  const { confirmRuleOf, confirmStatuses, isConfirmed } = await import("@/modules/money/ar-confirm");
+  if ((await confirmRuleOf(db, customerId)).by !== "trade") return "";
+  const { billDrafts } = await import("@/modules/money/bill-draft");
+  const d = (await billDrafts(db, customerId)).drafts.find((x) => x.from === from && x.to === to);
+  const docs = (d?.docs ?? []).filter((x) => x.id);
+  const st = await confirmStatuses(db, "trade", docs.map((x) => x.id!));
+  const bad = docs.filter((x) => !isConfirmed(st.get(x.id!)?.state ?? "none"));
+  return bad.length ? ` · 업체 확인 안 된 거래명세서 ${bad.length}장(${bad.map((x) => x.docNo).join(", ")})이 들어 있습니다` : "";
 }
 
 /** 청구서에서 빼기(다음 기간으로) · 되돌리기 */
@@ -154,4 +168,28 @@ export async function tradeDocSentAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, msg));
+}
+
+/** 업체 확인(대표 2026-12-05 확인 링크): 문자로 보내기 · 링크 만들기(카카오톡 공유) */
+export async function confirmRequestAction(form: FormData) {
+  const user = await requireUser();
+  const kind = str(form, "kind") === "bill" ? "bill" : "trade";
+  const docId = str(form, "docId");
+  const back = kind === "bill" ? `/money/accounts/bills/${docId}` : `/money/accounts/trade-docs/${docId}`;
+  const { makeConfirmLink, sendConfirmRequest } = await import("@/modules/money/ar-confirm");
+  let to = back;
+  try {
+    const db = await getDb();
+    if (str(form, "via") === "sms") {
+      const r = await sendConfirmRequest(db, user, kind, docId, str(form, "to"), Number(str(form, "total")) || 0);
+      to = noticeUrl(back, `${r.no} 확인 요청을 ${r.channel}로 보냈습니다`);
+    } else {
+      const r = await makeConfirmLink(db, user, kind, docId);
+      // 링크는 이 화면에 한 번만 보여 준다(주소에 담아 넘김). 카카오톡 등에 붙여 보내면 된다
+      to = `${back}?share=${encodeURIComponent(r.token)}`;
+    }
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(to);
 }

@@ -4,7 +4,7 @@ import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { ledgerBasisHistory, ledgerCustomers, loadLedgerBasis } from "@/modules/money/ledger-basis-store";
-import { AP_CHECK_TERMS, BILL_PERIOD_OPTIONS, billPeriodLabel, DEFAULT_LEDGER_BASIS, parseBillPeriod, TRADE_FORMS, PAY_BY } from "@/modules/money/ledger-rules";
+import { AP_CHECK_TERMS, BILL_PERIOD_OPTIONS, billPeriodLabel, CONFIRM_BY, DEFAULT_LEDGER_BASIS, parseBillPeriod, TRADE_FORMS, PAY_BY } from "@/modules/money/ledger-rules";
 import { AR_PAY_TERMS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
@@ -15,6 +15,7 @@ import { revertLedgerAction, saveLedgerBasisAction, saveLedgerCustomerAction } f
 
 const FORM_OPTS = Object.entries(TRADE_FORMS).map(([value, label]) => ({ value, label }));
 const PAY_OPTS = Object.entries(PAY_BY).map(([value, label]) => ({ value, label }));
+const CONFIRM_OPTS = Object.entries(CONFIRM_BY).map(([value, label]) => ({ value, label }));
 const payText = (t: string | null, d: number | null) => (t === "next_day" ? `익월 ${d ?? 10}일` : (AR_PAY_TERMS[t as keyof typeof AR_PAY_TERMS] ?? "익월 말"));
 
 export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
@@ -35,6 +36,9 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
             <NumberField help="ledger.sendDay" name="sendDay" required defaultValue={basis.sendDay} />
             <RadioRow help="ledger.payBy" name="payBy" required defaultValue={basis.payBy} options={PAY_OPTS} />
             <RadioRow help="ledger.daySub" name="daySub" required defaultValue={basis.daySub ? "1" : "0"} options={[{ value: "0", label: "안 넣음" }, { value: "1", label: "출고일마다 소계" }]} />
+            <RadioRow help="ledger.confirmBy" name="confirmBy" required defaultValue={basis.confirmBy} options={CONFIRM_OPTS} />
+            <NumberField help="ledger.confirmDays" name="confirmDays" required defaultValue={basis.confirmDays} />
+            <NumberField help="ledger.confirmLinkDays" name="confirmLinkDays" required defaultValue={basis.confirmLinkDays} />
             <input type="hidden" name="apCheckSent" value="1" />
             <CheckGroup help="ledger.apCheck" name="apCheck" defaultChecked={basis.apCheck} options={Object.entries(AP_CHECK_TERMS).map(([value, label]) => ({ value, label }))} />
             <SubmitButton>저장</SubmitButton>
@@ -55,6 +59,11 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
             <dd>{PAY_BY[basis.payBy]}</dd>
             <dt className="text-[var(--muted)]">청구서 일자별 소계</dt>
             <dd>{basis.daySub ? "넣음" : "안 넣음"}</dd>
+            <dt className="text-[var(--muted)]">업체 확인</dt>
+            <dd>
+              {CONFIRM_BY[basis.confirmBy]}
+              {basis.confirmBy !== "off" && ` · 답 없으면 ${basis.confirmDays ? `${basis.confirmDays}일 뒤 확인으로 봄` : "확인으로 보지 않음"} · 링크 ${basis.confirmLinkDays}일`}
+            </dd>
             <dt className="text-[var(--muted)]">매입처 청구서 대조</dt>
             <dd>{basis.apCheck.length ? basis.apCheck.map((k) => AP_CHECK_TERMS[k as keyof typeof AP_CHECK_TERMS]).join("·") : "안 함"}</dd>
           </dl>
@@ -69,7 +78,7 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
                   <tr>
                     <th className="py-1.5 pr-2 font-medium">업체</th>
                     <th className="pr-2 font-medium">결제</th>
-                    <th className="pr-2 font-medium">청구 기간 · 거래명세서 양식</th>
+                    <th className="pr-2 font-medium">청구 기간 · 거래명세서 양식 · 수납 · 업체 확인</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
@@ -84,11 +93,12 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
                             <MiniSelect help="ledger.period" name="billPeriod" defaultValue={c.billPeriod ?? ""} placeholder={`기본값(${billPeriodLabel(parseBillPeriod(basis.period)!)})`} options={BILL_PERIOD_OPTIONS} />
                             <MiniSelect help="ledger.form" name="tradeForm" defaultValue={c.tradeForm ?? ""} placeholder={`기본값(${TRADE_FORMS[basis.form]})`} options={FORM_OPTS} />
                             <MiniSelect help="ledger.payBy" name="payBy" defaultValue={c.payBy ?? ""} placeholder={`기본값(${PAY_BY[basis.payBy]})`} options={PAY_OPTS} />
+                            <MiniSelect help="ledger.confirmBy" name="confirmBy" defaultValue={c.confirmBy ?? ""} placeholder={`기본값(업체 확인 ${CONFIRM_BY[basis.confirmBy]})`} options={CONFIRM_OPTS} />
                             <SubmitButton variant="secondary">저장</SubmitButton>
                           </form>
                         ) : (
                           <span>
-                            {billPeriodLabel(c.rule.period)} {c.rule.periodOwn && <Badge>업체 값</Badge>} · {TRADE_FORMS[c.rule.form]} {c.rule.formOwn && <Badge>업체 값</Badge>} · {PAY_BY[c.rule.payBy]} {c.rule.payByOwn && <Badge>업체 값</Badge>}
+                            {billPeriodLabel(c.rule.period)} {c.rule.periodOwn && <Badge>업체 값</Badge>} · {TRADE_FORMS[c.rule.form]} {c.rule.formOwn && <Badge>업체 값</Badge>} · {PAY_BY[c.rule.payBy]} {c.rule.payByOwn && <Badge>업체 값</Badge>} · 확인 {CONFIRM_BY[c.rule.confirmBy]} {c.rule.confirmByOwn && <Badge>업체 값</Badge>}
                           </span>
                         )}
                       </td>

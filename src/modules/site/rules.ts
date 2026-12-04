@@ -35,6 +35,7 @@ const PUBLIC_BASES = [
   "/my",
   "/estimate",
   "/consent",
+  "/confirm",
   "/survey",
   "/verify",
   "/brand",
