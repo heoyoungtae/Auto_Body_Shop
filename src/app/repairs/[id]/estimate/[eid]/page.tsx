@@ -1,4 +1,5 @@
 import { can } from "@/modules/auth/permissions";
+import { PrintLink } from "../../../../_print-link";
 import { branchShopInfo } from "@/modules/platform/branch";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
@@ -447,14 +448,10 @@ export default async function EstimatePage({ params, searchParams }: { params: P
           <>
             <Badge tone={e.status === "draft" ? "warn" : e.status === "sent" ? "ok" : "accent"}>{ESTIMATE_STATUS_LABEL[e.status]}</Badge>
             {(e.status === "sent" || e.status === "accepted" || e.status === "partial") && (
-              <Link href={`/repairs/${roId}/estimate/${eid}/print`} className={buttonClass()} target="_blank">
-                견적서 인쇄
-              </Link>
+              <PrintLink href={`/repairs/${roId}/estimate/${eid}/print`}>견적서 인쇄</PrintLink>
             )}
             {(e.status === "accepted" || e.status === "partial") && (
-              <Link href={`/repairs/${roId}/estimate/${eid}/worker`} className={buttonClass("secondary")} target="_blank" title="차에 붙여 둘 작업자용 한 장(금액 없음)">
-                작업자용 인쇄
-              </Link>
+              <PrintLink href={`/repairs/${roId}/estimate/${eid}/worker`} variant="secondary" title="차에 붙여 둘 작업자용 한 장(금액 없음)">작업자용 인쇄</PrintLink>
             )}
             {e.status !== "draft" && e.status !== "void" && (
               <Link href={`/repairs/${roId}/estimate/${eid}/category`} className={buttonClass("secondary")} title="발급·승인·출고한 견적도 금액은 그대로 두고 항목 구분만 고칩니다">

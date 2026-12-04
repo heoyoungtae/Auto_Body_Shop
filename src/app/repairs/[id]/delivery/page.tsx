@@ -1,4 +1,5 @@
 import { can } from "@/modules/auth/permissions";
+import { PrintLink } from "../../../_print-link";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { getRepair } from "@/modules/repair/service";
@@ -111,9 +112,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
           <>
             <Badge tone={r.status === "delivered" ? "ok" : ready ? "warn" : "neutral"}>{RO_STATUS_LABEL[r.status]}</Badge>
             {st && (
-              <Link href={`/repairs/${id}/statement`} className={buttonClass()} target="_blank">
-                정비명세서 인쇄
-              </Link>
+              <PrintLink href={`/repairs/${id}/statement`}>정비명세서 인쇄</PrintLink>
             )}
           </>
         }
