@@ -30,6 +30,7 @@ function unpack(g: HTMLElement) {
   for (const c of Array.from(g.children) as HTMLElement[]) {
     c.style.removeProperty("grid-row-end");
     c.style.removeProperty("grid-row-start");
+    c.style.removeProperty("height");
     c.style.removeProperty("align-self");
     c.style.removeProperty("margin-bottom");
     hideMore(c);
@@ -239,7 +240,7 @@ function hideMore(c: HTMLElement) {
  * 같은 띠(넓은 패널 사이) 안에서 열마다 마지막 패널을 가장 긴 열의 바닥까지 늘려, 패널 바닥이 한 줄로 맞게 한다(대표 지시 2026-12-01 "패널의 높이가 자동으로 맞춰지게").
  * 늘린 패널에 숨겨 둔 목록 줄(data-more)이 있으면 들어가는 만큼 더 보여 안쪽이 비지 않게 한다.
  */
-function equalize(kids: HTMLElement[], gap: number) {
+function equalize(kids: HTMLElement[]) {
   const segs: HTMLElement[][] = [[]];
   const full = Math.max(...kids.map((k) => k.getBoundingClientRect().width));
   for (const k of kids) {
@@ -263,10 +264,9 @@ function equalize(kids: HTMLElement[], gap: number) {
       const lack = bottom - rects[i].bottom;
       if (lack < 1) continue;
       const span = Number(k.style.gridRowEnd.replace("span ", "")) || 1;
-      k.style.gridRowEnd = `span ${span + Math.round(lack / UNIT)}`;
-      k.style.alignSelf = "stretch";
-      // 칸 자리에는 아래 간격(gap)까지 들어 있으므로, 늘린 패널은 그만큼 아래를 비워 다른 열 바닥과 정확히 맞춘다
-      k.style.marginBottom = `${gap}px`;
+      k.style.gridRowEnd = `span ${span + Math.ceil(lack / UNIT)}`;
+      // 칸은 4px 단위라 늘인 칸에 맞추면 바닥이 1~3px 어긋난다. 높이를 직접 정해 가장 긴 열 바닥과 정확히 맞춘다
+      k.style.height = `${rects[i].height + lack}px`;
       // 늘어난 자리만큼 숨긴 목록 줄을 하나씩 보인다(넘치면 되돌림)
       const room = rects[i].height + lack;
       for (const e of Array.from(k.querySelectorAll<HTMLElement>("[data-more][hidden]"))) {
@@ -280,8 +280,7 @@ function equalize(kids: HTMLElement[], gap: number) {
       if (sparse(k, room)) {
         hideMore(k);
         k.style.gridRowEnd = `span ${span}`;
-        k.style.alignSelf = "start";
-        k.style.removeProperty("margin-bottom");
+        k.style.removeProperty("height");
       }
     }
   }
@@ -312,10 +311,11 @@ function pack(g: HTMLElement) {
     if (getComputedStyle(c).gridRowStart.startsWith("span")) c.style.gridRowStart = "auto";
     c.style.alignSelf = "start";
     c.style.removeProperty("margin-bottom");
+    c.style.removeProperty("height");
     c.style.gridRowEnd = `span ${Math.max(1, Math.ceil((h[i] + gap) / UNIT))}`;
   });
   kids.forEach(hideMore);
-  equalize(kids, gap);
+  equalize(kids);
 }
 
 export function PanelPack() {

@@ -11,6 +11,7 @@ import { loadSweep } from "@/modules/platform/virus-sweep";
 import { clamHost, clamVersion, lastDown } from "@/modules/platform/virus-scan";
 import { certDays } from "@/modules/platform/server-ops";
 import { UpdateWatch } from "./_watch";
+import { MoreRows } from "../../_more";
 import { AutoRefresh } from "./_refresh";
 import { Spark, type SparkPoint } from "./_spark";
 import { fmtBps, fmtBytes, fmtValue } from "./_fmt";
@@ -18,6 +19,8 @@ import type { Sample } from "@/modules/platform/server-ops";
 import { errorCountToday } from "@/modules/platform/error-log";
 
 const PLACE: Record<string, string> = { home: "대표 자택", shop: "공업사", cloud: "클라우드" };
+/** 업데이트 이력 처음 보이는 줄 수(휴대폰 1열). PC 에서는 옆 패널 바닥까지 늘어난 만큼 더 보인다 */
+const HISTORY_FIRST = 6;
 const MODE: Record<string, string> = { direct: "국내 직접 접속", tunnel: "클라우드플레어 터널" };
 
 function Changes({ list }: { list: Change[] }) {
@@ -532,9 +535,11 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
       )}
         <Card title="업데이트 이력" help={{ kind: "panel", id: "server.history" }}>
           {v.history.length ? (
+            <>
             <ul className="divide-y divide-[var(--line)]">
               {v.history.map((e, i) => (
-                <li key={`${e.at}-${i}`} className="py-2">
+                // 처음 몇 줄만 보이고, PC 에서는 옆 패널 바닥까지 들어가는 만큼 더, 남은 줄은 '더보기'(대표 지시 2026-12-04)
+                <li key={`${e.at}-${i}`} data-more={i >= HISTORY_FIRST ? "" : undefined} hidden={i >= HISTORY_FIRST} className="py-2">
                   <details>
                     <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
                       <span className="font-mono text-xs text-[var(--muted)]">{e.at}</span>
@@ -565,6 +570,8 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 </li>
               ))}
             </ul>
+            {v.history.length > HISTORY_FIRST && <MoreRows />}
+            </>
           ) : (
             <p className="text-sm text-[var(--muted)]">아직 이력이 없습니다. 서버가 다음 상태 알림 때 그동안의 업데이트 기록을 보내 줍니다.</p>
           )}
