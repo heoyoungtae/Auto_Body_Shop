@@ -196,33 +196,36 @@
   table.table-cards tbody {
     display: block;
   }
-  /* 카드 한 장 = 칸들을 작은 타일로 나란히(이름표 위, 값 아래). 짧은 값('—'·금액·상태)은 한 줄에 2~3개씩 놓여
-     칸마다 한 줄씩 길게 늘어서지 않는다(대표 지시 2026-12-01 공간 낭비 줄이기). 긴 글 칸(data-long)과 첫 칸은 한 줄을 다 쓴다 */
+  /* 카드 한 장 = 칸들을 '이름표 값'으로 한 줄에 이어 놓고, 자리가 모자라면 다음 줄로 흐른다.
+     예전에는 이름표를 위, 값을 아래에 둔 타일이라 좁은 휴대폰·큰 글씨에서 칸마다 두 줄씩 세로로 길게 늘어섰다
+     (대표 2026-12-04 "목록 정리가 필요해 보인다"). 첫 칸(카드 제목)과 입력 칸이 든 칸(data-long)만 한 줄을 다 쓴다 */
   table.table-cards tr {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-    gap: 0.125rem 0.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.125rem 0.875rem;
     border-bottom: 1px solid var(--line);
     padding: 0.5rem 0.25rem;
   }
   table.table-cards td {
     display: block;
     min-width: 0;
-    padding: 0.125rem 0.25rem !important;
+    max-width: 100%;
+    padding: 0.0625rem 0 !important;
     border: 0 !important;
     text-align: left !important;
   }
-  table.table-cards td:first-child,
-  table.table-cards td[data-long] {
-    grid-column: 1 / -1;
+  table.table-cards:not(.est-lines) td:first-child,
+  table.table-cards:not(.est-lines) td[data-long] {
+    flex-basis: 100%;
   }
   table.table-cards td[data-label]::before {
     content: attr(data-label);
-    display: block;
+    display: inline;
+    margin-right: 0.3125rem;
     color: var(--muted);
     font-size: 0.75rem;
     font-weight: 400;
-    line-height: 1.25rem;
   }
   /* 첫 칸은 카드 제목이라 이름표를 붙이지 않는다 */
   table.table-cards td:first-child::before {
@@ -370,6 +373,52 @@
   table.table-cards.est-lines td.est-sub::before {
     display: inline;
     margin-right: 0.25rem;
+  }
+}
+
+/* 휴대폰 수리 건 목록 = 세 줄 카드(대표 2026-12-04 "목록 정리").
+   1줄: 번호·상태 칩 ··· 입고 시각, 2줄: 고객·차량번호·차종, 3줄: 담당·점검 ··· 다음 할 일 */
+@media (max-width: 639px) {
+  table.table-cards.ro-list tr {
+    column-gap: 0.5rem;
+    row-gap: 0.125rem;
+  }
+  table.table-cards.ro-list tr::before,
+  table.table-cards.ro-list tr::after {
+    content: "";
+    flex-basis: 100%;
+    height: 0;
+    order: 2;
+  }
+  table.table-cards.ro-list tr::after {
+    order: 4;
+  }
+  table.table-cards.ro-list td.ro-no {
+    flex-basis: auto;
+  }
+  table.table-cards.ro-list td.ro-no,
+  table.table-cards.ro-list td.ro-st,
+  table.table-cards.ro-list td.ro-in {
+    order: 1;
+  }
+  table.table-cards.ro-list td.ro-in {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+  table.table-cards.ro-list td.ro-car {
+    order: 3;
+  }
+  table.table-cards.ro-list td.ro-adv,
+  table.table-cards.ro-list td.ro-chk,
+  table.table-cards.ro-list td.ro-next {
+    order: 5;
+  }
+  table.table-cards.ro-list td.ro-next {
+    margin-left: auto;
+  }
+  table.table-cards.ro-list td:not(.ro-adv)::before {
+    display: none;
   }
 }
 
