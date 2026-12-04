@@ -12,7 +12,7 @@ export async function saveDetachRuleAction(form: FormData) {
   const id = String(form.get("id") ?? "") || undefined;
   let msg = "";
   try {
-    const r = await saveDetachRule(await getDb(), user, { id, paint: String(form.get("paint") ?? ""), detach: form.getAll("detach").map(String), spot: form.get("spot") === "on" });
+    const r = await saveDetachRule(await getDb(), user, { id, paint: String(form.get("paint") ?? ""), detach: form.getAll("detach").map(String), spot: form.get("spot") === "on", when: form.getAll("when").map(String) });
     msg = `${id ? "고쳤습니다" : "더했습니다"}: ${ruleText(r)}. 다음에 만드는 견적부터 씁니다`;
   } catch (e) {
     redirect(errorUrl(`${BACK}${id ? `?edit=${encodeURIComponent(id)}` : "?edit=new"}#edit`, userMessage(e)));
