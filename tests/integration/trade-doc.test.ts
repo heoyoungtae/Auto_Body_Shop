@@ -8,7 +8,11 @@ import type { Db } from "@/db/client";
 import { customer, repairOrder, repairStatement, tradeDoc } from "@/db/schema";
 import { updateBusiness, type BusinessInput } from "@/modules/customer/service";
 import { createBill } from "@/modules/money/credit";
+import { arBill, notification } from "@/db/schema";
+import { billDailyJob, billDrafts, billTodos, deferBillLine, issueDraft, undeferBillLine } from "@/modules/money/bill-draft";
 import { ledgerCustomers, loadLedgerBasis, revertLedgerBasis, saveCustomerLedger, saveLedgerBasis, ledgerBasisHistory } from "@/modules/money/ledger-basis-store";
+import { arLedger, normLedgerQuery } from "@/modules/money/ar-ledger";
+import { recordBillPayment } from "@/modules/money/credit";
 import { syncTradeDocs, tradeDocHead, tradeDocList } from "@/modules/money/trade-doc";
 import { tradeStatement } from "@/modules/money/trade-statement";
 import { docFind } from "@/modules/platform/doc-find";
@@ -106,5 +110,83 @@ describe("거래처 청구 기준(설정)", () => {
     const hs2 = await ledgerBasisHistory(db);
     await revertLedgerBasis(db, acct(), hs2.find((h) => h.what.startsWith("기본값"))!.at);
     expect((await loadLedgerBasis(db)).period).toBe("month_end");
+  });
+});
+
+describe("기간별 자동 청구서", () => {
+  it("작성 중 → 발행 대기 → 발행(번호·기간), 빼기는 다음 기간, 할 일", async () => {
+    const a = await readyBiz(198_000);
+    const b = await readyBiz(275_000, a.customerId);
+    await deliver(db, advisor(), a.roId, handover(), new Date("2026-12-02T02:00:00Z"));
+    await deliver(db, advisor(), b.roId, handover(), new Date("2026-12-03T02:00:00Z"));
+    const dec10 = new Date("2026-12-10T01:00:00Z");
+    let r = await billDrafts(db, a.customerId, dec10);
+    expect(r.drafts).toHaveLength(1);
+    expect(r.drafts[0]).toMatchObject({ from: "2026-12-01", to: "2026-12-31", state: "open", totalWon: 473_000 });
+    expect(r.drafts[0].docs).toHaveLength(2);
+    await expect(issueDraft(db, acct(), a.customerId, "2026-12-01", "2026-12-31", "", dec10)).resolves.toBeTruthy(); // 기간 중 발행도 막지는 않음(화면에는 대기만 단추)
+    expect((await billDrafts(db, a.customerId, dec10)).drafts).toHaveLength(0);
+  });
+
+  it("빼기·되돌리기, 발행 대기 할 일, 대표 알림, 자동 발행", async () => {
+    const a = await readyBiz(198_000);
+    const b = await readyBiz(275_000, a.customerId);
+    await deliver(db, advisor(), a.roId, handover(), new Date("2026-12-02T02:00:00Z"));
+    await deliver(db, advisor(), b.roId, handover(), new Date("2026-12-03T02:00:00Z"));
+    const jan2 = new Date("2027-01-02T01:00:00Z");
+    const [d] = (await billDrafts(db, a.customerId, jan2)).drafts;
+    expect(d.state).toBe("ready");
+    const bSt = d.lines.find((l) => l.totalWon === 275_000)!.statementId;
+    await expect(deferBillLine(db, tech(), a.customerId, bSt, "다툼", jan2)).rejects.toThrow(/회계 담당/);
+    await expect(deferBillLine(db, acct(), a.customerId, bSt, " ", jan2)).rejects.toThrow(/까닭/);
+    await deferBillLine(db, acct(), a.customerId, bSt, "금액 다툼", jan2);
+    let ds = (await billDrafts(db, a.customerId, jan2)).drafts;
+    expect(ds.map((x) => [x.from, x.state, x.lines.length])).toEqual([["2026-12-01", "ready", 1], ["2027-01-01", "open", 1]]);
+    await undeferBillLine(db, acct(), bSt);
+    ds = (await billDrafts(db, a.customerId, jan2)).drafts;
+    expect(ds).toHaveLength(1);
+    expect((await billTodos(db, acct(), "2027-01-02")).some((t) => t.key === `bill-make-${a.customerId}-2026-12-31`)).toBe(true);
+    // 3일 지나면 대표 알림
+    expect(await billDailyJob(db, new Date("2027-01-02T01:00:00Z"))).toMatch(/알림 0건/);
+    expect(await billDailyJob(db, new Date("2027-01-04T01:00:00Z"))).toMatch(/알림 1건/);
+    expect((await db.select().from(notification)).some((n) => n.title.includes("발행 대기"))).toBe(true);
+    // 자동 발행 켜면 매일 작업이 발행
+    await saveLedgerBasis(db, acct(), { autoIssue: true });
+    expect(await billDailyJob(db, new Date("2027-01-05T01:00:00Z"))).toMatch(/자동 발행 1건/);
+    const [bill] = await db.select().from(arBill);
+    expect(bill).toMatchObject({ periodFrom: "2026-12-01", periodTo: "2026-12-31", ym: "2026-12", totalWon: 473_000, dueOn: "2027-01-11" });
+  });
+});
+
+describe("매출처 원장 조회", () => {
+  it("이월·매출(거래명세서)·청구·입금·잔액, 차량별·청구서별, 찾기", async () => {
+    const a = await readyBiz(198_000);
+    const b = await readyBiz(275_000, a.customerId);
+    await deliver(db, advisor(), a.roId, handover(), new Date("2026-11-20T02:00:00Z"));
+    await deliver(db, advisor(), b.roId, handover(), new Date("2026-12-03T02:00:00Z"));
+    const dec2 = new Date("2026-12-02T01:00:00Z");
+    const bill = await issueDraft(db, acct(), a.customerId, "2026-11-01", "2026-11-30", "", dec2);
+    await recordBillPayment(db, acct(), bill.id, { amountWon: 100_000, receivedOn: "2026-12-05", method: "transfer", payerName: "", note: "" }, new Date("2026-12-05T03:00:00Z"));
+    const now = new Date("2026-12-10T01:00:00Z");
+    const q = normLedgerQuery({ c: a.customerId, from: "2026-12-01", to: "2026-12-31" }, "2026-12-10");
+    const r = await arLedger(db, q, now);
+    const blk = r.blocks[0];
+    expect(blk.carry).toBe(198_000);
+    expect(blk.entries.map((e) => [e.kind, e.sale, e.pay, e.balance])).toEqual([
+      ["carry", 0, 0, 198_000],
+      ["bill", 0, 0, 198_000],
+      ["sale", 275_000, 0, 473_000],
+      ["pay", 0, 100_000, 373_000],
+    ]);
+    expect(blk.entries[2].no).toMatch(/^TS-2612-/);
+    const cars = await arLedger(db, { ...q, from: "2026-11-01", view: "cars", state: "unbilled" }, now);
+    expect(cars.cars.map((l) => l.totalWon)).toEqual([275_000]);
+    const late = await arLedger(db, { ...q, from: "2026-11-01", view: "cars", q: "IV-" + a.roId.slice(0, 3) }, now);
+    expect(late.cars).toHaveLength(1);
+    const bills = await arLedger(db, { ...q, view: "bills", state: "open" }, now);
+    expect(bills.bills[0]).toMatchObject({ docNo: bill.docNo, remain: 98_000, periodFrom: "2026-11-01" });
+    // 업체 전체: 거래 있는 업체만
+    const all = await arLedger(db, normLedgerQuery({ from: "2026-12-01", to: "2026-12-31" }, "2026-12-10"), now);
+    expect(all.blocks.map((x) => x.customerId)).toEqual([a.customerId]);
   });
 });

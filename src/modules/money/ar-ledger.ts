@@ -1,0 +1,134 @@
+// 매출처 거래처 원장 조회(대표 2026-12-04 "거래처 원장은 검색조건 조회를 통해 목록을 형성하고 출력").
+// 조건: 거래처(한 곳·전체)·기간·보기(원장/차량별/청구서별)·상태·차량번호·전표 번호. 원장 보기는 이월 → 매출(거래명세서)·청구·입금 → 잔액.
+// 매입처 원장도 같은 모양으로 맞춘다(대표 결정: 매출처·매입처는 화면을 따로, 조회·인쇄 틀은 같게).
+import { and, asc, eq, inArray } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { arBill, customer, payment } from "@/db/schema";
+import { seoulDate } from "@/modules/platform/time";
+import { creditLines, type CreditLine } from "./credit";
+import { syncTradeDocs } from "./trade-doc";
+import { tradeDoc } from "@/db/schema";
+
+export const LEDGER_VIEWS = { ledger: "원장", cars: "차량별", bills: "청구서별" } as const;
+export type LedgerView = keyof typeof LEDGER_VIEWS;
+export const LEDGER_STATES = { all: "전체", unbilled: "청구 전", open: "받을 돈 남음", late: "받을 날 지남", paid: "다 받음" } as const;
+export type LedgerState = keyof typeof LEDGER_STATES;
+
+export type LedgerQuery = { customerId: string | null; from: string; to: string; view: LedgerView; state: LedgerState; q: string };
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+/** 화면 주소의 조건을 바로잡는다(기본: 이번 달, 원장, 전체) */
+export function normLedgerQuery(p: Record<string, string | undefined>, today: string): LedgerQuery {
+  const from = ISO.test(p.from ?? "") ? p.from! : `${today.slice(0, 7)}-01`;
+  const to = ISO.test(p.to ?? "") ? p.to! : today;
+  return {
+    customerId: p.c && /^[0-9a-f-]{36}$/.test(p.c) ? p.c : null,
+    from: from <= to ? from : to,
+    to: from <= to ? to : from,
+    view: (p.view ?? "") in LEDGER_VIEWS ? (p.view as LedgerView) : "ledger",
+    state: (p.state ?? "") in LEDGER_STATES ? (p.state as LedgerState) : "all",
+    q: (p.q ?? "").trim().slice(0, 30),
+  };
+}
+
+export type LedgerEntry = { on: string; kind: "carry" | "sale" | "bill" | "pay"; no: string | null; href: string | null; memo: string; sale: number; pay: number; balance: number };
+export type LedgerBlock = { customerId: string; name: string; bizNo: string | null; carry: number; entries: LedgerEntry[]; sale: number; pay: number; balance: number };
+
+const noSpace = (s: string) => s.replace(/\s/g, "").toLowerCase();
+function matchLine(l: CreditLine, q: string, tradeNo: string | null) {
+  if (!q) return true;
+  const k = noSpace(q);
+  return [l.plateNo, l.roNo, l.statementNo, l.billNo ?? "", tradeNo ?? ""].some((x) => noSpace(x).includes(k));
+}
+function stateOk(l: CreditLine, s: LedgerState, today: string) {
+  if (s === "unbilled") return !l.billId && l.remain > 0;
+  if (s === "open") return l.remain > 0;
+  if (s === "late") return l.remain > 0 && l.dueOn < today;
+  if (s === "paid") return l.remain <= 0;
+  return true;
+}
+
+/** 조회: 업체마다 원장 덩어리(원장 보기)와 차량별·청구서별 줄 */
+export async function arLedger(db: Db, q: LedgerQuery, now = new Date()) {
+  const today = seoulDate(now);
+  await syncTradeDocs(db, q.customerId ?? undefined);
+  const cs = await db.select({ id: customer.id, name: customer.name, bizNo: customer.bizNo }).from(customer).where(q.customerId ? eq(customer.id, q.customerId) : eq(customer.kind, "business")).orderBy(asc(customer.name));
+  const all = await creditLines(db, q.customerId ?? undefined);
+  const docs = all.length ? await db.select().from(tradeDoc).where(inArray(tradeDoc.id, [...new Set(all.map((l) => l.tradeDocId).filter((x): x is string => !!x))].concat(["00000000-0000-0000-0000-000000000000"]))) : [];
+  const docNo = (id: string | null) => docs.find((d) => d.id === id)?.docNo ?? null;
+  const pays = all.length
+    ? await db
+        .select({ ro: payment.repairOrderId, amt: payment.amountWon, on: payment.receivedOn, docNo: payment.docNo, billId: payment.billId, method: payment.method })
+        .from(payment)
+        .where(and(inArray(payment.repairOrderId, [...new Set(all.map((l) => l.roId))]), eq(payment.payer, "customer")))
+        .orderBy(asc(payment.receivedOn), asc(payment.docNo))
+    : [];
+  const bills = await db.select().from(arBill).where(q.customerId ? eq(arBill.customerId, q.customerId) : undefined).orderBy(asc(arBill.issuedOn), asc(arBill.docNo));
+  const billNo = new Map(bills.map((b) => [b.id, b.docNo]));
+
+  const blocks: LedgerBlock[] = [];
+  for (const c of cs) {
+    const lines = all.filter((l) => l.customerId === c.id);
+    const roIds = new Set(lines.map((l) => l.roId));
+    const myPays = pays.filter((p) => roIds.has(p.ro));
+    const carry = lines.filter((l) => l.deliveredOn < q.from).reduce((s, l) => s + l.totalWon, 0) - myPays.filter((p) => p.on < q.from).reduce((s, p) => s + p.amt, 0);
+    const ev: Omit<LedgerEntry, "balance">[] = [];
+    // 매출: 거래명세서 한 장씩
+    const inRange = lines.filter((l) => l.deliveredOn >= q.from && l.deliveredOn <= q.to);
+    const byDoc = new Map<string, CreditLine[]>();
+    for (const l of inRange) byDoc.set(l.tradeDocId ?? `st:${l.statementId}`, [...(byDoc.get(l.tradeDocId ?? `st:${l.statementId}`) ?? []), l]);
+    for (const [k, ls] of byDoc) {
+      const no = k.startsWith("st:") ? ls[0].statementNo : docNo(k);
+      ev.push({ on: ls[0].deliveredOn, kind: "sale", no, href: k.startsWith("st:") ? `/money/ro/${ls[0].roId}` : `/money/accounts/trade-docs/${k}`, memo: `${ls.length}대 · ${ls[0].plateNo}${ls.length > 1 ? " 외" : ""}`, sale: ls.reduce((s, l) => s + l.totalWon, 0), pay: 0 });
+    }
+    // 청구(금액은 잔액에 넣지 않음, 알림 줄)
+    for (const b of bills.filter((x) => x.customerId === c.id && x.issuedOn >= q.from && x.issuedOn <= q.to && !x.cancelledAt))
+      ev.push({ on: b.issuedOn, kind: "bill", no: b.docNo, href: `/money/accounts/bills/${b.id}`, memo: `청구 ${b.totalWon.toLocaleString("ko-KR")}원 · 받을 날 ${b.dueOn}`, sale: 0, pay: 0 });
+    // 입금: 같은 날·같은 청구서 입금은 한 줄로
+    const pg = new Map<string, typeof myPays>();
+    for (const p of myPays.filter((x) => x.on >= q.from && x.on <= q.to)) pg.set(`${p.on}|${p.billId ?? p.docNo}`, [...(pg.get(`${p.on}|${p.billId ?? p.docNo}`) ?? []), p]);
+    for (const [, ps] of pg) {
+      const bn = ps[0].billId ? billNo.get(ps[0].billId) : null;
+      ev.push({ on: ps[0].on, kind: "pay", no: ps[0].docNo, href: ps[0].billId ? `/money/accounts/bills/${ps[0].billId}` : null, memo: bn ? `${bn} 입금${ps.length > 1 ? `(전표 ${ps.length}장)` : ""}` : "입금", sale: 0, pay: ps.reduce((s, p) => s + p.amt, 0) });
+    }
+    const order = { carry: 0, sale: 1, bill: 2, pay: 3 } as const;
+    ev.sort((a, b) => a.on.localeCompare(b.on) || order[a.kind] - order[b.kind]);
+    let bal = carry;
+    const entries: LedgerEntry[] = [{ on: q.from, kind: "carry", no: null, href: null, memo: "전기 이월", sale: 0, pay: 0, balance: carry }];
+    for (const e of ev) {
+      bal += e.sale - e.pay;
+      entries.push({ ...e, balance: bal });
+    }
+    const sale = ev.reduce((s, e) => s + e.sale, 0);
+    const pay = ev.reduce((s, e) => s + e.pay, 0);
+    if (!q.customerId && !carry && !ev.length) continue;
+    blocks.push({ customerId: c.id, name: c.name, bizNo: c.bizNo, carry, entries: q.q ? entries.filter((e) => e.kind === "carry" || noSpace(`${e.no ?? ""}${e.memo}`).includes(noSpace(q.q))) : entries, sale, pay, balance: bal });
+  }
+
+  const cars = all
+    .filter((l) => l.deliveredOn >= q.from && l.deliveredOn <= q.to && stateOk(l, q.state, today) && matchLine(l, q.q, docNo(l.tradeDocId)))
+    .map((l) => ({ ...l, tradeDocNo: docNo(l.tradeDocId), customerName: cs.find((c) => c.id === l.customerId)?.name ?? "" }))
+    .sort((a, b) => a.deliveredOn.localeCompare(b.deliveredOn));
+
+  const billRows = bills
+    .filter((b) => b.issuedOn >= q.from && b.issuedOn <= q.to)
+    .map((b) => {
+      const ls = all.filter((l) => l.billId === b.id);
+      const paid = ls.reduce((s, l) => s + l.paid, 0);
+      return { ...b, customerName: cs.find((c) => c.id === b.customerId)?.name ?? "", count: ls.length, paid: b.cancelledAt ? 0 : paid, remain: b.cancelledAt ? 0 : b.totalWon - paid };
+    })
+    .filter((b) => {
+      if (q.q && !noSpace(b.docNo).includes(noSpace(q.q))) return false;
+      if (q.state === "all") return true;
+      if (b.cancelledAt) return false;
+      if (q.state === "unbilled") return false;
+      if (q.state === "open") return b.remain > 0;
+      if (q.state === "late") return b.remain > 0 && b.dueOn < today;
+      return b.remain <= 0;
+    });
+
+  return { today, customers: cs, blocks, cars, bills: billRows, total: { carry: blocks.reduce((s, b) => s + b.carry, 0), sale: blocks.reduce((s, b) => s + b.sale, 0), pay: blocks.reduce((s, b) => s + b.pay, 0), balance: blocks.reduce((s, b) => s + b.balance, 0) } };
+}
+export type ArLedger = Awaited<ReturnType<typeof arLedger>>;
+
+export const KIND_LABEL: Record<LedgerEntry["kind"], string> = { carry: "이월", sale: "매출", bill: "청구", pay: "입금" };

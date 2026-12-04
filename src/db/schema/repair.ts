@@ -359,6 +359,9 @@ export const repairStatement = pgTable(
     tradeWork: text("trade_work"),
     /** 일자별 거래명세서(trade_doc, TS). 외상 출고하면 그 업체·출고일 거래명세서에 저절로 들어간다(대표 2026-12-04) */
     tradeDocId: uuid("trade_doc_id"),
+    /** 청구서에서 '빼기'(다음 기간으로 넘김): 이 날짜가 든 청구 기간에 모인다. 비우면 출고일 */
+    billDeferOn: text("bill_defer_on"),
+    billDeferNote: text("bill_defer_note"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("repair_statement_no_uq").on(t.docNo), index("repair_statement_ro_idx").on(t.repairOrderId)],

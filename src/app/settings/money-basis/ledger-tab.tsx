@@ -61,7 +61,7 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
                 <tbody className="divide-y divide-[var(--line)]">
                   {cs.map((c) => (
                     <tr key={c.id}>
-                      <td className="py-1.5 pr-2">{c.name}</td>
+                      <td className="whitespace-nowrap py-1.5 pr-2">{c.name}</td>
                       <td className="whitespace-nowrap pr-2 text-xs">{payText(c.payTerm, c.payDay)}</td>
                       <td className="py-1">
                         {canEdit ? (

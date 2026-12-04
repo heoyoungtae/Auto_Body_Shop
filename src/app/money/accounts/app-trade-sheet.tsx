@@ -47,7 +47,7 @@ export function AppTradeSheet({ view, shop, buyer, docNo, date }: { view: TradeV
         const last = p === pages.length - 1;
         return (
           <div key={p} className={`overflow-x-auto print:overflow-visible ${p ? "print-page mt-8 print:mt-0" : ""}`}>
-            <article className="mx-auto min-w-[180mm] max-w-[186mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
+            <article data-keep-table className="mx-auto min-w-[180mm] max-w-[186mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
               <div className="flex items-end justify-between">
                 <span className="tabular-nums">No. {docNo}</span>
                 <h1 className="my-2 text-center text-2xl font-bold tracking-[0.6em]">거래명세서</h1>

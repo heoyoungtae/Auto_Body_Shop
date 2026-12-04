@@ -57,6 +57,7 @@ import { staffFileTodos } from "@/modules/staff/files";
 import { assetTodos } from "@/modules/asset/service";
 import { receiptTodos } from "@/modules/money/receipts";
 import { creditTodos } from "@/modules/money/credit";
+import { billTodos } from "@/modules/money/bill-draft";
 import { portalTodos } from "@/modules/partner/service";
 import { bankTodos } from "@/modules/bank/service";
 import { expenseTodos } from "@/modules/money/expense";
@@ -697,6 +698,7 @@ export async function myTodos(
     ...(await assetTodos(db, user, today)),
     ...(await receiptTodos(db, user, today)),
     ...(await creditTodos(db, user, today)),
+    ...(await billTodos(db, user, today)),
     // 테크베이를 꺼 두면 이미 받은 주문의 '진행 상태 등록'도 멈춘다(수리 건 화면으로 가는 링크라 주소로는 못 거른다)
     ...((await featuresOff(db)).includes("techbay") ? [] : await portalTodos(db, user)),
     ...(await expenseTodos(db, user, today)),

@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { linkCreated } from "@/modules/bank/service";
+import { deferBillLine, issueDraft, undeferBillLine } from "@/modules/money/bill-draft";
 import { cancelBill, createBill, recordBillPayment, setBillInvoice } from "@/modules/money/credit";
 import { saveTradeHead, saveTradeWork } from "@/modules/money/trade-statement";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
@@ -95,4 +96,41 @@ export async function tradeWorkAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, n ? `작업내용 ${n}대를 고쳐 두었습니다` : "바뀐 작업내용이 없습니다"));
+}
+
+/** 기간별 청구서 발행(번호·받을 날 확정) */
+export async function issueDraftAction(form: FormData) {
+  const user = await requireUser();
+  const customerId = str(form, "customerId");
+  let id: string;
+  let msg: string;
+  try {
+    const r = await issueDraft(await getDb(), user, customerId, str(form, "from"), str(form, "to"), str(form, "note"));
+    id = r.id;
+    msg = `청구서 ${r.docNo}(${won(r.total)})를 발행했습니다. 받을 날 ${r.dueOn}`;
+  } catch (e) {
+    redirect(errorUrl(`/money/accounts/${customerId}`, userMessage(e)));
+  }
+  redirect(noticeUrl(`/money/accounts/bills/${id}`, msg));
+}
+
+/** 청구서에서 빼기(다음 기간으로) · 되돌리기 */
+export async function deferLineAction(form: FormData) {
+  const user = await requireUser();
+  const customerId = str(form, "customerId");
+  const back = `/money/accounts/${customerId}`;
+  let msg: string;
+  try {
+    const db = await getDb();
+    if (str(form, "intent") === "undo") {
+      await undeferBillLine(db, user, str(form, "st"));
+      msg = "넘긴 차를 출고일 청구 기간으로 되돌렸습니다";
+    } else {
+      const r = await deferBillLine(db, user, customerId, str(form, "st"), str(form, "reason"));
+      msg = `${r.plateNo}을(를) 다음 청구 기간(${r.on}부터)으로 넘겼습니다`;
+    }
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
 }
