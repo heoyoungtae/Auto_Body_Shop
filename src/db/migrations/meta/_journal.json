@@ -687,6 +687,13 @@
       "when": 1796389621816,
       "tag": "0097_customer_pay_by",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796393221816,
+      "tag": "0098_vehicle_paint_info",
+      "breakpoints": true
     }
   ]
 }

@@ -2,11 +2,26 @@
 // 설정 › 테크베이 › 기본 규칙 고치기·되돌리기(대표 결정 2026-12-03)
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { resetRules, restoreRules, saveRuleRow } from "@/modules/partner/techbay-check";
+import {
+  resetRules,
+  restoreRules,
+  saveRuleRow,
+} from "@/modules/partner/techbay-check";
 import { changePolicy, loadPolicy } from "@/modules/platform/policy";
-import { rscSettings, rscSheetSettings, rscTest } from "@/modules/partner/rsc-service";
+import {
+  rscFillSettings,
+  rscSettings,
+  rscSheetSettings,
+  rscTest,
+} from "@/modules/partner/rsc-service";
 import { seoulDate } from "@/modules/platform/time";
-import { errorUrl, noticeUrl, requireOwner, requireUser, userMessage } from "../../_lib/session";
+import {
+  errorUrl,
+  noticeUrl,
+  requireOwner,
+  requireUser,
+  userMessage,
+} from "../../_lib/session";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const BASE = "/settings/techbay?tab=words";
@@ -21,7 +36,12 @@ export async function ruleRowAction(form: FormData) {
   const add = str(form, "add");
   const intent = str(form, "intent");
   if (intent === "try") {
-    const q = new URLSearchParams({ tab: "words", edit: key, draft: JSON.stringify({ remove, add }), try: str(form, "try") });
+    const q = new URLSearchParams({
+      tab: "words",
+      edit: key,
+      draft: JSON.stringify({ remove, add }),
+      try: str(form, "try"),
+    });
     redirect(`/settings/techbay?${q}#rule-${key}`);
   }
   let msg = "";
@@ -32,10 +52,16 @@ export async function ruleRowAction(form: FormData) {
       msg = "그 줄을 원래대로 되돌렸습니다";
     } else {
       await saveRuleRow(db, user, key, { remove, add });
-      msg = "기본 규칙을 바꿨습니다. 앞으로 확인하는 테크베이 주문부터 이 규칙으로 읽습니다(이미 확인한 주문은 그대로)";
+      msg =
+        "기본 규칙을 바꿨습니다. 앞으로 확인하는 테크베이 주문부터 이 규칙으로 읽습니다(이미 확인한 주문은 그대로)";
     }
   } catch (e) {
-    redirect(errorUrl(`${BASE}&edit=${encodeURIComponent(key)}#rule-${key}`, userMessage(e)));
+    redirect(
+      errorUrl(
+        `${BASE}&edit=${encodeURIComponent(key)}#rule-${key}`,
+        userMessage(e),
+      ),
+    );
   }
   redirect(noticeUrl(`${BASE}#rule-${key}`, msg));
 }
@@ -53,7 +79,9 @@ export async function rulesResetAction(form: FormData) {
       msg = "그때 상태로 되돌렸습니다";
     } else {
       await resetRules(db, user, group ? { group } : {});
-      msg = group ? `'${group}' 묶음을 원래대로 되돌렸습니다` : "모든 기본 규칙을 원래대로 되돌렸습니다";
+      msg = group
+        ? `'${group}' 묶음을 원래대로 되돌렸습니다`
+        : "모든 기본 규칙을 원래대로 되돌렸습니다";
     }
   } catch (e) {
     redirect(errorUrl(BASE, userMessage(e)));
@@ -77,10 +105,23 @@ export async function techbayColorAction(form: FormData) {
   try {
     const db = await getDb();
     const today = seoulDate();
-    if ((await loadPolicy(db, today))["intake.techbay_color"] === (on ? 1 : 0)) msg = "이미 그 값입니다";
+    if ((await loadPolicy(db, today))["intake.techbay_color"] === (on ? 1 : 0))
+      msg = "이미 그 값입니다";
     else {
-      await changePolicy(db, user.id, { key: "intake.techbay_color", value: on ? 1 : 0, effectiveFrom: today, reason: `설정 › 테크베이에서 ${on ? "켬" : "끔"}: 외장 색을 차량 색상 코드에 넣기` }, today);
-      msg = on ? "켰습니다. 앞으로 불러오는 주문의 외장 색상 코드를 차량 정보에 넣습니다" : "껐습니다. 외장 색은 상담 '기타 요구' 글에만 남습니다";
+      await changePolicy(
+        db,
+        user.id,
+        {
+          key: "intake.techbay_color",
+          value: on ? 1 : 0,
+          effectiveFrom: today,
+          reason: `설정 › 테크베이에서 ${on ? "켬" : "끔"}: 외장 색을 차량 색상 코드에 넣기`,
+        },
+        today,
+      );
+      msg = on
+        ? "켰습니다. 앞으로 불러오는 주문의 외장 색상 코드를 차량 정보에 넣습니다"
+        : "껐습니다. 외장 색은 상담 '기타 요구' 글에만 남습니다";
     }
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
@@ -98,13 +139,43 @@ export async function rscAction(form: FormData) {
     const db = await getDb();
     if (intent === "test") msg = await rscTest(db, user);
     else if (intent === "clear") {
-      await rscSettings(db, user, { url: "", vendorId: "", username: "", password: "", clear: true });
+      await rscSettings(db, user, {
+        url: "",
+        vendorId: "",
+        username: "",
+        password: "",
+        clear: true,
+      });
       msg = "관제 로그인 정보를 지웠습니다. 현황표는 이 앱 공정으로만 뽑힙니다";
+    } else if (intent === "fill") {
+      const items = form.getAll("items").map(String);
+      const pick = (k: string) => items.includes(k);
+      await rscFillSettings(db, user, {
+        on: str(form, "on") !== "0",
+        color: pick("color"),
+        paint: pick("paint"),
+        origin: pick("origin"),
+        year: pick("year"),
+        extras: pick("extras"),
+        due: pick("due"),
+        every: Number(str(form, "every")),
+        hours: Number(str(form, "hours")),
+      });
+      msg = "관제 차량 정보 채우기 설정을 저장했습니다";
     } else if (intent === "sheet") {
-      await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0" });
+      await rscSheetSettings(db, user, {
+        rsc: str(form, "rsc") !== "0",
+        rscOnly: str(form, "rscOnly") !== "0",
+        memo: str(form, "memo") !== "0",
+      });
       msg = "현황표 기준을 저장했습니다";
     } else {
-      await rscSettings(db, user, { url: str(form, "url"), vendorId: str(form, "vendorId"), username: str(form, "username"), password: String(form.get("password") ?? "") });
+      await rscSettings(db, user, {
+        url: str(form, "url"),
+        vendorId: str(form, "vendorId"),
+        username: str(form, "username"),
+        password: String(form.get("password") ?? ""),
+      });
       msg = "저장했습니다. '연결 시험'으로 확인해 보세요";
     }
   } catch (e) {

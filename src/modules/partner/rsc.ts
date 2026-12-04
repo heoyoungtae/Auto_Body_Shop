@@ -36,7 +36,53 @@ export type RscCar = {
   intakeAt: string | null;
   urgent: boolean;
   parts: RscPart[];
+  /** 차량 정보(색상·코트·광·색 종류·국산/수입·연식) */
+  info: RscInfo;
+  /** 관제 오더의 추가 요청 항목(누락 등 태그가 붙은 것) */
+  extras: { content: string; reason: string }[];
+  /** 관제 오더 관리자 메모(반납일 등) */
+  memo: string;
 };
+export type RscInfo = {
+  colorName: string | null;
+  colorCode: string | null;
+  coat: number | null;
+  gloss: "glossy" | "matte" | null;
+  colorKind: "solid" | "metal" | null;
+  origin: "dom" | "imp" | null;
+  year: number | null;
+};
+
+/** 관제 차량 정보 → 우리 앱 차량 칸 값(모르는 값은 null) */
+export function rscInfoOf(x: Record<string, unknown>): RscInfo {
+  const coat = Number(String(x.coat_type ?? "").replace(/\D/g, ""));
+  const gl = String(x.gloss_type ?? "").toLowerCase();
+  const ct = String(x.color_type ?? "").toLowerCase();
+  const ca = String(x.car_type ?? "");
+  const y = Number(x.year);
+  return {
+    colorName: String(x.color ?? "").trim() || null,
+    colorCode:
+      String(x.color_code ?? "")
+        .trim()
+        .toUpperCase() || null,
+    coat: coat >= 1 && coat <= 3 ? coat : null,
+    gloss:
+      gl === "glossy"
+        ? "glossy"
+        : gl === "matte" || gl === "matt"
+          ? "matte"
+          : null,
+    colorKind:
+      ct === "solid"
+        ? "solid"
+        : ct.includes("metal") || ct.includes("pearl")
+          ? "metal"
+          : null,
+    origin: ca === "국산" ? "dom" : ca === "수입" ? "imp" : null,
+    year: y >= 1980 && y <= 2100 ? y : null,
+  };
+}
 
 type Obj = Record<string, unknown>;
 const o = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
@@ -76,6 +122,24 @@ export function rscCarOf(v: unknown, group = ""): RscCar {
     intakeAt: s(x.intake_at ?? x.created_at) || null,
     urgent: !!x.is_urgent,
     parts,
+    info: rscInfoOf(x),
+    extras: (Array.isArray(x.order_links) ? x.order_links : []).flatMap((l) =>
+      (Array.isArray(o(l).order_items) ? (o(l).order_items as unknown[]) : [])
+        .map(o)
+        .filter((it) => Array.isArray(it.tags) && it.tags.length > 0)
+        .map((it) => ({
+          content: s(it.content).trim(),
+          reason: (it.tags as unknown[])
+            .map((g) => s(o(g).reason))
+            .filter(Boolean)
+            .join(" / "),
+        }))
+        .filter((it) => it.content),
+    ),
+    memo: (Array.isArray(x.order_links) ? x.order_links : [])
+      .map((l) => s(o(l).manager_memo))
+      .filter(Boolean)
+      .join("\n"),
   };
 }
 
@@ -233,5 +297,23 @@ export function createRsc(deps: RscDeps) {
     return cars;
   }
 
-  return { login, shopCars };
+  /** 이 번호판들 중 관제에서 공정 진행 중인 차만 상세까지(입고완료 뒤 차량 정보 채우기) */
+  async function findCars(plates: string[]): Promise<RscCar[]> {
+    const want = new Set(plates.map((p) => p.replace(/\s/g, "")));
+    const out: RscCar[] = [];
+    for (const v of await list("in_progress")) {
+      if (!want.has(s(v.car_number).replace(/\s/g, ""))) continue;
+      out.push(
+        rscCarOf(
+          await get(
+            `/api/vehicles/${Number(v.id)}?${q({ include_inactive: "true" })}`,
+          ),
+          "in_progress",
+        ),
+      );
+    }
+    return out;
+  }
+
+  return { login, shopCars, findCars };
 }
