@@ -8,7 +8,7 @@
   칸 상자(box)는 그대로 둔다: 예전에 찍은 도어·쿼터 칸(0~8)이 같은 자리를 가리켜 기록이 바뀌지 않는다.
 """
 import json, os, re, sys
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
 BP = os.path.dirname(os.path.abspath(__file__))
@@ -96,22 +96,35 @@ for body, zones in Z.items():
         shapes.append(sh)
         pils.append(g)
     allp = unary_union(pils)
-    cut = {}
+    # 뒤펜더(쿼터) 칸 상자는 벨트 라인(유리 아래)부터(대표 2026-12-04 "이 부위의 위치가 맞는가?"):
+    # 예전 상자는 지붕까지 잡아 '앞 위' 칸이 C필러·뒷유리 옆에 놓였다. 판금 면 위에 3×3 칸이 오게 한다.
+    # 세단은 C필러 뒤 벨트 위가 뒷유리라 그 부분을 쿼터 모양에서도 뺀다(해치백·SUV·승합은 뒤측면 유리 둘레라 그대로).
+    rear = [Polygon(zones['c']).buffer(0)] if 'c' in zones else []
+    belt = round(max(g.bounds[3] for g in rear), 1) if rear and body in ('sedan', 'hatch', 'suv', 'van') else None
+    glass = box(Polygon(zones['c']).bounds[0], -10, 480, belt) if belt and body == 'sedan' else None
+    cut, boxes = {}, {}
     for s in side['shapes']:
         if s.get('clip') is False or ' a' in s['d']:
             continue
         g = poly_of(s['d'])
+        if s['part'] == 's_quarter' and belt:
+            x0, y0, w, h = s['box']
+            boxes['s_quarter'] = [x0, belt, w, round(y0 + h - belt, 1)]
+            if glass is not None:
+                g = g.difference(glass)
+                cut[s['part']] = d_of(g.difference(allp))
+                continue
         if g.intersection(allp).area < 0.5:
             continue
         cut[s['part']] = d_of(g.difference(allp))
-    res[body] = {'shapes': shapes, 'cut': cut}
+    res[body] = {'shapes': shapes, 'cut': cut, 'box': boxes}
 
 head = '''// 자동 생성 파일(scripts/car-art/pillars.py) — 직접 고치지 말 것. 경계는 scripts/car-art/pillar-zones.json.
 // 옆모습 A·B·C·D 필러 구역(대표 2026-12-03). 세단·픽업은 A·B·C, 해치백(왜건)·SUV·승합은 D까지, 1톤 화물은 A·B.
-// cut: 필러와 겹치는 부위의 새 모양(d). 칸 상자(box)는 그대로라 예전 기록의 칸이 같은 자리를 가리킨다.
+// cut: 필러와 겹치는 부위의 새 모양(d). box: 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터, 대표 2026-12-04).
 import type { Shape } from "./body-map";
 
-export type PillarArt = { shapes: Shape[]; cut: Record<string, string> };
+export type PillarArt = { shapes: Shape[]; cut: Record<string, string>; /** 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터) */ box: Record<string, [number, number, number, number]> };
 
 '''
 open(TS, 'w', encoding='utf-8').write(head + 'export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "pickup", PillarArt> = ' + json.dumps(res, ensure_ascii=False, indent=1) + ';\n')
