@@ -1,29 +1,94 @@
 "use client";
-// 종이 양식(거래명세서·청구서 등) 미리 보기를 화면 폭에 맞춰 저절로 키우고 줄인다(대표 2026-12-05 "화면에 꽉 채우게 자동 조정").
+// 종이 양식(거래명세서·청구서 등) 미리 보기 크기 맞춤(대표 2026-12-05 "화면에 꽉 채우게 자동 조정", "화면 폭 맞춤과 1페이지 맞춤 버튼").
 // 종이 크기(mm)는 그대로 두고 CSS zoom 으로만 보이는 크기를 바꾼다. 인쇄할 때는 늘 원래 크기(globals.css [data-fit-paper]).
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+// - 폭 맞춤: 종이 폭을 화면 폭에 맞춘다(넘치면 줄이고 남으면 키움).
+// - 한 장 맞춤: 한 쪽이 화면 높이·폭 안에 다 들어가게.
+// 고른 것은 이 기기에 기억하고, 한 화면의 여러 쪽이 같이 바뀐다.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-export function FitPaper({ children, max = 2.5 }: { children: ReactNode; /** 가장 크게 키우는 배수 */ max?: number }) {
+type Mode = "width" | "page";
+const KEY = "fit-paper";
+const EVT = "fit-paper-mode";
+const readMode = (): Mode => {
+  try {
+    return localStorage.getItem(KEY) === "page" ? "page" : "width";
+  } catch {
+    return "width";
+  }
+};
+
+function useMode() {
+  const [mode, setMode] = useState<Mode>("width");
+  useEffect(() => {
+    setMode(readMode());
+    const on = () => setMode(readMode());
+    window.addEventListener(EVT, on);
+    return () => window.removeEventListener(EVT, on);
+  }, []);
+  return mode;
+}
+
+/** 종이 위 한 줄: 폭 맞춤 · 한 장 맞춤(첫 쪽 위에 한 번) */
+export function FitPaperBar() {
+  const mode = useMode();
+  const pick = (m: Mode) => {
+    try {
+      localStorage.setItem(KEY, m);
+    } catch {}
+    window.dispatchEvent(new Event(EVT));
+  };
+  const btn = (m: Mode, label: string) => (
+    <button
+      type="button"
+      onClick={() => pick(m)}
+      aria-pressed={mode === m}
+      className={`min-h-9 rounded-md border px-3 text-sm ${mode === m ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg)]"}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="mb-2 flex justify-end gap-1.5 print:hidden">
+      {btn("width", "화면 폭 맞춤")}
+      {btn("page", "한 장 맞춤")}
+    </div>
+  );
+}
+
+export function FitPaper({ children, max = 2.5 }: { children: ReactNode; /** 폭 맞춤 때 가장 크게 키우는 배수 */ max?: number }) {
   const box = useRef<HTMLDivElement>(null);
+  const mode = useMode();
   useLayoutEffect(() => {
     const el = box.current;
     const paper = el?.firstElementChild as HTMLElement | null;
     if (!el || !paper) return;
     const fit = () => {
       paper.style.zoom = "1";
-      const natural = paper.offsetWidth;
+      const w = paper.offsetWidth;
+      const h = paper.offsetHeight;
       const room = el.clientWidth;
-      if (!natural || !room) return;
-      const z = Math.min(max, Math.max(0.3, room / natural));
+      if (!w || !room) return;
+      let z = Math.min(max, room / w);
+      if (mode === "page") {
+        // 화면에서 종이 위쪽이 놓이는 곳부터 화면 아래까지(머리줄 아래로 스크롤해도 한 장이 다 보이게, 위 여백 80px)
+        const roomH = window.innerHeight - 80;
+        z = Math.min(room / w, roomH / h);
+      }
+      z = Math.max(0.3, z);
       paper.style.zoom = String(Math.round(z * 1000) / 1000);
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [max]);
+    window.addEventListener("resize", fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [max, mode]);
   return (
-    <div ref={box} data-fit-paper className="w-full">
+    // 폭은 바깥 칸이 정한다(inline-size contain): 키운 종이가 바깥 칸을 넓혀 다시 커지는 되먹임(화면 밖으로 넘침)을 막는다
+    <div ref={box} data-fit-paper className="w-full min-w-0 [contain:inline-size]">
       {children}
     </div>
   );

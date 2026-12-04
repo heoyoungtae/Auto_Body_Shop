@@ -2,7 +2,7 @@
 // A4 세로, 견적서·정비명세서 인쇄와 같은 모양(검은 선·회색 머리 칸). 공급자·공급받는자, 차마다 한 줄(차량번호·차종·작업 내용·공급가액·세액·합계).
 // 15줄이 넘으면 다음 장으로 잇고 마지막 장에 전체 합계.
 import { tradePages, type TradeView } from "@/modules/money/trade-statement";
-import { FitPaper } from "../../_fit-paper";
+import { FitPaper, FitPaperBar } from "../../_fit-paper";
 import { formatBizNo, shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
 import { PageFoot } from "./trade-sheet";
 
@@ -44,6 +44,7 @@ export function AppTradeSheet({ view, shop, buyer, docNo, date }: { view: TradeV
   return (
     <>
       <style>{"@media print { @page { size: A4 portrait; margin: 12mm; } }"}</style>
+      <FitPaperBar />
       {pages.map((rows, p) => {
         const start = p * APP_TRADE_ROWS;
         const last = p === pages.length - 1;

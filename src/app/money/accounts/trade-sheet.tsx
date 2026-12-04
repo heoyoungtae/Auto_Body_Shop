@@ -2,7 +2,7 @@
 // 10대씩 한 장(A4 가로), 넘으면 다음 장(print-page)으로 잇는다.
 // 칸: 순번·출고일자·차종·차량번호·공급가액·세액·합계·정비 및 수리 작업내용 + 항목별 금액(도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품(또는 기타)·합계)
 import { sumAmounts, TRADE_COLS, TRADE_ROWS, tradePages, type TradeAmounts, type TradeView } from "@/modules/money/trade-statement";
-import { FitPaper } from "../../_fit-paper";
+import { FitPaper, FitPaperBar } from "../../_fit-paper";
 
 const num = (n: number) => n.toLocaleString("ko-KR");
 /** 항목별 금액은 0이면 비워 둔다(쓴 칸만 보이게) */
@@ -84,6 +84,7 @@ export function TradeSheet({ view, docNo, title = "거래명세서", period, day
     <>
       {/* 칸이 많아 A4 가로로 뽑는다 */}
       <style>{"@media print { @page { size: A4 landscape; margin: 10mm; } }"}</style>
+      <FitPaperBar />
       {pages.map((items, p) => {
         const last = p === pages.length - 1;
         return (
