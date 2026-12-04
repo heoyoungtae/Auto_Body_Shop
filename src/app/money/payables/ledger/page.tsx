@@ -60,7 +60,6 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
       <div className="no-print print:hidden">
         <PageTitle
           help="ap.ledger"
-          sub="조건을 고르고 조회하면 목록이 만들어집니다. 인쇄·엑셀은 지금 보이는 목록 그대로 나옵니다."
           actions={
             <>
               <a href={`/api/ap-ledger?${qs(q)}`} className={buttonClass("secondary")}>

@@ -28,7 +28,6 @@ export default async function PayablesPage() {
     <>
       <PageTitle
         help="payables"
-        sub="입고 검수가 끝난 발주서·결과를 수용한 외주는 그날 외상매입금(또는 미지급금)이 됩니다. 선입금 업체는 발주를 승인한 날 '선입금(낼 돈)'이 생기고, 낸 돈은 물건이 들어올 때까지 선급금으로 남습니다. 기한이 되면 업체별로 지급 결의 한 장을 올려 냅니다. 계좌 확인 전인 업체에는 지급하지 않습니다."
         actions={
           <>
             <Link href="/money/payables/ledger" className={buttonClass()}>

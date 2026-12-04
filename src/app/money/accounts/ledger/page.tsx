@@ -61,7 +61,6 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
       <div className="no-print print:hidden">
         <PageTitle
           help="credit.ledger"
-          sub="조건을 고르고 조회하면 목록이 만들어집니다. 인쇄·엑셀은 지금 보이는 목록 그대로 나옵니다."
           actions={
             <>
               <a href={`/api/ar-ledger?${qs(q)}`} className={buttonClass("secondary")}>
