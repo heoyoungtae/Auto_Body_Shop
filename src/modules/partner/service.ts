@@ -348,14 +348,14 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
       const old = (r.payload as { live?: PortalLive } | null)?.live;
       let live: PortalLive | null = null;
       if (reqSet.has(r.extId)) live = { status: "requested", label: "상품화접수", at };
-      else if (old?.status === "completed" && old.report?.items?.every((x) => x.urls)) live = { ...old, at };
+      else if (old?.status === "completed" && old.report?.whole) live = { ...old, at };
       else if (detailReads < 40) {
         detailReads++;
         const d = await c.orderReport(r.extId).catch(() => null);
         if (d) {
           d.report.unknown.forEach((u) => unknown.add(u));
           d.report.mediaShapes?.forEach((m) => shapes.add(m));
-          live = { status: d.state.status, label: d.state.label, at, report: { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items } };
+          live = { status: d.state.status, label: d.state.label, at, report: { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items, memo: d.report.memo, images: d.report.images, whole: true } };
         } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
       } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
       if (!live) continue;
@@ -374,7 +374,9 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
   must(actor);
   const [po] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(and(eq(portalOrder.id, orderId), eq(portalOrder.platform, "techbay")));
   const live = liveOf({ payload: po?.payload });
-  const url = live?.report?.items?.[item]?.urls?.[photo];
+  // item -1 = 결과보고서 전체 사진(result.images)
+  const pick = (r: { items?: ResultItem[]; images?: string[] } | undefined) => (item < 0 ? r?.images?.[photo] : r?.items?.[item]?.urls?.[photo]);
+  const url = pick(live?.report);
   if (!po || !live || !url) throw new PortalError("없는 사진입니다");
   const c = await techbayClient(db, actor.id, f);
   const ok = (r: Response) => r.ok && /^(image|video)\//i.test(r.headers.get("content-type") ?? "");
@@ -383,9 +385,9 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
   if (!ok(res)) {
     const [row] = await db.select({ extId: portalOrder.extId }).from(portalOrder).where(eq(portalOrder.id, orderId));
     const d = row ? await c.orderReport(row.extId).catch(() => null) : null;
-    const fresh = d?.report.items[item]?.urls?.[photo];
+    const fresh = pick(d?.report);
     if (d && fresh) {
-      const report = { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items };
+      const report = { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items, memo: d.report.memo, images: d.report.images, whole: true };
       await db.update(portalOrder).set({ payload: { ...(po.payload ?? {}), live: { ...live, status: d.state.status, label: d.state.label, report } } }).where(eq(portalOrder.id, orderId));
       res = await c.media(fresh);
     }
@@ -396,7 +398,7 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
   if (bytes.length > 25 * 1024 * 1024) throw new PortalError("사진이 너무 큽니다");
   return { bytes, type };
 }
-export type PortalLive = { status: string; label: string; at: string; report?: { pending: number; fail: number; done: number; items?: ResultItem[] } };
+export type PortalLive = { status: string; label: string; at: string; report?: { pending: number; fail: number; done: number; items?: ResultItem[]; memo?: string; images?: string[]; whole?: boolean } };
 /** 주문에 남은 상품화 앱 상태(갱신으로 읽은 것) */
 export const liveOf = (o: { payload: unknown }): PortalLive | null => ((o.payload as { live?: PortalLive } | null)?.live ?? null);
 

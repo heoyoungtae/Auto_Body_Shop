@@ -8,9 +8,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ order: 
   const user = await currentUser();
   if (!user || user.mustChangePassword) return new Response("로그인이 필요합니다", { status: 401 });
   const { order, item, photo } = await params;
-  const i = Number(item);
+  const i = item === "all" ? -1 : Number(item);
   const p = Number(photo);
-  if (!/^[0-9a-f-]{36}$/i.test(order) || !Number.isInteger(i) || i < 0 || !Number.isInteger(p) || p < 0) return new Response("없는 사진입니다", { status: 404 });
+  if (!/^[0-9a-f-]{36}$/i.test(order) || !Number.isInteger(i) || i < -1 || !Number.isInteger(p) || p < 0) return new Response("없는 사진입니다", { status: 404 });
   try {
     const m = await techbayResultMedia(await getDb(), user, order, i, p);
     return new Response(m.bytes, { headers: { "content-type": m.type, "cache-control": "private, max-age=600", "x-content-type-options": "nosniff" } });
