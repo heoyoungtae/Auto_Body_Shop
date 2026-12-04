@@ -102,11 +102,16 @@ for body, zones in Z.items():
     rear = [Polygon(zones['c']).buffer(0)] if 'c' in zones else []
     belt = round(max(g.bounds[3] for g in rear), 1) if rear and body in ('sedan', 'hatch', 'suv', 'van') else None
     glass = box(Polygon(zones['c']).bounds[0], -10, 480, belt) if belt and body == 'sedan' else None
+    door_belt = round(Polygon(zones['a' if body == 'truck' else 'b']).bounds[3], 1)
     cut, boxes = {}, {}
     for s in side['shapes']:
         if s.get('clip') is False or ' a' in s['d']:
             continue
         g = poly_of(s['d'])
+        # 도어 칸 상자도 창문 아래(벨트 라인)부터(대표 2026-12-04 "제안대로"): B필러 아래 끝 높이(1톤 화물은 B필러가 뒤판이라 A필러 아래 끝)
+        if s['part'] in ('s_f_door', 's_r_door') and door_belt:
+            x0, y0, w, h = s['box']
+            boxes[s['part']] = [x0, door_belt, w, round(y0 + h - door_belt, 1)]
         if s['part'] == 's_quarter' and belt:
             x0, y0, w, h = s['box']
             boxes['s_quarter'] = [x0, belt, w, round(y0 + h - belt, 1)]
@@ -121,7 +126,7 @@ for body, zones in Z.items():
 
 head = '''// 자동 생성 파일(scripts/car-art/pillars.py) — 직접 고치지 말 것. 경계는 scripts/car-art/pillar-zones.json.
 // 옆모습 A·B·C·D 필러 구역(대표 2026-12-03). 세단·픽업은 A·B·C, 해치백(왜건)·SUV·승합은 D까지, 1톤 화물은 A·B.
-// cut: 필러와 겹치는 부위의 새 모양(d). box: 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터, 대표 2026-12-04).
+// cut: 필러와 겹치는 부위의 새 모양(d). box: 칸 상자를 바꾼 부위(도어·뒤펜더는 벨트 라인부터, 대표 2026-12-04).
 import type { Shape } from "./body-map";
 
 export type PillarArt = { shapes: Shape[]; cut: Record<string, string>; /** 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터) */ box: Record<string, [number, number, number, number]> };

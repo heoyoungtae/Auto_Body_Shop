@@ -1,6 +1,6 @@
 // 자동 생성 파일(scripts/car-art/pillars.py) — 직접 고치지 말 것. 경계는 scripts/car-art/pillar-zones.json.
 // 옆모습 A·B·C·D 필러 구역(대표 2026-12-03). 세단·픽업은 A·B·C, 해치백(왜건)·SUV·승합은 D까지, 1톤 화물은 A·B.
-// cut: 필러와 겹치는 부위의 새 모양(d). box: 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터, 대표 2026-12-04).
+// cut: 필러와 겹치는 부위의 새 모양(d). box: 칸 상자를 바꾼 부위(도어·뒤펜더는 벨트 라인부터, 대표 2026-12-04).
 import type { Shape } from "./body-map";
 
 export type PillarArt = { shapes: Shape[]; cut: Record<string, string>; /** 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터) */ box: Record<string, [number, number, number, number]> };
@@ -58,6 +58,18 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
    "s_quarter": "M332,170 L386,170 L386,122 L400,90 L470,90 L470,59 L355.6,59 L338,108 L332,154.5 Z"
   },
   "box": {
+   "s_f_door": [
+    147.0,
+    73.0,
+    102.6,
+    64.0
+   ],
+   "s_r_door": [
+    248.4,
+    73.0,
+    108.6,
+    64.0
+   ],
    "s_quarter": [
     336.3,
     59.0,
@@ -128,6 +140,18 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
    "s_quarter": "M339,170 L420,170 L418,110 L415,96 L444,96 L388,0 L358,0 L358,37.6 L364,50 L358.5,51.2 L370,80 L339,164.5 Z"
   },
   "box": {
+   "s_f_door": [
+    150.0,
+    61.0,
+    123.5,
+    71.0
+   ],
+   "s_r_door": [
+    267.8,
+    61.0,
+    102.2,
+    71.0
+   ],
    "s_quarter": [
     347.3,
     52.0,
@@ -198,6 +222,18 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
    "s_quarter": "M308,170 L392,170 L392,118 L400,98 L436,98 L432,62 L386,0 L322,0 L328.1,29.9 L330,30 L343,58 L334.2,59.5 L336,68 L328,100 L308,163.6 Z"
   },
   "box": {
+   "s_f_door": [
+    150.7,
+    65.0,
+    96.3,
+    63.0
+   ],
+   "s_r_door": [
+    242.0,
+    65.0,
+    94.0,
+    63.0
+   ],
    "s_quarter": [
     314.4,
     62.0,
@@ -269,6 +305,18 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
    "trunk": "M418,0 L418,39.1 L425,55 L418,72.5 L418,118 L470,118 L470,0 Z"
   },
   "box": {
+   "s_f_door": [
+    128.0,
+    66.0,
+    88.8,
+    59.0
+   ],
+   "s_r_door": [
+    214.8,
+    66.0,
+    97.2,
+    59.0
+   ],
    "s_quarter": [
     312.0,
     66.0,
@@ -312,7 +360,14 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
    "s_f_fender": "M0,0 L0,103 L74,103 L74,67 L70,67 L74,61.3 L74,0 Z",
    "s_f_door": "M74,0 L74,61.3 L108,13 L118,18 L84,67 L74,67 L74,112 L202,112 L202,0 Z"
   },
-  "box": {}
+  "box": {
+   "s_f_door": [
+    74.0,
+    67.0,
+    128.0,
+    45.0
+   ]
+  }
  },
  "pickup": {
   "shapes": [
@@ -365,6 +420,19 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
    "s_r_door": "M297,122 L302,60 L302,59.6 L291,58 L288,20 L303.4,19.1 L304,0 L229,0 L229,22 L231,22 L230,59 L229,59 L229,122 Z",
    "s_bed": "M299,122 L299,170 L430,170 L430,100 L470,100 L470,0 L304,0 L303.4,19.1 L306,19 L305,60 L302,59.6 L302,60 L297,122 Z"
   },
-  "box": {}
+  "box": {
+   "s_f_door": [
+    135.0,
+    59.0,
+    94.0,
+    63.0
+   ],
+   "s_r_door": [
+    229.0,
+    59.0,
+    74.4,
+    63.0
+   ]
+  }
  }
 };
