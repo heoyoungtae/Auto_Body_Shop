@@ -164,6 +164,13 @@
   }
 }
 
+/* 한 장 맞추기 잴 때(_fit-page.tsx) 인쇄 모양처럼: 서식 안쪽 여백·최대 폭을 없앤다 */
+.fit-measure > article {
+  padding: 0 !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+
 /* 오른쪽 도움말 창이 열리면 넓은 화면에서는 본문을 왼쪽으로 비켜서 가리지 않게 한다 */
 @media (min-width: 1100px) {
   html[data-help="open"] body {
