@@ -8,6 +8,7 @@ import {
   type BodyType,
   type CarLook,
   cellAt,
+  cellPoint,
   cellRect,
   MAP_H,
   MAP_W,
@@ -234,17 +235,19 @@ export function CarMap({
 
         {/* 기호(전체 그림 좌표로 그려 글자가 뒤집히지 않게) */}
         {(() => {
-          const seen = new Map<string, number>();
+          const placed: { x: number; y: number }[] = [];
           return pins.map((p) => {
             const v = VIEW_DEFS.find((d) => d.view === p.view);
             const s = v?.shapes.find((x) => x.part === p.part);
             if (!v || !s) return null;
-            const r = cellRect(s.box, p.cell);
-            // 필러처럼 가는 부위는 칸 대신 정해 둔 자리(도어 선 위, 대표 2026-12-03)에 올린다
-            const k = s.pin ? `${p.view}-${p.part}` : `${p.view}-${p.part}-${p.cell}`;
-            const n = seen.get(k) ?? 0;
-            seen.set(k, n + 1);
-            const at = s.pin ? toMap(v, s.pin[0], s.pin[1]) : toMap(v, r.x + r.w / 2, r.y + r.h / 2);
+            // 필러처럼 가는 부위는 칸 대신 정해 둔 자리(도어 선 위, 대표 2026-12-03)에, 바퀴 위 칸은 칸 안 판금 면(2026-12-04)에 올린다.
+            // 같은 자리(같은 칸이거나 옮긴 자리가 거의 같은 칸)에 기호가 여럿이면 옆으로 비켜 겹치지 않게
+            const [px, py] = cellPoint(s, p.cell);
+            const at0 = toMap(v, px, py);
+            let n = 0;
+            while (placed.some((q) => Math.hypot(q.x - (at0.x + n * 13), q.y - at0.y) < 14)) n++;
+            placed.push({ x: at0.x + n * 13, y: at0.y });
+            const at = at0;
             return (
               <g
                 key={p.key}

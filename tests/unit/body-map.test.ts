@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BODY_PARTS, BODY_TYPES, bodyGuess, bodyOf, carOf, partsOf, viewDefsOf, type BodyType, cellAt, cellLabel, cellsLabel, fromLegacy, isPart, parseCells, partName, shapeOf, SUB_PARTS, VIEW_DEFS, viewsOf } from "@/modules/repair/body-map";
+import { BODY_PARTS, BODY_TYPES, bodyGuess, bodyOf, carOf, cellPoint, partsOf, viewDefsOf, type BodyType, cellAt, cellLabel, cellsLabel, fromLegacy, isPart, parseCells, partName, shapeOf, SUB_PARTS, VIEW_DEFS, viewsOf } from "@/modules/repair/body-map";
 import { cleanMarks, damageSeverity } from "@/modules/repair/rules";
 import { partGroup } from "@/modules/repair/labor";
 
@@ -153,5 +153,24 @@ describe("번호 올릴 면(shownView)", () => {
     expect(shownView("r_f_door", "")).toBe("right");
     expect(shownView("hood", "front")).toBe("front");
     expect(shownView("l_a_pillar", "weird")).toBe("left");
+  });
+
+  it("번호 자리는 바퀴(휠·타이어) 위에 오지 않는다(대표 2026-12-04 뒤펜더, 모든 차형)", () => {
+    for (const b of Object.keys(BODY_TYPES) as BodyType[]) {
+      const v = viewDefsOf(b).find((d) => d.view === "left")!;
+      const wheels = v.shapes
+        .filter((s) => s.part.endsWith("wheel"))
+        .map((s) => {
+          const m = /M([\d.]+),([\d.]+) a([\d.]+)/.exec(s.d)!;
+          return { x: +m[1] + +m[3], y: +m[2], r: +m[3] };
+        });
+      for (const s of v.shapes) {
+        if (s.part.endsWith("wheel") || s.clip === false) continue;
+        for (let c = 0; c < 9; c++) {
+          const [x, y] = cellPoint(s, c);
+          for (const w of wheels) expect(Math.hypot(x - w.x, y - w.y), `${b} ${s.part} 칸${c}`).toBeGreaterThan(w.r);
+        }
+      }
+    }
   });
 });

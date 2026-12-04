@@ -6,9 +6,11 @@
 - 번호 기호 자리(pin)는 필러 아래 끝이 도어 선과 만나는 곳(A 앞도어 앞선·B 도어 사이·C 뒤도어 뒷선, D는 가운데).
 - 필러와 겹치는 다른 부위는 모양(d)에서 필러를 빼서 누르기·칠이 겹치지 않게 한다.
   칸 상자(box)는 그대로 둔다: 예전에 찍은 도어·쿼터 칸(0~8)이 같은 자리를 가리켜 기록이 바뀌지 않는다.
+- 바퀴(휠·타이어)와 겹치는 펜더·쿼터·실·적재함은 모양에서 바퀴를 뺀다(대표 2026-12-04 "바퀴, 휠에 색칠되고 번호도 그 위에 찍히면 안 된다").
+- anchor: 칸 가운데가 바퀴 위·부위 밖이면 그 칸의 번호 자리를 칸 안 판금 면으로 옮긴다(모든 면). 칸 번호(기록)는 그대로.
 """
 import json, os, re, sys
-from shapely.geometry import Polygon, box
+from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
 
 BP = os.path.dirname(os.path.abspath(__file__))
@@ -42,9 +44,24 @@ def fmt(v):
     return s[:-2] if s.endswith('.0') else s
 
 
-def d_of(g):
+def no_holes(g):
+    """구멍(바퀴가 부위 안에 통째로 든 경우)은 SVG 한 겹 경로로 못 그려서, 구멍 아래로 가는 틈(0.2)을 내어 한 조각으로 만든다.
+    틈은 바퀴 아래(실루엣 밖)라 화면에 선이 보이지 않는다"""
     out = []
     for p in getattr(g, 'geoms', [g]):
+        if p.is_empty:
+            continue
+        while p.geom_type == 'Polygon' and p.interiors:
+            h = Polygon(p.interiors[0])
+            x = h.centroid.x
+            p = p.difference(box(x - 0.1, h.bounds[1] + 1, x + 0.1, p.bounds[3] + 1))
+        out.extend(q for q in getattr(p, 'geoms', [p]) if q.geom_type == 'Polygon')
+    return out
+
+
+def d_of(g):
+    out = []
+    for p in no_holes(g):
         if p.is_empty or p.area < 1:
             continue
         out.append('M' + ' L'.join(f'{fmt(x)},{fmt(y)}' for x, y in list(p.exterior.coords)[:-1]) + ' Z')
@@ -78,6 +95,74 @@ def pin_of(side, k, g):
     return [round(x, 1), y] if x is not None else None
 
 
+def wheels_of(side):
+    """옆모습 바퀴 원(M x,y a r,r ...) → 원보다 조금 크게(타이어 선까지)"""
+    out = []
+    for sh in side['shapes']:
+        m = re.match(r'M([\d.]+),([\d.]+) a([\d.]+)', sh['d'])
+        if sh['part'].endswith('wheel') and m:
+            x, y, r = map(float, m.groups())
+            out.append(Point(x + r, y).buffer(r + 1.5))
+    return unary_union(out) if out else None
+
+
+def anchors_of(shapes, sil, avoid=None):
+    """칸 가운데가 부위 밖(바퀴 위 포함)이면 그 칸 안 판금 면의 가운데쯤으로 옮긴 자리.
+    번호 기호(반지름 약 8)가 바퀴에 걸치지 않게 바퀴는 6만큼 넓혀 피하고, 실루엣 밖(바퀴 아래 틈)은 쓰지 않는다"""
+    res = {}
+    avoid = avoid.buffer(6) if avoid is not None else None
+    for sh in shapes:
+        if sh.get('clip') is False or ' a' in sh['d'] or sh.get('pin'):
+            continue
+        g = poly_of(sh['d']).intersection(sil)
+        if avoid is not None:
+            g = g.difference(avoid)
+        if g.is_empty:
+            continue
+        bx, by, bw, bh = sh['box']
+        inner = g.buffer(-5)
+        if inner.is_empty:
+            inner = g
+        ctrs = [Point(bx + bw * (c % 3 + .5) / 3, by + bh * (c // 3 + .5) / 3) for c in range(9)]
+        # 칸 가운데가 부위 안(바퀴 둘레 빼고)이면 그대로 둔다. 얇은 부위(램프·위 모습 도어 띠)는 가운데가 안이면 옮기지 않는다
+        ok = [g.contains(p) for p in ctrs]
+        cells = {}
+        pts = {c: ctrs[c] for c in range(9) if ok[c]}
+        for c in range(9):
+            if ok[c]:
+                continue
+            col, row = c % 3, c // 3
+            rect = box(bx + bw * col / 3 - 2, by + bh * row / 3 - 2, bx + bw * (col + 1) / 3 + 2, by + bh * (row + 1) / 3 + 2)
+            area = inner.intersection(rect)
+            if area.is_empty or area.area < 4:
+                # 칸 안에 판금 면이 없으면 칸 상자(3×3 전체) 안 판금 면에서 찾는다
+                area = inner.intersection(box(bx, by, bx + bw, by + bh))
+                if area.is_empty:
+                    area = inner
+            # 칸 가운데에 가까우면서 이 부위의 다른 번호 자리와 16(기호 지름) 넘게 떨어진 곳(2 간격으로 찾음)
+            x0, y0, x1, y1 = area.bounds
+            best, bs = None, None
+            y = y0
+            while y <= y1:
+                x = x0
+                while x <= x1:
+                    q = Point(x, y)
+                    if area.contains(q):
+                        near = min([q.distance(o) for o in pts.values()] or [99])
+                        sc = q.distance(ctrs[c]) + (0 if near >= 16 else 200 + (16 - near) * 10)
+                        if bs is None or sc < bs:
+                            best, bs = q, sc
+                    x += 2
+                y += 2
+            if best is None:
+                best = area.representative_point()
+            pts[c] = best
+            cells[str(c)] = [round(best.x, 1), round(best.y, 1)]
+        if cells:
+            res[sh['part']] = cells
+    return res
+
+
 res = {}
 for body, zones in Z.items():
     side = ART[body]['side']
@@ -103,6 +188,7 @@ for body, zones in Z.items():
     belt = round(max(g.bounds[3] for g in rear), 1) if rear and body in ('sedan', 'hatch', 'suv', 'van') else None
     glass = box(Polygon(zones['c']).bounds[0], -10, 480, belt) if belt and body == 'sedan' else None
     door_belt = round(Polygon(zones['a' if body == 'truck' else 'b']).bounds[3], 1)
+    W = wheels_of(side)
     cut, boxes = {}, {}
     for s in side['shapes']:
         if s.get('clip') is False or ' a' in s['d']:
@@ -117,19 +203,30 @@ for body, zones in Z.items():
             boxes['s_quarter'] = [x0, belt, w, round(y0 + h - belt, 1)]
             if glass is not None:
                 g = g.difference(glass)
+                if W is not None:
+                    g = g.difference(W)
                 cut[s['part']] = d_of(g.difference(allp))
                 continue
+        if W is not None and g.intersection(W).area >= 0.5:
+            g = g.difference(W)
+            cut[s['part']] = d_of(g.difference(allp))
+            continue
         if g.intersection(allp).area < 0.5:
             continue
         cut[s['part']] = d_of(g.difference(allp))
-    res[body] = {'shapes': shapes, 'cut': cut, 'box': boxes}
+    final = [{**x, 'd': cut.get(x['part'], x['d']), 'box': boxes.get(x['part'], x['box'])} for x in side['shapes']]
+    anchor = {'side': anchors_of(final + shapes, sil, W)}
+    for v in ('front', 'top', 'rear'):
+        anchor[v] = anchors_of(ART[body][v]['shapes'], poly_of(ART[body][v]['sil']))
+    res[body] = {'shapes': shapes, 'cut': cut, 'box': boxes, 'anchor': anchor}
 
 head = '''// 자동 생성 파일(scripts/car-art/pillars.py) — 직접 고치지 말 것. 경계는 scripts/car-art/pillar-zones.json.
 // 옆모습 A·B·C·D 필러 구역(대표 2026-12-03). 세단·픽업은 A·B·C, 해치백(왜건)·SUV·승합은 D까지, 1톤 화물은 A·B.
-// cut: 필러와 겹치는 부위의 새 모양(d). box: 칸 상자를 바꾼 부위(도어·뒤펜더는 벨트 라인부터, 대표 2026-12-04).
+// cut: 필러·바퀴와 겹치는 부위의 새 모양(d). box: 칸 상자를 바꾼 부위(도어·뒤펜더는 벨트 라인부터, 대표 2026-12-04).
+// anchor: 면별 부위별로 칸 가운데가 바퀴 위·부위 밖인 칸의 번호 자리(대표 2026-12-04).
 import type { Shape } from "./body-map";
 
-export type PillarArt = { shapes: Shape[]; cut: Record<string, string>; /** 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터) */ box: Record<string, [number, number, number, number]> };
+export type PillarArt = { shapes: Shape[]; cut: Record<string, string>; /** 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터) */ box: Record<string, [number, number, number, number]>; /** 번호 자리를 옮긴 칸(면 → 부위 → 칸 번호 → [x,y]) */ anchor: Record<"side" | "front" | "top" | "rear", Record<string, Record<string, [number, number]>>> };
 
 '''
 open(TS, 'w', encoding='utf-8').write(head + 'export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "pickup", PillarArt> = ' + json.dumps(res, ensure_ascii=False, indent=1) + ';\n')

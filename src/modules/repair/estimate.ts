@@ -375,6 +375,21 @@ async function notifyNewPart(db: Db, label: string, docNo: string) {
   for (const role of ["owner", "plant_manager"] as const) await notifyRole(db, role, title, key, "/settings/body-parts#new-parts");
 }
 
+/**
+ * 공임 줄 → 부품 줄(대표 2026-12-04 "공임 줄에 부품항목이 잘못 들어갈 경우" → '부품 줄로 바꾸기').
+ * 같은 자리(번호·순서·부담)를 지키고 고른 등록 품목을 붙인다. 적어 둔 공임 금액이 있으면 그 값을 부품 단가로, 없으면 품목 단가
+ */
+export async function lineToPart(db: Db, actor: Actor, estimateId: string, lineId: string, itemId: string, now = new Date()) {
+  const [l] = await db.select().from(estimateLine).where(and(eq(estimateLine.id, lineId), eq(estimateLine.estimateId, estimateId)));
+  if (!l) throw new EstimateError("없는 항목입니다");
+  if (l.category === "part") return;
+  if (!itemId) throw new EstimateError("바꿀 등록 품목을 골라 주세요");
+  // 품목에 부품 구분이 있으면 그 값, 없으면 신품(A)으로 두고 화면에서 확인하게 한다. 단가는 품목 매입가(이윤율)에서
+  await saveLine(db, actor, estimateId, { id: l.id, payer: l.payer, category: "part", name: l.name, partCode: "A", partNo: "", qty: 1, unitWon: 0, unitVat: "excluded", laborMinutes: 0, laborWon: null, note: l.note ?? "", stockItemId: itemId }, now);
+  const e = await estRow(db, estimateId);
+  await writeAudit(db, { actorId: actor.id, action: "estimate.line_to_part", entityType: "estimate", entityId: e.docNo, before: { name: l.name, category: l.category, labor: l.laborWon }, after: { item: itemId } });
+}
+
 export async function removeLine(db: Db, actor: Actor, estimateId: string, lineId: string) {
   mustWrite(actor);
   const e = await estRow(db, estimateId);
@@ -395,6 +410,7 @@ export async function submitEstimate(db: Db, actor: Actor, id: string, now = new
     throw new EstimateError(`${e.docNo}는 고객이 승인한 ${b.docNo}(${b.rev}차)와 달라진 것이 없습니다. 고칠 것이 없으면 '고치기 취소'를 누르세요(${b.rev}차대로 작업)`);
   const g = await getEstimate(db, id);
   const dmg = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, e.repairOrderId));
+  // 부품 같은 공임 줄(line-kind)은 알림만 하고 막지 않는다(대표 2026-12-04 "입력 도움은 도움이지 작업진행을 막아서는 안된다")
   const issues = [...estimateIssues(g.lines, { registeredOn: g.vehicle.registeredOn, mileage: g.ro.mileage }), ...lineDamageIssues(g.lines, dmg)];
   if (issues.length) throw new EstimateError(issues.map((i) => i.msg).join(" / "));
   // 간소화 '테크베이 주문 한 번에 견적'(simple.techbay_fast, 대표 2026-12-03): 업체 주문은 항목·단가가 정해져 있어 내부 검토 없이 발급
