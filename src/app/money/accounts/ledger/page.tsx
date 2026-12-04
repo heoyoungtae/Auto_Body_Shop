@@ -139,7 +139,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
         {one && one.c.kind !== "business" && <p className="mb-3 text-sm text-[var(--warn)]">지금은 개인 고객입니다. 외상 출고는 업체 고객만 할 수 있습니다.</p>}
         {one && (
           <div className="mb-4">
-            <BillDraftsCard db={db} id={one.c.id} canBill={can(user, "money.close_month")} />
+            <BillDraftsCard db={db} id={one.c.id} canBill={can(user, "money.close_month")} today={today} />
           </div>
         )}
       </div>
