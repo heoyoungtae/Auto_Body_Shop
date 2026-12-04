@@ -31,6 +31,7 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
             <RadioRow help="ledger.form" name="form" required defaultValue={basis.form} options={FORM_OPTS} />
             <RadioRow help="ledger.autoIssue" name="autoIssue" required defaultValue={basis.autoIssue ? "1" : "0"} options={[{ value: "0", label: "안 함(사람이 발행)" }, { value: "1", label: "기간 끝나면 자동 발행" }]} />
             <NumberField help="ledger.remindDays" name="remindDays" required defaultValue={basis.remindDays} />
+            <RadioRow help="ledger.daySub" name="daySub" required defaultValue={basis.daySub ? "1" : "0"} options={[{ value: "0", label: "안 넣음" }, { value: "1", label: "출고일마다 소계" }]} />
             <SubmitButton>저장</SubmitButton>
           </AssistForm>
         ) : (
@@ -43,6 +44,8 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
             <dd>{basis.autoIssue ? "함" : "안 함"}</dd>
             <dt className="text-[var(--muted)]">발행 대기 알림</dt>
             <dd>{basis.remindDays}일 지나면 대표</dd>
+            <dt className="text-[var(--muted)]">청구서 일자별 소계</dt>
+            <dd>{basis.daySub ? "넣음" : "안 넣음"}</dd>
           </dl>
         )}
       </Card>

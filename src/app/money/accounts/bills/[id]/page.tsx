@@ -21,7 +21,7 @@ import { TradeSheet } from "../../trade-sheet";
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
 /** 거래처 청구서(BL): 인쇄해 업체에 보내고, 월 합계 세금계산서 번호와 입금을 적는다 */
-export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string; tx?: string }> }) {
+export default async function BillPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string; tx?: string; sub?: string }> }) {
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">거래처 청구서는 상담원·공장장·회계 담당·대표가 봅니다.</p>;
@@ -36,7 +36,10 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   const pre = q.tx ? await receiptPrefill(db, user, q.tx) : null;
   const live = !v.b.cancelledAt;
   // 테크베이 양식 업체는 청구서도 거래명세서와 같은 양식(제목·기간·번호만 다름, 대표 2026-12-04)
-  const techbay = customerLedgerRule(v.c, await loadLedgerBasis(db)).form === "techbay";
+  const basis = await loadLedgerBasis(db);
+  const techbay = customerLedgerRule(v.c, basis).form === "techbay";
+  // 일자별 소계: 설정 값, 화면에서 이번만 다르게(?sub=1|0)
+  const daySub = q.sub === "1" ? true : q.sub === "0" ? false : basis.daySub;
   const tview = techbay ? await tradeStatement(db, v.c.id, { billId: v.b.id }) : null;
   const pf = v.b.periodFrom ?? `${v.b.ym}-01`;
   const pt = v.b.periodTo ?? new Date(Date.UTC(Number(v.b.ym.slice(0, 4)), Number(v.b.ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -56,6 +59,11 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           }
           actions={
             <div className="flex flex-wrap gap-3">
+              {techbay && (
+                <Link href={`/money/accounts/bills/${v.b.id}?sub=${daySub ? "0" : "1"}`} className={buttonClass("secondary")} title="설정 › 돈·구매 기준 › 거래처 청구에서 기본값을 정합니다">
+                  {daySub ? "일자별 소계 빼기" : "일자별 소계 넣기"}
+                </Link>
+              )}
               <PrintButton />
               <Link href={`/money/accounts/${v.c.id}/trade?bill=${v.b.id}`} className={buttonClass("secondary")}>
                 거래명세서
@@ -75,7 +83,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
 
       {/* 인쇄되는 청구서 */}
       {tview ? (
-        <TradeSheet view={tview} title="청구서" docNo={v.b.docNo} period={periodLine} />
+        <TradeSheet view={tview} title="청구서" docNo={v.b.docNo} period={periodLine} daySub={daySub} />
       ) : (
         <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 text-sm print:border-0 print:p-0">
         <h2 className="mb-4 text-center text-2xl font-bold tracking-widest">청 구 서</h2>

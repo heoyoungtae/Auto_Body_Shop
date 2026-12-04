@@ -3,6 +3,7 @@
 // 15줄이 넘으면 다음 장으로 잇고 마지막 장에 전체 합계.
 import { tradePages, type TradeView } from "@/modules/money/trade-statement";
 import { formatBizNo, shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
+import { PageFoot } from "./trade-sheet";
 
 export const APP_TRADE_ROWS = 15;
 const num = (n: number) => n.toLocaleString("ko-KR");
@@ -47,13 +48,12 @@ export function AppTradeSheet({ view, shop, buyer, docNo, date }: { view: TradeV
         const last = p === pages.length - 1;
         return (
           <div key={p} className={`overflow-x-auto print:overflow-visible ${p ? "print-page mt-8 print:mt-0" : ""}`}>
-            <article data-keep-table className="mx-auto min-w-[180mm] max-w-[186mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
+            <article data-keep-table className="mx-auto flex min-w-[180mm] max-w-[186mm] flex-col bg-white p-4 text-[11px] leading-snug text-black print:h-[268mm] print:min-w-0 print:max-w-none print:p-0">
               <div className="grid grid-cols-[1fr_auto_1fr] items-end">
                 <span />
                 <h1 className="my-2 text-center text-2xl font-bold tracking-[0.6em]">거래명세서</h1>
                 <span className="text-right tabular-nums">
                   No. {docNo}
-                  {pages.length > 1 ? ` · ${p + 1} / ${pages.length}쪽` : ""}
                 </span>
               </div>
               <div className="mb-2 grid grid-cols-2 gap-2">
@@ -165,6 +165,7 @@ export function AppTradeSheet({ view, shop, buyer, docNo, date }: { view: TradeV
                 </tbody>
               </table>
               {last && <p className="mt-2">위와 같이 공급합니다. 대금은 청구서에 적힌 받을 날까지 보내 주십시오.</p>}
+              <PageFoot page={p + 1} pages={pages.length} />
             </article>
           </div>
         );
