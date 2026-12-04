@@ -22,7 +22,7 @@ export async function createBillAction(form: FormData) {
     id = r.id;
     msg = `청구서 ${r.docNo}(${won(r.total)})를 만들었습니다. 받을 날 ${r.dueOn}`;
   } catch (e) {
-    redirect(errorUrl(`/money/accounts/${customerId}`, userMessage(e)));
+    redirect(errorUrl(`/money/accounts/ledger?c=${customerId}`, userMessage(e)));
   }
   redirect(noticeUrl(`/money/accounts/bills/${id}`, msg));
 }
@@ -57,7 +57,7 @@ export async function billAction(form: FormData) {
       case "cancel": {
         await cancelBill(db, user, id, str(form, "reason"));
         msg = "청구서를 취소했습니다. 묶였던 출고 건은 다시 '청구 안 함'입니다";
-        to = `/money/accounts/${str(form, "customerId")}`;
+        to = `/money/accounts/ledger?c=${str(form, "customerId")}`;
         break;
       }
       default:
@@ -114,7 +114,7 @@ export async function issueDraftAction(form: FormData) {
     id = r.id;
     msg = `청구서 ${r.docNo}(${won(r.total)})를 발행했습니다. 받을 날 ${r.dueOn}`;
   } catch (e) {
-    redirect(errorUrl(`/money/accounts/${customerId}`, userMessage(e)));
+    redirect(errorUrl(`/money/accounts/ledger?c=${customerId}`, userMessage(e)));
   }
   redirect(noticeUrl(`/money/accounts/bills/${id}`, msg));
 }
@@ -123,7 +123,7 @@ export async function issueDraftAction(form: FormData) {
 export async function deferLineAction(form: FormData) {
   const user = await requireUser();
   const customerId = str(form, "customerId");
-  const back = `/money/accounts/${customerId}`;
+  const back = `/money/accounts/ledger?c=${customerId}`;
   let msg: string;
   try {
     const db = await getDb();

@@ -1,0 +1,109 @@
+// 매출처 원장(한 업체)의 '청구할 것': 청구 기간별로 저절로 모인 외상 출고 — 발행·빼기(대표 2026-12-04 한 업체 화면을 원장 조회 하나로)
+import Link from "next/link";
+import type { Db } from "@/db/client";
+import { billDrafts } from "@/modules/money/bill-draft";
+import { loadLedgerBasis } from "@/modules/money/ledger-basis-store";
+import { periodText } from "@/modules/money/ledger-rules";
+import { TextField } from "../../../_input";
+import { SubmitButton } from "../../../_submit";
+import { Badge, Card, Empty } from "../../../_ui";
+import { deferLineAction, issueDraftAction } from "../actions";
+
+const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+
+export async function BillDraftsCard({ db, id, canBill }: { db: Db; id: string; canBill: boolean }) {
+  const basis = await loadLedgerBasis(db);
+  const dr = { ...(await billDrafts(db, id)), remindDays: basis.remindDays };
+  return (
+    <Card
+      title="청구할 것"
+      help={{ kind: "panel", id: "credit.drafts" }}
+      actions={<span className="text-xs text-[var(--muted)]">청구 기간 {dr.periodLabel}</span>}
+    >
+      {dr.drafts.length ? (
+        <div className="space-y-3">
+          {dr.drafts.map((d) => (
+            <div key={d.from} className="rounded-lg border border-[var(--line)] p-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex flex-wrap items-center gap-1.5 text-sm">
+                  {d.state === "ready" ? <Badge tone={d.waitDays >= dr.remindDays ? "danger" : "warn"}>발행 대기{d.waitDays ? ` ${d.waitDays}일` : ""}</Badge> : <Badge>작성 중</Badge>}
+                  <b className="tabular-nums">{periodText(d.from, d.to)}</b>
+                  <span className="text-[var(--muted)]">
+                    · 거래명세서 {d.docs.length}장 · {d.lines.length}대
+                  </span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <b className="tabular-nums">{won(d.totalWon)}</b>
+                  {canBill && d.state === "ready" && (
+                    <form action={issueDraftAction}>
+                      <input type="hidden" name="customerId" value={id} />
+                      <input type="hidden" name="from" value={d.from} />
+                      <input type="hidden" name="to" value={d.to} />
+                      <SubmitButton>발행</SubmitButton>
+                    </form>
+                  )}
+                </span>
+              </div>
+              <div className="mt-1.5 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <tbody className="divide-y divide-[var(--line)]">
+                    {d.lines.map((l) => (
+                      <tr key={l.statementId}>
+                        <td className="whitespace-nowrap py-1 pr-2 tabular-nums">{l.deliveredOn.slice(5)}</td>
+                        <td className="whitespace-nowrap pr-2 text-xs">
+                          {l.tradeDocId ? (
+                            <Link href={`/money/accounts/trade-docs/${l.tradeDocId}`} className="text-[var(--accent)]">
+                              {l.tradeDocNo}
+                            </Link>
+                          ) : (
+                            "-"
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap pr-2">
+                          <Link href={`/money/ro/${l.roId}`} className="text-[var(--accent)]">
+                            {l.plateNo}
+                          </Link>
+                          {l.billDeferOn && (
+                            <span className="ml-1 text-xs text-[var(--warn)]" title={l.billDeferNote ?? ""}>
+                              넘김({l.billDeferNote})
+                            </span>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap pr-2 text-right tabular-nums">{won(l.totalWon)}</td>
+                        <td className="w-0 whitespace-nowrap text-right">
+                          {canBill &&
+                            (l.billDeferOn ? (
+                              <form action={deferLineAction}>
+                                <input type="hidden" name="customerId" value={id} />
+                                <input type="hidden" name="st" value={l.statementId} />
+                                <input type="hidden" name="intent" value="undo" />
+                                <button className="text-xs text-[var(--accent)]">되돌리기</button>
+                              </form>
+                            ) : (
+                              <details className="text-xs">
+                                <summary className="cursor-pointer text-[var(--muted)]">빼기</summary>
+                                <form action={deferLineAction} className="mt-1 w-64 space-y-1 text-left">
+                                  <input type="hidden" name="customerId" value={id} />
+                                  <input type="hidden" name="st" value={l.statementId} />
+                                  <TextField help="bill.deferReason" name="reason" required />
+                                  <SubmitButton variant="secondary">다음 기간으로</SubmitButton>
+                                </form>
+                              </details>
+                            ))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {d.state === "open" && <p className="mt-1 text-xs text-[var(--muted)]">기간이 끝나면({d.to}) 발행 대기가 됩니다 · 받을 날 예정 {d.dueOn}</p>}
+            </div>
+          ))}
+          {!canBill && <p className="text-xs text-[var(--muted)]">발행·빼기는 회계 담당·대표가 합니다.</p>}
+        </div>
+      ) : (
+        <Empty>청구할 외상 출고가 없습니다. 외상으로 출고하면 청구 기간별로 저절로 모입니다.</Empty>
+      )}
+    </Card>
+  );
+}
