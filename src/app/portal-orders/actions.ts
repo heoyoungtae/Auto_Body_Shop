@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { colorFillText, importTechbayOrders, linkPortalOrder, PortalError, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayMissedSettings, techbaySkipMissed, techbayWatchSettings } from "@/modules/partner/service";
+import { colorFillText, importTechbayOrders, linkPortalOrder, PortalError, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayRefreshStates, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayMissedSettings, techbaySkipMissed, techbayWatchSettings } from "@/modules/partner/service";
 import { recordPartnerApprovals } from "@/modules/repair/estimate-approval";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
@@ -139,6 +139,17 @@ export async function waitingCountAction() {
   const user = await requireUser();
   try {
     return await techbayWaitingCount(await getDb(), user);
+  } catch {
+    return null;
+  }
+}
+
+/** 불러온 주문의 상품화 앱 상태 다시 읽기(들어올 때·갱신 단추). 읽기만 한다 */
+export async function refreshStatesAction() {
+  const user = await requireUser();
+  if (!can(user, "portal.order")) return null;
+  try {
+    return await techbayRefreshStates(await getDb(), user);
   } catch {
     return null;
   }

@@ -80,6 +80,31 @@ export function pickTechbayState(det: Record<string, unknown>) {
 }
 export type TechbayState = ReturnType<typeof pickTechbayState>;
 
+/** 결과보고서 항목 결과 세기(대표 2026-12-04 "부품대기n/작업불가n/작업완료n 있는 것만, 모두 없으면 없음").
+ *  주문 상세 groups[].items[].result: 확인된 값은 parts_pending(부품대기). 나머지 값 이름은 아직 못 봐서
+ *  result_display(화면 글)와 값 이름의 뜻(불가·impossible·unable / 완료·complete·done)으로 가른다. 모르는 값은 unknown 에 남긴다 */
+export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[] };
+export function resultCounts(det: Record<string, unknown>): ResultCounts {
+  const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [] };
+  const groups = Array.isArray(det.groups) ? (det.groups as unknown[]) : [];
+  for (const g of groups) {
+    const items = g && typeof g === "object" && Array.isArray((g as Record<string, unknown>).items) ? ((g as Record<string, unknown>).items as unknown[]) : [];
+    for (const it of items) {
+      if (!it || typeof it !== "object") continue;
+      const r = it as Record<string, unknown>;
+      const v = String(r.result ?? "").trim();
+      const shown = String(r.result_display ?? "").trim();
+      if (!v && !shown) continue;
+      const t = `${v} ${shown}`;
+      if (/parts?_?pending|부품\s*대기/i.test(t)) out.pending++;
+      else if (/impossib|unable|cannot|fail|불가/i.test(t)) out.fail++;
+      else if (/complet|done|finish|완료/i.test(t)) out.done++;
+      else if (!out.unknown.includes(v || shown)) out.unknown.push(v || shown);
+    }
+  }
+  return out;
+}
+
 /** 목록 줄의 요청 시각(없으면 빈 글) */
 export const requestedOf = (o: Record<string, unknown> | null | undefined) => String(o?.requested_at ?? "");
 
@@ -353,6 +378,13 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** 주문 하나의 지금 상태(로그인 없으면 null) */
+  /** 주문 하나의 지금 상태와 결과보고서 결과 수(로그인 없으면 null) */
+  async function orderReport(hashId: string): Promise<{ state: TechbayState; report: ResultCounts } | null> {
+    const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+    if (!d) return null;
+    const det = (d.data ?? {}) as Record<string, unknown>;
+    return { state: pickTechbayState(det), report: resultCounts(det) };
+  }
   async function orderState(hashId: string): Promise<TechbayState | null> {
     const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
     if (!d) return null;
@@ -378,5 +410,5 @@ export function createTechbay(deps: TechbayDeps) {
     return { sent: true, state };
   }
 
-  return { status, requestCode, login, logout, orders, order, orderState, completeReception, partScan, listIds, listBrief };
+  return { status, requestCode, login, logout, orders, order, orderState, orderReport, completeReception, partScan, listIds, listBrief };
 }

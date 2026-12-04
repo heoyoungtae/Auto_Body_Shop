@@ -15,3 +15,17 @@ describe("테크베이 주문 상세에서 입고완료 시각 찾기", () => {
     expect(pickTechbayState({ status: "reception_completed", requested_at: "2026-12-01T09:00:00Z" }).at).toBeNull();
   });
 });
+
+describe("결과보고서 결과 세기(대표 2026-12-04)", () => {
+  it("부품대기·작업불가·작업완료를 세고, 모르는 값은 따로 남긴다", async () => {
+    const { resultCounts } = await import("@/modules/partner/techbay");
+    const det = {
+      groups: [
+        { items: [{ result: "parts_pending" }, { result: "work_completed" }, { result: "" }] },
+        { items: [{ result: "x1", result_display: "작업불가" }, { result: "done" }, { result: "weird" }] },
+      ],
+    };
+    expect(resultCounts(det)).toEqual({ pending: 1, fail: 1, done: 2, unknown: ["weird"] });
+    expect(resultCounts({})).toEqual({ pending: 0, fail: 0, done: 0, unknown: [] });
+  });
+});
