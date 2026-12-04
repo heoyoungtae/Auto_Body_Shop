@@ -168,6 +168,23 @@
 @media screen {
   .preview-zoom {
     zoom: var(--pv, 1);
+    width: 186mm;
+    padding: 7mm 0;
+  }
+  /* 미리보기에서는 인쇄 모양 그대로: 한 장 맞춤 비율·여백 없음, 쪽 사이 간격 */
+  .preview-zoom .fit-page {
+    zoom: var(--fit, 1);
+    width: calc(186mm / var(--fit, 1));
+  }
+  .preview-zoom .fit-page > article,
+  .preview-zoom > article {
+    padding: 0;
+    max-width: none;
+    margin: 0;
+    box-shadow: 0 0 0 6mm white, 0 0 0 calc(6mm + 1px) var(--line);
+  }
+  .preview-zoom > * + * {
+    margin-top: 16mm !important;
   }
 }
 
