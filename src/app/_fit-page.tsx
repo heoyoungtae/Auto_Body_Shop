@@ -17,7 +17,9 @@ const MIN = 0.55;
 function heightAt(x: HTMLElement, f: number) {
   x.style.zoom = String(f);
   x.style.width = `calc(186mm / ${f})`;
-  return x.getBoundingClientRect().height;
+  // 크게 보기(화면 zoom) 안에 있으면 그만큼 나눠 인쇄 크기로 되돌린다
+  const outer = (x.parentElement as (HTMLElement & { currentCSSZoom?: number }) | null)?.currentCSSZoom ?? 1;
+  return x.getBoundingClientRect().height / outer;
 }
 function bestFit(x: HTMLElement) {
   x.classList.add("fit-measure");

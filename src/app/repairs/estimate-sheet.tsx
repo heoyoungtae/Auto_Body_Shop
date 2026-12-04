@@ -172,7 +172,8 @@ function SheetPage({ e, fileBase, rows, no, of }: { e: Est; fileBase: string; ro
       </tbody>
     </table>
 
-{no === of ? (
+{/* 여러 쪽이어도 아래 부분(합계·발급 문구·날짜·서명·안내)은 모든 쪽에 똑같이(대표 2026-12-04) */}
+    {no < of && <p className="mt-1 text-right text-[10px]">다음 쪽에 이어집니다 ({no}/{of}쪽) · 아래 합계는 전체 {of}쪽 합계입니다</p>}
     <>
     <table className="mt-2 w-full border-collapse">
       <tbody>
@@ -211,9 +212,6 @@ function SheetPage({ e, fileBase, rows, no, of }: { e: Est; fileBase: string; ro
     </div>
     {e.validUntil && <p className="mt-2 text-[10px] text-neutral-600">유효기간: {e.validUntil}까지 · 예상 출고일 {e.dueDate ?? "—"} · 추가 작업은 사전 승인 후 진행합니다(사내 표준서 STD-03 5절).</p>}
     </>
-    ) : (
-      <p className="mt-2 text-right text-[10px]">다음 쪽에 이어집니다 ({no}/{of}쪽)</p>
-    )}
   </article>
   </FitPage>
   );

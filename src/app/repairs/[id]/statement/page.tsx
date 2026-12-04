@@ -12,6 +12,7 @@ import { estimate, estimateLine, repairOrder, vehicle } from "@/db/schema";
 import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { DamageSheet } from "../../damage-sheet";
+import { PreviewZoom } from "../../../_preview-zoom";
 
 type Snap = StatementSnap;
 
@@ -34,7 +35,6 @@ export default async function StatementPrint({ params }: { params: Promise<{ id:
         <PageTitle
           help="repairs.statement"
           crumbs={[{ label: "수리 건", href: `/repairs/${id}` }, { label: "검사·출고", href: `/repairs/${id}/delivery` }]}
-          sub="법정 서식 별지 제89호의2. 2부를 뽑아 직인을 찍고 1부를 고객에게 드립니다. 1부는 1년 이상 보관합니다."
           actions={
             <>
               {s && <PrintButton />}
@@ -46,9 +46,11 @@ export default async function StatementPrint({ params }: { params: Promise<{ id:
         {!s && <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">아직 발급하지 않았습니다. 출고 화면에서 &lsquo;정비명세서 발급&rsquo;을 누르세요.</p>}
       </div>
       {st && s && (
-        <StatementSheet st={st} s={s} />
+        <PreviewZoom title={`정비명세서 인쇄 ${st.docNo}`} back={`/repairs/${id}/delivery`}>
+          <StatementSheet st={st} s={s} />
+          <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" />
+        </PreviewZoom>
       )}
-      {st && s && <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" />}
     </div>
   );
 }

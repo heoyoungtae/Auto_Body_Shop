@@ -11,6 +11,7 @@ import { requireUser } from "../../../../../_lib/session";
 import { PageTitle } from "../../../../../_ui";
 import { PrintButton } from "../print/print-button";
 import { WorkerSheet } from "../../../../worker-sheet";
+import { PreviewZoom } from "../../../../../_preview-zoom";
 
 export default async function WorkerPrint({ params }: { params: Promise<{ id: string; eid: string }> }) {
   const { id: roId, eid } = await params;
@@ -31,7 +32,6 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
         <PageTitle
           help="repairs.workerSheet"
           crumbs={[{ label: `수리 건 ${e.ro.docNo}`, href: `/repairs/${roId}` }, { label: `견적 ${e.docNo}`, href: `/repairs/${roId}/estimate/${eid}` }]}
-          sub="차에 붙여 둘 작업자용 한 장입니다. 금액은 싣지 않습니다."
           actions={
             <>
               <PrintButton label="인쇄" />
@@ -40,16 +40,23 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
         >
           작업자용 견적표 {e.docNo}
         </PageTitle>
-        {other && (
-          <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
-            이 견적보다 새로 승인된 차수가 있습니다.{" "}
-            <Link href={`/repairs/${roId}/estimate/${other.id}/worker`} className="font-semibold text-[var(--accent)] underline">
-              {other.docNo}({other.rev}차)로 뽑기
-            </Link>
-          </p>
-        )}
       </div>
-      <WorkerSheet e={e} damages={damages} car={carOf(e.vehicle)} dueDate={wo?.dueDate ?? e.dueDate} orderNote={wo?.note ?? null} printedAt={seoulDateTime(new Date())} />
+      <PreviewZoom
+        title={`작업자용 견적표 ${e.docNo}`}
+        back={`/repairs/${roId}/estimate/${eid}`}
+        notice={
+          other && (
+            <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+              이 견적보다 새로 승인된 차수가 있습니다.{" "}
+              <Link href={`/repairs/${roId}/estimate/${other.id}/worker`} className="font-semibold text-[var(--accent)] underline">
+                {other.docNo}({other.rev}차)로 뽑기
+              </Link>
+            </p>
+          )
+        }
+      >
+        <WorkerSheet e={e} damages={damages} car={carOf(e.vehicle)} dueDate={wo?.dueDate ?? e.dueDate} orderNote={wo?.note ?? null} printedAt={seoulDateTime(new Date())} />
+      </PreviewZoom>
     </div>
   );
 }
