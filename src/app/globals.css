@@ -694,4 +694,23 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
     box-shadow: var(--shadow);
   }
 }
+/* 오른쪽 자리가 모자라면 _tip-place.tsx 가 data-tip-side 로 왼쪽·아래를 고른다(대표 2026-12-04 창밖 잘림) */
+@media (hover: hover) {
+  [data-tip][data-tip-side="left"]::after {
+    left: auto;
+    right: calc(100% + 6px);
+  }
+  [data-tip][data-tip-side="below"]::after,
+  [data-tip][data-tip-side="below-end"]::after {
+    top: calc(100% + 6px);
+    transform: none;
+  }
+  [data-tip][data-tip-side="below"]::after {
+    left: 0;
+  }
+  [data-tip][data-tip-side="below-end"]::after {
+    left: auto;
+    right: 0;
+  }
+}
 

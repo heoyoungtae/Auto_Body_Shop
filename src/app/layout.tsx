@@ -10,6 +10,7 @@ import { Suspense } from "react";
 import { BranchPicker } from "./_branch/picker";
 import { HelpProvider } from "./_help-drawer";
 import { TableCards } from "./_table-cards";
+import { TipPlace } from "./_tip-place";
 import { PanelPack } from "./_panel-pack";
 import { VersionWatch } from "./_version-watch";
 import { AppAlerts } from "./_app-alerts";
@@ -163,6 +164,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {/* 저장하지 않은 내용이 있으면 다른 화면으로 가기 전에 묻는다(대표 지시 2026-12-03) */}
             {user && <LeaveGuard />}
             <TableCards />
+            <TipPlace />
             <PanelPack />
             {/* 새 버전 알림·자동 새로고침(직원·손님 모두, 대표 2026-12-02) */}
             <VersionWatch />
