@@ -180,7 +180,7 @@ export const carOf = (v: { bodyType?: string | null; model?: string | null; opti
 });
 
 /** 부위 구역 하나. d=경계(실루엣으로 잘림), box=3×3 칸을 나누는 사각형[x,y,w,h], clip=false 면 실루엣 밖으로 나오는 것(미러·바퀴), look=칠 모양(유리·램프·그릴) */
-export type Shape = { part: string; d: string; box: [number, number, number, number]; clip?: boolean; look?: "glass" | "lamp" | "tail" | "grille"; /** 번호 기호 자리(면 좌표). 필러는 도어 선 위(대표 2026-12-03), 없으면 칸 가운데 */ pin?: [number, number] };
+export type Shape = { part: string; d: string; box: [number, number, number, number]; clip?: boolean; look?: "glass" | "lamp" | "tail" | "grille"; /** 번호 기호 자리(면 좌표). 필러는 도어 선 위(대표 2026-12-03), 없으면 칸 가운데 */ pin?: [number, number]; /** 칸 가운데가 바퀴 위·부위 밖인 칸의 번호 자리(칸 번호 → [x,y], 대표 2026-12-04) */ anchor?: Record<string, [number, number]> };
 export type ViewDef = { view: View; x: number; y: number; w: number; h: number; flip?: boolean; silhouette: string; shapes: Shape[]; art: ViewArt };
 
 /** 차 그림(선화) 한 면: 면 좌표 안 위치 */
@@ -192,8 +192,10 @@ const sideShapes = (shapes: Shape[], s: "l" | "r") => shapes.map((x) => (x.part.
 const withPillars = (shapes: Shape[], body: BodyType): Shape[] => {
   const p = PILLAR_ART[body];
   if (!p) return shapes;
-  return [...shapes.map((x) => ({ ...x, ...(p.cut[x.part] ? { d: p.cut[x.part] } : {}), ...(p.box[x.part] ? { box: p.box[x.part] } : {}) })), ...p.shapes];
+  return withAnchor([...shapes.map((x) => ({ ...x, ...(p.cut[x.part] ? { d: p.cut[x.part] } : {}), ...(p.box[x.part] ? { box: p.box[x.part] } : {}) })), ...p.shapes], p.anchor.side);
 };
+/** 번호 자리를 옮긴 칸(바퀴 위·부위 밖 칸은 칸 안 판금 면으로, car-art-pillars.ts anchor) */
+const withAnchor = (shapes: Shape[], a: Record<string, Record<string, [number, number]>> | undefined): Shape[] => (a ? shapes.map((x) => (a[x.part] ? { ...x, anchor: a[x.part] } : x)) : shapes);
 
 /** 전체 그림 960×620 안의 다섯 면 위치 */
 export const MAP_W = 960;
@@ -212,9 +214,9 @@ export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const defs: ViewDef[] = [
     { view: "right", x: 4, y: 30, w: 470, h: 170, flip: true, silhouette: b.side.sil, shapes: sideShapes(b.side.shapes, "r"), art: art(b.side) },
     { view: "left", x: 486, y: 30, w: 470, h: 170, silhouette: b.side.sil, shapes: sideShapes(b.side.shapes, "l"), art: art(b.side) },
-    { view: "front", x: 14, y: 248, w: 200, h: 170, silhouette: b.front.sil, shapes: b.front.shapes, art: art(b.front) },
-    { view: "top", x: 245, y: 232, w: 470, h: 200, silhouette: b.top.sil, shapes: b.top.shapes, art: art(b.top) },
-    { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: b.rear.shapes, art: art(b.rear) },
+    { view: "front", x: 14, y: 248, w: 200, h: 170, silhouette: b.front.sil, shapes: withAnchor(b.front.shapes, PILLAR_ART[body]?.anchor["front"]), art: art(b.front) },
+    { view: "top", x: 245, y: 232, w: 470, h: 200, silhouette: b.top.sil, shapes: withAnchor(b.top.shapes, PILLAR_ART[body]?.anchor["top"]), art: art(b.top) },
+    { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: withAnchor(b.rear.shapes, PILLAR_ART[body]?.anchor["rear"]), art: art(b.rear) },
   ];
   defsCache.set(body, defs);
   return defs;
@@ -277,6 +279,14 @@ export function cellAt(box: [number, number, number, number], x: number, y: numb
   const col = Math.min(2, Math.max(0, Math.floor(((x - bx) / bw) * 3)));
   const row = Math.min(2, Math.max(0, Math.floor(((y - by) / bh) * 3)));
   return row * 3 + col;
+}
+/** 칸의 번호 기호 자리(면 좌표): 필러는 정해 둔 자리, 바퀴 위·부위 밖 칸은 옮긴 자리, 나머지는 칸 가운데 */
+export function cellPoint(s: Shape, cell: number): [number, number] {
+  if (s.pin) return s.pin;
+  const a = s.anchor?.[String(cell)];
+  if (a) return a;
+  const r = cellRect(s.box, cell);
+  return [r.x + r.w / 2, r.y + r.h / 2];
 }
 export const cellRect = (box: [number, number, number, number], cell: number) => {
   const [bx, by, bw, bh] = box;

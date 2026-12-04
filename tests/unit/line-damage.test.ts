@@ -1,6 +1,6 @@
 // 견적 줄 ↔ 진단 번호 어긋남(대표 2026-12-03 캡처: RO-2612-0011 그랜저, 줄 이름이 한 칸씩 밀림)
 import { describe, expect, it } from "vitest";
-import { damageForName, lineDamageIssues, lineMismatches, methodForLine, neighborInGroup, orderedLines, partsInLine } from "@/modules/repair/line-damage";
+import { damageForName, lineDamageIssues, lineDamageNotices, lineMismatches, methodForLine, neighborInGroup, orderedLines, partsInLine } from "@/modules/repair/line-damage";
 import { BODY_PARTS, partName } from "@/modules/repair/body-map";
 
 const D = [
@@ -81,7 +81,20 @@ describe("견적 줄 번호 어긋남", () => {
     const lines = [{ id: "a", name: "운전석 A필러 한판도색", damageId: "q", category: "paint" }];
     const m = lineMismatches(lines, d);
     expect(m.map((x) => x.absent)).toEqual([["l_a_pillar"]]);
-    expect(lineDamageIssues(lines, d)[0].msg).toContain("새 번호로 더하기");
+    // 알림만, 검토 요청은 막지 않음(대표 2026-12-04 "입력 도움은 어디까지나 도움")
+    expect(lineDamageIssues(lines, d)).toEqual([]);
+    expect(lineDamageNotices(lines, d)[0]).toContain("새 번호로 더하기");
+  });
+
+  it("검토 요청은 기타가 아닌 줄에 번호가 없을 때만 막는다(대표 2026-12-04)", () => {
+    const d = [{ id: "q", seq: 1, part: "l_quarter" }, { id: "h", seq: 2, part: "hood" }];
+    const lines = [
+      { id: "a", name: "운전석 뒤펜더 도색", damageId: "h", category: "paint" }, // 어긋남 → 알림
+      { id: "b", name: "후드 판금", damageId: null, category: "sheet" }, // 번호 없음 → 막음
+      { id: "c", name: "실내 크리닝", damageId: null, category: "etc" }, // 기타 → 괜찮음
+    ];
+    expect(lineDamageIssues(lines, d).map((i) => i.msg)).toEqual([expect.stringContaining("'후드 판금' 줄")]);
+    expect(lineDamageNotices(lines, d)).toEqual([expect.stringContaining("'운전석 뒤펜더 도색' 줄")]);
   });
 
   it("새 부위를 더할 때 줄 구분으로 수리 방법을 정한다", () => {

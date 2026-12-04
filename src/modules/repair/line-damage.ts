@@ -32,6 +32,8 @@ export type LineMismatch = {
   missing?: boolean;
   /** 이름에 적힌 부위가 진단에 없음(새 번호로 더해야 함). 그 부위 id들 */
   absent?: string[];
+  /** 검토 요청을 막는가: 기타가 아닌 줄에 번호가 없을 때만. 이름으로 추정한 어긋남·진단에 없는 부위는 알림만(대표 2026-12-04 "입력 도움은 어디까지나 도움") */
+  block?: boolean;
 };
 
 /** 다른 번호의 일을 돕는 작업으로 볼 수 있는 구분: 탈부착(예: 뒤펜더 도장하려고 뒤범퍼 탈부착)과 기타.
@@ -57,7 +59,7 @@ export function lineMismatches<T extends D>(lines: L[], damages: T[]): (LineMism
     const cands = damages.filter((d) => said.includes(d.part)).sort((a, b) => a.seq - b.seq);
     if (!now && damages.length && needsDamage(l.category)) {
       // 작업·부품 줄인데 번호가 없다
-      out.push({ lineId: l.id, name: l.name, now, suggest: cands[0] ?? null, missing: !cands.length });
+      out.push({ lineId: l.id, name: l.name, now, suggest: cands[0] ?? null, missing: !cands.length, block: true });
       continue;
     }
     if (!said.length) continue;
@@ -95,9 +97,18 @@ export function mismatchMsg(m: { name: string; missing?: boolean; absent?: strin
   return `'${m.name}' 줄이 ${where}에 묶여 있습니다(맞는 곳: ${to}). 견적 표에서 그 줄의 '옮기기'를 누르세요`;
 }
 
-/** 검토 요청 전 검사(estimateIssues와 같은 모양) */
+/** 검토 요청 전 검사(estimateIssues와 같은 모양): 기타가 아닌 줄에 번호가 없을 때만 막는다 */
 export function lineDamageIssues(lines: L[], damages: (D & { subPart?: string | null })[]): Issue[] {
-  return lineMismatches(lines, damages).map((m) => ({ field: "lines", msg: mismatchMsg(m) }));
+  return lineMismatches(lines, damages)
+    .filter((m) => m.block)
+    .map((m) => ({ field: "lines", msg: mismatchMsg(m) }));
+}
+
+/** 알림만: 이름의 부위와 번호가 다름·진단에 없는 부위(이름으로 추정한 것이라 틀릴 수 있어 진행은 막지 않음, 대표 2026-12-04) */
+export function lineDamageNotices(lines: L[], damages: (D & { subPart?: string | null })[]): string[] {
+  return lineMismatches(lines, damages)
+    .filter((m) => !m.block)
+    .map((m) => mismatchMsg(m));
 }
 
 // ── 줄 순서(대표 2026-12-03 "순서를 바꿀 수 있도록 하고 그 순서대로 견적서가 나오게")

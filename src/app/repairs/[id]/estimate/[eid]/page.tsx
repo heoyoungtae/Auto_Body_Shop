@@ -40,7 +40,7 @@ import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import { AmountChecklist } from "../../../../_input";
 import { type ApprovalZone, ApprovalMap } from "../../../approval-map";
 import { approvalZones, damageFills } from "../../../damage-map";
-import { damageLabel, lineDamageIssues, lineMismatches, partsInLine, type LineMismatch } from "@/modules/repair/line-damage";
+import { damageLabel, lineDamageIssues, lineDamageNotices, lineMismatches, partsInLine, type LineMismatch } from "@/modules/repair/line-damage";
 import { partName } from "@/modules/repair/rules";
 import { partLikeLines, partLikeMsg } from "@/modules/repair/line-kind";
 import { canRecategorize, categoryOptions } from "@/modules/repair/line-recategorize";
@@ -134,7 +134,7 @@ function LineOrder({ lineId, roId, eid, up, down }: { lineId: string; roId: stri
 function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: string; damageId: string | null; name: string; category: string }; damages: Dmg[]; m?: LineMismatch & { now: Dmg | null; suggest: Dmg | null }; roId: string; eid: string; canMove: boolean; draft: boolean }) {
   const d = damages.find((x) => x.id === l.damageId);
   const chip = (
-    <span className={`mr-1 inline-block rounded px-1 text-xs font-semibold ${m ? "bg-[var(--danger)] text-white" : "border border-[var(--line-strong)] text-[var(--fg)]"}`}>{d ? damageLabel(d) : "그 밖의 작업"}</span>
+    <span className={`mr-1 inline-block rounded px-1 text-xs font-semibold ${m?.block ? "bg-[var(--danger)] text-white" : m ? "bg-[var(--warn)] text-white" : "border border-[var(--line-strong)] text-[var(--fg)]"}`}>{d ? damageLabel(d) : "그 밖의 작업"}</span>
   );
   // 번호 바꾸기(대표 2026-12-03 '옮기기 역할?'): 지금 번호는 빼고 다른 번호를 골라야 누를 수 있다
   const move = (want: string) => (
@@ -177,7 +177,8 @@ function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: str
         chip
       )}
       {m && (
-        <div className="my-1 rounded border border-[var(--danger)] px-2 py-1 text-xs text-[var(--danger)]">
+        <div className={`my-1 rounded border px-2 py-1 text-xs ${m.block ? "border-[var(--danger)] text-[var(--danger)]" : "border-[var(--warn)] bg-[var(--warn-soft)] text-[var(--warn)]"}`}>
+          {!m.block && "확인해 보세요(알림일 뿐, 검토 요청은 됩니다). "}
           {m.missing ? (
             "부위 번호가 없습니다. 어느 번호의 일인지 골라 주세요(번호 없이 둘 수 있는 것은 구분 '기타'뿐)"
           ) : m.absent?.length ? (
@@ -393,6 +394,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const revState = draft ? await revisionState(db, eid) : null;
   const t = totals(e.lines);
   const mism = new Map(lineMismatches(e.lines, damages).map((m) => [m.lineId, m]));
+  const mismBlock = [...mism.values()].filter((m) => m.block).length;
   const issuesBase = [...estimateIssues(e.lines, { registeredOn: e.vehicle.registeredOn, mileage: e.ro.mileage }), ...lineDamageIssues(e.lines, damages)];
   // 번호 옮기기: 금액과 상관없어 작성 중이 아니어도(보관된 견적 빼고) 된다
   const canMove = canWrite && e.status !== "void";
@@ -418,7 +420,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const partLike = draft ? partLikeLines(e.lines, partCtx.items) : new Map<string, EstPartOpt>();
   const issues = issuesBase;
   // 알림만(검토 요청은 됨, 대표 2026-12-04 "입력 도움은 도움이지 작업진행을 막아서는 안된다")
-  const hints = [...partLike].map(([lid, it]) => partLikeMsg(e.lines.find((x) => x.id === lid)!.name, it.name));
+  const hints = [...lineDamageNotices(e.lines, damages), ...[...partLike].map(([lid, it]) => partLikeMsg(e.lines.find((x) => x.id === lid)!.name, it.name))];
   const v = e.vehicle;
   const today = seoulDate();
   // 보관된 견적이면 지금 견적(가장 최근 차수)으로 안내
@@ -631,9 +633,14 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                 <span>줄은 번호(1번 → 2번 → … → 그 밖의 작업)대로 모이고, 같은 번호 안은 ▲▼로 바꿉니다. 정렬하면 같은 번호 안은 탈부착 → 판금 → 도장 → 부품 차례가 됩니다. 견적서·작업자용 견적표·정비명세서가 이 순서로 나옵니다(금액·승인은 그대로).</span>
               </form>
             )}
-            {mism.size > 0 && (
+            {mismBlock > 0 && (
               <p className="my-2 rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]">
-                번호와 작업이 맞지 않는 줄이 <b>{mism.size}개</b> 있습니다. 빨간 줄의 &apos;이 번호로 옮기기&apos;를 누르세요. 번호만 바뀌고 금액·승인은 그대로입니다. 고친 뒤 작업자용 견적표를 다시 뽑아 붙이세요.
+                부위 번호가 없는 줄이 <b>{mismBlock}개</b> 있습니다(기타만 번호 없이 둘 수 있음). 빨간 줄에서 번호를 고르세요. 이것은 검토 요청 전에 고쳐야 합니다.
+              </p>
+            )}
+            {mism.size - mismBlock > 0 && (
+              <p className="my-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm text-[var(--warn)]">
+                이름의 부위와 번호가 달라 보이는 줄이 <b>{mism.size - mismBlock}개</b> 있습니다. 노란 줄을 확인해 보세요. 맞으면 그대로 두어도 검토 요청은 됩니다. 고치려면 &apos;이 번호로 옮기기&apos;를 누르세요(금액·승인은 그대로).
               </p>
             )}
             <div className="overflow-x-auto" id={`est-lines-${e.id}`}>
