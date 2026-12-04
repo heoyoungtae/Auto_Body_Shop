@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { PORTAL_STEPS, PORTAL_SYNC } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
-import type { PortalLink, portalOrderView } from "@/modules/partner/service";
+import { liveOf, type PortalLink, type portalOrderView } from "@/modules/partner/service";
 import { Badge } from "../_ui";
 import { SubmitButton } from "../_submit";
 import { portalStepAction } from "./actions";
@@ -53,26 +53,32 @@ export function PortalLinkLine({ link, techbay = false }: { link: PortalLink; te
 }
 
 /** 테크베이(대표 결정 2026-12-03): '등록함' 단추 없이 상품화 앱 단계만 보여 준다.
- *  입고완료: 상품화접수에서 불러온 건은 입고 시작 때 자동(실패했으면 다시 보내기), 입고완료 목록에서 불러온 건(놓친 건 포함)은 상품화 앱에서 먼저 입고완료 */
-function TechbaySteps({ v, back }: { v: V; back: string }) {
+ *  입고완료: 상품화접수에서 불러온 건은 입고 시작 때 자동(실패했으면 다시 보내기), 입고완료 목록에서 불러온 건(놓친 건 포함)은 상품화 앱에서 먼저 입고완료.
+ *  대표 2026-12-04 "'상품화 앱에서' 문구 삭제하고 한 줄로": 칩은 단계 이름만, 설명은 마우스를 올리면(title). 바깥 틀 없이(contents) 차 줄에 이어 붙는다.
+ *  상품화 완료 등 그쪽 지금 상태는 갱신(payload.live)에서 읽는다 */
+function TechbaySteps({ v, back, inline }: { v: V; back: string; inline?: boolean }) {
   const done = v.posted.find((p) => p.step === "intake");
-  const box = "rounded-md border px-2 py-1 text-xs";
+  const live = liveOf(v.o);
+  const finished = live?.status === "completed";
+  const inThere = finished || live?.status === "reception_completed";
+  const box = "whitespace-nowrap rounded-md border px-2 py-0.5 text-xs";
+  const ok = `${box} border-[var(--ok)] bg-[var(--ok-soft)]`;
+  const wait = `${box} border-dashed border-[var(--line)] text-[var(--muted)]`;
+  const odd = live && !["requested", "reception_completed", "completed"].includes(live.status);
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs text-[var(--muted)]">상품화 앱</span>
-      <span className={`${box} border-[var(--ok)] bg-[var(--ok-soft)]`}>✓ 상품화접수</span>
+    <span className={inline ? "contents" : "flex flex-wrap items-center gap-2"}>
+      <span className={ok} title="상품화 앱 상품화접수">✓ 상품화접수</span>
       {done ? (
-        <span className={`${box} border-[var(--ok)] bg-[var(--ok-soft)]`}>
+        <span className={ok} title={done.auto ? "입고 시작 때 상품화 앱에 저절로 보냄" : "상품화 앱 입고완료"}>
           ✓ 입고완료 {seoulDateTime(done.at).slice(5)}
-          {done.auto && <span className="text-[var(--muted)]"> · 자동</span>}
-          {done.ext && !("error" in done.ext) && done.ext.at && <span className="text-[var(--muted)]"> · 그쪽 {seoulDateTime(done.ext.at).slice(5)}</span>}
+          {done.auto && <span className="text-[var(--muted)]"> 자동</span>}
         </span>
-      ) : !v.autoIntake ? (
-        <span className={`${box} border-[var(--ok)] bg-[var(--ok-soft)]`}>
-          ✓ 입고완료 <span className="text-[var(--muted)]">· 상품화 앱에서 먼저</span>
+      ) : !v.autoIntake || inThere ? (
+        <span className={ok} title="상품화 앱에서 먼저 입고완료(입고완료 목록에서 불러옴)">
+          ✓ 입고완료
         </span>
       ) : v.reached.includes("intake") ? (
-        <span className="flex flex-wrap items-center gap-2">
+        <>
           <Badge tone="warn">입고완료 못 보냄</Badge>
           <form action={portalStepAction}>
             <input type="hidden" name="intent" value="sync" />
@@ -86,20 +92,26 @@ function TechbaySteps({ v, back }: { v: V; back: string }) {
             <input type="hidden" name="back" value={back} />
             <SubmitButton variant="secondary">그쪽에서 직접 했음</SubmitButton>
           </form>
-        </span>
+        </>
       ) : (
-        <span className={`${box} border-dashed border-[var(--line)] text-[var(--muted)]`}>입고완료 · 입고 시작 때 저절로</span>
+        <span className={wait} title="입고 시작 때 상품화 앱에 저절로 보냄">입고완료</span>
       )}
       {/* 대표 질문(2026-12-03 "작업 완료가 빠진 것 아닌가"): 그쪽 주문 상태는 3가지뿐이지만,
           상품화 완료 전에 결과보고서에 항목마다 결과(작업완료·작업불가·부품대기)와 사진을 적는다 */}
-      <span className={`${box} border-dashed border-[var(--line)] text-[var(--muted)]`}>작업 완료(결과보고서) · 상품화 앱에서</span>
-      <span className={`${box} border-dashed border-[var(--line)] text-[var(--muted)]`}>상품화 완료 · 상품화 앱에서</span>
-    </div>
+      <span className={finished ? ok : wait} title="상품화 앱 결과보고서에 항목별 결과·사진을 적음">
+        {finished ? "✓ " : ""}작업 완료
+      </span>
+      <span className={finished ? ok : wait} title="상품화 앱에서 상품화 완료">
+        {finished ? "✓ " : ""}상품화 완료
+      </span>
+      {odd && <Badge tone="warn">상품화 앱: {live.label || live.status}</Badge>}
+    </span>
   );
 }
 
-export function PortalSteps({ v, back }: { v: V; back: string }) {
-  if (v.o.platform === "techbay") return <TechbaySteps v={v} back={back} />;
+/** inline: 테크베이 칩을 바깥 줄(flex)에 이어 붙인다(상품화 접수 목록 한 줄) */
+export function PortalSteps({ v, back, inline }: { v: V; back: string; inline?: boolean }) {
+  if (v.o.platform === "techbay") return <TechbaySteps v={v} back={back} inline={inline} />;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {(Object.keys(PORTAL_STEPS) as (keyof typeof PORTAL_STEPS)[]).map((s) => {

@@ -3,7 +3,7 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
-import { portalCustomers, portalOrders, techbayIntakeOrders, techbayPartScan, techbayStatus, techbayWaitingCount, techbayWatchInfo } from "@/modules/partner/service";
+import { liveOf, portalCustomers, portalOrders, techbayIntakeOrders, techbayPartScan, techbayStatus, techbayWaitingCount, techbayWatchInfo } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { AssistForm } from "../_assist";
 import { CheckGroup, RadioRow, SelectField, TextField } from "../_input";
@@ -15,6 +15,7 @@ import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "..
 import { importAction, partnerApproveAction } from "./actions";
 import { PortalSteps } from "./portal-steps";
 import { WaitingCount } from "./waiting-count";
+import { RefreshStates } from "./refresh-states";
 
 type Q = { customer?: string; load?: string; src?: string; parts?: string; error?: string; notice?: string };
 
@@ -52,6 +53,11 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
       loadError = userMessage(e);
     }
   }
+  // 마지막으로 상품화 앱을 읽은 시각(주문마다 남긴 것 가운데 가장 늦은 것)
+  const lastLive = list.reduce<string | null>((m, o) => {
+    const a = liveOf(o.o)?.at ?? null;
+    return a && (!m || a > m) ? a : m;
+  }, null);
   const back = `/portal-orders${custId ? `?customer=${custId}` : ""}`;
   const label = (r: TechbayOrder) =>
     `${r.plateNo || "번호 없음"} ${[r.make, r.model, r.year && `${r.year}년`, r.mileage && `${r.mileage.toLocaleString("ko-KR")}km`].filter(Boolean).join(" ")} · ${r.items.length ? r.items.map((i) => i.content).join(", ").slice(0, 80) : "항목 없음"}${r.requestedAt ? ` · 요청 ${r.requestedAt.slice(0, 10)}` : ""}`;
@@ -210,32 +216,36 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
             </details>
           )}
 
-          <Card title={`불러온 주문 ${list.length}건`} help={{ kind: "panel", id: "portal.todo" }}>
+          <Card
+            title={`불러온 주문 ${list.length}건`}
+            help={{ kind: "panel", id: "portal.todo" }}
+            actions={st.connected && list.some((o) => o.o.platform === "techbay") ? <RefreshStates last={lastLive} /> : undefined}
+          >
             {list.length ? (
               <ul className="divide-y divide-[var(--line)] text-sm">
                 {list.map((o) => (
-                  <li key={o.o.id} className="space-y-1 py-2">
-                    <p className="flex flex-wrap items-center gap-2">
-                      <b>{o.o.plateNo ?? "-"}</b>
-                      <span>{o.customerName}</span>
-                      <span className="text-xs text-[var(--muted)]">주문 {o.o.extNo ?? o.o.extId}</span>
+                  <li key={o.o.id} className="py-1.5">
+                    {/* 대표 2026-12-04: 차 한 건 한 줄(번호판·업체·주문·RO·단계 칩). 좁은 화면에서는 이어서 줄바꿈 */}
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <b className="whitespace-nowrap">{o.o.plateNo ?? "-"}</b>
+                      <span className="whitespace-nowrap">{o.customerName}</span>
+                      <span className="whitespace-nowrap text-xs text-[var(--muted)]">주문 {o.o.extNo ?? o.o.extId}</span>
                       {o.ro ? (
-                        <Link href={`/repairs/${o.ro.id}#portal`} className="text-[var(--accent)] hover:underline">
+                        <Link href={`/repairs/${o.ro.id}#portal`} className="whitespace-nowrap text-[var(--accent)] hover:underline">
                           {o.ro.docNo}
                         </Link>
                       ) : (
                         o.o.consultationId && (
-                          <Link href={`/consults/${o.o.consultationId}`} className="text-[var(--accent)] hover:underline">
+                          <Link href={`/consults/${o.o.consultationId}`} className="whitespace-nowrap text-[var(--accent)] hover:underline">
                             상담(입고 전)
                           </Link>
                         )
                       )}
-                      {/* 예전 '입고완료 주문 읽어 오기'와 놓친 건으로 불러온 것(대표 2026-12-03: 이력은 이 화면으로) */}
-                      {o.o.platform === "techbay" && !o.autoIntake && <span className="text-xs text-[var(--muted)]">입고완료 목록에서 불러옴</span>}
                       {/* 테크베이는 '등록 끝' 표시를 하지 않는다(대표 2026-12-03 "등록 끝 표시는 필요한가"): 단계 칩이 이미 보여 준다 */}
-                      {o.o.platform === "techbay" ? (o.todo.length ? <Badge tone="warn">입고완료 다시 보내야 함</Badge> : null) : o.todo.length ? <Badge tone="warn">등록할 것: {o.todo.map((s) => PORTAL_STEPS[s]).join("·")}</Badge> : o.posted.length ? <Badge tone="ok">등록 끝</Badge> : null}
+                      {o.o.platform !== "techbay" && (o.todo.length ? <Badge tone="warn">등록할 것: {o.todo.map((s) => PORTAL_STEPS[s]).join("·")}</Badge> : o.posted.length ? <Badge tone="ok">등록 끝</Badge> : null)}
+                      {o.o.platform === "techbay" && <PortalSteps v={o} back={back} inline />}
                     </p>
-                    {(o.o.platform === "techbay" || o.todo.length > 0) && <PortalSteps v={o} back={back} />}
+                    {o.o.platform !== "techbay" && o.todo.length > 0 && <PortalSteps v={o} back={back} />}
                   </li>
                 ))}
               </ul>

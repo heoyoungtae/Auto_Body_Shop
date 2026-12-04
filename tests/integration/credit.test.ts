@@ -12,7 +12,7 @@ import { myTodos } from "@/modules/dashboard/todo";
 import { billView, cancelBill, createBill, creditAccounts, creditCheck, creditLedger, recordBillPayment, setBillInvoice } from "@/modules/money/credit";
 import { billDueDate, creditWarnings, monthlyInvoiceDeadline, reachedSteps } from "@/modules/money/credit-rules";
 import { customerReceivables } from "@/modules/money/receipts";
-import { techbayIntakeOrders, techbayMissedInfo, techbayMissedSettings, techbaySkipMissed, techbayWaitingCount, importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus, techbayWatchBadge, techbayWatchSettings, techbayWatchTick } from "@/modules/partner/service";
+import { techbayIntakeOrders, techbayMissedInfo, techbayMissedSettings, techbaySkipMissed, techbayWaitingCount, importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus, techbayWatchBadge, techbayWatchSettings, techbayWatchTick, techbayRefreshStates, liveOf } from "@/modules/partner/service";
 import { deliver } from "@/modules/repair/inspect";
 import { DELIVERY_NOTICES } from "@/modules/repair/inspect-rules";
 import { approvedRepair, PNG } from "./flow";
@@ -263,7 +263,7 @@ describe("업체 주문 앱(테크베이)", () => {
       const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
       if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
       if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": ["sessionid=abc; Path=/", "csrftoken=tok; Path=/"].join(", ") });
-      if (u.startsWith("/reconditioning_orders/?status=requested")) return json({ results: [{ hash_id: "rq1", requested_at: "2026-11-09T10:00:00" }], next: null });
+      if (u.startsWith("/reconditioning_orders/?status=requested")) return json({ results: state === "completed" ? [] : [{ hash_id: "rq1", requested_at: "2026-11-09T10:00:00" }], next: null });
       if (u.startsWith("/reconditioning_orders/?")) return json({ results: [], next: null });
       if (u === "/reconditioning_orders/rq1/complete_reception/" && m === "POST") {
         if (failPost) return json({ toast: { message: "잠시 뒤 다시 시도해 주세요" } }, {}, 400);
@@ -304,6 +304,15 @@ describe("업체 주문 앱(테크베이)", () => {
     // 한 번 등록되면 다시 보내지 않는다
     expect(await syncTechbayReception(db, advisor(), { orderId: v.o.id }, f, now)).toBeNull();
     expect(calls.filter((c) => c.startsWith("POST /reconditioning_orders/"))).toHaveLength(2);
+    // 목록 갱신(대표 2026-12-04): 탭 번호로 맞추고, 두 탭에 없으면 상세를 읽어 상품화완료를 남긴다. 상품화완료는 다시 읽지 않는다
+    expect(await techbayRefreshStates(db, advisor(), f, now)).toEqual({ at: now.toISOString(), changed: 1 });
+    expect(liveOf((await portalOrderView(db, { orderId: v.o.id }))!.o)).toMatchObject({ status: "requested" });
+    state = "completed";
+    expect(await techbayRefreshStates(db, advisor(), f, now)).toMatchObject({ changed: 1 });
+    expect(liveOf((await portalOrderView(db, { orderId: v.o.id }))!.o)).toMatchObject({ status: "completed" });
+    const reads = calls.filter((c) => c === "GET /reconditioning_orders/rq1/").length;
+    expect(await techbayRefreshStates(db, advisor(), f, now)).toMatchObject({ changed: 0 });
+    expect(calls.filter((c) => c === "GET /reconditioning_orders/rq1/").length).toBe(reads);
   });
 
   it("놓친 건: 상품화 앱에서 먼저 입고완료된 건도 같은 단추로 함께 읽고, 기준일·빼 두기·감시 알림(대표 2026-12-03)", async () => {

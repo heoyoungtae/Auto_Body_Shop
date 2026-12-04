@@ -326,6 +326,49 @@ export async function techbayWaitingCount(db: Db, actor: Actor, f?: typeof fetch
   }
 }
 
+/** 불러온 주문 목록의 상품화 앱 지금 상태(대표 2026-12-04 "메뉴 들어갔을 때 상품화 앱 읽어 갱신, 갱신 버튼 누르면 다시").
+ *  상품화접수·입고완료 탭 번호만 읽어 맞추고, 두 탭 어디에도 없는 건만 하나씩 상세를 읽는다(상품화완료는 끝이라 다시 읽지 않음).
+ *  읽은 상태는 주문 payload.live 에 남긴다. 로그인 안 됐거나 읽지 못하면 null(화면은 예전 상태 그대로) */
+export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetch, now = new Date()): Promise<{ at: string; changed: number } | null> {
+  must(actor);
+  try {
+    const c = await techbayClient(db, actor.id, f);
+    const [req, rec] = [await c.listIds("requested"), await c.listIds("reception_completed")];
+    if (!req || !rec) return null;
+    const at = now.toISOString();
+    const reqSet = new Set(req);
+    const recSet = new Set(rec);
+    const rows = await db.select({ id: portalOrder.id, extId: portalOrder.extId, payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.platform, "techbay")).orderBy(desc(portalOrder.createdAt)).limit(100);
+    let changed = 0;
+    let detailReads = 0;
+    for (const r of rows) {
+      const old = (r.payload as { live?: PortalLive } | null)?.live;
+      let status = reqSet.has(r.extId) ? "requested" : recSet.has(r.extId) ? "reception_completed" : "";
+      let label = status === "requested" ? "상품화접수" : status === "reception_completed" ? "입고완료" : "";
+      if (!status) {
+        if (old?.status === "completed") {
+          status = old.status;
+          label = old.label;
+        } else if (detailReads < 30) {
+          detailReads++;
+          const st = await c.orderState(r.extId).catch(() => null);
+          if (!st) continue;
+          status = st.status;
+          label = st.label;
+        } else continue;
+      }
+      if (old?.status !== status) changed++;
+      await db.update(portalOrder).set({ payload: { ...(r.payload ?? {}), live: { status, label, at } } }).where(eq(portalOrder.id, r.id));
+    }
+    return { at, changed };
+  } catch {
+    return null;
+  }
+}
+export type PortalLive = { status: string; label: string; at: string };
+/** 주문에 남은 상품화 앱 상태(갱신으로 읽은 것) */
+export const liveOf = (o: { payload: unknown }): PortalLive | null => ((o.payload as { live?: PortalLive } | null)?.live ?? null);
+
 /** 대표 요청(2026-12-02): 상품화 앱 입고완료 건에 부품 요청이 있는지 읽어 보기(쓰지 않음) */
 export async function techbayPartScan(db: Db, actor: Actor, f?: typeof fetch, tab: "reception_completed" | "completed" = "reception_completed") {
   must(actor);
