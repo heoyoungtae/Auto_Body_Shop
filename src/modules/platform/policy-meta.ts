@@ -100,8 +100,5 @@ export function pickValue(key: PolicyKey, text: string): number | null {
 }
 
 /** 정책값에는 있지만 앱의 어떤 계산·알림도 아직 이 값을 읽지 않는 것(2026-12-04 점검). 바꿔도 앱이 달라지지 않으므로 화면에 표시한다. 연결하거나 지우면 여기서 뺀다 */
-export const NOT_USED_YET: readonly PolicyKey[] = [
-  "estimate.overrun_pct",
-  "five_s.red_tag_days",
-];
+export const NOT_USED_YET: readonly PolicyKey[] = [];
 export const notUsedYet = (k: string) => (NOT_USED_YET as readonly string[]).includes(k);

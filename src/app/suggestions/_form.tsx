@@ -1,13 +1,17 @@
 // 개선 제안 칸(제출·고치기 같이 씀)
-import { TextAreaField, TextField } from "../_input";
+import { RadioRow, TextAreaField, TextField } from "../_input";
 
-type S = { title: string; area: string | null; problem: string; proposal: string; effect: string | null };
+type S = { title: string; area: string | null; problem: string; proposal: string; effect: string | null; redTag?: boolean };
 
-export function SuggestionFields({ s }: { s?: S }) {
+/** zones: 3정5S 구역(설정 › 품질·안전 기준), redTagDays: 불요품 보류 날수(정책값) */
+export function SuggestionFields({ s, zones, redTagDays, edit }: { s?: S; zones: string[]; redTagDays: number; /** 고치기: 종류(불요품 여부)는 처음 올릴 때만 */ edit?: boolean }) {
   return (
     <>
+      {!edit && <div className="md:col-span-2">
+        <RadioRow help="sg.kind" name="kind" defaultValue={s?.redTag ? "redtag" : "idea"} options={[{ value: "idea", label: "개선 제안" }, { value: "redtag", label: `불요품(빨간 딱지, ${redTagDays}일 보류)` }]} />
+      </div>}
       <TextField help="sg.title" name="title" required defaultValue={s?.title} />
-      <TextField help="sg.area" name="area" defaultValue={s?.area ?? ""} suggestions={["A 판금", "B 도장 준비", "C 도장 부스", "D 조색실", "E 자재 창고", "F 공용 공구", "G 사무실·고객 대기실", "H 외부·주차"].map((v) => ({ value: v }))} />
+      <TextField help="sg.area" name="area" defaultValue={s?.area ?? ""} suggestions={zones.map((v) => ({ value: v }))} />
       <div className="md:col-span-2">
         <TextAreaField help="sg.problem" name="problem" required rows={3} defaultValue={s?.problem} />
       </div>

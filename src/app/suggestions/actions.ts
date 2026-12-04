@@ -12,12 +12,12 @@ import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 const input = (form: FormData): SuggestionInput => {
   const s = str(form);
-  return { title: s("title"), area: s("area"), problem: s("problem"), proposal: s("proposal"), effect: s("effect") };
+  return { title: s("title"), area: s("area"), problem: s("problem"), proposal: s("proposal"), effect: s("effect"), redTag: s("kind") === "redtag" };
 };
 
 export async function submitSuggestionAction(form: FormData) {
   const user = await requireUser();
-  let r = { id: "", docNo: "" };
+  let r = { id: "", docNo: "", replyDue: "", redTag: false };
   try {
     const db = await getDb();
     r = await submitSuggestion(db, user, input(form));
@@ -26,7 +26,7 @@ export async function submitSuggestionAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl("/suggestions/new", userMessage(e)));
   }
-  redirect(noticeUrl(`/suggestions/${r.id}`, `${r.docNo}로 제안했습니다. 사진이 있으면 아래에 올리세요. 공장장이 14일 안에 회신합니다`));
+  redirect(noticeUrl(`/suggestions/${r.id}`, r.redTag ? `${r.docNo}로 올렸습니다. 물건에 빨간 딱지를 붙이고 사진을 아래에 올리세요. ${r.replyDue}까지 보류한 뒤 공장장이 처분을 정합니다` : `${r.docNo}로 제안했습니다. 사진이 있으면 아래에 올리세요. 공장장이 ${r.replyDue}까지 회신합니다`));
 }
 
 export async function suggestionAction(form: FormData) {

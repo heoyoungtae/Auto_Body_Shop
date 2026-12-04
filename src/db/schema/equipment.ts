@@ -354,7 +354,9 @@ export const suggestion = pgTable(
       .notNull()
       .references(() => appUser.id),
     status: text("status").notNull().default("submitted"),
-    /** 결정 기한(제출 + 14일) */
+    /** 불요품(빨간 딱지) 처분 제안: 정책값 five_s.red_tag_days 동안 보류 뒤 처분 결정 */
+    redTag: boolean("red_tag").notNull().default(false),
+    /** 결정 기한(제출 + 회신 기한, 불요품이면 + 보류 기간) */
     replyDue: text("reply_due").notNull(),
     reply: text("reply"),
     decidedBy: uuid("decided_by").references(() => appUser.id),

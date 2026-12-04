@@ -419,6 +419,7 @@ export const MENU: MenuGroup[] = [
       { label: "돈·구매 기준", href: "/settings/money-basis", std: "STD-07" },
       { label: "인사 기준", href: "/settings/people-basis", std: "STD-11" },
       { label: "품질·안전 기준", href: "/settings/quality-basis", std: "STD-08" },
+      { label: "법정 값·시스템 한도", href: "/settings/fixed-values" },
       { label: "공임 기준표", perm: ["settings.edit"], href: "/settings/labor", std: "F-03-01" },
       { label: "업체 단가표", perm: ["rates.partner", "estimate.write"], href: "/settings/labor/partner", std: "F-03-01" },
       { label: "간소화", perm: ["settings.edit"], href: "/settings/simplify" },

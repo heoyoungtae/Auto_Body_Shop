@@ -228,5 +228,3 @@ export const SG_TONE: Record<SgStatus, "neutral" | "ok" | "warn" | "danger" | "a
 /** 공장장 결정(15.2) */
 export const SG_DECISIONS = { adopted: "채택", held: "보류", rejected: "불채택" } as const;
 export type SgDecision = keyof typeof SG_DECISIONS;
-/** 회신 기한: 제출 뒤 14일 */
-export const SG_REPLY_DAYS = 14;

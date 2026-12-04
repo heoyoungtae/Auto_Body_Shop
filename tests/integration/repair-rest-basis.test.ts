@@ -8,6 +8,7 @@ import { claimDeadlines, claimDaysOf } from "@/modules/repair/claim-rules";
 import { DEFAULT_CAT_WORDS, normBasis } from "@/modules/repair/estimate-basis";
 import { loadBasis, resetBasis, saveWordSets } from "@/modules/repair/estimate-basis-store";
 import { ruleCategory } from "@/modules/repair/line-recategorize";
+import { overrunOf } from "@/modules/repair/estimate-rules";
 import { carbookConfig, saveCarbookConfig } from "@/modules/carbook/service";
 import { DEFAULT_ITEM_INTERVALS, mileageGuess } from "@/modules/carbook/rules";
 import { notUsedYet, NOT_USED_YET } from "@/modules/platform/policy-meta";
@@ -68,7 +69,13 @@ describe("고객·수리 나머지 기준", () => {
   });
 
   it("안 쓰던 정책값을 앱이 쓴다(대표 2026-12-04 '앱이 쓰도록 연결')", async () => {
-    expect([...NOT_USED_YET].sort()).toEqual(["estimate.overrun_pct", "five_s.red_tag_days"]);
+    expect([...NOT_USED_YET]).toEqual([]);
+    // 견적 초과 허용: 변경 견적이 앞 승인보다 늘어난 비율과 허용 넘음(재승인은 그대로)
+    expect(overrunOf(100000, 100000, 0)).toMatchObject({ diff: 0, over: false });
+    expect(overrunOf(100000, 100001, 0)).toMatchObject({ over: true });
+    expect(overrunOf(100000, 110000, 10)).toMatchObject({ diff: 10000, pct: 10, over: false });
+    expect(overrunOf(100000, 110001, 10)).toMatchObject({ over: true });
+    expect(overrunOf(100000, 90000, 0)).toMatchObject({ diff: -10000, pct: -10, over: false });
     expect(workedMinutes({ from: 8 * 60, to: 18 * 60 })).toBe(540);
     expect(workedMinutes({ from: 9 * 60, to: 14 * 60 })).toBe(270);
   });

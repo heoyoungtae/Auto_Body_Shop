@@ -11,6 +11,7 @@ import {
 } from "@/modules/customer/service";
 import { equipmentDailyAlerts } from "@/modules/equipment/service";
 import { ncDailyAlerts } from "@/modules/quality/nc";
+import { redTagDailyAlerts } from "@/modules/equipment/suggestion";
 import { csDailyAlerts } from "@/modules/cs/service";
 import { syncNextMinWage } from "@/modules/staff/min-wage";
 import { instructionDailyAlerts } from "@/modules/task/service";
@@ -68,7 +69,8 @@ export const JOBS: Record<string, JobFn> = {
     const corr = await corrDailyAlerts(db, now);
     const dayClose = await autoCloseDays(db, now);
     const lp = await leavePromoteDaily(db, now);
-    return `만료 세션 ${removed.length}건 정리 · ${due} · ${purged} · ${equip} · ${nc} · ${cs} · ${wage.message} · ${wi} · ${stock} · ${sch} · ${hol.message} · ${legal} · ${env} · ${goal} · ${tr} · ${law.message} · ${nts} · ${supNts} · ${cbIdle} · ${corr} · ${dayClose} · ${lp}`;
+    const redTag = await redTagDailyAlerts(db, now);
+    return `만료 세션 ${removed.length}건 정리 · ${due} · ${purged} · ${equip} · ${nc} · ${cs} · ${wage.message} · ${wi} · ${stock} · ${sch} · ${hol.message} · ${legal} · ${env} · ${goal} · ${tr} · ${law.message} · ${nts} · ${supNts} · ${cbIdle} · ${corr} · ${dayClose} · ${lp} · ${redTag}`;
   },
   /** 매일 16:00: 내일 입고 예약 전날 안내(STD-01 7단계), 내 차 수첩 알림(정기검사·보증·소모품·보험), 오늘부터 게시하는 홈페이지 공지 알림 */
   /** 12:00·17:00: 급하지 않은 알림 묶음(간소화 simple.notice_digest, 꺼져 있으면 아무것도 안 함) */

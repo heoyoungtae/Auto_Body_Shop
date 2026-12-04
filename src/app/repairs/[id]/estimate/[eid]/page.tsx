@@ -405,6 +405,8 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const [freshHead, freshLines] = draft ? await Promise.all([freshFor(db, "estimate.header", eid), freshForMany(db, "estimate.line", e.lines.map((l) => l.id))]) : [undefined, {} as Record<string, string>];
   // 작성 중 새 차수면 앞 차수와 비교(바꾼 것 없으면 '고치기 취소' 안내)
   const revState = draft ? await revisionState(db, eid) : null;
+  // 변경 견적이 앞 승인보다 얼마나 늘었는지(정책값 '견적 초과 허용'): 작성 중~고객 승인 전까지 보인다
+  const overrun = draft ? revState?.overrun : ["review", "approved", "sent"].includes(e.status) ? (await revisionState(db, eid))?.overrun : null;
   const t = totals(e.lines);
   const mism = new Map(lineMismatches(e.lines, damages).map((m) => [m.lineId, m]));
   const mismBlock = [...mism.values()].filter((m) => m.block).length;
@@ -505,6 +507,13 @@ export default async function EstimatePage({ params, searchParams }: { params: P
             <SubmitButton variant="secondary">고치기 취소({revState.base.rev}차로)</SubmitButton>
           </form>
         </div>
+      )}
+      {overrun && overrun.diff !== 0 && (
+        <p className={`mt-3 rounded-md border px-3 py-2 text-sm ${overrun.over ? "border-[var(--warn)] bg-[var(--warn-soft)]" : "border-[var(--line)] bg-[var(--bg)]"}`}>
+          변경 견적: 앞 승인 금액보다 <b>{overrun.diff > 0 ? "+" : "−"}{won(Math.abs(overrun.diff))}원({overrun.diff > 0 ? "+" : ""}{overrun.pct}%)</b>
+          {overrun.diff > 0 && (overrun.over ? ` — 견적 초과 허용 ${overrun.allowPct}%를 넘습니다.` : ` — 견적 초과 허용 ${overrun.allowPct}% 안입니다.`)} 고객 재승인은 그대로 받습니다.{" "}
+          <Link href="/settings/policies?key=estimate.overrun_pct" className="text-[var(--accent)] underline">허용 비율</Link>
+        </p>
       )}
       {e.status === "void" && (
         <p className="mt-3 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm">

@@ -45,3 +45,6 @@ export function normQualityBasis(d: Record<string, unknown>): QualityBasis {
 
 /** 구역 표시 이름("A 판금") */
 export const zoneLabel = (b: Pick<QualityBasis, "zones">, code: string | null | undefined) => (code ? (code in b.zones ? `${code} ${b.zones[code as ZoneCode]}` : code) : "");
+
+/** 구역 고르기 목록("A 판금" 꼴, 개선 제안 구역 칸 등) */
+export const zoneChoices = (b: Pick<QualityBasis, "zones">) => Object.entries(b.zones).map(([c, n]) => `${c} ${n}`);
