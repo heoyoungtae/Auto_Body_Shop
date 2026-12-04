@@ -23,11 +23,16 @@ export default async function CreditAccountsPage() {
     <>
       <PageTitle
         help="credit"
-        sub="업체 고객은 결제 없이 출고하고(외상), 달이 끝나면 업체별 청구서 한 장으로 받습니다. 정비명세서를 발급·출고한 날 매출과 외상매출금이 생기고, 입금을 적으면 줄어듭니다."
+        sub="업체 고객은 결제 없이 출고하고(외상), 출고일마다 거래명세서가, 청구 기간마다 청구서가 저절로 모입니다. 정비명세서를 발급·출고한 날 매출과 외상매출금이 생기고, 입금을 적으면 줄어듭니다."
         actions={
-          <Link href="/customers/new" className={buttonClass("secondary")}>
-            업체 고객 등록
-          </Link>
+          <>
+            <Link href="/money/accounts/ledger" className={buttonClass("secondary")}>
+              매출처 원장
+            </Link>
+            <Link href="/customers/new" className={buttonClass("secondary")}>
+              업체 고객 등록
+            </Link>
+          </>
         }
       >
         업체 외상(외상매출금)

@@ -49,6 +49,9 @@ export type CreditLine = {
   billNo: string | null;
   /** 일자별 거래명세서(TS) */
   tradeDocId: string | null;
+  /** 청구서에서 빼서 넘긴 날(이 날이 든 청구 기간에 모임) */
+  billDeferOn: string | null;
+  billDeferNote: string | null;
 };
 
 /** 업체 고객의 외상 출고 건(정비명세서 payMethod=credit)과 받은 금액. customerId 를 주면 그 업체만 */
@@ -88,6 +91,8 @@ export async function creditLines(db: Db, customerId?: string): Promise<(CreditL
       billId: bill && !bill.cancelledAt ? bill.id : null,
       billNo: bill && !bill.cancelledAt ? bill.docNo : null,
       tradeDocId: st.tradeDocId,
+      billDeferOn: st.billDeferOn,
+      billDeferNote: st.billDeferNote,
     };
   });
 }
@@ -193,8 +198,9 @@ function mustBill(actor: Actor) {
 }
 
 /** 청구서 만들기: 고른 외상 출고 건을 한 장으로. 받을 날은 결제 조건으로 계산 */
-export async function createBill(db: Db, actor: Actor, customerId: string, statementIds: string[], note = "", now = new Date()) {
-  mustBill(actor);
+export async function createBill(db: Db, actor: Actor | null, customerId: string, statementIds: string[], note = "", now = new Date(), period?: { from: string; to: string }) {
+  // actor 가 없으면 매일 작업의 자동 발행(설정 › 거래처 청구 '자동 발행')
+  if (actor) mustBill(actor);
   const c = await businessCustomer(db, customerId);
   if (c.kind !== "business") throw new CreditError("업체 고객만 청구서를 만듭니다");
   const ids = [...new Set(statementIds.filter(Boolean))];
@@ -204,7 +210,7 @@ export async function createBill(db: Db, actor: Actor, customerId: string, state
   const billed = lines.find((l) => l.billId);
   if (billed) throw new CreditError(`${billed.roNo}은(는) 이미 청구서 ${billed.billNo}에 들어 있습니다`);
   const today = seoulDate(now);
-  const ym = lines.map((l) => l.deliveredOn.slice(0, 7)).sort().at(-1)!;
+  const ym = period ? period.to.slice(0, 7) : lines.map((l) => l.deliveredOn.slice(0, 7)).sort().at(-1)!;
   const cal = await bankCalendar(db);
   const dueOn = forwardToBusinessDay(billDueDate(ym, today, c.payTerm, c.payDay), (d) => isBusinessDay(cal, d));
   const total = lines.reduce((s, l) => s + l.totalWon, 0);
@@ -213,10 +219,10 @@ export async function createBill(db: Db, actor: Actor, customerId: string, state
     const docNo = await nextDocNo(tx, "BL", now);
     const [b] = await tx
       .insert(arBill)
-      .values({ docNo, customerId, ym, issuedOn: today, dueOn, payTerm: c.payTerm ?? "next_end", supplyWon: total - vat, vatWon: vat, totalWon: total, note: note.trim() || null, createdBy: actor.id })
+      .values({ docNo, customerId, ym, periodFrom: period?.from ?? null, periodTo: period?.to ?? null, issuedOn: today, dueOn, payTerm: c.payTerm ?? "next_end", supplyWon: total - vat, vatWon: vat, totalWon: total, note: note.trim() || null, createdBy: actor?.id ?? null })
       .returning({ id: arBill.id });
     await tx.update(repairStatement).set({ billId: b.id }).where(inArray(repairStatement.id, ids));
-    await writeAudit(tx, { actorId: actor.id, action: "bill.create", entityType: "ar_bill", entityId: docNo, after: { customer: c.name, ym, total, dueOn, count: ids.length } });
+    await writeAudit(tx, { actorId: actor?.id ?? null, action: "bill.create", entityType: "ar_bill", entityId: docNo, after: { customer: c.name, ym, period: period ?? null, auto: !actor, total, dueOn, count: ids.length } });
     return { id: b.id, docNo, dueOn, total };
   });
 }
@@ -315,25 +321,13 @@ export async function recordBillPayment(db: Db, actor: Actor, billId: string, in
   return { vouchers: made, remain: v.remain - amount, billNo: v.b.docNo };
 }
 
-/** 내 할 일: 청구서 만들기(지난달 외상), 월 합계 세금계산서, 받을 날 지남 */
+/** 내 할 일: 월 합계 세금계산서, 받을 날 지남(청구서 발행 대기는 bill-draft.ts billTodos) */
 export async function creditTodos(db: Db, actor: Actor, today: string) {
   type T = { key: string; when: "late" | "today" | "soon"; what: string; detail?: string; href: string; action: string };
   const out: T[] = [];
   if (!can(actor, "money.close_month")) return out;
-  const ym = today.slice(0, 7);
   const accounts = await creditAccounts(db, new Date(`${today}T03:00:00Z`));
-  const lines = await creditLines(db);
   for (const a of accounts) {
-    const unbilledOld = lines.filter((l) => l.customerId === a.c.id && !l.billId && l.remain > 0 && l.deliveredOn.slice(0, 7) < ym);
-    if (unbilledOld.length)
-      out.push({
-        key: `bill-make-${a.c.id}-${ym}`,
-        when: today.slice(8) > "05" ? "late" : "today",
-        what: `거래처 청구서 만들기: ${a.c.name} ${unbilledOld.length}건 ${won(unbilledOld.reduce((s, l) => s + l.remain, 0))}`,
-        detail: `지난달까지 외상 출고분 · 결제 조건 ${a.term}`,
-        href: `/money/accounts/${a.c.id}`,
-        action: "청구서 만들기",
-      });
     if (a.overdue > 0)
       out.push({
         key: `credit-late-${a.c.id}`,

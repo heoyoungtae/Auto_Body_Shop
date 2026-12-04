@@ -236,6 +236,9 @@ export const arBill = pgTable(
       .references(() => customer.id),
     /** 청구하는 달(YYYY-MM, 출고일 기준) */
     ym: text("ym").notNull(),
+    /** 청구 기간(대표 2026-12-04 기간별 자동 청구서). 예전에 손으로 만든 청구서는 비어 있음 */
+    periodFrom: text("period_from"),
+    periodTo: text("period_to"),
     issuedOn: text("issued_on").notNull(),
     dueOn: text("due_on").notNull(),
     payTerm: text("pay_term").notNull(),

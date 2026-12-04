@@ -1,0 +1,45 @@
+// 매출처 원장 엑셀 받기(화면과 같은 조건·같은 칸)
+import { getDb } from "@/db/runtime";
+import { can } from "@/modules/auth/permissions";
+import { arLedger, KIND_LABEL, LEDGER_VIEWS, normLedgerQuery } from "@/modules/money/ar-ledger";
+import { seoulDate } from "@/modules/platform/time";
+import { writeXlsx, type XCell } from "@/modules/platform/xlsx-write";
+import { currentUser } from "../../_lib/session";
+
+export async function GET(req: Request) {
+  const user = await currentUser();
+  if (!user || user.mustChangePassword) return new Response("로그인이 필요합니다", { status: 401 });
+  if (!can(user, "money.view")) return new Response("권한이 없습니다", { status: 403 });
+  const today = seoulDate();
+  const q = normLedgerQuery(Object.fromEntries(new URL(req.url).searchParams), today);
+  const r = await arLedger(await getDb(), q);
+  const who = q.customerId ? (r.customers[0]?.name ?? "") : "업체 전체";
+  const top: XCell[][] = [[`매출처 원장 · ${who}`], [`${q.from} ~ ${q.to} · ${LEDGER_VIEWS[q.view]} · 뽑은 날 ${today}`], []];
+  let rows: XCell[][];
+  let widths: number[];
+  if (q.view === "ledger") {
+    rows = [["업체", "날짜", "구분", "번호", "적요", "매출", "입금", "잔액"]];
+    for (const b of r.blocks) {
+      for (const e of b.entries) rows.push([b.name, e.on, KIND_LABEL[e.kind], e.no ?? "", e.memo, e.sale || null, e.pay || null, e.kind === "bill" ? null : e.balance]);
+      rows.push([b.name, "", "합계", "", "", b.sale, b.pay, b.balance]);
+    }
+    widths = [18, 12, 6, 16, 32, 13, 13, 13];
+  } else if (q.view === "cars") {
+    rows = [["업체", "출고일", "차량번호", "수리 건", "거래명세서", "금액", "받음", "남음", "받을 날", "청구서"]];
+    for (const l of r.cars) rows.push([l.customerName, l.deliveredOn, l.plateNo, l.roNo, l.tradeDocNo ?? "", l.totalWon, l.paid, l.remain, l.remain > 0 ? l.dueOn : "", l.billNo ?? "청구 전"]);
+    widths = [18, 12, 12, 15, 15, 12, 12, 12, 12, 15];
+  } else {
+    rows = [["업체", "발행일", "번호", "청구 기간", "대수", "금액", "받음", "남음", "받을 날", "세금계산서", "상태"]];
+    for (const b of r.bills) rows.push([b.customerName, b.issuedOn, b.docNo, b.periodFrom && b.periodTo ? `${b.periodFrom} ~ ${b.periodTo}` : `${b.ym} 출고분`, b.count, b.totalWon, b.paid, b.remain, b.dueOn, b.taxInvoiceNo ?? "", b.cancelledAt ? "취소" : b.remain <= 0 ? "다 받음" : "받을 돈 남음"]);
+    widths = [18, 12, 15, 24, 6, 12, 12, 12, 12, 26, 12];
+  }
+  const buf = writeXlsx([{ name: "매출처 원장", rows: [...top, ...rows], widths, header: true, headerRow: top.length }]);
+  const name = `매출처원장_${who}_${q.from}_${q.to}.xlsx`;
+  return new Response(new Uint8Array(buf), {
+    headers: {
+      "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+      "cache-control": "private, no-store",
+    },
+  });
+}

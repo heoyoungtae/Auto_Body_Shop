@@ -472,6 +472,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "customer.business": "업체 거래 조건 저장",
   "bill.invoice": "월 합계 세금계산서 번호 적음",
   "bill.pay": "거래처 청구서 입금 적음",
+  "bill.defer": "청구서에서 차를 다음 기간으로 넘김",
+  "bill.undefer": "넘긴 차를 원래 청구 기간으로 되돌림",
   "techbay.settings": "테크베이 연결 설정",
   "techbay.login": "테크베이 로그인",
   "techbay.logout": "테크베이 연결 끊음",
