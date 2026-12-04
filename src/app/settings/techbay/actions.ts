@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { resetRules, restoreRules, saveRuleRow } from "@/modules/partner/techbay-check";
 import { changePolicy, loadPolicy } from "@/modules/platform/policy";
-import { rscSettings, rscSheetSettings, rscTest } from "@/modules/partner/rsc-service";
+import { rscFillSettings, rscSettings, rscSheetSettings, rscTest } from "@/modules/partner/rsc-service";
 import { seoulDate } from "@/modules/platform/time";
 import { errorUrl, noticeUrl, requireOwner, requireUser, userMessage } from "../../_lib/session";
 
@@ -100,6 +100,11 @@ export async function rscAction(form: FormData) {
     else if (intent === "clear") {
       await rscSettings(db, user, { url: "", vendorId: "", username: "", password: "", clear: true });
       msg = "관제 로그인 정보를 지웠습니다. 현황표는 이 앱 공정으로만 뽑힙니다";
+    } else if (intent === "fill") {
+      const items = form.getAll("items").map(String);
+      const pick = (k: string) => items.includes(k);
+      await rscFillSettings(db, user, { on: str(form, "on") !== "0", color: pick("color"), paint: pick("paint"), origin: pick("origin"), year: pick("year"), extras: pick("extras"), due: pick("due"), every: Number(str(form, "every")), hours: Number(str(form, "hours")) });
+      msg = "관제 차량 정보 채우기 설정을 저장했습니다";
     } else if (intent === "sheet") {
       await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0" });
       msg = "현황표 기준을 저장했습니다";

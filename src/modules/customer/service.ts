@@ -1,5 +1,7 @@
 // 고객·차량·동의·상담 일지 — 사내 표준서 STD-01(상담·예약), STD-13(개인정보), 설계서 6.1·9.2
 // 규칙: 동의 없이 연락처를 저장하지 않는다. 같은 전화번호·차량번호는 새로 만들지 않고 다시 쓴다.
+import { coatOf, isColorKind, isGloss } from "./paint-info";
+import { isOrigin } from "@/modules/repair/partner-rate-rules";
 import { closedReason, type ShopCalendar } from "@/modules/platform/business-days";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
@@ -179,6 +181,12 @@ export type VehicleInput = {
   trim?: string;
   year?: number | null;
   colorCode?: string;
+  /** 도장 정보(대표 2026-12-04). 안 주면(undefined) 지난 값 유지, 빈 글자면 지움 */
+  colorName?: string;
+  coat?: string;
+  gloss?: string;
+  colorKind?: string;
+  origin?: string;
   mileage?: number | null;
   /** 수리 사양(VEHICLE_OPTIONS 키). 주면 통째로 바꾸고, 안 주면 지난 값 유지 */
   options?: string[];
@@ -215,6 +223,11 @@ export async function saveVehicle(db: Db, actorId: string | null, customerId: st
     generation: clean(input.generation) ?? (model !== old?.model ? null : old?.generation) ?? generationFor(model, year ?? old?.year)?.code ?? null,
     trim: clean(input.trim) ?? old?.trim ?? null,
     colorCode: clean(input.colorCode)?.toUpperCase() ?? old?.colorCode ?? null,
+    colorName: input.colorName === undefined ? (old?.colorName ?? null) : (clean(input.colorName) ?? null),
+    coat: input.coat === undefined ? (old?.coat ?? null) : coatOf(input.coat),
+    gloss: input.gloss === undefined ? (old?.gloss ?? null) : isGloss(input.gloss) ? input.gloss : null,
+    colorKind: input.colorKind === undefined ? (old?.colorKind ?? null) : isColorKind(input.colorKind) ? input.colorKind : null,
+    origin: input.origin === undefined ? (old?.origin ?? null) : isOrigin(input.origin) ? input.origin : null,
     options: input.options ? input.options.filter(isVehicleOption) : (old?.options ?? []),
     bodyType: input.bodyType === undefined ? (old?.bodyType ?? null) : isBodyType(input.bodyType) ? input.bodyType : null,
     ...(mileage != null ? { mileage, mileageOn: today } : {}),

@@ -2,7 +2,8 @@
 import type { rscInfo } from "@/modules/partner/rsc-service";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { RadioRow, TextField } from "../../_input";
+import { CheckGroup, NumberField, RadioRow, TextField } from "../../_input";
+import { FILL_ITEMS } from "@/modules/partner/rsc-fill";
 import { SubmitButton } from "../../_submit";
 import { Badge, Card } from "../../_ui";
 import { PrintLink } from "../../_print-link";
@@ -160,6 +161,84 @@ export function RscSheetCard({
           <li>관제 남은 작업 싣기: {s.rsc ? "켬" : "끔"}</li>
           <li>관제에만 있는 차도 싣기: {s.rscOnly ? "켬" : "끔"}</li>
           <li>메모 칸: {s.memo ? "켬" : "끔"}</li>
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** 입고완료 뒤 관제에서 차량 정보 채우기(대표 2026-12-04): 항목마다 켜고 끄기, 읽는 간격·기간 */
+export function RscFillCard({
+  info,
+  canEdit,
+}: {
+  info: Info;
+  canEdit: boolean;
+}) {
+  const f = info.fill;
+  const on = FILL_ITEMS.filter((x) => f[x.k]).map((x) => x.k);
+  return (
+    <Card
+      title="관제에서 차량 정보 채우기"
+      help={{ kind: "panel", id: "set.rscFill" }}
+    >
+      <p className="mb-2 text-xs text-[var(--muted)]">
+        테크베이 차가 입고완료되면 관제를 읽어 차량정보의 빈 칸만 채우고, 다른
+        값·추가 요청 항목·반납일은 공장장·상담원에게 알립니다. 지금까지{" "}
+        {info.filledCount}대 확인.
+      </p>
+      {canEdit ? (
+        <AssistForm
+          id="rsc-fill"
+          action={rscAction}
+          className="space-y-2 text-sm"
+        >
+          <input type="hidden" name="intent" value="fill" />
+          <RadioRow
+            help="rsc.fillOn"
+            name="on"
+            options={ONOFF}
+            defaultValue={f.on ? "1" : "0"}
+          />
+          <CheckGroup
+            help="rsc.fillItems"
+            name="items"
+            options={FILL_ITEMS.map((x) => ({ value: x.k, label: x.label }))}
+            defaultChecked={on}
+          />
+          <div className="flex flex-wrap gap-3">
+            <NumberField
+              help="rsc.fillEvery"
+              name="every"
+              unit="분"
+              min={5}
+              max={120}
+              required
+              defaultValue={f.every}
+            />
+            <NumberField
+              help="rsc.fillHours"
+              name="hours"
+              unit="시간"
+              min={1}
+              max={24}
+              required
+              defaultValue={f.hours}
+            />
+          </div>
+          <SubmitButton>저장</SubmitButton>
+        </AssistForm>
+      ) : (
+        <ul className="text-sm">
+          <li>채우기: {f.on ? "켬" : "끔"}</li>
+          {FILL_ITEMS.map((x) => (
+            <li key={x.k}>
+              {x.label}: {f[x.k] ? "켬" : "끔"}
+            </li>
+          ))}
+          <li>
+            입고완료 뒤 {f.every}분마다 {f.hours}시간까지
+          </li>
         </ul>
       )}
     </Card>
