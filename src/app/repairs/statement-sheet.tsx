@@ -28,7 +28,7 @@ function SheetPage({ st, s, fileBase, rows, no, of }: { st: typeof repairStateme
   const [y, m, d] = st.issuedOn.split("-");
   return (
   <FitPage className={no > 1 ? "print-page mt-6 print:mt-0" : ""} group={`st-${st.id}`}>
-  <article className="mx-auto max-w-[190mm] bg-white p-4 text-[11px] leading-snug text-black print:max-w-none print:p-0">
+  <article data-keep-table className="mx-auto max-w-[190mm] bg-white p-4 text-[11px] leading-snug text-black print:max-w-none print:p-0">
     <p className="flex justify-between text-[10px]"><span>■ 자동차관리법 시행규칙 [별지 제89호의2서식] &lt;개정 2025. 2. 14.&gt;</span><PageNo no={no} of={of} /></p>
     <h1 className="my-2 text-center text-xl font-bold tracking-[0.3em]">자동차점검ㆍ정비명세서</h1>
     <table className="w-full border-collapse">

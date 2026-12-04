@@ -57,7 +57,7 @@ export function TradeSheet({ view }: { view: TradeView }) {
         const last = p === pages.length - 1;
         return (
           <div key={p} className={`overflow-x-auto print:overflow-visible ${p ? "print-page mt-8 print:mt-0" : ""}`}>
-            <article className="mx-auto min-w-[270mm] max-w-[277mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
+            <article data-keep-table className="mx-auto min-w-[270mm] max-w-[277mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
               <h1 className="my-2 text-center text-2xl font-bold tracking-[0.6em]">거래명세서</h1>
               <div className="mb-3 flex items-end justify-between gap-6">
                 <table className="w-[110mm] border-collapse">

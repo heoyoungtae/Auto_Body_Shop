@@ -39,7 +39,7 @@ function SheetPage({ e, fileBase, rows, no, of }: { e: Est; fileBase: string; ro
   const blanks = of === 1 ? Math.max(0, MIN_ROWS - rows.length) : 0;
   return (
   <FitPage className={no > 1 ? "print-page mt-6 print:mt-0" : ""} group={`est-${e.id}`}>
-  <article className="mx-auto max-w-[190mm] bg-white p-4 text-[11px] leading-snug text-black print:max-w-none print:p-0">
+  <article data-keep-table className="mx-auto max-w-[190mm] bg-white p-4 text-[11px] leading-snug text-black print:max-w-none print:p-0">
     <p className="flex justify-between text-[10px]"><span>■ 자동차관리법 시행규칙 [별지 제89호의3 서식] &lt;개정 2023. 6. 9.&gt;</span><PageNo no={no} of={of} /></p>
     <h1 className="my-2 text-center text-xl font-bold tracking-[0.3em]">자동차점검ㆍ정비견적서</h1>
     <table className="w-full border-collapse">
