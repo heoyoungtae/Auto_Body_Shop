@@ -26,7 +26,7 @@ import { supplierOptions } from "@/modules/purchase/supplier";
 import { loadPolicy } from "@/modules/platform/policy";
 import type { SupOpt } from "../../../../stock/supplier-picker";
 import { AssistForm } from "../../../../_assist";
-import { CheckGroup, DateField, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../../../_input";
+import { CheckGroup, DateField, MiniSelect, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../../../_input";
 import { koMoney } from "../../../../_format";
 import { SubmitButton } from "../../../../_submit";
 import { requireUser } from "../../../../_lib/session";
@@ -84,18 +84,7 @@ function CategoryPick({ l, roId, eid, can: ok }: { l: { id: string; category: st
       <form action={recategorizeAction} className="pick-ok mt-1 flex items-center gap-1 text-[var(--fg)]">
         <input type="hidden" name="back" value={`/repairs/${roId}/estimate/${eid}`} />
         <input type="hidden" name="ln" value={l.id} />
-        <select name={`cat_${l.id}`} required defaultValue="" aria-label="바꿀 항목 구분" className="h-9 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-1.5 text-sm">
-          <option value="" disabled>
-            고르기
-          </option>
-          {categoryOptions(false)
-            .filter((o) => o.value !== l.category)
-            .map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-        </select>
+        <MiniSelect help="est.category" name={`cat_${l.id}`} required placeholder="고르기" options={categoryOptions(false).filter((o) => o.value !== l.category)} />
         <button type="submit" title="이 구분으로 바꾸기(금액은 그대로)" className={`pick-btn ${buttonClass("primary")} h-9! min-h-0! px-2.5! text-sm`}>
           적용
         </button>
