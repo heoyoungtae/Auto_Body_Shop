@@ -570,7 +570,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 </li>
               ))}
             </ul>
-            {v.history.length > HISTORY_FIRST && <MoreRows />}
+            {v.history.length > HISTORY_FIRST && <MoreRows hidden={v.history.length - HISTORY_FIRST} />}
             </>
           ) : (
             <p className="text-sm text-[var(--muted)]">아직 이력이 없습니다. 서버가 다음 상태 알림 때 그동안의 업데이트 기록을 보내 줍니다.</p>

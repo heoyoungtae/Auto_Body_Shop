@@ -5,9 +5,9 @@
 // 그래도 남은 줄은 이 단추로 한꺼번에 펼친다(휴대폰 1열은 처음 줄 수만 보이고 단추로 펼침). 펼친 줄은 data-more 를 떼어 자동 배치가 다시 숨기지 않게 한다.
 import { useEffect, useRef, useState } from "react";
 
-export function MoreRows({ unit = "건" }: { /** 남은 수 뒤에 붙는 말 */ unit?: string }) {
+export function MoreRows({ hidden, unit = "건" }: { /** 처음에 숨긴 줄 수. 처음 그릴 때부터 단추를 보여, 단추가 나중에 생겨 패널 높이가 바뀌는 일을 막는다 */ hidden: number; /** 남은 수 뒤에 붙는 말 */ unit?: string }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const [left, setLeft] = useState(0);
+  const [left, setLeft] = useState(hidden);
   const [open, setOpen] = useState(false);
   const panel = () => ref.current?.closest("section") ?? null;
 

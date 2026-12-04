@@ -326,6 +326,9 @@ export function PanelPack() {
     let frame = 0;
     const ro = new ResizeObserver(() => schedule());
     const watched = new Set<Element>();
+    // 패널 속 내용이 바뀌면(줄 보이기·접기 펼치기·글자 바뀜) 다시 잰다. 높이를 정해 둔 패널은 내용이 늘어도 상자 크기가 그대로라
+    // ResizeObserver 로는 모른다(대표 지적 2026-12-04: 업데이트 이력 줄·더보기 단추가 패널 밖으로 삐져나옴)
+    const mo = new MutationObserver(() => schedule());
     const run = () => {
       frame = 0;
       // 위아래 쌓기(space-y)였다가 넓은 화면에서 grid·flex 가 되는 상자는 쌓기 간격 규칙(globals.css)에서 뺀다
@@ -340,26 +343,31 @@ export function PanelPack() {
         pack(g);
         if (!g.dataset.packed) matchSide(g);
         if (g.dataset.packed)
-          for (const c of Array.from(g.children)) {
-            if (!watched.has(c)) {
-              watched.add(c);
-              ro.observe(c);
-            }
-          }
+          // 패널 상자와 그 안쪽 칸(목록 등)을 함께 본다. 높이를 정해 둔 패널은 글꼴이 늦게 들어오거나 내용이 늘어도
+          // 상자 크기가 그대로라, 안쪽 칸 크기가 바뀌는 것으로 알아챈다
+          for (const c of Array.from(g.children))
+            for (const e of [c, ...Array.from(c.children)])
+              if (!watched.has(e)) {
+                watched.add(e);
+                ro.observe(e);
+              }
       });
+      // 여기서 바꾼 것(숨긴 줄 보이기 등)으로 다시 돌지 않게 버린다
+      mo.takeRecords();
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(run);
     };
     run();
-    const mo = new MutationObserver(schedule);
-    mo.observe(main, { childList: true, subtree: true });
+    mo.observe(main, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "open"] });
     // 화면 폭이 바뀌면 열 수가 바뀔 수 있으므로 다시 잰다(풀었다가 다시)
     const onResize = () => {
       main.querySelectorAll<HTMLElement>("[data-packed]").forEach(unpack);
       schedule();
     };
     window.addEventListener("resize", onResize);
+    // 글꼴이 늦게 들어오면 줄 높이가 바뀐다
+    document.fonts?.ready.then(schedule);
     return () => {
       mo.disconnect();
       ro.disconnect();
