@@ -10,8 +10,12 @@ import { randomInt } from "node:crypto";
 import { decrypt, encrypt, hashSecret, randomToken, sha256, verifySecret } from "./crypto";
 import { isRole, type Role } from "./roles";
 import { branchContext } from "@/modules/platform/branch";
+import { loadAppLook, PIN_TRIES } from "@/modules/platform/app-look";
 
-const SESSION_MS = 12 * 3600_000;
+/** 로그인 유지 시간은 설정 › 앱 설정(회사 전체) '로그인 유지'(처음 12시간) */
+async function sessionMs(db: Db) {
+  return (await loadAppLook(db)).lock.sessionHours * 3600_000;
+}
 export const MIN_PASSWORD = 8;
 
 export type Meta = { ip?: string | null; userAgent?: string | null };
@@ -30,6 +34,10 @@ export type CurrentUser = {
   /** 고를 수 있는 지점(둘 이상일 때만 화면 위에 지점 표시) */
   branches?: { id: string; name: string; code: string }[];
   allBranches?: boolean;
+  /** 자리 비우기로 잠긴 세션(화면은 잠금 화면만) */
+  locked?: boolean;
+  /** 잠금 PIN 을 정해 두었는지 */
+  hasPin?: boolean;
 };
 
 export class AuthError extends UserError {}
@@ -65,7 +73,7 @@ export async function loginWithPassword(db: Db, loginId: string, password: strin
     throw fail;
   }
   const token = randomToken();
-  await db.insert(session).values({ tokenHash: sha256(token), userId: user.id, expiresAt: new Date(now.getTime() + SESSION_MS), ip: meta.ip ?? null, userAgent: meta.userAgent ?? null });
+  await db.insert(session).values({ tokenHash: sha256(token), userId: user.id, expiresAt: new Date(now.getTime() + (await sessionMs(db))), ip: meta.ip ?? null, userAgent: meta.userAgent ?? null });
   await db.update(appUser).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: now }).where(eq(appUser.id, user.id));
   await writeAudit(db, { actorId: user.id, action: "auth.login", entityType: "user", entityId: user.id, ...meta });
   return token;
@@ -75,7 +83,7 @@ export async function getCurrentUser(db: Db, token: string | undefined | null, n
   if (!token) return null;
   const hash = sha256(token);
   const [row] = await db
-    .select({ id: appUser.id, name: appUser.name, loginId: appUser.loginId, active: appUser.active, retiredOn: appUser.retiredOn, must: appUser.mustChangePassword, seen: session.lastSeenAt })
+    .select({ id: appUser.id, name: appUser.name, loginId: appUser.loginId, active: appUser.active, retiredOn: appUser.retiredOn, must: appUser.mustChangePassword, seen: session.lastSeenAt, lockedAt: session.lockedAt, pin: appUser.lockPinHash })
     .from(session)
     .innerJoin(appUser, eq(appUser.id, session.userId))
     .where(and(eq(session.tokenHash, hash), gt(session.expiresAt, now)));
@@ -85,11 +93,62 @@ export async function getCurrentUser(db: Db, token: string | undefined | null, n
   const roles = await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, row.id));
   // 지점(대표 결정 2026-11-19): 접속 장소가 아니라 사람 기준. 지점이 하나면 그대로
   const b = await branchContext(db, row.id, roles.map((r) => r.role));
-  return { id: row.id, name: row.name, loginId: row.loginId, roles: b.roles, mustChangePassword: row.must, sessionHash: hash, branchId: b.branchId, viewBranchId: b.viewBranchId, branches: b.branches, allBranches: b.allBranches };
+  return { id: row.id, name: row.name, loginId: row.loginId, roles: b.roles, mustChangePassword: row.must, sessionHash: hash, branchId: b.branchId, viewBranchId: b.viewBranchId, branches: b.branches, allBranches: b.allBranches, locked: !!row.lockedAt, hasPin: !!row.pin };
 }
 
 export async function logout(db: Db, token: string | undefined | null) {
   if (token) await db.delete(session).where(eq(session.tokenHash, sha256(token)));
+}
+
+// ── 자리 비우기 잠금(앱 설정 2묶음, 대표 2026-12-04) ──
+// 잠금은 로그아웃이 아니다: 세션은 그대로 두고 잠긴 표시만 한다. 잠긴 동안 서버는 이 세션으로 화면·파일·저장을 막는다.
+
+/** 지금 잠그기(손을 안 대서, 또는 계정 메뉴 🔒·Ctrl+Shift+L) */
+export async function lockSession(db: Db, token: string | undefined | null, why: "idle" | "manual", now = new Date()) {
+  if (!token) return;
+  const hash = sha256(token);
+  const [row] = await db.update(session).set({ lockedAt: now, pinFails: 0 }).where(and(eq(session.tokenHash, hash), gt(session.expiresAt, now))).returning({ userId: session.userId });
+  if (row) await writeAudit(db, { actorId: row.userId, action: "auth.screen_lock", entityType: "user", entityId: row.userId, after: { why } });
+}
+
+/** 잠금 풀기: PIN(정해 두었고 설정이 'PIN 또는 비밀번호'일 때) 또는 비밀번호. PIN 을 5번 틀리면 로그아웃 */
+export async function unlockSession(db: Db, token: string | undefined | null, secret: string, now = new Date()): Promise<{ ok: true } | { ok: false; loggedOut: boolean; left: number }> {
+  if (!token) return { ok: false, loggedOut: true, left: 0 };
+  const hash = sha256(token);
+  const [row] = await db
+    .select({ userId: session.userId, fails: session.pinFails, pw: appUser.passwordHash, pin: appUser.lockPinHash })
+    .from(session)
+    .innerJoin(appUser, eq(appUser.id, session.userId))
+    .where(and(eq(session.tokenHash, hash), gt(session.expiresAt, now)));
+  if (!row) return { ok: false, loggedOut: true, left: 0 };
+  const method = (await loadAppLook(db)).lock.method;
+  const v = secret.trim();
+  const ok = (method === "pin" && !!row.pin && /^\d{4,6}$/.test(v) && verifySecret(v, row.pin)) || (!!v && verifySecret(secret, row.pw));
+  if (ok) {
+    await db.update(session).set({ lockedAt: null, pinFails: 0 }).where(eq(session.tokenHash, hash));
+    await writeAudit(db, { actorId: row.userId, action: "auth.screen_unlock", entityType: "user", entityId: row.userId });
+    return { ok: true };
+  }
+  const fails = row.fails + 1;
+  if (fails >= PIN_TRIES) {
+    await db.delete(session).where(eq(session.tokenHash, hash));
+    await writeAudit(db, { actorId: row.userId, action: "auth.screen_unlock_out", entityType: "user", entityId: row.userId, after: { fails } });
+    return { ok: false, loggedOut: true, left: 0 };
+  }
+  await db.update(session).set({ pinFails: fails }).where(eq(session.tokenHash, hash));
+  await writeAudit(db, { actorId: row.userId, action: "auth.screen_unlock_failed", entityType: "user", entityId: row.userId, after: { fails } });
+  return { ok: false, loggedOut: false, left: PIN_TRIES - fails };
+}
+
+/** 내 잠금 PIN 정하기·바꾸기(지금 비밀번호 확인). pin 을 비우면 지운다(비밀번호로만 풂) */
+export async function setLockPin(db: Db, userId: string, currentPassword: string, pin: string) {
+  const [u] = await db.select({ pw: appUser.passwordHash }).from(appUser).where(eq(appUser.id, userId));
+  if (!u || !verifySecret(currentPassword, u.pw)) throw new AuthError("지금 비밀번호가 맞지 않습니다");
+  const p = pin.trim();
+  if (p && !/^\d{4,6}$/.test(p)) throw new AuthError("PIN 은 숫자 4~6자리입니다");
+  if (p && /^(\d)\1+$/.test(p)) throw new AuthError("같은 숫자만 되풀이한 PIN 은 쓸 수 없습니다");
+  await db.update(appUser).set({ lockPinHash: p ? hashSecret(p) : null }).where(eq(appUser.id, userId));
+  await writeAudit(db, { actorId: userId, action: p ? "auth.pin_set" : "auth.pin_clear", entityType: "user", entityId: userId });
 }
 
 /** password 를 비우면 앱이 임시 비밀번호를 만들고, 첫 로그인 때 새 비밀번호를 정하게 한다 */

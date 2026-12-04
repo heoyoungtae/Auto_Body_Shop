@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
-import { currentUser } from "./_lib/session";
+import { sessionUser } from "./_lib/session";
 
 export default async function Root() {
-  redirect((await currentUser()) ? "/home" : "/login");
+  const u = await sessionUser();
+  redirect(u?.locked ? "/lock" : u ? "/home" : "/login");
 }

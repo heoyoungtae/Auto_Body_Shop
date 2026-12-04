@@ -3,29 +3,40 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { getDb } from "@/db/runtime";
-import { effectiveUi, loadAppLook, loadUserUi, parseDeviceUi, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
+import { effectiveUi, loadAppLook, loadUserUi, lockLabel, parseDeviceUi, SHARED_DEVICE_COOKIE, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
 import { requireUser } from "../../_lib/session";
 import { DeviceAlerts } from "../../_app-alerts";
 import { LookPicker } from "../../_look";
 import { Badge, Card, PageTitle, Panels } from "../../_ui";
 import { AppTabs } from "./tabs";
-import { DeviceMemory, InstallCard } from "./device";
+import { DeviceMemory, InstallCard, SharedToggle } from "./device";
+import { AssistForm } from "../../_assist";
+import { PasswordField, TextField } from "../../_input";
+import { SubmitButton } from "../../_submit";
+import { LockButton } from "../../_lock";
+import { setPinAction } from "../../lock/actions";
+import { ErrorBox, Notice } from "../../_ui";
 
 export const metadata = { title: "앱 설정" };
 
 const Where = ({ device }: { device?: boolean }) => (device ? <Badge>이 기기에만 저장</Badge> : <Badge tone="accent">내 계정에 저장</Badge>);
 
-export default async function MyAppSettingsPage() {
+export default async function MyAppSettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
+  const { error, notice } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
   const [look, mine] = await Promise.all([loadAppLook(db), loadUserUi(db, user.id)]);
-  const device = parseDeviceUi((await cookies()).get(UI_DEVICE_COOKIE)?.value);
+  const jar = await cookies();
+  const device = parseDeviceUi(jar.get(UI_DEVICE_COOKIE)?.value);
+  const shared = jar.get(SHARED_DEVICE_COOKIE)?.value === "1";
+  const L = look.lock;
   const ui = effectiveUi(look, mine, device);
   const t = {
     look: <>🎨 화면 모양 <Where device={!!device} /></>,
     alerts: <>🔔 이 기기 알림·소리 <Where device /></>,
     install: <>📱 앱으로 쓰기 <Where device /></>,
     memory: <>🧠 이 기기가 기억해 둔 것 <Where device /></>,
+    lock: <>🔒 자리 비우기 잠금 <Badge tone="accent">PIN 은 내 계정</Badge> <Badge>공용 기기는 이 기기</Badge></>,
   };
   return (
     <>
@@ -44,6 +55,10 @@ export default async function MyAppSettingsPage() {
         앱 설정
       </PageTitle>
       <AppTabs on="mine" />
+      <div className="mb-4 space-y-2">
+        <ErrorBox message={error} />
+        {notice && <Notice>{notice}</Notice>}
+      </div>
       <Panels min="26rem">
         <Card title={t.look} help={{ kind: "panel", id: "app.look" }}>
           <LookPicker ui={{ theme: ui.theme, font: ui.font, density: ui.density }} deviceOnly={!!device} hasMine={!!mine} />
@@ -60,6 +75,30 @@ export default async function MyAppSettingsPage() {
         </Card>
         <Card title={t.install} help={{ kind: "panel", id: "app.install" }}>
           <InstallCard appName={look.shortName} />
+        </Card>
+        <Card title={t.lock} help={{ kind: "panel", id: "app.lock" }}>
+          <div className="space-y-2 text-sm">
+            <div className="max-w-xs rounded-md border border-[var(--line-strong)]">
+              <LockButton />
+            </div>
+            <p className="text-xs text-[var(--muted)]">
+              손을 안 대면 저절로 잠깁니다(회사 전체: PC {lockLabel(L.pcMin)} · 휴대폰·태블릿 {lockLabel(L.mobileMin)} · 공용 기기 {lockLabel(L.sharedMin)} 뒤 로그아웃). 잠겨도 쓰던 화면·입력은 그대로입니다.
+            </p>
+            <div className="border-t border-[var(--line)] pt-2">
+              <SharedToggle on={shared} />
+            </div>
+            <div className="border-t border-[var(--line)] pt-2">
+              <p className="mb-2">
+                잠금 PIN: <b>{user.hasPin ? "정해 둠 ●●●●" : "없음(비밀번호로 풂)"}</b>
+                {L.method === "password" && <span className="ml-1 text-xs text-[var(--muted)]">· 지금은 회사 설정이 &lsquo;비밀번호만&rsquo;이라 PIN 은 쓰지 않습니다</span>}
+              </p>
+              <AssistForm id="lock-pin" action={setPinAction} className="space-y-3">
+                <TextField help="lock.pin" name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={6} />
+                <PasswordField help="lock.password" name="password" required autoComplete="current-password" />
+                <SubmitButton variant="secondary">{user.hasPin ? "PIN 바꾸기" : "PIN 정하기"}</SubmitButton>
+              </AssistForm>
+            </div>
+          </div>
         </Card>
         <Card title={t.memory} help={{ kind: "panel", id: "app.memory" }}>
           <DeviceMemory />

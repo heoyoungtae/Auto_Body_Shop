@@ -56,7 +56,7 @@ export const RULES: RuleEntry[] = [
   { k: "simplify", g: "common", name: "간소화(자동 작업 지시서·모두 이상 없음 등)", state: "settings", where: "설정 › 간소화", href: "/settings/simplify" },
   { k: "punch", g: "common", name: "출퇴근 장소(와이파이 주소)", state: "settings", where: "설정 › 출퇴근 장소", href: "/settings/punch" },
   { k: "appLook", g: "common", name: "앱 이름·짧은 이름·강조색·설치한 앱 색·직원 처음 화면 모양", state: "settings", where: "설정 › 앱 설정(회사 전체)", href: "/settings/app-settings" },
-  { k: "session", g: "common", name: "로그인 유지 시간(12시간)·자리 비우기 잠금", state: "builtin", where: "설정 › 앱 설정(회사 전체, 만들 곳)", note: "앱 설정 2묶음(자리 비우기 잠금)에서 설정으로 옮깁니다." },
+  { k: "session", g: "common", name: "자리 비우기 잠금 시간·푸는 방법·로그인 유지 시간", state: "settings", where: "설정 › 앱 설정(회사 전체)", href: "/settings/app-settings" },
   // 법정
   { k: "legal", g: "legal", name: "세율·4대보험·최저임금·법정 서식·보존 기간", state: "view", where: "법령을 따름(보기만 화면은 4묶음)", note: "법령이 정한 값이라 공업사가 바꾸지 않습니다. 최저임금·공휴일은 앱이 스스로 갱신합니다." },
 ];

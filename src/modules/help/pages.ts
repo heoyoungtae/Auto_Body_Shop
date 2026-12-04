@@ -294,6 +294,21 @@ export const PAGE_HELP = {
       "비밀번호: 현재 비밀번호를 적고, 새 비밀번호를 두 번 적습니다. 규칙이 모두 초록색이 되어야 합니다.",
     ],
   },
+  lock: {
+    title: "잠금",
+    purpose: "자리를 비운 동안 다른 사람이 앱 화면·고객 정보를 보지 못하게 잠근 화면입니다. 로그아웃과 달리 쓰던 화면·입력이 그대로 남습니다(대표 결정 2026-12-04).",
+    who: "본인(모든 역할)",
+    steps: [
+      "숫자 PIN 을 누르거나(키보드 숫자도 됨) '비밀번호로 풀기'로 비밀번호를 적습니다.",
+      "풀리면 잠그기 전 화면으로 돌아갑니다.",
+      "내가 아니면 '다른 사람으로 로그인'을 누릅니다(잠근 사람은 로그아웃됨).",
+    ],
+    tips: [
+      "PIN 을 5번 연달아 틀리면 로그아웃되고, 비밀번호로 다시 로그인해야 합니다.",
+      "잠기는 시간·푸는 방법은 대표가 설정 › 앱 설정(회사 전체)에서 정합니다. PIN 은 각자 앱 설정 › 내 설정에서 정합니다.",
+    ],
+    refs: ["대표 결정 2026-12-04 앱 설정 2묶음"],
+  },
   "account.app": {
     title: "앱 설정(내 설정)",
     purpose: "화면 밝기·글자 크기·촘촘함, 이 기기의 알림·클랙슨 소리, 홈 화면 앱으로 쓰기, 이 기기가 기억해 둔 것을 한곳에서 정합니다(대표 결정 2026-12-04).",
@@ -3772,6 +3787,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/account": "account",
   "/account/first": "account.first",
   "/account/app-settings": "account.app",
+  "/lock": "lock",
   "/settings/app-settings": "settings.app",
   "/help": "help",
   "/help/server-guide": "help.serverGuide",

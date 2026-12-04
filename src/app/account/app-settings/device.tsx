@@ -1,7 +1,9 @@
 "use client";
 // 앱 설정 › 내 설정의 '이 기기' 칸들: 앱으로 쓰기(설치 상태)·이 기기가 기억해 둔 것(보기·지우기).
 // 기억해 둔 것은 그동안 화면마다 이 기기(브라우저)에 말없이 적어 두던 값이다. 지우면 그 화면이 처음 모양으로 돌아간다.
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { setSharedDeviceAction } from "../../lock/actions";
 import { isStandalone } from "../../_app-alerts";
 import { InstallHint } from "../../_install-hint";
 
@@ -109,5 +111,33 @@ export function DeviceMemory() {
         </button>
       </div>
     </div>
+  );
+}
+
+/** 이 기기는 공용 기기(사무실 공용 PC 등): 손을 안 대면 잠금 대신 로그아웃 */
+export function SharedToggle({ on: initial }: { on: boolean }) {
+  const [on, setOn] = useState(initial);
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        data-assist="preview"
+        className="size-4"
+        checked={on}
+        disabled={pending}
+        onChange={(e) => {
+          const v = e.target.checked;
+          setOn(v);
+          start(async () => {
+            await setSharedDeviceAction(v);
+            router.refresh();
+          });
+        }}
+      />
+      <span>이 기기는 공용 기기</span>
+      <span className="text-xs text-[var(--muted)]">여러 직원이 같이 쓰는 PC면 켭니다. 손을 안 대면 잠금 대신 로그아웃합니다.</span>
+    </label>
   );
 }

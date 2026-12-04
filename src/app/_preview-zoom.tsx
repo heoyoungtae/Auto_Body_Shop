@@ -87,7 +87,8 @@ export function PreviewZoom({ children, title, back, notice }: { children: React
   const btn = "h-8 shrink-0 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-sm hover:bg-[var(--surface-2)]";
   const on = "border-[var(--accent)] font-semibold text-[var(--accent)]";
   return (
-    <div className="pv-overlay">
+    // data-lock-wait: 미리보기를 띄워 둔 동안은 자리 비우기 잠금을 미룬다(_lock.tsx)
+    <div className="pv-overlay" data-lock-wait="">
       <div className="no-print flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--line)] bg-[var(--surface)] px-2 py-1.5 text-sm whitespace-nowrap">
         <Link href={back} className={`${btn} inline-flex w-8 items-center justify-center px-0`} aria-label="돌아가기" title="돌아가기">
           ←

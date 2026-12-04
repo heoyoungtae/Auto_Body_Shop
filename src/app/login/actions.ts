@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { getCurrentUser, loginWithPassword, logout } from "@/modules/auth/service";
+import { loadAppLook } from "@/modules/platform/app-look";
 import { noteLoginFail } from "@/modules/platform/security";
 import { clearSessionCookie, errorUrl, requestMeta, sessionToken, setSessionCookie, userMessage } from "../_lib/session";
 
@@ -15,7 +16,7 @@ export async function loginAction(form: FormData) {
     await noteLoginFail(await getDb(), meta.ip ?? null).catch(() => {});
     redirect(errorUrl("/login", userMessage(e)));
   }
-  await setSessionCookie(token);
+  await setSessionCookie(token, (await loadAppLook(await getDb())).lock.sessionHours);
   // 첫 로그인(임시 비밀번호)이면 새 비밀번호부터 정한다
   const u = await getCurrentUser(await getDb(), token);
   redirect(u?.mustChangePassword ? "/account/first" : "/home");

@@ -5,7 +5,7 @@ import { AssistForm } from "../_assist";
 import { PasswordField, TextField } from "../_input";
 import { SubmitButton } from "../_submit";
 import { ErrorBox, PageTitle } from "../_ui";
-import { currentUser } from "../_lib/session";
+import { sessionUser } from "../_lib/session";
 import { loginAction } from "./actions";
 import { DemoPick } from "./demo-pick";
 import { loadAppLook } from "@/modules/platform/app-look";
@@ -15,7 +15,8 @@ import { InstallHint } from "../_install-hint";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
-  if (await currentUser()) redirect("/home");
+  const me = await sessionUser();
+  if (me) redirect(me.locked ? "/lock" : "/home");
   const demo = process.env.DEMO_SEED === "1" || !process.env.DATABASE_URL;
   // 로고는 설정 › 로고·앱 아이콘에 올린 그림(없으면 앱 기본 그림)
   const db = await getDb();

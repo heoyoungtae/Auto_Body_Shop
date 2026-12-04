@@ -32,6 +32,8 @@ export const appUser = pgTable(
     /** 임시 비밀번호를 쓸 수 있는 기한 */
     tempPasswordUntil: timestamp("temp_password_until", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    /** 자리 비우기 잠금을 푸는 숫자 PIN(4~6자리)의 해시. 없으면 비밀번호로 푼다(앱 설정 2026-12-04) */
+    lockPinHash: text("lock_pin_hash"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("app_user_login_uq").on(t.loginId)],
@@ -61,6 +63,10 @@ export const session = pgTable(
     userAgent: text("user_agent"),
     /** 마지막으로 화면을 연 때(5분 단위로만 갱신) */
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    /** 자리 비우기 잠금(앱 설정 2026-12-04): 잠긴 때. 잠긴 동안 이 세션으로는 화면·파일을 열 수 없다 */
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
+    /** 잠금 PIN 을 연달아 틀린 횟수(5번이면 로그아웃) */
+    pinFails: integer("pin_fails").notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [index("session_user_idx").on(t.userId)],

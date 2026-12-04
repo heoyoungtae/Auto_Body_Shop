@@ -20,8 +20,9 @@ import { COLLAPSE_COOKIE } from "./_menu";
 import { MenuButton, NavProvider, Sidebar, SidebarToggle } from "./_sidebar";
 import { Crumbs } from "./_crumbs";
 import { LeaveGuard } from "./_leave-guard";
-import { effectiveUi, htmlAttrs, loadAppLook, loadUserUi, parseDeviceUi, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
+import { effectiveUi, htmlAttrs, loadAppLook, loadUserUi, parseDeviceUi, SHARED_DEVICE_COOKIE, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
 import { QuickLook } from "./_look";
+import { IdleLock, LockButton } from "./_lock";
 import { brandSize, brandUrl, loadBrand } from "@/modules/platform/brand-assets";
 import { hiddenHrefs } from "@/modules/platform/features";
 import { can } from "@/modules/auth/permissions";
@@ -168,6 +169,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                         <Link href="/account" className="block rounded-md px-3 py-2.5 hover:bg-[var(--surface-2)]">
                           👤 내 계정·비밀번호
                         </Link>
+                        {/* 잠그기는 로그아웃 바로 위(대표 2026-12-04 "로그아웃 나오는 곳에 잠금이 같이") */}
+                        <LockButton />
                         <form action={logoutAction}>
                           <button className="w-full rounded-md px-3 py-2.5 text-left text-[var(--danger)] hover:bg-[var(--danger-soft)]">로그아웃</button>
                         </form>
@@ -184,6 +187,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {/* 새 알림: 홈 화면 앱 첫 실행 때 알림 받기 묻기, 열려 있을 때 클랙슨 소리(대표 지시 2026-11-21) */}
             {user && <AppAlerts unread={unread} />}
             {user && <Shortcuts />}
+            {user && (
+              <IdleLock
+                minutes={{ pc: look.lock.pcMin, mobile: look.lock.mobileMin, shared: look.lock.sharedMin }}
+                shared={jar.get(SHARED_DEVICE_COOKIE)?.value === "1"}
+                name={user.name}
+                role={user.roles.map((r) => ROLE_LABEL[r]).join("·")}
+                hasPin={!!user.hasPin}
+                method={look.lock.method}
+              />
+            )}
             {/* 저장하지 않은 내용이 있으면 다른 화면으로 가기 전에 묻는다(대표 지시 2026-12-03) */}
             {user && <LeaveGuard />}
             <TableCards />

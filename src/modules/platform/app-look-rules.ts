@@ -41,7 +41,55 @@ export type AppLook = {
   accent: Accent;
   /** 자기 설정을 고치지 않은 직원에게 쓰는 처음 값 */
   defaults: UiPrefs;
+  /** 자리 비우기 잠금·로그인 유지(2묶음) */
+  lock: LockRules;
 };
+
+/** 손을 안 대면 잠기는 시간(분). 0 = 안 잠금 */
+export const LOCK_MINUTES = [0, 1, 3, 5, 10, 15, 20, 30, 60] as const;
+/** 로그인 유지 시간(시간) */
+export const SESSION_HOURS = [4, 8, 10, 12, 24] as const;
+export const UNLOCK_METHODS = { pin: "PIN 또는 비밀번호", password: "비밀번호만" } as const;
+export type UnlockMethod = keyof typeof UNLOCK_METHODS;
+/** PIN 을 이만큼 연달아 틀리면 로그아웃 */
+export const PIN_TRIES = 5;
+
+export type LockRules = {
+  /** PC(마우스·넓은 화면) */
+  pcMin: number;
+  /** 휴대폰·태블릿 — 휴대폰은 자체 화면 잠금이 있어 길게 */
+  mobileMin: number;
+  /** 공용 기기 표시를 켠 기기: 잠금 대신 로그아웃 */
+  sharedMin: number;
+  method: UnlockMethod;
+  /** 잠긴 동안 푸시 알림 내용 숨김('새 알림 1건'으로만) */
+  hide: boolean;
+  /** 로그인 유지 시간. 지나면 비밀번호로 다시 로그인 */
+  sessionHours: number;
+};
+export const DEFAULT_LOCK: LockRules = { pcMin: 10, mobileMin: 30, sharedMin: 5, method: "pin", hide: true, sessionHours: 12 };
+/** 이 기기는 공용 기기(쿠키) */
+export const SHARED_DEVICE_COOKIE = "lock_shared";
+
+export function normLock(v: unknown): LockRules {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const one = <T extends number>(x: unknown, list: readonly T[], d: T): T => (list.includes(Number(x) as T) ? (Number(x) as T) : d);
+  return {
+    pcMin: one(o.pcMin, LOCK_MINUTES, DEFAULT_LOCK.pcMin as 10),
+    mobileMin: one(o.mobileMin, LOCK_MINUTES, DEFAULT_LOCK.mobileMin as 30),
+    sharedMin: one(o.sharedMin, LOCK_MINUTES, DEFAULT_LOCK.sharedMin as 5),
+    method: o.method === "password" ? "password" : "pin",
+    hide: o.hide === undefined ? DEFAULT_LOCK.hide : o.hide === true || o.hide === "1" || o.hide === "on",
+    sessionHours: one(o.sessionHours, SESSION_HOURS, DEFAULT_LOCK.sessionHours as 12),
+  };
+}
+
+export const lockLabel = (m: number) => (m ? `${m}분` : "안 잠금");
+
+/** 이 기기에서 몇 분 뒤 잠그나(0 = 안 잠금). 공용 기기 > 휴대폰·태블릿 > PC */
+export function lockMinutesFor(l: LockRules, device: { shared: boolean; touch: boolean }) {
+  return device.shared ? l.sharedMin : device.touch ? l.mobileMin : l.pcMin;
+}
 
 /** 처음 값 = 지금까지 앱 안에 박혀 있던 값 그대로 */
 export const DEFAULT_LOOK: AppLook = {
@@ -51,6 +99,7 @@ export const DEFAULT_LOOK: AppLook = {
   bgColor: "#ffffff",
   accent: "blue",
   defaults: DEFAULT_UI,
+  lock: DEFAULT_LOCK,
 };
 
 /** 짧은 이름이 이보다 길면 휴대폰 홈 화면에서 잘린다(막지는 않고 알려만 준다) */
@@ -78,6 +127,7 @@ export function normLook(v: unknown): AppLook {
     bgColor: hex(o.bgColor, DEFAULT_LOOK.bgColor),
     accent: pick(o.accent, ACCENTS, DEFAULT_LOOK.accent),
     defaults: normUi(o.defaults),
+    lock: normLock(o.lock),
   };
 }
 
@@ -108,6 +158,13 @@ export function lookDiff(a: AppLook, b: AppLook): string {
   if (a.defaults.theme !== b.defaults.theme) out.push(`직원 처음 밝기 ${THEMES[b.defaults.theme]}`);
   if (a.defaults.font !== b.defaults.font) out.push(`직원 처음 글자 ${FONTS[b.defaults.font].label}`);
   if (a.defaults.density !== b.defaults.density) out.push(`직원 처음 촘촘함 ${DENSITIES[b.defaults.density]}`);
+  const la = a.lock, lb = b.lock;
+  if (la.pcMin !== lb.pcMin) out.push(`PC 잠금 ${lockLabel(lb.pcMin)}`);
+  if (la.mobileMin !== lb.mobileMin) out.push(`휴대폰·태블릿 잠금 ${lockLabel(lb.mobileMin)}`);
+  if (la.sharedMin !== lb.sharedMin) out.push(`공용 기기 로그아웃 ${lockLabel(lb.sharedMin)}`);
+  if (la.method !== lb.method) out.push(`푸는 방법 ${UNLOCK_METHODS[lb.method]}`);
+  if (la.hide !== lb.hide) out.push(lb.hide ? "잠긴 동안 알림 내용 숨김" : "잠긴 동안 알림 내용 보임");
+  if (la.sessionHours !== lb.sessionHours) out.push(`로그인 유지 ${lb.sessionHours}시간`);
   return out.join(", ");
 }
 
