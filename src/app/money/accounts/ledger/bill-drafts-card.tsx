@@ -1,25 +1,90 @@
-// 매출처 원장(한 업체)의 '청구할 것': 청구 기간별로 저절로 모인 외상 출고 — 발행·빼기(대표 2026-12-04 한 업체 화면을 원장 조회 하나로)
+// 매출처 원장(한 업체)의 '청구할 것': 청구 기간별로 저절로 모인 외상 출고 — 발행·조율(대표 2026-12-04 한 업체 화면을 원장 조회 하나로)
 import Link from "next/link";
 import type { Db } from "@/db/client";
 import { billDrafts } from "@/modules/money/bill-draft";
+import type { CreditLine } from "@/modules/money/credit";
 import { loadLedgerBasis } from "@/modules/money/ledger-basis-store";
-import { periodText } from "@/modules/money/ledger-rules";
+import { inArray } from "drizzle-orm";
+import { tradeDoc } from "@/db/schema";
+import { creditLedger } from "@/modules/money/credit";
+import { periodText, tradeDocNoText } from "@/modules/money/ledger-rules";
+import { TRADE_COLS, tradeStatement } from "@/modules/money/trade-statement";
 import { TextField } from "../../../_input";
 import { SubmitButton } from "../../../_submit";
 import { Badge, Card, Empty } from "../../../_ui";
 import { deferLineAction, issueDraftAction } from "../actions";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+const num = (n: number) => n.toLocaleString("ko-KR");
+/** 청구한 것은 최근 이만큼(나머지는 보기 청구서별) */
+const BILLED_MAX = 12;
 
-export async function BillDraftsCard({ db, id, canBill }: { db: Db; id: string; canBill: boolean }) {
+export async function BillDraftsCard({ db, id, canBill, today, q = "" }: { db: Db; id: string; canBill: boolean; today: string; /** 조회 줄 찾기: 걸린 청구서만 펼친다(대표 2026-12-05) */ q?: string }) {
   const basis = await loadLedgerBasis(db);
   const dr = { ...(await billDrafts(db, id)), remindDays: basis.remindDays };
+  // 항목별 금액·차종은 거래명세서 계산 그대로(대표 2026-12-05 열: 순번·출고일자·차종·차량번호·항목별·공급가액·부가세·합계, 거래명세서 번호 링크는 둠)
+  // 청구한 것(발행한 청구서, 취소 뺌): 접어 두고 펼치면 같은 칸(대표 2026-12-05 "청구할 것 아래에 청구한 것도, 접더라도")
+  const cl = await creditLedger(db, id);
+  const allIssued = cl.bills.filter((b) => !b.cancelledAt);
+  const billedLines = cl.lines.filter((l) => !!l.billId && allIssued.some((b) => b.id === l.billId));
+  const docIds = [...new Set(billedLines.map((l) => l.tradeDocId).filter((x): x is string => !!x))];
+  const docNos = new Map((docIds.length ? await db.select().from(tradeDoc).where(inArray(tradeDoc.id, docIds)) : []).map((d) => [d.id, tradeDocNoText(d)]));
+  // 조회 줄 찾기에 걸린 청구서만 펼친다(대표 2026-12-05). 오래돼 목록 밖이어도 걸리면 보인다
+  const key = q.replace(/\s/g, "").toLowerCase();
+  const hit = (b: (typeof allIssued)[number]) =>
+    !!key && [b.docNo, b.taxInvoiceNo ?? "", ...billedLines.filter((l) => l.billId === b.id).flatMap((l) => [l.plateNo, l.roNo, l.statementNo, l.tradeDocId ? (docNos.get(l.tradeDocId) ?? "") : ""])].some((x) => x.replace(/\s/g, "").toLowerCase().includes(key));
+  const hits = new Set(allIssued.filter(hit).map((b) => b.id));
+  const issued = allIssued.filter((b, i) => i < BILLED_MAX || hits.has(b.id));
+  const ids = [...dr.drafts.flatMap((d) => d.lines.map((l) => l.statementId)), ...billedLines.filter((l) => issued.some((b) => b.id === l.billId)).map((l) => l.statementId)];
+  const view = ids.length ? await tradeStatement(db, id, { statementIds: ids }) : null;
+  const rows = new Map((view?.rows ?? []).map((r) => [r.statementId, r]));
+  // 테크베이는 차량번호를 누를 일이 없다(대표 2026-12-05)
+  const techbay = view?.customer.portal === "techbay";
   return (
     <Card
       title="청구할 것"
       help={{ kind: "panel", id: "credit.drafts" }}
       actions={<span className="text-xs text-[var(--muted)]">청구 기간 {dr.periodLabel}</span>}
     >
+      {issued.length > 0 && (
+        <details className="mb-3 border-b border-[var(--line)] pb-2" open={hits.size > 0}>
+          <summary className="cursor-pointer text-sm font-semibold">
+            청구한 것 {issued.length}장
+            <span className="ml-2 font-normal text-[var(--muted)]">
+              남은 돈 {won(issued.reduce((a, b) => a + Math.max(0, b.remain), 0))}
+              {allIssued.length > issued.length ? ` · 최근 ${BILLED_MAX}장(전부는 보기 '청구서별')` : ""}
+            </span>
+          </summary>
+          <div className="mt-2 space-y-2">
+            {issued.map((b) => {
+              const ls = billedLines.filter((l) => l.billId === b.id).map((l) => ({ ...l, tradeDocNo: l.tradeDocId ? (docNos.get(l.tradeDocId) ?? null) : null }));
+              return (
+                <details key={b.id} className="rounded-lg border border-[var(--line)] p-2.5" open={hits.has(b.id)}>
+                  <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
+                    <Link href={`/money/accounts/bills/${b.id}`} className="font-semibold text-[var(--accent)]">
+                      {b.docNo}
+                    </Link>
+                    <span className="tabular-nums">{b.periodFrom && b.periodTo ? periodText(b.periodFrom, b.periodTo) : `${b.ym} 출고분`}</span>
+                    <span className="text-[var(--muted)]">· 발행 {b.issuedOn} · {ls.length}대</span>
+                    {b.remain <= 0 ? (
+                      <Badge tone="ok">다 받음</Badge>
+                    ) : (
+                      <Badge tone={b.dueOn < today ? "danger" : "warn"}>
+                        남은 {won(b.remain)} · {b.dueOn}
+                        {b.dueOn < today ? " 지남" : ""}
+                      </Badge>
+                    )}
+                    {!b.sentOn && b.remain > 0 && <Badge tone="warn">업체 전달 전</Badge>}
+                    {!b.taxInvoiceNo && <Badge tone="warn">세금계산서 번호 없음</Badge>}
+                    <b className="ml-auto tabular-nums">{won(b.totalWon)}</b>
+                  </summary>
+                  <CarTable lines={ls} rows={rows} techbay={techbay} id={id} adjust={false} />
+                </details>
+              );
+            })}
+          </div>
+        </details>
+      )}
       {dr.drafts.length ? (
         <div className="space-y-3">
           {dr.drafts.map((d) => (
@@ -44,66 +109,121 @@ export async function BillDraftsCard({ db, id, canBill }: { db: Db; id: string; 
                   )}
                 </span>
               </div>
-              <div className="mt-1.5 overflow-x-auto">
-                <table className="w-full text-sm">
-                  <tbody className="divide-y divide-[var(--line)]">
-                    {d.lines.map((l) => (
-                      <tr key={l.statementId}>
-                        <td className="whitespace-nowrap py-1 pr-2 tabular-nums">{l.deliveredOn.slice(5)}</td>
-                        <td className="whitespace-nowrap pr-2 text-xs">
-                          {l.tradeDocId ? (
-                            <Link href={`/money/accounts/trade-docs/${l.tradeDocId}`} className="text-[var(--accent)]">
-                              {l.tradeDocNo}
-                            </Link>
-                          ) : (
-                            "-"
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap pr-2">
-                          <Link href={`/money/ro/${l.roId}`} className="text-[var(--accent)]">
-                            {l.plateNo}
-                          </Link>
-                          {l.billDeferOn && (
-                            <span className="ml-1 text-xs text-[var(--warn)]" title={l.billDeferNote ?? ""}>
-                              넘김({l.billDeferNote})
-                            </span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap pr-2 text-right tabular-nums">{won(l.totalWon)}</td>
-                        <td className="w-0 whitespace-nowrap text-right">
-                          {canBill &&
-                            (l.billDeferOn ? (
-                              <form action={deferLineAction}>
-                                <input type="hidden" name="customerId" value={id} />
-                                <input type="hidden" name="st" value={l.statementId} />
-                                <input type="hidden" name="intent" value="undo" />
-                                <button className="text-xs text-[var(--accent)]">되돌리기</button>
-                              </form>
-                            ) : (
-                              <details className="text-xs">
-                                <summary className="cursor-pointer text-[var(--muted)]">빼기</summary>
-                                <form action={deferLineAction} className="mt-1 w-64 space-y-1 text-left">
-                                  <input type="hidden" name="customerId" value={id} />
-                                  <input type="hidden" name="st" value={l.statementId} />
-                                  <TextField help="bill.deferReason" name="reason" required />
-                                  <SubmitButton variant="secondary">다음 기간으로</SubmitButton>
-                                </form>
-                              </details>
-                            ))}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <CarTable lines={d.lines} rows={rows} techbay={techbay} id={id} adjust={canBill} />
               {d.state === "open" && <p className="mt-1 text-xs text-[var(--muted)]">기간이 끝나면({d.to}) 발행 대기가 됩니다 · 받을 날 예정 {d.dueOn}</p>}
             </div>
           ))}
-          {!canBill && <p className="text-xs text-[var(--muted)]">발행·빼기는 회계 담당·대표가 합니다.</p>}
+          {!canBill && <p className="text-xs text-[var(--muted)]">발행·조율은 회계 담당·대표가 합니다.</p>}
         </div>
       ) : (
         <Empty>청구할 외상 출고가 없습니다. 외상으로 출고하면 청구 기간별로 저절로 모입니다.</Empty>
       )}
+
     </Card>
+  );
+}
+
+type Row = { carName: string; supplyWon: number; vatWon: number; amounts: Record<(typeof TRADE_COLS)[number]["key"], number> };
+type Line = Pick<CreditLine, "statementId" | "deliveredOn" | "tradeDocId" | "roId" | "plateNo" | "totalWon" | "billDeferOn" | "billDeferNote"> & { tradeDocNo: string | null };
+
+/** 차 한 대씩: 순번·출고일자·거래명세서·차종·차량번호·항목별 금액·공급가액·부가세·합계(대표 2026-12-05). adjust 면 줄 끝 조율 아이콘 */
+function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: Map<string, Row>; techbay: boolean; id: string; adjust: boolean }) {
+  return (
+      <div className="mt-1.5 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-xs text-[var(--muted)]">
+              <tr className="text-right">
+                <th className="py-1 pr-2 text-center font-medium">순번</th>
+                <th className="pr-2 text-left font-medium">출고일자</th>
+                <th className="pr-2 text-left font-medium">거래명세서</th>
+                <th className="pr-2 text-left font-medium">차종</th>
+                <th className="pr-2 text-left font-medium">차량번호</th>
+                {TRADE_COLS.map((c) => (
+                  <th key={c.key} className="whitespace-nowrap pr-2 font-medium">
+                    {c.key === "other" ? "부품/기타" : c.label.split("\n")[0]}
+                  </th>
+                ))}
+                <th className="pr-2 font-medium">공급가액</th>
+                <th className="pr-2 font-medium">부가세</th>
+                <th className="pr-2 font-medium">합계</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--line)]">
+              {lines.map((l, i) => {
+                const t = rows.get(l.statementId);
+                return (
+                  <tr key={l.statementId} className="text-right tabular-nums">
+                    <td className="py-1 pr-2 text-center">{i + 1}</td>
+                    <td className="whitespace-nowrap pr-2 text-left">{l.deliveredOn.slice(5)}</td>
+                    <td className="whitespace-nowrap pr-2 text-left text-xs">
+                      {l.tradeDocId ? (
+                        <Link href={`/money/accounts/trade-docs/${l.tradeDocId}`} className="text-[var(--accent)]">
+                          {l.tradeDocNo}
+                        </Link>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                    <td className="max-w-40 truncate pr-2 text-left" title={t?.carName ?? ""}>
+                      {t?.carName}
+                    </td>
+                    <td className="whitespace-nowrap pr-2 text-left">
+                      {techbay ? (
+                        l.plateNo
+                      ) : (
+                        <Link href={`/money/ro/${l.roId}`} className="text-[var(--accent)]">
+                          {l.plateNo}
+                        </Link>
+                      )}
+                      {l.billDeferOn && (
+                        <span className="ml-1 text-xs text-[var(--warn)]" title={l.billDeferNote ?? ""}>
+                          조율: 다음 기간({l.billDeferNote})
+                        </span>
+                      )}
+                    </td>
+                    {TRADE_COLS.map((c) => (
+                      <td key={c.key} className="whitespace-nowrap pr-2">
+                        {t?.amounts[c.key] ? num(t.amounts[c.key]) : ""}
+                      </td>
+                    ))}
+                    <td className="whitespace-nowrap pr-2">{t ? num(t.supplyWon) : ""}</td>
+                    <td className="whitespace-nowrap pr-2">{t ? num(t.vatWon) : ""}</td>
+                    <td className="whitespace-nowrap pr-2 font-medium">{num(l.totalWon)}</td>
+                    <td className="w-0 whitespace-nowrap text-right">
+                      {adjust &&
+                        (l.billDeferOn ? (
+                          <form action={deferLineAction}>
+                            <input type="hidden" name="customerId" value={id} />
+                            <input type="hidden" name="st" value={l.statementId} />
+                            <input type="hidden" name="intent" value="undo" />
+                            <button className="text-xs text-[var(--accent)]">되돌리기</button>
+                          </form>
+                        ) : (
+                          <details className="text-xs">
+                            <summary className="inline-flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center rounded p-1 text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent)]" title="조율: 이 차를 다음 청구 기간으로 넘기기" aria-label="조율: 이 차를 다음 청구 기간으로 넘기기">
+                              {/* 조율 아이콘(대표 2026-12-05: '빼기' 글자는 누르면 사라질 것 같아 보임) */}
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                                <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+                                <circle cx="16" cy="6" r="2" />
+                                <circle cx="10" cy="12" r="2" />
+                                <circle cx="18" cy="18" r="2" />
+                              </svg>
+                            </summary>
+                            <form action={deferLineAction} className="mt-1 w-64 space-y-1 text-left">
+                              <input type="hidden" name="customerId" value={id} />
+                              <input type="hidden" name="st" value={l.statementId} />
+                              <TextField help="bill.deferReason" name="reason" required />
+                              <SubmitButton variant="secondary">다음 기간으로</SubmitButton>
+                            </form>
+                          </details>
+                        ))}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
   );
 }
