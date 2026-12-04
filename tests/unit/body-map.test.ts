@@ -88,8 +88,8 @@ describe("차형", () => {
     expect(truck).not.toContain("l_r_door");
     expect(partsOf("sedan").map((p) => p.id)).not.toContain("l_bed");
     // 세단·SUV 등은 적재함 말고 모든 부위
-    // (세단·해치백은 D필러가 없다)
-    for (const b of ["sedan", "hatch", "suv", "van"] as BodyType[]) expect(partsOf(b).length, b).toBe(BODY_PARTS.length - 4 - (b === "sedan" || b === "hatch" ? 2 : 0));
+    // (세단은 D필러가 없다. 해치백(왜건)은 뒤측면 유리 뒤가 D, 대표 2026-12-04)
+    for (const b of ["sedan", "hatch", "suv", "van"] as BodyType[]) expect(partsOf(b).length, b).toBe(BODY_PARTS.length - 4 - (b === "sedan" ? 2 : 0));
     expect(viewsOf("l_bed", "truck")[0]).toBe("left");
     expect(viewsOf("trunk", "suv")).toContain("left");
     expect(viewsOf("trunk", "sedan")).not.toContain("left");
