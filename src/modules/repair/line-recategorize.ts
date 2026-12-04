@@ -12,6 +12,8 @@ import { rolesFor } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
+import { type EstimateCalc } from "./estimate-basis";
+import { loadBasis } from "./estimate-basis-store";
 import { isLineCategory, LINE_CATEGORIES, normCategory, smallPartOf, type LineCategory } from "./estimate-rules";
 
 export class RecategorizeError extends UserError {}
@@ -28,12 +30,12 @@ type RuleDamage = { part: string; subPart?: string | null; method: string; paint
  * 규칙으로 본 구분. 견적을 만들 때(buildLines)와 같은 기준이고, 코드가 없는(손으로 적은) 줄은 이름으로 본다.
  * 알 수 없으면 지금 구분을 그대로 둔다. 부품 줄은 늘 부품.
  */
-export function ruleCategory(l: RuleLine, d?: RuleDamage): LineCategory {
+export function ruleCategory(l: RuleLine, d?: RuleDamage, calc?: EstimateCalc): LineCategory {
   const now = normCategory(l.category);
   if (now === "part") return "part";
   const code = l.laborCode ?? "";
   const name = (l.name ?? "").replace(/\s+/g, "");
-  const small = !!smallPartOf(d?.subPart);
+  const small = !!smallPartOf(d?.subPart, calc);
   const bumperOvh = !!d && /bumper$/.test(d.part) && d.method === "partial" && d.paintScope !== "part" && !small;
   const partScope = d?.paintScope === "part";
 
@@ -76,6 +78,7 @@ export async function recategorizeView(db: Db, estimateIds: string[]): Promise<R
   const dById = new Map(dmg.map((d) => [d.id, d]));
   const sts = await db.select({ estimateId: repairStatement.estimateId, docNo: repairStatement.docNo }).from(repairStatement).where(inArray(repairStatement.estimateId, ids));
   const order = new Map(ids.map((id, i) => [id, i]));
+  const { calc } = await loadBasis(db);
   return ests
     .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
     .map((e) => ({
@@ -92,7 +95,7 @@ export async function recategorizeView(db: Db, estimateIds: string[]): Promise<R
             won: l.qty * l.unitWon + l.laborWon,
             approved: l.approved,
             category,
-            suggested: ruleCategory(l, l.damageId ? dById.get(l.damageId) : null),
+            suggested: ruleCategory(l, l.damageId ? dById.get(l.damageId) : null, calc),
             locked: category === "part",
           };
         }),

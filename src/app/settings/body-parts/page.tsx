@@ -13,6 +13,7 @@ import { listNewParts } from "@/modules/repair/new-parts";
 import { SelectField } from "../../_input";
 import { seoulDate } from "@/modules/platform/time";
 import { loadWords } from "@/modules/partner/techbay-check";
+import { BasisTabs } from "../_basis-tabs";
 
 /** 차 부위·세부 부위: 그림의 큰 부위는 고정이고, 그 안의 세부 부품 이름만 공업사가 더한다 */
 export default async function BodyPartsPage({ searchParams }: { searchParams: Promise<{ part?: string; error?: string; notice?: string }> }) {
@@ -27,6 +28,7 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
       <PageTitle help="settings.bodyParts" std="STD-02 5절" sub="차 그림의 큰 부위 안에서 진단·견적에 쓰는 세부 부품 이름입니다. 기본 목록에 없는 부품을 부위별로 더합니다.">
         차 부위·세부 부위
       </PageTitle>
+      <BasisTabs on="subparts" />
       <div className="mb-4 space-y-2">
         <ErrorBox message={error} />
         {notice && <Notice>{notice}</Notice>}

@@ -210,21 +210,45 @@ const colIndex = (ref: string) => {
   return n - 1;
 };
 
-export function readXlsx(b: Buffer): Grid {
-  const files = unzip(b);
-  const shared = (files.get("xl/sharedstrings.xml")?.toString("utf8") ?? "").match(/<si>[\s\S]*?<\/si>/g)?.map((si) => xmlText((si.match(/<t[^>]*>[\s\S]*?<\/t>/g) ?? []).join(""))) ?? [];
-  // 첫 시트: workbook.xml 의 첫 sheet → rels 의 대상 파일
-  let sheetPath = "";
+/** 시트 이름 → 파일 경로(workbook.xml 차례대로) */
+function sheetPaths(files: Map<string, Buffer>): { name: string; path: string }[] {
   const wb = files.get("xl/workbook.xml")?.toString("utf8") ?? "";
   const rels = files.get("xl/_rels/workbook.xml.rels")?.toString("utf8") ?? "";
-  const rid = /<sheet\b[^>]*r:id="([^"]+)"/.exec(wb)?.[1];
-  if (rid) {
+  const out: { name: string; path: string }[] = [];
+  for (const m of wb.matchAll(/<sheet\b([^>]*)\/?>/g)) {
+    const rid = /r:id="([^"]+)"/.exec(m[1])?.[1];
+    const name = decodeEntities(/\bname="([^"]*)"/.exec(m[1])?.[1] ?? "");
+    if (!rid) continue;
     const t = new RegExp(`<Relationship\\b[^>]*Id="${rid}"[^>]*Target="([^"]+)"`).exec(rels)?.[1] ?? new RegExp(`<Relationship\\b[^>]*Target="([^"]+)"[^>]*Id="${rid}"`).exec(rels)?.[1];
-    if (t) sheetPath = `xl/${t.replace(/^\/?xl\//, "").replace(/^\//, "")}`.toLowerCase();
+    if (t) out.push({ name, path: `xl/${t.replace(/^\/?xl\//, "").replace(/^\//, "")}`.toLowerCase() });
   }
+  return out;
+}
+
+export function readXlsx(b: Buffer): Grid {
+  const files = unzip(b);
+  // 첫 시트: workbook.xml 의 첫 sheet → rels 의 대상 파일
+  let sheetPath = sheetPaths(files)[0]?.path ?? "";
   if (!files.has(sheetPath)) sheetPath = [...files.keys()].filter((k) => k.startsWith("xl/worksheets/")).sort()[0] ?? "";
   const xml = files.get(sheetPath)?.toString("utf8");
   if (!xml) throw new SheetError("엑셀 파일에서 시트를 찾지 못했습니다");
+  return sheetGrid(xml, sharedStrings(files));
+}
+
+/** 엑셀(xlsx)의 모든 시트(이름과 칸). 견적 기준 엑셀처럼 시트가 여럿인 파일을 읽을 때 */
+export function readXlsxSheets(bytes: Uint8Array): { name: string; grid: Grid }[] {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (!(b[0] === 0x50 && b[1] === 0x4b)) throw new SheetError("엑셀(xlsx) 파일만 올릴 수 있습니다");
+  const files = unzip(b);
+  const shared = sharedStrings(files);
+  return sheetPaths(files)
+    .filter((s) => files.has(s.path))
+    .map((s) => ({ name: s.name, grid: sheetGrid(files.get(s.path)!.toString("utf8"), shared) }));
+}
+
+const sharedStrings = (files: Map<string, Buffer>) => (files.get("xl/sharedstrings.xml")?.toString("utf8") ?? "").match(/<si>[\s\S]*?<\/si>/g)?.map((si) => xmlText((si.match(/<t[^>]*>[\s\S]*?<\/t>/g) ?? []).join(""))) ?? [];
+
+function sheetGrid(xml: string, shared: string[]): Grid {
   const grid: Grid = [];
   for (const rm of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
     const r = Number(/\br="(\d+)"/.exec(rm[1])?.[1] ?? grid.length + 1) - 1;

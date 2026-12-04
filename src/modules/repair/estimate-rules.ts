@@ -2,6 +2,7 @@
 import { gradeWon, GROUP_LABEL, laborWon, paintWon, partGroup, type LaborTable, type PaintGrade } from "./labor";
 import { partName, type Issue } from "./rules";
 import { NO_RATE_NOTE, partnerWon, sheetCode, sheetKindOf, type PartnerRates } from "./partner-rate-rules";
+import { DEFAULT_CALC, type EstimateCalc } from "./estimate-basis";
 
 /** 법정 서식 부품 코드(서식 하단 7번) */
 export const PART_CODES = { A: "A 신품(제작사·부품업체, 보증부품 포함)", B: "B 재제조품", C: "C 중고품(재생품 포함)", D: "D 인증대체부품", F: "F 수입부품" } as const;
@@ -72,26 +73,32 @@ const NO_PAINT = new Set(["wheel", "glass", "lamp", "grille"]);
 
 /**
  * 큰 판에 붙은 작은 부품(세부 부위 이름으로 안다): 가니시·몰딩·트림·클래딩·스커트·스키드플레이트는 몰딩 공임, 트렁크 스포일러는 스포일러 공임.
- * 큰 판 전체 도장으로 잡지 않는다(대표 2026-12-01, 테크베이 주문 분석)
+ * 큰 판 전체 도장으로 잡지 않는다(대표 2026-12-01, 테크베이 주문 분석). 낱말은 설정 › 견적 기준 › 계산 비율에서 고친다(대표 2026-12-04)
  */
-export function smallPartOf(sub: string | null | undefined): "molding" | "spoiler" | null {
+const smallOf = (sub: string | null | undefined, calc: EstimateCalc) => smallPartOf(sub, calc);
+export function smallPartOf(sub: string | null | undefined, calc: Pick<EstimateCalc, "moldingWords" | "spoilerWords" | "notSmallWords"> = DEFAULT_CALC): "molding" | "spoiler" | null {
   const t = (sub ?? "").replace(/\s+/g, "");
+  if (!t) return null;
+  const has = (ws: readonly string[]) => ws.some((w) => w && t.includes(w.replace(/\s+/g, "")));
   // 범퍼 하단 립·디퓨저는 범퍼의 일부(판금·도장은 범퍼로 잡는다)
-  if (/\(립\)|디퓨저/.test(t)) return null;
-  if (/스포일러/.test(t)) return "spoiler";
-  if (/가니시|가니쉬|몰딩|트림|클래딩|스커트|스키드/.test(t)) return "molding";
+  if (has(calc.notSmallWords)) return null;
+  if (has(calc.spoilerWords)) return "spoiler";
+  if (has(calc.moldingWords)) return "molding";
   return null;
 }
 
-const half = (won: number) => Math.round(won / 2 / 10) * 10;
+/** 비율(%) 적용, 10원 단위 */
+const pctOf = (won: number, pct: number) => Math.round((won * pct) / 100 / 10) * 10;
 
 /**
  * 진단 줄 → 견적 항목(다시 적지 않게). 금액은 공임 기준표로 계산하고, 부품 단가만 비워 둔다.
  * 업체 단가표(p)가 있으면 모든 공임을 그 업체의 고정 금액으로 넣는다(시간 계산 없음, 도장 재료비 줄 없음, 등급 계수 없음).
  * 판금은 '부위 × 손상 종류' 단가를 쓴다. 단가표에 없는 항목은 0원으로 넣고 메모로 알린다(견적에서 적음).
- * 부분도색은 판 단가의 절반(업체 단가표는 SPOT-부위), 안쪽(내판)은 판 도장의 50%, 작은 부품은 그 부품 공임(대표 2026-12-01).
+ * 부분도색은 판 단가의 50%(업체 단가표는 SPOT-부위), 안쪽(내판)은 판 도장의 50%, 작은 부품은 그 부품 공임(대표 2026-12-01).
+ * 비율과 작은 부품 낱말은 설정 › 견적 기준 › 계산 비율(calc)에서 고친다.
  */
-export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES): LineDraft[] {
+export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC): LineDraft[] {
+  const smallPartOf = (sub: string | null | undefined) => smallOf(sub, calc);
   const out: LineDraft[] = [];
   const base = { payer: kind, partCode: null, qty: 1, unitWon: 0, laborMinutes: 0, laborWon: 0 };
   const fixed = (code: string) => {
@@ -133,19 +140,19 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
       const lines: LineDraft[] = [{ ...base, damageId: d.id, category: c, laborCode: part ? `SPOT-${g}` : `PNT-${g}`, name: nm, ...fixed(part ? `SPOT-${g}` : `PNT-${g}`) }];
       if (d.innerPanel) {
         const f = fixed(`PNT-${g}`);
-        lines.push({ ...base, damageId: d.id, category: c, laborCode: `INR-${g}`, name: `${name} 안쪽(내판) 도장`, ...f, laborWon: half(f.laborWon) });
+        lines.push({ ...base, damageId: d.id, category: c, laborCode: `INR-${g}`, name: `${name} 안쪽(내판) 도장`, ...f, laborWon: pctOf(f.laborWon, calc.innerPct) });
       }
       return lines;
     }
     const won = paintWon(g, grade, t)!;
-    const lines: LineDraft[] = [{ ...base, damageId: d.id, category: c, laborCode: `PNT-${g}`, name: nm, laborWon: part ? half(won) : won }];
-    // 도장 재료비(도료·부자재)는 공임과 따로 적는다(보험 견적 관행). 부분도색은 절반
+    const lines: LineDraft[] = [{ ...base, damageId: d.id, category: c, laborCode: `PNT-${g}`, name: nm, laborWon: part ? pctOf(won, calc.spotPct) : won }];
+    // 도장 재료비(도료·부자재)는 공임과 따로 적는다(보험 견적 관행). 부분도색은 부분도색 비율
     if (t[`MAT-${g}`] != null) {
       const mat = gradeWon(t[`MAT-${g}`], grade, t);
-      lines.push({ ...base, damageId: d.id, category: c, laborCode: `MAT-${g}`, name: `${name} 도장 재료비`, laborWon: part ? half(mat) : mat });
+      lines.push({ ...base, damageId: d.id, category: c, laborCode: `MAT-${g}`, name: `${name} 도장 재료비`, laborWon: part ? pctOf(mat, calc.spotPct) : mat });
     }
-    // 안쪽(내판)도 도장: 판 도장의 50%
-    if (d.innerPanel) lines.push({ ...base, damageId: d.id, category: c, laborCode: `INR-${g}`, name: `${name} 안쪽(내판) 도장`, laborWon: half(won) });
+    // 안쪽(내판)도 도장: 판 도장의 내판 비율(처음 50%)
+    if (d.innerPanel) lines.push({ ...base, damageId: d.id, category: c, laborCode: `INR-${g}`, name: `${name} 안쪽(내판) 도장`, laborWon: pctOf(won, calc.innerPct) });
     return lines;
   };
   /** 탈부착·재조립: 작은 부품은 몰딩 탈부착, 범퍼·미러 등은 '탈부착(도장할 때)', 없으면 탈부착(교환) 공임 */
@@ -198,7 +205,7 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
     if (d && !smallPartOf(d.subPart) && l.laborCode && /^(RI|RR)-/.test(l.laborCode) && !SMALL_DETACH.test(l.laborCode)) detached.add(d.part);
   }
   for (const d of damages) {
-    for (const target of alsoDetach(d, rules)) {
+    for (const target of alsoDetach(d, rules, calc)) {
       if (detached.has(target)) continue;
       const host = damages.find((x) => x.part === target && !smallPartOf(x.subPart)) ?? d;
       const g = partGroup(target);
@@ -233,8 +240,8 @@ export const DEFAULT_DETACH_RULES: DetachRule[] = [
 export const paintable = (part: string) => !NO_PAINT.has(partGroup(part));
 
 /** 이 진단 줄을 도장할 때 함께 떼었다 붙일 부위. 작은 부품(몰딩 등)만 칠하거나 도장이 없으면 없음 */
-export function alsoDetach(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES): string[] {
-  if (!(d.method === "partial" || d.method === "paint" || d.method === "replace") || smallPartOf(d.subPart)) return [];
+export function alsoDetach(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC): string[] {
+  if (!(d.method === "partial" || d.method === "paint" || d.method === "replace") || smallPartOf(d.subPart, calc)) return [];
   const out: string[] = [];
   for (const r of rules) {
     if (!r.on || r.paint !== d.part || (d.paintScope === "part" && !r.spot)) continue;

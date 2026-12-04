@@ -595,6 +595,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "proxy.add": "대리 결재자 지정",
   "labor.add": "공임 항목 추가",
   "labor.change": "공임 바꿈",
+  "estimate.basis": "견적 기준(부위·같은 번호 안 차례) 바꿈",
+  "estimate.basis_import": "견적 기준 엑셀 올려 적용",
   "partner_rate.create": "업체 단가표 만듦",
   "partner_rate.change": "업체 단가 바꿈",
   "partner_rate.add": "업체 전용 단가 항목 추가",

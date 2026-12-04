@@ -104,3 +104,12 @@ export async function resetDetachRules(db: Db, actor: Actor) {
   const { rules: before } = await loadDetachRules(db);
   await put(db, actor, before, DEFAULT_DETACH_RULES, "처음 규칙으로 되돌림");
 }
+
+/** 한꺼번에 바꾸기(설정 › 견적 기준 엑셀 올리기). 줄마다 검사한다 */
+export async function replaceDetachRules(db: Db, actor: Actor, rules: DetachRule[], what: string) {
+  mustEdit(actor);
+  if (rules.length > DETACH_RULE_MAX) throw new UserError(`규칙은 ${DETACH_RULE_MAX}개까지 둡니다`);
+  const next = rules.map((r) => ({ ...r, detach: checkRule(r.paint, r.detach) }));
+  const { rules: before } = await loadDetachRules(db);
+  await put(db, actor, before, next, what);
+}

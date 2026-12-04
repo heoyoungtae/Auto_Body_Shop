@@ -84,10 +84,11 @@ describe("상담에서 찍은 손상 부위", () => {
     for (const s of [...DIRECTION_SLOTS, "dash"]) await addPhoto(db, ids.advisor, id, s, WEBP);
     await signIntake(db, ids.advisor, id, { ...intake({ marks: r.marks }), signaturePng: PNG, consentNow: false }, now);
     r = await getRepair(db, id);
+    // 번호는 찍은 순서가 아니라 설정 › 견적 기준의 부위 차례(처음 값: 앞 → 운전석 옆 → 뒤 → 조수석 옆)
     expect(r.damages.map((d) => [d.part, d.view, d.cells, d.kind])).toEqual([
+      ["hood", "top", [4], "S"],
       ["l_f_door", "left", [7, 8], "D"],
       ["r_f_wheel", "right", [4], "S"],
-      ["hood", "top", [4], "S"],
     ]);
   });
 });

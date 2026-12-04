@@ -1,6 +1,7 @@
 // 수리 건(RO)·입고 점검(F-02-01) — 사내 표준서 STD-02 4절.
 // 수리 건은 상담 일지에서만 만든다: 고객·차량·보험·손상은 상담에서 그대로 불러오고 다시 묻지 않는다.
 // 점검 내용은 몇 번이고 나눠 저장할 수 있고, 고객 서명으로 마치면 잠긴다('다시 점검'으로만 풀림).
+import { renumberDamages } from "./estimate-basis-store";
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -490,7 +491,10 @@ export async function seedDiagnosis(db: Db, actorId: string, id: string) {
     }
   }
   // 같은 부위에 찍은 O 표시들은 한 줄로 묶고, 처음 찍은 면의 칸들을 위치로 옮긴다
-  return seq + (await insertMarkedLines(db, actorId, r, [...marked].filter(([p]) => !done.has(p)), seq));
+  const n = seq + (await insertMarkedLines(db, actorId, r, [...marked].filter(([p]) => !done.has(p)), seq));
+  // 번호는 요청 글·도면 순서가 아니라 설정 › 견적 기준의 부위 차례로(대표 2026-12-04)
+  if (n > 1) await renumberDamages(db, id);
+  return n;
 }
 
 /**

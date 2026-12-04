@@ -98,7 +98,7 @@ describe("테크베이 실제 주문 견적 줄", () => {
     expect(inner.laborWon).toBe(t["PNT-trunk"] / 2);
   });
   it("작은 부품 사전", () => {
-    expect(["휠 아치 몰딩", "번호판 가니시", "트림", "클래딩", "스키드플레이트", "리어 스포일러", "하단 스포일러(립)", "디퓨저(하단)", "미러 커버", "범퍼 커버", null].map(smallPartOf)).toEqual(["molding", "molding", "molding", "molding", "molding", "spoiler", null, null, null, null, null]);
+    expect(["휠 아치 몰딩", "번호판 가니시", "트림", "클래딩", "스키드플레이트", "리어 스포일러", "하단 스포일러(립)", "디퓨저(하단)", "미러 커버", "범퍼 커버", null].map((x) => smallPartOf(x))).toEqual(["molding", "molding", "molding", "molding", "molding", "spoiler", null, null, null, null, null]);
   });
 });
 

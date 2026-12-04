@@ -11,6 +11,7 @@ import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { addLaborAction, changeLaborAction, hideLaborAction } from "./actions";
+import { BasisTabs } from "../_basis-tabs";
 
 const show = (d: LaborDef, v: number) => (d.kind === "hours" ? fmtMinutes(v) : d.kind === "pct" ? `${v}%` : `${v.toLocaleString("ko-KR")}원`);
 const unit = (d: LaborDef) => (d.kind === "hours" ? "분" : d.kind === "pct" ? "%" : "원");
@@ -30,6 +31,7 @@ export default async function LaborPage({ searchParams }: { searchParams: Promis
       <PageTitle help="settings.labor" std="F-03-01 · STD-03 4·7절" sub="견적의 공임·도장 금액이 이 표로 계산됩니다. 처음 값은 개업 전 제안값입니다.">
         공임 기준표
       </PageTitle>
+      <BasisTabs on="labor" />
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
       <p className="my-3 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">

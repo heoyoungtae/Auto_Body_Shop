@@ -8,6 +8,7 @@ import { CheckGroup, SelectField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
+import { BasisTabs } from "../_basis-tabs";
 import { detachRuleOpAction, saveDetachRuleAction } from "./actions";
 
 /** 견적 자동 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"): 진단 → 견적 줄을 만들 때 쓰는 규칙을 보고 고친다. 지금은 '도장할 때 함께 떼는 부품' */
@@ -26,6 +27,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
       <PageTitle help="settings.estimateRules" std="STD-03 4절" sub="진단에서 견적 줄을 저절로 만들 때 쓰는 규칙입니다. 앱에 숨은 기준 없이 여기서 보고 고칩니다.">
         견적 자동 규칙
       </PageTitle>
+      <BasisTabs on="detach" />
       <div className="mb-4 space-y-2">
         <ErrorBox message={error} />
         {notice && <Notice>{notice}</Notice>}
