@@ -3,6 +3,7 @@ import { getDb } from "@/db/runtime";
 import { loadPolicy } from "@/modules/platform/policy";
 import { can } from "@/modules/auth/permissions";
 import { receiptView } from "@/modules/money/receipts";
+import { billOnlyMessage, billOnlyOf } from "@/modules/money/pay-by";
 import { receiptPrefill } from "@/modules/bank/service";
 import {
   daysBetween,
@@ -58,6 +59,8 @@ export default async function RoMoneyPage({
   }
   const today = seoulDate();
   const may = can(user, "money.receive");
+  // 청구서별로 받는 외상 업체(테크베이 등)는 여기서 받지 않고 청구서에서 받는다(대표 2026-12-04)
+  const billOnly = await billOnlyOf(await getDb(), id);
   // 통장 입금에서 왔으면(?tx=) 금액·날짜·입금자를 그 입금에서 채운다
   const txPre = q.tx ? await receiptPrefill(await getDb(), user, q.tx) : null;
   const pol = await loadPolicy(await getDb());
@@ -139,7 +142,15 @@ export default async function RoMoneyPage({
         )}
       </Card>
 
-      {may && v.remain > 0 && v.due.from && (
+      {billOnly && v.remain > 0 && (
+        <p className="mb-4 rounded-md bg-[var(--accent-soft)] px-3 py-2 text-sm">
+          {billOnlyMessage(billOnly)}{" "}
+          <Link href={billOnly.billId ? `/money/accounts/bills/${billOnly.billId}` : `/money/accounts/${billOnly.customerId}`} className="font-semibold text-[var(--accent)]">
+            {billOnly.billNo ? `${billOnly.billNo} 열기` : "매출처 원장 열기"}
+          </Link>
+        </p>
+      )}
+      {may && !billOnly && v.remain > 0 && v.due.from && (
         <div id="pay">
         <Card title="수납 적기" help={{ kind: "panel", id: "money.pay" }}>
           <AssistForm

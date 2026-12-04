@@ -4,7 +4,7 @@ import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { ledgerBasisHistory, ledgerCustomers, loadLedgerBasis } from "@/modules/money/ledger-basis-store";
-import { BILL_PERIOD_OPTIONS, billPeriodLabel, DEFAULT_LEDGER_BASIS, parseBillPeriod, TRADE_FORMS } from "@/modules/money/ledger-rules";
+import { BILL_PERIOD_OPTIONS, billPeriodLabel, DEFAULT_LEDGER_BASIS, parseBillPeriod, TRADE_FORMS, PAY_BY } from "@/modules/money/ledger-rules";
 import { AR_PAY_TERMS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
@@ -14,6 +14,7 @@ import { Badge, Card, Empty } from "../../_ui";
 import { revertLedgerAction, saveLedgerBasisAction, saveLedgerCustomerAction } from "./actions";
 
 const FORM_OPTS = Object.entries(TRADE_FORMS).map(([value, label]) => ({ value, label }));
+const PAY_OPTS = Object.entries(PAY_BY).map(([value, label]) => ({ value, label }));
 const payText = (t: string | null, d: number | null) => (t === "next_day" ? `익월 ${d ?? 10}일` : (AR_PAY_TERMS[t as keyof typeof AR_PAY_TERMS] ?? "익월 말"));
 
 export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
@@ -31,6 +32,8 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
             <RadioRow help="ledger.form" name="form" required defaultValue={basis.form} options={FORM_OPTS} />
             <RadioRow help="ledger.autoIssue" name="autoIssue" required defaultValue={basis.autoIssue ? "1" : "0"} options={[{ value: "0", label: "안 함(사람이 발행)" }, { value: "1", label: "기간 끝나면 자동 발행" }]} />
             <NumberField help="ledger.remindDays" name="remindDays" required defaultValue={basis.remindDays} />
+            <NumberField help="ledger.sendDay" name="sendDay" required defaultValue={basis.sendDay} />
+            <RadioRow help="ledger.payBy" name="payBy" required defaultValue={basis.payBy} options={PAY_OPTS} />
             <RadioRow help="ledger.daySub" name="daySub" required defaultValue={basis.daySub ? "1" : "0"} options={[{ value: "0", label: "안 넣음" }, { value: "1", label: "출고일마다 소계" }]} />
             <SubmitButton>저장</SubmitButton>
           </AssistForm>
@@ -44,6 +47,10 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
             <dd>{basis.autoIssue ? "함" : "안 함"}</dd>
             <dt className="text-[var(--muted)]">발행 대기 알림</dt>
             <dd>{basis.remindDays}일 지나면 대표</dd>
+            <dt className="text-[var(--muted)]">청구서 전달 기한</dt>
+            <dd>다음 달 {basis.sendDay}일</dd>
+            <dt className="text-[var(--muted)]">외상 수납</dt>
+            <dd>{PAY_BY[basis.payBy]}</dd>
             <dt className="text-[var(--muted)]">청구서 일자별 소계</dt>
             <dd>{basis.daySub ? "넣음" : "안 넣음"}</dd>
           </dl>
@@ -72,11 +79,12 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
                             <input type="hidden" name="customerId" value={c.id} />
                             <MiniSelect help="ledger.period" name="billPeriod" defaultValue={c.billPeriod ?? ""} placeholder={`기본값(${billPeriodLabel(parseBillPeriod(basis.period)!)})`} options={BILL_PERIOD_OPTIONS} />
                             <MiniSelect help="ledger.form" name="tradeForm" defaultValue={c.tradeForm ?? ""} placeholder={`기본값(${TRADE_FORMS[basis.form]})`} options={FORM_OPTS} />
+                            <MiniSelect help="ledger.payBy" name="payBy" defaultValue={c.payBy ?? ""} placeholder={`기본값(${PAY_BY[basis.payBy]})`} options={PAY_OPTS} />
                             <SubmitButton variant="secondary">저장</SubmitButton>
                           </form>
                         ) : (
                           <span>
-                            {billPeriodLabel(c.rule.period)} {c.rule.periodOwn && <Badge>업체 값</Badge>} · {TRADE_FORMS[c.rule.form]} {c.rule.formOwn && <Badge>업체 값</Badge>}
+                            {billPeriodLabel(c.rule.period)} {c.rule.periodOwn && <Badge>업체 값</Badge>} · {TRADE_FORMS[c.rule.form]} {c.rule.formOwn && <Badge>업체 값</Badge>} · {PAY_BY[c.rule.payBy]} {c.rule.payByOwn && <Badge>업체 값</Badge>}
                           </span>
                         )}
                       </td>

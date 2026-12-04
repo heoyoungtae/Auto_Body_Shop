@@ -4,7 +4,7 @@ import { can } from "@/modules/auth/permissions";
 import { receiptPrefill } from "@/modules/bank/service";
 import { billView } from "@/modules/money/credit";
 import { loadLedgerBasis } from "@/modules/money/ledger-basis-store";
-import { customerLedgerRule } from "@/modules/money/ledger-rules";
+import { billSendDeadline, customerLedgerRule } from "@/modules/money/ledger-rules";
 import { dotDate, tradeStatement } from "@/modules/money/trade-statement";
 import { PAY_IN_METHODS, payTermLabel } from "@/modules/money/rules";
 import { loadShopInfo, shopAddressLine } from "@/modules/platform/shop";
@@ -43,6 +43,8 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   const tview = techbay ? await tradeStatement(db, v.c.id, { billId: v.b.id }) : null;
   const pf = v.b.periodFrom ?? `${v.b.ym}-01`;
   const pt = v.b.periodTo ?? new Date(Date.UTC(Number(v.b.ym.slice(0, 4)), Number(v.b.ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  // 업체에 전달할 기한(설정 › 거래처 청구 '청구서 전달 기한')
+  const sendBy = billSendDeadline(pt, basis.sendDay);
   const periodLine = pf === pt ? dotDate(pf) : `${dotDate(pf)} ~ ${dotDate(pt)}`;
   return (
     <>
@@ -77,6 +79,22 @@ export default async function BillPage({ params, searchParams }: { params: Promi
         {q.notice && <Notice>{q.notice}</Notice>}
         <div className="mb-3 flex flex-wrap gap-2 text-sm">
           {v.b.cancelledAt ? <Badge>취소 — {v.b.cancelReason}</Badge> : v.remain <= 0 ? <Badge tone="ok">다 받음</Badge> : <Badge tone={v.b.dueOn < today ? "danger" : "warn"}>남은 {won(v.remain)}{v.b.dueOn < today ? " · 받을 날 지남" : ""}</Badge>}
+          {v.b.sentOn ? (
+            <Badge tone="ok">업체에 전달 {v.b.sentOn}</Badge>
+          ) : (
+            live && (
+              <>
+                <Badge tone={today > sendBy ? "danger" : "warn"}>업체에 {sendBy}까지 전달</Badge>
+                {can(user, "money.close_month") && (
+                  <form action={billAction} className="inline">
+                    <input type="hidden" name="billId" value={v.b.id} />
+                    <input type="hidden" name="intent" value="sent" />
+                    <SubmitButton variant="secondary">업체에 전달함(오늘)</SubmitButton>
+                  </form>
+                )}
+              </>
+            )
+          )}
           {v.b.taxInvoiceNo ? <Badge tone="ok">세금계산서 {v.b.taxInvoiceNo} ({v.b.taxInvoiceOn})</Badge> : live && <Badge tone="warn">세금계산서 {v.invoiceDeadline}까지 발행</Badge>}
         </div>
       </div>

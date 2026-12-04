@@ -257,6 +257,8 @@ export const arBill = pgTable(
     /** 월 합계 세금계산서(공급한 달 다음 달 10일까지 발급) */
     taxInvoiceNo: text("tax_invoice_no"),
     taxInvoiceOn: text("tax_invoice_on"),
+    /** 업체에 청구서를 전달한 날(대표 2026-12-04 "매월 1일~5일까지 전달") */
+    sentOn: text("sent_on"),
     note: text("note"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),

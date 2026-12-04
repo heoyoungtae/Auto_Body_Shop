@@ -273,6 +273,16 @@ export async function setBillInvoice(db: Db, actor: Actor, billId: string, input
   await writeAudit(db, { actorId: actor.id, action: "bill.invoice", entityType: "ar_bill", entityId: v.b.docNo, after: { no, on: input.on } });
 }
 
+/** 업체에 청구서를 전달한 날(대표 2026-12-04 "청구서는 매월 1일~5일까지 전달") */
+export async function setBillSent(db: Db, actor: Actor, billId: string, on: string, now = new Date()) {
+  mustBill(actor);
+  const v = await billView(db, billId);
+  if (v.b.cancelledAt) throw new CreditError("취소한 청구서입니다");
+  if (!ISO.test(on) || on > seoulDate(now) || on < v.b.issuedOn) throw new CreditError("전달한 날을 확인해 주세요(발행일부터 오늘까지)");
+  await db.update(arBill).set({ sentOn: on }).where(eq(arBill.id, billId));
+  await writeAudit(db, { actorId: actor.id, action: "bill.sent", entityType: "ar_bill", entityId: v.b.docNo, after: { on } });
+}
+
 export type BillPayInput = { amountWon: number | null; receivedOn: string; method: string; payerName: string; note: string };
 
 /** 청구서 입금: 한 번 받은 돈을 수리 건별 입금 전표로 나눠 적는다(받을 날·출고가 오래된 건부터) */

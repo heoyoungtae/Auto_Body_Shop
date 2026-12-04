@@ -1,9 +1,9 @@
 // 기간별 자동 청구서(대표 2026-12-04 "청구서는 정해진 청구 기간별로 자동 생성하고 발행을 통해 전표번호와 함께 확정").
 // 청구 안 한 외상 출고를 업체의 청구 기간(설정 › 거래처 청구)으로 저절로 모은다: 기간 중에는 '작성 중', 기간이 끝나면 '발행 대기'.
 // 발행하면 그때 청구서 번호(BL)·받을 날이 정해지고 묶인 거래명세서는 잠긴다. 다툼 있는 차는 '빼기'로 다음 기간에 넘긴다.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { customer, repairStatement, tradeDoc } from "@/db/schema";
+import { arBill, customer, payment, repairStatement, tradeDoc } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -13,7 +13,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { createBill, creditLines, type CreditLine } from "./credit";
 import { billDueDate } from "./credit-rules";
 import { loadLedgerBasis } from "./ledger-basis-store";
-import { billPeriodLabel, billPeriodOf, customerLedgerRule, periodText, tradeDocNoText } from "./ledger-rules";
+import { billPeriodLabel, billPeriodOf, billSendDeadline, customerLedgerRule, periodText, tradeDocNoText } from "./ledger-rules";
 import { daysBetween } from "./rules";
 import { syncTradeDocs } from "./trade-doc";
 
@@ -139,12 +139,23 @@ export async function billTodos(db: Db, actor: Actor, today: string) {
     for (const d of drafts.filter((x) => x.state === "ready"))
       out.push({
         key: `bill-make-${c.id}-${d.to}`,
-        when: d.waitDays >= basis.remindDays ? "late" : "today",
+        when: d.waitDays >= basis.remindDays || today > billSendDeadline(d.to, basis.sendDay) ? "late" : "today",
         what: `거래처 청구서 발행: ${cu.name} ${d.lines.length}대 ${won(d.totalWon)}`,
         detail: `청구 기간 ${periodText(d.from, d.to)} · 거래명세서 ${d.docs.length}장`,
         href: `/money/accounts/${c.id}`,
         action: "발행",
       });
   }
+  // 발행했는데 업체에 아직 전달하지 않은 청구서(전달 기한: 설정 › 거래처 청구)
+  const unsent = await db.select({ b: arBill, name: customer.name }).from(arBill).innerJoin(customer, eq(customer.id, arBill.customerId)).where(and(isNull(arBill.sentOn), isNull(arBill.cancelledAt)));
+  // 입금이 이미 들어온 청구서는 전달한 것으로 본다
+  const paidBills = new Set(unsent.length ? (await db.select({ id: payment.billId }).from(payment).where(inArray(payment.billId, unsent.map((u) => u.b.id)))).map((p) => p.id) : []);
+  for (const { b, name } of unsent.filter((u) => !paidBills.has(u.b.id))) {
+    const by = billSendDeadline(b.periodTo ?? lastOfYm(b.ym), basis.sendDay);
+    out.push({ key: `bill-send-${b.id}`, when: today > by ? "late" : "today", what: `청구서 전달: ${name} ${b.docNo} ${won(b.totalWon)}`, detail: `${by}까지 업체에 전달`, href: `/money/accounts/bills/${b.id}`, action: "전달" });
+  }
   return out;
 }
+
+const lastOfYm = (ym: string) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
