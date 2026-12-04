@@ -44,7 +44,11 @@ function TotalRow({ label, supply, vat, a }: { label: string; supply: number; va
   );
 }
 
-export function TradeSheet({ view, docNo }: { view: TradeView; /** 거래명세서 번호(TS). 오른쪽 위에 */ docNo?: string }) {
+/**
+ * 테크베이 요구 양식. 청구서도 같은 양식으로 제목·기간·번호만 바꿔 쓴다(대표 2026-12-04).
+ * 총 청구금액은 모든 쪽에 같은 전체 금액을 싣는다(대표 2026-12-04 "페이지마다 동일").
+ */
+export function TradeSheet({ view, docNo, title = "거래명세서", period }: { view: TradeView; /** 번호(TS·BL). 오른쪽 위에 */ docNo?: string; title?: string; /** 청구 기간 글(청구서) */ period?: string }) {
   const pages = tradePages(view.rows);
   return (
     <>
@@ -58,7 +62,7 @@ export function TradeSheet({ view, docNo }: { view: TradeView; /** 거래명세�
         return (
           <div key={p} className={`overflow-x-auto print:overflow-visible ${p ? "print-page mt-8 print:mt-0" : ""}`}>
             <article data-keep-table className="mx-auto min-w-[270mm] max-w-[277mm] bg-white p-4 text-[11px] leading-snug text-black print:min-w-0 print:max-w-none print:p-0">
-              <h1 className="mb-1 text-center text-lg font-bold tracking-[0.6em]">거래명세서</h1>
+              <h1 className="mb-1 text-center text-lg font-bold tracking-[0.6em]">{title}</h1>
               <div className="mb-1.5 flex items-end justify-between gap-6">
                 <table className="w-[100mm] border-collapse text-[10px]">
                   <tbody>
@@ -70,6 +74,12 @@ export function TradeSheet({ view, docNo }: { view: TradeView; /** 거래명세�
                       <td className={`${head} py-0.5`}>청구일자</td>
                       <td className={`${cell} py-0.5 tabular-nums`}>{view.head.date}</td>
                     </tr>
+                    {period && (
+                      <tr>
+                        <td className={`${head} py-0.5`}>청구 기간</td>
+                        <td className={`${cell} py-0.5 tabular-nums`}>{period}</td>
+                      </tr>
+                    )}
                     <tr>
                       <td className={`${head} py-0.5`}>수신</td>
                       <td className={`${cell} py-0.5`}>{view.head.to}</td>
@@ -88,7 +98,7 @@ export function TradeSheet({ view, docNo }: { view: TradeView; /** 거래명세�
                     <tbody>
                       <tr>
                         <td className={`${head} px-2 py-1 text-[11px] font-semibold`}>총 청구금액(VAT 포함)</td>
-                        <td className={`${cell} min-w-[40mm] px-2 py-1 text-right text-[13px] font-bold tabular-nums`}>₩ {num(supply + vat)}</td>
+                        <td className={`${cell} min-w-[40mm] px-2 py-1 text-right text-[13px] font-bold tabular-nums`}>₩ {num(view.total)}</td>
                       </tr>
                     </tbody>
                   </table>

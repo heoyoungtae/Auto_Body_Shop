@@ -3,6 +3,9 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { receiptPrefill } from "@/modules/bank/service";
 import { billView } from "@/modules/money/credit";
+import { loadLedgerBasis } from "@/modules/money/ledger-basis-store";
+import { customerLedgerRule } from "@/modules/money/ledger-rules";
+import { dotDate, tradeStatement } from "@/modules/money/trade-statement";
 import { PAY_IN_METHODS, payTermLabel } from "@/modules/money/rules";
 import { loadShopInfo, shopAddressLine } from "@/modules/platform/shop";
 import { seoulDate } from "@/modules/platform/time";
@@ -13,6 +16,7 @@ import { SubmitButton } from "../../../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../../../_ui";
 import { PrintButton } from "../../../../reports/print-button";
 import { billAction } from "../../actions";
+import { TradeSheet } from "../../trade-sheet";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
@@ -31,6 +35,12 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   // 통장 입금에서 열었으면 금액·날짜·입금자를 채운다
   const pre = q.tx ? await receiptPrefill(db, user, q.tx) : null;
   const live = !v.b.cancelledAt;
+  // 테크베이 양식 업체는 청구서도 거래명세서와 같은 양식(제목·기간·번호만 다름, 대표 2026-12-04)
+  const techbay = customerLedgerRule(v.c, await loadLedgerBasis(db)).form === "techbay";
+  const tview = techbay ? await tradeStatement(db, v.c.id, { billId: v.b.id }) : null;
+  const pf = v.b.periodFrom ?? `${v.b.ym}-01`;
+  const pt = v.b.periodTo ?? new Date(Date.UTC(Number(v.b.ym.slice(0, 4)), Number(v.b.ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const periodLine = pf === pt ? dotDate(pf) : `${dotDate(pf)} ~ ${dotDate(pt)}`;
   return (
     <>
       <div className="print:hidden">
@@ -64,7 +74,10 @@ export default async function BillPage({ params, searchParams }: { params: Promi
       </div>
 
       {/* 인쇄되는 청구서 */}
-      <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 text-sm print:border-0 print:p-0">
+      {tview ? (
+        <TradeSheet view={tview} title="청구서" docNo={v.b.docNo} period={periodLine} />
+      ) : (
+        <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 text-sm print:border-0 print:p-0">
         <h2 className="mb-4 text-center text-2xl font-bold tracking-widest">청 구 서</h2>
         <div className="mb-4 grid gap-4 md:grid-cols-2">
           <div>
@@ -142,7 +155,8 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           </tfoot>
         </table>
         {v.b.note && <p className="mt-3 whitespace-pre-line">{v.b.note}</p>}
-      </section>
+        </section>
+      )}
 
       {live && (
         <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start print:hidden">
