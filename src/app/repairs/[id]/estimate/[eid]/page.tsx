@@ -135,7 +135,14 @@ function LineOrder({ lineId, roId, eid, up, down }: { lineId: string; roId: stri
 function LineDamage({ l, damages, m, roId, eid, canMove, draft }: { l: { id: string; damageId: string | null; name: string; category: string }; damages: Dmg[]; m?: LineMismatch & { now: Dmg | null; suggest: Dmg | null }; roId: string; eid: string; canMove: boolean; draft: boolean }) {
   const d = damages.find((x) => x.id === l.damageId);
   const chip = (
-    <span className={`mr-1 inline-block rounded px-1 text-xs font-semibold ${m?.block ? "bg-[var(--danger)] text-white" : m ? "bg-[var(--warn)] text-white" : "border border-[var(--line-strong)] text-[var(--fg)]"}`}>{d ? damageLabel(d) : "그 밖의 작업"}</span>
+    <span className={`mr-1 inline-block rounded px-1 text-xs font-semibold ${m?.block ? "bg-[var(--danger)] text-white" : m ? "bg-[var(--warn)] text-white" : "border border-[var(--line-strong)] text-[var(--fg)]"}`}>{d ? (
+        // 휴대폰 두 줄 카드에서는 번호만(부위는 바로 옆 항목 이름에 있다, globals.css .chip-part)
+        <>
+          {d.seq}번<span className="chip-part">{damageLabel(d).slice(`${d.seq}번`.length)}</span>
+        </>
+      ) : (
+        "그 밖의 작업"
+      )}</span>
   );
   // 번호 바꾸기(대표 2026-12-03 '옮기기 역할?'): 지금 번호는 빼고 다른 번호를 골라야 누를 수 있다
   const move = (want: string) => (
@@ -621,7 +628,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
             </Card>
           )}
           <Card title="견적 내용" help={{ kind: "panel", id: "est.lines" }}>
-            <EstimateMap damages={damages} photos={damagePhotos} scope={`est-lines-${e.id}`} car={carOf(e.vehicle)} />
+            <EstimateMap damages={damages} photos={damagePhotos} scope={`est-lines-${e.id}`} car={carOf(e.vehicle)} sideSlot={`est-side-map-${e.id}`} topSlot={`est-top-map-${e.id}`} />
             {canMove && e.lines.length > 1 && (
               <form id="est-order" action={estimateAction} className="my-2 scroll-mt-24 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
                 <Hidden roId={roId} id={eid} intent="lineOrder" />
@@ -640,8 +647,10 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                 이름의 부위와 번호가 달라 보이는 줄이 <b>{mism.size - mismBlock}개</b> 있습니다. 노란 줄을 확인해 보세요. 맞으면 그대로 두어도 검토 요청은 됩니다. 고치려면 &apos;이 번호로 옮기기&apos;를 누르세요(금액·승인은 그대로).
               </p>
             )}
+            {/* 표를 내려 큰 그림이 안 보일 때 좁은 화면에서 작은 그림이 붙는 자리(대표 2026-12-04) */}
+            <div id={`est-top-map-${e.id}`} className="sticky top-14 z-10 xl:hidden" />
             <div className="overflow-x-auto" id={`est-lines-${e.id}`}>
-              <table className="w-full text-sm">
+              <table className="est-lines w-full text-sm">
                 <thead className="text-left text-xs text-[var(--muted)]">
                   <tr>
                     {canMove && (
@@ -670,11 +679,11 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                           <LineOrder lineId={l.id} roId={roId} eid={eid} up={!first} down={!last} />
                         </td>
                       )}
-                      <td className="py-1.5 pr-2 whitespace-nowrap">
+                      <td className="est-cat py-1.5 pr-2 whitespace-nowrap">
                         <CategoryPick l={l} roId={roId} eid={eid} can={canRecat} />
                         <span className="block text-xs text-[var(--muted)]">{ESTIMATE_KIND[l.payer as keyof typeof ESTIMATE_KIND]}</span>
                       </td>
-                      <td className="py-1.5 pr-2">
+                      <td className="est-name py-1.5 pr-2">
                         <LineDamage l={l} damages={damages} m={mism.get(l.id)} roId={roId} eid={eid} canMove={canMove} draft={draft} />
                         {draft ? (
                           <details>
@@ -713,11 +722,11 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                         {l.partNo && <span className="block text-xs text-[var(--muted)]">부품번호 {l.partNo}</span>}
                         {l.category === "part" && !l.stockItemId && <span className="block text-xs text-[var(--danger)]">등록 품목 없음: 눌러서 부품을 고르거나 간편 등록하세요</span>}
                       </td>
-                      <td className="py-1.5 pr-2">{l.partCode}</td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">{l.category === "part" ? l.qty : ""}</td>
-                      <td className={`py-1.5 pr-2 text-right tabular-nums ${l.category === "part" && !l.unitWon ? "text-[var(--danger)]" : ""}`}>{l.category === "part" ? (l.unitWon ? won(l.unitWon) : "단가 없음") : ""}</td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">{l.category === "part" ? won(l.qty * l.unitWon) : ""}</td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">
+                      <td className="est-sub py-1.5 pr-2">{l.partCode}</td>
+                      <td className="est-sub py-1.5 pr-2 text-right tabular-nums">{l.category === "part" ? l.qty : ""}</td>
+                      <td className={`est-sub py-1.5 pr-2 text-right tabular-nums ${l.category === "part" && !l.unitWon ? "text-[var(--danger)]" : ""}`}>{l.category === "part" ? (l.unitWon ? won(l.unitWon) : "단가 없음") : ""}</td>
+                      <td className="est-amt py-1.5 pr-2 text-right tabular-nums">{l.category === "part" ? won(l.qty * l.unitWon) : ""}</td>
+                      <td className="est-amt py-1.5 pr-2 text-right tabular-nums">
                         {l.category === "part" ? "" : won(l.laborWon)}
                         {l.laborMinutes > 0 && <span className="block whitespace-nowrap text-xs text-[var(--muted)]">{fmtMinutes(l.laborMinutes)}</span>}
                       </td>
@@ -896,6 +905,8 @@ export default async function EstimatePage({ params, searchParams }: { params: P
               )}
             </div>
           </Card>
+          {/* 표를 내려 큰 그림이 안 보일 때 넓은 화면에서 작은 그림이 붙는 자리(대표 2026-12-04) */}
+          <div id={`est-side-map-${e.id}`} className="hidden xl:block xl:empty:hidden" />
           {e.issuedOn && e.status !== "void" && (
             <div id="approval">
               <Card title="고객 승인" help={{ kind: "panel", id: "est.approval" }}>
