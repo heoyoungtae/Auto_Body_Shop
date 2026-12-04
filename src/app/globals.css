@@ -336,6 +336,37 @@
   table.table-cards.est-lines .chip-part {
     display: none;
   }
+  /* 번호 알림 상자나 번호 바꾸기 칸이 열린 줄: 항목 칸이 한 줄을 다 쓰고, 금액은 구분 줄 오른쪽 끝으로(대표 2026-12-04 '여기도') */
+  table.table-cards.est-lines td.est-name:has(> div, > details[open]) {
+    flex-basis: 100%;
+  }
+  table.table-cards.est-lines tr:has(> td.est-name > div, > td.est-name > details[open]) td.est-amt {
+    order: 4;
+    margin-left: auto;
+  }
+  table.table-cards.est-lines td.est-name > details:not(:has(> form)) {
+    order: 0;
+  }
+  table.table-cards.est-lines td.est-name > details:has(> form) {
+    order: 1;
+  }
+  table.table-cards.est-lines td.est-name > div,
+  table.table-cards.est-lines td.est-name > form,
+  table.table-cards.est-lines td.est-name > span.block {
+    order: 2;
+  }
+  table.table-cards.est-lines .est-long {
+    display: none;
+  }
+  /* 고르기 칸은 남은 폭을 다 쓰고, 이름·필수·? 는 한 줄에 */
+  table.table-cards.est-lines .pick-ok .fld-label {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  table.table-cards.est-lines td.est-name .grid:has(> .pick-ok) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
   table.table-cards.est-lines td.est-sub::before {
     display: inline;
     margin-right: 0.25rem;
