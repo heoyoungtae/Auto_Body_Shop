@@ -72,16 +72,6 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
           sub={one ? `${one.c.bizNo ?? "사업자번호 없음"} · 결제 조건 ${one.term} · 잔액 ${won(one.summary.balance)}원${one.summary.limit != null ? ` / 한도 ${won(one.summary.limit)}원` : ""}` : undefined}
           actions={
             <>
-              {one && (
-                <>
-                  <Link href={`/money/accounts/${one.c.id}/trade`} className={buttonClass("secondary")}>
-                    거래명세서 골라 뽑기
-                  </Link>
-                  <Link href={`/customers/${one.c.id}`} className={buttonClass("secondary")}>
-                    업체 정보·거래 조건
-                  </Link>
-                </>
-              )}
               <a href={`/api/ar-ledger?${qs(q)}`} className={buttonClass("secondary")}>
                 엑셀로 받기
               </a>
