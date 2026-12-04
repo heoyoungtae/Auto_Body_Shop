@@ -406,6 +406,8 @@ export const POLICY_HELP: Record<PolicyKey, string> = {
     "고객 주행거리 기록이 30일보다 짧을 때 오늘 주행거리와 소모품 교체 때를 짐작하는 하루 주행거리입니다(40km = 1년 약 1만 5천 km).",
   "diagnosis.damage_photo_max":
     "진단 줄(손상 부위) 하나에 붙일 수 있는 근접 사진 수입니다.",
+  "diagnosis.print_hide_detail":
+    "1이면 견적서·정비명세서 인쇄 뒤에 붙는 '손상 부위도' 표에서 위치(칸)·정도(경·중·심) 칸을 빼고, 차 그림 칠도 정도와 상관없이 같은 진하기로 그립니다. 0이면 다시 보입니다. 앱 안의 진단 화면은 그대로입니다. 처음 값 1(감춤, 대표 2026-12-04).",
   "supplier.nts_fresh_days":
     "지급 결의 화면을 열 때 협력업체 휴·폐업 결과가 이 날수보다 오래됐으면 국세청에 다시 묻습니다.",
   "stock.quote_similar_pct":

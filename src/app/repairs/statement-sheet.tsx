@@ -1,6 +1,7 @@
 // 법정 서식 [별지 제89호의2서식] 자동차점검ㆍ정비명세서 본문. 직원 인쇄 화면과 내 차 수첩(고객)이 같이 쓴다.
 // 차량·사업자·정비 내역은 발급할 때 고정한 값(snapshot)을 쓴다.
 import { FitPage } from "../_fit-page";
+import { PaperPage } from "../_fit-paper";
 import { PageNo, splitPages } from "../_pages";
 import { shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
 import type { repairStatement } from "@/db/schema";
@@ -23,11 +24,11 @@ const NOTES = [
 
 type Snap = StatementSnap;
 
-function SheetPage({ st, s, fileBase, rows, no, of }: { st: typeof repairStatement.$inferSelect; s: Snap; fileBase: string; rows: Line[]; no: number; of: number }) {
+function SheetPage({ st, s, fileBase, rows, no, of, paper = false }: { st: typeof repairStatement.$inferSelect; s: Snap; fileBase: string; rows: Line[]; no: number; of: number; paper?: boolean }) {
   const MIN_ROWS = 12;
   const [y, m, d] = st.issuedOn.split("-");
   return (
-  <FitPage className={no > 1 ? "print-page mt-6 print:mt-0" : ""} group={`st-${st.id}`}>
+  <FitPage className={no > 1 ? (paper ? "print-page" : "print-page mt-6 print:mt-0") : ""} group={`st-${st.id}`}>
   <article data-keep-table className="mx-auto max-w-[190mm] bg-white p-4 text-[11px] leading-snug text-black print:max-w-none print:p-0">
     <p className="flex justify-between text-[10px]"><span>■ 자동차관리법 시행규칙 [별지 제89호의2서식] &lt;개정 2025. 2. 14.&gt;</span><PageNo no={no} of={of} /></p>
     <h1 className="my-2 text-center text-xl font-bold tracking-[0.3em]">자동차점검ㆍ정비명세서</h1>
@@ -199,13 +200,21 @@ function SheetPage({ st, s, fileBase, rows, no, of }: { st: typeof repairStateme
 /** 한 쪽에 넣을 정비 줄 수(넘으면 같은 양식으로 쪽을 나누고 1/2쪽 표시) */
 const PER_PAGE = 40;
 
-export function StatementSheet({ st, s, fileBase = "/api/files/" }: { st: typeof repairStatement.$inferSelect; s: Snap; fileBase?: string }) {
+/** paper: 쪽마다 A4 종이 모양으로 화면 폭·한 장 맞춤(직원 인쇄 화면, 대표 2026-12-05 '거래명세서 화면처럼') */
+export function StatementSheet({ st, s, fileBase = "/api/files/", paper = false }: { st: typeof repairStatement.$inferSelect; s: Snap; fileBase?: string; paper?: boolean }) {
   const pages = splitPages(s.lines, PER_PAGE);
   return (
     <>
-      {pages.map((rows, i) => (
-        <SheetPage key={i} st={st} s={s} fileBase={fileBase} rows={rows} no={i + 1} of={pages.length} />
-      ))}
+      {pages.map((rows, i) => {
+        const page = <SheetPage key={i} st={st} s={s} fileBase={fileBase} rows={rows} no={i + 1} of={pages.length} paper={paper} />;
+        return paper ? (
+          <PaperPage key={i} first={i === 0}>
+            {page}
+          </PaperPage>
+        ) : (
+          page
+        );
+      })}
     </>
   );
 }

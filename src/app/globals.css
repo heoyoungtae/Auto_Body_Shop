@@ -1063,4 +1063,10 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
     padding: 0;
     max-width: none;
   }
+  /* 손상 부위도처럼 FitPage 없이 종이에 바로 놓인 서식 */
+  .sheet-paper > article {
+    padding: 0;
+    max-width: none;
+    margin: 0;
+  }
 }

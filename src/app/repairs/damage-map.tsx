@@ -16,8 +16,8 @@ export const paintsBody = (m: string) => m === "partial" || m === "paint" || m =
 /** 부분 도장 줄인가(판 단가의 절반, 대표 2026-12-01). 그림에서는 마름모 기호로 한판과 가른다 */
 export const isPartPaint = (d: Pick<Damage, "method" | "paintScope">) => paintsBody(d.method) && d.paintScope === "part";
 /** 진단 줄 → 그림 칠(수리 방법 색, 정도가 셀수록 진하게) */
-export const damageFills = (list: Damage[], faint = false): MapFill[] =>
-  list.map((d) => ({ part: d.part, view: viewOf(d), cells: d.cells, color: faint ? "#8a949b" : methodColor(d.method), strength: faint ? 0.3 : 0.3 + damageSeverity(d) * 0.15 }));
+export const damageFills = (list: Damage[], faint = false, flat = false): MapFill[] =>
+  list.map((d) => ({ part: d.part, view: viewOf(d), cells: d.cells, color: faint ? "#8a949b" : methodColor(d.method), strength: faint ? 0.3 : flat ? 0.45 : 0.3 + damageSeverity(d) * 0.15 }));
 /** 진단 줄 → 번호 기호(고른 칸 가운데, 칸이 없으면 부위 가운데) */
 export const damagePins = (list: Damage[]): MapPin[] =>
   list.flatMap((d) => {
@@ -28,7 +28,8 @@ export const damagePins = (list: Damage[]): MapPin[] =>
     return [{ key: d.id, part: d.part, view, cell, color: methodColor(d.method), shape: part ? "diamond" : "circle", text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${cellsLabel(view, d.cells)} · ${METHODS[d.method as keyof typeof METHODS] ?? d.method}${part ? " · 부분 도장" : ""}` }];
   });
 
-export function MethodLegend() {
+/** noSeverity: 정도를 감춘 인쇄(정책값 diagnosis.print_hide_detail)에서는 '진할수록 심함' 설명을 뺀다 */
+export function MethodLegend({ noSeverity = false }: { noSeverity?: boolean } = {}) {
   return (
     <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
       {(Object.keys(METHODS) as (keyof typeof METHODS)[]).map((m) => (
@@ -41,7 +42,7 @@ export function MethodLegend() {
         · <PinIcon shape="diamond" color="var(--muted)" size={11} />
         마름모는 부분 도장(판 단가 절반), 동그라미는 한판 도장
       </span>
-      <span>· 칸이 진할수록 손상 정도가 심함(경·중·심)</span>
+      {!noSeverity && <span>· 칸이 진할수록 손상 정도가 심함(경·중·심)</span>}
     </p>
   );
 }

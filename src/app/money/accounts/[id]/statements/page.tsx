@@ -8,6 +8,7 @@ import { Empty, ErrorBox, PageTitle } from "../../../../_ui";
 import { PrintButton } from "../../../../reports/print-button";
 import { backFrom } from "../../../../_back-from";
 import { StatementSheet, type StatementSnap } from "../../../../repairs/statement-sheet";
+import { FitPaperBar } from "../../../../_fit-paper";
 
 /** 정비명세서 한꺼번에 인쇄: 거래명세서에 실은 차들의 법정 정비명세서(별지 제89호의2)를 이어서 한 번에 뽑는다 */
 export default async function StatementsPrint({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ st?: string | string[]; bill?: string; back?: string }> }) {
@@ -43,10 +44,11 @@ export default async function StatementsPrint({ params, searchParams }: { params
           정비명세서 한꺼번에 인쇄
         </PageTitle>
       </div>
+      {sts.length > 0 && <FitPaperBar />}
       {sts.length ? (
         sts.map((st, i) => (
-          <div key={st.id} className={i ? "print-page mt-8 print:mt-0" : ""}>
-            <StatementSheet st={st} s={st.snapshot as StatementSnap} />
+          <div key={st.id} className={i ? "print-page mt-6 print:mt-0" : ""}>
+            <StatementSheet st={st} s={st.snapshot as StatementSnap} paper />
           </div>
         ))
       ) : (

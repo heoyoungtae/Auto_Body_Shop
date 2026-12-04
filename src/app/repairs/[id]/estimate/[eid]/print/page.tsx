@@ -9,7 +9,8 @@ import { PrintButton } from "./print-button";
 import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { DamageSheet } from "../../../../damage-sheet";
-import { PreviewZoom } from "../../../../../_preview-zoom";
+import { FitPaperBar } from "../../../../../_fit-paper";
+import { loadPolicy } from "@/modules/platform/policy";
 
 type Snap = { plateNo: string; carName: string; shop: unknown };
 
@@ -22,6 +23,8 @@ export default async function EstimatePrint({ params }: { params: Promise<{ id: 
   const damages = (await listDamage(db, e.repairOrderId)).filter((d) => used.has(d.id));
   const s = e.snapshot as Partial<Snap>;
   const issued = !!e.issuedOn && !!s.shop;
+  // 손상 부위도에서 위치·정도 감추기(설정 › 정책값, 대표 2026-12-04)
+  const hideDetail = (await loadPolicy(db))["diagnosis.print_hide_detail"] === 1;
 
   return (
     <div>
@@ -40,10 +43,12 @@ export default async function EstimatePrint({ params }: { params: Promise<{ id: 
         {!issued && <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">아직 발급하지 않은 견적입니다. 검토를 마치고 &lsquo;법정 견적서 발급&rsquo;을 누른 뒤 인쇄하세요.</p>}
       </div>
       {issued && (
-        <PreviewZoom title={`견적서 인쇄 ${e.docNo}`} back={`/repairs/${roId}/estimate/${eid}`}>
-          <EstimateSheet e={e} />
-          <DamageSheet damages={damages} car={carOf(e.vehicle)} docNo={e.docNo} plateNo={s.plateNo ?? e.vehicle.plateNo} carName={s.carName ?? ""} kind="estimate" />
-        </PreviewZoom>
+        // 거래명세서 화면처럼(대표 2026-12-05): 메뉴가 보이는 보통 화면에 A4 종이, 위 가운데 화면 폭·한 장 맞춤
+        <>
+          <FitPaperBar />
+          <EstimateSheet e={e} paper />
+          <DamageSheet damages={damages} car={carOf(e.vehicle)} docNo={e.docNo} plateNo={s.plateNo ?? e.vehicle.plateNo} carName={s.carName ?? ""} kind="estimate" hideDetail={hideDetail} paper />
+        </>
       )}
     </div>
   );
