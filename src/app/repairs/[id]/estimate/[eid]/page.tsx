@@ -406,6 +406,9 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   // 작성 중 새 차수면 앞 차수와 비교(바꾼 것 없으면 '고치기 취소' 안내)
   const revState = draft ? await revisionState(db, eid) : null;
   const t = totals(e.lines);
+  // 차 그림은 이 견적 줄에 붙은 번호만(인쇄와 같게, 대표 2026-12-04 "항목이 1번밖에 없는데 왜 그림에 2번이 나오나?")
+  const usedIds = new Set(e.lines.map((l) => l.damageId).filter(Boolean));
+  const mapDamages = damages.filter((d) => usedIds.has(d.id));
   const mism = new Map(lineMismatches(e.lines, damages).map((m) => [m.lineId, m]));
   const mismBlock = [...mism.values()].filter((m) => m.block).length;
   const issuesBase = [...estimateIssues(e.lines, { registeredOn: e.vehicle.registeredOn, mileage: e.ro.mileage }), ...lineDamageIssues(e.lines, damages)];
@@ -632,7 +635,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
             </Card>
           )}
           <Card title="견적 내용" help={{ kind: "panel", id: "est.lines" }}>
-            <EstimateMap damages={damages} photos={damagePhotos} scope={`est-lines-${e.id}`} car={carOf(e.vehicle)} sideSlot={`est-side-map-${e.id}`} topSlot={`est-top-map-${e.id}`} />
+            <EstimateMap damages={mapDamages} photos={damagePhotos} scope={`est-lines-${e.id}`} car={carOf(e.vehicle)} sideSlot={`est-side-map-${e.id}`} topSlot={`est-top-map-${e.id}`} />
             {canMove && e.lines.length > 1 && (
               <form id="est-order" action={estimateAction} className="my-2 scroll-mt-24 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
                 <Hidden roId={roId} id={eid} intent="lineOrder" />
