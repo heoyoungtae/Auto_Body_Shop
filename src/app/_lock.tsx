@@ -14,26 +14,26 @@ export const LOCK_EVENT = "app:lock";
 
 type PanelProps = { name: string; role: string; hasPin: boolean; method: "pin" | "password"; since?: string; onUnlocked: () => void };
 
-/** 잠금 화면 가운데 상자: PIN 숫자판(키보드 숫자도 됨) 또는 비밀번호 */
-export function LockPanel({ name, role, hasPin, method, since, onUnlocked }: PanelProps) {
-  const usePin = method === "pin" && hasPin;
-  const [mode, setMode] = useState<"pin" | "password">(usePin ? "pin" : "password");
-  const [pin, setPin] = useState("");
+/** 잠금 화면: 암호 칸 하나만(대표 2026-12-04 "정보 없이 암호 칸만, 단추 없이 엔터로").
+ *  - 비밀번호·PIN 어느 쪽을 적어도 된다(서버가 둘 다 맞춰 봄). Enter 로 확인.
+ *  - 틀리면 칸을 흔들고 비운다. 5번 틀리면 로그아웃.
+ *  - 다른 사람으로 로그인: Esc 를 빠르게 두 번(화면에 안 보이는 길, 도움말에만 적음). */
+export function LockPanel({ hasPin, method, onUnlocked }: PanelProps) {
   const [pw, setPw] = useState("");
-  const [msg, setMsg] = useState("");
+  const [bad, setBad] = useState(0);
   const [busy, setBusy] = useState(false);
-  const pwRef = useRef<HTMLInputElement>(null);
+  const ref = useRef<HTMLInputElement>(null);
+  const esc = useRef(0);
 
   const submit = useCallback(
     async (secret: string) => {
       if (!secret || busy) return;
       setBusy(true);
-      const r = await unlockAction(secret).catch(() => ({ ok: false, loggedOut: false, left: undefined }) as { ok: boolean; loggedOut?: boolean; left?: number });
+      const r = await unlockAction(secret).catch(() => ({ ok: false, loggedOut: false }) as { ok: boolean; loggedOut?: boolean });
       setBusy(false);
+      setPw("");
       if (r.ok) {
-        setPin("");
-        setPw("");
-        setMsg("");
+        setBad(0);
         onUnlocked();
         return;
       }
@@ -41,100 +41,53 @@ export function LockPanel({ name, role, hasPin, method, since, onUnlocked }: Pan
         window.location.href = "/login?error=" + encodeURIComponent("잠금을 여러 번 못 풀어 로그아웃했습니다. 비밀번호로 다시 로그인해 주세요");
         return;
       }
-      setPin("");
-      setMsg(r.left != null ? `맞지 않습니다. ${r.left}번 더 틀리면 로그아웃합니다` : "풀지 못했습니다. 다시 해 주세요");
+      setBad((n) => n + 1);
+      ref.current?.focus();
     },
     [busy, onUnlocked],
   );
 
-  // PIN: 4자리 넘게 누르면 바로 확인(6자리 PIN 은 '풀기' 단추 또는 Enter)
-  const press = (d: string) => {
-    const next = (pin + d).slice(0, 6);
-    setPin(next);
-    setMsg("");
-  };
   useEffect(() => {
-    if (mode !== "pin") {
-      pwRef.current?.focus();
-      return;
-    }
+    ref.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (/^\d$/.test(e.key)) press(e.key);
-      else if (e.key === "Backspace") setPin((p) => p.slice(0, -1));
-      else if (e.key === "Enter") submit(pin);
-      else return;
+      if (e.key !== "Escape") return;
       e.preventDefault();
+      const now = Date.now();
+      if (now - esc.current < 1500) lockLogoutAction();
+      esc.current = now;
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
-  const key = "inline-flex h-12 items-center justify-center rounded-md border border-[var(--line-strong)] text-lg font-medium hover:bg-[var(--surface-2)] active:bg-[var(--accent-soft)]";
   return (
-    <div role="dialog" aria-modal="true" aria-label="앱 잠금" className="w-full max-w-xs rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5 text-center shadow-[var(--shadow-lg)]">
-      <span aria-hidden className="mx-auto inline-flex size-14 items-center justify-center rounded-full bg-[var(--accent-soft)] text-2xl font-semibold text-[var(--accent)]">
-        {name.slice(0, 1)}
-      </span>
-      <p className="mt-2 font-semibold">
-        {name} · {role}
-      </p>
-      <p className="text-xs text-[var(--muted)]">🔒 {since ? `${since}부터 잠김 · ` : ""}쓰던 입력은 그대로 있습니다</p>
-      {mode === "pin" ? (
-        <>
-          <div className="my-4 flex justify-center gap-3" aria-label={`PIN ${pin.length}자리 누름`}>
-            {Array.from({ length: Math.max(4, pin.length) }, (_, i) => (
-              <span key={i} className={`size-3.5 rounded-full border-2 border-[var(--fg)] ${i < pin.length ? "bg-[var(--fg)]" : ""}`} />
-            ))}
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-              <button key={d} type="button" className={key} onClick={() => press(d)}>
-                {d}
-              </button>
-            ))}
-            <button type="button" className={key} aria-label="지우기" onClick={() => setPin((p) => p.slice(0, -1))}>
-              ⌫
-            </button>
-            <button type="button" className={key} onClick={() => press("0")}>
-              0
-            </button>
-            <button type="button" disabled={pin.length < 4 || busy} className={`${key} border-[var(--accent)] bg-[var(--accent)] text-base text-[var(--accent-fg)] hover:brightness-110 disabled:opacity-50`} onClick={() => submit(pin)}>
-              풀기
-            </button>
-          </div>
-        </>
-      ) : (
-        <form
-          className="my-4 space-y-2 text-left"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit(pw);
-          }}
-        >
-          <label className="block text-sm">
-            {method === "pin" ? "비밀번호(또는 PIN)" : "비밀번호"}
-            <input ref={pwRef} type="password" data-assist="preview" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} className="mt-1 block h-11 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3" />
-          </label>
-          <button type="submit" disabled={!pw || busy} className="inline-flex h-11 w-full items-center justify-center rounded-md bg-[var(--accent)] font-medium text-[var(--accent-fg)] disabled:opacity-50">
-            풀기
-          </button>
-        </form>
-      )}
-      <p role="status" className="min-h-5 text-sm text-[var(--danger)]">
-        {msg}
-      </p>
-      <div className="mt-1 flex flex-wrap justify-center gap-x-3 text-xs text-[var(--muted)]">
-        {usePin && (
-          <button type="button" className="hover:underline" onClick={() => setMode(mode === "pin" ? "password" : "pin")}>
-            {mode === "pin" ? "비밀번호로 풀기" : "PIN 으로 풀기"}
-          </button>
-        )}
-        <form action={lockLogoutAction}>
-          <button className="underline">다른 사람으로 로그인</button>
-        </form>
-      </div>
-      {!hasPin && method === "pin" && <p className="mt-2 text-xs text-[var(--muted)]">앱 설정 › 내 설정에서 숫자 PIN 을 정하면 숫자만 눌러 풉니다.</p>}
-    </div>
+    <form
+      role="dialog"
+      aria-modal="true"
+      aria-label="앱 잠금"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit(pw);
+      }}
+      onClick={() => ref.current?.focus()}
+      className="w-full max-w-[16rem]"
+    >
+      <input
+        key={bad}
+        ref={ref}
+        type="password"
+        aria-label="암호"
+        data-assist="preview"
+        aria-invalid={bad > 0}
+        autoFocus
+        inputMode={method === "pin" && hasPin ? "numeric" : undefined}
+        autoComplete="current-password"
+        value={pw}
+        readOnly={busy}
+        onChange={(e) => setPw(e.target.value)}
+        className={`block h-11 w-full rounded-md border bg-[var(--surface)] px-3 text-center text-lg tracking-widest shadow-[var(--shadow-lg)] outline-none focus:border-[var(--accent)] ${bad ? "lock-shake border-[var(--danger)]" : "border-[var(--line-strong)]"}`}
+      />
+    </form>
   );
 }
 
