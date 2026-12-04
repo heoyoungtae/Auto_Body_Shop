@@ -25,6 +25,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { nextDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole, notifyUser } from "@/modules/platform/notify";
+import { loadPeopleBasis } from "./people-basis-store";
 import { LEAVE_FORM, type LeaveData } from "./attendance";
 import { SKILLS, type Skill } from "./rules";
 import { createTraining } from "./training";
@@ -384,17 +385,18 @@ export async function saveReview(
     );
   const scores: Record<string, number> = {};
   const comments: Record<string, string> = {};
+  const names = (await loadPeopleBasis(db)).review;
   for (const k of Object.keys(REVIEW_ITEMS)) {
     const v = input.scores[k];
     if (!Number.isInteger(v) || v < 1 || v > 5)
       throw new ReviewError(
-        `${REVIEW_ITEMS[k as ReviewItem].label} 점수(1~5)를 골라 주세요`,
+        `${names[k as ReviewItem].label} 점수(1~5)를 골라 주세요`,
       );
     scores[k] = v;
     const c = clean(input.comments[k]);
     if ((v <= 2 || v === 5) && !c)
       throw new ReviewError(
-        `${REVIEW_ITEMS[k as ReviewItem].label}: 5점이나 2점 이하는 근거를 적어 주세요`,
+        `${names[k as ReviewItem].label}: 5점이나 2점 이하는 근거를 적어 주세요`,
       );
     if (c) comments[k] = c;
   }

@@ -9,7 +9,8 @@ export const RULE_STATES = {
 } as const;
 export type RuleState = keyof typeof RULE_STATES;
 /** 묶음 번호 → 이름(대표 2026-12-04 1묶음부터 선택) */
-export const RULE_BUNDLES: Record<number, string> = { 1: "견적 기준", 2: "작업·검사 기준", 3: "돈·구매 기준", 4: "인사·품질 기준" };
+/** 대표 2026-12-04 "앱 안에 들어 있는 기준을 모두 설정으로": 코드 전체를 훑어 남은 기준을 묶음으로 나눔 */
+export const RULE_BUNDLES: Record<number, string> = { 1: "견적 기준", 2: "작업·검사 기준", 3: "돈·구매 기준", 4: "인사·작업 배정 기준", 5: "품질·안전·설비 기준", 6: "고객·수리 나머지", 7: "법정 값·시스템 한도(보기만)" };
 
 export type RuleEntry = {
   /** 규칙 한눈에 안에서만 쓰는 키(바뀐 적 있는지 붙일 때) */
@@ -37,8 +38,8 @@ export const RULES: RuleEntry[] = [
   { k: "techbay", g: "estimate", name: "테크베이 글 읽기 규칙·기억한 말", state: "settings", where: "설정 › 테크베이", href: "/settings/techbay?tab=words" },
   { k: "insurers", g: "estimate", name: "보험사별 계약 공임·부품 할인율", state: "settings", where: "설정 › 보험사·AOS", href: "/settings/insurers" },
   { k: "parts", g: "estimate", name: "차 부위 목록·코드·그림 면·차형", state: "view", where: "설정 › 견적 기준(보기만)", href: "/settings/estimate-basis", note: "차 그림과 그동안의 기록에 묶여 있어 개발로 더합니다. 없는 부위는 견적의 '목록에 없는 부위 넣기'로 씁니다." },
-  { k: "lineCat", g: "estimate", name: "견적 항목 구분 8가지를 나누는 기준", state: "builtin", where: "설정 › 견적 기준(옮길 곳)", bundle: 1 },
-  { k: "bodyType", g: "estimate", name: "차종 이름 → 차형(세단·SUV…) 알아보기", state: "builtin", where: "설정 › 견적 기준(옮길 곳)", bundle: 1 },
+  { k: "lineCat", g: "estimate", name: "견적 항목 구분 8가지를 나누는 기준", state: "builtin", where: "설정 › 견적 기준(옮길 곳)", bundle: 6 },
+  { k: "bodyType", g: "estimate", name: "차종 이름 → 차형(세단·SUV…) 알아보기", state: "builtin", where: "설정 › 견적 기준(옮길 곳)", bundle: 6 },
   // 작업·검사(2묶음)
   { k: "procChecks", g: "work", name: "공정별 자주 검사·사진 필수·기준 메모", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis" },
   { k: "inspect", g: "work", name: "최종 검사 항목(F-05-01)·차례·묻는 공정", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis?tab=inspect" },
@@ -50,8 +51,25 @@ export const RULES: RuleEntry[] = [
   { k: "evalItems", g: "money", name: "협력업체 평가 항목 이름·배점(100점)", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis?tab=eval" },
   { k: "moneyNumbers", g: "money", name: "업체 등록 기준 점수·긴급 평가 기한·유효기간 알림·단가 오름 알림·미수 독촉·정기 결의 차이", state: "settings", where: "설정 › 돈·구매 기준 › 숫자 기준(정책값)", href: "/settings/money-basis?tab=numbers" },
   { k: "expense", g: "money", name: "지출 계정 20개·재고 단위", state: "view", where: "설정 › 돈·구매 기준(보기만)", href: "/settings/money-basis?tab=view", note: "회계 장부·세무 신고, 품목 기록·견적서 엑셀 양식과 묶여 있어 보기만 합니다." },
-  // 인사·품질(4묶음)
-  { k: "people", g: "people", name: "휴가 종류·평가 항목·5S 점검 항목·설문 문항", state: "builtin", where: "설정 › 인사·품질 기준(만들 곳)", bundle: 4 },
+  // 인사·작업 배정(4묶음)
+  { k: "assign", g: "people", name: "담당 자동 배정: 공정별 필요 역량, 배정 대상(처음: 기술자만), 차례(처음: 남은 공정 적은 사람 먼저)", state: "settings", where: "설정 › 인사 기준", href: "/settings/people-basis" },
+  { k: "levels", g: "people", name: "단독 배정·지도자·최종 검사자 역량 단계", state: "settings", where: "설정 › 인사 기준 › 숫자 기준(정책값)", href: "/settings/people-basis?tab=numbers" },
+  { k: "training", g: "people", name: "교육 기한·기준(채용 시 교육 14일·효과 확인 30일·합격 80점·미리 알림 3일·대상 입사 90일)", state: "settings", where: "설정 › 인사 기준 › 숫자 기준(정책값)", href: "/settings/people-basis?tab=numbers" },
+  { k: "onboard", g: "people", name: "신입 온보딩 항목 이름·기한·누가, 점검 기간 120일", state: "settings", where: "설정 › 인사 기준", href: "/settings/people-basis?tab=onboard" },
+  { k: "attendance", g: "people", name: "근태 기준(연장근무 사후 신청 7일·사후 신고 30일·병가 진단서 3일)", state: "settings", where: "설정 › 인사 기준 › 숫자 기준(정책값)", href: "/settings/people-basis?tab=numbers" },
+  { k: "leaveKinds", g: "people", name: "근태 종류·역량 단계 이름", state: "view", where: "설정 › 인사 기준(보기만)", href: "/settings/people-basis?tab=view", note: "연차 계산·급여·근로기준법, 역량 표와 묶여 있어 보기만 합니다." },
+  { k: "reviewItems", g: "people", name: "인사 평가 항목 이름·근거, 퇴직 점검 항목 이름", state: "settings", where: "설정 › 인사 기준", href: "/settings/people-basis?tab=items" },
+  // 품질·안전·설비(5묶음)
+  { k: "nc", g: "people", name: "부적합 시정 기한(5S 14일·검사 7일·설비 14일), 같은 문제 반복 3번이면 근본 원인", state: "builtin", where: "설정 › 품질 기준(만들 곳)", bundle: 5 },
+  { k: "qms", g: "people", name: "품질 목표 항목, 목표 미달 2달 연속 경고, 목표 집계일 5일, 문서 검토 주기 365일, 고객 불만 시정 기한 7일", state: "builtin", where: "설정 › 품질 기준(만들 곳)", bundle: 5 },
+  { k: "fiveS", g: "people", name: "5S 구역·매일 점검 항목·점수 기준", state: "builtin", where: "설정 › 품질 기준(만들 곳)", bundle: 5 },
+  { k: "survey", g: "people", name: "고객 설문 문항·응답 기간 30일·분기 3번 반복 불만", state: "builtin", where: "설정 › 품질 기준(만들 곳)", bundle: 5 },
+  { k: "safety", g: "people", name: "위험성 평가 개선 기준 점수 4, 사고 보고 24시간·개선 14일, 화학물질별 보호구", state: "builtin", where: "설정 › 품질 기준(만들 곳)", bundle: 5 },
+  { k: "equipment", g: "people", name: "공구 점검 항목·설비 점검 종류, 안전 보건 제안 회신 14일", state: "builtin", where: "설정 › 품질 기준(만들 곳)", bundle: 5 },
+  // 고객·수리 나머지(6묶음)
+  { k: "consentLink", g: "estimate", name: "고객 동의 링크 3일·내 차 수첩 링크 90일·하루 주행 40km 추정, 차량 수첩 정비 주기", state: "builtin", where: "설정 › 고객 기준(만들 곳)", bundle: 6 },
+  { k: "claimDun", g: "estimate", name: "보험 청구 독촉 30일(정책값 '보험 미수 독촉'과 같은 값이 화면에 따로 박혀 있음)", state: "builtin", where: "정책값(옮길 곳)", bundle: 6 },
+  { k: "repairMisc", g: "estimate", name: "손상 사진 최대 6장, 수입 부품 등록 기한 3일, 국세청 휴·폐업 다시 확인 7일, 견적서 비슷한 품목 판단 0.72", state: "builtin", where: "정책값(옮길 곳)", bundle: 6 },
   // 공통
   { k: "policies", g: "common", name: "기한·주기·기준 점수 같은 숫자(정책값)", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
   { k: "delegation", g: "common", name: "업무·금액별 최종 승인자(전결 규정)", state: "settings", where: "설정 › 전결 규정", href: "/settings/delegation" },
@@ -60,7 +78,9 @@ export const RULES: RuleEntry[] = [
   { k: "simplify", g: "common", name: "간소화(자동 작업 지시서·모두 이상 없음 등)", state: "settings", where: "설정 › 간소화", href: "/settings/simplify" },
   { k: "punch", g: "common", name: "출퇴근 장소(와이파이 주소)", state: "settings", where: "설정 › 출퇴근 장소", href: "/settings/punch" },
   // 법정
-  { k: "legal", g: "legal", name: "세율·4대보험·최저임금·법정 서식·보존 기간", state: "view", where: "법령을 따름(보기만 화면은 4묶음)", note: "법령이 정한 값이라 공업사가 바꾸지 않습니다. 최저임금·공휴일은 앱이 스스로 갱신합니다." },
+  { k: "legal", g: "legal", name: "세율·4대보험·최저임금·법정 서식·보존 기간", state: "view", where: "법령을 따름(보기만 화면은 7묶음)", note: "법령이 정한 값이라 공업사가 바꾸지 않습니다. 최저임금·공휴일은 앱이 스스로 갱신합니다." },
+  { k: "legalNums", g: "legal", name: "현금영수증 의무 10만 원·간이영수증 3만 원·성실신고 5억·주 연장근로 12시간·퇴직 정산 14일·취업규칙 10명·퇴직자 서류 3년", state: "builtin", where: "보기만 화면(만들 곳)", bundle: 7, note: "법이 정한 값이라 보기만 합니다. 지금은 앱 안에 있어 보이지 않으므로 한 화면에 모아 보여 줍니다." },
+  { k: "limits", g: "common", name: "시스템 한도(사진·파일 크기, 한 쪽 줄 수, 문자 길이, 이력 보관 개수, 로그인 유지 12시간)", state: "builtin", where: "보기만 화면(만들 곳)", bundle: 7, note: "업무 기준이 아니라 서버를 지키는 한도입니다. 보기만 합니다." },
 ];
 
 export const ruleCounts = (list: readonly RuleEntry[] = RULES) => ({

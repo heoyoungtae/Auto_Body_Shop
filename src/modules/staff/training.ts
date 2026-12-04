@@ -1,5 +1,6 @@
 // 교육 기록(F-11-03), STD-11 5절·취업규칙 제27조
 // 5.1 연간 계획(대표, 1월) → 5.2 실시·이수자 서명(교육 주관자, 당일) → 5.3 효과 확인(공장장, 1개월 뒤) · 4.7 채용 시 교육
+import { loadPolicy } from "@/modules/platform/policy";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, staffProfile, training, trainingAttendee } from "@/db/schema";
@@ -12,10 +13,8 @@ import { notifyUser } from "@/modules/platform/notify";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import {
   DEFAULT_PLAN,
-  EFFECT_DAYS,
   EFFECT_METHODS,
   EFFECT_RESULTS,
-  HIRE_WINDOW_DAYS,
   isTrKind,
   TR_KINDS,
   ym,
@@ -235,7 +234,7 @@ export async function recordHeld(
       hours: input.hours,
       instructor: input.instructor.trim(),
       content: clean(input.content),
-      effectDue: effect ? addDays(input.heldOn, EFFECT_DAYS) : null,
+      effectDue: effect ? addDays(input.heldOn, (await loadPolicy(db, input.heldOn))["hr.training_effect_days"]) : null,
       updatedAt: now,
     })
     .where(eq(training.id, id));
@@ -516,8 +515,9 @@ async function activeStaff(db: Db) {
 
 /** 채용 시 교육(4.7)을 아직 이수하지 않은 신규 입사자 */
 export async function hiresWithoutTraining(db: Db, today: string) {
+  const win = (await loadPolicy(db, today))["hr.training_hire_window_days"];
   const staff = (await activeStaff(db)).filter(
-    (u) => u.hiredOn && u.hiredOn >= addDays(today, -HIRE_WINDOW_DAYS),
+    (u) => u.hiredOn && u.hiredOn >= addDays(today, -win),
   );
   if (!staff.length) return [];
   const done = await db

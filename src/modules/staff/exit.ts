@@ -27,6 +27,7 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import type { SlipData } from "./payroll-rules";
+import { loadPeopleBasis } from "./people-basis-store";
 
 export class ExitError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -294,7 +295,7 @@ export async function checkExitItem(
   const k = key as ExitKey;
   if (!MAY[k](actor))
     throw new ExitError(
-      `${EXIT_ITEMS[k].label}은(는) ${EXIT_ITEMS[k].who}이(가) 확인합니다`,
+      `${(await loadPeopleBasis(db)).exit[k].label}은(는) ${EXIT_ITEMS[k].who}이(가) 확인합니다`,
     );
   const st = await exitStatus(db, x.userId);
   if (k === "return_items" && st.holdings.length)
@@ -374,12 +375,13 @@ export async function closeExit(
     throw new ExitError("점검표는 회계 담당·대표가 닫습니다");
   const x = await row(db, id);
   if (x.status !== "open") throw new ExitError("이미 닫았습니다");
+  const exNames = (await loadPeopleBasis(db)).exit;
   const left = (Object.keys(EXIT_ITEMS) as ExitKey[]).filter(
     (k) => !x.items[k]?.done && k !== "career_cert",
   );
   if (left.length)
     throw new ExitError(
-      `남은 항목: ${left.map((k) => EXIT_ITEMS[k].label).join(", ")}`,
+      `남은 항목: ${left.map((k) => exNames[k].label).join(", ")}`,
     );
   await db
     .update(exitCheck)
@@ -444,6 +446,7 @@ export async function listExits(db: Db) {
 
 /** 내 할 일: 반납·인계(공장장), 정산 기한·계정 잠금(회계) */
 export async function exitTodos(db: Db, actor: Actor, today: string) {
+  const exNames = (await loadPeopleBasis(db)).exit;
   const out: {
     key: string;
     when: "late" | "today" | "soon";
@@ -477,7 +480,7 @@ export async function exitTodos(db: Db, actor: Actor, today: string) {
       key: `exit-${x.id}`,
       when,
       what: `퇴직 처리: ${name}(${x.leftOn})`,
-      detail: `${left.map((k) => EXIT_ITEMS[k].label).join(" · ")}${left.includes("settle") ? ` · 정산 기한 ${x.settleDue}` : ""}`,
+      detail: `${left.map((k) => exNames[k].label).join(" · ")}${left.includes("settle") ? ` · 정산 기한 ${x.settleDue}` : ""}`,
       href: `/staff/exit/${x.id}`,
       action: "점검하기",
     });

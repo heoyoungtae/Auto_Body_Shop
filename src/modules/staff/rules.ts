@@ -25,11 +25,11 @@ export const LEVELS = {
 export type Level = 1 | 2 | 3 | 4;
 export const isLevel = (n: number): n is Level => n === 1 || n === 2 || n === 3 || n === 4;
 
-/** 지도자·최종 검사자가 되는 최소 단계 */
+/** 지도자·최종 검사자가 되는 최소 단계(정책값 competency.mentor_level·inspector_level 의 처음 값) */
 export const MENTOR_LEVEL = 3;
 export const INSPECTOR_LEVEL = 3;
 
-/** 작업 공정 → 필요한 직무. null 이면 역량 확인 없음(외주·재작업은 원래 공정 담당이 판단) */
+/** 작업 공정 → 필요한 직무의 처음 값(설정 › 인사 기준에서 바꿈). null 이면 역량 확인 없음(외주·재작업은 원래 공정 담당이 판단) */
 export const PROCESS_SKILL: Record<string, Skill | null> = {
   detach: "sheet",
   outsource: null,
@@ -48,14 +48,13 @@ export const PROCESS_SKILL: Record<string, Skill | null> = {
 export type Levels = Partial<Record<Skill, number>>;
 
 /** 배정 점검: 담당 단계가 단독 기준 미만이면 지도자(3단계 이상)가 있어야 한다 */
-export function assignmentIssue(process: string, assignee: Levels, mentor: Levels | null, minSolo: number): string | null {
-  const skill = PROCESS_SKILL[process];
+export function assignmentIssue(process: string, assignee: Levels, mentor: Levels | null, minSolo: number, mentorLevel: number = MENTOR_LEVEL, skill: Skill | null = PROCESS_SKILL[process] ?? null): string | null {
   if (!skill) return null;
   const lv = assignee[skill] ?? 0;
   if (lv >= minSolo) return null;
   const name = SKILLS[skill];
-  if (!mentor) return `담당의 '${name}' 역량이 ${lv ? `${lv}단계` : "없음"}입니다. ${minSolo}단계 미만은 혼자 맡을 수 없으니 지도자(${MENTOR_LEVEL}단계 이상)를 함께 정해 주세요(STD-11 6절)`;
-  if ((mentor[skill] ?? 0) < MENTOR_LEVEL) return `지도자의 '${name}' 역량이 ${MENTOR_LEVEL}단계 미만입니다. 숙련(${MENTOR_LEVEL}단계) 이상인 사람을 지도자로 정해 주세요`;
+  if (!mentor) return `담당의 '${name}' 역량이 ${lv ? `${lv}단계` : "없음"}입니다. ${minSolo}단계 미만은 혼자 맡을 수 없으니 지도자(${mentorLevel}단계 이상)를 함께 정해 주세요(STD-11 6절)`;
+  if ((mentor[skill] ?? 0) < mentorLevel) return `지도자의 '${name}' 역량이 ${mentorLevel}단계 미만입니다. ${mentorLevel}단계 이상인 사람을 지도자로 정해 주세요`;
   return null;
 }
 

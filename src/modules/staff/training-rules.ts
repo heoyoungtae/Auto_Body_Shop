@@ -188,8 +188,8 @@ export function creditSec(spent: number, materialMinutes: number, plannedHours: 
 }
 
 /** 시한까지 남은 날 → 내 할 일 구분 */
-export function dueWhen(due: string, today: string): "late" | "today" | "soon" {
+export function dueWhen(due: string, today: string, remindDays = REMIND_DAYS): "late" | "today" | "soon" {
   if (due < today) return "late";
   const days = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000);
-  return days <= REMIND_DAYS ? "today" : "soon";
+  return days <= remindDays ? "today" : "soon";
 }

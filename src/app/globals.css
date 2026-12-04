@@ -567,7 +567,10 @@
   }
   /* 이름 + 숫자 한 쌍을 한 줄에(설정 › 돈·구매 기준 업체 평가): 글자 칸이 줄을 다 쓰지 않고 숫자 칸과 나란히 */
   .fld-pair > .fld:first-child {
-    flex: 1 1 14rem;
+    flex: 2 1 14rem;
+  }
+  .fld-pair > .fld:nth-child(3) {
+    flex: 1 1 12rem;
   }
   /* 칸만 든 묶음 안의 감싼 상자(ShowWhen 등)도 같은 흐름 */
   :has(> .fld) > :not(.fld):has(> .fld) {

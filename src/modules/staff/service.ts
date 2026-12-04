@@ -15,7 +15,9 @@ import { notifyRole, notifyUser } from "@/modules/platform/notify";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { JOBS, jobByTitle } from "./job-rules";
-import { assignmentIssue, CONTRACT_KIND, GENDER, INSPECTOR_LEVEL, isLevel, isSkill, SKILLS, type Levels } from "./rules";
+import { skillOf } from "./people-basis";
+import { loadPeopleBasis } from "./people-basis-store";
+import { assignmentIssue, CONTRACT_KIND, GENDER, isLevel, isSkill, SKILLS, type Levels } from "./rules";
 
 export class StaffError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -223,13 +225,15 @@ export async function registerStaff(db: Db, actor: Actor, input: { name: string;
 export async function checkAssignment(db: Db, process: string, assignee: string, mentor: string | null, on = seoulDate()) {
   const levels = await currentLevels(db);
   const p = await loadPolicy(db, on);
-  return assignmentIssue(process, levels.get(assignee) ?? {}, mentor ? (levels.get(mentor) ?? {}) : null, p["competency.min_solo_level"]);
+  const skill = skillOf(await loadPeopleBasis(db), process);
+  return assignmentIssue(process, levels.get(assignee) ?? {}, mentor ? (levels.get(mentor) ?? {}) : null, p["competency.min_solo_level"], p["competency.mentor_level"], skill);
 }
 
 /** 최종 검사자 자격: '검사' 숙련(3단계) 이상 */
 export async function inspectorIssue(db: Db, userId: string) {
   const lv = (await levelsOf(db, userId)).inspect ?? 0;
-  return lv >= INSPECTOR_LEVEL ? null : `역량 표에서 '검사'가 ${lv ? `${lv}단계` : "없음"}입니다. 최종 검사는 숙련(${INSPECTOR_LEVEL}단계) 이상만 합니다(STD-11 6절). 공장장에게 역량 평가를 요청하세요`;
+  const need = (await loadPolicy(db))["competency.inspector_level"];
+  return lv >= need ? null : `역량 표에서 '검사'가 ${lv ? `${lv}단계` : "없음"}입니다. 최종 검사는 ${need}단계 이상만 합니다(STD-11 6절). 공장장에게 역량 평가를 요청하세요`;
 }
 
 /** 임시 비밀번호 보기(대표·회계). 직원이 새 비밀번호를 정했거나 없으면 null */
