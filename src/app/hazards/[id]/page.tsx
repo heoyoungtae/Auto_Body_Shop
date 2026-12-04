@@ -6,7 +6,6 @@ import { listUsers } from "@/modules/auth/service";
 import { getAssessment } from "@/modules/safety/hazard";
 import {
   HA_KIND,
-  HA_MEASURE_SCORE,
   HA_STATUS,
   hazardTone,
   MEASURE_TYPES,
@@ -20,6 +19,7 @@ import { SubmitButton } from "../../_submit";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { hazardAction } from "../actions";
 import { HazardRowFields } from "../_row";
+import { loadPolicy } from "@/modules/platform/policy";
 
 const levels = [
   { value: "1", label: "1", tone: "ok" as const },
@@ -46,8 +46,9 @@ export default async function HazardPage({
   if (x.status === "draft" && !manage) notFound();
   const draft = x.status === "draft";
   const users = manage ? (await listUsers(db)).filter((u) => u.active) : [];
+  const min = (await loadPolicy(db))["risk.ha_measure_score"];
   const need = rows.filter(
-    (r) => r.score >= HA_MEASURE_SCORE && !r.measure,
+    (r) => r.score >= min && !r.measure,
   ).length;
   const hidden = (intent: string, rowId?: string) => (
     <>
@@ -98,16 +99,16 @@ export default async function HazardPage({
             return (
               <li key={row.id} id={`row-${row.id}`} className="py-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={hazardTone(row.score)}>
+                  <Badge tone={hazardTone(row.score, min)}>
                     {row.likelihood}×{row.severity}={row.score}
                   </Badge>
                   <span className="font-medium">{row.process}</span>
                   <span>{row.hazard}</span>
-                  {row.score >= HA_MEASURE_SCORE && !row.measure && (
+                  {row.score >= min && !row.measure && (
                     <Badge tone="danger">대책 필요</Badge>
                   )}
                   {res != null && (
-                    <Badge tone={hazardTone(res)}>잔류 {res}점</Badge>
+                    <Badge tone={hazardTone(res, min)}>잔류 {res}점</Badge>
                   )}
                 </div>
                 <p className="text-xs text-[var(--muted)]">
@@ -134,7 +135,7 @@ export default async function HazardPage({
                       className="mt-2 grid gap-3 md:grid-cols-2"
                     >
                       {hidden("edit", row.id)}
-                      <HazardRowFields r={row} users={users} />
+                      <HazardRowFields r={row} users={users} min={min} />
                       <div className="flex gap-3 md:col-span-2">
                         <SubmitButton>저장</SubmitButton>
                       </div>
@@ -198,7 +199,7 @@ export default async function HazardPage({
               className="grid gap-3 md:grid-cols-2"
             >
               {hidden("add")}
-              <HazardRowFields users={users} />
+              <HazardRowFields users={users} min={min} />
               <div className="md:col-span-2">
                 <SubmitButton>더하기</SubmitButton>
               </div>
@@ -207,7 +208,7 @@ export default async function HazardPage({
           <Card title="확정·공유" help={{ kind: "panel", id: "haz.finish" }}>
             {need ? (
               <p className="text-sm text-[var(--danger)]">
-                {HA_MEASURE_SCORE}점 이상인데 대책이 없는 줄이 {need}개
+                {min}점 이상인데 대책이 없는 줄이 {need}개
                 있습니다. 대책을 정해야 확정할 수 있습니다.
               </p>
             ) : (

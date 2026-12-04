@@ -7,6 +7,7 @@ import { loadDetachRules } from "@/modules/repair/detach-rules";
 import { isDefaultWork, loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { isDefaultMoney, loadMoneyBasis } from "@/modules/purchase/money-basis-store";
 import { isDefaultPeople, loadPeopleBasis } from "@/modules/staff/people-basis-store";
+import { isDefaultQuality, loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import { RULE_BUNDLES, RULE_GROUPS, RULE_STATES, RULES, ruleCounts, type RuleGroup } from "@/modules/platform/rule-index";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, PageTitle } from "../../_ui";
@@ -16,7 +17,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
   await requireUser();
   const g = q.g && q.g in RULE_GROUPS ? (q.g as RuleGroup) : null;
   const db = await getDb();
-  const [basis, detach, wb, mb, pb] = await Promise.all([loadBasis(db), loadDetachRules(db), loadWorkBasis(db), loadMoneyBasis(db), loadPeopleBasis(db)]);
+  const [basis, detach, wb, mb, pb, qb] = await Promise.all([loadBasis(db), loadDetachRules(db), loadWorkBasis(db), loadMoneyBasis(db), loadPeopleBasis(db), loadQualityBasis(db)]);
   const changed: Record<string, boolean> = {
     partOrder: !isDefaultBasis(basis, "partOrder"),
     catOrder: !isDefaultBasis(basis, "catOrder"),
@@ -31,6 +32,9 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
     assign: !isDefaultPeople(pb, "processSkill") || !isDefaultPeople(pb, "assignPool") || !isDefaultPeople(pb, "assignOrder"),
     onboard: !isDefaultPeople(pb, "onboard"),
     reviewItems: !isDefaultPeople(pb, "review") || !isDefaultPeople(pb, "exit"),
+    fiveS: !isDefaultQuality(qb, "zones") || !isDefaultQuality(qb, "daily"),
+    survey: !isDefaultQuality(qb, "survey"),
+    ppe: !isDefaultQuality(qb, "ppe"),
   };
   const list = g ? RULES.filter((r) => r.g === g) : RULES;
   const n = ruleCounts();

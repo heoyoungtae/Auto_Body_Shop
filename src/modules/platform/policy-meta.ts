@@ -19,7 +19,7 @@ export const isPolicyGroup = (s: string): s is PolicyGroup => s in POLICY_GROUPS
 
 const BY_PREFIX: Record<string, PolicyGroup> = {
   consult: "work", intake: "work", diagnosis: "work", estimate: "work", inspect: "work", delivery: "work", warranty: "work", insurance: "work", lube: "work", pm: "work",
-  survey: "quality", complaint: "quality", nc: "quality", calibration: "quality", five_s: "quality", proposal: "quality",
+  survey: "quality", complaint: "quality", qms: "quality", nc: "quality", calibration: "quality", five_s: "quality", proposal: "quality",
   stock: "purchase", supplier: "purchase",
   asset: "asset",
   money: "money",
@@ -98,3 +98,15 @@ export function pickValue(key: PolicyKey, text: string): number | null {
   if (!m?.[1]) return null;
   return b.unit === "won" ? parseKoWon(m[1]) : Number(m[1]);
 }
+
+/** 정책값에는 있지만 앱의 어떤 계산·알림도 아직 이 값을 읽지 않는 것(2026-12-04 점검). 바꿔도 앱이 달라지지 않으므로 화면에 표시한다. 연결하거나 지우면 여기서 뺀다 */
+export const NOT_USED_YET: readonly PolicyKey[] = [
+  "estimate.overrun_pct",
+  "nc.correction_days",
+  "nc.effect_check_days",
+  "legal.review_months",
+  "insurance.dunning_days",
+  "five_s.red_tag_days",
+  "work.weekly_hours_warn",
+];
+export const notUsedYet = (k: string) => (NOT_USED_YET as readonly string[]).includes(k);

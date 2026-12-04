@@ -44,7 +44,7 @@ export const GOALS = {
   },
   overrun: {
     label: "견적 초과율",
-    calc: "최종 금액이 처음 승인한 견적보다 10% 넘게 오른 건 ÷ 출고 건",
+    calc: "최종 금액이 처음 승인한 견적보다 정한 비율(처음 10%) 넘게 오른 건 ÷ 출고 건",
     unit: "%",
     dir: "lower",
     target: 5,
@@ -121,10 +121,7 @@ export function goalText(key: GoalKey, v: number | null) {
   return `${u === "건" ? Math.round(v) : Math.round(v * 10) / 10}${u}`;
 }
 
-/** 2개월 연속 미달이면 부적합(Q.3) */
-export const MISS_MONTHS = 2;
-/** 앞달 집계를 고정하는 날 */
-export const GOAL_SNAPSHOT_DAY = 5;
+// 연속 미달 개월 수·앞달 집계 고정일은 정책값(qms.goal_miss_months·qms.goal_snapshot_day)
 
 export const DOC_KINDS = {
   std: "표준서",

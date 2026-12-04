@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { PolicyKey } from "@/modules/platform/policy";
 import { HelpButton } from "../../_help-drawer";
 
-type Row = { key: string; label: string; unit: string; clause: string; value: number; defaultValue: number; scheduled: { effectiveFrom: string; value: number }[]; help: string; group: string; legal: { via: string; article: string; href: string } | null; cand: boolean };
+type Row = { key: string; label: string; unit: string; clause: string; value: number; defaultValue: number; scheduled: { effectiveFrom: string; value: number }[]; help: string; group: string; legal: { via: string; article: string; href: string } | null; cand: boolean; unused?: boolean };
 
 /** 분류 탭을 고르면 그 분류만, 찾기 칸에 적으면 전체에서 찾는다 */
 export function PolicyTable({ rows, owner, group }: { rows: Row[]; owner: boolean; group: string | null }) {
@@ -39,6 +39,7 @@ export function PolicyTable({ rows, owner, group }: { rows: Row[]; owner: boolea
                 {r.label} <HelpButton topic={{ kind: "policy", id: r.key as PolicyKey, title: r.label, note: `부록 D ${r.clause} · 표준서 제안 ${r.defaultValue.toLocaleString("ko-KR")} ${r.unit}` }} name={r.label} />
                 <span className="text-xs font-normal whitespace-nowrap text-[var(--muted)]">부록 D {r.clause}</span>
                 {r.legal && <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-xs font-normal text-[var(--accent)]">{r.legal.via === "notice" ? "법정(고시)" : r.legal.via === "auto" ? "법정(자동)" : "법정"}</span>}
+                {r.unused && <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs font-normal text-[var(--muted)]" title="바꿔도 앱의 계산·알림이 달라지지 않습니다">앱이 아직 안 씀</span>}
                 {r.cand && <span className="rounded bg-[var(--danger-soft,#fde8e8)] px-1.5 py-0.5 text-xs font-normal text-[var(--danger)]">새 값 후보</span>}
               </div>
               {r.legal && (

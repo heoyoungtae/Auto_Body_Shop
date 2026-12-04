@@ -10,6 +10,7 @@ import { SubmitButton } from "../../_submit";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { chemicalAction } from "../actions";
 import { ChemicalFields } from "../_form";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import { MsdsInput } from "../msds-input";
 
 /** 화학물질 한 건(F-09-02): MSDS 열람·교체, 교육 기록, 고치기 */
@@ -23,7 +24,9 @@ export default async function ChemicalPage({
   const { id } = await params;
   const q = await searchParams;
   const user = await requireUser();
-  const x = await getChemical(await getDb(), id).catch(() => null);
+  const db = await getDb();
+  const x = await getChemical(db, id).catch(() => null);
+  const { ppe } = await loadQualityBasis(db);
   if (!x) notFound();
   const manage = can(user, "safety.manage");
   const train = manage || user.roles.includes("plant_manager");
@@ -134,7 +137,7 @@ export default async function ChemicalPage({
             className="grid gap-3 md:grid-cols-2"
           >
             {hidden("update")}
-            <ChemicalFields c={x} locations={{}} />
+            <ChemicalFields c={x} locations={{}} ppeBy={ppe} />
             <div className="md:col-span-2">
               <SubmitButton>저장</SubmitButton>
             </div>

@@ -11,6 +11,7 @@ const ITEMS: { href: string; title: string; body: string; help: PageHelpKey }[] 
   { help: "settings.workBasis", href: "/settings/work-basis", title: "작업·검사 기준", body: "공정을 끝낼 때 확인하는 자주 검사·사진, 최종 검사 항목(F-05-01), 입고 점검 목록(차체 특이 사항·장착 단말기)." },
   { help: "settings.moneyBasis", href: "/settings/money-basis", title: "돈·구매 기준", body: "통장 자동 분류 낱말, 입고 검수 항목, 협력업체 평가 항목 이름·배점, 돈·구매 숫자 기준(등록 기준 점수·유효기간·단가 오름·미수 독촉), 지출 계정·재고 단위 보기." },
   { help: "settings.peopleBasis", href: "/settings/people-basis", title: "인사 기준", body: "작업 배정(공정별 필요 역량·자동 배정 대상과 차례), 신입 온보딩 항목·기한, 인사 평가·퇴직 점검 항목 이름, 역량 단계·교육·근태 숫자 기준." },
+  { help: "settings.qualityBasis", href: "/settings/quality-basis", title: "품질·안전 기준", body: "3정5S 구역 이름·일일 점검 항목, 고객 만족도 설문 문항, 화학물질 분류별 기본 보호구, 부적합·품질목표·설문·안전 숫자 기준." },
   { help: "settings.labor", href: "/settings/labor", title: "공임 기준표(F-03-01)", body: "시간당 공임, 작업별 표준 시간, 패널당 도장 단가와 도장 등급 계수. 견적이 이 표로 계산됩니다." },
   { help: "settings.insurers", href: "/settings/insurers", title: "보험사·AOS", body: "보험사·공제조합·렌터카 목록, 보험사별 계약 시간당 공임·부품 할인율·보상 담당자, AOS 사용 여부." },
   { help: "settings.bodyParts", href: "/settings/body-parts", title: "차 부위·세부 부위", body: "차 그림의 부위 안에서 쓰는 세부 부품 이름. 기본 목록에 없는 부품을 더하면 진단 화면 목록에 나옵니다." },

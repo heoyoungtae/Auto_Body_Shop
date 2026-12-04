@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { UserError } from "@/modules/platform/errors";
 import { addDailyPhoto, rateMonthly, recordDaily, removeDailyPhoto, setZone, setZonePhoto } from "@/modules/quality/five-s";
-import { DAILY_ITEMS, FIVE_S } from "@/modules/quality/rules";
+import { FIVE_S } from "@/modules/quality/rules";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
@@ -27,7 +28,7 @@ export async function dailyAction(form: FormData) {
   const zone = s("zone");
   const back = `/five-s/${zone}`;
   try {
-    const marks = DAILY_ITEMS.map((_, i) => s(`c${i}`));
+    const marks = (await loadQualityBasis(await getDb())).daily.map((_, i) => s(`c${i}`));
     if (marks.some((m) => m !== "o" && m !== "x")) throw new UserError("체크 항목을 모두 ○ 또는 × 로 골라 주세요");
     await recordDaily(await getDb(), user, zone, { date: s("date"), results: marks.map((m) => m === "o"), note: s("note") });
   } catch (e) {

@@ -13,7 +13,7 @@ import { buttonClass, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_
 import { changePolicyAction, syncMinWageAction } from "../actions";
 import { MIN_WAGE_SOURCE } from "@/modules/staff/min-wage";
 import { PolicyTable } from "./policy-table";
-import { isPolicyGroup, LEGAL_BASIS, lawLink, POLICY_GROUPS, policyGroup, type PolicyGroup } from "@/modules/platform/policy-meta";
+import { isPolicyGroup, LEGAL_BASIS, lawLink, POLICY_GROUPS, policyGroup, type PolicyGroup, notUsedYet } from "@/modules/platform/policy-meta";
 import { lastChecks } from "@/modules/platform/policy-check";
 import { lawWatchStatus } from "@/modules/money/law-watch";
 import { CheckGroup } from "../../_input";
@@ -238,6 +238,7 @@ export default async function PoliciesPage({ searchParams }: { searchParams: Pro
           group: policyGroup(r.key as PolicyKey),
           legal: LEGAL_BASIS[r.key as PolicyKey] ? { via: LEGAL_BASIS[r.key as PolicyKey]!.via, article: LEGAL_BASIS[r.key as PolicyKey]!.article, href: lawLink(LEGAL_BASIS[r.key as PolicyKey]!.law) } : null,
           cand: law.candidates.some((c) => c.key === r.key),
+          unused: notUsedYet(r.key),
         }))}
       />
       </div>

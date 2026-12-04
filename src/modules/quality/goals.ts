@@ -1,5 +1,6 @@
 // 품질목표 관리표(F-Q-02, 총람 Q.3). 지표는 앱 기록에서 저절로 계산하고(다시 입력하지 않음), 매월 5일 앞달분을 고정한다.
 // 2개월 연속 미달이면 부적합(Q.9)을 저절로 발행한다. 분기마다 대표가 검토 서명한다.
+import { loadPolicy } from "@/modules/platform/policy";
 import { featureOff } from "@/modules/platform/features";
 import { and, eq, gte, inArray, isNotNull, lte, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -31,7 +32,6 @@ import { totals } from "@/modules/repair/estimate-rules";
 import { issueNc } from "./nc";
 import {
   GOAL_KEYS,
-  GOAL_SNAPSHOT_DAY,
   GOALS,
   goalOk,
   goalText,
@@ -271,6 +271,7 @@ export async function computeGoalSpan(
               ),
             )
         : [];
+      const overPct = (await loadPolicy(db))["qms.goal_overrun_pct"];
       let n = 0;
       for (const x of d) {
         const e = firsts.find((f) => f.repairOrderId === x.roId);
@@ -279,7 +280,7 @@ export async function computeGoalSpan(
           lines.filter((l) => l.estimateId === e.id),
           true,
         ).total;
-        if (base > 0 && x.totalWon > base * 1.1) n++;
+        if (base > 0 && x.totalWon > base * (1 + overPct / 100)) n++;
       }
       return ratio(n, d.length);
     }
@@ -436,7 +437,7 @@ async function systemActor(db: Db) {
   return null;
 }
 
-/** 앞달 집계 고정 + 2개월 연속 미달이면 부적합 발행. 이미 고정했으면 건너뜀 */
+/** 앞달 집계 고정 + 정해 둔 개월 수(정책값) 연속 미달이면 부적합 발행. 이미 고정했으면 건너뜀 */
 export async function snapshotMonth(db: Db, ym: string, now = new Date()) {
   const have = await db
     .select({ key: goalMonth.key })
@@ -444,10 +445,12 @@ export async function snapshotMonth(db: Db, ym: string, now = new Date()) {
     .where(eq(goalMonth.ym, ym));
   if (have.length >= GOAL_KEYS.length) return { fixed: 0, nc: [] as string[] };
   const cur = await monthGoals(db, ym, now);
-  const prev = await db
-    .select()
-    .from(goalMonth)
-    .where(eq(goalMonth.ym, prevMonth(ym)));
+  // 연속 미달 개월 수는 정책값(처음 2개월): 이번 달 + 앞 (N-1)달이 모두 미달이면 부적합
+  const missMonths = (await loadPolicy(db, seoulDate(now)))["qms.goal_miss_months"];
+  const before: string[] = [];
+  for (let i = 0, m = ym; i < missMonths - 1; i++) before.push((m = prevMonth(m)));
+  const prevRows = before.length ? await db.select().from(goalMonth).where(inArray(goalMonth.ym, before)) : [];
+  const prev = prevRows.filter((r) => r.ym === prevMonth(ym));
   const actorId = await systemActor(db);
   const nc: string[] = [];
   let fixed = 0;
@@ -456,7 +459,8 @@ export async function snapshotMonth(db: Db, ym: string, now = new Date()) {
     const c = cur[k];
     let ncId: string | null = null;
     const p = prev.find((x) => x.key === k);
-    if (c.ok === false && p?.ok === false && actorId) {
+    const allMissed = before.every((m) => prevRows.some((r) => r.key === k && r.ym === m && r.ok === false));
+    if (c.ok === false && allMissed && actorId) {
       const r = await issueNc(
         db,
         actorId,
@@ -465,7 +469,7 @@ export async function snapshotMonth(db: Db, ym: string, now = new Date()) {
           refType: "goal",
           refId: k,
           refLabel: `품질목표 ${GOALS[k].label}`,
-          content: `품질목표 '${GOALS[k].label}' 2개월 연속 미달: ${prevMonth(ym)} ${goalText(k, p.value)} · ${ym} ${goalText(k, c.value)} (목표 ${GOALS[k].dir === "lower" ? "이하" : "이상"} ${goalText(k, c.target)})`,
+          content: `품질목표 '${GOALS[k].label}' ${missMonths}개월 연속 미달: ${p ? `${prevMonth(ym)} ${goalText(k, p.value)} · ` : ""}${ym} ${goalText(k, c.value)} (목표 ${GOALS[k].dir === "lower" ? "이하" : "이상"} ${goalText(k, c.target)})`,
         },
         now,
       );
@@ -491,12 +495,13 @@ export async function snapshotMonth(db: Db, ym: string, now = new Date()) {
   return { fixed, nc };
 }
 
-/** 매일 작업: 5일부터 앞달 집계를 고정한다 */
+/** 매일 작업: 정해 둔 날(정책값, 처음 5일)부터 앞달 집계를 고정한다 */
 export async function goalDailyJob(db: Db, now = new Date()) {
   const today = seoulDate(now);
   // 설정 › 간소화에서 품질목표를 꺼 두면 달마다 고정·부적합 자동 생성을 하지 않는다. 다시 켜면 그다음 달 초부터 지난달을 고정한다
   if (await featureOff(db, "goals")) return "품질목표: 꺼 둠";
-  if (Number(today.slice(8)) < GOAL_SNAPSHOT_DAY) return "품질목표: 5일 전";
+  const snapDay = (await loadPolicy(db, today))["qms.goal_snapshot_day"];
+  if (Number(today.slice(8)) < snapDay) return `품질목표: ${snapDay}일 전`;
   const ym = prevMonth(today.slice(0, 7));
   const r = await snapshotMonth(db, ym, now);
   return r.fixed

@@ -5,7 +5,6 @@ import {
   CHEM_CATEGORIES,
   FLAMMABLE_CATEGORIES,
   PPE,
-  PPE_BY_CATEGORY,
 } from "@/modules/safety/rules";
 import {
   CheckGroup,
@@ -33,9 +32,12 @@ type C = {
 export function ChemicalFields({
   c,
   locations,
+  ppeBy,
 }: {
   c?: C;
   locations: Record<string, string>;
+  /** 분류별 기본 보호구(설정 › 품질·안전 기준) */
+  ppeBy: Record<string, string[]>;
 }) {
   const [cat, setCat] = useState(c?.category ?? "");
   const [loc, setLoc] = useState(c?.location ?? "");
@@ -112,7 +114,7 @@ export function ChemicalFields({
           help="chem.ppe"
           name="ppe"
           options={PPE.map((p) => ({ value: p, label: p }))}
-          defaultChecked={c?.ppe ?? PPE_BY_CATEGORY[cat] ?? []}
+          defaultChecked={c?.ppe ?? ppeBy[cat] ?? []}
         />
       </div>
       <DateField

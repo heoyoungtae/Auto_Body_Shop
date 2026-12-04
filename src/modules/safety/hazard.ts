@@ -11,9 +11,9 @@ import { nextDocNo, actorBranch } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { notifyUser } from "@/modules/platform/notify";
 import { addDays, seoulDate } from "@/modules/platform/time";
+import { loadPolicy } from "@/modules/platform/policy";
 import {
   HA_KIND,
-  HA_MEASURE_SCORE,
   INITIAL_HAZARDS,
   MEASURE_TYPES,
   PROCESSES,
@@ -229,10 +229,11 @@ export async function finishAssessment(
     .from(hazardRow)
     .where(eq(hazardRow.assessmentId, id));
   if (!rows.length) throw new HazardError("평가 줄이 없습니다");
-  const need = rows.filter((r) => r.score >= HA_MEASURE_SCORE && !r.measure);
+  const min = (await loadPolicy(db, seoulDate(now)))["risk.ha_measure_score"];
+  const need = rows.filter((r) => r.score >= min && !r.measure);
   if (need.length)
     throw new HazardError(
-      `${HA_MEASURE_SCORE}점 이상인데 감소 대책이 없는 줄이 ${need.length}개 있습니다: ${need
+      `${min}점 이상인데 감소 대책이 없는 줄이 ${need.length}개 있습니다: ${need
         .map((r) => `${r.process} ${r.hazard}`)
         .slice(0, 3)
         .join(", ")}`,
@@ -298,6 +299,7 @@ export async function finishMeasure(
 }
 
 export async function listAssessments(db: Db) {
+  const min = (await loadPolicy(db))["risk.ha_measure_score"];
   const list = await db
     .select()
     .from(hazardAssessment)
@@ -322,7 +324,7 @@ export async function listAssessments(db: Db) {
     const r = rows.filter((x) => x.a === id);
     return {
       rows: r.length,
-      high: r.filter((x) => x.score >= HA_MEASURE_SCORE).length,
+      high: r.filter((x) => x.score >= min).length,
       open: r.filter((x) => x.measure && !x.done).length,
     };
   };

@@ -10,11 +10,12 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { nextDocNo, actorBranch } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
+import { loadPolicy } from "@/modules/platform/policy";
+import { seoulDate } from "@/modules/platform/time";
 import { notifyRole } from "@/modules/platform/notify";
 import { openNc } from "@/modules/quality/nc";
 import {
   INC_KIND,
-  INC_REPORT_HOURS,
   INC_SEVERITY,
   type IncKind,
   type IncSeverity,
@@ -336,6 +337,7 @@ export async function incidentTodos(db: Db, actor: Actor, now: Date) {
     action: string;
   }[] = [];
   if (!can(actor, "incident.investigate")) return out;
+  const hours = (await loadPolicy(db, seoulDate(now)))["risk.inc_report_hours"];
   const rows = await db
     .select()
     .from(incident)
@@ -343,12 +345,12 @@ export async function incidentTodos(db: Db, actor: Actor, now: Date) {
   for (const x of rows) {
     if (x.status === "reported") {
       const late =
-        now.getTime() - x.reportedAt.getTime() > INC_REPORT_HOURS * 3600_000;
+        now.getTime() - x.reportedAt.getTime() > hours * 3600_000;
       out.push({
         key: `inc-inv-${x.id}`,
         when: late ? "late" : "today",
         what: `${INC_KIND[x.kind as IncKind]} ${x.docNo} 원인·재발 방지`,
-        detail: `${x.place} · ${INC_REPORT_HOURS}시간 안에`,
+        detail: `${x.place} · ${hours}시간 안에`,
         href: `/incidents/${x.id}`,
         action: "조사하기",
       });

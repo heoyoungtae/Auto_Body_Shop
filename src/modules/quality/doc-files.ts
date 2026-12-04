@@ -9,6 +9,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { DOC_TYPES, MAX_DOC_BYTES, readStored, removeStored, sniffDoc, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
+import { loadPolicy } from "@/modules/platform/policy";
 
 export class DocFileError extends UserError {}
 type Actor = { id: string; roles: readonly Role[] };
@@ -55,7 +56,7 @@ export async function openDocFile(db: Db, id: string, n: number) {
 }
 
 /** 다음 정기 검토일: 마지막 검토일(없으면 목록에 올린 날) + 1년 */
-export const reviewDue = (d: { reviewedOn: string | null; createdAt: Date }) => addDays(d.reviewedOn ?? seoulDate(d.createdAt), DOC_REVIEW_DAYS);
+export const reviewDue = (d: { reviewedOn: string | null; createdAt: Date }, days = DOC_REVIEW_DAYS) => addDays(d.reviewedOn ?? seoulDate(d.createdAt), days);
 
 /** 정기 검토 기록: 바꿀 것이 없어도 검토일과 결과를 남긴다. 바꿀 것이 있으면 개정 요청(F-Q-05)으로 */
 export async function recordDocReview(db: Db, actor: Actor, id: string, note: string, now = new Date()) {
@@ -73,7 +74,8 @@ export async function docReviewTodos(db: Db, actor: Actor, today: string) {
   const out: { key: string; when: "late" | "soon"; what: string; detail?: string; href: string; action: string }[] = [];
   if (!can(actor, "qms.docs")) return out;
   const rows = await db.select().from(docRegister).where(and(eq(docRegister.status, "current"), inArray(docRegister.kind, ["std", "wi"])));
-  const due = rows.map((d) => ({ d, due: reviewDue(d) })).filter((x) => x.due <= addDays(today, 30));
+  const reviewDays = (await loadPolicy(db, today))["qms.doc_review_days"];
+  const due = rows.map((d) => ({ d, due: reviewDue(d, reviewDays) })).filter((x) => x.due <= addDays(today, 30));
   if (!due.length) return out;
   const late = due.filter((x) => x.due < today);
   out.push({

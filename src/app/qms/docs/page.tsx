@@ -106,7 +106,7 @@ export default async function DocsPage({
                 )}
                 {(() => {
                   const cur = d.files.map((f, i) => ({ f, i })).filter((x) => x.f.rev === d.rev);
-                  const due = d.kind === "std" || d.kind === "wi" ? reviewDue(d) : null;
+                  const due = d.nextReview;
                   const open = d.kind !== "external" && d.kind !== "wi" ? stdHref(d.no) : null;
                   return (
                     <>
