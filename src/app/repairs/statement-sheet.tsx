@@ -1,6 +1,7 @@
 // 법정 서식 [별지 제89호의2서식] 자동차점검ㆍ정비명세서 본문. 직원 인쇄 화면과 내 차 수첩(고객)이 같이 쓴다.
 // 차량·사업자·정비 내역은 발급할 때 고정한 값(snapshot)을 쓴다.
 import { FitPage } from "../_fit-page";
+import { PageNo, splitPages } from "../_pages";
 import { shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
 import type { repairStatement } from "@/db/schema";
 import { SignMark } from "./sign-mark";
@@ -22,13 +23,13 @@ const NOTES = [
 
 type Snap = StatementSnap;
 
-export function StatementSheet({ st, s, fileBase = "/api/files/" }: { st: typeof repairStatement.$inferSelect; s: Snap; fileBase?: string }) {
+function SheetPage({ st, s, fileBase, rows, no, of }: { st: typeof repairStatement.$inferSelect; s: Snap; fileBase: string; rows: Line[]; no: number; of: number }) {
   const MIN_ROWS = 12;
   const [y, m, d] = st.issuedOn.split("-");
   return (
-  <FitPage>
+  <FitPage className={no > 1 ? "print-page mt-6 print:mt-0" : ""}>
   <article className="mx-auto max-w-[190mm] bg-white p-4 text-[11px] leading-snug text-black print:max-w-none print:p-0">
-    <p className="text-[10px]">■ 자동차관리법 시행규칙 [별지 제89호의2서식] &lt;개정 2025. 2. 14.&gt;</p>
+    <p className="flex justify-between text-[10px]"><span>■ 자동차관리법 시행규칙 [별지 제89호의2서식] &lt;개정 2025. 2. 14.&gt;</span><PageNo no={no} of={of} /></p>
     <h1 className="my-2 text-center text-xl font-bold tracking-[0.3em]">자동차점검ㆍ정비명세서</h1>
     <table className="w-full border-collapse">
       <tbody>
@@ -127,7 +128,7 @@ export function StatementSheet({ st, s, fileBase = "/api/files/" }: { st: typeof
         </tr>
       </thead>
       <tbody>
-        {s.lines.map((l, i) => (
+        {rows.map((l, i) => (
           <tr key={i}>
             <td className={cell}>
               {sideText(l.name)}
@@ -140,7 +141,7 @@ export function StatementSheet({ st, s, fileBase = "/api/files/" }: { st: typeof
             <td className={`${cell} text-right`}>{l.category === "part" ? "" : won(l.laborWon)}</td>
           </tr>
         ))}
-        {Array.from({ length: Math.max(0, MIN_ROWS - s.lines.length) }, (_, i) => (
+        {Array.from({ length: (of === 1 ? Math.max(0, MIN_ROWS - rows.length) : 0) }, (_, i) => (
           <tr key={`b${i}`}>
             {Array.from({ length: 6 }, (_, j) => (
               <td key={j} className={`${cell} h-5`} />
@@ -149,6 +150,8 @@ export function StatementSheet({ st, s, fileBase = "/api/files/" }: { st: typeof
         ))}
       </tbody>
     </table>
+{no === of ? (
+    <>
     <table className="mt-2 w-full border-collapse">
       <tbody>
         <tr>
@@ -186,7 +189,25 @@ export function StatementSheet({ st, s, fileBase = "/api/files/" }: { st: typeof
     <p className="mt-2 text-[10px] text-neutral-600">
       명세서 {st.docNo} · 사내 보증: {s.warranty.map((w) => `${w.kind} ${w.until}까지`).join(", ") || "—"} · 도장 후 {s.noWashDays}일 동안 세차·왁스 금지 · 이 차의 법정 무상 점검·정비 기간 {s.legalFreeDays}일
     </p>
+    </>
+    ) : (
+      <p className="mt-2 text-right text-[10px]">다음 쪽에 이어집니다 ({no}/{of}쪽)</p>
+    )}
   </article>
   </FitPage>
+  );
+}
+
+/** 한 쪽에 넣을 정비 줄 수(넘으면 같은 양식으로 쪽을 나누고 1/2쪽 표시) */
+const PER_PAGE = 40;
+
+export function StatementSheet({ st, s, fileBase = "/api/files/" }: { st: typeof repairStatement.$inferSelect; s: Snap; fileBase?: string }) {
+  const pages = splitPages(s.lines, PER_PAGE);
+  return (
+    <>
+      {pages.map((rows, i) => (
+        <SheetPage key={i} st={st} s={s} fileBase={fileBase} rows={rows} no={i + 1} of={pages.length} />
+      ))}
+    </>
   );
 }
