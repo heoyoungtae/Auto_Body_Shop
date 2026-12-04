@@ -1,27 +1,11 @@
 // 업무일지 문구 — 감사 로그(audit_log)의 기록 종류(action)·대상(entity_type)을 사람이 읽는 말로 옮긴다.
 // 새 기능에서 writeAudit 를 쓰면 여기에 대상과 문구를 더한다. 빠지면 tests/unit/journal.test.ts 가 실패한다.
 
-export const AREAS = [
-  "수리",
-  "고객·상담",
-  "업무지시",
-  "결재",
-  "일정",
-  "설비·현장",
-  "구매·재고",
-  "품질",
-  "안전·환경",
-  "인사",
-  "회계",
-  "설정",
-] as const;
+export const AREAS = ["수리", "고객·상담", "업무지시", "결재", "일정", "설비·현장", "구매·재고", "품질", "안전·환경", "인사", "회계", "설정"] as const;
 export type Area = (typeof AREAS)[number];
 
 /** 대상 종류: 이름, 업무 영역, 바로 가기 화면 */
-export const ENTITY: Record<
-  string,
-  { noun: string; area: Area; href: string }
-> = {
+export const ENTITY: Record<string, { noun: string; area: Area; href: string }> = {
   repair_order: { noun: "수리 건", area: "수리", href: "/repairs" },
   estimate: { noun: "견적", area: "수리", href: "/estimates" },
   repair_statement: { noun: "정비명세서", area: "수리", href: "/repairs" },
@@ -30,31 +14,15 @@ export const ENTITY: Record<
   customer: { noun: "고객", area: "고객·상담", href: "/customers" },
   vehicle: { noun: "차량", area: "고객·상담", href: "/customers" },
   consultation: { noun: "상담", area: "고객·상담", href: "/consults" },
-  site_faq: {
-    noun: "자주 묻는 질문",
-    area: "고객·상담",
-    href: "/homepage/faq",
-  },
-  site_article: {
-    noun: "기술자료",
-    area: "고객·상담",
-    href: "/homepage/articles",
-  },
-  site_notice: {
-    noun: "홈페이지 공지",
-    area: "고객·상담",
-    href: "/homepage/notice",
-  },
+  site_faq: { noun: "자주 묻는 질문", area: "고객·상담", href: "/homepage/faq" },
+  site_article: { noun: "기술자료", area: "고객·상담", href: "/homepage/articles" },
+  site_notice: { noun: "홈페이지 공지", area: "고객·상담", href: "/homepage/notice" },
   site_case: { noun: "작업 사례", area: "고객·상담", href: "/homepage/cases" },
   complaint: { noun: "고객 불만", area: "고객·상담", href: "/complaints" },
   gift_send: { noun: "기프티콘", area: "고객·상담", href: "/gifts" },
   message: { noun: "문자", area: "고객·상담", href: "/messages/log" },
   messaging: { noun: "문자 설정", area: "설정", href: "/settings/messaging" },
-  sms_template: {
-    noun: "문자 서식",
-    area: "고객·상담",
-    href: "/messages/templates",
-  },
+  sms_template: { noun: "문자 서식", area: "고객·상담", href: "/messages/templates" },
   instruction: { noun: "업무지시", area: "업무지시", href: "/tasks" },
   daily_journal: { noun: "업무일지", area: "인사", href: "/journal" },
   work_day: { noun: "출퇴근", area: "인사", href: "/attendance" },
@@ -65,51 +33,23 @@ export const ENTITY: Record<
   tool: { noun: "치공구", area: "설비·현장", href: "/tools" },
   fixture: { noun: "비품", area: "설비·현장", href: "/fixtures" },
   branch: { noun: "지점", area: "설정", href: "/settings/branches" },
-  stock_transfer: {
-    noun: "재고 이동",
-    area: "구매·재고",
-    href: "/stock/transfers",
-  },
-  workplace: {
-    noun: "작업장",
-    area: "설비·현장",
-    href: "/settings/workplaces",
-  },
-  bank_account: {
-    noun: "통장·카드",
-    area: "회계",
-    href: "/money/bank/settings",
-  },
-  bank_feed: {
-    noun: "통장 문자 연동",
-    area: "회계",
-    href: "/money/bank/settings",
-  },
-  bank_import: {
-    noun: "통장·카드 엑셀",
-    area: "회계",
-    href: "/money/bank/upload",
-  },
+  stock_transfer: { noun: "재고 이동", area: "구매·재고", href: "/stock/transfers" },
+  workplace: { noun: "작업장", area: "설비·현장", href: "/settings/workplaces" },
+  bank_account: { noun: "통장·카드", area: "회계", href: "/money/bank/settings" },
+  bank_feed: { noun: "통장 문자 연동", area: "회계", href: "/money/bank/settings" },
+  bank_import: { noun: "통장·카드 엑셀", area: "회계", href: "/money/bank/upload" },
   bank_tx: { noun: "통장·카드 거래", area: "회계", href: "/money/bank" },
   acct_opening: { noun: "기초 잔액", area: "회계", href: "/money/books" },
   fund_slip: { noun: "자금 전표", area: "회계", href: "/money/books" },
   budget: { noun: "예산", area: "회계", href: "/money/budget" },
-  mgmt_report: {
-    noun: "월간 경영보고서",
-    area: "회계",
-    href: "/reports/monthly",
-  },
+  mgmt_report: { noun: "월간 경영보고서", area: "회계", href: "/reports/monthly" },
   five_s_zone: { noun: "5S 구역", area: "설비·현장", href: "/five-s" },
   suggestion: { noun: "개선 제안", area: "설비·현장", href: "/suggestions" },
   corr_doc: { noun: "수발신 문서", area: "품질", href: "/corr" },
   purchase_order: { noun: "발주", area: "구매·재고", href: "/purchases" },
   purchase_receipt: { noun: "입고", area: "구매·재고", href: "/purchases" },
   stock_item: { noun: "재고 품목", area: "구매·재고", href: "/stock" },
-  price_quote: {
-    noun: "업체 견적서",
-    area: "구매·재고",
-    href: "/stock/import",
-  },
+  price_quote: { noun: "업체 견적서", area: "구매·재고", href: "/stock/import" },
   stock_count: { noun: "재고 실사", area: "구매·재고", href: "/stock/count" },
   supplier: { noun: "협력업체", area: "구매·재고", href: "/suppliers" },
   outsource: { noun: "외주", area: "구매·재고", href: "/outsource" },
@@ -128,11 +68,7 @@ export const ENTITY: Record<
   context_review: { noun: "조직 상황", area: "품질", href: "/qms/context" },
   incident: { noun: "사고 보고", area: "안전·환경", href: "/incidents" },
   chemical: { noun: "화학물질", area: "안전·환경", href: "/chemicals" },
-  hazard_assessment: {
-    noun: "위험성평가",
-    area: "안전·환경",
-    href: "/hazards",
-  },
+  hazard_assessment: { noun: "위험성평가", area: "안전·환경", href: "/hazards" },
   env_month: { noun: "환경 월 기록", area: "안전·환경", href: "/environment" },
   waste_log: { noun: "폐기물", area: "안전·환경", href: "/environment" },
   app_user: { noun: "직원", area: "인사", href: "/staff" },
@@ -140,22 +76,14 @@ export const ENTITY: Record<
   staff_document: { noun: "인사 서류", area: "인사", href: "/staff/docs" },
   staff_file: { noun: "직원 서류함 파일", area: "인사", href: "/staff" },
   training: { noun: "교육", area: "인사", href: "/training" },
-  training_manual: {
-    noun: "사내 교재",
-    area: "인사",
-    href: "/training/manuals",
-  },
+  training_manual: { noun: "사내 교재", area: "인사", href: "/training/manuals" },
   payroll_run: { noun: "급여", area: "인사", href: "/payroll" },
   perf_review: { noun: "인사평가", area: "인사", href: "/reviews" },
   exit_check: { noun: "퇴직 점검", area: "인사", href: "/staff/exit" },
   payment: { noun: "수납", area: "회계", href: "/money" },
   ar_bill: { noun: "거래처 청구서", area: "회계", href: "/money/accounts" },
   trade_doc: { noun: "거래명세서", area: "회계", href: "/money/accounts" },
-  portal_order: {
-    noun: "업체 주문",
-    area: "고객·상담",
-    href: "/portal-orders",
-  },
+  portal_order: { noun: "업체 주문", area: "고객·상담", href: "/portal-orders" },
   expense: { noun: "지출", area: "회계", href: "/money/expenses" },
   daily_close: { noun: "일일 마감", area: "회계", href: "/money/close" },
   month_close: { noun: "월 마감", area: "회계", href: "/money/close" },

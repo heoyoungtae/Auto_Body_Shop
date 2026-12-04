@@ -13,18 +13,8 @@ export function readVehicle(form: FormData): Omit<VehicleInput, "id"> {
     trim: s("trim"),
     year: year ? Number(year) : null,
     colorCode: s("colorCode"),
-    ...(form.has("paintShown")
-      ? {
-          colorName: s("colorName"),
-          coat: s("coat"),
-          gloss: s("gloss"),
-          colorKind: s("colorKind"),
-          origin: s("origin"),
-        }
-      : {}),
-    options: form.has("optionsShown")
-      ? form.getAll("options").map(String)
-      : undefined,
+    ...(form.has("paintShown") ? { colorName: s("colorName"), coat: s("coat"), gloss: s("gloss"), colorKind: s("colorKind"), origin: s("origin") } : {}),
+    options: form.has("optionsShown") ? form.getAll("options").map(String) : undefined,
     bodyType: form.has("optionsShown") ? s("bodyType") : undefined,
   };
 }

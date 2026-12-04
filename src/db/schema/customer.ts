@@ -1,16 +1,5 @@
 // 고객·차량·개인정보 동의·상담 일지 — 사내 표준서 STD-01(상담·예약), STD-13(개인정보), 양식 F-01-01·F-13-01, 설계서 7.2
-import {
-  boolean,
-  date,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { appUser, createdAt, id } from "./platform";
 import { branchId } from "./branch";
 
@@ -58,19 +47,14 @@ export const customer = pgTable(
     payBy: text("pay_by"),
     createdBy: uuid("created_by").references(() => appUser.id),
     createdAt: createdAt(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     /** 보관 기간이 지나 이름·연락처를 지운 날(설계서 9.2). 지운 뒤에도 업무 기록은 남는다 */
     purgedAt: timestamp("purged_at", { withTimezone: true }),
     /** 내 차 수첩: 처음 문자 인증으로 들어온 때와 마지막으로 연 때 */
     carbookAt: timestamp("carbook_at", { withTimezone: true }),
     carbookSeenAt: timestamp("carbook_seen_at", { withTimezone: true }),
   },
-  (t) => [
-    uniqueIndex("customer_phone_uq").on(t.phoneHash),
-    index("customer_name_idx").on(t.name),
-  ],
+  (t) => [uniqueIndex("customer_phone_uq").on(t.phoneHash), index("customer_name_idx").on(t.name)],
 );
 
 /** 차량. 차량번호는 띄어쓰기를 뺀 값으로 저장하고 한 대는 한 줄이다(소유자가 바뀌면 고객을 바꾼다) */
@@ -112,15 +96,9 @@ export const vehicle = pgTable(
     /** 자동차등록증의 최초 등록일(법정 견적서·정비명세서의 등록년월일 칸). 처음 견적 때 한 번 받는다 */
     registeredOn: date("registered_on"),
     createdAt: createdAt(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
-    uniqueIndex("vehicle_plate_uq").on(t.plateNo),
-    index("vehicle_customer_idx").on(t.customerId),
-    index("vehicle_vin_idx").on(t.vin),
-  ],
+  (t) => [uniqueIndex("vehicle_plate_uq").on(t.plateNo), index("vehicle_customer_idx").on(t.customerId), index("vehicle_vin_idx").on(t.vin)],
 );
 
 export const CONSENT_METHODS = ["phone", "visit", "online"] as const;
@@ -148,21 +126,8 @@ export const consent = pgTable(
   (t) => [index("consent_customer_idx").on(t.customerId, t.at)],
 );
 
-export const CONSULT_CHANNELS = [
-  "phone",
-  "visit",
-  "message",
-  "online",
-  "insurer",
-  "partner",
-] as const;
-export const CONSULT_RESULTS = [
-  "open",
-  "reserved",
-  "recontact",
-  "declined",
-  "converted",
-] as const;
+export const CONSULT_CHANNELS = ["phone", "visit", "message", "online", "insurer", "partner"] as const;
+export const CONSULT_RESULTS = ["open", "reserved", "recontact", "declined", "converted"] as const;
 export const INSURANCE_TYPES = ["self", "own", "other"] as const;
 
 /** 상담 일지(F-01-01). 번호 CS-연월-순번 */
@@ -183,10 +148,7 @@ export const consultation = pgTable(
     damageTypes: jsonb("damage_types").$type<string[]>().notNull().default([]),
     damageParts: text("damage_parts"),
     /** 차 그림에서 찍은 손상 부위(부위·면·칸·기호, 입고 도면과 같은 모양). 입고 때 수리 대상(O)으로 넘어간다 */
-    damageZones: jsonb("damage_zones")
-      .$type<{ part: string; view: string; cell: number; kind: string }[]>()
-      .notNull()
-      .default([]),
+    damageZones: jsonb("damage_zones").$type<{ part: string; view: string; cell: number; kind: string }[]>().notNull().default([]),
     cause: text("cause"),
     photoCount: integer("photo_count").notNull().default(0),
     /** 고객이 내 차 수첩에서 보낸 사진(STORAGE_DIR 경로). 직원이 받은 상담에는 비어 있다 */
@@ -196,9 +158,7 @@ export const consultation = pgTable(
     /** 예비 판단: 수리 방법, 구조물 손상 의심 */
     methods: jsonb("methods").$type<string[]>().notNull().default([]),
     structural: boolean("structural").notNull().default(false),
-    insurance: text("insurance", { enum: INSURANCE_TYPES })
-      .notNull()
-      .default("self"),
+    insurance: text("insurance", { enum: INSURANCE_TYPES }).notNull().default("self"),
     insurer: text("insurer"),
     claimNo: text("claim_no"),
     /** 고객 요구 확인란 */
@@ -231,9 +191,7 @@ export const consultation = pgTable(
     webReplyBy: uuid("web_reply_by").references(() => appUser.id),
     advisorId: uuid("advisor_id").references(() => appUser.id),
     createdAt: createdAt(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("consultation_no_uq").on(t.docNo),
@@ -259,10 +217,7 @@ export const consentRequest = pgTable(
     createdBy: uuid("created_by").references(() => appUser.id),
     createdAt: createdAt(),
   },
-  (t) => [
-    uniqueIndex("consent_request_token_uq").on(t.tokenHash),
-    index("consent_request_customer_idx").on(t.customerId),
-  ],
+  (t) => [uniqueIndex("consent_request_token_uq").on(t.tokenHash), index("consent_request_customer_idx").on(t.customerId)],
 );
 
 /**
@@ -285,26 +240,16 @@ export const portalOrder = pgTable(
     requestedAt: text("requested_at"),
     plateNo: text("plate_no"),
     /** 불러올 때 받은 내용(차량·요청 항목·메모) */
-    payload: jsonb("payload")
-      .$type<Record<string, unknown>>()
-      .notNull()
-      .default({}),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
     consultationId: uuid("consultation_id").references(() => consultation.id),
     /** 그쪽 앱에 등록한 진행 상태 */
     posted: jsonb("posted").$type<PortalPosted[]>().notNull().default([]),
     /** 입고로 넘길 때 확인한 작업 항목 풀이(대표 결정 2026-11-22). 비면 아직 확인 안 함 */
-    checked: jsonb("checked").$type<{
-      at: string;
-      by: string;
-      lines: unknown[];
-    }>(),
+    checked: jsonb("checked").$type<{ at: string; by: string; lines: unknown[] }>(),
     createdBy: uuid("created_by").references(() => appUser.id),
     createdAt: createdAt(),
   },
-  (t) => [
-    uniqueIndex("portal_order_ext_uq").on(t.platform, t.extId),
-    index("portal_order_consult_idx").on(t.consultationId),
-  ],
+  (t) => [uniqueIndex("portal_order_ext_uq").on(t.platform, t.extId), index("portal_order_consult_idx").on(t.consultationId)],
 );
 
 /** 그쪽 앱에 등록했다고 남긴 한 줄. ext는 누를 때 그쪽 앱에서 읽어 온 상태(테크베이 로그인돼 있을 때) */
@@ -315,7 +260,5 @@ export type PortalPosted = {
   note?: string;
   /** 사람이 아니라 이 앱이 그쪽 앱에 직접 보낸 것(상품화접수 건의 입고완료) */
   auto?: true;
-  ext?:
-    | { status: string; label: string; at: string | null; readAt: string }
-    | { error: string; readAt: string };
+  ext?: { status: string; label: string; at: string | null; readAt: string } | { error: string; readAt: string };
 };

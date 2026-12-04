@@ -7,10 +7,10 @@ import { arBill, customer, payment } from "@/db/schema";
 import { seoulDate } from "@/modules/platform/time";
 import { creditLines, type CreditLine } from "./credit";
 import { tradeDocNoText } from "./ledger-rules";
-import { syncTradeDocs } from "./trade-doc";
+import { syncTradeDocs, tradeDocList } from "./trade-doc";
 import { tradeDoc } from "@/db/schema";
 
-export const LEDGER_VIEWS = { ledger: "원장", cars: "차량별", bills: "청구서별" } as const;
+export const LEDGER_VIEWS = { ledger: "원장", cars: "차량별", docs: "거래명세서별", bills: "청구서별" } as const;
 export type LedgerView = keyof typeof LEDGER_VIEWS;
 export const LEDGER_STATES = { all: "전체", unbilled: "청구 전", open: "받을 돈 남음", late: "받을 날 지남", paid: "다 받음" } as const;
 export type LedgerState = keyof typeof LEDGER_STATES;
@@ -131,7 +131,17 @@ export async function arLedger(db: Db, q: LedgerQuery, now = new Date()) {
       return b.remain <= 0;
     });
 
-  return { today, customers: cs, blocks, cars, bills: billRows, total: { carry: blocks.reduce((s, b) => s + b.carry, 0), sale: blocks.reduce((s, b) => s + b.sale, 0), pay: blocks.reduce((s, b) => s + b.pay, 0), balance: blocks.reduce((s, b) => s + b.balance, 0) } };
+  // 거래명세서별(업체·출고일마다 1장): 기간 안 출고일, 상태는 청구 전만 가려 봄
+  const docIds = q.customerId ? [q.customerId] : [...new Set(all.map((l) => l.customerId))];
+  const docRows =
+    q.view === "docs"
+      ? (await Promise.all(docIds.map(async (id) => (await tradeDocList(db, id, { from: q.from, to: q.to }, now)).map((d) => ({ ...d, customerName: cs.find((c) => c.id === id)?.name ?? "" })))))
+          .flat()
+          .filter((d) => (!q.q || noSpace(`${d.noText}${d.billNo ?? ""}`).includes(noSpace(q.q))) && (q.state !== "unbilled" || !d.billId))
+          .sort((a, b) => a.tradeOn.localeCompare(b.tradeOn) || a.noText.localeCompare(b.noText))
+      : [];
+
+  return { today, customers: cs, blocks, cars, docs: docRows, bills: billRows, total: { carry: blocks.reduce((s, b) => s + b.carry, 0), sale: blocks.reduce((s, b) => s + b.sale, 0), pay: blocks.reduce((s, b) => s + b.pay, 0), balance: blocks.reduce((s, b) => s + b.balance, 0) } };
 }
 export type ArLedger = Awaited<ReturnType<typeof arLedger>>;
 
