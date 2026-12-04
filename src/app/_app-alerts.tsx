@@ -122,7 +122,7 @@ export function AppAlerts({ unread }: { unread: number }) {
       const r = await turnOn();
       setMsg(r.msg);
     } catch {
-      setMsg("이 기기에서는 알림을 켤 수 없었습니다. 알림 화면에서 다시 켤 수 있습니다.");
+      setMsg("이 기기에서는 알림을 켤 수 없었습니다. 앱 설정(내 이름 메뉴 › ⚙ 앱 설정)에서 다시 켤 수 있습니다.");
     }
     setAsk(false);
     setTimeout(() => setMsg(null), 6000);
@@ -153,7 +153,7 @@ export function AppAlerts({ unread }: { unread: number }) {
   );
 }
 
-/** 알림 화면·내 계정의 '이 기기 알림' 설정: 푸시 켜고 끄기, 클랙슨 소리 켜고 끄기·들어보기 */
+/** 앱 설정 › 내 설정의 '이 기기 알림' 설정: 푸시 켜고 끄기, 클랙슨 소리 켜고 끄기·들어보기 */
 export function DeviceAlerts() {
   const [env, setEnv] = useState({ ready: false, pushable: false, ios: false, standalone: false });
   const [sub, setSub] = useState<PushSubscription | null>(null);

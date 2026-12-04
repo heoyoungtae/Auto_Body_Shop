@@ -1,6 +1,6 @@
 // 기프티콘 발송·이력(STD-06 사후관리, 설정 › 기프티콘 공급사)
 // 고객 고르기 → 목적(이벤트·감사는 광고 수신 동의 고객만, 불만 보상은 대표만) → 상품(건당 상한 이하) → 월 예산·중복 확인 → 발송 → 이력·취소
-import { APP_NAME } from "@/modules/platform/brand";
+import { loadAppLook } from "@/modules/platform/app-look";
 import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
@@ -207,11 +207,12 @@ export async function sendGift(
     .where(eq(customer.id, t.id));
   const phone = decrypt(c.phoneEnc!).replace(/\D/g, "");
   const docNo = await nextDocNo(db, "GF", now);
+  const appName = (await loadAppLook(db)).name;
   const trId = `abs${docNo.replace(/\D/g, "")}${Math.random().toString(36).slice(2, 6)}`;
   const message = giftMessage(input.message, data.defaultMessage, {
     customer: t.name,
     purpose: GIFT_PURPOSES[purpose],
-    shop: APP_NAME,
+    shop: appName,
   });
   let orderNo: string | null = null;
   let error: string | null = null;
@@ -224,7 +225,7 @@ export async function sendGift(
             goodsCode: g.code,
             phone,
             trId,
-            title: data.title || defaultGiftTitle(APP_NAME),
+            title: data.title || defaultGiftTitle(appName),
             message,
             callback: data.callback,
             templateId: data.templateId,

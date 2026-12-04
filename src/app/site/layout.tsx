@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { brandSize, brandUrl, loadBrand } from "@/modules/platform/brand-assets";
-import { APP_NAME } from "@/modules/platform/brand";
+import { loadAppLook } from "@/modules/platform/app-look";
 import { seoulDate } from "@/modules/platform/time";
 import { daysToOpen, homepageHosts } from "@/modules/site/rules";
 import { siteUrl } from "@/modules/site/service";
@@ -17,6 +17,7 @@ import "./site.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { cfg } = await siteData();
+  const APP_NAME = (await loadAppLook(await getDb())).name;
   const base = homepageHosts().length ? siteUrl() : undefined;
   return {
     metadataBase: base ? new URL(base) : undefined,

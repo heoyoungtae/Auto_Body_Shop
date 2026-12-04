@@ -12,7 +12,7 @@ import { receiveComplaint } from "@/modules/cs/service";
 import { warrantyState, type Warranty } from "@/modules/cs/rules";
 import { PHONE_RE } from "@/modules/customer/rules";
 import { appUrl, phoneForNotice } from "@/modules/customer/service";
-import { formatPhone, sendSecretSms, SHOP_NAME, smsSenderInfo } from "@/modules/messaging/service";
+import { formatPhone, sendSecretSms, shopName, smsSenderInfo } from "@/modules/messaging/service";
 import { MOBILE_RE } from "@/modules/messaging/rules";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
@@ -53,9 +53,9 @@ export async function saveCarbookConfig(db: Db, actor: Actor, input: CarbookConf
 
 /** 손님 화면 아래 공업사 안내(이름·전화·주소·영업시간·안내문). 사업장 정보에서 불러온다 */
 export async function shopCard(db: Db) {
-  const [shop, cfg, sms] = await Promise.all([loadShopInfo(db), carbookConfig(db), smsSenderInfo(db)]);
+  const [shop, cfg, sms, appName] = await Promise.all([loadShopInfo(db), carbookConfig(db), smsSenderInfo(db), shopName(db)]);
   const phone = shop.phone || sms.sender;
-  return { name: shop.name || SHOP_NAME, phone: phone ? formatPhone(phone) : "", tel: phone ? phone.replace(/\D/g, "") : "", address: shopAddressLine(shop), hours: cfg.hours, notice: cfg.notice, enabled: cfg.enabled };
+  return { name: shop.name || appName, phone: phone ? formatPhone(phone) : "", tel: phone ? phone.replace(/\D/g, "") : "", address: shopAddressLine(shop), hours: cfg.hours, notice: cfg.notice, enabled: cfg.enabled };
 }
 
 // ── 로그인: 문자 인증 ──

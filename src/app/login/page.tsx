@@ -8,7 +8,7 @@ import { ErrorBox, PageTitle } from "../_ui";
 import { currentUser } from "../_lib/session";
 import { loginAction } from "./actions";
 import { DemoPick } from "./demo-pick";
-import { APP_NAME, APP_SHORT_NAME } from "@/modules/platform/brand";
+import { loadAppLook } from "@/modules/platform/app-look";
 import { brandSize, brandUrl, loadBrand } from "@/modules/platform/brand-assets";
 import { getDb } from "@/db/runtime";
 import { InstallHint } from "../_install-hint";
@@ -18,21 +18,24 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (await currentUser()) redirect("/home");
   const demo = process.env.DEMO_SEED === "1" || !process.env.DATABASE_URL;
   // 로고는 설정 › 로고·앱 아이콘에 올린 그림(없으면 앱 기본 그림)
-  const brand = await loadBrand(await getDb());
+  const db = await getDb();
+  const [brand, look] = await Promise.all([loadBrand(db), loadAppLook(db)]);
+  const APP_NAME = look.name;
   const [lw, lh] = brandSize(brand, "logo-light");
   return (
     <div data-login-page className="mx-auto max-w-sm">
       {/* 가로형 공식 로고: 밝은 화면용·어두운 화면용 두 장 */}
-      <picture className="mb-5 block">
-        <source media="(prefers-color-scheme: dark)" srcSet={brandUrl(brand, "logo-dark")} />
+      <div className="mb-5">
         {/* eslint-disable-next-line @next/next/no-img-element -- 정적 로고 그림 */}
-        <img src={brandUrl(brand, "logo-light")} alt={APP_NAME} title={APP_NAME} width={lw} height={lh} className="h-auto w-full" />
-      </picture>
+        <img src={brandUrl(brand, "logo-light")} alt={APP_NAME} title={APP_NAME} width={lw} height={lh} className="only-light h-auto w-full" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- 정적 로고 그림 */}
+        <img src={brandUrl(brand, "logo-dark")} alt={APP_NAME} title={APP_NAME} width={lw} height={lh} className="only-dark h-auto w-full" />
+      </div>
       <PageTitle help="login" sub="대표·공장장·상담원·기술자·품질·안전환경·회계">
         직원 로그인
       </PageTitle>
       {/* 홈 화면 앱으로 연 게 아니면 '홈 화면에 추가' 안내(대표 지시 2026-11-21) */}
-      <InstallHint appName={APP_SHORT_NAME} what="결재·업무지시·작업 배정" />
+      <InstallHint appName={look.shortName} what="결재·업무지시·작업 배정" />
       <AssistForm id="login" action={loginAction} guard={false} className="space-y-4">
         <ErrorBox message={error} />
         <TextField help="login.loginId" name="loginId" autoComplete="username" autoCapitalize="none" spellCheck={false} lower required />

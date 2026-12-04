@@ -4,6 +4,7 @@ import { requireUser } from "../../_lib/session";
 import { Card, ErrorBox, Notice, PageTitle, buttonClass, fmtTime } from "../../_ui";
 import { brandAction } from "./actions";
 import { BrandUpload } from "./brand-upload";
+import { AppTabs } from "../../account/app-settings/tabs";
 
 /** 투명 바탕이 보이게 체크 무늬 위에, 어두운 화면용은 남색 위에 보여 준다 */
 const CHECKER = "bg-[repeating-conic-gradient(#e6e9ee_0_25%,#ffffff_0_50%)] bg-[length:20px_20px]";
@@ -30,6 +31,7 @@ export default async function BrandSettingsPage({ searchParams }: { searchParams
       <PageTitle help="settings.brand" sub="공업사 로고와 앱 아이콘 PNG 파일을 등록합니다. 등록하지 않은 칸은 앱에 들어 있는 기본 그림을 씁니다.">
         로고·앱 아이콘
       </PageTitle>
+      <AppTabs on="brand" />
       <div className="mb-4 space-y-2">
         <ErrorBox message={error} />
         {notice && <Notice>{notice}</Notice>}

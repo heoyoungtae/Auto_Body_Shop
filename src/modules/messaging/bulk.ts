@@ -14,7 +14,7 @@ import { decrypt } from "@/modules/auth/crypto";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { adBlockedAt, adWrap, smsBytes, LMS_MAX } from "./rules";
-import { formatPhone, sendSmsBatch, SHOP_NAME, smsSenderInfo } from "./service";
+import { formatPhone, sendSmsBatch, SHOP_NAME, shopName, smsSenderInfo } from "./service";
 
 export class BulkError extends UserError {}
 
@@ -276,13 +276,14 @@ export async function sendMessages(
       `그사이 받는 사람이 ${input.expected}명에서 ${list.length}명으로 바뀌었습니다. 미리보기를 다시 확인해 주세요`,
     );
   const phone = info.sender ? formatPhone(info.sender) : "제이모터스";
+  const shop = await shopName(db);
   const items = list.map((r) => ({
     to: r.phone,
     customerName: r.name,
     text: finalText(input.body, purpose, info.optout, {
       고객명: r.name,
       차량번호: r.plateNo,
-      업체명: SHOP_NAME,
+      업체명: shop,
       업체전화: phone,
     }),
   }));

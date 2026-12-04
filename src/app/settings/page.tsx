@@ -5,7 +5,7 @@ import { Card, PageTitle } from "../_ui";
 
 const ITEMS: { href: string; title: string; body: string; help: PageHelpKey }[] = [
   { help: "settings.shop", href: "/settings/shop", title: "사업장 정보", body: "업체명·대표자·사업자등록번호·정비업 등록번호·주소. 법정 견적서·정비명세서에 찍힙니다." },
-  { help: "settings.brand", href: "/settings/brand", title: "로고·앱 아이콘", body: "공업사 로고와 앱 아이콘 PNG. 로그인 화면·브라우저 탭·휴대폰 홈 화면 아이콘에 쓰입니다." },
+  { help: "settings.app", href: "/settings/app-settings", title: "앱 설정(이름·로고·모양)", body: "앱 이름·짧은 이름·강조색·설치한 앱 색·직원 처음 화면 모양, 로고·앱 아이콘 PNG. 직원 각자의 밝기·글자 크기는 내 이름 메뉴 › 앱 설정." },
   { help: "settings.rules", href: "/settings/rules", title: "규칙 한눈에", body: "앱이 따르는 규칙이 어디서 정해지는지 한 목록으로: 설정에서 고침·앱 안에 박힘(설정으로 옮길 묶음)·보기만(법령). 엑셀로도 받습니다." },
   { help: "settings.estimateBasis", href: "/settings/estimate-basis", title: "견적 기준", body: "견적에 쓰는 기준을 한곳에서: 차 부위와 번호 차례, 같은 번호 안 차례, 계산 비율(부분도색·내판), 엑셀 받기·올리기, 같이 넣는 작업(도장할 때 함께 떼는 부품), 공임 기준표·업체 단가표, 세부 부위, 테크베이 글 읽기, 견적 숫자, 바꾼 이력." },
   { help: "settings.labor", href: "/settings/labor", title: "공임 기준표(F-03-01)", body: "시간당 공임, 작업별 표준 시간, 패널당 도장 단가와 도장 등급 계수. 견적이 이 표로 계산됩니다." },
