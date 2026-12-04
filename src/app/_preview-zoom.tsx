@@ -56,7 +56,7 @@ export function PreviewZoom({ children }: { children: React.ReactNode }) {
         <button type="button" className={btn} onClick={() => pick(1)}>
           실제 크기
         </button>
-        <span className="text-xs text-[var(--muted)]">화면에서만 커지고 인쇄 크기는 그대로입니다. 캡처는 이 화면에서 하세요.</span>
+        <span className="text-xs text-[var(--muted)]">인쇄 미리보기입니다. 화면에서만 커지고 인쇄 크기는 그대로입니다. 확인·캡처한 뒤 위 '인쇄'를 누르세요.</span>
       </div>
       <div ref={box} className="overflow-x-auto">
         <div className="preview-zoom" style={{ "--pv": z } as React.CSSProperties}>
