@@ -7,8 +7,8 @@ import { useEffect, useRef, useState } from "react";
 
 const KEY = "preview-zoom2";
 const MM = 96 / 25.4;
-const SHEET_W = 186 * MM; // 인쇄 폭(A4 − 여백 12mm×2)
-const SHEET_H = (273 + 14) * MM; // 인쇄 높이: 기본은 이 한 쪽이 화면에 다 보이게(대표 2026-12-04)
+const SHEET_W = 210 * MM; // A4 종이 폭
+const SHEET_H = (297 + 8) * MM; // A4 종이 높이 + 위아래 틈. 기본은 이 한 장이 화면에 다 보이게(대표 2026-12-04)
 const STEPS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
 export function PreviewZoom({ children }: { children: React.ReactNode }) {

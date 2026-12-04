@@ -164,27 +164,42 @@
   }
 }
 
-/* 인쇄 화면 크게 보기(_preview-zoom.tsx): 화면에서만 키운다 */
+/* 인쇄 미리보기(_preview-zoom.tsx): 화면에서만. 쪽마다 A4 종이(210×297mm, 여백 12mm) 모양 그대로(대표 2026-12-04) */
 @media screen {
   .preview-zoom {
     zoom: var(--pv, 1);
-    width: 186mm;
-    padding: 7mm 0;
+    width: 210mm;
+    padding: 4mm 0;
   }
-  /* 미리보기에서는 인쇄 모양 그대로: 한 장 맞춤 비율·여백 없음, 쪽 사이 간격 */
-  .preview-zoom .fit-page {
+  .preview-zoom > * {
+    box-sizing: border-box;
+    width: 210mm;
+    min-height: 297mm;
+    padding: 12mm;
+    margin: 0 !important;
+    background: white;
+    color: black;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+  }
+  /* 한 장 맞춤 비율(zoom)이 걸린 쪽은 종이 크기·여백을 그 비율로 나눠 실제 A4 크기로 */
+  .preview-zoom > .fit-page {
     zoom: var(--fit, 1);
-    width: calc(186mm / var(--fit, 1));
+    width: calc(210mm / var(--fit, 1));
+    min-height: calc(297mm / var(--fit, 1));
+    padding: calc(12mm / var(--fit, 1));
+  }
+  .preview-zoom > .fit-page.fit-measure {
+    padding: 0 !important;
+    min-height: 0 !important;
   }
   .preview-zoom .fit-page > article,
   .preview-zoom > article {
-    padding: 0;
+    padding: 12mm;
     max-width: none;
-    margin: 0;
-    box-shadow: 0 0 0 6mm white, 0 0 0 calc(6mm + 1px) var(--line);
   }
-  .preview-zoom > * {
-    margin-top: 0 !important;
+  .preview-zoom .fit-page > article {
+    padding: 0;
+    margin: 0;
   }
   /* 여러 쪽이면 고른 쪽만 보이게. 다른 쪽은 한 장 맞추기 측정이 되도록 자리만 빼 둔다 */
   .preview-zoom > [data-pv-off] {
