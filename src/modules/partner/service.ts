@@ -400,15 +400,6 @@ export type PortalLive = { status: string; label: string; at: string; report?: {
 /** 주문에 남은 상품화 앱 상태(갱신으로 읽은 것) */
 export const liveOf = (o: { payload: unknown }): PortalLive | null => ((o.payload as { live?: PortalLive } | null)?.live ?? null);
 
-/** 대표 요청(2026-12-02): 상품화 앱 입고완료 건에 부품 요청이 있는지 읽어 보기(쓰지 않음) */
-export async function techbayPartScan(db: Db, actor: Actor, f?: typeof fetch, tab: "reception_completed" | "completed" = "reception_completed") {
-  must(actor);
-  // 상품화완료는 쌓여 있어 최근 5건만(완료 예시 보기)
-  const r = await wrap(async () => (await techbayClient(db, actor.id, f)).partScan(tab, tab === "completed" ? 5 : 50));
-  if (r.connected) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "part_requests", tab, stmtErrors: [...new Set(r.rows.map((x) => x.statementError).filter(Boolean))], rows: r.rows.map((x) => ({ ext: x.hashId, requests: x.requests, keys: x.keys, waiting: x.waiting.length, spots: x.spots })) } });
-  return r;
-}
-
 export type OrderRefresh = { changed: false } | { changed: true; what: string[] } | { error: string };
 
 /** 입고 시작 때: 테크베이 주문을 다시 읽어 요청 항목·메모가 바뀌었으면 최종본으로 바꾼다(대표 결정 2026-12-02).

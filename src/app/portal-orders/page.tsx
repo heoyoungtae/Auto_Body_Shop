@@ -3,7 +3,7 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
-import { liveOf, portalCustomers, portalOrders, techbayIntakeOrders, techbayPartScan, techbayStatus, techbayWaitingCount, techbayWatchInfo } from "@/modules/partner/service";
+import { liveOf, portalCustomers, portalOrders, techbayIntakeOrders, techbayStatus, techbayWaitingCount, techbayWatchInfo } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { AssistForm } from "../_assist";
 import { CheckGroup, RadioRow, SelectField, TextField } from "../_input";
@@ -18,7 +18,7 @@ import { ListSearch } from "./list-search";
 import { WaitingCount } from "./waiting-count";
 import { RefreshStates } from "./refresh-states";
 
-type Q = { customer?: string; load?: string; src?: string; parts?: string; error?: string; notice?: string };
+type Q = { customer?: string; load?: string; src?: string; error?: string; notice?: string };
 
 /** 테크베이 상품화 접수(대표 지시 2026-12-02·12-03): 상품화접수(입고 전) 주문을 상담으로 불러오고, 입고 시작 때 그쪽 앱에도 입고완료를 보낸다.
  *  상품화 앱에서 누가 먼저 입고완료를 눌러 상품화접수 목록에서 빠진 건(놓친 건)도 같은 단추로 함께 읽는다.
@@ -44,16 +44,6 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   }
   // 들어올 때마다 건수를 새로 읽는다(번호만, 읽어 온 목록을 보고 있을 때는 그 목록이 곧 건수라 생략)
   const waiting = st.connected && custId && !loaded ? await techbayWaitingCount(db, user) : null;
-  let parts: Awaited<ReturnType<typeof techbayPartScan>> | null = null;
-  // 임시(대표 2026-12-02): 상품화 앱 입고완료 건 부품 요청 확인. 대표만, 2단계(결과보고 동기화)에서 주문 카드에 저절로 보이면 지운다
-  const partsCheck = user.roles.includes("owner");
-  if (q.parts && st.connected && partsCheck) {
-    try {
-      parts = await techbayPartScan(db, user, undefined, q.parts === "done" ? "completed" : "reception_completed");
-    } catch (e) {
-      loadError = userMessage(e);
-    }
-  }
   // 마지막으로 상품화 앱을 읽은 시각(주문마다 남긴 것 가운데 가장 늦은 것)
   const lastLive = list.reduce<string | null>((m, o) => {
     const a = liveOf(o.o)?.at ?? null;
@@ -163,60 +153,6 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                 )}
               </Card>
             </div>
-          )}
-
-          {st.connected && partsCheck && (
-            <details open={!!q.parts} className="rounded-md border border-dashed border-[var(--line)] text-sm">
-              <summary className="cursor-pointer px-3 py-2 text-xs text-[var(--muted)]">임시 확인(대표만, 확인 끝나면 지움): 상품화 앱 부품 요청·반납 위치·결과</summary>
-              <div className="space-y-2 border-t border-[var(--line)] p-3">
-                <form method="get" className="flex flex-wrap items-center gap-2">
-                  {custId && <input type="hidden" name="customer" value={custId} />}
-                  <button name="parts" value="1" className={buttonClass("secondary")}>입고완료 건 읽어 보기</button>
-                  <button name="parts" value="done" className={buttonClass("secondary")}>상품화완료 건 읽어 보기(최근 5건)</button>
-                  <span className="text-xs text-[var(--muted)]">상품화 앱의 입고완료 건을 하나씩 읽기만 합니다(바꾸지 않음)</span>
-                </form>
-                {parts && !parts.connected && <p className="text-[var(--danger)]">테크베이 연결이 끝났습니다. 인증번호로 다시 로그인하세요.</p>}
-                {parts?.connected &&
-                  (parts.rows.length ? (
-                    <ul className="divide-y divide-[var(--line)]">
-                      {parts.rows.map((r) => (
-                        <li key={r.hashId} className="py-1.5">
-                          <p className="flex flex-wrap items-center gap-2">
-                            <b>{r.plateNo || "번호 없음"}</b>
-                            <span className="text-xs text-[var(--muted)]">{r.carName}</span>
-                            {r.status && <Badge tone="neutral">{r.status}</Badge>}
-                            {r.requests ? <Badge tone="warn">부품 요청 {r.requests}건</Badge> : <Badge tone="neutral">부품 요청 없음</Badge>}
-                            {r.waiting.length > 0 && <Badge tone="warn">부품대기 {r.waiting.length}</Badge>}
-                          </p>
-                          {r.waiting.length > 0 && <p className="text-xs text-[var(--muted)]">부품대기: {r.waiting.join(", ")}</p>}
-                          {r.keys.length > 0 && <p className="text-xs text-[var(--muted)]">찾은 곳: {r.keys.join(", ")}</p>}
-                          <p className="text-xs text-[var(--muted)]">반납 위치: {r.spots.length ? r.spots.join(", ") : "찾지 못함"}</p>
-                          {r.options && (
-                            <details className="text-xs">
-                              <summary className="cursor-pointer text-[var(--accent)]">고를 수 있는 반납 구역</summary>
-                              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--panel-2,transparent)] p-2">{r.options}</pre>
-                            </details>
-                          )}
-                          {r.result && (
-                            <details className="text-xs">
-                              <summary className="cursor-pointer text-[var(--accent)]">결과(주문 상세 result) 원문</summary>
-                              <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--panel-2,transparent)] p-2">{r.result}</pre>
-                            </details>
-                          )}
-                          {r.groups && (
-                            <details className="text-xs">
-                              <summary className="cursor-pointer text-[var(--accent)]">결과보고서: 요청 항목별 결과·사진(주문 상세 groups) 원문</summary>
-                              <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--panel-2,transparent)] p-2">{r.groups}</pre>
-                            </details>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <Empty>{q.parts === "done" ? "상품화완료" : "입고완료"} 건이 없습니다.</Empty>
-                  ))}
-              </div>
-            </details>
           )}
 
           <Card
