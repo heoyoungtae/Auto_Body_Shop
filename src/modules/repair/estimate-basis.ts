@@ -4,8 +4,9 @@
 // 화면과 서버가 같이 쓰므로 DB를 부르지 않는다. 저장·불러오기는 estimate-basis-store.ts.
 import { BODY_PARTS, isPart } from "./body-map";
 
-/** 처음 부위 차례: 차를 한 바퀴 도는 차례(앞 → 운전석 옆 → 뒤 → 조수석 옆 → 지붕·적재함) */
+/** 처음 부위 차례: 앞에서 뒤로, 같은 자리면 운전석 먼저(앞 → 앞쪽 옆 → 가운데 → 뒤쪽 옆 → 뒤) */
 export const DEFAULT_PART_ORDER: string[] = [
+  // 앞에서 뒤로, 같은 자리면 운전석 먼저(대표 2026-12-04 "앞에서 뒤로 운전석에서 조수석")
   // 앞
   "f_bumper",
   "grille",
@@ -13,63 +14,65 @@ export const DEFAULT_PART_ORDER: string[] = [
   "r_headlamp",
   "hood",
   "windshield",
-  // 운전석 옆(앞에서 뒤로)
+  // 앞쪽 옆
   "l_f_fender",
-  "l_mirror",
-  "l_a_pillar",
-  "l_f_door",
-  "l_b_pillar",
-  "l_r_door",
-  "l_c_pillar",
-  "l_d_pillar",
-  "l_sill",
-  "l_quarter",
+  "r_f_fender",
   "l_f_wheel",
+  "r_f_wheel",
+  "l_mirror",
+  "r_mirror",
+  "l_a_pillar",
+  "r_a_pillar",
+  // 가운데
+  "l_f_door",
+  "r_f_door",
+  "l_b_pillar",
+  "r_b_pillar",
+  "roof",
+  "l_sill",
+  "r_sill",
+  "l_r_door",
+  "r_r_door",
+  // 뒤쪽 옆
+  "l_c_pillar",
+  "r_c_pillar",
+  "l_d_pillar",
+  "r_d_pillar",
+  "l_quarter",
+  "r_quarter",
   "l_r_wheel",
+  "r_r_wheel",
+  "l_bed",
+  "r_bed",
+  "bed_floor",
   // 뒤
-  "trunk",
   "rear_glass",
+  "trunk",
+  "bed_gate",
   "l_taillamp",
   "r_taillamp",
   "r_bumper",
-  // 조수석 옆(뒤에서 앞으로, 차를 한 바퀴 돌며)
-  "r_quarter",
-  "r_d_pillar",
-  "r_c_pillar",
-  "r_r_door",
-  "r_b_pillar",
-  "r_f_door",
-  "r_a_pillar",
-  "r_mirror",
-  "r_f_fender",
-  "r_sill",
-  "r_r_wheel",
-  "r_f_wheel",
-  // 위·적재함
-  "roof",
-  "l_bed",
-  "r_bed",
-  "bed_gate",
-  "bed_floor",
 ];
 
-/** 부위가 차의 어느 쪽인지(설정 표의 묶음 머리). 차례와 상관없이 부위마다 정해져 있다 */
+/** 부위가 차의 앞뒤 어디쯤인지(설정 표의 묶음 머리). 차례와 상관없이 부위마다 정해져 있다 */
 export const PART_AREAS = {
   front: "앞",
-  left: "운전석 옆",
+  frontSide: "앞쪽 옆",
+  middle: "가운데",
+  rearSide: "뒤쪽 옆",
   rear: "뒤",
-  right: "조수석 옆",
-  top: "위·적재함",
 } as const;
 export type PartArea = keyof typeof PART_AREAS;
-export function areaOf(part: string): PartArea {
-  if (["f_bumper", "grille", "l_headlamp", "r_headlamp", "hood", "windshield"].includes(part)) return "front";
-  if (["trunk", "rear_glass", "l_taillamp", "r_taillamp", "r_bumper"].includes(part)) return "rear";
-  if (["roof", "bed_floor", "l_bed", "r_bed", "bed_gate"].includes(part)) return "top";
-  if (part.startsWith("l_")) return "left";
-  if (part.startsWith("r_")) return "right";
-  return "top";
-}
+const AREA_OF: Record<string, PartArea> = {};
+for (const [area, ids] of [
+  ["front", ["f_bumper", "grille", "l_headlamp", "r_headlamp", "hood", "windshield"]],
+  ["frontSide", ["l_f_fender", "r_f_fender", "l_f_wheel", "r_f_wheel", "l_mirror", "r_mirror", "l_a_pillar", "r_a_pillar"]],
+  ["middle", ["l_f_door", "r_f_door", "l_b_pillar", "r_b_pillar", "roof", "l_sill", "r_sill", "l_r_door", "r_r_door"]],
+  ["rearSide", ["l_c_pillar", "r_c_pillar", "l_d_pillar", "r_d_pillar", "l_quarter", "r_quarter", "l_r_wheel", "r_r_wheel", "l_bed", "r_bed", "bed_floor"]],
+  ["rear", ["rear_glass", "trunk", "bed_gate", "l_taillamp", "r_taillamp", "r_bumper"]],
+] as const)
+  for (const id of ids) AREA_OF[id] = area;
+export const areaOf = (part: string): PartArea => AREA_OF[part] ?? "middle";
 
 /** 좌우: 운전석·조수석·하나(뒷범퍼 r_bumper 는 '뒤(rear)'라는 뜻이라 조수석이 아니다) */
 export function sideOf(part: string): "운전석" | "조수석" | "하나" {

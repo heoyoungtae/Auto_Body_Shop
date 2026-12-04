@@ -121,7 +121,7 @@ describe("설정 › 견적 기준", () => {
     const any = (await getEstimate(db, id)).lines[0];
     const r = await moveLineOrder(db, advisor(), id, any.id, "sort");
     expect(r).toEqual({ renumbered: 2, locked: false });
-    expect(await parts(roId)).toEqual(["f_bumper", "l_f_door"]); // 처음 차례: 앞 → 운전석 옆
+    expect(await parts(roId)).toEqual(["f_bumper", "l_f_door"]); // 처음 차례: 앞에서 뒤로
     let e = await getEstimate(db, id);
     const bumper = (await listDamage(db, roId))[0];
     expect(e.lines[0].damageId).toBe(bumper.id);
