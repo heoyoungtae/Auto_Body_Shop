@@ -1,7 +1,7 @@
 // 견적 줄 ↔ 진단 번호 어긋남 찾기(대표 2026-12-03).
 // 견적 줄은 진단 줄(번호)에 묶여 작업자용 견적표·작업 진행에 쓰인다. 줄 이름만 고치면 묶인 번호는 그대로라,
 // 이름에 적힌 부위와 묶인 번호의 부위가 다르면 알려 주고 맞는 번호를 권한다.
-import { partsIn } from "./damage-text";
+import { partsIn, type TextRules } from "./damage-text";
 import { partName, type Issue } from "./rules";
 import { catRankOf } from "./estimate-basis";
 
@@ -15,8 +15,9 @@ export const needsDamage = (category: string | undefined) => category !== "etc";
 const EXTRA: [RegExp, string][] = [[/탑실링|샤크안테나|루프랙|선루프|썬루프/, "roof"]];
 
 /** 줄 이름에 적힌 부위들. 부위를 알 수 없으면 빈 배열(판단하지 않음) */
-export function partsInLine(name: string): string[] {
-  const parts = [...partsIn(name).parts];
+/** w: 부위 낱말표(설정 › 테크베이 › 부위 이름에서 고친 것). 없으면 기본표 */
+export function partsInLine(name: string, w?: TextRules): string[] {
+  const parts = [...partsIn(name, w).parts];
   const s = name.replace(/\s+/g, "");
   for (const [re, p] of EXTRA) if (re.test(s) && !parts.includes(p)) parts.push(p);
   return parts;
@@ -42,8 +43,8 @@ export type LineMismatch = {
 export const helpsOther = (category: string | undefined) => category === "detach" || category === "etc";
 
 /** 이름으로 찾은 진단 줄 하나(여럿이거나 없으면 null). 새 줄·AOS 줄에 번호를 저절로 붙일 때 */
-export function damageForName<T extends D>(name: string, damages: T[]): T | null {
-  const said = partsInLine(name);
+export function damageForName<T extends D>(name: string, damages: T[], w?: TextRules): T | null {
+  const said = partsInLine(name, w);
   const c = damages.filter((d) => said.includes(d.part)).sort((a, b) => a.seq - b.seq);
   return c[0] ?? null;
 }
@@ -52,10 +53,10 @@ export function damageForName<T extends D>(name: string, damages: T[]): T | null
  * 어긋난 줄: 이름에 부위가 적혀 있는데 묶인 번호의 부위가 그중에 없을 때.
  * 번호 없는 줄은 이름의 부위가 진단에 있을 때만(진단에 없는 부위의 기타 작업은 그대로 둔다).
  */
-export function lineMismatches<T extends D>(lines: L[], damages: T[]): (LineMismatch & { now: T | null; suggest: T | null })[] {
+export function lineMismatches<T extends D>(lines: L[], damages: T[], w?: TextRules): (LineMismatch & { now: T | null; suggest: T | null })[] {
   const out: (LineMismatch & { now: T | null; suggest: T | null })[] = [];
   for (const l of lines) {
-    const said = partsInLine(l.name);
+    const said = partsInLine(l.name, w);
     const now = (l.damageId && damages.find((d) => d.id === l.damageId)) || null;
     const cands = damages.filter((d) => said.includes(d.part)).sort((a, b) => a.seq - b.seq);
     if (!now && damages.length && needsDamage(l.category)) {
@@ -99,15 +100,15 @@ export function mismatchMsg(m: { name: string; missing?: boolean; absent?: strin
 }
 
 /** 검토 요청 전 검사(estimateIssues와 같은 모양): 기타가 아닌 줄에 번호가 없을 때만 막는다 */
-export function lineDamageIssues(lines: L[], damages: (D & { subPart?: string | null })[]): Issue[] {
-  return lineMismatches(lines, damages)
+export function lineDamageIssues(lines: L[], damages: (D & { subPart?: string | null })[], w?: TextRules): Issue[] {
+  return lineMismatches(lines, damages, w)
     .filter((m) => m.block)
     .map((m) => ({ field: "lines", msg: mismatchMsg(m) }));
 }
 
 /** 알림만: 이름의 부위와 번호가 다름·진단에 없는 부위(이름으로 추정한 것이라 틀릴 수 있어 진행은 막지 않음, 대표 2026-12-04) */
-export function lineDamageNotices(lines: L[], damages: (D & { subPart?: string | null })[]): string[] {
-  return lineMismatches(lines, damages)
+export function lineDamageNotices(lines: L[], damages: (D & { subPart?: string | null })[], w?: TextRules): string[] {
+  return lineMismatches(lines, damages, w)
     .filter((m) => !m.block)
     .map((m) => mismatchMsg(m));
 }

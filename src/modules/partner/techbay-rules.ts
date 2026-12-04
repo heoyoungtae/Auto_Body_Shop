@@ -38,6 +38,7 @@ const GROUP_LABEL: Record<string, string> = {
   fender: "펜더",
   door: "도어",
   bumper: "범퍼",
+  f_bumper: "앞범퍼(전면 하단 그릴은 앞범퍼의 일부)",
   hood: "후드",
   roof: "루프",
   grille: "그릴",

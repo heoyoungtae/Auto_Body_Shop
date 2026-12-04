@@ -42,6 +42,8 @@ import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import { AmountChecklist } from "../../../../_input";
 import { type ApprovalZone, ApprovalMap } from "../../../approval-map";
 import { approvalZones, damageFills } from "../../../damage-map";
+import { compileRules } from "@/modules/partner/techbay-rule-set";
+import { loadRules } from "@/modules/partner/techbay-check";
 import { damageLabel, lineDamageIssues, lineDamageNotices, lineMismatches, partsInLine, type LineMismatch } from "@/modules/repair/line-damage";
 import { partName } from "@/modules/repair/rules";
 import { partLikeLines, partLikeMsg } from "@/modules/repair/line-kind";
@@ -406,12 +408,14 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   // 작성 중 새 차수면 앞 차수와 비교(바꾼 것 없으면 '고치기 취소' 안내)
   const revState = draft ? await revisionState(db, eid) : null;
   const t = totals(e.lines);
+  // 줄 이름 → 부위는 설정 › 테크베이 › 부위 이름 낱말표로 읽는다(예: 전면 하단 그릴 = 앞범퍼, 대표 2026-12-04)
+  const tw = compileRules(await loadRules(db)).text;
   // 차 그림은 이 견적 줄에 붙은 번호만(인쇄와 같게, 대표 2026-12-04 "항목이 1번밖에 없는데 왜 그림에 2번이 나오나?")
   const usedIds = new Set(e.lines.map((l) => l.damageId).filter(Boolean));
   const mapDamages = damages.filter((d) => usedIds.has(d.id));
-  const mism = new Map(lineMismatches(e.lines, damages).map((m) => [m.lineId, m]));
+  const mism = new Map(lineMismatches(e.lines, damages, tw).map((m) => [m.lineId, m]));
   const mismBlock = [...mism.values()].filter((m) => m.block).length;
-  const issuesBase = [...estimateIssues(e.lines, { registeredOn: e.vehicle.registeredOn, mileage: e.ro.mileage }), ...lineDamageIssues(e.lines, damages)];
+  const issuesBase = [...estimateIssues(e.lines, { registeredOn: e.vehicle.registeredOn, mileage: e.ro.mileage }), ...lineDamageIssues(e.lines, damages, tw)];
   // 번호 옮기기: 금액과 상관없어 작성 중이 아니어도(보관된 견적 빼고) 된다
   const canMove = canWrite && e.status !== "void";
   // 항목 구분 바로 고치기(대표 2026-12-04 "항목 구분 고치는 것은 어디?"): 금액은 그대로, 작성 중·발급·승인 모두
@@ -436,7 +440,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const partLike = draft ? partLikeLines(e.lines, partCtx.items) : new Map<string, EstPartOpt>();
   const issues = issuesBase;
   // 알림만(검토 요청은 됨, 대표 2026-12-04 "입력 도움은 도움이지 작업진행을 막아서는 안된다")
-  const hints = [...lineDamageNotices(e.lines, damages), ...[...partLike].map(([lid, it]) => partLikeMsg(e.lines.find((x) => x.id === lid)!.name, it.name))];
+  const hints = [...lineDamageNotices(e.lines, damages, tw), ...[...partLike].map(([lid, it]) => partLikeMsg(e.lines.find((x) => x.id === lid)!.name, it.name))];
   const v = e.vehicle;
   const today = seoulDate();
   // 보관된 견적이면 지금 견적(가장 최근 차수)으로 안내

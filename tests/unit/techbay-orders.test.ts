@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { defaultDecision, itemLabel, parseLine, REQ_METHOD_LABEL, requestOf, resolveCheck } from "@/modules/partner/techbay-items";
 import { parseTechbayNeeds } from "@/modules/partner/techbay-needs";
+import { lineMismatches } from "@/modules/repair/line-damage";
+import { compileRules } from "@/modules/partner/techbay-rule-set";
 import { defaultLaborTable } from "@/modules/repair/labor";
 import { buildLines, smallPartOf } from "@/modules/repair/estimate-rules";
 import { techbaySeed } from "@/modules/repair/partner-rate-rules";
@@ -141,5 +143,24 @@ describe("메모의 누락N", () => {
   it("작업 항목 중 메모 '누락N'과 같은 줄에 표시한다", () => {
     const t = "테크베이 주문 (요청 2026-12-01)\n[판금/도색] 트렁크 리드 내부 , 외부 판금 도색 필요\n[판금/도색] 뒤범퍼 은색 트림 교체\n메모: 누락1 : 트렁크 리드 내부 , 외부 판금 도색 필요 사유1 : 고지없음 누락2 : 뒤범퍼 은색 트림 교체 12/02 (수) 까지 필히 반납 부탁드립니다.\n외장: 톰보이 카키(TKS)";
     expect(parseTechbayNeeds(t)!.items.map((i) => i.late)).toEqual(["누락1", "누락2"]);
+  });
+});
+
+describe("전면 하단 그릴 = 앞범퍼(대표 2026-12-04)", () => {
+  it("요청 줄은 앞범퍼(세부 부위 하단 그릴)로 읽는다", () => {
+    const p = parseLine(1, "판금/도색", "하단 라디에이터그릴 유격 - 재조립");
+    expect(p.items).toEqual([{ part: "f_bumper", kind: expect.any(String), sub: "하단 그릴" }]);
+    expect(p.method).toBe("detach");
+    expect(parseLine(1, "판금/도색", "라디에이터 그릴 파손 - 교환").items[0].part).toBe("grille");
+  });
+  it("견적 줄 이름 '전면 하단 라디에이터 그릴'이 1번 앞범퍼에 붙어도 어긋남이 아니다", () => {
+    const dmg = [{ id: "a", seq: 1, part: "f_bumper" }, { id: "b", seq: 2, part: "grille" }];
+    expect(lineMismatches([{ id: "x", damageId: "a", name: "전면 하단 라디에이터 그릴 유격 - 보수", category: "restore" }], dmg)).toEqual([]);
+    // 설정에서 그 낱말을 빼면 다시 그릴로 읽는다
+    const w = compileRules({ "part:f_bumper": { remove: ["하단라디에이터그릴"] } }).text;
+    expect(lineMismatches([{ id: "x", damageId: "a", name: "전면 하단 라디에이터 그릴 유격 - 보수", category: "restore" }], dmg, w)[0]?.suggest?.part).toBe("grille");
+  });
+  it("테크베이 처음 단가에 그릴 탈부착 3만", () => {
+    expect(techbaySeed()["RR-grille"]).toEqual({ dom: 30_000, imp: null });
   });
 });

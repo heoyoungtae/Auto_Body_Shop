@@ -1,4 +1,6 @@
 // 작업자용 견적표 인쇄(대표 2026-12-02): 차에 붙여 둘 한 장, 금액 없음. 승인된 최신 차수 기준(아니면 알림).
+import { compileRules } from "@/modules/partner/techbay-rule-set";
+import { loadRules } from "@/modules/partner/techbay-check";
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
@@ -55,7 +57,7 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
           )
         }
       >
-        <WorkerSheet e={e} damages={damages} car={carOf(e.vehicle)} dueDate={wo?.dueDate ?? e.dueDate} orderNote={wo?.note ?? null} printedAt={seoulDateTime(new Date())} />
+        <WorkerSheet e={e} damages={damages} words={compileRules(await loadRules(db)).text} car={carOf(e.vehicle)} dueDate={wo?.dueDate ?? e.dueDate} orderNote={wo?.note ?? null} printedAt={seoulDateTime(new Date())} />
       </PreviewZoom>
     </div>
   );
