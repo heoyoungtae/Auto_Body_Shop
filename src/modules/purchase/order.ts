@@ -7,7 +7,6 @@ import type { Db } from "@/db/client";
 import { isPayTerm } from "@/modules/money/rules";
 import { postMove } from "./cost";
 import { recordPrice } from "./price";
-import { PRICE_RISE_ALERT_PCT } from "./quote-rules";
 import { buyUnitOf, packOf } from "./rules";
 import { appUser, customer, estimate, estimateLine, purchaseLine, purchaseOrder, purchaseReceipt, repairOrder, stockItem, stockLot, supplier, supplierPrice, vehicle, workOrder } from "@/db/schema";
 import { carOfRo, linkOrderLines, positionsOf, quickPart, resolveItem } from "./car-part";
@@ -23,7 +22,8 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } fro
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { issueNc } from "@/modules/quality/nc";
 import { isPartCode, PART_CODES } from "@/modules/repair/estimate-rules";
-import { isSentVia, lateForRepair, poIssues, poTotals, RECEIPT_CHECKS, SENT_VIA, type ReceiptCheck } from "./rules";
+import { isSentVia, lateForRepair, poIssues, poTotals, receiptNeed, SENT_VIA } from "./rules";
+import { loadMoneyBasis } from "./money-basis-store";
 import { markEmergency, usableSupplier } from "./supplier";
 
 export class PurchaseError extends UserError {}
@@ -385,9 +385,10 @@ export async function receiveOrder(db: Db, actor: Actor, id: string, input: Rece
   const got = input.lines.filter((l) => l.ok > 0 || l.bad > 0);
   if (!got.length) throw new PurchaseError("들어온 수량을 적어 주세요");
   const hasPaint = got.some((g) => items.get(byId.get(g.lineId)?.stockItemId ?? "")?.expiryTracked);
-  const need = (Object.keys(RECEIPT_CHECKS) as ReceiptCheck[]).filter((k) => !("paint" in RECEIPT_CHECKS[k]) || hasPaint);
-  const missing = need.filter((k) => !input.checks.includes(k));
-  if (missing.length) throw new PurchaseError(`확인하지 않은 항목: ${missing.map((k) => RECEIPT_CHECKS[k].label).join(", ")}`);
+  // 검수 항목은 설정 › 돈·구매 기준(켜 둔 것만 묻는다)
+  const receiptList = (await loadMoneyBasis(db)).receipt;
+  const missing = receiptNeed(receiptList, hasPaint).filter((c) => !input.checks.includes(c.key));
+  if (missing.length) throw new PurchaseError(`확인하지 않은 항목: ${missing.map((c) => c.label).join(", ")}`);
   for (const g of got) {
     const l = byId.get(g.lineId);
     if (!l) throw new PurchaseError("발주서에 없는 줄입니다");
@@ -401,6 +402,7 @@ export async function receiveOrder(db: Db, actor: Actor, id: string, input: Rece
   const bad = got.filter((g) => g.bad > 0);
   if (bad.length && !input.badNote.trim()) throw new PurchaseError("불합격 이유(파손·변형·품번 다름 등)를 적어 주세요");
   const rises: string[] = [];
+  const risePct = (await loadPolicy(db, seoulDate(now)))["stock.price_rise_pct"];
   const [roRow] = o.repairOrderId ? await db.select({ docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.id, o.repairOrderId)) : [];
   const roDoc = roRow?.docNo ?? null;
   const done = await db.transaction(async (tx) => {
@@ -409,7 +411,7 @@ export async function receiveOrder(db: Db, actor: Actor, id: string, input: Rece
       .values({
         orderId: id,
         lines: got.map((g) => ({ lineId: g.lineId, ok: g.ok, bad: g.bad, lot: clean(g.lot), expiresOn: g.expiresOn || null, location: clean(g.location) })),
-        checks: input.checks.filter((c) => c in RECEIPT_CHECKS),
+        checks: input.checks.filter((c) => receiptList.some((r) => r.key === c)),
         badNote: clean(input.badNote),
         receivedBy: actor.id,
         receivedAt: now,
@@ -424,7 +426,7 @@ export async function receiveOrder(db: Db, actor: Actor, id: string, input: Rece
         // 업체 단가표·단가 이력: 발주 단가가 그 업체의 최근 단가가 된다(사는 단위 단가)
         if (l.unitWon > 0) {
           const r = await recordPrice(tx, { itemId: it.id, supplierId: o.supplierId, unitWon: l.unitWon, vatMode: "excluded", source: "receive", ref: o.docNo, before: it.unitWon, packQty: it.buyQty, by: actor.id, at: now });
-          if (r.pct != null && r.pct >= PRICE_RISE_ALERT_PCT) rises.push(`${it.name} ${r.before!.toLocaleString("ko-KR")}→${l.unitWon.toLocaleString("ko-KR")}원(+${r.pct}%)`);
+          if (r.pct != null && r.pct >= risePct) rises.push(`${it.name} ${r.before!.toLocaleString("ko-KR")}→${l.unitWon.toLocaleString("ko-KR")}원(+${r.pct}%)`);
         }
       }
       if (it && g.ok > 0 && it.trackMode === "none") {
@@ -453,7 +455,7 @@ export async function receiveOrder(db: Db, actor: Actor, id: string, input: Rece
     await tx.update(purchaseOrder).set({ status: all ? "received" : "partial", receivedAt: all ? now : null, updatedAt: now }).where(eq(purchaseOrder.id, id));
     return { receiptId: r.id, all };
   });
-  if (rises.length) await notifyRole(db, "owner", `매입 단가 ${PRICE_RISE_ALERT_PCT}% 넘게 오름(${o.docNo}): ${rises.join(", ")}`, `price-rise-${done.receiptId}`, `/purchases/${id}`);
+  if (rises.length) await notifyRole(db, "owner", `매입 단가 ${risePct}% 넘게 오름(${o.docNo}): ${rises.join(", ")}`, `price-rise-${done.receiptId}`, `/purchases/${id}`);
   await writeAudit(db, { actorId: actor.id, action: "purchase.receive", entityType: "purchase_order", entityId: o.docNo, after: { lines: got.length, bad: bad.length, all: done.all } });
   if (bad.length) {
     let nc: { id: string; docNo: string } | null = null;

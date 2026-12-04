@@ -30,7 +30,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { EXPENSE_FORM, listExpenses, payables } from "./expense";
 import { accruedIn, balancesAt } from "./payable";
 import { customerReceivables, insurerReceivables } from "./receipts";
-import { AR_DUN_DAYS, EXP_CATEGORIES, isYm, prevYm, ymRange } from "./rules";
+import { EXP_CATEGORIES, isYm, prevYm, ymRange } from "./rules";
 
 export class CloseError extends UserError {}
 type Actor = { id: string; roles: Role[]; branchId?: string };
@@ -307,6 +307,7 @@ export async function rangeSummary(
       ),
     );
   const car = await customerReceivables(db);
+  const dunDays = (await loadPolicy(db))["money.ar_dun_days"];
   const iar = await insurerReceivables(db);
   const pos = await db
     .select()
@@ -457,7 +458,7 @@ export async function rangeSummary(
     receivables: {
       customer: sum(car, (a) => a.remain),
       customerCount: car.length,
-      customerOld: car.filter((a) => (a.days ?? 0) >= AR_DUN_DAYS).length,
+      customerOld: car.filter((a) => (a.days ?? 0) >= dunDays).length,
       insurer: sum(iar, (a) => a.claimedWon),
       insurerCount: iar.length,
     },

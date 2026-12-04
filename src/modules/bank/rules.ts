@@ -101,7 +101,7 @@ export type TxClass = keyof typeof TX_CLASSES;
 export const isTxClass = (s: string): s is TxClass => s in TX_CLASSES;
 
 /** 상대방 이름으로 저절로 분류할 수 있는 출금·입금(틀리면 사람이 바꿈) */
-const AUTO_CLASS: { cls: TxClass; kinds: string[]; words: string[] }[] = [
+export const AUTO_CLASS: { cls: TxClass; kinds: string[]; words: string[] }[] = [
   { cls: "card_bill", kinds: ["out"], words: ["카드대금", "카드결제", "신한카드", "삼성카드", "현대카드", "국민카드", "롯데카드", "우리카드", "하나카드", "비씨카드", "BC카드", "농협카드"] },
   { cls: "social", kinds: ["out"], words: ["국민연금", "건강보험", "고용보험", "산재보험", "근로복지공단", "국민건강"] },
   { cls: "tax", kinds: ["out", "in"], words: ["국세", "세무서", "지방세", "부가세", "원천세", "종합소득", "법인세", "위택스", "국세환급"] },
@@ -109,10 +109,11 @@ const AUTO_CLASS: { cls: TxClass; kinds: string[]; words: string[] }[] = [
   { cls: "fee", kinds: ["out"], words: ["수수료", "이체수수료", "CMS수수료"] },
   { cls: "loan", kinds: ["out", "in"], words: ["대출원리금", "대출이자", "대출금", "원리금"] },
 ];
-export function autoClass(kind: string, party: string | null, memo: string | null): TxClass | null {
+/** words: 설정 › 돈·구매 기준에서 고친 분류별 낱말(없으면 처음 값). 입금·출금 쪽은 분류마다 정해져 있다 */
+export function autoClass(kind: string, party: string | null, memo: string | null, words?: Partial<Record<TxClass, string[]>>): TxClass | null {
   const t = `${party ?? ""} ${memo ?? ""}`.replace(/\s/g, "");
   if (!t) return null;
-  for (const r of AUTO_CLASS) if (r.kinds.includes(kind) && r.words.some((w) => t.includes(w))) return r.cls;
+  for (const r of AUTO_CLASS) if (r.kinds.includes(kind) && (words?.[r.cls] ?? r.words).some((w) => w && t.includes(w.replace(/\s/g, "")))) return r.cls;
   return null;
 }
 

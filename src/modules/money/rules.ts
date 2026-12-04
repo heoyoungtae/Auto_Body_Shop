@@ -217,8 +217,7 @@ export function evidenceWarning(
   return null;
 }
 
-/** 미수: 출고 뒤 이 날수가 지나면 독촉 */
-export const AR_DUN_DAYS = 30;
+// 미수 독촉 날수는 정책값 money.ar_dun_days(처음 30일)
 
 export const MONTH_CLOSE_STATUS = {
   submitted: "승인 대기",

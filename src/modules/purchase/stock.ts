@@ -19,7 +19,7 @@ import { branchStock } from "./transfer";
 import { actorBranch } from "@/modules/platform/docno";
 import { recordPrice, type PriceInput } from "./price";
 import { isFitScope, isPartSource } from "./car-part";
-import { belowSafety, COUNT_KINDS, countDiff, docExpiry, EXPIRY_ALERT_DAYS, fifoTake, isItemDocKind, isPackUnit, isStockKind, isStopReason, isVatMode, isTrackMode, recommendTrack, TRACK_MODES, type TrackMode, ITEM_DOC_KINDS, KIND_EXP_CATEGORY, splitVat, STOP_REASONS, suggestOrderQty, suggestBuyQty, type CountKind, type StockKind, type VatMode } from "./rules";
+import { belowSafety, COUNT_KINDS, countDiff, docExpiry, fifoTake, isItemDocKind, isPackUnit, isStockKind, isStopReason, isVatMode, isTrackMode, recommendTrack, TRACK_MODES, type TrackMode, ITEM_DOC_KINDS, KIND_EXP_CATEGORY, splitVat, STOP_REASONS, suggestOrderQty, suggestBuyQty, type CountKind, type StockKind, type VatMode } from "./rules";
 
 export class StockError extends UserError {}
 type Actor = { id: string; roles: Role[]; branchId?: string };
@@ -360,7 +360,7 @@ export type StockFilter = "all" | "low" | "expiry" | "paint" | "consumable" | "p
 
 export async function listStock(db: Db, filter: StockFilter = "all", now = new Date()) {
   const today = seoulDate(now);
-  const soon = addDays(today, EXPIRY_ALERT_DAYS);
+  const soon = addDays(today, (await loadPolicy(db, today))["stock.expiry_alert_days"]);
   const rep = alias(stockItem, "rep");
   const items = await db
     .select({ i: stockItem, supplierName: supplier.name, replacedByName: rep.name })
@@ -505,7 +505,7 @@ export async function usedOnRo(db: Db, roId: string) {
   return db.select({ m: stockMove, name: stockItem.name, unit: stockItem.unit }).from(stockMove).innerJoin(stockItem, eq(stockItem.id, stockMove.itemId)).where(and(eq(stockMove.repairOrderId, roId), eq(stockMove.reason, "use"))).orderBy(stockMove.at);
 }
 
-/** 매일: 안전 재고 미달·유효기간 30일 전·지남 알림 */
+/** 매일: 안전 재고 미달·유효기간 임박(정책값)·지남 알림 */
 export async function stockDailyAlerts(db: Db, now = new Date()) {
   const today = seoulDate(now);
   const rows = await listStock(db, "all", now);
@@ -522,8 +522,8 @@ export async function stockDailyAlerts(db: Db, now = new Date()) {
       await notifyRole(db, "plant_manager", `유효기간 지남(사용 금지): ${r.name}${l.lot ? `(로트 ${l.lot})` : ""} ${l.qty}${r.unit} — 폐기 처리하세요`, `stock-expd-${l.id}`, `/stock/${r.id}`);
     }
   }
-  // 품목 문서(성적서·인증서) 유효기간 30일 전·지남
-  const soon = addDays(today, EXPIRY_ALERT_DAYS);
+  // 품목 문서(성적서·인증서) 유효기간 임박(정책값, 처음 30일 전)·지남
+  const soon = addDays(today, (await loadPolicy(db, today))["stock.expiry_alert_days"]);
   const docs = await db.select({ d: stockItemDoc, name: stockItem.name }).from(stockItemDoc).innerJoin(stockItem, eq(stockItem.id, stockItemDoc.itemId)).where(and(eq(stockItemDoc.active, true), eq(stockItem.active, true)));
   let doc = 0;
   for (const { d, name } of docs) {

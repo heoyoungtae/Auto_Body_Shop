@@ -4,11 +4,9 @@ import { getDb } from "@/db/runtime";
 import { freshFor } from "@/modules/platform/fresh";
 import { can } from "@/modules/auth/permissions";
 import {
-  EVAL_ITEMS,
   OUTCOME_LABEL,
   PO_STATUS,
   PO_TONE,
-  REGISTER_MIN,
   SUPPLIER_DOCS,
   SUPPLIER_KINDS,
   SUPPLIER_STATUS,
@@ -43,7 +41,7 @@ export default async function SupplierPage({
   const db = await getDb();
   const r = await getSupplier(db, id).catch(() => null);
   if (!r) notFound();
-  const { s, evals, names, stats, suggested, orders, year, missing } = r;
+  const { s, evals, names, stats, suggested, orders, year, missing, evalItems, registerMin } = r;
   const manage = can(user, "supplier.manage");
   const approve = can(user, "supplier.approve");
   const bankPerm = can(user, "supplier.bank");
@@ -59,7 +57,7 @@ export default async function SupplierPage({
     </div>
   );
   const scoreFields = (defaults: Partial<Record<string, number>>) =>
-    EVAL_ITEMS.map((i) => (
+    evalItems.map((i) => (
       <NumberField
         key={i.key}
         help="sup.score"
@@ -293,7 +291,7 @@ export default async function SupplierPage({
                   <input type="hidden" name="id" value={id} />
                   <input type="hidden" name="intent" value="decide" />
                   <p className="text-sm">
-                    공장장 평가 <b>{s.score}점</b>(기준 {REGISTER_MIN}점). 아래
+                    공장장 평가 <b>{s.score}점</b>(기준 {registerMin}점). 아래
                     평가 이력을 보고 정하세요.
                   </p>
                   <RadioRow
@@ -338,7 +336,7 @@ export default async function SupplierPage({
                   </div>
                   <div className="md:col-span-2">
                     <SubmitButton>
-                      평가 저장({REGISTER_MIN}점 이상이면 대표에게 등록 요청)
+                      평가 저장({registerMin}점 이상이면 대표에게 등록 요청)
                     </SubmitButton>
                   </div>
                 </AssistForm>
@@ -446,8 +444,9 @@ export default async function SupplierPage({
                     )}
                   </p>
                   <p className="text-xs text-[var(--muted)]">
-                    {EVAL_ITEMS.map(
-                      (i) => `${i.label} ${e.scores[i.key] ?? "-"}/${i.max}`,
+                    {/* 배점은 설정에서 바뀔 수 있어 지난 평가는 점수만 보인다 */}
+                    {evalItems.map(
+                      (i) => `${i.label} ${e.scores[i.key] ?? "-"}점`,
                     ).join(" · ")}
                     {e.note ? ` — ${e.note}` : ""}
                   </p>

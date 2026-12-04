@@ -266,6 +266,23 @@ export const DEFAULT_POLICY = {
     clause: "7.1",
     max: 100,
   },
+  // 앱 안에 박혀 있던 숫자를 정책값으로 옮김(대표 2026-12-04 모든 규칙은 설정에서)
+  "supplier.register_min": {
+    value: 70,
+    unit: "점 이상",
+    label: "협력업체 등록 기준(평가 합계)",
+    clause: "4.2",
+    min: 1,
+    max: 100,
+  },
+  "supplier.emergency_days": {
+    value: 7,
+    unit: "일 안",
+    label: "긴급 사용한 업체 등록 평가 기한",
+    clause: "4.2",
+    min: 1,
+    max: 60,
+  },
   "insurance.dunning_days": {
     value: 30,
     unit: "일 뒤",
@@ -321,6 +338,14 @@ export const DEFAULT_POLICY = {
     label: "재고 실사 차이(부적합 등록)",
     clause: "7.3",
     max: 100,
+  },
+  "stock.expiry_alert_days": {
+    value: 30,
+    unit: "일 전",
+    label: "도료 유효기간 임박 알림",
+    clause: "6.2",
+    min: 1,
+    max: 180,
   },
   "stock.track_low": {
     value: 10_000,
@@ -387,6 +412,31 @@ export const DEFAULT_POLICY = {
     clause: "11.4",
     min: 1,
     max: 28,
+  },
+  // 앱 안에 박혀 있던 돈·구매 숫자(대표 2026-12-04 모든 규칙은 설정에서)
+  "money.ar_dun_days": {
+    value: 30,
+    unit: "일 뒤",
+    label: "고객 미수 독촉(출고 뒤)",
+    clause: "12.3",
+    min: 1,
+    max: 365,
+  },
+  "money.recur_diff_pct": {
+    value: 20,
+    unit: "% 넘게",
+    label: "정기 결의: 지난번과 금액이 다르면 다시 결재",
+    clause: "12.1",
+    min: 1,
+    max: 100,
+  },
+  "stock.price_rise_pct": {
+    value: 10,
+    unit: "% 이상",
+    label: "매입·견적 단가 오름 대표 알림",
+    clause: "7.1",
+    min: 1,
+    max: 100,
   },
   "money.outsource_trade": {
     value: 1,

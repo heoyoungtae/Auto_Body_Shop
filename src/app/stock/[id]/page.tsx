@@ -5,12 +5,13 @@ import { freshFor } from "@/modules/platform/fresh";
 import { can } from "@/modules/auth/permissions";
 import { EXP_CATEGORIES } from "@/modules/money/rules";
 import { addDays } from "@/modules/platform/time";
-import { DOC_RESULTS, docExpiry, EXPIRY_ALERT_DAYS, ITEM_DOC_KINDS, itemExpCategory, MOVE_REASON, STOCK_KINDS, STOP_REASONS, VAT_MODES, type ItemDocKind, type StockKind, type StopReason, type VatMode } from "@/modules/purchase/rules";
+import { loadPolicy } from "@/modules/platform/policy";
+import { DOC_RESULTS, docExpiry, ITEM_DOC_KINDS, itemExpCategory, MOVE_REASON, STOCK_KINDS, STOP_REASONS, VAT_MODES, type ItemDocKind, type StockKind, type StopReason, type VatMode } from "@/modules/purchase/rules";
 import { chemicalOptions, getItem, replacementOptions, trackPolicy } from "@/modules/purchase/stock";
 import { FIT_SCOPES, fitsOf, type FitScope } from "@/modules/purchase/car-part";
 import { supplierOptions } from "@/modules/purchase/supplier";
 import { itemPriceHistory, itemPrices, PRICE_SOURCES, type PriceSource } from "@/modules/purchase/price";
-import { changePct, PRICE_RISE_ALERT_PCT } from "@/modules/purchase/quote-rules";
+import { changePct } from "@/modules/purchase/quote-rules";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import { DateField, NumberField, RadioRow, SelectField, TextField } from "../../_input";
@@ -32,7 +33,9 @@ export default async function StockItemPage({ params, searchParams }: { params: 
   const { i, lots, moves, docs, chem, replacedBy, stoppedByName, replaces } = r;
   const manage = can(user, "stock.manage");
   const today = seoulDate();
-  const soon = addDays(today, EXPIRY_ALERT_DAYS);
+  const pol = await loadPolicy(db, today);
+  const soon = addDays(today, pol["stock.expiry_alert_days"]);
+  const risePct = pol["stock.price_rise_pct"];
   const [sups, chems, reps] = manage ? await Promise.all([supplierOptions(db), chemicalOptions(db), replacementOptions(db, id)]) : [[], [], []];
   const [prices, history, tp, fits] = await Promise.all([itemPrices(db, id, today), itemPriceHistory(db, id), trackPolicy(db), fitsOf(db, id)]);
   const liveDocs = docs.filter((x) => x.d.active);
@@ -166,7 +169,7 @@ export default async function StockItemPage({ params, searchParams }: { params: 
                       {h.beforeWon != null ? `${won(h.beforeWon)} → ` : "처음 "}
                       <b>{won(h.afterWon)}</b>
                     </span>
-                    {pct != null && <b className={`text-xs ${pct >= PRICE_RISE_ALERT_PCT ? "text-[var(--danger)]" : pct > 0 ? "text-[var(--warn)]" : "text-[var(--ok)]"}`}>{pct > 0 ? `+${pct}` : pct}%</b>}
+                    {pct != null && <b className={`text-xs ${pct >= risePct ? "text-[var(--danger)]" : pct > 0 ? "text-[var(--warn)]" : "text-[var(--ok)]"}`}>{pct > 0 ? `+${pct}` : pct}%</b>}
                     <Badge>{PRICE_SOURCES[h.source as PriceSource] ?? h.source}</Badge>
                     {h.ref && (h.quoteId ? <Link href={`/stock/import/${h.quoteId}`} className="text-xs text-[var(--accent)]">{h.ref}</Link> : <span className="text-xs">{h.ref}</span>)}
                     <span className="text-xs text-[var(--muted)]">{byName ?? ""}</span>

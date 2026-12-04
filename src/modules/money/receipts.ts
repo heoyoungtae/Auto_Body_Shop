@@ -26,7 +26,6 @@ import { claimView } from "@/modules/repair/claims";
 import { totals } from "@/modules/repair/estimate-rules";
 import { assertOpenDay } from "./lock";
 import {
-  AR_DUN_DAYS,
   daysBetween,
   isPayInMethod,
   isReceiptKind,
@@ -548,8 +547,9 @@ export async function receiptTodos(db: Db, actor: Actor, today: string) {
     }
   }
   if (can(actor, "money.close_month")) {
+    const dunDays = (await loadPolicy(db, today))["money.ar_dun_days"];
     for (const a of await customerReceivables(db)) {
-      if (a.days == null || a.days < AR_DUN_DAYS || a.credit) continue;
+      if (a.days == null || a.days < dunDays || a.credit) continue;
       if (a.lastFollow && daysBetween(a.lastFollow, today) < 7) continue;
       if (a.promisedOn && a.promisedOn >= today) continue;
       out.push({

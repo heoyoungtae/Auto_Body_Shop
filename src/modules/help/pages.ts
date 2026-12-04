@@ -406,6 +406,20 @@ export const PAGE_HELP = {
     tips: ["바꾼 기준은 다음에 끝내는 공정·다음 검사·다음 입고 점검부터 씁니다. 이미 남긴 기록은 그대로입니다.", "간극·도막 허용값과 사진 장수는 설정 › 정책값에서 고칩니다.", "공정 이름·차례·세 묶음은 작업 지시서를 만드는 방식과 묶여 있어 보기만 합니다."],
     refs: ["STD-04 작업", "STD-05 검사·출고", "모든 규칙 설정에서 관리 검토(2026-12-04)"],
   },
+  "settings.moneyBasis": {
+    title: "돈·구매 기준",
+    purpose: "돈과 구매에 쓰는 기준을 보고 고칩니다(대표 원칙 2026-12-04: 모든 규칙은 설정에서). 통장 자동 분류 낱말, 입고 검수 항목, 협력업체 평가 항목 이름·배점, 돈·구매 숫자 기준입니다.",
+    who: "모든 직원이 보고, 대표가 바꿉니다(권한표 '설정 바꾸기').",
+    steps: [
+      "'통장 자동 분류' 탭에서 분류 카드의 낱말(쉼표로 나눔)을 고치고 저장합니다.",
+      "'입고 검수' 탭에서 항목을 켜고 끄거나 ✎로 고치고, 오른쪽에서 새 항목을 더합니다.",
+      "'업체 평가' 탭에서 평가 항목 이름과 배점(합 100점)을 고칩니다.",
+      "'숫자 기준' 탭에서 등록 기준 점수·유효기간 알림·단가 오름 알림·미수 독촉 날수 같은 숫자를 보고 ✎로 정책값에서 고칩니다.",
+      "잘못 바꿨으면 '바꾼 이력' 탭에서 '이 바꿈 되돌리기'를 누릅니다.",
+    ],
+    tips: ["바꾼 기준은 다음 자동 분류·다음 입고 검수·다음 평가부터 씁니다. 이미 남긴 기록은 그대로입니다.", "지출 계정과 재고 단위는 장부·품목 기록과 묶여 있어 '보기만' 탭에서 봅니다."],
+    refs: ["STD-07 구매·재고", "STD-12 돈·회계", "모든 규칙 설정에서 관리 검토(2026-12-04)"],
+  },
   "settings.rules": {
     title: "규칙 한눈에",
     purpose: "앱이 따르는 규칙(기준)이 어디서 정해지는지 한 목록으로 봅니다. 대표 원칙(2026-12-04): 앱 안에 박힌 기준은 알 수 없으므로 모든 규칙은 설정에서 관리합니다. 아직 앱 안에 박힌 규칙은 회색으로 보이고, 묶음 차례(1 견적 → 2 작업·검사 → 3 돈·구매 → 4 인사·품질)로 설정에 옮깁니다.",
@@ -3770,6 +3784,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/settings/body-parts": "settings.bodyParts",
   "/settings/rules": "settings.rules",
   "/settings/work-basis": "settings.workBasis",
+  "/settings/money-basis": "settings.moneyBasis",
   "/settings/estimate-basis": "settings.estimateBasis",
   "/settings/estimate-rules": "settings.estimateRules",
   "/settings/branches": "settings.branches",

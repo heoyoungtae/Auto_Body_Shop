@@ -373,5 +373,5 @@ export function suggestUnit(sup: string | null): { unit: string; packAmount: num
 /** 단가 변동률(%). 전 값이 없거나 0이면 null */
 export const changePct = (before: number | null, after: number) => (before ? Math.round(((after - before) / before) * 1000) / 10 : null);
 
-/** 이만큼(%) 넘게 오르면 대표에게 알린다 */
+/** 이만큼(%) 이상 오르면 대표에게 알린다: 정책값 stock.price_rise_pct 의 처음 값(화면 기본값) */
 export const PRICE_RISE_ALERT_PCT = 10;

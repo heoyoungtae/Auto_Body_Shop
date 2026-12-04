@@ -45,8 +45,11 @@ export const RULES: RuleEntry[] = [
   { k: "intake", g: "work", name: "입고 점검 목록(차체 특이 사항·장착 단말기)", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis?tab=intake" },
   { k: "process", g: "work", name: "공정 이름·차례·세 묶음", state: "view", where: "설정 › 작업·검사 기준(보기만)", href: "/settings/work-basis", note: "견적 줄에서 작업 지시서 공정을 만드는 방식과 묶여 있어 보기만 합니다." },
   // 구매·돈(3묶음)
-  { k: "expense", g: "money", name: "지출 계정 20개·통장 자동 분류 낱말", state: "builtin", where: "설정 › 돈·구매 기준(만들 곳)", bundle: 3 },
-  { k: "receiving", g: "money", name: "입고 검수 항목·업체 평가 항목·재고 단위", state: "builtin", where: "설정 › 돈·구매 기준(만들 곳)", bundle: 3 },
+  { k: "bankWords", g: "money", name: "통장 거래 자동 분류 낱말(카드 대금·4대보험·세금·이자·수수료·대출)", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis" },
+  { k: "receipt", g: "money", name: "입고 검수 항목·묻는 때", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis?tab=receipt" },
+  { k: "evalItems", g: "money", name: "협력업체 평가 항목 이름·배점(100점)", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis?tab=eval" },
+  { k: "moneyNumbers", g: "money", name: "업체 등록 기준 점수·긴급 평가 기한·유효기간 알림·단가 오름 알림·미수 독촉·정기 결의 차이", state: "settings", where: "설정 › 돈·구매 기준 › 숫자 기준(정책값)", href: "/settings/money-basis?tab=numbers" },
+  { k: "expense", g: "money", name: "지출 계정 20개·재고 단위", state: "view", where: "설정 › 돈·구매 기준(보기만)", href: "/settings/money-basis?tab=view", note: "회계 장부·세무 신고, 품목 기록·견적서 엑셀 양식과 묶여 있어 보기만 합니다." },
   // 인사·품질(4묶음)
   { k: "people", g: "people", name: "휴가 종류·평가 항목·5S 점검 항목·설문 문항", state: "builtin", where: "설정 › 인사·품질 기준(만들 곳)", bundle: 4 },
   // 공통
