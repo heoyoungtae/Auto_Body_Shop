@@ -1,6 +1,6 @@
 // 매출처 원장(대표 2026-12-04 "거래처 원장은 검색조건 조회를 통해 목록을 형성하고 출력할 수 있다").
 // 제목 오른쪽 거래처 고르기(대표 2026-12-04), 그 아래 한 줄 조건(기간·보기·상태·찾기) → 조회. 인쇄하면 조건과 표만 나온다(A4 세로). 엑셀도 같은 칸.
-// 한 업체를 고르면 이 화면이 그 업체 화면이다(대표 2026-12-04 "두 화면을 하나로"): 머리에 결제 조건·잔액·한도, 조회 줄 아래 '청구할 것'(발행·빼기).
+// 한 업체를 고르면 이 화면이 그 업체 화면이다(대표 2026-12-04 "두 화면을 하나로"): 머리에 결제 조건·잔액·한도, 원장 아래 '청구할 것'(대표 2026-12-05 원장을 맨 위로, 둘 다 최신순·머리 눌러 뒤집기).
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -47,6 +47,10 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
   if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">매출처 원장은 상담원·공장장·회계 담당·대표가 봅니다.</p>;
   const today = seoulDate();
   const q = normLedgerQuery(p, today);
+  // 원장·청구할 것 차례: 처음은 최신순, '날짜'·'출고일자' 머리를 누르면 뒤집기(대표 2026-12-05)
+  const asc = p.sort === "asc";
+  const dasc = p.dsort === "asc";
+  const sortQs = (a: boolean, d: boolean) => `${a ? "&sort=asc" : ""}${d ? "&dsort=asc" : ""}`;
   const db = await getDb();
   const r = await arLedger(db, q);
   const ym = today.slice(0, 7);
@@ -62,7 +66,8 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
   const keep = (skip: keyof LedgerQuery) =>
     Object.entries({ from: q.from, to: q.to, view: q.view, state: q.state, q: q.q, c: q.customerId ?? "" })
       .filter(([k, v]) => v && k !== (skip === "customerId" ? "c" : skip))
-      .map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
+      .map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)
+      .concat(asc ? [<input key="sort" type="hidden" name="sort" value="asc" />] : [], dasc ? [<input key="dsort" type="hidden" name="dsort" value="asc" />] : []);
   return (
     <>
       <div className="no-print print:hidden">
@@ -127,11 +132,6 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
           </p>
         )}
         {one && one.c.kind !== "business" && <p className="mb-3 text-sm text-[var(--warn)]">지금은 개인 고객입니다. 외상 출고는 업체 고객만 할 수 있습니다.</p>}
-        {one && (
-          <div className="mb-4">
-            <BillDraftsCard db={db} id={one.c.id} canBill={can(user, "money.close_month")} today={today} q={q.q} />
-          </div>
-        )}
       </div>
       {/* 인쇄 머리 */}
       <div className="mb-2 hidden print:block">
@@ -143,10 +143,16 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
         </p>
       </div>
       <style>{"@media print { @page { size: A4 portrait; margin: 12mm; } }"}</style>
-      {q.view === "ledger" && <LedgerTables r={r} all={!q.customerId} />}
+      {q.view === "ledger" && <LedgerTables r={r} all={!q.customerId} asc={asc} sortHref={`?${qs(q)}${sortQs(!asc, dasc)}`} />}
       {q.view === "cars" && <CarsTable r={r} all={!q.customerId} />}
       {q.view === "docs" && <DocsTable r={r} all={!q.customerId} />}
       {q.view === "bills" && <BillsTable r={r} all={!q.customerId} />}
+      {/* 청구할 것은 원장 아래(대표 2026-12-05 "원장을 맨 위로"). 인쇄에는 나오지 않음 */}
+      {one && (
+        <div className="mt-4 print:hidden">
+          <BillDraftsCard db={db} id={one.c.id} canBill={can(user, "money.close_month")} today={today} q={q.q} asc={dasc} sortHref={`?${qs(q)}${sortQs(asc, !dasc)}`} />
+        </div>
+      )}
     </>
   );
 
@@ -154,7 +160,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
 
 type R = Awaited<ReturnType<typeof arLedger>>;
 
-function LedgerTables({ r, all }: { r: R; all: boolean }) {
+function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: boolean; sortHref: string }) {
   if (!r.blocks.length) return <Empty>이 기간에 거래가 없습니다.</Empty>;
   return (
     <div className="space-y-4">
@@ -164,7 +170,11 @@ function LedgerTables({ r, all }: { r: R; all: boolean }) {
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-[var(--muted)]">
                 <tr>
-                  <th className={th}>날짜</th>
+                  <th className={th}>
+                    <Link href={sortHref} scroll={false} className="hover:text-[var(--accent)]" title="누르면 차례를 뒤집습니다">
+                      날짜 {asc ? "▲" : "▼"}
+                    </Link>
+                  </th>
                   <th className={th}>구분</th>
                   <th className={th}>번호</th>
                   <th className={th}>적요</th>
@@ -174,7 +184,7 @@ function LedgerTables({ r, all }: { r: R; all: boolean }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
-                {b.entries.map((e, i) => (
+                {(asc ? b.entries : [...b.entries].reverse()).map((e, i) => (
                   <tr key={i} className={e.kind === "bill" ? "text-[var(--muted)]" : ""}>
                     <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{e.on}</td>
                     <td className="whitespace-nowrap pr-2">{KIND_LABEL[e.kind]}</td>
