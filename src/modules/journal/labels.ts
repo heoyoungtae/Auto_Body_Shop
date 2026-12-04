@@ -154,6 +154,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "repair.damage_photo_add": "손상 부위 사진 올림",
   "repair.damage_photo_remove": "손상 부위 사진 지움",
   "repair.sub_parts": "차 세부 부위 목록 바꿈",
+  "estimate.detach_rules": "견적 자동 규칙(함께 떼는 부품) 바꿈",
   "repair.new_part_merge": "새로 적은 부위를 있는 이름으로 합침",
   "repair.new_part_request": "새로 적은 부위를 정식 부위로 요청",
   "repair.new_part_keep": "새로 적은 부위를 그대로 둠",

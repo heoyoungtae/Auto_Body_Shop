@@ -91,7 +91,7 @@ const half = (won: number) => Math.round(won / 2 / 10) * 10;
  * 판금은 '부위 × 손상 종류' 단가를 쓴다. 단가표에 없는 항목은 0원으로 넣고 메모로 알린다(견적에서 적음).
  * 부분도색은 판 단가의 절반(업체 단가표는 SPOT-부위), 안쪽(내판)은 판 도장의 50%, 작은 부품은 그 부품 공임(대표 2026-12-01).
  */
-export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null): LineDraft[] {
+export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES): LineDraft[] {
   const out: LineDraft[] = [];
   const base = { payer: kind, partCode: null, qty: 1, unitWon: 0, laborMinutes: 0, laborWon: 0 };
   const fixed = (code: string) => {
@@ -187,6 +187,58 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
     } else if (d.method === "detach") push(detach(d));
     else if (d.method === "outsource") out.push(priced(d, "etc", "OUT-DIAG", `${name} 외주 진단(프레임 계측)`));
     if (d.calibrate) out.push(priced(d, "etc", "CAL", `${name} 센서·카메라 보정`));
+  }
+  // 도장하려고 함께 떼는 부품(대표 2026-12-04, 규칙은 설정 › 견적 자동 규칙에서 관리). 기본: 앞펜더 → 같은 쪽 헤드램프·앞범퍼,
+  // 뒤펜더(쿼터) → 같은 쪽 리어램프·뒷범퍼, 뒷범퍼 → 양쪽 리어램프·뒷범퍼. 이미 그 부품을 떼는 줄(탈부착·교환)이 있으면 더하지 않는다(앞펜더 양쪽이어도 앞범퍼는 한 줄).
+  // 그 부품이 진단에 번호로 있으면 그 번호에, 없으면 도장하는 번호에 '돕는 작업'으로 붙인다(번호 어긋남 알림 안 남). 필요 없으면 견적에서 지우면 된다
+  const byId = new Map(damages.map((d) => [d.id, d]));
+  const detached = new Set<string>();
+  for (const l of out) {
+    const d = l.damageId ? byId.get(l.damageId) : undefined;
+    if (d && !smallPartOf(d.subPart) && l.laborCode && /^(RI|RR)-/.test(l.laborCode) && !SMALL_DETACH.test(l.laborCode)) detached.add(d.part);
+  }
+  for (const d of damages) {
+    for (const target of alsoDetach(d, rules)) {
+      if (detached.has(target)) continue;
+      const host = damages.find((x) => x.part === target && !smallPartOf(x.subPart)) ?? d;
+      const g = partGroup(target);
+      const code = g === "lamp" ? (target.endsWith("headlamp") ? "RI-headlamp" : "RI-taillamp") : t[`RI-${g}`] != null ? `RI-${g}` : `RR-${g}`;
+      const ovh = g === "bumper" && host.part === target && host.method === "partial" && host.paintScope !== "part";
+      const line = labor(host, ovh ? "bumper" : "detach", code, `${partName(target, null)} 탈부착·재조립`);
+      if (!line) continue;
+      out.push(line);
+      detached.add(target);
+    }
+  }
+  return out;
+}
+
+/** 작은 부품 떼기 공임(이것만으로는 그 부위를 뗀 것이 아님) */
+const SMALL_DETACH = /^RI-(molding|handle|emblem|trim)$/;
+
+/**
+ * 도장할 때 함께 떼는 부품 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"). 설정 › 견적 자동 규칙에서 더하기·고치기·끄기·지우기.
+ * paint: 도장하는 부위, detach: 함께 떼었다 붙일 부위들, spot: 부분 도장일 때도 넣는가, on: 켜짐
+ */
+export type DetachRule = { id: string; paint: string; detach: string[]; spot: boolean; on: boolean };
+/** 처음 규칙(대표 2026-12-04). 뒷범퍼는 양쪽 리어램프 아래까지 이어져 있어 두 쪽 모두 뗀다(Claude 판단, 설정에서 고칠 수 있음) */
+export const DEFAULT_DETACH_RULES: DetachRule[] = [
+  { id: "d1", paint: "l_f_fender", detach: ["l_headlamp", "f_bumper"], spot: true, on: true },
+  { id: "d2", paint: "r_f_fender", detach: ["r_headlamp", "f_bumper"], spot: true, on: true },
+  { id: "d3", paint: "l_quarter", detach: ["l_taillamp", "r_bumper"], spot: true, on: true },
+  { id: "d4", paint: "r_quarter", detach: ["r_taillamp", "r_bumper"], spot: true, on: true },
+  { id: "d5", paint: "r_bumper", detach: ["l_taillamp", "r_taillamp", "r_bumper"], spot: true, on: true },
+];
+/** 도장할 수 있는 부위(규칙의 '도장하는 부위'로 고를 수 있는 것) */
+export const paintable = (part: string) => !NO_PAINT.has(partGroup(part));
+
+/** 이 진단 줄을 도장할 때 함께 떼었다 붙일 부위. 작은 부품(몰딩 등)만 칠하거나 도장이 없으면 없음 */
+export function alsoDetach(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES): string[] {
+  if (!(d.method === "partial" || d.method === "paint" || d.method === "replace") || smallPartOf(d.subPart)) return [];
+  const out: string[] = [];
+  for (const r of rules) {
+    if (!r.on || r.paint !== d.part || (d.paintScope === "part" && !r.spot)) continue;
+    for (const x of r.detach) if (!out.includes(x)) out.push(x);
   }
   return out;
 }

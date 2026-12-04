@@ -24,6 +24,7 @@ import { isOrigin, partnerWon } from "./partner-rate-rules";
 import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
 import { isVatMode, splitVat } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
+import { loadDetachRules } from "./detach-rules";
 import { damageForName, lineDamageIssues, methodForLine, needsDamage, neighborInGroup, orderedLines } from "./line-damage";
 import { BODY_PARTS, cleanCells, isView, partName, viewsOf } from "./body-map";
 import { cleanNewName, isFirstUse, newPartProblem } from "./new-parts";
@@ -111,7 +112,7 @@ export async function createEstimate(db: Db, actor: Actor, roId: string, now = n
   const grade: PaintGrade = v.options.includes("paint3") ? "tricoat" : "metallic";
   // 단가는 저절로 고른다(대표 결정 2026-12-01): 보험 건은 보험사 계약 단가, 업체 단가표가 있는 업체는 입고일의 업체 단가, 그 밖은 기본 공임 기준표
   const rc = await rateContext(db, roId, now);
-  const lines = buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner);
+  const lines = buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner, (await loadDetachRules(db)).rules);
   const rate = rateFields(rc);
   return db.transaction(async (tx) => {
     const docNo = await branchDocNo(tx, "ES", now, r.branchId);
@@ -653,7 +654,7 @@ export async function syncEstimateWithDiagnosis(db: Db, actorId: string, roId: s
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
   const rc = await ratesForEstimate(db, latest, now);
-  const want = buildLines(damages, rc.t, latest.paintGrade as PaintGrade, latest.kind as EstimateKind, c?.partsPref, rc.partner);
+  const want = buildLines(damages, rc.t, latest.paintGrade as PaintGrade, latest.kind as EstimateKind, c?.partsPref, rc.partner, (await loadDetachRules(db)).rules);
   const ids = new Set(damages.map((d) => d.id));
   const before = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, latest.id));
   if (!Object.values(diagnosisDiff(before, want, ids)).some((x) => x.length)) {
@@ -691,7 +692,7 @@ export async function rerateEstimate(db: Db, actor: Actor, id: string, now = new
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, r.id)).orderBy(asc(roDamage.seq));
   const rc = await rateContext(db, r.id, now, origin ?? e.origin);
-  const want = buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner).filter((l) => l.category !== "part");
+  const want = buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, (await loadDetachRules(db)).rules).filter((l) => l.category !== "part");
   const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, id)).orderBy(asc(estimateLine.seq));
   const auto = lines.filter((l) => l.damageId && l.category !== "part" && l.laborCode);
   if (auto.length) await db.delete(estimateLine).where(inArray(estimateLine.id, auto.map((l) => l.id)));

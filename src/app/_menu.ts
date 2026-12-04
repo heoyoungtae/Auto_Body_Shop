@@ -420,6 +420,7 @@ export const MENU: MenuGroup[] = [
       { label: "전결 규정", perm: ["settings.edit"], href: "/settings/delegation", std: "부록 B" },
       { label: "권한표", perm: ["settings.edit"], href: "/settings/permissions" },
       { label: "로그인 계정", perm: ["account.manage"], href: "/settings/users" },
+      { label: "견적 자동 규칙", href: "/settings/estimate-rules", std: "STD-03" },
       { label: "차 부위·세부 부위", perm: ["diag.confirm"], href: "/settings/body-parts" },
       { label: "보험사·AOS", perm: ["claim.desk", "settings.edit"], href: "/settings/insurers" },
       { section: "바깥 연결", label: "문자 발송 서비스", perm: ["settings.edit"], href: "/settings/messaging" },
