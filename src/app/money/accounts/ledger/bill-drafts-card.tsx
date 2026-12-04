@@ -1,4 +1,5 @@
-// 매출처 원장(한 업체)의 '청구할 것': 청구 기간별로 저절로 모인 외상 출고 — 발행·조율(대표 2026-12-04 한 업체 화면을 원장 조회 하나로)
+// 매출처 원장(한 업체)의 '청구할 것': 청구 기간별로 저절로 모인 외상 출고 — 발행·제외(대표 2026-12-04 한 업체 화면을 원장 조회 하나로)
+import { Fragment } from "react";
 import Link from "next/link";
 import type { Db } from "@/db/client";
 import { billDrafts } from "@/modules/money/bill-draft";
@@ -113,7 +114,7 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "" }: { db: D
               {d.state === "open" && <p className="mt-1 text-xs text-[var(--muted)]">기간이 끝나면({d.to}) 발행 대기가 됩니다 · 받을 날 예정 {d.dueOn}</p>}
             </div>
           ))}
-          {!canBill && <p className="text-xs text-[var(--muted)]">발행·조율은 회계 담당·대표가 합니다.</p>}
+          {!canBill && <p className="text-xs text-[var(--muted)]">발행·제외은 회계 담당·대표가 합니다.</p>}
         </div>
       ) : (
         <Empty>청구할 외상 출고가 없습니다. 외상으로 출고하면 청구 기간별로 저절로 모입니다.</Empty>
@@ -126,7 +127,7 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "" }: { db: D
 type Row = { carName: string; supplyWon: number; vatWon: number; amounts: Record<(typeof TRADE_COLS)[number]["key"], number> };
 type Line = Pick<CreditLine, "statementId" | "statementNo" | "deliveredOn" | "tradeDocId" | "roId" | "plateNo" | "totalWon" | "billDeferOn" | "billDeferNote"> & { tradeDocNo: string | null };
 
-/** 차 한 대씩: 순번·출고일자·정비점검명세서(대표 2026-12-05 거래명세서에서 바꿈)·차종·차량번호·항목별 금액·공급가액·부가세·합계(대표 2026-12-05). adjust 면 줄 끝 조율 아이콘 */
+/** 차 한 대씩: 순번·출고일자·정비점검명세서(대표 2026-12-05 거래명세서에서 바꿈)·차종·차량번호·항목별 금액·공급가액·부가세·합계(대표 2026-12-05). adjust 면 줄 끝 제외 아이콘 */
 function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: Map<string, Row>; techbay: boolean; id: string; adjust: boolean }) {
   return (
       <div className="mt-1.5 overflow-x-auto">
@@ -153,7 +154,8 @@ function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: M
               {lines.map((l, i) => {
                 const t = rows.get(l.statementId);
                 return (
-                  <tr key={l.statementId} className="text-right tabular-nums">
+                  <Fragment key={l.statementId}>
+                  <tr className="text-right tabular-nums">
                     <td className="py-1 pr-2 text-center">{i + 1}</td>
                     <td className="whitespace-nowrap pr-2 text-left">{l.deliveredOn.slice(5)}</td>
                     <td className="whitespace-nowrap pr-2 text-left text-xs">
@@ -174,7 +176,7 @@ function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: M
                       )}
                       {l.billDeferOn && (
                         <span className="ml-1 text-xs text-[var(--warn)]" title={l.billDeferNote ?? ""}>
-                          조율: 다음 기간({l.billDeferNote})
+                          제외: 다음 기간({l.billDeferNote})
                         </span>
                       )}
                     </td>
@@ -197,8 +199,8 @@ function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: M
                           </form>
                         ) : (
                           <details className="text-xs">
-                            <summary className="inline-flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center rounded p-1 text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent)]" title="조율: 이 차를 다음 청구 기간으로 넘기기" aria-label="조율: 이 차를 다음 청구 기간으로 넘기기">
-                              {/* 조율 아이콘(대표 2026-12-05: '빼기' 글자는 누르면 사라질 것 같아 보임) */}
+                            <summary className="inline-flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center rounded p-1 text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent)]" title="제외: 이 차를 이번 청구에서 빼고 다음 청구 기간으로" aria-label="제외: 이 차를 이번 청구에서 빼고 다음 청구 기간으로">
+                              {/* 제외 아이콘(대표 2026-12-05: '빼기' 글자는 누르면 사라질 것 같아 보임 → 아이콘, 이름은 '제외') */}
                               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                                 <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
                                 <circle cx="16" cy="6" r="2" />
@@ -206,16 +208,26 @@ function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: M
                                 <circle cx="18" cy="18" r="2" />
                               </svg>
                             </summary>
-                            <form action={deferLineAction} className="mt-1 w-64 space-y-1 text-left">
-                              <input type="hidden" name="customerId" value={id} />
-                              <input type="hidden" name="st" value={l.statementId} />
-                              <TextField help="bill.deferReason" name="reason" required />
-                              <SubmitButton variant="secondary">다음 기간으로</SubmitButton>
-                            </form>
                           </details>
                         ))}
                     </td>
                   </tr>
+                  {/* 제외 줄(대표 2026-12-05 "화면 넘침, 아랫줄에 한 줄로"): 위 줄의 제외 아이콘을 열면 나온다 */}
+                  {adjust && !l.billDeferOn && (
+                    <tr className="hidden [tr:has(details[open])+&]:table-row">
+                      <td colSpan={TRADE_COLS.length + 9} className="py-1.5">
+                        <form action={deferLineAction} className="flex flex-wrap items-center justify-end gap-2">
+                          <input type="hidden" name="customerId" value={id} />
+                          <input type="hidden" name="st" value={l.statementId} />
+                          <div className="min-w-60 flex-1 sm:max-w-md">
+                            <TextField help="bill.deferReason" name="reason" required />
+                          </div>
+                          <SubmitButton variant="secondary">다음 기간으로 제외</SubmitButton>
+                        </form>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 );
               })}
             </tbody>
