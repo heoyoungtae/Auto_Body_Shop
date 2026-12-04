@@ -41,7 +41,7 @@ export default async function TradeDocPage({ params, searchParams }: { params: P
           actions={
             <>
               {view.rows.length > 0 && (
-                <Link href={`/money/accounts/${cid}/statements?${st}`} className={buttonClass("secondary")}>
+                <Link href={`/money/accounts/${cid}/statements?${st}&back=${encodeURIComponent(`/money/accounts/trade-docs/${docId}`)}`} className={buttonClass("secondary")}>
                   정비명세서 인쇄
                 </Link>
               )}

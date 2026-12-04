@@ -157,7 +157,7 @@ function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: M
                     <td className="py-1 pr-2 text-center">{i + 1}</td>
                     <td className="whitespace-nowrap pr-2 text-left">{l.deliveredOn.slice(5)}</td>
                     <td className="whitespace-nowrap pr-2 text-left text-xs">
-                      <Link href={`/repairs/${l.roId}/statement`} className="text-[var(--accent)]">
+                      <Link href={`/repairs/${l.roId}/statement?back=${encodeURIComponent(`/money/accounts/ledger?c=${id}`)}`} className="text-[var(--accent)]">
                         {l.statementNo}
                       </Link>
                     </td>
