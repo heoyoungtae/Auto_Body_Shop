@@ -126,10 +126,12 @@ export async function tvBoard(db: Db, now = new Date(), scope: TvScope & { label
         model: vehicle.model,
         kind: customer.kind,
         portal: customer.portal,
+        wantDate: consultation.wantDate,
       })
       .from(repairOrder)
       .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
       .innerJoin(customer, eq(customer.id, repairOrder.customerId))
+      .leftJoin(consultation, eq(consultation.id, repairOrder.consultationId))
       .where(roWhere),
     db
       .select({ id: repairOrder.id, at: repairStatement.deliveredAt, plate: vehicle.plateNo, model: vehicle.model, consultationId: repairOrder.consultationId })
@@ -191,7 +193,8 @@ export async function tvBoard(db: Db, now = new Date(), scope: TvScope & { label
       outsource: oss.filter((o) => o.ro === r.id).map((o) => o.status as "requested" | "out"),
       inspectRound: Math.max(0, ...insps.filter((i) => i.ro === r.id).map((i) => i.round)),
     });
-    const due = wo?.dueDate ?? est?.dueDate ?? null;
+    // 출고 약속: 작업 지시서 → 견적 → 상담의 희망 납기(테크베이는 반납일, 대표 2026-12-04)
+    const due = wo?.dueDate ?? est?.dueDate ?? r.wantDate ?? null;
     const tags = tagsOf(r.insurance, r.kind, r.portal);
     if (c.rework) tags.push("재작업");
     return { id: r.id, plate: r.plate, model: r.model ?? "", state: c.state, sub: c.sub, tags, done: c.done, total: c.total, current: c.current, due, dueWord: due ? dayWord(due, today) : "미정", late: lateDays(due, today), inAt: r.inAt.toISOString(), orderNo: orderOf(r.consultationId), ...tbStageOf(c.state, mySteps), stages: mySteps.map((s) => stageOfProcess(s.process)), steps: mySteps.map(({ label, started, ended, assignee }) => ({ label, started, ended, assignee })) };

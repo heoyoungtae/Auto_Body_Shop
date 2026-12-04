@@ -1,6 +1,7 @@
 // 견적서(F-03-02, 법정 서식 별지 제89호의3) — STD-03 4·5절.
 // 견적은 진단 확인이 끝난 수리 건에서만 만들고, 항목은 진단 줄과 공임 기준표로 채운다(다시 적지 않음).
 // 작성(상담원) → 검토 요청 → 검토(전결: 200만 원 이하 공장장, 초과 대표) → 발급(법정 서식) → 고객 승인(다음 단계).
+import { gradeOf } from "@/modules/customer/paint-info";
 import { branchShopInfo } from "@/modules/platform/branch";
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, like, lt, ne, or } from "drizzle-orm";
@@ -122,17 +123,18 @@ export async function createEstimate(db: Db, actor: Actor, roId: string, now = n
   if (open) return { id: open.id, created: false };
   const prev = await db.select({ rev: estimate.rev }).from(estimate).where(eq(estimate.repairOrderId, roId)).orderBy(desc(estimate.rev)).limit(1);
   const [v] = await db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId));
-  const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
+  const [c] = await db.select({ partsPref: consultation.partsPref, wantDate: consultation.wantDate }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
   const kind: EstimateKind = r.insurance === "self" ? "general" : "insurance";
-  const grade: PaintGrade = v.options.includes("paint3") ? "tricoat" : "metallic";
+  // 도장 등급 기본값: 차량 도장 정보(코트·색 종류·이름, 관제에서 채움)로 고른다(대표 2026-12-04)
+  const grade: PaintGrade = gradeOf(v);
   // 단가는 저절로 고른다(대표 결정 2026-12-01): 보험 건은 보험사 계약 단가, 업체 단가표가 있는 업체는 입고일의 업체 단가, 그 밖은 기본 공임 기준표
   const rc = await rateContext(db, roId, now);
   const lines = buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner, ...(await autoArgs(db)));
   const rate = rateFields(rc);
   return db.transaction(async (tx) => {
     const docNo = await branchDocNo(tx, "ES", now, r.branchId);
-    const [e] = await tx.insert(estimate).values({ docNo, repairOrderId: roId, rev: (prev[0]?.rev ?? 0) + 1, kind, paintGrade: grade, createdBy: actor.id, ...rate }).returning({ id: estimate.id });
+    const [e] = await tx.insert(estimate).values({ docNo, repairOrderId: roId, rev: (prev[0]?.rev ?? 0) + 1, kind, paintGrade: grade, dueDate: c?.wantDate ?? null, createdBy: actor.id, ...rate }).returning({ id: estimate.id });
     if (lines.length) await tx.insert(estimateLine).values(lines.map((l, i) => ({ ...l, estimateId: e.id, seq: i + 1 })));
     await resequence(tx, e.id, true);
     await recalc(tx, e.id);

@@ -76,6 +76,16 @@ export const vehicle = pgTable(
     /** 트림(세부 모델). 고정 목록 없이 이 공업사 기록에서 추천 */
     trim: text("trim"),
     colorCode: text("color_code"),
+    /** 색상 이름(예: 스노우 화이트 펄). 테크베이 관제 차량 정보에서 채움(대표 2026-12-04) */
+    colorName: text("color_name"),
+    /** 도장 코트 수 1·2·3 */
+    coat: integer("coat"),
+    /** 광: glossy 유광 · matte 무광 */
+    gloss: text("gloss"),
+    /** 색 종류: solid 솔리드 · metal 메탈·펄 */
+    colorKind: text("color_kind"),
+    /** 국산·수입(dom·imp). 비우면 제조사로 짐작(partner-rate-rules originOf) */
+    origin: text("origin"),
     /** 수리 사양: 레이더·센서·카메라·램프·선루프·3코트 도장 등(VEHICLE_OPTIONS 키) */
     options: jsonb("options").$type<string[]>().notNull().default([]),
     /** 차형(세단·해치백·SUV·승합·픽업·화물, body-map BODY_TYPES). 비우면 차종 이름으로 짐작 */

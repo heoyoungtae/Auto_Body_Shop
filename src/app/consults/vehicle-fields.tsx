@@ -8,6 +8,10 @@ import { COMMON_TRIMS, generationFor, generationsOf, genLabel, VEHICLE_OPTIONS, 
 import { decodeVin, MAKER_NAMES, MAKERS, makerOf } from "@/modules/customer/vehicles";
 import { BODY_TYPES, bodyGuess, type BodyWords } from "@/modules/repair/body-map";
 import { CheckGroup, SelectField, TextField } from "../_input";
+import { COATS, COLOR_KINDS, GLOSS } from "@/modules/customer/paint-info";
+import { ORIGINS, originOf } from "@/modules/repair/partner-rate-rules";
+
+const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
 export type VehicleValues = {
   plateNo?: string;
@@ -18,6 +22,11 @@ export type VehicleValues = {
   trim?: string | null;
   year?: number | null;
   colorCode?: string | null;
+  colorName?: string | null;
+  coat?: number | null;
+  gloss?: string | null;
+  colorKind?: string | null;
+  origin?: string | null;
   options?: string[] | null;
   bodyType?: string | null;
 };
@@ -144,6 +153,15 @@ export function VehicleFields({ v, from, hints = { colors: {}, trims: {} } }: { 
           placeholder={`차종 이름으로 짐작(${BODY_TYPES[bodyGuess(model, hints.bodyWords) ?? "sedan"]}${bodyGuess(model, hints.bodyWords) ? "" : " — 모름"})`}
           options={Object.entries(BODY_TYPES).map(([value, label]) => ({ value, label }))}
         />
+      </div>
+      {/* 도장 정보·국산/수입(대표 2026-12-04): 테크베이 차는 관제 차량 정보에서 채워진다 */}
+      <input type="hidden" name="paintShown" value="1" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <TextField help="veh.colorName" name="colorName" defaultValue={v?.colorName ?? undefined} from={tag(v?.colorName)} autoComplete="off" />
+        <SelectField help="veh.coat" name="coat" defaultValue={v?.coat ? String(v.coat) : ""} placeholder="모름" options={opts(COATS)} from={tag(v?.coat)} />
+        <SelectField help="veh.gloss" name="gloss" defaultValue={v?.gloss ?? ""} placeholder="모름" options={opts(GLOSS)} from={tag(v?.gloss)} />
+        <SelectField help="veh.colorKind" name="colorKind" defaultValue={v?.colorKind ?? ""} placeholder="모름" options={opts(COLOR_KINDS)} from={tag(v?.colorKind)} />
+        <SelectField help="veh.origin" name="origin" defaultValue={v?.origin ?? ""} placeholder={`제조사로 짐작${maker ? `(${originOf(maker) ? ORIGINS[originOf(maker)!] : "모름"})` : ""}`} options={opts(ORIGINS)} from={tag(v?.origin)} />
       </div>
       <input type="hidden" name="optionsShown" value="1" />
       <CheckGroup help="veh.options" name="options" options={Object.entries(VEHICLE_OPTIONS).map(([value, label]) => ({ value, label }))} defaultChecked={v?.options ?? []} />

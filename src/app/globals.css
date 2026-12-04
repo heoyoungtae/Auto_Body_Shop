@@ -1018,3 +1018,20 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
 @media (prefers-reduced-motion: reduce) { .lock-shake { animation: none; } }
 /* 종이 양식 미리 보기는 화면 폭에 맞춰 키우지만(FitPaper) 인쇄는 원래 크기 */
 @media print { [data-fit-paper] > * { zoom: 1 !important; } }
+
+/* 입고 차량 현황(대표 2026-12-04): 화면에서 A4 종이 모양(여백 12mm 포함). 인쇄 때는 틀 없이 흐름대로 */
+@media screen {
+  .sheet-paper {
+    box-sizing: border-box;
+    width: 210mm;
+    min-height: 297mm;
+    padding: 12mm;
+    background: white;
+    color: black;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+  }
+  .sheet-paper > .fit-page > article {
+    padding: 0;
+    max-width: none;
+  }
+}

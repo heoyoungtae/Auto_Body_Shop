@@ -19,7 +19,7 @@ import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { techbayBaseRules } from "@/modules/partner/techbay-rules";
 import { rscInfo } from "@/modules/partner/rsc-service";
-import { RscCard, RscSheetCard } from "./rsc-card";
+import { RscCard, RscFillCard, RscSheetCard } from "./rsc-card";
 import { BaseRulesCard, ColorCard, ConnectCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 
 const TECHBAY_TABS = [
@@ -66,6 +66,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "words" && (await rulesCard(db, user, q))}
         {tab === "rsc" && <RscCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "rsc" && <RscSheetCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
+        {tab === "rsc" && <RscFillCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "tv" && (await tvCard(db, user, back))}
         {tab === "price" && (await priceCard(db))}
       </Panels>

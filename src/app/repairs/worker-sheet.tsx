@@ -7,6 +7,7 @@ import type { TextRules } from "@/modules/repair/damage-text";
 import { PAINT_GRADES } from "@/modules/repair/labor";
 import { partName } from "@/modules/repair/rules";
 import { CarMap } from "./car-map";
+import { paintText } from "@/modules/customer/paint-info";
 import { FitPage } from "../_fit-page";
 import { PageNo } from "../_pages";
 import { damageFills, damagePins, isPartPaint } from "./damage-map";
@@ -113,6 +114,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                   <p className="mt-1 text-[20px] font-bold">{carName || "차종 —"}</p>
                   <p className="mt-0.5 text-[15px]">
                     색상 코드 <b>{v.colorCode ?? "—"}</b>
+                    {paintText(v) ? ` · ${paintText(v)}` : ""}
                     {grade ? ` · ${grade}` : ""} · {e.customer.name}
                   </p>
                 </div>

@@ -10,6 +10,12 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import {
+  applyRscFill,
+  FILL_DEFAULTS,
+  fillCandidates,
+  type FillOpts,
+} from "./rsc-fill";
+import {
   createRsc,
   RSC_DEFAULT_URL,
   RSC_DEFAULT_VENDOR,
@@ -37,6 +43,10 @@ type Conf = {
   lastOk?: string | null;
   lastError?: string | null;
   sheet?: Partial<ShopSheetOpts>;
+  /** 입고완료 뒤 차량 정보 채우기 설정과 이미 채운 차(vehicle id → 때) */
+  fill?: Partial<FillOpts>;
+  filled?: Record<string, string>;
+  lastFillTry?: string | null;
 };
 
 async function loadConf(db: Db): Promise<Conf> {
@@ -74,6 +84,8 @@ export async function rscInfo(db: Db) {
     lastOk: c.lastOk ?? null,
     lastError: c.lastError ?? null,
     sheet: { ...SHEET_DEFAULTS, ...(c.sheet ?? {}) },
+    fill: { ...FILL_DEFAULTS, ...(c.fill ?? {}) },
+    filledCount: Object.keys(c.filled ?? {}).length,
   };
 }
 
@@ -221,4 +233,73 @@ export async function rscTest(db: Db, actor: Actor, f?: typeof fetch) {
   if (!r.ok) throw new UserError(r.error);
   const n = r.cars.filter((c) => c.group === "in_progress").length;
   return `관제시스템을 읽었습니다: 공정 진행 중 ${n}대, 상품화 완료 ${r.cars.length - n}대`;
+}
+
+export async function rscFillSettings(db: Db, actor: Actor, fill: FillOpts) {
+  mustOwner(actor);
+  if (!Number.isInteger(fill.every) || fill.every < 5 || fill.every > 120)
+    throw new UserError("읽는 간격은 5~120분입니다");
+  if (!Number.isInteger(fill.hours) || fill.hours < 1 || fill.hours > 24)
+    throw new UserError("읽는 기간은 1~24시간입니다");
+  const before = (await rscInfo(db)).fill;
+  await saveConf(db, { fill }, actor.id);
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "rsc.fill_settings",
+    entityType: "app_config",
+    entityId: KEY,
+    before,
+    after: fill,
+  });
+}
+
+/** 반영한 차를 기억한다(최근 300대) */
+async function markFilled(db: Db, ids: string[], now: Date) {
+  if (!ids.length) return;
+  const c = await loadConf(db);
+  const all = {
+    ...(c.filled ?? {}),
+    ...Object.fromEntries(ids.map((id) => [id, now.toISOString()])),
+  };
+  const keep = Object.fromEntries(
+    Object.entries(all)
+      .sort((a, b) => b[1].localeCompare(a[1]))
+      .slice(0, 300),
+  );
+  await saveConf(db, { filled: keep }, null);
+}
+
+/** 관제에서 읽은 차(현황표 등)로 차량 정보 채우기 */
+export async function rscFillFrom(db: Db, cars: RscCar[], now = new Date()) {
+  const o = (await rscInfo(db)).fill;
+  if (!o.on) return;
+  await markFilled(db, await applyRscFill(db, cars, o, now), now);
+}
+
+/** 미니 PC 1분 보고마다: 입고완료 뒤 정한 시간 안의 테크베이 차가 있으면 정한 간격으로 관제를 읽어 채운다 */
+export async function rscFillTick(db: Db, now = new Date(), f?: typeof fetch) {
+  const c = await loadConf(db);
+  const o = { ...FILL_DEFAULTS, ...(c.fill ?? {}) };
+  if (!o.on || !c.username || !c.passwordEnc) return;
+  if (
+    c.lastFillTry &&
+    now.getTime() - Date.parse(c.lastFillTry) < o.every * 60_000 - 5_000
+  )
+    return;
+  const want = await fillCandidates(db, o, c.filled ?? {}, now);
+  if (!want.size) return;
+  await saveConf(db, { lastFillTry: now.toISOString() }, null);
+  try {
+    const cars = await (await client(db, f)).findCars([...want.values()]);
+    await markFilled(db, await applyRscFill(db, cars, o, now), now);
+    await saveConf(db, { lastOk: now.toISOString() }, null);
+  } catch (e) {
+    await saveConf(
+      db,
+      {
+        lastError: `${now.toISOString()} ${e instanceof RscError ? e.message : "관제시스템을 읽다가 문제가 생겼습니다"}`,
+      },
+      null,
+    );
+  }
 }

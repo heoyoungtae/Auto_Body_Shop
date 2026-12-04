@@ -41,15 +41,42 @@ function bestFit(x: HTMLElement) {
   }
 }
 
-export function FitPage({ children, className = "", group }: { children: React.ReactNode; className?: string; /** 같은 서식의 여러 쪽: 모든 쪽을 가장 많이 줄인 쪽 비율로 맞춰 글씨 크기를 같게(대표 2026-12-04) */ group?: string }) {
+/**
+ * 한 장에 다 들어가고도 아래가 남으면 줄(행) 높이를 늘려 쪽을 채운다(대표 2026-12-04 입고 차량 현황 "A4 한 페이지에 맞게 행높이를 조정").
+ * 차가 적으면 메모 칸이 넓어진다. 한 줄은 max(px)까지만 늘린다.
+ */
+function stretchRows(x: HTMLElement, sel: string, max: number) {
+  const rows = [...x.querySelectorAll<HTMLElement>(sel)];
+  for (const r of rows) r.style.height = "";
+  if (!rows.length) return;
+  x.classList.add("fit-measure");
+  try {
+    const outer = (x.parentElement as (HTMLElement & { currentCSSZoom?: number }) | null)?.currentCSSZoom ?? 1;
+    const h = heightAt(x, 1);
+    const left = AVAIL * 0.99 - h;
+    if (left <= 0) return;
+    const hs = rows.map((r) => r.getBoundingClientRect().height / outer);
+    rows.forEach((r, i) => {
+      r.style.height = `${Math.min(max, hs[i] + left / rows.length)}px`;
+    });
+  } finally {
+    x.style.zoom = "";
+    x.style.width = "";
+    x.classList.remove("fit-measure");
+  }
+}
+
+export function FitPage({ children, className = "", group, stretch }: { children: React.ReactNode; className?: string; /** 같은 서식의 여러 쪽: 모든 쪽을 가장 많이 줄인 쪽 비율로 맞춰 글씨 크기를 같게(대표 2026-12-04) */ group?: string; /** 남는 높이를 이 줄들에 나눠 쪽을 채운다: [고르는 말, 한 줄 최대 높이(px)] */ stretch?: [string, number] }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const fit = () => {
       const all = group ? [...document.querySelectorAll<HTMLElement>(`.fit-page[data-fit-group="${CSS.escape(group)}"]`)] : [el];
+      if (stretch) for (const r of el.querySelectorAll<HTMLElement>(stretch[0])) r.style.height = "";
       const f = Math.min(...all.map(bestFit));
       for (const x of all) x.style.setProperty("--fit", String(f));
+      if (stretch && f === 1) stretchRows(el, stretch[0], stretch[1]);
     };
     fit();
     // 글꼴이 늦게 들어오면 높이가 바뀌므로 다시 잰다
@@ -68,7 +95,7 @@ export function FitPage({ children, className = "", group }: { children: React.R
       ro.disconnect();
       window.removeEventListener("beforeprint", fit);
     };
-  }, [group]);
+  }, [group, stretch?.[0], stretch?.[1]]);
   return (
     <div ref={ref} className={`fit-page ${className}`} data-fit-group={group}>
       {children}

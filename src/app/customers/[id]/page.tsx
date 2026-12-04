@@ -1,4 +1,6 @@
 import { can } from "@/modules/auth/permissions";
+import { paintText } from "@/modules/customer/paint-info";
+import { isOrigin, ORIGINS } from "@/modules/repair/partner-rate-rules";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
@@ -197,7 +199,7 @@ export default async function CustomerDetail({ params, searchParams }: { params:
               {c.vehicles.map((v) => (
                 <details key={v.id} className="rounded-md border border-[var(--line)]">
                   <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm">
-                    <b>{v.plateNo}</b> {[v.maker, [v.model, v.generation].filter(Boolean).join(" "), v.trim, v.year && `${v.year}년식`, v.colorCode, v.options?.length && v.options.map((o) => VEHICLE_OPTIONS[o as VehicleOption] ?? o).join("·"), v.mileage != null && `${v.mileage.toLocaleString("ko-KR")}km(${v.mileageOn})`].filter(Boolean).join(" · ")}
+                    <b>{v.plateNo}</b> {[v.maker, [v.model, v.generation].filter(Boolean).join(" "), v.trim, v.year && `${v.year}년식`, v.colorCode, paintText(v), isOrigin(v.origin) && ORIGINS[v.origin], v.options?.length && v.options.map((o) => VEHICLE_OPTIONS[o as VehicleOption] ?? o).join("·"), v.mileage != null && `${v.mileage.toLocaleString("ko-KR")}km(${v.mileageOn})`].filter(Boolean).join(" · ")}
                     {v.vin && <span className="text-xs text-[var(--muted)]">차대 {v.vin}</span>}
                     {canWrite && <span className="ml-auto text-xs text-[var(--accent)]">고치기</span>}
                   </summary>

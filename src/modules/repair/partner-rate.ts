@@ -138,8 +138,9 @@ export async function rateContext(db: Db, roId: string, now = new Date(), origin
   let o: Origin | null = isOrigin(origin) ? origin : null;
   let guessed = false;
   if (!o) {
-    const [v] = await db.select({ maker: vehicle.maker }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
-    o = originOf(v?.maker);
+    // 차량정보의 국산·수입(관제에서 채움·사람이 고름)이 먼저, 없으면 제조사로 짐작(대표 2026-12-04)
+    const [v] = await db.select({ maker: vehicle.maker, origin: vehicle.origin }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
+    o = isOrigin(v?.origin) ? v.origin : originOf(v?.maker);
     if (!o) {
       o = "dom";
       guessed = true;

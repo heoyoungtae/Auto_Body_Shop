@@ -4,6 +4,7 @@
 // 관제에서 공정 진행 중인데 우리 앱에 입고 안 된 차는 '관제에만 있음'으로 맨 아래에 싣는다(설정에서 끌 수 있음).
 import type { Db } from "@/db/client";
 import { normalizePlate } from "@/modules/customer/rules";
+import { rscFillFrom } from "@/modules/partner/rsc-service";
 import {
   rscRemaining,
   rscRemainText,
@@ -152,6 +153,8 @@ export async function shopSheet(
   const opts = info.sheet;
   const read: RscRead | null = opts.rsc ? await rscShopCars(db, f, now) : null;
   const rscCars = read?.ok ? read.cars : [];
+  // 읽은 김에 테크베이 차의 빈 차량 정보도 채운다(대표 2026-12-04). 실패해도 현황표는 뽑힌다
+  if (read?.ok) await rscFillFrom(db, rscCars, now).catch(() => {});
   const rows = mergeRsc(board.cars, rscCars, { rscOnly: opts.rscOnly });
   return {
     shop: board.shop,
