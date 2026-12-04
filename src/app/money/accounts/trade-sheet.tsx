@@ -2,6 +2,7 @@
 // 10대씩 한 장(A4 가로), 넘으면 다음 장(print-page)으로 잇는다.
 // 칸: 순번·출고일자·차종·차량번호·공급가액·세액·합계·정비 및 수리 작업내용 + 항목별 금액(도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품(또는 기타)·합계)
 import { sumAmounts, TRADE_COLS, TRADE_ROWS, tradePages, type TradeAmounts, type TradeView } from "@/modules/money/trade-statement";
+import { FitPaper } from "../../_fit-paper";
 
 const num = (n: number) => n.toLocaleString("ko-KR");
 /** 항목별 금액은 0이면 비워 둔다(쓴 칸만 보이게) */
@@ -86,8 +87,9 @@ export function TradeSheet({ view, docNo, title = "거래명세서", period, day
       {pages.map((items, p) => {
         const last = p === pages.length - 1;
         return (
-          <div key={p} className={`overflow-x-auto print:overflow-visible ${p ? "print-page mt-8 print:mt-0" : ""}`}>
-            <article data-keep-table className="mx-auto flex min-w-[270mm] max-w-[277mm] flex-col bg-white p-4 text-[11px] leading-snug text-black print:h-[186mm] print:min-w-0 print:max-w-none print:p-0">
+          <div key={p} className={`${p ? "print-page mt-8 print:mt-0" : ""}`}>
+            <FitPaper>
+<article data-keep-table className="mx-auto flex w-[277mm] print:w-auto flex-col bg-white p-4 text-[11px] leading-snug text-black print:h-[186mm] print:min-w-0 print:max-w-none print:p-0">
               <h1 className="mb-1 text-center text-lg font-bold">
                 <span className="tracking-[0.6em]">{title}</span>
                 {period && <span className="text-[13px] font-semibold tabular-nums">({period})</span>}
@@ -208,6 +210,7 @@ export function TradeSheet({ view, docNo, title = "거래명세서", period, day
               {last && <p className="mt-1.5 text-[9px] text-neutral-700">항목별 금액은 부가세를 뺀 공급가액이며, 항목별 합계는 공급가액과 같습니다.</p>}
               <PageFoot page={p + 1} pages={pages.length} />
             </article>
+</FitPaper>
           </div>
         );
       })}

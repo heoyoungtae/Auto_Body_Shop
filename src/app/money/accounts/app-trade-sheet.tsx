@@ -2,6 +2,7 @@
 // A4 세로, 견적서·정비명세서 인쇄와 같은 모양(검은 선·회색 머리 칸). 공급자·공급받는자, 차마다 한 줄(차량번호·차종·작업 내용·공급가액·세액·합계).
 // 15줄이 넘으면 다음 장으로 잇고 마지막 장에 전체 합계.
 import { tradePages, type TradeView } from "@/modules/money/trade-statement";
+import { FitPaper } from "../../_fit-paper";
 import { formatBizNo, shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
 import { PageFoot } from "./trade-sheet";
 
@@ -47,8 +48,9 @@ export function AppTradeSheet({ view, shop, buyer, docNo, date }: { view: TradeV
         const start = p * APP_TRADE_ROWS;
         const last = p === pages.length - 1;
         return (
-          <div key={p} className={`overflow-x-auto print:overflow-visible ${p ? "print-page mt-8 print:mt-0" : ""}`}>
-            <article data-keep-table className="mx-auto flex min-w-[180mm] max-w-[186mm] flex-col bg-white p-4 text-[11px] leading-snug text-black print:h-[268mm] print:min-w-0 print:max-w-none print:p-0">
+          <div key={p} className={`${p ? "print-page mt-8 print:mt-0" : ""}`}>
+            <FitPaper max={1.3}>
+<article data-keep-table className="mx-auto flex w-[186mm] print:w-auto flex-col bg-white p-4 text-[11px] leading-snug text-black print:h-[268mm] print:min-w-0 print:max-w-none print:p-0">
               <div className="grid grid-cols-[1fr_auto_1fr] items-end">
                 <span />
                 <h1 className="my-2 text-center text-2xl font-bold tracking-[0.6em]">거래명세서</h1>
@@ -167,6 +169,7 @@ export function AppTradeSheet({ view, shop, buyer, docNo, date }: { view: TradeV
               {last && <p className="mt-2">위와 같이 공급합니다. 대금은 청구서에 적힌 받을 날까지 보내 주십시오.</p>}
               <PageFoot page={p + 1} pages={pages.length} />
             </article>
+</FitPaper>
           </div>
         );
       })}

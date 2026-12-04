@@ -993,3 +993,5 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
 }
 .lock-shake { animation: lock-shake 0.35s ease-in-out; }
 @media (prefers-reduced-motion: reduce) { .lock-shake { animation: none; } }
+/* 종이 양식 미리 보기는 화면 폭에 맞춰 키우지만(FitPaper) 인쇄는 원래 크기 */
+@media print { [data-fit-paper] > * { zoom: 1 !important; } }
