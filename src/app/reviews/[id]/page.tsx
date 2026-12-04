@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { can } from "@/modules/auth/permissions";
 import { seoulDate } from "@/modules/platform/time";
 import {
@@ -37,6 +38,7 @@ export default async function ReviewPage({
     return <ErrorBox message={userMessage(e)} />;
   }
   const { r, names, own } = data;
+  const rvNames = (await loadPeopleBasis(await getDb())).review;
   const e = r.evidence as unknown as Evidence;
   const sug = suggestScores(e);
   const edit = r.status === "draft" && can(user, "review.write") && !own;
@@ -88,9 +90,9 @@ export default async function ReviewPage({
                 className="grid gap-2 rounded-md border border-[var(--line)] p-3"
               >
                 <p className="text-sm font-medium">
-                  {REVIEW_ITEMS[k].label}{" "}
+                  {rvNames[k].label}{" "}
                   <span className="text-xs text-[var(--muted)]">
-                    ({REVIEW_ITEMS[k].std})
+                    ({rvNames[k].std})
                   </span>
                 </p>
                 <p className="text-xs text-[var(--muted)]">
@@ -98,7 +100,7 @@ export default async function ReviewPage({
                 </p>
                 <RadioRow
                   help="rv.score"
-                  label={`${REVIEW_ITEMS[k].label} 점수`}
+                  label={`${rvNames[k].label} 점수`}
                   name={`score_${k}`}
                   required
                   defaultValue={String(r.scores[k] ?? sug[k])}
@@ -163,7 +165,7 @@ export default async function ReviewPage({
             <tbody>
               {(Object.keys(REVIEW_ITEMS) as ReviewItem[]).map((k) => (
                 <tr key={k} className="border-t border-[var(--line)] align-top">
-                  <td className="w-32 py-1 pr-2">{REVIEW_ITEMS[k].label}</td>
+                  <td className="w-32 py-1 pr-2">{rvNames[k].label}</td>
                   <td className="w-24 py-1 pr-2">
                     {r.scores[k]
                       ? `${r.scores[k]} ${SCORE_LABEL[r.scores[k] as 5]}`

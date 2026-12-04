@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { seoulDate } from "@/modules/platform/time";
-import { canSeeOnboarding, ONBOARD_WINDOW_DAYS, onboardingList } from "@/modules/staff/onboarding";
+import { loadPolicy } from "@/modules/platform/policy";
+import { canSeeOnboarding, onboardingList } from "@/modules/staff/onboarding";
 import { requireUser } from "../../_lib/session";
 import { Badge, Card, Empty, ErrorBox, PageTitle } from "../../_ui";
 import { OnboardingItems } from "./items";
@@ -17,15 +18,17 @@ export default async function OnboardingPage() {
       </>
     );
   const today = seoulDate();
-  const list = await onboardingList(await getDb(), today);
+  const db = await getDb();
+  const list = await onboardingList(db, today);
+  const win = (await loadPolicy(db, today))["hr.onboard_window_days"];
   return (
     <>
-      <PageTitle help="staff.onboarding" std="F-11-09" sub={`입사 ${ONBOARD_WINDOW_DAYS}일 안 직원입니다. 칸을 따로 적지 않고 명부·서류·교육·역량표 기록으로 저절로 채워집니다.`}>
+      <PageTitle help="staff.onboarding" std="F-11-09" sub={`입사 ${win}일 안 직원입니다. 칸을 따로 적지 않고 명부·서류·교육·역량표 기록으로 저절로 채워집니다.`}>
         신입 오리엔테이션
       </PageTitle>
       {!list.length ? (
         <div className="mt-4">
-          <Empty>입사 {ONBOARD_WINDOW_DAYS}일 안 직원이 없습니다. 직원 등록 때 입사일을 넣으면 여기에 나옵니다.</Empty>
+          <Empty>입사 {win}일 안 직원이 없습니다. 직원 등록 때 입사일을 넣으면 여기에 나옵니다.</Empty>
         </div>
       ) : (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">

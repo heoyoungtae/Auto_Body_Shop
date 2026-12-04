@@ -13,7 +13,7 @@ import { loadShopCalendar } from "@/modules/platform/calendar";
 import { UserError } from "@/modules/platform/errors";
 import { seoulDate } from "@/modules/platform/time";
 import { loadPolicy } from "@/modules/platform/policy";
-import { addDaysIso, smallShopEntitlement, annualEntitlement, businessDaysBetween, hoursBetween, isLeaveKind, LATE_REPORT_DAYS, LEAVE_KINDS, leaveSummary, OVERTIME_AFTER_DAYS, SICK_PROOF_DAYS, weekStart, WEEKLY_OVERTIME_MAX } from "./leave-rules";
+import { addDaysIso, smallShopEntitlement, annualEntitlement, businessDaysBetween, hoursBetween, isLeaveKind, LEAVE_KINDS, leaveSummary, weekStart, WEEKLY_OVERTIME_MAX } from "./leave-rules";
 import { isBusinessDay } from "@/modules/platform/business-days";
 
 export class LeaveError extends UserError {}
@@ -69,17 +69,18 @@ async function prepareLeave(
   if (!isLeaveKind(input.leaveKind)) throw new LeaveError("근태 종류를 골라 주세요");
   const k = LEAVE_KINDS[input.leaveKind];
   const today = seoulDate(now);
+  const lp = await loadPolicy(db, today);
   const ot = input.leaveKind === "overtime";
   if (!ISO.test(input.fromDate)) throw new LeaveError("날짜를 골라 주세요");
   const toDate = k.unit === "day" ? input.toDate || input.fromDate : input.fromDate;
   if (!ISO.test(toDate) || toDate < input.fromDate) throw new LeaveError("끝나는 날이 시작일보다 앞섭니다");
-  // 연장근무: 미리 신청이 원칙. 급하게 생긴 것은 7일 안 사후 신청('사후' 표시, 승인자가 인정 여부를 정함)
+  // 연장근무: 미리 신청이 원칙. 급하게 생긴 것은 정책값 날수(처음 7일) 안 사후 신청('사후' 표시, 승인자가 인정 여부를 정함)
   let after = false;
   if (ot) {
-    if (input.fromDate < addDaysIso(today, -OVERTIME_AFTER_DAYS)) throw new LeaveError(`연장근무는 미리 신청합니다. 급하게 한 연장은 ${OVERTIME_AFTER_DAYS}일 안에만 사후 신청할 수 있습니다`);
+    if (input.fromDate < addDaysIso(today, -lp["leave.overtime_after_days"])) throw new LeaveError(`연장근무는 미리 신청합니다. 급하게 한 연장은 ${lp["leave.overtime_after_days"]}일 안에만 사후 신청할 수 있습니다`);
     after = input.fromDate < today || (input.fromDate === today && input.fromTime !== "" && input.fromTime < seoulHM(now));
   } else if (k.ahead && input.fromDate < today) throw new LeaveError(`${k.label}는 미리 신청합니다. 지난 날짜는 공장장에게 말하고 '결근'이나 '병가'로 사후 신고하세요`);
-  if (!k.ahead && input.fromDate < addDaysIso(today, -LATE_REPORT_DAYS)) throw new LeaveError(`사후 신고는 ${LATE_REPORT_DAYS}일 안에 합니다`);
+  if (!k.ahead && input.fromDate < addDaysIso(today, -lp["leave.late_report_days"])) throw new LeaveError(`사후 신고는 ${lp["leave.late_report_days"]}일 안에 합니다`);
   if (input.leaveKind === "late" || input.leaveKind === "absent" || input.leaveKind === "punch_fix") {
     if (input.fromDate > today) throw new LeaveError(`${k.label}는 일이 생긴 뒤에 신고합니다`);
   }
@@ -139,8 +140,8 @@ async function prepareLeave(
     const sum = mine.filter(({ data }) => data.leaveKind === "overtime" && data.fromDate >= ws && data.fromDate <= we).reduce((a, { data }) => a + data.hours, 0);
     if (sum + hours > WEEKLY_OVERTIME_MAX) throw new LeaveError(`그 주(${ws}~) 연장근무가 이미 ${sum}시간입니다. 주 ${WEEKLY_OVERTIME_MAX}시간을 넘을 수 없습니다(근로기준법 제53조, 취업규칙 제15조)`);
   }
-  if (input.leaveKind === "sick" && days >= SICK_PROOF_DAYS && !/진단|소견|병원/.test(input.reason)) {
-    throw new LeaveError(`병가 ${SICK_PROOF_DAYS}일 이상은 진단서를 냅니다. 사유에 '진단서 제출 예정' 등을 적어 주세요`);
+  if (input.leaveKind === "sick" && days >= lp["leave.sick_proof_days"] && !/진단|소견|병원/.test(input.reason)) {
+    throw new LeaveError(`병가 ${lp["leave.sick_proof_days"]}일 이상은 진단서를 냅니다. 사유에 '진단서 제출 예정' 등을 적어 주세요`);
   }
 
   const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, userId));

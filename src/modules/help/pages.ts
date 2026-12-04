@@ -420,6 +420,20 @@ export const PAGE_HELP = {
     tips: ["바꾼 기준은 다음 자동 분류·다음 입고 검수·다음 평가부터 씁니다. 이미 남긴 기록은 그대로입니다.", "지출 계정과 재고 단위는 장부·품목 기록과 묶여 있어 '보기만' 탭에서 봅니다."],
     refs: ["STD-07 구매·재고", "STD-12 돈·회계", "모든 규칙 설정에서 관리 검토(2026-12-04)"],
   },
+  "settings.peopleBasis": {
+    title: "인사 기준",
+    purpose: "인사와 작업 배정에 쓰는 기준을 보고 고칩니다(대표 2026-12-04: 앱 안의 기준을 모두 설정으로). 공정별 필요 역량·자동 배정, 신입 온보딩 항목, 인사 평가·퇴직 점검 항목 이름, 인사 숫자 기준입니다.",
+    who: "모든 직원이 보고, 대표가 바꿉니다(권한표 '설정 바꾸기').",
+    steps: [
+      "'작업 배정' 탭에서 자동 배정 대상·차례와 공정마다 필요한 역량을 고르고 저장합니다.",
+      "'신입 온보딩' 탭에서 항목 이름·기한(입사 뒤 며칠)·누가를 고칩니다.",
+      "'평가·퇴직 항목' 탭에서 인사 평가 항목과 퇴직 점검 항목 이름을 고칩니다.",
+      "'숫자 기준' 탭에서 역량 단계·교육 기한·근태 기한을 보고 ✎로 정책값에서 고칩니다.",
+      "잘못 바꿨으면 '바꾼 이력' 탭에서 '이 바꿈 되돌리기'를 누릅니다.",
+    ],
+    tips: ["바꾼 기준은 다음 배정·다음 점검표·다음 평가부터 씁니다. 이미 정한 담당·기록은 그대로입니다.", "근태 종류와 역량 단계 이름은 '보기만' 탭에서 봅니다."],
+    refs: ["STD-11 인적 자원", "모든 기준 설정으로 옮기기(2026-12-04)"],
+  },
   "settings.rules": {
     title: "규칙 한눈에",
     purpose: "앱이 따르는 규칙(기준)이 어디서 정해지는지 한 목록으로 봅니다. 대표 원칙(2026-12-04): 앱 안에 박힌 기준은 알 수 없으므로 모든 규칙은 설정에서 관리합니다. 아직 앱 안에 박힌 규칙은 회색으로 보이고, 묶음 차례(1 견적 → 2 작업·검사 → 3 돈·구매 → 4 인사·품질)로 설정에 옮깁니다.",
@@ -3785,6 +3799,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/settings/rules": "settings.rules",
   "/settings/work-basis": "settings.workBasis",
   "/settings/money-basis": "settings.moneyBasis",
+  "/settings/people-basis": "settings.peopleBasis",
   "/settings/estimate-basis": "settings.estimateBasis",
   "/settings/estimate-rules": "settings.estimateRules",
   "/settings/branches": "settings.branches",

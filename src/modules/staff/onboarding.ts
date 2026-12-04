@@ -7,6 +7,8 @@ import { appUser, competency, staffDocument, staffProfile, training, trainingAtt
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { addDays } from "@/modules/platform/time";
+import { loadPolicy } from "@/modules/platform/policy";
+import { loadPeopleBasis } from "./people-basis-store";
 import { hiddenHrefs, linkHidden } from "@/modules/platform/features";
 import { jdAckStatus, myJobTitles, rulesAckStatus } from "./documents";
 import { JOBS, jobByTitle } from "./job-rules";
@@ -15,7 +17,6 @@ import { SKILLS } from "./rules";
 type Actor = { id: string; roles: Role[] };
 
 /** 신입으로 보고 점검표를 보여 주는 기간(입사일부터) */
-export const ONBOARD_WINDOW_DAYS = 120;
 
 export const ONBOARD_ITEMS = {
   job: { label: "근로자 명부에 직무 정하기(직무기술서에서 고르기)", day: 0, who: "회계 담당·대표" },
@@ -60,8 +61,10 @@ export async function onboardingOf(db: Db, userId: string): Promise<Onboarding |
   const signed = (k: string) => docs.some((d) => d.kind === k);
   const myJd = jd.get(userId);
   const best = (skills: readonly string[]) => Math.max(0, ...comp.filter((c) => skills.includes(c.skill)).map((c) => c.level));
-  const due = (k: OnboardKey) => addDays(u.hiredOn!, ONBOARD_ITEMS[k].day);
-  const it = (k: OnboardKey, done: boolean, href: string, detail?: string): OnboardItem => ({ key: k, label: ONBOARD_ITEMS[k].label, who: ONBOARD_ITEMS[k].who, due: due(k), done, href, detail });
+  // 항목 이름·기한·누가는 설정 › 인사 기준
+  const ob = (await loadPeopleBasis(db)).onboard;
+  const due = (k: OnboardKey) => addDays(u.hiredOn!, ob[k].day);
+  const it = (k: OnboardKey, done: boolean, href: string, detail?: string): OnboardItem => ({ key: k, label: ob[k].label, who: ob[k].who, due: due(k), done, href, detail });
 
   const items: OnboardItem[] = [
     it("job", !!job, `/staff/${userId}`, job ? job.title : u.job ? `'${u.job}'는 직무기술서에 없는 이름입니다` : undefined),
@@ -88,7 +91,7 @@ export async function onboardingOf(db: Db, userId: string): Promise<Onboarding |
   return { userId, name: u.name, hiredOn: u.hiredOn, job: job?.title ?? u.job ?? "", items, done, total: items.length, late: [] };
 }
 
-/** 입사 ONBOARD_WINDOW_DAYS 안이거나 아직 끝나지 않은 신입들 */
+/** 입사 정책값 날수(처음 120일) 안이거나 아직 끝나지 않은 신입들 */
 export async function onboardingList(db: Db, today: string): Promise<Onboarding[]> {
   const rows = await db
     .select({ id: appUser.id, hiredOn: staffProfile.hiredOn, leftOn: staffProfile.leftOn })
@@ -96,7 +99,7 @@ export async function onboardingList(db: Db, today: string): Promise<Onboarding[
     .innerJoin(staffProfile, eq(staffProfile.userId, appUser.id))
     .where(eq(appUser.active, true));
   const owners = new Set((await db.select({ userId: userRole.userId }).from(userRole).where(inArray(userRole.role, ["owner"]))).map((r) => r.userId));
-  const from = addDays(today, -ONBOARD_WINDOW_DAYS);
+  const from = addDays(today, -(await loadPolicy(db, today))["hr.onboard_window_days"]);
   const out: Onboarding[] = [];
   for (const r of rows) {
     if (!r.hiredOn || r.leftOn || owners.has(r.id) || r.hiredOn < from) continue;
@@ -121,7 +124,7 @@ export async function onboardingTodos(db: Db, actor: Actor, today: string) {
       key: `onboard-${o.userId}`,
       when: "late",
       what: `신입 오리엔테이션: ${o.name}`,
-      detail: `${late.length}개 늦음 — ${late.map((i) => ONBOARD_ITEMS[i.key].label.split("(")[0]).join(", ")}`,
+      detail: `${late.length}개 늦음 — ${late.map((i) => i.label.split("(")[0]).join(", ")}`,
       href: "/staff/onboarding",
       action: "점검표 보기",
     });

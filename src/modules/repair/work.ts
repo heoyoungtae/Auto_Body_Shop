@@ -18,6 +18,7 @@ import { checkAssignment, currentLevels } from "@/modules/staff/service";
 import { processEquipmentWarnings } from "@/modules/equipment/service";
 import { candidatesFor, checkWorkplace, chooseWorkplace, fillWorkplaces, listWorkplaces, workplaceState } from "@/modules/platform/branch";
 import { loadWorkBasis } from "./work-basis-store";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { blockers, buildSteps, checksFor, damageProgress, DETAIL_KEYS, finishIssues, groupIssues, groupLabel, groupOf, groupSteps, isProcess, minutesBetween, processLabel, splitMinutes, STEP_GROUPS, type GroupKey } from "./work-rules";
 
 export class WorkError extends UserError {}
@@ -124,7 +125,7 @@ export async function rebaseWorkOrder(db: Db, roId: string, estimateId: string, 
 
 /**
  * 간소화(simple.work_order_auto, 대표 2026-11-24): 고객이 견적을 승인하면 지시서를 바로 만들고,
- * 공정마다 남은 공정이 가장 적은 기술자 중 역량 단독 기준(STD-11 6절)을 넘는 사람을 담당으로 넣는다.
+ * 공정마다 일이 가장 적은 사람(대상·차례는 설정 › 인사 기준) 중 역량 단독 기준(STD-11 6절)을 넘는 사람을 담당으로 넣는다.
  * 맞는 사람이 없으면 그 공정은 비워 두고 공장장에게 알린다. 수리 건에서 '공장장이 직접 배정'을 골랐으면 하지 않는다.
  * 고객 승인은 이 일이 실패해도 그대로 남는다(실패하면 공장장 할 일로 넘어감).
  */
@@ -139,12 +140,16 @@ export async function autoWorkOrder(db: Db, roId: string, now = new Date()) {
     if (!created) return null;
     const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, id));
     const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, id)).orderBy(asc(workStep.seq));
-    const techs = await usersWithRole(db, "technician");
+    // 자동 배정 대상·차례는 설정 › 인사 기준(처음 값: 기술자만, 남은 공정이 적은 사람 먼저)
+    const pb = await loadPeopleBasis(db);
+    const byMinutes = pb.assignOrder === "minutes";
+    const techs = [...new Set([...(await usersWithRole(db, "technician")), ...(pb.assignPool === "tech_pm" ? await usersWithRole(db, "plant_manager") : [])])];
     const load = new Map<string, number>();
+    const weigh = (list: { stdMinutes: number | null }[]) => (byMinutes ? list.reduce((a, x) => a + (x.stdMinutes ?? 0), 0) : list.length);
     if (techs.length) {
-      const open = await db.select({ a: workStep.assignee }).from(workStep).where(and(inArray(workStep.assignee, techs), isNull(workStep.endedAt)));
+      const open = await db.select({ a: workStep.assignee, stdMinutes: workStep.stdMinutes }).from(workStep).where(and(inArray(workStep.assignee, techs), isNull(workStep.endedAt)));
       for (const t of techs) load.set(t, 0);
-      for (const o of open) if (o.a) load.set(o.a, (load.get(o.a) ?? 0) + 1);
+      for (const o of open) if (o.a) load.set(o.a, (load.get(o.a) ?? 0) + weigh([o]));
     }
     const got = new Map<string, string[]>();
     const left: string[] = [];
@@ -164,7 +169,7 @@ export async function autoWorkOrder(db: Db, roId: string, now = new Date()) {
         continue;
       }
       await db.update(workStep).set({ assignee: who }).where(inArray(workStep.id, unit.steps.map((s) => s.id)));
-      load.set(who, (load.get(who) ?? 0) + unit.steps.length);
+      load.set(who, (load.get(who) ?? 0) + weigh(unit.steps));
       got.set(who, [...(got.get(who) ?? []), unit.label]);
     }
     await writeAudit(db, { actorId: null, action: "work.auto_assign", entityType: "work_order", entityId: w.docNo, after: { assigned: Object.fromEntries(got), left } });

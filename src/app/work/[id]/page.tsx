@@ -20,12 +20,14 @@ import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../_ui";
 import { removeStepPhotoAction, uploadStepPhotoAction, workAction } from "../actions";
 import { PhotoStrip } from "../../photo-strip";
-import { LEVELS, PROCESS_SKILL, SKILLS, type Levels } from "@/modules/staff/rules";
+import { LEVELS, SKILLS, type Levels } from "@/modules/staff/rules";
+import { skillOf, type PeopleBasis } from "@/modules/staff/people-basis";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { sideText } from "@/modules/repair/side-words";
 
 /** 고르기 목록에 그 공정 직무의 역량 단계를 붙인다 */
-function lvText(levels: Levels, process: string) {
-  const sk = PROCESS_SKILL[process];
+function lvText(levels: Levels, process: string, skills: PeopleBasis["processSkill"]) {
+  const sk = skillOf({ processSkill: skills }, process);
   if (!sk) return "";
   const lv = levels[sk];
   return `— ${SKILLS[sk]} ${lv ? `${lv}단계 ${LEVELS[lv as 1].label}` : "평가 없음"}`;
@@ -83,6 +85,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
   const user = await requireUser();
   const db = await getDb();
   const { procs } = await loadWorkBasis(db);
+  const pb = await loadPeopleBasis(db);
   const w = await getWorkOrder(db, id);
   const checkAll = (await loadPolicy(db, seoulDate()))["simple.check_all"] === 1;
   // 간소화 '공정 3묶음'(simple.step_groups)·'공정 사진 묶음 단위로 받기'(simple.photo_per_group, 보험 건 제외)
@@ -267,8 +270,8 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                         <summary className="cursor-pointer font-semibold text-[var(--accent)]">{s.assignee ? (s.wpChoices.length > 1 ? "담당·예정·작업장 바꾸기" : "담당·예정 바꾸기") : "담당 정하기"}</summary>
                         <AssistForm id={`wa-${s.id}`} action={workAction} className="mt-2 grid gap-3 md:grid-cols-4">
                           <Hidden woId={w.id} stepId={s.id} intent="assign" />
-                          <SelectField help="work.assignee" name="assignee" required defaultValue={s.assignee ?? ""} placeholder="고르기" options={w.workers.map((u) => ({ value: u.id, label: `${u.name}(${u.role}) ${lvText(u.levels, s.process)}` }))} />
-                          <SelectField help="work.mentor" name="mentor" defaultValue={s.mentor ?? ""} placeholder="없음(혼자 작업)" options={w.workers.map((u) => ({ value: u.id, label: `${u.name} ${lvText(u.levels, s.process)}` }))} />
+                          <SelectField help="work.assignee" name="assignee" required defaultValue={s.assignee ?? ""} placeholder="고르기" options={w.workers.map((u) => ({ value: u.id, label: `${u.name}(${u.role}) ${lvText(u.levels, s.process, pb.processSkill)}` }))} />
+                          <SelectField help="work.mentor" name="mentor" defaultValue={s.mentor ?? ""} placeholder="없음(혼자 작업)" options={w.workers.map((u) => ({ value: u.id, label: `${u.name} ${lvText(u.levels, s.process, pb.processSkill)}` }))} />
                           <DateField help="work.planDate" name="planDate" defaultValue={s.planDate ?? ""} quick={["today", "tomorrow"]} />
                           <NumberField help="work.stdMinutes" name="stdMinutes" unit="분" min={0} max={6000} defaultValue={s.stdMinutes || null} />
                           {s.wpChoices.length > 1 && <SelectField help="work.workplace" name="workplaceId" defaultValue={s.workplaceId ?? ""} placeholder="자동(덜 붐비는 곳)" options={s.wpChoices.map((x) => ({ value: x.id, label: x.name }))} />}

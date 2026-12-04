@@ -2,7 +2,7 @@ import { can } from "@/modules/auth/permissions";
 import { getDb } from "@/db/runtime";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
-import { LEVELS, MENTOR_LEVEL, SKILLS, type Skill } from "@/modules/staff/rules";
+import { LEVELS, SKILLS, type Skill } from "@/modules/staff/rules";
 import { canAssess, listStaff, pendingAssessments } from "@/modules/staff/service";
 import { AssistForm } from "../../_assist";
 import { DateField, SelectField, TextField } from "../../_input";
@@ -26,7 +26,7 @@ export default async function CompetencyPage({ searchParams }: { searchParams: P
   const owner = can(user, "staff.confirm");
   return (
     <>
-      <PageTitle help="staff.competency" sub={`단독 배정은 ${minSolo}단계 이상, 지도자·최종 검사자는 ${MENTOR_LEVEL}단계 이상입니다(STD-11 6절).`}>
+      <PageTitle help="staff.competency" sub={`단독 배정은 ${minSolo}단계 이상, 지도자는 ${pol["competency.mentor_level"]}단계, 최종 검사자는 '검사' ${pol["competency.inspector_level"]}단계 이상입니다(STD-11 6절).`}>
         역량 표
       </PageTitle>
       <ErrorBox message={error} />

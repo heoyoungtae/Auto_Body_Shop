@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { can } from "@/modules/auth/permissions";
 import { seoulDate } from "@/modules/platform/time";
 import {
@@ -42,6 +43,7 @@ export default async function ExitPage({
     return <ErrorBox message={userMessage(e)} />;
   }
   const { x, name, hiredOn, status, sev, names } = data;
+  const exNames = (await loadPeopleBasis(await getDb())).exit;
   const open = x.status === "open";
   const roster = can(user, "staff.roster");
   const today = seoulDate();

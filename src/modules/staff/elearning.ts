@@ -18,17 +18,13 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { loadTaxProfile } from "@/modules/money/tax-profile";
 import {
   creditSec,
-  DEFAULT_PASS_SCORE,
   dueWhen,
-  EFFECT_DAYS,
-  HIRE_DUE_DAYS,
   isMaterialKind,
   isTrMode,
   MATERIAL_KINDS,
   MAX_VIDEO_BYTES,
   monthEnd,
   quizScore,
-  REMIND_DAYS,
   TR_KINDS,
   type TrKind,
 } from "./training-rules";
@@ -62,7 +58,7 @@ export async function saveLearnSettings(db: Db, actor: Actor, id: string, input:
   const x = await tr(db, id);
   if (x.status === "cancelled") throw new LearnError("취소한 교육입니다");
   if (!isTrMode(input.mode)) throw new LearnError("진행 방식을 골라 주세요");
-  const pass = input.passScore ?? DEFAULT_PASS_SCORE;
+  const pass = input.passScore ?? (await loadPolicy(db, seoulDate(now)))["hr.training_pass_score"];
   if (!Number.isInteger(pass) || pass < 50 || pass > 100) throw new LearnError("합격 점수는 50~100 사이로 적어 주세요");
   if (input.mode === "class") {
     const [a] = await db.select({ id: trainingAttendee.id }).from(trainingAttendee).where(and(eq(trainingAttendee.trainingId, id), isNotNull(trainingAttendee.dueOn)));
@@ -156,7 +152,10 @@ export async function assignLearners(db: Db, actor: Actor, id: string, input: { 
   if (input.dueOn && (!DATE.test(input.dueOn) || input.dueOn < today)) throw new LearnError("시한은 오늘이나 그 뒤로 골라 주세요");
   const ids = [...new Set(input.userIds.filter(Boolean))];
   if (!ids.length) throw new LearnError("대상을 한 명 이상 골라 주세요");
-  const base = input.dueOn || (x.plannedMonth ? monthEnd(x.plannedMonth) : addDays(today, HIRE_DUE_DAYS));
+  const pol = await loadPolicy(db, today);
+  const hireDue = pol["hr.training_hire_due_days"];
+  const remind = pol["hr.training_remind_days"];
+  const base = input.dueOn || (x.plannedMonth ? monthEnd(x.plannedMonth) : addDays(today, hireDue));
   const hires = new Map(
     x.kind === "safety_hire"
       ? (await db.select({ id: staffProfile.userId, on: staffProfile.hiredOn }).from(staffProfile).where(inArray(staffProfile.userId, ids))).map((r) => [r.id, r.on])
@@ -166,8 +165,8 @@ export async function assignLearners(db: Db, actor: Actor, id: string, input: { 
   let added = 0;
   for (const u of ids) {
     const hired = hires.get(u);
-    let due = !input.dueOn && hired ? addDays(hired, HIRE_DUE_DAYS) : base;
-    if (due < today) due = base < today ? addDays(today, REMIND_DAYS) : base;
+    let due = !input.dueOn && hired ? addDays(hired, hireDue) : base;
+    if (due < today) due = base < today ? addDays(today, remind) : base;
     const old = have.find((a) => a.userId === u);
     if (old?.signedAt) continue;
     if (old) await db.update(trainingAttendee).set({ dueOn: due }).where(eq(trainingAttendee.id, old.id));
@@ -277,7 +276,7 @@ async function complete(db: Db, actor: Actor, x: typeof training.$inferSelect, a
     const mats = await db.select({ title: trainingMaterial.title }).from(trainingMaterial).where(eq(trainingMaterial.trainingId, x.id)).orderBy(asc(trainingMaterial.ord));
     await db
       .update(training)
-      .set({ status: "done", heldOn: today, hours: planned ?? Math.max(...all.map((r) => r.hours)), instructor: "앱 개별 학습", content: clean(x.content) ?? `자료: ${mats.map((m) => m.title).join(", ")}`, effectDue: effect ? addDays(today, EFFECT_DAYS) : null, updatedAt: now })
+      .set({ status: "done", heldOn: today, hours: planned ?? Math.max(...all.map((r) => r.hours)), instructor: "앱 개별 학습", content: clean(x.content) ?? `자료: ${mats.map((m) => m.title).join(", ")}`, effectDue: effect ? addDays(today, (await loadPolicy(db, today))["hr.training_effect_days"]) : null, updatedAt: now })
       .where(eq(training.id, x.id));
     await writeAudit(db, { actorId: actor.id, action: "training.held", entityType: "training", entityId: x.docNo, after: { heldOn: today, attendees: all.length, online: true } });
   }
@@ -314,6 +313,7 @@ type Todo = { key: string; when: "late" | "today" | "soon"; what: string; detail
 
 export async function learnTodos(db: Db, actor: Actor, today: string): Promise<Todo[]> {
   const out: Todo[] = [];
+  const remind = (await loadPolicy(db, today))["hr.training_remind_days"];
   const mine = await db
     .select({ id: training.id, title: training.title, dueOn: trainingAttendee.dueOn })
     .from(trainingAttendee)
@@ -321,7 +321,7 @@ export async function learnTodos(db: Db, actor: Actor, today: string): Promise<T
     .where(and(eq(trainingAttendee.userId, actor.id), isNotNull(trainingAttendee.dueOn), isNull(trainingAttendee.signedAt)));
   for (const m of mine) {
     const d = Math.round((Date.parse(m.dueOn!) - Date.parse(today)) / 86_400_000);
-    out.push({ key: `tr-learn-${m.id}`, when: dueWhen(m.dueOn!, today), what: `교육: ${m.title} (${d < 0 ? `${-d}일 지남` : d === 0 ? "오늘까지" : `D-${d}`})`, detail: `${m.dueOn}까지 앱에서 자료를 보고 확인`, href: `/training/learn/${m.id}`, action: "학습하기" });
+    out.push({ key: `tr-learn-${m.id}`, when: dueWhen(m.dueOn!, today, remind), what: `교육: ${m.title} (${d < 0 ? `${-d}일 지남` : d === 0 ? "오늘까지" : `D-${d}`})`, detail: `${m.dueOn}까지 앱에서 자료를 보고 확인`, href: `/training/learn/${m.id}`, action: "학습하기" });
   }
   if (can(actor, "training.manage")) {
     const late = (await pendingLearners(db, Number(today.slice(0, 4)))).filter((p) => p.dueOn! < today);
@@ -339,9 +339,10 @@ export async function learnTodos(db: Db, actor: Actor, today: string): Promise<T
   return out;
 }
 
-/** 매일: 시한 3일 전 본인 알림, 시한 지나면 공장장 알림(한 번), 매달 1일 링크 점검 */
+/** 매일: 시한 며칠 전(정책값) 본인 알림, 시한 지나면 공장장 알림(한 번), 매달 1일 링크 점검 */
 export async function trainingDailyAlerts(db: Db, now = new Date(), fetcher: typeof fetch = fetch) {
   const today = seoulDate(now);
+  const remindDays = (await loadPolicy(db, today))["hr.training_remind_days"];
   const rows = await db
     .select({ id: training.id, title: training.title, userId: trainingAttendee.userId, dueOn: trainingAttendee.dueOn, name: appUser.name })
     .from(trainingAttendee)
@@ -351,7 +352,7 @@ export async function trainingDailyAlerts(db: Db, now = new Date(), fetcher: typ
   let soon = 0;
   let late = 0;
   for (const r of rows) {
-    if (r.dueOn! >= today && r.dueOn! <= addDays(today, REMIND_DAYS)) {
+    if (r.dueOn! >= today && r.dueOn! <= addDays(today, remindDays)) {
       await notifyUser(db, r.userId, `교육 시한 ${r.dueOn}: ${r.title} — 앱에서 학습해 주세요`, `tr-remind-${r.id}-${r.userId}`, `/training/learn/${r.id}`);
       soon++;
     } else if (r.dueOn! < today) {
