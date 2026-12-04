@@ -13,7 +13,7 @@ const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 export default async function PayablesPage() {
   const user = await requireUser();
   if (!can(user, "expense.draft") && !can(user, "expense.pay"))
-    return <p className="text-sm text-[var(--muted)]">외상매입금·미지급금은 공장장·회계 담당·대표가 봅니다.</p>;
+    return <p className="text-sm text-[var(--muted)]">매입처 원장은 공장장·회계 담당·대표가 봅니다.</p>;
   const db = await getDb();
   const { groups, direct, card, prepaid, totals } = await payableGroups(db);
   const nts = await ntsOfSuppliers(db, groups.map((g) => g.supplierId));
@@ -30,12 +30,17 @@ export default async function PayablesPage() {
         help="payables"
         sub="입고 검수가 끝난 발주서·결과를 수용한 외주는 그날 외상매입금(또는 미지급금)이 됩니다. 선입금 업체는 발주를 승인한 날 '선입금(낼 돈)'이 생기고, 낸 돈은 물건이 들어올 때까지 선급금으로 남습니다. 기한이 되면 업체별로 지급 결의 한 장을 올려 냅니다. 계좌 확인 전인 업체에는 지급하지 않습니다."
         actions={
-          <Link href="/money/expenses" className={buttonClass("secondary")}>
-            지출 결의 목록
-          </Link>
+          <>
+            <Link href="/money/payables/ledger" className={buttonClass()}>
+              원장 조회·인쇄
+            </Link>
+            <Link href="/money/expenses" className={buttonClass("secondary")}>
+              지출 결의 목록
+            </Link>
+          </>
         }
       >
-        외상매입금·미지급금
+        매입처 원장
       </PageTitle>
       <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
         {tile("외상매입금", totals.trade)}
@@ -103,7 +108,7 @@ export default async function PayablesPage() {
       </Card>
       {prepaid.length > 0 && (
         <div className="mt-4">
-          <Card title="선급금 잔액(냈는데 아직 안 들어온 물건)" help={{ kind: "panel", id: "pay.prepaid" }}>
+          <Card title="업체 아닌 낼 돈 · 선급금 잔액(냈는데 아직 안 들어온 물건)" help={{ kind: "panel", id: "pay.prepaid" }}>
             <ul className="divide-y divide-[var(--line)] text-sm">
               {prepaid.map((x) => (
                 <li key={x.poId} className="flex flex-wrap items-center gap-2 py-2">
@@ -123,7 +128,7 @@ export default async function PayablesPage() {
       )}
       {(direct.length > 0 || card.length > 0) && (
         <div className="mt-4">
-          <Card title="결의서로 승인한 지출·카드" help={{ kind: "panel", id: "pay.direct" }}>
+          <Card title="업체 아닌 낼 돈 · 결의서로 승인한 지출·카드" help={{ kind: "panel", id: "pay.direct" }}>
             <ul className="divide-y divide-[var(--line)] text-sm">
               {direct.map(({ e }) => (
                 <li key={e.id} className="flex flex-wrap items-center gap-2 py-2">

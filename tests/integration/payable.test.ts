@@ -183,3 +183,42 @@ describe("선입금(대표 결정 2026-11-12)", () => {
     expect(await prepaidBalances(db, "2026-11-30")).toEqual([]);
   });
 });
+
+describe("매입처 원장 조회(대표 2026-12-04)", () => {
+  it("이월·매입·지급·잔액, 건별·지급별, 찾기, 매출처와 사업자번호로 잇기", async () => {
+    const { apLedger, normApQuery, counterpartOf } = await import("@/modules/money/ap-ledger");
+    const sid = await sup({ payTerm: "now" });
+    await receivedPo(sid, "PO-2610-0001", new Date("2026-10-20T01:00:00Z"));
+    await receivedPo(sid, "PO-2611-0001", now);
+    await syncPayables(db, now);
+    const ps = await listPayables(db, sid);
+    const oct = ps.find((p) => p.sourceNo === "PO-2610-0001")!;
+    const s = await createExpense(db, acct(), { category: "", supplierId: "", payeeName: "", sourceKind: "settle", sourceId: sid, payableIds: [oct.id], purpose: "", supplyWon: 100_000, vatWon: 10_000, evidenceKind: "tax_invoice", evidenceNo: "TI-1", evidenceOn: "2026-11-10", dueOn: "", payMethod: "transfer", files: [] }, now);
+    const [doc] = await db.select().from(schema.approvalDoc).where(eq(schema.approvalDoc.id, s.approvalDocId));
+    const who = (doc.steps as { kind: string; candidates: string[] }[]).find((x) => x.kind === "approve")!.candidates[0];
+    await act(db, s.approvalDocId, who, "approve", null, now);
+    await db.update(schema.expense).set({ paidAt: now, paidOn: "2026-11-10", paidBy: ids.account }).where(eq(schema.expense.id, s.id));
+
+    const q = normApQuery({ s: sid, from: "2026-11-01", to: "2026-11-30" }, "2026-11-10");
+    const r = await apLedger(db, q, now);
+    expect(r.blocks).toHaveLength(1);
+    const b = r.blocks[0];
+    expect(b.carry).toBe(110_000);
+    expect(b.entries.map((e) => [e.kind, e.buy, e.pay, e.balance])).toEqual([
+      ["carry", 0, 0, 110_000],
+      ["buy", 110_000, 0, 220_000],
+      ["pay", 0, 110_000, 110_000],
+    ]);
+    expect(b.balance).toBe(110_000);
+    const items = await apLedger(db, { ...q, from: "2026-10-01", view: "items", state: "paid" }, now);
+    expect(items.items.map((x) => x.sourceNo)).toEqual(["PO-2610-0001"]);
+    const pays = await apLedger(db, { ...q, view: "pays", q: s.docNo.slice(-4) }, now);
+    expect(pays.pays).toMatchObject([{ docNo: s.docNo, paid: true, amountWon: 110_000, count: 1 }]);
+    // 사업자번호가 같은 업체 고객이 있으면 서로 잇는다
+    await db.update(schema.supplier).set({ bizNo: "2208162517" }).where(eq(schema.supplier.id, sid));
+    expect(await counterpartOf(db, "supplier", "220-81-62517")).toBeNull();
+    const [c] = await db.insert(schema.customer).values({ name: "한빛상사", kind: "business", bizNo: "220-81-62517" }).returning();
+    expect(await counterpartOf(db, "supplier", "2208162517")).toMatchObject({ href: `/money/accounts/${c.id}` });
+    expect(await counterpartOf(db, "customer", "220-81-62517")).toMatchObject({ href: `/money/payables/${sid}` });
+  });
+});

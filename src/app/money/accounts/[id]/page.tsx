@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { counterpartOf } from "@/modules/money/ap-ledger";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { creditLedger } from "@/modules/money/credit";
@@ -19,7 +20,7 @@ const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 export default async function CreditLedgerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const [{ id }, q] = await Promise.all([params, searchParams]);
   const user = await requireUser();
-  if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">업체 외상은 상담원·공장장·회계 담당·대표가 봅니다.</p>;
+  if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">매출처 원장은 상담원·공장장·회계 담당·대표가 봅니다.</p>;
   const db = await getDb();
   const docs = await tradeDocList(db, id);
   const r = await creditLedger(db, id);
@@ -27,6 +28,7 @@ export default async function CreditLedgerPage({ params, searchParams }: { param
   const dr = { ...(await billDrafts(db, id)), remindDays: basis.remindDays };
   const today = seoulDate();
   const canBill = can(user, "money.close_month");
+  const other = await counterpartOf(db, "customer", r.c.bizNo);
   return (
     <>
       <PageTitle
@@ -48,6 +50,15 @@ export default async function CreditLedgerPage({ params, searchParams }: { param
       >
         {r.c.name} 매출처
       </PageTitle>
+      {other && (
+        <p className="mb-3 text-sm">
+          이 업체는 우리 매입처이기도 합니다:{" "}
+          <Link href={other.href} className="text-[var(--accent)]">
+            {other.name} {other.label}
+          </Link>{" "}
+          <span className="text-xs text-[var(--muted)]">(받을 돈과 낼 돈은 상계하지 않고 따로 봅니다)</span>
+        </p>
+      )}
       <ErrorBox message={q.error} />
       {q.notice && <Notice>{q.notice}</Notice>}
       {r.c.kind !== "business" && <p className="mb-3 text-sm text-[var(--warn)]">지금은 개인 고객입니다. 외상 출고는 업체 고객만 할 수 있습니다.</p>}

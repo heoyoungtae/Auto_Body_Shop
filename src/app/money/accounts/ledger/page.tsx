@@ -61,7 +61,6 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
       <div className="no-print print:hidden">
         <PageTitle
           help="credit.ledger"
-          crumbs={[{ label: "업체 외상", href: "/money/accounts" }]}
           sub="조건을 고르고 조회하면 목록이 만들어집니다. 인쇄·엑셀은 지금 보이는 목록 그대로 나옵니다."
           actions={
             <>
@@ -73,7 +72,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
           }
         >
           <span className="inline-flex flex-wrap items-center gap-3">
-            매출처 원장
+            매출처 원장 조회
             <form method="get" className="inline-flex text-base font-normal">
               {keep("customerId")}
               <AutoSubmit>

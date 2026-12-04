@@ -345,12 +345,6 @@ export const MENU: MenuGroup[] = [
         std: "STD-12",
       },
       {
-        label: "업체 외상(외상매출금)",
-        perm: ["money.view"],
-        href: "/money/accounts",
-        std: "STD-12",
-      },
-      {
         section: "낼 돈",
         label: "지출 결의",
         perm: ["expense.draft", "expense.pay"],
@@ -359,7 +353,15 @@ export const MENU: MenuGroup[] = [
       },
       { label: "정기 결의", perm: ["expense.draft"], href: "/money/expenses/recurring", std: "STD-12" },
       {
-        label: "외상매입금·미지급금",
+        // 매출처·매입처 원장은 따로, 조회·인쇄 틀은 같게(대표 결정 2026-12-04). 업체 외상·외상매입금/미지급금 화면을 대신함
+        section: "거래처 원장",
+        label: "매출처 원장",
+        perm: ["money.view"],
+        href: "/money/accounts",
+        std: "STD-12",
+      },
+      {
+        label: "매입처 원장",
         perm: ["expense.draft", "expense.pay"],
         href: "/money/payables",
         std: "STD-12",
