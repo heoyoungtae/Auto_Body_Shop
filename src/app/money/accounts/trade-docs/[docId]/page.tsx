@@ -1,4 +1,4 @@
-// 일자별 거래명세서(TS) 한 장 보기·인쇄(대표 2026-12-04). 양식은 업체 설정대로: 테크베이 = 테크베이 요구 양식(A4 가로), 나머지 = 우리 앱 양식(A4 세로).
+// 일자별 거래명세서(TS) 한 장 보기·인쇄(대표 2026-12-04). 양식은 업체 설정대로(머리 단추: 정비명세서 인쇄·엑셀·PDF·인쇄, 대표 2026-12-05 고침본·업체에 줌 뺌): 테크베이 = 테크베이 요구 양식(A4 가로), 나머지 = 우리 앱 양식(A4 세로).
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -8,9 +8,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { tradeStatement } from "@/modules/money/trade-statement";
 import { loadShopInfo } from "@/modules/platform/shop";
 import { requireUser, userMessage } from "../../../../_lib/session";
-import { SubmitButton } from "../../../../_submit";
 import { Badge, buttonClass, Empty, ErrorBox, Notice, PageTitle } from "../../../../_ui";
-import { tradeDocSentAction } from "../../actions";
 import { PdfButton, PrintButton } from "../../../../reports/print-button";
 import { AppTradeSheet } from "../../app-trade-sheet";
 import { TradeSheet } from "../../trade-sheet";
@@ -42,16 +40,10 @@ export default async function TradeDocPage({ params, searchParams }: { params: P
           sub={`${head.customer.name} · 출고일 ${head.doc.tradeOn} · ${view.rows.length}대 · 합계 ${view.total.toLocaleString("ko-KR")}원 · ${TRADE_FORMS[head.form]}`}
           actions={
             <>
-              {!locked && view.rows.length > 0 && (
-                <Link href={`/money/accounts/${cid}/trade?${st}`} className={buttonClass("secondary")}>
-                  {meta.state === "confirmed" ? "고침본 만들기" : "작업내용 고치기"}
-                </Link>
-              )}
               {view.rows.length > 0 && (
-                <form action={tradeDocSentAction}>
-                  <input type="hidden" name="docId" value={docId} />
-                  <SubmitButton variant="secondary">업체에 줌(오늘)</SubmitButton>
-                </form>
+                <Link href={`/money/accounts/${cid}/statements?${st}`} className={buttonClass("secondary")}>
+                  정비명세서 인쇄
+                </Link>
               )}
               {head.form === "techbay" && view.rows.length > 0 && (
                 <a href={`/api/trade-statement/${cid}?${st}`} className={buttonClass("secondary")}>

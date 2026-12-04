@@ -124,9 +124,9 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "" }: { db: D
 }
 
 type Row = { carName: string; supplyWon: number; vatWon: number; amounts: Record<(typeof TRADE_COLS)[number]["key"], number> };
-type Line = Pick<CreditLine, "statementId" | "deliveredOn" | "tradeDocId" | "roId" | "plateNo" | "totalWon" | "billDeferOn" | "billDeferNote"> & { tradeDocNo: string | null };
+type Line = Pick<CreditLine, "statementId" | "statementNo" | "deliveredOn" | "tradeDocId" | "roId" | "plateNo" | "totalWon" | "billDeferOn" | "billDeferNote"> & { tradeDocNo: string | null };
 
-/** 차 한 대씩: 순번·출고일자·거래명세서·차종·차량번호·항목별 금액·공급가액·부가세·합계(대표 2026-12-05). adjust 면 줄 끝 조율 아이콘 */
+/** 차 한 대씩: 순번·출고일자·정비점검명세서(대표 2026-12-05 거래명세서에서 바꿈)·차종·차량번호·항목별 금액·공급가액·부가세·합계(대표 2026-12-05). adjust 면 줄 끝 조율 아이콘 */
 function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: Map<string, Row>; techbay: boolean; id: string; adjust: boolean }) {
   return (
       <div className="mt-1.5 overflow-x-auto">
@@ -135,7 +135,7 @@ function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: M
               <tr className="text-right">
                 <th className="py-1 pr-2 text-center font-medium">순번</th>
                 <th className="pr-2 text-left font-medium">출고일자</th>
-                <th className="pr-2 text-left font-medium">거래명세서</th>
+                <th className="pr-2 text-left font-medium">정비점검명세서</th>
                 <th className="pr-2 text-left font-medium">차종</th>
                 <th className="pr-2 text-left font-medium">차량번호</th>
                 {TRADE_COLS.map((c) => (
@@ -157,13 +157,9 @@ function CarTable({ lines, rows, techbay, id, adjust }: { lines: Line[]; rows: M
                     <td className="py-1 pr-2 text-center">{i + 1}</td>
                     <td className="whitespace-nowrap pr-2 text-left">{l.deliveredOn.slice(5)}</td>
                     <td className="whitespace-nowrap pr-2 text-left text-xs">
-                      {l.tradeDocId ? (
-                        <Link href={`/money/accounts/trade-docs/${l.tradeDocId}`} className="text-[var(--accent)]">
-                          {l.tradeDocNo}
-                        </Link>
-                      ) : (
-                        "-"
-                      )}
+                      <Link href={`/repairs/${l.roId}/statement`} className="text-[var(--accent)]">
+                        {l.statementNo}
+                      </Link>
                     </td>
                     <td className="max-w-40 truncate pr-2 text-left" title={t?.carName ?? ""}>
                       {t?.carName}
