@@ -217,7 +217,7 @@ describe("매입처 원장 조회(대표 2026-12-04)", () => {
     // 사업자번호가 같은 업체 고객이 있으면 서로 잇는다
     await db.update(schema.supplier).set({ bizNo: "2208162517" }).where(eq(schema.supplier.id, sid));
     expect(await counterpartOf(db, "supplier", "220-81-62517")).toBeNull();
-    const [c] = await db.insert(schema.customer).values({ name: "한빛상사", kind: "business", bizNo: "220-81-62517", phone: "01000000000" }).returning();
+    const [c] = await db.insert(schema.customer).values({ name: "한빛상사", kind: "business", bizNo: "220-81-62517" }).returning();
     expect(await counterpartOf(db, "supplier", "2208162517")).toMatchObject({ href: `/money/accounts/${c.id}` });
     expect(await counterpartOf(db, "customer", "220-81-62517")).toMatchObject({ href: `/money/payables/${sid}` });
   });
