@@ -64,6 +64,8 @@ export function CarMap({
   className = "",
   car,
   plain = false,
+  face: faceIn,
+  onFace,
 }: {
   pins?: MapPin[];
   fills?: MapFill[];
@@ -80,12 +82,17 @@ export function CarMap({
   car?: CarLook;
   /** 인쇄용: 면 단추를 숨긴다 */
   plain?: boolean;
+  /** 보는 면을 밖에서 정할 때(견적 줄에 손대면 그 면으로). 없으면 그림이 스스로 기억한다 */
+  face?: "all" | View;
+  onFace?: (f: "all" | View) => void;
 }) {
   const body: BodyType = car?.body ?? "sedan";
   const attach = car?.attach ?? [];
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const VIEW_DEFS = viewDefsOf(body);
-  const [face, setFace] = useState<"all" | View>("all");
+  const [ownFace, setOwnFace] = useState<"all" | View>("all");
+  const face = faceIn ?? ownFace;
+  const setFace = (f: "all" | View) => (onFace ? onFace(f) : setOwnFace(f));
   const vb = face === "all" ? `0 0 ${MAP_W} ${MAP_H}` : (() => { const v = VIEW_DEFS.find((d) => d.view === face)!; return `${v.x - 14} ${v.y - 30} ${v.w + 28} ${v.h + 40}`; })();
   const pick = (e: React.MouseEvent<SVGPathElement> | React.KeyboardEvent<SVGPathElement>, v: ViewDef, s: Shape) => {
     if (!onPick || (canPick && !canPick(s.part))) return;
