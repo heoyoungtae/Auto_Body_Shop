@@ -12,7 +12,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { type EstimateCalc } from "./estimate-basis";
+import { type CatWords, DEFAULT_CAT_WORDS, type EstimateCalc, nameHas } from "./estimate-basis";
 import { loadBasis } from "./estimate-basis-store";
 import { isLineCategory, LINE_CATEGORIES, normCategory, smallPartOf, type LineCategory } from "./estimate-rules";
 
@@ -30,7 +30,7 @@ type RuleDamage = { part: string; subPart?: string | null; method: string; paint
  * 규칙으로 본 구분. 견적을 만들 때(buildLines)와 같은 기준이고, 코드가 없는(손으로 적은) 줄은 이름으로 본다.
  * 알 수 없으면 지금 구분을 그대로 둔다. 부품 줄은 늘 부품.
  */
-export function ruleCategory(l: RuleLine, d?: RuleDamage, calc?: EstimateCalc): LineCategory {
+export function ruleCategory(l: RuleLine, d?: RuleDamage, calc?: EstimateCalc, words: CatWords = DEFAULT_CAT_WORDS): LineCategory {
   const now = normCategory(l.category);
   if (now === "part") return "part";
   const code = l.laborCode ?? "";
@@ -40,16 +40,16 @@ export function ruleCategory(l: RuleLine, d?: RuleDamage, calc?: EstimateCalc): 
   const partScope = d?.paintScope === "part";
 
   if (/^(OUT-|CAL$|TOW$|WASH$)/.test(code)) return "etc";
-  if (/^(RST-|SHT-wheel|PNT-wheel)/.test(code) || /복원/.test(name)) return "restore";
-  if (code.startsWith("OVH-") || /오버홀/.test(name)) return "bumper";
+  if (/^(RST-|SHT-wheel|PNT-wheel)/.test(code) || nameHas(name, words.restore)) return "restore";
+  if (code.startsWith("OVH-") || nameHas(name, words.bumper)) return "bumper";
   if (bumperOvh && /^(SHT|PNT|MAT|INR|RI|RR)-bumper/.test(code)) return "bumper";
   if (/^(SPOT|TOUCH|PNT-molding|PNT-spoiler)/.test(code)) return "spot";
   if (/^(PNT|MAT|INR)-/.test(code) && (partScope || small)) return "spot";
-  if (/부분(도장|도색)|터치업|붓펜/.test(name)) return "spot";
-  if (/^(RI|RR)-/.test(code) || /탈부착|재조립|탈착|떼었다/.test(name)) return "detach";
-  if (code.startsWith("SHT-") || /판금/.test(name)) return "sheet";
-  if (/^(PNT|MAT|INR)-/.test(code) || /도장|도색/.test(name)) return "paint";
-  if (/외주|보정|탁송|세차/.test(name)) return "etc";
+  if (nameHas(name, words.spot)) return "spot";
+  if (/^(RI|RR)-/.test(code) || nameHas(name, words.detach)) return "detach";
+  if (code.startsWith("SHT-") || nameHas(name, words.sheet)) return "sheet";
+  if (/^(PNT|MAT|INR)-/.test(code) || nameHas(name, words.paint)) return "paint";
+  if (nameHas(name, words.etc)) return "etc";
   return now;
 }
 
@@ -78,7 +78,7 @@ export async function recategorizeView(db: Db, estimateIds: string[]): Promise<R
   const dById = new Map(dmg.map((d) => [d.id, d]));
   const sts = await db.select({ estimateId: repairStatement.estimateId, docNo: repairStatement.docNo }).from(repairStatement).where(inArray(repairStatement.estimateId, ids));
   const order = new Map(ids.map((id, i) => [id, i]));
-  const { calc } = await loadBasis(db);
+  const { calc, catWords } = await loadBasis(db);
   return ests
     .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
     .map((e) => ({
@@ -95,7 +95,7 @@ export async function recategorizeView(db: Db, estimateIds: string[]): Promise<R
             won: l.qty * l.unitWon + l.laborWon,
             approved: l.approved,
             category,
-            suggested: ruleCategory(l, l.damageId ? dById.get(l.damageId) : null, calc),
+            suggested: ruleCategory(l, l.damageId ? dById.get(l.damageId) : null, calc, catWords),
             locked: category === "part",
           };
         }),

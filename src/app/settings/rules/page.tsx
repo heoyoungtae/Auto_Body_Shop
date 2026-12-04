@@ -32,6 +32,8 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
     assign: !isDefaultPeople(pb, "processSkill") || !isDefaultPeople(pb, "assignPool") || !isDefaultPeople(pb, "assignOrder"),
     onboard: !isDefaultPeople(pb, "onboard"),
     reviewItems: !isDefaultPeople(pb, "review") || !isDefaultPeople(pb, "exit"),
+    lineCat: !isDefaultBasis(basis, "catWords"),
+    bodyType: !isDefaultBasis(basis, "bodyWords"),
     fiveS: !isDefaultQuality(qb, "zones") || !isDefaultQuality(qb, "daily"),
     survey: !isDefaultQuality(qb, "survey"),
     ppe: !isDefaultQuality(qb, "ppe"),

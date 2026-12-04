@@ -4,6 +4,7 @@ import { closedReason, type ShopCalendar } from "@/modules/platform/business-day
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
+import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { appUser, consent, MAIN_BRANCH_ID, consentRequest, consultation, customer, repairOrder, vehicle } from "@/db/schema";
 import { decrypt, encrypt, maskPhone, normalizePhone, phoneHash, randomToken, sha256 } from "@/modules/auth/crypto";
 import { sendNotice } from "@/modules/messaging/service";
@@ -726,21 +727,21 @@ export const resultLabel = (r: string) => RESULT_LABEL[r as keyof typeof RESULT_
 
 // ── 문자·알림톡 링크로 동의 받기(F-13-01, 방법 '고객용 화면') ──
 export { CONSENT_LINK_DAYS } from "./consent-const";
-import { CONSENT_LINK_DAYS } from "./consent-const";
 
 export const appUrl = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 
-/** 동의 요청 링크를 만들어 보낸다. 링크는 CONSENT_LINK_DAYS 일 동안 열린다 */
+/** 동의 요청 링크를 만들어 보낸다. 링크는 정책값(처음 3일) 동안 열린다 */
 export async function sendConsentRequest(db: Db, actorId: string | null, customerId: string, consultId: string | null, now = new Date(), f: typeof fetch = fetch) {
   const st = await consentState(db, customerId);
   if (st.required && st.current) throw new CustomerError("이미 필수 동의를 받은 고객입니다");
   const token = randomToken(24);
+  const linkDays = (await loadPolicy(db, seoulDate(now)))["consult.consent_link_days"];
   const [req] = await db
     .insert(consentRequest)
-    .values({ tokenHash: sha256(token), customerId, consultId, expiresAt: new Date(now.getTime() + CONSENT_LINK_DAYS * 864e5), createdBy: actorId })
+    .values({ tokenHash: sha256(token), customerId, consultId, expiresAt: new Date(now.getTime() + linkDays * 864e5), createdBy: actorId })
     .returning({ id: consentRequest.id });
   const p = await phoneForNotice(db, customerId);
-  const r = await sendNotice(db, { key: "consent_request", to: p.to, vars: { 고객명: p.name, 동의링크: `${appUrl()}/consent/${token}`, 기한: `${CONSENT_LINK_DAYS}일` }, purpose: "동의 요청", customerName: p.name, sentBy: actorId }, f);
+  const r = await sendNotice(db, { key: "consent_request", to: p.to, vars: { 고객명: p.name, 동의링크: `${appUrl()}/consent/${token}`, 기한: `${linkDays}일` }, purpose: "동의 요청", customerName: p.name, sentBy: actorId }, f);
   await db.update(consentRequest).set({ sentOk: r.ok }).where(eq(consentRequest.id, req.id));
   await writeAudit(db, { actorId, action: "consent.request", entityType: "customer", entityId: customerId, after: { ok: r.ok, channel: r.channel } });
   return { ...r, token };
@@ -799,7 +800,7 @@ export async function purgeUnconsented(db: Db, now = new Date()) {
     const [c] = await db.select({ enc: customer.phoneEnc }).from(customer).where(eq(customer.id, cid));
     if (!c?.enc) continue;
     await db.update(customer).set({ phoneEnc: null, phoneHash: null, phoneMasked: null, updatedAt: now }).where(eq(customer.id, cid));
-    await writeAudit(db, { actorId: null, action: "customer.phone_removed", entityType: "customer", entityId: cid, after: { reason: `동의 요청 ${CONSENT_LINK_DAYS}일 안에 동의 없음` } });
+    await writeAudit(db, { actorId: null, action: "customer.phone_removed", entityType: "customer", entityId: cid, after: { reason: "동의 요청 링크 기한 안에 동의 없음" } });
     n++;
   }
   return `동의 없는 연락처 ${n}건 삭제`;
@@ -822,8 +823,8 @@ export async function trimHints(db: Db) {
 
 /** 차량 칸 추천: 색상 코드·트림(이 공업사 기록) */
 export async function vehicleHints(db: Db) {
-  const [colors, trims] = await Promise.all([colorHints(db), trimHints(db)]);
-  return { colors, trims };
+  const [colors, trims, basis] = await Promise.all([colorHints(db), trimHints(db), loadBasis(db)]);
+  return { colors, trims, bodyWords: basis.bodyWords };
 }
 
 export async function colorHints(db: Db) {

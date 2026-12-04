@@ -38,8 +38,8 @@ export const RULES: RuleEntry[] = [
   { k: "techbay", g: "estimate", name: "테크베이 글 읽기 규칙·기억한 말", state: "settings", where: "설정 › 테크베이", href: "/settings/techbay?tab=words" },
   { k: "insurers", g: "estimate", name: "보험사별 계약 공임·부품 할인율", state: "settings", where: "설정 › 보험사·AOS", href: "/settings/insurers" },
   { k: "parts", g: "estimate", name: "차 부위 목록·코드·그림 면·차형", state: "view", where: "설정 › 견적 기준(보기만)", href: "/settings/estimate-basis", note: "차 그림과 그동안의 기록에 묶여 있어 개발로 더합니다. 없는 부위는 견적의 '목록에 없는 부위 넣기'로 씁니다." },
-  { k: "lineCat", g: "estimate", name: "견적 항목 구분 8가지를 나누는 기준", state: "builtin", where: "설정 › 견적 기준(옮길 곳)", bundle: 6 },
-  { k: "bodyType", g: "estimate", name: "차종 이름 → 차형(세단·SUV…) 알아보기", state: "builtin", where: "설정 › 견적 기준(옮길 곳)", bundle: 6 },
+  { k: "lineCat", g: "estimate", name: "손으로 적은 견적 줄의 항목 구분(8가지)을 정하는 낱말", state: "settings", where: "설정 › 견적 기준 › 구분·차형 낱말", href: "/settings/estimate-basis?tab=words" },
+  { k: "bodyType", g: "estimate", name: "차종 이름 → 차형(세단·SUV…) 짐작 낱말", state: "settings", where: "설정 › 견적 기준 › 구분·차형 낱말", href: "/settings/estimate-basis?tab=words" },
   // 작업·검사(2묶음)
   { k: "procChecks", g: "work", name: "공정별 자주 검사·사진 필수·기준 메모", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis" },
   { k: "inspect", g: "work", name: "최종 검사 항목(F-05-01)·차례·묻는 공정", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis?tab=inspect" },
@@ -69,9 +69,10 @@ export const RULES: RuleEntry[] = [
   { k: "ppe", g: "people", name: "화학물질 분류별 기본 보호구", state: "settings", where: "설정 › 품질·안전 기준", href: "/settings/quality-basis?tab=ppe" },
   { k: "qualityView", g: "people", name: "5S 월간 평가 항목·점수, 불만 분류, 보호구·공구 점검 목록", state: "view", where: "설정 › 품질·안전 기준(보기만)", href: "/settings/quality-basis?tab=view", note: "품질목표·불만 집계·화학물질 기록·공구 대장과 묶여 있어 보기만 합니다." },
   // 고객·수리 나머지(6묶음)
-  { k: "consentLink", g: "estimate", name: "고객 동의 링크 3일·내 차 수첩 링크 90일·하루 주행 40km 추정, 차량 수첩 정비 주기", state: "builtin", where: "설정 › 고객 기준(만들 곳)", bundle: 6 },
-  { k: "claimDun", g: "estimate", name: "보험 청구 독촉 30일(정책값 '보험 미수 독촉'과 같은 값이 화면에 따로 박혀 있음)", state: "builtin", where: "정책값(옮길 곳)", bundle: 6 },
-  { k: "repairMisc", g: "estimate", name: "손상 사진 최대 6장, 수입 부품 등록 기한 3일, 국세청 휴·폐업 다시 확인 7일, 견적서 비슷한 품목 판단 0.72", state: "builtin", where: "정책값(옮길 곳)", bundle: 6 },
+  { k: "consentLink", g: "estimate", name: "고객 동의 링크 3일·내 차 수첩 링크 90일·하루 주행 40km 추정", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
+  { k: "carbookItems", g: "estimate", name: "내 차 수첩 소모품 기본 교체 주기", state: "settings", where: "설정 › 내 차 수첩", href: "/settings/carbook" },
+  { k: "claimDun", g: "estimate", name: "보험 손해사정 요청 1영업일·청구 3영업일·미수 독촉 30일", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
+  { k: "repairMisc", g: "estimate", name: "손상 사진 줄마다 6장, 국세청 휴·폐업 다시 확인 7일, 견적서 같은 품목 이름 닮음 72%", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
   // 공통
   { k: "policies", g: "common", name: "기한·주기·기준 점수 같은 숫자(정책값)", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
   { k: "delegation", g: "common", name: "업무·금액별 최종 승인자(전결 규정)", state: "settings", where: "설정 › 전결 규정", href: "/settings/delegation" },

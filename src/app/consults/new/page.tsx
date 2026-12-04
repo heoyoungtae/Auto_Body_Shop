@@ -11,6 +11,7 @@ import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { createConsultAction } from "../actions";
+import { loadPolicy } from "@/modules/platform/policy";
 import { ConsentFields, ConsultFields, NewCustomerFields, NewVehicleFields, type ConsultPrefill } from "../consult-form";
 import type { VehicleHints } from "../vehicle-fields";
 import { Calendar } from "../calendar";
@@ -45,6 +46,7 @@ export default async function NewConsult({ searchParams }: { searchParams: Promi
   const found = q.q ? await searchCustomers(db, q.q) : [];
   const cal = await reservationCalendar(db, 60);
   const hints = await vehicleHints(db);
+  const linkDays = (await loadPolicy(db))["consult.consent_link_days"];
   // 찾았는데 없으면, 친 값을 새 고객 칸에 넣어 준다(다시 치지 않게)
   const typed = q.q?.trim() ?? "";
   const typedPhone = PHONE_RE.test(normalizePhone(typed)) ? typed : undefined;
@@ -137,7 +139,7 @@ export default async function NewConsult({ searchParams }: { searchParams: Promi
                   </Link>
                 </p>
                 {!(cust.consent.required && cust.consent.current) && (
-                  <ConsentFields checked={["required", ...(cust.consent.photo ? ["photo"] : []), ...(cust.consent.marketing ? ["marketing"] : [])]} />
+                  <ConsentFields linkDays={linkDays} checked={["required", ...(cust.consent.photo ? ["photo"] : []), ...(cust.consent.marketing ? ["marketing"] : [])]} />
                 )}
                 {cust.vehicles.length ? (
                   <VehiclePick vehicles={cust.vehicles} selected={s.vehicleId} from={vehicleSrc} hints={hints} />
@@ -147,7 +149,7 @@ export default async function NewConsult({ searchParams }: { searchParams: Promi
               </fieldset>
             ) : (
               <>
-                <NewCustomerFields phone={typedPhone} />
+                <NewCustomerFields phone={typedPhone} linkDays={linkDays} />
                 <fieldset className="space-y-4 rounded-lg border border-[var(--line)] p-4">
                   <legend className="px-1 text-sm font-semibold">차량</legend>
                   <NewVehicleFields v={{ plateNo: typedPlate }} hints={hints} />

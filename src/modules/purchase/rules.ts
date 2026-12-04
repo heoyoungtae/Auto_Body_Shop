@@ -245,8 +245,6 @@ export const DISPOSE_METHODS = { sell: "매각", scrap: "폐기", donate: "기�
 export type DisposeMethod = keyof typeof DISPOSE_METHODS;
 export const CHECK_RESULTS = { ok: "있음(이상 없음)", lost: "없음(분실)", broken: "파손" } as const;
 export type CheckResult = keyof typeof CHECK_RESULTS;
-/** 등록 기한: 받은 날부터 3일(9.2) */
-export const FX_REGISTER_DAYS = 3;
 
 /** 다음 관리 번호(FX-001, FX-002 …) */
 export function nextFxNo(existing: string[]) {

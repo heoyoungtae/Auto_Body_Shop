@@ -394,6 +394,22 @@ export const POLICY_HELP: Record<PolicyKey, string> = {
     "한 분기에 같은 유형 고객 불만이 이만큼 있으면 경영 검토 안건으로 올립니다.",
   "risk.ha_measure_score":
     "위험성(가능성 × 중대성)이 이 점수 이상이면 감소 대책·담당·기한을 정해야 확정합니다.",
+  "insurance.request_business_days":
+    "보험 수리는 입고한 뒤 이 영업일 안에 보험사에 손해사정을 요청합니다. 지나면 할 일에 늦음으로 나옵니다.",
+  "insurance.claim_business_days":
+    "보험 수리는 출고한 뒤 이 영업일 안에 보험사에 청구합니다.",
+  "consult.consent_link_days":
+    "상담 때 고객 휴대폰으로 보내는 개인정보 동의 링크가 이 날수 동안 열립니다. 그동안 동의가 없으면 전화번호를 지웁니다.",
+  "carbook.link_days":
+    "알림톡으로 보내는 내 차 수첩 링크가 이 날수 동안 열립니다.",
+  "carbook.km_per_day":
+    "고객 주행거리 기록이 30일보다 짧을 때 오늘 주행거리와 소모품 교체 때를 짐작하는 하루 주행거리입니다(40km = 1년 약 1만 5천 km).",
+  "diagnosis.damage_photo_max":
+    "진단 줄(손상 부위) 하나에 붙일 수 있는 근접 사진 수입니다.",
+  "supplier.nts_fresh_days":
+    "지급 결의 화면을 열 때 협력업체 휴·폐업 결과가 이 날수보다 오래됐으면 국세청에 다시 묻습니다.",
+  "stock.quote_similar_pct":
+    "업체 견적서를 올릴 때 품목 이름이 이만큼 닮았으면 같은 품목으로 봅니다. 높이면 덜 묶고, 낮추면 더 묶습니다.",
   "risk.inc_report_hours":
     "사고를 접수한 뒤 이 시간 안에 보고서를 씁니다. 지나면 할 일에 늦음으로 나옵니다.",
   "competency.min_solo_level":

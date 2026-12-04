@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { UserError } from "@/modules/platform/errors";
 import { applyBasisImport, dropBasisImport, stageBasisImport } from "@/modules/repair/estimate-basis-xlsx";
 import { getDb } from "@/db/runtime";
-import { isCatStep } from "@/modules/repair/estimate-basis";
-import { isResetWhich, resetBasis, revertBasis, saveCalc, saveCatOrder, savePartOrder } from "@/modules/repair/estimate-basis-store";
+import { CAT_WORD_ORDER, isCatStep } from "@/modules/repair/estimate-basis";
+import { BODY_WORD_ORDER } from "@/modules/repair/body-map";
+import { isResetWhich, resetBasis, revertBasis, saveCalc, saveCatOrder, savePartOrder, saveWordSets } from "@/modules/repair/estimate-basis-store";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/estimate-basis";
@@ -46,6 +47,20 @@ export async function saveCalcAction(form: FormData) {
   redirect(noticeUrl(back, "계산 비율을 저장했습니다. 다음에 만드는 견적(진단에 맞추기·단가 다시 계산 포함)부터 씁니다(이미 만든 견적 줄은 그대로)"));
 }
 
+/** 구분 낱말·차형 낱말(칸 이름 w_<키>) */
+export async function saveWordsAction(form: FormData) {
+  const user = await requireUser();
+  const set = String(form.get("set") ?? "") === "bodyWords" ? "bodyWords" : "catWords";
+  const keys: readonly string[] = set === "bodyWords" ? BODY_WORD_ORDER : CAT_WORD_ORDER;
+  const back = `${BACK}?tab=words`;
+  try {
+    await saveWordSets(await getDb(), user, set, Object.fromEntries(keys.map((k) => [k, String(form.get(`w_${k}`) ?? "")])));
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, set === "bodyWords" ? "차형 낱말을 저장했습니다. 차형을 고르지 않은 차는 이 낱말로 짐작합니다" : "구분 낱말을 저장했습니다. '항목 구분 다시 분류'의 제안부터 씁니다"));
+}
+
 export async function resetBasisAction(form: FormData) {
   const user = await requireUser();
   const w = String(form.get("which") ?? "");
@@ -55,7 +70,7 @@ export async function resetBasisAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl(BACK, userMessage(e)));
   }
-  redirect(noticeUrl(which === "calc" ? `${BACK}?tab=calc` : BACK, "처음 값으로 돌렸습니다"));
+  redirect(noticeUrl(which === "calc" ? `${BACK}?tab=calc` : which === "words" ? `${BACK}?tab=words` : BACK, "처음 값으로 돌렸습니다"));
 }
 
 export async function revertBasisAction(form: FormData) {
