@@ -41,7 +41,8 @@ function Hidden({ woId, stepId, intent }: { woId: string; stepId?: string; inten
 }
 
 /** 공정별로 더 적는 것: 판금=용접 방식(필수). 조색 배합·건조 조건은 선택이라 한 묶음으로 접어 둔다(대표 2026-12-02) */
-function DetailFields({ processes }: { processes: string[] }) {
+/** colorCode = 차량 정보의 색상 코드(테크베이 외장에서 들어온 값 포함). 컬러 코드 칸에 미리 채운다(대표 결정 2026-12-04) */
+function DetailFields({ processes, colorCode }: { processes: string[]; colorCode?: string | null }) {
   const color = processes.includes("color");
   const dry = processes.includes("dry");
   return (
@@ -55,7 +56,7 @@ function DetailFields({ processes }: { processes: string[] }) {
           <div className="mt-2 grid gap-3 md:grid-cols-2">
             {color && (
               <>
-                <TextField help="work.colorCode" name="colorCode" />
+                <TextField help="work.colorCode" name="colorCode" defaultValue={colorCode ?? undefined} from={colorCode ? "차량 정보" : undefined} />
                 <TextField help="work.paintMaker" name="paintMaker" />
                 <TextField help="work.mixNo" name="mixNo" />
                 <TextField help="work.lot" name="lot" />
@@ -208,7 +209,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                             options={todo.flatMap((s) => (isProcess(s.process) ? PROCESSES[s.process].checks.map((c) => ({ value: checkValue(s.process, c), label: `${processLabel(s.process)}: ${c}` })) : []))}
                             allLabel={checkAll ? "모두 이상 없음" : undefined}
                           />
-                          <DetailFields processes={todo.map((s) => s.process)} />
+                          <DetailFields processes={todo.map((s) => s.process)} colorCode={v.colorCode} />
                           <TextAreaField help="work.stepNote" name="stepNote" rows={2} />
                           <p className={`text-xs ${photoHave < photoNeed ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}>
                             끝내려면: 자주 검사 모두 확인 · 사진 {perGroup ? (photoNeed > 0 ? `묶음에 ${photoNeed}장 이상(지금 ${photoHave}장)` : `선택(지금 ${photoHave}장)`) : `사진이 필요한 공정마다 1장(${photoHave}/${photoNeed})`}
@@ -302,7 +303,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                       <AssistForm id={`wf-${s.id}`} action={workAction} className="space-y-3 rounded-md border border-[var(--line)] p-3">
                         <Hidden woId={w.id} stepId={s.id} intent="finish" />
                         <CheckGroup help="work.checks" name="checks" options={p.checks.map((c) => ({ value: c, label: c }))} allLabel={checkAll ? "모두 이상 없음" : undefined} />
-                        <DetailFields processes={[s.process]} />
+                        <DetailFields processes={[s.process]} colorCode={v.colorCode} />
                         <TextAreaField help="work.stepNote" name="stepNote" rows={2} />
                         <p className={`text-xs ${p.photo && !s.photos.length ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}>
                           끝내려면: 자주 검사 {p.checks.length}개 모두 확인{p.photo ? ` · 사진 1장 이상(지금 ${s.photos.length}장)` : ""}

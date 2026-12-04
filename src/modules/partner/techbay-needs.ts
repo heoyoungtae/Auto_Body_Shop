@@ -96,3 +96,16 @@ export function dueFromMemo(memo: string | null | undefined, base: string): stri
   if (dt.getUTCMonth() !== mo - 1) return null;
   return dt.toISOString().slice(0, 10);
 }
+
+/** 테크베이 외장 글에서 색상 코드만 읽는다(대표 결정 2026-12-04). '판테라 그레이(PG9)' → 'PG9', 'PG9' → 'PG9'.
+ *  괄호 안(없으면 글 전체)이 영문·숫자 2~6자일 때만 코드로 본다. 못 읽으면 null(사람이 적음) */
+export function colorCodeOf(text: string | null | undefined): string | null {
+  const t = (text ?? "").trim();
+  if (!t) return null;
+  const inParen = [...t.matchAll(/[(（]\s*([^()（）]+?)\s*[)）]/g)].map((m) => m[1]);
+  for (const c of [...inParen.reverse(), ...(inParen.length ? [] : [t])]) {
+    const code = c.replace(/\s+/g, "").toUpperCase();
+    if (/^(?=.*[A-Z])[A-Z0-9]{2,6}$/.test(code)) return code;
+  }
+  return null;
+}

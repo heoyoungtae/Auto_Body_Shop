@@ -44,6 +44,15 @@ export const DEFAULT_POLICY = {
     max: 8,
     clause: "2.1",
   },
+  // 테크베이 주문 외장 색 → 차량 색상 코드(대표 결정 2026-12-04). 빈 칸만 채우고, 이미 적힌 코드와 다르면 알리기만 한다
+  "intake.techbay_color": {
+    value: 1,
+    unit: "(1=켬, 0=끔)",
+    label: "테크베이 외장 색을 차량 색상 코드에 넣기",
+    clause: "1.1",
+    min: 0,
+    max: 1,
+  },
   "intake.sign_skip": {
     value: 1,
     unit: "(1=생략, 0=서명 받음)",

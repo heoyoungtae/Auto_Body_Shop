@@ -14,10 +14,11 @@ import { ruleClashes } from "@/modules/partner/techbay-rules";
 import { ruleRow } from "@/modules/partner/techbay-rule-set";
 import { appUser as userTable } from "@/db/schema";
 import { inArray } from "drizzle-orm";
+import { loadPolicy } from "@/modules/platform/policy";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { techbayBaseRules } from "@/modules/partner/techbay-rules";
-import { BaseRulesCard, ConnectCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
+import { BaseRulesCard, ColorCard, ConnectCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 
 const TECHBAY_TABS = [
   { v: "connect", label: "연결" },
@@ -55,6 +56,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
       <Panels>
         {(tab === "connect" || tab === "watch") && !portal && <p data-wide="" className="text-sm text-[var(--muted)]">테크베이 연결과 감시는 대표·공장장·상담원이 정합니다.</p>}
         {tab === "connect" && portal && <ConnectCard st={await techbayStatus(db)} back={back} />}
+        {tab === "connect" && <ColorCard on={(await loadPolicy(db))["intake.techbay_color"] === 1} canEdit={user.roles.includes("owner")} />}
         {tab === "watch" && portal && <WatchCard watch={await techbayWatchInfo(db)} back={back} />}
         {tab === "watch" && portal && <MissedCard missed={await techbayMissedInfo(db)} back={back} />}
         {tab === "words" && <WordsCard words={await loadWords(db)} canEdit={can(user, "diag.confirm")} back={back} />}

@@ -19,7 +19,7 @@ import { techbayAction } from "../../portal-orders/actions";
 import { removeTbWordAction } from "../body-parts/actions";
 import { tvLinkAction } from "../tv/actions";
 import type { RuleGroup } from "@/modules/partner/techbay-rules";
-import { ruleRowAction, rulesResetAction, ruleTryAction } from "./actions";
+import { ruleRowAction, rulesResetAction, ruleTryAction, techbayColorAction } from "./actions";
 
 type St = Awaited<ReturnType<typeof techbayStatus>>;
 type Watch = Awaited<ReturnType<typeof techbayWatchInfo>>;
@@ -537,6 +537,26 @@ export function BaseRulesCard({
             ))}
           </ul>
         </details>
+      )}
+    </Card>
+  );
+}
+
+/** 외장 색 → 차량 색상 코드(대표 결정 2026-12-04). 켜고 끄기는 대표만 */
+export function ColorCard({ on, canEdit }: { on: boolean; canEdit: boolean }) {
+  return (
+    <Card title="외장 색 → 차량 색상 코드" help={{ kind: "panel", id: "set.tbColor" }}>
+      <p className="mb-2 text-sm text-[var(--muted)]">
+        주문의 외장 글(예: 판테라 그레이(PG9))에서 코드를 읽어 색상 코드가 빈 차에 넣습니다. 이미 다른 코드가 있으면 바꾸지 않고 알려 드립니다.{" "}
+        <Badge tone={on ? "ok" : "neutral"}>{on ? "켜짐" : "꺼짐"}</Badge>
+      </p>
+      {canEdit ? (
+        <form action={techbayColorAction}>
+          <input type="hidden" name="on" value={on ? "0" : "1"} />
+          <SubmitButton variant="secondary">{on ? "끄기" : "켜기"}</SubmitButton>
+        </form>
+      ) : (
+        <p className="text-xs text-[var(--muted)]">켜고 끄기는 대표가 합니다.</p>
       )}
     </Card>
   );

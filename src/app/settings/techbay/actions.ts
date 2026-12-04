@@ -3,7 +3,9 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { resetRules, restoreRules, saveRuleRow } from "@/modules/partner/techbay-check";
-import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
+import { changePolicy, loadPolicy } from "@/modules/platform/policy";
+import { seoulDate } from "@/modules/platform/time";
+import { errorUrl, noticeUrl, requireOwner, requireUser, userMessage } from "../../_lib/session";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const BASE = "/settings/techbay?tab=words";
@@ -63,4 +65,24 @@ export async function ruleTryAction(form: FormData) {
   await requireUser();
   const q = new URLSearchParams({ tab: "words", try: str(form, "try") });
   redirect(`/settings/techbay?${q}#rule-try`);
+}
+
+/** 외장 색 → 차량 색상 코드 켜고 끄기(정책값 intake.techbay_color, 대표 결정 2026-12-04) */
+export async function techbayColorAction(form: FormData) {
+  const user = await requireOwner();
+  const on = str(form, "on") === "1";
+  const back = "/settings/techbay";
+  let msg = "";
+  try {
+    const db = await getDb();
+    const today = seoulDate();
+    if ((await loadPolicy(db, today))["intake.techbay_color"] === (on ? 1 : 0)) msg = "이미 그 값입니다";
+    else {
+      await changePolicy(db, user.id, { key: "intake.techbay_color", value: on ? 1 : 0, effectiveFrom: today, reason: `설정 › 테크베이에서 ${on ? "켬" : "끔"}: 외장 색을 차량 색상 코드에 넣기` }, today);
+      msg = on ? "켰습니다. 앞으로 불러오는 주문의 외장 색상 코드를 차량 정보에 넣습니다" : "껐습니다. 외장 색은 상담 '기타 요구' 글에만 남습니다";
+    }
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
 }
