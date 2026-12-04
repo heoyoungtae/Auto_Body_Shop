@@ -91,10 +91,12 @@ export function blockers<T extends StepLike>(steps: T[], step: T): T[] {
 }
 
 /** 공정을 끝낼 때 빠진 것(저장 전에 화면에서 보여 줌) */
-export function finishIssues(process: string, input: { checks: string[]; photos: number; detail: Record<string, string> }) {
+/** 공정별 자주 검사·사진(설정 › 작업·검사 기준). 없으면 처음 값 */
+export type ProcRules = Partial<Record<string, { checks: readonly string[]; photo: boolean }>>;
+export function finishIssues(process: string, input: { checks: string[]; photos: number; detail: Record<string, string> }, procs: ProcRules = PROCESSES) {
   const out: string[] = [];
   if (!isProcess(process)) return ["알 수 없는 공정입니다"];
-  const p = PROCESSES[process];
+  const p = procs[process] ?? PROCESSES[process];
   const missing = p.checks.filter((c) => !input.checks.includes(c));
   if (missing.length) out.push(`자주 검사 ${missing.length}개를 확인하지 않았습니다: ${missing.join(", ")}`);
   if (p.photo && input.photos < 1) out.push("사진을 한 장 이상 올려야 합니다");
@@ -176,14 +178,14 @@ export const DETAIL_KEYS: Record<string, string[]> = { color: ["colorCode", "pai
 
 /** 묶음을 끝낼 때 빠진 것. perGroupPhoto=묶음 단위 사진의 최소 장수(정책값, 0=선택), false면 사진이 필요한 공정마다 1장 */
 /** perGroupPhoto: 묶음 단위 사진이면 묶음에 있어야 하는 최소 장수(0=선택), 아니면 false(사진이 필요한 공정마다 1장) */
-export function groupIssues(steps: { process: string; photos: number }[], input: { checks: string[]; detail: Record<string, string> }, perGroupPhoto: number | false) {
+export function groupIssues(steps: { process: string; photos: number }[], input: { checks: string[]; detail: Record<string, string> }, perGroupPhoto: number | false, procs: ProcRules = PROCESSES) {
   const out: string[] = [];
   const total = steps.reduce((a, s) => a + s.photos, 0);
   for (const s of steps) {
-    const issues = finishIssues(s.process, { checks: checksFor(s.process, input.checks), photos: perGroupPhoto !== false ? 1 : s.photos, detail: input.detail });
+    const issues = finishIssues(s.process, { checks: checksFor(s.process, input.checks), photos: perGroupPhoto !== false ? 1 : s.photos, detail: input.detail }, procs);
     for (const i of issues) out.push(i.startsWith("자주 검사") || i.startsWith("사진") ? `${processLabel(s.process)}: ${i}` : i);
   }
-  if (perGroupPhoto !== false && total < perGroupPhoto && steps.some((s) => isProcess(s.process) && PROCESSES[s.process].photo)) out.push(`묶음 사진을 ${perGroupPhoto}장 이상 올려야 합니다(지금 ${total}장)`);
+  if (perGroupPhoto !== false && total < perGroupPhoto && steps.some((s) => isProcess(s.process) && (procs[s.process] ?? PROCESSES[s.process]).photo)) out.push(`묶음 사진을 ${perGroupPhoto}장 이상 올려야 합니다(지금 ${total}장)`);
   return out;
 }
 

@@ -1,0 +1,249 @@
+// 설정 › 작업·검사 기준(대표 2026-12-04 "모든 규칙은 설정에서", 2묶음).
+// 공정별 자주 검사·사진·기준 메모, 최종 검사 항목(F-05-01), 입고 점검 목록(차체 특이 사항·장착 단말기)을 보고 고친다. 바꾼 이력과 되돌리기.
+// 공정 이름·순서·세 묶음은 작업 지시서를 만드는 방식과 묶여 있어 보기만 한다.
+import Link from "next/link";
+import { inArray } from "drizzle-orm";
+import { getDb } from "@/db/runtime";
+import { appUser } from "@/db/schema";
+import { can } from "@/modules/auth/permissions";
+import { seoulDateTime } from "@/modules/platform/time";
+import { DEFAULT_WORK_BASIS, type InspectCfg } from "@/modules/repair/work-basis";
+import { isDefaultWork, loadWorkBasis, PROCESS_KEYS, workBasisHistory } from "@/modules/repair/work-basis-store";
+import { groupLabel, groupOf, processLabel } from "@/modules/repair/work-rules";
+import { AssistForm } from "../../_assist";
+import { CheckGroup, RadioRow, TextAreaField, TextField } from "../../_input";
+import { SubmitButton } from "../../_submit";
+import { requireUser } from "../../_lib/session";
+import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
+import { inspectRowAction, resetWorkAction, revertWorkAction, saveInspectAction, saveIntakeAction, saveProcAction } from "./actions";
+
+const TABS = [
+  { k: "", label: "공정 자주 검사" },
+  { k: "inspect", label: "최종 검사 항목" },
+  { k: "intake", label: "입고 점검 목록" },
+  { k: "history", label: "바꾼 이력" },
+] as const;
+
+export default async function WorkBasisPage({ searchParams }: { searchParams: Promise<{ tab?: string; k?: string; error?: string; notice?: string }> }) {
+  const q = await searchParams;
+  const user = await requireUser();
+  const canEdit = can(user, "settings.edit");
+  const db = await getDb();
+  const wb = await loadWorkBasis(db);
+  const tab = TABS.some((t) => t.k === q.tab) ? (q.tab as string) : "";
+  return (
+    <>
+      <PageTitle help="settings.workBasis" std="STD-04·05" sub={`공정을 끝낼 때 확인하는 자주 검사, 최종 검사 항목, 입고 점검 목록을 보고 고칩니다.${canEdit ? "" : " 바꾸는 것은 대표가 합니다."}`}>
+        작업·검사 기준
+      </PageTitle>
+      <nav className="no-print mb-4 flex flex-wrap gap-1.5" aria-label="작업·검사 기준 탭">
+        {TABS.map((t) => (
+          <Link key={t.k} href={t.k ? `/settings/work-basis?tab=${t.k}` : "/settings/work-basis"} className={buttonClass(t.k === tab ? "primary" : "secondary")} aria-current={t.k === tab ? "page" : undefined}>
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+      <div className="mb-3 space-y-2">
+        <ErrorBox message={q.error} />
+        {q.notice && <Notice>{q.notice}</Notice>}
+      </div>
+      {tab === "" && <ProcCards procs={wb.procs} canEdit={canEdit} changed={!isDefaultWork(wb, "procs")} />}
+      {tab === "inspect" && <InspectCards items={wb.inspect} canEdit={canEdit} edit={q.k} changed={!isDefaultWork(wb, "inspect")} />}
+      {tab === "intake" && <IntakeCard bodyNotes={wb.bodyNotes} devices={wb.devices} canEdit={canEdit} changed={!isDefaultWork(wb, "bodyNotes") || !isDefaultWork(wb, "devices")} />}
+      {tab === "history" && <HistoryCard canEdit={canEdit} />}
+    </>
+  );
+}
+
+function ResetForm({ which, label }: { which: "procs" | "inspect" | "intake"; label: string }) {
+  return (
+    <form action={resetWorkAction} className="mt-2">
+      <input type="hidden" name="which" value={which} />
+      <SubmitButton variant="secondary">{label}</SubmitButton>
+    </form>
+  );
+}
+
+function ProcCards({ procs, canEdit, changed }: { procs: Awaited<ReturnType<typeof loadWorkBasis>>["procs"]; canEdit: boolean; changed: boolean }) {
+  return (
+    <>
+      <p className="mb-3 text-sm text-[var(--muted)]">
+        공정 이름·차례·세 묶음(판금 준비 → 도장 → 마무리)은 작업 지시서를 만드는 방식과 묶여 있어 보기만 합니다. 공정마다 끝낼 때 확인하는 자주 검사(한 줄에 하나), 사진이 꼭 있어야 하는지, 작업 화면에 보이는 기준 메모를 고칩니다.
+      </p>
+      <div className="grid items-start gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        {PROCESS_KEYS.map((p) => {
+          const c = procs[p];
+          const def = DEFAULT_WORK_BASIS.procs[p];
+          const diff = JSON.stringify(c) !== JSON.stringify(def);
+          return (
+            <Card key={p} id={`proc-${p}`} title={processLabel(p)} help={{ kind: "panel", id: "set.wbProc" }} actions={<span className="text-xs text-[var(--muted)]">{groupLabel(groupOf(p))} 묶음{diff ? " · 처음 값에서 바꿈" : ""}</span>}>
+              {canEdit ? (
+                <AssistForm id={`wb-proc-${p}`} action={saveProcAction} className="space-y-2">
+                  <input type="hidden" name="process" value={p} />
+                  <TextAreaField help="wb.checks" name="checks" rows={Math.max(3, c.checks.length + 1)} defaultValue={c.checks.join("\n")} />
+                  <RadioRow help="wb.photo" name="photo" defaultValue={c.photo ? "1" : "0"} options={[{ value: "1", label: "1장 이상 필수" }, { value: "0", label: "선택" }]} />
+                  <TextField help="wb.std" name="std" defaultValue={c.std} />
+                  <SubmitButton>저장</SubmitButton>
+                </AssistForm>
+              ) : (
+                <div className="space-y-1 text-sm">
+                  <ul className="list-disc pl-5">{c.checks.length ? c.checks.map((x) => <li key={x}>{x}</li>) : <li className="text-[var(--muted)]">자주 검사 없음</li>}</ul>
+                  <p className="text-[var(--muted)]">사진 {c.photo ? "1장 이상 필수" : "선택"}{c.std ? ` · ${c.std}` : ""}</p>
+                </div>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+      {canEdit && changed && <ResetForm which="procs" label="공정 자주 검사를 모두 처음 값으로" />}
+    </>
+  );
+}
+
+function InspectCards({ items, canEdit, edit, changed }: { items: InspectCfg[]; canEdit: boolean; edit?: string; changed: boolean }) {
+  const sel = items.find((i) => i.key === edit);
+  const title = `최종 검사 항목 ${items.filter((i) => i.on).length}/${items.length}`;
+  const procOpts = PROCESS_KEYS.filter((p) => p !== "rework").map((p) => ({ value: p, label: processLabel(p) }));
+  return (
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <Card title={title} help={{ kind: "panel", id: "set.wbInspect" }}>
+        <p className="mb-2 text-xs text-[var(--muted)]">최종 검사(F-05-01) 화면에 이 차례로 나옵니다. &lsquo;이 공정 있을 때만&rsquo;이 있으면 그 공정이 있었던 수리에서만 묻습니다. 처음부터 있던 항목은 지우지 않고 끕니다(간극·도막 측정값과 사진 장수가 묶여 있음).</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
+                <th className="py-1.5 pr-2 font-medium">묶음</th>
+                <th className="py-1.5 pr-2 font-medium">항목 · 합격 기준</th>
+                <th className="py-1.5 pr-2 font-medium">이 공정 있을 때만</th>
+                {!canEdit && <th className="py-1.5 pr-2 font-medium">지금</th>}
+                {canEdit && <th className="py-1.5 font-medium">바꾸기</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--line)]">
+              {items.map((i, n) => (
+                <tr key={i.key} className={`align-top ${i.on ? "" : "opacity-60"} ${i.key === edit ? "bg-[var(--accent-soft)]" : ""}`}>
+                  <td className="py-1.5 pr-2 whitespace-nowrap text-[var(--muted)]">{i.group}</td>
+                  <td className="py-1.5 pr-2">
+                    {i.label}
+                    {i.safety && <span className="ml-1 text-xs text-[var(--warn)]">안전</span>}
+                    <div className="text-xs text-[var(--muted)]">{[i.method, i.pass].filter(Boolean).join(" · ")}</div>
+                  </td>
+                  <td className="py-1.5 pr-2 text-xs">{i.need.length ? i.need.map(processLabel).join("·") : "늘"}</td>
+                  {!canEdit && (
+                    <td className="py-1.5 pr-2 whitespace-nowrap">
+                      <Badge tone={i.on ? "ok" : "neutral"}>{i.on ? "켜짐" : "꺼짐"}</Badge>
+                    </td>
+                  )}
+                  {canEdit && (
+                    <td className="py-1.5 whitespace-nowrap">
+                      <form action={inspectRowAction} className="flex flex-nowrap items-center gap-1">
+                        <input type="hidden" name="key" value={i.key} />
+                        <button name="intent" value="up" disabled={n === 0} className={buttonClass("secondary")} aria-label="위로" title="위로">
+                          ▲
+                        </button>
+                        <button name="intent" value="down" disabled={n === items.length - 1} className={buttonClass("secondary")} aria-label="아래로" title="아래로">
+                          ▼
+                        </button>
+                        <Link href={`/settings/work-basis?tab=inspect&k=${i.key}`} className={buttonClass("secondary")} aria-label="고치기" title="고치기">
+                          ✎
+                        </Link>
+                        <button name="intent" value="toggle" className={`${buttonClass("secondary")} ${i.on ? "text-[var(--ok)]" : ""}`} title={i.on ? "켜짐 — 누르면 끔" : "꺼짐 — 누르면 켬"}>
+                          {i.on ? "켜짐" : "꺼짐"}
+                        </button>
+                        {!i.builtin && (
+                          <button name="intent" value="remove" className={buttonClass("secondary")} aria-label="지우기" title="지우기">
+                            ✕
+                          </button>
+                        )}
+                      </form>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {canEdit && changed && <ResetForm which="inspect" label="최종 검사 항목을 처음 값으로" />}
+      </Card>
+      {canEdit && (
+        <div className="xl:sticky xl:top-20">
+          <Card title={sel ? `고치기: ${sel.label}` : "검사 항목 더하기"} help={{ kind: "panel", id: "set.wbInspectEdit" }}>
+            <AssistForm key={sel?.key ?? "new"} id={`wb-insp-${sel?.key ?? "new"}`} action={saveInspectAction} className="space-y-2">
+              {sel && <input type="hidden" name="key" value={sel.key} />}
+              <TextField help="wb.group" name="group" defaultValue={sel?.group ?? ""} suggestions={[...new Set(items.map((i) => i.group))].map((value) => ({ value }))} />
+              <TextField help="wb.label" name="label" required defaultValue={sel?.label ?? ""} />
+              <TextField help="wb.method" name="method" defaultValue={sel?.method ?? ""} />
+              <TextField help="wb.pass" name="pass" defaultValue={sel?.pass ?? ""} />
+              <CheckGroup help="wb.need" name="need" options={procOpts} defaultChecked={sel?.need ?? []} />
+              <div className="flex flex-wrap gap-2">
+                <SubmitButton>{sel ? "고친 것 저장" : "더하기"}</SubmitButton>
+                {sel && (
+                  <Link href="/settings/work-basis?tab=inspect" className={buttonClass("secondary")}>
+                    고치지 않고 새로 더하기
+                  </Link>
+                )}
+              </div>
+            </AssistForm>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IntakeCard({ bodyNotes, devices, canEdit, changed }: { bodyNotes: string[]; devices: string[]; canEdit: boolean; changed: boolean }) {
+  return (
+    <div className="max-w-2xl">
+      <Card title="입고 점검 목록" help={{ kind: "panel", id: "set.wbIntake" }}>
+        {canEdit ? (
+          <AssistForm id="wb-intake" action={saveIntakeAction} className="space-y-2">
+            <TextAreaField help="wb.bodyNotes" name="bodyNotes" rows={Math.max(4, bodyNotes.length + 1)} defaultValue={bodyNotes.join("\n")} />
+            <TextAreaField help="wb.devices" name="devices" rows={Math.max(4, devices.length + 1)} defaultValue={devices.join("\n")} />
+            <SubmitButton>입고 점검 목록 저장</SubmitButton>
+          </AssistForm>
+        ) : (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            <dt className="text-[var(--muted)]">차체 특이 사항</dt>
+            <dd>{bodyNotes.join(", ") || "—"}</dd>
+            <dt className="text-[var(--muted)]">장착 단말기</dt>
+            <dd>{devices.join(", ") || "—"}</dd>
+          </dl>
+        )}
+        <p className="mt-2 text-xs text-[var(--muted)]">수리 건 입고 점검의 체크 목록입니다. 목록에서 빼도 이미 체크해 저장한 수리 건의 값은 그대로 남습니다.</p>
+        {canEdit && changed && <ResetForm which="intake" label="입고 점검 목록을 처음 값으로" />}
+      </Card>
+    </div>
+  );
+}
+
+async function HistoryCard({ canEdit }: { canEdit: boolean }) {
+  const db = await getDb();
+  const hs = await workBasisHistory(db);
+  const ids = [...new Set(hs.map((h) => h.by))];
+  const names = new Map((ids.length ? await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, ids)) : []).map((u) => [u.id, u.name]));
+  return (
+    <div className="max-w-3xl">
+      <Card title="작업·검사 기준 바꾼 이력" help={{ kind: "panel", id: "set.wbHistory" }}>
+        {hs.length ? (
+          <ul className="divide-y divide-[var(--line)] text-sm">
+            {hs.map((h) => (
+              <li key={h.at} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                <span>
+                  <span className="text-[var(--muted)] tabular-nums">{seoulDateTime(h.at)}</span> {names.get(h.by) ?? ""} · {h.what}
+                </span>
+                {canEdit && (
+                  <form action={revertWorkAction}>
+                    <input type="hidden" name="at" value={h.at} />
+                    <SubmitButton variant="secondary">이 바꿈 되돌리기</SubmitButton>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-[var(--muted)]">아직 바꾼 적이 없습니다(처음 값 그대로).</p>
+        )}
+      </Card>
+    </div>
+  );
+}

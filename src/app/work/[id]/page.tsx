@@ -3,11 +3,12 @@ import { PrintLink } from "../../_print-link";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { getWorkOrder, groupMode, photoPerGroup } from "@/modules/repair/work";
+import { loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { processEquipmentWarnings } from "@/modules/equipment/service";
 import { fmtMinutes } from "@/modules/repair/labor";
-import { PROCESSES, WO_STATUS_LABEL, checkValue, damageProgress, groupSteps, isProcess, processLabel } from "@/modules/repair/work-rules";
+import { WO_STATUS_LABEL, checkValue, damageProgress, groupSteps, isProcess, processLabel } from "@/modules/repair/work-rules";
 import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { CarMap } from "../../repairs/car-map";
@@ -81,6 +82,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
   const [{ id }, { error, notice }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
+  const { procs } = await loadWorkBasis(db);
   const w = await getWorkOrder(db, id);
   const checkAll = (await loadPolicy(db, seoulDate()))["simple.check_all"] === 1;
   // 간소화 '공정 3묶음'(simple.step_groups)·'공정 사진 묶음 단위로 받기'(simple.photo_per_group, 보험 건 제외)
@@ -146,11 +148,11 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
               const state = g.done ? "done" : started ? "started" : g.open ? "ready" : "waiting";
               const can = open && g.open && mine;
               // 묶음당 사진이면 사진을 받을 공정 하나(사진이 필요한 첫 공정)
-              const target = todo.find((s) => isProcess(s.process) && PROCESSES[s.process].photo) ?? todo[0];
-              const strips = g.steps.filter((s) => (perGroup ? s === target : !s.endedAt && isProcess(s.process) && PROCESSES[s.process].photo) || s.photos.length > 0);
-              const needsPhoto = todo.some((s) => isProcess(s.process) && PROCESSES[s.process].photo);
-              const photoNeed = perGroup ? (needsPhoto ? minGroup || 0 : 0) : todo.filter((s) => isProcess(s.process) && PROCESSES[s.process].photo).length;
-              const photoHave = perGroup ? todo.reduce((a, s) => a + s.photos.length, 0) : todo.filter((s) => isProcess(s.process) && PROCESSES[s.process].photo && s.photos.length > 0).length;
+              const target = todo.find((s) => isProcess(s.process) && procs[s.process].photo) ?? todo[0];
+              const strips = g.steps.filter((s) => (perGroup ? s === target : !s.endedAt && isProcess(s.process) && procs[s.process].photo) || s.photos.length > 0);
+              const needsPhoto = todo.some((s) => isProcess(s.process) && procs[s.process].photo);
+              const photoNeed = perGroup ? (needsPhoto ? minGroup || 0 : 0) : todo.filter((s) => isProcess(s.process) && procs[s.process].photo).length;
+              const photoHave = perGroup ? todo.reduce((a, s) => a + s.photos.length, 0) : todo.filter((s) => isProcess(s.process) && procs[s.process].photo && s.photos.length > 0).length;
               const warn = [...new Set(todo.filter((s) => !s.startedAt).flatMap((s) => eqWarn.get(s.process) ?? []))];
               return (
                 <div key={g.key} id={`group-${g.key}`}>
@@ -206,7 +208,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                           <CheckGroup
                             help="work.checks"
                             name="checks"
-                            options={todo.flatMap((s) => (isProcess(s.process) ? PROCESSES[s.process].checks.map((c) => ({ value: checkValue(s.process, c), label: `${processLabel(s.process)}: ${c}` })) : []))}
+                            options={todo.flatMap((s) => (isProcess(s.process) ? procs[s.process].checks.map((c) => ({ value: checkValue(s.process, c), label: `${processLabel(s.process)}: ${c}` })) : []))}
                             allLabel={checkAll ? "모두 이상 없음" : undefined}
                           />
                           <DetailFields processes={todo.map((s) => s.process)} colorCode={v.colorCode} />
@@ -237,7 +239,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
               );
             })}
           {!grouped && w.steps.map((s, i) => {
-            const p = isProcess(s.process) ? PROCESSES[s.process] : null;
+            const p = isProcess(s.process) ? procs[s.process] : null;
             const mine = s.assignee === user.id || boss;
             const state = s.endedAt ? "done" : s.startedAt ? "started" : s.blockedBy.length ? "waiting" : "ready";
             return (
