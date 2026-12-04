@@ -23,7 +23,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { actorBranch } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import type { PortalPosted } from "@/db/schema/customer";
-import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TechbayError, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
+import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TechbayError, type ResultItem, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
 
 export class PortalError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -343,17 +343,19 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
     let changed = 0;
     let detailReads = 0;
     const unknown = new Set<string>();
+    const shapes = new Set<string>();
     for (const r of rows) {
       const old = (r.payload as { live?: PortalLive } | null)?.live;
       let live: PortalLive | null = null;
       if (reqSet.has(r.extId)) live = { status: "requested", label: "상품화접수", at };
-      else if (old?.status === "completed" && old.report) live = { ...old, at };
+      else if (old?.status === "completed" && old.report?.items?.every((x) => x.urls)) live = { ...old, at };
       else if (detailReads < 40) {
         detailReads++;
         const d = await c.orderReport(r.extId).catch(() => null);
         if (d) {
           d.report.unknown.forEach((u) => unknown.add(u));
-          live = { status: d.state.status, label: d.state.label, at, report: { pending: d.report.pending, fail: d.report.fail, done: d.report.done } };
+          d.report.mediaShapes?.forEach((m) => shapes.add(m));
+          live = { status: d.state.status, label: d.state.label, at, report: { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items } };
         } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
       } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
       if (!live) continue;
@@ -361,24 +363,42 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
       await db.update(portalOrder).set({ payload: { ...(r.payload ?? {}), live } }).where(eq(portalOrder.id, r.id));
     }
     // 결과 값 이름을 아직 다 모른다: 처음 보는 값은 감사 로그에 남겨 다음에 이름을 맞춘다
-    if (unknown.size) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "result_values", unknown: [...unknown] } });
+    if (unknown.size || shapes.size) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "result_values", unknown: [...unknown], mediaShapes: [...shapes] } });
     return { at, changed };
   } catch {
     return null;
   }
 }
-export type PortalLive = { status: string; label: string; at: string; report?: { pending: number; fail: number; done: number } };
+/** 결과보고서 사진 한 장(대표 2026-12-05 "앱 링크로 보면 안 되는데"): 갱신 때 남긴 주소만 받아 우리 앱에서 보여 준다(주소를 밖에서 받지 않음) */
+export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, item: number, photo: number, f?: typeof fetch) {
+  must(actor);
+  const [po] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(and(eq(portalOrder.id, orderId), eq(portalOrder.platform, "techbay")));
+  const live = liveOf({ payload: po?.payload });
+  const url = live?.report?.items?.[item]?.urls?.[photo];
+  if (!po || !live || !url) throw new PortalError("없는 사진입니다");
+  const c = await techbayClient(db, actor.id, f);
+  const ok = (r: Response) => r.ok && /^(image|video)\//i.test(r.headers.get("content-type") ?? "");
+  let res = await c.media(url);
+  // 사진 주소(S3)가 기한이 지났을 수 있다: 그 주문만 다시 읽어 새 주소로 한 번 더(상품화완료 건은 평소 다시 읽지 않으므로)
+  if (!ok(res)) {
+    const [row] = await db.select({ extId: portalOrder.extId }).from(portalOrder).where(eq(portalOrder.id, orderId));
+    const d = row ? await c.orderReport(row.extId).catch(() => null) : null;
+    const fresh = d?.report.items[item]?.urls?.[photo];
+    if (d && fresh) {
+      const report = { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items };
+      await db.update(portalOrder).set({ payload: { ...(po.payload ?? {}), live: { ...live, status: d.state.status, label: d.state.label, report } } }).where(eq(portalOrder.id, orderId));
+      res = await c.media(fresh);
+    }
+  }
+  const type = res.headers.get("content-type") ?? "";
+  if (!ok(res)) throw new PortalError("사진을 받아 오지 못했습니다. ↻ 로 다시 갱신해 보세요");
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > 25 * 1024 * 1024) throw new PortalError("사진이 너무 큽니다");
+  return { bytes, type };
+}
+export type PortalLive = { status: string; label: string; at: string; report?: { pending: number; fail: number; done: number; items?: ResultItem[] } };
 /** 주문에 남은 상품화 앱 상태(갱신으로 읽은 것) */
 export const liveOf = (o: { payload: unknown }): PortalLive | null => ((o.payload as { live?: PortalLive } | null)?.live ?? null);
-
-/** 대표 요청(2026-12-02): 상품화 앱 입고완료 건에 부품 요청이 있는지 읽어 보기(쓰지 않음) */
-export async function techbayPartScan(db: Db, actor: Actor, f?: typeof fetch, tab: "reception_completed" | "completed" = "reception_completed") {
-  must(actor);
-  // 상품화완료는 쌓여 있어 최근 5건만(완료 예시 보기)
-  const r = await wrap(async () => (await techbayClient(db, actor.id, f)).partScan(tab, tab === "completed" ? 5 : 50));
-  if (r.connected) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "part_requests", tab, stmtErrors: [...new Set(r.rows.map((x) => x.statementError).filter(Boolean))], rows: r.rows.map((x) => ({ ext: x.hashId, requests: x.requests, keys: x.keys, waiting: x.waiting.length, spots: x.spots })) } });
-  return r;
-}
 
 export type OrderRefresh = { changed: false } | { changed: true; what: string[] } | { error: string };
 
