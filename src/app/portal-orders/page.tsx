@@ -231,7 +231,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
           >
             {list.length ? (
               // 대표 2026-12-04 "정렬하고": 칸을 세로로 맞춘 표. 입고 전(RO 없음)이 위, 그다음 RO 번호 큰 것부터
-              <div id="portal-list" className="overflow-x-auto">
+              <div id="portal-list" className="max-md:overflow-x-auto">
                 <table className="text-sm">
                   <tbody className="divide-y divide-[var(--line)]">
                     {sorted.map((o) => {

@@ -23,7 +23,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { actorBranch } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import type { PortalPosted } from "@/db/schema/customer";
-import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TechbayError, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
+import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TechbayError, type ResultItem, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
 
 export class PortalError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -347,13 +347,13 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
       const old = (r.payload as { live?: PortalLive } | null)?.live;
       let live: PortalLive | null = null;
       if (reqSet.has(r.extId)) live = { status: "requested", label: "상품화접수", at };
-      else if (old?.status === "completed" && old.report) live = { ...old, at };
+      else if (old?.status === "completed" && old.report?.items) live = { ...old, at };
       else if (detailReads < 40) {
         detailReads++;
         const d = await c.orderReport(r.extId).catch(() => null);
         if (d) {
           d.report.unknown.forEach((u) => unknown.add(u));
-          live = { status: d.state.status, label: d.state.label, at, report: { pending: d.report.pending, fail: d.report.fail, done: d.report.done } };
+          live = { status: d.state.status, label: d.state.label, at, report: { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items } };
         } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
       } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
       if (!live) continue;
@@ -367,7 +367,7 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
     return null;
   }
 }
-export type PortalLive = { status: string; label: string; at: string; report?: { pending: number; fail: number; done: number } };
+export type PortalLive = { status: string; label: string; at: string; report?: { pending: number; fail: number; done: number; items?: ResultItem[] } };
 /** 주문에 남은 상품화 앱 상태(갱신으로 읽은 것) */
 export const liveOf = (o: { payload: unknown }): PortalLive | null => ((o.payload as { live?: PortalLive } | null)?.live ?? null);
 

@@ -25,7 +25,10 @@ describe("결과보고서 결과 세기(대표 2026-12-04)", () => {
         { items: [{ result: "x1", result_display: "작업불가" }, { result: "done" }, { result: "weird" }] },
       ],
     };
-    expect(resultCounts(det)).toEqual({ pending: 1, fail: 1, done: 2, unknown: ["weird"] });
-    expect(resultCounts({})).toEqual({ pending: 0, fail: 0, done: 0, unknown: [] });
+    expect(resultCounts(det)).toMatchObject({ pending: 1, fail: 1, done: 2, unknown: ["weird"] });
+    expect(resultCounts(det).items.map((i) => i.result)).toEqual(["부품대기", "작업완료", "", "작업불가", "작업완료", "weird"]);
+    expect(resultCounts({})).toEqual({ pending: 0, fail: 0, done: 0, unknown: [], items: [] });
+    const one = resultCounts({ groups: [{ type_display: "판금/도색", items: [{ content: "앞범퍼 도색", result: "parts_pending", result_memo: "부품 주문함", result_media_files: [1, 2] }] }] });
+    expect(one.items[0]).toEqual({ type: "판금/도색", content: "앞범퍼 도색", result: "부품대기", memo: "부품 주문함", photos: 2 });
   });
 });

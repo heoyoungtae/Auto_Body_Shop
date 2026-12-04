@@ -83,23 +83,44 @@ export type TechbayState = ReturnType<typeof pickTechbayState>;
 /** 결과보고서 항목 결과 세기(대표 2026-12-04 "부품대기n/작업불가n/작업완료n 있는 것만, 모두 없으면 없음").
  *  주문 상세 groups[].items[].result: 확인된 값은 parts_pending(부품대기). 나머지 값 이름은 아직 못 봐서
  *  result_display(화면 글)와 값 이름의 뜻(불가·impossible·unable / 완료·complete·done)으로 가른다. 모르는 값은 unknown 에 남긴다 */
-export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[] };
+/** 결과보고서 요청 항목 한 줄(대표 2026-12-05 "결과보고서 클릭 시 내용을 볼 수 있을까"): 구분·요청 내용·결과·메모·사진 수 */
+export type ResultItem = { type: string; content: string; result: string; memo: string; photos: number };
+export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[] };
 export function resultCounts(det: Record<string, unknown>): ResultCounts {
-  const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [] };
+  const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [], items: [] };
   const groups = Array.isArray(det.groups) ? (det.groups as unknown[]) : [];
   for (const g of groups) {
-    const items = g && typeof g === "object" && Array.isArray((g as Record<string, unknown>).items) ? ((g as Record<string, unknown>).items as unknown[]) : [];
+    const gr = g && typeof g === "object" ? (g as Record<string, unknown>) : {};
+    const items = Array.isArray(gr.items) ? (gr.items as unknown[]) : [];
     for (const it of items) {
       if (!it || typeof it !== "object") continue;
       const r = it as Record<string, unknown>;
       const v = String(r.result ?? "").trim();
       const shown = String(r.result_display ?? "").trim();
-      if (!v && !shown) continue;
       const t = `${v} ${shown}`;
-      if (/parts?_?pending|부품\s*대기/i.test(t)) out.pending++;
-      else if (/impossib|unable|cannot|fail|불가/i.test(t)) out.fail++;
-      else if (/complet|done|finish|완료/i.test(t)) out.done++;
-      else if (!out.unknown.includes(v || shown)) out.unknown.push(v || shown);
+      let label = shown;
+      if (!v && !shown) label = "";
+      else if (/parts?_?pending|부품\s*대기/i.test(t)) {
+        out.pending++;
+        label ||= "부품대기";
+      } else if (/impossib|unable|cannot|fail|불가/i.test(t)) {
+        out.fail++;
+        label ||= "작업불가";
+      } else if (/complet|done|finish|완료/i.test(t)) {
+        out.done++;
+        label ||= "작업완료";
+      } else {
+        if (!out.unknown.includes(v || shown)) out.unknown.push(v || shown);
+        label ||= v;
+      }
+      const media = r.result_media_files;
+      out.items.push({
+        type: String(gr.type_display ?? gr.type ?? ""),
+        content: String(r.content ?? "").trim(),
+        result: label,
+        memo: String(r.result_memo ?? "").trim(),
+        photos: Array.isArray(media) ? media.length : 0,
+      });
     }
   }
   return out;
