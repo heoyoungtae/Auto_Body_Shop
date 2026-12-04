@@ -31,10 +31,23 @@ export function cleanRules(raw: unknown): DetachRule[] | null {
   return out;
 }
 
-export async function loadDetachRules(db: Db): Promise<{ rules: DetachRule[]; saved: boolean }> {
+export async function loadDetachRules(db: Db): Promise<{ rules: DetachRule[]; saved: boolean; pairOnce: boolean }> {
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, DETACH_RULES_KEY));
+  const [po] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, PAIR_ONCE_KEY));
+  const pairOnce = (po?.data as { on?: unknown } | undefined)?.on !== false;
   const rules = cleanRules(c?.data);
-  return rules ? { rules, saved: true } : { rules: DEFAULT_DETACH_RULES, saved: false };
+  return rules ? { rules, saved: true, pairOnce } : { rules: DEFAULT_DETACH_RULES, saved: false, pairOnce };
+}
+
+/** 좌우 램프(헤드램프·리어램프) 탈부착은 한쪽이든 양쪽이든 한 줄·한 값(대표 2026-12-04, 처음 값 켜짐) */
+export const PAIR_ONCE_KEY = "estimate.detach_pair_once";
+export async function savePairOnce(db: Db, actor: Actor, on: boolean) {
+  mustEdit(actor);
+  const { pairOnce: before } = await loadDetachRules(db);
+  const now = new Date();
+  const data = { on };
+  await db.insert(appConfig).values({ key: PAIR_ONCE_KEY, data, updatedBy: actor.id, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: actor.id, updatedAt: now } });
+  await writeAudit(db, { actorId: actor.id, action: "estimate.detach_rules", entityType: "app_config", entityId: PAIR_ONCE_KEY, before: { pairOnce: before }, after: { pairOnce: on } });
 }
 
 /** 규칙 한 줄 설명(예: "운전석 앞펜더 도장 → 운전석 헤드램프·앞범퍼 탈부착") */

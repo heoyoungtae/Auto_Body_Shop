@@ -112,6 +112,8 @@ export function techbaySeed(): Record<string, RatePair> {
   set("RR-mirror", 30_000, 30_000);
   set("RI-handle", 20_000, 30_000);
   set("RI-taillamp", 30_000, 30_000);
+  // 헤드램프 탈부착: 한쪽이든 양쪽이든 3만(대표 2026-12-04)
+  set("RI-headlamp", 30_000, 30_000);
   set("RI-molding", 20_000, 20_000);
   set("P-001", 30_000, 30_000);
   // 판금: 부위·손상별로 대표가 정한다(3만~15만). 처음 값은 최저 3만

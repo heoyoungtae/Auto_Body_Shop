@@ -9,14 +9,14 @@ import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
-import { detachRuleOpAction, saveDetachRuleAction } from "./actions";
+import { detachRuleOpAction, pairOnceAction, saveDetachRuleAction } from "./actions";
 
 /** 견적 자동 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"): 진단 → 견적 줄을 만들 때 쓰는 규칙을 보고 고친다. 지금은 '작업할 때 함께 떼는 부품'(규칙마다 판금+도장·도장만·교환·탈부착만 중 고름) */
 export default async function EstimateRulesPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string; notice?: string }> }) {
   const { edit, error, notice } = await searchParams;
   const user = await requireUser();
   const canEdit = can(user, "settings.edit");
-  const { rules, saved } = await loadDetachRules(await getDb());
+  const { rules, saved, pairOnce } = await loadDetachRules(await getDb());
   const editing = canEdit ? (edit === "new" ? "new" : rules.find((r) => r.id === edit) ?? null) : null;
   const cur = editing && editing !== "new" ? editing : null;
   const paintOpts = BODY_PARTS.map((b) => ({ value: b.id, label: partLabel(b.id) }));
@@ -105,6 +105,11 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
               )}
             </div>
           )}
+          {/* 좌우 램프 한 값(대표 2026-12-04 "한쪽이든 양쪽이든 3만원") */}
+          <form action={pairOnceAction} className="mt-3 flex flex-wrap items-end gap-2 border-t border-[var(--line)] pt-3">
+            <CheckGroup help="set.detachPairOnce" name="on" options={[{ value: "on", label: "좌우 램프는 한쪽이든 양쪽이든 한 줄·한 값" }]} defaultChecked={pairOnce ? ["on"] : []} />
+            {canEdit && <SubmitButton variant="secondary">저장</SubmitButton>}
+          </form>
           {!canEdit && <p className="mt-2 text-sm">바꾸는 것은 대표가 합니다.</p>}
         </Card>
         <div id="edit" className={editing ? "xl:col-span-2" : undefined}>
