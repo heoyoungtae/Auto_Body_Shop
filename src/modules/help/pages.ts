@@ -484,6 +484,14 @@ export const PAGE_HELP = {
     tips: ["바꾼 기준은 다음 배정·다음 점검표·다음 평가부터 씁니다. 이미 정한 담당·기록은 그대로입니다.", "근태 종류와 역량 단계 이름은 '보기만' 탭에서 봅니다."],
     refs: ["STD-11 인적 자원", "모든 기준 설정으로 옮기기(2026-12-04)"],
   },
+  "settings.fixedValues": {
+    title: "법정 값·시스템 한도",
+    purpose: "법이 정한 값(현금영수증 의무 10만 원, 주 연장근로 12시간 등)과 서버를 지키는 한도(사진 크기, 문자 길이 등)를 한 화면에서 봅니다. 앱 안에 숨은 기준이 없도록 모았습니다(대표 2026-12-04).",
+    who: "모든 직원이 봅니다. 바꾸지 않습니다.",
+    steps: ["'법정 값'에서 값과 근거 법령(누르면 국가법령정보센터)을 봅니다.", "'시스템 한도'에서 올릴 수 있는 파일 크기·문자 길이 등을 봅니다."],
+    tips: ["해마다 바뀌는 법정 값(최저임금·보험 요율)은 정책값에 '법정' 표시로 있습니다.", "법이 바뀌면 앱을 고쳐 반영합니다."],
+    refs: ["모든 기준 설정으로 옮기기(2026-12-04)"],
+  },
   "settings.qualityBasis": {
     title: "품질·안전 기준",
     purpose: "품질·안전·설비에 쓰는 기준을 보고 고칩니다(대표 2026-12-04: 앱 안의 기준을 모두 설정으로). 3정5S 구역 이름·일일 점검 항목, 고객 만족도 설문 문항, 화학물질 분류별 기본 보호구, 부적합·품질목표·설문·안전 숫자 기준입니다.",
@@ -3868,6 +3876,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/settings/money-basis": "settings.moneyBasis",
   "/settings/people-basis": "settings.peopleBasis",
   "/settings/quality-basis": "settings.qualityBasis",
+  "/settings/fixed-values": "settings.fixedValues",
   "/settings/estimate-basis": "settings.estimateBasis",
   "/settings/estimate-rules": "settings.estimateRules",
   "/settings/branches": "settings.branches",

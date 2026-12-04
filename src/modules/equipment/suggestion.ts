@@ -1,7 +1,7 @@
 // 개선 제안(STD-08 8.12, F-08-06 제안란)
-// 15.1 누구나 제출(현재 문제·개선안·기대 효과·사진) → 15.2 공장장 14일 안에 채택·보류·불채택과 사유 회신
+// 15.1 누구나 제출(현재 문제·개선안·기대 효과·사진) → 15.2 공장장 회신 기한(정책값) 안에 채택·보류·불채택과 사유 회신
 // → 15.3 채택안 실행, 효과 확인 뒤 표준서·지침서 개정(F-Q-05)으로 반영 → 15.4 12월 제안·채택 실적을 인사평가에 반영
-import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, suggestion } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
@@ -25,24 +25,40 @@ async function row(db: Db, id: string) {
   return s;
 }
 
-export type SuggestionInput = { title: string; area: string; problem: string; proposal: string; effect: string };
+export type SuggestionInput = { title: string; area: string; problem: string; proposal: string; effect: string; /** 불요품(빨간 딱지) 처분 제안 */ redTag?: boolean };
 
 function check(i: SuggestionInput) {
   if (!i.title.trim()) throw new SuggestionError("제목을 적어 주세요");
   if (!i.problem.trim()) throw new SuggestionError("지금 무엇이 문제인지 적어 주세요");
   if (!i.proposal.trim()) throw new SuggestionError("어떻게 바꾸면 좋을지 적어 주세요");
-  return { title: i.title.trim(), area: clean(i.area), problem: i.problem.trim(), proposal: i.proposal.trim(), effect: clean(i.effect) };
+  return { title: i.title.trim(), area: clean(i.area), problem: i.problem.trim(), proposal: i.proposal.trim(), effect: clean(i.effect), redTag: !!i.redTag };
 }
 
-/** 15.1 제출: 누구나. 공장장에게 알림, 회신 기한 14일 */
+/**
+ * 15.1 제출: 누구나. 공장장에게 알림. 회신 기한 = 정책값 '개선 제안 회신'(proposal.reply_days).
+ * 불요품(빨간 딱지, STD-08 8.10 정리): 딱지를 붙이고 정책값 '불요품 보류'(five_s.red_tag_days) 동안 두었다가
+ * 그 날 처분(매각·폐기·다른 데 쓰기)을 결정한다. 결정 기한이 그 날이다
+ */
 export async function submitSuggestion(db: Db, actor: Actor, input: SuggestionInput, now = new Date()) {
   const v = check(input);
   const docNo = await nextDocNo(db, "SG", now);
-  const replyDue = addDays(seoulDate(now), (await loadPolicy(db, seoulDate(now)))["proposal.reply_days"]);
+  const pol = await loadPolicy(db, seoulDate(now));
+  const replyDue = addDays(seoulDate(now), v.redTag ? pol["five_s.red_tag_days"] : pol["proposal.reply_days"]);
   const [r] = await db.insert(suggestion).values({ ...v, docNo, proposerId: actor.id, replyDue, createdAt: now, updatedAt: now }).returning({ id: suggestion.id });
-  await writeAudit(db, { actorId: actor.id, action: "suggestion.submit", entityType: "suggestion", entityId: docNo, after: { title: v.title } });
-  await notifyRole(db, "plant_manager", `개선 제안: ${v.title} (${replyDue}까지 회신)`, `sg-new-${r.id}`, `/suggestions/${r.id}`);
-  return { id: r.id, docNo };
+  await writeAudit(db, { actorId: actor.id, action: "suggestion.submit", entityType: "suggestion", entityId: docNo, after: { title: v.title, redTag: v.redTag } });
+  await notifyRole(db, "plant_manager", v.redTag ? `불요품(빨간 딱지): ${v.title} — ${replyDue}까지 보류 뒤 처분 결정` : `개선 제안: ${v.title} (${replyDue}까지 회신)`, `sg-new-${r.id}`, `/suggestions/${r.id}`);
+  return { id: r.id, docNo, replyDue, redTag: v.redTag };
+}
+
+/** 매일: 보류 기간이 끝난 불요품은 공장장에게 처분 결정을 요청한다(정책값 five_s.red_tag_days) */
+export async function redTagDailyAlerts(db: Db, now = new Date()) {
+  const today = seoulDate(now);
+  const rows = await db
+    .select()
+    .from(suggestion)
+    .where(and(eq(suggestion.redTag, true), inArray(suggestion.status, ["submitted", "held"]), lte(suggestion.replyDue, today)));
+  for (const s of rows) await notifyRole(db, "plant_manager", `불요품 보류 기간 끝: ${s.title} — 처분(매각·폐기·다른 데 쓰기)을 결정하세요`, `sg-redtag-${s.id}-${s.replyDue}`, `/suggestions/${s.id}`);
+  return `불요품 처분 요청 ${rows.length}건`;
 }
 
 /** 검토 전에는 제안자가 고칠 수 있다 */
@@ -50,7 +66,8 @@ export async function updateSuggestion(db: Db, actor: Actor, id: string, input: 
   const s = await row(db, id);
   if (s.proposerId !== actor.id) throw new SuggestionError("제안한 사람만 고칩니다");
   if (s.status !== "submitted" && s.status !== "held") throw new SuggestionError("결정이 난 제안은 고칠 수 없습니다. 새로 제안해 주세요");
-  await db.update(suggestion).set({ ...check(input), status: "submitted", updatedAt: now }).where(eq(suggestion.id, id));
+  // 불요품인지는 처음 올릴 때 정한다(보류 기한이 그것으로 정해짐)
+  await db.update(suggestion).set({ ...check(input), redTag: s.redTag, status: "submitted", updatedAt: now }).where(eq(suggestion.id, id));
 }
 
 export async function addSuggestionPhoto(db: Db, actor: Actor, id: string, bytes: Uint8Array) {
@@ -131,13 +148,17 @@ export async function suggestionStats(db: Db, year: number) {
   return [...by.entries()].map(([id, v]) => ({ id, ...v })).sort((a, b) => b.adopted - a.adopted || b.total - a.total);
 }
 
-/** 내 할 일: 공장장 회신(14일 기한)·채택안 실행 */
+/** 내 할 일: 공장장 회신(정책값 기한)·불요품 처분 결정·채택안 실행 */
 export async function suggestionTodos(db: Db, actor: Actor, today: string) {
   const out: { key: string; when: "late" | "today" | "soon"; what: string; detail?: string; href: string; action: string }[] = [];
   if (!can(actor, "suggest.decide") || actor.roles.includes("owner")) return out;
   const rows = await db.select().from(suggestion).where(inArray(suggestion.status, ["submitted", "adopted"]));
   for (const s of rows.filter((x) => x.status === "submitted"))
-    out.push({ key: `sg-reply-${s.id}`, when: s.replyDue < today ? "late" : s.replyDue <= addDays(today, 3) ? "today" : "soon", what: `개선 제안 회신: ${s.title}`, detail: `${s.replyDue}까지 채택·보류·불채택`, href: `/suggestions/${s.id}`, action: "회신하기" });
+    out.push(
+      s.redTag
+        ? { key: `sg-reply-${s.id}`, when: s.replyDue < today ? "late" : s.replyDue === today ? "today" : "soon", what: `불요품 처분 결정: ${s.title}`, detail: `${s.replyDue}까지 보류(빨간 딱지)`, href: `/suggestions/${s.id}`, action: "결정하기" }
+        : { key: `sg-reply-${s.id}`, when: s.replyDue < today ? "late" : s.replyDue <= addDays(today, 3) ? "today" : "soon", what: `개선 제안 회신: ${s.title}`, detail: `${s.replyDue}까지 채택·보류·불채택`, href: `/suggestions/${s.id}`, action: "회신하기" },
+    );
   const adopted = rows.filter((x) => x.status === "adopted");
   if (adopted.length) out.push({ key: "sg-exec", when: "soon", what: `채택한 개선 제안 실행 ${adopted.length}건`, detail: adopted.slice(0, 3).map((s) => s.title).join(", "), href: "/suggestions?f=adopted", action: "보기" });
   return out;

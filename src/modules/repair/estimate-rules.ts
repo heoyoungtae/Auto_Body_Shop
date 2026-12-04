@@ -266,6 +266,16 @@ export function totals(lines: { qty: number; unitWon: number; laborWon: number; 
   return { parts, labor, sum: parts + labor, vat, total: parts + labor + vat };
 }
 
+/**
+ * 변경 견적이 앞 승인 금액보다 얼마나 늘었는지(정책값 estimate.overrun_pct, 대표 2026-12-04 "앱이 쓰도록 연결").
+ * 허용 비율 안이어도 고객 재승인은 그대로 받는다. 화면에 늘어난 비율과 허용 넘음만 보여 준다.
+ */
+export function overrunOf(approvedWon: number, newWon: number, allowPct: number) {
+  const diff = newWon - approvedWon;
+  const pct = approvedWon > 0 ? Math.round((diff / approvedWon) * 1000) / 10 : diff > 0 ? 100 : 0;
+  return { diff, pct, allowPct, over: diff > 0 && approvedWon * allowPct < diff * 100 };
+}
+
 /** 검토 요청 전에 빠진 것 */
 export function estimateIssues(lines: { category: string; name: string; partCode: string | null; unitWon: number; qty: number; laborWon: number; stockItemId?: string | null }[], v: { registeredOn: string | null; mileage: number | null }): Issue[] {
   const out: Issue[] = [];

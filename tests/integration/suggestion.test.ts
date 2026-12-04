@@ -2,9 +2,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { notification } from "@/db/schema";
+import { notification, policySetting, suggestion } from "@/db/schema";
 import { myTodos } from "@/modules/dashboard/todo";
-import { completeSuggestion, decideSuggestion, submitSuggestion, suggestionStats, updateSuggestion } from "@/modules/equipment/suggestion";
+import { completeSuggestion, decideSuggestion, redTagDailyAlerts, submitSuggestion, suggestionStats, updateSuggestion } from "@/modules/equipment/suggestion";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -44,5 +44,20 @@ describe("개선 제안", () => {
     await submitSuggestion(db, tech(), { ...input, title: "두 번째" }, now);
     const stats = await suggestionStats(db, 2026);
     expect(stats[0]).toMatchObject({ id: ids.tech1, total: 2, adopted: 1, done: 1 });
+  });
+
+  it("불요품(빨간 딱지): 정책값 날수만큼 보류 뒤 처분 결정 알림", async () => {
+    await db.insert(policySetting).values({ key: "five_s.red_tag_days", value: 10, effectiveFrom: "2000-01-02", reason: "시험", changedBy: ids.owner });
+    const r = await submitSuggestion(db, tech(), { ...input, title: "안 쓰는 선반", redTag: true }, now);
+    expect(r.replyDue).toBe("2026-11-20");
+    // 고쳐도 불요품 여부는 그대로
+    await updateSuggestion(db, tech(), r.id, { ...input, title: "안 쓰는 선반 2" }, now);
+    expect((await db.select().from(suggestion).where(eq(suggestion.id, r.id)))[0].redTag).toBe(true);
+    expect(await redTagDailyAlerts(db, new Date("2026-11-19T00:00:00Z"))).toBe("불요품 처분 요청 0건");
+    expect(await redTagDailyAlerts(db, new Date("2026-11-20T00:00:00Z"))).toBe("불요품 처분 요청 1건");
+    const n = await db.select().from(notification).where(eq(notification.userId, ids.manager));
+    expect(n.some((x) => x.title.includes("보류 기간 끝"))).toBe(true);
+    // 보통 제안은 회신 기한(정책값 14일)
+    expect((await submitSuggestion(db, tech(), input, now)).replyDue).toBe("2026-11-24");
   });
 });

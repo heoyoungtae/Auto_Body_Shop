@@ -5,6 +5,8 @@ import { can } from "@/modules/auth/permissions";
 import { SG_DECISIONS, SG_STATUS, SG_TONE, type SgStatus } from "@/modules/equipment/rules";
 import { getSuggestion } from "@/modules/equipment/suggestion";
 import { seoulDate } from "@/modules/platform/time";
+import { zoneChoices } from "@/modules/quality/quality-basis";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import { AssistForm } from "../../_assist";
 import { RadioRow, TextAreaField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
@@ -28,6 +30,7 @@ export default async function SuggestionPage({ params, searchParams }: { params:
   const status = s.status as SgStatus;
   const nm = (u: string | null) => (u ? (names.get(u) ?? "-") : "-");
   const today = seoulDate();
+  const zones = zoneChoices(await loadQualityBasis(db));
   const row = (k: string, v: React.ReactNode) => (
     <div className="flex gap-2 py-1">
       <dt className="w-28 shrink-0 text-[var(--muted)]">{k}</dt>
@@ -47,6 +50,7 @@ export default async function SuggestionPage({ params, searchParams }: { params:
       <div className="grid gap-4 xl:grid-cols-2">
         <Card title="제안 내용" help={{ kind: "panel", id: "sg.form" }}>
           <dl className="text-sm">
+            {s.redTag && row("불요품", `빨간 딱지 · ${s.replyDue}까지 보류 뒤 처분 결정`)}
             {row("현재 문제", s.problem)}
             {row("개선안", s.proposal)}
             {row("기대 효과", s.effect)}
@@ -60,7 +64,7 @@ export default async function SuggestionPage({ params, searchParams }: { params:
               <AssistForm id={`sg-edit-${id}`} action={suggestionAction} className="mt-3 grid gap-3 md:grid-cols-2">
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="intent" value="update" />
-                <SuggestionFields s={s} />
+                <SuggestionFields s={s} zones={zones} redTagDays={0} edit />
                 <div className="md:col-span-2">
                   <SubmitButton>저장</SubmitButton>
                 </div>

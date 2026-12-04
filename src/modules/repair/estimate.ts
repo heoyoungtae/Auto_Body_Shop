@@ -18,7 +18,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { shopMissing } from "@/modules/platform/shop";
 import { userSignature } from "@/modules/auth/signature";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, LINE_CATEGORIES, totals, type EstimateKind } from "./estimate-rules";
+import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, LINE_CATEGORIES, overrunOf, totals, type EstimateKind } from "./estimate-rules";
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
 import { isOrigin, partnerWon } from "./partner-rate-rules";
 import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
@@ -593,7 +593,14 @@ export async function revisionState(db: Db, id: string) {
   const e = await estRow(db, id);
   const b = await revisionBase(db, e);
   if (!b) return null;
-  return { base: { id: b.id, docNo: b.docNo, rev: b.rev, status: b.status }, unchanged: await sameAsBase(db, e, b), changeOrder: b.status === "accepted" || b.status === "partial" };
+  const changeOrder = b.status === "accepted" || b.status === "partial";
+  // 변경 견적: 앞 승인 금액(승인한 줄만)보다 얼마나 늘었는지와 허용 비율(정책값)
+  let overrun: ReturnType<typeof overrunOf> | null = null;
+  if (changeOrder) {
+    const [bl, el] = await Promise.all([db.select().from(estimateLine).where(eq(estimateLine.estimateId, b.id)), db.select().from(estimateLine).where(eq(estimateLine.estimateId, e.id))]);
+    overrun = overrunOf(totals(bl, true).total, totals(el).total, (await loadPolicy(db, seoulDate()))["estimate.overrun_pct"]);
+  }
+  return { base: { id: b.id, docNo: b.docNo, rev: b.rev, status: b.status }, unchanged: await sameAsBase(db, e, b), changeOrder, overrun };
 }
 
 async function dropRevision(db: Db, actorId: string, e: typeof estimate.$inferSelect, b: typeof estimate.$inferSelect, why: "cancel" | "unchanged", now: Date) {

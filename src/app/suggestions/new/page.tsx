@@ -1,3 +1,8 @@
+import { getDb } from "@/db/runtime";
+import { loadPolicy } from "@/modules/platform/policy";
+import { seoulDate } from "@/modules/platform/time";
+import { zoneChoices } from "@/modules/quality/quality-basis";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import { AssistForm } from "../../_assist";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
@@ -9,6 +14,8 @@ import { SuggestionFields } from "../_form";
 export default async function NewSuggestionPage({ searchParams }: { searchParams: Promise<{ error?: string; problem?: string; jd?: string }> }) {
   const q = await searchParams;
   await requireUser();
+  const db = await getDb();
+  const [qb, pol] = await Promise.all([loadQualityBasis(db), loadPolicy(db, seoulDate())]);
   return (
     <>
       <PageTitle
@@ -22,7 +29,7 @@ export default async function NewSuggestionPage({ searchParams }: { searchParams
       <Card title="제안(F-08-06)" help={{ kind: "panel", id: "sg.form" }}>
         <AssistForm id="sg-new" action={submitSuggestionAction} className="grid gap-3 md:grid-cols-2">
           {q.jd && <input type="hidden" name="journalDay" value={q.jd} />}
-          <SuggestionFields s={q.problem ? { title: q.problem.split("\n")[0].slice(0, 40), area: null, problem: q.problem, proposal: "", effect: null } : undefined} />
+          <SuggestionFields s={q.problem ? { title: q.problem.split("\n")[0].slice(0, 40), area: null, problem: q.problem, proposal: "", effect: null } : undefined} zones={zoneChoices(qb)} redTagDays={pol["five_s.red_tag_days"]} />
           <div className="md:col-span-2">
             <SubmitButton>제안하기</SubmitButton>
           </div>
