@@ -276,6 +276,12 @@ export default async function TradePage({
                       </div>
                     ))}
                   </div>
+                  {view.rows.some((r) => r.confirmed) && (
+                    <TextField
+                      help="trade.reviseReason"
+                      name="reviseReason"
+                    />
+                  )}
                   <SubmitButton variant="secondary">작업내용 저장</SubmitButton>
                 </AssistForm>
               ) : (

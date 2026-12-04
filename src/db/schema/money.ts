@@ -217,6 +217,15 @@ export const tradeDoc = pgTable(
       .references(() => customer.id),
     /** 출고일(YYYY-MM-DD, 서울) */
     tradeOn: text("trade_on").notNull(),
+    /** 확정한 때(출고일이 지나면 저절로, 대표 2026-12-04). 확정하면 작업내용 글을 그대로 굳힌다 */
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    /** 확정 뒤 고친 횟수(번호 뒤 -1, -2). 고칠 때마다 까닭을 적는다 */
+    rev: integer("rev").notNull().default(0),
+    revNote: text("rev_note"),
+    revisedAt: timestamp("revised_at", { withTimezone: true }),
+    /** 업체에 준 날과 그때의 판(rev) */
+    sentOn: text("sent_on"),
+    sentRev: integer("sent_rev"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("trade_doc_no_uq").on(t.docNo), uniqueIndex("trade_doc_day_uq").on(t.customerId, t.tradeOn)],

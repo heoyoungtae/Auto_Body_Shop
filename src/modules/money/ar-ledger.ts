@@ -6,6 +6,7 @@ import type { Db } from "@/db/client";
 import { arBill, customer, payment } from "@/db/schema";
 import { seoulDate } from "@/modules/platform/time";
 import { creditLines, type CreditLine } from "./credit";
+import { tradeDocNoText } from "./ledger-rules";
 import { syncTradeDocs } from "./trade-doc";
 import { tradeDoc } from "@/db/schema";
 
@@ -51,11 +52,14 @@ function stateOk(l: CreditLine, s: LedgerState, today: string) {
 /** 조회: 업체마다 원장 덩어리(원장 보기)와 차량별·청구서별 줄 */
 export async function arLedger(db: Db, q: LedgerQuery, now = new Date()) {
   const today = seoulDate(now);
-  await syncTradeDocs(db, q.customerId ?? undefined);
+  await syncTradeDocs(db, q.customerId ?? undefined, now);
   const cs = await db.select({ id: customer.id, name: customer.name, bizNo: customer.bizNo }).from(customer).where(q.customerId ? eq(customer.id, q.customerId) : eq(customer.kind, "business")).orderBy(asc(customer.name));
   const all = await creditLines(db, q.customerId ?? undefined);
   const docs = all.length ? await db.select().from(tradeDoc).where(inArray(tradeDoc.id, [...new Set(all.map((l) => l.tradeDocId).filter((x): x is string => !!x))].concat(["00000000-0000-0000-0000-000000000000"]))) : [];
-  const docNo = (id: string | null) => docs.find((d) => d.id === id)?.docNo ?? null;
+  const docNo = (id: string | null) => {
+    const d = docs.find((x) => x.id === id);
+    return d ? tradeDocNoText(d) : null;
+  };
   const pays = all.length
     ? await db
         .select({ ro: payment.repairOrderId, amt: payment.amountWon, on: payment.receivedOn, docNo: payment.docNo, billId: payment.billId, method: payment.method })

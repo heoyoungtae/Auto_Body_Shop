@@ -137,6 +137,7 @@ export async function recategorizeLines(db: Db, actor: Actor, changes: { lineId:
   if (!todo.length) return 0;
   const estIds = [...new Set(todo.map((l) => l.estimateId))];
   const ests = await db.select({ id: estimate.id, docNo: estimate.docNo }).from(estimate).where(inArray(estimate.id, estIds));
+  const changedSt: string[] = [];
   await db.transaction(async (tx) => {
     for (const l of todo) await tx.update(estimateLine).set({ category: want.get(l.id)! }).where(eq(estimateLine.id, l.id));
     for (const e of ests) {
@@ -161,6 +162,7 @@ export async function recategorizeLines(db: Db, actor: Actor, changes: { lineId:
         if (!changed) continue;
         await tx.update(repairStatement).set({ snapshot: { ...snap, lines } }).where(eq(repairStatement.id, s.id));
         stNos.push(s.docNo);
+        changedSt.push(s.id);
       }
       await writeAudit(tx, {
         actorId: actor.id,
@@ -172,6 +174,12 @@ export async function recategorizeLines(db: Db, actor: Actor, changes: { lineId:
       });
     }
   });
+  // 확정된 거래명세서의 항목별 금액이 바뀌면 고침본(-1)으로 남긴다(대표 2026-12-04 확정 결정)
+  if (changedSt.length) {
+    const docIds = (await db.select({ d: repairStatement.tradeDocId }).from(repairStatement).where(inArray(repairStatement.id, changedSt))).map((r) => r.d).filter((x): x is string => !!x);
+    const { reviseTradeDocs } = await import("@/modules/money/trade-doc-confirm");
+    await reviseTradeDocs(db, actor.id, docIds, "항목 구분 고침(금액 합계는 그대로)");
+  }
   return todo.length;
 }
 

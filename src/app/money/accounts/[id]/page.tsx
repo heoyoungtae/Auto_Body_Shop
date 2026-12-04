@@ -192,8 +192,10 @@ export default async function CreditLedgerPage({ params, searchParams }: { param
                       <td className="py-1.5 pr-2 tabular-nums">{d.tradeOn}</td>
                       <td className="pr-2">
                         <Link href={`/money/accounts/trade-docs/${d.id}`} className="text-[var(--accent)]">
-                          {d.docNo}
-                        </Link>
+                          {d.noText}
+                        </Link>{" "}
+                        {d.state === "open" && <Badge tone="warn">작성 중</Badge>}
+                        {d.resend && <Badge tone="warn">다시 줄 것</Badge>}
                       </td>
                       <td className="pr-2 text-right tabular-nums">{d.count}</td>
                       <td className="pr-2 text-right tabular-nums">{won(d.supplyWon)}</td>

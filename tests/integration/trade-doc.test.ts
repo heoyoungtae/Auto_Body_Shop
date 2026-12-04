@@ -190,3 +190,39 @@ describe("매출처 원장 조회", () => {
     expect(all.blocks.map((x) => x.customerId)).toEqual([a.customerId]);
   });
 });
+
+describe("거래명세서 확정(출고일이 지나면 저절로)", () => {
+  it("당일은 작성 중, 다음 날 확정·작업 글 굳힘, 확정 뒤 고치면 까닭 필수·고침본 -1, 준 뒤 고치면 다시 줄 것", async () => {
+    const { saveTradeWork } = await import("@/modules/money/trade-statement");
+    const { markTradeDocSent } = await import("@/modules/money/trade-doc-confirm");
+    const a = await readyBiz(198_000);
+    const day = new Date("2026-12-02T02:00:00Z");
+    await deliver(db, advisor(), a.roId, handover(), day);
+    let [d] = await tradeDocList(db, a.customerId, {}, new Date("2026-12-02T09:00:00Z"));
+    expect(d).toMatchObject({ state: "open", rev: 0 });
+    const [st] = await db.select().from(repairStatement).where(eq(repairStatement.repairOrderId, a.roId));
+    // 당일에는 까닭 없이 고침, 고침본 아님
+    const r0 = await saveTradeWork(db, advisor(), a.customerId, [{ statementId: st.id, text: "앞범퍼 도색" }], "", new Date("2026-12-02T09:00:00Z"));
+    expect(r0).toMatchObject({ changed: 1, revised: [] });
+    // 다음 날: 확정, 글 굳힘
+    const next = new Date("2026-12-03T01:00:00Z");
+    [d] = await tradeDocList(db, a.customerId, {}, next);
+    expect(d).toMatchObject({ state: "confirmed", noText: d.docNo });
+    const [doc] = await db.select().from(tradeDoc).where(eq(tradeDoc.id, d.id));
+    expect(doc.confirmedAt).not.toBeNull();
+    // 업체에 줌 → 그 뒤 고치기는 까닭 필수
+    await markTradeDocSent(db, advisor(), d.id, next);
+    await expect(saveTradeWork(db, advisor(), a.customerId, [{ statementId: st.id, text: "앞범퍼 판금·도색" }], "", next)).rejects.toThrow(/까닭/);
+    const r1 = await saveTradeWork(db, advisor(), a.customerId, [{ statementId: st.id, text: "앞범퍼 판금·도색" }], "업체 요청", next);
+    expect(r1.revised).toEqual([`${d.docNo}-1`]);
+    [d] = await tradeDocList(db, a.customerId, {}, next);
+    expect(d).toMatchObject({ rev: 1, noText: `${d.docNo}-1`, revNote: "업체 요청", resend: true });
+    // 확정 뒤 자동 글과 같아도 비우지 않고 굳힌 글로 둔다
+    const v = await tradeStatement(db, a.customerId, { tradeDocId: d.id }, next);
+    expect(v.rows[0].work).toEqual(["앞범퍼 판금·도색"]);
+    expect(v.rows[0].confirmed).toBe(true);
+    // 청구서가 발행되면 못 고친다
+    await createBill(db, acct(), a.customerId, [st.id], "", next);
+    await expect(saveTradeWork(db, advisor(), a.customerId, [{ statementId: st.id, text: "뒤범퍼" }], "또 고침", next)).rejects.toThrow(/청구서/);
+  });
+});
