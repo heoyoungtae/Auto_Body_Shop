@@ -53,11 +53,30 @@ describe("테크베이 실제 주문 15줄 읽기", () => {
   });
 
   it("'-' 뒤가 방법, 괄호 속 (도색)은 도장도 함께, '부분'이 없으면 한판(대표 2026-12-01)", () => {
-    expect(requestOf("운전석 뒤 범퍼 상단(도색) 유격 - 재조립")).toEqual({ method: "paint", scope: "full", inner: false, detach: true });
+    expect(requestOf("운전석 뒤 범퍼 상단(도색) 유격 - 재조립")).toMatchObject({ method: "paint", scope: "full", inner: false, detach: true });
     expect(requestOf("범퍼 유격 - 재조립")).toMatchObject({ method: "detach", detach: false });
     expect(requestOf("앞 범퍼 클래딩(도색) - 한판도색")).toMatchObject({ method: "paint", scope: "full" });
     expect(requestOf("운전석 앞 범퍼 - 부분도색")).toMatchObject({ method: "paint", scope: "part" });
     expect(requestOf("조 앞 휀다 가니시 긁힘 다수 - 도색")).toMatchObject({ method: "paint", scope: "full" });
+  });
+
+  it("요청 방법을 못 읽으면('- 정비') 판금·도장으로 지어내지 않고 직원이 고르게 한다(대표 2026-12-04)", () => {
+    const items = [
+      { type: "판금/도색", content: "하단 라디에이터그릴 유격 - 재조립" },
+      { type: "판금/도색", content: "전면 범퍼 프론트립 파손 - 정비" },
+    ];
+    const p = parseLine(2, "판금/도색", items[1].content);
+    expect(p.method).toBeNull();
+    expect(p.status).toBe("check");
+    expect(p.issues[0]).toMatch(/요청 방법을 알아보지 못했습니다\('정비'\)/);
+    const r = resolveCheck(items, {});
+    expect(r.open.map((o) => o.no)).toEqual([2]);
+    expect(r.lines[0].method).toBe("detach");
+    const ok = resolveCheck(items, { 2: { method: "detach" } });
+    expect(ok.open).toEqual([]);
+    expect(ok.lines[1].method).toBe("detach");
+    // 설정 › 테크베이 '요청 방법'에 낱말을 더하면 바로 알아듣는다
+    expect(parseLine(2, "판금/도색", items[1].content, { rules: { "method:4": { add: ["정비"] } } })).toMatchObject({ method: "detach", status: "ok" });
   });
 
   it("[기능 정비] 줄은 처음부터 기타 요구로 둔다", () => {

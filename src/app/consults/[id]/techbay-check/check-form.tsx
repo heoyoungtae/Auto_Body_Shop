@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import type { CarLook } from "@/modules/repair/body-map";
 import { partLabel } from "@/modules/repair/body-map";
 import { ZONE_KIND_LABEL, type ZoneKind } from "@/modules/repair/damage-text";
-import { checkCount, defaultDecision, isWorkRequest, itemLabel, NOT_OURS, parseLine, REQ_METHOD_LABEL, resolveCheck, type LineDecision, type RuleOverrides, type Word, wordFrom, zonesOfCheck } from "@/modules/partner/techbay-items";
+import { checkCount, defaultDecision, isWorkRequest, itemLabel, NOT_OURS, OUR_METHODS, parseLine, REQ_METHOD_LABEL, resolveCheck, type LineDecision, type RuleOverrides, type Word, wordFrom, zonesOfCheck } from "@/modules/partner/techbay-items";
 import { HelpButton } from "../../../_help-drawer";
 import { CarMap, type MapPin, PinIcon, type PinShape } from "../../../repairs/car-map";
 import { SubmitButton } from "../../../_submit";
@@ -131,6 +131,15 @@ export function TechbayCheckForm({ consultId, items, words, rules, car, action }
                       </Button>
                     </>
                   )}
+                  {!d.skip && !p.method && p.items.length > 0 && (
+                    <span role="group" aria-label={`${no}번째 줄 요청 방법`} className="inline-flex flex-wrap items-center gap-2">
+                      {OUR_METHODS.map((m) => (
+                        <Button key={m} type="button" aria-pressed={d.method === m} variant={d.method === m ? "primary" : "secondary"} onClick={() => set(no, { method: d.method === m ? undefined : m })}>
+                          {REQ_METHOD_LABEL[m]}
+                        </Button>
+                      ))}
+                    </span>
+                  )}
                   {!d.skip && notOurs && (
                     <label className="inline-flex items-center gap-1.5 text-sm">
                       <input data-assist="grid" type="checkbox" checked={!!d.asPartial} onChange={(e) => set(no, { asPartial: e.target.checked })} />
@@ -164,6 +173,7 @@ export function TechbayCheckForm({ consultId, items, words, rules, car, action }
                 <input type="hidden" name={`d${no}_read`} value={changed ? d.read!.trim() : ""} />
                 <input type="hidden" name={`d${no}_skip`} value={d.skip ? "1" : ""} />
                 <input type="hidden" name={`d${no}_partial`} value={d.asPartial ? "1" : ""} />
+                <input type="hidden" name={`d${no}_method`} value={!p.method && d.method ? d.method : ""} />
                 <input type="hidden" name={`d${no}_remember`} value={word && d.remember ? "1" : ""} />
               </li>
             );

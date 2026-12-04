@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
 import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
-import type { LineDecision } from "@/modules/partner/techbay-items";
+import { isOurMethod, type LineDecision, type OurMethod } from "@/modules/partner/techbay-items";
 import { startRepair } from "@/modules/repair/service";
 import { fastText, runTechbayFast, techbayFastOn } from "@/modules/repair/techbay-fast";
 import { PortalError, receptionSyncText, refreshTechbayOrder, syncTechbayReception } from "@/modules/partner/service";
@@ -24,6 +24,7 @@ export async function techbayCheckAction(form: FormData) {
       read: String(form.get(`d${no}_read`) ?? "").slice(0, 300),
       skip: form.get(`d${no}_skip`) === "1",
       asPartial: form.get(`d${no}_partial`) === "1",
+      ...(isOurMethod(form.get(`d${no}_method`)) ? { method: form.get(`d${no}_method`) as OurMethod } : {}),
     };
     if (form.get(`d${no}_remember`) === "1") remember.push(no);
   }
