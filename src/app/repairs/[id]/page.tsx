@@ -1,4 +1,5 @@
 import { can } from "@/modules/auth/permissions";
+import { PrintLink } from "../../_print-link";
 import { NeedsView } from "../../_needs-view";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
@@ -777,9 +778,7 @@ export default async function RepairDetail({
                     </Link>
                   )}
                   {stmt ? (
-                    <Link href={`/repairs/${r.id}/statement`} target="_blank" className={buttonClass("secondary")}>
-                      정비명세서 인쇄
-                    </Link>
+                    <PrintLink href={`/repairs/${r.id}/statement`} variant="secondary">정비명세서 인쇄</PrintLink>
                   ) : (
                     r.status === "ready" && (
                       <Link href={`/repairs/${r.id}/delivery`} className={buttonClass("secondary")}>

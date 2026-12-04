@@ -1,4 +1,5 @@
 import { can } from "@/modules/auth/permissions";
+import { PrintLink } from "../../_print-link";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { getWorkOrder, groupMode, photoPerGroup } from "@/modules/repair/work";
@@ -113,9 +114,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
         actions={
           <>
             <Badge tone={w.status === "done" ? "ok" : w.status === "working" ? "accent" : "warn"}>{WO_STATUS_LABEL[w.status]}</Badge>
-            <Link href={`/repairs/${w.ro.id}/estimate/${w.estimate.id}/worker`} className={buttonClass("secondary")} target="_blank" title="차에 붙여 둘 작업자용 한 장(금액 없음)">
-              작업자용 인쇄
-            </Link>
+            <PrintLink href={`/repairs/${w.ro.id}/estimate/${w.estimate.id}/worker`} variant="secondary" title="차에 붙여 둘 작업자용 한 장(금액 없음)">작업자용 인쇄</PrintLink>
           </>
         }
       >
