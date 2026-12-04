@@ -1,4 +1,4 @@
-// 입고 차량 현황표(대표 2026-12-04): 업무 시작 전 A4 한 장. 실시간 화면의 '인쇄' → 인쇄 미리보기(_preview-zoom)로 보고, 인쇄는 한 장에 맞춰 줄인다(_fit-page).
+// 입고 차량 현황표(대표 2026-12-04): 업무 시작 전 A4 한 장. 실시간 화면의 '인쇄' → print/ 화면(사이드 메뉴 그대로, A4 종이 모양)에서 보고, 인쇄는 한 장에 맞춰 줄인다(_fit-page).
 // 손님 이름·연락처·금액은 싣지 않는다(공장 벽에 붙일 수 있음). 남은 작업에서 ▶ 는 지금 하는 작업.
 import type { ShopSheet } from "@/modules/dashboard/shop-sheet";
 import { seoulDate } from "@/modules/platform/time";
