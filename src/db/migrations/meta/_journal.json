@@ -701,6 +701,13 @@
       "when": 1796393281816,
       "tag": "0099_vehicle_paint_info",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796396881816,
+      "tag": "0100_due_from_want",
+      "breakpoints": true
     }
   ]
 }

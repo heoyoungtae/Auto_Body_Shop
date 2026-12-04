@@ -1021,4 +1021,19 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
 @media (prefers-reduced-motion: reduce) {
   .lock-scene > span, .lock-float, .lock-colon { animation: none !important; }
   .lock-rain, .lock-snow, .lock-flash { display: none; }
+/* 입고 차량 현황(대표 2026-12-04): 화면에서 A4 종이 모양(여백 12mm 포함). 인쇄 때는 틀 없이 흐름대로 */
+@media screen {
+  .sheet-paper {
+    box-sizing: border-box;
+    width: 210mm;
+    min-height: 297mm;
+    padding: 12mm;
+    background: white;
+    color: black;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+  }
+  .sheet-paper > .fit-page > article {
+    padding: 0;
+    max-width: none;
+  }
 }

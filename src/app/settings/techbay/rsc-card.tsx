@@ -149,7 +149,7 @@ export function RscSheetCard({
           <div className="flex flex-wrap gap-2">
             <SubmitButton>저장</SubmitButton>
             <PrintLink
-              href="/repairs/sheet?back=/settings/techbay?tab=rsc"
+              href="/repairs/sheet"
               variant="secondary"
             >
               현황표 보기
