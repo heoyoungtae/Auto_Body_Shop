@@ -226,3 +226,29 @@ describe("거래명세서 확정(출고일이 지나면 저절로)", () => {
     await expect(saveTradeWork(db, advisor(), a.customerId, [{ statementId: st.id, text: "뒤범퍼" }], "또 고침", next)).rejects.toThrow(/청구서/);
   });
 });
+
+describe("청구서별 수납·전달 기한(대표 2026-12-04)", () => {
+  it("외상 업체는 수리 건별 수납을 막고 청구서에서 받는다, 업체별로 풀 수 있다, 전달 안 한 청구서는 할 일", async () => {
+    const { recordPayment } = await import("@/modules/money/receipts");
+    const { setBillSent } = await import("@/modules/money/credit");
+    const { billSendDeadline } = await import("@/modules/money/ledger-rules");
+    const a = await readyBiz(198_000);
+    await deliver(db, advisor(), a.roId, handover(), new Date("2026-11-20T02:00:00Z"));
+    const pay = { method: "transfer", amountWon: 10_000, receivedOn: "2026-12-01", receiptKind: "tax_invoice", receiptNo: "", payerName: "", note: "" };
+    const at = new Date("2026-12-01T03:00:00Z");
+    await expect(recordPayment(db, acct(), a.roId, pay as never, at)).rejects.toThrow(/청구서별로 받습니다/);
+    // 업체별로 '수리 건별도 받음'이면 풀린다(검사는 수납 단위 막기만 본다)
+    await saveCustomerLedger(db, { id: ids.owner, roles: ["owner"] }, a.customerId, { billPeriod: "", tradeForm: "", payBy: "ro" }, at);
+    await expect(recordPayment(db, acct(), a.roId, pay as never, at)).rejects.not.toThrow(/청구서별로 받습니다/);
+    await saveCustomerLedger(db, { id: ids.owner, roles: ["owner"] }, a.customerId, { billPeriod: "", tradeForm: "", payBy: "" }, at);
+    // 11월분 청구서 → 전달 기한 12-05
+    expect(billSendDeadline("2026-11-30", 5)).toBe("2026-12-05");
+    expect(billSendDeadline("2026-12-15", 5)).toBe("2026-12-20");
+    const b = await issueDraft(db, acct(), a.customerId, "2026-11-01", "2026-11-30", "", at);
+    let t = await billTodos(db, acct(), "2026-12-06");
+    expect(t.find((x) => x.key === `bill-send-${b.id}`)).toMatchObject({ when: "late" });
+    await setBillSent(db, acct(), b.id, "2026-12-03", new Date("2026-12-06T03:00:00Z"));
+    t = await billTodos(db, acct(), "2026-12-06");
+    expect(t.find((x) => x.key === `bill-send-${b.id}`)).toBeUndefined();
+  });
+});

@@ -196,6 +196,12 @@ export async function recordPayment(
     throw new MoneyError("수납은 상담원·공장장·회계 담당·대표가 기록합니다");
   const v = await receiptView(db, roId);
   if (v.ro.status === "cancelled") throw new MoneyError("취소된 수리 건입니다");
+  // 청구서별로 받는 외상 업체(테크베이 등)는 수리 건마다 받지 않는다(대표 2026-12-04)
+  {
+    const { billOnlyOf, billOnlyMessage } = await import("./pay-by");
+    const b = await billOnlyOf(db, roId);
+    if (b) throw new MoneyError(billOnlyMessage(b));
+  }
   if (!isPayInMethod(input.method))
     throw new MoneyError("받은 방법(카드·현금·계좌 이체)을 골라 주세요");
   if (!isReceiptKind(input.receiptKind))

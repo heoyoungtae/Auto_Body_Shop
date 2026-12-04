@@ -88,6 +88,11 @@ export const TRADE_FORMS = { app: "우리 앱 양식", techbay: "테크베이 �
 export type TradeForm = keyof typeof TRADE_FORMS;
 export const isTradeForm = (s: string): s is TradeForm => s in TRADE_FORMS;
 
+/** 외상 업체 수납 단위 */
+export const PAY_BY = { bill: "청구서별로만", ro: "수리 건별도 받음" } as const;
+export type PayBy = keyof typeof PAY_BY;
+export const isPayBy = (s: string): s is PayBy => s in PAY_BY;
+
 /** 거래처 청구 기준(설정): 기본 청구 기간·기본 양식·자동 발행·발행 대기 알림 */
 export type LedgerBasis = {
   period: string;
@@ -98,22 +103,40 @@ export type LedgerBasis = {
   remindDays: number;
   /** 청구서 인쇄에 출고일별 소계 줄을 넣을지(대표 2026-12-04 "일자별 소계를 넣을지는 선택") */
   daySub: boolean;
+  /** 외상 업체 수납 단위(처음: 청구서별로만, 대표 2026-12-04) */
+  payBy: PayBy;
+  /** 청구서 전달 기한: 청구 기간이 끝난 다음 달 ○일까지(처음 5일, 대표 2026-12-04 "매월 1일~5일까지 전달") */
+  sendDay: number;
 };
-export const DEFAULT_LEDGER_BASIS: LedgerBasis = { period: "month_end", form: "app", autoIssue: false, remindDays: 3, daySub: false };
+export const DEFAULT_LEDGER_BASIS: LedgerBasis = { period: "month_end", form: "app", autoIssue: false, remindDays: 3, daySub: false, payBy: "bill", sendDay: 5 };
+
+const validSendDay = (v: unknown) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 && n <= 28 ? n : null;
+};
+export const isSendDay = (v: unknown) => validSendDay(v) != null;
+
+/** 청구서를 업체에 전달할 기한: 기간이 달 끝에 끝나면 다음 달 ○일, 아니면 기간 끝 다음 ○일째 */
+export function billSendDeadline(periodTo: string, sendDay: number) {
+  const ym = periodTo.slice(0, 7);
+  if (periodTo === lastDay(ym)) return `${shiftYm(ym, 1)}-${dd(sendDay)}`;
+  return addDays(periodTo, sendDay);
+}
 
 export function normLedgerBasis(d: Record<string, unknown>): LedgerBasis {
   const period = parseBillPeriod(String(d.period ?? "")) ? String(d.period) : DEFAULT_LEDGER_BASIS.period;
   const form = isTradeForm(String(d.form ?? "")) ? (d.form as TradeForm) : DEFAULT_LEDGER_BASIS.form;
   const rd = Math.round(Number(d.remindDays));
-  return { period, form, autoIssue: d.autoIssue === true, remindDays: Number.isFinite(rd) && rd >= 0 && rd <= 30 ? rd : DEFAULT_LEDGER_BASIS.remindDays, daySub: d.daySub === true };
+  return { period, form, autoIssue: d.autoIssue === true, remindDays: Number.isFinite(rd) && rd >= 0 && rd <= 30 ? rd : DEFAULT_LEDGER_BASIS.remindDays, daySub: d.daySub === true, payBy: isPayBy(String(d.payBy ?? "")) ? (d.payBy as PayBy) : DEFAULT_LEDGER_BASIS.payBy, sendDay: validSendDay(d.sendDay) ?? DEFAULT_LEDGER_BASIS.sendDay };
 }
 
 /** 업체 하나에 실제로 쓰는 청구 기간·양식(업체 값 > 기본값) */
-export function customerLedgerRule(c: { billPeriod?: string | null; tradeForm?: string | null }, basis: LedgerBasis) {
+export function customerLedgerRule(c: { billPeriod?: string | null; tradeForm?: string | null; payBy?: string | null }, basis: LedgerBasis) {
   const own = parseBillPeriod(c.billPeriod);
   const period = own ?? parseBillPeriod(basis.period) ?? { kind: "month_end" as const };
   const form: TradeForm = isTradeForm(c.tradeForm ?? "") ? (c.tradeForm as TradeForm) : basis.form;
-  return { period, periodOwn: !!own, form, formOwn: isTradeForm(c.tradeForm ?? "") };
+  const payBy: PayBy = isPayBy(c.payBy ?? "") ? (c.payBy as PayBy) : basis.payBy;
+  return { period, periodOwn: !!own, form, formOwn: isTradeForm(c.tradeForm ?? ""), payBy, payByOwn: isPayBy(c.payBy ?? "") };
 }
 
 /** 청구 기간 고르기 목록(한 칸으로 고름) */

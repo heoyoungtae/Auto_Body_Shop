@@ -43,6 +43,8 @@ export const customer = pgTable(
     billPeriod: text("bill_period"),
     /** 거래명세서 양식: app 우리 앱 양식 · techbay 테크베이 요구 양식. 비우면 기본값 */
     tradeForm: text("trade_form"),
+    /** 수납 단위(빈 값 = 설정 기본값): bill 청구서별 · ro 수리 건별도 받음(대표 2026-12-04 "테크베이는 청구서별 수납") */
+    payBy: text("pay_by"),
     createdBy: uuid("created_by").references(() => appUser.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

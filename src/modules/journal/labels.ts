@@ -475,6 +475,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "bill.pay": "거래처 청구서 입금 적음",
   "trade.revise": "확정된 거래명세서 고침(고침본)",
   "trade.sent": "거래명세서를 업체에 준 날 적음",
+  "bill.sent": "거래처 청구서를 업체에 전달함",
   "bill.defer": "청구서에서 차를 다음 기간으로 넘김",
   "bill.undefer": "넘긴 차를 원래 청구 기간으로 되돌림",
   "techbay.settings": "테크베이 연결 설정",

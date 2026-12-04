@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { linkCreated } from "@/modules/bank/service";
 import { deferBillLine, issueDraft, undeferBillLine } from "@/modules/money/bill-draft";
-import { cancelBill, createBill, recordBillPayment, setBillInvoice } from "@/modules/money/credit";
+import { cancelBill, createBill, recordBillPayment, setBillInvoice, setBillSent } from "@/modules/money/credit";
+import { seoulDate } from "@/modules/platform/time";
 import { saveTradeHead, saveTradeWork } from "@/modules/money/trade-statement";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -36,6 +37,10 @@ export async function billAction(form: FormData) {
   try {
     const db = await getDb();
     switch (str(form, "intent")) {
+      case "sent":
+        await setBillSent(db, user, id, str(form, "sentOn") || seoulDate());
+        msg = "업체에 전달한 날을 적었습니다";
+        break;
       case "invoice":
         await setBillInvoice(db, user, id, { no: str(form, "taxInvoiceNo"), on: str(form, "taxInvoiceOn") });
         msg = "세금계산서 번호를 적었습니다";
