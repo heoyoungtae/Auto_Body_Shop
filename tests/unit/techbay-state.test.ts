@@ -47,3 +47,15 @@ describe("결과 사진 주소 찾기(대표 2026-12-05)", () => {
     expect(mediaShape({ id: 1, name: "a" })).toBe("id:number,name:string");
   });
 });
+
+describe("실제 결과보고서 모양(대표 2026-12-05 확인)", () => {
+  it("result completed → 작업완료, image_url 사진을 모두 남긴다", async () => {
+    const { resultCounts } = await import("@/modules/partner/techbay");
+    const media = Array.from({ length: 19 }, (_, n) => ({ id: 4917180 + n, type: "image", image_url: `https://prnd-car-purchase.s3.ap-northeast-2.amazonaws.com/p${n}.jpg`, video_url: null, thumbnail_image_url: null }));
+    const r = resultCounts({ groups: [{ type: "painting", type_display: "판금/도색", items: [{ hash_id: "S2fjOQmz", content: "운전석 앞 휀다 - 판금", result: "completed", result_memo: null, result_media_files: media }] }] });
+    expect(r).toMatchObject({ done: 1, pending: 0, fail: 0, unknown: [] });
+    expect(r.items[0]).toMatchObject({ type: "판금/도색", content: "운전석 앞 휀다 - 판금", result: "작업완료", memo: "", photos: 19 });
+    expect(r.items[0].urls).toHaveLength(19);
+    expect(r.mediaShapes).toBeUndefined();
+  });
+});

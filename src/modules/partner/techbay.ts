@@ -87,15 +87,16 @@ export type TechbayState = ReturnType<typeof pickTechbayState>;
 export type ResultItem = { type: string; content: string; result: string; memo: string; photos: number; urls?: string[] };
 
 /** 결과 사진 주소 찾기(대표 2026-12-05 "앱 링크로 보면 안 되는데"): 사진 칸 모양을 몰라 넓게 찾는다.
- *  글이면 그대로, 묶음이면 url·file·image·original 같은 이름 칸을 먼저, 없으면 안쪽 아무 주소. '/…'는 테크베이 API 주소로 */
-const MEDIA_KEYS = ["url", "file_url", "file", "image_url", "image", "original", "original_url", "media_file", "src", "thumbnail_url", "thumbnail"];
+ *  확인된 모양(대표 2026-12-05): result_media_files[] = { id, type: image|video, image_url(S3), video_url, thumbnail_image_url }.
+ *  글이면 그대로, 묶음이면 image_url·video_url·url 같은 이름 칸을 먼저, 없으면 안쪽 아무 주소. '/…'는 테크베이 API 주소로 */
+const MEDIA_KEYS = ["image_url", "video_url", "url", "file_url", "file", "image_url", "image", "original", "original_url", "media_file", "src", "thumbnail_url", "thumbnail"];
 const absUrl = (v: unknown) => {
   if (typeof v !== "string") return "";
   if (/^https:\/\//i.test(v)) return v;
   if (v.startsWith("/") && !v.startsWith("//")) return new URL(v, BASE).href;
   return "";
 };
-export function mediaUrls(media: unknown, max = 8): string[] {
+export function mediaUrls(media: unknown, max = 40): string[] {
   const out: string[] = [];
   const deep = (x: unknown, d: number): string => {
     const u = absUrl(x);

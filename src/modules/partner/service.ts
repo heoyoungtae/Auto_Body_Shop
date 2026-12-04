@@ -373,11 +373,25 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
 export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, item: number, photo: number, f?: typeof fetch) {
   must(actor);
   const [po] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(and(eq(portalOrder.id, orderId), eq(portalOrder.platform, "techbay")));
-  const url = liveOf({ payload: po?.payload })?.report?.items?.[item]?.urls?.[photo];
-  if (!url) throw new PortalError("없는 사진입니다");
-  const res = await (await techbayClient(db, actor.id, f)).media(url);
+  const live = liveOf({ payload: po?.payload });
+  const url = live?.report?.items?.[item]?.urls?.[photo];
+  if (!po || !live || !url) throw new PortalError("없는 사진입니다");
+  const c = await techbayClient(db, actor.id, f);
+  const ok = (r: Response) => r.ok && /^(image|video)\//i.test(r.headers.get("content-type") ?? "");
+  let res = await c.media(url);
+  // 사진 주소(S3)가 기한이 지났을 수 있다: 그 주문만 다시 읽어 새 주소로 한 번 더(상품화완료 건은 평소 다시 읽지 않으므로)
+  if (!ok(res)) {
+    const [row] = await db.select({ extId: portalOrder.extId }).from(portalOrder).where(eq(portalOrder.id, orderId));
+    const d = row ? await c.orderReport(row.extId).catch(() => null) : null;
+    const fresh = d?.report.items[item]?.urls?.[photo];
+    if (d && fresh) {
+      const report = { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items };
+      await db.update(portalOrder).set({ payload: { ...(po.payload ?? {}), live: { ...live, status: d.state.status, label: d.state.label, report } } }).where(eq(portalOrder.id, orderId));
+      res = await c.media(fresh);
+    }
+  }
   const type = res.headers.get("content-type") ?? "";
-  if (!res.ok || !/^(image|video)\//i.test(type)) throw new PortalError("사진을 받아 오지 못했습니다. ↻ 로 다시 갱신해 보세요");
+  if (!ok(res)) throw new PortalError("사진을 받아 오지 못했습니다. ↻ 로 다시 갱신해 보세요");
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (bytes.length > 25 * 1024 * 1024) throw new PortalError("사진이 너무 큽니다");
   return { bytes, type };
