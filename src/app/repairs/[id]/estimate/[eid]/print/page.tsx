@@ -29,7 +29,6 @@ export default async function EstimatePrint({ params }: { params: Promise<{ id: 
         <PageTitle
           help="repairs.estimatePrint"
           crumbs={[{ label: `수리 건 ${e.ro.docNo}`, href: `/repairs/${roId}` }, { label: `견적 ${e.docNo}`, href: `/repairs/${roId}/estimate/${eid}` }]}
-          sub="법정 서식 별지 제89호의3. 2부를 뽑아 직인을 찍고 1부를 고객에게 드립니다."
           actions={
             <>
               {issued && <PrintButton />}

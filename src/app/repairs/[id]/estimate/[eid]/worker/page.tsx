@@ -32,7 +32,6 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
         <PageTitle
           help="repairs.workerSheet"
           crumbs={[{ label: `수리 건 ${e.ro.docNo}`, href: `/repairs/${roId}` }, { label: `견적 ${e.docNo}`, href: `/repairs/${roId}/estimate/${eid}` }]}
-          sub="차에 붙여 둘 작업자용 한 장입니다. 금액은 싣지 않습니다."
           actions={
             <>
               <PrintButton label="인쇄" />

@@ -53,31 +53,63 @@ export function PreviewZoom({ children }: { children: React.ReactNode }) {
     const next = dir > 0 ? STEPS.find((s) => s > z + 0.01) : [...STEPS].reverse().find((s) => s < z - 0.01);
     if (next) pick(next);
   };
-  const btn = "min-h-9 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm hover:bg-[var(--surface-2)]";
+  // 여러 쪽이면 화면에는 한 쪽씩, 쪽 단추로 넘긴다(대표 2026-12-04). 인쇄는 모든 쪽
+  const inner = useRef<HTMLDivElement>(null);
+  const [pages, setPages] = useState(1);
+  const [cur, setCur] = useState(0);
+  const [help, setHelp] = useState(false);
+  useEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const kids = [...el.children] as HTMLElement[];
+    setPages(kids.length);
+    kids.forEach((k, i) => {
+      if (kids.length > 1 && i !== cur) k.setAttribute("data-pv-off", "");
+      else k.removeAttribute("data-pv-off");
+    });
+  }, [cur]);
+  const btn = "h-8 shrink-0 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-sm hover:bg-[var(--surface-2)]";
+  const on = "border-[var(--accent)] font-semibold text-[var(--accent)]";
   return (
     <>
-      <div className="no-print mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-[var(--muted)]">화면 크기</span>
-        <button type="button" className={`${btn} ${mode === "page" ? "border-[var(--accent)] font-semibold text-[var(--accent)]" : ""}`} onClick={() => pick("page")}>
+      <div className="no-print relative mb-2 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-sm">
+        <button type="button" className={`${btn} ${mode === "page" ? on : ""}`} onClick={() => pick("page")}>
           한 쪽 전체
         </button>
-        <button type="button" className={`${btn} ${mode === "fit" ? "border-[var(--accent)] font-semibold text-[var(--accent)]" : ""}`} onClick={() => pick("fit")}>
-          화면 폭에 맞춤
+        <button type="button" className={`${btn} ${mode === "fit" ? on : ""}`} onClick={() => pick("fit")}>
+          화면 폭
         </button>
         <button type="button" className={btn} onClick={() => step(-1)} aria-label="작게">
           −
         </button>
-        <span className="w-12 text-center tabular-nums">{Math.round(z * 100)}%</span>
+        <span className="w-11 shrink-0 text-center tabular-nums">{Math.round(z * 100)}%</span>
         <button type="button" className={btn} onClick={() => step(1)} aria-label="크게">
           +
         </button>
-        <button type="button" className={btn} onClick={() => pick(1)}>
+        <button type="button" className={`${btn} ${mode === 1 ? on : ""}`} onClick={() => pick(1)}>
           실제 크기
         </button>
-        <span className="text-xs text-[var(--muted)]">인쇄 미리보기입니다. 화면에서만 커지고 인쇄 크기는 그대로입니다. 확인·캡처한 뒤 위 '인쇄'를 누르세요.</span>
+        {pages > 1 && (
+          <>
+            <span className="ml-2 shrink-0 text-[var(--muted)]">쪽</span>
+            {Array.from({ length: pages }, (_, i) => (
+              <button key={i} type="button" className={`${btn} min-w-8 ${i === cur ? on : ""}`} onClick={() => setCur(i)} aria-current={i === cur ? "page" : undefined}>
+                {i + 1}
+              </button>
+            ))}
+          </>
+        )}
+        <button type="button" className={`${btn} ml-1 w-8 rounded-full px-0`} onClick={() => setHelp((h) => !h)} aria-expanded={help} aria-label="미리보기 도움말">
+          ?
+        </button>
       </div>
+      {help && (
+        <p className="no-print mb-2 rounded-md border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--muted)]">
+          인쇄 미리보기입니다. 화면에서만 커지고 인쇄 크기는 그대로입니다. 기본은 한 쪽 전체가 보이고, 글씨를 크게 보려면 &lsquo;화면 폭&rsquo;이나 +를 누릅니다. 여러 쪽이면 쪽 단추로 넘겨 봅니다(인쇄는 모든 쪽). 확인·캡처한 뒤 오른쪽 위 &lsquo;인쇄&rsquo;를 누르세요.
+        </p>
+      )}
       <div ref={box} className="overflow-x-auto">
-        <div className="preview-zoom mx-auto" style={{ "--pv": z } as React.CSSProperties}>
+        <div ref={inner} className="preview-zoom mx-auto" style={{ "--pv": z } as React.CSSProperties}>
           {children}
         </div>
       </div>

@@ -35,7 +35,6 @@ export default async function StatementPrint({ params }: { params: Promise<{ id:
         <PageTitle
           help="repairs.statement"
           crumbs={[{ label: "수리 건", href: `/repairs/${id}` }, { label: "검사·출고", href: `/repairs/${id}/delivery` }]}
-          sub="법정 서식 별지 제89호의2. 2부를 뽑아 직인을 찍고 1부를 고객에게 드립니다. 1부는 1년 이상 보관합니다."
           actions={
             <>
               {s && <PrintButton />}

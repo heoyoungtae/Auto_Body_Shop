@@ -183,8 +183,14 @@
     margin: 0;
     box-shadow: 0 0 0 6mm white, 0 0 0 calc(6mm + 1px) var(--line);
   }
-  .preview-zoom > * + * {
-    margin-top: 16mm !important;
+  .preview-zoom > * {
+    margin-top: 0 !important;
+  }
+  /* 여러 쪽이면 고른 쪽만 보이게. 다른 쪽은 한 장 맞추기 측정이 되도록 자리만 빼 둔다 */
+  .preview-zoom > [data-pv-off] {
+    position: absolute !important;
+    left: -100000px;
+    visibility: hidden;
   }
 }
 
