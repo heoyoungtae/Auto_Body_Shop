@@ -984,3 +984,12 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
 :root[data-theme="dark"] .only-dark {
   display: block;
 }
+
+/* 잠금 화면 암호가 틀렸을 때 칸 흔들기 */
+@keyframes lock-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+.lock-shake { animation: lock-shake 0.35s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .lock-shake { animation: none; } }
