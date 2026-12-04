@@ -150,7 +150,8 @@ function SheetPage({ st, s, fileBase, rows, no, of }: { st: typeof repairStateme
         ))}
       </tbody>
     </table>
-{no === of ? (
+{/* 여러 쪽이어도 아래 부분(합계·발급 문구·날짜·서명·안내)은 모든 쪽에 똑같이(대표 2026-12-04) */}
+    {no < of && <p className="mt-1 text-right text-[10px]">다음 쪽에 이어집니다 ({no}/{of}쪽) · 아래 합계는 전체 {of}쪽 합계입니다</p>}
     <>
     <table className="mt-2 w-full border-collapse">
       <tbody>
@@ -190,9 +191,6 @@ function SheetPage({ st, s, fileBase, rows, no, of }: { st: typeof repairStateme
       명세서 {st.docNo} · 사내 보증: {s.warranty.map((w) => `${w.kind} ${w.until}까지`).join(", ") || "—"} · 도장 후 {s.noWashDays}일 동안 세차·왁스 금지 · 이 차의 법정 무상 점검·정비 기간 {s.legalFreeDays}일
     </p>
     </>
-    ) : (
-      <p className="mt-2 text-right text-[10px]">다음 쪽에 이어집니다 ({no}/{of}쪽)</p>
-    )}
   </article>
   </FitPage>
   );
