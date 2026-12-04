@@ -6,7 +6,9 @@ import { Badge, buttonClass, Card, Empty } from "../../../_ui";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
-export function SettleCard({ r, draft, today }: { r: NonNullable<Awaited<ReturnType<typeof supplierLedger>>>; draft: boolean; today: string }) {
+export function SettleCard({ r: full, draft, today, waitIds = [] }: { r: NonNullable<Awaited<ReturnType<typeof supplierLedger>>>; draft: boolean; today: string; /** 청구서 대조 전이라 아직 결의 못 하는 채무 */ waitIds?: string[] }) {
+  const wait = full.open.filter((x) => waitIds.includes(x.id));
+  const r = { ...full, open: full.open.filter((x) => !waitIds.includes(x.id)) };
   const dueIds = r.open.filter((x) => x.dueOn <= today || x.dueOn.slice(0, 7) === today.slice(0, 7)).map((x) => x.id);
   return (
     <Card title="지급 결의할 것" help={{ kind: "panel", id: "pay.settle" }}>
@@ -37,7 +39,12 @@ export function SettleCard({ r, draft, today }: { r: NonNullable<Awaited<ReturnT
           </ul>
         )
       ) : (
-        <Empty>아직 결의하지 않은 외상이 없습니다.</Empty>
+        <Empty>{wait.length ? "대조 확인한 청구서가 없습니다. '받은 청구서 대조'에서 먼저 확인하세요." : "아직 결의하지 않은 외상이 없습니다."}</Empty>
+      )}
+      {r.open.length > 0 && wait.length > 0 && (
+        <p className="mt-2 text-xs text-[var(--muted)]">
+          청구서 대조 전 {wait.length}건({won(wait.reduce((a, x) => a + x.amountWon, 0))})은 '받은 청구서 대조'에서 확인하면 여기 나옵니다.
+        </p>
       )}
       {r.inSettle.length > 0 && (
         <p className="mt-3 text-xs text-[var(--muted)]">

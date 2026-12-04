@@ -77,7 +77,7 @@ export async function saveLedgerBasisAction(form: FormData) {
   const user = await requireUser();
   await run(
     "ledger",
-    async () => saveLedgerBasis(await getDb(), user, { period: s(form, "period"), form: s(form, "form") as "app" | "techbay", autoIssue: s(form, "autoIssue") === "1", remindDays: Number(s(form, "remindDays").replace(/[^\d]/g, "") || "-1"), daySub: s(form, "daySub") === "1", payBy: s(form, "payBy") as "bill" | "ro", sendDay: Number(s(form, "sendDay").replace(/[^\d]/g, "") || "-1") }),
+    async () => saveLedgerBasis(await getDb(), user, { period: s(form, "period"), form: s(form, "form") as "app" | "techbay", autoIssue: s(form, "autoIssue") === "1", remindDays: Number(s(form, "remindDays").replace(/[^\d]/g, "") || "-1"), daySub: s(form, "daySub") === "1", payBy: s(form, "payBy") as "bill" | "ro", sendDay: Number(s(form, "sendDay").replace(/[^\d]/g, "") || "-1"), ...(s(form, "apCheckSent") ? { apCheck: form.getAll("apCheck").map(String) } : {}) }),
     "거래처 청구 기본값을 저장했습니다. 다음에 모이는 청구서부터 씁니다",
   );
 }

@@ -21,7 +21,7 @@ export async function saveAppLookAction(form: FormData) {
         bgColor: s("bgColor"),
         accent: s("accent"),
         defaults: { theme: s("defTheme"), font: s("defFont"), density: s("defDensity") },
-        lock: { pcMin: s("lockPc"), mobileMin: s("lockMobile"), sharedMin: s("lockShared"), method: s("lockMethod"), hide: s("lockHide") === "1", sessionHours: s("sessionHours") },
+        lock: { pcMin: s("lockPc"), mobileMin: s("lockMobile"), sharedMin: s("lockShared"), method: s("lockMethod"), hide: s("lockHide") === "1", sessionHours: s("sessionHours"), text: s("lockText") },
         install: { display: s("display"), start: s("start"), hint: s("hint") === "1", hintDays: s("hintDays"), askPush: s("askPush") === "1", horn: s("horn") === "1" },
       }),
     );

@@ -107,8 +107,11 @@ export type LockRules = {
   hide: boolean;
   /** 로그인 유지 시간. 지나면 비밀번호로 다시 로그인 */
   sessionHours: number;
+  /** 잠금 화면(화면 보호기)에 크게 띄우는 문구(대표 2026-12-05) */
+  text: string;
 };
-export const DEFAULT_LOCK: LockRules = { pcMin: 10, mobileMin: 30, sharedMin: 5, method: "pin", hide: true, sessionHours: 12 };
+export const LOCK_TEXT_MAX = 40;
+export const DEFAULT_LOCK: LockRules = { pcMin: 10, mobileMin: 30, sharedMin: 5, method: "pin", hide: true, sessionHours: 12, text: "자리 비움" };
 /** 이 기기는 공용 기기(쿠키) */
 export const SHARED_DEVICE_COOKIE = "lock_shared";
 
@@ -122,6 +125,7 @@ export function normLock(v: unknown): LockRules {
     method: o.method === "password" ? "password" : "pin",
     hide: o.hide === undefined ? DEFAULT_LOCK.hide : o.hide === true || o.hide === "1" || o.hide === "on",
     sessionHours: one(o.sessionHours, SESSION_HOURS, DEFAULT_LOCK.sessionHours as 12),
+    text: (typeof o.text === "string" ? o.text.replace(/\s+/g, " ").trim().slice(0, LOCK_TEXT_MAX) : "") || DEFAULT_LOCK.text,
   };
 }
 
@@ -208,6 +212,7 @@ export function lookDiff(a: AppLook, b: AppLook): string {
   if (la.method !== lb.method) out.push(`푸는 방법 ${UNLOCK_METHODS[lb.method]}`);
   if (la.hide !== lb.hide) out.push(lb.hide ? "잠긴 동안 알림 내용 숨김" : "잠긴 동안 알림 내용 보임");
   if (la.sessionHours !== lb.sessionHours) out.push(`로그인 유지 ${lb.sessionHours}시간`);
+  if (la.text !== lb.text) out.push(`잠금 화면 문구 '${lb.text}'`);
   const ia = a.install, ib = b.install;
   if (ia.display !== ib.display) out.push(`설치한 앱 보이는 방식 ${DISPLAYS[ib.display]}`);
   if (ia.start !== ib.start) out.push(`시작 화면 ${START_PAGES[ib.start]}`);

@@ -7,7 +7,7 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { billPeriodLabel, customerLedgerRule, DEFAULT_LEDGER_BASIS, isPayBy, isSendDay, isTradeForm, normLedgerBasis, parseBillPeriod, PAY_BY, TRADE_FORMS, type LedgerBasis } from "./ledger-rules";
+import { AP_CHECK_TERMS, billPeriodLabel, customerLedgerRule, DEFAULT_LEDGER_BASIS, isPayBy, isSendDay, isTradeForm, normLedgerBasis, parseBillPeriod, PAY_BY, TRADE_FORMS, type LedgerBasis } from "./ledger-rules";
 
 const KEY = "ledger.basis";
 const HISTORY_MAX = 50;
@@ -25,8 +25,8 @@ async function loadStored(db: Db): Promise<Stored> {
 
 /** 지금 거래처 청구 기준(저장한 것이 없으면 처음 값) */
 export async function loadLedgerBasis(db: Db): Promise<LedgerBasis> {
-  const { period, form, autoIssue, remindDays, daySub, payBy, sendDay } = await loadStored(db);
-  return { period, form, autoIssue, remindDays, daySub, payBy, sendDay };
+  const { period, form, autoIssue, remindDays, daySub, payBy, sendDay, apCheck } = await loadStored(db);
+  return { period, form, autoIssue, remindDays, daySub, payBy, sendDay, apCheck };
 }
 
 export async function ledgerBasisHistory(db: Db) {
@@ -92,6 +92,10 @@ export async function saveLedgerBasis(db: Db, actor: Actor, input: Partial<Ledge
   if (next.daySub !== cur.daySub) {
     before.daySub = cur.daySub;
     what.push(`청구서 일자별 소계 ${next.daySub ? "넣음" : "안 넣음"}`);
+  }
+  if (next.apCheck.join() !== cur.apCheck.join()) {
+    before.apCheck = cur.apCheck;
+    what.push(`매입처 청구서 대조 ${next.apCheck.length ? next.apCheck.map((k) => AP_CHECK_TERMS[k as keyof typeof AP_CHECK_TERMS]).join("·") : "안 함"}`);
   }
   if (!what.length) throw new UserError("바뀐 것이 없습니다");
   await writeHistory(db, actor, next, { what: `기본값: ${what.join(", ")}`, before }, now);

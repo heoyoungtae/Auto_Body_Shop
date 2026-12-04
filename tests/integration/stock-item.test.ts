@@ -26,6 +26,8 @@ let ids: Awaited<ReturnType<typeof seedShop>>;
 beforeEach(async () => {
   db = await testDb();
   ids = await seedShop(db);
+  // 이 시험은 지급 결의 자체를 본다: 매입처 청구서 대조(설정)는 끄고 본다 — 대조는 payable.test.ts
+  await db.insert(schema.appConfig).values({ key: "ledger.basis", data: { apCheck: [] } });
 });
 const now = new Date("2026-11-09T01:00:00Z");
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });

@@ -107,8 +107,18 @@ export type LedgerBasis = {
   payBy: PayBy;
   /** 청구서 전달 기한: 청구 기간이 끝난 다음 달 ○일까지(처음 5일, 대표 2026-12-04 "매월 1일~5일까지 전달") */
   sendDay: number;
+  /** 매입처 청구서를 대조해 확인해야 지급 결의할 수 있는 결제 조건(처음: 월 결제 셋, 대표 2026-12-04 "청구서 증빙 첨부, 대조 확인 후 결의") */
+  apCheck: string[];
 };
-export const DEFAULT_LEDGER_BASIS: LedgerBasis = { period: "month_end", form: "app", autoIssue: false, remindDays: 3, daySub: false, payBy: "bill", sendDay: 5 };
+/** 매입처 결제 조건 중 청구서 대조를 고를 수 있는 것 */
+export const AP_CHECK_TERMS = { month_end: "당월 말", next_end: "익월 말", next_day: "익월 ○일", now: "입고 때(현장·착불)" } as const;
+export const DEFAULT_LEDGER_BASIS: LedgerBasis = { period: "month_end", form: "app", autoIssue: false, remindDays: 3, daySub: false, payBy: "bill", sendDay: 5, apCheck: ["month_end", "next_end", "next_day"] };
+/** 이 결제 조건의 채무는 청구서 대조가 먼저인가 */
+export const needsApBill = (payTerm: string, basis: Pick<LedgerBasis, "apCheck">) => basis.apCheck.includes(payTerm);
+function normApCheck(v: unknown) {
+  if (!Array.isArray(v)) return DEFAULT_LEDGER_BASIS.apCheck;
+  return Object.keys(AP_CHECK_TERMS).filter((k) => v.includes(k));
+}
 
 const validSendDay = (v: unknown) => {
   const n = Math.round(Number(v));
@@ -127,7 +137,7 @@ export function normLedgerBasis(d: Record<string, unknown>): LedgerBasis {
   const period = parseBillPeriod(String(d.period ?? "")) ? String(d.period) : DEFAULT_LEDGER_BASIS.period;
   const form = isTradeForm(String(d.form ?? "")) ? (d.form as TradeForm) : DEFAULT_LEDGER_BASIS.form;
   const rd = Math.round(Number(d.remindDays));
-  return { period, form, autoIssue: d.autoIssue === true, remindDays: Number.isFinite(rd) && rd >= 0 && rd <= 30 ? rd : DEFAULT_LEDGER_BASIS.remindDays, daySub: d.daySub === true, payBy: isPayBy(String(d.payBy ?? "")) ? (d.payBy as PayBy) : DEFAULT_LEDGER_BASIS.payBy, sendDay: validSendDay(d.sendDay) ?? DEFAULT_LEDGER_BASIS.sendDay };
+  return { period, form, autoIssue: d.autoIssue === true, remindDays: Number.isFinite(rd) && rd >= 0 && rd <= 30 ? rd : DEFAULT_LEDGER_BASIS.remindDays, daySub: d.daySub === true, payBy: isPayBy(String(d.payBy ?? "")) ? (d.payBy as PayBy) : DEFAULT_LEDGER_BASIS.payBy, sendDay: validSendDay(d.sendDay) ?? DEFAULT_LEDGER_BASIS.sendDay, apCheck: normApCheck(d.apCheck) };
 }
 
 /** 업체 하나에 실제로 쓰는 청구 기간·양식(업체 값 > 기본값) */

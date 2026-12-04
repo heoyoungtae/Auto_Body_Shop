@@ -198,9 +198,47 @@ export const payable = pgTable(
     payTerm: text("pay_term").notNull(),
     invoiceNo: text("invoice_no"),
     settleExpenseId: uuid("settle_expense_id").references(() => expense.id),
+    /** 대조해 확인한 매입처 청구서(대표 2026-12-04 "청구서 증빙 첨부, 대조 확인 후 결의") */
+    apBillId: uuid("ap_bill_id").references(() => apBill.id),
     createdAt: createdAt(),
   },
   (t) => [index("payable_supplier_idx").on(t.supplierId), index("payable_source_idx").on(t.sourceId), index("payable_settle_idx").on(t.settleExpenseId)],
+);
+
+/**
+ * 매입처 청구서(대표 2026-12-04): 매입처가 보낸 청구서 증빙을 붙이고 우리 매입(채무) 합계와 대조해 확인한다.
+ * 결제 조건이 월 결제(설정)인 채무는 확인된 청구서에 묶여야 지급 결의할 수 있다
+ */
+export const apBill = pgTable(
+  "ap_bill",
+  {
+    id: id(),
+    supplierId: uuid("supplier_id")
+      .notNull()
+      .references(() => supplier.id),
+    /** 업체가 붙인 청구서 번호(없으면 비움) */
+    billNo: text("bill_no"),
+    /** 청구일(업체 청구서에 적힌 날) */
+    billedOn: text("billed_on").notNull(),
+    /** 청구 기간(묶은 채무가 생긴 첫날~끝날) */
+    periodFrom: text("period_from").notNull(),
+    periodTo: text("period_to").notNull(),
+    /** 업체 청구 금액 */
+    amountWon: integer("amount_won").notNull(),
+    /** 대조 때 우리 매입 합계 */
+    ourWon: integer("our_won").notNull(),
+    /** 금액이 다를 때 까닭 */
+    diffNote: text("diff_note"),
+    files: jsonb("files").$type<{ path: string; name: string; at: string; by: string }[]>().notNull().default([]),
+    checkedBy: uuid("checked_by")
+      .notNull()
+      .references(() => appUser.id),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelNote: text("cancel_note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ap_bill_supplier_idx").on(t.supplierId)],
 );
 
 /**

@@ -1,0 +1,114 @@
+// 매입처 청구서 대조(대표 2026-12-04 "매입처 지급결의도 결제조건에 따라 매입처의 청구서를 확인한 후", "청구서 증빙 첨부, 대조 확인 후 결의").
+// 월 결제 등(설정 › 거래처 청구 › 매입처 청구서 대조) 채무는 입고월마다 모아 두고, 업체 청구서(번호·청구일·금액·증빙 파일)를 받아
+// 우리 매입 합계와 맞춰 '확인'하면 그 채무만 지급 결의할 수 있다. 금액이 다르면 까닭을 적어야 확인된다. 결의 전이면 확인을 취소할 수 있다.
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { apBill, payable, supplier } from "@/db/schema";
+import { can } from "@/modules/auth/permissions";
+import type { Role } from "@/modules/auth/roles";
+import { writeAudit } from "@/modules/platform/audit";
+import { UserError } from "@/modules/platform/errors";
+import { DOC_TYPES, MAX_DOC_BYTES, sniffDoc, storeFile } from "@/modules/platform/storage";
+import { loadLedgerBasis } from "./ledger-basis-store";
+import { needsApBill } from "./ledger-rules";
+import { listPayables, syncPayables, type PayableRow } from "./payable";
+
+type Actor = { id: string; roles: readonly Role[] };
+export type ApBillUpload = { name: string; bytes: Uint8Array };
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+const lastDay = (ym: string) => {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+
+/** 한 업체의 청구서 대조 현황: 대조 기다리는 채무(입고월별)와 확인한 청구서 */
+export async function apBillBoard(db: Db, supplierId: string, now = new Date()) {
+  await syncPayables(db, now);
+  const basis = await loadLedgerBasis(db);
+  const all = await listPayables(db, supplierId);
+  const waiting = all.filter((x) => x.status === "open" && needsApBill(x.payTerm, basis) && !x.apBillId);
+  const months = new Map<string, PayableRow[]>();
+  for (const x of waiting) months.set(x.accruedOn.slice(0, 7), [...(months.get(x.accruedOn.slice(0, 7)) ?? []), x]);
+  const groups = [...months.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([ym, items]) => ({ ym, from: `${ym}-01`, to: lastDay(ym), items: items.sort((a, b) => a.accruedOn.localeCompare(b.accruedOn)), sum: items.reduce((s, x) => s + x.amountWon, 0) }));
+  const bills = await db.select().from(apBill).where(and(eq(apBill.supplierId, supplierId), isNull(apBill.cancelledAt))).orderBy(desc(apBill.billedOn), desc(apBill.createdAt));
+  const billRows = bills.map((b) => {
+    const items = all.filter((x) => x.apBillId === b.id);
+    return { ...b, items, settled: items.some((x) => x.status !== "open"), open: items.filter((x) => x.status === "open") };
+  });
+  return { needs: basis.apCheck.length > 0, terms: basis.apCheck, groups, bills: billRows };
+}
+export type ApBillBoard = Awaited<ReturnType<typeof apBillBoard>>;
+
+async function saveFiles(id: string, actor: Actor, files: ApBillUpload[], now: Date) {
+  const out: { path: string; name: string; at: string; by: string }[] = [];
+  for (const f of files) {
+    if (f.bytes.length > MAX_DOC_BYTES) throw new UserError(`${f.name}: 8MB가 넘습니다`);
+    const type = sniffDoc(f.bytes);
+    if (!type) throw new UserError(`${f.name}: 사진(JPG·PNG·WEBP)이나 PDF만 붙입니다`);
+    const path = await storeFile(`apbill/${id}`, f.bytes, DOC_TYPES[type]);
+    out.push({ path, name: f.name.slice(0, 120) || `청구서.${DOC_TYPES[type]}`, at: now.toISOString(), by: actor.id });
+  }
+  return out;
+}
+
+/** 업체 청구서 대조 확인: 증빙을 붙이고 고른 채무와 금액을 맞춘다 */
+export async function checkApBill(
+  db: Db,
+  actor: Actor,
+  input: { supplierId: string; payableIds: string[]; billNo: string; billedOn: string; amountWon: number | null; diffNote: string; files: ApBillUpload[] },
+  now = new Date(),
+) {
+  if (!can(actor, "expense.draft")) throw new UserError("매입처 청구서 대조는 지급 결의를 쓰는 사람(공장장·회계 담당·대표)이 합니다");
+  const [s] = await db.select({ id: supplier.id, name: supplier.name }).from(supplier).where(eq(supplier.id, input.supplierId));
+  if (!s) throw new UserError("없는 매입처입니다");
+  if (!input.payableIds.length) throw new UserError("청구서에 든 매입 건을 고르세요");
+  if (!ISO.test(input.billedOn)) throw new UserError("청구일을 적으세요");
+  if (input.amountWon == null || !(input.amountWon > 0)) throw new UserError("업체 청구 금액을 적으세요");
+  const files = input.files.filter((f) => f.bytes.length);
+  if (!files.length) throw new UserError("업체 청구서 증빙(사진·PDF)을 붙이세요");
+  const basis = await loadLedgerBasis(db);
+  const open = (await listPayables(db, s.id)).filter((x) => x.status === "open" && needsApBill(x.payTerm, basis) && !x.apBillId);
+  const picked = open.filter((x) => input.payableIds.includes(x.id));
+  if (picked.length !== new Set(input.payableIds).size) throw new UserError("고른 매입 건 중 이미 대조했거나 결의한 것이 있습니다. 화면을 새로 열어 다시 고르세요");
+  const ourWon = picked.reduce((a, x) => a + x.amountWon, 0);
+  const diff = input.amountWon - ourWon;
+  const note = input.diffNote.trim();
+  if (diff !== 0 && !note) throw new UserError(`업체 청구 ${won(input.amountWon)}와 우리 매입 합계 ${won(ourWon)}가 ${won(Math.abs(diff))} 다릅니다. 업체에 확인하고 까닭을 적어야 확인됩니다`);
+  const on = picked.map((x) => x.accruedOn).sort();
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(apBill)
+      .values({ supplierId: s.id, billNo: input.billNo.trim().slice(0, 40) || null, billedOn: input.billedOn, periodFrom: on[0], periodTo: on.at(-1)!, amountWon: input.amountWon!, ourWon, diffNote: diff ? note.slice(0, 300) : null, checkedBy: actor.id, checkedAt: now })
+      .returning({ id: apBill.id });
+    const done = await tx
+      .update(payable)
+      .set({ apBillId: row.id })
+      .where(and(inArray(payable.id, picked.map((x) => x.id)), isNull(payable.apBillId)))
+      .returning({ id: payable.id });
+    if (done.length !== picked.length) throw new UserError("다른 사람이 먼저 대조했거나 결의했습니다. 화면을 새로 열어 다시 고르세요");
+    await writeAudit(tx, { actorId: actor.id, action: "ap_bill.check", entityType: "ap_bill", entityId: row.id, after: { supplier: s.name, billNo: input.billNo || null, billedOn: input.billedOn, amount: input.amountWon, our: ourWon, diff, note: diff ? note : null, count: picked.length } });
+    return row.id;
+  });
+  await db.update(apBill).set({ files: await saveFiles(id, actor, files, now) }).where(eq(apBill.id, id));
+  return { id, supplierName: s.name, count: picked.length, ourWon, diff };
+}
+
+/** 확인 취소(묶인 채무가 아직 결의 전일 때만): 채무는 다시 '대조 전' */
+export async function cancelApBill(db: Db, actor: Actor, id: string, reason: string, now = new Date()) {
+  if (!can(actor, "expense.draft")) throw new UserError("매입처 청구서 대조는 지급 결의를 쓰는 사람(공장장·회계 담당·대표)이 합니다");
+  const [b] = await db.select().from(apBill).where(eq(apBill.id, id));
+  if (!b || b.cancelledAt) throw new UserError("없거나 이미 취소한 청구서 대조입니다");
+  if (!reason.trim()) throw new UserError("취소 까닭을 적으세요");
+  const items = (await listPayables(db, b.supplierId)).filter((x) => x.apBillId === id);
+  if (items.some((x) => x.status !== "open")) throw new UserError("이 청구서로 이미 지급 결의를 썼습니다. 결의를 취소한 뒤에 대조를 취소하세요");
+  await db.transaction(async (tx) => {
+    await tx.update(payable).set({ apBillId: null }).where(eq(payable.apBillId, id));
+    await tx.update(apBill).set({ cancelledAt: now, cancelNote: reason.trim().slice(0, 200) }).where(eq(apBill.id, id));
+    await writeAudit(tx, { actorId: actor.id, action: "ap_bill.cancel", entityType: "ap_bill", entityId: id, before: { billNo: b.billNo, amount: b.amountWon, count: items.length }, after: { reason: reason.trim() } });
+  });
+  return { supplierId: b.supplierId };
+}
