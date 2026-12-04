@@ -37,20 +37,25 @@ export function FitPaperBar() {
     } catch {}
     window.dispatchEvent(new Event(EVT));
   };
-  const btn = (m: Mode, label: string) => (
+  // 아이콘 단추(대표 2026-12-05 "아이콘으로 가운데"): 폭 = 좌우 화살표, 한 장 = 종이 한 장
+  const btn = (m: Mode, label: string, icon: ReactNode) => (
     <button
       type="button"
       onClick={() => pick(m)}
       aria-pressed={mode === m}
-      className={`min-h-9 rounded-md border px-3 text-sm ${mode === m ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg)]"}`}
+      aria-label={label}
+      title={label}
+      className={`inline-flex size-9 items-center justify-center rounded-md border ${mode === m ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--line-strong)] bg-[var(--surface)] text-[var(--fg)]"}`}
     >
-      {label}
+      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {icon}
+      </svg>
     </button>
   );
   return (
-    <div className="mb-2 flex justify-end gap-1.5 print:hidden">
-      {btn("width", "화면 폭 맞춤")}
-      {btn("page", "한 장 맞춤")}
+    <div className="mb-2 flex justify-center gap-1.5 print:hidden">
+      {btn("width", "화면 폭 맞춤", <path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" />)}
+      {btn("page", "한 장 맞춤", <><rect x="6" y="3" width="12" height="18" rx="1.5" /><path d="M9 8h6M9 12h6M9 16h4" /></>)}
     </div>
   );
 }
