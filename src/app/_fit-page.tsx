@@ -10,29 +10,63 @@ const MM = 96 / 25.4;
 const AVAIL = (297 - 24) * MM * 0.97;
 const MIN = 0.55;
 
-export function FitPage({ children, pad = 32, className = "", group }: { children: React.ReactNode; className?: string; /** 같은 서식의 여러 쪽: 모든 쪽을 가장 많이 줄인 쪽 비율로 맞춰 글씨 크기를 같게(대표 2026-12-04) */ group?: string; /** 화면에서만 있는 위아래 안쪽 여백(px, 인쇄 때는 없음) */ pad?: number }) {
+/**
+ * 인쇄 때와 똑같이(폭 186mm/f, zoom f, 안쪽 여백 없음) 잠깐 놓고 실제 높이를 재어, 한 쪽에 들어가는 가장 큰 f 를 찾는다.
+ * 차 그림처럼 폭에 따라 커지는 것은 줄여도 같은 크기라 단순 비율로는 모자란다(대표 2026-12-04 꼬리 줄만 2쪽으로 넘어감).
+ */
+function heightAt(x: HTMLElement, f: number) {
+  x.style.zoom = String(f);
+  x.style.width = `calc(186mm / ${f})`;
+  return x.getBoundingClientRect().height;
+}
+function bestFit(x: HTMLElement) {
+  x.classList.add("fit-measure");
+  try {
+    if (heightAt(x, 1) <= AVAIL) return 1;
+    if (heightAt(x, MIN) > AVAIL) return MIN;
+    let lo = MIN;
+    let hi = 1;
+    for (let i = 0; i < 8; i++) {
+      const mid = (lo + hi) / 2;
+      if (heightAt(x, mid) <= AVAIL) lo = mid;
+      else hi = mid;
+    }
+    return Math.floor(lo * 100) / 100;
+  } finally {
+    x.style.zoom = "";
+    x.style.width = "";
+    x.classList.remove("fit-measure");
+  }
+}
+
+export function FitPage({ children, className = "", group }: { children: React.ReactNode; className?: string; /** 같은 서식의 여러 쪽: 모든 쪽을 가장 많이 줄인 쪽 비율로 맞춰 글씨 크기를 같게(대표 2026-12-04) */ group?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const own = (x: HTMLElement) => {
-      const h = x.scrollHeight - pad;
-      return h > AVAIL ? Math.max(MIN, Math.floor((AVAIL / h) * 100) / 100) : 1;
-    };
     const fit = () => {
       const all = group ? [...document.querySelectorAll<HTMLElement>(`.fit-page[data-fit-group="${CSS.escape(group)}"]`)] : [el];
-      const f = Math.min(...all.map(own));
+      const f = Math.min(...all.map(bestFit));
       for (const x of all) x.style.setProperty("--fit", String(f));
     };
     fit();
-    const ro = new ResizeObserver(fit);
+    // 글꼴이 늦게 들어오면 높이가 바뀌므로 다시 잰다
+    void document.fonts?.ready.then(fit);
+    let last = el.offsetWidth;
+    // 화면 폭이 바뀔 때만 다시 잰다(재는 동안 바꾸는 크기로 다시 불리지 않게)
+    const ro = new ResizeObserver(() => {
+      if (el.offsetWidth !== last) {
+        last = el.offsetWidth;
+        fit();
+      }
+    });
     ro.observe(el);
     window.addEventListener("beforeprint", fit);
     return () => {
       ro.disconnect();
       window.removeEventListener("beforeprint", fit);
     };
-  }, [pad, group]);
+  }, [group]);
   return (
     <div ref={ref} className={`fit-page ${className}`} data-fit-group={group}>
       {children}
