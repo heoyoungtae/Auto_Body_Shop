@@ -227,7 +227,13 @@ const SMALL_DETACH = /^RI-(molding|handle|emblem|trim)$/;
  * 도장할 때 함께 떼는 부품 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"). 설정 › 견적 자동 규칙에서 더하기·고치기·끄기·지우기.
  * paint: 도장하는 부위, detach: 함께 떼었다 붙일 부위들, spot: 부분 도장일 때도 넣는가, on: 켜짐
  */
-export type DetachRule = { id: string; paint: string; detach: string[]; spot: boolean; on: boolean };
+export type DetachRule = { id: string; paint: string; detach: string[]; spot: boolean; on: boolean; /** 적용할 수리 방법(진단 줄 method). 없으면 도장이 들어가는 작업(판금+도장·도장만·교환+도장) */ when?: RuleWhen[] };
+/** 규칙을 걸 수 있는 작업(대표 2026-12-04 "도장할 때만? 다른 작업은?"): 진단 줄 수리 방법 */
+export const RULE_WHEN = { partial: "판금+도장", paint: "도장만", replace: "교환", detach: "탈부착만" } as const;
+export type RuleWhen = keyof typeof RULE_WHEN;
+export const isRuleWhen = (s: string): s is RuleWhen => s in RULE_WHEN;
+export const DEFAULT_WHEN: RuleWhen[] = ["partial", "paint", "replace"];
+export const whenOf = (r: { when?: RuleWhen[] }) => (r.when?.length ? r.when : DEFAULT_WHEN);
 /** 처음 규칙(대표 2026-12-04). 뒷범퍼는 양쪽 리어램프 아래까지 이어져 있어 두 쪽 모두 뗀다(Claude 판단, 설정에서 고칠 수 있음) */
 export const DEFAULT_DETACH_RULES: DetachRule[] = [
   { id: "d1", paint: "l_f_fender", detach: ["l_headlamp", "f_bumper"], spot: true, on: true },
@@ -239,12 +245,13 @@ export const DEFAULT_DETACH_RULES: DetachRule[] = [
 /** 도장할 수 있는 부위(규칙의 '도장하는 부위'로 고를 수 있는 것) */
 export const paintable = (part: string) => !NO_PAINT.has(partGroup(part));
 
-/** 이 진단 줄을 도장할 때 함께 떼었다 붙일 부위. 작은 부품(몰딩 등)만 칠하거나 도장이 없으면 없음 */
+/** 이 진단 줄의 작업(규칙에서 고른 수리 방법)에 함께 떼었다 붙일 부위. 작은 부품(몰딩 등)만 고치면 없음 */
 export function alsoDetach(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC): string[] {
-  if (!(d.method === "partial" || d.method === "paint" || d.method === "replace") || smallPartOf(d.subPart, calc)) return [];
+  if (!isRuleWhen(d.method) || smallPartOf(d.subPart, calc)) return [];
   const out: string[] = [];
+  const paints = d.method !== "detach";
   for (const r of rules) {
-    if (!r.on || r.paint !== d.part || (d.paintScope === "part" && !r.spot)) continue;
+    if (!r.on || r.paint !== d.part || !whenOf(r).includes(d.method) || (paints && d.paintScope === "part" && !r.spot)) continue;
     for (const x of r.detach) if (!out.includes(x)) out.push(x);
   }
   return out;

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultLaborTable } from "@/modules/repair/labor";
 import { alsoDetach, buildLines, DEFAULT_DETACH_RULES } from "@/modules/repair/estimate-rules";
-import { cleanRules, checkRule, ruleText } from "@/modules/repair/detach-rules";
+import { cleanRules, checkRule, checkWhen, ruleText } from "@/modules/repair/detach-rules";
 import { lineDamageNotices, lineDamageIssues } from "@/modules/repair/line-damage";
 import { NO_RATE_NOTE, techbaySeed } from "@/modules/repair/partner-rate-rules";
 
@@ -71,8 +71,24 @@ describe("도장할 때 함께 떼는 부품", () => {
   it("저장 값 검사", () => {
     expect(cleanRules(null)).toBeNull();
     expect(cleanRules({ rules: [{ id: "a", paint: "hood", detach: ["없는부위", "f_bumper"], on: false }, { id: "b", paint: "x", detach: ["f_bumper"] }] })).toEqual([{ id: "a", paint: "hood", detach: ["f_bumper"], spot: true, on: false }]);
-    expect(() => checkRule("l_headlamp", ["f_bumper"])).toThrow();
+    expect(checkRule("l_headlamp", ["f_bumper"])).toEqual(["f_bumper"]);
+    expect(() => checkRule("없는부위", ["f_bumper"])).toThrow();
     expect(() => checkRule("hood", [])).toThrow();
-    expect(ruleText(DEFAULT_DETACH_RULES[0])).toBe("운전석 앞펜더 도장 → 운전석 헤드램프·앞범퍼 탈부착");
+    expect(ruleText(DEFAULT_DETACH_RULES[0])).toBe("운전석 앞펜더 판금+도장·도장만·교환 → 운전석 헤드램프·앞범퍼 탈부착");
+  });
+  it("규칙마다 작업을 고른다(대표 2026-12-04 \"다른 작업은?\")", () => {
+    const fog = [{ id: "x", paint: "f_bumper", detach: ["grille"], spot: true, on: true, when: ["replace" as const] }];
+    expect(alsoDetach({ part: "f_bumper", method: "replace" }, fog)).toEqual(["grille"]);
+    expect(alsoDetach({ part: "f_bumper", method: "paint" }, fog)).toEqual([]);
+    const det = [{ id: "y", paint: "r_bumper", detach: ["l_taillamp"], spot: false, on: true, when: ["detach" as const] }];
+    // 탈부착만은 도장이 없으니 '부분 도장 빼기'와 상관없다
+    expect(alsoDetach({ part: "r_bumper", method: "detach", paintScope: "part" }, det)).toEqual(["l_taillamp"]);
+    expect(alsoDetach({ part: "r_bumper", method: "none" }, det)).toEqual([]);
+    const ls = buildLines([dm("1", "r_bumper", "detach")], t, "solid", "general", null, null, det);
+    expect(ls.map((l) => l.laborCode)).toEqual(["RI-bumper", "RI-taillamp"]);
+    expect(checkWhen(["replace", "partial", "paint"])).toBeUndefined();
+    expect(checkWhen(["detach", "paint"])).toEqual(["paint", "detach"]);
+    expect(() => checkWhen([])).toThrow();
+    expect(cleanRules({ rules: [{ id: "a", paint: "hood", detach: ["f_bumper"], when: ["detach", "모름"] }] })![0].when).toEqual(["detach"]);
   });
 });

@@ -870,3 +870,52 @@ export function AddressField({
     </div>
   );
 }
+
+/**
+ * 부위 여러 개 고르기(차 부위 전용, 대표 2026-12-04 "규칙 더하기 정돈"): 가운데 부위는 작은 칩 한 줄,
+ * 좌우가 있는 부위는 이름 한 번 + 운전석·조수석 칸을 나란히 두어 촘촘하게. 이름이 잘리지 않는다
+ */
+export function PartPairPick({
+  help,
+  name,
+  center,
+  pairs,
+  defaultChecked = [],
+}: {
+  help: FieldHelpKey;
+  name: string;
+  center: { value: string; label: string }[];
+  pairs: { label: string; l: string; r: string }[];
+  defaultChecked?: string[];
+}) {
+  const id = useId();
+  const chip =
+    "flex min-h-9 cursor-pointer items-center gap-1 rounded-md border border-[var(--line)] px-2 whitespace-nowrap has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)] has-[:checked]:font-medium";
+  const box = (v: string) => <input type="checkbox" name={name} value={v} defaultChecked={defaultChecked.includes(v)} className="size-4" />;
+  return (
+    <Shell id={id} helpKey={help}>
+      <div id={id} role="group" className="space-y-1.5">
+        <div className="flex flex-wrap gap-1">
+          {center.map((o) => (
+            <label key={o.value} className={chip}>
+              {box(o.value)} {o.label}
+            </label>
+          ))}
+        </div>
+        <div className="grid gap-1 [grid-template-columns:repeat(auto-fill,minmax(15.5rem,1fr))]">
+          {pairs.map((p) => (
+            <div key={p.l} className="flex items-center gap-1">
+              <span className="min-w-[6.5rem] flex-1 whitespace-nowrap">{p.label}</span>
+              <label className={chip}>
+                {box(p.l)} 운전석
+              </label>
+              <label className={chip}>
+                {box(p.r)} 조수석
+              </label>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Shell>
+  );
+}

@@ -2,16 +2,16 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { BODY_PARTS, partLabel } from "@/modules/repair/body-map";
-import { DETACH_RULE_MAX, loadDetachRules } from "@/modules/repair/detach-rules";
-import { paintable } from "@/modules/repair/estimate-rules";
-import { CheckGroup, SelectField } from "../../_input";
+import { DETACH_RULE_MAX, loadDetachRules, whenText } from "@/modules/repair/detach-rules";
+import { RULE_WHEN, whenOf } from "@/modules/repair/estimate-rules";
+import { CheckGroup, PartPairPick, SelectField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
 import { detachRuleOpAction, saveDetachRuleAction } from "./actions";
 
-/** 견적 자동 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"): 진단 → 견적 줄을 만들 때 쓰는 규칙을 보고 고친다. 지금은 '도장할 때 함께 떼는 부품' */
+/** 견적 자동 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"): 진단 → 견적 줄을 만들 때 쓰는 규칙을 보고 고친다. 지금은 '작업할 때 함께 떼는 부품'(규칙마다 판금+도장·도장만·교환·탈부착만 중 고름) */
 export default async function EstimateRulesPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string; notice?: string }> }) {
   const { edit, error, notice } = await searchParams;
   const user = await requireUser();
@@ -19,9 +19,15 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
   const { rules, saved } = await loadDetachRules(await getDb());
   const editing = canEdit ? (edit === "new" ? "new" : rules.find((r) => r.id === edit) ?? null) : null;
   const cur = editing && editing !== "new" ? editing : null;
-  const paintOpts = BODY_PARTS.filter((b) => paintable(b.id)).map((b) => ({ value: b.id, label: partLabel(b.id) }));
-  const partOpts = BODY_PARTS.map((b) => ({ value: b.id, label: partLabel(b.id) }));
-  const listTitle = `도장할 때 함께 떼는 부품 ${rules.filter((r) => r.on).length}/${rules.length}`;
+  const paintOpts = BODY_PARTS.map((b) => ({ value: b.id, label: partLabel(b.id) }));
+  // 함께 떼는 부위 고르기: 가운데 부위는 칩 한 줄, 좌우 부위는 운전석·조수석 나란히(대표 2026-12-04 "규칙 더하기 정돈"). 탈부착에 자주 쓰는 램프·펜더부터
+  const center = BODY_PARTS.filter((b) => !/^[lr]_/.test(b.id)).map((b) => ({ value: b.id, label: partLabel(b.id) }));
+  const PAIR_FIRST = ["headlamp", "taillamp", "f_fender", "quarter", "mirror", "f_door", "r_door", "sill"];
+  const pairs = BODY_PARTS.filter((b) => b.id.startsWith("l_"))
+    .map((b) => ({ key: b.id.slice(2), label: b.label.replace(/^왼쪽\s*/, ""), l: b.id, r: `r_${b.id.slice(2)}` }))
+    .sort((a, b) => (PAIR_FIRST.indexOf(a.key) + 1 || 99) - (PAIR_FIRST.indexOf(b.key) + 1 || 99));
+  const ICON = "inline-flex size-8 items-center justify-center rounded-md hover:bg-[var(--accent-soft)]";
+  const listTitle = `작업할 때 함께 떼는 부품 ${rules.filter((r) => r.on).length}/${rules.length}`;
   return (
     <>
       <PageTitle help="settings.estimateRules" std="STD-03 4절" sub="진단에서 견적 줄을 저절로 만들 때 쓰는 규칙입니다. 앱에 숨은 기준 없이 여기서 보고 고칩니다.">
@@ -40,33 +46,38 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
-                    <th className="py-1.5 pr-3 font-medium">도장하는 부위</th>
+                    <th className="py-1.5 pr-3 font-medium">작업 부위</th>
+                    <th className="py-1.5 pr-3 font-medium">작업</th>
                     <th className="py-1.5 pr-3 font-medium">함께 떼는 부위(탈부착 줄)</th>
-                    <th className="py-1.5 pr-3 font-medium">부분 도장</th>
-                    <th className="py-1.5 pr-3 font-medium">상태</th>
                     {canEdit && <th className="py-1.5" />}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
                   {rules.map((r) => (
                     <tr key={r.id} className={`${cur?.id === r.id ? "bg-[var(--accent-soft)]" : ""} ${r.on ? "" : "text-[var(--muted)]"}`}>
-                      <td className="py-1.5 pr-3 font-medium whitespace-nowrap">{partLabel(r.paint)}</td>
+                      <td className="py-1.5 pr-3 font-medium whitespace-nowrap">
+                        {partLabel(r.paint)}
+                        {!r.on && <span className="ml-1 rounded border border-[var(--line)] px-1 text-xs font-normal">꺼짐</span>}
+                      </td>
+                      <td className="py-1.5 pr-3">
+                        {whenText(r)}
+                        {!r.spot && <span className="text-xs text-[var(--muted)]"> (부분 도장 빼고)</span>}
+                      </td>
                       <td className="py-1.5 pr-3">{r.detach.map(partLabel).join(", ")}</td>
-                      <td className="py-1.5 pr-3 whitespace-nowrap">{r.spot ? "넣음" : "안 넣음"}</td>
-                      <td className="py-1.5 pr-3 whitespace-nowrap">{r.on ? "켜짐" : "꺼짐"}</td>
                       {canEdit && (
                         <td className="py-1.5 text-right whitespace-nowrap">
-                          <form action={detachRuleOpAction} className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {/* 글자 단추 대신 아이콘(대표 선호), 마우스를 올리면 리본으로 뜻을 보인다 */}
+                          <form action={detachRuleOpAction} className="inline-flex items-center justify-end gap-0.5">
                             <input type="hidden" name="id" value={r.id} />
-                            <Link href={`/settings/estimate-rules?edit=${r.id}#edit`} className="text-[var(--accent)] hover:underline">
-                              고치기
+                            <Link href={`/settings/estimate-rules?edit=${r.id}#edit`} aria-label="고치기" data-tip="고치기" className={ICON}>
+                              ✎
                             </Link>
-                            <SubmitButton variant="secondary" name="op" value="toggle">
-                              {r.on ? "끄기" : "켜기"}
-                            </SubmitButton>
-                            <SubmitButton variant="secondary" name="op" value="remove">
-                              지우기
-                            </SubmitButton>
+                            <button type="submit" name="op" value="toggle" aria-label={r.on ? "끄기" : "켜기"} data-tip={r.on ? "끄기(지우지 않고 잠시 쓰지 않음)" : "다시 켜기"} className={`${ICON} ${r.on ? "text-[var(--ok)]" : "text-[var(--muted)]"}`}>
+                              {r.on ? "●" : "○"}
+                            </button>
+                            <button type="submit" name="op" value="remove" aria-label="지우기" data-tip="지우기" className={`${ICON} text-[var(--danger)]`}>
+                              ✕
+                            </button>
                           </form>
                         </td>
                       )}
@@ -96,14 +107,15 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
           )}
           {!canEdit && <p className="mt-2 text-sm">바꾸는 것은 대표가 합니다.</p>}
         </Card>
-        <div id="edit">
+        <div id="edit" className={editing ? "xl:col-span-2" : undefined}>
           {editing ? (
             <Card title={cur ? "규칙 고치기" : "규칙 더하기"} help={{ kind: "panel", id: "set.detachRules" }}>
               <form action={saveDetachRuleAction} className="space-y-3">
                 {cur && <input type="hidden" name="id" value={cur.id} />}
                 <SelectField help="set.detachPaint" name="paint" required placeholder="고르기" defaultValue={cur?.paint} options={paintOpts} />
-                <CheckGroup help="set.detachParts" name="detach" options={partOpts} defaultChecked={cur?.detach ?? []} />
-                <CheckGroup help="set.detachSpot" name="spot" options={[{ value: "on", label: "부분 도장일 때도 넣기" }]} defaultChecked={!cur || cur.spot ? ["on"] : []} />
+                <CheckGroup help="set.detachWhen" name="when" options={Object.entries(RULE_WHEN).map(([value, label]) => ({ value, label }))} defaultChecked={whenOf(cur ?? {})} />
+                <PartPairPick help="set.detachParts" name="detach" center={center} pairs={pairs} defaultChecked={cur?.detach ?? []} />
+                <CheckGroup help="set.detachSpot" name="spot" options={[{ value: "on", label: "부분 도장일 때도 넣기(도장 작업만)" }]} defaultChecked={!cur || cur.spot ? ["on"] : []} />
                 <div className="flex flex-wrap gap-2">
                   <SubmitButton>저장</SubmitButton>
                   <Link href="/settings/estimate-rules" className={buttonClass("secondary")}>
@@ -115,7 +127,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
           ) : (
             <Card title="이렇게 쓰입니다" help={{ kind: "panel", id: "set.detachRules" }}>
               <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--muted)]">
-                <li>진단에서 그 부위를 판금+도장·도장만·교환+도장으로 고르면, 견적을 만들 때 함께 떼는 부위의 &lsquo;탈부착·재조립&rsquo; 줄이 저절로 들어갑니다.</li>
+                <li>진단에서 그 부위의 수리 방법이 규칙에서 고른 작업(판금+도장·도장만·교환·탈부착만)이면, 견적을 만들 때 함께 떼는 부위의 &lsquo;탈부착·재조립&rsquo; 줄이 저절로 들어갑니다.</li>
                 <li>이미 그 부위를 떼는 줄이 있으면(탈부착 함께·탈부착 번호·교환) 한 번만 넣습니다.</li>
                 <li>금액은 공임 기준표(업체 고객은 업체 단가표)의 &lsquo;탈부착(도장할 때)&rsquo; 단가입니다.</li>
                 <li>필요 없는 차는 견적에서 그 줄을 지우면 됩니다. 규칙을 바꾸면 다음에 만드는 견적부터 씁니다.</li>
