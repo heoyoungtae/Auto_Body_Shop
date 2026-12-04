@@ -192,7 +192,7 @@ const sideShapes = (shapes: Shape[], s: "l" | "r") => shapes.map((x) => (x.part.
 const withPillars = (shapes: Shape[], body: BodyType): Shape[] => {
   const p = PILLAR_ART[body];
   if (!p) return shapes;
-  return [...shapes.map((x) => (p.cut[x.part] ? { ...x, d: p.cut[x.part] } : x)), ...p.shapes];
+  return [...shapes.map((x) => ({ ...x, ...(p.cut[x.part] ? { d: p.cut[x.part] } : {}), ...(p.box[x.part] ? { box: p.box[x.part] } : {}) })), ...p.shapes];
 };
 
 /** 전체 그림 960×620 안의 다섯 면 위치 */

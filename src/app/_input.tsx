@@ -540,6 +540,31 @@ export function SelectField({ help, name, label, required, from, defaultValue, o
   );
 }
 
+/**
+ * 표 안에 쓰는 작은 고르기 칸(제목 줄 없이 칸 + ? 도움말). 표 칸이 크게 늘지 않게(대표 '공간 낭비' 싫어함).
+ * 예: 견적 표 '구분' 칸에서 항목 구분 바로 고치기
+ */
+export function MiniSelect({ help, name, required, defaultValue, options, placeholder }: { help: FieldHelpKey; name: string; required?: boolean; defaultValue?: string; options: { value: string; label: string }[]; placeholder?: string }) {
+  const h = FIELD_HELP[help];
+  return (
+    <span className="inline-flex items-center gap-1" data-help={help}>
+      <select name={name} required={required} defaultValue={defaultValue ?? ""} aria-label={h.label} title={h.label} className={`h-9 pr-7 text-sm ${inputBox}`}>
+        {placeholder != null && (
+          <option value="" disabled={required}>
+            {placeholder}
+          </option>
+        )}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <HelpButton topic={{ kind: "field", id: help, label: h.label }} name={name} />
+    </span>
+  );
+}
+
 /** 여러 개 고르기(체크 상자). 큰 누름 영역 */
 /** allLabel: 간소화 '모두 이상 없음'(simple.check_all). 누르면 모두 체크되고, 문제 있는 줄만 끈다 */
 export function CheckGroup({ help, name, options, defaultChecked = [], label, allLabel }: { help: FieldHelpKey; name: string; options: { value: string; label: string }[]; defaultChecked?: string[]; label?: string; allLabel?: string }) {
