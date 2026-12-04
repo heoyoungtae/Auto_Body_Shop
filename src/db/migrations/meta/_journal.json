@@ -638,6 +638,13 @@
       "when": 1796367261140,
       "tag": "0090_app_lock",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796367321140,
+      "tag": "0091_techbay_headlamp_rate",
+      "breakpoints": true
     }
   ]
 }
