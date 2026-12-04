@@ -2,7 +2,7 @@
 // 견적 화면의 차 그림: 견적 줄(진단 줄에서 만든 것)과 부위를 서로 가리킨다.
 // 줄에 마우스를 올리거나 누르면 그림의 부위가, 그림의 부위·번호를 누르면 그 부위의 줄들이 강조되고 표가 그 줄로 움직인다.
 // 견적 표의 줄은 data-damage(진단 줄 id)만 달아 두고, 여기서 찾아 연결한다(표는 서버가 그린다).
-// 한 화면에 그림과 표 보기(대표 2026-12-04): 큰 5면 그림은 원래 자리에 그대로 두고, 표를 내려 큰 그림이 안 보이면
+// 한 화면에 그림과 표 보기(대표 2026-12-04): 큰 5면 그림은 원래 자리에 그대로 두고, 표를 내려 큰 그림 윗부분이 조금이라도 가려지면
 // 넓은 화면은 오른쪽 칸(sideSlot)에, 좁은 화면은 표 위(topSlot, 화면 위에 붙음)에 작은 그림이 따라온다.
 // 작은 그림은 손댄 줄의 부위가 보이는 면으로 저절로 바뀌고, ⤢로 5면 전체를 크게 본다.
 import { useEffect, useRef, useState } from "react";
@@ -68,13 +68,16 @@ export function EstimateMap({ damages, scope, photos = [], car, sideSlot, topSlo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [part, scope]);
 
-  // 큰 그림이 화면 위로 지나갔는가(아래 표를 보는 중). 화면 밖→밖으로 한 번에 건너뛰는 경우도 있어 스크롤마다 본다
+  // 큰 그림이 위로 잘렸는가(아래 표를 보는 중). 화면 밖→밖으로 한 번에 건너뛰는 경우도 있어 스크롤마다 본다
   useEffect(() => {
     let raf = 0;
     const check = () => {
       raf = 0;
-      const el = ref.current;
-      if (el) setOut(el.getBoundingClientRect().bottom < 64);
+      // 큰 그림(면 단추 아래 그림)의 윗부분이 머리줄 밑으로 조금이라도 들어가 전체가 안 보이면 작은 그림을 띄운다(대표 2026-12-04)
+      const svg = ref.current?.querySelector("svg.car-map");
+      if (!svg) return;
+      const top = document.getElementById("site-header")?.getBoundingClientRect().bottom ?? 56;
+      setOut(svg.getBoundingClientRect().top < top - 1);
     };
     const on = () => {
       if (!raf) raf = requestAnimationFrame(check);
