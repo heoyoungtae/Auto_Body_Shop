@@ -52,8 +52,7 @@ export const CORR_TABS = [
 ] as const;
 export type CorrTab = (typeof CORR_TABS)[number]["v"];
 
-/** 처리 기한 기본: 받은 날 + 7일(회신이 필요한 문서). 관청 공문에 기한이 적혀 있으면 그 날짜로 고친다 */
-export const CORR_DUE_DAYS = 7;
+// 회신 기한 처음 값은 정책값 qms.corr_due_days
 
 /** 공문 본문 끝맺음: 본문 마지막 줄 뒤에 '끝.'(붙임이 있으면 붙임 뒤) — 행정 공문 작성 관례 */
 export function endMark(body: string, enclosures: string[]): { body: string; enclosures: string[] } {

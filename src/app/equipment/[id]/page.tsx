@@ -4,7 +4,9 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
-import { CHECK_KINDS, dueState, DUE_LABEL, DUE_TONE, EQ_KINDS, EQ_STATUS, FAIL_CAUSES, FAIL_STATUS, isEqKind, LUBE_COLORS, LUBE_METHODS, LUBE_STATES, MARK_SHORT, ZONES } from "@/modules/equipment/rules";
+import { CHECK_KINDS, dueState, DUE_LABEL, DUE_TONE, EQ_KINDS, EQ_STATUS, FAIL_CAUSES, FAIL_STATUS, isEqKind, LUBE_COLORS, LUBE_METHODS, LUBE_STATES, MARK_SHORT } from "@/modules/equipment/rules";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
+import { zoneLabel } from "@/modules/quality/quality-basis";
 import { getEquipment, runLogDraft } from "@/modules/equipment/service";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
@@ -24,6 +26,7 @@ export default async function EquipmentDetailPage({ params, searchParams }: { pa
   const { error, notice, failure } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
+  const qb = await loadQualityBasis(db);
   const r = await getEquipment(db, id).catch(() => null);
   if (!r) notFound();
   const { e, names, checks, points, lubes, runs, failures, calibrations, tasks } = r;
@@ -93,7 +96,7 @@ export default async function EquipmentDetailPage({ params, searchParams }: { pa
             {row("모델·제조번호", e.model)}
             {row("제조사·공급사", [e.maker, e.makerContact].filter(Boolean).join(" · "))}
             {row("구입", [e.boughtOn, e.price != null && `${e.price.toLocaleString("ko-KR")}원`].filter(Boolean).join(" · "))}
-            {row("구역", e.zone ? ZONES[e.zone as keyof typeof ZONES] : "")}
+            {row("구역", zoneLabel(qb, e.zone))}
             {r.workplaceName && row("작업장", r.workplaceName)}
             {row("정격", e.rating)}
             {row("관리자(정·부)", `${nm(e.ownerId)} · ${nm(e.subManagerId)}`)}

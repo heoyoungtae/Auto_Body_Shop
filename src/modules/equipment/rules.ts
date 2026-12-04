@@ -83,6 +83,7 @@ export type Grade = keyof typeof GRADES;
 export const isGrade = (g: string): g is Grade => g in GRADES;
 
 /** 구역(F-08-05와 같음) */
+/** 처음 구역 이름(지금 이름은 설정 › 품질·안전 기준) */
 export const ZONES = { A: "A 판금", B: "B 도장 준비", C: "C 도장 부스", D: "D 조색실", E: "E 자재 창고", F: "F 공용 공구", G: "G 사무실·대기실", H: "H 외부·주차" } as const;
 
 export const EQ_STATUS = { pending: "설치 대기", in_use: "사용 중", stopped: "사용 금지", disposed: "처분" } as const;

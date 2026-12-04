@@ -39,7 +39,8 @@ export function planIssues(p: { whys: string[]; rootCause: string; corrective: s
 }
 
 /** 출처별 기본 조치 기한(일): 5S 미달 14일(STD-08 14.3), 검사 반복 불합격 7일(STD-05 6.5), 설비 반복 고장 14일(STD-08 9.6) */
-export const DEFAULT_DUE_DAYS: Partial<Record<NcSource, number>> = { five_s: 14, inspect: 7, equipment: 14 };
+/** 출처별 처리 기한 정책값(처음 값: 5S 14일·검사 7일·설비 14일) */
+export const DUE_POLICY: Partial<Record<NcSource, "nc.due_five_s" | "nc.due_inspect" | "nc.due_equipment">> = { five_s: "nc.due_five_s", inspect: "nc.due_inspect", equipment: "nc.due_equipment" };
 
 // ───────── 3정5S ─────────
 

@@ -4,7 +4,8 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { getComplaint } from "@/modules/cs/service";
 import { formatPhone } from "@/modules/messaging/service";
-import { CATEGORIES, CHANNELS, CP_STATUS, CP_STEPS, CP_TONE, RESOLUTIONS, SCALE_LABEL, SURVEY_QUESTIONS, VERDICTS, type CpStatus } from "@/modules/cs/rules";
+import { CATEGORIES, CHANNELS, CP_STATUS, CP_STEPS, CP_TONE, RESOLUTIONS, SCALE_LABEL, VERDICTS, type CpStatus } from "@/modules/cs/rules";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import { NC_STATUS, type NcStatus } from "@/modules/quality/rules";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
@@ -23,6 +24,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
   const { error, notice } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
+  const surveyTexts = (await loadQualityBasis(db)).survey;
   const today = seoulDate();
   const r = await getComplaint(db, id, today).catch(() => null);
   if (!r) notFound();
@@ -98,9 +100,9 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
           {r.survey?.scores && (
             <div className="mt-2 rounded-md bg-[var(--surface-2)] p-2 text-xs">
               <p className="mb-1 font-semibold">설문 응답</p>
-              {SURVEY_QUESTIONS.map((q, i) => (
+              {surveyTexts.map((q, i) => (
                 <p key={i} className={r.survey!.scores![i] <= 3 ? "text-[var(--danger)]" : ""}>
-                  {i + 1}. {q.q} — {r.survey!.scores![i]}점({SCALE_LABEL[r.survey!.scores![i]]})
+                  {i + 1}. {q} — {r.survey!.scores![i]}점({SCALE_LABEL[r.survey!.scores![i]]})
                 </p>
               ))}
             </div>

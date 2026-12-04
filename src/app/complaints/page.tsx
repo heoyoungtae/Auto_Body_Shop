@@ -3,7 +3,7 @@ import { getDb } from "@/db/runtime";
 import { csMonthly } from "@/modules/cs/service";
 import { runList, type Q } from "@/modules/listq/core";
 import { complaintsList } from "@/modules/listq/defs/repair";
-import { CATEGORIES, CHANNELS, CP_STATUS, CP_TONE, REPEAT_PER_QUARTER, SURVEY_QUESTIONS, VERDICTS, type CpStatus } from "@/modules/cs/rules";
+import { CATEGORIES, CHANNELS, CP_STATUS, CP_TONE, VERDICTS, type CpStatus } from "@/modules/cs/rules";
 import { seoulDate } from "@/modules/platform/time";
 import { requireUser } from "../_lib/session";
 import { ListBar, ListPager } from "../_list-bar";
@@ -123,9 +123,9 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
           </div>
           <table className="mt-3 w-full text-sm">
             <tbody className="divide-y divide-[var(--line)]">
-              {SURVEY_QUESTIONS.map((x, i) => (
+              {m.questions.map((x, i) => (
                 <tr key={i}>
-                  <td className="py-1 pr-2 text-xs">{x.q}</td>
+                  <td className="py-1 pr-2 text-xs">{x}</td>
                   <td className={`text-right tabular-nums ${m.perQ[i] != null && m.perQ[i]! <= 3 ? "font-bold text-[var(--danger)]" : ""}`}>{m.perQ[i] ?? "-"}</td>
                 </tr>
               ))}
@@ -138,7 +138,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
           </p>
           {m.repeats.length > 0 && (
             <p className="mt-2 rounded-md bg-[var(--danger-soft)] p-2 text-sm">
-              {m.quarter} 같은 유형 {REPEAT_PER_QUARTER}건 이상: {m.repeats.map((x) => `${CATEGORIES[x.category]} ${x.n}건`).join(", ")} — 경영 검토 안건으로 올립니다(STD-06 6.4).
+              {m.quarter} 같은 유형 {m.repeatMin}건 이상: {m.repeats.map((x) => `${CATEGORIES[x.category]} ${x.n}건`).join(", ")} — 경영 검토 안건으로 올립니다(STD-06 6.4).
             </p>
           )}
         </Card>

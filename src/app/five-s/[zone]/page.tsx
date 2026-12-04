@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { fiveSBoard } from "@/modules/quality/five-s";
-import { DAILY_ITEMS, FIVE_S, isZone, SCORE_LABEL, SCORE_STEPS } from "@/modules/quality/rules";
+import { FIVE_S, isZone, SCORE_LABEL, SCORE_STEPS } from "@/modules/quality/rules";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import { DateField, RadioRow, TextAreaField, TextField } from "../../_input";
@@ -22,6 +23,7 @@ export default async function ZonePage({ params, searchParams }: { params: Promi
   const db = await getDb();
   const today = seoulDate();
   const b = await fiveSBoard(db, today);
+  const dailyItems = (await loadQualityBasis(db)).daily;
   const z = b.zones.find((x) => x.code === zone)!;
   const boss = can(user, "five_s.audit");
   const mine = z.ownerId === user.id || z.deputyId === user.id || boss;
@@ -47,7 +49,7 @@ export default async function ZonePage({ params, searchParams }: { params: Promi
             <AssistForm id={`5s-${zone}-${today}`} action={dailyAction} className="space-y-3">
               <input type="hidden" name="zone" value={zone} />
               <DateField help="five_s.date" name="date" required defaultValue={today} quick={["today"]} />
-              {DAILY_ITEMS.map((it, i) => (
+              {dailyItems.map((it, i) => (
                 <RadioRow key={it} help="five_s.item" label={`${i + 1}. ${it}`} name={`c${i}`} required defaultValue={z.today ? (z.today.results[i] ? "o" : "x") : undefined} from={z.today ? "오늘 저장한 점검" : undefined} options={[
                   { value: "o", label: "○", tone: "ok" },
                   { value: "x", label: "×", tone: "danger" },

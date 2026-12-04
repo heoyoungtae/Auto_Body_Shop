@@ -2,7 +2,6 @@
 // 위험성평가 한 줄 칸. 가능성·중대성을 고르면 점수와 대책 필요 여부를 바로 보여 준다
 import { useState } from "react";
 import {
-  HA_MEASURE_SCORE,
   MEASURE_TYPES,
   PROCESSES,
 } from "@/modules/safety/rules";
@@ -28,14 +27,17 @@ const levels = [
 export function HazardRowFields({
   r,
   users,
+  min,
 }: {
   r?: R;
   users: { id: string; name: string }[];
+  /** 감소 대책이 필요한 점수(정책값) */
+  min: number;
 }) {
   const [l, setL] = useState(r?.likelihood ?? 0);
   const [s, setS] = useState(r?.severity ?? 0);
   const score = l * s;
-  const need = score >= HA_MEASURE_SCORE;
+  const need = score >= min;
   return (
     <>
       <SelectField
@@ -82,7 +84,7 @@ export function HazardRowFields({
         className={`rounded-md px-3 py-2 text-sm md:col-span-2 ${need ? "border border-[var(--warn)] bg-[var(--warn-soft)]" : "bg-[var(--accent-soft)]"}`}
       >
         {score
-          ? `위험성 ${l} × ${s} = ${score}점. ${need ? `${HA_MEASURE_SCORE}점 이상이라 감소 대책·담당·기한을 정해야 확정할 수 있습니다.` : "현재 관리로 둡니다. 대책을 적어도 됩니다."}`
+          ? `위험성 ${l} × ${s} = ${score}점. ${need ? `${min}점 이상이라 감소 대책·담당·기한을 정해야 확정할 수 있습니다.` : "현재 관리로 둡니다. 대책을 적어도 됩니다."}`
           : "가능성과 중대성을 고르면 위험성이 나옵니다."}
       </p>
       <SelectField

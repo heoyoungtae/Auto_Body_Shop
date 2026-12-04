@@ -9,6 +9,7 @@ import { listDocs } from "@/modules/quality/qms";
 import { listCorr } from "@/modules/quality/corr";
 import { reviewDue } from "@/modules/quality/doc-files";
 import { addDays, seoulDate } from "@/modules/platform/time";
+import { loadPolicy } from "@/modules/platform/policy";
 import { CORR_STATUS, CORR_TABS, CORR_VIA, PARTY_KINDS, type CorrTab } from "@/modules/quality/corr-rules";
 import { can } from "@/modules/auth/permissions";
 import { listInstructions } from "@/modules/task/service";
@@ -131,7 +132,7 @@ export const toolsList: ListDef<Tool> = {
 };
 
 // ── 문서 목록(표준서·양식·외부 문서) ──
-type QDoc = Awaited<ReturnType<typeof listDocs>>[number];
+type QDoc = Awaited<ReturnType<typeof listDocs>>[number] & { nextReview?: string | null };
 export const docsList: ListDef<QDoc> = {
   key: "docs",
   title: "문서 목록",
@@ -139,11 +140,13 @@ export const docsList: ListDef<QDoc> = {
   allowed: () => true,
   load: async (db, _u, q) => {
     const f = pick(q.f, ["current", "review", "retired", "all"] as const, "current");
-    let all = await listDocs(db, f === "review" ? "current" : f);
+    // 다음 검토일: 정기 검토 주기는 정책값(처음 365일)
+    const reviewDays = (await loadPolicy(db))["qms.doc_review_days"];
+    let all: QDoc[] = (await listDocs(db, f === "review" ? "current" : f)).map((d) => ({ ...d, nextReview: d.kind === "std" || d.kind === "wi" ? reviewDue(d, reviewDays) : null }));
     // 정기 검토 대상: 절차서·지침서 중 검토 기한이 30일 안이거나 지난 것
     if (f === "review") {
       const soon = addDays(seoulDate(), 30);
-      all = all.filter((d) => (d.kind === "std" || d.kind === "wi") && reviewDue(d) <= soon);
+      all = all.filter((d) => (d.kind === "std" || d.kind === "wi") && (d.nextReview ?? "") <= soon);
     }
     return q.k ? all.filter((d) => d.kind === q.k) : all;
   },
@@ -165,7 +168,7 @@ export const docsList: ListDef<QDoc> = {
     { label: "상태", get: (r) => (r.status === "retired" ? "폐지" : "현행") },
     { label: "파일", get: (r) => r.files.filter((f) => f.rev === r.rev).length, unit: "개" },
     { label: "마지막 검토", get: (r) => r.reviewedOn },
-    { label: "다음 검토", get: (r) => (r.kind === "std" || r.kind === "wi" ? reviewDue(r) : null) },
+    { label: "다음 검토", get: (r) => r.nextReview ?? null },
   ],
 };
 

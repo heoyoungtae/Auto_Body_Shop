@@ -1,6 +1,7 @@
 import { getDb } from "@/db/runtime";
 import { surveyView } from "@/modules/cs/service";
-import { SCALE, SCALE_LABEL, SURVEY_QUESTIONS } from "@/modules/cs/rules";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
+import { SCALE, SCALE_LABEL } from "@/modules/cs/rules";
 import { AssistForm } from "../../_assist";
 import { RadioRow, TextAreaField } from "../../_input";
 import { SubmitButton } from "../../_submit";
@@ -10,7 +11,9 @@ import { answerSurveyAction } from "./actions";
 /** 고객용 만족도 설문(F-06-01). 출고 뒤 문자·알림톡 링크로 열린다. 로그인 없음 */
 export default async function SurveyPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ error?: string; done?: string }> }) {
   const [{ token }, q] = await Promise.all([params, searchParams]);
-  const v = q.done ? null : await surveyView(await getDb(), token);
+  const db = await getDb();
+  const v = q.done ? null : await surveyView(db, token);
+  const texts = (await loadQualityBasis(db)).survey;
   return (
     <div className="mx-auto max-w-2xl">
       <PageTitle help="public.survey" sub="1분이면 끝납니다">
@@ -27,8 +30,8 @@ export default async function SurveyPage({ params, searchParams }: { params: Pro
           </div>
           <AssistForm id={`survey-${token.slice(0, 8)}`} action={answerSurveyAction} className="space-y-4 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4">
             <input type="hidden" name="token" value={token} />
-            {SURVEY_QUESTIONS.map((x, i) => (
-              <RadioRow key={i} help="survey.q" label={`${i + 1}. ${x.q}`} name={`q${i}`} required options={SCALE.map((s) => ({ value: String(s), label: `${s} ${s === 1 || s === 5 ? SCALE_LABEL[s] : ""}`.trim(), tone: s <= 2 ? "danger" : s === 3 ? "warn" : "ok" }))} />
+            {texts.map((x, i) => (
+              <RadioRow key={i} help="survey.q" label={`${i + 1}. ${x}`} name={`q${i}`} required options={SCALE.map((s) => ({ value: String(s), label: `${s} ${s === 1 || s === 5 ? SCALE_LABEL[s] : ""}`.trim(), tone: s <= 2 ? "danger" : s === 3 ? "warn" : "ok" }))} />
             ))}
             <TextAreaField help="survey.comment" name="comment" rows={3} />
             <SubmitButton full>보내기</SubmitButton>

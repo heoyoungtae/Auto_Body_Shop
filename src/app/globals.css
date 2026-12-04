@@ -572,6 +572,11 @@
   .fld-pair > .fld:nth-child(3) {
     flex: 1 1 12rem;
   }
+  /* 짧은 이름 칸 여러 개를 두 줄씩(설정 › 품질·안전 기준 구역 이름) */
+  .fld-half > .fld,
+  .fld-half > .fld[data-fit] {
+    flex: 1 1 14rem;
+  }
   /* 칸만 든 묶음 안의 감싼 상자(ShowWhen 등)도 같은 흐름 */
   :has(> .fld) > :not(.fld):has(> .fld) {
     display: flex;

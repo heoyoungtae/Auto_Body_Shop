@@ -36,8 +36,8 @@ export const MEASURE_TYPES = {
   ppe: "보호구",
 } as const;
 export type MeasureType = keyof typeof MEASURE_TYPES;
-export const hazardTone = (s: number) =>
-  s >= 6 ? "danger" : s >= HA_MEASURE_SCORE ? "warn" : "ok";
+export const hazardTone = (s: number, min = HA_MEASURE_SCORE) =>
+  s >= 6 ? "danger" : s >= min ? "warn" : "ok";
 
 /** 개업 전 최초 평가 초안(STD-09 1절의 주된 위험). 점수는 초안 */
 export const INITIAL_HAZARDS: {
@@ -172,4 +172,3 @@ export const INC_TONE = {
 } as const;
 /** 9.3 보고서 24시간, 9.5 원인·재발 방지 14일 */
 export const INC_REPORT_HOURS = 24;
-export const INC_FIX_DAYS = 14;

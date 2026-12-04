@@ -22,6 +22,7 @@ import { HistoryCard } from "../../../_history-card";
 import { EvidenceFiles } from "../../../money/evidence-files";
 import { reviewDue } from "@/modules/quality/doc-files";
 import { seoulDate } from "@/modules/platform/time";
+import { loadPolicy } from "@/modules/platform/policy";
 import { docAction } from "../../actions";
 
 /** 문서 한 건: 현행 판·판 이력·개정 요청서 */
@@ -48,7 +49,7 @@ export default async function DocPage({
   const cur = files.filter((x) => x.f.rev === d.rev);
   const old = files.filter((x) => x.f.rev !== d.rev);
   const reviewable = d.kind === "std" || d.kind === "wi";
-  const due = reviewable ? reviewDue(d) : null;
+  const due = reviewable ? reviewDue(d, (await loadPolicy(db))["qms.doc_review_days"]) : null;
   const today = seoulDate();
   return (
     <>

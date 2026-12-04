@@ -1,4 +1,5 @@
-import { FIVE_S_ZONES } from "@/modules/quality/rules";
+import { getDb } from "@/db/runtime";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import { INC_KIND, INC_SEVERITY, PROCESSES } from "@/modules/safety/rules";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
@@ -22,6 +23,7 @@ export default async function NewIncidentPage({
 }) {
   const q = await searchParams;
   await requireUser();
+  const zones = (await loadQualityBasis(await getDb())).zones;
   const now = new Date();
   const time = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Seoul",
@@ -84,7 +86,7 @@ export default async function NewIncidentPage({
             help="inc.place"
             name="place"
             required
-            suggestions={Object.entries(FIVE_S_ZONES).map(([k, v]) => ({
+            suggestions={Object.entries(zones).map(([k, v]) => ({
               value: `${k} ${v}`,
             }))}
           />

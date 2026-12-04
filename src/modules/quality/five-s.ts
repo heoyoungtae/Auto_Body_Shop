@@ -14,7 +14,8 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { issueNc } from "./nc";
-import { DAILY_ITEMS, dailyRate, FIVE_S, FIVE_S_ZONES, isZone, scoreIssues, scoreTotal } from "./rules";
+import { dailyRate, FIVE_S, isZone, scoreIssues, scoreTotal } from "./rules";
+import { loadQualityBasis } from "./quality-basis-store";
 
 export class FiveSError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -23,9 +24,10 @@ const boss = (a: Actor) => can(a, "five_s.audit");
 
 /** 구역이 없으면 표준 구역(A~H)을 만든다 */
 export async function ensureZones(db: Db) {
+  const { zones } = await loadQualityBasis(db);
   await db
     .insert(fiveSZone)
-    .values(Object.entries(FIVE_S_ZONES).map(([code, name]) => ({ code, name })))
+    .values(Object.entries(zones).map(([code, name]) => ({ code, name })))
     .onConflictDoNothing();
 }
 
@@ -50,7 +52,7 @@ export async function setZone(db: Db, actor: Actor, code: string, input: { owner
     if ((z.workplaceId ?? null) !== set.workplaceId) await db.update(equipment).set({ workplaceId: set.workplaceId }).where(eq(equipment.zone, code));
   }
   await db.update(fiveSZone).set(set).where(eq(fiveSZone.code, code));
-  if (input.ownerId) await notifyUser(db, input.ownerId, `3정5S ${code} ${FIVE_S_ZONES[code]} 구역 담당이 되었습니다. 매일 작업 끝에 일일 점검을 합니다`, `5s-owner-${code}-${input.ownerId}`, "/five-s");
+  if (input.ownerId) await notifyUser(db, input.ownerId, `3정5S ${code} ${(await loadQualityBasis(db)).zones[code]} 구역 담당이 되었습니다. 매일 작업 끝에 일일 점검을 합니다`, `5s-owner-${code}-${input.ownerId}`, "/five-s");
   await writeAudit(db, { actorId: actor.id, action: "five_s.zone", entityType: "five_s_zone", entityId: code, after: input });
 }
 
@@ -68,9 +70,10 @@ export async function recordDaily(db: Db, actor: Actor, zone: string, input: { d
   if (!mayDaily(actor, z)) throw new FiveSError("일일 점검은 그 구역 담당(또는 대행자·공장장)이 합니다");
   const date = input.date || seoulDate(now);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > seoulDate(now)) throw new FiveSError("점검일을 확인해 주세요");
-  if (input.results.length !== DAILY_ITEMS.length) throw new FiveSError("체크 항목을 모두 골라 주세요");
+  const items = (await loadQualityBasis(db)).daily;
+  if (input.results.length !== items.length) throw new FiveSError("체크 항목을 모두 골라 주세요");
   if (input.results.some((r) => !r) && !clean(input.note)) throw new FiveSError("× 항목이 있으면 무엇이 어긋났고 어떻게 했는지 적어 주세요");
-  const values = { results: input.results, items: [...DAILY_ITEMS], note: clean(input.note), checkedBy: actor.id };
+  const values = { results: input.results, items, note: clean(input.note), checkedBy: actor.id };
   const [row] = await db
     .insert(fiveSDaily)
     .values({ zone, checkDate: date, ...values, createdAt: now })

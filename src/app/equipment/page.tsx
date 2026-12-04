@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { dueState, DUE_LABEL, DUE_TONE, EQ_KINDS, EQ_STATUS, isEqKind, ZONES } from "@/modules/equipment/rules";
+import { dueState, DUE_LABEL, DUE_TONE, EQ_KINDS, EQ_STATUS, isEqKind } from "@/modules/equipment/rules";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
+import { zoneLabel } from "@/modules/quality/quality-basis";
 import { listEquipment, listOpenFailures, todayBoard } from "@/modules/equipment/service";
 import { seoulDate } from "@/modules/platform/time";
 import { requireUser } from "../_lib/session";
@@ -15,6 +17,7 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Pr
   const { f, all, error, notice } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
+  const qb = await loadQualityBasis(db);
   const today = seoulDate();
   const [list, b, fails] = await Promise.all([listEquipment(db, { includeDisposed: all === "1" }), todayBoard(db, today), listOpenFailures(db)]);
   const shown = f === "gauge" ? list.filter((e) => e.calibMonths) : f === "stopped" ? list.filter((e) => e.status === "stopped") : list;
@@ -85,7 +88,7 @@ export default async function EquipmentPage({ searchParams }: { searchParams: Pr
                         <td className="pr-2">
                           <Badge tone={e.grade === "A" ? "danger" : e.grade === "B" ? "warn" : "neutral"}>{e.grade}</Badge>
                         </td>
-                        <td className="pr-2 text-xs">{e.zone ? ZONES[e.zone as keyof typeof ZONES] : "-"}</td>
+                        <td className="pr-2 text-xs">{zoneLabel(qb, e.zone) || "-"}</td>
                         <td className="pr-2">{e.ownerName ?? "-"}</td>
                         <td className="pr-2">
                           {!e.checkDaily ? (

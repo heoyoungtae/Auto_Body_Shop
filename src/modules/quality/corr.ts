@@ -2,6 +2,7 @@
 // 받은 문서: 접수(접수 번호 RC-연월-순번, 사진·PDF) → 담당 지정(알림) → 처리 기한 할 일 → 처리 끝(회신 공문을 보내면 저절로)
 // 보낸 공문: 기안(받은 문서에서 '회신 쓰기'면 상대·제목·상대 문서번호를 불러옴) → 대표 승인(F-Q-12 결재, 번호 OL-연월-순번)
 //   → 직인 찍힌 공문 인쇄·PDF → 발송 기록(날짜·방법). 확정된 기록은 고치지 않고, 잘못 보낸 공문은 새 공문으로 바로잡는다.
+import { loadPolicy } from "@/modules/platform/policy";
 import { and, desc, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { approvalDoc, appUser, corrDoc, customer, legalItem, supplier, type CorrFile } from "@/db/schema";
@@ -15,7 +16,7 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyRole, notifyUser } from "@/modules/platform/notify";
 import { DOC_TYPES, MAX_DOC_BYTES, readStored, removeStored, sniffDoc, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { CORR_DUE_DAYS, isCorrVia, isPartyKind, replyTitle, type CorrTab, type PartyKind } from "./corr-rules";
+import { isCorrVia, isPartyKind, replyTitle, type CorrTab, type PartyKind } from "./corr-rules";
 
 export class CorrError extends UserError {}
 type Actor = { id: string; roles: readonly Role[] };
@@ -64,7 +65,7 @@ export type ReceiveInput = {
   note: string;
 };
 
-function checkReceive(i: ReceiveInput, today: string) {
+function checkReceive(i: ReceiveInput, today: string, dueDays: number) {
   if (!ISO.test(i.receivedOn)) throw new CorrError("받은 날을 골라 주세요");
   if (i.receivedOn > today) throw new CorrError("받은 날은 오늘이나 그 전이어야 합니다");
   if (!i.party.trim()) throw new CorrError("보낸 곳(기관·업체 이름)을 적어 주세요");
@@ -73,7 +74,7 @@ function checkReceive(i: ReceiveInput, today: string) {
   if (i.theirDate && !ISO.test(i.theirDate)) throw new CorrError("상대 문서 날짜 형식이 맞지 않습니다");
   if (i.dueOn && !ISO.test(i.dueOn)) throw new CorrError("처리 기한 형식이 맞지 않습니다");
   if (i.dueOn && i.dueOn < i.receivedOn) throw new CorrError("처리 기한이 받은 날보다 앞입니다");
-  const dueOn = i.dueOn || (i.needReply ? addDays(i.receivedOn, CORR_DUE_DAYS) : null);
+  const dueOn = i.dueOn || (i.needReply ? addDays(i.receivedOn, dueDays) : null);
   return {
     receivedOn: i.receivedOn,
     via: i.via || null,
@@ -93,7 +94,7 @@ function checkReceive(i: ReceiveInput, today: string) {
 /** 받은 문서 접수: 접수 번호를 매기고, 담당이 다른 사람이면 알린다. 담당을 비우면 접수한 사람이 담당 */
 export async function receiveCorr(db: Db, actor: Actor, input: ReceiveInput, files: { bytes: Uint8Array; name: string }[] = [], now = new Date()) {
   mustWrite(actor);
-  const v = checkReceive(input, seoulDate(now));
+  const v = checkReceive(input, seoulDate(now), (await loadPolicy(db, seoulDate(now)))["qms.corr_due_days"]);
   const ownerId = v.ownerId ?? actor.id;
   const no = await nextDocNo(db, "RC", now);
   const [r] = await db
@@ -112,7 +113,7 @@ export async function updateReceived(db: Db, actor: Actor, id: string, input: Re
   if (r.dir !== "in") throw new CorrError("받은 문서가 아닙니다");
   if (!canSeeCorr(actor, r)) throw new CorrError("이 문서를 고칠 권한이 없습니다");
   if (r.status !== "open") throw new CorrError("처리가 끝난 문서는 고칠 수 없습니다. '다시 열기'를 먼저 누르세요");
-  const v = checkReceive(input, seoulDate(now));
+  const v = checkReceive(input, seoulDate(now), (await loadPolicy(db, seoulDate(now)))["qms.corr_due_days"]);
   const ownerId = v.ownerId ?? r.ownerId ?? actor.id;
   if (ownerId !== r.ownerId && r.ownerId && r.ownerId !== actor.id && !can(actor, "corr.manage") && r.createdBy !== actor.id)
     throw new CorrError("담당은 접수한 사람이나 대표·품질 담당이 바꿉니다");

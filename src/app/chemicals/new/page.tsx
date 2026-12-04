@@ -7,6 +7,7 @@ import { SubmitButton } from "../../_submit";
 import { Card, ErrorBox, PageTitle } from "../../_ui";
 import { createChemicalAction } from "../actions";
 import { ChemicalFields } from "../_form";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import { MsdsInput } from "../msds-input";
 
 /** 화학물질 등록(F-09-02): 반입 전에 MSDS를 받아 올린다 */
@@ -17,7 +18,9 @@ export default async function NewChemicalPage({
 }) {
   const q = await searchParams;
   const user = await requireUser();
-  const locations = await lastLocations(await getDb());
+  const db = await getDb();
+  const locations = await lastLocations(db);
+  const { ppe } = await loadQualityBasis(db);
   return (
     <>
       <PageTitle
@@ -37,7 +40,7 @@ export default async function NewChemicalPage({
             action={createChemicalAction}
             className="grid gap-3 md:grid-cols-2"
           >
-            <ChemicalFields locations={locations} />
+            <ChemicalFields locations={locations} ppeBy={ppe} />
             <div className="md:col-span-2">
               <MsdsInput />
             </div>

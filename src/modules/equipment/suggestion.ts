@@ -12,7 +12,8 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyRole, notifyUser } from "@/modules/platform/notify";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { SG_DECISIONS, SG_REPLY_DAYS, type SgDecision } from "./rules";
+import { loadPolicy } from "@/modules/platform/policy";
+import { SG_DECISIONS, type SgDecision } from "./rules";
 
 export class SuggestionError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -37,7 +38,7 @@ function check(i: SuggestionInput) {
 export async function submitSuggestion(db: Db, actor: Actor, input: SuggestionInput, now = new Date()) {
   const v = check(input);
   const docNo = await nextDocNo(db, "SG", now);
-  const replyDue = addDays(seoulDate(now), SG_REPLY_DAYS);
+  const replyDue = addDays(seoulDate(now), (await loadPolicy(db, seoulDate(now)))["proposal.reply_days"]);
   const [r] = await db.insert(suggestion).values({ ...v, docNo, proposerId: actor.id, replyDue, createdAt: now, updatedAt: now }).returning({ id: suggestion.id });
   await writeAudit(db, { actorId: actor.id, action: "suggestion.submit", entityType: "suggestion", entityId: docNo, after: { title: v.title } });
   await notifyRole(db, "plant_manager", `개선 제안: ${v.title} (${replyDue}까지 회신)`, `sg-new-${r.id}`, `/suggestions/${r.id}`);

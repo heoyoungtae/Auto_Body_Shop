@@ -12,7 +12,7 @@ import { notifyRole, notifyUser } from "@/modules/platform/notify";
 import { loadPolicy } from "@/modules/platform/policy";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { DEFAULT_DUE_DAYS, isNcSource, NC_SOURCES, planIssues, ROOT_CAUSES, type NcSource } from "./rules";
+import { DUE_POLICY, isNcSource, NC_SOURCES, planIssues, ROOT_CAUSES, type NcSource } from "./rules";
 
 export class NcError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -38,7 +38,10 @@ export async function openNc(db: Db, actor: Actor, input: NcOpenInput, now = new
 
 async function insertNc(db: Db, actorId: string, input: NcOpenInput & { source: NcSource; content: string }, now: Date) {
   const docNo = await nextDocNo(db, "NC", now);
-  const days = DEFAULT_DUE_DAYS[input.source];
+  // 출처별 처리 기한은 정책값(처음 값: 5S 14일·검사 7일·설비 14일)
+  const dp = await loadPolicy(db, seoulDate(now));
+  const dueKey = DUE_POLICY[input.source];
+  const days = dueKey ? dp[dueKey] : undefined;
   const [n] = await db
     .insert(nonconformance)
     .values({
@@ -149,18 +152,19 @@ export async function closeNc(db: Db, actor: Actor, id: string, now = new Date()
 
 /** 간소화 '수정으로 끝'에 쓸 수 없는 출처(고객 불만·사고·개인정보·내부심사·법규는 늘 정식 절차) */
 const QUICK_NO: NcSource[] = ["complaint", "accident", "privacy", "audit", "legal"];
-/** 같은 출처가 90일 안에 이만큼 있으면 정식 절차(원인 분석·효과 확인) */
-const QUICK_REPEAT = 3;
+// 같은 출처가 정해 둔 날수 안에 정해 둔 건수만큼 있으면 정식 절차(원인 분석·효과 확인): 정책값 nc.quick_repeat·nc.quick_repeat_days
 
 /** 이 부적합을 '수정으로 끝'으로 닫을 수 없는 까닭(없으면 null) */
 export async function quickCloseBlock(db: Db, n: typeof nonconformance.$inferSelect, now = new Date()) {
-  if ((await loadPolicy(db, seoulDate(now)))["simple.nc_quick"] !== 1) return "간소화 '가벼운 부적합 수정으로 끝'이 꺼져 있습니다";
+  const pol = await loadPolicy(db, seoulDate(now));
+  if (pol["simple.nc_quick"] !== 1) return "간소화 '가벼운 부적합 수정으로 끝'이 꺼져 있습니다";
   if (n.status !== "open") return "발행 단계(원인 분석 전)에서만 씁니다";
   if (n.major) return "중대 부적합은 정식 절차로 처리합니다";
   if (QUICK_NO.includes(n.source as NcSource)) return `${NC_SOURCES[n.source as NcSource]}은(는) 정식 절차로 처리합니다`;
-  const since = new Date(now.getTime() - 90 * 86_400_000);
+  const repeatDays = pol["nc.quick_repeat_days"];
+  const since = new Date(now.getTime() - repeatDays * 86_400_000);
   const [{ c }] = await db.select({ c: count() }).from(nonconformance).where(and(eq(nonconformance.source, n.source), gte(nonconformance.occurredAt, since)));
-  if (c >= QUICK_REPEAT) return `같은 유형(${NC_SOURCES[n.source as NcSource]})이 90일 안에 ${c}번이라 원인 분석이 필요합니다`;
+  if (c >= pol["nc.quick_repeat"]) return `같은 유형(${NC_SOURCES[n.source as NcSource]})이 ${repeatDays}일 안에 ${c}번이라 원인 분석이 필요합니다`;
   return null;
 }
 

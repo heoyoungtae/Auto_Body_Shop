@@ -19,6 +19,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { issueNc } from "@/modules/quality/nc";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import {
   CATEGORIES,
   CHANNELS,
@@ -28,8 +29,6 @@ import {
   judgeIssues,
   lowItems,
   quarterOf,
-  REPEAT_PER_QUARTER,
-  SURVEY_OPEN_DAYS,
   SURVEY_QUESTIONS,
   surveyIssues,
   VERDICTS,
@@ -383,7 +382,7 @@ export async function surveyView(db: Db, token: string, now = new Date()) {
   const s = await surveyByToken(db, token);
   if (!s) return { state: "invalid" as const };
   if (s.answeredAt) return { state: "done" as const };
-  if (now.getTime() - s.sentAt.getTime() > SURVEY_OPEN_DAYS * 86_400_000) return { state: "expired" as const };
+  if (now.getTime() - s.sentAt.getTime() > (await loadPolicy(db, seoulDate(now)))["survey.open_days"] * 86_400_000) return { state: "expired" as const };
   const ctx = await roContext(db, s.repairOrderId, seoulDate(now));
   return { state: "open" as const, name: ctx?.customerName ?? "", plateNo: ctx?.plateNo ?? "", model: ctx?.model ?? "", stNo: ctx?.statement?.docNo ?? "", deliveredOn: ctx?.statement?.deliveredOn ?? "" };
 }
@@ -406,7 +405,8 @@ export async function answerSurvey(db: Db, token: string, input: { scores: numbe
   const low = lowItems(input.scores, pol["survey.complaint_threshold"]);
   if (!low.length) return { complaint: null };
   const worst = [...low].sort((a, b) => a.s - b.s)[0];
-  const content = [`만족도 설문 낮은 점수: ${low.map((x) => `${SURVEY_QUESTIONS[x.i].q.replace(/\?$/, "")} ${x.s}점`).join(", ")}`, comment ? `고객 의견: ${comment}` : ""].filter(Boolean).join("\n");
+  const texts = (await loadQualityBasis(db)).survey;
+  const content = [`만족도 설문 낮은 점수: ${low.map((x) => `${texts[x.i].replace(/\?$/, "")} ${x.s}점`).join(", ")}`, comment ? `고객 의견: ${comment}` : ""].filter(Boolean).join("\n");
   const cp = await receiveComplaint(db, null, { channel: "survey", category: SURVEY_QUESTIONS[worst.i].category, repairOrderId: s.repairOrderId, content }, now);
   await db.update(survey).set({ complaintId: cp.id }).where(eq(survey.id, s.id));
   return { complaint: cp };
@@ -435,7 +435,8 @@ export async function csMonthly(db: Db, ym: string) {
   const warrantyRepairs = cps.filter((c) => c.resolution === "warranty_repair").length;
   const byCategory = Object.fromEntries(Object.keys(CATEGORIES).map((k) => [k, cps.filter((c) => c.category === k).length])) as Record<Category, number>;
   const byChannel = Object.fromEntries(Object.keys(CHANNELS).map((k) => [k, cps.filter((c) => c.channel === k).length])) as Record<Channel, number>;
-  // 분기 반복: 이 달이 든 분기의 유형별 건수
+  // 분기 반복: 이 달이 든 분기의 유형별 건수(기준 건수는 정책값)
+  const repeatMin = (await loadPolicy(db))["survey.repeat_per_quarter"];
   const q = quarterOf(`${ym}-01`);
   const qStartMonth = (+q.slice(-1) - 1) * 3 + 1;
   const qs = monthRange(`${ym.slice(0, 4)}-${String(qStartMonth).padStart(2, "0")}`).start;
@@ -443,9 +444,11 @@ export async function csMonthly(db: Db, ym: string) {
   const qCps = (await db.select({ category: complaint.category, receivedAt: complaint.receivedAt }).from(complaint).where(and(gte(complaint.receivedAt, qs), lte(complaint.receivedAt, qe)))).filter((c) => c.receivedAt.getTime() < qe.getTime());
   const repeats = Object.keys(CATEGORIES)
     .map((k) => ({ category: k as Category, n: qCps.filter((c) => c.category === k).length }))
-    .filter((x) => x.n >= REPEAT_PER_QUARTER);
+    .filter((x) => x.n >= repeatMin);
   return {
     ym,
+    repeatMin,
+    questions: (await loadQualityBasis(db)).survey,
     quarter: q,
     sent: svs.length,
     answered: answered.length,

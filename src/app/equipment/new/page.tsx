@@ -4,7 +4,9 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser, equipment } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
-import { EQ_KINDS, GRADES, isEqKind, itemsText, ZONES } from "@/modules/equipment/rules";
+import { EQ_KINDS, GRADES, isEqKind, itemsText } from "@/modules/equipment/rules";
+import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
+import { zoneLabel } from "@/modules/quality/quality-basis";
 import { equipmentDefaults } from "@/modules/equipment/service";
 import { PROCESSES } from "@/modules/repair/work-rules";
 import { AssistForm } from "../../_assist";
@@ -21,6 +23,7 @@ export default async function NewEquipmentPage({ searchParams }: { searchParams:
   const { kind: kindQ, edit, error, exp } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
+  const qb = await loadQualityBasis(db);
   if (!can(user, "equip.manage")) {
     return (
       <>
@@ -130,7 +133,7 @@ export default async function NewEquipmentPage({ searchParams }: { searchParams:
               <TextField help="eq.rating" name="rating" defaultValue={c?.rating ?? ""} />
               <DateField help="eq.boughtOn" name="boughtOn" defaultValue={c?.boughtOn ?? pre?.on ?? ""} from={pre ? `결의 ${pre.docNo}` : undefined} quick={["today"]} />
               <NumberField help="eq.price" name="price" unit="원" min={0} defaultValue={c?.price ?? pre?.supplyWon ?? null} from={pre ? `결의 ${pre.docNo}` : undefined} />
-              <SelectField help="eq.zone" name="zone" defaultValue={c?.zone ?? ""} placeholder="고르세요" options={Object.entries(ZONES).map(([value, label]) => ({ value, label }))} />
+              <SelectField help="eq.zone" name="zone" defaultValue={c?.zone ?? ""} placeholder="고르세요" options={Object.keys(qb.zones).map((value) => ({ value, label: zoneLabel(qb, value) }))} />
               <DateField help="eq.trialOn" name="trialOn" defaultValue={c?.trialOn ?? ""} quick={["today"]} />
               <TextField help="eq.manualRef" name="manualRef" defaultValue={c?.manualRef ?? ""} />
             </div>
