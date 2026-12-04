@@ -363,8 +363,15 @@ export async function estimateAction(form: FormData) {
       msg = `항목의 번호를 옮겼습니다(금액·승인은 그대로).${gone} 작업자용 견적표를 다시 뽑아 붙이세요`;
     } else if (intent === "lineOrder") {
       const dir = s("dir") === "up" ? "up" : s("dir") === "down" ? "down" : "sort";
-      await moveLineOrder(db, user, id, s("lineId"), dir);
-      msg = dir === "sort" ? "번호순으로 정렬했습니다(같은 번호 안은 탈부착 → 판금 → 도장 → 부품). 견적서·작업자용 견적표가 이 순서로 나옵니다" : "순서를 바꿨습니다";
+      const r = await moveLineOrder(db, user, id, s("lineId"), dir);
+      msg =
+        dir !== "sort"
+          ? "순서를 바꿨습니다"
+          : r.renumbered
+            ? `설정 › 견적 기준의 부위 차례로 번호를 다시 매기고(${r.renumbered}곳) 줄을 정렬했습니다. 차 그림 번호도 바뀌었으니 작업자용 견적표를 뽑았다면 다시 뽑으세요`
+            : r.locked
+              ? "번호순으로 정렬했습니다. 고객에게 보낸 견적이 있어 번호는 그대로 두고 줄만 정렬했습니다(같은 번호 안은 설정 › 견적 기준 차례)"
+              : "번호순으로 정렬했습니다(번호·같은 번호 안 차례는 설정 › 견적 기준). 견적서·작업자용 견적표가 이 순서로 나옵니다";
     } else if (intent === "newPart") {
       const r = await addNewPartLine(db, user, id, { name: s("newName"), part: s("part"), view: s("view"), cells: parseCells(s("cells")), force: form.getAll("force").includes("1") }, { payer: s("payer"), category: s("category"), name: s("name"), partCode: s("partCode"), partNo: s("partNo"), qty: n("qty") ?? 1, unitWon: n("unitWon") ?? 0, laborMinutes: n("laborMinutes"), laborWon: n("laborWon"), note: s("lineNote"), laborCode: s("laborCode"), unitVat: s("unitVat") });
       msg = `${r.seq}번 ${r.label}을(를) 임시 부위로 더하고 견적 줄을 넣었습니다.${r.first ? " 처음 쓰는 이름이라 대표·공장장에게 알렸습니다(설정 › 차 부위에서 정리)" : ""}`;

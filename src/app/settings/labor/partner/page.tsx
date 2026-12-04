@@ -17,6 +17,7 @@ import { SubmitButton } from "../../../_submit";
 import { requireUser } from "../../../_lib/session";
 import { Badge, buttonClass, Card, Empty, ErrorBox, fmtTime, Notice, PageTitle } from "../../../_ui";
 import { addPartnerItemAction, createPartnerTableAction, importPartnerSheetAction, setPartnerRateAction, setSpotPctAction } from "./actions";
+import { BasisTabs } from "../../_basis-tabs";
 
 const w = (n: number | null | undefined) => (n == null ? "—" : `${n.toLocaleString("ko-KR")}원`);
 
@@ -56,6 +57,7 @@ export default async function PartnerRatePage({ searchParams }: { searchParams: 
       <PageTitle help="settings.partnerRate" std="F-03-01 · STD-03 3.1·7절" sub="업체와 맺은 단가로 견적을 계산합니다. 고정 금액(시간 계산 없음)·부가세 별도입니다.">
         업체 단가표
       </PageTitle>
+      <BasisTabs on="partner" />
       <ErrorBox message={q.error} />
       {q.notice && <Notice>{q.notice}</Notice>}
       <div className="my-3 flex flex-wrap items-center gap-2 text-sm">

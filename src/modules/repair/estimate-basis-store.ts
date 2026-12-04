@@ -1,0 +1,179 @@
+// 견적 기준 저장·불러오기(app_config 'estimate.basis'). 바꿀 때마다 이력을 남기고 되돌릴 수 있다.
+// 진단 번호 다시 매기기(부위 차례)도 여기서 한다: 진단을 처음 채울 때, 그리고 견적 '번호순으로 정렬'을 누를 때(고객에게 보내기 전만).
+import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { appConfig, appUser, auditLog, estimate, roDamage, workOrder } from "@/db/schema";
+import { can } from "@/modules/auth/permissions";
+import type { Role } from "@/modules/auth/roles";
+import { writeAudit } from "@/modules/platform/audit";
+import { UserError } from "@/modules/platform/errors";
+import { notifyRole } from "@/modules/platform/notify";
+import { partLabel } from "./body-map";
+import { CAT_STEPS, type CatStep, damagesInPartOrder, DEFAULT_BASIS, type EstimateBasis, normBasis } from "./estimate-basis";
+
+const KEY = "estimate.basis";
+const HISTORY_MAX = 50;
+type Actor = { id: string; roles: readonly Role[] };
+export type BasisHistory = {
+  at: string;
+  by: string;
+  what: string;
+  before: EstimateBasis;
+};
+type Stored = EstimateBasis & { history: BasisHistory[] };
+
+async function loadStored(db: Db): Promise<Stored> {
+  const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
+  const d = (c?.data ?? {}) as Record<string, unknown>;
+  const history = (Array.isArray(d.history) ? d.history : []).filter((h): h is BasisHistory => !!h && typeof h === "object" && typeof (h as BasisHistory).at === "string");
+  return { ...normBasis(d), history };
+}
+
+/** 지금 견적 기준(저장한 것이 없으면 처음 값) */
+export async function loadBasis(db: Db): Promise<EstimateBasis> {
+  const { partOrder, catOrder } = await loadStored(db);
+  return { partOrder, catOrder };
+}
+
+export async function basisHistory(db: Db) {
+  return (await loadStored(db)).history.slice().reverse();
+}
+
+/** 처음 값과 다른지(화면 '처음 값으로' 단추·규칙 한눈에) */
+export const isDefaultBasis = (b: EstimateBasis) => JSON.stringify(b.partOrder) === JSON.stringify(DEFAULT_BASIS.partOrder) && JSON.stringify(b.catOrder) === JSON.stringify(DEFAULT_BASIS.catOrder);
+
+async function put(db: Db, actor: Actor, next: EstimateBasis, what: string, now: Date) {
+  if (!can(actor, "settings.edit")) throw new UserError("견적 기준은 대표가 바꿉니다(권한표 '설정 바꾸기')");
+  const d = await loadStored(db);
+  const before = { partOrder: d.partOrder, catOrder: d.catOrder };
+  const clean = normBasis(next);
+  if (JSON.stringify(clean) === JSON.stringify(before)) throw new UserError("바뀐 것이 없습니다");
+  // 이력 시각은 되돌리기 열쇠라 겹치지 않게
+  const last = d.history.at(-1)?.at;
+  const at = last && Date.parse(last) >= now.getTime() ? new Date(Date.parse(last) + 1).toISOString() : now.toISOString();
+  const data: Stored = {
+    ...clean,
+    history: [...d.history, { at, by: actor.id, what, before }].slice(-HISTORY_MAX),
+  };
+  await db
+    .insert(appConfig)
+    .values({ key: KEY, data, updatedBy: actor.id, updatedAt: now })
+    .onConflictDoUpdate({
+      target: appConfig.key,
+      set: { data, updatedBy: actor.id, updatedAt: now },
+    });
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "estimate.basis",
+    entityType: "app_config",
+    entityId: KEY,
+    before,
+    after: { what, ...clean },
+  });
+  if (!actor.roles.includes("owner")) await notifyRole(db, "owner", `견적 기준을 바꿨습니다: ${what}`, `est-basis:${at}`, "/settings/estimate-basis");
+  return clean;
+}
+
+/** 부위 차례 저장(화면에서 ▲▼·자리 옮기기로 만든 전체 목록) */
+export async function savePartOrder(db: Db, actor: Actor, order: string[], what = "부위 차례를 바꿈", now = new Date()) {
+  const cur = await loadBasis(db);
+  return put(db, actor, { ...cur, partOrder: order }, what, now);
+}
+
+export async function saveCatOrder(db: Db, actor: Actor, order: CatStep[], now = new Date()) {
+  const cur = await loadBasis(db);
+  return put(db, actor, { ...cur, catOrder: order }, `같은 번호 안 차례: ${order.map((s) => CAT_STEPS[s].label).join(" → ")}`, now);
+}
+
+/** 처음 값으로(부위 차례·같은 번호 안 차례 중 하나 또는 둘 다) */
+export async function resetBasis(db: Db, actor: Actor, which: "part" | "cat" | "all", now = new Date()) {
+  const cur = await loadBasis(db);
+  const next = {
+    partOrder: which === "cat" ? cur.partOrder : DEFAULT_BASIS.partOrder,
+    catOrder: which === "part" ? cur.catOrder : DEFAULT_BASIS.catOrder,
+  };
+  return put(db, actor, next, which === "part" ? "부위 차례를 처음 값으로" : which === "cat" ? "같은 번호 안 차례를 처음 값으로" : "견적 기준을 모두 처음 값으로", now);
+}
+
+/** 이력 한 줄 되돌리기: 그 바꿈 바로 전 모습으로 */
+export async function revertBasis(db: Db, actor: Actor, at: string, now = new Date()) {
+  const h = (await loadStored(db)).history.find((x) => x.at === at);
+  if (!h) throw new UserError("되돌릴 이력을 찾지 못했습니다. 화면을 새로 고쳐 주세요");
+  return put(db, actor, h.before, `되돌림: ${h.what}`, now);
+}
+
+/** 한 자리 옮기기 설명(이력 글) */
+export const movedWhat = (part: string, pos: number) => `${partLabel(part)}을(를) ${pos}번째로`;
+
+// ── 진단 번호 다시 매기기 ───────────────────────────────────────────
+
+/** 번호를 다시 매겨도 되는지: 견적을 고객에게 보내기 전(모든 견적이 작성 중·검토 요청)이고 작업 지시서가 없을 때 */
+export async function canRenumber(db: Db, roId: string) {
+  const [sent] = await db
+    .select({ id: estimate.id })
+    .from(estimate)
+    .where(and(eq(estimate.repairOrderId, roId), notInArray(estimate.status, ["draft", "review"])))
+    .limit(1);
+  if (sent) return false;
+  const [wo] = await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.repairOrderId, roId)).limit(1);
+  return !wo;
+}
+
+/** 진단 번호를 부위 차례로 1번부터 다시 매긴다. 바뀐 번호 수를 돌려준다 */
+export async function renumberDamages(db: Db, roId: string, partOrder?: readonly string[]) {
+  const order = partOrder ?? (await loadBasis(db)).partOrder;
+  const ds = await db.select({ id: roDamage.id, part: roDamage.part, seq: roDamage.seq }).from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+  const next = damagesInPartOrder(ds, order);
+  let moved = 0;
+  for (const [i, d] of next.entries())
+    if (d.seq !== i + 1) {
+      await db
+        .update(roDamage)
+        .set({ seq: i + 1 })
+        .where(eq(roDamage.id, d.id));
+      moved++;
+    }
+  return moved;
+}
+
+// ── 견적 기준 바꾼 이력(여러 화면을 한곳에서) ─────────────────────────
+export const BASIS_AUDIT: Record<string, string> = {
+  "estimate.basis": "부위·같은 번호 안 차례",
+  "estimate.detach_rules": "같이 넣는 작업",
+  "labor.change": "공임 기준표",
+  "labor.add": "공임 기준표 항목 더함",
+  "partner_rate.create": "업체 단가표 만듦",
+  "partner_rate.change": "업체 단가표",
+  "partner_rate.add": "업체 단가표 항목 더함",
+  "partner_rate.import": "업체 단가표 엑셀",
+  "partner_rate.spot": "업체 부분도색 비율",
+  "repair.sub_parts": "세부 부위",
+  "repair.new_part_merge": "새로 적은 부위 합침",
+  "repair.new_part_keep": "새로 적은 부위 그대로 둠",
+  "repair.new_part_request": "정식 부위 요청",
+  "techbay.rules": "테크베이 기본 규칙",
+  "techbay.word_remove": "테크베이 기억한 말 지움",
+};
+
+/** 견적 기준과 관련된 바꿈을 최근 것부터(감사 로그) */
+export async function basisAudit(db: Db, limit = 80) {
+  return db
+    .select({
+      at: auditLog.at,
+      action: auditLog.action,
+      after: auditLog.after,
+      by: appUser.name,
+    })
+    .from(auditLog)
+    .leftJoin(appUser, eq(appUser.id, auditLog.actorId))
+    .where(inArray(auditLog.action, Object.keys(BASIS_AUDIT)))
+    .orderBy(desc(auditLog.at))
+    .limit(limit);
+}
+
+/** 감사 기록 한 줄 → 짧은 설명 */
+export function auditWhat(after: unknown): string {
+  const a = (after && typeof after === "object" ? after : {}) as Record<string, unknown>;
+  for (const k of ["what", "label", "name", "part", "code", "word"]) if (typeof a[k] === "string" && a[k]) return a[k] as string;
+  return "";
+}

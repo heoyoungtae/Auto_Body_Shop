@@ -393,6 +393,22 @@ export const PAGE_HELP = {
     ],
     refs: ["STD-08 설비·현장 관리", "본점·지점 구분 방식 제안(2026-11-19)"],
   },
+  "settings.estimateBasis": {
+    title: "견적 기준",
+    purpose: "견적에 쓰는 기준을 한곳에서 보고 고칩니다(대표 원칙: 앱 안에 박힌 기준 없이 모든 규칙은 설정에서). 이 화면에서는 차 부위 목록과 부위 차례(진단 번호·견적 줄 차례), 같은 번호 안 차례를 정하고, 위 탭으로 같이 넣는 작업·공임 기준표·업체 단가표·세부 부위·테크베이 글 읽기·견적 숫자로 갑니다.",
+    who: "모든 직원이 보고, 대표가 바꿉니다(권한표 '설정 바꾸기').",
+    steps: [
+      "차 부위 표에서 부위가 놓인 차례를 봅니다. 처음 값은 차를 한 바퀴 도는 차례(앞 → 운전석 옆 → 뒤 → 조수석 옆 → 위·적재함)입니다.",
+      "바꿀 부위 줄의 ▲▼를 누르거나 줄을 끌어 원하는 자리에 놓습니다.",
+      "'부위 차례 저장'을 누릅니다. 같은 번호 안 차례도 같은 방법으로 바꿉니다.",
+      "견적 화면에서 '번호순으로 정렬'을 누르면 고객에게 보내기 전 견적은 번호도 이 차례로 다시 매겨집니다.",
+      "잘못 바꿨으면 '바꾼 이력' 탭에서 '이 바꿈 되돌리기'를 누릅니다.",
+    ],
+    tips: [
+      "부위 코드·그림 면·차형은 차 그림과 그동안의 기록에 묶여 있어 보기만 합니다. 새 부위가 필요하면 견적의 '목록에 없는 부위 넣기'를 씁니다.",
+      "고객에게 보낸 견적의 번호는 바뀌지 않습니다. 차례를 바꾼 뒤에도 그 견적은 줄만 정렬됩니다.",
+    ],
+  },
   "settings.bodyParts": {
     title: "차 부위·세부 부위",
     purpose: "차 그림의 큰 부위 안에서 진단·견적에 쓰는 세부 부품 이름을 공업사에 맞게 더합니다(STD-02 5절 손상 진단). 차종마다 부품이 더 잘게 나뉜 경우를 받기 위한 곳입니다.",
@@ -3707,6 +3723,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/tv": "tv",
   "/tv/techbay": "tvTechbay",
   "/settings/body-parts": "settings.bodyParts",
+  "/settings/estimate-basis": "settings.estimateBasis",
   "/settings/branches": "settings.branches",
   "/settings/workplaces": "settings.workplaces",
   "/settings/calendar": "settings.calendar",

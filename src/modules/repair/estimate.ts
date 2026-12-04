@@ -27,6 +27,8 @@ import { rateContext, ratesForEstimate } from "./partner-rate";
 import { damageForName, lineDamageIssues, methodForLine, needsDamage, neighborInGroup, orderedLines } from "./line-damage";
 import { BODY_PARTS, cleanCells, isView, partName, viewsOf } from "./body-map";
 import { cleanNewName, isFirstUse, newPartProblem } from "./new-parts";
+import { catRankOf } from "./estimate-basis";
+import { canRenumber, loadBasis, renumberDamages } from "./estimate-basis-store";
 
 export class EstimateError extends UserError {}
 
@@ -42,7 +44,7 @@ async function estRow(db: Db, id: string) {
 
 /**
  * 줄 순서를 진단 번호순으로 맞춘다(대표 2026-12-03). 견적서·작업자용 견적표·정비명세서가 이 순서(seq)로 나온다.
- * 같은 번호 안은 지금 순서를 지키고, byCategory면 처음 차례(탈부착 → 판금 → 도장 → 부품)로 놓는다
+ * 같은 번호 안은 지금 순서를 지키고, byCategory면 설정 › 견적 기준의 같은 번호 안 차례로 놓는다
  */
 export async function resequence(db: Db, id: string, byCategory = false) {
   const [e] = await db.select({ roId: estimate.repairOrderId }).from(estimate).where(eq(estimate.id, id));
@@ -51,29 +53,37 @@ export async function resequence(db: Db, id: string, byCategory = false) {
     db.select({ id: estimateLine.id, seq: estimateLine.seq, damageId: estimateLine.damageId, category: estimateLine.category }).from(estimateLine).where(eq(estimateLine.estimateId, id)),
     db.select({ id: roDamage.id, seq: roDamage.seq }).from(roDamage).where(eq(roDamage.repairOrderId, e.roId)),
   ]);
-  const ordered = orderedLines(lines, ds, byCategory);
+  const ordered = orderedLines(lines, ds, byCategory, byCategory ? catRankOf((await loadBasis(db)).catOrder) : undefined);
   for (const [i, l] of ordered.entries()) if (l.seq !== i + 1) await db.update(estimateLine).set({ seq: i + 1 }).where(eq(estimateLine.id, l.id));
 }
 
-/** ▲▼ 같은 번호 안에서 한 칸 옮기기, 또는 '번호순으로 정렬'(sort). 금액·승인과 상관없어 승인·발급한 견적도 된다(보관 견적 빼고) */
-export async function moveLineOrder(db: Db, actor: Actor, estimateId: string, lineId: string, dir: "up" | "down" | "sort") {
+/**
+ * ▲▼ 같은 번호 안에서 한 칸 옮기기, 또는 '번호순으로 정렬'(sort). 금액·승인과 상관없어 승인·발급한 견적도 된다(보관 견적 빼고).
+ * 정렬은 고객에게 보내기 전(이 수리 건의 견적이 모두 작성 중·검토 요청이고 작업 지시서가 없을 때)이면 진단 번호도
+ * 설정 › 견적 기준의 부위 차례로 다시 매긴다(대표 2026-12-04). 보낸 뒤에는 번호는 그대로 두고 줄만 정렬한다.
+ * 돌려주는 값: 다시 매긴 번호 수(정렬이 아니면 0)와 번호를 다시 매길 수 있었는지
+ */
+export async function moveLineOrder(db: Db, actor: Actor, estimateId: string, lineId: string, dir: "up" | "down" | "sort"): Promise<{ renumbered: number; locked: boolean }> {
   mustWrite(actor);
   const e = await estRow(db, estimateId);
   if (e.status === "void") throw new EstimateError("보관된 견적은 고칠 수 없습니다. 지금 차수에서 고치세요");
   if (dir === "sort") {
+    const open = await canRenumber(db, e.repairOrderId);
+    const renumbered = open ? await renumberDamages(db, e.repairOrderId) : 0;
     await resequence(db, estimateId, true);
-    await writeAudit(db, { actorId: actor.id, action: "estimate.line_order", entityType: "estimate", entityId: e.docNo, after: { sort: "번호순" } });
-    return;
+    await writeAudit(db, { actorId: actor.id, action: "estimate.line_order", entityType: "estimate", entityId: e.docNo, after: { sort: "번호순", renumbered } });
+    return { renumbered, locked: !open };
   }
   await resequence(db, estimateId);
   const lines = await db.select({ id: estimateLine.id, seq: estimateLine.seq, damageId: estimateLine.damageId, name: estimateLine.name }).from(estimateLine).where(eq(estimateLine.estimateId, estimateId)).orderBy(asc(estimateLine.seq));
   const me = lines.find((l) => l.id === lineId);
   if (!me) throw new EstimateError("없는 항목입니다");
   const n = neighborInGroup(lines, lineId, dir);
-  if (!n) return;
+  if (!n) return { renumbered: 0, locked: false };
   await db.update(estimateLine).set({ seq: n.seq }).where(eq(estimateLine.id, me.id));
   await db.update(estimateLine).set({ seq: me.seq }).where(eq(estimateLine.id, n.id));
   await writeAudit(db, { actorId: actor.id, action: "estimate.line_order", entityType: "estimate", entityId: e.docNo, after: { line: me.name, dir } });
+  return { renumbered: 0, locked: false };
 }
 
 async function recalc(db: Db, id: string) {

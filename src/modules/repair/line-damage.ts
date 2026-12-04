@@ -3,6 +3,7 @@
 // 이름에 적힌 부위와 묶인 번호의 부위가 다르면 알려 주고 맞는 번호를 권한다.
 import { partsIn } from "./damage-text";
 import { partName, type Issue } from "./rules";
+import { catRankOf } from "./estimate-basis";
 
 type D = { id: string; seq: number; part: string };
 type L = { id: string; damageId: string | null; name: string; category?: string };
@@ -112,18 +113,18 @@ export function lineDamageNotices(lines: L[], damages: (D & { subPart?: string |
 }
 
 // ── 줄 순서(대표 2026-12-03 "순서를 바꿀 수 있도록 하고 그 순서대로 견적서가 나오게")
-/** 같은 번호 안의 처음 차례: 탈부착 → 판금(복원·범퍼 오버홀) → 도장 → 부분도색 → 부품 → 기타 */
-const CAT_RANK: Record<string, number> = { detach: 0, sheet: 1, restore: 1, bumper: 1, paint: 2, spot: 3, part: 4, etc: 5 };
+/** 같은 번호 안의 처음 차례는 설정 › 견적 기준에서 정한다(처음 값: 탈부착 → 판금(복원·범퍼 오버홀) → 도장 → 부분도색 → 부품 → 기타) */
+const CAT_RANK = catRankOf();
 const LAST = 1e9;
 
 /**
  * 견적 줄 순서: 진단 번호순(1번 → 2번 → … → 그 밖의 작업)으로 묶는다.
- * 같은 번호 안은 지금 순서(▲▼로 바꾼 것)를 지키고, byCategory면 처음 차례(탈부착 → 판금 → 도장 → 부품)로 다시 놓는다.
+ * 같은 번호 안은 지금 순서(▲▼로 바꾼 것)를 지키고, byCategory면 같은 번호 안 차례(catRank, 설정 › 견적 기준)로 다시 놓는다.
  */
-export function orderedLines<T extends { id: string; seq: number; damageId: string | null; category: string }>(lines: T[], damages: { id: string; seq: number }[], byCategory = false): T[] {
+export function orderedLines<T extends { id: string; seq: number; damageId: string | null; category: string }>(lines: T[], damages: { id: string; seq: number }[], byCategory = false, catRank: Record<string, number> = CAT_RANK): T[] {
   const ds = new Map(damages.map((d) => [d.id, d.seq]));
   const g = (l: T) => (l.damageId && ds.has(l.damageId) ? ds.get(l.damageId)! : LAST);
-  const r = (l: T) => (byCategory ? (CAT_RANK[l.category] ?? 9) : 0);
+  const r = (l: T) => (byCategory ? (catRank[l.category] ?? 9) : 0);
   return [...lines].sort((a, b) => g(a) - g(b) || r(a) - r(b) || a.seq - b.seq);
 }
 
