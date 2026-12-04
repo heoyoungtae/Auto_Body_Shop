@@ -4,10 +4,12 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { setSharedDeviceAction } from "../../lock/actions";
+import { AWAKE_EVENT, AWAKE_KEY, awakeOn } from "../../_keep-awake";
+import { setStartPageAction } from "./actions";
 import { isStandalone } from "../../_app-alerts";
 import { InstallHint } from "../../_install-hint";
 
-export function InstallCard({ appName }: { appName: string }) {
+export function InstallCard({ appName, children }: { appName: string; children?: React.ReactNode }) {
   const [standalone, setStandalone] = useState<boolean | null>(null);
   useEffect(() => setStandalone(isStandalone()), []);
   if (standalone === null) return null;
@@ -21,6 +23,7 @@ export function InstallCard({ appName }: { appName: string }) {
           <InstallHint appName={appName} what="결재·업무지시·작업 배정" always />
         </>
       )}
+      {children}
       <p className="mt-2 border-t border-[var(--line)] pt-2 text-xs text-[var(--muted)]">새 버전이 올라가면 앱이 스스로 새로 고칩니다. 쓰던 입력은 지켜 둡니다.</p>
     </div>
   );
@@ -55,6 +58,12 @@ const MEMS: Mem[] = [
   },
   { keys: (k) => k === "menu:future", label: "개발 예정 메뉴도 보기", value: (g) => (g("menu:future") === "false" ? "숨김" : "보기") },
   { keys: (k) => k.startsWith("assist:draft:"), label: "쓰다 만 입력", value: (_g, ks) => `${ks.length}건` },
+  {
+    keys: (k) => k === "alert:horn" || k === "alert:horn-kind" || k === "alert:horn-vol" || k === "alert:quiet",
+    label: "새 알림 소리",
+    value: (g) => `${g("alert:horn") === "off" ? "끔" : "켬"}${g("alert:quiet") ? ` · 조용한 시간 ${g("alert:quiet")}` : ""}`,
+  },
+  { keys: (k) => k === "screen:awake", label: "화면 안 꺼짐", value: (g) => (g("screen:awake") === "1" ? "켬" : "끔") },
   {
     keys: (k) => k === "install-hint:closed" || k === "alert:asked" || k === "my:push-asked",
     label: "설치·알림 안내 '나중에'",
@@ -139,5 +148,60 @@ export function SharedToggle({ on: initial }: { on: boolean }) {
       <span>이 기기는 공용 기기</span>
       <span className="text-xs text-[var(--muted)]">여러 직원이 같이 쓰는 PC면 켭니다. 손을 안 대면 잠금 대신 로그아웃합니다.</span>
     </label>
+  );
+}
+
+/** 첫 화면·화면 안 꺼짐(이 기기) */
+export function StartAndAwake({ start, companyStart, pages }: { start: string; companyStart: string; pages: [string, string][] }) {
+  const [page, setPage] = useState(start);
+  const [awake, setAwake] = useState(false);
+  const [supported, setSupported] = useState(true);
+  useEffect(() => {
+    setAwake(awakeOn());
+    setSupported("wakeLock" in navigator);
+  }, []);
+  const sel = "h-9 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm";
+  const company = pages.find(([k]) => k === companyStart)?.[1] ?? "홈";
+  return (
+    <div className="space-y-2 border-t border-[var(--line)] pt-2 text-sm">
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="w-24 shrink-0 text-[var(--muted)]">첫 화면</span>
+        <select
+          data-assist="preview"
+          className={sel}
+          value={page}
+          onChange={(e) => {
+            setPage(e.target.value);
+            void setStartPageAction(e.target.value);
+          }}
+        >
+          <option value="">회사 시작 화면({company})</option>
+          {pages.map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+        <span className="text-xs text-[var(--muted)]">앱을 켜거나 로그인하면 여기로</span>
+      </label>
+      <label className="flex min-h-10 cursor-pointer flex-wrap items-center gap-2">
+        <input
+          type="checkbox"
+          data-assist="preview"
+          className="size-4"
+          checked={awake}
+          disabled={!supported}
+          onChange={(e) => {
+            setAwake(e.target.checked);
+            try {
+              localStorage.setItem(AWAKE_KEY, e.target.checked ? "1" : "0");
+            } catch {}
+            window.dispatchEvent(new Event(AWAKE_EVENT));
+          }}
+        />
+        <span>화면 안 꺼짐</span>
+        <span className="text-xs text-[var(--muted)]">{supported ? "작업장 태블릿·TV 용. 앱이 열려 있는 동안 화면이 꺼지지 않습니다" : "이 브라우저는 지원하지 않습니다"}</span>
+      </label>
+    </div>
   );
 }

@@ -4,7 +4,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/runtime";
-import { clearUserUi, deviceUiCookie, effectiveUi, loadAppLook, loadUserUi, normUi, parseDeviceUi, saveUserUi, UI_DEVICE_COOKIE, type UiPrefs } from "@/modules/platform/app-look";
+import { clearUserUi, deviceUiCookie, isStartPage, START_COOKIE, effectiveUi, loadAppLook, loadUserUi, normUi, parseDeviceUi, saveUserUi, UI_DEVICE_COOKIE, type UiPrefs } from "@/modules/platform/app-look";
 import { requireUser } from "../../_lib/session";
 
 const YEAR = 365 * 24 * 3600;
@@ -46,4 +46,12 @@ export async function resetMyUi() {
   await clearUserUi(db, user.id);
   jar.delete(UI_DEVICE_COOKIE);
   revalidatePath("/", "layout");
+}
+
+/** 이 기기 첫 화면(앱을 켜거나 로그인하면 여기로). 비우면 회사 시작 화면 */
+export async function setStartPageAction(page: string) {
+  await requireUser();
+  const jar = await cookies();
+  if (isStartPage(page)) jar.set(START_COOKIE, page, { path: "/", maxAge: 5 * YEAR, sameSite: "lax" });
+  else jar.delete(START_COOKIE);
 }

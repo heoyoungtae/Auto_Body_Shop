@@ -36,7 +36,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         직원 로그인
       </PageTitle>
       {/* 홈 화면 앱으로 연 게 아니면 '홈 화면에 추가' 안내(대표 지시 2026-11-21) */}
-      <InstallHint appName={look.shortName} what="결재·업무지시·작업 배정" />
+      {look.install.hint && <InstallHint appName={look.shortName} what="결재·업무지시·작업 배정" days={look.install.hintDays} />}
       <AssistForm id="login" action={loginAction} guard={false} className="space-y-4">
         <ErrorBox message={error} />
         <TextField help="login.loginId" name="loginId" autoComplete="username" autoCapitalize="none" spellCheck={false} lower required />

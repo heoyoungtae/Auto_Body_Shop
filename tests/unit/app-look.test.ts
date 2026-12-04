@@ -54,3 +54,28 @@ describe("어느 모양을 쓰나", () => {
     expect(normUi({ theme: "x" })).toEqual(DEFAULT_UI);
   });
 });
+
+describe("홈 화면 앱·알림 처음 값(3묶음)", () => {
+  it("모르는 값은 처음 값으로, '0'·'1'은 끄고 켬", async () => {
+    const { normInstall, DEFAULT_INSTALL } = await import("@/modules/platform/app-look-rules");
+    expect(normInstall(undefined)).toEqual(DEFAULT_INSTALL);
+    expect(normInstall({ display: "evil", start: "/admin", hintDays: 99 })).toEqual(DEFAULT_INSTALL);
+    expect(normInstall({ display: "fullscreen", start: "/todo", hint: "0", hintDays: "14", askPush: false, horn: "1" })).toEqual({ display: "fullscreen", start: "/todo", hint: false, hintDays: 14, askPush: false, horn: true });
+  });
+  it("바뀐 것을 글로 남긴다", () => {
+    const next = normLook({ ...DEFAULT_LOOK, install: { ...DEFAULT_LOOK.install, display: "minimal-ui", start: "/tv" } });
+    const d = lookDiff(DEFAULT_LOOK, next) ?? "";
+    expect(d).toContain("브라우저처럼");
+    expect(d).toContain("TV 현황판");
+  });
+  it("조용한 시간: 밤을 넘어가도 맞게", async () => {
+    const { inQuiet } = await import("@/app/_horn");
+    const at = (h: number, m = 0) => new Date(2026, 11, 4, h, m);
+    expect(inQuiet(["22:00", "07:00"], at(23))).toBe(true);
+    expect(inQuiet(["22:00", "07:00"], at(6, 59))).toBe(true);
+    expect(inQuiet(["22:00", "07:00"], at(7))).toBe(false);
+    expect(inQuiet(["12:00", "13:00"], at(12, 30))).toBe(true);
+    expect(inQuiet(["12:00", "13:00"], at(13))).toBe(false);
+    expect(inQuiet(null, at(23))).toBe(false);
+  });
+});

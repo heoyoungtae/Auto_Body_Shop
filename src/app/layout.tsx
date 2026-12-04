@@ -23,6 +23,7 @@ import { LeaveGuard } from "./_leave-guard";
 import { effectiveUi, htmlAttrs, loadAppLook, loadUserUi, parseDeviceUi, SHARED_DEVICE_COOKIE, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
 import { QuickLook } from "./_look";
 import { IdleLock, LockButton } from "./_lock";
+import { KeepAwake } from "./_keep-awake";
 import { brandSize, brandUrl, loadBrand } from "@/modules/platform/brand-assets";
 import { hiddenHrefs } from "@/modules/platform/features";
 import { can } from "@/modules/auth/permissions";
@@ -185,8 +186,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <main className="min-w-0 flex-1 px-4 py-6 lg:px-6">{children}</main>
             </div>
             {/* 새 알림: 홈 화면 앱 첫 실행 때 알림 받기 묻기, 열려 있을 때 클랙슨 소리(대표 지시 2026-11-21) */}
-            {user && <AppAlerts unread={unread} />}
+            {user && <AppAlerts unread={unread} hornDefault={look.install.horn} askPush={look.install.askPush} />}
             {user && <Shortcuts />}
+            {user && <KeepAwake />}
             {user && (
               <IdleLock
                 minutes={{ pc: look.lock.pcMin, mobile: look.lock.mobileMin, shared: look.lock.sharedMin }}

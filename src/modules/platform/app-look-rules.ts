@@ -43,7 +43,48 @@ export type AppLook = {
   defaults: UiPrefs;
   /** 자리 비우기 잠금·로그인 유지(2묶음) */
   lock: LockRules;
+  /** 홈 화면 앱(설치)·알림 처음 값(3묶음) */
+  install: InstallRules;
 };
+
+/** 설치한 앱이 보이는 방식(manifest display) */
+export const DISPLAYS = { standalone: "앱 창(주소줄 없음)", fullscreen: "전체 화면(상태줄도 숨김)", "minimal-ui": "브라우저처럼(작은 주소줄)" } as const;
+export type Display = keyof typeof DISPLAYS;
+/** 첫 화면으로 고를 수 있는 곳 */
+export const START_PAGES = { "/home": "홈(대시보드)", "/todo": "내 할 일", "/repairs": "수리 건", "/tv": "TV 현황판" } as const;
+export type StartPage = keyof typeof START_PAGES;
+export const isStartPage = (v: unknown): v is StartPage => typeof v === "string" && v in START_PAGES;
+/** 이 기기 첫 화면(쿠키) */
+export const START_COOKIE = "start_page";
+export const HINT_DAYS = [1, 3, 7, 14, 30] as const;
+
+export type InstallRules = {
+  display: Display;
+  /** 회사 시작 화면(직원이 이 기기 '첫 화면'을 고르면 그쪽이 먼저) */
+  start: StartPage;
+  /** 로그인 화면 '홈 화면에 추가' 안내 */
+  hint: boolean;
+  /** 안내를 닫으면 며칠 뒤 다시 */
+  hintDays: number;
+  /** 홈 화면 앱 처음 켤 때 알림 허용 묻기 */
+  askPush: boolean;
+  /** 클랙슨 소리 처음 켬(직원이 고친 적 없을 때) */
+  horn: boolean;
+};
+export const DEFAULT_INSTALL: InstallRules = { display: "standalone", start: "/home", hint: true, hintDays: 7, askPush: true, horn: true };
+
+export function normInstall(v: unknown): InstallRules {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const bool = (x: unknown, d: boolean) => (x === undefined ? d : x === true || x === "1" || x === "on");
+  return {
+    display: typeof o.display === "string" && o.display in DISPLAYS ? (o.display as Display) : DEFAULT_INSTALL.display,
+    start: isStartPage(o.start) ? o.start : DEFAULT_INSTALL.start,
+    hint: bool(o.hint, DEFAULT_INSTALL.hint),
+    hintDays: HINT_DAYS.includes(Number(o.hintDays) as 7) ? Number(o.hintDays) : DEFAULT_INSTALL.hintDays,
+    askPush: bool(o.askPush, DEFAULT_INSTALL.askPush),
+    horn: bool(o.horn, DEFAULT_INSTALL.horn),
+  };
+}
 
 /** 손을 안 대면 잠기는 시간(분). 0 = 안 잠금 */
 export const LOCK_MINUTES = [0, 1, 3, 5, 10, 15, 20, 30, 60] as const;
@@ -100,6 +141,7 @@ export const DEFAULT_LOOK: AppLook = {
   accent: "blue",
   defaults: DEFAULT_UI,
   lock: DEFAULT_LOCK,
+  install: DEFAULT_INSTALL,
 };
 
 /** 짧은 이름이 이보다 길면 휴대폰 홈 화면에서 잘린다(막지는 않고 알려만 준다) */
@@ -128,6 +170,7 @@ export function normLook(v: unknown): AppLook {
     accent: pick(o.accent, ACCENTS, DEFAULT_LOOK.accent),
     defaults: normUi(o.defaults),
     lock: normLock(o.lock),
+    install: normInstall(o.install),
   };
 }
 
@@ -165,6 +208,13 @@ export function lookDiff(a: AppLook, b: AppLook): string {
   if (la.method !== lb.method) out.push(`푸는 방법 ${UNLOCK_METHODS[lb.method]}`);
   if (la.hide !== lb.hide) out.push(lb.hide ? "잠긴 동안 알림 내용 숨김" : "잠긴 동안 알림 내용 보임");
   if (la.sessionHours !== lb.sessionHours) out.push(`로그인 유지 ${lb.sessionHours}시간`);
+  const ia = a.install, ib = b.install;
+  if (ia.display !== ib.display) out.push(`설치한 앱 보이는 방식 ${DISPLAYS[ib.display]}`);
+  if (ia.start !== ib.start) out.push(`시작 화면 ${START_PAGES[ib.start]}`);
+  if (ia.hint !== ib.hint) out.push(ib.hint ? "설치 안내 보임" : "설치 안내 숨김");
+  if (ia.hintDays !== ib.hintDays) out.push(`설치 안내 닫으면 ${ib.hintDays}일 뒤 다시`);
+  if (ia.askPush !== ib.askPush) out.push(ib.askPush ? "알림 허용 묻기" : "알림 허용 안 묻기");
+  if (ia.horn !== ib.horn) out.push(ib.horn ? "클랙슨 처음 켬" : "클랙슨 처음 끔");
   return out.join(", ");
 }
 

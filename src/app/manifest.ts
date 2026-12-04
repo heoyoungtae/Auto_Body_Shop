@@ -26,7 +26,8 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     lang: "ko",
     start_url: "/",
     scope: "/",
-    display: "standalone",
+    // 보이는 방식은 설정 › 앱 설정(회사 전체) 3묶음. 시작은 / → 이 기기 첫 화면 또는 회사 시작 화면(app/page.tsx)
+    display: look.install.display,
     background_color: look.bgColor,
     theme_color: look.themeColor,
     icons,

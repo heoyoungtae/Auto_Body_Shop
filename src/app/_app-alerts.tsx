@@ -8,7 +8,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./_ui";
-import { hornOn, playHorn, setHornOn, unlockHorn } from "./_horn";
+import { HORN_KINDS, hornKind, hornOn, hornVolume, playHorn, quietHours, setHornDefault, setHornKind, setHornOn, setHornVolume, setQuietHours, unlockHorn, type HornKind } from "./_horn";
 import { staffPushOffAction, staffPushOnAction, staffVapidAction } from "./_push-actions";
 
 const fromB64u = (s: string) => {
@@ -48,7 +48,7 @@ async function subscribe(): Promise<{ ok: boolean; msg: string }> {
 const ASKED = "alert:asked";
 
 /** 레이아웃에 한 번 둔다(로그인한 직원만) */
-export function AppAlerts({ unread }: { unread: number }) {
+export function AppAlerts({ unread, hornDefault = true, askPush = true }: { unread: number; /** 클랙슨 처음 켬(회사 설정) */ hornDefault?: boolean; /** 홈 화면 앱 처음 켤 때 알림 허용 묻기(회사 설정) */ askPush?: boolean }) {
   const router = useRouter();
   const last = useRef(unread);
   const [ask, setAsk] = useState(false);
@@ -59,6 +59,7 @@ export function AppAlerts({ unread }: { unread: number }) {
     last.current = unread;
   }, [unread]);
 
+  setHornDefault(hornDefault);
   useEffect(() => {
     const unlock = () => unlockHorn();
     window.addEventListener("pointerdown", unlock, { once: true });
@@ -73,7 +74,7 @@ export function AppAlerts({ unread }: { unread: number }) {
       navigator.serviceWorker.addEventListener("message", onMsg);
       // 이미 허용한 기기는 조용히 등록해 둔다. 홈 화면 앱으로 처음 열었고 아직 묻지 않았으면 단추로 묻는다
       if (Notification.permission === "granted") void subscribe().catch(() => undefined);
-      else if (Notification.permission === "default" && isStandalone()) {
+      else if (askPush && Notification.permission === "default" && isStandalone()) {
         let asked = false;
         try {
           asked = !!localStorage.getItem(ASKED);
@@ -102,7 +103,7 @@ export function AppAlerts({ unread }: { unread: number }) {
       window.removeEventListener("pointerdown", unlock);
       if (pushable()) navigator.serviceWorker.removeEventListener("message", onMsg);
     };
-  }, [router]);
+  }, [router, askPush]);
 
   const later = () => {
     setAsk(false);
@@ -239,18 +240,98 @@ export function DeviceAlerts() {
           />
           <span>앱을 열어 둔 때 새 알림이 오면 클랙슨 소리 내기</span>
         </label>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => playHorn(true)}>
-            소리 들어보기
-          </Button>
-          <span className="text-xs text-[var(--muted)]">이 기기에만 적용됩니다. 앱이 닫혀 있을 때 오는 푸시는 휴대폰 기본 알림음이 납니다.</span>
-        </div>
+        <HornOptions />
+        <p className="mt-1 text-xs text-[var(--muted)]">이 기기에만 적용됩니다. 앱이 닫혀 있을 때 오는 푸시는 휴대폰 기본 알림음이 납니다.</p>
       </div>
       {msg && (
         <p role="status" className="text-[var(--accent)]">
           {msg}
         </p>
       )}
+    </div>
+  );
+}
+
+/** 소리 종류·크기·들어보기·조용한 시간(앱 설정 3묶음 2026-12-04, 이 기기에만) */
+function HornOptions() {
+  const [kind, setKind] = useState<HornKind>("horn");
+  const [vol, setVol] = useState(70);
+  const [quiet, setQuiet] = useState<[string, string] | null>(null);
+  useEffect(() => {
+    setKind(hornKind());
+    setVol(hornVolume());
+    setQuiet(quietHours());
+  }, []);
+  const sel = "h-9 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm";
+  const hours = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
+  const q = quiet ?? ["22:00", "07:00"];
+  const setQ = (v: [string, string] | null) => {
+    setQuiet(v);
+    setQuietHours(v);
+  };
+  return (
+    <div className="mt-1 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="w-16 shrink-0 text-[var(--muted)]">소리</span>
+        <select
+          data-assist="preview"
+          aria-label="소리 종류"
+          className={sel}
+          value={kind}
+          onChange={(e) => {
+            const k = e.target.value as HornKind;
+            setKind(k);
+            setHornKind(k);
+            playHorn(true, k, vol);
+          }}
+        >
+          {(Object.keys(HORN_KINDS) as HornKind[]).map((k) => (
+            <option key={k} value={k}>
+              {HORN_KINDS[k]}
+            </option>
+          ))}
+        </select>
+        <Button variant="secondary" onClick={() => playHorn(true, kind, vol)}>
+          ▶ 들어보기
+        </Button>
+      </div>
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="w-16 shrink-0 text-[var(--muted)]">크기</span>
+        <input
+          type="range"
+          data-assist="preview"
+          min={0}
+          max={100}
+          step={10}
+          value={vol}
+          className="min-w-32 flex-1 accent-[var(--accent)]"
+          onChange={(e) => setVol(Number(e.target.value))}
+          onPointerUp={() => {
+            setHornVolume(vol);
+            playHorn(true, kind, vol);
+          }}
+          onKeyUp={() => setHornVolume(vol)}
+        />
+        <span className="w-10 text-right tabular-nums">{vol}</span>
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex w-auto cursor-pointer items-center gap-2">
+          <input type="checkbox" data-assist="preview" checked={!!quiet} onChange={(e) => setQ(e.target.checked ? q : null)} />
+          <span>조용한 시간</span>
+        </label>
+        <select data-assist="preview" aria-label="조용한 시간 시작" className={sel} disabled={!quiet} value={q[0]} onChange={(e) => setQ([e.target.value, q[1]])}>
+          {hours.map((h) => (
+            <option key={h}>{h}</option>
+          ))}
+        </select>
+        ~
+        <select data-assist="preview" aria-label="조용한 시간 끝" className={sel} disabled={!quiet} value={q[1]} onChange={(e) => setQ([q[0], e.target.value])}>
+          {hours.map((h) => (
+            <option key={h}>{h}</option>
+          ))}
+        </select>
+        <span className="text-xs text-[var(--muted)]">이 시간엔 소리 없이 숫자만 바뀝니다</span>
+      </div>
     </div>
   );
 }

@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { getDb } from "@/db/runtime";
-import { effectiveUi, loadAppLook, loadUserUi, lockLabel, parseDeviceUi, SHARED_DEVICE_COOKIE, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
+import { effectiveUi, isStartPage, loadAppLook, loadUserUi, lockLabel, parseDeviceUi, SHARED_DEVICE_COOKIE, START_COOKIE, START_PAGES, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
 import { requireUser } from "../../_lib/session";
 import { DeviceAlerts } from "../../_app-alerts";
 import { LookPicker } from "../../_look";
 import { Badge, Card, PageTitle, Panels } from "../../_ui";
 import { AppTabs } from "./tabs";
-import { DeviceMemory, InstallCard, SharedToggle } from "./device";
+import { DeviceMemory, InstallCard, SharedToggle, StartAndAwake } from "./device";
 import { AssistForm } from "../../_assist";
 import { PasswordField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
@@ -74,7 +74,9 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
           </p>
         </Card>
         <Card title={t.install} help={{ kind: "panel", id: "app.install" }}>
-          <InstallCard appName={look.shortName} />
+          <InstallCard appName={look.shortName}>
+            <StartAndAwake start={isStartPage(jar.get(START_COOKIE)?.value) ? jar.get(START_COOKIE)!.value : ""} companyStart={look.install.start} pages={Object.entries(START_PAGES)} />
+          </InstallCard>
         </Card>
         <Card title={t.lock} help={{ kind: "panel", id: "app.lock" }}>
           <div className="space-y-2 text-sm">

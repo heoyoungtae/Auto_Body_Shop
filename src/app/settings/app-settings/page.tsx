@@ -4,7 +4,7 @@ import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
-import { ACCENTS, contrast, DARK_BG, DEFAULT_LOOK, DENSITIES, FONT_STEPS, FONTS, LIGHT_BG, loadAppLook, LOCK_MINUTES, lockLabel, SESSION_HOURS, UNLOCK_METHODS, type UnlockMethod, lookDiff, lookHistory, SHORT_NAME_FIT, THEMES, type Accent, type Density, type Theme } from "@/modules/platform/app-look";
+import { ACCENTS, contrast, DARK_BG, DEFAULT_LOOK, DENSITIES, FONT_STEPS, FONTS, LIGHT_BG, loadAppLook, LOCK_MINUTES, lockLabel, DISPLAYS, type Display, START_PAGES, type StartPage, HINT_DAYS, SESSION_HOURS, UNLOCK_METHODS, type UnlockMethod, lookDiff, lookHistory, SHORT_NAME_FIT, THEMES, type Accent, type Density, type Theme } from "@/modules/platform/app-look";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import { RadioRow, SelectField, TextField } from "../../_input";
@@ -78,6 +78,16 @@ export default async function CompanyAppSettingsPage({ searchParams }: { searchP
                 <RadioRow help="app.lockMethod" name="lockMethod" required defaultValue={look.lock.method} options={(Object.keys(UNLOCK_METHODS) as UnlockMethod[]).map((k) => ({ value: k, label: UNLOCK_METHODS[k] }))} />
                 <RadioRow help="app.lockHide" name="lockHide" required defaultValue={look.lock.hide ? "1" : "0"} options={[{ value: "1", label: "내용 숨김" }, { value: "0", label: "내용 보임" }]} />
                 <SelectField help="app.sessionHours" name="sessionHours" required defaultValue={String(look.lock.sessionHours)} options={SESSION_HOURS.map((h) => ({ value: String(h), label: `${h}시간` }))} />
+              </div>
+            </Card>
+            <Card title="📱 홈 화면 앱·알림 처음 값" help={{ kind: "panel", id: "app.company" }}>
+              <div className="space-y-3">
+                <RadioRow help="app.display" name="display" required defaultValue={look.install.display} options={(Object.keys(DISPLAYS) as Display[]).map((d) => ({ value: d, label: DISPLAYS[d] }))} />
+                <SelectField help="app.start" name="start" required defaultValue={look.install.start} options={(Object.keys(START_PAGES) as StartPage[]).map((p) => ({ value: p, label: START_PAGES[p] }))} />
+                <RadioRow help="app.installHint" name="hint" required defaultValue={look.install.hint ? "1" : "0"} options={[{ value: "1", label: "보여 줌" }, { value: "0", label: "안 보여 줌" }]} />
+                <SelectField help="app.hintDays" name="hintDays" required defaultValue={String(look.install.hintDays)} options={HINT_DAYS.map((d) => ({ value: String(d), label: `${d}일` }))} />
+                <RadioRow help="app.askPush" name="askPush" required defaultValue={look.install.askPush ? "1" : "0"} options={[{ value: "1", label: "물어봄" }, { value: "0", label: "안 물어봄" }]} />
+                <RadioRow help="app.hornDefault" name="horn" required defaultValue={look.install.horn ? "1" : "0"} options={[{ value: "1", label: "켬" }, { value: "0", label: "끔" }]} />
               </div>
             </Card>
           </Panels>
