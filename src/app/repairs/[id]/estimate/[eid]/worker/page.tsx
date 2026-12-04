@@ -11,6 +11,7 @@ import { requireUser } from "../../../../../_lib/session";
 import { PageTitle } from "../../../../../_ui";
 import { PrintButton } from "../print/print-button";
 import { WorkerSheet } from "../../../../worker-sheet";
+import { PreviewZoom } from "../../../../../_preview-zoom";
 
 export default async function WorkerPrint({ params }: { params: Promise<{ id: string; eid: string }> }) {
   const { id: roId, eid } = await params;
@@ -49,7 +50,9 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
           </p>
         )}
       </div>
-      <WorkerSheet e={e} damages={damages} car={carOf(e.vehicle)} dueDate={wo?.dueDate ?? e.dueDate} orderNote={wo?.note ?? null} printedAt={seoulDateTime(new Date())} />
+      <PreviewZoom>
+        <WorkerSheet e={e} damages={damages} car={carOf(e.vehicle)} dueDate={wo?.dueDate ?? e.dueDate} orderNote={wo?.note ?? null} printedAt={seoulDateTime(new Date())} />
+      </PreviewZoom>
     </div>
   );
 }

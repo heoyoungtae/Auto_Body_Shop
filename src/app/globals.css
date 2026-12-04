@@ -164,6 +164,13 @@
   }
 }
 
+/* 인쇄 화면 크게 보기(_preview-zoom.tsx): 화면에서만 키운다 */
+@media screen {
+  .preview-zoom {
+    zoom: var(--pv, 1);
+  }
+}
+
 /* 한 장 맞추기 잴 때(_fit-page.tsx) 인쇄 모양처럼: 서식 안쪽 여백·최대 폭을 없앤다 */
 .fit-measure > article {
   padding: 0 !important;

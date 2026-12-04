@@ -43,8 +43,14 @@ export function PrintLink({ href, children, variant, title }: { href: string; ch
     setTimeout(done, 15000);
   };
   return (
-    <a href={href} onClick={go} className={buttonClass(variant)} title={title} aria-busy={busy}>
-      {busy ? "인쇄 준비 중…" : children}
-    </a>
+    <>
+      <a href={href} onClick={go} className={buttonClass(variant)} title={title} aria-busy={busy}>
+        {busy ? "인쇄 준비 중…" : children}
+      </a>
+      {/* 크롬 인쇄 창은 크기를 못 바꾸므로, 인쇄 모양을 화면에 크게 띄워 보기·캡처(대표 2026-12-04) */}
+      <a href={href} className="self-center text-sm text-[var(--accent)] underline-offset-2 hover:underline" title="인쇄 모양을 화면에 크게 띄워 봅니다(캡처용)">
+        크게 보기
+      </a>
+    </>
   );
 }
