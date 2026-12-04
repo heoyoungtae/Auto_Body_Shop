@@ -1,6 +1,7 @@
 // 거래명세서 인쇄 본문(테크베이 새 양식 2026-12 '헤이딜러_거래명세서'와 같은 칸·순서). 견적서·정비명세서 인쇄와 같은 모양(검은 선·회색 머리 칸·11px).
 // 10대씩 한 장(A4 가로), 넘으면 다음 장(print-page)으로 잇는다.
 // 칸: 순번·출고일자·차종·차량번호·공급가액·세액·합계·정비 및 수리 작업내용 + 항목별 금액(도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품(또는 기타)·합계)
+import type { ReactNode } from "react";
 import { sumAmounts, TRADE_COLS, TRADE_ROWS, tradePages, type TradeAmounts, type TradeView } from "@/modules/money/trade-statement";
 import { FitPaper, FitPaperBar } from "../../_fit-paper";
 
@@ -78,13 +79,13 @@ function tradeItems(rows: TradeView["rows"], daySub: boolean): Item[] {
  * 총 청구금액은 모든 쪽에 같은 전체 금액, 합계 줄은 마지막 쪽에만. 쪽 아래 가운데 쪽 번호·오른쪽 전체 쪽 수.
  * 청구서는 설정에 따라 출고일별 소계 줄을 넣는다.
  */
-export function TradeSheet({ view, docNo, title = "거래명세서", period, daySub = false }: { view: TradeView; /** 번호(TS·BL). 오른쪽 위에 */ docNo?: string; title?: string; /** 청구 기간 글(청구서 제목 옆 괄호) */ period?: string; daySub?: boolean }) {
+export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", period, daySub = false }: { view: TradeView; /** 맞춤 아이콘 줄 왼쪽 글 */ barLeft?: ReactNode; /** 번호(TS·BL). 오른쪽 위에 */ docNo?: string; title?: string; /** 청구 기간 글(청구서 제목 옆 괄호) */ period?: string; daySub?: boolean }) {
   const pages = tradePages(tradeItems(view.rows, daySub));
   return (
     <>
       {/* 칸이 많아 A4 가로로 뽑는다 */}
       <style>{"@media print { @page { size: A4 landscape; margin: 10mm; } }"}</style>
-      <FitPaperBar />
+      <FitPaperBar left={barLeft} />
       {pages.map((items, p) => {
         const last = p === pages.length - 1;
         return (

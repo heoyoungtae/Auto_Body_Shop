@@ -1,6 +1,7 @@
 // 우리 앱 거래명세서 양식(대표 2026-12-04 "테크베이는 거래처 요구 양식, 나머지는 우리 앱 양식").
 // A4 세로, 견적서·정비명세서 인쇄와 같은 모양(검은 선·회색 머리 칸). 공급자·공급받는자, 차마다 한 줄(차량번호·차종·작업 내용·공급가액·세액·합계).
 // 15줄이 넘으면 다음 장으로 잇고 마지막 장에 전체 합계.
+import type { ReactNode } from "react";
 import { tradePages, type TradeView } from "@/modules/money/trade-statement";
 import { FitPaper, FitPaperBar } from "../../_fit-paper";
 import { formatBizNo, shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
@@ -39,12 +40,12 @@ export function wonWords(n: number): string {
   return out;
 }
 
-export function AppTradeSheet({ view, shop, buyer, docNo, date }: { view: TradeView; shop: ShopInfo; buyer: { name: string; bizNo: string | null; contactName: string | null }; docNo: string; date: string }) {
+export function AppTradeSheet({ view, barLeft, shop, buyer, docNo, date }: { view: TradeView; /** 맞춤 아이콘 줄 왼쪽 글 */ barLeft?: ReactNode; shop: ShopInfo; buyer: { name: string; bizNo: string | null; contactName: string | null }; docNo: string; date: string }) {
   const pages = tradePages(view.rows, APP_TRADE_ROWS);
   return (
     <>
       <style>{"@media print { @page { size: A4 portrait; margin: 12mm; } }"}</style>
-      <FitPaperBar />
+      <FitPaperBar left={barLeft} />
       {pages.map((rows, p) => {
         const start = p * APP_TRADE_ROWS;
         const last = p === pages.length - 1;

@@ -31,6 +31,19 @@ export default async function TradeDocPage({ params, searchParams }: { params: P
   const billNo = view.rows.find((r) => r.billNo)?.billNo;
   const meta = docMeta(head.doc, locked, seoulDate());
   const no = meta.noText;
+  // 고침본·준 날 글은 맞춤 아이콘과 같은 줄 왼쪽에(대표 2026-12-05 "아이콘 한 줄 더 위로")
+  const barLeft =
+    meta.rev > 0 || meta.sentOn ? (
+      <>
+        {meta.rev > 0 && (
+          <span className="mr-3">
+            고침본 {meta.rev}번째 · 까닭: {meta.revNote}
+          </span>
+        )}
+        {meta.sentOn && <span className="mr-3 text-[var(--muted)]">업체에 준 날 {meta.sentOn}</span>}
+        {meta.resend && <Badge tone="warn">업체에 준 것은 고치기 전 판입니다. 이 고침본을 다시 주세요</Badge>}
+      </>
+    ) : undefined;
   return (
     <div>
       <div className="no-print mb-4 print:hidden">
@@ -60,24 +73,13 @@ export default async function TradeDocPage({ params, searchParams }: { params: P
         </PageTitle>
         <ErrorBox message={q.error} />
         {q.notice && <Notice>{q.notice}</Notice>}
-        {(meta.rev > 0 || meta.sentOn) && (
-          <p className="mb-2 text-sm">
-            {meta.rev > 0 && (
-              <span className="mr-3">
-                고침본 {meta.rev}번째 · 까닭: {meta.revNote}
-              </span>
-            )}
-            {meta.sentOn && <span className="mr-3 text-[var(--muted)]">업체에 준 날 {meta.sentOn}</span>}
-            {meta.resend && <Badge tone="warn">업체에 준 것은 고치기 전 판입니다. 이 고침본을 다시 주세요</Badge>}
-          </p>
-        )}
       </div>
       {!view.rows.length ? (
         <Empty>이 거래명세서에 남은 차가 없습니다(수리 건이 취소됨).</Empty>
       ) : head.form === "techbay" ? (
-        <TradeSheet view={view} docNo={no} />
+        <TradeSheet view={view} docNo={no} barLeft={barLeft} />
       ) : (
-        <AppTradeSheet view={view} shop={await loadShopInfo(db)} buyer={{ name: head.customer.name, bizNo: head.customer.bizNo, contactName: head.customer.contactName }} docNo={no} date={head.doc.tradeOn.replaceAll("-", ".")} />
+        <AppTradeSheet view={view} barLeft={barLeft} shop={await loadShopInfo(db)} buyer={{ name: head.customer.name, bizNo: head.customer.bizNo, contactName: head.customer.contactName }} docNo={no} date={head.doc.tradeOn.replaceAll("-", ".")} />
       )}
     </div>
   );
