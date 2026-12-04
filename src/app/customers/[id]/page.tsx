@@ -13,6 +13,7 @@ import { TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, Empty, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
+import { loadPolicy } from "@/modules/platform/policy";
 import { ConsentFields, NewVehicleFields } from "../../consults/consult-form";
 import { businessAction, consentAction, moveVehicleAction, updateCustomerAction, vehicleAction } from "../actions";
 import { BusinessFields } from "../business-fields";
@@ -34,7 +35,8 @@ export default async function CustomerDetail({ params, searchParams }: { params:
   // 동시 수정 확인 표
   const [freshCust, freshBiz, freshVeh] = await Promise.all([freshFor(db, "customer", id), freshFor(db, "customer.biz", id), freshForMany(db, "vehicle", c.vehicles.map((v) => v.id))]);
   const ros = await repairsOfConsults(db, c.consults.map((x) => x.id));
-  const [hints, pending] = await Promise.all([vehicleHints(db), pendingConsent(db, id)]);
+  const [hints, pending, pol] = await Promise.all([vehicleHints(db), pendingConsent(db, id), loadPolicy(db)]);
+  const linkDays = pol["consult.consent_link_days"];
   const canWrite = can(user, "customer.write");
   // 전체 번호는 누를 때만, 본 기록이 남는다(설계서 9.2)
   const full = q.show === "phone" && canWrite ? await revealPhone(db, user.id, id) : null;
@@ -270,7 +272,7 @@ export default async function CustomerDetail({ params, searchParams }: { params:
             {canWrite && (
               <AssistForm id={`consent-${c.id}`} action={consentAction} className="space-y-3">
                 <input type="hidden" name="id" value={c.id} />
-                <ConsentFields narrow checked={[...(c.consent.required ? ["required"] : []), ...(c.consent.photo ? ["photo"] : []), ...(c.consent.marketing ? ["marketing"] : [])]} />
+                <ConsentFields linkDays={linkDays} narrow checked={[...(c.consent.required ? ["required"] : []), ...(c.consent.photo ? ["photo"] : []), ...(c.consent.marketing ? ["marketing"] : [])]} />
                 <SubmitButton variant="secondary">동의 저장(체크를 풀면 철회)</SubmitButton>
               </AssistForm>
             )}

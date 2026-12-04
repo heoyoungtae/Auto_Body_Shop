@@ -23,6 +23,7 @@ import { startRepairAction } from "../../repairs/actions";
 import { repairsOfConsults } from "@/modules/repair/service";
 import { ConsultZonesView } from "../consult-zones";
 import { BODY_TYPES, bodyOf, carOf } from "@/modules/repair/body-map";
+import { loadBasis } from "@/modules/repair/estimate-basis-store";
 
 function Row({ k, children }: { k: string; children: React.ReactNode }) {
   return (
@@ -52,6 +53,7 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
   const [{ id }, { error, notice, show }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
+  const { bodyWords } = await loadBasis(db);
   const c = await getConsultation(db, id);
   const pending = c.consent.required ? null : await pendingConsent(db, c.customer.id);
   // 업체 주문 앱: 이어진 주문(테크베이에서 불러온 것 포함) 또는 주문번호 잇기
@@ -140,7 +142,7 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
                 {c.consent.required ? <Badge tone="ok">필수 동의</Badge> : pending ? <Badge tone="warn">링크 동의 대기 · {fmtTime(pending.expiresAt)}까지</Badge> : <Badge tone="danger">필수 동의 없음</Badge>} {c.consent.marketing && <Badge>광고 문자 동의</Badge>} {c.consent.photo && <Badge>사진 홍보 동의</Badge>}
               </Row>
               <Row k="차량">{v && [v.plateNo, v.maker, [v.model, v.generation].filter(Boolean).join(" "), v.trim, v.year && `${v.year}년식`].filter(Boolean).join(" · ")}</Row>
-              <Row k="차형">{v && `${BODY_TYPES[bodyOf(v)]}${v.bodyType ? "" : " (차종 이름으로 짐작)"}`}</Row>
+              <Row k="차형">{v && `${BODY_TYPES[bodyOf(v, bodyWords)]}${v.bodyType ? "" : " (차종 이름으로 짐작)"}`}</Row>
               <Row k="수리 사양">{v?.options?.length ? v.options.map((o) => VEHICLE_OPTIONS[o as VehicleOption] ?? o).join(", ") : null}</Row>
               <Row k="색상 코드">{v?.colorCode}</Row>
               <Row k="차대번호">{v?.vin}</Row>

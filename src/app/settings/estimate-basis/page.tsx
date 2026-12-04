@@ -3,8 +3,9 @@
 // 다른 견적 기준(같이 넣는 작업·공임 기준표·업체 단가표·세부 부위·테크베이 글 읽기·견적 숫자)은 맨 위 탭으로 잇는다.
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { BODY_PARTS, BODY_TYPES, type BodyType, partLabel, partsOf, VIEW_LABEL, viewsOf } from "@/modules/repair/body-map";
-import { areaOf, CAT_STEPS, DEFAULT_BASIS, DEFAULT_CALC, type EstimateBasis, PART_AREAS } from "@/modules/repair/estimate-basis";
+import { BODY_PARTS, BODY_TYPES, BODY_WORD_ORDER, type BodyType, partLabel, partsOf, VIEW_LABEL, viewsOf } from "@/modules/repair/body-map";
+import { areaOf, CAT_STEPS, CAT_WORD_ORDER, DEFAULT_BASIS, DEFAULT_CALC, type EstimateBasis, PART_AREAS } from "@/modules/repair/estimate-basis";
+import { LINE_CATEGORIES } from "@/modules/repair/estimate-rules";
 import { auditWhat, BASIS_AUDIT, basisAudit, basisHistory, isDefaultBasis, loadBasis } from "@/modules/repair/estimate-basis-store";
 import { loadSubParts, subPartsOf } from "@/modules/repair/sub-parts";
 import { seoulDateTime } from "@/modules/platform/time";
@@ -14,8 +15,8 @@ import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
-import { applyBasisImportAction, resetBasisAction, revertBasisAction, saveCalcAction, saveCatOrderAction, savePartOrderAction, stageBasisImportAction } from "./actions";
-import { NumberField, TextField } from "../../_input";
+import { applyBasisImportAction, resetBasisAction, revertBasisAction, saveCalcAction, saveCatOrderAction, savePartOrderAction, saveWordsAction, stageBasisImportAction } from "./actions";
+import { NumberField, TextAreaField, TextField } from "../../_input";
 import { pendingBasisImport } from "@/modules/repair/estimate-basis-xlsx";
 import { AssistForm } from "../../_assist";
 import { SheetFile } from "../../money/bank/sheet-file";
@@ -46,6 +47,7 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
   const history = q.tab === "history";
   const xlsx = q.tab === "import";
   const calcTab = q.tab === "calc";
+  const wordsTab = q.tab === "words";
   const [basis, extras] = await Promise.all([loadBasis(db), loadSubParts(db)]);
   const has = Object.fromEntries(BODIES.map((b) => [b, new Set(partsOf(b).map((p) => p.id))]));
   const partRows: OrderRow[] = BODY_PARTS.map((p) => {
@@ -82,7 +84,7 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
       <PageTitle help="settings.estimateBasis" std="STD-03 4절" sub="견적에 쓰는 기준을 한곳에서 보고 고칩니다. 앱 전체 규칙은 설정 › 규칙 한눈에서 봅니다.">
         견적 기준
       </PageTitle>
-      <BasisTabs on={history ? "history" : xlsx ? "xlsx" : calcTab ? "calc" : "order"} />
+      <BasisTabs on={history ? "history" : xlsx ? "xlsx" : calcTab ? "calc" : wordsTab ? "words" : "order"} />
       <div className="mb-3 space-y-2">
         <ErrorBox message={q.error} />
         {q.notice && <Notice>{q.notice}</Notice>}
@@ -91,6 +93,8 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
         <HistoryCards canEdit={canEdit} />
       ) : xlsx ? (
         <XlsxCards canEdit={canEdit} />
+      ) : wordsTab ? (
+        <WordsCards basis={basis} canEdit={canEdit} />
       ) : calcTab ? (
         <div className="max-w-2xl">
           <CalcCard basis={basis} canEdit={canEdit} />
@@ -164,7 +168,60 @@ function CalcCard({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }
   );
 }
 
-function ResetForm({ which, label }: { which: "part" | "cat" | "calc"; label: string }) {
+function WordsCards({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }) {
+  const catChanged = JSON.stringify(basis.catWords) !== JSON.stringify(DEFAULT_BASIS.catWords);
+  const bodyChanged = JSON.stringify(basis.bodyWords) !== JSON.stringify(DEFAULT_BASIS.bodyWords);
+  return (
+    <div className="grid items-start gap-4 xl:grid-cols-2">
+      <Card title="견적 항목 구분 낱말" help={{ kind: "panel", id: "set.catWords" }}>
+        <p className="mb-2 text-xs text-[var(--muted)]">공임 코드 없이 손으로 적은 견적 줄은 이름에 든 낱말로 구분(8가지)을 정합니다. 위에서부터 보고 먼저 걸린 구분을 씁니다. 공임 코드로 정하는 것(오버홀·탈부착·판금 코드 등)과 부품 줄은 그대로입니다.</p>
+        {canEdit ? (
+          <AssistForm id="basis-catwords" action={saveWordsAction} className="space-y-2">
+            <input type="hidden" name="set" value="catWords" />
+            {CAT_WORD_ORDER.map((k) => (
+              <TextField key={k} help="basis.catWords" name={`w_${k}`} label={LINE_CATEGORIES[k]} defaultValue={basis.catWords[k].join(", ")} />
+            ))}
+            <SubmitButton>구분 낱말 저장</SubmitButton>
+          </AssistForm>
+        ) : (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            {CAT_WORD_ORDER.map((k) => (
+              <div key={k} className="contents">
+                <dt className="text-[var(--muted)]">{LINE_CATEGORIES[k]}</dt>
+                <dd>{basis.catWords[k].join(", ") || "—"}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {canEdit && catChanged && <ResetForm which="words" label="구분·차형 낱말을 처음 값으로" />}
+      </Card>
+      <Card title="차형 짐작 낱말" help={{ kind: "panel", id: "set.bodyWords" }}>
+        <p className="mb-2 text-xs text-[var(--muted)]">차량에 차형을 고르지 않았으면 차종 이름에 든 낱말로 차 그림(세단·SUV…)을 짐작합니다. 위에서부터 보고, 아무것도 안 걸리면 세단입니다. 띄어쓰기는 무시하고, 두 글자 이하 영문·숫자(X5·Q7)는 뒤에 글자가 더 붙으면 안 걸립니다.</p>
+        {canEdit ? (
+          <AssistForm id="basis-bodywords" action={saveWordsAction} className="space-y-2">
+            <input type="hidden" name="set" value="bodyWords" />
+            {BODY_WORD_ORDER.map((k) => (
+              <TextAreaField key={k} help="basis.bodyWords" name={`w_${k}`} label={k === "sedan" ? "세단(먼저 보는 예외)" : BODY_TYPES[k]} rows={k === "suv" ? 4 : 2} defaultValue={basis.bodyWords[k].join(", ")} />
+            ))}
+            <SubmitButton>차형 낱말 저장</SubmitButton>
+          </AssistForm>
+        ) : (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            {BODY_WORD_ORDER.map((k) => (
+              <div key={k} className="contents">
+                <dt className="text-[var(--muted)]">{BODY_TYPES[k]}</dt>
+                <dd>{basis.bodyWords[k].join(", ") || "—"}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {canEdit && bodyChanged && !catChanged && <ResetForm which="words" label="구분·차형 낱말을 처음 값으로" />}
+      </Card>
+    </div>
+  );
+}
+
+function ResetForm({ which, label }: { which: "part" | "cat" | "calc" | "words"; label: string }) {
   return (
     <form action={resetBasisAction} className="mt-2">
       <input type="hidden" name="which" value={which} />

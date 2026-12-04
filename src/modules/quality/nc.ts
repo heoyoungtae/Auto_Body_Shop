@@ -278,5 +278,9 @@ export async function ncDailyAlerts(db: Db, now = new Date()) {
     if (n.assigneeId) await notifyUser(db, n.assigneeId, `시정 조치 기한 지남 ${n.docNo}(${n.dueOn})`, `nc-over-${n.id}-${today}`, `/nc/${n.id}`);
     await notifyRole(db, "quality", `시정 조치 기한 지남 ${n.docNo}(${n.dueOn})`, `nc-over-${n.id}-${today}`, `/nc/${n.id}`);
   }
-  return `부적합 알림 ${late.length + over.length}건`;
+  // 조치 끝난 뒤 효과 확인 날(정책값 nc.effect_check_days)이 된 것
+  const effectDays = pol["nc.effect_check_days"];
+  const due = (await db.select().from(nonconformance).where(eq(nonconformance.status, "done"))).filter((n) => !n.effectOn && n.actionAt && addDays(seoulDate(n.actionAt), effectDays) <= today);
+  for (const n of due) await notifyRole(db, "quality", `효과 확인 때가 된 부적합 ${n.docNo}(조치 ${seoulDate(n.actionAt!)}): 재발했는지 확인하고 종결하세요`, `nc-effect-${n.id}`, `/nc/${n.id}`);
+  return `부적합 알림 ${late.length + over.length + due.length}건`;
 }

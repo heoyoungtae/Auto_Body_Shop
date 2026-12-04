@@ -3,6 +3,7 @@
 // 앞선 값 불러오기: 차·연료·주유소는 지난 기록, 주행거리는 공업사 확인 값과 손님 기록으로 짐작한 오늘 값을 미리 채운다.
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
+import { loadPolicy } from "@/modules/platform/policy";
 import { carbookAlertLog, carbookCar, carbookConsent, carbookEntry, carbookPref, carbookSold, customer, repairOrder, repairStatement, vehicle } from "@/db/schema";
 import { warrantyState, type Warranty } from "@/modules/cs/rules";
 import { phoneForNotice } from "@/modules/customer/service";
@@ -84,10 +85,10 @@ async function myCars(db: Db, customerId: string): Promise<Car[]> {
 
 type EntryRow = typeof carbookEntry.$inferSelect;
 
-function guessFor(car: Car, entries: EntryRow[], today: string) {
+function guessFor(car: Car, entries: EntryRow[], today: string, kmPerDay?: number) {
   const pts = entries.filter((e) => e.vehicleId === car.id && e.mileage != null).map((e) => ({ on: e.on, km: e.mileage! }));
   if (car.mileage != null && car.mileageOn) pts.push({ on: car.mileageOn, km: car.mileage });
-  return mileageGuess(pts, today);
+  return mileageGuess(pts, today, kmPerDay);
 }
 
 // ── 다가오는 일(홈·알림 같이 씀) ──
@@ -123,7 +124,7 @@ async function upcomingFor(db: Db, customerId: string, today: string): Promise<U
     const ins = nextYearly(cars2.find((x) => x.vehicleId === c.id)?.insuranceUntil ?? null, today);
     if (ins)
       out.push({ key: `ins:${c.id}:${ins}`, kind: "insurance", vehicleId: c.id, plateNo: c.plateNo, title: "자동차 보험 만기", date: ins, line: `${c.plateNo} 자동차 보험 만기 ${ins}`, sendFrom: addDays(ins, -30), sendUntil: ins, href: "/my/log" });
-    const g = guessFor(c, entries, today);
+    const g = guessFor(c, entries, today, (await loadPolicy(db))["carbook.km_per_day"]);
     const seen = new Set<string>();
     for (const e of entries.filter((x) => x.vehicleId === c.id && x.kind === "item" && x.sub)) {
       if (seen.has(e.sub!)) continue; // 품목마다 가장 최근 기록만
@@ -178,7 +179,7 @@ export async function myLog(db: Db, s: MySession, carId: string | null, now = ne
     db.select().from(carbookEntry).where(and(eq(carbookEntry.customerId, s.customerId), eq(carbookEntry.vehicleId, car.id))).orderBy(desc(carbookEntry.on), desc(carbookEntry.createdAt)),
     db.select().from(carbookCar).where(and(eq(carbookCar.customerId, s.customerId), eq(carbookCar.vehicleId, car.id))),
   ]);
-  const guess = guessFor(car, entries, today);
+  const guess = guessFor(car, entries, today, (await loadPolicy(db))["carbook.km_per_day"]);
   // 최근 6달 비용(달마다·종류마다)
   const months = Array.from({ length: 6 }, (_, i) => addMonths(`${today.slice(0, 7)}-01`, -i).slice(0, 7));
   const sums = months.map((m) => {
@@ -224,8 +225,8 @@ export async function entryDefaults(db: Db, s: MySession, q: { car?: string | nu
   const mine = all.filter((e) => e.vehicleId === car.id);
   const sameKind = mine.find((e) => e.kind === kind && (!q.sub || e.sub === q.sub));
   const sub = copy?.sub ?? q.sub ?? (kind === "fuel" ? (sameKind?.sub ?? "gasoline") : kind === "item" ? "oil" : kind === "fee" ? "insurance" : null);
-  const guess = guessFor(car, mine, today);
-  const base = kind === "item" && sub ? ITEMS[sub as keyof typeof ITEMS] : null;
+  const guess = guessFor(car, mine, today, (await loadPolicy(db))["carbook.km_per_day"]);
+  const base = kind === "item" && sub ? ((await carbookConfig(db)).items[sub] ?? null) : null;
   const from = copy ? "복사한 기록" : sameKind ? `지난 ${subLabel(kind, sameKind.sub)} 기록(${sameKind.on})` : null;
   const [cc] = await db.select().from(carbookCar).where(and(eq(carbookCar.customerId, s.customerId), eq(carbookCar.vehicleId, car.id)));
   return {

@@ -544,8 +544,11 @@ export async function getLegal(db: Db, id: string) {
   return { x, events, ownerName: owner?.name ?? null };
 }
 
-const quarterStart = (today: string) =>
-  `${today.slice(0, 5)}${String(Math.floor((Number(today.slice(5, 7)) - 1) / 3) * 3 + 1).padStart(2, "0")}-01`;
+/** 법령 개정 확인 주기(정책값 legal.review_months, 처음 3개월 = 분기)의 이번 묶음 첫날. 1월부터 n개월씩 묶는다 */
+const periodStart = (today: string, n = 3) =>
+  `${today.slice(0, 5)}${String(Math.floor((Number(today.slice(5, 7)) - 1) / n) * n + 1).padStart(2, "0")}-01`;
+/** 이번 묶음의 마지막 달인가(그달에 할 일로 띄움) */
+const periodLastMonth = (today: string, n = 3) => (Number(today.slice(5, 7)) - 1) % n === n - 1 || Number(today.slice(5, 7)) === 12;
 
 /** 2 인허가·이행 기한 알림(30일 전·7일 전·지남), 매일 */
 export async function legalDailyAlerts(db: Db, now = new Date()) {
@@ -631,8 +634,9 @@ export async function legalTodos(db: Db, actor: Actor, today: string) {
         href: "/legal?f=check",
         action: "확인하기",
       });
-    const qs = quarterStart(today);
-    if (Number(today.slice(5, 7)) % 3 === 0) {
+    const revN = Math.max(1, Math.min(12, (await loadPolicy(db, today))["legal.review_months"]));
+    const qs = periodStart(today, revN);
+    if (periodLastMonth(today, revN)) {
       const left = list.filter(
         (x) => x.applies !== "no" && (!x.revCheckedOn || x.revCheckedOn < qs),
       );
@@ -640,7 +644,7 @@ export async function legalTodos(db: Db, actor: Actor, today: string) {
         out.push({
           key: `legal-rev-${qs}`,
           when: today.slice(8) >= "20" ? "today" : "soon",
-          what: `법령 개정 확인 ${left.length}건(이번 분기)`,
+          what: `법령 개정 확인 ${left.length}건(${revN === 3 ? "이번 분기" : `${revN}개월마다`})`,
           href: "/legal/revcheck",
           action: "확인하기",
         });

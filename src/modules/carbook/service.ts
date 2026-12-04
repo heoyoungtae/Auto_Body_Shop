@@ -4,6 +4,7 @@
 import { randomInt } from "node:crypto";
 import { and, desc, eq, gt, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
+import { loadPolicy } from "@/modules/platform/policy";
 import { appConfig, carbookLink, carbookOtp, carbookSession, carbookSold, complaint, customer, estimate, inspection, repairOrder, repairStatement, roPhoto, vehicle, workOrder } from "@/db/schema";
 import { maskPhone, normalizePhone, phoneHash, randomToken, sha256 } from "@/modules/auth/crypto";
 import type { Role } from "@/modules/auth/roles";
@@ -27,7 +28,7 @@ import { roProgress } from "@/modules/repair/work";
 import { ESTIMATE_KIND } from "@/modules/repair/estimate-rules";
 import { makeLink } from "./link";
 export { makeLink };
-import { cleanCode, DEFAULT_CONFIG, isActiveRo, LINK_DAYS, MY_STATUS_LABEL, mySteps, OTP, SESSION_DAYS, visiblePhotos, type CarbookConfig, type Scope } from "./rules";
+import { cleanCode, DEFAULT_CONFIG, normItemIntervals, isActiveRo, MY_STATUS_LABEL, mySteps, OTP, SESSION_DAYS, visiblePhotos, type CarbookConfig, type Scope } from "./rules";
 
 export class CarbookError extends UserError {}
 
@@ -41,14 +42,16 @@ const KEY = "carbook";
 // ── 설정(대표) ──
 export async function carbookConfig(db: Db): Promise<CarbookConfig> {
   const [r] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
-  return { ...DEFAULT_CONFIG, ...((r?.data as Partial<CarbookConfig>) ?? {}) };
+  const d = (r?.data as Partial<CarbookConfig>) ?? {};
+  return { ...DEFAULT_CONFIG, ...d, items: normItemIntervals(d.items) };
 }
 
-export async function saveCarbookConfig(db: Db, actor: Actor, input: CarbookConfig, now = new Date()) {
+export async function saveCarbookConfig(db: Db, actor: Actor, input: Omit<CarbookConfig, "items"> & { items?: unknown }, now = new Date()) {
   if (!actor.roles.includes("owner")) throw new CarbookError("내 차 수첩 설정은 대표만 바꿉니다");
-  const data: CarbookConfig = { enabled: !!input.enabled, notice: input.notice.trim().slice(0, 300), hours: input.hours.trim().slice(0, 100) };
+  const cur = await carbookConfig(db);
+  const data: CarbookConfig = { enabled: !!input.enabled, notice: input.notice.trim().slice(0, 300), hours: input.hours.trim().slice(0, 100), items: input.items ? normItemIntervals(input.items) : cur.items };
   await db.insert(appConfig).values({ key: KEY, data, updatedBy: actor.id, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: actor.id, updatedAt: now } });
-  await writeAudit(db, { actorId: actor.id, action: "carbook.config", entityType: "app_config", entityId: KEY, after: data });
+  await writeAudit(db, { actorId: actor.id, action: "carbook.config", entityType: "app_config", entityId: KEY, before: cur, after: data });
 }
 
 /** 손님 화면 아래 공업사 안내(이름·전화·주소·영업시간·안내문). 사업장 정보에서 불러온다 */
@@ -453,5 +456,6 @@ export async function carbookStats(db: Db, now = new Date()) {
     db.select({ n: sql<number>`count(*)::int` }).from(customer).where(and(sql`${customer.carbookAt} is not null`, isNull(customer.purgedAt))),
     db.select({ n: sql<number>`count(*)::int` }).from(customer).where(gte(customer.carbookSeenAt, month)),
   ]);
-  return { users: a?.n ?? 0, recent: b?.n ?? 0, today: seoulDate(now), linkDays: LINK_DAYS, until: addDays(seoulDate(now), LINK_DAYS) };
+  const linkDays = (await loadPolicy(db))["carbook.link_days"];
+  return { users: a?.n ?? 0, recent: b?.n ?? 0, today: seoulDate(now), linkDays, until: addDays(seoulDate(now), linkDays) };
 }

@@ -6,10 +6,11 @@ import { carbookLogStats } from "@/modules/carbook/records";
 import { appUrl } from "@/modules/customer/service";
 import { requireUser } from "../../_lib/session";
 import { AssistForm } from "../../_assist";
-import { CheckGroup, TextAreaField, TextField } from "../../_input";
+import { CheckGroup, NumberField, TextAreaField, TextField } from "../../_input";
+import { ITEMS, type Item } from "@/modules/carbook/rules";
 import { SubmitButton } from "../../_submit";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { saveCarbookAction } from "./actions";
+import { saveCarbookAction, saveCarbookItemsAction } from "./actions";
 
 export default async function CarbookSettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { error, notice } = await searchParams;
@@ -46,6 +47,18 @@ export default async function CarbookSettingsPage({ searchParams }: { searchPara
               </Link>
             </p>
             <SubmitButton>저장</SubmitButton>
+          </AssistForm>
+        </Card>
+        <Card title="소모품 기본 교체 주기" help={{ kind: "panel", id: "carbook.items" }}>
+          <p className="mb-2 text-xs text-[var(--muted)]">고객이 소모품 교체를 적을 때 미리 들어가는 주기입니다(고객이 바꿀 수 있음). 빈 칸이면 그 기준으로는 알리지 않습니다. 날짜와 거리 중 먼저 오는 때에 알립니다.</p>
+          <AssistForm id="carbook-items" action={saveCarbookItemsAction} className="space-y-2">
+            {Object.entries(cfg.items).map(([k, v]) => (
+              <div key={k} className="fld-pair">
+                <NumberField help="carbook.itemKm" name={`km_${k}`} label={ITEMS[k as Item]?.label ?? k} unit="km" min={1} max={500000} defaultValue={v.km} />
+                <NumberField help="carbook.itemMonths" name={`months_${k}`} label="또는" unit="개월마다" min={1} max={240} defaultValue={v.months} />
+              </div>
+            ))}
+            <SubmitButton>주기 저장</SubmitButton>
           </AssistForm>
         </Card>
         <Card title="쓰는 고객" help={{ kind: "panel", id: "carbook.stats" }}>

@@ -134,7 +134,7 @@ async function judge(db: Db, supplierId: string | null, raw: RawQuoteLine[], vat
   const items = await db.select({ id: stockItem.id, name: stockItem.name, spec: stockItem.spec, active: stockItem.active }).from(stockItem);
   const prices = supplierId ? await db.select({ itemId: supplierPrice.itemId, supName: supplierPrice.supName }).from(supplierPrice).where(eq(supplierPrice.supplierId, supplierId)) : [];
   const p = await loadPolicy(db, seoulDate(now));
-  const m = matchLines(raw, items, prices);
+  const m = matchLines(raw, items, prices, p["stock.quote_similar_pct"] / 100);
   return raw.map((l, i) => {
     const u = suggestUnit(l.supUnit);
     const packUnit = l.packUnit && isPackUnit(l.packUnit) ? l.packUnit : u.packUnit;

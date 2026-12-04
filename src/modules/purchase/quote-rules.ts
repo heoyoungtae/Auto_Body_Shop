@@ -299,7 +299,7 @@ const key = (name: string, spec: string | null) => normName(name) + "|" + normNa
  * 3) 비슷한 이름이 있으면 '비슷한 품목'(사람이 고름)
  * 4) 없으면 새 품목. 같은 견적서 안에 같은 줄이 또 나오면 dup(건너뜀)
  */
-export function matchLines(lines: { supName: string; spec: string | null; unitWon: number }[], items: MatchItem[], prices: MatchPrice[]): Matched[] {
+export function matchLines(lines: { supName: string; spec: string | null; unitWon: number }[], items: MatchItem[], prices: MatchPrice[], similarMin = SIMILAR_MIN): Matched[] {
   const bySupName = new Map<string, string>();
   for (const p of prices) if (p.supName) bySupName.set(normName(p.supName), p.itemId);
   const live = items.filter((i) => i.active);
@@ -322,7 +322,7 @@ export function matchLines(lines: { supName: string; spec: string | null; unitWo
     if (exact) return { match: "same", itemId: exact.id, candidates: [], note: null };
     const cands = live
       .map((i) => ({ id: i.id, name: i.name, spec: i.spec, score: Math.max(similarity(l.supName, i.name), similarity(`${l.supName}${l.spec ?? ""}`, `${i.name}${i.spec ?? ""}`)) }))
-      .filter((c) => c.score >= SIMILAR_MIN)
+      .filter((c) => c.score >= similarMin)
       .sort((a, b) => b.score - a.score)
       .slice(0, 3)
       .map((c) => ({ ...c, score: Math.round(c.score * 100) / 100 }));

@@ -1663,6 +1663,26 @@ export const FIELD_HELP = {
     hint: "점수를 매기는 근거(예: 재작업·보증 건수)",
     detail: "평가 화면에서 항목 이름 옆에 보입니다.",
   },
+  "basis.catWords": {
+    label: "구분 낱말",
+    hint: "쉼표로 나눕니다(예: 탈부착, 재조립)",
+    detail: "줄 이름에 이 낱말이 들어 있으면 이 구분으로 봅니다. 띄어쓰기는 빼고 견줍니다.",
+  },
+  "basis.bodyWords": {
+    label: "차형 낱말",
+    hint: "쉼표로 나눕니다(예: 싼타페, 투싼)",
+    detail: "차종 이름에 이 낱말이 들어 있으면 이 차형으로 그립니다.",
+  },
+  "carbook.itemKm": {
+    label: "거리 주기",
+    hint: "몇 km마다 바꾸는지(빈 칸 = 거리로 안 봄)",
+    detail: "마지막 교체 때 주행거리에 이 거리를 더한 때를 알립니다.",
+  },
+  "carbook.itemMonths": {
+    label: "날짜 주기",
+    hint: "몇 개월마다 바꾸는지(빈 칸 = 날짜로 안 봄)",
+    detail: "마지막 교체일에 이 개월 수를 더한 날을 알립니다.",
+  },
   "qb.zone": {
     label: "구역 이름",
     hint: "예: 판금, 도장 부스",

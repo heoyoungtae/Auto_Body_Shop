@@ -15,7 +15,8 @@ import { branchDocNo, nextDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { seoulDate } from "@/modules/platform/time";
-import { AOS_STEPS, CLAIM_DOCS, adjustedFromLines, claimDeadlines, isAosStep, isCoverage, splitClaims, type ClaimStatusKey } from "./claim-rules";
+import { loadPolicy } from "@/modules/platform/policy";
+import { AOS_STEPS, CLAIM_DOCS, adjustedFromLines, claimDaysOf, claimDeadlines, isAosStep, isCoverage, splitClaims, type ClaimStatusKey } from "./claim-rules";
 import { totals } from "./estimate-rules";
 import { aosEnabled, insurerByName } from "./insurers";
 
@@ -100,7 +101,7 @@ export async function claimView(db: Db, roId: string, seq = 1) {
   const idx = c ? claims.indexOf(c) : 0;
   const cal = await loadShopCalendar(db);
   const deliveredDate = src.statement?.deliveredAt ? seoulDate(src.statement.deliveredAt) : null;
-  const due = claimDeadlines({ inDate: seoulDate(r.inAt), deliveredDate, claimedDate: c?.claimedAt ? seoulDate(c.claimedAt) : null }, cal);
+  const due = claimDeadlines({ inDate: seoulDate(r.inAt), deliveredDate, claimedDate: c?.claimedAt ? seoulDate(c.claimedAt) : null }, cal, claimDaysOf(await loadPolicy(db)));
   const notes = c
     ? await db
         .select({ n: claimNote, byName: appUser.name })
@@ -372,6 +373,7 @@ export type ClaimTodoKind = "info" | "request" | "scope" | "dispute" | "claim" |
 export async function claimTodos(db: Db, now = new Date()) {
   const today = seoulDate(now);
   const cal = await loadShopCalendar(db);
+  const cdays = claimDaysOf(await loadPolicy(db));
   const aos = await aosEnabled(db);
   const out: { id: string; seq: number; docNo: string; who: string; kind: ClaimTodoKind; due: string | null; late: boolean }[] = [];
   const rows = await listClaims(db, "open");
@@ -387,7 +389,7 @@ export async function claimTodos(db: Db, now = new Date()) {
     for (const c of mine) {
       if (c.status === "paid") continue;
       const label = mine.length > 1 ? `${who} · ${c.insurer}` : who;
-      const due = claimDeadlines({ inDate: seoulDate(r.ro.inAt), deliveredDate: st?.at ? seoulDate(st.at) : null, claimedDate: c.claimedAt ? seoulDate(c.claimedAt) : null }, cal);
+      const due = claimDeadlines({ inDate: seoulDate(r.ro.inAt), deliveredDate: st?.at ? seoulDate(st.at) : null, claimedDate: c.claimedAt ? seoulDate(c.claimedAt) : null }, cal, cdays);
       const push = (kind: ClaimTodoKind, d: string | null) => out.push({ id: r.ro.id, seq: c.seq, docNo: r.ro.docNo, who: label, kind, due: d, late: !!d && d < today });
       if (c.status === "info") push("request", due.requestBy);
       else if (c.status === "requested") push("scope", null);
