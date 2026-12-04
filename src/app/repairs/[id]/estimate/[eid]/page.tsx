@@ -42,6 +42,7 @@ import { type ApprovalZone, ApprovalMap } from "../../../approval-map";
 import { approvalZones, damageFills } from "../../../damage-map";
 import { damageLabel, lineDamageIssues, lineMismatches, partsInLine, type LineMismatch } from "@/modules/repair/line-damage";
 import { partName } from "@/modules/repair/rules";
+import { partLikeLines, partLikeMsg } from "@/modules/repair/line-kind";
 import { canRecategorize, categoryOptions } from "@/modules/repair/line-recategorize";
 import { recategorizeAction } from "../../../recategorize-actions";
 import { BODY_PARTS } from "@/modules/repair/body-map";
@@ -392,7 +393,7 @@ export default async function EstimatePage({ params, searchParams }: { params: P
   const revState = draft ? await revisionState(db, eid) : null;
   const t = totals(e.lines);
   const mism = new Map(lineMismatches(e.lines, damages).map((m) => [m.lineId, m]));
-  const issues = [...estimateIssues(e.lines, { registeredOn: e.vehicle.registeredOn, mileage: e.ro.mileage }), ...lineDamageIssues(e.lines, damages)];
+  const issuesBase = [...estimateIssues(e.lines, { registeredOn: e.vehicle.registeredOn, mileage: e.ro.mileage }), ...lineDamageIssues(e.lines, damages)];
   // 번호 옮기기: 금액과 상관없어 작성 중이 아니어도(보관된 견적 빼고) 된다
   const canMove = canWrite && e.status !== "void";
   // 항목 구분 바로 고치기(대표 2026-12-04 "항목 구분 고치는 것은 어디?"): 금액은 그대로, 작성 중·발급·승인 모두
@@ -413,6 +414,11 @@ export default async function EstimatePage({ params, searchParams }: { params: P
         return { items, car: car ? carLabel(car) : "", suppliers, canAddSupplier: can(user, "supplier.manage"), defaults };
       })()
     : { items: [], car: "", suppliers: [], canAddSupplier: false, defaults: { supplierId: null, vatMode: "excluded" } };
+  // 부품 같은 공임 줄(작성 중만, 대표 2026-12-04)
+  const partLike = draft ? partLikeLines(e.lines, partCtx.items) : new Map<string, EstPartOpt>();
+  const issues = issuesBase;
+  // 알림만(검토 요청은 됨, 대표 2026-12-04 "입력 도움은 도움이지 작업진행을 막아서는 안된다")
+  const hints = [...partLike].map(([lid, it]) => partLikeMsg(e.lines.find((x) => x.id === lid)!.name, it.name));
   const v = e.vehicle;
   const today = seoulDate();
   // 보관된 견적이면 지금 견적(가장 최근 차수)으로 안내
@@ -686,6 +692,20 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                         ) : (
                           sideText(l.name)
                         )}
+                        {partLike.get(l.id) && (
+                          // 부품 같은 공임 줄(대표 2026-12-04): 같은 자리에서 등록 품목을 붙인 부품 줄로 바꾼다
+                          <form action={estimateAction} className="my-1 flex flex-wrap items-center gap-2 rounded border border-[var(--warn)] bg-[var(--warn-soft)] px-2 py-1 text-xs text-[var(--warn)]">
+                            <Hidden roId={roId} id={eid} intent="toPart" />
+                            <input type="hidden" name="lineId" value={l.id} />
+                            <input type="hidden" name="itemId" value={partLike.get(l.id)!.id} />
+                            <span>
+                              혹시 부품인가요? 등록 품목 <b>{partLike.get(l.id)!.name}</b>과 이름이 같습니다. 공임이 맞으면 그대로 두세요
+                            </span>
+                            <button type="submit" className={`${buttonClass("primary")} h-8! min-h-0! px-2.5! text-xs`}>
+                              부품 줄로 바꾸기
+                            </button>
+                          </form>
+                        )}
                         {l.partNo && <span className="block text-xs text-[var(--muted)]">부품번호 {l.partNo}</span>}
                         {l.category === "part" && !l.stockItemId && <span className="block text-xs text-[var(--danger)]">등록 품목 없음: 눌러서 부품을 고르거나 간편 등록하세요</span>}
                       </td>
@@ -790,6 +810,16 @@ export default async function EstimatePage({ params, searchParams }: { params: P
                 ) : (
                   <p className="rounded-md border border-[var(--line)] bg-[var(--ok-soft)] px-3 py-2 text-[var(--ok)]">검토를 요청할 수 있습니다.</p>
                 ))}
+              {e.status === "draft" && hints.length > 0 && (
+                <div className="rounded-md border border-[var(--line)] px-3 py-2 text-xs">
+                  <p className="font-semibold">확인해 보세요(알림일 뿐, 검토 요청은 됩니다)</p>
+                  <ul className="mt-1 space-y-0.5 text-[var(--muted)]">
+                    {hints.map((h) => (
+                      <li key={h}>· {h}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {draft && (
                 <>
                   {/* 견적 머리 양식을 함께 보낸다: 머리 칸(등록년월일 등)에 넣고 '머리 저장'을 안 눌러도 먼저 저장한 뒤 검토를 요청한다 */}

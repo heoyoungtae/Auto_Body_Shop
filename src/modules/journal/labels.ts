@@ -173,6 +173,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "estimate.line_remove": "견적 줄 지움",
   "estimate.line_move": "견적 줄 부위 번호 옮김",
   "estimate.damage_add": "견적에서 손상 부위 더함",
+  "estimate.line_to_part": "견적 공임 줄을 부품 줄로 바꿈",
   "estimate.damage_prune": "견적에서 더한 부위 번호 정리(쓰는 줄 없음)",
   "estimate.new_part": "견적에서 목록에 없는 부위(임시 부위) 넣음",
   "estimate.line_order": "견적 줄 순서 바꿈",
