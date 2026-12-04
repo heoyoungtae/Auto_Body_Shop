@@ -17,6 +17,16 @@ import { HelpButton } from "../_help-drawer";
 import { startRepairAction } from "./actions";
 import { ListBar, ListPager } from "../_list-bar";
 
+/** 휴대폰 카드 첫 줄에 들어갈 짧은 시각(12.04 08:54) */
+function shortTime(d: Date | string) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(d))
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.month}.${p.day} ${p.hour}:${p.minute}`;
+}
+
 /** 상태별 다음 할 일(수리 건 화면의 '다음' 단추와 같은 순서) */
 const NEXT_STEP: Partial<Record<keyof typeof RO_STATUS_LABEL, { label: string; path: string }>> = {
   intake: { label: "입고 점검 마치기", path: "" },
@@ -111,7 +121,8 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
           <Card title="수리 건" help={{ kind: "panel", id: "repairs.list" }}>
             {repairs.length ? (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                {/* 휴대폰에서는 globals.css .ro-list 가 한 건을 세 줄 카드로 모은다(대표 2026-12-04 "목록 정리") */}
+                <table className="ro-list w-full text-sm">
                   <thead className="text-left text-xs text-[var(--muted)]">
                     <tr>
                       <th className="py-1.5 pr-3 font-medium">번호</th>
@@ -126,23 +137,27 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
                   <tbody className="divide-y divide-[var(--line)]">
                     {repairs.map((r) => (
                       <tr key={r.id}>
-                        <td className="py-2 pr-3">
+                        <td className="ro-no py-2 pr-3">
                           <Link href={`/repairs/${r.id}`} className="font-medium text-[var(--accent)] hover:underline">
                             {r.docNo}
                           </Link>
                         </td>
-                        <td className="py-2 pr-3">
+                        <td className="ro-car py-2 pr-3">
                           {r.customerName} · {r.plateNo} <span className="text-[var(--muted)]">{r.model}</span>
                         </td>
-                        <td className="py-2 pr-3">
+                        <td className="ro-st py-2 pr-3">
                           <Badge tone={r.status === "intake" ? "warn" : r.status === "checked" ? "accent" : "neutral"}>{RO_STATUS_LABEL[r.status]}</Badge>
                         </td>
-                        <td className="py-2 pr-3 whitespace-nowrap">{r.advisor ?? "—"}</td>
-                        <td className="py-2 pr-3 whitespace-nowrap">{fmtTime(r.inAt)}</td>
-                        <td className="py-2 pr-3 text-xs">
-                          {r.signedAt ? <Badge tone="ok">점검 마침 {fmtTime(r.signedAt)}</Badge> : <span className={r.photos >= minPhotos ? "" : "text-[var(--warn)]"}>사진 {r.photos}장 · 점검 중</span>}
+                        <td className="ro-adv py-2 pr-3 whitespace-nowrap">{r.advisor ?? "—"}</td>
+                        <td className="ro-in py-2 pr-3 whitespace-nowrap">
+                          <span className="max-sm:hidden">{fmtTime(r.inAt)}</span>
+                          <span className="sm:hidden">입고 {shortTime(r.inAt)}</span>
                         </td>
-                        <td className="py-2 text-sm whitespace-nowrap">
+                        <td className="ro-chk py-2 pr-3 text-xs">
+                          {/* 휴대폰에서는 시각을 빼고 '점검 마침'만(입고 시각이 첫 줄에 있다) */}
+                          {r.signedAt ? <Badge tone="ok">점검 마침<span className="max-sm:hidden">&nbsp;{fmtTime(r.signedAt)}</span></Badge> : <span className={r.photos >= minPhotos ? "" : "text-[var(--warn)]"}>사진 {r.photos}장 · 점검 중</span>}
+                        </td>
+                        <td className="ro-next py-2 text-sm whitespace-nowrap">
                           {/* 목록에서 바로 다음 일로(대표 결정 2026-11-23) */}
                           {NEXT_STEP[r.status] && (
                             <Link href={`/repairs/${r.id}${NEXT_STEP[r.status]!.path}`} className="text-[var(--accent)] hover:underline">

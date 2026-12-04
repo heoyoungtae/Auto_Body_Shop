@@ -17,8 +17,8 @@ function mark(table: HTMLTableElement) {
   for (const r of rows)
     Array.from(r.cells).forEach((c, i) => {
       if (labels[i]) c.setAttribute("data-label", labels[i]);
-      // 긴 글·단추 묶음 칸은 카드에서 한 줄을 다 쓴다(짧은 칸만 타일로 나란히)
-      if ((c.textContent ?? "").trim().length > 14 || c.querySelector("form, textarea, input:not([type=hidden]), select")) c.setAttribute("data-long", "");
+      // 입력 칸·단추 묶음이 든 칸만 카드에서 한 줄을 다 쓴다. 글 칸은 길어도 '이름표 값'으로 이어 흐른다(대표 2026-12-04)
+      if (c.querySelector("form, textarea, input:not([type=hidden]), select")) c.setAttribute("data-long", "");
     });
   table.dataset.cards = "1";
   table.classList.add("table-cards");
