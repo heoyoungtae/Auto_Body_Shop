@@ -5,13 +5,13 @@
 // - 안드로이드 크롬: [홈 화면에 설치] 단추 한 번(브라우저가 설치를 허락할 때)
 // - 아이폰: 공유 단추 › 홈 화면에 추가 › 추가 순서를 그림으로. 아이폰은 홈 화면 앱에서만 알림이 된다(iOS 16.4 이상)
 // - 카카오톡 안: 다른 브라우저로 여는 길
-// '닫기'를 누르면 이 기기에서 7일 동안 다시 보이지 않는다.
+// '닫기'를 누르면 이 기기에서 며칠(설정 › 앱 설정 '닫으면 다시', 처음 7일) 동안 다시 보이지 않는다.
 import { useEffect, useState } from "react";
 import { Button } from "./_ui";
 
 type BIP = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 const KEY = "install-hint:closed";
-const WEEK = 7 * 86_400_000;
+const DAY = 86_400_000;
 
 /** 아이폰 사파리 공유 단추 모양(네모에 위 화살표) */
 const ShareIcon = () => (
@@ -81,7 +81,7 @@ function IosSteps({ appName }: { appName: string }) {
   );
 }
 
-export function InstallHint({ appName, what }: { appName: string; /** 알림 예: '결재·업무지시' */ what: string }) {
+export function InstallHint({ appName, what, always, days = 7 }: { appName: string; /** 알림 예: '결재·업무지시' */ what: string; /** 앱 설정 화면: PC에서도, 닫았어도 보인다(닫기 단추 없음) */ always?: boolean; /** 닫으면 며칠 뒤 다시(설정 › 앱 설정, 처음 7일) */ days?: number }) {
   const [env, setEnv] = useState<{ show: boolean; ios: boolean; kakao: boolean; android: boolean } | null>(null);
   const [bip, setBip] = useState<BIP | null>(null);
   const [done, setDone] = useState(false);
@@ -92,11 +92,11 @@ export function InstallHint({ appName, what }: { appName: string; /** 알림 예
     const mobile = /Android|iPhone|iPad|iPod/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
     let closed = false;
     try {
-      closed = Date.now() - Number(localStorage.getItem(KEY) ?? 0) < WEEK;
+      closed = Date.now() - Number(localStorage.getItem(KEY) ?? 0) < days * DAY;
     } catch {
       /* 보인다 */
     }
-    setEnv({ show: mobile && !standalone && !closed, ios: /iPhone|iPad|iPod/i.test(ua) || /Macintosh/.test(ua), kakao: /KAKAOTALK/i.test(ua), android: /Android/i.test(ua) });
+    setEnv({ show: !standalone && (always || (mobile && !closed)), ios: /iPhone|iPad|iPod/i.test(ua) || /Macintosh/.test(ua), kakao: /KAKAOTALK/i.test(ua), android: /Android/i.test(ua) });
     const onBip = (e: Event) => {
       e.preventDefault();
       setBip(e as BIP);
@@ -108,7 +108,7 @@ export function InstallHint({ appName, what }: { appName: string; /** 알림 예
       window.removeEventListener("beforeinstallprompt", onBip);
       window.removeEventListener("appinstalled", onInstalled);
     };
-  }, []);
+  }, [always, days]);
 
   if (!env?.show) return null;
   const close = () => {
@@ -130,9 +130,9 @@ export function InstallHint({ appName, what }: { appName: string; /** 알림 예
     <section aria-label="홈 화면에 추가" className="mb-5 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-4 text-sm">
       <div className="flex items-start justify-between gap-2">
         <p className="font-semibold">📲 홈 화면에 {appName} 앱을 추가하세요</p>
-        <button type="button" onClick={close} aria-label="안내 닫기(7일 동안 숨김)" className="-mt-2 -mr-2 inline-flex size-10 shrink-0 items-center justify-center rounded-md text-lg text-[var(--muted)] hover:bg-[var(--surface)]">
+        {!always && <button type="button" onClick={close} aria-label={`안내 닫기(${days}일 동안 숨김)`} className="-mt-2 -mr-2 inline-flex size-10 shrink-0 items-center justify-center rounded-md text-lg text-[var(--muted)] hover:bg-[var(--surface)]">
           ×
-        </button>
+        </button>}
       </div>
       <p className="mt-1 text-[var(--muted)]">아이콘을 눌러 앱처럼 바로 열고, {what} 알림을 휴대폰으로 받을 수 있습니다.</p>
       <div className="mt-3">

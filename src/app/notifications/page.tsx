@@ -4,8 +4,7 @@ import { getDb } from "@/db/runtime";
 import { listNotifications, markAllRead } from "@/modules/platform/notify";
 import { SubmitButton } from "../_submit";
 import { requireUser } from "../_lib/session";
-import { Card, Empty, fmtTime, PageTitle } from "../_ui";
-import { DeviceAlerts } from "../_app-alerts";
+import { Empty, fmtTime, PageTitle } from "../_ui";
 
 async function readAll() {
   "use server";
@@ -19,12 +18,22 @@ export default async function NotificationsPage() {
   const notes = await listNotifications(await getDb(), user.id);
   return (
     <>
-      <PageTitle help="notifications" actions={<form action={readAll}><SubmitButton variant="secondary">모두 읽음</SubmitButton></form>}>알림</PageTitle>
-      <div className="mb-5">
-        <Card title="이 기기 알림" help={{ kind: "panel", id: "notifications.device" }}>
-          <DeviceAlerts />
-        </Card>
-      </div>
+      {/* 이 기기 알림·클랙슨 소리 켜고 끄기는 앱 설정 › 내 설정으로 옮김(2026-12-04). 여기엔 ⚙ 만 */}
+      <PageTitle
+        help="notifications"
+        actions={
+          <>
+            <Link href="/account/app-settings" className="inline-flex size-11 items-center justify-center rounded-md border border-[var(--line-strong)] text-lg hover:bg-[var(--surface-2)]" title="이 기기 알림·소리 설정(앱 설정)" aria-label="이 기기 알림·소리 설정">
+              ⚙
+            </Link>
+            <form action={readAll}>
+              <SubmitButton variant="secondary">모두 읽음</SubmitButton>
+            </form>
+          </>
+        }
+      >
+        알림
+      </PageTitle>
       {notes.length === 0 ? (
         <Empty>알림이 없습니다. 결재 차례가 오거나 내 문서가 반려·확정되면 여기에 쌓입니다.</Empty>
       ) : (

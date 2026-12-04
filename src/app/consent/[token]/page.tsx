@@ -1,7 +1,7 @@
 import { getDb } from "@/db/runtime";
 import { consentRequestView } from "@/modules/customer/service";
 import { CONSENT_TEXT } from "@/modules/customer/rules";
-import { SHOP_NAME } from "@/modules/messaging/service";
+import { shopName } from "@/modules/messaging/service";
 import { CheckGroup } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { ErrorBox, Notice, PageTitle } from "../../_ui";
@@ -13,7 +13,7 @@ export default async function ConsentPage({ params, searchParams }: { params: Pr
   const view = q.done ? null : await consentRequestView(await getDb(), token);
   return (
     <div className="mx-auto max-w-xl">
-      <PageTitle help="public.consent" sub={SHOP_NAME}>
+      <PageTitle help="public.consent" sub={await shopName(await getDb())}>
         개인정보 수집·이용 동의
       </PageTitle>
       {q.done === "yes" && <Notice>동의해 주셔서 감사합니다. 상담 내용대로 연락드리겠습니다. 이 창은 닫으셔도 됩니다.</Notice>}

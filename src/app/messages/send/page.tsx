@@ -4,7 +4,7 @@ import { can } from "@/modules/auth/permissions";
 import { searchCustomers } from "@/modules/customer/service";
 import { isSmsPurpose, listTemplates, MAX_RECIPIENTS, recipients, SAMPLE, SCOPES, SMS_PURPOSES, SMS_VARS, type Scope, type SmsPurpose } from "@/modules/messaging/bulk";
 import { adBlockedAt } from "@/modules/messaging/rules";
-import { formatPhone, SHOP_NAME, smsSenderInfo } from "@/modules/messaging/service";
+import { formatPhone, shopName, smsSenderInfo } from "@/modules/messaging/service";
 import { maskPhone } from "@/modules/auth/crypto";
 import { AssistForm } from "../../_assist";
 import { RadioRow, SelectField, TextAreaField } from "../../_input";
@@ -31,7 +31,7 @@ export default async function SendSmsPage({ searchParams }: { searchParams: Prom
   const tpl = templates.find((x) => x.id === q.t) ?? null;
   const first = r?.list[0];
   const phone = info.sender ? formatPhone(info.sender) : SAMPLE.업체전화;
-  const vars = first ? { 고객명: first.name, 차량번호: first.plateNo, 업체명: SHOP_NAME, 업체전화: phone } : { ...SAMPLE, 업체전화: phone };
+  const vars = first ? { 고객명: first.name, 차량번호: first.plateNo, 업체명: await shopName(db), 업체전화: phone } : { ...SAMPLE, 업체전화: phone };
   const night = purpose === "ad" && adBlockedAt();
   const link = (extra: Record<string, string>) => `/messages/send?${new URLSearchParams({ scope: kind, purpose, months: String(months), ...(q.cid ? { cid: q.cid } : {}), ...(q.t ? { t: q.t } : {}), ...extra }).toString()}`;
   const tplOpts = templates.filter((x) => x.purpose === purpose).map((x) => ({ value: x.id, label: x.title }));

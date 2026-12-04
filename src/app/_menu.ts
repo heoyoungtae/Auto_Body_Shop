@@ -412,7 +412,7 @@ export const MENU: MenuGroup[] = [
       { label: "본점·지점", href: "/settings/branches" },
       { label: "작업장", href: "/settings/workplaces" },
       { label: "영업일·휴무일", perm: ["settings.edit"], href: "/settings/calendar" },
-      { label: "로고·앱 아이콘", href: "/settings/brand" },
+      { label: "앱 설정(이름·로고·모양)", href: "/settings/app-settings" },
       { section: "업무 기준", label: "규칙 한눈에", href: "/settings/rules" },
       { label: "견적 기준", href: "/settings/estimate-basis", std: "STD-03" },
       { label: "작업·검사 기준", href: "/settings/work-basis", std: "STD-04" },
@@ -448,6 +448,7 @@ export const MENU: MenuGroup[] = [
     label: "도움말·내 정보",
     items: [
       { label: "도움말 센터", href: "/help" },
+      { label: "앱 설정(내 화면·알림)", href: "/account/app-settings" },
       { label: "내 계정·비밀번호", href: "/account" },
     ],
   },

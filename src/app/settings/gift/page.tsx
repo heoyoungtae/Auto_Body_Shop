@@ -3,7 +3,7 @@ import { getDb } from "@/db/runtime";
 import { giftOverview } from "@/modules/messaging/service";
 import { AssistForm } from "../../_assist";
 import { NumberField, TextAreaField, TextField } from "../../_input";
-import { APP_NAME } from "@/modules/platform/brand";
+import { loadAppLook } from "@/modules/platform/app-look";
 import {
   DEMO_GOODS,
   GIFT_IMAGE_KINDS,
@@ -30,7 +30,9 @@ export default async function GiftSettingsPage({
   const { error, notice } = await searchParams;
   const user = await requireUser();
   const owner = can(user, "settings.edit");
-  const o = await giftOverview(await getDb());
+  const db = await getDb();
+  const [o, appLook] = await Promise.all([giftOverview(db), loadAppLook(db)]);
+  const APP_NAME = appLook.name;
   const cur = o.providers.find((p) => p.id === o.provider)!;
   const img = (k: (typeof GIFT_IMAGE_KINDS)[number]) => {
     const e = o.images?.[k];

@@ -631,6 +631,13 @@
       "when": 1796271440138,
       "tag": "0089_techbay_color_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796367261140,
+      "tag": "0090_app_lock",
+      "breakpoints": true
     }
   ]
 }

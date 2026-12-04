@@ -23,7 +23,7 @@ import {
   PageTitle,
 } from "../../_ui";
 import { sendGiftAction } from "../actions";
-import { APP_NAME } from "@/modules/platform/brand";
+import { loadAppLook } from "@/modules/platform/app-look";
 import { LiveGiftPreview } from "../gift-preview";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -37,6 +37,7 @@ export default async function SendGiftPage({
   const q = await searchParams;
   const user = await requireUser();
   const db = await getDb();
+  const APP_NAME = (await loadAppLook(db)).name;
   if (!can(user, "gift.send"))
     return (
       <p className="text-sm text-[var(--muted)]">

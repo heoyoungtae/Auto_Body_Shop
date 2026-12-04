@@ -2,6 +2,7 @@
 // 권한(대표) 확인은 화면 계층에서 한다.
 import { featureOff } from "@/modules/platform/features";
 import { APP_NAME } from "@/modules/platform/brand";
+import { loadAppLook } from "@/modules/platform/app-look";
 import { desc, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, messageLog, messagingConfig } from "@/db/schema";
@@ -357,7 +358,7 @@ export async function smsTest(
 ) {
   const to = mobile(toRaw);
   const p = await smsRuntime(db);
-  const text = `[${SHOP_NAME}] 문자 연결 시험입니다. (${PROVIDERS[p.id].label})`;
+  const text = `[${await shopName(db)}] 문자 연결 시험입니다. (${PROVIDERS[p.id].label})`;
   const [r] = await ADAPTERS[p.id].send(
     p.cfg,
     p.sender,
@@ -484,7 +485,7 @@ export async function kakaoTest(
       {
         to,
         text,
-        subject: SHOP_NAME,
+        subject: await shopName(db),
         pfId: data.pfId,
         templateId: data.codes[k] ?? "DEMO",
         variables: Object.fromEntries(
@@ -716,8 +717,12 @@ export async function listLogs(db: Db, limit = 200) {
 }
 
 // ── 고객 안내 발송(상담·예약·견적·출고 화면과 주기 작업이 쓴다) ──
-/** 문자·알림톡의 업체명(앱 이름과 같다). 손님 화면처럼 사업장 정보가 있으면 그 상호를 먼저 쓴다 */
+/** 문자·알림톡의 업체명 처음 값(보기 문구용). 실제 보낼 때는 shopName(db) — 설정 › 앱 설정의 앱 이름 */
 export const SHOP_NAME = APP_NAME;
+/** 문자·알림톡의 업체명 = 설정 › 앱 설정(회사 전체)의 앱 이름 */
+export async function shopName(db: Db) {
+  return (await loadAppLook(db)).name;
+}
 
 /** 전화번호를 보기 좋게: 0212345678 → 02-1234-5678, 15881234 → 1588-1234 */
 export function formatPhone(raw: string): string {
@@ -764,7 +769,7 @@ export async function sendNotice(
   const to = mobile(e.to);
   const p = await smsRuntime(db);
   const vars = {
-    업체명: SHOP_NAME,
+    업체명: await shopName(db),
     업체전화: p.sender ? formatPhone(p.sender) : "제이모터스",
     ...e.vars,
   };
@@ -794,7 +799,7 @@ export async function sendNotice(
         {
           to,
           text,
-          subject: SHOP_NAME,
+          subject: await shopName(db),
           pfId: data.pfId,
           templateId: data.codes[e.key] ?? "DEMO",
           variables: Object.fromEntries(
@@ -846,11 +851,12 @@ export async function sendSmsBatch(
   secret?: string,
 ) {
   const p = await smsRuntime(db);
+  const subject = await shopName(db);
   const msgs = items.map((m) => ({
     to: mobile(m.to),
     text: m.text,
     kind: smsKind(m.text) as "SMS" | "LMS",
-    subject: SHOP_NAME,
+    subject,
   }));
   const res = await ADAPTERS[p.id].send(p.cfg, p.sender, msgs, f);
   for (let i = 0; i < msgs.length; i++)
@@ -883,7 +889,7 @@ export async function sendSecretSms(
 ) {
   const p = await smsRuntime(db);
   const to = mobile(e.to);
-  const [r] = await ADAPTERS[p.id].send(p.cfg, p.sender, [{ to, text: e.text, kind: smsKind(e.text) as "SMS" | "LMS", subject: SHOP_NAME }], f);
+  const [r] = await ADAPTERS[p.id].send(p.cfg, p.sender, [{ to, text: e.text, kind: smsKind(e.text) as "SMS" | "LMS", subject: await shopName(db) }], f);
   await log(db, { channel: smsKind(e.text), purpose: e.purpose, provider: p.id, to, body: e.text.split(e.secret).join("●●●●"), ok: !!r?.ok, error: r?.error, sentBy: null, customerName: e.customerName });
   return { ok: !!r?.ok, error: r?.error, demo: p.id === "demo" };
 }

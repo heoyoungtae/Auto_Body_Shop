@@ -20,7 +20,10 @@ import { COLLAPSE_COOKIE } from "./_menu";
 import { MenuButton, NavProvider, Sidebar, SidebarToggle } from "./_sidebar";
 import { Crumbs } from "./_crumbs";
 import { LeaveGuard } from "./_leave-guard";
-import { APP_NAME, APP_SHORT_NAME, APP_THEME_COLOR } from "@/modules/platform/brand";
+import { effectiveUi, htmlAttrs, loadAppLook, loadUserUi, parseDeviceUi, SHARED_DEVICE_COOKIE, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
+import { QuickLook } from "./_look";
+import { IdleLock, LockButton } from "./_lock";
+import { KeepAwake } from "./_keep-awake";
 import { brandSize, brandUrl, loadBrand } from "@/modules/platform/brand-assets";
 import { hiddenHrefs } from "@/modules/platform/features";
 import { can } from "@/modules/auth/permissions";
@@ -29,7 +32,11 @@ import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   // 파비콘·아이폰 홈 화면 아이콘은 설정 › 로고·앱 아이콘에 올린 그림(없으면 앱 기본 그림). 설치 정보는 app/manifest.ts
-  const brand = await loadBrand(await getDb());
+  const db = await getDb();
+  // 앱 이름·짧은 이름은 설정 › 앱 설정(회사 전체)
+  const [brand, look] = await Promise.all([loadBrand(db), loadAppLook(db)]);
+  const APP_NAME = look.name;
+  const APP_SHORT_NAME = look.shortName;
   return {
     // 화면마다 제목을 주면 탭에 '화면 제목 · 제이모터스'로 보인다
     title: { default: APP_NAME, template: `%s · ${APP_SHORT_NAME}` },
@@ -44,7 +51,11 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: APP_THEME_COLOR };
+/** 설치된 앱 상태줄 색은 설정 › 앱 설정(회사 전체) */
+export async function generateViewport(): Promise<Viewport> {
+  const look = await loadAppLook(await getDb());
+  return { width: "device-width", initialScale: 1, themeColor: look.themeColor };
+}
 
 /** 화면은 브라우저 폭을 다 쓴다(대표 지시 2026-11-08). 메뉴는 왼쪽, 도움말 창은 오른쪽 */
 /** 머리줄 아이콘(선 그림 하나) */
@@ -69,19 +80,26 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // 새 비밀번호를 정하기 전(임시 비밀번호로 들어옴)에는 메뉴·알림을 보이지 않는다
   const user = me?.mustChangePassword ? null : me;
   const db = await getDb();
-  const [unread, brand, hidden, tbBadge] = await Promise.all([
+  const [unread, brand, hidden, tbBadge, look, mine] = await Promise.all([
     user ? unreadCount(db, user.id) : 0,
     loadBrand(db),
     user ? hiddenHrefs(db) : Promise.resolve([] as string[]),
     // 테크베이 상품화 접수 감시(대표 2026-12-03): 새로 들어와 아직 안 불러온 건수
     user && can(user, "portal.order") ? techbayWatchBadge(db).catch(() => null) : Promise.resolve(null),
+    loadAppLook(db),
+    user ? loadUserUi(db, user.id) : Promise.resolve(null),
   ]);
   const counts: Record<string, number | "!"> = tbBadge != null ? { "/portal-orders?src=requested": tbBadge } : {};
   const [logoW, logoH] = brandSize(brand, "logo-light");
   // PC 사이드 메뉴 접음(로고 왼쪽 단추). 서버가 처음부터 접힌 채로 그려 깜빡이지 않게 쿠키로 기억
-  const collapsed = (await cookies()).get(COLLAPSE_COOKIE)?.value === "1";
+  const jar = await cookies();
+  const collapsed = jar.get(COLLAPSE_COOKIE)?.value === "1";
+  // 화면 모양(앱 설정): 이 기기만 다르게 > 내 설정 > 회사 처음 값. 서버가 처음부터 그 모양으로 그려 깜빡이지 않는다
+  const ui = effectiveUi(look, mine, user ? parseDeviceUi(jar.get(UI_DEVICE_COOKIE)?.value) : null);
+  const { style: accStyle, ...uiAttrs } = htmlAttrs(ui, look.accent);
+  const APP_NAME = look.name;
   return (
-    <html lang="ko">
+    <html lang="ko" {...uiAttrs} style={accStyle as React.CSSProperties | undefined}>
       <body className="min-h-screen">
         <HelpProvider>
           <NavProvider collapsed={collapsed} roles={user?.roles ?? []} hidden={hidden}>
@@ -99,11 +117,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <HomeLink staff={!!user} className="flex min-w-0 shrink items-center" title={APP_NAME}>
                   {/* 가로 로고(대표 지시 2026-11-21). 어두운 화면이면 어두운 화면용 로고.
                       좁은 휴대폰에서는 남는 폭만큼만 줄어들어 오른쪽 알림·도움말·계정 단추와 겹치지 않는다(2026-12-01) */}
-                  <picture className="block min-w-0">
-                    <source media="(prefers-color-scheme: dark)" srcSet={brandUrl(brand, "logo-dark")} />
+                  {/* 밝기는 앱 설정을 따르므로(기기 설정만 보는 <picture media> 대신) 두 장을 두고 CSS 로 하나만 보인다 */}
+                  <span className="block min-w-0">
                     {/* eslint-disable-next-line @next/next/no-img-element -- 설정에서 올린 그림을 그대로 쓴다 */}
-                    <img src={brandUrl(brand, "logo-light")} alt={APP_NAME} width={logoW} height={logoH} className="h-8 w-auto max-w-full object-contain object-left sm:h-10" />
-                  </picture>
+                    <img src={brandUrl(brand, "logo-light")} alt={APP_NAME} width={logoW} height={logoH} className="only-light h-8 w-auto max-w-full object-contain object-left sm:h-10" />
+                    {/* eslint-disable-next-line @next/next/no-img-element -- 설정에서 올린 그림을 그대로 쓴다 */}
+                    <img src={brandUrl(brand, "logo-dark")} alt={APP_NAME} width={logoW} height={logoH} className="only-dark h-8 w-auto max-w-full object-contain object-left sm:h-10" />
+                  </span>
                 </HomeLink>
                 {user && (user.branches?.length ?? 0) > 1 && (
                   <Suspense>
@@ -138,13 +158,20 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                           <span className="block text-xs text-[var(--muted)]">{user.roles.map((r) => ROLE_LABEL[r]).join("·")}</span>
                         </span>
                       </summary>
-                      <div className="absolute right-0 z-40 mt-1 w-48 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1 shadow-[var(--shadow-lg)]">
+                      <div className="absolute right-0 z-40 mt-1 w-60 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1 shadow-[var(--shadow-lg)]">
                         <p className="px-3 py-2 text-xs text-[var(--muted)] sm:hidden">
                           {user.name} · {user.roles.map((r) => ROLE_LABEL[r]).join("·")}
                         </p>
-                        <Link href="/account" className="block rounded-md px-3 py-2.5 hover:bg-[var(--surface-2)]">
-                          내 계정·비밀번호
+                        {/* 화면 모양 빠른 단추(앱 설정 2026-12-04): 머리줄 자리는 늘리지 않고 이 메뉴 안에 */}
+                        <QuickLook ui={ui} />
+                        <Link href="/account/app-settings" className="mt-1 block rounded-md px-3 py-2.5 hover:bg-[var(--surface-2)]">
+                          ⚙ 앱 설정
                         </Link>
+                        <Link href="/account" className="block rounded-md px-3 py-2.5 hover:bg-[var(--surface-2)]">
+                          👤 내 계정·비밀번호
+                        </Link>
+                        {/* 잠그기는 로그아웃 바로 위(대표 2026-12-04 "로그아웃 나오는 곳에 잠금이 같이") */}
+                        <LockButton />
                         <form action={logoutAction}>
                           <button className="w-full rounded-md px-3 py-2.5 text-left text-[var(--danger)] hover:bg-[var(--danger-soft)]">로그아웃</button>
                         </form>
@@ -159,8 +186,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <main className="min-w-0 flex-1 px-4 py-6 lg:px-6">{children}</main>
             </div>
             {/* 새 알림: 홈 화면 앱 첫 실행 때 알림 받기 묻기, 열려 있을 때 클랙슨 소리(대표 지시 2026-11-21) */}
-            {user && <AppAlerts unread={unread} />}
+            {user && <AppAlerts unread={unread} hornDefault={look.install.horn} askPush={look.install.askPush} />}
             {user && <Shortcuts />}
+            {user && <KeepAwake />}
+            {user && (
+              <IdleLock
+                minutes={{ pc: look.lock.pcMin, mobile: look.lock.mobileMin, shared: look.lock.sharedMin }}
+                shared={jar.get(SHARED_DEVICE_COOKIE)?.value === "1"}
+                name={user.name}
+                role={user.roles.map((r) => ROLE_LABEL[r]).join("·")}
+                hasPin={!!user.hasPin}
+                method={look.lock.method}
+              />
+            )}
             {/* 저장하지 않은 내용이 있으면 다른 화면으로 가기 전에 묻는다(대표 지시 2026-12-03) */}
             {user && <LeaveGuard />}
             <TableCards />

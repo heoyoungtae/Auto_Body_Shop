@@ -15,7 +15,7 @@ import { INSURANCE_PICK, REQUEST_LIMIT } from "@/modules/carbook/requests";
 import { addBusinessDays, CONSENT_VERSION, normalizePlate, PLATE_RE } from "@/modules/customer/rules";
 import { consentState, saveVehicle } from "@/modules/customer/service";
 import { MOBILE_RE } from "@/modules/messaging/rules";
-import { sendNotice, sendSecretSms, SHOP_NAME } from "@/modules/messaging/service";
+import { sendNotice, sendSecretSms, shopName } from "@/modules/messaging/service";
 import { writeAudit } from "@/modules/platform/audit";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { branchDocNo } from "@/modules/platform/docno";
@@ -133,7 +133,7 @@ export async function requestWebCode(db: Db, raw: string, meta: Meta = {}, now =
     .update(carbookOtp)
     .set({ codeHash: codeHash(row.id, code) })
     .where(eq(carbookOtp.id, row.id));
-  const text = `[${SHOP_NAME}] 견적 요청 인증번호 ${code} (${OTP.minutes}분 안에 넣어 주세요). 요청하지 않으셨으면 무시해 주세요.`;
+  const text = `[${await shopName(db)}] 견적 요청 인증번호 ${code} (${OTP.minutes}분 안에 넣어 주세요). 요청하지 않으셨으면 무시해 주세요.`;
   const r = await sendSecretSms(db, { to: phone, text, secret: code, purpose: "홈페이지 견적 요청 인증번호" }, f);
   if (!r.ok && !r.demo) throw new SiteError("문자를 보내지 못했습니다. 잠시 뒤 다시 해 주시거나 제이모터스로 전화해 주세요");
   return r.demo ? { demoCode: code } : {};
