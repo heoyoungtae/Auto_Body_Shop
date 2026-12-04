@@ -25,7 +25,16 @@ describe("견적 기준", () => {
     expect(sideOf("r_bumper")).toBe("하나");
     expect(areaOf("r_bumper")).toBe("rear");
     expect(sideOf("r_f_door")).toBe("조수석");
-    expect(areaOf("l_a_pillar")).toBe("left");
+    expect(areaOf("l_a_pillar")).toBe("frontSide");
+  });
+
+  it("처음 차례: 앞에서 뒤로, 같은 자리면 운전석 먼저(대표 2026-12-04)", () => {
+    const at = (p: string) => DEFAULT_PART_ORDER.indexOf(p);
+    for (const [l, r] of [["l_headlamp", "r_headlamp"], ["l_f_fender", "r_f_fender"], ["l_f_door", "r_f_door"], ["l_quarter", "r_quarter"], ["l_taillamp", "r_taillamp"]]) expect(at(l) + 1).toBe(at(r));
+    expect(at("f_bumper")).toBe(0);
+    expect(at("r_f_fender")).toBeLessThan(at("l_f_door"));
+    expect(at("r_r_door")).toBeLessThan(at("l_quarter"));
+    expect(DEFAULT_PART_ORDER.at(-1)).toBe("r_bumper");
   });
 
   it("진단 번호를 부위 차례로(같은 부위는 지금 번호 차례)", () => {

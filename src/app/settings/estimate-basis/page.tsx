@@ -121,7 +121,7 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
                 </li>
                 <li>고객에게 보낸 뒤에는 번호는 그대로 두고 줄만 정렬합니다(고객·작업자가 본 번호가 바뀌지 않게).</li>
               </ul>
-              {isDefaultBasis(basis) && <p className="mt-2 text-xs text-[var(--muted)]">지금은 처음 값(차를 한 바퀴 도는 차례: 앞 → 운전석 옆 → 뒤 → 조수석 옆 → 위·적재함)입니다.</p>}
+              {isDefaultBasis(basis) && <p className="mt-2 text-xs text-[var(--muted)]">지금은 처음 값(앞에서 뒤로, 같은 자리면 운전석 먼저)입니다.</p>}
             </Card>
           </div>
         </div>
