@@ -1,5 +1,28 @@
 @import "tailwindcss";
 
+/*
+ * 숫자 글꼴(대표 2026-12-05 "글꼴 때문인지 금액이 들쭉날쭉"): 맥의 Apple SD Gothic Neo 는 숫자 폭이 제각각이고
+ * 같은 폭 숫자(tabular-nums)도 듣지 않는다. 숫자·쉼표·점·빼기표만 숫자 폭이 같은 기기 글꼴(Helvetica Neue·Arial·Segoe UI 등)로 그린다.
+ */
+@font-face {
+  font-family: "Num";
+  src: local("Helvetica Neue"), local("HelveticaNeue"), local("Arial"), local("ArialMT"), local("Segoe UI"), local("Roboto"), local("Liberation Sans");
+  font-weight: 100 549;
+  unicode-range: U+0030-0039, U+002B-002E, U+0025, U+20A9;
+}
+@font-face {
+  font-family: "Num";
+  src: local("Helvetica Neue Bold"), local("HelveticaNeue-Bold"), local("Arial Bold"), local("Arial-BoldMT"), local("Segoe UI Bold"), local("SegoeUI-Bold"), local("Roboto Bold"), local("Roboto-Bold"), local("Liberation Sans Bold"), local("LiberationSans-Bold");
+  font-weight: 550 900;
+  unicode-range: U+0030-0039, U+002B-002E, U+0025, U+20A9;
+}
+/* 같은 폭 숫자: 표와 tabular-nums 는 숫자 폭을 맞추고 글자 사이 맞춤(kerning, 예: '11')을 끈다 */
+table,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-kerning: none;
+}
+
 /* 색은 아래 토큰만 쓴다(앱 설계서 4.1). 다크 모드는 시스템 설정을 따른다. */
 @theme {
   /* 모서리: 입력·버튼 6px, 카드 10px */
@@ -7,7 +30,7 @@
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.625rem;
-  --font-sans: "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-sans: "Num", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
 }
 
 :root {
