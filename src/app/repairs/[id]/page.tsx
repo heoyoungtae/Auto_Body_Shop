@@ -1,3 +1,4 @@
+import { loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../_print-link";
 import { NeedsView } from "../../_needs-view";
@@ -14,8 +15,6 @@ import { itemLabel, REQ_METHOD_LABEL } from "@/modules/partner/techbay-items";
 import { ZONE_KIND_LABEL } from "@/modules/repair/damage-text";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import {
-  BODY_NOTES,
-  DEVICES,
   fuelLabel,
   RO_STATUS_LABEL,
 } from "@/modules/repair/rules";
@@ -116,6 +115,7 @@ export default async function RepairDetail({
   const [{ id }, { error, notice, view: viewQ }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
+  const wb = await loadWorkBasis(db);
   // 바꾼 것 없이 남은 변경 견적(견적 고치기만 누르고 나감)은 지우고 앞 승인대로 돌아간다(대표 2026-12-02)
   const dropped = can(user, "estimate.write") ? await dropUnchangedRevisions(db, user.id, id) : [];
   const r = await getRepair(db, id);
@@ -506,7 +506,7 @@ export default async function RepairDetail({
                 <CheckGroup
                   help="ro.bodyNotes"
                   name="bodyNotes"
-                  options={opts(BODY_NOTES)}
+                  options={opts([...new Set([...wb.bodyNotes, ...r.bodyNotes])])}
                   defaultChecked={r.bodyNotes}
                 />
               </div>
@@ -539,7 +539,7 @@ export default async function RepairDetail({
                   <CheckGroup
                     help="ro.devices"
                     name="devices"
-                    options={opts(DEVICES)}
+                    options={opts([...new Set([...wb.devices, ...r.devices])])}
                     defaultChecked={r.devices}
                   />
                 </div>

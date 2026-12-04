@@ -23,6 +23,8 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } fro
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { totals } from "./estimate-rules";
 import { afterCreditDelivery, creditCheck } from "@/modules/money/credit";
+import { loadWorkBasis } from "./work-basis-store";
+import { activeInspect } from "./work-basis";
 import { DELIVERY_NOTICES, judge, legalFreeDays, PAY_METHODS, type InspectInput } from "./inspect-rules";
 import { processLabel, STEP_GROUPS } from "./work-rules";
 import { receiptView, recordPayment } from "@/modules/money/receipts";
@@ -125,7 +127,7 @@ export async function judgeInspection(db: Db, actor: Actor, inspectionId: string
   const i = await openInspection(db, actor, inspectionId);
   const r = await roRow(db, i.repairOrderId);
   const p = await loadPolicy(db, seoulDate(now));
-  const res = judge(await processesOf(db, i.workOrderId), input, i.photos.length + (await reusedPhotos(db, p, r, i.workOrderId)), { gapMm: p["inspect.gap_mm"], filmMin: p["inspect.film_min_um"], filmMax: p["inspect.film_max_um"], photos: p["inspect.after_photos"], skipFilm: skipFilm(p, r) });
+  const res = judge(await processesOf(db, i.workOrderId), input, i.photos.length + (await reusedPhotos(db, p, r, i.workOrderId)), { gapMm: p["inspect.gap_mm"], filmMin: p["inspect.film_min_um"], filmMax: p["inspect.film_max_um"], photos: p["inspect.after_photos"], skipFilm: skipFilm(p, r) }, activeInspect(await loadWorkBasis(db)));
   if (!res.pass && !input.failNote.trim()) throw new InspectError(`불합격입니다(${res.fails.map((f) => f.why).join(" / ")}). 결함 위치와 내용을 적어 주세요`);
   await db.transaction(async (tx) => {
     await tx

@@ -17,7 +17,8 @@ import { seoulDate } from "@/modules/platform/time";
 import { checkAssignment, currentLevels } from "@/modules/staff/service";
 import { processEquipmentWarnings } from "@/modules/equipment/service";
 import { candidatesFor, checkWorkplace, chooseWorkplace, fillWorkplaces, listWorkplaces, workplaceState } from "@/modules/platform/branch";
-import { blockers, buildSteps, checksFor, damageProgress, DETAIL_KEYS, finishIssues, groupIssues, groupLabel, groupOf, groupSteps, isProcess, minutesBetween, processLabel, PROCESSES, splitMinutes, STEP_GROUPS, type GroupKey } from "./work-rules";
+import { loadWorkBasis } from "./work-basis-store";
+import { blockers, buildSteps, checksFor, damageProgress, DETAIL_KEYS, finishIssues, groupIssues, groupLabel, groupOf, groupSteps, isProcess, minutesBetween, processLabel, splitMinutes, STEP_GROUPS, type GroupKey } from "./work-rules";
 
 export class WorkError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -308,8 +309,9 @@ export async function finishStep(db: Db, actor: Actor, stepId: string, input: Fi
   if (!s.startedAt) throw new WorkError("시작하지 않은 공정입니다");
   if (s.endedAt) throw new WorkError("이미 끝난 공정입니다");
   const detail = Object.fromEntries(Object.entries(input.detail).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
-  const checks = isProcess(s.process) ? PROCESSES[s.process].checks.filter((c) => input.checks.includes(c)) : [];
-  const issues = finishIssues(s.process, { checks, photos: s.photos.length, detail });
+  const { procs } = await loadWorkBasis(db);
+  const checks = isProcess(s.process) ? procs[s.process].checks.filter((c) => input.checks.includes(c)) : [];
+  const issues = finishIssues(s.process, { checks, photos: s.photos.length, detail }, procs);
   if (issues.length) throw new WorkError(issues.join(" / "));
   await db.update(workStep).set({ endedAt: now, endedBy: actor.id, actualMinutes: minutesBetween(s.startedAt, now), checks, detail, note: clean(input.note) }).where(eq(workStep.id, stepId));
   await writeAudit(db, { actorId: actor.id, action: "work.finish", entityType: "work_order", entityId: w.docNo, after: { step: s.process, minutes: minutesBetween(s.startedAt, now), std: s.stdMinutes } });
@@ -385,7 +387,8 @@ export async function finishGroup(db: Db, actor: Actor, woId: string, key: strin
   if (todo.some((s) => !s.assignee)) throw new WorkError("담당이 정해지지 않은 공정이 있습니다. 공장장이 담당을 정한 뒤에 끝냅니다");
   const detail = Object.fromEntries(Object.entries(input.detail).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
   const perGroup = await photoPerGroup(db, w.repairOrderId, now);
-  const issues = groupIssues(todo.map((s) => ({ process: s.process, photos: s.photos.length })), { checks: input.checks, detail }, perGroup);
+  const { procs } = await loadWorkBasis(db);
+  const issues = groupIssues(todo.map((s) => ({ process: s.process, photos: s.photos.length })), { checks: input.checks, detail }, perGroup, procs);
   if (issues.length) throw new WorkError(issues.join(" / "));
   // 묶음 시작: 먼저 시작한 공정(첫 사진) 시각, 없으면 앞 묶음이 끝난 때
   const started = todo.map((s) => s.startedAt).filter((d): d is Date => !!d);
@@ -394,7 +397,7 @@ export async function finishGroup(db: Db, actor: Actor, woId: string, key: strin
   const mins = splitMinutes(minutesBetween(start, now), todo.map((s) => s.stdMinutes ?? 0));
   const note = clean(input.note);
   for (const [i, s] of todo.entries()) {
-    const checks = isProcess(s.process) ? PROCESSES[s.process].checks.filter((c) => checksFor(s.process, input.checks).includes(c)) : [];
+    const checks = isProcess(s.process) ? procs[s.process].checks.filter((c) => checksFor(s.process, input.checks).includes(c)) : [];
     const mine: Record<string, string> = Object.fromEntries(Object.entries(detail as Record<string, string>).filter(([k]) => (DETAIL_KEYS[s.process] ?? []).includes(k)));
     await db
       .update(workStep)

@@ -1,0 +1,52 @@
+▲ Next.js 16.4.5 (Turbopack)
+- Local:         http://localhost:3100
+- Network:       http://192.0.2.2:3100
+✓ Ready in 1571ms
+✓ Running next.config.ts took 3.4s
+- Experiments (use with caution):
+  · serverActions
+
+ GET /login 200 in 3.6s (next.js: 3.2s, proxy.ts: 44ms, application-code: 335ms)
+ GET /login 200 in 59ms (next.js: 4ms, proxy.ts: 6ms, application-code: 49ms)
+ POST /api/csp-report 204 in 528ms (next.js: 450ms, proxy.ts: 4ms, application-code: 74ms)
+ POST /api/csp-report 204 in 341ms (next.js: 15ms, proxy.ts: 321ms, application-code: 6ms)
+ POST /api/csp-report 204 in 32ms (next.js: 12ms, proxy.ts: 14ms, application-code: 5ms)
+ POST /api/csp-report 204 in 34ms (next.js: 16ms, proxy.ts: 13ms, application-code: 6ms)
+ GET /home 200 in 1132ms (next.js: 207ms, proxy.ts: 4ms, application-code: 921ms)
+ POST /login 200 in 1219ms (next.js: 5ms, proxy.ts: 7ms, application-code: 1207ms)
+  └─ ƒ loginAction({}) in 53ms src/app/login/actions.ts
+ GET /settings/work-basis 200 in 711ms (next.js: 545ms, proxy.ts: 8ms, application-code: 159ms)
+ POST /api/csp-report 204 in 25ms (next.js: 7ms, proxy.ts: 8ms, application-code: 10ms)
+ POST /api/csp-report 204 in 37ms (next.js: 14ms, proxy.ts: 12ms, application-code: 11ms)
+ POST /api/csp-report 204 in 46ms (next.js: 25ms, proxy.ts: 15ms, application-code: 7ms)
+ POST /api/csp-report 204 in 42ms (next.js: 4ms, proxy.ts: 27ms, application-code: 11ms)
+ GET /settings/work-basis?tab=inspect 200 in 184ms (next.js: 16ms, proxy.ts: 6ms, application-code: 162ms)
+ POST /api/csp-report 204 in 14ms (next.js: 4ms, proxy.ts: 2ms, application-code: 8ms)
+ POST /api/csp-report 204 in 15ms (next.js: 2ms, proxy.ts: 7ms, application-code: 6ms)
+ POST /api/csp-report 204 in 21ms (next.js: 11ms, proxy.ts: 5ms, application-code: 5ms)
+ POST /api/csp-report 204 in 10ms (next.js: 2ms, proxy.ts: 3ms, application-code: 5ms)
+ GET /settings/work-basis?tab=intake 200 in 96ms (next.js: 5ms, proxy.ts: 4ms, application-code: 88ms)
+ POST /api/csp-report 204 in 16ms (next.js: 6ms, proxy.ts: 3ms, application-code: 6ms)
+ POST /api/csp-report 204 in 14ms (next.js: 5ms, proxy.ts: 4ms, application-code: 6ms)
+ POST /api/csp-report 204 in 23ms (next.js: 10ms, proxy.ts: 7ms, application-code: 6ms)
+ POST /api/csp-report 204 in 17ms (next.js: 3ms, proxy.ts: 9ms, application-code: 5ms)
+✓ Compiled in 319ms
+ GET /login 200 in 140ms (next.js: 91ms, proxy.ts: 3ms, application-code: 46ms)
+ POST /api/csp-report 204 in 22ms (next.js: 14ms, proxy.ts: 3ms, application-code: 5ms)
+ POST /api/csp-report 204 in 18ms (next.js: 5ms, proxy.ts: 4ms, application-code: 8ms)
+ POST /api/csp-report 204 in 33ms (next.js: 18ms, proxy.ts: 9ms, application-code: 6ms)
+ POST /api/csp-report 204 in 18ms (next.js: 5ms, proxy.ts: 4ms, application-code: 9ms)
+ GET /home 200 in 823ms (next.js: 31ms, proxy.ts: 2ms, application-code: 790ms)
+ POST /login 200 in 907ms (next.js: 4ms, proxy.ts: 5ms, application-code: 898ms)
+  └─ ƒ loginAction({}) in 61ms src/app/login/actions.ts
+ GET /settings/work-basis?tab=inspect 200 in 227ms (next.js: 67ms, proxy.ts: 3ms, application-code: 157ms)
+ POST /api/csp-report 204 in 14ms (next.js: 5ms, proxy.ts: 4ms, application-code: 6ms)
+ POST /api/csp-report 204 in 15ms (next.js: 5ms, proxy.ts: 4ms, application-code: 6ms)
+ POST /api/csp-report 204 in 18ms (next.js: 10ms, proxy.ts: 4ms, application-code: 4ms)
+ POST /api/csp-report 204 in 13ms (next.js: 3ms, proxy.ts: 6ms, application-code: 4ms)
+ GET /settings/work-basis 200 in 125ms (next.js: 8ms, proxy.ts: 2ms, application-code: 114ms)
+ POST /api/csp-report 204 in 18ms (next.js: 6ms, proxy.ts: 5ms, application-code: 7ms)
+ POST /api/csp-report 204 in 20ms (next.js: 10ms, proxy.ts: 5ms, application-code: 5ms)
+ POST /api/csp-report 204 in 23ms (next.js: 12ms, proxy.ts: 5ms, application-code: 6ms)
+ POST /api/csp-report 204 in 10ms (next.js: 3ms, proxy.ts: 2ms, application-code: 4ms)
+✓ Compiled in 140ms

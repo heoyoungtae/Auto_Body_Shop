@@ -1,6 +1,7 @@
 // 수리 건(RO)·입고 점검(F-02-01) — 사내 표준서 STD-02 4절.
 // 수리 건은 상담 일지에서만 만든다: 고객·차량·보험·손상은 상담에서 그대로 불러오고 다시 묻지 않는다.
 // 점검 내용은 몇 번이고 나눠 저장할 수 있고, 고객 서명으로 마치면 잠긴다('다시 점검'으로만 풀림).
+import { loadWorkBasis } from "./work-basis-store";
 import { renumberDamages } from "./estimate-basis-store";
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -16,11 +17,9 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } from "@/modules/platform/storage";
 import { seoulDate } from "@/modules/platform/time";
 import {
-  BODY_NOTES,
   BODY_PARTS,
   cleanMarks,
   DAMAGE_KINDS,
-  DEVICES,
   diagnosisIssues,
   intakeHardIssues,
   intakeIssues,
@@ -132,15 +131,17 @@ export async function saveIntake(db: Db, actorId: string, id: string, input: Int
     await saveVehicle(db, actorId, v.customerId, { id: v.id, plateNo: v.plateNo, vin: vin ?? undefined, colorCode: color ?? undefined, mileage: ownMileage ? null : input.mileage }, seoulDate(now));
   }
   if (mileageChanged && ownMileage) await db.update(vehicle).set({ mileage: input.mileage, mileageOn: seoulDate(now), updatedAt: now }).where(eq(vehicle.id, v.id));
+  const wb = await loadWorkBasis(db);
   const values = {
     mileage: input.mileage,
-    bodyNotes: input.bodyNotes.filter((b) => BODY_NOTES.includes(b)),
+    // 목록은 설정 › 작업·검사 기준. 목록에서 뺀 값도 이미 저장된 것은 그대로 둔다
+    bodyNotes: input.bodyNotes.filter((b) => wb.bodyNotes.includes(b) || (r.bodyNotes ?? []).includes(b)),
     warningLights: clean(input.warningLights),
     marks: cleanMarks(input.marks),
     // '남긴 물품 없음'은 처음부터 체크돼 있으므로(대표 2026-12-01), 물품을 적었으면 적은 쪽을 따른다
     valuables: clean(input.valuables),
     valuablesNone: input.valuablesNone && !clean(input.valuables),
-    devices: input.devices.filter((d) => DEVICES.includes(d)),
+    devices: input.devices.filter((d) => wb.devices.includes(d) || (r.devices ?? []).includes(d)),
     keyCount: input.keyCount,
     keyTag: clean(input.keyTag) ?? r.docNo,
     coversOn: input.coversOn,

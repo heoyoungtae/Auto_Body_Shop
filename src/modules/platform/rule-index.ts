@@ -40,9 +40,10 @@ export const RULES: RuleEntry[] = [
   { k: "lineCat", g: "estimate", name: "견적 항목 구분 8가지를 나누는 기준", state: "builtin", where: "설정 › 견적 기준(옮길 곳)", bundle: 1 },
   { k: "bodyType", g: "estimate", name: "차종 이름 → 차형(세단·SUV…) 알아보기", state: "builtin", where: "설정 › 견적 기준(옮길 곳)", bundle: 1 },
   // 작업·검사(2묶음)
-  { k: "process", g: "work", name: "공정 13개·세 묶음", state: "builtin", where: "설정 › 작업·검사 기준(만들 곳)", bundle: 2 },
-  { k: "outCheck", g: "work", name: "출고 검사 항목", state: "builtin", where: "설정 › 작업·검사 기준(만들 곳)", bundle: 2 },
-  { k: "intakeCheck", g: "work", name: "입고 점검 목록(장착물·차 특이사항)", state: "builtin", where: "설정 › 작업·검사 기준(만들 곳)", bundle: 2 },
+  { k: "procChecks", g: "work", name: "공정별 자주 검사·사진 필수·기준 메모", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis" },
+  { k: "inspect", g: "work", name: "최종 검사 항목(F-05-01)·차례·묻는 공정", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis?tab=inspect" },
+  { k: "intake", g: "work", name: "입고 점검 목록(차체 특이 사항·장착 단말기)", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis?tab=intake" },
+  { k: "process", g: "work", name: "공정 이름·차례·세 묶음", state: "view", where: "설정 › 작업·검사 기준(보기만)", href: "/settings/work-basis", note: "견적 줄에서 작업 지시서 공정을 만드는 방식과 묶여 있어 보기만 합니다." },
   // 구매·돈(3묶음)
   { k: "expense", g: "money", name: "지출 계정 20개·통장 자동 분류 낱말", state: "builtin", where: "설정 › 돈·구매 기준(만들 곳)", bundle: 3 },
   { k: "receiving", g: "money", name: "입고 검수 항목·업체 평가 항목·재고 단위", state: "builtin", where: "설정 › 돈·구매 기준(만들 곳)", bundle: 3 },

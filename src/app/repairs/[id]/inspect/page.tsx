@@ -3,6 +3,8 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { inspectionContext, inspectionsOf, lastIndependenceNote } from "@/modules/repair/inspect";
 import { itemsFor } from "@/modules/repair/inspect-rules";
+import { activeInspect } from "@/modules/repair/work-basis";
+import { loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { RO_STATUS_LABEL } from "@/modules/repair/rules";
 import { processLabel } from "@/modules/repair/work-rules";
 import { AssistForm } from "../../../_assist";
@@ -25,7 +27,7 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
   const worked = ctx.workers.includes(user.id);
   // 직접 검사 사유는 지난번 적은 문장을 미리 채운다(고칠 수 있음)
   const selfNote = worked ? await lastIndependenceNote(db, user.id) : "";
-  const items = itemsFor(ctx.processes, ctx.limits.skipFilm, ctx.limits.photos <= 0);
+  const items = itemsFor(ctx.processes, ctx.limits.skipFilm, ctx.limits.photos <= 0, activeInspect(await loadWorkBasis(db)));
   const L = ctx.limits;
 
   return (
@@ -86,7 +88,7 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
                     <input type="hidden" name="roId" value={id} />
                     <input type="hidden" name="inspectionId" value={open.id} />
                     <input type="hidden" name="intent" value="judge" />
-                    <CheckGroup help="qc.passed" name="passed" options={items.map((i) => ({ value: i.key, label: `${i.group}: ${i.label} — ${i.pass}` }))} allLabel={ctx.quick ? "전부 합격" : undefined} />
+                    <CheckGroup help="qc.passed" name="passed" options={items.map((i) => ({ value: i.key, label: `${i.group}: ${i.label}${i.pass ? ` — ${i.pass}` : ""}` }))} allLabel={ctx.quick ? "전부 합격" : undefined} />
                     <div className="grid gap-3 md:grid-cols-2">
                       {items.some((i) => i.key === "gap") && <TextField help="qc.gapMm" name="gapMm" inputMode="decimal" />}
                       {items.some((i) => i.key === "film") && <TextField help="qc.filmUm" name="filmUm" />}

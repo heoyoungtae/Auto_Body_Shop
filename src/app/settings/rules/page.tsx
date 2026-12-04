@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { isDefaultBasis, loadBasis } from "@/modules/repair/estimate-basis-store";
 import { loadDetachRules } from "@/modules/repair/detach-rules";
+import { isDefaultWork, loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { RULE_BUNDLES, RULE_GROUPS, RULE_STATES, RULES, ruleCounts, type RuleGroup } from "@/modules/platform/rule-index";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, PageTitle } from "../../_ui";
@@ -13,12 +14,15 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
   await requireUser();
   const g = q.g && q.g in RULE_GROUPS ? (q.g as RuleGroup) : null;
   const db = await getDb();
-  const [basis, detach] = await Promise.all([loadBasis(db), loadDetachRules(db)]);
+  const [basis, detach, wb] = await Promise.all([loadBasis(db), loadDetachRules(db), loadWorkBasis(db)]);
   const changed: Record<string, boolean> = {
     partOrder: !isDefaultBasis(basis, "partOrder"),
     catOrder: !isDefaultBasis(basis, "catOrder"),
     calc: !isDefaultBasis(basis, "calc"),
     detach: detach.saved,
+    procChecks: !isDefaultWork(wb, "procs"),
+    inspect: !isDefaultWork(wb, "inspect"),
+    intake: !isDefaultWork(wb, "bodyNotes") || !isDefaultWork(wb, "devices"),
   };
   const list = g ? RULES.filter((r) => r.g === g) : RULES;
   const n = ruleCounts();

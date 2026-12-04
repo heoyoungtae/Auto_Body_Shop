@@ -393,6 +393,19 @@ export const PAGE_HELP = {
     ],
     refs: ["STD-08 설비·현장 관리", "본점·지점 구분 방식 제안(2026-11-19)"],
   },
+  "settings.workBasis": {
+    title: "작업·검사 기준",
+    purpose: "작업과 검사에 쓰는 기준을 보고 고칩니다(대표 원칙 2026-12-04: 모든 규칙은 설정에서). 공정마다 끝낼 때 확인하는 자주 검사·사진, 최종 검사 항목, 입고 점검 목록입니다.",
+    who: "모든 직원이 보고, 대표가 바꿉니다(권한표 '설정 바꾸기').",
+    steps: [
+      "'공정 자주 검사' 탭에서 공정 카드의 자주 검사(한 줄에 하나)·사진·기준 메모를 고치고 저장합니다.",
+      "'최종 검사 항목' 탭에서 항목을 켜고 끄거나, ▲▼로 차례를, ✎로 내용을 고치고, 오른쪽에서 새 항목을 더합니다.",
+      "'입고 점검 목록' 탭에서 차체 특이 사항·장착 단말기 목록을 고칩니다.",
+      "잘못 바꿨으면 '바꾼 이력' 탭에서 '이 바꿈 되돌리기'를 누릅니다.",
+    ],
+    tips: ["바꾼 기준은 다음에 끝내는 공정·다음 검사·다음 입고 점검부터 씁니다. 이미 남긴 기록은 그대로입니다.", "간극·도막 허용값과 사진 장수는 설정 › 정책값에서 고칩니다.", "공정 이름·차례·세 묶음은 작업 지시서를 만드는 방식과 묶여 있어 보기만 합니다."],
+    refs: ["STD-04 작업", "STD-05 검사·출고", "모든 규칙 설정에서 관리 검토(2026-12-04)"],
+  },
   "settings.rules": {
     title: "규칙 한눈에",
     purpose: "앱이 따르는 규칙(기준)이 어디서 정해지는지 한 목록으로 봅니다. 대표 원칙(2026-12-04): 앱 안에 박힌 기준은 알 수 없으므로 모든 규칙은 설정에서 관리합니다. 아직 앱 안에 박힌 규칙은 회색으로 보이고, 묶음 차례(1 견적 → 2 작업·검사 → 3 돈·구매 → 4 인사·품질)로 설정에 옮깁니다.",
@@ -3756,6 +3769,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/tv/techbay": "tvTechbay",
   "/settings/body-parts": "settings.bodyParts",
   "/settings/rules": "settings.rules",
+  "/settings/work-basis": "settings.workBasis",
   "/settings/estimate-basis": "settings.estimateBasis",
   "/settings/estimate-rules": "settings.estimateRules",
   "/settings/branches": "settings.branches",
