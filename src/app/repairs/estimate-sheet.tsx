@@ -1,5 +1,6 @@
 // 법정 서식 [별지 제89호의3 서식] 자동차점검ㆍ정비견적서 본문. 직원 인쇄 화면과 내 차 수첩(고객)이 같이 쓴다.
 // 차량·사업자 칸은 발급할 때 고정한 값(snapshot)을 쓴다. 하단 안내 문구는 서식 원문이다.
+import { FitPage } from "../_fit-page";
 import { shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
 import type { getEstimate } from "@/modules/repair/estimate";
 import { totals } from "@/modules/repair/estimate-rules";
@@ -34,6 +35,7 @@ export function EstimateSheet({ e, fileBase = "/api/files/" }: { e: Awaited<Retu
   const MIN_ROWS = 12;
   const blanks = Math.max(0, MIN_ROWS - e.lines.length);
   return (
+  <FitPage>
   <article className="mx-auto max-w-[190mm] bg-white p-4 text-[11px] leading-snug text-black print:max-w-none print:p-0">
     <p className="text-[10px]">■ 자동차관리법 시행규칙 [별지 제89호의3 서식] &lt;개정 2023. 6. 9.&gt;</p>
     <h1 className="my-2 text-center text-xl font-bold tracking-[0.3em]">자동차점검ㆍ정비견적서</h1>
@@ -204,5 +206,6 @@ export function EstimateSheet({ e, fileBase = "/api/files/" }: { e: Awaited<Retu
     </div>
     {e.validUntil && <p className="mt-2 text-[10px] text-neutral-600">유효기간: {e.validUntil}까지 · 예상 출고일 {e.dueDate ?? "—"} · 추가 작업은 사전 승인 후 진행합니다(사내 표준서 STD-03 5절).</p>}
   </article>
+  </FitPage>
   );
 }

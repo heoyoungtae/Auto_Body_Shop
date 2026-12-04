@@ -1,5 +1,6 @@
 // 법정 서식 [별지 제89호의2서식] 자동차점검ㆍ정비명세서 본문. 직원 인쇄 화면과 내 차 수첩(고객)이 같이 쓴다.
 // 차량·사업자·정비 내역은 발급할 때 고정한 값(snapshot)을 쓴다.
+import { FitPage } from "../_fit-page";
 import { shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
 import type { repairStatement } from "@/db/schema";
 import { SignMark } from "./sign-mark";
@@ -25,6 +26,7 @@ export function StatementSheet({ st, s, fileBase = "/api/files/" }: { st: typeof
   const MIN_ROWS = 12;
   const [y, m, d] = st.issuedOn.split("-");
   return (
+  <FitPage>
   <article className="mx-auto max-w-[190mm] bg-white p-4 text-[11px] leading-snug text-black print:max-w-none print:p-0">
     <p className="text-[10px]">■ 자동차관리법 시행규칙 [별지 제89호의2서식] &lt;개정 2025. 2. 14.&gt;</p>
     <h1 className="my-2 text-center text-xl font-bold tracking-[0.3em]">자동차점검ㆍ정비명세서</h1>
@@ -185,5 +187,6 @@ export function StatementSheet({ st, s, fileBase = "/api/files/" }: { st: typeof
       명세서 {st.docNo} · 사내 보증: {s.warranty.map((w) => `${w.kind} ${w.until}까지`).join(", ") || "—"} · 도장 후 {s.noWashDays}일 동안 세차·왁스 금지 · 이 차의 법정 무상 점검·정비 기간 {s.legalFreeDays}일
     </p>
   </article>
+  </FitPage>
   );
 }

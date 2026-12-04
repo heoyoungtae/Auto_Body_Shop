@@ -6,6 +6,7 @@ import type { CarLook } from "@/modules/repair/body-map";
 import { PAINT_GRADES } from "@/modules/repair/labor";
 import { partName } from "@/modules/repair/rules";
 import { CarMap } from "./car-map";
+import { FitPage } from "../_fit-page";
 import { damageFills, damagePins, isPartPaint } from "./damage-map";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 import { sideText } from "@/modules/repair/side-words";
@@ -72,6 +73,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
   const cell = "border border-black px-2 py-1.5 align-top";
   const head = "border border-black bg-neutral-100 px-2 py-1 text-center text-[13px] font-semibold";
   return (
+    <FitPage>
     <article className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[15px] leading-snug text-black print:max-w-none print:p-0">
       <header className="flex items-start justify-between gap-3 border-b-4 border-black pb-2">
         <div className="min-w-0">
@@ -167,5 +169,6 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
       )}
       <p className="mt-2 text-right text-[11px]">작업자용(금액 없음) · {printedAt} 인쇄 · 견적이 바뀌면 다시 뽑아 붙이세요</p>
     </article>
+    </FitPage>
   );
 }
