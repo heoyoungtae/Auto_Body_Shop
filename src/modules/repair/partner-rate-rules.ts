@@ -112,6 +112,8 @@ export function techbaySeed(): Record<string, RatePair> {
   set("RR-mirror", 30_000, 30_000);
   set("RI-handle", 20_000, 30_000);
   set("RI-taillamp", 30_000, 30_000);
+  // 그릴 탈부착 3만(대표 2026-12-04). 전면 하단 그릴은 앞범퍼로 읽어 앞범퍼 탈부착
+  set("RR-grille", 30_000, 30_000);
   // 헤드램프 탈부착: 한쪽이든 양쪽이든 3만(대표 2026-12-04)
   set("RI-headlamp", 30_000, 30_000);
   set("RI-molding", 20_000, 20_000);

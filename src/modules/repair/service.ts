@@ -435,7 +435,8 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
       suggested: s.method,
       methodReason: method !== s.method ? "업체(테크베이) 요청 방법" : null,
       calibrate: !!needsCalibration(it.part, v?.options ?? []),
-      note: `테크베이 요청 ${l.no}번: ${l.text} — 실제 손상을 보고 크기·도장 손상을 고치세요`,
+      // 요청 방법을 못 읽은 채 확인된 예전 주문: 기준표 제안을 넣되 확인하라고 적는다(지금은 입고 전 확인에서 직원이 고른다)
+      note: `테크베이 요청 ${l.no}번: ${l.text} — ${l.method ? "" : "요청 방법을 읽지 못해 기준표 제안을 넣었습니다. 수리 방법을 확인하고, "}실제 손상을 보고 크기·도장 손상을 고치세요`,
       createdBy: actorId,
     });
   }

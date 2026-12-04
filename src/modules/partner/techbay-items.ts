@@ -63,7 +63,7 @@ export function methodIn(s: string, r: CompiledRules = DEFAULT_RULES): ReqMethod
  * '-' 뒤가 요청 방법이다. 괄호 속 '(도색)'은 그 부품도 도장한다는 뜻이고, '부분'이라는 말이 없으면 한판(판 전체) 도색이다.
  * 예: '뒤 범퍼 상단(도색) 유격 - 재조립' → 탈부착·재조립 + 한판 도장
  */
-export function requestOf(s: string, r: CompiledRules = DEFAULT_RULES): { method: ReqMethod | null; scope: "full" | "part"; inner: boolean; detach: boolean } {
+export function requestOf(s: string, r: CompiledRules = DEFAULT_RULES): { method: ReqMethod | null; scope: "full" | "part"; inner: boolean; detach: boolean; tail: string } {
   const cut = s.search(/\s[-–—]\s*[^-–—]*$/);
   const head = cut >= 0 ? s.slice(0, cut) : s;
   const tail = cut >= 0 ? s.slice(cut).replace(/^\s*[-–—]\s*/, "") : "";
@@ -76,8 +76,13 @@ export function requestOf(s: string, r: CompiledRules = DEFAULT_RULES): { method
   } else if (method === "paint" && /재조립|탈부착|유격/.test(compact(s))) detach = true;
   const scope = ruleRe(r.scopePart).test(compact(tail || s)) ? "part" : "full";
   const inner = ruleRe(r.inner).test(compact(head));
-  return { method, scope, inner, detach };
+  return { method, scope, inner, detach, tail: tail.trim() };
 }
+
+/** 요청 방법을 못 읽은 줄의 안내(대표 2026-12-04 "도장이 없는데 도장이라고 나옴": '- 정비'를 판금·도장으로 지어내지 않는다) */
+export const NO_METHOD = "요청 방법을 알아보지 못했습니다";
+export const noMethodWhy = (tail: string) =>
+  `${NO_METHOD}${tail ? `('${tail.slice(0, 20)}')` : ""}. 아래에서 판금·도장, 도장만, 탈부착·재조립, 교환 가운데 고르세요. 자주 쓰는 말이면 설정 › 테크베이 '요청 방법'에 낱말을 더해 두면 다음부터 바로 알아듣습니다`;
 
 /** 큰 판에 붙은 작은 부품(테크베이에서 자주 나오는 말). 견적은 그 부품 공임으로 잡는다 */
 export function subIn(s: string, r: CompiledRules = DEFAULT_RULES): string | undefined {
@@ -146,6 +151,8 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
       if (!items.some((x) => x.part === p && x.kind === kind && x.sub === sub)) items.push({ part: p, kind, ...extra });
     }
   }
+  // 방법을 못 읽으면 진단 기준표 제안(손상 종류 → 판금·도장 등)으로 채우지 않고 직원이 고르게 한다
+  if (!method && items.length) issues.push(noMethodWhy(req.tail));
   if (method && NOT_OURS.includes(method)) issues.push(`${REQ_METHOD_LABEL[method]}은(는) 우리가 하지 않는 작업입니다. 판금·도장으로 받을지, 하지 않고 기타 요구로 둘지 골라 주세요`);
   const uniq = [...new Set(issues)];
   const status: LineStatus = !items.length && !ask.side && !ask.fr ? "none" : uniq.length ? "check" : "ok";
@@ -158,8 +165,10 @@ export function parseOrderItems(items: { type: string; content: string }[], word
 }
 
 // ── 확인(직원이 줄마다 고른 것) ─────────────────────
-/** 줄마다: 고쳐 적은 글, 기타 요구로 둠(손상 아님·하지 않음), 덴트·광택을 판금·도장으로 받음 */
-export type LineDecision = { read?: string; skip?: boolean; asPartial?: boolean };
+/** 줄마다: 고쳐 적은 글, 기타 요구로 둠(손상 아님·하지 않음), 덴트·광택을 판금·도장으로 받음, 못 읽은 요청 방법을 직원이 고름 */
+export type LineDecision = { read?: string; skip?: boolean; asPartial?: boolean; method?: OurMethod };
+export const OUR_METHODS: OurMethod[] = ["partial", "paint", "detach", "replace"];
+export const isOurMethod = (s: unknown): s is OurMethod => typeof s === "string" && (OUR_METHODS as string[]).includes(s);
 export type CheckedLine = {
   no: number;
   type: string;
@@ -198,11 +207,13 @@ export function resolveCheck(items: { type: string; content: string }[], decisio
       return;
     }
     const notOurs = !!p.method && NOT_OURS.includes(p.method);
-    const rest = p.issues.filter((x) => !/우리가 하지 않는 작업/.test(x));
+    // 직원이 고른 방법은 못 읽은 줄에만 쓴다(읽은 줄은 글을 고쳐 다시 읽는다)
+    const picked = !p.method && isOurMethod(d.method) ? d.method : null;
+    const rest = p.issues.filter((x) => !/우리가 하지 않는 작업/.test(x) && !(picked && x.startsWith(NO_METHOD)));
     if (!p.items.length) open.push({ no, why: rest[0] ?? "부위 이름을 찾지 못했습니다" });
     else if (rest.length) open.push({ no, why: rest[0] });
     else if (notOurs && !d.asPartial) open.push({ no, why: `${REQ_METHOD_LABEL[p.method!]}은(는) 하지 않는 작업입니다. 판금·도장으로 받거나 기타 요구로 두세요` });
-    const method = notOurs ? (d.asPartial ? "partial" : null) : (p.method as OurMethod | null);
+    const method = notOurs ? (d.asPartial ? "partial" : null) : picked ?? (p.method as OurMethod | null);
     lines.push({ no, type: p.type, text: p.text, read: p.read, skip: false, method, items: p.items });
   });
   return { lines, open };

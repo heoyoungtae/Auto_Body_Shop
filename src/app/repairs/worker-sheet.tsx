@@ -3,6 +3,7 @@
 import type { getEstimate } from "@/modules/repair/estimate";
 import type { roDamage } from "@/db/schema";
 import type { CarLook } from "@/modules/repair/body-map";
+import type { TextRules } from "@/modules/repair/damage-text";
 import { PAINT_GRADES } from "@/modules/repair/labor";
 import { partName } from "@/modules/repair/rules";
 import { CarMap } from "./car-map";
@@ -65,7 +66,7 @@ function Work({ lines }: { lines: Line[] }) {
   );
 }
 
-export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: { e: Est; damages: Damage[]; car: CarLook; dueDate: string | null; orderNote: string | null; printedAt: string }) {
+export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, words }: { e: Est; damages: Damage[]; car: CarLook; dueDate: string | null; orderNote: string | null; printedAt: string; /** 부위 낱말표(설정 › 테크베이 › 부위 이름) */ words?: TextRules }) {
   const lines = workerLines(e);
   const v = e.vehicle;
   const byDamage = new Map<string, Line[]>();
@@ -73,7 +74,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt }: 
   const shown = damages.filter((d) => byDamage.has(d.id));
   const loose = lines.filter((l) => !l.damageId || !shown.some((d) => d.id === l.damageId));
   // 인쇄 전 검사(대표 2026-12-03): 번호와 작업이 어긋난 줄이 있으면 크게 알린다
-  const wrong = lineMismatches(lines, damages);
+  const wrong = lineMismatches(lines, damages, words);
   const carName = [v.maker, v.model, v.generation].filter(Boolean).join(" ");
   const grade = PAINT_GRADES[e.paintGrade as keyof typeof PAINT_GRADES];
   const answered = e.status === "accepted" || e.status === "partial";
