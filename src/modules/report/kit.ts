@@ -57,7 +57,9 @@ export type RChart = {
   empty?: string;
   note?: string;
 };
-export type ReportBody = { kpis: Metric[]; tables: RTable[]; charts?: RChart[]; trends?: TrendDef[]; notes?: string[] };
+/** 보고서별 보기 기준(주소 b=, 기간을 바꿔도 이어 감). 예: 차종·부위 분석의 출고 건/입고 건 */
+export type ReportViews = { label: string; help: PanelHelpKey; value: string; options: { value: string; label: string }[]; note?: string };
+export type ReportBody = { kpis: Metric[]; tables: RTable[]; charts?: RChart[]; views?: ReportViews; trends?: TrendDef[]; notes?: string[] };
 export type Builder = (c: Ctx) => Promise<ReportBody>;
 
 export const tsRange = (p: { from: string; to: string }) => ({

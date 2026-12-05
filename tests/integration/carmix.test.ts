@@ -38,6 +38,17 @@ describe("차종·부위 분석", () => {
     const heat = r.body.charts!.find((c) => c.key === "bodyParts")!;
     expect(heat.cats).toEqual(["SUV"]);
     expect(heat.grid![0].reduce((a, x) => a + x, 0)).toBe(dmg.length);
+    // 입고 건 기준: 아직 출고 전인 차도 승인 견적 금액으로 센다
+    const two = await approvedRepair(db, ids, at("2026-11-12"));
+    const owner = { id: ids.owner, roles: ["owner" as const] };
+    const out = await runReport(db, owner, "carmix", customPeriod("2026-11-01", "2026-11-30"), "prev", at("2026-11-30"));
+    expect(out.body.kpis.find((x) => x.key === "n")!.value).toBe(1);
+    expect(out.body.views!.value).toBe("out");
+    const inn = await runReport(db, owner, "carmix", customPeriod("2026-11-01", "2026-11-30"), "prev", at("2026-11-30"), { b: "in" });
+    expect(inn.body.views!.value).toBe("in");
+    expect(inn.body.kpis.find((x) => x.key === "n")!.value).toBe(2);
+    expect(inn.body.views!.note).toMatch(/1건은 아직 작업 중/);
+    expect(two.roId).toBeTruthy();
     // 기간 밖이면 없음
     const empty = await runReport(db, { id: ids.owner, roles: ["owner"] }, "carmix", customPeriod("2026-10-01", "2026-10-31"), "prev", at("2026-11-30"));
     expect(empty.body.tables.find((t) => t.key === "body")!.rows).toHaveLength(0);
