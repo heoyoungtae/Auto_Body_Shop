@@ -6276,6 +6276,8 @@ export const FIELD_HELP = {
   "eval.redoZero": { label: "품질 0점 기준(%)", hint: "다시 한 작업 비율이 이만큼이면 품질 0점, 0%면 100점", example: "20" },
   "eval.speedTop": { label: "속도 100점 기준", hint: "속도 지수(기준 시간 ÷ 걸린 시간 × 100)가 이 값 이상이면 100점", example: "130" },
   "eval.speedZero": { label: "속도 0점 기준", hint: "속도 지수가 이 값 이하이면 0점", example: "50" },
+  "eval.byBody": { label: "차형별 기준 시간", hint: "차종마다 같은 파츠도 크기·구조가 달라 걸리는 시간이 다릅니다. '차형마다 따로'면 세단·SUV 등 차형×파츠×작업 중앙값과 비교하고, 표본이 모자라면 파츠×작업으로 비교합니다" },
+  "eval.bodyMin": { label: "차형별 최소 표본", hint: "차형×파츠×작업 표본이 이보다 적으면 모든 차형을 합친 파츠×작업 기준 시간을 씁니다", example: "5" },
   "eval.multiMin": { label: "할 줄 아는 작업 기준", hint: "기간 안에 이 건수 이상 해낸 작업만 다능공에 셉니다", example: "3" },
   "eval.grade": { label: "판정 기준", hint: "총점이 이 점수 이상이면 이 판정(A > B > C, 나머지 D)", example: "85" },
   "rsc.followOn": {

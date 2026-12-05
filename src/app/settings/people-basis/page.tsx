@@ -338,6 +338,8 @@ async function EvalCard({ canEdit }: { canEdit: boolean }) {
           <div className="flex flex-wrap gap-3">
             <div>{num("eval.baselineDays", "baselineDays", o.baselineDays, "일", 7, 3650)}</div>
             <div>{num("eval.baselineMin", "baselineMin", o.baselineMin, "건", 1, 100)}</div>
+            <RadioRow help="eval.byBody" name="byBody" defaultValue={o.byBody ? "on" : "off"} options={[{ value: "on", label: "차형마다 따로" }, { value: "off", label: "모든 차형 함께" }]} />
+            <div>{num("eval.bodyMin", "bodyMin", o.bodyMin, "건", 1, 100)}</div>
             <div>{num("eval.redoZero", "redoZero", o.redoZero, "%", 1, 100)}</div>
             <div>{num("eval.speedTop", "speedTop", o.speedTop, "", 1, 1000)}</div>
             <div>{num("eval.speedZero", "speedZero", o.speedZero, "", 0, 1000)}</div>

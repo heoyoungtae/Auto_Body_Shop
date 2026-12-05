@@ -5,7 +5,7 @@ import { and, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { appUser, rscLog, workOrder, workStep, repairOrder } from "@/db/schema";
 import { seoulDate } from "@/modules/platform/time";
 import { processLabel } from "@/modules/repair/work-rules";
-import { type Builder, type Row, avg, both, m, pct, round1, sum, tsRange } from "./kit";
+import { type Builder, type RChart, type Row, avg, both, m, pct, round1, sum, tsRange } from "./kit";
 
 type Log = typeof rscLog.$inferSelect;
 const H = 3600_000;
@@ -136,7 +136,10 @@ export const rscReport: Builder = async (c) => {
     return { cells: [`${x.roNo} ${processLabel(x.process)}`, nm(x.app?.assignee), nm(x.assignee), x.app?.assignee ? (same ? "같음" : "다름") : "배정 없었음", x.app?.actualMinutes != null ? round1(x.app.actualMinutes / 60) : null, x.act != null ? round1(x.act / 60) : null], href: `/repairs/${x.roId}`, tone: x.app?.assignee && !same ? "warn" : undefined };
   });
 
+  const charts = rscCharts(a, taskRows, workers, rooms, periodHours, la);
+
   return {
+    charts,
     kpis: [
       m("done", "관제 작업 완료", "건", people(a).length, people(b).length, { note: "작업자가 끝낸 것(출고 때 저절로 완료된 것 빼고)" }),
       m("work", "평균 작업 시간", "시간", round1(avgWork(a)), round1(avgWork(b)), { better: "down", note: "관제 '시작' → '완료'" }),
@@ -167,3 +170,100 @@ export const rscReport: Builder = async (c) => {
     notes: ["관제(테크베이 도색/판금 관제시스템)는 읽기만 합니다. 기록은 관제 따라 공정 진행이 켜진 동안 10분마다 쌓입니다."],
   };
 };
+
+/** 관제 작업 이름 차례(색이 작업마다 고정되게). 모르는 이름은 뒤에 */
+const TASK_ORDER = ["탈착", "부품", "판금", "샌딩", "조색/도장", "부착"];
+const WEEK = ["월", "화", "수", "목", "금", "토", "일"];
+const LEAD_BINS: [number, string][] = [
+  [1, "1일 안"],
+  [2, "1~2일"],
+  [3, "2~3일"],
+  [5, "3~5일"],
+  [7, "5~7일"],
+  [Infinity, "7일 넘게"],
+];
+
+/** 분석 그림 5가지(대표 2026-12-05): 병목·작업자·방·요일×시간·리드타임 분포 */
+function rscCharts(
+  a: { inP: Task[]; work: Map<number, number> },
+  taskRows: { n: string; avgW: number | null; avgWait: number | null }[],
+  workers: Map<string, Task[]>,
+  rooms: Map<string, { n: number; hrs: number }>,
+  periodHours: number,
+  lead: { days: number }[],
+): RChart[] {
+  const kinds = [...new Set(a.inP.map((t) => t.task))].sort((x, y) => (TASK_ORDER.indexOf(x) + 1 || 99) - (TASK_ORDER.indexOf(y) + 1 || 99) || x.localeCompare(y, "ko"));
+  const ws = [...workers.entries()].sort((x, y) => y[1].length - x[1].length).slice(0, 15);
+  const rs = [...rooms.entries()].sort((x, y) => y[1].hrs - x[1].hrs).slice(0, 15);
+  // 요일 × 시간(완료 시각, 서울)
+  const grid = WEEK.map(() => Array.from({ length: 24 }, () => 0));
+  for (const t of a.inP) {
+    if (t.auto) continue;
+    const d = new Date(t.end.getTime() + 9 * 3600_000);
+    grid[(d.getUTCDay() + 6) % 7][d.getUTCHours()]++;
+  }
+  const used = grid.flatMap((r) => r.map((v, h) => (v ? h : -1))).filter((h) => h >= 0);
+  const h0 = Math.min(8, ...used);
+  const h1 = Math.max(19, ...used);
+  const hours = Array.from({ length: h1 - h0 + 1 }, (_, i) => h0 + i);
+  return [
+    {
+      key: "bottleneck",
+      title: "작업별 작업·대기 시간",
+      help: "rep.c.rscBottleneck",
+      kind: "hbar",
+      unit: "시간",
+      cats: taskRows.map((r) => r.n),
+      series: [
+        { label: "평균 작업", values: taskRows.map((r) => round1(r.avgW)) },
+        { label: "평균 대기", values: taskRows.map((r) => round1(r.avgWait)) },
+      ],
+      empty: "이 기간 관제 작업 기록이 없습니다.",
+      note: "위에 있을수록 대기가 긴 작업(병목)",
+    },
+    {
+      key: "workers",
+      title: "작업자별 완료(작업 종류별)",
+      help: "rep.c.rscWorkers",
+      kind: "stack",
+      unit: "건",
+      cats: ws.map(([w]) => w),
+      series: kinds.map((k) => ({ label: k, values: ws.map(([, xs]) => xs.filter((t) => t.task === k).length) })),
+      empty: "이 기간 작업자 기록이 없습니다.",
+      note: ws.length < workers.size ? `완료가 많은 ${ws.length}명만` : undefined,
+    },
+    {
+      key: "rooms",
+      title: "방별 사용률",
+      help: "rep.c.rscRooms",
+      kind: "hbar",
+      unit: "%",
+      cats: rs.map(([k]) => k),
+      series: [{ label: "사용률", values: rs.map(([, r]) => round1(pct(r.hrs, periodHours))) }],
+      empty: "이 기간 방 기록이 없습니다.",
+    },
+    {
+      key: "hours",
+      title: "요일 × 시간대 작업 완료",
+      help: "rep.c.rscHours",
+      kind: "heat",
+      unit: "건",
+      cats: WEEK,
+      series: [],
+      cols: hours.map((h) => `${h}시`),
+      grid: grid.map((r) => hours.map((h) => r[h])),
+      empty: "이 기간 관제 작업 기록이 없습니다.",
+      note: "진할수록 그 시간에 끝낸 작업이 많음(관제 '완료' 시각 기준)",
+    },
+    {
+      key: "lead",
+      title: "리드타임 분포",
+      help: "rep.c.rscLead",
+      kind: "bar",
+      unit: "대",
+      cats: LEAD_BINS.map(([, l]) => l),
+      series: [{ label: "차", values: LEAD_BINS.map(([hi], i) => lead.filter((x) => x.days < hi && x.days >= (i ? LEAD_BINS[i - 1][0] : 0)).length) }],
+      empty: "이 기간 관제 작업이 다 끝난 차가 없습니다.",
+    },
+  ];
+}

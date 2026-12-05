@@ -7,7 +7,7 @@ let seq = 1;
 const task = (worker: string | null, mins: number, o: Partial<EvTask> & { at?: number } = {}): EvTask => {
   const end = new Date(T0 + (o.at ?? seq * 3600_000));
   const id = seq++;
-  return { id, vehicle: o.vehicle ?? id, plate: "12가3456", roId: null, part: o.part ?? 1, partName: o.partName ?? "앞범퍼", task: o.task ?? "탈착", start: o.start === undefined ? new Date(end.getTime() - mins * 60_000) : o.start, end, worker, auto: o.auto ?? false };
+  return { id, vehicle: o.vehicle ?? id, plate: "12가3456", roId: null, part: o.part ?? 1, partName: o.partName ?? "앞범퍼", task: o.task ?? "탈착", start: o.start === undefined ? new Date(end.getTime() - mins * 60_000) : o.start, end, worker, auto: o.auto ?? false, body: o.body ?? null };
 };
 
 describe("작업 효율 평가", () => {
@@ -42,5 +42,33 @@ describe("작업 효율 평가", () => {
     expect(evalIssues(EVAL_DEFAULTS)).toEqual([]);
     expect(evalIssues({ ...EVAL_DEFAULTS, weights: { ...EVAL_DEFAULTS.weights, quality: 40 } })[0]).toMatch(/110점/);
     expect(evalIssues({ ...EVAL_DEFAULTS, grades: { A: 70, B: 80, C: 50 } }).join()).toMatch(/A > B > C/);
+  });
+});
+
+describe("차형별 기준 시간·분석 그림 PNG(대표 2026-12-05)", () => {
+  it("차형×파츠×작업 표본이 넉넉하면 그것, 모자라면 파츠×작업", async () => {
+    const { baselines } = await import("@/modules/staff/work-eval");
+    const suv = Array.from({ length: 6 }, () => task("김", 60, { body: "suv" }));
+    const sedan = Array.from({ length: 3 }, () => task("김", 20, { body: "sedan" }));
+    const b = baselines([...suv, ...sedan], EVAL_DEFAULTS);
+    expect(b.of(suv[0])).toMatchObject({ by: "차형·파츠·작업", min: 60 });
+    expect(b.of(sedan[0])).toMatchObject({ by: "파츠·작업" });
+    const off = baselines([...suv, ...sedan], { ...EVAL_DEFAULTS, byBody: false });
+    expect(off.of(suv[0])).toMatchObject({ by: "파츠·작업" });
+  });
+
+  it("그림 종류마다 PNG", async () => {
+    const { chartPng } = await import("@/modules/report/hwpx/chart-png");
+    const base = { key: "k", title: "t", help: "rep.c.rscLead" as const, unit: "건" as const, cats: ["가", "나"] };
+    for (const c of [
+      { ...base, kind: "hbar" as const, series: [{ label: "a", values: [1, 2] }], marks: [{ at: 1, label: "m" }] },
+      { ...base, kind: "stack" as const, series: [{ label: "a", values: [1, 2] }, { label: "b", values: [3, null] }] },
+      { ...base, kind: "bar" as const, series: [{ label: "a", values: [1, 0] }], tones: ["ok" as const, null] },
+      { ...base, kind: "heat" as const, series: [], cols: ["1", "2", "3"], grid: [[1, 0, 2], [0, 0, 5]] },
+    ]) {
+      const png = chartPng(c);
+      expect(png.subarray(1, 4).toString()).toBe("PNG");
+      expect(png.readUInt32BE(16)).toBe(900);
+    }
   });
 });

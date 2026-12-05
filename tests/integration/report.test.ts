@@ -122,6 +122,11 @@ describe("보고서", () => {
       for (const p of [periodOf("month", "2026-11-11"), customPeriod("2026-01-01", "2026-11-11")]) {
         const out = await runReport(db, owner, r.id, p, "yoy", now);
         for (const t of out.body.tables) for (const row of t.rows) expect(row.cells.length, `${r.id}/${t.key}`).toBe(t.cols.length);
+        for (const ch of out.body.charts ?? []) {
+          expect(PANEL_HELP[ch.help], `${r.id}/${ch.key} 도움말`).toBeTruthy();
+          if (ch.kind === "heat") expect(ch.grid!.length, `${r.id}/${ch.key}`).toBe(ch.cats.length);
+          else for (const s of ch.series) expect(s.values.length, `${r.id}/${ch.key}/${s.label}`).toBe(ch.cats.length);
+        }
       }
     }
   });

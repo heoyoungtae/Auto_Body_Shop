@@ -13,12 +13,13 @@ import { delta, fmtMetric } from "@/modules/report/service";
 import { seoulDate } from "@/modules/platform/time";
 import type { PanelHelpKey } from "@/modules/help/panels";
 import { requireUser } from "../../_lib/session";
-import { Badge, buttonClass, Card, fmtTime, PageTitle } from "../../_ui";
+import { Badge, buttonClass, Card, fmtTime, PageTitle, Panels } from "../../_ui";
 import { PeriodBar, periodHref } from "../_period-bar";
 import { PdfButton, PrintButton } from "../print-button";
 import { familyReports, FamilyTabs, ReportTabs, visibleTabs } from "../_tabs";
 import { RememberTab } from "../_remember-tab";
 import { ReportTable } from "../report-table";
+import { ReportChart } from "../report-chart";
 
 /** 표 칸 숫자: 단위는 머리줄에 있으므로 숫자만(원·건·대는 정수, 나머지는 소수 한 자리) */
 const fmtNum = (v: number, unit?: string) => (unit === "원" || unit === "건" || unit === "대" || !unit ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString("ko-KR");
@@ -184,6 +185,16 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             </table>
           </div>
         </Card>
+      )}
+
+      {!!r.body.charts?.length && (
+        <Panels min="30rem" className="report-charts print:block print:space-y-3">
+          {r.body.charts.map((ch) => (
+            <Card key={ch.key} title={ch.title} help={{ kind: "panel", id: ch.help }}>
+              <ReportChart c={ch} />
+            </Card>
+          ))}
+        </Panels>
       )}
 
       {r.body.tables.map((t) => {
