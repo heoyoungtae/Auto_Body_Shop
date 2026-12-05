@@ -1,6 +1,7 @@
 // 작업·검사 기준(대표 2026-12-04 "모든 규칙은 설정에서", 2묶음): 공정별 자주 검사·사진·기준 메모, 최종 검사 항목, 입고 점검 목록.
 // 처음 값은 지금까지 앱에 있던 값(work-rules PROCESSES, inspect-rules INSPECT_ITEMS, rules BODY_NOTES·DEVICES) 그대로.
 // 공정 이름·순서는 작업 지시서를 만드는 방식과 묶여 있어 보기만 한다. 세 묶음(어느 공정이 어느 묶음·묶음 이름)은 고친다(대표 2026-12-05).
+import { WORKPLACE_KINDS, type WorkplaceKind } from "@/db/schema/branch";
 import { INSPECT_ITEMS } from "./inspect-rules";
 import { BODY_NOTES, DEVICES } from "./rules";
 import { DEFAULT_GROUPS, groupOrderIssue, PROCESSES, STEP_GROUPS, type GroupCfg, type GroupKey, type Process } from "./work-rules";
@@ -20,9 +21,32 @@ export type InspectCfg = {
   measure?: string;
   safety?: boolean;
 };
-export type WorkBasis = { procs: Record<Process, ProcCfg>; inspect: InspectCfg[]; bodyNotes: string[]; devices: string[]; groups: GroupCfg[] };
+/** 공정마다 갈 작업장 종류(앞이 먼저, 최대 3). 빈 배열 = 작업장 두지 않음 */
+export type WpKindMap = Record<Process, WorkplaceKind[]>;
+export type WorkBasis = { procs: Record<Process, ProcCfg>; inspect: InspectCfg[]; bodyNotes: string[]; devices: string[]; groups: GroupCfg[]; wpKinds: WpKindMap };
 
 export const PROCESS_KEYS = Object.keys(PROCESSES) as Process[];
+
+/**
+ * 공정 → 작업장 종류 처음 값(작업장 자동 배정). 같은 종류가 여럿이면 앞 공정과 같은 곳, 아니면 덜 붐비는 곳.
+ * 퍼티·서페이서·마스킹은 샌딩룸 먼저(공장 배치도 등록 때 '샌딩·준비' 종류를 더함, 2026-12-05). 샌딩 작업장이 없으면 예전처럼 판금·도장.
+ * 조색은 도장(조색실은 차가 들어가지 않으니 차 자리는 도장룸).
+ */
+export const DEFAULT_WP_KINDS: WpKindMap = {
+  detach: ["panel"],
+  outsource: [],
+  sheet: ["panel"],
+  putty: ["sand", "panel", "paint"],
+  color: ["paint"],
+  mask: ["sand", "paint", "panel"],
+  paint: ["paint"],
+  dry: ["paint"],
+  polish: ["panel", "paint"],
+  calibrate: ["inspect", "panel"],
+  assemble: ["panel"],
+  rework: ["panel", "paint"],
+};
+export const WP_KIND_MAX = 3;
 const BUILTIN_INSPECT: InspectCfg[] = INSPECT_ITEMS.map((i) => ({
   key: i.key,
   group: i.group,
@@ -42,6 +66,7 @@ export const DEFAULT_WORK_BASIS: WorkBasis = {
   bodyNotes: [...BODY_NOTES],
   devices: [...DEVICES],
   groups: DEFAULT_GROUPS,
+  wpKinds: DEFAULT_WP_KINDS,
 };
 
 export const LIST_MAX = 30;
@@ -127,6 +152,19 @@ function normGroups(raw: unknown): GroupCfg[] {
   return groupOrderIssue(out) ? DEFAULT_GROUPS : out;
 }
 
+/** 종류 목록 다듬기(없는 종류·겹침 빼고 3개까지) */
+export function cleanKinds(raw: unknown): WorkplaceKind[] {
+  const out: WorkplaceKind[] = [];
+  for (const k of Array.isArray(raw) ? raw : []) if (typeof k === "string" && (WORKPLACE_KINDS as readonly string[]).includes(k) && !out.includes(k as WorkplaceKind)) out.push(k as WorkplaceKind);
+  return out.slice(0, WP_KIND_MAX);
+}
+
+/** 저장한 값이 없는 공정은 처음 값 */
+export function normWpKinds(raw: unknown): WpKindMap {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(PROCESS_KEYS.map((p) => [p, Array.isArray(d[p]) ? cleanKinds(d[p]) : [...DEFAULT_WP_KINDS[p]]])) as WpKindMap;
+}
+
 export function normWorkBasis(raw: unknown): WorkBasis {
   const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   return {
@@ -135,6 +173,7 @@ export function normWorkBasis(raw: unknown): WorkBasis {
     bodyNotes: Array.isArray(d.bodyNotes) ? normLines(d.bodyNotes, 40) : DEFAULT_WORK_BASIS.bodyNotes,
     devices: Array.isArray(d.devices) ? normLines(d.devices, 40) : DEFAULT_WORK_BASIS.devices,
     groups: normGroups(d.groups),
+    wpKinds: normWpKinds(d.wpKinds),
   };
 }
 

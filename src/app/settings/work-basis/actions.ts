@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { isWorkReset, saveGroups, moveInspectItem, removeInspectItem, resetWorkBasis, revertWorkBasis, saveInspectItem, saveIntakeLists, saveProcCfg, toggleInspectItem } from "@/modules/repair/work-basis-store";
+import { isWorkReset, saveGroups, saveWpKinds, moveInspectItem, removeInspectItem, resetWorkBasis, revertWorkBasis, saveInspectItem, saveIntakeLists, saveProcCfg, toggleInspectItem, PROCESS_KEYS } from "@/modules/repair/work-basis-store";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/work-basis";
@@ -62,10 +62,17 @@ export async function saveGroupsAction(form: FormData) {
   await run("groups", async () => saveGroups(await getDb(), user, { labels, map }), "공정 묶음을 저장했습니다. 진행 중인 작업 지시서에도 바로 이 묶음으로 보입니다");
 }
 
+export async function saveWpKindsAction(form: FormData) {
+  const user = await requireUser();
+  const input: Record<string, string[]> = {};
+  for (const p of PROCESS_KEYS) input[p] = [0, 1, 2].map((i) => s(form, `k_${p}_${i}`)).filter(Boolean);
+  await run("wpkinds", async () => saveWpKinds(await getDb(), user, input), "공정별 작업장을 저장했습니다. 다음에 만드는 작업 지시서·시작하는 공정부터 씁니다(이미 정해진 작업장은 그대로)");
+}
+
 export async function resetWorkAction(form: FormData) {
   const user = await requireUser();
   const w = s(form, "which");
-  const tab = w === "inspect" ? "inspect" : w === "intake" ? "intake" : w === "groups" ? "groups" : "";
+  const tab = w === "inspect" ? "inspect" : w === "intake" ? "intake" : w === "groups" ? "groups" : w === "wpKinds" ? "wpkinds" : "";
   await run(
     tab,
     async () => {

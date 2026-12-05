@@ -81,7 +81,7 @@ export function PlanEditor({
   const add = () => {
     const n = plan.zones.length + 1;
     const id = `z${Date.now().toString(36)}`;
-    const q: Zone = { id, name: `새 구역 ${n}`, role: "room", x: 0, y: Math.max(0, plan.rows - 4), w: 10, h: 4, color: "plain", rsc: "", workplaceId: null, ours: true, stayMin: 0, alertEmpty: false };
+    const q: Zone = { id, name: `새 구역 ${n}`, role: "room", x: 0, y: Math.max(0, plan.rows - 4), w: 10, h: 4, color: "plain", rsc: "", workplaceId: null, ours: true, stayMin: 0, alertEmpty: false, autoOurs: false };
     setPlan((p) => ({ ...p, zones: [...p.zones, q] }));
     setSel(id);
     setDirty(true);
@@ -210,6 +210,7 @@ export function PlanEditor({
                   )}
                 </F>
                 <F help="fp.ours">{(id) => <input id={id} data-assist="group" type="checkbox" className="h-5 w-5" checked={zone.ours} onChange={(e) => setZone(zone.id, { ours: e.target.checked })} />}</F>
+                {!zone.ours && <F help="fp.autoOurs">{(id) => <input id={id} data-assist="group" type="checkbox" className="h-5 w-5" checked={zone.autoOurs} onChange={(e) => setZone(zone.id, { autoOurs: e.target.checked })} />}</F>}
                 <F help="fp.stayMin">
                   {(id) => <input id={id} data-assist="group" className={input} type="number" min={0} max={10080} step={10} value={zone.stayMin} onChange={(e) => setZone(zone.id, { stayMin: Math.max(0, Number(e.target.value) || 0) })} />}
                 </F>

@@ -350,7 +350,7 @@ export async function startStep(db: Db, actor: Actor, stepId: string, now = new 
     const [r] = await db.select({ branchId: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, w.repairOrderId));
     const prev = all.filter((x) => x.seq < s.seq && x.workplaceId).sort((a, b) => b.seq - a.seq)[0]?.workplaceId ?? null;
     const st = await workplaceState(db, r.branchId);
-    workplaceId = chooseWorkplace(s.process, st.wps, st.inUse, prev);
+    workplaceId = chooseWorkplace(s.process, st.wps, st.inUse, prev, st.kinds);
   }
   await db.update(workStep).set({ startedAt: now, startedBy: actor.id, workplaceId }).where(eq(workStep.id, stepId));
   if (w.status === "planned") await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, w.id));
@@ -446,7 +446,7 @@ async function startGroup(db: Db, actor: Actor, w: { id: string; docNo: string; 
   const st = await workplaceState(db, r.branchId);
   for (const s of todo) {
     const prev = all.filter((x) => x.seq < s.seq && x.workplaceId).sort((a, b) => b.seq - a.seq)[0]?.workplaceId ?? null;
-    const workplaceId = s.workplaceId ?? chooseWorkplace(s.process, st.wps, st.inUse, prev);
+    const workplaceId = s.workplaceId ?? chooseWorkplace(s.process, st.wps, st.inUse, prev, st.kinds);
     await db.update(workStep).set({ startedAt: now, startedBy: actor.id, workplaceId }).where(eq(workStep.id, s.id));
   }
   if (w.status === "planned") await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, w.id));
@@ -543,7 +543,7 @@ export async function getWorkOrder(db: Db, id: string) {
       blockedBy: s.startedAt ? [] : blockers(steps, s).map((b) => processLabel(b.process)),
       workplaceName: s.workplaceId ? (wpName.get(s.workplaceId) ?? null) : null,
       /** 바꿀 수 있는 작업장(같은 종류). 하나 이하면 화면에 고르는 칸을 두지 않는다 */
-      wpChoices: candidatesFor(s.process, wpState.wps).map((x) => ({ id: x.id, name: x.name })),
+      wpChoices: candidatesFor(s.process, wpState.wps, wpState.kinds).map((x) => ({ id: x.id, name: x.name })),
     })),
     workers: [...techIds.map((uid) => ({ id: uid, name: nameOf(uid) ?? "", role: "기술자", levels: levels.get(uid) ?? {} })), ...bossIds.filter((b) => !techIds.includes(b)).map((uid) => ({ id: uid, name: nameOf(uid) ?? "", role: "공장장", levels: levels.get(uid) ?? {} }))],
   };

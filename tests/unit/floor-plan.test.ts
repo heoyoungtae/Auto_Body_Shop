@@ -107,3 +107,40 @@ describe("머묾·빈 방", () => {
     expect([topic("차체"), topic("앞범퍼"), topic("기타 부품")]).toEqual(["차체는", "앞범퍼는", "기타 부품은"]);
   });
 });
+
+describe("배치도에서 작업장 등록·원진 판금 구역 자동 체크(2026-12-05)", () => {
+  it("구역마다 종류·자리·처음 체크를 짐작하고, 같은 이름·이미 이은 구역은 표시", async () => {
+    const { DEFAULT_PLAN, planWpRows } = await import("@/modules/dashboard/floor-plan");
+    const plan = { ...DEFAULT_PLAN, zones: DEFAULT_PLAN.zones.map((q) => (q.id === "paint2" ? { ...q, workplaceId: "w2" } : q)) };
+    const rows = planWpRows(plan, [
+      { id: "w1", name: "도장룸 #1", active: true },
+      { id: "w2", name: "도장 부스", active: true },
+    ]);
+    const by = Object.fromEntries(rows.map((r) => [r.name, r]));
+    expect(by["자리 안 정해짐"]).toBeUndefined();
+    expect(by["도장룸#1"]).toMatchObject({ kind: "paint", on: true, existingId: "w1" });
+    expect(by["도장룸#2"]).toMatchObject({ linkedName: "도장 부스", on: false });
+    expect(by["샌딩룸#12-1"]).toMatchObject({ kind: "sand", bays: 1, on: true });
+    expect(by["조색실"]).toMatchObject({ kind: "mix", on: true, linkable: false });
+    expect(by["A구역"]).toMatchObject({ kind: "waiting", on: true });
+    expect(by["출고 대기"]).toMatchObject({ kind: "waiting", on: true });
+    expect(by["원진 판금 구역"]).toMatchObject({ kind: "panel", on: false });
+    expect(by["모빌리티 판금 구역"]).toMatchObject({ on: false });
+    expect(by["통행로"]).toMatchObject({ on: false });
+  });
+
+  it("원진 판금 구역은 처음부터 '관제에 우리 차가 머물면 켜기', 예전에 저장한 배치도 원진만", async () => {
+    const { DEFAULT_PLAN, cleanPlan } = await import("@/modules/dashboard/floor-plan");
+    expect(DEFAULT_PLAN.zones.filter((q) => q.autoOurs).map((q) => q.id)).toEqual(["wonjin"]);
+    const old = cleanPlan({ ...DEFAULT_PLAN, zones: DEFAULT_PLAN.zones.map(({ autoOurs: _a, ...q }) => q) });
+    expect(old.zones.filter((q) => q.autoOurs).map((q) => q.id)).toEqual(["wonjin"]);
+  });
+
+  it("관제에서 우리 입고 차가 원진 판금 구역에 있으면 켤 구역으로 잡고, 관제에만 있는 차는 안 셈", async () => {
+    const { DEFAULT_PLAN, oursSeen } = await import("@/modules/dashboard/floor-plan");
+    const tile = (ro: string | null) => ({ key: "k", rowKey: "r", plate: "12가3456", model: "", ro, tb: true, fromRsc: true, ghost: !ro, tone: "plain" as never, state: "", late: 0, parts: [], task: null, also: [], since: null, over: 0 });
+    const view = (ro: string | null) => ({ rows: 19, unknown: [], rscLocs: [], zones: DEFAULT_PLAN.zones.map((q) => ({ ...q, cap: 0, tiles: q.id === "wonjin" ? [tile(ro)] : [] })) });
+    expect(oursSeen(view("ro1"))).toEqual([{ zoneId: "wonjin", name: "원진 판금 구역", plate: "12가3456" }]);
+    expect(oursSeen(view(null))).toEqual([]);
+  });
+});

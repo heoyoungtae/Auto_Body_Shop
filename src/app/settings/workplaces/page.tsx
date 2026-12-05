@@ -9,7 +9,14 @@ import { NumberField, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { saveWorkplaceAction, toggleWorkplaceAction } from "./actions";
+import { loadLearn, loadPlan } from "@/modules/dashboard/floor-store";
+import { zoneLearn, type FloorLearn } from "@/modules/dashboard/floor-learn";
+import { planWpRows, type PlanWpRow } from "@/modules/dashboard/floor-plan";
+import { MiniSelect } from "../../_input";
+import { HelpButton } from "../../_help-drawer";
+import type { FieldHelpKey } from "@/modules/help/fields";
+import { LearnForm } from "./learn-form";
+import { fromPlanAction, saveWorkplaceAction, toggleWorkplaceAction } from "./actions";
 import { KindNameFields } from "./kind-name";
 
 /** 작업장: 같은 부지 안의 작업 공간·보관 장소 목록(본점·지점 구분 1단계, 대표 결정 2026-11-19) */
@@ -18,7 +25,9 @@ export default async function WorkplacesPage({ searchParams }: { searchParams: P
   const user = await requireUser();
   const canEdit = can(user, "workplace.edit");
   const db = await getDb();
-  const [rows, staff] = await Promise.all([listWorkplaces(db), canEdit ? staffOptions(db) : Promise.resolve([])]);
+  const [rows, staff, { plan }, learn] = await Promise.all([listWorkplaces(db), canEdit ? staffOptions(db) : Promise.resolve([]), loadPlan(db), loadLearn(db)]);
+  const planRows = canEdit ? planWpRows(plan, rows, zoneLearn(plan, learn)) : [];
+  const planTodo = planRows.filter((r) => !r.linkedName && (!r.existingId || r.linkable));
   const editing = canEdit && edit ? rows.find((r) => r.id === edit) : undefined;
   const nextOrder = (Math.max(0, ...rows.map((r) => r.sortOrder)) || 0) + 10;
   const kinds = WORKPLACE_KINDS.map((k) => ({ value: k, label: WORKPLACE_KIND_LABEL[k] }));
@@ -82,6 +91,7 @@ export default async function WorkplacesPage({ searchParams }: { searchParams: P
           )}
         </Card>
         <div id="form" className="space-y-4">
+          {canEdit && planTodo.length > 0 && <FromPlanCard rows={planTodo} kinds={kinds} learn={learn} />}
           {canEdit ? (
             <Card title={editing ? `'${editing.name}' 고치기` : "새 작업장"} help={{ kind: "panel", id: "set.workplaces" }}>
               <AssistForm key={editing?.id ?? "new"} id={`workplace-${editing?.id ?? "new"}`} action={saveWorkplaceAction} className="space-y-3">
@@ -122,5 +132,64 @@ export default async function WorkplacesPage({ searchParams }: { searchParams: P
         </div>
       </div>
     </>
+  );
+}
+
+function HeadHelp({ id, label }: { id: FieldHelpKey; label: string }) {
+  return (
+    <th className="py-1 pr-2 font-medium">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        {label}
+        <HelpButton topic={{ kind: "field", id }} name={label} />
+      </span>
+    </th>
+  );
+}
+
+/** 배치도 구역으로 작업장 한 번에 등록(대표 2026-12-05). 처음 체크·종류·자리 수는 구역 바탕색·쓰임으로 짐작 */
+function FromPlanCard({ rows, kinds, learn }: { rows: PlanWpRow[]; kinds: { value: string; label: string }[]; learn: FloorLearn | null }) {
+  return (
+    <Card title="배치도에서 한 번에 등록" help={{ kind: "panel", id: "set.wpFromPlan" }}>
+      <p className="mb-2 text-xs text-[var(--muted)]">
+        <Link href="/settings/floor-plan" className="text-[var(--accent)] hover:underline">
+          설정 › 배치도
+        </Link>
+        의 구역입니다. 체크·종류·자리를 확인하고 &lsquo;등록&rsquo;을 누르세요.
+      </p>
+      <LearnForm back="/settings/workplaces" learn={learn} />
+      <form action={fromPlanAction} className="space-y-2">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
+              <HeadHelp id="wp.fromPlan" label="등록" />
+              <th className="py-1 pr-2 font-medium">구역</th>
+              <HeadHelp id="wp.fromPlanKind" label="종류" />
+              <HeadHelp id="wp.fromPlanBays" label="자리" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--line)]">
+            {rows.map((r) => (
+              <tr key={r.zoneId} title={r.why}>
+                <td className="py-1 pr-1 align-top">
+                  <input type="checkbox" name={`on_${r.zoneId}`} value="1" defaultChecked={r.on} aria-label={`${r.name} 등록`} className="mt-2 h-5 w-5" data-assist="grid" />
+                </td>
+                <td className="py-1 pr-2 align-top">
+                  <div className="mt-1.5 font-medium whitespace-nowrap">{r.name}</div>
+                  <div className="text-[11px] leading-tight text-[var(--muted)]">{r.existingId ? "같은 이름 작업장 있음 · 잇기만" : r.why}</div>
+                  {r.evidence && <div className="text-[11px] leading-tight text-[var(--muted)]">{r.evidence}</div>}
+                </td>
+                <td className="py-1 pr-2 align-top">{r.existingId ? <span className="mt-1.5 inline-block text-[var(--muted)]">그대로</span> : <MiniSelect help="wp.fromPlanKind" name={`kind_${r.zoneId}`} defaultValue={r.kind} options={kinds} />}</td>
+                <td className="py-1 align-top">
+                  {!r.existingId && (
+                    <input type="number" name={`bays_${r.zoneId}`} min={0} max={50} defaultValue={r.bays} aria-label={`${r.name} 자리 수`} data-assist="grid" className="h-9 w-14 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm tabular-nums" />
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <SubmitButton>등록</SubmitButton>
+      </form>
+    </Card>
   );
 }

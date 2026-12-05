@@ -5,32 +5,15 @@ import type { Db } from "@/db/client";
 import { appUser, branch, MAIN_BRANCH_ID, repairOrder, ROLE_VALUES, staffProfile, userBranch, userBranchPref, WORKPLACE_KINDS, workplace, workStep, type WorkplaceKind } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
+import { DEFAULT_WP_KINDS } from "@/modules/repair/work-basis";
+import { loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
 import { formatBizNo, loadShopInfo, validBizNo, type ShopInfo } from "./shop";
 
 type Actor = { id: string; roles: readonly Role[] };
 
-export const WORKPLACE_KIND_LABEL: Record<WorkplaceKind, string> = {
-  panel: "판금",
-  paint: "도장",
-  wash: "세차",
-  inspect: "검사·출고",
-  storage: "보관(창고)",
-  waiting: "차량 대기",
-  other: "기타",
-};
-
-/** 종류를 고르면 이름 칸에 먼저 보여 줄 이름(입력도우미) */
-export const WORKPLACE_NAME_SUGGEST: Record<WorkplaceKind, string[]> = {
-  panel: ["판금동", "판금 1번 베이"],
-  paint: ["도장 부스", "조색실", "건조실"],
-  wash: ["세차장"],
-  inspect: ["검사장", "출고 대기장"],
-  storage: ["부품 창고", "도료 창고", "폐기물 보관장"],
-  waiting: ["입고 대기 주차장"],
-  other: [],
-};
+export { WORKPLACE_KIND_LABEL, WORKPLACE_NAME_SUGGEST } from "./workplace-kinds";
 
 /** 작업 자리가 없는 종류(자리 수를 0으로 둔다) */
 const NO_BAYS: WorkplaceKind[] = ["storage", "waiting"];
@@ -138,27 +121,18 @@ export async function setWorkplaceActive(db: Db, actor: Actor, id: string, activ
 // ── 작업장 자동 채우기(대표 지시 2026-11-19: 매번 고르지 않게) ──
 // 공정 종류로 알맞은 작업장 종류를 정하고, 그 종류가 하나면 그곳, 여럿이면 앞 공정과 같은 곳, 아니면 지금 덜 붐비는 곳.
 
-/** 공정 → 작업장 종류(앞이 먼저). 비어 있으면 작업장을 두지 않음(외주) */
-export const PROCESS_KINDS: Record<string, WorkplaceKind[]> = {
-  detach: ["panel"],
-  outsource: [],
-  sheet: ["panel"],
-  putty: ["panel", "paint"],
-  color: ["paint"],
-  mask: ["paint", "panel"],
-  paint: ["paint"],
-  dry: ["paint"],
-  polish: ["panel", "paint"],
-  calibrate: ["inspect", "panel"],
-  assemble: ["panel"],
-  rework: ["panel", "paint"],
-};
+/**
+ * 공정 → 작업장 종류(앞이 먼저). 비어 있으면 작업장을 두지 않음(외주).
+ * 처음 값은 work-basis DEFAULT_WP_KINDS, 대표가 설정 › 작업·검사 기준 › 공정별 작업장에서 고친다(대표 원칙 "모든 규칙은 설정에서", 2026-12-05).
+ */
+export const PROCESS_KINDS: Record<string, readonly WorkplaceKind[]> = DEFAULT_WP_KINDS;
+export type WpKinds = Record<string, readonly WorkplaceKind[]>;
 
 export type WpPick = { id: string; kind: WorkplaceKind; bays: number; sortOrder: number; name: string };
 
 /** 이 공정에 맞는 작업장 후보(첫 번째로 맞는 종류의 작업장들) */
-export function candidatesFor(process: string, wps: WpPick[]): WpPick[] {
-  for (const k of PROCESS_KINDS[process] ?? []) {
+export function candidatesFor(process: string, wps: WpPick[], kinds: WpKinds = PROCESS_KINDS): WpPick[] {
+  for (const k of kinds[process] ?? []) {
     const xs = wps.filter((w) => w.kind === k);
     if (xs.length) return xs.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "ko"));
   }
@@ -166,8 +140,8 @@ export function candidatesFor(process: string, wps: WpPick[]): WpPick[] {
 }
 
 /** 순수 계산: 후보 중 하나 고르기. prev(앞 공정 작업장)가 후보면 그대로, 아니면 자리당 사용 중이 가장 적은 곳 */
-export function chooseWorkplace(process: string, wps: WpPick[], inUse: Map<string, number>, prevId?: string | null): string | null {
-  const c = candidatesFor(process, wps);
+export function chooseWorkplace(process: string, wps: WpPick[], inUse: Map<string, number>, prevId?: string | null, kinds: WpKinds = PROCESS_KINDS): string | null {
+  const c = candidatesFor(process, wps, kinds);
   if (!c.length) return null;
   if (prevId && c.some((w) => w.id === prevId)) return prevId;
   let best = c[0];
@@ -187,14 +161,14 @@ export async function workplaceState(db: Db, branchId: string) {
       .where(and(inArray(workStep.workplaceId, wps.map((w) => w.id)), isNotNull(workStep.startedAt), isNull(workStep.endedAt)));
     for (const r of rows) if (r.wp) inUse.set(r.wp, (inUse.get(r.wp) ?? 0) + 1);
   }
-  return { wps, inUse };
+  return { wps, inUse, kinds: (await loadWorkBasis(db)).wpKinds as WpKinds };
 }
 
 /** 공정 여러 개에 차례로 작업장을 채운다(앞 공정 작업장을 이어받음) */
-export function fillWorkplaces<T extends { process: string }>(steps: T[], st: { wps: WpPick[]; inUse: Map<string, number> }): (T & { workplaceId: string | null })[] {
+export function fillWorkplaces<T extends { process: string }>(steps: T[], st: { wps: WpPick[]; inUse: Map<string, number>; kinds?: WpKinds }): (T & { workplaceId: string | null })[] {
   let prev: string | null = null;
   return steps.map((s) => {
-    const id = chooseWorkplace(s.process, st.wps, st.inUse, prev);
+    const id = chooseWorkplace(s.process, st.wps, st.inUse, prev, st.kinds);
     if (id) prev = id;
     return { ...s, workplaceId: id };
   });

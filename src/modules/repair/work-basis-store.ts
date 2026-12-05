@@ -5,8 +5,9 @@ import { appConfig } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
+import { WORKPLACE_KIND_LABEL } from "@/modules/platform/workplace-kinds";
 import { UserError } from "@/modules/platform/errors";
-import { DEFAULT_WORK_BASIS, makeGroups, normLines, normWorkBasis, PROCESS_KEYS, type InspectCfg, type WorkBasis } from "./work-basis";
+import { DEFAULT_WORK_BASIS, makeGroups, normLines, normWorkBasis, normWpKinds, PROCESS_KEYS, type InspectCfg, type WorkBasis } from "./work-basis";
 import { groupLabel, groupOf, groupOrderIssue, isProcess, processLabel } from "./work-rules";
 
 const KEY = "work.basis";
@@ -14,7 +15,7 @@ const HISTORY_MAX = 50;
 type Actor = { id: string; roles: readonly Role[] };
 export type WorkBasisHistory = { at: string; by: string; what: string; before: Partial<WorkBasis> };
 type Stored = WorkBasis & { history: WorkBasisHistory[] };
-const PARTS = ["procs", "inspect", "bodyNotes", "devices", "groups"] as const;
+const PARTS = ["procs", "inspect", "bodyNotes", "devices", "groups", "wpKinds"] as const;
 
 async function loadStored(db: Db): Promise<Stored> {
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
@@ -25,8 +26,8 @@ async function loadStored(db: Db): Promise<Stored> {
 
 /** 지금 작업·검사 기준(저장한 것이 없으면 처음 값) */
 export async function loadWorkBasis(db: Db): Promise<WorkBasis> {
-  const { procs, inspect, bodyNotes, devices, groups } = await loadStored(db);
-  return { procs, inspect, bodyNotes, devices, groups };
+  const { procs, inspect, bodyNotes, devices, groups, wpKinds } = await loadStored(db);
+  return { procs, inspect, bodyNotes, devices, groups, wpKinds };
 }
 
 export async function workBasisHistory(db: Db) {
@@ -43,7 +44,7 @@ const mustEdit = (actor: Actor) => {
 async function put(db: Db, actor: Actor, next: WorkBasis, what: string, now: Date) {
   mustEdit(actor);
   const d = await loadStored(db);
-  const cur: WorkBasis = { procs: d.procs, inspect: d.inspect, bodyNotes: d.bodyNotes, devices: d.devices, groups: d.groups };
+  const cur: WorkBasis = { procs: d.procs, inspect: d.inspect, bodyNotes: d.bodyNotes, devices: d.devices, groups: d.groups, wpKinds: d.wpKinds };
   const clean = normWorkBasis(next);
   // 이력에는 바뀐 칸의 이전 값만 남긴다(되돌릴 때 그 칸만)
   const before: Partial<WorkBasis> = {};
@@ -144,14 +145,25 @@ export async function saveGroups(db: Db, actor: Actor, input: { labels: Record<s
   return put(db, actor, { ...cur, groups }, `공정 묶음: ${what.join(", ") || "바꿈"}`, now);
 }
 
-const RESET = { procs: "공정 자주 검사를 처음 값으로", inspect: "최종 검사 항목을 처음 값으로", intake: "입고 점검 목록을 처음 값으로", groups: "공정 묶음을 처음 값으로" } as const;
+/** 공정별 작업장 종류(작업장 자동 배정). 공정마다 앞이 먼저 */
+export async function saveWpKinds(db: Db, actor: Actor, input: Record<string, unknown[]>, now = new Date()) {
+  mustEdit(actor);
+  const cur = await loadWorkBasis(db);
+  const wpKinds = normWpKinds(Object.fromEntries(PROCESS_KEYS.map((p) => [p, input[p] ?? cur.wpKinds[p]])));
+  const lab = (ks: readonly string[]) => (ks.length ? ks.map((k) => WORKPLACE_KIND_LABEL[k as keyof typeof WORKPLACE_KIND_LABEL] ?? k).join("→") : "없음");
+  const what = PROCESS_KEYS.filter((p) => cur.wpKinds[p].join() !== wpKinds[p].join()).map((p) => `${processLabel(p)} ${lab(cur.wpKinds[p])}→${lab(wpKinds[p])}`);
+  return put(db, actor, { ...cur, wpKinds }, `공정별 작업장: ${what.join(", ") || "바꿈"}`, now);
+}
+
+const RESET = { procs: "공정 자주 검사를 처음 값으로", inspect: "최종 검사 항목을 처음 값으로", intake: "입고 점검 목록을 처음 값으로", groups: "공정 묶음을 처음 값으로", wpKinds: "공정별 작업장을 처음 값으로" } as const;
 export type WorkReset = keyof typeof RESET;
 export const isWorkReset = (s: string): s is WorkReset => s in RESET;
 
 export async function resetWorkBasis(db: Db, actor: Actor, which: WorkReset, now = new Date()) {
   const cur = await loadWorkBasis(db);
   const d = DEFAULT_WORK_BASIS;
-  const next: WorkBasis = which === "procs" ? { ...cur, procs: d.procs } : which === "inspect" ? { ...cur, inspect: d.inspect } : which === "groups" ? { ...cur, groups: d.groups } : { ...cur, bodyNotes: d.bodyNotes, devices: d.devices };
+  const next: WorkBasis =
+    which === "procs" ? { ...cur, procs: d.procs } : which === "inspect" ? { ...cur, inspect: d.inspect } : which === "groups" ? { ...cur, groups: d.groups } : which === "wpKinds" ? { ...cur, wpKinds: d.wpKinds } : { ...cur, bodyNotes: d.bodyNotes, devices: d.devices };
   return put(db, actor, next, RESET[which], now);
 }
 
