@@ -169,7 +169,8 @@ export function BatchSheetView({ s }: { s: ShopSheet }) {
   if (!s.batch) return null;
   return (
     <FitPage>
-      <article className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[13px] leading-snug text-black print:max-w-none print:p-0">
+      {/* data-keep-table: 화면용 표 꾸밈(제목 줄 고정 = 어두운 바탕, 휴대폰 카드)을 종이 양식에는 쓰지 않는다(대표 2026-12-05 2쪽 제목 줄이 검게 나옴) */}
+      <article data-keep-table className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[13px] leading-snug text-black print:max-w-none print:p-0">
         <header className="flex items-end justify-between gap-3 border-b-4 border-black pb-1">
           <div>
             <h2 className="text-[22px] font-black leading-none">작업별 보기</h2>

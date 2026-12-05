@@ -38,7 +38,7 @@ export function BatchView({ b, at, keys, print = false }: { b: ShopBatch; at: st
   const lanes = b.lanes.map((l) => ({ ...l, ready: l.ready.filter(show), soon: l.soon.filter(show) })).filter((l) => l.ready.length || l.soon.length);
   const mismatch = b.mismatch.filter((m) => !keys || keys.has(m.key));
   const td = print ? "border border-black px-1 py-0.5 align-top" : "px-3 py-1 align-top";
-  const th = print ? "whitespace-nowrap border border-black px-1 py-0.5 text-left font-bold" : "px-3 py-1.5 text-left font-medium";
+  const th = print ? "whitespace-nowrap border border-black bg-[#e5e5e5] px-1 py-0.5 text-left font-bold text-black" : "px-3 py-1.5 text-left font-medium";
   const muted = print ? "text-[#444]" : "text-[var(--muted)]";
   const lateColor = print ? "" : "text-[var(--danger)]";
   if (!lanes.length && !mismatch.length)
@@ -82,8 +82,8 @@ export function BatchView({ b, at, keys, print = false }: { b: ShopBatch; at: st
             </span>
           </h3>
           <table className={`w-full border-collapse ${print ? "text-[12px]" : "min-w-[760px] text-sm"}`}>
-            <thead className={print ? "bg-[#e5e5e5]" : `text-xs ${muted}`}>
-              <tr>
+            <thead className={print ? "" : `text-xs ${muted}`}>
+              <tr className={print ? "bg-[#e5e5e5] text-black" : ""}>
                 <th className={`${th} w-[1%] text-center`}>#</th>
                 <th className={th}>차량</th>
                 <th className={th}>{l.key === "parts" ? "부위" : "부위·작업"}</th>
