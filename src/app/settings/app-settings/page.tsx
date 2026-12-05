@@ -5,6 +5,7 @@ import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { ACCENTS, contrast, DARK_BG, DEFAULT_LOOK, DENSITIES, FONT_STEPS, FONTS, LIGHT_BG, loadAppLook, LOCK_MINUTES, LOCK_TEXT_MAX, lockLabel, DISPLAYS, type Display, START_PAGES, type StartPage, HINT_DAYS, SESSION_HOURS, UNLOCK_METHODS, type UnlockMethod, WEATHER_SOURCES, type WeatherSource, lookDiff, lookHistory, SHORT_NAME_FIT, THEMES, type Accent, type Density, type Theme } from "@/modules/platform/app-look";
+import { halfLabel, MENU_HALF_DAYS, MENU_ORDERS, type MenuOrder } from "@/modules/platform/menu-fav-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import { RadioRow, SelectField, TextField } from "../../_input";
@@ -92,6 +93,13 @@ export default async function CompanyAppSettingsPage({ searchParams }: { searchP
                 <SelectField help="app.hintDays" name="hintDays" required defaultValue={String(look.install.hintDays)} options={HINT_DAYS.map((d) => ({ value: String(d), label: `${d}일` }))} />
                 <RadioRow help="app.askPush" name="askPush" required defaultValue={look.install.askPush ? "1" : "0"} options={[{ value: "1", label: "물어봄" }, { value: "0", label: "안 물어봄" }]} />
                 <RadioRow help="app.hornDefault" name="horn" required defaultValue={look.install.horn ? "1" : "0"} options={[{ value: "1", label: "켬" }, { value: "0", label: "끔" }]} />
+              </div>
+            </Card>
+            <Card title="☆ 자주 쓰는 메뉴 차례" help={{ kind: "panel", id: "app.menuFav" }}>
+              <div className="space-y-3">
+                <RadioRow help="app.menuOrder" name="menuOrder" required defaultValue={look.menu.order} options={(Object.keys(MENU_ORDERS) as MenuOrder[]).map((k) => ({ value: k, label: MENU_ORDERS[k] }))} />
+                <SelectField help="app.menuHalf" name="menuHalf" required defaultValue={String(look.menu.halfDays)} options={MENU_HALF_DAYS.map((d) => ({ value: String(d), label: halfLabel(d) }))} />
+                <p className="text-xs text-[var(--muted)]">직원은 각자 앱 설정 › 내 설정에서 차례 방식을 바꾸고 📌 고정할 수 있습니다. 이 값은 고치지 않은 직원에게 쓰입니다.</p>
               </div>
             </Card>
           </Panels>

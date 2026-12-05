@@ -45,6 +45,7 @@ export function MenuSearch({
   future,
   onWake,
   fav = [],
+  pinned = [],
   switchedOff = () => false,
   children,
 }: {
@@ -52,6 +53,8 @@ export function MenuSearch({
   switchedOff?: (i: MenuItem) => boolean;
   /** ★자주 쓰는 메뉴(최근 메뉴보다 앞에 보인다) */
   fav?: string[];
+  /** 📌 고정한 ☆ 메뉴(빈도순이어도 맨 위) */
+  pinned?: string[];
   /** 이 사람에게 보이는 메뉴인가(권한표·역할) */
   allowed: (i: MenuItem) => boolean;
   /** '개발 예정 메뉴도 보기'를 켰는가 */
@@ -239,7 +242,16 @@ export function MenuSearch({
               // 비운 칸: '★ 자주 쓰는 메뉴' 다음에 '최근에 연 메뉴'
               !searching && (i === 0 || hits[i - 1].pin !== h.pin) && (
                 <li key={`head-${h.pin ? "fav" : "recent"}`} role="presentation" className={`px-2 pb-1 text-xs font-semibold text-[var(--muted)] ${i ? "pt-2" : ""}`}>
-                  {h.pin ? "★ 자주 쓰는 메뉴" : "최근에 연 메뉴"}
+                  {h.pin ? (
+                    <>
+                      ★ 자주 쓰는 메뉴{" "}
+                      <Link prefetch={false} href="/account/app-settings#menu-fav" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => input.current?.blur()} className="font-normal text-[var(--accent)] hover:underline" title="차례·📌 고정 바꾸기(앱 설정 › 내 설정)">
+                        차례
+                      </Link>
+                    </>
+                  ) : (
+                    "최근에 연 메뉴"
+                  )}
                 </li>
               ),
               h.href ? (
@@ -256,6 +268,11 @@ export function MenuSearch({
                     onMouseEnter={() => setActive(nav.findIndex((n) => n.href === h.href))}
                     className={`block rounded-md px-3 py-1.5 text-sm hover:bg-[var(--surface-2)] ${h.href === activeHref ? "bg-[var(--accent-soft)] text-[var(--accent)]" : ""}`}
                   >
+                    {!searching && h.pin && pinned.includes(h.href) && (
+                      <span className="mr-1 text-xs" title="고정(앱 설정 › 내 설정)" aria-label="고정">
+                        📌
+                      </span>
+                    )}
                     <Label h={h} />
                     <Where h={h} />
                   </Link>

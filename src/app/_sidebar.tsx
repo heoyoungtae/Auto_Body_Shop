@@ -3,12 +3,14 @@
 // 맨 위에 메뉴 찾기 칸(_menu-search-box.tsx)이 있고, 메뉴를 내려도 그 자리에 고정된다. 묶음은 기본으로 접혀 있다. 지금 화면이 든 묶음만 저절로 펼친다. 펼친 묶음과 '개발 예정 보기'는 이 기기에 기억한다.
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { setMenuFav } from "./_menu-fav-action";
+import { recordMenuOpen, setMenuFav } from "./_menu-fav-action";
+import { EMPTY_FAV, MENU_FAV_MAX, sortMenuFav, type MenuFav, type MenuRules, type MenuUse } from "@/modules/platform/menu-fav-rules";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -130,7 +132,6 @@ const activeHref = (path: string, search: string) => pickActive(HREFS, path, sea
 // 바로가기(also)가 아닌 원래 자리 묶음을 펼친다
 const groupOf = (h: string | undefined) =>
   h ? MENU.find((g) => g.items.some((i) => i.href === h && !i.also))?.id : undefined;
-const FAV_MAX = 8;
 /** 예전에 이 기기에만 두던 ☆ 메뉴(계정으로 옮기면 지운다) */
 const FAV_OLD_KEY = "menu:fav";
 
@@ -140,13 +141,19 @@ export function Sidebar({
   hidden = [],
   counts = {},
   savedFav = null,
+  menuUse = {},
+  menuRules,
 }: {
   roles: Role[];
   unread: number;
   hidden?: string[];
   counts?: Record<string, number | "!">;
   /** 내 계정에 저장한 ☆ 메뉴. 저장한 적 없으면 null */
-  savedFav?: string[] | null;
+  savedFav?: MenuFav | null;
+  /** 메뉴 열어 본 횟수(☆ 빈도순 차례) */
+  menuUse?: MenuUse;
+  /** 회사 처음 차례·요즘 점수 줄이기(설정 › 앱 설정) */
+  menuRules: MenuRules;
 }) {
   const path = usePathname();
   // ?f=warranty 같은 조건도 봐야 '보증 수리'와 '만족도·불만'을 가른다
@@ -157,20 +164,25 @@ export function Sidebar({
   const [future, setFuture] = useState(true);
   // ★ 자주 쓰는 메뉴(대표 결정 2026-11-23): 메뉴 옆 ☆ 를 눌러 고른다.
   // 내 계정(서버)에 기억해 어느 PC·휴대폰에서도 같다(대표 2026-12-05). 예전 이 기기 값(localStorage)은 처음 한 번 옮긴다
-  const [fav, setFav] = useState<string[]>(savedFav ?? []);
+  const [favP, setFavP] = useState<MenuFav>(savedFav ?? EMPTY_FAV);
+  const fav = favP.hrefs;
   const savedKey = savedFav ? JSON.stringify(savedFav) : null;
   useEffect(() => {
-    if (savedKey) setFav(JSON.parse(savedKey) as string[]);
+    if (savedKey) setFavP(JSON.parse(savedKey) as MenuFav);
   }, [savedKey]);
+  // 메뉴 열어 본 횟수(대표 2026-12-05 '빈도순'). 열 때마다 서버가 더한 값을 돌려준다
+  const [uses, setUses] = useState<MenuUse>(menuUse);
+  const usesKey = JSON.stringify(menuUse);
+  useEffect(() => setUses(JSON.parse(usesKey) as MenuUse), [usesKey]);
   useEffect(() => {
     setOpened(load("menu:open", []));
     setFuture(load("menu:future", true));
     const local = load<string[]>(FAV_OLD_KEY, []);
     if (savedFav === null && Array.isArray(local) && local.length) {
-      setFav(local);
+      setFavP({ ...EMPTY_FAV, hrefs: local });
       setMenuFav(local)
         .then((v) => {
-          setFav(v);
+          setFavP(v);
           localStorage.removeItem(FAV_OLD_KEY);
         })
         .catch(() => {
@@ -187,13 +199,31 @@ export function Sidebar({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 처음 한 번만 옮긴다
   }, []);
   const toggleFav = (href: string) => {
-    const before = fav;
-    const next = fav.includes(href) ? fav.filter((h) => h !== href) : [...fav, href].slice(-FAV_MAX);
-    setFav(next);
+    const before = favP;
+    const next = fav.includes(href) ? fav.filter((h) => h !== href) : [...fav, href].slice(-MENU_FAV_MAX);
+    setFavP({ ...favP, hrefs: next, pins: favP.pins.filter((h) => next.includes(h)) });
     setMenuFav(next)
-      .then(setFav)
-      .catch(() => setFav(before));
+      .then(setFavP)
+      .catch(() => setFavP(before));
   };
+  // ☆ 메뉴 보일 차례: 📌 고정 먼저, 그다음 빈도순(요즘 점수) 또는 내가 정한 차례
+  const favShown = useMemo(() => sortMenuFav(favP, uses, menuRules, new Date()), [favP, uses, menuRules]);
+  // 메뉴를 열면 내 계정 횟수 +1. 같은 메뉴를 1분 안에 다시 열면(새로 고침 등) 세지 않는다
+  useEffect(() => {
+    if (!current) return;
+    try {
+      const last = JSON.parse(sessionStorage.getItem("menu:use-last") ?? "null") as { h: string; t: number } | null;
+      if (last && last.h === current && Date.now() - last.t < 60_000) return;
+      sessionStorage.setItem("menu:use-last", JSON.stringify({ h: current, t: Date.now() }));
+    } catch {
+      /* 못 적어도 센다 */
+    }
+    recordMenuOpen(current)
+      .then((u) => u && setUses(u))
+      .catch(() => {
+        /* 못 세도 메뉴는 그대로 */
+      });
+  }, [current]);
   useEffect(() => setOpen(false), [path, setOpen]);
   // 메뉴 찾기 칸의 '최근에 연 메뉴'
   useEffect(() => rememberRecent(current), [current]);
@@ -273,7 +303,7 @@ export function Sidebar({
           </button>
         </div>
         {/* ★ 자주 쓰는 메뉴는 사이드 메뉴에 따로 두지 않고, 찾기 칸을 누르면 최근에 연 메뉴 위에 나온다(대표 지시 2026-11-23) */}
-        <MenuSearch allowed={allowed} switchedOff={switchedOff} future={future} onWake={wake} fav={fav}>
+        <MenuSearch allowed={allowed} switchedOff={switchedOff} future={future} onWake={wake} fav={favShown} pinned={favP.pins}>
         <ul className="space-y-0.5 px-2 pt-2 pb-1" data-menu>
           {TOP.filter(allowed).map((i) => (
             <li key={i.label}>

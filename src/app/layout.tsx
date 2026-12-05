@@ -28,7 +28,7 @@ import { brandSize, brandUrl, loadBrand } from "@/modules/platform/brand-assets"
 import { hiddenHrefs } from "@/modules/platform/features";
 import { can } from "@/modules/auth/permissions";
 import { techbayWatchBadge } from "@/modules/partner/service";
-import { loadMenuFav } from "@/modules/platform/menu-fav";
+import { loadMenuFav, loadMenuUse } from "@/modules/platform/menu-fav";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -81,7 +81,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // 새 비밀번호를 정하기 전(임시 비밀번호로 들어옴)에는 메뉴·알림을 보이지 않는다
   const user = me?.mustChangePassword ? null : me;
   const db = await getDb();
-  const [unread, brand, hidden, tbBadge, look, mine, menuFav] = await Promise.all([
+  const [unread, brand, hidden, tbBadge, look, mine, menuFav, menuUse] = await Promise.all([
     user ? unreadCount(db, user.id) : 0,
     loadBrand(db),
     user ? hiddenHrefs(db) : Promise.resolve([] as string[]),
@@ -91,6 +91,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     user ? loadUserUi(db, user.id) : Promise.resolve(null),
     // ☆ 자주 쓰는 메뉴는 내 계정에(대표 2026-12-05). 실패해도 메뉴는 그린다
     user ? loadMenuFav(db, user.id).catch(() => null) : Promise.resolve(null),
+    // 메뉴 열어 본 횟수(☆ 빈도순 차례, 대표 2026-12-05)
+    user ? loadMenuUse(db, user.id).catch(() => ({})) : Promise.resolve({}),
   ]);
   const counts: Record<string, number | "!"> = tbBadge != null ? { "/portal-orders?src=requested": tbBadge } : {};
   const [logoW, logoH] = brandSize(brand, "logo-light");
@@ -185,7 +187,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </div>
             </header>
             <div className="flex">
-              {user && <Sidebar roles={user.roles} unread={unread} hidden={hidden} counts={counts} savedFav={menuFav} />}
+              {user && <Sidebar roles={user.roles} unread={unread} hidden={hidden} counts={counts} savedFav={menuFav} menuUse={menuUse} menuRules={look.menu} />}
               <main className="min-w-0 flex-1 px-4 py-6 lg:px-6">{children}</main>
             </div>
             {/* 새 알림: 홈 화면 앱 첫 실행 때 알림 받기 묻기, 열려 있을 때 클랙슨 소리(대표 지시 2026-11-21) */}
