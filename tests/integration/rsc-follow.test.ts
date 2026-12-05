@@ -12,7 +12,11 @@ import { rscFollowRestore, rscFollowTick } from "@/modules/partner/rsc-follow";
 import { followActive, FOLLOW_MAP_DEFAULT } from "@/modules/partner/rsc-follow-state";
 import { planFollow } from "@/modules/partner/rsc-follow-rules";
 import { rscDetailOf } from "@/modules/partner/rsc";
-import { approvedRepair } from "./flow";
+import { runReport } from "@/modules/report/run";
+import { customPeriod } from "@/modules/report/period";
+import { techbayResultMedia } from "@/modules/partner/service";
+import { storeFile } from "@/modules/platform/storage";
+import { approvedRepair, PNG } from "./flow";
 import { seedShop, testDb } from "./db";
 
 beforeAll(() => {
@@ -107,6 +111,13 @@ describe("관제 따라 공정 진행", () => {
     expect((await db.select().from(rscLog)).length).toBe(11);
     expect((await db.select().from(auditLog).where(eq(auditLog.action, "work.rsc"))).length).toBe(1);
 
+    // 관제 기록 분석 보고서: 완료 5건(작업자), 작업자 1명, 우리 배정 vs 관제 실제
+    const rep = await runReport(db, owner(), "rsc", customPeriod("2026-11-09", "2026-11-09"), "prev", t1);
+    expect(rep.body.kpis.find((k) => k.key === "done")!.value).toBe(5);
+    expect(rep.body.kpis.find((k) => k.key === "work")!.value).toBeCloseTo(0.7, 1);
+    expect(rep.body.tables.find((t) => t.key === "worker")!.rows[0].cells[0]).toBe(tech.name);
+    expect(rep.body.tables.find((t) => t.key === "compare")!.rows.length).toBeGreaterThan(0);
+
     // 다시 읽어도 기록이 겹치지 않음
     await rscFollowTick(db, new Date(t1.getTime() + 11 * 60_000), rsc);
     expect((await db.select().from(rscLog)).length).toBe(11);
@@ -138,5 +149,25 @@ describe("관제 따라 공정 진행", () => {
     // 한 번도 못 읽었으면 바로 자동 배정 쪽(관제 차도 담당 없음 경고)
     expect(await followActive(db, t(11))).toBe(false);
     expect((await workBoard(db, t(11))).board.find((b) => b.roId === roId)!.unassigned).toBeGreaterThanOrEqual(0);
+  });
+
+  it("결과보고서 사진은 우리 서버에 저장한 사본이 있으면 상품화 앱에서 받지 않는다", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const bytes = new Uint8Array(PNG);
+    const path = await storeFile("wo/test", bytes, "png");
+    const [po] = await db
+      .insert(portalOrder)
+      .values({ customerId: ro.customerId, platform: "techbay", extId: "o9", consultationId: ro.consultationId, payload: { live: { status: "completed", label: "상품화완료", at: now.toISOString(), report: { pending: 0, fail: 0, done: 1, items: [{ type: "", content: "", result: "completed", memo: "", photos: 1, urls: ["https://s3.example.com/a.png"] }] } }, mediaFiles: { "0:0": path } } })
+      .returning();
+    let fetched = 0;
+    const f = (async () => {
+      fetched++;
+      return new Response("", { status: 500 });
+    }) as unknown as typeof fetch;
+    const got = await techbayResultMedia(db, { id: ids.advisor, roles: ["advisor"] }, po.id, 0, 0, f);
+    expect(fetched).toBe(0);
+    expect(got.type).toBe("image/png");
+    expect(got.bytes.length).toBeGreaterThan(0);
   });
 });

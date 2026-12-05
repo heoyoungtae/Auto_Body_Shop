@@ -4,6 +4,7 @@
 //   확인될 때까지 '입고완료 주문 읽어 오기'(현행)도 함께 둔다. 어느 쪽에서 불러왔는지는 payload.source 에 남긴다.
 // - 그 밖의 앱: 그쪽 주문번호를 상담·수리 건에 손으로 이어 둔다.
 // - 진행 상태(입고·작업 시작·수리 완료·출고): 수리 건이 그 단계에 오면 '그쪽 앱에 등록할 일'이 생기고, 사람이 그쪽 앱에 등록한 뒤 '등록함'을 누른다.
+import { contentTypeOf, readStored } from "@/modules/platform/storage";
 import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { isBusinessDay } from "@/modules/platform/business-days";
@@ -376,6 +377,16 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
   const live = liveOf({ payload: po?.payload });
   // item -1 = 결과보고서 전체 사진(result.images)
   const pick = (r: { items?: ResultItem[]; images?: string[] } | undefined) => (item < 0 ? r?.images?.[photo] : r?.items?.[item]?.urls?.[photo]);
+  // 우리 서버에 저장해 둔 사본이 있으면 그것을 보여 준다(대표 2026-12-05 "이미 우리 서버에 있는 것은 읽어오지 않아도"). 없을 때만 상품화 앱에서
+  const saved = ((po?.payload ?? {}) as { mediaFiles?: Record<string, string> }).mediaFiles?.[`${item}:${photo}`];
+  if (saved) {
+    try {
+      const bytes = new Uint8Array(await readStored(saved));
+      return { bytes, type: contentTypeOf(saved) };
+    } catch {
+      // 사본을 못 읽으면 상품화 앱에서
+    }
+  }
   const url = pick(live?.report);
   if (!po || !live || !url) throw new PortalError("없는 사진입니다");
   const c = await techbayClient(db, actor.id, f);

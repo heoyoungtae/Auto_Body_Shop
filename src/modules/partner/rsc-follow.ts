@@ -224,7 +224,7 @@ export async function rscPhotos(db: Db, now = new Date(), f?: typeof fetch) {
     .innerJoin(workOrder, eq(workOrder.repairOrderId, repairOrder.id))
     .where(and(eq(portalOrder.platform, "techbay"), eq(workOrder.status, "done"), gte(workOrder.completedAt, since)))
     .orderBy(desc(workOrder.completedAt));
-  type P = { mediaSaved?: string; mediaTry?: string };
+  type P = { mediaSaved?: string; mediaTry?: string; mediaFiles?: Record<string, string> };
   const todo = rows.filter((r) => {
     const p = (r.payload ?? {}) as P;
     return !p.mediaSaved && (!p.mediaTry || now.getTime() - Date.parse(p.mediaTry) > 3600_000);
@@ -243,7 +243,9 @@ export async function rscPhotos(db: Db, now = new Date(), f?: typeof fetch) {
       await mark({ mediaTry: now.toISOString() });
       continue;
     }
-    const urls = [...(d.report.images ?? []), ...d.report.items.flatMap((i) => i.urls ?? [])];
+    // 결과보고서 사진 자리(팝업 /api/techbay-media 의 item·photo 와 같음: item -1 = 전체 사진)
+    const urls = [...(d.report.images ?? []).map((url, i) => ({ url, key: `-1:${i}` })), ...d.report.items.flatMap((it, ii) => (it.urls ?? []).map((url, i) => ({ url, key: `${ii}:${i}` })))];
+    const files: Record<string, string> = {};
     const steps = (await db.select().from(workStep).where(eq(workStep.workOrderId, r.woId))).filter((s) => s.process !== "rework").sort((a, b) => b.seq - a.seq);
     const target = steps[0];
     if (!target) {
@@ -252,7 +254,7 @@ export async function rscPhotos(db: Db, now = new Date(), f?: typeof fetch) {
     }
     const paths: string[] = [];
     let missed = 0;
-    for (const url of urls) {
+    for (const { url, key } of urls) {
       if (target.photos.length + paths.length >= 12) break;
       try {
         const res = await tb.media(url);
@@ -263,7 +265,9 @@ export async function rscPhotos(db: Db, now = new Date(), f?: typeof fetch) {
         const bytes = new Uint8Array(await res.arrayBuffer());
         const type = bytes.length <= 15 * 1024 * 1024 ? sniffImage(bytes) : null;
         if (!type) continue; // 영상·큰 파일은 상품화 앱에서 본다
-        paths.push(await storeFile(`wo/${r.docNo}`, bytes, IMAGE_TYPES[type]));
+        const path = await storeFile(`wo/${r.docNo}`, bytes, IMAGE_TYPES[type]);
+        paths.push(path);
+        files[key] = path;
       } catch {
         missed++;
       }
@@ -277,7 +281,7 @@ export async function rscPhotos(db: Db, now = new Date(), f?: typeof fetch) {
       await db.update(workStep).set({ photos: [...(cur?.photos ?? []), ...paths] }).where(eq(workStep.id, target.id));
       await writeAudit(db, { actorId: null, action: "work.rsc_photos", entityType: "work_order", entityId: r.docNo, after: { step: target.process, photos: paths.length } });
     }
-    await mark({ mediaSaved: now.toISOString() });
+    await mark({ mediaSaved: now.toISOString(), mediaFiles: files });
     saved += paths.length;
   }
   return saved;
