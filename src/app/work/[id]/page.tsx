@@ -84,7 +84,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
   const [{ id }, { error, notice }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
-  const { procs } = await loadWorkBasis(db);
+  const { procs, groups: stepGroups } = await loadWorkBasis(db);
   const pb = await loadPeopleBasis(db);
   const w = await getWorkOrder(db, id);
   const checkAll = (await loadPolicy(db, seoulDate()))["simple.check_all"] === 1;
@@ -144,7 +144,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
       <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="space-y-4 xl:col-span-2">
           {grouped &&
-            groupSteps(w.steps).map((g, gi) => {
+            groupSteps(w.steps, stepGroups).map((g, gi) => {
               const todo = g.steps.filter((s) => !s.endedAt);
               const mine = boss || g.steps.some((s) => s.assignee === user.id);
               const started = todo.some((s) => s.startedAt);

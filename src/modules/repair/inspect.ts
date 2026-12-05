@@ -23,10 +23,10 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } fro
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { totals } from "./estimate-rules";
 import { afterCreditDelivery, creditCheck } from "@/modules/money/credit";
-import { loadWorkBasis } from "./work-basis-store";
+import { loadGroups, loadWorkBasis } from "./work-basis-store";
 import { activeInspect } from "./work-basis";
 import { DELIVERY_NOTICES, judge, legalFreeDays, PAY_METHODS, type InspectInput } from "./inspect-rules";
-import { processLabel, STEP_GROUPS } from "./work-rules";
+import { processLabel } from "./work-rules";
 import { receiptView, recordPayment } from "@/modules/money/receipts";
 import { isPayInMethod, isReceiptKind, receiptProblem, type PayInMethod } from "@/modules/money/rules";
 import { assertOpenDay } from "@/modules/money/lock";
@@ -114,7 +114,7 @@ const skipFilm = (p: Policy, r: { insurance: string }) => p["simple.qc_quick"] =
 /** 간소화 '최종 검사 사진에 마무리 공정 사진 인정'(simple.qc_photo_reuse): 자비 건만, 마무리 묶음(연마·보정·조립)에서 찍은 사진 장수 */
 async function reusedPhotos(db: Db, p: Policy, r: { insurance: string }, workOrderId: string) {
   if (p["simple.qc_photo_reuse"] !== 1 || r.insurance !== "self") return 0;
-  const finish = STEP_GROUPS.find((g) => g.key === "finish")!.processes as readonly string[];
+  const finish = (await loadGroups(db)).find((g) => g.key === "finish")?.processes ?? [];
   const rows = await db.select({ process: workStep.process, photos: workStep.photos }).from(workStep).where(eq(workStep.workOrderId, workOrderId));
   return rows.filter((x) => finish.includes(x.process)).reduce((a, x) => a + x.photos.length, 0);
 }

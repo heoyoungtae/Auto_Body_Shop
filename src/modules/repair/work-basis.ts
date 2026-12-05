@@ -1,9 +1,9 @@
 // 작업·검사 기준(대표 2026-12-04 "모든 규칙은 설정에서", 2묶음): 공정별 자주 검사·사진·기준 메모, 최종 검사 항목, 입고 점검 목록.
 // 처음 값은 지금까지 앱에 있던 값(work-rules PROCESSES, inspect-rules INSPECT_ITEMS, rules BODY_NOTES·DEVICES) 그대로.
-// 공정 이름·순서·세 묶음은 작업 지시서를 만드는 방식과 묶여 있어 보기만 한다.
+// 공정 이름·순서는 작업 지시서를 만드는 방식과 묶여 있어 보기만 한다. 세 묶음(어느 공정이 어느 묶음·묶음 이름)은 고친다(대표 2026-12-05).
 import { INSPECT_ITEMS } from "./inspect-rules";
 import { BODY_NOTES, DEVICES } from "./rules";
-import { PROCESSES, type Process } from "./work-rules";
+import { DEFAULT_GROUPS, groupOrderIssue, PROCESSES, STEP_GROUPS, type GroupCfg, type GroupKey, type Process } from "./work-rules";
 
 export type ProcCfg = { checks: string[]; photo: boolean; std: string };
 export type InspectCfg = {
@@ -20,7 +20,7 @@ export type InspectCfg = {
   measure?: string;
   safety?: boolean;
 };
-export type WorkBasis = { procs: Record<Process, ProcCfg>; inspect: InspectCfg[]; bodyNotes: string[]; devices: string[] };
+export type WorkBasis = { procs: Record<Process, ProcCfg>; inspect: InspectCfg[]; bodyNotes: string[]; devices: string[]; groups: GroupCfg[] };
 
 export const PROCESS_KEYS = Object.keys(PROCESSES) as Process[];
 const BUILTIN_INSPECT: InspectCfg[] = INSPECT_ITEMS.map((i) => ({
@@ -41,6 +41,7 @@ export const DEFAULT_WORK_BASIS: WorkBasis = {
   inspect: BUILTIN_INSPECT,
   bodyNotes: [...BODY_NOTES],
   devices: [...DEVICES],
+  groups: DEFAULT_GROUPS,
 };
 
 export const LIST_MAX = 30;
@@ -97,6 +98,35 @@ function normInspect(raw: unknown): InspectCfg[] {
   return out;
 }
 
+/**
+ * 공정 묶음: 묶음 이름과 공정 → 묶음. 재작업은 늘 재작업 묶음. 공정 차례를 거스르면 처음 값으로.
+ * map 이 없는 공정은 처음 값 묶음
+ */
+export function makeGroups(labels: Partial<Record<string, unknown>>, map: Partial<Record<string, unknown>>): GroupCfg[] {
+  const keys = STEP_GROUPS.map((g) => g.key);
+  const procOf = (p: Process): GroupKey => {
+    if (p === "rework") return "rework";
+    const v = map[p];
+    return typeof v === "string" && keys.includes(v as GroupKey) && v !== "rework" ? (v as GroupKey) : DEFAULT_GROUPS.find((g) => g.processes.includes(p))!.key;
+  };
+  return DEFAULT_GROUPS.map((g) => ({ key: g.key, label: txt(labels[g.key], 20) || g.label, processes: PROCESS_KEYS.filter((p) => procOf(p) === g.key) }));
+}
+
+function normGroups(raw: unknown): GroupCfg[] {
+  if (!Array.isArray(raw)) return DEFAULT_GROUPS;
+  const labels: Record<string, unknown> = {};
+  const map: Record<string, unknown> = {};
+  for (const g of raw) {
+    if (!g || typeof g !== "object") continue;
+    const x = g as Record<string, unknown>;
+    if (typeof x.key !== "string") continue;
+    labels[x.key] = x.label;
+    if (Array.isArray(x.processes)) for (const p of x.processes) if (typeof p === "string") map[p] = x.key;
+  }
+  const out = makeGroups(labels, map);
+  return groupOrderIssue(out) ? DEFAULT_GROUPS : out;
+}
+
 export function normWorkBasis(raw: unknown): WorkBasis {
   const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   return {
@@ -104,6 +134,7 @@ export function normWorkBasis(raw: unknown): WorkBasis {
     inspect: normInspect(d.inspect),
     bodyNotes: Array.isArray(d.bodyNotes) ? normLines(d.bodyNotes, 40) : DEFAULT_WORK_BASIS.bodyNotes,
     devices: Array.isArray(d.devices) ? normLines(d.devices, 40) : DEFAULT_WORK_BASIS.devices,
+    groups: normGroups(d.groups),
   };
 }
 

@@ -143,7 +143,8 @@ export function damageProgress(
   return out;
 }
 
-/** 간소화 '공정 3묶음'(simple.step_groups, 대표 2026-11-24): 공정을 세 묶음으로 기록한다. 재작업은 따로 한 묶음 */
+/** 간소화 '공정 3묶음'(simple.step_groups, 대표 2026-11-24): 공정을 세 묶음으로 기록한다. 재작업은 따로 한 묶음.
+ * 어느 공정이 어느 묶음인지·묶음 이름은 설정 › 작업·검사 기준(work.basis groups, 대표 2026-12-05)에서 고친다. 아래는 처음 값 */
 export const STEP_GROUPS = [
   { key: "prep", label: "판금 준비", sub: "탈부착·외주·판금·퍼티", processes: ["detach", "outsource", "sheet", "putty"] },
   { key: "paint", label: "도장", sub: "조색·마스킹·도장·건조", processes: ["color", "mask", "paint", "dry"] },
@@ -151,19 +152,43 @@ export const STEP_GROUPS = [
   { key: "rework", label: "재작업", sub: "검사 불합격 고침", processes: ["rework"] },
 ] as const;
 export type GroupKey = (typeof STEP_GROUPS)[number]["key"];
+/** 설정에 둔 묶음(차례는 늘 판금 준비 → 도장 → 마무리 → 재작업) */
+export type GroupCfg = { key: GroupKey; label: string; processes: string[] };
+export const DEFAULT_GROUPS: GroupCfg[] = STEP_GROUPS.map((g) => ({ key: g.key, label: g.label, processes: [...g.processes] }));
+type Groups = readonly GroupCfg[];
 export const isGroupKey = (k: string): k is GroupKey => STEP_GROUPS.some((g) => g.key === k);
-export const groupOf = (process: string): GroupKey => STEP_GROUPS.find((g) => (g.processes as readonly string[]).includes(process))?.key ?? "finish";
-export const groupLabel = (k: string) => STEP_GROUPS.find((g) => g.key === k)?.label ?? k;
+export const groupOf = (process: string, groups: Groups = DEFAULT_GROUPS): GroupKey => groups.find((g) => g.processes.includes(process))?.key ?? "finish";
+export const groupLabel = (k: string, groups: Groups = DEFAULT_GROUPS) => groups.find((g) => g.key === k)?.label ?? k;
+const SHORT: Partial<Record<string, string>> = { outsource: "외주", sheet: "판금", putty: "퍼티", polish: "도장 마무리", calibrate: "보정", assemble: "조립" };
+/** 묶음 아래 작은 글씨(들어 있는 공정) */
+export const groupSub = (g: GroupCfg) => (g.key === "rework" ? "검사 불합격 고침" : g.processes.map((p) => SHORT[p] ?? processLabel(p)).join("·"));
+
+/**
+ * 묶음 나누기가 공정 차례를 거스르지 않는지(설정 저장 때). 앞에 하는 공정(rank 작음)이 뒤 묶음에 들어가면 안 된다.
+ * 문제가 없으면 null
+ */
+export function groupOrderIssue(groups: Groups): string | null {
+  const order = STEP_GROUPS.map((g) => g.key);
+  const idx = (p: Process) => order.indexOf(groupOf(p, groups));
+  const ps = (Object.keys(PROCESSES) as Process[]).filter((p) => p !== "rework");
+  for (const a of ps)
+    for (const b of ps)
+      if (PROCESSES[a].rank < PROCESSES[b].rank && idx(a) > idx(b))
+        return `${processLabel(a)}는 ${processLabel(b)}보다 먼저 하는 공정이라 더 뒤 묶음(${groupLabel(groupOf(a, groups), groups)})에 둘 수 없습니다`;
+  for (const k of ["prep", "paint", "finish"] as const) if (!groups.find((g) => g.key === k)?.processes.length) return `${groupLabel(k, groups)} 묶음에 공정이 하나는 있어야 합니다`;
+  return null;
+}
 
 /** 공정을 묶음으로 나눈다(빈 묶음은 뺌, 묶음 순서대로). open=앞 묶음이 모두 끝나 지금 할 수 있는 묶음 */
-export function groupSteps<T extends { process: string; seq: number; endedAt: Date | null }>(steps: T[]) {
+export function groupSteps<T extends { process: string; seq: number; endedAt: Date | null }>(steps: T[], groups: Groups = DEFAULT_GROUPS) {
   const out: { key: GroupKey; label: string; sub: string; steps: T[]; done: boolean; open: boolean }[] = [];
   let before = true;
-  for (const g of STEP_GROUPS) {
-    const ss = steps.filter((s) => groupOf(s.process) === g.key).sort((a, b) => a.seq - b.seq);
+  for (const k of STEP_GROUPS.map((g) => g.key)) {
+    const g = groups.find((x) => x.key === k) ?? DEFAULT_GROUPS.find((x) => x.key === k)!;
+    const ss = steps.filter((s) => groupOf(s.process, groups) === k).sort((a, b) => a.seq - b.seq);
     if (!ss.length) continue;
     const done = ss.every((s) => s.endedAt);
-    out.push({ key: g.key, label: g.label, sub: g.sub, steps: ss, done, open: before && !done });
+    out.push({ key: k, label: g.label, sub: groupSub(g), steps: ss, done, open: before && !done });
     if (!done) before = false;
   }
   return out;

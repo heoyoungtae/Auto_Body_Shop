@@ -1,6 +1,6 @@
 // 설정 › 작업·검사 기준(대표 2026-12-04 "모든 규칙은 설정에서", 2묶음).
 // 공정별 자주 검사·사진·기준 메모, 최종 검사 항목(F-05-01), 입고 점검 목록(차체 특이 사항·장착 단말기)을 보고 고친다. 바꾼 이력과 되돌리기.
-// 공정 이름·순서·세 묶음은 작업 지시서를 만드는 방식과 묶여 있어 보기만 한다.
+// 공정 이름·순서는 작업 지시서를 만드는 방식과 묶여 있어 보기만 한다. 세 묶음(공정 → 묶음, 묶음 이름)은 '공정 묶음' 탭에서 고친다(대표 2026-12-05).
 import Link from "next/link";
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
@@ -9,16 +9,17 @@ import { can } from "@/modules/auth/permissions";
 import { seoulDateTime } from "@/modules/platform/time";
 import { DEFAULT_WORK_BASIS, type InspectCfg } from "@/modules/repair/work-basis";
 import { isDefaultWork, loadWorkBasis, PROCESS_KEYS, workBasisHistory } from "@/modules/repair/work-basis-store";
-import { groupLabel, groupOf, processLabel } from "@/modules/repair/work-rules";
+import { groupLabel, groupOf, groupSub, processLabel, STEP_GROUPS, type GroupCfg } from "@/modules/repair/work-rules";
 import { AssistForm } from "../../_assist";
-import { CheckGroup, RadioRow, TextAreaField, TextField } from "../../_input";
+import { CheckGroup, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { inspectRowAction, resetWorkAction, revertWorkAction, saveInspectAction, saveIntakeAction, saveProcAction } from "./actions";
+import { inspectRowAction, resetWorkAction, revertWorkAction, saveGroupsAction, saveInspectAction, saveIntakeAction, saveProcAction } from "./actions";
 
 const TABS = [
   { k: "", label: "공정 자주 검사" },
+  { k: "groups", label: "공정 묶음" },
   { k: "inspect", label: "최종 검사 항목" },
   { k: "intake", label: "입고 점검 목록" },
   { k: "history", label: "바꾼 이력" },
@@ -47,7 +48,8 @@ export default async function WorkBasisPage({ searchParams }: { searchParams: Pr
         <ErrorBox message={q.error} />
         {q.notice && <Notice>{q.notice}</Notice>}
       </div>
-      {tab === "" && <ProcCards procs={wb.procs} canEdit={canEdit} changed={!isDefaultWork(wb, "procs")} />}
+      {tab === "" && <ProcCards procs={wb.procs} groups={wb.groups} canEdit={canEdit} changed={!isDefaultWork(wb, "procs")} />}
+      {tab === "groups" && <GroupsCard groups={wb.groups} canEdit={canEdit} changed={!isDefaultWork(wb, "groups")} />}
       {tab === "inspect" && <InspectCards items={wb.inspect} canEdit={canEdit} edit={q.k} changed={!isDefaultWork(wb, "inspect")} />}
       {tab === "intake" && <IntakeCard bodyNotes={wb.bodyNotes} devices={wb.devices} canEdit={canEdit} changed={!isDefaultWork(wb, "bodyNotes") || !isDefaultWork(wb, "devices")} />}
       {tab === "history" && <HistoryCard canEdit={canEdit} />}
@@ -55,7 +57,7 @@ export default async function WorkBasisPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function ResetForm({ which, label }: { which: "procs" | "inspect" | "intake"; label: string }) {
+function ResetForm({ which, label }: { which: "procs" | "inspect" | "intake" | "groups"; label: string }) {
   return (
     <form action={resetWorkAction} className="mt-2">
       <input type="hidden" name="which" value={which} />
@@ -64,11 +66,49 @@ function ResetForm({ which, label }: { which: "procs" | "inspect" | "intake"; la
   );
 }
 
-function ProcCards({ procs, canEdit, changed }: { procs: Awaited<ReturnType<typeof loadWorkBasis>>["procs"]; canEdit: boolean; changed: boolean }) {
+/** 공정 묶음(간소화 '공정 3묶음'): 묶음 이름, 공정마다 들어갈 묶음. 재작업은 따로 */
+function GroupsCard({ groups, canEdit, changed }: { groups: GroupCfg[]; canEdit: boolean; changed: boolean }) {
+  const main = groups.filter((g) => g.key !== "rework");
+  const procs = PROCESS_KEYS.filter((p) => p !== "rework");
+  const opts = main.map((g) => ({ value: g.key, label: g.label }));
+  return (
+    <Card title="공정 묶음" help={{ kind: "panel", id: "set.wbGroups" }} actions={changed ? <span className="text-xs text-[var(--muted)]">처음 값에서 바꿈</span> : undefined}>
+      <ol className="mb-3 space-y-0.5 text-sm">
+        {groups.map((g, i) => (
+          <li key={g.key}>
+            <b>
+              {i + 1}. {g.label}
+            </b>{" "}
+            <span className="text-[var(--muted)]">({groupSub(g)})</span>
+          </li>
+        ))}
+      </ol>
+      {canEdit && (
+        <AssistForm id="wb-groups" action={saveGroupsAction} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            {main.map((g, i) => (
+              <TextField key={g.key} help="wb.groupLabel" name={`label_${g.key}`} label={`${i + 1}번 묶음 이름`} defaultValue={g.label} />
+            ))}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {procs.map((p) => (
+              <SelectField key={p} help="wb.groupOf" name={`g_${p}`} label={processLabel(p)} defaultValue={groupOf(p, groups)} options={opts} />
+            ))}
+          </div>
+          <SubmitButton>저장</SubmitButton>
+        </AssistForm>
+      )}
+      {canEdit && changed && <ResetForm which="groups" label="공정 묶음을 처음 값으로" />}
+      <p className="mt-2 text-xs text-[var(--muted)]">처음 값: {STEP_GROUPS.filter((g) => g.key !== "rework").map((g) => `${g.label}(${g.sub})`).join(" → ")}</p>
+    </Card>
+  );
+}
+
+function ProcCards({ procs, groups, canEdit, changed }: { procs: Awaited<ReturnType<typeof loadWorkBasis>>["procs"]; groups: GroupCfg[]; canEdit: boolean; changed: boolean }) {
   return (
     <>
       <p className="mb-3 text-sm text-[var(--muted)]">
-        공정 이름·차례·세 묶음(판금 준비 → 도장 → 마무리)은 작업 지시서를 만드는 방식과 묶여 있어 보기만 합니다. 공정마다 끝낼 때 확인하는 자주 검사(한 줄에 하나), 사진이 꼭 있어야 하는지, 작업 화면에 보이는 기준 메모를 고칩니다.
+        공정 이름·차례는 작업 지시서를 만드는 방식과 묶여 있어 보기만 합니다(묶음은 &lsquo;공정 묶음&rsquo; 탭). 공정마다 끝낼 때 확인하는 자주 검사(한 줄에 하나), 사진이 꼭 있어야 하는지, 작업 화면에 보이는 기준 메모를 고칩니다.
       </p>
       <div className="grid items-start gap-4 md:grid-cols-2 2xl:grid-cols-3">
         {PROCESS_KEYS.map((p) => {
@@ -76,7 +116,7 @@ function ProcCards({ procs, canEdit, changed }: { procs: Awaited<ReturnType<type
           const def = DEFAULT_WORK_BASIS.procs[p];
           const diff = JSON.stringify(c) !== JSON.stringify(def);
           return (
-            <Card key={p} id={`proc-${p}`} title={processLabel(p)} help={{ kind: "panel", id: "set.wbProc" }} actions={<span className="text-xs text-[var(--muted)]">{groupLabel(groupOf(p))} 묶음{diff ? " · 처음 값에서 바꿈" : ""}</span>}>
+            <Card key={p} id={`proc-${p}`} title={processLabel(p)} help={{ kind: "panel", id: "set.wbProc" }} actions={<span className="text-xs text-[var(--muted)]">{groupLabel(groupOf(p, groups), groups)} 묶음{diff ? " · 처음 값에서 바꿈" : ""}</span>}>
               {canEdit ? (
                 <AssistForm id={`wb-proc-${p}`} action={saveProcAction} className="space-y-2">
                   <input type="hidden" name="process" value={p} />

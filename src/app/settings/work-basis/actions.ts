@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { isWorkReset, moveInspectItem, removeInspectItem, resetWorkBasis, revertWorkBasis, saveInspectItem, saveIntakeLists, saveProcCfg, toggleInspectItem } from "@/modules/repair/work-basis-store";
+import { isWorkReset, saveGroups, moveInspectItem, removeInspectItem, resetWorkBasis, revertWorkBasis, saveInspectItem, saveIntakeLists, saveProcCfg, toggleInspectItem } from "@/modules/repair/work-basis-store";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/work-basis";
@@ -51,10 +51,21 @@ export async function saveIntakeAction(form: FormData) {
   await run("intake", async () => saveIntakeLists(await getDb(), user, { bodyNotes: s(form, "bodyNotes"), devices: s(form, "devices") }), "입고 점검 목록을 저장했습니다. 다음 입고 점검부터 이 목록이 나옵니다(이미 체크한 값은 그대로)");
 }
 
+export async function saveGroupsAction(form: FormData) {
+  const user = await requireUser();
+  const labels: Record<string, string> = {};
+  const map: Record<string, string> = {};
+  for (const [k, v] of form.entries()) {
+    if (k.startsWith("label_")) labels[k.slice(6)] = String(v);
+    if (k.startsWith("g_")) map[k.slice(2)] = String(v);
+  }
+  await run("groups", async () => saveGroups(await getDb(), user, { labels, map }), "공정 묶음을 저장했습니다. 진행 중인 작업 지시서에도 바로 이 묶음으로 보입니다");
+}
+
 export async function resetWorkAction(form: FormData) {
   const user = await requireUser();
   const w = s(form, "which");
-  const tab = w === "inspect" ? "inspect" : w === "intake" ? "intake" : "";
+  const tab = w === "inspect" ? "inspect" : w === "intake" ? "intake" : w === "groups" ? "groups" : "";
   await run(
     tab,
     async () => {
