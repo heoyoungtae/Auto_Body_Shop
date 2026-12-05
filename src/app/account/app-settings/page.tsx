@@ -9,6 +9,8 @@ import { DeviceAlerts } from "../../_app-alerts";
 import { LookPicker } from "../../_look";
 import { Badge, Card, PageTitle, Panels } from "../../_ui";
 import { AppTabs } from "./tabs";
+import { MenuFavCard } from "./menu-fav";
+import { EMPTY_FAV, loadMenuFav, loadMenuUse } from "@/modules/platform/menu-fav";
 import { DeviceMemory, InstallCard, SharedToggle, StartAndAwake } from "./device";
 import { AssistForm } from "../../_assist";
 import { PasswordField, TextField } from "../../_input";
@@ -25,7 +27,7 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
   const { error, notice } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
-  const [look, mine] = await Promise.all([loadAppLook(db), loadUserUi(db, user.id)]);
+  const [look, mine, fav, uses] = await Promise.all([loadAppLook(db), loadUserUi(db, user.id), loadMenuFav(db, user.id), loadMenuUse(db, user.id)]);
   const jar = await cookies();
   const device = parseDeviceUi(jar.get(UI_DEVICE_COOKIE)?.value);
   const shared = jar.get(SHARED_DEVICE_COOKIE)?.value === "1";
@@ -36,6 +38,7 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
     alerts: <>🔔 이 기기 알림·소리 <Where device /></>,
     install: <>📱 앱으로 쓰기 <Where device /></>,
     memory: <>🧠 이 기기가 기억해 둔 것 <Where device /></>,
+    fav: <>☆ 자주 쓰는 메뉴 <Where /></>,
     lock: <>🔒 자리 비우기 잠금 <Badge tone="accent">PIN 은 내 계정</Badge> <Badge>공용 기기는 이 기기</Badge></>,
   };
   return (
@@ -72,6 +75,9 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
             </Link>
             )을 따릅니다.
           </p>
+        </Card>
+        <Card id="menu-fav" title={t.fav} help={{ kind: "panel", id: "app.myMenuFav" }}>
+          <MenuFavCard fav={fav ?? EMPTY_FAV} uses={uses} rules={look.menu} />
         </Card>
         <Card title={t.install} help={{ kind: "panel", id: "app.install" }}>
           <InstallCard appName={look.shortName}>

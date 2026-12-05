@@ -4,6 +4,8 @@
 // - 이 기기만 다르게: 쿠키(UI_DEVICE_COOKIE)에 같은 모양을 적어 두면 그 기기에서는 그것을 먼저 쓴다.
 // 이 파일은 화면(브라우저)에서도 쓰는 값·계산만 둔다. 저장·불러오기는 app-look.ts.
 // 화면에는 <html data-theme data-font data-density> 와 강조색 변수(--acc-*)로 그린다(globals.css).
+import { DEFAULT_MENU, halfLabel, MENU_ORDERS, normMenuRules, type MenuRules } from "./menu-fav-rules";
+
 export const THEMES = { system: "기기 따라", light: "밝게", dark: "어둡게" } as const;
 export type Theme = keyof typeof THEMES;
 /** 글자 크기: 화면 전체(rem)를 같은 비율로 키운다 */
@@ -45,6 +47,8 @@ export type AppLook = {
   lock: LockRules;
   /** 홈 화면 앱(설치)·알림 처음 값(3묶음) */
   install: InstallRules;
+  /** ☆ 자주 쓰는 메뉴 차례 처음 값·요즘 점수 줄이기(대표 2026-12-05) */
+  menu: MenuRules;
 };
 
 /** 설치한 앱이 보이는 방식(manifest display) */
@@ -159,6 +163,7 @@ export const DEFAULT_LOOK: AppLook = {
   defaults: DEFAULT_UI,
   lock: DEFAULT_LOCK,
   install: DEFAULT_INSTALL,
+  menu: DEFAULT_MENU,
 };
 
 /** 짧은 이름이 이보다 길면 휴대폰 홈 화면에서 잘린다(막지는 않고 알려만 준다) */
@@ -188,6 +193,7 @@ export function normLook(v: unknown): AppLook {
     defaults: normUi(o.defaults),
     lock: normLock(o.lock),
     install: normInstall(o.install),
+    menu: normMenuRules(o.menu),
   };
 }
 
@@ -236,6 +242,8 @@ export function lookDiff(a: AppLook, b: AppLook): string {
   if (ia.hintDays !== ib.hintDays) out.push(`설치 안내 닫으면 ${ib.hintDays}일 뒤 다시`);
   if (ia.askPush !== ib.askPush) out.push(ib.askPush ? "알림 허용 묻기" : "알림 허용 안 묻기");
   if (ia.horn !== ib.horn) out.push(ib.horn ? "클랙슨 처음 켬" : "클랙슨 처음 끔");
+  if (a.menu.order !== b.menu.order) out.push(`☆ 메뉴 처음 차례 ${MENU_ORDERS[b.menu.order]}`);
+  if (a.menu.halfDays !== b.menu.halfDays) out.push(`☆ 메뉴 요즘 점수 ${halfLabel(b.menu.halfDays)}`);
   return out.join(", ");
 }
 
