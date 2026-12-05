@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { ShopSheet, SheetRow } from "@/modules/dashboard/shop-sheet";
 import { TV_LATE_COLOR, TV_STATES } from "@/modules/dashboard/tv-rules";
+import { findIn, normalize } from "../../_menu-search";
 import { BatchView } from "./batch-view";
 import { FloorPlanView } from "./floor-view";
 
@@ -14,6 +15,19 @@ type Filter = "all" | "work" | "wait" | "hold" | "ready" | "today" | "late" | "t
 
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const dayOf = (iso: string | null) => (iso ? md(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso))) : "—");
+
+/** 찾기 칸(대표 2026-12-05 "지연 옆에 자동 검색칸"): 차량번호·차종·꼬리표·상태·부위·위치·작업·작업자·남은 작업 글. 초성·한 글자 덜 친 것도 맞음 */
+function textOf(r: SheetRow) {
+  return normalize(
+    [r.plate, r.model, ...r.tags, r.state, r.sub, r.note ?? "", ...r.remain, ...r.work.flatMap((w) => [w.part ?? "", w.loc ?? "", ...w.steps.flatMap((x) => [x.label, x.who ?? ""])])].join(" "),
+  );
+}
+function hit(r: SheetRow, q: string) {
+  const words = q.split(/\s+/).map(normalize).filter(Boolean);
+  if (!words.length) return true;
+  const t = textOf(r);
+  return words.every((w) => findIn(t, w) >= 0);
+}
 
 function pass(r: SheetRow, f: Filter, today: string) {
   switch (f) {
@@ -140,6 +154,7 @@ const VIEW_KEY = "shopSheet.view";
 
 export function LiveView({ s, initialView, canMove = false, canEdit = false }: { s: ShopSheet; initialView?: View; canMove?: boolean; canEdit?: boolean }) {
   const [f, setF] = useState<Filter>("all");
+  const [q, setQ] = useState("");
   // 목록 | 배치도(대표 2026-12-05). 주소 ?v=plan 이 먼저, 없으면 마지막으로 고른 보기를 기억
   const [view, setView] = useState<View>(initialView ?? "list");
   useEffect(() => {
@@ -154,7 +169,7 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
   const plan = view === "plan" && !!s.floor;
   const work = view === "work" && !!s.batch;
   const count = (x: Filter) => s.rows.filter((r) => pass(r, x, s.today)).length;
-  const rows = useMemo(() => s.rows.filter((r) => pass(r, f, s.today)), [s.rows, f, s.today]);
+  const rows = useMemo(() => s.rows.filter((r) => pass(r, f, s.today) && hit(r, q)), [s.rows, f, s.today, q]);
   // 모두 테크베이면 카드마다 꼬리표를 달 필요 없다
   const mixed = s.kpi.techbay > 0 && s.kpi.techbay < s.rows.length;
   const tabs: { k: Filter; label: string; color?: string }[] = [
@@ -190,6 +205,28 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
           );
         })}
       </div>
+        <label className="relative inline-flex h-8 items-center">
+          <span className="sr-only">찾기</span>
+          <span aria-hidden className="pointer-events-none absolute left-2.5 text-xs text-[var(--muted)]">⌕</span>
+          <input
+            type="search"
+            enterKeyHint="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setQ("");
+            }}
+            placeholder="차량번호·차종·부위·작업자"
+            title="치는 대로 거릅니다(초성 가능, 띄어 쓰면 모두 맞는 차). 숫자 단추와 함께 걸립니다. Esc 로 지움"
+            className="h-8 w-52 rounded-full [&::-webkit-search-cancel-button]:appearance-none border border-[var(--line)] bg-transparent pl-7 pr-7 text-sm outline-none focus:border-[var(--accent)] max-sm:w-full"
+          />
+          {q && (
+            <button type="button" onClick={() => setQ("")} aria-label="찾기 지우기" className="absolute right-2 text-sm text-[var(--muted)] hover:text-[var(--fg)]">
+              ×
+            </button>
+          )}
+        </label>
+        {q && <span className="inline-flex h-8 items-center text-xs text-[var(--muted)]">{rows.length}대</span>}
         {(s.floor || s.batch) && (
           <div className="ml-auto inline-flex h-8 overflow-hidden rounded-md border border-[var(--line)] text-sm" role="group" aria-label="보기">
             {(
@@ -239,7 +276,7 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-3 py-8 text-center text-[var(--muted)]">
-                  {s.rows.length ? "고른 조건에 맞는 차가 없습니다" : "입고 중인 차가 없습니다"}
+                  {s.rows.length ? (q ? `'${q}'에 맞는 차가 없습니다` : "고른 조건에 맞는 차가 없습니다") : "입고 중인 차가 없습니다"}
                 </td>
               </tr>
             ) : (
