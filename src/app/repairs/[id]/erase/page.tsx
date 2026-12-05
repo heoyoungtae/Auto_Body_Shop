@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
+import { loadPolicy } from "@/modules/platform/policy";
+import { seoulDate } from "@/modules/platform/time";
 import { erasePlan } from "@/modules/repair/erase-test";
 import { RO_STATUS_LABEL } from "@/modules/repair/rules";
 import { AssistForm } from "../../../_assist";
@@ -31,7 +33,19 @@ export default async function EraseTestPage({ params, searchParams }: { params: 
         <ErrorBox message="시험 입력 지우기는 대표만 할 수 있습니다(권한표 '시험 입력 수리 건 지우기')" />
       </>
     );
-  const p = await erasePlan(await getDb(), id);
+  const db = await getDb();
+  // 설정 › 정책값 '시험 입력 지우기 단추 보이기'가 0(처음 값, 대표 2026-12-05 감춤)이면 화면도 열지 않는다
+  if ((await loadPolicy(db, seoulDate()))["repair.erase_test_button"] !== 1)
+    return (
+      <>
+        {title("시험 삼아 넣은 수리 건을 지웁니다.")}
+        <ErrorBox message="시험 입력 지우기는 감춰져 있습니다. 쓰려면 설정 › 정책값 › 고객·수리 업무에서 '시험 입력 지우기 단추 보이기'를 1로 바꾸세요." />
+        <Link href="/settings/policies?key=repair.erase_test_button" className="text-sm text-[var(--accent)]">
+          설정 열기
+        </Link>
+      </>
+    );
+  const p = await erasePlan(db, id);
   return (
     <>
       {title(`${p.ro.docNo} · ${p.customer} · ${p.vehicle} · 입고 ${fmtTime(p.ro.inAt)}`)}

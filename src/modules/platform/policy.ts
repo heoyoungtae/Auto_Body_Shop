@@ -53,6 +53,8 @@ export const DEFAULT_POLICY = {
     min: 0,
     max: 1,
   },
+  // 시험 입력 지우기 단추(PR #165): 시험 수리 건을 다 지운 뒤 대표 지시로 감춤(2026-12-05 "시험입력 지우기 버튼 감춰라"). 다시 쓸 때 1
+  "repair.erase_test_button": { value: 0, unit: "(1=보임, 0=감춤)", label: "수리 건 '시험 입력 지우기' 단추 보이기", clause: "STD-Q 8절", min: 0, max: 1 },
   "intake.sign_skip": {
     value: 1,
     unit: "(1=생략, 0=서명 받음)",
