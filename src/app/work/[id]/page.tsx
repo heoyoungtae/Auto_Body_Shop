@@ -3,9 +3,11 @@ import { PrintLink } from "../../_print-link";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { getWorkOrder, groupMode, photoPerGroup } from "@/modules/repair/work";
+import { followActive, followOpts, followState, techbayRoIds } from "@/modules/partner/rsc-follow-state";
+import { rscNameOf } from "@/modules/partner/rsc-follow-rules";
 import { loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { loadPolicy } from "@/modules/platform/policy";
-import { seoulDate } from "@/modules/platform/time";
+import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { processEquipmentWarnings } from "@/modules/equipment/service";
 import { fmtMinutes } from "@/modules/repair/labor";
 import { WO_STATUS_LABEL, checkValue, damageProgress, groupSteps, isProcess, processLabel } from "@/modules/repair/work-rules";
@@ -18,7 +20,7 @@ import { CheckGroup, DateField, NumberField, SelectField, TextAreaField, TextFie
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../_ui";
-import { removeStepPhotoAction, uploadStepPhotoAction, workAction } from "../actions";
+import { removeStepPhotoAction, rscFollowNowAction, uploadStepPhotoAction, workAction } from "../actions";
 import { PhotoStrip } from "../../photo-strip";
 import { LEVELS, SKILLS, type Levels } from "@/modules/staff/rules";
 import { skillOf, type PeopleBasis } from "@/modules/staff/people-basis";
@@ -100,6 +102,12 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
   // 시작 전에 보여 줄 설비 경고(STD-08 5.4)
   const damages = await listDamage(db, w.ro.id);
   const prog = damageProgress(damages.map((d) => d.id), w.lines, w.steps);
+  // 테크베이 관제 차(대표 2026-12-05): 관제 작업 이름을 우리 공정 옆에, 관제 따라가기 상태와 '관제에서 지금 읽기'
+  const isTb = (await techbayRoIds(db, [w.ro.id])).has(w.ro.id);
+  const fo = isTb ? await followOpts(db) : null;
+  const fst = isTb ? await followState(db) : null;
+  const follows = isTb && (await followActive(db));
+  const rn = (p: string) => (fo ? rscNameOf(p, fo.map) : "");
   const eqWarn = new Map(await Promise.all([...new Set(w.steps.filter((s) => !s.startedAt).map((s) => s.process))].map(async (p) => [p, await processEquipmentWarnings(db, p)] as const)));
 
   return (
@@ -131,6 +139,22 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
       <p className="mt-3 text-sm">
         {w.customerName} · <b>{v.plateNo}</b> {[v.maker, v.model, v.generation].filter(Boolean).join(" ")} · 색상 {v.colorCode ?? "—"} · 출고 약속 <b>{w.dueDate ?? "—"}</b>
       </p>
+
+      {isTb && fo?.on && (
+        <div className={`mt-2 flex flex-wrap items-center gap-2 rounded-md border px-3 py-1.5 text-xs ${follows && (fst?.fails ?? 0) < 2 ? "border-[var(--line)]" : "border-[var(--warn)]"}`}>
+          <Badge tone={follows ? ((fst?.fails ?? 0) < 2 ? "ok" : "warn") : "warn"}>{follows ? ((fst?.fails ?? 0) < 2 ? "관제 따라감" : "관제 못 읽음") : "자동 배정으로 돌아감"}</Badge>
+          <span className="text-[var(--muted)]">
+            {follows ? "테크베이 관제 기록으로 공정이 끝나고 끝낸 사람이 담당이 됩니다(관제는 읽기만). 공장장은 손으로 끝낼 수도 있습니다." : `관제를 ${fo.fallbackHours}시간 넘게 못 읽어 지금처럼 배정합니다.`}
+            {fst?.lastOk ? ` 마지막으로 읽은 때 ${seoulDateTime(fst.lastOk)}` : " 아직 읽지 않음"}
+          </span>
+          {boss && (
+            <form action={rscFollowNowAction} className="ml-auto">
+              <input type="hidden" name="woId" value={w.id} />
+              <SubmitButton variant="secondary">관제에서 지금 읽기</SubmitButton>
+            </form>
+          )}
+        </div>
+      )}
 
       {damages.length > 0 && (
         <div className="mt-4">
@@ -164,7 +188,8 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                       <ul className="space-y-1">
                         {g.steps.map((s) => (
                           <li key={s.id}>
-                            <b>{processLabel(s.process)}</b> — 담당 {s.assigneeName ?? "미정"}
+                            <b>{processLabel(s.process)}</b>
+                            {rn(s.process) && <span className="text-xs text-[var(--muted)]"> (관제 {rn(s.process)})</span>} — 담당 {s.assigneeName ?? "미정"}
                             {s.workplaceName && ` · 작업장 ${s.workplaceName}`} · 표준 {s.stdMinutes ? fmtMinutes(s.stdMinutes) : "—"}
                             {s.endedAt && ` · 끝 ${fmtTime(s.endedAt)} (${fmtMinutes(s.actualMinutes ?? 0)})`}
                             <span className="block text-xs text-[var(--muted)]">{s.lineIds.map(lineName).filter(Boolean).join(" · ") || "견적 항목 없음(마무리 공정)"}</span>
@@ -247,7 +272,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
             const state = s.endedAt ? "done" : s.startedAt ? "started" : s.blockedBy.length ? "waiting" : "ready";
             return (
               <div key={s.id} id={`step-${s.id}`}>
-                <Card title={`${i + 1}. ${processLabel(s.process)}`} help={{ kind: "panel", id: "work.step" }} actions={<Badge tone={state === "done" ? "ok" : state === "started" ? "accent" : state === "ready" ? "warn" : "neutral"}>{{ done: "끝", started: "작업 중", ready: "시작 가능", waiting: "대기" }[state]}</Badge>}>
+                <Card title={`${i + 1}. ${processLabel(s.process)}${rn(s.process) ? ` (관제 ${rn(s.process)})` : ""}`} help={{ kind: "panel", id: "work.step" }} actions={<Badge tone={state === "done" ? "ok" : state === "started" ? "accent" : state === "ready" ? "warn" : "neutral"}>{{ done: "끝", started: "작업 중", ready: "시작 가능", waiting: "대기" }[state]}</Badge>}>
                   <div className="space-y-3 text-sm">
                     <p className="text-[var(--muted)]">
                       {s.lineIds.map(lineName).filter(Boolean).join(" · ") || "견적 항목 없음(마무리 공정)"}

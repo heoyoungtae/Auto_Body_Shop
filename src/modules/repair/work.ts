@@ -19,6 +19,7 @@ import { processEquipmentWarnings } from "@/modules/equipment/service";
 import { candidatesFor, checkWorkplace, chooseWorkplace, fillWorkplaces, listWorkplaces, workplaceState } from "@/modules/platform/branch";
 import { loadGroups, loadWorkBasis } from "./work-basis-store";
 import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
+import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 import { blockers, buildSteps, checksFor, damageProgress, DETAIL_KEYS, finishIssues, groupIssues, groupLabel, groupOf, groupSteps, isProcess, minutesBetween, processLabel, splitMinutes, STEP_GROUPS, type GroupKey } from "./work-rules";
 
 export class WorkError extends UserError {}
@@ -122,7 +123,8 @@ export async function rebaseWorkOrder(db: Db, roId: string, estimateId: string, 
   if (!added.length && w.status === "done") await db.update(repairOrder).set({ status: "inspecting", updatedAt: now }).where(and(eq(repairOrder.id, roId), eq(repairOrder.status, "working")));
   await writeAudit(db, { actorId, action: "work.rebase", entityType: "work_order", entityId: w.docNo, after: { estimate: estimateId, added, dropped, extraLines: fresh.length } });
   // 더해진 공정도 처음 지시서처럼 자동 배정(대표 2026-12-05 "나중에 더해진 공정에도 자동 배정되어야"). 묶음이면 그 묶음 담당을 먼저 쓴다
-  const auto = addedRows.length ? await autoAssignAdded(db, roId, w.id, w.docNo, left, addedRows, now) : null;
+  // 자동 배정이 실패해도 변경 견적 승인은 그대로 된다(대표 2026-12-05 "흐름이 막히면 안 된다")
+  const auto = addedRows.length ? await autoAssignAdded(db, roId, w.id, w.docNo, left, addedRows, now).catch(() => null) : null;
   const tail = auto ? (auto.left.length ? ` — 담당을 못 정한 ${auto.unit} ${auto.left.length}개(${auto.left.join("·")}), 배정해 주세요` : " — 더한 공정 담당 자동 배정 끝") : "";
   await notifyRole(db, "plant_manager", `변경 견적 승인: 작업 지시서 ${w.docNo}에 반영(공정 추가 ${added.length} · 뺌 ${dropped.length})${tail}`, `wo-rebase-${w.docNo}-${now.getTime()}`, `/work/${w.id}`);
   return { id: w.id, added, dropped };
@@ -178,6 +180,8 @@ async function autoAssignAdded(db: Db, roId: string, woId: string, docNo: string
   if (p["simple.work_order_auto"] !== 1) return null;
   const [r] = await db.select({ manual: repairOrder.manualWorkOrder }).from(repairOrder).where(eq(repairOrder.id, roId));
   if (!r || r.manual) return null;
+  // 테크베이 관제 차: 담당은 관제 기록(실제 작업자)으로 정한다(대표 2026-12-05)
+  if ((await followedRoIds(db, [roId], now)).size) return null;
   const grouped = p["simple.step_groups"] === 1;
   const gs = await loadGroups(db);
   // 묶음이면 같은 묶음의 앞 공정 담당(아직 안 끝난 공정 먼저)을 먼저 쓴다: 묶음 하나는 한 사람
@@ -215,9 +219,10 @@ export async function fillUnassigned(db: Db, now = new Date()) {
   let n = 0;
   for (const w of wos) {
     const all = await db.select().from(workStep).where(eq(workStep.workOrderId, w.id));
-    const empty = all.filter((s) => !s.assignee && !s.endedAt);
+    // 재작업(검사 불합격)은 누가 고칠지 공장장이 정한다
+    const empty = all.filter((s) => !s.assignee && !s.endedAt && s.process !== "rework");
     if (!empty.length) continue;
-    const r = await autoAssignAdded(db, w.roId, w.id, w.docNo, all, empty, now, "담당 미정 채움");
+    const r = await autoAssignAdded(db, w.roId, w.id, w.docNo, all, empty, now, "담당 미정 채움").catch(() => null);
     if (!r?.got.size) continue;
     const done = [...r.got.values()].flat();
     n += done.length;
@@ -242,6 +247,12 @@ export async function autoWorkOrder(db: Db, roId: string, now = new Date()) {
     const { id, created } = await makeWorkOrder(db, null, roId, now);
     if (!created) return null;
     const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, id));
+    // 테크베이 관제 차(대표 2026-12-05): 담당을 미리 정하지 않고 관제 기록(실제 작업자)으로 공정을 진행한다
+    if ((await followedRoIds(db, [roId], now)).size) {
+      await writeAudit(db, { actorId: null, action: "work.auto_assign", entityType: "work_order", entityId: w.docNo, after: { rsc: true } });
+      await notifyRole(db, "plant_manager", `작업 지시서 자동 생성: ${w.docNo}(${r.docNo}) — 테크베이 관제 차라 공정·담당은 관제 기록을 따라갑니다`, `work-auto-${id}`, `/work/${id}`);
+      return { id, assigned: 0, left: 0 };
+    }
     const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, id)).orderBy(asc(workStep.seq));
     // 공정 3묶음(simple.step_groups)이면 묶음마다 한 사람(묶음의 모든 공정 역량 기준을 넘는 사람)
     const units = p["simple.step_groups"] === 1 ? groupSteps(steps, await loadGroups(db)).map((g) => ({ label: g.label, steps: g.steps })) : steps.map((s) => ({ label: processLabel(s.process), steps: [s] }));
@@ -398,6 +409,10 @@ export async function finishStep(db: Db, actor: Actor, stepId: string, input: Fi
 }
 
 /** 남은 공정이 없으면 작업 끝 → 검사 대기(STD-05) */
+export async function completeWorkIfDone(db: Db, w: { id: string; docNo: string; repairOrderId: string }, now: Date) {
+  return completeIfDone(db, w, now);
+}
+
 async function completeIfDone(db: Db, w: { id: string; docNo: string; repairOrderId: string }, now: Date) {
   const left = await db.select({ id: workStep.id }).from(workStep).where(and(eq(workStep.workOrderId, w.id), isNull(workStep.endedAt)));
   if (left.length) return { done: false };
@@ -554,6 +569,8 @@ export async function workBoard(db: Db, now = new Date(), branchId?: string | nu
   const steps = wos.length ? await db.select().from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id))).orderBy(asc(workStep.seq)) : [];
   const userIds = [...new Set(steps.map((s) => s.assignee).filter((x): x is string => !!x))];
   const users = userIds.length ? await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, userIds)) : [];
+  // 관제를 따르는 테크베이 차는 담당이 비어 있어도 '담당 없는 공정'으로 세지 않는다(관제 기록이 담당을 채움)
+  const rsc = await followedRoIds(db, wos.map((w) => w.roId), now);
   const board = wos.map((w) => {
     const mine = steps.filter((s) => s.workOrderId === w.id);
     const current = mine.find((s) => s.startedAt && !s.endedAt) ?? mine.find((s) => !s.endedAt) ?? null;
@@ -562,7 +579,8 @@ export async function workBoard(db: Db, now = new Date(), branchId?: string | nu
       late: !!w.dueDate && w.dueDate < today,
       total: mine.length,
       done: mine.filter((s) => s.endedAt).length,
-      unassigned: mine.filter((s) => !s.assignee && !s.endedAt).length,
+      unassigned: rsc.has(w.roId) ? 0 : mine.filter((s) => !s.assignee && !s.endedAt).length,
+      rsc: rsc.has(w.roId),
       current: current ? { process: current.process, started: !!current.startedAt, assignee: users.find((u) => u.id === current.assignee)?.name ?? null } : null,
     };
   });

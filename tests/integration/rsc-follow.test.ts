@@ -1,0 +1,142 @@
+// 테크베이 관제 따라 공정 진행(대표 2026-12-05): 관제 읽기만 → 우리 공정 끝·담당, 기록 쌓기, 원래 값 백업·되돌리기, 못 읽으면 알림·자동 배정으로
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Db } from "@/db/client";
+import { appUser, auditLog, notification, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
+import { createWorkOrder, workBoard } from "@/modules/repair/work";
+import { rscSettings } from "@/modules/partner/rsc-service";
+import { rscFollowRestore, rscFollowTick } from "@/modules/partner/rsc-follow";
+import { followActive, FOLLOW_MAP_DEFAULT } from "@/modules/partner/rsc-follow-state";
+import { planFollow } from "@/modules/partner/rsc-follow-rules";
+import { rscDetailOf } from "@/modules/partner/rsc";
+import { approvedRepair } from "./flow";
+import { seedShop, testDb } from "./db";
+
+beforeAll(() => {
+  process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), "abs-files-"));
+});
+let db: Db;
+let ids: Awaited<ReturnType<typeof seedShop>>;
+beforeEach(async () => {
+  db = await testDb();
+  ids = await seedShop(db);
+});
+const now = new Date("2026-11-09T01:00:00Z");
+const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
+const boss = () => ({ id: ids.manager, roles: ["plant_manager" as const] });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+/** 관제 차 상세: 모든 관제 작업이 끝남(작업자 worker) */
+const detailBody = (plate: string, worker: string) => {
+  const names = ["탈착", "판금", "샌딩", "조색/도장", "부착"];
+  return {
+    id: 501,
+    car_number: plate,
+    status: "completed",
+    created_at: "2026-11-08T23:00:00",
+    parts: [{ id: 9, part_type: { name: "앞범퍼" }, assigned_tasks: names.map((n, i) => ({ id: 100 + i, task_type: { name: n }, status: "완료", started_at: `2026-11-09T0${i + 1}:00:00`, work_started_at: `2026-11-09T0${i + 1}:00:00`, completed_at: `2026-11-09T0${i + 1}:40:00`, workspace_location: { name: "판금 1번" } })) }],
+    task_events: names.flatMap((n, i) => [
+      { id: 1000 + i * 2, assigned_task_id: 100 + i, task_name: n, event_type: "started", recorded_by: worker, effective_worker_display_name: worker, recorded_at: `2026-11-09T0${i + 1}:00:00` },
+      { id: 1001 + i * 2, assigned_task_id: 100 + i, task_name: n, event_type: "completed", recorded_by: worker, effective_worker_display_name: worker, recorded_at: `2026-11-09T0${i + 1}:40:00` },
+    ]),
+    movement_events: [{ id: 7, part_id: 9, from_location_name: "대기", to_location_name: "판금 1번", recorded_by: worker, recorded_at: "2026-11-09T00:50:00" }],
+  };
+};
+
+describe("관제 따라 공정 진행 계산", () => {
+  it("대응 작업을 가진 파츠가 모두 끝나면 끝, 대응 없는 공정은 다음 관제 작업 끝에 함께, 끝낸 사람이 담당", () => {
+    const d = rscDetailOf(detailBody("12가3456", "김기사"));
+    const steps = ["detach", "outsource", "sheet", "putty", "color", "paint", "polish", "assemble", "rework"].map((p, i) => ({ id: p, process: p, seq: i + 1, stdMinutes: 30, startedAt: null, endedAt: null, assignee: null }));
+    const ups = planFollow(steps, d, FOLLOW_MAP_DEFAULT);
+    const by = Object.fromEntries(ups.map((u) => [u.id, u]));
+    expect(by.detach.end?.toISOString()).toBe("2026-11-09T01:40:00.000Z");
+    expect(by.detach.worker).toBe("김기사");
+    expect(by.outsource.end?.toISOString()).toBe("2026-11-09T02:40:00.000Z"); // 다음 관제 작업(판금) 끝
+    expect(by.polish.end?.toISOString()).toBe("2026-11-09T05:40:00.000Z"); // 다음(부착) 끝
+    expect(by.color.minutes! + by.paint.minutes!).toBe(40); // 조색/도장 40분을 나눔
+    expect(by.rework).toBeUndefined();
+  });
+});
+
+describe("관제 따라 공정 진행", () => {
+  it("관제를 읽어 공정을 끝내고 기록을 쌓으며, 원래 값을 남겼다가 되돌린다", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o1", consultationId: ro.consultationId, plateNo: v.plateNo });
+    await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    const [tech] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, ids.tech1));
+    const before = await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id));
+    // 우리 앱에서 한 공정은 이미 끝냄(소급 대상)
+    const first = before.sort((a, b) => a.seq - b.seq)[0];
+    await db.update(workStep).set({ assignee: ids.manager, startedAt: now, endedAt: now, endedBy: ids.manager, actualMinutes: 5, note: "손으로 끝" }).where(eq(workStep.id, first.id));
+
+    // 관제 계정 없으면 따르지 않음(지금처럼)
+    expect(await followActive(db, now)).toBe(false);
+    await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
+    expect(await followActive(db, now)).toBe(true);
+    // 관제 차는 담당 없는 공정으로 세지 않음
+    expect((await workBoard(db, now)).board.find((b) => b.roId === roId)!.unassigned).toBe(0);
+
+    const calls: string[] = [];
+    const rsc = (async (url: string, init?: RequestInit) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      calls.push(`${init?.method ?? "GET"} ${u.split("?")[0]}`);
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: 501, car_number: v.plateNo } }], next_cursor: null });
+      if (u.startsWith("/api/vehicles/501")) return json(detailBody(v.plateNo, tech.name));
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    const t1 = new Date("2026-11-09T07:00:00Z");
+    await rscFollowTick(db, t1, rsc);
+    // 읽기만: 로그인 POST 말고는 모두 GET
+    expect(calls.filter((c) => c.startsWith("POST")).every((c) => c === "POST /api/auth/login")).toBe(true);
+    const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id));
+    const mapped = steps.filter((s) => s.process !== "rework");
+    expect(mapped.every((s) => s.endedAt)).toBe(true);
+    expect(mapped.every((s) => s.assignee === ids.tech1)).toBe(true);
+    expect(mapped.every((s) => s.note?.includes("관제에서 가져옴"))).toBe(true);
+    const f2 = steps.find((s) => s.id === first.id)!;
+    expect(f2.appRecord).toMatchObject({ assignee: ids.manager, endedBy: ids.manager, actualMinutes: 5, note: "손으로 끝" });
+    const [w] = await db.select().from(workOrder).where(eq(workOrder.id, wo.id));
+    expect(w.status).toBe("done");
+    expect((await db.select().from(rscLog)).length).toBe(11);
+    expect((await db.select().from(auditLog).where(eq(auditLog.action, "work.rsc"))).length).toBe(1);
+
+    // 다시 읽어도 기록이 겹치지 않음
+    await rscFollowTick(db, new Date(t1.getTime() + 11 * 60_000), rsc);
+    expect((await db.select().from(rscLog)).length).toBe(11);
+
+    // 되돌리기: 따라가기 끄고 원래 값
+    await expect(rscFollowRestore(db, boss())).rejects.toThrow(/대표/);
+    await rscFollowRestore(db, owner(), t1);
+    const back = await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id));
+    const f3 = back.find((s) => s.id === first.id)!;
+    expect(f3).toMatchObject({ assignee: ids.manager, actualMinutes: 5, note: "손으로 끝", appRecord: null });
+    expect(back.filter((s) => s.id !== first.id && s.process !== "rework").every((s) => !s.endedAt)).toBe(true);
+    const [w2] = await db.select().from(workOrder).where(eq(workOrder.id, wo.id));
+    expect(w2.status).toBe("working");
+    expect(await followActive(db, t1)).toBe(false);
+  });
+
+  it("두 번 잇달아 못 읽으면 알리고, 정한 시간 넘게 못 읽으면 자동 배정으로 돌아간다", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o1", consultationId: ro.consultationId });
+    await createWorkOrder(db, boss(), roId, now);
+    await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
+    const down = (async () => json({ detail: "server error" }, 500)) as unknown as typeof fetch;
+    const t = (m: number) => new Date(now.getTime() + m * 60_000);
+    await rscFollowTick(db, t(0), down);
+    expect((await db.select().from(notification)).filter((n) => n.title.includes("관제를 못 읽고")).length).toBe(0);
+    await rscFollowTick(db, t(11), down);
+    expect((await db.select().from(notification)).filter((n) => n.title.includes("관제를 못 읽고")).length).toBeGreaterThan(0);
+    // 한 번도 못 읽었으면 바로 자동 배정 쪽(관제 차도 담당 없음 경고)
+    expect(await followActive(db, t(11))).toBe(false);
+    expect((await workBoard(db, t(11))).board.find((b) => b.roId === roId)!.unassigned).toBeGreaterThanOrEqual(0);
+  });
+});

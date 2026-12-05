@@ -143,6 +143,50 @@ export function rscCarOf(v: unknown, group = ""): RscCar {
   };
 }
 
+/** 관제 시각: 'Z'가 없어도 UTC다(화면 09:23 = 값 00:23) */
+export function rscTime(v: unknown): Date | null {
+  const t = s(v).trim();
+  if (!t) return null;
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t}Z`);
+  return Number.isFinite(d.getTime()) ? d : null;
+}
+
+export type RscDetailTask = { id: number; partId: number; partName: string; name: string; status: string; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null; room: string | null };
+export type RscTaskEvent = { id: number; taskId: number; task: string; event: string; worker: string | null; auto: boolean; at: Date };
+export type RscMove = { id: number; partId: number; from: string | null; to: string | null; by: string | null; at: Date };
+export type RscDetail = { id: number; plate: string; status: string; createdAt: Date | null; tasks: RscDetailTask[]; events: RscTaskEvent[]; moves: RscMove[] };
+
+/** 관제 차량 상세 → 작업(시각)·작업 기록(누가 시작·완료)·이동 로그. 꺼진(출고된) 파츠도 넣는다 */
+export function rscDetailOf(v: unknown): RscDetail {
+  const x = o(v);
+  const tasks: RscDetailTask[] = [];
+  for (const p of (Array.isArray(x.parts) ? x.parts : []).map(o))
+    for (const t of (Array.isArray(p.assigned_tasks) ? p.assigned_tasks : []).map(o))
+      tasks.push({
+        id: Number(t.id),
+        partId: Number(p.id),
+        partName: s(o(p.part_type).name) || "파츠",
+        name: s(o(t.task_type).name) || "작업",
+        status: s(t.status),
+        startedAt: rscTime(t.started_at),
+        workStartedAt: rscTime(t.work_started_at),
+        completedAt: rscTime(t.completed_at),
+        room: s(o(t.workspace_location).name) || null,
+      });
+  const events: RscTaskEvent[] = (Array.isArray(x.task_events) ? x.task_events : []).map(o).flatMap((e) => {
+    const at = rscTime(e.recorded_at);
+    if (!at) return [];
+    const by = s(e.recorded_by);
+    return [{ id: Number(e.id), taskId: Number(e.assigned_task_id), task: s(e.task_name), event: s(e.event_type), worker: s(e.effective_worker_display_name) || (by.startsWith("auto:") ? null : by || null), auto: by.startsWith("auto:"), at }];
+  });
+  const moves: RscMove[] = (Array.isArray(x.movement_events) ? x.movement_events : []).map(o).flatMap((m) => {
+    const at = rscTime(m.recorded_at);
+    if (!at) return [];
+    return [{ id: Number(m.id), partId: Number(m.part_id), from: s(m.from_location_name) || null, to: s(m.to_location_name) || null, by: s(m.recorded_by) || null, at }];
+  });
+  return { id: Number(x.id), plate: s(x.car_number), status: s(x.status), createdAt: rscTime(x.created_at), tasks, events, moves };
+}
+
 /** 체크 안 된 작업(남은 작업)만 남긴 파츠. 다 끝난 파츠는 뺀다 */
 export function rscRemaining(c: RscCar) {
   return c.parts
@@ -315,5 +359,27 @@ export function createRsc(deps: RscDeps) {
     return out;
   }
 
-  return { login, shopCars, findCars };
+  /** 모든 상태의 차 목록(번호판·id만, 최근 것부터 최대 300대). 관제 따라 공정 진행(대표 2026-12-05) */
+  async function allCars(): Promise<{ id: number; plate: string }[]> {
+    const out: { id: number; plate: string }[] = [];
+    let cursor = 0;
+    for (let page = 0; page < 6; page++) {
+      const d = o(await get(`/api/vehicles/search?${q({ cursor, limit: 50 })}`));
+      const items = Array.isArray(d.items) ? d.items : [];
+      for (const it of items) {
+        const v = o(o(it).vehicle);
+        if (v.id !== undefined) out.push({ id: Number(v.id), plate: s(v.car_number) });
+      }
+      if (d.next_cursor === null || d.next_cursor === undefined || items.length < 50) break;
+      cursor = Number(d.next_cursor);
+    }
+    return out;
+  }
+
+  /** 차 한 대 상세(작업 시각·작업 기록·이동 로그까지) */
+  async function detail(id: number): Promise<RscDetail> {
+    return rscDetailOf(await get(`/api/vehicles/${id}?${q({ include_inactive: "true" })}`));
+  }
+
+  return { login, shopCars, findCars, allCars, detail };
 }

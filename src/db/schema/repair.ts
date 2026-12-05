@@ -260,6 +260,9 @@ export const workOrder = pgTable(
   (t) => [uniqueIndex("work_order_no_uq").on(t.docNo), index("work_order_ro_idx").on(t.repairOrderId)],
 );
 
+/** 관제 값으로 바꾸기 전 우리 앱 공정 값(되돌리기·비교용) */
+export type AppRecord = { assignee: string | null; startedAt: string | null; startedBy: string | null; endedAt: string | null; endedBy: string | null; actualMinutes: number | null; note: string | null; at: string };
+
 /** 공정 한 줄: 담당·예정일·표준 시간, 시작·끝, 자주 검사, 사진, 공정별 기록(배합·건조 조건·용접 방식) */
 export const workStep = pgTable(
   "work_step",
@@ -286,6 +289,8 @@ export const workStep = pgTable(
     photos: jsonb("photos").$type<string[]>().notNull().default([]),
     detail: jsonb("detail").$type<Record<string, string>>().notNull().default({}),
     note: text("note"),
+    /** 관제 값으로 바꾸기 전 우리 앱 값(담당·시작·끝·끝낸 사람·걸린 분). 우리 배정과 관제 실제를 비교하려고 남긴다(대표 2026-12-05) */
+    appRecord: jsonb("app_record").$type<AppRecord>(),
   },
   (t) => [index("work_step_wo_idx").on(t.workOrderId)],
 );
@@ -511,4 +516,36 @@ export const partnerRate = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("partner_rate_customer_idx").on(t.customerId, t.code)],
+);
+
+/**
+ * 테크베이 관제 기록(읽기만, 대표 2026-12-05): 작업 시작·완료(누가)와 파츠 이동(어디서 어디로·누가).
+ * 관제 차를 따라 우리 공정을 진행하고, 쌓인 기록은 통계·나중의 배정 근거로 쓴다. 관제 기록 번호로 겹치지 않게 넣는다
+ */
+export const rscLog = pgTable(
+  "rsc_log",
+  {
+    id: id(),
+    /** task=작업 기록(시작·완료), move=이동 */
+    kind: text("kind").notNull(),
+    rscId: integer("rsc_id").notNull(),
+    rscVehicleId: integer("rsc_vehicle_id").notNull(),
+    plate: text("plate").notNull(),
+    repairOrderId: uuid("repair_order_id").references(() => repairOrder.id),
+    partId: integer("part_id"),
+    partName: text("part_name"),
+    /** 관제 작업 번호(같은 작업의 시작·완료를 잇는다) */
+    rscTaskId: integer("rsc_task_id"),
+    task: text("task"),
+    /** started·completed·moved */
+    event: text("event").notNull(),
+    worker: text("worker"),
+    /** 출고 때 관제가 저절로 완료한 것(작업자 없음) */
+    auto: boolean("auto").notNull().default(false),
+    fromLoc: text("from_loc"),
+    toLoc: text("to_loc"),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("rsc_log_uq").on(t.kind, t.rscId), index("rsc_log_ro_idx").on(t.repairOrderId), index("rsc_log_at_idx").on(t.at)],
 );
