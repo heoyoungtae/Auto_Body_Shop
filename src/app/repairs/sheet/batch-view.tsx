@@ -12,6 +12,8 @@ function waited(since: string | null, at: string) {
   if (!Number.isFinite(h) || h < 0) return null;
   return h < 1 ? `${Math.max(1, Math.round(h * 60))}분째` : `${Math.round(h)}시간째`;
 }
+/** 칸 너비(%): #·차량·부위·작업·견적 범위·출고 약속·마지막 칸 = 조색/도장 표 기준 */
+const COLS = [5, 13, 20, 25, 17, 20];
 const hours = (m: number) => (m < 60 ? `${m}분` : `${Math.round((m / 60) * 10) / 10}시간`);
 
 function dueText(x: BatchItem) {
@@ -45,8 +47,8 @@ export function BatchView({ b, at, keys, print = false }: { b: ShopBatch; at: st
     return <p className={`py-6 text-center ${muted}`}>남은 작업이 없습니다</p>;
   const row = (x: BatchItem, lane: string, soon: boolean, i: number) => (
     <tr key={`${x.key}-${x.part ?? ""}-${i}-${soon ? "s" : "r"}`} className={`${print ? "" : "border-t border-[var(--line)]"} ${soon ? (print ? "text-[#555]" : "text-[var(--muted)]") : ""} ${x.late > 0 && !soon ? "font-semibold" : ""}`}>
-      <td className={`${td} w-[1%] whitespace-nowrap text-center tabular-nums`}>{x.no}</td>
-      <td className={`${td} whitespace-nowrap`}>
+      <td className={`${td} text-center tabular-nums`}>{x.no}</td>
+      <td className={`${td} truncate`}>
         {!print && x.ro ? (
           <Link href={`/repairs/${x.ro}`} className="font-bold hover:text-[var(--accent)] hover:underline">
             {x.plate}
@@ -55,13 +57,13 @@ export function BatchView({ b, at, keys, print = false }: { b: ShopBatch; at: st
           <b>{x.plate}</b>
         )}
       </td>
-      <td className={`${td} whitespace-nowrap`}>
+      <td className={`${td} break-keep`}>
         {x.same ? <b className="mr-1" title="같은 색 코드·코트">{circled(x.same)}</b> : null}
         {x.part ?? (lane === "parts" ? "" : x.task)}
         {soon && <span className={`ml-1 text-[11px] ${muted}`}>(앞 작업 {x.task}{x.now ? " 하는 중" : " 남음"})</span>}
       </td>
       <td className={`${td} ${print ? "text-[11px]" : "text-xs"}`}>{x.scope.join(" · ") || <span className={muted}>—</span>}</td>
-      <td className={`${td} whitespace-nowrap tabular-nums ${x.late > 0 ? lateColor : ""}`}>{dueText(x)}</td>
+      <td className={`${td} break-keep tabular-nums ${x.late > 0 ? lateColor : ""}`}>{dueText(x)}</td>
       <td className={`${td} ${print ? "text-[11px]" : "text-xs"} ${muted}`}>
         {extra(x, lane, at, soon)}
         {lane !== "parts" && x.next.length > 0 && <span>{extra(x, lane, at, soon) ? " · " : ""}다음 {x.next.join(" › ")}</span>}
@@ -81,10 +83,16 @@ export function BatchView({ b, at, keys, print = false }: { b: ShopBatch; at: st
               {l.hint ? ` — ${l.hint}` : ""}
             </span>
           </h3>
-          <table className={`w-full border-collapse ${print ? "text-[12px]" : "min-w-[760px] text-sm"}`}>
+          {/* 모든 패널이 같은 칸 너비(대표 2026-12-05 "조색/도장을 기준으로 맞추면"): 패널이 달라도 열이 위아래로 맞는다 */}
+          <table className={`w-full table-fixed border-collapse ${print ? "text-[12px]" : "min-w-[760px] text-sm"}`}>
+            <colgroup>
+              {COLS.map((w, i) => (
+                <col key={i} style={{ width: `${w}%` }} />
+              ))}
+            </colgroup>
             <thead className={print ? "" : `text-xs ${muted}`}>
               <tr className={print ? "bg-[#e5e5e5] text-black" : ""}>
-                <th className={`${th} w-[1%] text-center`}>#</th>
+                <th className={`${th} text-center`}>#</th>
                 <th className={th}>차량</th>
                 <th className={th}>{l.key === "parts" ? "부위" : "부위·작업"}</th>
                 <th className={th}>견적 범위</th>
