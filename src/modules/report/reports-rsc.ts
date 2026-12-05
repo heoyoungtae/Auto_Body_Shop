@@ -243,6 +243,16 @@ function rscCharts(
       empty: "이 기간 방 기록이 없습니다.",
     },
     {
+      key: "lead",
+      title: "리드타임 분포",
+      help: "rep.c.rscLead",
+      kind: "bar",
+      unit: "대",
+      cats: LEAD_BINS.map(([, l]) => l),
+      series: [{ label: "차", values: LEAD_BINS.map(([hi], i) => lead.filter((x) => x.days < hi && x.days >= (i ? LEAD_BINS[i - 1][0] : 0)).length) }],
+      empty: "이 기간 관제 작업이 다 끝난 차가 없습니다.",
+    },
+    {
       key: "hours",
       title: "요일 × 시간대 작업 완료",
       help: "rep.c.rscHours",
@@ -254,16 +264,6 @@ function rscCharts(
       grid: grid.map((r) => hours.map((h) => r[h])),
       empty: "이 기간 관제 작업 기록이 없습니다.",
       note: "진할수록 그 시간에 끝낸 작업이 많음(관제 '완료' 시각 기준)",
-    },
-    {
-      key: "lead",
-      title: "리드타임 분포",
-      help: "rep.c.rscLead",
-      kind: "bar",
-      unit: "대",
-      cats: LEAD_BINS.map(([, l]) => l),
-      series: [{ label: "차", values: LEAD_BINS.map(([hi], i) => lead.filter((x) => x.days < hi && x.days >= (i ? LEAD_BINS[i - 1][0] : 0)).length) }],
-      empty: "이 기간 관제 작업이 다 끝난 차가 없습니다.",
     },
   ];
 }

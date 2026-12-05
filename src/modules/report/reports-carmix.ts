@@ -175,6 +175,20 @@ export const carMixReport: Builder = async (c) => {
   const heatBodies = bodies.map(([k]) => k);
   const charts: RChart[] = [
     {
+      key: "bodyParts",
+      title: "부위 × 차형 손상",
+      help: "rep.c.mixHeat",
+      kind: "heat",
+      unit: "건",
+      // 한 줄 전체 폭(맨 위). 줄 = 부위(이름이 길어 줄로), 열 = 차형(짧음). 대표 2026-12-05 "글자 벗어나고 겹친다"
+      cats: heatParts.map((p) => partLabel(p)),
+      series: [],
+      cols: heatBodies.map((k) => BODY_TYPES[k]),
+      grid: heatParts.map((p) => heatBodies.map((k) => sum(group(a, (x) => x.body).get(k) ?? [], (x) => x.damages.filter((d) => d.part === p).length))),
+      empty: "이 기간 손상 부위 기록이 없습니다.",
+      note: `많이 다친 부위 ${heatParts.length}곳, 진할수록 많음`,
+    },
+    {
       key: "bodies",
       title: "차형별 수리 건수",
       help: "rep.c.mixBodies",
@@ -184,19 +198,6 @@ export const carMixReport: Builder = async (c) => {
       series: [{ label: "수리", values: bodies.map(([, xs]) => xs.length) }],
       tags: bodies.map(([, xs]) => `${xs.length}건 (${Math.round(pct(xs.length, a.length) ?? 0)}%)`),
       empty: EMPTY,
-    },
-    {
-      key: "bodyParts",
-      title: "차형 × 부위 손상",
-      help: "rep.c.mixHeat",
-      kind: "heat",
-      unit: "건",
-      cats: heatBodies.map((k) => BODY_TYPES[k]),
-      series: [],
-      cols: heatParts.map((p) => partLabel(p)),
-      grid: heatBodies.map((k) => heatParts.map((p) => sum(group(a, (x) => x.body).get(k) ?? [], (x) => x.damages.filter((d) => d.part === p).length))),
-      empty: "이 기간 손상 부위 기록이 없습니다.",
-      note: `많이 다친 부위 ${heatParts.length}곳, 진할수록 많음`,
     },
     {
       key: "methods",
