@@ -5,6 +5,8 @@ import type { RChart } from "@/modules/report/kit";
 import { fmtMetric } from "@/modules/report/service";
 
 const W = 640;
+/** 칸 그림(한 줄 전체 폭) 그리는 폭 */
+const HEAT_W = 1200;
 /** 글자 폭 어림(px): 한글·한자 1em, 그 밖 0.6em. 이름 칸·값 칸 폭을 글자에 맞춰 잡아 잘림·겹침을 막는다(대표 2026-12-05) */
 export const textW = (t: string, size = 11) => [...t].reduce((a, ch) => a + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u4e00-\u9fff]/.test(ch) ? 1 : 0.6), 0) * size;
 const maxW = (ts: string[], size = 11) => Math.max(0, ...ts.map((t) => textW(t, size)));
@@ -187,46 +189,56 @@ function VBar({ c }: { c: RChart }) {
 
 /** 칸 그림: 줄(cats) × 열(cols), 값이 클수록 진하게(한 색). 줄 이름 폭은 글자에 맞추고, 열 이름이 칸보다 길면 비스듬히 눕힌다 */
 function Heat({ c }: { c: RChart }) {
+  // 칸 그림은 패널 2개 폭(한 줄 전체)을 쓴다(대표 2026-12-05). 넓은 틀에 맞춰 그린다
+  const W = HEAT_W;
   const cols = c.cols ?? [];
   const grid = c.grid ?? [];
-  const left = Math.min(200, Math.max(28, maxW(c.cats) + 10));
-  const longest = maxW(cols, 10);
+  const left = Math.min(200, Math.max(28, maxW(c.cats, 12) + 12));
+  const longest = maxW(cols, 12);
   const slant = longest > (W - left - 4) / Math.max(1, cols.length) - 4;
   // 눕힌 이름은 오른쪽 위로 뻗으므로 마지막 열 이름이 넘치지 않게 오른쪽을 비운다
   const padR = slant ? Math.min(110, Math.round(longest * 0.72)) : 4;
   const cw = (W - left - padR) / Math.max(1, cols.length);
-  const ch = 20;
-  const top = slant ? Math.min(120, Math.round(longest * 0.72) + 12) : 16;
+  const ch = 24;
+  const top = slant ? Math.min(130, Math.round(longest * 0.72) + 14) : 20;
   const H = top + c.cats.length * (ch + 2) + 2;
   const max = Math.max(1, ...grid.flat());
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} fontSize={10} className="block max-w-[52rem]">
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} fontSize={12} className="block">
       {cols.map((h, j) => {
         const x = left + j * cw + cw / 2;
         return slant ? (
           <text key={h} x={x} y={top - 6} transform={`rotate(-45 ${x} ${top - 6})`} textAnchor="start" fill="var(--muted)">
             <title>{h}</title>
-            {fit(h, 160, 10)}
+            {fit(h, 160, 12)}
           </text>
         ) : (
-          <text key={h} x={x} y={11} textAnchor="middle" fill="var(--muted)">
+          <text key={h} x={x} y={13} textAnchor="middle" fill="var(--muted)">
             {h}
           </text>
         );
       })}
       {c.cats.map((r, i) => (
         <g key={r}>
-          <text x={left - 6} y={top + i * (ch + 2) + ch / 2 + 4} textAnchor="end" fill="var(--fg)" fontSize={11}>
+          <text x={left - 6} y={top + i * (ch + 2) + ch / 2 + 4} textAnchor="end" fill="var(--fg)" fontSize={12}>
             <title>{r}</title>
-            {fit(r, 190)}
+            {fit(r, 190, 12)}
           </text>
           {cols.map((h, j) => {
             const v = grid[i]?.[j] ?? 0;
             const k = v ? 18 + Math.round((v / max) * 82) : 0;
             return (
-              <rect key={h} x={left + j * cw + 1} y={top + i * (ch + 2)} width={cw - 2} height={ch} rx={2} fill={v ? `color-mix(in oklab, var(--series-1) ${k}%, var(--surface))` : "var(--surface-2)"}>
-                <title>{`${r} · ${h}: ${fmtMetric(v, c.unit)}`}</title>
-              </rect>
+              <g key={h}>
+                <rect x={left + j * cw + 1} y={top + i * (ch + 2)} width={cw - 2} height={ch} rx={2} fill={v ? `color-mix(in oklab, var(--series-1) ${k}%, var(--surface))` : "var(--surface-2)"}>
+                  <title>{`${r} · ${h}: ${fmtMetric(v, c.unit)}`}</title>
+                </rect>
+                {/* 칸이 넉넉하면 값도 적는다(색만으로 읽지 않게) */}
+                {v > 0 && cw >= textW(String(v), 11) + 8 && (
+                  <text x={left + j * cw + cw / 2} y={top + i * (ch + 2) + ch / 2 + 4} textAnchor="middle" fill="var(--fg)" fontSize={11} pointerEvents="none" className="tabular-nums">
+                    {v}
+                  </text>
+                )}
+              </g>
             );
           })}
         </g>
