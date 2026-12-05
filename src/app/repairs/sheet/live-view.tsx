@@ -209,8 +209,7 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
           <span className="sr-only">찾기</span>
           <span aria-hidden className="pointer-events-none absolute left-2.5 text-xs text-[var(--muted)]">⌕</span>
           <input
-            type="text"
-            inputMode="search"
+            type="search"
             enterKeyHint="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -219,7 +218,7 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
             }}
             placeholder="차량번호·차종·부위·작업자"
             title="치는 대로 거릅니다(초성 가능, 띄어 쓰면 모두 맞는 차). 숫자 단추와 함께 걸립니다. Esc 로 지움"
-            className="h-8 w-52 rounded-full border border-[var(--line)] bg-transparent pl-7 pr-7 text-sm outline-none focus:border-[var(--accent)] max-sm:w-full"
+            className="h-8 w-52 rounded-full [&::-webkit-search-cancel-button]:appearance-none border border-[var(--line)] bg-transparent pl-7 pr-7 text-sm outline-none focus:border-[var(--accent)] max-sm:w-full"
           />
           {q && (
             <button type="button" onClick={() => setQ("")} aria-label="찾기 지우기" className="absolute right-2 text-sm text-[var(--muted)] hover:text-[var(--fg)]">
