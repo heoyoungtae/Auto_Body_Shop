@@ -48,7 +48,8 @@ export const RULES: RuleEntry[] = [
   { k: "shopSheet", g: "work", name: "입고 차량 현황표(관제 남은 작업 싣기·관제에만 있는 차·메모 칸·실시간 새로 보기 간격)", state: "settings", where: "설정 › 테크베이 › 관제시스템", href: "/settings/techbay?tab=rsc" },
   { k: "floorPlan", g: "work", name: "공장 배치도(구역 자리·바탕색·관제 위치 이름·작업장·우리 차 놓음)·오래 머묾 기준·빈 방 알림(받는 사람·시각·간격)", state: "settings", where: "설정 › 배치도", href: "/settings/floor-plan" },
   { k: "intake", g: "work", name: "입고 점검 목록(차체 특이 사항·장착 단말기)", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis?tab=intake" },
-  { k: "process", g: "work", name: "공정 이름·차례·세 묶음", state: "view", where: "설정 › 작업·검사 기준(보기만)", href: "/settings/work-basis", note: "견적 줄에서 작업 지시서 공정을 만드는 방식과 묶여 있어 보기만 합니다." },
+  { k: "process", g: "work", name: "공정 이름·차례", state: "view", where: "설정 › 작업·검사 기준(보기만)", href: "/settings/work-basis", note: "견적 줄에서 작업 지시서 공정을 만드는 방식과 묶여 있어 보기만 합니다." },
+  { k: "step-groups", g: "work", name: "공정 3묶음: 공정마다 들어갈 묶음·묶음 이름", state: "settings", where: "설정 › 작업·검사 기준 › 공정 묶음", href: "/settings/work-basis?tab=groups" },
   // 구매·돈(3묶음)
   { k: "bankWords", g: "money", name: "통장 거래 자동 분류 낱말(카드 대금·4대보험·세금·이자·수수료·대출)", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis" },
   { k: "receipt", g: "money", name: "입고 검수 항목·묻는 때", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis?tab=receipt" },
@@ -57,7 +58,7 @@ export const RULES: RuleEntry[] = [
   { k: "ledger", g: "money", name: "거래처 청구 기간·거래명세서 양식(기본값·업체별)·자동 발행·발행 대기 알림·세금계산서 발행 때·늦어도 ○일·영수/청구", state: "settings", where: "설정 › 돈·구매 기준 › 거래처 청구", href: "/settings/money-basis?tab=ledger" },
   { k: "expense", g: "money", name: "지출 계정 20개·재고 단위", state: "view", where: "설정 › 돈·구매 기준(보기만)", href: "/settings/money-basis?tab=view", note: "회계 장부·세무 신고, 품목 기록·견적서 엑셀 양식과 묶여 있어 보기만 합니다." },
   // 인사·작업 배정(4묶음)
-  { k: "assign", g: "people", name: "담당 자동 배정: 공정별 필요 역량, 배정 대상(처음: 기술자만), 차례(처음: 남은 공정 적은 사람 먼저)", state: "settings", where: "설정 › 인사 기준", href: "/settings/people-basis" },
+  { k: "assign", g: "people", name: "담당 자동 배정: 공정별 필요 역량, 배정 대상(처음: 기술자만), 차례(처음: 남은 공정 적은 사람 먼저), 변경 견적으로 더해진 공정도 같은 방법(묶음이면 그 묶음 담당 먼저)", state: "settings", where: "설정 › 인사 기준", href: "/settings/people-basis" },
   { k: "levels", g: "people", name: "단독 배정·지도자·최종 검사자 역량 단계", state: "settings", where: "설정 › 인사 기준 › 숫자 기준(정책값)", href: "/settings/people-basis?tab=numbers" },
   { k: "training", g: "people", name: "교육 기한·기준(채용 시 교육 14일·효과 확인 30일·합격 80점·미리 알림 3일·대상 입사 90일)", state: "settings", where: "설정 › 인사 기준 › 숫자 기준(정책값)", href: "/settings/people-basis?tab=numbers" },
   { k: "onboard", g: "people", name: "신입 온보딩 항목 이름·기한·누가, 점검 기간 120일", state: "settings", where: "설정 › 인사 기준", href: "/settings/people-basis?tab=onboard" },

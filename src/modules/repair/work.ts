@@ -17,7 +17,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { checkAssignment, currentLevels } from "@/modules/staff/service";
 import { processEquipmentWarnings } from "@/modules/equipment/service";
 import { candidatesFor, checkWorkplace, chooseWorkplace, fillWorkplaces, listWorkplaces, workplaceState } from "@/modules/platform/branch";
-import { loadWorkBasis } from "./work-basis-store";
+import { loadGroups, loadWorkBasis } from "./work-basis-store";
 import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { blockers, buildSteps, checksFor, damageProgress, DETAIL_KEYS, finishIssues, groupIssues, groupLabel, groupOf, groupSteps, isProcess, minutesBetween, processLabel, splitMinutes, STEP_GROUPS, type GroupKey } from "./work-rules";
 
@@ -101,6 +101,7 @@ export async function rebaseWorkOrder(db: Db, roId: string, estimateId: string, 
   const fresh = newLines.filter((l) => !covered.has(l.id));
   const left = await db.select().from(workStep).where(eq(workStep.workOrderId, w.id)).orderBy(asc(workStep.seq));
   const added: string[] = [];
+  const addedRows: { id: string; process: string; stdMinutes: number | null }[] = [];
   if (fresh.length) {
     const [r] = await db.select({ branchId: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, roId));
     const want = fillWorkplaces(buildSteps(fresh).filter((s) => s.lineIds.length), await workplaceState(db, r?.branchId));
@@ -109,8 +110,9 @@ export async function rebaseWorkOrder(db: Db, roId: string, estimateId: string, 
       const same = left.find((x) => x.process === s.process && !x.endedAt);
       if (same) await db.update(workStep).set({ lineIds: [...same.lineIds.filter((x) => !s.lineIds.includes(x)), ...s.lineIds], stdMinutes: same.stdMinutes + s.stdMinutes }).where(eq(workStep.id, same.id));
       else {
-        await db.insert(workStep).values({ ...s, workOrderId: w.id, seq: ++seq });
+        const [row] = await db.insert(workStep).values({ ...s, workOrderId: w.id, seq: ++seq }).returning({ id: workStep.id });
         added.push(s.process);
+        addedRows.push({ id: row.id, process: s.process, stdMinutes: s.stdMinutes });
       }
     }
   }
@@ -119,8 +121,77 @@ export async function rebaseWorkOrder(db: Db, roId: string, estimateId: string, 
   // 공정이 다 끝난 지시서에 더할 공정이 없으면 그대로 검사로
   if (!added.length && w.status === "done") await db.update(repairOrder).set({ status: "inspecting", updatedAt: now }).where(and(eq(repairOrder.id, roId), eq(repairOrder.status, "working")));
   await writeAudit(db, { actorId, action: "work.rebase", entityType: "work_order", entityId: w.docNo, after: { estimate: estimateId, added, dropped, extraLines: fresh.length } });
-  await notifyRole(db, "plant_manager", `변경 견적 승인: 작업 지시서 ${w.docNo}에 반영(공정 추가 ${added.length} · 뺌 ${dropped.length})`, `wo-rebase-${w.docNo}-${now.getTime()}`, `/work/${w.id}`);
+  // 더해진 공정도 처음 지시서처럼 자동 배정(대표 2026-12-05 "나중에 더해진 공정에도 자동 배정되어야"). 묶음이면 그 묶음 담당을 먼저 쓴다
+  const auto = addedRows.length ? await autoAssignAdded(db, roId, w.id, w.docNo, left, addedRows, now) : null;
+  const tail = auto ? (auto.left.length ? ` — 담당을 못 정한 ${auto.unit} ${auto.left.length}개(${auto.left.join("·")}), 배정해 주세요` : " — 더한 공정 담당 자동 배정 끝") : "";
+  await notifyRole(db, "plant_manager", `변경 견적 승인: 작업 지시서 ${w.docNo}에 반영(공정 추가 ${added.length} · 뺌 ${dropped.length})${tail}`, `wo-rebase-${w.docNo}-${now.getTime()}`, `/work/${w.id}`);
   return { id: w.id, added, dropped };
+}
+
+type AssignUnit = { label: string; steps: { id: string; process: string; stdMinutes: number | null }[]; prefer?: string | null };
+/**
+ * 자동 배정 공통: 단위(공정 하나 또는 묶음)마다 일이 가장 적은 사람(대상·차례는 설정 › 인사 기준) 중
+ * 역량 단독 기준(STD-11 6절)을 넘는 사람을 담당으로 넣는다. prefer 가 있고 기준을 넘으면 그 사람을 먼저 쓴다.
+ * 맞는 사람이 없으면 비워 두고 left 에 이름을 남긴다.
+ */
+async function autoAssignUnits(db: Db, units: AssignUnit[], today: string) {
+  const pb = await loadPeopleBasis(db);
+  const byMinutes = pb.assignOrder === "minutes";
+  const techs = [...new Set([...(await usersWithRole(db, "technician")), ...(pb.assignPool === "tech_pm" ? await usersWithRole(db, "plant_manager") : [])])];
+  const load = new Map<string, number>();
+  const weigh = (list: { stdMinutes: number | null }[]) => (byMinutes ? list.reduce((a, x) => a + (x.stdMinutes ?? 0), 0) : list.length);
+  if (techs.length) {
+    const open = await db.select({ a: workStep.assignee, stdMinutes: workStep.stdMinutes }).from(workStep).where(and(inArray(workStep.assignee, techs), isNull(workStep.endedAt)));
+    for (const t of techs) load.set(t, 0);
+    for (const o of open) if (o.a) load.set(o.a, (load.get(o.a) ?? 0) + weigh([o]));
+  }
+  const got = new Map<string, string[]>();
+  const left: string[] = [];
+  const fits = async (u: string, unit: AssignUnit) => {
+    for (const s of unit.steps) if (await checkAssignment(db, s.process, u, null, today)) return false;
+    return true;
+  };
+  for (const unit of units) {
+    let who: string | null = unit.prefer && (await fits(unit.prefer, unit)) ? unit.prefer : null;
+    // 일이 적은 사람부터, 같으면 아이디 순(늘 같은 결과)
+    if (!who)
+      for (const u of [...load.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([x]) => x))
+        if (await fits(u, unit)) {
+          who = u;
+          break;
+        }
+    if (!who) {
+      left.push(unit.label);
+      continue;
+    }
+    await db.update(workStep).set({ assignee: who }).where(inArray(workStep.id, unit.steps.map((s) => s.id)));
+    load.set(who, (load.get(who) ?? 0) + weigh(unit.steps));
+    got.set(who, [...(got.get(who) ?? []), unit.label]);
+  }
+  return { got, left };
+}
+
+/** 변경 견적으로 더해진 공정 자동 배정(자동 지시서가 켜져 있고 '공장장이 직접 배정' 건이 아닐 때만) */
+async function autoAssignAdded(db: Db, roId: string, woId: string, docNo: string, before: (typeof workStep.$inferSelect)[], rows: { id: string; process: string; stdMinutes: number | null }[], now: Date) {
+  const today = seoulDate(now);
+  const p = await loadPolicy(db, today);
+  if (p["simple.work_order_auto"] !== 1) return null;
+  const [r] = await db.select({ manual: repairOrder.manualWorkOrder }).from(repairOrder).where(eq(repairOrder.id, roId));
+  if (!r || r.manual) return null;
+  const grouped = p["simple.step_groups"] === 1;
+  const gs = await loadGroups(db);
+  // 묶음이면 같은 묶음의 앞 공정 담당(아직 안 끝난 공정 먼저)을 먼저 쓴다: 묶음 하나는 한 사람
+  const units: AssignUnit[] = grouped
+    ? STEP_GROUPS.map((g) => {
+        const steps = rows.filter((x) => groupOf(x.process, gs) === g.key);
+        const mates = before.filter((x) => groupOf(x.process, gs) === g.key && x.assignee).sort((a, b) => Number(!!a.endedAt) - Number(!!b.endedAt));
+        return { label: groupLabel(g.key, gs), steps, prefer: mates[0]?.assignee ?? null };
+      }).filter((u) => u.steps.length)
+    : rows.map((x) => ({ label: processLabel(x.process), steps: [x] }));
+  const { got, left } = await autoAssignUnits(db, units, today);
+  await writeAudit(db, { actorId: null, action: "work.auto_assign", entityType: "work_order", entityId: docNo, after: { assigned: Object.fromEntries(got), left, rebase: true } });
+  for (const [u, list] of got) await notifyUser(db, u, `작업 배정(자동, 변경 견적): ${docNo} ${list.join("·")}`, `work-auto-${woId}-${u}-${now.getTime()}`, `/work/${woId}`);
+  return { left, unit: grouped ? "묶음" : "공정" };
 }
 
 /**
@@ -140,38 +211,9 @@ export async function autoWorkOrder(db: Db, roId: string, now = new Date()) {
     if (!created) return null;
     const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, id));
     const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, id)).orderBy(asc(workStep.seq));
-    // 자동 배정 대상·차례는 설정 › 인사 기준(처음 값: 기술자만, 남은 공정이 적은 사람 먼저)
-    const pb = await loadPeopleBasis(db);
-    const byMinutes = pb.assignOrder === "minutes";
-    const techs = [...new Set([...(await usersWithRole(db, "technician")), ...(pb.assignPool === "tech_pm" ? await usersWithRole(db, "plant_manager") : [])])];
-    const load = new Map<string, number>();
-    const weigh = (list: { stdMinutes: number | null }[]) => (byMinutes ? list.reduce((a, x) => a + (x.stdMinutes ?? 0), 0) : list.length);
-    if (techs.length) {
-      const open = await db.select({ a: workStep.assignee, stdMinutes: workStep.stdMinutes }).from(workStep).where(and(inArray(workStep.assignee, techs), isNull(workStep.endedAt)));
-      for (const t of techs) load.set(t, 0);
-      for (const o of open) if (o.a) load.set(o.a, (load.get(o.a) ?? 0) + weigh([o]));
-    }
-    const got = new Map<string, string[]>();
-    const left: string[] = [];
     // 공정 3묶음(simple.step_groups)이면 묶음마다 한 사람(묶음의 모든 공정 역량 기준을 넘는 사람)
-    const units = p["simple.step_groups"] === 1 ? groupSteps(steps).map((g) => ({ label: g.label, steps: g.steps })) : steps.map((s) => ({ label: processLabel(s.process), steps: [s] }));
-    for (const unit of units) {
-      // 일이 적은 사람부터, 같으면 아이디 순(늘 같은 결과)
-      const order = [...load.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([u]) => u);
-      let who: string | null = null;
-      for (const u of order) {
-        let ok = true;
-        for (const s of unit.steps) if (await checkAssignment(db, s.process, u, null, today)) { ok = false; break; }
-        if (ok) { who = u; break; }
-      }
-      if (!who) {
-        left.push(unit.label);
-        continue;
-      }
-      await db.update(workStep).set({ assignee: who }).where(inArray(workStep.id, unit.steps.map((s) => s.id)));
-      load.set(who, (load.get(who) ?? 0) + weigh(unit.steps));
-      got.set(who, [...(got.get(who) ?? []), unit.label]);
-    }
+    const units = p["simple.step_groups"] === 1 ? groupSteps(steps, await loadGroups(db)).map((g) => ({ label: g.label, steps: g.steps })) : steps.map((s) => ({ label: processLabel(s.process), steps: [s] }));
+    const { got, left } = await autoAssignUnits(db, units, today);
     await writeAudit(db, { actorId: null, action: "work.auto_assign", entityType: "work_order", entityId: w.docNo, after: { assigned: Object.fromEntries(got), left } });
     for (const [u, list] of got) await notifyUser(db, u, `작업 배정(자동): ${w.docNo} ${list.join("·")}`, `work-auto-${id}-${u}`, `/work/${id}`);
     await notifyRole(
@@ -285,7 +327,7 @@ export async function addStepPhoto(db: Db, actor: Actor, stepId: string, bytes: 
   // 공정 3묶음이면 '시작' 단추가 없다: 묶음의 첫 사진을 올린 때가 그 묶음의 시작이다
   if (!s.startedAt) {
     if (!(await groupMode(db, now))) throw new WorkError("시작한 공정에만 사진을 올립니다");
-    await startGroup(db, actor, w, groupOf(s.process), now);
+    await startGroup(db, actor, w, groupOf(s.process, await loadGroups(db)), now);
   }
   if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new WorkError("사진이 비었거나 너무 큽니다(6MB까지)");
   const type = sniffImage(bytes);
@@ -341,16 +383,16 @@ export async function groupMode(db: Db, now = new Date()) {
 
 async function groupRows(db: Db, woId: string, key: GroupKey) {
   const all = await db.select().from(workStep).where(eq(workStep.workOrderId, woId));
-  const groups = groupSteps(all);
-  const g = groups.find((x) => x.key === key);
+  const gs = await loadGroups(db);
+  const g = groupSteps(all, gs).find((x) => x.key === key);
   if (!g) throw new WorkError("이 작업에 없는 묶음입니다");
-  return { all, g };
+  return { all, g, gs };
 }
 
 /** 묶음 시작(첫 사진을 올릴 때). 앞 묶음이 모두 끝나야 한다 */
 async function startGroup(db: Db, actor: Actor, w: { id: string; docNo: string; status: string; repairOrderId: string }, key: GroupKey, now = new Date()) {
   const { all, g } = await groupRows(db, w.id, key);
-  if (!g.open) throw new WorkError(`앞 묶음이 아직 끝나지 않았습니다. ${groupLabel(key)} 묶음은 그다음에 합니다`);
+  if (!g.open) throw new WorkError(`앞 묶음이 아직 끝나지 않았습니다. ${g.label} 묶음은 그다음에 합니다`);
   const todo = g.steps.filter((s) => !s.startedAt && !s.endedAt);
   if (!todo.length) return;
   const [r] = await db.select({ branchId: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, w.repairOrderId));
@@ -363,7 +405,7 @@ async function startGroup(db: Db, actor: Actor, w: { id: string; docNo: string; 
   if (w.status === "planned") await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, w.id));
   await writeAudit(db, { actorId: actor.id, action: "work.start", entityType: "work_order", entityId: w.docNo, after: { group: key, steps: todo.map((s) => s.process) } });
   const warnings = [...new Set((await Promise.all([...new Set(todo.map((s) => s.process))].map((p) => processEquipmentWarnings(db, p, seoulDate(now))))).flat())];
-  if (warnings.length) await notifyRole(db, "plant_manager", `${w.docNo} ${groupLabel(key)} 시작 — 설비 확인: ${warnings.join(" / ")}`, `work-eq-${w.id}-${key}`, `/work/${w.id}`);
+  if (warnings.length) await notifyRole(db, "plant_manager", `${w.docNo} ${g.label} 시작 — 설비 확인: ${warnings.join(" / ")}`, `work-eq-${w.id}-${key}`, `/work/${w.id}`);
 }
 
 /** 사진을 묶음 단위로 받나: 간소화가 켜져 있고 보험 수리가 아닐 때(보험 건은 공정마다 1장).
@@ -384,7 +426,7 @@ export async function finishGroup(db: Db, actor: Actor, woId: string, key: strin
   mustOpen(w);
   if (!(await groupMode(db, now))) throw new WorkError("공정 3묶음이 꺼져 있습니다. 공정마다 시작·끝을 눌러 주세요");
   if (!STEP_GROUPS.some((g) => g.key === key)) throw new WorkError("알 수 없는 묶음입니다");
-  const { all, g } = await groupRows(db, woId, key as GroupKey);
+  const { all, g, gs } = await groupRows(db, woId, key as GroupKey);
   if (g.done) throw new WorkError("이미 끝난 묶음입니다");
   if (!g.open) throw new WorkError("앞 묶음이 아직 끝나지 않았습니다");
   const todo = g.steps.filter((s) => !s.endedAt);
@@ -397,7 +439,7 @@ export async function finishGroup(db: Db, actor: Actor, woId: string, key: strin
   if (issues.length) throw new WorkError(issues.join(" / "));
   // 묶음 시작: 먼저 시작한 공정(첫 사진) 시각, 없으면 앞 묶음이 끝난 때
   const started = todo.map((s) => s.startedAt).filter((d): d is Date => !!d);
-  const prevEnd = all.filter((s) => s.endedAt && groupOf(s.process) !== key).map((s) => s.endedAt!.getTime());
+  const prevEnd = all.filter((s) => s.endedAt && groupOf(s.process, gs) !== key).map((s) => s.endedAt!.getTime());
   const start = started.length ? new Date(Math.min(...started.map((d) => d.getTime()))) : prevEnd.length ? new Date(Math.max(...prevEnd)) : now;
   const mins = splitMinutes(minutesBetween(start, now), todo.map((s) => s.stdMinutes ?? 0));
   const note = clean(input.note);
@@ -516,7 +558,7 @@ export async function workTodos(db: Db, user: Actor, now = new Date()) {
       // 공정 3묶음: 지금 할 차례인 묶음마다 한 줄
       for (const woId of [...new Set(steps.map((s) => s.workOrderId))]) {
         const b = board.find((x) => x.id === woId)!;
-        const g = groupSteps(await db.select().from(workStep).where(eq(workStep.workOrderId, woId))).find((x) => x.open);
+        const g = groupSteps(await db.select().from(workStep).where(eq(workStep.workOrderId, woId)), await loadGroups(db)).find((x) => x.open);
         if (!g || !g.steps.some((s) => s.assignee === user.id && !s.endedAt)) continue;
         const started = g.steps.some((s) => s.startedAt && !s.endedAt);
         out.push({ key: `wg-${woId}-${g.key}`, kind: "mine", label: `${g.label}: ${b.roNo} ${b.plateNo}`, href: `/work/${woId}#group-${g.key}`, detail: started ? "작업 중 — 끝나면 자주 검사를 확인하고 '묶음 끝'" : "할 차례 — 첫 사진을 올리면 시작됩니다", started });
