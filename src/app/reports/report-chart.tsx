@@ -5,11 +5,18 @@ import type { RChart } from "@/modules/report/kit";
 import { fmtMetric } from "@/modules/report/service";
 
 const W = 640;
-const LABEL = 116;
-const RIGHT = 56;
+/** 글자 폭 어림(px): 한글·한자 1em, 그 밖 0.6em. 이름 칸·값 칸 폭을 글자에 맞춰 잡아 잘림·겹침을 막는다(대표 2026-12-05) */
+export const textW = (t: string, size = 11) => [...t].reduce((a, ch) => a + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u4e00-\u9fff]/.test(ch) ? 1 : 0.6), 0) * size;
+const maxW = (ts: string[], size = 11) => Math.max(0, ...ts.map((t) => textW(t, size)));
 const series = (i: number) => `var(--series-${(i % 8) + 1})`;
 const TONE = { ok: "var(--ok)", warn: "var(--warn)", danger: "var(--danger)", neutral: "var(--muted)" } as const;
-const cut = (s: string, n = 9) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** 폭(px)에 맞춰 자름(넘칠 때만 …) */
+const fit = (s: string, px: number, size = 11) => {
+  if (textW(s, size) <= px) return s;
+  let out = s;
+  while (out.length > 1 && textW(`${out}…`, size) > px) out = out.slice(0, -1);
+  return `${out}…`;
+};
 const num = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? 0 : v);
 
 /** 가로 막대: 왼쪽(기준선)은 각지게, 오른쪽(값 끝)만 4px 둥글게 */
@@ -63,15 +70,20 @@ function HBar({ c }: { c: RChart }) {
   const H = top + c.cats.length * (gh + gap) + 4;
   const tot = (i: number) => (stack ? c.series.reduce((a, s) => a + num(s.values[i]), 0) : Math.max(...c.series.map((s) => num(s.values[i]))));
   const max = c.max ?? Math.max(1e-9, ...c.cats.map((_, i) => tot(i)), ...(c.marks ?? []).map((m) => m.at));
+  const LABEL = Math.min(200, Math.max(48, maxW(c.cats) + 10));
+  const tagOf = (i: number, j: number) => (stack ? (c.tags?.[i] ?? fmtMetric(tot(i), c.unit)) : ns === 1 && c.tags?.[i] != null ? c.tags[i]! : fmtMetric(c.series[j]?.values[i] ?? null, c.unit));
+  const tagsShown = ns <= 2 || stack ? c.cats.flatMap((_, i) => (stack ? [tagOf(i, 0)] : c.series.map((__, j) => tagOf(i, j)))) : [];
+  const RIGHT = Math.min(180, Math.max(16, maxW(tagsShown) + 10));
   const pw = W - LABEL - RIGHT;
   const sx = (v: number) => (v / max) * pw;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} className="block max-w-[52rem] overflow-visible text-[11px]">
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} fontSize={11} className="block max-w-[52rem]">
       {[0, 0.5, 1].map((k) => (
         <line key={k} x1={LABEL + pw * k} x2={LABEL + pw * k} y1={top - 2} y2={H - 2} stroke="var(--line)" strokeWidth={1} />
       ))}
       {c.marks?.map((m) => (
         <g key={m.label}>
+          <title>{m.label}</title>
           <line x1={LABEL + sx(m.at)} x2={LABEL + sx(m.at)} y1={top - 4} y2={H - 2} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
           <text x={LABEL + sx(m.at)} y={10} textAnchor="middle" fill="var(--muted)">
             {m.label}
@@ -85,7 +97,7 @@ function HBar({ c }: { c: RChart }) {
           <g key={`${cat}-${i}`}>
             <text x={LABEL - 6} y={y + gh / 2 + 4} textAnchor="end" fill="var(--fg)">
               <title>{cat}</title>
-              {cut(cat)}
+              {fit(cat, LABEL - 10)}
             </text>
             {c.series.map((s, j) => {
               const v = num(s.values[i]);
@@ -101,7 +113,7 @@ function HBar({ c }: { c: RChart }) {
               }
               const yy = y + j * (bh + 2);
               const fill = ns === 1 && c.tones?.[i] ? TONE[c.tones[i]!] : series(j);
-              const tag = ns === 1 && c.tags?.[i] != null ? c.tags[i]! : fmtMetric(s.values[i] ?? null, c.unit);
+              const tag = tagOf(i, j);
               return (
                 <g key={s.label}>
                   <path d={hpath(LABEL, yy, sx(v), bh)} fill={fill}>
@@ -117,7 +129,7 @@ function HBar({ c }: { c: RChart }) {
             })}
             {stack && (
               <text x={LABEL + sx(tot(i)) + 4} y={y + bh / 2 + 4} fill="var(--fg)" className="tabular-nums">
-                {c.tags?.[i] ?? fmtMetric(tot(i), c.unit)}
+                {tagOf(i, 0)}
               </text>
             )}
           </g>
@@ -139,7 +151,7 @@ function VBar({ c }: { c: RChart }) {
   const max = c.max ?? Math.max(1e-9, ...c.series.flatMap((s) => s.values.map(num)));
   const bw = Math.min(48, (slot * 0.7) / ns);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} className="block max-w-[52rem] text-[11px]">
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} fontSize={11} className="block max-w-[52rem]">
       <line x1={left} x2={W - left} y1={base} y2={base} stroke="var(--line-strong)" />
       {c.cats.map((cat, i) => {
         const cx = left + slot * i + slot / 2;
@@ -164,7 +176,7 @@ function VBar({ c }: { c: RChart }) {
               );
             })}
             <text x={cx} y={H - 6} textAnchor="middle" fill="var(--muted)">
-              {cut(cat, 8)}
+              {fit(cat, slot - 4, 11)}
             </text>
           </g>
         );
@@ -173,37 +185,47 @@ function VBar({ c }: { c: RChart }) {
   );
 }
 
-/** 칸 그림: 줄(cats) × 열(cols), 값이 클수록 진하게(한 색) */
+/** 칸 그림: 줄(cats) × 열(cols), 값이 클수록 진하게(한 색). 줄 이름 폭은 글자에 맞추고, 열 이름이 칸보다 길면 비스듬히 눕힌다 */
 function Heat({ c }: { c: RChart }) {
   const cols = c.cols ?? [];
   const grid = c.grid ?? [];
-  const left = 28;
-  const cw = (W - left - 4) / Math.max(1, cols.length);
+  const left = Math.min(200, Math.max(28, maxW(c.cats) + 10));
+  const longest = maxW(cols, 10);
+  const slant = longest > (W - left - 4) / Math.max(1, cols.length) - 4;
+  // 눕힌 이름은 오른쪽 위로 뻗으므로 마지막 열 이름이 넘치지 않게 오른쪽을 비운다
+  const padR = slant ? Math.min(110, Math.round(longest * 0.72)) : 4;
+  const cw = (W - left - padR) / Math.max(1, cols.length);
   const ch = 20;
-  const top = 16;
+  const top = slant ? Math.min(120, Math.round(longest * 0.72) + 12) : 16;
   const H = top + c.cats.length * (ch + 2) + 2;
   const max = Math.max(1, ...grid.flat());
-  const every = Math.ceil(cols.length / 12);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} className="block max-w-[52rem] text-[10px]">
-      {cols.map((h, j) =>
-        j % every === 0 ? (
-          <text key={h} x={left + j * cw + cw / 2} y={11} textAnchor="middle" fill="var(--muted)">
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} fontSize={10} className="block max-w-[52rem]">
+      {cols.map((h, j) => {
+        const x = left + j * cw + cw / 2;
+        return slant ? (
+          <text key={h} x={x} y={top - 6} transform={`rotate(-45 ${x} ${top - 6})`} textAnchor="start" fill="var(--muted)">
+            <title>{h}</title>
+            {fit(h, 160, 10)}
+          </text>
+        ) : (
+          <text key={h} x={x} y={11} textAnchor="middle" fill="var(--muted)">
             {h}
           </text>
-        ) : null,
-      )}
+        );
+      })}
       {c.cats.map((r, i) => (
         <g key={r}>
           <text x={left - 6} y={top + i * (ch + 2) + ch / 2 + 4} textAnchor="end" fill="var(--fg)" fontSize={11}>
-            {r}
+            <title>{r}</title>
+            {fit(r, 190)}
           </text>
           {cols.map((h, j) => {
             const v = grid[i]?.[j] ?? 0;
             const k = v ? 18 + Math.round((v / max) * 82) : 0;
             return (
               <rect key={h} x={left + j * cw + 1} y={top + i * (ch + 2)} width={cw - 2} height={ch} rx={2} fill={v ? `color-mix(in oklab, var(--series-1) ${k}%, var(--surface))` : "var(--surface-2)"}>
-                <title>{`${r} ${h}: ${fmtMetric(v, c.unit)}`}</title>
+                <title>{`${r} · ${h}: ${fmtMetric(v, c.unit)}`}</title>
               </rect>
             );
           })}
