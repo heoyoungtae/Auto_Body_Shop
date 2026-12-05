@@ -18,11 +18,11 @@ export function zoneBg(c: ZoneColor) {
   const hue = ZONE_COLORS[c].hue;
   if (c === "hatch") return { background: HATCH, borderColor: "var(--line)" };
   if (!hue) return { background: "var(--surface)", borderColor: "var(--line)" };
-  return { background: `color-mix(in srgb, ${hue} 15%, var(--surface))`, borderColor: `color-mix(in srgb, ${hue} 45%, var(--surface))` };
+  return { background: `color-mix(in srgb, ${hue} var(--zone-mix), var(--surface))`, borderColor: `color-mix(in srgb, ${hue} var(--zone-line), var(--surface))` };
 }
 export const zoneInk = (c: ZoneColor) => {
   const hue = ZONE_COLORS[c].hue;
-  return hue ? `color-mix(in srgb, ${hue} 70%, var(--text))` : undefined;
+  return hue ? `color-mix(in srgb, ${hue} 70%, var(--fg))` : undefined;
 };
 
 const chip = "inline-block rounded px-1 text-[11px] leading-4";

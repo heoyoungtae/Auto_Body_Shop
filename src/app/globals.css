@@ -37,6 +37,9 @@ table,
   --bg: #ffffff;
   --surface: #ffffff;
   --surface-2: #f6f7f9;
+  /* 배치도 구역 바탕색 세기(어두운 화면은 옅게, 대표 2026-12-05 "너무 튄다") */
+  --zone-mix: 15%;
+  --zone-line: 45%;
   --fg: #1b1f24;
   --muted: #5d6570;
   --line: #e3e6ea;
@@ -75,6 +78,8 @@ table,
     --bg: #101216;
     --surface: #16191e;
     --surface-2: #1b1f25;
+    --zone-mix: 5%;
+    --zone-line: 22%;
     --fg: #e7e9ee;
     --muted: #9aa2ad;
     --line: #2a2f37;
@@ -108,6 +113,8 @@ table,
   --bg: #101216;
   --surface: #16191e;
   --surface-2: #1b1f25;
+  --zone-mix: 5%;
+  --zone-line: 22%;
   --fg: #e7e9ee;
   --muted: #9aa2ad;
   --line: #2a2f37;
