@@ -56,6 +56,8 @@ export type Zone = {
   stayMin: number;
   /** 비어 있으면 알림 */
   alertEmpty: boolean;
+  /** '우리 차 놓음'이 꺼져 있을 때, 관제에서 우리 입고 차가 이 구역에 한 번이라도 머물면 저절로 켬(대표 2026-12-05 원진 판금 구역) */
+  autoOurs: boolean;
 };
 
 export type FloorAlert = {
@@ -86,6 +88,7 @@ const z = (id: string, name: string, role: ZoneRole, x: number, y: number, w: nu
   ours: role === "room" || role === "ready",
   stayMin: 0,
   alertEmpty: false,
+  autoOurs: false,
   ...more,
 });
 
@@ -108,7 +111,7 @@ export const DEFAULT_PLAN: FloorPlan = {
     z("office", "사무실", "none", 0, 10, 20, 9, "office"),
     z("mobility", "모빌리티 판금 구역", "room", 20, 10, 12, 9, "panel", { ours: false }),
     z("a", "A구역", "room", 32, 10, 20, 9, "wait"),
-    z("wonjin", "원진 판금 구역", "room", 52, 10, 12, 9, "panel", { ours: false }),
+    z("wonjin", "원진 판금 구역", "room", 52, 10, 12, 9, "panel", { ours: false, autoOurs: true }),
   ],
   alert: { on: true, roles: ["plant_manager"], from: "08:30", to: "18:30", every: 5, emptyMin: 30 },
 };
@@ -153,6 +156,8 @@ export function cleanPlan(raw: unknown): FloorPlan {
       ours: role === "none" ? false : role === "unplaced" ? true : !!x.ours,
       stayMin: role === "room" ? int(x.stayMin, 0, 7 * 24 * 60, 0) : 0,
       alertEmpty: role === "room" && !!x.alertEmpty,
+      // 저장 때 이 칸이 없던 배치(2026-12-05 전)는 원진 판금 구역만 켬
+      autoOurs: role === "room" && (x.autoOurs === undefined ? id === "wonjin" || name.includes("원진") : !!x.autoOurs),
     };
   });
   const a = (o.alert ?? {}) as Partial<FloorAlert>;
@@ -339,4 +344,90 @@ export function stayWord(min: number) {
   const m = min % 60;
   if (h >= 48) return `${Math.floor(h / 24)}일`;
   return m && h < 10 ? `${h}시간 ${m}분` : `${h}시간`;
+}
+
+// ── 배치도에서 작업장 한 번에 등록(대표 2026-12-05 "작업장 목록을 공장배치도를 참고하여 등록하라") ──
+// 구역마다 작업장 종류·자리 수를 짐작해 설정 › 작업장 화면에 체크 목록으로 보여 주고, 대표·공장장이 확인하고 '등록'을 누른다.
+
+export type WpKindGuess = "panel" | "sand" | "paint" | "mix" | "wash" | "inspect" | "storage" | "waiting" | "other";
+export type PlanWpRow = {
+  zoneId: string;
+  name: string;
+  kind: WpKindGuess;
+  bays: number;
+  /** 처음 체크 */
+  on: boolean;
+  /** 같은 이름 작업장(있으면 새로 만들지 않고 구역에 잇기만) */
+  existingId: string | null;
+  /** 이미 이 구역에 이은 작업장 이름(있으면 할 일 없음) */
+  linkedName: string | null;
+  /** 구역에 작업장을 이을 수 있나(차 놓는 구역만) */
+  linkable: boolean;
+  why: string;
+  /** 관제 지난 기록 근거(예: "관제 판금 12 · 샌딩 3") */
+  evidence: string;
+};
+
+/** 구역 하나 → 작업장 종류·자리 수·처음 체크 짐작 */
+export function guessZoneWp(q: Zone): { kind: WpKindGuess; bays: number; on: boolean; why: string } | null {
+  if (q.role === "unplaced") return null;
+  if (q.role === "ready") return { kind: "waiting", bays: 0, on: true, why: "출고 대기 구역" };
+  if (q.role === "none") {
+    if (q.color === "mix") return { kind: "mix", bays: 0, on: true, why: "조색실(차는 들어가지 않음)" };
+    return { kind: "other", bays: 0, on: false, why: "차 안 놓는 곳(사무실·통행로)이라 작업장으로 두지 않아도 됩니다" };
+  }
+  if (!q.ours) return { kind: q.color === "paint" ? "paint" : q.color === "sand" ? "sand" : "panel", bays: 1, on: false, why: "우리 자리인지 몰라 빼 둠(체크하면 우리 공정이 이곳으로 배정됨)" };
+  switch (q.color) {
+    case "paint":
+      return { kind: "paint", bays: 1, on: true, why: "도장 구역" };
+    case "sand":
+      return { kind: "sand", bays: 1, on: true, why: "샌딩 구역(퍼티·마스킹)" };
+    case "panel":
+      return { kind: "panel", bays: 1, on: true, why: "판금 구역" };
+    case "mix":
+      return { kind: "mix", bays: 0, on: true, why: "조색실" };
+    case "ready":
+      return { kind: "waiting", bays: 0, on: true, why: "출고 대기" };
+    case "wait":
+      return { kind: "waiting", bays: 0, on: true, why: "차량 대기 구역" };
+    default:
+      return { kind: "other", bays: 0, on: false, why: "종류를 몰라 빼 둠" };
+  }
+}
+
+const sameName = (a: string, b: string) => norm(a) === norm(b);
+
+/** 배치도 구역 → 등록할 작업장 목록(이미 이은 구역·같은 이름 작업장도 보여 줌) */
+export function planWpRows(
+  plan: FloorPlan,
+  wps: { id: string; name: string; active: boolean }[],
+  learned: Record<string, { kind: WpKindGuess | null; counts: { task: string; n: number }[] }> = {},
+): PlanWpRow[] {
+  const out: PlanWpRow[] = [];
+  for (const q of plan.zones) {
+    let g = guessZoneWp(q);
+    if (!g) continue;
+    const L = learned[q.id];
+    const evidence = L?.counts.length ? `관제 ${L.counts.map((c) => `${c.task} ${c.n}`).join(" · ")}` : "";
+    // 관제에서 이 방에서 한 일이 충분하면 그 종류(바탕색 짐작보다 앞섬). 우리 자리인지 모르는 구역은 체크하지 않은 채로 둔다
+    if (L?.kind && L.kind !== g.kind) g = { ...g, kind: L.kind, bays: Math.max(1, g.bays), why: `관제 기록상 ${L.kind === "panel" ? "판금" : L.kind === "sand" ? "샌딩" : L.kind === "paint" ? "도장" : "작업"} 하는 방` };
+    const linked = q.workplaceId ? (wps.find((w) => w.id === q.workplaceId) ?? null) : null;
+    const same = wps.find((w) => sameName(w.name, q.name)) ?? null;
+    out.push({ zoneId: q.id, name: q.name, ...g, on: linked ? false : g.on, existingId: same?.id ?? null, linkedName: linked?.name ?? null, linkable: q.role === "room", evidence });
+  }
+  return out;
+}
+
+/**
+ * '우리 차 놓음'이 꺼진 구역 가운데 저절로 켜기를 체크한 구역에, 관제 위치대로 놓인 우리 입고 차(수리 건 있음)가 있으면 그 구역과 차.
+ * 한 번이라도 머물면 켜므로 floorView 가 볼 때마다 부른다.
+ */
+export function oursSeen(view: FloorView): { zoneId: string; name: string; plate: string }[] {
+  const out: { zoneId: string; name: string; plate: string }[] = [];
+  for (const q of view.zones) {
+    if (q.role !== "room" || q.ours || !q.autoOurs) continue;
+    const t = q.tiles.find((x) => x.fromRsc && x.ro && !x.ghost);
+    if (t) out.push({ zoneId: q.id, name: q.name, plate: t.plate });
+  }
+  return out;
 }

@@ -10,13 +10,15 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { isBusinessDay } from "@/modules/platform/business-days";
 import { loadShopCalendar } from "@/modules/platform/calendar";
-import { listWorkplaces } from "@/modules/platform/branch";
+import { createWorkplace, isWorkplaceKind, listWorkplaces } from "@/modules/platform/branch";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { seoulDate, seoulDateTime } from "@/modules/platform/time";
-import { applyEmpty, applyStay, cleanPlan, DEFAULT_PLAN, placeCars, stayWord, type AppSpot, type FloorPlan, type FloorView, type Manual } from "./floor-plan";
+import { applyEmpty, applyStay, cleanPlan, DEFAULT_PLAN, oursSeen, placeCars, planWpRows, stayWord, type AppSpot, type FloorPlan, type FloorView, type Manual } from "./floor-plan";
 import type { SheetRow } from "./shop-sheet";
+import type { RscDetail } from "@/modules/partner/rsc";
+import { learnRooms, zoneLearn, type FloorLearn } from "./floor-learn";
 
 const PLAN = "floor-plan";
 const PLACE = "floor-place";
@@ -66,6 +68,41 @@ export async function savePlan(db: Db, actor: Actor, raw: unknown) {
   return plan;
 }
 
+/**
+ * 배치도 구역으로 작업장 한 번에 등록(설정 › 작업장, 공장장·대표).
+ * 고른 구역마다: 같은 이름 작업장이 있으면 새로 만들지 않고, 없으면 만든다. 차 놓는 구역이면 배치도 구역에 그 작업장을 잇는다.
+ * 이미 작업장을 이은 구역은 건드리지 않는다.
+ */
+export async function createWorkplacesFromPlan(db: Db, actor: Actor, picks: { zoneId: string; kind: string; bays: number }[]) {
+  mustEdit(actor);
+  if (!picks.length) throw new UserError("등록할 구역을 하나 이상 체크해 주세요");
+  const { plan } = await loadPlan(db);
+  const wps = await listWorkplaces(db);
+  const rows = planWpRows(plan, wps, zoneLearn(plan, await loadLearn(db)));
+  let order = Math.max(0, ...wps.map((w) => w.sortOrder));
+  const made: string[] = [];
+  const linked: string[] = [];
+  const zones = plan.zones.map((q) => ({ ...q }));
+  for (const p of picks) {
+    const r = rows.find((x) => x.zoneId === p.zoneId);
+    if (!r || r.linkedName) continue;
+    if (!isWorkplaceKind(p.kind)) throw new UserError(`'${r.name}' 작업장 종류를 골라 주세요`);
+    let id = r.existingId;
+    if (!id) {
+      order += 10;
+      id = await createWorkplace(db, actor, { name: r.name, kind: p.kind, bays: Number.isFinite(p.bays) ? p.bays : r.bays, managerId: null, sortOrder: order, note: "공장 배치도에서 등록" });
+      made.push(r.name);
+    }
+    const z = zones.find((q) => q.id === r.zoneId);
+    if (z && r.linkable && !z.workplaceId) {
+      z.workplaceId = id;
+      linked.push(r.name);
+    }
+  }
+  if (linked.length) await savePlan(db, actor, { ...plan, zones });
+  return { made, linked };
+}
+
 /** 처음 배치(관제 모양)로 되돌림 */
 export async function resetPlan(db: Db, actor: Actor) {
   mustEdit(actor);
@@ -97,6 +134,7 @@ export async function floorView(db: Db, rows: SheetRow[], spots: AppSpot, now = 
   const [{ plan }, manual, state, wps] = await Promise.all([loadPlan(db), load<Manual>(db, PLACE), load<State>(db, STATE), listWorkplaces(db)]);
   const caps = Object.fromEntries(wps.map((w) => [w.id, w.bays]));
   const view = placeCars(rows, plan, manual ?? {}, spots, caps);
+  await autoOurs(db, plan, view, now).catch(() => {});
   const seen = applyStay(view, state?.seen ?? {}, spots, now);
   const empty = applyEmpty(view, state?.empty ?? {}, now);
   // 나간 차의 손 자리는 지운다
@@ -106,6 +144,25 @@ export async function floorView(db: Db, rows: SheetRow[], spots: AppSpot, now = 
   await save(db, STATE, { ...(state ?? {}), seen, empty, rscLocs }, null).catch(() => {});
   if (manual && keep && Object.keys(keep).length !== Object.keys(manual).length) await save(db, PLACE, keep, null).catch(() => {});
   return { ...view, rscLocs };
+}
+
+/**
+ * 관제에서 우리 입고 차가 한 번이라도 머문 구역은 '우리 차 놓음'을 저절로 켠다(대표 2026-12-05 "원진 판금 구역에 입고 차량이 한번이라도 머물면 그때 체크").
+ * 켠 뒤에는 이 구역을 우리 자리로 보고, 설정 › 작업장 '배치도에서 한 번에 등록'에서도 처음부터 체크된다. 공장장·대표에게 한 번 알린다.
+ */
+async function autoOurs(db: Db, plan: FloorPlan, view: FloorView, now: Date) {
+  const hits = oursSeen(view);
+  if (!hits.length) return;
+  const zones = plan.zones.map((q) => (hits.some((h) => h.zoneId === q.id) ? { ...q, ours: true } : q));
+  const next = { ...plan, zones };
+  await save(db, PLAN, next, null);
+  for (const h of hits) {
+    await writeAudit(db, { actorId: null, action: "floor.auto_ours", entityType: "app_config", entityId: PLAN, before: { zone: h.name, ours: false }, after: { zone: h.name, ours: true, plate: h.plate, at: now.toISOString() } });
+    const title = `관제에서 우리 차 ${h.plate}이(가) '${h.name}'에 있어 이 구역을 우리 자리로 체크했습니다(설정 › 작업장 › 배치도)`;
+    for (const r of ["owner", "plant_manager"] as const) await notifyRole(db, r, title, `floor-ours:${h.zoneId}`, "/settings/floor-plan");
+  }
+  // 이번 화면에도 바로 반영
+  for (const q of view.zones) if (hits.some((h) => h.zoneId === q.id)) q.ours = true;
 }
 
 /** 관제에서 마지막으로 읽은 위치 이름(설정 화면 짝짓기) */
@@ -152,4 +209,35 @@ export async function floorTick(db: Db, now = new Date()) {
   const list = floorNotices(s.floor, empty, plan.alert.emptyMin, now);
   for (const n of list) for (const r of plan.alert.roles) await notifyRole(db, r, n.title, n.key, "/repairs/sheet?v=plan");
   return { ran: true as const, sent: list.length };
+}
+
+// ── 관제 지난 기록으로 공정 ↔ 방 짝(대표 2026-12-05 '추천안으로 만들기'). 관제는 읽기만 ──
+const LEARN = "floor-learn";
+/** 한 번에 읽는 최근 차 수(관제 상세를 차마다 한 번씩 읽음) */
+export const LEARN_CARS = 150;
+
+export async function loadLearn(db: Db) {
+  return load<FloorLearn>(db, LEARN);
+}
+
+/** 관제 차 목록(모든 상태) 가운데 최근 차부터 상세를 읽어 작업별 방 수를 센다 */
+export async function learnFromRsc(db: Db, actor: Actor, now = new Date(), f?: typeof fetch) {
+  mustEdit(actor);
+  const { rscClient } = await import("@/modules/partner/rsc-service");
+  const c = await rscClient(db, f);
+  let list: { id: number }[];
+  try {
+    list = (await c.allCars()).sort((a, b) => b.id - a.id).slice(0, LEARN_CARS);
+  } catch (e) {
+    throw new UserError(`관제를 읽지 못했습니다(설정 › 테크베이 › 관제시스템 연결을 확인하세요): ${e instanceof Error ? e.message : ""}`);
+  }
+  const details: RscDetail[] = [];
+  for (let i = 0; i < list.length; i += 4) {
+    const got = await Promise.all(list.slice(i, i + 4).map((x) => c.detail(x.id).catch(() => null)));
+    for (const d of got) if (d) details.push(d);
+  }
+  const l = learnRooms(details, now);
+  await save(db, LEARN, l, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "floor.learn", entityType: "app_config", entityId: LEARN, after: { cars: l.cars, tasks: l.tasks } });
+  return l;
 }

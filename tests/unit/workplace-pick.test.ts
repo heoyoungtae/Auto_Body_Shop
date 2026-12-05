@@ -35,3 +35,20 @@ describe("작업장 고르기", () => {
     expect(suggestZoneWorkplace("G", "사무실·대기실", wps)).toBeNull();
   });
 });
+
+describe("샌딩룸·조색실(공장 배치도 등록, 2026-12-05)", () => {
+  it("퍼티·마스킹은 샌딩룸 먼저, 샌딩룸이 없으면 예전처럼", () => {
+    const wps = [W("p", "panel", 2), W("s", "sand"), W("b", "paint"), W("m", "mix", 0)];
+    expect(chooseWorkplace("putty", wps, new Map())).toBe("s");
+    expect(chooseWorkplace("mask", wps, new Map())).toBe("s");
+    expect(chooseWorkplace("paint", wps, new Map())).toBe("b"); // 조색실로 가지 않음
+    expect(chooseWorkplace("color", wps, new Map())).toBe("b");
+    expect(chooseWorkplace("putty", [W("p", "panel")], new Map())).toBe("p");
+  });
+
+  it("설정에서 고친 공정별 작업장 종류를 따른다", () => {
+    const wps = [W("b", "paint"), W("m", "mix", 0)];
+    expect(chooseWorkplace("color", wps, new Map(), null, { color: ["mix", "paint"] })).toBe("m");
+    expect(fillWorkplaces([{ process: "color" }], { wps, inUse: new Map(), kinds: { color: [] } })[0].workplaceId).toBeNull();
+  });
+});

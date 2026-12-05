@@ -48,9 +48,10 @@ export const RULES: RuleEntry[] = [
   { k: "shopSheet", g: "work", name: "입고 차량 현황표(관제 남은 작업 싣기·관제에만 있는 차·메모 칸·실시간 새로 보기 간격)", state: "settings", where: "설정 › 테크베이 › 관제시스템", href: "/settings/techbay?tab=rsc" },
   { k: "workEval", g: "people", name: "작업 효율 평가(배점·평가 조건·이상 기록 기준·기준 시간·품질/속도 점수 기준·판정 기준)", state: "settings", where: "설정 › 인사 기준 › 작업 효율 평가", href: "/settings/people-basis?tab=eval" },
   { k: "rscFollow", g: "work", name: "관제 따라 공정 진행(켬/끔·읽는 간격·못 읽을 때 자동 배정으로 돌아가는 시간·관제 작업→우리 공정 대응표·작업자 이름 연결·결과보고서 사진·관제 반영 되돌리기)", state: "settings", where: "설정 › 테크베이 › 관제시스템", href: "/settings/techbay?tab=rsc" },
-  { k: "floorPlan", g: "work", name: "공장 배치도(구역 자리·바탕색·관제 위치 이름·작업장·우리 차 놓음)·오래 머묾 기준·빈 방 알림(받는 사람·시각·간격)", state: "settings", where: "설정 › 배치도", href: "/settings/floor-plan" },
+  { k: "floorPlan", g: "work", name: "공장 배치도(구역 자리·바탕색·관제 위치 이름·작업장·우리 차 놓음·관제에 우리 차가 머물면 우리 자리로 켜기)·오래 머묾 기준·빈 방 알림(받는 사람·시각·간격)", state: "settings", where: "설정 › 배치도", href: "/settings/floor-plan" },
   { k: "intake", g: "work", name: "입고 점검 목록(차체 특이 사항·장착 단말기)", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis?tab=intake" },
   { k: "process", g: "work", name: "공정 이름·차례", state: "view", where: "설정 › 작업·검사 기준(보기만)", href: "/settings/work-basis", note: "견적 줄에서 작업 지시서 공정을 만드는 방식과 묶여 있어 보기만 합니다." },
+  { k: "wp-kinds", g: "work", name: "공정별 작업장(작업장 자동 배정: 공정마다 1~3순위 작업장 종류)", state: "settings", where: "설정 › 작업·검사 기준 › 공정별 작업장", href: "/settings/work-basis?tab=wpkinds" },
   { k: "step-groups", g: "work", name: "공정 3묶음: 공정마다 들어갈 묶음·묶음 이름", state: "settings", where: "설정 › 작업·검사 기준 › 공정 묶음", href: "/settings/work-basis?tab=groups" },
   // 구매·돈(3묶음)
   { k: "bankWords", g: "money", name: "통장 거래 자동 분류 낱말(카드 대금·4대보험·세금·이자·수수료·대출)", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis" },

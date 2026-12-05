@@ -494,6 +494,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "floor.plan": "공장 배치도 바꿈",
   "floor.reset": "공장 배치도 처음 배치로",
   "floor.move": "배치도에서 차 옮김",
+  "floor.learn": "관제 지난 기록으로 방 쓰임 읽음",
+  "floor.auto_ours": "관제에 우리 차가 있어 구역을 우리 자리로 체크",
   "rsc.fill": "관제에서 차량 정보 채움",
   "rsc.check": "관제 차량 정보 확인",
   "rsc.fill_settings": "관제 차량 정보 채우기 설정 바꿈",

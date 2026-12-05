@@ -7,19 +7,26 @@ import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { seoulDateTime } from "@/modules/platform/time";
-import { DEFAULT_WORK_BASIS, type InspectCfg } from "@/modules/repair/work-basis";
+import { WORKPLACE_KINDS } from "@/db/schema";
+import { suggestWpKinds } from "@/modules/dashboard/floor-learn";
+import { loadLearn, loadPlan } from "@/modules/dashboard/floor-store";
+import { followOpts } from "@/modules/partner/rsc-follow-state";
+import { LearnForm } from "../workplaces/learn-form";
+import { WORKPLACE_KIND_LABEL } from "@/modules/platform/workplace-kinds";
+import { DEFAULT_WORK_BASIS, DEFAULT_WP_KINDS, type InspectCfg, type WpKindMap } from "@/modules/repair/work-basis";
 import { isDefaultWork, loadWorkBasis, PROCESS_KEYS, workBasisHistory } from "@/modules/repair/work-basis-store";
 import { groupLabel, groupOf, groupSub, processLabel, STEP_GROUPS, type GroupCfg } from "@/modules/repair/work-rules";
 import { AssistForm } from "../../_assist";
-import { CheckGroup, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
+import { CheckGroup, MiniSelect, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { inspectRowAction, resetWorkAction, revertWorkAction, saveGroupsAction, saveInspectAction, saveIntakeAction, saveProcAction } from "./actions";
+import { inspectRowAction, resetWorkAction, revertWorkAction, saveGroupsAction, saveInspectAction, saveIntakeAction, saveProcAction, saveWpKindsAction } from "./actions";
 
 const TABS = [
   { k: "", label: "공정 자주 검사" },
   { k: "groups", label: "공정 묶음" },
+  { k: "wpkinds", label: "공정별 작업장" },
   { k: "inspect", label: "최종 검사 항목" },
   { k: "intake", label: "입고 점검 목록" },
   { k: "history", label: "바꾼 이력" },
@@ -34,7 +41,7 @@ export default async function WorkBasisPage({ searchParams }: { searchParams: Pr
   const tab = TABS.some((t) => t.k === q.tab) ? (q.tab as string) : "";
   return (
     <>
-      <PageTitle help="settings.workBasis" std="STD-04·05" sub={`공정을 끝낼 때 확인하는 자주 검사, 최종 검사 항목, 입고 점검 목록을 보고 고칩니다.${canEdit ? "" : " 바꾸는 것은 대표가 합니다."}`}>
+      <PageTitle help="settings.workBasis" std="STD-04·05" sub={`공정을 끝낼 때 확인하는 자주 검사, 공정 묶음, 공정별 작업장, 최종 검사 항목, 입고 점검 목록을 보고 고칩니다.${canEdit ? "" : " 바꾸는 것은 대표가 합니다."}`}>
         작업·검사 기준
       </PageTitle>
       <nav className="no-print mb-4 flex flex-wrap gap-1.5" aria-label="작업·검사 기준 탭">
@@ -50,6 +57,12 @@ export default async function WorkBasisPage({ searchParams }: { searchParams: Pr
       </div>
       {tab === "" && <ProcCards procs={wb.procs} groups={wb.groups} canEdit={canEdit} changed={!isDefaultWork(wb, "procs")} />}
       {tab === "groups" && <GroupsCard groups={wb.groups} canEdit={canEdit} changed={!isDefaultWork(wb, "groups")} />}
+      {tab === "wpkinds" && (
+        <div className="space-y-4">
+          <WpKindsCard kinds={wb.wpKinds} canEdit={canEdit} changed={!isDefaultWork(wb, "wpKinds")} />
+          <WpLearnCard kinds={wb.wpKinds} canEdit={canEdit} />
+        </div>
+      )}
       {tab === "inspect" && <InspectCards items={wb.inspect} canEdit={canEdit} edit={q.k} changed={!isDefaultWork(wb, "inspect")} />}
       {tab === "intake" && <IntakeCard bodyNotes={wb.bodyNotes} devices={wb.devices} canEdit={canEdit} changed={!isDefaultWork(wb, "bodyNotes") || !isDefaultWork(wb, "devices")} />}
       {tab === "history" && <HistoryCard canEdit={canEdit} />}
@@ -57,12 +70,108 @@ export default async function WorkBasisPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function ResetForm({ which, label }: { which: "procs" | "inspect" | "intake" | "groups"; label: string }) {
+function ResetForm({ which, label }: { which: "procs" | "inspect" | "intake" | "groups" | "wpKinds"; label: string }) {
   return (
     <form action={resetWorkAction} className="mt-2">
       <input type="hidden" name="which" value={which} />
       <SubmitButton variant="secondary">{label}</SubmitButton>
     </form>
+  );
+}
+
+/** 공정별 작업장 종류(작업장 자동 배정). 공정마다 1~3순위 종류, 앞 순위 종류의 작업장이 하나라도 있으면 그 종류에서 고른다 */
+function WpKindsCard({ kinds, canEdit, changed }: { kinds: WpKindMap; canEdit: boolean; changed: boolean }) {
+  const opts = WORKPLACE_KINDS.map((k) => ({ value: k, label: WORKPLACE_KIND_LABEL[k] }));
+  const lab = (ks: readonly string[]) => (ks.length ? ks.map((k) => WORKPLACE_KIND_LABEL[k as keyof typeof WORKPLACE_KIND_LABEL]).join(" → ") : "작업장 두지 않음");
+  const rows = PROCESS_KEYS.map((p) => (
+    <tr key={p}>
+      <td className="py-1.5 pr-3 font-medium whitespace-nowrap">{processLabel(p)}</td>
+      {canEdit ? (
+        [0, 1, 2].map((i) => (
+          <td key={i} className="py-1.5 pr-2">
+            <MiniSelect help="wb.wpKind" name={`k_${p}_${i}`} defaultValue={kinds[p][i] ?? ""} placeholder="없음" options={opts} />
+          </td>
+        ))
+      ) : (
+        <td className="py-1.5 pr-3">{lab(kinds[p])}</td>
+      )}
+      {canEdit && DEFAULT_WP_KINDS[p].join() !== kinds[p].join() && <td className="py-1.5 text-xs text-[var(--muted)]">처음 값: {lab(DEFAULT_WP_KINDS[p])}</td>}
+    </tr>
+  ));
+  return (
+    <Card title="공정별 작업장" help={{ kind: "panel", id: "set.wbWpKinds" }} actions={changed ? <span className="text-xs text-[var(--muted)]">처음 값에서 바꿈</span> : undefined}>
+      <p className="mb-2 text-sm text-[var(--muted)]">
+        작업 지시서를 만들거나 공정을 시작할 때 작업장이 저절로 정해지는 기준입니다. 1순위 종류의 작업장이 하나라도 있으면 그 가운데서, 없으면 2순위·3순위 종류에서 고릅니다. 같은 종류가 여럿이면 앞 공정과 같은 곳, 아니면 지금 덜 붐비는 곳입니다. 작업장 목록과 종류는{" "}
+        <Link href="/settings/workplaces" className="text-[var(--accent)] hover:underline">
+          설정 › 작업장
+        </Link>
+        에서 고칩니다.
+      </p>
+      {canEdit ? (
+        <AssistForm id="wb-wpkinds" action={saveWpKindsAction} className="space-y-3">
+          <div className="overflow-x-auto">
+            <table className="text-sm">
+              <thead>
+                <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
+                  <th className="py-1.5 pr-3 font-medium">공정</th>
+                  <th className="py-1.5 pr-2 font-medium">1순위</th>
+                  <th className="py-1.5 pr-2 font-medium">2순위</th>
+                  <th className="py-1.5 pr-2 font-medium">3순위</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">{rows}</tbody>
+            </table>
+          </div>
+          <SubmitButton>저장</SubmitButton>
+        </AssistForm>
+      ) : (
+        <table className="text-sm">
+          <tbody className="divide-y divide-[var(--line)]">{rows}</tbody>
+        </table>
+      )}
+      {canEdit && changed && <ResetForm which="wpKinds" label="공정별 작업장을 처음 값으로" />}
+    </Card>
+  );
+}
+
+/** 관제 지난 기록 추천(대표 2026-12-05 '추천안으로 만들기'): 관제 작업을 한 방의 종류로 공정별 작업장을 추천, 확인 뒤 저장 */
+async function WpLearnCard({ kinds, canEdit }: { kinds: WpKindMap; canEdit: boolean }) {
+  const db = await getDb();
+  const [{ plan }, learn, follow] = await Promise.all([loadPlan(db), loadLearn(db), followOpts(db)]);
+  const sug = suggestWpKinds(kinds, follow.map, plan, learn);
+  const lab = (ks: readonly string[]) => (ks.length ? ks.map((k) => WORKPLACE_KIND_LABEL[k as keyof typeof WORKPLACE_KIND_LABEL]).join(" → ") : "없음");
+  const diff = PROCESS_KEYS.filter((p) => sug.kinds[p] && sug.kinds[p].join() !== kinds[p].join());
+  return (
+    <Card title="관제 기록으로 맞추기" help={{ kind: "panel", id: "set.wbWpLearn" }}>
+      {canEdit && <LearnForm back="/settings/work-basis?tab=wpkinds" learn={learn} />}
+      {!learn ? (
+        <p className="text-sm text-[var(--muted)]">관제 지난 기록을 아직 읽지 않았습니다.</p>
+      ) : !diff.length ? (
+        <p className="text-sm text-[var(--muted)]">관제 기록과 지금 기준이 같습니다(또는 방 종류를 정할 만큼 기록이 없습니다). 방 이름이 배치도 구역과 맞는지 설정 › 배치도에서 확인하세요.</p>
+      ) : (
+        <>
+          <table className="text-sm">
+            <tbody className="divide-y divide-[var(--line)]">
+              {diff.map((p) => (
+                <tr key={p}>
+                  <td className="py-1.5 pr-3 font-medium whitespace-nowrap">{processLabel(p)}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap text-[var(--muted)]">{lab(kinds[p])}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap">→ {lab(sug.kinds[p])}</td>
+                  <td className="py-1.5 text-xs text-[var(--muted)]">{sug.why[p]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {canEdit && (
+            <form action={saveWpKindsAction} className="mt-2">
+              {PROCESS_KEYS.flatMap((p) => (sug.kinds[p] ?? kinds[p]).map((k, i) => <input key={`${p}${i}`} type="hidden" name={`k_${p}_${i}`} value={k} />))}
+              <SubmitButton>추천대로 저장</SubmitButton>
+            </form>
+          )}
+        </>
+      )}
+    </Card>
   );
 }
 
