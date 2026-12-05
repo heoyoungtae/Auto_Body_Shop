@@ -18,6 +18,7 @@ import { PeriodBar, periodHref } from "../_period-bar";
 import { PdfButton, PrintButton } from "../print-button";
 import { familyReports, FamilyTabs, ReportTabs, visibleTabs } from "../_tabs";
 import { RememberTab } from "../_remember-tab";
+import { ReportTable } from "../report-table";
 
 /** 표 칸 숫자: 단위는 머리줄에 있으므로 숫자만(원·건·대는 정수, 나머지는 소수 한 자리) */
 const fmtNum = (v: number, unit?: string) => (unit === "원" || unit === "건" || unit === "대" || !unit ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString("ko-KR");
@@ -193,7 +194,11 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               <p className="text-sm text-[var(--muted)]">{t.empty ?? "자료가 없습니다."}</p>
             ) : (
               <Fold folded={!!t.folded} count={t.rows.length}>
-              <div className="overflow-x-auto">
+              {/* 화면: 정렬·거르기 되는 표(대표 2026-12-05). 인쇄: 원래 차례 전체 */}
+              <div className="print:hidden">
+                <ReportTable cols={t.cols} rows={t.rows} total={t.total === false ? null : Array.isArray(t.total) ? t.total : tot ? "auto" : null} />
+              </div>
+              <div className="hidden overflow-x-auto print:block">
                 <table className="w-full min-w-[560px] text-sm">
                   <thead>
                     <tr className="text-left text-xs text-[var(--muted)]">
