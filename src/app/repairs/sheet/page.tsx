@@ -14,7 +14,8 @@ import { LiveView } from "./live-view";
 const hm = (iso: string) =>
   new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date(iso));
 
-export default async function ShopSheetPage() {
+export default async function ShopSheetPage({ searchParams }: { searchParams: Promise<{ v?: string }> }) {
+  const { v } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
   const s = await shopSheet(db);
@@ -59,7 +60,7 @@ export default async function ShopSheetPage() {
           </p>
         ) : null}
       </div>
-      <LiveView s={s} />
+      <LiveView s={s} initialView={v === "plan" || v === "list" ? v : undefined} canMove={can(user, "workplace.edit")} canEdit={can(user, "workplace.edit")} />
     </div>
   );
 }

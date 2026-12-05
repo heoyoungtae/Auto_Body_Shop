@@ -18,6 +18,7 @@ const ITEMS: { href: string; title: string; body: string; help: PageHelpKey }[] 
   { help: "settings.bodyParts", href: "/settings/body-parts", title: "차 부위·세부 부위", body: "차 그림의 부위 안에서 쓰는 세부 부품 이름. 기본 목록에 없는 부품을 더하면 진단 화면 목록에 나옵니다." },
   { help: "settings.branches", href: "/settings/branches", title: "본점·지점", body: "본점과 지점 목록, 직원의 소속 지점과 지점별 역할. 지점이 하나뿐이면 다른 화면은 그대로입니다." },
   { help: "settings.workplaces", href: "/settings/workplaces", title: "작업장", body: "같은 부지 안의 판금동·도장 부스·세차장·창고 목록. 공정 배정·설비 위치·5S 구역이 이 목록을 씁니다." },
+  { help: "settings.floorPlan", href: "/settings/floor-plan", title: "배치도", body: "관제 '위치 현황'과 같은 공장 배치. 구역 바탕색·관제 위치 이름·작업장·오래 머묾 기준·빈 방 알림. 입고 차량 현황 '배치도' 보기가 씁니다." },
   { help: "settings.simplify", href: "/settings/simplify", title: "간소화", body: "직원이 누르고 적는 일을 줄이는 설정(작업 지시서 자동, '모두 이상 없음', 사진 한 번에 등). 간편 모드 단추로 한 번에 켭니다." },
   { help: "settings.policies", href: "/settings/policies", title: "정책값(부록 D)", body: "기한·주기·기준 점수 같은 숫자 규칙. 대표가 바꾸고, 바꾼 이력이 남습니다." },
   { help: "settings.delegation", href: "/settings/delegation", title: "전결 규정(부록 B)", body: "업무와 금액별 최종 승인자. 대표가 구간을 바꿉니다." },

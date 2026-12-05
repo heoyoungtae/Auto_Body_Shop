@@ -443,6 +443,8 @@ export async function agentReport(
   void import("@/modules/partner/service").then((m) => m.techbayWatchTick(db, now)).catch(() => {});
   // 입고완료 뒤 관제에서 차량 정보 채우기(대표 2026-12-04): 설정 간격마다, 대상 차가 있을 때만 읽는다
   void import("@/modules/partner/rsc-service").then((m) => m.rscFillTick(db, now)).catch(() => {});
+  // 공장 배치도 알림(대표 2026-12-05): 오래 머문 차·빈 도장룸. 설정한 시간·간격일 때만 현황을 읽는다
+  void import("@/modules/dashboard/floor-store").then((m) => m.floorTick(db, now)).catch(() => {});
   const d = await load(db);
   const next: Data = { ...d };
   // 인터넷 주소 자동 고치기 기록: 바뀌면 알리고, 실패하면 알리고 오류 기록에도 남긴다(같은 일은 하루 한 번 알림)

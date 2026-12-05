@@ -415,6 +415,7 @@ export const MENU: MenuGroup[] = [
       { section: "우리 공업사", label: "사업장 정보", perm: ["settings.edit"], href: "/settings/shop" },
       { label: "본점·지점", href: "/settings/branches" },
       { label: "작업장", href: "/settings/workplaces" },
+      { label: "배치도", href: "/settings/floor-plan" },
       { label: "영업일·휴무일", perm: ["settings.edit"], href: "/settings/calendar" },
       { label: "앱 설정(이름·로고·모양)", href: "/settings/app-settings" },
       { section: "업무 기준", label: "규칙 한눈에", href: "/settings/rules" },
