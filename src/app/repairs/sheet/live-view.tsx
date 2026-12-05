@@ -4,9 +4,10 @@
 // 부위·위치·지금 작업·남은 순서 칸이 모든 차에서 위아래로 맞는다. 차마다 바탕을 번갈아 칠해 경계를 보인다.
 // 위 거르기 줄을 누르면 그 차만 보인다. 상태 색은 TV 현황판과 같다(색만으로 구분하지 않게 글자도 함께).
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ShopSheet, SheetRow } from "@/modules/dashboard/shop-sheet";
 import { TV_LATE_COLOR, TV_STATES } from "@/modules/dashboard/tv-rules";
+import { FloorPlanView } from "./floor-view";
 
 type Filter = "all" | "work" | "wait" | "hold" | "ready" | "today" | "late" | "techbay";
 
@@ -133,8 +134,23 @@ function CarRows({ r, today, mixed, odd }: { r: SheetRow; today: string; mixed: 
   );
 }
 
-export function LiveView({ s }: { s: ShopSheet }) {
+type View = "list" | "plan";
+const VIEW_KEY = "shopSheet.view";
+
+export function LiveView({ s, initialView, canMove = false, canEdit = false }: { s: ShopSheet; initialView?: View; canMove?: boolean; canEdit?: boolean }) {
   const [f, setF] = useState<Filter>("all");
+  // 목록 | 배치도(대표 2026-12-05). 주소 ?v=plan 이 먼저, 없으면 마지막으로 고른 보기를 기억
+  const [view, setView] = useState<View>(initialView ?? "list");
+  useEffect(() => {
+    if (initialView) return;
+    const v = window.localStorage.getItem(VIEW_KEY);
+    if (v === "plan" || v === "list") setView(v);
+  }, [initialView]);
+  const pick = (v: View) => {
+    setView(v);
+    window.localStorage.setItem(VIEW_KEY, v);
+  };
+  const plan = view === "plan" && !!s.floor;
   const count = (x: Filter) => s.rows.filter((r) => pass(r, x, s.today)).length;
   const rows = useMemo(() => s.rows.filter((r) => pass(r, f, s.today)), [s.rows, f, s.today]);
   // 모두 테크베이면 카드마다 꼬리표를 달 필요 없다
@@ -151,7 +167,8 @@ export function LiveView({ s }: { s: ShopSheet }) {
   ];
   return (
     <div>
-      <div role="tablist" className="mb-3 flex flex-wrap gap-1.5">
+      <div className="mb-3 flex flex-wrap items-start gap-1.5">
+      <div role="tablist" className="flex flex-wrap gap-1.5">
         {tabs.map((t) => {
           const n = count(t.k);
           const on = f === t.k;
@@ -171,7 +188,33 @@ export function LiveView({ s }: { s: ShopSheet }) {
           );
         })}
       </div>
+        {s.floor && (
+          <div className="ml-auto inline-flex h-8 overflow-hidden rounded-md border border-[var(--line)] text-sm" role="group" aria-label="보기">
+            {(
+              [
+                ["list", "☰", "목록"],
+                ["plan", "▦", "배치도"],
+              ] as const
+            ).map(([k, icon, label]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={view === k}
+                title={label}
+                onClick={() => pick(k)}
+                className={`inline-flex items-center gap-1 px-2.5 ${view === k ? "bg-[var(--accent)] font-semibold text-white" : "hover:bg-[var(--surface-2)]"}`}
+              >
+                <span aria-hidden>{icon}</span>
+                <span className="max-sm:hidden">{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
+      {plan ? (
+        <FloorPlanView floor={s.floor!} keys={new Set(rows.map((r) => r.key))} canMove={canMove} canEdit={canEdit} />
+      ) : (
       <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
         <table className="w-full min-w-[900px] border-collapse text-sm">
           <thead className="bg-[var(--surface-2)] text-xs text-[var(--muted)]">
@@ -198,6 +241,7 @@ export function LiveView({ s }: { s: ShopSheet }) {
           </tbody>
         </table>
       </div>
+      )}
 
       {s.incoming.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">

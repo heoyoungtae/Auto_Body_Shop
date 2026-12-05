@@ -15,6 +15,8 @@ import {
   rscShopCars,
   type RscRead,
 } from "@/modules/partner/rsc-service";
+import type { FloorView } from "./floor-plan";
+import { floorView } from "./floor-store";
 import { tvBoard, type TvCar } from "./tv";
 import { TV_STATES, type TvState } from "./tv-rules";
 
@@ -71,6 +73,8 @@ export type ShopSheet = {
   memo: boolean;
   /** 실시간 화면 새로 보는 간격(초) */
   live: number;
+  /** 공장 배치도(대표 2026-12-05). 못 만들면 null(목록은 그대로) */
+  floor: FloorView | null;
 };
 
 function appWork(c: Pick<TvCar, "steps">): SheetWork[] {
@@ -210,6 +214,8 @@ export async function shopSheet(
   // 읽은 김에 테크베이 차의 빈 차량 정보도 채운다(대표 2026-12-04). 실패해도 현황표는 뽑힌다
   if (read?.ok) await rscFillFrom(db, rscCars, now).catch(() => {});
   const rows = mergeRsc(board.cars, rscCars, { rscOnly: opts.rscOnly });
+  const spots = Object.fromEntries(board.cars.map((c) => [c.id, { wp: c.spot?.wp ?? null, since: c.spot?.since ?? null, task: c.spot?.task ?? null }]));
+  const floor = await floorView(db, rows, spots, now).catch(() => null);
   return {
     shop: board.shop,
     today: board.today,
@@ -243,5 +249,6 @@ export async function shopSheet(
       : null,
     memo: opts.memo,
     live: opts.live,
+    floor,
   };
 }
