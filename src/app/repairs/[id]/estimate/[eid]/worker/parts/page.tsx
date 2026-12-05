@@ -1,0 +1,146 @@
+// 작업자용 작업별 인쇄(파츠×작업, 대표 2026-12-05). 작업 지시서가 이 견적의 파츠×작업이면 그 칸(끝난 칸 ✓),
+// 아니면 승인 견적 줄을 같은 기준(설정 › 작업·검사 기준 › 파츠×작업)으로 나눈 칸을 보여 준다.
+import Link from "next/link";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { getDb } from "@/db/runtime";
+import { appUser, estimateLine, workOrder, workStep } from "@/db/schema";
+import { getEstimate, listEstimates } from "@/modules/repair/estimate";
+import { listDamage } from "@/modules/repair/service";
+import { carOf } from "@/modules/repair/body-map";
+import { cellsFor } from "@/modules/repair/work";
+import { seoulDateTime } from "@/modules/platform/time";
+import { requireUser } from "../../../../../../_lib/session";
+import { buttonClass, PageTitle } from "../../../../../../_ui";
+import { PrintButton } from "../../print/print-button";
+import { PartsSheet, type SheetCell } from "../../../../../parts-sheet";
+import { workerLines } from "../../../../../worker-sheet";
+import { PreviewZoom } from "../../../../../../_preview-zoom";
+
+export default async function PartsPrint({
+  params,
+}: {
+  params: Promise<{ id: string; eid: string }>;
+}) {
+  const { id: roId, eid } = await params;
+  await requireUser();
+  const db = await getDb();
+  const e = await getEstimate(db, eid);
+  const [damages, list, [wo]] = await Promise.all([
+    listDamage(db, e.repairOrderId),
+    listEstimates(db, e.repairOrderId),
+    db
+      .select()
+      .from(workOrder)
+      .where(eq(workOrder.repairOrderId, e.repairOrderId))
+      .orderBy(desc(workOrder.createdAt))
+      .limit(1),
+  ]);
+  const latest = list.find(
+    (x) => x.status === "accepted" || x.status === "partial",
+  );
+  const other = latest && latest.id !== e.id ? latest : null;
+  // 작업 지시서 칸을 쓰는 때: 파츠×작업 방식이고 이 견적으로 만든(또는 바꾼) 지시서
+  const fromOrder = !!wo && wo.mode === "parts" && wo.estimateId === e.id;
+  let cells: SheetCell[];
+  if (fromOrder) {
+    const steps = await db
+      .select()
+      .from(workStep)
+      .where(eq(workStep.workOrderId, wo.id));
+    const ids = [
+      ...new Set(steps.map((s) => s.endedBy).filter((x): x is string => !!x)),
+    ];
+    const users = ids.length
+      ? await db
+          .select({ id: appUser.id, name: appUser.name })
+          .from(appUser)
+          .where(inArray(appUser.id, ids))
+      : [];
+    const nm = new Map(users.map((u) => [u.id, u.name]));
+    cells = steps
+      .filter((s) => s.process !== "rework")
+      .map((s) => ({
+        part: s.part,
+        process: s.process,
+        lineIds: s.lineIds,
+        done: !!s.endedAt,
+        who: s.endedBy ? (nm.get(s.endedBy) ?? null) : null,
+        auto: s.rscAuto,
+      }));
+  } else {
+    const ids = new Set(workerLines(e).map((l) => l.id));
+    const rows = await db
+      .select()
+      .from(estimateLine)
+      .where(and(eq(estimateLine.estimateId, e.id)));
+    cells = (
+      await cellsFor(
+        db,
+        rows.filter((l) => ids.has(l.id)),
+      )
+    ).map((c) => ({
+      part: c.part,
+      process: c.process,
+      lineIds: c.lineIds,
+      done: false,
+      who: null,
+    }));
+  }
+  return (
+    <div>
+      <div className="no-print mb-4">
+        <PageTitle
+          help="repairs.partsSheet"
+          crumbs={[
+            { label: `수리 건 ${e.ro.docNo}`, href: `/repairs/${roId}` },
+            {
+              label: `견적 ${e.docNo}`,
+              href: `/repairs/${roId}/estimate/${eid}`,
+            },
+          ]}
+          actions={
+            <>
+              <Link
+                href={`/repairs/${roId}/estimate/${eid}/worker`}
+                className={buttonClass("secondary")}
+              >
+                견적서 바탕으로
+              </Link>
+              <PrintButton label="인쇄" />
+            </>
+          }
+        >
+          작업자용 작업별 {e.docNo}
+        </PageTitle>
+      </div>
+      <PreviewZoom
+        title={`작업자용 작업별 ${e.docNo}`}
+        back={`/repairs/${roId}/estimate/${eid}`}
+        notice={
+          other && (
+            <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+              이 견적보다 새로 승인된 차수가 있습니다.{" "}
+              <Link
+                href={`/repairs/${roId}/estimate/${other.id}/worker/parts`}
+                className="font-semibold text-[var(--accent)] underline"
+              >
+                {other.docNo}({other.rev}차)로 뽑기
+              </Link>
+            </p>
+          )
+        }
+      >
+        <PartsSheet
+          e={e}
+          damages={damages}
+          car={carOf(e.vehicle)}
+          cells={cells}
+          dueDate={wo?.dueDate ?? e.dueDate}
+          orderNote={wo?.note ?? null}
+          printedAt={seoulDateTime(new Date())}
+          fromOrder={fromOrder}
+        />
+      </PreviewZoom>
+    </div>
+  );
+}

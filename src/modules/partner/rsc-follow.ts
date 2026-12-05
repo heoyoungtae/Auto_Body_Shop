@@ -17,6 +17,7 @@ import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
 import { RscError, type RscDetail } from "./rsc";
 import { planFollow, type FollowStep } from "./rsc-follow-rules";
+import { planFollowParts } from "@/modules/repair/parts-task";
 import { followBackfilled, followOpts, followState, techbayRoIds, type FollowOpts, type FollowState } from "./rsc-follow-state";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
 
@@ -25,12 +26,14 @@ export const RSC_NOTE = "관제에서 가져옴 · 자주 검사 기록 없음";
 /** 이만큼 잇달아 못 읽으면 알린다 */
 const ALERT_AFTER = 2;
 
-type Car = { woId: string; docNo: string; status: string; roId: string; plate: string; roAt: Date };
+type Car = { woId: string; docNo: string; status: string; roId: string; plate: string; roAt: Date; mode: string; completedAt: Date | null };
+/** 출고(작업 끝) 뒤에도 관제 출고가 확인될 때까지 이만큼 더 읽어 칸을 채운다(대표 2026-12-05 "출고를 막지 말고 사후에 데이터 채움") */
+export const TAIL_DAYS = 14;
 
 /** 공정이 남은 테크베이 차(작업 지시서 기준). done=true 면 끝난 지시서(소급용) */
 async function openCars(db: Db, woId?: string, done = false): Promise<Car[]> {
   const rows = await db
-    .select({ woId: workOrder.id, docNo: workOrder.docNo, status: workOrder.status, roId: repairOrder.id, plate: vehicle.plateNo, roAt: repairOrder.createdAt })
+    .select({ woId: workOrder.id, docNo: workOrder.docNo, status: workOrder.status, roId: repairOrder.id, plate: vehicle.plateNo, roAt: repairOrder.createdAt, mode: workOrder.mode, completedAt: workOrder.completedAt })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
@@ -82,6 +85,7 @@ const same = (x: Date | null, y: Date | null | undefined) => (!x && !y) || (!!x 
  * 수리 건 단계·최종 검사는 건드리지 않는다. 끝난 지시서는 다시 '작업 중'으로 돌리지 않는다
  */
 async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (n: string | null) => string | null, now: Date) {
+  if (car.mode === "parts") return applyCarParts(db, car, d, userOf, now);
   const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, car.woId));
   const fs: FollowStep[] = steps.map((s) => ({ id: s.id, process: s.process, seq: s.seq, stdMinutes: s.stdMinutes, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee }));
   const ups = planFollow(fs, d, o.map);
@@ -119,6 +123,66 @@ async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (
   return changed.length;
 }
 
+/**
+ * 파츠×작업 지시서(대표 2026-12-05): 관제 칸과 1:1. 관제에만 있는 칸은 더하고, 관제에 없는 우리 파츠 칸(시작 전)은 뺀다.
+ * 관제가 출고 때 저절로 완료한 칸은 작업자 미상(rscAuto, 평가에서 뺌). 공장장이 일괄로 끝낸 칸도 관제 값으로 다시 채운다
+ */
+async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string | null) => string | null, now: Date) {
+  const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, car.woId));
+  const { ups, drops } = planFollowParts(
+    steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee })),
+    d.tasks,
+    d.events,
+  );
+  const changed: Record<string, unknown>[] = [];
+  const before: Record<string, unknown> = {};
+  let seq = Math.max(0, ...steps.map((s) => s.seq));
+  for (const id of drops) {
+    const s = steps.find((x) => x.id === id)!;
+    await db.delete(workStep).where(eq(workStep.id, id));
+    changed.push({ drop: `${s.part} ${s.process}` });
+  }
+  for (const u of ups) {
+    let s = u.id ? steps.find((x) => x.id === u.id) : undefined;
+    if (!s) {
+      // 관제에만 있는 칸: 같은 파츠의 견적 줄을 이어 받는다
+      const lineIds = [...new Set(steps.filter((x) => x.part === u.part).flatMap((x) => x.lineIds))];
+      const [row] = await db.insert(workStep).values({ workOrderId: car.woId, seq: ++seq, process: u.process, part: u.part, lineIds }).returning();
+      s = row;
+      changed.push({ add: u.rsc });
+    }
+    const uid = u.auto ? null : userOf(u.worker);
+    const set: Partial<typeof workStep.$inferInsert> = {};
+    if (u.end) {
+      const start = u.start ?? u.end;
+      if (!same(s.startedAt, start)) set.startedAt = start;
+      if (!same(s.endedAt, u.end)) set.endedAt = u.end;
+      if (uid && s.assignee !== uid) set.assignee = uid;
+      if (uid && s.endedBy !== uid) set.endedBy = uid;
+      if (u.auto && !s.rscAuto) set.rscAuto = true;
+      if (s.actualMinutes !== (u.minutes ?? 0)) set.actualMinutes = u.minutes ?? 0;
+      const tag = u.auto ? `${RSC_NOTE} · 관제가 출고 때 저절로 완료(작업자 미상)` : `${RSC_NOTE}${u.worker ? ` · 관제 작업자 ${u.worker}` : ""}`;
+      if (Object.keys(set).length && !(s.note ?? "").includes(RSC_NOTE)) set.note = [s.note, tag].filter(Boolean).join(" / ");
+    } else {
+      if (!s.startedAt && u.start) {
+        set.startedAt = u.start;
+        set.startedBy = uid;
+      }
+      if (uid && !s.assignee) set.assignee = uid;
+    }
+    if (!Object.keys(set).length) continue;
+    before[s.id] = Object.fromEntries(Object.keys(set).map((k) => [k, (s as Record<string, unknown>)[k] ?? null]));
+    if (!s.appRecord && (s.startedAt || s.endedAt || s.assignee)) set.appRecord = { assignee: s.assignee, startedAt: s.startedAt?.toISOString() ?? null, startedBy: s.startedBy, endedAt: s.endedAt?.toISOString() ?? null, endedBy: s.endedBy, actualMinutes: s.actualMinutes, note: s.note, at: now.toISOString() };
+    await db.update(workStep).set(set).where(eq(workStep.id, s.id));
+    changed.push({ cell: u.rsc, worker: u.worker, auto: u.auto, end: !!u.end });
+  }
+  if (!changed.length) return 0;
+  if (car.status === "planned") await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, car.woId));
+  await writeAudit(db, { actorId: null, action: "work.rsc", entityType: "work_order", entityId: car.docNo, before, after: { rscVehicle: d.id, parts: true, backfill: car.status === "done", cells: changed } });
+  if (car.status !== "done" && changed.some((c) => c.end || c.drop)) await completeWorkIfDone(db, { id: car.woId, docNo: car.docNo, repairOrderId: car.roId }, now);
+  return changed.length;
+}
+
 async function setState(db: Db, st: FollowState) {
   await rscPatch(db, { followState: st }, null);
 }
@@ -131,14 +195,16 @@ async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeo
   let steps = 0;
   let logs = 0;
   let found = 0;
+  const released: string[] = [];
   for (const car of cars) {
     const d = await detailOf(c, list, car);
     if (!d) continue;
     found++;
     logs += await saveLogs(db, d, car.roId);
     steps += await applyCar(db, car, d, o, userOf, now);
+    if (d.status === "출고") released.push(car.woId);
   }
-  return { found, steps, logs };
+  return { found, steps, logs, released };
 }
 
 async function ok(db: Db, before: FollowState, now: Date) {
@@ -168,16 +234,21 @@ export async function rscFollowTick(db: Db, now = new Date(), f?: typeof fetch) 
   if (!o.on || !info.username || !info.hasPassword) return;
   const st = await followState(db);
   if (st.lastTry && now.getTime() - Date.parse(st.lastTry) < o.every * 60_000 - 5_000) return;
-  // 끝난 지시서 소급(대표 2026-12-05 "이미 끝낸 공정과 끝난 작업 지시서도 소급"): 지시서마다 한 번, 한 번에 10건씩
+  // 끝난 지시서 소급(대표 2026-12-05 "이미 끝낸 공정과 끝난 작업 지시서도 소급"): 지시서마다 한 번, 한 번에 10건씩.
+  // 작업이 끝난 지 TAIL_DAYS 안인 지시서는 관제 출고가 확인될 때까지 매번 읽어 칸을 채운다(대표 2026-12-05 "사후에 데이터 채움")
   const backfilled = await followBackfilled(db);
-  const old = (await openCars(db, undefined, true)).filter((c) => !backfilled[c.woId]).slice(0, 10);
-  const cars = [...(await openCars(db)), ...old];
+  const done = await openCars(db, undefined, true);
+  const tailFrom = now.getTime() - TAIL_DAYS * 86400_000;
+  const tail = done.filter((c) => c.completedAt && c.completedAt.getTime() >= tailFrom && !backfilled[c.woId]?.startsWith("rel:"));
+  const old = done.filter((c) => !backfilled[c.woId] && !tail.includes(c)).slice(0, 10);
+  const cars = [...(await openCars(db)), ...tail, ...old];
   if (cars.length) {
     await setState(db, { ...st, lastTry: now.toISOString() });
     try {
-      await readCars(db, cars, o, now, f);
+      const r = await readCars(db, cars, o, now, f);
       await ok(db, st, now);
-      if (old.length) await rscPatch(db, { followBackfilled: { ...backfilled, ...Object.fromEntries(old.map((c) => [c.woId, now.toISOString()])) } }, null);
+      const rel = r.released.filter((id) => done.some((c) => c.woId === id));
+      if (old.length || rel.length) await rscPatch(db, { followBackfilled: { ...backfilled, ...Object.fromEntries(old.map((c) => [c.woId, now.toISOString()])), ...Object.fromEntries(rel.map((id) => [id, `rel:${now.toISOString()}`])) } }, null);
     } catch (e) {
       await failed(db, st, e, now);
     }
@@ -361,4 +432,32 @@ export async function rscFollowRestore(db: Db, actor: Actor, now = new Date()) {
 /** 되돌릴 수 있는 공정 수(설정 화면) */
 export async function rscRestorable(db: Db) {
   return (await db.select({ id: workStep.id }).from(workStep).where(isNotNull(workStep.appRecord))).length;
+}
+
+/**
+ * 출고 화면 알림(대표 2026-12-05 "출고를 막지 말고 사후에 데이터 채움"): 테크베이 차면 관제에 아직 남은 작업.
+ * 막지 않는다. 못 읽으면 error 로 알리고, 출고 뒤에도 관제 출고가 확인될 때까지 계속 읽어 칸을 채운다
+ */
+export async function rscLeftOf(db: Db, roId: string, f?: typeof fetch): Promise<{ left: string[]; error?: string } | null> {
+  if (!(await techbayRoIds(db, [roId])).has(roId)) return null;
+  const info = await rscInfo(db);
+  if (!info.username || !info.hasPassword) return null;
+  const [car] = await db
+    .select({ woId: workOrder.id, docNo: workOrder.docNo, status: workOrder.status, roId: repairOrder.id, plate: vehicle.plateNo, roAt: repairOrder.createdAt, mode: workOrder.mode, completedAt: workOrder.completedAt })
+    .from(workOrder)
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(eq(repairOrder.id, roId))
+    .orderBy(desc(workOrder.createdAt))
+    .limit(1);
+  if (!car) return null;
+  try {
+    const c = await rscClient(db, f);
+    const d = await detailOf(c, await c.allCars(), car);
+    if (!d) return { left: [], error: "관제에서 이 차를 찾지 못했습니다" };
+    const left = d.tasks.filter((t) => !t.completedAt && t.status !== "완료").map((t) => `${t.partName} ${t.name}`);
+    return { left };
+  } catch (e) {
+    return { left: [], error: e instanceof RscError ? e.message : "관제를 읽지 못했습니다" };
+  }
 }

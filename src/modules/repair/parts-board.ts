@@ -1,0 +1,189 @@
+// 작업 보드(대표 2026-12-05 "테크베이 아닌 공정을 위해 관제와 유사한 파츠 x 작업 형태를 만들어 작업자가 선택하여 공정 진행하는 심플한 메뉴").
+// 여러 차를 한 화면에: 차 = 줄, 작업(탈착·부품·판금·샌딩·조색/도장·부착) = 칸, 칸 안에 파츠 칩. 출고 약속 순.
+// 칩 한 번 = 잡기+시작, 한 번 더 = 끝(자주 검사는 간소화 '모두 이상 없음'이 켜져 있을 때만 한 번에, 아니면 지시서 화면으로).
+// 테크베이 차(관제 따라가기)는 보기만 한다(작업자 이중 입력 금지).
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import {
+  appUser,
+  repairOrder,
+  vehicle,
+  workOrder,
+  workStep,
+} from "@/db/schema";
+import { rolesFor } from "@/modules/auth/permissions";
+import type { Role } from "@/modules/auth/roles";
+import { followedRoIds } from "@/modules/partner/rsc-follow-state";
+import { loadPolicy } from "@/modules/platform/policy";
+import { seoulDate } from "@/modules/platform/time";
+import { isProcess } from "./work-rules";
+import { subProcs } from "./parts-task";
+import { loadWorkBasis } from "./work-basis-store";
+
+type Actor = { id: string; roles: readonly Role[] };
+export const isBossRole = (a: Actor) =>
+  a.roles.some((r) => rolesFor("work.assign").includes(r));
+
+export type BoardCell = {
+  id: string;
+  part: string | null;
+  process: string;
+  assignee: string | null;
+  assigneeName: string | null;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  rscAuto: boolean;
+};
+export type BoardCar = {
+  id: string;
+  docNo: string;
+  roId: string;
+  roNo: string;
+  plateNo: string;
+  model: string | null;
+  dueDate: string | null;
+  late: boolean;
+  rsc: boolean;
+  cells: BoardCell[];
+};
+
+/** 칩에서 할 수 있는 일: start(잡기+시작), finish(끝), none */
+export function chipAction(
+  a: Actor,
+  c: Pick<BoardCell, "assignee" | "startedAt" | "endedAt">,
+  rsc: boolean,
+): "start" | "finish" | "none" {
+  if (rsc || c.endedAt) return "none";
+  const mine = c.assignee === a.id || isBossRole(a);
+  if (c.startedAt) return mine ? "finish" : "none";
+  if (c.assignee && !mine) return "none";
+  return a.roles.includes("technician") || isBossRole(a) ? "start" : "none";
+}
+
+export async function partsBoard(
+  db: Db,
+  now = new Date(),
+  branchId?: string | null,
+): Promise<BoardCar[]> {
+  const today = seoulDate(now);
+  const wos = await db
+    .select({
+      id: workOrder.id,
+      docNo: workOrder.docNo,
+      dueDate: workOrder.dueDate,
+      roId: repairOrder.id,
+      roNo: repairOrder.docNo,
+      plateNo: vehicle.plateNo,
+      model: vehicle.model,
+    })
+    .from(workOrder)
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(
+      and(
+        inArray(workOrder.status, ["planned", "working"]),
+        eq(workOrder.mode, "parts"),
+        branchId ? eq(repairOrder.branchId, branchId) : undefined,
+      ),
+    )
+    .orderBy(asc(workOrder.dueDate), asc(workOrder.createdAt));
+  if (!wos.length) return [];
+  const steps = await db
+    .select()
+    .from(workStep)
+    .where(
+      inArray(
+        workStep.workOrderId,
+        wos.map((w) => w.id),
+      ),
+    )
+    .orderBy(asc(workStep.seq));
+  const ids = [
+    ...new Set(steps.map((s) => s.assignee).filter((x): x is string => !!x)),
+  ];
+  const users = ids.length
+    ? await db
+        .select({ id: appUser.id, name: appUser.name })
+        .from(appUser)
+        .where(inArray(appUser.id, ids))
+    : [];
+  const nm = new Map(users.map((u) => [u.id, u.name]));
+  const rsc = await followedRoIds(
+    db,
+    wos.map((w) => w.roId),
+    now,
+  );
+  // 출고 약속 없는 차는 뒤로
+  const sorted = [...wos].sort((a, b) =>
+    (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
+  );
+  return sorted.map((w) => ({
+    ...w,
+    late: !!w.dueDate && w.dueDate < today,
+    rsc: rsc.has(w.roId),
+    cells: steps
+      .filter((s) => s.workOrderId === w.id)
+      .map((s) => ({
+        id: s.id,
+        part: s.part,
+        process: s.process,
+        assignee: s.assignee,
+        assigneeName: s.assignee ? (nm.get(s.assignee) ?? null) : null,
+        startedAt: s.startedAt,
+        endedAt: s.endedAt,
+        rscAuto: s.rscAuto,
+      })),
+  }));
+}
+
+/** 보드에서 바로 끝낼 때 쓰는 자주 검사(간소화 '모두 이상 없음'이 켜져 있을 때만). 꺼져 있으면 null = 지시서 화면에서 확인 */
+export async function boardChecks(
+  db: Db,
+  process: string,
+  now = new Date(),
+): Promise<string[] | null> {
+  if ((await loadPolicy(db, seoulDate(now)))["simple.check_all"] !== 1)
+    return null;
+  const { procs } = await loadWorkBasis(db);
+  return subProcs(process).flatMap((p) =>
+    isProcess(p) ? procs[p].checks.map((c) => `${p}|${c}`) : [],
+  );
+}
+
+/** 내가 시작한 칸(관제를 따르지 않는 파츠×작업 지시서) — '내 칸 모두 끝' */
+export async function myStartedCells(db: Db, actor: Actor, now = new Date()) {
+  const rows = await db
+    .select({
+      id: workStep.id,
+      woId: workStep.workOrderId,
+      process: workStep.process,
+      roId: workOrder.repairOrderId,
+    })
+    .from(workStep)
+    .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
+    .where(
+      and(
+        eq(workStep.assignee, actor.id),
+        isNotNull(workStep.startedAt),
+        isNull(workStep.endedAt),
+        eq(workOrder.mode, "parts"),
+        inArray(workOrder.status, ["planned", "working"]),
+      ),
+    );
+  const rsc = await followedRoIds(
+    db,
+    [...new Set(rows.map((r) => r.roId))],
+    now,
+  );
+  const by = new Map<
+    string,
+    { woId: string; process: string; ids: string[] }
+  >();
+  for (const r of rows.filter((x) => !rsc.has(x.roId))) {
+    const k = `${r.woId}|${r.process}`;
+    const g = by.get(k) ?? { woId: r.woId, process: r.process, ids: [] };
+    g.ids.push(r.id);
+    by.set(k, g);
+  }
+  return [...by.values()];
+}

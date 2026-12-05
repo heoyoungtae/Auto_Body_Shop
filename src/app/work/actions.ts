@@ -5,7 +5,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { addStepPhoto, assignRest, assignStep, createWorkOrder, finishStep, removeStepPhoto, saveWorkHeader, setManualWorkOrder, startStep, assignGroup, finishGroup } from "@/modules/repair/work";
+import { addStepPhoto, assignRest, assignStep, createWorkOrder, finishStep, removeStepPhoto, saveWorkHeader, setManualWorkOrder, startStep, assignGroup, finishGroup, assignCells, claimCells, finishCells, finishRest, startCells, unclaimCells } from "@/modules/repair/work";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
@@ -58,7 +58,32 @@ export async function workAction(form: FormData) {
       } else if (intent === "start") {
         const r = await startStep(db, user, stepId);
         msg = "공정을 시작했습니다. 끝나면 자주 검사를 확인하고 '공정 끝'을 누르세요";
+        if (r.before.length) msg += ` · 차례 알림: 앞 공정 ${r.before.join(", ")}이(가) 아직 남아 있습니다`;
         if (r.warnings.length) msg += ` · 설비 확인(공장장에게 알림): ${r.warnings.join(" / ")}`;
+      } else if (intent === "claim") {
+        const r = await claimCells(db, user, id, form.getAll("cells").map(String));
+        msg = r.got.length ? `잡았습니다: ${r.got.join("·")}` : "새로 잡은 칸이 없습니다";
+        if (r.taken.length) msg += ` · 이미 다른 사람이 잡은 칸: ${r.taken.join("·")}`;
+        if (r.warn.length) msg += " · 역량 기준 확인을 공장장에게 알렸습니다";
+      } else if (intent === "unclaim") {
+        const r = await unclaimCells(db, user, id, form.getAll("cells").map(String));
+        msg = r.length ? `놓았습니다: ${r.join("·")}` : "놓을 칸이 없습니다(시작한 칸은 못 놓음)";
+      } else if (intent === "assignCells") {
+        const n = await assignCells(db, user, id, form.getAll("cells").map(String), s("assignee"));
+        msg = `칸 ${n}개의 담당을 정했습니다`;
+      } else if (intent === "startCells") {
+        const r = await startCells(db, user, id, form.getAll("cells").map(String));
+        msg = `칸 ${r.started}개를 시작했습니다`;
+        if (r.before.length) msg += ` · 차례 알림: ${r.before.join(", ")}이(가) 아직 남아 있습니다(막지 않음)`;
+        if (r.warnings.length) msg += ` · 설비 확인(공장장에게 알림): ${r.warnings.join(" / ")}`;
+      } else if (intent === "finishCells") {
+        const detail: Record<string, string> = {};
+        for (const k of ["colorCode", "paintMaker", "mixNo", "lot", "tempC", "minutes", "weld"]) if (form.has(k)) detail[k] = s(k);
+        const r = await finishCells(db, user, id, s("process"), form.getAll("cells").map(String), { checks: form.getAll("checks").map(String), detail, note: s("stepNote") });
+        msg = r.done ? (("skipped" in r && r.skipped) ? "모든 칸이 끝났습니다. 최종 검사 건너뛰기(간소화)로 출고 대기로 넘어갔습니다" : "모든 칸이 끝났습니다. 수리 건이 최종 검사 대기로 넘어갔고 품질 담당에게 알렸습니다") : "끝냈습니다";
+      } else if (intent === "finishRest") {
+        const r = await finishRest(db, user, id);
+        msg = `남은 ${r.n}개를 끝냈습니다. ${("skipped" in r && r.skipped) ? "최종 검사 건너뛰기로 출고 대기로 넘어갔습니다" : "최종 검사 대기로 넘어갔습니다"}`;
       } else if (intent === "assignGroup") {
         await assignGroup(db, user, id, s("group"), { assignee: s("assignee"), planDate: s("planDate") });
         msg = "묶음 담당을 정했습니다. 담당에게 알림을 보냈습니다";

@@ -22,7 +22,18 @@ export type MenuGroup = { id: string; label: string; items: MenuItem[] };
 export const TOP: MenuItem[] = [
   { label: "대시보드", href: "/home" },
   { label: "내 할 일", href: "/todo" },
-  { label: "통계·보고서", href: "/reports", perm: ["report.mgmt", "report.acct", "report.quality", "report.stock", "report.people", "report.safety"] },
+  {
+    label: "통계·보고서",
+    href: "/reports",
+    perm: [
+      "report.mgmt",
+      "report.acct",
+      "report.quality",
+      "report.stock",
+      "report.people",
+      "report.safety",
+    ],
+  },
 ];
 
 export const MENU: MenuGroup[] = [
@@ -46,7 +57,12 @@ export const MENU: MenuGroup[] = [
       // 업무 시작 전 입고 차량 현황 보기·A4 한 장 인쇄(대표 2026-12-04 "수리의 첫 번째 메뉴로")
       { label: "입고 차량 현황", href: "/repairs/sheet", std: "STD-02" },
       // 테크베이 상품화 앱의 '상품화접수'를 상담으로 불러오기(대표 지시 2026-12-02). 입고 시작 때 그쪽에도 입고완료가 간다
-      { label: "테크베이 상품화 접수", perm: ["portal.order"], href: "/portal-orders?src=requested", std: "STD-01" },
+      {
+        label: "테크베이 상품화 접수",
+        perm: ["portal.order"],
+        href: "/portal-orders?src=requested",
+        std: "STD-01",
+      },
       {
         label: "상담·예약",
         perm: ["consult.write"],
@@ -54,7 +70,13 @@ export const MENU: MenuGroup[] = [
         std: "STD-01",
       },
       // 홈페이지로 들어온 견적 요청도 상담의 시작이라 여기에도 보인다(원래 자리는 홈페이지 묶음)
-      { label: "견적 요청함", perm: ["consult.write"], href: "/consults?f=online", std: "STD-01", also: true },
+      {
+        label: "견적 요청함",
+        perm: ["consult.write"],
+        href: "/consults?f=online",
+        std: "STD-01",
+        also: true,
+      },
       {
         label: "입고·진단",
         perm: ["repair.write", "diag.write", "diag.confirm"],
@@ -74,20 +96,36 @@ export const MENU: MenuGroup[] = [
         std: "STD-04",
       },
       {
+        label: "작업 보드",
+        perm: ["work.assign", "work.do"],
+        href: "/work/board",
+        std: "STD-04",
+      },
+      {
         label: "검사·출고",
         perm: ["inspect.do", "delivery.do"],
         href: "/repairs?f=qc",
         std: "STD-05",
       },
       // 출고 다음은 돈 받기. 원래 자리는 회계 › 청구·수납(대표 결정 2026-11-23)
-      { label: "수납", perm: ["money.view"], href: "/money", std: "STD-12", also: true },
+      {
+        label: "수납",
+        perm: ["money.view"],
+        href: "/money",
+        std: "STD-12",
+        also: true,
+      },
       {
         label: "보험 청구",
         perm: ["claim.desk", "claim.money"],
         href: "/claims",
         std: "STD-03.6",
       },
-      { label: "AOS 지급 엑셀 맞추기", perm: ["claim.money"], href: "/claims/aos-paid" },
+      {
+        label: "AOS 지급 엑셀 맞추기",
+        perm: ["claim.money"],
+        href: "/claims/aos-paid",
+      },
     ],
   },
   {
@@ -142,11 +180,36 @@ export const MENU: MenuGroup[] = [
         href: "/consults?f=online",
         std: "STD-01",
       },
-      { label: "자주 묻는 질문", perm: ["consult.write"], href: "/homepage/faq", std: "STD-01" },
-      { label: "공지사항", perm: ["consult.write"], href: "/homepage/notice", std: "STD-13" },
-      { label: "작업 사례", perm: ["consult.write"], href: "/homepage/cases", std: "STD-13" },
-      { label: "기술자료", perm: ["consult.write"], href: "/homepage/articles", std: "STD-13" },
-      { label: "후기·사진·인증", perm: ["consult.write"], href: "/homepage/trust", std: "STD-13" },
+      {
+        label: "자주 묻는 질문",
+        perm: ["consult.write"],
+        href: "/homepage/faq",
+        std: "STD-01",
+      },
+      {
+        label: "공지사항",
+        perm: ["consult.write"],
+        href: "/homepage/notice",
+        std: "STD-13",
+      },
+      {
+        label: "작업 사례",
+        perm: ["consult.write"],
+        href: "/homepage/cases",
+        std: "STD-13",
+      },
+      {
+        label: "기술자료",
+        perm: ["consult.write"],
+        href: "/homepage/articles",
+        std: "STD-13",
+      },
+      {
+        label: "후기·사진·인증",
+        perm: ["consult.write"],
+        href: "/homepage/trust",
+        std: "STD-13",
+      },
     ],
   },
   {
@@ -159,7 +222,12 @@ export const MENU: MenuGroup[] = [
         href: "/equipment",
         std: "STD-08.1",
       },
-      { label: "설비 라벨", perm: ["equip.manage"], href: "/equipment/labels", std: "STD-08.1" },
+      {
+        label: "설비 라벨",
+        perm: ["equip.manage"],
+        href: "/equipment/labels",
+        std: "STD-08.1",
+      },
       {
         label: "일상 점검",
         perm: ["equip.check"],
@@ -301,7 +369,12 @@ export const MENU: MenuGroup[] = [
         std: "STD-11.2",
       },
       { label: "계약서·서약서", href: "/staff/docs", std: "F-11-01·F-13-02" },
-      { label: "연차 사용 촉진", perm: ["staff.roster"], href: "/staff/leave-promote", std: "STD-11.4" },
+      {
+        label: "연차 사용 촉진",
+        perm: ["staff.roster"],
+        href: "/staff/leave-promote",
+        std: "STD-11.4",
+      },
       { label: "직무기술서", href: "/jobs", std: "F-11-08" },
       {
         label: "신입 오리엔테이션",
@@ -353,7 +426,12 @@ export const MENU: MenuGroup[] = [
         href: "/money/expenses",
         std: "STD-12",
       },
-      { label: "정기 결의", perm: ["expense.draft"], href: "/money/expenses/recurring", std: "STD-12" },
+      {
+        label: "정기 결의",
+        perm: ["expense.draft"],
+        href: "/money/expenses/recurring",
+        std: "STD-12",
+      },
       {
         // 매출처·매입처 원장은 따로, 조회·인쇄 틀은 같게(대표 결정 2026-12-04). 업체 외상·외상매입금/미지급금 화면을 대신함
         section: "거래처 원장",
@@ -412,41 +490,125 @@ export const MENU: MenuGroup[] = [
     id: "settings",
     label: "설정",
     items: [
-      { section: "우리 공업사", label: "사업장 정보", perm: ["settings.edit"], href: "/settings/shop" },
+      {
+        section: "우리 공업사",
+        label: "사업장 정보",
+        perm: ["settings.edit"],
+        href: "/settings/shop",
+      },
       { label: "본점·지점", href: "/settings/branches" },
       { label: "작업장", href: "/settings/workplaces" },
       { label: "배치도", href: "/settings/floor-plan" },
-      { label: "영업일·휴무일", perm: ["settings.edit"], href: "/settings/calendar" },
+      {
+        label: "영업일·휴무일",
+        perm: ["settings.edit"],
+        href: "/settings/calendar",
+      },
       { label: "앱 설정(이름·로고·모양)", href: "/settings/app-settings" },
       { section: "업무 기준", label: "규칙 한눈에", href: "/settings/rules" },
       { label: "견적 기준", href: "/settings/estimate-basis", std: "STD-03" },
       { label: "작업·검사 기준", href: "/settings/work-basis", std: "STD-04" },
       { label: "돈·구매 기준", href: "/settings/money-basis", std: "STD-07" },
       { label: "인사 기준", href: "/settings/people-basis", std: "STD-11" },
-      { label: "품질·안전 기준", href: "/settings/quality-basis", std: "STD-08" },
+      {
+        label: "품질·안전 기준",
+        href: "/settings/quality-basis",
+        std: "STD-08",
+      },
       { label: "법정 값·시스템 한도", href: "/settings/fixed-values" },
-      { label: "공임 기준표", perm: ["settings.edit"], href: "/settings/labor", std: "F-03-01" },
-      { label: "업체 단가표", perm: ["rates.partner", "estimate.write"], href: "/settings/labor/partner", std: "F-03-01" },
+      {
+        label: "공임 기준표",
+        perm: ["settings.edit"],
+        href: "/settings/labor",
+        std: "F-03-01",
+      },
+      {
+        label: "업체 단가표",
+        perm: ["rates.partner", "estimate.write"],
+        href: "/settings/labor/partner",
+        std: "F-03-01",
+      },
       { label: "간소화", perm: ["settings.edit"], href: "/settings/simplify" },
-      { label: "정책값", perm: ["settings.edit"], href: "/settings/policies", std: "부록 D" },
-      { label: "전결 규정", perm: ["settings.edit"], href: "/settings/delegation", std: "부록 B" },
-      { label: "권한표", perm: ["settings.edit"], href: "/settings/permissions" },
-      { label: "로그인 계정", perm: ["account.manage"], href: "/settings/users" },
-      { label: "차 부위·세부 부위", perm: ["diag.confirm"], href: "/settings/body-parts" },
-      { label: "보험사·AOS", perm: ["claim.desk", "settings.edit"], href: "/settings/insurers" },
-      { section: "바깥 연결", label: "문자 발송 서비스", perm: ["settings.edit"], href: "/settings/messaging" },
-      { label: "카카오 알림톡", perm: ["settings.edit"], href: "/settings/kakao" },
-      { label: "기프티콘 공급사", perm: ["settings.edit"], href: "/settings/gift" },
-      { label: "출퇴근 장소(와이파이)", roles: ["owner"], href: "/settings/punch" },
+      {
+        label: "정책값",
+        perm: ["settings.edit"],
+        href: "/settings/policies",
+        std: "부록 D",
+      },
+      {
+        label: "전결 규정",
+        perm: ["settings.edit"],
+        href: "/settings/delegation",
+        std: "부록 B",
+      },
+      {
+        label: "권한표",
+        perm: ["settings.edit"],
+        href: "/settings/permissions",
+      },
+      {
+        label: "로그인 계정",
+        perm: ["account.manage"],
+        href: "/settings/users",
+      },
+      {
+        label: "차 부위·세부 부위",
+        perm: ["diag.confirm"],
+        href: "/settings/body-parts",
+      },
+      {
+        label: "보험사·AOS",
+        perm: ["claim.desk", "settings.edit"],
+        href: "/settings/insurers",
+      },
+      {
+        section: "바깥 연결",
+        label: "문자 발송 서비스",
+        perm: ["settings.edit"],
+        href: "/settings/messaging",
+      },
+      {
+        label: "카카오 알림톡",
+        perm: ["settings.edit"],
+        href: "/settings/kakao",
+      },
+      {
+        label: "기프티콘 공급사",
+        perm: ["settings.edit"],
+        href: "/settings/gift",
+      },
+      {
+        label: "출퇴근 장소(와이파이)",
+        roles: ["owner"],
+        href: "/settings/punch",
+      },
       // 테크베이 설정을 한 화면에(대표 결정 2026-12-03)
-      { label: "테크베이", perm: ["portal.order"], href: "/settings/techbay", std: "STD-01" },
+      {
+        label: "테크베이",
+        perm: ["portal.order"],
+        href: "/settings/techbay",
+        std: "STD-01",
+      },
       { label: "TV 현황판 연결", href: "/settings/tv" },
       // TV에 띄우는 화면. 맨 위에서 옮김(대표 결정 2026-11-23)
       { label: "TV 현황판", href: "/tv" },
       { label: "TV 현황판(테크베이)", href: "/tv/techbay" },
-      { section: "홈페이지·서버", label: "홈페이지 꾸미기", roles: ["owner"], href: "/settings/site" },
-      { label: "내 차 수첩(고객용)", roles: ["owner"], href: "/settings/carbook" },
-      { label: "서버·새 버전 올리기", roles: ["owner"], href: "/settings/server" },
+      {
+        section: "홈페이지·서버",
+        label: "홈페이지 꾸미기",
+        roles: ["owner"],
+        href: "/settings/site",
+      },
+      {
+        label: "내 차 수첩(고객용)",
+        roles: ["owner"],
+        href: "/settings/carbook",
+      },
+      {
+        label: "서버·새 버전 올리기",
+        roles: ["owner"],
+        href: "/settings/server",
+      },
       { label: "도메인(앱 주소)", roles: ["owner"], href: "/settings/domain" },
     ],
   },

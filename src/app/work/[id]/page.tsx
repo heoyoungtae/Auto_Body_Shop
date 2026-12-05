@@ -3,24 +3,61 @@ import { PrintLink } from "../../_print-link";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { getWorkOrder, groupMode, photoPerGroup } from "@/modules/repair/work";
-import { followActive, followOpts, followState, techbayRoIds } from "@/modules/partner/rsc-follow-state";
+import {
+  followActive,
+  followOpts,
+  followState,
+  techbayRoIds,
+} from "@/modules/partner/rsc-follow-state";
 import { rscNameOf } from "@/modules/partner/rsc-follow-rules";
 import { loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { processEquipmentWarnings } from "@/modules/equipment/service";
 import { fmtMinutes } from "@/modules/repair/labor";
-import { WO_STATUS_LABEL, checkValue, damageProgress, groupSteps, isProcess, processLabel } from "@/modules/repair/work-rules";
+import {
+  WO_STATUS_LABEL,
+  checkValue,
+  damageProgress,
+  groupSteps,
+  isProcess,
+  processLabel,
+} from "@/modules/repair/work-rules";
+import { CAR_TASKS, PART_TASKS, subProcs } from "@/modules/repair/parts-task";
 import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { CarMap } from "../../repairs/car-map";
-import { progressFills, progressPins, ProgressLegend } from "../../repairs/damage-map";
+import {
+  progressFills,
+  progressPins,
+  ProgressLegend,
+} from "../../repairs/damage-map";
 import { AssistForm } from "../../_assist";
-import { CheckGroup, DateField, NumberField, SelectField, TextAreaField, TextField } from "../../_input";
+import {
+  CheckGroup,
+  DateField,
+  NumberField,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
-import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../_ui";
-import { removeStepPhotoAction, rscFollowNowAction, uploadStepPhotoAction, workAction } from "../actions";
+import {
+  Badge,
+  buttonClass,
+  Card,
+  ErrorBox,
+  Notice,
+  PageTitle,
+  fmtTime,
+} from "../../_ui";
+import {
+  removeStepPhotoAction,
+  rscFollowNowAction,
+  uploadStepPhotoAction,
+  workAction,
+} from "../actions";
 import { PhotoStrip } from "../../photo-strip";
 import { LEVELS, SKILLS, type Levels } from "@/modules/staff/rules";
 import { skillOf, type PeopleBasis } from "@/modules/staff/people-basis";
@@ -28,14 +65,26 @@ import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { sideText } from "@/modules/repair/side-words";
 
 /** 고르기 목록에 그 공정 직무의 역량 단계를 붙인다 */
-function lvText(levels: Levels, process: string, skills: PeopleBasis["processSkill"]) {
+function lvText(
+  levels: Levels,
+  process: string,
+  skills: PeopleBasis["processSkill"],
+) {
   const sk = skillOf({ processSkill: skills }, process);
   if (!sk) return "";
   const lv = levels[sk];
   return `— ${SKILLS[sk]} ${lv ? `${lv}단계 ${LEVELS[lv as 1].label}` : "평가 없음"}`;
 }
 
-function Hidden({ woId, stepId, intent }: { woId: string; stepId?: string; intent: string }) {
+function Hidden({
+  woId,
+  stepId,
+  intent,
+}: {
+  woId: string;
+  stepId?: string;
+  intent: string;
+}) {
   return (
     <>
       <input type="hidden" name="woId" value={woId} />
@@ -47,21 +96,50 @@ function Hidden({ woId, stepId, intent }: { woId: string; stepId?: string; inten
 
 /** 공정별로 더 적는 것: 판금=용접 방식(필수). 조색 배합·건조 조건은 선택이라 한 묶음으로 접어 둔다(대표 2026-12-02) */
 /** colorCode = 차량 정보의 색상 코드(테크베이 외장에서 들어온 값 포함). 컬러 코드 칸에 미리 채운다(대표 결정 2026-12-04) */
-function DetailFields({ processes, colorCode }: { processes: string[]; colorCode?: string | null }) {
+function DetailFields({
+  processes,
+  colorCode,
+}: {
+  processes: string[];
+  colorCode?: string | null;
+}) {
   const color = processes.includes("color");
   const dry = processes.includes("dry");
   return (
     <>
-      {processes.includes("sheet") && <TextField help="work.weld" name="weld" required suggestions={[{ value: "없음" }, { value: "스폿" }, { value: "MIG" }, { value: "MIG 브레이징" }]} />}
+      {processes.includes("sheet") && (
+        <TextField
+          help="work.weld"
+          name="weld"
+          required
+          suggestions={[
+            { value: "없음" },
+            { value: "스폿" },
+            { value: "MIG" },
+            { value: "MIG 브레이징" },
+          ]}
+        />
+      )}
       {(color || dry) && (
         <details className="rounded-md border border-[var(--line)] p-2">
           <summary className="cursor-pointer text-sm text-[var(--accent)]">
-            {[color && "조색 배합(컬러 코드·도료 회사·배합 번호·로트)", dry && "건조 조건(온도·시간)"].filter(Boolean).join(" · ")} 적기 · 선택
+            {[
+              color && "조색 배합(컬러 코드·도료 회사·배합 번호·로트)",
+              dry && "건조 조건(온도·시간)",
+            ]
+              .filter(Boolean)
+              .join(" · ")}{" "}
+            적기 · 선택
           </summary>
           <div className="mt-2 grid gap-3 md:grid-cols-2">
             {color && (
               <>
-                <TextField help="work.colorCode" name="colorCode" defaultValue={colorCode ?? undefined} from={colorCode ? "차량 정보" : undefined} />
+                <TextField
+                  help="work.colorCode"
+                  name="colorCode"
+                  defaultValue={colorCode ?? undefined}
+                  from={colorCode ? "차량 정보" : undefined}
+                />
                 <TextField help="work.paintMaker" name="paintMaker" />
                 <TextField help="work.mixNo" name="mixNo" />
                 <TextField help="work.lot" name="lot" />
@@ -69,8 +147,20 @@ function DetailFields({ processes, colorCode }: { processes: string[]; colorCode
             )}
             {dry && (
               <>
-                <NumberField help="work.tempC" name="tempC" unit="℃" min={0} max={150} />
-                <NumberField help="work.minutes" name="minutes" unit="분" min={1} max={1440} />
+                <NumberField
+                  help="work.tempC"
+                  name="tempC"
+                  unit="℃"
+                  min={0}
+                  max={150}
+                />
+                <NumberField
+                  help="work.minutes"
+                  name="minutes"
+                  unit="분"
+                  min={1}
+                  max={1440}
+                />
               </>
             )}
           </div>
@@ -80,43 +170,75 @@ function DetailFields({ processes, colorCode }: { processes: string[]; colorCode
   );
 }
 
-const DETAIL_LABEL: Record<string, string> = { colorCode: "컬러 코드", paintMaker: "도료 회사", mixNo: "배합 번호", lot: "로트", tempC: "온도(℃)", minutes: "시간(분)", weld: "용접 방식" };
+const DETAIL_LABEL: Record<string, string> = {
+  colorCode: "컬러 코드",
+  paintMaker: "도료 회사",
+  mixNo: "배합 번호",
+  lot: "로트",
+  tempC: "온도(℃)",
+  minutes: "시간(분)",
+  weld: "용접 방식",
+};
 
-export default async function WorkOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
+export default async function WorkOrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
+}) {
   const [{ id }, { error, notice }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
   const { procs, groups: stepGroups } = await loadWorkBasis(db);
   const pb = await loadPeopleBasis(db);
   const w = await getWorkOrder(db, id);
-  const checkAll = (await loadPolicy(db, seoulDate()))["simple.check_all"] === 1;
+  const checkAll =
+    (await loadPolicy(db, seoulDate()))["simple.check_all"] === 1;
   // 간소화 '공정 3묶음'(simple.step_groups)·'공정 사진 묶음 단위로 받기'(simple.photo_per_group, 보험 건 제외)
-  const grouped = await groupMode(db);
+  // 파츠×작업 지시서(대표 2026-12-05)는 만들 때 방식 그대로. 예전 지시서는 3묶음·공정마다(백업 방식)
+  const parts = w.mode === "parts";
+  const grouped = !parts && (await groupMode(db));
   // 묶음 단위 사진이면 묶음 최소 장수(정책값 work.group_min_photos, 처음 0=선택), 아니면 false
-  const minGroup = grouped ? await photoPerGroup(db, w.ro.id) : false;
+  const minGroup = grouped || parts ? await photoPerGroup(db, w.ro.id) : false;
   const perGroup = minGroup !== false;
   const boss = can(user, "work.assign");
   const open = w.status !== "done";
   const v = w.vehicle;
-  const lineName = (lid: string) => sideText(w.lines.find((l) => l.id === lid)?.name);
+  const lineName = (lid: string) =>
+    sideText(w.lines.find((l) => l.id === lid)?.name);
   // 시작 전에 보여 줄 설비 경고(STD-08 5.4)
   const damages = await listDamage(db, w.ro.id);
-  const prog = damageProgress(damages.map((d) => d.id), w.lines, w.steps);
+  const prog = damageProgress(
+    damages.map((d) => d.id),
+    w.lines,
+    w.steps,
+  );
   // 테크베이 관제 차(대표 2026-12-05): 관제 작업 이름을 우리 공정 옆에, 관제 따라가기 상태와 '관제에서 지금 읽기'
   const isTb = (await techbayRoIds(db, [w.ro.id])).has(w.ro.id);
   const fo = isTb ? await followOpts(db) : null;
   const fst = isTb ? await followState(db) : null;
   const follows = isTb && (await followActive(db));
   const rn = (p: string) => (fo ? rscNameOf(p, fo.map) : "");
-  const eqWarn = new Map(await Promise.all([...new Set(w.steps.filter((s) => !s.startedAt).map((s) => s.process))].map(async (p) => [p, await processEquipmentWarnings(db, p)] as const)));
+  const eqWarn = new Map(
+    await Promise.all(
+      [
+        ...new Set(w.steps.filter((s) => !s.startedAt).map((s) => s.process)),
+      ].map(async (p) => [p, await processEquipmentWarnings(db, p)] as const),
+    ),
+  );
 
   return (
     <div>
       <PageTitle
-        help="work.order" std="F-04-01 작업 지시서"
+        help="work.order"
+        std="F-04-01 작업 지시서"
         sub={
           <>
-            <Link href={`/repairs/${w.ro.id}/estimate/${w.estimate.id}`} className="text-[var(--accent)]">
+            <Link
+              href={`/repairs/${w.ro.id}/estimate/${w.estimate.id}`}
+              className="text-[var(--accent)]"
+            >
               승인 견적 {w.estimate.docNo}
             </Link>
             의 승인 항목에서 불러옴 ·{" "}
@@ -127,8 +249,31 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
         }
         actions={
           <>
-            <Badge tone={w.status === "done" ? "ok" : w.status === "working" ? "accent" : "warn"}>{WO_STATUS_LABEL[w.status]}</Badge>
-            <PrintLink href={`/repairs/${w.ro.id}/estimate/${w.estimate.id}/worker`} variant="secondary" title="차에 붙여 둘 작업자용 한 장(금액 없음)">작업자용 인쇄</PrintLink>
+            <Badge
+              tone={
+                w.status === "done"
+                  ? "ok"
+                  : w.status === "working"
+                    ? "accent"
+                    : "warn"
+              }
+            >
+              {WO_STATUS_LABEL[w.status]}
+            </Badge>
+            <PrintLink
+              href={`/repairs/${w.ro.id}/estimate/${w.estimate.id}/worker`}
+              variant="secondary"
+              title="차에 붙여 둘 작업자용 한 장(금액 없음)"
+            >
+              작업자용 인쇄
+            </PrintLink>
+            <PrintLink
+              href={`/repairs/${w.ro.id}/estimate/${w.estimate.id}/worker/parts`}
+              variant="secondary"
+              title="파츠×작업 표로 뽑는 작업자용 한 장(금액 없음)"
+            >
+              작업별 인쇄
+            </PrintLink>
           </>
         }
       >
@@ -137,20 +282,38 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
       <p className="mt-3 text-sm">
-        {w.customerName} · <b>{v.plateNo}</b> {[v.maker, v.model, v.generation].filter(Boolean).join(" ")} · 색상 {v.colorCode ?? "—"} · 출고 약속 <b>{w.dueDate ?? "—"}</b>
+        {w.customerName} · <b>{v.plateNo}</b>{" "}
+        {[v.maker, v.model, v.generation].filter(Boolean).join(" ")} · 색상{" "}
+        {v.colorCode ?? "—"} · 출고 약속 <b>{w.dueDate ?? "—"}</b>
       </p>
 
       {isTb && fo?.on && (
-        <div className={`mt-2 flex flex-wrap items-center gap-2 rounded-md border px-3 py-1.5 text-xs ${follows && (fst?.fails ?? 0) < 2 ? "border-[var(--line)]" : "border-[var(--warn)]"}`}>
-          <Badge tone={follows ? ((fst?.fails ?? 0) < 2 ? "ok" : "warn") : "warn"}>{follows ? ((fst?.fails ?? 0) < 2 ? "관제 따라감" : "관제 못 읽음") : "자동 배정으로 돌아감"}</Badge>
+        <div
+          className={`mt-2 flex flex-wrap items-center gap-2 rounded-md border px-3 py-1.5 text-xs ${follows && (fst?.fails ?? 0) < 2 ? "border-[var(--line)]" : "border-[var(--warn)]"}`}
+        >
+          <Badge
+            tone={follows ? ((fst?.fails ?? 0) < 2 ? "ok" : "warn") : "warn"}
+          >
+            {follows
+              ? (fst?.fails ?? 0) < 2
+                ? "관제 따라감"
+                : "관제 못 읽음"
+              : "자동 배정으로 돌아감"}
+          </Badge>
           <span className="text-[var(--muted)]">
-            {follows ? "테크베이 관제 기록으로 공정이 끝나고 끝낸 사람이 담당이 됩니다(관제는 읽기만). 공장장은 손으로 끝낼 수도 있습니다." : `관제를 ${fo.fallbackHours}시간 넘게 못 읽어 지금처럼 배정합니다.`}
-            {fst?.lastOk ? ` 마지막으로 읽은 때 ${seoulDateTime(fst.lastOk)}` : " 아직 읽지 않음"}
+            {follows
+              ? "테크베이 관제 기록으로 공정이 끝나고 끝낸 사람이 담당이 됩니다(관제는 읽기만). 공장장은 손으로 끝낼 수도 있습니다."
+              : `관제를 ${fo.fallbackHours}시간 넘게 못 읽어 지금처럼 배정합니다.`}
+            {fst?.lastOk
+              ? ` 마지막으로 읽은 때 ${seoulDateTime(fst.lastOk)}`
+              : " 아직 읽지 않음"}
           </span>
           {boss && (
             <form action={rscFollowNowAction} className="ml-auto">
               <input type="hidden" name="woId" value={w.id} />
-              <SubmitButton variant="secondary">관제에서 지금 읽기</SubmitButton>
+              <SubmitButton variant="secondary">
+                관제에서 지금 읽기
+              </SubmitButton>
             </form>
           )}
         </div>
@@ -158,56 +321,190 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
 
       {damages.length > 0 && (
         <div className="mt-4">
-          <Card title="부위별 작업 진행" help={{ kind: "panel", id: "work.progressMap" }}>
-            <CarMap label="부위별 작업 진행(회색=작업 전, 주황=작업 중, 초록=끝)" fills={progressFills(damages, prog)} pins={progressPins(damages, prog, processLabel)} car={carOf(v)} />
-            <ProgressLegend list={damages} prog={prog} processName={processLabel} />
+          <Card
+            title="부위별 작업 진행"
+            help={{ kind: "panel", id: "work.progressMap" }}
+          >
+            <CarMap
+              label="부위별 작업 진행(회색=작업 전, 주황=작업 중, 초록=끝)"
+              fills={progressFills(damages, prog)}
+              pins={progressPins(damages, prog, processLabel)}
+              car={carOf(v)}
+            />
+            <ProgressLegend
+              list={damages}
+              prog={prog}
+              processName={processLabel}
+            />
           </Card>
         </div>
       )}
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="space-y-4 xl:col-span-2">
-          {grouped &&
+          {parts && (
+            <PartsView
+              w={w}
+              user={user}
+              boss={boss}
+              open={open}
+              procs={procs}
+              perGroup={minGroup}
+              checkAll={checkAll}
+              colorCode={v.colorCode}
+              follows={!!follows}
+              eqWarn={eqWarn}
+            />
+          )}
+          {!parts &&
+            grouped &&
             groupSteps(w.steps, stepGroups).map((g, gi) => {
               const todo = g.steps.filter((s) => !s.endedAt);
               const mine = boss || g.steps.some((s) => s.assignee === user.id);
               const started = todo.some((s) => s.startedAt);
-              const state = g.done ? "done" : started ? "started" : g.open ? "ready" : "waiting";
-              const can = open && g.open && mine;
+              const state = g.done
+                ? "done"
+                : started
+                  ? "started"
+                  : g.open
+                    ? "ready"
+                    : "waiting";
+              // 앞 묶음이 남아 있어도 막지 않는다(대표 2026-12-05). 차례는 알림만
+              const can = open && mine;
               // 묶음당 사진이면 사진을 받을 공정 하나(사진이 필요한 첫 공정)
-              const target = todo.find((s) => isProcess(s.process) && procs[s.process].photo) ?? todo[0];
-              const strips = g.steps.filter((s) => (perGroup ? s === target : !s.endedAt && isProcess(s.process) && procs[s.process].photo) || s.photos.length > 0);
-              const needsPhoto = todo.some((s) => isProcess(s.process) && procs[s.process].photo);
-              const photoNeed = perGroup ? (needsPhoto ? minGroup || 0 : 0) : todo.filter((s) => isProcess(s.process) && procs[s.process].photo).length;
-              const photoHave = perGroup ? todo.reduce((a, s) => a + s.photos.length, 0) : todo.filter((s) => isProcess(s.process) && procs[s.process].photo && s.photos.length > 0).length;
-              const warn = [...new Set(todo.filter((s) => !s.startedAt).flatMap((s) => eqWarn.get(s.process) ?? []))];
+              const target =
+                todo.find(
+                  (s) => isProcess(s.process) && procs[s.process].photo,
+                ) ?? todo[0];
+              const strips = g.steps.filter(
+                (s) =>
+                  (perGroup
+                    ? s === target
+                    : !s.endedAt &&
+                      isProcess(s.process) &&
+                      procs[s.process].photo) || s.photos.length > 0,
+              );
+              const needsPhoto = todo.some(
+                (s) => isProcess(s.process) && procs[s.process].photo,
+              );
+              const photoNeed = perGroup
+                ? needsPhoto
+                  ? minGroup || 0
+                  : 0
+                : todo.filter(
+                    (s) => isProcess(s.process) && procs[s.process].photo,
+                  ).length;
+              const photoHave = perGroup
+                ? todo.reduce((a, s) => a + s.photos.length, 0)
+                : todo.filter(
+                    (s) =>
+                      isProcess(s.process) &&
+                      procs[s.process].photo &&
+                      s.photos.length > 0,
+                  ).length;
+              const warn = [
+                ...new Set(
+                  todo
+                    .filter((s) => !s.startedAt)
+                    .flatMap((s) => eqWarn.get(s.process) ?? []),
+                ),
+              ];
               return (
                 <div key={g.key} id={`group-${g.key}`}>
-                  <Card title={`${gi + 1}. ${g.label} (${g.sub})`} help={{ kind: "panel", id: "work.group" }} actions={<Badge tone={state === "done" ? "ok" : state === "started" ? "accent" : state === "ready" ? "warn" : "neutral"}>{{ done: "끝", started: "작업 중", ready: "할 차례", waiting: "대기" }[state]}</Badge>}>
+                  <Card
+                    title={`${gi + 1}. ${g.label} (${g.sub})`}
+                    help={{ kind: "panel", id: "work.group" }}
+                    actions={
+                      <Badge
+                        tone={
+                          state === "done"
+                            ? "ok"
+                            : state === "started"
+                              ? "accent"
+                              : state === "ready"
+                                ? "warn"
+                                : "neutral"
+                        }
+                      >
+                        {
+                          {
+                            done: "끝",
+                            started: "작업 중",
+                            ready: "할 차례",
+                            waiting: "대기",
+                          }[state]
+                        }
+                      </Badge>
+                    }
+                  >
                     <div className="space-y-3 text-sm">
                       <ul className="space-y-1">
                         {g.steps.map((s) => (
                           <li key={s.id}>
                             <b>{processLabel(s.process)}</b>
-                            {rn(s.process) && <span className="text-xs text-[var(--muted)]"> (관제 {rn(s.process)})</span>} — 담당 {s.assigneeName ?? "미정"}
-                            {s.workplaceName && ` · 작업장 ${s.workplaceName}`} · 표준 {s.stdMinutes ? fmtMinutes(s.stdMinutes) : "—"}
-                            {s.endedAt && ` · 끝 ${fmtTime(s.endedAt)} (${fmtMinutes(s.actualMinutes ?? 0)})`}
-                            <span className="block text-xs text-[var(--muted)]">{s.lineIds.map(lineName).filter(Boolean).join(" · ") || "견적 항목 없음(마무리 공정)"}</span>
+                            {rn(s.process) && (
+                              <span className="text-xs text-[var(--muted)]">
+                                {" "}
+                                (관제 {rn(s.process)})
+                              </span>
+                            )}{" "}
+                            — 담당 {s.assigneeName ?? "미정"}
+                            {s.workplaceName &&
+                              ` · 작업장 ${s.workplaceName}`}{" "}
+                            · 표준{" "}
+                            {s.stdMinutes ? fmtMinutes(s.stdMinutes) : "—"}
+                            {s.endedAt &&
+                              ` · 끝 ${fmtTime(s.endedAt)} (${fmtMinutes(s.actualMinutes ?? 0)})`}
+                            <span className="block text-xs text-[var(--muted)]">
+                              {s.lineIds
+                                .map(lineName)
+                                .filter(Boolean)
+                                .join(" · ") || "견적 항목 없음(마무리 공정)"}
+                            </span>
                           </li>
                         ))}
                       </ul>
-                      {state === "waiting" && <p className="text-[var(--muted)]">앞 묶음이 끝나면 할 수 있습니다.</p>}
+                      {state === "waiting" && (
+                        <p className="text-xs text-[var(--warn)]">
+                          차례 알림: 앞 묶음이 아직 남아 있습니다(막지 않음).
+                        </p>
+                      )}
 
                       {boss && open && !g.done && (
                         <details>
-                          <summary className="cursor-pointer font-semibold text-[var(--accent)]">{todo.every((s) => s.assignee) ? "묶음 담당·예정 바꾸기" : "묶음 담당 정하기"}</summary>
-                          <AssistForm id={`wg-${w.id}-${g.key}`} action={workAction} className="mt-2 grid gap-3 md:grid-cols-3">
+                          <summary className="cursor-pointer font-semibold text-[var(--accent)]">
+                            {todo.every((s) => s.assignee)
+                              ? "묶음 담당·예정 바꾸기"
+                              : "묶음 담당 정하기"}
+                          </summary>
+                          <AssistForm
+                            id={`wg-${w.id}-${g.key}`}
+                            action={workAction}
+                            className="mt-2 grid gap-3 md:grid-cols-3"
+                          >
                             <Hidden woId={w.id} intent="assignGroup" />
                             <input type="hidden" name="group" value={g.key} />
-                            <SelectField help="work.assignee" name="assignee" required defaultValue={todo[0]?.assignee ?? ""} placeholder="고르기" options={w.workers.map((u) => ({ value: u.id, label: `${u.name}(${u.role})` }))} />
-                            <DateField help="work.planDate" name="planDate" defaultValue={todo[0]?.planDate ?? ""} quick={["today", "tomorrow"]} />
+                            <SelectField
+                              help="work.assignee"
+                              name="assignee"
+                              required
+                              defaultValue={todo[0]?.assignee ?? ""}
+                              placeholder="고르기"
+                              options={w.workers.map((u) => ({
+                                value: u.id,
+                                label: `${u.name}(${u.role})`,
+                              }))}
+                            />
+                            <DateField
+                              help="work.planDate"
+                              name="planDate"
+                              defaultValue={todo[0]?.planDate ?? ""}
+                              quick={["today", "tomorrow"]}
+                            />
                             <div className="self-end">
-                              <SubmitButton variant="secondary">담당 저장</SubmitButton>
+                              <SubmitButton variant="secondary">
+                                담당 저장
+                              </SubmitButton>
                             </div>
                           </AssistForm>
                         </details>
@@ -223,26 +520,69 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                           </ul>
                         </div>
                       )}
-                      {can && !started && <p className="text-[var(--muted)]">시작 단추는 없습니다. 작업 사진을 처음 올린 때가 이 묶음의 시작으로 기록되고, 사진 없이 끝내면 앞 묶음이 끝난 때부터로 계산합니다.</p>}
+                      {can && !started && (
+                        <p className="text-[var(--muted)]">
+                          시작 단추는 없습니다. 작업 사진을 처음 올린 때가 이
+                          묶음의 시작으로 기록되고, 사진 없이 끝내면 앞 묶음이
+                          끝난 때부터로 계산합니다.
+                        </p>
+                      )}
 
                       {strips.map((s) => (
-                        <PhotoStrip key={s.id} fields={{ woId: w.id, stepId: s.id }} upload={uploadStepPhotoAction} remove={removeStepPhotoAction} photos={s.photos} editable={can && !s.endedAt} label={perGroup && s === target ? `${g.label} 사진` : processLabel(s.process)} />
+                        <PhotoStrip
+                          key={s.id}
+                          fields={{ woId: w.id, stepId: s.id }}
+                          upload={uploadStepPhotoAction}
+                          remove={removeStepPhotoAction}
+                          photos={s.photos}
+                          editable={can && !s.endedAt}
+                          label={
+                            perGroup && s === target
+                              ? `${g.label} 사진`
+                              : processLabel(s.process)
+                          }
+                        />
                       ))}
 
                       {can && todo.length > 0 && (
-                        <AssistForm id={`wfg-${w.id}-${g.key}`} action={workAction} className="space-y-3 rounded-md border border-[var(--line)] p-3">
+                        <AssistForm
+                          id={`wfg-${w.id}-${g.key}`}
+                          action={workAction}
+                          className="space-y-3 rounded-md border border-[var(--line)] p-3"
+                        >
                           <Hidden woId={w.id} intent="finishGroup" />
                           <input type="hidden" name="group" value={g.key} />
                           <CheckGroup
                             help="work.checks"
                             name="checks"
-                            options={todo.flatMap((s) => (isProcess(s.process) ? procs[s.process].checks.map((c) => ({ value: checkValue(s.process, c), label: `${processLabel(s.process)}: ${c}` })) : []))}
+                            options={todo.flatMap((s) =>
+                              isProcess(s.process)
+                                ? procs[s.process].checks.map((c) => ({
+                                    value: checkValue(s.process, c),
+                                    label: `${processLabel(s.process)}: ${c}`,
+                                  }))
+                                : [],
+                            )}
                             allLabel={checkAll ? "모두 이상 없음" : undefined}
                           />
-                          <DetailFields processes={todo.map((s) => s.process)} colorCode={v.colorCode} />
-                          <TextAreaField help="work.stepNote" name="stepNote" rows={2} />
-                          <p className={`text-xs ${photoHave < photoNeed ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}>
-                            끝내려면: 자주 검사 모두 확인 · 사진 {perGroup ? (photoNeed > 0 ? `묶음에 ${photoNeed}장 이상(지금 ${photoHave}장)` : `선택(지금 ${photoHave}장)`) : `사진이 필요한 공정마다 1장(${photoHave}/${photoNeed})`}
+                          <DetailFields
+                            processes={todo.map((s) => s.process)}
+                            colorCode={v.colorCode}
+                          />
+                          <TextAreaField
+                            help="work.stepNote"
+                            name="stepNote"
+                            rows={2}
+                          />
+                          <p
+                            className={`text-xs ${photoHave < photoNeed ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}
+                          >
+                            끝내려면: 자주 검사 모두 확인 · 사진{" "}
+                            {perGroup
+                              ? photoNeed > 0
+                                ? `묶음에 ${photoNeed}장 이상(지금 ${photoHave}장)`
+                                : `선택(지금 ${photoHave}장)`
+                              : `사진이 필요한 공정마다 1장(${photoHave}/${photoNeed})`}
                           </p>
                           <SubmitButton>묶음 끝</SubmitButton>
                         </AssistForm>
@@ -254,8 +594,15 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                             .filter((s) => s.endedAt)
                             .map((s) => (
                               <p key={s.id}>
-                                {processLabel(s.process)} 자주 검사: {s.checks.join(" · ")}
-                                {Object.entries(s.detail).length > 0 && ` · 기록: ${Object.entries(s.detail).map(([k, val]) => `${DETAIL_LABEL[k] ?? k} ${val}`).join(" · ")}`}
+                                {processLabel(s.process)} 자주 검사:{" "}
+                                {s.checks.join(" · ")}
+                                {Object.entries(s.detail).length > 0 &&
+                                  ` · 기록: ${Object.entries(s.detail)
+                                    .map(
+                                      ([k, val]) =>
+                                        `${DETAIL_LABEL[k] ?? k} ${val}`,
+                                    )
+                                    .join(" · ")}`}
                                 {s.note && ` · 메모: ${s.note}`}
                               </p>
                             ))}
@@ -266,121 +613,331 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                 </div>
               );
             })}
-          {!grouped && w.steps.map((s, i) => {
-            const p = isProcess(s.process) ? procs[s.process] : null;
-            const mine = s.assignee === user.id || boss;
-            const state = s.endedAt ? "done" : s.startedAt ? "started" : s.blockedBy.length ? "waiting" : "ready";
-            return (
-              <div key={s.id} id={`step-${s.id}`}>
-                <Card title={`${i + 1}. ${processLabel(s.process)}${rn(s.process) ? ` (관제 ${rn(s.process)})` : ""}`} help={{ kind: "panel", id: "work.step" }} actions={<Badge tone={state === "done" ? "ok" : state === "started" ? "accent" : state === "ready" ? "warn" : "neutral"}>{{ done: "끝", started: "작업 중", ready: "시작 가능", waiting: "대기" }[state]}</Badge>}>
-                  <div className="space-y-3 text-sm">
-                    <p className="text-[var(--muted)]">
-                      {s.lineIds.map(lineName).filter(Boolean).join(" · ") || "견적 항목 없음(마무리 공정)"}
-                      {p?.std ? ` — ${p.std}` : ""}
-                    </p>
-                    <p>
-                      {s.workplaceName && (
-                        <>
-                          작업장 <b>{s.workplaceName}</b> ·{" "}
-                        </>
-                      )}
-                      담당 <b>{s.assigneeName ?? "미정"}</b>{s.mentorName && <> (지도 {s.mentorName})</>} · 예정 {s.planDate ?? "—"} · 표준 {s.stdMinutes ? fmtMinutes(s.stdMinutes) : "—"}
-                      {s.startedAt && ` · 시작 ${fmtTime(s.startedAt)}`}
-                      {s.endedAt && ` · 끝 ${fmtTime(s.endedAt)} (${fmtMinutes(s.actualMinutes ?? 0)})`}
-                    </p>
-                    {state === "waiting" && <p className="text-[var(--muted)]">앞 공정을 기다립니다: {s.blockedBy.join(", ")}</p>}
-
-                    {boss && open && !s.endedAt && (
-                      <details>
-                        <summary className="cursor-pointer font-semibold text-[var(--accent)]">{s.assignee ? (s.wpChoices.length > 1 ? "담당·예정·작업장 바꾸기" : "담당·예정 바꾸기") : "담당 정하기"}</summary>
-                        <AssistForm id={`wa-${s.id}`} action={workAction} className="mt-2 grid gap-3 md:grid-cols-4">
-                          <Hidden woId={w.id} stepId={s.id} intent="assign" />
-                          <SelectField help="work.assignee" name="assignee" required defaultValue={s.assignee ?? ""} placeholder="고르기" options={w.workers.map((u) => ({ value: u.id, label: `${u.name}(${u.role}) ${lvText(u.levels, s.process, pb.processSkill)}` }))} />
-                          <SelectField help="work.mentor" name="mentor" defaultValue={s.mentor ?? ""} placeholder="없음(혼자 작업)" options={w.workers.map((u) => ({ value: u.id, label: `${u.name} ${lvText(u.levels, s.process, pb.processSkill)}` }))} />
-                          <DateField help="work.planDate" name="planDate" defaultValue={s.planDate ?? ""} quick={["today", "tomorrow"]} />
-                          <NumberField help="work.stdMinutes" name="stdMinutes" unit="분" min={0} max={6000} defaultValue={s.stdMinutes || null} />
-                          {s.wpChoices.length > 1 && <SelectField help="work.workplace" name="workplaceId" defaultValue={s.workplaceId ?? ""} placeholder="자동(덜 붐비는 곳)" options={s.wpChoices.map((x) => ({ value: x.id, label: x.name }))} />}
-                          <div className="md:col-span-4">
-                            <SubmitButton variant="secondary">담당 저장</SubmitButton>
-                          </div>
-                        </AssistForm>
-                      </details>
-                    )}
-
-                    {state === "ready" && mine && s.assignee && open && (eqWarn.get(s.process)?.length ?? 0) > 0 && (
-                      <div className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] p-2 text-sm">
-                        <b>설비 확인</b>
-                        <ul className="list-disc pl-5">
-                          {eqWarn.get(s.process)!.map((t) => (
-                            <li key={t}>{t}</li>
-                          ))}
-                        </ul>
-                        <Link href="/equipment" className="text-xs text-[var(--accent)]">
-                          설비 대장에서 점검하기
-                        </Link>
-                      </div>
-                    )}
-                    {state === "ready" && mine && s.assignee && open && (
-                      <form action={workAction}>
-                        <Hidden woId={w.id} stepId={s.id} intent="start" />
-                        <SubmitButton>공정 시작</SubmitButton>
-                      </form>
-                    )}
-
-                    {(s.startedAt || s.photos.length > 0) && <PhotoStrip fields={{ woId: w.id, stepId: s.id }} upload={uploadStepPhotoAction} remove={removeStepPhotoAction} photos={s.photos} editable={state === "started" && mine} label={processLabel(s.process)} />}
-
-                    {state === "started" && mine && p && (
-                      <AssistForm id={`wf-${s.id}`} action={workAction} className="space-y-3 rounded-md border border-[var(--line)] p-3">
-                        <Hidden woId={w.id} stepId={s.id} intent="finish" />
-                        <CheckGroup help="work.checks" name="checks" options={p.checks.map((c) => ({ value: c, label: c }))} allLabel={checkAll ? "모두 이상 없음" : undefined} />
-                        <DetailFields processes={[s.process]} colorCode={v.colorCode} />
-                        <TextAreaField help="work.stepNote" name="stepNote" rows={2} />
-                        <p className={`text-xs ${p.photo && !s.photos.length ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}>
-                          끝내려면: 자주 검사 {p.checks.length}개 모두 확인{p.photo ? ` · 사진 1장 이상(지금 ${s.photos.length}장)` : ""}
-                          {s.process === "sheet" ? " · 용접 방식" : ""}
+          {!parts &&
+            !grouped &&
+            w.steps.map((s, i) => {
+              const p = isProcess(s.process) ? procs[s.process] : null;
+              const mine = s.assignee === user.id || boss;
+              const state = s.endedAt
+                ? "done"
+                : s.startedAt
+                  ? "started"
+                  : s.blockedBy.length
+                    ? "waiting"
+                    : "ready";
+              return (
+                <div key={s.id} id={`step-${s.id}`}>
+                  <Card
+                    title={`${i + 1}. ${processLabel(s.process)}${rn(s.process) ? ` (관제 ${rn(s.process)})` : ""}`}
+                    help={{ kind: "panel", id: "work.step" }}
+                    actions={
+                      <Badge
+                        tone={
+                          state === "done"
+                            ? "ok"
+                            : state === "started"
+                              ? "accent"
+                              : state === "ready"
+                                ? "warn"
+                                : "neutral"
+                        }
+                      >
+                        {
+                          {
+                            done: "끝",
+                            started: "작업 중",
+                            ready: "시작 가능",
+                            waiting: "대기",
+                          }[state]
+                        }
+                      </Badge>
+                    }
+                  >
+                    <div className="space-y-3 text-sm">
+                      <p className="text-[var(--muted)]">
+                        {s.lineIds.map(lineName).filter(Boolean).join(" · ") ||
+                          "견적 항목 없음(마무리 공정)"}
+                        {p?.std ? ` — ${p.std}` : ""}
+                      </p>
+                      <p>
+                        {s.workplaceName && (
+                          <>
+                            작업장 <b>{s.workplaceName}</b> ·{" "}
+                          </>
+                        )}
+                        담당 <b>{s.assigneeName ?? "미정"}</b>
+                        {s.mentorName && <> (지도 {s.mentorName})</>} · 예정{" "}
+                        {s.planDate ?? "—"} · 표준{" "}
+                        {s.stdMinutes ? fmtMinutes(s.stdMinutes) : "—"}
+                        {s.startedAt && ` · 시작 ${fmtTime(s.startedAt)}`}
+                        {s.endedAt &&
+                          ` · 끝 ${fmtTime(s.endedAt)} (${fmtMinutes(s.actualMinutes ?? 0)})`}
+                      </p>
+                      {state === "waiting" && (
+                        <p className="text-xs text-[var(--warn)]">
+                          차례 알림(막지 않음): 앞 공정 {s.blockedBy.join(", ")}
+                          이(가) 아직 남아 있습니다
                         </p>
-                        <SubmitButton>공정 끝</SubmitButton>
-                      </AssistForm>
-                    )}
+                      )}
 
-                    {s.endedAt && (
-                      <div className="text-xs text-[var(--muted)]">
-                        자주 검사: {s.checks.join(" · ")}
-                        {Object.entries(s.detail).length > 0 && <span className="block">기록: {Object.entries(s.detail).map(([k, val]) => `${DETAIL_LABEL[k] ?? k} ${val}`).join(" · ")}</span>}
-                        {s.note && <span className="block">메모: {s.note}</span>}
-                      </div>
-                    )}
-                  </div>
-                </Card>
-              </div>
-            );
-          })}
+                      {boss && open && !s.endedAt && (
+                        <details>
+                          <summary className="cursor-pointer font-semibold text-[var(--accent)]">
+                            {s.assignee
+                              ? s.wpChoices.length > 1
+                                ? "담당·예정·작업장 바꾸기"
+                                : "담당·예정 바꾸기"
+                              : "담당 정하기"}
+                          </summary>
+                          <AssistForm
+                            id={`wa-${s.id}`}
+                            action={workAction}
+                            className="mt-2 grid gap-3 md:grid-cols-4"
+                          >
+                            <Hidden woId={w.id} stepId={s.id} intent="assign" />
+                            <SelectField
+                              help="work.assignee"
+                              name="assignee"
+                              required
+                              defaultValue={s.assignee ?? ""}
+                              placeholder="고르기"
+                              options={w.workers.map((u) => ({
+                                value: u.id,
+                                label: `${u.name}(${u.role}) ${lvText(u.levels, s.process, pb.processSkill)}`,
+                              }))}
+                            />
+                            <SelectField
+                              help="work.mentor"
+                              name="mentor"
+                              defaultValue={s.mentor ?? ""}
+                              placeholder="없음(혼자 작업)"
+                              options={w.workers.map((u) => ({
+                                value: u.id,
+                                label: `${u.name} ${lvText(u.levels, s.process, pb.processSkill)}`,
+                              }))}
+                            />
+                            <DateField
+                              help="work.planDate"
+                              name="planDate"
+                              defaultValue={s.planDate ?? ""}
+                              quick={["today", "tomorrow"]}
+                            />
+                            <NumberField
+                              help="work.stdMinutes"
+                              name="stdMinutes"
+                              unit="분"
+                              min={0}
+                              max={6000}
+                              defaultValue={s.stdMinutes || null}
+                            />
+                            {s.wpChoices.length > 1 && (
+                              <SelectField
+                                help="work.workplace"
+                                name="workplaceId"
+                                defaultValue={s.workplaceId ?? ""}
+                                placeholder="자동(덜 붐비는 곳)"
+                                options={s.wpChoices.map((x) => ({
+                                  value: x.id,
+                                  label: x.name,
+                                }))}
+                              />
+                            )}
+                            <div className="md:col-span-4">
+                              <SubmitButton variant="secondary">
+                                담당 저장
+                              </SubmitButton>
+                            </div>
+                          </AssistForm>
+                        </details>
+                      )}
+
+                      {(state === "ready" || state === "waiting") &&
+                        mine &&
+                        s.assignee &&
+                        open &&
+                        (eqWarn.get(s.process)?.length ?? 0) > 0 && (
+                          <div className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] p-2 text-sm">
+                            <b>설비 확인</b>
+                            <ul className="list-disc pl-5">
+                              {eqWarn.get(s.process)!.map((t) => (
+                                <li key={t}>{t}</li>
+                              ))}
+                            </ul>
+                            <Link
+                              href="/equipment"
+                              className="text-xs text-[var(--accent)]"
+                            >
+                              설비 대장에서 점검하기
+                            </Link>
+                          </div>
+                        )}
+                      {(state === "ready" || state === "waiting") &&
+                        mine &&
+                        s.assignee &&
+                        open && (
+                          <form action={workAction}>
+                            <Hidden woId={w.id} stepId={s.id} intent="start" />
+                            <SubmitButton>공정 시작</SubmitButton>
+                          </form>
+                        )}
+
+                      {(s.startedAt || s.photos.length > 0) && (
+                        <PhotoStrip
+                          fields={{ woId: w.id, stepId: s.id }}
+                          upload={uploadStepPhotoAction}
+                          remove={removeStepPhotoAction}
+                          photos={s.photos}
+                          editable={state === "started" && mine}
+                          label={processLabel(s.process)}
+                        />
+                      )}
+
+                      {state === "started" && mine && p && (
+                        <AssistForm
+                          id={`wf-${s.id}`}
+                          action={workAction}
+                          className="space-y-3 rounded-md border border-[var(--line)] p-3"
+                        >
+                          <Hidden woId={w.id} stepId={s.id} intent="finish" />
+                          <CheckGroup
+                            help="work.checks"
+                            name="checks"
+                            options={p.checks.map((c) => ({
+                              value: c,
+                              label: c,
+                            }))}
+                            allLabel={checkAll ? "모두 이상 없음" : undefined}
+                          />
+                          <DetailFields
+                            processes={[s.process]}
+                            colorCode={v.colorCode}
+                          />
+                          <TextAreaField
+                            help="work.stepNote"
+                            name="stepNote"
+                            rows={2}
+                          />
+                          <p
+                            className={`text-xs ${p.photo && !s.photos.length ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}
+                          >
+                            끝내려면: 자주 검사 {p.checks.length}개 모두 확인
+                            {p.photo
+                              ? ` · 사진 1장 이상(지금 ${s.photos.length}장)`
+                              : ""}
+                            {s.process === "sheet" ? " · 용접 방식" : ""}
+                          </p>
+                          <SubmitButton>공정 끝</SubmitButton>
+                        </AssistForm>
+                      )}
+
+                      {s.endedAt && (
+                        <div className="text-xs text-[var(--muted)]">
+                          자주 검사: {s.checks.join(" · ")}
+                          {Object.entries(s.detail).length > 0 && (
+                            <span className="block">
+                              기록:{" "}
+                              {Object.entries(s.detail)
+                                .map(
+                                  ([k, val]) =>
+                                    `${DETAIL_LABEL[k] ?? k} ${val}`,
+                                )
+                                .join(" · ")}
+                            </span>
+                          )}
+                          {s.note && (
+                            <span className="block">메모: {s.note}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </Card>
+                </div>
+              );
+            })}
         </div>
 
         <div className="space-y-4 xl:sticky xl:top-[4.5rem]">
-          {boss && open && w.steps.some((s) => !s.assignee && !s.endedAt) && (
-            <Card title="한꺼번에 배정" help={{ kind: "panel", id: "work.assignRest" }}>
-              <AssistForm id={`war-${w.id}`} action={workAction} className="space-y-3">
-                <Hidden woId={w.id} intent="assignRest" />
-                <p className="text-sm text-[var(--muted)]">담당 미정 공정 {w.steps.filter((s) => !s.assignee && !s.endedAt).length}개에 같은 담당·예정일을 넣습니다.</p>
-                <SelectField help="work.assignee" name="assignee" required placeholder="고르기" options={w.workers.map((u) => ({ value: u.id, label: `${u.name}(${u.role})` }))} />
-                <DateField help="work.planDate" name="planDate" quick={["today", "tomorrow"]} />
-                <SubmitButton>배정</SubmitButton>
-              </AssistForm>
+          {boss && open && w.steps.some((s) => !s.endedAt) && (
+            <Card
+              title="남은 것 모두 끝"
+              help={{ kind: "panel", id: "work.finishRest" }}
+            >
+              <form action={workAction} className="flex items-center gap-2">
+                <Hidden woId={w.id} intent="finishRest" />
+                <span className="text-sm text-[var(--muted)]">
+                  남은 {w.steps.filter((s) => !s.endedAt).length}개
+                </span>
+                <SubmitButton variant="secondary">모두 끝</SubmitButton>
+              </form>
             </Card>
           )}
+          {!parts &&
+            boss &&
+            open &&
+            w.steps.some((s) => !s.assignee && !s.endedAt) && (
+              <Card
+                title="한꺼번에 배정"
+                help={{ kind: "panel", id: "work.assignRest" }}
+              >
+                <AssistForm
+                  id={`war-${w.id}`}
+                  action={workAction}
+                  className="space-y-3"
+                >
+                  <Hidden woId={w.id} intent="assignRest" />
+                  <p className="text-sm text-[var(--muted)]">
+                    담당 미정 공정{" "}
+                    {w.steps.filter((s) => !s.assignee && !s.endedAt).length}
+                    개에 같은 담당·예정일을 넣습니다.
+                  </p>
+                  <SelectField
+                    help="work.assignee"
+                    name="assignee"
+                    required
+                    placeholder="고르기"
+                    options={w.workers.map((u) => ({
+                      value: u.id,
+                      label: `${u.name}(${u.role})`,
+                    }))}
+                  />
+                  <DateField
+                    help="work.planDate"
+                    name="planDate"
+                    quick={["today", "tomorrow"]}
+                  />
+                  <SubmitButton>배정</SubmitButton>
+                </AssistForm>
+              </Card>
+            )}
           <Card title="지시 사항" help={{ kind: "panel", id: "work.header" }}>
             {boss && open ? (
-              <AssistForm id={`wh-${w.id}`} action={workAction} className="space-y-3">
+              <AssistForm
+                id={`wh-${w.id}`}
+                action={workAction}
+                className="space-y-3"
+              >
                 <Hidden woId={w.id} intent="header" />
-                <DateField help="work.dueDate" name="dueDate" defaultValue={w.dueDate ?? ""} from={w.dueDate ? `견적 ${w.estimate.docNo}` : undefined} quick={["tomorrow", "week"]} />
-                <TextAreaField help="work.note" name="note" rows={4} defaultValue={w.note ?? undefined} />
+                <DateField
+                  help="work.dueDate"
+                  name="dueDate"
+                  defaultValue={w.dueDate ?? ""}
+                  from={w.dueDate ? `견적 ${w.estimate.docNo}` : undefined}
+                  quick={["tomorrow", "week"]}
+                />
+                <TextAreaField
+                  help="work.note"
+                  name="note"
+                  rows={4}
+                  defaultValue={w.note ?? undefined}
+                />
                 <SubmitButton variant="secondary">저장</SubmitButton>
               </AssistForm>
             ) : (
               <div className="space-y-1 text-sm">
                 <p>출고 약속: {w.dueDate ?? "—"}</p>
-                <p className="whitespace-pre-line">{w.note ?? "특이 사항 없음"}</p>
+                <p className="whitespace-pre-line">
+                  {w.note ?? "특이 사항 없음"}
+                </p>
               </div>
             )}
           </Card>
@@ -389,7 +946,12 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
               {w.lines.map((l) => (
                 <li key={l.id}>
                   {sideText(l.name)}
-                  {l.partCode && <span className="text-xs text-[var(--muted)]"> · 부품 코드 {l.partCode}</span>}
+                  {l.partCode && (
+                    <span className="text-xs text-[var(--muted)]">
+                      {" "}
+                      · 부품 코드 {l.partCode}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -397,5 +959,294 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
         </div>
       </div>
     </div>
+  );
+}
+
+type WO = Awaited<ReturnType<typeof getWorkOrder>>;
+type Cell = WO["steps"][number];
+
+/**
+ * 파츠×작업 지시서(대표 2026-12-05): 작업마다 한 칸 묶음, 파츠는 칩. 파츠를 고르고 '시작'·'끝'을 누르면
+ * 아무도 안 잡은 칸은 누른 사람이 잡는다. 차례는 알림만. 테크베이 차(관제 따라감)는 관제를 읽어 채워진다
+ */
+function PartsView({
+  w,
+  user,
+  boss,
+  open,
+  procs,
+  perGroup,
+  checkAll,
+  colorCode,
+  follows,
+  eqWarn,
+}: {
+  w: WO;
+  user: { id: string; roles: readonly string[] };
+  boss: boolean;
+  open: boolean;
+  procs: Awaited<ReturnType<typeof loadWorkBasis>>["procs"];
+  perGroup: number | false;
+  checkAll: boolean;
+  colorCode: string | null;
+  follows: boolean;
+  eqWarn: Map<string, string[]>;
+}) {
+  const tech = boss || user.roles.includes("technician");
+  const tasks = [...PART_TASKS, ...CAR_TASKS].filter((p) =>
+    w.steps.some((s) => s.process === p),
+  );
+  const lineName = (lid: string) =>
+    sideText(w.lines.find((l) => l.id === lid)?.name);
+  return (
+    <>
+      {tasks.map((p, ti) => {
+        const cells = w.steps.filter((s) => s.process === p);
+        const left = cells.filter((s) => !s.endedAt);
+        const state = !left.length
+          ? "done"
+          : cells.some((s) => s.startedAt)
+            ? "started"
+            : "ready";
+        const mineOk = (s: Cell) =>
+          s.assignee === user.id || boss || (!s.assignee && tech);
+        const can = open && left.some(mineOk);
+        const subs = subProcs(p);
+        const needPhoto = subs.some((x) => isProcess(x) && procs[x].photo);
+        const photos = cells.reduce((a, s) => a + s.photos.length, 0);
+        const target = left.find(mineOk) ?? left[0];
+        const before = [...new Set(left.flatMap((s) => s.before))];
+        const warn = [
+          ...new Set(
+            left.filter((s) => !s.startedAt).flatMap(() => eqWarn.get(p) ?? []),
+          ),
+        ];
+        return (
+          <div key={p} id={`task-${p}`}>
+            <Card
+              title={`${ti + 1}. ${processLabel(p)}`}
+              help={{ kind: "panel", id: "work.task" }}
+              actions={
+                <Badge
+                  tone={
+                    state === "done"
+                      ? "ok"
+                      : state === "started"
+                        ? "accent"
+                        : "warn"
+                  }
+                >
+                  {{ done: "끝", started: "작업 중", ready: "할 것" }[state]}
+                </Badge>
+              }
+            >
+              <div className="space-y-2 text-sm">
+                <ul className="flex flex-wrap gap-1.5">
+                  {cells.map((s) => (
+                    <li
+                      key={s.id}
+                      title={s.lineIds
+                        .map(lineName)
+                        .filter(Boolean)
+                        .join(" · ")}
+                      className={`rounded-md border px-2 py-1 text-xs ${s.endedAt ? "border-[var(--ok)] bg-[var(--ok-soft)]" : s.startedAt ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}
+                    >
+                      <b>{s.part ?? "차"}</b> · {s.assigneeName ?? "미정"}
+                      {s.endedAt
+                        ? ` · 끝 ${fmtTime(s.endedAt)}${s.rscAuto ? "(관제 저절로)" : ""}`
+                        : s.startedAt
+                          ? ` · ${fmtTime(s.startedAt)}~`
+                          : ""}
+                      {s.workplaceName && ` · ${s.workplaceName}`}
+                    </li>
+                  ))}
+                </ul>
+                {before.length > 0 && (
+                  <p className="text-xs text-[var(--warn)]">
+                    차례 알림(막지 않음): {before.join(", ")} 남음
+                  </p>
+                )}
+                {follows && left.length > 0 && (
+                  <p className="text-xs text-[var(--muted)]">
+                    테크베이 관제를 읽어 채워집니다. 공장장은 손으로 끝낼 수도
+                    있습니다.
+                  </p>
+                )}
+                {can && warn.length > 0 && (
+                  <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] p-2 text-xs">
+                    설비 확인: {warn.join(" / ")}
+                  </p>
+                )}
+                {target && can && (needPhoto || target.photos.length > 0) && (
+                  <PhotoStrip
+                    fields={{ woId: w.id, stepId: target.id }}
+                    upload={uploadStepPhotoAction}
+                    remove={removeStepPhotoAction}
+                    photos={target.photos}
+                    editable={!target.endedAt}
+                    label={`${processLabel(p)} 사진`}
+                  />
+                )}
+                {can && (
+                  <AssistForm
+                    id={`wt-${w.id}-${p}`}
+                    action={workAction}
+                    className="space-y-2 rounded-md border border-[var(--line)] p-2"
+                  >
+                    <input type="hidden" name="woId" value={w.id} />
+                    <input type="hidden" name="process" value={p} />
+                    <CheckGroup
+                      help="work.cells"
+                      name="cells"
+                      options={left
+                        .filter(mineOk)
+                        .map((s) => ({
+                          value: s.id,
+                          label: `${s.part ?? "차"}${s.assignee && s.assignee !== user.id ? `(${s.assigneeName})` : ""}`,
+                        }))}
+                      defaultChecked={left
+                        .filter((s) => s.assignee === user.id || !s.assignee)
+                        .map((s) => s.id)}
+                    />
+                    <details>
+                      <summary className="cursor-pointer text-xs text-[var(--accent)]">
+                        끝낼 때: 자주 검사
+                        {subs.some(
+                          (x) => x === "sheet" || x === "color" || x === "dry",
+                        )
+                          ? "·기록"
+                          : ""}
+                      </summary>
+                      <div className="mt-2 space-y-2">
+                        <CheckGroup
+                          help="work.checks"
+                          name="checks"
+                          options={subs.flatMap((x) =>
+                            isProcess(x)
+                              ? procs[x].checks.map((c) => ({
+                                  value: checkValue(x, c),
+                                  label:
+                                    subs.length > 1
+                                      ? `${processLabel(x) === processLabel(p) ? "도장" : processLabel(x)}: ${c}`
+                                      : c,
+                                }))
+                              : [],
+                          )}
+                          allLabel={checkAll ? "모두 이상 없음" : undefined}
+                        />
+                        <DetailFields processes={subs} colorCode={colorCode} />
+                        <TextAreaField
+                          help="work.stepNote"
+                          name="stepNote"
+                          rows={2}
+                        />
+                      </div>
+                    </details>
+                    <p
+                      className={`text-xs ${needPhoto && perGroup === false && photos < 1 ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}
+                    >
+                      사진{" "}
+                      {needPhoto
+                        ? perGroup === false
+                          ? `1장 이상(지금 ${photos}장)`
+                          : perGroup > 0
+                            ? `${perGroup}장 이상(지금 ${photos}장)`
+                            : `선택(지금 ${photos}장)`
+                        : "필요 없음"}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {left.some((s) => !s.startedAt) && (
+                        <SubmitButton
+                          variant="secondary"
+                          name="intent"
+                          value="startCells"
+                          noValidate
+                        >
+                          ▶ 시작
+                        </SubmitButton>
+                      )}
+                      <SubmitButton name="intent" value="finishCells">
+                        끝
+                      </SubmitButton>
+                    </div>
+                  </AssistForm>
+                )}
+                {boss && open && left.length > 0 && (
+                  <details>
+                    <summary className="cursor-pointer text-xs text-[var(--accent)]">
+                      담당 정하기(공장장)
+                    </summary>
+                    <AssistForm
+                      id={`wta-${w.id}-${p}`}
+                      action={workAction}
+                      className="mt-2 grid gap-2 md:grid-cols-3"
+                    >
+                      <Hidden woId={w.id} intent="assignCells" />
+                      <CheckGroup
+                        help="work.cells"
+                        name="cells"
+                        options={left.map((s) => ({
+                          value: s.id,
+                          label: s.part ?? "차",
+                        }))}
+                        defaultChecked={left
+                          .filter((s) => !s.assignee)
+                          .map((s) => s.id)}
+                      />
+                      <SelectField
+                        help="work.assignee"
+                        name="assignee"
+                        required
+                        placeholder="고르기"
+                        options={w.workers.map((u) => ({
+                          value: u.id,
+                          label: `${u.name}(${u.role})`,
+                        }))}
+                      />
+                      <div className="self-end">
+                        <SubmitButton variant="secondary">
+                          담당 저장
+                        </SubmitButton>
+                      </div>
+                    </AssistForm>
+                  </details>
+                )}
+                {cells.some(
+                  (s) =>
+                    s.endedAt &&
+                    (s.checks.length || Object.keys(s.detail).length || s.note),
+                ) && (
+                  <div className="space-y-0.5 text-xs text-[var(--muted)]">
+                    {cells
+                      .filter(
+                        (s) =>
+                          s.endedAt &&
+                          (s.checks.length ||
+                            Object.keys(s.detail).length ||
+                            s.note),
+                      )
+                      .map((s) => (
+                        <p key={s.id}>
+                          {s.part ?? "차"}:{" "}
+                          {s.checks.length
+                            ? `자주 검사 ${s.checks.length}개`
+                            : ""}
+                          {Object.entries(s.detail).length > 0 &&
+                            ` · 기록: ${Object.entries(s.detail)
+                              .map(
+                                ([k, val]) => `${DETAIL_LABEL[k] ?? k} ${val}`,
+                              )
+                              .join(" · ")}`}
+                          {s.note && ` · ${s.note}`}
+                        </p>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+          </div>
+        );
+      })}
+    </>
   );
 }

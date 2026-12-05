@@ -1,0 +1,157 @@
+// 파츠×작업 규칙(대표 2026-12-05): 견적 줄 → 칸, 관제 학습, 관제 따라가기, 한 줄 요약
+import { describe, expect, it } from "vitest";
+import {
+  buildCells,
+  cellSummary,
+  DEFAULT_PARTS_TASK,
+  learn,
+  lineKey,
+  planFollowParts,
+  rulePart,
+  type LearnSample,
+} from "@/modules/repair/parts-task";
+
+const line = (
+  id: string,
+  name: string,
+  category: string,
+  laborCode: string,
+  laborMinutes: number,
+  key: string,
+) => ({ id, name, category, laborCode, laborMinutes, key });
+
+describe("파츠×작업", () => {
+  it("이름 규칙: 범퍼는 범퍼, 캐치·가니쉬·미러는 따로, 나머지 패널은 차체", () => {
+    expect(lineKey({ name: "앞범퍼 도장" }, null)).toBe("f_bumper");
+    expect(lineKey({ name: "운전석 앞도어 외캐치 탈부착" }, "l_f_door")).toBe(
+      "l_f_door:catch",
+    );
+    expect(rulePart("l_f_door:catch")).toBe("도어캐치");
+    expect(rulePart("f_bumper")).toBe("앞범퍼");
+    expect(rulePart("l_f_door")).toBe("차체");
+  });
+
+  it("견적 줄을 파츠×작업 칸으로: 같은 파츠·작업은 한 칸, 탈부착 시간은 탈착·부착 반씩", () => {
+    const cells = buildCells(
+      [
+        line("a", "앞범퍼 도장", "paint", "PNT-f_bumper", 120, "f_bumper"),
+        line("b", "앞범퍼 탈부착", "detach", "DET-f_bumper", 40, "f_bumper"),
+        line("c", "운전석 앞도어 판금", "sheet", "SHT-door", 90, "l_f_door"),
+      ],
+      DEFAULT_PARTS_TASK,
+    );
+    const at = (part: string, p: string) =>
+      cells.find((c) => c.part === part && c.process === p);
+    expect(at("앞범퍼", "paint")?.stdMinutes).toBe(120);
+    expect(at("앞범퍼", "detach")?.stdMinutes).toBe(20);
+    expect(at("앞범퍼", "assemble")?.stdMinutes).toBe(20);
+    expect(at("앞범퍼", "putty")?.lineIds).toEqual(["a"]);
+    expect(at("차체", "sheet")?.stdMinutes).toBe(90);
+    expect(
+      cells.filter((c) => c.part === "앞범퍼" && c.process === "detach"),
+    ).toHaveLength(1);
+  });
+
+  it("관제 기록으로 학습: 그 줄에 붙는 파츠와 작업", () => {
+    const s = (tasks: string[]): LearnSample => ({
+      lines: [
+        { key: "l_f_door:catch", kind: "detach" },
+        { key: "l_f_door", kind: "paint" },
+      ],
+      rsc: [
+        { part: "도어캐치", tasks },
+        { part: "차체", tasks: ["샌딩", "조색/도장"] },
+      ],
+    });
+    // 캐치 줄이 없는 차도 있어야 '캐치 줄 → 도어캐치'가 우연이 아님을 안다
+    const plain: LearnSample = {
+      lines: [{ key: "l_f_door", kind: "paint" }],
+      rsc: [{ part: "차체", tasks: ["샌딩", "조색/도장"] }],
+    };
+    const l = learn(
+      [s(["탈착", "부착"]), s(["탈착", "부착"]), s(["부착"]), plain, plain],
+      50,
+    );
+    expect(l.parts["l_f_door:catch"]).toMatchObject({ part: "도어캐치", n: 3 });
+    expect(l.parts["l_f_door"]?.part).toBe("차체");
+    expect(l.tasks["도어캐치|detach"]).toEqual({
+      tasks: ["detach", "assemble"],
+      n: 3,
+    });
+    expect(l.tasks["차체|paint"]).toEqual({ tasks: ["putty", "paint"], n: 5 });
+  });
+
+  it("관제 따라가기: 끝난 칸은 끝낸 사람, 출고 때 저절로 완료는 auto, 관제에 없는 시작 전 칸은 뺌", () => {
+    const t0 = new Date("2026-12-01T01:00:00Z");
+    const t1 = new Date("2026-12-01T02:00:00Z");
+    const cells = [
+      {
+        id: "c1",
+        process: "detach",
+        part: "앞범퍼",
+        startedAt: null,
+        endedAt: null,
+        assignee: null,
+      },
+      {
+        id: "c2",
+        process: "assemble",
+        part: "앞범퍼",
+        startedAt: null,
+        endedAt: null,
+        assignee: null,
+      },
+      {
+        id: "c3",
+        process: "sheet",
+        part: "차체",
+        startedAt: null,
+        endedAt: null,
+        assignee: null,
+      },
+    ];
+    const tasks = [
+      {
+        id: 1,
+        partName: "앞범퍼",
+        name: "탈착",
+        status: "완료",
+        startedAt: t0,
+        workStartedAt: t0,
+        completedAt: t1,
+      },
+      {
+        id: 2,
+        partName: "앞범퍼",
+        name: "부착",
+        status: "완료",
+        startedAt: t1,
+        workStartedAt: null,
+        completedAt: t1,
+      },
+    ];
+    const events = [
+      { taskId: 1, event: "completed", worker: "김기술", auto: false, at: t1 },
+      { taskId: 2, event: "completed", worker: null, auto: true, at: t1 },
+    ];
+    const { ups, drops } = planFollowParts(cells, tasks, events);
+    expect(ups.find((u) => u.id === "c1")).toMatchObject({
+      worker: "김기술",
+      auto: false,
+      minutes: 60,
+    });
+    expect(ups.find((u) => u.id === "c2")).toMatchObject({ auto: true });
+    expect(drops).toEqual(["c3"]);
+  });
+
+  it("한 줄 요약: 파츠마다 지금(없으면 다음) 작업", () => {
+    const d = new Date();
+    expect(
+      cellSummary([
+        { part: "앞범퍼", process: "detach", startedAt: d, endedAt: d },
+        { part: "앞범퍼", process: "assemble", startedAt: null, endedAt: null },
+        { part: "차체", process: "putty", startedAt: d, endedAt: null },
+      ]),
+    ).toBe("앞범퍼 부착·차체 샌딩");
+  });
+});

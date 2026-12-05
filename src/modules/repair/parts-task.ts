@@ -1,0 +1,291 @@
+// 파츠×작업 공정(대표 2026-12-05 "3묶음 공정을 파츠×작업 공정으로", "테크베이 아닌 차도 테크베이 파츠×작업 데이터를 학습하여 나눔").
+// - 작업은 관제와 같은 6가지(탈착·부품·판금·샌딩·조색/도장·부착)를 파츠마다 한 칸씩. 관제에 짝이 없는 외주·보정·재작업은 차 단위 칸(part=null).
+// - 견적 줄 → 파츠: 손상 부위(+줄 이름의 작은 부품 낱말)를 관제 파츠 종류로. 학습한 짝이 표본 기준(처음 3건)을 넘으면 그것,
+//   아니면 이름 규칙(범퍼 앞·뒤, 가니쉬, 도어캐치, 사이드미러, 램프·그릴 등은 기타 부품, 나머지 패널은 차체).
+// - 견적 줄 종류 → 작업: 학습한 (파츠, 종류)의 작업 묶음이 있으면 그것, 아니면 처음 값(탈부착=탈착+부착, 판금=판금+샌딩, 도장=샌딩+조색/도장 …).
+// - 모든 짝은 설정 › 작업·검사 기준 › 파츠×작업에서 보이고 고칠 수 있다(대표 원칙 2026-12-04 "모든 규칙은 설정에서").
+// - 막음 없음: 차례는 알림으로만(대표 2026-12-05 "우리 앱은 막힘없이").
+import { PROCESSES, workKind, type Process, type StepDraft } from "./work-rules";
+
+/** 관제 작업 이름 → 우리 작업(공정 키) */
+export const RSC_TASK_KEY: Record<string, Process> = { 탈착: "detach", 부품: "parts", 판금: "sheet", 샌딩: "putty", "조색/도장": "paint", 부착: "assemble" };
+/** 파츠마다 하는 작업(차례대로) */
+export const PART_TASKS: Process[] = ["detach", "parts", "sheet", "putty", "paint", "assemble"];
+/** 차 단위 작업(관제에 짝이 없음) */
+export const CAR_TASKS: Process[] = ["outsource", "calibrate", "rework"];
+export const isPartTask = (p: string) => (PART_TASKS as string[]).includes(p);
+/** 한 작업 칸의 자주 검사·기록을 어느 공정 기준에서 가져오나(조색/도장 = 조색·마스킹·도장·건조 기준을 함께) */
+export const SUB_PROCS: Partial<Record<string, Process[]>> = { paint: ["color", "mask", "paint", "dry"] };
+export const subProcs = (p: string): Process[] => SUB_PROCS[p] ?? (p in PROCESSES ? [p as Process] : []);
+
+/** 관제 파츠 종류(관제 화면 이름 그대로). 순서 = 화면 순서 */
+export const RSC_PARTS = ["앞범퍼", "차체", "뒷범퍼", "가니쉬", "도어캐치", "사이드미러", "기타 부품"] as const;
+export const BODY_PART = "차체";
+export const partOrder = (p: string | null) => {
+  if (!p) return 99;
+  const i = (RSC_PARTS as readonly string[]).indexOf(p);
+  return i < 0 ? 50 : i;
+};
+
+/** 줄 이름에서 찾는 작은 부품 낱말(관제는 이런 것을 차체와 따로 파츠로 둔다) */
+const SMALL: [string, RegExp][] = [
+  ["catch", /캐치|손잡이|핸들/],
+  ["garnish", /가니[쉬시]/],
+  ["mirror", /미러/],
+  ["lamp", /램프|라이트/],
+  ["grille", /그릴/],
+  ["molding", /몰딩/],
+  ["emblem", /엠블[럼렘]/],
+  ["spoiler", /스포일러/],
+  ["wheel", /휠/],
+];
+export const SMALL_LABEL: Record<string, string> = { catch: "도어캐치·손잡이", garnish: "가니쉬", mirror: "사이드미러", lamp: "램프", grille: "그릴", molding: "몰딩", emblem: "엠블럼", spoiler: "스포일러", wheel: "휠" };
+
+/** 견적 줄의 파츠 열쇠: 손상 부위 id(없으면 이름의 범퍼 낱말) + 작은 부품 낱말. 예: "l_f_door:catch", "f_bumper", "-:lamp" */
+export function lineKey(l: { name: string }, damagePart: string | null | undefined): string {
+  let part = damagePart || "";
+  if (!part) {
+    if (/앞\s*범퍼|프론트\s*범퍼/.test(l.name)) part = "f_bumper";
+    else if (/(뒷|뒤|리어)\s*범퍼/.test(l.name)) part = "r_bumper";
+  }
+  const small = SMALL.find(([, re]) => re.test(l.name))?.[0];
+  // 범퍼 위 작은 부품(범퍼 몰딩 등)도 관제는 범퍼에 넣지 않고 따로 둔다
+  return `${part || "-"}${small ? `:${small}` : ""}`;
+}
+
+/** 이름 규칙(학습 전·표본 모자랄 때) */
+export function rulePart(key: string): string {
+  const [part, small] = key.split(":");
+  if (small === "catch") return "도어캐치";
+  if (small === "garnish") return "가니쉬";
+  if (small === "mirror" || /_mirror$/.test(part)) return "사이드미러";
+  if (small) return "기타 부품";
+  if (part === "f_bumper") return "앞범퍼";
+  if (part === "r_bumper") return "뒷범퍼";
+  if (/_(headlamp|taillamp)$/.test(part) || part === "grille" || /_wheel$/.test(part)) return "기타 부품";
+  return BODY_PART;
+}
+
+/** 견적 줄 종류 → 작업 처음 값 */
+export type LineKind = ReturnType<typeof workKind>;
+export const KIND_LABEL: Record<LineKind, string> = { detach: "탈부착", part: "부품 교환", sheet: "판금", paint: "도장", outsource: "외주", calibrate: "보정", etc: "기타" };
+export const DEFAULT_KIND_TASKS: Record<LineKind, Process[]> = {
+  detach: ["detach", "assemble"],
+  part: ["detach", "parts", "assemble"],
+  sheet: ["sheet", "putty"],
+  paint: ["putty", "paint"],
+  outsource: ["outsource"],
+  calibrate: ["calibrate"],
+  etc: ["assemble"],
+};
+/** 차 단위로 두는 줄 종류 */
+const CAR_KINDS: LineKind[] = ["outsource", "calibrate"];
+
+export type Learned = {
+  /** 줄 열쇠 → 관제 파츠(n=그 열쇠가 나온 테크베이 차 수, share=그중 그 파츠가 있던 비율 %) */
+  parts: Record<string, { part: string; n: number; share: number }>;
+  /** "파츠|종류" → 관제가 그 파츠에 붙인 작업(비율 기준을 넘은 것), n=차 수 */
+  tasks: Record<string, { tasks: Process[]; n: number }>;
+  at: string | null;
+  cars: number;
+};
+export type PartsTaskCfg = {
+  /** 대표가 고친 짝(학습보다 먼저) */
+  parts: Record<string, string>;
+  tasks: Record<string, Process[]>;
+  learned: Learned;
+  /** 학습 값을 쓰는 최소 표본(차 수) */
+  minSamples: number;
+  /** 작업을 넣는 비율 기준(%) */
+  taskShare: number;
+  /** 아무도 안 잡은 칸 알림(시간). 0=알리지 않음 */
+  claimAlertHours: number;
+};
+export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2 };
+
+/** 이 줄 열쇠의 관제 파츠와 근거 */
+export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {
+  if (cfg.parts[key]) return { part: cfg.parts[key], from: "set" };
+  const l = cfg.learned.parts[key];
+  if (l && l.n >= cfg.minSamples) return { part: l.part, from: "learned" };
+  return { part: rulePart(key), from: "rule" };
+}
+export function tasksOf(part: string, kind: LineKind, cfg: PartsTaskCfg): { tasks: Process[]; from: "set" | "learned" | "rule" } {
+  const k = `${part}|${kind}`;
+  if (cfg.tasks[k]?.length) return { tasks: cfg.tasks[k], from: "set" };
+  const l = cfg.learned.tasks[k];
+  if (l && l.n >= cfg.minSamples && l.tasks.length) return { tasks: l.tasks, from: "learned" };
+  return { tasks: DEFAULT_KIND_TASKS[kind], from: "rule" };
+}
+
+export type CellLine = { id: string; category: string; laborMinutes: number; name: string; laborCode?: string | null; key: string };
+export type CellDraft = StepDraft & { part: string | null };
+
+/** 승인한 견적 줄 → 파츠×작업 칸. 표준 시간은 그 줄의 일(탈부착은 탈착·부착 반씩, 판금=판금, 도장=조색/도장, 부품=부품)에 둔다 */
+export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
+  const by = new Map<string, CellDraft>();
+  const add = (part: string | null, p: Process, l: CellLine, minutes: number) => {
+    const k = `${part ?? ""}|${p}`;
+    const c = by.get(k) ?? { part, process: p, lineIds: [], stdMinutes: 0 };
+    if (!c.lineIds.includes(l.id)) c.lineIds.push(l.id);
+    c.stdMinutes += minutes;
+    by.set(k, c);
+  };
+  for (const l of lines) {
+    const kind = workKind(l);
+    const m = l.laborMinutes;
+    if (CAR_KINDS.includes(kind)) {
+      add(null, kind as Process, l, m);
+      continue;
+    }
+    const part = partOf(l.key, cfg).part;
+    const tasks = tasksOf(part, kind, cfg).tasks;
+    const main: Process | null = kind === "detach" ? null : kind === "part" ? "parts" : kind === "sheet" ? "sheet" : kind === "paint" ? "paint" : "assemble";
+    for (const t of tasks) {
+      let mins = 0;
+      if (kind === "detach") mins = t === "detach" ? Math.round(m / 2) : t === "assemble" ? m - Math.round(m / 2) : 0;
+      else if (t === main) mins = m;
+      add(part, t, l, mins);
+    }
+    // 학습한 작업에 본 일이 없으면(드묾) 그 일 칸도 둔다
+    if (main && !tasks.includes(main)) add(part, main, l, m);
+  }
+  const rank = (p: string) => (p in PROCESSES ? PROCESSES[p as Process].rank : 99);
+  return [...by.values()].sort((a, b) => rank(a.process) - rank(b.process) || partOrder(a.part) - partOrder(b.part));
+}
+
+/** 학습 표본: 테크베이 차 하나 = 견적 줄(열쇠·종류)과 관제 파츠별 작업 */
+export type LearnSample = { lines: { key: string; kind: LineKind }[]; rsc: { part: string; tasks: string[] }[] };
+
+/**
+ * 관제 기록으로 학습(대표 2026-12-05).
+ * - 파츠: 열쇠마다 그 열쇠가 나온 차들에서 관제 파츠가 있던 비율(share)과, 모든 차에서의 비율 대비 높이(lift)를 본다.
+ *   share 가 기준(처음 60%) 이상인 파츠 중 lift 가 가장 큰 것(차체처럼 늘 있는 파츠보다 그 열쇠에 붙는 파츠를 고름).
+ * - 작업: (파츠, 종류)마다 그 파츠에 관제가 붙인 작업이 차의 taskShare% 이상이면 넣는다.
+ */
+export function learn(samples: LearnSample[], taskShare = 50, partShare = 60, now = new Date()): Learned {
+  const cars = samples.length;
+  const has = (s: LearnSample, part: string) => s.rsc.some((r) => r.part === part);
+  const allParts = [...new Set(samples.flatMap((s) => s.rsc.map((r) => r.part)))];
+  const base = new Map(allParts.map((p) => [p, samples.filter((s) => has(s, p)).length / Math.max(1, cars)]));
+  const parts: Learned["parts"] = {};
+  const keys = [...new Set(samples.flatMap((s) => s.lines.map((l) => l.key)))];
+  for (const key of keys) {
+    const mine = samples.filter((s) => s.lines.some((l) => l.key === key));
+    let best: { part: string; share: number; lift: number } | null = null;
+    for (const p of allParts) {
+      const share = mine.filter((s) => has(s, p)).length / mine.length;
+      const lift = share / (base.get(p) || 1);
+      if (share * 100 < partShare) continue;
+      if (!best || lift > best.lift + 1e-9 || (Math.abs(lift - best.lift) < 1e-9 && share > best.share)) best = { part: p, share, lift };
+    }
+    // 우연히 함께 나온 파츠(lift 1.3 미만)보다는 차체(관제가 나머지 패널을 모으는 파츠)를 고른다
+    if (best && best.part !== BODY_PART && best.lift < 1.3) {
+      const body = mine.filter((s) => has(s, BODY_PART)).length / mine.length;
+      if (body * 100 >= partShare) best = { part: BODY_PART, share: body, lift: 1 };
+    }
+    if (best) parts[key] = { part: best.part, n: mine.length, share: Math.round(best.share * 100) };
+  }
+  const tasks: Learned["tasks"] = {};
+  const tally = new Map<string, { n: number; count: Map<string, number> }>();
+  for (const s of samples) {
+    const seen = new Set<string>();
+    for (const l of s.lines) {
+      if (CAR_KINDS.includes(l.kind)) continue;
+      const part = parts[l.key]?.part ?? rulePart(l.key);
+      const k = `${part}|${l.kind}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const r = s.rsc.find((x) => x.part === part);
+      if (!r) continue;
+      const t = tally.get(k) ?? { n: 0, count: new Map() };
+      t.n++;
+      for (const name of new Set(r.tasks)) if (RSC_TASK_KEY[name]) t.count.set(name, (t.count.get(name) ?? 0) + 1);
+      tally.set(k, t);
+    }
+  }
+  for (const [k, t] of tally) {
+    const list = PART_TASKS.filter((p) => {
+      const name = Object.keys(RSC_TASK_KEY).find((x) => RSC_TASK_KEY[x] === p)!;
+      return ((t.count.get(name) ?? 0) / t.n) * 100 >= taskShare;
+    });
+    tasks[k] = { tasks: list, n: t.n };
+  }
+  return { parts, tasks, at: now.toISOString(), cars };
+}
+
+/** 관제 상세(필요한 것만) */
+export type RscTaskLite = { id: number; partName: string; name: string; status: string; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null };
+export type RscEventLite = { taskId: number; event: string; worker: string | null; auto: boolean; at: Date };
+export type CellLite = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null };
+export type CellUpdate = { id: string | null; part: string | null; process: Process; rsc: string; start?: Date; end?: Date; worker: string | null; auto: boolean; minutes?: number };
+
+const rDone = (t: RscTaskLite) => !!t.completedAt || t.status === "완료";
+const rDoing = (t: RscTaskLite) => !rDone(t) && (!!t.workStartedAt || t.status === "진행중" || t.status === "진행 중");
+
+/**
+ * 관제 → 우리 파츠×작업 칸(1:1, 시간 나누기 추정 없음).
+ * - 관제 칸마다 같은 (파츠, 작업) 우리 칸을 채우고, 없으면 새 칸(id=null)으로 더한다.
+ * - 관제가 출고 때 저절로 완료한 칸(작업자 없음)은 auto=true(평가에서 뺌).
+ * - drops: 관제에 없는 우리 파츠 칸(시작 전)은 관제가 원본이라 뺀다(관제에 작업이 하나도 없으면 건드리지 않음).
+ * - 차 단위 칸(외주·보정): 관제 작업이 모두 끝나면 함께 끝(작업자 없음). 재작업은 건드리지 않는다.
+ */
+export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events: RscEventLite[]) {
+  const ups: CellUpdate[] = [];
+  const used = new Set<string>();
+  const workerOf = (id: number) => {
+    const ev = events.filter((e) => e.taskId === id).sort((a, b) => b.at.getTime() - a.at.getTime());
+    const c = ev.find((e) => e.event === "completed");
+    if (c) return { worker: c.worker, auto: c.auto && !c.worker };
+    return { worker: ev.find((e) => e.event === "started" && e.worker)?.worker ?? null, auto: false };
+  };
+  for (const t of tasks) {
+    const p = RSC_TASK_KEY[t.name];
+    if (!p) continue;
+    const c = cells.find((x) => !used.has(x.id) && x.process === p && x.part === t.partName);
+    if (c) used.add(c.id);
+    const start = t.workStartedAt ?? (rDone(t) || rDoing(t) ? t.startedAt : null) ?? undefined;
+    if (rDone(t)) {
+      const end = t.completedAt ?? undefined;
+      const w = workerOf(t.id);
+      const s = start ?? end;
+      ups.push({ id: c?.id ?? null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, start: s, end, worker: w.worker, auto: w.auto, minutes: s && end ? Math.max(0, Math.round((end.getTime() - s.getTime()) / 60000)) : 0 });
+    } else if (rDoing(t)) {
+      ups.push({ id: c?.id ?? null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, start, worker: workerOf(t.id).worker, auto: false });
+    } else if (!c) ups.push({ id: null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, worker: null, auto: false });
+  }
+  const known = tasks.some((t) => RSC_TASK_KEY[t.name]);
+  const drops = known ? cells.filter((c) => c.part && isPartTask(c.process) && !used.has(c.id) && !c.startedAt && !c.endedAt).map((c) => c.id) : [];
+  const allDone = known && tasks.filter((t) => RSC_TASK_KEY[t.name]).every(rDone);
+  const lastEnd = tasks.map((t) => t.completedAt?.getTime() ?? 0).reduce((a, b) => Math.max(a, b), 0);
+  if (allDone && lastEnd)
+    for (const c of cells.filter((x) => !x.part && (x.process === "outsource" || x.process === "calibrate") && !x.endedAt))
+      ups.push({ id: c.id, part: null, process: c.process as Process, rsc: "관제 작업 모두 끝", start: c.startedAt ?? new Date(lastEnd), end: new Date(lastEnd), worker: null, auto: true, minutes: 0 });
+  return { ups, drops };
+}
+
+/** 차 한 줄 요약(TV·현황): 파츠마다 지금 하는(없으면 다음) 작업. 예 "앞범퍼 부착·차체 샌딩" */
+export function cellSummary(cells: { part: string | null; process: string; startedAt: Date | null; endedAt: Date | null }[], max = 3) {
+  const label = (p: string) => (p in PROCESSES ? PROCESSES[p as Process].label : p);
+  const rank = (p: string) => (p in PROCESSES ? PROCESSES[p as Process].rank : 99);
+  const parts = [...new Set(cells.map((c) => c.part))].sort((a, b) => partOrder(a) - partOrder(b));
+  const out: string[] = [];
+  for (const part of parts) {
+    const left = cells.filter((c) => c.part === part && !c.endedAt).sort((a, b) => rank(a.process) - rank(b.process));
+    if (!left.length) continue;
+    const now = left.find((c) => c.startedAt) ?? left[0];
+    out.push(`${part ?? "차"} ${label(now.process)}`);
+  }
+  return out.length > max ? `${out.slice(0, max).join("·")} 외 ${out.length - max}` : out.join("·");
+}
+
+/** 차례 알림(막지 않음): 이 칸보다 차례가 앞인 같은 파츠의 안 끝난 칸 */
+export function cellBefore<T extends { id: string; process: string; part: string | null; endedAt: Date | null }>(cells: T[], c: T): T[] {
+  const rank = (p: string) => (p in PROCESSES ? PROCESSES[p as Process].rank : 99);
+  if (!c.part) return [];
+  return cells.filter((x) => x.id !== c.id && x.part === c.part && !x.endedAt && rank(x.process) < rank(c.process));
+}
+
+/** 옛 공정(백업 방식) → 새 작업. 조색·마스킹·건조·연마는 조색/도장으로 */
+export const OLD_TO_NEW: Record<string, Process> = { detach: "detach", parts: "parts", outsource: "outsource", sheet: "sheet", putty: "putty", color: "paint", mask: "paint", paint: "paint", dry: "paint", polish: "paint", calibrate: "calibrate", assemble: "assemble", rework: "rework" };

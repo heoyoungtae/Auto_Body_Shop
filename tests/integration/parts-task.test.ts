@@ -1,0 +1,192 @@
+// 파츠×작업 공정(대표 2026-12-05): 칸 만들기·작업자 잡기·막지 않음·남은 것 모두 끝·검사 건너뛰기·소급·되돌리기·작업 보드
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Db } from "@/db/client";
+import {
+  policySetting,
+  repairOrder,
+  workOrder,
+  workStep,
+  workStepBackup,
+} from "@/db/schema";
+import { loadPolicy, type PolicyKey } from "@/modules/platform/policy";
+import {
+  addStepPhoto,
+  claimCells,
+  createWorkOrder,
+  finishCells,
+  finishRest,
+  getWorkOrder,
+  startCells,
+  startStep,
+  workTodos,
+} from "@/modules/repair/work";
+import { convertAll, revertAll } from "@/modules/repair/parts-convert";
+import {
+  chipAction,
+  myStartedCells,
+  partsBoard,
+} from "@/modules/repair/parts-board";
+import { PROCESSES } from "@/modules/repair/work-rules";
+import { approvedRepair, WEBP } from "./flow";
+import { seedShop, testDb } from "./db";
+
+beforeAll(() => {
+  process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), "abs-files-"));
+});
+let db: Db;
+let ids: Awaited<ReturnType<typeof seedShop>>;
+beforeEach(async () => {
+  db = await testDb();
+  ids = await seedShop(db);
+});
+const now = new Date("2026-11-09T01:00:00Z");
+const turnOn = (key: PolicyKey) =>
+  db
+    .insert(policySetting)
+    .values({
+      key,
+      value: 1,
+      effectiveFrom: "2000-01-02",
+      reason: "시험: 켬",
+      changedBy: ids.owner,
+    });
+const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
+const boss = () => ({ id: ids.manager, roles: ["plant_manager" as const] });
+const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
+const tech2 = () => ({ id: ids.tech2, roles: ["technician" as const] });
+const bumper = (names: string[]) => names.some((n) => n.includes("범퍼"));
+
+describe("파츠×작업 공정", () => {
+  it("칸으로 만들고, 작업자가 잡고, 차례는 알림만, 같은 작업 여러 칸 한 번에 끝, 공장장 '남은 것 모두 끝'", async () => {
+    await turnOn("simple.parts_task");
+    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    let w = await getWorkOrder(db, id);
+    expect(w.mode).toBe("parts");
+    expect(w.steps.every((s) => s.process !== "polish")).toBe(true);
+    expect(w.steps.some((s) => s.part === "앞범퍼")).toBe(true);
+    expect(w.steps.every((s) => !s.assignee)).toBe(true); // 자동 배정 없음, 작업자가 고름
+    expect(
+      (await workTodos(db, boss(), now)).filter((t) => t.kind === "assign"),
+    ).toHaveLength(0);
+
+    const detach = w.steps.find((s) => s.process === "detach")!;
+    const paint = w.steps.find((s) => s.process === "paint")!;
+    const r = await claimCells(db, tech(), id, [detach.id], now);
+    expect(r.got).toHaveLength(1);
+    expect(
+      (await claimCells(db, tech2(), id, [detach.id], now)).taken,
+    ).toHaveLength(1); // 먼저 잡은 사람이 가짐
+    // 차례는 막지 않는다: 탈착이 남아 있어도 도장 시작
+    const s = await startCells(db, tech2(), id, [paint.id], now);
+    expect(s.started).toBe(1);
+    expect(s.before.length).toBeGreaterThan(0);
+    // 보드: 칩 동작
+    const board = await partsBoard(db, now);
+    const car = board.find((c) => c.id === id)!;
+    expect(
+      chipAction(tech(), car.cells.find((c) => c.id === detach.id)!, car.rsc),
+    ).toBe("start");
+    expect(
+      chipAction(tech2(), car.cells.find((c) => c.id === detach.id)!, car.rsc),
+    ).toBe("none");
+    expect(
+      chipAction(tech2(), car.cells.find((c) => c.id === paint.id)!, car.rsc),
+    ).toBe("finish");
+    expect(await myStartedCells(db, tech2(), now)).toEqual([
+      { woId: id, process: "paint", ids: [paint.id] },
+    ]);
+    // 도장 끝(사진·자주 검사)
+    if (PROCESSES.paint.photo || PROCESSES.color.photo)
+      await addStepPhoto(db, tech2(), paint.id, WEBP);
+    const checks = ["color", "mask", "paint", "dry"].flatMap((p) =>
+      PROCESSES[p as "paint"].checks.map((c) => `${p}|${c}`),
+    );
+    await finishCells(
+      db,
+      tech2(),
+      id,
+      "paint",
+      [paint.id],
+      { checks, detail: {}, note: "" },
+      new Date(now.getTime() + 60 * 60000),
+    );
+    w = await getWorkOrder(db, id);
+    expect(w.steps.find((x) => x.id === paint.id)!.endedAt).toBeTruthy();
+    expect(w.steps.find((x) => x.id === paint.id)!.actualMinutes).toBe(60);
+    // 남은 것 모두 끝(공장장만)
+    await expect(finishRest(db, tech(), id, now)).rejects.toThrow(/공장장/);
+    const rest = await finishRest(db, boss(), id, now);
+    expect(rest.done).toBe(true);
+    const [ro] = await db
+      .select({ status: repairOrder.status })
+      .from(repairOrder)
+      .where(eq(repairOrder.id, roId));
+    expect(ro.status).toBe("inspecting"); // 검사 건너뛰기 꺼짐
+  });
+
+  it("검사 건너뛰기가 켜져 있으면 자비 건은 작업이 끝나면 출고 대기로", async () => {
+    await turnOn("simple.parts_task");
+    await turnOn("simple.inspect_skip");
+    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const r = await finishRest(db, boss(), id, now);
+    expect("skipped" in r && r.skipped).toBe(true);
+    const [ro] = await db
+      .select({ status: repairOrder.status })
+      .from(repairOrder)
+      .where(eq(repairOrder.id, roId));
+    expect(ro.status).toBe("ready");
+  });
+
+  it("예전 방식 지시서를 소급하면 진행 중 기록은 새 칸으로 옮기고 백업, 되돌리면 그대로 돌아온다", async () => {
+    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    let w = await getWorkOrder(db, id);
+    expect(w.mode).toBe("steps");
+    const before = await db
+      .select()
+      .from(workStep)
+      .where(eq(workStep.workOrderId, id));
+    const detach = w.steps.find((s) => s.process === "detach")!;
+    await db
+      .update(workStep)
+      .set({ assignee: ids.tech1 })
+      .where(eq(workStep.workOrderId, id));
+    await startStep(db, tech(), detach.id, now);
+    await expect(convertAll(db, tech())).rejects.toThrow(/대표/);
+    expect((await convertAll(db, owner(), 1000, now)).n).toBe(1);
+    w = await getWorkOrder(db, id);
+    expect(w.mode).toBe("parts");
+    const cells = w.steps.filter((s) => s.process === "detach");
+    expect(cells.length).toBeGreaterThan(0);
+    expect(
+      cells.every((c) => c.startedAt && !c.endedAt && c.assignee === ids.tech1),
+    ).toBe(true); // 진행 중 기록 그대로
+    expect(w.steps.every((s) => s.process !== "polish")).toBe(true);
+    expect(await db.select().from(workStepBackup)).toHaveLength(1);
+    // 두 번 소급해도 그대로
+    expect((await convertAll(db, owner(), 1000, now)).n).toBe(0);
+    // 되돌리기: 옛 공정 줄 그대로, 파츠×작업 끔
+    expect(await revertAll(db, owner(), now)).toBe(1);
+    const back = await db
+      .select()
+      .from(workStep)
+      .where(eq(workStep.workOrderId, id));
+    expect(back.map((x) => x.id).sort()).toEqual(
+      before.map((x) => x.id).sort(),
+    );
+    expect(back.find((x) => x.id === detach.id)!.startedAt).toBeTruthy();
+    const [wo] = await db
+      .select({ mode: workOrder.mode })
+      .from(workOrder)
+      .where(eq(workOrder.id, id));
+    expect(wo.mode).toBe("steps");
+    expect((await loadPolicy(db))["simple.parts_task"]).toBe(0);
+    expect(await db.select().from(workStepBackup)).toHaveLength(0);
+  });
+});

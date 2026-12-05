@@ -4,7 +4,7 @@
 import { WORKPLACE_KINDS, type WorkplaceKind } from "@/db/schema/branch";
 import { INSPECT_ITEMS } from "./inspect-rules";
 import { BODY_NOTES, DEVICES } from "./rules";
-import { DEFAULT_GROUPS, groupOrderIssue, PROCESSES, STEP_GROUPS, type GroupCfg, type GroupKey, type Process } from "./work-rules";
+import { DEFAULT_GROUPS, GROUP_PROCESSES, groupOrderIssue, PROCESSES, STEP_GROUPS, type GroupCfg, type GroupKey, type Process } from "./work-rules";
 
 export type ProcCfg = { checks: string[]; photo: boolean; std: string };
 export type InspectCfg = {
@@ -34,6 +34,7 @@ export const PROCESS_KEYS = Object.keys(PROCESSES) as Process[];
  */
 export const DEFAULT_WP_KINDS: WpKindMap = {
   detach: ["panel"],
+  parts: [],
   outsource: [],
   sheet: ["panel"],
   putty: ["sand", "panel", "paint"],
@@ -132,9 +133,9 @@ export function makeGroups(labels: Partial<Record<string, unknown>>, map: Partia
   const procOf = (p: Process): GroupKey => {
     if (p === "rework") return "rework";
     const v = map[p];
-    return typeof v === "string" && keys.includes(v as GroupKey) && v !== "rework" ? (v as GroupKey) : DEFAULT_GROUPS.find((g) => g.processes.includes(p))!.key;
+    return typeof v === "string" && keys.includes(v as GroupKey) && v !== "rework" ? (v as GroupKey) : (DEFAULT_GROUPS.find((g) => g.processes.includes(p))?.key ?? "finish");
   };
-  return DEFAULT_GROUPS.map((g) => ({ key: g.key, label: txt(labels[g.key], 20) || g.label, processes: PROCESS_KEYS.filter((p) => procOf(p) === g.key) }));
+  return DEFAULT_GROUPS.map((g) => ({ key: g.key, label: txt(labels[g.key], 20) || g.label, processes: GROUP_PROCESSES.filter((p) => procOf(p) === g.key) }));
 }
 
 function normGroups(raw: unknown): GroupCfg[] {

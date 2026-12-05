@@ -66,6 +66,11 @@ export const DEFAULT_POLICY = {
   // 간소화(설정 › 간소화, 대표 2026-11-24 '진행하라'): 1=켬(간편), 0=끔(표준대로 전부 기록). 처음 값은 간편 모드
   "simple.work_order_auto": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 고객 승인 때 작업 지시서 자동", clause: "4.1", min: 0, max: 1 },
   "simple.step_groups": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 공정 3묶음·시작 단추 없음", clause: "4.1", min: 0, max: 1 },
+  // 파츠×작업 공정(대표 2026-12-05): 켜면 새 작업 지시서를 관제와 같은 파츠×작업으로 만든다. 3묶음(simple.step_groups)은 지우지 않고 끄기만(백업 방식)
+  "simple.parts_task": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 파츠×작업 공정(관제와 같은 방식)", clause: "4.1", min: 0, max: 1 },
+  // 최종 검사 건너뛰기(대표 2026-12-05): 처음 끔. 보험 건 포함은 따로(처음 끔)
+  "simple.inspect_skip": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 최종 검사 건너뛰기(자비 수리)", clause: "STD-05 4절", min: 0, max: 1 },
+  "simple.inspect_skip_ins": { value: 0, unit: "(1=켬, 0=끔)", label: "간소화: 최종 검사 건너뛰기에 보험 건도 포함", clause: "STD-05 4절", min: 0, max: 1 },
   "simple.photo_per_group": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 공정 사진 묶음 단위로 받기", clause: "4.1", min: 0, max: 1 },
   // 공정 사진 묶음 최소(대표 2026-12-01 '사진 묶음 0장 이상으로 선택'): 처음 값 0=사진 없이도 묶음 끝. 보험 건은 따로(공정마다 1장)
   "work.group_min_photos": { value: 0, unit: "장(0=선택)", label: "공정 사진 묶음 최소(자비 수리)", clause: "4.1", min: 0, max: 5 },

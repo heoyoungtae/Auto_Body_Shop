@@ -38,7 +38,7 @@ describe("TV 현황판", () => {
     const c = d.cars[0];
     expect(c).toMatchObject({ plate: "12가3456", model: "아반떼", state: "work", due: "2026-11-13", dueWord: "11/13 (금)", late: 0, current: 0, done: 0 });
     expect(c.total).toBe(w.steps.length);
-    expect(c.sub).toContain("탈부착");
+    expect(c.sub).toContain("탈착");
     expect(d.kpi).toMatchObject({ inShop: 1, work: 1, late: 0 });
     // 고객 이름·전화는 나가지 않는다
     expect(JSON.stringify(d)).not.toMatch(/홍길동|010-1234/);
