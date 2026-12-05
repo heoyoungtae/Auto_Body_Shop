@@ -1,4 +1,5 @@
 // 보고서 한 장(보고서 센터에서 고른 것). 기간·비교 기준을 바꾸고, 숫자를 누르면 그 전표 목록으로 간다. 입력하는 값은 없다.
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
@@ -17,6 +18,7 @@ import { PeriodBar, periodHref } from "../_period-bar";
 import { PdfButton, PrintButton } from "../print-button";
 import { familyReports, FamilyTabs, ReportTabs, visibleTabs } from "../_tabs";
 import { RememberTab } from "../_remember-tab";
+import { ReportTable } from "../report-table";
 
 /** 표 칸 숫자: 단위는 머리줄에 있으므로 숫자만(원·건·대는 정수, 나머지는 소수 한 자리) */
 const fmtNum = (v: number, unit?: string) => (unit === "원" || unit === "건" || unit === "대" || !unit ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString("ko-KR");
@@ -191,7 +193,12 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             {t.rows.length === 0 ? (
               <p className="text-sm text-[var(--muted)]">{t.empty ?? "자료가 없습니다."}</p>
             ) : (
-              <div className="overflow-x-auto">
+              <Fold folded={!!t.folded} count={t.rows.length}>
+              {/* 화면: 정렬·거르기 되는 표(대표 2026-12-05). 인쇄: 원래 차례 전체 */}
+              <div className="print:hidden">
+                <ReportTable cols={t.cols} rows={t.rows} total={t.total === false ? null : Array.isArray(t.total) ? t.total : tot ? "auto" : null} />
+              </div>
+              <div className="hidden overflow-x-auto print:block">
                 <table className="w-full min-w-[560px] text-sm">
                   <thead>
                     <tr className="text-left text-xs text-[var(--muted)]">
@@ -237,6 +244,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
                   )}
                 </table>
               </div>
+              </Fold>
             )}
             {t.note && <p className="mt-2 text-xs text-[var(--muted)]">{t.note}</p>}
           </Card>
@@ -284,5 +292,16 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </p>
       ))}
     </>
+  );
+}
+
+/** 처음에 접어 두는 표(t.folded): 줄 수만 보이고 누르면 펼침 */
+function Fold({ folded, count, children }: { folded: boolean; count: number; children: ReactNode }) {
+  if (!folded) return <>{children}</>;
+  return (
+    <details>
+      <summary className="cursor-pointer text-sm text-[var(--accent)]">{count}줄 · 펼쳐 보기</summary>
+      <div className="mt-2">{children}</div>
+    </details>
   );
 }

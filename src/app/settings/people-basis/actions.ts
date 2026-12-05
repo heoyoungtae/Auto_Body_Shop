@@ -53,3 +53,31 @@ export async function revertPeopleAction(form: FormData) {
   const user = await requireUser();
   await run("history", async () => revertPeopleBasis(await getDb(), user, s(form, "at")), "그 바꿈이 바꾼 것만 바로 전으로 되돌렸습니다(되돌린 것도 이력에 남습니다)");
 }
+
+/** 작업 효율 평가 기준(대표 2026-12-05) */
+export async function saveEvalAction(form: FormData) {
+  const user = await requireUser();
+  const n = (k: string) => Number(s(form, k));
+  const { CRITERIA, EVAL_DEFAULTS, resetEvalOpts, saveEvalOpts } = await import("@/modules/staff/work-eval");
+  if (s(form, "intent") === "reset") {
+    await run("eval", async () => resetEvalOpts(await getDb(), user), "작업 효율 평가 기준을 처음 값으로 되돌렸습니다");
+    return;
+  }
+  const o = {
+    ...EVAL_DEFAULTS,
+    weights: Object.fromEntries(CRITERIA.map((c) => [c.k, n(`w_${c.k}`)])) as typeof EVAL_DEFAULTS.weights,
+    minTasks: n("minTasks"),
+    minMinutes: n("minMinutes"),
+    maxHours: n("maxHours"),
+    batchSeconds: n("batchSeconds"),
+    batchCount: n("batchCount"),
+    baselineDays: n("baselineDays"),
+    baselineMin: n("baselineMin"),
+    redoZero: n("redoZero"),
+    speedTop: n("speedTop"),
+    speedZero: n("speedZero"),
+    multiMin: n("multiMin"),
+    grades: { A: n("gA"), B: n("gB"), C: n("gC") },
+  };
+  await run("eval", async () => saveEvalOpts(await getDb(), user, o), "저장했습니다. 작업 효율 평가를 다음에 열 때부터 이 기준으로 셉니다");
+}

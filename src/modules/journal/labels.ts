@@ -499,6 +499,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "rsc.fill_settings": "관제 차량 정보 채우기 설정 바꿈",
   "rsc.follow_settings": "관제 따라 공정 진행 설정 바꿈",
   "work.rsc_restore": "관제 반영을 원래 값으로 되돌림",
+  "work_eval.settings": "작업 효율 평가 기준 바꿈",
   "techbay.login": "테크베이 로그인",
   "techbay.logout": "테크베이 연결 끊음",
   "techbay.watch": "테크베이 상품화 접수 감시 설정",
