@@ -13,6 +13,7 @@ import { approvalGroups } from "@/modules/repair/estimate-rules";
 import { loadWorkBasis, resetWorkBasis, saveGroups } from "@/modules/repair/work-basis-store";
 import { DEFAULT_GROUPS, groupOf, groupOrderIssue, groupSteps } from "@/modules/repair/work-rules";
 import { makeGroups } from "@/modules/repair/work-basis";
+import { fillUnassigned, fillUnassignedTick } from "@/modules/repair/work";
 import { approvedRepair, PNG } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -99,5 +100,18 @@ describe("변경 견적으로 더해진 공정 자동 배정", () => {
     const added = after.filter((s) => !before.some((b) => b.id === s.id));
     expect(added).toHaveLength(1);
     expect(added[0].assignee).toBeNull();
+  });
+
+  it("이미 담당이 빈 공정도 10분마다 자동 배정한다(자동 지시서가 켜져 있을 때만)", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const { createWorkOrder } = await import("@/modules/repair/work");
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    const empty = async () => (await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).filter((s) => !s.assignee).length;
+    expect(await empty()).toBeGreaterThan(0);
+    expect(await fillUnassigned(db, now)).toBe(0); // 꺼져 있으면 그대로
+    await turnOn("simple.work_order_auto");
+    expect(await fillUnassignedTick(db, new Date("2026-11-09T01:03:00Z"))).toBe(0); // 10분 차례가 아님
+    expect(await fillUnassignedTick(db, new Date("2026-11-09T01:10:00Z"))).toBeGreaterThan(0);
+    expect(await empty()).toBe(0);
   });
 });

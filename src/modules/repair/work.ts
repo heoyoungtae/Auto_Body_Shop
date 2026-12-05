@@ -172,7 +172,7 @@ async function autoAssignUnits(db: Db, units: AssignUnit[], today: string) {
 }
 
 /** 변경 견적으로 더해진 공정 자동 배정(자동 지시서가 켜져 있고 '공장장이 직접 배정' 건이 아닐 때만) */
-async function autoAssignAdded(db: Db, roId: string, woId: string, docNo: string, before: (typeof workStep.$inferSelect)[], rows: { id: string; process: string; stdMinutes: number | null }[], now: Date) {
+async function autoAssignAdded(db: Db, roId: string, woId: string, docNo: string, before: (typeof workStep.$inferSelect)[], rows: { id: string; process: string; stdMinutes: number | null }[], now: Date, why = "변경 견적") {
   const today = seoulDate(now);
   const p = await loadPolicy(db, today);
   if (p["simple.work_order_auto"] !== 1) return null;
@@ -189,9 +189,41 @@ async function autoAssignAdded(db: Db, roId: string, woId: string, docNo: string
       }).filter((u) => u.steps.length)
     : rows.map((x) => ({ label: processLabel(x.process), steps: [x] }));
   const { got, left } = await autoAssignUnits(db, units, today);
-  await writeAudit(db, { actorId: null, action: "work.auto_assign", entityType: "work_order", entityId: docNo, after: { assigned: Object.fromEntries(got), left, rebase: true } });
-  for (const [u, list] of got) await notifyUser(db, u, `작업 배정(자동, 변경 견적): ${docNo} ${list.join("·")}`, `work-auto-${woId}-${u}-${now.getTime()}`, `/work/${woId}`);
-  return { left, unit: grouped ? "묶음" : "공정" };
+  await writeAudit(db, { actorId: null, action: "work.auto_assign", entityType: "work_order", entityId: docNo, after: { assigned: Object.fromEntries(got), left, why } });
+  for (const [u, list] of got) await notifyUser(db, u, `작업 배정(자동, ${why}): ${docNo} ${list.join("·")}`, `work-auto-${woId}-${u}-${now.getTime()}`, `/work/${woId}`);
+  return { left, unit: grouped ? "묶음" : "공정", got };
+}
+
+/**
+ * 담당 미정 공정 채우기(대표 2026-12-05 "이미 담당 미정도 자동 배정하라"): 진행 중인 지시서에서 담당이 빈 공정을
+ * 처음 지시서와 같은 방법으로 자동 배정한다(자동 지시서 켬·'공장장 직접 배정' 건 아님). 미니PC 1분 보고에서 10분마다.
+ * 맞는 사람이 없으면 비워 둔 채 다음 차례에 다시 본다(알림은 배정했을 때만)
+ */
+export async function fillUnassignedTick(db: Db, now = new Date()) {
+  if (now.getUTCMinutes() % 10 !== 0) return 0;
+  return fillUnassigned(db, now);
+}
+
+export async function fillUnassigned(db: Db, now = new Date()) {
+  const p = await loadPolicy(db, seoulDate(now));
+  if (p["simple.work_order_auto"] !== 1) return 0;
+  const wos = await db
+    .select({ id: workOrder.id, docNo: workOrder.docNo, roId: repairOrder.id, roNo: repairOrder.docNo })
+    .from(workOrder)
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .where(and(inArray(workOrder.status, ["planned", "working"]), eq(repairOrder.manualWorkOrder, false)));
+  let n = 0;
+  for (const w of wos) {
+    const all = await db.select().from(workStep).where(eq(workStep.workOrderId, w.id));
+    const empty = all.filter((s) => !s.assignee && !s.endedAt);
+    if (!empty.length) continue;
+    const r = await autoAssignAdded(db, w.roId, w.id, w.docNo, all, empty, now, "담당 미정 채움");
+    if (!r?.got.size) continue;
+    const done = [...r.got.values()].flat();
+    n += done.length;
+    await notifyRole(db, "plant_manager", `담당 미정 자동 배정: ${w.docNo}(${w.roNo}) ${done.join("·")}${r.left.length ? ` — 못 정한 ${r.unit} ${r.left.join("·")}` : ""}`, `work-fill-${w.id}-${now.getTime()}`, `/work/${w.id}`);
+  }
+  return n;
 }
 
 /**
