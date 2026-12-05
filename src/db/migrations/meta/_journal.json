@@ -722,6 +722,13 @@
       "when": 1796404081816,
       "tag": "0102_customer_tax_party",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796407681816,
+      "tag": "0103_rsc_log",
+      "breakpoints": true
     }
   ]
 }

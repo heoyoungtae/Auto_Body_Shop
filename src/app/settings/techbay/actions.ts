@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { resetRules, restoreRules, saveRuleRow } from "@/modules/partner/techbay-check";
 import { changePolicy, loadPolicy } from "@/modules/platform/policy";
+import { rscFollowRestore, rscFollowSettings } from "@/modules/partner/rsc-follow";
 import { rscFillSettings, rscSettings, rscSheetSettings, rscTest } from "@/modules/partner/rsc-service";
 import { seoulDate } from "@/modules/platform/time";
 import { errorUrl, noticeUrl, requireOwner, requireUser, userMessage } from "../../_lib/session";
@@ -105,6 +106,22 @@ export async function rscAction(form: FormData) {
       const pick = (k: string) => items.includes(k);
       await rscFillSettings(db, user, { on: str(form, "on") !== "0", color: pick("color"), paint: pick("paint"), origin: pick("origin"), year: pick("year"), extras: pick("extras"), due: pick("due"), every: Number(str(form, "every")), hours: Number(str(form, "hours")) });
       msg = "관제 차량 정보 채우기 설정을 저장했습니다";
+    } else if (intent === "restore") {
+      msg = await rscFollowRestore(db, user);
+    } else if (intent === "follow") {
+      // 대응표: map:<관제 작업 이름> 에 고른 우리 공정. 새 관제 작업 이름은 newTask(공정은 newProcs)
+      const map: Record<string, string[]> = {};
+      for (const t of form.getAll("tasks").map(String)) map[t] = form.getAll(`map:${t}`).map(String);
+      const nt = str(form, "newTask");
+      if (nt) map[nt] = form.getAll("newProcs").map(String);
+      for (const d of form.getAll("drop").map(String)) delete map[d];
+      const names: Record<string, string> = {};
+      for (const w of form.getAll("workers").map(String)) {
+        const v = str(form, `name:${w}`);
+        if (v) names[w] = v;
+      }
+      await rscFollowSettings(db, user, { on: str(form, "on") !== "0", photos: str(form, "photos") !== "0", every: Number(str(form, "every")), fallbackHours: Number(str(form, "fallbackHours")), map, names });
+      msg = "관제 따라 공정 진행 기준을 저장했습니다. 다음 읽기부터 이 기준을 씁니다(이미 끝낸 공정은 그대로)";
     } else if (intent === "sheet") {
       await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0", live: Number(str(form, "live")) });
       msg = "현황표 기준을 저장했습니다";

@@ -1,0 +1,360 @@
+// 테크베이 관제를 읽어 우리 공정을 진행(대표 2026-12-05 "관제를 읽어들여 우리 공정을 진행", "관제는 읽기만").
+// - 정한 간격(처음 10분)마다 공정이 남은 테크베이 차를 관제에서 찾아 작업 기록·이동 기록을 rsc_log 에 쌓고,
+//   대응표(설정)에 따라 우리 공정의 시작·끝·담당을 채운다. 우리 앱에서 이미 끝낸 공정은 건드리지 않는다.
+// - 관제를 두 번 넘게 잇달아 못 읽으면 공장장·대표에게 알리고, 정한 시간이 지나면 관제 차도 자동 배정으로 돌아간다(rsc-follow-state).
+// - 상품화 완료 뒤에는 상품화 앱 결과보고서 사진을 받아 작업 사진으로 둔다(관제에는 사진이 없음).
+import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { appUser, inspection, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
+import { can } from "@/modules/auth/permissions";
+import type { Role } from "@/modules/auth/roles";
+import { normalizePlate } from "@/modules/customer/rules";
+import { writeAudit } from "@/modules/platform/audit";
+import { UserError } from "@/modules/platform/errors";
+import { notifyRole } from "@/modules/platform/notify";
+import { seoulDateTime } from "@/modules/platform/time";
+import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
+import { completeWorkIfDone } from "@/modules/repair/work";
+import { RscError, type RscDetail } from "./rsc";
+import { planFollow, type FollowStep } from "./rsc-follow-rules";
+import { followBackfilled, followOpts, followState, techbayRoIds, type FollowOpts, type FollowState } from "./rsc-follow-state";
+import { rscClient, rscInfo, rscPatch } from "./rsc-service";
+
+type Actor = { id: string; roles: Role[] };
+export const RSC_NOTE = "관제에서 가져옴 · 자주 검사 기록 없음";
+/** 이만큼 잇달아 못 읽으면 알린다 */
+const ALERT_AFTER = 2;
+
+type Car = { woId: string; docNo: string; status: string; roId: string; plate: string; roAt: Date };
+
+/** 공정이 남은 테크베이 차(작업 지시서 기준). done=true 면 끝난 지시서(소급용) */
+async function openCars(db: Db, woId?: string, done = false): Promise<Car[]> {
+  const rows = await db
+    .select({ woId: workOrder.id, docNo: workOrder.docNo, status: workOrder.status, roId: repairOrder.id, plate: vehicle.plateNo, roAt: repairOrder.createdAt })
+    .from(workOrder)
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(woId ? eq(workOrder.id, woId) : done ? eq(workOrder.status, "done") : inArray(workOrder.status, ["planned", "working"]));
+  const tb = await techbayRoIds(db, rows.map((r) => r.roId));
+  return rows.filter((r) => tb.has(r.roId));
+}
+
+/** 관제 차 목록에서 이 차: 번호판이 같은 것 중 가장 새것(수리 건보다 7일 넘게 먼저 생긴 차는 예전 입고로 보고 뺀다) */
+async function detailOf(c: Awaited<ReturnType<typeof rscClient>>, list: { id: number; plate: string }[], car: Car) {
+  const key = normalizePlate(car.plate);
+  const hits = list.filter((x) => normalizePlate(x.plate) === key).sort((a, b) => b.id - a.id);
+  for (const h of hits.slice(0, 2)) {
+    const d = await c.detail(h.id);
+    if (!d.createdAt || d.createdAt.getTime() >= car.roAt.getTime() - 7 * 86400_000) return d;
+  }
+  return null;
+}
+
+/** 작업·이동 기록을 쌓는다(관제 기록 번호로 겹치지 않게) */
+async function saveLogs(db: Db, d: RscDetail, roId: string) {
+  const partName = new Map(d.tasks.map((t) => [t.partId, t.partName]));
+  const taskOf = new Map(d.tasks.map((t) => [t.id, t]));
+  const rows = [
+    ...d.events.map((e) => ({ kind: "task", rscId: e.id, rscVehicleId: d.id, plate: d.plate, repairOrderId: roId, partId: taskOf.get(e.taskId)?.partId ?? null, partName: taskOf.get(e.taskId)?.partName ?? null, task: e.task || taskOf.get(e.taskId)?.name || null, event: e.event, worker: e.worker, auto: e.auto, fromLoc: null, toLoc: taskOf.get(e.taskId)?.room ?? null, at: e.at })),
+    ...d.moves.map((m) => ({ kind: "move", rscId: m.id, rscVehicleId: d.id, plate: d.plate, repairOrderId: roId, partId: m.partId, partName: partName.get(m.partId) ?? null, task: null, event: "moved", worker: m.by, auto: false, fromLoc: m.from, toLoc: m.to, at: m.at })),
+  ].filter((r) => Number.isFinite(r.rscId));
+  for (let i = 0; i < rows.length; i += 200) await db.insert(rscLog).values(rows.slice(i, i + 200)).onConflictDoNothing();
+  return rows.length;
+}
+
+/** 관제 작업자 이름 → 우리 직원: 설정의 이름 연결 먼저, 없으면 이름이 같은 직원 한 명 */
+async function nameMap(db: Db, o: FollowOpts) {
+  const users = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true));
+  return (name: string | null) => {
+    if (!name) return null;
+    const set = o.names[name];
+    if (set && users.some((u) => u.id === set)) return set;
+    const same = users.filter((u) => u.name.replace(/\s/g, "") === name.replace(/\s/g, ""));
+    return same.length === 1 ? same[0].id : null;
+  };
+}
+
+const same = (x: Date | null, y: Date | null | undefined) => (!x && !y) || (!!x && !!y && Math.abs(x.getTime() - y.getTime()) < 60_000);
+
+/**
+ * 관제 상세 하나를 우리 공정에 반영. 바뀐 공정 수.
+ * 이미 끝낸 공정·끝난 지시서도 관제 값으로 소급하고(대표 2026-12-05), 공정마다 바뀌기 전·후를 변경 기록(감사 로그 work.rsc)에 남긴다.
+ * 수리 건 단계·최종 검사는 건드리지 않는다. 끝난 지시서는 다시 '작업 중'으로 돌리지 않는다
+ */
+async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (n: string | null) => string | null, now: Date) {
+  const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, car.woId));
+  const fs: FollowStep[] = steps.map((s) => ({ id: s.id, process: s.process, seq: s.seq, stdMinutes: s.stdMinutes, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee }));
+  const ups = planFollow(fs, d, o.map);
+  const changed: { step: string; rsc: string[]; worker: string | null; end: boolean; before: Record<string, unknown>; after: Record<string, unknown> }[] = [];
+  for (const u of ups) {
+    const s = steps.find((x) => x.id === u.id)!;
+    const uid = userOf(u.worker);
+    const set: Partial<typeof workStep.$inferInsert> = {};
+    if (u.end) {
+      const start = u.start ?? u.end;
+      if (!same(s.startedAt, start)) set.startedAt = start;
+      if (!same(s.endedAt, u.end)) set.endedAt = u.end;
+      if (uid && s.assignee !== uid) set.assignee = uid;
+      if (uid && s.endedBy !== uid) set.endedBy = uid;
+      if (s.actualMinutes !== (u.minutes ?? 0)) set.actualMinutes = u.minutes ?? 0;
+      if (Object.keys(set).length && !(s.note ?? "").includes(RSC_NOTE)) set.note = [s.note, `${RSC_NOTE}${u.worker ? ` · 관제 작업자 ${u.worker}` : ""}`].filter(Boolean).join(" / ");
+    } else {
+      if (!s.startedAt && u.start) {
+        set.startedAt = u.start;
+        set.startedBy = uid;
+      }
+      if (uid && !s.assignee) set.assignee = uid;
+    }
+    if (!Object.keys(set).length) continue;
+    const before = Object.fromEntries(Object.keys(set).map((k) => [k, (s as Record<string, unknown>)[k] ?? null]));
+    // 처음 관제 값으로 바꿀 때 우리 앱 값을 남긴다(비교용, 대표 2026-12-05)
+    if (!s.appRecord) set.appRecord = { assignee: s.assignee, startedAt: s.startedAt?.toISOString() ?? null, startedBy: s.startedBy, endedAt: s.endedAt?.toISOString() ?? null, endedBy: s.endedBy, actualMinutes: s.actualMinutes, note: s.note, at: now.toISOString() };
+    await db.update(workStep).set(set).where(eq(workStep.id, s.id));
+    changed.push({ step: s.process, rsc: u.rscTasks, worker: u.worker, end: !!u.end, before, after: Object.fromEntries(Object.entries(set).filter(([k]) => k !== "appRecord")) });
+  }
+  if (!changed.length) return 0;
+  if (car.status === "planned") await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, car.woId));
+  await writeAudit(db, { actorId: null, action: "work.rsc", entityType: "work_order", entityId: car.docNo, before: Object.fromEntries(changed.map((c) => [c.step, c.before])), after: { rscVehicle: d.id, backfill: car.status === "done", steps: changed.map((c) => ({ step: c.step, rsc: c.rsc, worker: c.worker, end: c.end, ...c.after })) } });
+  if (car.status !== "done" && changed.some((c) => c.end)) await completeWorkIfDone(db, { id: car.woId, docNo: car.docNo, repairOrderId: car.roId }, now);
+  return changed.length;
+}
+
+async function setState(db: Db, st: FollowState) {
+  await rscPatch(db, { followState: st }, null);
+}
+
+/** 읽기 한 번(차 목록 + 차마다 상세). 실패는 던진다 */
+async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeof fetch) {
+  const c = await rscClient(db, f);
+  const list = await c.allCars();
+  const userOf = await nameMap(db, o);
+  let steps = 0;
+  let logs = 0;
+  let found = 0;
+  for (const car of cars) {
+    const d = await detailOf(c, list, car);
+    if (!d) continue;
+    found++;
+    logs += await saveLogs(db, d, car.roId);
+    steps += await applyCar(db, car, d, o, userOf, now);
+  }
+  return { found, steps, logs };
+}
+
+async function ok(db: Db, before: FollowState, now: Date) {
+  await setState(db, { lastTry: now.toISOString(), lastOk: now.toISOString(), fails: 0, lastError: null, alertedAt: null });
+  if (before.alertedAt) await notifyRole(db, "plant_manager", "테크베이 관제를 다시 읽습니다. 관제 차 공정은 관제 기록을 따라갑니다", `rsc-follow-ok-${now.toISOString().slice(0, 13)}`, "/work");
+}
+
+async function failed(db: Db, before: FollowState, e: unknown, now: Date) {
+  const msg = e instanceof RscError ? e.message : "관제시스템을 읽다가 문제가 생겼습니다";
+  const fails = (before.fails ?? 0) + 1;
+  const st: FollowState = { ...before, lastTry: now.toISOString(), fails, lastError: `${now.toISOString()} ${msg}` };
+  if (fails >= ALERT_AFTER && !before.alertedAt) {
+    st.alertedAt = now.toISOString();
+    const last = before.lastOk ? seoulDateTime(new Date(before.lastOk)) : "없음";
+    const o = await followOpts(db);
+    const title = `테크베이 관제를 못 읽고 있습니다(마지막 성공 ${last}): ${msg}. 관제 차 공정은 공장장이 직접 끝낼 수 있고, ${o.fallbackHours}시간 넘게 못 읽으면 자동 배정으로 돌아갑니다`;
+    for (const role of ["plant_manager", "owner"] as const) await notifyRole(db, role, title, `rsc-follow-fail-${st.alertedAt}-${role}`, "/settings/techbay?tab=rsc");
+  }
+  await setState(db, st);
+  return msg;
+}
+
+/** 미니 PC 1분 보고마다: 정한 간격이 되었고 공정이 남은 테크베이 차가 있으면 관제를 읽는다 */
+export async function rscFollowTick(db: Db, now = new Date(), f?: typeof fetch) {
+  const o = await followOpts(db);
+  const info = await rscInfo(db);
+  if (!o.on || !info.username || !info.hasPassword) return;
+  const st = await followState(db);
+  if (st.lastTry && now.getTime() - Date.parse(st.lastTry) < o.every * 60_000 - 5_000) return;
+  // 끝난 지시서 소급(대표 2026-12-05 "이미 끝낸 공정과 끝난 작업 지시서도 소급"): 지시서마다 한 번, 한 번에 10건씩
+  const backfilled = await followBackfilled(db);
+  const old = (await openCars(db, undefined, true)).filter((c) => !backfilled[c.woId]).slice(0, 10);
+  const cars = [...(await openCars(db)), ...old];
+  if (cars.length) {
+    await setState(db, { ...st, lastTry: now.toISOString() });
+    try {
+      await readCars(db, cars, o, now, f);
+      await ok(db, st, now);
+      if (old.length) await rscPatch(db, { followBackfilled: { ...backfilled, ...Object.fromEntries(old.map((c) => [c.woId, now.toISOString()])) } }, null);
+    } catch (e) {
+      await failed(db, st, e, now);
+    }
+  } else await setState(db, { ...st, lastTry: now.toISOString() });
+  if (o.photos) await rscPhotos(db, now, f).catch(() => {});
+}
+
+/** 작업 지시서 '관제에서 지금 읽기'(공장장·대표) */
+export async function rscFollowNow(db: Db, actor: Actor, woId: string, now = new Date(), f?: typeof fetch) {
+  if (!can(actor, "work.assign")) throw new UserError("관제에서 읽기는 공장장(또는 대표)이 합니다");
+  const info = await rscInfo(db);
+  if (!info.username || !info.hasPassword) throw new UserError("설정 › 테크베이 › 관제시스템에 관제 계정을 먼저 넣어 주세요");
+  const cars = await openCars(db, woId);
+  if (!cars.length) throw new UserError("테크베이 차의 작업 지시서가 아닙니다");
+  const o = await followOpts(db);
+  const st = await followState(db);
+  try {
+    const r = await readCars(db, cars, o, now, f);
+    await ok(db, st, now);
+    if (!r.found) return "관제에서 이 차를 찾지 못했습니다(번호판·입고 날짜 확인). 공정은 그대로 둡니다";
+    return r.steps ? `관제 기록으로 공정 ${r.steps}개를 진행했습니다` : "관제를 읽었습니다. 새로 진행할 공정은 없습니다";
+  } catch (e) {
+    throw new UserError(await failed(db, st, e, now));
+  }
+}
+
+/** 관제 따라가기 상태(작업 현황·지시서 알림 줄): 못 읽는 중이면 마지막 성공 시각 */
+export async function rscFollowBanner(db: Db) {
+  const o = await followOpts(db);
+  const info = await rscInfo(db);
+  if (!o.on || !info.username || !info.hasPassword) return null;
+  const st = await followState(db);
+  if ((st.fails ?? 0) < ALERT_AFTER) return null;
+  return { lastOk: st.lastOk ?? null, error: st.lastError ?? null, fallbackHours: o.fallbackHours };
+}
+
+/** 상품화 완료된 테크베이 차의 결과보고서 사진을 작업 사진으로(차마다 한 번, 못 받으면 1시간 뒤 다시) */
+export async function rscPhotos(db: Db, now = new Date(), f?: typeof fetch) {
+  const since = new Date(now.getTime() - 14 * 86400_000);
+  const rows = await db
+    .select({ poId: portalOrder.id, extId: portalOrder.extId, payload: portalOrder.payload, woId: workOrder.id, docNo: workOrder.docNo })
+    .from(portalOrder)
+    .innerJoin(repairOrder, eq(repairOrder.consultationId, portalOrder.consultationId))
+    .innerJoin(workOrder, eq(workOrder.repairOrderId, repairOrder.id))
+    .where(and(eq(portalOrder.platform, "techbay"), eq(workOrder.status, "done"), gte(workOrder.completedAt, since)))
+    .orderBy(desc(workOrder.completedAt));
+  type P = { mediaSaved?: string; mediaTry?: string };
+  const todo = rows.filter((r) => {
+    const p = (r.payload ?? {}) as P;
+    return !p.mediaSaved && (!p.mediaTry || now.getTime() - Date.parse(p.mediaTry) > 3600_000);
+  });
+  if (!todo.length) return 0;
+  const { techbayClient } = await import("./service");
+  const tb = await techbayClient(db, null, f);
+  let saved = 0;
+  for (const r of todo.slice(0, 3)) {
+    const mark = async (p: P) => {
+      const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, r.poId));
+      await db.update(portalOrder).set({ payload: { ...((cur?.payload ?? {}) as object), ...p } }).where(eq(portalOrder.id, r.poId));
+    };
+    const d = await tb.orderReport(r.extId).catch(() => null);
+    if (!d || d.state.status !== "completed") {
+      await mark({ mediaTry: now.toISOString() });
+      continue;
+    }
+    const urls = [...(d.report.images ?? []), ...d.report.items.flatMap((i) => i.urls ?? [])];
+    const steps = (await db.select().from(workStep).where(eq(workStep.workOrderId, r.woId))).filter((s) => s.process !== "rework").sort((a, b) => b.seq - a.seq);
+    const target = steps[0];
+    if (!target) {
+      await mark({ mediaSaved: now.toISOString() });
+      continue;
+    }
+    const paths: string[] = [];
+    let missed = 0;
+    for (const url of urls) {
+      if (target.photos.length + paths.length >= 12) break;
+      try {
+        const res = await tb.media(url);
+        if (!res.ok) {
+          missed++;
+          continue;
+        }
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const type = bytes.length <= 15 * 1024 * 1024 ? sniffImage(bytes) : null;
+        if (!type) continue; // 영상·큰 파일은 상품화 앱에서 본다
+        paths.push(await storeFile(`wo/${r.docNo}`, bytes, IMAGE_TYPES[type]));
+      } catch {
+        missed++;
+      }
+    }
+    if (missed && !paths.length) {
+      await mark({ mediaTry: now.toISOString() });
+      continue;
+    }
+    if (paths.length) {
+      const [cur] = await db.select({ photos: workStep.photos }).from(workStep).where(eq(workStep.id, target.id));
+      await db.update(workStep).set({ photos: [...(cur?.photos ?? []), ...paths] }).where(eq(workStep.id, target.id));
+      await writeAudit(db, { actorId: null, action: "work.rsc_photos", entityType: "work_order", entityId: r.docNo, after: { step: target.process, photos: paths.length } });
+    }
+    await mark({ mediaSaved: now.toISOString() });
+    saved += paths.length;
+  }
+  return saved;
+}
+
+/** 이 수리 건에 쌓인 관제 기록 수(작업 지시서 표시용) */
+export async function rscLogCount(db: Db, roId: string) {
+  return (await db.select({ id: rscLog.id }).from(rscLog).where(eq(rscLog.repairOrderId, roId))).length;
+}
+
+/** 설정 화면 값: 따라가기 기준·지금 상태·관제에서 본 작업자 이름(이름 연결용)·직원 목록 */
+export async function rscFollowInfo(db: Db) {
+  const [o, st] = await Promise.all([followOpts(db), followState(db)]);
+  const workers = await db.selectDistinct({ name: rscLog.worker }).from(rscLog).where(and(eq(rscLog.auto, false), eq(rscLog.kind, "task")));
+  const users = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true));
+  const logs = (await db.select({ id: rscLog.id }).from(rscLog)).length;
+  const restorable = await rscRestorable(db);
+  return { restorable, opts: o, state: st, workers: [...new Set([...workers.map((w) => w.name).filter((x): x is string => !!x), ...Object.keys(o.names)])].sort(), users: users.sort((a, b) => a.name.localeCompare(b.name)), logs };
+}
+
+/** 설정 저장(대표). 대응표: 관제 작업 이름 → 우리 공정(재작업 빼고), 이름 연결: 관제 이름 → 직원 */
+export async function rscFollowSettings(db: Db, actor: Actor, input: FollowOpts) {
+  if (!can(actor, "settings.edit")) throw new UserError("관제 따라가기 기준은 대표가 정합니다");
+  if (!Number.isInteger(input.every) || input.every < 5 || input.every > 60) throw new UserError("읽는 간격은 5~60분입니다");
+  if (!Number.isInteger(input.fallbackHours) || input.fallbackHours < 1 || input.fallbackHours > 24) throw new UserError("자동 배정으로 돌아가는 시간은 1~24시간입니다");
+  const { isProcess } = await import("@/modules/repair/work-rules");
+  const map: Record<string, string[]> = {};
+  for (const [k, ps] of Object.entries(input.map)) {
+    const name = k.trim();
+    if (!name) continue;
+    map[name] = [...new Set(ps.filter((p) => isProcess(p) && p !== "rework"))];
+  }
+  const users = new Set((await db.select({ id: appUser.id }).from(appUser)).map((u) => u.id));
+  const names = Object.fromEntries(Object.entries(input.names).filter(([k, v]) => k.trim() && users.has(v)));
+  const before = await followOpts(db);
+  const next: FollowOpts = { on: input.on, every: input.every, fallbackHours: input.fallbackHours, photos: input.photos, map, names };
+  await rscPatch(db, { follow: next }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "rsc.follow_settings", entityType: "app_config", entityId: "techbay-rsc", before, after: next });
+}
+
+/**
+ * 관제 반영 되돌리기(대표 2026-12-05 "문제가 생겼을 때 원래값을 복원할 백업"): 관제 따라가기를 끄고,
+ * 관제 값으로 바꾼 공정을 남겨 둔 우리 앱 원래 값으로 되돌린다. 그 때문에 끝났던 지시서는 다시 작업 중으로,
+ * 최종 검사를 아직 시작하지 않은 수리 건은 작업 중으로 돌린다. 쌓인 관제 기록(rsc_log)은 지우지 않는다
+ */
+export async function rscFollowRestore(db: Db, actor: Actor, now = new Date()) {
+  if (!can(actor, "settings.edit")) throw new UserError("관제 반영 되돌리기는 대표가 합니다");
+  const o = await followOpts(db);
+  await rscPatch(db, { follow: { ...o, on: false }, followBackfilled: {} }, actor.id);
+  const rows = await db.select().from(workStep).where(isNotNull(workStep.appRecord));
+  const wos = new Set<string>();
+  for (const s of rows) {
+    const r = s.appRecord!;
+    const d = (v: string | null) => (v ? new Date(v) : null);
+    await db.update(workStep).set({ assignee: r.assignee, startedAt: d(r.startedAt), startedBy: r.startedBy ?? null, endedAt: d(r.endedAt), endedBy: r.endedBy, actualMinutes: r.actualMinutes, note: r.note ?? null, appRecord: null }).where(eq(workStep.id, s.id));
+    wos.add(s.workOrderId);
+  }
+  let reopened = 0;
+  for (const id of wos) {
+    const steps = await db.select({ startedAt: workStep.startedAt, endedAt: workStep.endedAt }).from(workStep).where(eq(workStep.workOrderId, id));
+    const [w] = await db.select().from(workOrder).where(eq(workOrder.id, id));
+    if (!w) continue;
+    const left = steps.some((x) => !x.endedAt);
+    const status = !left ? w.status : steps.some((x) => x.startedAt) ? "working" : "planned";
+    if (status === w.status) continue;
+    await db.update(workOrder).set({ status, completedAt: left ? null : w.completedAt, updatedAt: now }).where(eq(workOrder.id, id));
+    if (w.status === "done" && left) {
+      reopened++;
+      const [ins] = await db.select({ id: inspection.id }).from(inspection).where(eq(inspection.repairOrderId, w.repairOrderId)).limit(1);
+      if (!ins) await db.update(repairOrder).set({ status: "working", updatedAt: now }).where(and(eq(repairOrder.id, w.repairOrderId), eq(repairOrder.status, "inspecting")));
+    }
+  }
+  await writeAudit(db, { actorId: actor.id, action: "work.rsc_restore", entityType: "app_config", entityId: "techbay-rsc", after: { steps: rows.length, workOrders: wos.size, reopened } });
+  return `관제 따라가기를 끄고 공정 ${rows.length}개(작업 지시서 ${wos.size}건)를 원래 값으로 되돌렸습니다${reopened ? `. 다시 작업 중이 된 지시서 ${reopened}건` : ""}`;
+}
+
+/** 되돌릴 수 있는 공정 수(설정 화면) */
+export async function rscRestorable(db: Db) {
+  return (await db.select({ id: workStep.id }).from(workStep).where(isNotNull(workStep.appRecord))).length;
+}

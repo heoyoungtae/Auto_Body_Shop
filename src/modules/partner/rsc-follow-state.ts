@@ -1,0 +1,88 @@
+// 관제 따라 공정 진행(대표 2026-12-05)의 설정·상태. 작업 지시서(work.ts)가 '이 차는 관제를 따르나'를 묻는 곳이라
+// 작업 쪽 모듈을 불러오지 않는다(서로 부르는 고리 막기).
+import { and, eq, inArray } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { appConfig, portalOrder, repairOrder } from "@/db/schema";
+
+const KEY = "techbay-rsc";
+
+/** 관제 작업 이름 → 우리 공정(빈 목록 = 기다림만 기록). 처음 값은 대표와 정한 대응(2026-12-05) */
+export const FOLLOW_MAP_DEFAULT: Record<string, string[]> = {
+  탈착: ["detach"],
+  부품: [],
+  판금: ["sheet"],
+  샌딩: ["putty"],
+  "조색/도장": ["color", "mask", "paint", "dry"],
+  부착: ["assemble"],
+};
+
+export type FollowOpts = {
+  /** 테크베이 차는 관제 기록으로 공정을 진행(담당 미리 정하지 않음) */
+  on: boolean;
+  /** 몇 분마다 읽나 */
+  every: number;
+  /** 이 시간 넘게 못 읽으면 관제 차도 지금 방식(자동 배정)으로 돌아감 */
+  fallbackHours: number;
+  /** 상품화 완료 뒤 결과보고서 사진을 받아 작업 사진으로 둔다 */
+  photos: boolean;
+  map: Record<string, string[]>;
+  /** 관제 작업자 이름 → 우리 직원 id(이름이 같으면 따로 안 적어도 됨) */
+  names: Record<string, string>;
+};
+export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, map: FOLLOW_MAP_DEFAULT, names: {} };
+
+export type FollowState = { lastTry?: string | null; lastOk?: string | null; fails?: number; lastError?: string | null; alertedAt?: string | null };
+
+type Stored = { username?: string; passwordEnc?: string | null; follow?: Partial<FollowOpts>; followState?: FollowState; followBackfilled?: Record<string, string> };
+
+async function stored(db: Db): Promise<Stored> {
+  const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
+  return (c?.data ?? {}) as Stored;
+}
+
+export async function followOpts(db: Db): Promise<FollowOpts> {
+  const f = (await stored(db)).follow ?? {};
+  return { ...FOLLOW_DEFAULTS, ...f, map: { ...FOLLOW_MAP_DEFAULT, ...(f.map ?? {}) }, names: f.names ?? {} };
+}
+
+export async function followState(db: Db): Promise<FollowState> {
+  return (await stored(db)).followState ?? {};
+}
+
+/** 관제 값으로 소급을 마친 끝난 작업 지시서(id → 때) */
+export async function followBackfilled(db: Db) {
+  return (await stored(db)).followBackfilled ?? {};
+}
+
+/**
+ * 지금 관제를 따르나: 켜져 있고, 관제 계정이 있고, 정한 시간 넘게 못 읽고 있지 않을 때.
+ * 못 읽는 동안은 false → 관제 차도 자동 배정·담당 없음 경고가 지금처럼 돈다(백업)
+ */
+export async function followActive(db: Db, now = new Date()) {
+  const s = await stored(db);
+  const o = { ...FOLLOW_DEFAULTS, ...(s.follow ?? {}) };
+  if (!o.on || !s.username || !s.passwordEnc) return false;
+  const st = s.followState ?? {};
+  if ((st.fails ?? 0) > 0) {
+    const since = Date.parse(st.lastOk ?? "") || 0;
+    if (!since || now.getTime() - since > o.fallbackHours * 3600_000) return false;
+  }
+  return true;
+}
+
+/** 이 수리 건들 중 테크베이 주문으로 들어온 것 */
+export async function techbayRoIds(db: Db, roIds: string[]): Promise<Set<string>> {
+  if (!roIds.length) return new Set();
+  const rows = await db
+    .select({ id: repairOrder.id })
+    .from(repairOrder)
+    .innerJoin(portalOrder, eq(portalOrder.consultationId, repairOrder.consultationId))
+    .where(and(inArray(repairOrder.id, roIds), eq(portalOrder.platform, "techbay")));
+  return new Set(rows.map((r) => r.id));
+}
+
+/** 관제를 따르는 수리 건(지금 따르고 있을 때만, 아니면 빈 집합) */
+export async function followedRoIds(db: Db, roIds: string[], now = new Date()) {
+  if (!roIds.length || !(await followActive(db, now))) return new Set<string>();
+  return techbayRoIds(db, roIds);
+}

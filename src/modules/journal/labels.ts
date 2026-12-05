@@ -142,6 +142,8 @@ export const SKIP_ACTIONS = new Set([
   "work.start",
   "work.finish",
   "work.finish_group",
+  "work.rsc",
+  "work.rsc_photos",
   "equipment.check",
   "journal.close",
 ]);
@@ -495,6 +497,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "rsc.fill": "관제에서 차량 정보 채움",
   "rsc.check": "관제 차량 정보 확인",
   "rsc.fill_settings": "관제 차량 정보 채우기 설정 바꿈",
+  "rsc.follow_settings": "관제 따라 공정 진행 설정 바꿈",
+  "work.rsc_restore": "관제 반영을 원래 값으로 되돌림",
   "techbay.login": "테크베이 로그인",
   "techbay.logout": "테크베이 연결 끊음",
   "techbay.watch": "테크베이 상품화 접수 감시 설정",

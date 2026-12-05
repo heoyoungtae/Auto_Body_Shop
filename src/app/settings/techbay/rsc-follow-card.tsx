@@ -1,0 +1,99 @@
+// 설정 › 테크베이 › 관제시스템 › 관제 따라 공정 진행(대표 2026-12-05): 켜고 끄기, 읽는 간격, 백업(못 읽으면 자동 배정으로 돌아가는 시간),
+// 관제 작업 → 우리 공정 대응표, 관제 작업자 이름 → 직원 연결, 결과보고서 사진 받기.
+import type { rscFollowInfo } from "@/modules/partner/rsc-follow";
+import { seoulDateTime } from "@/modules/platform/time";
+import { PROCESSES } from "@/modules/repair/work-rules";
+import { AssistForm } from "../../_assist";
+import { CheckGroup, NumberField, RadioRow, SelectField, TextField } from "../../_input";
+import { SubmitButton } from "../../_submit";
+import { Badge, Card } from "../../_ui";
+import { rscAction } from "./actions";
+
+type Info = Awaited<ReturnType<typeof rscFollowInfo>>;
+const ONOFF = [
+  { value: "1", label: "켬" },
+  { value: "0", label: "끔" },
+];
+const PROCS = Object.entries(PROCESSES)
+  .filter(([k]) => k !== "rework")
+  .map(([k, v]) => ({ value: k, label: v.label }));
+const label = (k: string) => PROCESSES[k as keyof typeof PROCESSES]?.label ?? k;
+
+export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean }) {
+  const o = info.opts;
+  const st = info.state;
+  const failing = (st.fails ?? 0) >= 2;
+  const tasks = Object.keys(o.map);
+  const unmapped = PROCS.filter((p) => !Object.values(o.map).some((ps) => ps.includes(p.value))).map((p) => p.label);
+  return (
+    <Card title="관제 따라 공정 진행" help={{ kind: "panel", id: "set.rscFollow" }}>
+      <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+        <Badge tone={!o.on ? "neutral" : failing ? "warn" : "ok"}>{!o.on ? "끔" : failing ? "못 읽음" : "따라가는 중"}</Badge>
+        {st.lastOk ? `마지막으로 읽은 때 ${seoulDateTime(st.lastOk)}` : "아직 읽지 않음"} · 쌓인 관제 기록 {info.logs}건
+      </p>
+      {failing && st.lastError && <p className="mb-2 text-xs text-[var(--danger)]">{st.lastError.slice(25)}</p>}
+      <p className="mb-2 text-xs text-[var(--muted)]">
+        테크베이 차는 담당을 미리 정하지 않고, 관제 기록(누가 언제 끝냈는지)으로 우리 공정을 끝냅니다. 관제는 읽기만 합니다. 대응하는 관제 작업이 없는 공정({unmapped.join("·") || "없음"})은 차례상 다음 관제 작업이 끝날 때 함께 끝납니다.
+      </p>
+      {canEdit ? (
+        <AssistForm id="rsc-follow" action={rscAction} className="space-y-2 text-sm">
+          <input type="hidden" name="intent" value="follow" />
+          <RadioRow help="rsc.followOn" name="on" options={ONOFF} defaultValue={o.on ? "1" : "0"} />
+          <div className="flex flex-wrap gap-3">
+            <NumberField help="rsc.followEvery" name="every" unit="분" min={5} max={60} required defaultValue={o.every} />
+            <NumberField help="rsc.followFallback" name="fallbackHours" unit="시간" min={1} max={24} required defaultValue={o.fallbackHours} />
+          </div>
+          <RadioRow help="rsc.followPhotos" name="photos" options={ONOFF} defaultValue={o.photos ? "1" : "0"} />
+          <details className="rounded-md border border-[var(--line)]" open>
+            <summary className="cursor-pointer px-3 py-1.5 text-xs text-[var(--accent)]">관제 작업 → 우리 공정</summary>
+            <div className="space-y-2 border-t border-[var(--line)] p-2">
+              {tasks.map((t) => (
+                <div key={t}>
+                  <input type="hidden" name="tasks" value={t} />
+                  <CheckGroup help="rsc.followMap" label={`관제 '${t}'`} name={`map:${t}`} options={PROCS} defaultChecked={o.map[t]} />
+                </div>
+              ))}
+              {tasks.length > 0 && <CheckGroup help="rsc.followDrop" name="drop" options={tasks.map((t) => ({ value: t, label: t }))} />}
+              <TextField help="rsc.followNewTask" name="newTask" />
+              <CheckGroup help="rsc.followMap" label="새 관제 작업의 우리 공정" name="newProcs" options={PROCS} />
+            </div>
+          </details>
+          <details className="rounded-md border border-[var(--line)]">
+            <summary className="cursor-pointer px-3 py-1.5 text-xs text-[var(--accent)]">관제 작업자 이름 → 직원({info.workers.length}명)</summary>
+            <div className="space-y-2 border-t border-[var(--line)] p-2">
+              {!info.workers.length && <p className="text-xs text-[var(--muted)]">관제를 읽으면 작업자 이름이 여기 나옵니다. 이름이 직원 이름과 같으면 따로 연결하지 않아도 됩니다.</p>}
+              {info.workers.map((w) => (
+                <div key={w}>
+                  <input type="hidden" name="workers" value={w} />
+                  <SelectField help="rsc.followName" label={`관제 '${w}'`} name={`name:${w}`} defaultValue={o.names[w] ?? ""} placeholder="이름이 같은 직원" options={info.users.map((u) => ({ value: u.id, label: u.name }))} />
+                </div>
+              ))}
+            </div>
+          </details>
+          <SubmitButton>저장</SubmitButton>
+        </AssistForm>
+      ) : null}
+      {canEdit && info.restorable > 0 && (
+        <details className="mt-3 border-t border-[var(--line)] pt-2 text-xs">
+          <summary className="cursor-pointer text-[var(--muted)]">관제 값으로 바뀐 공정 {info.restorable}개 · 원래 값 백업 있음 · 되돌리기</summary>
+          <form action={rscAction} className="mt-2 space-y-2">
+            <input type="hidden" name="intent" value="restore" />
+            <p>관제 따라가기를 끄고, 관제 값으로 바꾼 공정을 모두 우리 앱 원래 값(담당·시작·끝·끝낸 사람·걸린 시간·메모)으로 되돌립니다. 그 때문에 끝났던 작업 지시서는 다시 작업 중이 되고, 최종 검사를 시작하지 않은 수리 건은 작업 중으로 돌아갑니다. 쌓인 관제 기록은 남습니다.</p>
+            <SubmitButton variant="danger">관제 반영 되돌리기</SubmitButton>
+          </form>
+        </details>
+      )}
+      {!canEdit && (
+        <ul className="text-sm">
+          <li>따라가기: {o.on ? "켬" : "끔"} · {o.every}분마다 · {o.fallbackHours}시간 못 읽으면 자동 배정으로</li>
+          <li>결과보고서 사진 받기: {o.photos ? "켬" : "끔"}</li>
+          {tasks.map((t) => (
+            <li key={t}>
+              관제 {t} → {o.map[t].map(label).join("·") || "기록만"}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}

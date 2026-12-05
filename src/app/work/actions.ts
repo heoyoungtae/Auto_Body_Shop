@@ -104,3 +104,18 @@ export async function removeStepPhotoAction(form: FormData): Promise<{ ok: true 
   revalidatePath(`/work/${String(form.get("woId") ?? "")}`);
   return { ok: true };
 }
+
+/** 작업 지시서 '관제에서 지금 읽기'(테크베이 차, 공장장·대표, 관제는 읽기만) */
+export async function rscFollowNowAction(form: FormData) {
+  const user = await requireUser(rolesFor("work.assign"));
+  const woId = String(form.get("woId") ?? "");
+  let msg = "";
+  try {
+    const { rscFollowNow } = await import("@/modules/partner/rsc-follow");
+    msg = await rscFollowNow(await getDb(), user, woId);
+  } catch (e) {
+    redirect(errorUrl(`/work/${woId}`, userMessage(e)));
+  }
+  revalidatePath(`/work/${woId}`);
+  redirect(noticeUrl(`/work/${woId}`, msg));
+}

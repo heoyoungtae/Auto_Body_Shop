@@ -312,3 +312,7 @@ export async function rscFillTick(db: Db, now = new Date(), f?: typeof fetch) {
     );
   }
 }
+
+/** 관제 따라 공정 진행(rsc-follow.ts)이 쓰는 읽기 부품과 설정 저장(같은 'techbay-rsc' 안에 follow·followState) */
+export const rscClient = (db: Db, f?: typeof fetch) => client(db, f);
+export const rscPatch = (db: Db, patch: Record<string, unknown>, by: string | null) => saveConf(db, patch as Partial<Conf>, by);
