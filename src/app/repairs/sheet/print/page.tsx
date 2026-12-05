@@ -8,7 +8,7 @@ import { shopSheet } from "@/modules/dashboard/shop-sheet";
 import { requireUser } from "../../../_lib/session";
 import { PageTitle } from "../../../_ui";
 import { PrintButton } from "../../[id]/estimate/[eid]/print/print-button";
-import { ShopSheetView } from "../shop-sheet-view";
+import { BatchSheetView, ShopSheetView } from "../shop-sheet-view";
 
 export default async function ShopSheetPrint() {
   const user = await requireUser();
@@ -40,6 +40,12 @@ export default async function ShopSheetPrint() {
         <div className="sheet-paper mx-auto">
           <ShopSheetView s={s} />
         </div>
+        {/* 2쪽: 작업별 보기(설정 › 테크베이 › 관제시스템에서 끔) */}
+        {s.batchPrint && s.batch && (
+          <div className="sheet-paper mx-auto mt-4 break-before-page print:mt-0">
+            <BatchSheetView s={s} />
+          </div>
+        )}
       </div>
     </div>
   );

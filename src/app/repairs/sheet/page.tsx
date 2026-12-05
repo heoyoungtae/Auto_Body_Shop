@@ -60,7 +60,7 @@ export default async function ShopSheetPage({ searchParams }: { searchParams: Pr
           </p>
         ) : null}
       </div>
-      <LiveView s={s} initialView={v === "plan" || v === "list" ? v : undefined} canMove={can(user, "workplace.edit")} canEdit={can(user, "workplace.edit")} />
+      <LiveView s={s} initialView={v === "plan" || v === "list" || v === "work" ? v : undefined} canMove={can(user, "workplace.edit")} canEdit={can(user, "workplace.edit")} />
     </div>
   );
 }

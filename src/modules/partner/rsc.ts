@@ -19,6 +19,8 @@ export type RscTask = {
   done: boolean;
   doing: boolean;
   who: string | null;
+  /** 이 작업을 할 수 있게 된 때(관제 started_at, UTC ISO). 부품 대기가 얼마나 됐는지 보는 데 쓴다 */
+  since?: string | null;
 };
 export type RscPart = {
   name: string;
@@ -109,6 +111,7 @@ export function rscCarOf(v: unknown, group = ""): RscCar {
             done: st === "완료" || !!t.completed_at,
             doing: st === "진행중" || st === "진행 중",
             who: s(t.claimed_by_display_name) || null,
+            since: rscTime(t.started_at)?.toISOString() ?? null,
           };
         })
         .sort((a, b) => a.order - b.order),

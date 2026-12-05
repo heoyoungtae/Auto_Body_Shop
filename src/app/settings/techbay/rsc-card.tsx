@@ -155,6 +155,31 @@ export function RscSheetCard({
             required
             defaultValue={s.live}
           />
+          <RadioRow
+            help="rsc.sheetBatch"
+            name="batch"
+            options={ONOFF}
+            defaultValue={s.batch ? "1" : "0"}
+          />
+          <NumberField
+            help="rsc.sheetPaintMin"
+            name="paintMin"
+            unit="분"
+            min={10}
+            max={480}
+            required
+            defaultValue={s.paintMin}
+          />
+          <TextField
+            help="rsc.sheetCatchAll"
+            name="catchAll"
+            defaultValue={s.catchAll}
+          />
+          <TextField
+            help="rsc.sheetPartWords"
+            name="partWords"
+            defaultValue={s.partWords}
+          />
           <div className="flex flex-wrap gap-2">
             <SubmitButton>저장</SubmitButton>
             <PrintLink
@@ -171,6 +196,10 @@ export function RscSheetCard({
           <li>관제에만 있는 차도 싣기: {s.rscOnly ? "켬" : "끔"}</li>
           <li>메모 칸: {s.memo ? "켬" : "끔"}</li>
           <li>실시간 현황 새로 보기: {s.live}초마다</li>
+          <li>작업별 보기 2쪽: {s.batch ? "켬" : "끔"}</li>
+          <li>도장 한 번 시간: {s.paintMin}분</li>
+          <li>나머지 견적 줄 받는 파츠: {s.catchAll}</li>
+          <li>파츠 이름 낱말: {s.partWords}</li>
         </ul>
       )}
     </Card>

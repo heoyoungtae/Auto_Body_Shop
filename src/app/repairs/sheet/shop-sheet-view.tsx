@@ -3,6 +3,7 @@
 import type { ShopSheet } from "@/modules/dashboard/shop-sheet";
 import { seoulDate } from "@/modules/platform/time";
 import { FitPage } from "../../_fit-page";
+import { BatchView } from "./batch-view";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
@@ -157,6 +158,33 @@ export function ShopSheetView({ s }: { s: ShopSheet }) {
               : ` · ⚠ 관제시스템을 읽지 못해 테크베이 차도 우리 앱 공정으로 실었습니다(${s.rsc.error})`
             : ""}
         </p>
+      </article>
+    </FitPage>
+  );
+}
+
+/** 인쇄 2쪽: 작업별 보기(대표 2026-12-05). 한 쪽에 맞춰 줄인다 */
+export function BatchSheetView({ s }: { s: ShopSheet }) {
+  const dow = DOW[new Date(`${s.today}T12:00:00+09:00`).getUTCDay()];
+  if (!s.batch) return null;
+  return (
+    <FitPage>
+      <article className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[13px] leading-snug text-black print:max-w-none print:p-0">
+        <header className="flex items-end justify-between gap-3 border-b-4 border-black pb-1">
+          <div>
+            <h2 className="text-[22px] font-black leading-none">작업별 보기</h2>
+            <p className="mt-1 text-[12px]">{s.shop} · 오늘 묶어 할 수 있는 일</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[16px] font-black leading-none">
+              {s.today.replaceAll("-", ".")} ({dow})
+            </p>
+            <p className="mt-1 text-[11px]">{hm(s.at)} 출력 · 2쪽</p>
+          </div>
+        </header>
+        <div className="mt-1">
+          <BatchView b={s.batch} at={s.at} print />
+        </div>
       </article>
     </FitPage>
   );

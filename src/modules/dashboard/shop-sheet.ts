@@ -2,7 +2,12 @@
 // 우리 앱에 입고된(출고·취소 전) 차를 TV 현황판과 같은 기준으로 모으고, 차마다 남은 작업을 붙인다.
 // 테크베이 차는 관제시스템 '차량 정보 › 공정 진행 중'의 파츠 × 작업 표에서 체크 안 된 작업을 남은 작업으로 쓴다.
 // 관제에서 공정 진행 중인데 우리 앱에 입고 안 된 차는 '관제에만 있음'으로 맨 아래에 싣는다(설정에서 끌 수 있음).
+import { and, desc, eq as eqCol, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
+import { estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, vehicle, workOrder } from "@/db/schema";
+import { loadRules } from "@/modules/partner/techbay-check";
+import { compileRules } from "@/modules/partner/techbay-rule-set";
+import { buildBatch, parseAlias, type BatchCar, type BatchLine, type PoState, type ShopBatch } from "./shop-batch";
 import { normalizePlate } from "@/modules/customer/rules";
 import { rscFillFrom } from "@/modules/partner/rsc-service";
 import {
@@ -75,6 +80,10 @@ export type ShopSheet = {
   live: number;
   /** 공장 배치도(대표 2026-12-05). 못 만들면 null(목록은 그대로) */
   floor: FloorView | null;
+  /** 작업별 보기(대표 2026-12-05). 못 만들면 null */
+  batch: ShopBatch | null;
+  /** 인쇄 2쪽에 작업별 보기를 싣나 */
+  batchPrint: boolean;
 };
 
 function appWork(c: Pick<TvCar, "steps">): SheetWork[] {
@@ -216,6 +225,10 @@ export async function shopSheet(
   const rows = mergeRsc(board.cars, rscCars, { rscOnly: opts.rscOnly });
   const spots = Object.fromEntries(board.cars.map((c) => [c.id, { wp: c.spot?.wp ?? null, since: c.spot?.since ?? null, task: c.spot?.task ?? null }]));
   const floor = await floorView(db, rows, spots, now).catch(() => null);
+  const batch = await shopBatch(db, rows, board.cars, rscCars, board.today, opts).catch((e) => {
+    console.error("작업별 보기", e);
+    return null;
+  });
   return {
     shop: board.shop,
     today: board.today,
@@ -250,5 +263,83 @@ export async function shopSheet(
     memo: opts.memo,
     live: opts.live,
     floor,
+    batch,
+    batchPrint: opts.batch,
   };
+}
+
+const PO_OPEN: PoState[] = ["draft", "review", "approved", "sent", "partial", "received"];
+
+/** 작업별 보기 자료: 수리 건마다 지금 견적 줄(진단 부위·발주 상태)과 차 색을 읽어 buildBatch 에 넘긴다 */
+async function shopBatch(
+  db: Db,
+  rows: SheetRow[],
+  cars: TvCar[],
+  rsc: RscCar[],
+  today: string,
+  opts: { paintMin: number; catchAll: string; partWords: string },
+): Promise<ShopBatch> {
+  const roIds = rows.map((r) => r.ro).filter((x): x is string => !!x);
+  const none = Promise.resolve([] as never[]);
+  const [wos, ests, ros] = await Promise.all([
+    roIds.length ? db.select({ ro: workOrder.repairOrderId, est: workOrder.estimateId }).from(workOrder).where(inArray(workOrder.repairOrderId, roIds)).orderBy(desc(workOrder.createdAt)) : none,
+    roIds.length ? db.select({ id: estimate.id, ro: estimate.repairOrderId }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), ne(estimate.status, "void"))).orderBy(desc(estimate.rev), desc(estimate.createdAt)) : none,
+    roIds.length ? db.select({ id: repairOrder.id, name: vehicle.colorName, code: vehicle.colorCode, coat: vehicle.coat }).from(repairOrder).leftJoin(vehicle, eqCol(repairOrder.vehicleId, vehicle.id)).where(inArray(repairOrder.id, roIds)) : none,
+  ]);
+  // 지금 견적 = 가장 최근 작업 지시서의 견적(변경 견적이면 바뀐 것), 없으면 가장 최근 차수 견적
+  const estOf = new Map<string, string>();
+  for (const w of wos) if (!estOf.has(w.ro)) estOf.set(w.ro, w.est);
+  for (const e of ests) if (!estOf.has(e.ro)) estOf.set(e.ro, e.id);
+  const estIds = [...new Set(estOf.values())];
+  const lines = estIds.length
+    ? await db.select({ id: estimateLine.id, est: estimateLine.estimateId, seq: estimateLine.seq, name: estimateLine.name, category: estimateLine.category, approved: estimateLine.approved, part: roDamage.part }).from(estimateLine).leftJoin(roDamage, eqCol(estimateLine.damageId, roDamage.id)).where(inArray(estimateLine.estimateId, estIds))
+    : [];
+  const lineIds = lines.map((l) => l.id);
+  const pos = lineIds.length
+    ? await db.select({ line: purchaseLine.estimateLineId, status: purchaseOrder.status }).from(purchaseLine).innerJoin(purchaseOrder, eqCol(purchaseLine.orderId, purchaseOrder.id)).where(and(inArray(purchaseLine.estimateLineId, lineIds), inArray(purchaseOrder.status, PO_OPEN)))
+    : [];
+  const poOf = new Map<string, PoState>();
+  for (const p of pos) if (p.line) poOf.set(p.line, p.status as PoState);
+  const linesOf = (ro: string | null): BatchLine[] => {
+    const e = ro ? estOf.get(ro) : undefined;
+    if (!e) return [];
+    return lines
+      .filter((l) => l.est === e && l.approved !== false)
+      .sort((a, b) => a.seq - b.seq)
+      .map((l) => ({ name: l.name, category: l.category, part: l.part ?? null, po: poOf.get(l.id) ?? null }));
+  };
+  const colorOf = new Map(ros.map((r) => [r.id, r]));
+  const byPlate = new Map(rsc.filter((r) => r.plate && r.group === "in_progress").map((r) => [normalizePlate(r.plate), r]));
+  const carOf = new Map(cars.map((c) => [c.id, c]));
+  const text = compileRules(await loadRules(db).catch(() => ({}))).text;
+  const list: BatchCar[] = rows.map((r, i) => {
+    const rc = r.from === "rsc" ? (byPlate.get(normalizePlate(r.plate)) ?? null) : null;
+    const c = r.ro ? carOf.get(r.ro) : undefined;
+    const v = r.ro ? colorOf.get(r.ro) : undefined;
+    const color = rc?.info && (rc.info.colorName || rc.info.colorCode)
+      ? { name: rc.info.colorName, code: rc.info.colorCode, coat: rc.info.coat }
+      : v && (v.name || v.code)
+        ? { name: v.name ?? null, code: v.code ?? null, coat: v.coat ?? null }
+        : null;
+    return {
+      no: i + 1,
+      key: r.key,
+      ro: r.ro,
+      plate: r.plate,
+      due: r.due,
+      late: r.late,
+      today: r.due === today,
+      rsc: rc,
+      state: r.tone,
+      steps: c?.steps ?? [],
+      lines: linesOf(r.ro),
+      color,
+    };
+  });
+  return buildBatch(list, {
+    paintMin: opts.paintMin,
+    catchAll: opts.catchAll.split(",").map((x) => x.trim()).filter(Boolean),
+    alias: parseAlias(opts.partWords),
+    text,
+  });
 }
