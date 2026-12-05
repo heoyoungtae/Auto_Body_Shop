@@ -123,7 +123,7 @@ export async function rscAction(form: FormData) {
       await rscFollowSettings(db, user, { on: str(form, "on") !== "0", photos: str(form, "photos") !== "0", every: Number(str(form, "every")), fallbackHours: Number(str(form, "fallbackHours")), map, names });
       msg = "관제 따라 공정 진행 기준을 저장했습니다. 다음 읽기부터 이 기준을 씁니다(이미 끝낸 공정은 그대로)";
     } else if (intent === "sheet") {
-      await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0", live: Number(str(form, "live")) });
+      await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0", live: Number(str(form, "live")), batch: str(form, "batch") !== "0", paintMin: Number(str(form, "paintMin")), catchAll: str(form, "catchAll"), partWords: str(form, "partWords") });
       msg = "현황표 기준을 저장했습니다";
     } else {
       await rscSettings(db, user, { url: str(form, "url"), vendorId: str(form, "vendorId"), username: str(form, "username"), password: String(form.get("password") ?? "") });

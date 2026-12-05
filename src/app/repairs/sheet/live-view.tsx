@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { ShopSheet, SheetRow } from "@/modules/dashboard/shop-sheet";
 import { TV_LATE_COLOR, TV_STATES } from "@/modules/dashboard/tv-rules";
+import { BatchView } from "./batch-view";
 import { FloorPlanView } from "./floor-view";
 
 type Filter = "all" | "work" | "wait" | "hold" | "ready" | "today" | "late" | "techbay";
@@ -134,7 +135,7 @@ function CarRows({ r, today, mixed, odd }: { r: SheetRow; today: string; mixed: 
   );
 }
 
-type View = "list" | "plan";
+type View = "list" | "plan" | "work";
 const VIEW_KEY = "shopSheet.view";
 
 export function LiveView({ s, initialView, canMove = false, canEdit = false }: { s: ShopSheet; initialView?: View; canMove?: boolean; canEdit?: boolean }) {
@@ -144,13 +145,14 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
   useEffect(() => {
     if (initialView) return;
     const v = window.localStorage.getItem(VIEW_KEY);
-    if (v === "plan" || v === "list") setView(v);
+    if (v === "plan" || v === "list" || v === "work") setView(v);
   }, [initialView]);
   const pick = (v: View) => {
     setView(v);
     window.localStorage.setItem(VIEW_KEY, v);
   };
   const plan = view === "plan" && !!s.floor;
+  const work = view === "work" && !!s.batch;
   const count = (x: Filter) => s.rows.filter((r) => pass(r, x, s.today)).length;
   const rows = useMemo(() => s.rows.filter((r) => pass(r, f, s.today)), [s.rows, f, s.today]);
   // 모두 테크베이면 카드마다 꼬리표를 달 필요 없다
@@ -188,14 +190,17 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
           );
         })}
       </div>
-        {s.floor && (
+        {(s.floor || s.batch) && (
           <div className="ml-auto inline-flex h-8 overflow-hidden rounded-md border border-[var(--line)] text-sm" role="group" aria-label="보기">
             {(
               [
                 ["list", "☰", "목록"],
+                ["work", "▤", "작업별"],
                 ["plan", "▦", "배치도"],
               ] as const
-            ).map(([k, icon, label]) => (
+            )
+              .filter(([k]) => (k === "plan" ? !!s.floor : k === "work" ? !!s.batch : true))
+              .map(([k, icon, label]) => (
               <button
                 key={k}
                 type="button"
@@ -214,6 +219,8 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
 
       {plan ? (
         <FloorPlanView floor={s.floor!} keys={new Set(rows.map((r) => r.key))} canMove={canMove} canEdit={canEdit} />
+      ) : work ? (
+        <BatchView b={s.batch!} at={s.at} keys={new Set(rows.map((r) => r.key))} />
       ) : (
       <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
         <table className="w-full min-w-[900px] border-collapse text-sm">

@@ -33,12 +33,24 @@ export type ShopSheetOpts = {
   memo: boolean;
   /** 실시간 현황 화면을 저절로 새로 보는 간격(초, 대표 2026-12-05 "메뉴 누르면 실시간 현황") */
   live: number;
+  /** 인쇄 2쪽 '작업별 보기'(대표 2026-12-05 작업별 보기 더하기) */
+  batch: boolean;
+  /** 도장 한 번에 드는 시간(분). 작업별 보기에서 그날 도장 시간을 대략 셀 때 씀. 처음 75 = 관제 기록 4일(12/1~12/4) 중앙값 74분 */
+  paintMin: number;
+  /** 다른 파츠에 맞지 않는 견적 줄을 받는 관제 파츠 이름(쉼표로, 앞이 먼저) */
+  catchAll: string;
+  /** 관제 파츠 이름마다 견적 줄 이름에서 찾을 낱말('도어캐치: 캐치 / 가니쉬: 가니시·가니쉬') */
+  partWords: string;
 };
 export const SHEET_DEFAULTS: ShopSheetOpts = {
   rsc: true,
   rscOnly: true,
   memo: true,
   live: 60,
+  batch: true,
+  paintMin: 75,
+  catchAll: "차체, 기타 부품, 차량전체",
+  partWords: "도어캐치: 캐치 / 가니쉬: 가니시·가니쉬 / 사이드미러: 미러",
 };
 
 type Conf = {
@@ -181,6 +193,9 @@ export async function rscSheetSettings(
   mustOwner(actor);
   if (!Number.isInteger(sheet.live) || sheet.live < 30 || sheet.live > 600)
     throw new UserError("새로 보는 간격은 30~600초입니다");
+  if (!Number.isInteger(sheet.paintMin) || sheet.paintMin < 10 || sheet.paintMin > 480)
+    throw new UserError("도장 한 번 시간은 10~480분입니다");
+  sheet = { ...sheet, catchAll: sheet.catchAll.split(/[,，\n]/).map((x) => x.trim()).filter(Boolean).join(", ") };
   const before = (await rscInfo(db)).sheet;
   await saveConf(db, { sheet }, actor.id);
   await writeAudit(db, {
