@@ -16,6 +16,13 @@ import { WORKPLACE_KIND_LABEL } from "@/modules/platform/workplace-kinds";
 import { DEFAULT_WORK_BASIS, DEFAULT_WP_KINDS, type InspectCfg, type WpKindMap } from "@/modules/repair/work-basis";
 import { isDefaultWork, loadWorkBasis, PROCESS_KEYS, workBasisHistory } from "@/modules/repair/work-basis-store";
 import { groupLabel, groupOf, groupSub, processLabel, STEP_GROUPS, type GroupCfg } from "@/modules/repair/work-rules";
+import { eq } from "drizzle-orm";
+import { workOrder } from "@/db/schema";
+import { loadPolicy } from "@/modules/platform/policy";
+import { seoulDate } from "@/modules/platform/time";
+import { loadPartsTask } from "@/modules/repair/parts-task-store";
+import { backupCount, convertState } from "@/modules/repair/parts-convert";
+import { PartsTaskCard } from "./parts-task-card";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, MiniSelect, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
@@ -25,6 +32,7 @@ import { inspectRowAction, resetWorkAction, revertWorkAction, saveGroupsAction, 
 
 const TABS = [
   { k: "", label: "공정 자주 검사" },
+  { k: "parts", label: "파츠×작업" },
   { k: "groups", label: "공정 묶음" },
   { k: "wpkinds", label: "공정별 작업장" },
   { k: "inspect", label: "최종 검사 항목" },
@@ -56,6 +64,7 @@ export default async function WorkBasisPage({ searchParams }: { searchParams: Pr
         {q.notice && <Notice>{q.notice}</Notice>}
       </div>
       {tab === "" && <ProcCards procs={wb.procs} groups={wb.groups} canEdit={canEdit} changed={!isDefaultWork(wb, "procs")} />}
+      {tab === "parts" && <PartsTab db={db} canEdit={canEdit} />}
       {tab === "groups" && <GroupsCard groups={wb.groups} canEdit={canEdit} changed={!isDefaultWork(wb, "groups")} />}
       {tab === "wpkinds" && (
         <div className="space-y-4">
@@ -395,4 +404,15 @@ async function HistoryCard({ canEdit }: { canEdit: boolean }) {
       </Card>
     </div>
   );
+}
+
+async function PartsTab({ db, canEdit }: { db: Awaited<ReturnType<typeof getDb>>; canEdit: boolean }) {
+  const [cfg, pol, conv, backups, left] = await Promise.all([
+    loadPartsTask(db),
+    loadPolicy(db, seoulDate(new Date())),
+    convertState(db),
+    backupCount(db),
+    db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "steps")).then((r) => r.length),
+  ]);
+  return <PartsTaskCard cfg={cfg} canEdit={canEdit} on={pol["simple.parts_task"] === 1} conv={conv} backups={backups} left={left} />;
 }

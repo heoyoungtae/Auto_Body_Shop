@@ -1,0 +1,155 @@
+// 설정 › 작업·검사 기준 › 파츠×작업(대표 2026-12-05). 견적 줄 → 관제 파츠 짝, (파츠·줄 종류) → 작업 칸, 학습 기준,
+// 지금 학습·새 기준 소급·이전 방식 되돌리기. 고친 값 > 학습 값(최소 표본 이상) > 이름 규칙.
+import Link from "next/link";
+import { partLabel } from "@/modules/repair/body-map";
+import { KIND_LABEL, PART_TASKS, RSC_PARTS, SMALL_LABEL, partOf, tasksOf, type LineKind, type PartsTaskCfg } from "@/modules/repair/parts-task";
+import { processLabel } from "@/modules/repair/work-rules";
+import { seoulDateTime } from "@/modules/platform/time";
+import { AssistForm } from "../../_assist";
+import { MiniSelect, NumberField } from "../../_input";
+import { SubmitButton } from "../../_submit";
+import { Badge, Card } from "../../_ui";
+import { convertPartsAction, learnPartsAction, revertPartsAction, savePartsTaskAction } from "./actions";
+
+const FROM = { set: "고침", learned: "학습", rule: "규칙" } as const;
+const KINDS: LineKind[] = ["detach", "part", "sheet", "paint"];
+
+export function keyLabel(key: string) {
+  const [part, small] = key.split(":");
+  const p = part === "-" ? "부위 없음" : partLabel(part);
+  return small ? `${p} · ${SMALL_LABEL[small] ?? small}` : p;
+}
+
+export function PartsTaskCard({ cfg, canEdit, on, conv, backups, left }: { cfg: PartsTaskCfg; canEdit: boolean; on: boolean; conv: { at: string | null; n: number; revertedAt: string | null }; backups: number; left: number }) {
+  const keys = [...new Set([...Object.keys(cfg.learned.parts), ...Object.keys(cfg.parts)])].sort((a, b) => keyLabel(a).localeCompare(keyLabel(b), "ko"));
+  const partOpts = RSC_PARTS.map((p) => ({ value: p, label: p }));
+  return (
+    <div className="space-y-4">
+      <Card title="파츠×작업 공정" help={{ kind: "panel", id: "set.wbParts" }} actions={<Badge tone={on ? "ok" : "warn"}>{on ? "켜짐" : "꺼짐"}</Badge>}>
+        <p className="text-sm text-[var(--muted)]">
+          켜고 끄기는{" "}
+          <Link href="/settings/simplify" className="text-[var(--accent)] hover:underline">
+            설정 › 간소화
+          </Link>{" "}
+          &apos;파츠×작업 공정&apos;입니다. 학습: {cfg.learned.at ? `${seoulDateTime(new Date(cfg.learned.at))} · 테크베이 차 ${cfg.learned.cars}대` : "아직 안 함"}.
+        </p>
+        {canEdit && (
+          <form action={learnPartsAction} className="mt-2">
+            <SubmitButton variant="secondary">지금 학습</SubmitButton>
+          </form>
+        )}
+      </Card>
+      {canEdit ? (
+        <AssistForm id="wb-parts" action={savePartsTaskAction} className="space-y-4">
+          <Card title="견적 줄 → 관제 파츠">
+            {!keys.length && <p className="text-sm text-[var(--muted)]">학습한 짝이 아직 없습니다. 관제 기록이 쌓이고 &apos;지금 학습&apos;을 누르면 나옵니다. 그 전에는 이름 규칙으로 나눕니다.</p>}
+            {!!keys.length && (
+              <div className="overflow-x-auto">
+                <table className="text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
+                      <th className="py-1.5 pr-3 font-medium">견적 부위</th>
+                      <th className="py-1.5 pr-3 font-medium">지금</th>
+                      <th className="py-1.5 pr-3 font-medium">학습(차 수·비율)</th>
+                      <th className="py-1.5 pr-2 font-medium">고치기</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {keys.map((k) => {
+                      const now = partOf(k, cfg);
+                      const l = cfg.learned.parts[k];
+                      return (
+                        <tr key={k} className="border-b border-[var(--line)] last:border-0">
+                          <td className="py-1 pr-3 whitespace-nowrap">{keyLabel(k)}</td>
+                          <td className="py-1 pr-3 whitespace-nowrap">
+                            {now.part} <span className="text-xs text-[var(--muted)]">{FROM[now.from]}</span>
+                          </td>
+                          <td className="py-1 pr-3 text-xs text-[var(--muted)]">{l ? `${l.part} · ${l.n}대 · ${l.share}%` : "-"}</td>
+                          <td className="py-1 pr-2">
+                            <MiniSelect help="wb.ptPart" name={`p_${k}`} defaultValue={cfg.parts[k] ?? ""} placeholder="학습·규칙대로" options={partOpts} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+          <Card title="파츠·줄 종류 → 작업 칸">
+            <p className="mb-2 text-xs text-[var(--muted)]">체크한 작업 칸을 만듭니다. 학습·규칙과 같으면 저장해도 &apos;고침&apos;이 되지 않고 학습을 계속 따라갑니다. 외주·보정은 차 단위 칸 하나입니다.</p>
+            <div className="overflow-x-auto">
+              <table className="text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
+                    <th className="py-1.5 pr-3 font-medium">파츠</th>
+                    <th className="py-1.5 pr-3 font-medium">줄 종류</th>
+                    {PART_TASKS.map((t) => (
+                      <th key={t} className="px-1.5 py-1.5 text-center font-medium">
+                        {processLabel(t)}
+                      </th>
+                    ))}
+                    <th className="py-1.5 pl-2 font-medium">근거</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {RSC_PARTS.flatMap((p) =>
+                    KINDS.map((kind, i) => {
+                      const now = tasksOf(p, kind, cfg);
+                      const l = cfg.learned.tasks[`${p}|${kind}`];
+                      return (
+                        <tr key={`${p}|${kind}`} className={i === 0 ? "border-t border-[var(--line)]" : ""}>
+                          <td className="py-0.5 pr-3 font-medium whitespace-nowrap">{i === 0 ? p : ""}</td>
+                          <td className="py-0.5 pr-3 whitespace-nowrap">{KIND_LABEL[kind]}</td>
+                          {PART_TASKS.map((t) => (
+                            <td key={t} className="px-1.5 py-0.5 text-center">
+                              <input type="checkbox" name={`t_${p}|${kind}`} value={t} defaultChecked={now.tasks.includes(t)} aria-label={`${p} ${KIND_LABEL[kind]} ${processLabel(t)}`} className="h-4 w-4" />
+                            </td>
+                          ))}
+                          <td className="py-0.5 pl-2 text-xs whitespace-nowrap text-[var(--muted)]">
+                            {FROM[now.from]}
+                            {l ? ` · ${l.n}대` : ""}
+                          </td>
+                        </tr>
+                      );
+                    }),
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+          <Card title="학습·알림 기준">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <NumberField help="wb.ptMin" name="minSamples" unit="대" min={1} max={50} defaultValue={cfg.minSamples} />
+              <NumberField help="wb.ptShare" name="taskShare" unit="%" min={10} max={100} defaultValue={cfg.taskShare} />
+              <NumberField help="wb.ptClaim" name="claimAlertHours" unit="시간" min={0} max={72} defaultValue={cfg.claimAlertHours} />
+            </div>
+          </Card>
+          <SubmitButton>저장</SubmitButton>
+        </AssistForm>
+      ) : (
+        <p className="text-sm text-[var(--muted)]">바꾸는 것은 대표가 합니다. 최소 표본 {cfg.minSamples}대 · 작업 넣는 비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간.</p>
+      )}
+      <Card title="새 기준 소급·이전 방식 되돌리기" help={{ kind: "panel", id: "set.wbPartsConvert" }}>
+        <p className="text-sm">
+          예전 방식 작업 지시서 {left}건 남음 · 소급 {conv.n}건{conv.at ? `(끝 ${seoulDateTime(new Date(conv.at))})` : ""} · 백업 {backups}건
+          {conv.revertedAt ? ` · 되돌림 ${seoulDateTime(new Date(conv.revertedAt))}` : ""}
+        </p>
+        {canEdit && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {left > 0 && (
+              <form action={convertPartsAction}>
+                <SubmitButton variant="secondary">새 기준 소급</SubmitButton>
+              </form>
+            )}
+            {backups > 0 && (
+              <form action={revertPartsAction}>
+                <SubmitButton variant="secondary">이전 방식으로 되돌리기</SubmitButton>
+              </form>
+            )}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}

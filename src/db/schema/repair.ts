@@ -248,6 +248,8 @@ export const workOrder = pgTable(
       .notNull()
       .references(() => estimate.id),
     status: text("status", { enum: WO_STATUSES }).notNull().default("planned"),
+    /** 공정 방식(대표 2026-12-05): parts=파츠×작업(관제와 같음), steps=예전 12공정·3묶음(백업 방식) */
+    mode: text("mode").notNull().default("steps"),
     /** 출고 약속일(견적의 출고 예정일에서 불러옴) */
     dueDate: text("due_date"),
     /** 제조사 수리 매뉴얼·도료 TDS 특이사항(용접 방식, 교환 불가 부품, 건조 조건) */
@@ -274,6 +276,8 @@ export const workStep = pgTable(
       .references(() => workOrder.id),
     seq: integer("seq").notNull(),
     process: text("process").notNull(),
+    /** 파츠×작업 방식의 파츠(관제 파츠 이름: 앞범퍼·차체 …). null = 차 단위(외주·보정·재작업) 또는 예전 방식 */
+    part: text("part"),
     lineIds: jsonb("line_ids").$type<string[]>().notNull().default([]),
     assignee: uuid("assignee").references(() => appUser.id),
     /** 담당의 역량이 단독 배정 기준 미만일 때 함께 지정하는 지도자(역량 3단계 이상) */
@@ -291,8 +295,27 @@ export const workStep = pgTable(
     note: text("note"),
     /** 관제 값으로 바꾸기 전 우리 앱 값(담당·시작·끝·끝낸 사람·걸린 분). 우리 배정과 관제 실제를 비교하려고 남긴다(대표 2026-12-05) */
     appRecord: jsonb("app_record").$type<AppRecord>(),
+    /** 관제가 출고 때 저절로 완료한 칸(작업자 미상, 작업 효율 평가에서 뺌) */
+    rscAuto: boolean("rsc_auto").notNull().default(false),
+    /** 새 기준 소급 때 옛 공정 시간을 나눠 넣은 추정값(테크베이 차는 관제 실제 값이라 false) */
+    estimated: boolean("estimated").notNull().default(false),
   },
   (t) => [index("work_step_wo_idx").on(t.workOrderId)],
+);
+
+/** 공정 방식을 바꿀 때(새 기준 소급) 옛 공정 줄 백업. '이전 방식으로 되돌리기'에서 다시 넣는다(대표 2026-12-05 "혹시 모를 백업") */
+export const workStepBackup = pgTable(
+  "work_step_backup",
+  {
+    id: id(),
+    workOrderId: uuid("work_order_id")
+      .notNull()
+      .references(() => workOrder.id),
+    mode: text("mode").notNull(),
+    rows: jsonb("rows").$type<Record<string, unknown>[]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("work_step_backup_wo_uq").on(t.workOrderId)],
 );
 
 /** 최종 검사(F-05-01, STD-05). 회차마다 한 줄. 검사자는 주 작업자가 아니어야 한다 */

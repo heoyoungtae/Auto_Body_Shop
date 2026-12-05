@@ -2,6 +2,9 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { isWorkReset, saveGroups, saveWpKinds, moveInspectItem, removeInspectItem, resetWorkBasis, revertWorkBasis, saveInspectItem, saveIntakeLists, saveProcCfg, toggleInspectItem, PROCESS_KEYS } from "@/modules/repair/work-basis-store";
+import { loadPartsTask, learnNow, savePartsTask } from "@/modules/repair/parts-task-store";
+import { RSC_PARTS, tasksOf } from "@/modules/repair/parts-task";
+import { convertAll, revertAll } from "@/modules/repair/parts-convert";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/work-basis";
@@ -86,4 +89,45 @@ export async function resetWorkAction(form: FormData) {
 export async function revertWorkAction(form: FormData) {
   const user = await requireUser();
   await run("history", async () => revertWorkBasis(await getDb(), user, s(form, "at")), "그 바꿈이 바꾼 것만 바로 전으로 되돌렸습니다(되돌린 것도 이력에 남습니다)");
+}
+
+// 파츠×작업(대표 2026-12-05)
+export async function savePartsTaskAction(form: FormData) {
+  const user = await requireUser();
+  await run(
+    "parts",
+    async () => {
+      const db = await getDb();
+      const cur = await loadPartsTask(db);
+      const bare = { ...cur, parts: {}, tasks: {} };
+      const parts: Record<string, string> = {};
+      const tasks: Record<string, string[]> = {};
+      for (const [k, v] of form.entries()) if (k.startsWith("p_") && String(v)) parts[k.slice(2)] = String(v);
+      for (const part of RSC_PARTS)
+        for (const kind of ["detach", "part", "sheet", "paint"] as const) {
+          const got = form.getAll(`t_${part}|${kind}`).map(String);
+          const base = tasksOf(part, kind, bare).tasks;
+          // 학습·규칙과 같으면 고친 값으로 두지 않는다(학습을 계속 따라감)
+          if (got.length && (got.length !== base.length || got.some((t) => !(base as string[]).includes(t)))) tasks[`${part}|${kind}`] = got;
+        }
+      const n = (k: string, d: number) => (s(form, k) === "" ? d : Number(s(form, k)));
+      return savePartsTask(db, user, { parts, tasks, minSamples: n("minSamples", cur.minSamples), taskShare: n("taskShare", cur.taskShare), claimAlertHours: n("claimAlertHours", cur.claimAlertHours) });
+    },
+    "파츠×작업 짝을 저장했습니다. 다음에 만드는 작업 지시서부터 씁니다",
+  );
+}
+
+export async function learnPartsAction() {
+  const user = await requireUser();
+  await run("parts", async () => learnNow(await getDb(), user), "관제 기록으로 학습했습니다");
+}
+
+export async function convertPartsAction() {
+  const user = await requireUser();
+  await run("parts", async () => convertAll(await getDb(), user), "새 기준으로 소급했습니다. 옛 공정 줄은 백업해 두었습니다");
+}
+
+export async function revertPartsAction() {
+  const user = await requireUser();
+  await run("parts", async () => revertAll(await getDb(), user), "이전 방식으로 되돌렸습니다. '파츠×작업 공정'을 껐습니다");
 }

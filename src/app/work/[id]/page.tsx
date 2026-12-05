@@ -11,6 +11,7 @@ import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { processEquipmentWarnings } from "@/modules/equipment/service";
 import { fmtMinutes } from "@/modules/repair/labor";
 import { WO_STATUS_LABEL, checkValue, damageProgress, groupSteps, isProcess, processLabel } from "@/modules/repair/work-rules";
+import { CAR_TASKS, PART_TASKS, subProcs } from "@/modules/repair/parts-task";
 import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { CarMap } from "../../repairs/car-map";
@@ -91,9 +92,11 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
   const w = await getWorkOrder(db, id);
   const checkAll = (await loadPolicy(db, seoulDate()))["simple.check_all"] === 1;
   // 간소화 '공정 3묶음'(simple.step_groups)·'공정 사진 묶음 단위로 받기'(simple.photo_per_group, 보험 건 제외)
-  const grouped = await groupMode(db);
+  // 파츠×작업 지시서(대표 2026-12-05)는 만들 때 방식 그대로. 예전 지시서는 3묶음·공정마다(백업 방식)
+  const parts = w.mode === "parts";
+  const grouped = !parts && (await groupMode(db));
   // 묶음 단위 사진이면 묶음 최소 장수(정책값 work.group_min_photos, 처음 0=선택), 아니면 false
-  const minGroup = grouped ? await photoPerGroup(db, w.ro.id) : false;
+  const minGroup = grouped || parts ? await photoPerGroup(db, w.ro.id) : false;
   const perGroup = minGroup !== false;
   const boss = can(user, "work.assign");
   const open = w.status !== "done";
@@ -167,13 +170,15 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="space-y-4 xl:col-span-2">
-          {grouped &&
+          {parts && <PartsView w={w} user={user} boss={boss} open={open} procs={procs} perGroup={minGroup} checkAll={checkAll} colorCode={v.colorCode} follows={!!follows} eqWarn={eqWarn} />}
+          {!parts && grouped &&
             groupSteps(w.steps, stepGroups).map((g, gi) => {
               const todo = g.steps.filter((s) => !s.endedAt);
               const mine = boss || g.steps.some((s) => s.assignee === user.id);
               const started = todo.some((s) => s.startedAt);
               const state = g.done ? "done" : started ? "started" : g.open ? "ready" : "waiting";
-              const can = open && g.open && mine;
+              // 앞 묶음이 남아 있어도 막지 않는다(대표 2026-12-05). 차례는 알림만
+              const can = open && mine;
               // 묶음당 사진이면 사진을 받을 공정 하나(사진이 필요한 첫 공정)
               const target = todo.find((s) => isProcess(s.process) && procs[s.process].photo) ?? todo[0];
               const strips = g.steps.filter((s) => (perGroup ? s === target : !s.endedAt && isProcess(s.process) && procs[s.process].photo) || s.photos.length > 0);
@@ -196,7 +201,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                           </li>
                         ))}
                       </ul>
-                      {state === "waiting" && <p className="text-[var(--muted)]">앞 묶음이 끝나면 할 수 있습니다.</p>}
+                      {state === "waiting" && <p className="text-xs text-[var(--warn)]">차례 알림: 앞 묶음이 아직 남아 있습니다(막지 않음).</p>}
 
                       {boss && open && !g.done && (
                         <details>
@@ -266,7 +271,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                 </div>
               );
             })}
-          {!grouped && w.steps.map((s, i) => {
+          {!parts && !grouped && w.steps.map((s, i) => {
             const p = isProcess(s.process) ? procs[s.process] : null;
             const mine = s.assignee === user.id || boss;
             const state = s.endedAt ? "done" : s.startedAt ? "started" : s.blockedBy.length ? "waiting" : "ready";
@@ -288,7 +293,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                       {s.startedAt && ` · 시작 ${fmtTime(s.startedAt)}`}
                       {s.endedAt && ` · 끝 ${fmtTime(s.endedAt)} (${fmtMinutes(s.actualMinutes ?? 0)})`}
                     </p>
-                    {state === "waiting" && <p className="text-[var(--muted)]">앞 공정을 기다립니다: {s.blockedBy.join(", ")}</p>}
+                    {state === "waiting" && <p className="text-xs text-[var(--warn)]">차례 알림(막지 않음): 앞 공정 {s.blockedBy.join(", ")}이(가) 아직 남아 있습니다</p>}
 
                     {boss && open && !s.endedAt && (
                       <details>
@@ -307,7 +312,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                       </details>
                     )}
 
-                    {state === "ready" && mine && s.assignee && open && (eqWarn.get(s.process)?.length ?? 0) > 0 && (
+                    {(state === "ready" || state === "waiting") && mine && s.assignee && open && (eqWarn.get(s.process)?.length ?? 0) > 0 && (
                       <div className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] p-2 text-sm">
                         <b>설비 확인</b>
                         <ul className="list-disc pl-5">
@@ -320,7 +325,7 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
                         </Link>
                       </div>
                     )}
-                    {state === "ready" && mine && s.assignee && open && (
+                    {(state === "ready" || state === "waiting") && mine && s.assignee && open && (
                       <form action={workAction}>
                         <Hidden woId={w.id} stepId={s.id} intent="start" />
                         <SubmitButton>공정 시작</SubmitButton>
@@ -358,7 +363,16 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
         </div>
 
         <div className="space-y-4 xl:sticky xl:top-[4.5rem]">
-          {boss && open && w.steps.some((s) => !s.assignee && !s.endedAt) && (
+          {boss && open && w.steps.some((s) => !s.endedAt) && (
+            <Card title="남은 것 모두 끝" help={{ kind: "panel", id: "work.finishRest" }}>
+              <form action={workAction} className="flex items-center gap-2">
+                <Hidden woId={w.id} intent="finishRest" />
+                <span className="text-sm text-[var(--muted)]">남은 {w.steps.filter((s) => !s.endedAt).length}개</span>
+                <SubmitButton variant="secondary">모두 끝</SubmitButton>
+              </form>
+            </Card>
+          )}
+          {!parts && boss && open && w.steps.some((s) => !s.assignee && !s.endedAt) && (
             <Card title="한꺼번에 배정" help={{ kind: "panel", id: "work.assignRest" }}>
               <AssistForm id={`war-${w.id}`} action={workAction} className="space-y-3">
                 <Hidden woId={w.id} intent="assignRest" />
@@ -397,5 +411,147 @@ export default async function WorkOrderPage({ params, searchParams }: { params: 
         </div>
       </div>
     </div>
+  );
+}
+
+type WO = Awaited<ReturnType<typeof getWorkOrder>>;
+type Cell = WO["steps"][number];
+
+/**
+ * 파츠×작업 지시서(대표 2026-12-05): 작업마다 한 칸 묶음, 파츠는 칩. 파츠를 고르고 '시작'·'끝'을 누르면
+ * 아무도 안 잡은 칸은 누른 사람이 잡는다. 차례는 알림만. 테크베이 차(관제 따라감)는 관제를 읽어 채워진다
+ */
+function PartsView({
+  w,
+  user,
+  boss,
+  open,
+  procs,
+  perGroup,
+  checkAll,
+  colorCode,
+  follows,
+  eqWarn,
+}: {
+  w: WO;
+  user: { id: string; roles: readonly string[] };
+  boss: boolean;
+  open: boolean;
+  procs: Awaited<ReturnType<typeof loadWorkBasis>>["procs"];
+  perGroup: number | false;
+  checkAll: boolean;
+  colorCode: string | null;
+  follows: boolean;
+  eqWarn: Map<string, string[]>;
+}) {
+  const tech = boss || user.roles.includes("technician");
+  const tasks = [...PART_TASKS, ...CAR_TASKS].filter((p) => w.steps.some((s) => s.process === p));
+  const lineName = (lid: string) => sideText(w.lines.find((l) => l.id === lid)?.name);
+  return (
+    <>
+      {tasks.map((p, ti) => {
+        const cells = w.steps.filter((s) => s.process === p);
+        const left = cells.filter((s) => !s.endedAt);
+        const state = !left.length ? "done" : cells.some((s) => s.startedAt) ? "started" : "ready";
+        const mineOk = (s: Cell) => s.assignee === user.id || boss || (!s.assignee && tech);
+        const can = open && left.some(mineOk);
+        const subs = subProcs(p);
+        const needPhoto = subs.some((x) => isProcess(x) && procs[x].photo);
+        const photos = cells.reduce((a, s) => a + s.photos.length, 0);
+        const target = left.find(mineOk) ?? left[0];
+        const before = [...new Set(left.flatMap((s) => s.before))];
+        const warn = [...new Set(left.filter((s) => !s.startedAt).flatMap(() => eqWarn.get(p) ?? []))];
+        return (
+          <div key={p} id={`task-${p}`}>
+            <Card
+              title={`${ti + 1}. ${processLabel(p)}`}
+              help={{ kind: "panel", id: "work.task" }}
+              actions={<Badge tone={state === "done" ? "ok" : state === "started" ? "accent" : "warn"}>{{ done: "끝", started: "작업 중", ready: "할 것" }[state]}</Badge>}
+            >
+              <div className="space-y-2 text-sm">
+                <ul className="flex flex-wrap gap-1.5">
+                  {cells.map((s) => (
+                    <li
+                      key={s.id}
+                      title={s.lineIds.map(lineName).filter(Boolean).join(" · ")}
+                      className={`rounded-md border px-2 py-1 text-xs ${s.endedAt ? "border-[var(--ok)] bg-[var(--ok-soft)]" : s.startedAt ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}
+                    >
+                      <b>{s.part ?? "차"}</b> · {s.assigneeName ?? "미정"}
+                      {s.endedAt ? ` · 끝 ${fmtTime(s.endedAt)}${s.rscAuto ? "(관제 저절로)" : ""}` : s.startedAt ? ` · ${fmtTime(s.startedAt)}~` : ""}
+                      {s.workplaceName && ` · ${s.workplaceName}`}
+                    </li>
+                  ))}
+                </ul>
+                {before.length > 0 && <p className="text-xs text-[var(--warn)]">차례 알림(막지 않음): {before.join(", ")} 남음</p>}
+                {follows && left.length > 0 && <p className="text-xs text-[var(--muted)]">테크베이 관제를 읽어 채워집니다. 공장장은 손으로 끝낼 수도 있습니다.</p>}
+                {can && warn.length > 0 && <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] p-2 text-xs">설비 확인: {warn.join(" / ")}</p>}
+                {target && can && (needPhoto || target.photos.length > 0) && (
+                  <PhotoStrip fields={{ woId: w.id, stepId: target.id }} upload={uploadStepPhotoAction} remove={removeStepPhotoAction} photos={target.photos} editable={!target.endedAt} label={`${processLabel(p)} 사진`} />
+                )}
+                {can && (
+                  <AssistForm id={`wt-${w.id}-${p}`} action={workAction} className="space-y-2 rounded-md border border-[var(--line)] p-2">
+                    <input type="hidden" name="woId" value={w.id} />
+                    <input type="hidden" name="process" value={p} />
+                    <CheckGroup
+                      help="work.cells"
+                      name="cells"
+                      options={left.filter(mineOk).map((s) => ({ value: s.id, label: `${s.part ?? "차"}${s.assignee && s.assignee !== user.id ? `(${s.assigneeName})` : ""}` }))}
+                      defaultChecked={left.filter((s) => s.assignee === user.id || !s.assignee).map((s) => s.id)}
+                    />
+                    <details>
+                      <summary className="cursor-pointer text-xs text-[var(--accent)]">끝낼 때: 자주 검사{subs.some((x) => x === "sheet" || x === "color" || x === "dry") ? "·기록" : ""}</summary>
+                      <div className="mt-2 space-y-2">
+                        <CheckGroup help="work.checks" name="checks" options={subs.flatMap((x) => (isProcess(x) ? procs[x].checks.map((c) => ({ value: checkValue(x, c), label: subs.length > 1 ? `${processLabel(x) === processLabel(p) ? "도장" : processLabel(x)}: ${c}` : c })) : []))} allLabel={checkAll ? "모두 이상 없음" : undefined} />
+                        <DetailFields processes={subs} colorCode={colorCode} />
+                        <TextAreaField help="work.stepNote" name="stepNote" rows={2} />
+                      </div>
+                    </details>
+                    <p className={`text-xs ${needPhoto && perGroup === false && photos < 1 ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}>
+                      사진 {needPhoto ? (perGroup === false ? `1장 이상(지금 ${photos}장)` : perGroup > 0 ? `${perGroup}장 이상(지금 ${photos}장)` : `선택(지금 ${photos}장)`) : "필요 없음"}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {left.some((s) => !s.startedAt) && (
+                        <SubmitButton variant="secondary" name="intent" value="startCells" noValidate>
+                          ▶ 시작
+                        </SubmitButton>
+                      )}
+                      <SubmitButton name="intent" value="finishCells">
+                        끝
+                      </SubmitButton>
+                    </div>
+                  </AssistForm>
+                )}
+                {boss && open && left.length > 0 && (
+                  <details>
+                    <summary className="cursor-pointer text-xs text-[var(--accent)]">담당 정하기(공장장)</summary>
+                    <AssistForm id={`wta-${w.id}-${p}`} action={workAction} className="mt-2 grid gap-2 md:grid-cols-3">
+                      <Hidden woId={w.id} intent="assignCells" />
+                      <CheckGroup help="work.cells" name="cells" options={left.map((s) => ({ value: s.id, label: s.part ?? "차" }))} defaultChecked={left.filter((s) => !s.assignee).map((s) => s.id)} />
+                      <SelectField help="work.assignee" name="assignee" required placeholder="고르기" options={w.workers.map((u) => ({ value: u.id, label: `${u.name}(${u.role})` }))} />
+                      <div className="self-end">
+                        <SubmitButton variant="secondary">담당 저장</SubmitButton>
+                      </div>
+                    </AssistForm>
+                  </details>
+                )}
+                {cells.some((s) => s.endedAt && (s.checks.length || Object.keys(s.detail).length || s.note)) && (
+                  <div className="space-y-0.5 text-xs text-[var(--muted)]">
+                    {cells
+                      .filter((s) => s.endedAt && (s.checks.length || Object.keys(s.detail).length || s.note))
+                      .map((s) => (
+                        <p key={s.id}>
+                          {s.part ?? "차"}: {s.checks.length ? `자주 검사 ${s.checks.length}개` : ""}
+                          {Object.entries(s.detail).length > 0 && ` · 기록: ${Object.entries(s.detail).map(([k, val]) => `${DETAIL_LABEL[k] ?? k} ${val}`).join(" · ")}`}
+                          {s.note && ` · ${s.note}`}
+                        </p>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+          </div>
+        );
+      })}
+    </>
   );
 }

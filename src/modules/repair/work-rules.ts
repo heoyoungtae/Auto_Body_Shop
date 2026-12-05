@@ -1,22 +1,32 @@
 // 작업(STD-04): 공정 목록·순서·자주 검사. 화면과 서버가 함께 쓴다.
-// 공정 흐름(5절): 탈부착 → 판금 → 퍼티·서페이서 → 마스킹 → 조색(3~4와 병행) → 도장 → 건조 → 도장 마무리(연마) → 조립·작동 확인 → 최종 검사(STD-05)
-// 덴트·광택 작업은 하지 않는다(대표 2026-11-22). 'polish' 공정은 도장한 면을 다듬는 '도장 마무리(연마)'다.
+// 공정 흐름(5절): 탈착 → 부품 → 판금 → 샌딩(퍼티·서페이서) → 조색/도장 → 부착(조립·작동 확인) → 최종 검사(STD-05).
+// 2026-12-05 대표: 테크베이 관제와 같은 파츠×작업으로 바꾼다. 작업 이름은 관제와 같게(탈착·부품·판금·샌딩·조색/도장·부착),
+// 관제에 짝이 없는 외주·보정·재작업은 차 단위 작업. 조색·마스킹·건조는 예전 12공정·3묶음(백업 방식)에서만 따로 쓴다.
+// 덴트·광택 작업은 하지 않는다(대표 2026-11-22). 도장 마무리(연마) 공정은 없앴다(대표 2026-12-05): 자주 검사 한 줄을 조색/도장으로 옮김.
+// 지난 기록의 'polish' 공정 줄은 그대로 읽을 수 있게 남긴다.
 
 export const PROCESSES = {
-  detach: { label: "탈부착", rank: 1, checks: ["커넥터 분리 전 배터리(-) 차단", "부품·볼트·클립을 수리 건 바구니에 보관", "부품 수량 일치·분해 중 손상 없음"], photo: true, std: "재사용 불가 클립 교환 목록을 메모에 적습니다." },
+  detach: { label: "탈착", rank: 1, checks: ["커넥터 분리 전 배터리(-) 차단", "부품·볼트·클립을 수리 건 바구니에 보관", "부품 수량 일치·분해 중 손상 없음"], photo: true, std: "재사용 불가 클립 교환 목록을 메모에 적습니다." },
+  parts: { label: "부품", rank: 1, checks: ["부품 번호·수량이 견적과 같음", "부품 손상·변형 없음"], photo: false, std: "교환 부품이 왔는지 확인합니다." },
   outsource: { label: "외주(계측·특수 작업)", rank: 1, checks: ["외주 결과지 받음", "결과지 내용을 공장장에게 보고"], photo: true, std: "결과지를 사진으로 올립니다." },
   sheet: { label: "판금·용접", rank: 2, checks: ["단차·간격이 반대편과 같음", "용접은 제조사 지정 방식(스폿·MIG·브레이징)", "용접부 방청·실러 처리"], photo: true, std: "용접 방식을 메모에 적습니다." },
-  putty: { label: "퍼티·서페이서", rank: 3, checks: ["퍼티 두께 제품 기준(통상 3mm) 이하", "단계별 샌딩·가이드 코트 사용", "핀홀·샌딩 자국·가장자리 단차 없음"], photo: true, std: "" },
+  putty: { label: "샌딩", rank: 3, checks: ["퍼티 두께 제품 기준(통상 3mm) 이하", "단계별 샌딩·가이드 코트 사용", "핀홀·샌딩 자국·가장자리 단차 없음"], photo: true, std: "" },
   color: { label: "조색", rank: 3, checks: ["컬러 코드 배합에서 시작", "시편을 인접 패널과 자연광·색도등에서 비교", "배합 기록 저장"], photo: true, std: "시편 사진과 배합(도료 회사·배합 번호·로트)을 남깁니다. 퍼티·마스킹과 함께 진행할 수 있습니다." },
   mask: { label: "마스킹", rank: 4, checks: ["유리·고무·센서·번호판 덮음", "백 마스킹으로 테두리 자국 방지", "누락 부위 없음"], photo: false, std: "" },
-  paint: { label: "도장", rank: 6, checks: ["도장 부스 안에서 작업·온습도 기록", "도료 TDS의 도막 두께·플래시 타임 준수", "먼지·흘러내림·오렌지 필 없음"], photo: true, std: "다친 판만 칠합니다. 옆 판까지 번지게 칠하지 않습니다." },
+  paint: { label: "조색/도장", rank: 6, checks: ["도장 부스 안에서 작업·온습도 기록", "도료 TDS의 도막 두께·플래시 타임 준수", "먼지·흘러내림·오렌지 필 없음", "먼지·흐름 자국은 클리어층 안에서만 다듬음(스월·버닝 없음)"], photo: true, std: "다친 판만 칠합니다. 옆 판까지 번지게 칠하지 않습니다." },
   dry: { label: "건조", rank: 7, checks: ["TDS의 온도·시간 준수", "건조 전 이동하지 않음"], photo: false, std: "온도와 시간을 적습니다." },
   polish: { label: "도장 마무리(연마)", rank: 8, checks: ["먼지 자국·흐름 자국을 클리어층 두께 안에서만 연마", "연마 자국(스월)·버닝 없음"], photo: true, std: "새로 칠한 면만 다듬습니다." },
   calibrate: { label: "센서·카메라 보정", rank: 9, checks: ["경고등 꺼짐", "센서·카메라 기능 확인", "보정 결과지 받음(외주면 결과지)"], photo: true, std: "결과지를 사진으로 올립니다." },
-  assemble: { label: "조립·작동 확인", rank: 10, checks: ["분해 역순 조립·볼트 체결", "등화·센서·카메라 작동 확인", "커버 걷기 전 실내 확인·세차"], photo: true, std: "" },
+  assemble: { label: "부착", rank: 10, checks: ["분해 역순 조립·볼트 체결", "등화·센서·카메라 작동 확인", "커버 걷기 전 실내 확인·세차"], photo: true, std: "" },
   rework: { label: "재작업(검사 불합격)", rank: 11, checks: ["불합격 항목을 고침", "그 작업으로 영향받은 부분 확인"], photo: true, std: "최종 검사의 불합격 내용을 고칩니다. 끝나면 다시 검사합니다." },
 } as const;
 export type Process = keyof typeof PROCESSES;
+/** 없앤 공정(지난 기록 보기만): 도장 마무리(연마) 대표 2026-12-05 */
+export const RETIRED_PROCESSES: readonly string[] = ["polish"];
+/** 파츠×작업 방식에만 있는 작업(3묶음에 넣지 않음) */
+export const PARTS_ONLY_PROCESSES: readonly string[] = ["parts"];
+/** 3묶음(백업 방식)에 나누는 공정 */
+export const GROUP_PROCESSES = (Object.keys(PROCESSES) as Process[]).filter((p) => !RETIRED_PROCESSES.includes(p) && !PARTS_ONLY_PROCESSES.includes(p));
 export const isProcess = (s: string): s is Process => s in PROCESSES;
 export const processLabel = (p: string) => (isProcess(p) ? PROCESSES[p].label : p);
 
@@ -51,7 +61,8 @@ export function workKind(l: Pick<ApprovedLine, "category" | "name" | "laborCode"
   return /보정|센서|카메라/.test(l.name) ? "calibrate" : "etc";
 }
 
-/** 승인한 견적 줄 → 공정. 승인하지 않은 줄은 넣지 않는다(STD-04 4절 1). 도장이 있으면 마스킹·조색·건조·도장 마무리(연마)를, 판금이면 퍼티를 붙인다 */
+/** (백업 방식: 12공정·3묶음) 승인한 견적 줄 → 공정. 승인하지 않은 줄은 넣지 않는다(STD-04 4절 1). 도장이 있으면 마스킹·조색·건조를, 판금이면 퍼티를 붙인다.
+ *  도장 마무리(연마)는 없앴다(대표 2026-12-05) */
 export function buildSteps(lines: ApprovedLine[]): StepDraft[] {
   const by = new Map<Process, StepDraft>();
   const add = (p: Process, l?: ApprovedLine, minutes = 0) => {
@@ -71,7 +82,7 @@ export function buildSteps(lines: ApprovedLine[]): StepDraft[] {
       add("putty", l);
     }
     if (k === "paint") {
-      for (const p of ["mask", "color", "paint", "dry", "polish"] as const) add(p, l, p === "paint" ? m : 0);
+      for (const p of ["mask", "color", "paint", "dry"] as const) add(p, l, p === "paint" ? m : 0);
     }
     if (k === "outsource") add("outsource", l, m);
     if (k === "calibrate") add("calibrate", l, m);
@@ -83,7 +94,8 @@ export function buildSteps(lines: ApprovedLine[]): StepDraft[] {
 
 type StepLike = { id: string; process: string; endedAt: Date | null };
 
-/** 이 공정을 시작하려면 끝나 있어야 하는 앞 공정(4절 5). 조색은 퍼티·마스킹과 병행할 수 있어 마스킹의 앞 공정이 아니다 */
+/** 차례상 앞 공정 중 아직 안 끝난 것(4절 5). 막지 않고 알림으로만 쓴다(대표 2026-12-05 "우리 앱은 막힘없이").
+ *  조색은 퍼티·마스킹과 병행할 수 있어 마스킹의 앞 공정이 아니다 */
 export function blockers<T extends StepLike>(steps: T[], step: T): T[] {
   const rank = (s: StepLike) => (isProcess(s.process) ? PROCESSES[s.process].rank : 99);
   const r = rank(step);
@@ -148,7 +160,7 @@ export function damageProgress(
 export const STEP_GROUPS = [
   { key: "prep", label: "판금 준비", sub: "탈부착·외주·판금·퍼티", processes: ["detach", "outsource", "sheet", "putty"] },
   { key: "paint", label: "도장", sub: "조색·마스킹·도장·건조", processes: ["color", "mask", "paint", "dry"] },
-  { key: "finish", label: "마무리", sub: "도장 마무리·보정·조립", processes: ["polish", "calibrate", "assemble"] },
+  { key: "finish", label: "마무리", sub: "보정·조립", processes: ["calibrate", "assemble"] },
   { key: "rework", label: "재작업", sub: "검사 불합격 고침", processes: ["rework"] },
 ] as const;
 export type GroupKey = (typeof STEP_GROUPS)[number]["key"];
@@ -159,7 +171,7 @@ type Groups = readonly GroupCfg[];
 export const isGroupKey = (k: string): k is GroupKey => STEP_GROUPS.some((g) => g.key === k);
 export const groupOf = (process: string, groups: Groups = DEFAULT_GROUPS): GroupKey => groups.find((g) => g.processes.includes(process))?.key ?? "finish";
 export const groupLabel = (k: string, groups: Groups = DEFAULT_GROUPS) => groups.find((g) => g.key === k)?.label ?? k;
-const SHORT: Partial<Record<string, string>> = { outsource: "외주", sheet: "판금", putty: "퍼티", polish: "도장 마무리", calibrate: "보정", assemble: "조립" };
+const SHORT: Partial<Record<string, string>> = { detach: "탈부착", outsource: "외주", sheet: "판금", putty: "퍼티", paint: "도장", polish: "도장 마무리", calibrate: "보정", assemble: "조립" };
 /** 묶음 아래 작은 글씨(들어 있는 공정) */
 export const groupSub = (g: GroupCfg) => (g.key === "rework" ? "검사 불합격 고침" : g.processes.map((p) => SHORT[p] ?? processLabel(p)).join("·"));
 
@@ -170,7 +182,7 @@ export const groupSub = (g: GroupCfg) => (g.key === "rework" ? "검사 불합격
 export function groupOrderIssue(groups: Groups): string | null {
   const order = STEP_GROUPS.map((g) => g.key);
   const idx = (p: Process) => order.indexOf(groupOf(p, groups));
-  const ps = (Object.keys(PROCESSES) as Process[]).filter((p) => p !== "rework");
+  const ps = GROUP_PROCESSES.filter((p) => p !== "rework");
   for (const a of ps)
     for (const b of ps)
       if (PROCESSES[a].rank < PROCESSES[b].rank && idx(a) > idx(b))

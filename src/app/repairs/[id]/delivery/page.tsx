@@ -19,6 +19,7 @@ import { deliveryAction } from "../../qc-actions";
 import { claimView } from "@/modules/repair/claims";
 import { creditCheck } from "@/modules/money/credit";
 import { RECEIPT_KINDS } from "@/modules/money/rules";
+import { rscLeftOf } from "@/modules/partner/rsc-follow";
 
 const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
@@ -32,6 +33,8 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
   const policy = await loadPolicy(db, seoulDate());
   const desk = can(user, "delivery.do");
   const ready = r.status === "ready";
+  // 테크베이 차: 관제에 남은 작업 알림(막지 않음, 대표 2026-12-05)
+  const rscLeft = ready ? await rscLeftOf(db, id).catch(() => null) : null;
   const cv = r.insurance !== "self" ? await claimView(db, id) : null;
   // 업체 고객: 외상 현황(잔액·한도·연체)과 이번 출고를 더했을 때의 경고
   const credit = r.insurance === "self" ? await creditCheck(db, r.customer.id, st?.totalWon ?? 0) : null;
@@ -121,6 +124,11 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
       </PageTitle>
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
+      {rscLeft && (rscLeft.left.length > 0 || rscLeft.error) && (
+        <p className="mt-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+          {rscLeft.left.length > 0 ? `테크베이 관제에 아직 남은 작업: ${rscLeft.left.join(", ")}.` : `관제 확인 못 함: ${rscLeft.error}.`} 출고는 막지 않습니다. 출고 뒤에도 관제 출고가 확인될 때까지(최대 14일) 관제를 읽어 작업 기록을 채웁니다.
+        </p>
+      )}
       {!ready && r.status !== "delivered" && <p className="mt-3 text-sm text-[var(--muted)]">최종 검사에 합격하면 출고 대기가 됩니다.</p>}
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start">
