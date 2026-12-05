@@ -14,6 +14,7 @@ import { stock, stockledger, turnover } from "./reports-stock";
 import { bsReport, cashflow, funds, ledger, plReport } from "./reports-books";
 import { budgetReport } from "./reports-plan";
 import { rscReport } from "./reports-rsc";
+import { workEvalReport } from "./reports-workeval";
 import type { Unit } from "./service";
 
 const RAW: Record<string, Builder> = {
@@ -22,6 +23,7 @@ const RAW: Record<string, Builder> = {
   revenue,
   productivity,
   rsc: rscReport,
+  workeval: workEvalReport,
   budget: budgetReport,
   pl: plReport,
   bs: bsReport,

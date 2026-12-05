@@ -118,6 +118,10 @@ describe("관제 따라 공정 진행", () => {
     expect(rep.body.tables.find((t) => t.key === "worker")!.rows[0].cells[0]).toBe(tech.name);
     expect(rep.body.tables.find((t) => t.key === "compare")!.rows.length).toBeGreaterThan(0);
 
+    // 작업 효율 평가: 5건뿐이라 '자료 부족'
+    const ev = await runReport(db, owner(), "workeval", customPeriod("2026-11-09", "2026-11-09"), "prev", t1);
+    expect(ev.body.tables.find((t) => t.key === "score")!.rows[0].cells.slice(0, 2)).toEqual([tech.name, "자료 부족"]);
+
     // 다시 읽어도 기록이 겹치지 않음
     await rscFollowTick(db, new Date(t1.getTime() + 11 * 60_000), rsc);
     expect((await db.select().from(rscLog)).length).toBe(11);

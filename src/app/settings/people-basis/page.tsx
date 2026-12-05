@@ -18,13 +18,15 @@ import { NumberField, RadioRow, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveItemsAction } from "./actions";
+import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveEvalAction, saveItemsAction } from "./actions";
+import { CRITERIA, EVAL_DEFAULTS, loadEvalOpts } from "@/modules/staff/work-eval";
 
 const TABS = [
   { k: "", label: "작업 배정" },
   { k: "onboard", label: "신입 온보딩" },
   { k: "items", label: "평가·퇴직 항목" },
   { k: "numbers", label: "숫자 기준" },
+  { k: "eval", label: "작업 효율 평가" },
   { k: "view", label: "보기만" },
   { k: "history", label: "바꾼 이력" },
 ] as const;
@@ -70,6 +72,7 @@ export default async function PeopleBasisPage({ searchParams }: { searchParams: 
       {tab === "onboard" && <OnboardCard pb={pb} canEdit={canEdit} />}
       {tab === "items" && <ItemsCards pb={pb} canEdit={canEdit} />}
       {tab === "numbers" && <NumbersCard canEdit={canEdit} />}
+      {tab === "eval" && <EvalCard canEdit={canEdit} />}
       {tab === "view" && <ViewCard />}
       {tab === "history" && <HistoryCard canEdit={canEdit} />}
     </>
@@ -294,5 +297,72 @@ async function HistoryCard({ canEdit }: { canEdit: boolean }) {
         )}
       </Card>
     </div>
+  );
+}
+
+/** 작업 효율 평가 기준(대표 2026-12-05). 설명(목적·방법·기준·조건·판정)은 ? 도움말에 */
+async function EvalCard({ canEdit }: { canEdit: boolean }) {
+  const o = await loadEvalOpts(await getDb());
+  const num = (help: Parameters<typeof NumberField>[0]["help"], name: string, v: number, unit: string, min = 0, max = 10000, label?: string) => (
+    <NumberField help={help} name={name} label={label} unit={unit} min={min} max={max} required defaultValue={v} />
+  );
+  if (!canEdit)
+    return (
+      <Card title="작업 효율 평가 기준" help={{ kind: "panel", id: "set.workEval" }}>
+        <ul className="text-sm">
+          <li>배점: {CRITERIA.map((c) => `${c.label} ${o.weights[c.k]}`).join(" · ")}</li>
+          <li>평가 조건: 유효 작업 {o.minTasks}건 이상</li>
+          <li>판정: A {o.grades.A}점 · B {o.grades.B}점 · C {o.grades.C}점 이상, 나머지 D</li>
+        </ul>
+      </Card>
+    );
+  return (
+    <Card title="작업 효율 평가 기준" help={{ kind: "panel", id: "set.workEval" }}>
+      <AssistForm id="work-eval" action={saveEvalAction} className="space-y-3 text-sm">
+        <fieldset>
+          <legend>배점(합 100)</legend>
+          <div className="flex flex-wrap gap-3">{CRITERIA.map((c) => <div key={c.k}>{num("eval.weight", `w_${c.k}`, o.weights[c.k], "점", 0, 100, c.label)}</div>)}</div>
+        </fieldset>
+        <fieldset>
+          <legend>평가 조건·이상 기록</legend>
+          <div className="flex flex-wrap gap-3">
+            <div>{num("eval.minTasks", "minTasks", o.minTasks, "건", 1, 1000)}</div>
+            <div>{num("eval.minMinutes", "minMinutes", o.minMinutes, "분", 0, 120)}</div>
+            <div>{num("eval.maxHours", "maxHours", o.maxHours, "시간", 1, 72)}</div>
+            <div>{num("eval.batchSeconds", "batchSeconds", o.batchSeconds, "초", 1, 3600)}</div>
+            <div>{num("eval.batchCount", "batchCount", o.batchCount, "건", 2, 100)}</div>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>점수 기준</legend>
+          <div className="flex flex-wrap gap-3">
+            <div>{num("eval.baselineDays", "baselineDays", o.baselineDays, "일", 7, 3650)}</div>
+            <div>{num("eval.baselineMin", "baselineMin", o.baselineMin, "건", 1, 100)}</div>
+            <div>{num("eval.redoZero", "redoZero", o.redoZero, "%", 1, 100)}</div>
+            <div>{num("eval.speedTop", "speedTop", o.speedTop, "", 1, 1000)}</div>
+            <div>{num("eval.speedZero", "speedZero", o.speedZero, "", 0, 1000)}</div>
+            <div>{num("eval.multiMin", "multiMin", o.multiMin, "건", 1, 100)}</div>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>판정 기준(총점 이상)</legend>
+          <div className="flex flex-wrap gap-3">
+            <div>{num("eval.grade", "gA", o.grades.A, "점", 1, 100, "A")}</div>
+            <div>{num("eval.grade", "gB", o.grades.B, "점", 1, 100, "B")}</div>
+            <div>{num("eval.grade", "gC", o.grades.C, "점", 1, 100, "C")}</div>
+          </div>
+        </fieldset>
+        <div className="flex flex-wrap gap-2">
+          <SubmitButton>저장</SubmitButton>
+          <SubmitButton variant="secondary" name="intent" value="reset" noValidate>
+            처음 값으로
+          </SubmitButton>
+          <Link href="/reports/workeval" className={buttonClass("secondary")}>
+            작업 효율 평가 보기
+          </Link>
+        </div>
+        <p className="text-xs text-[var(--muted)]">처음 값: {CRITERIA.map((c) => `${c.label} ${EVAL_DEFAULTS.weights[c.k]}`).join(" · ")}, 판정 {EVAL_DEFAULTS.grades.A}·{EVAL_DEFAULTS.grades.B}·{EVAL_DEFAULTS.grades.C}</p>
+      </AssistForm>
+    </Card>
   );
 }
