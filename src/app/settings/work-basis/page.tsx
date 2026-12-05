@@ -15,7 +15,6 @@ import { LearnForm } from "../workplaces/learn-form";
 import { WORKPLACE_KIND_LABEL } from "@/modules/platform/workplace-kinds";
 import { DEFAULT_WORK_BASIS, DEFAULT_WP_KINDS, type InspectCfg, type WpKindMap } from "@/modules/repair/work-basis";
 import { isDefaultWork, loadWorkBasis, PROCESS_KEYS, workBasisHistory } from "@/modules/repair/work-basis-store";
-import { groupLabel, groupOf, groupSub, processLabel, STEP_GROUPS, type GroupCfg } from "@/modules/repair/work-rules";
 import { eq } from "drizzle-orm";
 import { workOrder } from "@/db/schema";
 import { loadPolicy } from "@/modules/platform/policy";
@@ -23,12 +22,17 @@ import { seoulDate } from "@/modules/platform/time";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { backupCount, convertState } from "@/modules/repair/parts-convert";
 import { PartsTaskCard } from "./parts-task-card";
+import { GROUP_PROCESSES, groupLabel, groupOf, processLabel, RETIRED_PROCESSES, type GroupCfg } from "@/modules/repair/work-rules";
 import { AssistForm } from "../../_assist";
-import { CheckGroup, MiniSelect, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
+import { CheckGroup, MiniSelect, RadioRow, TextAreaField, TextField } from "../../_input";
+import { HelpButton } from "../../_help-drawer";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { inspectRowAction, resetWorkAction, revertWorkAction, saveGroupsAction, saveInspectAction, saveIntakeAction, saveProcAction, saveWpKindsAction } from "./actions";
+
+/** 없앤 공정(연마)은 설정 화면에 보이지 않는다(대표 2026-12-05) */
+const LIVE_PROCS = PROCESS_KEYS.filter((p) => !RETIRED_PROCESSES.includes(p));
 
 const TABS = [
   { k: "", label: "공정 자주 검사" },
@@ -65,7 +69,7 @@ export default async function WorkBasisPage({ searchParams }: { searchParams: Pr
       </div>
       {tab === "" && <ProcCards procs={wb.procs} groups={wb.groups} canEdit={canEdit} changed={!isDefaultWork(wb, "procs")} />}
       {tab === "parts" && <PartsTab db={db} canEdit={canEdit} />}
-      {tab === "groups" && <GroupsCard groups={wb.groups} canEdit={canEdit} changed={!isDefaultWork(wb, "groups")} />}
+      {tab === "groups" && <GroupsCard groups={wb.groups} canEdit={canEdit} changed={!isDefaultWork(wb, "groups")} kinds={wb.wpKinds} />}
       {tab === "wpkinds" && (
         <div className="space-y-4">
           <WpKindsCard kinds={wb.wpKinds} canEdit={canEdit} changed={!isDefaultWork(wb, "wpKinds")} />
@@ -92,7 +96,7 @@ function ResetForm({ which, label }: { which: "procs" | "inspect" | "intake" | "
 function WpKindsCard({ kinds, canEdit, changed }: { kinds: WpKindMap; canEdit: boolean; changed: boolean }) {
   const opts = WORKPLACE_KINDS.map((k) => ({ value: k, label: WORKPLACE_KIND_LABEL[k] }));
   const lab = (ks: readonly string[]) => (ks.length ? ks.map((k) => WORKPLACE_KIND_LABEL[k as keyof typeof WORKPLACE_KIND_LABEL]).join(" → ") : "작업장 두지 않음");
-  const rows = PROCESS_KEYS.map((p) => (
+  const rows = LIVE_PROCS.map((p) => (
     <tr key={p}>
       <td className="py-1.5 pr-3 font-medium whitespace-nowrap">{processLabel(p)}</td>
       {canEdit ? (
@@ -184,40 +188,94 @@ async function WpLearnCard({ kinds, canEdit }: { kinds: WpKindMap; canEdit: bool
   );
 }
 
-/** 공정 묶음(간소화 '공정 3묶음'): 묶음 이름, 공정마다 들어갈 묶음. 재작업은 따로 */
-function GroupsCard({ groups, canEdit, changed }: { groups: GroupCfg[]; canEdit: boolean; changed: boolean }) {
+/**
+ * 공정 묶음(간소화 '공정 3묶음'): 한 표에 공정 × 묶음(고르기), 머리줄에 묶음 이름, 옆에 그 공정이 가는 작업장 종류(보기).
+ * 대표 2026-12-05 "화면이 지저분하다 보기좋게 정돈하라". 재작업은 늘 따로 한 묶음이라 마지막 줄에 보기만.
+ */
+function GroupsCard({ groups, canEdit, changed, kinds }: { groups: GroupCfg[]; canEdit: boolean; changed: boolean; kinds: WpKindMap }) {
   const main = groups.filter((g) => g.key !== "rework");
-  const procs = PROCESS_KEYS.filter((p) => p !== "rework");
-  const opts = main.map((g) => ({ value: g.key, label: g.label }));
+  const rework = groups.find((g) => g.key === "rework");
+  const procs = GROUP_PROCESSES.filter((p) => p !== "rework");
+  const wp = (p: keyof WpKindMap) => (kinds[p].length ? kinds[p].map((k) => WORKPLACE_KIND_LABEL[k]).join("→") : "—");
+  const th = "px-2 py-1.5 text-center font-medium";
+  const table = (
+    <div className="overflow-x-auto">
+      <table className="text-sm">
+        <thead>
+          <tr className="border-b border-[var(--line)] text-xs text-[var(--muted)]">
+            <th className="py-1.5 pr-3 text-left font-medium">
+              <span className="inline-flex items-center gap-1">
+                공정 → 묶음
+                <HelpButton topic={{ kind: "field", id: "wb.groupOf" }} name="들어갈 묶음" />
+              </span>
+            </th>
+            {main.map((g, i) => (
+              <th key={g.key} className={th}>
+                {canEdit ? (
+                  <span className="inline-flex items-center gap-1">
+                    {i + 1}.
+                    <input data-assist="grid" name={`label_${g.key}`} defaultValue={g.label} maxLength={20} aria-label={`${i + 1}번 묶음 이름`} className="h-8 w-24 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-center text-sm font-semibold text-[var(--fg)]" />
+                  </span>
+                ) : (
+                  <span className="text-[var(--fg)]">
+                    {i + 1}. {g.label}
+                  </span>
+                )}
+              </th>
+            ))}
+            <th className="py-1.5 pl-3 text-left font-medium">
+              <Link href="/settings/work-basis?tab=wpkinds" className="hover:underline">
+                작업장
+              </Link>
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[var(--line)]">
+          {procs.map((p) => {
+            const cur = groupOf(p, groups);
+            return (
+              <tr key={p}>
+                <td className="py-1 pr-3 whitespace-nowrap">{processLabel(p)}</td>
+                {main.map((g) => (
+                  <td key={g.key} className="px-2 py-1 text-center">
+                    {canEdit ? (
+                      <input data-assist="grid" type="radio" name={`g_${p}`} value={g.key} defaultChecked={cur === g.key} aria-label={`${processLabel(p)} → ${g.label}`} className="h-4 w-4 accent-[var(--accent)]" />
+                    ) : cur === g.key ? (
+                      "●"
+                    ) : (
+                      ""
+                    )}
+                  </td>
+                ))}
+                <td className="py-1 pl-3 text-xs whitespace-nowrap text-[var(--muted)]">{wp(p)}</td>
+              </tr>
+            );
+          })}
+          <tr className="text-[var(--muted)]">
+            <td className="py-1 pr-3 whitespace-nowrap">{processLabel("rework")}</td>
+            <td colSpan={main.length} className="px-2 py-1 text-center text-xs">
+              늘 따로 &lsquo;{rework?.label ?? "재작업"}&rsquo; 묶음(검사 불합격 고침)
+            </td>
+            <td className="py-1 pl-3 text-xs whitespace-nowrap">{wp("rework")}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
   return (
     <Card title="공정 묶음" help={{ kind: "panel", id: "set.wbGroups" }} actions={changed ? <span className="text-xs text-[var(--muted)]">처음 값에서 바꿈</span> : undefined}>
-      <ol className="mb-3 space-y-0.5 text-sm">
-        {groups.map((g, i) => (
-          <li key={g.key}>
-            <b>
-              {i + 1}. {g.label}
-            </b>{" "}
-            <span className="text-[var(--muted)]">({groupSub(g)})</span>
-          </li>
-        ))}
-      </ol>
-      {canEdit && (
-        <AssistForm id="wb-groups" action={saveGroupsAction} className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-3">
-            {main.map((g, i) => (
-              <TextField key={g.key} help="wb.groupLabel" name={`label_${g.key}`} label={`${i + 1}번 묶음 이름`} defaultValue={g.label} />
-            ))}
+      {canEdit ? (
+        <AssistForm id="wb-groups" action={saveGroupsAction} className="space-y-2">
+          {table}
+          <div className="flex flex-wrap items-center gap-2">
+            <SubmitButton>저장</SubmitButton>
+            <span className="text-xs text-[var(--muted)]">공정 {GROUP_PROCESSES.length}개(재작업 포함) · 묶음 이름은 머리줄 칸에서 고칩니다</span>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {procs.map((p) => (
-              <SelectField key={p} help="wb.groupOf" name={`g_${p}`} label={processLabel(p)} defaultValue={groupOf(p, groups)} options={opts} />
-            ))}
-          </div>
-          <SubmitButton>저장</SubmitButton>
         </AssistForm>
+      ) : (
+        table
       )}
       {canEdit && changed && <ResetForm which="groups" label="공정 묶음을 처음 값으로" />}
-      <p className="mt-2 text-xs text-[var(--muted)]">처음 값: {STEP_GROUPS.filter((g) => g.key !== "rework").map((g) => `${g.label}(${g.sub})`).join(" → ")}</p>
     </Card>
   );
 }
@@ -229,7 +287,7 @@ function ProcCards({ procs, groups, canEdit, changed }: { procs: Awaited<ReturnT
         공정 이름·차례는 작업 지시서를 만드는 방식과 묶여 있어 보기만 합니다(묶음은 &lsquo;공정 묶음&rsquo; 탭). 공정마다 끝낼 때 확인하는 자주 검사(한 줄에 하나), 사진이 꼭 있어야 하는지, 작업 화면에 보이는 기준 메모를 고칩니다.
       </p>
       <div className="grid items-start gap-4 md:grid-cols-2 2xl:grid-cols-3">
-        {PROCESS_KEYS.map((p) => {
+        {LIVE_PROCS.map((p) => {
           const c = procs[p];
           const def = DEFAULT_WORK_BASIS.procs[p];
           const diff = JSON.stringify(c) !== JSON.stringify(def);
@@ -261,7 +319,7 @@ function ProcCards({ procs, groups, canEdit, changed }: { procs: Awaited<ReturnT
 function InspectCards({ items, canEdit, edit, changed }: { items: InspectCfg[]; canEdit: boolean; edit?: string; changed: boolean }) {
   const sel = items.find((i) => i.key === edit);
   const title = `최종 검사 항목 ${items.filter((i) => i.on).length}/${items.length}`;
-  const procOpts = PROCESS_KEYS.filter((p) => p !== "rework").map((p) => ({ value: p, label: processLabel(p) }));
+  const procOpts = LIVE_PROCS.filter((p) => p !== "rework").map((p) => ({ value: p, label: processLabel(p) }));
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <Card title={title} help={{ kind: "panel", id: "set.wbInspect" }}>

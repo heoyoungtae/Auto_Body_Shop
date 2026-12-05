@@ -36,8 +36,8 @@ describe("차종·부위 분석", () => {
     const part = r.body.tables.find((t) => t.key === "part")!;
     expect(part.rows.reduce((a, x) => a + (x.cells[1] as number), 0)).toBe(dmg.length);
     const heat = r.body.charts!.find((c) => c.key === "bodyParts")!;
-    expect(heat.cats).toEqual(["SUV"]);
-    expect(heat.grid![0].reduce((a, x) => a + x, 0)).toBe(dmg.length);
+    expect(heat.cols).toEqual(["SUV"]);
+    expect(heat.grid!.reduce((a, r) => a + r[0], 0)).toBe(dmg.length);
     // 입고 건 기준: 아직 출고 전인 차도 승인 견적 금액으로 센다
     const two = await approvedRepair(db, ids, at("2026-11-12"));
     const owner = { id: ids.owner, roles: ["owner" as const] };

@@ -207,7 +207,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       {!!r.body.charts?.length && (
         <Panels min="30rem" className="report-charts print:block print:space-y-3">
           {r.body.charts.map((ch) => (
-            <Card key={ch.key} title={ch.title} help={{ kind: "panel", id: ch.help }}>
+            <Card key={ch.key} title={ch.title} help={{ kind: "panel", id: ch.help }} wide={ch.kind === "heat"}>
               <ReportChart c={ch} />
             </Card>
           ))}
