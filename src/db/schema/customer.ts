@@ -23,6 +23,11 @@ export const customer = pgTable(
     contactName: text("contact_name"),
     /** 세금계산서 받을 이메일 */
     taxEmail: text("tax_email"),
+    /** 세금계산서 공급받는자 칸(대표 2026-12-05 홈택스 엑셀): 대표자 성명(필수)·사업장 주소·업태·종목 — 사업자등록증 그대로 */
+    ceoName: text("ceo_name"),
+    bizAddress: text("biz_address"),
+    bizType: text("biz_type"),
+    bizItem: text("biz_item"),
     /** 결제 조건(PAY_TERMS: now 출고 때 · month_end 당월 말 · next_end 익월 말 · next_day 익월 payDay일) */
     payTerm: text("pay_term"),
     payDay: integer("pay_day"),

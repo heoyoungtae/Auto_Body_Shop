@@ -17,6 +17,7 @@ import { notifyRole } from "@/modules/platform/notify";
 import { seoulDate } from "@/modules/platform/time";
 import { billDueDate, creditDueDate, creditWarnings, forwardToBusinessDay, monthlyInvoiceDeadline } from "./credit-rules";
 import { assertOpenDay } from "./lock";
+import { APPROVAL_NO, invoiceNos } from "./tax-invoice-rules";
 import { assignTradeDoc } from "./trade-doc";
 import { bankCalendar } from "./payable";
 import { daysBetween, isPayInMethod, payTermLabel } from "./rules";
@@ -264,12 +265,14 @@ export async function setBillInvoice(db: Db, actor: Actor, billId: string, input
   mustBill(actor);
   const v = await billView(db, billId);
   if (v.b.cancelledAt) throw new CreditError("취소한 청구서입니다");
-  const no = input.no.trim();
-  if (!/^[0-9A-Za-z-]{8,40}$/.test(no)) throw new CreditError("세금계산서 승인 번호를 적어 주세요(홈택스 승인 번호 24자리 등)");
+  // 달마다 나눠 냈으면 쉼표로 여러 개(오래된 달 먼저)
+  const list = invoiceNos(input.no);
+  if (!list.length || !list.every((x) => APPROVAL_NO.test(x))) throw new CreditError("세금계산서 승인 번호를 적어 주세요(홈택스 승인 번호 24자리 등, 여러 장이면 쉼표로)");
+  const no = list.join(", ");
   if (!ISO.test(input.on) || input.on > seoulDate(now)) throw new CreditError("발행한 날을 확인해 주세요(오늘이나 그 전)");
   await db.update(arBill).set({ taxInvoiceNo: no, taxInvoiceOn: input.on }).where(eq(arBill.id, billId));
   // 이미 적은 입금 전표(증빙 번호 비어 있음)에도 번호를 붙인다(통장·홈택스 맞추기에서 짝을 찾게)
-  await db.update(payment).set({ receiptNo: no }).where(and(eq(payment.billId, billId), isNull(payment.receiptNo)));
+  await db.update(payment).set({ receiptNo: list[0] }).where(and(eq(payment.billId, billId), isNull(payment.receiptNo)));
   await writeAudit(db, { actorId: actor.id, action: "bill.invoice", entityType: "ar_bill", entityId: v.b.docNo, after: { no, on: input.on } });
 }
 
@@ -331,7 +334,7 @@ export async function recordBillPayment(db: Db, actor: Actor, billId: string, in
   return { vouchers: made, remain: v.remain - amount, billNo: v.b.docNo };
 }
 
-/** 내 할 일: 월 합계 세금계산서, 받을 날 지남(청구서 발행 대기는 bill-draft.ts billTodos) */
+/** 내 할 일: 받을 날 지남(청구서 발행 대기는 bill-draft.ts billTodos) */
 export async function creditTodos(db: Db, actor: Actor, today: string) {
   type T = { key: string; when: "late" | "today" | "soon"; what: string; detail?: string; href: string; action: string };
   const out: T[] = [];
@@ -348,19 +351,7 @@ export async function creditTodos(db: Db, actor: Actor, today: string) {
         action: "연락·입금 확인",
       });
   }
-  const bills = await db.select({ b: arBill, name: customer.name, mode: customer.invoiceMode }).from(arBill).innerJoin(customer, eq(customer.id, arBill.customerId)).where(and(isNull(arBill.cancelledAt), isNull(arBill.taxInvoiceNo)));
-  for (const { b, name, mode } of bills) {
-    if (mode !== "monthly") continue;
-    const dl = monthlyInvoiceDeadline(b.ym);
-    out.push({
-      key: `bill-tax-${b.id}`,
-      when: today > dl ? "late" : daysBetween(today, dl) <= 3 ? "today" : "soon",
-      what: `월 합계 세금계산서 발행: ${name} ${b.docNo} ${won(b.totalWon)}`,
-      detail: `${dl}까지 발행하고 승인 번호를 청구서에 적으세요(부가가치세법 제34조)`,
-      href: `/money/accounts/bills/${b.id}`,
-      action: "번호 적기",
-    });
-  }
+  // 세금계산서 낼 것은 tax-invoice.ts invoiceTodos(업체 확인·설정 '늦어도 다음 달 N일'을 따름)
   return out;
 }
 

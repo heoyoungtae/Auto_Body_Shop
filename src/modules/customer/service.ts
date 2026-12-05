@@ -256,6 +256,11 @@ export type BusinessInput = {
   bizNo: string;
   contactName: string;
   taxEmail: string;
+  /** 세금계산서 공급받는자: 대표자 성명·사업장 주소·업태·종목(없으면 비움) */
+  ceoName?: string;
+  bizAddress?: string;
+  bizType?: string;
+  bizItem?: string;
   payTerm: string;
   payDay: number | null;
   creditLimitWon: number | null;
@@ -284,6 +289,10 @@ function businessFields(i: BusinessInput) {
     bizNo: fmtBizNo(bizNo),
     contactName: clean(i.contactName),
     taxEmail: email || null,
+    ceoName: clean(i.ceoName ?? ""),
+    bizAddress: clean(i.bizAddress ?? ""),
+    bizType: clean(i.bizType ?? ""),
+    bizItem: clean(i.bizItem ?? ""),
     payTerm: i.payTerm,
     payDay: i.payTerm === "next_day" ? i.payDay : null,
     creditLimitWon: i.creditLimitWon,

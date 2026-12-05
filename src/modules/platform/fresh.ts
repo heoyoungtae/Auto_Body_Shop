@@ -71,7 +71,7 @@ export const FRESH = {
   },
   "customer.biz": {
     table: customer,
-    cols: ["bizNo", "contactName", "taxEmail", "payTerm", "payDay", "creditLimitWon", "invoiceMode", "portal", "portalUrl", "portalNote"],
+    cols: ["bizNo", "contactName", "taxEmail", "ceoName", "bizAddress", "bizType", "bizItem", "payTerm", "payDay", "creditLimitWon", "invoiceMode", "portal", "portalUrl", "portalNote"],
     audit: "customer",
     doc: (r) => `customer:${r.id}`,
   },

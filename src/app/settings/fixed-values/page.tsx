@@ -16,6 +16,7 @@ import { SETTLE_DAYS } from "@/modules/staff/exit";
 import { KEEP_YEARS_AFTER_EXIT } from "@/modules/staff/files";
 import { WEEKLY_OVERTIME_MAX } from "@/modules/staff/leave-rules";
 import { MAX_VIDEO_BYTES } from "@/modules/staff/training-rules";
+import { INVOICE_LEGAL_DAY } from "@/modules/money/ledger-rules";
 import { requireUser } from "../../_lib/session";
 import { Card, PageTitle } from "../../_ui";
 
@@ -28,6 +29,7 @@ const LEGAL: Row[] = [
   { name: "현금영수증 의무 발행", value: `${won(CASH_RECEIPT_MUST)} 이상`, basis: "소득세법 제162조의3 ④", law: "소득세법", use: "입금 받을 때 의무 발행 확인" },
   { name: "간이영수증 증빙 한도", value: `${won(SIMPLE_RECEIPT_MAX)} 이하`, basis: "법인세법 제76조·소득세법 제81조의6", law: "소득세법", use: "지출 결의 증빙 확인(넘으면 가산세 경고)" },
   { name: "부가가치세율", value: `${VAT * 100}%`, basis: "부가가치세법 제30조", law: "부가가치세법", use: "견적·발주·거래명세서 세액" },
+  { name: "월 합계 세금계산서 발급 기한", value: `공급한 달 다음 달 ${INVOICE_LEGAL_DAY}일`, basis: "부가가치세법 제34조 ③", law: "부가가치세법", use: "업체 청구서 세금계산서 할 일·설정 '늦어도 ○일' 한도" },
   { name: "성실신고확인 대상 수입금액", value: won(DILIGENT_REPORT_REVENUE), basis: "소득세법 시행령 제133조", law: "소득세법시행령", use: "사업 형태별 절세 안내" },
   { name: "주 연장근로 한도", value: `${WEEKLY_OVERTIME_MAX}시간`, basis: "근로기준법 제53조", law: "근로기준법", use: "연장근무 신청 막음" },
   { name: "퇴직 임금·퇴직금 지급 기한", value: `${SETTLE_DAYS}일 안`, basis: "근로기준법 제36조·퇴직급여법 제9조", law: "근로기준법", use: "퇴직 점검 정산 기한" },

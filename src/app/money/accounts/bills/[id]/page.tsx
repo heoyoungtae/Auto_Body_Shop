@@ -3,6 +3,8 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { receiptPrefill } from "@/modules/bank/service";
 import { billView } from "@/modules/money/credit";
+import { billInvoice, invoiceWhen } from "@/modules/money/tax-invoice";
+import { MARK_LABEL } from "@/modules/money/tax-invoice-rules";
 import { loadLedgerBasis } from "@/modules/money/ledger-basis-store";
 import { billSendDeadline, customerLedgerRule } from "@/modules/money/ledger-rules";
 import { dotDate, tradeStatement } from "@/modules/money/trade-statement";
@@ -27,7 +29,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   const user = await requireUser();
   if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">거래처 청구서는 상담원·공장장·회계 담당·대표가 봅니다.</p>;
   const db = await getDb();
-  const v = await billView(db, id);
+  const { v, inv } = await billInvoice(db, id);
   // 업체 주문번호(테크베이 등)가 있으면 칸을 하나 더 둔다. 적용 단가표 이름은 청구서 위에(대표 결정 2026-12-01)
   const hasOrder = v.lines.some((l) => l.orderNo);
   const rateLabels = [...new Set(v.lines.map((l) => l.rateLabel?.replace(/ \(.*\)$/, "")).filter(Boolean))];
@@ -36,6 +38,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
   // 통장 입금에서 열었으면 금액·날짜·입금자를 채운다
   const pre = q.tx ? await receiptPrefill(db, user, q.tx) : null;
   const live = !v.b.cancelledAt;
+  const invWhen = invoiceWhen(inv, today);
   // 테크베이 양식 업체는 청구서도 거래명세서와 같은 양식(제목·기간·번호만 다름, 대표 2026-12-04)
   const basis = await loadLedgerBasis(db);
   const techbay = customerLedgerRule(v.c, basis).form === "techbay";
@@ -97,7 +100,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
             )
           )}
           {live && <ConfirmBox db={db} kind="bill" docId={v.b.id} customerId={v.c.id} no={v.b.docNo} totalWon={v.b.totalWon} canSend={can(user, "money.view")} share={q.share} />}
-          {v.b.taxInvoiceNo ? <Badge tone="ok">세금계산서 {v.b.taxInvoiceNo} ({v.b.taxInvoiceOn})</Badge> : live && <Badge tone="warn">세금계산서 {v.invoiceDeadline}까지 발행</Badge>}
+          {inv.done ? <Badge tone="ok">세금계산서 {v.b.taxInvoiceNo} ({v.b.taxInvoiceOn})</Badge> : live && <Badge tone={invWhen === "late" ? "danger" : "warn"}>세금계산서 {MARK_LABEL[inv.mark]} · {inv.parts.find((p) => !p.no)?.ownDue}까지(법정 {inv.parts.find((p) => !p.no)?.legalDue})</Badge>}
         </div>
       </div>
 
@@ -224,9 +227,39 @@ export default async function BillPage({ params, searchParams }: { params: Promi
               <AssistForm id={`bill-tax-${id}`} action={billAction} className="space-y-3">
                 <input type="hidden" name="billId" value={id} />
                 <input type="hidden" name="intent" value="invoice" />
+                <table className="w-full text-xs">
+                  <thead className="text-left text-[var(--muted)]">
+                    <tr>
+                      <th className="py-1 pr-2 font-medium">작성일자</th>
+                      <th className="pr-2 text-right font-medium">공급가액</th>
+                      <th className="pr-2 text-right font-medium">세액</th>
+                      <th className="pr-2 font-medium">기한</th>
+                      <th className="font-medium">승인번호</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--line)]">
+                    {inv.parts.map((p) => (
+                      <tr key={p.ym}>
+                        <td className="py-1 pr-2 tabular-nums">{p.writeDate}</td>
+                        <td className="pr-2 text-right tabular-nums">{won(p.supplyWon)}</td>
+                        <td className="pr-2 text-right tabular-nums">{won(p.vatWon)}</td>
+                        <td className={`pr-2 tabular-nums ${!p.no && today > p.legalDue ? "text-[var(--danger)]" : ""}`}>
+                          {p.ownDue} <span className="text-[var(--muted)]">(법정 {p.legalDue.slice(5)})</span>
+                        </td>
+                        <td className="break-all">{p.no ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
                 <p className="text-xs text-[var(--muted)]">
-                  공급가 {won(v.b.supplyWon)} · 부가세 {won(v.b.vatWon)} · 작성일자는 {v.b.ym}의 말일, 발급은 {v.invoiceDeadline}까지
+                  표시 <b>{MARK_LABEL[inv.mark]}</b> · {inv.done ? "모두 냈습니다" : inv.why}
+                  {inv.parts.length > 1 && " · 청구 기간이 달을 넘어 달마다 한 장씩 냅니다"}
                 </p>
+                {!inv.done && live && (
+                  <a href={`/api/hometax-invoice?bill=${id}`} className={buttonClass("primary")} download>
+                    홈택스 엑셀 내려받기
+                  </a>
+                )}
                 <TextField help="bill.taxInvoiceNo" name="taxInvoiceNo" required defaultValue={v.b.taxInvoiceNo ?? ""} />
                 <DateField help="bill.taxInvoiceOn" name="taxInvoiceOn" required defaultValue={v.b.taxInvoiceOn ?? today} quick={["today"]} />
                 <SubmitButton variant="secondary">세금계산서 번호 저장</SubmitButton>

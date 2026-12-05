@@ -473,6 +473,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "customer.kind": "고객 구분 바꿈",
   "customer.business": "업체 거래 조건 저장",
   "bill.invoice": "월 합계 세금계산서 번호 적음",
+  "bill.hometax_xlsx": "홈택스 세금계산서 엑셀 내려받음",
   "bill.pay": "거래처 청구서 입금 적음",
   "trade.revise": "확정된 거래명세서 고침(고침본)",
   "ap_bill.check": "매입처 청구서 대조 확인",
