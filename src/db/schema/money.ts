@@ -1,6 +1,7 @@
 // 회계(STD-12): 입금 전표·지출 결의(F-12-01)·일일 마감·월 마감·미수 독촉 기록.
 // 전표는 고치거나 지우지 않는다. 잘못 적었으면 같은 금액을 빼는 취소 전표(reversalOf)를 새로 적는다(12.4).
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -267,6 +268,41 @@ export const tradeDoc = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("trade_doc_no_uq").on(t.docNo), uniqueIndex("trade_doc_day_uq").on(t.customerId, t.tradeOn)],
+);
+
+/**
+ * 업체 확인 링크(대표 2026-12-05 "업체 확인을 어디서 어떻게"→ 확인 링크): 거래명세서(trade)나 청구서(bill)를 업체 담당자가
+ * 로그인 없이 링크로 열어 '확인' 또는 '이의(까닭)'를 누른다. 링크는 문자·알림톡으로 보내거나 직원이 카카오톡에 붙여 보낸다.
+ * 토큰은 해시만 둔다. 거래명세서를 고치면(rev) 예전 확인은 그 판에만 맞다
+ */
+export const arConfirm = pgTable(
+  "ar_confirm",
+  {
+    id: id(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** trade 거래명세서 · bill 청구서 */
+    kind: text("kind").notNull(),
+    docId: uuid("doc_id").notNull(),
+    /** 링크를 만들 때 거래명세서 판(rev). 청구서는 0 */
+    docRev: integer("doc_rev").notNull().default(0),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** sms 문자·알림톡 · share 직원이 카카오톡 등으로 공유 */
+    via: text("via").notNull().default("share"),
+    sentOk: boolean("sent_ok"),
+    createdBy: uuid("created_by").references(() => appUser.id),
+    createdAt: createdAt(),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    /** ok 확인 · dispute 이의 */
+    answer: text("answer"),
+    answerName: text("answer_name"),
+    answerNote: text("answer_note"),
+    answerIp: text("answer_ip"),
+  },
+  (t) => [uniqueIndex("ar_confirm_token_uq").on(t.tokenHash), index("ar_confirm_doc_idx").on(t.kind, t.docId)],
 );
 
 /**

@@ -83,24 +83,95 @@ export type TechbayState = ReturnType<typeof pickTechbayState>;
 /** 결과보고서 항목 결과 세기(대표 2026-12-04 "부품대기n/작업불가n/작업완료n 있는 것만, 모두 없으면 없음").
  *  주문 상세 groups[].items[].result: 확인된 값은 parts_pending(부품대기). 나머지 값 이름은 아직 못 봐서
  *  result_display(화면 글)와 값 이름의 뜻(불가·impossible·unable / 완료·complete·done)으로 가른다. 모르는 값은 unknown 에 남긴다 */
-export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[] };
+/** 결과보고서 요청 항목 한 줄(대표 2026-12-05 "결과보고서 클릭 시 내용을 볼 수 있을까"): 구분·요청 내용·결과·메모·사진 수 */
+export type ResultItem = { type: string; content: string; result: string; memo: string; photos: number; urls?: string[] };
+
+/** 결과 사진 주소 찾기(대표 2026-12-05 "앱 링크로 보면 안 되는데"): 사진 칸 모양을 몰라 넓게 찾는다.
+ *  확인된 모양(대표 2026-12-05): result_media_files[] = { id, type: image|video, image_url(S3), video_url, thumbnail_image_url }.
+ *  글이면 그대로, 묶음이면 image_url·video_url·url 같은 이름 칸을 먼저, 없으면 안쪽 아무 주소. '/…'는 테크베이 API 주소로 */
+const MEDIA_KEYS = ["image_url", "video_url", "url", "file_url", "file", "image_url", "image", "original", "original_url", "media_file", "src", "thumbnail_url", "thumbnail"];
+const absUrl = (v: unknown) => {
+  if (typeof v !== "string") return "";
+  if (/^https:\/\//i.test(v)) return v;
+  if (v.startsWith("/") && !v.startsWith("//")) return new URL(v, BASE).href;
+  return "";
+};
+export function mediaUrls(media: unknown, max = 40): string[] {
+  const out: string[] = [];
+  const deep = (x: unknown, d: number): string => {
+    const u = absUrl(x);
+    if (u || !x || typeof x !== "object" || d > 3) return u;
+    for (const v of Object.values(x as Record<string, unknown>)) {
+      const f = deep(v, d + 1);
+      if (f) return f;
+    }
+    return "";
+  };
+  for (const m of Array.isArray(media) ? media : []) {
+    let u = absUrl(m);
+    if (!u && m && typeof m === "object") {
+      const r = m as Record<string, unknown>;
+      for (const k of MEDIA_KEYS) if ((u = absUrl(r[k]) || (r[k] && typeof r[k] === "object" ? deep(r[k], 1) : ""))) break;
+      if (!u) u = deep(r, 0);
+    }
+    if (u && !out.includes(u)) out.push(u);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+/** 사진 칸 모양(값은 빼고 이름·종류만): 주소를 못 찾았을 때 감사 로그로 남겨 다음에 맞춘다 */
+export const mediaShape = (m: unknown): string => (m && typeof m === "object" ? Object.entries(m as Record<string, unknown>).map(([k, v]) => `${k}:${Array.isArray(v) ? "array" : typeof v}`).join(",") : typeof m);
+export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[]; memo?: string; images?: string[] };
 export function resultCounts(det: Record<string, unknown>): ResultCounts {
-  const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [] };
+  const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [], items: [] };
   const groups = Array.isArray(det.groups) ? (det.groups as unknown[]) : [];
   for (const g of groups) {
-    const items = g && typeof g === "object" && Array.isArray((g as Record<string, unknown>).items) ? ((g as Record<string, unknown>).items as unknown[]) : [];
+    const gr = g && typeof g === "object" ? (g as Record<string, unknown>) : {};
+    const items = Array.isArray(gr.items) ? (gr.items as unknown[]) : [];
     for (const it of items) {
       if (!it || typeof it !== "object") continue;
       const r = it as Record<string, unknown>;
       const v = String(r.result ?? "").trim();
       const shown = String(r.result_display ?? "").trim();
-      if (!v && !shown) continue;
       const t = `${v} ${shown}`;
-      if (/parts?_?pending|부품\s*대기/i.test(t)) out.pending++;
-      else if (/impossib|unable|cannot|fail|불가/i.test(t)) out.fail++;
-      else if (/complet|done|finish|완료/i.test(t)) out.done++;
-      else if (!out.unknown.includes(v || shown)) out.unknown.push(v || shown);
+      let label = shown;
+      if (!v && !shown) label = "";
+      else if (/parts?_?pending|부품\s*대기/i.test(t)) {
+        out.pending++;
+        label ||= "부품대기";
+      } else if (/impossib|unable|cannot|fail|불가/i.test(t)) {
+        out.fail++;
+        label ||= "작업불가";
+      } else if (/complet|done|finish|완료/i.test(t)) {
+        out.done++;
+        label ||= "작업완료";
+      } else {
+        if (!out.unknown.includes(v || shown)) out.unknown.push(v || shown);
+        label ||= v;
+      }
+      const media = r.result_media_files;
+      out.items.push({
+        type: String(gr.type_display ?? gr.type ?? ""),
+        content: String(r.content ?? "").trim(),
+        result: label,
+        memo: String(r.result_memo ?? "").trim(),
+        photos: Array.isArray(media) ? media.length : 0,
+        urls: mediaUrls(media),
+      });
+      if (Array.isArray(media) && media.length && !mediaUrls(media, 1).length) {
+        const sh = mediaShape(media[0]);
+        out.mediaShapes ??= [];
+        if (!out.mediaShapes.includes(sh)) out.mediaShapes.push(sh);
+      }
     }
+  }
+  // 결과보고서 전체 메모·사진(주문 상세 result.memo·result.images): 항목 메모(result_memo)와 따로 적는다(대표 2026-12-05 "메모는 없었나?")
+  const whole = det.result && typeof det.result === "object" ? (det.result as Record<string, unknown>) : null;
+  if (whole) {
+    const memo = typeof whole.memo === "string" ? whole.memo.trim() : "";
+    const images = mediaUrls(whole.images);
+    if (memo) out.memo = memo;
+    if (images.length) out.images = images;
   }
   return out;
 }
@@ -131,62 +202,6 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
     items,
     memo: String(det.memo ?? ""),
   };
-}
-
-/** 주문 상세·결과보고서에서 부품 요청 흔적 찾기(필드 이름을 몰라 넓게 찾는다).
- *  - 이름에 part_request 가 든 칸(배열이면 개수)
- *  - 결과 값이 부품대기(part_waiting 등·'부품대기')인 요청 항목 */
-export function findPartRequests(det: unknown, stmt: unknown) {
-  const keys: string[] = [];
-  let requests = 0;
-  const waiting: string[] = [];
-  /** 반납 위치(결과보고서 > 반납 위치 변경 > 구역 선택) 흔적: 이름에 return·location·zone·area·parking 이 든 칸 */
-  const spots: string[] = [];
-  const walk = (v: unknown, path: string, depth: number) => {
-    if (depth > 6 || !v || typeof v !== "object") return;
-    if (Array.isArray(v)) {
-      v.forEach((x, i) => walk(x, `${path}[${i}]`, depth + 1));
-      return;
-    }
-    const r = v as Record<string, unknown>;
-    const content = typeof r.content === "string" ? r.content : "";
-    for (const [k, x] of Object.entries(r)) {
-      const p = path ? `${path}.${k}` : k;
-      if (/part_?request/i.test(k)) {
-        if (Array.isArray(x)) {
-          if (x.length) {
-            requests += x.length;
-            keys.push(`${p}(${x.length})`);
-          }
-        } else if (x !== null && x !== undefined && x !== "" && x !== false) {
-          requests += 1;
-          keys.push(p);
-        }
-      }
-      if (/return|location|zone|area|parking|spot/i.test(k) && !/_at$/.test(k) && x !== null && x !== "" && x !== undefined) {
-        const val = typeof x === "object" ? (Array.isArray(x) ? `[${x.length}]` : String((x as Record<string, unknown>).name ?? (x as Record<string, unknown>).label ?? (x as Record<string, unknown>).display_name ?? JSON.stringify(x).slice(0, 60))) : String(x);
-        spots.push(`${p}=${val}`);
-      }
-      if (typeof x === "string" && /part_?wait|parts_?pending|부품\s*대기/i.test(x)) waiting.push(content || p);
-      walk(x, p, depth + 1);
-    }
-  };
-  walk(det, "", 0);
-  walk(stmt, "statement", 0);
-  return { requests, keys: [...new Set(keys)], waiting: [...new Set(waiting)], spots: [...new Set(spots)].slice(0, 8) };
-}
-
-/** 임시 확인용: 긴 글(사진 주소 등)은 자르고, 긴 배열은 앞 10개만 남긴 JSON */
-export function compactJson(v: unknown, max: number) {
-  const cut = (x: unknown, depth: number): unknown => {
-    if (typeof x === "string") return x.length > 60 ? `${x.slice(0, 57)}…` : x;
-    if (!x || typeof x !== "object" || depth > 6) return x;
-    if (Array.isArray(x)) return [...x.slice(0, 10).map((y) => cut(y, depth + 1)), ...(x.length > 10 ? [`…외 ${x.length - 10}개`] : [])];
-    return Object.fromEntries(Object.entries(x as Record<string, unknown>).map(([k, y]) => [k, cut(y, depth + 1)]));
-  };
-  if (v === undefined || v === null) return "";
-  const s = JSON.stringify(cut(v, 0), null, 1);
-  return s.length > max ? `${s.slice(0, max)}…(잘림)` : s;
 }
 
 export type TechbayDeps = {
@@ -320,34 +335,6 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** 입고완료 건마다 부품 요청·부품대기가 있는지(읽기만). 로그인 없으면 connected false */
-  async function partScan(tab: "reception_completed" | "completed" = "reception_completed", limit = 50) {
-    const list: Record<string, unknown>[] = [];
-    for (let page = 1; page <= 10 && list.length < limit; page++) {
-      const r = await authed(`/reconditioning_orders/?status=${tab}&page=${page}`);
-      if (!r) return { connected: false, rows: [] };
-      const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
-      const rows = Array.isArray(d) ? d : (d?.results ?? []);
-      const fresh = rows.filter((x) => x?.hash_id && !list.some((y) => y.hash_id === x.hash_id));
-      if (!fresh.length) break;
-      list.push(...fresh);
-      if (rows.length < 20 && !(!Array.isArray(d) && d?.next)) break;
-    }
-    const out: { hashId: string; plateNo: string; carName: string; requests: number; keys: string[]; waiting: string[]; spots: string[]; statementRead: boolean; statementError: string; options: string; result: string; groups: string; status: string }[] = [];
-    for (const o of list.slice(0, limit)) {
-      const hashId = String(o.hash_id);
-      const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
-      if (!d) return { connected: false, rows: [] };
-      // 결과보고서(요청 항목별 결과·사진)는 주문 상세 groups[].items[] 안에 있다. maintenance_statement 는 정비명세서라 읽지 않는다
-      const stmt: unknown = null;
-      const statementRead = true;
-      const statementError = "";
-      const det = (d.data ?? {}) as Record<string, unknown>;
-      const ord = toOrder(hashId, o, det);
-      out.push({ hashId, plateNo: ord.plateNo, carName: ord.carName ?? "", statementRead, statementError, options: compactJson(det.return_location_options, 1500), result: compactJson(det.result, 4000), groups: compactJson(det.groups, 5000), status: pickTechbayState(det).label, ...findPartRequests({ list: o, detail: d.data }, stmt) });
-    }
-    return { connected: true, rows: out };
-  }
-
   /** 탭의 주문 번호만(상세는 안 읽음): 화면에 들어올 때 '읽어 올 수 있는 건수'를 보이려고 */
   async function listBrief(listStatus: TechbayListStatus): Promise<{ id: string; plate: string; at: string }[] | null> {
     const out: { id: string; plate: string; at: string }[] = [];
@@ -378,6 +365,15 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** 주문 하나의 지금 상태(로그인 없으면 null) */
+  /** 결과 사진 받아 오기: 테크베이(prnd.co.kr) 주소면 로그인 쿠키를 붙인다. 다른 곳(사진 저장소)은 그대로 */
+  async function media(url: string): Promise<Response> {
+    const u = new URL(url);
+    if (u.protocol !== "https:") throw new TechbayError("사진 주소가 아닙니다");
+    const headers: Record<string, string> = { Accept: "image/*,video/*" };
+    const s = await deps.getSession();
+    if (s && /(^|\.)prnd\.co\.kr$/i.test(u.hostname)) headers.Cookie = cookieHeader(s);
+    return doFetch(u.href, { headers, redirect: "follow", signal: AbortSignal.timeout(15000) });
+  }
   /** 주문 하나의 지금 상태와 결과보고서 결과 수(로그인 없으면 null) */
   async function orderReport(hashId: string): Promise<{ state: TechbayState; report: ResultCounts } | null> {
     const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
@@ -410,5 +406,5 @@ export function createTechbay(deps: TechbayDeps) {
     return { sent: true, state };
   }
 
-  return { status, requestCode, login, logout, orders, order, orderState, orderReport, completeReception, partScan, listIds, listBrief };
+  return { status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, listIds, listBrief };
 }

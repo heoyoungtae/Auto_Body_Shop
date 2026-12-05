@@ -11,9 +11,10 @@ import { requireUser, userMessage } from "../../../../_lib/session";
 import { Badge, buttonClass, Empty, ErrorBox, Notice, PageTitle } from "../../../../_ui";
 import { PdfButton, PrintButton } from "../../../../reports/print-button";
 import { AppTradeSheet } from "../../app-trade-sheet";
+import { ConfirmBox } from "../../confirm-box";
 import { TradeSheet } from "../../trade-sheet";
 
-export default async function TradeDocPage({ params, searchParams }: { params: Promise<{ docId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
+export default async function TradeDocPage({ params, searchParams }: { params: Promise<{ docId: string }>; searchParams: Promise<{ error?: string; notice?: string; share?: string }> }) {
   const [{ docId }, q] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">거래명세서는 상담원·공장장·회계 담당·대표가 봅니다.</p>;
@@ -31,6 +32,19 @@ export default async function TradeDocPage({ params, searchParams }: { params: P
   const billNo = view.rows.find((r) => r.billNo)?.billNo;
   const meta = docMeta(head.doc, locked, seoulDate());
   const no = meta.noText;
+  // 고침본 글과 업체 확인(링크 보냄·확인·이의)은 맞춤 아이콘과 같은 줄 왼쪽에(대표 2026-12-05 "아이콘 한 줄 더 위로", 확인 링크)
+  const confirmBox = view.rows.length ? <ConfirmBox db={db} kind="trade" docId={docId} customerId={cid} no={no} totalWon={view.total} canSend={can(user, "money.view")} share={q.share} /> : null;
+  const barLeft = (
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+      {meta.rev > 0 && (
+        <span>
+          고침본 {meta.rev}번째 · 까닭: {meta.revNote}
+        </span>
+      )}
+      {meta.resend && <Badge tone="warn">업체에 보낸 것은 고치기 전 판입니다. 이 고침본으로 다시 보내세요</Badge>}
+      {confirmBox}
+    </span>
+  );
   return (
     <div>
       <div className="no-print mb-4 print:hidden">
@@ -60,24 +74,13 @@ export default async function TradeDocPage({ params, searchParams }: { params: P
         </PageTitle>
         <ErrorBox message={q.error} />
         {q.notice && <Notice>{q.notice}</Notice>}
-        {(meta.rev > 0 || meta.sentOn) && (
-          <p className="mb-2 text-sm">
-            {meta.rev > 0 && (
-              <span className="mr-3">
-                고침본 {meta.rev}번째 · 까닭: {meta.revNote}
-              </span>
-            )}
-            {meta.sentOn && <span className="mr-3 text-[var(--muted)]">업체에 준 날 {meta.sentOn}</span>}
-            {meta.resend && <Badge tone="warn">업체에 준 것은 고치기 전 판입니다. 이 고침본을 다시 주세요</Badge>}
-          </p>
-        )}
       </div>
       {!view.rows.length ? (
         <Empty>이 거래명세서에 남은 차가 없습니다(수리 건이 취소됨).</Empty>
       ) : head.form === "techbay" ? (
-        <TradeSheet view={view} docNo={no} />
+        <TradeSheet view={view} docNo={no} barLeft={barLeft} />
       ) : (
-        <AppTradeSheet view={view} shop={await loadShopInfo(db)} buyer={{ name: head.customer.name, bizNo: head.customer.bizNo, contactName: head.customer.contactName }} docNo={no} date={head.doc.tradeOn.replaceAll("-", ".")} />
+        <AppTradeSheet view={view} barLeft={barLeft} shop={await loadShopInfo(db)} buyer={{ name: head.customer.name, bizNo: head.customer.bizNo, contactName: head.customer.contactName }} docNo={no} date={head.doc.tradeOn.replaceAll("-", ".")} />
       )}
     </div>
   );

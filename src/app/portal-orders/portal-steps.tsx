@@ -7,6 +7,7 @@ import { liveOf, type PortalLink, type portalOrderView } from "@/modules/partner
 import { Badge } from "../_ui";
 import { SubmitButton } from "../_submit";
 import { portalStepAction } from "./actions";
+import { ReportDialog } from "./report-dialog";
 
 type V = NonNullable<Awaited<ReturnType<typeof portalOrderView>>>;
 
@@ -103,11 +104,10 @@ function techbayChips(v: V, back: string): ReactNode[] {
         if (!inThere && !rp) return <span className={wait} title="입고완료 뒤 상품화 앱 결과보고서에 항목별 결과·사진을 적음">결과보고서</span>;
         const parts = rp ? [rp.pending && `부품대기 ${rp.pending}`, rp.fail && `작업불가 ${rp.fail}`, rp.done && `작업완료 ${rp.done}`].filter(Boolean).join(" / ") : "";
         const tone = rp?.pending || rp?.fail ? `${box} border-[var(--warn)] bg-[var(--warn-soft)]` : rp?.done ? ok : wait;
-        return (
-          <span className={tone} title="상품화 앱 결과보고서의 요청 항목별 결과">
-            결과보고서({parts || "없음"})
-          </span>
-        );
+        const chip = <span className={tone}>결과보고서({parts || "없음"})</span>;
+        // 대표 2026-12-05 "결과보고서 클릭 시 내용을 볼 수 있을까" → "팝업창": 누르면 요청 항목별 결과·메모·사진 수 창
+        if (!rp?.items?.length) return <span title="상품화 앱 결과보고서의 요청 항목별 결과(다음 갱신 때 내용도 읽음)">{chip}</span>;
+        return <ReportDialog chip={chip} title={v.o.plateNo ?? v.o.extNo ?? ""} report={{ items: rp.items, memo: rp.memo, images: rp.images }} orderId={v.o.id} />;
       })(),
     <span key="fin" className="inline-flex items-center gap-2">
       <span className={finished ? ok : wait} title="상품화 앱에서 상품화 완료">
