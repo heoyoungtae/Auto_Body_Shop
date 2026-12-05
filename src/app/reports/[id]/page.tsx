@@ -1,4 +1,5 @@
 // 보고서 한 장(보고서 센터에서 고른 것). 기간·비교 기준을 바꾸고, 숫자를 누르면 그 전표 목록으로 간다. 입력하는 값은 없다.
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
@@ -191,6 +192,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             {t.rows.length === 0 ? (
               <p className="text-sm text-[var(--muted)]">{t.empty ?? "자료가 없습니다."}</p>
             ) : (
+              <Fold folded={!!t.folded} count={t.rows.length}>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[560px] text-sm">
                   <thead>
@@ -237,6 +239,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
                   )}
                 </table>
               </div>
+              </Fold>
             )}
             {t.note && <p className="mt-2 text-xs text-[var(--muted)]">{t.note}</p>}
           </Card>
@@ -284,5 +287,16 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </p>
       ))}
     </>
+  );
+}
+
+/** 처음에 접어 두는 표(t.folded): 줄 수만 보이고 누르면 펼침 */
+function Fold({ folded, count, children }: { folded: boolean; count: number; children: ReactNode }) {
+  if (!folded) return <>{children}</>;
+  return (
+    <details>
+      <summary className="cursor-pointer text-sm text-[var(--accent)]">{count}줄 · 펼쳐 보기</summary>
+      <div className="mt-2">{children}</div>
+    </details>
   );
 }

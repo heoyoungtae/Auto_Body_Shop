@@ -25,6 +25,8 @@ export type RTable = {
   note?: string;
   /** 지금 기준(기간과 무관) */
   now?: boolean;
+  /** 처음에 접어 둔다(줄이 많은 상세 표, 대표 2026-12-05). 제목·줄 수만 보이고 누르면 펼침 */
+  folded?: boolean;
 };
 /** 추이: 날짜별 값을 기간 칸에 모은다 */
 export type TrendDef = { key: string; label: string; unit: Unit; load: (db: Db, from: string, to: string) => Promise<{ on: string; w?: number }[]> };
