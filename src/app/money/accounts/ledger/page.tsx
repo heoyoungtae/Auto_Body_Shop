@@ -8,6 +8,7 @@ import { counterpartOf } from "@/modules/money/ap-ledger";
 import { creditLedger } from "@/modules/money/credit";
 import { arLedger, KIND_LABEL, LEDGER_STATES, LEDGER_VIEWS, normLedgerQuery, type LedgerQuery } from "@/modules/money/ar-ledger";
 import { ledgerCustomers } from "@/modules/money/ledger-basis-store";
+import { invoiceTodos } from "@/modules/money/tax-invoice";
 import { seoulDate } from "@/modules/platform/time";
 import { DateRangeField, MiniSelect, TextField } from "../../../_input";
 import { requireUser } from "../../../_lib/session";
@@ -63,6 +64,8 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
   // 한 업체: 결제 조건·잔액·한도, 양쪽 거래 업체, 청구할 것
   const one = q.customerId && r.customers.length ? await creditLedger(db, q.customerId) : null;
   const other = one ? await counterpartOf(db, "customer", one.c.bizNo) : null;
+  // 지금 낼 세금계산서(업체 확인·설정 '늦어도 ○일'에 따라). 한 장짜리 엑셀로 한꺼번에(대표 2026-12-05 "청구 발행 + 홈택스 엑셀")
+  const taxNow = (await invoiceTodos(db, user, today)).filter((t) => t.when !== "soon");
   const keep = (skip: keyof LedgerQuery) =>
     Object.entries({ from: q.from, to: q.to, view: q.view, state: q.state, q: q.q, c: q.customerId ?? "" })
       .filter(([k, v]) => v && k !== (skip === "customerId" ? "c" : skip))
@@ -77,6 +80,11 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
           sub={one ? `${one.c.bizNo ?? "사업자번호 없음"} · 결제 조건 ${one.term} · 잔액 ${won(one.summary.balance)}원${one.summary.limit != null ? ` / 한도 ${won(one.summary.limit)}원` : ""}` : undefined}
           actions={
             <>
+              {taxNow.length > 0 && (
+                <a href="/api/hometax-invoice" className={buttonClass(taxNow.some((t) => t.when === "late") ? "primary" : "secondary")} title={taxNow.map((t) => t.what).join("\n")} download>
+                  세금계산서 {taxNow.length}건 홈택스 엑셀
+                </a>
+              )}
               <a href={`/api/ar-ledger?${qs(q)}`} className={buttonClass("secondary")}>
                 엑셀로 받기
               </a>
@@ -394,7 +402,7 @@ function BillsTable({ r, all }: { r: R; all: boolean }) {
                 <td className={num}>{won(b.paid)}</td>
                 <td className={`${num} ${b.remain > 0 && b.dueOn < r.today ? "font-bold text-[var(--danger)]" : ""}`}>{won(b.remain)}</td>
                 <td className="whitespace-nowrap pr-2 text-xs">{b.dueOn}</td>
-                <td className="whitespace-nowrap text-xs">{b.taxInvoiceNo ? "적음" : b.cancelledAt ? "" : "없음"}</td>
+                <td className="whitespace-nowrap text-xs">{b.taxInvoiceNo ? "발행" : b.cancelledAt ? "" : "아직"}</td>
               </tr>
             ))}
           </tbody>

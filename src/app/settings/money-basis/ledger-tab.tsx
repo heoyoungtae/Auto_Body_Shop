@@ -4,7 +4,7 @@ import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { ledgerBasisHistory, ledgerCustomers, loadLedgerBasis } from "@/modules/money/ledger-basis-store";
-import { AP_CHECK_TERMS, BILL_PERIOD_OPTIONS, billPeriodLabel, CONFIRM_BY, DEFAULT_LEDGER_BASIS, parseBillPeriod, TRADE_FORMS, PAY_BY } from "@/modules/money/ledger-rules";
+import { AP_CHECK_TERMS, BILL_PERIOD_OPTIONS, billPeriodLabel, CONFIRM_BY, DEFAULT_LEDGER_BASIS, INVOICE_MARKS, INVOICE_WHEN, parseBillPeriod, TRADE_FORMS, PAY_BY } from "@/modules/money/ledger-rules";
 import { AR_PAY_TERMS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
@@ -39,6 +39,9 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
             <RadioRow help="ledger.confirmBy" name="confirmBy" required defaultValue={basis.confirmBy} options={CONFIRM_OPTS} />
             <NumberField help="ledger.confirmDays" name="confirmDays" required defaultValue={basis.confirmDays} />
             <NumberField help="ledger.confirmLinkDays" name="confirmLinkDays" required defaultValue={basis.confirmLinkDays} />
+            <RadioRow help="ledger.invoiceWhen" name="invoiceWhen" required defaultValue={basis.invoiceWhen} options={Object.entries(INVOICE_WHEN).map(([value, label]) => ({ value, label }))} />
+            <NumberField help="ledger.invoiceLastDay" name="invoiceLastDay" required min={1} max={10} unit="일" defaultValue={basis.invoiceLastDay} />
+            <RadioRow help="ledger.invoiceMark" name="invoiceMark" required defaultValue={basis.invoiceMark} options={Object.entries(INVOICE_MARKS).map(([value, label]) => ({ value, label }))} />
             <input type="hidden" name="apCheckSent" value="1" />
             <CheckGroup help="ledger.apCheck" name="apCheck" defaultChecked={basis.apCheck} options={Object.entries(AP_CHECK_TERMS).map(([value, label]) => ({ value, label }))} />
             <SubmitButton>저장</SubmitButton>
@@ -63,6 +66,10 @@ export async function LedgerTab({ canEdit }: { canEdit: boolean }) {
             <dd>
               {CONFIRM_BY[basis.confirmBy]}
               {basis.confirmBy !== "off" && ` · 답 없으면 ${basis.confirmDays ? `${basis.confirmDays}일 뒤 확인으로 봄` : "확인으로 보지 않음"} · 링크 ${basis.confirmLinkDays}일`}
+            </dd>
+            <dt className="text-[var(--muted)]">세금계산서</dt>
+            <dd>
+              {INVOICE_WHEN[basis.invoiceWhen]} · 늦어도 다음 달 {basis.invoiceLastDay}일(법정 10일) · {INVOICE_MARKS[basis.invoiceMark]}
             </dd>
             <dt className="text-[var(--muted)]">매입처 청구서 대조</dt>
             <dd>{basis.apCheck.length ? basis.apCheck.map((k) => AP_CHECK_TERMS[k as keyof typeof AP_CHECK_TERMS]).join("·") : "안 함"}</dd>

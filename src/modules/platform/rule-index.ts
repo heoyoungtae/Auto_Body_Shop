@@ -54,7 +54,7 @@ export const RULES: RuleEntry[] = [
   { k: "receipt", g: "money", name: "입고 검수 항목·묻는 때", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis?tab=receipt" },
   { k: "evalItems", g: "money", name: "협력업체 평가 항목 이름·배점(100점)", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis?tab=eval" },
   { k: "moneyNumbers", g: "money", name: "업체 등록 기준 점수·긴급 평가 기한·유효기간 알림·단가 오름 알림·미수 독촉·정기 결의 차이", state: "settings", where: "설정 › 돈·구매 기준 › 숫자 기준(정책값)", href: "/settings/money-basis?tab=numbers" },
-  { k: "ledger", g: "money", name: "거래처 청구 기간·거래명세서 양식(기본값·업체별)·자동 발행·발행 대기 알림", state: "settings", where: "설정 › 돈·구매 기준 › 거래처 청구", href: "/settings/money-basis?tab=ledger" },
+  { k: "ledger", g: "money", name: "거래처 청구 기간·거래명세서 양식(기본값·업체별)·자동 발행·발행 대기 알림·세금계산서 발행 때·늦어도 ○일·영수/청구", state: "settings", where: "설정 › 돈·구매 기준 › 거래처 청구", href: "/settings/money-basis?tab=ledger" },
   { k: "expense", g: "money", name: "지출 계정 20개·재고 단위", state: "view", where: "설정 › 돈·구매 기준(보기만)", href: "/settings/money-basis?tab=view", note: "회계 장부·세무 신고, 품목 기록·견적서 엑셀 양식과 묶여 있어 보기만 합니다." },
   // 인사·작업 배정(4묶음)
   { k: "assign", g: "people", name: "담당 자동 배정: 공정별 필요 역량, 배정 대상(처음: 기술자만), 차례(처음: 남은 공정 적은 사람 먼저)", state: "settings", where: "설정 › 인사 기준", href: "/settings/people-basis" },

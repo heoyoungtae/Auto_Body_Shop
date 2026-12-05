@@ -6,7 +6,10 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { appConfig, bankTx, notification, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle } from "@/db/schema";
-import { billPayFromTx, candidatesFor } from "@/modules/bank/service";
+import { billPayFromTx, candidatesFor, linkTx, runMatching, unlinkTx } from "@/modules/bank/service";
+import { readSheet } from "@/modules/bank/sheet-read";
+import { hometaxFile, invoiceTodos } from "@/modules/money/tax-invoice";
+import { saveShopInfo } from "@/modules/platform/shop";
 import { consentState, createBusinessCustomer, updateBusiness, type BusinessInput } from "@/modules/customer/service";
 import { myTodos } from "@/modules/dashboard/todo";
 import { billView, cancelBill, createBill, creditAccounts, creditCheck, creditLedger, recordBillPayment, setBillInvoice } from "@/modules/money/credit";
@@ -149,6 +152,43 @@ describe("외상 출고 → 청구서 → 입금", () => {
     // 다 받으면 잔액 0, 연체 할 일 없음
     expect((await creditAccounts(db, dec15)).find((x) => x.c.id === a.customerId)?.balance).toBe(0);
     await expect(cancelBill(db, acct(), b.id, "잘못", dec15)).rejects.toThrow(/입금이 적힌/);
+  });
+
+  it("세금계산서: 청구로 할 일·홈택스 엑셀·홈택스 매출 엑셀로 승인번호 자동(대표 2026-12-05)", async () => {
+    const a = await readyBiz(330_000);
+    await deliver(db, advisor(), a.roId, handover("credit"), now);
+    const dec2 = new Date("2026-12-02T01:00:00Z");
+    const led = await creditLedger(db, a.customerId, dec2);
+    const b = await createBill(db, acct(), a.customerId, led.suggested, "", dec2);
+    // 할 일: 청구(입금 전), 늦어도 12-09 · 법정 12-10
+    const [t] = (await invoiceTodos(db, acct(), "2026-12-02", dec2)).filter((x) => x.key === `bill-tax-${b.id}`);
+    expect(t.what).toMatch(/청구/);
+    expect(t.detail).toMatch(/2026-11-30.*2026-12-09.*2026-12-10/);
+    expect((await invoiceTodos(db, acct(), "2026-12-11", dec2)).find((x) => x.key === `bill-tax-${b.id}`)?.when).toBe("late");
+    expect(await invoiceTodos(db, tech(), "2026-12-02", dec2)).toEqual([]);
+    // 필수 칸(대표자 성명·공급자)이 비면 막고 알림
+    await expect(hometaxFile(db, acct(), [b.id], dec2)).rejects.toThrow(/공급받는자 성명/);
+    await saveShopInfo(db, ids.owner, { name: "제이모터스", ceo: "허영태", bizNo: "1234567891", repairRegNo: "", address: "인천", phone: "" });
+    await updateBusiness(db, ids.advisor, a.customerId, "business", biz({ ceoName: "박대표" }));
+    const f = await hometaxFile(db, acct(), [b.id], dec2);
+    const g = readSheet(new Uint8Array(f.buf), f.fileName);
+    expect(g[6].slice(0, 3).map(String)).toEqual(["01", "20261130", "1234567891"]);
+    expect(String(g[6][13])).toBe("박대표");
+    expect(String(g[6][58])).toBe("02");
+    await expect(hometaxFile(db, tech(), [b.id], dec2)).rejects.toThrow(/회계/);
+    // 홈택스 매출 세금계산서 엑셀 → 승인번호가 청구서에 저절로
+    await db.insert(bankTx).values({ kind: "tax_sale", on: "2026-11-30", amountWon: 330_000, supplyWon: 300_000, vatWon: 30_000, party: "업체", partyBizNo: "2208162517", approvalNo: "20261203-41000000-00000001", source: "file", dedupeKey: "ht1" });
+    await runMatching(db, dec2);
+    const v = await billView(db, b.id);
+    expect(v.b.taxInvoiceNo).toBe("20261203-41000000-00000001");
+    expect((await invoiceTodos(db, acct(), "2026-12-02", dec2)).some((x) => x.key === `bill-tax-${b.id}`)).toBe(false);
+    // 연결을 풀면 번호도 빠짐, 다시 이으면 들어감
+    const [ht] = await db.select().from(bankTx).where(eq(bankTx.dedupeKey, "ht1"));
+    expect(ht.matchKind).toBe("bill_tax");
+    await unlinkTx(db, acct(), ht.id);
+    expect((await billView(db, b.id)).b.taxInvoiceNo).toBeNull();
+    await linkTx(db, acct(), ht.id, "bill_tax", b.id, "0", dec2);
+    expect((await billView(db, b.id)).b.taxInvoiceNo).toBe("20261203-41000000-00000001");
   });
 
   it("청구서 취소하면 다시 청구 안 함으로", async () => {

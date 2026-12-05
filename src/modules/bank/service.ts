@@ -5,6 +5,7 @@
 import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { openBills, recordBillPayment } from "@/modules/money/credit";
+import { billsAwaitingInvoice, dropInvoiceNo, putInvoiceNo } from "@/modules/money/tax-invoice";
 import { appConfig, arBill, bankImport, bankTx, insuranceClaim, payable, payment, repairOrder, supplier } from "@/db/schema";
 import { decrypt, encrypt, randomToken, sha256 } from "@/modules/auth/crypto";
 import { can } from "@/modules/auth/permissions";
@@ -389,7 +390,7 @@ export async function recentImports(db: Db, limit = 15) {
 // ── 맞추기 ──
 type Tx = typeof bankTx.$inferSelect;
 export type Cand = {
-  kind: "payment" | "expense" | "payroll" | "payable" | "tx" | "claim" | "receipt" | "bill";
+  kind: "payment" | "expense" | "payroll" | "payable" | "tx" | "claim" | "receipt" | "bill" | "bill_tax";
   id: string;
   no: string;
   label: string;
@@ -407,7 +408,7 @@ async function pools(db: Db, now: Date) {
   const since = addDaysIso(today, -150);
   const used = new Set(
     (await db.select({ k: bankTx.matchKind, id: bankTx.matchId, note: bankTx.matchNote }).from(bankTx).where(and(sql`${bankTx.matchKind} is not null`, sql`${bankTx.matchKind} <> 'class'`))).map((u) =>
-      u.k === "payroll" ? `payroll:${u.id}:${u.note ?? ""}` : `${u.k}:${u.id}`,
+      u.k === "payroll" || u.k === "bill_tax" ? `${u.k}:${u.id}:${u.note ?? ""}` : `${u.k}:${u.id}`,
     ),
   );
   const pays = await db.select({ p: payment, roDocNo: repairOrder.docNo }).from(payment).innerJoin(repairOrder, eq(repairOrder.id, payment.repairOrderId)).where(gte(payment.receivedOn, since));
@@ -418,7 +419,9 @@ async function pools(db: Db, now: Date) {
   const pyb = await db.select({ p: payable, bizNo: supplier.bizNo }).from(payable).leftJoin(supplier, eq(supplier.id, payable.supplierId)).where(gte(payable.accruedOn, since));
   const sups = await db.select({ id: supplier.id, name: supplier.name, bizNo: supplier.bizNo }).from(supplier);
   const bills = await openBills(db);
-  return { used, pays, exps, claims, ar, runs, pyb, sups, bills, today };
+  // 세금계산서를 아직 안 낸 청구서(장마다): 홈택스 매출 세금계산서 엑셀을 올리면 승인번호를 저절로 넣는다(대표 2026-12-05)
+  const taxBills = await billsAwaitingInvoice(db, now);
+  return { used, pays, exps, claims, ar, runs, pyb, sups, bills, taxBills, today };
 }
 type Pools = Awaited<ReturnType<typeof pools>>;
 
@@ -500,6 +503,13 @@ export function candidatesFor(t: Tx, P: Pools, cardTxs: Tx[] = []): Cand[] {
             out.push({ kind: "payable", id: p.id, no: p.sourceNo, label: `${p.sourceNo} ${p.payeeName} 외상 ${won(p.amountWon)}`, sure: true, act: "link" });
     }
   }
+  if (t.kind === "tax_sale") {
+    const bz = (t.partyBizNo ?? "").replace(/\D/g, "");
+    for (const b of P.taxBills)
+      if (bz && b.bizNo === bz && b.supplyWon === t.supplyWon && b.vatWon === (t.vatWon ?? 0) && free("bill_tax", `${b.id}:${b.part}`))
+        out.push({ kind: "bill_tax", id: b.id, no: b.docNo, note: String(b.part), label: `거래처 청구서 ${b.docNo} ${b.name} 세금계산서(작성일자 ${b.writeDate}) — 승인번호를 청구서에 넣음`, sure: true, act: "link" });
+    if (out.length) return out;
+  }
   if (t.kind === "tax_sale" || t.kind === "cash_sale") {
     for (const { p, roDocNo } of P.pays)
       if (free("payment", p.id) && digitsEq(p.receiptNo, t.approvalNo)) out.push({ kind: "payment", id: p.id, no: p.docNo, label: `${p.docNo} ${roDocNo}(증빙 번호 같음)`, sure: true, act: "link" });
@@ -536,7 +546,8 @@ export async function runMatching(db: Db, now = new Date()) {
     if (sure.length === 1 || (sure.length > 1 && sure.every((c) => c.kind === "payroll" && c.id === sure[0].id))) {
       const c = sure[0];
       await setMatch(db, t.id, c, true, null, now);
-      P.used.add(c.kind === "payroll" ? `payroll:${c.id}:${c.note ?? ""}` : `${c.kind}:${c.id}`);
+      P.used.add(c.kind === "payroll" || c.kind === "bill_tax" ? `${c.kind}:${c.id}:${c.note ?? ""}` : `${c.kind}:${c.id}`);
+      if (c.kind === "bill_tax" && t.approvalNo) await putInvoiceNo(db, c.id, Number(c.note ?? 0), t.approvalNo, t.on, null);
       if (c.kind === "tx" && t.kind === "card_cancel") {
         await db.update(bankTx).set({ matchKind: "tx", matchId: t.id, matchNo: t.approvalNo ?? t.on, matchNote: "취소됨", matchedAuto: true, matchedAt: now }).where(and(eq(bankTx.id, c.id), isNull(bankTx.matchKind)));
         const ct = cardTxs.find((x) => x.id === c.id);
@@ -620,6 +631,7 @@ export async function linkTx(db: Db, actor: Actor, txId: string, kind: string, i
   const c = candidatesFor(t, P, cardTxs).find((x) => x.kind === kind && x.id === id && (x.note ?? "") === note && x.act === "link");
   if (!c) throw new BankError("고른 전표가 이 거래의 짝 후보가 아닙니다(금액·날짜를 확인해 주세요)");
   await setMatch(db, txId, c, false, actor.id, now);
+  if (c.kind === "bill_tax" && t.approvalNo) await putInvoiceNo(db, c.id, Number(c.note ?? 0), t.approvalNo, t.on, actor.id);
   if (c.kind === "tx" && t.kind === "card_cancel") await db.update(bankTx).set({ matchKind: "tx", matchId: t.id, matchNo: t.approvalNo ?? t.on, matchNote: "취소됨", matchedAuto: false, matchedBy: actor.id, matchedAt: now }).where(eq(bankTx.id, c.id));
   await writeAudit(db, { actorId: actor.id, action: "bank.link", entityType: "bank_tx", entityId: txId, after: { kind, no: c.no } });
 }
@@ -652,6 +664,7 @@ export async function unlinkTx(db: Db, actor: Actor, txId: string) {
   // matchedBy 를 남겨 두면 자동 맞추기가 같은 짝을 다시 잇지 않는다(사람이 푼 것)
   await db.update(bankTx).set({ matchKind: null, matchId: null, matchNo: null, matchNote: null, cls: null, matchedAuto: false, matchedBy: actor.id, matchedAt: null }).where(eq(bankTx.id, txId));
   if (t.matchKind === "tx" && t.matchId) await db.update(bankTx).set({ matchKind: null, matchId: null, matchNo: null, matchNote: null, matchedAuto: false, matchedAt: null }).where(and(eq(bankTx.id, t.matchId), eq(bankTx.matchKind, "tx")));
+  if (t.matchKind === "bill_tax" && t.matchId && t.approvalNo) await dropInvoiceNo(db, t.matchId, t.approvalNo);
   await writeAudit(db, { actorId: actor.id, action: "bank.unlink", entityType: "bank_tx", entityId: txId, before: { kind: t.matchKind, no: t.matchNo, cls: t.cls } });
 }
 

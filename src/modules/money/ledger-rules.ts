@@ -98,6 +98,22 @@ export const CONFIRM_BY = { trade: "거래명세서마다", bill: "청구서마�
 export type ConfirmBy = keyof typeof CONFIRM_BY;
 export const isConfirmBy = (s: string): s is ConfirmBy => s in CONFIRM_BY;
 
+/** 세금계산서 '영수/청구' 표시(대표 2026-12-05 '청구 발행'): auto 발행 전에 다 받았으면 영수, 아니면 청구 */
+export const INVOICE_MARKS = { auto: "자동(다 받았으면 영수, 아니면 청구)", charge: "늘 청구", receipt: "늘 영수" } as const;
+export type InvoiceMark = keyof typeof INVOICE_MARKS;
+export const isInvoiceMark = (s: string): s is InvoiceMark => s in INVOICE_MARKS;
+/** 세금계산서를 발행할 때: confirm 업체 확인을 받으면 · issue 청구서를 발행하면 */
+export const INVOICE_WHEN = { confirm: "업체 확인을 받으면 바로", issue: "청구서를 발행하면 바로" } as const;
+export type InvoiceWhen = keyof typeof INVOICE_WHEN;
+export const isInvoiceWhen = (s: string): s is InvoiceWhen => s in INVOICE_WHEN;
+/** 월 합계 세금계산서 법정 발급 기한: 공급한 달의 다음 달 10일(부가가치세법 제34조 ③). 설정 '늦어도'는 이 날을 넘지 못한다 */
+export const INVOICE_LEGAL_DAY = 10;
+const validInvoiceDay = (v: unknown) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 && n <= INVOICE_LEGAL_DAY ? n : null;
+};
+export const isInvoiceDay = (v: unknown) => validInvoiceDay(v) != null;
+
 /** 거래처 청구 기준(설정): 기본 청구 기간·기본 양식·자동 발행·발행 대기 알림 */
 export type LedgerBasis = {
   period: string;
@@ -120,10 +136,16 @@ export type LedgerBasis = {
   confirmDays: number;
   /** 확인 링크가 열리는 기간(일, 처음 30일) */
   confirmLinkDays: number;
+  /** 세금계산서 표시(처음: 자동 = 청구, 발행 전에 다 받았으면 영수) */
+  invoiceMark: InvoiceMark;
+  /** 세금계산서 발행 때(처음: 업체 확인을 받으면 바로) */
+  invoiceWhen: InvoiceWhen;
+  /** 확인이 안 와도 늦어도 다음 달 ○일에 발행(처음 9일, 법정 10일을 넘지 못함) */
+  invoiceLastDay: number;
 };
 /** 매입처 결제 조건 중 청구서 대조를 고를 수 있는 것 */
 export const AP_CHECK_TERMS = { month_end: "당월 말", next_end: "익월 말", next_day: "익월 ○일", now: "입고 때(현장·착불)" } as const;
-export const DEFAULT_LEDGER_BASIS: LedgerBasis = { period: "month_end", form: "app", autoIssue: false, remindDays: 3, daySub: false, payBy: "bill", sendDay: 5, apCheck: ["month_end", "next_end", "next_day"], confirmBy: "trade", confirmDays: 7, confirmLinkDays: 30 };
+export const DEFAULT_LEDGER_BASIS: LedgerBasis = { period: "month_end", form: "app", autoIssue: false, remindDays: 3, daySub: false, payBy: "bill", sendDay: 5, apCheck: ["month_end", "next_end", "next_day"], confirmBy: "trade", confirmDays: 7, confirmLinkDays: 30, invoiceMark: "auto", invoiceWhen: "confirm", invoiceLastDay: 9 };
 /** 이 결제 조건의 채무는 청구서 대조가 먼저인가 */
 export const needsApBill = (payTerm: string, basis: Pick<LedgerBasis, "apCheck">) => basis.apCheck.includes(payTerm);
 function normApCheck(v: unknown) {
@@ -150,7 +172,7 @@ export function normLedgerBasis(d: Record<string, unknown>): LedgerBasis {
   const rd = Math.round(Number(d.remindDays));
   const cd = Math.round(Number(d.confirmDays));
   const cl = Math.round(Number(d.confirmLinkDays));
-  return { period, form, autoIssue: d.autoIssue === true, remindDays: Number.isFinite(rd) && rd >= 0 && rd <= 30 ? rd : DEFAULT_LEDGER_BASIS.remindDays, daySub: d.daySub === true, payBy: isPayBy(String(d.payBy ?? "")) ? (d.payBy as PayBy) : DEFAULT_LEDGER_BASIS.payBy, sendDay: validSendDay(d.sendDay) ?? DEFAULT_LEDGER_BASIS.sendDay, apCheck: normApCheck(d.apCheck), confirmBy: isConfirmBy(String(d.confirmBy ?? "")) ? (d.confirmBy as ConfirmBy) : DEFAULT_LEDGER_BASIS.confirmBy, confirmDays: Number.isFinite(cd) && cd >= 0 && cd <= 60 ? cd : DEFAULT_LEDGER_BASIS.confirmDays, confirmLinkDays: Number.isFinite(cl) && cl >= 1 && cl <= 90 ? cl : DEFAULT_LEDGER_BASIS.confirmLinkDays };
+  return { period, form, autoIssue: d.autoIssue === true, remindDays: Number.isFinite(rd) && rd >= 0 && rd <= 30 ? rd : DEFAULT_LEDGER_BASIS.remindDays, daySub: d.daySub === true, payBy: isPayBy(String(d.payBy ?? "")) ? (d.payBy as PayBy) : DEFAULT_LEDGER_BASIS.payBy, sendDay: validSendDay(d.sendDay) ?? DEFAULT_LEDGER_BASIS.sendDay, apCheck: normApCheck(d.apCheck), confirmBy: isConfirmBy(String(d.confirmBy ?? "")) ? (d.confirmBy as ConfirmBy) : DEFAULT_LEDGER_BASIS.confirmBy, confirmDays: Number.isFinite(cd) && cd >= 0 && cd <= 60 ? cd : DEFAULT_LEDGER_BASIS.confirmDays, confirmLinkDays: Number.isFinite(cl) && cl >= 1 && cl <= 90 ? cl : DEFAULT_LEDGER_BASIS.confirmLinkDays, invoiceMark: isInvoiceMark(String(d.invoiceMark ?? "")) ? (d.invoiceMark as InvoiceMark) : DEFAULT_LEDGER_BASIS.invoiceMark, invoiceWhen: isInvoiceWhen(String(d.invoiceWhen ?? "")) ? (d.invoiceWhen as InvoiceWhen) : DEFAULT_LEDGER_BASIS.invoiceWhen, invoiceLastDay: validInvoiceDay(d.invoiceLastDay) ?? DEFAULT_LEDGER_BASIS.invoiceLastDay };
 }
 
 /** 업체 하나에 실제로 쓰는 청구 기간·양식(업체 값 > 기본값) */

@@ -7,7 +7,7 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { AP_CHECK_TERMS, billPeriodLabel, CONFIRM_BY, isConfirmBy, customerLedgerRule, DEFAULT_LEDGER_BASIS, isPayBy, isSendDay, isTradeForm, normLedgerBasis, parseBillPeriod, PAY_BY, TRADE_FORMS, type LedgerBasis } from "./ledger-rules";
+import { AP_CHECK_TERMS, billPeriodLabel, CONFIRM_BY, INVOICE_LEGAL_DAY, INVOICE_MARKS, INVOICE_WHEN, isInvoiceDay, isInvoiceMark, isInvoiceWhen, isConfirmBy, customerLedgerRule, DEFAULT_LEDGER_BASIS, isPayBy, isSendDay, isTradeForm, normLedgerBasis, parseBillPeriod, PAY_BY, TRADE_FORMS, type LedgerBasis } from "./ledger-rules";
 
 const KEY = "ledger.basis";
 const HISTORY_MAX = 50;
@@ -66,6 +66,9 @@ export async function saveLedgerBasis(db: Db, actor: Actor, input: Partial<Ledge
   if (input.confirmBy !== undefined && !isConfirmBy(input.confirmBy)) throw new UserError("업체 확인 단위를 골라 주세요");
   if (input.confirmDays !== undefined && !(input.confirmDays >= 0 && input.confirmDays <= 60)) throw new UserError("확인으로 보는 날수는 0~60일입니다(0 = 보지 않음)");
   if (input.confirmLinkDays !== undefined && !(input.confirmLinkDays >= 1 && input.confirmLinkDays <= 90)) throw new UserError("확인 링크 기간은 1~90일입니다");
+  if (input.invoiceMark !== undefined && !isInvoiceMark(input.invoiceMark)) throw new UserError("세금계산서 표시를 골라 주세요");
+  if (input.invoiceWhen !== undefined && !isInvoiceWhen(input.invoiceWhen)) throw new UserError("세금계산서 발행 때를 골라 주세요");
+  if (input.invoiceLastDay !== undefined && !isInvoiceDay(input.invoiceLastDay)) throw new UserError(`세금계산서 '늦어도'는 다음 달 1~${INVOICE_LEGAL_DAY}일입니다(법정 기한 ${INVOICE_LEGAL_DAY}일을 넘길 수 없음)`);
   const next = normLedgerBasis({ ...cur, ...input });
   const before: Partial<LedgerBasis> = {};
   const what: string[] = [];
@@ -112,6 +115,18 @@ export async function saveLedgerBasis(db: Db, actor: Actor, input: Partial<Ledge
   if (next.confirmLinkDays !== cur.confirmLinkDays) {
     before.confirmLinkDays = cur.confirmLinkDays;
     what.push(`확인 링크 ${next.confirmLinkDays}일`);
+  }
+  if (next.invoiceMark !== cur.invoiceMark) {
+    before.invoiceMark = cur.invoiceMark;
+    what.push(`세금계산서 표시 ${INVOICE_MARKS[next.invoiceMark]}`);
+  }
+  if (next.invoiceWhen !== cur.invoiceWhen) {
+    before.invoiceWhen = cur.invoiceWhen;
+    what.push(`세금계산서 발행 ${INVOICE_WHEN[next.invoiceWhen]}`);
+  }
+  if (next.invoiceLastDay !== cur.invoiceLastDay) {
+    before.invoiceLastDay = cur.invoiceLastDay;
+    what.push(`세금계산서 늦어도 다음 달 ${next.invoiceLastDay}일`);
   }
   if (!what.length) throw new UserError("바뀐 것이 없습니다");
   await writeHistory(db, actor, next, { what: `기본값: ${what.join(", ")}`, before }, now);
