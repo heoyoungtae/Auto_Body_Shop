@@ -26,7 +26,7 @@ const fmtNum = (v: number, unit?: string) => (unit === "원" || unit === "건" |
 
 const toneCls = { danger: "text-[var(--danger)]", warn: "text-[var(--warn,#b45309)]", ok: "text-[var(--ok)]" } as const;
 
-export default async function ReportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string; at?: string; from?: string; to?: string; c?: string; acct?: string; saved?: string }> }) {
+export default async function ReportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string; at?: string; from?: string; to?: string; c?: string; acct?: string; saved?: string; b?: string }> }) {
   const { id } = await params;
   const q = await searchParams;
   const user = { ...(await requireUser()), off: await featuresOff(await getDb()) };
@@ -76,9 +76,11 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const p = periodFromQuery(q, today);
   const cmp = q.c && isCompare(q.c) ? q.c : "prev";
   const db = await getDb();
-  const r = await runReport(db, user, id, p, cmp, undefined, { acct: q.acct });
+  const r = await runReport(db, user, id, p, cmp, undefined, { acct: q.acct, b: q.b });
+  // 보고서별 보기 값(기간을 바꿔도 이어 감)
+  const keep = { b: r.body.views && q.b ? q.b : undefined };
   // 월 마감 승인 때 저장한 그 달 보고서(마감 저장본)
-  const snap = p.kind === "month" && !q.acct ? await getSnapshot(db, p.from.slice(0, 7), id) : null;
+  const snap = p.kind === "month" && !q.acct && !keep.b ? await getSnapshot(db, p.from.slice(0, 7), id) : null;
   const showSaved = !!snap && q.saved === "1";
   if (showSaved) {
     r.body = { ...snap.body, trends: undefined };
@@ -86,8 +88,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   }
   const base = `/reports/${id}`;
   const extra = q.acct ? `&acct=${encodeURIComponent(q.acct)}` : "";
-  const csv = `${periodHref(`${base}/csv`, p, cmp, p.from)}${extra}`;
-  const hwpx = `${periodHref(`${base}/hwpx`, p, cmp, p.from)}${extra}`;
+  const csv = `${periodHref(`${base}/csv`, p, cmp, p.from, keep)}${extra}`;
+  const hwpx = `${periodHref(`${base}/hwpx`, p, cmp, p.from, keep)}${extra}`;
   const hasTarget = r.body.kpis.some((k) => k.target != null);
   return (
     <>
@@ -117,7 +119,22 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       <FamilyTabs tabs={visibleTabs(user)} current={def.family} link />
       <RememberTab tab={def.family} />
       <ReportTabs list={familyReports(user, def.family)} current={def.id} qs={periodHref("", p, cmp, p.kind === "custom" ? undefined : p.from)} />
-      <PeriodBar base={base} p={p} q={r.q} cmp={cmp} today={today} />
+      <PeriodBar base={base} p={p} q={r.q} cmp={cmp} today={today} keep={keep} />
+      {r.body.views && (
+        <Card title={r.body.views.label} help={{ kind: "panel", id: r.body.views.help }}>
+          <nav className="inline-flex overflow-hidden rounded-md border border-[var(--line)] text-sm" aria-label={r.body.views.label}>
+            {r.body.views.options.map((o) => {
+              const on = o.value === r.body.views!.value;
+              return (
+                <Link key={o.value} href={periodHref(base, p, cmp, p.kind === "custom" ? undefined : p.from, { b: o.value })} aria-current={on ? "true" : undefined} className={`border-r border-[var(--line)] px-3 py-1.5 last:border-r-0 ${on ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "hover:bg-[var(--surface-2)]"}`}>
+                  {o.label}
+                </Link>
+              );
+            })}
+          </nav>
+          {r.body.views.note && <p className="mt-2 text-xs text-[var(--muted)]">{r.body.views.note}</p>}
+        </Card>
+      )}
 
       {snap && (
         <Card title={showSaved ? "마감 저장본을 보는 중" : "마감 저장본 있음"} help={{ kind: "panel", id: "rep.saved" }}>
