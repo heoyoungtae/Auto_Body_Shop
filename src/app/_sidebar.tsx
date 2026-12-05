@@ -3,6 +3,7 @@
 // 맨 위에 메뉴 찾기 칸(_menu-search-box.tsx)이 있고, 메뉴를 내려도 그 자리에 고정된다. 묶음은 기본으로 접혀 있다. 지금 화면이 든 묶음만 저절로 펼친다. 펼친 묶음과 '개발 예정 보기'는 이 기기에 기억한다.
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { setMenuFav } from "./_menu-fav-action";
 import {
   createContext,
   useCallback,
@@ -130,8 +131,23 @@ const activeHref = (path: string, search: string) => pickActive(HREFS, path, sea
 const groupOf = (h: string | undefined) =>
   h ? MENU.find((g) => g.items.some((i) => i.href === h && !i.also))?.id : undefined;
 const FAV_MAX = 8;
+/** 예전에 이 기기에만 두던 ☆ 메뉴(계정으로 옮기면 지운다) */
+const FAV_OLD_KEY = "menu:fav";
 
-export function Sidebar({ roles, unread, hidden = [], counts = {} }: { roles: Role[]; unread: number; hidden?: string[]; counts?: Record<string, number | "!"> }) {
+export function Sidebar({
+  roles,
+  unread,
+  hidden = [],
+  counts = {},
+  savedFav = null,
+}: {
+  roles: Role[];
+  unread: number;
+  hidden?: string[];
+  counts?: Record<string, number | "!">;
+  /** 내 계정에 저장한 ☆ 메뉴. 저장한 적 없으면 null */
+  savedFav?: string[] | null;
+}) {
   const path = usePathname();
   // ?f=warranty 같은 조건도 봐야 '보증 수리'와 '만족도·불만'을 가른다
   const search = useSearchParams().toString();
@@ -139,17 +155,44 @@ export function Sidebar({ roles, unread, hidden = [], counts = {} }: { roles: Ro
   const { open, setOpen, collapsed } = useContext(NavCtx);
   const [opened, setOpened] = useState<string[]>([]);
   const [future, setFuture] = useState(true);
-  // ★ 자주 쓰는 메뉴(대표 결정 2026-11-23): 메뉴 옆 ☆ 를 눌러 고른다. 이 기기에 기억한다
-  const [fav, setFav] = useState<string[]>([]);
+  // ★ 자주 쓰는 메뉴(대표 결정 2026-11-23): 메뉴 옆 ☆ 를 눌러 고른다.
+  // 내 계정(서버)에 기억해 어느 PC·휴대폰에서도 같다(대표 2026-12-05). 예전 이 기기 값(localStorage)은 처음 한 번 옮긴다
+  const [fav, setFav] = useState<string[]>(savedFav ?? []);
+  const savedKey = savedFav ? JSON.stringify(savedFav) : null;
+  useEffect(() => {
+    if (savedKey) setFav(JSON.parse(savedKey) as string[]);
+  }, [savedKey]);
   useEffect(() => {
     setOpened(load("menu:open", []));
     setFuture(load("menu:future", true));
-    setFav(load("menu:fav", []));
+    const local = load<string[]>(FAV_OLD_KEY, []);
+    if (savedFav === null && Array.isArray(local) && local.length) {
+      setFav(local);
+      setMenuFav(local)
+        .then((v) => {
+          setFav(v);
+          localStorage.removeItem(FAV_OLD_KEY);
+        })
+        .catch(() => {
+          /* 못 옮기면 다음에 다시 */
+        });
+    } else if (savedFav !== null && local.length) {
+      // 이미 계정에 있으면 이 기기 예전 값은 치운다
+      try {
+        localStorage.removeItem(FAV_OLD_KEY);
+      } catch {
+        /* 그대로 */
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 처음 한 번만 옮긴다
   }, []);
   const toggleFav = (href: string) => {
+    const before = fav;
     const next = fav.includes(href) ? fav.filter((h) => h !== href) : [...fav, href].slice(-FAV_MAX);
     setFav(next);
-    save("menu:fav", next);
+    setMenuFav(next)
+      .then(setFav)
+      .catch(() => setFav(before));
   };
   useEffect(() => setOpen(false), [path, setOpen]);
   // 메뉴 찾기 칸의 '최근에 연 메뉴'

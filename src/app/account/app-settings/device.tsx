@@ -51,11 +51,8 @@ const MEMS: Mem[] = [
   },
   { keys: (k) => k === "est.miniMap.folded", label: "견적 화면 차 그림", value: (g) => (g("est.miniMap.folded") === "1" ? "접어 둠" : "펼쳐 둠") },
   { keys: (k) => k === "menu:open", label: "사이드 메뉴 펼친 묶음", value: (g) => `${json<string[]>(g("menu:open"), []).length}개` },
-  {
-    keys: (k) => k === "menu:recent" || k === "menu:fav",
-    label: "최근 연 메뉴 · ☆ 메뉴",
-    value: (g) => `${json<unknown[]>(g("menu:recent"), []).length}개 · ${json<unknown[]>(g("menu:fav"), []).length}개`,
-  },
+  // ☆ 메뉴는 내 계정(서버)에 저장한다(2026-12-05). 여기는 최근 연 메뉴만
+  { keys: (k) => k === "menu:recent", label: "최근 연 메뉴", value: (g) => `${json<unknown[]>(g("menu:recent"), []).length}개` },
   { keys: (k) => k === "menu:future", label: "개발 예정 메뉴도 보기", value: (g) => (g("menu:future") === "false" ? "숨김" : "보기") },
   { keys: (k) => k.startsWith("assist:draft:"), label: "쓰다 만 입력", value: (_g, ks) => `${ks.length}건` },
   {
