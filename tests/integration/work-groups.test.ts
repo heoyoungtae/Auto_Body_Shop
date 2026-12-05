@@ -52,7 +52,7 @@ describe("공정 묶음 설정", () => {
     // 도장(뒤 공정)을 판금 준비에 두면 마스킹(앞 공정)이 더 뒤 묶음이 되어 막힌다
     await expect(saveGroups(db, owner(), { labels: {}, map: { paint: "prep" } }, now)).rejects.toThrow(/먼저 하는 공정/);
     // 탈부착을 마무리로 옮기면 판금(뒤 공정)보다 뒤라 막힌다
-    expect(groupOrderIssue(makeGroups({}, { detach: "finish" }))).toMatch(/탈부착/);
+    expect(groupOrderIssue(makeGroups({}, { detach: "finish" }))).toMatch(/탈착은/);
     // 대표만 바꾼다
     await expect(saveGroups(db, boss(), { labels: {}, map: { color: "paint" } }, now)).rejects.toThrow(/대표/);
     await resetWorkBasis(db, owner(), "groups", now);

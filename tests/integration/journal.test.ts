@@ -48,8 +48,8 @@ describe("업무일지", () => {
 
     const j = await buildJournal(db, tech(), ids.tech1, "2026-11-10");
     const texts = j.entries.map((e) => e.text);
-    expect(texts).toEqual(expect.arrayContaining(["공정 시작: 탈부착", "공정 끝: 탈부착", "업무지시 받음", "결과보고(완료)"]));
-    expect(texts.indexOf("공정 시작: 탈부착")).toBeLessThan(texts.indexOf("결과보고(완료)"));
+    expect(texts).toEqual(expect.arrayContaining(["공정 시작: 탈착", "공정 끝: 탈착", "업무지시 받음", "결과보고(완료)"]));
+    expect(texts.indexOf("공정 시작: 탈착")).toBeLessThan(texts.indexOf("결과보고(완료)"));
     expect(texts).not.toContain("개선 제안 제출");
     expect(j.steps).toHaveLength(1);
     expect(j.workMinutes).toBe(45);

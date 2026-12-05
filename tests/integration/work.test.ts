@@ -39,7 +39,7 @@ describe("작업(STD-04)", () => {
     let w = await getWorkOrder(db, id);
     expect(w.docNo).toBe("WO-2611-0001");
     expect(w.dueDate).toBe("2026-11-13");
-    expect(w.steps.map((s) => s.process)).toEqual(["detach", "color", "mask", "paint", "dry", "polish", "calibrate", "assemble"]); // 덴트 없음
+    expect(w.steps.map((s) => s.process)).toEqual(["detach", "color", "mask", "paint", "dry", "calibrate", "assemble"]); // 덴트 없음, 연마 없앰(대표 2026-12-05)
     expect((await workTodos(db, boss(), now)).map((t) => t.kind)).toEqual(["assign"]);
 
     const [detach, color, mask, paint] = w.steps;
@@ -47,20 +47,19 @@ describe("작업(STD-04)", () => {
     await expect(assignStep(db, boss(), detach.id, { assignee: ids.advisor, planDate: "", stdMinutes: null }, now)).rejects.toThrow(/기술자/);
     await assignStep(db, boss(), color.id, { assignee: ids.tech2, planDate: "2026-11-10", stdMinutes: null }, now);
     expect(await assignRest(db, boss(), id, { assignee: ids.tech1, planDate: "2026-11-10" }, now)).toBe(w.steps.length - 1);
-    expect((await workTodos(db, tech(), now)).map((t) => t.label)).toEqual([expect.stringContaining("탈부착")]);
+    expect((await workTodos(db, tech(), now)).map((t) => t.label)).toEqual([expect.stringContaining("탈착")]);
     await expect(startStep(db, tech2(), detach.id, now)).rejects.toThrow(/담당/);
-    await expect(startStep(db, tech(), mask.id, now)).rejects.toThrow(/탈부착/);
     await startStep(db, tech(), detach.id, now);
     const all = PROCESSES.detach.checks as readonly string[];
     await expect(finishStep(db, tech(), detach.id, { checks: [...all], detail: {}, note: "" }, now)).rejects.toThrow(/사진/);
     await addStepPhoto(db, tech(), detach.id, WEBP);
     await expect(finishStep(db, tech(), detach.id, { checks: [all[0]], detail: {}, note: "" }, now)).rejects.toThrow(/자주 검사 2개/);
     await finishStep(db, tech(), detach.id, { checks: [...all], detail: {}, note: "" }, new Date(now.getTime() + 45 * 60000));
-    // 조색은 마스킹과 함께 할 수 있지만, 도장은 조색이 끝나야
+    // 차례는 막지 않고 알림만(대표 2026-12-05 "막힘없이")
     await startStep(db, tech2(), color.id, now);
     await startStep(db, tech(), mask.id, now);
     await finishStep(db, tech(), mask.id, { checks: [...PROCESSES.mask.checks], detail: {}, note: "" }, now);
-    await expect(startStep(db, tech(), paint.id, now)).rejects.toThrow(/조색/);
+    expect((await startStep(db, tech(), paint.id, now)).before).toContain("조색");
     await addStepPhoto(db, tech2(), color.id, WEBP);
     await expect(finishStep(db, tech2(), color.id, { checks: [...PROCESSES.color.checks].slice(1), detail: {}, note: "" }, now)).rejects.toThrow(/자주 검사/);
 

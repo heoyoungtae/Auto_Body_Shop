@@ -1,17 +1,44 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { isWorkReset, saveGroups, saveWpKinds, moveInspectItem, removeInspectItem, resetWorkBasis, revertWorkBasis, saveInspectItem, saveIntakeLists, saveProcCfg, toggleInspectItem, PROCESS_KEYS } from "@/modules/repair/work-basis-store";
-import { loadPartsTask, learnNow, savePartsTask } from "@/modules/repair/parts-task-store";
+import {
+  isWorkReset,
+  saveGroups,
+  saveWpKinds,
+  moveInspectItem,
+  removeInspectItem,
+  resetWorkBasis,
+  revertWorkBasis,
+  saveInspectItem,
+  saveIntakeLists,
+  saveProcCfg,
+  toggleInspectItem,
+  PROCESS_KEYS,
+} from "@/modules/repair/work-basis-store";
+import {
+  loadPartsTask,
+  learnNow,
+  savePartsTask,
+} from "@/modules/repair/parts-task-store";
 import { RSC_PARTS, tasksOf } from "@/modules/repair/parts-task";
 import { convertAll, revertAll } from "@/modules/repair/parts-convert";
-import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
+import {
+  errorUrl,
+  noticeUrl,
+  requireUser,
+  userMessage,
+} from "../../_lib/session";
 
 const BACK = "/settings/work-basis";
 const s = (f: FormData, k: string) => String(f.get(k) ?? "");
 
 /** 저장하고 같은 탭으로 돌아간다 */
-async function run(tab: string, fn: () => Promise<unknown>, done: string, anchor = "") {
+async function run(
+  tab: string,
+  fn: () => Promise<unknown>,
+  done: string,
+  anchor = "",
+) {
   const back = tab ? `${BACK}?tab=${tab}` : BACK;
   try {
     await fn();
@@ -24,13 +51,37 @@ async function run(tab: string, fn: () => Promise<unknown>, done: string, anchor
 export async function saveProcAction(form: FormData) {
   const user = await requireUser();
   const p = s(form, "process");
-  await run("", async () => saveProcCfg(await getDb(), user, p, { checks: s(form, "checks"), photo: s(form, "photo") === "1", std: s(form, "std") }), "저장했습니다. 다음에 끝내는 공정부터 이 자주 검사·사진 기준을 씁니다(이미 끝낸 공정 기록은 그대로)", `#proc-${p}`);
+  await run(
+    "",
+    async () =>
+      saveProcCfg(await getDb(), user, p, {
+        checks: s(form, "checks"),
+        photo: s(form, "photo") === "1",
+        std: s(form, "std"),
+      }),
+    "저장했습니다. 다음에 끝내는 공정부터 이 자주 검사·사진 기준을 씁니다(이미 끝낸 공정 기록은 그대로)",
+    `#proc-${p}`,
+  );
 }
 
 export async function saveInspectAction(form: FormData) {
   const user = await requireUser();
   const key = s(form, "key") || undefined;
-  await run("inspect", async () => saveInspectItem(await getDb(), user, { key, group: s(form, "group"), label: s(form, "label"), method: s(form, "method"), pass: s(form, "pass"), need: form.getAll("need").map(String) }), key ? "검사 항목을 고쳤습니다. 다음 최종 검사부터 씁니다" : "검사 항목을 더했습니다. 다음 최종 검사부터 나옵니다");
+  await run(
+    "inspect",
+    async () =>
+      saveInspectItem(await getDb(), user, {
+        key,
+        group: s(form, "group"),
+        label: s(form, "label"),
+        method: s(form, "method"),
+        pass: s(form, "pass"),
+        need: form.getAll("need").map(String),
+      }),
+    key
+      ? "검사 항목을 고쳤습니다. 다음 최종 검사부터 씁니다"
+      : "검사 항목을 더했습니다. 다음 최종 검사부터 나옵니다",
+  );
 }
 
 export async function inspectRowAction(form: FormData) {
@@ -43,15 +94,26 @@ export async function inspectRowAction(form: FormData) {
       const db = await getDb();
       if (intent === "toggle") return toggleInspectItem(db, user, key);
       if (intent === "remove") return removeInspectItem(db, user, key);
-      if (intent === "up" || intent === "down") return moveInspectItem(db, user, key, intent);
+      if (intent === "up" || intent === "down")
+        return moveInspectItem(db, user, key, intent);
     },
-    intent === "remove" ? "검사 항목을 지웠습니다(이력에서 되돌릴 수 있음)" : "저장했습니다",
+    intent === "remove"
+      ? "검사 항목을 지웠습니다(이력에서 되돌릴 수 있음)"
+      : "저장했습니다",
   );
 }
 
 export async function saveIntakeAction(form: FormData) {
   const user = await requireUser();
-  await run("intake", async () => saveIntakeLists(await getDb(), user, { bodyNotes: s(form, "bodyNotes"), devices: s(form, "devices") }), "입고 점검 목록을 저장했습니다. 다음 입고 점검부터 이 목록이 나옵니다(이미 체크한 값은 그대로)");
+  await run(
+    "intake",
+    async () =>
+      saveIntakeLists(await getDb(), user, {
+        bodyNotes: s(form, "bodyNotes"),
+        devices: s(form, "devices"),
+      }),
+    "입고 점검 목록을 저장했습니다. 다음 입고 점검부터 이 목록이 나옵니다(이미 체크한 값은 그대로)",
+  );
 }
 
 export async function saveGroupsAction(form: FormData) {
@@ -62,20 +124,38 @@ export async function saveGroupsAction(form: FormData) {
     if (k.startsWith("label_")) labels[k.slice(6)] = String(v);
     if (k.startsWith("g_")) map[k.slice(2)] = String(v);
   }
-  await run("groups", async () => saveGroups(await getDb(), user, { labels, map }), "공정 묶음을 저장했습니다. 진행 중인 작업 지시서에도 바로 이 묶음으로 보입니다");
+  await run(
+    "groups",
+    async () => saveGroups(await getDb(), user, { labels, map }),
+    "공정 묶음을 저장했습니다. 진행 중인 작업 지시서에도 바로 이 묶음으로 보입니다",
+  );
 }
 
 export async function saveWpKindsAction(form: FormData) {
   const user = await requireUser();
   const input: Record<string, string[]> = {};
-  for (const p of PROCESS_KEYS) input[p] = [0, 1, 2].map((i) => s(form, `k_${p}_${i}`)).filter(Boolean);
-  await run("wpkinds", async () => saveWpKinds(await getDb(), user, input), "공정별 작업장을 저장했습니다. 다음에 만드는 작업 지시서·시작하는 공정부터 씁니다(이미 정해진 작업장은 그대로)");
+  for (const p of PROCESS_KEYS)
+    input[p] = [0, 1, 2].map((i) => s(form, `k_${p}_${i}`)).filter(Boolean);
+  await run(
+    "wpkinds",
+    async () => saveWpKinds(await getDb(), user, input),
+    "공정별 작업장을 저장했습니다. 다음에 만드는 작업 지시서·시작하는 공정부터 씁니다(이미 정해진 작업장은 그대로)",
+  );
 }
 
 export async function resetWorkAction(form: FormData) {
   const user = await requireUser();
   const w = s(form, "which");
-  const tab = w === "inspect" ? "inspect" : w === "intake" ? "intake" : w === "groups" ? "groups" : w === "wpKinds" ? "wpkinds" : "";
+  const tab =
+    w === "inspect"
+      ? "inspect"
+      : w === "intake"
+        ? "intake"
+        : w === "groups"
+          ? "groups"
+          : w === "wpKinds"
+            ? "wpkinds"
+            : "";
   await run(
     tab,
     async () => {
@@ -88,7 +168,11 @@ export async function resetWorkAction(form: FormData) {
 
 export async function revertWorkAction(form: FormData) {
   const user = await requireUser();
-  await run("history", async () => revertWorkBasis(await getDb(), user, s(form, "at")), "그 바꿈이 바꾼 것만 바로 전으로 되돌렸습니다(되돌린 것도 이력에 남습니다)");
+  await run(
+    "history",
+    async () => revertWorkBasis(await getDb(), user, s(form, "at")),
+    "그 바꿈이 바꾼 것만 바로 전으로 되돌렸습니다(되돌린 것도 이력에 남습니다)",
+  );
 }
 
 // 파츠×작업(대표 2026-12-05)
@@ -102,16 +186,29 @@ export async function savePartsTaskAction(form: FormData) {
       const bare = { ...cur, parts: {}, tasks: {} };
       const parts: Record<string, string> = {};
       const tasks: Record<string, string[]> = {};
-      for (const [k, v] of form.entries()) if (k.startsWith("p_") && String(v)) parts[k.slice(2)] = String(v);
+      for (const [k, v] of form.entries())
+        if (k.startsWith("p_") && String(v)) parts[k.slice(2)] = String(v);
       for (const part of RSC_PARTS)
         for (const kind of ["detach", "part", "sheet", "paint"] as const) {
           const got = form.getAll(`t_${part}|${kind}`).map(String);
           const base = tasksOf(part, kind, bare).tasks;
           // 학습·규칙과 같으면 고친 값으로 두지 않는다(학습을 계속 따라감)
-          if (got.length && (got.length !== base.length || got.some((t) => !(base as string[]).includes(t)))) tasks[`${part}|${kind}`] = got;
+          if (
+            got.length &&
+            (got.length !== base.length ||
+              got.some((t) => !(base as string[]).includes(t)))
+          )
+            tasks[`${part}|${kind}`] = got;
         }
-      const n = (k: string, d: number) => (s(form, k) === "" ? d : Number(s(form, k)));
-      return savePartsTask(db, user, { parts, tasks, minSamples: n("minSamples", cur.minSamples), taskShare: n("taskShare", cur.taskShare), claimAlertHours: n("claimAlertHours", cur.claimAlertHours) });
+      const n = (k: string, d: number) =>
+        s(form, k) === "" ? d : Number(s(form, k));
+      return savePartsTask(db, user, {
+        parts,
+        tasks,
+        minSamples: n("minSamples", cur.minSamples),
+        taskShare: n("taskShare", cur.taskShare),
+        claimAlertHours: n("claimAlertHours", cur.claimAlertHours),
+      });
     },
     "파츠×작업 짝을 저장했습니다. 다음에 만드는 작업 지시서부터 씁니다",
   );
@@ -119,15 +216,27 @@ export async function savePartsTaskAction(form: FormData) {
 
 export async function learnPartsAction() {
   const user = await requireUser();
-  await run("parts", async () => learnNow(await getDb(), user), "관제 기록으로 학습했습니다");
+  await run(
+    "parts",
+    async () => learnNow(await getDb(), user),
+    "관제 기록으로 학습했습니다",
+  );
 }
 
 export async function convertPartsAction() {
   const user = await requireUser();
-  await run("parts", async () => convertAll(await getDb(), user), "새 기준으로 소급했습니다. 옛 공정 줄은 백업해 두었습니다");
+  await run(
+    "parts",
+    async () => convertAll(await getDb(), user),
+    "새 기준으로 소급했습니다. 옛 공정 줄은 백업해 두었습니다",
+  );
 }
 
 export async function revertPartsAction() {
   const user = await requireUser();
-  await run("parts", async () => revertAll(await getDb(), user), "이전 방식으로 되돌렸습니다. '파츠×작업 공정'을 껐습니다");
+  await run(
+    "parts",
+    async () => revertAll(await getDb(), user),
+    "이전 방식으로 되돌렸습니다. '파츠×작업 공정'을 껐습니다",
+  );
 }

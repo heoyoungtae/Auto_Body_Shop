@@ -175,14 +175,14 @@ export async function tvBoard(db: Db, now = new Date(), scope: TvScope & { label
   const woOf = new Map<string, { id: string; dueDate: string | null }>();
   for (const w of wos) if (!woOf.has(w.ro)) woOf.set(w.ro, w);
   const woIds = [...woOf.values()].map((w) => w.id);
-  const steps = woIds.length ? await db.select({ wo: workStep.workOrderId, seq: workStep.seq, process: workStep.process, startedAt: workStep.startedAt, endedAt: workStep.endedAt, assignee: workStep.assignee, wp: workStep.workplaceId }).from(workStep).where(inArray(workStep.workOrderId, woIds)).orderBy(asc(workStep.seq)) : [];
+  const steps = woIds.length ? await db.select({ wo: workStep.workOrderId, seq: workStep.seq, process: workStep.process, part: workStep.part, startedAt: workStep.startedAt, endedAt: workStep.endedAt, assignee: workStep.assignee, wp: workStep.workplaceId }).from(workStep).where(inArray(workStep.workOrderId, woIds)).orderBy(asc(workStep.seq)) : [];
   const userIds = [...new Set(steps.map((s) => s.assignee).filter((x): x is string => !!x))];
   const users = new Map((userIds.length ? await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, userIds)) : []).map((u) => [u.id, u.name]));
 
   const cars: TvCar[] = ros.map((r) => {
     const est = ests.find((e) => e.ro === r.id) ?? null;
     const wo = woOf.get(r.id) ?? null;
-    const mySteps = wo ? steps.filter((s) => s.wo === wo.id).map((s) => ({ process: s.process, label: processLabel(s.process), started: !!s.startedAt, ended: !!s.endedAt, assignee: s.assignee ? (users.get(s.assignee) ?? null) : null })) : [];
+    const mySteps = wo ? steps.filter((s) => s.wo === wo.id).map((s) => ({ process: s.process, part: s.part, label: processLabel(s.process), started: !!s.startedAt, ended: !!s.endedAt, assignee: s.assignee ? (users.get(s.assignee) ?? null) : null })) : [];
     const c = classifyRo({
       status: r.status,
       diagnosed: !!r.diagnosedAt,

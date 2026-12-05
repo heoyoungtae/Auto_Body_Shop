@@ -101,7 +101,7 @@ export const SIMPLIFY_ITEMS: SimplifyItem[] = [
     off: "작업이 끝나면 주 작업자가 아닌 사람이 최종 검사를 합니다(STD-05).",
     conflict: "표준서 STD-05 4절과 다릅니다. 최종 검사 기록은 보증·보험 청구의 근거이니 켤 때 주의하세요.",
     std: "STD-05",
-    simple: 0,
+    simple: 1,
     saves: "약 20번(수리 한 건)",
   },
   {

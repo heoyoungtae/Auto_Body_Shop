@@ -26,6 +26,11 @@ export const RETIRED_PROCESSES: readonly string[] = ["polish"];
 /** 파츠×작업 방식에만 있는 작업(3묶음에 넣지 않음) */
 export const PARTS_ONLY_PROCESSES: readonly string[] = ["parts"];
 /** 3묶음(백업 방식)에 나누는 공정 */
+/** 받침 따라 은/는 */
+const topicOf = (w: string) => {
+  const c = w.charCodeAt(w.length - 1);
+  return w + (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? "은" : "는");
+};
 export const GROUP_PROCESSES = (Object.keys(PROCESSES) as Process[]).filter((p) => !RETIRED_PROCESSES.includes(p) && !PARTS_ONLY_PROCESSES.includes(p));
 export const isProcess = (s: string): s is Process => s in PROCESSES;
 export const processLabel = (p: string) => (isProcess(p) ? PROCESSES[p].label : p);
@@ -186,7 +191,7 @@ export function groupOrderIssue(groups: Groups): string | null {
   for (const a of ps)
     for (const b of ps)
       if (PROCESSES[a].rank < PROCESSES[b].rank && idx(a) > idx(b))
-        return `${processLabel(a)}는 ${processLabel(b)}보다 먼저 하는 공정이라 더 뒤 묶음(${groupLabel(groupOf(a, groups), groups)})에 둘 수 없습니다`;
+        return `${topicOf(processLabel(a))} ${processLabel(b)}보다 먼저 하는 공정이라 더 뒤 묶음(${groupLabel(groupOf(a, groups), groups)})에 둘 수 없습니다`;
   for (const k of ["prep", "paint", "finish"] as const) if (!groups.find((g) => g.key === k)?.processes.length) return `${groupLabel(k, groups)} 묶음에 공정이 하나는 있어야 합니다`;
   return null;
 }

@@ -38,7 +38,7 @@ const turnOn = (key: PolicyKey) => db.insert(policySetting).values({ key, value:
 describe("간소화 설정", () => {
   it("처음 값은 간편 모드이고, 표준으로 모두 끄고 간편 모드로 다시 켠다. 같은 값이면 바꾸지 않는다", async () => {
     // seedShop 이 시험용으로 끈 것 말고 간편 모드 값은 모두 1. 테크베이 한 번에 견적·업체 담당자 승인은 대표가 따로 켠다(2026-12-03)
-    const later = ["simple.techbay_fast", "simple.partner_approve"];
+    const later = ["simple.techbay_fast", "simple.partner_approve", "simple.inspect_skip_ins"]; // 보험 건 검사 건너뛰기는 따로 기본 끔(대표 2026-12-05)
     for (const i of SIMPLIFY_ITEMS) expect(i.simple).toBe(later.includes(i.key) ? 0 : 1);
     expect((await simplifyOverview(db)).mode).toBe("custom"); // 시험 seed: simple.* 0, 입고 서명 생략 1
     expect(await applySimplifyMode(db, ids.owner, "standard")).toBe(1); // 입고 서명 생략만 남아 있었음
@@ -163,10 +163,8 @@ describe("공정 3묶음·사진 묶음당 1장", () => {
     for (const g of groups) await assignGroup(db, boss(), id, g.key, { assignee: g.key === "paint" ? ids.tech2 : ids.tech1, planDate: "2026-11-10" }, now);
     expect((await workTodos(db, tech(), now)).filter((x) => x.kind === "mine").map((x) => x.label)).toEqual([expect.stringContaining("판금 준비")]);
     expect((await workTodos(db, tech2(), now)).filter((x) => x.kind === "mine")).toHaveLength(0);
-    // 앞 묶음이 안 끝나면 사진(시작)도 끝도 안 됨
+    // 앞 묶음이 남아 있어도 막지 않는다(대표 2026-12-05 "막힘없이", 알림만)
     const paintStep = groups[1].steps.find((s) => s.process === "paint")!;
-    await expect(addStepPhoto(db, tech2(), paintStep.id, WEBP)).rejects.toThrow(/앞 묶음/);
-    await expect(finishGroup(db, tech2(), id, "paint", { checks: [], detail: {}, note: "" }, now)).rejects.toThrow(/앞 묶음/);
     // 판금 준비: 사진 없이는 못 끝냄 → 사진 1장(시작) → 다른 기술자는 못 끝냄 → 끝
     const prep = groups[0];
     const prepPs = prep.steps.map((s) => s.process);

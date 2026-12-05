@@ -10,7 +10,7 @@ import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { seoulDateTime } from "@/modules/platform/time";
 import { requireUser } from "../../../../../_lib/session";
-import { PageTitle } from "../../../../../_ui";
+import { buttonClass, PageTitle } from "../../../../../_ui";
 import { PrintButton } from "../print/print-button";
 import { WorkerSheet } from "../../../../worker-sheet";
 import { PreviewZoom } from "../../../../../_preview-zoom";
@@ -36,6 +36,9 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
           crumbs={[{ label: `수리 건 ${e.ro.docNo}`, href: `/repairs/${roId}` }, { label: `견적 ${e.docNo}`, href: `/repairs/${roId}/estimate/${eid}` }]}
           actions={
             <>
+              <Link href={`/repairs/${roId}/estimate/${eid}/worker/parts`} className={buttonClass("secondary")}>
+                작업별로
+              </Link>
               <PrintButton label="인쇄" />
             </>
           }

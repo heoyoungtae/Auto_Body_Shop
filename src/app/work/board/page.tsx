@@ -1,0 +1,307 @@
+// 작업 보드(대표 2026-12-05): 여러 차의 파츠×작업 칸을 한 화면에. 작업자가 칩을 골라 잡고(시작) 끝낸다.
+// 칩 한 번 = 잡기+시작, 한 번 더 = 끝. 같은 차·작업에 내 칩이 2개 이상이면 '모두' 한 번에. 테크베이 차는 관제 값 보기만.
+import Link from "next/link";
+import { Fragment } from "react";
+import { getDb } from "@/db/runtime";
+import { CAR_TASKS, PART_TASKS, partOrder } from "@/modules/repair/parts-task";
+import {
+  chipAction,
+  partsBoard,
+  type BoardCar,
+  type BoardCell,
+} from "@/modules/repair/parts-board";
+import { partsMode } from "@/modules/repair/work";
+import { processLabel } from "@/modules/repair/work-rules";
+import { requireUser } from "../../_lib/session";
+import {
+  Badge,
+  buttonClass,
+  Card,
+  Empty,
+  ErrorBox,
+  Notice,
+  PageTitle,
+} from "../../_ui";
+import { SubmitButton } from "../../_submit";
+import { LiveRefresh } from "../../money/bank/live-refresh";
+import { boardAction } from "./actions";
+
+type User = Awaited<ReturnType<typeof requireUser>>;
+
+export default async function PartsBoardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ f?: string; error?: string; notice?: string }>;
+}) {
+  const q = await searchParams;
+  const user = await requireUser();
+  const db = await getDb();
+  const [all, on] = await Promise.all([
+    partsBoard(db, new Date(), user.viewBranchId),
+    partsMode(db),
+  ]);
+  const mineOnly = q.f === "mine";
+  const back = mineOnly ? "/work/board?f=mine" : "/work/board";
+  // 내 칸·잡을 수 있는 칸이 있는 차만
+  const cars = mineOnly
+    ? all.filter((c) =>
+        c.cells.some((x) =>
+          x.assignee === user.id
+            ? !x.endedAt
+            : chipAction(user, x, c.rsc) !== "none",
+        ),
+      )
+    : all;
+  const tasks = [...PART_TASKS, ...CAR_TASKS].filter((t) =>
+    cars.some((c) => c.cells.some((x) => x.process === t)),
+  );
+  const startedMine = all.some(
+    (c) =>
+      !c.rsc &&
+      c.cells.some((x) => x.assignee === user.id && x.startedAt && !x.endedAt),
+  );
+  return (
+    <>
+      <PageTitle
+        help="work.partsBoard"
+        std="STD-04"
+        crumbs={[{ label: "작업·공정", href: "/work" }]}
+        sub={
+          <>
+            칩을 누르면 잡고 시작, 한 번 더 누르면 끝입니다. 차례는 막지
+            않습니다. <LiveRefresh seconds={30} />
+          </>
+        }
+        actions={
+          <>
+            <Link
+              href={mineOnly ? "/work/board" : "/work/board?f=mine"}
+              className={buttonClass(mineOnly ? "primary" : "secondary")}
+              aria-pressed={mineOnly}
+            >
+              내 칸·빈 칸만
+            </Link>
+            {startedMine && (
+              <form action={boardAction}>
+                <input type="hidden" name="intent" value="finishMine" />
+                <input type="hidden" name="back" value={back} />
+                <SubmitButton>내 칸 모두 끝</SubmitButton>
+              </form>
+            )}
+          </>
+        }
+      >
+        작업 보드
+      </PageTitle>
+      <div className="mb-3 space-y-2">
+        <ErrorBox message={q.error} />
+        {q.notice && <Notice>{q.notice}</Notice>}
+        {!on && (
+          <p className="rounded-md border border-[var(--warn)] px-3 py-2 text-sm">
+            간소화 &apos;파츠×작업 공정&apos;이 꺼져 있어 새 작업 지시서는 예전
+            공정 방식으로 만들어집니다. 이 보드에는 파츠×작업 지시서만 나옵니다.
+          </p>
+        )}
+      </div>
+      <Card>
+        {cars.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[56rem] border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-[var(--line-strong)] text-left text-xs text-[var(--muted)]">
+                  <th className="sticky left-0 z-10 w-40 bg-[var(--surface)] py-1.5 pr-2 font-medium">
+                    차량 · 출고 약속
+                  </th>
+                  {tasks.map((t) => (
+                    <th key={t} className="px-1.5 py-1.5 font-medium">
+                      {processLabel(t)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {cars.map((c, i) => (
+                  <tr
+                    key={c.id}
+                    id={`car-${c.id}`}
+                    className={`border-b border-[var(--line)] align-top ${i % 2 ? "bg-[var(--surface-2)]" : ""}`}
+                  >
+                    <td
+                      className={`sticky left-0 z-10 py-1.5 pr-2 ${i % 2 ? "bg-[var(--surface-2)]" : "bg-[var(--surface)]"}`}
+                    >
+                      <Link
+                        href={`/work/${c.id}`}
+                        className="font-semibold text-[var(--accent)] hover:underline"
+                      >
+                        {c.plateNo}
+                      </Link>
+                      <p
+                        className={`text-xs ${c.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}
+                      >
+                        {c.dueDate ?? "약속 없음"}
+                        {c.late ? " 지남" : ""}
+                      </p>
+                      {c.rsc && <Badge tone="neutral">관제</Badge>}
+                    </td>
+                    {tasks.map((t) => (
+                      <td key={t} className="px-1.5 py-1.5">
+                        <TaskCell car={c} task={t} user={user} back={back} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty>
+            {mineOnly
+              ? "내가 잡았거나 잡을 수 있는 칸이 없습니다."
+              : "진행 중인 파츠×작업 지시서가 없습니다."}
+          </Empty>
+        )}
+        <p className="mt-2 text-xs text-[var(--muted)]">
+          회색 = 빈 칸(누르면 내가 잡고 시작) · 테두리 = 잡음 · 파랑 = 작업
+          중(누르면 끝) · 초록 = 끝. 관제 차는 관제 값만 보여 줍니다.
+        </p>
+      </Card>
+    </>
+  );
+}
+
+function TaskCell({
+  car,
+  task,
+  user,
+  back,
+}: {
+  car: BoardCar;
+  task: string;
+  user: User;
+  back: string;
+}) {
+  const cells = car.cells
+    .filter((x) => x.process === task)
+    .sort((a, b) => partOrder(a.part) - partOrder(b.part));
+  if (!cells.length) return null;
+  const acts = cells.map((x) => ({ x, a: chipAction(user, x, car.rsc) }));
+  const many = (k: "start" | "finish") =>
+    acts.filter((y) => y.a === k).map((y) => y.x.id);
+  return (
+    <div className="flex flex-wrap gap-1">
+      {acts.map(({ x, a }) => (
+        <Chip key={x.id} car={car} c={x} act={a} back={back} />
+      ))}
+      {(["start", "finish"] as const).map((k) =>
+        many(k).length > 1 ? (
+          <Fragment key={k}>
+            <ChipForm
+              car={car}
+              process={task}
+              ids={many(k)}
+              intent={k}
+              back={back}
+              className="rounded-md border border-dashed border-[var(--accent)] px-2 text-xs text-[var(--accent)]"
+            >
+              모두 {k === "start" ? "시작" : "끝"}
+            </ChipForm>
+          </Fragment>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+function Chip({
+  car,
+  c,
+  act,
+  back,
+}: {
+  car: BoardCar;
+  c: BoardCell;
+  act: "start" | "finish" | "none";
+  back: string;
+}) {
+  const name = c.part ?? "차 전체";
+  const who = c.endedAt && c.rscAuto ? "관제 완료" : (c.assigneeName ?? "");
+  const tone = c.endedAt
+    ? "border-[var(--ok)] bg-[var(--ok-soft)]"
+    : c.startedAt
+      ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold"
+      : c.assignee
+        ? "border-[var(--line-strong)]"
+        : "border-transparent bg-[var(--bg)]";
+  const body = (
+    <>
+      {name}
+      {c.endedAt ? " ✓" : ""}
+      {who && (
+        <span className="ml-1 text-[11px] font-normal text-[var(--muted)]">
+          {who}
+        </span>
+      )}
+    </>
+  );
+  if (act === "none")
+    return (
+      <span
+        className={`inline-flex min-h-9 items-center rounded-md border px-2 text-xs ${tone}`}
+      >
+        {body}
+      </span>
+    );
+  return (
+    <ChipForm
+      car={car}
+      process={c.process}
+      ids={[c.id]}
+      intent={act}
+      back={back}
+      className={`rounded-md border px-2 text-xs ${tone} hover:brightness-95`}
+      title={act === "start" ? `${name} 잡고 시작` : `${name} 끝`}
+    >
+      {body}
+      <span className="ml-1 text-[11px]">{act === "start" ? "▶" : "■"}</span>
+    </ChipForm>
+  );
+}
+
+function ChipForm({
+  car,
+  process,
+  ids,
+  intent,
+  back,
+  className,
+  title,
+  children,
+}: {
+  car: BoardCar;
+  process: string;
+  ids: string[];
+  intent: "start" | "finish";
+  back: string;
+  className: string;
+  title?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <form action={boardAction} className="inline">
+      <input type="hidden" name="intent" value={intent} />
+      <input type="hidden" name="woId" value={car.id} />
+      <input type="hidden" name="process" value={process} />
+      <input type="hidden" name="back" value={back} />
+      {ids.map((id) => (
+        <input key={id} type="hidden" name="cells" value={id} />
+      ))}
+      <button
+        type="submit"
+        title={title}
+        className={`inline-flex min-h-9 items-center ${className}`}
+      >
+        {children}
+      </button>
+    </form>
+  );
+}
