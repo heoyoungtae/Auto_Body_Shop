@@ -55,8 +55,8 @@ async function saveLogs(db: Db, d: RscDetail, roId: string) {
   const partName = new Map(d.tasks.map((t) => [t.partId, t.partName]));
   const taskOf = new Map(d.tasks.map((t) => [t.id, t]));
   const rows = [
-    ...d.events.map((e) => ({ kind: "task", rscId: e.id, rscVehicleId: d.id, plate: d.plate, repairOrderId: roId, partId: taskOf.get(e.taskId)?.partId ?? null, partName: taskOf.get(e.taskId)?.partName ?? null, task: e.task || taskOf.get(e.taskId)?.name || null, event: e.event, worker: e.worker, auto: e.auto, fromLoc: null, toLoc: taskOf.get(e.taskId)?.room ?? null, at: e.at })),
-    ...d.moves.map((m) => ({ kind: "move", rscId: m.id, rscVehicleId: d.id, plate: d.plate, repairOrderId: roId, partId: m.partId, partName: partName.get(m.partId) ?? null, task: null, event: "moved", worker: m.by, auto: false, fromLoc: m.from, toLoc: m.to, at: m.at })),
+    ...d.events.map((e) => ({ kind: "task", rscId: e.id, rscVehicleId: d.id, plate: d.plate, repairOrderId: roId, partId: taskOf.get(e.taskId)?.partId ?? null, partName: taskOf.get(e.taskId)?.partName ?? null, rscTaskId: e.taskId, task: e.task || taskOf.get(e.taskId)?.name || null, event: e.event, worker: e.worker, auto: e.auto, fromLoc: null, toLoc: taskOf.get(e.taskId)?.room ?? null, at: e.at })),
+    ...d.moves.map((m) => ({ kind: "move", rscId: m.id, rscVehicleId: d.id, plate: d.plate, repairOrderId: roId, partId: m.partId, partName: partName.get(m.partId) ?? null, rscTaskId: null, task: null, event: "moved", worker: m.by, auto: false, fromLoc: m.from, toLoc: m.to, at: m.at })),
   ].filter((r) => Number.isFinite(r.rscId));
   for (let i = 0; i < rows.length; i += 200) await db.insert(rscLog).values(rows.slice(i, i + 200)).onConflictDoNothing();
   return rows.length;

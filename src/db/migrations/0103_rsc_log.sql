@@ -7,6 +7,7 @@ CREATE TABLE "rsc_log" (
 	"repair_order_id" uuid,
 	"part_id" integer,
 	"part_name" text,
+	"rsc_task_id" integer,
 	"task" text,
 	"event" text NOT NULL,
 	"worker" text,

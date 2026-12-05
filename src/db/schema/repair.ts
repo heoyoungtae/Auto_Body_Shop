@@ -534,6 +534,8 @@ export const rscLog = pgTable(
     repairOrderId: uuid("repair_order_id").references(() => repairOrder.id),
     partId: integer("part_id"),
     partName: text("part_name"),
+    /** 관제 작업 번호(같은 작업의 시작·완료를 잇는다) */
+    rscTaskId: integer("rsc_task_id"),
     task: text("task"),
     /** started·completed·moved */
     event: text("event").notNull(),
