@@ -1,6 +1,6 @@
 // 메뉴 찾기(사이드 메뉴 맨 위 검색칸) 규칙 — 사용자 확정 2026-11-11
 import { describe, expect, it } from "vitest";
-import { ALL_ENTRIES, MENU_ALIAS, SUB_ENTRIES, chosung, findIn, normalize, qwertyToHangul, searchMenu } from "@/app/_menu-search";
+import { ALL_ENTRIES, MENU_ALIAS, REPORT_ENTRIES, SUB_ENTRIES, chosung, findIn, normalize, qwertyToHangul, searchMenu } from "@/app/_menu-search";
 
 const first = (q: string) => searchMenu(q)[0]?.label;
 const labels = (q: string) => searchMenu(q).map((h) => h.label);
@@ -99,5 +99,16 @@ describe("메뉴 안 화면 찾기(사용자 지적 2026-11-11 '품목·품목�
   });
   it("메뉴 밖 화면(로그인)과 번호 들어간 화면은 없다", () => {
     expect(SUB_ENTRIES.some((e) => e.href === "/login" || e.href!.includes("["))).toBe(false);
+  });
+  it("보고서 센터 안의 보고서도 이름·설명으로 찾아 바로 연다(대표 2026-12-05)", () => {
+    const h = searchMenu("관제 기록 분석")[0];
+    expect(h.label).toBe("관제 기록 분석");
+    expect(h.href).toBe("/reports/rsc");
+    expect(h.parent).toBe("통계·보고서");
+    expect(h.perm).toEqual(["report.mgmt"]);
+    expect(labels("관제기록")).toContain("관제 기록 분석");
+    expect(labels("병목")).toContain("관제 기록 분석");
+    expect(labels("손익계산서")[0]).toBe("손익계산서");
+    expect(REPORT_ENTRIES.find((e) => e.href === "/reports/pl")!.perm).toEqual(["report.acct"]);
   });
 });

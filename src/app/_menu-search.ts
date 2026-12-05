@@ -3,6 +3,7 @@
 // 초성(ㄱㅈ → 견적), 치는 중인 글자(견저 → 견적), 한/영을 깜빡하고 친 영문 자판(ruswjr → 견적)도 알아듣는다.
 // 띄어쓰기와 '·' 같은 기호는 무시한다. 권한 거르기는 이 파일이 아니라 사이드바(_sidebar.tsx)의 allowed 가 맡는다.
 import { PAGE_HELP, ROUTE_HELP } from "@/modules/help/pages";
+import { REPORTS } from "@/modules/report/catalog";
 import { MENU, TOP, type MenuItem } from "./_menu";
 
 /** 메뉴 이름 → 별칭. 새 메뉴를 만들면 여기에도 직원들이 부를 만한 말을 적는다(테스트가 모든 메뉴에 있는지 본다). */
@@ -227,6 +228,8 @@ export type MenuEntry = MenuItem & {
   groupId?: string;
   /** 메뉴 안의 화면(예: 재고 › 재고 품목 등록)이면 그 메뉴 이름 */
   parent?: string;
+  /** 보고서 한 줄 설명(보고서는 이름 다음으로 설명 낱말로도 찾는다) */
+  desc?: string;
 };
 export type MenuHit = MenuEntry & {
   score: number;
@@ -255,6 +258,15 @@ export const SUB_ENTRIES: MenuEntry[] = Object.entries(ROUTE_HELP)
     return [{ label: title, href: route, group: parent.group, groupId: parent.groupId, std: parent.std, perm: parent.perm, roles: parent.roles, parent: parent.label }];
   });
 
+/**
+ * 보고서 센터 안의 보고서 하나하나(대표 2026-12-05 "관제 기록 분석이 메뉴 검색에 안 나온다" → 진행).
+ * 이름(예: 관제 기록 분석)과 설명 낱말로 찾아 그 보고서를 바로 연다. 보이는 권한은 보고서마다의 권한을 따른다
+ */
+export const REPORT_ENTRIES: MenuEntry[] = (() => {
+  const top = ALL_ENTRIES.find((e) => e.href === "/reports");
+  return REPORTS.filter((r) => !r.phase).map((r) => ({ label: r.title, href: `/reports/${r.id}`, group: top?.group, groupId: top?.groupId, std: r.std, perm: [r.perm], parent: top?.label ?? "통계·보고서", desc: r.desc }));
+})();
+
 /** 이름의 normalize 한 글자 자리를 원래 글자 자리로 바꾼다(굵게 표시용) */
 function markOf(label: string, start: number, len: number) {
   const idx: number[] = [];
@@ -273,6 +285,8 @@ function scoreWord(e: MenuEntry, w: string): { score: number; mark?: { start: nu
     const p = findIn(normalize(a), w);
     if (p >= 0) return { score: p === 0 ? 60 : 50, via: a };
   }
+  // 보고서는 설명 낱말로도(예: 병목 → 관제 기록 분석)
+  if (e.desc && [...w].length >= 2 && findIn(normalize(e.desc), w) >= 0) return { score: 35, via: "보고서 내용" };
   // 메뉴 안 화면은 제목으로만 찾는다(번호·묶음으로는 그 메뉴가 나오면 충분하다). 같은 점수면 메뉴가 앞에
   if (e.parent) return { score: 0 };
   if (e.std && findIn(normalize(e.std), w) >= 0) return { score: 45, via: e.std };
@@ -299,7 +313,7 @@ function scoreQuery(e: MenuEntry, raw: string) {
 }
 
 /** 찾기: 맞는 메뉴를 점수 높은 순으로(같으면 메뉴 순서). 거르기(권한·개발 예정)는 부르는 쪽에서 */
-export function searchMenu(q: string, entries: MenuEntry[] = [...ALL_ENTRIES, ...SUB_ENTRIES]): MenuHit[] {
+export function searchMenu(q: string, entries: MenuEntry[] = [...ALL_ENTRIES, ...SUB_ENTRIES, ...REPORT_ENTRIES]): MenuHit[] {
   return entries
     .map((e, order) => ({ e, order, r: scoreQuery(e, q) }))
     .filter((x) => x.r)
