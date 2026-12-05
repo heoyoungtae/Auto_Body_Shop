@@ -59,3 +59,13 @@ describe("실제 결과보고서 모양(대표 2026-12-05 확인)", () => {
     expect(r.mediaShapes).toBeUndefined();
   });
 });
+
+describe("결과보고서 전체 메모·사진(대표 2026-12-05 '메모는 없었나?')", () => {
+  it("주문 상세 result.memo·result.images 를 따로 남긴다", async () => {
+    const { resultCounts } = await import("@/modules/partner/techbay");
+    const r = resultCounts({ groups: [], result: { memo: " 범퍼 가니쉬 부품 주문 ", images: [{ id: 1, type: "image", image_url: "https://prnd-car-purchase.s3.ap-northeast-2.amazonaws.com/w.jpg" }] } });
+    expect(r.memo).toBe("범퍼 가니쉬 부품 주문");
+    expect(r.images).toEqual(["https://prnd-car-purchase.s3.ap-northeast-2.amazonaws.com/w.jpg"]);
+    expect(resultCounts({ groups: [], result: { memo: null, images: [] } }).memo).toBeUndefined();
+  });
+});

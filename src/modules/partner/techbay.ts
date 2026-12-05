@@ -121,7 +121,7 @@ export function mediaUrls(media: unknown, max = 40): string[] {
 }
 /** 사진 칸 모양(값은 빼고 이름·종류만): 주소를 못 찾았을 때 감사 로그로 남겨 다음에 맞춘다 */
 export const mediaShape = (m: unknown): string => (m && typeof m === "object" ? Object.entries(m as Record<string, unknown>).map(([k, v]) => `${k}:${Array.isArray(v) ? "array" : typeof v}`).join(",") : typeof m);
-export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[] };
+export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[]; memo?: string; images?: string[] };
 export function resultCounts(det: Record<string, unknown>): ResultCounts {
   const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [], items: [] };
   const groups = Array.isArray(det.groups) ? (det.groups as unknown[]) : [];
@@ -164,6 +164,14 @@ export function resultCounts(det: Record<string, unknown>): ResultCounts {
         if (!out.mediaShapes.includes(sh)) out.mediaShapes.push(sh);
       }
     }
+  }
+  // 결과보고서 전체 메모·사진(주문 상세 result.memo·result.images): 항목 메모(result_memo)와 따로 적는다(대표 2026-12-05 "메모는 없었나?")
+  const whole = det.result && typeof det.result === "object" ? (det.result as Record<string, unknown>) : null;
+  if (whole) {
+    const memo = typeof whole.memo === "string" ? whole.memo.trim() : "";
+    const images = mediaUrls(whole.images);
+    if (memo) out.memo = memo;
+    if (images.length) out.images = images;
   }
   return out;
 }
