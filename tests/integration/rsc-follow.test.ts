@@ -12,6 +12,8 @@ import { rscFollowRestore, rscFollowTick } from "@/modules/partner/rsc-follow";
 import { followActive, FOLLOW_MAP_DEFAULT } from "@/modules/partner/rsc-follow-state";
 import { planFollow } from "@/modules/partner/rsc-follow-rules";
 import { rscDetailOf } from "@/modules/partner/rsc";
+import { runReport } from "@/modules/report/run";
+import { customPeriod } from "@/modules/report/period";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -106,6 +108,13 @@ describe("관제 따라 공정 진행", () => {
     expect(w.status).toBe("done");
     expect((await db.select().from(rscLog)).length).toBe(11);
     expect((await db.select().from(auditLog).where(eq(auditLog.action, "work.rsc"))).length).toBe(1);
+
+    // 관제 기록 분석 보고서: 완료 5건(작업자), 작업자 1명, 우리 배정 vs 관제 실제
+    const rep = await runReport(db, owner(), "rsc", customPeriod("2026-11-09", "2026-11-09"), "prev", t1);
+    expect(rep.body.kpis.find((k) => k.key === "done")!.value).toBe(5);
+    expect(rep.body.kpis.find((k) => k.key === "work")!.value).toBeCloseTo(0.7, 1);
+    expect(rep.body.tables.find((t) => t.key === "worker")!.rows[0].cells[0]).toBe(tech.name);
+    expect(rep.body.tables.find((t) => t.key === "compare")!.rows.length).toBeGreaterThan(0);
 
     // 다시 읽어도 기록이 겹치지 않음
     await rscFollowTick(db, new Date(t1.getTime() + 11 * 60_000), rsc);
