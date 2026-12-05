@@ -59,6 +59,12 @@ table,
   /* 차트 계열색(검증한 범주 팔레트 1·2번) */
   --series-1: #2a78d6;
   --series-2: #eb6834;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
   /* 차량 전개도(car-map.tsx): 흰 차체에 검은 선화, 유리·램프는 옅게 */
   --car-body: #ffffff;
   --car-glass: #e4eef7;
@@ -97,6 +103,12 @@ table,
     --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.5);
     --series-1: #3987e5;
     --series-2: #d95926;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
     --car-body: #1b2027;
     --car-glass: #1c2b38;
     --car-lamp: #2b2a20;
@@ -132,6 +144,12 @@ table,
   --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.5);
   --series-1: #3987e5;
   --series-2: #d95926;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
   --car-body: #1b2027;
   --car-glass: #1c2b38;
   --car-lamp: #2b2a20;

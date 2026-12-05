@@ -73,6 +73,8 @@ export async function saveEvalAction(form: FormData) {
     batchCount: n("batchCount"),
     baselineDays: n("baselineDays"),
     baselineMin: n("baselineMin"),
+    byBody: s(form, "byBody") !== "off",
+    bodyMin: n("bodyMin"),
     redoZero: n("redoZero"),
     speedTop: n("speedTop"),
     speedZero: n("speedZero"),

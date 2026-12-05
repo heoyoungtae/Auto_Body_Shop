@@ -39,6 +39,7 @@ export const REPORTS: ReportDef[] = [
   R({ id: "productivity", no: 4, family: "mgmt", title: "생산성·작업", desc: "기술자별·공정별 작업 시간과 표준 대비 효율, 수리 기간", std: "STD-04" }),
   R({ id: "rsc", no: 25, family: "mgmt", title: "관제 기록 분석", desc: "테크베이 관제 기록으로 작업별·작업자별·방별 시간, 대기(병목), 리드타임, 우리 배정 vs 관제 실제", std: "STD-04" }),
   R({ id: "workeval", no: 26, family: "mgmt", title: "작업 효율 평가", desc: "관제 작업 기록으로 작업자별 품질·속도·작업량·기록 성실도·다능공 점수와 판정, 기간은 임의로", std: "STD-11" }),
+  R({ id: "carmix", no: 27, family: "mgmt", title: "차종·부위 분석", desc: "차형·제조사·모델·국산/수입별 수리 건수·건당 매출·작업 시간, 많이 다친 부위, 부위별 교환·판금·도장, 많이 쓴 부품", std: "STD-03·04" }),
   R({ id: "budget", no: 5, family: "mgmt", title: "손익분기·예산 대비", desc: "월 고정비, 손익분기 매출, 예산 대비 실적", std: "STD-12", perm: "report.acct" }),
   R({ id: "pl", no: 6, family: "acct", title: "손익계산서", desc: "매출 − 매출원가 − 판관비 = 영업이익, 월별·누계", std: "STD-12" }),
   R({ id: "bs", no: 7, family: "acct", title: "재무상태표", desc: "기준일의 자산·부채·자본", std: "STD-12" }),

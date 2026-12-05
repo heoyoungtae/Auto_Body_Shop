@@ -30,7 +30,34 @@ export type RTable = {
 };
 /** 추이: 날짜별 값을 기간 칸에 모은다 */
 export type TrendDef = { key: string; label: string; unit: Unit; load: (db: Db, from: string, to: string) => Promise<{ on: string; w?: number }[]> };
-export type ReportBody = { kpis: Metric[]; tables: RTable[]; trends?: TrendDef[]; notes?: string[] };
+/** 분석 그림(대표 2026-12-05). 서버에서 SVG로 그려 화면·인쇄·PDF에 그대로, 한글 내보내기는 그림 + 값 표.
+ * hbar: 가로 막대(계열 여러 개면 묶음), stack: 가로 쌓은 막대, bar: 세로 막대, heat: 칸 그림(rows × cols) */
+export type ChartTone = "ok" | "warn" | "danger" | "neutral";
+export type RChart = {
+  key: string;
+  title: string;
+  help: PanelHelpKey;
+  kind: "hbar" | "stack" | "bar" | "heat";
+  unit: Unit;
+  /** 범주(가로 막대의 줄, 세로 막대의 칸, 칸 그림의 줄) */
+  cats: string[];
+  /** 계열(색은 계열 차례대로 고정, 칸 그림은 계열 하나 = 줄 하나 대신 grid) */
+  series: { label: string; values: (number | null)[] }[];
+  /** 칸 그림의 열 이름과 값(줄 = cats) */
+  cols?: string[];
+  grid?: number[][];
+  /** 계열 하나일 때 범주별 상태 색(판정 등, 글자 표시와 함께) */
+  tones?: (ChartTone | null)[];
+  /** 막대 끝 글자(없으면 값) */
+  tags?: (string | null)[];
+  /** 기준선 */
+  marks?: { at: number; label: string }[];
+  /** 축 최댓값(없으면 값 최댓값) */
+  max?: number;
+  empty?: string;
+  note?: string;
+};
+export type ReportBody = { kpis: Metric[]; tables: RTable[]; charts?: RChart[]; trends?: TrendDef[]; notes?: string[] };
 export type Builder = (c: Ctx) => Promise<ReportBody>;
 
 export const tsRange = (p: { from: string; to: string }) => ({

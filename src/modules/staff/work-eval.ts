@@ -5,7 +5,9 @@
 // 근거 건수가 모자라면 점수 대신 '자료 부족'.
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, rscLog } from "@/db/schema";
+import { appConfig, repairOrder, rscLog, vehicle } from "@/db/schema";
+import { bodyOf } from "@/modules/repair/body-map";
+import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -36,6 +38,9 @@ export type EvalOpts = {
   /** 기준 시간: 최근 며칠 기록의 중앙값, 표본이 이보다 적으면 작업 이름만으로 */
   baselineDays: number;
   baselineMin: number;
+  /** 차형(세단·SUV…)마다 따로 기준 시간(대표 2026-12-05). 차형×파츠×작업 표본이 bodyMin 이상일 때만, 모자라면 파츠×작업 */
+  byBody: boolean;
+  bodyMin: number;
   /** 품질: 다시 한 작업 비율이 이만큼이면 0점(0%면 100점) */
   redoZero: number;
   /** 속도: 속도 지수(기준 시간 ÷ 걸린 시간 × 100)가 이 값이면 100점, 저 값이면 0점 */
@@ -56,6 +61,8 @@ export const EVAL_DEFAULTS: EvalOpts = {
   batchCount: 3,
   baselineDays: 180,
   baselineMin: 5,
+  byBody: true,
+  bodyMin: 5,
   redoZero: 20,
   speedTop: 130,
   speedZero: 50,
@@ -77,7 +84,7 @@ export function evalIssues(o: EvalOpts): string[] {
   if (!(o.grades.A > o.grades.B && o.grades.B > o.grades.C && o.grades.C > 0 && o.grades.A <= 100)) out.push("판정 기준은 A > B > C, 100 이하입니다");
   if (!(o.speedTop > o.speedZero && o.speedZero >= 0)) out.push("속도 100점 기준이 0점 기준보다 커야 합니다");
   if (!(o.redoZero > 0 && o.redoZero <= 100)) out.push("품질 0점 기준은 1~100%입니다");
-  if (o.minTasks < 1 || o.minMinutes < 0 || o.maxHours <= 0 || o.batchSeconds < 1 || o.batchCount < 2 || o.baselineDays < 7 || o.baselineMin < 1 || o.multiMin < 1) out.push("조건 숫자를 확인해 주세요");
+  if (o.minTasks < 1 || o.minMinutes < 0 || o.maxHours <= 0 || o.batchSeconds < 1 || o.batchCount < 2 || o.baselineDays < 7 || o.baselineMin < 1 || o.multiMin < 1 || o.bodyMin < 1) out.push("조건 숫자를 확인해 주세요");
   return out;
 }
 
@@ -98,7 +105,7 @@ export async function resetEvalOpts(db: Db, actor: { id: string; roles: Role[] }
 
 type Log = typeof rscLog.$inferSelect;
 /** 관제 작업 하나(시작·완료 이음) */
-export type EvTask = { id: number; vehicle: number; plate: string; roId: string | null; part: number | null; partName: string; task: string; start: Date | null; end: Date; worker: string | null; auto: boolean };
+export type EvTask = { id: number; vehicle: number; plate: string; roId: string | null; part: number | null; partName: string; task: string; start: Date | null; end: Date; worker: string | null; auto: boolean; /** 차형(body-map BODY_TYPES 키), 수리 건 차량에서 */ body?: string | null };
 export type Excl = { task: EvTask; why: string };
 
 export function joinTasks(logs: Log[]): EvTask[] {
@@ -151,25 +158,35 @@ export function flagTasks(tasks: EvTask[], o: EvalOpts): Map<number, string> {
   return why;
 }
 
-/** 기준 시간(분): 파츠×작업 중앙값, 표본 모자라면 작업 이름 중앙값 */
+/** 기준 시간(분): (차형×)파츠×작업 중앙값 → 파츠×작업 → 작업 이름, 표본이 모자라면 다음 단계 */
 export function baselines(valid: EvTask[], o: EvalOpts) {
+  const bpt = new Map<string, number[]>();
   const pt = new Map<string, number[]>();
   const tk = new Map<string, number[]>();
+  const push = (m: Map<string, number[]>, k: string, v: number) => m.set(k, [...(m.get(k) ?? []), v]);
   for (const t of valid) {
     const m = minutes(t)!;
-    const k = `${t.partName}|${t.task}`;
-    pt.set(k, [...(pt.get(k) ?? []), m]);
-    tk.set(t.task, [...(tk.get(t.task) ?? []), m]);
+    if (t.body) push(bpt, `${t.body}|${t.partName}|${t.task}`, m);
+    push(pt, `${t.partName}|${t.task}`, m);
+    push(tk, t.task, m);
   }
   const all = median(valid.map((t) => minutes(t)!)) ?? 1;
   const of = (t: EvTask) => {
+    if (o.byBody && t.body) {
+      const z = bpt.get(`${t.body}|${t.partName}|${t.task}`) ?? [];
+      if (z.length >= o.bodyMin) return { min: median(z)!, n: z.length, by: "차형·파츠·작업" as const };
+    }
     const a = pt.get(`${t.partName}|${t.task}`) ?? [];
     if (a.length >= o.baselineMin) return { min: median(a)!, n: a.length, by: "파츠·작업" as const };
     const b = tk.get(t.task) ?? [];
     if (b.length >= o.baselineMin) return { min: median(b)!, n: b.length, by: "작업" as const };
     return null;
   };
-  return { of, all, table: [...pt.entries()].map(([k, xs]) => ({ part: k.split("|")[0], task: k.split("|")[1], n: xs.length, median: median(xs)! })) };
+  const table = [
+    ...[...pt.entries()].filter(([, xs]) => xs.length >= o.baselineMin).map(([k, xs]) => ({ body: null as string | null, part: k.split("|")[0], task: k.split("|")[1], n: xs.length, median: median(xs)! })),
+    ...(o.byBody ? [...bpt.entries()].filter(([, xs]) => xs.length >= o.bodyMin).map(([k, xs]) => ({ body: k.split("|")[0] as string | null, part: k.split("|")[1], task: k.split("|")[2], n: xs.length, median: median(xs)! })) : []),
+  ];
+  return { of, all, table };
 }
 
 /** 다시 한 작업: 같은 차·파츠의 같은 작업이 또 완료되면, 앞서 완료한 사람의 작업을 '다시 한 작업'으로 본다 */
@@ -269,6 +286,16 @@ export async function evaluatePeriod(db: Db, start: Date, end: Date, o?: EvalOpt
   const vs = (await db.selectDistinct({ v: rscLog.rscVehicleId }).from(rscLog).where(and(eq(rscLog.kind, "task"), gte(rscLog.at, from), lte(rscLog.at, end)))).map((x) => x.v);
   const logs = vs.length ? await db.select().from(rscLog).where(and(eq(rscLog.kind, "task"), inArray(rscLog.rscVehicleId, vs))) : [];
   const all = joinTasks(logs);
+  // 차형: 관제 차에 이어진 수리 건의 차량(차량정보 차형, 비면 모델 이름으로 짐작)
+  if (opts.byBody) {
+    const roIds = [...new Set(all.map((t) => t.roId).filter((x): x is string => !!x))];
+    if (roIds.length) {
+      const { bodyWords } = await loadBasis(db);
+      const vs2 = await db.select({ ro: repairOrder.id, bodyType: vehicle.bodyType, model: vehicle.model }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(inArray(repairOrder.id, roIds));
+      const body = new Map(vs2.map((v) => [v.ro, bodyOf(v, bodyWords)]));
+      for (const t of all) t.body = t.roId ? (body.get(t.roId) ?? null) : null;
+    }
+  }
   const baseTasks = all.filter((t) => t.end >= from && t.end <= end);
   const periodTasks = all.filter((t) => t.end >= start && t.end <= end);
   return { ...evaluate(periodTasks, baseTasks, opts), opts };

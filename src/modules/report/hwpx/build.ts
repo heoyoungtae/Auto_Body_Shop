@@ -4,7 +4,7 @@ import { COMPARE } from "../period";
 import { type RunResult } from "../run";
 import { delta, fmtMetric } from "../service";
 import { type Cell, totalRow } from "../kit";
-import { barChartPng } from "./chart-png";
+import { barChartPng, chartPng } from "./chart-png";
 import { CONTAINER_RDF, CONTAINER_XML, HEADER_XML, HPF_OPEN, MANIFEST_XML, SECTION_OPEN, SETTINGS_XML, VERSION_XML } from "./template";
 import { zip } from "./zip";
 
@@ -78,6 +78,30 @@ export function runHwpx(r: RunResult, meta: { family: string; printedOn: string;
     body.push(table(rows, [false, true, true, true, false, false]));
     body.push(para(""));
   }
+  // 분석 그림: 그림(글자 없음) + 같은 값의 표
+  (r.body.charts ?? []).forEach((c, k) => {
+    body.push(para(c.title, 8));
+    const hasData = c.kind === "heat" ? (c.grid ?? []).some((x) => x.some((v) => v > 0)) : c.series.some((s) => s.values.some((v) => (v ?? 0) > 0));
+    if (!hasData) {
+      body.push(para(c.empty ?? "그릴 자료가 없습니다."));
+      body.push(para(""));
+      return;
+    }
+    const id = `BIN${String(101 + k).padStart(4, "0")}`;
+    const img = chartPng(c);
+    images.push({ id, data: img });
+    body.push(picture(id, 900, img.readUInt32BE(20)));
+    if (c.kind === "heat") {
+      const cols = c.cols ?? [];
+      body.push(table([{ cells: ["", ...cols], head: true }, ...c.cats.map((r0, i) => ({ cells: [r0, ...cols.map((_, j) => num(c.grid?.[i]?.[j] ?? 0, c.unit))] }))], [false, ...cols.map(() => true)]));
+    } else {
+      const multi = c.series.length > 1;
+      const head = ["", ...(multi ? c.series.map((s) => `${s.label}(${c.unit})`) : [`${c.series[0]?.label ?? "값"}(${c.unit})`])];
+      body.push(table([{ cells: head, head: true }, ...c.cats.map((cat, i) => ({ cells: [cat, ...c.series.map((s) => (s.values[i] == null ? "—" : num(s.values[i]!, c.unit)))] }))], head.map((_, i) => i > 0)));
+    }
+    if (c.note) body.push(para(c.note, 9));
+    body.push(para(""));
+  });
   for (const t of r.body.tables) {
     body.push(para(`${t.title}${t.now ? " · 지금 기준" : ""}`, 8));
     if (!t.rows.length) body.push(para(t.empty ?? "자료가 없습니다."));
