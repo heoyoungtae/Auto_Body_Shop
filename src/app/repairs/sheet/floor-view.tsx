@@ -1,7 +1,7 @@
 "use client";
 // 입고 차량 현황 '배치도' 보기(대표 2026-12-05 "관제 차량 위치를 참고해 공장 배치도로"):
 // 관제 '위치 현황'과 같은 배치에 구역마다 옅은 바탕색(대표 "구역별 바탕색", "조색실·사무실도 다르게")을 칠하고 방마다 차를 놓는다.
-// 차 한 칸 = 차 한 대(관제는 파츠마다 칸). 테크베이 차는 부위 칩(주황 작업 중·회색 대기), 우리 차는 지금 공정.
+// 차 한 칸 = 차 한 대(관제는 파츠마다 칸). 테크베이 차는 부위 칩(주황 작업 중·회색 대기, '차체'는 차량번호 옆), 우리 차는 지금 공정.
 // 공장장·대표는 우리 차를 끌어(휴대폰은 ⇄ 누르고 구역 누름) 다른 구역에 놓는다. 테크베이 차는 관제가 원본이라 옮기지 않는다.
 // 휴대폰처럼 좁은 화면은 구역을 위에서 아래로 쌓는다.
 import Link from "next/link";
@@ -26,10 +26,26 @@ export const zoneInk = (c: ZoneColor) => {
 };
 
 const chip = "inline-block rounded px-1 text-[11px] leading-4";
+/** 관제 '차체' 파츠 = 차 몸통. 차량번호 옆에 붙여 몸통이 있는 방과 떼어낸 부품만 있는 방을 한눈에 가른다(대표 2026-12-06). */
+const BODY_PART = "차체";
+
+function PartChip({ p }: { p: FloorTile["parts"][number] }) {
+  return (
+    <span
+      className={`${chip} shrink-0`}
+      style={{ background: p.now ? TV_STATES.work.color : TV_STATES.wait.color, color: TV_STATES.work.fg }}
+      title={p.task ? `${p.name}: ${p.task}${p.now ? " 중" : " 대기"}` : p.name}
+    >
+      {p.name}
+    </span>
+  );
+}
 
 function Tile({ t, canMove, moving, onPick }: { t: FloorTile; canMove: boolean; moving: boolean; onPick: (ro: string | null) => void }) {
   const st = t.tone ? TV_STATES[t.tone] : null;
   const movable = canMove && !t.fromRsc && !!t.ro;
+  const body = t.parts.find((p) => p.name === BODY_PART);
+  const rest = t.parts.filter((p) => p !== body);
   return (
     <div
       draggable={movable}
@@ -49,6 +65,7 @@ function Tile({ t, canMove, moving, onPick }: { t: FloorTile; canMove: boolean; 
         ) : (
           <b className="truncate text-[14px]">{t.plate}</b>
         )}
+        {body && <PartChip p={body} />}
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {t.tb && <span className="rounded border border-[var(--accent)] px-1 text-[10px] leading-4 text-[var(--accent)]">TB</span>}
           {movable && (
@@ -68,24 +85,22 @@ function Tile({ t, canMove, moving, onPick }: { t: FloorTile; canMove: boolean; 
           </span>
         )}
       </div>
-      <div className="mt-0.5 flex flex-wrap gap-0.5">
-        {t.parts.length > 0
-          ? t.parts.map((p, i) => (
-              <span
-                key={i}
-                className={chip}
-                style={{ background: p.now ? TV_STATES.work.color : TV_STATES.wait.color, color: TV_STATES.work.fg }}
-                title={p.task ? `${p.name}: ${p.task}${p.now ? " 중" : " 대기"}` : p.name}
-              >
-                {p.name}
-              </span>
-            ))
-          : st && (
-              <span className={chip} style={{ background: st.color, color: st.fg }}>
-                {t.task ?? st.label}
-              </span>
-            )}
-      </div>
+      {rest.length > 0 ? (
+        <div className="mt-0.5 flex flex-wrap gap-0.5">
+          {rest.map((p, i) => (
+            <PartChip key={i} p={p} />
+          ))}
+        </div>
+      ) : (
+        t.parts.length === 0 &&
+        st && (
+          <div className="mt-0.5 flex flex-wrap gap-0.5">
+            <span className={chip} style={{ background: st.color, color: st.fg }}>
+              {t.task ?? st.label}
+            </span>
+          </div>
+        )
+      )}
       {t.also.map((a, i) => (
         <div key={i} className="truncate text-[11px] text-[var(--accent)]" title={`＋${a}`}>
           ＋{a}
