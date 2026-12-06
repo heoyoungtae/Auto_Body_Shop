@@ -405,7 +405,7 @@ async function insertMarkedLines(db: Db, actorId: string, r: { id: string; consu
     const z = cleanMarks(c?.zones ?? []).find((m) => m.part === part);
     const k = z ? (z.kind === "W" ? "S" : z.kind) : kind;
     const s = suggestMethod({ kind: k, paintLayer: "none", crease: false, broken: false, structural: false, sizeCm: null });
-    await db.insert(roDamage).values({ repairOrderId: r.id, seq: ++seq, part, view, cells, kind: k, method: s.method, suggested: s.method, calibrate: !!needsCalibration(part, v?.options ?? []), note: "입고 도면에서 불러옴 — 크기·도장 손상 범위를 보고 고치세요", fromIntake: true, createdBy: actorId });
+    await db.insert(roDamage).values({ repairOrderId: r.id, seq: ++seq, part, view, cells, kind: k, method: s.method, suggested: s.method, calibrate: !!needsCalibration(part, v?.options ?? []), note: "입고 도면에서 불러옴", fromIntake: true, createdBy: actorId });
   }
   return parts.length;
 }
