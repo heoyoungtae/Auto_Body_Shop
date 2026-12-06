@@ -285,7 +285,7 @@ export default async function WorkOrderPage({
           </>
         }
       >
-        작업 {w.docNo}
+        작업 공정 {w.docNo}
       </PageTitle>
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
