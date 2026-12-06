@@ -12,12 +12,15 @@ import { confirmDiagnosisAction, damageAction, removeDamagePhotoAction, uploadDa
 import { CarMap } from "./car-map";
 import { damageFills, damagePins, MethodLegend, methodColor, paintsBody, PriorLegend, priorPins, viewOf } from "./damage-map";
 import { MethodHint } from "./method-hint";
+import { circled } from "@/modules/repair/damage-text";
 import { PartPicker } from "./part-picker";
 
 type Damage = typeof roDamage.$inferSelect;
+/** 테크베이 차: 요청 줄(입고 전 확인 번호·글). 진단 줄이 어느 요청을 맡는지 고른다(대표 2026-12-06 번호 사슬) */
+export type ReqPick = { no: number; text: string };
 const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
-function DamageFields({ d, options, others, extra, car }: { d?: Damage; options: string[]; others: Damage[]; extra?: Record<string, string[]>; car?: CarLook }) {
+function DamageFields({ d, options, others, extra, car, reqs }: { d?: Damage; options: string[]; others: Damage[]; extra?: Record<string, string[]>; car?: CarLook; reqs?: ReqPick[] }) {
   return (
     <div className="space-y-4">
       <PartPicker initial={d ? { part: d.part, view: viewOf(d), cells: d.cells } : undefined} subPart={d?.subPart} others={damageFills(others, true)} from={d?.note?.startsWith("입고 도면에서 불러옴") ? "입고 도면" : undefined} extra={extra} car={car} />
@@ -74,16 +77,23 @@ function DamageFields({ d, options, others, extra, car }: { d?: Damage; options:
           ]}
         />
       </div>
+      {reqs && reqs.length > 0 && (
+        <>
+          <input type="hidden" name="reqField" value="1" />
+          <CheckGroup help="dmg.reqNos" name="reqNos" options={reqs.map((r) => ({ value: String(r.no), label: `요${r.no} ${r.text}` }))} defaultChecked={(d?.reqNos ?? []).map(String)} />
+        </>
+      )}
       <TextAreaField help="dmg.note" name="note" rows={2} defaultValue={d?.note ?? undefined} />
     </div>
   );
 }
 
-function Summary({ d }: { d: Damage }) {
+function Summary({ d, tag }: { d: Damage; tag?: string }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5 align-middle">
       <b>
-        {d.seq}. {partName(d.part, d.subPart)}
+        {circled(d.seq)}
+        {tag && <span className="text-[var(--accent)]">·{tag}</span>} {partName(d.part, d.subPart)}
       </b>
       <span className="text-[var(--muted)]">{cellsLabel(viewOf(d), d.cells)}</span>
       <span>{DAMAGE_KINDS[d.kind as keyof typeof DAMAGE_KINDS] ?? d.kind}</span>
@@ -116,7 +126,7 @@ function Fold({ folded, count, children }: { folded: boolean; count: number; chi
   );
 }
 
-export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, alsoEstimate = false, options, diagNote, photos = [], canPhoto = false, subExtras, car, fresh = {}, marks = [], folded = false }: { /** 입고 도면 기호(있던 흠을 그림에 겹친다) */ marks?: BodyMark[]; /** 작업이 시작돼 접어 둠(펼치면 그대로) */ folded?: boolean; /** 진단 줄마다 동시 수정 확인 표(id → 표) */ fresh?: Record<string, string>; roId: string; status: string; damages: Damage[]; canDiagnose: boolean; canConfirm: boolean; /** 간소화 simple.diag_auto: 확인하면서 견적까지 만든다 */ alsoEstimate?: boolean; options: string[]; diagNote: string | null; photos?: { damageId: string; path: string }[]; canPhoto?: boolean; subExtras?: Record<string, string[]>; car?: CarLook }) {
+export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, alsoEstimate = false, options, diagNote, photos = [], canPhoto = false, subExtras, car, fresh = {}, reqs, tags = {}, marks = [], folded = false }: { /** 테크베이 요청 줄(진단 줄이 맡을 요청 고르기) */ reqs?: ReqPick[]; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string>; /** 입고 도면 기호(있던 흠을 그림에 겹친다) */ marks?: BodyMark[]; /** 작업이 시작돼 접어 둠(펼치면 그대로) */ folded?: boolean; /** 진단 줄마다 동시 수정 확인 표(id → 표) */ fresh?: Record<string, string>; roId: string; status: string; damages: Damage[]; canDiagnose: boolean; canConfirm: boolean; /** 간소화 simple.diag_auto: 확인하면서 견적까지 만든다 */ alsoEstimate?: boolean; options: string[]; diagNote: string | null; photos?: { damageId: string; path: string }[]; canPhoto?: boolean; subExtras?: Record<string, string[]>; car?: CarLook }) {
   const editable = status === "checked" && canDiagnose;
   // 손상 줄 사진(가까이 찍은 것): 진단부터 검사까지 붙이고 뺄 수 있다. 견적·손님 설명에 같이 쓴다
   const photoEditable = canPhoto && ["checked", "estimating", "working", "inspecting"].includes(status);
@@ -125,7 +135,7 @@ export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, also
     if (!list.length && !photoEditable) return null;
     return (
       <div className="mt-2">
-        <PhotoStrip fields={{ id: roId, damageId: d.id }} upload={uploadDamagePhotoAction} remove={removeDamagePhotoAction} photos={list} editable={photoEditable} label={`${d.seq}. ${partName(d.part, d.subPart)}`} />
+        <PhotoStrip fields={{ id: roId, damageId: d.id }} upload={uploadDamagePhotoAction} remove={removeDamagePhotoAction} photos={list} editable={photoEditable} label={`${circled(d.seq)} ${partName(d.part, d.subPart)}`} />
       </div>
     );
   };
@@ -148,12 +158,12 @@ export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, also
                 {editable ? (
                   <details>
                     <summary className="cursor-pointer">
-                      <Summary d={d} />
+                      <Summary d={d} tag={tags[d.id]} />
                     </summary>
                     <AssistForm id={`dmg-${d.id}`} action={damageAction} fresh={fresh[d.id]} className="mt-3 space-y-3 rounded-md border border-[var(--line)] p-3">
                       <input type="hidden" name="id" value={roId} />
                       <input type="hidden" name="damageId" value={d.id} />
-                      <DamageFields d={d} options={options} others={damages.filter((x) => x.id !== d.id)} extra={subExtras} car={car} />
+                      <DamageFields d={d} options={options} others={damages.filter((x) => x.id !== d.id)} extra={subExtras} car={car} reqs={reqs} />
                       <div className="flex flex-wrap gap-2">
                         <SubmitButton name="intent" value="save">
                           이 줄 저장
@@ -166,7 +176,7 @@ export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, also
                   </details>
                 ) : (
                   <>
-                    <Summary d={d} />
+                    <Summary d={d} tag={tags[d.id]} />
                     {(d.methodReason || d.note) && <p className="mt-0.5 text-xs text-[var(--muted)]">{[d.methodReason && `다른 방법 사유: ${d.methodReason}`, d.note].filter(Boolean).join(" · ")}</p>}
                   </>
                 )}
@@ -182,7 +192,7 @@ export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, also
             <summary className="cursor-pointer text-sm font-semibold text-[var(--accent)]">+ 손상 부위 넣기</summary>
             <AssistForm id={`dmg-new-${roId}`} action={damageAction} className="mt-3 space-y-3 rounded-md border border-[var(--line)] p-3">
               <input type="hidden" name="id" value={roId} />
-              <DamageFields options={options} others={damages} extra={subExtras} car={car} />
+              <DamageFields options={options} others={damages} extra={subExtras} car={car} reqs={reqs} />
               <SubmitButton name="intent" value="save">
                 넣기
               </SubmitButton>

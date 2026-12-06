@@ -37,6 +37,8 @@ import { BODY_PARTS, cleanCells, isView, partName, viewsOf } from "./body-map";
 import { cleanNewName, isFirstUse, newPartProblem } from "./new-parts";
 import { catRankOf } from "./estimate-basis";
 import { canRenumber, loadBasis, renumberDamages } from "./estimate-basis-store";
+import { planSubNos } from "./item-link";
+import { notifyLinkIssues } from "./item-link-store";
 
 export class EstimateError extends UserError {}
 
@@ -63,6 +65,28 @@ export async function resequence(db: Db, id: string, byCategory = false) {
   ]);
   const ordered = orderedLines(lines, ds, byCategory, byCategory ? catRankOf((await loadBasis(db)).catOrder) : undefined);
   for (const [i, l] of ordered.entries()) if (l.seq !== i + 1) await db.update(estimateLine).set({ seq: i + 1 }).where(eq(estimateLine.id, l.id));
+  await numberSubs(db, id, e.roId, ordered.map((l) => l.id));
+}
+
+/**
+ * 작업항목 번호(②-1의 1) 매기기(대표 2026-12-06 번호 사슬). 고객에게 보내기 전에는 같은 부위 번호 안 줄 차례대로,
+ * 보낸 뒤에는 붙은 번호를 그대로 두고 새 줄만 그 부위의 가장 큰 번호 다음(수리 건 모든 차수 기준)
+ */
+async function numberSubs(db: Db, id: string, roId: string, order: string[]) {
+  const rows = await db.select({ id: estimateLine.id, damageId: estimateLine.damageId, subNo: estimateLine.subNo }).from(estimateLine).where(eq(estimateLine.estimateId, id));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const lines = order.map((i) => byId.get(i)).filter((r): r is (typeof rows)[number] => !!r);
+  const open = await canRenumber(db, roId);
+  const maxUsed = new Map<string, number>();
+  if (!open) {
+    const all = await db
+      .select({ damageId: estimateLine.damageId, subNo: estimateLine.subNo })
+      .from(estimateLine)
+      .innerJoin(estimate, eq(estimate.id, estimateLine.estimateId))
+      .where(and(eq(estimate.repairOrderId, roId), ne(estimateLine.estimateId, id)));
+    for (const a of all) if (a.subNo) maxUsed.set(a.damageId ?? "", Math.max(maxUsed.get(a.damageId ?? "") ?? 0, a.subNo));
+  }
+  for (const [lineId, n] of planSubNos(lines, open, maxUsed)) await db.update(estimateLine).set({ subNo: n }).where(eq(estimateLine.id, lineId));
 }
 
 /**
@@ -443,6 +467,7 @@ export async function submitEstimate(db: Db, actor: Actor, id: string, now = new
   if (pol["simple.estimate_small"] === 1 && e.totalWon <= pol["estimate.small_won"]) {
     await db.update(estimate).set({ status: "approved", reviewedBy: null, reviewedAt: now, updatedAt: now }).where(eq(estimate.id, id));
     await writeAudit(db, { actorId: actor.id, action: "estimate.small_skip", entityType: "estimate", entityId: e.docNo, after: { total: e.totalWon, limit: pol["estimate.small_won"] } });
+    await notifyLinkIssues(db, e.repairOrderId, e.docNo, "estimate", now);
     return null;
   }
   const role = await resolveApprover(db, "estimate", e.totalWon, actor.roles, seoulDate(now));
@@ -450,11 +475,13 @@ export async function submitEstimate(db: Db, actor: Actor, id: string, now = new
   if (pol["simple.self_approve"] === 1 && (actor.roles.includes(role) || actor.roles.includes("owner"))) {
     await db.update(estimate).set({ status: "approved", reviewedBy: actor.id, reviewedAt: now, updatedAt: now }).where(eq(estimate.id, id));
     await writeAudit(db, { actorId: actor.id, action: "estimate.self_review", entityType: "estimate", entityId: e.docNo, after: { total: e.totalWon, reviewer: role } });
+    await notifyLinkIssues(db, e.repairOrderId, e.docNo, "estimate", now);
     return "self" as const;
   }
   await db.update(estimate).set({ status: "review", updatedAt: now }).where(eq(estimate.id, id));
   await writeAudit(db, { actorId: actor.id, action: "estimate.submit", entityType: "estimate", entityId: e.docNo, after: { total: e.totalWon, reviewer: role } });
   await notifyRole(db, role, `견적 검토: ${e.docNo} ${e.totalWon.toLocaleString("ko-KR")}원`, `est-review-${e.docNo}-${now.getTime()}`, `/repairs/${e.repairOrderId}/estimate/${id}`);
+  await notifyLinkIssues(db, e.repairOrderId, e.docNo, "estimate", now);
   return role;
 }
 
@@ -534,7 +561,7 @@ async function reopenOrCopy(db: Db, actorId: string, e: typeof estimate.$inferSe
       .returning({ id: estimate.id });
     if (lines.length)
       await tx.insert(estimateLine).values(
-        lines.map((l) => ({ estimateId: n.id, seq: l.seq, payer: l.payer, category: l.category, damageId: l.damageId, laborCode: l.laborCode, name: l.name, partCode: l.partCode, partNo: l.partNo, stockItemId: l.stockItemId, qty: l.qty, unitWon: l.unitWon, laborMinutes: l.laborMinutes, laborWon: l.laborWon, note: l.note, fromLineId: l.fromLineId ?? l.id })),
+        lines.map((l) => ({ estimateId: n.id, seq: l.seq, payer: l.payer, category: l.category, damageId: l.damageId, laborCode: l.laborCode, name: l.name, partCode: l.partCode, partNo: l.partNo, stockItemId: l.stockItemId, qty: l.qty, unitWon: l.unitWon, laborMinutes: l.laborMinutes, laborWon: l.laborWon, note: l.note, fromLineId: l.fromLineId ?? l.id, subNo: l.subNo })),
       );
     await recalc(tx, n.id);
     if (e.status === "sent") await tx.update(estimate).set({ status: "void", updatedAt: now }).where(eq(estimate.id, e.id));

@@ -45,6 +45,10 @@ import { ShowWhen } from "../../consults/show-when";
 import { intakeAction, reopenAction, techbayGapAction } from "../actions";
 import { BodyDiagram } from "../body-diagram";
 import { Diagnosis } from "../diagnosis";
+import { ItemLinkCard } from "../item-link-card";
+import { itemLinkOf } from "@/modules/repair/item-link-store";
+import { damageTags } from "@/modules/repair/item-link";
+import type { CheckedLine } from "@/modules/partner/techbay-items";
 import { dropUnchangedRevisions, listAllEstimates, listEstimates } from "@/modules/repair/estimate";
 import { estimateRoles } from "@/modules/repair/estimate-rules";
 import { ESTIMATE_STATUS_LABEL } from "@/modules/repair/estimate-rules";
@@ -137,6 +141,11 @@ export default async function RepairDetail({
   const portalLink = portal ? await portalLinkStatus(db, portal.o.platform) : null;
   // 테크베이 판금·도장 요청 중 진단에 빠진 줄(대표 질문 2026-12-01 "요구 3건인데 진단 1건")
   const tbGaps = portal && r.status !== "intake" ? await techbayGapsOf(db, r.id) : [];
+  // 요청 항목 번호 사슬(대표 2026-12-06): 테크베이 차만
+  const isTb = portal?.o.platform === "techbay";
+  const link = isTb && r.status !== "intake" ? await itemLinkOf(db, r.id) : null;
+  const reqPick = isTb ? (((portal?.o.checked as { lines?: CheckedLine[] } | null)?.lines ?? []).map((l) => ({ no: l.no, text: l.text }))) : undefined;
+  const dmgTags = Object.fromEntries(damageTags(r.damages, !!isTb));
   const canWrite = can(user, "repair.write");
   // 내 차 수첩(고객용)에서 보일 사진
   const custPhotos = await photoChoices(db, r.id);
@@ -892,6 +901,7 @@ export default async function RepairDetail({
               {purchasePanel}
               {estimatePanel}
             </div>
+            {link && <ItemLinkCard rows={link.rows} issues={link.issues} />}
             {show("diag") && r.status !== "intake" && (
               <div id="diag" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40 space-y-4">
               {tbGaps.length > 0 && (
@@ -901,7 +911,7 @@ export default async function RepairDetail({
                     {tbGaps.map((g) => (
                       <li key={g.no} className="flex flex-wrap items-center gap-2 py-2">
                         <span className="min-w-0 flex-1">
-                          <b>{g.no}번</b> {g.text}
+                          <b>요{g.no}</b> {g.text}
                           <span className="block text-xs text-[var(--muted)]">
                             {g.items.length ? `읽은 것: ${g.items.map(itemLabel).join(", ")}${g.method ? ` (${REQ_METHOD_LABEL[g.method]})` : ""}` : ""}
                             {g.why && <span className="text-[var(--warn)]"> {g.why}</span>}
@@ -948,6 +958,8 @@ export default async function RepairDetail({
                 marks={r.marks}
                 // 작업이 시작되면(작업 지시서·진행 그림이 있으면) 진단은 끝난 일이라 접어 둔다(대표 2026-12-06). 단계 화면에서는 펼침
                 folded={!view && !!prog && r.damages.length > 0}
+                reqs={reqPick}
+                tags={dmgTags}
               />
               </div>
             )}

@@ -20,6 +20,7 @@ import { planFollow, type FollowStep } from "./rsc-follow-rules";
 import { planFollowParts } from "@/modules/repair/parts-task";
 import { followBackfilled, followOpts, followState, techbayRoIds, type FollowOpts, type FollowState } from "./rsc-follow-state";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
+import { linesForRscPart, pairRscItems } from "./rsc-pair";
 
 type Actor = { id: string; roles: Role[] };
 export const RSC_NOTE = "관제에서 가져옴 · 자주 검사 기록 없음";
@@ -129,11 +130,14 @@ async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (
  */
 async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string | null) => string | null, now: Date) {
   const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, car.woId));
-  const { ups, drops } = planFollowParts(
-    steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee })),
+  const { ups, drops, links } = planFollowParts(
+    steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee, rscTaskId: s.rscTaskId })),
     d.tasks,
     d.events,
   );
+  // 번호 사슬(대표 2026-12-06): 상품화 ↔ 관제 요청 항목 짝(처음 한 번 글로), 짝지은 칸에 관제 작업 번호 저장
+  const byItem = await pairRscItems(db, car.roId, d);
+  for (const l of links) await db.update(workStep).set({ rscTaskId: l.taskId }).where(eq(workStep.id, l.cellId));
   const changed: Record<string, unknown>[] = [];
   const before: Record<string, unknown> = {};
   let seq = Math.max(0, ...steps.map((s) => s.seq));
@@ -145,9 +149,10 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   for (const u of ups) {
     let s = u.id ? steps.find((x) => x.id === u.id) : undefined;
     if (!s) {
-      // 관제에만 있는 칸: 같은 파츠의 견적 줄을 이어 받는다
-      const lineIds = [...new Set(steps.filter((x) => x.part === u.part).flatMap((x) => x.lineIds))];
-      const [row] = await db.insert(workStep).values({ workOrderId: car.woId, seq: ++seq, process: u.process, part: u.part, lineIds }).returning();
+      // 관제에만 있는 칸: 그 관제 파츠가 맡은 요청(요N)의 견적 줄, 짝이 없으면(딸린 파츠) 같은 파츠 이름의 견적 줄을 이어 받는다
+      const byReq = u.partId != null ? await linesForRscPart(db, car.woId, car.roId, d.partItems?.[u.partId], byItem) : null;
+      const lineIds = byReq ?? [...new Set(steps.filter((x) => x.part === u.part).flatMap((x) => x.lineIds))];
+      const [row] = await db.insert(workStep).values({ workOrderId: car.woId, seq: ++seq, process: u.process, part: u.part, lineIds, rscTaskId: u.taskId ?? null }).returning();
       s = row;
       changed.push({ add: u.rsc });
     }
@@ -201,6 +206,8 @@ async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeo
     if (!d) continue;
     found++;
     logs += await saveLogs(db, d, car.roId);
+    // 예전 공정 방식 지시서도 요청 항목 짝은 남긴다(파츠×작업은 applyCarParts 안에서)
+    if (car.mode !== "parts") await pairRscItems(db, car.roId, d);
     steps += await applyCar(db, car, d, o, userOf, now);
     if (d.status === "출고") released.push(car.woId);
   }

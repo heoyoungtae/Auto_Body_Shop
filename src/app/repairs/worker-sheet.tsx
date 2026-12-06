@@ -13,6 +13,7 @@ import { PageNo } from "../_pages";
 import { damageFills, damagePins, isPartPaint } from "./damage-map";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 import { sideText } from "@/modules/repair/side-words";
+import { lineNo } from "@/modules/repair/item-link";
 
 /** 한 쪽에 넣을 작업 줄 수. 다 합쳐 ONE_PAGE_UNITS 이하면 한 장(FitPage 가 줄여 맞춤).
  * 넘으면 쪽마다 머리·차 그림을 다시 넣고(대표 2026-12-04) 쪽당 PAGE_UNITS 안팎으로 고르게 나눈다.
@@ -50,13 +51,14 @@ const TAG_CLASS: Record<string, string> = {
   부품: "border border-dashed border-black",
 };
 
-function Work({ lines }: { lines: Line[] }) {
+function Work({ lines, seq }: { lines: Line[]; /** 부위 번호(없으면 '기') — 작업항목 번호 ②-1(대표 2026-12-06) */ seq: number | null }) {
   return (
     <ul className="space-y-0.5 text-[17px]">
       {lines.map((l) => {
         const { text, tag } = lineLabel(l);
         return (
           <li key={l.id} className="flex items-baseline gap-1.5">
+            <span className="shrink-0 text-[13px] font-bold">{lineNo(seq, l.subNo)}</span>
             {tag && <span className={`shrink-0 rounded px-1 text-[12px] font-bold leading-tight ${TAG_CLASS[tag]}`}>{tag}</span>}
             <span>{text}</span>
             {l.note && <span className="text-[12px] text-neutral-600">({l.note})</span>}
@@ -67,7 +69,7 @@ function Work({ lines }: { lines: Line[] }) {
   );
 }
 
-export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, words }: { e: Est; damages: Damage[]; car: CarLook; dueDate: string | null; orderNote: string | null; printedAt: string; /** 부위 낱말표(설정 › 테크베이 › 부위 이름) */ words?: TextRules }) {
+export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, words, tags = {} }: { e: Est; damages: Damage[]; car: CarLook; dueDate: string | null; orderNote: string | null; printedAt: string; /** 부위 낱말표(설정 › 테크베이 › 부위 이름) */ words?: TextRules; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string> }) {
   const lines = workerLines(e);
   const v = e.vehicle;
   const byDamage = new Map<string, Line[]>();
@@ -165,6 +167,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                           <span className={isPartPaint(d) ? "inline-block rotate-45 border-2 border-black px-1" : ""}>
                             <span className={isPartPaint(d) ? "inline-block -rotate-45" : ""}>{d.seq}</span>
                           </span>
+                          {tags[d.id] && <span className="block text-[12px] font-bold leading-tight">{tags[d.id]}</span>}
                         </td>
                         <td className={cell}>
                           {/* 위치·수리 방법 작은 글씨는 싣지 않는다(대표 2026-12-03) */}
@@ -172,7 +175,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                         </td>
                         <td className={cell}>
                           {/* 진단 메모(테크베이 요청 문구 등)는 싣지 않는다(대표 2026-12-03) */}
-                          <Work lines={work} />
+                          <Work lines={work} seq={d.seq} />
                         </td>
                         <td className={cell} />
                       </tr>
@@ -181,7 +184,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                         <td className={`${cell} text-center`}>—</td>
                         <td className={`${cell} font-bold`}>그 밖의 작업</td>
                         <td className={cell}>
-                          <Work lines={work} />
+                          <Work lines={work} seq={null} />
                         </td>
                         <td className={cell} />
                       </tr>

@@ -1,6 +1,7 @@
 // 최종 검사(F-05-01)와 출고(점검·정비명세서 별지 제89호의2, 인수 확인 F-05-02) — STD-05.
 // 검사자는 주 작업자가 아니어야 하고(공장장만 예외, 사유 기록), 불합격이면 재작업 공정이 생겨 다시 검사한다.
 // 합격하면 출고 대기. 정비명세서는 승인한 견적 줄로 만들고, 고객 인수 서명을 받으면 출고된다.
+import { notifyLinkIssues } from "./item-link-store";
 import { makeLink } from "@/modules/carbook/link";
 import { branchShopInfo } from "@/modules/platform/branch";
 import { can, rolesFor } from "@/modules/auth/permissions";
@@ -307,6 +308,8 @@ export async function deliver(db: Db, actor: Actor, roId: string, input: Deliver
     await tx.update(repairOrder).set({ status: "delivered", updatedAt: now }).where(eq(repairOrder.id, roId));
   });
   await writeAudit(db, { actorId: actor.id, action: "repair.deliver", entityType: "repair_order", entityId: r.docNo, after: { statement: s.docNo, pay: input.payMethod, proxy: input.proxy } });
+  // 요청 항목 번호 사슬 점검(알림만, 출고는 막지 않음 — 대표 2026-12-06)
+  await notifyLinkIssues(db, roId, r.docNo, "release", now);
   if (input.payMethod === "credit") await afterCreditDelivery(db, roId, r.docNo, s.id, r.customerId, creditWarn, now);
   if (input.payMethod === "receivable") await notifyRole(db, "accounting", `미수 출고: ${r.docNo} ${s.totalWon.toLocaleString("ko-KR")}원 — 수납을 챙기세요(STD-12)`, `ar-${r.docNo}`, `/repairs/${roId}/delivery`);
   if (autoPay && autoPay.amount > 0) {
