@@ -39,7 +39,8 @@ import {
   storeFile,
 } from "@/modules/platform/storage";
 import { loadPolicy } from "@/modules/platform/policy";
-import { seoulDate } from "@/modules/platform/time";
+import { addDays, seoulDate } from "@/modules/platform/time";
+import { workerDays } from "@/modules/staff/punch";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { isBusinessDay } from "@/modules/platform/business-days";
 import { checkAssignment, currentLevels } from "@/modules/staff/service";
@@ -73,7 +74,7 @@ import {
   minutesBetween,
   processLabel,
   splitMinutes,
-  workMinutes,
+  attendanceMinutes,
   STEP_GROUPS,
   type GroupKey,
   type StepDraft,
@@ -2004,18 +2005,26 @@ export async function finishCells(
       .filter((t) => t > 0);
     return prevEnd.length ? new Date(Math.max(...prevEnd)) : now;
   };
-  const byStart = new Map<number, typeof todo>();
+  // 같은 시각에 시작한 같은 사람의 칸끼리 시간을 나눈다(사람마다 출퇴근이 다르다)
+  const workerOf = (c: (typeof todo)[number]) => c.startedBy ?? c.assignee ?? actor.id;
+  const byStart = new Map<string, typeof todo>();
   for (const c of todo) {
-    const t = startOf(c).getTime();
-    byStart.set(t, [...(byStart.get(t) ?? []), c]);
+    const k = `${startOf(c).getTime()}|${workerOf(c)}`;
+    byStart.set(k, [...(byStart.get(k) ?? []), c]);
   }
   const note = clean(input.note);
-  // 업무 시간 밖(퇴근 뒤·휴무일)은 빼고 잰다(대표 2026-12-06, 설정 › 작업·검사 기준 › 파츠×작업)
+  // 작업한 사람의 출근~퇴근 안의 시간만 잰다(대표 2026-12-06). 출퇴근 기록 없는 날은 설정 › 작업·검사 기준 › 파츠×작업 업무 시간
   const { hours } = await loadPartsTask(db);
   const cal = await loadShopCalendar(db);
-  for (const [t, group] of byStart) {
+  const isOpen = (iso: string) => isBusinessDay(cal, iso);
+  for (const [k, group] of byStart) {
+    const t = Number(k.split("|")[0]);
+    const who = workerOf(group[0]);
+    const days = hours.on
+      ? await workerDays(db, who, addDays(seoulDate(new Date(t)), -1), seoulDate(now))
+      : new Map();
     const mins = splitMinutes(
-      workMinutes(new Date(t), now, hours, (iso) => isBusinessDay(cal, iso)),
+      attendanceMinutes(new Date(t), now, hours, (iso) => days.get(iso), isOpen),
       group.map((c) => c.stdMinutes ?? 0),
     );
     for (const [i, c] of group.entries()) {

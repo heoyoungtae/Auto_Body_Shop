@@ -160,6 +160,50 @@ export function workMinutes(a: Date, b: Date, h: { on: boolean; start: string; e
   return inside > 0 ? inside : wall;
 }
 
+/** 작업자의 그날 근무: from~to=출근~퇴근(분, 서울 자정부터, 자정 넘기면 1440 넘음), to=null 은 퇴근 안 찍음, brk=근로계약서 휴게(undefined 면 설정 값) */
+export type WorkerDay = { from: number; to: number | null; brk?: { from: number; to: number } | null };
+
+/**
+ * 작업자 출퇴근으로 잰 작업 시간(대표 2026-12-06 '해당 작업자의 퇴근 시각과 출근 시각으로 계산'):
+ * 날마다 그 작업자의 출근~퇴근(정정 반영) 안의 분만 세고 휴게(근로계약서, 없으면 설정)는 뺀다.
+ * 퇴근을 안 찍은 날은 출근~설정 업무 끝(끝내는 날이면 지금까지), 기록이 없는 날은 설정 업무 시간(영업일만)으로 센다.
+ * 그래도 0이면(근무 기록 밖에서만 함) 설정 업무 시간 방식(workMinutes)으로 돌아간다
+ */
+export function attendanceMinutes(
+  a: Date,
+  b: Date,
+  h: { on: boolean; start: string; end: string; breakStart: string; breakEnd: string },
+  dayOf: (iso: string) => WorkerDay | undefined,
+  isOpen: (iso: string) => boolean = () => true,
+): number {
+  const fallback = workMinutes(a, b, h, isOpen);
+  const s = hm(h.start);
+  const e = hm(h.end);
+  if (!h.on || s == null || e == null || e <= s || b.getTime() <= a.getTime()) return fallback;
+  const bs = hm(h.breakStart);
+  const be = hm(h.breakEnd);
+  const setBrk = bs != null && be != null && be > bs ? { from: bs, to: be } : null;
+  const KST = 9 * 60 * 60_000;
+  const first = Math.floor((a.getTime() + KST) / 86_400_000);
+  const last = Math.floor((b.getTime() + KST) / 86_400_000);
+  const ov = (x0: number, x1: number) => Math.max(0, Math.min(b.getTime(), x1) - Math.max(a.getTime(), x0));
+  let ms = 0;
+  for (let d = first - 1; d <= last; d++) {
+    const iso = new Date(d * 86_400_000).toISOString().slice(0, 10);
+    const base = d * 86_400_000 - KST;
+    const w = dayOf(iso);
+    let win: { from: number; to: number } | null = null;
+    if (w) win = { from: w.from, to: w.to ?? (d === last ? 2880 : Math.max(e, w.from)) };
+    else if (d >= first && isOpen(iso)) win = { from: s, to: e }; // 기록 없는 영업일
+    if (!win) continue;
+    ms += ov(base + win.from * 60_000, base + win.to * 60_000);
+    const brk = w && w.brk !== undefined ? w.brk : setBrk;
+    if (brk) ms -= ov(base + Math.max(brk.from, win.from) * 60_000, base + Math.min(brk.to, win.to) * 60_000);
+  }
+  const inside = Math.max(0, Math.round(ms / 60_000));
+  return inside > 0 ? inside : fallback;
+}
+
 /** 부위별 작업 진행(차 그림 색): 진단 줄(손상 부위)마다 그 줄의 승인 견적 줄이 든 공정을 본다.
  *  done=그 공정이 모두 끝남, doing=하나라도 시작함(지금 공정 이름), wait=아직 시작 전, skip=승인하지 않아 고치지 않음 */
 export type PartProgress = { state: "wait" | "doing" | "done" | "skip"; process: string | null };

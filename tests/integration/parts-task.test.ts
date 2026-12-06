@@ -11,6 +11,7 @@ import {
   workOrder,
   workStep,
   workStepBackup,
+  workDay,
 } from "@/db/schema";
 import { loadPolicy, type PolicyKey } from "@/modules/platform/policy";
 import {
@@ -180,6 +181,25 @@ describe("파츠×작업 공정", () => {
     w = await getWorkOrder(db, id);
     expect(w.steps.find((s) => s.id === other.id)!.assignee).toBeNull();
     expect(w.steps.find((s) => s.id === c.id)!.assignee).toBe(ids.tech1);
+  });
+
+  it("작업 시간은 작업한 사람의 출근~퇴근 안만 잰다(대표 2026-12-06)", async () => {
+    await turnOn("simple.parts_task");
+    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const w = await getWorkOrder(db, id);
+    const c = w.steps.find((s) => s.process === "detach")!;
+    // 11-09 09:00 출근·10:20 퇴근(조퇴), 11-10 09:30 출근(아직 퇴근 전)
+    await db.insert(workDay).values([
+      { userId: ids.tech1, day: "2026-11-09", inAt: new Date("2026-11-09T00:00:00Z"), outAt: new Date("2026-11-09T01:20:00Z") },
+      { userId: ids.tech1, day: "2026-11-10", inAt: new Date("2026-11-10T00:30:00Z") },
+    ]);
+    await startCells(db, tech(), id, [c.id], now); // 11-09 10:00
+    if (PROCESSES.detach.photo) await addStepPhoto(db, tech(), c.id, WEBP);
+    const checks = PROCESSES.detach.checks.map((x) => `detach|${x}`);
+    await finishCells(db, tech(), id, "detach", [c.id], { checks, detail: {}, note: "" }, new Date("2026-11-10T01:00:00Z"));
+    const after = (await getWorkOrder(db, id)).steps.find((s) => s.id === c.id)!;
+    expect(after.actualMinutes).toBe(20 + 30);
   });
 
   it("검사 건너뛰기가 켜져 있으면 자비 건은 작업이 끝나면 출고 대기로", async () => {

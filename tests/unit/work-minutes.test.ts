@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { workMinutes } from "@/modules/repair/work-rules";
+import { attendanceMinutes, workMinutes } from "@/modules/repair/work-rules";
 
 const H = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
 const kst = (s: string) => new Date(`${s}+09:00`);
@@ -22,5 +22,41 @@ describe("작업 시간: 업무 밖 시간은 빼고 잰다(대표 2026-12-06)",
   });
   it("끄면 시작~끝 그대로", () => {
     expect(workMinutes(kst("2026-12-07T17:00:00"), kst("2026-12-08T10:00:00"), { ...H, on: false })).toBe(17 * 60);
+  });
+});
+
+describe("작업 시간: 작업자 출퇴근으로 잰다(대표 2026-12-06)", () => {
+  const m = (h: number, mm = 0) => h * 60 + mm;
+  it("일찍 퇴근한 날은 퇴근까지만, 다음 날은 출근부터", () => {
+    const days = new Map([
+      ["2026-12-07", { from: m(8, 30), to: m(16) }],
+      ["2026-12-08", { from: m(8), to: null }],
+    ]);
+    // 15:00~16:00(60) + 다음 날 08:00~10:00(120)
+    expect(attendanceMinutes(kst("2026-12-07T15:00:00"), kst("2026-12-08T10:00:00"), H, (d) => days.get(d))).toBe(180);
+  });
+  it("연장 근무(퇴근 늦게)는 센다, 계약서 휴게로 뺀다", () => {
+    const days = new Map([["2026-12-07", { from: m(9), to: m(20), brk: { from: m(12, 30), to: m(13, 30) } }]]);
+    // 12:00~20:00 = 480 - 휴게 60
+    expect(attendanceMinutes(kst("2026-12-07T12:00:00"), kst("2026-12-07T20:00:00"), H, (d) => days.get(d))).toBe(420);
+  });
+  it("출퇴근 기록 없는 날은 설정 업무 시간, 휴무일은 뺌", () => {
+    const days = new Map([["2026-12-09", { from: m(9), to: null }]]);
+    const open = (iso: string) => iso !== "2026-12-08";
+    // 07일 17:00~18:00(60, 기록 없음) + 08일 휴무 + 09일 09:00~10:00(60)
+    expect(attendanceMinutes(kst("2026-12-07T17:00:00"), kst("2026-12-09T10:00:00"), H, (d) => days.get(d), open)).toBe(120);
+  });
+  it("퇴근 안 찍은 지난날은 설정 업무 끝까지", () => {
+    const days = new Map([["2026-12-07", { from: m(9), to: null }], ["2026-12-08", { from: m(9), to: null }]]);
+    expect(attendanceMinutes(kst("2026-12-07T17:00:00"), kst("2026-12-08T10:00:00"), H, (d) => days.get(d))).toBe(120);
+  });
+  it("자정 넘긴 근무", () => {
+    const days = new Map([["2026-12-07", { from: m(9), to: m(25) }]]);
+    // 23:00~01:00
+    expect(attendanceMinutes(kst("2026-12-07T23:00:00"), kst("2026-12-08T01:00:00"), H, (d) => days.get(d))).toBe(120);
+  });
+  it("퇴근 뒤에만 한 작업은 설정 방식으로", () => {
+    const days = new Map([["2026-12-07", { from: m(9), to: m(18) }]]);
+    expect(attendanceMinutes(kst("2026-12-07T19:00:00"), kst("2026-12-07T20:00:00"), H, (d) => days.get(d))).toBe(60);
   });
 });
