@@ -32,7 +32,7 @@ const NOTES = [
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 
-function SheetPage({ e, fileBase, rows, no, of, paper = false }: { e: Est; fileBase: string; rows: Est["lines"]; no: number; of: number; paper?: boolean }) {
+function SheetPage({ e, fileBase, rows, no, of, paper = false, nos }: { e: Est; fileBase: string; rows: Est["lines"]; no: number; of: number; paper?: boolean; nos?: Record<string, string> }) {
   const s = e.snapshot as Partial<Snap>;
   const t = totals(e.lines);
   const [y, m, d] = (e.issuedOn ?? "").split("-");
@@ -152,6 +152,8 @@ function SheetPage({ e, fileBase, rows, no, of, paper = false }: { e: Est; fileB
           <tr key={l.id}>
             <td className={`${cell} text-center`}>{l.payer === "insurance" ? "보험" : "일반"}</td>
             <td className={cell}>
+              {/* 작업항목 번호(②-1)를 작업내용 글 앞에(서식에 번호 칸이 없어서, 대표 2026-12-06) */}
+              {nos?.[l.id] ? `${nos[l.id]} ` : ""}
               {sideText(l.name)}
               {l.partNo ? ` (${l.partNo})` : ""}
             </td>
@@ -222,12 +224,12 @@ function SheetPage({ e, fileBase, rows, no, of, paper = false }: { e: Est; fileB
 const PER_PAGE = 40;
 
 /** paper: 쪽마다 A4 종이 모양으로 화면 폭·한 장 맞춤(직원 인쇄 화면, 대표 2026-12-05 '거래명세서 화면처럼') */
-export function EstimateSheet({ e, fileBase = "/api/files/", paper = false }: { e: Est; fileBase?: string; paper?: boolean }) {
+export function EstimateSheet({ e, fileBase = "/api/files/", paper = false, nos }: { e: Est; fileBase?: string; paper?: boolean; /** 견적 줄 id → 작업항목 번호(②-1) */ nos?: Record<string, string> }) {
   const pages = splitPages(e.lines, PER_PAGE);
   return (
     <>
       {pages.map((rows, i) => {
-        const page = <SheetPage key={i} e={e} fileBase={fileBase} rows={rows} no={i + 1} of={pages.length} paper={paper} />;
+        const page = <SheetPage key={i} e={e} fileBase={fileBase} rows={rows} no={i + 1} of={pages.length} paper={paper} nos={nos} />;
         return paper ? (
           <PaperPage key={i} first={i === 0}>
             {page}

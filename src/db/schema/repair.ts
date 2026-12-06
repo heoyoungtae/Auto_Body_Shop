@@ -140,6 +140,8 @@ export const roDamage = pgTable(
     /** 탈부착·재조립도 함께(도장하며 떼었다 붙임, 유격 재조립 등) */
     withDetach: boolean("with_detach").notNull().default(false),
     note: text("note"),
+    /** 이 진단 줄이 맡은 업체(테크베이) 요청 번호들(입고 전 확인의 줄 번호, '요3'). 비면 우리가 더한 작업('추') — 대표 2026-12-06 */
+    reqNos: jsonb("req_nos").$type<number[]>().notNull().default([]),
     /** 입고 도면 O 표시에서 저절로 만든 줄. 다시 점검으로 도면을 고치면 서명 때 도면에 맞춰 고치거나 지운다 */
     fromIntake: boolean("from_intake").notNull().default(false),
     createdBy: uuid("created_by").references(() => appUser.id),
@@ -229,6 +231,8 @@ export const estimateLine = pgTable(
     fromLineId: uuid("from_line_id"),
     /** 부품 줄의 등록 품목(stock_item). 원칙(대표 2026-12-01): 등록되지 않은 부품은 쓰지 않는다. 발주 줄이 이 품목을 이어받는다 */
     stockItemId: uuid("stock_item_id"),
+    /** 같은 부위 번호 안 작업항목 번호(②-1의 1, 번호 없는 줄은 기-1). 고객에게 보내기 전에는 줄 차례대로 다시 매기고, 보낸 뒤에는 그대로 둔다(대표 2026-12-06) */
+    subNo: integer("sub_no"),
   },
   (t) => [index("estimate_line_est_idx").on(t.estimateId)],
 );
@@ -299,6 +303,8 @@ export const workStep = pgTable(
     rscAuto: boolean("rsc_auto").notNull().default(false),
     /** 새 기준 소급 때 옛 공정 시간을 나눠 넣은 추정값(테크베이 차는 관제 실제 값이라 false) */
     estimated: boolean("estimated").notNull().default(false),
+    /** 관제 작업 번호(assigned_task id). 한 번 짝지으면 이름 대신 이 번호로 따라간다(대표 2026-12-06) */
+    rscTaskId: integer("rsc_task_id"),
   },
   (t) => [index("work_step_wo_idx").on(t.workOrderId)],
 );

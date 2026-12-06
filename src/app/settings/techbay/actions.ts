@@ -7,6 +7,8 @@ import { changePolicy, loadPolicy } from "@/modules/platform/policy";
 import { rscFollowRestore, rscFollowSettings } from "@/modules/partner/rsc-follow";
 import { rscFillSettings, rscSettings, rscSheetSettings, rscTest } from "@/modules/partner/rsc-service";
 import { seoulDate } from "@/modules/platform/time";
+import { LINK_KEY, saveLinkOpts } from "@/modules/repair/item-link-store";
+import { writeAudit } from "@/modules/platform/audit";
 import { errorUrl, noticeUrl, requireOwner, requireUser, userMessage } from "../../_lib/session";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -133,4 +135,20 @@ export async function rscAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, msg));
+}
+
+/** 요청 항목 번호 잇기 점검 알림 켬·끔(대표 2026-12-06, 대표만) */
+export async function techbayLinkAction(form: FormData) {
+  const user = await requireOwner();
+  const back = "/settings/techbay?tab=link";
+  try {
+    const db = await getDb();
+    const on = form.getAll("on").map(String);
+    const o = { diag: on.includes("diag"), estimate: on.includes("estimate"), release: on.includes("release") };
+    await saveLinkOpts(db, user.id, o);
+    await writeAudit(db, { actorId: user.id, action: "techbay.link", entityType: "app_config", entityId: LINK_KEY, after: o });
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, "요청 항목 점검 알림을 저장했습니다"));
 }

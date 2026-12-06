@@ -1,0 +1,102 @@
+// 요청 항목 번호 사슬: DB 에서 모아 진행표·빠짐 점검을 만든다(대표 2026-12-06). 읽기만 한다(번호 저장은 각 단계에서)
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { appConfig, estimate, estimateLine, portalOrder, repairOrder, roDamage, workOrder, workStep } from "@/db/schema";
+import { isWorkRequest, type CheckedLine } from "@/modules/partner/techbay-items";
+import { loadRules } from "@/modules/partner/techbay-check";
+import { notifyRole } from "@/modules/platform/notify";
+import { issuesAt, linkProgress, type LinkIssue, type LinkLine, type LinkResult } from "./item-link";
+
+/** 업체 주문에 남기는 번호 짝(상품화 ↔ 관제). portal_order.payload 안 */
+export type LinkPayload = {
+  items?: { type: string; content: string; hashId?: string }[];
+  /** 관제 요청 항목(짝지을 때 읽은 것) */
+  rscItems?: { id: string; content: string }[];
+  /** 입고 뒤 상품화 앱에 새로 생긴 요청 */
+  added?: { hashId?: string; content: string; at: string }[];
+  live?: { report?: { items?: LinkResult[] } };
+};
+
+export async function techbayOrderOfRo(db: Db, roId: string) {
+  const [r] = await db.select({ consultationId: repairOrder.consultationId }).from(repairOrder).where(eq(repairOrder.id, roId));
+  if (!r) return null;
+  const [o] = await db.select().from(portalOrder).where(and(eq(portalOrder.consultationId, r.consultationId), eq(portalOrder.platform, "techbay")));
+  return o ?? null;
+}
+
+/** 견적 줄의 처음 줄(앞 차수) 번호: 수리 건 모든 차수 줄 id → 처음 줄 id */
+export async function lineRoots(db: Db, roId: string) {
+  const rows = await db
+    .select({ id: estimateLine.id, fromLineId: estimateLine.fromLineId })
+    .from(estimateLine)
+    .innerJoin(estimate, eq(estimate.id, estimateLine.estimateId))
+    .where(eq(estimate.repairOrderId, roId));
+  return new Map(rows.map((r) => [r.id, r.fromLineId ?? r.id]));
+}
+
+/** 수리 건 하나의 요청 항목 진행표와 빠짐 점검 */
+export async function itemLinkOf(db: Db, roId: string) {
+  const po = await techbayOrderOfRo(db, roId);
+  const damages = await db.select({ id: roDamage.id, seq: roDamage.seq, part: roDamage.part, subPart: roDamage.subPart, reqNos: roDamage.reqNos }).from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+  const [cur] = await db.select().from(estimate).where(and(eq(estimate.repairOrderId, roId), ne(estimate.status, "void"))).orderBy(desc(estimate.rev)).limit(1);
+  const roots = await lineRoots(db, roId);
+  const lines: LinkLine[] | null = cur
+    ? (await db.select().from(estimateLine).where(eq(estimateLine.estimateId, cur.id)).orderBy(asc(estimateLine.seq))).map((l) => ({ id: l.id, root: roots.get(l.id) ?? l.id, damageId: l.damageId, subNo: l.subNo, name: l.name, approved: l.approved }))
+    : null;
+  const wos = await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.repairOrderId, roId));
+  const steps = wos.length
+    ? (await db.select().from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id)))).map((s) => ({ id: s.id, part: s.part, process: s.process, lineRoots: s.lineIds.map((i) => roots.get(i) ?? i), startedAt: s.startedAt, endedAt: s.endedAt, rscTaskId: s.rscTaskId }))
+    : null;
+  const payload = (po?.payload ?? {}) as LinkPayload;
+  const checked = (po?.checked as { lines?: CheckedLine[] } | null)?.lines ?? [];
+  const rules = po ? await loadRules(db) : null;
+  const reqs = checked.map((l) => ({ no: l.no, text: l.text, skip: l.skip, kept: l.kept, ext: l.ext, rsc: l.rsc, workRequest: isWorkRequest(l.read || l.text, rules) }));
+  const out = linkProgress({
+    techbay: !!po,
+    reqs,
+    damages,
+    lines,
+    sent: !!cur && !["draft", "review"].includes(cur.status),
+    steps,
+    results: payload.live?.report?.items ?? [],
+    rscItems: payload.rscItems ?? [],
+  });
+  return { techbay: !!po, ...out };
+}
+
+// ── 설정(대표 원칙: 규칙은 설정에서) ─────────────────────────────────
+export const LINK_KEY = "techbay.link";
+export type LinkOpts = { diag: boolean; estimate: boolean; release: boolean };
+export const LINK_DEFAULTS: LinkOpts = { diag: true, estimate: true, release: true };
+export async function linkOpts(db: Db): Promise<LinkOpts> {
+  const [c] = await db.select().from(appConfig).where(eq(appConfig.key, LINK_KEY));
+  return { ...LINK_DEFAULTS, ...((c?.data ?? {}) as Partial<LinkOpts>) };
+}
+export async function saveLinkOpts(db: Db, by: string, o: LinkOpts) {
+  const data = { diag: !!o.diag, estimate: !!o.estimate, release: !!o.release };
+  await db.insert(appConfig).values({ key: LINK_KEY, data, updatedBy: by }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: by, updatedAt: new Date() } });
+}
+
+/** 점검 때 볼 빠짐(설정에서 끈 때는 빈 목록). 막지 않고 안내 글·알림에만 쓴다 */
+export async function linkIssuesAt(db: Db, roId: string, moment: "diag" | "estimate" | "release"): Promise<LinkIssue[]> {
+  const o = await linkOpts(db);
+  if (!o[moment]) return [];
+  const r = await itemLinkOf(db, roId);
+  return r.techbay ? issuesAt(r.issues, moment) : [];
+}
+
+/** 안내 글에 붙일 한 마디 */
+export const issuesText = (xs: readonly LinkIssue[]) => (xs.length ? ` · 요청 항목 확인 ${xs.length}건: ${xs.slice(0, 3).map((i) => i.msg).join(" / ")}${xs.length > 3 ? " 외" : ""}` : "");
+
+const MOMENT_LABEL = { diag: "진단 확인", estimate: "견적 검토 요청", release: "출고" } as const;
+/** 점검 때 빠진 고리가 있으면 공장장에게 알린다(막지 않음). 실패해도 그 단계는 그대로 간다 */
+export async function notifyLinkIssues(db: Db, roId: string, docNo: string, moment: "diag" | "estimate" | "release", now = new Date()) {
+  try {
+    const xs = await linkIssuesAt(db, roId, moment);
+    if (!xs.length) return [];
+    await notifyRole(db, "plant_manager", `${docNo} ${MOMENT_LABEL[moment]}: 요청 항목 확인 ${xs.length}건 — ${xs.slice(0, 2).map((i) => i.msg).join(" / ")}${xs.length > 2 ? " 외" : ""}`, `link-${moment}-${docNo}-${now.toISOString().slice(0, 13)}`, `/repairs/${roId}`);
+    return xs;
+  } catch {
+    return [];
+  }
+}

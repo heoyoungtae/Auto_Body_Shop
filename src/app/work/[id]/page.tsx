@@ -1,3 +1,4 @@
+import { lineLabeler } from "@/modules/repair/item-link";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../_print-link";
 import Link from "next/link";
@@ -205,10 +206,14 @@ export default async function WorkOrderPage({
   const boss = can(user, "work.assign");
   const open = w.status !== "done";
   const v = w.vehicle;
-  const lineName = (lid: string) =>
-    sideText(w.lines.find((l) => l.id === lid)?.name);
   // 시작 전에 보여 줄 설비 경고(STD-08 5.4)
   const damages = await listDamage(db, w.ro.id);
+  // 작업항목 번호(②-1)를 견적 줄 이름 앞에(대표 2026-12-06 번호 사슬)
+  const noOf = lineLabeler(damages);
+  const lineName = (lid: string) => {
+    const l = w.lines.find((x) => x.id === lid);
+    return l ? `${noOf(l)} ${sideText(l.name)}` : "";
+  };
   const prog = damageProgress(
     damages.map((d) => d.id),
     w.lines,
@@ -344,6 +349,7 @@ export default async function WorkOrderPage({
         <div className="space-y-4 xl:col-span-2">
           {parts && (
             <PartsView
+              noOf={noOf}
               w={w}
               user={user}
               boss={boss}
@@ -980,6 +986,7 @@ function PartsView({
   colorCode,
   follows,
   eqWarn,
+  noOf,
 }: {
   w: WO;
   user: { id: string; roles: readonly string[] };
@@ -991,13 +998,17 @@ function PartsView({
   colorCode: string | null;
   follows: boolean;
   eqWarn: Map<string, string[]>;
+  /** 견적 줄 → 작업항목 번호(②-1) */
+  noOf: (l: { damageId: string | null; subNo?: number | null }) => string;
 }) {
   const tech = boss || user.roles.includes("technician");
   const tasks = [...PART_TASKS, ...CAR_TASKS].filter((p) =>
     w.steps.some((s) => s.process === p),
   );
-  const lineName = (lid: string) =>
-    sideText(w.lines.find((l) => l.id === lid)?.name);
+  const lineName = (lid: string) => {
+    const l = w.lines.find((x) => x.id === lid);
+    return l ? `${noOf(l)} ${sideText(l.name)}` : "";
+  };
   return (
     <>
       {tasks.map((p, ti) => {

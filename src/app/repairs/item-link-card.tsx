@@ -1,0 +1,80 @@
+// 요청 항목 진행표(대표 2026-12-06 번호 사슬): 테크베이 요청 한 줄이 진단·견적·공정·관제·결과보고서까지 어떻게 이어졌는지 한 표로.
+// 빠진 고리는 노란 줄로 보여 주기만 한다(막지 않음)
+import type { LinkIssue, LinkRow } from "@/modules/repair/item-link";
+import { Badge, Card } from "../_ui";
+
+const TONE: Record<string, "ok" | "warn" | "neutral" | "danger"> = {
+  "작업 끝": "ok",
+  "기타 요구": "neutral",
+  "승인 안 함": "neutral",
+  "진단 전": "warn",
+  "견적 작업항목 없음": "warn",
+  "공정 칸 없음": "warn",
+};
+
+export function ItemLinkCard({ rows, issues }: { rows: LinkRow[]; issues: LinkIssue[] }) {
+  if (!rows.length && !issues.length) return null;
+  const n = rows.filter((r) => r.no != null).length;
+  return (
+    <Card title={`요청 항목 진행표 ${n}건`} help={{ kind: "panel", id: "ro.itemLink" }}>
+      {issues.length > 0 && (
+        <ul className="mb-2 space-y-0.5 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+          {issues.map((i) => (
+            <li key={`${i.key}-${i.msg}`}>⚠ {i.msg}</li>
+          ))}
+        </ul>
+      )}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-[var(--muted)]">
+            <tr>
+              <th className="py-1 pr-2">요청</th>
+              <th className="py-1 pr-2">진단 부위</th>
+              <th className="py-1 pr-2">견적 작업항목</th>
+              <th className="py-1 pr-2">공정</th>
+              <th className="py-1 pr-2">결과보고서</th>
+              <th className="py-1">상태</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} className="border-t border-[var(--line)] align-top">
+                <td className="py-1.5 pr-2">
+                  <b className="text-[var(--accent)]">{r.key}</b> {r.no != null && r.text}
+                  {(r.ext || r.rsc) && (
+                    <span className="block text-xs text-[var(--muted)]" title="상품화 앱 항목 번호 · 관제 요청 항목 번호">
+                      {[r.ext && `상품화 ${r.ext}`, r.rsc && `관제 ${r.rsc}`].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </td>
+                <td className="py-1.5 pr-2">{r.parts.join(", ") || "—"}</td>
+                <td className="py-1.5 pr-2">
+                  {r.lines.length
+                    ? r.lines.map((l) => (
+                        <span key={`${l.no}-${l.name}`} className={`block ${l.approved === false ? "text-[var(--muted)] line-through" : ""}`}>
+                          <b>{l.no}</b> {l.name}
+                        </span>
+                      ))
+                    : "—"}
+                </td>
+                <td className="py-1.5 pr-2">
+                  {r.cells.length
+                    ? r.cells.map((c, i) => (
+                        <span key={i} className={`block ${c.done ? "text-[var(--ok)]" : ""}`} title={c.rsc ? "관제 작업과 번호로 이어짐" : undefined}>
+                          {c.done ? "✓" : c.started ? "▶" : "○"} {c.label}
+                        </span>
+                      ))
+                    : "—"}
+                </td>
+                <td className="py-1.5 pr-2">{r.result || "—"}</td>
+                <td className="py-1.5">
+                  <Badge tone={TONE[r.state] ?? "neutral"}>{r.state}</Badge>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}

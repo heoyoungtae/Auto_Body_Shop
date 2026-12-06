@@ -19,7 +19,7 @@ import { techbayAction } from "../../portal-orders/actions";
 import { removeTbWordAction } from "../body-parts/actions";
 import { tvLinkAction } from "../tv/actions";
 import type { RuleGroup } from "@/modules/partner/techbay-rules";
-import { ruleRowAction, rulesResetAction, ruleTryAction, techbayColorAction } from "./actions";
+import { ruleRowAction, rulesResetAction, ruleTryAction, techbayColorAction, techbayLinkAction } from "./actions";
 
 type St = Awaited<ReturnType<typeof techbayStatus>>;
 type Watch = Awaited<ReturnType<typeof techbayWatchInfo>>;
@@ -557,6 +557,36 @@ export function ColorCard({ on, canEdit }: { on: boolean; canEdit: boolean }) {
         </form>
       ) : (
         <p className="text-xs text-[var(--muted)]">켜고 끄기는 대표가 합니다.</p>
+      )}
+    </Card>
+  );
+}
+
+/** 요청 항목 번호 잇기(대표 2026-12-06): 번호 규칙 설명과 점검 알림 켬·끔 */
+export function LinkCard({ o, canEdit }: { o: { diag: boolean; estimate: boolean; release: boolean }; canEdit: boolean }) {
+  const rows = [
+    { v: "diag", label: "진단 확인 때", what: "요청이 진단에 없음(입고 뒤 상품화 앱에 새로 생긴 요청은 뒤 번호로 더해져 여기 나옴)" },
+    { v: "estimate", label: "견적 검토 요청 때", what: "위 + 부위 번호에 견적 작업항목 없음" },
+    { v: "release", label: "출고 때", what: "위 + 승인한 작업항목이 공정 칸에 없음, 요청 작업 안 끝남, 관제 요청 항목 짝 없음" },
+  ] as const;
+  return (
+    <Card title="요청 항목 번호 잇기" help={{ kind: "panel", id: "set.tbLink" }}>
+      <ul className="mb-3 list-disc space-y-0.5 pl-5 text-sm">
+        <li>부위 번호(①②③)는 설정 › 견적 기준의 부위 차례, 작업항목은 ②-1·②-2(번호 없는 줄은 기-1)</li>
+        <li>요청에서 온 부위는 ①·요3, 우리가 더한 부위는 ③·추1</li>
+        <li>고객에게 견적을 보낸 뒤에는 번호를 다시 매기지 않고 새 줄만 뒤 번호</li>
+        <li>상품화 항목 번호와 관제 요청 항목 번호는 같은 차 안에서 같은 글끼리 처음 한 번 짝지어 저장</li>
+      </ul>
+      {canEdit ? (
+        <form action={techbayLinkAction} className="space-y-2">
+          <p className="text-sm font-semibold">빠진 고리가 있으면 공장장에게 알림(막지 않음)</p>
+          <CheckGroup help="set.tbLinkOn" name="on" options={rows.map((r) => ({ value: r.v, label: `${r.label}: ${r.what}` }))} defaultChecked={rows.filter((r) => o[r.v]).map((r) => r.v)} />
+          <SubmitButton variant="secondary">저장</SubmitButton>
+        </form>
+      ) : (
+        <p className="text-xs text-[var(--muted)]">
+          알림: {rows.filter((r) => o[r.v]).map((r) => r.label).join(", ") || "모두 끔"} · 켜고 끄기는 대표가 합니다.
+        </p>
       )}
     </Card>
   );

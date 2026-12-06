@@ -204,6 +204,8 @@ function readDamage(form: FormData): DamageInput {
     innerPanel: flags.includes("inner"),
     withDetach: flags.includes("detach"),
     note: str("note"),
+    // 요청 번호 고르기 칸이 있던 양식만(테크베이 차) 바꾼다
+    reqNos: form.get("reqField") ? form.getAll("reqNos").map(Number).filter((n) => Number.isInteger(n) && n > 0) : undefined,
   };
 }
 

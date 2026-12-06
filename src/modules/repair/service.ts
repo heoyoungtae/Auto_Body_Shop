@@ -3,6 +3,7 @@
 // 점검 내용은 몇 번이고 나눠 저장할 수 있고, 고객 서명으로 마치면 잠긴다('다시 점검'으로만 풀림).
 import { loadWorkBasis } from "./work-basis-store";
 import { renumberDamages } from "./estimate-basis-store";
+import { notifyLinkIssues } from "./item-link-store";
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -376,6 +377,8 @@ export type DamageInput = {
   innerPanel?: boolean;
   withDetach?: boolean;
   note?: string;
+  /** 이 줄이 맡은 테크베이 요청 번호(요N). 안 주면 그대로 둔다 */
+  reqNos?: number[];
 };
 
 function mustDiagnose(r: { status: string; docNo: string }) {
@@ -438,6 +441,8 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
       // 요청 방법을 못 읽은 채 확인된 예전 주문: 기준표 제안을 넣되 확인하라고 적는다(지금은 입고 전 확인에서 직원이 고른다)
       // 대표 2026-12-06: '실제 손상을 보고 크기·도장 손상을 고치세요' 문구 삭제
       note: `테크베이 요청 ${l.no}번: ${l.text}${l.method ? "" : " — 요청 방법을 읽지 못해 기준표 제안을 넣었습니다. 수리 방법을 확인하세요"}`,
+      // 요청 번호(요N)를 칸에 남긴다: 번호를 부위 차례로 다시 매겨도 어느 요청에서 왔는지 잃지 않게(대표 2026-12-06)
+      reqNos: [l.no],
       createdBy: actorId,
     });
   }
@@ -448,7 +453,14 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
 export async function techbayGapsOf(db: Db, roId: string) {
   const r = await roRow(db, roId);
   const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
-  return techbayGaps(db, r.consultationId, bodyOf(v, (await loadBasis(db)).bodyWords));
+  return techbayGaps(db, r.consultationId, bodyOf(v, (await loadBasis(db)).bodyWords), await coveredReqs(db, roId));
+}
+
+/** 진단 줄이 맡은 요청 번호들. 요청 번호가 붙은 줄이 하나도 없으면(번호 사슬 전 기록) null = 예전처럼 '진단 줄로 넣음' 기록으로 본다 */
+export async function coveredReqs(db: Db, roId: string): Promise<Set<number> | undefined> {
+  const rows = await db.select({ reqNos: roDamage.reqNos }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
+  const all = rows.flatMap((r) => r.reqNos ?? []);
+  return all.length ? new Set(all) : undefined;
 }
 
 /**
@@ -460,7 +472,7 @@ export async function settleTechbayGap(db: Db, actor: { id: string; roles: Role[
   const r = await roRow(db, roId);
   mustDiagnose(r);
   const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
-  const g = (await techbayGaps(db, r.consultationId, bodyOf(v, (await loadBasis(db)).bodyWords))).find((x) => x.no === no);
+  const g = (await techbayGaps(db, r.consultationId, bodyOf(v, (await loadBasis(db)).bodyWords), await coveredReqs(db, roId))).find((x) => x.no === no);
   if (!g) throw new RepairError(`테크베이 요청 ${no}번 줄은 이미 정리했습니다`);
   if (mode === "keep") {
     await settleTechbayLine(db, r.consultationId, no, { kept: true }, bodyOf(v, (await loadBasis(db)).bodyWords));
@@ -573,6 +585,7 @@ export async function saveDamage(db: Db, actor: { id: string; roles: Role[] }, r
     innerPanel: !!input.innerPanel,
     withDetach: !!input.withDetach,
     note: clean(input.note),
+    ...(input.reqNos ? { reqNos: [...new Set(input.reqNos)].sort((a, b) => a - b).slice(0, 30) } : {}),
     updatedAt: now,
   };
   if (input.id) {
@@ -618,6 +631,8 @@ export async function confirmDiagnosis(db: Db, actor: { id: string; roles: Role[
   await db.update(repairOrder).set({ status: "estimating", diagConfirmedBy: actor.id, diagConfirmedAt: now, diagNote: clean(note), updatedAt: now }).where(eq(repairOrder.id, roId));
   await writeAudit(db, { actorId: actor.id, action: auto ? "repair.diagnosis_auto" : "repair.diagnosis_confirm", entityType: "repair_order", entityId: r.docNo, after: { lines: lines.map((l) => `${partLabel(l.part)}:${l.method}`), ...(auto ? { auto } : {}) } });
   await notifyRole(db, "advisor", `견적 작성: ${r.docNo} 진단 확인됨`, `est-${r.docNo}`, `/repairs/${roId}`);
+  // 요청 항목 번호 사슬 점검(알림만, 대표 2026-12-06)
+  await notifyLinkIssues(db, roId, r.docNo, "diag", now);
 }
 
 /**

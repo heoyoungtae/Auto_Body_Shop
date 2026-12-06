@@ -157,7 +157,9 @@ export function rscTime(v: unknown): Date | null {
 export type RscDetailTask = { id: number; partId: number; partName: string; name: string; status: string; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null; room: string | null };
 export type RscTaskEvent = { id: number; taskId: number; task: string; event: string; worker: string | null; auto: boolean; at: Date };
 export type RscMove = { id: number; partId: number; from: string | null; to: string | null; by: string | null; at: Date };
-export type RscDetail = { id: number; plate: string; status: string; createdAt: Date | null; tasks: RscDetailTask[]; events: RscTaskEvent[]; moves: RscMove[] };
+/** 관제 요청 항목(order_links[].order_items[])과 파츠가 맡은 요청 항목(parts[].order_item_ids), 대표 2026-12-06 확인 */
+export type RscOrderItem = { id: string; content: string };
+export type RscDetail = { id: number; plate: string; status: string; createdAt: Date | null; tasks: RscDetailTask[]; events: RscTaskEvent[]; moves: RscMove[]; orderItems?: RscOrderItem[]; partItems?: Record<number, string[]> };
 
 /** 관제 차량 상세 → 작업(시각)·작업 기록(누가 시작·완료)·이동 로그. 꺼진(출고된) 파츠도 넣는다 */
 export function rscDetailOf(v: unknown): RscDetail {
@@ -187,7 +189,14 @@ export function rscDetailOf(v: unknown): RscDetail {
     if (!at) return [];
     return [{ id: Number(m.id), partId: Number(m.part_id), from: s(m.from_location_name) || null, to: s(m.to_location_name) || null, by: s(m.recorded_by) || null, at }];
   });
-  return { id: Number(x.id), plate: s(x.car_number), status: s(x.status), createdAt: rscTime(x.created_at), tasks, events, moves };
+  const orderItems: RscOrderItem[] = (Array.isArray(x.order_links) ? x.order_links : [])
+    .map(o)
+    .flatMap((l) => (Array.isArray(l.order_items) ? l.order_items : []).map(o))
+    .filter((i) => i.id !== undefined && i.id !== null)
+    .map((i) => ({ id: s(i.id), content: s(i.content).trim() }));
+  const partItems: Record<number, string[]> = {};
+  for (const p of (Array.isArray(x.parts) ? x.parts : []).map(o)) if (Array.isArray(p.order_item_ids) && p.order_item_ids.length) partItems[Number(p.id)] = p.order_item_ids.map(s);
+  return { id: Number(x.id), plate: s(x.car_number), status: s(x.status), createdAt: rscTime(x.created_at), tasks, events, moves, orderItems, partItems };
 }
 
 /** 체크 안 된 작업(남은 작업)만 남긴 파츠. 다 끝난 파츠는 뺀다 */

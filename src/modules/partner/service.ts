@@ -24,6 +24,8 @@ import { writeAudit } from "@/modules/platform/audit";
 import { actorBranch } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import type { PortalPosted } from "@/db/schema/customer";
+import { syncReqIds } from "@/modules/repair/item-link";
+import type { CheckedLine } from "./techbay-items";
 import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TechbayError, type ResultItem, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
 
 export class PortalError extends UserError {}
@@ -361,7 +363,9 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
       } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
       if (!live) continue;
       if (old?.status !== live.status || JSON.stringify(old?.report ?? null) !== JSON.stringify(live.report ?? null)) changed++;
-      await db.update(portalOrder).set({ payload: { ...(r.payload ?? {}), live } }).where(eq(portalOrder.id, r.id));
+      // 번호 사슬(대표 2026-12-06): 요청 항목에 상품화 항목 번호를 채우고, 입고 뒤 새로 생긴 요청은 알린다
+      const ids = live.report?.items?.length ? await syncRequestIds(db, r, live.report.items, now) : null;
+      await db.update(portalOrder).set({ payload: { ...(ids ?? r.payload ?? {}), live } }).where(eq(portalOrder.id, r.id));
     }
     // 결과 값 이름을 아직 다 모른다: 처음 보는 값은 감사 로그에 남겨 다음에 이름을 맞춘다
     if (unknown.size || shapes.size) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "result_values", unknown: [...unknown], mediaShapes: [...shapes] } });
@@ -409,6 +413,32 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
   if (bytes.length > 25 * 1024 * 1024) throw new PortalError("사진이 너무 큽니다");
   return { bytes, type };
 }
+/** 상품화 앱에서 다시 읽은 요청 항목으로 우리 주문의 항목 번호를 채우고 입고 뒤 새 요청을 남긴다. 바뀐 payload(없으면 null) */
+async function syncRequestIds(db: Db, r: { id: string; payload: unknown }, fresh: ResultItem[], now: Date): Promise<Record<string, unknown> | null> {
+  const [po] = await db.select({ checked: portalOrder.checked, consultationId: portalOrder.consultationId }).from(portalOrder).where(eq(portalOrder.id, r.id));
+  const payload = (r.payload ?? {}) as Record<string, unknown> & { items?: TechbayOrder["items"]; added?: { content: string; hashId?: string; at: string }[] };
+  const ck = po?.checked as { at: string; by: string; lines: CheckedLine[] } | null;
+  const s = syncReqIds(payload.items ?? [], ck?.lines ?? null, fresh, payload.added ?? []);
+  if (!s.changed && !s.added.length) return null;
+  // 입고 뒤 새 요청은 뒤 번호(요N)로 요청 줄에 더한다: 기타 요구로 두고 진단의 '테크베이 요청 확인 필요'에 나오게(넣거나 닫기)
+  const items = [...s.items];
+  let lines = s.lines;
+  if (ck && lines && s.added.length) {
+    for (const a of s.added) {
+      const f = fresh.find((x) => (a.hashId ? x.hashId === a.hashId : x.content === a.content));
+      items.push({ type: f?.type ?? "", content: a.content, ...(a.hashId ? { hashId: a.hashId } : {}) });
+      lines = [...lines, { no: Math.max(items.length, ...lines.map((l) => l.no + 1)), type: f?.type ?? "", text: a.content, read: a.content, skip: true, method: null, items: [], ...(a.hashId ? { ext: a.hashId } : {}) }];
+    }
+  }
+  if (ck && lines && JSON.stringify(lines) !== JSON.stringify(ck.lines)) await db.update(portalOrder).set({ checked: { ...ck, lines } }).where(eq(portalOrder.id, r.id));
+  const at = now.toISOString();
+  if (s.added.length && po?.consultationId) {
+    const [ro] = await db.select({ id: repairOrder.id, docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.consultationId, po.consultationId)).limit(1);
+    if (ro) await notifyRole(db, "plant_manager", `${ro.docNo} 상품화 앱에 입고 뒤 새 요청 ${s.added.length}건: ${s.added.map((a) => a.content).join(", ").slice(0, 80)}`, `tb-added-${ro.docNo}-${s.added.map((a) => a.hashId ?? a.content).join(",")}`.slice(0, 180), `/repairs/${ro.id}`);
+  }
+  return { ...payload, items, ...(s.added.length ? { added: [...(payload.added ?? []), ...s.added.map((a) => ({ ...a, at }))] } : {}) };
+}
+
 export type PortalLive = { status: string; label: string; at: string; report?: { pending: number; fail: number; done: number; items?: ResultItem[]; memo?: string; images?: string[]; whole?: boolean } };
 /** 주문에 남은 상품화 앱 상태(갱신으로 읽은 것) */
 export const liveOf = (o: { payload: unknown }): PortalLive | null => ((o.payload as { live?: PortalLive } | null)?.live ?? null);
@@ -433,10 +463,16 @@ export async function refreshTechbayOrder(db: Db, actor: { id: string }, consult
   const old = (po.payload ?? {}) as Partial<TechbayOrder> & { source?: string };
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const what: string[] = [];
-  if (!same(old.items ?? [], fresh.items)) what.push("작업 항목");
+  // 상품화 항목 번호(hashId)만 새로 붙은 것은 바뀐 것이 아니다(대표 2026-12-06 번호 사슬)
+  const bare = (xs: TechbayOrder["items"] | undefined) => (xs ?? []).map((i) => ({ type: i.type, content: i.content }));
+  if (!same(bare(old.items), bare(fresh.items))) what.push("작업 항목");
   if ((old.memo ?? "") !== fresh.memo) what.push("메모");
   if ((old.color ?? "") !== fresh.color) what.push("외장");
-  if (!what.length) return { changed: false };
+  if (!what.length) {
+    // 글은 같고 번호만 없던 예전 주문: 번호만 채운다
+    if (!same(old.items, fresh.items)) await db.update(portalOrder).set({ payload: { ...old, items: fresh.items } as unknown as Record<string, unknown> }).where(eq(portalOrder.id, po.id));
+    return { changed: false };
+  }
   const merged = { ...old, ...fresh, requestedAt: old.requestedAt || fresh.requestedAt, source: old.source };
   const [cs] = await db.select({ needs: consultation.needs, docNo: consultation.docNo, vehicleId: consultation.vehicleId }).from(consultation).where(eq(consultation.id, consultationId));
   // 외장이 바뀌었고 차량 색상 코드가 비어 있으면 채운다(이미 적힌 코드는 그대로)

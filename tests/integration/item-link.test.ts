@@ -1,0 +1,122 @@
+// 요청 항목 번호 사슬(대표 2026-12-06): 요청 번호 저장·작업항목 번호·진행표·관제 짝짓기·지난 건 소급
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { asc, eq, sql } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Db } from "@/db/client";
+import { estimateLine, policySetting, portalOrder, roDamage } from "@/db/schema";
+import { createBusinessCustomer } from "@/modules/customer/service";
+import { importTechbayOrders, techbayLogin, techbayRequestCode } from "@/modules/partner/service";
+import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
+import type { CheckedLine } from "@/modules/partner/techbay-items";
+import { pairRscItems } from "@/modules/partner/rsc-pair";
+import { itemLinkOf } from "@/modules/repair/item-link-store";
+import { removeDamage, startRepair, techbayGapsOf } from "@/modules/repair/service";
+import { runTechbayFast } from "@/modules/repair/techbay-fast";
+import { seedShop, testDb } from "./db";
+
+beforeAll(() => {
+  process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), "abs-files-"));
+});
+let db: Db;
+let ids: Awaited<ReturnType<typeof seedShop>>;
+beforeEach(async () => {
+  db = await testDb();
+  ids = await seedShop(db);
+});
+const now = new Date("2026-11-10T01:00:00Z");
+const advisor = () => ({ id: ids.advisor, roles: ["advisor" as const] });
+
+function fakeTechbay() {
+  return (async (url: string) => {
+    const u = String(url);
+    const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+    if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
+    if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": "sessionid=abc; Path=/" });
+    if (u.includes("/reconditioning_orders/?")) return json({ results: [{ hash_id: "ord3" }], next: null });
+    if (u.includes("/reconditioning_orders/ord3/"))
+      return json({
+        car: { car_number: "26허7952", model_part_name: "현대 싼타페 (MX5) (23년~현재)", year: 2024, mileage: 9000 },
+        groups: [{ type_display: "판금/도색", items: [{ hash_id: "AAA", content: "조 앞 범퍼 측면 긁힘 - 부분도색" }, { hash_id: "BBB", content: "운 뒤 도어 찍힘 - 판금" }] }],
+        memo: "",
+      });
+    return json({}, {}, 404);
+  }) as unknown as typeof fetch;
+}
+
+async function techbayRo(fast = false) {
+  if (fast) await db.insert(policySetting).values({ key: "simple.techbay_fast", value: 1, effectiveFrom: "2000-01-02", reason: "시험", changedBy: ids.owner });
+  const f = fakeTechbay();
+  await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+  await techbayLogin(db, advisor(), "123456", f, now);
+  const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", bizNo: "220-81-62517", contactName: "김과장", taxEmail: "tax@example.com", payTerm: "next_day", payDay: 10, creditLimitWon: 1_000_000, invoiceMode: "monthly", portal: "techbay", portalUrl: "", portalNote: "" });
+  const [made] = await importTechbayOrders(db, advisor(), cid, ["ord3"], f, now);
+  await confirmTechbayCheck(db, advisor(), made.consultId, {}, [], now);
+  const { id } = await startRepair(db, ids.advisor, made.consultId, now);
+  return { roId: id, consultId: made.consultId };
+}
+
+describe("요청 항목 번호 사슬", () => {
+  it("요청 번호·상품화 번호를 저장하고 작업항목 번호를 매긴다", async () => {
+    const { roId, consultId } = await techbayRo(true);
+    const [po] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, consultId));
+    const lines = (po.checked as { lines: CheckedLine[] }).lines;
+    expect(lines.map((l) => l.ext)).toEqual(["AAA", "BBB"]);
+    expect((po.payload as { items: { hashId?: string }[] }).items.map((i) => i.hashId)).toEqual(["AAA", "BBB"]);
+    const r = await runTechbayFast(db, advisor(), roId, now);
+    expect(r.done).toBe(true);
+    const ds = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+    // 번호는 부위 차례(앞 → 뒤), 요청 번호는 칸에
+    expect(ds.map((d) => d.reqNos)).toEqual([[1], [2]]);
+    const ls = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, r.estimateId!)).orderBy(asc(estimateLine.seq));
+    expect(ls.every((l) => l.subNo != null)).toBe(true);
+    // 같은 부위 번호 안에서 1부터 이어진다
+    for (const d of ds) {
+      const subs = ls.filter((l) => l.damageId === d.id).map((l) => l.subNo);
+      expect(subs).toEqual(subs.map((_, i) => i + 1));
+    }
+    const link = await itemLinkOf(db, roId);
+    expect(link.rows.map((x) => x.key)).toEqual(["요1", "요2"]);
+    expect(link.rows[0].ext).toBe("AAA");
+    expect(link.rows[0].lines[0].no).toMatch(/^①-1$/);
+  });
+
+  it("요청에서 온 진단 줄을 지우면 다시 '확인 필요'로 나온다", async () => {
+    const { roId } = await techbayRo(true);
+    await runTechbayFast(db, advisor(), roId, now);
+    const [d] = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+    expect(await techbayGapsOf(db, roId)).toEqual([]);
+    // 진단 단계로
+    await db.execute(sql`update repair_order set status = 'checked' where id = ${roId}`);
+    await removeDamage(db, { id: ids.owner, roles: ["owner"] }, roId, d.id);
+    const gaps = await techbayGapsOf(db, roId);
+    expect(gaps.map((g) => g.no)).toEqual(d.reqNos);
+  });
+
+  it("관제 요청 항목과 글로 짝짓고 저장한다", async () => {
+    const { roId, consultId } = await techbayRo();
+    const d = { id: 1, plate: "26허7952", status: "", createdAt: null, tasks: [], events: [], moves: [], orderItems: [{ id: "2188051", content: "운 뒤 도어 찍힘 - 판금" }, { id: "2188039", content: "조 앞 범퍼 측면 긁힘 - 부분도색" }], partItems: {} };
+    const m = await pairRscItems(db, roId, d);
+    expect(Object.fromEntries(m)).toEqual({ "2188039": 1, "2188051": 2 });
+    const [po] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, consultId));
+    expect((po.checked as { lines: CheckedLine[] }).lines.map((l) => l.rsc)).toEqual(["2188039", "2188051"]);
+    const link = await itemLinkOf(db, roId);
+    expect(link.issues.filter((i) => i.key.startsWith("관제"))).toEqual([]);
+  });
+
+  it("지난 건 소급: 메모 글의 요청 번호와 작업항목 번호", async () => {
+    const { roId } = await techbayRo(true);
+    await runTechbayFast(db, advisor(), roId, now);
+    await db.execute(sql`update estimate_line set sub_no = null`);
+    await db.execute(sql`update ro_damage set req_nos = '[]'::jsonb where repair_order_id = ${roId}`);
+    const file = readFileSync("src/db/migrations/0106_item_link.sql", "utf8");
+    const backfill = file.split("--> statement-breakpoint").slice(3);
+    for (const s of backfill) await db.execute(sql.raw(s));
+    const ds = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+    expect(ds.flatMap((d) => d.reqNos).sort()).toEqual([1, 2]);
+    const ls = await db.select().from(estimateLine);
+    expect(ls.length).toBeGreaterThan(0);
+    expect(ls.every((l) => (l.subNo ?? 0) > 0)).toBe(true);
+  });
+});
