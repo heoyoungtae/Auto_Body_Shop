@@ -271,7 +271,7 @@ export function PartsTaskCard({
                 name="hoursOn"
                 defaultValue={cfg.hours.on ? "1" : "0"}
                 options={[
-                  { value: "1", label: "업무 시간 안만 잼" },
+                  { value: "1", label: "작업자 출퇴근 안만 잼" },
                   { value: "0", label: "시작~끝 그대로 잼" },
                 ]}
               />
@@ -287,7 +287,7 @@ export function PartsTaskCard({
         <p className="text-sm text-[var(--muted)]">
           바꾸는 것은 대표가 합니다. 최소 표본 {cfg.minSamples}대 · 작업 넣는
           비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간 ·
-          작업 시간 {cfg.hours.on ? `업무 시간(${cfg.hours.start}~${cfg.hours.end}${cfg.hours.breakStart ? `, 휴게 ${cfg.hours.breakStart}~${cfg.hours.breakEnd}` : ""}) 안만` : "시작~끝 그대로"}.
+          작업 시간 {cfg.hours.on ? `작업자 출근~퇴근 안만(기록 없으면 ${cfg.hours.start}~${cfg.hours.end}${cfg.hours.breakStart ? `, 휴게 ${cfg.hours.breakStart}~${cfg.hours.breakEnd}` : ""})` : "시작~끝 그대로"}.
         </p>
       )}
       <Card

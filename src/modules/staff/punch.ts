@@ -252,6 +252,30 @@ export async function actualDays(db: Db, from: string, to: string, userIds?: str
   return out;
 }
 
+/**
+ * 작업 시간 재기용 한 사람의 날별 근무(대표 2026-12-06): 출근~퇴근(정정 반영, to=null 은 퇴근 안 찍음)과
+ * 그날 유효한 근로계약서 휴게(없으면 undefined → 설정 값). 작업 칸 '끝' 때 쓴다
+ */
+export async function workerDays(db: Db, userId: string, from: string, to: string) {
+  const days = await actualDays(db, from, to, [userId]);
+  const rows = await db
+    .select({ terms: staffDocument.terms })
+    .from(staffDocument)
+    .where(and(eq(staffDocument.userId, userId), eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed")))
+    .orderBy(desc(staffDocument.signedAt));
+  const terms = rows.map((r) => r.terms as unknown as ContractTerms).filter(Boolean);
+  const out = new Map<string, { from: number; to: number | null; brk?: { from: number; to: number } | null }>();
+  for (const d of days.values()) {
+    const inMin = d.span?.from ?? (d.inAt ? hm(seoulHM(d.inAt)) : null);
+    if (inMin == null) continue;
+    const t = terms.find((t) => t.startOn <= d.day && (!t.endOn || t.endOn >= d.day));
+    const bs = hm(t?.breakStart);
+    const be = hm(t?.breakEnd);
+    out.set(d.day, { from: inMin, to: d.span?.to ?? null, brk: bs != null && be != null && be > bs ? { from: bs, to: be } : undefined });
+  }
+  return out;
+}
+
 /** 승인된 연장 시각과 실제 근무가 겹치는 시간(분) — 급여·화면이 같이 쓴다 */
 export function recognizeOvertime(d: Pick<LeaveData, "fromTime" | "toTime">, actual: ActualDay | undefined) {
   return recognizedMinutes(d, actual?.span ?? null);
