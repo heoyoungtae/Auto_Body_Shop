@@ -50,6 +50,11 @@ describe("파츠×작업", () => {
     expect(
       cells.filter((c) => c.part === "앞범퍼" && c.process === "detach"),
     ).toHaveLength(1);
+    // 떼는 파츠가 있으면 차체 탈착·부착도(대표 2026-12-06), 그 탈부착 줄에 잇고 시간 0
+    expect(at("차체", "detach")).toMatchObject({ lineIds: ["b"], stdMinutes: 0 });
+    expect(at("차체", "assemble")).toMatchObject({ lineIds: ["b"], stdMinutes: 0 });
+    const off = buildCells([line("b", "앞범퍼 탈부착", "detach", "DET-f_bumper", 40, "f_bumper")], { ...DEFAULT_PARTS_TASK, bodyDetach: false });
+    expect(off.some((c) => c.part === "차체")).toBe(false);
   });
 
   it("관제 기록으로 학습: 그 줄에 붙는 파츠와 작업", () => {

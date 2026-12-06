@@ -142,4 +142,25 @@ describe("요청 항목 진행표·빠짐 점검", () => {
     expect(msgs).not.toContain("①-2");
     expect(msgs).toContain("②-1");
   });
+  it("여러 요청에 걸린 칸(차체 탈착·부착)은 한 번만 보인다(대표 2026-12-06)", () => {
+    const r = linkProgress({
+      ...base,
+      damages: [
+        { id: "d1", seq: 1, part: "front_bumper", subPart: null, reqNos: [1] },
+        { id: "d2", seq: 2, part: "hood", subPart: null, reqNos: [2] },
+      ],
+      lines: [
+        { id: "l1", root: "l1", damageId: "d1", subNo: 1, name: "앞범퍼 탈부착", approved: true },
+        { id: "l2", root: "l2", damageId: "d2", subNo: 1, name: "뒷범퍼 탈부착", approved: true },
+      ],
+      steps: [
+        { id: "s1", part: "앞범퍼", process: "detach", lineRoots: ["l1"], startedAt: null, endedAt: null, rscTaskId: null },
+        { id: "s2", part: "차체", process: "detach", lineRoots: ["l1", "l2"], startedAt: null, endedAt: null, rscTaskId: null },
+        { id: "s3", part: "뒷범퍼", process: "detach", lineRoots: ["l2"], startedAt: null, endedAt: null, rscTaskId: null },
+      ],
+    });
+    expect(r.rows[0].cells.map((c) => c.label)).toEqual(["앞범퍼 탈착", "차체 탈착"]);
+    expect(r.rows[1].cells.map((c) => c.label)).toEqual(["뒷범퍼 탈착"]);
+    expect(r.rows[1].sameAs).toEqual(["요1"]);
+  });
 });

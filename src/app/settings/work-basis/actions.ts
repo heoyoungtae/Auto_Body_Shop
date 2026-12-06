@@ -208,6 +208,7 @@ export async function savePartsTaskAction(form: FormData) {
         minSamples: n("minSamples", cur.minSamples),
         taskShare: n("taskShare", cur.taskShare),
         claimAlertHours: n("claimAlertHours", cur.claimAlertHours),
+        bodyDetach: form.has("bodyDetach") ? s(form, "bodyDetach") !== "0" : cur.bodyDetach,
         hours: form.has("hoursOn")
           ? {
               on: s(form, "hoursOn") !== "0",

@@ -259,6 +259,15 @@ export function PartsTaskCard({
                 max={72}
                 defaultValue={cfg.claimAlertHours}
               />
+              <SelectField
+                help="wb.bodyDetach"
+                name="bodyDetach"
+                defaultValue={cfg.bodyDetach ? "1" : "0"}
+                options={[
+                  { value: "1", label: "차체 탈착·부착도 만듦" },
+                  { value: "0", label: "만들지 않음" },
+                ]}
+              />
             </div>
           </Card>
           <Card
@@ -286,7 +295,7 @@ export function PartsTaskCard({
       ) : (
         <p className="text-sm text-[var(--muted)]">
           바꾸는 것은 대표가 합니다. 최소 표본 {cfg.minSamples}대 · 작업 넣는
-          비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간 ·
+          비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간 · 떼는 파츠 있으면 차체 탈착·부착 {cfg.bodyDetach ? "만듦" : "안 만듦"} ·
           작업 시간 {cfg.hours.on ? `작업자 출근~퇴근 안만(기록 없으면 ${cfg.hours.start}~${cfg.hours.end}${cfg.hours.breakStart ? `, 휴게 ${cfg.hours.breakStart}~${cfg.hours.breakEnd}` : ""})` : "시작~끝 그대로"}.
         </p>
       )}

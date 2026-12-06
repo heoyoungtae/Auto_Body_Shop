@@ -51,47 +51,65 @@ export async function linesForRscPart(db: Db, woId: string, roId: string, itemId
 }
 
 /**
- * 견적 줄이 비어 있는 파츠×작업 칸 채우기(대표 2026-12-06 33보6677 '공정 칸에 없습니다'):
- * 관제 파츠 이름이 우리 파츠와 다르면(예: '차량전체') 우리 칸은 빠지고 관제 칸이 줄 없이 더해졌다.
- * 그 관제 파츠가 맡은 요청의 줄 → 없으면 어느 칸에도 없는 승인 줄을 넣는다.
- * 줄이 있는 칸이라도, 어느 칸에도 없는 줄은 그 요청을 맡은 관제 파츠 칸에 더한다. 바꾼 칸
+ * 관제 파츠 칸의 견적 줄 맞추기(관제 읽을 때마다, 칸·작업 기록은 그대로 두고 이어진 줄만 고친다):
+ * 1) 줄 없는 칸(관제 파츠 이름이 우리와 다를 때, 대표 2026-12-06 33보6677): 그 파츠가 맡은 요청의 줄.
+ *    요청을 맡지 않은 파츠(떼고 남은 차체 등, 대표 2026-12-06 328우8575 "파츠 탈부착이 있으면 반드시 차체 탈부착도")는 그 차의 탈부착 줄,
+ *    그것도 없으면 어느 칸에도 없는 승인 줄
+ * 2) 어느 칸에도 없는 줄(대표 2026-12-06 03소8346 도어) → 그 요청을 맡은 관제 파츠 칸에 더함
+ * 3) 요청 번호가 붙은 줄은 그 요청을 맡은 관제 파츠 칸에만(대표 2026-12-06 233어8100 사이드실 줄이 차체·기타 부품에 겹침)
+ * 바꾼 칸
  */
 export async function fillEmptyCells(db: Db, woId: string, roId: string, d: RscDetail, byItem: Map<string, number>): Promise<{ id: string; lineIds: string[] }[]> {
   const steps = await db.select({ id: workStep.id, part: workStep.part, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId }).from(workStep).where(eq(workStep.workOrderId, woId));
   const [wo] = await db.select({ estimateId: workOrder.estimateId }).from(workOrder).where(eq(workOrder.id, woId));
   if (!wo?.estimateId) return [];
-  const used = new Set(steps.flatMap((s) => s.lineIds));
-  const loose = (await db.select({ id: estimateLine.id, approved: estimateLine.approved }).from(estimateLine).where(eq(estimateLine.estimateId, wo.estimateId)))
-    .filter((l) => l.approved !== false && !used.has(l.id))
-    .map((l) => l.id);
-  if (!loose.length) return [];
+  const all = (await db.select({ id: estimateLine.id, approved: estimateLine.approved, category: estimateLine.category }).from(estimateLine).where(eq(estimateLine.estimateId, wo.estimateId))).filter((l) => l.approved !== false);
   const partOf = (s: (typeof steps)[number]) => (s.rscTaskId != null ? d.tasks.find((t) => t.id === s.rscTaskId)?.partId : undefined);
+  const parts = [...new Set(steps.map(partOf).filter((x): x is number => x != null))];
+  const reqLines = new Map<number, string[] | null>();
+  for (const p of parts) reqLines.set(p, (d.partItems?.[p]?.length ? await linesForRscPart(db, woId, roId, d.partItems[p], byItem) : null));
   const out: { id: string; lineIds: string[] }[] = [];
-  for (const s of steps.filter((s) => s.part && !s.lineIds.length)) {
-    const partId = partOf(s);
-    const byReq = partId != null ? await linesForRscPart(db, woId, roId, d.partItems?.[partId], byItem) : null;
-    const lineIds = byReq ?? loose;
-    if (!lineIds.length) continue;
+  const save = async (s: (typeof steps)[number], lineIds: string[]) => {
     await db.update(workStep).set({ lineIds }).where(eq(workStep.id, s.id));
     s.lineIds = lineIds;
-    out.push({ id: s.id, lineIds });
+    const prev = out.find((o) => o.id === s.id);
+    if (prev) prev.lineIds = lineIds;
+    else out.push({ id: s.id, lineIds });
+  };
+  // 1) 줄 없는 칸
+  const used = () => new Set(steps.flatMap((s) => s.lineIds));
+  const detachIds = all.filter((l) => l.category === "detach").map((l) => l.id);
+  for (const s of steps.filter((s) => s.part && !s.lineIds.length)) {
+    const partId = partOf(s);
+    const byReq = partId != null ? (reqLines.get(partId) ?? null) : null;
+    const follower = partId != null && !d.partItems?.[partId]?.length;
+    const u = used();
+    const loose = all.map((l) => l.id).filter((id) => !u.has(id));
+    const lineIds = byReq ?? (follower && detachIds.length ? detachIds : loose);
+    if (lineIds.length) await save(s, lineIds);
   }
-  // 어느 칸에도 없는 줄(관제에 없는 우리 파츠 칸을 지울 때 남음, 대표 2026-12-06 03소8346 요2·요6 도어) →
-  // 그 줄의 요청(요N)을 맡은 관제 파츠의 칸들에 더한다. 다른 칸에 이미 있는 줄은 옮기지 않는다
-  const orphan = new Set(loose.filter((id) => !steps.some((s) => s.lineIds.includes(id))));
-  if (!orphan.size) return out;
-  const parts = [...new Set(steps.map(partOf).filter((x): x is number => x != null))];
-  for (const partId of parts) {
-    const mine = ((await linesForRscPart(db, woId, roId, d.partItems?.[partId], byItem)) ?? []).filter((id) => orphan.has(id));
-    if (!mine.length) continue;
-    for (const s of steps.filter((s) => partOf(s) === partId)) {
-      const lineIds = [...s.lineIds, ...mine.filter((id) => !s.lineIds.includes(id))];
-      if (lineIds.length === s.lineIds.length) continue;
-      await db.update(workStep).set({ lineIds }).where(eq(workStep.id, s.id));
-      s.lineIds = lineIds;
-      const prev = out.find((o) => o.id === s.id);
-      if (prev) prev.lineIds = lineIds;
-      else out.push({ id: s.id, lineIds });
+  // 2) 어느 칸에도 없는 줄
+  const u = used();
+  const orphan = new Set(all.map((l) => l.id).filter((id) => !u.has(id)));
+  if (orphan.size)
+    for (const p of parts) {
+      const mine = (reqLines.get(p) ?? []).filter((id) => orphan.has(id));
+      if (!mine.length) continue;
+      for (const s of steps.filter((s) => partOf(s) === p)) {
+        const lineIds = [...s.lineIds, ...mine.filter((id) => !s.lineIds.includes(id))];
+        if (lineIds.length !== s.lineIds.length) await save(s, lineIds);
+      }
+    }
+  // 3) 요청 줄은 그 요청을 맡은 파츠 칸에만(요청을 맡은 파츠끼리만 견준다. 맡은 요청 없는 파츠 칸은 그대로)
+  for (const p of parts) {
+    const own = reqLines.get(p);
+    if (!own) continue;
+    const others = new Set(parts.filter((q) => q !== p).flatMap((q) => reqLines.get(q) ?? []).filter((id) => !own.includes(id)));
+    if (!others.size) continue;
+    for (const s of steps.filter((s) => partOf(s) === p)) {
+      const kept = s.lineIds.filter((id) => !others.has(id));
+      if (kept.length === s.lineIds.length) continue;
+      await save(s, kept.length ? kept : own);
     }
   }
   return out;

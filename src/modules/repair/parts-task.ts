@@ -104,11 +104,13 @@ export type PartsTaskCfg = {
   claimAlertHours: number;
   /** 작업 시간 잴 때 쓰는 업무 시간(대표 2026-12-06 '업무 밖 시간은 빼고 재기'). 영업일(설정 › 영업일·휴무일)만 센다 */
   hours: WorkHours;
+  /** 떼는 파츠(탈착·부착)가 있으면 차체 탈착·부착 칸도 만든다(대표 2026-12-06 "파츠 탈부착이 있으면 반드시 차체 탈부착도 같이 있다") */
+  bodyDetach: boolean;
 };
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {
@@ -156,6 +158,18 @@ export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
     }
     // 학습한 작업에 본 일이 없으면(드묾) 그 일 칸도 둔다
     if (main && !tasks.includes(main)) add(part, main, l, m);
+  }
+  // 떼는 파츠가 있으면 차체 탈착·부착도(관제 모양): 그 탈부착 줄에 잇고 표준 시간은 0
+  if (cfg.bodyDetach !== false) {
+    const off = [...by.values()].filter((c) => c.part && c.part !== BODY_PART && c.part !== WHOLE_CAR && (c.process === "detach" || c.process === "assemble"));
+    const ids = [...new Set(off.flatMap((c) => c.lineIds))];
+    if (ids.length)
+      for (const p of ["detach", "assemble"] as Process[]) {
+        const k = `${BODY_PART}|${p}`;
+        const c = by.get(k) ?? { part: BODY_PART, process: p, lineIds: [], stdMinutes: 0 };
+        for (const id of ids) if (!c.lineIds.includes(id)) c.lineIds.push(id);
+        by.set(k, c);
+      }
   }
   const rank = (p: string) => (p in PROCESSES ? PROCESSES[p as Process].rank : 99);
   return [...by.values()].sort((a, b) => rank(a.process) - rank(b.process) || partOrder(a.part) - partOrder(b.part));
