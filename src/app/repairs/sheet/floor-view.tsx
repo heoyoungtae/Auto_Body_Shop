@@ -28,6 +28,8 @@ export const zoneInk = (c: ZoneColor) => {
 const chip = "inline-block rounded px-1 text-[11px] leading-4";
 /** 관제 '차체' 파츠 = 차 몸통. 차량번호 옆에 붙여 몸통이 있는 방과 떼어낸 부품만 있는 방을 한눈에 가른다(대표 2026-12-06). */
 const BODY_PART = "차체";
+/** 관제 '차량전체'(떼어낸 부품 없는 차체, 대표 2026-12-06)도 몸통으로 본다 */
+const WHOLE_CAR = "차량전체";
 
 function PartChip({ p }: { p: FloorTile["parts"][number] }) {
   return (
@@ -44,7 +46,7 @@ function PartChip({ p }: { p: FloorTile["parts"][number] }) {
 function Tile({ t, canMove, moving, onPick }: { t: FloorTile; canMove: boolean; moving: boolean; onPick: (ro: string | null) => void }) {
   const st = t.tone ? TV_STATES[t.tone] : null;
   const movable = canMove && !t.fromRsc && !!t.ro;
-  const body = t.parts.find((p) => p.name === BODY_PART);
+  const body = t.parts.find((p) => p.name === BODY_PART || p.name === WHOLE_CAR);
   const rest = t.parts.filter((p) => p !== body);
   return (
     <div

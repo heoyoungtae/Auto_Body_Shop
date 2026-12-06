@@ -21,6 +21,8 @@ export const subProcs = (p: string): Process[] => SUB_PROCS[p] ?? (p in PROCESSE
 /** 관제 파츠 종류(관제 화면 이름 그대로). 순서 = 화면 순서 */
 export const RSC_PARTS = ["앞범퍼", "차체", "뒷범퍼", "가니쉬", "도어캐치", "사이드미러", "기타 부품"] as const;
 export const BODY_PART = "차체";
+/** 관제 '차량전체' = 떼어내는 부품 없이 차 전체로만 작업할 때 이름(대표 2026-12-06) → 우리는 차체와 같게 본다 */
+export const WHOLE_CAR = "차량전체";
 export const partOrder = (p: string | null) => {
   if (!p) return 99;
   const i = (RSC_PARTS as readonly string[]).indexOf(p);
@@ -169,6 +171,8 @@ export type LearnSample = { lines: { key: string; kind: LineKind }[]; rsc: { par
  * - 작업: (파츠, 종류)마다 그 파츠에 관제가 붙인 작업이 차의 taskShare% 이상이면 넣는다.
  */
 export function learn(samples: LearnSample[], taskShare = 50, partShare = 60, now = new Date()): Learned {
+  // 차량전체는 차체로 합쳐 센다(대표 2026-12-06): 같은 후드 도장이 차마다 차체/차량전체로 갈려 표본이 나뉘지 않게
+  samples = samples.map((s) => ({ ...s, rsc: s.rsc.map((r) => (r.part === WHOLE_CAR ? { ...r, part: BODY_PART } : r)) }));
   const cars = samples.length;
   const has = (s: LearnSample, part: string) => s.rsc.some((r) => r.part === part);
   const allParts = [...new Set(samples.flatMap((s) => s.rsc.map((r) => r.part)))];

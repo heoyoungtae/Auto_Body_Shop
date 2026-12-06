@@ -104,6 +104,8 @@ import {
   lineDamageIssues,
   lineDamageNotices,
   lineMismatches,
+  mismatchMsg,
+  reqMismatches,
   partsInLine,
   type LineMismatch,
 } from "@/modules/repair/line-damage";
@@ -418,9 +420,11 @@ function LineDamage({
             </>
           ) : (
             <>
-              {m.now
-                ? "이름에 적힌 부위와 번호가 다릅니다."
-                : "번호가 없습니다."}{" "}
+              {m.req
+                ? `요청 글로 보면 요${m.req.no}(${m.req.text})의 일입니다.`
+                : m.now
+                  ? "이름에 적힌 부위와 번호가 다릅니다."
+                  : "번호가 없습니다."}{" "}
               맞는 곳:{" "}
               <b>{m.suggest ? damageLabel(m.suggest) : "그 밖의 작업"}</b>
             </>
@@ -932,12 +936,17 @@ export default async function EstimatePage({
   // 차 그림은 이 견적 줄에 붙은 번호만(인쇄와 같게, 대표 2026-12-04 "항목이 1번밖에 없는데 왜 그림에 2번이 나오나?")
   // 번호 사슬(대표 2026-12-06): 작업항목 번호 ②-1, 부위 꼬리표 요3·추1(테크베이 차)
   const lineNoOf = lineLabeler(damages);
-  const dmgTags = damageTags(damages, !!(await techbayOrderOfRo(db, e.repairOrderId)));
+  const tbOrder = await techbayOrderOfRo(db, e.repairOrderId);
+  const dmgTags = damageTags(damages, !!tbOrder);
+  // 테크베이 차: 줄 글이 다른 번호에 묶인 요청 글과 같으면 알림(대표 2026-12-06 "①-3은 요1과 연결되어야")
+  const reqTexts = ((tbOrder?.checked as { lines?: { no: number; text: string; skip?: boolean }[] } | null)?.lines ?? []).filter((r) => !r.skip).map((r) => ({ no: r.no, text: r.text }));
   const usedIds = new Set(e.lines.map((l) => l.damageId).filter(Boolean));
   const mapDamages = damages.filter((d) => usedIds.has(d.id));
   const mism = new Map(
     lineMismatches(e.lines, damages, tw).map((m) => [m.lineId, m]),
   );
+  const reqMism = reqMismatches(e.lines, damages, reqTexts).filter((m) => !mism.has(m.lineId));
+  for (const m of reqMism) mism.set(m.lineId, m);
   const mismBlock = [...mism.values()].filter((m) => m.block).length;
   const issuesBase = [
     ...estimateIssues(e.lines, {
@@ -1004,6 +1013,7 @@ export default async function EstimatePage({
   // 알림만(검토 요청은 됨, 대표 2026-12-04 "입력 도움은 도움이지 작업진행을 막아서는 안된다")
   const hints = [
     ...lineDamageNotices(e.lines, damages, tw),
+    ...reqMism.map((m) => mismatchMsg(m)),
     ...[...partLike].map(([lid, it]) =>
       partLikeMsg(e.lines.find((x) => x.id === lid)!.name, it.name),
     ),

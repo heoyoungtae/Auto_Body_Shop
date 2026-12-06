@@ -1,4 +1,5 @@
 // 요청 항목 번호 사슬: DB 에서 모아 진행표·빠짐 점검을 만든다(대표 2026-12-06). 읽기만 한다(번호 저장은 각 단계에서)
+import { reqMismatches } from "./line-damage";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, estimate, estimateLine, portalOrder, repairOrder, roDamage, workOrder, workStep } from "@/db/schema";
@@ -61,6 +62,10 @@ export async function itemLinkOf(db: Db, roId: string) {
     results: payload.live?.report?.items ?? [],
     rscItems: payload.rscItems ?? [],
   });
+  // 줄 글이 다른 번호의 요청 글과 같음(대표 2026-12-06 08어8149 ①-3 그릴): 견적에서 번호 바꾸기를 안내
+  if (po && lines)
+    for (const m of reqMismatches(lines, damages, reqs.filter((r) => !r.skip)))
+      out.issues.push({ at: "estimate", key: `요${m.req!.no}`, msg: `'${m.name}' 줄은 요${m.req!.no} 요청의 일로 보입니다. 견적에서 그 줄의 번호를 ${m.suggest!.seq}번으로 바꾸세요` });
   return { techbay: !!po, ...out };
 }
 

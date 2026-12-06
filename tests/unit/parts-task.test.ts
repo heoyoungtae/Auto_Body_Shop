@@ -81,6 +81,14 @@ describe("파츠×작업", () => {
     expect(l.tasks["차체|paint"]).toEqual({ tasks: ["putty", "paint"], n: 5 });
   });
 
+  it("관제 '차량전체'(떼어낸 부품 없는 차체)는 차체로 합쳐 배운다(대표 2026-12-06)", () => {
+    const body: LearnSample = { lines: [{ key: "hood", kind: "paint" }], rsc: [{ part: "차체", tasks: ["샌딩", "조색/도장"] }] };
+    const whole: LearnSample = { lines: [{ key: "hood", kind: "paint" }], rsc: [{ part: "차량전체", tasks: ["샌딩", "조색/도장"] }] };
+    const l = learn([body, whole, whole], 50);
+    expect(l.parts["hood"]).toMatchObject({ part: "차체", n: 3, share: 100 });
+    expect(l.tasks["차체|paint"]?.n).toBe(3);
+  });
+
   it("관제 따라가기: 끝난 칸은 끝낸 사람, 출고 때 저절로 완료는 auto, 관제에 없는 시작 전 칸은 뺌", () => {
     const t0 = new Date("2026-12-01T01:00:00Z");
     const t1 = new Date("2026-12-01T02:00:00Z");
