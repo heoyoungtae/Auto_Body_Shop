@@ -61,7 +61,8 @@ function techbayChips(v: V, back: string): ReactNode[] {
   const live = liveOf(v.o);
   const finished = live?.status === "completed";
   const inThere = finished || live?.status === "reception_completed";
-  const box = "whitespace-nowrap rounded-md border px-2 py-0.5 text-xs";
+  // 좁으면 칸 안에서 두 줄로(대표 2026-12-06 Ctrl+ 확대 때 패널 밖으로 넘침)
+  const box = "inline-block rounded-md border px-2 py-0.5 text-xs";
   const ok = `${box} border-[var(--ok)] bg-[var(--ok-soft)]`;
   const wait = `${box} border-dashed border-[var(--line)] text-[var(--muted)]`;
   const odd = live && !["requested", "reception_completed", "completed"].includes(live.status);
@@ -125,8 +126,8 @@ export function TechbayCells({ v, back }: { v: V; back: string }) {
   return (
     <>
       {techbayChips(v, back).map((c, i) => (
-        <td key={i} className="whitespace-nowrap py-1.5 pr-2 align-middle">
-          {i === 1 ? <span className="flex items-center gap-2">{c}</span> : c}
+        <td key={i} className="py-1.5 pr-2 align-middle">
+          {i === 1 ? <span className="flex flex-wrap items-center gap-2">{c}</span> : c}
         </td>
       ))}
     </>

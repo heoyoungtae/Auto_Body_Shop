@@ -83,7 +83,7 @@ export function FoldButton({ fkey, ckey, code, title }: { fkey: string; ckey: st
   }, [path]);
   const toggle = () => {
     // 접고 펼 때 옆 패널이 다른 칸으로 뛰지 않게 지금 칸을 잠시 붙잡는다
-    holdPack();
+    holdPack(1500, ref.current);
     keepInPlace(ref.current);
     const next = !closed;
     setForce(false);

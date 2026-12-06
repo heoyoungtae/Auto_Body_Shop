@@ -13,11 +13,14 @@ const UNIT = 4; // 줄 높이(px). 작을수록 정확하다
 /**
  * 패널을 접고 펼 때(대표 2026-12-06 '모든 패널에 접기'): 벽돌 쌓기(pack)는 높이가 바뀌면 패널이 다른 열로 옮겨 갈 수 있어
  * 잠시 패널마다 지금 열을 고정하고(열마다 위로 붙게 dense) 높이만 다시 잰다. 창 크기가 바뀌면 풀고 다시 고른다.
- * 2단 배치(float)는 한 번 정한 자리를 기억하므로 따로 할 것이 없다.
+ * 2단 배치(float)는 정한 자리를 기억하는데, 그대로 두면 접어서 짧아진 자리에 빈 곳이 남는다(대표 지적 2026-12-06
+ * "펼치기해도 빈공간이 생기던데?"). 그래서 누른 패널까지는 자리를 지키고, 그 아래 패널만 다시 놓는다.
  */
 let holdUntil = 0;
-export function holdPack(ms = 1500) {
+let foldFrom: Element | null = null;
+export function holdPack(ms = 1500, from?: Element | null) {
   holdUntil = performance.now() + ms;
+  foldFrom = from ?? null;
 }
 const held = () => performance.now() < holdUntil;
 
@@ -306,6 +309,8 @@ function float(g: HTMLElement, kids: HTMLElement[]) {
   const key = `${Math.round(g.getBoundingClientRect().width / 40)}|${items.length}`;
   const memo = settled() ? MEMO.get(g) : undefined;
   const reuse = memo && memo.key === key && memo.items.length === items.length && memo.items.every((e, i) => e === items[i]) ? memo.cols : null;
+  // 접고 편 패널이 이 틀 안에 있으면 그 패널까지만 정한 자리를 쓰고, 아래는 새로 놓는다(옆 칸 패널이면 모두 새로)
+  const from = foldFrom && held() && g.contains(foldFrom) ? (side.contains(foldFrom) ? -1 : items.findIndex((e) => e.contains(foldFrom))) : null;
   const cols: ("L" | "S" | "F")[] = [];
   let L = 0, S = 0, lastTop = 0;
   let lastL: Placed | null = null;
@@ -321,11 +326,14 @@ function float(g: HTMLElement, kids: HTMLElement[]) {
   };
   items.forEach((e, i) => {
     let c: "L" | "S" | "F";
-    if (reuse) c = reuse[i];
+    if (reuse && (from === null || i <= from)) c = reuse[i];
     else if (cols.includes("F")) c = "F";
     else if (L <= S) c = "L";
     else if (L - S <= T) c = "F";
-    else c = S >= lastTop && narrow(e) !== null ? "S" : "L";
+    // 옆 칸에 못 드는 넓은 패널(표 등)은 긴 쪽 칸에 이어 쌓지 않고 바로 전체 폭으로 넓힌다(대표 지적 2026-12-06 업체 주문 앱:
+    // 넓은 표가 긴 쪽 칸에 붙어 짧은 옆 칸 아래가 끝까지 비었다). 빈 곳은 지금 두 칸 차이만큼으로 줄고 표는 넓게 보인다
+    else if (narrow(e) === null) c = "F";
+    else c = S >= lastTop ? "S" : "L";
     // 다시 쓴 자리라도 옆 칸에 못 들어가게 되었으면 긴 쪽 칸
     if (c === "S" && reuse && narrow(e) === null) c = "L";
     cols.push(c);
@@ -538,6 +546,42 @@ function pack(g: HTMLElement) {
   equalize(kids);
 }
 
+/**
+ * 패널 밖으로 넘치는 것 막기(대표 지적 2026-12-06 "Ctrl+ 로 확대하니 벗어난다"). 패널 안 칸이 패널 폭보다 넓으면
+ * 그 칸만 옆으로 밀어 보게(overflow-x: auto) 하고, 다시 들어가면 되돌린다. 넘치지 않는 칸은 건드리지 않는다.
+ */
+function guard(main: HTMLElement) {
+  for (const s of Array.from(main.querySelectorAll<HTMLElement>("section"))) {
+    if (!s.getClientRects().length || s.closest(".report-sheet, [data-print], [data-no-pack]")) continue;
+    const body = (s.querySelector(":scope > [data-fold-body]") as HTMLElement | null) ?? s;
+    const cs = getComputedStyle(s);
+    const right = s.getBoundingClientRect().right - (parseFloat(cs.paddingRight) || 0) - (parseFloat(cs.borderRightWidth) || 0);
+    for (const c of Array.from(body.children) as HTMLElement[]) {
+      if (c.dataset.autoScroll) {
+        c.style.overflowX = "visible";
+        const still = c.scrollWidth > c.clientWidth + 1;
+        c.style.overflowX = "auto";
+        if (!still) {
+          delete c.dataset.autoScroll;
+          c.style.removeProperty("overflow-x");
+          c.style.removeProperty("max-width");
+        }
+        continue;
+      }
+      if (!c.getClientRects().length || c.tagName === "DIALOG" || c.classList.contains("fold-head")) continue;
+      const ox = getComputedStyle(c).overflowX;
+      if (ox !== "visible") continue;
+      // 떠서 뜨는 창(펼친 목록·풍선 도움말)은 넘쳐도 괜찮으므로, 칸 자체나 그 안 표·그림이 넘칠 때만 본다
+      const over = (e: Element) => e.getBoundingClientRect().right > right + 1;
+      if (over(c) || Array.from(c.querySelectorAll("table, pre, img, canvas")).some((e) => e.getClientRects().length && over(e))) {
+        c.dataset.autoScroll = "1";
+        c.style.overflowX = "auto";
+        c.style.maxWidth = "100%";
+      }
+    }
+  }
+}
+
 export function PanelPack() {
   const path = usePathname();
   useEffect(() => {
@@ -572,6 +616,7 @@ export function PanelPack() {
                 ro.observe(e);
               }
       });
+      guard(main);
       // 여기서 바꾼 것(숨긴 줄 보이기 등)으로 다시 돌지 않게 버린다
       mo.takeRecords();
     };
