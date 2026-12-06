@@ -153,16 +153,14 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
             <Card title="업체 주문 앱" help={{ kind: "panel", id: "consult.portal" }}>
               {portal ? (
                 <div className="space-y-2 text-sm">
-                  <p>
-                    {portal.platformLabel} 주문 <b>{portal.o.extNo ?? portal.o.extId}</b>
-                    {portal.o.requestedAt && ` · 요청 ${portal.o.requestedAt.slice(0, 10)}`}
+                  <p className="flex flex-wrap items-center gap-2">
+                    <span>
+                      {portal.platformLabel} 주문 <b>{portal.o.extNo ?? portal.o.extId}</b>
+                      {portal.o.requestedAt && ` · 요청 ${portal.o.requestedAt.slice(0, 10)}`}
+                    </span>
+                    {portalLink && <PortalLinkLine link={portalLink} techbay={portal.o.platform === "techbay"} />}
                   </p>
-                  {portalLink && <PortalLinkLine link={portalLink} techbay={portal.o.platform === "techbay"} />}
-                  {portal.ro ? (
-                    <PortalSteps v={portal} back={`/consults/${id}`} />
-                  ) : (
-                    <p className="text-xs text-[var(--muted)]">입고 접수를 하면 그쪽 앱에 등록할 진행 상태(입고·작업 시작·수리 완료·출고)를 챙겨 드립니다.</p>
-                  )}
+                  {portal.ro && <PortalSteps v={portal} back={`/consults/${id}`} />}
                 </div>
               ) : (
                 can(user, "portal.order") && (

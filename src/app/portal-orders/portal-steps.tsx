@@ -24,33 +24,31 @@ function ExtNote({ ext }: { ext: NonNullable<V["posted"][number]["ext"]> }) {
   );
 }
 
-/** 그쪽 앱과의 연결 상태 한 줄: 주문 불러오기 로그인, 진행 상태 자동 반영 여부 */
+/** 그쪽 앱과의 연결 상태 칩: 주문 불러오기 로그인, 진행 상태 자동 반영 여부.
+ *  대표 2026-12-06 "설명은 ?": 풀이 문장·로그인 시각은 패널 ? 도움말과 마우스 올림(title)으로 옮기고 칩만 남긴다 */
 export function PortalLinkLine({ link, techbay = false }: { link: PortalLink; techbay?: boolean }) {
   const o = link.orders;
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-      <span className="text-[var(--muted)]">연결 상태</span>
-      {o && (
-        <span className="flex items-center gap-1">
-          <Badge tone={o.connected ? "ok" : "warn"}>주문 불러오기 {o.connected ? "연결됨" : "연결 안 됨"}</Badge>
-          {o.connected ? (
-            <span className="text-[var(--muted)]">{o.at ? `${seoulDateTime(o.at).slice(5)} 로그인` : ""}</span>
-          ) : (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      {o &&
+        (o.connected ? (
+          <span title={`연결 상태: 테크베이 주문을 읽어 오는 로그인${o.at ? ` ${seoulDateTime(o.at).slice(5)}` : ""}`}>
+            <Badge tone="ok">주문 불러오기 연결됨</Badge>
+          </span>
+        ) : (
+          <span className="flex items-center gap-1">
+            <Badge tone="warn">주문 불러오기 연결 안 됨</Badge>
             <Link href="/portal-orders" className="text-[var(--accent)] hover:underline">
               연결하기
             </Link>
-          )}
-        </span>
-      )}
-      {techbay ? (
-        <span className="text-[var(--muted)]">입고완료는 입고 시작 때 저절로 보내고, 상품화 완료는 상품화 앱에서 합니다</span>
-      ) : (
-        <span className="flex items-center gap-1">
+          </span>
+        ))}
+      {!techbay && (
+        <span title={link.sync === "manual" ? "그쪽 앱에서 직접 바꾼 뒤 아래 '등록함'을 누릅니다" : undefined}>
           <Badge tone={link.sync === "synced" ? "ok" : link.sync === "stopped" ? "danger" : "neutral"}>진행 상태 {PORTAL_SYNC[link.sync]}</Badge>
-          {link.sync === "manual" && <span className="text-[var(--muted)]">그쪽 앱에서 직접 바꾼 뒤 아래 &lsquo;등록함&rsquo;을 누릅니다</span>}
         </span>
       )}
-    </p>
+    </span>
   );
 }
 

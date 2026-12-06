@@ -405,7 +405,7 @@ async function insertMarkedLines(db: Db, actorId: string, r: { id: string; consu
     const z = cleanMarks(c?.zones ?? []).find((m) => m.part === part);
     const k = z ? (z.kind === "W" ? "S" : z.kind) : kind;
     const s = suggestMethod({ kind: k, paintLayer: "none", crease: false, broken: false, structural: false, sizeCm: null });
-    await db.insert(roDamage).values({ repairOrderId: r.id, seq: ++seq, part, view, cells, kind: k, method: s.method, suggested: s.method, calibrate: !!needsCalibration(part, v?.options ?? []), note: "입고 도면에서 불러옴 — 크기·도장 손상 범위를 보고 고치세요", fromIntake: true, createdBy: actorId });
+    await db.insert(roDamage).values({ repairOrderId: r.id, seq: ++seq, part, view, cells, kind: k, method: s.method, suggested: s.method, calibrate: !!needsCalibration(part, v?.options ?? []), note: "입고 도면에서 불러옴", fromIntake: true, createdBy: actorId });
   }
   return parts.length;
 }
@@ -436,7 +436,8 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
       methodReason: method !== s.method ? "업체(테크베이) 요청 방법" : null,
       calibrate: !!needsCalibration(it.part, v?.options ?? []),
       // 요청 방법을 못 읽은 채 확인된 예전 주문: 기준표 제안을 넣되 확인하라고 적는다(지금은 입고 전 확인에서 직원이 고른다)
-      note: `테크베이 요청 ${l.no}번: ${l.text} — ${l.method ? "" : "요청 방법을 읽지 못해 기준표 제안을 넣었습니다. 수리 방법을 확인하고, "}실제 손상을 보고 크기·도장 손상을 고치세요`,
+      // 대표 2026-12-06: '실제 손상을 보고 크기·도장 손상을 고치세요' 문구 삭제
+      note: `테크베이 요청 ${l.no}번: ${l.text}${l.method ? "" : " — 요청 방법을 읽지 못해 기준표 제안을 넣었습니다. 수리 방법을 확인하세요"}`,
       createdBy: actorId,
     });
   }

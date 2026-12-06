@@ -233,7 +233,7 @@ export async function techbayGapAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl(`/repairs/${id}#diagnosis`, userMessage(e)));
   }
-  redirect(noticeUrl(`/repairs/${id}`, mode === "keep" ? `테크베이 요청 ${no}번 줄을 정리했습니다` : `테크베이 요청 ${no}번 줄을 진단 줄 ${n}개로 넣었습니다. 실제 손상을 보고 크기·도장 손상을 고치세요`) + "#diagnosis");
+  redirect(noticeUrl(`/repairs/${id}`, mode === "keep" ? `테크베이 요청 ${no}번 줄을 정리했습니다` : `테크베이 요청 ${no}번 줄을 진단 줄 ${n}개로 넣었습니다`) + "#diagnosis");
 }
 
 export async function confirmDiagnosisAction(form: FormData) {

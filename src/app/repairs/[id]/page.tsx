@@ -708,17 +708,18 @@ export default async function RepairDetail({
                         {portal.customerName} 주문 <b>{portal.o.extNo ?? portal.o.extId}</b>
                       </span>
                       {portal.o.platform === "techbay" ? (portal.todo.length > 0 ? <Badge tone="warn">입고완료 다시 보내야 함</Badge> : null) : portal.todo.length > 0 ? <Badge tone="warn">그쪽 앱에 등록할 것 {portal.todo.length}단계</Badge> : <Badge tone="ok">등록할 것 없음</Badge>}
+                      {portalLink && <PortalLinkLine link={portalLink} techbay={portal.o.platform === "techbay"} />}
+                      {portal.o.checked && (() => {
+                        // 대표 2026-12-06 "설명은 ?": 풀이 문장 대신 칩, 줄 수 풀이는 마우스 올림(title)
+                        const ls = (portal.o.checked.lines ?? []) as { skip?: boolean; items?: unknown[] }[];
+                        const dmg = ls.filter((l) => !l.skip && l.items?.length).length;
+                        return (
+                          <span className="text-xs" title={`작업 항목 ${ls.length}줄 = 손상 부위 ${dmg} + 기타 요구 ${ls.length - dmg}`}>
+                            <Badge tone="ok">작업 내용 확인 {seoulDateTime(portal.o.checked.at).slice(5, 10)} · {ls.length}줄</Badge>
+                          </span>
+                        );
+                      })()}
                     </p>
-                    {portalLink && <PortalLinkLine link={portalLink} techbay={portal.o.platform === "techbay"} />}
-                    {portal.o.checked && (() => {
-                      const ls = (portal.o.checked.lines ?? []) as { skip?: boolean; items?: unknown[] }[];
-                      const dmg = ls.filter((l) => !l.skip && l.items?.length).length;
-                      return (
-                        <p className="text-xs text-[var(--muted)]">
-                          작업 내용 확인함 {seoulDateTime(portal.o.checked.at).slice(0, 10)}: 작업 항목 {ls.length}줄 = 손상 부위 {dmg} + 기타 요구 {ls.length - dmg}
-                        </p>
-                      );
-                    })()}
                     {portal.note && <p className="whitespace-pre-line text-xs text-[var(--muted)]">{portal.note}</p>}
                     {can(user, "portal.order") ? <PortalSteps v={portal} back={`/repairs/${r.id}#portal`} /> : null}
                   </div>
