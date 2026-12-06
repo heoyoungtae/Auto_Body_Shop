@@ -10,6 +10,19 @@ import { useEffect } from "react";
 
 const UNIT = 4; // 줄 높이(px). 작을수록 정확하다
 
+/**
+ * 패널을 접고 펼 때(대표 2026-12-06 '모든 패널에 접기'): 높이가 바뀌어도 패널이 다른 칸으로 뛰지 않게 잠시 지금 칸을 붙잡는다.
+ * 그동안 2단 배치(float)는 지난번에 고른 칸을 그대로 쓰고, 벽돌 쌓기(pack)는 패널마다 지금 열을 고정한 채 높이만 다시 잰다.
+ * 화면을 다시 열거나 창 크기가 바뀌면 처음부터 다시 고른다.
+ */
+let holdUntil = 0;
+export function holdPack(ms = 1500) {
+  holdUntil = performance.now() + ms;
+}
+const held = () => performance.now() < holdUntil;
+/** float 가 지난번에 고른 칸(L 긴 쪽·S 옆 칸·F 전체 폭) */
+const lastPlace = new WeakMap<HTMLElement, "L" | "S" | "F">();
+
 const isPanel = (el: Element): boolean => {
   const t = el.tagName;
   if (t === "SECTION" || t === "FIELDSET" || t === "DETAILS" || t === "ARTICLE") return true;
@@ -30,7 +43,9 @@ function unpack(g: HTMLElement) {
   g.style.removeProperty("grid-auto-rows");
   g.style.removeProperty("row-gap");
   g.style.removeProperty("margin-bottom");
+  g.style.removeProperty("grid-auto-flow");
   for (const c of Array.from(g.children) as HTMLElement[]) {
+    c.style.removeProperty("grid-column-start");
     c.style.removeProperty("grid-row-end");
     c.style.removeProperty("grid-row-start");
     c.style.removeProperty("height");
@@ -311,12 +326,22 @@ function float(g: HTMLElement, kids: HTMLElement[]) {
       if (cost < best.cost || (cost === best.cost && i > best.i)) best = { cost, i, d };
     }
   });
-  const choice: ("L" | "S")[] = [];
+  let choice: ("L" | "S")[] = [];
   for (let i = best.i, d = best.d; i > 0; i--) {
     const st = layers[i].get(d)!;
     choice[i - 1] = st.c;
     d = st.prev;
   }
+  // 접고 펴는 중이면 지난번 칸 그대로(옆 칸에 못 들어가게 된 패널이 있으면 새로 고른 것을 쓴다)
+  if (held()) {
+    const prev = items.map((e) => lastPlace.get(e));
+    const k = prev.includes("F") ? prev.indexOf("F") : items.length;
+    if (prev.every(Boolean) && prev.slice(k).every((p) => p === "F") && prev.slice(0, k).every((p, i) => p !== "S" || narrowN[i] !== null)) {
+      best = { ...best, i: k };
+      choice = prev.slice(0, k) as ("L" | "S")[];
+    }
+  }
+  items.forEach((e, i) => lastPlace.set(e, i < best.i ? choice[i] : "F"));
   let L = 0, S = 0;
   let lastL: Placed | null = null;
   let lastS: Placed | null = put(side, sc, 0, sideH);
@@ -507,6 +532,21 @@ function pack(g: HTMLElement) {
   }
   // 칸마다 아래 간격을 품고 있어 틀 맨 아래에 간격 하나가 더 남는다. 그만큼 당겨 다음 블록과의 간격도 같은 값으로
   g.style.setProperty("margin-bottom", `-${gap}px`, "important");
+  // 접고 펴는 중이면 패널마다 지금 열을 고정하고, 열마다 빈 곳 없이 위로 붙게(dense) 한다
+  if (held() && g.dataset.packed) {
+    const gl = g.getBoundingClientRect().left + (parseFloat(getComputedStyle(g).paddingLeft) || 0);
+    const tracks = getComputedStyle(g).gridTemplateColumns.split(" ").map(parseFloat);
+    for (const c of kids) {
+      let x = gl, col = 1;
+      const left = c.getBoundingClientRect().left;
+      for (let t = 0; t < tracks.length && left > x + tracks[t] / 2; t++) {
+        x += tracks[t] + gap;
+        col = t + 2;
+      }
+      c.style.gridColumnStart = String(Math.min(col, tracks.length));
+    }
+    g.style.gridAutoFlow = "row dense";
+  }
   const h = kids.map(natural);
   kids.forEach((c, i) => {
     // 화면에 row-span-2 처럼 시작 쪽 span 이 걸려 있으면 끝 쪽 span 이 무시되어(CSS 규칙) 패널이 4px 두 줄만 차지하고

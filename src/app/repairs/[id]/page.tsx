@@ -19,6 +19,7 @@ import {
   RO_STATUS_LABEL,
 } from "@/modules/repair/rules";
 import { loadPolicy } from "@/modules/platform/policy";
+import { loadAppLook } from "@/modules/platform/app-look";
 import { loadSubParts } from "@/modules/repair/sub-parts";
 import { carOf, partLabel } from "@/modules/repair/body-map";
 import { seoulDate, seoulDateTime } from "@/modules/platform/time";
@@ -135,7 +136,7 @@ export default async function RepairDetail({
     outsourceOfRo(db, id),
     usedOnRo(db, id),
   ]);
-  const [policy, subExtras, prog] = await Promise.all([loadPolicy(db, seoulDate()), loadSubParts(db), wos.length ? roProgress(db, id, r.damages.map((d) => d.id)) : null]);
+  const [policy, subExtras, prog, look] = await Promise.all([loadPolicy(db, seoulDate()), loadSubParts(db), wos.length ? roProgress(db, id, r.damages.map((d) => d.id)) : null, loadAppLook(db)]);
   // 업체 주문 앱(테크베이 등)으로 들어온 주문: 그쪽 앱에 등록할 진행 상태
   const portal = await portalOrderView(db, { consultationId: r.consultationId });
   const portalLink = portal ? await portalLinkStatus(db, portal.o.platform) : null;
@@ -522,7 +523,8 @@ export default async function RepairDetail({
                 />
               </div>
             </Card>
-            <Card title="입고 사진" help={{ kind: "panel", id: "ro.photos" }}>
+            {/* 입고 점검 중에는 찍는 곳이라 늘 펼친 채로 시작(회사 처음 값의 '접음'은 끝난 기록에만) */}
+            <Card title="입고 사진" help={{ kind: "panel", id: "ro.photos" }} fold="open">
               <PhotoSlots roId={r.id} photos={photos} minPhotos={minPhotos} bulk={policy["simple.photo_bulk"] === 1} />
             </Card>
             <Card title="차체 도면" help={{ kind: "panel", id: "ro.diagram" }}>
@@ -958,8 +960,8 @@ export default async function RepairDetail({
                 subExtras={subExtras}
                 car={carOf(v)}
                 marks={r.marks}
-                // 작업이 시작되면(작업 지시서·진행 그림이 있으면) 진단은 끝난 일이라 접어 둔다(대표 2026-12-06). 단계 화면에서는 펼침
-                folded={!view && !!prog && r.damages.length > 0}
+                // 작업이 시작되면(작업 지시서·진행 그림이 있으면) 진단은 끝난 일이라 접어 둔다(대표 2026-12-06, 설정 › 앱 설정에서 끔). 단계 화면에서는 펼침
+                folded={look.panels.diagAfterWork && !view && !!prog && r.damages.length > 0}
                 reqs={reqPick}
                 tags={dmgTags}
               />
@@ -970,8 +972,8 @@ export default async function RepairDetail({
             <Card
               title="입고 점검 결과"
               help={{ kind: "panel", id: "ro.done" }}
-              // 끝난 입고 기록은 수리 건 화면에서 처음엔 접어 둔다(대표 2026-12-06). '입고 점검' 단계 화면에서는 펼침
-              fold={view ? undefined : "closed"}
+              // 끝난 입고 기록은 처음엔 접어 둔다(회사 처음 값: 설정 › 앱 설정, 대표 2026-12-06). '입고 점검' 단계 화면에서는 늘 펼침(접기 없음)
+              noFold={!!view}
             >
               <dl className="grid text-sm sm:grid-cols-2 sm:gap-x-6">
                 <Row k="주행거리">
@@ -1003,7 +1005,7 @@ export default async function RepairDetail({
                 <Row k="메모">{r.intakeNote}</Row>
               </dl>
             </Card>
-            <Card title="입고 사진" help={{ kind: "panel", id: "ro.photos" }} fold={view ? undefined : "closed"}>
+            <Card title="입고 사진" help={{ kind: "panel", id: "ro.photos" }} noFold={!!view}>
               <PhotoSlots
                 roId={r.id}
                 photos={photos}
@@ -1021,7 +1023,7 @@ export default async function RepairDetail({
             </div>
             )}
             {!view && (
-            <Card title="고객에게 보일 사진" help={{ kind: "panel", id: "carbook.photos" }} fold="closed">
+            <Card title="고객에게 보일 사진" help={{ kind: "panel", id: "carbook.photos" }}>
               <CustomerPhotos roId={r.id} photos={custPhotos} editable={can(user, "customer.write")} />
             </Card>
             )}

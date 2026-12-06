@@ -4,6 +4,7 @@ import { CrumbSet, Crumbs } from "./_crumbs";
 import type { ComponentProps, ReactNode } from "react";
 import { STATUS_HELP } from "@/modules/help/glossary";
 import { HelpButton, type HelpTopic } from "./_help-drawer";
+import { FoldButton } from "./_fold";
 import { PAGE_HELP, type PageHelpKey } from "@/modules/help/pages";
 
 export function ErrorBox({ message }: { message?: string }) {
@@ -92,37 +93,35 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
 }
 
 /** 패널. 제목이 있으면 help 도 넘긴다(제목 옆 ? → 오른쪽 도움말 창). 빠지면 테스트가 실패한다 */
-export function Card({ id, title, children, actions, help, wide, fold }: { id?: string; title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic; /** Panels 안에서 한 줄을 다 쓰는 넓은 패널(열이 많은 표 등) */ wide?: boolean; /** 접을 수 있는 패널: 제목 줄 오른쪽 끝 아이콘(▾)으로 접고 편다. 값은 처음 상태(대표 2026-12-06 "접기 단추는 제목 줄에, 설명은 빼라") */ fold?: "open" | "closed" }) {
+export function Card({ id, title, children, actions, help, wide, fold, foldKey, noFold }: { id?: string; title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic; /** Panels 안에서 한 줄을 다 쓰는 넓은 패널(열이 많은 표 등) */ wide?: boolean; /** 이 화면이 정하는 처음 상태(내가 접고 편 것이 이긴다). 없으면 회사 처음 값(설정 › 앱 설정) */ fold?: "open" | "closed"; /** 접은 상태를 기억할 이름(없으면 도움말 패널 id) */ foldKey?: string; /** 접기 ▾를 달지 않음(입력 중 화면의 작은 상자 등) */ noFold?: boolean }) {
+  // 모든 패널에 제목 줄 ▾ 접기(대표 2026-12-06 '진행하라'). 이름은 도움말 패널 id 라 제목 글자(건수 등)가 바뀌어도 같다
+  // 도움말 id 하나를 여러 패널이 함께 쓰기도 해서(앱 설정의 app.company 등) 기억은 제목 글자(숫자·띄어쓰기 뺌)까지 붙여 가른다.
+  // 회사 처음 값은 도움말 id 로 본다
+  const ckey = noFold || !title || !help ? undefined : help.kind === "panel" ? help.id : `${help.kind}:${help.id}`;
+  const tkey = typeof title === "string" ? title.replace(/[\d\s.,()·:+\-—–|]/g, "").slice(0, 40) : "";
+  const fkey = noFold || !title ? undefined : (foldKey ?? (ckey ? `${ckey}${tkey ? `#${tkey}` : ""}` : undefined));
+  const btn = fkey ? <FoldButton fkey={fkey} ckey={ckey ?? fkey} code={fold} title={typeof title === "string" ? title : undefined} /> : null;
   return (
-    <section id={id} data-wide={wide ? "" : undefined} className={`scroll-mt-20 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]${fold ? " relative" : ""}`}>
+    <section id={id} data-wide={wide ? "" : undefined} className="scroll-mt-20 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]">
       {(title || actions) && (
-        <div className={`${fold ? "pr-10" : "mb-3"} flex flex-wrap items-center justify-between gap-2`}>
+        <div className="fold-head mb-3 flex flex-wrap items-center justify-between gap-2">
           {title && (
             <h2 className="flex items-center gap-1.5 font-semibold">
               {title}
               {help && <HelpButton topic={help} name={typeof title === "string" ? title : "이 패널"} />}
             </h2>
           )}
-          {actions}
+          {btn && actions ? (
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {actions}
+              {btn}
+            </div>
+          ) : (
+            (actions ?? btn)
+          )}
         </div>
       )}
-      {fold ? (
-        // details 라 글쇠(Enter·Space)·화면 읽기에도 접기·펴기가 되고, 스크립트 없이도 동작한다. 아이콘은 제목 줄 오른쪽 끝에 붙인다
-        <details open={fold === "open"} className="group/fold">
-          <summary
-            aria-label="패널 접기·펴기"
-            title="접기·펴기"
-            className="absolute right-3 top-3 grid size-9 cursor-pointer list-none place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--fg)] [&::-webkit-details-marker]:hidden"
-          >
-            <svg aria-hidden viewBox="0 0 20 20" className="size-5 -rotate-90 transition-transform group-open/fold:rotate-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 7.5l5 5 5-5" />
-            </svg>
-          </summary>
-          <div className="mt-3">{children}</div>
-        </details>
-      ) : (
-        children
-      )}
+      {fkey ? <div data-fold-body="">{children}</div> : children}
     </section>
   );
 }

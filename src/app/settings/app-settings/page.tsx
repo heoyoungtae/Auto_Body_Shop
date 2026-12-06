@@ -6,9 +6,10 @@ import { appUser } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { ACCENTS, contrast, DARK_BG, DEFAULT_LOOK, DENSITIES, FONT_STEPS, FONTS, LIGHT_BG, loadAppLook, LOCK_MINUTES, LOCK_TEXT_MAX, lockLabel, DISPLAYS, type Display, START_PAGES, type StartPage, HINT_DAYS, SESSION_HOURS, UNLOCK_METHODS, type UnlockMethod, WEATHER_SOURCES, type WeatherSource, lookDiff, lookHistory, SHORT_NAME_FIT, THEMES, type Accent, type Density, type Theme } from "@/modules/platform/app-look";
 import { halfLabel, MENU_HALF_DAYS, MENU_ORDERS, type MenuOrder } from "@/modules/platform/menu-fav-rules";
+import { PANEL_HELP } from "@/modules/help/panels";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { RadioRow, SelectField, TextField } from "../../_input";
+import { CheckGroup, RadioRow, SelectField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { Badge, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
@@ -16,6 +17,10 @@ import { AppTabs } from "../../account/app-settings/tabs";
 import { resetAppLookAction, revertAppLookAction, saveAppLookAction } from "./actions";
 
 export const metadata = { title: "앱 설정(회사 전체)" };
+
+const panelName = (k: string) => (k in PANEL_HELP ? PANEL_HELP[k as keyof typeof PANEL_HELP].title : k);
+/** 패널 더하기 칸에 고를 수 있게 나오는 이름(같은 이름은 하나만) */
+const PANEL_CHOICES = Object.entries(PANEL_HELP).map(([id, h]) => ({ value: `${h.title} (${id})` }));
 
 export default async function CompanyAppSettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { error, notice } = await searchParams;
@@ -100,6 +105,13 @@ export default async function CompanyAppSettingsPage({ searchParams }: { searchP
                 <RadioRow help="app.menuOrder" name="menuOrder" required defaultValue={look.menu.order} options={(Object.keys(MENU_ORDERS) as MenuOrder[]).map((k) => ({ value: k, label: MENU_ORDERS[k] }))} />
                 <SelectField help="app.menuHalf" name="menuHalf" required defaultValue={String(look.menu.halfDays)} options={MENU_HALF_DAYS.map((d) => ({ value: String(d), label: halfLabel(d) }))} />
                 <p className="text-xs text-[var(--muted)]">직원은 각자 앱 설정 › 내 설정에서 차례 방식을 바꾸고 📌 고정할 수 있습니다. 이 값은 고치지 않은 직원에게 쓰입니다.</p>
+              </div>
+            </Card>
+            <Card title="▾ 처음 접어 둘 패널" help={{ kind: "panel", id: "app.fold" }}>
+              <div className="space-y-3">
+                <RadioRow help="app.foldDiag" name="foldDiag" required defaultValue={look.panels.diagAfterWork ? "1" : "0"} options={[{ value: "1", label: "접어 둠" }, { value: "0", label: "펼쳐 둠" }]} />
+                {look.panels.closed.length > 0 && <CheckGroup help="app.foldClosed" name="foldClosed" options={look.panels.closed.map((k) => ({ value: k, label: panelName(k) }))} defaultChecked={look.panels.closed} />}
+                <TextField help="app.foldAdd" name="foldAdd" suggestions={PANEL_CHOICES} />
               </div>
             </Card>
           </Panels>

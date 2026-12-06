@@ -17,6 +17,8 @@ import { AppAlerts } from "./_app-alerts";
 import { Shortcuts } from "./_shortcuts";
 import { HomeLink, MyMenu } from "./my/my-nav";
 import { COLLAPSE_COOKIE } from "./_menu";
+import { FoldProvider } from "./_fold";
+import { EMPTY_FOLDS, FOLD_DEVICE_COOKIE, loadUserFolds } from "@/modules/platform/panel-fold";
 import { MenuButton, NavProvider, Sidebar, SidebarToggle } from "./_sidebar";
 import { Crumbs } from "./_crumbs";
 import { LeaveGuard } from "./_leave-guard";
@@ -81,7 +83,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // 새 비밀번호를 정하기 전(임시 비밀번호로 들어옴)에는 메뉴·알림을 보이지 않는다
   const user = me?.mustChangePassword ? null : me;
   const db = await getDb();
-  const [unread, brand, hidden, tbBadge, look, mine, menuFav, menuUse] = await Promise.all([
+  const [unread, brand, hidden, tbBadge, look, mine, menuFav, menuUse, folds] = await Promise.all([
     user ? unreadCount(db, user.id) : 0,
     loadBrand(db),
     user ? hiddenHrefs(db) : Promise.resolve([] as string[]),
@@ -93,6 +95,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     user ? loadMenuFav(db, user.id).catch(() => null) : Promise.resolve(null),
     // 메뉴 열어 본 횟수(☆ 빈도순 차례, 대표 2026-12-05)
     user ? loadMenuUse(db, user.id).catch(() => ({})) : Promise.resolve({}),
+    // 내가 접고 편 패널(대표 2026-12-06). 실패해도 화면은 그린다
+    user ? loadUserFolds(db, user.id).catch(() => EMPTY_FOLDS) : Promise.resolve(EMPTY_FOLDS),
   ]);
   const counts: Record<string, number | "!"> = tbBadge != null ? { "/portal-orders?src=requested": tbBadge } : {};
   const [logoW, logoH] = brandSize(brand, "logo-light");
@@ -107,6 +111,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="ko" {...uiAttrs} style={accStyle as React.CSSProperties | undefined}>
       <body className="min-h-screen">
         <HelpProvider>
+          <FoldProvider company={look.panels} folds={folds} device={jar.get(FOLD_DEVICE_COOKIE)?.value === "mobile" ? "mobile" : "pc"} signedIn={!!user}>
           <NavProvider collapsed={collapsed} roles={user?.roles ?? []} hidden={hidden}>
             <header id="site-header" className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--surface)]">
               <div className="flex min-h-14 items-center gap-2 px-2 sm:px-4">
@@ -213,6 +218,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {/* 새 버전 알림·자동 새로고침(직원·손님 모두, 대표 2026-12-02) */}
             <VersionWatch />
           </NavProvider>
+          </FoldProvider>
         </HelpProvider>
       </body>
     </html>
