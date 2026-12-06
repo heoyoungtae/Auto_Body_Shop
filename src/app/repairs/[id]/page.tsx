@@ -970,6 +970,8 @@ export default async function RepairDetail({
             <Card
               title="입고 점검 결과"
               help={{ kind: "panel", id: "ro.done" }}
+              // 끝난 입고 기록은 수리 건 화면에서 처음엔 접어 둔다(대표 2026-12-06). '입고 점검' 단계 화면에서는 펼침
+              fold={view ? undefined : "closed"}
             >
               <dl className="grid text-sm sm:grid-cols-2 sm:gap-x-6">
                 <Row k="주행거리">
@@ -1001,7 +1003,7 @@ export default async function RepairDetail({
                 <Row k="메모">{r.intakeNote}</Row>
               </dl>
             </Card>
-            <Card title="입고 사진" help={{ kind: "panel", id: "ro.photos" }}>
+            <Card title="입고 사진" help={{ kind: "panel", id: "ro.photos" }} fold={view ? undefined : "closed"}>
               <PhotoSlots
                 roId={r.id}
                 photos={photos}
@@ -1019,7 +1021,7 @@ export default async function RepairDetail({
             </div>
             )}
             {!view && (
-            <Card title="고객에게 보일 사진" help={{ kind: "panel", id: "carbook.photos" }}>
+            <Card title="고객에게 보일 사진" help={{ kind: "panel", id: "carbook.photos" }} fold="closed">
               <CustomerPhotos roId={r.id} photos={custPhotos} editable={can(user, "customer.write")} />
             </Card>
             )}
