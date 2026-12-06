@@ -1,6 +1,7 @@
 "use client";
 // 근로계약서 칸(표준근로계약서 항목 순서). 적는 동안 하루·주 근로시간, 시간당 임금, 법 위반·주의 사항을 바로 보여 준다.
 import { useEffect, useRef, useState } from "react";
+import { RevealRows } from "../../_reveal-rows";
 import { checkContract, fixedOtPay, CONTRACT_TYPES, INSURANCES, PAY_METHODS, PAY_TYPES, WEEKDAYS, type ContractTerms } from "@/modules/staff/contract-rules";
 import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 import { grossForNet, type PayPolicy } from "@/modules/staff/payroll-rules";
@@ -96,12 +97,14 @@ export function ContractFields({ t, source, minWage, legal5, fixedOtMax = 52, pa
           <NumberField help="lc.basePay" name="basePay" required defaultValue={t.basePay || null} unit={payType === "hourly" ? "원/시간" : "원/월"} min={1} />
           <TextField help="lc.bonus" name="bonus" defaultValue={t.bonus} />
         </div>
+        <RevealRows filled={t.allowances.length} className="space-y-3">
         {[0, 1, 2].map((i) => (
           <div key={i} className="grid gap-3 md:grid-cols-3">
             <TextField help="lc.allowName" name={`allowName${i}`} defaultValue={t.allowances[i]?.name ?? ""} suggestions={["식대", "직책수당", "자격수당", "기술수당", "교통비"].map((value) => ({ value }))} />
             <NumberField help="lc.allowAmount" name={`allowAmount${i}`} defaultValue={t.allowances[i]?.amount ?? null} unit="원/월" />
           </div>
         ))}
+        </RevealRows>
         <div className="grid gap-3 md:grid-cols-3">
           <NumberField help="lc.payDay" name="payDay" required defaultValue={t.payDay} unit="일(매월)" min={1} max={31} />
           <SelectField help="lc.payMethod" name="payMethod" required defaultValue={t.payMethod} options={opts(PAY_METHODS)} />

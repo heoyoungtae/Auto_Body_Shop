@@ -13,6 +13,7 @@ import { LEAVE_KINDS } from "@/modules/staff/leave-rules";
 import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, onSkills, skillLabel, skillUses, type PeopleBasis } from "@/modules/staff/people-basis";
 import { isDefaultPeople, loadPeopleBasis, peopleBasisHistory } from "@/modules/staff/people-basis-store";
 import { AssistForm } from "../../_assist";
+import { RevealRows } from "../../_reveal-rows";
 import { NumberField, RadioRow, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
@@ -119,17 +120,15 @@ function SkillBookCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
                 <td className="py-1 text-center">{canEdit ? <input type="checkbox" name={`on_${x.key}`} value="1" defaultChecked={x.on} aria-label={`${x.label} 켜기`} className="size-5" data-assist="grid" /> : x.on ? "✔" : "끔"}</td>
               </tr>
             ))}
-            {canEdit &&
-              [1, 2, 3].map((n) => (
-                <tr key={n}>
-                  <td className="py-1 text-xs text-[var(--muted)]">새로</td>
-                  <td className="py-1 pr-1" colSpan={3}>
-                    <input name={`add_${n}`} maxLength={20} placeholder="＋ 직무 더하기(이름)" aria-label="새 직무 이름" className={inCls} data-assist="grid" />
-                  </td>
-                </tr>
-              ))}
           </tbody>
         </table>
+        {canEdit && (
+          <RevealRows filled={0} className="mt-1 space-y-1">
+            {Array.from({ length: 10 }, (_, i) => (
+              <input key={i} name={`add_${i + 1}`} maxLength={20} placeholder="＋ 직무 더하기(이름)" aria-label="새 직무 이름" className={inCls} data-assist="grid" />
+            ))}
+          </RevealRows>
+        )}
         <p className="mt-1 text-xs text-[var(--muted)]">끈 직무는 표에서 빠지고 지난 평가는 이력에 남습니다. 어느 작업에 어느 직무를 볼지는 &apos;작업 배정&apos; 탭에서 고릅니다.</p>
       </div>
       <div>
