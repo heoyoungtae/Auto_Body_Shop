@@ -1,7 +1,8 @@
 // 손상 진단(STD-02 5절) — 수리 건 화면 안의 부분. 줄마다 따로 저장하고, 공장장이 확인하면 견적 대기로 넘어간다.
+import type { ReactNode } from "react";
 import type { roDamage } from "@/db/schema";
 import { type CarLook, cellsLabel } from "@/modules/repair/body-map";
-import { damageSeverity, DAMAGE_KINDS, diagnosisIssues, METHODS, PAINT_LAYERS, partName, SEVERITY_LABEL } from "@/modules/repair/rules";
+import { type BodyMark, damageSeverity, DAMAGE_KINDS, diagnosisIssues, METHODS, PAINT_LAYERS, partName, SEVERITY_LABEL } from "@/modules/repair/rules";
 import { AssistForm } from "../_assist";
 import { CheckGroup, NumberField, SelectField, TextAreaField, TextField } from "../_input";
 import { SubmitButton } from "../_submit";
@@ -9,7 +10,7 @@ import { Badge, Card } from "../_ui";
 import { PhotoStrip } from "../photo-strip";
 import { confirmDiagnosisAction, damageAction, removeDamagePhotoAction, uploadDamagePhotoAction } from "./actions";
 import { CarMap } from "./car-map";
-import { damageFills, damagePins, MethodLegend, methodColor, paintsBody, viewOf } from "./damage-map";
+import { damageFills, damagePins, MethodLegend, methodColor, paintsBody, PriorLegend, priorPins, viewOf } from "./damage-map";
 import { MethodHint } from "./method-hint";
 import { circled } from "@/modules/repair/damage-text";
 import { PartPicker } from "./part-picker";
@@ -112,7 +113,20 @@ function Summary({ d, tag }: { d: Damage; tag?: string }) {
   );
 }
 
-export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, alsoEstimate = false, options, diagNote, photos = [], canPhoto = false, subExtras, car, fresh = {}, reqs, tags = {} }: { /** 테크베이 요청 줄(진단 줄이 맡을 요청 고르기) */ reqs?: ReqPick[]; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string>; /** 진단 줄마다 동시 수정 확인 표(id → 표) */ fresh?: Record<string, string>; roId: string; status: string; damages: Damage[]; canDiagnose: boolean; canConfirm: boolean; /** 간소화 simple.diag_auto: 확인하면서 견적까지 만든다 */ alsoEstimate?: boolean; options: string[]; diagNote: string | null; photos?: { damageId: string; path: string }[]; canPhoto?: boolean; subExtras?: Record<string, string[]>; car?: CarLook }) {
+/** 작업이 시작되면 진단 패널 내용을 접는다(대표 2026-12-06 "손상 패널은 접고"). 펼치면 그림·줄·사진이 그대로 보인다 */
+function Fold({ folded, count, children }: { folded: boolean; count: number; children: ReactNode }) {
+  if (!folded) return <>{children}</>;
+  return (
+    <details className="group">
+      <summary className="cursor-pointer text-sm text-[var(--muted)]">
+        진단 줄 {count}개 · 작업이 시작돼 접어 두었습니다. 누르면 그림·줄·사진을 펼칩니다
+      </summary>
+      <div className="mt-3">{children}</div>
+    </details>
+  );
+}
+
+export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, alsoEstimate = false, options, diagNote, photos = [], canPhoto = false, subExtras, car, fresh = {}, reqs, tags = {}, marks = [], folded = false }: { /** 테크베이 요청 줄(진단 줄이 맡을 요청 고르기) */ reqs?: ReqPick[]; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string>; /** 입고 도면 기호(있던 흠을 그림에 겹친다) */ marks?: BodyMark[]; /** 작업이 시작돼 접어 둠(펼치면 그대로) */ folded?: boolean; /** 진단 줄마다 동시 수정 확인 표(id → 표) */ fresh?: Record<string, string>; roId: string; status: string; damages: Damage[]; canDiagnose: boolean; canConfirm: boolean; /** 간소화 simple.diag_auto: 확인하면서 견적까지 만든다 */ alsoEstimate?: boolean; options: string[]; diagNote: string | null; photos?: { damageId: string; path: string }[]; canPhoto?: boolean; subExtras?: Record<string, string[]>; car?: CarLook }) {
   const editable = status === "checked" && canDiagnose;
   // 손상 줄 사진(가까이 찍은 것): 진단부터 검사까지 붙이고 뺄 수 있다. 견적·손님 설명에 같이 쓴다
   const photoEditable = canPhoto && ["checked", "estimating", "working", "inspecting"].includes(status);
@@ -129,10 +143,12 @@ export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, also
   return (
     <section id="diagnosis" className="space-y-4">
       <Card title="손상 진단" help={{ kind: "panel", id: "ro.diagnosis" }}>
+        <Fold folded={folded} count={damages.length}>
         {damages.length > 0 && (
           <div className="mb-4">
-            <CarMap label="진단한 손상 위치(색은 수리 방법)" fills={damageFills(damages)} pins={damagePins(damages)} car={car} />
+            <CarMap label="진단한 손상 위치(색은 수리 방법)" fills={damageFills(damages)} pins={[...damagePins(damages), ...priorPins(marks)]} car={car} />
             <MethodLegend />
+            <PriorLegend marks={marks} />
           </div>
         )}
         {damages.length ? (
@@ -183,6 +199,7 @@ export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, also
             </AssistForm>
           </details>
         )}
+        </Fold>
       </Card>
       {status === "checked" && (
         <Card title="공장장 확인" help={{ kind: "panel", id: "ro.diagConfirm" }}>
