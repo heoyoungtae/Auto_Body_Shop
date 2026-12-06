@@ -155,6 +155,12 @@ function unfloat(g: HTMLElement) {
   }
 }
 
+/** 2단 채우기에서 정한 자리(grid 마다). 폭·패널이 그대로면 다시 쓴다 */
+const MEMO = new WeakMap<HTMLElement, { key: string; items: HTMLElement[]; cols: ("L" | "S" | "F")[] }>();
+/** 화면이 처음 그려지고 사진·글꼴이 들어오는 동안(2초)은 자리를 새로 정한다. 그 뒤로는 정한 자리를 지킨다 */
+let settleUntil = 0;
+const settled = () => performance.now() > settleUntil;
+
 const visible = (e: HTMLElement) => (Array.from(e.children) as HTMLElement[]).filter((c) => c.getClientRects().length);
 
 /** 테두리·여백·바탕 없이 패널을 묶기만 한 상자(display: contents 로 풀어도 보이는 것이 같다) */
@@ -271,83 +277,63 @@ function float(g: HTMLElement, kids: HTMLElement[]) {
     placed.push(p);
     return p;
   };
-  const sideN = units(sideH);
-  const wideN = wideH.map(units);
-  const narrowH = items.map((e) => fitsNarrow(e, sideW));
-  const narrowN = narrowH.map((v) => (v === null ? null : units(v)));
-  // 패널마다 긴 쪽 칸(L)·옆 칸(S) 중 어디에 둘지, 그리고 몇 번째부터 전체 폭(F)으로 넓힐지를 정한다.
-  // 칸마다 패널은 차례대로 붙으므로 빈 곳은 '두 칸 바닥 차이' 하나뿐이다. 그 차이가 가장 작은 배치를 고른다
-  // (패널을 옆 칸으로 옮길 때마다 조금 손해로 쳐서, 이득이 없으면 제자리에 둔다).
-  const MOVE = 8; // 옆 칸으로 옮긴 패널 하나의 손해(줄 수 = 32px)
-  type St = { pen: number; prev: number; c: "L" | "S" };
-  // pen 에는 두 칸 패널 높이 합의 절반도 넣는다: 바닥 = (L + S + |L - S|) / 2
-  const layers: Map<number, St>[] = [new Map([[-sideN, { pen: sideN / 2, prev: 0, c: "L" }]])];
-  for (let i = 0; i < items.length; i++) {
-    const next = new Map<number, St>();
-    const add = (d: number, st: St) => {
-      const o = next.get(d);
-      if (!o || st.pen < o.pen) next.set(d, st);
-    };
-    for (const [d, st] of layers[i]) {
-      add(d + wideN[i], { pen: st.pen + wideN[i] / 2, prev: d, c: "L" });
-      const nn = narrowN[i];
-      if (nn !== null) add(d - nn, { pen: st.pen + MOVE + nn / 2, prev: d, c: "S" });
-    }
-    // 너무 많아지면 차이가 작은 쪽만 남긴다
-    if (next.size > 4000) {
-      const keep = [...next].sort((a, b) => Math.abs(a[0]) + a[1].pen - (Math.abs(b[0]) + b[1].pen)).slice(0, 4000);
-      layers.push(new Map(keep));
-    } else layers.push(next);
-  }
-  // 고르기: i 번째까지 두 칸, 그 뒤는 전체 폭. 빈 곳과 함께 전체 높이도 본다(사진·그림 패널은 전체 폭으로 넓히면 크게 늘어난다).
-  // 같으면 두 칸에 더 많이 둔 쪽
-  const fullN = items.map((e) => units(fullH(e)));
-  const tail = fullN.map((_, i) => fullN.slice(i).reduce((a, b) => a + b, 0)).concat(0);
-  let best = { cost: Infinity, i: 0, d: 0 };
-  layers.forEach((m, i) => {
-    for (const [d, st] of m) {
-      // 빈 곳 |d| + 바닥(pen 의 높이 합 절반 + |d|/2 + 전체 폭 패널들) + 옮김 손해
-      const cost = Math.abs(d) * 1.5 + st.pen + tail[i];
-      if (cost < best.cost || (cost === best.cost && i > best.i)) best = { cost, i, d };
-    }
-  });
-  const choice: ("L" | "S")[] = [];
-  for (let i = best.i, d = best.d; i > 0; i--) {
-    const st = layers[i].get(d)!;
-    choice[i - 1] = st.c;
-    d = st.prev;
-  }
-  let L = 0, S = 0;
+  const narrowCache = new Map<HTMLElement, number | null>();
+  const narrow = (e: HTMLElement) => {
+    if (!narrowCache.has(e)) narrowCache.set(e, fitsNarrow(e, sideW));
+    return narrowCache.get(e)!;
+  };
+  // 차례 지키기(대표 지적 2026-12-06 "패널이 순서 없이 이리저리 옮겨 다닌다"): 패널은 화면 차례대로 위에서부터 놓는다.
+  // 뒤 패널이 앞 패널보다 위에 오지 않게, 늘 '더 위에서 시작할 수 있는 칸'에 놓는다(긴 쪽 칸이 같거나 낮으면 긴 쪽 칸).
+  // - 긴 쪽 칸이 옆 칸보다 덜 내려왔으면 → 긴 쪽 칸(제자리)
+  // - 옆 칸 아래가 120px 넘게 비어 있고, 다음 패널이 좁은 칸에 들어가며, 앞 패널보다 위로 가지 않으면 → 옆 칸 아래
+  // - 두 칸 바닥이 거의 같아지면 → 옆 칸 마지막 패널을 바닥까지 늘리고, 이 패널부터 전체 폭
+  // 한 번 정한 자리는 화면 폭이 바뀌거나 패널이 생기고 없어질 때만 다시 정한다(내용이 조금 늘었다고 패널이 뛰지 않게).
+  const T = Math.ceil(120 / UNIT);
+  // 폭은 40px 단위로 본다(세로 스크롤 막대가 생기고 없어지는 정도로는 다시 정하지 않음)
+  const key = `${Math.round(g.getBoundingClientRect().width / 40)}|${items.length}`;
+  const memo = settled() ? MEMO.get(g) : undefined;
+  const reuse = memo && memo.key === key && memo.items.length === items.length && memo.items.every((e, i) => e === items[i]) ? memo.cols : null;
+  const cols: ("L" | "S" | "F")[] = [];
+  let L = 0, S = 0, lastTop = 0;
   let lastL: Placed | null = null;
   let lastS: Placed | null = put(side, sc, 0, sideH);
   S = lastS.n;
-  items.forEach((e, i) => {
-    if (i < best.i) {
-      if (choice[i] === "S") {
-        lastS = put(e, sc, S, narrowH[i]!);
-        S += lastS.n;
-      } else {
-        lastL = put(e, lc, L, wideH[i]);
-        L += lastL.n;
-      }
-      return;
-    }
-    if (i === best.i) {
-      // 두 칸 바닥을 맞춘 뒤 이 패널부터 전체 폭
-      const end = Math.max(L, S);
-      const short = (L < S ? lastL : S < L ? lastS : null) as Placed | null;
-      if (short) short.n = end - short.at;
-      L = S = end;
-    }
-    const p = put(e, "1 / -1", L, fullH(e));
-    L = S = L + p.n;
-  });
-  // 끝에서 짧은 칸의 마지막 패널을 긴 칸 바닥까지
-  if (best.i === items.length) {
+  const level = () => {
+    // 두 칸 바닥을 맞춘다(짧은 칸 마지막 패널을 늘림)
     const end = Math.max(L, S);
     const short = (L < S ? lastL : S < L ? lastS : null) as Placed | null;
     if (short) short.n = end - short.at;
-  }
+    L = S = end;
+    lastL = lastS = null;
+  };
+  items.forEach((e, i) => {
+    let c: "L" | "S" | "F";
+    if (reuse) c = reuse[i];
+    else if (cols.includes("F")) c = "F";
+    else if (L <= S) c = "L";
+    else if (L - S <= T) c = "F";
+    else c = S >= lastTop && narrow(e) !== null ? "S" : "L";
+    // 다시 쓴 자리라도 옆 칸에 못 들어가게 되었으면 긴 쪽 칸
+    if (c === "S" && reuse && narrow(e) === null) c = "L";
+    cols.push(c);
+    if (c === "F") {
+      if (cols.indexOf("F") === i) level();
+      const p = put(e, "1 / -1", L, fullH(e));
+      lastTop = L;
+      L = S = L + p.n;
+    } else if (c === "S") {
+      lastS = put(e, sc, S, narrow(e) ?? wideH[i]);
+      lastTop = S;
+      S += lastS.n;
+    } else {
+      lastL = put(e, lc, L, wideH[i]);
+      lastTop = L;
+      L += lastL.n;
+    }
+  });
+  MEMO.set(g, { key, items, cols });
+  // 끝에서 짧은 칸의 마지막 패널을 긴 칸 바닥까지
+  if (!cols.includes("F")) level();
 
   g.dataset.float = "1";
   g.style.gridAutoRows = `${UNIT}px`;
@@ -402,6 +388,8 @@ function float(g: HTMLElement, kids: HTMLElement[]) {
       hideMore(panel);
       panel.style.removeProperty("height");
       panel.style.removeProperty("min-height");
+      // 옆 칸 자체가 짧게 남으면 화면을 따라오게(긴 목록 옆이 비어 보이지 않게)
+      if (p.e === side) stick(side);
     }
   }
   return true;
@@ -562,6 +550,7 @@ export function PanelPack() {
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(run);
     };
+    settleUntil = performance.now() + 2000;
     run();
     mo.observe(main, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "open"] });
     // 화면 폭이 바뀌면 열 수가 바뀔 수 있으므로 다시 잰다(풀었다가 다시)
