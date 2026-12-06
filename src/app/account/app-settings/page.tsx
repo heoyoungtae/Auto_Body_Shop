@@ -115,7 +115,7 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
           <div className="space-y-3 text-sm">
             <p>
               {(Object.keys(FOLD_DEVICES) as FoldDevice[]).map((d) => `${FOLD_DEVICES[d]} ${Object.keys(folds[d]).length}개`).join(" · ")}
-              <span className="text-[var(--muted)]"> — 패널 제목 줄 오른쪽 끝 ▾로 접고 편 것</span>
+              <span className="text-[var(--muted)]"> — 패널 제목 앞 ▾로 접고 편 것</span>
             </p>
             {foldCount(folds) > 0 ? (
               <form action={clearMyFolds}>
