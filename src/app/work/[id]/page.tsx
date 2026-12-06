@@ -1172,7 +1172,7 @@ function PartsView({
                             ? `안 함 · ${s.assigneeName ?? ""} 담당`
                             : "안 함",
                       }))}
-                      startValue={left.some((s) => !s.startedAt) ? "startCells" : undefined}
+                      startValue="startCells"
                       endValue="finishCells"
                       between={
                         <>
@@ -1210,18 +1210,18 @@ function PartsView({
                             />
                           </div>
                         </details>
-                        <p
-                          className={`text-xs ${needPhoto && perGroup === false && photos < 1 ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}
-                        >
-                          사진{" "}
-                          {needPhoto
-                            ? perGroup === false
+                        {needPhoto && (
+                          <p
+                            className={`text-xs ${perGroup === false && photos < 1 ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}
+                          >
+                            사진{" "}
+                            {perGroup === false
                               ? `1장 이상(지금 ${photos}장)`
                               : perGroup > 0
                                 ? `${perGroup}장 이상(지금 ${photos}장)`
-                                : `선택(지금 ${photos}장)`
-                            : "필요 없음"}
-                        </p>
+                                : `선택(지금 ${photos}장)`}
+                          </p>
+                        )}
                         </>
                       }
                     />
@@ -1265,6 +1265,31 @@ function PartsView({
                     </details>
                   );
                 })()}
+                {boss && open && cells.some((s) => s.endedAt) && (
+                  <details>
+                    <summary className="cursor-pointer text-xs text-[var(--accent)]">
+                      끝 되돌리기(공장장)
+                    </summary>
+                    <AssistForm
+                      id={`wtr-${w.id}-${p}`}
+                      action={workAction}
+                      className="mt-2 flex flex-wrap items-end gap-2"
+                    >
+                      <Hidden woId={w.id} intent="reopenCells" />
+                      <CheckGroup
+                        help="work.reopen"
+                        name="cells"
+                        options={cells
+                          .filter((s) => s.endedAt)
+                          .map((s) => ({
+                            value: s.id,
+                            label: `${s.part ?? "차"} · 끝 ${fmtTime(s.endedAt!)}`,
+                          }))}
+                      />
+                      <SubmitButton variant="secondary">끝 되돌리기</SubmitButton>
+                    </AssistForm>
+                  </details>
+                )}
                 {boss && open && left.length > 0 && (
                   <details>
                     <summary className="cursor-pointer text-xs text-[var(--accent)]">
@@ -1292,10 +1317,13 @@ function PartsView({
                         name="assignee"
                         required
                         placeholder="고르기"
-                        options={w.workers.map((u) => ({
-                          value: u.id,
-                          label: `${u.name}(${u.role})`,
-                        }))}
+                        options={[
+                          ...w.workers.map((u) => ({
+                            value: u.id,
+                            label: `${u.name}(${u.role})`,
+                          })),
+                          { value: "__none", label: "미정(비우기, 시작 전 칸만)" },
+                        ]}
                       />
                       <SubmitButton variant="secondary">
                         담당 저장

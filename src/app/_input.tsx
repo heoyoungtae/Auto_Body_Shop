@@ -962,8 +962,8 @@ export function PartPairPick({
 
 /**
  * 파츠×작업 칸 고르기(대표 2026-12-06): 처음엔 아무것도 고르지 않고, 칸마다 상태(○ 안 함 / ▶ 누구 언제~)를 보인다.
- * 고른 것에 따라 [시작](안 한 칸이 있을 때)·[끝](하나라도 고르면)이 켜지고 적용될 개수가 단추에 나온다.
- * 섞어 고르면 [시작]은 안 한 칸에만, [끝]은 고른 칸 모두에(시작 안 한 칸은 바로 끝). 이름표 전체를 누를 수 있다
+ * 안 한 칸을 고르면 [시작]만, 작업 중인 칸을 고르면 [끝]만 켜진다(끝은 시작한 칸만: 시간이 바로 잡히게).
+ * 한 번에 한 쪽만 고른다: 한쪽을 고르면 다른 쪽 칸은 흐려져 고를 수 없다. '모두'는 고른 쪽(없으면 작업 중 → 안 함)을 모두
  */
 export function CellPick({
   help,
@@ -977,46 +977,52 @@ export function CellPick({
   help: FieldHelpKey;
   name: string;
   options: { value: string; label: string; doing: boolean; sub?: string; title?: string }[];
+  allLabel?: string;
+  /** name="intent" 로 보낼 값 */
+  startValue: string;
+  endValue: string;
   /** 칸과 단추 사이(끝낼 때 자주 검사 등) */
   between?: ReactNode;
-  allLabel?: string;
-  /** name="intent" 로 보낼 값. 없으면 그 단추를 두지 않는다 */
-  startValue?: string;
-  endValue: string;
 }) {
   const id = useId();
   const [picked, setPicked] = useState<string[]>([]);
   const toggle = (v: string, on: boolean) => setPicked((xs) => (on ? [...new Set([...xs, v])] : xs.filter((x) => x !== v)));
-  const nStart = options.filter((o) => !o.doing && picked.includes(o.value)).length;
-  const nEnd = picked.length;
+  const sel = options.filter((o) => picked.includes(o.value));
+  /** 지금 고르는 쪽: 'doing'=작업 중(끝), 'todo'=안 함(시작), null=아직 안 고름 */
+  const side = sel.length ? (sel[0].doing ? "doing" : "todo") : null;
+  const nStart = side === "todo" ? sel.length : 0;
+  const nEnd = side === "doing" ? sel.length : 0;
+  const allSide = side ?? (options.some((o) => o.doing) ? "doing" : "todo");
+  const allOf = options.filter((o) => (allSide === "doing") === o.doing);
   return (
-    <Shell fit id={id} helpKey={help}>
+    <Shell id={id} helpKey={help}>
       <div id={id} role="group" className="flex flex-wrap items-center gap-1.5">
-        {options.map((o) => (
+        {options.map((o) => {
+          const off = side != null && (side === "doing") !== o.doing;
+          return (
           <label
             key={o.value}
-            title={o.title}
-            className={`flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 has-[:checked]:ring-2 has-[:checked]:ring-[var(--accent)] ${o.doing ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}
+            title={off ? (o.doing ? "작업 중인 칸은 안 한 칸과 함께 고르지 않습니다" : "안 한 칸은 작업 중인 칸과 함께 고르지 않습니다") : o.title}
+            className={`flex min-h-11 items-center gap-1.5 rounded-md border px-2.5 has-[:checked]:ring-2 has-[:checked]:ring-[var(--accent)] ${off ? "cursor-not-allowed opacity-40" : "cursor-pointer"} ${o.doing ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}
           >
-            <input type="checkbox" name={name} value={o.value} checked={picked.includes(o.value)} onChange={(e) => toggle(o.value, e.currentTarget.checked)} className="size-4" />
+            <input type="checkbox" name={name} value={o.value} checked={picked.includes(o.value)} disabled={off} onChange={(e) => toggle(o.value, e.currentTarget.checked)} className="size-4" />
             <span aria-hidden className={o.doing ? "text-[var(--accent)]" : "text-[var(--muted)]"}>{o.doing ? "▶" : "○"}</span>
             <span className="font-medium">{o.label}</span>
             <span className={`text-xs ${o.doing ? "text-[var(--accent)]" : "text-[var(--muted)]"}`}>{o.sub ?? (o.doing ? "작업 중" : "안 함")}</span>
           </label>
-        ))}
-        {options.length > 1 && (
-          <button type="button" className="min-h-11 px-2 text-sm text-[var(--accent)] underline-offset-2 hover:underline" onClick={() => setPicked(picked.length === options.length ? [] : options.map((o) => o.value))}>
-            {picked.length === options.length ? "모두 풀기" : allLabel}
+          );
+        })}
+        {allOf.length > 1 && (
+          <button type="button" className="min-h-11 px-2 text-sm text-[var(--accent)] underline-offset-2 hover:underline" onClick={() => setPicked(sel.length === allOf.length ? [] : allOf.map((o) => o.value))}>
+            {sel.length === allOf.length ? "모두 풀기" : `${allLabel}(${allSide === "doing" ? "작업 중" : "안 함"})`}
           </button>
         )}
       </div>
       {between && <div className="mt-2 space-y-2">{between}</div>}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {startValue && (
-          <SubmitButton variant="secondary" name="intent" value={startValue} noValidate disabled={!nStart}>
-            ▶ 시작{nStart ? ` (${nStart})` : ""}
-          </SubmitButton>
-        )}
+        <SubmitButton variant="secondary" name="intent" value={startValue} noValidate disabled={!nStart}>
+          ▶ 시작{nStart ? ` (${nStart})` : ""}
+        </SubmitButton>
         <SubmitButton name="intent" value={endValue} disabled={!nEnd}>
           ■ 끝{nEnd ? ` (${nEnd})` : ""}
         </SubmitButton>

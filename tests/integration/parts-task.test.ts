@@ -21,6 +21,8 @@ import {
   finishRest,
   getWorkOrder,
   moveCell,
+  reopenCells,
+  assignCells,
   startCells,
   startStep,
   workTodos,
@@ -149,6 +151,35 @@ describe("파츠×작업 공정", () => {
     expect((await moveCell(db, tech2(), id, paint.id, other.id, now)).changed).toBe(true);
     w = await getWorkOrder(db, id);
     expect(w.steps.find((s) => s.id === paint.id)!.workplaceName).toBe(other.name);
+  });
+
+  it("끝은 시작한 칸만, 공장장은 끝을 되돌리고 시작 전 칸 담당을 미정으로 비운다", async () => {
+    await turnOn("simple.parts_task");
+    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    let w = await getWorkOrder(db, id);
+    const detach = w.steps.filter((s) => s.process === "detach");
+    const c = detach[0];
+    await expect(
+      finishCells(db, tech(), id, "detach", [c.id], { checks: [], detail: {}, note: "" }, now),
+    ).rejects.toThrow(/시작하지 않은 칸/);
+    await startCells(db, tech(), id, [c.id], now);
+    const checks = PROCESSES.detach.checks.map((x) => `detach|${x}`);
+    if (PROCESSES.detach.photo) await addStepPhoto(db, tech(), c.id, WEBP);
+    await finishCells(db, tech(), id, "detach", [c.id], { checks, detail: {}, note: "" }, new Date(now.getTime() + 30 * 60000));
+    await expect(reopenCells(db, tech(), id, [c.id], now)).rejects.toThrow(/공장장/);
+    expect(await reopenCells(db, boss(), id, [c.id], now)).toHaveLength(1);
+    w = await getWorkOrder(db, id);
+    const back = w.steps.find((s) => s.id === c.id)!;
+    expect(back.endedAt).toBeNull();
+    expect(back.startedAt).toBeTruthy();
+    // 미정으로: 시작 전 칸만
+    const other = w.steps.find((s) => !s.startedAt)!;
+    await assignCells(db, boss(), id, [other.id], ids.tech2, now);
+    expect(await assignCells(db, boss(), id, [other.id, c.id], "__none", now)).toBe(1);
+    w = await getWorkOrder(db, id);
+    expect(w.steps.find((s) => s.id === other.id)!.assignee).toBeNull();
+    expect(w.steps.find((s) => s.id === c.id)!.assignee).toBe(ids.tech1);
   });
 
   it("검사 건너뛰기가 켜져 있으면 자비 건은 작업이 끝나면 출고 대기로", async () => {

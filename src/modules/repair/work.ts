@@ -40,6 +40,8 @@ import {
 } from "@/modules/platform/storage";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
+import { loadShopCalendar } from "@/modules/platform/calendar";
+import { isBusinessDay } from "@/modules/platform/business-days";
 import { checkAssignment, currentLevels } from "@/modules/staff/service";
 import { processEquipmentWarnings } from "@/modules/equipment/service";
 import {
@@ -71,6 +73,7 @@ import {
   minutesBetween,
   processLabel,
   splitMinutes,
+  workMinutes,
   STEP_GROUPS,
   type GroupKey,
   type StepDraft,
@@ -1817,6 +1820,9 @@ export async function unclaimCells(
 }
 
 /** 공장장이 칸 담당을 정함(여러 칸 한 번에). 역량 기준은 알림만 */
+/** 담당 정하기에서 '미정(비우기)' 값 */
+export const UNASSIGN = "__none";
+
 export async function assignCells(
   db: Db,
   actor: Actor,
@@ -1827,6 +1833,15 @@ export async function assignCells(
 ) {
   mustBoss(actor);
   const { w, cells } = await partsRows(db, woId, ids);
+  // 미정으로 되돌리기(대표 2026-12-06): 시작 전 칸만. 작업자가 다시 골라 잡는다
+  if (assignee === UNASSIGN) {
+    const free = cells.filter((c) => !c.startedAt && !c.endedAt && c.assignee);
+    if (!free.length)
+      throw new WorkError("미정으로 돌릴 칸이 없습니다(시작한 칸은 담당을 비우지 않음)");
+    await db.update(workStep).set({ assignee: null }).where(inArray(workStep.id, free.map((c) => c.id)));
+    await writeAudit(db, { actorId: actor.id, action: "work.assign", entityType: "work_order", entityId: w.docNo, before: { cells: free.map((c) => ({ cell: label(c), assignee: c.assignee })) }, after: { cells: free.map(label), assignee: null } });
+    return free.length;
+  }
   const roles = await rolesOf(db, assignee);
   if (!roles.some((r) => r === "technician" || r === "plant_manager"))
     throw new WorkError("담당은 기술자(또는 공장장)입니다");
@@ -1952,6 +1967,11 @@ export async function finishCells(
   const { w, all, cells } = await partsRows(db, woId, ids);
   const todo = cells.filter((c) => c.process === process && !c.endedAt);
   if (!todo.length) throw new WorkError("끝낼 칸이 없습니다");
+  // 끝은 시작한 칸만(대표 2026-12-06: 시작 없이 끝내면 걸린 시간·기다린 시간이 안 잡힘)
+  if (todo.some((c) => !c.startedAt))
+    throw new WorkError(
+      "시작하지 않은 칸은 끝낼 수 없습니다. 먼저 '시작'을 누르세요",
+    );
   if (todo.some((c) => !mayWork(actor, c, true)))
     throw new WorkError(
       "다른 사람이 잡은 칸은 그 사람(또는 공장장)이 끝냅니다",
@@ -1990,9 +2010,12 @@ export async function finishCells(
     byStart.set(t, [...(byStart.get(t) ?? []), c]);
   }
   const note = clean(input.note);
+  // 업무 시간 밖(퇴근 뒤·휴무일)은 빼고 잰다(대표 2026-12-06, 설정 › 작업·검사 기준 › 파츠×작업)
+  const { hours } = await loadPartsTask(db);
+  const cal = await loadShopCalendar(db);
   for (const [t, group] of byStart) {
     const mins = splitMinutes(
-      minutesBetween(new Date(t), now),
+      workMinutes(new Date(t), now, hours, (iso) => isBusinessDay(cal, iso)),
       group.map((c) => c.stdMinutes ?? 0),
     );
     for (const [i, c] of group.entries()) {
@@ -2209,4 +2232,35 @@ export async function moveCell(
     after: { cell: label(c), workplaceId },
   });
   return { changed: true, label: label(c) };
+}
+
+/**
+ * 잘못 누른 '끝' 되돌리기(공장장, 대표 2026-12-06). 지시서가 아직 열려 있을 때만(모두 끝나 검사로 넘어간 뒤는 재작업으로).
+ * 시작 시각·담당은 그대로 두고 끝 시각·걸린 시간·자주 검사만 비운다. 감사 로그 work.reopen 에 전 값
+ */
+export async function reopenCells(
+  db: Db,
+  actor: Actor,
+  woId: string,
+  ids: string[],
+  now = new Date(),
+) {
+  mustBoss(actor);
+  const { w, cells } = await partsRows(db, woId, ids);
+  const done = cells.filter((c) => c.endedAt);
+  if (!done.length) throw new WorkError("되돌릴 끝난 칸이 없습니다");
+  await db
+    .update(workStep)
+    .set({ endedAt: null, endedBy: null, actualMinutes: null, checks: [], rscAuto: false })
+    .where(inArray(workStep.id, done.map((c) => c.id)));
+  await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, w.id));
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "work.reopen",
+    entityType: "work_order",
+    entityId: w.docNo,
+    before: { cells: done.map((c) => ({ cell: label(c), endedAt: c.endedAt?.toISOString() ?? null, endedBy: c.endedBy, actualMinutes: c.actualMinutes, checks: c.checks })) },
+    after: { cells: done.map(label) },
+  });
+  return done.map(label);
 }

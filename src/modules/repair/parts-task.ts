@@ -100,9 +100,13 @@ export type PartsTaskCfg = {
   taskShare: number;
   /** 아무도 안 잡은 칸 알림(시간). 0=알리지 않음 */
   claimAlertHours: number;
+  /** 작업 시간 잴 때 쓰는 업무 시간(대표 2026-12-06 '업무 밖 시간은 빼고 재기'). 영업일(설정 › 영업일·휴무일)만 센다 */
+  hours: WorkHours;
 };
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2 };
+export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
+export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {
