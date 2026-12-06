@@ -220,7 +220,7 @@ export default async function RepairDetail({
     r.status === "estimating" && lastEstimate
       ? { label: "견적", href: `/repairs/${r.id}/estimate/${lastEstimate.id}` }
       : r.status === "working" && openWo
-        ? { label: "작업 지시서", href: `/work/${openWo.id}` }
+        ? { label: "작업 공정", href: `/work/${openWo.id}` }
         : r.status === "inspecting"
           ? { label: "최종 검사", href: `/repairs/${r.id}/inspect` }
           : r.status === "ready"

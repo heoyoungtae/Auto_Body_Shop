@@ -159,7 +159,7 @@ const KINDS: Kind[] = [
       ).map((r) => ({ docNo: r.docNo, href: `/repairs/${r.id}`, sub: plateSub("수리 건", r.plate, r.name) })),
   },
   { prefixes: ["ES"], find: roChild("견적서", estimate, (ro, id) => `/repairs/${ro}/estimate/${id}`) },
-  { prefixes: ["WO"], find: roChild("작업 지시서", workOrder, (_ro, id) => `/work/${id}`) },
+  { prefixes: ["WO"], find: roChild("작업 공정", workOrder, (_ro, id) => `/work/${id}`) },
   { prefixes: ["IV"], find: roChild("정비명세서", repairStatement, (ro) => `/repairs/${ro}/statement`) },
   { prefixes: ["CH"], perm: ["claim.desk", "claim.money", "money.view"], find: roChild("보험 청구", insuranceClaim, (ro) => `/repairs/${ro}/claim`) },
   {
