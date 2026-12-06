@@ -169,6 +169,27 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
               // 대표 2026-12-04 "정렬하고": 칸을 세로로 맞춘 표. 입고 전(RO 없음)이 위, 그다음 RO 번호 큰 것부터
               <div id="portal-list" className="max-md:overflow-x-auto">
                 <table className="text-sm">
+                  {/* 열 제목(대표 2026-12-06 "열 제목도 추가") */}
+                  <thead>
+                    <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
+                      {["불러온 일시", "번호판", "업체", "주문 번호", "수리 건"].map((h) => (
+                        <th key={h} scope="col" className="whitespace-nowrap pb-1.5 pr-3 font-medium">
+                          {h}
+                        </th>
+                      ))}
+                      {list.every((o) => o.o.platform === "techbay") ? (
+                        ["상품화접수", "입고완료", "결과보고서", "상품화 완료"].map((h) => (
+                          <th key={h} scope="col" className="whitespace-nowrap pb-1.5 pr-2 font-medium">
+                            {h}
+                          </th>
+                        ))
+                      ) : (
+                        <th scope="col" colSpan={4} className="whitespace-nowrap pb-1.5 font-medium">
+                          진행 단계
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
                   <tbody className="divide-y divide-[var(--line)]">
                     {sorted.map((o) => {
                       const live = liveOf(o.o);
