@@ -20,11 +20,13 @@ import {
   finishCells,
   finishRest,
   getWorkOrder,
+  moveCell,
   startCells,
   startStep,
   workTodos,
 } from "@/modules/repair/work";
 import { convertAll, revertAll } from "@/modules/repair/parts-convert";
+import { createWorkplace } from "@/modules/platform/branch";
 import {
   chipAction,
   myStartedCells,
@@ -127,6 +129,26 @@ describe("파츠×작업 공정", () => {
       .from(repairOrder)
       .where(eq(repairOrder.id, roId));
     expect(ro.status).toBe("inspecting"); // 검사 건너뛰기 꺼짐
+  });
+
+  it("시작하면 작업장이 저절로 정해지고, 담당·공장장은 같은 종류의 다른 작업장으로 바꾼다", async () => {
+    await turnOn("simple.parts_task");
+    await createWorkplace(db, owner(), { name: "도장룸 #1", kind: "paint", bays: 1, managerId: null, note: "", sortOrder: 1 });
+    await createWorkplace(db, owner(), { name: "도장룸 #2", kind: "paint", bays: 1, managerId: null, note: "", sortOrder: 2 });
+    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    let w = await getWorkOrder(db, id);
+    const paint = w.steps.find((s) => s.process === "paint")!;
+    await startCells(db, tech2(), id, [paint.id], now);
+    w = await getWorkOrder(db, id);
+    const cell = w.steps.find((s) => s.id === paint.id)!;
+    expect(cell.workplaceId).toBeTruthy();
+    expect(cell.wpChoices.length).toBeGreaterThan(1);
+    const other = cell.wpChoices.find((x) => x.id !== cell.workplaceId)!;
+    await expect(moveCell(db, tech(), id, paint.id, other.id, now)).rejects.toThrow(/담당이나 공장장/);
+    expect((await moveCell(db, tech2(), id, paint.id, other.id, now)).changed).toBe(true);
+    w = await getWorkOrder(db, id);
+    expect(w.steps.find((s) => s.id === paint.id)!.workplaceName).toBe(other.name);
   });
 
   it("검사 건너뛰기가 켜져 있으면 자비 건은 작업이 끝나면 출고 대기로", async () => {

@@ -5,7 +5,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { addStepPhoto, assignRest, assignStep, createWorkOrder, finishStep, removeStepPhoto, saveWorkHeader, setManualWorkOrder, startStep, assignGroup, finishGroup, assignCells, claimCells, finishCells, finishRest, startCells, unclaimCells } from "@/modules/repair/work";
+import { addStepPhoto, assignRest, assignStep, createWorkOrder, finishStep, removeStepPhoto, saveWorkHeader, setManualWorkOrder, startStep, assignGroup, finishGroup, assignCells, claimCells, finishCells, finishRest, startCells, unclaimCells, moveCell } from "@/modules/repair/work";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
@@ -81,6 +81,9 @@ export async function workAction(form: FormData) {
         for (const k of ["colorCode", "paintMaker", "mixNo", "lot", "tempC", "minutes", "weld"]) if (form.has(k)) detail[k] = s(k);
         const r = await finishCells(db, user, id, s("process"), form.getAll("cells").map(String), { checks: form.getAll("checks").map(String), detail, note: s("stepNote") });
         msg = r.done ? (("skipped" in r && r.skipped) ? "모든 칸이 끝났습니다. 최종 검사 건너뛰기(간소화)로 출고 대기로 넘어갔습니다" : "모든 칸이 끝났습니다. 수리 건이 최종 검사 대기로 넘어갔고 품질 담당에게 알렸습니다") : "끝냈습니다";
+      } else if (intent === "moveCell") {
+        const r = await moveCell(db, user, id, s("cell"), s("workplaceId"));
+        msg = r.changed ? `${r.label} 자리를 바꿨습니다` : "같은 자리입니다";
       } else if (intent === "finishRest") {
         const r = await finishRest(db, user, id);
         msg = `남은 ${r.n}개를 끝냈습니다. ${("skipped" in r && r.skipped) ? "최종 검사 건너뛰기로 출고 대기로 넘어갔습니다" : "최종 검사 대기로 넘어갔습니다"}`;

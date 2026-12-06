@@ -2170,3 +2170,43 @@ export async function roProgress(db: Db, roId: string, damageIds: string[]) {
   ]);
   return damageProgress(damageIds, lines, steps);
 }
+
+/**
+ * 파츠×작업 칸의 작업장 바꾸기(대표 2026-12-06): 시작할 때 저절로 정한 자리를 같은 종류의 다른 작업장으로.
+ * 그 칸 담당·공장장만, 끝난 칸은 못 바꿈. 감사 로그 work.move 에 전·후
+ */
+export async function moveCell(
+  db: Db,
+  actor: Actor,
+  woId: string,
+  cellId: string,
+  workplaceId: string,
+  now = new Date(),
+) {
+  const { w, cells } = await partsRows(db, woId, [cellId]);
+  const c = cells[0];
+  if (!c) throw new WorkError("칸을 찾지 못했습니다");
+  if (c.endedAt) throw new WorkError("끝난 칸은 자리를 바꾸지 않습니다");
+  if (!mayWork(actor, c, true))
+    throw new WorkError("그 칸의 담당이나 공장장만 자리를 바꿉니다");
+  if (!workplaceId) throw new WorkError("바꿀 작업장을 골라 주세요");
+  if (workplaceId === c.workplaceId) return { changed: false, label: label(c) };
+  const [r] = await db
+    .select({ branchId: repairOrder.branchId })
+    .from(repairOrder)
+    .where(eq(repairOrder.id, w.repairOrderId));
+  const st = await workplaceState(db, r.branchId);
+  if (!candidatesFor(c.process, st.wps, st.kinds).some((x) => x.id === workplaceId))
+    throw new WorkError(`${processLabel(c.process)}에 쓰는 작업장이 아닙니다`);
+  await db.update(workStep).set({ workplaceId }).where(eq(workStep.id, c.id));
+  await db.update(workOrder).set({ updatedAt: now }).where(eq(workOrder.id, w.id));
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "work.move",
+    entityType: "work_order",
+    entityId: w.docNo,
+    before: { cell: label(c), workplaceId: c.workplaceId },
+    after: { cell: label(c), workplaceId },
+  });
+  return { changed: true, label: label(c) };
+}

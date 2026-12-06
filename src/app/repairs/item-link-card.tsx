@@ -17,11 +17,11 @@ const SEP = " - ";
 const head = (t: string) => (t.includes(SEP) ? t.slice(0, t.indexOf(SEP)) : t);
 const tail = (t: string) => (t.includes(SEP) ? `- ${t.slice(t.indexOf(SEP) + SEP.length).trim()}` : "");
 
-export function ItemLinkCard({ rows, issues }: { rows: LinkRow[]; issues: LinkIssue[] }) {
+export function ItemLinkCard({ rows, issues, fold }: { rows: LinkRow[]; issues: LinkIssue[]; /** 작업 지시서에서는 접어 둔다 */ fold?: "open" | "closed" }) {
   if (!rows.length && !issues.length) return null;
   const n = rows.filter((r) => r.no != null).length;
   return (
-    <Card title={`요청 항목 진행표 ${n}건`} help={{ kind: "panel", id: "ro.itemLink" }}>
+    <Card title={`요청 항목 진행표 ${n}건`} help={{ kind: "panel", id: "ro.itemLink" }} fold={fold}>
       {issues.length > 0 && (
         <ul className="mb-2 space-y-0.5 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
           {issues.map((i) => (
