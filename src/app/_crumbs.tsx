@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { MENU, TOP, type MenuGroup, type MenuItem } from "./_menu";
 import { pickActive } from "./_menu-active";
 import { menuAllowed, useNav } from "./_sidebar";
+import { keepScroll, loadTrail, nextTrail, saveTrail, scrollOf, shortSteps, touchTrail, trailFits, trailSteps, type CrumbStep, type How, type Snapshot, type Trail } from "./_trail";
 
 const ALL = [...TOP, ...MENU.flatMap((g) => g.items)];
 const HREFS = ALL.map((i) => i.href).filter((h): h is string => !!h);
@@ -24,9 +25,128 @@ const ss = () => {
 const Q_KEY = (href: string) => `crumb:q:${href}`;
 const T_KEY = (path: string) => `crumb:t:${path}`;
 
-type Step = { label: string; href?: string; menu?: { items: { label: string; href: string; on?: boolean }[]; tip: string } };
+type Step = CrumbStep;
 
-function useSteps(): Step[] | null {
+// ── 경로 밖 링크로 넘어간 뒤 돌아오기(대표 2026-12-06, _trail.ts) ──
+// 탭마다 기록 하나. 화면 주소가 바뀔 때 앞 화면(snapshot)과 비교해 이어 붙이거나 줄인다.
+let trailNow: Trail | null = null;
+let trailRead = false;
+const trailSubs = new Set<() => void>();
+const getTrail = () => {
+  if (!trailRead) {
+    trailRead = true;
+    trailNow = loadTrail(ss());
+  }
+  return trailNow;
+};
+const setTrail = (t: Trail | null) => {
+  trailNow = t;
+  saveTrail(ss(), t);
+  trailSubs.forEach((f) => f());
+};
+let snapshot: Snapshot | null = null;
+let lastUrl: string | null = null;
+let leaveY = 0;
+let pending: { how: How; at: number } | null = null;
+let wired = false;
+function wire() {
+  if (wired || typeof window === "undefined") return;
+  wired = true;
+  // 사이드 메뉴·메뉴 찾기·로고·알림·계정 메뉴, 경로의 메뉴 단계 = 새로 출발(이어 붙인 경로 지움)
+  document.addEventListener(
+    "click",
+    (e) => {
+      // 저장 안 함 경고(_leave-guard)가 먼저 막아도 표시는 남긴다(확인 뒤 옮겨 간다)
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]");
+      if (!a) return;
+      const mark = a.closest("[data-trail]")?.getAttribute("data-trail");
+      const reset = mark ? mark === "reset" : !!a.closest("#side-menu, #site-header");
+      if (reset) pending = { how: "reset", at: Date.now() };
+    },
+    true,
+  );
+  // 떠나기 직전 스크롤 위치(돌아오면 그 자리로)
+  const leave = () => (leaveY = window.scrollY);
+  document.addEventListener("click", leave, true);
+  document.addEventListener("submit", leave, true);
+  window.addEventListener("popstate", () => {
+    pending = { how: "pop", at: Date.now() };
+  });
+}
+
+/** 탭의 이어 붙인 경로. head 경로 하나만 기록을 바꾼다(track) */
+function useTrail(path: string, search: string, natural: Step[] | null, menu: string | undefined, title: string | undefined, track: boolean) {
+  const [, bump] = useState(0);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    const f = () => bump((n) => n + 1);
+    trailSubs.add(f);
+    return () => void trailSubs.delete(f);
+  }, []);
+  const href = search ? `${path}?${search}` : path;
+  // 주소가 바뀌면: 앞 화면과 비교해 이어 붙이기·줄이기·지우기
+  useEffect(() => {
+    if (!track || !natural) return;
+    wire();
+    if (lastUrl === href) return;
+    const first = lastUrl == null;
+    lastUrl = href;
+    let t = getTrail();
+    const p = pending && Date.now() - pending.at < 5000 ? pending.how : null;
+    pending = null;
+    if (snapshot && snapshot.path === path) {
+      // 같은 화면에서 탭·기간만 바뀜
+      if (t) setTrail(touchTrail(t, path, href));
+    } else {
+      const how: How = first ? "load" : (p ?? "push");
+      const prev = snapshot && { ...snapshot, scroll: leaveY };
+      if (t && prev) t = keepScroll(t, prev.path, leaveY);
+      const next = nextTrail(t, prev, { path, href, menu }, how);
+      if (next || t) setTrail(next);
+      // 지나온 화면으로 돌아오면 보던 자리로
+      const y = how === "push" ? scrollOf(t, path) : undefined;
+      // 새 화면은 위에서 시작하므로, 그린 뒤(늦게 오면 조금 더 기다려) 그 자리로. 그 사이 사람이 스크롤했으면 그대로 둔다
+      if (y) {
+        let tries = 0;
+        const go = () => {
+          if (window.scrollY > 4) return;
+          window.scrollTo(0, y);
+          if (Math.abs(window.scrollY - y) > 4 && ++tries < 8) setTimeout(go, 150);
+        };
+        setTimeout(go, 60);
+      }
+    }
+  });
+  // 지금 화면을 '앞 화면'으로 기억해 둔다(제목이 늦게 와도 따라감)
+  useEffect(() => {
+    if (!track || !natural || lastUrl !== href) return;
+    const t = getTrail();
+    const steps = t && trailFits(t, path) ? trailSteps(t, natural, path, title) : natural;
+    snapshot = { path, href, steps, menu };
+    if (t && title) {
+      const l = t.links.find((x) => x.path === path);
+      if (l && l.label !== title) setTrail(touchTrail(t, path, href, title));
+    }
+  });
+  if (!mounted || !natural) return natural;
+  const t = getTrail();
+  if (!t || !trailFits(t, path)) return natural;
+  return trailSteps(t, natural, path, title);
+}
+
+function useSteps(track = false): Step[] | null {
+  const path0 = usePathname();
+  const search0 = useSearchParams().toString();
+  const { page } = useNav();
+  const natural = useNatural();
+  const pick = natural && pickActive(HREFS, path0, search0);
+  const title = page?.path === path0 ? page.title : undefined;
+  return useTrail(path0, search0, natural, pick ?? undefined, title, track);
+}
+
+function useNatural(): Step[] | null {
   const path = usePathname();
   const search = useSearchParams().toString();
   const { roles, hidden, page: page0 } = useNav();
@@ -105,7 +225,8 @@ function useSteps(): Step[] | null {
 
 /** 경로. inline 이면 화면 제목 위 작은 한 줄(태블릿·휴대폰) */
 export function Crumbs({ inline = false, className = "" }: { inline?: boolean; className?: string }) {
-  const steps = useSteps();
+  const all = useSteps(!inline);
+  const steps = inline && all ? shortSteps(all) : all;
   const path = usePathname();
   const [drop, setDrop] = useState<number | null>(null);
   const box = useRef<HTMLElement>(null);
@@ -133,9 +254,21 @@ export function Crumbs({ inline = false, className = "" }: { inline?: boolean; c
           const last = i === steps.length - 1;
           return (
             <li key={i} className={`relative flex min-w-0 items-center ${last ? "shrink" : "shrink-[2]"}`}>
-              {i > 0 && <span aria-hidden className="px-0.5 text-xs text-[var(--muted)]">›</span>}
+              {i > 0 &&
+                (s.join ? (
+                  <span aria-label="에서 넘어옴" title="경로 밖 링크로 넘어온 화면" className="px-1 font-extrabold text-[var(--warn)]">
+                    :
+                  </span>
+                ) : (
+                  <span aria-hidden className="px-0.5 text-xs text-[var(--muted)]">›</span>
+                ))}
               {s.href && !last ? (
-                <Link href={s.href} className={`flex ${pad} min-w-0 items-center rounded-md text-[var(--fg)]/80 hover:bg-[var(--surface-2)] hover:text-[var(--fg)]`}>
+                <Link
+                  href={s.href}
+                  data-trail={s.origin || s.join ? "keep" : "reset"}
+                  title={s.origin ? "누르면 이 화면으로 돌아갑니다(보던 자리 그대로)" : undefined}
+                  className={`flex ${pad} min-w-0 items-center rounded-md hover:bg-[var(--surface-2)] hover:text-[var(--fg)] ${s.origin ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent)]" : "text-[var(--fg)]/80"}`}
+                >
                   <span className="truncate">{s.label}</span>
                 </Link>
               ) : s.menu && !s.href ? (
@@ -166,11 +299,13 @@ export function Crumbs({ inline = false, className = "" }: { inline?: boolean; c
                 </button>
               )}
               {drop === i && s.menu && (
-                <div className="absolute top-full left-0 z-50 mt-1 max-h-[70vh] w-max max-w-[18rem] min-w-52 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1 text-sm shadow-[var(--shadow-lg)]">
+                <div className="absolute top-full left-0 z-50 mt-1 max-h-[70vh] w-max max-w-[22rem] min-w-52 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1 text-sm shadow-[var(--shadow-lg)]">
+                  {s.menu.head && <p className="px-2.5 pt-1 pb-0.5 text-xs text-[var(--muted)]">{s.menu.head}</p>}
                   {s.menu.items.map((m) => (
                     <Link
                       key={m.href + m.label}
                       href={m.href}
+                      data-trail={m.reset === false ? "keep" : "reset"}
                       aria-current={m.on ? "page" : undefined}
                       onClick={() => setDrop(null)}
                       className="flex min-h-9 items-center justify-between gap-3 rounded-md px-2.5 hover:bg-[var(--surface-2)] aria-[current=page]:bg-[var(--accent-soft)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent)] pointer-fine:min-h-8"
