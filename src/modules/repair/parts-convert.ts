@@ -272,12 +272,16 @@ async function fromRsc(
     const u = ups.find((x) => x.id === `c${i}`);
     out.push(u ? apply(c, u) : c);
   }
+  // 관제 파츠 이름이 우리와 다르면(예: '차량전체') 빠진 우리 칸의 줄을 넘겨받는다(대표 2026-12-06)
+  const kept = new Set(keep.flatMap((x) => x.lineIds));
+  const orphan = [...new Set(cells.filter((_, i) => drops.includes(`c${i}`)).flatMap((x) => x.lineIds))].filter((id) => !kept.has(id));
   for (const u of ups.filter((x) => !x.id)) {
-    const lineIds = [
+    const same = [
       ...new Set(
         keep.filter((x) => x.part === u.part).flatMap((x) => x.lineIds),
       ),
     ];
+    const lineIds = same.length ? same : orphan;
     out.push(
       apply({ part: u.part, process: u.process, lineIds, stdMinutes: 0 }, u),
     );
