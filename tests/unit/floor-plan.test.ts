@@ -30,9 +30,11 @@ const tb = (key: string, parts: [string, string | null, boolean][]) =>
 const find = (v: ReturnType<typeof placeCars>, id: string) => v.zones.find((q) => q.id === id)!;
 
 describe("처음 배치(관제 위치 현황 모양)", () => {
-  it("9곳 + 우리 앱 구역 2곳, 조색실·사무실은 다른 바탕색, 통행로는 빗금", () => {
+  it("관제 9곳 그대로(출고 대기·자리 안 정해짐 없음), 조색실·사무실은 다른 바탕색, 통행로는 빗금, 원진·모빌리티는 다른 회사", () => {
     const names = DEFAULT_PLAN.zones.map((q) => q.name);
-    expect(names).toEqual(["도장룸#1", "도장룸#2", "조색실", "샌딩룸#12-1", "샌딩룸#12-2", "출고 대기", "자리 안 정해짐", "통행로", "사무실", "모빌리티 판금 구역", "A구역", "원진 판금 구역"]);
+    expect(names).toEqual(["도장룸#1", "도장룸#2", "조색실", "샌딩룸#12-1", "샌딩룸#12-2", "통행로", "사무실", "모빌리티 판금 구역", "A구역", "원진 판금 구역"]);
+    expect(DEFAULT_PLAN.zones.find((q) => q.id === "wonjin")).toMatchObject({ role: "none", color: "other" });
+    expect(DEFAULT_PLAN.zones.find((q) => q.id === "a")).toMatchObject({ role: "room", color: "panel", ours: true });
     const color = (n: string) => DEFAULT_PLAN.zones.find((q) => q.name === n)!.color;
     expect(new Set([color("조색실"), color("사무실"), color("통행로"), color("도장룸#1"), color("샌딩룸#12-1")]).size).toBe(5);
     expect(color("통행로")).toBe("hatch");
@@ -64,13 +66,19 @@ describe("차 놓기", () => {
     expect(s1.fromRsc).toBe(true);
     expect(v.rscLocs).toEqual(["샌딩룸#12-1", "샌딩룸#12-2"]);
   });
-  it("배치도에 없는 관제 위치는 같은 차의 다른 구역(없으면 자리 안 정해짐)에, 이름은 알림용으로 모음", () => {
-    const v = placeCars([tb("t1", [["앞범퍼", "B구역", false], ["차체", "A구역", false]]), tb("t2", [["차체", "C구역", false]])], DEFAULT_PLAN, {}, {});
-    expect(find(v, "a").tiles[0].parts.map((p) => p.name)).toEqual(["차체", "앞범퍼"]);
-    expect(find(v, "unplaced").tiles.map((t) => t.rowKey)).toEqual(["t2"]);
+  it("배치도에 없는 관제 위치는 같은 차의 다른 구역(없으면 자리 없음)에, 이름은 알림용으로 모음. 다른 회사 구역은 알림 안 함", () => {
+    const v = placeCars([tb("t1", [["앞범퍼", "B구역", false], ["차체", "A구역", false]]), tb("t2", [["차체", "C구역", false]]), tb("t3", [["차체", "원진 판금 구역", false]])], DEFAULT_PLAN, {}, {});
+    expect(find(v, "a").tiles[0].parts.map((p) => p.name)).toEqual(["차체", "앞범퍼(B구역)"]);
+    expect(v.loose.map((t) => t.rowKey)).toEqual(["t2", "t3"]);
     expect(v.unknown.sort()).toEqual(["B구역", "C구역"]);
   });
-  it("우리 차: 지금 공정 작업장 → 출고 대기 → 자리 안 정해짐, 손으로 옮긴 자리는 공정 시작보다 나중이면 먼저", () => {
+  it("관제 작업이 다 끝난 테크베이 차도 관제가 적은 파츠 위치에(검사·출고 대기여도)", () => {
+    const r = row({ key: "t9", ro: "t9", tags: ["테크베이"], from: "rsc", tone: "qc", work: [], parked: [{ part: "차체", loc: "A구역" }, { part: "기타 부품", loc: "A구역" }, { part: "앞범퍼", loc: null }] });
+    const v = placeCars([r], DEFAULT_PLAN, {}, {});
+    expect(find(v, "a").tiles.map((t) => [t.rowKey, t.parts.map((p) => p.name)])).toEqual([["t9", ["차체", "기타 부품"]]]);
+    expect(v.loose).toEqual([]);
+  });
+  it("우리 차: 지금 공정 작업장 → 자리 없음, 손으로 옮긴 자리는 공정 시작보다 나중이면 먼저", () => {
     const plan = cleanPlan({ ...DEFAULT_PLAN, zones: DEFAULT_PLAN.zones.map((q) => (q.id === "a" ? { ...q, workplaceId: "wp-a" } : q)) });
     const rows = [row({ key: "r1", ro: "r1" }), row({ key: "r2", ro: "r2", tone: "ready", state: "출고 대기" }), row({ key: "r3", ro: "r3", tone: "est" }), row({ key: "r4", ro: "r4" })];
     const spots = { r1: { wp: "wp-a", since: "2026-12-05T00:00:00Z", task: "판금" }, r4: { wp: "wp-a", since: "2026-12-05T00:00:00Z", task: "판금" } };
@@ -79,7 +87,7 @@ describe("차 놓기", () => {
     expect(find(v, "a").tiles.map((t) => t.rowKey)).toEqual(["r1", "r4"]); // r4: 손 자리가 공정 시작보다 앞
     expect(find(v, "a").tiles[0].task).toBe("판금");
     expect(find(v, "paint1").tiles.map((t) => t.rowKey)).toEqual(["r3"]);
-    expect(find(v, "ready").tiles.map((t) => t.rowKey)).toEqual(["r2"]); // 원진은 우리 차 안 놓음 → 손 자리 무시
+    expect(v.loose.map((t) => t.rowKey)).toEqual(["r2"]); // 원진은 다른 회사 구역 → 손 자리 무시, 출고 대기 구역 없음
   });
 });
 
@@ -108,39 +116,47 @@ describe("머묾·빈 방", () => {
   });
 });
 
-describe("배치도에서 작업장 등록·원진 판금 구역 자동 체크(2026-12-05)", () => {
-  it("구역마다 종류·자리·처음 체크를 짐작하고, 같은 이름·이미 이은 구역은 표시", async () => {
-    const { DEFAULT_PLAN, planWpRows } = await import("@/modules/dashboard/floor-plan");
+describe("배치도에서 작업장 등록·예전 배치 고치기(2026-12-06)", () => {
+  it("구역마다 종류·자리·처음 체크, 다른 회사 구역·사무실 다음은 빼거나 체크 안 함", async () => {
+    const { planWpRows } = await import("@/modules/dashboard/floor-plan");
     const plan = { ...DEFAULT_PLAN, zones: DEFAULT_PLAN.zones.map((q) => (q.id === "paint2" ? { ...q, workplaceId: "w2" } : q)) };
     const rows = planWpRows(plan, [
       { id: "w1", name: "도장룸 #1", active: true },
       { id: "w2", name: "도장 부스", active: true },
     ]);
     const by = Object.fromEntries(rows.map((r) => [r.name, r]));
-    expect(by["자리 안 정해짐"]).toBeUndefined();
     expect(by["도장룸#1"]).toMatchObject({ kind: "paint", on: true, existingId: "w1" });
     expect(by["도장룸#2"]).toMatchObject({ linkedName: "도장 부스", on: false });
     expect(by["샌딩룸#12-1"]).toMatchObject({ kind: "sand", bays: 1, on: true });
     expect(by["조색실"]).toMatchObject({ kind: "mix", on: true, linkable: false });
-    expect(by["A구역"]).toMatchObject({ kind: "waiting", on: true });
-    expect(by["출고 대기"]).toMatchObject({ kind: "waiting", on: true });
-    expect(by["원진 판금 구역"]).toMatchObject({ kind: "panel", on: false });
-    expect(by["모빌리티 판금 구역"]).toMatchObject({ on: false });
+    expect(by["A구역"]).toMatchObject({ kind: "panel", on: true });
+    expect(by["원진 판금 구역"]).toBeUndefined();
+    expect(by["모빌리티 판금 구역"]).toBeUndefined();
     expect(by["통행로"]).toMatchObject({ on: false });
   });
 
-  it("원진 판금 구역은 처음부터 '관제에 우리 차가 머물면 켜기', 예전에 저장한 배치도 원진만", async () => {
-    const { DEFAULT_PLAN, cleanPlan } = await import("@/modules/dashboard/floor-plan");
-    expect(DEFAULT_PLAN.zones.filter((q) => q.autoOurs).map((q) => q.id)).toEqual(["wonjin"]);
-    const old = cleanPlan({ ...DEFAULT_PLAN, zones: DEFAULT_PLAN.zones.map(({ autoOurs: _a, ...q }) => q) });
-    expect(old.zones.filter((q) => q.autoOurs).map((q) => q.id)).toEqual(["wonjin"]);
-  });
-
-  it("관제에서 우리 입고 차가 원진 판금 구역에 있으면 켤 구역으로 잡고, 관제에만 있는 차는 안 셈", async () => {
-    const { DEFAULT_PLAN, oursSeen } = await import("@/modules/dashboard/floor-plan");
-    const tile = (ro: string | null) => ({ key: "k", rowKey: "r", plate: "12가3456", model: "", ro, tb: true, fromRsc: true, ghost: !ro, tone: "plain" as never, state: "", late: 0, parts: [], task: null, also: [], since: null, over: 0 });
-    const view = (ro: string | null) => ({ rows: 19, unknown: [], rscLocs: [], zones: DEFAULT_PLAN.zones.map((q) => ({ ...q, cap: 0, tiles: q.id === "wonjin" ? [tile(ro)] : [] })) });
-    expect(oursSeen(view("ro1"))).toEqual([{ zoneId: "wonjin", name: "원진 판금 구역", plate: "12가3456" }]);
-    expect(oursSeen(view(null))).toEqual([]);
+  it("예전 판 배치: 출고 대기·자리 안 정해짐 빼고, 원진·모빌리티는 다른 회사, A구역은 판금. 자리·크기는 그대로", async () => {
+    const { upgradePlan } = await import("@/modules/dashboard/floor-plan");
+    const old = cleanPlan({
+      rows: 19,
+      alert: DEFAULT_PLAN.alert,
+      zones: [
+        { ...DEFAULT_PLAN.zones[0], x: 1 },
+        { id: "ready", name: "출고 대기", role: "ready", x: 45, y: 0, w: 9, h: 8, color: "ready" },
+        { id: "unplaced", name: "자리 안 정해짐", role: "unplaced", x: 54, y: 0, w: 10, h: 8, color: "plain" },
+        { id: "wonjin", name: "원진 판금 구역", role: "room", x: 52, y: 10, w: 12, h: 9, color: "panel", rsc: "원진 판금 구역", workplaceId: "w9", ours: true },
+        { id: "a", name: "A구역", role: "room", x: 32, y: 10, w: 20, h: 9, color: "wait", rsc: "A구역", ours: true },
+      ],
+    });
+    expect(old.v).toBe(1);
+    const { plan, changed } = upgradePlan(old);
+    expect(changed).toBe(true);
+    expect(plan.v).toBe(2);
+    expect(plan.zones.map((q) => q.id)).toEqual(["paint1", "wonjin", "a"]);
+    expect(plan.zones[0].x).toBe(1);
+    expect(plan.zones[1]).toMatchObject({ role: "none", color: "other", workplaceId: null, ours: false });
+    expect(plan.zones[2].color).toBe("panel");
+    expect(upgradePlan(plan).changed).toBe(false);
+    expect(upgradePlan(DEFAULT_PLAN).changed).toBe(false);
   });
 });

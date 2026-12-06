@@ -21,14 +21,15 @@ const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
 describe("공장 배치도", () => {
   it("저장 전에는 관제 모양 처음 배치, 공장장이 고치고 기술자는 못 고침", async () => {
     expect((await loadPlan(db)).saved).toBe(false);
-    const plan = { ...DEFAULT_PLAN, zones: DEFAULT_PLAN.zones.map((q) => (q.id === "wonjin" ? { ...q, ours: true } : q)) };
+    const plan = { ...DEFAULT_PLAN, zones: DEFAULT_PLAN.zones.map((q) => (q.id === "a" ? { ...q, ours: false } : q)) };
     await expect(savePlan(db, tech(), plan)).rejects.toThrow("공장장·대표");
     await savePlan(db, manager(), plan);
     const r = await loadPlan(db);
     expect(r.saved).toBe(true);
-    expect(r.plan.zones.find((q) => q.id === "wonjin")!.ours).toBe(true);
+    expect(r.plan.zones.find((q) => q.id === "a")!.ours).toBe(false);
     await resetPlan(db, owner());
-    expect((await loadPlan(db)).plan.zones.find((q) => q.id === "wonjin")!.ours).toBe(false);
+    expect((await loadPlan(db)).plan.zones.find((q) => q.id === "a")!.ours).toBe(true);
+    // 원진 판금 구역은 다른 회사 구역(차 안 놓음, 대표 2026-12-06)
     await expect(moveCar(db, manager(), "00000000-0000-4000-8000-000000000999", "wonjin")).rejects.toThrow("우리 차를 놓지 않게");
     await expect(moveCar(db, manager(), "00000000-0000-4000-8000-000000000999", "paint1")).rejects.toThrow("수리 건");
   });
