@@ -35,7 +35,7 @@ export async function saveItemsAction(form: FormData) {
   await run(which === "onboard" ? "onboard" : "items", async () => saveItemTexts(await getDb(), user, which, input), "저장했습니다. 다음 점검표·평가부터 이 이름을 씁니다");
 }
 
-/** 역량 직무·단계(대표 2026-12-06): 칸 이름 label_<키>·on_<키>·order_<키>, 새 직무 add_1~3, 단계 lvl_<n>·can_<n> */
+/** 역량 직무·단계(대표 2026-12-06): 칸 이름 label_<키>·on_<키>·order_<키>, 새 직무 add_1~10, 단계 lvl_<n>·can_<n> */
 export async function saveSkillBookAction(form: FormData) {
   const user = await requireUser();
   await run(
@@ -45,7 +45,7 @@ export async function saveSkillBookAction(form: FormData) {
       const cur = await loadPeopleBasis(db);
       return saveSkillBook(db, user, {
         skills: cur.skills.map((x) => ({ key: x.key, label: s(form, `label_${x.key}`), on: form.get(`on_${x.key}`) === "1", order: Number(s(form, `order_${x.key}`) || 999) })),
-        added: [1, 2, 3].map((i) => s(form, `add_${i}`)),
+        added: Array.from({ length: 10 }, (_, i) => s(form, `add_${i + 1}`)),
         levels: Object.fromEntries(["1", "2", "3", "4"].map((n) => [n, { label: s(form, `lvl_${n}`), can: s(form, `can_${n}`) }])),
         boardFilter: s(form, "boardFilter"),
         rscAlertMin: Number(s(form, "rscAlertMin")),

@@ -2,6 +2,7 @@
 import type { ProfileView } from "@/modules/staff/service";
 import { CONTRACT_KIND, GENDER } from "@/modules/staff/rules";
 import { JOBS, ROSTER_JOBS, jobByTitle } from "@/modules/staff/job-rules";
+import { RevealRows } from "../_reveal-rows";
 import { AddressField, DateField, SelectField, TextAreaField, TextField } from "../_input";
 
 const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
@@ -31,6 +32,7 @@ export function ProfileFields({ p, isNew = false }: { p: ProfileView | null; isN
       <TextAreaField help="staff.career" name="career" defaultValue={p?.career ?? ""} rows={2} />
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">자격증(최대 3개)</legend>
+        <RevealRows filled={lic.length} className="space-y-2">
         {[0, 1, 2].map((i) => (
           <div key={i} className="grid gap-3 md:grid-cols-3">
             <TextField help="staff.licName" name={`licName${i}`} defaultValue={lic[i]?.name ?? ""} />
@@ -38,6 +40,7 @@ export function ProfileFields({ p, isNew = false }: { p: ProfileView | null; isN
             <DateField help="staff.licOn" name={`licOn${i}`} defaultValue={lic[i]?.on ?? ""} quick={[]} />
           </div>
         ))}
+        </RevealRows>
       </fieldset>
       {!isNew && (
       <details className="rounded-md border border-[var(--line)] p-3" open={!!p?.leftOn}>
