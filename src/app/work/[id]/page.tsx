@@ -1,4 +1,6 @@
-import { lineLabeler } from "@/modules/repair/item-link";
+import { damageTags, lineLabeler } from "@/modules/repair/item-link";
+import { itemLinkOf } from "@/modules/repair/item-link-store";
+import { ItemLinkCard } from "../../repairs/item-link-card";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../_print-link";
 import Link from "next/link";
@@ -35,6 +37,7 @@ import {
 } from "../../repairs/damage-map";
 import { AssistForm } from "../../_assist";
 import {
+  CellPick,
   CheckGroup,
   DateField,
   NumberField,
@@ -225,6 +228,10 @@ export default async function WorkOrderPage({
   const fst = isTb ? await followState(db) : null;
   const follows = isTb && (await followActive(db));
   const rn = (p: string) => (fo ? rscNameOf(p, fo.map) : "");
+  // 요청 항목 진행표(접어 둠)·파츠 이름표의 요N·②-1(대표 2026-12-06). '작업 안 끝남'은 출고 때만
+  const linkAll = isTb ? await itemLinkOf(db, w.ro.id) : null;
+  const link = linkAll && { ...linkAll, issues: ["ready", "delivered"].includes(w.ro.status) ? linkAll.issues : linkAll.issues.filter((i) => i.at !== "release") };
+  const tags = damageTags(damages, isTb);
   const eqWarn = new Map(
     await Promise.all(
       [
@@ -345,11 +352,17 @@ export default async function WorkOrderPage({
         </div>
       )}
 
+      {link && link.rows.length > 0 && (
+        <div className="mt-4">
+          <ItemLinkCard rows={link.rows} issues={link.issues} fold="closed" />
+        </div>
+      )}
       <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="space-y-4 xl:col-span-2">
           {parts && (
             <PartsView
               noOf={noOf}
+              tagOf={(id) => tags.get(id) ?? ""}
               w={w}
               user={user}
               boss={boss}
@@ -987,6 +1000,7 @@ function PartsView({
   follows,
   eqWarn,
   noOf,
+  tagOf,
 }: {
   w: WO;
   user: { id: string; roles: readonly string[] };
@@ -1000,6 +1014,8 @@ function PartsView({
   eqWarn: Map<string, string[]>;
   /** 견적 줄 → 작업항목 번호(②-1) */
   noOf: (l: { damageId: string | null; subNo?: number | null }) => string;
+  /** 진단 부위 → 요청 꼬리표(요2·추1) */
+  tagOf: (damageId: string) => string;
 }) {
   const tech = boss || user.roles.includes("technician");
   const tasks = [...PART_TASKS, ...CAR_TASKS].filter((p) =>
@@ -1009,6 +1025,20 @@ function PartsView({
     const l = w.lines.find((x) => x.id === lid);
     return l ? `${noOf(l)} ${sideText(l.name)}` : "";
   };
+  // 칸의 연결 번호: 요청 꼬리표(요2)와 작업항목 번호(③-1·③-2). 관제 작업 번호는 마우스 올릴 때만(대표 2026-12-06)
+  const linkOf = (s: Cell) => {
+    const ls = s.lineIds.map((lid) => w.lines.find((x) => x.id === lid)).filter((l): l is (typeof w.lines)[number] => !!l);
+    const reqs = [...new Set(ls.map((l) => (l.damageId ? tagOf(l.damageId) : "")).filter(Boolean))].join("·");
+    const nos = [...new Set(ls.map((l) => noOf(l)))].join("·");
+    return [reqs, nos].filter(Boolean).join(" ");
+  };
+  const titleOf = (s: Cell) =>
+    [
+      ...s.lineIds.map(lineName).filter(Boolean),
+      s.rscTaskId != null ? `관제 작업 ${s.rscTaskId}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
   return (
     <>
       {tasks.map((p, ti) => {
@@ -1056,18 +1086,19 @@ function PartsView({
                   {cells.map((s) => (
                     <li
                       key={s.id}
-                      title={s.lineIds
-                        .map(lineName)
-                        .filter(Boolean)
-                        .join(" · ")}
+                      title={titleOf(s)}
                       className={`rounded-md border px-2 py-1 text-xs ${s.endedAt ? "border-[var(--ok)] bg-[var(--ok-soft)]" : s.startedAt ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}
                     >
-                      <b>{s.part ?? "차"}</b> · {s.assigneeName ?? "미정"}
+                      <span aria-hidden className={s.endedAt ? "text-[var(--ok)]" : s.startedAt ? "text-[var(--accent)]" : "text-[var(--muted)]"}>
+                        {s.endedAt ? "✓" : s.startedAt ? "▶" : "○"}
+                      </span>{" "}
+                      <b>{s.part ?? "차"}</b>
+                      {linkOf(s) && <span className="text-[var(--muted)]"> {linkOf(s)}</span>} · {s.assigneeName ?? "미정"}
                       {s.endedAt
                         ? ` · 끝 ${fmtTime(s.endedAt)}${s.rscAuto ? "(관제 저절로)" : ""}`
                         : s.startedAt
                           ? ` · ${fmtTime(s.startedAt)}~`
-                          : ""}
+                          : " · 안 함"}
                       {s.workplaceName && ` · ${s.workplaceName}`}
                     </li>
                   ))}
@@ -1106,82 +1137,113 @@ function PartsView({
                   >
                     <input type="hidden" name="woId" value={w.id} />
                     <input type="hidden" name="process" value={p} />
-                    <CheckGroup
+                    <CellPick
                       help="work.cells"
                       name="cells"
-                      options={left
-                        .filter(mineOk)
-                        .map((s) => ({
-                          value: s.id,
-                          label: `${s.part ?? "차"}${s.assignee && s.assignee !== user.id ? `(${s.assigneeName})` : ""}`,
-                        }))}
-                      defaultChecked={left
-                        .filter((s) => s.assignee === user.id || !s.assignee)
-                        .map((s) => s.id)}
-                    />
-                    <details>
-                      <summary className="cursor-pointer text-xs text-[var(--accent)]">
-                        끝낼 때: 자주 검사
-                        {subs.some(
-                          (x) => x === "sheet" || x === "color" || x === "dry",
-                        )
-                          ? "·기록"
-                          : ""}
-                      </summary>
-                      <div className="mt-2 space-y-2">
-                        <CheckGroup
-                          help="work.checks"
-                          name="checks"
-                          options={subs.flatMap((x) =>
-                            isProcess(x)
-                              ? procs[x].checks.map((c) => ({
-                                  value: checkValue(x, c),
-                                  label:
-                                    subs.length > 1
-                                      ? `${processLabel(x) === processLabel(p) ? "도장" : processLabel(x)}: ${c}`
-                                      : c,
-                                }))
-                              : [],
-                          )}
-                          allLabel={checkAll ? "모두 이상 없음" : undefined}
-                        />
-                        <DetailFields processes={subs} colorCode={colorCode} />
-                        <TextAreaField
-                          help="work.stepNote"
-                          name="stepNote"
-                          rows={2}
-                        />
-                      </div>
-                    </details>
-                    <p
-                      className={`text-xs ${needPhoto && perGroup === false && photos < 1 ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}
-                    >
-                      사진{" "}
-                      {needPhoto
-                        ? perGroup === false
-                          ? `1장 이상(지금 ${photos}장)`
-                          : perGroup > 0
-                            ? `${perGroup}장 이상(지금 ${photos}장)`
-                            : `선택(지금 ${photos}장)`
-                        : "필요 없음"}
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {left.some((s) => !s.startedAt) && (
-                        <SubmitButton
-                          variant="secondary"
-                          name="intent"
-                          value="startCells"
-                          noValidate
+                      options={left.filter(mineOk).map((s) => ({
+                        value: s.id,
+                        label: s.part ?? "차",
+                        doing: !!s.startedAt,
+                        sub: s.startedAt
+                          ? `${s.assigneeName ?? ""} ${fmtTime(s.startedAt)}~${s.workplaceName ? ` · ${s.workplaceName}` : ""}`.trim()
+                          : s.assignee && s.assignee !== user.id
+                            ? `안 함 · ${s.assigneeName ?? ""} 담당`
+                            : "안 함",
+                        title: titleOf(s),
+                      }))}
+                      startValue={left.some((s) => !s.startedAt) ? "startCells" : undefined}
+                      endValue="finishCells"
+                      between={
+                        <>
+                        <details>
+                          <summary className="cursor-pointer text-xs text-[var(--accent)]">
+                            끝낼 때: 자주 검사
+                            {subs.some(
+                              (x) => x === "sheet" || x === "color" || x === "dry",
+                            )
+                              ? "·기록"
+                              : ""}
+                          </summary>
+                          <div className="mt-2 space-y-2">
+                            <CheckGroup
+                              help="work.checks"
+                              name="checks"
+                              options={subs.flatMap((x) =>
+                                isProcess(x)
+                                  ? procs[x].checks.map((c) => ({
+                                      value: checkValue(x, c),
+                                      label:
+                                        subs.length > 1
+                                          ? `${processLabel(x) === processLabel(p) ? "도장" : processLabel(x)}: ${c}`
+                                          : c,
+                                    }))
+                                  : [],
+                              )}
+                              allLabel={checkAll ? "모두 이상 없음" : undefined}
+                            />
+                            <DetailFields processes={subs} colorCode={colorCode} />
+                            <TextAreaField
+                              help="work.stepNote"
+                              name="stepNote"
+                              rows={2}
+                            />
+                          </div>
+                        </details>
+                        <p
+                          className={`text-xs ${needPhoto && perGroup === false && photos < 1 ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}
                         >
-                          ▶ 시작
-                        </SubmitButton>
-                      )}
-                      <SubmitButton name="intent" value="finishCells">
-                        끝
-                      </SubmitButton>
-                    </div>
+                          사진{" "}
+                          {needPhoto
+                            ? perGroup === false
+                              ? `1장 이상(지금 ${photos}장)`
+                              : perGroup > 0
+                                ? `${perGroup}장 이상(지금 ${photos}장)`
+                                : `선택(지금 ${photos}장)`
+                            : "필요 없음"}
+                        </p>
+                        </>
+                      }
+                    />
                   </AssistForm>
                 )}
+                {(() => {
+                  // 자리 바꾸기(대표 2026-12-06): 작업 중인 내 칸(공장장은 모든 칸)을 같은 종류의 다른 작업장으로. 고를 곳이 둘 이상일 때만
+                  const movable = open ? left.filter((s) => s.startedAt && mineOk(s) && s.wpChoices.length > 1) : [];
+                  if (!movable.length) return null;
+                  return (
+                    <details>
+                      <summary className="cursor-pointer text-xs text-[var(--accent)]">
+                        자리 바꾸기
+                      </summary>
+                      <AssistForm
+                        id={`wtm-${w.id}-${p}`}
+                        action={workAction}
+                        className="mt-2 flex flex-wrap items-end gap-2"
+                      >
+                        <Hidden woId={w.id} intent="moveCell" />
+                        <SelectField
+                          help="work.moveCell"
+                          name="cell"
+                          required
+                          defaultValue={movable.length === 1 ? movable[0].id : undefined}
+                          placeholder="고르기"
+                          options={movable.map((s) => ({
+                            value: s.id,
+                            label: `${s.part ?? "차"}${s.workplaceName ? ` (지금 ${s.workplaceName})` : ""}`,
+                          }))}
+                        />
+                        <SelectField
+                          help="work.workplace"
+                          name="workplaceId"
+                          required
+                          placeholder="고르기"
+                          options={movable[0].wpChoices.map((x) => ({ value: x.id, label: x.name }))}
+                        />
+                        <SubmitButton variant="secondary">자리 저장</SubmitButton>
+                      </AssistForm>
+                    </details>
+                  );
+                })()}
                 {boss && open && left.length > 0 && (
                   <details>
                     <summary className="cursor-pointer text-xs text-[var(--accent)]">
