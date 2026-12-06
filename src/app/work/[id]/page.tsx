@@ -359,6 +359,7 @@ export default async function WorkOrderPage({
             <PartsView
               noOf={noOf}
               tagOf={(id) => tags.get(id) ?? ""}
+              reqText={new Map((link?.rows ?? []).map((r) => [r.key, r.text]))}
               w={w}
               user={user}
               boss={boss}
@@ -997,6 +998,7 @@ function PartsView({
   eqWarn,
   noOf,
   tagOf,
+  reqText,
 }: {
   w: WO;
   user: { id: string; roles: readonly string[] };
@@ -1012,6 +1014,8 @@ function PartsView({
   noOf: (l: { damageId: string | null; subNo?: number | null }) => string;
   /** 진단 부위 → 요청 꼬리표(요2·추1) */
   tagOf: (damageId: string) => string;
+  /** 요청 꼬리표 → 요청 글(마우스 올릴 때 보임) */
+  reqText: Map<string, string>;
 }) {
   const tech = boss || user.roles.includes("technician");
   const tasks = [...PART_TASKS, ...CAR_TASKS].filter((p) =>
@@ -1028,13 +1032,40 @@ function PartsView({
     const nos = [...new Set(ls.map((l) => noOf(l)))].join("·");
     return [reqs, nos].filter(Boolean).join(" ");
   };
-  const titleOf = (s: Cell) =>
-    [
-      ...s.lineIds.map(lineName).filter(Boolean),
-      s.rscTaskId != null ? `관제 작업 ${s.rscTaskId}` : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+  // 마우스 올릴 때(또는 눌러 초점) 크게 보이는 설명: 요청 글·견적 작업항목·관제 작업 번호(대표 2026-12-06 '글씨가 작다')
+  const tipOf = (s: Cell) => {
+    const ls = s.lineIds.map((lid) => w.lines.find((x) => x.id === lid)).filter((l): l is (typeof w.lines)[number] => !!l);
+    const reqs = [...new Set(ls.map((l) => (l.damageId ? tagOf(l.damageId) : "")).filter(Boolean))];
+    if (!ls.length && s.rscTaskId == null) return null;
+    return (
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute left-0 top-full z-30 mt-1 hidden w-max max-w-[min(28rem,90vw)] space-y-1.5 rounded-md border border-[var(--line)] bg-[var(--surface)] p-3 text-sm font-normal leading-snug text-[var(--fg)] shadow-[var(--shadow-lg)] group-hover:block group-focus:block"
+      >
+        {reqs.length > 0 && (
+          <span className="block">
+            <span className="block text-xs text-[var(--muted)]">업체 요청</span>
+            {reqs.map((t) => (
+              <span key={t} className="block">
+                <b className="text-[var(--accent)]">{t}</b> {reqText.get(t) ?? ""}
+              </span>
+            ))}
+          </span>
+        )}
+        {ls.length > 0 && (
+          <span className="block">
+            <span className="block text-xs text-[var(--muted)]">견적 작업항목</span>
+            {ls.map((l) => (
+              <span key={l.id} className="block">
+                <b>{noOf(l)}</b> {sideText(l.name)}
+              </span>
+            ))}
+          </span>
+        )}
+        {s.rscTaskId != null && <span className="block text-xs text-[var(--muted)]">관제 작업 번호 {s.rscTaskId}</span>}
+      </span>
+    );
+  };
   return (
     <>
       {tasks.map((p, ti) => {
@@ -1082,8 +1113,8 @@ function PartsView({
                   {cells.map((s) => (
                     <li
                       key={s.id}
-                      title={titleOf(s)}
-                      className={`rounded-md border px-2 py-1 text-xs ${s.endedAt ? "border-[var(--ok)] bg-[var(--ok-soft)]" : s.startedAt ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}
+                      tabIndex={0}
+                      className={`group relative rounded-md border px-2 py-1 text-xs ${s.endedAt ? "border-[var(--ok)] bg-[var(--ok-soft)]" : s.startedAt ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line)]"}`}
                     >
                       <span aria-hidden className={s.endedAt ? "text-[var(--ok)]" : s.startedAt ? "text-[var(--accent)]" : "text-[var(--muted)]"}>
                         {s.endedAt ? "✓" : s.startedAt ? "▶" : "○"}
@@ -1096,18 +1127,13 @@ function PartsView({
                           ? ` · ${fmtTime(s.startedAt)}~`
                           : " · 안 함"}
                       {s.workplaceName && ` · ${s.workplaceName}`}
+                      {tipOf(s)}
                     </li>
                   ))}
                 </ul>
                 {before.length > 0 && (
                   <p className="text-xs text-[var(--warn)]">
                     차례 알림(막지 않음): {before.join(", ")} 남음
-                  </p>
-                )}
-                {follows && left.length > 0 && (
-                  <p className="text-xs text-[var(--muted)]">
-                    테크베이 관제를 읽어 채워집니다. 공장장은 손으로 끝낼 수도
-                    있습니다.
                   </p>
                 )}
                 {can && warn.length > 0 && (
@@ -1145,7 +1171,6 @@ function PartsView({
                           : s.assignee && s.assignee !== user.id
                             ? `안 함 · ${s.assigneeName ?? ""} 담당`
                             : "안 함",
-                        title: titleOf(s),
                       }))}
                       startValue={left.some((s) => !s.startedAt) ? "startCells" : undefined}
                       endValue="finishCells"
@@ -1248,7 +1273,7 @@ function PartsView({
                     <AssistForm
                       id={`wta-${w.id}-${p}`}
                       action={workAction}
-                      className="mt-2 grid gap-2 md:grid-cols-3"
+                      className="mt-2 flex flex-wrap items-end gap-2"
                     >
                       <Hidden woId={w.id} intent="assignCells" />
                       <CheckGroup
@@ -1272,11 +1297,9 @@ function PartsView({
                           label: `${u.name}(${u.role})`,
                         }))}
                       />
-                      <div className="self-end">
-                        <SubmitButton variant="secondary">
-                          담당 저장
-                        </SubmitButton>
-                      </div>
+                      <SubmitButton variant="secondary">
+                        담당 저장
+                      </SubmitButton>
                     </AssistForm>
                   </details>
                 )}
