@@ -53,26 +53,46 @@ export async function linesForRscPart(db: Db, woId: string, roId: string, itemId
 /**
  * 견적 줄이 비어 있는 파츠×작업 칸 채우기(대표 2026-12-06 33보6677 '공정 칸에 없습니다'):
  * 관제 파츠 이름이 우리 파츠와 다르면(예: '차량전체') 우리 칸은 빠지고 관제 칸이 줄 없이 더해졌다.
- * 그 관제 파츠가 맡은 요청의 줄 → 없으면 어느 칸에도 없는 승인 줄을 넣는다. 바꾼 칸 수
+ * 그 관제 파츠가 맡은 요청의 줄 → 없으면 어느 칸에도 없는 승인 줄을 넣는다.
+ * 줄이 있는 칸이라도, 어느 칸에도 없는 줄은 그 요청을 맡은 관제 파츠 칸에 더한다. 바꾼 칸
  */
 export async function fillEmptyCells(db: Db, woId: string, roId: string, d: RscDetail, byItem: Map<string, number>): Promise<{ id: string; lineIds: string[] }[]> {
   const steps = await db.select({ id: workStep.id, part: workStep.part, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId }).from(workStep).where(eq(workStep.workOrderId, woId));
-  const empty = steps.filter((s) => s.part && !s.lineIds.length);
-  if (!empty.length) return [];
   const [wo] = await db.select({ estimateId: workOrder.estimateId }).from(workOrder).where(eq(workOrder.id, woId));
   if (!wo?.estimateId) return [];
   const used = new Set(steps.flatMap((s) => s.lineIds));
   const loose = (await db.select({ id: estimateLine.id, approved: estimateLine.approved }).from(estimateLine).where(eq(estimateLine.estimateId, wo.estimateId)))
     .filter((l) => l.approved !== false && !used.has(l.id))
     .map((l) => l.id);
+  if (!loose.length) return [];
+  const partOf = (s: (typeof steps)[number]) => (s.rscTaskId != null ? d.tasks.find((t) => t.id === s.rscTaskId)?.partId : undefined);
   const out: { id: string; lineIds: string[] }[] = [];
-  for (const s of empty) {
-    const partId = s.rscTaskId != null ? d.tasks.find((t) => t.id === s.rscTaskId)?.partId : undefined;
+  for (const s of steps.filter((s) => s.part && !s.lineIds.length)) {
+    const partId = partOf(s);
     const byReq = partId != null ? await linesForRscPart(db, woId, roId, d.partItems?.[partId], byItem) : null;
     const lineIds = byReq ?? loose;
     if (!lineIds.length) continue;
     await db.update(workStep).set({ lineIds }).where(eq(workStep.id, s.id));
+    s.lineIds = lineIds;
     out.push({ id: s.id, lineIds });
+  }
+  // 어느 칸에도 없는 줄(관제에 없는 우리 파츠 칸을 지울 때 남음, 대표 2026-12-06 03소8346 요2·요6 도어) →
+  // 그 줄의 요청(요N)을 맡은 관제 파츠의 칸들에 더한다. 다른 칸에 이미 있는 줄은 옮기지 않는다
+  const orphan = new Set(loose.filter((id) => !steps.some((s) => s.lineIds.includes(id))));
+  if (!orphan.size) return out;
+  const parts = [...new Set(steps.map(partOf).filter((x): x is number => x != null))];
+  for (const partId of parts) {
+    const mine = ((await linesForRscPart(db, woId, roId, d.partItems?.[partId], byItem)) ?? []).filter((id) => orphan.has(id));
+    if (!mine.length) continue;
+    for (const s of steps.filter((s) => partOf(s) === partId)) {
+      const lineIds = [...s.lineIds, ...mine.filter((id) => !s.lineIds.includes(id))];
+      if (lineIds.length === s.lineIds.length) continue;
+      await db.update(workStep).set({ lineIds }).where(eq(workStep.id, s.id));
+      s.lineIds = lineIds;
+      const prev = out.find((o) => o.id === s.id);
+      if (prev) prev.lineIds = lineIds;
+      else out.push({ id: s.id, lineIds });
+    }
   }
   return out;
 }

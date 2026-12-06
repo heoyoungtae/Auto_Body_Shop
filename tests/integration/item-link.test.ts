@@ -131,6 +131,36 @@ describe("요청 항목 번호 사슬", () => {
     expect(link.rows.find((x) => x.key === "요2")!.cells).toHaveLength(2);
   });
 
+  it("어느 칸에도 없는 줄은 그 요청을 맡은 관제 파츠 칸에 더한다(03소8346 도어)", async () => {
+    const { roId } = await techbayRo(true);
+    const r = await runTechbayFast(db, advisor(), roId, now);
+    await db.update(estimateLine).set({ approved: true }).where(eq(estimateLine.estimateId, r.estimateId!));
+    const ls = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, r.estimateId!));
+    const ds = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+    const first = ls.filter((l) => l.damageId === ds[0].id).map((l) => l.id);
+    const second = ls.filter((l) => l.damageId === ds[1].id).map((l) => l.id);
+    expect(second.length).toBeGreaterThan(0);
+    const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-2", repairOrderId: roId, estimateId: r.estimateId!, mode: "parts" }).returning();
+    // 차체 칸은 요1 줄만 가짐, 요2 줄은 지워진 '도어캐치' 칸에 있었다가 갈 곳이 없어짐
+    await db.insert(workStep).values([
+      { workOrderId: wo.id, seq: 1, process: "putty", part: "차체", lineIds: first, rscTaskId: 601 },
+      { workOrderId: wo.id, seq: 2, process: "paint", part: "차체", lineIds: first, rscTaskId: 602 },
+    ]);
+    const d = {
+      id: 1, plate: "26허7952", status: "", createdAt: null, events: [], moves: [],
+      tasks: [601, 602].map((id) => ({ id, partId: 88, partName: "차체", name: "샌딩", status: "대기", startedAt: null, workStartedAt: null, completedAt: null, room: null })),
+      orderItems: [{ id: "1", content: "조 앞 범퍼 측면 긁힘 - 부분도색" }, { id: "2", content: "운 뒤 도어 찍힘 - 판금" }], partItems: { 88: ["1", "2"] },
+    };
+    const m = await pairRscItems(db, roId, d);
+    const filled = await fillEmptyCells(db, wo.id, roId, d, m);
+    expect(filled).toHaveLength(2);
+    for (const f of filled) expect([...f.lineIds].sort()).toEqual([...first, ...second].sort());
+    const link = await itemLinkOf(db, roId);
+    expect(link.issues.filter((i) => i.at === "work")).toEqual([]);
+    // 다시 읽어도 그대로
+    expect(await fillEmptyCells(db, wo.id, roId, d, m)).toHaveLength(0);
+  });
+
   it("지난 건 소급: 메모 글의 요청 번호와 작업항목 번호", async () => {
     const { roId } = await techbayRo(true);
     await runTechbayFast(db, advisor(), roId, now);
