@@ -9,7 +9,8 @@ import { policySetting, workOrder, workStep } from "@/db/schema";
 import { defaultPolicy, type PolicyKey } from "@/modules/platform/policy";
 import { assignmentIssue, PROCESS_SKILL } from "@/modules/staff/rules";
 import { defaultPeopleBasis, normPeopleBasis } from "@/modules/staff/people-basis";
-import { loadPeopleBasis, peopleBasisHistory, resetPeopleBasis, revertPeopleBasis, saveAssignBasis, saveItemTexts } from "@/modules/staff/people-basis-store";
+import { loadPeopleBasis, peopleBasisHistory, resetPeopleBasis, revertPeopleBasis, saveAssignBasis, saveItemTexts, saveSkillBook } from "@/modules/staff/people-basis-store";
+import { levelImpact } from "@/modules/staff/competency-impact";
 import { checkAssignment } from "@/modules/staff/service";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -42,7 +43,7 @@ describe("인사 기준", () => {
     expect(assignmentIssue("paint", { paint: 1 }, { paint: 3 }, 2)).toBeNull();
     expect(assignmentIssue("paint", { paint: 1 }, { paint: 3 }, 2, 4)).toMatch(/4단계/);
     expect(assignmentIssue("paint", { paint: 1 }, null, 2, 3, null)).toBeNull();
-    expect(PROCESS_SKILL.detach).toBe("sheet");
+    expect(PROCESS_SKILL.detach).toBe("detach");
   });
 
   it("공정 역량을 바꾸면 배정 확인이 그 역량을 본다", async () => {
@@ -84,5 +85,51 @@ describe("인사 기준", () => {
     expect((await loadPeopleBasis(db)).onboard).toEqual(defaultPeopleBasis().onboard);
     // 빈 이름·이상한 날수는 처음 값으로 읽는다
     expect(normPeopleBasis({ onboard: { contract: { label: "", day: -5 } } }).onboard.contract).toEqual(defaultPeopleBasis().onboard.contract);
+  });
+});
+
+describe("역량 직무·단계(2026-12-06)", () => {
+  it("옛 저장값은 탈착·부착·조색을 새 직무로 옮기고, 연마·조색·용접은 끈 채로 둔다", () => {
+    const pb = normPeopleBasis({ processSkill: { detach: "sheet", assemble: "sheet", color: "color", polish: "polish", paint: "" } });
+    expect(pb.processSkill.detach).toBe("detach");
+    expect(pb.processSkill.assemble).toBe("detach");
+    expect(pb.processSkill.color).toBe("paint");
+    expect(pb.processSkill.polish).toBe("");
+    expect(pb.processSkill.paint).toBe("");
+    expect(pb.skills.filter((x) => !x.on).map((x) => x.key)).toEqual(["weld", "color", "polish"]);
+  });
+
+  it("직무 이름·차례·켜기를 고치고 새 직무를 더하며, 끈 직무는 배정 확인에서 빠진다", async () => {
+    const pb = await loadPeopleBasis(db);
+    const skills = pb.skills.map((x, i) => ({ key: x.key, label: x.key === "equip" ? "보정" : x.label, on: x.key === "paint" ? false : x.on, order: x.key === "inspect" ? 0 : i + 1 }));
+    await saveSkillBook(db, owner(), { skills, added: ["유리 교환", ""], levels: { 1: { label: "배우는 중", can: "" } }, boardFilter: "all", rscAlertMin: 0 }, now);
+    const next = await loadPeopleBasis(db);
+    expect(next.skills[0].key).toBe("inspect");
+    expect(next.skills.find((x) => x.key === "equip")?.label).toBe("보정");
+    expect(next.skills.find((x) => x.label === "유리 교환")).toMatchObject({ key: "x1", on: true });
+    expect(next.levels["1"].label).toBe("배우는 중");
+    expect(next.levels["2"].label).toBe(defaultPeopleBasis().levels["2"].label);
+    expect([next.boardFilter, next.rscAlertMin]).toEqual(["all", 0]);
+    expect(await checkAssignment(db, "paint", ids.tech1, null)).toBeNull();
+    await expect(saveSkillBook(db, boss(), { skills, added: [], levels: {}, boardFilter: "all", rscAlertMin: 0 }, later(1))).rejects.toThrow(/대표/);
+    await expect(saveSkillBook(db, owner(), { skills, added: ["판금"], levels: {}, boardFilter: "all", rscAlertMin: 0 }, later(1))).rejects.toThrow(/이미/);
+    await resetPeopleBasis(db, owner(), "skillBook", later(2));
+    const back = await loadPeopleBasis(db);
+    expect(back.skills.find((x) => x.key === "paint")?.on).toBe(true);
+    expect(back.skills.find((x) => x.key === "x1")?.on).toBe(false);
+  });
+
+  it("단계를 고를 때 미치는 영향을 알려 준다", () => {
+    const base = { skill: "탈착·부착", uses: ["탈착", "부착"], inspect: false, minSolo: 2, mentorLevel: 3, inspectorLevel: 3, boardSolo: true, openSteps: 0, needsConfirm: false };
+    const up = levelImpact({ ...base, from: 0, to: 2 }).map((x) => x.text).join(" ");
+    expect(up).toMatch(/혼자 맡을 수 있게/);
+    expect(up).toMatch(/작업 보드/);
+    const down = levelImpact({ ...base, from: 3, to: 1, openSteps: 2, needsConfirm: true }).map((x) => x.text).join(" ");
+    expect(down).toMatch(/혼자 맡지 못합니다/);
+    expect(down).toMatch(/지도자로 정할 수 없게/);
+    expect(down).toMatch(/2건/);
+    expect(down).toMatch(/대표가 확인/);
+    expect(levelImpact({ ...base, uses: [], inspect: true, from: 2, to: 3 })[0].text).toMatch(/최종 검사를 시작할 수 있게/);
+    expect(levelImpact({ ...base, uses: [], from: 1, to: 2 }).map((x) => x.text).join(" ")).toMatch(/배정에는 쓰지 않는/);
   });
 });

@@ -12,6 +12,12 @@ import {
 } from "@/modules/repair/parts-board";
 import { partsMode } from "@/modules/repair/work";
 import { processLabel } from "@/modules/repair/work-rules";
+import { loadPolicy } from "@/modules/platform/policy";
+import { skillOf } from "@/modules/staff/people-basis";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
+import { currentLevels } from "@/modules/staff/service";
+import { eq } from "drizzle-orm";
+import { appUser } from "@/db/schema";
 import { requireUser } from "../../_lib/session";
 import {
   Badge,
@@ -36,19 +42,36 @@ export default async function PartsBoardPage({
   const q = await searchParams;
   const user = await requireUser();
   const db = await getDb();
-  const [all, on] = await Promise.all([
+  const [all, on, book, levels, pol] = await Promise.all([
     partsBoard(db, new Date(), user.viewBranchId),
     partsMode(db),
+    loadPeopleBasis(db),
+    currentLevels(db),
+    loadPolicy(db),
   ]);
+  const myLevels = levels.get(user.id) ?? {};
+  const activeIds = new Set((await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.active, true))).map((x) => x.id));
   const mineOnly = q.f === "mine";
+  // 역량(설정 › 인사 기준 › 역량 직무·단계 '작업 보드 거르기'): 기술자는 그 작업의 직무가 혼자 맡는 단계 이상인 빈 칸만
+  const minSolo = pol["competency.min_solo_level"];
+  const skillFits = (process: string) => {
+    if (book.boardFilter !== "solo" || !user.roles.includes("technician")) return true;
+    const sk = skillOf(book, process);
+    return !sk || (myLevels[sk] ?? 0) >= minSolo;
+  };
   const back = mineOnly ? "/work/board?f=mine" : "/work/board";
+  // 막히는 곳(대표 2026-12-06): 그 작업을 혼자 맡을 수 있는 사람이 없으면 머리 칸에 알림
+  const nobody = (t: string) => {
+    const sk = skillOf(book, t);
+    return !!sk && ![...levels.entries()].some(([uid, l]) => activeIds.has(uid) && (l[sk] ?? 0) >= minSolo);
+  };
   // 내 칸·잡을 수 있는 칸이 있는 차만
   const cars = mineOnly
     ? all.filter((c) =>
         c.cells.some((x) =>
           x.assignee === user.id
             ? !x.endedAt
-            : chipAction(user, x, c.rsc) !== "none",
+            : chipAction(user, x, c.rsc) !== "none" && skillFits(x.process),
         ),
       )
     : all;
@@ -115,6 +138,15 @@ export default async function PartsBoardPage({
                   {tasks.map((t) => (
                     <th key={t} className="px-1.5 py-1.5 font-medium">
                       {processLabel(t)}
+                      {nobody(t) && (
+                        <Link
+                          href="/staff/competency"
+                          className="block text-[10px] font-normal text-[var(--danger)] hover:underline"
+                          title="역량표에서 이 작업을 혼자 맡을 수 있는 사람이 없습니다. 잡으면 공장장에게 알림이 갑니다"
+                        >
+                          맡을 사람 없음
+                        </Link>
+                      )}
                     </th>
                   ))}
                 </tr>

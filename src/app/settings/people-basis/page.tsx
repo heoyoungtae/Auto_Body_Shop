@@ -10,19 +10,19 @@ import { DEFAULT_POLICY, loadPolicy, type PolicyKey } from "@/modules/platform/p
 import { seoulDateTime } from "@/modules/platform/time";
 import { processLabel } from "@/modules/repair/work-rules";
 import { LEAVE_KINDS } from "@/modules/staff/leave-rules";
-import { ASSIGN_ORDERS, ASSIGN_POOLS, defaultPeopleBasis, type PeopleBasis } from "@/modules/staff/people-basis";
+import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, onSkills, skillLabel, skillUses, type PeopleBasis } from "@/modules/staff/people-basis";
 import { isDefaultPeople, loadPeopleBasis, peopleBasisHistory } from "@/modules/staff/people-basis-store";
-import { LEVELS, SKILLS } from "@/modules/staff/rules";
 import { AssistForm } from "../../_assist";
 import { NumberField, RadioRow, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveEvalAction, saveItemsAction } from "./actions";
+import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveEvalAction, saveItemsAction, saveSkillBookAction } from "./actions";
 import { CRITERIA, EVAL_DEFAULTS, loadEvalOpts } from "@/modules/staff/work-eval";
 
 const TABS = [
   { k: "", label: "작업 배정" },
+  { k: "skills", label: "역량 직무·단계" },
   { k: "onboard", label: "신입 온보딩" },
   { k: "items", label: "평가·퇴직 항목" },
   { k: "numbers", label: "숫자 기준" },
@@ -69,11 +69,12 @@ export default async function PeopleBasisPage({ searchParams }: { searchParams: 
         {q.notice && <Notice>{q.notice}</Notice>}
       </div>
       {tab === "" && <AssignCard pb={pb} canEdit={canEdit} />}
+      {tab === "skills" && <SkillBookCard pb={pb} canEdit={canEdit} />}
       {tab === "onboard" && <OnboardCard pb={pb} canEdit={canEdit} />}
       {tab === "items" && <ItemsCards pb={pb} canEdit={canEdit} />}
       {tab === "numbers" && <NumbersCard canEdit={canEdit} />}
       {tab === "eval" && <EvalCard canEdit={canEdit} />}
-      {tab === "view" && <ViewCard />}
+      {tab === "view" && <ViewCard pb={pb} />}
       {tab === "history" && <HistoryCard canEdit={canEdit} />}
     </>
   );
@@ -88,7 +89,108 @@ function ResetForm({ which, label }: { which: string; label: string }) {
   );
 }
 
-const skillOpts = [{ value: "", label: "역량 확인 안 함" }, ...Object.entries(SKILLS).map(([value, label]) => ({ value, label }))];
+const skillOpts = (pb: PeopleBasis) => [{ value: "", label: "역량 확인 안 함" }, ...onSkills(pb).map((x) => ({ value: x.key, label: x.label }))];
+
+const inCls = "h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm";
+
+/** 역량 직무·단계(대표 2026-12-06 "제안대로 진행"): 역량 표의 열(직무)과 단계 뜻, 작업 보드 거르기, 관제 실적 알림 */
+function SkillBookCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
+  const uses = skillUses(pb, processLabel);
+  const changed = (["skills", "levels", "boardFilter", "rscAlertMin"] as const).some((k) => !isDefaultPeople(pb, k));
+  const body = (
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div>
+        <h3 className="mb-1 text-sm font-semibold">직무(역량 표의 열)</h3>
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-[var(--muted)]">
+            <tr>
+              <th className="w-14 py-1">차례</th>
+              <th className="py-1">이름</th>
+              <th className="py-1">쓰는 곳</th>
+              <th className="w-12 py-1 text-center">켜기</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--line)]">
+            {pb.skills.map((x, i) => (
+              <tr key={x.key} className={x.on ? "" : "text-[var(--muted)]"}>
+                <td className="py-1 pr-1">{canEdit ? <input name={`order_${x.key}`} type="number" min={1} max={99} defaultValue={i + 1} aria-label={`${x.label} 차례`} className={inCls} data-assist="grid" /> : i + 1}</td>
+                <td className="py-1 pr-1">{canEdit ? <input name={`label_${x.key}`} defaultValue={x.label} maxLength={20} required aria-label="직무 이름" className={inCls} data-assist="grid" /> : x.label}</td>
+                <td className="py-1 pr-1 text-xs text-[var(--muted)]">{uses.get(x.key)?.join(", ") || "배정 밖(기록만)"}</td>
+                <td className="py-1 text-center">{canEdit ? <input type="checkbox" name={`on_${x.key}`} value="1" defaultChecked={x.on} aria-label={`${x.label} 켜기`} className="size-5" data-assist="grid" /> : x.on ? "✔" : "끔"}</td>
+              </tr>
+            ))}
+            {canEdit &&
+              [1, 2, 3].map((n) => (
+                <tr key={n}>
+                  <td className="py-1 text-xs text-[var(--muted)]">새로</td>
+                  <td className="py-1 pr-1" colSpan={3}>
+                    <input name={`add_${n}`} maxLength={20} placeholder="＋ 직무 더하기(이름)" aria-label="새 직무 이름" className={inCls} data-assist="grid" />
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+        <p className="mt-1 text-xs text-[var(--muted)]">끈 직무는 표에서 빠지고 지난 평가는 이력에 남습니다. 어느 작업에 어느 직무를 볼지는 &apos;작업 배정&apos; 탭에서 고릅니다.</p>
+      </div>
+      <div>
+        <h3 className="mb-1 text-sm font-semibold">단계 이름과 할 수 있는 일</h3>
+        <table className="w-full text-sm">
+          <tbody className="divide-y divide-[var(--line)]">
+            {Object.entries(pb.levels).map(([n, l]) => (
+              <tr key={n}>
+                <td className="w-8 py-1 font-semibold">{n}</td>
+                <td className="w-28 py-1 pr-1">{canEdit ? <input name={`lvl_${n}`} defaultValue={l.label} maxLength={12} aria-label={`${n}단계 이름`} className={inCls} data-assist="grid" /> : l.label}</td>
+                <td className="py-1">{canEdit ? <input name={`can_${n}`} defaultValue={l.can} maxLength={60} aria-label={`${n}단계 할 수 있는 일`} className={inCls} data-assist="grid" /> : l.can}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <h3 className="mt-3 mb-1 text-sm font-semibold">쓰는 방법</h3>
+        <div className="space-y-2 text-sm">
+          <label className="flex flex-wrap items-center gap-2">
+            <span className="w-52 text-[var(--muted)]">작업 보드 &apos;내가 할 수 있는 작업만&apos;</span>
+            {canEdit ? (
+              <select name="boardFilter" defaultValue={pb.boardFilter} className={`${inCls} w-auto`} data-assist="grid">
+                {Object.entries(BOARD_FILTERS).map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              BOARD_FILTERS[pb.boardFilter]
+            )}
+          </label>
+          <label className="flex flex-wrap items-center gap-2">
+            <span className="w-52 text-[var(--muted)]">관제 실적 알림(0 = 끔)</span>
+            {canEdit ? <input name="rscAlertMin" type="number" min={0} max={999} defaultValue={pb.rscAlertMin} className={`${inCls} w-20`} data-assist="grid" /> : pb.rscAlertMin}
+            <span className="text-xs text-[var(--muted)]">건 이상 해냈는데 단독 기준 미만이면 공장장에게</span>
+          </label>
+          <p className="text-xs text-[var(--muted)]">
+            혼자 맡는 단계·지도자 단계·최종 검사자 단계는{" "}
+            <Link href="/settings/people-basis?tab=numbers" className="text-[var(--accent)] hover:underline">
+              숫자 기준
+            </Link>{" "}
+            탭에 있습니다.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+  return (
+    <Card title="역량 직무·단계" help={{ kind: "panel", id: "set.pbSkills" }}>
+      {canEdit ? (
+        <AssistForm id="pb-skills" action={saveSkillBookAction} className="space-y-3">
+          {body}
+          <SubmitButton>역량 직무·단계 저장</SubmitButton>
+        </AssistForm>
+      ) : (
+        body
+      )}
+      {canEdit && changed && <ResetForm which="skillBook" label="역량 직무·단계를 처음 값으로" />}
+    </Card>
+  );
+}
 
 function AssignCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
   const changed = !isDefaultPeople(pb, "processSkill") || !isDefaultPeople(pb, "assignPool") || !isDefaultPeople(pb, "assignOrder");
@@ -103,7 +205,7 @@ function AssignCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
             <RadioRow help="pb.pool" name="assignPool" defaultValue={pb.assignPool} options={Object.entries(ASSIGN_POOLS).map(([value, label]) => ({ value, label }))} />
             <RadioRow help="pb.order" name="assignOrder" defaultValue={pb.assignOrder} options={Object.entries(ASSIGN_ORDERS).map(([value, label]) => ({ value, label }))} />
             {Object.keys(pb.processSkill).map((p) => (
-              <SelectField key={p} help="pb.skill" name={`skill_${p}`} label={processLabel(p)} defaultValue={pb.processSkill[p]} options={skillOpts} />
+              <SelectField key={p} help="pb.skill" name={`skill_${p}`} label={processLabel(p)} defaultValue={pb.processSkill[p]} options={skillOpts(pb)} />
             ))}
             <SubmitButton>작업 배정 저장</SubmitButton>
           </AssistForm>
@@ -116,7 +218,7 @@ function AssignCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
             {Object.entries(pb.processSkill).map(([p, sk]) => (
               <div key={p} className="contents">
                 <dt className="text-[var(--muted)]">{processLabel(p)}</dt>
-                <dd>{sk ? SKILLS[sk] : "역량 확인 안 함"}</dd>
+                <dd>{sk ? skillLabel(pb, sk) : "역량 확인 안 함"}</dd>
               </div>
             ))}
           </dl>
@@ -247,7 +349,7 @@ async function NumbersCard({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-function ViewCard() {
+function ViewCard({ pb }: { pb: PeopleBasis }) {
   return (
     <div className="grid items-start gap-4 md:grid-cols-2">
       <Card title={`근태 종류 ${Object.keys(LEAVE_KINDS).length}가지`} help={{ kind: "panel", id: "set.pbView" }}>
@@ -256,13 +358,19 @@ function ViewCard() {
       </Card>
       <Card title="역량 단계" help={{ kind: "panel", id: "set.pbView" }}>
         <ul className="text-sm">
-          {Object.entries(LEVELS).map(([n, l]) => (
+          {Object.entries(pb.levels).map(([n, l]) => (
             <li key={n}>
               {n}단계 {l.label} <span className="text-xs text-[var(--muted)]">— {l.can}</span>
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-xs text-[var(--muted)]">역량 표(F-11-02)의 단계 이름입니다. 직무 이름은 직무기술서에서 봅니다.</p>
+        <p className="mt-2 text-xs text-[var(--muted)]">
+          역량 표(F-11-02)의 단계 이름입니다.{" "}
+          <Link href="/settings/people-basis?tab=skills" className="text-[var(--accent)] hover:underline">
+            역량 직무·단계
+          </Link>{" "}
+          탭에서 고칩니다.
+        </p>
       </Card>
     </div>
   );

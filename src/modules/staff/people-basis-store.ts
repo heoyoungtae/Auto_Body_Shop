@@ -6,14 +6,15 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { ASSIGN_ORDERS, ASSIGN_POOLS, defaultPeopleBasis, normPeopleBasis, type PeopleBasis } from "./people-basis";
+import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, normPeopleBasis, type PeopleBasis, type SkillDef } from "./people-basis";
+import { isSkill } from "./rules";
 
 const KEY = "people.basis";
 const HISTORY_MAX = 50;
 type Actor = { id: string; roles: readonly Role[] };
 export type PeopleBasisHistory = { at: string; by: string; what: string; before: Partial<PeopleBasis> };
 type Stored = PeopleBasis & { history: PeopleBasisHistory[] };
-const PARTS = ["processSkill", "assignPool", "assignOrder", "onboard", "review", "exit"] as const;
+const PARTS = ["skills", "levels", "boardFilter", "rscAlertMin", "processSkill", "assignPool", "assignOrder", "onboard", "review", "exit"] as const;
 export type PeoplePart = (typeof PARTS)[number];
 
 async function loadStored(db: Db): Promise<Stored> {
@@ -23,7 +24,7 @@ async function loadStored(db: Db): Promise<Stored> {
   return { ...normPeopleBasis(d), history };
 }
 
-const pick = (d: PeopleBasis): PeopleBasis => ({ processSkill: d.processSkill, assignPool: d.assignPool, assignOrder: d.assignOrder, onboard: d.onboard, review: d.review, exit: d.exit });
+const pick = (d: PeopleBasis): PeopleBasis => ({ skills: d.skills, levels: d.levels, boardFilter: d.boardFilter, rscAlertMin: d.rscAlertMin, processSkill: d.processSkill, assignPool: d.assignPool, assignOrder: d.assignOrder, onboard: d.onboard, review: d.review, exit: d.exit });
 
 /** 지금 인사·작업 배정 기준(저장한 것이 없으면 처음 값) */
 export async function loadPeopleBasis(db: Db): Promise<PeopleBasis> {
@@ -68,6 +69,40 @@ export async function saveAssignBasis(db: Db, actor: Actor, input: { processSkil
   return put(db, actor, next, `작업 배정: ${what || "바꿈"}`, now);
 }
 
+/**
+ * 역량 직무·단계: 직무 이름·차례·켜기(새 직무 더하기), 단계 이름·뜻, 작업 보드 거르기, 관제 실적 알림 건수.
+ * 직무 키는 평가 기록과 묶여 있어 지우지 않고 끄기만 한다(지난 평가는 이력에 남음).
+ */
+export async function saveSkillBook(
+  db: Db,
+  actor: Actor,
+  input: { skills: { key: string; label: string; on: boolean; order: number }[]; added: string[]; levels: Record<string, { label: string; can: string }>; boardFilter: string; rscAlertMin: number },
+  now = new Date(),
+) {
+  mustEdit(actor);
+  if (!(input.boardFilter in BOARD_FILTERS)) throw new UserError("작업 보드 거르기를 골라 주세요");
+  if (!Number.isInteger(input.rscAlertMin) || input.rscAlertMin < 0 || input.rscAlertMin > 999) throw new UserError("관제 실적 알림 건수는 0~999로 적어 주세요(0 = 끔)");
+  const cur = await loadPeopleBasis(db);
+  const rows = input.skills.filter((x) => isSkill(x.key) && cur.skills.some((c) => c.key === x.key));
+  for (const r of rows) if (!r.label.trim()) throw new UserError("직무 이름을 비울 수 없습니다. 안 쓰면 '켜기'를 끄세요");
+  const ordered = rows.map((r, i) => ({ r, i })).sort((a, b) => (Number.isFinite(a.r.order) ? a.r.order : 999) - (Number.isFinite(b.r.order) ? b.r.order : 999) || a.i - b.i).map(({ r }) => r);
+  const skills: SkillDef[] = ordered.map((r) => ({ key: r.key, label: r.label.trim(), on: r.on }));
+  for (const c of cur.skills) if (!skills.some((x) => x.key === c.key)) skills.push(c);
+  let n = Math.max(0, ...skills.map((x) => (/^x(\d+)$/.exec(x.key) ? Number(/^x(\d+)$/.exec(x.key)![1]) : 0)));
+  for (const a of input.added.map((x) => x.trim()).filter(Boolean)) {
+    if (skills.some((x) => x.label === a)) throw new UserError(`'${a}'는 이미 있는 직무입니다`);
+    skills.push({ key: `x${++n}`, label: a, on: true });
+  }
+  const labels = skills.map((x) => x.label);
+  if (new Set(labels).size !== labels.length) throw new UserError("같은 이름의 직무가 둘 있습니다");
+  if (!skills.some((x) => x.on)) throw new UserError("켠 직무가 하나는 있어야 합니다");
+  const next = normPeopleBasis({ ...cur, skills, levels: input.levels, boardFilter: input.boardFilter, rscAlertMin: input.rscAlertMin });
+  const off = cur.skills.filter((c) => c.on && !next.skills.find((x) => x.key === c.key)?.on).map((c) => c.label);
+  const on = next.skills.filter((x) => x.on && !cur.skills.find((c) => c.key === x.key)?.on).map((x) => x.label);
+  const what = [on.length ? `켬 ${on.join("·")}` : "", off.length ? `끔 ${off.join("·")}` : ""].filter(Boolean).join(", ");
+  return put(db, actor, next, `역량 직무·단계${what ? `: ${what}` : ""}`, now);
+}
+
 /** 신입 온보딩·인사 평가·퇴직 점검 항목 이름(과 기한·누가) */
 export async function saveItemTexts(db: Db, actor: Actor, which: "onboard" | "review" | "exit", input: Record<string, Record<string, string>>, now = new Date()) {
   mustEdit(actor);
@@ -78,8 +113,13 @@ export async function saveItemTexts(db: Db, actor: Actor, which: "onboard" | "re
   return put(db, actor, next, name, now);
 }
 
-const RESET: Record<PeoplePart | "assign", string> = {
+const RESET: Record<PeoplePart | "assign" | "skillBook", string> = {
   assign: "작업 배정을 처음 값으로",
+  skillBook: "역량 직무·단계를 처음 값으로",
+  skills: "역량 직무를 처음 값으로",
+  levels: "역량 단계 이름을 처음 값으로",
+  boardFilter: "작업 보드 거르기를 처음 값으로",
+  rscAlertMin: "관제 실적 알림을 처음 값으로",
   processSkill: "공정 역량을 처음 값으로",
   assignPool: "자동 배정 대상을 처음 값으로",
   assignOrder: "배정 차례를 처음 값으로",
@@ -93,7 +133,16 @@ export const isPeopleReset = (s: string): s is PeopleReset => s in RESET;
 export async function resetPeopleBasis(db: Db, actor: Actor, which: PeopleReset, now = new Date()) {
   const cur = await loadPeopleBasis(db);
   const def = defaultPeopleBasis();
-  const next = which === "assign" ? { ...cur, processSkill: def.processSkill, assignPool: def.assignPool, assignOrder: def.assignOrder } : { ...cur, [which]: def[which] };
+  // 직무 목록을 처음 값으로 돌려도 설정에서 더한 직무는 끈 채로 남긴다(평가 기록과 묶임)
+  const keepAdded = (s: PeopleBasis["skills"]) => [...s, ...cur.skills.filter((c) => !s.some((x) => x.key === c.key)).map((c) => ({ ...c, on: false }))];
+  const next =
+    which === "assign"
+      ? { ...cur, processSkill: def.processSkill, assignPool: def.assignPool, assignOrder: def.assignOrder }
+      : which === "skillBook"
+        ? { ...cur, skills: keepAdded(def.skills), levels: def.levels, boardFilter: def.boardFilter, rscAlertMin: def.rscAlertMin }
+        : which === "skills"
+          ? { ...cur, skills: keepAdded(def.skills) }
+          : { ...cur, [which]: def[which] };
   return put(db, actor, next, RESET[which], now);
 }
 

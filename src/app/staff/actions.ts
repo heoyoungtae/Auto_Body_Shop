@@ -70,6 +70,26 @@ export async function assessAction(form: FormData) {
   redirect(noticeUrl(back, msg));
 }
 
+/** 역량 표에서 칸(하나 또는 여러 칸)을 골라 한 번에 평가. cells = "직원id|직무" 여럿 */
+export async function assessCellsAction(form: FormData) {
+  const user = await requireUser();
+  const s = (k: string) => String(form.get(k) ?? "").trim();
+  const back = "/staff/competency";
+  const cells = form.getAll("cells").map(String).filter((x) => x.includes("|"));
+  let confirmed = false;
+  try {
+    if (!cells.length) throw new Error("칸을 골라 주세요");
+    const db = await getDb();
+    for (const c of cells) {
+      const [userId, skill] = c.split("|");
+      confirmed = (await assessCompetency(db, user, { userId, skill, level: Number(s("level")), note: s("note"), assessedOn: s("assessedOn") })).confirmed;
+    }
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, `${cells.length}칸을 저장했습니다. ${confirmed ? "대표 평가라서 바로 반영했습니다" : "대표가 확인하면 반영됩니다"}`));
+}
+
 export async function confirmAction(form: FormData) {
   const user = await requireUser();
   const ok = form.get("ok") === "1";

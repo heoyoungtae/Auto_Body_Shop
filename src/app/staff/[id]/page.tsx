@@ -4,7 +4,9 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { seoulDate } from "@/modules/platform/time";
-import { CONTRACT_KIND, LEVELS, SKILLS, tenureText } from "@/modules/staff/rules";
+import { CONTRACT_KIND, tenureText } from "@/modules/staff/rules";
+import { levelLabel, skillLabel } from "@/modules/staff/people-basis";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { canSeeRoster, competencyHistory, getProfile } from "@/modules/staff/service";
 import { DOC_KINDS, DOC_STATUS, type DocKind } from "@/modules/staff/contract-rules";
 import { listDocuments } from "@/modules/staff/documents";
@@ -38,7 +40,7 @@ export default async function StaffProfilePage({ params, searchParams }: { param
       </>
     );
   }
-  const [p, hist, docs, onboard] = await Promise.all([getProfile(db, user, id), competencyHistory(db, id), listDocuments(db, user, id), onboardingOf(db, id)]);
+  const [p, hist, docs, onboard, pb] = await Promise.all([getProfile(db, user, id), competencyHistory(db, id), listDocuments(db, user, id), onboardingOf(db, id), loadPeopleBasis(db)]);
   const jobKey = jobByTitle(p?.job);
   const has = (k: DocKind) => docs.some((r) => r.d.kind === k && r.d.status !== "cancelled");
   const today = seoulDate();
@@ -154,7 +156,7 @@ export default async function StaffProfilePage({ params, searchParams }: { param
             <ul className="divide-y divide-[var(--line)] text-sm">
               {hist.map(({ c, by }) => (
                 <li key={c.id} className="py-2">
-                  <b>{SKILLS[c.skill as keyof typeof SKILLS] ?? c.skill}</b> {c.level}단계 {LEVELS[c.level as 1]?.label}{" "}
+                  <b>{skillLabel(pb, c.skill)}</b> {c.level ? `${c.level}단계 ${levelLabel(pb, c.level)}` : "없음"}{" "}
                   {c.confirmedAt ? <Badge tone="ok">확정</Badge> : c.rejectedAt ? <Badge tone="danger">되돌림</Badge> : <Badge tone="warn">대표 확인 대기</Badge>}
                   <span className="block text-xs text-[var(--muted)]">
                     {c.assessedOn} · {by ?? ""} · {c.note}
