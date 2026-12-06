@@ -62,13 +62,17 @@ export function ItemLinkCard({ rows, issues, fold }: { rows: LinkRow[]; issues: 
                     : "—"}
                 </td>
                 <td className="py-1.5 pr-2">
-                  {r.cells.length
-                    ? r.cells.map((c, i) => (
-                        <span key={i} className={`block ${c.done ? "text-[var(--ok)]" : ""}`} title={c.rsc ? "관제 작업과 번호로 이어짐" : undefined}>
-                          {c.done ? "✓" : c.started ? "▶" : "○"} {c.label}
-                        </span>
-                      ))
-                    : "—"}
+                  {r.cells.map((c, i) => (
+                    <span key={i} className={`block ${c.done ? "text-[var(--ok)]" : ""}`} title={c.rsc ? "관제 작업과 번호로 이어짐" : undefined}>
+                      {c.done ? "✓" : c.started ? "▶" : "○"} {c.label}
+                    </span>
+                  ))}
+                  {r.sameAs?.length ? (
+                    <span className="block text-xs text-[var(--muted)]" title="여러 요청에 걸린 칸(차체 탈착·부착 등)은 처음 줄에만 보입니다">
+                      {r.sameAs.join("·")}과 같은 칸 함께
+                    </span>
+                  ) : null}
+                  {!r.cells.length && !r.sameAs?.length && "—"}
                 </td>
                 <td className="py-1.5 pr-2">{r.result || "—"}</td>
                 <td className="py-1.5">

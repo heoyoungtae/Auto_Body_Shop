@@ -122,6 +122,8 @@ export type LinkRow = {
   parts: string[];
   lines: { no: string; name: string; approved: boolean | null }[];
   cells: LinkCell[];
+  /** 이 줄에도 걸리지만 앞 줄에 이미 보인 칸(차체 탈착·부착 등): 보인 줄 번호. 칸은 한 번만 보인다(대표 2026-12-06) */
+  sameAs?: string[];
   result: string;
   state: string;
 };
@@ -148,6 +150,14 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
   const label = (d: LinkDamage) => withTag(`${circled(d.seq)} ${partName(d.part, d.subPart)}`, tags.get(d.id));
   const issues: LinkIssue[] = [];
   const rows: LinkRow[] = [];
+  // 칸은 진행표에 한 번만(대표 2026-12-06 "중복해서 표시하지 않는다"): 처음 걸린 줄에 보이고, 뒤 줄은 '요1과 같은 칸'
+  const shownAt = new Map<string, string>();
+  const view = (key: string, cs: LinkStep[]) => {
+    const mine = cs.filter((c) => !shownAt.has(c.id));
+    const same = [...new Set(cs.filter((c) => shownAt.has(c.id)).map((c) => shownAt.get(c.id)!))];
+    for (const c of mine) shownAt.set(c.id, key);
+    return { cells: mine.map((c) => ({ label: stepLabel(c), done: !!c.endedAt, started: !!c.startedAt, rsc: c.rscTaskId != null })), ...(same.length ? { sameAs: same } : {}) };
+  };
   const resultOf = (r: ReqLine) => (r.ext ? x.results.find((y) => y.hashId === r.ext) : undefined) ?? x.results.find((y) => norm(y.content) === norm(r.text));
   const linesOf = (ds: LinkDamage[]) => (x.lines ?? []).filter((l) => l.damageId && ds.some((d) => d.id === l.damageId));
   const cellsOf = (ls: LinkLine[]) => (x.steps ?? []).filter((s) => s.lineRoots.some((r) => ls.some((l) => l.root === r)));
@@ -178,7 +188,7 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
       rsc: r.rsc ?? "",
       parts: ds.map(label),
       lines: ls.map(lineView),
-      cells: cs.map((c) => ({ label: stepLabel(c), done: !!c.endedAt, started: !!c.startedAt, rsc: c.rscTaskId != null })),
+      ...view(`요${r.no}`, cs),
       result: res?.result ?? "",
       state,
     });
@@ -190,7 +200,7 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
   for (const d of x.damages.filter((y) => !y.reqNos.length).sort((a, b) => a.seq - b.seq)) {
     const ls = linesOf([d]);
     const cs = cellsOf(ls.filter((l) => l.approved !== false));
-    rows.push({ key: tags.get(d.id) || circled(d.seq), no: null, text: partName(d.part, d.subPart), ext: "", rsc: "", parts: [label(d)], lines: ls.map(lineView), cells: cs.map((c) => ({ label: stepLabel(c), done: !!c.endedAt, started: !!c.startedAt, rsc: c.rscTaskId != null })), result: "", state: stateOf([d], ls, cs) });
+    rows.push({ key: tags.get(d.id) || circled(d.seq), no: null, text: partName(d.part, d.subPart), ext: "", rsc: "", parts: [label(d)], lines: ls.map(lineView), ...view(tags.get(d.id) || circled(d.seq), cs), result: "", state: stateOf([d], ls, cs) });
   }
   // 부위 번호마다 작업항목이 하나 이상(지금 견적)
   if (x.lines)

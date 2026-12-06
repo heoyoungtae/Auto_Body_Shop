@@ -50,6 +50,11 @@ describe("파츠×작업", () => {
     expect(
       cells.filter((c) => c.part === "앞범퍼" && c.process === "detach"),
     ).toHaveLength(1);
+    // 떼는 파츠가 있으면 차체 탈착·부착도(대표 2026-12-06), 그 탈부착 줄에 잇고 시간 0
+    expect(at("차체", "detach")).toMatchObject({ lineIds: ["b"], stdMinutes: 0 });
+    expect(at("차체", "assemble")).toMatchObject({ lineIds: ["b"], stdMinutes: 0 });
+    const off = buildCells([line("b", "앞범퍼 탈부착", "detach", "DET-f_bumper", 40, "f_bumper")], { ...DEFAULT_PARTS_TASK, bodyDetach: false });
+    expect(off.some((c) => c.part === "차체")).toBe(false);
   });
 
   it("관제 기록으로 학습: 그 줄에 붙는 파츠와 작업", () => {
@@ -79,6 +84,14 @@ describe("파츠×작업", () => {
       n: 3,
     });
     expect(l.tasks["차체|paint"]).toEqual({ tasks: ["putty", "paint"], n: 5 });
+  });
+
+  it("관제 '차량전체'(떼어낸 부품 없는 차체)는 차체로 합쳐 배운다(대표 2026-12-06)", () => {
+    const body: LearnSample = { lines: [{ key: "hood", kind: "paint" }], rsc: [{ part: "차체", tasks: ["샌딩", "조색/도장"] }] };
+    const whole: LearnSample = { lines: [{ key: "hood", kind: "paint" }], rsc: [{ part: "차량전체", tasks: ["샌딩", "조색/도장"] }] };
+    const l = learn([body, whole, whole], 50);
+    expect(l.parts["hood"]).toMatchObject({ part: "차체", n: 3, share: 100 });
+    expect(l.tasks["차체|paint"]?.n).toBe(3);
   });
 
   it("관제 따라가기: 끝난 칸은 끝낸 사람, 출고 때 저절로 완료는 auto, 관제에 없는 시작 전 칸은 뺌", () => {

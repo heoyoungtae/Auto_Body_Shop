@@ -1,6 +1,6 @@
 // 견적 줄 ↔ 진단 번호 어긋남(대표 2026-12-03 캡처: RO-2612-0011 그랜저, 줄 이름이 한 칸씩 밀림)
 import { describe, expect, it } from "vitest";
-import { damageForName, lineDamageIssues, lineDamageNotices, lineMismatches, methodForLine, neighborInGroup, orderedLines, partsInLine } from "@/modules/repair/line-damage";
+import { damageForName, lineDamageIssues, lineDamageNotices, lineMismatches, methodForLine, mismatchMsg, reqMismatches, textLike, neighborInGroup, orderedLines, partsInLine } from "@/modules/repair/line-damage";
 import { BODY_PARTS, partName } from "@/modules/repair/body-map";
 
 const D = [
@@ -135,5 +135,34 @@ describe("견적 줄 순서(번호순 + ▲▼)", () => {
     expect(neighborInGroup(o, "b", "up")?.id).toBe("a");
     expect(neighborInGroup(o, "e", "down")).toBeNull();
     expect(neighborInGroup(o, "c", "up")).toBeNull();
+  });
+});
+
+describe("업체 요청 글로 보는 어긋남(대표 2026-12-06 08어8149)", () => {
+  const ds = [
+    { id: "d1", seq: 1, part: "f_bumper", reqNos: [2] },
+    { id: "d2", seq: 2, part: "grille", reqNos: [1] },
+  ];
+  const reqs = [
+    { no: 1, text: "하단 라디에이터그릴 유격 - 재조립" },
+    { no: 2, text: "전면 범퍼 프론트립 파손 - 정비" },
+  ];
+  it("요1 글과 같은 줄이 ①(요2)에 묶이면 ②를 권한다", () => {
+    const lines = [
+      { id: "a", damageId: "d1", name: "앞범퍼 탈부착", category: "detach" },
+      { id: "b", damageId: "d1", name: "앞범퍼 프론트립", category: "part" },
+      { id: "c", damageId: "d1", name: "전면 하단 라디에이터 그릴 유격 - 보수", category: "repair" },
+    ];
+    const m = reqMismatches(lines, ds, reqs);
+    expect(m.map((x) => [x.lineId, x.suggest?.id, x.req?.no])).toEqual([["c", "d2", 1]]);
+    expect(mismatchMsg(m[0])).toContain("요1");
+  });
+  it("맞는 번호에 있으면 알리지 않는다", () => {
+    const lines = [{ id: "c", damageId: "d2", name: "전면 하단 라디에이터 그릴 유격 - 보수", category: "repair" }];
+    expect(reqMismatches(lines, ds, reqs)).toEqual([]);
+  });
+  it("글이 닮은 정도", () => {
+    expect(textLike("전면 하단 라디에이터 그릴 유격 - 보수", "하단 라디에이터그릴 유격 - 재조립")).toBeGreaterThan(0.8);
+    expect(textLike("앞범퍼 탈부착", "하단 라디에이터그릴 유격 - 재조립")).toBeLessThan(0.3);
   });
 });

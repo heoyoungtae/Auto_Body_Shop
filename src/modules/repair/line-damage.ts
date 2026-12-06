@@ -34,6 +34,8 @@ export type LineMismatch = {
   missing?: boolean;
   /** 이름에 적힌 부위가 진단에 없음(새 번호로 더해야 함). 그 부위 id들 */
   absent?: string[];
+  /** 업체 요청 글로 찾은 어긋남(테크베이 차): 줄 글과 같은 요청 번호(요N). 대표 2026-12-06 08어8149 ①-3 그릴 */
+  req?: { no: number; text: string };
   /** 검토 요청을 막는가: 기타가 아닌 줄에 번호가 없을 때만. 이름으로 추정한 어긋남·진단에 없는 부위는 알림만(대표 2026-12-04 "입력 도움은 어디까지나 도움") */
   block?: boolean;
 };
@@ -78,6 +80,56 @@ export function lineMismatches<T extends D>(lines: L[], damages: T[], w?: TextRu
   return out;
 }
 
+// ── 업체 요청 글로 보는 어긋남(대표 2026-12-06 "①-3은 요1과 연결되어야") ──
+// 부위 낱말만으로는 못 가르는 경우(예: 하단 라디에이터 그릴은 앞범퍼 낱말, 그런데 진단은 요1을 '그릴' 번호로 따로 둠)를
+// 줄 글이 어느 요청 글과 같은지로 본다. 글 비교는 두 글자씩 겹침(공백·' - 방법' 뺌).
+const core = (t: string) => t.split(" - ")[0].replace(/[\s,·.()\-]+/g, "");
+function bigrams(t: string) {
+  const out: string[] = [];
+  for (let i = 0; i < t.length - 1; i++) out.push(t.slice(i, i + 2));
+  return out;
+}
+/** 두 글의 닮음 0~1(두 글자씩 겹친 비율) */
+export function textLike(a: string, b: string): number {
+  const x = bigrams(core(a));
+  const y = bigrams(core(b));
+  if (!x.length || !y.length) return 0;
+  const pool = [...y];
+  let hit = 0;
+  for (const g of x) {
+    const i = pool.indexOf(g);
+    if (i >= 0) {
+      hit++;
+      pool.splice(i, 1);
+    }
+  }
+  return (2 * hit) / (x.length + y.length);
+}
+/** 요청 글과 같다고 볼 닮음, 지금 번호의 요청보다 이만큼 더 닮아야 알린다 */
+export const REQ_LIKE = 0.6;
+export const REQ_MARGIN = 0.2;
+
+/**
+ * 줄 글이 다른 번호에 묶인 요청 글과 같으면 알린다(알림만, 막지 않음).
+ * 그 요청(요N)이 묶인 진단 번호가 하나이고 지금 번호가 아니며, 지금 번호의 요청 글보다 뚜렷이 닮았을 때만
+ */
+export function reqMismatches<T extends D & { reqNos: number[] }>(lines: L[], damages: T[], reqs: { no: number; text: string }[]): (LineMismatch & { now: T | null; suggest: T | null })[] {
+  const out: (LineMismatch & { now: T | null; suggest: T | null })[] = [];
+  if (!reqs.length) return out;
+  for (const l of lines) {
+    const now = (l.damageId && damages.find((d) => d.id === l.damageId)) || null;
+    const scored = reqs.map((r) => ({ r, s: textLike(l.name, r.text) })).sort((a, b) => b.s - a.s);
+    const best = scored[0];
+    if (!best || best.s < REQ_LIKE) continue;
+    const mine = Math.max(0, ...scored.filter((x) => now?.reqNos.includes(x.r.no)).map((x) => x.s));
+    if (now?.reqNos.includes(best.r.no) || best.s - mine < REQ_MARGIN) continue;
+    const to = damages.filter((d) => d.reqNos.includes(best.r.no));
+    if (to.length !== 1 || to[0].id === now?.id) continue;
+    out.push({ lineId: l.id, name: l.name, now, suggest: to[0], req: best.r });
+  }
+  return out;
+}
+
 /** 견적에서 새 부위를 더할 때 줄 구분 → 수리 방법(도장 범위) */
 export function methodForLine(category: string): { method: "partial" | "paint" | "replace" | "detach"; paintScope: "full" | "part" } {
   if (category === "detach") return { method: "detach", paintScope: "full" };
@@ -91,8 +143,9 @@ export function methodForLine(category: string): { method: "partial" | "paint" |
 export const damageLabel = (d: { seq: number; part: string; subPart?: string | null }) => `${d.seq}번 ${partName(d.part, d.subPart ?? null)}`;
 
 /** 검토 요청·인쇄 전 검사 문구 */
-export function mismatchMsg(m: { name: string; missing?: boolean; absent?: string[]; now: { seq: number; part: string; subPart?: string | null } | null; suggest: { seq: number; part: string; subPart?: string | null } | null }) {
+export function mismatchMsg(m: { name: string; req?: { no: number; text: string }; missing?: boolean; absent?: string[]; now: { seq: number; part: string; subPart?: string | null } | null; suggest: { seq: number; part: string; subPart?: string | null } | null }) {
   if (m.absent?.length) return `'${m.name}' 줄의 부위(${m.absent.map((p) => partName(p, null)).join(", ")})가 진단 번호에 없는데 ${m.now ? damageLabel(m.now) : "다른 번호"}에 묶여 있습니다. 견적 표에서 그 줄의 '새 번호로 더하기'로 번호를 만드세요`;
+  if (m.req && m.suggest) return `'${m.name}' 줄은 요${m.req.no}(${m.req.text}) 요청의 일인데 ${m.now ? damageLabel(m.now) : "번호 없음"}에 묶여 있습니다(맞는 곳: ${damageLabel(m.suggest)}). 견적 표에서 그 줄의 '이 번호로 바꾸기'를 누르세요`;
   if (m.missing) return `'${m.name}' 줄에 부위 번호가 없습니다. 어느 번호의 일인지 고르세요(번호 없이 둘 수 있는 것은 구분 '기타'뿐)`;
   const where = m.now ? damageLabel(m.now) : "번호 없음(그 밖의 작업)";
   const to = m.suggest ? damageLabel(m.suggest) : "그 밖의 작업";

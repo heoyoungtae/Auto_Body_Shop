@@ -161,6 +161,36 @@ describe("요청 항목 번호 사슬", () => {
     expect(await fillEmptyCells(db, wo.id, roId, d, m)).toHaveLength(0);
   });
 
+  it("요청 없는 관제 차체 칸은 탈부착 줄에, 요청 줄은 그 요청을 맡은 파츠 칸에만(328우8575·233어8100)", async () => {
+    const { roId } = await techbayRo(true);
+    const r = await runTechbayFast(db, advisor(), roId, now);
+    await db.update(estimateLine).set({ approved: true }).where(eq(estimateLine.estimateId, r.estimateId!));
+    const ls = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, r.estimateId!));
+    const ds = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+    const first = ls.filter((l) => l.damageId === ds[0].id).map((l) => l.id);
+    const second = ls.filter((l) => l.damageId === ds[1].id).map((l) => l.id);
+    await db.update(estimateLine).set({ category: "detach" }).where(eq(estimateLine.id, first[0]));
+    const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-3", repairOrderId: roId, estimateId: r.estimateId!, mode: "parts" }).returning();
+    const [, body, wide] = await db.insert(workStep).values([
+      { workOrderId: wo.id, seq: 1, process: "paint", part: "앞범퍼", lineIds: first, rscTaskId: 701 },
+      { workOrderId: wo.id, seq: 2, process: "detach", part: "차체", lineIds: [], rscTaskId: 702 },
+      { workOrderId: wo.id, seq: 3, process: "paint", part: "기타 부품", lineIds: [...second, ...first], rscTaskId: 703 },
+    ]).returning();
+    const task = (id: number, partId: number, partName: string) => ({ id, partId, partName, name: "샌딩", status: "대기", startedAt: null, workStartedAt: null, completedAt: null, room: null });
+    const d = {
+      id: 1, plate: "26허7952", status: "", createdAt: null, events: [], moves: [],
+      tasks: [task(701, 91, "앞범퍼"), task(702, 92, "차체"), task(703, 93, "기타 부품")],
+      orderItems: [{ id: "1", content: "조 앞 범퍼 측면 긁힘 - 부분도색" }, { id: "2", content: "운 뒤 도어 찍힘 - 판금" }],
+      partItems: { 91: ["1"], 93: ["2"] },
+    };
+    const m = await pairRscItems(db, roId, d);
+    await fillEmptyCells(db, wo.id, roId, d, m);
+    const after = new Map((await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).map((x) => [x.id, x.lineIds]));
+    expect(after.get(body.id)).toEqual([first[0]]);
+    expect([...after.get(wide.id)!].sort()).toEqual([...second].sort());
+    expect(await fillEmptyCells(db, wo.id, roId, d, m)).toHaveLength(0);
+  });
+
   it("지난 건 소급: 메모 글의 요청 번호와 작업항목 번호", async () => {
     const { roId } = await techbayRo(true);
     await runTechbayFast(db, advisor(), roId, now);

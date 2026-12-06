@@ -21,6 +21,8 @@ export const subProcs = (p: string): Process[] => SUB_PROCS[p] ?? (p in PROCESSE
 /** 관제 파츠 종류(관제 화면 이름 그대로). 순서 = 화면 순서 */
 export const RSC_PARTS = ["앞범퍼", "차체", "뒷범퍼", "가니쉬", "도어캐치", "사이드미러", "기타 부품"] as const;
 export const BODY_PART = "차체";
+/** 관제 '차량전체' = 떼어내는 부품 없이 차 전체로만 작업할 때 이름(대표 2026-12-06) → 우리는 차체와 같게 본다 */
+export const WHOLE_CAR = "차량전체";
 export const partOrder = (p: string | null) => {
   if (!p) return 99;
   const i = (RSC_PARTS as readonly string[]).indexOf(p);
@@ -102,11 +104,13 @@ export type PartsTaskCfg = {
   claimAlertHours: number;
   /** 작업 시간 잴 때 쓰는 업무 시간(대표 2026-12-06 '업무 밖 시간은 빼고 재기'). 영업일(설정 › 영업일·휴무일)만 센다 */
   hours: WorkHours;
+  /** 떼는 파츠(탈착·부착)가 있으면 차체 탈착·부착 칸도 만든다(대표 2026-12-06 "파츠 탈부착이 있으면 반드시 차체 탈부착도 같이 있다") */
+  bodyDetach: boolean;
 };
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {
@@ -155,6 +159,18 @@ export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
     // 학습한 작업에 본 일이 없으면(드묾) 그 일 칸도 둔다
     if (main && !tasks.includes(main)) add(part, main, l, m);
   }
+  // 떼는 파츠가 있으면 차체 탈착·부착도(관제 모양): 그 탈부착 줄에 잇고 표준 시간은 0
+  if (cfg.bodyDetach !== false) {
+    const off = [...by.values()].filter((c) => c.part && c.part !== BODY_PART && c.part !== WHOLE_CAR && (c.process === "detach" || c.process === "assemble"));
+    const ids = [...new Set(off.flatMap((c) => c.lineIds))];
+    if (ids.length)
+      for (const p of ["detach", "assemble"] as Process[]) {
+        const k = `${BODY_PART}|${p}`;
+        const c = by.get(k) ?? { part: BODY_PART, process: p, lineIds: [], stdMinutes: 0 };
+        for (const id of ids) if (!c.lineIds.includes(id)) c.lineIds.push(id);
+        by.set(k, c);
+      }
+  }
   const rank = (p: string) => (p in PROCESSES ? PROCESSES[p as Process].rank : 99);
   return [...by.values()].sort((a, b) => rank(a.process) - rank(b.process) || partOrder(a.part) - partOrder(b.part));
 }
@@ -169,6 +185,8 @@ export type LearnSample = { lines: { key: string; kind: LineKind }[]; rsc: { par
  * - 작업: (파츠, 종류)마다 그 파츠에 관제가 붙인 작업이 차의 taskShare% 이상이면 넣는다.
  */
 export function learn(samples: LearnSample[], taskShare = 50, partShare = 60, now = new Date()): Learned {
+  // 차량전체는 차체로 합쳐 센다(대표 2026-12-06): 같은 후드 도장이 차마다 차체/차량전체로 갈려 표본이 나뉘지 않게
+  samples = samples.map((s) => ({ ...s, rsc: s.rsc.map((r) => (r.part === WHOLE_CAR ? { ...r, part: BODY_PART } : r)) }));
   const cars = samples.length;
   const has = (s: LearnSample, part: string) => s.rsc.some((r) => r.part === part);
   const allParts = [...new Set(samples.flatMap((s) => s.rsc.map((r) => r.part)))];
