@@ -106,19 +106,14 @@ export function Card({ id, title, children, actions, help, wide, fold, foldKey, 
       {(title || actions) && (
         <div className="fold-head mb-3 flex flex-wrap items-center justify-between gap-2">
           {title && (
+            // ▾ 접기 단추는 제목 앞(대표 2026-12-06 "접기/펼치기 버튼을 패널 제목 앞으로")
             <h2 className="flex items-center gap-1.5 font-semibold">
+              {btn}
               {title}
               {help && <HelpButton topic={help} name={typeof title === "string" ? title : "이 패널"} />}
             </h2>
           )}
-          {btn && actions ? (
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              {actions}
-              {btn}
-            </div>
-          ) : (
-            (actions ?? btn)
-          )}
+          {actions}
         </div>
       )}
       {fkey ? <div data-fold-body="">{children}</div> : children}
