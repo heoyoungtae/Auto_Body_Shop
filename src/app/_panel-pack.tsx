@@ -46,6 +46,10 @@ function unpack(g: HTMLElement) {
   g.style.removeProperty("margin-bottom");
   g.style.removeProperty("grid-auto-flow");
   for (const c of Array.from(g.children) as HTMLElement[]) {
+    if (c.dataset.autoFull) {
+      delete c.dataset.autoFull;
+      c.style.removeProperty("grid-column");
+    }
     c.style.removeProperty("grid-column-start");
     c.style.removeProperty("grid-row-end");
     c.style.removeProperty("grid-row-start");
@@ -521,6 +525,7 @@ function pack(g: HTMLElement) {
     const gl = g.getBoundingClientRect().left + (parseFloat(getComputedStyle(g).paddingLeft) || 0);
     const tracks = getComputedStyle(g).gridTemplateColumns.split(" ").map(parseFloat);
     for (const c of kids) {
+      if (c.dataset.autoFull) continue;
       let x = gl, col = 1;
       const left = c.getBoundingClientRect().left;
       for (let t = 0; t < tracks.length && left > x + tracks[t] / 2; t++) {
@@ -531,6 +536,12 @@ function pack(g: HTMLElement) {
     }
     g.style.gridAutoFlow = "row dense";
   }
+  // 지난번에 전체 폭으로 넓힌 마지막 패널은 한 칸 폭으로 되돌려 놓고 다시 잰다
+  for (const c of kids)
+    if (c.dataset.autoFull) {
+      delete c.dataset.autoFull;
+      c.style.removeProperty("grid-column");
+    }
   const h = kids.map(natural);
   kids.forEach((c, i) => {
     // 화면에 row-span-2 처럼 시작 쪽 span 이 걸려 있으면 끝 쪽 span 이 무시되어(CSS 규칙) 패널이 4px 두 줄만 차지하고
@@ -543,7 +554,36 @@ function pack(g: HTMLElement) {
     c.style.gridRowEnd = `span ${Math.max(1, Math.ceil((h[i] + gap) / UNIT))}`;
   });
   kids.forEach(hideMore);
+  fullLast(g, kids, gap);
   equalize(kids);
+}
+
+/**
+ * 맨 끝에서 한 열만 길게 남으면(대표 지적 2026-12-06 설정 › 서버: 오른쪽 맨 아래 '24시간 흐름'이 아주 길어
+ * '업데이트 이력'을 접으니 왼쪽 아래가 크게 빔) 그 마지막 패널을 모든 열 아래 전체 폭으로 놓는다.
+ * 120px 넘게 비고, 넓혀서 빈 곳이 120px 넘게 줄 때만. 위 패널들의 차례는 그대로다.
+ */
+function fullLast(g: HTMLElement, kids: HTMLElement[], gap: number) {
+  const last = kids[kids.length - 1];
+  if (kids.length < 2 || last.dataset.wide !== undefined) return;
+  const rects = kids.map((k) => k.getBoundingClientRect());
+  const lr = rects[rects.length - 1];
+  // 이미 전체 폭(화면이 넓게 둔 패널)이면 할 것 없음
+  if (lr.width >= g.getBoundingClientRect().width - 2) return;
+  // 마지막 패널이 든 열 말고 다른 열들의 바닥(가장 낮은 곳)
+  let other = -Infinity;
+  rects.forEach((r, i) => {
+    if (i === rects.length - 1) return;
+    if (r.right <= lr.left + 1 || r.left >= lr.right - 1) other = Math.max(other, r.bottom);
+  });
+  if (other === -Infinity) other = g.getBoundingClientRect().top;
+  const before = lr.bottom - other;
+  const after = Math.abs(lr.top - gap - other);
+  if (before <= 120 || before - after <= 120) return;
+  last.dataset.autoFull = "1";
+  last.style.gridColumn = "1 / -1";
+  // 넓어지면 높이가 바뀐다(글 줄 수 등). 넓힌 폭으로 다시 잰다
+  last.style.gridRowEnd = `span ${Math.max(1, Math.ceil((natural(last) + gap) / UNIT))}`;
 }
 
 /**
