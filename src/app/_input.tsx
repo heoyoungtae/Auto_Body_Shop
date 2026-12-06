@@ -1020,7 +1020,6 @@ export function CellPick({
         <SubmitButton name="intent" value={endValue} disabled={!nEnd}>
           ■ 끝{nEnd ? ` (${nEnd})` : ""}
         </SubmitButton>
-        {!nEnd && <span className="text-xs text-[var(--muted)]">파츠를 고르면 단추가 켜집니다</span>}
       </div>
     </Shell>
   );
