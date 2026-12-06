@@ -1095,3 +1095,12 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
     margin: 0;
   }
 }
+
+/* 패널 접기 ▾(대표 2026-12-06 '모든 패널에 접기'). 접힌 모양은 제목 줄 단추의 data-fold-state 로 정해 서버 그림부터 맞다(_fold.tsx).
+   인쇄할 때는 늘 펼친다 */
+section:has(> .fold-head [data-fold-state="closed"]) > [data-fold-body] { display: none; }
+section:has(> .fold-head [data-fold-state="closed"]) > .fold-head { margin-bottom: 0; }
+@media print {
+  section > [data-fold-body] { display: block !important; }
+  section > .fold-head { margin-bottom: 0.75rem !important; }
+}

@@ -11,6 +11,8 @@ import { Badge, Card, PageTitle, Panels } from "../../_ui";
 import { AppTabs } from "./tabs";
 import { MenuFavCard } from "./menu-fav";
 import { EMPTY_FAV, loadMenuFav, loadMenuUse } from "@/modules/platform/menu-fav";
+import { FOLD_DEVICES, foldCount, loadUserFolds, type FoldDevice } from "@/modules/platform/panel-fold";
+import { clearMyFolds } from "../../_fold-action";
 import { DeviceMemory, InstallCard, SharedToggle, StartAndAwake } from "./device";
 import { AssistForm } from "../../_assist";
 import { PasswordField, TextField } from "../../_input";
@@ -27,7 +29,7 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
   const { error, notice } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
-  const [look, mine, fav, uses] = await Promise.all([loadAppLook(db), loadUserUi(db, user.id), loadMenuFav(db, user.id), loadMenuUse(db, user.id)]);
+  const [look, mine, fav, uses, folds] = await Promise.all([loadAppLook(db), loadUserUi(db, user.id), loadMenuFav(db, user.id), loadMenuUse(db, user.id), loadUserFolds(db, user.id)]);
   const jar = await cookies();
   const device = parseDeviceUi(jar.get(UI_DEVICE_COOKIE)?.value);
   const shared = jar.get(SHARED_DEVICE_COOKIE)?.value === "1";
@@ -39,6 +41,7 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
     install: <>📱 앱으로 쓰기 <Where device /></>,
     memory: <>🧠 이 기기가 기억해 둔 것 <Where device /></>,
     fav: <>☆ 자주 쓰는 메뉴 <Where /></>,
+    fold: <>▾ 내가 접은 패널 <Where /></>,
     lock: <>🔒 자리 비우기 잠금 <Badge tone="accent">PIN 은 내 계정</Badge> <Badge>공용 기기는 이 기기</Badge></>,
   };
   return (
@@ -106,6 +109,21 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
                 <SubmitButton variant="secondary">{user.hasPin ? "PIN 바꾸기" : "PIN 정하기"}</SubmitButton>
               </AssistForm>
             </div>
+          </div>
+        </Card>
+        <Card title={t.fold} help={{ kind: "panel", id: "app.myFold" }}>
+          <div className="space-y-3 text-sm">
+            <p>
+              {(Object.keys(FOLD_DEVICES) as FoldDevice[]).map((d) => `${FOLD_DEVICES[d]} ${Object.keys(folds[d]).length}개`).join(" · ")}
+              <span className="text-[var(--muted)]"> — 패널 제목 줄 오른쪽 끝 ▾로 접고 편 것</span>
+            </p>
+            {foldCount(folds) > 0 ? (
+              <form action={clearMyFolds}>
+                <SubmitButton variant="secondary">처음대로(회사 처음 값 따르기)</SubmitButton>
+              </form>
+            ) : (
+              <p className="text-[var(--muted)]">지금은 회사 처음 값(설정 › 앱 설정)을 그대로 따릅니다.</p>
+            )}
           </div>
         </Card>
         <Card title={t.memory} help={{ kind: "panel", id: "app.memory" }}>

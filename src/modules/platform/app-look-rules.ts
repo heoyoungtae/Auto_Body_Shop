@@ -5,6 +5,7 @@
 // 이 파일은 화면(브라우저)에서도 쓰는 값·계산만 둔다. 저장·불러오기는 app-look.ts.
 // 화면에는 <html data-theme data-font data-density> 와 강조색 변수(--acc-*)로 그린다(globals.css).
 import { DEFAULT_MENU, halfLabel, MENU_ORDERS, normMenuRules, type MenuRules } from "./menu-fav-rules";
+import { DEFAULT_PANELS, normPanels, type PanelRules } from "./panel-fold-rules";
 
 export const THEMES = { system: "기기 따라", light: "밝게", dark: "어둡게" } as const;
 export type Theme = keyof typeof THEMES;
@@ -49,6 +50,8 @@ export type AppLook = {
   install: InstallRules;
   /** ☆ 자주 쓰는 메뉴 차례 처음 값·요즘 점수 줄이기(대표 2026-12-05) */
   menu: MenuRules;
+  /** 처음부터 접어 둘 패널(대표 2026-12-06 "모든 패널에 접기") */
+  panels: PanelRules;
 };
 
 /** 설치한 앱이 보이는 방식(manifest display) */
@@ -164,6 +167,7 @@ export const DEFAULT_LOOK: AppLook = {
   lock: DEFAULT_LOCK,
   install: DEFAULT_INSTALL,
   menu: DEFAULT_MENU,
+  panels: DEFAULT_PANELS,
 };
 
 /** 짧은 이름이 이보다 길면 휴대폰 홈 화면에서 잘린다(막지는 않고 알려만 준다) */
@@ -194,6 +198,7 @@ export function normLook(v: unknown): AppLook {
     lock: normLock(o.lock),
     install: normInstall(o.install),
     menu: normMenuRules(o.menu),
+    panels: normPanels(o.panels),
   };
 }
 
@@ -244,6 +249,11 @@ export function lookDiff(a: AppLook, b: AppLook): string {
   if (ia.horn !== ib.horn) out.push(ib.horn ? "클랙슨 처음 켬" : "클랙슨 처음 끔");
   if (a.menu.order !== b.menu.order) out.push(`☆ 메뉴 처음 차례 ${MENU_ORDERS[b.menu.order]}`);
   if (a.menu.halfDays !== b.menu.halfDays) out.push(`☆ 메뉴 요즘 점수 ${halfLabel(b.menu.halfDays)}`);
+  const pa = a.panels, pb = b.panels;
+  const added = pb.closed.filter((k) => !pa.closed.includes(k)), gone = pa.closed.filter((k) => !pb.closed.includes(k));
+  if (added.length) out.push(`처음 접을 패널 더함 ${added.join("·")}`);
+  if (gone.length) out.push(`처음 접을 패널 뺌 ${gone.join("·")}`);
+  if (pa.diagAfterWork !== pb.diagAfterWork) out.push(pb.diagAfterWork ? "작업 시작 뒤 손상 진단 접음" : "작업 시작 뒤에도 손상 진단 펼침");
   return out.join(", ");
 }
 

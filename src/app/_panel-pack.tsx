@@ -10,6 +10,17 @@ import { useEffect } from "react";
 
 const UNIT = 4; // 줄 높이(px). 작을수록 정확하다
 
+/**
+ * 패널을 접고 펼 때(대표 2026-12-06 '모든 패널에 접기'): 벽돌 쌓기(pack)는 높이가 바뀌면 패널이 다른 열로 옮겨 갈 수 있어
+ * 잠시 패널마다 지금 열을 고정하고(열마다 위로 붙게 dense) 높이만 다시 잰다. 창 크기가 바뀌면 풀고 다시 고른다.
+ * 2단 배치(float)는 한 번 정한 자리를 기억하므로 따로 할 것이 없다.
+ */
+let holdUntil = 0;
+export function holdPack(ms = 1500) {
+  holdUntil = performance.now() + ms;
+}
+const held = () => performance.now() < holdUntil;
+
 const isPanel = (el: Element): boolean => {
   const t = el.tagName;
   if (t === "SECTION" || t === "FIELDSET" || t === "DETAILS" || t === "ARTICLE") return true;
@@ -30,7 +41,9 @@ function unpack(g: HTMLElement) {
   g.style.removeProperty("grid-auto-rows");
   g.style.removeProperty("row-gap");
   g.style.removeProperty("margin-bottom");
+  g.style.removeProperty("grid-auto-flow");
   for (const c of Array.from(g.children) as HTMLElement[]) {
+    c.style.removeProperty("grid-column-start");
     c.style.removeProperty("grid-row-end");
     c.style.removeProperty("grid-row-start");
     c.style.removeProperty("height");
@@ -495,6 +508,21 @@ function pack(g: HTMLElement) {
   }
   // 칸마다 아래 간격을 품고 있어 틀 맨 아래에 간격 하나가 더 남는다. 그만큼 당겨 다음 블록과의 간격도 같은 값으로
   g.style.setProperty("margin-bottom", `-${gap}px`, "important");
+  // 접고 펴는 중이면 패널마다 지금 열을 고정하고, 열마다 빈 곳 없이 위로 붙게(dense) 한다
+  if (held() && g.dataset.packed) {
+    const gl = g.getBoundingClientRect().left + (parseFloat(getComputedStyle(g).paddingLeft) || 0);
+    const tracks = getComputedStyle(g).gridTemplateColumns.split(" ").map(parseFloat);
+    for (const c of kids) {
+      let x = gl, col = 1;
+      const left = c.getBoundingClientRect().left;
+      for (let t = 0; t < tracks.length && left > x + tracks[t] / 2; t++) {
+        x += tracks[t] + gap;
+        col = t + 2;
+      }
+      c.style.gridColumnStart = String(Math.min(col, tracks.length));
+    }
+    g.style.gridAutoFlow = "row dense";
+  }
   const h = kids.map(natural);
   kids.forEach((c, i) => {
     // 화면에 row-span-2 처럼 시작 쪽 span 이 걸려 있으면 끝 쪽 span 이 무시되어(CSS 규칙) 패널이 4px 두 줄만 차지하고

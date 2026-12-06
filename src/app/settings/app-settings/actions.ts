@@ -3,9 +3,24 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/runtime";
 import { normLook, resetAppLook, revertAppLook, saveAppLook } from "@/modules/platform/app-look";
+import { PANEL_HELP } from "@/modules/help/panels";
+import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/app-settings";
+
+/** 처음 접어 둘 패널: 체크해 둔 것 + '패널 더하기' 칸(목록에서 고른 '이름 (id)' 또는 이름·id 그대로) */
+function foldList(form: FormData) {
+  const keep = form.getAll("foldClosed").map(String);
+  const add = String(form.get("foldAdd") ?? "").trim();
+  if (add) {
+    const id = add.match(/\(([^()]+)\)\s*$/)?.[1] ?? add;
+    const hit = id in PANEL_HELP ? id : Object.entries(PANEL_HELP).find(([, h]) => h.title === add)?.[0];
+    if (!hit) throw new UserError(`'${add}' 패널을 찾지 못했습니다. 칸을 누르면 나오는 목록에서 고르세요`);
+    keep.push(hit);
+  }
+  return keep.filter((k) => k in PANEL_HELP);
+}
 
 export async function saveAppLookAction(form: FormData) {
   const user = await requireUser();
@@ -24,6 +39,7 @@ export async function saveAppLookAction(form: FormData) {
         lock: { pcMin: s("lockPc"), mobileMin: s("lockMobile"), sharedMin: s("lockShared"), method: s("lockMethod"), hide: s("lockHide") === "1", sessionHours: s("sessionHours"), text: s("lockText"), weather: s("lockWeather") === "1", place: s("lockPlace"), source: s("lockSource") },
         install: { display: s("display"), start: s("start"), hint: s("hint") === "1", hintDays: s("hintDays"), askPush: s("askPush") === "1", horn: s("horn") === "1" },
         menu: { order: s("menuOrder"), halfDays: s("menuHalf") },
+        panels: { closed: foldList(form), diagAfterWork: s("foldDiag") === "1" },
       }),
     );
   } catch (e) {
