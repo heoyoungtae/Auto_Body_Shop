@@ -832,6 +832,8 @@ export default async function RepairDetail({
                 )}
               </Card>
             )}
+            {/* 요청 항목 진행표는 작업 패널 앞(대표 2026-12-06) */}
+            {link && <ItemLinkCard rows={link.rows} issues={link.issues} />}
             {show("work") && (r.status === "working" || wos.length > 0 || view === "work") && (
               <div id="work" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
                 <Card title="작업" help={{ kind: "panel", id: "ro.work" }}>
@@ -903,7 +905,6 @@ export default async function RepairDetail({
               {purchasePanel}
               {estimatePanel}
             </div>
-            {link && <ItemLinkCard rows={link.rows} issues={link.issues} />}
             {show("diag") && r.status !== "intake" && (
               <div id="diag" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40 space-y-4">
               {tbGaps.length > 0 && (
