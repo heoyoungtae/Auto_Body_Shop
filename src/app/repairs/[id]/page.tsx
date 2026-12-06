@@ -143,7 +143,9 @@ export default async function RepairDetail({
   const tbGaps = portal && r.status !== "intake" ? await techbayGapsOf(db, r.id) : [];
   // 요청 항목 번호 사슬(대표 2026-12-06): 테크베이 차만
   const isTb = portal?.o.platform === "techbay";
-  const link = isTb && r.status !== "intake" ? await itemLinkOf(db, r.id) : null;
+  const linkAll = isTb && r.status !== "intake" ? await itemLinkOf(db, r.id) : null;
+  // '작업이 끝나지 않았습니다'는 출고 때 볼 것: 작업 중인 차에는 띄우지 않는다(대표 2026-12-06)
+  const link = linkAll && { ...linkAll, issues: ["ready", "delivered"].includes(r.status) ? linkAll.issues : linkAll.issues.filter((i) => i.at !== "release") };
   const reqPick = isTb ? (((portal?.o.checked as { lines?: CheckedLine[] } | null)?.lines ?? []).map((l) => ({ no: l.no, text: l.text }))) : undefined;
   const dmgTags = Object.fromEntries(damageTags(r.damages, !!isTb));
   const canWrite = can(user, "repair.write");

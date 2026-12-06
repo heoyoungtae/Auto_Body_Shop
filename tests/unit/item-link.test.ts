@@ -128,4 +128,18 @@ describe("요청 항목 진행표·빠짐 점검", () => {
     expect(r.issues.some((i) => i.at === "work" && i.msg.includes("②-1"))).toBe(true);
     expect(r.issues.some((i) => i.at === "release" && i.msg.includes("요1"))).toBe(true);
   });
+  it("관제가 한 파츠(차체)로 묶은 칸: 같은 부위 다른 작업항목은 알리지 않음", () => {
+    const r = linkProgress({
+      ...base,
+      lines: [
+        { id: "l1", root: "l1", damageId: "d1", subNo: 1, name: "앞범퍼 부분도장", approved: true },
+        { id: "l3", root: "l3", damageId: "d1", subNo: 2, name: "앞범퍼 탈부착", approved: true },
+        { id: "l2", root: "l2", damageId: "d2", subNo: 1, name: "본네트 도장", approved: true },
+      ],
+      steps: [{ id: "s1", part: "차체", process: "paint", lineRoots: ["l1"], startedAt: null, endedAt: null, rscTaskId: 5 }],
+    });
+    const msgs = r.issues.filter((i) => i.at === "work").map((i) => i.msg).join(" | ");
+    expect(msgs).not.toContain("①-2");
+    expect(msgs).toContain("②-1");
+  });
 });

@@ -12,6 +12,11 @@ const TONE: Record<string, "ok" | "warn" | "neutral" | "danger"> = {
   "공정 칸 없음": "warn",
 };
 
+// 요청 글 "뒷범퍼 - 도색": ' - ' 뒤는 다음 줄로 한 칸 들여(대표 2026-12-06)
+const SEP = " - ";
+const head = (t: string) => (t.includes(SEP) ? t.slice(0, t.indexOf(SEP)) : t);
+const tail = (t: string) => (t.includes(SEP) ? t.slice(t.indexOf(SEP) + SEP.length).trim() : "");
+
 export function ItemLinkCard({ rows, issues }: { rows: LinkRow[]; issues: LinkIssue[] }) {
   if (!rows.length && !issues.length) return null;
   const n = rows.filter((r) => r.no != null).length;
@@ -29,7 +34,6 @@ export function ItemLinkCard({ rows, issues }: { rows: LinkRow[]; issues: LinkIs
           <thead className="text-left text-xs text-[var(--muted)]">
             <tr>
               <th className="py-1 pr-2">요청</th>
-              <th className="py-1 pr-2">진단 부위</th>
               <th className="py-1 pr-2">견적 작업항목</th>
               <th className="py-1 pr-2">공정</th>
               <th className="py-1 pr-2">결과보고서</th>
@@ -40,14 +44,14 @@ export function ItemLinkCard({ rows, issues }: { rows: LinkRow[]; issues: LinkIs
             {rows.map((r) => (
               <tr key={r.key} className="border-t border-[var(--line)] align-top">
                 <td className="py-1.5 pr-2">
-                  <b className="text-[var(--accent)]">{r.key}</b> {r.no != null && r.text}
+                  <b className="text-[var(--accent)]">{r.key}</b> {r.no != null && head(r.text)}
+                  {r.no != null && tail(r.text) && <span className="block pl-[1em]">{tail(r.text)}</span>}
                   {(r.ext || r.rsc) && (
-                    <span className="block text-xs text-[var(--muted)]" title="상품화 앱 항목 번호 · 관제 요청 항목 번호">
+                    <span className="block pl-[1em] text-xs text-[var(--muted)]" title="상품화 앱 항목 번호 · 관제 요청 항목 번호">
                       {[r.ext && `상품화 ${r.ext}`, r.rsc && `관제 ${r.rsc}`].filter(Boolean).join(" · ")}
                     </span>
                   )}
                 </td>
-                <td className="py-1.5 pr-2">{r.parts.join(", ") || "—"}</td>
                 <td className="py-1.5 pr-2">
                   {r.lines.length
                     ? r.lines.map((l) => (
