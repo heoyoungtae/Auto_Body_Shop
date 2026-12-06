@@ -2,6 +2,7 @@
 // 차량·사업자 칸은 발급할 때 고정한 값(snapshot)을 쓴다. 하단 안내 문구는 서식 원문이다.
 import { getDb } from "@/db/runtime";
 import { getEstimate } from "@/modules/repair/estimate";
+import { lineLabeler } from "@/modules/repair/item-link";
 import { EstimateSheet } from "../../../../estimate-sheet";
 import { requireUser } from "../../../../../_lib/session";
 import { PageTitle } from "../../../../../_ui";
@@ -46,7 +47,7 @@ export default async function EstimatePrint({ params }: { params: Promise<{ id: 
         // 거래명세서 화면처럼(대표 2026-12-05): 메뉴가 보이는 보통 화면에 A4 종이, 위 가운데 화면 폭·한 장 맞춤
         <>
           <FitPaperBar />
-          <EstimateSheet e={e} paper />
+          <EstimateSheet e={e} paper nos={Object.fromEntries(e.lines.map((l) => [l.id, lineLabeler(damages)(l)]))} />
           <DamageSheet damages={damages} car={carOf(e.vehicle)} docNo={e.docNo} plateNo={s.plateNo ?? e.vehicle.plateNo} carName={s.carName ?? ""} kind="estimate" hideDetail={hideDetail} paper />
         </>
       )}

@@ -216,10 +216,10 @@ export function learn(samples: LearnSample[], taskShare = 50, partShare = 60, no
 }
 
 /** 관제 상세(필요한 것만) */
-export type RscTaskLite = { id: number; partName: string; name: string; status: string; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null };
+export type RscTaskLite = { id: number; partId?: number; partName: string; name: string; status: string; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null };
 export type RscEventLite = { taskId: number; event: string; worker: string | null; auto: boolean; at: Date };
-export type CellLite = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null };
-export type CellUpdate = { id: string | null; part: string | null; process: Process; rsc: string; start?: Date; end?: Date; worker: string | null; auto: boolean; minutes?: number };
+export type CellLite = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null; /** 짝지은 관제 작업 번호(대표 2026-12-06) */ rscTaskId?: number | null };
+export type CellUpdate = { id: string | null; part: string | null; process: Process; rsc: string; start?: Date; end?: Date; worker: string | null; auto: boolean; minutes?: number; /** 관제 작업 번호 */ taskId?: number; /** 관제 파츠 번호 */ partId?: number };
 
 const rDone = (t: RscTaskLite) => !!t.completedAt || t.status === "완료";
 const rDoing = (t: RscTaskLite) => !rDone(t) && (!!t.workStartedAt || t.status === "진행중" || t.status === "진행 중");
@@ -233,6 +233,8 @@ const rDoing = (t: RscTaskLite) => !rDone(t) && (!!t.workStartedAt || t.status =
  */
 export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events: RscEventLite[]) {
   const ups: CellUpdate[] = [];
+  /** 이번에 처음 짝지은 칸 → 관제 작업 번호(저장해 두고 다음부터 번호로 따라간다) */
+  const links: { cellId: string; taskId: number }[] = [];
   const used = new Set<string>();
   const workerOf = (id: number) => {
     const ev = events.filter((e) => e.taskId === id).sort((a, b) => b.at.getTime() - a.at.getTime());
@@ -243,17 +245,19 @@ export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events:
   for (const t of tasks) {
     const p = RSC_TASK_KEY[t.name];
     if (!p) continue;
-    const c = cells.find((x) => !used.has(x.id) && x.process === p && x.part === t.partName);
+    // 한 번 짝지은 칸은 관제 작업 번호로, 처음에는 파츠 이름·작업으로(대표 2026-12-06 번호 사슬)
+    const c = cells.find((x) => !used.has(x.id) && x.rscTaskId === t.id) ?? cells.find((x) => !used.has(x.id) && x.rscTaskId == null && x.process === p && x.part === t.partName);
     if (c) used.add(c.id);
     const start = t.workStartedAt ?? (rDone(t) || rDoing(t) ? t.startedAt : null) ?? undefined;
     if (rDone(t)) {
       const end = t.completedAt ?? undefined;
       const w = workerOf(t.id);
       const s = start ?? end;
-      ups.push({ id: c?.id ?? null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, start: s, end, worker: w.worker, auto: w.auto, minutes: s && end ? Math.max(0, Math.round((end.getTime() - s.getTime()) / 60000)) : 0 });
+      ups.push({ id: c?.id ?? null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, start: s, end, worker: w.worker, auto: w.auto, minutes: s && end ? Math.max(0, Math.round((end.getTime() - s.getTime()) / 60000)) : 0, taskId: t.id, partId: t.partId });
     } else if (rDoing(t)) {
-      ups.push({ id: c?.id ?? null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, start, worker: workerOf(t.id).worker, auto: false });
-    } else if (!c) ups.push({ id: null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, worker: null, auto: false });
+      ups.push({ id: c?.id ?? null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, start, worker: workerOf(t.id).worker, auto: false, taskId: t.id, partId: t.partId });
+    } else if (!c) ups.push({ id: null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, worker: null, auto: false, taskId: t.id, partId: t.partId });
+    if (c && c.rscTaskId !== t.id) links.push({ cellId: c.id, taskId: t.id });
   }
   const known = tasks.some((t) => RSC_TASK_KEY[t.name]);
   const drops = known ? cells.filter((c) => c.part && isPartTask(c.process) && !used.has(c.id) && !c.startedAt && !c.endedAt).map((c) => c.id) : [];
@@ -262,7 +266,7 @@ export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events:
   if (allDone && lastEnd)
     for (const c of cells.filter((x) => !x.part && (x.process === "outsource" || x.process === "calibrate") && !x.endedAt))
       ups.push({ id: c.id, part: null, process: c.process as Process, rsc: "관제 작업 모두 끝", start: c.startedAt ?? new Date(lastEnd), end: new Date(lastEnd), worker: null, auto: true, minutes: 0 });
-  return { ups, drops };
+  return { ups, drops, links };
 }
 
 /** 차 한 줄 요약(TV·현황): 파츠마다 지금 하는(없으면 다음) 작업. 예 "앞범퍼 부착·차체 샌딩" */

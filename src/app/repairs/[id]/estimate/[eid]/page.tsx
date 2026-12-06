@@ -1,3 +1,5 @@
+import { damageTags, lineLabeler } from "@/modules/repair/item-link";
+import { techbayOrderOfRo } from "@/modules/repair/item-link-store";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../../../_print-link";
 import { branchShopInfo } from "@/modules/platform/branch";
@@ -285,7 +287,12 @@ function LineDamage({
   eid,
   canMove,
   draft,
+  no,
+  tag,
 }: {
+  /** 작업항목 번호(②-1)와 부위 꼬리표(요3·추1), 대표 2026-12-06 */
+  no: string;
+  tag?: string;
   l: { id: string; damageId: string | null; name: string; category: string };
   damages: Dmg[];
   m?: LineMismatch & { now: Dmg | null; suggest: Dmg | null };
@@ -302,13 +309,16 @@ function LineDamage({
       {d ? (
         // 휴대폰 두 줄 카드에서는 번호만(부위는 바로 옆 항목 이름에 있다, globals.css .chip-part)
         <>
-          {d.seq}번
+          {no}
+          {tag && `·${tag}`}
           <span className="chip-part">
             {damageLabel(d).slice(`${d.seq}번`.length)}
           </span>
         </>
       ) : (
-        "그 밖의 작업"
+        <>
+          {no} 그 밖의 작업
+        </>
       )}
     </span>
   );
@@ -920,6 +930,9 @@ export default async function EstimatePage({
   // 줄 이름 → 부위는 설정 › 테크베이 › 부위 이름 낱말표로 읽는다(예: 전면 하단 그릴 = 앞범퍼, 대표 2026-12-04)
   const tw = compileRules(await loadRules(db)).text;
   // 차 그림은 이 견적 줄에 붙은 번호만(인쇄와 같게, 대표 2026-12-04 "항목이 1번밖에 없는데 왜 그림에 2번이 나오나?")
+  // 번호 사슬(대표 2026-12-06): 작업항목 번호 ②-1, 부위 꼬리표 요3·추1(테크베이 차)
+  const lineNoOf = lineLabeler(damages);
+  const dmgTags = damageTags(damages, !!(await techbayOrderOfRo(db, e.repairOrderId)));
   const usedIds = new Set(e.lines.map((l) => l.damageId).filter(Boolean));
   const mapDamages = damages.filter((d) => usedIds.has(d.id));
   const mism = new Map(
@@ -1498,6 +1511,8 @@ export default async function EstimatePage({
                         </td>
                         <td className="est-name py-1.5 pr-2">
                           <LineDamage
+                            no={lineNoOf(l)}
+                            tag={l.damageId ? dmgTags.get(l.damageId) : undefined}
                             l={l}
                             damages={damages}
                             m={mism.get(l.id)}

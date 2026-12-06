@@ -115,10 +115,10 @@ export async function restoreRules(db: Db, actor: Actor, at: string, now = new D
 }
 export const RULE_KEYS = RULE_ROWS.map((r) => r.key);
 
-type Items = { type: string; content: string }[];
+type Items = { type: string; content: string; hashId?: string }[];
 const itemsOf = (payload: unknown): Items => {
   const it = (payload as { items?: unknown } | null)?.items;
-  return Array.isArray(it) ? it.filter((x): x is Items[number] => typeof x?.content === "string" && !!x.content.trim()).map((x) => ({ type: String(x.type ?? ""), content: x.content.trim() })) : [];
+  return Array.isArray(it) ? it.filter((x): x is Items[number] => typeof x?.content === "string" && !!x.content.trim()).map((x) => ({ type: String(x.type ?? ""), content: x.content.trim(), ...(x.hashId ? { hashId: String(x.hashId) } : {}) })) : [];
 };
 async function orderOf(db: Db, consultationId: string) {
   const [o] = await db.select().from(portalOrder).where(and(eq(portalOrder.consultationId, consultationId), eq(portalOrder.platform, "techbay")));
@@ -174,7 +174,8 @@ export async function confirmTechbayCheck(db: Db, actor: Actor, consultationId: 
     .update(consultation)
     .set({ damageZones: zones, damageParts: text || c.damageParts, damageTypes: types, methods, updatedAt: now })
     .where(eq(consultation.id, consultationId));
-  const checked = { at: now.toISOString(), by: actor.id, lines: r.lines };
+  // 줄마다 상품화 앱 항목 번호를 붙여 둔다(결과보고서·관제와 잇는 열쇠, 대표 2026-12-06)
+  const checked = { at: now.toISOString(), by: actor.id, lines: r.lines.map((l) => ({ ...l, ...(view.items[l.no - 1]?.hashId ? { ext: view.items[l.no - 1].hashId } : {}) })) };
   await db.update(portalOrder).set({ checked }).where(eq(portalOrder.id, view.order.id));
   const n = checkCount(r.lines);
   await writeAudit(db, { actorId: actor.id, action: "techbay.check", entityType: "consultation", entityId: c.docNo, after: { ...n, learned: learned.map((w) => w.word) } });
@@ -192,14 +193,15 @@ export async function checkedLines(db: Db, consultationId: string): Promise<Chec
 /** 진단에 들어가지 않은 판금·도장·교환 요청 줄. 지금 규칙·낱말 사전으로 다시 풀어 본다(why 가 비어야 바로 넣을 수 있다) */
 export type TechbayGap = { no: number; type: string; text: string; items: LineItem[]; method: OurMethod | null; why: string | null };
 
-export async function techbayGaps(db: Db, consultationId: string, body?: CarLook["body"]): Promise<TechbayGap[]> {
+/** covered: 진단 줄이 맡은 요청 번호들(ro_damage.req_nos). 주면 '진단 줄로 넣음' 기록 대신 지금 진단 줄로 본다(넣은 뒤 지운 줄도 다시 잡는다, 대표 2026-12-06) */
+export async function techbayGaps(db: Db, consultationId: string, body?: CarLook["body"], covered?: ReadonlySet<number>): Promise<TechbayGap[]> {
   const o = await orderOf(db, consultationId);
   const lines = (o?.checked as { lines?: CheckedLine[] } | null)?.lines;
   if (!Array.isArray(lines)) return [];
   const [words, rules] = await Promise.all([loadWords(db), loadRules(db)]);
   const out: TechbayGap[] = [];
   for (const l of lines) {
-    if (l.kept || (!l.skip && l.items.length)) continue;
+    if (l.kept || (covered ? covered.has(l.no) : !l.skip && l.items.length)) continue;
     if (!isWorkRequest(l.read || l.text, rules)) continue;
     // 직원이 고쳐 적은 글이 있으면 그것, 못 알아보면 원문으로도 풀어 본다
     let p = parseLine(l.no, l.type, l.text, { read: l.read, words, body, rules });
