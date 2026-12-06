@@ -67,7 +67,7 @@ async function saveLogs(db: Db, d: RscDetail, roId: string) {
 }
 
 /** 관제 작업자 이름 → 우리 직원: 설정의 이름 연결 먼저, 없으면 이름이 같은 직원 한 명 */
-async function nameMap(db: Db, o: FollowOpts) {
+export async function nameMap(db: Db, o: FollowOpts) {
   const users = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true));
   return (name: string | null) => {
     if (!name) return null;

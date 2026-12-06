@@ -2,7 +2,9 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { ROLE_LABEL } from "@/modules/auth/roles";
 import { seoulDate } from "@/modules/platform/time";
-import { CONTRACT_KIND, LEVELS, SKILLS, tenureText, type Skill } from "@/modules/staff/rules";
+import { CONTRACT_KIND, tenureText } from "@/modules/staff/rules";
+import { levelLabel, skillLabel } from "@/modules/staff/people-basis";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { canSeeRoster, listStaff } from "@/modules/staff/service";
 import { headcountOn, headcountText } from "@/modules/staff/headcount";
 import { requireUser } from "../_lib/session";
@@ -13,7 +15,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   const { error, notice } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
-  const rows = await listStaff(db, user);
+  const [rows, pb] = await Promise.all([listStaff(db, user), loadPeopleBasis(db)]);
   const full = canSeeRoster(user);
   const today = seoulDate();
   const empty = rows.filter((r) => !r.hiredOn && r.active).length;
@@ -66,7 +68,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
                 {rows.map((r) => {
-                  const strong = (Object.entries(r.levels) as [Skill, number][]).filter(([, lv]) => lv >= 2);
+                  const strong = (Object.entries(r.levels) as [string, number][]).filter(([sk, lv]) => lv >= 2 && pb.skills.some((x) => x.key === sk && x.on));
                   return (
                     <tr key={r.id} className={r.leftOn || !r.active ? "opacity-60" : ""}>
                       <td className="py-1.5 pr-2 whitespace-nowrap">
@@ -99,7 +101,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                           <span className="flex flex-wrap gap-1">
                             {strong.map(([sk, lv]) => (
                               <Badge key={sk} tone={lv >= 3 ? "ok" : "accent"}>
-                                {SKILLS[sk]} {lv}·{LEVELS[lv as 1].label}
+                                {skillLabel(pb, sk)} {lv}·{levelLabel(pb, lv)}
                               </Badge>
                             ))}
                           </span>

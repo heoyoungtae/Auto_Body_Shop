@@ -72,27 +72,29 @@ describe("근로자 명부", () => {
 
 describe("역량 표", () => {
   it("공장장 평가는 대표가 확인해야 반영되고, 대표 평가는 바로 반영된다", async () => {
-    await expect(assessCompetency(db, tech(), { userId: ids.tech2, skill: "weld", level: 2, note: "x", assessedOn: "2026-11-09" }, now)).rejects.toThrow(/공장장·대표/);
-    await expect(assessCompetency(db, boss(), { userId: ids.tech2, skill: "weld", level: 2, note: " ", assessedOn: "2026-11-09" }, now)).rejects.toThrow(/근거/);
-    await expect(assessCompetency(db, boss(), { userId: ids.tech2, skill: "weld", level: 2, note: "x", assessedOn: "2026-11-10" }, now)).rejects.toThrow(/평가일/);
-    expect(await assessCompetency(db, boss(), { userId: ids.tech2, skill: "weld", level: 2, note: "시편 용접 확인", assessedOn: "2026-11-09" }, now)).toEqual({ confirmed: false });
-    expect((await levelsOf(db, ids.tech2)).weld).toBe(1);
+    // 끈 직무(용접·연마·조색, 2026-12-06)는 평가하지 않는다
+    await expect(assessCompetency(db, boss(), { userId: ids.tech2, skill: "weld", level: 2, note: "x", assessedOn: "2026-11-09" }, now)).rejects.toThrow(/직무/);
+    await expect(assessCompetency(db, tech(), { userId: ids.tech2, skill: "consult", level: 2, note: "x", assessedOn: "2026-11-09" }, now)).rejects.toThrow(/공장장·대표/);
+    await expect(assessCompetency(db, boss(), { userId: ids.tech2, skill: "consult", level: 2, note: " ", assessedOn: "2026-11-09" }, now)).rejects.toThrow(/근거/);
+    await expect(assessCompetency(db, boss(), { userId: ids.tech2, skill: "consult", level: 2, note: "x", assessedOn: "2026-11-10" }, now)).rejects.toThrow(/평가일/);
+    expect(await assessCompetency(db, boss(), { userId: ids.tech2, skill: "consult", level: 2, note: "시편 용접 확인", assessedOn: "2026-11-09" }, now)).toEqual({ confirmed: false });
+    expect((await levelsOf(db, ids.tech2)).consult).toBeUndefined();
     const [p] = await pendingAssessments(db);
     await expect(confirmAssessment(db, boss(), p.c.id, true, now)).rejects.toThrow(/대표/);
     await confirmAssessment(db, owner(), p.c.id, true, now);
-    expect((await levelsOf(db, ids.tech2)).weld).toBe(2);
+    expect((await levelsOf(db, ids.tech2)).consult).toBe(2);
     await expect(confirmAssessment(db, owner(), p.c.id, true, now)).rejects.toThrow(/이미/);
     expect(await assessCompetency(db, owner(), { userId: ids.tech2, skill: "sheet", level: 1, note: "재교육", assessedOn: "2026-11-09" }, new Date(now.getTime() + 1000))).toEqual({ confirmed: true });
     expect((await levelsOf(db, ids.tech2)).sheet).toBe(1);
   });
 
   it("단독 기준 미만이면 3단계 이상 지도자가 있어야 배정된다", async () => {
-    await assessCompetency(db, owner(), { userId: ids.tech2, skill: "sheet", level: 1, note: "재교육", assessedOn: "2026-11-09" }, new Date(now.getTime() + 1000));
+    await assessCompetency(db, owner(), { userId: ids.tech2, skill: "detach", level: 1, note: "재교육", assessedOn: "2026-11-09" }, new Date(now.getTime() + 1000));
     const { roId } = await approvedRepair(db, ids, now, (names) => names.some((n) => n.includes("범퍼")));
     const { id } = await createWorkOrder(db, boss(), roId, now);
     const w = await getWorkOrder(db, id);
     const detach = w.steps.find((s) => s.process === "detach")!;
-    expect(w.workers.find((u) => u.id === ids.tech2)!.levels.sheet).toBe(1);
+    expect(w.workers.find((u) => u.id === ids.tech2)!.levels.detach).toBe(1);
     await expect(assignStep(db, boss(), detach.id, { assignee: ids.tech2, planDate: "", stdMinutes: null }, now)).rejects.toThrow(/지도자/);
     await expect(assignStep(db, boss(), detach.id, { assignee: ids.tech2, mentor: ids.tech2, planDate: "", stdMinutes: null }, now)).rejects.toThrow();
     await assignStep(db, boss(), detach.id, { assignee: ids.tech2, mentor: ids.tech1, planDate: "", stdMinutes: null }, now);

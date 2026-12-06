@@ -27,7 +27,7 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyRole, notifyUser } from "@/modules/platform/notify";
 import { loadPeopleBasis } from "./people-basis-store";
 import { LEAVE_FORM, type LeaveData } from "./attendance";
-import { SKILLS, type Skill } from "./rules";
+import { SKILLS, type BuiltinSkill } from "./rules";
 import { createTraining } from "./training";
 
 export class ReviewError extends UserError {}
@@ -658,4 +658,4 @@ export async function reviewTodos(db: Db, actor: Actor, today: string) {
   return out;
 }
 
-export const skillName = (s: string) => SKILLS[s as Skill] ?? s;
+export const skillName = (s: string) => SKILLS[s as BuiltinSkill] ?? s;

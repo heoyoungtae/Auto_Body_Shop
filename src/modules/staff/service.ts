@@ -2,7 +2,7 @@
 // 명부: 대표·회계 담당이 쓰고 본다(생년월일·주소는 암호화, 다른 직원에게는 이름·직무·입사일만).
 // 역량: 공장장(또는 대표)이 매기고 대표가 확인해야 현재 단계가 된다(쌓기만, 이력 남음).
 import { can } from "@/modules/auth/permissions";
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, competency, staffProfile, userRole, type License } from "@/db/schema";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
@@ -15,9 +15,9 @@ import { notifyRole, notifyUser } from "@/modules/platform/notify";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { JOBS, jobByTitle } from "./job-rules";
-import { skillOf } from "./people-basis";
+import { levelLabel, skillLabel, skillOf } from "./people-basis";
 import { loadPeopleBasis } from "./people-basis-store";
-import { assignmentIssue, CONTRACT_KIND, GENDER, isLevel, isSkill, SKILLS, type Levels } from "./rules";
+import { assignmentIssue, CONTRACT_KIND, GENDER, isSkill, type Levels } from "./rules";
 
 export class StaffError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -57,11 +57,17 @@ export async function competencyHistory(db: Db, userId: string) {
   return db.select({ c: competency, by: appUser.name }).from(competency).leftJoin(appUser, eq(appUser.id, competency.assessedBy)).where(eq(competency.userId, userId)).orderBy(desc(competency.createdAt)).limit(50);
 }
 
-/** 역량 평가. 대표가 하면 바로 확정, 공장장이 하면 대표 확인 대기. 자기 평가는 대표만 확정할 수 있다 */
+/** 역량 표 칸 모두의 평가 이력(최근 것부터, 표에서 칸을 누르면 보임) */
+export async function allCompetencyHistory(db: Db, limit = 3000) {
+  return db.select({ c: competency, by: appUser.name }).from(competency).leftJoin(appUser, eq(appUser.id, competency.assessedBy)).orderBy(desc(competency.createdAt), desc(competency.id)).limit(limit);
+}
+
+/** 역량 평가. 대표가 하면 바로 확정, 공장장이 하면 대표 확인 대기. 자기 평가는 대표만 확정할 수 있다. 0단계 = '없음'(평가 취소) */
 export async function assessCompetency(db: Db, actor: Actor, input: { userId: string; skill: string; level: number; note: string; assessedOn: string }, now = new Date()) {
   if (!canAssess(actor)) throw new StaffError("역량 평가는 공장장·대표가 합니다(STD-11 6절)");
-  if (!isSkill(input.skill)) throw new StaffError("직무를 골라 주세요");
-  if (!isLevel(input.level)) throw new StaffError("단계(1~4)를 골라 주세요");
+  const book = await loadPeopleBasis(db);
+  if (!isSkill(input.skill) || !book.skills.some((x) => x.key === input.skill && x.on)) throw new StaffError("직무를 골라 주세요");
+  if (!Number.isInteger(input.level) || input.level < 0 || input.level > 4) throw new StaffError("단계(없음·1~4)를 골라 주세요");
   if (!ISO.test(input.assessedOn) || input.assessedOn > seoulDate(now)) throw new StaffError("평가일을 확인해 주세요(오늘이나 그 전)");
   const [u] = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.id, input.userId));
   if (!u) throw new StaffError("없는 직원입니다");
@@ -72,7 +78,7 @@ export async function assessCompetency(db: Db, actor: Actor, input: { userId: st
     .values({ userId: u.id, skill: input.skill, level: input.level, note: input.note.trim(), assessedOn: input.assessedOn, assessedBy: actor.id, confirmedBy: owner ? actor.id : null, confirmedAt: owner ? now : null })
     .returning({ id: competency.id });
   await writeAudit(db, { actorId: actor.id, action: "competency.assess", entityType: "app_user", entityId: u.id, after: { skill: input.skill, level: input.level, confirmed: owner } });
-  if (!owner) await notifyRole(db, "owner", `역량 평가 확인: ${u.name} ${SKILLS[input.skill]} ${input.level}단계`, `comp-${row.id}`, "/staff/competency");
+  if (!owner) await notifyRole(db, "owner", `역량 평가 확인: ${u.name} ${skillLabel(book, input.skill)} ${input.level ? `${input.level}단계` : "없음"}`, `comp-${row.id}`, "/staff/competency");
   return { confirmed: owner };
 }
 
@@ -83,7 +89,8 @@ export async function confirmAssessment(db: Db, actor: Actor, id: number, ok: bo
   if (!c || c.confirmedAt || c.rejectedAt) throw new StaffError("이미 처리했거나 없는 평가입니다");
   await db.update(competency).set(ok ? { confirmedBy: actor.id, confirmedAt: now } : { rejectedAt: now, confirmedBy: actor.id }).where(eq(competency.id, id));
   await writeAudit(db, { actorId: actor.id, action: ok ? "competency.confirm" : "competency.reject", entityType: "app_user", entityId: c.userId, after: { skill: c.skill, level: c.level } });
-  if (c.assessedBy) await notifyUser(db, c.assessedBy, `역량 평가 ${ok ? "확인됨" : "되돌림"}: ${SKILLS[c.skill as keyof typeof SKILLS] ?? c.skill} ${c.level}단계`, `comp-done-${id}`, "/staff/competency");
+  const book = await loadPeopleBasis(db);
+  if (c.assessedBy) await notifyUser(db, c.assessedBy, `역량 평가 ${ok ? "확인됨" : "되돌림"}: ${skillLabel(book, c.skill)} ${c.level ? `${c.level}단계 ${levelLabel(book, c.level)}` : "없음"}`, `comp-done-${id}`, "/staff/competency");
 }
 
 /** 직원 목록(명부): 계정·역할·입사일·직무·지금 역량 */
@@ -225,15 +232,21 @@ export async function registerStaff(db: Db, actor: Actor, input: { name: string;
 export async function checkAssignment(db: Db, process: string, assignee: string, mentor: string | null, on = seoulDate()) {
   const levels = await currentLevels(db);
   const p = await loadPolicy(db, on);
-  const skill = skillOf(await loadPeopleBasis(db), process);
-  return assignmentIssue(process, levels.get(assignee) ?? {}, mentor ? (levels.get(mentor) ?? {}) : null, p["competency.min_solo_level"], p["competency.mentor_level"], skill);
+  const book = await loadPeopleBasis(db);
+  const skill = skillOf(book, process);
+  return assignmentIssue(process, levels.get(assignee) ?? {}, mentor ? (levels.get(mentor) ?? {}) : null, p["competency.min_solo_level"], p["competency.mentor_level"], skill, skill ? skillLabel(book, skill) : undefined);
 }
 
 /** 최종 검사자 자격: '검사' 숙련(3단계) 이상 */
 export async function inspectorIssue(db: Db, userId: string) {
   const lv = (await levelsOf(db, userId)).inspect ?? 0;
   const need = (await loadPolicy(db))["competency.inspector_level"];
-  return lv >= need ? null : `역량 표에서 '검사'가 ${lv ? `${lv}단계` : "없음"}입니다. 최종 검사는 ${need}단계 이상만 합니다(STD-11 6절). 공장장에게 역량 평가를 요청하세요`;
+  if (lv >= need) return null;
+  // 막히는 곳(대표 2026-12-06): 누구에게 맡기면 되는지 함께 알린다
+  const all = await currentLevels(db);
+  const ids = [...all.entries()].filter(([, l]) => (l.inspect ?? 0) >= need).map(([id]) => id);
+  const who = ids.length ? (await db.select({ name: appUser.name }).from(appUser).where(and(inArray(appUser.id, ids), eq(appUser.active, true)))).map((x) => x.name) : [];
+  return `역량 표에서 '검사'가 ${lv ? `${lv}단계` : "없음"}입니다. 최종 검사는 ${need}단계 이상만 합니다(STD-11 6절). ${who.length ? `지금 검사할 수 있는 사람: ${who.join(", ")}` : "지금 검사할 수 있는 사람이 없습니다. 역량 표에서 '검사'를 평가해 주세요"}`;
 }
 
 /** 임시 비밀번호 보기(대표·회계). 직원이 새 비밀번호를 정했거나 없으면 null */

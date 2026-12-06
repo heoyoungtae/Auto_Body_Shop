@@ -63,21 +63,17 @@ import {
   workAction,
 } from "../actions";
 import { PhotoStrip } from "../../photo-strip";
-import { LEVELS, SKILLS, type Levels } from "@/modules/staff/rules";
-import { skillOf, type PeopleBasis } from "@/modules/staff/people-basis";
+import { type Levels } from "@/modules/staff/rules";
+import { levelLabel, skillLabel, skillOf, type PeopleBasis } from "@/modules/staff/people-basis";
 import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { sideText } from "@/modules/repair/side-words";
 
 /** 고르기 목록에 그 공정 직무의 역량 단계를 붙인다 */
-function lvText(
-  levels: Levels,
-  process: string,
-  skills: PeopleBasis["processSkill"],
-) {
-  const sk = skillOf({ processSkill: skills }, process);
+function lvText(levels: Levels, process: string, pb: PeopleBasis) {
+  const sk = skillOf(pb, process);
   if (!sk) return "";
   const lv = levels[sk];
-  return `— ${SKILLS[sk]} ${lv ? `${lv}단계 ${LEVELS[lv as 1].label}` : "평가 없음"}`;
+  return `— ${skillLabel(pb, sk)} ${lv ? `${lv}단계 ${levelLabel(pb, lv)}` : "평가 없음"}`;
 }
 
 function Hidden({
@@ -722,7 +718,7 @@ export default async function WorkOrderPage({
                               placeholder="고르기"
                               options={w.workers.map((u) => ({
                                 value: u.id,
-                                label: `${u.name}(${u.role}) ${lvText(u.levels, s.process, pb.processSkill)}`,
+                                label: `${u.name}(${u.role}) ${lvText(u.levels, s.process, pb)}`,
                               }))}
                             />
                             <SelectField
@@ -732,7 +728,7 @@ export default async function WorkOrderPage({
                               placeholder="없음(혼자 작업)"
                               options={w.workers.map((u) => ({
                                 value: u.id,
-                                label: `${u.name} ${lvText(u.levels, s.process, pb.processSkill)}`,
+                                label: `${u.name} ${lvText(u.levels, s.process, pb)}`,
                               }))}
                             />
                             <DateField

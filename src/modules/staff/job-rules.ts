@@ -5,7 +5,7 @@
 // 내용을 고치면 JD_VERSION 을 올린다 → 직원에게 다시 확인 서명을 받는다.
 import { PERMS, type PermKey } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
-import { SKILLS, type Skill } from "./rules";
+import { SKILLS, type BuiltinSkill as Skill } from "./rules";
 
 export const JD_VERSION = "v1 2026-11-14";
 
@@ -152,8 +152,8 @@ export const JOBS: Record<JobKey, Job> = {
     required: ["경력직: 판금 실무 2년 이상 / 신입: 없음(지도자 배정)"],
     competencies: TECH_COMPETENCY,
     preferred: ["자동차차체수리기능사", "특수용접기능사(CO2·스폿)", "알루미늄 차체 경험"],
-    skills: ["sheet", "weld"],
-    sideSkills: ["equip"],
+    skills: ["detach", "sheet"],
+    sideSkills: ["weld", "equip"],
     entryLevel: { career: 2, newbie: 1 },
     manuals: [...TECH_MANUALS, "판금 작업 표준", "프레임 수정기·용접기 운전"],
   },
@@ -163,7 +163,7 @@ export const JOBS: Record<JobKey, Job> = {
     required: ["경력직: 도장 실무 2년 이상 / 신입: 없음(지도자 배정)"],
     competencies: TECH_COMPETENCY,
     preferred: ["자동차보수도장기능사", "수용성 도료 경험", "조색에 필요한 색 구별(필수 여부는 노무 확인 후)"],
-    skills: ["color", "paint"],
+    skills: ["paint"],
     sideSkills: ["putty", "equip"],
     entryLevel: { career: 2, newbie: 1 },
     manuals: [...TECH_MANUALS, "조색·도장 작업 표준", "도장 부스 운전"],
@@ -174,7 +174,7 @@ export const JOBS: Record<JobKey, Job> = {
     required: ["없음(신입 가능)"],
     competencies: TECH_COMPETENCY,
     preferred: ["샌딩·마스킹 경험", "자동차보수도장기능사 준비 중"],
-    skills: ["putty", "polish"],
+    skills: ["putty", "detach"],
     sideSkills: [],
     entryLevel: { career: 1, newbie: 1 },
     manuals: [...TECH_MANUALS, "퍼티·샌딩·마스킹 작업 표준", "도장 마무리(연마) 작업 표준"],
