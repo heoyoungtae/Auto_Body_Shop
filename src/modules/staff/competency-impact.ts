@@ -33,7 +33,7 @@ export function levelImpact(i: ImpactInput): Impact[] {
     const solo = cross(i.minSolo);
     if (solo === "up") out.push({ tone: "up", text: `${what} 작업을 혼자 맡을 수 있게 됩니다(${i.minSolo}단계 이상).` });
     else if (solo === "down") out.push({ tone: "down", text: `${what} 작업을 혼자 맡지 못합니다. 맡을 때 공장장에게 알림이 가고, 공장장이 담당을 정할 때는 지도자(${i.mentorLevel}단계 이상)를 함께 정해야 합니다.` });
-    else if (i.from === i.to) out.push({ tone: "info", text: i.to >= i.minSolo ? `${what} 작업을 혼자 맡습니다.` : `${what} 작업은 지도자(${i.mentorLevel}단계 이상)와 함께 맡습니다.` });
+    else out.push({ tone: "info", text: i.to >= i.minSolo ? `${what} 작업을 ${i.from === i.to ? "" : "그대로 "}혼자 맡습니다.` : `${what} 작업은 ${i.from === i.to ? "" : "아직 "}혼자 못 맡습니다. 지도자(${i.mentorLevel}단계 이상)와 함께 맡고, 혼자 맡으려면 ${i.minSolo}단계가 필요합니다.` });
     if (i.boardSolo && solo) out.push({ tone: solo, text: `작업 보드 '내가 할 수 있는 작업만'에 ${what} 작업이 ${solo === "up" ? "보입니다" : "보이지 않습니다"}.` });
     const mentor = cross(i.mentorLevel);
     if (mentor) out.push({ tone: mentor, text: mentor === "up" ? `${what} 작업의 지도자로 정할 수 있게 됩니다(${i.mentorLevel}단계 이상).` : `${what} 작업의 지도자로 정할 수 없게 됩니다.` });
@@ -42,7 +42,7 @@ export function levelImpact(i: ImpactInput): Impact[] {
   if (i.inspect) {
     const ins = cross(i.inspectorLevel);
     if (ins) out.push({ tone: ins, text: ins === "up" ? `최종 검사를 시작할 수 있게 됩니다(${i.inspectorLevel}단계 이상).` : `최종 검사를 시작할 수 없게 됩니다.` });
-    else if (i.from === i.to) out.push({ tone: "info", text: i.to >= i.inspectorLevel ? "최종 검사를 할 수 있습니다." : `최종 검사는 ${i.inspectorLevel}단계부터 합니다.` });
+    else out.push({ tone: "info", text: i.to >= i.inspectorLevel ? "최종 검사를 할 수 있습니다." : `최종 검사는 ${i.inspectorLevel}단계부터 합니다.` });
   }
   if (!i.uses.length && !i.inspect) out.push({ tone: "info", text: "작업 배정에는 쓰지 않는 직무입니다. 기록·교육 계획에만 씁니다." });
   if (i.needsConfirm && i.from !== i.to) out.push({ tone: "info", text: "공장장 평가라서 대표가 확인한 뒤에 반영됩니다." });

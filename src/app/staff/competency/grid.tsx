@@ -66,7 +66,7 @@ export function CompetencyGrid({
   const odd = (c: GridCell | undefined) => !!c?.rsc && rules.rscAlertMin > 0 && c.rsc.n >= rules.rscAlertMin && c.level < rules.minSolo;
 
   // 막히는 곳(대표 2026-12-06 "막히는 부분을 알 수 있게"): 작업별 혼자 맡을 사람 수, 최종 검사 인원, 기준 미달로 맡은 작업, 확인 대기, 관제 어긋남
-  const used = skills.filter((s) => s.uses.length);
+  const used = skills.filter((s) => s.uses.length && !s.inspect);
   const soloN = (sk: string, need: number) => people.filter((p) => (cells[`${p.id}|${sk}`]?.level ?? 0) >= need).length;
   const shortOpen = Object.entries(cells).reduce((a, [k, c]) => {
     const s = skillOfKey(k.split("|")[1]);
@@ -179,8 +179,9 @@ export function CompetencyGrid({
             기준 미달로 맡은 작업 {shortOpen}
           </span>
         )}
-      </div>
-      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+        {pendingN > 0 && <span className="text-[var(--warn)]">대표 확인 대기 {pendingN}칸(점선)</span>}
+        {oddN > 0 && <span className="text-[var(--warn)]">관제 실적과 어긋남 {oddN}칸(!)</span>}
+        <span className="flex-1" />
         <button type="button" onClick={() => setShowRsc(!showRsc)} aria-pressed={showRsc} className="rounded-md border border-[var(--line-strong)] px-2 py-1 aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--accent)] aria-pressed:text-[var(--accent-fg)]" title="칸 아래에 최근 30일 관제 기록으로 해낸 건수를 작게 보여 줍니다">
           관제 실적
         </button>
@@ -199,9 +200,6 @@ export function CompetencyGrid({
             여러 칸 고르기{multi && sel.length ? ` ${sel.length}` : ""}
           </button>
         )}
-        <span className="flex-1" />
-        {pendingN > 0 && <span className="text-[var(--warn)]">대표 확인 대기 {pendingN}칸(점선)</span>}
-        {oddN > 0 && <span className="text-[var(--warn)]">관제 실적과 어긋남 {oddN}칸(!)</span>}
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
