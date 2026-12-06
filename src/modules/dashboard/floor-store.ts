@@ -15,7 +15,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { seoulDate, seoulDateTime } from "@/modules/platform/time";
-import { applyEmpty, applyStay, cleanPlan, DEFAULT_PLAN, oursSeen, placeCars, planWpRows, stayWord, type AppSpot, type FloorPlan, type FloorView, type Manual } from "./floor-plan";
+import { applyEmpty, applyStay, cleanPlan, DEFAULT_PLAN, upgradePlan, oursSeen, placeCars, planWpRows, stayWord, type AppSpot, type FloorPlan, type FloorView, type Manual } from "./floor-plan";
 import type { SheetRow } from "./shop-sheet";
 import type { RscDetail } from "@/modules/partner/rsc";
 import { learnRooms, zoneLearn, type FloorLearn } from "./floor-learn";
@@ -41,11 +41,19 @@ async function save(db: Db, key: string, data: unknown, by: string | null) {
 export async function loadPlan(db: Db): Promise<{ plan: FloorPlan; saved: boolean }> {
   const raw = await load<FloorPlan>(db, PLAN);
   if (!raw) return { plan: DEFAULT_PLAN, saved: false };
+  let plan: FloorPlan;
   try {
-    return { plan: cleanPlan(raw), saved: true };
+    plan = cleanPlan(raw);
   } catch {
     return { plan: DEFAULT_PLAN, saved: false };
   }
+  // 예전 판 배치(출고 대기·자리 안 정해짐·원진/모빌리티를 우리 구역으로 둔 판)는 한 번 고쳐 저장한다(대표 2026-12-06)
+  const up = upgradePlan(plan);
+  if (up.changed) {
+    await save(db, PLAN, up.plan, null).catch(() => {});
+    await writeAudit(db, { actorId: null, action: "floor.plan", entityType: "app_config", entityId: PLAN, before: { zones: plan.zones.map((q) => q.name) }, after: { zones: up.plan.zones.map((q) => q.name), why: "관제에 없는 구역 빼기·다른 회사 구역(대표 2026-12-06)" } }).catch(() => {});
+  }
+  return { plan: up.plan, saved: true };
 }
 
 const mustEdit = (a: Actor) => {
@@ -115,7 +123,7 @@ export async function moveCar(db: Db, actor: Actor, roId: string, zoneId: string
   mustEdit(actor);
   if (!/^[0-9a-f-]{36}$/i.test(roId)) throw new UserError("수리 건을 찾지 못했습니다");
   const { plan } = await loadPlan(db);
-  const zone = plan.zones.find((q) => q.id === zoneId);
+  const zone = zoneId === "-" ? ({ id: "-", name: "자리 없음", role: "unplaced", ours: true } as const) : plan.zones.find((q) => q.id === zoneId);
   if (!zone) throw new UserError("없는 구역입니다. 화면을 새로 보세요");
   if (!zone.ours) throw new UserError(`'${zone.name}'에는 우리 차를 놓지 않게 되어 있습니다(설정 › 작업장 › 배치도에서 '우리 차 놓음'을 켭니다)`);
   const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
@@ -126,7 +134,7 @@ export async function moveCar(db: Db, actor: Actor, roId: string, zoneId: string
   else next[roId] = { zone: zone.id, at: now.toISOString() };
   await save(db, PLACE, next, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "floor.move", entityType: "repair_order", entityId: roId, before: cur[roId] ?? undefined, after: { zone: zone.name } });
-  return `${ro.plate}을(를) '${zone.name}'에 놓았습니다`;
+  return zone.role === "unplaced" ? `${ro.plate}의 자리를 뺐습니다` : `${ro.plate}을(를) '${zone.name}'에 놓았습니다`;
 }
 
 /** 현황 화면에 실을 배치도(머문 때·빈 때를 고쳐 저장). rows 는 입고 차량 현황의 줄 */

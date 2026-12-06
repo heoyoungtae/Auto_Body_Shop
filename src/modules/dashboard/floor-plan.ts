@@ -30,6 +30,7 @@ export const ZONE_COLORS = {
   ready: { label: "출고", hue: "#009E73" },
   mix: { label: "조색", hue: "#8e6bbf" },
   office: { label: "사무실", hue: "#a07850" },
+  other: { label: "다른 회사", hue: "#5b6470" },
   plain: { label: "흰색", hue: "" },
   hatch: { label: "빗금(차 안 놓음)", hue: "" },
 } as const;
@@ -72,7 +73,9 @@ export type FloorAlert = {
 };
 export const FLOOR_ALERT_ROLES: Role[] = ["owner", "plant_manager", "advisor"];
 
-export type FloorPlan = { rows: number; zones: Zone[]; alert: FloorAlert };
+/** v: 배치 판(2 = 관제에 없는 출고 대기·자리 안 정해짐을 빼고 다른 회사 구역을 '차 안 놓음'으로 둔 판, 2026-12-06) */
+export type FloorPlan = { v?: number; rows: number; zones: Zone[]; alert: FloorAlert };
+export const PLAN_V = 2;
 
 const z = (id: string, name: string, role: ZoneRole, x: number, y: number, w: number, h: number, color: ZoneColor, more: Partial<Zone> = {}): Zone => ({
   id,
@@ -93,11 +96,13 @@ const z = (id: string, name: string, role: ZoneRole, x: number, y: number, w: nu
 });
 
 /**
- * 처음 배치(관제 '위치 현황' 화면을 대표가 2026-12-05 캡처해 준 모양 그대로).
- * 윗줄 도장룸#1·#2·조색실·샌딩룸#12-1·#12-2, 오른쪽 빈 곳에 우리 앱 구역(출고 대기·자리 안 정해짐), 가운데 통행로, 아랫줄 사무실·모빌리티 판금 구역·A구역·원진 판금 구역.
- * 모빌리티·원진 판금 구역이 우리 자리인지 몰라 '우리 차 놓음'은 꺼 둔다(대표 2026-12-05, 우리 자리면 설정에서 켬).
+ * 처음 배치(관제 '위치 현황' 화면 모양 그대로, 대표 2026-12-05 캡처 · 2026-12-06 정리).
+ * 윗줄 도장룸#1·#2·조색실·샌딩룸#12-1·#12-2(오른쪽은 관제처럼 비움), 가운데 통행로, 아랫줄 사무실·모빌리티 판금 구역·A구역·원진 판금 구역.
+ * 대표 2026-12-06: 관제에는 출고 대기·자리 안 정해짐 구역이 없다 → 뺌(자리 없는 우리 차는 배치도 아래·빈 곳 '자리 없음' 줄).
+ * 원진·모빌리티 판금 구역은 다른 회사 구역 → 차 안 놓는 '다른 회사' 구역. A구역이 제이모터스 판금 구역.
  */
 export const DEFAULT_PLAN: FloorPlan = {
+  v: PLAN_V,
   rows: 19,
   zones: [
     z("paint1", "도장룸#1", "room", 0, 0, 10, 8, "paint", { stayMin: 180, alertEmpty: true }),
@@ -105,16 +110,34 @@ export const DEFAULT_PLAN: FloorPlan = {
     z("mix", "조색실", "none", 20, 0, 5, 8, "mix"),
     z("sand1", "샌딩룸#12-1", "room", 25, 0, 10, 8, "sand", { stayMin: 240 }),
     z("sand2", "샌딩룸#12-2", "room", 35, 0, 10, 8, "sand", { stayMin: 240 }),
-    z("ready", "출고 대기", "ready", 45, 0, 9, 8, "ready"),
-    z("unplaced", "자리 안 정해짐", "unplaced", 54, 0, 10, 8, "plain", { ours: true }),
     z("aisle", "통행로", "none", 0, 8, 64, 2, "hatch"),
     z("office", "사무실", "none", 0, 10, 20, 9, "office"),
-    z("mobility", "모빌리티 판금 구역", "room", 20, 10, 12, 9, "panel", { ours: false }),
-    z("a", "A구역", "room", 32, 10, 20, 9, "wait"),
-    z("wonjin", "원진 판금 구역", "room", 52, 10, 12, 9, "panel", { ours: false, autoOurs: true }),
+    z("mobility", "모빌리티 판금 구역", "none", 20, 10, 12, 9, "other"),
+    z("a", "A구역", "room", 32, 10, 20, 9, "panel"),
+    z("wonjin", "원진 판금 구역", "none", 52, 10, 12, 9, "other"),
   ],
   alert: { on: true, roles: ["plant_manager"], from: "08:30", to: "18:30", every: 5, emptyMin: 30 },
 };
+
+/** 다른 회사 구역 이름(대표 2026-12-06) */
+export const OTHER_CO = ["원진", "모빌리티"];
+const isOtherCo = (q: { id: string; name: string }) => q.id === "wonjin" || q.id === "mobility" || OTHER_CO.some((w) => q.name.includes(w));
+
+/**
+ * 예전 판(v 없음)으로 저장한 배치를 2판으로: 출고 대기·자리 안 정해짐 구역을 빼고, 원진·모빌리티 판금 구역은 '다른 회사'(차 안 놓음),
+ * A구역은 판금 색. 구역 자리·크기·다른 설정은 그대로. 바뀌었으면 changed
+ */
+export function upgradePlan(p: FloorPlan): { plan: FloorPlan; changed: boolean } {
+  if ((p.v ?? 1) >= PLAN_V) return { plan: p, changed: false };
+  const zones = p.zones
+    .filter((q) => q.role !== "ready" && q.role !== "unplaced")
+    .map((q) => {
+      if (isOtherCo(q)) return { ...q, role: "none" as const, color: "other" as const, rsc: "", workplaceId: null, ours: false, stayMin: 0, alertEmpty: false, autoOurs: false };
+      if (q.id === "a" || q.name === "A구역") return { ...q, color: "panel" as const, ours: true };
+      return q;
+    });
+  return { plan: { ...p, v: PLAN_V, zones }, changed: true };
+}
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const int = (v: unknown, lo: number, hi: number, d: number) => {
@@ -157,7 +180,7 @@ export function cleanPlan(raw: unknown): FloorPlan {
       stayMin: role === "room" ? int(x.stayMin, 0, 7 * 24 * 60, 0) : 0,
       alertEmpty: role === "room" && !!x.alertEmpty,
       // 저장 때 이 칸이 없던 배치(2026-12-05 전)는 원진 판금 구역만 켬
-      autoOurs: role === "room" && (x.autoOurs === undefined ? id === "wonjin" || name.includes("원진") : !!x.autoOurs),
+      autoOurs: role === "room" && !!x.autoOurs,
     };
   });
   const a = (o.alert ?? {}) as Partial<FloorAlert>;
@@ -168,6 +191,7 @@ export function cleanPlan(raw: unknown): FloorPlan {
   const on = a.on === undefined ? DEFAULT_PLAN.alert.on : !!a.on;
   if (on && !roles.length) throw new Error("알림 받을 사람을 한 명 이상 골라 주세요");
   return {
+    v: int(o.v, 1, PLAN_V, 1),
     rows,
     zones,
     alert: {
@@ -230,6 +254,8 @@ export type FloorTile = {
 export type FloorZoneView = Zone & { tiles: FloorTile[]; cap: number };
 export type FloorView = {
   zones: FloorZoneView[];
+  /** 놓을 구역이 없는 차(자리 안 정해짐 구역이 없을 때): 배치도 빈 곳이나 아래 '자리 없음' 줄에 보인다 */
+  loose: FloorTile[];
   rows: number;
   /** 배치도에 없는 관제 위치 이름 */
   unknown: string[];
@@ -250,9 +276,15 @@ export function placeCars(rows: SheetRow[], plan: FloorPlan, manual: Manual, spo
   const ready = plan.zones.find((q) => q.role === "ready") ?? null;
   const unknown = new Set<string>();
   const rscLocs = new Set<string>();
+  const loose: FloorTile[] = [];
+  // 차 안 놓는 구역(다른 회사·사무실 등) 이름: 관제가 그 이름을 적어도 '배치도에 없는 위치'로 보지 않는다
+  const noneNames = plan.zones.filter((q) => q.role === "none").map((q) => q.name.replace(/\s+/g, "").toLowerCase());
   const put = (zid: string | null | undefined, t: Omit<FloorTile, "key">) => {
     const id = zid && tiles.has(zid) ? zid : unplaced?.id;
-    if (!id) return;
+    if (!id) {
+      loose.push({ ...t, key: `${t.rowKey}@-` });
+      return;
+    }
     tiles.get(id)!.push({ ...t, key: `${t.rowKey}@${id}` });
   };
   for (const r of rows) {
@@ -279,14 +311,14 @@ export function placeCars(rows: SheetRow[], plan: FloorPlan, manual: Manual, spo
         if (w.loc) rscLocs.add(w.loc);
         const zone = zoneOfRsc(plan, w.loc);
         if (!zone) {
-          if (w.loc) unknown.add(w.loc);
-          lost = [...lost, part];
+          if (w.loc && !noneNames.includes(w.loc.replace(/\s+/g, "").toLowerCase())) unknown.add(w.loc);
+          lost = [...lost, w.loc ? { ...part, name: `${part.name}(${w.loc})` } : part];
           continue;
         }
         groups.set(zone.id, [...(groups.get(zone.id) ?? []), part]);
         names.set(zone.id, zone.name);
       }
-      if (!groups.size && unplaced) groups.set(unplaced.id, []);
+      if (!groups.size) groups.set(unplaced?.id ?? "-", []);
       const first = [...groups.keys()][0];
       if (lost.length && first) groups.set(first, [...(groups.get(first) ?? []), ...lost]);
       for (const [zid, parts] of groups) {
@@ -310,6 +342,7 @@ export function placeCars(rows: SheetRow[], plan: FloorPlan, manual: Manual, spo
   return {
     rows: plan.rows,
     zones: plan.zones.map((q) => ({ ...q, tiles: tiles.get(q.id) ?? [], cap: q.workplaceId ? (caps[q.workplaceId] ?? 0) : 0 })),
+    loose,
     unknown: [...unknown],
     rscLocs: [...rscLocs].sort(),
   };
@@ -373,6 +406,7 @@ export function guessZoneWp(q: Zone): { kind: WpKindGuess; bays: number; on: boo
   if (q.role === "unplaced") return null;
   if (q.role === "ready") return { kind: "waiting", bays: 0, on: true, why: "출고 대기 구역" };
   if (q.role === "none") {
+    if (q.color === "other" || isOtherCo(q)) return null;
     if (q.color === "mix") return { kind: "mix", bays: 0, on: true, why: "조색실(차는 들어가지 않음)" };
     return { kind: "other", bays: 0, on: false, why: "차 안 놓는 곳(사무실·통행로)이라 작업장으로 두지 않아도 됩니다" };
   }

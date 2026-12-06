@@ -6,7 +6,7 @@
 // 휴대폰처럼 좁은 화면은 구역을 위에서 아래로 쌓는다.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type CSSProperties } from "react";
 import { FLOOR_COLS, stayWord, ZONE_COLORS, type FloorTile, type FloorView, type FloorZoneView, type ZoneColor } from "@/modules/dashboard/floor-plan";
 import { TV_LATE_COLOR, TV_STATES } from "@/modules/dashboard/tv-rules";
 import { moveCarAction } from "./actions";
@@ -160,6 +160,59 @@ function Zone({ q, show, canMove, moving, setMoving, onDrop }: { q: FloorZoneVie
   );
 }
 
+/**
+ * 자리 없는 차(대표 2026-12-06 관제에 '자리 안 정해짐' 구역이 없음): 배치도 윗줄 오른쪽 빈 곳(관제도 비워 둔 곳)이 있으면 거기, 없으면 배치도 아래 한 줄.
+ * 우리 차를 여기로 끌어 놓으면 손으로 놓은 자리를 뺀다.
+ */
+function looseArea(zones: FloorZoneView[]) {
+  const top = zones.filter((q) => q.y === 0);
+  if (!top.length) return null;
+  const x0 = Math.max(...top.map((q) => q.x + q.w));
+  const h = Math.min(...top.map((q) => q.h));
+  if (FLOOR_COLS - x0 < 8) return null;
+  const hit = zones.some((q) => q.x + q.w > x0 && q.y < h);
+  return hit ? null : { gridColumn: `${x0 + 1} / span ${FLOOR_COLS - x0}`, gridRow: `1 / span ${h}` };
+}
+
+function Loose({ tiles, area, canMove, moving, setMoving, onDrop }: { tiles: FloorTile[]; area: CSSProperties | null; canMove: boolean; moving: string | null; setMoving: (ro: string | null) => void; onDrop: (ro: string, zone: string) => void }) {
+  const [over, setOver] = useState(false);
+  if (!tiles.length && !moving) return area ? <div className="max-md:hidden" style={area} /> : null;
+  return (
+    <section
+      aria-label="자리 없음"
+      className={`min-w-0 rounded-md border border-dashed border-[var(--line-strong)] p-1.5 max-md:mb-1.5 ${area ? "" : "mt-1.5"} ${over || moving ? "outline-2 outline-[var(--accent)] outline-dashed" : ""}`}
+      style={area ?? undefined}
+      onDragOver={(e) => {
+        if (!canMove) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        setOver(false);
+        const ro = e.dataTransfer.getData("text/ro");
+        if (canMove && ro) onDrop(ro, "-");
+      }}
+    >
+      <h3 className="mb-1 flex items-center gap-2 border-b border-black/5 pb-0.5 text-xs font-semibold text-[var(--muted)]">
+        자리 없음
+        <span className="font-normal">공정이 없거나 검사·출고 대기인 우리 차</span>
+        <span className="ml-auto font-normal tabular-nums">{tiles.length}대</span>
+      </h3>
+      {moving && canMove && (
+        <button type="button" onClick={() => onDrop(moving, "-")} className="mb-1 w-full rounded border border-dashed border-[var(--accent)] py-0.5 text-xs text-[var(--accent)]">
+          자리 빼기
+        </button>
+      )}
+      <div className="flex flex-wrap gap-1">
+        {tiles.map((t) => (
+          <Tile key={t.key} t={t} canMove={canMove} moving={!!moving && moving === t.ro} onPick={setMoving} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function FloorPlanView({ floor, keys, canMove, canEdit }: { floor: FloorView; keys: Set<string>; canMove: boolean; canEdit: boolean }) {
   const router = useRouter();
   const [moving, setMoving] = useState<string | null>(null);
@@ -173,6 +226,8 @@ export function FloorPlanView({ floor, keys, canMove, canEdit }: { floor: FloorV
       router.refresh();
     });
   const used = [...new Set(floor.zones.map((q) => q.color))].filter((c) => c !== "plain");
+  const area = looseArea(floor.zones);
+  const loose = (floor.loose ?? []).filter((t) => keys.has(t.rowKey));
   return (
     <div>
       <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
@@ -206,7 +261,7 @@ export function FloorPlanView({ floor, keys, canMove, canEdit }: { floor: FloorV
       {msg && <p className={`mb-1.5 text-sm ${msg.ok ? "text-[var(--muted)]" : "text-[var(--danger)]"}`}>{msg.msg}</p>}
       {floor.unknown.length > 0 && (
         <p className="mb-1.5 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-1.5 text-sm">
-          배치도에 없는 관제 위치: {floor.unknown.join(", ")}. 그 부위는 같은 차의 다른 구역(없으면 &lsquo;자리 안 정해짐&rsquo;)에 놓았습니다.
+          배치도에 없는 관제 위치: {floor.unknown.join(", ")}. 그 부위는 같은 차의 다른 구역(없으면 &lsquo;자리 없음&rsquo;)에 놓았습니다.
           {canEdit && (
             <>
               {" "}
@@ -224,7 +279,9 @@ export function FloorPlanView({ floor, keys, canMove, canEdit }: { floor: FloorV
         {floor.zones.map((q) => (
           <Zone key={q.id} q={q} show={(t) => keys.has(t.rowKey)} canMove={canMove} moving={moving} setMoving={setMoving} onDrop={drop} />
         ))}
+        {area && <Loose tiles={loose} area={area} canMove={canMove} moving={moving} setMoving={setMoving} onDrop={drop} />}
       </div>
+      {!area && <Loose tiles={loose} area={null} canMove={canMove} moving={moving} setMoving={setMoving} onDrop={drop} />}
     </div>
   );
 }

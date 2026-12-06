@@ -25,21 +25,21 @@ describe("관제 기록으로 방 쓰임 세기", () => {
 
   it("한 방에서 한 일이 3건 넘고 절반 넘으면 그 종류, 공정별 작업장 추천", () => {
     const tasks = [
-      ...[1, 2, 3, 4].map((i) => task(i, i, "판금", "원진 판금 구역")),
+      ...[1, 2, 3, 4].map((i) => task(i, i, "판금", "A구역")),
       ...[5, 6, 7].map((i) => task(i, i, "샌딩", "샌딩룸#12-1")),
       ...[8, 9, 10].map((i) => task(i, i, "조색/도장", "도장룸#1")),
-      task(11, 11, "판금", "A구역"),
+      task(11, 11, "판금", "도장룸#2"),
     ];
     const l = learnRooms([car(tasks)]);
     const z = zoneLearn(DEFAULT_PLAN, l);
-    expect(z.wonjin.kind).toBe("panel");
+    expect(z.a.kind).toBe("panel");
     expect(z.sand1.kind).toBe("sand");
-    expect(z.a.kind).toBeNull(); // 1건뿐
+    expect(z.paint2.kind).toBeNull(); // 1건뿐
     const s = suggestWpKinds(DEFAULT_WP_KINDS, FOLLOW_MAP_DEFAULT, DEFAULT_PLAN, l);
     expect(s.kinds.sheet).toEqual(["panel"]);
     expect(s.kinds.putty).toEqual(["sand", "panel", "paint"]);
     expect(s.kinds.mask[0]).toBe("paint"); // 관제는 마스킹을 조색/도장에 묶음
     expect(s.kinds.outsource).toEqual([]);
-    expect(s.why.sheet).toContain("원진 판금 구역 4");
+    expect(s.why.sheet).toContain("A구역 4");
   });
 });
