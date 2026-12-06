@@ -208,6 +208,15 @@ export async function savePartsTaskAction(form: FormData) {
         minSamples: n("minSamples", cur.minSamples),
         taskShare: n("taskShare", cur.taskShare),
         claimAlertHours: n("claimAlertHours", cur.claimAlertHours),
+        hours: form.has("hoursOn")
+          ? {
+              on: s(form, "hoursOn") !== "0",
+              start: s(form, "hoursStart") || cur.hours.start,
+              end: s(form, "hoursEnd") || cur.hours.end,
+              breakStart: s(form, "breakStart"),
+              breakEnd: s(form, "breakEnd"),
+            }
+          : cur.hours,
       });
     },
     "파츠×작업 짝을 저장했습니다. 다음에 만드는 작업 지시서부터 씁니다",

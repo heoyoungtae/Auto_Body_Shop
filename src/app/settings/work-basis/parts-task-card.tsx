@@ -15,7 +15,8 @@ import {
 import { processLabel } from "@/modules/repair/work-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { MiniSelect, NumberField } from "../../_input";
+import { MiniSelect, NumberField, SelectField } from "../../_input";
+import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 import { HelpButton } from "../../_help-drawer";
 import { SubmitButton } from "../../_submit";
 import { Badge, Card } from "../../_ui";
@@ -260,12 +261,33 @@ export function PartsTaskCard({
               />
             </div>
           </Card>
+          <Card
+            title="작업 시간 재기"
+            help={{ kind: "panel", id: "set.wbHours" }}
+          >
+            <div className="flex flex-wrap items-end gap-3">
+              <SelectField
+                help="wb.hoursOn"
+                name="hoursOn"
+                defaultValue={cfg.hours.on ? "1" : "0"}
+                options={[
+                  { value: "1", label: "업무 시간 안만 잼" },
+                  { value: "0", label: "시작~끝 그대로 잼" },
+                ]}
+              />
+              <SelectField help="wb.hoursStart" name="hoursStart" defaultValue={cfg.hours.start} options={TIME_OPTIONS} />
+              <SelectField help="wb.hoursEnd" name="hoursEnd" defaultValue={cfg.hours.end} options={TIME_OPTIONS} />
+              <SelectField help="wb.breakStart" name="breakStart" defaultValue={cfg.hours.breakStart} placeholder="휴게 없음" options={TIME_OPTIONS} />
+              <SelectField help="wb.breakEnd" name="breakEnd" defaultValue={cfg.hours.breakEnd} placeholder="휴게 없음" options={TIME_OPTIONS} />
+            </div>
+          </Card>
           <SubmitButton>저장</SubmitButton>
         </AssistForm>
       ) : (
         <p className="text-sm text-[var(--muted)]">
           바꾸는 것은 대표가 합니다. 최소 표본 {cfg.minSamples}대 · 작업 넣는
-          비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간.
+          비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간 ·
+          작업 시간 {cfg.hours.on ? `업무 시간(${cfg.hours.start}~${cfg.hours.end}${cfg.hours.breakStart ? `, 휴게 ${cfg.hours.breakStart}~${cfg.hours.breakEnd}` : ""}) 안만` : "시작~끝 그대로"}.
         </p>
       )}
       <Card

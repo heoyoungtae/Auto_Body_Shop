@@ -8,13 +8,21 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { DEFAULT_PARTS_TASK, EMPTY_LEARNED, learn, lineKey, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg } from "./parts-task";
+import { DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
 import { workKind, type Process } from "./work-rules";
 
 const KEY = "work.parts_task";
 type Actor = { id: string; roles: readonly Role[] };
 
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+function normHours(raw: unknown): WorkHours {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const t = (v: unknown, def: string) => (typeof v === "string" && TIME.test(v) ? v : def);
+  const out = { on: d.on === undefined ? DEFAULT_WORK_HOURS.on : d.on !== false, start: t(d.start, DEFAULT_WORK_HOURS.start), end: t(d.end, DEFAULT_WORK_HOURS.end), breakStart: typeof d.breakStart === "string" && (d.breakStart === "" || TIME.test(d.breakStart)) ? d.breakStart : DEFAULT_WORK_HOURS.breakStart, breakEnd: typeof d.breakEnd === "string" && (d.breakEnd === "" || TIME.test(d.breakEnd)) ? d.breakEnd : DEFAULT_WORK_HOURS.breakEnd };
+  return out;
+}
 
 export function normPartsTask(raw: unknown): PartsTaskCfg {
   const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -30,6 +38,7 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     minSamples: num(d.minSamples, DEFAULT_PARTS_TASK.minSamples, 1, 50),
     taskShare: num(d.taskShare, DEFAULT_PARTS_TASK.taskShare, 10, 100),
     claimAlertHours: num(d.claimAlertHours, DEFAULT_PARTS_TASK.claimAlertHours, 0, 72),
+    hours: normHours(d.hours),
   };
 }
 
@@ -47,14 +56,16 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
   const tasks = Object.fromEntries(Object.entries(input.tasks).map(([k, v]) => [k, PART_TASKS.filter((p) => v.includes(p))] as const).filter(([, v]) => v.length));
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours });
+  const hours = input.hours ?? cur.hours;
+  if (hours.on && (hours.end <= hours.start || (hours.breakStart && hours.breakEnd && (hours.breakEnd <= hours.breakStart || hours.breakStart < hours.start || hours.breakEnd > hours.end)))) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤, 휴게는 업무 시간 안)");
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours } });
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours } });
 }
 
 /** 승인 견적 줄의 열쇠 만들기(손상 부위 id 불러옴) */

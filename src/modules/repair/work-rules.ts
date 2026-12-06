@@ -129,6 +129,37 @@ export function finishIssues(process: string, input: { checks: string[]; photos:
 
 export const minutesBetween = (a: Date, b: Date) => Math.max(0, Math.round((b.getTime() - a.getTime()) / 60000));
 
+const hm = (v: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(v);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+/**
+ * 업무 시간 안의 분만 센다(대표 2026-12-06 '업무 밖 시간은 빼고 재기'): 영업일의 시작~끝, 휴게는 뺌. 서울 시각.
+ * 업무 시간 밖에서만 한 작업(휴일·야간 특근)은 0이 되므로 그때는 실제로 걸린 분을 그대로 쓴다
+ */
+export function workMinutes(a: Date, b: Date, h: { on: boolean; start: string; end: string; breakStart: string; breakEnd: string }, isOpen: (iso: string) => boolean = () => true): number {
+  const wall = minutesBetween(a, b);
+  const s = hm(h.start);
+  const e = hm(h.end);
+  if (!h.on || s == null || e == null || e <= s || wall === 0) return wall;
+  const bs = hm(h.breakStart);
+  const be = hm(h.breakEnd);
+  const KST = 9 * 60 * 60_000;
+  const day0 = Math.floor((a.getTime() + KST) / 86_400_000);
+  const day1 = Math.floor((b.getTime() + KST) / 86_400_000);
+  const ov = (x0: number, x1: number) => Math.max(0, Math.min(b.getTime(), x1) - Math.max(a.getTime(), x0));
+  let ms = 0;
+  for (let d = day0; d <= day1; d++) {
+    const iso = new Date(d * 86_400_000).toISOString().slice(0, 10);
+    if (!isOpen(iso)) continue;
+    const base = d * 86_400_000 - KST;
+    ms += ov(base + s * 60_000, base + e * 60_000);
+    if (bs != null && be != null && be > bs) ms -= ov(base + Math.max(bs, s) * 60_000, base + Math.min(be, e) * 60_000);
+  }
+  const inside = Math.max(0, Math.round(ms / 60_000));
+  return inside > 0 ? inside : wall;
+}
+
 /** 부위별 작업 진행(차 그림 색): 진단 줄(손상 부위)마다 그 줄의 승인 견적 줄이 든 공정을 본다.
  *  done=그 공정이 모두 끝남, doing=하나라도 시작함(지금 공정 이름), wait=아직 시작 전, skip=승인하지 않아 고치지 않음 */
 export type PartProgress = { state: "wait" | "doing" | "done" | "skip"; process: string | null };
