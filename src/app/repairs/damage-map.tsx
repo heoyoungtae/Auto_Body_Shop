@@ -2,7 +2,7 @@
 import { TV_STATES } from "@/modules/dashboard/tv-rules";
 import type { roDamage } from "@/db/schema";
 import { cellsLabel, isView, shownView } from "@/modules/repair/body-map";
-import { damageSeverity, METHOD_COLORS, METHODS, partName } from "@/modules/repair/rules";
+import { type BodyMark, damageSeverity, MARK_KINDS, METHOD_COLORS, METHODS, partLabel, partName } from "@/modules/repair/rules";
 import { type MapFill, type MapPin, PinIcon } from "./car-map";
 
 type Damage = typeof roDamage.$inferSelect;
@@ -27,6 +27,31 @@ export const damagePins = (list: Damage[]): MapPin[] =>
     const part = isPartPaint(d);
     return [{ key: d.id, part: d.part, view, cell, color: methodColor(d.method), shape: part ? "diamond" : "circle", text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${cellsLabel(view, d.cells)} · ${METHODS[d.method as keyof typeof METHODS] ?? d.method}${part ? " · 부분 도장" : ""}` }];
   });
+
+/** 입고 때 있던 흠(수리 대상 O 말고 D·S·C·R·W) → 회색 네모 글자. 수리 건 화면에서 차체 도면 패널을 빼면서
+ *  진단·작업 그림에 겹쳐 보여 준다(대표 2026-12-06). 진단 번호(동그라미·마름모)와 섞이지 않게 네모로 그린다 */
+export const PRIOR_COLOR = "#8a949b";
+export const priorMarks = (marks: BodyMark[]) => marks.filter((m) => m.kind !== "O");
+export const priorPins = (marks: BodyMark[]): MapPin[] =>
+  marks.flatMap((m, i) =>
+    m.kind === "O" ? [] : [{ key: `prior-${i}`, part: m.part, view: m.view, cell: m.cell, color: PRIOR_COLOR, shape: "square" as const, text: m.kind, title: `입고 때 있던 흠 · ${MARK_KINDS[m.kind].label} · ${partLabel(m.part)} · ${cellsLabel(m.view, [m.cell])} (수리 안 함)` }],
+  );
+export function PriorLegend({ marks }: { marks: BodyMark[] }) {
+  const list = priorMarks(marks);
+  if (!list.length) return null;
+  const kinds = [...new Set(list.map((m) => m.kind))];
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted)]">
+      <PinIcon shape="square" color={PRIOR_COLOR} size={11} />
+      회색 네모 = 입고 때 있던 흠(수리 안 함, {list.length}곳):
+      {kinds.map((k) => (
+        <span key={k}>
+          {k} {MARK_KINDS[k].label}
+        </span>
+      ))}
+    </p>
+  );
+}
 
 /** noSeverity: 정도를 감춘 인쇄(정책값 diagnosis.print_hide_detail)에서는 '진할수록 심함' 설명을 뺀다 */
 export function MethodLegend({ noSeverity = false }: { noSeverity?: boolean } = {}) {
@@ -76,7 +101,7 @@ export const progressPins = (list: Damage[], prog: Map<string, Prog>, processNam
     const p = prog.get(d.id) ?? { state: "wait" as const, process: null };
     const cell = d.cells.length ? d.cells[Math.floor(d.cells.length / 2)] : 4;
     const now = p.state === "doing" && p.process ? ` · 지금 ${processName(p.process)}` : p.state === "wait" && p.process ? ` · 첫 공정 ${processName(p.process)}` : "";
-    return [{ key: d.id, part: d.part, view, cell, color: PROGRESS[p.state].color, text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${PROGRESS[p.state].label}${now}` }];
+    return [{ key: d.id, part: d.part, view, cell, color: PROGRESS[p.state].color, text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${METHODS[d.method as keyof typeof METHODS] ?? d.method} · ${PROGRESS[p.state].label}${now}` }];
   });
 
 export function ProgressLegend({ list, prog, processName }: { list: Damage[]; prog: Map<string, Prog>; processName: (p: string) => string }) {
@@ -95,7 +120,7 @@ export function ProgressLegend({ list, prog, processName }: { list: Damage[]; pr
           const p = prog.get(d.id) ?? { state: "wait" as const, process: null };
           return (
             <li key={d.id}>
-              {d.seq}. {partName(d.part, d.subPart)} — <span style={{ color: p.state === "skip" ? undefined : PROGRESS[p.state].color }}>{PROGRESS[p.state].label}</span>
+              {d.seq}. {partName(d.part, d.subPart)} <span style={{ color: methodColor(d.method) }}>{METHODS[d.method as keyof typeof METHODS] ?? d.method}{isPartPaint(d) ? "(부분)" : ""}</span> — <span style={{ color: p.state === "skip" ? undefined : PROGRESS[p.state].color }}>{PROGRESS[p.state].label}</span>
               {p.state === "doing" && p.process ? `(${processName(p.process)})` : ""}
             </li>
           );

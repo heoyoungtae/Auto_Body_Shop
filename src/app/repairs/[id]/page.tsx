@@ -53,7 +53,7 @@ import { IntakeCheck } from "../intake-check";
 import { roProgress, workOrdersOfRo } from "@/modules/repair/work";
 import { WO_STATUS_LABEL, processLabel } from "@/modules/repair/work-rules";
 import { CarMap } from "../car-map";
-import { progressFills, progressPins, ProgressLegend } from "../damage-map";
+import { PriorLegend, priorPins, progressFills, progressPins, ProgressLegend } from "../damage-map";
 import { createWorkOrderAction, manualWorkOrderAction } from "../../work/actions";
 import { PhotoSlots } from "../photo-slots";
 import { CustomerPhotos } from "../customer-photos";
@@ -857,8 +857,11 @@ export default async function RepairDetail({
                   )}
                   {prog && r.damages.length > 0 && (
                     <div className="mt-3">
-                      <CarMap label="부위별 작업 진행" fills={progressFills(r.damages, prog)} pins={progressPins(r.damages, prog, processLabel)} car={carOf(v)} />
+                      {/* 수리 건 화면의 차 그림은 작업이 시작되면 여기 하나(진단 패널은 접고, 입고 차체 도면 패널은 뺌 — 대표 2026-12-06).
+                          그래서 입고 때 있던 흠(수리 안 함)도 회색 네모로 겹쳐 보여 준다 */}
+                      <CarMap label="부위별 작업 진행" fills={progressFills(r.damages, prog)} pins={[...progressPins(r.damages, prog, processLabel), ...priorPins(r.marks)]} car={carOf(v)} />
                       <ProgressLegend list={r.damages} prog={prog} processName={processLabel} />
+                      <PriorLegend marks={r.marks} />
                     </div>
                   )}
                   {r.status === "working" && canConfirm && !wos.length && (
@@ -942,6 +945,9 @@ export default async function RepairDetail({
                 canPhoto={canDiagnose || user.roles.includes("advisor")}
                 subExtras={subExtras}
                 car={carOf(v)}
+                marks={r.marks}
+                // 작업이 시작되면(작업 지시서·진행 그림이 있으면) 진단은 끝난 일이라 접어 둔다(대표 2026-12-06). 단계 화면에서는 펼침
+                folded={!view && !!prog && r.damages.length > 0}
               />
               </div>
             )}
@@ -989,9 +995,13 @@ export default async function RepairDetail({
                 readOnly
               />
             </Card>
+            {/* 점검을 마친 차체 도면은 보여 주기만 하므로 수리 건 화면에서는 뺀다. 수리 대상(O)은 진단 줄로 넘어갔고,
+                입고 때 있던 흠은 진단·작업 그림에 회색 네모로 겹친다(대표 2026-12-06). '입고 점검' 단계 화면에서는 그대로 보인다 */}
+            {view === "intake" && (
             <Card title="차체 도면" help={{ kind: "panel", id: "ro.diagram" }}>
               <BodyDiagram initial={r.marks} readOnly car={carOf(v)} />
             </Card>
+            )}
             </div>
             )}
             {!view && (
