@@ -302,11 +302,13 @@ export function placeCars(rows: SheetRow[], plan: FloorPlan, manual: Manual, spo
       over: 0,
     };
     // 테크베이 차: 관제 파츠 위치대로
-    if (r.from === "rsc" && r.work.some((w) => w.loc)) {
+    // 관제 작업이 다 끝난 차도 관제가 적은 파츠 위치에 놓는다(대표 2026-12-06 "08어8149는 관제에서 A구역")
+    const rscWork = r.from !== "rsc" ? [] : r.work.some((w) => w.loc) ? r.work : (r.parked ?? []).filter((p) => p.loc).map((p) => ({ part: p.part, loc: p.loc, steps: [] }));
+    if (rscWork.length) {
       const groups = new Map<string, FloorPart[]>();
       const names = new Map<string, string>();
       let lost: FloorPart[] = [];
-      for (const w of r.work) {
+      for (const w of rscWork) {
         const part: FloorPart = { name: w.part ?? "부위", now: w.steps.some((s) => s.now), task: (w.steps.find((s) => s.now) ?? w.steps[0])?.label ?? null };
         if (w.loc) rscLocs.add(w.loc);
         const zone = zoneOfRsc(plan, w.loc);

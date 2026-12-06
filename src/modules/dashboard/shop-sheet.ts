@@ -49,6 +49,8 @@ export type SheetRow = {
   work: SheetWork[];
   /** 남은 작업을 어디서 읽었나: app 우리 앱 공정 · rsc 관제 */
   from: "app" | "rsc";
+  /** 관제 파츠마다 지금 위치(작업이 다 끝난 파츠 포함). 남은 작업이 없는 테크베이 차도 배치도에서 관제 위치에 놓는다(대표 2026-12-06) */
+  parked?: { part: string; loc: string | null }[];
   note: string | null;
 };
 
@@ -145,6 +147,7 @@ export function mergeRsc(
     };
     if (r) {
       used.add(key(r.plate));
+      const parked = r.parts.map((p) => ({ part: p.name, loc: p.location || null }));
       if (r.group === "in_progress") {
         const parts = rscRemaining(r);
         return {
@@ -152,6 +155,7 @@ export function mergeRsc(
           remain: parts.map((p) => rscRemainText(p)),
           work: rscWork(parts),
           from: "rsc" as const,
+          parked,
           note: parts.length ? null : "관제: 작업 모두 체크됨",
         };
       }
@@ -160,6 +164,7 @@ export function mergeRsc(
         remain: [],
         work: [],
         from: "rsc" as const,
+        parked,
         note: `관제: ${r.status || "상품화 완료"}`,
       };
     }

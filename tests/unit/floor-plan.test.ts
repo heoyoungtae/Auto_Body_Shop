@@ -72,6 +72,12 @@ describe("차 놓기", () => {
     expect(v.loose.map((t) => t.rowKey)).toEqual(["t2", "t3"]);
     expect(v.unknown.sort()).toEqual(["B구역", "C구역"]);
   });
+  it("관제 작업이 다 끝난 테크베이 차도 관제가 적은 파츠 위치에(검사·출고 대기여도)", () => {
+    const r = row({ key: "t9", ro: "t9", tags: ["테크베이"], from: "rsc", tone: "qc", work: [], parked: [{ part: "차체", loc: "A구역" }, { part: "기타 부품", loc: "A구역" }, { part: "앞범퍼", loc: null }] });
+    const v = placeCars([r], DEFAULT_PLAN, {}, {});
+    expect(find(v, "a").tiles.map((t) => [t.rowKey, t.parts.map((p) => p.name)])).toEqual([["t9", ["차체", "기타 부품"]]]);
+    expect(v.loose).toEqual([]);
+  });
   it("우리 차: 지금 공정 작업장 → 자리 없음, 손으로 옮긴 자리는 공정 시작보다 나중이면 먼저", () => {
     const plan = cleanPlan({ ...DEFAULT_PLAN, zones: DEFAULT_PLAN.zones.map((q) => (q.id === "a" ? { ...q, workplaceId: "wp-a" } : q)) });
     const rows = [row({ key: "r1", ro: "r1" }), row({ key: "r2", ro: "r2", tone: "ready", state: "출고 대기" }), row({ key: "r3", ro: "r3", tone: "est" }), row({ key: "r4", ro: "r4" })];
