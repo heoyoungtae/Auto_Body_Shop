@@ -8,9 +8,13 @@ import { AssistForm } from "../_assist";
 import { PasswordField } from "../_input";
 import { SubmitButton } from "../_submit";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { MoreRows } from "../_more";
 import { Badge, Card, Panels, ErrorBox, fmtTime, Notice, PageTitle } from "../_ui";
 import { SignaturePad } from "../repairs/signature-pad";
 import { NeedImageNote, StampImageInput } from "../stamp-image";
+
+/** 로그인된 기기 처음 보일 줄 수 */
+const SESSIONS_FIRST = 6;
 
 async function changePasswordAction(form: FormData) {
   "use server";
@@ -110,8 +114,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
       <Card title={`로그인된 기기 ${mine.length}곳`} help={{ kind: "panel", id: "account.sessions" }}>
         <ul className="divide-y divide-[var(--line)] text-sm">
-          {mine.map((x) => (
-            <li key={x.id} className="flex flex-wrap items-center gap-2 py-2">
+          {/* 기기가 많으면 처음 몇 줄만, 나머지는 옆 패널 바닥까지 들어가는 만큼 보이고 '더보기'로 펼친다(docs/ui-rules.md) */}
+          {mine.map((x, i) => (
+            <li key={x.id} data-more={i >= SESSIONS_FIRST ? "" : undefined} hidden={i >= SESSIONS_FIRST} className="flex flex-wrap items-center gap-2 py-2">
               <b>{x.device}</b>
               {x.current && <Badge tone="ok">지금 이 기기</Badge>}
               <span className="text-[var(--muted)]">
@@ -121,6 +126,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             </li>
           ))}
         </ul>
+        {mine.length > SESSIONS_FIRST && <MoreRows hidden={mine.length - SESSIONS_FIRST} unit="곳" />}
         {mine.length > 1 && (
           <form action={endOtherSessionsAction} className="mt-2">
             <SubmitButton variant="secondary">다른 기기 모두 로그아웃</SubmitButton>

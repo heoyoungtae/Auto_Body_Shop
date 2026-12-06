@@ -123,7 +123,9 @@ export function PhotoSlots({ roId, photos, readOnly = false, minPhotos, bulk = f
           {error}
         </p>
       )}
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
+      {/* 칸 수는 화면 폭이 아니라 패널 폭으로(패널이 좁은 옆 칸으로 옮겨 가도 칸이 찌그러지지 않게) */}
+      <div className="@container">
+      <ul className="grid grid-cols-2 gap-2 @sm:grid-cols-3 @xl:grid-cols-4 @4xl:grid-cols-6">
         {PHOTO_SLOTS.map((slot) => {
           const list = bySlot(slot);
           const multi = MULTI_SLOTS.includes(slot);
@@ -167,6 +169,7 @@ export function PhotoSlots({ roId, photos, readOnly = false, minPhotos, bulk = f
           );
         })}
       </ul>
+      </div>
     </div>
   );
 }
