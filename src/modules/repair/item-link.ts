@@ -197,9 +197,13 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
     for (const d of x.damages)
       if (!x.lines.some((l) => l.damageId === d.id)) issues.push({ at: "estimate", key: circled(d.seq), msg: `${label(d)}에 견적 작업항목이 없습니다` });
   // 승인한 작업항목은 공정 칸에
-  if (x.lines && x.steps)
+  // 관제가 한 파츠(예: 차체)로 묶어 공정 칸을 만들면 같은 부위의 다른 작업항목은 그 칸에 함께 든다(대표 2026-12-06 ③-2·③-3 잘못된 알림)
+  if (x.lines && x.steps) {
+    const rootsIn = new Set(x.steps.flatMap((s) => s.lineRoots));
+    const dmgIn = new Set(x.lines.filter((l) => rootsIn.has(l.root)).map((l) => l.damageId));
     for (const l of x.lines.filter((y) => y.approved === true && y.damageId))
-      if (!x.steps.some((s) => s.lineRoots.includes(l.root))) issues.push({ at: "work", key: lineView(l).no, msg: `${lineView(l).no} ${l.name}이(가) 공정 칸에 없습니다` });
+      if (!rootsIn.has(l.root) && !dmgIn.has(l.damageId)) issues.push({ at: "work", key: lineView(l).no, msg: `${lineView(l).no} ${l.name}이(가) 공정 칸에 없습니다` });
+  }
   // 관제 요청 항목은 우리 요청과 짝(대표 2026-12-06)
   const paired = new Set(x.reqs.map((r) => r.rsc).filter(Boolean));
   for (const it of x.rscItems) if (!paired.has(it.id)) issues.push({ at: "work", key: `관제 ${it.id}`, msg: `관제 요청 항목 '${it.content}'이(가) 우리 요청과 짝이 없습니다` });
