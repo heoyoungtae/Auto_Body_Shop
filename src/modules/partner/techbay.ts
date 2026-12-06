@@ -204,24 +204,6 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
   };
 }
 
-/** 임시 확인(대표 2026-12-06): 값 안의 짧은 글·숫자 칸만(사진 주소·긴 글은 뺌). 상품화 항목 번호가 관제 번호와 같은지 보려고 */
-export function scalarFields(v: unknown): Record<string, string | number> {
-  const out: Record<string, string | number> = {};
-  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
-  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
-    if (typeof x === "number") out[k] = x;
-    else if (typeof x === "string" && x.length <= 60 && !/^https?:/.test(x)) out[k] = x;
-  }
-  return out;
-}
-
-export type TechbayIdRow = {
-  hashId: string;
-  plateNo: string;
-  order: Record<string, string | number>;
-  items: { group: string; content: string; fields: Record<string, string | number> }[];
-};
-
 export type TechbayDeps = {
   fetch?: typeof fetch;
   url: string;
@@ -353,30 +335,6 @@ export function createTechbay(deps: TechbayDeps) {
   }
 
   /** 입고완료 건마다 부품 요청·부품대기가 있는지(읽기만). 로그인 없으면 connected false */
-  /** 임시 확인(대표 2026-12-06, 읽기만): 탭의 주문마다 주문·요청 항목의 번호 칸 */
-  async function idScan(tab: TechbayListStatus | "completed", limit: number): Promise<{ connected: boolean; rows: TechbayIdRow[] }> {
-    const r = await authed(`/reconditioning_orders/?status=${tab}&page=1`);
-    if (!r) return { connected: false, rows: [] };
-    const d = r.data as { results?: Record<string, unknown>[] } | Record<string, unknown>[] | null;
-    const list = (Array.isArray(d) ? d : (d?.results ?? [])).filter((x) => x?.hash_id).slice(0, limit);
-    const rows: TechbayIdRow[] = [];
-    for (const o of list) {
-      const hashId = String(o.hash_id);
-      const x = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
-      if (!x) return { connected: false, rows: [] };
-      const det = (x.data ?? {}) as Record<string, unknown>;
-      const ord = toOrder(hashId, o, det);
-      const items: TechbayIdRow["items"] = [];
-      for (const g of (det.groups as Record<string, unknown>[] | undefined) ?? []) {
-        const group = String(g.type_display ?? g.type ?? "");
-        for (const it of (g.items as Record<string, unknown>[] | undefined) ?? [])
-          items.push({ group, content: String(it?.content ?? "").trim(), fields: scalarFields(it) });
-      }
-      rows.push({ hashId, plateNo: ord.plateNo, order: { ...scalarFields(o), ...scalarFields(det) }, items });
-    }
-    return { connected: true, rows };
-  }
-
   /** 탭의 주문 번호만(상세는 안 읽음): 화면에 들어올 때 '읽어 올 수 있는 건수'를 보이려고 */
   async function listBrief(listStatus: TechbayListStatus): Promise<{ id: string; plate: string; at: string }[] | null> {
     const out: { id: string; plate: string; at: string }[] = [];
@@ -448,5 +406,5 @@ export function createTechbay(deps: TechbayDeps) {
     return { sent: true, state };
   }
 
-  return { status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, listIds, listBrief, idScan };
+  return { status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, listIds, listBrief };
 }

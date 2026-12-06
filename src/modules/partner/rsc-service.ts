@@ -331,18 +331,3 @@ export async function rscFillTick(db: Db, now = new Date(), f?: typeof fetch) {
 /** 관제 따라 공정 진행(rsc-follow.ts)이 쓰는 읽기 부품과 설정 저장(같은 'techbay-rsc' 안에 follow·followState) */
 export const rscClient = (db: Db, f?: typeof fetch) => client(db, f);
 export const rscPatch = (db: Db, patch: Record<string, unknown>, by: string | null) => saveConf(db, patch as Partial<Conf>, by);
-
-/** 임시 확인(대표 2026-12-06, 읽기만): 번호판마다 관제의 업체 주문 연결(주문 번호·요청 항목 번호) */
-export async function rscOrderLinks(db: Db, plates: string[], f?: typeof fetch) {
-  const c = await loadConf(db);
-  if (!c.username || !c.passwordEnc) return null;
-  const r = await client(db, f);
-  const want = new Set(plates.map((p) => p.replace(/\s/g, "")));
-  const out = new Map<string, Awaited<ReturnType<typeof r.orderLinks>>>();
-  for (const v of await r.allCars()) {
-    const p = v.plate.replace(/\s/g, "");
-    if (!want.has(p) || out.has(p)) continue;
-    out.set(p, await r.orderLinks(v.id));
-  }
-  return out;
-}
