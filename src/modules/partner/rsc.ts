@@ -384,16 +384,5 @@ export function createRsc(deps: RscDeps) {
     return rscDetailOf(await get(`/api/vehicles/${id}?${q({ include_inactive: "true" })}`));
   }
 
-  /** 임시 확인(대표 2026-12-06): 차의 업체 주문 연결(order_links)만, 고친 것 없이 */
-  async function orderLinks(id: number): Promise<{ orderId: string; items: { id: string; type: string; content: string }[] }[]> {
-    const d = o(await get(`/api/vehicles/${id}?${q({ include_inactive: "true" })}`));
-    const links = Array.isArray(d.order_links) ? d.order_links : [];
-    return links.map((l) => {
-      const x = o(l);
-      const items = Array.isArray(x.order_items) ? x.order_items : [];
-      return { orderId: s(x.order_id), items: items.map((i) => ({ id: s(o(i).id), type: s(o(i).type), content: s(o(i).content).trim() })) };
-    });
-  }
-
-  return { login, shopCars, findCars, allCars, detail, orderLinks };
+  return { login, shopCars, findCars, allCars, detail };
 }
