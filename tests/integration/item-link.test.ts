@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { asc, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { estimateLine, policySetting, portalOrder, roDamage } from "@/db/schema";
+import { estimateLine, policySetting, portalOrder, roDamage, workOrder, workStep } from "@/db/schema";
 import { createBusinessCustomer } from "@/modules/customer/service";
 import { importTechbayOrders, techbayLogin, techbayRequestCode } from "@/modules/partner/service";
 import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
 import type { CheckedLine } from "@/modules/partner/techbay-items";
-import { pairRscItems } from "@/modules/partner/rsc-pair";
+import { fillEmptyCells, pairRscItems } from "@/modules/partner/rsc-pair";
 import { itemLinkOf } from "@/modules/repair/item-link-store";
 import { removeDamage, startRepair, techbayGapsOf } from "@/modules/repair/service";
 import { runTechbayFast } from "@/modules/repair/techbay-fast";
@@ -103,6 +103,32 @@ describe("요청 항목 번호 사슬", () => {
     expect((po.checked as { lines: CheckedLine[] }).lines.map((l) => l.rsc)).toEqual(["2188039", "2188051"]);
     const link = await itemLinkOf(db, roId);
     expect(link.issues.filter((i) => i.key.startsWith("관제"))).toEqual([]);
+  });
+
+  it("관제 파츠 이름이 우리와 다른 칸('차량전체')도 요청 짝으로 견적 줄을 채운다", async () => {
+    const { roId } = await techbayRo(true);
+    const r = await runTechbayFast(db, advisor(), roId, now);
+    const ls = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, r.estimateId!));
+    await db.update(estimateLine).set({ approved: true }).where(eq(estimateLine.estimateId, r.estimateId!));
+    const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-1", repairOrderId: roId, estimateId: r.estimateId!, mode: "parts" }).returning();
+    await db.insert(workStep).values([
+      { workOrderId: wo.id, seq: 1, process: "putty", part: "차량전체", lineIds: [], rscTaskId: 501 },
+      { workOrderId: wo.id, seq: 2, process: "paint", part: "차량전체", lineIds: [], rscTaskId: 502 },
+    ]);
+    const d = {
+      id: 1, plate: "26허7952", status: "", createdAt: null, events: [], moves: [],
+      tasks: [501, 502].map((id) => ({ id, partId: 77, partName: "차량전체", name: "샌딩", status: "대기", startedAt: null, workStartedAt: null, completedAt: null, room: null })),
+      orderItems: [{ id: "2187891", content: "운 뒤 도어 찍힘 - 판금" }], partItems: { 77: ["2187891"] },
+    };
+    const m = await pairRscItems(db, roId, d);
+    const filled = await fillEmptyCells(db, wo.id, roId, d, m);
+    expect(filled).toHaveLength(2);
+    const [dm2] = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq)).offset(1);
+    expect(dm2.reqNos).toEqual([2]);
+    const want = ls.filter((l) => l.damageId === dm2.id).map((l) => l.id).sort();
+    expect([...filled[0].lineIds].sort()).toEqual(want);
+    const link = await itemLinkOf(db, roId);
+    expect(link.rows.find((x) => x.key === "요2")!.cells).toHaveLength(2);
   });
 
   it("지난 건 소급: 메모 글의 요청 번호와 작업항목 번호", async () => {

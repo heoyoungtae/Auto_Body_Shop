@@ -12,10 +12,10 @@ const TONE: Record<string, "ok" | "warn" | "neutral" | "danger"> = {
   "공정 칸 없음": "warn",
 };
 
-// 요청 글 "뒷범퍼 - 도색": ' - ' 뒤는 다음 줄로 한 칸 들여(대표 2026-12-06)
+// 요청 글 "뒷범퍼 - 도색": ' - ' 부터 다음 줄로 한 칸 들여('-' 그대로 둠)(대표 2026-12-06)
 const SEP = " - ";
 const head = (t: string) => (t.includes(SEP) ? t.slice(0, t.indexOf(SEP)) : t);
-const tail = (t: string) => (t.includes(SEP) ? t.slice(t.indexOf(SEP) + SEP.length).trim() : "");
+const tail = (t: string) => (t.includes(SEP) ? `- ${t.slice(t.indexOf(SEP) + SEP.length).trim()}` : "");
 
 export function ItemLinkCard({ rows, issues }: { rows: LinkRow[]; issues: LinkIssue[] }) {
   if (!rows.length && !issues.length) return null;

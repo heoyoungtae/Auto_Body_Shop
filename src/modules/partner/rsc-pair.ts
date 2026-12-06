@@ -2,7 +2,7 @@
 // 처음 한 번 글로 짝짓고 두 번호를 저장(portal_order.checked 줄의 rsc), 그 뒤로는 번호로 따라간다. 관제는 읽기만.
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { estimateLine, portalOrder, roDamage, workOrder } from "@/db/schema";
+import { estimateLine, portalOrder, roDamage, workOrder, workStep } from "@/db/schema";
 import type { CheckedLine } from "./techbay-items";
 import type { RscDetail } from "./rsc";
 import { pairByText } from "@/modules/repair/item-link";
@@ -48,4 +48,31 @@ export async function linesForRscPart(db: Db, woId: string, roId: string, itemId
     .where(and(eq(estimateLine.estimateId, wo.estimateId), inArray(estimateLine.damageId, ds.map((x) => x.id))));
   const ids = ls.filter((l) => l.approved !== false).map((l) => l.id);
   return ids.length ? ids : null;
+}
+
+/**
+ * 견적 줄이 비어 있는 파츠×작업 칸 채우기(대표 2026-12-06 33보6677 '공정 칸에 없습니다'):
+ * 관제 파츠 이름이 우리 파츠와 다르면(예: '차량전체') 우리 칸은 빠지고 관제 칸이 줄 없이 더해졌다.
+ * 그 관제 파츠가 맡은 요청의 줄 → 없으면 어느 칸에도 없는 승인 줄을 넣는다. 바꾼 칸 수
+ */
+export async function fillEmptyCells(db: Db, woId: string, roId: string, d: RscDetail, byItem: Map<string, number>): Promise<{ id: string; lineIds: string[] }[]> {
+  const steps = await db.select({ id: workStep.id, part: workStep.part, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId }).from(workStep).where(eq(workStep.workOrderId, woId));
+  const empty = steps.filter((s) => s.part && !s.lineIds.length);
+  if (!empty.length) return [];
+  const [wo] = await db.select({ estimateId: workOrder.estimateId }).from(workOrder).where(eq(workOrder.id, woId));
+  if (!wo?.estimateId) return [];
+  const used = new Set(steps.flatMap((s) => s.lineIds));
+  const loose = (await db.select({ id: estimateLine.id, approved: estimateLine.approved }).from(estimateLine).where(eq(estimateLine.estimateId, wo.estimateId)))
+    .filter((l) => l.approved !== false && !used.has(l.id))
+    .map((l) => l.id);
+  const out: { id: string; lineIds: string[] }[] = [];
+  for (const s of empty) {
+    const partId = s.rscTaskId != null ? d.tasks.find((t) => t.id === s.rscTaskId)?.partId : undefined;
+    const byReq = partId != null ? await linesForRscPart(db, woId, roId, d.partItems?.[partId], byItem) : null;
+    const lineIds = byReq ?? loose;
+    if (!lineIds.length) continue;
+    await db.update(workStep).set({ lineIds }).where(eq(workStep.id, s.id));
+    out.push({ id: s.id, lineIds });
+  }
+  return out;
 }
