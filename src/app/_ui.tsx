@@ -92,11 +92,11 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
 }
 
 /** 패널. 제목이 있으면 help 도 넘긴다(제목 옆 ? → 오른쪽 도움말 창). 빠지면 테스트가 실패한다 */
-export function Card({ id, title, children, actions, help, wide }: { id?: string; title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic; /** Panels 안에서 한 줄을 다 쓰는 넓은 패널(열이 많은 표 등) */ wide?: boolean }) {
+export function Card({ id, title, children, actions, help, wide, fold }: { id?: string; title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic; /** Panels 안에서 한 줄을 다 쓰는 넓은 패널(열이 많은 표 등) */ wide?: boolean; /** 접을 수 있는 패널: 제목 줄 오른쪽 끝 아이콘(▾)으로 접고 편다. 값은 처음 상태(대표 2026-12-06 "접기 단추는 제목 줄에, 설명은 빼라") */ fold?: "open" | "closed" }) {
   return (
-    <section id={id} data-wide={wide ? "" : undefined} className="scroll-mt-20 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]">
+    <section id={id} data-wide={wide ? "" : undefined} className={`scroll-mt-20 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)]${fold ? " relative" : ""}`}>
       {(title || actions) && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className={`${fold ? "pr-10" : "mb-3"} flex flex-wrap items-center justify-between gap-2`}>
           {title && (
             <h2 className="flex items-center gap-1.5 font-semibold">
               {title}
@@ -106,7 +106,23 @@ export function Card({ id, title, children, actions, help, wide }: { id?: string
           {actions}
         </div>
       )}
-      {children}
+      {fold ? (
+        // details 라 글쇠(Enter·Space)·화면 읽기에도 접기·펴기가 되고, 스크립트 없이도 동작한다. 아이콘은 제목 줄 오른쪽 끝에 붙인다
+        <details open={fold === "open"} className="group/fold">
+          <summary
+            aria-label="패널 접기·펴기"
+            title="접기·펴기"
+            className="absolute right-3 top-3 grid size-9 cursor-pointer list-none place-items-center rounded-full text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--fg)] [&::-webkit-details-marker]:hidden"
+          >
+            <svg aria-hidden viewBox="0 0 20 20" className="size-5 -rotate-90 transition-transform group-open/fold:rotate-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 7.5l5 5 5-5" />
+            </svg>
+          </summary>
+          <div className="mt-3">{children}</div>
+        </details>
+      ) : (
+        children
+      )}
     </section>
   );
 }
