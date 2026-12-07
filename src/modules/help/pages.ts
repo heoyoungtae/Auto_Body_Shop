@@ -682,6 +682,21 @@ export const PAGE_HELP = {
     ],
     tips: ["감시는 영업일의 감시 시간에만 읽습니다. 로그인이 끊기면 사이드 메뉴 '테크베이 상품화 접수' 옆에 '!'가 뜹니다.", "업체 주문 앱 화면에는 연결 상태와 이 화면으로 가는 단추만 남겨 두었습니다."],
   },
+  "settings.learn": {
+    title: "배운 것(자동 분류)",
+    purpose:
+      "테크베이 요청 문장 읽기, 요청별 견적 줄, 견적 항목 구분, 작업 자리를 이름 규칙을 일일이 만들지 않고 직원이 고른 기록으로 배워 추천합니다(대표 2026-12-07). 배운 것은 여기서 모두 보이고 끄기·고정·고치기가 됩니다. 추천은 진행을 막지 않습니다.",
+    who: "모든 직원이 보고, 대표가 기준·끄기·고정을 바꿉니다.",
+    steps: [
+      "'배우기 설정'에서 종류를 켜고 끄고, 몇 번 이상·같은 답 몇 % 이상이면 믿을지 정해 저장합니다.",
+      "'지금 배우기'를 누르면 지난 기록을 다시 세고, 지난 기록으로 맞힌 비율을 다시 잽니다(매일 새벽 3시 15분에도 저절로).",
+      "종류별 '배운 것' 표에서 틀린 줄은 '끄기', 꼭 쓸 줄은 '고정'을 누릅니다. 항목 구분·작업 자리는 다른 답을 골라 고칠 수 있습니다.",
+    ],
+    tips: [
+      "배운 답은 입고 전 확인에서는 처음 값으로 채워지고('배운 답' 표시, '배운 답 빼기'로 되돌림), 견적에서는 '배운 견적 줄 후보'·알림으로, 작업 칸을 시작할 때는 작업장 고르기에 쓰입니다.",
+      "회사 밖으로 보내는 것은 없습니다. 테크베이 관제는 읽기만 합니다.",
+    ],
+  },
   "settings.tv": {
     title: "TV 현황판 연결",
     purpose:
@@ -4012,6 +4027,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/settings/branches": "settings.branches",
   "/settings/workplaces": "settings.workplaces",
   "/settings/floor-plan": "settings.floorPlan",
+  "/settings/learn": "settings.learn",
   "/settings/calendar": "settings.calendar",
   "/messages/send": "messages.send",
   "/messages/templates": "messages.templates",

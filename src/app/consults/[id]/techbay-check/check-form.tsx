@@ -24,9 +24,23 @@ const circledNo = (n: number) => (n >= 1 && n <= 20 ? "①②③④⑤⑥⑦⑧�
 
 type D = LineDecision & { remember?: boolean };
 
-export function TechbayCheckForm({ consultId, items, words, rules, car, action }: { consultId: string; items: { type: string; content: string }[]; words: Word[]; rules?: RuleOverrides; car: CarLook; action: (f: FormData) => Promise<void> }) {
-  const [dec, setDec] = useState<Record<number, D>>({});
+/** 배운 답(대표 2026-12-07): 같은 문장에 직원이 지난번들에 고른 것 */
+export type LineSuggest = { d: LineDecision; label: string; n: number; hit: number; fixed: boolean };
+
+export function TechbayCheckForm({ consultId, items, words, rules, car, suggest = {}, action }: { consultId: string; items: { type: string; content: string }[]; words: Word[]; rules?: RuleOverrides; car: CarLook; suggest?: Record<number, LineSuggest>; action: (f: FormData) => Promise<void> }) {
+  // 배운 답이 있는 줄은 그 답으로 채워 둔다(추천일 뿐, 직원이 바꾸거나 '배운 답 빼기'로 되돌린다)
+  const [dec, setDec] = useState<Record<number, D>>(() => Object.fromEntries(Object.entries(suggest).map(([no, s]) => [Number(no), { ...s.d }])));
+  const [unused, setUnused] = useState<Set<number>>(new Set());
   const set = (no: number, patch: Partial<D>) => setDec((d) => ({ ...d, [no]: { ...d[no], ...patch } }));
+  const applyLearned = (no: number, on: boolean) => {
+    setDec((d) => ({ ...d, [no]: on ? { ...suggest[no].d } : defaultDecision(items[no - 1].type) }));
+    setUnused((u) => {
+      const x = new Set(u);
+      if (on) x.delete(no);
+      else x.add(no);
+      return x;
+    });
+  };
   const res = useMemo(() => resolveCheck(items, dec, words, car.body, rules), [items, dec, words, car.body, rules]);
   const parsed = useMemo(() => items.map((it, i) => parseLine(i + 1, it.type, it.content, { read: dec[i + 1]?.read?.trim() || undefined, words, body: car.body, rules })), [items, dec, words, car.body, rules]);
   const count = checkCount(res.lines);
@@ -84,6 +98,30 @@ export function TechbayCheckForm({ consultId, items, words, rules, car, action }
                     {it.content}
                   </p>
                 </div>
+                {suggest[no] && (
+                  <p className="flex flex-wrap items-center gap-2 text-xs">
+                    {unused.has(no) ? (
+                      <>
+                        <span className="text-[var(--muted)]">
+                          배운 답: {suggest[no].label} ({suggest[no].fixed ? "설정에서 고정" : `지난 ${suggest[no].n}번 중 ${suggest[no].hit}번`})
+                        </span>
+                        <Button type="button" variant="secondary" onClick={() => applyLearned(no, true)}>
+                          배운 답 쓰기
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Badge tone="warn">배운 답</Badge>
+                        <span className="text-[var(--muted)]">
+                          {suggest[no].fixed ? "설정에서 고정한 답으로 채웠습니다" : `같은 문장에 지난 ${suggest[no].n}번 중 ${suggest[no].hit}번 이렇게 골라 그대로 채웠습니다`}. 맞는지 보세요.
+                        </span>
+                        <Button type="button" variant="secondary" onClick={() => applyLearned(no, false)}>
+                          배운 답 빼기
+                        </Button>
+                      </>
+                    )}
+                  </p>
+                )}
                 {!d.skip && (
                   <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                     {line.items.length ? (
