@@ -23,3 +23,12 @@ describe("홈페이지 약속 문구", () => {
     expect(filmPhrase(p)).toMatch(/^도막 두께\(\d+~\d+μm\)$/);
   });
 });
+
+import { backupLine } from "@/modules/platform/server-ops";
+describe("서버 백업 줄", () => {
+  it("ok=1/0 을 정상/실패로", () => {
+    expect(backupLine("2026-12-08 03:00 ok=1 DB 2.1M, 파일 30M")).toBe("2026-12-08 03:00 정상 · DB 2.1M, 파일 30M");
+    expect(backupLine("2026-12-08 04:00 ok=0 되살릴 백업 파일 없음(~/backups)")).toBe("2026-12-08 04:00 실패 · 되살릴 백업 파일 없음(~/backups)");
+    expect(backupLine("")).toBe("-");
+  });
+});

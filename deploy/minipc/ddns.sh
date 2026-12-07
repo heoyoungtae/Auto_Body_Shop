@@ -19,9 +19,11 @@ for h in ${HOMEPAGE_HOST//,/ }; do
   cf PATCH "/zones/$ZONE_ID/dns_records/$(jq -r .id <<<"$hr")" "$(jq -nc --arg ip "$ip" '{content:$ip}')" >/dev/null \
     && log "홈페이지 주소 고침: $h → $ip" || log "홈페이지 DNS 고치기 실패: $h"
 done
+# 마지막으로 정상 확인한 때(대표 2026-12-08): 바뀐 게 없으면 기록을 남기지 않으므로, 설정 › 서버가 '마지막 확인 정상'을 보이게 시각만 둔다
+ok_mark() { mkdir -p /var/lib/auto-body-shop 2>/dev/null && date +%s > /var/lib/auto-body-shop/ddns-ok 2>/dev/null; return 0; }
 cur=$(jq -r .content <<<"$rec"); type=$(jq -r .type <<<"$rec")
-[ "$type" = A ] && [ "$cur" = "$ip" ] && exit 0
+[ "$type" = A ] && [ "$cur" = "$ip" ] && { ok_mark; exit 0; }
 [ "$type" = A ] || { log "DNS 기록이 A 가 아님($type): 직접 접속이 꺼진 것으로 보고 손대지 않음"; exit 0; }
 id=$(jq -r .id <<<"$rec")
 cf PATCH "/zones/$ZONE_ID/dns_records/$id" "$(jq -nc --arg ip "$ip" '{content:$ip}')" >/dev/null \
-  && log "공업사 주소 바뀜: $cur → $ip (DNS 고침)" || log "DNS 고치기 실패"
+  && { ok_mark; log "공업사 주소 바뀜: $cur → $ip (DNS 고침)"; } || log "DNS 고치기 실패"

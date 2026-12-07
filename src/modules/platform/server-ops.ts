@@ -36,6 +36,9 @@ export type ServerStatus = {
   publicIp: string;
   services: string; // "app running, db running(healthy), ..."
   ups: string; // UPS 상태, 없으면 ""
+  lastRestore?: string; // 복구 연습(restore-check.log) 마지막 줄, 없으면 ""(대표 2026-12-08)
+  offsite?: string; // 바깥 백업 보관 곳: "oracle"(일본 오사카) 또는 ""
+  ddnsOkAt?: string; // 주소 자동 고치기를 마지막으로 정상 확인한 때(초), 모르면 ""
   pending: Change[]; // 아직 안 올라간 변경(병합 제목)
   // 상태 숫자(대표 2026-11-20). -1 = 모름
   cpuPct: number;
@@ -82,6 +85,13 @@ export function certDays(st: { certUntil?: string } | null, now = Date.now()) {
   const t = st?.certUntil ? Date.parse(st.certUntil) : NaN;
   return Number.isFinite(t) ? Math.floor((t - now) / 86400_000) : null;
 }
+/** 백업·복구 연습 줄(backup.sh·restore-check.sh 한 줄)을 사람이 읽는 말로: "2026-12-08 03:00 ok=1 DB 2M, ..." → "2026-12-08 03:00 정상 · DB 2M, ..." */
+export function backupLine(line: string | undefined): string {
+  const m = /^(\d{4}-\d\d-\d\d \d\d:\d\d) ok=([01])\s*,?\s*(.*)$/.exec((line ?? "").trim());
+  if (!m) return (line ?? "").trim() || "-";
+  return `${m[1]} ${m[2] === "1" ? "정상" : "실패"}${m[3] ? ` · ${m[3]}` : ""}`;
+}
+
 /** 인터넷 주소 자동 고치기(DDNS, 대표 2026-11-21): ddns.log 한 줄. kind: changed 바뀜·고침 · fail 실패 */
 export type DdnsEvent = { at: string; kind: "changed" | "fail"; message: string };
 /** 24시간 흐름(5분 칸). 미니 PC 가 1분마다 알려 온 값을 칸마다 모은다 */
@@ -342,6 +352,9 @@ function cleanStatus(b: Record<string, unknown>): ServerStatus {
     publicIp: s(b.publicIp, 60),
     services: s(b.services, 300),
     ups: s(b.ups, 80),
+    lastRestore: s(b.lastRestore),
+    offsite: s(b.offsite, 10),
+    ddnsOkAt: s(b.ddnsOkAt, 20).replace(/\D/g, ""),
     pending: cleanChanges(b.pending),
     cpuPct: num(b.cpuPct, 100),
     cpuTemp: num(b.cpuTemp, 150),

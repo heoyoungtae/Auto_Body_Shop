@@ -32,9 +32,9 @@ if [ "$ok" = 1 ] && [ -n "${BACKUP_PAR_URL:-}" ]; then
   [ "$(TZ=Asia/Seoul date +%u)" = 7 ] && up+=("$dir/files-$stamp.tar.gz.enc")
   for f in "${up[@]}"; do
     [ -f "$f" ] || continue
-    curl -fsS -T "$f" "${BACKUP_PAR_URL}$(basename "$f")" -o /dev/null || { ok=0; msg="$msg, Object Storage 업로드 실패"; }
+    curl -fsS -T "$f" "${BACKUP_PAR_URL}$(basename "$f")" -o /dev/null || { ok=0; msg="$msg, 바깥 보관(오라클) 올리기 실패"; }
   done
-  [ "$ok" = 1 ] && msg="$msg, Object Storage 업로드"
+  [ "$ok" = 1 ] && msg="$msg, 바깥 보관(오라클 일본 오사카)"
 fi
 
 if [ "$ok" = 1 ] && [ -n "${BACKUP_COPY_DIR:-}" ]; then

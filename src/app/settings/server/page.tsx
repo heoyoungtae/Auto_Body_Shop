@@ -9,7 +9,7 @@ import { blockIpAction, requestModeAction, requestRollbackAction, requestUpdateA
 import { RULES, securityView } from "@/modules/platform/security";
 import { loadSweep } from "@/modules/platform/virus-sweep";
 import { clamHost, clamVersion, lastDown } from "@/modules/platform/virus-scan";
-import { certDays } from "@/modules/platform/server-ops";
+import { backupLine, certDays } from "@/modules/platform/server-ops";
 import { UpdateWatch } from "./_watch";
 import { MoreRows } from "../../_more";
 import { AutoRefresh } from "./_refresh";
@@ -132,7 +132,8 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 .filter(Boolean)
                 .join(" · "),
         ],
-        ["주소 자동 고치기", v.ddns.length ? `${v.ddns[0].at} ${v.ddns[0].kind === "changed" ? "주소 바뀜·고침" : "실패"}: ${v.ddns[0].message}` : st.mode === "direct" ? "바뀐 적 없음(5분마다 확인)" : "-"],
+        // 마지막 정상 확인 시각이 마지막 기록(바뀜·실패)보다 뒤면 그것을 먼저 보인다(옛 실패가 계속 맨 위에 보이던 것, 대표 2026-12-08)
+        ["주소 자동 고치기", ddnsText(v.ddns[0], st.ddnsOkAt, st.mode)],
         ["프로그램", st.services || "-"],
       ]
     : [];
@@ -358,8 +359,15 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                   </div>
                 ))}
                 <dt className="text-[var(--muted)]">마지막 백업</dt>
-                <dd className="break-words">{st.lastBackup || "-"}</dd>
+                <dd className="break-words">{backupLine(st.lastBackup)}</dd>
+                <dt className="text-[var(--muted)]">복구 연습</dt>
+                <dd className="break-words">{st.lastRestore ? backupLine(st.lastRestore) : "아직 없음(30일마다 새벽 4시에 최근 백업을 따로 되살려 봅니다)"}</dd>
               </dl>
+              {st.offsite === "oracle" && (
+                <p className="mt-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+                  바깥 백업이 오라클 일본 오사카 저장소로도 올라갑니다(암호화됨). 개인정보 처리방침에는 &lsquo;국외로 옮기지 않습니다&rsquo;라고 되어 있으니, 바깥 보관을 끄거나(서버 .env 의 BACKUP_PAR_URL 비우기) 처리방침에 국외 보관을 적어 주세요.
+                </p>
+              )}
               <p className="mt-2 text-xs text-[var(--muted)]">서버가 알려 온 때 {fmtTime(st.at)} · 이 화면은 1분마다 저절로 새로 받습니다.</p>
             </>
           ) : null}
@@ -626,4 +634,17 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
       </Panels>
     </>
   );
+}
+
+/** 주소 자동 고치기 한 줄: 마지막 기록(바뀜·실패)과 마지막 정상 확인 중 나중 것 */
+function ddnsText(last: { at: string; kind: string; message: string } | undefined, okAt: string | undefined, mode: string): string {
+  if (mode !== "direct") return "-";
+  const ok = okAt ? new Date(Number(okAt) * 1000) : null;
+  const okText = ok ? `마지막 확인 정상 ${fmtTime(ok.toISOString())}(5분마다 확인)` : "";
+  const lastText = last ? `${last.at} ${last.kind === "changed" ? "주소 바뀜·고침" : "실패"}: ${last.message}` : "";
+  if (!last) return okText || "바뀐 적 없음(5분마다 확인)";
+  // 기록 시각은 서울 'YYYY-MM-DD HH:MM'
+  const lastAt = new Date(`${last.at.replace(" ", "T")}:00+09:00`);
+  if (ok && !Number.isNaN(lastAt.getTime()) && ok > lastAt) return `${okText} · 그 전 기록 ${lastText}`;
+  return lastText;
 }
