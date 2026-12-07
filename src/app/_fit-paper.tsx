@@ -64,35 +64,69 @@ export function FitPaperBar({ left }: { left?: ReactNode } = {}) {
   );
 }
 
+// 한 화면의 여러 쪽은 모두 같은 배율(대표 2026-12-07 거래명세서 2쪽: 1쪽은 작게, 2쪽은 화면 폭 가득 크게 보임).
+// 쪽마다 높이가 달라(줄 글이 길면 높아짐) 한 장 맞춤 배율이 쪽마다 달랐다 → 쪽마다 원하는 배율을 재고 가장 작은 값을 모든 쪽에 쓴다.
+type Sheet = { box: HTMLDivElement; max: number; mode: Mode };
+const sheets = new Set<Sheet>();
+/** 이 쪽 하나만 보면 맞는 배율 */
+function want({ box, max, mode }: Sheet) {
+  const paper = box.firstElementChild as HTMLElement | null;
+  if (!paper) return null;
+  paper.style.zoom = "1";
+  const w = paper.offsetWidth;
+  const h = paper.offsetHeight;
+  const room = box.clientWidth;
+  if (!w || !room) return null;
+  let z = Math.min(max, room / w);
+  // 한 장 맞춤: 화면에서 종이 위쪽이 놓이는 곳부터 화면 아래까지(머리줄 아래로 스크롤해도 한 장이 다 보이게, 위 여백 80px)
+  if (mode === "page") z = Math.min(room / w, (window.innerHeight - 80) / h);
+  return Math.max(0.3, z);
+}
+let busy = false;
+function fitAll() {
+  if (busy) return;
+  busy = true;
+  try {
+    const list = [...sheets].filter((s) => s.box.isConnected);
+    const zs = list.map(want);
+    const ok = zs.filter((z): z is number => z != null);
+    if (!ok.length) return;
+    const z = String(Math.round(Math.min(...ok) * 1000) / 1000);
+    list.forEach((s, i) => {
+      const paper = s.box.firstElementChild as HTMLElement | null;
+      if (paper && zs[i] != null) paper.style.zoom = z;
+    });
+  } finally {
+    busy = false;
+  }
+}
+
 export function FitPaper({ children, max = 2.5 }: { children: ReactNode; /** 폭 맞춤 때 가장 크게 키우는 배수 */ max?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const mode = useMode();
   useLayoutEffect(() => {
     const el = box.current;
-    const paper = el?.firstElementChild as HTMLElement | null;
-    if (!el || !paper) return;
-    const fit = () => {
-      paper.style.zoom = "1";
-      const w = paper.offsetWidth;
-      const h = paper.offsetHeight;
-      const room = el.clientWidth;
-      if (!w || !room) return;
-      let z = Math.min(max, room / w);
-      if (mode === "page") {
-        // 화면에서 종이 위쪽이 놓이는 곳부터 화면 아래까지(머리줄 아래로 스크롤해도 한 장이 다 보이게, 위 여백 80px)
-        const roomH = window.innerHeight - 80;
-        z = Math.min(room / w, roomH / h);
+    if (!el) return;
+    const me: Sheet = { box: el, max, mode };
+    sheets.add(me);
+    fitAll();
+    let last = el.clientWidth;
+    // 폭이 바뀔 때만 다시 잰다(배율을 바꿔 높이가 바뀌는 것으로 다시 불리지 않게)
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth !== last) {
+        last = el.clientWidth;
+        fitAll();
       }
-      z = Math.max(0.3, z);
-      paper.style.zoom = String(Math.round(z * 1000) / 1000);
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
+    });
     ro.observe(el);
-    window.addEventListener("resize", fit);
+    window.addEventListener("resize", fitAll);
+    // 글꼴이 늦게 들어오면 높이가 바뀐다
+    void document.fonts?.ready.then(fitAll);
     return () => {
+      sheets.delete(me);
       ro.disconnect();
-      window.removeEventListener("resize", fit);
+      window.removeEventListener("resize", fitAll);
+      fitAll();
     };
   }, [max, mode]);
   return (
