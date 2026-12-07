@@ -467,28 +467,30 @@ export function WorkMapPanel({
                   key={r.key}
                   className="flex items-center gap-2.5 lg:flex-col lg:items-start lg:gap-1"
                 >
-                  <div className="relative shrink-0 pt-1 pl-1">
-                    {r.mapPart ? (
-                      <PartCut
-                        part={r.mapPart}
-                        car={car}
-                        color={PROGRESS[r.state].color}
-                        id={`cut-${r.key.replace(/[^a-zA-Z0-9가-힣]/g, "")}`}
-                      />
-                    ) : smallArtKind(r.smallKind, r.rscPart) ? (
-                      <SmallPartArt
-                        kind={smallArtKind(r.smallKind, r.rscPart)!}
-                        color={PROGRESS[r.state].color}
-                        width={120}
-                      />
-                    ) : (
-                      <span className="block rounded border border-dashed border-[var(--line-strong)] px-3 py-2 text-xs text-[var(--muted)]">
-                        그림 없음
-                      </span>
-                    )}
-                    <span className="absolute top-0 left-0">
-                      <Num r={r} />
-                    </span>
+                  {/* 번호는 그림 왼쪽 옆에 둔다. 그림 위에 얹으면 사이드실처럼 납작한 부품은
+                      번호가 그림 아래 글자까지 덮는다(대표 12-07 캡처) */}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Num r={r} />
+                    <div className="min-w-0">
+                      {r.mapPart ? (
+                        <PartCut
+                          part={r.mapPart}
+                          car={car}
+                          color={PROGRESS[r.state].color}
+                          id={`cut-${r.key.replace(/[^a-zA-Z0-9가-힣]/g, "")}`}
+                        />
+                      ) : smallArtKind(r.smallKind, r.rscPart) ? (
+                        <SmallPartArt
+                          kind={smallArtKind(r.smallKind, r.rscPart)!}
+                          color={PROGRESS[r.state].color}
+                          width={120}
+                        />
+                      ) : (
+                        <span className="block rounded border border-dashed border-[var(--line-strong)] px-3 py-2 text-xs text-[var(--muted)]">
+                          그림 없음
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="text-[13px] leading-snug">
                     <b>{r.name}</b>{" "}
