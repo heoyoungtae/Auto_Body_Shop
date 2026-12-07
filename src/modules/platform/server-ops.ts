@@ -36,6 +36,8 @@ export type ServerStatus = {
   publicIp: string;
   services: string; // "app running, db running(healthy), ..."
   ups: string; // UPS 상태, 없으면 ""
+  lastRestore?: string; // 복구 연습(restore-check.log) 마지막 줄, 없으면 ""(대표 2026-12-08)
+  offsite?: string; // 바깥 백업 보관 곳: "oracle"(일본 오사카) 또는 ""
   ddnsLast?: string; // 주소 자동 고치기 마지막 확인 "2026-12-08 00:40 ok 주소 그대로(1.2.3.4)" / "... fail 공인 IP 확인 실패(인터넷?)"
   pending: Change[]; // 아직 안 올라간 변경(병합 제목)
   // 상태 숫자(대표 2026-11-20). -1 = 모름
@@ -383,6 +385,8 @@ function cleanStatus(b: Record<string, unknown>): ServerStatus {
     publicIp: s(b.publicIp, 60),
     services: s(b.services, 300),
     ups: s(b.ups, 80),
+    lastRestore: s(b.lastRestore),
+    offsite: s(b.offsite, 10),
     ddnsLast: s(b.ddnsLast, 300),
     pending: cleanChanges(b.pending),
     cpuPct: num(b.cpuPct, 100),

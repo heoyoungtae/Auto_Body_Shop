@@ -359,7 +359,14 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 ))}
                 <dt className="text-[var(--muted)]">마지막 백업</dt>
                 <dd className="break-words">{st.lastBackup ? backupLabel(st.lastBackup) : "-"}</dd>
+                <dt className="text-[var(--muted)]">복구 연습</dt>
+                <dd className="break-words">{st.lastRestore ? backupLabel(st.lastRestore) : "아직 없음(30일마다 새벽 4시에 최근 백업을 따로 되살려 봅니다)"}</dd>
               </dl>
+              {st.offsite === "oracle" && (
+                <p className="mt-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+                  바깥 백업이 오라클 일본 오사카 저장소로도 올라갑니다(암호화됨). 개인정보 처리방침에는 &lsquo;국외로 옮기지 않습니다&rsquo;라고 되어 있으니, 바깥 보관을 끄거나(서버 .env 의 BACKUP_PAR_URL 비우기) 처리방침에 국외 보관을 적어 주세요.
+                </p>
+              )}
               <p className="mt-2 text-xs text-[var(--muted)]">서버가 알려 온 때 {fmtTime(st.at)} · 이 화면은 1분마다 저절로 새로 받습니다.</p>
             </>
           ) : null}
@@ -627,3 +634,4 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
     </>
   );
 }
+

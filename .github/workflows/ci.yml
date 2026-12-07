@@ -1,7 +1,9 @@
 name: CI
 on:
+  # PR은 pull_request 한 번만 돈다(예전엔 push 와 두 번 돌아 15~23분씩 두 배, 2026-12-08). 기본 브랜치에 들어온 뒤에도 한 번 확인
   pull_request:
   push:
+    branches: [claude/project-thread-asspnw]
 jobs:
   check:
     runs-on: ubuntu-latest

@@ -13,6 +13,7 @@ import { servicePagesView } from "@/modules/site/service-text";
 import { heroImage, PHOTO_KINDS, siteTrust } from "@/modules/site/trust";
 import { ServiceIcon } from "./_icons";
 import { HOME_SECTIONS, type SectionKey } from "@/modules/site/page-text";
+import { filmAll, filmRange } from "@/modules/site/claims";
 import { EditPin, isPreview, Lines, SectionHead, siteBtn, siteData, SiteTitle, viewPages } from "./_parts";
 import { PhoneEstimate, PhoneProgress, PhoneWarranty } from "./_phone";
 
@@ -43,11 +44,10 @@ export default async function SiteHome() {
   const warrantyTop = p["warranty.paint_months"];
   const TRUST = [
     { n: "6", u: "단계", d: "표준 공정" },
-    {
-      n: `${p["inspect.film_min_um"]}–${p["inspect.film_max_um"]}`,
-      u: "μm",
-      d: "도막 두께 검사",
-    },
+    // 도막 두께는 모든 차를 잴 때만 내세운다(간소화로 자비 건 측정을 생략하면 패널 간극 검사로, site/claims.ts)
+    filmAll(p)
+      ? { n: `${p["inspect.film_min_um"]}–${p["inspect.film_max_um"]}`, u: "μm", d: "도막 두께 검사" }
+      : { n: String(p["inspect.gap_mm"]), u: "mm", d: "패널 간극 검사" },
     { n: String(warrantyTop), u: "개월", d: "도장·판금 보증" },
     {
       n: String(p["consult.reply_business_days"]),
@@ -57,10 +57,7 @@ export default async function SiteHome() {
   ];
   const QUALITY = [
     { k: "패널 간극", v: `좌우 차 ${p["inspect.gap_mm"]}mm 이내` },
-    {
-      k: "도막 두께",
-      v: `${p["inspect.film_min_um"]}~${p["inspect.film_max_um"]}μm`,
-    },
+    { k: "도막 두께", v: filmAll(p) ? filmRange(p) : `보험 수리 ${filmRange(p)}` },
     { k: "작업 후 사진", v: p["inspect.after_photos"] > 0 ? `${p["inspect.after_photos"]}장 이상 기록` : "찍은 사진 기록" },
     { k: "검사자", v: "작업자와 다른 사람" },
   ];
@@ -546,8 +543,11 @@ export default async function SiteHome() {
                 <div key={t.d} className={`py-6 pr-4 ${i % 2 ? "pl-4 sm:pl-6" : ""} ${i ? "sm:border-l sm:border-white/12 sm:pl-6" : ""}`}>
                   <dt className="sr-only">{t.d}</dt>
                   <dd>
-                    <span className="whitespace-nowrap text-[1.7rem] font-bold tabular-nums tracking-tight sm:text-4xl">{t.n}</span>
-                    <span className="ml-1 text-sm text-white/60">{t.u}</span>
+                    {/* 숫자와 단위가 휴대폰에서 두 줄로 갈라지지 않게 함께 묶는다(예: 100–300μm) */}
+                    <span className="whitespace-nowrap">
+                      <span className="text-[1.7rem] font-bold tabular-nums tracking-tight sm:text-4xl">{t.n}</span>
+                      <span className="ml-1 text-sm text-white/60">{t.u}</span>
+                    </span>
                     <p className="mt-1 text-sm text-white/60">{t.d}</p>
                   </dd>
                 </div>

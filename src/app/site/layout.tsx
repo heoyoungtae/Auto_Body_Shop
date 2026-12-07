@@ -25,7 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
     verification: { google: cfg.verifyGoogle || undefined, other: cfg.verifyNaver ? { "naver-site-verification": cfg.verifyNaver } : undefined },
     title: { default: `${APP_NAME} — 찌그러짐·긁힘·도색`, template: `%s · ${APP_NAME}` },
     description: cfg.lead || "찌그러짐·긁힘을 판금과 도장으로 고치는 차체 수리 전문 공업사",
-    openGraph: { title: APP_NAME, description: cfg.lead, type: "website", locale: "ko_KR" },
+    // 카카오톡·문자로 주소를 보내면 보이는 공유 그림(scripts/site-og-image.mjs로 만듦)
+    openGraph: { title: APP_NAME, description: cfg.lead, type: "website", locale: "ko_KR", images: [{ url: "/site-art/og.png", width: 1200, height: 630, alt: APP_NAME }] },
   };
 }
 
