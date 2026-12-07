@@ -78,6 +78,7 @@ export const RULES: RuleEntry[] = [
   { k: "safety", g: "people", name: "위험성 평가 대책 점수 4, 사고 보고 24시간, 제안 회신 14일", state: "settings", where: "설정 › 품질·안전 기준 › 숫자 기준(정책값)", href: "/settings/quality-basis?tab=numbers" },
   { k: "ppe", g: "people", name: "화학물질 분류별 기본 보호구", state: "settings", where: "설정 › 품질·안전 기준", href: "/settings/quality-basis?tab=ppe" },
   { k: "qualityView", g: "people", name: "5S 월간 평가 항목·점수, 불만 분류, 보호구·공구 점검 목록", state: "view", where: "설정 › 품질·안전 기준(보기만)", href: "/settings/quality-basis?tab=view", note: "품질목표·불만 집계·화학물질 기록·공구 대장과 묶여 있어 보기만 합니다." },
+  { k: "notifyBasis", g: "common", name: "알림 분류·중요도(급함·보통·참고)·마지막 것만 남김·휴대폰 푸시 중요도", state: "settings", where: "설정 › 알림 기준", href: "/settings/notify-basis" },
   // 고객·수리 나머지(6묶음)
   { k: "consentLink", g: "estimate", name: "고객 동의 링크 3일·내 차 수첩 링크 90일·하루 주행 40km 추정", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
   { k: "carbookItems", g: "estimate", name: "내 차 수첩 소모품 기본 교체 주기", state: "settings", where: "설정 › 내 차 수첩", href: "/settings/carbook" },
