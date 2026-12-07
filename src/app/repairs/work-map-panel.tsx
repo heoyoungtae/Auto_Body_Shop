@@ -1,21 +1,35 @@
 // 수리 건 '작업' 패널: 차 그림(차체) + 탈부착 따로 + 파츠별 진행표(대표 2026-12-07, 계산은 modules/repair/work-map.ts).
 // 서버에서 그린다(차 그림만 브라우저 쪽 CarMap).
 import type { roDamage } from "@/db/schema";
-import { type CarLook, viewDefsOf, viewsOf, type View } from "@/modules/repair/body-map";
+import {
+  type CarLook,
+  viewDefsOf,
+  viewsOf,
+  type View,
+} from "@/modules/repair/body-map";
 import type { BodyMark } from "@/modules/repair/rules";
 import { PART_TASKS } from "@/modules/repair/parts-task";
 import { processLabel } from "@/modules/repair/work-rules";
 import { sinceText, type WmRow } from "@/modules/repair/work-map";
 import { CarMap, type MapFill, type MapPin } from "./car-map";
 import { SmallPartArt, smallArtKind } from "./part-art";
-import { PriorLegend, priorPins, progressFills, progressPins, PROGRESS } from "./damage-map";
+import {
+  PriorLegend,
+  priorPins,
+  progressFills,
+  progressPins,
+  PROGRESS,
+} from "./damage-map";
 
 type Damage = typeof roDamage.$inferSelect;
 type St = WmRow["state"];
 const BODY_COLOR = "#374151";
 /** 작은 부품이 붙는 자리(부위 상자 안 비율 x,y,w,h)와 보이는 면. 차종마다 조금 다르지만 대략 자리 */
 const SIDE_VIEWS: View[] = ["left", "right"];
-const SPOT: Record<string, { box: [number, number, number, number]; views: View[] | "all" }> = {
+const SPOT: Record<
+  string,
+  { box: [number, number, number, number]; views: View[] | "all" }
+> = {
   catch: { box: [0.5, 0.02, 0.42, 0.26], views: SIDE_VIEWS },
   garnish: { box: [0.08, 0.74, 0.84, 0.18], views: "all" },
   molding: { box: [0.08, 0.74, 0.84, 0.18], views: "all" },
@@ -23,62 +37,155 @@ const SPOT: Record<string, { box: [number, number, number, number]; views: View[
   spoiler: { box: [0.05, 0, 0.9, 0.18], views: "all" },
   other: { box: [0.32, 0.32, 0.36, 0.36], views: "all" },
 };
-const TASK_SHORT: Record<string, string> = { detach: "탈착", parts: "부품", sheet: "판금", putty: "샌딩", paint: "조색/도장", assemble: "부착" };
+const TASK_SHORT: Record<string, string> = {
+  detach: "탈착",
+  parts: "부품",
+  sheet: "판금",
+  putty: "샌딩",
+  paint: "조색/도장",
+  assemble: "부착",
+};
 
 const PinIcon = () => (
-  <svg viewBox="0 0 16 16" className="inline size-3.5 shrink-0 align-[-2px] text-[var(--muted)]" aria-hidden>
-    <path d="M8 15s5-4.6 5-8.5A5 5 0 0 0 3 6.5C3 10.4 8 15 8 15z" fill="none" stroke="currentColor" strokeWidth={1.5} />
+  <svg
+    viewBox="0 0 16 16"
+    className="inline size-3.5 shrink-0 align-[-2px] text-[var(--muted)]"
+    aria-hidden
+  >
+    <path
+      d="M8 15s5-4.6 5-8.5A5 5 0 0 0 3 6.5C3 10.4 8 15 8 15z"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+    />
     <circle cx={8} cy={6.5} r={1.8} fill="currentColor" />
   </svg>
 );
 const ManIcon = () => (
-  <svg viewBox="0 0 16 16" className="inline size-3.5 shrink-0 align-[-2px] text-[var(--muted)]" aria-hidden>
-    <circle cx={8} cy={5} r={2.8} fill="none" stroke="currentColor" strokeWidth={1.5} />
-    <path d="M2.5 15c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5" fill="none" stroke="currentColor" strokeWidth={1.5} />
+  <svg
+    viewBox="0 0 16 16"
+    className="inline size-3.5 shrink-0 align-[-2px] text-[var(--muted)]"
+    aria-hidden
+  >
+    <circle
+      cx={8}
+      cy={5}
+      r={2.8}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+    />
+    <path
+      d="M2.5 15c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+    />
   </svg>
 );
 const OffIcon = () => (
-  <svg viewBox="-7 -7 14 14" className="inline size-3.5 shrink-0 align-[-2px]" aria-hidden>
+  <svg
+    viewBox="-7 -7 14 14"
+    className="inline size-3.5 shrink-0 align-[-2px]"
+    aria-hidden
+  >
     <circle r={6.2} fill="none" stroke="currentColor" strokeWidth={1.1} />
-    <path d="M-2.6,1.8 L2.2,-3 M-0.6,-3 L2.2,-3 L2.2,-0.2" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" />
+    <path
+      d="M-2.6,1.8 L2.2,-3 M-0.6,-3 L2.2,-3 L2.2,-0.2"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.3}
+      strokeLinecap="round"
+    />
   </svg>
 );
 
 function Num({ r, size = "size-5" }: { r: WmRow; size?: string }) {
   if (r.body)
     return (
-      <span className="inline-flex h-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold text-white" style={{ background: BODY_COLOR }}>
+      <span
+        className="inline-flex h-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold text-white"
+        style={{ background: BODY_COLOR }}
+      >
         차체
       </span>
     );
   return (
-    <span className={`inline-flex ${size} shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white`} style={{ background: PROGRESS[r.state].color }}>
+    <span
+      className={`inline-flex ${size} shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white`}
+      style={{ background: PROGRESS[r.state].color }}
+    >
       {r.seq ?? "·"}
     </span>
   );
 }
 
 const nowText = (r: WmRow, at: Date) =>
-  r.state === "done" ? "끝" : r.now ? (r.now.doing ? `${processLabel(r.now.process)} 중${r.now.since ? ` · ${sinceText(r.now.since, at)}` : ""}` : `${processLabel(r.now.process)} 기다림`) : "";
+  r.state === "done"
+    ? "끝"
+    : r.now
+      ? r.now.doing
+        ? `${processLabel(r.now.process)} 중${r.now.since ? ` · ${sinceText(r.now.since, at)}` : ""}`
+        : `${processLabel(r.now.process)} 기다림`
+      : "";
 
 /** 작업 칸 네모 하나: 끝 ✓, 작업 중 작업자 성, 기다림 빈 네모, 없는 작업 회색. 진행만은 옅게, 견적에 없는 탈착·부착은 점선 */
-function TaskBox({ r, p, small = false }: { r: WmRow; p: string; small?: boolean }) {
+function TaskBox({
+  r,
+  p,
+  small = false,
+}: {
+  r: WmRow;
+  p: string;
+  small?: boolean;
+}) {
   const t = r.tasks[p as keyof WmRow["tasks"]];
-  const sz = small ? "h-[17px] w-[19px] text-[10px]" : "h-5 w-11 text-xs";
-  if (!t) return <span className={`inline-block rounded ${sz} bg-[var(--line)]`} title={`${TASK_SHORT[p]}: 해당 없음`} />;
+  // 표(PC): 칸 폭에 맞춰 줄어든다(좁으면 짧게, 넓은 화면만 조금 넓게 — 대표 2026-12-07 '공정 네모 줄여 다른 열 확보')
+  const sz = small
+    ? "h-[17px] w-[19px] text-[10px]"
+    : "h-5 w-8 xl:w-10 text-xs";
+  if (!t)
+    return (
+      <span
+        className={`inline-block rounded ${sz} bg-[var(--line)]`}
+        title={`${TASK_SHORT[p]}: 해당 없음`}
+      />
+    );
   const tip = `${TASK_SHORT[p]}: ${t.state === "done" ? "끝" : t.state === "doing" ? "작업 중" : "작업 전"}${t.who ? ` · ${t.who}` : ""}${t.mark === "follow" ? " · 진행만" : t.mark === "extra" ? " · 견적에 탈부착 없음(관제만)" : ""}`;
-  const letter = t.state === "done" ? "✓" : t.state === "doing" ? (t.who?.slice(0, 1) ?? "") : "";
+  const letter =
+    t.state === "done"
+      ? "✓"
+      : t.state === "doing"
+        ? (t.who?.slice(0, 1) ?? "")
+        : "";
   if (t.mark === "extra")
     return (
-      <span className={`inline-flex items-center justify-center rounded border-[1.5px] border-dashed font-semibold ${sz}`} style={{ borderColor: t.state === "doing" ? PROGRESS.doing.color : PROGRESS.wait.color, color: PROGRESS.wait.color }} title={tip}>
+      <span
+        className={`inline-flex items-center justify-center rounded border-[1.5px] border-dashed font-semibold ${sz}`}
+        style={{
+          borderColor:
+            t.state === "doing" ? PROGRESS.doing.color : PROGRESS.wait.color,
+          color: PROGRESS.wait.color,
+        }}
+        title={tip}
+      >
         {t.state === "done" ? "✓" : ""}
       </span>
     );
-  const bg = t.state === "done" ? PROGRESS.done.color : t.state === "doing" ? PROGRESS.doing.color : undefined;
+  const bg =
+    t.state === "done"
+      ? PROGRESS.done.color
+      : t.state === "doing"
+        ? PROGRESS.doing.color
+        : undefined;
   return (
     <span
       className={`inline-flex items-center justify-center rounded font-semibold text-white ${sz} ${t.state === "wait" ? "border-[1.5px]" : ""}`}
-      style={{ background: bg, borderColor: t.state === "wait" ? PROGRESS.wait.color : undefined, opacity: t.mark === "follow" ? 0.55 : 1 }}
+      style={{
+        background: bg,
+        borderColor: t.state === "wait" ? PROGRESS.wait.color : undefined,
+        opacity: t.mark === "follow" ? 0.55 : 1,
+      }}
       title={tip}
     >
       {letter}
@@ -97,13 +204,31 @@ function pathBox(d: string): [number, number, number, number] {
   return [x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0];
 }
 
-function PartCut({ part, car, color, id }: { part: string; car?: CarLook; color: string; id: string }) {
+function PartCut({
+  part,
+  car,
+  color,
+  id,
+}: {
+  part: string;
+  car?: CarLook;
+  color: string;
+  id: string;
+}) {
   const body = car?.body ?? "sedan";
   const views = viewsOf(part, body);
   const defs = viewDefsOf(body);
   // 오려 낸 정확한 모양(앞·뒷모습 범퍼·그릴·램프·트렁크)이 있는 면 먼저
-  const cutView = views.find((vw) => defs.find((d) => d.view === vw)?.shapes.some((x) => x.part === part && x.cut));
-  const pref: View[] = /^f_|headlamp|grille|hood/.test(part) ? ["front", "top"] : /^r_bumper|taillamp|trunk/.test(part) ? ["rear", "top"] : [];
+  const cutView = views.find((vw) =>
+    defs
+      .find((d) => d.view === vw)
+      ?.shapes.some((x) => x.part === part && x.cut),
+  );
+  const pref: View[] = /^f_|headlamp|grille|hood/.test(part)
+    ? ["front", "top"]
+    : /^r_bumper|taillamp|trunk/.test(part)
+      ? ["rear", "top"]
+      : [];
   const view = cutView ?? pref.find((v) => views.includes(v)) ?? views[0];
   const v = defs.find((d) => d.view === view);
   const s = v?.shapes.find((x) => x.part === part);
@@ -115,7 +240,13 @@ function PartCut({ part, car, color, id }: { part: string; car?: CarLook; color:
   const h = bh + pad * 2;
   const W = Math.min(176, Math.round((64 * w) / h));
   return (
-    <svg viewBox={`${bx - pad} ${by - pad} ${w} ${h}`} width={W} height={Math.round((W * h) / w)} className="car-map block max-w-full" aria-hidden>
+    <svg
+      viewBox={`${bx - pad} ${by - pad} ${w} ${h}`}
+      width={W}
+      height={Math.round((W * h) / w)}
+      className="car-map block max-w-full"
+      aria-hidden
+    >
       <defs>
         <filter id={`${id}-ink`} colorInterpolationFilters="sRGB">
           <feFlood className="cm-ink" />
@@ -128,36 +259,105 @@ function PartCut({ part, car, color, id }: { part: string; car?: CarLook; color:
           <path d={d} />
         </clipPath>
       </defs>
-      <g transform={v.flip ? `translate(${2 * bx + bw},0) scale(-1,1)` : undefined}>
+      <g
+        transform={
+          v.flip ? `translate(${2 * bx + bw},0) scale(-1,1)` : undefined
+        }
+      >
         <g clipPath={s.clip === false ? undefined : `url(#${id}-sil)`}>
           <g clipPath={`url(#${id}-p)`}>
             <path d={d} fill="var(--car-body)" />
             <path d={d} fill={color} opacity={0.38} />
-            <image href={v.art.img} x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} preserveAspectRatio="none" className="cm-art" filter={`url(#${id}-ink)`} />
+            <image
+              href={v.art.img}
+              x={v.art.x}
+              y={v.art.y}
+              width={v.art.w}
+              height={v.art.h}
+              preserveAspectRatio="none"
+              className="cm-art"
+              filter={`url(#${id}-ink)`}
+            />
           </g>
         </g>
-        {s.cut && <path d={d} fill="none" stroke="var(--car-ink)" strokeWidth={0.9} strokeLinejoin="round" opacity={0.7} />}
+        {s.cut && (
+          <path
+            d={d}
+            fill="none"
+            stroke="var(--car-ink)"
+            strokeWidth={0.9}
+            strokeLinejoin="round"
+            opacity={0.7}
+          />
+        )}
       </g>
     </svg>
   );
 }
 
-export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new Date() }: { rows: WmRow[]; damageState: Map<string, St>; damages: Damage[]; marks: BodyMark[]; car?: CarLook; now?: Date }) {
+export function WorkMapPanel({
+  rows,
+  damageState,
+  damages,
+  marks,
+  car,
+  now = new Date(),
+}: {
+  rows: WmRow[];
+  damageState: Map<string, St>;
+  damages: Damage[];
+  marks: BodyMark[];
+  car?: CarLook;
+  now?: Date;
+}) {
   const detach = rows.filter((r) => r.detach);
   const bodyRow = rows.find((r) => r.body) ?? null;
   // 부위째 떼어 낸 것(범퍼 등)만 차 그림에서 뺀다. 작은 부품(도어캐치 등)을 뗀 부위는 판금·도장이 차체 일이라 번호·진행 색 그대로
-  const inDetach = new Set(detach.filter((r) => r.mapPart).flatMap((r) => r.damageIds));
+  const inDetach = new Set(
+    detach.filter((r) => r.mapPart).flatMap((r) => r.damageIds),
+  );
   // 차 그림: 탈부착 없는 진단 줄은 번호·진행 색, 떼어 낸 자리는 빗금 + '차체'
   const onCar = damages.filter((d) => !inDetach.has(d.id));
-  const prog = new Map(damages.map((d) => [d.id, { state: (damageState.get(d.id) ?? "skip") as keyof typeof PROGRESS, process: null }]));
-  const hatchFills: MapFill[] = detach.filter((r) => r.off && r.mapPart).map((r) => ({ part: r.mapPart!, view: null, cells: [], color: "", hatch: true }));
+  const prog = new Map(
+    damages.map((d) => [
+      d.id,
+      {
+        state: (damageState.get(d.id) ?? "skip") as keyof typeof PROGRESS,
+        process: null,
+      },
+    ]),
+  );
+  const hatchFills: MapFill[] = detach
+    .filter((r) => r.off && r.mapPart)
+    .map((r) => ({
+      part: r.mapPart!,
+      view: null,
+      cells: [],
+      color: "",
+      hatch: true,
+    }));
   const restFills: MapFill[] = detach
     .filter((r) => !r.off && r.mapPart && r.state !== "wait")
-    .map((r) => ({ part: r.mapPart!, view: null, cells: [], color: PROGRESS[r.state].color, strength: 0.5 }));
+    .map((r) => ({
+      part: r.mapPart!,
+      view: null,
+      cells: [],
+      color: PROGRESS[r.state].color,
+      strength: 0.5,
+    }));
   const bodyPins: MapPin[] = detach
     .filter((r) => r.off && r.mapPart)
     .flatMap((r) =>
-      viewsOf(r.mapPart!, car?.body).map((view) => ({ key: `body-${r.key}-${view}`, part: r.mapPart!, view, cell: 4, color: BODY_COLOR, shape: "pill" as const, text: "차체", title: `차체 · ${r.name} 떼어 낸 자리` })),
+      viewsOf(r.mapPart!, car?.body).map((view) => ({
+        key: `body-${r.key}-${view}`,
+        part: r.mapPart!,
+        view,
+        cell: 4,
+        color: BODY_COLOR,
+        shape: "pill" as const,
+        text: "차체",
+        title: `차체 · ${r.name} 떼어 낸 자리`,
+      })),
     );
   // 작은 부품 뗀 자리: 붙어 있던 부위 안 작은 네모에 빗금 + '차체'
   const spots = detach
@@ -168,13 +368,54 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
         .filter((view) => sp.views === "all" || sp.views.includes(view))
         .map((view) => ({ r, view, sp }));
     });
-  const spotFills: MapFill[] = spots.map(({ r, view, sp }) => ({ part: r.spotPart!, view, cells: [], color: "", hatch: true, spot: sp.box }));
-  const spotPins: MapPin[] = spots.map(({ r, view, sp }) => ({ key: `spot-${r.key}-${view}`, part: r.spotPart!, view, cell: 4, at: [sp.box[0] + sp.box[2] / 2, sp.box[1] + sp.box[3] > 0.6 ? sp.box[1] - 0.12 : sp.box[1] + sp.box[3] + 0.14], color: BODY_COLOR, shape: "pill" as const, text: "차체", title: `차체 · ${r.name} 떼어 낸 자리` }));
-  const fills = [...progressFills(onCar, prog), ...restFills, ...hatchFills, ...spotFills];
-  const pins = [...progressPins(onCar, prog, processLabel), ...bodyPins, ...spotPins, ...priorPins(marks)];
-  const hasExtra = rows.some((r) => Object.values(r.tasks).some((t) => t?.mark === "extra"));
-  const hasFollow = rows.some((r) => Object.values(r.tasks).some((t) => t?.mark === "follow"));
-  const sw = (c: string) => <span className="inline-block size-2.5 rounded-sm" style={{ background: c }} />;
+  const spotFills: MapFill[] = spots.map(({ r, view, sp }) => ({
+    part: r.spotPart!,
+    view,
+    cells: [],
+    color: "",
+    hatch: true,
+    spot: sp.box,
+  }));
+  const spotPins: MapPin[] = spots.map(({ r, view, sp }) => ({
+    key: `spot-${r.key}-${view}`,
+    part: r.spotPart!,
+    view,
+    cell: 4,
+    at: [
+      sp.box[0] + sp.box[2] / 2,
+      sp.box[1] + sp.box[3] > 0.6
+        ? sp.box[1] - 0.12
+        : sp.box[1] + sp.box[3] + 0.14,
+    ],
+    color: BODY_COLOR,
+    shape: "pill" as const,
+    text: "차체",
+    title: `차체 · ${r.name} 떼어 낸 자리`,
+  }));
+  const fills = [
+    ...progressFills(onCar, prog),
+    ...restFills,
+    ...hatchFills,
+    ...spotFills,
+  ];
+  const pins = [
+    ...progressPins(onCar, prog, processLabel),
+    ...bodyPins,
+    ...spotPins,
+    ...priorPins(marks),
+  ];
+  const hasExtra = rows.some((r) =>
+    Object.values(r.tasks).some((t) => t?.mark === "extra"),
+  );
+  const hasFollow = rows.some((r) =>
+    Object.values(r.tasks).some((t) => t?.mark === "follow"),
+  );
+  const sw = (c: string) => (
+    <span
+      className="inline-block size-2.5 rounded-sm"
+      style={{ background: c }}
+    />
+  );
 
   return (
     <div className="mt-3 space-y-2">
@@ -185,13 +426,18 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
               <PinIcon /> <b>차체</b> {bodyRow.place ?? "자리 모름"}
             </>
           )}
-          {bodyRow && detach.length > 0 && <span className="mx-1 text-[var(--line-strong)]">|</span>}
+          {bodyRow && detach.length > 0 && (
+            <span className="mx-1 text-[var(--line-strong)]">|</span>
+          )}
           {detach.length > 0 && (
             <>
               <OffIcon /> <b>탈부착 {detach.length}</b> —
               {detach.map((r, i) => (
                 <span key={r.key}>
-                  {r.name} <span className="text-[var(--muted)]">{r.place ?? "자리 모름"}</span>
+                  {r.name}{" "}
+                  <span className="text-[var(--muted)]">
+                    {r.place ?? "자리 모름"}
+                  </span>
                   {i < detach.length - 1 ? "," : ""}
                 </span>
               ))}
@@ -201,32 +447,62 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
       )}
       <div className="flex flex-col gap-3 lg:flex-row">
         <div className="min-w-0 flex-1">
-          <CarMap label="차체·부위별 작업 진행" fills={fills} pins={pins} car={car} />
+          <CarMap
+            label="차체·부위별 작업 진행"
+            fills={fills}
+            pins={pins}
+            car={car}
+          />
         </div>
         {detach.length > 0 && (
-          <aside className="border-t border-dashed border-[var(--line-strong)] pt-2 lg:w-52 lg:shrink-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3" aria-label="탈부착">
+          <aside
+            className="border-t border-dashed border-[var(--line-strong)] pt-2 lg:w-52 lg:shrink-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3"
+            aria-label="탈부착"
+          >
             <p className="mb-1.5 flex items-center gap-1 text-sm font-semibold">
               <OffIcon /> 탈부착
             </p>
             <ul className="flex flex-col gap-3 max-lg:sm:flex-row max-lg:sm:flex-wrap">
               {detach.map((r) => (
-                <li key={r.key} className="flex items-center gap-2.5 lg:flex-col lg:items-start lg:gap-1">
+                <li
+                  key={r.key}
+                  className="flex items-center gap-2.5 lg:flex-col lg:items-start lg:gap-1"
+                >
                   <div className="relative shrink-0 pt-1 pl-1">
                     {r.mapPart ? (
-                      <PartCut part={r.mapPart} car={car} color={PROGRESS[r.state].color} id={`cut-${r.key.replace(/[^a-zA-Z0-9가-힣]/g, "")}`} />
+                      <PartCut
+                        part={r.mapPart}
+                        car={car}
+                        color={PROGRESS[r.state].color}
+                        id={`cut-${r.key.replace(/[^a-zA-Z0-9가-힣]/g, "")}`}
+                      />
                     ) : smallArtKind(r.smallKind, r.rscPart) ? (
-                      <SmallPartArt kind={smallArtKind(r.smallKind, r.rscPart)!} color={PROGRESS[r.state].color} width={120} />
+                      <SmallPartArt
+                        kind={smallArtKind(r.smallKind, r.rscPart)!}
+                        color={PROGRESS[r.state].color}
+                        width={120}
+                      />
                     ) : (
-                      <span className="block rounded border border-dashed border-[var(--line-strong)] px-3 py-2 text-xs text-[var(--muted)]">그림 없음</span>
+                      <span className="block rounded border border-dashed border-[var(--line-strong)] px-3 py-2 text-xs text-[var(--muted)]">
+                        그림 없음
+                      </span>
                     )}
                     <span className="absolute top-0 left-0">
                       <Num r={r} />
                     </span>
                   </div>
                   <div className="text-[13px] leading-snug">
-                    <b>{r.name}</b> <span style={{ color: r.state === "doing" ? "#b45309" : "var(--muted)" }}>{nowText(r, now)}</span>
+                    <b>{r.name}</b>{" "}
+                    <span
+                      style={{
+                        color: r.state === "doing" ? "#b45309" : "var(--muted)",
+                      }}
+                    >
+                      {nowText(r, now)}
+                    </span>
                     <br />
-                    <PinIcon /> {r.place ?? "자리 모름"} <ManIcon /> {r.who ?? "—"}
+                    <PinIcon /> {r.place ?? "자리 모름"} <ManIcon />{" "}
+                    {r.who ?? "—"}
                   </div>
                 </li>
               ))}
@@ -243,7 +519,13 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
         ))}
         {hatchFills.length > 0 && (
           <span className="inline-flex items-center gap-1">
-            <span className="inline-block size-2.5 rounded-sm border border-dashed border-[var(--muted)]" style={{ background: "repeating-linear-gradient(45deg, transparent 0 2px, var(--muted) 2px 3px)" }} />
+            <span
+              className="inline-block size-2.5 rounded-sm border border-dashed border-[var(--muted)]"
+              style={{
+                background:
+                  "repeating-linear-gradient(45deg, transparent 0 2px, var(--muted) 2px 3px)",
+              }}
+            />
             차체
           </span>
         )}
@@ -253,7 +535,9 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
             탈부착
           </span>
         )}
-        <span className="inline-flex items-center gap-1">{sw("var(--line)")}해당 없음</span>
+        <span className="inline-flex items-center gap-1">
+          {sw("var(--line)")}해당 없음
+        </span>
         {hasExtra && (
           <span className="inline-flex items-center gap-1">
             <span className="inline-block size-2.5 rounded-sm border border-dashed border-[var(--muted)]" />
@@ -262,38 +546,38 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
         )}
         {hasFollow && (
           <span className="inline-flex items-center gap-1">
-            <span className="inline-block size-2.5 rounded-sm" style={{ background: PROGRESS.doing.color, opacity: 0.55 }} />
+            <span
+              className="inline-block size-2.5 rounded-sm"
+              style={{ background: PROGRESS.doing.color, opacity: 0.55 }}
+            />
             진행만
           </span>
         )}
       </p>
       <PriorLegend marks={marks} />
       {/* PC: 표 */}
-      <table className="hidden w-full table-fixed border-collapse text-[13px] sm:table">
-        <colgroup>
-          <col className="w-10" />
-          <col className="w-[30%]" />
-          {PART_TASKS.map((p) => (
-            <col key={p} className="w-12" />
-          ))}
-          <col />
-          <col className="w-20" />
-          <col className="w-20" />
-        </colgroup>
+      {/* 칸 폭은 내용대로(대표 2026-12-07 '간격 고르게'): 파츠 칸만 남는 폭을 차지하고 나머지는 붙여서 같은 간격 */}
+      <table className="hidden w-full border-collapse text-[13px] sm:table">
         <thead>
           <tr className="border-b border-[var(--line)] text-xs text-[var(--muted)]">
             <th />
-            <th className="py-1 text-left font-medium">파츠</th>
+            <th className="w-full py-1 pr-2 text-left font-medium">파츠</th>
             {PART_TASKS.map((p) => (
-              <th key={p} className="px-0 py-1 text-[11px] font-medium tracking-tighter whitespace-nowrap">
-                {TASK_SHORT[p]}
+              <th
+                key={p}
+                className="px-[2px] py-1 text-[11px] font-medium tracking-tighter whitespace-nowrap"
+                title={p === "paint" ? "조색/도장" : TASK_SHORT[p]}
+              >
+                {p === "paint" ? "도장" : TASK_SHORT[p]}
               </th>
             ))}
-            <th className="py-1 pl-2.5 text-left font-medium">지금</th>
-            <th className="py-1 text-left font-medium whitespace-nowrap">
+            <th className="px-2 py-1 text-left font-medium whitespace-nowrap">
+              지금
+            </th>
+            <th className="px-2 py-1 text-left font-medium whitespace-nowrap">
               <PinIcon /> 자리
             </th>
-            <th className="py-1 text-left font-medium whitespace-nowrap">
+            <th className="py-1 pl-2 text-left font-medium whitespace-nowrap">
               <ManIcon /> 작업자
             </th>
           </tr>
@@ -301,33 +585,51 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} className="border-b border-[var(--line)]">
-              <td className="py-1 text-center">
+              <td className="py-1 pr-1.5 text-center whitespace-nowrap">
                 <Num r={r} />
               </td>
-              <td className="py-1">
-                <b>{r.name}</b>
-                {r.detach && (
-                  <span className="ml-1 inline-flex items-center gap-0.5 rounded-full border border-dashed border-[var(--line-strong)] px-1.5 text-[11px] text-[var(--muted)]">
-                    <OffIcon />
-                    탈부착
-                  </span>
-                )}
-                <span className="block truncate text-[11px] text-[var(--muted)]" title={r.sub}>
-                  {r.sub || (r.body && detach.length ? "탈부착 떼어 낸 몸통" : "")}
+              <td className="max-w-0 py-1 pr-2">
+                <span className="block truncate whitespace-nowrap">
+                  <b>{r.name}</b>
+                  {r.detach && (
+                    <span className="ml-1 inline-flex items-center gap-0.5 rounded-full border border-dashed border-[var(--line-strong)] px-1.5 text-[11px] text-[var(--muted)]">
+                      <OffIcon />
+                      탈부착
+                    </span>
+                  )}
+                </span>
+                <span
+                  className="block truncate text-[11px] text-[var(--muted)]"
+                  title={r.sub}
+                >
+                  {r.sub ||
+                    (r.body && detach.length ? "탈부착 떼어 낸 몸통" : "")}
                 </span>
               </td>
               {PART_TASKS.map((p) => (
-                <td key={p} className="px-0.5 py-1 text-center">
+                <td key={p} className="px-[2px] py-1 text-center">
                   <TaskBox r={r} p={p} />
                 </td>
               ))}
-              <td className="py-1 pl-2.5 font-semibold" style={{ color: r.state === "doing" ? "#b45309" : "var(--muted)" }}>
+              <td
+                className="px-2 py-1 font-semibold whitespace-nowrap"
+                title={nowText(r, now)}
+                style={{
+                  color: r.state === "doing" ? "#b45309" : "var(--muted)",
+                }}
+              >
                 {nowText(r, now)}
               </td>
-              <td className="truncate py-1" title={r.place ?? undefined}>
+              <td
+                className="max-w-32 truncate px-2 py-1 whitespace-nowrap"
+                title={r.place ?? undefined}
+              >
                 {r.place ?? "—"}
               </td>
-              <td className="truncate py-1" title={r.who ?? undefined}>
+              <td
+                className="max-w-24 truncate py-1 pl-2 whitespace-nowrap"
+                title={r.who ?? undefined}
+              >
                 {r.who ?? "—"}
               </td>
             </tr>
@@ -362,7 +664,10 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
               </span>
             </div>
             <div className="pl-6 text-xs text-[var(--muted)]">
-              <span className="font-semibold" style={{ color: r.state === "doing" ? "#b45309" : undefined }}>
+              <span
+                className="font-semibold"
+                style={{ color: r.state === "doing" ? "#b45309" : undefined }}
+              >
                 {nowText(r, now)}
               </span>{" "}
               <PinIcon />
