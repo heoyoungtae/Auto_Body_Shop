@@ -63,7 +63,8 @@ describe("화면 도움말", () => {
 
 describe("입력 칸 도움말", () => {
   it("화면에 맨 input·select·textarea 를 쓰지 않는다(숨은 칸·찾기 칸·미리 보기 칸·사진 올리기 제외). 입력도우미 부품을 쓴다", () => {
-    const allowed = new Set(["_input.tsx", "_assist.tsx", "_help-drawer.tsx"]);
+    // _suggest.tsx: 고를 목록이 붙은 칸 부품(속성은 부르는 쪽이 넘김: TextField·data-assist 칸)
+    const allowed = new Set(["_input.tsx", "_assist.tsx", "_help-drawer.tsx", "_suggest.tsx"]);
     for (const f of files) {
       if (allowed.has(f.split(sep).pop()!)) continue;
       const src = readFileSync(f, "utf8");

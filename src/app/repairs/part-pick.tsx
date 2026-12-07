@@ -128,34 +128,59 @@ export function PartPick({
   return (
     <div ref={box} className="relative space-y-3 rounded-md border border-dashed border-[var(--line-strong)] p-3">
       <Shell id={id} helpKey="est.partPick">
-        <input
-          ref={input}
-          id={id}
-          autoFocus={autoFocus}
-          type="search"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={`${id}-list`}
-          autoComplete="off"
-          value={q}
-          placeholder="부품 이름·부품번호(초성 가능)"
-          onFocus={() => setOpen(true)}
-          onChange={(e) => {
-            setQ(e.currentTarget.value);
-            setOpen(true);
-            if (chosen && e.currentTarget.value !== chosen.name) setVal("");
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") return setOpen(false);
-            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            // 고른 뒤 한 번 더 Enter = 넣기
-            if (chosen && q === chosen.name) return form()?.requestSubmit();
-            if (hits[0] && normalize(q)) return pick(hits[0]);
-            startNew();
-          }}
-          className="block h-11 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base shadow-[var(--shadow)] outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15"
-        />
+        <div className="relative">
+          <input
+            ref={input}
+            id={id}
+            autoFocus={autoFocus}
+            type="search"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={`${id}-list`}
+            autoComplete="off"
+            value={q}
+            placeholder="부품 이름·부품번호(초성 가능)"
+            onFocus={() => setOpen(true)}
+            onChange={(e) => {
+              setQ(e.currentTarget.value);
+              setOpen(true);
+              if (chosen && e.currentTarget.value !== chosen.name) setVal("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") return setOpen(false);
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              // 고른 뒤 한 번 더 Enter = 넣기
+              if (chosen && q === chosen.name) return form()?.requestSubmit();
+              if (hits[0] && normalize(q)) return pick(hits[0]);
+              startNew();
+            }}
+            className="block h-11 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base shadow-[var(--shadow)] outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15"
+          />
+          {open && (hits.length > 0 || !!q.trim()) && (
+            <ul id={`${id}-list`} role="listbox" className="absolute inset-x-0 top-full z-30 mt-0.5 max-h-72 overflow-auto rounded-md border border-[var(--line-strong)] bg-[var(--surface)] text-base shadow-lg">
+              {hits.map((it) => (
+                <li key={it.id} role="option" aria-selected={it.id === value}>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(it)} title={[it.name, it.code, it.partNo, it.unitWon ? `${it.unitWon.toLocaleString("ko-KR")}원` : ""].filter(Boolean).join(" · ")} className={`flex w-full items-baseline gap-x-2 whitespace-nowrap px-3 py-1.5 text-left hover:bg-[var(--accent-soft)] ${it.id === value ? "font-semibold" : ""}`}>
+                    <span className="min-w-0 truncate">{it.name}</span>
+                    <span className={`text-sm ${TAG[it.tag].cls}`}>{TAG[it.tag].label}</span>
+                    {it.code && <span className="text-sm text-[var(--muted)]">{it.code}</span>}
+                    {it.partNo && <span className="text-sm text-[var(--muted)]">{it.partNo}</span>}
+                    {it.tag !== "fit" && it.cars && <span className="min-w-0 truncate text-sm text-[var(--muted)]">({it.cars})</span>}
+                    <span className="ml-auto shrink-0 pl-2 tabular-nums text-sm">{it.unitWon ? `${it.unitWon.toLocaleString("ko-KR")}원` : "단가 없음"}</span>
+                  </button>
+                </li>
+              ))}
+              {q.trim() && (
+                <li>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={startNew} className="w-full px-3 py-1.5 text-left font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">
+                    + &apos;{q.trim()}&apos; 간편 등록(Enter)
+                  </button>
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
         <input type="hidden" name="stockItemId" value={value} />
         {ownName && <input type="hidden" name="name" value={chosen?.name ?? q.trim()} />}
         <p className="mt-1 text-xs text-[var(--muted)]">
@@ -171,31 +196,6 @@ export function PartPick({
           </p>
         )}
       </Shell>
-      <div className="relative !mt-0">
-      {open && (hits.length > 0 || !!q.trim()) && (
-        <ul id={`${id}-list`} role="listbox" className="absolute inset-x-0 top-1 z-30 max-h-72 overflow-auto rounded-md border border-[var(--line)] bg-[var(--surface)] text-sm shadow-lg">
-          {hits.map((it) => (
-            <li key={it.id} role="option" aria-selected={it.id === value}>
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(it)} className={`flex w-full flex-wrap items-baseline gap-x-2 px-3 py-2 text-left hover:bg-[var(--accent-soft)] ${it.id === value ? "font-semibold" : ""}`}>
-                <span>{it.name}</span>
-                <span className={`text-xs ${TAG[it.tag].cls}`}>{TAG[it.tag].label}</span>
-                {it.code && <span className="text-xs text-[var(--muted)]">{it.code}</span>}
-                {it.partNo && <span className="text-xs text-[var(--muted)]">{it.partNo}</span>}
-                {it.tag !== "fit" && it.cars && <span className="text-xs text-[var(--muted)]">({it.cars})</span>}
-                <span className="ml-auto tabular-nums text-xs">{it.unitWon ? `${it.unitWon.toLocaleString("ko-KR")}원` : "단가 없음"}</span>
-              </button>
-            </li>
-          ))}
-          {q.trim() && (
-            <li>
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={startNew} className="w-full px-3 py-2 text-left font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">
-                + &apos;{q.trim()}&apos; 간편 등록(Enter)
-              </button>
-            </li>
-          )}
-        </ul>
-      )}
-      </div>
       {warn && <p role="alert" className="rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]">{warn}</p>}
       {adding && !value && (
         <div data-quick className="grid gap-3 rounded-md bg-[var(--surface-2)] p-3 md:grid-cols-2">
