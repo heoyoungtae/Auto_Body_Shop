@@ -276,9 +276,9 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
           {PART_TASKS.map((p) => (
             <col key={p} className="w-12" />
           ))}
-          <col className="w-[18%]" />
           <col />
-          <col />
+          <col className="w-20" />
+          <col className="w-20" />
         </colgroup>
         <thead>
           <tr className="border-b border-[var(--line)] text-xs text-[var(--muted)]">
@@ -290,10 +290,10 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
               </th>
             ))}
             <th className="py-1 pl-2.5 text-left font-medium">지금</th>
-            <th className="py-1 text-left font-medium">
+            <th className="py-1 text-left font-medium whitespace-nowrap">
               <PinIcon /> 자리
             </th>
-            <th className="py-1 text-left font-medium">
+            <th className="py-1 text-left font-medium whitespace-nowrap">
               <ManIcon /> 작업자
             </th>
           </tr>
@@ -324,8 +324,12 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
               <td className="py-1 pl-2.5 font-semibold" style={{ color: r.state === "doing" ? "#b45309" : "var(--muted)" }}>
                 {nowText(r, now)}
               </td>
-              <td className="py-1">{r.place ?? "—"}</td>
-              <td className="py-1">{r.who ?? "—"}</td>
+              <td className="truncate py-1" title={r.place ?? undefined}>
+                {r.place ?? "—"}
+              </td>
+              <td className="truncate py-1" title={r.who ?? undefined}>
+                {r.who ?? "—"}
+              </td>
             </tr>
           ))}
         </tbody>
