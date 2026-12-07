@@ -440,12 +440,14 @@ export async function rscPhotos(db: Db, now = new Date(), f?: typeof fetch) {
     return !p.mediaSaved && (!p.mediaTry || now.getTime() - Date.parse(p.mediaTry) > 3600_000);
   });
   if (!todo.length) return 0;
-  const { techbayClient, mergePayload } = await import("./service");
+  const { techbayClient } = await import("./service");
   const tb = await techbayClient(db, null, f);
   let saved = 0;
   for (const r of todo.slice(0, 3)) {
-    // 바꾼 칸만 합쳐 쓴다(상태 갱신과 겹쳐도 서로 지우지 않게, 점검 6번)
-    const mark = (p: P) => mergePayload(db, r.poId, p as Record<string, unknown>);
+    const mark = async (p: P) => {
+      const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, r.poId));
+      await db.update(portalOrder).set({ payload: { ...((cur?.payload ?? {}) as object), ...p } }).where(eq(portalOrder.id, r.poId));
+    };
     const d = await tb.orderReport(r.extId).catch(() => null);
     if (!d || d.state.status !== "completed") {
       await mark({ mediaTry: now.toISOString() });
