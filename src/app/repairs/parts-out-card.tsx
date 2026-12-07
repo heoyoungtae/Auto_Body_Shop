@@ -12,8 +12,8 @@ type View = Awaited<ReturnType<typeof partsOutView>>;
 export function PartsOutCard({ roId, v, canEdit }: { roId: string; v: View; canEdit: boolean }) {
   const past = v.list.filter((o) => o.backAt);
   return (
-    <div id="parts-out" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
-      <Card title="부품대기 출고" help={{ kind: "panel", id: "ro.partsOut" }} fold={v.cur || past.length ? "open" : undefined}>
+    <div>
+      <Card title="부품대기 출고" help={{ kind: "panel", id: "ro.partsOut" }} fold={v.cur ? "open" : "closed"}>
         <div className="space-y-3 text-sm">
           {v.cur ? (
             <>
@@ -22,7 +22,6 @@ export function PartsOutCard({ roId, v, canEdit }: { roId: string; v: View; canE
                 {v.cur.receiver && <span className="text-[var(--muted)]"> · 가져간 사람 {v.cur.receiver}</span>}
                 <span className="text-[var(--muted)]"> · {seoulDateTime(v.cur.outAt)} 출고</span>
               </p>
-              <p className="text-[var(--muted)]">부품이 오면 업체가 다시 상품화 접수합니다. 차가 들어오면 테크베이 상품화 접수에서 그 주문의 '이어 받기'를 누르세요. 업체 접수 없이 받으면 아래 단추를 누릅니다.</p>
               {canEdit && (
                 <form action={backAction}>
                   <input type="hidden" name="roId" value={roId} />
@@ -36,7 +35,6 @@ export function PartsOutCard({ roId, v, canEdit }: { roId: string; v: View; canE
             canEdit && (
               <form action={sendOutAction} className="space-y-2">
                 <input type="hidden" name="roId" value={roId} />
-                <p className="text-[var(--muted)]">부품이 늦어 차를 먼저 내보낼 때만 씁니다. 정비명세서·인수 서명·청구는 하지 않고, 남은 공정 {v.left.length}개({v.left.map((s) => s.name).join(", ").slice(0, 80)})는 재입고 때 이어 합니다.</p>
                 <div className="grid gap-2 md:grid-cols-2">
                   <TextField help="pout.note" name="note" required />
                   <TextField help="pout.receiver" name="receiver" />

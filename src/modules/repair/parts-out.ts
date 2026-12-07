@@ -11,6 +11,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { normalizePlate } from "@/modules/customer/rules";
+import { isProcess, PROCESSES } from "./work-rules";
 import { awayDays, currentOut, newItems, visitNo, type PartsOut } from "./parts-out-rules";
 
 export class PartsOutError extends UserError {}
@@ -28,7 +29,7 @@ async function lastWo(db: Db, roId: string) {
 }
 
 /** 공정 이름(파츠×작업이면 '파츠 작업') */
-const stepName = (s: { part: string | null; process: string }) => [s.part, s.process].filter(Boolean).join(" ");
+const stepName = (s: { part: string | null; process: string }) => [s.part, isProcess(s.process) ? PROCESSES[s.process].label : s.process].filter(Boolean).join(" ");
 
 /** 부품대기 출고: 남은 공정에 표시하고 내보낸 기록을 남긴다(명세서·인수 서명 없음) */
 export async function sendOutForParts(db: Db, actor: Actor, roId: string, input: { note: string; receiver: string }, now = new Date()) {
