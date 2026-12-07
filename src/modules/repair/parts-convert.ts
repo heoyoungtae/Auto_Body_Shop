@@ -5,6 +5,7 @@
 // - 다른 차: 옛 공정의 시작·끝·담당을 새 작업으로 옮기고(조색·마스킹·도장·건조·연마 → 조색/도장), 걸린 시간은 같은 작업의
 //   파츠 칸끼리 표준 시간 비율로 나눈다(추정, estimated=true). 옛 공정에 짝이 없는 칸은 끝난 지시서에만 0분으로 둔다.
 // - 되돌리기: 백업을 다시 넣고 방식을 예전으로, 간소화 '파츠×작업 공정'을 끈다.
+import { refreshCellStats } from "./parts-task-store";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
@@ -431,6 +432,7 @@ export async function convertOne(db: Db, woId: string, now = new Date()) {
     return true;
   });
   if (!moved) return false;
+  await refreshCellStats(db, woId);
   // 진행 중이던 지시서가 새 칸으로 모두 끝났으면 상태는 그대로 둔다(다음 작업 끝·관제 읽기 때 넘어감)
   await writeAudit(db, {
     actorId: null,

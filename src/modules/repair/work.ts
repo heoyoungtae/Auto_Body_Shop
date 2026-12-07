@@ -24,7 +24,7 @@ import {
   subProcs,
   type CellDraft,
 } from "./parts-task";
-import { lineKeys, loadPartsTask } from "./parts-task-store";
+import { lineKeys, loadPartsTask, refreshCellStats } from "./parts-task-store";
 import { rolesOf, usersWithRole } from "@/modules/approval/line";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -186,6 +186,8 @@ async function makeWorkOrder(
     await tx
       .insert(workStep)
       .values(filled.map((s, i) => ({ ...s, workOrderId: w.id, seq: i + 1 })));
+    // 통계·평가 구분(진행만·공통·관제만, 대표 2026-12-07)
+    if (mode === "parts") await refreshCellStats(tx, w.id);
     await writeAudit(tx, {
       actorId,
       action: actorId ? "work.create" : "work.auto_create",
@@ -324,6 +326,7 @@ export async function rebaseWorkOrder(
       }
     }
   }
+  if (w.mode === "parts") await refreshCellStats(db, w.id);
   // 다 끝난 지시서에 공정이 더해지면 다시 작업 중
   await db
     .update(workOrder)
@@ -2272,4 +2275,42 @@ export async function reopenCells(
     after: { cells: done.map(label) },
   });
   return done.map(label);
+}
+
+/**
+ * '관제만' 칸 확인(공장장, 대표 2026-12-07): 견적에 탈부착이 없는데 관제가 붙인 파츠 탈착·부착이 실제로 한 일이면 on=true.
+ * 평가에 다시 넣고, 견적에 탈부착이 빠졌다고 견적 담당에게 알린다. on=false 는 다시 '관제만'으로. 바꾼 칸
+ */
+export async function fixDetachCells(
+  db: Db,
+  actor: Actor,
+  woId: string,
+  ids: string[],
+  on: boolean,
+  now = new Date(),
+) {
+  mustBoss(actor);
+  const { w, cells } = await partsRows(db, woId, ids);
+  const pick = cells.filter((c) => (on ? c.stat === "rsc_only" : c.statFixed));
+  if (!pick.length) throw new WorkError(on ? "'관제만' 칸을 골라 주세요" : "'실제로 뗌'으로 바꾼 칸을 골라 주세요");
+  await db.update(workStep).set({ statFixed: on }).where(inArray(workStep.id, pick.map((c) => c.id)));
+  await refreshCellStats(db, w.id);
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "work.fix_detach",
+    entityType: "work_order",
+    entityId: w.docNo,
+    after: { cells: pick.map(label), detached: on },
+  });
+  if (on) {
+    const [r] = await db.select({ docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.id, w.repairOrderId));
+    await notifyRole(
+      db,
+      "advisor",
+      `견적에 탈부착이 빠졌습니다: ${r?.docNo ?? w.docNo} ${[...new Set(pick.map((c) => c.part))].join("·")} — 실제로 떼어 작업했습니다. 변경 견적에 탈부착을 더할지 보세요`,
+      `fix-detach-${w.docNo}-${[...new Set(pick.map((c) => c.part))].join("-")}`,
+      `/repairs/${w.repairOrderId}`,
+    );
+  }
+  return pick.map(label);
 }

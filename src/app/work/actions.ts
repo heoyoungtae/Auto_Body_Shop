@@ -5,7 +5,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { addStepPhoto, assignRest, assignStep, createWorkOrder, finishStep, removeStepPhoto, saveWorkHeader, setManualWorkOrder, startStep, assignGroup, finishGroup, assignCells, claimCells, finishCells, finishRest, startCells, unclaimCells, moveCell, reopenCells } from "@/modules/repair/work";
+import { addStepPhoto, assignRest, assignStep, createWorkOrder, finishStep, removeStepPhoto, saveWorkHeader, setManualWorkOrder, startStep, assignGroup, finishGroup, assignCells, claimCells, finishCells, finishRest, startCells, unclaimCells, moveCell, reopenCells, fixDetachCells } from "@/modules/repair/work";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
@@ -84,6 +84,10 @@ export async function workAction(form: FormData) {
       } else if (intent === "reopenCells") {
         const r = await reopenCells(db, user, id, form.getAll("cells").map(String));
         msg = `끝을 되돌렸습니다: ${r.join("·")}. 다시 '끝'을 누르면 그때까지 시간으로 잽니다`;
+      } else if (intent === "fixDetach") {
+        const on = s("on") !== "0";
+        const r = await fixDetachCells(db, user, id, form.getAll("cells").map(String), on);
+        msg = on ? `실제로 뗀 것으로 바꿨습니다: ${r.join("·")}. 평가에 들고 견적 담당에게 탈부착 누락을 알렸습니다` : `다시 '관제만'으로 바꿨습니다: ${r.join("·")}`;
       } else if (intent === "moveCell") {
         const r = await moveCell(db, user, id, s("cell"), s("workplaceId"));
         msg = r.changed ? `${r.label} 자리를 바꿨습니다` : "같은 자리입니다";

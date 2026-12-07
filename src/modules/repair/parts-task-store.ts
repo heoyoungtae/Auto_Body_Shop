@@ -3,12 +3,12 @@
 // 매일 새벽(미니 PC 1분 보고)과 설정 화면 '지금 학습' 단추로. 대표가 고친 짝은 학습보다 먼저 쓴다.
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, estimate, estimateLine, roDamage, rscLog } from "@/db/schema";
+import { appConfig, estimate, estimateLine, roDamage, rscLog, workOrder, workStep } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
+import { DEFAULT_CELL_STATS, type CellStatCfg, cellStat, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
 import { workKind, type Process } from "./work-rules";
 
 const KEY = "work.parts_task";
@@ -40,6 +40,7 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     claimAlertHours: num(d.claimAlertHours, DEFAULT_PARTS_TASK.claimAlertHours, 0, 72),
     hours: normHours(d.hours),
     bodyDetach: d.bodyDetach !== false,
+    stats: { ...DEFAULT_CELL_STATS, ...Object.fromEntries(Object.entries((d.stats ?? {}) as Record<string, unknown>).filter(([k, v]) => k in DEFAULT_CELL_STATS && typeof v === "boolean")) },
   };
 }
 
@@ -57,16 +58,19 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; stats?: CellStatCfg }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
   const tasks = Object.fromEntries(Object.entries(input.tasks).map(([k, v]) => [k, PART_TASKS.filter((p) => v.includes(p))] as const).filter(([, v]) => v.length));
   const hours = input.hours ?? cur.hours;
   if (hours.on && (hours.end <= hours.start || (hours.breakStart && hours.breakEnd && (hours.breakEnd <= hours.breakStart || hours.breakStart < hours.start || hours.breakEnd > hours.end)))) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤, 휴게는 업무 시간 안)");
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach });
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, stats: input.stats ?? cur.stats });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach } });
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, stats: cur.stats }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, stats: next.stats } });
+  // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
+  if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats))
+    for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
 }
 
 /** 승인 견적 줄의 열쇠 만들기(손상 부위 id 불러옴) */
@@ -116,4 +120,25 @@ export async function learnNow(db: Db, actor: Actor | null, now = new Date()) {
 export async function partsLearnTick(db: Db, now = new Date()) {
   if (now.getUTCHours() !== 18 || now.getUTCMinutes() !== 10) return;
   await learnNow(db, null, now).catch(() => {});
+}
+
+/**
+ * 작업 지시서 칸들의 통계·평가 구분(stat·판 수)을 다시 정한다(대표 2026-12-07). 칸·작업 기록은 건드리지 않는다.
+ * 칸을 만들거나 견적 줄이 바뀌거나(관제 읽기·변경 견적) 칸을 끝낼 때 부른다. 바꾼 칸 수
+ */
+export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg): Promise<number> {
+  const steps = await db.select({ id: workStep.id, part: workStep.part, process: workStep.process, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId, statFixed: workStep.statFixed, stat: workStep.stat, panels: workStep.panels }).from(workStep).where(eq(workStep.workOrderId, woId));
+  if (!steps.some((s) => s.part)) return 0;
+  const ids = [...new Set(steps.flatMap((s) => s.lineIds))];
+  const lines = ids.length ? await db.select({ id: estimateLine.id, category: estimateLine.category, name: estimateLine.name, laborCode: estimateLine.laborCode }).from(estimateLine).where(inArray(estimateLine.id, ids)) : [];
+  const kindOf = new Map(lines.map((l) => [l.id, workKind(l)]));
+  const c = (cfg ?? (await loadPartsTask(db))).stats;
+  let n = 0;
+  for (const s of steps) {
+    const want = cellStat(s, s.lineIds.map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), c);
+    if (want.stat === (s.stat ?? null) && want.panels === (s.panels ?? null)) continue;
+    await db.update(workStep).set({ stat: want.stat, panels: want.panels }).where(eq(workStep.id, s.id));
+    n++;
+  }
+  return n;
 }

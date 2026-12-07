@@ -20,6 +20,7 @@ import { planFollow, type FollowStep } from "./rsc-follow-rules";
 import { planFollowParts } from "@/modules/repair/parts-task";
 import { followBackfilled, followOpts, followState, techbayRoIds, type FollowOpts, type FollowState } from "./rsc-follow-state";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
+import { refreshCellStats } from "@/modules/repair/parts-task-store";
 import { fillEmptyCells, linesForRscPart, pairRscItems } from "./rsc-pair";
 
 type Actor = { id: string; roles: Role[] };
@@ -183,6 +184,8 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   }
   // 줄 없는 칸(관제 파츠 이름이 우리와 다를 때 생김) → 요청 짝 또는 어느 칸에도 없는 승인 줄(예전 칸도 고침)
   for (const f of await fillEmptyCells(db, car.woId, car.roId, d, byItem)) changed.push({ lines: f.id, n: f.lineIds.length });
+  // 통계·평가 구분(진행만·공통·관제만, 대표 2026-12-07). 구분만 바뀐 것은 기록하지 않는다
+  await refreshCellStats(db, car.woId);
   if (!changed.length) return 0;
   if (car.status === "planned") await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, car.woId));
   await writeAudit(db, { actorId: null, action: "work.rsc", entityType: "work_order", entityId: car.docNo, before, after: { rscVehicle: d.id, parts: true, backfill: car.status === "done", cells: changed } });

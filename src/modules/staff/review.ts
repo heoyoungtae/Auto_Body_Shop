@@ -1,6 +1,7 @@
 // 인사평가(F-11-06), STD-11 6절·총람 11.6
 // 매년 12월. 항목: 역량(11.3)·품질(재작업·보증)·안전·현장 관리(5S)·근태·개선 제안. 앱 기록을 근거로 하고 본인과 면담,
 // 결과는 다음 해 교육 계획과 임금 조정에 쓴다.
+import { noEval } from "@/modules/repair/parts-task";
 import { and, asc, desc, eq, gte, inArray, isNotNull, lt } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
@@ -101,7 +102,7 @@ export async function collectEvidence(
   const skills = new Map<string, number>();
   for (const c of comp) if (!skills.has(c.skill)) skills.set(c.skill, c.level);
   const steps = await db
-    .select({ wo: workStep.workOrderId, process: workStep.process })
+    .select({ wo: workStep.workOrderId, process: workStep.process, stat: workStep.stat, rscAuto: workStep.rscAuto })
     .from(workStep)
     .where(
       and(
@@ -110,7 +111,8 @@ export async function collectEvidence(
         lt(workStep.endedAt, to),
       ),
     );
-  const mine = steps.filter((s) => s.process !== "rework");
+  // 진행만(차체 탈착·부착)·관제만 칸은 평가에서 뺀다(대표 2026-12-07)
+  const mine = steps.filter((s) => s.process !== "rework" && !noEval(s));
   const woIds = [...new Set(mine.map((s) => s.wo))];
   let reworkOrders = 0;
   let complaints = 0;

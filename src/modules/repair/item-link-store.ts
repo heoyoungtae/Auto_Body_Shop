@@ -46,7 +46,7 @@ export async function itemLinkOf(db: Db, roId: string) {
     : null;
   const wos = await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.repairOrderId, roId));
   const steps = wos.length
-    ? (await db.select().from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id)))).map((s) => ({ id: s.id, part: s.part, process: s.process, lineRoots: s.lineIds.map((i) => roots.get(i) ?? i), startedAt: s.startedAt, endedAt: s.endedAt, rscTaskId: s.rscTaskId }))
+    ? (await db.select().from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id)))).map((s) => ({ id: s.id, part: s.part, process: s.process, lineRoots: s.lineIds.map((i) => roots.get(i) ?? i), startedAt: s.startedAt, endedAt: s.endedAt, rscTaskId: s.rscTaskId, stat: s.stat, panels: s.panels }))
     : null;
   const payload = (po?.payload ?? {}) as LinkPayload;
   const checked = (po?.checked as { lines?: CheckedLine[] } | null)?.lines ?? [];

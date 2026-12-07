@@ -757,6 +757,13 @@
       "when": 1796418541816,
       "tag": "0107_floor_other_zones",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1796418601816,
+      "tag": "0108_cell_stat",
+      "breakpoints": true
     }
   ]
 }

@@ -217,6 +217,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "work.assign": "공정 배정",
   "work.move": "작업 자리 바꿈",
   "work.reopen": "끝낸 작업 칸 되돌림",
+  "work.fix_detach": "관제만 칸 실제로 뗌 확인",
   "work.claim": "작업 칸 잡음",
   "work.unclaim": "작업 칸 놓음",
   "work.finish_cells": "작업 칸 끝",

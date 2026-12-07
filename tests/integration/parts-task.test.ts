@@ -12,6 +12,7 @@ import {
   workStep,
   workStepBackup,
   workDay,
+  notification,
 } from "@/db/schema";
 import { loadPolicy, type PolicyKey } from "@/modules/platform/policy";
 import {
@@ -23,12 +24,14 @@ import {
   getWorkOrder,
   moveCell,
   reopenCells,
+  fixDetachCells,
   assignCells,
   startCells,
   startStep,
   workTodos,
 } from "@/modules/repair/work";
 import { convertAll, revertAll } from "@/modules/repair/parts-convert";
+import { refreshCellStats } from "@/modules/repair/parts-task-store";
 import { createWorkplace } from "@/modules/platform/branch";
 import {
   chipAction,
@@ -200,6 +203,30 @@ describe("파츠×작업 공정", () => {
     await finishCells(db, tech(), id, "detach", [c.id], { checks, detail: {}, note: "" }, new Date("2026-11-10T01:00:00Z"));
     const after = (await getWorkOrder(db, id)).steps.find((s) => s.id === c.id)!;
     expect(after.actualMinutes).toBe(20 + 30);
+  });
+
+  it("통계·평가 구분: 차체 탈착·부착은 진행만, 관제만 칸은 공장장이 '실제로 뗌'(대표 2026-12-07)", async () => {
+    await turnOn("simple.parts_task");
+    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    let w = await getWorkOrder(db, id);
+    const bodyDetach = w.steps.find((s) => s.part === "차체" && s.process === "detach");
+    expect(bodyDetach?.stat).toBe("follow");
+    // 관제가 붙인 탈착인데 그 칸 견적 줄에 탈부착이 없다고 꾸밈
+    const c = w.steps.find((s) => s.part !== "차체" && s.process === "detach")!;
+    const paintLine = w.steps.find((s) => s.process === "paint" && s.part === c.part)!.lineIds.filter((x) => !c.lineIds.includes(x));
+    await db.update(workStep).set({ rscTaskId: 9, lineIds: paintLine.length ? paintLine : [] }).where(eq(workStep.id, c.id));
+    expect(await refreshCellStats(db, id)).toBeGreaterThan(0);
+    w = await getWorkOrder(db, id);
+    expect(w.steps.find((s) => s.id === c.id)!.stat).toBe("rsc_only");
+    await expect(fixDetachCells(db, tech(), id, [c.id], true, now)).rejects.toThrow(/공장장/);
+    expect(await fixDetachCells(db, boss(), id, [c.id], true, now)).toHaveLength(1);
+    w = await getWorkOrder(db, id);
+    const fixed = w.steps.find((s) => s.id === c.id)!;
+    expect(fixed.stat).toBeNull();
+    expect(fixed.statFixed).toBe(true);
+    const ns = await db.select().from(notification);
+    expect(ns.some((n) => n.title.includes("견적에 탈부착이 빠졌습니다"))).toBe(true);
   });
 
   it("검사 건너뛰기가 켜져 있으면 자비 건은 작업이 끝나면 출고 대기로", async () => {

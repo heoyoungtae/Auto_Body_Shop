@@ -259,6 +259,18 @@ export function PartsTaskCard({
                 max={72}
                 defaultValue={cfg.claimAlertHours}
               />
+              {(["follow", "common", "rscOnly"] as const).map((k) => (
+                <SelectField
+                  key={k}
+                  help={k === "follow" ? "wb.statFollow" : k === "common" ? "wb.statCommon" : "wb.statRscOnly"}
+                  name={`stat_${k}`}
+                  defaultValue={cfg.stats[k] ? "1" : "0"}
+                  options={[
+                    { value: "1", label: "켬" },
+                    { value: "0", label: "끔" },
+                  ]}
+                />
+              ))}
               <SelectField
                 help="wb.bodyDetach"
                 name="bodyDetach"
