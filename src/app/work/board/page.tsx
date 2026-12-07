@@ -172,7 +172,7 @@ export default async function PartsBoardPage({
                   {tasks.map((t) => (
                     <th
                       key={t}
-                      className="px-1.5 py-1.5 font-medium"
+                      className="whitespace-nowrap border-l border-[var(--line-strong)] px-1.5 py-1.5 font-medium"
                       style={jam ? { background: JAM_BG[jam.byTask[t].level] } : undefined}
                     >
                       {processLabel(t)}
@@ -230,7 +230,7 @@ export default async function PartsBoardPage({
                     {tasks.map((t) => (
                       <td
                         key={t}
-                        className="px-1.5 py-1.5"
+                        className="border-l border-[var(--line-strong)] px-1.5 py-1.5"
                         style={jam ? { background: JAM_BG[jam.byTask[t].level] } : undefined}
                       >
                         <TaskCell car={c} task={t} user={user} back={back} wait={jam?.wait} jamCfg={jamCfg} />
@@ -299,7 +299,8 @@ function TaskCell({
   const many = (k: "start" | "finish") =>
     acts.filter((y) => y.a === k).map((y) => y.x.id);
   return (
-    <div className="flex flex-wrap gap-1">
+    // 열 폭은 내용에 맞춤(대표 2026-12-07 "열간격 자동 조절"): 칸이 많아도 한 열이 너무 넓어지지 않게 최대 폭만 둔다
+    <div className="flex max-w-[26rem] flex-wrap gap-1">
       {acts.map(({ x, a }) => (
         <Chip key={x.id} car={car} c={x} act={a} back={back} wait={wait?.get(x.id)} jamCfg={jamCfg} />
       ))}
