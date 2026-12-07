@@ -167,10 +167,11 @@ export default async function PartsBoardPage({
                     key={c.id}
                     id={`car-${c.id}`}
                     data-car={`${c.plateNo} ${c.model ?? ""} ${c.docNo} ${c.roNo} ${c.dueDate ?? ""}`}
-                    className={`border-b border-[var(--line)] align-top ${i % 2 ? "bg-[var(--surface-2)]" : ""}`}
+                    data-odd={i % 2 ? "1" : "0"}
+                    className="group border-b border-[var(--line)] align-top data-[odd='1']:bg-[var(--surface-2)]"
                   >
                     <td
-                      className={`sticky left-0 z-10 py-1.5 pr-2 ${i % 2 ? "bg-[var(--surface-2)]" : "bg-[var(--surface)]"}`}
+                      className="sticky left-0 z-10 bg-[var(--surface)] py-1.5 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]"
                     >
                       <Link
                         href={`/work/${c.id}`}
