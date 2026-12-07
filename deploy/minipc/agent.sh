@@ -229,10 +229,10 @@ status=$(jq -nc \
   --arg disk "$(dfh /)" --arg backupDisk "$backup_disk" \
   --arg memory "$memory" --arg uptime "$(awk '{s=int($1); d=int(s/86400); h=int(s%86400/3600); m=int(s%3600/60); printf "%s%s%d분", (d?d"일 ":""), (d||h?h"시간 ":""), m}' /proc/uptime)" \
   --arg lanIp "$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')" --arg publicIp "$pub" \
-  --arg services "$services" --arg ups "$ups" \
+  --arg services "$services" --arg ups "$ups" --arg ddnsLast "$(head -c 300 "$DEPLOY/.ddns-last" 2>/dev/null)" \
   --argjson cpuPct "$cpupct" --argjson cpuTemp "$cputemp" --argjson memPct "$mempct" --argjson diskPct "$diskpct" \
   --argjson ssdLife "$ssdlife" --argjson ssdTemp "$ssdtemp" --argjson ssdOk "$ssdok" --argjson rebootNeeded "$reboot" --arg bootAt "$bootat" \
-  '{cpuPct:$cpuPct,cpuTemp:$cpuTemp,memPct:$memPct,diskPct:$diskPct,ssdLife:$ssdLife,ssdTemp:$ssdTemp,ssdOk:$ssdOk,rebootNeeded:$rebootNeeded,bootAt:$bootAt,host:$host,place:$place,mode:$mode,version:$version,versionLabel:$versionLabel,latest:$latest,latestLabel:$latestLabel,behind:$behind,lastUpdate:$lastUpdate,lastBackup:$lastBackup,disk:$disk,backupDisk:$backupDisk,memory:$memory,uptime:$uptime,lanIp:$lanIp,publicIp:$publicIp,services:$services,ups:$ups}')
+  '{cpuPct:$cpuPct,cpuTemp:$cpuTemp,memPct:$memPct,diskPct:$diskPct,ssdLife:$ssdLife,ssdTemp:$ssdTemp,ssdOk:$ssdOk,rebootNeeded:$rebootNeeded,bootAt:$bootAt,host:$host,place:$place,mode:$mode,version:$version,versionLabel:$versionLabel,latest:$latest,latestLabel:$latestLabel,behind:$behind,lastUpdate:$lastUpdate,lastBackup:$lastBackup,disk:$disk,backupDisk:$backupDisk,memory:$memory,uptime:$uptime,lanIp:$lanIp,publicIp:$publicIp,services:$services,ups:$ups,ddnsLast:$ddnsLast}')
 
 # 복구 연습(대표 2026-12-08): 30일마다 새벽 4시에 최근 백업을 임시 데이터베이스에 되살려 본다. 몇 분 걸리므로 따로 띄워 이 차례를 막지 않는다
 rnow=$(date +%s); rlast=$(cat "$STATE/restore_at" 2>/dev/null); [[ "$rlast" =~ ^[0-9]+$ ]] || rlast=0
@@ -243,13 +243,13 @@ fi
 # 바깥 백업 보관 곳: 오라클 Object Storage(일본 오사카)로 올리면 개인정보 처리방침과 맞춰야 한다(대표 2026-12-08 점검)
 offsite=""; [ -n "${BACKUP_PAR_URL:-}" ] && offsite=oracle
 status=$(jq -c --argjson p "$(cat "$STATE/pending.json" 2>/dev/null || echo '[]')" --argjson w "$web" \
-  --arg lastRestore "$(grep -v '^\s*$' "$HOME/restore-check.log" 2>/dev/null | tail -n 1)" --arg offsite "$offsite" --arg ddnsOkAt "$(head -c 20 /var/lib/auto-body-shop/ddns-ok 2>/dev/null)" \
+  --arg lastRestore "$(grep -v '^\s*$' "$HOME/restore-check.log" 2>/dev/null | tail -n 1)" --arg offsite "$offsite" \
   --argjson appMs "$(num "$appms")" --argjson rxBytes "$(num "$rxb")" --argjson txBytes "$(num "$txb")" --argjson netSec "$(num "$netsec")" \
   --arg siteHost "${SITE_HOST:-}" --arg dnsIp "$(sed -n 's/^dnsip=//p' "$STATE/slow.domain" 2>/dev/null)" --arg certUntil "$(sed -n 's/^certuntil=//p' "$STATE/slow.domain" 2>/dev/null)" \
   --arg http80 "$(sed -n 's/^http80=//p' "$STATE/slow.domain" 2>/dev/null)" \
   --argjson kept "$(cat "$STATE/kept.json" 2>/dev/null || echo '[]')" --arg skip "$(head -c 40 "$STATE/skip" 2>/dev/null)" \
   --argjson tunnelReady "$([ -n "${TUNNEL_TOKEN:-}" ] && echo true || echo false)" --argjson cfReady "$([ -n "${CF_API_TOKEN:-}" ] && echo true || echo false)" \
-  '. + {lastRestore: $lastRestore, offsite: $offsite, ddnsOkAt: $ddnsOkAt} + {pending: $p, kept: $kept, skip: $skip} + $w + {appMs: $appMs, rxBytes: $rxBytes, txBytes: $txBytes, netSec: $netSec, siteHost: $siteHost, dnsIp: $dnsIp, certUntil: $certUntil, http80: $http80, tunnelReady: $tunnelReady, cfReady: $cfReady}' <<<"$status")
+  '. + {lastRestore: $lastRestore, offsite: $offsite} + {pending: $p, kept: $kept, skip: $skip} + $w + {appMs: $appMs, rxBytes: $rxBytes, txBytes: $txBytes, netSec: $netSec, siteHost: $siteHost, dnsIp: $dnsIp, certUntil: $certUntil, http80: $http80, tunnelReady: $tunnelReady, cfReady: $cfReady}' <<<"$status")
 post() { curl -fsS -m 30 -X POST -H "Authorization: Bearer $JOBS_TOKEN" -H 'Content-Type: application/json' -d "$1" "$URL" 2>/dev/null; }
 events=$(history_events)
 # 오류 줄 모으기(대표 2026-11-20 '오류 기록'): 지난번 뒤로 새로 생긴 줄 중 오류만 골라 50줄까지 보낸다.

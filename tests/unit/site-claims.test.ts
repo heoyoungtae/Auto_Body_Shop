@@ -24,11 +24,10 @@ describe("홈페이지 약속 문구", () => {
   });
 });
 
-import { backupLine } from "@/modules/platform/server-ops";
+import { backupLabel } from "@/modules/platform/server-ops";
 describe("서버 백업 줄", () => {
-  it("ok=1/0 을 정상/실패로", () => {
-    expect(backupLine("2026-12-08 03:00 ok=1 DB 2.1M, 파일 30M")).toBe("2026-12-08 03:00 정상 · DB 2.1M, 파일 30M");
-    expect(backupLine("2026-12-08 04:00 ok=0 되살릴 백업 파일 없음(~/backups)")).toBe("2026-12-08 04:00 실패 · 되살릴 백업 파일 없음(~/backups)");
-    expect(backupLine("")).toBe("-");
+  it("ok=1/0 을 성공/실패로, 복구 연습 줄도 같은 모양", () => {
+    expect(backupLabel("2026-12-08 03:00 ok=1 DB 2.1M, 파일 30M")).toBe("2026-12-08 03:00 성공 · 데이터베이스 2.1M, 파일 30M");
+    expect(backupLabel("2026-12-08 04:00 ok=0 되살릴 백업 파일 없음(~/backups)")).toBe("2026-12-08 04:00 실패 · 되살릴 백업 파일 없음(~/backups)");
   });
 });

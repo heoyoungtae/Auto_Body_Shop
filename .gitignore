@@ -9,4 +9,7 @@ deploy/.env
 
 # 미니 PC 에서 만드는 홈페이지 주소 Caddy 설정
 deploy/caddy-sites/*.caddy
+
+# 미니 PC 주소 자동 고치기 마지막 확인(ddns.sh)
+deploy/.ddns-last
 dev.log
