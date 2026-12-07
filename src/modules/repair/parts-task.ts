@@ -110,13 +110,18 @@ export type PartsTaskCfg = {
   stats: CellStatCfg;
   /** 탈부착으로 보는 견적 줄 종류(대표 2026-12-07 "견적항목을 기준으로", "교체도 탈부착에 들어가야"). 작업 그림의 탈부착 칸·관제만 구분에 쓴다 */
   detachKinds: LineKind[];
+  /** 작업 보드 정체 구간 기준(대표 2026-12-07 "정체구간을 단계별로 배경색으로", "원활은?") */
+  jam: JamCfg;
 };
+/** 대기 칸 = 앞 작업이 끝났는데 아직 시작 안 한 칸. 작업(열)마다 가장 오래 기다린 시간(업무 시간만)·대기 칸 수로 원활·주의·정체 */
+export type JamCfg = { on: boolean; warnMin: number; jamMin: number; warnCells: number; jamCells: number };
+export const DEFAULT_JAM: JamCfg = { on: true, warnMin: 120, jamMin: 240, warnCells: 3, jamCells: 5 };
 export type CellStatCfg = { follow: boolean; common: boolean; rscOnly: boolean };
 export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rscOnly: true };
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"] };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {

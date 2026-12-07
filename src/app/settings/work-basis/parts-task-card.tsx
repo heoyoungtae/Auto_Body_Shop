@@ -311,12 +311,33 @@ export function PartsTaskCard({
               <SelectField help="wb.breakEnd" name="breakEnd" defaultValue={cfg.hours.breakEnd} placeholder="휴게 없음" options={TIME_OPTIONS} />
             </div>
           </Card>
+          <Card
+            title="작업 보드 정체 구간"
+            help={{ kind: "panel", id: "set.wbJam" }}
+          >
+            <div className="flex flex-wrap items-end gap-3">
+              <SelectField
+                help="wb.jamOn"
+                name="jamOn"
+                defaultValue={cfg.jam.on ? "1" : "0"}
+                options={[
+                  { value: "1", label: "배경색으로 보임" },
+                  { value: "0", label: "보이지 않음" },
+                ]}
+              />
+              <NumberField help="wb.jamWarnH" name="jamWarnMin" unit="분" min={10} max={2880} defaultValue={cfg.jam.warnMin} />
+              <NumberField help="wb.jamJamH" name="jamJamMin" unit="분" min={10} max={4320} defaultValue={cfg.jam.jamMin} />
+              <NumberField help="wb.jamWarnCells" name="jamWarnCells" unit="칸" min={0} max={99} defaultValue={cfg.jam.warnCells} />
+              <NumberField help="wb.jamJamCells" name="jamJamCells" unit="칸" min={0} max={99} defaultValue={cfg.jam.jamCells} />
+            </div>
+          </Card>
           <SubmitButton>저장</SubmitButton>
         </AssistForm>
       ) : (
         <p className="text-sm text-[var(--muted)]">
           바꾸는 것은 대표가 합니다. 최소 표본 {cfg.minSamples}대 · 작업 넣는
           비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간 · 떼는 파츠 있으면 차체 탈착·부착 {cfg.bodyDetach ? "만듦" : "안 만듦"} · 탈부착으로 보는 견적 줄 {cfg.detachKinds.includes("part") ? "탈부착·부품 교환" : "탈부착만"} ·
+          작업 보드 정체 구간 {cfg.jam.on ? `주의 ${cfg.jam.warnMin}분·${cfg.jam.warnCells}칸, 정체 ${cfg.jam.jamMin}분·${cfg.jam.jamCells}칸` : "안 보임"} ·
           작업 시간 {cfg.hours.on ? `작업자 출근~퇴근 안만(기록 없으면 ${cfg.hours.start}~${cfg.hours.end}${cfg.hours.breakStart ? `, 휴게 ${cfg.hours.breakStart}~${cfg.hours.breakEnd}` : ""})` : "시작~끝 그대로"}.
         </p>
       )}

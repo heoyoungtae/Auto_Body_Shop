@@ -1,6 +1,6 @@
 "use client";
 // 작업 보드 찾기 칸(대표 2026-12-07): 치는 대로 바로 거른다. 작업자·차량번호·부위(파츠)·작업 이름 어디든.
-// 줄 숨기기·칸 강조만 하므로 서버를 다시 부르지 않는다. 30초 저절로 새로 봄 뒤에도 다시 적용하고, 칸을 누른 뒤에도 이 탭에서는 찾는 말을 기억한다.
+// 줄 숨기기·칸 강조·격줄 색 다시 칠하기만 하므로 서버를 다시 부르지 않는다. 30초 저절로 새로 봄 뒤에도 다시 적용하고, 칸을 누른 뒤에도 이 탭에서는 찾는 말을 기억한다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findInCar, findWords } from "@/modules/repair/board-find";
 
@@ -19,7 +19,12 @@ export function BoardFind({ target, suggest }: { target: string; suggest: string
       const chips = [...tr.querySelectorAll<HTMLElement>("[data-chip]")];
       const r = findInCar(words, tr.dataset.car ?? "", chips.map((c) => c.dataset.chip ?? ""));
       if (tr.hidden !== !r.show) tr.hidden = !r.show;
-      if (r.show) n++;
+      if (r.show) {
+        // 격줄 색(대표 12-07 "차량별 격줄 색상도 유지"): 보이는 차만 세어 번갈아 칠한다
+        const odd = n % 2 ? "1" : "0";
+        if (tr.dataset.odd !== odd) tr.dataset.odd = odd;
+        n++;
+      }
       chips.forEach((c, i) => {
         const v = r.hits ? (r.hits[i] ? "1" : "0") : null;
         if (v === null) {
@@ -42,7 +47,7 @@ export function BoardFind({ target, suggest }: { target: string; suggest: string
     const mo = new MutationObserver((ms) => {
       if (ms.some((m) => m.type === "childList" || (m.attributeName !== "hidden" && m.attributeName !== "data-hit"))) apply();
     });
-    mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-car", "data-chip"] });
+    mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-car", "data-chip", "data-odd"] });
     return () => mo.disconnect();
   }, [apply, target]);
   const change = (v: string) => {

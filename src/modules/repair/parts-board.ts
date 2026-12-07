@@ -43,6 +43,8 @@ export type BoardCar = {
   plateNo: string;
   model: string | null;
   dueDate: string | null;
+  /** 작업 지시서 만든 때(첫 작업 대기 시작) */
+  createdAt: Date;
   late: boolean;
   rsc: boolean;
   cells: BoardCell[];
@@ -72,6 +74,7 @@ export async function partsBoard(
       id: workOrder.id,
       docNo: workOrder.docNo,
       dueDate: workOrder.dueDate,
+      createdAt: workOrder.createdAt,
       roId: repairOrder.id,
       roNo: repairOrder.docNo,
       plateNo: vehicle.plateNo,
