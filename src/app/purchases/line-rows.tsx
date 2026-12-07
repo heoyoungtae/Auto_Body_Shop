@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FieldHelpKey } from "@/modules/help/fields";
 import { HelpButton } from "../_help-drawer";
 import { SubmitButton } from "../_submit";
+import { SuggestInput, type SuggestOpt } from "../_suggest";
 
 export type StockPick = { id: string; name: string; spec: string | null; unit: string; pack?: string; unitWon: number; qty: number; suggest: number; low: boolean; mine: boolean };
 /** 품목별 업체 단가(업체별 단가표). 업체를 고르면 그 업체 단가를 불러오고, 더 싼 업체를 알려 준다 */
@@ -45,6 +46,8 @@ export function LineRows({
   const [rows, setRows] = useState<Row[]>(() => Array.from({ length: start }, (_, i) => empty(i + 1)));
   const seed = useRef(start);
   const blank = () => empty(++seed.current);
+  // 전에 발주한 품명 고르기 목록: 한 줄에 품명 · 품번(규격) … 단가(대표 2026-12-07)
+  const pastOpts = useMemo<SuggestOpt[]>(() => past.map((p) => ({ value: p.name, meta: [p.partNo, p.spec], right: `${p.unitWon.toLocaleString("ko-KR")}원` })), [past]);
   const pastBy = useMemo(() => new Map(past.map((p) => [p.name, p])), [past]);
   const stockBy = useMemo(() => new Map(stock.map((s) => [s.id, s])), [stock]);
   const low = stock.filter((s) => s.low);
@@ -192,7 +195,7 @@ export function LineRows({
                     </td>
                   )}
                   <td className="py-1 pr-2">
-                    <input data-assist="grid" aria-label={`${i + 1}번째 줄 품명`} name={`r${r.key}_name`} value={r.name} list="po-past-names" className={box} placeholder={i === 0 ? "예: 앞범퍼 커버" : ""} onChange={(e) => onName(r, e.target.value)} onPaste={(e) => onPaste(r, e)} />
+                    <SuggestInput options={pastOpts} data-assist="grid" aria-label={`${i + 1}번째 줄 품명`} name={`r${r.key}_name`} value={r.name} className={box} placeholder={i === 0 ? "예: 앞범퍼 커버" : ""} onChange={(e) => onName(r, e.target.value)} onPaste={(e) => onPaste(r, e)} />
                     {r.from && need && <p className="mt-0.5 text-xs text-[var(--accent)]">↳ {r.from}에서 불러옴</p>}
                     {r.stockItemId && cheaper(r.stockItemId, Number(digits(r.unitWon)) || 0) && <p className="mt-0.5 text-xs text-[var(--warn)]">{cheaper(r.stockItemId, Number(digits(r.unitWon)) || 0)}</p>}
                   </td>
@@ -235,13 +238,6 @@ export function LineRows({
           </tbody>
         </table>
       </div>
-      <datalist id="po-past-names">
-        {past.map((p) => (
-          <option key={p.name} value={p.name}>
-            {[p.partNo, p.spec, `${p.unitWon.toLocaleString("ko-KR")}원`].filter(Boolean).join(" · ")}
-          </option>
-        ))}
-      </datalist>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
         <p className="text-sm">
           넣을 줄 <b>{filled.length}</b>개 · 공급가 합계 <b className="tabular-nums">{total.toLocaleString("ko-KR")}원</b> <span className="text-xs text-[var(--muted)]">(부가세 별도)</span>

@@ -93,29 +93,65 @@ export function SupplierPicker({
     <div ref={box} className="relative">
       <Shell id={id} helpKey={helpKey}>
         <div className="flex gap-2">
-          <input
-            id={id}
-            type="search"
-            role="combobox"
-            aria-expanded={open}
-            aria-controls={`${id}-list`}
-            autoComplete="off"
-            value={q}
-            placeholder="업체 이름(초성 가능)"
-            onFocus={() => setOpen(true)}
-            onChange={(e) => {
-              setQ(e.currentTarget.value);
-              setOpen(true);
-              if (!e.currentTarget.value) setValue("");
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                if (hits[0]) pick(hits[0]);
-              } else if (e.key === "Escape") setOpen(false);
-            }}
-            className="block h-11 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base shadow-[var(--shadow)] outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15"
-          />
+          <div className="relative min-w-0 flex-1">
+            <input
+              id={id}
+              type="search"
+              role="combobox"
+              aria-expanded={open}
+              aria-controls={`${id}-list`}
+              autoComplete="off"
+              value={q}
+              placeholder="업체 이름(초성 가능)"
+              onFocus={() => setOpen(true)}
+              onChange={(e) => {
+                setQ(e.currentTarget.value);
+                setOpen(true);
+                if (!e.currentTarget.value) setValue("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (hits[0]) pick(hits[0]);
+                } else if (e.key === "Escape") setOpen(false);
+              }}
+              className="block h-11 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base shadow-[var(--shadow)] outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15"
+            />
+          {open && (
+            <ul id={`${id}-list`} role="listbox" className="absolute inset-x-0 top-full z-30 mt-0.5 max-h-64 overflow-auto rounded-md border border-[var(--line-strong)] bg-[var(--surface)] text-base shadow-lg">
+              <li>
+                <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(null)} className="w-full px-3 py-1.5 text-left text-[var(--muted)] hover:bg-[var(--surface-2)]">
+                  업체 미정(비워 두기)
+                </button>
+              </li>
+              {hits.map((s) => (
+                <li key={s.id} role="option" aria-selected={s.id === value}>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)} className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[var(--accent-soft)] ${s.id === value ? "font-semibold" : ""}`}>
+                    {s.name}
+                    {STATUS[s.status] && <span className="text-sm text-[var(--muted)]">({STATUS[s.status]})</span>}
+                  </button>
+                </li>
+              ))}
+              {!hits.length && (
+                <li className="px-3 py-1.5 text-[var(--muted)]">
+                  '{q}' 업체가 없습니다.
+                  {canCreate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        setAdding(true);
+                      }}
+                      className="ml-1 font-medium text-[var(--accent)]"
+                    >
+                      새 업체로 등록
+                    </button>
+                  )}
+                </li>
+              )}
+            </ul>
+          )}
+          </div>
           {canCreate && (
             <button type="button" onClick={() => setAdding(true)} className={buttonClass("secondary")}>
               + 새 업체
@@ -126,40 +162,6 @@ export function SupplierPicker({
         {notice && <p className="mt-1 text-xs text-[var(--ok)]">{notice}</p>}
         {!value && q && !open && <p className="mt-1 text-xs text-[var(--warn)]">목록에서 업체를 고르지 않아 비어 있게 저장됩니다.</p>}
       </Shell>
-      {open && (
-        <ul id={`${id}-list`} role="listbox" className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-md border border-[var(--line)] bg-[var(--surface)] text-sm shadow-lg">
-          <li>
-            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(null)} className="w-full px-3 py-2 text-left text-[var(--muted)] hover:bg-[var(--surface-2)]">
-              업체 미정(비워 두기)
-            </button>
-          </li>
-          {hits.map((s) => (
-            <li key={s.id} role="option" aria-selected={s.id === value}>
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)} className={`flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--accent-soft)] ${s.id === value ? "font-semibold" : ""}`}>
-                {s.name}
-                {STATUS[s.status] && <span className="text-xs text-[var(--muted)]">({STATUS[s.status]})</span>}
-              </button>
-            </li>
-          ))}
-          {!hits.length && (
-            <li className="px-3 py-2 text-[var(--muted)]">
-              '{q}' 업체가 없습니다.
-              {canCreate && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpen(false);
-                    setAdding(true);
-                  }}
-                  className="ml-1 font-medium text-[var(--accent)]"
-                >
-                  새 업체로 등록
-                </button>
-              )}
-            </li>
-          )}
-        </ul>
-      )}
       {adding && (
         <QuickSupplier
           initialName={chosen ? "" : q || newName || ""}

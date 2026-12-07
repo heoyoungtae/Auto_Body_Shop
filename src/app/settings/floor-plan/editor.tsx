@@ -2,7 +2,8 @@
 // 배치도 고치기(공장장·대표): 바둑판(가로 64칸) 위에서 구역을 끌어 옮기고 오른쪽 아래 모서리로 크기를 맞춘다.
 // 구역을 누르면 오른쪽에서 이름·쓰임·바탕색·관제 위치 이름·작업장·우리 차 놓음·머묾 기준·비면 알림을 고친다.
 // 저장은 한 번에(구역 전체를 JSON 으로 보냄). 값 검사는 서버(cleanPlan)가 다시 한다.
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { SuggestInput } from "../../_suggest";
 import type { FieldHelpKey } from "@/modules/help/fields";
 import { Shell } from "../../_input";
 import { FLOOR_COLS, FLOOR_ROWS_MAX, ZONE_COLORS, ZONE_ROLE_LABEL, ZONE_ROLES, type FloorPlan, type Zone, type ZoneColor, type ZoneRole } from "@/modules/dashboard/floor-plan";
@@ -93,6 +94,7 @@ export function PlanEditor({
   };
 
   const taken = new Set(plan.zones.flatMap((q) => q.rsc.split(",").map((x) => x.replace(/\s+/g, "")).filter(Boolean)));
+  const rscOpts = useMemo(() => rscLocs.map((value) => ({ value })), [rscLocs]);
   const loose = rscLocs.filter((l) => !taken.has(l.replace(/\s+/g, "")) && !plan.zones.some((q) => q.name.replace(/\s+/g, "") === l.replace(/\s+/g, "")));
 
   return (
@@ -195,7 +197,7 @@ export function PlanEditor({
             </F>
             {zone.role === "room" && (
               <>
-                <F help="fp.rsc">{(id) => <input id={id} data-assist="group" className={input} list="rsc-locs" value={zone.rsc} placeholder="예: 샌딩룸#12-1" onChange={(e) => setZone(zone.id, { rsc: e.target.value })} />}</F>
+                <F help="fp.rsc">{(id) => <SuggestInput options={rscOpts} id={id} data-assist="group" className={input} value={zone.rsc} placeholder="예: 샌딩룸#12-1" onChange={(e) => setZone(zone.id, { rsc: e.target.value })} />}</F>
                 <F help="fp.workplace">
                   {(id) => (
                   <select id={id} data-assist="group" className={input} value={zone.workplaceId ?? ""} onChange={(e) => setZone(zone.id, { workplaceId: e.target.value || null })}>
@@ -288,11 +290,6 @@ export function PlanEditor({
           </div>
         )}
       </div>
-      <datalist id="rsc-locs">
-        {rscLocs.map((l) => (
-          <option key={l} value={l} />
-        ))}
-      </datalist>
     </div>
   );
 }

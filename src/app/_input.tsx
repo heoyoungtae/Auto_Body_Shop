@@ -8,6 +8,7 @@ import { HelpButton } from "./_help-drawer";
 import { addDaysIso, dayLabel, koMoney, seoulToday } from "./_format";
 import { applyShape, fieldTraits, numberWidth, selectWidth, textareaRows } from "./_field-traits";
 import { SubmitButton } from "./_submit";
+import { SuggestInput } from "./_suggest";
 
 const inputBox =
   "block w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base shadow-[var(--shadow)] outline-none transition-colors focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15 aria-[invalid=true]:border-[var(--danger)]";
@@ -134,9 +135,11 @@ export function TextField({
   // 칸 성격(폭·키패드·형식)은 help 키로 정한다. 화면에서 직접 준 속성이 이긴다
   const t = fieldTraits(help, h, rest.type);
   const prev = useRef(String(rest.defaultValue ?? rest.value ?? ""));
+  const suggestOpts = (suggestions ?? []).map((s) => ({ value: s.value, meta: s.label && s.label !== s.value ? [s.label] : [] }));
   return (
     <Shell fit={!!t.maxWidth} id={id} helpKey={help} label={label} required={required} error={v.error} from={from}>
-      <input
+      <SuggestInput
+        options={suggestOpts}
         id={id}
         name={name}
         required={required}
@@ -144,7 +147,6 @@ export function TextField({
         placeholder={"example" in h ? h.example : undefined}
         pattern={fmt?.pattern}
         maxLength={"maxLength" in h ? h.maxLength : undefined}
-        list={suggestions?.length ? `${id}-list` : undefined}
         aria-invalid={!!v.error}
         aria-describedby={`${id}-msg`}
         {...rest}
@@ -183,15 +185,6 @@ export function TextField({
           ×
         </button>
       )}
-      {suggestions?.length ? (
-        <datalist id={`${id}-list`}>
-          {suggestions.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </datalist>
-      ) : null}
     </Shell>
   );
 }

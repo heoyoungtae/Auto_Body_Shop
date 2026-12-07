@@ -2,6 +2,7 @@
 // 작업 보드 찾기 칸(대표 2026-12-07): 치는 대로 바로 거른다. 작업자·차량번호·부위(파츠)·작업 이름 어디든.
 // 줄 숨기기·칸 강조·격줄 색 다시 칠하기만 하므로 서버를 다시 부르지 않는다. 30초 저절로 새로 봄 뒤에도 다시 적용하고, 칸을 누른 뒤에도 이 탭에서는 찾는 말을 기억한다.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SuggestInput } from "@/app/_suggest";
 import { findInCar, findWords } from "@/modules/repair/board-find";
 
 const KEY = "work-board:find";
@@ -59,9 +60,9 @@ export function BoardFind({ target, suggest }: { target: string; suggest: string
   };
   return (
     <span className="inline-flex items-center gap-1 text-xs text-[var(--muted)]">
-      <input
+      <SuggestInput
+        options={suggest.map((value) => ({ value }))}
         type="search"
-        list={`${target}-find`}
         value={q}
         onChange={(e) => change(e.target.value)}
         placeholder="작업자·차량번호·부위"
@@ -69,11 +70,6 @@ export function BoardFind({ target, suggest }: { target: string; suggest: string
         title="치는 대로 바로 거릅니다. 작업자 이름·차량번호·부위(파츠)·작업 이름 어디든 찾고, 맞는 칸은 노란 테두리로 강조합니다. 띄어 쓰면 낱말마다 모두 맞는 차만(예: 7452 김은주)"
         className="h-9 w-52 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-sm text-[var(--text)]"
       />
-      <datalist id={`${target}-find`}>
-        {suggest.map((n) => (
-          <option key={n} value={n} />
-        ))}
-      </datalist>
       {shown !== null && <span>{shown}대</span>}
     </span>
   );
