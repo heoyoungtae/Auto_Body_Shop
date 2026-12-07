@@ -7,6 +7,8 @@ import type { Db } from "@/db/client";
 import { notification, staffPush } from "@/db/schema";
 import { vapidAuth, vapidKeys } from "@/modules/carbook/push";
 import { UserError } from "./errors";
+import { classifyNotice, levelAtLeast } from "./notify-basis";
+import { loadNotifyBasis } from "./notify-basis-store";
 import { loadPolicy } from "./policy";
 import { seoulDate } from "./time";
 
@@ -42,11 +44,16 @@ export async function unsubscribeStaffPush(db: Db, userId: string, endpoint: str
  */
 export async function pushPending(db: Db, now = new Date(), f: typeof fetch = fetch) {
   let rows = await db
-    .select({ id: notification.id, userId: notification.userId, dedupeKey: notification.dedupeKey })
+    .select({ id: notification.id, userId: notification.userId, dedupeKey: notification.dedupeKey, title: notification.title, link: notification.link })
     .from(notification)
     .where(and(isNull(notification.pushedAt), isNull(notification.readAt), gte(notification.createdAt, new Date(now.getTime() - FRESH_MS))));
+  rows = await skipLowLevel(db, rows, now);
   // 간소화 '급하지 않은 알림 하루 2번 묶기': 급한 것만 바로 깨우고, 나머지는 12시·17시 묶음 알림(digestNotices)으로
-  if (rows.length && (await loadPolicy(db, seoulDate(now)))["simple.notice_digest"] === 1) rows = rows.filter((r) => isUrgentNotice(r.dedupeKey));
+  if (rows.length && (await loadPolicy(db, seoulDate(now)))["simple.notice_digest"] === 1) {
+    const b = await loadNotifyBasis(db);
+    // 설정 › 알림 기준에서 '급함'인 알림도 바로 깨운다
+    rows = rows.filter((r) => isUrgentNotice(r.dedupeKey) || classifyNotice(r, b).level === "urgent");
+  }
   if (!rows.length) return { users: 0, sent: 0 };
   await db
     .update(notification)
@@ -72,6 +79,18 @@ export async function pushPending(db: Db, now = new Date(), f: typeof fetch = fe
   return { users: users.length, sent };
 }
 
+/**
+ * 설정 › 알림 기준 '휴대폰 푸시'보다 낮은 중요도(처음 값: 참고)는 깨우지도 묶지도 않는다(대표 2026-12-07).
+ * 깨운 것·띄운 것으로 적어 다시 고르지 않는다. 알림 목록에는 그대로 있다.
+ */
+async function skipLowLevel<T extends { id: string; title: string; link: string | null }>(db: Db, rows: T[], now: Date): Promise<T[]> {
+  if (!rows.length) return rows;
+  const b = await loadNotifyBasis(db);
+  const low = rows.filter((r) => !levelAtLeast(classifyNotice(r, b).level, b.push));
+  if (low.length) await db.update(notification).set({ pushedAt: now, pushShownAt: now }).where(inArray(notification.id, low.map((r) => r.id)));
+  return rows.filter((r) => !low.includes(r));
+}
+
 /** 바로 깨울 알림(고객 차의 흐름·안전·보안). 키가 없거나 처음 보는 키는 급하지 않은 것으로 본다(묶음으로 감) */
 const URGENT = ["est-", "work-", "qc-", "cp-", "jn-safety", "digest-", "sec-", "web-request", "consult-due", "inq-", "incident", "hz-", "eqfail-", "tb-"];
 export const isUrgentNotice = (key: string | null) => !!key && URGENT.some((p) => key.startsWith(p));
@@ -83,10 +102,11 @@ export const isUrgentNotice = (key: string | null) => !!key && URGENT.some((p) =
 export async function digestNotices(db: Db, slot: "noon" | "eve", now = new Date()) {
   if ((await loadPolicy(db, seoulDate(now)))["simple.notice_digest"] !== 1) return "알림 묶기 꺼짐";
   const rows = await db
-    .select({ id: notification.id, userId: notification.userId, title: notification.title })
+    .select({ id: notification.id, userId: notification.userId, title: notification.title, link: notification.link })
     .from(notification)
     .where(and(isNull(notification.pushedAt), isNull(notification.readAt)))
-    .orderBy(asc(notification.createdAt));
+    .orderBy(asc(notification.createdAt))
+    .then((r) => skipLowLevel(db, r, now));
   if (!rows.length) return "묶을 알림 없음";
   await db
     .update(notification)

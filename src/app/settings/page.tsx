@@ -14,6 +14,7 @@ const ITEMS: { href: string; title: string; body: string; help: PageHelpKey }[] 
   { help: "settings.fixedValues", href: "/settings/fixed-values", title: "법정 값·시스템 한도", body: "법이 정한 값(현금영수증 의무·주 연장근로 한도 등)과 서버 한도(사진·파일 크기·문자 길이)를 근거와 함께 보기만." },
   { help: "settings.learn", href: "/settings/learn", title: "배운 것(자동 분류)", body: "직원이 고른 기록으로 배운 답: 테크베이 요청 문장 읽기·요청별 견적 줄·항목 구분·작업 자리. 지난 기록으로 맞힌 비율, 끄기·고정·고치기, 기준." },
   { help: "settings.qualityBasis", href: "/settings/quality-basis", title: "품질·안전 기준", body: "3정5S 구역 이름·일일 점검 항목, 고객 만족도 설문 문항, 화학물질 분류별 기본 보호구, 부적합·품질목표·설문·안전 숫자 기준." },
+  { help: "settings.notifyBasis", href: "/settings/notify-basis", title: "알림 기준", body: "알림 분류(화면 주소·글 낱말), 급함·보통·참고 중요도, 마지막 것만 남길 알림, 휴대폰 푸시를 받을 중요도." },
   { help: "settings.labor", href: "/settings/labor", title: "공임 기준표(F-03-01)", body: "시간당 공임, 작업별 표준 시간, 패널당 도장 단가와 도장 등급 계수. 견적이 이 표로 계산됩니다." },
   { help: "settings.insurers", href: "/settings/insurers", title: "보험사·AOS", body: "보험사·공제조합·렌터카 목록, 보험사별 계약 시간당 공임·부품 할인율·보상 담당자, AOS 사용 여부." },
   { help: "settings.bodyParts", href: "/settings/body-parts", title: "차 부위·세부 부위", body: "차 그림의 부위 안에서 쓰는 세부 부품 이름. 기본 목록에 없는 부품을 더하면 진단 화면 목록에 나옵니다." },

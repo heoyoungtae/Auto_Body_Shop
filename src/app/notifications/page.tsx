@@ -1,50 +1,45 @@
+// 알림(내 업무 › 알림). 대표 2026-12-07 '진행': 읽음 거르기·찾기 칸(치는 대로)·분류·중요도·줄마다 ●/○·날짜 묶음·누르면 읽음.
+// 분류·중요도는 알림 표에 적지 않고 설정 › 알림 기준으로 볼 때마다 나눈다(기준을 고치면 지난 알림에도 맞음).
 import Link from "next/link";
-import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/runtime";
-import { listNotifications, markAllRead } from "@/modules/platform/notify";
-import { SubmitButton } from "../_submit";
+import { classifyNotice } from "@/modules/platform/notify-basis";
+import { loadNotifyBasis } from "@/modules/platform/notify-basis-store";
+import { listNotifications, NOTICE_LIST_MAX } from "@/modules/platform/notify";
 import { requireUser } from "../_lib/session";
-import { Empty, fmtTime, PageTitle } from "../_ui";
-
-async function readAll() {
-  "use server";
-  const user = await requireUser();
-  await markAllRead(await getDb(), user.id);
-  revalidatePath("/", "layout");
-}
+import { Empty, PageTitle } from "../_ui";
+import { readAllAction } from "./actions";
+import { NoticeList, type NoticeItem } from "./notice-list";
 
 export default async function NotificationsPage() {
   const user = await requireUser();
-  const notes = await listNotifications(await getDb(), user.id);
+  const db = await getDb();
+  const [notes, basis] = await Promise.all([listNotifications(db, user.id), loadNotifyBasis(db)]);
+  const items: NoticeItem[] = notes.map((n) => {
+    const c = classifyNotice(n, basis);
+    return { id: n.id, title: n.title, link: !!n.link, read: !!n.readAt, at: n.createdAt.toISOString(), kind: c.kind, level: c.level };
+  });
+  const kinds = [...basis.kinds.map((k) => ({ key: k.key, label: k.label })), { key: "etc", label: "기타" }];
+  const iconBtn = "inline-flex size-9 items-center justify-center rounded-md border border-[var(--line-strong)] text-lg hover:bg-[var(--surface-2)]";
+  const tools = (
+    <>
+      <form action={readAllAction}>
+        <button type="submit" className={`${iconBtn} text-sm font-bold tracking-tighter`} title="모두 읽음" aria-label="모두 읽음">
+          ✓✓
+        </button>
+      </form>
+      <Link href="/account/app-settings" className={iconBtn} title="이 기기 알림·소리 설정(앱 설정)" aria-label="이 기기 알림·소리 설정">
+        ⚙
+      </Link>
+    </>
+  );
   return (
     <>
-      {/* 이 기기 알림·클랙슨 소리 켜고 끄기는 앱 설정 › 내 설정으로 옮김(2026-12-04). 여기엔 ⚙ 만 */}
-      <PageTitle
-        help="notifications"
-        actions={
-          <>
-            <Link href="/account/app-settings" className="inline-flex size-11 items-center justify-center rounded-md border border-[var(--line-strong)] text-lg hover:bg-[var(--surface-2)]" title="이 기기 알림·소리 설정(앱 설정)" aria-label="이 기기 알림·소리 설정">
-              ⚙
-            </Link>
-            <form action={readAll}>
-              <SubmitButton variant="secondary">모두 읽음</SubmitButton>
-            </form>
-          </>
-        }
-      >
-        알림
-      </PageTitle>
-      {notes.length === 0 ? (
-        <Empty>알림이 없습니다. 결재 차례가 오거나 내 문서가 반려·확정되면 여기에 쌓입니다.</Empty>
+      {/* 이 기기 알림·클랙슨 소리 켜고 끄기는 앱 설정 › 내 설정(2026-12-04). 분류·중요도 기준은 설정 › 알림 기준 */}
+      <PageTitle help="notifications">알림</PageTitle>
+      {items.length === 0 ? (
+        <Empty action={<div className="flex justify-center gap-1.5">{tools}</div>}>알림이 없습니다. 결재 차례가 오거나 내 문서가 반려·확정되면 여기에 쌓입니다.</Empty>
       ) : (
-        <ul className="divide-y divide-[var(--line)] text-sm">
-          {notes.map((n) => (
-            <li key={n.id} className="flex justify-between gap-2 py-2.5">
-              {n.link ? <Link href={n.link} className={n.readAt ? "text-[var(--muted)]" : "font-medium"}>{n.title}</Link> : <span>{n.title}</span>}
-              <span className="shrink-0 text-xs text-[var(--muted)]">{fmtTime(n.createdAt)}</span>
-            </li>
-          ))}
-        </ul>
+        <NoticeList items={items} kinds={kinds} max={NOTICE_LIST_MAX} tools={tools} />
       )}
     </>
   );
