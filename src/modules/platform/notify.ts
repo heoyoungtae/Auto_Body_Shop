@@ -22,6 +22,31 @@ export async function unreadCount(db: Db, userId: string): Promise<number> {
   return rows.filter((r) => classifyNotice(r, b).level !== "info").length;
 }
 
+/**
+ * '마지막 것만 남김' 정리(알림 화면을 열 때): 규칙에 맞는 안 읽은 알림은 모양마다 가장 새 것 하나만 남기고 읽음으로.
+ * 규칙이 생기기 전에 쌓인 것(대표 2026-12-07 "안읽음 거르기가 안되는 것 같은데?" — 새 버전 알림 73건)과 규칙을 새로 더한 때를 맞춘다.
+ */
+export async function tidyLatest(db: Db, userId: string, now = new Date()) {
+  const b = await loadNotifyBasis(db);
+  if (!b.latestOnly.length) return 0;
+  const rows = await db
+    .select({ id: notification.id, title: notification.title })
+    .from(notification)
+    .where(and(eq(notification.userId, userId), isNull(notification.readAt)))
+    .orderBy(desc(notification.createdAt))
+    .limit(2000);
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const r of rows) {
+    const pat = latestPattern(r.title, b);
+    if (!pat) continue;
+    if (seen.has(pat)) ids.push(r.id);
+    else seen.add(pat);
+  }
+  for (let i = 0; i < ids.length; i += 500) await db.update(notification).set({ readAt: now }).where(inArray(notification.id, ids.slice(i, i + 500)));
+  return ids.length;
+}
+
 /** 알림 화면에 싣는 수. 그보다 오래된 것은 '모두 읽음'으로만 정리된다 */
 export const NOTICE_LIST_MAX = 500;
 

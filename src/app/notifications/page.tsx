@@ -4,7 +4,7 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { classifyNotice } from "@/modules/platform/notify-basis";
 import { loadNotifyBasis } from "@/modules/platform/notify-basis-store";
-import { listNotifications, NOTICE_LIST_MAX } from "@/modules/platform/notify";
+import { listNotifications, NOTICE_LIST_MAX, tidyLatest } from "@/modules/platform/notify";
 import { requireUser } from "../_lib/session";
 import { Empty, PageTitle } from "../_ui";
 import { readAllAction } from "./actions";
@@ -13,6 +13,7 @@ import { NoticeList, type NoticeItem } from "./notice-list";
 export default async function NotificationsPage() {
   const user = await requireUser();
   const db = await getDb();
+  await tidyLatest(db, user.id);
   const [notes, basis] = await Promise.all([listNotifications(db, user.id), loadNotifyBasis(db)]);
   const items: NoticeItem[] = notes.map((n) => {
     const c = classifyNotice(n, basis);

@@ -108,7 +108,9 @@ export function NoticeList({ items: initial, kinds, max, tools }: { items: Notic
 
   const row = (n: NoticeItem) => {
     const i = kindIdx.get(n.kind) ?? 7;
-    const dot = n.read ? "border-[1.5px] border-[var(--line-strong)]" : n.level === "urgent" ? "bg-[var(--danger)]" : n.level === "info" ? "bg-[var(--muted)] opacity-60" : "bg-[var(--accent)]";
+    // 안 읽음 = 채운 점(급함 빨강, 그 밖 파랑), 읽음 = 빈 동그라미. 참고는 점이 아니라 ⓘ·흐린 글로만 가른다
+    // (대표 12-07: 참고의 회색 점이 읽음처럼 보여 '안 읽음' 거르기가 안 되는 줄 앎)
+    const dot = n.read ? "border-[1.5px] border-[var(--line-strong)]" : n.level === "urgent" ? "bg-[var(--danger)]" : "bg-[var(--accent)]";
     const text = <Marked text={n.title} q={q} />;
     return (
       <li key={n.id} className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 sm:flex-nowrap ${n.level === "urgent" && !n.read ? "bg-[var(--danger-soft)]" : ""}`}>
