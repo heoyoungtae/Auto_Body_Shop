@@ -24,6 +24,8 @@ import { repairsOfConsults } from "@/modules/repair/service";
 import { ConsultZonesView } from "../consult-zones";
 import { BODY_TYPES, bodyOf, carOf } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
+import { techbayPreview } from "@/modules/partner/techbay-preview";
+import { EstimatePreview } from "./estimate-preview";
 
 function Row({ k, children }: { k: string; children: React.ReactNode }) {
   return (
@@ -66,6 +68,8 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
   const v = c.vehicle;
   const resv = c.reservedAt ? seoulParts(c.reservedAt) : null;
   const ro = (await repairsOfConsults(db, [c.id])).get(c.id);
+  // 입고 전 테크베이 주문: 업체 단가표로 예상 견적(대표 2026-12-07, 저장 안 함)
+  const preview = !ro && portal?.o.platform === "techbay" ? await techbayPreview(db, c.id) : null;
   // 전체 번호는 누를 때만, 본 기록이 남는다(설계서 9.2). 고객 화면과 같은 권한(대표·공장장·상담원)
   const canPhone = can(user, "customer.write");
   const full = show === "phone" && canPhone && c.customer.hasPhone ? await revealPhone(db, user.id, c.customer.id) : null;
@@ -182,6 +186,7 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
               )}
             </Card>
           )}
+          {preview && <EstimatePreview p={preview} consultId={c.id} />}
           <Card title="상담 내용" help={{ kind: "panel", id: "consult.content" }}>
             <dl className="grid text-sm sm:grid-cols-2 sm:gap-x-6">
               <Row k="손상 유형">{c.damageTypes.join(", ")}</Row>
