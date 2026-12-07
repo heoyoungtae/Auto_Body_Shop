@@ -108,13 +108,15 @@ export type PartsTaskCfg = {
   bodyDetach: boolean;
   /** 통계·평가 구분(대표 2026-12-07): follow=차체 탈착·부착은 진행만, common=차체 샌딩·조색/도장은 공통(판당 시간), rscOnly=견적에 탈부착 없는 관제 탈착·부착은 관제만 */
   stats: CellStatCfg;
+  /** 탈부착으로 보는 견적 줄 종류(대표 2026-12-07 "견적항목을 기준으로", "교체도 탈부착에 들어가야"). 작업 그림의 탈부착 칸·관제만 구분에 쓴다 */
+  detachKinds: LineKind[];
 };
 export type CellStatCfg = { follow: boolean; common: boolean; rscOnly: boolean };
 export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rscOnly: true };
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"] };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {
@@ -332,13 +334,13 @@ const isBody = (p: string | null) => p === BODY_PART || p === WHOLE_CAR;
  * - 차체 샌딩·조색/도장 = common: 여러 판을 한 번에 → 판 수(도장 작업항목 수, 최소 1)로 판당 시간. 떼어낸 부품 칸은 개별 그대로
  * - 테크베이 칸(관제 번호 있음)의 파츠 탈착·부착인데 견적 줄에 탈부착이 없으면 rsc_only(공장장이 '실제로 뗌' 하면 보통)
  */
-export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS): { stat: CellStat | null; panels: number | null } {
+export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, detachKinds: readonly LineKind[] = DEFAULT_PARTS_TASK.detachKinds): { stat: CellStat | null; panels: number | null } {
   const detachLike = c.process === "detach" || c.process === "assemble";
   if (isBody(c.part)) {
     if (detachLike && cfg.follow) return { stat: "follow", panels: null };
     if ((c.process === "putty" || c.process === "paint") && cfg.common) return { stat: "common", panels: Math.max(1, kinds.filter((k) => k === "paint").length) };
     return { stat: null, panels: null };
   }
-  if (c.part && detachLike && c.rscTaskId != null && !c.statFixed && cfg.rscOnly && !kinds.includes("detach")) return { stat: "rsc_only", panels: null };
+  if (c.part && detachLike && c.rscTaskId != null && !c.statFixed && cfg.rscOnly && !kinds.some((k) => detachKinds.includes(k))) return { stat: "rsc_only", panels: null };
   return { stat: null, panels: null };
 }
