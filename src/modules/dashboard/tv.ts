@@ -31,7 +31,7 @@ import { UserError } from "@/modules/platform/errors";
 import { loadShopInfo } from "@/modules/platform/shop";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { processLabel } from "@/modules/repair/work-rules";
-import { classifyRo, dayWord, lateDays, sortBoard, stageOfProcess, TB_STAGE_KEYS, tbStageOf, type TbStage, type TvState } from "./tv-rules";
+import { classifyRo, dayWord, lateDays, sortBoard, TB_STAGE_KEYS, tbSegs, tbStageOf, type TbSeg, type TbStage, type TvState } from "./tv-rules";
 
 export type TvCar = {
   id: string;
@@ -53,7 +53,8 @@ export type TvCar = {
   /** 테크베이용 현황판: 지금 서 있는 공정 단계·그 공정을 하고 있나·공정 막대 칸마다의 단계 */
   stage: TbStage;
   doing: boolean;
-  stages: TbStage[];
+  /** 진행 막대 칸(관제 작업 차례, 맨 끝 검사) */
+  segs: TbSeg[];
   /** 공정(순서대로) — 입고 차량 현황표의 남은 작업 */
   steps: { label: string; started: boolean; ended: boolean; assignee: string | null; process?: string }[];
   /** 지금 하는 공정의 작업장·시작 때(공장 배치도) */
@@ -202,7 +203,7 @@ export async function tvBoard(db: Db, now = new Date(), scope: TvScope & { label
     // 공장 배치도(2026-12-05): 지금 하는 공정(시작하고 안 끝난 것 중 마지막)의 작업장·시작 때
     const cur = wo ? steps.filter((s) => s.wo === wo.id && s.startedAt && !s.endedAt).at(-1) : undefined;
     const spot = cur ? { wp: cur.wp ?? null, since: cur.startedAt!.toISOString(), task: processLabel(cur.process) } : null;
-    return { id: r.id, plate: r.plate, model: r.model ?? "", state: c.state, sub: c.sub, tags, done: c.done, total: c.total, current: c.current, due, dueWord: due ? dayWord(due, today) : "미정", late: lateDays(due, today), inAt: r.inAt.toISOString(), orderNo: orderOf(r.consultationId), ...tbStageOf(c.state, mySteps), stages: mySteps.map((s) => stageOfProcess(s.process)), steps: mySteps.map(({ label, started, ended, assignee, process }) => ({ label, started, ended, assignee, process })), spot };
+    return { id: r.id, plate: r.plate, model: r.model ?? "", state: c.state, sub: c.sub, tags, done: c.done, total: c.total, current: c.current, due, dueWord: due ? dayWord(due, today) : "미정", late: lateDays(due, today), inAt: r.inAt.toISOString(), orderNo: orderOf(r.consultationId), ...tbStageOf(c.state, mySteps), segs: tbSegs(c.state, mySteps), steps: mySteps.map(({ label, started, ended, assignee, process }) => ({ label, started, ended, assignee, process })), spot };
   });
   // 작업장 TV: 그 작업장에 아직 안 끝난 공정이 있는 차만(지금 하는 공정·앞으로 올 공정)
   const inWp = (roId: string) => {

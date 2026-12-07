@@ -18,13 +18,13 @@ const inDay = (iso: string) => {
   return `${p.month}/${p.day}`;
 };
 
-/** 공정 막대: 칸마다 그 공정 단계 색. 끝난 칸은 진하게, 지금 칸은 흰 테두리, 남은 칸은 흐리게 */
+/** 공정 막대(관제 파츠×작업 차례, 맨 끝 검사): 칸마다 그 작업 색. 끝난 칸은 진하게, 하는 칸은 흰 테두리, 남은 칸은 흐리게. 작업이 바뀌는 곳에 틈 */
 function StageSegs({ c }: { c: TvCar }) {
-  if (!c.total) return <span className="tv-segs empty" aria-hidden />;
+  if (!c.segs.length) return <span className="tv-segs empty" aria-hidden />;
   return (
-    <span className="tv-segs tb" aria-label={`공정 ${c.done}/${c.total} 끝`}>
-      {c.stages.map((st, i) => (
-        <i key={i} className={i < c.done ? "d" : i === c.current ? "n" : "f"} style={{ ["--c" as string]: TB_STAGES[st].color }} />
+    <span className="tv-segs tb" aria-label={`작업 ${c.done}/${c.total} 끝`}>
+      {c.segs.map((g, i) => (
+        <i key={i} title={`${g.t} · ${g.k === "d" ? "끝" : g.k === "n" ? "하는 중" : "남음"}`} className={`${g.k}${g.g ? " g" : ""}`} style={{ ["--c" as string]: TB_STAGES[g.st].color }} />
       ))}
     </span>
   );
@@ -201,7 +201,7 @@ export function TechbayScreen({ initial, k, signedIn, help }: { initial: TvData;
           ))}
           <span className="lg">
             <i className="ol" style={{ ["--c" as string]: "#9AA3AB" }} />
-            테두리만 칩 = 그 공정 대기
+            테두리만 딱지 = 그 공정 대기
           </span>
           <span className="lg">
             <i className="lt" />⚠ 지연
@@ -239,6 +239,6 @@ const TB_CSS = `
 .tv-row.tb .ord{color:#c8d5e6;font-variant-numeric:tabular-nums}
 .tv-row.tb .indate{color:#9fb0c6;font-variant-numeric:tabular-nums}
 .tb-wait{background:none!important;border:3px solid var(--c);color:#eef3fa;padding:0 .5em}
-.tv-segs.tb i{background:var(--c)}.tv-segs.tb i.f{opacity:.25}.tv-segs.tb i.n{box-shadow:0 0 0 2px #ffffff}
+.tv-segs.tb i{background:var(--c)}.tv-segs.tb i.g{margin-left:.35em}.tv-segs.tb i.f{opacity:.25}.tv-segs.tb i.n{box-shadow:0 0 0 2px #ffffff}
 @media (max-width:900px){.tb-flow{flex-wrap:wrap}.tb-arr{display:none}.tb-tile{flex:1 0 22%}.tb-main{flex:none}.tv-row.tb{grid-template-columns:minmax(0,1fr) auto auto}.tv-row.tb .ord,.tv-row.tb .indate,.tv-row.tb>span:nth-child(5){display:none}}
 `;

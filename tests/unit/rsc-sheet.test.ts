@@ -93,9 +93,9 @@ const car = (
     late: 0,
     inAt: "2026-12-04T00:00:00Z",
     orderNo: null,
-    stage: "body",
+    stage: "detach",
     doing: false,
-    stages: [],
+    segs: [],
     steps,
   }) as TvCar;
 

@@ -35,8 +35,9 @@ function Segs({ c }: { c: TvCar }) {
   if (!c.total) return <span className="tv-segs empty" aria-hidden />;
   return (
     <span className="tv-segs" aria-label={`공정 ${c.done}/${c.total} 끝`}>
-      {Array.from({ length: c.total }, (_, i) => (
-        <i key={i} className={i < c.done ? "d" : i === c.current ? "n" : ""} />
+      {/* 파츠×작업은 파츠마다 진도가 달라 칸마다 끝·하는 중을 따로 본다(맨 끝 검사 칸은 빼고) */}
+      {c.segs.slice(0, -1).map((g, i) => (
+        <i key={i} title={g.t} className={g.k === "f" ? "" : g.k} />
       ))}
     </span>
   );
