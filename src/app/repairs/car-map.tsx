@@ -23,7 +23,7 @@ import {
 
 /** 표시 모양: 색을 못 구분해도 손상 종류를 알 수 있게(상담 그림, 대표 결정 2026-11-19) */
 export type PinShape = "circle" | "square" | "diamond" | "hexagon" | "rounded" | "pill";
-export type MapPin = { key: string; part: string; view: View; cell: number; color: string; text: string; title: string; shape?: PinShape; onClick?: () => void };
+export type MapPin = { key: string; part: string; view: View; cell: number; color: string; text: string; title: string; shape?: PinShape; onClick?: () => void; /** 칸 대신 부위 상자 안 자리(비율 x,y) — 작은 부품 뗀 자리 */ at?: [number, number] };
 
 /** 표시 바탕(가운데가 0,0, 반지름 r) */
 export function PinBack({ shape = "circle", r = 9, color, className }: { shape?: PinShape; r?: number; color: string; className?: string }) {
@@ -47,7 +47,7 @@ export function PinIcon({ shape, color, size = 14 }: { shape?: PinShape; color: 
   );
 }
 /** view 를 주면 그 면의 칸만, 안 주면 부위가 나오는 모든 면을 옅게 칠한다. cells 가 비면 부위 전체 */
-export type MapFill = { part: string; view?: View | null; cells: number[]; color: string; strength?: number; /** 빗금: 파츠를 떼어 낸 자리(차체). 선화 위에 덮어 그 부품 선을 가린다(작업 그림, 대표 2026-12-07) */ hatch?: boolean };
+export type MapFill = { part: string; view?: View | null; cells: number[]; color: string; strength?: number; /** 빗금: 파츠를 떼어 낸 자리(차체). 선화 위에 덮어 그 부품 선을 가린다(작업 그림, 대표 2026-12-07) */ hatch?: boolean; /** 빗금을 부위 전체가 아니라 상자 안 작은 자리(비율 x,y,w,h)에만 — 도어캐치 등 작은 부품 뗀 자리 */ spot?: [number, number, number, number] };
 
 const FACES: ("all" | View)[] = ["all", "front", "left", "top", "right", "rear"];
 const FACE_LABEL = { all: "전체", front: "앞", left: "운전석", top: "위", right: "조수석", rear: "뒤" } as const;
@@ -195,7 +195,7 @@ export function CarMap({
           const clipped = v.shapes.filter((s) => s.clip !== false);
           const free = v.shapes.filter((s) => s.clip === false);
           const myFills = fills.filter((f) => !f.hatch && v.shapes.some((s) => s.part === f.part));
-          const myHatch = fills.filter((f) => f.hatch && v.shapes.some((s) => s.part === f.part));
+          const myHatch = fills.filter((f) => f.hatch && (!f.view || f.view === v.view) && v.shapes.some((s) => s.part === f.part));
           const sel = selected && selected.view === v.view ? v.shapes.find((s) => s.part === selected.part) : null;
           return (
             <g key={v.view}>
@@ -228,8 +228,14 @@ export function CarMap({
                 {/* 떼어 낸 자리(차체): 선화 위에 빗금·점선 */}
                 {myHatch.map((f, i) => {
                   const s = v.shapes.find((x) => x.part === f.part)!;
-                  // 오려 낸 부품 모양이 있으면 그 모양 그대로(범퍼 등), 없으면 부위 구역
-                  const g = s.cut ? (
+                  // 작은 부품 뗀 자리는 상자 안 작은 네모, 오려 낸 부품 모양이 있으면 그 모양 그대로(범퍼 등), 없으면 부위 구역
+                  const sp = f.spot;
+                  const g = sp ? (
+                    <g>
+                      <rect x={s.box[0] + s.box[2] * sp[0]} y={s.box[1] + s.box[3] * sp[1]} width={s.box[2] * sp[2]} height={s.box[3] * sp[3]} rx={2} fill={`url(#${uid}-hatch)`} />
+                      <rect x={s.box[0] + s.box[2] * sp[0]} y={s.box[1] + s.box[3] * sp[1]} width={s.box[2] * sp[2]} height={s.box[3] * sp[3]} rx={2} className="cm-hatch-edge" />
+                    </g>
+                  ) : s.cut ? (
                     <g>
                       <path d={s.cut} fill={`url(#${uid}-hatch)`} />
                       <path d={s.cut} className="cm-hatch-edge" />
@@ -277,7 +283,7 @@ export function CarMap({
             if (!v || !s) return null;
             // 필러처럼 가는 부위는 칸 대신 정해 둔 자리(도어 선 위, 대표 2026-12-03)에, 바퀴 위 칸은 칸 안 판금 면(2026-12-04)에 올린다.
             // 같은 자리(같은 칸이거나 옮긴 자리가 거의 같은 칸)에 기호가 여럿이면 옆으로 비켜 겹치지 않게
-            const [px, py] = cellPoint(s, p.cell);
+            const [px, py] = p.at ? [s.box[0] + s.box[2] * p.at[0], s.box[1] + s.box[3] * p.at[1]] : cellPoint(s, p.cell);
             const at0 = toMap(v, px, py);
             let n = 0;
             while (placed.some((q) => Math.hypot(q.x - (at0.x + n * 13), q.y - at0.y) < 14)) n++;

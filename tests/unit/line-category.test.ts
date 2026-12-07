@@ -65,6 +65,11 @@ describe("항목 구분 8가지", () => {
     expect(workKind({ category: "etc", laborCode: null, name: "휠 수리 외주" })).toBe("outsource");
     expect(workKind({ category: "etc", laborCode: "CAL", name: "센서·카메라 보정" })).toBe("calibrate");
     expect(workKind({ category: "outsource", laborCode: null, name: "x" })).toBe("outsource");
+    // 구분이 범퍼 오버홀·기타여도 이름이 '탈부착'이거나 RI-·RR- 코드면 탈부착(대표 2026-12-07)
+    expect(workKind({ category: "bumper", laborCode: null, name: "앞범퍼 탈부착" })).toBe("detach");
+    expect(workKind({ category: "etc", laborCode: null, name: "앞범퍼 탈부착" })).toBe("detach");
+    expect(workKind({ category: "etc", laborCode: "RR-grille", name: "그릴" })).toBe("detach");
+    expect(workKind({ category: "part", laborCode: null, name: "앞범퍼 탈착 브래킷" })).toBe("part");
     const steps = buildSteps([
       { id: "1", category: "bumper", laborCode: "SHT-bumper", laborMinutes: 90, name: "앞범퍼 판금" },
       { id: "2", category: "bumper", laborCode: "PNT-bumper", laborMinutes: 0, name: "앞범퍼 도장" },
