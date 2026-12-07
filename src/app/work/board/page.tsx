@@ -11,6 +11,12 @@ import {
   type BoardCell,
 } from "@/modules/repair/parts-board";
 import { partsMode } from "@/modules/repair/work";
+import { boardJam, cellLevel, JAM_LABEL, waitText, type JamLevel } from "@/modules/repair/board-jam";
+import type { JamCfg } from "@/modules/repair/parts-task";
+import { loadPartsTask } from "@/modules/repair/parts-task-store";
+import { workMinutes } from "@/modules/repair/work-rules";
+import { loadShopCalendar } from "@/modules/platform/calendar";
+import { isBusinessDay } from "@/modules/platform/business-days";
 import { processLabel } from "@/modules/repair/work-rules";
 import { loadPolicy } from "@/modules/platform/policy";
 import { skillOf } from "@/modules/staff/people-basis";
@@ -35,6 +41,14 @@ import { BoardFind } from "./board-find";
 
 type User = Awaited<ReturnType<typeof requireUser>>;
 
+// 정체 구간 열 배경(반투명이라 차량별 격줄 색이 비쳐 짝수 줄은 조금 진하게 보임, 대표 2026-12-07 "격줄 색상도 유지")
+const JAM_BG: Record<JamLevel, string> = {
+  ok: "rgb(22 163 74 / 0.07)",
+  warn: "rgb(234 179 8 / 0.16)",
+  jam: "rgb(220 38 38 / 0.12)",
+};
+const JAM_FG: Record<JamLevel, string> = { ok: "var(--ok)", warn: "var(--warn)", jam: "var(--danger)" };
+
 export default async function PartsBoardPage({
   searchParams,
 }: {
@@ -43,12 +57,15 @@ export default async function PartsBoardPage({
   const q = await searchParams;
   const user = await requireUser();
   const db = await getDb();
-  const [all, on, book, levels, pol] = await Promise.all([
-    partsBoard(db, new Date(), user.viewBranchId),
+  const now = new Date();
+  const [all, on, book, levels, pol, ptCfg, cal] = await Promise.all([
+    partsBoard(db, now, user.viewBranchId),
     partsMode(db),
     loadPeopleBasis(db),
     currentLevels(db),
     loadPolicy(db),
+    loadPartsTask(db),
+    loadShopCalendar(db),
   ]);
   const myLevels = levels.get(user.id) ?? {};
   const activeIds = new Set((await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.active, true))).map((x) => x.id));
@@ -79,6 +96,13 @@ export default async function PartsBoardPage({
   const tasks = [...PART_TASKS, ...CAR_TASKS].filter((t) =>
     cars.some((c) => c.cells.some((x) => x.process === t)),
   );
+  // 정체 구간(대표 2026-12-07): 작업(열)마다 원활·주의·정체, 칸마다 기다린 시간(업무 시간만). 기준은 설정 › 작업·검사 기준 › 파츠×작업
+  const jamCfg = ptCfg.jam;
+  const jam = jamCfg.on
+    ? boardJam(cars, tasks, jamCfg, now, (a, b) =>
+        workMinutes(a, b, ptCfg.hours, (iso) => isBusinessDay(cal, iso)),
+      )
+    : null;
   // 찾기 칸 고르기 목록: 작업자 이름(관제 작업자는 맞춘 직원 이름)·차량번호·파츠
   const suggest = [
     ...new Set([
@@ -146,8 +170,24 @@ export default async function PartsBoardPage({
                     차량 · 출고 약속
                   </th>
                   {tasks.map((t) => (
-                    <th key={t} className="px-1.5 py-1.5 font-medium">
+                    <th
+                      key={t}
+                      className="px-1.5 py-1.5 font-medium"
+                      style={jam ? { background: JAM_BG[jam.byTask[t].level] } : undefined}
+                    >
                       {processLabel(t)}
+                      {jam && (
+                        <span
+                          className="block whitespace-nowrap text-[10px] font-semibold"
+                          style={{ color: JAM_FG[jam.byTask[t].level] }}
+                          title="기다리는 칸 수 · 가장 오래 기다린 시간(업무 시간만). 대기 칸 = 앞 작업이 끝났는데 아직 시작 안 한 칸"
+                        >
+                          {JAM_LABEL[jam.byTask[t].level]}
+                          {jam.byTask[t].cells
+                            ? ` · ${jam.byTask[t].cells}칸 · ${waitText(jam.byTask[t].maxMin)}`
+                            : ""}
+                        </span>
+                      )}
                       {nobody(t) && (
                         <Link
                           href="/staff/competency"
@@ -188,8 +228,12 @@ export default async function PartsBoardPage({
                       {c.rsc && <Badge tone="neutral">관제</Badge>}
                     </td>
                     {tasks.map((t) => (
-                      <td key={t} className="px-1.5 py-1.5">
-                        <TaskCell car={c} task={t} user={user} back={back} />
+                      <td
+                        key={t}
+                        className="px-1.5 py-1.5"
+                        style={jam ? { background: JAM_BG[jam.byTask[t].level] } : undefined}
+                      >
+                        <TaskCell car={c} task={t} user={user} back={back} wait={jam?.wait} jamCfg={jamCfg} />
                       </td>
                     ))}
                   </tr>
@@ -210,6 +254,21 @@ export default async function PartsBoardPage({
         <p className="mt-2 text-xs text-[var(--muted)]">
           회색 = 빈 칸(누르면 내가 잡고 시작) · 테두리 = 잡음 · 파랑 = 작업
           중(누르면 끝) · 초록 = 끝. 관제 차는 관제 값만 보여 줍니다.
+          {jam && (
+            <>
+              {" "}작업 열 배경:{" "}
+              {(["ok", "warn", "jam"] as const).map((l) => (
+                <span key={l} className="mr-1 rounded px-1.5" style={{ background: JAM_BG[l] }}>
+                  {JAM_LABEL[l]}
+                </span>
+              ))}
+              (주의 {waitText(jamCfg.warnMin)}·{jamCfg.warnCells || "-"}칸, 정체 {waitText(jamCfg.jamMin)}·{jamCfg.jamCells || "-"}칸 이상,{" "}
+              <Link href="/settings/work-basis?tab=parts" className="text-[var(--accent)] hover:underline">
+                기준 고치기
+              </Link>
+              ). 칸 옆 시간 = 기다린 시간.
+            </>
+          )}
         </p>
       </Card>
     </>
@@ -221,11 +280,16 @@ function TaskCell({
   task,
   user,
   back,
+  wait,
+  jamCfg,
 }: {
   car: BoardCar;
   task: string;
   user: User;
   back: string;
+  /** 칸 id → 기다린 분(정체 구간 끄면 없음) */
+  wait?: Map<string, number>;
+  jamCfg: JamCfg;
 }) {
   const cells = car.cells
     .filter((x) => x.process === task)
@@ -237,7 +301,7 @@ function TaskCell({
   return (
     <div className="flex flex-wrap gap-1">
       {acts.map(({ x, a }) => (
-        <Chip key={x.id} car={car} c={x} act={a} back={back} />
+        <Chip key={x.id} car={car} c={x} act={a} back={back} wait={wait?.get(x.id)} jamCfg={jamCfg} />
       ))}
       {(["start", "finish"] as const).map((k) =>
         many(k).length > 1 ? (
@@ -264,11 +328,15 @@ function Chip({
   c,
   act,
   back,
+  wait,
+  jamCfg,
 }: {
   car: BoardCar;
   c: BoardCell;
   act: "start" | "finish" | "none";
   back: string;
+  wait?: number;
+  jamCfg: JamCfg;
 }) {
   const name = c.part ?? "차 전체";
   const who = c.endedAt && c.rscAuto ? "관제 완료" : (c.assigneeName ?? "");
@@ -289,6 +357,15 @@ function Chip({
     <>
       {name}
       {c.endedAt ? " ✓" : ""}
+      {wait != null && wait >= 30 && (
+        <span
+          className="ml-1 text-[10px] font-semibold"
+          style={{ color: JAM_FG[cellLevel(wait, jamCfg)] }}
+          title="앞 작업이 끝난 뒤 기다린 시간(업무 시간만)"
+        >
+          {waitText(wait)}
+        </span>
+      )}
       {who && (
         <span className="ml-1 text-[11px] font-normal text-[var(--muted)]">
           {who}
@@ -300,7 +377,7 @@ function Chip({
     return (
       <span
         {...find}
-        className={`inline-flex min-h-9 items-center rounded-md border px-2 text-xs ${tone}${hitCls}`}
+        className={`inline-flex min-h-9 items-center whitespace-nowrap rounded-md border px-2 text-xs ${tone}${hitCls}`}
       >
         {body}
       </span>
@@ -357,7 +434,7 @@ function ChipForm({
         type="submit"
         title={title}
         data-chip={find}
-        className={`inline-flex min-h-9 items-center ${className}`}
+        className={`inline-flex min-h-9 items-center whitespace-nowrap ${className}`}
       >
         {children}
       </button>

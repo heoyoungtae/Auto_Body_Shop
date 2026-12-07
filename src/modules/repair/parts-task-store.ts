@@ -8,7 +8,7 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { DEFAULT_CELL_STATS, type CellStatCfg, cellStat, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
+import { DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
 import { workKind, type Process } from "./work-rules";
 
 /** 탈부착으로 볼 수 있는 견적 줄 종류(설정 고르기) */
@@ -25,6 +25,18 @@ function normHours(raw: unknown): WorkHours {
   const t = (v: unknown, def: string) => (typeof v === "string" && TIME.test(v) ? v : def);
   const out = { on: d.on === undefined ? DEFAULT_WORK_HOURS.on : d.on !== false, start: t(d.start, DEFAULT_WORK_HOURS.start), end: t(d.end, DEFAULT_WORK_HOURS.end), breakStart: typeof d.breakStart === "string" && (d.breakStart === "" || TIME.test(d.breakStart)) ? d.breakStart : DEFAULT_WORK_HOURS.breakStart, breakEnd: typeof d.breakEnd === "string" && (d.breakEnd === "" || TIME.test(d.breakEnd)) ? d.breakEnd : DEFAULT_WORK_HOURS.breakEnd };
   return out;
+}
+
+function normJam(raw: unknown): JamCfg {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const warnMin = num(d.warnMin, DEFAULT_JAM.warnMin, 10, 2880);
+  return {
+    on: d.on === undefined ? DEFAULT_JAM.on : d.on !== false,
+    warnMin,
+    jamMin: Math.max(warnMin, num(d.jamMin, DEFAULT_JAM.jamMin, 10, 4320)),
+    warnCells: num(d.warnCells, DEFAULT_JAM.warnCells, 0, 99),
+    jamCells: num(d.jamCells, DEFAULT_JAM.jamCells, 0, 99),
+  };
 }
 
 export function normPartsTask(raw: unknown): PartsTaskCfg {
@@ -44,6 +56,7 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     hours: normHours(d.hours),
     bodyDetach: d.bodyDetach !== false,
     detachKinds: Array.isArray(d.detachKinds) ? DETACH_KIND_CHOICES.filter((k) => (d.detachKinds as unknown[]).includes(k)) : [...DEFAULT_PARTS_TASK.detachKinds],
+    jam: normJam(d.jam),
     stats: { ...DEFAULT_CELL_STATS, ...Object.fromEntries(Object.entries((d.stats ?? {}) as Record<string, unknown>).filter(([k, v]) => k in DEFAULT_CELL_STATS && typeof v === "boolean")) },
   };
 }
@@ -62,16 +75,16 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; stats?: CellStatCfg; detachKinds?: LineKind[] }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
   const tasks = Object.fromEntries(Object.entries(input.tasks).map(([k, v]) => [k, PART_TASKS.filter((p) => v.includes(p))] as const).filter(([, v]) => v.length));
   const hours = input.hours ?? cur.hours;
   if (hours.on && (hours.end <= hours.start || (hours.breakStart && hours.breakEnd && (hours.breakEnd <= hours.breakStart || hours.breakStart < hours.start || hours.breakEnd > hours.end)))) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤, 휴게는 업무 시간 안)");
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds });
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, stats: cur.stats, detachKinds: cur.detachKinds }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, stats: next.stats, detachKinds: next.detachKinds } });
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam } });
   // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
   if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);

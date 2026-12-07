@@ -213,6 +213,15 @@ export async function savePartsTaskAction(form: FormData) {
         stats: form.has("stat_follow")
           ? { follow: s(form, "stat_follow") !== "0", common: s(form, "stat_common") !== "0", rscOnly: s(form, "stat_rscOnly") !== "0" }
           : cur.stats,
+        jam: form.has("jamOn")
+          ? {
+              on: s(form, "jamOn") !== "0",
+              warnMin: n("jamWarnMin", cur.jam.warnMin),
+              jamMin: n("jamJamMin", cur.jam.jamMin),
+              warnCells: n("jamWarnCells", cur.jam.warnCells),
+              jamCells: n("jamJamCells", cur.jam.jamCells),
+            }
+          : cur.jam,
         hours: form.has("hoursOn")
           ? {
               on: s(form, "hoursOn") !== "0",
