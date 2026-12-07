@@ -111,7 +111,7 @@ describe("결과보고서 사진 받기", () => {
     await db.update(roDamage).set({ reqNos: [1] }).where(eq(roDamage.id, d.id));
     const [po] = await db
       .insert(portalOrder)
-      .values({ customerId: ro.customerId, platform: "techbay", extId: ext, consultationId: ro.consultationId, checked: { lines: [{ no: 1, type: "외판", text: "앞범퍼 도색", read: "", skip: false, method: null, items: [], ext: "ha" }] } })
+      .values({ customerId: ro.customerId, platform: "techbay", extId: ext, consultationId: ro.consultationId, checked: { at: now.toISOString(), by: ids.advisor, lines: [{ no: 1, type: "외판", text: "앞범퍼 도색", read: "", skip: false, method: null, items: [], ext: "ha" }] } })
       .returning();
     const wo = await createWorkOrder(db, { id: ids.manager, roles: ["plant_manager"] }, roId, now);
     const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id)).orderBy(asc(workStep.seq));
