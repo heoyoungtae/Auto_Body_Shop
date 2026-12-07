@@ -141,13 +141,12 @@ function TaskBox({
 }) {
   const t = r.tasks[p as keyof WmRow["tasks"]];
   // 표(PC): 칸 폭에 맞춰 줄어든다(좁으면 짧게, 넓은 화면만 조금 넓게 — 대표 2026-12-07 '공정 네모 줄여 다른 열 확보')
-  const sz = small
-    ? "h-[17px] w-[19px] text-[10px]"
-    : "h-5 w-8 xl:w-10 text-xs";
+  // 빈 네모와 글자 든 네모 높이 맞춤: 모두 inline-flex + 세로 가운데(대표 2026-12-07 '정렬이 안 되어 있네')
+  const sz = `align-middle ${small ? "h-[17px] w-[19px] text-[10px]" : "h-5 w-8 xl:w-10 text-xs"}`;
   if (!t)
     return (
       <span
-        className={`inline-block rounded ${sz} bg-[var(--line)]`}
+        className={`inline-flex rounded ${sz} bg-[var(--line)]`}
         title={`${TASK_SHORT[p]}: 해당 없음`}
       />
     );
