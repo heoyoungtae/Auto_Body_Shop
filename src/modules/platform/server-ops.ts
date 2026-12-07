@@ -36,6 +36,7 @@ export type ServerStatus = {
   publicIp: string;
   services: string; // "app running, db running(healthy), ..."
   ups: string; // UPS 상태, 없으면 ""
+  ddnsLast?: string; // 주소 자동 고치기 마지막 확인 "2026-12-08 00:40 ok 주소 그대로(1.2.3.4)" / "... fail 공인 IP 확인 실패(인터넷?)"
   pending: Change[]; // 아직 안 올라간 변경(병합 제목)
   // 상태 숫자(대표 2026-11-20). -1 = 모름
   cpuPct: number;
@@ -81,6 +82,46 @@ export type ModeResult = { at: string; ok: boolean; to: AccessMode; message: str
 export function certDays(st: { certUntil?: string } | null, now = Date.now()) {
   const t = st?.certUntil ? Date.parse(st.certUntil) : NaN;
   return Number.isFinite(t) ? Math.floor((t - now) / 86400_000) : null;
+}
+/** 주소 자동 고치기 상태 줄(대표 2026-12-07 "진행하라"): 지금 상태만 보인다. 정상이면 '마지막 확인 ○ 정상', 지금 실패 중이면 '실패 중'.
+ *  지난 실패는 오류 기록(설정 › 서버 › 오류 기록)과 아래 '앱 주소 자동 고치기 기록'에서 본다. 5분마다 확인하므로 15분 넘게 소식이 없으면 그것도 알린다 */
+export function ddnsStatusLabel(last: string | undefined, mode: string, now = Date.now()): { text: string; bad: boolean } {
+  if (mode !== "direct") return { text: "-", bad: false };
+  const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) (ok|fail)\s*(.*)$/.exec((last ?? "").trim());
+  if (!m) return { text: "확인 기록 없음(새 버전을 올린 뒤 5분 안에 보입니다)", bad: false };
+  const [, day, hm, kind, msg] = m;
+  const at = `${day.slice(5)} ${hm}`;
+  const ageMin = (now - Date.parse(`${day}T${hm}:00+09:00`)) / 60_000;
+  const stale = Number.isFinite(ageMin) && ageMin > 15 ? ` · ${Math.floor(ageMin)}분째 확인 없음` : "";
+  if (kind === "fail") return { text: `실패 중: ${msg || "까닭 모름"}(${at} 확인)${stale}`, bad: true };
+  return { text: `마지막 확인 ${at} 정상${msg ? ` · ${msg}` : ""}${stale}`, bad: !!stale };
+}
+/** 마지막 백업 줄을 쉬운 말로(대표 2026-12-07 "제안대로"): "2026-12-07 03:00 ok=1 DB 784K, 파일 916M" → "2026-12-07 03:00 성공 · 데이터베이스 784K, 파일 916M" */
+export function backupLabel(line: string): string {
+  const m = /^(\S+ \S+) ok=([01])\s*(.*)$/.exec(line.trim());
+  if (!m) return line;
+  const msg = m[3].replace(/\bDB\b/g, "데이터베이스").replace(/Object Storage/g, "오라클 보관소");
+  return `${m[1]} ${m[2] === "1" ? "성공" : "실패"}${msg ? ` · ${msg}` : ""}`;
+}
+/** 서버 프로그램 이름·상태를 쉬운 말로(대표 2026-12-07 "프로그램은 한글로"). 미니 PC 가 보내는 원문 "app running, db running(healthy)" 을 바꾼다 */
+const SERVICE_NAME: Record<string, string> = { app: "앱", db: "데이터베이스", caddy: "접속 관문", clamav: "바이러스 검사", jobs: "예약 작업", tunnel: "클라우드플레어 터널" };
+const SERVICE_STATE: Record<string, string> = { exited: "멈춤", dead: "멈춤", paused: "일시 정지", restarting: "다시 켜는 중", created: "안 켜짐", removing: "지우는 중" };
+const SERVICE_HEALTH: Record<string, string> = { healthy: "정상", unhealthy: "이상 있음", starting: "켜는 중" };
+export function servicesLabel(services: string): string {
+  return services
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => {
+      const m = /^(\S+)\s+(\S+?)(?:\((\w+)\))?$/.exec(x);
+      if (!m) return x;
+      const [, name, state, health] = m;
+      const label = SERVICE_NAME[name] ?? name;
+      // 돌고 있으면 '정상'(건강 검사가 있으면 그 결과: 이상 있음·켜는 중)
+      const word = state === "running" ? (health ? SERVICE_HEALTH[health] ?? health : "정상") : SERVICE_STATE[state] ?? state;
+      return `${label} ${word}`;
+    })
+    .join(" · ");
 }
 /** 인터넷 주소 자동 고치기(DDNS, 대표 2026-11-21): ddns.log 한 줄. kind: changed 바뀜·고침 · fail 실패 */
 export type DdnsEvent = { at: string; kind: "changed" | "fail"; message: string };
@@ -342,6 +383,7 @@ function cleanStatus(b: Record<string, unknown>): ServerStatus {
     publicIp: s(b.publicIp, 60),
     services: s(b.services, 300),
     ups: s(b.ups, 80),
+    ddnsLast: s(b.ddnsLast, 300),
     pending: cleanChanges(b.pending),
     cpuPct: num(b.cpuPct, 100),
     cpuTemp: num(b.cpuTemp, 150),
