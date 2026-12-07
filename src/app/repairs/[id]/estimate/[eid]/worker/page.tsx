@@ -1,6 +1,6 @@
 // 작업자용 견적표 인쇄(대표 2026-12-02): 차에 붙여 둘 한 장, 금액 없음. 승인된 최신 차수 기준(아니면 알림).
 import { damageTags } from "@/modules/repair/item-link";
-import { techbayOrderOfRo } from "@/modules/repair/item-link-store";
+import { sheetRscOf, techbayOrderOfRo } from "@/modules/repair/item-link-store";
 import { compileRules } from "@/modules/partner/techbay-rule-set";
 import { loadRules } from "@/modules/partner/techbay-check";
 import Link from "next/link";
@@ -14,7 +14,7 @@ import { seoulDateTime } from "@/modules/platform/time";
 import { requireUser } from "../../../../../_lib/session";
 import { buttonClass, PageTitle } from "../../../../../_ui";
 import { PrintButton } from "../print/print-button";
-import { WorkerSheet } from "../../../../worker-sheet";
+import { WorkerSheet, workerLines } from "../../../../worker-sheet";
 import { PreviewZoom } from "../../../../../_preview-zoom";
 
 export default async function WorkerPrint({ params }: { params: Promise<{ id: string; eid: string }> }) {
@@ -29,6 +29,14 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
   ]);
   const latest = list.find((x) => x.status === "accepted" || x.status === "partial");
   const other = latest && latest.id !== e.id ? latest : null;
+  // 관제 공정(대표 2026-12-07): 공정 칸이 관제와 짝지어졌으면 번호마다 함께 적는다. 못 읽으면 null → 지금처럼
+  const lines = workerLines(e);
+  const ids = new Set(damages.map((d) => d.id));
+  const rscRows = [
+    ...damages.map((d) => ({ key: d.id, seq: d.seq, lineIds: lines.filter((l) => l.damageId === d.id).map((l) => l.id) })).filter((r) => r.lineIds.length),
+    { key: "loose", seq: null, lineIds: lines.filter((l) => !l.damageId || !ids.has(l.damageId)).map((l) => l.id) },
+  ];
+  const rsc = await sheetRscOf(db, e.repairOrderId, rscRows).catch(() => null);
 
   return (
     <div>
@@ -62,7 +70,7 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
           )
         }
       >
-        <WorkerSheet e={e} damages={damages} words={compileRules(await loadRules(db)).text} car={carOf(e.vehicle)} dueDate={wo?.dueDate ?? e.dueDate} orderNote={wo?.note ?? null} printedAt={seoulDateTime(new Date())} tags={Object.fromEntries(damageTags(damages, !!(await techbayOrderOfRo(db, e.repairOrderId))))} />
+        <WorkerSheet e={e} damages={damages} words={compileRules(await loadRules(db)).text} car={carOf(e.vehicle)} dueDate={wo?.dueDate ?? e.dueDate} orderNote={wo?.note ?? null} printedAt={seoulDateTime(new Date())} tags={Object.fromEntries(damageTags(damages, !!(await techbayOrderOfRo(db, e.repairOrderId))))} rsc={rsc} />
       </PreviewZoom>
     </div>
   );

@@ -6,6 +6,7 @@ import { appConfig, estimate, estimateLine, portalOrder, repairOrder, roDamage, 
 import { isWorkRequest, type CheckedLine } from "@/modules/partner/techbay-items";
 import { loadRules } from "@/modules/partner/techbay-check";
 import { notifyRole } from "@/modules/platform/notify";
+import { rscReadable, sheetRsc } from "./sheet-rsc";
 import { issuesAt, linkProgress, type LinkIssue, type LinkLine, type LinkResult } from "./item-link";
 
 /** 업체 주문에 남기는 번호 짝(상품화 ↔ 관제). portal_order.payload 안 */
@@ -104,4 +105,17 @@ export async function notifyLinkIssues(db: Db, roId: string, docNo: string, mome
   } catch {
     return [];
   }
+}
+
+/** 작업자용 견적표의 관제 공정(대표 2026-12-07): 최근 작업 지시서가 파츠×작업이고 관제와 짝지은 칸이 있을 때만. 아니면 null(지금처럼 인쇄) */
+export async function sheetRscOf(db: Db, roId: string, rows: { key: string; seq: number | null; lineIds: string[] }[]) {
+  const [wo] = await db.select({ id: workOrder.id, mode: workOrder.mode }).from(workOrder).where(eq(workOrder.repairOrderId, roId)).orderBy(desc(workOrder.createdAt)).limit(1);
+  if (!wo || wo.mode !== "parts") return null;
+  const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id));
+  if (!rscReadable(steps)) return null;
+  const roots = await lineRoots(db, roId);
+  return sheetRsc(
+    rows.map((r) => ({ key: r.key, seq: r.seq, roots: r.lineIds.map((i) => roots.get(i) ?? i) })),
+    steps.map((s) => ({ id: s.id, seq: s.seq, part: s.part, process: s.process, lineRoots: s.lineIds.map((i) => roots.get(i) ?? i), endedAt: s.endedAt, rscTaskId: s.rscTaskId, stat: s.stat, panels: s.panels })),
+  );
 }

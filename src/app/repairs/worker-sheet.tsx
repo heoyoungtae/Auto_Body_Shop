@@ -14,6 +14,8 @@ import { damageFills, damagePins, isPartPaint } from "./damage-map";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 import { sideText } from "@/modules/repair/side-words";
 import { lineNo } from "@/modules/repair/item-link";
+import type { SheetRsc } from "@/modules/repair/sheet-rsc";
+import { circled } from "@/modules/repair/damage-text";
 
 /** 한 쪽에 넣을 작업 줄 수. 다 합쳐 ONE_PAGE_UNITS 이하면 한 장(FitPage 가 줄여 맞춤).
  * 넘으면 쪽마다 머리·차 그림을 다시 넣고(대표 2026-12-04) 쪽당 PAGE_UNITS 안팎으로 고르게 나눈다.
@@ -69,7 +71,29 @@ function Work({ lines, seq }: { lines: Line[]; /** 부위 번호(없으면 '기'
   );
 }
 
-export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, words, tags = {} }: { e: Est; damages: Damage[]; car: CarLook; dueDate: string | null; orderNote: string | null; printedAt: string; /** 부위 낱말표(설정 › 테크베이 › 부위 이름) */ words?: TextRules; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string> }) {
+/** 관제 공정 칸(대표 2026-12-07): 파츠마다 한 줄 '앞범퍼 ○탈착 ○샌딩 ○조색/도장 ○부착', 이미 앞 번호에 적은 칸은 '① 칸과 함께' */
+function RscWork({ r }: { r: SheetRsc | undefined }) {
+  if (!r) return null;
+  return (
+    <ul className="space-y-0.5 text-[13px] leading-snug">
+      {r.groups.map((g) => (
+        <li key={g.part ?? "-"}>
+          {g.part && <b className="mr-1">{g.part}</b>}
+          {g.tasks.map((t, i) => (
+            <span key={i} className="mr-1 inline-block">
+              {t.done ? "✓" : "○"}
+              {t.name}
+              {t.tag && <span className="text-[10px] text-neutral-600">({t.tag})</span>}
+            </span>
+          ))}
+        </li>
+      ))}
+      {r.sameAs.length > 0 && <li className="text-[12px] text-neutral-600">{r.sameAs.map((n) => (n ? circled(n) : "그 밖의 작업")).join("·")} 칸과 함께</li>}
+    </ul>
+  );
+}
+
+export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, words, tags = {}, rsc }: { e: Est; damages: Damage[]; car: CarLook; dueDate: string | null; orderNote: string | null; printedAt: string; /** 부위 낱말표(설정 › 테크베이 › 부위 이름) */ words?: TextRules; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string>; /** 관제에서 읽은 공정(번호 → 칸). 없으면 칸을 싣지 않는다 */ rsc?: Map<string, SheetRsc> | null }) {
   const lines = workerLines(e);
   const v = e.vehicle;
   const byDamage = new Map<string, Line[]>();
@@ -85,8 +109,14 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
   const head = "border border-black bg-neutral-100 px-2 py-1 text-center text-[13px] font-semibold";
   // 쪽 나누기(대표 2026-12-04): 줄 수(작업 줄 수)로 재어 넘치면 같은 양식으로 다음 쪽, '1/2쪽' 표시. 차 그림은 첫 쪽에만
   type Row = { key: string; d: Damage | null; work: Line[] };
-  const rows: Row[] = [...shown.map((d) => ({ key: d.id, d, work: byDamage.get(d.id) ?? [] })), ...(loose.length ? [{ key: "loose", d: null, work: loose }] : [])];
-  const unitsOf = (r: Row) => Math.max(1, r.work.length) + 0.5;
+  const withRsc = !!rsc && rsc.size > 0;
+  const rows: Row[] = [...shown.map((d) => ({ key: d.id, d, work: byDamage.get(d.id) ?? [] })), ...(loose.length || rsc?.has("loose") ? [{ key: "loose", d: null, work: loose }] : [])];
+  // 관제 공정은 옆 칸이라 줄 높이는 작업 줄과 공정 줄 중 많은 쪽
+  const rscLines = (key: string) => {
+    const r = rsc?.get(key);
+    return r ? r.groups.length + (r.sameAs.length ? 0.6 : 0) : 0;
+  };
+  const unitsOf = (r: Row) => Math.max(1, r.work.length, rscLines(r.key)) + 0.5;
   const total = rows.reduce((a, r) => a + unitsOf(r), 0);
   // 쪽마다 머리·차 그림이 같이 들어가므로 쪽당 넣을 양은 같다(PAGE_UNITS). 쪽 수를 정한 뒤 고르게 나눈다
   const n = Math.max(1, Math.ceil(total / (total <= ONE_PAGE_UNITS ? Infinity : PAGE_UNITS)));
@@ -154,8 +184,9 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                 <thead>
                   <tr>
                     <td className={`${head} w-[11mm]`}>번호</td>
-                    <td className={`${head} w-[52mm]`}>부위·위치</td>
+                    <td className={`${head} ${withRsc ? "w-[30mm]" : "w-[52mm]"}`}>부위·위치</td>
                     <td className={head}>작업</td>
+                    {withRsc && <td className={`${head} w-[70mm]`}>관제 공정</td>}
                     <td className={`${head} w-[12mm]`}>확인</td>
                   </tr>
                 </thead>
@@ -177,6 +208,11 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                           {/* 진단 메모(테크베이 요청 문구 등)는 싣지 않는다(대표 2026-12-03) */}
                           <Work lines={work} seq={d.seq} />
                         </td>
+                        {withRsc && (
+                          <td className={cell}>
+                            <RscWork r={rsc!.get(key)} />
+                          </td>
+                        )}
                         <td className={cell} />
                       </tr>
                     ) : (
@@ -186,13 +222,18 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                         <td className={cell}>
                           <Work lines={work} seq={null} />
                         </td>
+                        {withRsc && (
+                          <td className={cell}>
+                            <RscWork r={rsc!.get(key)} />
+                          </td>
+                        )}
                         <td className={cell} />
                       </tr>
                     ),
                   )}
                   {!lines.length && (
                     <tr>
-                      <td className={`${cell} text-center`} colSpan={4}>
+                      <td className={`${cell} text-center`} colSpan={withRsc ? 5 : 4}>
                         승인된 작업 항목이 없습니다.
                       </td>
                     </tr>
