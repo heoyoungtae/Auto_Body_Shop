@@ -106,11 +106,15 @@ export type PartsTaskCfg = {
   hours: WorkHours;
   /** 떼는 파츠(탈착·부착)가 있으면 차체 탈착·부착 칸도 만든다(대표 2026-12-06 "파츠 탈부착이 있으면 반드시 차체 탈부착도 같이 있다") */
   bodyDetach: boolean;
+  /** 통계·평가 구분(대표 2026-12-07): follow=차체 탈착·부착은 진행만, common=차체 샌딩·조색/도장은 공통(판당 시간), rscOnly=견적에 탈부착 없는 관제 탈착·부착은 관제만 */
+  stats: CellStatCfg;
 };
+export type CellStatCfg = { follow: boolean; common: boolean; rscOnly: boolean };
+export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rscOnly: true };
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {
@@ -315,3 +319,26 @@ export function cellBefore<T extends { id: string; process: string; part: string
 
 /** 옛 공정(백업 방식) → 새 작업. 조색·마스킹·건조·연마는 조색/도장으로 */
 export const OLD_TO_NEW: Record<string, Process> = { detach: "detach", parts: "parts", outsource: "outsource", sheet: "sheet", putty: "putty", color: "paint", mask: "paint", paint: "paint", dry: "paint", polish: "paint", calibrate: "calibrate", assemble: "assemble", rework: "rework" };
+
+// ── 칸 통계·평가 구분(대표 2026-12-07) ─────────────────────────────
+export type CellStat = "follow" | "common" | "rsc_only";
+export const STAT_LABEL: Record<CellStat, string> = { follow: "진행만", common: "공통", rsc_only: "관제만" };
+/** 평가·통계(효율·작업 시간)에서 빼는 칸 */
+export const noEval = (s: { stat?: string | null; rscAuto?: boolean }) => s.stat === "follow" || s.stat === "rsc_only" || !!s.rscAuto;
+const isBody = (p: string | null) => p === BODY_PART || p === WHOLE_CAR;
+/**
+ * 칸 하나의 구분과 판 수.
+ * - 차체(차량전체) 탈착·부착 = follow: 파츠 탈부착과 함께 하는 일이라 진행만 보고 평가·통계에서 뺀다
+ * - 차체 샌딩·조색/도장 = common: 여러 판을 한 번에 → 판 수(도장 작업항목 수, 최소 1)로 판당 시간. 떼어낸 부품 칸은 개별 그대로
+ * - 테크베이 칸(관제 번호 있음)의 파츠 탈착·부착인데 견적 줄에 탈부착이 없으면 rsc_only(공장장이 '실제로 뗌' 하면 보통)
+ */
+export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS): { stat: CellStat | null; panels: number | null } {
+  const detachLike = c.process === "detach" || c.process === "assemble";
+  if (isBody(c.part)) {
+    if (detachLike && cfg.follow) return { stat: "follow", panels: null };
+    if ((c.process === "putty" || c.process === "paint") && cfg.common) return { stat: "common", panels: Math.max(1, kinds.filter((k) => k === "paint").length) };
+    return { stat: null, panels: null };
+  }
+  if (c.part && detachLike && c.rscTaskId != null && !c.statFixed && cfg.rscOnly && !kinds.includes("detach")) return { stat: "rsc_only", panels: null };
+  return { stat: null, panels: null };
+}

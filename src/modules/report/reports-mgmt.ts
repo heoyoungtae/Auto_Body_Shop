@@ -1,4 +1,5 @@
 // 경영보고서: 경영 요약·영업 실적·매출 분석·생산성. 숫자는 모두 앞선 전표에서 계산한다(입력 없음).
+import { noEval } from "@/modules/repair/parts-task";
 import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne } from "drizzle-orm";
 import {
   appUser,
@@ -282,12 +283,24 @@ export const productivity: Builder = async (c) => {
   const load = async (p: { from: string; to: string }) => {
     const { start, end } = tsRange(p);
     return c.db
-      .select({ process: workStep.process, std: workStep.stdMinutes, act: workStep.actualMinutes, who: appUser.name, whoId: workStep.assignee, wp: workStep.workplaceId })
+      .select({ process: workStep.process, std: workStep.stdMinutes, act: workStep.actualMinutes, who: appUser.name, whoId: workStep.assignee, wp: workStep.workplaceId, stat: workStep.stat, panels: workStep.panels, rscAuto: workStep.rscAuto })
       .from(workStep)
       .leftJoin(appUser, eq(appUser.id, workStep.assignee))
-      .where(and(gte(workStep.endedAt, start), lte(workStep.endedAt, end)));
+      .where(and(gte(workStep.endedAt, start), lte(workStep.endedAt, end)))
+      // 진행만(차체 탈착·부착)·관제만·관제 저절로 완료 칸은 작업 시간·효율에서 뺀다(대표 2026-12-07)
+      .then((rows) => rows.filter((s) => !noEval(s)));
   };
   const [a, b] = await both(c, load);
+  // 차체 공통(샌딩·조색/도장): 여러 판을 한 번에 → 판당 시간
+  const common = a.filter((s) => s.stat === "common" && (s.act ?? 0) > 0);
+  const commonRows: Row[] = ["putty", "paint"]
+    .map((p) => {
+      const xs = common.filter((s) => s.process === p);
+      const panels = sum(xs, (s) => s.panels ?? 1);
+      const mins = sum(xs, (s) => s.act ?? 0);
+      return { cells: [processLabel(p), xs.length, panels, round1(mins / 60), panels ? Math.round(mins / panels) : null] as (string | number | null)[] };
+    })
+    .filter((r) => (r.cells[1] as number) > 0);
   const [o, oq] = await both(c, (p) => opsValues(c.db, p));
   const eff = (x: typeof a) => {
     const w = x.filter((s) => s.act && s.act > 0 && s.std > 0);
@@ -333,6 +346,18 @@ export const productivity: Builder = async (c) => {
       m("lead", "평균 수리 기간", "일", o.lead, oq.lead, { better: "down", note: "입고 → 출고" }),
     ],
     tables: [
+      ...(commonRows.length
+        ? [
+            {
+              key: "common",
+              title: "차체 공통 작업 판당 시간",
+              help: "rep.t.common" as const,
+              cols: [{ label: "작업" }, { label: "칸", unit: "건" as const, num: true }, { label: "판", unit: "판" as const, num: true }, { label: "실제 시간", unit: "시간" as const, num: true }, { label: "판당", unit: "분" as const, num: true }],
+              rows: commonRows,
+              total: false as const,
+            },
+          ]
+        : []),
       { key: "tech", title: "기술자별", help: "rep.t.tech", cols: cols("기술자"), rows: group((s) => s.who ?? "배정 안 됨"), empty: "이 기간 끝낸 공정이 없습니다.", total: false },
       { key: "process", title: "공정별", help: "rep.t.process", cols: cols("공정"), rows: group((s) => processLabel(s.process)), empty: "이 기간 끝낸 공정이 없습니다.", total: false },
       ...(wpRows.length

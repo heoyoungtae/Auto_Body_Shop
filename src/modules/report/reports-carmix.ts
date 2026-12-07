@@ -2,6 +2,7 @@
 // 기준(대표 2026-12-05 "진행하라", 보고서 위에서 고름): 출고 건 = 이 기간에 정비명세서를 발급한 수리 건(매출 분석과 같은 기준),
 // 입고 건 = 이 기간에 입고한 수리 건(작업 중 포함, 금액은 명세서 없으면 승인한 최신 견적, 작업 시간은 지금까지 끝낸 공정). 취소 건은 뺀다.
 // 차형은 차량정보 차형(비면 모델 이름으로 짐작, 설정 › 견적 기준·규칙의 차형 낱말), 국산/수입은 차량정보 → 견적서 순.
+import { noEval } from "@/modules/repair/parts-task";
 import { and, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { estimate, estimateLine, repairOrder, repairStatement, roDamage, vehicle, workOrder, workStep } from "@/db/schema";
 import { BODY_TYPES, type BodyType, bodyOf, partLabel } from "@/modules/repair/body-map";
@@ -64,7 +65,7 @@ export const carMixReport: Builder = async (c) => {
     const [dmg, lines, steps] = await Promise.all([
       c.db.select({ ro: roDamage.repairOrderId, part: roDamage.part, method: roDamage.method }).from(roDamage).where(inArray(roDamage.repairOrderId, roIds)),
       estIds.length ? c.db.select({ est: estimateLine.estimateId, name: estimateLine.name, category: estimateLine.category, qty: estimateLine.qty, unit: estimateLine.unitWon, approved: estimateLine.approved }).from(estimateLine).where(inArray(estimateLine.estimateId, estIds)) : Promise.resolve([]),
-      c.db.select({ ro: workOrder.repairOrderId, min: workStep.actualMinutes }).from(workStep).innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId)).where(inArray(workOrder.repairOrderId, roIds)),
+      c.db.select({ ro: workOrder.repairOrderId, min: workStep.actualMinutes, stat: workStep.stat, rscAuto: workStep.rscAuto }).from(workStep).innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId)).where(inArray(workOrder.repairOrderId, roIds)).then((rows) => rows.filter((s) => !noEval(s))),
     ]);
     const byRo = new Map<string, Case>();
     for (const r of src) {

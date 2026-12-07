@@ -63,8 +63,9 @@ export function ItemLinkCard({ rows, issues, fold }: { rows: LinkRow[]; issues: 
                 </td>
                 <td className="py-1.5 pr-2">
                   {r.cells.map((c, i) => (
-                    <span key={i} className={`block ${c.done ? "text-[var(--ok)]" : ""}`} title={c.rsc ? "관제 작업과 번호로 이어짐" : undefined}>
+                    <span key={i} className={`block ${c.rscOnly ? "text-[var(--muted)]" : c.done ? "text-[var(--ok)]" : ""}`} title={c.rsc ? "관제 작업과 번호로 이어짐" : undefined}>
                       {c.done ? "✓" : c.started ? "▶" : "○"} {c.label}
+                      {c.tag && <span className="ml-1 text-xs text-[var(--muted)]">({c.tag})</span>}
                     </span>
                   ))}
                   {r.sameAs?.length ? (

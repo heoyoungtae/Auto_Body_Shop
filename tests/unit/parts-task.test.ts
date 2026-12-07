@@ -1,6 +1,8 @@
 // 파츠×작업 규칙(대표 2026-12-05): 견적 줄 → 칸, 관제 학습, 관제 따라가기, 한 줄 요약
 import { describe, expect, it } from "vitest";
 import {
+  cellStat,
+  noEval,
   buildCells,
   cellSummary,
   DEFAULT_PARTS_TASK,
@@ -166,5 +168,20 @@ describe("파츠×작업", () => {
         { part: "차체", process: "putty", startedAt: d, endedAt: null },
       ]),
     ).toBe("앞범퍼 부착·차체 샌딩");
+  });
+});
+
+describe("칸 통계·평가 구분(대표 2026-12-07)", () => {
+  it("차체 탈착·부착=진행만, 차체 샌딩·도장=공통(판 수), 견적에 탈부착 없는 관제 탈착=관제만", () => {
+    expect(cellStat({ part: "차체", process: "detach" }, ["detach"])).toEqual({ stat: "follow", panels: null });
+    expect(cellStat({ part: "차량전체", process: "paint" }, ["paint", "paint", "detach"])).toEqual({ stat: "common", panels: 2 });
+    expect(cellStat({ part: "차체", process: "putty" }, [])).toEqual({ stat: "common", panels: 1 });
+    expect(cellStat({ part: "앞범퍼", process: "paint" }, ["paint"]).stat).toBeNull();
+    expect(cellStat({ part: "앞범퍼", process: "detach", rscTaskId: 5 }, ["paint"]).stat).toBe("rsc_only");
+    expect(cellStat({ part: "앞범퍼", process: "detach", rscTaskId: 5, statFixed: true }, ["paint"]).stat).toBeNull();
+    expect(cellStat({ part: "앞범퍼", process: "detach", rscTaskId: 5 }, ["detach"]).stat).toBeNull();
+    expect(cellStat({ part: "앞범퍼", process: "detach" }, ["paint"]).stat).toBeNull();
+    expect(cellStat({ part: "차체", process: "detach" }, [], { follow: false, common: true, rscOnly: true }).stat).toBeNull();
+    expect(noEval({ stat: "follow" }) && noEval({ stat: "rsc_only" }) && !noEval({ stat: "common" })).toBe(true);
   });
 });
