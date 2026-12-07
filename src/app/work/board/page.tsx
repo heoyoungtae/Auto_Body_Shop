@@ -31,6 +31,7 @@ import {
 import { SubmitButton } from "../../_submit";
 import { LiveRefresh } from "../../money/bank/live-refresh";
 import { boardAction } from "./actions";
+import { BoardFind } from "./board-find";
 
 type User = Awaited<ReturnType<typeof requireUser>>;
 
@@ -78,6 +79,14 @@ export default async function PartsBoardPage({
   const tasks = [...PART_TASKS, ...CAR_TASKS].filter((t) =>
     cars.some((c) => c.cells.some((x) => x.process === t)),
   );
+  // 찾기 칸 고르기 목록: 작업자 이름(관제 작업자는 맞춘 직원 이름)·차량번호·파츠
+  const suggest = [
+    ...new Set([
+      ...cars.flatMap((c) => c.cells.filter((x) => !(x.endedAt && x.rscAuto)).map((x) => x.assigneeName ?? "")),
+      ...cars.map((c) => c.plateNo),
+      ...cars.flatMap((c) => c.cells.map((x) => x.part ?? "")),
+    ]),
+  ].filter(Boolean);
   const startedMine = all.some(
     (c) =>
       !c.rsc &&
@@ -97,6 +106,7 @@ export default async function PartsBoardPage({
         }
         actions={
           <>
+            {cars.length > 0 && <BoardFind target="parts-board" suggest={suggest} />}
             <Link
               href={mineOnly ? "/work/board" : "/work/board?f=mine"}
               className={buttonClass(mineOnly ? "primary" : "secondary")}
@@ -128,7 +138,7 @@ export default async function PartsBoardPage({
       </div>
       <Card>
         {cars.length ? (
-          <div className="overflow-x-auto">
+          <div id="parts-board" className="overflow-x-auto">
             <table className="w-full min-w-[56rem] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-[var(--line-strong)] text-left text-xs text-[var(--muted)]">
@@ -156,6 +166,7 @@ export default async function PartsBoardPage({
                   <tr
                     key={c.id}
                     id={`car-${c.id}`}
+                    data-car={`${c.plateNo} ${c.model ?? ""} ${c.docNo} ${c.roNo} ${c.dueDate ?? ""}`}
                     className={`border-b border-[var(--line)] align-top ${i % 2 ? "bg-[var(--surface-2)]" : ""}`}
                   >
                     <td
@@ -184,6 +195,9 @@ export default async function PartsBoardPage({
                 ))}
               </tbody>
             </table>
+            <p data-find-none hidden className="py-6 text-center text-sm text-[var(--muted)]">
+              찾는 말에 맞는 차가 없습니다.
+            </p>
           </div>
         ) : (
           <Empty>
@@ -264,6 +278,12 @@ function Chip({
       : c.assignee
         ? "border-[var(--line-strong)]"
         : "border-transparent bg-[var(--bg)]";
+  // 찾기 칸이 보는 글(파츠·작업·작업자)과 강조 모양(data-hit 1=맞음, 0=흐리게)
+  const find = {
+    "data-chip": `${name} ${processLabel(c.process)} ${who}`,
+  };
+  const hitCls =
+    " data-[hit='1']:ring-2 data-[hit='1']:ring-[var(--warn)] data-[hit='0']:opacity-40";
   const body = (
     <>
       {name}
@@ -278,7 +298,8 @@ function Chip({
   if (act === "none")
     return (
       <span
-        className={`inline-flex min-h-9 items-center rounded-md border px-2 text-xs ${tone}`}
+        {...find}
+        className={`inline-flex min-h-9 items-center rounded-md border px-2 text-xs ${tone}${hitCls}`}
       >
         {body}
       </span>
@@ -290,8 +311,9 @@ function Chip({
       ids={[c.id]}
       intent={act}
       back={back}
-      className={`rounded-md border px-2 text-xs ${tone} hover:brightness-95`}
+      className={`rounded-md border px-2 text-xs ${tone} hover:brightness-95${hitCls}`}
       title={act === "start" ? `${name} 잡고 시작` : `${name} 끝`}
+      find={find["data-chip"]}
     >
       {body}
       <span className="ml-1 text-[11px]">{act === "start" ? "▶" : "■"}</span>
@@ -307,8 +329,11 @@ function ChipForm({
   back,
   className,
   title,
+  find,
   children,
 }: {
+  /** 찾기 칸이 보는 글(칩 하나일 때) */
+  find?: string;
   car: BoardCar;
   process: string;
   ids: string[];
@@ -330,6 +355,7 @@ function ChipForm({
       <button
         type="submit"
         title={title}
+        data-chip={find}
         className={`inline-flex min-h-9 items-center ${className}`}
       >
         {children}
