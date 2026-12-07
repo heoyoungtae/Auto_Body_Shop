@@ -2,6 +2,7 @@
 // 정책값(회신 기한·견적 유효기간·보증 기간 등)으로 만든다. 홈페이지를 처음 열 때 지금 정책값을 넣어 공개로 들어가고(starters.ts),
 // 대표·상담원이 읽고 맞지 않는 것은 고치거나 내린다. 숫자를 바꾸려면 정책값을 먼저 고치고 다시 불러오거나 글을 직접 고친다.
 import type { Policy } from "@/modules/platform/policy";
+import { filmPhrase } from "./claims";
 
 export const FAQ_CATEGORIES = ["수리·작업", "견적·비용", "보험 수리", "기간·맡기기", "보증·출고 뒤", "내 차 수첩·개인정보"] as const;
 export type FaqCategory = (typeof FAQ_CATEGORIES)[number];
@@ -49,14 +50,14 @@ export const FAQ_STARTERS: Starter[] = [
     category: "수리·작업",
     q: "판금으로 고치면 교환한 것보다 약하거나 티가 나지 않나요?",
     a: (p) =>
-      `철판을 원래 모양으로 펴고 녹 방지 바탕칠을 한 뒤 칠하므로 강도와 방청은 원래와 같게 맞춥니다. 출고 전에 작업한 사람이 아닌 검사자가 조명 아래에서 면(물결)을 보고, 패널 간극(좌우 차 ${p["inspect.gap_mm"]}mm 이내)과 도막 두께(${p["inspect.film_min_um"]}~${p["inspect.film_max_um"]}μm)를 재서 기준을 넘어야 내어 드립니다. 판금 도색 보증은 ${p["warranty.paint_months"]}개월입니다.`,
+      `철판을 원래 모양으로 펴고 녹 방지 바탕칠을 한 뒤 칠하므로 강도와 방청은 원래와 같게 맞춥니다. 출고 전에 작업한 사람이 아닌 검사자가 조명 아래에서 면(물결)을 보고, 패널 간극(좌우 차 ${p["inspect.gap_mm"]}mm 이내)과 ${filmPhrase(p)}를 확인해 기준을 넘어야 내어 드립니다. 판금 도색 보증은 ${p["warranty.paint_months"]}개월입니다.`,
   },
   {
     key: "inspection",
     category: "수리·작업",
     q: "수리가 잘 됐는지 어떻게 확인하나요?",
     a: (p) =>
-      `출고 전에 작업한 사람이 아닌 검사자가 패널 간극(좌우 차 ${p["inspect.gap_mm"]}mm 이내), 도막 두께(${p["inspect.film_min_um"]}~${p["inspect.film_max_um"]}μm), 색상·광택을 재서 기준에 맞는지 봅니다. 검사 결과${p["inspect.after_photos"] > 0 ? `와 작업 후 사진 ${p["inspect.after_photos"]}장 이상` : "와 찍은 작업 후 사진"}은 내 차 수첩에서 보실 수 있습니다.`,
+      `출고 전에 작업한 사람이 아닌 검사자가 패널 간극(좌우 차 ${p["inspect.gap_mm"]}mm 이내), ${filmPhrase(p)}, 색상·광택이 기준에 맞는지 봅니다. 검사 결과${p["inspect.after_photos"] > 0 ? `와 작업 후 사진 ${p["inspect.after_photos"]}장 이상` : "와 찍은 작업 후 사진"}은 내 차 수첩에서 보실 수 있습니다.`,
   },
   {
     key: "parts",

@@ -3672,6 +3672,13 @@ export const PAGE_HELP = {
     tips: ["휴대폰에서는 화면 아래에 전화 걸기·견적 요청·길 찾기 단추가 늘 있습니다.", "문구는 공업사가 설정 › 홈페이지 꾸미기에서 바꿉니다."],
     refs: ["사내 표준서 STD-01"],
   },
+  "site.missing": {
+    title: "없는 쪽",
+    purpose: "홈페이지에서 잘못 친 주소나 지워진 글을 열었을 때, 찾는 쪽이 없다고 알리고 첫 화면·견적 요청·전화로 이어 줍니다.",
+    who: "누구나(손님)",
+    steps: ["주소를 다시 확인합니다.", "첫 화면이나 견적 요청으로 넘어가거나 전화합니다."],
+    tips: ["직원 화면 주소(예: /repairs)는 이 화면 대신 직원 앱 주소로 넘어갑니다."],
+  },
   "site.about": {
     title: "공업사 소개",
     purpose: "인사말, 수리 분야, 작업 기준(사내 표준서), 오시는 길과 영업시간을 보여 줍니다.",
@@ -4304,6 +4311,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/my/consult": "my.consult",
   "/site": "site.home",
   "/site/about": "site.about",
+  "/site/missing": "site.missing",
   "/site/request": "site.request",
   "/site/privacy": "site.privacy",
   "/site/terms": "site.terms",

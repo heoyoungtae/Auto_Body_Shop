@@ -50,7 +50,7 @@ describe("주소", () => {
     expect(routeFor("/cases", false)).toEqual({ kind: "rewrite", to: "/site/cases" });
     expect(routeFor(`/notice/${UUID}`, true)).toEqual({ kind: "rewrite", to: `/site/notice/${UUID}` });
     expect(routeFor(`/cases/${UUID}`, false)).toEqual({ kind: "rewrite", to: `/site/cases/${UUID}` });
-    expect(routeFor("/notice/../home", true)).toEqual({ kind: "app" });
+    expect(routeFor("/notice/../home", true)).toEqual({ kind: "rewrite", to: "/site/missing" });
     expect(routeFor(`/api/site-file/site/cases/${UUID}/${UUID}.jpg`, true)).toEqual({ kind: "pass" });
     expect(routeFor("/homepage/faq", true)).toEqual({ kind: "app" });
   });

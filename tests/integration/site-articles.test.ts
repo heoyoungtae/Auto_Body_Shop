@@ -92,7 +92,7 @@ describe("첫 화면 배경·새 화면 주소", () => {
     expect(routeFor("/services", true)).toEqual({ kind: "rewrite", to: "/site/services" });
     for (const s of SERVICE_PAGES) expect(routeFor(`/services/${s.slug}`, true)).toEqual({ kind: "rewrite", to: `/site/services/${s.slug}` });
     expect(routeFor("/tech/rust-stages", true)).toEqual({ kind: "rewrite", to: "/site/tech/rust-stages" });
-    expect(routeFor("/tech/../admin", true).kind).not.toBe("rewrite");
+    expect(routeFor("/tech/../admin", true)).toEqual({ kind: "rewrite", to: "/site/missing" }); // 이상한 주소는 홈페이지 없는 쪽으로만
     expect(routeFor("/carbook-guide", false)).toEqual({ kind: "rewrite", to: "/site/carbook-guide" });
     expect(routeFor("/site-art/hero.svg", true)).toEqual({ kind: "pass" });
   });
