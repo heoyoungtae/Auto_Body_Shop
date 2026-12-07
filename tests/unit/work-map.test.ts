@@ -61,6 +61,9 @@ describe("작업 그림 나누기", () => {
     expect(by("앞범퍼").mapPart).toBe("f_bumper");
     expect(by("가니쉬").off).toBe(true);
     expect(by("가니쉬").mapPart).toBeNull();
+    // 작은 부품은 종류별 그림(줄 이름 '몰딩')
+    expect(by("가니쉬").smallKind).toBe("molding");
+    expect(by("앞범퍼").smallKind).toBeNull();
   });
   it("견적에 없는 관제 탈착·부착은 점선(extra), 진행에는 빼고 셈", () => {
     const e = by("기타 부품");

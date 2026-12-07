@@ -45,6 +45,8 @@ export type WmRow = {
   off: boolean;
   /** 차 그림에서 이 파츠 자리(빗금·따로 그린 그림). 그림에 구역이 없는 작은 부품은 null */
   mapPart: string | null;
+  /** 차 그림에 구역이 없는 작은 부품 종류(가니쉬·캐치·몰딩 …, parts-task SMALL) — 종류별 그림으로 그린다 */
+  smallKind: string | null;
   tasks: Partial<Record<Process, WmTask>>;
   state: "wait" | "doing" | "done";
   /** 지금 하는 작업(또는 다음 작업) */
@@ -115,7 +117,10 @@ export function workMapRows(
     const off = detach && !!dt?.startedAt && !asm?.endedAt;
     // 그림 자리: 작은 부품 낱말(가니쉬·캐치·램프 …)이 붙은 줄이면 차 그림에 따로 구역이 없다
     const d0 = dms[0];
-    const small = ls.some((l) => lineKey(l, l.damageId ? dmOf.get(l.damageId)?.part : null).includes(":"));
+    const smallKind = ls.map((l) => lineKey(l, l.damageId ? dmOf.get(l.damageId)?.part : null).split(":")[1]).find(Boolean) ?? null;
+    // 램프·그릴·미러는 손상 부위가 바로 그 부품이면 차 그림 구역을 쓴다
+    const ownZone = !!d0 && ((smallKind === "lamp" && /_(head|tail)lamp$/.test(d0.part)) || (smallKind === "grille" && d0.part === "grille") || (smallKind === "mirror" && /_mirror$/.test(d0.part)));
+    const small = !!smallKind && !ownZone;
     const mapPart = detach && d0 && !small ? d0.part : null;
     let name = body ? "차체" : d0 && dms.length === 1 ? partName(d0.part, d0.subPart) : part;
     if (!body && d0 && small && !name.includes(part.replace(/\s/g, "")) && part !== "기타 부품") name = `${name} ${part}`;
@@ -132,6 +137,7 @@ export function workMapRows(
       detach,
       off,
       mapPart,
+      smallKind: detach && small ? smallKind : null,
       tasks,
       state,
       now,

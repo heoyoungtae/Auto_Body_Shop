@@ -4,6 +4,7 @@
 import { type ArtBody, type ArtView, CAR_ART } from "./car-art-data";
 import { PICKUP_ART } from "./car-art-pickup";
 import { PILLAR_ART } from "./car-art-pillars";
+import { CAR_CUTS } from "./car-art-cuts";
 import { sideText } from "./side-words";
 
 export const VIEWS = ["right", "top", "left", "front", "rear"] as const;
@@ -198,7 +199,7 @@ export const carOf = (v: { bodyType?: string | null; model?: string | null; opti
 });
 
 /** 부위 구역 하나. d=경계(실루엣으로 잘림), box=3×3 칸을 나누는 사각형[x,y,w,h], clip=false 면 실루엣 밖으로 나오는 것(미러·바퀴), look=칠 모양(유리·램프·그릴) */
-export type Shape = { part: string; d: string; box: [number, number, number, number]; clip?: boolean; look?: "glass" | "lamp" | "tail" | "grille"; /** 번호 기호 자리(면 좌표). 필러는 도어 선 위(대표 2026-12-03), 없으면 칸 가운데 */ pin?: [number, number]; /** 칸 가운데가 바퀴 위·부위 밖인 칸의 번호 자리(칸 번호 → [x,y], 대표 2026-12-04) */ anchor?: Record<string, [number, number]> };
+export type Shape = { part: string; d: string; box: [number, number, number, number]; clip?: boolean; look?: "glass" | "lamp" | "tail" | "grille"; /** 번호 기호 자리(면 좌표). 필러는 도어 선 위(대표 2026-12-03), 없으면 칸 가운데 */ pin?: [number, number]; /** 칸 가운데가 바퀴 위·부위 밖인 칸의 번호 자리(칸 번호 → [x,y], 대표 2026-12-04) */ anchor?: Record<string, [number, number]>; /** 탈부착 부품을 오려 낸 정확한 모양(앞·뒷모습 범퍼·그릴·램프·트렁크, car-art-cuts.ts) */ cut?: string };
 export type ViewDef = { view: View; x: number; y: number; w: number; h: number; flip?: boolean; silhouette: string; shapes: Shape[]; art: ViewArt };
 
 /** 차 그림(선화) 한 면: 면 좌표 안 위치 */
@@ -214,6 +215,8 @@ const withPillars = (shapes: Shape[], body: BodyType): Shape[] => {
 };
 /** 번호 자리를 옮긴 칸(바퀴 위·부위 밖 칸은 칸 안 판금 면으로, car-art-pillars.ts anchor) */
 const withAnchor = (shapes: Shape[], a: Record<string, Record<string, [number, number]>> | undefined): Shape[] => (a ? shapes.map((x) => (a[x.part] ? { ...x, anchor: a[x.part] } : x)) : shapes);
+/** 오려 낸 부품 모양(car-art-cuts.ts) 붙이기 */
+const withCut = (shapes: Shape[], c: Record<string, string> | undefined): Shape[] => (c ? shapes.map((x) => (c[x.part] ? { ...x, cut: c[x.part] } : x)) : shapes);
 
 /** 전체 그림 960×620 안의 다섯 면 위치 */
 export const MAP_W = 960;
@@ -232,9 +235,9 @@ export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const defs: ViewDef[] = [
     { view: "right", x: 4, y: 30, w: 470, h: 170, flip: true, silhouette: b.side.sil, shapes: sideShapes(b.side.shapes, "r"), art: art(b.side) },
     { view: "left", x: 486, y: 30, w: 470, h: 170, silhouette: b.side.sil, shapes: sideShapes(b.side.shapes, "l"), art: art(b.side) },
-    { view: "front", x: 14, y: 248, w: 200, h: 170, silhouette: b.front.sil, shapes: withAnchor(b.front.shapes, PILLAR_ART[body]?.anchor["front"]), art: art(b.front) },
+    { view: "front", x: 14, y: 248, w: 200, h: 170, silhouette: b.front.sil, shapes: withCut(withAnchor(b.front.shapes, PILLAR_ART[body]?.anchor["front"]), CAR_CUTS[body]?.front), art: art(b.front) },
     { view: "top", x: 245, y: 232, w: 470, h: 200, silhouette: b.top.sil, shapes: withAnchor(b.top.shapes, PILLAR_ART[body]?.anchor["top"]), art: art(b.top) },
-    { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: withAnchor(b.rear.shapes, PILLAR_ART[body]?.anchor["rear"]), art: art(b.rear) },
+    { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: withCut(withAnchor(b.rear.shapes, PILLAR_ART[body]?.anchor["rear"]), CAR_CUTS[body]?.rear), art: art(b.rear) },
   ];
   defsCache.set(body, defs);
   return defs;

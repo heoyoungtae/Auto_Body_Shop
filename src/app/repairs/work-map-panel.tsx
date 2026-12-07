@@ -7,6 +7,7 @@ import { PART_TASKS } from "@/modules/repair/parts-task";
 import { processLabel } from "@/modules/repair/work-rules";
 import { sinceText, type WmRow } from "@/modules/repair/work-map";
 import { CarMap, type MapFill, type MapPin } from "./car-map";
+import { SmallPartArt, smallArtKind } from "./part-art";
 import { PriorLegend, priorPins, progressFills, progressPins, PROGRESS } from "./damage-map";
 
 type Damage = typeof roDamage.$inferSelect;
@@ -76,16 +77,30 @@ function TaskBox({ r, p, small = false }: { r: WmRow; p: string; small?: boolean
 }
 
 /** 탈부착 파츠 그림: 차 그림에서 그 부위만 오려 낸다. 앞·뒤 부품은 앞·뒷모습, 옆 부품은 그쪽 옆모습 */
+/** path 글의 숫자로 대략 상자(직선 경로만 — 오려 낸 모양은 M·L 뿐) */
+function pathBox(d: string): [number, number, number, number] {
+  const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const xs = n.filter((_, i) => i % 2 === 0);
+  const ys = n.filter((_, i) => i % 2 === 1);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  return [x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0];
+}
+
 function PartCut({ part, car, color, id }: { part: string; car?: CarLook; color: string; id: string }) {
   const body = car?.body ?? "sedan";
   const views = viewsOf(part, body);
+  const defs = viewDefsOf(body);
+  // 오려 낸 정확한 모양(앞·뒷모습 범퍼·그릴·램프·트렁크)이 있는 면 먼저
+  const cutView = views.find((vw) => defs.find((d) => d.view === vw)?.shapes.some((x) => x.part === part && x.cut));
   const pref: View[] = /^f_|headlamp|grille|hood/.test(part) ? ["front", "top"] : /^r_bumper|taillamp|trunk/.test(part) ? ["rear", "top"] : [];
-  const view = pref.find((v) => views.includes(v)) ?? views[0];
-  const v = viewDefsOf(body).find((d) => d.view === view);
+  const view = cutView ?? pref.find((v) => views.includes(v)) ?? views[0];
+  const v = defs.find((d) => d.view === view);
   const s = v?.shapes.find((x) => x.part === part);
   if (!v || !s) return null;
-  const [bx, by, bw, bh] = s.box;
-  const pad = 4;
+  const d = s.cut ?? s.d;
+  const [bx, by, bw, bh] = s.cut ? pathBox(s.cut) : s.box;
+  const pad = 3;
   const w = bw + pad * 2;
   const h = bh + pad * 2;
   const W = Math.min(176, Math.round((64 * w) / h));
@@ -100,17 +115,18 @@ function PartCut({ part, car, color, id }: { part: string; car?: CarLook; color:
           <path d={v.silhouette} />
         </clipPath>
         <clipPath id={`${id}-p`}>
-          <path d={s.d} />
+          <path d={d} />
         </clipPath>
       </defs>
       <g transform={v.flip ? `translate(${2 * bx + bw},0) scale(-1,1)` : undefined}>
         <g clipPath={s.clip === false ? undefined : `url(#${id}-sil)`}>
           <g clipPath={`url(#${id}-p)`}>
-            <path d={s.d} fill="var(--car-body)" />
-            <path d={s.d} fill={color} opacity={0.38} />
+            <path d={d} fill="var(--car-body)" />
+            <path d={d} fill={color} opacity={0.38} />
             <image href={v.art.img} x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} preserveAspectRatio="none" className="cm-art" filter={`url(#${id}-ink)`} />
           </g>
         </g>
+        {s.cut && <path d={d} fill="none" stroke="var(--car-ink)" strokeWidth={0.9} strokeLinejoin="round" opacity={0.7} />}
       </g>
     </svg>
   );
@@ -174,7 +190,13 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
               {detach.map((r) => (
                 <li key={r.key} className="flex items-center gap-2.5 lg:flex-col lg:items-start lg:gap-1">
                   <div className="relative shrink-0 pt-1 pl-1">
-                    {r.mapPart ? <PartCut part={r.mapPart} car={car} color={PROGRESS[r.state].color} id={`cut-${r.key.replace(/[^a-zA-Z0-9가-힣]/g, "")}`} /> : <span className="block rounded border border-dashed border-[var(--line-strong)] px-3 py-2 text-xs text-[var(--muted)]">그림 없음</span>}
+                    {r.mapPart ? (
+                      <PartCut part={r.mapPart} car={car} color={PROGRESS[r.state].color} id={`cut-${r.key.replace(/[^a-zA-Z0-9가-힣]/g, "")}`} />
+                    ) : smallArtKind(r.smallKind, r.rscPart) ? (
+                      <SmallPartArt kind={smallArtKind(r.smallKind, r.rscPart)!} color={PROGRESS[r.state].color} width={120} />
+                    ) : (
+                      <span className="block rounded border border-dashed border-[var(--line-strong)] px-3 py-2 text-xs text-[var(--muted)]">그림 없음</span>
+                    )}
                     <span className="absolute top-0 left-0">
                       <Num r={r} />
                     </span>

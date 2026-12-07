@@ -228,7 +228,13 @@ export function CarMap({
                 {/* 떼어 낸 자리(차체): 선화 위에 빗금·점선 */}
                 {myHatch.map((f, i) => {
                   const s = v.shapes.find((x) => x.part === f.part)!;
-                  const g = (
+                  // 오려 낸 부품 모양이 있으면 그 모양 그대로(범퍼 등), 없으면 부위 구역
+                  const g = s.cut ? (
+                    <g>
+                      <path d={s.cut} fill={`url(#${uid}-hatch)`} />
+                      <path d={s.cut} className="cm-hatch-edge" />
+                    </g>
+                  ) : (
                     <g clipPath={`url(#${uid}-p-${v.view}-${s.part})`}>
                       <path d={s.d} fill={`url(#${uid}-hatch)`} />
                       <path d={s.d} className="cm-hatch-edge" />
