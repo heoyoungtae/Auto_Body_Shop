@@ -76,15 +76,15 @@ describe("테크베이 현황판 공정 단계(관제 파츠×작업, 검사는 
     expect(stageOfProcess("rework")).toBe("inspect");
   });
   it("차의 지금 단계: 하는 칸 중 가장 앞 작업, 없으면 남은 칸 중 가장 앞 작업에서 대기, 다 끝나면 검사", () => {
-    expect(tbStageOf("in", [])).toEqual({ stage: "intake", doing: false });
-    expect(tbStageOf("est", [])).toEqual({ stage: "intake", doing: false });
-    expect(tbStageOf("work", [st("detach", true, true), st("paint", true)])).toEqual({ stage: "paint", doing: true });
+    expect(tbStageOf("in", [])).toMatchObject({ stage: "intake", doing: false });
+    expect(tbStageOf("est", [])).toMatchObject({ stage: "intake", doing: false });
+    expect(tbStageOf("work", [st("detach", true, true), st("paint", true)])).toMatchObject({ stage: "paint", doing: true });
     // 앞범퍼 조색/도장 중 + 차체 부착 중 → 조색/도장(가장 뒤처진 작업). 예전엔 '조립·검사'로 보였음
-    expect(tbStageOf("work", [st("assemble", true, false, "차체"), st("paint", true, false, "앞범퍼")])).toEqual({ stage: "paint", doing: true });
-    expect(tbStageOf("hold", [st("detach", true, true), st("putty")])).toEqual({ stage: "putty", doing: false });
-    expect(tbStageOf("wait", [st("detach", true, true)])).toEqual({ stage: "inspect", doing: false });
-    expect(tbStageOf("qc", [st("detach", true, true)])).toEqual({ stage: "inspect", doing: true });
-    expect(tbStageOf("ready", [])).toEqual({ stage: "ready", doing: false });
+    expect(tbStageOf("work", [st("assemble", true, false, "차체"), st("paint", true, false, "앞범퍼"), st("assemble", true, false, "기타 부품")])).toEqual({ stage: "paint", doing: true, now: ["paint", "assemble"] });
+    expect(tbStageOf("hold", [st("detach", true, true), st("putty")])).toMatchObject({ stage: "putty", doing: false });
+    expect(tbStageOf("wait", [st("detach", true, true)])).toMatchObject({ stage: "inspect", doing: false });
+    expect(tbStageOf("qc", [st("detach", true, true)])).toMatchObject({ stage: "inspect", doing: true });
+    expect(tbStageOf("ready", [])).toMatchObject({ stage: "ready", doing: false });
   });
   it("진행 막대: 관제 작업 차례·파츠 차례로, 칸마다 끝/하는 중/남음, 맨 끝 검사", () => {
     const segs = tbSegs("work", [

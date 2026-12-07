@@ -53,6 +53,8 @@ export type TvCar = {
   /** 테크베이용 현황판: 지금 서 있는 공정 단계·그 공정을 하고 있나·공정 막대 칸마다의 단계 */
   stage: TbStage;
   doing: boolean;
+  /** 지금 하고 있는 작업 모두(관제 작업 차례), 대기면 기다리는 작업 하나 */
+  now: TbStage[];
   /** 진행 막대 칸(관제 작업 차례, 맨 끝 검사) */
   segs: TbSeg[];
   /** 공정(순서대로) — 입고 차량 현황표의 남은 작업 */
@@ -257,8 +259,11 @@ export async function tvBoard(db: Db, now = new Date(), scope: TvScope & { label
   // 흐름 요약: 공정 단계별 대수(그중 지금 작업 중인 차)
   const stageCount = Object.fromEntries(TB_STAGE_KEYS.map((k) => [k, { n: 0, doing: 0 }])) as Record<TbStage, { n: number; doing: number }>;
   for (const c of board) {
-    stageCount[c.stage].n++;
-    if (c.doing) stageCount[c.stage].doing++;
+    // 파츠마다 다른 작업을 함께 하는 차는 하는 작업 칸마다 센다(대표 2026-12-08 "작업중인 공정을 모두")
+    for (const st of c.now) {
+      stageCount[st].n++;
+      if (c.doing) stageCount[st].doing++;
+    }
   }
   const gone: TvGone[] = (scope.workplaceId ? [] : outToday).map((o) => ({ id: o.id, plate: o.plate, model: o.model ?? "", at: hhmm(o.at!), orderNo: orderOf(o.consultationId) }));
 

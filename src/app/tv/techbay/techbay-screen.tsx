@@ -166,10 +166,13 @@ export function TechbayScreen({ initial, k, signedIn, help }: { initial: TvData;
                   <span className="plate">{plateText(c.plate)}</span>
                   <span className="model">{c.model}</span>
                   <span className="ord">{c.orderNo ?? "-"}</span>
-                  <span>
-                    <b className={`tv-chip${c.doing ? "" : " tb-wait"}`} style={{ ["--c" as string]: TB_STAGES[c.stage].color, color: c.doing ? "#0b0f14" : undefined }}>
-                      {TB_STAGES[c.stage].label}
-                    </b>
+                  {/* 작업 중인 공정 모두(관제 작업 차례), 여러 개면 작게 촘촘히 */}
+                  <span className={`tb-now${c.now.length > 1 ? " many" : ""}`}>
+                    {c.now.map((st) => (
+                      <b key={st} className={`tv-chip${c.doing ? "" : " tb-wait"}`} style={{ ["--c" as string]: TB_STAGES[st].color, color: c.doing ? "#0b0f14" : undefined }}>
+                        {TB_STAGES[st].label}
+                      </b>
+                    ))}
                   </span>
                   <span className="proc">
                     <span className="now">
@@ -235,7 +238,8 @@ const TB_CSS = `
 .tb-tile b{font-size:2.1em;line-height:1.1;font-variant-numeric:tabular-nums}
 .tb-tile small{font-size:.7em;color:#9fb0c6;white-space:nowrap}
 .tb-main{flex:1;min-height:0;display:flex;flex-direction:column;padding:.7em 1.6em .5em}
-.tv-row.tb{grid-template-columns:10.5em 8em 8em 9em minmax(0,1fr) 4.5em 7em}
+.tv-row.tb{grid-template-columns:10.5em 8em 8em 12em minmax(0,1fr) 4.5em 7em}
+.tb-now{display:flex;flex-wrap:wrap;gap:.2em;align-items:center}.tb-now.many .tv-chip{font-size:.9em;padding:0 .45em}
 .tv-row.tb .ord{color:#c8d5e6;font-variant-numeric:tabular-nums}
 .tv-row.tb .indate{color:#9fb0c6;font-variant-numeric:tabular-nums}
 .tb-wait{background:none!important;border:3px solid var(--c);color:#eef3fa;padding:0 .5em}

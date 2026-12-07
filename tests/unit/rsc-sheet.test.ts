@@ -95,6 +95,7 @@ const car = (
     orderNo: null,
     stage: "detach",
     doing: false,
+    now: ["detach"],
     segs: [],
     steps,
   }) as TvCar;
