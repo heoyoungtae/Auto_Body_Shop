@@ -23,6 +23,8 @@ import { RscCard, RscFillCard, RscSheetCard } from "./rsc-card";
 import { RscFollowCard } from "./rsc-follow-card";
 import { rscFollowInfo } from "@/modules/partner/rsc-follow";
 import { linkOpts } from "@/modules/repair/item-link-store";
+import { loadReworkConfig } from "@/modules/repair/rework-store";
+import { ReworkConfigCard } from "./rework-config-card";
 import { BaseRulesCard, ColorCard, ConnectCard, LinkCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 
 const TECHBAY_TABS = [
@@ -31,6 +33,7 @@ const TECHBAY_TABS = [
   { v: "words", label: "기억한 말" },
   { v: "rsc", label: "관제시스템" },
   { v: "link", label: "번호 잇기" },
+  { v: "rework", label: "재접수·보증" },
   { v: "tv", label: "TV 현황판" },
   { v: "price", label: "단가" },
 ] as const;
@@ -73,6 +76,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "rsc" && <RscFollowCard info={await rscFollowInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "rsc" && <RscFillCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "link" && <LinkCard o={await linkOpts(db)} canEdit={user.roles.includes("owner")} />}
+        {tab === "rework" && <ReworkConfigCard cfg={await loadReworkConfig(db)} canEdit={can(user, "diag.confirm")} warrantyMonths={(await loadPolicy(db))["warranty.paint_months"]} />}
         {tab === "tv" && (await tvCard(db, user, back))}
         {tab === "price" && (await priceCard(db))}
       </Panels>

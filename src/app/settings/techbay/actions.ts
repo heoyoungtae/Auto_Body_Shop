@@ -152,3 +152,17 @@ export async function techbayLinkAction(form: FormData) {
   }
   redirect(noticeUrl(back, "요청 항목 점검 알림을 저장했습니다"));
 }
+
+/** 재접수·보증 기준(대표 2026-12-07): 알림 켬·재접수 낱말·흠 종류. 공장장·대표 */
+export async function reworkConfigAction(form: FormData) {
+  const user = await requireUser();
+  const back = "/settings/techbay?tab=rework";
+  try {
+    const { saveReworkConfig } = await import("@/modules/repair/rework-store");
+    const { wordsFrom } = await import("@/modules/repair/rework-rules");
+    await saveReworkConfig(await getDb(), user, { on: form.getAll("on").map(String).includes("on"), words: wordsFrom(str(form, "words")), defects: wordsFrom(str(form, "defects")) });
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, "재접수·보증 기준을 저장했습니다"));
+}

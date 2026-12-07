@@ -1,4 +1,6 @@
 import { damageTags, lineLabeler } from "@/modules/repair/item-link";
+import { REWORK_MODES, warrantyLoss, type Rework } from "@/modules/repair/rework-rules";
+import { lineWarrantyAction } from "../../../rework-actions";
 import { techbayOrderOfRo } from "@/modules/repair/item-link-store";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../../../_print-link";
@@ -923,6 +925,8 @@ export default async function EstimatePage({
   ]);
   const canWrite = can(user, "estimate.write");
   const draft = e.status === "draft" && canWrite;
+  // 보증 재작업 수리 건(대표 2026-12-07): 줄마다 보증(0원)·유상
+  const rwMode = (e.ro.rework as Rework | null)?.mode ?? null;
   // 동시 수정 확인 표(고치기 양식마다)
   const [freshHead, freshLines] = draft
     ? await Promise.all([
@@ -1656,6 +1660,27 @@ export default async function EstimatePage({
                               </button>
                             </form>
                           )}
+                          {(l.warrantyWon != null || (draft && rwMode)) && (
+                            // 보증 재작업 줄(대표 2026-12-07): 0원, 원래 금액은 따로 남는다
+                            <span className="my-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+                              {l.warrantyWon != null && (
+                                <Badge tone="warn">
+                                  보증 0원 · 원래 {won(l.category === "part" ? l.qty * l.warrantyWon : l.warrantyWon)}
+                                </Badge>
+                              )}
+                              {draft && rwMode && (
+                                <form action={lineWarrantyAction} className="inline">
+                                  <input type="hidden" name="roId" value={roId} />
+                                  <input type="hidden" name="estimateId" value={eid} />
+                                  <input type="hidden" name="lineId" value={l.id} />
+                                  <input type="hidden" name="on" value={l.warrantyWon != null ? "0" : "1"} />
+                                  <button type="submit" className={`${buttonClass("secondary")} h-7! min-h-0! px-2! text-xs`}>
+                                    {l.warrantyWon != null ? "유상으로" : "보증(0원)으로"}
+                                  </button>
+                                </form>
+                              )}
+                            </span>
+                          )}
                           {l.partNo && (
                             <span className="block text-xs text-[var(--muted)]">
                               부품번호 {l.partNo}
@@ -1697,6 +1722,13 @@ export default async function EstimatePage({
                   })}
                 </tbody>
                 <tfoot className="border-t-2 border-[var(--line-strong)] text-sm">
+                  {rwMode && warrantyLoss(e.lines) > 0 && (
+                    <tr>
+                      <td colSpan={canMove ? 8 : 7} className="py-1.5 pr-2 text-right text-[var(--warn)]">
+                        보증 재작업({REWORK_MODES[rwMode]}) · 받지 않는 금액 {won(warrantyLoss(e.lines))}(부가세 별도)
+                      </td>
+                    </tr>
+                  )}
                   <tr>
                     <td
                       colSpan={canMove ? 6 : 5}

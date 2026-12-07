@@ -47,6 +47,11 @@ import { intakeAction, reopenAction, techbayGapAction } from "../actions";
 import { BodyDiagram } from "../body-diagram";
 import { Diagnosis } from "../diagnosis";
 import { ItemLinkCard } from "../item-link-card";
+import { ReworkCard } from "../rework-card";
+import { reworkView } from "@/modules/repair/rework-store";
+import { warrantyLoss } from "@/modules/repair/rework-rules";
+import { estimateLine as estimateLineT } from "@/db/schema";
+import { eq as eqOp } from "drizzle-orm";
 import { itemLinkOf } from "@/modules/repair/item-link-store";
 import { damageTags } from "@/modules/repair/item-link";
 import type { CheckedLine } from "@/modules/partner/techbay-items";
@@ -149,6 +154,10 @@ export default async function RepairDetail({
   const link = linkAll && { ...linkAll, issues: ["ready", "delivered"].includes(r.status) ? linkAll.issues : linkAll.issues.filter((i) => i.at !== "release") };
   const reqPick = isTb ? (((portal?.o.checked as { lines?: CheckedLine[] } | null)?.lines ?? []).map((l) => ({ no: l.no, text: l.text }))) : undefined;
   const dmgTags = Object.fromEntries(damageTags(r.damages, !!isTb));
+  // 보증 재작업(대표 2026-12-07): 정했거나 재접수로 보이는 차만 패널이 나온다
+  const rw = !["cancelled"].includes(r.status) ? await reworkView(db, r.id) : null;
+  const rwLines = rw && estimates[0] ? await db.select().from(estimateLineT).where(eqOp(estimateLineT.estimateId, estimates[0].id)) : [];
+  const rwDamages = [...r.damages].sort((a, b) => a.seq - b.seq).map((d) => ({ id: d.id, label: `${d.seq}. ${dmgTags[d.id] ? `${dmgTags[d.id]} ` : ""}${partLabel(d.part)}${d.subPart ? ` ${d.subPart}` : ""}` }));
   const canWrite = can(user, "repair.write");
   // 내 차 수첩(고객용)에서 보일 사진
   const custPhotos = await photoChoices(db, r.id);
@@ -835,6 +844,18 @@ export default async function RepairDetail({
               </Card>
             )}
             {/* 요청 항목 진행표는 작업 패널 앞(대표 2026-12-06) */}
+            {rw && r.status !== "delivered" && (
+              <ReworkCard
+                roId={r.id}
+                v={rw}
+                lines={rwLines}
+                estimateNo={estimates[0]?.docNo ?? null}
+                damages={rw.rework ? rwDamages : []}
+                canEdit={can(user, "repair.write") || can(user, "consult.write")}
+                canClear={can(user, "diag.confirm")}
+                loss={warrantyLoss(rwLines)}
+              />
+            )}
             {link && <ItemLinkCard rows={link.rows} issues={link.issues} />}
             {show("work") && (r.status === "working" || wos.length > 0 || view === "work") && (
               <div id="work" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">

@@ -11,6 +11,10 @@ import { HelpButton } from "../../../_help-drawer";
 import { CarMap, type MapPin, PinIcon, type PinShape } from "../../../repairs/car-map";
 import { SubmitButton } from "../../../_submit";
 import { Badge, Button, Card } from "../../../_ui";
+import { ReworkFields } from "../../../repairs/rework-fields";
+
+/** 재접수(보증 재작업) 고르기 값(대표 2026-12-07) */
+export type CheckRework = { text: string | null; priors: { value: string; label: string }[]; mode: string; priorRoId: string | null };
 
 const KINDS: Record<ZoneKind, { color: string; shape: PinShape }> = {
   D: { color: "#dc2626", shape: "circle" },
@@ -27,7 +31,7 @@ type D = LineDecision & { remember?: boolean };
 /** 배운 답(대표 2026-12-07): 같은 문장에 직원이 지난번들에 고른 것 */
 export type LineSuggest = { d: LineDecision; label: string; n: number; hit: number; fixed: boolean };
 
-export function TechbayCheckForm({ consultId, items, words, rules, car, suggest = {}, action }: { consultId: string; items: { type: string; content: string }[]; words: Word[]; rules?: RuleOverrides; car: CarLook; suggest?: Record<number, LineSuggest>; action: (f: FormData) => Promise<void> }) {
+export function TechbayCheckForm({ consultId, items, words, rules, car, suggest = {}, rework, action }: { consultId: string; items: { type: string; content: string }[]; words: Word[]; rules?: RuleOverrides; car: CarLook; suggest?: Record<number, LineSuggest>; rework?: CheckRework; action: (f: FormData) => Promise<void> }) {
   // 배운 답이 있는 줄은 그 답으로 채워 둔다(추천일 뿐, 직원이 바꾸거나 '배운 답 빼기'로 되돌린다)
   const [dec, setDec] = useState<Record<number, D>>(() => Object.fromEntries(Object.entries(suggest).map(([no, s]) => [Number(no), { ...s.d }])));
   const [unused, setUnused] = useState<Set<number>>(new Set());
@@ -219,6 +223,17 @@ export function TechbayCheckForm({ consultId, items, words, rules, car, suggest 
         </ol>
       </Card>
       <div className="space-y-4 xl:sticky xl:top-[4.5rem]">
+        {rework && (
+          <Card title="재접수·보증 재작업" help={{ kind: "panel", id: "tb.rework" }}>
+            {rework.text ? (
+              <p className="mb-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">⚠ 재접수일 수 있습니다: {rework.text}</p>
+            ) : (
+              <p className="mb-2 text-xs text-[var(--muted)]">같은 차의 보증 기간 안 수리 건도, 메모의 재접수 낱말도 없습니다. 보증으로 다시 고치는 차면 아래에서 고르세요.</p>
+            )}
+            <ReworkFields withNone priors={rework.priors} d={{ mode: rework.mode, priorRoId: rework.priorRoId }} />
+            <p className="mt-2 text-xs text-[var(--muted)]">보증을 고르면 입고할 때 요청 줄마다 견적 줄이 0원(보증)으로 만들어지고 불만 처리부에 자동 접수됩니다. 유상인 줄은 견적 화면에서 줄마다 풉니다. 까닭은 나중에 적어도 됩니다.</p>
+          </Card>
+        )}
         <Card title="차 그림" help={{ kind: "panel", id: "tb.map" }}>
           <CarMap pins={pins} car={car} label="테크베이 작업 항목 손상 부위" />
           <p className="mt-2 text-xs text-[var(--muted)]">번호는 손상 부위 줄의 순서입니다. 입고 도면에는 수리할 곳(O)으로 찍히고, 진단 줄은 요청 한 줄마다 따로 만들어집니다.</p>

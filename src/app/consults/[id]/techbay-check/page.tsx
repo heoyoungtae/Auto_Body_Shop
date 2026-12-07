@@ -2,6 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
 import { techbayCheckView } from "@/modules/partner/techbay-check";
+import { reworkHintOf, vehicleRos } from "@/modules/repair/rework-store";
+import { priorLabel } from "@/modules/repair/rework-rules";
 import { requireUser } from "../../../_lib/session";
 import { Card, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { techbayCheckAction } from "./actions";
@@ -17,6 +19,11 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
   const v = await techbayCheckView(await getDb(), id);
   if (!v) notFound();
   if (v.consult.result === "converted") redirect(`/consults/${id}`);
+  // 재접수(보증 재작업)일 수 있으면 알리고 고르게 한다(대표 2026-12-07, 막지 않음)
+  const db = await getDb();
+  const hint = await reworkHintOf(db, id);
+  const priors = v.consult.vehicleId ? (await vehicleRos(db, v.consult.vehicleId)).map((p) => ({ value: p.id, label: priorLabel(p) })) : [];
+  const rework = { text: hint?.text ?? null, priors, mode: hint?.words.length ? "all" : "none", priorRoId: hint?.prior[0]?.id ?? null };
   return (
     <>
       <PageTitle
@@ -32,7 +39,7 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
         {notice && <Notice>{notice}</Notice>}
       </div>
       {v.items.length ? (
-        <TechbayCheckForm consultId={id} items={v.items} words={v.words} rules={v.rules} car={v.car} suggest={v.suggest} action={techbayCheckAction} />
+        <TechbayCheckForm consultId={id} items={v.items} words={v.words} rules={v.rules} car={v.car} suggest={v.suggest} rework={rework} action={techbayCheckAction} />
       ) : (
         <Card title="작업 항목 없음" help={{ kind: "panel", id: "tb.check" }}>
           <p className="text-sm text-[var(--muted)]">이 주문에는 작업 항목이 없습니다. 상담에서 &lsquo;입고 시작&rsquo;을 누르면 바로 입고됩니다.</p>

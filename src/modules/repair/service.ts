@@ -39,7 +39,7 @@ import {
   type PhotoSlot,
 } from "./rules";
 import { bodyOf, cleanCells, isView, shapeOf, viewsOf } from "./body-map";
-import { checkedLines, needsTechbayCheck, settleTechbayLine, techbayGaps } from "@/modules/partner/techbay-check";
+import { checkedLines, checkedRework, needsTechbayCheck, settleTechbayLine, techbayGaps } from "@/modules/partner/techbay-check";
 import type { LineItem, OurMethod } from "@/modules/partner/techbay-items";
 
 export class RepairError extends UserError {}
@@ -62,7 +62,7 @@ export async function startRepair(db: Db, actorId: string, consultationId: strin
   if (c.result === "declined") throw new RepairError("거절·보류된 상담입니다. 다시 온 것이면 '이 값으로 새 상담'으로 상담을 새로 쓰고 입고하세요");
   // 테크베이 주문: 작업 항목을 줄마다 확인해야 입고한다(대표 결정 2026-11-22)
   if (await needsTechbayCheck(db, consultationId)) throw new TechbayCheckNeeded(consultationId);
-  return db.transaction(async (tx) => {
+  const made = await db.transaction(async (tx) => {
     const docNo = await branchDocNo(tx, "RO", now, c.branchId);
     const [ro] = await tx
       .insert(repairOrder)
@@ -75,6 +75,16 @@ export async function startRepair(db: Db, actorId: string, consultationId: strin
     await writeAudit(tx, { actorId, action: "repair.create", entityType: "repair_order", entityId: docNo, after: { consult: c.docNo } });
     return { id: ro.id, created: true };
   });
+  // 입고 전 확인에서 '보증 재작업'을 골랐으면 수리 건에 넘긴다(대표 2026-12-07). 실패해도 입고는 그대로
+  const rw = await checkedRework(db, consultationId);
+  if (rw) {
+    const { setRework } = await import("./rework-store");
+    const { rolesOf } = await import("@/modules/approval/line");
+    await setRework(db, { id: actorId, roles: await rolesOf(db, actorId) }, made.id, rw, now).catch((e) => {
+      if (!(e instanceof UserError)) throw e;
+    });
+  }
+  return made;
 }
 
 /** 상담 부위 → 입고 도면 O 표시(같은 부위·면·칸은 한 번) */

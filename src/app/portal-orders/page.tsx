@@ -6,6 +6,7 @@ import { seoulDateTime } from "@/modules/platform/time";
 import { liveOf, portalCustomers, portalOrders, techbayIntakeOrders, techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
+import { reworkHintForOrder, reworkHintOf } from "@/modules/repair/rework-store";
 import { techbayOrderPreviews, techbayPreview, type TechbayPreview } from "@/modules/partner/techbay-preview";
 import { AssistForm } from "../_assist";
 import { koMoney } from "../_format";
@@ -70,11 +71,18 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   const byTab: Record<Tab, typeof list> = { wait: [], in: [], done: [] };
   for (const o of list) byTab[stageOf(o)].push(o);
   // 상담만 만든 접수 건(입고 전)의 예상 견적과 다음 할 곳(작업 내용 확인 또는 상담)
-  const waitInfo = new Map<string, { p: TechbayPreview | null; check: boolean }>();
+  const waitInfo = new Map<string, { p: TechbayPreview | null; check: boolean; rw: string | null }>();
   for (const o of byTab.wait) {
     if (o.o.platform !== "techbay" || !o.o.consultationId) continue;
-    waitInfo.set(o.o.id, { p: await techbayPreview(db, o.o.consultationId).catch(() => null), check: await needsTechbayCheck(db, o.o.consultationId) });
+    waitInfo.set(o.o.id, { p: await techbayPreview(db, o.o.consultationId).catch(() => null), check: await needsTechbayCheck(db, o.o.consultationId), rw: (await reworkHintOf(db, o.o.consultationId))?.text ?? null });
   }
+  // 재접수(보증 재작업)일 수 있는 주문(대표 2026-12-07): 번호판 옆 표시, 마우스를 올리면 까닭
+  const freshRw = new Map<string, string>();
+  for (const r of fresh) {
+    const h = await reworkHintForOrder(db, r);
+    if (h) freshRw.set(r.hashId, h.text);
+  }
+  const rwMark = (t: string | null | undefined) => (t ? <span title={`재접수(보증 재작업)일 수 있음: ${t}`} className="ml-1 rounded bg-[var(--warn-soft)] px-1 text-xs font-normal text-[var(--warn)]">재접수?</span> : null);
   const counts: Record<Tab, number> = { wait: fresh.length + byTab.wait.length, in: byTab.in.length, done: byTab.done.length };
   // 처음 여는 목록: 입고할 접수 건이 있으면 상품화접수, 없으면 입고완료
   const tab: Tab = isTab(q.tab) ? q.tab : counts.wait ? "wait" : "in";
@@ -204,7 +212,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                       )}
                                     </td>
                                     <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTime(r.requestedAt).slice(5, 11) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}</td>
+                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId))}</td>
                                     <td className={`${td} text-xs`}>{car || "-"}</td>
                                     <td className={`${td} max-w-80 text-xs text-[var(--muted)]`} title={r.items.map((i) => i.content).join("\n")}>
                                       <span className="line-clamp-2">{reqText(r.items) || "항목 없음"}</span>
@@ -234,7 +242,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                       )}
                                     </td>
                                     <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTime(o.o.requestedAt).slice(5, 11) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}</td>
+                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw)}</td>
                                     <td className={`${td} text-xs`}>{o.customerName}</td>
                                     <td className={`${td} text-xs text-[var(--muted)]`}>
                                       {o.o.consultationId && (
