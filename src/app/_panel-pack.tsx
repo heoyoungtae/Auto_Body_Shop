@@ -24,13 +24,18 @@ export function holdPack(ms = 1500, from?: Element | null) {
 }
 const held = () => performance.now() < holdUntil;
 
+/** 화면에 자리를 차지하는 것(숨김·높이 0 인 빈 상자 아님) */
+const shown = (c: Element) => c.getClientRects().length > 0 && c.getBoundingClientRect().height > 0;
+
 const isPanel = (el: Element): boolean => {
   const t = el.tagName;
   if (t === "SECTION" || t === "FIELDSET" || t === "DETAILS" || t === "ARTICLE") return true;
   // 패널을 위아래로 쌓은 열 상자(div > section, section …). 맨 위가 패널을 감싼 상자(div#portal, 넓은 화면에서만 보이는 묶음 등)여도
   // 패널 열 상자다(수리 건 화면이 여기 걸려 오른쪽 아래가 비었다, 2026-12-06)
   if (t !== "DIV" && t !== "FORM") return false;
-  const first = (Array.from(el.children) as HTMLElement[]).find((c) => c.getClientRects().length);
+  // 속이 빈 상자(넓은 화면에서만 보이는 견적·부품 묶음이 이 단계엔 비었을 때 등)는 건너뛴다. 빈 상자를 맨 위로 보면
+  // 패널 열로 못 알아봐 옆 칸 아래가 끝까지 빈다(대표 지적 2026-12-07 수리 건)
+  const first = (Array.from(el.children) as HTMLElement[]).find(shown);
   return !!first && isPanel(first);
 };
 
@@ -97,7 +102,7 @@ function unstick(g: HTMLElement) {
 function matchSide(g: HTMLElement) {
   unfloat(g);
   unstick(g);
-  const kids = (Array.from(g.children) as HTMLElement[]).filter((c) => c.getClientRects().length);
+  const kids = (Array.from(g.children) as HTMLElement[]).filter(shown);
   const clear = () => {
     for (const c of Array.from(g.children) as HTMLElement[]) {
       if (!c.dataset.autoMatch) continue;
@@ -182,7 +187,7 @@ const MEMO = new WeakMap<HTMLElement, { key: string; items: HTMLElement[]; cols:
 let settleUntil = 0;
 const settled = () => performance.now() > settleUntil;
 
-const visible = (e: HTMLElement) => (Array.from(e.children) as HTMLElement[]).filter((c) => c.getClientRects().length);
+const visible = (e: HTMLElement) => (Array.from(e.children) as HTMLElement[]).filter(shown);
 
 /** 테두리·여백·바탕 없이 패널을 묶기만 한 상자(display: contents 로 풀어도 보이는 것이 같다) */
 function plainBox(e: HTMLElement) {
@@ -318,14 +323,23 @@ function float(g: HTMLElement, kids: HTMLElement[]) {
   const from = foldFrom && held() && g.contains(foldFrom) ? (side.contains(foldFrom) ? -1 : items.findIndex((e) => e.contains(foldFrom))) : null;
   const cols: ("L" | "S" | "F")[] = [];
   let L = 0, S = 0, lastTop = 0;
+  // 지금 띠(전체 폭 패널 아래)의 시작 줄
+  let floor = 0;
   let lastL: Placed | null = null;
   let lastS: Placed | null = put(side, sc, 0, sideH);
   S = lastS.n;
   const level = () => {
-    // 두 칸 바닥을 맞춘다(짧은 칸 마지막 패널을 늘림)
+    // 두 칸 바닥을 맞춘다(짧은 칸 마지막 패널을 늘림). 마지막 패널이 접혀 있으면 그 위의 펼친 패널을 늘리고 접힌 패널은 아래로 민다
     const end = Math.max(L, S);
     const short = (L < S ? lastL : S < L ? lastS : null) as Placed | null;
-    if (short) short.n = end - short.at;
+    if (short) {
+      const lack = end - (short.at + short.n);
+      const col = placed.filter((q) => q.col === short.col && q.at <= short.at && q.at >= floor);
+      let k = col.length - 1;
+      while (k > 0 && folded(col[k].e)) k--;
+      col[k].n += lack;
+      for (let j = k + 1; j < col.length; j++) col[j].at += lack;
+    }
     L = S = end;
     lastL = lastS = null;
   };
@@ -444,11 +458,20 @@ function natural(c: HTMLElement) {
 /**
  * 늘려도 채울 내용이 없는 패널인가(대표 지시 2026-12-03 "내용이 많으면 모를까, 그렇지 않으면 늘리지 말 것").
  * 숨긴 목록 줄을 다 보여도 늘어난 자리의 절반을 못 채우고 빈 곳이 120px 넘게 남으면 늘리지 않는다.
+ * 다만 바닥 맞춤(대표 지적 2026-12-07 "패널이 아직도 바닥 맞춤까진 안 되어 있군", 수리 건에서 진단을 펼치니 옆 칸 아래가 빔):
+ * 늘어난 빈 곳이 화면 높이의 절반 안이면 늘려서 두 칸 바닥을 맞춘다. 그보다 크면(긴 표 옆 짧은 칸 등) 늘리지 않고
+ * 옆 칸이면 화면을 따라오게 한다.
  */
 function sparse(c: HTMLElement, room: number) {
   const used = natural(c) + shownMore(c).reduce((n, x) => n + x.getBoundingClientRect().height, 0);
-  return used < room / 2 && room - used > 120;
+  return used < room / 2 && room - used > 120 && room - used > innerHeight / 2;
 }
+
+/** 제목 줄 ▾ 로 접어 둔 패널(늘려도 제목만 있는 빈 상자가 되므로 늘리지 않는다) */
+const folded = (e: HTMLElement) => {
+  const p = lastPanel(e);
+  return !!p?.querySelector(':scope > .fold-head [data-fold-state="closed"]');
+};
 
 function hideMore(c: HTMLElement) {
   for (const e of shownMore(c)) e.hidden = true;
@@ -480,7 +503,7 @@ function equalize(kids: HTMLElement[]) {
     for (const i of last.values()) {
       const k = seg[i];
       const lack = bottom - rects[i].bottom;
-      if (lack < 1) continue;
+      if (lack < 1 || folded(k)) continue;
       const span = Number(k.style.gridRowEnd.replace("span ", "")) || 1;
       k.style.gridRowEnd = `span ${span + Math.ceil(lack / UNIT)}`;
       // 칸은 4px 단위라 늘인 칸에 맞추면 바닥이 1~3px 어긋난다. 높이를 직접 정해 가장 긴 열 바닥과 정확히 맞춘다
