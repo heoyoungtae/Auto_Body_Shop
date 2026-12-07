@@ -2,21 +2,30 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { BODY_PARTS, partLabel } from "@/modules/repair/body-map";
-import { DETACH_RULE_MAX, loadDetachRules, whenText } from "@/modules/repair/detach-rules";
+import { inArray } from "drizzle-orm";
+import { appUser, customer } from "@/db/schema";
+import { DETACH_RULE_MAX, loadDetachRules, loadRuleRequests, whenText } from "@/modules/repair/detach-rules";
+import { seoulDateTime } from "@/modules/platform/time";
 import { RULE_WHEN, whenOf } from "@/modules/repair/estimate-rules";
 import { CheckGroup, PartPairPick, SelectField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
-import { detachRuleOpAction, pairOnceAction, saveDetachRuleAction } from "./actions";
+import { decideRuleAction, detachRuleOpAction, pairOnceAction, saveDetachRuleAction } from "./actions";
 
 /** 견적 자동 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"): 진단 → 견적 줄을 만들 때 쓰는 규칙을 보고 고친다. 지금은 '작업할 때 함께 떼는 부품'(규칙마다 판금+도장·도장만·교환·탈부착만 중 고름) */
 export default async function EstimateRulesPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string; notice?: string }> }) {
   const { edit, error, notice } = await searchParams;
   const user = await requireUser();
   const canEdit = can(user, "settings.edit");
-  const { rules, saved, pairOnce } = await loadDetachRules(await getDb());
+  const db = await getDb();
+  const [{ rules, saved, pairOnce }, reqs] = await Promise.all([loadDetachRules(db), loadRuleRequests(db)]);
+  // 업체 규칙·요청한 사람 이름
+  const rateIds = [...new Set(rules.map((r) => r.rate).filter((x): x is string => !!x))];
+  const rateName = new Map((rateIds.length ? await db.select({ id: customer.id, name: customer.name }).from(customer).where(inArray(customer.id, rateIds)) : []).map((c) => [c.id, c.name]));
+  const byIds = [...new Set(reqs.map((q) => q.by))];
+  const byName = new Map((byIds.length ? await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, byIds)) : []).map((u) => [u.id, u.name]));
   const editing = canEdit ? (edit === "new" ? "new" : rules.find((r) => r.id === edit) ?? null) : null;
   const cur = editing && editing !== "new" ? editing : null;
   const paintOpts = BODY_PARTS.map((b) => ({ value: b.id, label: partLabel(b.id) }));
@@ -48,7 +57,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                   <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
                     <th className="py-1.5 pr-3 font-medium">작업 부위</th>
                     <th className="py-1.5 pr-3 font-medium">작업</th>
-                    <th className="py-1.5 pr-3 font-medium">함께 떼는 부위(탈부착 줄)</th>
+                    <th className="py-1.5 pr-3 font-medium">함께 떼는 부위·넣는 작업</th>
                     {canEdit && <th className="py-1.5" />}
                   </tr>
                 </thead>
@@ -63,7 +72,10 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                         {whenText(r)}
                         {!r.spot && <span className="text-xs text-[var(--muted)]"> (부분 도장 빼고)</span>}
                       </td>
-                      <td className="py-1.5 pr-3">{r.detach.map(partLabel).join(", ")}</td>
+                      <td className="py-1.5 pr-3">
+                        {[r.detach.length ? `${r.detach.map(partLabel).join(", ")} 탈부착` : "", ...(r.items ?? []).map((i) => `'${i.name}'`)].filter(Boolean).join(", ")}
+                        {r.rate && <span className="ml-1 rounded border border-[var(--line)] px-1 text-xs text-[var(--muted)]">{rateName.get(r.rate) ?? "업체"} 견적만</span>}
+                      </td>
                       {canEdit && (
                         <td className="py-1.5 text-right whitespace-nowrap">
                           {/* 글자 단추 대신 아이콘(대표 선호), 마우스를 올리면 리본으로 뜻을 보인다 */}
@@ -112,6 +124,43 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
           </form>
           {!canEdit && <p className="mt-2 text-sm">바꾸는 것은 대표가 합니다.</p>}
         </Card>
+        {reqs.length > 0 && (
+          <div id="requests" className="scroll-mt-20 xl:col-span-2">
+            <Card title={`직원이 요청한 규칙 ${reqs.length}`} help={{ kind: "panel", id: "set.ruleRequests" }}>
+              <ul className="divide-y divide-[var(--line)] text-sm">
+                {reqs.map((q) => (
+                  <li key={q.id} className="flex flex-wrap items-center gap-2 py-1.5">
+                    <span className="min-w-0 flex-1">
+                      {q.text}
+                      <span className="block text-xs text-[var(--muted)]">
+                        {byName.get(q.by) ?? "직원"} · {seoulDateTime(new Date(q.at))}
+                        {q.link && (
+                          <>
+                            {" · "}
+                            <Link href={q.link} className="text-[var(--accent)] hover:underline">
+                              그 견적
+                            </Link>
+                          </>
+                        )}
+                      </span>
+                    </span>
+                    {canEdit && (
+                      <form action={decideRuleAction} className="inline-flex gap-1.5">
+                        <input type="hidden" name="id" value={q.id} />
+                        <SubmitButton name="ok" value="1">
+                          받아들이기
+                        </SubmitButton>
+                        <SubmitButton name="ok" value="0" variant="secondary">
+                          물리기
+                        </SubmitButton>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </div>
+        )}
         <div id="edit" className={editing ? "xl:col-span-2" : undefined}>
           {editing ? (
             <Card title={cur ? "규칙 고치기" : "규칙 더하기"} help={{ kind: "panel", id: "set.detachRules" }}>
@@ -136,6 +185,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                 <li>이미 그 부위를 떼는 줄이 있으면(탈부착 함께·탈부착 번호·교환) 한 번만 넣습니다.</li>
                 <li>금액은 공임 기준표(업체 고객은 업체 단가표)의 &lsquo;탈부착(도장할 때)&rsquo; 단가입니다.</li>
                 <li>필요 없는 차는 견적에서 그 줄을 지우면 됩니다. 규칙을 바꾸면 다음에 만드는 견적부터 씁니다.</li>
+                <li>견적에서 손으로 더한 줄은 줄 옆 &lsquo;＋규칙으로&rsquo;로, 자동으로 들어간 줄을 빼고 싶으면 &lsquo;다음부터 안 넣기&rsquo;로 여기에 바로 넣습니다(대표 아닌 직원은 요청 → 위 &lsquo;직원이 요청한 규칙&rsquo;).</li>
               </ol>
             </Card>
           )}

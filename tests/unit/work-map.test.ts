@@ -1,0 +1,100 @@
+// 수리 건 작업 그림(대표 2026-12-07): 차체·탈부착·탈부착 없는 부위 나누기. 예시는 대표가 보낸 테크베이 차(요1 앞범퍼 한판도색·요2 가니쉬 교체·요3 사이드실 부분도색)
+import { describe, expect, it } from "vitest";
+import { damageStates, DEFAULT_DETACH_KINDS, sinceText, workMapRows, type WmCell, type WmDamage, type WmLine } from "@/modules/repair/work-map";
+
+const t0 = new Date("2026-12-07T01:00:00Z");
+const cell = (id: string, part: string, process: string, lineIds: string[], st: "wait" | "doing" | "done", extra: Partial<WmCell> = {}): WmCell => ({
+  id,
+  part,
+  process,
+  lineIds,
+  startedAt: st === "wait" ? null : t0,
+  endedAt: st === "done" ? t0 : null,
+  who: st === "wait" ? null : "박기사",
+  place: "A구역",
+  stat: null,
+  ...extra,
+});
+const damages: WmDamage[] = [
+  { id: "d1", seq: 1, part: "f_bumper", subPart: null },
+  { id: "d2", seq: 2, part: "f_bumper", subPart: null },
+  { id: "d3", seq: 3, part: "r_sill", subPart: null },
+  { id: "d4", seq: 4, part: "l_f_fender", subPart: null },
+];
+const lines: WmLine[] = [
+  { id: "l11", damageId: "d1", name: "앞범퍼 탈부착", category: "detach", laborCode: "RI-bumper" },
+  { id: "l12", damageId: "d1", name: "앞범퍼 도장", category: "paint", laborCode: "PNT-bumper" },
+  { id: "l21", damageId: "d2", name: "(g30) 앞범퍼 몰딩 우측", category: "part", laborCode: null },
+  { id: "l35", damageId: "d3", name: "조수석 사이드실 복원", category: "restore", laborCode: "RST-sill" },
+  { id: "l32", damageId: "d3", name: "조수석 사이드실 도장", category: "spot", laborCode: "SPOT" },
+  { id: "l41", damageId: "d4", name: "운전석 앞펜더 판금", category: "sheet", laborCode: "SHT-fender" },
+];
+const cells: WmCell[] = [
+  cell("a1", "앞범퍼", "detach", ["l11"], "doing"),
+  cell("a2", "앞범퍼", "putty", ["l12"], "wait"),
+  cell("a3", "앞범퍼", "paint", ["l12"], "wait"),
+  cell("a4", "앞범퍼", "assemble", ["l11"], "wait"),
+  cell("b1", "차체", "detach", ["l11"], "doing", { stat: "follow" }),
+  cell("b2", "차체", "assemble", ["l11"], "wait", { stat: "follow" }),
+  cell("b3", "차체", "sheet", ["l41"], "doing", { who: "최기사" }),
+  cell("g1", "가니쉬", "detach", ["l21"], "done"),
+  cell("g2", "가니쉬", "parts", ["l21"], "doing", { who: "김기사" }),
+  cell("g3", "가니쉬", "assemble", ["l21"], "wait"),
+  cell("e1", "기타 부품", "detach", ["l35"], "doing", { stat: "rsc_only" }),
+  cell("e2", "기타 부품", "assemble", ["l35"], "wait", { stat: "rsc_only" }),
+  cell("e3", "기타 부품", "putty", ["l35", "l32"], "wait"),
+  cell("e4", "기타 부품", "paint", ["l32"], "wait"),
+];
+
+describe("작업 그림 나누기", () => {
+  const rows = workMapRows(cells, lines, damages, { detachKinds: DEFAULT_DETACH_KINDS }, { rscPlace: new Map([["앞범퍼", "샌딩룸#12-1"]]) });
+  const by = (p: string) => rows.find((r) => r.rscPart === p)!;
+  it("견적에 탈부착·교체가 있는 파츠만 탈부착", () => {
+    expect(by("앞범퍼").detach).toBe(true);
+    expect(by("가니쉬").detach).toBe(true);
+    expect(by("기타 부품").detach).toBe(false);
+    expect(by("차체").detach).toBe(false);
+    expect(by("차체").body).toBe(true);
+  });
+  it("떼어 있음·그림 자리: 범퍼는 빗금 자리, 작은 부품(가니쉬)은 그림 구역 없음", () => {
+    expect(by("앞범퍼").off).toBe(true);
+    expect(by("앞범퍼").mapPart).toBe("f_bumper");
+    expect(by("가니쉬").off).toBe(true);
+    expect(by("가니쉬").mapPart).toBeNull();
+    // 작은 부품은 종류별 그림(줄 이름 '몰딩')
+    expect(by("가니쉬").smallKind).toBe("molding");
+    expect(by("앞범퍼").smallKind).toBeNull();
+  });
+  it("견적에 없는 관제 탈착·부착은 점선(extra), 진행에는 빼고 셈", () => {
+    const e = by("기타 부품");
+    expect(e.tasks.detach?.mark).toBe("extra");
+    expect(e.state).toBe("wait");
+    expect(e.now).toEqual({ process: "putty", doing: false, since: null });
+    expect(e.name).toBe("조수석 사이드실");
+  });
+  it("차체: 진행만 칸, 본 일(판금)의 진단 줄은 앞펜더", () => {
+    const b = by("차체");
+    expect(b.tasks.detach?.mark).toBe("follow");
+    expect(b.damageIds).toEqual(["d4"]);
+    expect(b.now?.process).toBe("sheet");
+    expect(b.who).toBe("최기사");
+  });
+  it("자리: 관제 이동 기록이 먼저", () => {
+    expect(by("앞범퍼").place).toBe("샌딩룸#12-1");
+    expect(by("가니쉬").place).toBe("A구역");
+  });
+  it("교체를 탈부착으로 안 보게 설정하면 가니쉬는 차 그림 쪽", () => {
+    const r2 = workMapRows(cells, lines, damages, { detachKinds: ["detach"] });
+    expect(r2.find((r) => r.rscPart === "가니쉬")!.detach).toBe(false);
+  });
+  it("진단 줄 진행: 진행만·관제만 칸은 빼고", () => {
+    const st = damageStates(rows, cells, lines);
+    expect(st.get("d4")).toBe("doing");
+    expect(st.get("d3")).toBe("wait");
+    expect(st.get("d2")).toBe("doing");
+  });
+  it("걸린 시간 말", () => {
+    expect(sinceText(t0, new Date(t0.getTime() + 80 * 60000))).toBe("1시간 20분째");
+    expect(sinceText(t0, new Date(t0.getTime() + 25 * 60000))).toBe("25분째");
+  });
+});

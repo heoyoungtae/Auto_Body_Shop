@@ -725,6 +725,9 @@ table,
 .print-light { --car-body: #ffffff; --car-glass: #e4eef7; --car-lamp: #fdf6e3; --car-tail: #fbe1dd; --car-grille: #eceff2; --car-tire: #e6e9ec; --car-ink: #000000; --car-line-op: 0.9; --fg: #000; --muted: #444; }
 @media print { .print-page { break-before: page; } }
 .car-map .cm-grid { stroke: var(--accent); stroke-width: 0.9; stroke-dasharray: 3 2.5; opacity: 0.85; }
+.car-map .cm-hatch-bg { fill: var(--car-body); }
+.car-map .cm-hatch-line { stroke: var(--muted); stroke-width: 1.4; opacity: 0.75; }
+.car-map .cm-hatch-edge { fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-dasharray: 4 3; }
 .car-map .cm-cell-sel { fill: var(--accent); opacity: 0.22; stroke: var(--accent); stroke-width: 1.2; }
 .car-map .cm-pin { stroke: #fff; stroke-width: 1.8; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.35)); }
 .car-map .cm-label { font-size: 13px; font-weight: 600; fill: var(--fg); }

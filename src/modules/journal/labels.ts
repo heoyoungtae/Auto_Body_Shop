@@ -233,6 +233,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "work.parts_task": "파츠×작업 짝 고침",
   "work.parts_learn": "파츠×작업 학습",
   "learn.classify": "고친 기록으로 다시 배움",
+  "estimate.rule_request": "견적 자동 규칙 요청",
+  "estimate.rule_decide": "견적 자동 규칙 요청 처리",
   "learn.settings": "배우기 설정 바꿈",
   "learn.override": "배운 것 끄기·고정",
   "work.parts_convert": "작업 지시서 파츠×작업으로 소급",

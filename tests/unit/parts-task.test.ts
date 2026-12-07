@@ -181,6 +181,9 @@ describe("칸 통계·평가 구분(대표 2026-12-07)", () => {
     expect(cellStat({ part: "앞범퍼", process: "detach", rscTaskId: 5, statFixed: true }, ["paint"]).stat).toBeNull();
     expect(cellStat({ part: "앞범퍼", process: "detach", rscTaskId: 5 }, ["detach"]).stat).toBeNull();
     expect(cellStat({ part: "앞범퍼", process: "detach" }, ["paint"]).stat).toBeNull();
+    // 교체(부품 교환)도 탈부착으로 본다(대표 2026-12-07), 설정에서 '탈부착만'이면 관제만
+    expect(cellStat({ part: "가니쉬", process: "detach", rscTaskId: 6 }, ["part"]).stat).toBeNull();
+    expect(cellStat({ part: "가니쉬", process: "detach", rscTaskId: 6 }, ["part"], undefined, ["detach"]).stat).toBe("rsc_only");
     expect(cellStat({ part: "차체", process: "detach" }, [], { follow: false, common: true, rscOnly: true }).stat).toBeNull();
     expect(noEval({ stat: "follow" }) && noEval({ stat: "rsc_only" }) && !noEval({ stat: "common" })).toBe(true);
   });
