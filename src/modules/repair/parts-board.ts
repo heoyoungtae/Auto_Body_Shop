@@ -2,6 +2,7 @@
 // 여러 차를 한 화면에: 차 = 줄, 작업(탈착·부품·판금·샌딩·조색/도장·부착) = 칸, 칸 안에 파츠 칩. 출고 약속 순.
 // 칩 한 번 = 잡기+시작, 한 번 더 = 끝(자주 검사는 간소화 '모두 이상 없음'이 켜져 있을 때만 한 번에, 아니면 지시서 화면으로).
 // 테크베이 차(관제 따라가기)는 보기만 한다(작업자 이중 입력 금지).
+import { currentOut } from "./parts-out-rules";
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
@@ -75,6 +76,7 @@ export async function partsBoard(
       roNo: repairOrder.docNo,
       plateNo: vehicle.plateNo,
       model: vehicle.model,
+      partsOut: repairOrder.partsOut,
     })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
@@ -86,7 +88,9 @@ export async function partsBoard(
         branchId ? eq(repairOrder.branchId, branchId) : undefined,
       ),
     )
-    .orderBy(asc(workOrder.dueDate), asc(workOrder.createdAt));
+    .orderBy(asc(workOrder.dueDate), asc(workOrder.createdAt))
+    // 부품대기로 나가 있는 차는 작업 보드에서 뺀다(재입고하면 다시 보임, 대표 2026-12-07)
+    .then((rows) => rows.filter((w) => !currentOut(w.partsOut)).map(({ partsOut: _p, ...w }) => w));
   if (!wos.length) return [];
   const steps = await db
     .select()

@@ -8,6 +8,7 @@ import { listConsultations } from "@/modules/customer/service";
 import { listRepairs } from "@/modules/repair/service";
 import { estimateTodos } from "@/modules/repair/estimate";
 import { reworkTodos } from "@/modules/repair/rework-store";
+import { partsOutTodos } from "@/modules/repair/parts-out";
 import { approvalTodos } from "@/modules/repair/estimate-approval";
 import { workTodos } from "@/modules/repair/work";
 import { inspectTodos } from "@/modules/repair/inspect";
@@ -281,6 +282,10 @@ export async function myTodos(
         action: "적기",
       });
     }
+
+  // 부품대기로 나가 있는 차(대표 2026-12-07): 상담원·공장장·대표가 부품 도착·재입고를 챙긴다. 7일 넘으면 늦음
+  if (staff && user.roles.some((r) => r === "advisor" || r === "owner" || r === "plant_manager"))
+    for (const x of await partsOutTodos(db, now)) out.push({ ...x, action: "보기" });
 
   // 견적: 진단 확인됐는데 견적이 없으면 상담원에게, 검토 요청은 전결 검토자에게
   if (staff) {

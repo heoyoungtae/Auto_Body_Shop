@@ -1,6 +1,7 @@
 // 수리 건(RO)·입고 점검(F-02-01) — 사내 표준서 STD-02 4절.
 // 수리 건은 상담 일지에서만 만든다: 고객·차량·보험·손상은 상담에서 그대로 불러오고 다시 묻지 않는다.
 // 점검 내용은 몇 번이고 나눠 저장할 수 있고, 고객 서명으로 마치면 잠긴다('다시 점검'으로만 풀림).
+import { visitNo } from "./parts-out-rules";
 import { loadWorkBasis } from "./work-basis-store";
 import { renumberDamages } from "./estimate-basis-store";
 import { notifyLinkIssues } from "./item-link-store";
@@ -232,15 +233,17 @@ export async function reopenIntake(db: Db, actorId: string, id: string, reason: 
 /** 사진 올리기. 방향 사진은 한 자리에 한 장(다시 올리면 바뀜), 근접·기타는 여러 장 */
 export async function addPhoto(db: Db, actorId: string, id: string, slot: string, bytes: Uint8Array, meta: { width?: number; height?: number; note?: string } = {}) {
   const r = await roRow(db, id);
-  mustBeOpen(r);
+  // 부품대기 재입고(대표 2026-12-07): 작업 중이어도 다시 들어온 방문의 입고 사진은 따로(몇 번째 입고) 올린다
+  const visit = visitNo(r.partsOut);
+  if (!(visit > 1 && r.status === "working")) mustBeOpen(r);
   if (!isPhotoSlot(slot)) throw new RepairError("사진 자리를 다시 골라 주세요");
   if (!bytes.length) throw new RepairError("사진이 비어 있습니다");
   if (bytes.length > MAX_IMAGE_BYTES) throw new RepairError("사진이 너무 큽니다(6MB까지). 화면에서 다시 올리면 줄여서 보냅니다");
   const type = sniffImage(bytes);
   if (!type) throw new RepairError("사진 파일만 올릴 수 있습니다(JPG·PNG·WEBP)");
   const path = await storeFile(`ro/${r.docNo}`, bytes, IMAGE_TYPES[type]);
-  const old = MULTI_SLOTS.includes(slot) ? [] : await db.select().from(roPhoto).where(and(eq(roPhoto.repairOrderId, id), eq(roPhoto.slot, slot)));
-  await db.insert(roPhoto).values({ repairOrderId: id, slot, path, width: meta.width ?? null, height: meta.height ?? null, bytes: bytes.length, note: clean(meta.note), takenBy: actorId });
+  const old = MULTI_SLOTS.includes(slot) ? [] : await db.select().from(roPhoto).where(and(eq(roPhoto.repairOrderId, id), eq(roPhoto.slot, slot), eq(roPhoto.visit, visit)));
+  await db.insert(roPhoto).values({ repairOrderId: id, slot, path, width: meta.width ?? null, height: meta.height ?? null, bytes: bytes.length, note: clean(meta.note), takenBy: actorId, visit });
   for (const o of old) {
     await db.delete(roPhoto).where(eq(roPhoto.id, o.id));
     await removeStored(o.path);
@@ -253,7 +256,8 @@ export async function removePhoto(db: Db, actorId: string, photoId: string) {
   const [p] = await db.select().from(roPhoto).where(eq(roPhoto.id, photoId));
   if (!p) return;
   const r = await roRow(db, p.repairOrderId);
-  mustBeOpen(r);
+  const visit = visitNo(r.partsOut);
+  if (!(visit > 1 && r.status === "working" && p.visit === visit)) mustBeOpen(r);
   await db.delete(roPhoto).where(eq(roPhoto.id, p.id));
   await removeStored(p.path);
   await writeAudit(db, { actorId, action: "repair.photo_remove", entityType: "repair_order", entityId: r.docNo, after: { slot: p.slot } });
@@ -336,6 +340,7 @@ export async function listRepairs(db: Db, filter: "open" | "intake" | "checked" 
       plateNo: vehicle.plateNo,
       model: vehicle.model,
       consultId: repairOrder.consultationId,
+      partsOut: repairOrder.partsOut,
       /** 담당 상담원 이름(목록 '담당' 칸) */
       advisor: sql<string | null>`(select ${appUser.name} from ${appUser} where ${appUser.id} = ${repairOrder.advisorId})`,
       photos: sql<number>`(select count(*)::int from ${roPhoto} where ${roPhoto.repairOrderId} = ${repairOrder.id} and ${roPhoto.damageId} is null)`,

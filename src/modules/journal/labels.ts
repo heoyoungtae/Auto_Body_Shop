@@ -190,6 +190,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "estimate.line_warranty": "견적 줄 보증(0원) 켜거나 끔",
   "estimate.line_paid": "견적 줄 보증 풂(유상)",
   "estimate.rework": "견적을 보증 재작업으로 맞춤",
+  "repair.parts_out": "부품대기로 먼저 출고",
+  "repair.parts_back": "부품대기 재입고(같은 수리 건 이어 받음)",
   "rework.set": "수리 건 보증 재작업 표시",
   "rework.update": "보증 재작업 내용 고침",
   "rework.clear": "보증 재작업 표시 취소",

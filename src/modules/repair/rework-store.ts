@@ -23,6 +23,7 @@ import {
   type Rework,
   type ReworkConfig,
 } from "./rework-rules";
+import { currentOut } from "./parts-out-rules";
 
 export class ReworkError extends UserError {}
 type Actor = { id: string; roles: readonly Role[] };
@@ -47,9 +48,9 @@ export async function saveReworkConfig(db: Db, actor: Actor, next: ReworkConfig,
 }
 
 /** 같은 차의 수리 건(이 수리 건 빼고): 출고일·보증 끝나는 날 */
-export async function vehicleRos(db: Db, vehicleId: string, exceptRoId?: string | null): Promise<PriorRo[]> {
+export async function vehicleRos(db: Db, vehicleId: string, exceptRoId?: string | null): Promise<(PriorRo & { out: boolean })[]> {
   const ros = await db
-    .select({ id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status, inAt: repairOrder.inAt })
+    .select({ id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status, inAt: repairOrder.inAt, partsOut: repairOrder.partsOut })
     .from(repairOrder)
     .where(and(eq(repairOrder.vehicleId, vehicleId), exceptRoId ? ne(repairOrder.id, exceptRoId) : undefined))
     .orderBy(desc(repairOrder.inAt))
@@ -63,7 +64,7 @@ export async function vehicleRos(db: Db, vehicleId: string, exceptRoId?: string 
   return ros.map((r) => {
     const st = sts.find((s) => s.ro === r.id);
     const w = ((st?.snapshot as { warranty?: { until?: string }[] } | null)?.warranty ?? []).map((x) => x?.until ?? "").filter(Boolean).sort();
-    return { id: r.id, docNo: r.docNo, status: r.status, inOn: seoulDate(r.inAt), deliveredOn: st?.deliveredAt ? seoulDate(st.deliveredAt) : null, warrantyUntil: w.at(-1) ?? null };
+    return { id: r.id, docNo: r.docNo, status: r.status, inOn: seoulDate(r.inAt), deliveredOn: st?.deliveredAt ? seoulDate(st.deliveredAt) : null, warrantyUntil: w.at(-1) ?? null, out: !!currentOut(r.partsOut) };
   });
 }
 
@@ -75,7 +76,8 @@ export async function reworkHintOf(db: Db, consultationId: string, now = new Dat
   const [o] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.consultationId, consultationId));
   const [own] = await db.select({ id: repairOrder.id }).from(repairOrder).where(eq(repairOrder.consultationId, consultationId));
   const words = memoHits((o?.payload as { memo?: string } | null)?.memo, cfg.words);
-  const prior = c?.vehicleId ? priorInWarranty(await vehicleRos(db, c.vehicleId, own?.id), seoulDate(now)) : [];
+  // 부품대기로 나가 있는 수리 건은 재입고(이어 받기)라 보증 재작업 후보에서 뺀다(대표 2026-12-07)
+  const prior = c?.vehicleId ? priorInWarranty((await vehicleRos(db, c.vehicleId, own?.id)).filter((p) => !p.out), seoulDate(now)) : [];
   if (!words.length && !prior.length) return null;
   return { words, prior, text: hintText({ words, prior }) };
 }
@@ -87,7 +89,7 @@ export async function reworkHintForOrder(db: Db, o: { plateNo: string; memo?: st
   const words = memoHits(o.memo, cfg.words);
   const plate = (o.plateNo ?? "").replace(/\s/g, "");
   const [v] = plate ? await db.select({ id: vehicle.id }).from(vehicle).where(eq(vehicle.plateNo, plate)) : [];
-  const prior = v ? priorInWarranty(await vehicleRos(db, v.id), seoulDate(now)) : [];
+  const prior = v ? priorInWarranty((await vehicleRos(db, v.id)).filter((p) => !p.out), seoulDate(now)) : [];
   if (!words.length && !prior.length) return null;
   return { words, prior, text: hintText({ words, prior }) };
 }

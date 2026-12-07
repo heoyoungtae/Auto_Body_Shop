@@ -7,6 +7,7 @@ import { INSURANCE_LABEL, seoulParts } from "@/modules/customer/rules";
 import { runList, type Q } from "@/modules/listq/core";
 import { repairsList } from "@/modules/listq/defs/repair";
 import { RO_STATUS_LABEL } from "@/modules/repair/rules";
+import { currentOut } from "@/modules/repair/parts-out-rules";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { dayLabel } from "../_format";
@@ -148,7 +149,7 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
                           {r.customerName} · {r.plateNo} <span className="text-[var(--muted)]">{r.model}</span>
                         </td>
                         <td className="ro-st py-2 pr-3">
-                          <Badge tone={r.status === "intake" ? "warn" : r.status === "checked" ? "accent" : "neutral"}>{RO_STATUS_LABEL[r.status]}</Badge>
+                          {currentOut(r.partsOut) ? <Badge tone="warn">부품대기 출고</Badge> : <Badge tone={r.status === "intake" ? "warn" : r.status === "checked" ? "accent" : "neutral"}>{RO_STATUS_LABEL[r.status]}</Badge>}
                         </td>
                         <td className="ro-adv py-2 pr-3 whitespace-nowrap">{r.advisor ?? "—"}</td>
                         <td className="ro-in py-2 pr-3 whitespace-nowrap">
