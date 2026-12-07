@@ -931,6 +931,15 @@ main > * + * {
 main > :empty {
   margin-top: 0 !important;
 }
+/* 위아래 쌓기 상자 속 빈 상자(이 단계엔 보일 패널이 없는 묶음)도 간격을 만들지 않는다. 남기면 옆 칸보다 한 간격 내려가
+   두 칸 위가 어긋난다(수리 건 오른쪽 칸, 2026-12-07) */
+main [class*="space-y-"] > :empty {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+main [class*="space-y-"] > :empty:first-child + * {
+  margin-top: 0 !important;
+}
 /* 패널(section)이 든 grid·flex 와 Panels: 가로 간격도 같은 값(세로는 벽돌 쌓기가 같은 값으로 맞춘다) */
 main :is(.grid, .flex, .panels, [data-flow]):has(> section, > div > section:first-child) {
   column-gap: var(--gap) !important;
