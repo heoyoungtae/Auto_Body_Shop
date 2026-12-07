@@ -59,8 +59,10 @@ export async function techbayAction(form: FormData) {
 export async function importAction(form: FormData) {
   const user = await requireUser();
   const customerId = str(form, "customerId");
-  const base = `/portal-orders?customer=${customerId}`;
-  const back = `${base}&load=1`;
+  // 목록에서 보낸 자리(단계 목록)로 돌아간다. 예전 폼은 back 이 없다
+  const given = str(form, "back");
+  const base = given.startsWith("/portal-orders") ? given : `/portal-orders?customer=${customerId}`;
+  const back = base;
   let msg = "";
   let to = base;
   try {
@@ -69,7 +71,9 @@ export async function importAction(form: FormData) {
     const one = str(form, "one");
     if (one) {
       // 대표 2026-12-07 '입고할 차만 골라 읽기': 그 차만 상담으로 읽고 작업 내용 확인으로(확인을 마치면 입고·상품화 앱 입고완료)
-      const [m] = await importTechbayOrders(db, user, customerId, [one], undefined, new Date(), "requested");
+      // 누르는 순간 그 주문을 테크베이에서 다시 읽는다(최종본, 대표 2026-12-07). 그 사이 상품화 앱에서 먼저 입고완료됐으면 입고완료 목록에서 읽는다
+      let [m] = await importTechbayOrders(db, user, customerId, [one], undefined, new Date(), "requested");
+      if (!m) [m] = await importTechbayOrders(db, user, customerId, [one], undefined, new Date(), "reception_completed");
       if (!m) throw new PortalError("그 주문을 읽지 못했습니다(이미 불러왔거나 차량번호가 없음)");
       msg = `${m.plateNo} 주문을 상담 ${m.docNo}으로 읽었습니다${m.moved ? " · 다른 고객의 차를 이 업체로 옮김" : ""}${colorFillText([m])}. 작업 내용을 확인하고 '입고'를 누르세요`;
       to = (await needsTechbayCheck(db, m.consultId)) ? `/consults/${m.consultId}/techbay-check` : `/consults/${m.consultId}`;
