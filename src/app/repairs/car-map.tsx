@@ -68,6 +68,7 @@ export function CarMap({
   plain = false,
   face: faceIn,
   onFace,
+  focus,
 }: {
   pins?: MapPin[];
   fills?: MapFill[];
@@ -87,6 +88,8 @@ export function CarMap({
   /** 보는 면을 밖에서 정할 때(견적 줄에 손대면 그 면으로). 없으면 그림이 스스로 기억한다 */
   face?: "all" | View;
   onFace?: (f: "all" | View) => void;
+  /** 작업 그림(대표 2026-12-07): 여기 든 부위만 진하게, 나머지 부위는 옅게, 하나도 없는 면은 통째로 옅게. 없으면 모두 그대로 */
+  focus?: { part: string; view?: View | null }[];
 }) {
   const body: BodyType = car?.body ?? "sedan";
   const attach = car?.attach ?? [];
@@ -197,8 +200,10 @@ export function CarMap({
           const myFills = fills.filter((f) => !f.hatch && v.shapes.some((s) => s.part === f.part));
           const myHatch = fills.filter((f) => f.hatch && (!f.view || f.view === v.view) && v.shapes.some((s) => s.part === f.part));
           const sel = selected && selected.view === v.view ? v.shapes.find((s) => s.part === selected.part) : null;
+          const act = focus ? v.shapes.filter((s) => focus.some((f) => f.part === s.part && (!f.view || f.view === v.view))) : null;
+          const idle = !!act && act.length === 0;
           return (
-            <g key={v.view}>
+            <g key={v.view} opacity={idle ? 0.32 : undefined}>
               <text x={v.x} y={v.y - 12} className="cm-label">
                 {VIEW_LABEL[v.view]} <tspan className="cm-hint">· {VIEW_HINT[v.view]}</tspan>
               </text>
@@ -225,6 +230,18 @@ export function CarMap({
                 </g>
                 {/* 실제 차 선화: 누르기는 아래 부위로 통과 */}
                 <image href={v.art.img} x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} preserveAspectRatio="none" className="cm-art" filter={`url(#${uid}-ink)`} aria-hidden="true" />
+                {/* 작업 없는 부위 옅게: 작업 부위만 뚫은 바탕색 막 */}
+                {act && act.length > 0 && (
+                  <g pointerEvents="none">
+                    <mask id={`${uid}-focus-${v.view}`} maskUnits="userSpaceOnUse" x={-20} y={-20} width={v.w + 40} height={v.h + 40}>
+                      <rect x={-20} y={-20} width={v.w + 40} height={v.h + 40} fill="#fff" />
+                      {act.map((s) => (
+                        <path key={s.part} d={s.cut ?? s.d} fill="#000" stroke="#000" strokeWidth={1.5} />
+                      ))}
+                    </mask>
+                    <rect x={-20} y={-20} width={v.w + 40} height={v.h + 40} fill="var(--car-body)" opacity={0.62} mask={`url(#${uid}-focus-${v.view})`} />
+                  </g>
+                )}
                 {/* 떼어 낸 자리(차체): 선화 위에 빗금·점선 */}
                 {myHatch.map((f, i) => {
                   const s = v.shapes.find((x) => x.part === f.part)!;
