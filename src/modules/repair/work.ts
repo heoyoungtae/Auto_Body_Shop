@@ -881,7 +881,7 @@ export async function startStep(
         .filter((x) => x.seq < s.seq && x.workplaceId)
         .sort((a, b) => b.seq - a.seq)[0]?.workplaceId ?? null;
     const st = await workplaceState(db, r.branchId);
-    workplaceId = chooseWorkplace(s.process, st.wps, st.inUse, prev, st.kinds);
+    workplaceId = chooseWorkplace(s.process, st.wps, st.inUse, prev, st.kinds, st.prefer[placeKey(s.process, s.part)]);
   }
   await db
     .update(workStep)
@@ -1167,7 +1167,7 @@ async function startGroup(
         .sort((a, b) => b.seq - a.seq)[0]?.workplaceId ?? null;
     const workplaceId =
       s.workplaceId ??
-      chooseWorkplace(s.process, st.wps, st.inUse, prev, st.kinds);
+      chooseWorkplace(s.process, st.wps, st.inUse, prev, st.kinds, st.prefer[placeKey(s.process, s.part)]);
     await db
       .update(workStep)
       .set({ startedAt: now, startedBy: actor.id, workplaceId })
@@ -1714,6 +1714,8 @@ export async function assignRest(
 
 // ── 파츠×작업(대표 2026-12-05) ─────────────────────────────────────────────
 
+/** 배운 자리 열쇠(learn/classify-learn-store placeKey 와 같음) */
+const placeKey = (process: string, part: string | null | undefined) => `${process}|${part ?? ""}`;
 const label = (s: { part: string | null; process: string }) =>
   `${s.part ? `${s.part} ` : ""}${processLabel(s.process)}`;
 
@@ -1905,7 +1907,7 @@ export async function startCells(
         .sort((a, b) => b.seq - a.seq)[0]?.workplaceId ?? null;
     const workplaceId =
       c.workplaceId ??
-      chooseWorkplace(c.process, st.wps, st.inUse, prev, st.kinds);
+      chooseWorkplace(c.process, st.wps, st.inUse, prev, st.kinds, st.prefer[placeKey(c.process, c.part)]);
     await db
       .update(workStep)
       .set({
@@ -2238,7 +2240,8 @@ export async function moveCell(
     entityType: "work_order",
     entityId: w.docNo,
     before: { cell: label(c), workplaceId: c.workplaceId },
-    after: { cell: label(c), workplaceId },
+    // 작업·파츠도 남긴다(작업 자리 배우기, 대표 2026-12-07)
+    after: { cell: label(c), workplaceId, process: c.process, part: c.part },
   });
   return { changed: true, label: label(c) };
 }

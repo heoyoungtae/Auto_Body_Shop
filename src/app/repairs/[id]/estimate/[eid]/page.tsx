@@ -118,6 +118,18 @@ import {
 import { recategorizeAction } from "../../../recategorize-actions";
 import { BODY_PARTS } from "@/modules/repair/body-map";
 import { sideText } from "@/modules/repair/side-words";
+import { countText, textKey } from "@/modules/learn/classify-learn";
+import {
+  type EstTpl,
+  learnedCategory,
+  loadLearn,
+  pickEst,
+  pickFrom,
+  tplKey,
+} from "@/modules/learn/classify-learn-store";
+import { loadBasis } from "@/modules/repair/estimate-basis-store";
+import { ruleCategory } from "@/modules/repair/line-recategorize";
+import { normCategory } from "@/modules/repair/estimate-rules";
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Dmg = Awaited<ReturnType<typeof listDamage>>[number];
@@ -1010,10 +1022,52 @@ export default async function EstimatePage({
     ? partLikeLines(e.lines, partCtx.items)
     : new Map<string, EstPartOpt>();
   const issues = issuesBase;
+  // 배운 것(대표 2026-12-07 "일일이 기준을 만들어야 하나?"): 직원이 고친 기록으로 배운 답을 추천만 한다
+  const lc = draft ? await loadLearn(db) : null;
+  const basis = lc ? await loadBasis(db) : null;
+  const dmgById = new Map(damages.map((d) => [d.id, d]));
+  // ③ 같은 줄을 매번 다른 구분으로 고쳤으면 알림
+  const catHints =
+    lc && basis
+      ? e.lines.flatMap((l) => {
+          const d = l.damageId ? dmgById.get(l.damageId) : null;
+          const pure = ruleCategory(
+            { ...l, category: "etc" },
+            d,
+            basis.calc,
+            basis.catWords,
+          );
+          const lr = learnedCategory(lc, l, pure, (k) =>
+            pickFrom(lc, "cat", k),
+          );
+          return lr && lr.cat !== normCategory(l.category)
+            ? [
+                `'${l.name}' 줄은 ${lr.fixed ? "설정에서" : `지난 ${lr.n}번 중 ${lr.hit}번`} '${LINE_CATEGORIES[lr.cat]}'(으)로 고쳤습니다(배운 답). 맞으면 줄의 항목 구분을 바꾸세요`,
+              ]
+            : [];
+        })
+      : [];
+  // ② 테크베이 요청마다 지난번에 함께 넣은 견적 줄 가운데 아직 없는 것
+  const reqTextOf = new Map(reqTexts.map((r) => [r.no, r.text]));
+  const estSug =
+    lc && tbOrder
+      ? damages.flatMap((d) => {
+          const nos = (d.reqNos ?? []) as number[];
+          const text = nos.length === 1 ? reqTextOf.get(nos[0]) : undefined;
+          if (!text) return [];
+          const have = new Set(
+            e.lines.filter((l) => l.damageId === d.id).map((l) => tplKey(l)),
+          );
+          return pickEst(lc, textKey(text))
+            .filter((p) => !have.has(p.ans) && !!p.payload)
+            .map((p) => ({ d, no: nos[0], p, t: p.payload as EstTpl }));
+        })
+      : [];
   // 알림만(검토 요청은 됨, 대표 2026-12-04 "입력 도움은 도움이지 작업진행을 막아서는 안된다")
   const hints = [
     ...lineDamageNotices(e.lines, damages, tw),
     ...reqMism.map((m) => mismatchMsg(m)),
+    ...catHints,
     ...[...partLike].map(([lid, it]) =>
       partLikeMsg(e.lines.find((x) => x.id === lid)!.name, it.name),
     ),
@@ -1822,6 +1876,59 @@ export default async function EstimatePage({
         </div>
 
         <div className="space-y-4 xl:sticky xl:top-[4.5rem]">
+          {estSug.length > 0 && (
+            <Card
+              title="배운 견적 줄 후보"
+              help={{ kind: "panel", id: "est.learned" }}
+            >
+              <p className="mb-2 text-xs text-[var(--muted)]">
+                같은 테크베이 요청에 지난번들에 함께 넣은 줄인데 이 견적에는
+                없습니다. 필요하면 &lsquo;더하기&rsquo;를 누르세요(추천일 뿐,
+                검토 요청은 됩니다).
+              </p>
+              <ul className="space-y-1.5 text-sm">
+                {estSug.map((x) => (
+                  <li
+                    key={`${x.d.id}-${x.p.ans}`}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="text-[var(--muted)]">
+                        요{x.no} {partName(x.d.part, null)} ·
+                      </span>{" "}
+                      {x.t.name}{" "}
+                      <span className="text-xs text-[var(--muted)]">
+                        {countText(x.p)}
+                      </span>
+                    </span>
+                    <form action={estimateAction}>
+                      <Hidden roId={roId} id={eid} intent="line" />
+                      <input type="hidden" name="payer" value={e.kind} />
+                      <input
+                        type="hidden"
+                        name="category"
+                        value={x.t.category}
+                      />
+                      <input type="hidden" name="name" value={x.t.name} />
+                      <input type="hidden" name="qty" value="1" />
+                      <input
+                        type="hidden"
+                        name="laborCode"
+                        value={x.t.laborCode ?? ""}
+                      />
+                      <input
+                        type="hidden"
+                        name="laborMinutes"
+                        value={String(x.t.minutes ?? 0)}
+                      />
+                      <input type="hidden" name="damageId" value={x.d.id} />
+                      <SubmitButton variant="secondary">더하기</SubmitButton>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           <Card title="검토·발급" help={{ kind: "panel", id: "est.flow" }}>
             <div className="space-y-3 text-sm">
               <p>

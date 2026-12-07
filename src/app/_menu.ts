@@ -516,6 +516,7 @@ export const MENU: MenuGroup[] = [
         std: "STD-08",
       },
       { label: "법정 값·시스템 한도", href: "/settings/fixed-values" },
+      { label: "배운 것(자동 분류)", href: "/settings/learn" },
       {
         label: "공임 기준표",
         perm: ["settings.edit"],

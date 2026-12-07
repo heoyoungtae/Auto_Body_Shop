@@ -139,10 +139,16 @@ export function candidatesFor(process: string, wps: WpPick[], kinds: WpKinds = P
   return [];
 }
 
-/** 순수 계산: 후보 중 하나 고르기. prev(앞 공정 작업장)가 후보면 그대로, 아니면 자리당 사용 중이 가장 적은 곳 */
-export function chooseWorkplace(process: string, wps: WpPick[], inUse: Map<string, number>, prevId?: string | null, kinds: WpKinds = PROCESS_KINDS): string | null {
+/**
+ * 순수 계산: 후보 중 하나 고르기.
+ * prefer(직원이 이 작업 칸을 자꾸 옮겨 간 곳, 배운 자리 대표 2026-12-07)가 후보이고 빈 자리가 있으면 그곳,
+ * 아니면 prev(앞 공정 작업장)가 후보면 그대로, 아니면 자리당 사용 중이 가장 적은 곳
+ */
+export function chooseWorkplace(process: string, wps: WpPick[], inUse: Map<string, number>, prevId?: string | null, kinds: WpKinds = PROCESS_KINDS, prefer?: string | null): string | null {
   const c = candidatesFor(process, wps, kinds);
   if (!c.length) return null;
+  const pw = prefer ? c.find((w) => w.id === prefer) : undefined;
+  if (pw && (inUse.get(pw.id) ?? 0) < Math.max(1, pw.bays)) return pw.id;
   if (prevId && c.some((w) => w.id === prevId)) return prevId;
   let best = c[0];
   const busy = (w: WpPick) => (inUse.get(w.id) ?? 0) / Math.max(1, w.bays);
@@ -161,7 +167,11 @@ export async function workplaceState(db: Db, branchId: string) {
       .where(and(inArray(workStep.workplaceId, wps.map((w) => w.id)), isNotNull(workStep.startedAt), isNull(workStep.endedAt)));
     for (const r of rows) if (r.wp) inUse.set(r.wp, (inUse.get(r.wp) ?? 0) + 1);
   }
-  return { wps, inUse, kinds: (await loadWorkBasis(db)).wpKinds as WpKinds };
+  // 배운 자리(작업|파츠 → 작업장). 고리를 피하려 동적으로 불러온다. 읽지 못해도 자리 고르기는 그대로
+  const prefer = await import("@/modules/learn/classify-learn-store")
+    .then(async (m) => m.placePrefs(await m.loadLearn(db)))
+    .catch(() => ({}) as Record<string, string>);
+  return { wps, inUse, kinds: (await loadWorkBasis(db)).wpKinds as WpKinds, prefer };
 }
 
 /** 공정 여러 개에 차례로 작업장을 채운다(앞 공정 작업장을 이어받음) */

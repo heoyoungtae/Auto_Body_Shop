@@ -8,7 +8,7 @@ export type RecatRowEst = {
   id: string;
   title: string;
   sub?: string;
-  lines: { id: string; name: string; won: number; approved: boolean | null; category: string; suggested: string; locked: boolean }[];
+  lines: { id: string; name: string; won: number; approved: boolean | null; category: string; suggested: string; locked: boolean; learned?: { n: number; hit: number; fixed: boolean } }[];
 };
 
 const won = (n: number) => n.toLocaleString("ko-KR");
@@ -92,6 +92,11 @@ export function RecategorizeRows({ ests, labels, options, auto = false }: { ests
                           <button type="button" className="text-[var(--accent)] underline-offset-2 hover:underline" onClick={() => setPick((p) => ({ ...p, [l.id]: l.suggested }))}>
                             → {labels[l.suggested]}
                           </button>
+                        )}
+                        {l.learned && (
+                          <span className="ml-1 text-[var(--muted)]" title="규칙이 아니라 직원이 같은 줄을 고친 기록으로 배운 답(설정 › 배운 것)">
+                            배운 답 · {l.learned.fixed ? "고정" : `${l.learned.n}번 중 ${l.learned.hit}번`}
+                          </span>
                         )}
                       </td>
                     </tr>
