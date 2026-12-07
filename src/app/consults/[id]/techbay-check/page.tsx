@@ -7,6 +7,9 @@ import { priorLabel } from "@/modules/repair/rework-rules";
 import { requireUser } from "../../../_lib/session";
 import { Card, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { techbayCheckAction } from "./actions";
+import { resumeAction } from "../../../repairs/parts-out-actions";
+import { resumeHintOf } from "@/modules/repair/parts-out";
+import { SubmitButton } from "../../../_submit";
 import { TechbayCheckForm } from "./check-form";
 
 const STAFF = rolesFor("repair.write");
@@ -24,6 +27,8 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
   const hint = await reworkHintOf(db, id);
   const priors = v.consult.vehicleId ? (await vehicleRos(db, v.consult.vehicleId)).map((p) => ({ value: p.id, label: priorLabel(p) })) : [];
   const rework = { text: hint?.text ?? null, priors, mode: hint?.words.length ? "all" : "none", priorRoId: hint?.prior[0]?.id ?? null };
+  // 같은 차가 부품대기로 나가 있으면 '이어 받기'(대표 2026-12-07 같은 수리 건 이어가기)
+  const resume = await resumeHintOf(db, id);
   return (
     <>
       <PageTitle
@@ -38,6 +43,20 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
         <ErrorBox message={error} />
         {notice && <Notice>{notice}</Notice>}
       </div>
+      {resume && (
+        <div className="mb-4">
+          <Card title="부품대기 재입고" help={{ kind: "panel", id: "tb.resume" }}>
+            <form action={resumeAction} className="space-y-2 text-sm">
+              <input type="hidden" name="consultId" value={id} />
+              <input type="hidden" name="roId" value={resume.roId} />
+              <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2">
+                ⚠ 이 차는 {resume.docNo}로 부품대기 출고 중입니다({resume.days}일째 · 기다리는 부품: {resume.note}). 부품이 와서 다시 들어온 차면 이어 받으세요. 새 견적은 넣지 않습니다.
+              </p>
+              <SubmitButton>{resume.docNo}에 이어 받기</SubmitButton>
+            </form>
+          </Card>
+        </div>
+      )}
       {v.items.length ? (
         <TechbayCheckForm consultId={id} items={v.items} words={v.words} rules={v.rules} car={v.car} suggest={v.suggest} rework={rework} action={techbayCheckAction} />
       ) : (

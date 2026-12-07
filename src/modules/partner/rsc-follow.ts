@@ -21,6 +21,7 @@ import { planFollowParts } from "@/modules/repair/parts-task";
 import { followBackfilled, followOpts, followState, techbayRoIds, type FollowOpts, type FollowState } from "./rsc-follow-state";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
 import { refreshCellStats } from "@/modules/repair/parts-task-store";
+import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems } from "./rsc-pair";
 
 type Actor = { id: string; roles: Role[] };
@@ -28,14 +29,14 @@ export const RSC_NOTE = "관제에서 가져옴 · 자주 검사 기록 없음";
 /** 이만큼 잇달아 못 읽으면 알린다 */
 const ALERT_AFTER = 2;
 
-type Car = { woId: string; docNo: string; status: string; roId: string; plate: string; roAt: Date; mode: string; completedAt: Date | null };
+type Car = { woId: string; docNo: string; status: string; roId: string; plate: string; roAt: Date; mode: string; completedAt: Date | null; partsOut: PartsOut[] };
 /** 출고(작업 끝) 뒤에도 관제 출고가 확인될 때까지 이만큼 더 읽어 칸을 채운다(대표 2026-12-05 "출고를 막지 말고 사후에 데이터 채움") */
 export const TAIL_DAYS = 14;
 
 /** 공정이 남은 테크베이 차(작업 지시서 기준). done=true 면 끝난 지시서(소급용) */
 async function openCars(db: Db, woId?: string, done = false): Promise<Car[]> {
   const rows = await db
-    .select({ woId: workOrder.id, docNo: workOrder.docNo, status: workOrder.status, roId: repairOrder.id, plate: vehicle.plateNo, roAt: repairOrder.createdAt, mode: workOrder.mode, completedAt: workOrder.completedAt })
+    .select({ woId: workOrder.id, docNo: workOrder.docNo, status: workOrder.status, roId: repairOrder.id, plate: vehicle.plateNo, roAt: repairOrder.createdAt, mode: workOrder.mode, completedAt: workOrder.completedAt, partsOut: repairOrder.partsOut })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
@@ -50,15 +51,23 @@ async function openCars(db: Db, woId?: string, done = false): Promise<Car[]> {
  * 재접수 건인데 관제에 새 차가 아직 없으면 아무것도 따라가지 않는다(앞 건의 끝난 작업이 새 건에 들어가지 않게)
  */
 async function detailOf(c: Awaited<ReturnType<typeof rscClient>>, list: { id: number; plate: string }[], car: Car, otherRoAts: Date[] = []) {
+  // 부품대기로 나가 있는 동안은 관제를 따르지 않는다(앞 관제 차의 '출고되어 자동완료'가 남은 공정을 끝내지 않게, 대표 2026-12-07)
+  if (currentOut(car.partsOut)) return null;
   const key = normalizePlate(car.plate);
   const hits = list.filter((x) => normalizePlate(x.plate) === key).sort((a, b) => b.id - a.id);
   const seen: RscDetail[] = [];
   for (const h of hits.slice(0, 3)) {
     seen.push(await c.detail(h.id));
-    const d = pickRscCar(seen, car.roAt, otherRoAts);
+    const d = pickRscCar(seen, visitAt(car), otherRoAts, lastOutAt(car.partsOut));
     if (d) return d;
   }
   return null;
+}
+
+/** 이번 방문이 시작된 때: 부품대기 재입고면 마지막으로 다시 들어온 때, 아니면 수리 건 연 때 */
+function visitAt(car: Car) {
+  const back = [...car.partsOut].reverse().find((o) => o.backAt)?.backAt;
+  return back ? new Date(back) : car.roAt;
 }
 
 /** 번호판마다 그 차의 수리 건 연 때(같은 차를 다시 받은 경우를 가르는 데) */
@@ -474,7 +483,7 @@ export async function rscLeftOf(db: Db, roId: string, f?: typeof fetch): Promise
   const info = await rscInfo(db);
   if (!info.username || !info.hasPassword) return null;
   const [car] = await db
-    .select({ woId: workOrder.id, docNo: workOrder.docNo, status: workOrder.status, roId: repairOrder.id, plate: vehicle.plateNo, roAt: repairOrder.createdAt, mode: workOrder.mode, completedAt: workOrder.completedAt })
+    .select({ woId: workOrder.id, docNo: workOrder.docNo, status: workOrder.status, roId: repairOrder.id, plate: vehicle.plateNo, roAt: repairOrder.createdAt, mode: workOrder.mode, completedAt: workOrder.completedAt, partsOut: repairOrder.partsOut })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))

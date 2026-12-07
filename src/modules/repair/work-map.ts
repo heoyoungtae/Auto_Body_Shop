@@ -47,6 +47,8 @@ export type WmRow = {
   mapPart: string | null;
   /** 차 그림에 구역이 없는 작은 부품 종류(가니쉬·캐치·몰딩 …, parts-task SMALL) — 종류별 그림으로 그린다 */
   smallKind: string | null;
+  /** 작은 부품이 붙어 있던 차 그림 부위(예: 조수석 뒷도어의 도어캐치 → r_r_door). 뗀 동안 그 부위 안 작은 자리에 빗금+차체(대표 2026-12-07) */
+  spotPart: string | null;
   tasks: Partial<Record<Process, WmTask>>;
   state: "wait" | "doing" | "done";
   /** 지금 하는 작업(또는 다음 작업) */
@@ -138,6 +140,7 @@ export function workMapRows(
       off,
       mapPart,
       smallKind: detach && small ? smallKind : null,
+      spotPart: detach && small && d0 ? d0.part : null,
       tasks,
       state,
       now,

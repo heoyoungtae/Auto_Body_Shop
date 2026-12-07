@@ -47,6 +47,9 @@ export type StepDraft = { process: Process; lineIds: string[]; stdMinutes: numbe
  */
 export function workKind(l: Pick<ApprovedLine, "category" | "name" | "laborCode">): "detach" | "part" | "sheet" | "paint" | "outsource" | "calibrate" | "etc" {
   const code = l.laborCode ?? "";
+  // 줄 이름이 '탈부착'이거나 탈부착 공임 코드(RI-·RR-)면 구분이 무엇이든 탈부착(대표 2026-12-07: 범퍼 오버홀·기타로 구분된
+  // '앞범퍼 탈부착' 줄이 도장으로 읽혀 탈착·부착이 '관제만'으로 보였다). 부품 줄은 그대로 부품
+  if (l.category !== "part" && (/^(RI-|RR-)/.test(code) || /탈부착|탈착|탈거/.test(l.name))) return "detach";
   switch (l.category) {
     case "detach":
     case "part":

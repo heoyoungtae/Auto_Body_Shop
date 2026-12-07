@@ -13,6 +13,16 @@ import { PriorLegend, priorPins, progressFills, progressPins, PROGRESS } from ".
 type Damage = typeof roDamage.$inferSelect;
 type St = WmRow["state"];
 const BODY_COLOR = "#374151";
+/** 작은 부품이 붙는 자리(부위 상자 안 비율 x,y,w,h)와 보이는 면. 차종마다 조금 다르지만 대략 자리 */
+const SIDE_VIEWS: View[] = ["left", "right"];
+const SPOT: Record<string, { box: [number, number, number, number]; views: View[] | "all" }> = {
+  catch: { box: [0.5, 0.02, 0.42, 0.26], views: SIDE_VIEWS },
+  garnish: { box: [0.08, 0.74, 0.84, 0.18], views: "all" },
+  molding: { box: [0.08, 0.74, 0.84, 0.18], views: "all" },
+  emblem: { box: [0.4, 0.35, 0.2, 0.25], views: "all" },
+  spoiler: { box: [0.05, 0, 0.9, 0.18], views: "all" },
+  other: { box: [0.32, 0.32, 0.36, 0.36], views: "all" },
+};
 const TASK_SHORT: Record<string, string> = { detach: "탈착", parts: "부품", sheet: "판금", putty: "샌딩", paint: "조색/도장", assemble: "부착" };
 
 const PinIcon = () => (
@@ -135,7 +145,8 @@ function PartCut({ part, car, color, id }: { part: string; car?: CarLook; color:
 export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new Date() }: { rows: WmRow[]; damageState: Map<string, St>; damages: Damage[]; marks: BodyMark[]; car?: CarLook; now?: Date }) {
   const detach = rows.filter((r) => r.detach);
   const bodyRow = rows.find((r) => r.body) ?? null;
-  const inDetach = new Set(detach.flatMap((r) => r.damageIds));
+  // 부위째 떼어 낸 것(범퍼 등)만 차 그림에서 뺀다. 작은 부품(도어캐치 등)을 뗀 부위는 판금·도장이 차체 일이라 번호·진행 색 그대로
+  const inDetach = new Set(detach.filter((r) => r.mapPart).flatMap((r) => r.damageIds));
   // 차 그림: 탈부착 없는 진단 줄은 번호·진행 색, 떼어 낸 자리는 빗금 + '차체'
   const onCar = damages.filter((d) => !inDetach.has(d.id));
   const prog = new Map(damages.map((d) => [d.id, { state: (damageState.get(d.id) ?? "skip") as keyof typeof PROGRESS, process: null }]));
@@ -148,8 +159,19 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
     .flatMap((r) =>
       viewsOf(r.mapPart!, car?.body).map((view) => ({ key: `body-${r.key}-${view}`, part: r.mapPart!, view, cell: 4, color: BODY_COLOR, shape: "pill" as const, text: "차체", title: `차체 · ${r.name} 떼어 낸 자리` })),
     );
-  const fills = [...progressFills(onCar, prog), ...restFills, ...hatchFills];
-  const pins = [...progressPins(onCar, prog, processLabel), ...bodyPins, ...priorPins(marks)];
+  // 작은 부품 뗀 자리: 붙어 있던 부위 안 작은 네모에 빗금 + '차체'
+  const spots = detach
+    .filter((r) => r.off && !r.mapPart && r.spotPart)
+    .flatMap((r) => {
+      const sp = SPOT[smallArtKind(r.smallKind, r.rscPart) ?? ""] ?? SPOT.other;
+      return viewsOf(r.spotPart!, car?.body)
+        .filter((view) => sp.views === "all" || sp.views.includes(view))
+        .map((view) => ({ r, view, sp }));
+    });
+  const spotFills: MapFill[] = spots.map(({ r, view, sp }) => ({ part: r.spotPart!, view, cells: [], color: "", hatch: true, spot: sp.box }));
+  const spotPins: MapPin[] = spots.map(({ r, view, sp }) => ({ key: `spot-${r.key}-${view}`, part: r.spotPart!, view, cell: 4, at: [sp.box[0] + sp.box[2] / 2, sp.box[1] + sp.box[3] > 0.6 ? sp.box[1] - 0.12 : sp.box[1] + sp.box[3] + 0.14], color: BODY_COLOR, shape: "pill" as const, text: "차체", title: `차체 · ${r.name} 떼어 낸 자리` }));
+  const fills = [...progressFills(onCar, prog), ...restFills, ...hatchFills, ...spotFills];
+  const pins = [...progressPins(onCar, prog, processLabel), ...bodyPins, ...spotPins, ...priorPins(marks)];
   const hasExtra = rows.some((r) => Object.values(r.tasks).some((t) => t?.mark === "extra"));
   const hasFollow = rows.some((r) => Object.values(r.tasks).some((t) => t?.mark === "follow"));
   const sw = (c: string) => <span className="inline-block size-2.5 rounded-sm" style={{ background: c }} />;

@@ -8,6 +8,7 @@ export const RO_STATUSES = ["intake", "checked", "estimating", "working", "inspe
 
 import { PHOTO_SLOTS, type BodyMark } from "@/modules/repair/rules";
 import type { Rework } from "@/modules/repair/rework-rules";
+import type { PartsOut } from "@/modules/repair/parts-out-rules";
 import { branchId, workplaceId } from "./branch";
 export { PHOTO_SLOTS, type BodyMark };
 
@@ -74,6 +75,8 @@ export const repairOrder = pgTable(
     customerHiddenPhotos: jsonb("customer_hidden_photos").$type<string[]>().notNull().default([]),
     /** 보증 재작업(대표 2026-12-07 테크베이 재접수): 전부/일부 보증, 지난 수리 건, 재접수 까닭(누구·어떻게·내용), 흠 종류. 보통 수리 건은 비어 있다 */
     rework: jsonb("rework").$type<Rework>(),
+    /** 부품대기 출고(대표 2026-12-07): 부품이 늦어 명세서 없이 먼저 내보냈다가 같은 수리 건으로 다시 받은 기록(방문마다 한 줄). 마지막 줄에 backAt이 없으면 지금 차가 밖에 있다 */
+    partsOut: jsonb("parts_out").$type<PartsOut[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -95,6 +98,8 @@ export const roPhoto = pgTable(
     note: text("note"),
     /** 진단 줄(손상 부위)에 붙인 근접 사진이면 그 줄. 입고 사진은 비어 있다 */
     damageId: uuid("damage_id"),
+    /** 몇 번째 입고 때 찍었는지(부품대기 재입고면 2·3…, 대표 2026-12-07) */
+    visit: integer("visit").notNull().default(1),
     takenBy: uuid("taken_by").references(() => appUser.id),
     createdAt: createdAt(),
   },
@@ -306,6 +311,8 @@ export const workStep = pgTable(
     appRecord: jsonb("app_record").$type<AppRecord>(),
     /** 관제가 출고 때 저절로 완료한 칸(작업자 미상, 작업 효율 평가에서 뺌) */
     rscAuto: boolean("rsc_auto").notNull().default(false),
+    /** 부품대기 출고 때 남은 공정(차가 밖에 있는 동안 관제 자동완료를 받지 않고 작업 보드에서 뺀다). 재입고 때 비운다 */
+    waitParts: timestamp("wait_parts", { withTimezone: true }),
     /** 새 기준 소급 때 옛 공정 시간을 나눠 넣은 추정값(테크베이 차는 관제 실제 값이라 false) */
     estimated: boolean("estimated").notNull().default(false),
     /** 관제 작업 번호(assigned_task id). 한 번 짝지으면 이름 대신 이 번호로 따라간다(대표 2026-12-06) */

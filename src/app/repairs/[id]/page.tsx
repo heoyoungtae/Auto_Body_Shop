@@ -48,6 +48,9 @@ import { BodyDiagram } from "../body-diagram";
 import { Diagnosis } from "../diagnosis";
 import { ItemLinkCard } from "../item-link-card";
 import { ReworkCard } from "../rework-card";
+import { PartsOutCard } from "../parts-out-card";
+import { partsOutView } from "@/modules/repair/parts-out";
+import { visitNo } from "@/modules/repair/parts-out-rules";
 import { reworkView } from "@/modules/repair/rework-store";
 import { warrantyLoss } from "@/modules/repair/rework-rules";
 import { estimateLine as estimateLineT } from "@/db/schema";
@@ -160,6 +163,8 @@ export default async function RepairDetail({
   const rw = !["cancelled"].includes(r.status) ? await reworkView(db, r.id) : null;
   const rwLines = rw && estimates[0] ? await db.select().from(estimateLineT).where(eqOp(estimateLineT.estimateId, estimates[0].id)) : [];
   const rwDamages = [...r.damages].sort((a, b) => a.seq - b.seq).map((d) => ({ id: d.id, label: `${d.seq}. ${dmgTags[d.id] ? `${dmgTags[d.id]} ` : ""}${partLabel(d.part)}${d.subPart ? ` ${d.subPart}` : ""}` }));
+  // 부품대기 출고·재입고(대표 2026-12-07): 테크베이 차가 작업 중일 때, 또는 한 번이라도 나갔다 온 차
+  const po = r.status !== "delivered" && r.status !== "cancelled" && (r.partsOut.length > 0 || (isTb && r.status === "working")) ? await partsOutView(db, r.id) : null;
   const canWrite = can(user, "repair.write");
   // 내 차 수첩(고객용)에서 보일 사진
   const custPhotos = await photoChoices(db, r.id);
@@ -182,11 +187,10 @@ export default async function RepairDetail({
   const autoWo = policy["simple.work_order_auto"] === 1;
   const agreeOne = policy["simple.intake_agree_one"] === 1;
   const photoSlots = r.photos.map((p) => p.slot);
-  const photos = r.photos.map((p) => ({
-    id: p.id,
-    slot: p.slot,
-    path: p.path,
-  }));
+  // 입고 사진은 방문마다 따로(부품대기 재입고면 2차·3차…, 대표 2026-12-07). photos는 처음 입고
+  const photosOf = (n: number) => r.photos.filter((p) => p.visit === n).map((p) => ({ id: p.id, slot: p.slot, path: p.path }));
+  const photos = photosOf(1);
+  const visits = visitNo(r.partsOut);
 
   const fromConsult = (
     <Card title="상담에서 불러온 값" help={{ kind: "panel", id: "ro.from" }}>
@@ -857,6 +861,7 @@ export default async function RepairDetail({
                 loss={warrantyLoss(rwLines)}
               />
             )}
+            {po && <PartsOutCard roId={r.id} v={po} canEdit={can(user, "repair.write")} />}
             {show("work") && (r.status === "working" || wos.length > 0 || view === "work") && (
               <div id="work" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
                 <Card title="작업" help={{ kind: "panel", id: "ro.work" }}>
@@ -1039,6 +1044,11 @@ export default async function RepairDetail({
                 readOnly
               />
             </Card>
+            {Array.from({ length: visits - 1 }, (_, i) => i + 2).map((n) => (
+              <Card key={n} title={`${n}차 입고 사진(부품대기 재입고)`} help={{ kind: "panel", id: "ro.photos" }} foldKey={`ro.photos.${n}`} fold={n === visits ? "open" : undefined}>
+                <PhotoSlots roId={r.id} photos={photosOf(n)} minPhotos={0} readOnly={!(n === visits && r.status === "working" && canWrite)} bulk={policy["simple.photo_bulk"] === 1} />
+              </Card>
+            ))}
             {/* 점검을 마친 차체 도면은 보여 주기만 하므로 수리 건 화면에서는 뺀다. 수리 대상(O)은 진단 줄로 넘어갔고,
                 입고 때 있던 흠은 진단·작업 그림에 회색 네모로 겹친다(대표 2026-12-06). '입고 점검' 단계 화면에서는 그대로 보인다 */}
             {view === "intake" && (

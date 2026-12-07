@@ -249,6 +249,8 @@ export const portalOrder = pgTable(
     /** 불러올 때 받은 내용(차량·요청 항목·메모) */
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
     consultationId: uuid("consultation_id").references(() => consultation.id),
+    /** 부품대기 재입고로 이어 받은 수리 건(대표 2026-12-07). 비면 상담에서 연 수리 건(보통 주문) */
+    repairOrderId: uuid("repair_order_id"),
     /** 그쪽 앱에 등록한 진행 상태 */
     posted: jsonb("posted").$type<PortalPosted[]>().notNull().default([]),
     /** 입고로 넘길 때 확인한 작업 항목 풀이(대표 결정 2026-11-22). 비면 아직 확인 안 함 */

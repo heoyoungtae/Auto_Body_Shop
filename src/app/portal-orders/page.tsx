@@ -7,6 +7,7 @@ import { liveOf, portalCustomers, portalOrders, techbayIntakeOrders, techbayStat
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
 import { reworkHintForOrder, reworkHintOf } from "@/modules/repair/rework-store";
+import { resumeHintForOrder, resumeHintOf } from "@/modules/repair/parts-out";
 import { techbayOrderPreviews, techbayPreview, type TechbayPreview } from "@/modules/partner/techbay-preview";
 import { AssistForm } from "../_assist";
 import { koMoney } from "../_format";
@@ -82,6 +83,17 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
     const h = await reworkHintForOrder(db, r);
     if (h) freshRw.set(r.hashId, h.text);
   }
+  // 부품대기로 나가 있는 같은 차(재입고, 같은 수리 건 이어 받기, 대표 2026-12-07)
+  const backMark = new Map<string, string>();
+  for (const r of fresh) {
+    const h = await resumeHintForOrder(db, r);
+    if (h) backMark.set(r.hashId, `${h.docNo} · ${h.note}`);
+  }
+  for (const o of byTab.wait) {
+    const h = o.o.consultationId ? await resumeHintOf(db, o.o.consultationId) : null;
+    if (h) backMark.set(o.o.id, `${h.docNo} · ${h.note}`);
+  }
+  const reMark = (t: string | undefined) => (t ? <span title={`부품대기 재입고일 수 있음: ${t}. 작업 내용 확인 화면에서 '이어 받기'`} className="ml-1 rounded bg-[var(--accent-soft)] px-1 text-xs font-normal text-[var(--accent)]">재입고?</span> : null);
   const rwMark = (t: string | null | undefined) => (t ? <span title={`재접수(보증 재작업)일 수 있음: ${t}`} className="ml-1 rounded bg-[var(--warn-soft)] px-1 text-xs font-normal text-[var(--warn)]">재접수?</span> : null);
   const counts: Record<Tab, number> = { wait: fresh.length + byTab.wait.length, in: byTab.in.length, done: byTab.done.length };
   // 처음 여는 목록: 입고할 접수 건이 있으면 상품화접수, 없으면 입고완료
@@ -212,7 +224,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                       )}
                                     </td>
                                     <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTime(r.requestedAt).slice(5, 11) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId))}</td>
+                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId))}{reMark(backMark.get(r.hashId))}</td>
                                     <td className={`${td} text-xs`}>{car || "-"}</td>
                                     <td className={`${td} max-w-80 text-xs text-[var(--muted)]`} title={r.items.map((i) => i.content).join("\n")}>
                                       <span className="line-clamp-2">{reqText(r.items) || "항목 없음"}</span>
@@ -242,7 +254,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                       )}
                                     </td>
                                     <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTime(o.o.requestedAt).slice(5, 11) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw)}</td>
+                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw)}{reMark(backMark.get(o.o.id))}</td>
                                     <td className={`${td} text-xs`}>{o.customerName}</td>
                                     <td className={`${td} text-xs text-[var(--muted)]`}>
                                       {o.o.consultationId && (
