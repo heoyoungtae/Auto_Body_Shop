@@ -32,7 +32,7 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
         {notice && <Notice>{notice}</Notice>}
       </div>
       {v.items.length ? (
-        <TechbayCheckForm consultId={id} items={v.items} words={v.words} rules={v.rules} car={v.car} action={techbayCheckAction} />
+        <TechbayCheckForm consultId={id} items={v.items} words={v.words} rules={v.rules} car={v.car} suggest={v.suggest} action={techbayCheckAction} />
       ) : (
         <Card title="작업 항목 없음" help={{ kind: "panel", id: "tb.check" }}>
           <p className="text-sm text-[var(--muted)]">이 주문에는 작업 항목이 없습니다. 상담에서 &lsquo;입고 시작&rsquo;을 누르면 바로 입고됩니다.</p>

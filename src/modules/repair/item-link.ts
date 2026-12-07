@@ -109,10 +109,10 @@ export function pairByText<A extends { key: string; content: string }, B extends
 export type ReqLine = { no: number; text: string; skip: boolean; kept?: boolean; ext?: string; rsc?: string; workRequest?: boolean };
 export type LinkDamage = { id: string; seq: number; part: string; subPart: string | null; reqNos: number[] };
 export type LinkLine = { id: string; root: string; damageId: string | null; subNo: number | null; name: string; approved: boolean | null };
-export type LinkStep = { id: string; part: string | null; process: string; lineRoots: string[]; startedAt: Date | null; endedAt: Date | null; rscTaskId: number | null };
+export type LinkStep = { id: string; part: string | null; process: string; lineRoots: string[]; startedAt: Date | null; endedAt: Date | null; rscTaskId: number | null; /** 진행만·공통·관제만(대표 2026-12-07) */ stat?: string | null; panels?: number | null };
 export type LinkResult = { hashId?: string; content: string; result: string };
 export type LinkIssue = { at: "diag" | "estimate" | "work" | "release"; key: string; msg: string };
-export type LinkCell = { label: string; done: boolean; started: boolean; rsc: boolean };
+export type LinkCell = { label: string; done: boolean; started: boolean; rsc: boolean; /** 진행만·공통 N판·관제만 */ tag?: string; rscOnly?: boolean };
 export type LinkRow = {
   key: string;
   no: number | null;
@@ -152,11 +152,12 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
   const rows: LinkRow[] = [];
   // 칸은 진행표에 한 번만(대표 2026-12-06 "중복해서 표시하지 않는다"): 처음 걸린 줄에 보이고, 뒤 줄은 '요1과 같은 칸'
   const shownAt = new Map<string, string>();
+  const tagOf = (c: LinkStep) => (c.stat === "follow" ? { tag: "진행만" } : c.stat === "common" ? { tag: `공통${c.panels ? ` ${c.panels}판` : ""}` } : c.stat === "rsc_only" ? { tag: "관제만", rscOnly: true } : {});
   const view = (key: string, cs: LinkStep[]) => {
     const mine = cs.filter((c) => !shownAt.has(c.id));
     const same = [...new Set(cs.filter((c) => shownAt.has(c.id)).map((c) => shownAt.get(c.id)!))];
     for (const c of mine) shownAt.set(c.id, key);
-    return { cells: mine.map((c) => ({ label: stepLabel(c), done: !!c.endedAt, started: !!c.startedAt, rsc: c.rscTaskId != null })), ...(same.length ? { sameAs: same } : {}) };
+    return { cells: mine.map((c) => ({ label: stepLabel(c), done: !!c.endedAt, started: !!c.startedAt, rsc: c.rscTaskId != null, ...tagOf(c) })), ...(same.length ? { sameAs: same } : {}) };
   };
   const resultOf = (r: ReqLine) => (r.ext ? x.results.find((y) => y.hashId === r.ext) : undefined) ?? x.results.find((y) => norm(y.content) === norm(r.text));
   const linesOf = (ds: LinkDamage[]) => (x.lines ?? []).filter((l) => l.damageId && ds.some((d) => d.id === l.damageId));
@@ -194,7 +195,9 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
     });
     if (!closed && !ds.length && r.workRequest !== false) issues.push({ at: "diag", key: `요${r.no}`, msg: `요${r.no}(${r.text})이 진단에 없습니다` });
     if (ds.length && x.steps !== null && ls.some((l) => l.approved !== false) && !cs.length) issues.push({ at: "work", key: `요${r.no}`, msg: `요${r.no}의 작업항목이 공정 칸에 없습니다` });
-    if (ds.length && x.steps !== null && cs.some((c) => !c.endedAt)) issues.push({ at: "release", key: `요${r.no}`, msg: `요${r.no}(${r.text}) 작업이 끝나지 않았습니다: ${cs.filter((c) => !c.endedAt).map(stepLabel).join(", ")}` });
+    // '관제만' 칸(견적에 탈부착 없는 관제 탈착·부착)은 미완 알림에서 뺀다(대표 2026-12-07)
+    const open = cs.filter((c) => !c.endedAt && c.stat !== "rsc_only");
+    if (ds.length && x.steps !== null && open.length) issues.push({ at: "release", key: `요${r.no}`, msg: `요${r.no}(${r.text}) 작업이 끝나지 않았습니다: ${open.map(stepLabel).join(", ")}` });
   }
   // 우리가 더한 부위(추N)와 요청 없는 부위
   for (const d of x.damages.filter((y) => !y.reqNos.length).sort((a, b) => a.seq - b.seq)) {

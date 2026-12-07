@@ -1,4 +1,5 @@
 import { damageTags, lineLabeler } from "@/modules/repair/item-link";
+import { STAT_LABEL, type CellStat } from "@/modules/repair/parts-task";
 import { itemLinkOf } from "@/modules/repair/item-link-store";
 import { ItemLinkCard } from "../../repairs/item-link-card";
 import { can } from "@/modules/auth/permissions";
@@ -1120,6 +1121,15 @@ function PartsView({
                         {s.endedAt ? "✓" : s.startedAt ? "▶" : "○"}
                       </span>{" "}
                       <b>{s.part ?? "차"}</b>
+                      {s.stat && (
+                        <span
+                          className={`ml-1 rounded px-1 ${s.stat === "rsc_only" ? "bg-[var(--line)] text-[var(--muted)]" : "border border-[var(--line-strong)] text-[var(--muted)]"}`}
+                          title={s.stat === "follow" ? "파츠 탈부착과 함께 하는 일: 진행만 보고 작업 시간·평가에서 뺍니다" : s.stat === "common" ? `여러 판을 한 번에 하는 공통 작업: 판당 시간 = 걸린 시간 ÷ ${s.panels ?? 1}판` : "견적에 탈부착이 없는데 관제가 붙인 칸: 평가·미완 알림에서 뺍니다. 실제로 뗐으면 공장장이 '실제로 뗌'"}
+                        >
+                          {STAT_LABEL[s.stat as CellStat]}
+                          {s.stat === "common" && s.panels ? ` ${s.panels}판` : ""}
+                        </span>
+                      )}
                       {linkOf(s) && <span className="text-[var(--muted)]"> {linkOf(s)}</span>} · {s.assigneeName ?? "미정"}
                       {s.endedAt
                         ? ` · 끝 ${fmtTime(s.endedAt)}${s.rscAuto ? "(관제 저절로)" : ""}`
@@ -1265,6 +1275,33 @@ function PartsView({
                     </details>
                   );
                 })()}
+                {boss && open && cells.some((s) => s.stat === "rsc_only" || s.statFixed) && (
+                  <details>
+                    <summary className="cursor-pointer text-xs text-[var(--accent)]">
+                      관제만 칸 확인(공장장)
+                    </summary>
+                    {(["1", "0"] as const).map((on) => {
+                      const opts = cells.filter((s) => (on === "1" ? s.stat === "rsc_only" : s.statFixed));
+                      return opts.length ? (
+                        <AssistForm
+                          key={on}
+                          id={`wtx-${w.id}-${p}-${on}`}
+                          action={workAction}
+                          className="mt-2 flex flex-wrap items-end gap-2"
+                        >
+                          <Hidden woId={w.id} intent="fixDetach" />
+                          <input type="hidden" name="on" value={on} />
+                          <CheckGroup
+                            help="work.fixDetach"
+                            name="cells"
+                            options={opts.map((s) => ({ value: s.id, label: `${s.part ?? "차"} ${on === "1" ? "· 관제만" : "· 실제로 뗌"}` }))}
+                          />
+                          <SubmitButton variant="secondary">{on === "1" ? "실제로 뗌" : "관제만으로 되돌리기"}</SubmitButton>
+                        </AssistForm>
+                      ) : null;
+                    })}
+                  </details>
+                )}
                 {boss && open && cells.some((s) => s.endedAt) && (
                   <details>
                     <summary className="cursor-pointer text-xs text-[var(--accent)]">

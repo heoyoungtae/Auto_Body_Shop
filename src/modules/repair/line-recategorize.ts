@@ -62,6 +62,8 @@ export type RecatLine = {
   approved: boolean | null;
   category: LineCategory;
   suggested: LineCategory;
+  /** 제안이 규칙이 아니라 배운 답(직원이 같은 줄을 매번 이렇게 고침, 대표 2026-12-07)이면 그 근거 */
+  learned?: { n: number; hit: number; fixed: boolean };
   /** 부품 줄은 구분을 바꾸지 않음 */
   locked: boolean;
 };
@@ -79,6 +81,9 @@ export async function recategorizeView(db: Db, estimateIds: string[]): Promise<R
   const sts = await db.select({ estimateId: repairStatement.estimateId, docNo: repairStatement.docNo }).from(repairStatement).where(inArray(repairStatement.estimateId, ids));
   const order = new Map(ids.map((id, i) => [id, i]));
   const { calc, catWords } = await loadBasis(db);
+  // 배운 구분(규칙과 다를 때만). 고리를 피하려 동적으로 불러온다
+  const L = await import("@/modules/learn/classify-learn-store");
+  const lc = await L.loadLearn(db);
   return ests
     .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
     .map((e) => ({
@@ -88,6 +93,10 @@ export async function recategorizeView(db: Db, estimateIds: string[]): Promise<R
         .filter((l) => l.estimateId === e.id)
         .map((l) => {
           const category = normCategory(l.category);
+          const rule = ruleCategory(l, l.damageId ? dById.get(l.damageId) : null, calc, catWords);
+          // 배울 때와 같게: 지금 구분과 상관없이 코드·이름·진단으로 본 규칙 구분
+          const pure = ruleCategory({ ...l, category: "etc" }, l.damageId ? dById.get(l.damageId) : null, calc, catWords);
+          const lr = L.learnedCategory(lc, l, pure, (k) => L.pickFrom(lc, "cat", k));
           return {
             id: l.id,
             seq: l.seq,
@@ -95,7 +104,8 @@ export async function recategorizeView(db: Db, estimateIds: string[]): Promise<R
             won: l.qty * l.unitWon + l.laborWon,
             approved: l.approved,
             category,
-            suggested: ruleCategory(l, l.damageId ? dById.get(l.damageId) : null, calc, catWords),
+            suggested: lr?.cat ?? rule,
+            ...(lr ? { learned: { n: lr.n, hit: lr.hit, fixed: lr.fixed } } : {}),
             locked: category === "part",
           };
         }),

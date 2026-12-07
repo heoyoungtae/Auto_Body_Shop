@@ -142,7 +142,11 @@ export async function techbayCheckView(db: Db, consultationId: string) {
   const words = await loadWords(db);
   const items = itemsOf(o.payload);
   const rules = await loadRules(db);
-  return { order: o, consult: c, plateNo: v?.plateNo ?? o.plateNo ?? "", car, words, rules, items, lines: parseOrderItems(items, words, car.body, rules), checked: o.checked as { at: string; by: string; lines: CheckedLine[] } | null };
+  // 배운 답(대표 2026-12-07): 같은 문장에 직원이 매번 고른 것을 처음 값으로 채운다(직원이 바꿀 수 있음). 고리를 피하려 동적으로 불러온다
+  const L = await import("@/modules/learn/classify-learn-store");
+  const lc = await L.loadLearn(db);
+  const suggest = L.reqSuggestions(lc, items, words, car.body, rules, (k) => L.pickFrom(lc, "req", k));
+  return { order: o, consult: c, plateNo: v?.plateNo ?? o.plateNo ?? "", car, words, rules, items, suggest, lines: parseOrderItems(items, words, car.body, rules), checked: o.checked as { at: string; by: string; lines: CheckedLine[] } | null };
 }
 
 /**

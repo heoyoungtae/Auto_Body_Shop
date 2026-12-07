@@ -1,5 +1,6 @@
 // 통계·보고서 공용: 숫자 줄(Metric)·표시·앞 기간 대비, 영역별 기간 숫자(영업·고객·현장·안전), 대시보드 경영 현황.
 // 보고서별 계산은 reports-*.ts, 보고서 목록은 catalog.ts. 숫자는 모두 앞선 전표에서 계산한다(입력 없음).
+import { noEval } from "@/modules/repair/parts-task";
 import { and, eq, gte, inArray, isNotNull, lte, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
@@ -33,7 +34,7 @@ import {
 
 type Actor = { id: string; roles: Role[] };
 
-export type Unit = "건" | "대" | "원" | "%" | "점" | "시간" | "일" | "kg" | "회";
+export type Unit = "건" | "대" | "원" | "%" | "점" | "시간" | "일" | "kg" | "회" | "판" | "분";
 export type Metric = {
   key: string;
   label: string;
@@ -91,10 +92,11 @@ export async function opsValues(db: Db, p: { from: string; to: string }) {
       ),
     );
   const steps = await db
-    .select({ std: workStep.stdMinutes, act: workStep.actualMinutes })
+    .select({ std: workStep.stdMinutes, act: workStep.actualMinutes, stat: workStep.stat, rscAuto: workStep.rscAuto })
     .from(workStep)
     .where(and(gte(workStep.endedAt, start), lte(workStep.endedAt, end)));
-  const withAct = steps.filter((s) => s.act && s.act > 0 && s.std > 0);
+  // 진행만·관제만·관제 저절로 완료 칸은 효율에서 뺀다(대표 2026-12-07)
+  const withAct = steps.filter((s) => !noEval(s) && s.act && s.act > 0 && s.std > 0);
   const lead = outs
     .filter((o) => o.at)
     .map((o) => (o.at!.getTime() - o.inAt.getTime()) / 864e5);
