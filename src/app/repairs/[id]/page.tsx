@@ -200,27 +200,32 @@ export default async function RepairDetail({
             .filter(Boolean)
             .join(" · ")}
         </Row>
-        <Row k="경위">{c.cause}</Row>
-        <Row k="예비 판단">
-          {(c.methods.length > 0 || c.structural) && (
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {c.methods.length > 0 && <span>{c.methods.join(", ")}</span>}
-              {c.structural && <Badge tone="warn">구조물 손상 의심</Badge>}
-            </span>
-          )}
-        </Row>
-        <Row k="보험">
-          {[
-            INSURANCE_LABEL[r.insurance as keyof typeof INSURANCE_LABEL],
-            r.insurer,
-            r.claimNo && `접수 ${r.claimNo}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </Row>
-        <Row k="부품·대차">
-          {[c.partsPref, c.rental && "대차 필요"].filter(Boolean).join(" · ")}
-        </Row>
+        {/* 짧은 네 줄은 패널이 넓으면 2열(대표 2026-12-07 "공간 좀 줄여보자") */}
+        <div className="@container">
+          <div className="grid gap-x-6 @md:grid-cols-2 [&>div:nth-child(n+2)]:border-t [&>div]:border-[var(--line)] @md:[&>div:nth-child(2)]:border-t-0!">
+            <Row k="경위">{c.cause}</Row>
+            <Row k="예비 판단">
+              {(c.methods.length > 0 || c.structural) && (
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {c.methods.length > 0 && <span>{c.methods.join(", ")}</span>}
+                  {c.structural && <Badge tone="warn">구조물 손상 의심</Badge>}
+                </span>
+              )}
+            </Row>
+            <Row k="보험">
+              {[
+                INSURANCE_LABEL[r.insurance as keyof typeof INSURANCE_LABEL],
+                r.insurer,
+                r.claimNo && `접수 ${r.claimNo}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Row>
+            <Row k="부품·대차">
+              {[c.partsPref, c.rental && "대차 필요"].filter(Boolean).join(" · ")}
+            </Row>
+          </div>
+        </div>
         <Row k="요구" wide>{c.needs?.trim() ? <NeedsView text={c.needs} /> : null}</Row>
         <Row k="희망 납기">{c.wantDate}</Row>
       </dl>
@@ -683,11 +688,7 @@ export default async function RepairDetail({
                     ]}
                   />
                 )}
-                {signSkip ? (
-                  <p className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--muted)]">
-                    고객 서명은 생략합니다(설정 › 정책값 &lsquo;입고 고객 서명 생략&rsquo;이 켜짐). 위 확인 체크만 하고 마치면 마친 직원이 기록에 남습니다. 서명을 받으려면 대표가 그 값을 0으로 바꿉니다.
-                  </p>
-                ) : (
+                {!signSkip && (
                   <>
                     <TextField
                       help="ro.signerName"
@@ -717,10 +718,6 @@ export default async function RepairDetail({
                     중간 저장
                   </SubmitButton>
                 </div>
-                <p className="text-xs text-[var(--muted)]">
-                  사진은 찍을 때마다 바로 저장됩니다. 나머지 칸은 &lsquo;중간
-                  저장&rsquo;이나 서명할 때 저장됩니다.
-                </p>
               </div>
             </Card>
             {fromConsult}
@@ -1114,18 +1111,8 @@ export default async function RepairDetail({
                         label="다시 점검하는 이유"
                         required
                       />
-                      {r.status === "estimating" && (
-                        <p className="text-xs text-[var(--muted)]">
-                          견적 단계에서 다시 점검하면 진단도 다시 확인해야 합니다. 다시 확인하면 견적이 진단에 맞춰집니다(보낸 견적은 새 차수).
-                        </p>
-                      )}
                       <SubmitButton variant="secondary">다시 점검</SubmitButton>
                     </form>
-                  )}
-                  {!["intake", "checked", "estimating"].includes(r.status) && (
-                    <p className="text-xs text-[var(--muted)]">
-                      고객이 견적을 승인한 뒤라 입고 점검은 고치지 않습니다(입고 때 차 상태 기록). 손상·수리 방법은 진단에서, 금액은 견적에서 고칩니다.
-                    </p>
                   )}
                 </div>
               ) : (
