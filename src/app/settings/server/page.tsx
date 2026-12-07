@@ -9,7 +9,7 @@ import { blockIpAction, requestModeAction, requestRollbackAction, requestUpdateA
 import { RULES, securityView } from "@/modules/platform/security";
 import { loadSweep } from "@/modules/platform/virus-sweep";
 import { clamHost, clamVersion, lastDown } from "@/modules/platform/virus-scan";
-import { certDays, servicesLabel } from "@/modules/platform/server-ops";
+import { backupLabel, certDays, ddnsStatusLabel, servicesLabel } from "@/modules/platform/server-ops";
 import { UpdateWatch } from "./_watch";
 import { MoreRows } from "../../_more";
 import { AutoRefresh } from "./_refresh";
@@ -132,7 +132,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 .filter(Boolean)
                 .join(" · "),
         ],
-        ["주소 자동 고치기", v.ddns.length ? `${v.ddns[0].at} ${v.ddns[0].kind === "changed" ? "주소 바뀜·고침" : "실패"}: ${v.ddns[0].message}` : st.mode === "direct" ? "바뀐 적 없음(5분마다 확인)" : "-"],
+        ["주소 자동 고치기", ddnsStatusLabel(st.ddnsLast, st.mode).text],
         ["프로그램", st.services ? servicesLabel(st.services) : "-"],
       ]
     : [];
@@ -358,7 +358,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                   </div>
                 ))}
                 <dt className="text-[var(--muted)]">마지막 백업</dt>
-                <dd className="break-words">{st.lastBackup || "-"}</dd>
+                <dd className="break-words">{st.lastBackup ? backupLabel(st.lastBackup) : "-"}</dd>
               </dl>
               <p className="mt-2 text-xs text-[var(--muted)]">서버가 알려 온 때 {fmtTime(st.at)} · 이 화면은 1분마다 저절로 새로 받습니다.</p>
             </>

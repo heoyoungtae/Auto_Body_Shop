@@ -7,11 +7,15 @@ set -a; . ./.env; set +a
 [ "${DIRECT:-}" = 1 ] || exit 0
 . ./minipc/cf.sh
 log() { echo "$(TZ=Asia/Seoul date '+%F %R') $*"; }
-ip=$(public_ip) || { log "공인 IP 확인 실패(인터넷?)"; exit 1; }
-[ -n "$ip" ] || exit 1
-ZONE_ID=$(cf_zone_id) || { log "클라우드플레어 연결 실패"; exit 1; }
+# 마지막 확인 결과 한 줄(대표 2026-12-07: 서버 화면에 '마지막 확인 ○시 ○분 정상'). 기록(ddns.log)에는 바뀜·실패만 남기고,
+# 여기는 5분마다 덮어쓴다. agent.sh 가 읽어 앱에 보낸다. "날짜 시각 ok|fail 내용"
+last() { echo "$(TZ=Asia/Seoul date '+%F %R') $*" > ./.ddns-last 2>/dev/null || true; }
+fail() { log "$*"; last "fail $*"; exit 1; }
+ip=$(public_ip) || fail "공인 IP 확인 실패(인터넷?)"
+[ -n "$ip" ] || fail "공인 IP 확인 실패(빈 값)"
+ZONE_ID=$(cf_zone_id) || fail "클라우드플레어 연결 실패"
 rec=$(cf_record)
-[ -n "$rec" ] || { log "DNS 기록 없음: $SITE_HOST"; exit 1; }
+[ -n "$rec" ] || fail "DNS 기록 없음: $SITE_HOST"
 # 홈페이지 주소(homepage.sh, 회색 구름 A 기록)도 같은 주소로 따라가게 한다
 for h in ${HOMEPAGE_HOST//,/ }; do
   hr=$(cf GET "/zones/$ZONE_ID/dns_records?name=$h" | jq -c '.result[0] // empty')
@@ -20,8 +24,11 @@ for h in ${HOMEPAGE_HOST//,/ }; do
     && log "홈페이지 주소 고침: $h → $ip" || log "홈페이지 DNS 고치기 실패: $h"
 done
 cur=$(jq -r .content <<<"$rec"); type=$(jq -r .type <<<"$rec")
-[ "$type" = A ] && [ "$cur" = "$ip" ] && exit 0
-[ "$type" = A ] || { log "DNS 기록이 A 가 아님($type): 직접 접속이 꺼진 것으로 보고 손대지 않음"; exit 0; }
+[ "$type" = A ] && [ "$cur" = "$ip" ] && { last "ok 주소 그대로($ip)"; exit 0; }
+[ "$type" = A ] || { log "DNS 기록이 A 가 아님($type): 직접 접속이 꺼진 것으로 보고 손대지 않음"; last "ok 직접 접속 아님(손대지 않음)"; exit 0; }
 id=$(jq -r .id <<<"$rec")
-cf PATCH "/zones/$ZONE_ID/dns_records/$id" "$(jq -nc --arg ip "$ip" '{content:$ip}')" >/dev/null \
-  && log "공업사 주소 바뀜: $cur → $ip (DNS 고침)" || log "DNS 고치기 실패"
+if cf PATCH "/zones/$ZONE_ID/dns_records/$id" "$(jq -nc --arg ip "$ip" '{content:$ip}')" >/dev/null; then
+  log "공업사 주소 바뀜: $cur → $ip (DNS 고침)"; last "ok 주소 바뀜·고침($cur → $ip)"
+else
+  fail "DNS 고치기 실패"
+fi
