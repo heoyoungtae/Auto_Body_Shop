@@ -5,6 +5,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
 import { isOurMethod, type LineDecision, type OurMethod } from "@/modules/partner/techbay-items";
 import { startRepair } from "@/modules/repair/service";
+import { reworkFromForm } from "@/modules/repair/rework-rules";
 import { fastText, runTechbayFast, techbayFastOn } from "@/modules/repair/techbay-fast";
 import { PortalError, receptionSyncText, refreshTechbayOrder, syncTechbayReception } from "@/modules/partner/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../../_lib/session";
@@ -36,12 +37,13 @@ export async function techbayCheckAction(form: FormData) {
     // 확인하는 사이 테크베이에서 작업 항목이 바뀌었으면 최종본으로 고치고 다시 확인(대표 결정 2026-12-02)
     const fr = await refreshTechbayOrder(db, user, consultId);
     if (fr && "changed" in fr && fr.changed && fr.what.includes("작업 항목")) throw new PortalError("테크베이 주문의 작업 항목이 바뀌어 최종본으로 고쳤습니다. 바뀐 줄을 다시 확인한 뒤 입고하세요");
-    const r = await confirmTechbayCheck(db, user, consultId, decisions, remember);
+    const rw = reworkFromForm(form);
+    const r = await confirmTechbayCheck(db, user, consultId, decisions, remember, undefined, rw.mode && rw.mode !== "none" ? rw : null);
     const ro = await startRepair(db, user.id, consultId);
     roId = ro.id;
     // 상품화접수에서 불러온 주문이면 그쪽 앱에도 입고완료(실패해도 입고는 그대로)
     const sync = ro.created ? receptionSyncText(await syncTechbayReception(db, user, { consultationId: consultId })) : "";
-    msg = `작업 항목 ${r.total}줄을 확인했습니다(손상 부위 ${r.damage} + 기타 요구 ${r.other}). 입고 도면에 수리할 곳을 찍어 두었습니다${r.learned ? `. 고쳐 적은 말 ${r.learned}개는 다음 주문부터 바로 알아듣습니다` : ""}. 차를 한 바퀴 돌며 점검하세요${sync}`;
+    msg = `작업 항목 ${r.total}줄을 확인했습니다(손상 부위 ${r.damage} + 기타 요구 ${r.other}). 입고 도면에 수리할 곳을 찍어 두었습니다${r.learned ? `. 고쳐 적은 말 ${r.learned}개는 다음 주문부터 바로 알아듣습니다` : ""}${rw.mode === "all" || rw.mode === "part" ? ". 보증 재작업으로 받았습니다(견적 줄 0원·불만 처리부 접수)" : ""}. 차를 한 바퀴 돌며 점검하세요${sync}`;
     // 간소화 '테크베이 주문 한 번에 견적'(대표 2026-12-03, 설정에서 켰을 때만): 점검·진단 확인·견적까지 이어 하고 견적 화면으로
     if (ro.created && (await techbayFastOn(db))) {
       const f = await runTechbayFast(db, user, ro.id);

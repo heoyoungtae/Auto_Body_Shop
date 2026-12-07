@@ -1,0 +1,117 @@
+// 보증 재작업(대표 2026-12-07): 입고 전 확인에서 고르기 → 수리 건·불만 처리부·0원 견적, RO-2612-0044처럼 1원 줄로 우회한 견적 바로잡기
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { asc, eq } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Db } from "@/db/client";
+import { complaint, estimate, estimateLine, repairOrder, roDamage } from "@/db/schema";
+import { createBusinessCustomer } from "@/modules/customer/service";
+import { importTechbayOrders, techbayLogin, techbayRequestCode } from "@/modules/partner/service";
+import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
+import { startRepair } from "@/modules/repair/service";
+import { runTechbayFast } from "@/modules/repair/techbay-fast";
+import { getEstimate, reworkEstimate, setLineWarranty, submitEstimate } from "@/modules/repair/estimate";
+import { reworkHintOf, reworkTodos, setRework } from "@/modules/repair/rework-store";
+import type { Rework } from "@/modules/repair/rework-rules";
+import { policySetting } from "@/db/schema";
+import { approvedRepair } from "./flow";
+import { seedShop, testDb } from "./db";
+
+beforeAll(() => {
+  process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), "abs-files-"));
+});
+let db: Db;
+let ids: Awaited<ReturnType<typeof seedShop>>;
+beforeEach(async () => {
+  db = await testDb();
+  ids = await seedShop(db);
+});
+const now = new Date("2026-11-10T01:00:00Z");
+const advisor = () => ({ id: ids.advisor, roles: ["advisor" as const] });
+const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
+
+function fakeTechbay(memo: string) {
+  return (async (url: string) => {
+    const u = String(url);
+    const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+    if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
+    if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": "sessionid=abc; Path=/" });
+    if (u.includes("/reconditioning_orders/?")) return json({ results: [{ hash_id: "ord9" }], next: null });
+    if (u.includes("/reconditioning_orders/ord9/"))
+      return json({
+        car: { car_number: "03소8346", model_part_name: "기아 K7", year: 2020, mileage: 50000 },
+        groups: [{ type_display: "판금/도색", items: [{ hash_id: "AAA", content: "본넷 - 한판도색" }, { hash_id: "BBB", content: "운전석 앞 도어 - 한판도색" }] }],
+        memo,
+      });
+    return json({}, {}, 404);
+  }) as unknown as typeof fetch;
+}
+
+describe("보증 재작업", () => {
+  it("입고 전 확인에서 '전부 보증'을 고르면 견적 줄이 0원(보증)이 되고 불만 처리부에 접수된다", async () => {
+    await db.insert(policySetting).values({ key: "simple.techbay_fast", value: 1, effectiveFrom: "2000-01-02", reason: "시험", changedBy: ids.owner });
+    const f = fakeTechbay('"재접수건"');
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", bizNo: "220-81-62517", contactName: "김과장", taxEmail: "tax@example.com", payTerm: "next_day", payDay: 10, creditLimitWon: 1_000_000, invoiceMode: "monthly", portal: "techbay", portalUrl: "", portalNote: "" });
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["ord9"], f, now);
+    const hint = await reworkHintOf(db, made.consultId, now);
+    expect(hint?.words).toEqual(["재접수"]);
+    await confirmTechbayCheck(db, advisor(), made.consultId, {}, [], now, { mode: "all", priorRoId: "", reason: "", via: "", from: "" });
+    const { id: roId } = await startRepair(db, ids.advisor, made.consultId, now);
+    const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const w = r.rework as Rework;
+    expect(w.mode).toBe("all");
+    expect(w.complaintId).toBeTruthy();
+    const [cp] = await db.select().from(complaint).where(eq(complaint.id, w.complaintId!));
+    expect(cp.warrantyRoId).toBe(roId);
+    expect(cp.channel).toBe("partner");
+    // 까닭이 비어 할 일로 남는다
+    expect((await reworkTodos(db)).map((x) => x.roId)).toContain(roId);
+    const fast = await runTechbayFast(db, advisor(), roId, now);
+    expect(fast.estimateId).toBeTruthy();
+    const ls = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, fast.estimateId!));
+    expect(ls.length).toBeGreaterThan(0);
+    expect(ls.every((l) => l.warrantyWon != null && l.laborWon === 0 && l.unitWon === 0)).toBe(true);
+    expect(ls.some((l) => (l.warrantyWon ?? 0) > 0)).toBe(true);
+    const [e] = await db.select().from(estimate).where(eq(estimate.id, fast.estimateId!));
+    expect(e.totalWon).toBe(0);
+    // 까닭을 적으면 할 일에서 빠진다
+    await setRework(db, advisor(), roId, { mode: "all", priorRoId: "", reason: "운전석 앞도어 색 차이", via: "kakao", from: "김과장" }, now);
+    expect((await reworkTodos(db)).map((x) => x.roId)).not.toContain(roId);
+  });
+
+  it("1원 한 줄로 우회한 승인 견적을 변경 견적으로 바로잡는다(RO-2612-0044)", async () => {
+    const { roId, estimateId } = await approvedRepair(db, ids, now);
+    // 직원이 '기타 · 차량 도장 검수 1원'을 넣은 것과 같은 상태
+    const [hack] = await db.insert(estimateLine).values({ estimateId, seq: 99, payer: "general", category: "etc", name: "차량 도장 검수", laborWon: 1, approved: true }).returning();
+    await setRework(db, owner(), roId, { mode: "all", priorRoId: "", reason: "", via: "", from: "" }, now);
+    const r = await reworkEstimate(db, advisor(), roId, [hack.id], now);
+    expect(r.id).not.toBe(estimateId);
+    const g = await getEstimate(db, r.id);
+    expect(g.lines.some((l) => l.name === "차량 도장 검수")).toBe(false);
+    expect(g.lines.every((l) => l.warrantyWon != null && l.laborWon === 0 && l.unitWon === 0)).toBe(true);
+    const ds = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+    for (const d of ds) expect(g.lines.some((l) => l.damageId === d.id)).toBe(true);
+    expect(g.totalWon).toBe(0);
+    // 0원이어도 검토 요청이 막히지 않는다(보증 줄)
+    await expect(submitEstimate(db, advisor(), r.id, now)).resolves.not.toThrow;
+  });
+
+  it("일부 보증: 줄마다 보증·유상을 바꾼다", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    await setRework(db, owner(), roId, { mode: "part", priorRoId: "", reason: "본넷 먼지", via: "phone", from: "" }, now);
+    const r = await reworkEstimate(db, advisor(), roId, [], now);
+    let g = await getEstimate(db, r.id);
+    expect(g.lines.every((l) => l.warrantyWon == null)).toBe(true);
+    const l = g.lines.find((x) => x.category !== "part" && x.laborWon > 0)!;
+    await setLineWarranty(db, advisor(), r.id, l.id, true, now);
+    g = await getEstimate(db, r.id);
+    const after = g.lines.find((x) => x.id === l.id)!;
+    expect(after).toMatchObject({ laborWon: 0, warrantyWon: l.laborWon });
+    await setLineWarranty(db, advisor(), r.id, l.id, false, now);
+    g = await getEstimate(db, r.id);
+    expect(g.lines.find((x) => x.id === l.id)).toMatchObject({ laborWon: l.laborWon, warrantyWon: null });
+  });
+});

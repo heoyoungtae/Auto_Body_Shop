@@ -19,7 +19,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { shopMissing } from "@/modules/platform/shop";
 import { userSignature } from "@/modules/auth/signature";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, LINE_CATEGORIES, lineKeyOf, overrunOf, totals, type DetachRule, type EstimateKind } from "./estimate-rules";
+import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, LINE_CATEGORIES, lineKeyOf, overrunOf, totals, type DetachRule, type EstimateKind, type LineDraft } from "./estimate-rules";
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
 import { isOrigin, partnerWon } from "./partner-rate-rules";
 import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
@@ -39,6 +39,15 @@ import { catRankOf } from "./estimate-basis";
 import { canRenumber, loadBasis, renumberDamages } from "./estimate-basis-store";
 import { planSubNos } from "./item-link";
 import { notifyLinkIssues } from "./item-link-store";
+import { fromWarranty, toWarranty, type Rework } from "./rework-rules";
+
+/** 보증 재작업 수리 건의 보증 방식(전부/일부). 보통 수리 건은 null */
+export async function reworkModeOf(db: Db, roId: string) {
+  const [r] = await db.select({ rework: repairOrder.rework }).from(repairOrder).where(eq(repairOrder.id, roId));
+  return (r?.rework as Rework | null)?.mode ?? null;
+}
+/** 전부 보증 수리 건이면 새로 만드는 줄도 보증 0원으로(대표 2026-12-07) */
+const byMode = <T extends LineDraft>(lines: T[], mode: Rework["mode"] | null) => (mode === "all" ? lines.map((l) => toWarranty(l)) : lines);
 
 export class EstimateError extends UserError {}
 
@@ -154,7 +163,7 @@ export async function createEstimate(db: Db, actor: Actor, roId: string, now = n
   const grade: PaintGrade = gradeOf(v);
   // 단가는 저절로 고른다(대표 결정 2026-12-01): 보험 건은 보험사 계약 단가, 업체 단가표가 있는 업체는 입고일의 업체 단가, 그 밖은 기본 공임 기준표
   const rc = await rateContext(db, roId, now);
-  const lines = buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner, ...(await autoArgs(db)));
+  const lines = byMode(buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner, ...(await autoArgs(db))), await reworkModeOf(db, roId));
   const rate = rateFields(rc);
   return db.transaction(async (tx) => {
     const docNo = await branchDocNo(tx, "ES", now, r.branchId);
@@ -295,10 +304,13 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
   if (input.id) {
     const [old] = await db.select().from(estimateLine).where(and(eq(estimateLine.id, input.id), eq(estimateLine.estimateId, estimateId)));
     if (!old) throw new EstimateError("없는 항목입니다");
-    await db.update(estimateLine).set({ ...values, ...(code !== undefined ? { laborCode: code } : {}), ...(damageId !== undefined ? { damageId } : {}) }).where(eq(estimateLine.id, input.id));
+    // 보증 줄을 고치면 적은 금액은 원래 금액(받지 않는 금액)으로 남고 줄은 0원 그대로(대표 2026-12-07)
+    const v = old.warrantyWon != null ? toWarranty({ ...values, warrantyWon: null }) : values;
+    await db.update(estimateLine).set({ ...v, ...(code !== undefined ? { laborCode: code } : {}), ...(damageId !== undefined ? { damageId } : {}) }).where(eq(estimateLine.id, input.id));
   } else {
     const lines = await db.select({ seq: estimateLine.seq }).from(estimateLine).where(eq(estimateLine.estimateId, estimateId));
-    await db.insert(estimateLine).values({ ...values, estimateId, seq: Math.max(0, ...lines.map((l) => l.seq)) + 1, laborCode: code ?? null, damageId: damageId ?? null });
+    const v = (await reworkModeOf(db, e.repairOrderId)) === "all" ? toWarranty(values) : values;
+    await db.insert(estimateLine).values({ ...v, estimateId, seq: Math.max(0, ...lines.map((l) => l.seq)) + 1, laborCode: code ?? null, damageId: damageId ?? null });
   }
   await recalc(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.line", entityType: "estimate", entityId: e.docNo, after: { name: values.name, parts: values.qty * values.unitWon, labor: values.laborWon } });
@@ -561,7 +573,7 @@ async function reopenOrCopy(db: Db, actorId: string, e: typeof estimate.$inferSe
       .returning({ id: estimate.id });
     if (lines.length)
       await tx.insert(estimateLine).values(
-        lines.map((l) => ({ estimateId: n.id, seq: l.seq, payer: l.payer, category: l.category, damageId: l.damageId, laborCode: l.laborCode, name: l.name, partCode: l.partCode, partNo: l.partNo, stockItemId: l.stockItemId, qty: l.qty, unitWon: l.unitWon, laborMinutes: l.laborMinutes, laborWon: l.laborWon, note: l.note, fromLineId: l.fromLineId ?? l.id, subNo: l.subNo })),
+        lines.map((l) => ({ estimateId: n.id, seq: l.seq, payer: l.payer, category: l.category, damageId: l.damageId, laborCode: l.laborCode, name: l.name, partCode: l.partCode, partNo: l.partNo, stockItemId: l.stockItemId, qty: l.qty, unitWon: l.unitWon, laborMinutes: l.laborMinutes, laborWon: l.laborWon, note: l.note, fromLineId: l.fromLineId ?? l.id, subNo: l.subNo, warrantyWon: l.warrantyWon })),
       );
     await recalc(tx, n.id);
     if (e.status === "sent") await tx.update(estimate).set({ status: "void", updatedAt: now }).where(eq(estimate.id, e.id));
@@ -615,7 +627,7 @@ async function sameAsBase(db: Db, e: typeof estimate.$inferSelect, b: typeof est
   const head = (x: typeof estimate.$inferSelect) => [x.kind, x.paintGrade, x.dueDate ?? "", x.note ?? "", x.rateLabel ?? "", x.rateCustomerId ?? "", x.origin ?? ""].join("|");
   if (head(e) !== head(b) || e.totalWon !== b.totalWon) return false;
   const key = (l: typeof estimateLine.$inferSelect) =>
-    JSON.stringify([l.payer, l.category, l.damageId, l.laborCode, l.name, l.partCode ?? "", l.partNo ?? "", l.stockItemId, l.qty, l.unitWon, l.laborMinutes, l.laborWon, l.note ?? ""]);
+    JSON.stringify([l.payer, l.category, l.damageId, l.laborCode, l.name, l.partCode ?? "", l.partNo ?? "", l.stockItemId, l.qty, l.unitWon, l.laborMinutes, l.laborWon, l.note ?? "", l.warrantyWon ?? null]);
   const [a, c] = await Promise.all([db.select().from(estimateLine).where(eq(estimateLine.estimateId, e.id)), db.select().from(estimateLine).where(eq(estimateLine.estimateId, b.id))]);
   if (a.length !== c.length) return false;
   const x = a.map(key).sort();
@@ -724,7 +736,8 @@ export async function syncEstimateWithDiagnosis(db: Db, actorId: string, roId: s
   const { remove, add } = diagnosisDiff(lines, want, ids);
   if (remove.length) await db.delete(estimateLine).where(inArray(estimateLine.id, remove.map((l) => l.id)));
   let seq = Math.max(0, ...lines.map((l) => l.seq));
-  if (add.length) await db.insert(estimateLine).values(add.map((l) => ({ ...l, estimateId: target.id, seq: ++seq })));
+  const addW = byMode(add, await reworkModeOf(db, roId));
+  if (addW.length) await db.insert(estimateLine).values(addW.map((l) => ({ ...l, estimateId: target.id, seq: ++seq })));
   await recalc(db, target.id);
   await writeAudit(db, { actorId, action: "estimate.sync_diagnosis", entityType: "estimate", entityId: target.docNo, after: { mode: target.mode, from: latest.docNo, removed: remove.map((l) => l.name), added: add.map((l) => l.name) } });
   await notifyRole(db, "advisor", `견적을 진단에 맞춤: ${target.docNo} (빼기 ${remove.length} · 더하기 ${add.length})`, `est-sync-${target.docNo}-${now.getTime()}`, `/repairs/${roId}/estimate/${target.id}`);
@@ -749,11 +762,18 @@ export async function rerateEstimate(db: Db, actor: Actor, id: string, now = new
   const auto = lines.filter((l) => l.damageId && l.category !== "part" && l.laborCode);
   if (auto.length) await db.delete(estimateLine).where(inArray(estimateLine.id, auto.map((l) => l.id)));
   let seq = Math.max(0, ...lines.map((l) => l.seq));
-  if (want.length) await db.insert(estimateLine).values(want.map((l) => ({ ...l, estimateId: id, seq: ++seq })));
+  // 보증 줄은 다시 계산해도 보증으로 남는다(원래 금액만 새 단가로)
+  const wasWarranty = new Set(auto.filter((l) => l.warrantyWon != null).map((l) => `${l.damageId}|${l.category}|${l.laborCode}`));
+  const mode = await reworkModeOf(db, r.id);
+  const wantW = want.map((l) => (mode === "all" || wasWarranty.has(`${l.damageId}|${l.category}|${l.laborCode}`) ? toWarranty(l) : l));
+  if (wantW.length) await db.insert(estimateLine).values(wantW.map((l) => ({ ...l, estimateId: id, seq: ++seq })));
   if (rc.partner)
     for (const l of lines.filter((x) => !x.damageId && x.laborCode && x.category !== "part")) {
       const w = partnerWon(l.laborCode!, rc.partner);
-      if (w != null && w !== l.laborWon) await db.update(estimateLine).set({ laborWon: w, laborMinutes: 0 }).where(eq(estimateLine.id, l.id));
+      if (w == null) continue;
+      if (l.warrantyWon != null) {
+        if (w !== l.warrantyWon) await db.update(estimateLine).set({ warrantyWon: w, laborMinutes: 0 }).where(eq(estimateLine.id, l.id));
+      } else if (w !== l.laborWon) await db.update(estimateLine).set({ laborWon: w, laborMinutes: 0 }).where(eq(estimateLine.id, l.id));
     }
   await db.update(estimate).set({ ...rateFields(rc), updatedAt: now }).where(eq(estimate.id, id));
   const t = await recalc(db, id);
@@ -836,6 +856,67 @@ export async function estimateTodos(db: Db) {
     }
   }
   return out;
+}
+
+// ── 보증 재작업(대표 2026-12-07) ─────────────────────────────────────
+/** 견적 줄 하나를 보증(0원)·유상으로 바꾼다. 작성 중 견적, 보증 재작업 수리 건만 */
+export async function setLineWarranty(db: Db, actor: Actor, estimateId: string, lineId: string, on: boolean, now = new Date()) {
+  mustWrite(actor);
+  const e = await estRow(db, estimateId);
+  mustDraft(e);
+  if (!(await reworkModeOf(db, e.repairOrderId))) throw new EstimateError("보증 재작업 수리 건에서만 보증 줄로 바꿉니다(수리 건 화면 '보증 재작업'에서 먼저 정함)");
+  const [l] = await db.select().from(estimateLine).where(and(eq(estimateLine.id, lineId), eq(estimateLine.estimateId, estimateId)));
+  if (!l) throw new EstimateError("없는 항목입니다");
+  if (on === (l.warrantyWon != null)) return;
+  const v = on ? toWarranty(l) : fromWarranty(l);
+  await db.update(estimateLine).set({ unitWon: v.unitWon, laborWon: v.laborWon, warrantyWon: v.warrantyWon }).where(eq(estimateLine.id, lineId));
+  await recalc(db, estimateId);
+  await writeAudit(db, { actorId: actor.id, action: on ? "estimate.line_warranty" : "estimate.line_paid", entityType: "estimate", entityId: e.docNo, after: { name: l.name, won: on ? v.warrantyWon : l.warrantyWon } });
+  void now;
+}
+
+/**
+ * 견적을 보증 재작업에 맞춘다(수리 건 화면 '견적을 보증으로 맞추기'). RO-2612-0044처럼 '기타 1원' 한 줄로 우회한 견적을 바로잡는다.
+ * 작성 중이면 그 자리에서, 검토·발급·승인한 견적이면 새 차수(변경 견적)로 베껴서:
+ *  · drop 에 고른 손으로 넣은 줄(진단 번호 없는 줄)을 지우고
+ *  · 진단 줄(요청 줄)마다 빠진 견적 줄을 만들고(업체 단가표 금액)
+ *  · 전부 보증이면 모든 줄을 0원(보증)으로, 일부 보증이면 새 줄만 유상으로 두고 직원이 줄마다 고른다.
+ */
+export async function reworkEstimate(db: Db, actor: Actor, roId: string, drop: string[] = [], now = new Date()) {
+  mustWrite(actor);
+  const mode = await reworkModeOf(db, roId);
+  if (!mode) throw new EstimateError("먼저 '보증 재작업'을 정해 주세요");
+  const [latest] = await listEstimates(db, roId);
+  if (!latest) {
+    const c = await createEstimate(db, actor, roId, now);
+    const [e] = await db.select({ docNo: estimate.docNo }).from(estimate).where(eq(estimate.id, c.id));
+    return { id: c.id, docNo: e?.docNo ?? "", added: 0, dropped: 0 };
+  }
+  const target = latest.status === "draft" ? { id: latest.id, docNo: latest.docNo } : await reviseEstimate(db, actor, latest.id, now);
+  const t = await estRow(db, target.id);
+  const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, t.id));
+  // 화면은 줄 열쇠로 처음 줄 id(fromLineId ?? id)를 보낸다(새 차수로 베껴도 같은 열쇠)
+  const gone = lines.filter((l) => !l.damageId && (drop.includes(l.id) || drop.includes(l.fromLineId ?? l.id)));
+  if (gone.length) await db.delete(estimateLine).where(inArray(estimateLine.id, gone.map((l) => l.id)));
+  const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+  const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
+  const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+  const rc = await ratesForEstimate(db, t, now);
+  const want = buildLines(damages, rc.t, t.paintGrade as PaintGrade, t.kind as EstimateKind, c?.partsPref, rc.partner, ...(await autoArgs(db)));
+  const keep = lines.filter((l) => !gone.includes(l));
+  const { add } = diagnosisDiff(keep, want, new Set(damages.map((d) => d.id)));
+  let seq = Math.max(0, ...keep.map((l) => l.seq));
+  const addW = byMode(add, mode);
+  if (addW.length) await db.insert(estimateLine).values(addW.map((l) => ({ ...l, estimateId: t.id, seq: ++seq })));
+  if (mode === "all")
+    for (const l of keep.filter((x) => x.warrantyWon == null)) {
+      const v = toWarranty(l);
+      await db.update(estimateLine).set({ unitWon: v.unitWon, laborWon: v.laborWon, warrantyWon: v.warrantyWon }).where(eq(estimateLine.id, l.id));
+    }
+  await resequence(db, t.id, true);
+  const tt = await recalc(db, t.id);
+  await writeAudit(db, { actorId: actor.id, action: "estimate.rework", entityType: "estimate", entityId: t.docNo, before: { from: latest.docNo, total: latest.totalWon }, after: { mode, dropped: gone.map((l) => `${l.name} ${l.laborWon + l.qty * l.unitWon}`), added: add.map((l) => l.name), total: tt.total } });
+  return { id: t.id, docNo: t.docNo, added: add.length, dropped: gone.length };
 }
 
 /**

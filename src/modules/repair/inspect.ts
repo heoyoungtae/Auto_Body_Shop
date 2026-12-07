@@ -236,7 +236,8 @@ export async function issueStatement(db: Db, actor: Actor, roId: string, input: 
     writer: writer?.name ?? null,
     writerSign: await userSignature(db, actor.id),
     estimateNo: e.docNo,
-    lines: lines.map((l) => ({ payer: l.payer, category: l.category, name: l.name, partCode: l.partCode, partNo: l.partNo, qty: l.qty, unitWon: l.unitWon, laborWon: l.laborWon })),
+    // 보증 재작업 줄은 이름 뒤에 '(보증)'을 붙여 0원인 까닭이 보이게(대표 2026-12-07)
+    lines: lines.map((l) => ({ payer: l.payer, category: l.category, name: l.warrantyWon != null ? `${l.name} (보증)` : l.name, partCode: l.partCode, partNo: l.partNo, qty: l.qty, unitWon: l.unitWon, laborWon: l.laborWon })),
     byPayer: { insurance: totals(lines.filter((l) => l.payer === "insurance")).total, general: totals(lines.filter((l) => l.payer !== "insurance")).total },
     warranty,
     legalFreeDays: legalFreeDays(v.registeredOn, input.mileageOut, today),

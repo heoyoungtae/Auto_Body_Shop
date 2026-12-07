@@ -84,3 +84,23 @@ export function rscNameOf(process: string, map: Record<string, string[]>) {
     .map(([k]) => k)
     .join("·");
 }
+
+const WEEK = 7 * 86_400_000;
+/**
+ * 같은 번호판 관제 차 가운데 이 수리 건의 차(대표 2026-12-07, 03소8346 재접수: 출고 2시간 뒤 같은 번호판으로 관제 차가 새로 생김).
+ * 새것부터 보며 수리 건보다 7일 넘게 먼저 생긴 차(예전 입고)는 뺀다. 그리고 이 수리 건 뒤에 같은 차로 연 수리 건(laterRoAts)이 있고
+ * 관제 차가 생긴 때가 그 뒤 수리 건에 더 가까우면 그 뒤 수리 건의 차로 본다(앞 건 기록에 새 관제 차 공정이 섞이지 않게).
+ * 생긴 때를 모르는 관제 차는 예전처럼 이 수리 건 것으로 본다
+ */
+export function pickRscCar<T extends { createdAt: Date | null }>(newestFirst: readonly T[], roAt: Date, otherRoAts: readonly Date[] = []): T | null {
+  for (const d of newestFirst) {
+    if (!d.createdAt) return d;
+    const c = d.createdAt.getTime();
+    if (c < roAt.getTime() - WEEK) continue;
+    const mine = Math.abs(c - roAt.getTime());
+    // 같은 차의 다른 수리 건(앞·뒤 모두)에 더 가까운 관제 차는 그 건 것: 재접수 건이 관제에 새 차가 아직 없을 때 앞 건 관제 차를 따라가지 않게
+    if (otherRoAts.some((t) => t.getTime() !== roAt.getTime() && c >= t.getTime() - WEEK && Math.abs(c - t.getTime()) < mine)) continue;
+    return d;
+  }
+  return null;
+}

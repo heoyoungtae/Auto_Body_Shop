@@ -16,7 +16,7 @@ import { seoulDateTime } from "@/modules/platform/time";
 import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
 import { RscError, type RscDetail } from "./rsc";
-import { planFollow, type FollowStep } from "./rsc-follow-rules";
+import { pickRscCar, planFollow, type FollowStep } from "./rsc-follow-rules";
 import { planFollowParts } from "@/modules/repair/parts-task";
 import { followBackfilled, followOpts, followState, techbayRoIds, type FollowOpts, type FollowState } from "./rsc-follow-state";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
@@ -44,15 +44,33 @@ async function openCars(db: Db, woId?: string, done = false): Promise<Car[]> {
   return rows.filter((r) => tb.has(r.roId));
 }
 
-/** 관제 차 목록에서 이 차: 번호판이 같은 것 중 가장 새것(수리 건보다 7일 넘게 먼저 생긴 차는 예전 입고로 보고 뺀다) */
-async function detailOf(c: Awaited<ReturnType<typeof rscClient>>, list: { id: number; plate: string }[], car: Car) {
+/**
+ * 관제 차 목록에서 이 차: 번호판이 같은 것 중 가장 새것(수리 건보다 7일 넘게 먼저 생긴 차는 예전 입고로 보고 뺀다).
+ * 같은 차의 다른 수리 건(앞 건·재접수 건)에 더 가까운 관제 차는 그 건 것(pickRscCar, 2026-12-07).
+ * 재접수 건인데 관제에 새 차가 아직 없으면 아무것도 따라가지 않는다(앞 건의 끝난 작업이 새 건에 들어가지 않게)
+ */
+async function detailOf(c: Awaited<ReturnType<typeof rscClient>>, list: { id: number; plate: string }[], car: Car, otherRoAts: Date[] = []) {
   const key = normalizePlate(car.plate);
   const hits = list.filter((x) => normalizePlate(x.plate) === key).sort((a, b) => b.id - a.id);
-  for (const h of hits.slice(0, 2)) {
-    const d = await c.detail(h.id);
-    if (!d.createdAt || d.createdAt.getTime() >= car.roAt.getTime() - 7 * 86400_000) return d;
+  const seen: RscDetail[] = [];
+  for (const h of hits.slice(0, 3)) {
+    seen.push(await c.detail(h.id));
+    const d = pickRscCar(seen, car.roAt, otherRoAts);
+    if (d) return d;
   }
   return null;
+}
+
+/** 번호판마다 그 차의 수리 건 연 때(같은 차를 다시 받은 경우를 가르는 데) */
+async function roTimesByPlate(db: Db, plates: string[]) {
+  const out = new Map<string, Date[]>();
+  if (!plates.length) return out;
+  const rows = await db.select({ plate: vehicle.plateNo, at: repairOrder.createdAt }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(inArray(vehicle.plateNo, plates));
+  for (const r of rows) {
+    const k = normalizePlate(r.plate);
+    out.set(k, [...(out.get(k) ?? []), r.at]);
+  }
+  return out;
 }
 
 /** 작업·이동 기록을 쌓는다(관제 기록 번호로 겹치지 않게) */
@@ -206,8 +224,9 @@ async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeo
   let logs = 0;
   let found = 0;
   const released: string[] = [];
+  const roTimes = await roTimesByPlate(db, [...new Set(cars.map((x) => x.plate))]);
   for (const car of cars) {
-    const d = await detailOf(c, list, car);
+    const d = await detailOf(c, list, car, roTimes.get(normalizePlate(car.plate)) ?? []);
     if (!d) continue;
     found++;
     logs += await saveLogs(db, d, car.roId);
@@ -465,7 +484,7 @@ export async function rscLeftOf(db: Db, roId: string, f?: typeof fetch): Promise
   if (!car) return null;
   try {
     const c = await rscClient(db, f);
-    const d = await detailOf(c, await c.allCars(), car);
+    const d = await detailOf(c, await c.allCars(), car, (await roTimesByPlate(db, [car.plate])).get(normalizePlate(car.plate)) ?? []);
     if (!d) return { left: [], error: "관제에서 이 차를 찾지 못했습니다" };
     const left = d.tasks.filter((t) => !t.completedAt && t.status !== "완료").map((t) => `${t.partName} ${t.name}`);
     return { left };

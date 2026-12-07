@@ -7,6 +7,7 @@ import { consultation, customer, vehicle } from "./customer";
 export const RO_STATUSES = ["intake", "checked", "estimating", "working", "inspecting", "ready", "delivered", "cancelled"] as const;
 
 import { PHOTO_SLOTS, type BodyMark } from "@/modules/repair/rules";
+import type { Rework } from "@/modules/repair/rework-rules";
 import { branchId, workplaceId } from "./branch";
 export { PHOTO_SLOTS, type BodyMark };
 
@@ -71,6 +72,8 @@ export const repairOrder = pgTable(
     diagNote: text("diag_note"),
     /** 내 차 수첩에서 손님에게 보이지 않을 사진 경로(입고·검사 사진 중 직원이 뺀 것) */
     customerHiddenPhotos: jsonb("customer_hidden_photos").$type<string[]>().notNull().default([]),
+    /** 보증 재작업(대표 2026-12-07 테크베이 재접수): 전부/일부 보증, 지난 수리 건, 재접수 까닭(누구·어떻게·내용), 흠 종류. 보통 수리 건은 비어 있다 */
+    rework: jsonb("rework").$type<Rework>(),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -233,6 +236,8 @@ export const estimateLine = pgTable(
     stockItemId: uuid("stock_item_id"),
     /** 같은 부위 번호 안 작업항목 번호(②-1의 1, 번호 없는 줄은 기-1). 고객에게 보내기 전에는 줄 차례대로 다시 매기고, 보낸 뒤에는 그대로 둔다(대표 2026-12-06) */
     subNo: integer("sub_no"),
+    /** 보증 재작업 줄(대표 2026-12-07): 받지 않는 원래 금액(공임 줄=공임, 부품 줄=단가). 값이 있으면 이 줄 금액은 0원이다 */
+    warrantyWon: integer("warranty_won"),
   },
   (t) => [index("estimate_line_est_idx").on(t.estimateId)],
 );

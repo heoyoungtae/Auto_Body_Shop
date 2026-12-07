@@ -7,6 +7,7 @@ import type { Role } from "@/modules/auth/roles";
 import { listConsultations } from "@/modules/customer/service";
 import { listRepairs } from "@/modules/repair/service";
 import { estimateTodos } from "@/modules/repair/estimate";
+import { reworkTodos } from "@/modules/repair/rework-store";
 import { approvalTodos } from "@/modules/repair/estimate-approval";
 import { workTodos } from "@/modules/repair/work";
 import { inspectTodos } from "@/modules/repair/inspect";
@@ -266,6 +267,20 @@ export async function myTodos(
         });
     }
   }
+
+  // 보증 재작업 까닭 확인 안 됨(대표 2026-12-07): 상담원이 업체 담당자에게 묻고 적는다. 검사·출고 대기면 공장장에게도
+  if (staff)
+    for (const x of await reworkTodos(db)) {
+      if (!(user.roles.includes("advisor") || user.roles.includes("owner") || (x.ready && user.roles.includes("plant_manager")))) continue;
+      out.push({
+        key: `rw-${x.roId}`,
+        when: x.ready ? "today" : "soon",
+        what: `재접수 까닭 확인: ${x.docNo}`,
+        detail: "보증 재작업인데 까닭(무슨 흠인지)이 비어 있습니다. 업체 담당자에게 전화·카톡으로 묻고 적어 주세요",
+        href: `/repairs/${x.roId}#rework`,
+        action: "적기",
+      });
+    }
 
   // 견적: 진단 확인됐는데 견적이 없으면 상담원에게, 검토 요청은 전결 검토자에게
   if (staff) {

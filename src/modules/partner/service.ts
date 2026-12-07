@@ -298,6 +298,8 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
       createdBy: actor.id,
     });
     await writeAudit(db, { actorId: actor.id, action: "portal.import", entityType: "consultation", entityId: row.docNo, after: { platform: "techbay", ext: o.hashId, plate, source: listStatus } });
+    // 재접수(보증 재작업)일 수 있으면 공장장에게 알린다(대표 2026-12-07, 막지 않음)
+    await (await import("@/modules/repair/rework-store")).notifyReworkHint(db, row.id, row.docNo, plate, now);
     made.push({ consultId: row.id, docNo: row.docNo, plateNo: plate, moved, color });
   }
   return made;

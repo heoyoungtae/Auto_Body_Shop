@@ -153,7 +153,8 @@ export async function techbayCheckView(db: Db, consultationId: string) {
  * 확인 마치기: 줄마다 고른 것을 서버에서 다시 풀어 보고, 남은 줄이 있으면 막는다.
  * remember: 고쳐 적어 알아본 줄 가운데 '다음부터 이렇게 알아듣기'를 고른 줄 번호.
  */
-export async function confirmTechbayCheck(db: Db, actor: Actor, consultationId: string, decisions: Record<number, LineDecision>, remember: number[] = [], now = new Date()) {
+export type CheckRework = { mode: string; priorRoId: string; reason: string; via: string; from: string };
+export async function confirmTechbayCheck(db: Db, actor: Actor, consultationId: string, decisions: Record<number, LineDecision>, remember: number[] = [], now = new Date(), rework?: CheckRework | null) {
   if (!can(actor, "consult.write") && !can(actor, "repair.write")) throw new TechbayCheckError("상담·입고를 하는 사람만 확인합니다");
   const view = await techbayCheckView(db, consultationId);
   if (!view) throw new TechbayCheckError("테크베이 주문과 이어진 상담이 아닙니다");
@@ -179,10 +180,13 @@ export async function confirmTechbayCheck(db: Db, actor: Actor, consultationId: 
     .set({ damageZones: zones, damageParts: text || c.damageParts, damageTypes: types, methods, updatedAt: now })
     .where(eq(consultation.id, consultationId));
   // 줄마다 상품화 앱 항목 번호를 붙여 둔다(결과보고서·관제와 잇는 열쇠, 대표 2026-12-06)
-  const checked = { at: now.toISOString(), by: actor.id, lines: r.lines.map((l) => ({ ...l, ...(view.items[l.no - 1]?.hashId ? { ext: view.items[l.no - 1].hashId } : {}) })) };
+  // 보증 재작업(대표 2026-12-07): 여기서 고르면 입고할 때 수리 건에 넘어가고 견적 줄이 0원(보증)으로 만들어진다
+  const rw = rework && rework.mode && rework.mode !== "none" ? rework : null;
+  if (rw && !["all", "part"].includes(rw.mode)) throw new TechbayCheckError("보증 재작업 방식을 다시 골라 주세요");
+  const checked = { at: now.toISOString(), by: actor.id, lines: r.lines.map((l) => ({ ...l, ...(view.items[l.no - 1]?.hashId ? { ext: view.items[l.no - 1].hashId } : {}) })), ...(rw ? { rework: rw } : {}) };
   await db.update(portalOrder).set({ checked }).where(eq(portalOrder.id, view.order.id));
   const n = checkCount(r.lines);
-  await writeAudit(db, { actorId: actor.id, action: "techbay.check", entityType: "consultation", entityId: c.docNo, after: { ...n, learned: learned.map((w) => w.word) } });
+  await writeAudit(db, { actorId: actor.id, action: "techbay.check", entityType: "consultation", entityId: c.docNo, after: { ...n, learned: learned.map((w) => w.word), ...(rw ? { rework: rw.mode } : {}) } });
   return { ...n, learned: learned.length };
 }
 
@@ -230,4 +234,10 @@ export async function settleTechbayLine(db: Db, consultationId: string, no: numb
   const types = [...new Set([...c.damageTypes, ...zones.map((z) => KIND_CONSULT[z.kind])])];
   const methods = [...new Set([...c.methods, ...(patch.method ? [REQ_METHOD_CONSULT[patch.method]] : [])])];
   await db.update(consultation).set({ damageZones: zones, damageParts: checkText(lines) || c.damageParts, damageTypes: types, methods, updatedAt: now }).where(eq(consultation.id, consultationId));
+}
+
+/** 입고 전 확인에서 고른 보증 재작업(입고할 때 수리 건으로 넘김) */
+export async function checkedRework(db: Db, consultationId: string): Promise<CheckRework | null> {
+  const o = await orderOf(db, consultationId);
+  return ((o?.checked as { rework?: CheckRework } | null)?.rework as CheckRework | undefined) ?? null;
 }
