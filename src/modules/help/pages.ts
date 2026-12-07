@@ -682,6 +682,18 @@ export const PAGE_HELP = {
     ],
     tips: ["감시는 영업일의 감시 시간에만 읽습니다. 로그인이 끊기면 사이드 메뉴 '테크베이 상품화 접수' 옆에 '!'가 뜹니다.", "업체 주문 앱 화면에는 연결 상태와 이 화면으로 가는 단추만 남겨 두었습니다."],
   },
+  "settings.estimateRuleNew": {
+    title: "규칙으로 저장",
+    purpose:
+      "견적에서 손으로 더한 줄(자동 견적에 없던 줄)을 견적 자동 규칙으로 저장해, 다음 견적부터 그 부위를 그 작업으로 고칠 때 저절로 들어가게 합니다(대표 2026-12-07). 예: 조수석 뒷도어를 도장할 때 → 외캐치·트림 같이 탈부착.",
+    who: "대표는 바로 저장하고, 견적을 쓰는 다른 직원은 대표에게 요청합니다.",
+    steps: [
+      "견적 화면에서 손으로 더한 줄 옆 '규칙으로'를 누르면 이 화면이 그 줄로 채워져 열립니다.",
+      "줄 이름, 어떤 작업일 때 넣을지, 부분 도장 때도·반대쪽도 같이·이 업체 단가표 견적에서만을 고릅니다.",
+      "지난 기록(그 부위를 그 작업으로 고친 견적 몇 번 중 몇 번 이 줄이 들어갔는지)을 보고 '규칙으로 저장'(대표) 또는 '대표에게 요청'을 누릅니다.",
+    ],
+    tips: ["저장한 규칙은 설정 › 견적 자동 규칙에서 고치고 끄고 지웁니다.", "이미 만든 견적은 바뀌지 않습니다. 다음에 만드는 견적(진단에 맞추기·단가 다시 계산 포함)부터 들어갑니다."],
+  },
   "settings.learn": {
     title: "배운 것(자동 분류)",
     purpose:
@@ -4029,6 +4041,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/settings/workplaces": "settings.workplaces",
   "/settings/floor-plan": "settings.floorPlan",
   "/settings/learn": "settings.learn",
+  "/settings/estimate-rules/new": "settings.estimateRuleNew",
   "/settings/calendar": "settings.calendar",
   "/messages/send": "messages.send",
   "/messages/templates": "messages.templates",

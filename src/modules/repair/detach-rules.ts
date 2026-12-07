@@ -9,7 +9,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { isPart, partLabel } from "./body-map";
-import { DEFAULT_DETACH_RULES, isRuleWhen, RULE_WHEN, whenOf, type DetachRule, type RuleWhen } from "./estimate-rules";
+import { DEFAULT_DETACH_RULES, isLineCategory, isRuleWhen, lineKeyOf, RULE_WHEN, whenOf, type DetachRule, type RuleItem, type RuleWhen } from "./estimate-rules";
 
 export const DETACH_RULES_KEY = "estimate.also_detach";
 export const DETACH_RULE_MAX = 60;
@@ -22,13 +22,32 @@ export function cleanRules(raw: unknown): DetachRule[] | null {
   for (const r of (raw as { rules: unknown[] }).rules) {
     if (!r || typeof r !== "object") continue;
     const x = r as Record<string, unknown>;
-    if (typeof x.id !== "string" || typeof x.paint !== "string" || !isPart(x.paint) || !Array.isArray(x.detach)) continue;
-    const detach = x.detach.filter((p): p is string => typeof p === "string" && isPart(p));
-    if (!detach.length) continue;
+    if (typeof x.id !== "string" || typeof x.paint !== "string" || !isPart(x.paint)) continue;
+    const detach = Array.isArray(x.detach) ? x.detach.filter((p): p is string => typeof p === "string" && isPart(p)) : [];
+    const items = cleanItems(x.items);
+    if (!detach.length && !items.length) continue;
     const when = Array.isArray(x.when) ? [...new Set(x.when.filter((w): w is RuleWhen => typeof w === "string" && isRuleWhen(w)))] : [];
-    out.push({ id: x.id, paint: x.paint, detach: [...new Set(detach)], spot: x.spot !== false, on: x.on !== false, ...(when.length ? { when } : {}) });
+    const rate = typeof x.rate === "string" && x.rate ? x.rate.slice(0, 60) : undefined;
+    out.push({ id: x.id, paint: x.paint, detach: [...new Set(detach)], spot: x.spot !== false, on: x.on !== false, ...(when.length ? { when } : {}), ...(items.length ? { items } : {}), ...(rate ? { rate } : {}) });
   }
   return out;
+}
+
+/** 규칙이 넣는 작업 항목 다듬기(이름 있는 것만, 부품 줄은 안 됨) */
+export function cleanItems(raw: unknown): RuleItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RuleItem[] = [];
+  for (const r of raw) {
+    if (!r || typeof r !== "object") continue;
+    const x = r as Record<string, unknown>;
+    const name = typeof x.name === "string" ? x.name.trim().slice(0, 80) : "";
+    const cat = typeof x.cat === "string" && isLineCategory(x.cat) && x.cat !== "part" ? x.cat : null;
+    if (!name || !cat) continue;
+    const code = typeof x.code === "string" && x.code.trim() ? x.code.trim().slice(0, 40) : null;
+    const won = typeof x.won === "number" && Number.isFinite(x.won) ? Math.max(0, Math.min(100_000_000, Math.round(x.won))) : 0;
+    if (!out.some((o) => lineKeyOf({ laborCode: o.code, name: o.name }) === lineKeyOf({ laborCode: code, name }))) out.push({ code, name, cat, won });
+  }
+  return out.slice(0, 10);
 }
 
 export async function loadDetachRules(db: Db): Promise<{ rules: DetachRule[]; saved: boolean; pairOnce: boolean }> {
@@ -53,7 +72,8 @@ export async function savePairOnce(db: Db, actor: Actor, on: boolean) {
 /** 규칙 한 줄 설명(예: "운전석 앞펜더 도장 → 운전석 헤드램프·앞범퍼 탈부착") */
 /** 규칙의 작업 이름(예: "판금+도장·도장만·교환") */
 export const whenText = (r: { when?: RuleWhen[] }) => whenOf(r).map((w) => RULE_WHEN[w]).join("·");
-export const ruleText = (r: Pick<DetachRule, "paint" | "detach" | "when">) => `${partLabel(r.paint)} ${whenText(r)} → ${r.detach.map(partLabel).join("·")} 탈부착`;
+export const ruleText = (r: Pick<DetachRule, "paint" | "detach" | "when" | "items">) =>
+  `${partLabel(r.paint)} ${whenText(r)} → ${[r.detach.length ? `${r.detach.map(partLabel).join("·")} 탈부착` : "", ...(r.items ?? []).map((i) => `'${i.name}'`)].filter(Boolean).join(" · ")}`;
 /** 고른 작업 → 저장 값(처음 값과 같으면 비움) */
 export function checkWhen(raw: string[]): RuleWhen[] | undefined {
   const w = [...new Set(raw.filter(isRuleWhen))];
@@ -64,10 +84,10 @@ export function checkWhen(raw: string[]): RuleWhen[] | undefined {
 }
 
 /** 입력 검사(화면과 서버 같이) */
-export function checkRule(paint: string, detach: string[]): DetachRule["detach"] {
+export function checkRule(paint: string, detach: string[], items: RuleItem[] = []): DetachRule["detach"] {
   if (!isPart(paint)) throw new UserError("작업하는 부위를 골라 주세요");
   const list = [...new Set(detach.filter(isPart))];
-  if (!list.length) throw new UserError("함께 떼는 부위를 하나 이상 골라 주세요");
+  if (!list.length && !items.length) throw new UserError("함께 떼는 부위를 하나 이상 골라 주세요");
   return list;
 }
 
@@ -87,11 +107,11 @@ export type RuleInput = { id?: string; paint: string; detach: string[]; spot: bo
 /** 더하기(id 없음)·고치기(id 있음) */
 export async function saveDetachRule(db: Db, actor: Actor, input: RuleInput) {
   mustEdit(actor);
-  const detach = checkRule(input.paint, input.detach);
+  const { rules: before } = await loadDetachRules(db);
+  const detach = checkRule(input.paint, input.detach, before.find((r) => r.id === input.id)?.items);
   const when = checkWhen(input.when ?? whenOf({}));
   const w = when ? { when } : {};
   let id = input.id ?? "";
-  const { rules: before } = await loadDetachRules(db);
   const next = before.map((r) => ({ ...r }));
   if (input.id) {
     const i = next.findIndex((r) => r.id === input.id);
@@ -138,7 +158,124 @@ export async function resetDetachRules(db: Db, actor: Actor) {
 export async function replaceDetachRules(db: Db, actor: Actor, rules: DetachRule[], what: string) {
   mustEdit(actor);
   if (rules.length > DETACH_RULE_MAX) throw new UserError(`규칙은 ${DETACH_RULE_MAX}개까지 둡니다`);
-  const next = rules.map((r) => ({ ...r, detach: checkRule(r.paint, r.detach) }));
+  const next = rules.map((r) => ({ ...r, detach: checkRule(r.paint, r.detach, r.items) }));
   const { rules: before } = await loadDetachRules(db);
   await put(db, actor, before, next, what);
+}
+
+// ── 견적에서 바로 규칙으로(대표 결정 2026-12-07 "자동 견적과 다르게 추가되는 것이 있을 때 바로 규칙으로 선택 저장") ──
+// 견적에서 손으로 더한 줄 → '규칙으로 저장', 자동으로 들어간 줄을 지웠으면 → '다음부터 안 넣기'.
+// 대표(설정 바꾸기)는 바로 저장하고, 다른 직원(견적 쓰는 사람)은 요청을 남기면 대표에게 알림이 가고 설정 › 견적 자동 규칙에서 받아들인다.
+
+/** 좌우 부위의 반대쪽(운전석 ↔ 조수석). 가운데 부위는 null */
+export const mirrorPart = (part: string) => (/^l_/.test(part) ? `r_${part.slice(2)}` : /^r_/.test(part) ? `l_${part.slice(2)}` : null);
+/** 이름 속 좌우 말 바꾸기 */
+export const mirrorName = (name: string) =>
+  name.replace(/운전석|조수석|왼쪽|오른쪽/g, (w) => ({ 운전석: "조수석", 조수석: "운전석", 왼쪽: "오른쪽", 오른쪽: "왼쪽" })[w as "운전석"]);
+
+/** 견적에서 만든 규칙 초안 */
+export type RuleDraft = { paint: string; when: string[]; spot: boolean; items: RuleItem[]; detach: string[]; rate?: string | null; mirror: boolean };
+/** 지울 대상: 'p:부위' 또는 'i:줄 열쇠' */
+export type DropTarget = { ruleId: string; target: string };
+
+function draftRules(d: RuleDraft): Omit<DetachRule, "id">[] {
+  const items = cleanItems(d.items);
+  const detach = checkRule(d.paint, d.detach, items);
+  const when = checkWhen(d.when);
+  const one: Omit<DetachRule, "id"> = { paint: d.paint, detach, spot: d.spot, on: true, ...(when ? { when } : {}), ...(items.length ? { items } : {}), ...(d.rate ? { rate: d.rate } : {}) };
+  const m = d.mirror ? mirrorPart(d.paint) : null;
+  if (!m) return [one];
+  const flip = (p: string) => mirrorPart(p) ?? p;
+  return [one, { ...one, paint: m, detach: detach.map(flip), ...(items.length ? { items: items.map((i) => ({ ...i, name: mirrorName(i.name) })) } : {}) }];
+}
+
+/** 대표: 바로 더한다. 같은 부위·작업·범위·업체 규칙이 있으면 거기에 합친다 */
+export async function addDraftRules(db: Db, actor: Actor, d: RuleDraft) {
+  mustEdit(actor);
+  const adds = draftRules(d);
+  const { rules: before } = await loadDetachRules(db);
+  const next = before.map((r) => ({ ...r }));
+  const texts: string[] = [];
+  const same = (a: Omit<DetachRule, "id">, b: DetachRule) => a.paint === b.paint && whenOf(a).join() === whenOf(b).join() && a.spot === b.spot && (a.rate ?? "") === (b.rate ?? "");
+  for (const a of adds) {
+    const hit = next.find((r) => r.on && same(a, r));
+    if (hit) {
+      hit.detach = [...new Set([...hit.detach, ...a.detach])];
+      const items = [...(hit.items ?? [])];
+      for (const i of a.items ?? []) if (!items.some((x) => lineKeyOf({ laborCode: x.code, name: x.name }) === lineKeyOf({ laborCode: i.code, name: i.name }))) items.push(i);
+      if (items.length) hit.items = items;
+      texts.push(ruleText(hit));
+    } else {
+      if (next.length >= DETACH_RULE_MAX) throw new UserError(`규칙은 ${DETACH_RULE_MAX}개까지 둡니다`);
+      const r = { ...a, id: `r${Date.now().toString(36)}${next.length}` };
+      next.push(r);
+      texts.push(ruleText(r));
+    }
+  }
+  await put(db, actor, before, next, `견적에서 저장: ${texts.join(" / ")}`);
+  return texts;
+}
+
+/** 대표: 규칙에서 그 부위·작업 항목을 뺀다. 남는 것이 없으면 규칙을 끈다(지우지 않음) */
+export async function dropRuleTarget(db: Db, actor: Actor, t: DropTarget) {
+  mustEdit(actor);
+  const { rules: before } = await loadDetachRules(db);
+  const r = before.find((x) => x.id === t.ruleId);
+  if (!r) throw new UserError("없는 규칙입니다(다른 사람이 바꿨을 수 있음)");
+  const detach = t.target.startsWith("p:") ? r.detach.filter((p) => p !== t.target.slice(2)) : r.detach;
+  const items = t.target.startsWith("i:") ? (r.items ?? []).filter((i) => lineKeyOf({ laborCode: i.code, name: i.name }) !== t.target.slice(2)) : r.items ?? [];
+  const empty = !detach.length && !items.length;
+  const nr: DetachRule = empty ? { ...r, on: false } : { ...r, detach, items };
+  if (!nr.items?.length) delete nr.items;
+  await put(db, actor, before, before.map((x) => (x.id === r.id ? nr : x)), `견적에서 안 넣기: ${empty ? `끔 ${ruleText(r)}` : ruleText(nr)}`);
+  return empty ? `규칙을 껐습니다: ${ruleText(r)}` : `규칙에서 뺐습니다. 이제: ${ruleText(nr)}`;
+}
+
+// ── 직원 요청(대표 승인) ─────────────────────────
+export const RULE_REQ_KEY = "estimate.rule_requests";
+export type RuleRequest = { id: string; at: string; by: string; text: string; add?: RuleDraft; drop?: DropTarget; link?: string };
+
+export async function loadRuleRequests(db: Db): Promise<RuleRequest[]> {
+  const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, RULE_REQ_KEY));
+  const list = (c?.data as { list?: unknown } | undefined)?.list;
+  return Array.isArray(list) ? (list.filter((x) => x && typeof x === "object" && typeof (x as RuleRequest).id === "string") as RuleRequest[]) : [];
+}
+async function putRequests(db: Db, list: RuleRequest[], by: string) {
+  const data = { list: list.slice(-50) };
+  const now = new Date();
+  await db.insert(appConfig).values({ key: RULE_REQ_KEY, data, updatedBy: by, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: by, updatedAt: now } });
+}
+
+/** 직원: 요청을 남기고 대표에게 알린다(대표가 누르면 바로 저장) */
+export async function requestRule(db: Db, actor: Actor, req: { add?: RuleDraft; drop?: DropTarget; link?: string }) {
+  if (!can(actor, "estimate.write")) throw new UserError("견적을 쓰는 사람만 규칙을 요청합니다");
+  let text = "";
+  if (req.add) text = `더하기: ${draftRules(req.add).map((r) => ruleText(r)).join(" / ")}`;
+  else if (req.drop) {
+    const r = (await loadDetachRules(db)).rules.find((x) => x.id === req.drop!.ruleId);
+    if (!r) throw new UserError("없는 규칙입니다");
+    const t = req.drop.target;
+    const what = t.startsWith("p:") ? `${partLabel(t.slice(2))} 탈부착` : `'${(r.items ?? []).find((i) => lineKeyOf({ laborCode: i.code, name: i.name }) === t.slice(2))?.name ?? t.slice(2)}'`;
+    text = `안 넣기: ${ruleText(r)} 에서 ${what} 빼기`;
+  } else throw new UserError("무엇을 요청할지 모릅니다");
+  const list = await loadRuleRequests(db);
+  const id = `q${Date.now().toString(36)}${list.length}`;
+  await putRequests(db, [...list, { id, at: new Date().toISOString(), by: actor.id, text, ...req }], actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "estimate.rule_request", entityType: "app_config", entityId: RULE_REQ_KEY, after: { text } });
+  const { notifyRole } = await import("@/modules/platform/notify");
+  await notifyRole(db, "owner", `견적 자동 규칙 요청: ${text}`, `rule-req-${id}`, "/settings/estimate-rules#requests");
+  return text;
+}
+
+/** 대표: 요청 받아들이기·물리기 */
+export async function decideRuleRequest(db: Db, actor: Actor, id: string, ok: boolean) {
+  mustEdit(actor);
+  const list = await loadRuleRequests(db);
+  const q = list.find((x) => x.id === id);
+  if (!q) throw new UserError("없는 요청입니다(이미 처리했을 수 있음)");
+  let msg = "요청을 물렸습니다";
+  if (ok) msg = q.add ? `더했습니다: ${(await addDraftRules(db, actor, q.add)).join(" / ")}` : await dropRuleTarget(db, actor, q.drop!);
+  await putRequests(db, list.filter((x) => x.id !== id), actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "estimate.rule_decide", entityType: "app_config", entityId: RULE_REQ_KEY, after: { text: q.text, ok } });
+  return msg;
 }

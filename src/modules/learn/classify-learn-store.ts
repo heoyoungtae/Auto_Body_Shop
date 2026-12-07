@@ -94,7 +94,7 @@ export function reqSuggestions(cfg: LearnCfg, items: { type: string; content: st
 // ── ② 요청별 견적 줄 ─────────────────────────────────
 /** 견적 줄 열쇠: 기준표 코드가 있으면 코드, 없으면 이름 */
 export const tplKey = (l: { laborCode: string | null; name: string }) => (l.laborCode ? `c:${l.laborCode}` : `n:${textKey(l.name)}`);
-export type EstTpl = { name: string; category: string; laborCode: string | null; minutes: number };
+export type EstTpl = { name: string; category: string; laborCode: string | null; minutes: number; /** 규칙으로 만들기(대표 2026-12-07)용: 그 번호의 부위·수리 방법·금액 */ part?: string; method?: string; won?: number };
 
 export async function estSamples(db: Db): Promise<EstSample[]> {
   const orders = await db.select({ consultationId: portalOrder.consultationId, checked: portalOrder.checked }).from(portalOrder).where(and(eq(portalOrder.platform, "techbay"), isNotNull(portalOrder.checked), isNotNull(portalOrder.consultationId)));
@@ -110,7 +110,8 @@ export async function estSamples(db: Db): Promise<EstSample[]> {
       const lines = await db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, e.id), eq(estimateLine.approved, true), isNotNull(estimateLine.damageId)));
       const dIds = [...new Set(lines.map((l) => l.damageId!))];
       if (!dIds.length) continue;
-      const dmg = await db.select({ id: roDamage.id, reqNos: roDamage.reqNos }).from(roDamage).where(inArray(roDamage.id, dIds));
+      const dmg = await db.select({ id: roDamage.id, reqNos: roDamage.reqNos, part: roDamage.part, method: roDamage.method }).from(roDamage).where(inArray(roDamage.id, dIds));
+      const dmgOf = new Map(dmg.map((d) => [d.id, d]));
       const reqOf = new Map(dmg.filter((d) => Array.isArray(d.reqNos) && d.reqNos.length === 1).map((d) => [d.id, d.reqNos[0]]));
       const byReq = new Map<number, typeof lines>();
       for (const l of lines) {
@@ -122,7 +123,7 @@ export async function estSamples(db: Db): Promise<EstSample[]> {
       for (const [no, text] of textOf) {
         if (!dmg.some((d) => d.reqNos?.includes(no))) continue;
         const ls = byReq.get(no) ?? [];
-        out.push({ key: textKey(text), keyLabel: text.slice(0, 120), at: c?.at ?? "", tpls: ls.map((l) => ({ k: tplKey(l), label: l.name, payload: { name: l.name, category: l.category, laborCode: l.laborCode, minutes: l.laborMinutes } satisfies EstTpl })) });
+        out.push({ key: textKey(text), keyLabel: text.slice(0, 120), at: c?.at ?? "", tpls: ls.map((l) => ({ k: tplKey(l), label: l.name, payload: { name: l.name, category: l.category, laborCode: l.laborCode, minutes: l.laborMinutes, part: dmgOf.get(l.damageId!)?.part, method: dmgOf.get(l.damageId!)?.method, won: l.laborWon } satisfies EstTpl })) });
       }
     }
   }
