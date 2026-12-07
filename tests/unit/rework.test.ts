@@ -70,6 +70,12 @@ describe("관제 차 고르기(같은 번호판 재접수)", () => {
     expect(pickRscCar([newCar, oldCar], oldRo, [oldRo, newRo])?.id).toBe(1);
     expect(pickRscCar([newCar, oldCar], newRo, [oldRo, newRo])?.id).toBe(2);
   });
+  it("재접수 건인데 관제에 새 차가 아직 없으면 앞 건 관제 차를 따라가지 않는다", () => {
+    const oldRo = at("2026-12-03T07:40:00Z");
+    const newRo = at("2026-12-07T05:00:00Z");
+    expect(pickRscCar([oldCar], newRo, [oldRo, newRo])).toBeNull();
+    expect(pickRscCar([oldCar], oldRo, [oldRo, newRo])?.id).toBe(1);
+  });
   it("뒤 수리 건이 없으면 예전처럼 가장 새것", () => {
     expect(pickRscCar([newCar, oldCar], at("2026-12-03T07:40:00Z"))?.id).toBe(2);
     expect(pickRscCar([{ id: 3, createdAt: at("2026-10-01T00:00:00Z") }], at("2026-12-03T00:00:00Z"))).toBeNull();

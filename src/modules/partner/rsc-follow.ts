@@ -46,15 +46,16 @@ async function openCars(db: Db, woId?: string, done = false): Promise<Car[]> {
 
 /**
  * 관제 차 목록에서 이 차: 번호판이 같은 것 중 가장 새것(수리 건보다 7일 넘게 먼저 생긴 차는 예전 입고로 보고 뺀다).
- * 같은 차로 뒤에 연 수리 건(재접수 등)이 있으면 그 뒤에 생긴 관제 차는 뒤 수리 건 것(pickRscCar, 대표 2026-12-07)
+ * 같은 차의 다른 수리 건(앞 건·재접수 건)에 더 가까운 관제 차는 그 건 것(pickRscCar, 2026-12-07).
+ * 재접수 건인데 관제에 새 차가 아직 없으면 아무것도 따라가지 않는다(앞 건의 끝난 작업이 새 건에 들어가지 않게)
  */
-async function detailOf(c: Awaited<ReturnType<typeof rscClient>>, list: { id: number; plate: string }[], car: Car, laterRoAts: Date[] = []) {
+async function detailOf(c: Awaited<ReturnType<typeof rscClient>>, list: { id: number; plate: string }[], car: Car, otherRoAts: Date[] = []) {
   const key = normalizePlate(car.plate);
   const hits = list.filter((x) => normalizePlate(x.plate) === key).sort((a, b) => b.id - a.id);
   const seen: RscDetail[] = [];
   for (const h of hits.slice(0, 3)) {
     seen.push(await c.detail(h.id));
-    const d = pickRscCar(seen, car.roAt, laterRoAts);
+    const d = pickRscCar(seen, car.roAt, otherRoAts);
     if (d) return d;
   }
   return null;
