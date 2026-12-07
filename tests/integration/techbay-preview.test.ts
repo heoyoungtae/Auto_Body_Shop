@@ -7,12 +7,12 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { consultation, estimate, estimateLine, policySetting, portalOrder } from "@/db/schema";
 import { createBusinessCustomer, type BusinessInput } from "@/modules/customer/service";
-import { importTechbayOrders, techbayLogin, techbayRequestCode } from "@/modules/partner/service";
+import { importTechbayOrders, techbayClient, techbayLogin, techbayRequestCode } from "@/modules/partner/service";
 import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
 import type { PolicyKey } from "@/modules/platform/policy";
 import { startRepair } from "@/modules/repair/service";
 import { runTechbayFast } from "@/modules/repair/techbay-fast";
-import { techbayPreview } from "@/modules/partner/techbay-preview";
+import { techbayOrderPreviews, techbayPreview } from "@/modules/partner/techbay-preview";
 import { seedShop, testDb } from "./db";
 
 beforeAll(() => {
@@ -84,5 +84,17 @@ describe("입고 전 예상 견적", () => {
     expect(p!.total).toBe(e.totalWon);
     // 확인을 마친 뒤에는 확인 결과로 계산한다
     expect((await techbayPreview(db, made.consultId, now))!.checked).toBe(true);
+  });
+
+  it("읽기 전 상품화접수 주문도 같은 금액으로 미리 본다(상담을 만들지 않음)", async () => {
+    const f = fakeTechbay();
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const custId = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz() });
+    const { rows } = await (await techbayClient(db, ids.advisor, f)).orders(() => false, "requested");
+    const pre = await techbayOrderPreviews(db, custId, rows, now);
+    expect(await db.select().from(consultation)).toHaveLength(0);
+    const [made] = await importTechbayOrders(db, advisor(), custId, ["ord3"], f, now);
+    expect(pre.get("ord3")!.total).toBe((await techbayPreview(db, made.consultId, now))!.total);
   });
 });

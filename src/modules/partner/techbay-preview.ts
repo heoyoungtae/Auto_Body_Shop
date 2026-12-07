@@ -15,7 +15,10 @@ import { gradeOf } from "@/modules/customer/paint-info";
 import type { PaintGrade } from "@/modules/repair/labor";
 import { needsCalibration, suggestMethod } from "@/modules/repair/rules";
 import { seoulDate } from "@/modules/platform/time";
-import { techbayCheckView } from "./techbay-check";
+import { normalizePlate } from "@/modules/customer/rules";
+import { carOf } from "@/modules/repair/body-map";
+import type { TechbayOrder } from "./techbay";
+import { loadRules, loadWords, techbayCheckView } from "./techbay-check";
 import { resolveCheck, type CheckedLine } from "./techbay-items";
 
 /** 예상 견적 한 줄(견적 항목) */
@@ -103,6 +106,20 @@ export function previewOf(
   };
 }
 
+type Car = { maker?: string | null; origin?: string | null; options?: string[] | null; model?: string | null; bodyType?: string | null; coat?: number | null; colorKind?: string | null; colorName?: string | null } | null | undefined;
+
+/** 풀어 둔 줄 + 차 + 업체 → 예상 견적(오늘 날짜 단가) */
+async function previewWith(db: Db, r: { lines: CheckedLine[]; open: { no: number; why: string }[] }, customerId: string, v: Car, insurance: string, checked: boolean, now: Date): Promise<TechbayPreview> {
+  let origin: Origin | null = isOrigin(v?.origin) ? v.origin : originOf(v?.maker);
+  const originGuessed = !origin;
+  origin ??= "dom";
+  const onDate = seoulDate(now);
+  const [t, partner, detach, basis] = await Promise.all([loadLabor(db, onDate), loadPartnerRates(db, customerId, onDate, origin), loadDetachRules(db), loadBasis(db)]);
+  const kind: EstimateKind = insurance === "self" ? "general" : "insurance";
+  const p = previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: v?.options ?? [], grade: v ? gradeOf(v as Parameters<typeof gradeOf>[0]) : undefined, kind, partner, t, rules: detach.rules, calc: basis.calc, pairOnce: detach.pairOnce });
+  return { ...p, rateLabel: partner ? partnerLabel(partner).replace(" 입고 기준", " 기준") : "기본 공임 기준표", origin, originGuessed, checked, onDate };
+}
+
 /** 상담(테크베이 주문, 입고 전)의 예상 견적. 테크베이 주문이 아니거나 작업 항목이 없으면 null */
 export async function techbayPreview(db: Db, consultationId: string, now = new Date()): Promise<TechbayPreview | null> {
   const view = await techbayCheckView(db, consultationId);
@@ -111,12 +128,23 @@ export async function techbayPreview(db: Db, consultationId: string, now = new D
   // 확인을 마쳤으면 그 결과 그대로, 아니면 직원이 아무것도 고르지 않았을 때의 풀이
   const r = saved?.length ? { lines: saved, open: [] as { no: number; why: string }[] } : resolveCheck(view.items, {}, view.words, view.car.body, view.rules);
   const [v] = view.consult.vehicleId ? await db.select().from(vehicle).where(eq(vehicle.id, view.consult.vehicleId)) : [];
-  let origin: Origin | null = isOrigin(v?.origin) ? v.origin : originOf(v?.maker);
-  const originGuessed = !origin;
-  origin ??= "dom";
-  const onDate = seoulDate(now);
-  const [t, partner, detach, basis] = await Promise.all([loadLabor(db, onDate), loadPartnerRates(db, view.consult.customerId, onDate, origin), loadDetachRules(db), loadBasis(db)]);
-  const kind: EstimateKind = view.consult.insurance === "self" ? "general" : "insurance";
-  const p = previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: v?.options ?? [], grade: v ? gradeOf(v) : undefined, kind, partner, t, rules: detach.rules, calc: basis.calc, pairOnce: detach.pairOnce });
-  return { ...p, rateLabel: partner ? partnerLabel(partner).replace(" 입고 기준", " 기준") : "기본 공임 기준표", origin, originGuessed, checked: !!saved?.length, onDate };
+  return previewWith(db, r, view.consult.customerId, v, view.consult.insurance, !!saved?.length, now);
+}
+
+/**
+ * 아직 불러오지 않은 상품화접수 주문의 예상 견적(대표 2026-12-07 '입고할 차만 골라 읽기'): 읽기 전 목록에서 줄마다 금액을 보인다.
+ * 같은 번호판 차가 이미 있으면 그 차량 정보(국산·수입·도장·사양)를, 없으면 테크베이 차종으로 짐작한다. 저장하지 않는다
+ */
+export async function techbayOrderPreviews(db: Db, customerId: string, orders: TechbayOrder[], now = new Date()): Promise<Map<string, TechbayPreview>> {
+  const out = new Map<string, TechbayPreview>();
+  if (!orders.length) return out;
+  const [words, rules] = await Promise.all([loadWords(db), loadRules(db)]);
+  for (const o of orders) {
+    if (!o.items.length) continue;
+    const [same] = o.plateNo ? await db.select().from(vehicle).where(eq(vehicle.plateNo, normalizePlate(o.plateNo))) : [];
+    const v: Car = same ?? { maker: o.make, model: o.model };
+    const r = resolveCheck(o.items, {}, words, carOf(v).body, rules);
+    out.set(o.hashId, await previewWith(db, r, customerId, v, "self", false, now));
+  }
+  return out;
 }

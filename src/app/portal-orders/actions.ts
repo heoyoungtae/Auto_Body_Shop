@@ -4,6 +4,7 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { colorFillText, importTechbayOrders, linkPortalOrder, PortalError, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayRefreshStates, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayMissedSettings, techbaySkipMissed, techbayWatchSettings } from "@/modules/partner/service";
 import { recordPartnerApprovals } from "@/modules/repair/estimate-approval";
+import { needsTechbayCheck } from "@/modules/partner/techbay-check";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -65,7 +66,14 @@ export async function importAction(form: FormData) {
   try {
     const db = await getDb();
     const missed = form.getAll("missed").map(String).filter(Boolean);
-    if (str(form, "intent") === "skip") {
+    const one = str(form, "one");
+    if (one) {
+      // 대표 2026-12-07 '입고할 차만 골라 읽기': 그 차만 상담으로 읽고 작업 내용 확인으로(확인을 마치면 입고·상품화 앱 입고완료)
+      const [m] = await importTechbayOrders(db, user, customerId, [one], undefined, new Date(), "requested");
+      if (!m) throw new PortalError("그 주문을 읽지 못했습니다(이미 불러왔거나 차량번호가 없음)");
+      msg = `${m.plateNo} 주문을 상담 ${m.docNo}으로 읽었습니다${m.moved ? " · 다른 고객의 차를 이 업체로 옮김" : ""}${colorFillText([m])}. 작업 내용을 확인하고 '입고'를 누르세요`;
+      to = (await needsTechbayCheck(db, m.consultId)) ? `/consults/${m.consultId}/techbay-check` : `/consults/${m.consultId}`;
+    } else if (str(form, "intent") === "skip") {
       const n = await techbaySkipMissed(db, user, missed);
       msg = `입고완료 건 ${n}건을 목록에서 뺐습니다(불러오지 않음). 되살리려면 설정 › 테크베이 › 상품화 접수 감시`;
       to = back;
