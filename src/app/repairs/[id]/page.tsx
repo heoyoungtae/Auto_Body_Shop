@@ -58,6 +58,8 @@ import { IntakeCheck } from "../intake-check";
 import { roProgress, workOrdersOfRo } from "@/modules/repair/work";
 import { WO_STATUS_LABEL, processLabel } from "@/modules/repair/work-rules";
 import { CarMap } from "../car-map";
+import { WorkMapPanel } from "../work-map-panel";
+import { roWorkMap } from "@/modules/repair/work-map-store";
 import { PriorLegend, priorPins, progressFills, progressPins, ProgressLegend } from "../damage-map";
 import { createWorkOrderAction, manualWorkOrderAction } from "../../work/actions";
 import { PhotoSlots } from "../photo-slots";
@@ -136,7 +138,7 @@ export default async function RepairDetail({
     outsourceOfRo(db, id),
     usedOnRo(db, id),
   ]);
-  const [policy, subExtras, prog, look] = await Promise.all([loadPolicy(db, seoulDate()), loadSubParts(db), wos.length ? roProgress(db, id, r.damages.map((d) => d.id)) : null, loadAppLook(db)]);
+  const [policy, subExtras, prog, look, wmap] = await Promise.all([loadPolicy(db, seoulDate()), loadSubParts(db), wos.length ? roProgress(db, id, r.damages.map((d) => d.id)) : null, loadAppLook(db), wos.length ? roWorkMap(db, id, r.damages) : null]);
   // 업체 주문 앱(테크베이 등)으로 들어온 주문: 그쪽 앱에 등록할 진행 상태
   const portal = await portalOrderView(db, { consultationId: r.consultationId });
   const portalLink = portal ? await portalLinkStatus(db, portal.o.platform) : null;
@@ -870,7 +872,9 @@ export default async function RepairDetail({
                       {autoWo && !r.manualWorkOrder && " (자동으로 만들지 못했습니다. 아래 단추로 만들어 주세요)"}
                     </p>
                   )}
-                  {prog && r.damages.length > 0 && (
+                  {wmap && wmap.rows.length > 0 ? (
+                    <WorkMapPanel rows={wmap.rows} damageState={wmap.damageState} damages={r.damages} marks={r.marks} car={carOf(v)} />
+                  ) : prog && r.damages.length > 0 && (
                     <div className="mt-3">
                       {/* 수리 건 화면의 차 그림은 작업이 시작되면 여기 하나(진단 패널은 접고, 입고 차체 도면 패널은 뺌 — 대표 2026-12-06).
                           그래서 입고 때 있던 흠(수리 안 함)도 회색 네모로 겹쳐 보여 준다 */}

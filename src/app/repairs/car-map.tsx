@@ -22,12 +22,14 @@ import {
 } from "@/modules/repair/body-map";
 
 /** 표시 모양: 색을 못 구분해도 손상 종류를 알 수 있게(상담 그림, 대표 결정 2026-11-19) */
-export type PinShape = "circle" | "square" | "diamond" | "hexagon" | "rounded";
+export type PinShape = "circle" | "square" | "diamond" | "hexagon" | "rounded" | "pill";
 export type MapPin = { key: string; part: string; view: View; cell: number; color: string; text: string; title: string; shape?: PinShape; onClick?: () => void };
 
 /** 표시 바탕(가운데가 0,0, 반지름 r) */
 export function PinBack({ shape = "circle", r = 9, color, className }: { shape?: PinShape; r?: number; color: string; className?: string }) {
   if (shape === "square") return <rect x={-r * 0.9} y={-r * 0.9} width={r * 1.8} height={r * 1.8} fill={color} className={className} />;
+  // 글자 둘(예: '차체')이 들어가는 길쭉한 표시(작업 그림, 대표 2026-12-07)
+  if (shape === "pill") return <rect x={-r * 1.85} y={-r} width={r * 3.7} height={r * 2} rx={r} fill={color} className={className} />;
   if (shape === "rounded") return <rect x={-r * 0.92} y={-r * 0.92} width={r * 1.84} height={r * 1.84} rx={r * 0.5} fill={color} className={className} />;
   if (shape === "diamond") return <polygon points={`0,${-r * 1.18} ${r * 1.18},0 0,${r * 1.18} ${-r * 1.18},0`} fill={color} className={className} />;
   if (shape === "hexagon") {
@@ -45,7 +47,7 @@ export function PinIcon({ shape, color, size = 14 }: { shape?: PinShape; color: 
   );
 }
 /** view 를 주면 그 면의 칸만, 안 주면 부위가 나오는 모든 면을 옅게 칠한다. cells 가 비면 부위 전체 */
-export type MapFill = { part: string; view?: View | null; cells: number[]; color: string; strength?: number };
+export type MapFill = { part: string; view?: View | null; cells: number[]; color: string; strength?: number; /** 빗금: 파츠를 떼어 낸 자리(차체). 선화 위에 덮어 그 부품 선을 가린다(작업 그림, 대표 2026-12-07) */ hatch?: boolean };
 
 const FACES: ("all" | View)[] = ["all", "front", "left", "top", "right", "rear"];
 const FACE_LABEL = { all: "전체", front: "앞", left: "운전석", top: "위", right: "조수석", rear: "뒤" } as const;
@@ -140,6 +142,10 @@ export function CarMap({
             <feFlood className="cm-ink" />
             <feComposite in2="SourceAlpha" operator="in" />
           </filter>
+          <pattern id={`${uid}-hatch`} width={5} height={5} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width={5} height={5} className="cm-hatch-bg" />
+            <line x1={0} y1={0} x2={0} y2={5} className="cm-hatch-line" />
+          </pattern>
           {VIEW_DEFS.map((v) => (
             <clipPath key={v.view} id={`${uid}-sil-${v.view}`}>
               <path d={v.silhouette} />
@@ -188,7 +194,8 @@ export function CarMap({
           };
           const clipped = v.shapes.filter((s) => s.clip !== false);
           const free = v.shapes.filter((s) => s.clip === false);
-          const myFills = fills.filter((f) => v.shapes.some((s) => s.part === f.part));
+          const myFills = fills.filter((f) => !f.hatch && v.shapes.some((s) => s.part === f.part));
+          const myHatch = fills.filter((f) => f.hatch && v.shapes.some((s) => s.part === f.part));
           const sel = selected && selected.view === v.view ? v.shapes.find((s) => s.part === selected.part) : null;
           return (
             <g key={v.view}>
@@ -218,6 +225,21 @@ export function CarMap({
                 </g>
                 {/* 실제 차 선화: 누르기는 아래 부위로 통과 */}
                 <image href={v.art.img} x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} preserveAspectRatio="none" className="cm-art" filter={`url(#${uid}-ink)`} aria-hidden="true" />
+                {/* 떼어 낸 자리(차체): 선화 위에 빗금·점선 */}
+                {myHatch.map((f, i) => {
+                  const s = v.shapes.find((x) => x.part === f.part)!;
+                  const g = (
+                    <g clipPath={`url(#${uid}-p-${v.view}-${s.part})`}>
+                      <path d={s.d} fill={`url(#${uid}-hatch)`} />
+                      <path d={s.d} className="cm-hatch-edge" />
+                    </g>
+                  );
+                  return (
+                    <g key={`h${i}`} pointerEvents="none">
+                      {s.clip === false ? g : <g clipPath={`url(#${uid}-sil-${v.view})`}>{g}</g>}
+                    </g>
+                  );
+                })}
                 {/* 고르는 중인 부위의 3×3 칸 선 */}
                 {sel && (
                   <g pointerEvents="none" clipPath={sel.clip === false ? undefined : `url(#${uid}-sil-${v.view})`}>
