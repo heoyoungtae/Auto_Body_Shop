@@ -109,6 +109,9 @@ export const ENTITY: Record<string, { noun: string; area: Area; href: string }> 
 export const SKIP_ACTIONS = new Set([
   // 업체 주문 앱: 등록함 누를 때 그쪽 상태를 읽은 기록(사람 업무 아님)
   "portal.read",
+  // 상품화 앱 주문 상태가 저절로 바뀐 기록·매일 연결 점검(자동 작업)
+  "portal.state",
+  "techbay.health",
   // 내 차 수첩: 고객이 스스로 들어오고 보는 기록(직원 업무가 아님)
   "carbook.login",
   "carbook.link",
@@ -538,6 +541,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "techbay.word_remove": "테크베이 기억한 말 지움",
   "techbay.rules": "테크베이 기본 규칙 바꿈(낱말 더하기·빼기·원래대로)",
   "portal.import": "테크베이 주문 불러옴",
+  "portal.attach": "손으로 받은 상담을 테크베이 주문과 이음",
+  "techbay.health_settings": "테크베이 매일 연결 점검 시각 바꿈",
   "trade.head": "거래명세서 머리 칸 적음",
   "trade.work": "거래명세서 작업내용 고침",
   "portal.link": "업체 앱 주문번호 이음",

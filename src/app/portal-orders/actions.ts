@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { colorFillText, importTechbayOrders, linkPortalOrder, PortalError, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayRefreshStates, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayMissedSettings, techbaySkipMissed, techbayWatchSettings } from "@/modules/partner/service";
+import { colorFillText, importTechbayOrders, linkPortalOrder, PortalError, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayRefreshStates, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayMissedSettings, techbaySkipMissed, techbayWatchSettings, techbayAttachOrder } from "@/modules/partner/service";
 import { recordPartnerApprovals } from "@/modules/repair/estimate-approval";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
@@ -35,7 +35,7 @@ export async function techbayAction(form: FormData) {
         msg = "테크베이에 연결했습니다";
         break;
       case "watch":
-        await techbayWatchSettings(db, user, { on: str(form, "on") === "1", roles: form.getAll("roles").map(String), from: str(form, "from"), to: str(form, "to"), every: Number(str(form, "every")) });
+        await techbayWatchSettings(db, user, { on: str(form, "on") === "1", roles: form.getAll("roles").map(String), from: str(form, "from"), to: str(form, "to"), every: Number(str(form, "every")), stateEvery: str(form, "stateEvery") === "" ? undefined : Number(str(form, "stateEvery")) });
         msg = str(form, "on") === "1" ? "상품화 접수 감시를 켰습니다" : "상품화 접수 감시를 껐습니다";
         break;
       case "missed":
@@ -69,7 +69,14 @@ export async function importAction(form: FormData) {
     const db = await getDb();
     const missed = form.getAll("missed").map(String).filter(Boolean);
     const one = str(form, "one");
-    if (one) {
+    const attach = str(form, "attach");
+    if (attach) {
+      // 손으로 만든 상담을 상품화 주문과 잇기(대표 2026-12-07 점검 12번)
+      const [consultId, hashId] = attach.split(":");
+      const r = await techbayAttachOrder(db, user, consultId, hashId);
+      msg = `상담 ${r.docNo}을 상품화 주문과 이었습니다${r.ro ? (r.source === "requested" ? ". 이미 입고한 차라 입고완료 목록에서 '상품화 앱에 입고완료 보내기'를 누르세요" : "") : ". 작업 내용을 확인하고 '입고'를 누르세요"}`;
+      to = r.ro ? `/portal-orders?customer=${customerId}&tab=in` : `/consults/${consultId}`;
+    } else if (one) {
       // 대표 2026-12-07 '입고할 차만 골라 읽기': 그 차만 상담으로 읽고 작업 내용 확인으로(확인을 마치면 입고·상품화 앱 입고완료)
       // 누르는 순간 그 주문을 테크베이에서 다시 읽는다(최종본, 대표 2026-12-07). 그 사이 상품화 앱에서 먼저 입고완료됐으면 입고완료 목록에서 읽는다
       let [m] = await importTechbayOrders(db, user, customerId, [one], undefined, new Date(), "requested");
@@ -157,11 +164,12 @@ export async function waitingCountAction() {
 }
 
 /** 불러온 주문의 상품화 앱 상태 다시 읽기(들어올 때·갱신 단추). 읽기만 한다 */
-export async function refreshStatesAction() {
+export async function refreshStatesAction(force = false) {
   const user = await requireUser();
   if (!can(user, "portal.order")) return null;
   try {
-    return await techbayRefreshStates(await getDb(), user);
+    // 들어올 때 저절로는 몇 분에 한 번만, ↻ 를 누르면 바로(대표 2026-12-07 점검 4번)
+    return await techbayRefreshStates(await getDb(), user, undefined, new Date(), force === true);
   } catch {
     return null;
   }

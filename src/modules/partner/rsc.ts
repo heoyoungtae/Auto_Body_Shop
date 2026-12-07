@@ -11,6 +11,10 @@ export const RSC_DEFAULT_URL = "https://reconditioning-shop-control.prnd.co.kr";
 export const RSC_DEFAULT_VENDOR = 228;
 
 export class RscError extends Error {}
+/** 관제 응답 모양이 바뀜(예고 없는 업데이트, 대표 2026-12-07): 이때는 우리 기록에 쓰지 않고 멈춘다 */
+export class RscShapeError extends RscError {}
+/** 아이디·비밀번호가 틀려 로그인을 멈춰 둠(계정 잠김 막기, 대표 2026-12-07) */
+export class RscLoginBlocked extends RscError {}
 
 export type RscTask = {
   name: string;
@@ -159,7 +163,37 @@ export type RscTaskEvent = { id: number; taskId: number; task: string; event: st
 export type RscMove = { id: number; partId: number; from: string | null; to: string | null; by: string | null; at: Date };
 /** 관제 요청 항목(order_links[].order_items[])과 파츠가 맡은 요청 항목(parts[].order_item_ids), 대표 2026-12-06 확인 */
 export type RscOrderItem = { id: string; content: string };
-export type RscDetail = { id: number; plate: string; status: string; createdAt: Date | null; tasks: RscDetailTask[]; events: RscTaskEvent[]; moves: RscMove[]; orderItems?: RscOrderItem[]; partItems?: Record<number, string[]> };
+export type RscDetail = { id: number; plate: string; status: string; createdAt: Date | null; tasks: RscDetailTask[]; events: RscTaskEvent[]; moves: RscMove[]; orderItems?: RscOrderItem[]; partItems?: Record<number, string[]>; shapeWarn?: string[] };
+
+/**
+ * 관제 차 상세 모양 검사(대표 2026-12-07 "예고 없이 업데이트될 때"). 꼭 있어야 할 칸이 없으면 이름을 돌려준다.
+ * stop = 없으면 공정을 맞출 수 없는 칸(차 번호·파츠·작업·작업 이름·작업 번호) → 멈춤.
+ * warn = 없어도 공정은 맞추지만 작업자·생긴 때를 모르는 칸(task_events·created_at) → 알림만
+ */
+export function rscDetailShape(v: unknown): { stop: string[]; warn: string[] } {
+  const x = o(v);
+  const stop: string[] = [];
+  const warn: string[] = [];
+  const add = (to: string[], k: string) => {
+    if (!to.includes(k)) to.push(k);
+  };
+  if (x.id === undefined || x.id === null) add(stop, "id");
+  if (!Array.isArray(x.parts)) add(stop, "parts");
+  if (!Array.isArray(x.task_events)) add(warn, "task_events");
+  if (!("created_at" in x)) add(warn, "created_at");
+  for (const p of (Array.isArray(x.parts) ? x.parts : []).map(o)) {
+    if (!s(o(p.part_type).name)) add(stop, "parts[].part_type.name");
+    if (!Array.isArray(p.assigned_tasks)) {
+      add(stop, "parts[].assigned_tasks");
+      continue;
+    }
+    for (const t of p.assigned_tasks.map(o)) {
+      if (!s(o(t.task_type).name)) add(stop, "assigned_tasks[].task_type.name");
+      if (t.id === undefined || t.id === null) add(stop, "assigned_tasks[].id");
+    }
+  }
+  return { stop, warn };
+}
 
 /** 관제 차량 상세 → 작업(시각)·작업 기록(누가 시작·완료)·이동 로그. 꺼진(출고된) 파츠도 넣는다 */
 export function rscDetailOf(v: unknown): RscDetail {
@@ -225,6 +259,11 @@ export type RscDeps = {
   password: string;
   getToken: () => Promise<string | null>;
   putToken: (t: string | null) => Promise<void>;
+  /**
+   * 로그인 멈춤(대표 2026-12-07 계정 잠김 막기): 아이디·비밀번호가 틀렸다는 답을 한 번 받으면 자동 읽기는 다시 로그인하지 않는다.
+   * blocked = 멈춘 까닭(없으면 null), failed = 틀렸다는 답을 받음, ok = 로그인 성공
+   */
+  gate?: { blocked: () => Promise<string | null>; failed: (msg: string) => Promise<void>; ok: () => Promise<void> };
 };
 
 export function createRsc(deps: RscDeps) {
@@ -273,6 +312,11 @@ export function createRsc(deps: RscDeps) {
       throw new RscError(
         "관제 아이디·비밀번호가 설정에 없습니다(설정 › 테크베이 › 관제시스템)",
       );
+    const stop = await deps.gate?.blocked();
+    if (stop)
+      throw new RscLoginBlocked(
+        `관제 로그인을 멈춰 두었습니다(${stop}). 설정 › 테크베이 › 관제시스템에서 비밀번호를 다시 저장하거나 '연결 시험'을 누르세요`,
+      );
     const { res, data } = await raw("POST", "/api/auth/login", null, {
       username: deps.username,
       password: deps.password,
@@ -280,11 +324,15 @@ export function createRsc(deps: RscDeps) {
     const token = s(o(data).token);
     if (!res.ok || !token) {
       const d = o(data).detail;
-      throw new RscError(
-        `관제 로그인 실패${typeof d === "string" ? `: ${d}` : ""}(아이디·비밀번호 확인)`,
-      );
+      const msg = `관제 로그인 실패${typeof d === "string" ? `: ${d}` : ""}(아이디·비밀번호 확인)`;
+      // 아이디·비밀번호가 틀렸다는 답(400·401·403)이면 자동 로그인을 멈춘다. 서버 오류(5xx)·연결 실패는 멈추지 않는다
+      if ([400, 401, 403].includes(res.status)) await deps.gate?.failed(msg);
+      // 답은 왔는데 토큰 칸이 없으면 로그인 방식이 바뀐 것
+      else if (res.ok) throw new RscShapeError("관제 로그인 답의 모양이 바뀌었습니다(token 없음). 로그인 방식이 바뀌었을 수 있습니다");
+      throw new RscError(msg);
     }
     await deps.putToken(token);
+    await deps.gate?.ok();
     return token;
   }
 
@@ -377,7 +425,11 @@ export function createRsc(deps: RscDeps) {
     let cursor = 0;
     for (let page = 0; page < 6; page++) {
       const d = o(await get(`/api/vehicles/search?${q({ cursor, limit: 50 })}`));
-      const items = Array.isArray(d.items) ? d.items : [];
+      // 모양 검사(대표 2026-12-07): 목록 칸이 없거나 차 줄에 번호·번호판이 없으면 멈춘다
+      if (!Array.isArray(d.items)) throw new RscShapeError("관제 차 목록 모양이 바뀌었습니다(items 없음)");
+      const v0 = d.items.length ? o(o(d.items[0]).vehicle) : null;
+      if (v0 && (v0.id === undefined || !("car_number" in v0))) throw new RscShapeError("관제 차 목록 모양이 바뀌었습니다(vehicle.id·car_number 없음)");
+      const items = d.items;
       for (const it of items) {
         const v = o(o(it).vehicle);
         if (v.id !== undefined) out.push({ id: Number(v.id), plate: s(v.car_number) });
@@ -390,7 +442,11 @@ export function createRsc(deps: RscDeps) {
 
   /** 차 한 대 상세(작업 시각·작업 기록·이동 로그까지) */
   async function detail(id: number): Promise<RscDetail> {
-    return rscDetailOf(await get(`/api/vehicles/${id}?${q({ include_inactive: "true" })}`));
+    const v = await get(`/api/vehicles/${id}?${q({ include_inactive: "true" })}`);
+    const sh = rscDetailShape(v);
+    if (sh.stop.length) throw new RscShapeError(`관제 차 상세 모양이 바뀌었습니다(${sh.stop.join(", ")} 없음)`);
+    const d = rscDetailOf(v);
+    return sh.warn.length ? { ...d, shapeWarn: sh.warn } : d;
   }
 
   return { login, shopCars, findCars, allCars, detail };

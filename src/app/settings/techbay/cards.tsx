@@ -19,7 +19,7 @@ import { techbayAction } from "../../portal-orders/actions";
 import { removeTbWordAction } from "../body-parts/actions";
 import { tvLinkAction } from "../tv/actions";
 import type { RuleGroup } from "@/modules/partner/techbay-rules";
-import { ruleRowAction, rulesResetAction, ruleTryAction, techbayColorAction, techbayLinkAction } from "./actions";
+import { healthAction, ruleRowAction, rulesResetAction, ruleTryAction, techbayColorAction, techbayLinkAction } from "./actions";
 
 type St = Awaited<ReturnType<typeof techbayStatus>>;
 type Watch = Awaited<ReturnType<typeof techbayWatchInfo>>;
@@ -123,8 +123,10 @@ export function WatchCard({ watch, back }: { watch: Watch; back: string }) {
     <Card title="상품화 접수 감시" help={{ kind: "panel", id: "portal.watch" }}>
       <div className="space-y-3 text-sm">
         <p className="flex flex-wrap items-center gap-2">
-          <Badge tone={!watch.on ? "neutral" : watch.error ? "danger" : "ok"}>
-            {!watch.on
+          <Badge tone={watch.error === "shape" ? "danger" : !watch.on ? "neutral" : watch.error ? "danger" : "ok"}>
+            {watch.error === "shape"
+              ? "모양 바뀜"
+              : !watch.on
               ? "꺼짐"
               : watch.error === "login"
                 ? "로그인 끊김"
@@ -141,6 +143,11 @@ export function WatchCard({ watch, back }: { watch: Watch; back: string }) {
             </span>
           )}
         </p>
+        {watch.error === "shape" && watch.shapeMsg && (
+          <p className="rounded-md border border-[var(--danger)] px-2 py-1 text-xs">
+            {watch.shapeMsg}. 상품화 앱이 바뀐 것 같아 불러오기를 멈췄습니다. 주문은 상품화 앱에서 직접 보고 ? 도움말 &apos;막혔을 때&apos; 순서로 처리하세요. 고친 새 버전이 올라가면 저절로 풀립니다.
+          </p>
+        )}
         <AssistForm id="tb-watch" action={techbayAction} className="space-y-2">
           <input type="hidden" name="intent" value="watch" />
           <input type="hidden" name="back" value={back} />
@@ -184,6 +191,15 @@ export function WatchCard({ watch, back }: { watch: Watch; back: string }) {
             max={60}
             required
             defaultValue={watch.every}
+          />
+          <NumberField
+            help="portal.stateEvery"
+            name="stateEvery"
+            unit="분"
+            min={0}
+            max={240}
+            required
+            defaultValue={watch.stateEvery}
           />
           <SubmitButton variant="secondary">감시 설정 저장</SubmitButton>
         </AssistForm>
@@ -588,6 +604,54 @@ export function LinkCard({ o, canEdit }: { o: { diag: boolean; estimate: boolean
           알림: {rows.filter((r) => o[r.v]).map((r) => r.label).join(", ") || "모두 끔"} · 켜고 끄기는 대표가 합니다.
         </p>
       )}
+    </Card>
+  );
+}
+
+type HealthInfo = Awaited<ReturnType<typeof import("@/modules/partner/sync-health").healthInfo>>;
+const HEALTH_TONE = { ok: "ok", warn: "warn", stop: "danger" } as const;
+const HEALTH_WORD = { ok: "초록", warn: "노랑", stop: "빨강" } as const;
+
+/** 연결 점검(대표 2026-12-07): 상품화 앱·관제를 한 번씩 읽어 초록·노랑·빨강 */
+export function HealthCard({ info, canRun, canEdit }: { info: HealthInfo; canRun: boolean; canEdit: boolean }) {
+  const h = info.last;
+  return (
+    <Card title="연결 점검" help={{ kind: "panel", id: "tb.health" }}>
+      <div className="space-y-2 text-sm">
+        {h ? (
+          <>
+            <p className="text-xs text-[var(--muted)]">
+              마지막 점검 {seoulDateTime(h.at)} · {h.by === "auto" ? "매일 점검" : "지금 점검"}
+            </p>
+            <ul className="space-y-1">
+              {h.rows.map((r, i) => (
+                <li key={i} className="flex flex-wrap items-baseline gap-2">
+                  <Badge tone={HEALTH_TONE[r.level]}>{HEALTH_WORD[r.level]}</Badge>
+                  <span className="font-medium">{r.name}</span>
+                  <span className="text-xs text-[var(--muted)]">{r.msg}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="text-xs text-[var(--muted)]">아직 점검하지 않았습니다.</p>
+        )}
+        <div className="flex flex-wrap items-end gap-2">
+          {canRun && (
+            <form action={healthAction}>
+              <input type="hidden" name="intent" value="run" />
+              <SubmitButton variant="secondary">지금 점검</SubmitButton>
+            </form>
+          )}
+          {canEdit && (
+            <AssistForm id="tb-health" action={healthAction} className="flex flex-wrap items-end gap-2">
+              <input type="hidden" name="intent" value="at" />
+              <TextField help="tb.healthAt" name="at" type="time" defaultValue={info.at} />
+              <SubmitButton variant="secondary">저장</SubmitButton>
+            </AssistForm>
+          )}
+        </div>
+      </div>
     </Card>
   );
 }

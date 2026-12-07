@@ -25,7 +25,8 @@ import { rscFollowInfo } from "@/modules/partner/rsc-follow";
 import { linkOpts } from "@/modules/repair/item-link-store";
 import { loadReworkConfig } from "@/modules/repair/rework-store";
 import { ReworkConfigCard } from "./rework-config-card";
-import { BaseRulesCard, ColorCard, ConnectCard, LinkCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
+import { healthInfo } from "@/modules/partner/sync-health";
+import { BaseRulesCard, ColorCard, ConnectCard, HealthCard, LinkCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 
 const TECHBAY_TABS = [
   { v: "connect", label: "연결" },
@@ -66,6 +67,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
       <Panels>
         {(tab === "connect" || tab === "watch") && !portal && <p data-wide="" className="text-sm text-[var(--muted)]">테크베이 연결과 감시는 대표·공장장·상담원이 정합니다.</p>}
         {tab === "connect" && portal && <ConnectCard st={await techbayStatus(db)} back={back} />}
+        {tab === "connect" && (portal || can(user, "settings.edit")) && <HealthCard info={await healthInfo(db)} canRun={portal || can(user, "settings.edit")} canEdit={can(user, "settings.edit")} />}
         {tab === "connect" && <ColorCard on={(await loadPolicy(db))["intake.techbay_color"] === 1} canEdit={user.roles.includes("owner")} />}
         {tab === "watch" && portal && <WatchCard watch={await techbayWatchInfo(db)} back={back} />}
         {tab === "watch" && portal && <MissedCard missed={await techbayMissedInfo(db)} back={back} />}
