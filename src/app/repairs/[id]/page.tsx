@@ -845,7 +845,6 @@ export default async function RepairDetail({
                 )}
               </Card>
             )}
-            {/* 요청 항목 진행표는 작업 패널 앞(대표 2026-12-06) */}
             {rw && r.status !== "delivered" && (
               <ReworkCard
                 roId={r.id}
@@ -858,7 +857,6 @@ export default async function RepairDetail({
                 loss={warrantyLoss(rwLines)}
               />
             )}
-            {link && <ItemLinkCard rows={link.rows} issues={link.issues} />}
             {show("work") && (r.status === "working" || wos.length > 0 || view === "work") && (
               <div id="work" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
                 <Card title="작업" help={{ kind: "panel", id: "ro.work" }}>
@@ -913,6 +911,8 @@ export default async function RepairDetail({
                 </Card>
               </div>
             )}
+            {/* 요청 항목 진행표는 작업 패널 아래(대표 2026-12-07, 전에는 앞) */}
+            {link && <ItemLinkCard rows={link.rows} issues={link.issues} />}
             {!view && autoWo && canConfirm && !wos.length && ["intake", "checked", "estimating"].includes(r.status) && (
               <Card title="작업 지시서 자동" help={{ kind: "panel", id: "ro.autoWo" }}>
                 <form action={manualWorkOrderAction} className="flex flex-wrap items-center gap-2 text-sm">
