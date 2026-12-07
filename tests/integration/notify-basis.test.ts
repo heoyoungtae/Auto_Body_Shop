@@ -67,3 +67,16 @@ describe("알림 읽음·중요도", () => {
     expect((await loadNotifyBasis(db)).infoWords).not.toContain("재고 부족");
   });
 });
+
+describe("마지막 것만 남김 정리", () => {
+  it("규칙 전에 쌓인 새 버전 알림은 알림 화면을 열 때 가장 새 것만 안 읽음으로 남는다", async () => {
+    const t0 = Date.now();
+    for (let i = 1; i <= 3; i++) await db.insert(notification).values({ userId: ids.owner, title: `새 버전 v${i} 있음: x`, link: "/settings/server", createdAt: new Date(t0 - (10 - i) * 60_000) });
+    await db.insert(notification).values({ userId: ids.owner, title: "견적 승인: ES-1", link: "/repairs/1" });
+    const { tidyLatest } = await import("@/modules/platform/notify");
+    expect(await tidyLatest(db, ids.owner)).toBe(2);
+    const unread = (await mine(ids.owner)).filter((n) => !n.readAt).map((n) => n.title);
+    expect(unread.sort()).toEqual(["견적 승인: ES-1", "새 버전 v3 있음: x"]);
+    expect(await tidyLatest(db, ids.owner)).toBe(0);
+  });
+});
