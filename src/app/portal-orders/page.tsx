@@ -5,6 +5,8 @@ import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { liveOf, portalCustomers, portalOrders, techbayIntakeOrders, techbayStatus, techbayWaitingCount, techbayWatchInfo } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
+import { techbayPreview } from "@/modules/partner/techbay-preview";
+import { koMoney } from "../_format";
 import { AssistForm } from "../_assist";
 import { CheckGroup, RadioRow, SelectField, TextField } from "../_input";
 import { partnerApproveOn, partnerAwaiting } from "@/modules/repair/estimate-approval";
@@ -51,6 +53,13 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   }, null);
   // 입고 전(RO 없음)이 위(불러온 차례 그대로), 그다음 RO 번호 큰 것부터
   const sorted = [...list].sort((a, b) => (a.ro ? 1 : 0) - (b.ro ? 1 : 0) || (b.ro?.docNo ?? "").localeCompare(a.ro?.docNo ?? ""));
+  // 입고 전 테크베이 주문의 예상 견적 합계(대표 2026-12-07, 저장 안 함)
+  const previews = new Map<string, number>();
+  for (const o of sorted) {
+    if (o.ro || o.o.platform !== "techbay" || !o.o.consultationId) continue;
+    const p = await techbayPreview(db, o.o.consultationId).catch(() => null);
+    if (p) previews.set(o.o.id, p.total);
+  }
   const back = `/portal-orders${custId ? `?customer=${custId}` : ""}`;
   const label = (r: TechbayOrder) =>
     `${r.plateNo || "번호 없음"} ${[r.make, r.model, r.year && `${r.year}년`, r.mileage && `${r.mileage.toLocaleString("ko-KR")}km`].filter(Boolean).join(" ")} · ${r.items.length ? r.items.map((i) => i.content).join(", ").slice(0, 80) : "항목 없음"}${r.requestedAt ? ` · 요청 ${r.requestedAt.slice(0, 10)}` : ""}`;
@@ -211,8 +220,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                               </Link>
                             ) : (
                               o.o.consultationId && (
-                                <Link href={`/consults/${o.o.consultationId}`} className="text-[var(--accent)] hover:underline">
-                                  상담(입고 전)
+                                <Link href={`/consults/${o.o.consultationId}${previews.has(o.o.id) ? "#estimate-preview" : ""}`} className="text-[var(--accent)] hover:underline" title={previews.has(o.o.id) ? "업체 단가표로 미리 계산한 예상 견적(부가세 포함, 부품값 별도). 누르면 줄마다 봅니다" : undefined}>
+                                  상담(입고 전){previews.has(o.o.id) && <span className="ml-1 text-xs tabular-nums">· 예상 {koMoney(previews.get(o.o.id)!)}</span>}
                                 </Link>
                               )
                             )}

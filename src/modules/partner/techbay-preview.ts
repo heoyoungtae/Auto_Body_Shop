@@ -1,0 +1,122 @@
+// 입고 전 예상 견적(대표 2026-12-07 '예상 견적 미리 보기' 선택).
+// 상품화접수로 불러온 테크베이 주문은 차가 오기 전이라 수리 건·견적이 없다. 요청 줄을 입고 때와 같은 규칙으로 풀어
+// (작업 내용 확인 → 진단 줄 → 견적 줄) 업체 단가표로 금액만 계산해 보여 준다. 아무것도 저장하지 않고, 테크베이에 보내지도 않는다.
+// 정식 견적은 입고한 뒤 지금처럼 만든다(입고일 단가). 그래서 화면에 '예상'이라고 밝히고 달라질 수 있는 까닭을 적는다.
+import { eq } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { vehicle } from "@/db/schema";
+import { loadDetachRules } from "@/modules/repair/detach-rules";
+import { loadBasis } from "@/modules/repair/estimate-basis-store";
+import { buildLines, LINE_CATEGORIES, totals, type EstimateKind, type LineCategory } from "@/modules/repair/estimate-rules";
+import { loadLabor } from "@/modules/repair/labor-store";
+import { loadPartnerRates } from "@/modules/repair/partner-rate";
+import { isOrigin, NO_RATE_NOTE, originOf, partnerLabel, type Origin } from "@/modules/repair/partner-rate-rules";
+import { gradeOf } from "@/modules/customer/paint-info";
+import type { PaintGrade } from "@/modules/repair/labor";
+import { needsCalibration, suggestMethod } from "@/modules/repair/rules";
+import { seoulDate } from "@/modules/platform/time";
+import { techbayCheckView } from "./techbay-check";
+import { resolveCheck, type CheckedLine } from "./techbay-items";
+
+/** 예상 견적 한 줄(견적 항목) */
+export type PreviewLine = { name: string; category: LineCategory; categoryLabel: string; won: number; noRate: boolean; part: boolean };
+/** 요청 한 줄: 그 요청에서 나온 견적 항목들. why 가 있으면 금액을 못 낸 까닭(입고 전 확인에서 직원이 정할 것) */
+export type PreviewReq = { no: number; text: string; skip: boolean; why: string | null; lines: PreviewLine[]; won: number };
+export type TechbayPreview = {
+  reqs: PreviewReq[];
+  /** 요청에 딸려 자동으로 붙은 줄(도장 때 함께 떼는 부품 등)은 그 요청 아래에 들어간다. 어디에도 못 붙은 줄 */
+  extra: PreviewLine[];
+  labor: number;
+  vat: number;
+  total: number;
+  /** 교환 부품 줄 수(부품값은 입고 뒤 견적에서 넣는다) */
+  parts: number;
+  /** 단가표에 없는 항목 수(0원으로 잡힘) */
+  noRate: number;
+  /** 아직 정하지 않은 요청 줄 수(금액에 안 들어감) */
+  open: number;
+  rateLabel: string;
+  origin: Origin;
+  originGuessed: boolean;
+  /** 확인을 이미 마쳤으면 그 결과로, 아니면 처음 풀이로 계산 */
+  checked: boolean;
+  onDate: string;
+};
+
+/**
+ * 확인한 줄(또는 처음 풀이) → 진단 줄 모양(입고 때 insertTechbayLine 과 같은 값) → 견적 줄(buildLines).
+ * 순수 함수: 시험하기 쉽게 DB 없이.
+ */
+export function previewOf(
+  lines: CheckedLine[],
+  open: ReadonlyMap<number, string>,
+  opts: { options: string[]; grade?: PaintGrade; kind: EstimateKind; partner: Parameters<typeof buildLines>[5]; t: Parameters<typeof buildLines>[1]; rules?: Parameters<typeof buildLines>[6]; calc?: Parameters<typeof buildLines>[7]; pairOnce?: boolean },
+) {
+  type D = Parameters<typeof buildLines>[0][number];
+  const damages: D[] = [];
+  const reqOf = new Map<string, number>();
+  for (const l of lines) {
+    if (l.skip || open.has(l.no) || !l.method) continue;
+    l.items.forEach((it, i) => {
+      const k = it.kind === "W" ? "S" : it.kind;
+      const id = `${l.no}-${i}`;
+      reqOf.set(id, l.no);
+      damages.push({
+        id,
+        part: it.part,
+        subPart: it.sub ?? null,
+        sizeCm: null,
+        method: l.method ?? suggestMethod({ kind: k, paintLayer: "none", crease: false, broken: false, structural: false, sizeCm: null }).method,
+        calibrate: !!needsCalibration(it.part, opts.options),
+        kind: k,
+        paintScope: it.scope === "part" ? "part" : "full",
+        innerPanel: !!it.inner,
+        withDetach: !!it.detach,
+      });
+    });
+  }
+  const drafts = buildLines(damages, opts.t, opts.grade ?? "metallic", opts.kind, null, opts.partner, opts.rules, opts.calc, opts.pairOnce);
+  const byReq = new Map<number, PreviewLine[]>();
+  const extra: PreviewLine[] = [];
+  for (const d of drafts) {
+    const part = d.category === "part";
+    const line: PreviewLine = { name: d.name, category: d.category, categoryLabel: LINE_CATEGORIES[d.category], won: d.qty * d.unitWon + d.laborWon, noRate: d.note === NO_RATE_NOTE, part };
+    const no = d.damageId ? reqOf.get(d.damageId) : undefined;
+    if (no == null) extra.push(line);
+    else byReq.set(no, [...(byReq.get(no) ?? []), line]);
+  }
+  const reqs: PreviewReq[] = lines.map((l) => {
+    const ls = byReq.get(l.no) ?? [];
+    return { no: l.no, text: l.text, skip: l.skip, why: l.skip ? null : open.get(l.no) ?? (l.method ? null : "요청 방법을 읽지 못했습니다"), lines: ls, won: ls.reduce((s, x) => s + x.won, 0) };
+  });
+  const t = totals(drafts);
+  const all = [...reqs.flatMap((r) => r.lines), ...extra];
+  return {
+    reqs,
+    extra,
+    labor: t.labor,
+    vat: t.vat,
+    total: t.total,
+    parts: all.filter((x) => x.part).length,
+    noRate: all.filter((x) => x.noRate).length,
+    open: reqs.filter((r) => r.why).length,
+  };
+}
+
+/** 상담(테크베이 주문, 입고 전)의 예상 견적. 테크베이 주문이 아니거나 작업 항목이 없으면 null */
+export async function techbayPreview(db: Db, consultationId: string, now = new Date()): Promise<TechbayPreview | null> {
+  const view = await techbayCheckView(db, consultationId);
+  if (!view || !view.items.length) return null;
+  const saved = view.checked?.lines;
+  // 확인을 마쳤으면 그 결과 그대로, 아니면 직원이 아무것도 고르지 않았을 때의 풀이
+  const r = saved?.length ? { lines: saved, open: [] as { no: number; why: string }[] } : resolveCheck(view.items, {}, view.words, view.car.body, view.rules);
+  const [v] = view.consult.vehicleId ? await db.select().from(vehicle).where(eq(vehicle.id, view.consult.vehicleId)) : [];
+  let origin: Origin | null = isOrigin(v?.origin) ? v.origin : originOf(v?.maker);
+  const originGuessed = !origin;
+  origin ??= "dom";
+  const onDate = seoulDate(now);
+  const [t, partner, detach, basis] = await Promise.all([loadLabor(db, onDate), loadPartnerRates(db, view.consult.customerId, onDate, origin), loadDetachRules(db), loadBasis(db)]);
+  const kind: EstimateKind = view.consult.insurance === "self" ? "general" : "insurance";
+  const p = previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: v?.options ?? [], grade: v ? gradeOf(v) : undefined, kind, partner, t, rules: detach.rules, calc: basis.calc, pairOnce: detach.pairOnce });
+  return { ...p, rateLabel: partner ? partnerLabel(partner).replace(" 입고 기준", " 기준") : "기본 공임 기준표", origin, originGuessed, checked: !!saved?.length, onDate };
+}
