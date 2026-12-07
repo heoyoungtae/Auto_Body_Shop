@@ -262,6 +262,8 @@ export default async function RepairDetail({
   const canUse = can(user, "stock.use") && ["working", "inspecting"].includes(r.status);
   // 단추는 짧은 이름으로 한 줄에(오른쪽 칸 폭에서도 줄바꿈 없이). 기록이 없으면 '없음' 문구 대신 단추만 보인다
   const purchaseBtn = "inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-sm font-medium hover:bg-[var(--surface-2)]";
+  // 부품대기 출고는 부품·자재·외주 아래, 처음 접힘(대표 2026-12-07)
+  const partsOutPanel = !view && po ? <PartsOutCard roId={r.id} v={po} canEdit={can(user, "repair.write")} /> : null;
   const purchasePanel = (!view && (pos.length > 0 ||
               oss.length > 0 ||
               used.length > 0 ||
@@ -861,7 +863,6 @@ export default async function RepairDetail({
                 loss={warrantyLoss(rwLines)}
               />
             )}
-            {po && <PartsOutCard roId={r.id} v={po} canEdit={can(user, "repair.write")} />}
             {show("work") && (r.status === "working" || wos.length > 0 || view === "work") && (
               <div id="work" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
                 <Card title="작업" help={{ kind: "panel", id: "ro.work" }}>
@@ -935,6 +936,7 @@ export default async function RepairDetail({
             {/* 견적·부품 패널은 짧아 PC(xl)에서는 오른쪽 칸에 둔다(대표 2026-12-01 '패널 정돈·공간 낭비'). 휴대폰·좁은 화면은 이 자리 */}
             <div className="space-y-4 xl:hidden">
               {purchasePanel}
+              {partsOutPanel}
               {estimatePanel}
             </div>
             {show("diag") && r.status !== "intake" && (
@@ -1067,6 +1069,7 @@ export default async function RepairDetail({
           <div className="space-y-4">
             <div className="hidden space-y-4 xl:block">
               {purchasePanel}
+              {partsOutPanel}
               {estimatePanel}
             </div>
             {show("intake") && (
