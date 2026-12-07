@@ -200,27 +200,32 @@ export default async function RepairDetail({
             .filter(Boolean)
             .join(" · ")}
         </Row>
-        <Row k="경위">{c.cause}</Row>
-        <Row k="예비 판단">
-          {(c.methods.length > 0 || c.structural) && (
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {c.methods.length > 0 && <span>{c.methods.join(", ")}</span>}
-              {c.structural && <Badge tone="warn">구조물 손상 의심</Badge>}
-            </span>
-          )}
-        </Row>
-        <Row k="보험">
-          {[
-            INSURANCE_LABEL[r.insurance as keyof typeof INSURANCE_LABEL],
-            r.insurer,
-            r.claimNo && `접수 ${r.claimNo}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </Row>
-        <Row k="부품·대차">
-          {[c.partsPref, c.rental && "대차 필요"].filter(Boolean).join(" · ")}
-        </Row>
+        {/* 짧은 네 줄은 패널이 넓으면 2열(대표 2026-12-07 "공간 좀 줄여보자") */}
+        <div className="@container">
+          <div className="grid gap-x-6 @md:grid-cols-2 [&>div:nth-child(n+2)]:border-t [&>div]:border-[var(--line)] @md:[&>div:nth-child(2)]:border-t-0!">
+            <Row k="경위">{c.cause}</Row>
+            <Row k="예비 판단">
+              {(c.methods.length > 0 || c.structural) && (
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {c.methods.length > 0 && <span>{c.methods.join(", ")}</span>}
+                  {c.structural && <Badge tone="warn">구조물 손상 의심</Badge>}
+                </span>
+              )}
+            </Row>
+            <Row k="보험">
+              {[
+                INSURANCE_LABEL[r.insurance as keyof typeof INSURANCE_LABEL],
+                r.insurer,
+                r.claimNo && `접수 ${r.claimNo}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Row>
+            <Row k="부품·대차">
+              {[c.partsPref, c.rental && "대차 필요"].filter(Boolean).join(" · ")}
+            </Row>
+          </div>
+        </div>
         <Row k="요구" wide>{c.needs?.trim() ? <NeedsView text={c.needs} /> : null}</Row>
         <Row k="희망 납기">{c.wantDate}</Row>
       </dl>
