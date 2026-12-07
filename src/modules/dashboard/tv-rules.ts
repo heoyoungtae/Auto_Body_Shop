@@ -2,6 +2,7 @@
 // 색은 색약에도 구분되는 Okabe-Ito 팔레트 계열이고, 색만으로 구분하지 않도록 상태마다 아이콘과 글자를 함께 쓴다.
 // 작업 대기·작업 중·출고 대기 색은 수리 부위 차 그림의 작업 전·작업 중·끝 색과 같다(src/app/repairs/damage-map.tsx PROGRESS).
 // 지연은 상태가 아니라 덧표시다: 출고 약속일이 지나면 어떤 상태든 주홍 테두리와 '⚠ n일 지연'이 붙고 맨 위로 올라간다.
+import { partOrder } from "@/modules/repair/parts-task";
 
 export const TV_STATES = {
   plan: {
@@ -273,7 +274,9 @@ export function sortBoard<
 }
 
 // ── 테크베이용 현황판(대표 요청 2026-11-20): 색을 상태가 아니라 공정별로 쓴다.
-// 공정 13개를 TV에서 한눈에 볼 수 있게 단계로 묶는다(작업 흐름 순서). 대표 요청(2026-11-20): 입고·견적 한 칸, 탈부착·판금 한 칸, 조립·검사 한 칸. 도장 준비·도장 마무리는 칸을 두지 않는다(퍼티·조색·마스킹·도장 마무리(연마)는 도장 칸에 셈). 상단 요약은 '오늘 입고 → 각 공정 → 출고 대기 → 오늘 출고'.
+// 대표 2026-12-08: 공정 칸·진행 막대를 테크베이 관제의 파츠×작업 기준(탈착·부품·판금·샌딩·조색/도장·부착)에 맞추고,
+// 검사는 모든 작업이 끝난 뒤 따로 한 칸(예전 '조립·검사' 묶음은 검사가 작업 중간에 섞여 보여 없앰).
+// 예전 공정(조색·마스킹·건조·연마, 외주, 보정)은 가장 가까운 관제 작업 칸에 셈. 상단 요약은 '오늘 입고 → 각 공정 → 출고 대기 → 오늘 출고'.
 // 색은 어두운 배경에서 서로 구분되는 Okabe-Ito 계열 + 보라·회색. 주홍(#D55E00)은 지연 덧표시 전용이라 쓰지 않는다.
 export const TB_STAGES = {
   intake: {
@@ -282,23 +285,17 @@ export const TB_STAGES = {
     procs: [] as string[],
     help: "입고 점검·진단·견적, 승인·손해사정 대기(작업 지시 전)",
   },
-  body: {
-    label: "탈부착·판금",
-    color: "#3D7BE0",
-    procs: ["detach", "sheet", "outsource"],
-    help: "탈부착·판금·용접, 계측 같은 외주",
-  },
-  paint: {
-    label: "도장·건조",
-    color: "#E69F00",
-    procs: ["putty", "color", "mask", "paint", "dry", "polish"],
-    help: "도장 부스·건조(샌딩·조색/도장, 예전 조색·마스킹·연마 공정도 여기에 셈)",
-  },
-  assemble: {
-    label: "조립·검사",
-    color: "#B39DDB",
-    procs: ["assemble", "calibrate", "rework"],
-    help: "조립·작동 확인, 센서·카메라 보정, 최종 검사·재작업",
+  detach: { label: "탈착", color: "#56B4E9", procs: ["detach"], help: "관제 '탈착'" },
+  parts: { label: "부품", color: "#C9B37E", procs: ["parts"], help: "관제 '부품'(부품 교환·대기)" },
+  sheet: { label: "판금", color: "#3D7BE0", procs: ["sheet", "outsource"], help: "관제 '판금'(계측 같은 외주도 여기에 셈)" },
+  putty: { label: "샌딩", color: "#F0E442", procs: ["putty"], help: "관제 '샌딩'(퍼티·면 고르기)" },
+  paint: { label: "조색/도장", color: "#E69F00", procs: ["paint", "color", "mask", "dry", "polish"], help: "관제 '조색/도장'(예전 조색·마스킹·건조·연마 공정도 여기에 셈)" },
+  assemble: { label: "부착", color: "#B39DDB", procs: ["assemble", "calibrate"], help: "관제 '부착'(센서·카메라 보정도 여기에 셈)" },
+  inspect: {
+    label: "검사",
+    color: "#CC79A7",
+    procs: ["rework"],
+    help: "모든 작업이 끝난 뒤 최종 검사(불합격 재작업 포함)",
   },
   ready: {
     label: "출고 대기",
@@ -310,31 +307,61 @@ export const TB_STAGES = {
 export type TbStage = keyof typeof TB_STAGES;
 export const TB_STAGE_KEYS = Object.keys(TB_STAGES) as TbStage[];
 
-/** 공정 → 테크베이 현황판 단계 */
+/** 공정 → 테크베이 현황판 단계(모르는 공정은 부착 = 마지막 작업 칸) */
 export function stageOfProcess(process: string): TbStage {
   for (const k of TB_STAGE_KEYS)
     if ((TB_STAGES[k].procs as readonly string[]).includes(process)) return k;
   return "assemble";
 }
+const stageIdx = (p: string) => TB_STAGE_KEYS.indexOf(stageOfProcess(p));
+
+type TbStep = { process: string; part?: string | null; started: boolean; ended: boolean };
 
 /**
  * 차 한 대가 지금 어느 공정 단계에 있나.
- * 입고 점검·견적·승인(작업 지시 전)은 intake, 검사는 조립·검사(공정 다 끝나고 검사 기다림 포함), 출고 대기는 ready.
- * 공정 중이면 그 공정, 대기·부품·외주 대기면 다음에 할 공정 단계에 서 있는 것으로 본다.
+ * 입고 점검·견적·승인(작업 지시 전)은 입고·견적, 작업이 모두 끝나면(검사 기다림·검사 중) 검사, 출고 대기는 출고 대기.
+ * 파츠마다 다른 작업을 함께 하므로, 하고 있는 칸 중 관제 작업 차례가 가장 앞인 것(가장 뒤처진 작업)을 보인다.
+ * 하는 칸이 없으면(대기·부품·외주 대기) 남은 칸 중 차례가 가장 앞인 작업에서 기다리는 것으로 본다.
  */
-export function tbStageOf(
-  state: TvState,
-  steps: { process: string; started: boolean; ended: boolean }[],
-): { stage: TbStage; doing: boolean } {
+export function tbStageOf(state: TvState, steps: TbStep[]): { stage: TbStage; doing: boolean } {
   if (state === "in" || state === "est" || state === "plan")
     return { stage: "intake", doing: false };
   if (state === "ready" || state === "out")
     return { stage: "ready", doing: false };
-  if (state === "qc") return { stage: "assemble", doing: true };
-  const cur = steps.find((s) => s.started && !s.ended);
-  if (cur)
-    return { stage: stageOfProcess(cur.process), doing: state === "work" };
-  const next = steps.find((s) => !s.ended);
-  if (next) return { stage: stageOfProcess(next.process), doing: false };
-  return { stage: steps.length ? "assemble" : "intake", doing: false };
+  if (state === "qc") return { stage: "inspect", doing: true };
+  const first = (xs: TbStep[]) =>
+    TB_STAGE_KEYS[Math.min(...xs.map((s) => stageIdx(s.process)))];
+  const cur = steps.filter((s) => s.started && !s.ended);
+  if (cur.length) return { stage: first(cur), doing: state === "work" };
+  const left = steps.filter((s) => !s.ended);
+  if (left.length) return { stage: first(left), doing: false };
+  return { stage: steps.length ? "inspect" : "intake", doing: false };
+}
+
+/** 진행 막대 한 칸: 단계(색), d=끝·n=하는 중·f=남음, 새 작업 묶음의 첫 칸이면 g(앞에 틈), 칸 이름 */
+export type TbSeg = { st: TbStage; k: "d" | "n" | "f"; g?: true; t: string };
+
+/**
+ * 진행 막대(대표 2026-12-08 "관제 파츠×작업 공정과 맞게"): 칸 = 작업 지시서의 파츠×작업 칸.
+ * 관제 작업 차례(탈착→부품→판금→샌딩→조색/도장→부착)로 늘어놓고 같은 작업 안은 관제 파츠 차례(앞범퍼·차체·뒷범퍼…).
+ * 칸마다 끝·하는 중·남음을 따로 표시(파츠마다 진도가 달라 앞 칸부터 차례로 끝나지 않음). 맨 끝에 검사 한 칸.
+ */
+export function tbSegs(state: TvState, steps: (TbStep & { label: string })[]): TbSeg[] {
+  if (!steps.length) return [];
+  const sorted = steps
+    .map((s, i) => ({ s, i, st: stageOfProcess(s.process) }))
+    .sort((a, b) => TB_STAGE_KEYS.indexOf(a.st) - TB_STAGE_KEYS.indexOf(b.st) || partOrder(a.s.part ?? null) - partOrder(b.s.part ?? null) || a.i - b.i);
+  const out: TbSeg[] = sorted.map(({ s, st }, j) => ({
+    st,
+    k: s.ended ? "d" : s.started ? "n" : "f",
+    ...(j > 0 && sorted[j - 1].st !== st ? { g: true as const } : {}),
+    t: `${s.part ? `${s.part} ` : ""}${s.label}`,
+  }));
+  out.push({
+    st: "inspect",
+    k: state === "ready" || state === "out" ? "d" : state === "qc" ? "n" : "f",
+    g: true,
+    t: "최종 검사",
+  });
+  return out;
 }

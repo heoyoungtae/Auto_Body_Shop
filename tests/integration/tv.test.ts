@@ -8,6 +8,7 @@ import { createConsultation } from "@/modules/customer/service";
 import { eq } from "drizzle-orm";
 import { customer, repairOrder } from "@/db/schema";
 import { isTechbayToken, issueTvToken, revokeTvToken, tvBoard, tvLinkView, tvTokenOk } from "@/modules/dashboard/tv";
+import { stageOfProcess, TB_STAGE_KEYS } from "@/modules/dashboard/tv-rules";
 import { assignRest, createWorkOrder, getWorkOrder, startStep } from "@/modules/repair/work";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -94,12 +95,16 @@ describe("TV 현황판", () => {
     const w = await getWorkOrder(db, woId);
     // 작업 대기: 첫 공정 단계에 '대기'로 서 있다
     const waiting = await tvBoard(db, now, { portal: "techbay" });
-    expect(waiting.cars[0]).toMatchObject({ stage: "body", doing: false });
-    expect(waiting.cars[0].stages).toHaveLength(w.steps.length);
+    // 관제 작업 차례가 가장 앞인 남은 칸에서 대기, 막대 = 칸 수 + 맨 끝 검사 한 칸
+    const firstLeft = TB_STAGE_KEYS[Math.min(...w.steps.map((s) => TB_STAGE_KEYS.indexOf(stageOfProcess(s.process))))];
+    expect(waiting.cars[0]).toMatchObject({ stage: firstLeft, doing: false });
+    expect(waiting.cars[0].segs).toHaveLength(w.steps.length + 1);
+    expect(waiting.cars[0].segs.at(-1)).toMatchObject({ st: "inspect", k: "f" });
     await startStep(db, { id: ids.tech1, roles: ["technician"] }, w.steps[0].id, now);
     const d = await tvBoard(db, now, { portal: "techbay" });
-    expect(d.cars[0]).toMatchObject({ stage: "body", doing: true, state: "work" });
-    expect(d.flow.stages.body).toEqual({ n: 1, doing: 1 });
+    const doingStage = stageOfProcess(w.steps[0].process);
+    expect(d.cars[0]).toMatchObject({ stage: doingStage, doing: true, state: "work" });
+    expect(d.flow.stages[doingStage]).toEqual({ n: 1, doing: 1 });
     expect(d.flow.outToday).toBe(0);
     // 다음 날엔 오늘 입고 0
     expect((await tvBoard(db, new Date("2026-11-11T01:00:00Z"), { portal: "techbay" })).flow.inToday).toBe(0);

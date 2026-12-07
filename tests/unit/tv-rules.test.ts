@@ -1,6 +1,6 @@
 // TV 현황판 상태 나누기·지연·순서(대표 결정 2026-11-18)
 import { describe, expect, it } from "vitest";
-import { classifyRo, dayWord, lateDays, sortBoard, stageOfProcess, tbStageOf, TV_STATES, type TvRoInput } from "@/modules/dashboard/tv-rules";
+import { classifyRo, dayWord, lateDays, sortBoard, stageOfProcess, tbSegs, tbStageOf, TV_STATES, type TvRoInput } from "@/modules/dashboard/tv-rules";
 
 const base: TvRoInput = { status: "working", diagnosed: true, readyNoticed: false, estimate: "accepted", claim: null, hasWorkOrder: true, steps: [], partsPending: [], outsource: [], inspectRound: 0 };
 const step = (process: string, started: boolean, ended: boolean, assignee: string | null = "김기술") => ({ process, label: process, started, ended, assignee });
@@ -61,23 +61,51 @@ describe("날짜·순서", () => {
   });
 });
 
-describe("테크베이 현황판 공정 단계", () => {
-  const st = (process: string, started = false, ended = false) => ({ process, started, ended });
+describe("테크베이 현황판 공정 단계(관제 파츠×작업, 검사는 마지막)", () => {
+  const st = (process: string, started = false, ended = false, part: string | null = null) => ({ process, started, ended, part, label: process });
   it("공정 → 단계", () => {
-    expect(stageOfProcess("sheet")).toBe("body");
-    expect(stageOfProcess("detach")).toBe("body");
+    expect(stageOfProcess("detach")).toBe("detach");
+    expect(stageOfProcess("parts")).toBe("parts");
+    expect(stageOfProcess("sheet")).toBe("sheet");
+    expect(stageOfProcess("outsource")).toBe("sheet");
+    expect(stageOfProcess("putty")).toBe("putty");
     expect(stageOfProcess("polish")).toBe("paint");
     expect(stageOfProcess("mask")).toBe("paint");
-    expect(stageOfProcess("dry")).toBe("paint");
-    expect(stageOfProcess("rework")).toBe("assemble");
+    expect(stageOfProcess("assemble")).toBe("assemble");
+    expect(stageOfProcess("calibrate")).toBe("assemble");
+    expect(stageOfProcess("rework")).toBe("inspect");
   });
-  it("차의 지금 단계: 하는 공정, 없으면 다음 공정에서 대기", () => {
+  it("차의 지금 단계: 하는 칸 중 가장 앞 작업, 없으면 남은 칸 중 가장 앞 작업에서 대기, 다 끝나면 검사", () => {
     expect(tbStageOf("in", [])).toEqual({ stage: "intake", doing: false });
     expect(tbStageOf("est", [])).toEqual({ stage: "intake", doing: false });
     expect(tbStageOf("work", [st("detach", true, true), st("paint", true)])).toEqual({ stage: "paint", doing: true });
-    expect(tbStageOf("hold", [st("detach", true, true), st("putty")])).toEqual({ stage: "paint", doing: false });
-    expect(tbStageOf("wait", [st("detach", true, true)])).toEqual({ stage: "assemble", doing: false });
-    expect(tbStageOf("qc", [st("detach", true, true)])).toEqual({ stage: "assemble", doing: true });
+    // 앞범퍼 조색/도장 중 + 차체 부착 중 → 조색/도장(가장 뒤처진 작업). 예전엔 '조립·검사'로 보였음
+    expect(tbStageOf("work", [st("assemble", true, false, "차체"), st("paint", true, false, "앞범퍼")])).toEqual({ stage: "paint", doing: true });
+    expect(tbStageOf("hold", [st("detach", true, true), st("putty")])).toEqual({ stage: "putty", doing: false });
+    expect(tbStageOf("wait", [st("detach", true, true)])).toEqual({ stage: "inspect", doing: false });
+    expect(tbStageOf("qc", [st("detach", true, true)])).toEqual({ stage: "inspect", doing: true });
     expect(tbStageOf("ready", [])).toEqual({ stage: "ready", doing: false });
+  });
+  it("진행 막대: 관제 작업 차례·파츠 차례로, 칸마다 끝/하는 중/남음, 맨 끝 검사", () => {
+    const segs = tbSegs("work", [
+      st("detach", true, true, "차체"),
+      st("assemble", false, false, "차체"),
+      st("detach", true, true, "앞범퍼"),
+      st("paint", true, false, "앞범퍼"),
+      st("putty", true, true, "앞범퍼"),
+      st("assemble", false, false, "앞범퍼"),
+    ]);
+    expect(segs.map((g) => `${g.t}:${g.k}${g.g ? "|" : ""}`)).toEqual([
+      "앞범퍼 detach:d",
+      "차체 detach:d",
+      "앞범퍼 putty:d|",
+      "앞범퍼 paint:n|",
+      "앞범퍼 assemble:f|",
+      "차체 assemble:f",
+      "최종 검사:f|",
+    ]);
+    expect(tbSegs("qc", [st("detach", true, true)]).at(-1)?.k).toBe("n");
+    expect(tbSegs("ready", [st("detach", true, true)]).at(-1)?.k).toBe("d");
+    expect(tbSegs("work", [])).toEqual([]);
   });
 });
