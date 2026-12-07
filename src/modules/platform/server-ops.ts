@@ -82,6 +82,26 @@ export function certDays(st: { certUntil?: string } | null, now = Date.now()) {
   const t = st?.certUntil ? Date.parse(st.certUntil) : NaN;
   return Number.isFinite(t) ? Math.floor((t - now) / 86400_000) : null;
 }
+/** 서버 프로그램 이름·상태를 쉬운 말로(대표 2026-12-07 "프로그램은 한글로"). 미니 PC 가 보내는 원문 "app running, db running(healthy)" 을 바꾼다 */
+const SERVICE_NAME: Record<string, string> = { app: "앱", db: "데이터베이스", caddy: "접속 관문", clamav: "바이러스 검사", jobs: "예약 작업", tunnel: "클라우드플레어 터널" };
+const SERVICE_STATE: Record<string, string> = { exited: "멈춤", dead: "멈춤", paused: "일시 정지", restarting: "다시 켜는 중", created: "안 켜짐", removing: "지우는 중" };
+const SERVICE_HEALTH: Record<string, string> = { healthy: "정상", unhealthy: "이상 있음", starting: "켜는 중" };
+export function servicesLabel(services: string): string {
+  return services
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => {
+      const m = /^(\S+)\s+(\S+?)(?:\((\w+)\))?$/.exec(x);
+      if (!m) return x;
+      const [, name, state, health] = m;
+      const label = SERVICE_NAME[name] ?? name;
+      // 돌고 있으면 '정상'(건강 검사가 있으면 그 결과: 이상 있음·켜는 중)
+      const word = state === "running" ? (health ? SERVICE_HEALTH[health] ?? health : "정상") : SERVICE_STATE[state] ?? state;
+      return `${label} ${word}`;
+    })
+    .join(" · ");
+}
 /** 인터넷 주소 자동 고치기(DDNS, 대표 2026-11-21): ddns.log 한 줄. kind: changed 바뀜·고침 · fail 실패 */
 export type DdnsEvent = { at: string; kind: "changed" | "fail"; message: string };
 /** 24시간 흐름(5분 칸). 미니 PC 가 1분마다 알려 온 값을 칸마다 모은다 */
