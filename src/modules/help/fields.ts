@@ -3008,6 +3008,18 @@ export const FIELD_HELP = {
     example: "확인해 보니 새 손상(유상)",
     maxLength: 200,
   },
+  "pout.note": {
+    label: "기다리는 부품",
+    hint: "어느 부품이 안 와서 먼저 내보내는지",
+    example: "운전석 테일램프(주문 12-08 도착 예정)",
+    maxLength: 200,
+  },
+  "pout.receiver": {
+    label: "가져간 사람",
+    hint: "업체 탁송 기사·담당자 이름(모르면 비움)",
+    example: "테크베이 탁송 김기사",
+    maxLength: 40,
+  },
   "rw.on": {
     label: "재접수 알림",
     hint: "불러올 때·입고 전 확인에서 재접수일 수 있으면 알립니다(막지 않음)",

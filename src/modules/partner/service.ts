@@ -300,6 +300,9 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
     await writeAudit(db, { actorId: actor.id, action: "portal.import", entityType: "consultation", entityId: row.docNo, after: { platform: "techbay", ext: o.hashId, plate, source: listStatus } });
     // 재접수(보증 재작업)일 수 있으면 공장장에게 알린다(대표 2026-12-07, 막지 않음)
     await (await import("@/modules/repair/rework-store")).notifyReworkHint(db, row.id, row.docNo, plate, now);
+    // 같은 차가 부품대기로 나가 있으면 재입고(같은 수리 건 이어 받기)로 알린다(대표 2026-12-07)
+    const back = await (await import("@/modules/repair/parts-out")).resumeHintOf(db, row.id, now);
+    if (back) await notifyRole(db, "plant_manager", `부품대기 재입고 같음: ${plate} 상담 ${row.docNo} → ${back.docNo}(${back.note}). 작업 내용 확인 화면에서 '이어 받기'`, `parts-resume-${row.id}`, `/consults/${row.id}/techbay-check`);
     made.push({ consultId: row.id, docNo: row.docNo, plateNo: plate, moved, color });
   }
   return made;
@@ -591,7 +594,12 @@ export async function portalOrderView(db: Db, by: { consultationId?: string; ord
   if (!cond) return null;
   const [r] = await db.select({ o: portalOrder, c: customer }).from(portalOrder).innerJoin(customer, eq(customer.id, portalOrder.customerId)).where(cond);
   if (!r) return null;
-  const [ro] = r.o.consultationId ? await db.select({ id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.consultationId, r.o.consultationId)).orderBy(desc(repairOrder.createdAt)).limit(1) : [];
+  // 부품대기 재입고 주문은 이어 붙인 수리 건(대표 2026-12-07), 보통 주문은 상담에서 연 수리 건
+  const [ro] = r.o.repairOrderId
+    ? await db.select({ id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, r.o.repairOrderId))
+    : r.o.consultationId
+      ? await db.select({ id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.consultationId, r.o.consultationId)).orderBy(desc(repairOrder.createdAt)).limit(1)
+      : [];
   const reached = reachedSteps(ro?.status ?? null);
   const posted = r.o.posted ?? [];
   return {

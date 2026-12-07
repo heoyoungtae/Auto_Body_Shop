@@ -3,6 +3,7 @@
 // 공정 방식(대표 2026-12-05): 간소화 '파츠×작업 공정'(simple.parts_task)이 켜져 있으면 관제와 같은 파츠×작업 칸으로 만들고(parts-task.ts),
 // 테크베이 차는 관제를 읽어 칸을 채우며, 다른 차는 작업자가 칸을 골라 잡는다(자동 배정 없음). 꺼져 있으면 예전 3묶음·12공정(백업 방식).
 // 모든 공정이 끝나면 수리 건은 검사 대기(STD-05)로 넘어간다. 간소화 '최종 검사 건너뛰기'면 바로 출고 대기.
+import { currentOut } from "./parts-out-rules";
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -1496,13 +1497,16 @@ export async function workBoard(
       customerName: customer.name,
       plateNo: vehicle.plateNo,
       model: vehicle.model,
+      partsOut: repairOrder.partsOut,
     })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
     .innerJoin(customer, eq(customer.id, repairOrder.customerId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
     .where(and(inArray(workOrder.status, ["planned", "working"]), inBranch))
-    .orderBy(asc(workOrder.dueDate));
+    .orderBy(asc(workOrder.dueDate))
+    // 부품대기로 나가 있는 차는 작업 보드·할 일에서 뺀다(재입고하면 다시 보임, 대표 2026-12-07)
+    .then((rows) => rows.filter((w) => !currentOut(w.partsOut)).map(({ partsOut: _p, ...w }) => w));
   const steps = wos.length
     ? await db
         .select()

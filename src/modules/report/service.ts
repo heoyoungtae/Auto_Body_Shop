@@ -1,5 +1,6 @@
 // 통계·보고서 공용: 숫자 줄(Metric)·표시·앞 기간 대비, 영역별 기간 숫자(영업·고객·현장·안전), 대시보드 경영 현황.
 // 보고서별 계산은 reports-*.ts, 보고서 목록은 catalog.ts. 숫자는 모두 앞선 전표에서 계산한다(입력 없음).
+import { awayMs } from "@/modules/repair/parts-out-rules";
 import { noEval } from "@/modules/repair/parts-task";
 import { and, eq, gte, inArray, isNotNull, lte, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -81,6 +82,7 @@ export async function opsValues(db: Db, p: { from: string; to: string }) {
       inAt: repairOrder.inAt,
       insurance: repairOrder.insurance,
       at: repairStatement.deliveredAt,
+      partsOut: repairOrder.partsOut,
     })
     .from(repairStatement)
     .innerJoin(repairOrder, eq(repairOrder.id, repairStatement.repairOrderId))
@@ -99,7 +101,8 @@ export async function opsValues(db: Db, p: { from: string; to: string }) {
   const withAct = steps.filter((s) => !noEval(s) && s.act && s.act > 0 && s.std > 0);
   const lead = outs
     .filter((o) => o.at)
-    .map((o) => (o.at!.getTime() - o.inAt.getTime()) / 864e5);
+    // 부품대기로 밖에 있던 기간은 수리 기간에서 뺀다(대표 2026-12-07)
+    .map((o) => (o.at!.getTime() - o.inAt.getTime() - awayMs(o.partsOut, o.at!)) / 864e5);
   return {
     consults: cs.length,
     reserved: pct(

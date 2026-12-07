@@ -92,8 +92,10 @@ const WEEK = 7 * 86_400_000;
  * 관제 차가 생긴 때가 그 뒤 수리 건에 더 가까우면 그 뒤 수리 건의 차로 본다(앞 건 기록에 새 관제 차 공정이 섞이지 않게).
  * 생긴 때를 모르는 관제 차는 예전처럼 이 수리 건 것으로 본다
  */
-export function pickRscCar<T extends { createdAt: Date | null }>(newestFirst: readonly T[], roAt: Date, otherRoAts: readonly Date[] = []): T | null {
+export function pickRscCar<T extends { createdAt: Date | null }>(newestFirst: readonly T[], roAt: Date, otherRoAts: readonly Date[] = [], notBefore: Date | null = null): T | null {
   for (const d of newestFirst) {
+    // 부품대기 재입고(대표 2026-12-07): 먼저 출고한 뒤에 생긴 관제 차만 이 방문 것. 생긴 때를 모르면 고르지 않는다
+    if (notBefore && (!d.createdAt || d.createdAt.getTime() < notBefore.getTime())) continue;
     if (!d.createdAt) return d;
     const c = d.createdAt.getTime();
     if (c < roAt.getTime() - WEEK) continue;
