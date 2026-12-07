@@ -3,7 +3,7 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
-import { liveOf, portalCustomers, portalOrders, techbayIntakeOrders, techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
+import { liveOf, portalCustomers, portalOrders, techbayAttachCandidates, techbayIntakeOrders, techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
 import { reworkHintForOrder, reworkHintOf } from "@/modules/repair/rework-store";
@@ -62,6 +62,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   }
   const fresh = loaded?.connected ? loaded.requested : [];
   const missed = loaded?.connected ? loaded.missed : [];
+  // 상품화 앱이 끊겼을 때 손으로 만든 상담(같은 번호판)과 이을 수 있는 주문(대표 2026-12-07 점검 12번)
+  const attach = await techbayAttachCandidates(db, [...fresh, ...missed]).catch(() => new Map<string, { consultId: string; docNo: string; roDocNo: string | null }>());
   // 마지막으로 상품화 앱을 읽은 시각(주문마다 남긴 것 가운데 가장 늦은 것)
   const lastLive = list.reduce<string | null>((m, o) => {
     const a = liveOf(o.o)?.at ?? null;
@@ -190,6 +192,28 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                       </div>
                     </AssistForm>
                   )}
+                  {tab === "in" && missed.some((r) => attach.has(r.hashId)) && (
+                    // 놓친 건 가운데 손으로 만든 상담(같은 번호판)이 있는 것: 새 상담을 만들지 않고 잇는다
+                    <AssistForm id="portal-attach" action={importAction} className="space-y-1 rounded-md border border-[var(--line)] p-2.5 text-sm">
+                      <input type="hidden" name="customerId" value={custId} />
+                      <input type="hidden" name="back" value={back} />
+                      <p className="text-xs text-[var(--muted)]">손으로 만든 상담과 이을 수 있는 주문(같은 번호판, 30일 안)</p>
+                      {missed
+                        .filter((r) => attach.has(r.hashId))
+                        .map((r) => {
+                          const a = attach.get(r.hashId)!;
+                          return (
+                            <div key={r.hashId} className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold">{r.plateNo}</span>
+                              <span className="text-xs text-[var(--muted)]">{label(r)}</span>
+                              <SubmitButton name="attach" value={`${a.consultId}:${r.hashId}`} variant="secondary">
+                                {a.roDocNo ?? a.docNo}와 잇기
+                              </SubmitButton>
+                            </div>
+                          );
+                        })}
+                    </AssistForm>
+                  )}
                   {tab === "wait" ? (
                     counts.wait ? (
                       // 대표 2026-12-07: 줄마다 '입고'(그 차만 최종본으로 읽어 작업 내용 확인으로), 임시 번호를 누르면 예상 견적 창
@@ -231,9 +255,15 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                     </td>
                                     <td className={td}>{money(p)}</td>
                                     <td className="py-1">
-                                      <SubmitButton name="one" value={r.hashId}>
-                                        입고
-                                      </SubmitButton>
+                                      {attach.get(r.hashId) ? (
+                                        <SubmitButton name="attach" value={`${attach.get(r.hashId)!.consultId}:${r.hashId}`} variant="secondary">
+                                          {attach.get(r.hashId)!.roDocNo ?? attach.get(r.hashId)!.docNo}와 잇기
+                                        </SubmitButton>
+                                      ) : (
+                                        <SubmitButton name="one" value={r.hashId}>
+                                          입고
+                                        </SubmitButton>
+                                      )}
                                     </td>
                                   </tr>
                                 );

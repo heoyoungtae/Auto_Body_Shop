@@ -40,6 +40,41 @@ export type TechbayOrder = {
 };
 
 export class TechbayError extends Error {}
+/** 상품화 앱 응답 모양이 바뀜(예고 없는 업데이트, 대표 2026-12-07): 이때는 불러오기·입고완료 보내기를 하지 않고 멈춘다 */
+export class TechbayShapeError extends TechbayError {}
+/** 알려진 주문 상태값(목록 탭과 같음). 이 밖의 값(취소 등)은 갱신 때 공장장에게 알린다 */
+export const TB_KNOWN_STATUS = ["requested", "reception_completed", "completed"] as const;
+
+/** 주문 상세 모양 검사: 없으면 요청 항목·차량을 읽을 수 없는 칸 이름(빈 목록 = 그대로) */
+export function techbayDetailShape(det: unknown): string[] {
+  const d = det && typeof det === "object" ? (det as Record<string, unknown>) : {};
+  const bad: string[] = [];
+  // 단계(status)는 상태 갱신에서만 쓰고, 없으면 그 주문 단계를 바꾸지 않는다(여기서 멈추지 않음)
+  if (!Array.isArray(d.groups)) bad.push("groups");
+  else
+    for (const g of d.groups as unknown[]) {
+      const items = g && typeof g === "object" ? (g as Record<string, unknown>).items : undefined;
+      if (!Array.isArray(items)) {
+        if (!bad.includes("groups[].items")) bad.push("groups[].items");
+        continue;
+      }
+      for (const it of items) if (!it || typeof it !== "object" || !("content" in it)) if (!bad.includes("groups[].items[].content")) bad.push("groups[].items[].content");
+    }
+  // 차량(car)은 목록 줄에도 있어 상세에 없어도 읽는다. 상세에 있는데 번호판 칸이 없으면 바뀐 것
+  const car = d.car;
+  if (car && typeof car === "object" && !("car_number" in car)) bad.push("car.car_number");
+  return bad;
+}
+/** 목록 응답 모양 검사: 줄 목록(results 또는 배열)과 줄마다 hash_id. 번호판은 상세에서도 읽으므로 목록에 없어도 멈추지 않는다 */
+export function techbayListShape(d: unknown): string[] {
+  const rows = Array.isArray(d) ? d : d && typeof d === "object" ? (d as Record<string, unknown>).results : undefined;
+  if (!Array.isArray(rows)) return ["results"];
+  const r0 = rows[0] as Record<string, unknown> | undefined;
+  if (!r0) return [];
+  const bad: string[] = [];
+  if (!r0.hash_id) bad.push("hash_id");
+  return bad;
+}
 
 /** 테크베이 주문 상태값 → 화면 글(목록 탭 이름과 같게) */
 const TB_STATUS: Record<string, string> = { requested: "상품화접수", reception_completed: "입고완료", completed: "상품화완료" };
@@ -297,9 +332,18 @@ export function createTechbay(deps: TechbayDeps) {
     const s = await deps.getSession();
     if (!s?.cookies.sessionid) return null;
     const { res, data } = await call(method, path, body, s);
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       await deps.putSession(null);
       return null;
+    }
+    // 403 은 '이 주문만 권한 없음'일 수도 있다(대표 2026-12-07 점검 13번): 목록을 한 번 더 불러 봐서 거기서도 막히면 로그인이 끝난 것
+    if (res.status === 403) {
+      const probe = await call("GET", "/reconditioning_orders/?status=requested&page=1", null, s);
+      if (probe.res.status === 401 || probe.res.status === 403) {
+        await deps.putSession(null);
+        return null;
+      }
+      throw new TechbayError(msgOf(data, `테크베이가 이 요청을 거절했습니다(403). 로그인은 그대로입니다`));
     }
     if (!res.ok) throw new TechbayError(msgOf(data, method === "GET" ? `테크베이에서 주문을 가져오지 못했습니다(${res.status})` : `테크베이에 보내지 못했습니다(${res.status})`));
     const before = JSON.stringify(s.cookies);
@@ -315,6 +359,8 @@ export function createTechbay(deps: TechbayDeps) {
     for (let page = 1; page <= 10; page++) {
       const r = await authed(`/reconditioning_orders/?status=${listStatus}&page=${page}`);
       if (!r) return { connected: false, rows: [] };
+      const bad = techbayListShape(r.data);
+      if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 목록 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
       const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
       const rows = Array.isArray(d) ? d : (d?.results ?? []);
       const fresh = rows.filter((x) => x?.hash_id && !seen.has(String(x.hash_id)));
@@ -331,6 +377,8 @@ export function createTechbay(deps: TechbayDeps) {
       if (skip(hashId, o)) continue;
       const d = await authed(`/reconditioning_orders/${hashId}/`);
       if (!d) return { connected: false, rows: [] };
+      const bad = techbayDetailShape(d.data);
+      if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 상세 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
       out.push(toOrder(hashId, o, (d.data ?? {}) as Record<string, unknown>));
     }
     return { connected: true, rows: out };
@@ -343,6 +391,8 @@ export function createTechbay(deps: TechbayDeps) {
     for (let page = 1; page <= 10; page++) {
       const r = await authed(`/reconditioning_orders/?status=${listStatus}&page=${page}`);
       if (!r) return null;
+      const bad = techbayListShape(r.data);
+      if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 목록 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
       const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
       const rows = Array.isArray(d) ? d : (d?.results ?? []);
       const fresh = rows
@@ -363,6 +413,8 @@ export function createTechbay(deps: TechbayDeps) {
   async function order(hashId: string): Promise<TechbayOrder | null> {
     const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
     if (!d) return null;
+    const bad = techbayDetailShape(d.data);
+    if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 상세 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
     return toOrder(hashId, {}, (d.data ?? {}) as Record<string, unknown>);
   }
 
@@ -402,7 +454,8 @@ export function createTechbay(deps: TechbayDeps) {
     if (det.revision === undefined || det.revision === null) throw new TechbayError("테크베이 주문의 판(revision)을 읽지 못해 입고 완료를 보내지 않았습니다");
     const r = await authed(`${path}complete_reception/`, "POST", { revision: det.revision });
     if (!r) return null;
-    const after = await authed(path);
+    // 보낸 뒤 다시 읽기만 실패하면 보낸 것으로 본다(점검 14번: '못 보냄'으로 잘못 보이지 않게)
+    const after = await authed(path).catch(() => null);
     const state = after ? pickTechbayState((after.data ?? {}) as Record<string, unknown>) : { ...before, status: "reception_completed", label: TB_STATUS.reception_completed };
     if (state.status !== "reception_completed" && state.status !== "completed") throw new TechbayError(`입고 완료를 보냈지만 테크베이 상태가 '${state.label || state.status}'입니다. 테크베이에서 확인해 주세요`);
     return { sent: true, state };

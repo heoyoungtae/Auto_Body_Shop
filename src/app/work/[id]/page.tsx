@@ -8,7 +8,8 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { getWorkOrder, groupMode, photoPerGroup } from "@/modules/repair/work";
 import {
-  followActive,
+  followsRo,
+  followMissing,
   followOpts,
   followState,
   techbayRoIds,
@@ -223,7 +224,9 @@ export default async function WorkOrderPage({
   const isTb = (await techbayRoIds(db, [w.ro.id])).has(w.ro.id);
   const fo = isTb ? await followOpts(db) : null;
   const fst = isTb ? await followState(db) : null;
-  const follows = isTb && (await followActive(db));
+  // 관제에서 오래 못 찾은 차는 그 차만 우리 앱 방식(대표 2026-12-07)
+  const follows = isTb && (await followsRo(db, w.ro.id));
+  const miss = isTb ? (await followMissing(db))[w.ro.id] : undefined;
   const rn = (p: string) => (fo ? rscNameOf(p, fo.map) : "");
   // 요청 항목 진행표(접어 둠)·파츠 이름표의 요N·②-1(대표 2026-12-06). '작업 안 끝남'은 출고 때만
   const linkAll = isTb ? await itemLinkOf(db, w.ro.id) : null;
@@ -312,7 +315,11 @@ export default async function WorkOrderPage({
           <span className="text-[var(--muted)]">
             {follows
               ? "테크베이 관제 기록으로 공정이 끝나고 끝낸 사람이 담당이 됩니다(관제는 읽기만). 공장장은 손으로 끝낼 수도 있습니다."
-              : `관제를 ${fo.fallbackHours}시간 넘게 못 읽어 지금처럼 배정합니다.`}
+              : fst?.shape
+                ? `관제 읽기를 멈췄습니다(${fst.shape}). 이 차는 우리 앱 방식(작업자가 칸을 잡음)으로 진행합니다.`
+                : miss?.alerted
+                  ? `${miss.why} 이 차만 우리 앱 방식(작업자가 칸을 잡음)으로 진행합니다.`
+                  : `관제를 ${fo.fallbackHours}시간 넘게 못 읽어 지금처럼 배정합니다.`}
             {fst?.lastOk
               ? ` 마지막으로 읽은 때 ${seoulDateTime(fst.lastOk)}`
               : " 아직 읽지 않음"}

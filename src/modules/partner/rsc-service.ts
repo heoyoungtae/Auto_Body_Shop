@@ -1,7 +1,7 @@
 // 테크베이 관제시스템 읽기 설정과 읽기(입고 차량 현황표, 대표 2026-12-04).
 // 관제 주소·아이디·비밀번호·업체 번호는 설정 › 테크베이 › 관제시스템에서 대표가 넣는다(비밀번호·토큰은 암호화, 화면에 다시 안 보임).
 // 현황표에 무엇을 실을지(관제 남은 작업, 관제에만 있는 차)도 같은 곳에서 고친다(대표 원칙 "모든 규칙은 설정에서").
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig } from "@/db/schema";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
@@ -9,6 +9,7 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
+import { notifyRole } from "@/modules/platform/notify";
 import {
   applyRscFill,
   FILL_DEFAULTS,
@@ -66,20 +67,26 @@ type Conf = {
   fill?: Partial<FillOpts>;
   filled?: Record<string, string>;
   lastFillTry?: string | null;
+  /** 아이디·비밀번호가 틀려 자동 로그인을 멈춰 둠(대표 2026-12-07 계정 잠김 막기). 비밀번호를 다시 저장하거나 연결 시험이 되면 비운다 */
+  loginBlock?: { at: string; msg: string } | null;
 };
 
 async function loadConf(db: Db): Promise<Conf> {
   const [c] = await db.select().from(appConfig).where(eq(appConfig.key, KEY));
   return (c?.data ?? {}) as Conf;
 }
+/**
+ * 바꾼 칸만 합쳐 쓴다(대표 2026-12-07 점검 6번): 매분 여러 일(따라가기·차량 정보 채우기·현황표)이 같은 설정을 동시에 쓰므로
+ * 통째로 다시 쓰면 서로 지운다. 데이터베이스 안에서 jsonb || 로 합쳐 한 번에 쓴다
+ */
 async function saveConf(db: Db, patch: Partial<Conf>, by: string | null) {
-  const data = { ...(await loadConf(db)), ...patch };
+  const data = JSON.parse(JSON.stringify(patch)) as Record<string, unknown>;
   await db
     .insert(appConfig)
     .values({ key: KEY, data, updatedBy: by })
     .onConflictDoUpdate({
       target: appConfig.key,
-      set: { data, updatedBy: by, updatedAt: new Date() },
+      set: { data: sql`${appConfig.data} || excluded.data`, updatedBy: by, updatedAt: new Date() },
     });
 }
 
@@ -102,6 +109,7 @@ export async function rscInfo(db: Db) {
     hasPassword: !!c.passwordEnc,
     lastOk: c.lastOk ?? null,
     lastError: c.lastError ?? null,
+    loginBlock: c.loginBlock ?? null,
     sheet: { ...SHEET_DEFAULTS, ...(c.sheet ?? {}) },
     fill: { ...FILL_DEFAULTS, ...(c.fill ?? {}) },
     filledCount: Object.keys(c.filled ?? {}).length,
@@ -134,6 +142,7 @@ export async function rscSettings(
         tokenEnc: null,
         lastOk: null,
         lastError: null,
+        loginBlock: null,
       },
       actor.id,
     );
@@ -163,6 +172,8 @@ export async function rscSettings(
   const patch: Partial<Conf> = { url: url.origin, vendorId, username };
   // 비밀번호 칸을 비워 두면 예전 비밀번호를 그대로 쓴다
   if (input.password) patch.passwordEnc = encrypt(input.password, "sensitive");
+  // 계정을 고쳐 저장하면 멈춰 둔 자동 로그인을 다시 연다
+  if (input.password || username !== (before.username ?? "")) patch.loginBlock = null;
   // 계정·주소가 바뀌면 예전 토큰은 버린다
   if (
     input.password ||
@@ -208,9 +219,21 @@ export async function rscSheetSettings(
   });
 }
 
-async function client(db: Db, f?: typeof fetch) {
+/** manual: 대표가 누른 '연결 시험'처럼 멈춘 로그인도 한 번 해 보는 읽기 */
+async function client(db: Db, f?: typeof fetch, manual = false) {
   const c = await loadConf(db);
   return createRsc({
+    gate: {
+      blocked: async () => (manual ? null : ((await loadConf(db)).loginBlock?.msg ?? null)),
+      failed: async (msg) => {
+        const now = new Date();
+        await saveConf(db, { loginBlock: { at: now.toISOString(), msg }, tokenEnc: null }, null);
+        await notifyRole(db, "owner", `관제 로그인이 거절되어 자동 읽기를 멈췄습니다(계정 잠김 막기): ${msg}. 설정 › 테크베이 › 관제시스템에서 비밀번호를 확인해 다시 저장하세요`, `rsc-login-block-${now.toISOString().slice(0, 10)}`, "/settings/techbay?tab=rsc");
+      },
+      ok: async () => {
+        if ((await loadConf(db)).loginBlock) await saveConf(db, { loginBlock: null }, null);
+      },
+    },
     fetch: f,
     url: c.url || RSC_DEFAULT_URL,
     vendorId: c.vendorId ?? RSC_DEFAULT_VENDOR,
@@ -231,12 +254,13 @@ export async function rscShopCars(
   db: Db,
   f?: typeof fetch,
   now = new Date(),
+  manual = false,
 ): Promise<RscRead | null> {
   const c = await loadConf(db);
   if (!c.username || !c.passwordEnc) return null;
   const at = now.toISOString();
   try {
-    const cars = await (await client(db, f)).shopCars();
+    const cars = await (await client(db, f, manual)).shopCars();
     await saveConf(db, { lastOk: at, lastError: null }, null);
     return { ok: true, cars, at };
   } catch (e) {
@@ -252,7 +276,7 @@ export async function rscShopCars(
 /** 설정 화면 '연결 시험': 로그인하고 공정 진행 중 차가 몇 대인지 */
 export async function rscTest(db: Db, actor: Actor, f?: typeof fetch) {
   mustOwner(actor);
-  const r = await rscShopCars(db, f);
+  const r = await rscShopCars(db, f, new Date(), true);
   if (!r) throw new UserError("관제 아이디·비밀번호를 먼저 저장해 주세요");
   if (!r.ok) throw new UserError(r.error);
   const n = r.cars.filter((c) => c.group === "in_progress").length;
@@ -329,5 +353,5 @@ export async function rscFillTick(db: Db, now = new Date(), f?: typeof fetch) {
 }
 
 /** 관제 따라 공정 진행(rsc-follow.ts)이 쓰는 읽기 부품과 설정 저장(같은 'techbay-rsc' 안에 follow·followState) */
-export const rscClient = (db: Db, f?: typeof fetch) => client(db, f);
+export const rscClient = (db: Db, f?: typeof fetch, manual = false) => client(db, f, manual);
 export const rscPatch = (db: Db, patch: Record<string, unknown>, by: string | null) => saveConf(db, patch as Partial<Conf>, by);

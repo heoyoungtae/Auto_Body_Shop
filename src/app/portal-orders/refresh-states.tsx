@@ -12,14 +12,15 @@ export function RefreshStates({ last }: { last: string | null }) {
   const [at, setAt] = useState(last);
   const [failed, setFailed] = useState(false);
   const started = useRef(false);
-  const run = useCallback(async () => {
+  const run = useCallback(async (force = false) => {
     setBusy(true);
     try {
-      const r = await refreshStatesAction();
+      const r = await refreshStatesAction(force);
       setFailed(!r);
       if (r) {
         setAt(r.at);
-        router.refresh();
+        // 바뀐 것이 있거나 ↻ 를 눌렀을 때만 화면을 다시 그린다(다시 그릴 때마다 상품화 앱을 읽지 않게)
+        if (r.changed || force) router.refresh();
       }
     } catch {
       setFailed(true);
@@ -37,7 +38,7 @@ export function RefreshStates({ last }: { last: string | null }) {
       <span title="상품화 앱에서 상태를 읽은 시각">{busy ? "상품화 앱 읽는 중…" : failed ? "상품화 앱 못 읽음" : at ? `${hm(at)} 갱신` : ""}</span>
       <button
         type="button"
-        onClick={() => void run()}
+        onClick={() => void run(true)}
         disabled={busy}
         aria-label="상품화 앱에서 다시 읽기"
         title="상품화 앱에서 다시 읽기"

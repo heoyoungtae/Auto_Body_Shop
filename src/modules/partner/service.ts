@@ -11,7 +11,7 @@ import { isBusinessDay } from "@/modules/platform/business-days";
 import { notifyRole } from "@/modules/platform/notify";
 import { colorCodeOf, dueFromMemo } from "./techbay-needs";
 import { loadPolicy } from "@/modules/platform/policy";
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, consultation, customer, portalOrder, repairOrder, vehicle } from "@/db/schema";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
@@ -26,7 +26,7 @@ import { UserError } from "@/modules/platform/errors";
 import type { PortalPosted } from "@/db/schema/customer";
 import { syncReqIds } from "@/modules/repair/item-link";
 import type { CheckedLine } from "./techbay-items";
-import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TechbayError, type ResultItem, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
+import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TB_KNOWN_STATUS, TechbayError, TechbayShapeError, type ResultItem, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
 
 export class PortalError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -42,10 +42,15 @@ export type TechbayWatch = {
   seen?: string[];
   /** late: 놓친 건(상품화 앱에서 먼저 입고완료) */
   fresh?: { id: string; plate: string; late?: boolean }[];
-  error?: "login" | "read" | null;
+  error?: "login" | "read" | "shape" | null;
+  /** 모양이 바뀌었을 때 그 내용(대표 2026-12-07 예고 없는 업데이트) */
+  shapeMsg?: string | null;
   fails?: number;
   lastTry?: string;
   lastOk?: string;
+  /** 입고한 주문 상태를 백그라운드로 읽는 간격(분, 0=화면 열 때만, 대표 2026-12-07 점검 7번)과 마지막으로 읽은 때 */
+  stateEvery?: number;
+  lastState?: string;
 };
 /** 놓친 건 기준(대표 2026-12-03): 이 날짜 이후 요청만 놓친 건으로 센다. skip 은 '불러오지 않음'으로 빼 둔 주문 */
 export type TechbayMissed = { since?: string; skip?: string[] };
@@ -55,12 +60,31 @@ async function loadConf(db: Db): Promise<Conf> {
   const [c] = await db.select().from(appConfig).where(eq(appConfig.key, KEY));
   return (c?.data ?? {}) as Conf;
 }
+/** 바꾼 칸만 데이터베이스 안에서 합쳐 쓴다(대표 2026-12-07 점검 6번: 감시·로그인 쿠키·설정 저장이 동시에 쓰여도 서로 지우지 않게) */
 async function saveConf(db: Db, patch: Partial<Conf>, by: string | null) {
-  const data = { ...(await loadConf(db)), ...patch };
+  const data = JSON.parse(JSON.stringify(patch)) as Record<string, unknown>;
   await db
     .insert(appConfig)
     .values({ key: KEY, data, updatedBy: by })
-    .onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: by, updatedAt: new Date() } });
+    .onConflictDoUpdate({
+      target: appConfig.key,
+      set: {
+        data: sql`${appConfig.data} || excluded.data`,
+        updatedBy: by,
+        updatedAt: new Date(),
+      },
+    });
+}
+
+/** 주문 기록(payload)에 바꾼 칸만 합쳐 쓴다(갱신이 오래 걸리는 동안 다른 곳이 쓴 사진 저장 표시 등을 옛 값으로 덮지 않게) */
+export async function mergePayload(db: Db, id: string, patch: Record<string, unknown>) {
+  const data = JSON.stringify(patch);
+  await db
+    .update(portalOrder)
+    .set({
+      payload: sql`coalesce(${portalOrder.payload}, '{}'::jsonb) || ${data}::jsonb`,
+    })
+    .where(eq(portalOrder.id, id));
 }
 
 const must = (a: Actor) => {
@@ -191,8 +215,35 @@ export async function techbaySkipMissed(db: Db, actor: Actor, ids: string[]) {
 }
 
 /** 상품화 접수 읽어 오기(대표 2026-12-03 '단추 하나로 함께'): 상품화접수(입고 전)와 놓친 건(상품화 앱에서 먼저 입고완료)을 한 번에 */
+/**
+ * 상품화 접수 화면 읽기 다시 쓰기(대표 2026-12-07 점검 4번): 화면을 열 때·갱신 뒤 화면을 다시 그릴 때·여러 사람이 볼 때 상품화 앱을 매번 다 읽지 않게
+ * 짧은 시간(INTAKE_REUSE_MS) 안에 읽은 것은 다시 쓴다. 불러오기('입고')를 하면 비운다
+ */
+const INTAKE_REUSE_MS = 60_000;
+let intakeCache: {
+  t: number;
+  v: Awaited<ReturnType<typeof readIntake>>;
+} | null = null;
+export const clearIntakeCache = () => {
+  intakeCache = null;
+};
 export async function techbayIntakeOrders(db: Db, actor: Actor, f?: typeof fetch) {
   must(actor);
+  if (!f && intakeCache && Date.now() - intakeCache.t < INTAKE_REUSE_MS) {
+    // 그 사이 불러온 주문은 뺀다
+    const done = await importedIds(db);
+    const v = intakeCache.v;
+    return {
+      ...v,
+      requested: v.requested.filter((o) => !done.has(o.hashId)),
+      missed: v.missed.filter((o) => !done.has(o.hashId)),
+    };
+  }
+  const v = await readIntake(db, actor, f);
+  if (!f && v.connected) intakeCache = { t: Date.now(), v };
+  return v;
+}
+async function readIntake(db: Db, actor: Actor, f?: typeof fetch) {
   const done = await importedIds(db);
   const { since, isMissed } = await missedRule(db);
   return wrap(async () => {
@@ -251,8 +302,32 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
   if (!r.connected) throw new PortalError("테크베이 연결이 끝났습니다. 인증번호로 다시 로그인해 주세요");
   const made: { consultId: string; docNo: string; plateNo: string; moved: boolean; color?: ColorFill }[] = [];
   const colorOn = (await loadPolicy(db, seoulDate(now)))["intake.techbay_color"] === 1;
+  clearIntakeCache();
   for (const o of r.rows) {
     if (!o.plateNo) continue;
+    // 같은 주문을 두 사람이 동시에(또는 두 번) 누르면 하나만 만든다(점검 9번: 빈 상담이 남지 않게)
+    if (importing.has(o.hashId)) continue;
+    importing.add(o.hashId);
+    try {
+      const [already] = await db
+        .select({ id: portalOrder.id })
+        .from(portalOrder)
+        .where(and(eq(portalOrder.platform, "techbay"), eq(portalOrder.extId, o.hashId)))
+        .limit(1);
+      if (already) continue;
+      made.push(await importOne(db, actor, customerId, o, colorOn, listStatus, now));
+    } finally {
+      importing.delete(o.hashId);
+    }
+  }
+  return made;
+}
+
+/** 지금 불러오는 중인 주문(같은 서버 안 동시 누름 막기) */
+const importing = new Set<string>();
+
+async function importOne(db: Db, actor: Actor, customerId: string, o: TechbayOrder, colorOn: boolean, listStatus: TechbayListStatus, now: Date) {
+  {
     const plate = normalizePlate(o.plateNo);
     // 이미 다른 고객의 차로 있으면(예: 전 차주) 이 업체로 옮긴다. 지난 상담·수리 기록은 전 고객에게 남는다
     const [same] = await db.select().from(vehicle).where(eq(vehicle.plateNo, plate));
@@ -303,9 +378,14 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
     // 같은 차가 부품대기로 나가 있으면 재입고(같은 수리 건 이어 받기)로 알린다(대표 2026-12-07)
     const back = await (await import("@/modules/repair/parts-out")).resumeHintOf(db, row.id, now);
     if (back) await notifyRole(db, "plant_manager", `부품대기 재입고 같음: ${plate} 상담 ${row.docNo} → ${back.docNo}(${back.note}). 작업 내용 확인 화면에서 '이어 받기'`, `parts-resume-${row.id}`, `/consults/${row.id}/techbay-check`);
-    made.push({ consultId: row.id, docNo: row.docNo, plateNo: plate, moved, color });
+    return {
+      consultId: row.id,
+      docNo: row.docNo,
+      plateNo: plate,
+      moved,
+      color,
+    };
   }
-  return made;
 }
 
 /** 화면에 들어올 때: 상품화접수 건수와 그 가운데 아직 안 불러온 건수, 놓친 건 수(대표 요청 2026-12-03). 읽지 못하면 null */
@@ -338,46 +418,144 @@ export async function techbayWaitingCount(db: Db, actor: Actor, f?: typeof fetch
  *  상품화접수·입고완료 탭 번호만 읽어 맞춘다. 입고완료 건(결과보고서를 적는 중)과 두 탭에 없는 건은 상세를 하나씩 읽어
  *  결과보고서 결과 수(부품대기·작업불가·작업완료)도 남긴다. 상품화완료는 끝이라 결과까지 읽은 뒤엔 다시 읽지 않는다.
  *  한 번에 상세는 최대 40건. 읽은 상태는 주문 payload.live 에 남긴다. 로그인 안 됐거나 읽지 못하면 null(화면은 예전 상태 그대로) */
-export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetch, now = new Date()): Promise<{ at: string; changed: number } | null> {
+/** 화면에 들어올 때 저절로 하는 갱신은 이 시간 안에 한 번만(점검 4번), 입고완료 주문 상세는 이 시간 안에 다시 읽지 않는다(↻ 누르면 다시) */
+const REFRESH_REUSE_MS = 3 * 60_000;
+const DETAIL_AGAIN_MS = 10 * 60_000;
+let lastRefresh: { t: number; at: string } | null = null;
+export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetch, now = new Date(), force = false): Promise<{ at: string; changed: number } | null> {
   must(actor);
-  try {
-    const c = await techbayClient(db, actor.id, f);
-    const [req, rec] = [await c.listIds("requested"), await c.listIds("reception_completed")];
-    if (!req || !rec) return null;
-    const at = now.toISOString();
-    const reqSet = new Set(req);
-    const recSet = new Set(rec);
-    const rows = await db.select({ id: portalOrder.id, extId: portalOrder.extId, payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.platform, "techbay")).orderBy(desc(portalOrder.createdAt)).limit(100);
-    let changed = 0;
-    let detailReads = 0;
-    const unknown = new Set<string>();
-    const shapes = new Set<string>();
-    for (const r of rows) {
-      const old = (r.payload as { live?: PortalLive } | null)?.live;
-      let live: PortalLive | null = null;
-      if (reqSet.has(r.extId)) live = { status: "requested", label: "상품화접수", at };
-      else if (old?.status === "completed" && old.report?.whole) live = { ...old, at };
-      else if (detailReads < 40) {
-        detailReads++;
-        const d = await c.orderReport(r.extId).catch(() => null);
-        if (d) {
-          d.report.unknown.forEach((u) => unknown.add(u));
-          d.report.mediaShapes?.forEach((m) => shapes.add(m));
-          live = { status: d.state.status, label: d.state.label, at, report: { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items, memo: d.report.memo, images: d.report.images, whole: true } };
-        } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
-      } else if (recSet.has(r.extId)) live = { status: "reception_completed", label: "입고완료", at, ...(old?.report ? { report: old.report } : {}) };
-      if (!live) continue;
-      if (old?.status !== live.status || JSON.stringify(old?.report ?? null) !== JSON.stringify(live.report ?? null)) changed++;
-      // 번호 사슬(대표 2026-12-06): 요청 항목에 상품화 항목 번호를 채우고, 입고 뒤 새로 생긴 요청은 알린다
-      const ids = live.report?.items?.length ? await syncRequestIds(db, r, live.report.items, now) : null;
-      await db.update(portalOrder).set({ payload: { ...(ids ?? r.payload ?? {}), live } }).where(eq(portalOrder.id, r.id));
-    }
-    // 결과 값 이름을 아직 다 모른다: 처음 보는 값은 감사 로그에 남겨 다음에 이름을 맞춘다
-    if (unknown.size || shapes.size) await writeAudit(db, { actorId: actor.id, action: "portal.read", entityType: "app_config", entityId: KEY, after: { scan: "result_values", unknown: [...unknown], mediaShapes: [...shapes] } });
-    return { at, changed };
-  } catch {
-    return null;
+  if (!force && !f && lastRefresh && Date.now() - lastRefresh.t < REFRESH_REUSE_MS) return { at: lastRefresh.at, changed: 0 };
+  if (force) clearIntakeCache();
+  const r = await refreshCore(db, actor.id, f, now, force).catch(() => null);
+  if (r && !f) lastRefresh = { t: Date.now(), at: r.at };
+  return r;
+}
+
+/**
+ * 갱신 본체(화면·백그라운드 함께). 로그인 안 됐으면 null. 목록·상세 모양이 바뀌었으면 TechbayShapeError 를 던진다.
+ * 대상: 최근 불러온 100건 + 아직 끝나지 않은 주문 전부(점검 8번: 오래 걸리는 차도 빠지지 않게)
+ */
+async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | undefined, now: Date, force: boolean): Promise<{ at: string; changed: number } | null> {
+  const c = await techbayClient(db, actorId, f);
+  const [req, rec] = [await c.listIds("requested"), await c.listIds("reception_completed")];
+  if (!req || !rec) return null;
+  const at = now.toISOString();
+  const reqSet = new Set(req);
+  const recSet = new Set(rec);
+  const all = await db
+    .select({
+      id: portalOrder.id,
+      extId: portalOrder.extId,
+      payload: portalOrder.payload,
+      plateNo: portalOrder.plateNo,
+      consultationId: portalOrder.consultationId,
+    })
+    .from(portalOrder)
+    .where(eq(portalOrder.platform, "techbay"))
+    .orderBy(desc(portalOrder.createdAt))
+    .limit(500);
+  const rows = all.filter((r, i) => {
+    const old = (r.payload as { live?: PortalLive } | null)?.live;
+    return i < 100 || !(old?.status === "completed" && old.report?.whole);
+  });
+  let changed = 0;
+  let detailReads = 0;
+  const unknown = new Set<string>();
+  const shapes = new Set<string>();
+  for (const r of rows) {
+    const old = (r.payload as { live?: PortalLive } | null)?.live;
+    let live: PortalLive | null = null;
+    const readAgo = now.getTime() - Date.parse(old?.readAt ?? old?.at ?? "1970-01-01");
+    const keep = (status: string, label: string): PortalLive => ({
+      status,
+      label,
+      at,
+      ...(old?.readAt ? { readAt: old.readAt } : {}),
+      ...(old?.report ? { report: old.report } : {}),
+    });
+    if (reqSet.has(r.extId)) live = { status: "requested", label: "상품화접수", at };
+    else if (old?.status === "completed" && old.report?.whole) live = { ...old, at };
+    // 입고완료 그대로이고 방금 읽었으면 상세는 다시 읽지 않는다
+    else if (!force && recSet.has(r.extId) && old?.status === "reception_completed" && readAgo < DETAIL_AGAIN_MS) live = keep("reception_completed", "입고완료");
+    else if (detailReads < 40) {
+      detailReads++;
+      const d = await c.orderReport(r.extId).catch(() => null);
+      if (d && d.state.status) {
+        d.report.unknown.forEach((u) => unknown.add(u));
+        d.report.mediaShapes?.forEach((m) => shapes.add(m));
+        live = {
+          status: d.state.status,
+          label: d.state.label,
+          at,
+          readAt: at,
+          report: {
+            pending: d.report.pending,
+            fail: d.report.fail,
+            done: d.report.done,
+            items: d.report.items,
+            memo: d.report.memo,
+            images: d.report.images,
+            whole: true,
+          },
+        };
+      } else if (recSet.has(r.extId)) live = keep("reception_completed", "입고완료");
+    } else if (recSet.has(r.extId)) live = keep("reception_completed", "입고완료");
+    if (!live) continue;
+    if (old?.status !== live.status || JSON.stringify(old?.report ?? null) !== JSON.stringify(live.report ?? null)) changed++;
+    // 취소·되돌림 알림(대표 2026-12-07 점검 7번): 모르는 상태(취소 등)로 바뀌었거나 입고완료가 상품화접수로 돌아감
+    if (old?.status && old.status !== live.status) await noteStateChange(db, r, old.status, live, now);
+    // 번호 사슬(대표 2026-12-06): 요청 항목에 상품화 항목 번호를 채우고, 입고 뒤 새로 생긴 요청은 알린다
+    const ids = live.report?.items?.length ? await syncRequestIds(db, r, live.report.items, now) : null;
+    await mergePayload(db, r.id, {
+      live,
+      ...(ids ? { items: ids.items, ...(ids.added ? { added: ids.added } : {}) } : {}),
+    });
   }
+  // 결과 값 이름을 아직 다 모른다: 처음 보는 값은 감사 로그에 남겨 다음에 이름을 맞춘다
+  if (unknown.size || shapes.size)
+    await writeAudit(db, {
+      actorId,
+      action: "portal.read",
+      entityType: "app_config",
+      entityId: KEY,
+      after: {
+        scan: "result_values",
+        unknown: [...unknown],
+        mediaShapes: [...shapes],
+      },
+    });
+  return { at, changed };
+}
+
+/** 상품화 앱 주문 상태가 뜻밖으로 바뀜: 공장장에게 한 번 알린다(막지 않음) */
+async function noteStateChange(
+  db: Db,
+  r: {
+    id: string;
+    extId: string;
+    plateNo: string | null;
+    consultationId: string | null;
+  },
+  was: string,
+  live: PortalLive,
+  now: Date,
+) {
+  const known = (TB_KNOWN_STATUS as readonly string[]).includes(live.status);
+  const back = live.status === "requested" && (was === "reception_completed" || was === "completed");
+  if (known && !back) return;
+  const [ro] = r.consultationId ? await db.select({ id: repairOrder.id, docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.consultationId, r.consultationId)).limit(1) : [];
+  const who = `${r.plateNo ?? ""}${ro ? ` ${ro.docNo}` : ""}`.trim();
+  const title = back ? `${who}: 상품화 앱에서 입고완료가 '상품화접수'로 되돌려졌습니다. 테크베이에 까닭을 확인하세요` : `${who}: 상품화 앱 주문 상태가 '${live.label || live.status}'(으)로 바뀌었습니다(취소일 수 있음). 작업을 멈출지 테크베이에 확인하세요`;
+  await notifyRole(db, "plant_manager", title, `tb-state-${r.extId}-${live.status}`.slice(0, 180), ro ? `/repairs/${ro.id}` : "/portal-orders?tab=in");
+  await writeAudit(db, {
+    actorId: null,
+    action: "portal.state",
+    entityType: "portal_order",
+    entityId: r.extId,
+    before: { status: was },
+    after: { status: live.status, label: live.label },
+  });
+  void now;
 }
 /** 결과보고서 사진 한 장(대표 2026-12-05 "앱 링크로 보면 안 되는데"): 갱신 때 남긴 주소만 받아 우리 앱에서 보여 준다(주소를 밖에서 받지 않음) */
 export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, item: number, photo: number, f?: typeof fetch) {
@@ -407,8 +585,18 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
     const d = row ? await c.orderReport(row.extId).catch(() => null) : null;
     const fresh = pick(d?.report);
     if (d && fresh) {
-      const report = { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items, memo: d.report.memo, images: d.report.images, whole: true };
-      await db.update(portalOrder).set({ payload: { ...(po.payload ?? {}), live: { ...live, status: d.state.status, label: d.state.label, report } } }).where(eq(portalOrder.id, orderId));
+      const report = {
+        pending: d.report.pending,
+        fail: d.report.fail,
+        done: d.report.done,
+        items: d.report.items,
+        memo: d.report.memo,
+        images: d.report.images,
+        whole: true,
+      };
+      await mergePayload(db, orderId, {
+        live: { ...live, status: d.state.status, label: d.state.label, report },
+      });
       res = await c.media(fresh);
     }
   }
@@ -444,7 +632,21 @@ async function syncRequestIds(db: Db, r: { id: string; payload: unknown }, fresh
   return { ...payload, items, ...(s.added.length ? { added: [...(payload.added ?? []), ...s.added.map((a) => ({ ...a, at }))] } : {}) };
 }
 
-export type PortalLive = { status: string; label: string; at: string; report?: { pending: number; fail: number; done: number; items?: ResultItem[]; memo?: string; images?: string[]; whole?: boolean } };
+export type PortalLive = {
+  status: string;
+  label: string;
+  at: string;
+  readAt?: string;
+  report?: {
+    pending: number;
+    fail: number;
+    done: number;
+    items?: ResultItem[];
+    memo?: string;
+    images?: string[];
+    whole?: boolean;
+  };
+};
 /** 주문에 남은 상품화 앱 상태(갱신으로 읽은 것) */
 export const liveOf = (o: { payload: unknown }): PortalLive | null => ((o.payload as { live?: PortalLive } | null)?.live ?? null);
 
@@ -676,7 +878,13 @@ export async function consultIdsWithOrders(db: Db, ids: string[]) {
 // 우리 서버가 상품화 앱의 '상품화접수' 목록에서 주문 번호·차량번호만 읽어, 새 주문이 들어오면 알린다.
 // 대표 지시: 영업시간 밖에는 감시하지 않는다. 감시 시간(시작·끝)·간격·받을 사람은 설정에서 고른다. 처음엔 꺼 둔다.
 export const WATCH_ROLES: Role[] = ["owner", "plant_manager", "advisor"];
-export const WATCH_DEFAULT = { from: "08:00", to: "20:00", every: 5, roles: WATCH_ROLES };
+export const WATCH_DEFAULT = {
+  from: "08:00",
+  to: "20:00",
+  every: 5,
+  roles: WATCH_ROLES,
+  stateEvery: 30,
+};
 const WATCH_LINK = "/portal-orders?src=requested";
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -687,6 +895,7 @@ export function watchSettingsOf(w: TechbayWatch | undefined) {
     from: w?.from && HM.test(w.from) ? w.from : WATCH_DEFAULT.from,
     to: w?.to && HM.test(w.to) ? w.to : WATCH_DEFAULT.to,
     every: w?.every && w.every >= 1 && w.every <= 60 ? Math.round(w.every) : WATCH_DEFAULT.every,
+    stateEvery: typeof w?.stateEvery === "number" && w.stateEvery >= 0 && w.stateEvery <= 240 ? Math.round(w.stateEvery) : WATCH_DEFAULT.stateEvery,
   };
 }
 
@@ -697,22 +906,68 @@ async function saveWatch(db: Db, patch: Partial<TechbayWatch>, by: string | null
 
 export async function techbayWatchInfo(db: Db) {
   const w = (await loadConf(db)).watch;
-  return { ...watchSettingsOf(w), error: w?.error ?? null, lastOk: w?.lastOk ?? null, lastTry: w?.lastTry ?? null, waiting: (w?.fresh ?? []).length };
+  return {
+    ...watchSettingsOf(w),
+    error: w?.error ?? null,
+    shapeMsg: w?.shapeMsg ?? null,
+    lastOk: w?.lastOk ?? null,
+    lastTry: w?.lastTry ?? null,
+    lastState: w?.lastState ?? null,
+    waiting: (w?.fresh ?? []).length,
+  };
 }
 
-export async function techbayWatchSettings(db: Db, actor: Actor, input: { on: boolean; roles: string[]; from: string; to: string; every: number }) {
+export async function techbayWatchSettings(
+  db: Db,
+  actor: Actor,
+  input: {
+    on: boolean;
+    roles: string[];
+    from: string;
+    to: string;
+    every: number;
+    stateEvery?: number;
+  },
+) {
   must(actor);
   if (!HM.test(input.from) || !HM.test(input.to)) throw new PortalError("감시 시간은 '08:00'처럼 시:분으로 적어 주세요");
   if (input.from >= input.to) throw new PortalError("감시 끝 시각은 시작 시각보다 늦어야 합니다");
   const every = Math.round(Number(input.every));
   if (!(every >= 1 && every <= 60)) throw new PortalError("감시 간격은 1분에서 60분 사이로 적어 주세요");
+  const stateEvery = input.stateEvery === undefined || !Number.isFinite(input.stateEvery) ? undefined : Math.round(input.stateEvery);
+  if (stateEvery !== undefined && !(stateEvery >= 0 && stateEvery <= 240)) throw new PortalError("입고한 주문 상태 읽기 간격은 0(읽지 않음)에서 240분 사이로 적어 주세요");
   const roles = WATCH_ROLES.filter((r) => input.roles.includes(r));
   if (input.on && !roles.length) throw new PortalError("알림 받을 사람을 한 명 이상 골라 주세요");
   const before = (await loadConf(db)).watch;
   // 새로 켤 때는 지난 기록을 비워, 켠 뒤 처음 읽을 때 이미 와 있던 주문도 한 번 알린다
   const reset = input.on && !before?.on ? { seen: [], fresh: [], error: null, fails: 0, lastTry: undefined } : {};
-  await saveWatch(db, { on: input.on, roles, from: input.from, to: input.to, every, ...reset }, actor.id);
-  await writeAudit(db, { actorId: actor.id, action: "techbay.watch", entityType: "app_config", entityId: KEY, after: { on: input.on, roles, from: input.from, to: input.to, every } });
+  await saveWatch(
+    db,
+    {
+      on: input.on,
+      roles,
+      from: input.from,
+      to: input.to,
+      every,
+      ...(stateEvery !== undefined ? { stateEvery } : {}),
+      ...reset,
+    },
+    actor.id,
+  );
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "techbay.watch",
+    entityType: "app_config",
+    entityId: KEY,
+    after: {
+      on: input.on,
+      roles,
+      from: input.from,
+      to: input.to,
+      every,
+      stateEvery,
+    },
+  });
 }
 
 /** 지금 감시 시간인지: 영업일이고 시작~끝 시각 사이 */
@@ -725,6 +980,8 @@ export async function inWatchHours(db: Db, w: TechbayWatch | undefined, now: Dat
 
 /** 미니 PC 의 1분 보고 때마다 불린다. 켜져 있고 감시 시간이며 간격이 지났을 때만 읽는다 */
 export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetch) {
+  // 입고한 주문 상태 백그라운드 읽기(대표 2026-12-07 점검 7번): 감시 켜기와 따로, 감시 시간 안에 정한 간격마다
+  await techbayStateTick(db, now, f).catch(() => {});
   const w = (await loadConf(db)).watch;
   const st = watchSettingsOf(w);
   if (!st.on) return { ran: false as const, why: "off" };
@@ -740,7 +997,13 @@ export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetc
     list = await c.listBrief("requested");
     // 놓친 건(대표 2026-12-03): 상품화 앱에서 누가 먼저 입고완료를 누르면 상품화접수 목록에서 빠지므로 입고완료 목록도 본다
     if (list && rule.since) late = await c.listBrief("reception_completed");
-  } catch {
+  } catch (e) {
+    // 모양이 바뀜(예고 없는 업데이트, 대표 2026-12-07): 기다리지 않고 바로 대표에게
+    if (e instanceof TechbayShapeError) {
+      await saveWatch(db, { error: "shape", shapeMsg: e.message, fails: 0 }, null);
+      await notifyRole(db, "owner", `테크베이 상품화 앱이 바뀐 것 같습니다: ${e.message}. 불러오기를 멈췄습니다. 주문은 상품화 앱에서 직접 보고 ? 도움말 '막혔을 때' 순서로 처리하세요`, `tb-watch-shape:${day}`, WATCH_LINK);
+      return { ran: true as const, why: "shape" };
+    }
     const fails = (w?.fails ?? 0) + 1;
     await saveWatch(db, { fails, error: "read" }, null);
     // 한두 번은 잠깐 끊긴 것일 수 있어 세 번 연달아 실패하면 대표에게(하루 한 번)
@@ -761,17 +1024,79 @@ export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetc
     if (!rows.length) return;
     const first = rows[0].plate || "차량번호 없음";
     const title = `${head.replace("N", String(rows.length))}: ${first}${rows.length > 1 ? ` 외 ${rows.length - 1}` : ""}`;
-    for (const r of st.roles) await notifyRole(db, r, title, `tb-new:${rows.map((x) => x.id).sort().join(",").slice(0, 180)}`, WATCH_LINK);
+    for (const r of st.roles)
+      await notifyRole(
+        db,
+        r,
+        title,
+        `tb-new:${rows
+          .map((x) => x.id)
+          .sort()
+          .join(",")
+          .slice(0, 180)}`,
+        WATCH_LINK,
+      );
   };
-  await say(neu.filter((x) => !x.late), "테크베이 상품화 접수 N건 새로 들어옴");
-  await say(neu.filter((x) => x.late), "테크베이 놓친 건 N건(상품화 앱에서 먼저 입고완료)");
-  await saveWatch(db, { seen: [...list, ...missed].map((x) => x.id).slice(0, 300), fresh, error: null, fails: 0, lastOk: now.toISOString() }, null);
-  return { ran: true as const, why: "ok", fresh: fresh.length, neu: neu.length };
+  await say(
+    neu.filter((x) => !x.late),
+    "테크베이 상품화 접수 N건 새로 들어옴",
+  );
+  await say(
+    neu.filter((x) => x.late),
+    "테크베이 놓친 건 N건(상품화 앱에서 먼저 입고완료)",
+  );
+  await saveWatch(
+    db,
+    {
+      seen: [...list, ...missed].map((x) => x.id).slice(0, 300),
+      fresh,
+      error: null,
+      shapeMsg: null,
+      fails: 0,
+      lastOk: now.toISOString(),
+    },
+    null,
+  );
+  return {
+    ran: true as const,
+    why: "ok",
+    fresh: fresh.length,
+    neu: neu.length,
+  };
+}
+
+/** 입고한 주문 상태 백그라운드 읽기: 로그인돼 있고 감시 시간(영업일)이며 간격이 지났을 때만 */
+async function techbayStateTick(db: Db, now: Date, f?: typeof fetch) {
+  const conf = await loadConf(db);
+  const w = conf.watch;
+  const st = watchSettingsOf(w);
+  if (!st.stateEvery || !conf.sessionEnc) return;
+  if (w?.lastState && now.getTime() - Date.parse(w.lastState) < st.stateEvery * 60_000 - 20_000) return;
+  if (!(await inWatchHours(db, w, now))) return;
+  // 불러온 주문 중 아직 상품화 완료(결과보고서 다 읽음)가 아닌 것이 없으면 읽지 않는다(두 곳 읽기 줄이기)
+  const open = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.platform, "techbay")).orderBy(desc(portalOrder.createdAt)).limit(200);
+  if (
+    !open.some((r) => {
+      const l = (r.payload as { live?: PortalLive } | null)?.live;
+      return !(l?.status === "completed" && l.report?.whole);
+    })
+  )
+    return;
+  await saveWatch(db, { lastState: now.toISOString() }, null);
+  try {
+    await refreshCore(db, null, f, now, false);
+  } catch (e) {
+    if (e instanceof TechbayShapeError) {
+      await saveWatch(db, { error: "shape", shapeMsg: e.message }, null);
+      await notifyRole(db, "owner", `테크베이 상품화 앱이 바뀐 것 같습니다: ${e.message}. 불러오기를 멈췄습니다. ? 도움말 '막혔을 때'를 보세요`, `tb-watch-shape:${seoulDate(now)}`, WATCH_LINK);
+    }
+  }
 }
 
 /** 사이드 메뉴 '테크베이 상품화 접수' 옆 숫자. 감시를 껐으면 null, 로그인이 끊겼으면 '!' */
 export async function techbayWatchBadge(db: Db): Promise<number | "!" | null> {
   const w = (await loadConf(db)).watch;
+  if (w?.error === "shape") return "!";
   if (!w?.on) return null;
   if (w.error === "login") return "!";
   const fresh = w.fresh ?? [];
@@ -779,4 +1104,130 @@ export async function techbayWatchBadge(db: Db): Promise<number | "!" | null> {
   const done = await importedIds(db);
   const skip = new Set((await loadConf(db)).missed?.skip ?? []);
   return fresh.filter((x) => !done.has(x.id) && !skip.has(x.id)).length || null;
+}
+
+// ── 손으로 만든 상담을 상품화 주문과 잇기(대표 2026-12-07 점검 12번) ─────────────────────────────
+// 상품화 앱이 끊겼을 때 직원이 상담을 손으로 만들어 입고했다가, 로그인이 돌아오면 그 주문과 잇는다.
+// 이으면 입고완료 보내기·결과보고서·요청 번호 사슬이 다른 주문과 같게 돈다. 같은 차 상담이 하나 더 생기지 않는다.
+
+/** 상품화 주문(번호판) → 이을 수 있는 상담: 30일 안 테크베이 업체 고객 상담 가운데 상품화 주문과 아직 안 이어진 것(손으로 적은 주문번호만 있는 것 포함) */
+export async function techbayAttachCandidates(db: Db, orders: { hashId: string; plateNo: string }[], now = new Date()) {
+  const out = new Map<string, { consultId: string; docNo: string; roDocNo: string | null }>();
+  const plates = [...new Set(orders.map((o) => normalizePlate(o.plateNo)).filter(Boolean))];
+  if (!plates.length) return out;
+  const since = new Date(now.getTime() - 30 * 86400_000);
+  const rows = await db
+    .select({
+      id: consultation.id,
+      docNo: consultation.docNo,
+      plate: vehicle.plateNo,
+      at: consultation.createdAt,
+      portal: customer.portal,
+    })
+    .from(consultation)
+    .innerJoin(vehicle, eq(vehicle.id, consultation.vehicleId))
+    .innerJoin(customer, eq(customer.id, consultation.customerId))
+    .where(and(inArray(vehicle.plateNo, plates), eq(customer.portal, "techbay")));
+  const recent = rows.filter((r) => r.at >= since && r.portal === "techbay");
+  if (!recent.length) return out;
+  const pos = await db
+    .select({ c: portalOrder.consultationId, payload: portalOrder.payload })
+    .from(portalOrder)
+    .where(
+      inArray(
+        portalOrder.consultationId,
+        recent.map((r) => r.id),
+      ),
+    );
+  const linked = new Set(pos.filter((p) => (p.payload as { hashId?: unknown } | null)?.hashId).map((p) => p.c));
+  const ros = await db
+    .select({ c: repairOrder.consultationId, docNo: repairOrder.docNo })
+    .from(repairOrder)
+    .where(
+      inArray(
+        repairOrder.consultationId,
+        recent.map((r) => r.id),
+      ),
+    );
+  for (const o of orders) {
+    const key = normalizePlate(o.plateNo);
+    const c = recent.filter((r) => r.plate === key && !linked.has(r.id)).sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+    if (c)
+      out.set(o.hashId, {
+        consultId: c.id,
+        docNo: c.docNo,
+        roDocNo: ros.find((r) => r.c === c.id)?.docNo ?? null,
+      });
+  }
+  return out;
+}
+
+/** 상담 하나를 상품화 주문과 잇는다. 수리 건 전이면 상담 '기타 요구'도 주문 내용으로 바꾼다 */
+export async function techbayAttachOrder(db: Db, actor: Actor, consultationId: string, hashId: string, f?: typeof fetch, now = new Date()) {
+  must(actor);
+  const [cs] = await db.select({ cs: consultation, c: customer }).from(consultation).innerJoin(customer, eq(customer.id, consultation.customerId)).where(eq(consultation.id, consultationId));
+  if (!cs || cs.c.portal !== "techbay") throw new PortalError("테크베이 업체 고객의 상담만 잇습니다");
+  const [dup] = await db
+    .select({ id: portalOrder.id })
+    .from(portalOrder)
+    .where(and(eq(portalOrder.platform, "techbay"), eq(portalOrder.extId, hashId)));
+  if (dup) throw new PortalError("이 상품화 주문은 이미 다른 상담과 이어져 있습니다");
+  const r = await wrap(async () => {
+    const c = await techbayClient(db, actor.id, f);
+    const o = await c.order(hashId);
+    if (!o) return null;
+    const req = await c.listIds("requested");
+    return {
+      o,
+      source: (req ?? []).includes(hashId) ? ("requested" as const) : ("reception_completed" as const),
+    };
+  });
+  if (!r) throw new PortalError("테크베이 연결이 끝났습니다. 인증번호로 다시 로그인해 주세요");
+  const plate = normalizePlate(r.o.plateNo);
+  const [v] = cs.cs.vehicleId ? await db.select({ p: vehicle.plateNo }).from(vehicle).where(eq(vehicle.id, cs.cs.vehicleId)) : [];
+  if (v && plate && v.p !== plate) throw new PortalError(`번호판이 다릅니다(상담 ${v.p}, 상품화 주문 ${plate})`);
+  const payload = { ...r.o, source: r.source } as unknown as Record<string, unknown>;
+  const [exist] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, consultationId));
+  if (exist && (exist.payload as { hashId?: unknown } | null)?.hashId) throw new PortalError("이 상담은 이미 상품화 주문과 이어져 있습니다");
+  if (exist)
+    await db
+      .update(portalOrder)
+      .set({
+        platform: "techbay",
+        extId: hashId,
+        extNo: hashId.slice(0, 10),
+        requestedAt: r.o.requestedAt || null,
+        plateNo: plate || exist.plateNo,
+        payload,
+      })
+      .where(eq(portalOrder.id, exist.id));
+  else
+    await db.insert(portalOrder).values({
+      customerId: cs.c.id,
+      platform: "techbay",
+      extId: hashId,
+      extNo: hashId.slice(0, 10),
+      requestedAt: r.o.requestedAt || null,
+      plateNo: plate || null,
+      payload,
+      consultationId,
+      createdBy: actor.id,
+    });
+  const [ro] = await db.select({ id: repairOrder.id }).from(repairOrder).where(eq(repairOrder.consultationId, consultationId)).limit(1);
+  // 수리 건 전이면 요청 항목을 상담에 넣는다(입고 때 작업 내용 확인을 거침). 수리 건이 있으면 손으로 쓴 내용은 그대로 둔다
+  if (!ro)
+    await db
+      .update(consultation)
+      .set({ needs: needsOf(r.o), updatedAt: now })
+      .where(eq(consultation.id, consultationId));
+  clearIntakeCache();
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "portal.attach",
+    entityType: "consultation",
+    entityId: cs.cs.docNo,
+    before: exist ? { ext: exist.extId } : null,
+    after: { ext: hashId, source: r.source, ro: !!ro },
+  });
+  return { docNo: cs.cs.docNo, ro: !!ro, source: r.source };
 }

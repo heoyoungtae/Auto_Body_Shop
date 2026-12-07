@@ -31,9 +31,12 @@ export type FollowOpts = {
 };
 export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, map: FOLLOW_MAP_DEFAULT, names: {} };
 
-export type FollowState = { lastTry?: string | null; lastOk?: string | null; fails?: number; lastError?: string | null; alertedAt?: string | null };
+/** shape: 관제 모양이 바뀌었거나 로그인을 멈춰 둔 까닭(대표 2026-12-07). 있으면 기다리지 않고 바로 우리 앱 방식으로 */
+export type FollowState = { lastTry?: string | null; lastOk?: string | null; fails?: number; lastError?: string | null; alertedAt?: string | null; shape?: string | null };
+/** 관제에서 못 찾은(또는 그 차만 못 읽은) 수리 건: 처음 못 찾은 때, 까닭, 알린 때(알린 뒤엔 그 차만 우리 앱 방식) */
+export type MissingCar = { since: string; why: string; docNo: string; plate: string; alerted?: string };
 
-type Stored = { username?: string; passwordEnc?: string | null; follow?: Partial<FollowOpts>; followState?: FollowState; followBackfilled?: Record<string, string> };
+type Stored = { username?: string; passwordEnc?: string | null; follow?: Partial<FollowOpts>; followState?: FollowState; followBackfilled?: Record<string, string>; followMissing?: Record<string, MissingCar> };
 
 async function stored(db: Db): Promise<Stored> {
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
@@ -47,6 +50,11 @@ export async function followOpts(db: Db): Promise<FollowOpts> {
 
 export async function followState(db: Db): Promise<FollowState> {
   return (await stored(db)).followState ?? {};
+}
+
+/** 관제에서 못 찾은 수리 건(수리 건 id → 기록) */
+export async function followMissing(db: Db): Promise<Record<string, MissingCar>> {
+  return (await stored(db)).followMissing ?? {};
 }
 
 /** 관제 값으로 소급을 마친 끝난 작업 지시서(id → 때) */
@@ -63,6 +71,8 @@ export async function followActive(db: Db, now = new Date()) {
   const o = { ...FOLLOW_DEFAULTS, ...(s.follow ?? {}) };
   if (!o.on || !s.username || !s.passwordEnc) return false;
   const st = s.followState ?? {};
+  // 관제 모양이 바뀌었거나 로그인을 멈춰 둠: 바로 우리 앱 방식(대표 2026-12-07)
+  if (st.shape) return false;
   if ((st.fails ?? 0) > 0) {
     const since = Date.parse(st.lastOk ?? "") || 0;
     if (!since || now.getTime() - since > o.fallbackHours * 3600_000) return false;
@@ -84,5 +94,14 @@ export async function techbayRoIds(db: Db, roIds: string[]): Promise<Set<string>
 /** 관제를 따르는 수리 건(지금 따르고 있을 때만, 아니면 빈 집합) */
 export async function followedRoIds(db: Db, roIds: string[], now = new Date()) {
   if (!roIds.length || !(await followActive(db, now))) return new Set<string>();
-  return techbayRoIds(db, roIds);
+  const tb = await techbayRoIds(db, roIds);
+  // 관제에서 정한 시간 넘게 못 찾은 차는 우리 앱 방식(대표 2026-12-07 점검 2번)
+  const miss = (await stored(db)).followMissing ?? {};
+  for (const [id, m] of Object.entries(miss)) if (m.alerted) tb.delete(id);
+  return tb;
+}
+
+/** 이 수리 건이 관제를 따르나(작업 지시서 화면 한 대용) */
+export async function followsRo(db: Db, roId: string, now = new Date()) {
+  return (await followedRoIds(db, [roId], now)).has(roId);
 }

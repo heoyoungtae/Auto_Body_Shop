@@ -166,3 +166,25 @@ export async function reworkConfigAction(form: FormData) {
   }
   redirect(noticeUrl(back, "재접수·보증 기준을 저장했습니다"));
 }
+
+/** 테크베이 연결 점검: 지금 점검(대표·공장장·상담원)·매일 점검 시각(대표) — 대표 2026-12-07 */
+export async function healthAction(form: FormData) {
+  const user = await requireUser();
+  const back = "/settings/techbay";
+  let msg = "";
+  try {
+    const db = await getDb();
+    const { healthCheckNow, healthSettings, levelOf } = await import("@/modules/partner/sync-health");
+    if (str(form, "intent") === "at") {
+      await healthSettings(db, user, str(form, "at"));
+      msg = str(form, "at") ? `매일 ${str(form, "at")}에 점검합니다(영업일)` : "매일 점검을 껐습니다";
+    } else {
+      const h = await healthCheckNow(db, user);
+      const lv = levelOf(h.rows);
+      msg = lv === "ok" ? "점검 끝: 모두 초록입니다" : lv === "warn" ? "점검 끝: 노랑(살펴볼 것)이 있습니다" : "점검 끝: 빨강(멈춤)이 있습니다. 아래 까닭과 ? 도움말 '막혔을 때'를 보세요";
+    }
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
+}
