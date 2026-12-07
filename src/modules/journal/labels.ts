@@ -665,6 +665,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "ledger.basis": "거래처 청구 기준 바꿈",
   "people.basis": "인사 기준 바꿈",
   "quality.basis": "품질·안전 기준 바꿈",
+  "notify.basis": "알림 기준 바꿈",
   "estimate.basis_import": "견적 기준 엑셀 올려 적용",
   "partner_rate.create": "업체 단가표 만듦",
   "partner_rate.change": "업체 단가 바꿈",
