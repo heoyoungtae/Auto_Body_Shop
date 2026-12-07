@@ -3,6 +3,7 @@
 import { getDb } from "@/db/runtime";
 import { isTechbayToken, tvBoard, tvScope, tvTokenOk } from "@/modules/dashboard/tv";
 import { noteTvIp } from "@/modules/staff/punch";
+import { deployId } from "@/modules/platform/deploy-id";
 import { currentUser, requestMeta } from "../../_lib/session";
 
 export const dynamic = "force-dynamic";
@@ -20,5 +21,6 @@ export async function GET(req: Request) {
   // 테크베이용 열쇠의 TV는 공업사 밖(테크베이 사무실)에 있을 수 있어 기억하지 않는다
   const scope = kind === "techbay" ? { branchId: null, workplaceId: null, portal: "techbay" as const, label: null } : await tvScope(db, { b: q.get("b"), w: q.get("w") });
   if (k && !(await isTechbayToken(db, k))) await noteTvIp(db, (await requestMeta()).ip, Date.now(), scope.branchId).catch(() => undefined);
-  return Response.json({ ok: true, data: await tvBoard(db, new Date(), scope) }, { headers: { "cache-control": "no-store" } });
+  // dpl: 서버 판 번호. 새 버전이 올라가면 열려 있던 옛 화면이 새 값 모양을 못 읽어 멈추므로(2026-12-08 공정 키 바뀜) 화면이 먼저 새로 고친다
+  return Response.json({ ok: true, dpl: deployId(), data: await tvBoard(db, new Date(), scope) }, { headers: { "cache-control": "no-store" } });
 }
