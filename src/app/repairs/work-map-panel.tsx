@@ -172,8 +172,6 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
   const spotPins: MapPin[] = spots.map(({ r, view, sp }) => ({ key: `spot-${r.key}-${view}`, part: r.spotPart!, view, cell: 4, at: [sp.box[0] + sp.box[2] / 2, sp.box[1] + sp.box[3] > 0.6 ? sp.box[1] - 0.12 : sp.box[1] + sp.box[3] + 0.14], color: BODY_COLOR, shape: "pill" as const, text: "차체", title: `차체 · ${r.name} 떼어 낸 자리` }));
   const fills = [...progressFills(onCar, prog), ...restFills, ...hatchFills, ...spotFills];
   const pins = [...progressPins(onCar, prog, processLabel), ...bodyPins, ...spotPins, ...priorPins(marks)];
-  // 작업 부위만 진하게(대표 2026-12-07 '해당 없는 그림 흐리게'): 칠·빗금·번호가 있는 부위. 원래 흠 표시는 넣지 않는다
-  const focus = [...fills.map((f) => ({ part: f.part, view: f.view ?? null })), ...[...progressPins(onCar, prog, processLabel), ...bodyPins, ...spotPins].map((p) => ({ part: p.part, view: p.view }))];
   const hasExtra = rows.some((r) => Object.values(r.tasks).some((t) => t?.mark === "extra"));
   const hasFollow = rows.some((r) => Object.values(r.tasks).some((t) => t?.mark === "follow"));
   const sw = (c: string) => <span className="inline-block size-2.5 rounded-sm" style={{ background: c }} />;
@@ -203,7 +201,7 @@ export function WorkMapPanel({ rows, damageState, damages, marks, car, now = new
       )}
       <div className="flex flex-col gap-3 lg:flex-row">
         <div className="min-w-0 flex-1">
-          <CarMap label="차체·부위별 작업 진행" fills={fills} pins={pins} car={car} focus={focus} />
+          <CarMap label="차체·부위별 작업 진행" fills={fills} pins={pins} car={car} />
         </div>
         {detach.length > 0 && (
           <aside className="border-t border-dashed border-[var(--line-strong)] pt-2 lg:w-52 lg:shrink-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3" aria-label="탈부착">

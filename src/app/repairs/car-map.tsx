@@ -68,7 +68,6 @@ export function CarMap({
   plain = false,
   face: faceIn,
   onFace,
-  focus,
 }: {
   pins?: MapPin[];
   fills?: MapFill[];
@@ -88,8 +87,6 @@ export function CarMap({
   /** 보는 면을 밖에서 정할 때(견적 줄에 손대면 그 면으로). 없으면 그림이 스스로 기억한다 */
   face?: "all" | View;
   onFace?: (f: "all" | View) => void;
-  /** 작업 그림(대표 2026-12-07): 여기 든 부위만 진하게, 나머지 부위는 옅게, 하나도 없는 면은 통째로 옅게. 없으면 모두 그대로 */
-  focus?: { part: string; view?: View | null }[];
 }) {
   const body: BodyType = car?.body ?? "sedan";
   const attach = car?.attach ?? [];
@@ -99,6 +96,13 @@ export function CarMap({
   const face = faceIn ?? ownFace;
   const setFace = (f: "all" | View) => (onFace ? onFace(f) : setOwnFace(f));
   const vb = face === "all" ? `0 0 ${MAP_W} ${MAP_H}` : (() => { const v = VIEW_DEFS.find((d) => d.view === face)!; return `${v.x - 14} ${v.y - 30} ${v.w + 28} ${v.h + 40}`; })();
+  // 다섯 그림 중 표시(번호·칠·빗금·고른 부위)가 하나도 없는 그림은 통째로 흐리게(대표 2026-12-07, 모든 차 그림). 표시가 아예 없으면 모두 그대로
+  const marked = (v: ViewDef) =>
+    pins.some((p) => p.view === v.view && v.shapes.some((s) => s.part === p.part)) ||
+    fills.some((f) => (!f.view || f.view === v.view) && v.shapes.some((s) => s.part === f.part)) ||
+    (!!selected && (!selected.view || selected.view === v.view) && v.shapes.some((s) => s.part === selected.part)) ||
+    highlight.some((h) => v.shapes.some((s) => s.part === h));
+  const anyMarked = VIEW_DEFS.some(marked);
   const pick = (e: React.MouseEvent<SVGPathElement> | React.KeyboardEvent<SVGPathElement>, v: ViewDef, s: Shape) => {
     if (!onPick || (canPick && !canPick(s.part))) return;
     let cell = 4;
@@ -200,8 +204,7 @@ export function CarMap({
           const myFills = fills.filter((f) => !f.hatch && v.shapes.some((s) => s.part === f.part));
           const myHatch = fills.filter((f) => f.hatch && (!f.view || f.view === v.view) && v.shapes.some((s) => s.part === f.part));
           const sel = selected && selected.view === v.view ? v.shapes.find((s) => s.part === selected.part) : null;
-          const act = focus ? v.shapes.filter((s) => focus.some((f) => f.part === s.part && (!f.view || f.view === v.view))) : null;
-          const idle = !!act && act.length === 0;
+          const idle = anyMarked && !marked(v);
           return (
             <g key={v.view} opacity={idle ? 0.32 : undefined}>
               <text x={v.x} y={v.y - 12} className="cm-label">
@@ -230,18 +233,6 @@ export function CarMap({
                 </g>
                 {/* 실제 차 선화: 누르기는 아래 부위로 통과 */}
                 <image href={v.art.img} x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} preserveAspectRatio="none" className="cm-art" filter={`url(#${uid}-ink)`} aria-hidden="true" />
-                {/* 작업 없는 부위 옅게: 작업 부위만 뚫은 바탕색 막 */}
-                {act && act.length > 0 && (
-                  <g pointerEvents="none">
-                    <mask id={`${uid}-focus-${v.view}`} maskUnits="userSpaceOnUse" x={-20} y={-20} width={v.w + 40} height={v.h + 40}>
-                      <rect x={-20} y={-20} width={v.w + 40} height={v.h + 40} fill="#fff" />
-                      {act.map((s) => (
-                        <path key={s.part} d={s.cut ?? s.d} fill="#000" stroke="#000" strokeWidth={1.5} />
-                      ))}
-                    </mask>
-                    <rect x={-20} y={-20} width={v.w + 40} height={v.h + 40} fill="var(--car-body)" opacity={0.62} mask={`url(#${uid}-focus-${v.view})`} />
-                  </g>
-                )}
                 {/* 떼어 낸 자리(차체): 선화 위에 빗금·점선 */}
                 {myHatch.map((f, i) => {
                   const s = v.shapes.find((x) => x.part === f.part)!;
