@@ -206,7 +206,7 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
     if (d && !smallPartOf(d.subPart) && l.laborCode && /^(RI|RR)-/.test(l.laborCode) && !SMALL_DETACH.test(l.laborCode)) detached.add(d.part);
   }
   for (const d of damages) {
-    for (const target of alsoDetach(d, rules, calc)) {
+    for (const target of alsoDetach(d, rules, calc, p?.customerId)) {
       if (detached.has(target)) continue;
       // 좌우 램프는 한쪽이든 양쪽이든 한 줄·한 값(대표 2026-12-04 "양쪽 둘다 떼고 한쪽이든 양쪽이든 3만원", 설정에서 끌 수 있음)
       const pk = /^[lr]_(headlamp|taillamp)$/.exec(target)?.[1];
@@ -227,6 +227,20 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
       if (pk) pairLines.set(pk, line);
     }
   }
+  // 규칙이 넣는 작업 항목(대표 2026-12-07): 같은 번호에 같은 작업 줄이 이미 있으면 넣지 않는다
+  for (const d of damages) {
+    for (const r of rulesFor(d, rules, calc, p?.customerId)) {
+      for (const it of r.items ?? []) {
+        const k = lineKeyOf({ laborCode: it.code, name: it.name });
+        if (out.some((l) => l.damageId === d.id && lineKeyOf(l) === k)) continue;
+        let line: LineDraft | null = null;
+        if (it.code && p && partnerWon(it.code, p) != null) line = { ...base, damageId: d.id, category: it.cat, laborCode: it.code, name: it.name, ...fixed(it.code) };
+        else if (it.code && t[it.code] != null) line = labor(d, it.cat, it.code, it.name);
+        line ??= { ...base, damageId: d.id, category: it.cat, laborCode: null, name: it.name, laborWon: Math.max(0, it.won) };
+        out.push(line);
+      }
+    }
+  }
   return out;
 }
 
@@ -237,7 +251,21 @@ const SMALL_DETACH = /^RI-(molding|handle|emblem|trim)$/;
  * 도장할 때 함께 떼는 부품 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"). 설정 › 견적 자동 규칙에서 더하기·고치기·끄기·지우기.
  * paint: 도장하는 부위, detach: 함께 떼었다 붙일 부위들, spot: 부분 도장일 때도 넣는가, on: 켜짐
  */
-export type DetachRule = { id: string; paint: string; detach: string[]; spot: boolean; on: boolean; /** 적용할 수리 방법(진단 줄 method). 없으면 도장이 들어가는 작업(판금+도장·도장만·교환+도장) */ when?: RuleWhen[] };
+export type DetachRule = {
+  id: string;
+  paint: string;
+  detach: string[];
+  spot: boolean;
+  on: boolean;
+  /** 적용할 수리 방법(진단 줄 method). 없으면 도장이 들어가는 작업(판금+도장·도장만·교환+도장) */
+  when?: RuleWhen[];
+  /** 함께 넣는 작업 항목(대표 2026-12-07 "자동 견적과 다르게 추가되는 것을 바로 규칙으로"): 예 도어 도장 → 외캐치·트림 같이 탈부착 */
+  items?: RuleItem[];
+  /** 이 업체 단가표로 계산한 견적에서만(업체 고객 id). 없으면 모든 견적 */
+  rate?: string;
+};
+/** 규칙이 넣는 작업 줄. code 가 단가표(공임 기준표·업체 단가표)에 있으면 그 금액, 없으면 won */
+export type RuleItem = { code: string | null; name: string; cat: LineCategory; won: number };
 /** 규칙을 걸 수 있는 작업(대표 2026-12-04 "도장할 때만? 다른 작업은?"): 진단 줄 수리 방법 */
 export const RULE_WHEN = { partial: "판금+도장", paint: "도장만", replace: "교환", detach: "탈부착만" } as const;
 export type RuleWhen = keyof typeof RULE_WHEN;
@@ -256,16 +284,22 @@ export const DEFAULT_DETACH_RULES: DetachRule[] = [
 export const paintable = (part: string) => !NO_PAINT.has(partGroup(part));
 
 /** 이 진단 줄의 작업(규칙에서 고른 수리 방법)에 함께 떼었다 붙일 부위. 작은 부품(몰딩 등)만 고치면 없음 */
-export function alsoDetach(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC): string[] {
-  if (!isRuleWhen(d.method) || smallPartOf(d.subPart, calc)) return [];
+export function alsoDetach(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null): string[] {
   const out: string[] = [];
-  const paints = d.method !== "detach";
-  for (const r of rules) {
-    if (!r.on || r.paint !== d.part || !whenOf(r).includes(d.method) || (paints && d.paintScope === "part" && !r.spot)) continue;
-    for (const x of r.detach) if (!out.includes(x)) out.push(x);
-  }
+  for (const r of rulesFor(d, rules, calc, rate)) for (const x of r.detach) if (!out.includes(x)) out.push(x);
   return out;
 }
+
+/** 이 진단 줄에 걸리는 켜진 규칙들. rate = 이 견적의 업체 단가표(업체 고객 id), 업체 규칙은 그 업체 견적에서만 */
+export function rulesFor(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null): DetachRule[] {
+  const m = d.method;
+  if (!isRuleWhen(m) || smallPartOf(d.subPart, calc)) return [];
+  const paints = m !== "detach";
+  return rules.filter((r) => r.on && r.paint === d.part && whenOf(r).includes(m) && !(paints && d.paintScope === "part" && !r.spot) && (!r.rate || r.rate === rate));
+}
+
+/** 견적 줄 열쇠(같은 작업인지): 코드가 있으면 코드, 없으면 띄어쓰기 뺀 이름 */
+export const lineKeyOf = (l: { laborCode: string | null; name: string }) => (l.laborCode ? `c:${l.laborCode}` : `n:${l.name.replace(/\s+/g, "")}`);
 
 /** 합계: 부품 = 수량 × 단가, 공임 = 공임 금액, 부가세 10%(원 단위 반올림) */
 export function totals(lines: { qty: number; unitWon: number; laborWon: number; approved?: boolean | null }[], onlyApproved = false) {

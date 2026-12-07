@@ -1,7 +1,8 @@
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { type Entry, entryState, LEARN_COLS, LEARN_KINDS, LEARN_LABEL, type LearnCfg, type LearnKind, type Replay, STATE_LABEL } from "@/modules/learn/classify-learn";
-import { loadLearn } from "@/modules/learn/classify-learn-store";
+import Link from "next/link";
+import { type EstTpl, loadLearn } from "@/modules/learn/classify-learn-store";
 import { categoryOptions } from "@/modules/repair/line-recategorize";
 import { listWorkplaces } from "@/modules/platform/branch";
 import { seoulDateTime } from "@/modules/platform/time";
@@ -103,6 +104,16 @@ function KindTable({ kind, cfg, canEdit, wpOpts }: { kind: LearnKind; cfg: Learn
                         <div className="flex flex-wrap items-center gap-1.5">
                           {st.state === "off" || st.state === "fixed" ? <OvButton kind={kind} k={e.key} op="on" label={st.state === "off" ? "다시 켜기" : "고정 풀기"} /> : <OvButton kind={kind} k={e.key} op="off" label="끄기" />}
                           {st.state !== "fixed" && st.state !== "off" && e.ans && <OvButton kind={kind} k={e.key} op="fix" label="고정" />}
+                          {kind === "est" && (() => {
+                            const t = (o?.payload ?? e.payload) as EstTpl | undefined;
+                            if (!t?.part) return null;
+                            const q = new URLSearchParams({ paint: t.part, when: t.method ?? "", code: t.laborCode ?? "", name: t.name, cat: t.category, won: String(t.won ?? 0), back: "/settings/learn" });
+                            return (
+                              <Link href={`/settings/estimate-rules/new?${q}`} className="text-xs text-[var(--accent)] hover:underline" data-tip="후보로 띄우지 말고 견적 자동 규칙으로 바로 넣기">
+                                규칙으로 만들기
+                              </Link>
+                            );
+                          })()}
                           {opts && (
                             <form action={learnOverrideAction} className="inline-flex items-center gap-1">
                               <input type="hidden" name="kind" value={kind} />

@@ -85,7 +85,7 @@ export async function basisWorkbook(db: Db): Promise<Buffer> {
         { col: 0, values: ["O", "X"] },
         { col: 5, values: ["O", "X"] },
       ],
-      rows: [["켬", "칠하는 부위 코드", "칠하는 부위", "함께 떼는 부위 코드(쉼표로)", "함께 떼는 부위", "부분 도장도", "규칙 id", "작업(판금+도장, 도장만, 교환, 탈부착만 중 쉼표로)"], ...rules.map((r) => [OX(r.on), r.paint, partLabel(r.paint), r.detach.join(", "), r.detach.map(partLabel).join(", "), OX(r.spot), r.id, whenOf(r).map((w) => RULE_WHEN[w]).join(", ")])],
+      rows: [["켬", "칠하는 부위 코드", "칠하는 부위", "함께 떼는 부위 코드(쉼표로)", "함께 떼는 부위", "부분 도장도", "규칙 id", "작업(판금+도장, 도장만, 교환, 탈부착만 중 쉼표로)"], ...rules.filter((r) => !r.items?.length && !r.rate).map((r) => [OX(r.on), r.paint, partLabel(r.paint), r.detach.join(", "), r.detach.map(partLabel).join(", "), OX(r.spot), r.id, whenOf(r).map((w) => RULE_WHEN[w]).join(", ")])],
     },
     {
       name: SHEETS.labor,
@@ -225,12 +225,13 @@ export function diffBasis(sheets: { name: string; grid: Grid }[], cur: { basis: 
         out.push({ id: `det-err-${i}`, sheet: SHEETS.detach, what: `${i + 2}번째 줄`, before: old ? ruleText(old) : "", after: `${paint} → ${detach.join(", ")}`, skip: e instanceof Error ? e.message : "읽지 못함", apply: { kind: "detach", rules: [] } });
         return;
       }
-      const next: DetachRule = { id: old?.id ?? "", paint, detach: list, spot, on, ...(when ? { when } : {}) };
+      const next: DetachRule = { id: old?.id ?? "", paint, detach: list, spot, on, ...(when ? { when } : {}), ...(old?.items?.length ? { items: old.items } : {}), ...(old?.rate ? { rate: old.rate } : {}) };
       const txt = (x: DetachRule) => `${x.on ? "" : "(꺼짐) "}${ruleText(x)}${x.spot ? "" : " · 부분 도장 땐 안 넣음"}`;
       if (!old) out.push({ id: `det-new-${i}`, sheet: SHEETS.detach, what: "규칙 더함", before: "(없음)", after: txt(next), apply: { kind: "detach", rules: [next] } });
       else if (old.paint !== next.paint || old.detach.join() !== next.detach.join() || old.spot !== next.spot || old.on !== next.on || whenOf(old).join() !== whenOf(next).join()) out.push({ id: `det-${old.id}`, sheet: SHEETS.detach, what: "규칙 고침", before: txt(old), after: txt(next), apply: { kind: "detach", rules: [next] } });
     });
-    for (const r of cur.rules) if (!seen.has(r.id)) out.push({ id: `det-del-${r.id}`, sheet: SHEETS.detach, what: "엑셀에 없는 규칙(지우기)", before: ruleText(r), after: "(지움)", apply: { kind: "detach", rules: [{ ...r, detach: [] }] } });
+    // 작업 항목·업체 규칙(견적에서 바로 저장, 대표 2026-12-07)은 엑셀에 싣지 않고 설정 화면에서만 고친다
+    for (const r of cur.rules) if (!seen.has(r.id) && !r.items?.length && !r.rate) out.push({ id: `det-del-${r.id}`, sheet: SHEETS.detach, what: "엑셀에 없는 규칙(지우기)", before: ruleText(r), after: "(지움)", apply: { kind: "detach", rules: [{ ...r, detach: [] }] } });
   }
   return out;
 }

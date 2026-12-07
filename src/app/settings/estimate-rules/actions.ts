@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { removeDetachRule, resetDetachRules, ruleText, saveDetachRule, savePairOnce, toggleDetachRule } from "@/modules/repair/detach-rules";
+import { decideRuleRequest, removeDetachRule, resetDetachRules, ruleText, saveDetachRule, savePairOnce, toggleDetachRule } from "@/modules/repair/detach-rules";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/estimate-rules";
@@ -54,4 +54,16 @@ export async function pairOnceAction(form: FormData) {
     redirect(errorUrl(BACK, userMessage(e)));
   }
   redirect(noticeUrl(BACK, on ? "좌우 램프 탈부착은 한쪽이든 양쪽이든 한 줄·한 값으로 넣습니다" : "좌우 램프 탈부착을 쪽마다 한 줄씩 넣습니다"));
+}
+
+/** 직원이 요청한 규칙 받아들이기·물리기(대표, 2026-12-07) */
+export async function decideRuleAction(form: FormData) {
+  const user = await requireUser();
+  let msg = "";
+  try {
+    msg = await decideRuleRequest(await getDb(), user, String(form.get("id") ?? ""), form.get("ok") === "1");
+  } catch (e) {
+    redirect(errorUrl(BACK, userMessage(e)));
+  }
+  redirect(noticeUrl(BACK, msg));
 }

@@ -19,7 +19,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { shopMissing } from "@/modules/platform/shop";
 import { userSignature } from "@/modules/auth/signature";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, LINE_CATEGORIES, overrunOf, totals, type EstimateKind } from "./estimate-rules";
+import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, LINE_CATEGORIES, lineKeyOf, overrunOf, totals, type DetachRule, type EstimateKind } from "./estimate-rules";
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
 import { isOrigin, partnerWon } from "./partner-rate-rules";
 import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
@@ -761,6 +761,43 @@ export async function rerateEstimate(db: Db, actor: Actor, id: string, now = new
   return { label: rc.label, total: t.total };
 }
 
+/**
+ * 자동 견적과 다른 줄(대표 2026-12-07 "자동 견적과 다르게 추가되는 것이 있을 때 바로 규칙으로"). 작성 중 견적 화면용.
+ * - extra: 손으로 더한 공임 줄(진단 번호가 붙고, 지금 진단·규칙으로 만들면 나오지 않는 줄) → '규칙으로 저장'
+ * - missing: 견적 자동 규칙이 넣는 줄인데 이 견적에 없는 줄(지웠거나 규칙이 나중에 생김) → '다음부터 안 넣기'
+ */
+export async function autoLineDiff(db: Db, e: { id: string; repairOrderId: string; paintGrade: string; kind: string; origin: string | null }, now = new Date()) {
+  const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
+  const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
+  const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, r.id)).orderBy(asc(roDamage.seq));
+  const rc = await rateContext(db, r.id, now, e.origin);
+  const [rules, calc, pairOnce] = await autoArgs(db);
+  const build = (rs: DetachRule[]) => buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, rs, calc, pairOnce).filter((l) => l.category !== "part");
+  const key = (l: { damageId: string | null; laborCode: string | null; name: string }) => `${l.damageId}|${lineKeyOf(l)}`;
+  const want = build(rules);
+  const wantKeys = new Set(want.map(key));
+  const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, e.id));
+  const haveKeys = new Set(lines.map(key));
+  const extra = lines.filter((l) => l.damageId && l.category !== "part" && !wantKeys.has(key(l))).map((l) => l.id);
+  // 규칙 하나씩 빼고 만들어 보아, 그 규칙 때문에 생긴 줄을 찾는다
+  const missing: { key: string; name: string; damageId: string; rules: { ruleId: string; target: string }[] }[] = [];
+  const gone = want.filter((l) => l.damageId && !haveKeys.has(key(l)));
+  if (gone.length)
+    for (const rule of rules.filter((x) => x.on)) {
+      const without = new Set(build(rules.filter((x) => x.id !== rule.id)).map(key));
+      for (const l of gone) {
+        if (without.has(key(l))) continue;
+        const target = l.laborCode && /^(RI|RR)-/.test(l.laborCode) && !(rule.items ?? []).some((i) => lineKeyOf({ laborCode: i.code, name: i.name }) === lineKeyOf(l))
+          ? `p:${rule.detach.find((p) => l.name.startsWith(partName(p, null).replace(/^(운전석|조수석)\s*/, "")) || l.name.startsWith(partName(p, null))) ?? ""}`
+          : `i:${lineKeyOf(l)}`;
+        if (target === "p:") continue;
+        const m = missing.find((x) => x.key === key(l)) ?? (missing.push({ key: key(l), name: l.name, damageId: l.damageId!, rules: [] }), missing[missing.length - 1]);
+        m.rules.push({ ruleId: rule.id, target });
+      }
+    }
+  return { extra, missing, rate: rc.partner ? { id: rc.partner.customerId, name: rc.partner.name } : null };
+}
+
 /** 견적 화면용: 지금 수리 건에 맞는 단가가 이 견적을 만든 단가와 다르면(업체 단가표가 새로 생김 등) 알려 준다 */
 export async function rerateHint(db: Db, e: { repairOrderId: string; rateCustomerId: string | null; origin: string | null }, now = new Date()) {
   const rc = await rateContext(db, e.repairOrderId, now, e.origin);
@@ -799,4 +836,23 @@ export async function estimateTodos(db: Db) {
     }
   }
   return out;
+}
+
+/**
+ * 규칙으로 저장하기 전 지난 기록(대표 2026-12-07): 발급한 견적 가운데 그 부위를 그 작업으로 고친 번호가 몇 번이었고,
+ * 그 번호에 이 줄이 몇 번 들어갔나. rate 를 주면 그 업체 단가표 견적만
+ */
+export async function ruleHistory(db: Db, q: { paint: string; when: string[]; key: string; rate?: string | null }) {
+  const dmg = await db.select({ id: roDamage.id, ro: roDamage.repairOrderId }).from(roDamage).where(and(eq(roDamage.part, q.paint), inArray(roDamage.method, q.when.length ? q.when : ["partial", "paint", "replace"])));
+  if (!dmg.length) return { cases: 0, withLine: 0 };
+  const roIds = [...new Set(dmg.map((d) => d.ro))];
+  const ests = await db.select({ id: estimate.id, ro: estimate.repairOrderId, rev: estimate.rev, rate: estimate.rateCustomerId }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), inArray(estimate.status, ["sent", "accepted", "partial", "declined"])));
+  // 수리 건마다 마지막 차수 하나
+  const last = new Map<string, (typeof ests)[number]>();
+  for (const x of ests) if (!q.rate || x.rate === q.rate) if ((last.get(x.ro)?.rev ?? 0) < x.rev) last.set(x.ro, x);
+  if (!last.size) return { cases: 0, withLine: 0 };
+  const lines = await db.select({ damageId: estimateLine.damageId, laborCode: estimateLine.laborCode, name: estimateLine.name }).from(estimateLine).where(inArray(estimateLine.estimateId, [...last.values()].map((x) => x.id)));
+  const dIds = new Set(dmg.filter((d) => last.has(d.ro)).map((d) => d.id));
+  const has = new Set(lines.filter((l) => l.damageId && dIds.has(l.damageId) && lineKeyOf(l) === q.key).map((l) => l.damageId));
+  return { cases: dIds.size, withLine: has.size };
 }

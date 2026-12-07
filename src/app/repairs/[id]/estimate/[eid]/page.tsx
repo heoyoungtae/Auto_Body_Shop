@@ -128,6 +128,8 @@ import {
   tplKey,
 } from "@/modules/learn/classify-learn-store";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
+import { autoLineDiff } from "@/modules/repair/estimate";
+import { dropFromEstimateAction } from "../../../../settings/estimate-rules/new/actions";
 import { ruleCategory } from "@/modules/repair/line-recategorize";
 import { normCategory } from "@/modules/repair/estimate-rules";
 
@@ -1047,6 +1049,14 @@ export default async function EstimatePage({
             : [];
         })
       : [];
+  // 자동 견적과 다른 줄(대표 2026-12-07): 손으로 더한 줄은 '규칙으로', 규칙이 넣는 줄인데 없으면 '다음부터 안 넣기'
+  const autoDiff =
+    draft && canWrite
+      ? await autoLineDiff(db, e).then((x) => ({
+          ...x,
+          extra: new Set(x.extra),
+        }))
+      : null;
   // ② 테크베이 요청마다 지난번에 함께 넣은 견적 줄 가운데 아직 없는 것
   const reqTextOf = new Map(reqTexts.map((r) => [r.no, r.text]));
   const estSug =
@@ -1630,6 +1640,16 @@ export default async function EstimatePage({
                           ) : (
                             sideText(l.name)
                           )}
+                          {autoDiff?.extra.has(l.id) && (
+                            // 자동 견적에 없던 손으로 더한 줄 → 규칙으로(대표 2026-12-07)
+                            <Link
+                              href={`/settings/estimate-rules/new?line=${l.id}`}
+                              className="ml-1 text-xs text-[var(--accent)] hover:underline"
+                              data-tip="다음 견적부터 이 줄이 저절로 들어가게 견적 자동 규칙으로 저장(대표 아닌 직원은 요청)"
+                            >
+                              ＋규칙으로
+                            </Link>
+                          )}
                           {partLike.get(l.id) && (
                             // 부품 같은 공임 줄(대표 2026-12-04): 같은 자리에서 등록 품목을 붙인 부품 줄로 바꾼다
                             <form
@@ -1876,6 +1896,50 @@ export default async function EstimatePage({
         </div>
 
         <div className="space-y-4 xl:sticky xl:top-[4.5rem]">
+          {!!autoDiff?.missing.length && (
+            <Card
+              title="자동 규칙 줄인데 없음"
+              help={{ kind: "panel", id: "est.autoDiff" }}
+            >
+              <ul className="space-y-1.5 text-sm">
+                {autoDiff.missing.map((m) => (
+                  <li
+                    key={m.key}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="text-[var(--muted)]">
+                        {partName(
+                          damages.find((d) => d.id === m.damageId)?.part ?? "",
+                          null,
+                        )}{" "}
+                        ·
+                      </span>{" "}
+                      {m.name}
+                    </span>
+                    <form action={dropFromEstimateAction}>
+                      <input type="hidden" name="ruleId" value={m.rules[0].ruleId} />
+                      <input type="hidden" name="target" value={m.rules[0].target} />
+                      <input
+                        type="hidden"
+                        name="back"
+                        value={`/repairs/${roId}/estimate/${eid}`}
+                      />
+                      <SubmitButton variant="secondary">
+                        {can(user, "settings.edit")
+                          ? "다음부터 안 넣기"
+                          : "안 넣기 요청"}
+                      </SubmitButton>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-[var(--muted)]">
+                이 견적에 다시 넣으려면 아래 &lsquo;공임·외주·기타 항목 넣기&rsquo;에서
+                고르세요.
+              </p>
+            </Card>
+          )}
           {estSug.length > 0 && (
             <Card
               title="배운 견적 줄 후보"
