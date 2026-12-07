@@ -41,3 +41,14 @@ cp OUT/pickup-*.svg ../../public/car/
 pip install shapely
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 ```
+
+## 탈부착 부품 오려 낸 모양
+
+작업 패널의 탈부착 부품 그림과 떼어 낸 자리 빗금에 쓰는 정확한 모양(앞·뒷모습 범퍼·그릴·램프·트렁크·적재함 문·미러)입니다.
+경계는 `cuts.json`(차형·면별 다각형, 그림 왼쪽 것만 — 오른쪽은 x→200-x)에 손으로 적었고 실루엣으로 자릅니다.
+가니쉬·도어캐치·몰딩처럼 차 그림에 구역이 없는 작은 부품은 `src/app/repairs/part-art.tsx` 의 종류별 그림을 씁니다.
+
+```
+npx tsx scripts/car-art/dump-views.ts > /tmp/views.json
+cd scripts/car-art && python3 -I cuts.py /tmp/views.json ../../src/modules/repair/car-art-cuts.ts
+```
