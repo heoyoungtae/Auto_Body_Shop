@@ -4,6 +4,7 @@
 // PC 에서는 _panel-pack.tsx 가 패널을 옆 패널 바닥까지 늘리며 들어가는 만큼 숨긴 줄을 보인다.
 // 그래도 남은 줄은 이 단추로 한꺼번에 펼친다(휴대폰 1열은 처음 줄 수만 보이고 단추로 펼침). 펼친 줄은 data-more 를 떼어 자동 배치가 다시 숨기지 않게 한다.
 import { useEffect, useRef, useState } from "react";
+import { holdPack } from "./_panel-pack";
 
 export function MoreRows({ hidden, unit = "건" }: { /** 처음에 숨긴 줄 수. 처음 그릴 때부터 단추를 보여, 단추가 나중에 생겨 패널 높이가 바뀌는 일을 막는다 */ hidden: number; /** 남은 수 뒤에 붙는 말 */ unit?: string }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -42,6 +43,8 @@ export function MoreRows({ hidden, unit = "건" }: { /** 처음에 숨긴 줄 �
       p.scrollIntoView({ block: "nearest" });
     }
     // 패널 높이가 바뀌었으니 자동 배치를 다시 잰다(_panel-pack 은 화면 폭이 바뀔 때 풀었다가 다시 놓는다)
+    // 펼친 패널이 다른 열로 뛰지 않게 잠시 열을 지킨다
+    holdPack(1500, p);
     requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
   };
 

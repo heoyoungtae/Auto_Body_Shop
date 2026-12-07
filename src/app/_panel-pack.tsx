@@ -12,7 +12,7 @@ const UNIT = 4; // 줄 높이(px). 작을수록 정확하다
 
 /**
  * 패널을 접고 펼 때(대표 2026-12-06 '모든 패널에 접기'): 벽돌 쌓기(pack)는 높이가 바뀌면 패널이 다른 열로 옮겨 갈 수 있어
- * 잠시 패널마다 지금 열을 고정하고(열마다 위로 붙게 dense) 높이만 다시 잰다. 창 크기가 바뀌면 풀고 다시 고른다.
+ * 잠시 패널마다 지금 열을 고정하고 높이만 다시 잰다. 창 크기가 바뀌면 풀고 다시 고른다.
  * 2단 배치(float)는 정한 자리를 기억하는데, 그대로 두면 접어서 짧아진 자리에 빈 곳이 남는다(대표 지적 2026-12-06
  * "펼치기해도 빈공간이 생기던데?"). 그래서 누른 패널까지는 자리를 지키고, 그 아래 패널만 다시 놓는다.
  */
@@ -46,8 +46,9 @@ function unpack(g: HTMLElement) {
   g.style.removeProperty("margin-bottom");
   g.style.removeProperty("grid-auto-flow");
   for (const c of Array.from(g.children) as HTMLElement[]) {
-    if (c.dataset.autoFull) {
+    if (c.dataset.autoFull || c.dataset.autoPlace) {
       delete c.dataset.autoFull;
+      delete c.dataset.autoPlace;
       c.style.removeProperty("grid-column");
     }
     c.style.removeProperty("grid-column-start");
@@ -513,40 +514,31 @@ function pack(g: HTMLElement) {
   if (kids.some((c) => getComputedStyle(c).position === "sticky" && !c.dataset.autoSticky)) return unpack(g);
   // 세로 간격은 가로 간격(공통 값 --gap)과 같게
   const gap = parseFloat(getComputedStyle(g).columnGap) || 0;
+  // 패널 안 줄을 펼치거나 접는 중이면(holdPack) 패널마다 지금 열을 지킨다(누른 패널이 다른 열로 뛰지 않게). 넓힌 패널은 -1
+  const keep = held() && g.dataset.packed ? colsNow(g, kids, gap) : null;
   if (!g.dataset.packed) {
     g.dataset.packed = "1";
     g.style.gridAutoRows = `${UNIT}px`;
     g.style.rowGap = "0px";
   }
+  g.style.removeProperty("grid-auto-flow");
   // 칸마다 아래 간격을 품고 있어 틀 맨 아래에 간격 하나가 더 남는다. 그만큼 당겨 다음 블록과의 간격도 같은 값으로
   g.style.setProperty("margin-bottom", `-${gap}px`, "important");
-  // 접고 펴는 중이면 패널마다 지금 열을 고정하고, 열마다 빈 곳 없이 위로 붙게(dense) 한다
-  if (held() && g.dataset.packed) {
-    const gl = g.getBoundingClientRect().left + (parseFloat(getComputedStyle(g).paddingLeft) || 0);
-    const tracks = getComputedStyle(g).gridTemplateColumns.split(" ").map(parseFloat);
-    for (const c of kids) {
-      if (c.dataset.autoFull) continue;
-      let x = gl, col = 1;
-      const left = c.getBoundingClientRect().left;
-      for (let t = 0; t < tracks.length && left > x + tracks[t] / 2; t++) {
-        x += tracks[t] + gap;
-        col = t + 2;
-      }
-      c.style.gridColumnStart = String(Math.min(col, tracks.length));
-    }
-    g.style.gridAutoFlow = "row dense";
-  }
-  // 지난번에 전체 폭으로 넓힌 마지막 패널은 한 칸 폭으로 되돌려 놓고 다시 잰다
+  // 지난번에 정한 자리(열·줄·넓힘)는 풀어 두고 화면이 정한 모양으로 다시 잰다. 줄만 남겨 두면 브라우저가 열을 더 만들어
+  // 패널 폭이 좁아진 채로 재게 된다
   for (const c of kids)
-    if (c.dataset.autoFull) {
+    if (c.dataset.autoFull || c.dataset.autoPlace) {
       delete c.dataset.autoFull;
+      delete c.dataset.autoPlace;
       c.style.removeProperty("grid-column");
+      c.style.removeProperty("grid-row-start");
     }
   const h = kids.map(natural);
   kids.forEach((c, i) => {
     // 화면에 row-span-2 처럼 시작 쪽 span 이 걸려 있으면 끝 쪽 span 이 무시되어(CSS 규칙) 패널이 4px 두 줄만 차지하고
     // 아래 패널이 그 위로 겹쳐 그려진다(설정 › 홈페이지, 2026-12-03). 높이는 여기서 정하므로 시작 쪽 span 은 풀어 둔다
     c.style.removeProperty("grid-row-start");
+    c.style.removeProperty("grid-column-start");
     if (getComputedStyle(c).gridRowStart.startsWith("span")) c.style.gridRowStart = "auto";
     c.style.alignSelf = "start";
     c.style.removeProperty("margin-bottom");
@@ -554,9 +546,153 @@ function pack(g: HTMLElement) {
     c.style.gridRowEnd = `span ${Math.max(1, Math.ceil((h[i] + gap) / UNIT))}`;
   });
   kids.forEach(hideMore);
-  fullLast(g, kids, gap);
+  // 자리를 직접 정한다. 화면이 열을 따로 정해 둔 grid(가운데 열만 넓게 등)는 브라우저 자동 배치에 맡긴다
+  if (!place(g, kids, h, gap, keep)) fullLast(g, kids, gap);
   equalize(kids);
 }
+
+/** 패널마다 지금 놓인 열(0부터). 모든 열을 차지한 패널은 -1 */
+function colsNow(g: HTMLElement, kids: HTMLElement[], gap: number) {
+  const cs = getComputedStyle(g);
+  const gl = g.getBoundingClientRect().left + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0);
+  const tracks = cs.gridTemplateColumns.split(" ").map(parseFloat).filter((t) => t > 0);
+  const fullW = tracks.reduce((a, b) => a + b, 0) + gap * (tracks.length - 1);
+  return kids.map((c) => {
+    const r = c.getBoundingClientRect();
+    if (r.width >= fullW - 2 && tracks.length > 1) return -1;
+    let x = gl, col = 0;
+    for (let t = 0; t < tracks.length && r.left > x + tracks[t] / 2; t++) {
+      x += tracks[t] + gap;
+      col = t + 1;
+    }
+    return Math.min(col, tracks.length - 1);
+  });
+}
+
+/** 자리 고르기 기억(grid 마다): 같은 패널·같은 열 수면, 새로 고른 자리가 확실히 나을 때만 바꾼다(조금 달라졌다고 패널이 뛰지 않게) */
+const PLACE_MEMO = new WeakMap<HTMLElement, { items: HTMLElement[]; n: number; cols: number[]; full: boolean }>();
+/** 이만큼(px) 넘게 들쭉날쭉해야 끝자리를 바꿔 본다 */
+const RAGGED = 120;
+/** 끝에서 몇 개까지 열을 바꿔 볼지 */
+const LOOK = 3;
+
+/**
+ * 패널 자리를 직접 정한다(대표 지적 2026-12-07 설정 › 서버: '접속 방식' 옆 '업데이트 이력'이 길어 왼쪽 아래가 크게 비거나,
+ * 빈 곳을 메우려고 '접속 방식'을 늘려 속이 텅 빔).
+ * - 차례대로, 가장 덜 내려온 열(같으면 왼쪽)에 놓는다(벽돌 쌓기). 위 패널의 차례는 그대로다.
+ * - 넓은 패널(모든 열 차지) 바로 위나 맨 끝에서 열 바닥이 120px 넘게 들쭉날쭉하면, 그 앞 마지막 3개 패널의 열을 바꿔 보아
+ *   바닥이 가장 고르게 되는 것을 고른다. 이웃한 두 패널이 자리를 바꾸는 정도까지만(두 칸 앞 패널보다 위로는 안 감).
+ * - 맨 끝 패널이 한 열로 길게 남으면 모든 열 아래 전체 폭으로 넓힌다(남는 빈 곳이 120px 넘게 줄 때만).
+ * 열 차지를 화면이 따로 정한 grid 면 false(브라우저 자동 배치 + fullLast 로).
+ */
+function place(g: HTMLElement, kids: HTMLElement[], h: number[], gap: number, keep: number[] | null) {
+  const n = getComputedStyle(g).gridTemplateColumns.split(" ").map(parseFloat).filter((t) => t > 0).length;
+  if (n < 2) return false;
+  const spanOf = (v: string) => (v.startsWith("span ") ? Number(v.slice(5)) || 1 : 0);
+  const wide: boolean[] = [];
+  for (const c of kids) {
+    const cs = getComputedStyle(c);
+    const s = cs.gridColumnStart, e = cs.gridColumnEnd;
+    const all = c.dataset.wide !== undefined || e === "-1" || spanOf(e) >= n || spanOf(s) >= n;
+    if (!all && (s !== "auto" || (e !== "auto" && e !== "span 1"))) return false;
+    wide.push(all);
+  }
+  const u = h.map((x) => Math.max(1, Math.ceil((x + gap) / UNIT)));
+  const last = kids.length - 1;
+  // 차례대로 놓아 본다. cols[i] 가 있으면 그 열, 없으면(-2) 가장 덜 내려온 열. 넓은 패널은 모든 열 아래
+  type Lay = { col: number[]; top: number[]; ragged: number; ok: boolean };
+  const lay = (want: number[], fullLastOn: boolean): Lay => {
+    const bottom = new Array(n).fill(0);
+    const col: number[] = [], top: number[] = [];
+    let ragged = 0, ok = true, bandStart = 0;
+    const spread = () => Math.max(...bottom) - Math.min(...bottom);
+    kids.forEach((_, i) => {
+      if (wide[i] || (fullLastOn && i === last)) {
+        // 넓은 패널 위 빈 곳(띠 안에 패널이 2개 이상일 때만 센다)
+        if (i - bandStart >= 2) ragged += spread();
+        const t = Math.max(...bottom);
+        col.push(-1);
+        top.push(t);
+        bottom.fill(t + u[i]);
+        bandStart = i + 1;
+        return;
+      }
+      let c = want[i] ?? -2;
+      if (c < 0 || c >= n) c = bottom.indexOf(Math.min(...bottom));
+      const t = bottom[c];
+      // 차례: 두 칸 앞 패널보다 위로 가지 않는다
+      if (i >= 2 && col[i - 2] !== undefined && t < top[i - 2] && !wide[i - 2]) ok = false;
+      col.push(c);
+      top.push(t);
+      bottom[c] = t + u[i];
+    });
+    if (kids.length - bandStart >= 2) ragged += spread();
+    return { col, top, ragged: ragged * UNIT, ok };
+  };
+  // 끝 패널 넓히기: 이미 넓은 패널이 아니고, 패널이 2개 이상일 때만 따져 본다
+  const canFull = kids.length >= 2 && !wide[last];
+  const tries: { lay: Lay; full: boolean }[] = [];
+  const memo = PLACE_MEMO.get(g);
+  const same = memo && memo.n === n && memo.items.length === kids.length && memo.items.every((e, i) => e === kids[i]);
+  for (const full of canFull ? [false, true] : [false]) {
+    if (keep) {
+      tries.push({ lay: lay(keep, full), full });
+      continue;
+    }
+    const greedy = lay([], full);
+    let best = greedy;
+    // 넓은 패널 바로 위·맨 끝 띠마다 끝 패널 몇 개의 열을 바꿔 본다
+    if (greedy.ragged > RAGGED && n <= 4) {
+      const ends: number[] = [];
+      kids.forEach((_, i) => {
+        const endHere = i === last || wide[i + 1] || (full && i + 1 === last);
+        if (!wide[i] && !(full && i === last) && endHere) ends.push(i);
+      });
+      let want = greedy.col.map((c, i) => (wide[i] ? -1 : c));
+      for (const end of ends) {
+        const idx: number[] = [];
+        for (let i = end; i >= 0 && idx.length < LOOK && !wide[i]; i--) idx.unshift(i);
+        const combos = n ** idx.length;
+        for (let m = 0; m < combos; m++) {
+          const w = want.slice();
+          let k = m;
+          for (const i of idx) {
+            w[i] = k % n;
+            k = Math.floor(k / n);
+          }
+          const l = lay(w, full);
+          if (l.ok && l.ragged < best.ragged) best = l;
+        }
+        want = best.col.slice();
+      }
+      // 조금 나아지는 것으로는 바꾸지 않는다
+      if (greedy.ragged - best.ragged < 80) best = greedy;
+    }
+    tries.push({ lay: best, full });
+    // 지난번 자리가 아직 쓸 만하면 그대로(80px 넘게 나아질 때만 바꿈)
+    if (same && memo.full === full) {
+      const prev = lay(memo.cols, full);
+      if (prev.ok && prev.ragged <= best.ragged + 80) tries[tries.length - 1] = { lay: prev, full };
+    }
+  }
+  // 끝 패널을 넓히면 빈 곳이 120px 넘게 줄 때만 넓힌다(fullLast 와 같은 기준)
+  let pick = tries[0];
+  if (tries[1] && pick.lay.ragged > RAGGED && pick.lay.ragged - tries[1].lay.ragged > RAGGED) pick = tries[1];
+  // 지난번에 넓혔고 아직 넓히는 쪽이 못하지 않으면 그대로
+  else if (tries[1] && same && memo.full && tries[1].lay.ragged <= pick.lay.ragged) pick = tries[1];
+  PLACE_MEMO.set(g, { items: kids.slice(), n, cols: pick.lay.col, full: pick.full });
+  kids.forEach((c, i) => {
+    const col = pick.lay.col[i];
+    c.dataset.autoPlace = "1";
+    if (col < 0) {
+      if (!wide[i]) c.dataset.autoFull = "1";
+      c.style.gridColumn = "1 / -1";
+    } else c.style.gridColumn = `${col + 1} / span 1`;
+    c.style.gridRowStart = String(pick.lay.top[i] + 1);
+  });
+  return true;
+}
+
 
 /**
  * 맨 끝에서 한 열만 길게 남으면(대표 지적 2026-12-06 설정 › 서버: 오른쪽 맨 아래 '24시간 흐름'이 아주 길어
@@ -667,11 +803,19 @@ export function PanelPack() {
     run();
     mo.observe(main, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "open"] });
     // 화면 폭이 바뀌면 열 수가 바뀔 수 있으므로 다시 잰다(풀었다가 다시)
+    // ('더보기'처럼 폭은 그대로인데 다시 재 달라는 resize 는 풀지 않는다. 풀면 패널이 처음 자리로 돌아가 펼친 패널이 다른 열로 뛴다)
+    let lastW = innerWidth;
     const onResize = () => {
-      main.querySelectorAll<HTMLElement>("[data-packed]").forEach(unpack);
+      if (innerWidth !== lastW) {
+        lastW = innerWidth;
+        main.querySelectorAll<HTMLElement>("[data-packed]").forEach(unpack);
+      }
       schedule();
     };
     window.addEventListener("resize", onResize);
+    // 패널 안 줄(details)을 펴고 접으면 그 패널이 다른 열로 뛰지 않게 잠시 열을 지킨다(대표 지적 2026-12-07 업데이트 이력 한 줄 펼치기)
+    const onToggle = (e: Event) => holdPack(1500, e.target as Element);
+    main.addEventListener("toggle", onToggle, true);
     // 글꼴이 늦게 들어오면 줄 높이가 바뀐다
     document.fonts?.ready.then(schedule);
     return () => {
@@ -679,6 +823,7 @@ export function PanelPack() {
       ro.disconnect();
       if (frame) cancelAnimationFrame(frame);
       window.removeEventListener("resize", onResize);
+      main.removeEventListener("toggle", onToggle, true);
     };
   }, [path]);
   return null;
