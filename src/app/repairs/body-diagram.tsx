@@ -89,11 +89,6 @@ export function BodyDiagram({ initial, readOnly = false, name = "marks", car }: 
         />
       </div>
       <div className="text-sm">
-        {!readOnly && (
-          <p className="mb-2 text-xs text-[var(--muted)]">
-            기호를 고르고 그림에서 그 자리를 누르세요. 부위 안에서 누른 자리(위·아래, 앞·뒤)까지 기록됩니다. 잘못 찍은 표시는 다시 누르면 지워집니다. 수리할 곳은 O, 수리 범위 밖의 기존 손상은 D·S·C·R·W로 찍습니다. W(휠 긁힘)는 바퀴에만, D·R은 유리·램프 말고 차체에만 찍히며 못 찍는 부위는 흐리게 보입니다. 위의 면 단추(앞·왼쪽·위·오른쪽·뒤)를 누르면 한 면을 크게 봅니다.
-          </p>
-        )}
         {marks.length ? (
           <ol className="space-y-1">
             {marks.map((m, i) => (

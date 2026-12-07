@@ -683,11 +683,7 @@ export default async function RepairDetail({
                     ]}
                   />
                 )}
-                {signSkip ? (
-                  <p className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--muted)]">
-                    고객 서명은 생략합니다(설정 › 정책값 &lsquo;입고 고객 서명 생략&rsquo;이 켜짐). 위 확인 체크만 하고 마치면 마친 직원이 기록에 남습니다. 서명을 받으려면 대표가 그 값을 0으로 바꿉니다.
-                  </p>
-                ) : (
+                {!signSkip && (
                   <>
                     <TextField
                       help="ro.signerName"
@@ -717,10 +713,6 @@ export default async function RepairDetail({
                     중간 저장
                   </SubmitButton>
                 </div>
-                <p className="text-xs text-[var(--muted)]">
-                  사진은 찍을 때마다 바로 저장됩니다. 나머지 칸은 &lsquo;중간
-                  저장&rsquo;이나 서명할 때 저장됩니다.
-                </p>
               </div>
             </Card>
             {fromConsult}
@@ -1114,18 +1106,8 @@ export default async function RepairDetail({
                         label="다시 점검하는 이유"
                         required
                       />
-                      {r.status === "estimating" && (
-                        <p className="text-xs text-[var(--muted)]">
-                          견적 단계에서 다시 점검하면 진단도 다시 확인해야 합니다. 다시 확인하면 견적이 진단에 맞춰집니다(보낸 견적은 새 차수).
-                        </p>
-                      )}
                       <SubmitButton variant="secondary">다시 점검</SubmitButton>
                     </form>
-                  )}
-                  {!["intake", "checked", "estimating"].includes(r.status) && (
-                    <p className="text-xs text-[var(--muted)]">
-                      고객이 견적을 승인한 뒤라 입고 점검은 고치지 않습니다(입고 때 차 상태 기록). 손상·수리 방법은 진단에서, 금액은 견적에서 고칩니다.
-                    </p>
                   )}
                 </div>
               ) : (
