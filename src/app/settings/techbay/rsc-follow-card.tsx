@@ -44,6 +44,11 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
             <NumberField help="rsc.followFallback" name="fallbackHours" unit="시간" min={1} max={24} required defaultValue={o.fallbackHours} />
           </div>
           <RadioRow help="rsc.followPhotos" name="photos" options={ONOFF} defaultValue={o.photos ? "1" : "0"} />
+          <div className="flex flex-wrap gap-3">
+            <NumberField help="rsc.photoEvery" name="photoEvery" unit="분" min={10} max={240} required defaultValue={o.photoEvery} />
+            <NumberField help="rsc.photoKeepMonths" name="photoKeepMonths" unit="개월" min={0} max={24} required defaultValue={o.photoKeepMonths} />
+            <NumberField help="rsc.photoEdge" name="photoEdge" unit="칸" min={1200} max={4000} required defaultValue={o.photoEdge} />
+          </div>
           <details className="rounded-md border border-[var(--line)]" open>
             <summary className="cursor-pointer px-3 py-1.5 text-xs text-[var(--accent)]">관제 작업 → 우리 공정</summary>
             <div className="space-y-2 border-t border-[var(--line)] p-2">
@@ -86,7 +91,9 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
       {!canEdit && (
         <ul className="text-sm">
           <li>따라가기: {o.on ? "켬" : "끔"} · {o.every}분마다 · {o.fallbackHours}시간 못 읽으면 자동 배정으로</li>
-          <li>결과보고서 사진 받기: {o.photos ? "켬" : "끔"}</li>
+          <li>
+            결과보고서 사진 받기: {o.photos ? `켬 · ${o.photoEvery}분마다` : "끔"} · 원본 {o.photoKeepMonths ? `출고 뒤 ${o.photoKeepMonths}개월 보관 후` : "받을 때 바로"} 긴 쪽 {o.photoEdge}칸으로 줄임
+          </li>
           {tasks.map((t) => (
             <li key={t}>
               관제 {t} → {o.map[t].map(label).join("·") || "기록만"}

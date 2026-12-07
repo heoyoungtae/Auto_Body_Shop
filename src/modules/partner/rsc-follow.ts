@@ -2,7 +2,7 @@
 // - 정한 간격(처음 10분)마다 공정이 남은 테크베이 차를 관제에서 찾아 작업 기록·이동 기록을 rsc_log 에 쌓고,
 //   대응표(설정)에 따라 우리 공정의 시작·끝·담당을 채운다. 우리 앱에서 이미 끝낸 공정은 건드리지 않는다.
 // - 관제를 두 번 넘게 잇달아 못 읽으면 공장장·대표에게 알리고, 정한 시간이 지나면 관제 차도 자동 배정으로 돌아간다(rsc-follow-state).
-// - 상품화 완료 뒤에는 상품화 앱 결과보고서 사진을 받아 작업 사진으로 둔다(관제에는 사진이 없음).
+// - 상품화 앱 결과보고서 사진은 작업 중에도 받아 요청 줄별 작업 사진으로 둔다(관제에는 사진이 없음, result-photos.ts).
 import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, inspection, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
@@ -23,6 +23,7 @@ import { rscClient, rscInfo, rscPatch } from "./rsc-service";
 import { refreshCellStats } from "@/modules/repair/parts-task-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems } from "./rsc-pair";
+import { importResultPhotos, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
 
 type Actor = { id: string; roles: Role[] };
 export const RSC_NOTE = "관제에서 가져옴 · 자주 검사 기록 없음";
@@ -293,7 +294,12 @@ export async function rscFollowTick(db: Db, now = new Date(), f?: typeof fetch) 
       await failed(db, st, e, now);
     }
   } else await setState(db, { ...st, lastTry: now.toISOString() });
-  if (o.photos) await rscPhotos(db, now, f).catch(() => {});
+  // 결과보고서 사진(대표 2026-12-07): 작업 중에도 받고, 요청 줄별 공정에 놓고, 보관 기간이 지난 원본은 줄인다(result-photos.ts)
+  if (o.photos) {
+    await importResultPhotos(db, now, f, o).catch(() => {});
+    await placeOldPhotos(db, now).catch(() => {});
+  }
+  await shrinkOldPhotos(db, now, o).catch(() => {});
 }
 
 /** 작업 지시서 '관제에서 지금 읽기'(공장장·대표) */
@@ -325,79 +331,6 @@ export async function rscFollowBanner(db: Db) {
   return { lastOk: st.lastOk ?? null, error: st.lastError ?? null, fallbackHours: o.fallbackHours };
 }
 
-/** 상품화 완료된 테크베이 차의 결과보고서 사진을 작업 사진으로(차마다 한 번, 못 받으면 1시간 뒤 다시) */
-export async function rscPhotos(db: Db, now = new Date(), f?: typeof fetch) {
-  const since = new Date(now.getTime() - 14 * 86400_000);
-  const rows = await db
-    .select({ poId: portalOrder.id, extId: portalOrder.extId, payload: portalOrder.payload, woId: workOrder.id, docNo: workOrder.docNo })
-    .from(portalOrder)
-    .innerJoin(repairOrder, eq(repairOrder.consultationId, portalOrder.consultationId))
-    .innerJoin(workOrder, eq(workOrder.repairOrderId, repairOrder.id))
-    .where(and(eq(portalOrder.platform, "techbay"), eq(workOrder.status, "done"), gte(workOrder.completedAt, since)))
-    .orderBy(desc(workOrder.completedAt));
-  type P = { mediaSaved?: string; mediaTry?: string; mediaFiles?: Record<string, string> };
-  const todo = rows.filter((r) => {
-    const p = (r.payload ?? {}) as P;
-    return !p.mediaSaved && (!p.mediaTry || now.getTime() - Date.parse(p.mediaTry) > 3600_000);
-  });
-  if (!todo.length) return 0;
-  const { techbayClient } = await import("./service");
-  const tb = await techbayClient(db, null, f);
-  let saved = 0;
-  for (const r of todo.slice(0, 3)) {
-    const mark = async (p: P) => {
-      const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, r.poId));
-      await db.update(portalOrder).set({ payload: { ...((cur?.payload ?? {}) as object), ...p } }).where(eq(portalOrder.id, r.poId));
-    };
-    const d = await tb.orderReport(r.extId).catch(() => null);
-    if (!d || d.state.status !== "completed") {
-      await mark({ mediaTry: now.toISOString() });
-      continue;
-    }
-    // 결과보고서 사진 자리(팝업 /api/techbay-media 의 item·photo 와 같음: item -1 = 전체 사진)
-    const urls = [...(d.report.images ?? []).map((url, i) => ({ url, key: `-1:${i}` })), ...d.report.items.flatMap((it, ii) => (it.urls ?? []).map((url, i) => ({ url, key: `${ii}:${i}` })))];
-    const files: Record<string, string> = {};
-    const steps = (await db.select().from(workStep).where(eq(workStep.workOrderId, r.woId))).filter((s) => s.process !== "rework").sort((a, b) => b.seq - a.seq);
-    const target = steps[0];
-    if (!target) {
-      await mark({ mediaSaved: now.toISOString() });
-      continue;
-    }
-    const paths: string[] = [];
-    let missed = 0;
-    for (const { url, key } of urls) {
-      if (target.photos.length + paths.length >= 12) break;
-      try {
-        const res = await tb.media(url);
-        if (!res.ok) {
-          missed++;
-          continue;
-        }
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        const type = bytes.length <= 15 * 1024 * 1024 ? sniffImage(bytes) : null;
-        if (!type) continue; // 영상·큰 파일은 상품화 앱에서 본다
-        const path = await storeFile(`wo/${r.docNo}`, bytes, IMAGE_TYPES[type]);
-        paths.push(path);
-        files[key] = path;
-      } catch {
-        missed++;
-      }
-    }
-    if (missed && !paths.length) {
-      await mark({ mediaTry: now.toISOString() });
-      continue;
-    }
-    if (paths.length) {
-      const [cur] = await db.select({ photos: workStep.photos }).from(workStep).where(eq(workStep.id, target.id));
-      await db.update(workStep).set({ photos: [...(cur?.photos ?? []), ...paths] }).where(eq(workStep.id, target.id));
-      await writeAudit(db, { actorId: null, action: "work.rsc_photos", entityType: "work_order", entityId: r.docNo, after: { step: target.process, photos: paths.length } });
-    }
-    await mark({ mediaSaved: now.toISOString(), mediaFiles: files });
-    saved += paths.length;
-  }
-  return saved;
-}
-
 /** 이 수리 건에 쌓인 관제 기록 수(작업 지시서 표시용) */
 export async function rscLogCount(db: Db, roId: string) {
   return (await db.select({ id: rscLog.id }).from(rscLog).where(eq(rscLog.repairOrderId, roId))).length;
@@ -418,6 +351,9 @@ export async function rscFollowSettings(db: Db, actor: Actor, input: FollowOpts)
   if (!can(actor, "settings.edit")) throw new UserError("관제 따라가기 기준은 대표가 정합니다");
   if (!Number.isInteger(input.every) || input.every < 5 || input.every > 60) throw new UserError("읽는 간격은 5~60분입니다");
   if (!Number.isInteger(input.fallbackHours) || input.fallbackHours < 1 || input.fallbackHours > 24) throw new UserError("자동 배정으로 돌아가는 시간은 1~24시간입니다");
+  if (!Number.isInteger(input.photoEvery) || input.photoEvery < 10 || input.photoEvery > 240) throw new UserError("결과보고서 사진 읽는 간격은 10~240분입니다");
+  if (!Number.isInteger(input.photoEdge) || input.photoEdge < 1200 || input.photoEdge > 4000) throw new UserError("사진 줄이는 크기는 1200~4000칸입니다");
+  if (!Number.isInteger(input.photoKeepMonths) || input.photoKeepMonths < 0 || input.photoKeepMonths > 24) throw new UserError("원본 보관 기간은 0~24개월입니다");
   const { isProcess } = await import("@/modules/repair/work-rules");
   const map: Record<string, string[]> = {};
   for (const [k, ps] of Object.entries(input.map)) {
@@ -428,7 +364,7 @@ export async function rscFollowSettings(db: Db, actor: Actor, input: FollowOpts)
   const users = new Set((await db.select({ id: appUser.id }).from(appUser)).map((u) => u.id));
   const names = Object.fromEntries(Object.entries(input.names).filter(([k, v]) => k.trim() && users.has(v)));
   const before = await followOpts(db);
-  const next: FollowOpts = { on: input.on, every: input.every, fallbackHours: input.fallbackHours, photos: input.photos, map, names };
+  const next: FollowOpts = { on: input.on, every: input.every, fallbackHours: input.fallbackHours, photos: input.photos, photoEvery: input.photoEvery, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, map, names };
   await rscPatch(db, { follow: next }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "rsc.follow_settings", entityType: "app_config", entityId: "techbay-rsc", before, after: next });
 }
