@@ -9,11 +9,15 @@ import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { saveSubPartsAction, settleNewPartAction } from "./actions";
-import { listNewParts } from "@/modules/repair/new-parts";
-import { SelectField } from "../../_input";
+import { listNewParts, listStoppedParts } from "@/modules/repair/new-parts";
+import { HelpButton } from "../../_help-drawer";
+import { AutoSubmit } from "../../money/accounts/ledger/auto-submit";
 import { seoulDate } from "@/modules/platform/time";
 import { loadWords } from "@/modules/partner/techbay-check";
 import { BasisTabs } from "../_basis-tabs";
+
+/** 새로 적은 부위 줄의 작은 단추(한 줄에 모으려고 기본 단추보다 낮게) */
+const MINI = "inline-flex h-8 items-center rounded-md border border-[var(--line-strong)] px-2 text-xs font-medium hover:bg-[var(--surface-2)]";
 
 /** 차 부위·세부 부위: 그림의 큰 부위는 고정이고, 그 안의 세부 부품 이름만 공업사가 더한다 */
 export default async function BodyPartsPage({ searchParams }: { searchParams: Promise<{ part?: string; error?: string; notice?: string }> }) {
@@ -21,7 +25,7 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   const canEdit = can(user, "diag.confirm");
   const db = await getDb();
-  const [extras, words, fresh] = await Promise.all([loadSubParts(db), loadWords(db), listNewParts(db)]);
+  const [extras, words, fresh, stopped] = await Promise.all([loadSubParts(db), loadWords(db), listNewParts(db), listStoppedParts(db)]);
   const pick = canEdit && part && isPart(part) ? part : null;
   return (
     <>
@@ -40,47 +44,66 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
-                    <th className="py-1.5 pr-3 font-medium">부위(가장 가까운 부위 › 적은 이름)</th>
-                    <th className="py-1.5 pr-3 text-right font-medium">쓴 횟수</th>
-                    <th className="py-1.5 pr-3 font-medium">마지막</th>
-                    {canEdit && <th className="py-1.5 font-medium">정리</th>}
+                    <th className="py-1.5 pr-3 font-medium whitespace-nowrap">부위 › 적은 이름</th>
+                    <th className="py-1.5 pr-3 text-right font-medium whitespace-nowrap">횟수</th>
+                    <th className="py-1.5 pr-3 font-medium whitespace-nowrap">마지막</th>
+                    {canEdit && (
+                      <th className="py-1.5 font-medium">
+                        <span className="inline-flex items-center gap-1">
+                          정리
+                          <HelpButton topic={{ kind: "field", id: "set.newPartTarget" }} name="정리" />
+                        </span>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
                   {fresh.map((r) => (
-                    <tr key={`${r.part}:${r.name}`} className="align-top">
-                      <td className="py-1.5 pr-3">
+                    <tr key={`${r.part}:${r.name}`} className="align-middle">
+                      <td className="py-1 pr-3">
                         <b>{partLabel(r.part)}</b> › {r.name}
-                        {r.requested && <span className="ml-2 rounded border border-[var(--warn)] px-1 text-xs text-[var(--warn)]">정식 부위 요청함</span>}
+                        {r.requested && <span className="ml-2 rounded border border-[var(--warn)] px-1 text-xs text-[var(--warn)]" title="정식 부위 요청함">요청함</span>}
                       </td>
-                      <td className="py-1.5 pr-3 text-right tabular-nums">{r.uses}</td>
-                      <td className="py-1.5 pr-3 whitespace-nowrap">{r.lastAt ? seoulDate(r.lastAt) : "—"}</td>
+                      <td className="py-1 pr-3 text-right tabular-nums">{r.uses}</td>
+                      <td className="py-1 pr-3 whitespace-nowrap">{r.lastAt ? seoulDate(r.lastAt) : "—"}</td>
                       {canEdit && (
-                        <td className="py-1.5">
-                          <form action={settleNewPartAction} className="flex flex-wrap items-end gap-1.5">
-                            <input type="hidden" name="part" value={r.part} />
-                            <input type="hidden" name="name" value={r.name} />
-                            <SubmitButton name="action" value="promote">
-                              세부 부위로 올리기
-                            </SubmitButton>
-                            {!r.requested && (
-                              <SubmitButton variant="secondary" name="action" value="request">
-                                정식 부위 요청
-                              </SubmitButton>
-                            )}
-                            <SubmitButton variant="secondary" name="action" value="keep">
-                              그대로 두기
-                            </SubmitButton>
-                          </form>
-                          {r.options.length > 0 && (
-                            <form action={settleNewPartAction} className="mt-1 flex flex-wrap items-end gap-1.5">
+                        <td className="py-1">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <form action={settleNewPartAction} className="flex items-center gap-1">
                               <input type="hidden" name="part" value={r.part} />
                               <input type="hidden" name="name" value={r.name} />
-                              <input type="hidden" name="action" value="merge" />
-                              <SelectField help="set.newPartTarget" name="target" required placeholder="고르기" options={r.options.map((o) => ({ value: o, label: o }))} />
-                              <SubmitButton variant="secondary">합치기</SubmitButton>
+                              <button type="submit" name="action" value="promote" title="세부 부위 목록에 올리기(다음부터 진단 목록에 나옴)" className={`${MINI} border-[var(--accent)] text-[var(--accent)]`}>
+                                ＋ 목록에
+                              </button>
+                              {!r.requested && (
+                                <button type="submit" name="action" value="request" title="정식 부위 요청(차 그림에 칸을 그려야 해서 개발로 추가)" className={MINI}>
+                                  정식 요청
+                                </button>
+                              )}
+                              <button type="submit" name="action" value="keep" title="적용 그만하기(이 목록에서만 뺌. 기록은 그대로, 아래에서 되살림)" className={MINI}>
+                                그만
+                              </button>
                             </form>
-                          )}
+                            {r.options.length > 0 && (
+                              <form action={settleNewPartAction}>
+                                <input type="hidden" name="part" value={r.part} />
+                                <input type="hidden" name="name" value={r.name} />
+                                <input type="hidden" name="action" value="merge" />
+                                <AutoSubmit>
+                                  <select data-assist="grid" name="target" defaultValue="" aria-label="합칠 이름" title="같은 부품이면 있는 이름으로 합치기(고르면 바로 합침. 견적 줄 이름·금액은 그대로)" className={`${MINI} w-32 bg-[var(--surface)]`}>
+                                    <option value="" disabled>
+                                      합치기…
+                                    </option>
+                                    {r.options.map((o) => (
+                                      <option key={o} value={o}>
+                                        {o}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </AutoSubmit>
+                              </form>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -92,6 +115,29 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
             <p className="text-sm text-[var(--muted)]">정리할 이름이 없습니다. 견적의 &lsquo;목록에 없는 부위 넣기&rsquo;나 진단 &lsquo;세부 부위&rsquo; 칸에 목록에 없는 이름을 적으면 여기에 모입니다.</p>
           )}
           {!canEdit && fresh.length > 0 && <p className="mt-2 text-sm">정리는 공장장·대표가 합니다.</p>}
+          {stopped.length > 0 && (
+            <details className="mt-3 border-t border-[var(--line)] pt-2">
+              <summary className="cursor-pointer text-sm text-[var(--muted)]">적용 그만한 이름 {stopped.length}개</summary>
+              <ul className="mt-1 divide-y divide-[var(--line)] text-sm">
+                {stopped.map((r) => (
+                  <li key={`${r.part}:${r.name}`} className="flex flex-wrap items-center gap-2 py-1.5">
+                    <span className="min-w-0 flex-1">
+                      <b>{partLabel(r.part)}</b> › {r.name} <span className="text-xs text-[var(--muted)]">{r.uses}번 · {r.lastAt ? seoulDate(r.lastAt) : "—"}</span>
+                    </span>
+                    {canEdit && (
+                      <form action={settleNewPartAction}>
+                        <input type="hidden" name="part" value={r.part} />
+                        <input type="hidden" name="name" value={r.name} />
+                        <button type="submit" name="action" value="restore" title="'새로 적은 부위' 목록으로 되돌리기" className={MINI}>
+                          되살리기
+                        </button>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </Card>
       </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
