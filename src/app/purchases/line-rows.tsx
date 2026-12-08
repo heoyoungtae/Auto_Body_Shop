@@ -375,9 +375,8 @@ export function LineRows({
       )}
       {note && <p className="text-sm text-[var(--accent)]">{note}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
-        <button type="button" className="rounded-md border border-[var(--accent)] px-3 py-1.5 text-sm text-[var(--accent)] hover:bg-[var(--accent-soft)]" onClick={() => setDialog({ name: "" })}>
-          + 새 품목 등록
-        </button>
+        {/* 따로 있던 '+ 새 품목 등록' 단추는 뺌(대표 2026-12-08 중복): 품목 칸에 친 이름이 목록에 없을 때 줄 아래 '새 품목으로 등록' */}
+        <span />
         {submit && (
           <SubmitButton variant="secondary" disabled={!filled.length}>
             {filled.length ? `${filled.length}줄 한꺼번에 넣기` : "품목을 적으면 넣을 수 있습니다"}

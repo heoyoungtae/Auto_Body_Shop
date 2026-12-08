@@ -236,7 +236,7 @@ export async function commitQuote(db: Db, actor: Actor, id: string, input: Commi
   mustManage(actor);
   const q = await quoteRow(db, id);
   if (q.status !== "draft") throw new QuoteError("이미 등록을 마친 견적서입니다");
-  if (!input.supplierId) throw new QuoteError("견적 업체를 골라 주세요. 목록에 없으면 '+ 새 업체'로 등록합니다");
+  if (!input.supplierId) throw new QuoteError("견적 업체를 골라 주세요. 찾아도 없으면 '새 매입처 등록'으로 등록합니다");
   const [sup] = await db.select({ id: supplier.id, name: supplier.name, status: supplier.status }).from(supplier).where(eq(supplier.id, input.supplierId));
   if (!sup) throw new QuoteError("업체를 찾을 수 없습니다");
   if (sup.status === "stopped" || sup.status === "rejected") throw new QuoteError(`${sup.name}은(는) 거래하지 않는 업체입니다`);

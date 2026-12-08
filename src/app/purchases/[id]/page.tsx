@@ -133,8 +133,10 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             <AssistForm id={`po-head-${id}`} action={orderAction} fresh={freshHead} className="grid gap-3 md:grid-cols-2">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="intent" value="header" />
-              <SupplierPicker helpKey="po.supplierId" required defaultValue={o.supplierId ?? null} suppliers={supOpts} canCreate={can(user, "supplier.manage")} placeholder="업체 이름(일부 글자·초성, (주) 빼고)" />
-              <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={o.dueOn ?? ""} from={o.estimateId && o.dueOn ? "출고 약속일" : undefined} quick={["tomorrow", "week"]} />
+              <section className="fld-row md:col-span-2">
+                <SupplierPicker helpKey="po.supplierId" required defaultValue={o.supplierId ?? null} suppliers={supOpts} canCreate={can(user, "supplier.manage")} />
+                <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={o.dueOn ?? ""} from={o.estimateId && o.dueOn ? "출고 약속일" : undefined} inlineDay />
+              </section>
               {(() => {
                 const sp = sups.find((x) => x.id === o.supplierId);
                 return (
@@ -208,7 +210,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                   {nm(o.approvedBy)}이(가) {fmtTime(o.approvedAt)} 승인했습니다. 업체에 발주서를 보내고 기록하세요.
                 </p>
                 <RadioRow help="po.via" name="via" required options={Object.entries(SENT_VIA).map(([value, label]) => ({ value, label }))} />
-                <DateField help="po.replyDueOn" name="replyDueOn" min={today} defaultValue={o.dueOn ?? ""} quick={["tomorrow", "week"]} />
+                <DateField help="po.replyDueOn" name="replyDueOn" min={today} defaultValue={o.dueOn ?? ""} inlineDay />
                 <SubmitButton>보냈음</SubmitButton>
               </AssistForm>
             ) : (
@@ -224,7 +226,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             <AssistForm id={`po-reply-${id}`} action={orderAction} className="mt-2 flex flex-wrap items-end gap-2">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="intent" value="reply" />
-              <DateField help="po.replyDueOn" name="replyDueOn" required defaultValue={o.replyDueOn ?? ""} quick={["tomorrow", "week"]} />
+              <DateField help="po.replyDueOn" name="replyDueOn" required defaultValue={o.replyDueOn ?? ""} inlineDay />
               <SubmitButton variant="secondary">납기 회신 저장</SubmitButton>
             </AssistForm>
           )}

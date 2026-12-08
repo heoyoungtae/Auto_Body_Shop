@@ -386,7 +386,7 @@ const parse = (s: string) => {
 };
 
 /** 날짜 칸: 빠른 선택 단추, 요일·며칠 뒤 표시 */
-export function DateField({ help, name, label, required, from, defaultValue, min, quick = ["today", "tomorrow", "week", "nextMonth"], plain }: Common & { defaultValue?: string; min?: string; quick?: ("today" | "tomorrow" | "week" | "nextMonth")[]; /** 요일 줄 없이 칸만(제목에 이미 날짜·요일이 있는 한 줄 조회용) */ plain?: boolean }) {
+export function DateField({ help, name, label, required, from, defaultValue, min, quick = ["today", "tomorrow", "week", "nextMonth"], plain, inlineDay }: Common & { defaultValue?: string; min?: string; quick?: ("today" | "tomorrow" | "week" | "nextMonth")[]; /** 요일 줄 없이 칸만(제목에 이미 날짜·요일이 있는 한 줄 조회용) */ plain?: boolean; /** 요일을 날짜 칸 안에 보이고 빠른 단추·아래 설명 줄은 뺀다(대표 2026-12-08 발주서 요청 납기) */ inlineDay?: boolean }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const ref = useRef<HTMLInputElement>(null);
@@ -410,7 +410,8 @@ export function DateField({ help, name, label, required, from, defaultValue, min
       }
     : null;
   return (
-    <Shell fit id={id} helpKey={help} label={label} required={required} error={v.error} from={from} aside={val && today && !plain ? <p className="mt-0.5 text-xs text-[var(--muted)]">{dayLabel(val, today)}</p> : null}>
+    <Shell fit id={id} helpKey={help} label={label} required={required} error={v.error} from={from} aside={val && today && !plain && !inlineDay ? <p className="mt-0.5 text-xs text-[var(--muted)]">{dayLabel(val, today)}</p> : null}>
+      <span className="relative inline-block max-w-full">
       <input
         ref={ref}
         id={id}
@@ -430,10 +431,16 @@ export function DateField({ help, name, label, required, from, defaultValue, min
           setVal(e.currentTarget.value);
           v.revalidate(e.currentTarget);
         }}
-        style={{ width: "11em", maxWidth: "100%" }}
+        style={{ width: inlineDay ? "13em" : "11em", maxWidth: "100%" }}
         className={`h-11 ${inputBox}`}
       />
-      {chips && (
+      {inlineDay && /^\d{4}-\d{2}-\d{2}$/.test(val) && (
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 right-10 flex items-center text-base">
+          ({"일월화수목금토"[new Date(`${val}T00:00:00Z`).getUTCDay()]})
+        </span>
+      )}
+      </span>
+      {chips && !inlineDay && quick.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {quick.map((q) => (
             <button key={q} type="button" onClick={() => set(chips[q][1])} className="min-h-8 rounded-full border border-[var(--line-strong)] px-2.5 text-xs hover:bg-[var(--surface-2)]">

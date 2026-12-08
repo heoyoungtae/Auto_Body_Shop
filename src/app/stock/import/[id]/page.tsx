@@ -52,7 +52,7 @@ export default async function QuoteReviewPage({ params, searchParams }: { params
               업체: <b>{supplier.name}</b> {supplier.bizNo && <span className="text-xs text-[var(--muted)]">({supplier.bizNo})</span>} {supplier.status === "candidate" && <Badge tone="warn">후보 업체 · 등록 평가 전</Badge>}
             </p>
           ) : (
-            <p className="text-[var(--warn)]">협력업체 대장에서 이 업체를 찾지 못했습니다. 아래에서 고르거나 &apos;+ 새 업체&apos;로 등록하세요(상호·사업자번호가 미리 들어갑니다).</p>
+            <p className="text-[var(--warn)]">협력업체 대장에서 이 업체를 찾지 못했습니다. 아래에서 고르거나 아래에서 고르거나 &apos;+ 새 업체&apos;로 등록하세요apos;새 매입처 등록아래에서 고르거나 &apos;+ 새 업체&apos;로 등록하세요apos;으로 등록하세요(상호·사업자번호가 미리 들어갑니다).</p>
           )}
           {edit && (
             <AssistForm id={`quote-sup-${q.id}`} action={quoteSupplierAction} guard={false} bar={false}>

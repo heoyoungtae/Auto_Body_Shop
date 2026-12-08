@@ -1,5 +1,5 @@
 "use client";
-// 주 거래 업체 찾기 칸: 이름·초성으로 찾아 고르고, 없으면 '+ 새 업체'로 옆 창에서 바로 등록한다(화면을 떠나지 않음).
+// 매입처 찾기 칸: 이름·초성으로 찾아 고르고, 찾아도 없으면 '새 매입처 등록'으로 옆 창에서 바로 등록한다(화면을 떠나지 않음).
 // 새 업체 창은 품목 폼 밖(body)에 그려서 폼 안에 폼이 생기지 않게 하고, 적던 품목 내용은 그대로 둔다.
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -29,7 +29,7 @@ export function SupplierPicker({
   newBizNo,
   submitOnPick = false,
   name = "supplierId",
-  placeholder = "업체 이름(일부 글자·초성, (주) 빼고)",
+  placeholder = "매입처 이름(일부 글자·초성, (주) 빼고)",
   required = false,
   from,
   emptyLabel = "업체 미정(비워 두기)",
@@ -211,7 +211,7 @@ export function SupplierPicker({
               ))}
               {!hits.length && (
                 <li className="px-3 py-1.5 text-[var(--muted)]">
-                  '{q}' 업체가 없습니다.
+                  &apos;{q}&apos; 매입처가 없습니다.
                   {canCreate && (
                     <button
                       type="button"
@@ -221,7 +221,7 @@ export function SupplierPicker({
                       }}
                       className="ml-1 font-medium text-[var(--accent)]"
                     >
-                      새 업체로 등록
+                      새 매입처 등록
                     </button>
                   )}
                 </li>
@@ -230,17 +230,29 @@ export function SupplierPicker({
             document.body,
           )}
           </div>
-          {canCreate && (
-            <button type="button" onClick={() => setAdding(true)} className={buttonClass("secondary")}>
-              + 새 업체
-            </button>
-          )}
         </div>
         <input ref={hidden} type="hidden" name={name} value={value} />
         {/* 반드시 고르는 칸: 빈 채로 보내지 않게(숨은 칸은 브라우저가 검사하지 않음) */}
         {required && <input data-assist="group" tabIndex={-1} aria-hidden required value={value} onChange={() => {}} onFocus={() => document.getElementById(id)?.focus()} className="pointer-events-none absolute h-px w-px opacity-0" />}
         {notice && <p className="mt-1 text-xs text-[var(--ok)]">{notice}</p>}
-        {!value && q && !open && <p className="mt-1 text-xs text-[var(--warn)]">{required ? "목록에서 업체를 골라야 저장됩니다." : "목록에서 업체를 고르지 않아 비어 있게 저장됩니다."}</p>}
+        {/* 찾아도 안 나올 때만 '새 매입처 등록'(대표 2026-12-08, 새 품목 등록과 같은 방식). 늘 보이던 '+ 새 업체' 단추는 뺐다 */}
+        {!value && !q && !open && newName && canCreate && (
+          <p className="mt-1 text-xs">
+            <button type="button" onClick={() => setAdding(true)} className="font-medium text-[var(--accent)] underline">
+              &apos;{newName}&apos; 새 매입처 등록
+            </button>
+          </p>
+        )}
+        {!value && q && !open && (
+          <p className="mt-1 text-xs text-[var(--warn)]">
+            {hits.length ? (required ? "목록에서 매입처를 골라야 저장됩니다." : "목록에서 매입처를 고르지 않아 비어 있게 저장됩니다.") : `'${q}' 매입처가 없습니다.`}
+            {!hits.length && canCreate && (
+              <button type="button" onClick={() => setAdding(true)} className="ml-1 font-medium text-[var(--accent)] underline">
+                새 매입처 등록
+              </button>
+            )}
+          </p>
+        )}
       </Shell>
       {adding && (
         <QuickSupplier
@@ -253,7 +265,7 @@ export function SupplierPicker({
             setList((l) => [...l, opt].sort((a, b) => a.name.localeCompare(b.name, "ko")));
             pick(opt);
             setAdding(false);
-            setNotice(`${s.name}을(를) 후보 업체로 등록하고 골랐습니다. 정식 발주 전에 협력업체 화면에서 등록 평가를 하세요.`);
+            setNotice(`${s.name}을(를) 후보 매입처로 등록하고 골랐습니다. 정식 발주 전에 협력업체 화면에서 등록 평가를 하세요.`);
           }}
         />
       )}
@@ -273,8 +285,8 @@ function QuickSupplier({ initialName, initialBizNo = "", kind, onClose, onDone }
   }, [onClose]);
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="새 업체 간이 등록" className="h-full w-full max-w-md overflow-y-auto bg-[var(--bg)] p-3 shadow-xl">
-        <Card title="새 업체 간이 등록" help={{ kind: "panel", id: "stock.quickSupplier" }}>
+      <div role="dialog" aria-modal="true" aria-label="새 매입처 간이 등록" className="h-full w-full max-w-md overflow-y-auto bg-[var(--bg)] p-3 shadow-xl">
+        <Card title="새 매입처 간이 등록" help={{ kind: "panel", id: "stock.quickSupplier" }}>
           <form
             className="grid gap-3"
             onSubmit={async (e) => {
