@@ -10,6 +10,7 @@ export const ENTITY: Record<string, { noun: string; area: Area; href: string }> 
   estimate: { noun: "견적", area: "수리", href: "/estimates" },
   repair_statement: { noun: "정비명세서", area: "수리", href: "/repairs" },
   work_order: { noun: "작업 지시서", area: "수리", href: "/work" },
+  photo: { noun: "수리 사진", area: "수리", href: "/repairs/photos" },
   insurance_claim: { noun: "보험 청구", area: "수리", href: "/claims" },
   customer: { noun: "고객", area: "고객·상담", href: "/customers" },
   vehicle: { noun: "차량", area: "고객·상담", href: "/customers" },
@@ -147,6 +148,7 @@ export const SKIP_ACTIONS = new Set([
   "work.finish_group",
   "work.rsc",
   "work.rsc_photos",
+  "work.photo_times",
   "equipment.check",
   "journal.close",
 ]);
@@ -165,6 +167,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "repair.damage_save": "손상 진단 기록",
   "repair.damage_remove": "손상 진단 줄 지움",
   "repair.damage_photo_add": "손상 부위 사진 올림",
+  "work.photo_stage": "수리 사진 공정 고침",
   "repair.damage_photo_remove": "손상 부위 사진 지움",
   "repair.sub_parts": "차 세부 부위 목록 바꿈",
   "estimate.detach_rules": "견적 자동 규칙(함께 떼는 부품) 바꿈",

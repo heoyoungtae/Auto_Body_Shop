@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import { photoTakenAt } from "@/modules/platform/photo-time";
+import { placeAt, stageAt, trustSpans, type StepSpan } from "@/modules/repair/photo-stage";
+
+/** IFD0(Exif 포인터) → Exif IFD(DateTimeOriginal·OffsetTimeOriginal) 를 담은 작은 JPEG 앞머리 */
+function jpegWithExif(dt: string, off: string | null, le = true): Uint8Array {
+  const b: number[] = [];
+  const u16 = (v: number) => (le ? b.push(v & 255, v >> 8) : b.push(v >> 8, v & 255));
+  const u32 = (v: number) => (le ? b.push(v & 255, (v >> 8) & 255, (v >> 16) & 255, v >>> 24) : b.push(v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255));
+  b.push(...(le ? [0x49, 0x49] : [0x4d, 0x4d]));
+  u16(42);
+  u32(8);
+  // IFD0: 1 칸(Exif 포인터)
+  u16(1);
+  u16(0x8769);
+  u16(4);
+  u32(1);
+  u32(26);
+  u32(0);
+  // Exif IFD at 26
+  const n = off ? 2 : 1;
+  u16(n);
+  const dataAt = 26 + 2 + n * 12 + 4;
+  u16(0x9003);
+  u16(2);
+  u32(20);
+  u32(dataAt);
+  if (off) {
+    u16(0x9011);
+    u16(2);
+    u32(7);
+    u32(dataAt + 20);
+  }
+  u32(0);
+  for (const c of dt) b.push(c.charCodeAt(0));
+  b.push(0);
+  if (off) {
+    for (const c of off) b.push(c.charCodeAt(0));
+    b.push(0);
+  }
+  const tiff = Uint8Array.from(b);
+  const len = tiff.length + 8;
+  return Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xe1, len >> 8, len & 255, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff, 0xff, 0xda, 0, 2]);
+}
+
+describe("사진 찍은 시각 읽기", () => {
+  it("DateTimeOriginal + 시간대", () => {
+    expect(photoTakenAt(jpegWithExif("2026:12:07 16:12:40", "+09:00"))?.toISOString()).toBe("2026-12-07T07:12:40.000Z");
+  });
+  it("시간대가 없으면 한국 시각, 빅엔디언도", () => {
+    expect(photoTakenAt(jpegWithExif("2026:12:04 10:22:23", null, false))?.toISOString()).toBe("2026-12-04T01:22:23.000Z");
+  });
+  it("EXIF 없음·JPEG 아님·잘린 파일은 null", () => {
+    expect(photoTakenAt(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xda]))).toBeNull();
+    expect(photoTakenAt(Uint8Array.from([0x89, 0x50, 0x4e, 0x47]))).toBeNull();
+    expect(photoTakenAt(jpegWithExif("2026:12:07 16:12:40", "+09:00").subarray(0, 40))).toBeNull();
+  });
+});
+
+const T = (hm: string) => new Date(`2026-12-07T${hm}:00+09:00`);
+const steps: StepSpan[] = [
+  { id: "a", process: "detach", part: "앞범퍼", startedAt: T("09:00"), endedAt: T("09:30") },
+  { id: "b", process: "sheet", part: "차체", startedAt: T("09:40"), endedAt: T("11:00") },
+  { id: "c", process: "paint", part: "앞범퍼", startedAt: T("10:00"), endedAt: T("12:00") },
+  { id: "d", process: "assemble", part: "앞범퍼", startedAt: T("13:00"), endedAt: T("13:30") },
+];
+
+describe("찍은 시각 → 공정", () => {
+  it("첫 시작 전 손상 전, 끝난 뒤 여유 지나면 완성, 시각 없으면 작업 중", () => {
+    expect(stageAt(T("08:50"), steps, 15).stage).toBe("before");
+    expect(stageAt(T("13:40"), steps, 15).stage).toBe("assemble");
+    expect(stageAt(T("13:50"), steps, 15).stage).toBe("done");
+    expect(stageAt(null, steps, 15).stage).toBe("work");
+  });
+  it("겹치면 같은 파츠 먼저, 그다음 나중에 시작한 작업", () => {
+    expect(stageAt(T("10:30"), steps, 15, "차체").stage).toBe("sheet");
+    expect(stageAt(T("10:30"), steps, 15, "앞범퍼").stage).toBe("paint");
+    expect(stageAt(T("10:30"), steps, 15).stage).toBe("paint");
+  });
+  it("작업 사이 빈 시간은 바로 앞에 끝난 작업", () => {
+    expect(stageAt(T("12:40"), steps, 15).stage).toBe("paint");
+  });
+  it("조색·마스킹·건조는 도장 칸", () => {
+    expect(stageAt(T("10:10"), [{ id: "x", process: "mask", part: null, startedAt: T("10:00"), endedAt: T("10:20") }], 0).stage).toBe("paint");
+  });
+});
+
+describe("몰아 누른 관제 시각 빼기", () => {
+  it("시작~끝 3분 안·끝 3칸 몰림·저절로 완료는 뺀다", () => {
+    const xs: StepSpan[] = [
+      { id: "ok", process: "sheet", part: "차체", startedAt: T("09:00"), endedAt: T("10:00") },
+      { id: "quick", process: "paint", part: "차체", startedAt: T("17:00"), endedAt: T("17:01") },
+      { id: "b1", process: "detach", part: "앞범퍼", startedAt: T("09:00"), endedAt: T("18:00") },
+      { id: "b2", process: "paint", part: "앞범퍼", startedAt: T("10:00"), endedAt: T("18:01") },
+      { id: "b3", process: "assemble", part: "앞범퍼", startedAt: T("11:00"), endedAt: T("18:02") },
+      { id: "auto", process: "assemble", part: "차체", startedAt: T("11:00"), endedAt: T("19:00"), auto: true },
+    ];
+    const t = trustSpans(xs, 3);
+    expect(t.spans.map((s) => s.id)).toEqual(["ok"]);
+    expect(t.doubt).toBe(true);
+    expect(trustSpans(xs.slice(0, 1), 3).doubt).toBe(false);
+    expect(trustSpans(xs, 0).spans.length).toBe(5);
+  });
+});
+
+describe("찍은 자리", () => {
+  it("그 시각에 그 파츠가 있던 마지막 자리", () => {
+    const mv = [
+      { part: "앞범퍼", to: "샌딩룸#12-1", at: T("09:00") },
+      { part: "앞범퍼", to: "도장룸#1", at: T("10:00") },
+      { part: "차체", to: "A구역", at: T("09:30") },
+    ];
+    expect(placeAt(T("10:30"), mv, "앞범퍼")).toBe("도장룸#1");
+    expect(placeAt(T("09:45"), mv, "차체")).toBe("A구역");
+    expect(placeAt(T("08:00"), mv, "앞범퍼")).toBeNull();
+    expect(placeAt(T("09:40"), mv, null)).toBe("A구역");
+  });
+});

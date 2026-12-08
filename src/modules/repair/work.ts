@@ -80,6 +80,7 @@ import {
   type GroupKey,
   type StepDraft,
 } from "./work-rules";
+import { noteAppPhoto } from "./photo-meta";
 
 export class WorkError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -963,6 +964,7 @@ export async function addStepPhoto(
   if (s.photos.length >= 12)
     throw new WorkError("공정당 사진은 12장까지입니다");
   const path = await storeFile(`wo/${w.docNo}`, bytes, IMAGE_TYPES[type]);
+  await noteAppPhoto(db, path, bytes);
   await db
     .update(workStep)
     .set({ photos: [...s.photos, path] })

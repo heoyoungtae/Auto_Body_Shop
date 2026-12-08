@@ -158,7 +158,8 @@ export function ListTools({ csv }: { csv: string }) {
     const head = here.current?.closest("section")?.querySelector<HTMLElement>(":scope > .fold-head");
     if (!head) return;
     const el = document.createElement("span");
-    el.className = "no-print ml-auto flex gap-1.5";
+    // 패널 제목 줄에 다른 아이콘 묶음(data-head-actions)이 있으면 그 바로 뒤에 붙는다(사진 기록 ☰·▦)
+    el.className = "no-print ml-auto flex gap-1.5 [[data-head-actions]~&]:ml-0";
     el.dataset.listTools = "";
     head.appendChild(el);
     setSlot(el);

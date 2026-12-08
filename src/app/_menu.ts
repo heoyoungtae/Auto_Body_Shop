@@ -113,6 +113,7 @@ export const MENU: MenuGroup[] = [
         href: "/repairs?f=qc",
         std: "STD-05",
       },
+      { label: "수리 사진 기록", href: "/repairs/photos", std: "STD-04" },
       // 출고 다음은 돈 받기. 원래 자리는 회계 › 청구·수납(대표 결정 2026-11-23)
       {
         label: "수납",

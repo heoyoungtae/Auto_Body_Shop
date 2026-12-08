@@ -31,11 +31,15 @@ export type FollowOpts = {
   photoEdge: number;
   /** 원본을 출고 뒤 몇 개월 그대로 두나(0이면 받을 때 바로 줄임, 0~24) */
   photoKeepMonths: number;
+  /** 사진 공정 나누기: 작업이 끝난 뒤 이 분까지 찍은 사진은 그 작업 사진(0~120, 대표 2026-12-09) */
+  photoMargin: number;
+  /** 몰아 누름으로 보는 분: 시작~끝이 이 안이거나 이 안에 끝이 3칸 이상 몰리면 사진 나누기에 쓰지 않음(0~30) */
+  photoBurst: number;
   map: Record<string, string[]>;
   /** 관제 작업자 이름 → 우리 직원 id(이름이 같으면 따로 안 적어도 됨) */
   names: Record<string, string>;
 };
-export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, photoEvery: 30, photoEdge: 2400, photoKeepMonths: 3, map: FOLLOW_MAP_DEFAULT, names: {} };
+export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, photoEvery: 30, photoEdge: 2400, photoKeepMonths: 3, photoMargin: 15, photoBurst: 3, map: FOLLOW_MAP_DEFAULT, names: {} };
 
 /** shape: 관제 모양이 바뀌었거나 로그인을 멈춰 둔 까닭(대표 2026-12-07). 있으면 기다리지 않고 바로 우리 앱 방식으로 */
 export type FollowState = { lastTry?: string | null; lastOk?: string | null; fails?: number; lastError?: string | null; alertedAt?: string | null; shape?: string | null };

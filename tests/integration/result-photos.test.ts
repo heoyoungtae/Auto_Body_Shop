@@ -6,10 +6,11 @@ import sharp from "sharp";
 import { asc, eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { estimate, estimateLine, portalOrder, repairOrder, repairStatement, roDamage, workStep } from "@/db/schema";
+import { estimate, estimateLine, photoMeta, portalOrder, repairOrder, repairStatement, roDamage, workStep } from "@/db/schema";
 import { createWorkOrder } from "@/modules/repair/work";
 import { techbayLogin, techbayRequestCode } from "@/modules/partner/service";
-import { importResultPhotos, placeOf, placeOldPhotos, shrinkOldPhotos, shrinkPhoto } from "@/modules/partner/result-photos";
+import { fillPhotoTimes, importResultPhotos, placeOf, placeOldPhotos, shrinkOldPhotos, shrinkPhoto } from "@/modules/partner/result-photos";
+import { photoRecords, setPhotoStage } from "@/modules/repair/photo-records";
 import { FOLLOW_DEFAULTS } from "@/modules/partner/rsc-follow-state";
 import { readStored } from "@/modules/platform/storage";
 import { approvedRepair } from "./flow";
@@ -80,7 +81,7 @@ describe("사진 줄이기", () => {
 
 describe("결과보고서 사진 받기", () => {
   /** 테크베이 흉내: 결과보고서(상태·요청 줄별 사진·전체 사진)와 사진 파일 */
-  async function setup(ext = "o1") {
+  async function setup(ext = "o1", jpgOf?: (url: string) => Uint8Array) {
     const jpg = await bigJpg();
     const st = { status: "reception_completed", items: [["https://s3.example.com/a1.jpg"], ["https://s3.example.com/b1.jpg"]], whole: ["https://s3.example.com/w.jpg"] };
     const got: string[] = [];
@@ -98,7 +99,7 @@ describe("결과보고서 사진 받기", () => {
         });
       if (u.startsWith("https://s3.example.com/")) {
         got.push(u);
-        return new Response(jpg, { status: 200, headers: { "Content-Type": "image/jpeg" } });
+        return new Response(Buffer.from(jpgOf ? jpgOf(u) : jpg), { status: 200, headers: { "Content-Type": "image/jpeg" } });
       }
       return json({});
     }) as unknown as typeof fetch;
@@ -179,4 +180,55 @@ describe("결과보고서 사진 받기", () => {
     expect(await photosOf(x.target.id)).toEqual(a);
     expect(await placeOldPhotos(db, now)).toBe(0);
   });
+  it("찍은 시각을 저장 전에 읽어 두고, 공정 시각에 맞춰 손상 전·작업·완성으로 나눈다. 지운 기록은 원본을 다시 읽어 채운다", async () => {
+    const plain = new Uint8Array(await bigJpg());
+    // 사진마다 다른 찍은 시각(EXIF)을 넣는다: 전체 사진 08:00(손상 전), 요청 줄 a1 10:30(작업 중), b1 13:00(완성)
+    const at = (u: string) => (u.endsWith("w.jpg") ? "2026:11:10 08:00:00" : u.endsWith("a1.jpg") ? "2026:11:10 10:30:00" : "2026:11:10 13:00:00");
+    const x = await setup("o9", (u) => withExif(plain, at(u)));
+    const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, x.woId)).orderBy(asc(workStep.seq));
+    // 모든 공정을 09:00~12:00 사이에 차례로 했다고 둔다(한 칸 30분 이상)
+    const kst = (h: number, m = 0) => new Date(Date.UTC(2026, 10, 10, h - 9, m));
+    for (const [i, s] of steps.filter((s) => s.process !== "rework").entries()) await db.update(workStep).set({ startedAt: kst(9, i * 10), endedAt: i === 0 ? kst(9, 40) : kst(11, 30 + i) }).where(eq(workStep.id, s.id));
+    await db.update(workStep).set({ startedAt: kst(10), endedAt: kst(11) }).where(eq(workStep.id, x.target.id));
+    expect(await importResultPhotos(db, now, x.f)).toBe(3);
+    // 입고·진단 사진(우리 앱에서 올림)도 기록된다
+    const metas = (await db.select().from(photoMeta)).filter((m) => m.src === "techbay");
+    expect(metas.length).toBe(3);
+    expect(metas.every((m) => m.takenAt)).toBe(true);
+    // 저장본에는 시각이 없다(숨은 정보 정리)
+    expect((await sharp(await readStored(metas[0].path)).metadata()).exif).toBeUndefined();
+
+    const rows = (await photoRecords(db, "all", { margin: 15, burst: 3 })).filter((r) => r.roId === x.roId);
+    expect(rows.length).toBeGreaterThan(0);
+    const all = rows.flatMap((r) => r.photos).filter((p) => p.techbay);
+    const stageOf = (end: string) => all.find((p) => metas.find((m) => m.path === p.path)!.takenAt!.toISOString().endsWith(end))?.stage;
+    expect(stageOf("23:00:00.000Z")).toBe("before"); // 08:00 KST
+    expect(stageOf("04:00:00.000Z")).toBe("done"); // 13:00 KST
+    expect(stageOf("01:30:00.000Z")).not.toBe("work"); // 10:30 KST: 하던 공정
+
+    // 직원이 고친 공정이 먼저
+    const p0 = metas[0].path;
+    await setPhotoStage(db, { id: ids.manager, roles: ["plant_manager"] }, p0, "sheet", now);
+    const again = (await photoRecords(db, "all", { margin: 15, burst: 3 })).flatMap((r) => r.photos).find((p) => p.path === p0)!;
+    expect([again.stage, again.fixed]).toEqual(["sheet", true]);
+    await expect(setPhotoStage(db, { id: ids.manager, roles: ["plant_manager"] }, p0, "intake", now)).rejects.toThrow();
+
+    // 기록을 지우면(예전 사진처럼) 상품화 앱 원본 앞머리를 다시 읽어 채운다
+    await db.delete(photoMeta).where(eq(photoMeta.src, "techbay"));
+    expect(await fillPhotoTimes(db, now, x.f)).toBe(3);
+    expect((await db.select().from(photoMeta)).filter((m) => m.src === "techbay" && m.takenAt).length).toBe(3);
+    expect(await fillPhotoTimes(db, now, x.f)).toBe(0);
+  });
 });
+
+/** JPEG(SOI 뒤)에 DateTimeOriginal 하나만 든 EXIF(APP1)를 끼운다 */
+function withExif(jpg: Uint8Array, dt: string): Uint8Array {
+  const b: number[] = [0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x69, 0x87, 4, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0];
+  const dataAt = 26 + 2 + 12 + 4;
+  b.push(1, 0, 0x03, 0x90, 2, 0, 20, 0, 0, 0, dataAt & 255, dataAt >> 8, 0, 0, 0, 0, 0, 0);
+  for (const c of dt) b.push(c.charCodeAt(0));
+  b.push(0);
+  const len = b.length + 8;
+  const app1 = [0xff, 0xe1, len >> 8, len & 255, 0x45, 0x78, 0x69, 0x66, 0, 0, ...b];
+  return Uint8Array.from([...jpg.subarray(0, 2), ...app1, ...jpg.subarray(2)]);
+}

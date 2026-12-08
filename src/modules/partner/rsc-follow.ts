@@ -23,7 +23,7 @@ import { rscClient, rscInfo, rscPatch } from "./rsc-service";
 import { refreshCellStats } from "@/modules/repair/parts-task-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems } from "./rsc-pair";
-import { importResultPhotos, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
+import { fillPhotoTimes, importResultPhotos, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
 
 type Actor = { id: string; roles: Role[] };
 export const RSC_NOTE = "관제에서 가져옴 · 자주 검사 기록 없음";
@@ -397,6 +397,8 @@ export async function rscFollowTick(db: Db, now = new Date(), f?: typeof fetch) 
   if (o.photos) {
     await importResultPhotos(db, now, f, o).catch(() => {});
     await placeOldPhotos(db, now).catch(() => {});
+    // 이미 받은 사진의 찍은 시각 되찾기(대표 2026-12-09)
+    await fillPhotoTimes(db, now, f).catch(() => {});
   }
   await shrinkOldPhotos(db, now, o).catch(() => {});
 }
@@ -453,6 +455,8 @@ export async function rscFollowSettings(db: Db, actor: Actor, input: FollowOpts)
   if (!Number.isInteger(input.photoEvery) || input.photoEvery < 10 || input.photoEvery > 240) throw new UserError("결과보고서 사진 읽는 간격은 10~240분입니다");
   if (!Number.isInteger(input.photoEdge) || input.photoEdge < 1200 || input.photoEdge > 4000) throw new UserError("사진 줄이는 크기는 1200~4000칸입니다");
   if (!Number.isInteger(input.photoKeepMonths) || input.photoKeepMonths < 0 || input.photoKeepMonths > 24) throw new UserError("원본 보관 기간은 0~24개월입니다");
+  if (!Number.isInteger(input.photoMargin) || input.photoMargin < 0 || input.photoMargin > 120) throw new UserError("사진을 작업에 넣는 여유 시간은 0~120분입니다");
+  if (!Number.isInteger(input.photoBurst) || input.photoBurst < 0 || input.photoBurst > 30) throw new UserError("몰아 누름으로 보는 시간은 0~30분입니다");
   const { isProcess } = await import("@/modules/repair/work-rules");
   const map: Record<string, string[]> = {};
   for (const [k, ps] of Object.entries(input.map)) {
@@ -463,7 +467,7 @@ export async function rscFollowSettings(db: Db, actor: Actor, input: FollowOpts)
   const users = new Set((await db.select({ id: appUser.id }).from(appUser)).map((u) => u.id));
   const names = Object.fromEntries(Object.entries(input.names).filter(([k, v]) => k.trim() && users.has(v)));
   const before = await followOpts(db);
-  const next: FollowOpts = { on: input.on, every: input.every, fallbackHours: input.fallbackHours, photos: input.photos, photoEvery: input.photoEvery, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, map, names };
+  const next: FollowOpts = { on: input.on, every: input.every, fallbackHours: input.fallbackHours, photos: input.photos, photoEvery: input.photoEvery, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, photoMargin: input.photoMargin, photoBurst: input.photoBurst, map, names };
   await rscPatch(db, { follow: next }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "rsc.follow_settings", entityType: "app_config", entityId: "techbay-rsc", before, after: next });
 }

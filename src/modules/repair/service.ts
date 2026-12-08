@@ -42,6 +42,7 @@ import {
 import { bodyOf, cleanCells, isView, shapeOf, viewsOf } from "./body-map";
 import { checkedLines, checkedRework, needsTechbayCheck, settleTechbayLine, techbayGaps } from "@/modules/partner/techbay-check";
 import type { LineItem, OurMethod } from "@/modules/partner/techbay-items";
+import { noteAppPhoto } from "./photo-meta";
 
 export class RepairError extends UserError {}
 /** 입고 전에 테크베이 작업 내용 확인 화면으로 보낸다 */
@@ -242,6 +243,7 @@ export async function addPhoto(db: Db, actorId: string, id: string, slot: string
   const type = sniffImage(bytes);
   if (!type) throw new RepairError("사진 파일만 올릴 수 있습니다(JPG·PNG·WEBP)");
   const path = await storeFile(`ro/${r.docNo}`, bytes, IMAGE_TYPES[type]);
+  await noteAppPhoto(db, path, bytes);
   const old = MULTI_SLOTS.includes(slot) ? [] : await db.select().from(roPhoto).where(and(eq(roPhoto.repairOrderId, id), eq(roPhoto.slot, slot), eq(roPhoto.visit, visit)));
   await db.insert(roPhoto).values({ repairOrderId: id, slot, path, width: meta.width ?? null, height: meta.height ?? null, bytes: bytes.length, note: clean(meta.note), takenBy: actorId, visit });
   for (const o of old) {
@@ -279,6 +281,7 @@ export async function addDamagePhoto(db: Db, actor: { id: string; roles: Role[] 
   const type = sniffImage(bytes);
   if (!type) throw new RepairError("사진 파일만 올릴 수 있습니다(JPG·PNG·WEBP)");
   const path = await storeFile(`ro/${r.docNo}`, bytes, IMAGE_TYPES[type]);
+  await noteAppPhoto(db, path, bytes);
   await db.insert(roPhoto).values({ repairOrderId: roId, slot: "close", damageId, path, width: meta.width ?? null, height: meta.height ?? null, bytes: bytes.length, takenBy: actor.id });
   await writeAudit(db, { actorId: actor.id, action: "repair.damage_photo_add", entityType: "repair_order", entityId: r.docNo, after: { part: d.part, bytes: bytes.length } });
 }

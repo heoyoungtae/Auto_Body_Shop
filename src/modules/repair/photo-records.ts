@@ -1,0 +1,205 @@
+// 수리 사진 기록(대표 2026-12-09 "진행", 수리 업무 › 수리 사진 기록): 수리 건 × 부위마다 입고·진단·작업·출고 검사 사진을 한곳에 모은다.
+// 작업 사진은 찍은 시각(photo_meta)을 공정 칸 시작~끝(테크베이 차는 관제 값)에 맞춰 손상 전·탈착…완성으로 나누고(photo-stage.ts),
+// 관제 이동 기록으로 찍은 자리를 붙인다. 직원이 고친 공정이 있으면 그것이 먼저. 읽기만 하고, 고치기는 setPhotoStage 하나.
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { customer, estimate, estimateLine, inspection, photoMeta, portalOrder, repairOrder, repairStatement, roDamage, roPhoto, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
+import { UserError } from "@/modules/platform/errors";
+import { writeAudit } from "@/modules/platform/audit";
+import { can } from "@/modules/auth/permissions";
+import type { Role } from "@/modules/auth/roles";
+import { partName } from "./body-map";
+import { GROUPS, isStage, placeAt, stageAt, stageOfProcess, trustSpans, WORK_STAGES, type MoveLite, type Stage, type StepSpan } from "./photo-stage";
+
+export type RecPhoto = {
+  path: string;
+  stage: Stage;
+  /** 직원이 고친 공정 */
+  fixed: boolean;
+  /** 찍은 시각(없으면 받은 때, 그것도 없으면 null) */
+  at: Date | null;
+  /** at 이 사진 속 찍은 시각인지 */
+  taken: boolean;
+  place: string | null;
+  /** 작업 사진이 붙은 공정 칸의 파츠 */
+  part: string | null;
+  techbay: boolean;
+};
+export type RecKind = "techbay" | "ins" | "gen";
+export type RecRow = {
+  key: string;
+  roId: string;
+  branchId: string | null;
+  docNo: string;
+  status: string;
+  inAt: Date;
+  outAt: Date | null;
+  plate: string;
+  model: string | null;
+  customerName: string;
+  kind: RecKind;
+  damageId: string | null;
+  /** ① 조수석 앞펜더 */
+  label: string;
+  won: number;
+  photos: RecPhoto[];
+  counts: Record<keyof typeof GROUPS, number>;
+  total: number;
+  /** 관제 시각을 몰아 누른 칸이 있어 공정 나누기를 일부 쓰지 않음 */
+  doubt: boolean;
+  /** 입고·진단·작업·검사 중 0장인 칸이 있음 */
+  missing: boolean;
+};
+
+export type RecOpts = { margin: number; burst: number };
+
+const CIRCLED = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`);
+const ORDER: Stage[] = ["intake", "close", ...WORK_STAGES, "inspect"];
+
+/** 사진 기록 줄 전부(최근 입고 limit 대). filter: open=출고 안 함, out=출고됨, all */
+export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: RecOpts, limit = 300): Promise<RecRow[]> {
+  const where = filter === "open" ? and(ne(repairOrder.status, "delivered"), ne(repairOrder.status, "cancelled")) : filter === "out" ? eq(repairOrder.status, "delivered") : ne(repairOrder.status, "cancelled");
+  const ros = await db
+    .select({
+      id: repairOrder.id,
+      branchId: repairOrder.branchId,
+      docNo: repairOrder.docNo,
+      status: repairOrder.status,
+      inAt: repairOrder.inAt,
+      insurance: repairOrder.insurance,
+      consultId: repairOrder.consultationId,
+      plate: vehicle.plateNo,
+      model: vehicle.model,
+      customerName: customer.name,
+    })
+    .from(repairOrder)
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .innerJoin(customer, eq(customer.id, repairOrder.customerId))
+    .where(where)
+    .orderBy(repairOrder.inAt)
+    .limit(100000);
+  const pickRos = ros.sort((a, b) => b.inAt.getTime() - a.inAt.getTime()).slice(0, limit);
+  if (!pickRos.length) return [];
+  const roIds = pickRos.map((r) => r.id);
+  const consultIds = pickRos.map((r) => r.consultId).filter((x): x is string => !!x);
+  const [tb, outs, damages, photos, wos, insp, moves, ests] = await Promise.all([
+    consultIds.length ? db.select({ c: portalOrder.consultationId }).from(portalOrder).where(and(eq(portalOrder.platform, "techbay"), inArray(portalOrder.consultationId, consultIds))) : [],
+    db.select({ roId: repairStatement.repairOrderId, at: repairStatement.deliveredAt }).from(repairStatement).where(inArray(repairStatement.repairOrderId, roIds)),
+    db.select().from(roDamage).where(inArray(roDamage.repairOrderId, roIds)),
+    db.select({ roId: roPhoto.repairOrderId, path: roPhoto.path, slot: roPhoto.slot, damageId: roPhoto.damageId, at: roPhoto.createdAt }).from(roPhoto).where(inArray(roPhoto.repairOrderId, roIds)),
+    db
+      .select({ roId: workOrder.repairOrderId, id: workStep.id, process: workStep.process, part: workStep.part, lineIds: workStep.lineIds, photos: workStep.photos, startedAt: workStep.startedAt, endedAt: workStep.endedAt, auto: workStep.rscAuto, status: workOrder.status })
+      .from(workStep)
+      .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
+      .where(inArray(workOrder.repairOrderId, roIds)),
+    db.select({ roId: inspection.repairOrderId, photos: inspection.photos }).from(inspection).where(inArray(inspection.repairOrderId, roIds)),
+    db.select({ roId: rscLog.repairOrderId, part: rscLog.partName, to: rscLog.toLoc, at: rscLog.at }).from(rscLog).where(and(eq(rscLog.kind, "move"), inArray(rscLog.repairOrderId, roIds))),
+    db.select({ id: estimate.id, roId: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), ne(estimate.status, "void"))),
+  ]);
+  const tbConsult = new Set(tb.map((x) => x.c));
+  const outAt = new Map<string, Date>();
+  for (const x of outs) if (x.at && (!outAt.get(x.roId) || outAt.get(x.roId)! < x.at)) outAt.set(x.roId, x.at);
+  // 견적 줄: 처음 줄(root) → 진단 줄, 최신 차수 줄로 부위별 금액
+  const estIds = ests.map((e) => e.id);
+  const lines = estIds.length
+    ? await db.select({ id: estimateLine.id, estimateId: estimateLine.estimateId, fromLineId: estimateLine.fromLineId, damageId: estimateLine.damageId, laborWon: estimateLine.laborWon, qty: estimateLine.qty, unitWon: estimateLine.unitWon, approved: estimateLine.approved }).from(estimateLine).where(inArray(estimateLine.estimateId, estIds))
+    : [];
+  const latest = new Map<string, { id: string; rev: number }>();
+  for (const e of ests) if ((latest.get(e.roId)?.rev ?? -1) < e.rev) latest.set(e.roId, e);
+  const latestIds = new Set([...latest.values()].map((e) => e.id));
+  const wonOf = new Map<string, number>();
+  for (const l of lines) if (latestIds.has(l.estimateId) && l.damageId && l.approved !== false) wonOf.set(l.damageId, (wonOf.get(l.damageId) ?? 0) + l.laborWon + l.qty * l.unitWon);
+  const root = new Map(lines.map((l) => [l.id, l.fromLineId ?? l.id]));
+  const dmgOfRoot = new Map<string, string>();
+  for (const l of lines) if (l.damageId) dmgOfRoot.set(root.get(l.id)!, l.damageId);
+  // 사진 찍은 시각·고친 공정
+  const allPaths = [...photos.map((p) => p.path), ...wos.flatMap((s) => s.photos), ...insp.flatMap((i) => i.photos)];
+  const meta = new Map<string, typeof photoMeta.$inferSelect>();
+  for (let i = 0; i < allPaths.length; i += 1000) for (const m of await db.select().from(photoMeta).where(inArray(photoMeta.path, allPaths.slice(i, i + 1000)))) meta.set(m.path, m);
+
+  const out: RecRow[] = [];
+  for (const r of pickRos) {
+    const steps = wos.filter((s) => s.roId === r.id);
+    const spans: StepSpan[] = steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, auto: s.auto }));
+    const trust = trustSpans(spans, o.burst);
+    const mv: MoveLite[] = moves.filter((m) => m.roId === r.id);
+    const kind: RecKind = r.consultId && tbConsult.has(r.consultId) ? "techbay" : r.insurance !== "self" ? "ins" : "gen";
+    const mk = (path: string, base: Stage, part: string | null, fallbackAt: Date | null, step?: { process: string; part: string | null }): RecPhoto => {
+      const m = meta.get(path);
+      const techbay = m ? m.src === "techbay" : !!step && kind === "techbay";
+      const at = m?.takenAt ?? (techbay ? null : (m?.gotAt ?? fallbackAt));
+      let stage = base;
+      if (m?.stage && isStage(m.stage)) stage = m.stage;
+      // 작업 사진: 우리 앱에서 그 공정 칸에 올린 것은 그 공정, 결과보고서 사진(기록 없는 옛 사진 포함)은 찍은 시각으로
+      else if (step) stage = m?.src === "app" ? stageOfProcess(step.process) : m?.takenAt ? stageAt(m.takenAt, trust.spans, o.margin, step.part).stage : "work";
+      return { path, stage, fixed: !!m?.stage, at, taken: !!m?.takenAt, place: placeAt(at, mv, part), part, techbay };
+    };
+    const dmgs = damages.filter((d) => d.repairOrderId === r.id).sort((a, b) => a.seq - b.seq);
+    const carPhotos: RecPhoto[] = [
+      ...photos.filter((p) => p.roId === r.id && !p.damageId && p.slot !== "close").map((p) => mk(p.path, "intake", null, p.at)),
+      ...insp.filter((i) => i.roId === r.id).flatMap((i) => i.photos.map((p) => mk(p, "inspect", null, null))),
+    ];
+    // 공정 칸 사진 → 진단 줄(칸의 견적 줄로). 진단 줄과 못 이은 칸 사진은 그 차의 모든 부위 줄에
+    const stepDmg = new Map<string, Set<string>>();
+    for (const s of steps) stepDmg.set(s.id, new Set(s.lineIds.map((i) => dmgOfRoot.get(root.get(i) ?? i)).filter((x): x is string => !!x)));
+    const workPhotos = steps.flatMap((s) => s.photos.map((p) => ({ dmg: stepDmg.get(s.id)!, photo: mk(p, "work", s.part, null, s) })));
+    const rowsOf = dmgs.length ? dmgs.map((d) => ({ id: d.id as string | null, label: `${CIRCLED(d.seq)} ${partName(d.part, d.subPart)}` })) : [{ id: null, label: "부위 없음" }];
+    for (const d of rowsOf) {
+      const own: RecPhoto[] = [
+        ...carPhotos,
+        ...photos.filter((p) => p.roId === r.id && d.id && (p.damageId === d.id || (!p.damageId && p.slot === "close"))).map((p) => mk(p.path, "close", null, p.at)),
+        ...workPhotos.filter((w) => !d.id || !w.dmg.size || w.dmg.has(d.id)).map((w) => w.photo),
+      ];
+      // 같은 사진 한 번만, 칸 차례 → 시각 차례
+      const seen = new Set<string>();
+      const ph = own
+        .filter((p) => (seen.has(p.path) ? false : (seen.add(p.path), true)))
+        .sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
+      const counts = Object.fromEntries((Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => [g, ph.filter((p) => (GROUPS[g] as readonly Stage[]).includes(p.stage)).length])) as RecRow["counts"];
+      out.push({
+        key: `${r.id}:${d.id ?? "-"}`,
+        roId: r.id,
+        branchId: r.branchId,
+        docNo: r.docNo,
+        status: r.status,
+        inAt: r.inAt,
+        outAt: outAt.get(r.id) ?? null,
+        plate: r.plate,
+        model: r.model,
+        customerName: r.customerName,
+        kind,
+        damageId: d.id,
+        label: d.label,
+        won: d.id ? (wonOf.get(d.id) ?? 0) : 0,
+        photos: ph,
+        counts,
+        total: ph.length,
+        doubt: trust.doubt,
+        missing: Object.values(counts).some((n) => n === 0),
+      });
+    }
+  }
+  return out;
+}
+
+/** 손상 전·완성 한 쌍(사진 보기). 손상 전이 없으면 진단 근접·입고 앞모습 순으로 */
+export function pairOf(r: RecRow): { before: RecPhoto | null; after: RecPhoto | null; realBefore: boolean } {
+  const b = r.photos.find((p) => p.stage === "before") ?? r.photos.find((p) => p.stage === "close");
+  const a = [...r.photos].reverse().find((p) => p.stage === "done") ?? [...r.photos].reverse().find((p) => p.stage === "inspect");
+  return { before: b ?? r.photos.find((p) => p.stage === "intake") ?? null, after: a ?? null, realBefore: !!b };
+}
+
+/** 직원이 사진 공정 고치기(stage=null 이면 찍은 시각대로 되돌림) */
+export async function setPhotoStage(db: Db, actor: { id: string; roles: Role[] }, path: string, stage: string | null, now = new Date()) {
+  if (!can(actor, "work.do") && !can(actor, "work.assign") && !can(actor, "estimate.write") && !can(actor, "settings.edit")) throw new UserError("사진 공정은 작업·견적 담당과 대표가 고칩니다");
+  if (stage !== null && (!isStage(stage) || !(WORK_STAGES as string[]).includes(stage))) throw new UserError("고를 수 없는 공정입니다");
+  if (!/^[a-z0-9/_.-]+$/i.test(path) || path.includes("..")) throw new UserError("없는 사진입니다");
+  const [s] = await db.select({ id: workStep.id }).from(workStep).where(sqlHas(path)).limit(1);
+  if (!s) throw new UserError("작업 사진만 공정을 고칠 수 있습니다");
+  const [m] = await db.select().from(photoMeta).where(eq(photoMeta.path, path));
+  if (m) await db.update(photoMeta).set({ stage, stageBy: stage ? actor.id : null, stageAt: stage ? now : null }).where(eq(photoMeta.path, path));
+  else await db.insert(photoMeta).values({ path, takenAt: null, gotAt: now, src: path.startsWith("wo/") ? "techbay" : "app", stage, stageBy: stage ? actor.id : null, stageAt: stage ? now : null });
+  await writeAudit(db, { actorId: actor.id, action: "work.photo_stage", entityType: "photo", entityId: path, before: { stage: m?.stage ?? null }, after: { stage } });
+}
+
+const sqlHas = (path: string) => sql`${workStep.photos} @> ${JSON.stringify([path])}::jsonb`;
