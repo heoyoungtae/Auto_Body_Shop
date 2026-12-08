@@ -9,7 +9,7 @@ import type { FieldHelpKey } from "@/modules/help/fields";
 import { HelpButton } from "../_help-drawer";
 import { SubmitButton } from "../_submit";
 import { SuggestInput, type SuggestOpt } from "../_suggest";
-import { poTotals } from "@/modules/purchase/rules";
+import { poTotals, VAT } from "@/modules/purchase/rules";
 
 export type StockPick = {
   id: string;
@@ -194,17 +194,19 @@ export function LineRows({
         <span className="text-xs text-[var(--muted)]">줄을 채우면 빈 줄이 저절로 하나 더 생깁니다. 엑셀에서 여러 줄(품명·품번·규격·수량·단가 순)을 복사해 품목 칸에 붙여 넣으면 줄마다 나뉩니다.</span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[46rem] text-sm">
+        <table className="w-full min-w-[56rem] text-sm">
           <thead className="text-left text-xs text-[var(--muted)]">
             <tr>
               <th className="w-8 py-1.5 pr-2">#</th>
-              {head("po.lineName", "품목", "min-w-[16rem]")}
+              {head("po.lineName", "품목", "min-w-[12rem]")}
               {head("po.partNo", "품번", "w-32")}
               {head("po.spec", "규격", "w-32")}
               {kind === "repair" && head("po.partCode", "부품 구분", "w-36")}
               {head("po.qty", "수량", "w-24")}
               {head("po.unitWon", "단가(원)", "w-32")}
-              <th className="w-28 pr-2 text-right font-medium">금액</th>
+              <th className="w-28 pr-2 text-right font-medium">공급가</th>
+              <th className="w-24 pr-2 text-right font-medium">부가세</th>
+              <th className="w-28 pr-2 text-right font-medium">합계</th>
               <th className="w-10" />
             </tr>
           </thead>
@@ -265,6 +267,8 @@ export function LineRows({
                     <input data-assist="grid" aria-label={`${i + 1}번째 줄 단가`} name={`r${r.key}_unitWon`} value={comma(r.unitWon)} inputMode="numeric" required={need} className={`${box} text-right`} onChange={(e) => set(r.key, { unitWon: digits(e.target.value) })} />
                   </td>
                   <td className="py-1 pr-2 pt-3 text-right tabular-nums">{amt ? amt.toLocaleString("ko-KR") : ""}</td>
+                  <td className="py-1 pr-2 pt-3 text-right tabular-nums">{amt ? Math.round(amt * VAT).toLocaleString("ko-KR") : ""}</td>
+                  <td className="py-1 pr-2 pt-3 text-right tabular-nums">{amt ? (amt + Math.round(amt * VAT)).toLocaleString("ko-KR") : ""}</td>
                   <td className="py-1">
                     <button type="button" aria-label={`${i + 1}번째 줄 비우기`} title="이 줄 비우기" className="size-10 rounded-md text-[var(--muted)] hover:text-[var(--danger)]" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : [blank()]))}>
                       ✕
@@ -274,12 +278,20 @@ export function LineRows({
               );
             })}
           </tbody>
+          {/* 총계(대표 2026-12-08): 줄 칸 아래에 공급가·부가세·합계. 부가세는 발주서 합계와 같게 공급가 합계에서 계산 */}
+          <tfoot>
+            <tr className="border-t-2 border-[var(--line-strong)] font-semibold">
+              <td colSpan={kind === "repair" ? 7 : 6} className="py-2 pr-2 text-right">총계</td>
+              <td className="py-2 pr-2 text-right tabular-nums">{total.toLocaleString("ko-KR")}</td>
+              <td className="py-2 pr-2 text-right tabular-nums">{(vat.total - total).toLocaleString("ko-KR")}</td>
+              <td className="py-2 pr-2 text-right tabular-nums">{vat.total.toLocaleString("ko-KR")}</td>
+              <td />
+            </tr>
+          </tfoot>
         </table>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
-        <p className="text-sm">
-          공급가 <b className="tabular-nums">{total.toLocaleString("ko-KR")}원</b> · 부가세 <b className="tabular-nums">{(vat.total - total).toLocaleString("ko-KR")}원</b> · 합계 <b className="tabular-nums">{vat.total.toLocaleString("ko-KR")}원</b>
-        </p>
+<span />
         {submit && (
           <SubmitButton variant="secondary" disabled={!filled.length}>
             {filled.length ? `${filled.length}줄 한꺼번에 넣기` : "품목을 적으면 넣을 수 있습니다"}
