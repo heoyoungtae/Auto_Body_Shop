@@ -69,9 +69,11 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const anyPaint = lines.some((l) => l.stockItemId && items.get(l.stockItemId)?.expiryTracked);
   const left = lines.filter((l) => l.qty > l.receivedQty);
   const late = lateForRepair(o.replyDueOn, roDue);
+  // 승인·발주 패널은 할 일(승인 요청·승인·보내기)이 있을 때만. 끝난 기록(승인·보냄)은 머리 패널에 함께
+  const actionable = status === "draft" || status === "review" || status === "approved";
   const row = (k: string, v: React.ReactNode) => (
-    <div className="flex gap-2 py-1">
-      <dt className="w-28 shrink-0 text-[var(--muted)]">{k}</dt>
+    <div className="flex gap-2 py-0.5">
+      <dt className="w-20 shrink-0 text-[var(--muted)]">{k}</dt>
       <dd className="min-w-0 whitespace-pre-wrap">{v || "-"}</dd>
     </div>
   );
@@ -89,7 +91,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
       {status !== "cancelled" && (o.payTerm ?? sup?.payTerm) === "prepay" && (
         <div className="mb-3">
           <Notice>
-            선입금 업체입니다. 발주를 승인하면 발주서 합계가 &lsquo;선입금(낼 돈)&rsquo;으로 잡혀 회계 담당의 지급 결의 할 일에 올라갑니다. 입금한 뒤 업체에 발주서를 보내고, 물건이 들어오면 입고 검수를 하면 선급금이 매입으로 정리됩니다.{" "}
+            선입금 매입처입니다. 발주를 승인하면 발주서 합계가 &lsquo;선입금(낼 돈)&rsquo;으로 잡혀 회계 담당의 지급 결의 할 일에 올라갑니다. 입금한 뒤 매입처에 발주서를 보내고, 물건이 들어오면 입고 검수를 하면 선급금이 매입으로 정리됩니다.{" "}
             <Link href="/money/payables" className="text-[var(--accent)]">
               외상매입금·미지급금
             </Link>
@@ -109,8 +111,11 @@ export default async function PurchasePage({ params, searchParams }: { params: P
         </ol>
       )}
       <div className="grid gap-4 xl:grid-cols-2">
+        <div className={actionable ? "" : "xl:col-span-2"}>
         <Card title="발주서 머리" help={{ kind: "panel", id: "po.header" }}>
-          <dl className="mb-2 text-sm">
+          {/* 넓으면 두 줄씩(대표 2026-12-08 "화면 구성이 난잡하다"): 승인·보냄도 여기 함께, 할 일이 없으면 승인·발주 패널은 띄우지 않는다 */}
+          <div className="@container">
+          <dl className="mb-2 grid gap-x-6 text-sm @xl:grid-cols-2 @5xl:grid-cols-3">
             {ro &&
               row(
                 "수리 건",
@@ -120,15 +125,26 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               )}
             {est && row("견적", `${est.docNo}(고객 승인 부품에서 불러옴)`)}
             {roDue && row("출고 약속", roDue)}
-            {!draft && row("업체", sup ? <Link href={`/suppliers/${sup.id}`} className="text-[var(--accent)]">{sup.name}{sup.status !== "registered" ? ` (${SUPPLIER_STATUS[sup.status as SupplierStatus]})` : ""}</Link> : null)}
+            {!draft && row("매입처", sup ? <Link href={`/suppliers/${sup.id}`} className="text-[var(--accent)]">{sup.name}{sup.status !== "registered" ? ` (${SUPPLIER_STATUS[sup.status as SupplierStatus]})` : ""}</Link> : null)}
             {!draft && row("요청 납기", o.dueOn)}
-            {o.replyDueOn && row("업체 회신 납기", <span className={late ? "font-bold text-[var(--danger)]" : ""}>{o.replyDueOn}{late ? " — 출고 약속보다 늦음" : ""}</span>)}
+            {o.replyDueOn && row("회신 납기", <span className={late ? "font-bold text-[var(--danger)]" : ""}>{o.replyDueOn}{late ? " — 출고 약속보다 늦음" : ""}</span>)}
             {row("금액", `${won(o.supplyWon)} + 부가세 = ${won(o.totalWon)}`)}
             {!draft && row("메모", o.note)}
             {!draft && o.payTerm && row("결제 조건", payTermLabel(o.payTerm, o.payDay))}
             {o.returnNote && status === "draft" && row("되돌림", <span className="text-[var(--danger)]">{o.returnNote}</span>)}
             {o.cancelReason && row("취소 이유", o.cancelReason)}
+            {o.approvedAt && row("승인", `${nm(o.approvedBy)} · ${fmtTime(o.approvedAt)}`)}
+            {o.sentAt && row("보냄", `${SENT_VIA[o.sentVia as keyof typeof SENT_VIA] ?? "-"} · ${nm(o.sentBy)} · ${fmtTime(o.sentAt)}`)}
           </dl>
+          </div>
+          {(status === "sent" || status === "partial") && order && (
+            <AssistForm id={`po-reply-${id}`} action={orderAction} className="mt-2 flex flex-wrap items-end gap-2">
+              <input type="hidden" name="id" value={id} />
+              <input type="hidden" name="intent" value="reply" />
+              <DateField help="po.replyDueOn" name="replyDueOn" required defaultValue={o.replyDueOn ?? ""} inlineDay />
+              <SubmitButton variant="secondary">납기 회신 저장</SubmitButton>
+            </AssistForm>
+          )}
           {draft && (
             <AssistForm id={`po-head-${id}`} action={orderAction} fresh={freshHead} className="grid gap-3 md:grid-cols-2">
               <input type="hidden" name="id" value={id} />
@@ -146,8 +162,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                       help="po.payTerm"
                       name="payTerm"
                       defaultValue={o.payTerm ?? ""}
-                      placeholder={sp ? `업체 조건 따름(${payTermLabel(sp.payTerm, sp.payDay)})` : "업체 조건 따름"}
-                      from={!o.payTerm && sp ? "업체" : undefined}
+                      placeholder={sp ? `매입처 조건 따름(${payTermLabel(sp.payTerm, sp.payDay)})` : "매입처 조건 따름"}
+                      from={!o.payTerm && sp ? "매입처" : undefined}
                       options={Object.entries(PAY_TERMS).map(([value, label]) => ({ value, label }))}
                     />
                     </ShowWhen>
@@ -163,14 +179,15 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             </AssistForm>
           )}
         </Card>
+        </div>
 
+        {actionable && (
         <Card title="승인·발주" help={{ kind: "panel", id: "po.approve" }}>
           {status === "draft" &&
             (order ? (
               <AssistForm id={`po-submit-${id}`} action={orderAction} className="space-y-3" guard={false}>
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="intent" value="submit" />
-                <p className="text-sm text-[var(--muted)]">업체·납기·품목을 채운 뒤 승인을 요청합니다. 승인자는 금액(부가세 포함)으로 정해집니다(전결 '발주·외주').</p>
                 {sup && sup.status !== "registered" && (
                   <RadioRow help="po.emergency" name="emergency" required options={[
                     { value: "1", label: "긴급 사용(1회)", tone: "warn" },
@@ -207,7 +224,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="intent" value="send" />
                 <p className="text-sm">
-                  {nm(o.approvedBy)}이(가) {fmtTime(o.approvedAt)} 승인했습니다. 업체에 발주서를 보내고 기록하세요.
+                  {nm(o.approvedBy)}이(가) {fmtTime(o.approvedAt)} 승인했습니다. 매입처에 발주서를 보내고 기록하세요.
                 </p>
                 <RadioRow help="po.via" name="via" required options={Object.entries(SENT_VIA).map(([value, label]) => ({ value, label }))} />
                 <DateField help="po.replyDueOn" name="replyDueOn" min={today} defaultValue={o.dueOn ?? ""} inlineDay />
@@ -216,21 +233,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             ) : (
               <p className="text-sm text-[var(--muted)]">승인됐습니다. 공장장이 발주서를 보냅니다.</p>
             ))}
-          {(status === "sent" || status === "partial" || status === "received") && (
-            <dl className="text-sm">
-              {row("승인", `${nm(o.approvedBy)} · ${fmtTime(o.approvedAt)}`)}
-              {row("보냄", `${SENT_VIA[o.sentVia as keyof typeof SENT_VIA] ?? "-"} · ${nm(o.sentBy)} · ${fmtTime(o.sentAt)}`)}
-            </dl>
-          )}
-          {(status === "sent" || status === "partial") && order && (
-            <AssistForm id={`po-reply-${id}`} action={orderAction} className="mt-2 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="id" value={id} />
-              <input type="hidden" name="intent" value="reply" />
-              <DateField help="po.replyDueOn" name="replyDueOn" required defaultValue={o.replyDueOn ?? ""} inlineDay />
-              <SubmitButton variant="secondary">납기 회신 저장</SubmitButton>
-            </AssistForm>
-          )}
         </Card>
+        )}
 
         <div className="xl:col-span-2">
           <Card title={`품목 ${lines.length}줄`} help={{ kind: "panel", id: "po.lines" }}>
@@ -249,17 +253,17 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               </div>
             )}
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full max-w-4xl text-sm">
                 <thead className="text-left text-xs text-[var(--muted)]">
                   <tr>
-                    <th className="py-1.5 pr-2">#</th>
-                    <th className="pr-2">품명</th>
-                    <th className="pr-2">품번·규격</th>
-                    <th className="pr-2">구분</th>
-                    <th className="pr-2 text-right">수량</th>
-                    <th className="pr-2 text-right">단가</th>
-                    <th className="pr-2 text-right">금액</th>
-                    <th>입고(불합격)</th>
+                    <th className="py-1.5 pr-3">#</th>
+                    <th className="w-full pr-3">품명</th>
+                    <th className="whitespace-nowrap pr-4">품번·규격</th>
+                    {o.kind === "repair" && <th className="whitespace-nowrap pr-4">부품 코드</th>}
+                    <th className="whitespace-nowrap pr-4 text-right">수량</th>
+                    <th className="whitespace-nowrap pr-4 text-right">단가</th>
+                    <th className="whitespace-nowrap pr-4 text-right">금액</th>
+                    <th className="whitespace-nowrap text-right">입고</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
@@ -319,12 +323,12 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                           </details>
                         )}
                       </td>
-                      <td className="pr-2 text-xs">{[l.partNo, l.spec].filter(Boolean).join(" · ") || "-"}</td>
-                      <td className="pr-2 text-xs">{l.partCode ?? "-"}</td>
-                      <td className="pr-2 text-right">{l.qty}</td>
-                      <td className="pr-2 text-right">{l.unitWon.toLocaleString("ko-KR")}</td>
-                      <td className="pr-2 text-right">{(l.qty * l.unitWon).toLocaleString("ko-KR")}</td>
-                      <td className={`text-xs ${l.receivedQty >= l.qty ? "text-[var(--ok)]" : ""}`}>
+                      <td className="whitespace-nowrap pr-4 text-xs">{[l.partNo, l.spec].filter(Boolean).join(" · ") || "-"}</td>
+                      {o.kind === "repair" && <td className="pr-4 text-xs">{l.partCode ?? "-"}</td>}
+                      <td className="pr-4 text-right tabular-nums">{l.qty}</td>
+                      <td className="pr-4 text-right tabular-nums">{l.unitWon.toLocaleString("ko-KR")}</td>
+                      <td className="pr-4 text-right tabular-nums">{(l.qty * l.unitWon).toLocaleString("ko-KR")}</td>
+                      <td className={`whitespace-nowrap text-right text-xs ${l.receivedQty >= l.qty ? "text-[var(--ok)]" : ""}`}>
                         {l.receivedQty}/{l.qty}
                         {l.rejectedQty > 0 && <span className="text-[var(--danger)]"> ({l.rejectedQty})</span>}
                       </td>
@@ -395,7 +399,10 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           </div>
         )}
 
+        {/* 검수 기록과 세금계산서는 한 줄에 나란히(대표 2026-12-08 빈 곳 없애기) */}
+        <div className="grid items-start gap-4 xl:col-span-2 xl:grid-cols-2">
         {receipts.length > 0 && (
+          <div>
           <Card title={`검수 기록 ${receipts.length}회`} help={{ kind: "panel", id: "po.receipts" }}>
             <ul className="divide-y divide-[var(--line)] text-sm">
               {receipts.map((rc) => (
@@ -435,6 +442,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               ))}
             </ul>
           </Card>
+          </div>
         )}
 
         {(status === "partial" || status === "received") && (
@@ -457,8 +465,10 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="intent" value="invoice" />
                 <p className="text-sm md:col-span-2">발주 금액 {won(o.totalWon)}과 세금계산서 금액이 같은지 확인하세요.</p>
-                <TextField help="po.invoiceNo" name="invoiceNo" required />
-                <DateField help="po.invoiceOn" name="invoiceOn" required defaultValue={today} quick={["today"]} />
+                <section className="fld-row md:col-span-2">
+                  <TextField help="po.invoiceNo" name="invoiceNo" required />
+                  <DateField help="po.invoiceOn" name="invoiceOn" required defaultValue={today} inlineDay />
+                </section>
                 <div className="md:col-span-2">
                   <SubmitButton>연결</SubmitButton>
                 </div>
@@ -469,6 +479,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           </Card>
         )}
 
+        </div>
+
         {order && ["draft", "review", "approved", "sent"].includes(status) && (
           <Card title="발주 취소" help={{ kind: "panel", id: "po.cancel" }}>
             <AssistForm id={`po-cancel-${id}`} action={orderAction} className="flex flex-wrap items-end gap-2">
@@ -477,7 +489,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               <TextField help="po.cancelReason" name="cancelReason" required />
               <SubmitButton variant="danger">취소</SubmitButton>
             </AssistForm>
-            {status === "sent" && <p className="mt-1 text-xs text-[var(--muted)]">이미 보낸 발주서입니다. 업체에도 취소를 알리세요.</p>}
+            {status === "sent" && <p className="mt-1 text-xs text-[var(--muted)]">이미 보낸 발주서입니다. 매입처에도 취소를 알리세요.</p>}
           </Card>
         )}
       </div>
