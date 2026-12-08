@@ -4,6 +4,7 @@ import { UserError } from "@/modules/platform/errors";
 import { applyBasisImport, dropBasisImport, stageBasisImport } from "@/modules/repair/estimate-basis-xlsx";
 import { getDb } from "@/db/runtime";
 import { CAT_WORD_ORDER, isCatStep } from "@/modules/repair/estimate-basis";
+import { PART_GROUPS, RULE_METHODS } from "@/modules/repair/line-cat-rules";
 import { BODY_WORD_ORDER } from "@/modules/repair/body-map";
 import { isResetWhich, resetBasis, revertBasis, saveCalc, saveCatRule, saveCodeCats, saveCatOrder, savePartOrder, saveWordSets } from "@/modules/repair/estimate-basis-store";
 import { partnerTables } from "@/modules/repair/partner-rate";
@@ -67,10 +68,15 @@ export async function saveWordsAction(form: FormData) {
 const CATS = `${BACK}?tab=cats`;
 const rateNames = async () => Object.fromEntries((await partnerTables(await getDb())).map((t) => [t.id, t.name]));
 
-/** ② 규칙 한 줄 저장(더하기·고치기) */
+/** ① 규칙 한 줄 저장(더하기·고치기) */
 export async function saveCatRuleAction(form: FormData) {
   const user = await requireUser();
   const all = (k: string) => form.getAll(k).map(String);
+  // '모두'(대표 2026-12-08)면 비워 저장: 나중에 새 부위·업체가 생겨도 포함
+  const some = (k: string, every: readonly string[]) => {
+    const v = all(k).filter((x) => every.includes(x));
+    return form.get(`${k}__all`) === "1" || (every.length > 0 && every.every((x) => v.includes(x))) ? [] : v;
+  };
   try {
     const names = await rateNames();
     const id = String(form.get("id") ?? "").trim();
@@ -79,7 +85,7 @@ export async function saveCatRuleAction(form: FormData) {
       user,
       {
         op: "save",
-        rule: { id: id || undefined, on: all("on").includes("on"), name: String(form.get("name") ?? ""), kinds: all("kinds"), parts: all("parts"), methods: all("methods"), scope: String(form.get("scope") ?? "any"), small: String(form.get("small") ?? "any"), cat: String(form.get("cat") ?? ""), rates: all("rates").filter((x) => x in names) },
+        rule: { id: id || undefined, on: all("on").includes("on"), name: String(form.get("name") ?? ""), kinds: all("kinds"), parts: some("parts", PART_GROUPS), methods: some("methods", Object.keys(RULE_METHODS)), scope: String(form.get("scope") ?? "any"), small: String(form.get("small") ?? "any"), cat: String(form.get("cat") ?? ""), rates: some("rates", Object.keys(names)) },
       },
       (x) => names[x] ?? "고른 업체",
     );
@@ -89,7 +95,7 @@ export async function saveCatRuleAction(form: FormData) {
   redirect(noticeUrl(CATS, "항목 구분 규칙을 저장했습니다. 새로 만드는 견적과 '항목 구분 다시 분류' 제안부터 씁니다"));
 }
 
-/** ② 규칙 ▲▼·켜고 끄기·지우기 */
+/** ① 규칙 ▲▼·켜고 끄기·지우기 */
 export async function catRuleOpAction(form: FormData) {
   const user = await requireUser();
   const op = String(form.get("op") ?? "");
@@ -103,7 +109,7 @@ export async function catRuleOpAction(form: FormData) {
   redirect(noticeUrl(CATS, op === "delete" ? "규칙을 지웠습니다(바꾼 이력에서 되돌릴 수 있습니다)" : "규칙을 바꿨습니다"));
 }
 
-/** ① 공임 항목별 구분(칸 이름 c_<코드>) */
+/** ② 공임 항목별 구분(칸 이름 c_<코드>) */
 export async function saveCodeCatsAction(form: FormData) {
   const user = await requireUser();
   try {

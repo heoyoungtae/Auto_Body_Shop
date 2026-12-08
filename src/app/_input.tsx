@@ -631,6 +631,55 @@ export function CheckGroup({ help, name, options, defaultChecked = [], label, al
   );
 }
 
+/**
+ * '모두'가 맨 앞에 있는 여러 개 고르기(대표 2026-12-08 "모두이면 모두가 체크되어 있어야 맞는 것 아닌가?").
+ * 저장값이 비어 있으면 '모두'(나중에 새 항목이 생겨도 포함). '모두'를 켜면 모든 칸이 체크된 모양, 칸 하나를 끄면 고른 것만 남는다.
+ * 보낼 때 '모두'면 `${name}__all=1`을 함께 보낸다(서버는 allPicked 로 읽음).
+ */
+export function AllCheckGroup({ help, name, label, options, defaultChecked = [], allText = "모두" }: { help: FieldHelpKey; name: string; label?: string; options: { value: string; label: string }[]; defaultChecked?: string[]; allText?: string }) {
+  const id = useId();
+  const [all, setAll] = useState(defaultChecked.length === 0);
+  const [picked, setPicked] = useState<string[]>(defaultChecked.length ? defaultChecked : options.map((o) => o.value));
+  const box = "flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--line)] px-2.5 has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)]";
+  return (
+    <Shell fit id={id} helpKey={help} label={label}>
+      <div id={id} role="group" className="flex flex-wrap gap-1.5">
+        <label className={`${box} font-medium`}>
+          <input
+            type="checkbox"
+            name={`${name}__all`}
+            value="1"
+            checked={all}
+            onChange={(e) => {
+              setAll(e.target.checked);
+              setPicked(e.target.checked ? options.map((o) => o.value) : []);
+            }}
+            className="size-4"
+          />{" "}
+          {allText}
+        </label>
+        {options.map((o) => (
+          <label key={o.value} className={box}>
+            <input
+              type="checkbox"
+              name={name}
+              value={o.value}
+              checked={picked.includes(o.value)}
+              onChange={(e) => {
+                const next = e.target.checked ? [...picked, o.value] : picked.filter((v) => v !== o.value);
+                setPicked(next);
+                setAll(options.every((x) => next.includes(x.value)));
+              }}
+              className="size-4"
+            />{" "}
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </Shell>
+  );
+}
+
 /** 하나 고르기(큰 단추 모양 라디오). 점검표 ○△×- 처럼 휴대폰에서 한 번에 누르는 칸 */
 export function RadioRow({
   help,
