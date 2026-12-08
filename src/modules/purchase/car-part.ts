@@ -396,6 +396,8 @@ export type EstPartOpt = {
   unitWon: number;
   supplier: string | null;
   needsReview: boolean;
+  /** 주문 업체 후보(대표 2026-12-08: 견적 부품 줄에서 업체를 고른다): 단가표·품목 거래처·주문했던 업체, 지난번 주문 업체 먼저 */
+  sups: { id: string; name: string; unitWon: number | null; lastOn: string | null }[];
 };
 
 /**
@@ -414,6 +416,29 @@ export async function estimatePartList(db: Db, roId: string, marginPct: number):
   const ids = rows.map((r) => r.id);
   const fits = await db.select().from(stockItemFit).where(inArray(stockItemFit.itemId, ids));
   const prices = await db.select({ itemId: supplierPrice.itemId, supplierId: supplierPrice.supplierId, unitWon: supplierPrice.unitWon }).from(supplierPrice).where(inArray(supplierPrice.itemId, ids));
+  // 업체마다 이 품목을 마지막으로 주문한 날(작성 중·취소 발주서 빼고)
+  const lastOrders = await db
+    .select({ itemId: purchaseLine.stockItemId, supplierId: purchaseOrder.supplierId, at: sql<string>`to_char(max(coalesce(${purchaseOrder.sentAt}, ${purchaseOrder.createdAt})) at time zone 'Asia/Seoul', 'YYYY-MM-DD')` })
+    .from(purchaseLine)
+    .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+    .where(and(inArray(purchaseLine.stockItemId, ids), ne(purchaseOrder.status, "cancelled"), ne(purchaseOrder.status, "draft")))
+    .groupBy(purchaseLine.stockItemId, purchaseOrder.supplierId);
+  const supIds = [...new Set([...prices.map((p) => p.supplierId), ...rows.map((r) => r.supplierId), ...lastOrders.map((o) => o.supplierId)].filter((x): x is string => !!x))];
+  const sups = supIds.length ? await db.select({ id: supplier.id, name: supplier.name, status: supplier.status }).from(supplier).where(inArray(supplier.id, supIds)) : [];
+  const supName = new Map(sups.filter((x) => x.status !== "stopped" && x.status !== "rejected").map((x) => [x.id, x.name]));
+  const candidates = (r: (typeof rows)[number]): EstPartOpt["sups"] => {
+    const m = new Map<string, EstPartOpt["sups"][number]>();
+    const add = (sid: string | null) => {
+      if (!sid || m.has(sid) || !supName.has(sid)) return;
+      const pr = prices.find((p) => p.itemId === r.id && p.supplierId === sid);
+      const lo = lastOrders.find((o) => o.itemId === r.id && o.supplierId === sid);
+      m.set(sid, { id: sid, name: supName.get(sid)!, unitWon: pr ? partSaleWon(pr.unitWon, marginPct) : sid === r.supplierId && r.unitWon ? partSaleWon(r.unitWon, marginPct) : null, lastOn: lo?.at ?? null });
+    };
+    add(r.supplierId);
+    for (const p of prices) if (p.itemId === r.id) add(p.supplierId);
+    for (const o of lastOrders) if (o.itemId === r.id) add(o.supplierId);
+    return [...m.values()].sort((a, b) => (b.lastOn ?? "").localeCompare(a.lastOn ?? "") || a.name.localeCompare(b.name, "ko"));
+  };
   const byItem = new Map<string, typeof fits>();
   for (const f of fits) byItem.set(f.itemId, [...(byItem.get(f.itemId) ?? []), f]);
   const rank = { fit: 0, any: 1, other: 2 } as const;
@@ -435,6 +460,7 @@ export async function estimatePartList(db: Db, roId: string, marginPct: number):
         unitWon: partSaleWon(sp?.unitWon ?? r.unitWon, marginPct),
         supplier: r.supName,
         needsReview: r.needsReview,
+        sups: candidates(r),
       };
     })
     .sort((a, b) => rank[a.tag] - rank[b.tag] || scopeRank(a.scope) - scopeRank(b.scope) || a.name.localeCompare(b.name, "ko"));

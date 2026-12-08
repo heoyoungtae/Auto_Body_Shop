@@ -122,9 +122,10 @@ export async function draftFromEstimate(db: Db, estimateId: string, actorId: str
       const r = await resolveItem(tx, actorId, { ...p, stockItemId: p.stockItemId ?? pos.get(p.id)?.stockItemId }, { car, position: pos.get(p.id)?.position, make: true }, now);
       const itemId = r.id!;
       if (!p.stockItemId) await tx.update(estimateLine).set({ stockItemId: itemId }).where(eq(estimateLine.id, p.id));
-      // 업체·단가는 품목의 거래처와 그 업체 단가표에서(대표 2026-12-01: 자동 발주서에 업체·단가를 미리 채움)
-      const [it] = await tx.select({ supplierId: stockItem.supplierId, unitWon: stockItem.unitWon }).from(stockItem).where(eq(stockItem.id, itemId));
-      let supplierId = it?.supplierId ?? null;
+      // 업체는 견적 부품 줄에서 고른 주문 업체(대표 2026-12-08: 거래처가 그때그때 달라 품목 거래처를 그대로 쓰면 잘못 주문된다).
+      // 고르지 않은 줄은 품목 거래처로 채우지 않고 '업체 고를 발주서'로 모아 공장장이 고른다. 단가는 그 업체 단가표에서
+      const [it] = await tx.select({ unitWon: stockItem.unitWon }).from(stockItem).where(eq(stockItem.id, itemId));
+      let supplierId = p.supplierId ?? null;
       if (supplierId) {
         const [sp] = await tx.select({ status: supplier.status }).from(supplier).where(eq(supplier.id, supplierId));
         if (!sp || sp.status === "stopped" || sp.status === "rejected") supplierId = null;

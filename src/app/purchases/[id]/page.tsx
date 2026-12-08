@@ -8,6 +8,7 @@ import { getDb } from "@/db/runtime";
 import { itemPickList } from "@/modules/purchase/car-part";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import { can } from "@/modules/auth/permissions";
+import { SupplierPicker, supTail } from "../../stock/supplier-picker";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
 import { getOrder, pastLines } from "@/modules/purchase/order";
 import { buyUnitOf, lateForRepair, packLabel, suggestBuyQty, PO_KINDS, PO_STATUS, PO_TONE, receiptNeed, SENT_VIA, SUPPLIER_STATUS, type PoKind, type PoStatus, type SupplierStatus } from "@/modules/purchase/rules";
@@ -124,7 +125,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             <AssistForm id={`po-head-${id}`} action={orderAction} fresh={freshHead} className="grid gap-3 md:grid-cols-2">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="intent" value="header" />
-              <SelectField help="po.supplierId" name="supplierId" defaultValue={o.supplierId ?? ""} placeholder="업체 고르기" options={sups.map((s) => ({ value: s.id, label: `${s.name}${s.status === "registered" ? "" : ` (${SUPPLIER_STATUS[s.status as SupplierStatus]}${s.emergencyOn ? " · 긴급 사용함" : ""})`}${s.leadDays != null ? ` · 보통 ${s.leadDays}일` : ""}` }))} />
+              <SupplierPicker helpKey="po.supplierId" defaultValue={o.supplierId ?? null} suppliers={sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: supTail(s, SUPPLIER_STATUS) }))} canCreate={can(user, "supplier.manage")} placeholder="업체 이름(일부 글자·초성, (주) 빼고)" />
               <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={o.dueOn ?? ""} from={o.estimateId && o.dueOn ? "출고 약속일" : undefined} quick={["tomorrow", "week"]} />
               {(() => {
                 const sp = sups.find((x) => x.id === o.supplierId);

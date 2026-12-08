@@ -44,7 +44,7 @@ export function PartPick({
   canAddSupplier: boolean;
   /** 간편 등록 기본값: 직전에 간편 등록한 거래처·부가세 방식 */
   defaults: { supplierId: string | null; vatMode: string };
-  current?: { id: string | null; name: string } | null;
+  current?: { id: string | null; name: string; supplierId?: string | null } | null;
   /** 폼에 이름 칸이 없으면(빠른 부품 넣기) 이 부품이 이름을 보낸다 */
   ownName?: boolean;
 }) {
@@ -57,6 +57,9 @@ export function PartPick({
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
 
+  // 주문 업체(대표 2026-12-08: 거래처가 그때그때 달라 견적 줄에서 고른다). 미리 고르지 않는다 — 비우면 발주 때 공장장이 고름
+  const [sup, setSup] = useState(current?.supplierId ?? "");
+  const [otherSup, setOtherSup] = useState(() => !!current?.supplierId && !(items.find((i) => i.id === current?.id)?.sups ?? []).some((x) => x.id === current?.supplierId));
   const [warn, setWarn] = useState("");
   // 보내기 전에 바로 확인(서버에서 거절되면 안내가 화면 맨 위에만 떠 놓치기 쉬움)
   useEffect(() => {
@@ -108,7 +111,21 @@ export function PartPick({
     }
   };
 
+  const fillPrice = (won: number | null) => {
+    const raw = form()?.querySelector<HTMLInputElement>('input[name="unitWon"]');
+    const shown = raw?.dataset.rawFor ? (document.getElementById(raw.dataset.rawFor) as HTMLInputElement | null) : null;
+    if (won) setValue(shown, won.toLocaleString("ko-KR"));
+  };
+  const pickSup = (id: string, won: number | null) => {
+    setSup((cur) => (cur === id ? "" : id));
+    if (sup !== id) fillPrice(won);
+  };
+
   const pick = (it: EstPartOpt) => {
+    if (it.id !== value) {
+      setSup("");
+      setOtherSup(false);
+    }
     setVal(it.id);
     setQ(it.name);
     setOpen(false);
@@ -196,6 +213,47 @@ export function PartPick({
           </p>
         )}
       </Shell>
+      {chosen && !adding && (
+        <div className="space-y-1.5">
+          <p className="text-sm font-medium">
+            주문 업체 <span className="text-xs font-normal text-[var(--muted)]">누르면 고름·단가도 그 업체 값으로. 안 고르면 발주 때 공장장이 고릅니다</span>
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {chosen.sups.map((x, i) => (
+              <button
+                key={x.id}
+                type="button"
+                aria-pressed={sup === x.id && !otherSup}
+                onClick={() => {
+                  setOtherSup(false);
+                  pickSup(x.id, x.unitWon);
+                }}
+                className={`rounded-md border px-2.5 py-1 text-sm ${sup === x.id && !otherSup ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold" : "border-[var(--line-strong)] hover:bg-[var(--surface-2)]"}`}
+              >
+                {x.name}
+                {x.unitWon ? <span className="ml-1 tabular-nums text-[var(--muted)]">{x.unitWon.toLocaleString("ko-KR")}원</span> : null}
+                {x.lastOn && <span className="ml-1 text-xs text-[var(--muted)]">{i === 0 ? "지난번 " : ""}{x.lastOn.slice(5).replace("-", "/")}</span>}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={otherSup}
+              onClick={() => {
+                setOtherSup((o) => !o);
+                setSup("");
+              }}
+              className={`rounded-md border border-dashed px-2.5 py-1 text-sm ${otherSup ? "border-[var(--accent)] font-semibold" : "border-[var(--line-strong)] text-[var(--muted)]"}`}
+            >
+              다른 업체
+            </button>
+          </div>
+          {otherSup ? (
+            <SupplierPicker suppliers={suppliers} defaultValue={sup || null} canCreate={canAddSupplier} helpKey="est.orderSupplier" name="orderSupplierId" placeholder="주문할 업체 이름(초성·일부 글자)" />
+          ) : (
+            <input type="hidden" name="orderSupplierId" value={sup} />
+          )}
+        </div>
+      )}
       {warn && <p role="alert" className="rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]">{warn}</p>}
       {adding && !value && (
         <div data-quick className="grid gap-3 rounded-md bg-[var(--surface-2)] p-3 md:grid-cols-2">

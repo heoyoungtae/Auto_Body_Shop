@@ -57,7 +57,7 @@ export function LineRows({
   const sup = fixedSup ?? formSup;
   useEffect(() => {
     if (fixedSup !== undefined) return;
-    const el = root.current?.closest("form")?.querySelector<HTMLSelectElement>('[name="supplierId"]');
+    const el = root.current?.closest("form")?.querySelector<HTMLInputElement | HTMLSelectElement>('[name="supplierId"]');
     if (!el) return;
     const on = () => setFormSup(el.value);
     on();

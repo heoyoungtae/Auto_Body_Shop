@@ -243,6 +243,8 @@ export const estimateLine = pgTable(
     subNo: integer("sub_no"),
     /** 보증 재작업 줄(대표 2026-12-07): 받지 않는 원래 금액(공임 줄=공임, 부품 줄=단가). 값이 있으면 이 줄 금액은 0원이다 */
     warrantyWon: integer("warranty_won"),
+    /** 부품 줄: 주문할 업체(대표 2026-12-08: 거래처가 그때그때 달라 견적에서 고른다). 비우면 자동 발주서가 '업체 고를 발주서'로 가 공장장이 고른다 */
+    supplierId: uuid("supplier_id"),
   },
   (t) => [index("estimate_line_est_idx").on(t.estimateId)],
 );

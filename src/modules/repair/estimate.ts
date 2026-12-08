@@ -6,7 +6,7 @@ import { branchShopInfo } from "@/modules/platform/branch";
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, like, lt, ne, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, consultation, customer, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, roPhoto, vehicle, workOrder } from "@/db/schema";
+import { appUser, consultation, customer, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, roPhoto, supplier, vehicle, workOrder } from "@/db/schema";
 import type { Role } from "@/modules/auth/roles";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -228,6 +228,8 @@ export type LineInput = {
   stockItemId?: string | null;
   /** 부품 줄: 목록에 없어 줄 안에서 간편 등록(거래처·매입가·부가세 방식·부품 구분 필수) */
   newItem?: { supplierId: string; unitWon: number; vatMode: string; source: string } | null;
+  /** 부품 줄: 주문할 업체(대표 2026-12-08 견적에서 고름). 빈 값이면 발주 때 공장장이 고름, undefined면 그대로 */
+  supplierId?: string | null;
   /** 부품 줄: 품목을 이름·부품번호로 찾고 없으면 간편 등록(AOS 견적서 넣기. 거래처는 발주 때 공장장이 고름) */
   autoItem?: boolean;
   /** 묶을 진단 줄(번호). 빈 값이면 '그 밖의 작업', undefined면 그대로(대표 2026-12-03 번호 어긋남) */
@@ -271,6 +273,13 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
   const partCode = item?.code ?? input.partCode;
   if (isPart && !isPartCode(partCode)) throw new EstimateError("부품 코드(A·B·C·D·F)를 골라 주세요");
   if (input.qty < 1 || input.qty > 99) throw new EstimateError("수량은 1~99입니다");
+  // 주문 업체: 간편 등록이면 그 거래처, 아니면 고른 업체(거래할 수 없는 업체는 받지 않음)
+  const supplierId = !isPart ? null : !input.stockItemId && input.newItem?.supplierId ? input.newItem.supplierId : input.supplierId === undefined ? undefined : input.supplierId || null;
+  if (supplierId) {
+    const [sp] = await db.select({ name: supplier.name, status: supplier.status }).from(supplier).where(eq(supplier.id, supplierId));
+    if (!sp) throw new EstimateError("주문 업체를 찾을 수 없습니다");
+    if (sp.status === "stopped" || sp.status === "rejected") throw new EstimateError(`${sp.name}은(는) 거래할 수 없는 업체입니다. 다른 업체를 고르세요`);
+  }
   const rc = await ratesForEstimate(db, e, now);
   const t = rc.t;
   let damageId = input.damageId === undefined ? undefined : await damageOfRo(db, e.repairOrderId, input.damageId);
@@ -306,11 +315,11 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
     if (!old) throw new EstimateError("없는 항목입니다");
     // 보증 줄을 고치면 적은 금액은 원래 금액(받지 않는 금액)으로 남고 줄은 0원 그대로(대표 2026-12-07)
     const v = old.warrantyWon != null ? toWarranty({ ...values, warrantyWon: null }) : values;
-    await db.update(estimateLine).set({ ...v, ...(code !== undefined ? { laborCode: code } : {}), ...(damageId !== undefined ? { damageId } : {}) }).where(eq(estimateLine.id, input.id));
+    await db.update(estimateLine).set({ ...v, ...(code !== undefined ? { laborCode: code } : {}), ...(damageId !== undefined ? { damageId } : {}), ...(supplierId !== undefined ? { supplierId } : {}) }).where(eq(estimateLine.id, input.id));
   } else {
     const lines = await db.select({ seq: estimateLine.seq }).from(estimateLine).where(eq(estimateLine.estimateId, estimateId));
     const v = (await reworkModeOf(db, e.repairOrderId)) === "all" ? toWarranty(values) : values;
-    await db.insert(estimateLine).values({ ...v, estimateId, seq: Math.max(0, ...lines.map((l) => l.seq)) + 1, laborCode: code ?? null, damageId: damageId ?? null });
+    await db.insert(estimateLine).values({ ...v, estimateId, seq: Math.max(0, ...lines.map((l) => l.seq)) + 1, laborCode: code ?? null, damageId: damageId ?? null, supplierId: supplierId ?? null });
   }
   await recalc(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.line", entityType: "estimate", entityId: e.docNo, after: { name: values.name, parts: values.qty * values.unitWon, labor: values.laborWon } });
@@ -573,7 +582,7 @@ async function reopenOrCopy(db: Db, actorId: string, e: typeof estimate.$inferSe
       .returning({ id: estimate.id });
     if (lines.length)
       await tx.insert(estimateLine).values(
-        lines.map((l) => ({ estimateId: n.id, seq: l.seq, payer: l.payer, category: l.category, damageId: l.damageId, laborCode: l.laborCode, name: l.name, partCode: l.partCode, partNo: l.partNo, stockItemId: l.stockItemId, qty: l.qty, unitWon: l.unitWon, laborMinutes: l.laborMinutes, laborWon: l.laborWon, note: l.note, fromLineId: l.fromLineId ?? l.id, subNo: l.subNo, warrantyWon: l.warrantyWon })),
+        lines.map((l) => ({ estimateId: n.id, seq: l.seq, payer: l.payer, category: l.category, damageId: l.damageId, laborCode: l.laborCode, name: l.name, partCode: l.partCode, partNo: l.partNo, stockItemId: l.stockItemId, qty: l.qty, unitWon: l.unitWon, laborMinutes: l.laborMinutes, laborWon: l.laborWon, note: l.note, fromLineId: l.fromLineId ?? l.id, subNo: l.subNo, warrantyWon: l.warrantyWon, supplierId: l.supplierId })),
       );
     await recalc(tx, n.id);
     if (e.status === "sent") await tx.update(estimate).set({ status: "void", updatedAt: now }).where(eq(estimate.id, e.id));

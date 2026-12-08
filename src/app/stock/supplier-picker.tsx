@@ -11,9 +11,25 @@ import { CheckGroup, NumberField, RadioRow, Shell, TextField } from "../_input";
 import { buttonClass, Card } from "../_ui";
 import { quickSupplierAction } from "./actions";
 
-export type SupOpt = { id: string; name: string; status: string };
+export type SupOpt = { id: string; name: string; status: string; /** 목록 오른쪽 작은 글씨(예: 보통 납기) */ tail?: string };
+/** 업체 목록 오른쪽에 붙일 말: 등록 상태·긴급 사용·보통 납기(협력업체에 적은 '발주하고 며칠 뒤 오는지', 0일=당일) */
+export function supTail(s: { status: string; leadDays?: number | null; emergencyOn?: unknown }, statusLabel: Record<string, string>) {
+  return [s.status === "registered" ? "" : `${statusLabel[s.status] ?? s.status}${s.emergencyOn ? "·긴급 사용함" : ""}`, s.leadDays == null ? "" : s.leadDays === 0 ? "납기 당일" : `납기 ${s.leadDays}일`].filter(Boolean).join(" · ");
+}
 
 const STATUS: Record<string, string> = { candidate: "후보", proposed: "등록 제안" };
+/** 상호 앞뒤의 회사 형태((주)·㈜·주식회사 등)는 빼고 찾는다(대표 2026-12-08: '동아상사'로 '(주)동아상사'가 찾아져야 함) */
+const CORP = /\(주\)|\(유\)|\(합\)|\(사\)|\(재\)|㈜|주식회사|유한회사|합자회사|합명회사/g;
+export const bizKey = (s: string) => normalize(s.replace(CORP, ""));
+/** 업체 이름이 찾는 말에 맞는지: 회사 형태를 뺀 이름·원래 이름 둘 다 본다. 앞이 맞으면 0, 가운데 맞으면 1, 안 맞으면 -1 */
+export function supHit(name: string, q: string) {
+  const k = bizKey(q) || normalize(q);
+  if (!k) return 0;
+  const i = Math.max(-1, findIn(bizKey(name), k));
+  const j = findIn(normalize(name), normalize(q));
+  if (i === 0 || j === 0) return 0;
+  return i > 0 || j > 0 ? 1 : -1;
+}
 /** 품목 구분 → 업체 취급 분야 */
 const KIND_TO_SUP: Record<string, string> = { paint: "paint", consumable: "consumable", part: "parts" };
 
@@ -25,11 +41,16 @@ export function SupplierPicker({
   newName,
   newBizNo,
   submitOnPick = false,
+  name = "supplierId",
+  placeholder = "업체 이름(초성 가능)",
 }: {
+  /** 숨은 칸 이름(한 폼에 업체 칸이 둘이면 다르게) */
+  name?: string;
+  placeholder?: string;
   suppliers: SupOpt[];
   defaultValue?: string | null;
   canCreate: boolean;
-  helpKey?: "st.supplierId" | "qt.supplierId" | "est.newSupplier";
+  helpKey?: "st.supplierId" | "qt.supplierId" | "est.newSupplier" | "est.orderSupplier" | "po.supplierId";
   /** 새 업체 창에 미리 넣을 상호·사업자번호(견적서에서 읽은 값) */
   newName?: string | null;
   newBizNo?: string | null;
@@ -53,7 +74,7 @@ export function SupplierPicker({
     if (!form) return;
     const sync = () => {
       const snap = (form as HTMLFormElement & { assistSnap?: Record<string, string[]> }).assistSnap;
-      const v = snap?.supplierId?.[0];
+      const v = snap?.[name]?.[0];
       if (v != null) {
         setValue(v);
         setQ(list.find((s) => s.id === v)?.name ?? "");
@@ -61,7 +82,7 @@ export function SupplierPicker({
     };
     form.addEventListener("assist:restored", sync);
     return () => form.removeEventListener("assist:restored", sync);
-  }, [list]);
+  }, [list, name]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -72,14 +93,28 @@ export function SupplierPicker({
   const hits = useMemo(() => {
     const n = normalize(q);
     if (!n || (chosen && q === chosen.name)) return list;
-    return list.filter((s) => findIn(normalize(s.name), n) >= 0);
+    // 이름 앞이 맞는 업체 먼저
+    return list
+      .map((s) => ({ s, r: supHit(s.name, q) }))
+      .filter((x) => x.r >= 0)
+      .sort((a, b) => a.r - b.r)
+      .map((x) => x.s);
   }, [q, list, chosen]);
+  // 목록을 누르지 않고 칸을 떠나도, 친 말에 맞는 업체가 하나뿐이면 그 업체로 고른다(대표 2026-12-08)
+  const settle = () => {
+    if (value || !q.trim()) return;
+    const exact = list.filter((s) => bizKey(s.name) === (bizKey(q) || normalize(q)));
+    const one = exact.length === 1 ? exact[0] : hits.length === 1 ? hits[0] : null;
+    if (one) pick(one);
+  };
 
   const pick = (s: SupOpt | null) => {
     setValue(s?.id ?? "");
     setQ(s?.name ?? "");
     setOpen(false);
     hidden.current?.form?.dispatchEvent(new Event("input", { bubbles: true }));
+    // 숨은 칸 값이 바뀐 뒤 change 를 알린다(발주 줄 단가가 고른 업체 단가표를 따라감)
+    setTimeout(() => hidden.current?.dispatchEvent(new Event("change", { bubbles: true })), 0);
     if (submitOnPick) setTimeout(() => hidden.current?.form?.requestSubmit(), 0);
   };
 
@@ -102,14 +137,18 @@ export function SupplierPicker({
               aria-controls={`${id}-list`}
               autoComplete="off"
               value={q}
-              placeholder="업체 이름(초성 가능)"
+              placeholder={placeholder}
               onFocus={() => setOpen(true)}
+              onBlur={settle}
               onChange={(e) => {
                 setQ(e.currentTarget.value);
                 setOpen(true);
-                if (!e.currentTarget.value) setValue("");
+                // 고른 뒤 이름을 고치면 고른 것을 푼다(다른 업체로 잘못 남지 않게)
+                if (!e.currentTarget.value || (chosen && e.currentTarget.value !== chosen.name)) setValue("");
               }}
               onKeyDown={(e) => {
+                // 한글을 치는 중 Enter(글자 조합 끝내기)는 건너뛴다
+                if (e.nativeEvent.isComposing) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
                   if (hits[0]) pick(hits[0]);
@@ -127,8 +166,12 @@ export function SupplierPicker({
               {hits.map((s) => (
                 <li key={s.id} role="option" aria-selected={s.id === value}>
                   <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)} className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[var(--accent-soft)] ${s.id === value ? "font-semibold" : ""}`}>
-                    {s.name}
-                    {STATUS[s.status] && <span className="text-sm text-[var(--muted)]">({STATUS[s.status]})</span>}
+                    <span className="min-w-0 truncate">{s.name}</span>
+                    {s.tail != null ? (
+                      s.tail && <span className="ml-auto shrink-0 pl-2 text-sm text-[var(--muted)]">{s.tail}</span>
+                    ) : (
+                      STATUS[s.status] && <span className="text-sm text-[var(--muted)]">({STATUS[s.status]})</span>
+                    )}
                   </button>
                 </li>
               ))}
@@ -158,7 +201,7 @@ export function SupplierPicker({
             </button>
           )}
         </div>
-        <input ref={hidden} type="hidden" name="supplierId" value={value} />
+        <input ref={hidden} type="hidden" name={name} value={value} />
         {notice && <p className="mt-1 text-xs text-[var(--ok)]">{notice}</p>}
         {!value && q && !open && <p className="mt-1 text-xs text-[var(--warn)]">목록에서 업체를 고르지 않아 비어 있게 저장됩니다.</p>}
       </Shell>
