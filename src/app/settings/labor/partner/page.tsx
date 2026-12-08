@@ -8,7 +8,9 @@ import { can } from "@/modules/auth/permissions";
 import { LABOR_CATS } from "@/modules/repair/labor";
 import { LINE_CATEGORIES } from "@/modules/repair/estimate-rules";
 import { partnerConfigs, partnerDefs, partnerHistory, partnerTables, ratePairs, upcomingRates } from "@/modules/repair/partner-rate";
-import { ORIGINS, PARTNER_OWN_SECTION, pairWon, SHEET_RANGE } from "@/modules/repair/partner-rate-rules";
+import { ORIGINS, PARTNER_OWN_SECTION, pairWon } from "@/modules/repair/partner-rate-rules";
+import { loadGrade } from "@/modules/repair/sheet-grade";
+import { sheetRange } from "@/modules/repair/sheet-grade-rules";
 import { seoulDate } from "@/modules/platform/time";
 import { SheetFile } from "../../../money/bank/sheet-file";
 import { AssistForm } from "../../../_assist";
@@ -26,6 +28,7 @@ export default async function PartnerRatePage({ searchParams }: { searchParams: 
   const user = await requireUser();
   const edit = can(user, "rates.partner");
   const db = await getDb();
+  const grade = await loadGrade(db);
   const today = seoulDate();
   const tables = await partnerTables(db);
   const cid = q.c && tables.some((t) => t.id === q.c) ? q.c : tables[0]?.id;
@@ -144,7 +147,7 @@ export default async function PartnerRatePage({ searchParams }: { searchParams: 
                     </div>
                     {sel.cat === "sheet" && (
                       <p className="text-xs text-[var(--muted)]">
-                        판금은 부위·손상별로 {SHEET_RANGE[0].toLocaleString("ko-KR")}~{SHEET_RANGE[1].toLocaleString("ko-KR")}원 안에서 정합니다(대표 2026-12-01).
+                        판금은 부위·손상별로 {sheetRange(grade)[0].toLocaleString("ko-KR")}~{sheetRange(grade)[1].toLocaleString("ko-KR")}원 안에서 정합니다(설정 › 견적 기준 › 판금 단계). 테크베이는 견적 판금 줄에서 고른 판금 단계 금액을 씁니다.
                       </p>
                     )}
                     <DateField help="policy.effectiveFrom" name="effectiveFrom" defaultValue={today} min={today} required />

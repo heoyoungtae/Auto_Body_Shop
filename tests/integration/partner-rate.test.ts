@@ -7,7 +7,9 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { customer, notification, repairOrder, roDamage, vehicle } from "@/db/schema";
 import { updateBusiness, type BusinessInput } from "@/modules/customer/service";
-import { createEstimate, getEstimate, rerateEstimate, rerateHint, saveEstimateHeader, saveLine } from "@/modules/repair/estimate";
+import { createEstimate, getEstimate, rerateEstimate, rerateHint, saveEstimateHeader, saveLine, setSheetGrade } from "@/modules/repair/estimate";
+import { saveGrade } from "@/modules/repair/sheet-grade";
+import { DEFAULT_GRADE } from "@/modules/repair/sheet-grade-rules";
 import { buildLines } from "@/modules/repair/estimate-rules";
 import { defaultLaborTable } from "@/modules/repair/labor";
 import { addPartnerItem, createPartnerTable, importPartnerSheet, partnerDefs, partnerSheet, ratePairs, rateContext, setPartnerRate, setSpotPct } from "@/modules/repair/partner-rate";
@@ -120,6 +122,32 @@ describe("업체 단가표(DB)", () => {
     await saveLine(db, advisor(), id, { payer: "general", category: "detach", name: "외캐치·트림 같이 탈부착", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: null, note: "", laborCode: "P-001" }, now);
     const e3 = await getEstimate(db, id);
     expect(e3.lines.find((l) => l.laborCode === "P-001")?.laborWon).toBe(30_000);
+  });
+
+  it("테크베이 판금 줄: 처음 경 3만, 중·심을 고르면 금액이 바뀌고 다시 계산해도 남는다(대표 2026-12-09)", async () => {
+    const { roId, customerId } = await techbayRo("현대");
+    await createPartnerTable(db, owner(), customerId, true, now);
+    const { id } = await createEstimate(db, advisor(), roId, now);
+    const sheetLine = () => getEstimate(db, id).then((e) => e.lines.find((l) => l.laborCode?.startsWith("SHT-"))!);
+    const l = await sheetLine();
+    expect(l.laborWon).toBe(30_000);
+    const r = await setSheetGrade(db, advisor(), id, l.id, "mid", null);
+    expect(r).toMatchObject({ won: 50_000 });
+    expect((await sheetLine()).laborWon).toBe(50_000);
+    await expect(setSheetGrade(db, advisor(), id, l.id, "heavy", 200_000)).rejects.toThrow(/50,000~150,000/);
+    await setSheetGrade(db, advisor(), id, l.id, "heavy", 80_000);
+    expect((await sheetLine()).laborWon).toBe(80_000);
+    const [d] = await db.select().from(roDamage).where(eq(roDamage.id, l.damageId!));
+    expect([d.sheetGrade, d.sheetWon]).toEqual(["heavy", 80_000]);
+    // 다시 계산해도 고른 단계 금액
+    await rerateEstimate(db, advisor(), id, now);
+    expect((await sheetLine()).laborWon).toBe(80_000);
+    // 판금 줄이 아니면 거절
+    const paint = (await getEstimate(db, id)).lines.find((x) => x.laborCode?.startsWith("PNT-"))!;
+    await expect(setSheetGrade(db, advisor(), id, paint.id, "mid", null)).rejects.toThrow(/판금 줄/);
+    // 업체 단가표 판금 칸 범위는 단계표에서 읽는다
+    await saveGrade(db, owner(), { tiers: DEFAULT_GRADE.tiers.map((t) => (t.k === "heavy" ? { ...t, maxWon: 250_000 } : t)) });
+    await setPartnerRate(db, acct(), { customerId, code: "SHT-door:dent", dom: 200_000, imp: null, effectiveFrom: "2026-12-01", reason: "x" }, now);
   });
 
   it("단가를 바꿔도 이미 만든 견적은 그대로(소급 없음), 시행일은 오늘 이후, 회계가 바꾸면 대표 알림", async () => {

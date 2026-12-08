@@ -219,6 +219,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "estimate.change_order": "변경 견적(승인 뒤 새 차수)",
   "estimate.sync_diagnosis": "견적을 진단에 맞춤",
   "estimate.rerate": "견적을 적용 단가로 다시 계산",
+  "estimate.sheet_grade": "견적 판금 단계 고름",
   "estimate.approval_link": "고객 승인 링크 보냄",
   "estimate.accepted": "고객 견적 승인 기록",
   "estimate.partial": "고객 견적 일부 승인 기록",
