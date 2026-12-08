@@ -87,6 +87,15 @@ export const RULES: RuleEntry[] = [
   { k: "carbookItems", g: "estimate", name: "내 차 수첩 소모품 기본 교체 주기", state: "settings", where: "설정 › 내 차 수첩", href: "/settings/carbook" },
   { k: "claimDun", g: "estimate", name: "보험 손해사정 요청 1영업일·청구 3영업일·미수 독촉 30일", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
   { k: "repairMisc", g: "estimate", name: "손상 사진 줄마다 6장, 국세청 휴·폐업 다시 확인 7일, 견적서 같은 품목 이름 닮음 72%", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
+  // 12-04 뒤 새로 박혔던 기준(대표 2026-12-09 "옮긴다")
+  { k: "reqCut", g: "estimate", name: "요청↔진단 맞춤 확인: 닮음 60% 넘으면 같은 요청, 1·2등 차이 20% 안이면 확인", state: "settings", where: "설정 › 정책값(estimate.req_*)", href: "/settings/policies?key=estimate.req_like_pct" },
+  { k: "smallWords", g: "work", name: "파츠×작업 작은 부품 낱말(캐치·가니쉬·미러·램프·그릴·몰딩·엠블럼·스포일러·휠)", state: "settings", where: "설정 › 작업·검사 기준 › 파츠×작업", href: "/settings/work-basis?tab=parts" },
+  { k: "rscTaskKey", g: "work", name: "관제 작업 → 우리 작업(탈착·부품·판금·샌딩·조색/도장·부착)", state: "settings", where: "설정 › 테크베이 › 관제 따라 진행(관제 작업 → 우리 공정)", href: "/settings/techbay" },
+  { k: "rscFollow", g: "work", name: "관제 못 읽음 2번이면 알림, 출고 뒤 14일 더 읽기, 역량 관제 통계 30일", state: "settings", where: "설정 › 정책값(techbay.follow_*·competency.rsc_stat_days)", href: "/settings/policies?key=techbay.follow_alert_fails" },
+  { k: "floorLearn", g: "work", name: "배치도 방 종류 배우기: 관제 작업 → 방 종류, 3번·절반 넘게, 최근 차 150대", state: "settings", where: "설정 › 작업장(관제 작업으로 방 종류 맞추기)·정책값(floor.learn_*)", href: "/settings/workplaces" },
+  { k: "otherCo", g: "work", name: "다른 회사 구역(원진·모빌리티)", state: "settings", where: "설정 › 배치도(구역 색 '다른 회사')", href: "/settings/floor-plan", note: "이름 낱말은 예전 판 배치를 옮길 때만 씀" },
+  { k: "tvIp", g: "people", name: "TV 현황판 주소를 공업사 주소로 보는 기준(30분 안 20번)", state: "settings", where: "설정 › 정책값(hr.tv_ip_*)", href: "/settings/policies?key=hr.tv_ip_hits" },
+  { k: "reportBasis", g: "common", name: "보고서 처리 방법 묶음·그림 부위 12곳·리드타임 구간", state: "settings", where: "설정 › 보고서 기준", href: "/settings/report-basis" },
   // 공통
   { k: "policies", g: "common", name: "기한·주기·기준 점수 같은 숫자(정책값)", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
   { k: "delegation", g: "common", name: "업무·금액별 최종 승인자(전결 규정)", state: "settings", where: "설정 › 전결 규정", href: "/settings/delegation" },

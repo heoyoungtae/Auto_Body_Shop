@@ -832,6 +832,17 @@ export const DEFAULT_POLICY = {
     min: 1,
     max: 4,
   },
+  // 앱 안에 박혀 있던 기준(대표 2026-12-09 "옮긴다"): 테크베이 요청 짝·관제 따라가기·역량 통계·배치도 학습·출퇴근 TV 주소
+  "estimate.req_like_pct": { value: 60, unit: "% 이상 닮음", label: "줄 글·테크베이 요청 글 같다고 볼 닮음", clause: "4절", min: 30, max: 100 },
+  "estimate.req_margin_pct": { value: 20, unit: "% 더 닮음", label: "지금 번호 요청보다 이만큼 더 닮으면 번호 알림", clause: "4절", min: 0, max: 100 },
+  "techbay.follow_alert_fails": { value: 2, unit: "번 연달아", label: "관제 못 읽음 알림", clause: "부록 D", min: 1, max: 20 },
+  "techbay.follow_tail_days": { value: 14, unit: "일", label: "작업 끝난 뒤 관제 더 읽는 기간", clause: "부록 D", min: 0, max: 60 },
+  "competency.rsc_stat_days": { value: 30, unit: "일", label: "역량표 관제 작업 통계 기간", clause: "11.2", min: 7, max: 365 },
+  "floor.learn_min": { value: 3, unit: "번 이상", label: "배치도 방 종류 배우는 최소 횟수", clause: "부록 D", min: 1, max: 50 },
+  "floor.learn_share_pct": { value: 50, unit: "% 이상", label: "배치도 방 종류로 정하는 작업 비율", clause: "부록 D", min: 10, max: 100 },
+  "floor.learn_cars": { value: 150, unit: "대", label: "배치도 배울 때 보는 최근 차", clause: "부록 D", min: 10, max: 2000 },
+  "hr.tv_ip_hits": { value: 20, unit: "번", label: "TV 현황판 주소를 공업사 주소로 보는 접속 횟수", clause: "11.5", min: 3, max: 200 },
+  "hr.tv_ip_window_min": { value: 30, unit: "분 안", label: "TV 현황판 주소 접속을 세는 시간", clause: "11.5", min: 5, max: 240 },
   "hr.onboard_window_days": {
     value: 120,
     unit: "일",
@@ -1238,3 +1249,6 @@ export async function policyOverview(db: Db, onDate = seoulDate()) {
     scheduled: pending.filter((p) => p.key === key && p.effectiveFrom > onDate),
   }));
 }
+
+/** 테크베이 요청 글 짝 맞추기 기준(정책값 %, 대표 2026-12-09) */
+export const reqCut = (p: Policy) => ({ like: p["estimate.req_like_pct"] / 100, margin: p["estimate.req_margin_pct"] / 100 });

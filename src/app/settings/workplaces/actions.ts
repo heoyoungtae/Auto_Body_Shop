@@ -2,7 +2,7 @@
 // 작업장 등록·고치기·사용 중지(공장장·대표)
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { createWorkplacesFromPlan, learnFromRsc } from "@/modules/dashboard/floor-store";
+import { createWorkplacesFromPlan, learnFromRsc, saveLearnKinds } from "@/modules/dashboard/floor-store";
 import { createWorkplace, setWorkplaceActive, updateWorkplace, type WorkplaceInput } from "@/modules/platform/branch";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -79,4 +79,20 @@ export async function learnAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, msg));
+}
+
+/** 관제 작업 → 방 종류 저장(공장장·대표) */
+export async function saveLearnKindsAction(form: FormData) {
+  const user = await requireUser();
+  const input: Record<string, string> = {};
+  for (const t of form.getAll("tasks").map(String)) {
+    const v = String(form.get(`kind:${t}`) ?? "");
+    if (v) input[t] = v;
+  }
+  try {
+    await saveLearnKinds(await getDb(), user, input);
+  } catch (e) {
+    redirect(errorUrl(PATH, userMessage(e)));
+  }
+  redirect(noticeUrl(PATH, "관제 작업별 방 종류를 저장했습니다"));
 }

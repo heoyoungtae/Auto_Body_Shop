@@ -9,7 +9,7 @@ import { can } from "@/modules/auth/permissions";
 import { seoulDateTime } from "@/modules/platform/time";
 import { WORKPLACE_KINDS } from "@/db/schema";
 import { suggestWpKinds } from "@/modules/dashboard/floor-learn";
-import { loadLearn, loadPlan } from "@/modules/dashboard/floor-store";
+import { learnOpts, loadLearn, loadPlan } from "@/modules/dashboard/floor-store";
 import { followOpts } from "@/modules/partner/rsc-follow-state";
 import { LearnForm } from "../workplaces/learn-form";
 import { WORKPLACE_KIND_LABEL } from "@/modules/platform/workplace-kinds";
@@ -309,12 +309,13 @@ async function WpLearnCard({
   canEdit: boolean;
 }) {
   const db = await getDb();
-  const [{ plan }, learn, follow] = await Promise.all([
+  const [{ plan }, learn, follow, lo] = await Promise.all([
     loadPlan(db),
     loadLearn(db),
     followOpts(db),
+    learnOpts(db),
   ]);
-  const sug = suggestWpKinds(kinds, follow.map, plan, learn);
+  const sug = suggestWpKinds(kinds, follow.map, plan, learn, lo);
   const lab = (ks: readonly string[]) =>
     ks.length
       ? ks

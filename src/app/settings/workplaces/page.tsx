@@ -9,13 +9,14 @@ import { NumberField, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { loadLearn, loadPlan } from "@/modules/dashboard/floor-store";
-import { zoneLearn, type FloorLearn } from "@/modules/dashboard/floor-learn";
+import { learnOpts, loadLearn, loadPlan } from "@/modules/dashboard/floor-store";
+import { TASK_KIND, zoneLearn, type FloorLearn, type LearnOpts } from "@/modules/dashboard/floor-learn";
 import { planWpRows, type PlanWpRow } from "@/modules/dashboard/floor-plan";
 import { MiniSelect } from "../../_input";
 import { HelpButton } from "../../_help-drawer";
 import type { FieldHelpKey } from "@/modules/help/fields";
 import { LearnForm } from "./learn-form";
+import { saveLearnKindsAction } from "./actions";
 import { fromPlanAction, saveWorkplaceAction, toggleWorkplaceAction } from "./actions";
 import { KindNameFields } from "./kind-name";
 
@@ -25,8 +26,8 @@ export default async function WorkplacesPage({ searchParams }: { searchParams: P
   const user = await requireUser();
   const canEdit = can(user, "workplace.edit");
   const db = await getDb();
-  const [rows, staff, { plan }, learn] = await Promise.all([listWorkplaces(db), canEdit ? staffOptions(db) : Promise.resolve([]), loadPlan(db), loadLearn(db)]);
-  const planRows = canEdit ? planWpRows(plan, rows, zoneLearn(plan, learn)) : [];
+  const [rows, staff, { plan }, learn, lo] = await Promise.all([listWorkplaces(db), canEdit ? staffOptions(db) : Promise.resolve([]), loadPlan(db), loadLearn(db), learnOpts(db)]);
+  const planRows = canEdit ? planWpRows(plan, rows, zoneLearn(plan, learn, lo)) : [];
   const planTodo = planRows.filter((r) => !r.linkedName && (!r.existingId || r.linkable));
   const editing = canEdit && edit ? rows.find((r) => r.id === edit) : undefined;
   const nextOrder = (Math.max(0, ...rows.map((r) => r.sortOrder)) || 0) + 10;
@@ -92,6 +93,7 @@ export default async function WorkplacesPage({ searchParams }: { searchParams: P
         </Card>
         <div id="form" className="space-y-4">
           {canEdit && planTodo.length > 0 && <FromPlanCard rows={planTodo} kinds={kinds} learn={learn} />}
+          {canEdit && <LearnKindsCard lo={lo} learn={learn} kinds={kinds} />}
           {canEdit ? (
             <Card title={editing ? `'${editing.name}' 고치기` : "새 작업장"} help={{ kind: "panel", id: "set.workplaces" }}>
               <AssistForm key={editing?.id ?? "new"} id={`workplace-${editing?.id ?? "new"}`} action={saveWorkplaceAction} className="space-y-3">
@@ -132,6 +134,29 @@ export default async function WorkplacesPage({ searchParams }: { searchParams: P
         </div>
       </div>
     </>
+  );
+}
+
+/** 관제 작업 → 방 종류(대표 2026-12-09 "박힌 기준을 설정으로"). 최소 횟수·비율·읽는 차 수는 정책값 */
+function LearnKindsCard({ lo, learn, kinds }: { lo: LearnOpts; learn: FloorLearn | null; kinds: { value: string; label: string }[] }) {
+  const names = [...new Set([...Object.keys(TASK_KIND), ...Object.keys(lo.kinds), ...Object.keys(learn?.byTask ?? {})])];
+  return (
+    <Card title="관제 작업으로 방 종류 맞추기" help={{ kind: "panel", id: "set.wpLearnKinds" }}>
+      <form action={saveLearnKindsAction} className="space-y-2">
+        <div className="grid gap-2 sm:grid-cols-2">
+          {names.map((t) => (
+            <div key={t}>
+              <input type="hidden" name="tasks" value={t} />
+              <SelectField help="wp.learnKind" label={`관제 '${t}'`} name={`kind:${t}`} defaultValue={lo.kinds[t] ?? ""} placeholder="쓰지 않음" options={kinds} />
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-[var(--muted)]">
+          한 방에서 {lo.min}번 넘게, 그 방 작업의 {Math.round(lo.share * 100)}% 넘게 한 작업으로 종류를 맞춥니다(숫자는 <Link className="text-[var(--accent)] underline" href="/settings/policies?key=floor.learn_min">정책값</Link>).
+        </p>
+        <SubmitButton variant="secondary">저장</SubmitButton>
+      </form>
+    </Card>
   );
 }
 

@@ -7,6 +7,7 @@ import {
   PART_TASKS,
   RSC_PARTS,
   SMALL_LABEL,
+  SMALL_WORDS,
   partOf,
   tasksOf,
   type LineKind,
@@ -15,7 +16,7 @@ import {
 import { processLabel } from "@/modules/repair/work-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { MiniSelect, NumberField, SelectField } from "../../_input";
+import { MiniSelect, NumberField, SelectField, TextField } from "../../_input";
 import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 import { HelpButton } from "../../_help-drawer";
 import { SubmitButton } from "../../_submit";
@@ -329,6 +330,13 @@ export function PartsTaskCard({
               <NumberField help="wb.jamJamH" name="jamJamMin" unit="분" min={10} max={4320} defaultValue={cfg.jam.jamMin} />
               <NumberField help="wb.jamWarnCells" name="jamWarnCells" unit="칸" min={0} max={99} defaultValue={cfg.jam.warnCells} />
               <NumberField help="wb.jamJamCells" name="jamJamCells" unit="칸" min={0} max={99} defaultValue={cfg.jam.jamCells} />
+            </div>
+          </Card>
+          <Card title="작은 부품 낱말" help={{ kind: "panel", id: "set.wbSmall" }}>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {Object.keys(SMALL_WORDS).map((k) => (
+                <TextField key={k} help="wb.smallWords" label={SMALL_LABEL[k] ?? k} name={`small_${k}`} defaultValue={(cfg.small[k] ?? []).join(", ")} placeholder="찾지 않음" />
+              ))}
             </div>
           </Card>
           <SubmitButton>저장</SubmitButton>

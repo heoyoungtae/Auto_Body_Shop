@@ -105,7 +105,7 @@ export function textLike(a: string, b: string): number {
   }
   return (2 * hit) / (x.length + y.length);
 }
-/** 요청 글과 같다고 볼 닮음, 지금 번호의 요청보다 이만큼 더 닮아야 알린다 */
+/** 요청 글과 같다고 볼 닮음, 지금 번호의 요청보다 이만큼 더 닮아야 알린다(처음 값. 정책값 estimate.req_like_pct·req_margin_pct, 대표 2026-12-09) */
 export const REQ_LIKE = 0.6;
 export const REQ_MARGIN = 0.2;
 
@@ -113,16 +113,16 @@ export const REQ_MARGIN = 0.2;
  * 줄 글이 다른 번호에 묶인 요청 글과 같으면 알린다(알림만, 막지 않음).
  * 그 요청(요N)이 묶인 진단 번호가 하나이고 지금 번호가 아니며, 지금 번호의 요청 글보다 뚜렷이 닮았을 때만
  */
-export function reqMismatches<T extends D & { reqNos: number[] }>(lines: L[], damages: T[], reqs: { no: number; text: string }[]): (LineMismatch & { now: T | null; suggest: T | null })[] {
+export function reqMismatches<T extends D & { reqNos: number[] }>(lines: L[], damages: T[], reqs: { no: number; text: string }[], cut: { like: number; margin: number } = { like: REQ_LIKE, margin: REQ_MARGIN }): (LineMismatch & { now: T | null; suggest: T | null })[] {
   const out: (LineMismatch & { now: T | null; suggest: T | null })[] = [];
   if (!reqs.length) return out;
   for (const l of lines) {
     const now = (l.damageId && damages.find((d) => d.id === l.damageId)) || null;
     const scored = reqs.map((r) => ({ r, s: textLike(l.name, r.text) })).sort((a, b) => b.s - a.s);
     const best = scored[0];
-    if (!best || best.s < REQ_LIKE) continue;
+    if (!best || best.s < cut.like) continue;
     const mine = Math.max(0, ...scored.filter((x) => now?.reqNos.includes(x.r.no)).map((x) => x.s));
-    if (now?.reqNos.includes(best.r.no) || best.s - mine < REQ_MARGIN) continue;
+    if (now?.reqNos.includes(best.r.no) || best.s - mine < cut.margin) continue;
     const to = damages.filter((d) => d.reqNos.includes(best.r.no));
     if (to.length !== 1 || to[0].id === now?.id) continue;
     out.push({ lineId: l.id, name: l.name, now, suggest: to[0], req: best.r });

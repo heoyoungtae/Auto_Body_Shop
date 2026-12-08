@@ -20,7 +20,7 @@ import {
   learnNow,
   savePartsTask,
 } from "@/modules/repair/parts-task-store";
-import { RSC_PARTS, tasksOf } from "@/modules/repair/parts-task";
+import { RSC_PARTS, SMALL_WORDS, tasksOf } from "@/modules/repair/parts-task";
 import { convertAll, revertAll } from "@/modules/repair/parts-convert";
 import {
   errorUrl,
@@ -222,6 +222,9 @@ export async function savePartsTaskAction(form: FormData) {
               jamCells: n("jamJamCells", cur.jam.jamCells),
             }
           : cur.jam,
+        small: form.has("small_catch")
+          ? Object.fromEntries(Object.keys(SMALL_WORDS).map((k) => [k, s(form, `small_${k}`).split(/[,·\n]/).map((w) => w.trim()).filter(Boolean)]))
+          : cur.small,
         hours: form.has("hoursOn")
           ? {
               on: s(form, "hoursOn") !== "0",

@@ -72,7 +72,7 @@ export function workMapRows(
   lines: WmLine[],
   damages: WmDamage[],
   cfg: WorkMapCfg,
-  opts: { rscPlace?: ReadonlyMap<string, string>; label?: (l: WmLine) => string } = {},
+  opts: { rscPlace?: ReadonlyMap<string, string>; label?: (l: WmLine) => string; small?: Record<string, string[]> } = {},
 ): WmRow[] {
   const lineOf = new Map(lines.map((l) => [l.id, l]));
   const dmOf = new Map(damages.map((d) => [d.id, d]));
@@ -119,7 +119,7 @@ export function workMapRows(
     const off = detach && !!dt?.startedAt && !asm?.endedAt;
     // 그림 자리: 작은 부품 낱말(가니쉬·캐치·램프 …)이 붙은 줄이면 차 그림에 따로 구역이 없다
     const d0 = dms[0];
-    const smallKind = ls.map((l) => lineKey(l, l.damageId ? dmOf.get(l.damageId)?.part : null).split(":")[1]).find(Boolean) ?? null;
+    const smallKind = ls.map((l) => lineKey(l, l.damageId ? dmOf.get(l.damageId)?.part : null, opts.small).split(":")[1]).find(Boolean) ?? null;
     // 램프·그릴·미러는 손상 부위가 바로 그 부품이면 차 그림 구역을 쓴다
     const ownZone = !!d0 && ((smallKind === "lamp" && /_(head|tail)lamp$/.test(d0.part)) || (smallKind === "grille" && d0.part === "grille") || (smallKind === "mirror" && /_mirror$/.test(d0.part)));
     const small = !!smallKind && !ownZone;

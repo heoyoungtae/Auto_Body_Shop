@@ -5,11 +5,13 @@ import type { WorkplaceKind } from "@/db/schema/branch";
 import type { RscDetail } from "@/modules/partner/rsc";
 import { zoneOfRsc, type FloorPlan } from "./floor-plan";
 
-/** 관제 작업 → 그 일을 하는 방의 작업장 종류 */
+/** 관제 작업 → 그 일을 하는 방의 작업장 종류(처음 값. 설정 › 배치도 '방 종류 배우기', 대표 2026-12-09) */
 export const TASK_KIND: Record<string, WorkplaceKind> = { 탈착: "panel", 판금: "panel", 부착: "panel", 샌딩: "sand", "조색/도장": "paint" };
-/** 방 종류를 정하는 데 쓰는 최소 작업 수·차지 비율 */
+/** 방 종류를 정하는 데 쓰는 최소 작업 수·차지 비율(처음 값. 정책값 floor.learn_min·floor.learn_share_pct) */
 export const LEARN_MIN = 3;
 export const LEARN_SHARE = 0.5;
+export type LearnOpts = { kinds: Record<string, WorkplaceKind>; min: number; share: number };
+export const DEFAULT_LEARN_OPTS: LearnOpts = { kinds: TASK_KIND, min: LEARN_MIN, share: LEARN_SHARE };
 
 export type LearnCount = { room: string; n: number };
 export type FloorLearn = {
@@ -51,7 +53,7 @@ export function learnRooms(details: RscDetail[], now = new Date()): FloorLearn {
 export type ZoneLearn = { kind: WorkplaceKind | null; counts: { task: string; n: number }[]; total: number };
 
 /** 구역마다 관제에서 한 작업 수와, 한 종류가 충분히 많으면 그 작업장 종류 */
-export function zoneLearn(plan: FloorPlan, l: FloorLearn | null): Record<string, ZoneLearn> {
+export function zoneLearn(plan: FloorPlan, l: FloorLearn | null, o: LearnOpts = DEFAULT_LEARN_OPTS): Record<string, ZoneLearn> {
   const out: Record<string, ZoneLearn> = {};
   if (!l) return out;
   for (const [task, rooms] of Object.entries(l.byTask))
@@ -65,9 +67,9 @@ export function zoneLearn(plan: FloorPlan, l: FloorLearn | null): Record<string,
   for (const e of Object.values(out)) {
     e.counts.sort((a, b) => b.n - a.n);
     const kinds = new Map<WorkplaceKind, number>();
-    for (const c of e.counts) if (TASK_KIND[c.task]) kinds.set(TASK_KIND[c.task], (kinds.get(TASK_KIND[c.task]) ?? 0) + c.n);
+    for (const c of e.counts) if (o.kinds[c.task]) kinds.set(o.kinds[c.task], (kinds.get(o.kinds[c.task]) ?? 0) + c.n);
     const top = [...kinds].sort((a, b) => b[1] - a[1])[0];
-    if (top && e.total >= LEARN_MIN && top[1] / e.total >= LEARN_SHARE) e.kind = top[0];
+    if (top && e.total >= o.min && top[1] / e.total >= o.share) e.kind = top[0];
   }
   return out;
 }
@@ -81,8 +83,9 @@ export function suggestWpKinds(
   map: Record<string, string[]>,
   plan: FloorPlan,
   l: FloorLearn | null,
+  o: LearnOpts = DEFAULT_LEARN_OPTS,
 ): { kinds: Record<string, WorkplaceKind[]>; why: Record<string, string> } {
-  const zl = zoneLearn(plan, l);
+  const zl = zoneLearn(plan, l, o);
   const kinds: Record<string, WorkplaceKind[]> = Object.fromEntries(Object.entries(cur).map(([p, ks]) => [p, [...ks]]));
   const why: Record<string, string> = {};
   if (!l) return { kinds, why };

@@ -13,11 +13,12 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { seoulDateTime } from "@/modules/platform/time";
+import { loadPolicy } from "@/modules/platform/policy";
 import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
 import { RscError, RscLoginBlocked, RscShapeError, type RscDetail } from "./rsc";
 import { pickRscCar, planFollow, type FollowStep } from "./rsc-follow-rules";
-import { OLD_TO_NEW, planFollowParts, RSC_TASK_KEY } from "@/modules/repair/parts-task";
+import { planFollowParts, rscNameOfProc, rscProc } from "@/modules/repair/parts-task";
 import { followBackfilled, followMissing, followOpts, followState, techbayRoIds, type FollowOpts, type FollowState, type MissingCar } from "./rsc-follow-state";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
 import { refreshCellStats } from "@/modules/repair/parts-task-store";
@@ -27,11 +28,12 @@ import { fillPhotoTimes, importResultPhotos, placeOldPhotos, shrinkOldPhotos } f
 
 type Actor = { id: string; roles: Role[] };
 export const RSC_NOTE = "관제에서 가져옴 · 자주 검사 기록 없음";
-/** 이만큼 잇달아 못 읽으면 알린다 */
+/** 이만큼 잇달아 못 읽으면 알린다(처음 값. 정책값 techbay.follow_alert_fails, 대표 2026-12-09) */
 const ALERT_AFTER = 2;
+const alertAfter = async (db: Db) => (await loadPolicy(db))["techbay.follow_alert_fails"] ?? ALERT_AFTER;
 
 type Car = { woId: string; docNo: string; status: string; roId: string; plate: string; roAt: Date; mode: string; completedAt: Date | null; partsOut: PartsOut[] };
-/** 출고(작업 끝) 뒤에도 관제 출고가 확인될 때까지 이만큼 더 읽어 칸을 채운다(대표 2026-12-05 "출고를 막지 말고 사후에 데이터 채움") */
+/** 출고(작업 끝) 뒤에도 관제 출고가 확인될 때까지 이만큼 더 읽어 칸을 채운다(대표 2026-12-05 "출고를 막지 말고 사후에 데이터 채움"). 처음 값, 정책값 techbay.follow_tail_days */
 export const TAIL_DAYS = 14;
 
 /** 공정이 남은 테크베이 차(작업 지시서 기준). done=true 면 끝난 지시서(소급용) */
@@ -154,16 +156,15 @@ async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (
 }
 
 /**
- * 관제 작업 이름 → 파츠×작업이 아는 이름(RSC_TASK_KEY). 모르는 이름은 설정 대응표(관제 이름 → 우리 공정)로 찾아 바꾼다.
+ * 관제 작업 이름 → 파츠×작업이 아는 이름(RSC_TASK_KEY). 설정 대응표(관제 이름 → 우리 공정)가 먼저, 없으면 처음 값(rscProc).
  * 그래도 모르면 unknown 에 남긴다(그 작업은 따라가지 않음)
  */
 export function canonTasks<T extends { name: string }>(tasks: T[], map: Record<string, string[]>) {
   const unknown: string[] = [];
   const out = tasks.map((t) => {
-    if (RSC_TASK_KEY[t.name]) return t;
-    const p = (map[t.name] ?? []).map((x) => OLD_TO_NEW[x]).find(Boolean);
-    const key = p ? Object.keys(RSC_TASK_KEY).find((k) => RSC_TASK_KEY[k] === p) : undefined;
-    if (key) return { ...t, name: key };
+    const p = rscProc(t.name, map);
+    const key = p ? rscNameOfProc(p) : undefined;
+    if (key) return key === t.name ? t : { ...t, name: key };
     if (!(t.name in map) && !unknown.includes(t.name)) unknown.push(t.name);
     return t;
   });
@@ -356,7 +357,7 @@ async function failed(db: Db, before: FollowState, e: unknown, now: Date) {
     st.alertedAt = now.toISOString();
     const title = `테크베이 관제 읽기를 멈췄습니다: ${msg}. 관제 차는 지금부터 우리 앱 방식(작업자가 칸을 잡음)으로 진행하고, 관제에는 평소대로 입력하세요. ? 도움말 '막혔을 때'를 보세요`;
     for (const role of ["plant_manager", "owner"] as const) await notifyRole(db, role, title, `rsc-follow-stop-${now.toISOString().slice(0, 10)}-${role}`, "/settings/techbay?tab=rsc");
-  } else if (fails >= ALERT_AFTER && !before.alertedAt) {
+  } else if (fails >= (await alertAfter(db)) && !before.alertedAt) {
     st.alertedAt = now.toISOString();
     const last = before.lastOk ? seoulDateTime(new Date(before.lastOk)) : "없음";
     const o = await followOpts(db);
@@ -378,7 +379,7 @@ export async function rscFollowTick(db: Db, now = new Date(), f?: typeof fetch) 
   // 작업이 끝난 지 TAIL_DAYS 안인 지시서는 관제 출고가 확인될 때까지 매번 읽어 칸을 채운다(대표 2026-12-05 "사후에 데이터 채움")
   const backfilled = await followBackfilled(db);
   const done = await openCars(db, undefined, true);
-  const tailFrom = now.getTime() - TAIL_DAYS * 86400_000;
+  const tailFrom = now.getTime() - ((await loadPolicy(db))["techbay.follow_tail_days"] ?? TAIL_DAYS) * 86400_000;
   const tail = done.filter((c) => c.completedAt && c.completedAt.getTime() >= tailFrom && !backfilled[c.woId]?.startsWith("rel:"));
   const old = done.filter((c) => !backfilled[c.woId] && !tail.includes(c)).slice(0, 10);
   const cars = [...(await openCars(db)), ...tail, ...old];
@@ -428,7 +429,7 @@ export async function rscFollowBanner(db: Db) {
   const info = await rscInfo(db);
   if (!o.on || !info.username || !info.hasPassword) return null;
   const st = await followState(db);
-  if ((st.fails ?? 0) < ALERT_AFTER) return null;
+  if ((st.fails ?? 0) < (await alertAfter(db))) return null;
   return { lastOk: st.lastOk ?? null, error: st.lastError ?? null, fallbackHours: o.fallbackHours };
 }
 

@@ -50,8 +50,15 @@ export async function loadPunchConfig(db: Db, branchId?: string | null): Promise
 
 // TV 현황판은 30초마다 값을 부른다. 한 주소에서 30분 안에 20번(약 10분 꾸준히) 오면 그 주소를 공업사 주소로 본다.
 // 집이나 휴대폰에서 TV 링크를 잠깐 열어 본 것은 횟수가 모자라 공업사 주소로 잡히지 않는다.
-const TV_HITS = 20;
-const TV_WINDOW = 30 * 60_000;
+// 횟수·분은 정책값 hr.tv_ip_hits·hr.tv_ip_window_min(대표 2026-12-09 "박힌 기준을 설정으로"). 30초마다 읽지 않게 10분 동안 기억한다.
+let tvCut: { hits: number; window: number; at: number } | null = null;
+async function tvCutOf(db: Db, now: number) {
+  if (!tvCut || now - tvCut.at > 10 * 60_000 || now < tvCut.at) {
+    const p = await loadPolicy(db);
+    tvCut = { hits: p["hr.tv_ip_hits"] ?? 20, window: (p["hr.tv_ip_window_min"] ?? 30) * 60_000, at: now };
+  }
+  return tvCut;
+}
 let tvTally = new Map<string, { n: number; from: number }>();
 /** 같은 회선인가: IPv4 는 같은 주소, IPv6 는 앞 64비트가 같으면 */
 function sameLine(a: string, b: string) {
@@ -64,6 +71,7 @@ function sameLine(a: string, b: string) {
 export async function noteTvIp(db: Db, rawIp: string | null | undefined, now = Date.now(), branchId?: string | null) {
   const ip = normalizeIp(rawIp);
   if (!ip || !validIpRule(ip) || privateIp(ip)) return;
+  const { hits: TV_HITS, window: TV_WINDOW } = await tvCutOf(db, now);
   const t = tvTally.get(ip);
   const cur = t && now - t.from < TV_WINDOW ? { n: t.n + 1, from: t.from } : { n: 1, from: now };
   if (tvTally.size > 200) tvTally = new Map();
@@ -93,6 +101,7 @@ function privateIp(ip: string) {
 /** 테스트용: 현황판 접속 횟수·서버 주소 기억 비우기 */
 export function resetPunchCaches() {
   tvTally = new Map();
+  tvCut = null;
   ipCache = null;
 }
 function sameNetAsTv(ip: string | null, tv: TvSeen) {
