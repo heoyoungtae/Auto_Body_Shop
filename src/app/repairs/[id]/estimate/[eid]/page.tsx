@@ -846,6 +846,7 @@ function LineFields({
           <SelectField
             help="est.partCode"
             name="partCode"
+            short
             defaultValue={l?.partCode ?? ""}
             placeholder="부품일 때만"
             options={opts(PART_CODES)}
@@ -1880,6 +1881,7 @@ export default async function EstimatePage({
                   <SelectField
                     help="est.partCode"
                     name="partCode"
+            short
                     defaultValue=""
                     placeholder="품목에서 저절로"
                     options={opts(PART_CODES)}

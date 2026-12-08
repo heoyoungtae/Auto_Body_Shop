@@ -244,9 +244,7 @@ async function prepareLines(db: Db, kind: string, inputs: LineInput[], ctx?: { a
   if (!rows.length) throw new PurchaseError("넣을 품목이 없습니다. 품명을 한 줄 이상 적어 주세요");
   const vals = rows.map((l, i) => {
     try {
-      const v = lineValues(l);
-      if (kind === "repair" && !v.partCode) throw new PurchaseError("부품 코드를 골라 주세요");
-      return v;
+      return lineValues(l);
     } catch (e) {
       throw new PurchaseError(`${i + 1}번째 줄(${l.name.trim()}): ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -270,6 +268,15 @@ async function prepareLines(db: Db, kind: string, inputs: LineInput[], ctx?: { a
     if (items.length !== itemIds.length) throw new PurchaseError("재고 품목을 찾을 수 없습니다");
     const off = items.filter((it) => !it.active || it.windDown);
     if (off.length) throw new PurchaseError(`사용 중지(예정) 품목은 발주하지 않습니다: ${off.map((it) => it.name).join(", ")}`);
+  }
+  // 수리 건 발주의 부품 줄은 부품 코드가 있어야 한다. 도료·소모품 줄(대표 2026-12-08 수리 건에도 넣음)은 부품 코드가 없다
+  if (kind === "repair") {
+    const kinds = new Map(itemIds.length ? (await db.select({ id: stockItem.id, kind: stockItem.kind }).from(stockItem).where(inArray(stockItem.id, itemIds))).map((x) => [x.id, x.kind]) : []);
+    vals.forEach((v, i) => {
+      const k = v.stockItemId ? kinds.get(v.stockItemId) : null;
+      if (!v.partCode && (!k || k === "car_part" || k === "part")) throw new PurchaseError(`${i + 1}번째 줄(${v.name}): 부품 코드를 골라 주세요`);
+      if (v.partCode && (k === "paint" || k === "consumable")) v.partCode = null;
+    });
   }
   return vals;
 }
@@ -304,7 +311,9 @@ export async function submitOrder(db: Db, actor: Actor, id: string, emergency: b
   // 원칙(대표 2026-12-01): 등록되지 않은 부품은 쓰지 않는다. 승인 요청 전에 한 번 더 자동으로 잇고(수리 건 부품은 간편 등록), 남은 줄은 막는다
   await db.transaction((tx) => linkOrderLines(tx, id, actor.id, now));
   const lines = await db.select().from(purchaseLine).where(eq(purchaseLine.orderId, id)).orderBy(asc(purchaseLine.seq));
-  const issues = poIssues(o, lines);
+  const lineIds = [...new Set(lines.map((l) => l.stockItemId).filter((x): x is string => !!x))];
+  const kindOf = new Map(lineIds.length ? (await db.select({ id: stockItem.id, kind: stockItem.kind }).from(stockItem).where(inArray(stockItem.id, lineIds))).map((x) => [x.id, x.kind]) : []);
+  const issues = poIssues(o, lines.map((l) => ({ ...l, itemKind: l.stockItemId ? (kindOf.get(l.stockItemId) ?? null) : null })));
   if (issues.length) throw new PurchaseError(issues.join(" / "));
   const s = await usableSupplier(db, o.supplierId!, emergency, seoulDate(now));
   const t = await recalc(db, id);

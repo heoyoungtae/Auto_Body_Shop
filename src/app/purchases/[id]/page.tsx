@@ -14,7 +14,7 @@ import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
 import { getOrder, pastLines } from "@/modules/purchase/order";
 import { buyUnitOf, lateForRepair, packLabel, suggestBuyQty, PO_KINDS, PO_STATUS, PO_TONE, receiptNeed, SENT_VIA, SUPPLIER_STATUS, type PoKind, type PoStatus, type SupplierStatus } from "@/modules/purchase/rules";
 import { orderableStock } from "@/modules/purchase/stock";
-import { repairPicks } from "@/modules/purchase/car-part";
+import { PART_SOURCES, repairPicks } from "@/modules/purchase/car-part";
 import { loadMoneyBasis } from "@/modules/purchase/money-basis-store";
 import { priceBook } from "@/modules/purchase/price";
 import { supplierBank, supplierOptions } from "@/modules/purchase/supplier";
@@ -53,10 +53,14 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const picks = draft ? await itemPickList(db) : [];
   const unlinked = lines.filter((l) => !l.stockItemId).length;
   const [sups, stock0, past, carPicks] = draft
-    ? await Promise.all([supplierOptions(db, o.kind === "repair" ? "parts" : undefined), o.kind === "stock" ? orderableStock(db) : Promise.resolve([]), pastLines(db, o.supplierId, o.kind), o.kind === "repair" && o.repairOrderId ? repairPicks(db, o.repairOrderId) : Promise.resolve([])])
+    ? await Promise.all([supplierOptions(db, o.kind === "repair" ? "parts" : undefined), orderableStock(db), pastLines(db, o.supplierId, o.kind), o.kind === "repair" && o.repairOrderId ? repairPicks(db, o.repairOrderId) : Promise.resolve([])])
     : [[], [], [], []];
   // 이 발주서 업체가 주 거래 업체인 품목과 미달 품목을 앞에
   const stock = [...stock0].sort((a, b) => Number(b.supplierId === o.supplierId) - Number(a.supplierId === o.supplierId) || Number(b.low) - Number(a.low));
+  const pick = (s: (typeof stock)[number]) => ({ id: s.id, name: s.name, spec: s.spec, unit: buyUnitOf(s), pack: packLabel(s), unitWon: s.unitWon, qty: s.qty, suggest: suggestBuyQty(s), low: s.low, mine: !!o.supplierId && s.supplierId === o.supplierId, partNo: s.partNo, kind: s.kind });
+  // 수리 건 발주: 그 차종 부품 먼저, 그다음 도료·소모품(대표 2026-12-08)
+  const linePicks = o.kind === "repair" ? [...carPicks, ...stock.filter((s) => s.kind === "paint" || s.kind === "consumable").map(pick)] : stock.map(pick);
+  const supOpts = sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: supTail(s, SUPPLIER_STATUS) }));
   const bank = sup && can(user, "supplier.bank") && (status === "partial" || status === "received") ? await supplierBank(db, user, sup.id) : undefined;
   const lineName = new Map(lines.map((l) => [l.id, l.name]));
   // 동시 수정 확인 표(작성 중일 때 머리·품목 줄)
@@ -129,7 +133,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             <AssistForm id={`po-head-${id}`} action={orderAction} fresh={freshHead} className="grid gap-3 md:grid-cols-2">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="intent" value="header" />
-              <SupplierPicker helpKey="po.supplierId" required defaultValue={o.supplierId ?? null} suppliers={sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: supTail(s, SUPPLIER_STATUS) }))} canCreate={can(user, "supplier.manage")} placeholder="업체 이름(일부 글자·초성, (주) 빼고)" />
+              <SupplierPicker helpKey="po.supplierId" required defaultValue={o.supplierId ?? null} suppliers={supOpts} canCreate={can(user, "supplier.manage")} placeholder="업체 이름(일부 글자·초성, (주) 빼고)" />
               <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={o.dueOn ?? ""} from={o.estimateId && o.dueOn ? "출고 약속일" : undefined} quick={["tomorrow", "week"]} />
               {(() => {
                 const sp = sups.find((x) => x.id === o.supplierId);
@@ -279,6 +283,18 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                               <input type="hidden" name="id" value={id} />
                               <input type="hidden" name="intent" value="line" />
                               <input type="hidden" name="lineId" value={l.id} />
+                              {/* 품목이 이어진 줄은 수량·단가만 고친다(대표 2026-12-08). 다른 품목이면 줄을 지우고 새로 넣는다 */}
+                              {l.stockItemId ? (
+                                <>
+                                  <input type="hidden" name="stockItemId" value={l.stockItemId} />
+                                  <input type="hidden" name="name" value={l.name} />
+                                  <input type="hidden" name="partNo" value={l.partNo ?? ""} />
+                                  <input type="hidden" name="spec" value={l.spec ?? ""} />
+                                  <input type="hidden" name="partCode" value={l.partCode ?? ""} />
+                                  <p className="text-xs text-[var(--muted)] md:col-span-3">품목 값(품명·품번·규격·부품 코드)은 품목에서 옵니다. 여기서는 수량·단가만 고칩니다.</p>
+                                </>
+                              ) : (
+                              <>
                               <div className="md:col-span-3">
                                 <SelectField help="po.stockItem" name="stockItemId" defaultValue={l.stockItemId ?? ""} placeholder="품목 고르기(없으면 아래 '새 품목으로 등록')" options={picks.map((p) => ({ value: p.id, label: `${p.name}${p.partNo ? ` · ${p.partNo}` : ""}${p.spec ? ` · ${p.spec}` : ""}${p.needsReview ? " (보완 필요)" : ""}` }))} />
                                 {!l.stockItemId && <CheckGroup help="po.newItem" name="newItem" options={[{ value: "1", label: "목록에 없으면 이 줄 이름으로 새 품목 등록(간편 등록)" }]} />}
@@ -286,7 +302,9 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                               <TextField help="po.lineName" name="name" required defaultValue={l.name} />
                               <TextField help="po.partNo" name="partNo" defaultValue={l.partNo ?? ""} />
                               <TextField help="po.spec" name="spec" defaultValue={l.spec ?? ""} />
-                              {o.kind === "repair" && <SelectField help="po.partCode" name="partCode" required defaultValue={l.partCode ?? ""} from={l.estimateLineId ? "견적" : undefined} options={Object.entries(PART_CODES).map(([value, label]) => ({ value, label }))} />}
+                              {o.kind === "repair" && <SelectField short help="po.partCode" name="partCode" required defaultValue={l.partCode ?? ""} from={l.estimateLineId ? "견적" : undefined} options={Object.entries(PART_CODES).map(([value, label]) => ({ value, label }))} />}
+                              </>
+                              )}
                               <NumberField help="po.qty" name="qty" required min={1} unit={l.stockItemId && items.get(l.stockItemId) ? buyUnitOf(items.get(l.stockItemId)!) : "개"} defaultValue={l.qty} />
                               <NumberField help="po.unitWon" name="unitWon" required min={0} unit="원" defaultValue={l.unitWon} />
                               <div className="flex gap-2 md:col-span-3">
@@ -321,7 +339,11 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                   <input type="hidden" name="intent" value="lines" />
                   <LineRows
                     kind={o.kind === "repair" ? "repair" : "stock"}
-                    stock={o.kind === "repair" ? carPicks : stock.map((s) => ({ id: s.id, name: s.name, spec: s.spec, unit: buyUnitOf(s), pack: packLabel(s), unitWon: s.unitWon, qty: s.qty, suggest: suggestBuyQty(s), low: s.low, mine: !!o.supplierId && s.supplierId === o.supplierId }))}
+                    stock={linePicks}
+                    suppliers={supOpts}
+                    canAddSupplier={can(user, "supplier.manage")}
+                    sources={PART_SOURCES}
+                    roId={o.repairOrderId}
                     past={past}
                     partCodes={Object.entries(PART_CODES).map(([value, label]) => ({ value, label }))}
                     prices={book}

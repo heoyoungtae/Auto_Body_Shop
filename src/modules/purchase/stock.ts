@@ -18,7 +18,7 @@ import { createOrder } from "./order";
 import { branchStock } from "./transfer";
 import { actorBranch } from "@/modules/platform/docno";
 import { recordPrice, type PriceInput } from "./price";
-import { isFitScope, isPartSource } from "./car-part";
+import { findPart, isFitScope, isPartSource } from "./car-part";
 import { belowSafety, COUNT_KINDS, countDiff, docExpiry, fifoTake, isItemDocKind, isPackUnit, isStockKind, isStopReason, isVatMode, isTrackMode, recommendTrack, TRACK_MODES, type TrackMode, ITEM_DOC_KINDS, KIND_EXP_CATEGORY, splitVat, STOP_REASONS, suggestOrderQty, suggestBuyQty, type CountKind, type StockKind, type VatMode } from "./rules";
 
 export class StockError extends UserError {}
@@ -87,6 +87,14 @@ export async function saveItem(db: Db, actor: Actor, id: string | null, input: I
     const [sp] = await db.select({ status: supplier.status, name: supplier.name }).from(supplier).where(eq(supplier.id, input.supplierId));
     if (!sp) throw new StockError("주 거래 업체를 찾을 수 없습니다");
     if (sp.status === "stopped" || sp.status === "rejected") throw new StockError(`${sp.name}은(는) 거래하지 않는 업체입니다. 다른 업체를 고르세요`);
+  }
+  // 새 품목은 견적·발주의 새 품목 등록과 같은 확인: 같은 품번(4자 이상)이나 같은 이름의 품목이 이미 있으면 만들지 않는다(대표 2026-12-08)
+  if (!id) {
+    const dup = await findPart(db, { partNo: input.partNo, name: input.name, kind: input.kind });
+    if (dup) {
+      const [d] = await db.select({ name: stockItem.name }).from(stockItem).where(eq(stockItem.id, dup));
+      throw new StockError(`이미 등록된 품목입니다: ${d?.name ?? input.name}. 재고 품목 목록에서 그 품목을 고치세요`);
+    }
   }
   const buyQty = input.buyQty && input.buyQty > 1 ? input.buyQty : null;
   if (buyQty != null && (!Number.isInteger(buyQty) || buyQty > 100_000)) throw new StockError("입수(사는 단위 1개에 든 낱개 수)는 2 이상 정수입니다");
