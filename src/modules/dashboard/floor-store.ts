@@ -18,7 +18,9 @@ import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { applyEmpty, applyStay, cleanPlan, DEFAULT_PLAN, upgradePlan, oursSeen, placeCars, planWpRows, stayWord, type AppSpot, type FloorPlan, type FloorView, type Manual } from "./floor-plan";
 import type { SheetRow } from "./shop-sheet";
 import type { RscDetail } from "@/modules/partner/rsc";
-import { learnRooms, zoneLearn, type FloorLearn } from "./floor-learn";
+import { learnRooms, zoneLearn, LEARN_MIN, LEARN_SHARE, TASK_KIND, type FloorLearn, type LearnOpts } from "./floor-learn";
+import { loadPolicy } from "@/modules/platform/policy";
+import { WORKPLACE_KINDS, type WorkplaceKind } from "@/db/schema/branch";
 
 const PLAN = "floor-plan";
 const PLACE = "floor-place";
@@ -86,7 +88,7 @@ export async function createWorkplacesFromPlan(db: Db, actor: Actor, picks: { zo
   if (!picks.length) throw new UserError("등록할 구역을 하나 이상 체크해 주세요");
   const { plan } = await loadPlan(db);
   const wps = await listWorkplaces(db);
-  const rows = planWpRows(plan, wps, zoneLearn(plan, await loadLearn(db)));
+  const rows = planWpRows(plan, wps, zoneLearn(plan, await loadLearn(db), await learnOpts(db)));
   let order = Math.max(0, ...wps.map((w) => w.sortOrder));
   const made: string[] = [];
   const linked: string[] = [];
@@ -221,7 +223,7 @@ export async function floorTick(db: Db, now = new Date()) {
 
 // ── 관제 지난 기록으로 공정 ↔ 방 짝(대표 2026-12-05 '추천안으로 만들기'). 관제는 읽기만 ──
 const LEARN = "floor-learn";
-/** 한 번에 읽는 최근 차 수(관제 상세를 차마다 한 번씩 읽음) */
+/** 한 번에 읽는 최근 차 수 처음 값(정책값 floor.learn_cars, 관제 상세를 차마다 한 번씩 읽음) */
 export const LEARN_CARS = 150;
 
 export async function loadLearn(db: Db) {
@@ -235,7 +237,7 @@ export async function learnFromRsc(db: Db, actor: Actor, now = new Date(), f?: t
   const c = await rscClient(db, f);
   let list: { id: number }[];
   try {
-    list = (await c.allCars()).sort((a, b) => b.id - a.id).slice(0, LEARN_CARS);
+    list = (await c.allCars()).sort((a, b) => b.id - a.id).slice(0, (await loadPolicy(db))["floor.learn_cars"] ?? LEARN_CARS);
   } catch (e) {
     throw new UserError(`관제를 읽지 못했습니다(설정 › 테크베이 › 관제시스템 연결을 확인하세요): ${e instanceof Error ? e.message : ""}`);
   }
@@ -248,4 +250,26 @@ export async function learnFromRsc(db: Db, actor: Actor, now = new Date(), f?: t
   await save(db, LEARN, l, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "floor.learn", entityType: "app_config", entityId: LEARN, after: { cars: l.cars, tasks: l.tasks } });
   return l;
+}
+
+// ── 방 종류 배우기 기준(대표 2026-12-09 "박힌 기준을 설정으로") ─────────────
+const LEARN_KINDS = "floor.learn_kinds";
+/** 관제 작업 → 방 종류(설정 › 배치도) + 최소 횟수·비율(정책값) */
+export async function learnOpts(db: Db): Promise<LearnOpts> {
+  const [saved, p] = await Promise.all([load<Record<string, string>>(db, LEARN_KINDS), loadPolicy(db)]);
+  return { kinds: cleanLearnKinds(saved), min: p["floor.learn_min"] ?? LEARN_MIN, share: (p["floor.learn_share_pct"] ?? LEARN_SHARE * 100) / 100 };
+}
+export function cleanLearnKinds(raw: unknown): Record<string, WorkplaceKind> {
+  if (!raw || typeof raw !== "object") return { ...TASK_KIND };
+  const out: Record<string, WorkplaceKind> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) if (k.trim() && (WORKPLACE_KINDS as readonly string[]).includes(String(v))) out[k.trim().slice(0, 20)] = v as WorkplaceKind;
+  return out;
+}
+/** 관제 작업마다 방 종류(빈 값 = 그 작업은 방 종류를 정하는 데 쓰지 않음) */
+export async function saveLearnKinds(db: Db, actor: Actor, input: Record<string, string>) {
+  mustEdit(actor);
+  const before = cleanLearnKinds(await load(db, LEARN_KINDS));
+  const next = cleanLearnKinds(input);
+  await save(db, LEARN_KINDS, next, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "floor.learn_kinds", entityType: "app_config", entityId: LEARN_KINDS, before, after: next });
 }

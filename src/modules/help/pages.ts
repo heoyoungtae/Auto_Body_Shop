@@ -521,6 +521,17 @@ export const PAGE_HELP = {
     tips: ["해마다 바뀌는 법정 값(최저임금·보험 요율)은 정책값에 '법정' 표시로 있습니다.", "법이 바뀌면 앱을 고쳐 반영합니다."],
     refs: ["모든 기준 설정으로 옮기기(2026-12-04)"],
   },
+  "settings.reportBasis": {
+    title: "보고서 기준",
+    purpose: "보고서가 숫자를 묶는 기준을 정합니다(대표 2026-12-09 '박힌 기준을 설정으로'). 차종·부위 분석의 처리 방법 묶음·그림에 보이는 부위 수, 관제 분석의 리드타임 구간입니다.",
+    who: "모든 직원이 보고, 대표가 바꿉니다(권한표 '설정 바꾸기').",
+    steps: [
+      "'처리 방법 묶음'에서 묶음 이름과 그 묶음에 넣을 처리 방법을 고릅니다. 한 방법은 앞 묶음 하나에만 들어갑니다. 어디에도 안 고른 방법은 '기타'로 묶입니다. 묶음 차례가 표·그림 차례(색)입니다.",
+      "'그림 부위 수'는 부위×차형 그림 등에 보일 부위 수(손상 많은 차례)입니다.",
+      "'리드타임 구간'은 관제 분석의 리드타임 분포 그림 구간 끝(일)입니다. 예: 1, 2, 3, 5, 7.",
+    ],
+    tips: ["처음 값은 그동안 앱 안에 있던 기준 그대로입니다.", "바꾼 기록은 설정 › 바꾼 이력에서 보고 되돌립니다."],
+  },
   "settings.notifyBasis": {
     title: "알림 기준",
     purpose: "알림을 어떤 분류(수리·견적, 테크베이, 구매·재고 등)로 나누고, 어떤 알림을 급함·보통·참고로 볼지 정합니다(대표 2026-12-07). 알림 화면의 분류 단추·! 급함·흐린 참고, 종 숫자, 휴대폰 푸시가 이 기준을 씁니다.",
@@ -4120,6 +4131,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/settings/body-parts": "settings.bodyParts",
   "/settings/rules": "settings.rules",
   "/settings/history": "settings.history",
+  "/settings/report-basis": "settings.reportBasis",
   "/settings/work-basis": "settings.workBasis",
   "/settings/money-basis": "settings.moneyBasis",
   "/settings/people-basis": "settings.peopleBasis",

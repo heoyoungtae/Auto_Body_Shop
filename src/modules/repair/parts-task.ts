@@ -7,8 +7,20 @@
 // - 막음 없음: 차례는 알림으로만(대표 2026-12-05 "우리 앱은 막힘없이").
 import { PROCESSES, workKind, type Process, type StepDraft } from "./work-rules";
 
-/** 관제 작업 이름 → 우리 작업(공정 키) */
+/** 관제 작업 이름 → 우리 작업(공정 키) 처음 값. 설정 › 테크베이 › 관제 따라 진행의 '관제 작업 → 우리 공정' 표가 먼저(rscProc) */
 export const RSC_TASK_KEY: Record<string, Process> = { 탈착: "detach", 부품: "parts", 판금: "sheet", 샌딩: "putty", "조색/도장": "paint", 부착: "assemble" };
+/**
+ * 관제 작업 이름 → 파츠×작업 공정(대표 2026-12-09 "박힌 기준을 설정으로"). 설정 표(관제 이름 → 우리 공정 목록)에
+ * 처음 값과 다른 공정만 골랐으면 그 첫 공정(조색·마스킹·도장·건조는 조색/도장), 아니면 처음 값
+ */
+export function rscProc(name: string, map?: Record<string, string[]>): Process | undefined {
+  const set = (map?.[name] ?? []).map((x) => OLD_TO_NEW[x]).filter((p) => !!p && (PART_TASKS as string[]).includes(p));
+  const def = RSC_TASK_KEY[name];
+  // 여러 공정을 골랐으면 처음 값이 그 안에 있을 때 처음 값 그대로(공정 단위 진행에서 한 관제 작업이 여러 공정을 끝내는 경우)
+  return def && (!set.length || set.includes(def)) ? def : (set[0] ?? def);
+}
+/** 공정 → 관제 표준 작업 이름(파츠×작업이 아는 이름) */
+export const rscNameOfProc = (p: Process) => Object.keys(RSC_TASK_KEY).find((k) => RSC_TASK_KEY[k] === p);
 /** 파츠마다 하는 작업(차례대로) */
 export const PART_TASKS: Process[] = ["detach", "parts", "sheet", "putty", "paint", "assemble"];
 /** 차 단위 작업(관제에 짝이 없음) */
@@ -29,30 +41,43 @@ export const partOrder = (p: string | null) => {
   return i < 0 ? 50 : i;
 };
 
-/** 줄 이름에서 찾는 작은 부품 낱말(관제는 이런 것을 차체와 따로 파츠로 둔다) */
-const SMALL: [string, RegExp][] = [
-  ["catch", /캐치|손잡이|핸들/],
-  ["garnish", /가니[쉬시]/],
-  ["mirror", /미러/],
-  ["lamp", /램프|라이트/],
-  ["grille", /그릴/],
-  ["molding", /몰딩/],
-  ["emblem", /엠블[럼렘]/],
-  ["spoiler", /스포일러/],
-  ["wheel", /휠/],
-];
+/** 줄 이름에서 찾는 작은 부품 낱말 처음 값(관제는 이런 것을 차체와 따로 파츠로 둔다). 설정 › 작업·검사 기준 › 파츠×작업에서 고침(대표 2026-12-09) */
+export const SMALL_WORDS: Record<string, string[]> = {
+  catch: ["캐치", "손잡이", "핸들"],
+  garnish: ["가니쉬", "가니시"],
+  mirror: ["미러"],
+  lamp: ["램프", "라이트"],
+  grille: ["그릴"],
+  molding: ["몰딩"],
+  emblem: ["엠블럼", "엠블렘"],
+  spoiler: ["스포일러"],
+  wheel: ["휠"],
+};
+export type SmallWords = Record<string, string[]>;
+/** 저장 값 다듬기: 아는 종류만, 낱말은 앞뒤 빈칸 없이 20자까지(빈 목록 = 그 종류는 찾지 않음) */
+export function cleanSmall(raw: unknown): SmallWords {
+  if (!raw || typeof raw !== "object") return { ...SMALL_WORDS };
+  const d = raw as Record<string, unknown>;
+  const out: SmallWords = {};
+  for (const k of Object.keys(SMALL_WORDS)) {
+    const v = d[k];
+    out[k] = Array.isArray(v) ? [...new Set(v.map((w) => String(w).replace(/\s+/g, "").slice(0, 20)).filter(Boolean))].slice(0, 20) : [...SMALL_WORDS[k]];
+  }
+  return out;
+}
 export const SMALL_LABEL: Record<string, string> = { catch: "도어캐치·손잡이", garnish: "가니쉬", mirror: "사이드미러", lamp: "램프", grille: "그릴", molding: "몰딩", emblem: "엠블럼", spoiler: "스포일러", wheel: "휠" };
 
 /** 견적 줄의 파츠 열쇠: 손상 부위 id(없으면 이름의 범퍼 낱말) + 작은 부품 낱말. 예: "l_f_door:catch", "f_bumper", "-:lamp" */
-export function lineKey(l: { name: string }, damagePart: string | null | undefined): string {
+export function lineKey(l: { name: string }, damagePart: string | null | undefined, small: SmallWords = SMALL_WORDS): string {
   let part = damagePart || "";
   if (!part) {
     if (/앞\s*범퍼|프론트\s*범퍼/.test(l.name)) part = "f_bumper";
     else if (/(뒷|뒤|리어)\s*범퍼/.test(l.name)) part = "r_bumper";
   }
-  const small = SMALL.find(([, re]) => re.test(l.name))?.[0];
+  const flat = l.name.replace(/\s+/g, "");
+  const kind = Object.keys(SMALL_WORDS).find((k) => (small[k] ?? []).some((w) => w && flat.includes(w)));
   // 범퍼 위 작은 부품(범퍼 몰딩 등)도 관제는 범퍼에 넣지 않고 따로 둔다
-  return `${part || "-"}${small ? `:${small}` : ""}`;
+  return `${part || "-"}${kind ? `:${kind}` : ""}`;
 }
 
 /** 이름 규칙(학습 전·표본 모자랄 때) */
@@ -112,6 +137,8 @@ export type PartsTaskCfg = {
   detachKinds: LineKind[];
   /** 작업 보드 정체 구간 기준(대표 2026-12-07 "정체구간을 단계별로 배경색으로", "원활은?") */
   jam: JamCfg;
+  /** 작은 부품 낱말(대표 2026-12-09 "박힌 기준을 설정으로") */
+  small: SmallWords;
 };
 /** 대기 칸 = 앞 작업이 끝났는데 아직 시작 안 한 칸. 작업(열)마다 가장 오래 기다린 시간(업무 시간만)·대기 칸 수로 원활·주의·정체 */
 export type JamCfg = { on: boolean; warnMin: number; jamMin: number; warnCells: number; jamCells: number };
@@ -121,7 +148,7 @@ export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rsc
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {

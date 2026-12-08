@@ -8,23 +8,20 @@ import { estimate, estimateLine, repairOrder, repairStatement, roDamage, vehicle
 import { BODY_TYPES, type BodyType, bodyOf, partLabel } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { METHODS } from "@/modules/repair/rules";
+import { loadReportBasis } from "./report-basis";
 import { type Builder, type RChart, type Row, avg, both, m, pct, round1, sum, tsRange } from "./kit";
 
 const ORIGIN: Record<string, string> = { dom: "국산", imp: "수입" };
-/** 처리 방법 묶음(그림 색이 늘 같게 차례 고정) */
-const METHOD_GROUPS: [string, string[]][] = [
-  ["교환", ["replace"]],
-  ["판금+도장", ["partial"]],
-  ["도장만", ["paint"]],
-  ["탈부착", ["detach"]],
-  ["외주·안 함", ["outsource", "none"]],
-];
-const TOP_PARTS = 12;
+// 처리 방법 묶음·그림 부위 수는 설정 › 보고서 기준(report.basis, 대표 2026-12-09)
 
 type Case = { done: boolean; roId: string; roNo: string; body: BodyType; maker: string; model: string; origin: string; total: number; parts: number; labor: number; minutes: number; damages: { part: string; method: string }[]; partLines: { name: string; qty: number; won: number }[] };
 
 export const carMixReport: Builder = async (c) => {
   const basis = await loadBasis(c.db);
+  const rb = await loadReportBasis(c.db);
+  const METHOD_GROUPS: [string, string[]][] = rb.groups.map((g) => [g.name, g.methods]);
+  const TOP_PARTS = rb.topParts;
+  const REPLACE = METHOD_GROUPS.find(([, ms]) => ms.includes("replace"))?.[0] ?? "교환";
   const basis_ = c.opt?.b === "in" ? "in" : "out";
   const load = async (p: { from: string; to: string }): Promise<Case[]> => {
     type Src = { ro: typeof repairOrder.$inferSelect; v: typeof vehicle.$inferSelect; est: string | null; total: number; parts: number; labor: number; done: boolean };
@@ -147,13 +144,13 @@ export const carMixReport: Builder = async (c) => {
   const partCnt = new Map<string, Map<string, number>>();
   for (const x of a)
     for (const d of x.damages) {
-      const g = METHOD_GROUPS.find(([, ms]) => ms.includes(d.method))?.[0] ?? "외주·안 함";
+      const g = METHOD_GROUPS.find(([, ms]) => ms.includes(d.method))?.[0] ?? "기타";
       const mm = partCnt.get(d.part) ?? new Map<string, number>();
       mm.set(g, (mm.get(g) ?? 0) + 1);
       partCnt.set(d.part, mm);
     }
   const partsSorted = [...partCnt.entries()].map(([p, mm]) => ({ p, mm, n: sum([...mm.values()], (v) => v) })).sort((x, y) => y.n - x.n);
-  const tPart: Row[] = partsSorted.map(({ p, mm, n }) => ({ cells: [partLabel(p), n, ...METHOD_GROUPS.map(([g]) => mm.get(g) ?? 0), round1(pct(mm.get("교환") ?? 0, n))] }));
+  const tPart: Row[] = partsSorted.map(({ p, mm, n }) => ({ cells: [partLabel(p), n, ...METHOD_GROUPS.map(([g]) => mm.get(g) ?? 0), round1(pct(mm.get(REPLACE) ?? 0, n))] }));
   // 많이 쓴 부품(이름 × 차형)
   const pu = new Map<string, { name: string; body: BodyType; qty: number; won: number; models: Set<string> }>();
   for (const x of a)
@@ -254,10 +251,10 @@ export const carMixReport: Builder = async (c) => {
     tables: [
       { key: "body", title: "차형별", help: "rep.t.mixBody", cols: [{ label: "차형" }, { label: "수리", unit: "건", num: true }, { label: "비율", unit: "%", num: true }, { label: "건당 매출", unit: "원", num: true }, { label: "건당 부품비", unit: "원", num: true }, { label: "건당 작업", unit: "시간", num: true }, { label: "건당 손상 부위", unit: "건", num: true }, { label: "많이 다친 부위" }], rows: tBody, empty: EMPTY, total: false },
       { key: "origin", title: "국산·수입", help: "rep.t.mixOrigin", cols: [{ label: "구분" }, { label: "수리", unit: "건", num: true }, { label: "비율", unit: "%", num: true }, { label: "건당 매출", unit: "원", num: true }, { label: "건당 부품비", unit: "원", num: true }, { label: "건당 작업", unit: "시간", num: true }], rows: tOrigin, empty: "자료가 없습니다.", total: false },
-      { key: "part", title: "부위별 처리 방법", help: "rep.t.mixPart", cols: [{ label: "부위" }, { label: "손상", unit: "건", num: true }, ...METHOD_GROUPS.map(([g]) => ({ label: g, unit: "건" as const, num: true })), { label: "교환 비율", unit: "%", num: true }], rows: tPart, empty: "이 기간 손상 부위 기록이 없습니다.", total: false },
+      { key: "part", title: "부위별 처리 방법", help: "rep.t.mixPart", cols: [{ label: "부위" }, { label: "손상", unit: "건", num: true }, ...METHOD_GROUPS.map(([g]) => ({ label: g, unit: "건" as const, num: true })), { label: `${REPLACE} 비율`, unit: "%", num: true }], rows: tPart, empty: "이 기간 손상 부위 기록이 없습니다.", total: false },
       { key: "model", title: "제조사·모델별", help: "rep.t.mixModel", cols: [{ label: "제조사" }, { label: "모델" }, { label: "차형" }, { label: "국산/수입" }, { label: "수리", unit: "건", num: true }, { label: "건당 매출", unit: "원", num: true }, { label: "건당 작업", unit: "시간", num: true }, { label: "많이 다친 부위" }], rows: tModel, empty: "자료가 없습니다.", total: false, folded: true },
       { key: "use", title: "많이 쓴 부품(차형별)", help: "rep.t.mixUse", cols: [{ label: "부품" }, { label: "차형" }, { label: "수량", unit: "건", num: true }, { label: "부품비", unit: "원", num: true }, { label: "모델 수", unit: "건", num: true }, { label: "모델(앞 3개)" }], rows: tUse, empty: "승인한 견적 부품 줄이 없습니다.", total: false, folded: true },
     ],
-    notes: [`처리 방법은 ${Object.values(METHODS).length}가지를 ${METHOD_GROUPS.map(([g]) => g).join("·")}로 묶었습니다. 차형은 차량정보 차형, 비었으면 모델 이름으로 짐작합니다(설정 › 견적 기준 › 차형 낱말).`],
+    notes: [`처리 방법은 ${Object.values(METHODS).length}가지를 ${METHOD_GROUPS.map(([g]) => g).join("·")}로 묶었습니다(설정 › 보고서 기준). 차형은 차량정보 차형, 비었으면 모델 이름으로 짐작합니다(설정 › 견적 기준 › 차형 낱말).`],
   };
 };

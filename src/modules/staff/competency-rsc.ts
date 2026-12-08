@@ -10,17 +10,19 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { nameMap } from "@/modules/partner/rsc-follow";
 import { followOpts } from "@/modules/partner/rsc-follow-state";
-import { RSC_TASK_KEY } from "@/modules/repair/parts-task";
+import { rscProc } from "@/modules/repair/parts-task";
 import { skillLabel, skillOf } from "./people-basis";
 import { loadPeopleBasis } from "./people-basis-store";
 import { currentLevels } from "./service";
 import { joinTasks, redoOf } from "./work-eval";
 
+/** 처음 값. 정책값 competency.rsc_stat_days(대표 2026-12-09) */
 export const RSC_STAT_DAYS = 30;
 export type RscSkillStat = { n: number; redo: number; tasks: Record<string, number> };
 
 /** 사람×직무마다 최근 days일 관제 실적. 열쇠 `${userId}|${skill}` */
-export async function rscSkillStats(db: Db, now = new Date(), days = RSC_STAT_DAYS) {
+export async function rscSkillStats(db: Db, now = new Date(), daysIn?: number) {
+  const days = daysIn ?? (await loadPolicy(db, seoulDate(now)))["competency.rsc_stat_days"] ?? RSC_STAT_DAYS;
   const from = new Date(now.getTime() - days * 86400_000);
   const out = new Map<string, RscSkillStat>();
   const vs = (await db.selectDistinct({ v: rscLog.rscVehicleId }).from(rscLog).where(and(eq(rscLog.kind, "task"), gte(rscLog.at, from), lte(rscLog.at, now)))).map((x) => x.v);
@@ -32,7 +34,7 @@ export async function rscSkillStats(db: Db, now = new Date(), days = RSC_STAT_DA
   const userOf = await nameMap(db, opts);
   for (const t of all) {
     if (t.auto || !t.worker || t.end < from || t.end > now) continue;
-    const proc = RSC_TASK_KEY[t.task];
+    const proc = rscProc(t.task, opts.map);
     const skill = proc ? skillOf(book, proc) : null;
     const uid = userOf(t.worker);
     if (!skill || !uid) continue;

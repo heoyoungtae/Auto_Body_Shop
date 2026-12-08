@@ -1,6 +1,7 @@
 // 25. 관제 기록 분석(대표 2026-12-05 "진행하라"): 테크베이 관제에서 읽어 쌓은 작업·이동 기록(rsc_log)과,
 // 관제 값으로 바꾸기 전 우리 앱 배정(work_step.app_record)으로 작업별·작업자별·방별 시간, 대기(병목), 리드타임, 우리 배정 vs 관제 실제를 본다.
 // 기준: 관제 작업 '완료' 기록 시각이 기간 안인 작업. 출고 때 관제가 저절로 완료한 것(작업자 없음)은 시간·작업자 셈에서 뺀다.
+import { leadBins, loadReportBasis } from "./report-basis";
 import { and, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { appUser, rscLog, workOrder, workStep, repairOrder } from "@/db/schema";
 import { seoulDate } from "@/modules/platform/time";
@@ -136,7 +137,7 @@ export const rscReport: Builder = async (c) => {
     return { cells: [`${x.roNo} ${processLabel(x.process)}`, nm(x.app?.assignee), nm(x.assignee), x.app?.assignee ? (same ? "같음" : "다름") : "배정 없었음", x.app?.actualMinutes != null ? round1(x.app.actualMinutes / 60) : null, x.act != null ? round1(x.act / 60) : null], href: `/repairs/${x.roId}`, tone: x.app?.assignee && !same ? "warn" : undefined };
   });
 
-  const charts = rscCharts(a, taskRows, workers, rooms, periodHours, la);
+  const charts = rscCharts(a, taskRows, workers, rooms, periodHours, la, leadBins((await loadReportBasis(c.db)).leadDays));
 
   return {
     charts,
@@ -174,14 +175,6 @@ export const rscReport: Builder = async (c) => {
 /** 관제 작업 이름 차례(색이 작업마다 고정되게). 모르는 이름은 뒤에 */
 const TASK_ORDER = ["탈착", "부품", "판금", "샌딩", "조색/도장", "부착"];
 const WEEK = ["월", "화", "수", "목", "금", "토", "일"];
-const LEAD_BINS: [number, string][] = [
-  [1, "1일 안"],
-  [2, "1~2일"],
-  [3, "2~3일"],
-  [5, "3~5일"],
-  [7, "5~7일"],
-  [Infinity, "7일 넘게"],
-];
 
 /** 분석 그림 5가지(대표 2026-12-05): 병목·작업자·방·요일×시간·리드타임 분포 */
 function rscCharts(
@@ -191,6 +184,7 @@ function rscCharts(
   rooms: Map<string, { n: number; hrs: number }>,
   periodHours: number,
   lead: { days: number }[],
+  LEAD_BINS: [number, string][],
 ): RChart[] {
   const kinds = [...new Set(a.inP.map((t) => t.task))].sort((x, y) => (TASK_ORDER.indexOf(x) + 1 || 99) - (TASK_ORDER.indexOf(y) + 1 || 99) || x.localeCompare(y, "ko"));
   const ws = [...workers.entries()].sort((x, y) => y[1].length - x[1].length).slice(0, 15);

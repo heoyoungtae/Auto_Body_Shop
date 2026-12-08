@@ -39,6 +39,8 @@ const CFG_LABEL: [string, string, string?][] = [
   ["work-eval", "작업 효율 평가 기준", "/settings/people-basis?tab=eval"],
   ["quality.basis", "품질·안전 기준", "/settings/quality-basis"],
   ["notify.basis", "알림 기준", "/settings/notify-basis"],
+  ["report.basis", "보고서 기준", "/settings/report-basis"],
+  ["floor.learn_kinds", "관제 작업 → 방 종류", "/settings/workplaces"],
   ["learn.classify", "배운 것(켬·기준·고친 답)", "/settings/learn"],
   ["labor_custom", "공임 기준표: 더한 항목", "/settings/labor"],
   ["labor_hidden", "공임 기준표: 숨긴 항목", "/settings/labor"],

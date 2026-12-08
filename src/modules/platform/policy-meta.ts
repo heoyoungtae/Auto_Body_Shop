@@ -28,6 +28,8 @@ const BY_PREFIX: Record<string, PolicyGroup> = {
   risk: "safety", legal: "safety", waste: "safety", env: "safety",
   auth: "security",
   simple: "simple",
+  floor: "work",
+  techbay: "work",
 };
 /** 접두어와 다른 분류로 가는 값 */
 const BY_KEY: Partial<Record<PolicyKey, PolicyGroup>> = {

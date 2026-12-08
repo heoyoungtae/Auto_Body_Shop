@@ -119,7 +119,7 @@ export const DEFAULT_PLAN: FloorPlan = {
   alert: { on: true, roles: ["plant_manager"], from: "08:30", to: "18:30", every: 5, emptyMin: 30 },
 };
 
-/** 다른 회사 구역 이름(대표 2026-12-06) */
+/** 다른 회사 구역 이름(대표 2026-12-06). 예전 판(v 없음) 배치를 옮길 때 한 번만 쓴다 — 그 뒤는 구역 색 '다른 회사'로 고침 */
 export const OTHER_CO = ["원진", "모빌리티"];
 const isOtherCo = (q: { id: string; name: string }) => q.id === "wonjin" || q.id === "mobility" || OTHER_CO.some((w) => q.name.includes(w));
 
@@ -408,7 +408,8 @@ export function guessZoneWp(q: Zone): { kind: WpKindGuess; bays: number; on: boo
   if (q.role === "unplaced") return null;
   if (q.role === "ready") return { kind: "waiting", bays: 0, on: true, why: "출고 대기 구역" };
   if (q.role === "none") {
-    if (q.color === "other" || isOtherCo(q)) return null;
+    // 다른 회사 자리는 구역 색 '다른 회사'로만 안다(이름 낱말은 예전 판 옮길 때만, 대표 2026-12-09)
+    if (q.color === "other") return null;
     if (q.color === "mix") return { kind: "mix", bays: 0, on: true, why: "조색실(차는 들어가지 않음)" };
     return { kind: "other", bays: 0, on: false, why: "차 안 놓는 곳(사무실·통행로)이라 작업장으로 두지 않아도 됩니다" };
   }

@@ -36,7 +36,7 @@ export async function roWorkMap(db: Db, roId: string, damages: WmDamage[]) {
       return { id: s.id, part: s.part, process: s.process, lineIds: s.lineIds, startedAt: s.startedAt, endedAt: s.endedAt, who: id ? (nm.get(id) ?? null) : null, place: s.workplaceId ? (wpName.get(s.workplaceId) ?? null) : null, stat: s.stat };
     });
   const noOf = lineLabeler(damages);
-  const rows = workMapRows(cells, lines, damages, { detachKinds: cfg.detachKinds }, { rscPlace, label: (l) => `${noOf(l)} ${sideText(l.name)}` });
+  const rows = workMapRows(cells, lines, damages, { detachKinds: cfg.detachKinds }, { rscPlace, small: cfg.small, label: (l) => `${noOf(l)} ${sideText(l.name)}` });
   rows.sort((a, b) => Number(b.body) - Number(a.body) || (a.seq ?? 999) - (b.seq ?? 999));
   return { rows, damageState: damageStates(rows, cells, lines) };
 }

@@ -65,7 +65,7 @@ import {
   type EstPartOpt,
 } from "@/modules/purchase/car-part";
 import { supplierOptions } from "@/modules/purchase/supplier";
-import { loadPolicy } from "@/modules/platform/policy";
+import { loadPolicy, reqCut } from "@/modules/platform/policy";
 import type { SupOpt } from "../../../../stock/supplier-picker";
 import { AssistForm } from "../../../../_assist";
 import { HelpButton } from "../../../../_help-drawer";
@@ -971,7 +971,7 @@ export default async function EstimatePage({
   const mism = new Map(
     lineMismatches(e.lines, damages, tw).map((m) => [m.lineId, m]),
   );
-  const reqMism = reqMismatches(e.lines, damages, reqTexts).filter((m) => !mism.has(m.lineId));
+  const reqMism = reqMismatches(e.lines, damages, reqTexts, reqCut(await loadPolicy(db))).filter((m) => !mism.has(m.lineId));
   for (const m of reqMism) mism.set(m.lineId, m);
   const mismBlock = [...mism.values()].filter((m) => m.block).length;
   const issuesBase = [

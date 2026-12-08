@@ -518,6 +518,7 @@ export const MENU: MenuGroup[] = [
         std: "STD-08",
       },
       { label: "알림 기준", href: "/settings/notify-basis" },
+      { label: "보고서 기준", href: "/settings/report-basis" },
       { label: "법정 값·시스템 한도", href: "/settings/fixed-values" },
       { label: "배운 것(자동 분류)", href: "/settings/learn" },
       {

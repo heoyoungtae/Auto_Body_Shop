@@ -8,7 +8,7 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
+import { DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
 import { workKind, type Process } from "./work-rules";
 
 /** 탈부착으로 볼 수 있는 견적 줄 종류(설정 고르기) */
@@ -57,6 +57,7 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     bodyDetach: d.bodyDetach !== false,
     detachKinds: Array.isArray(d.detachKinds) ? DETACH_KIND_CHOICES.filter((k) => (d.detachKinds as unknown[]).includes(k)) : [...DEFAULT_PARTS_TASK.detachKinds],
     jam: normJam(d.jam),
+    small: cleanSmall(d.small),
     stats: { ...DEFAULT_CELL_STATS, ...Object.fromEntries(Object.entries((d.stats ?? {}) as Record<string, unknown>).filter(([k, v]) => k in DEFAULT_CELL_STATS && typeof v === "boolean")) },
   };
 }
@@ -75,27 +76,28 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]> }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
   const tasks = Object.fromEntries(Object.entries(input.tasks).map(([k, v]) => [k, PART_TASKS.filter((p) => v.includes(p))] as const).filter(([, v]) => v.length));
   const hours = input.hours ?? cur.hours;
   if (hours.on && (hours.end <= hours.start || (hours.breakStart && hours.breakEnd && (hours.breakEnd <= hours.breakStart || hours.breakStart < hours.start || hours.breakEnd > hours.end)))) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤, 휴게는 업무 시간 안)");
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam });
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam } });
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small } });
   // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
   if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
 }
 
 /** 승인 견적 줄의 열쇠 만들기(손상 부위 id 불러옴) */
-export async function lineKeys(db: Db, lines: { id: string; damageId: string | null; name: string }[]) {
+export async function lineKeys(db: Db, lines: { id: string; damageId: string | null; name: string }[], small?: Record<string, string[]>) {
+  small ??= (await loadPartsTask(db)).small;
   const ids = [...new Set(lines.map((l) => l.damageId).filter((x): x is string => !!x))];
   const dm = ids.length ? await db.select({ id: roDamage.id, part: roDamage.part }).from(roDamage).where(inArray(roDamage.id, ids)) : [];
   const partOf = new Map(dm.map((d) => [d.id, d.part]));
-  return new Map(lines.map((l) => [l.id, lineKey(l, l.damageId ? partOf.get(l.damageId) : null)]));
+  return new Map(lines.map((l) => [l.id, lineKey(l, l.damageId ? partOf.get(l.damageId) : null, small)]));
 }
 
 /** 학습 표본: 관제 기록이 있는 테크베이 수리 건 */
@@ -111,13 +113,20 @@ export async function learnSamples(db: Db): Promise<LearnSample[]> {
     byRo.set(l.ro!, m);
   }
   const out: LearnSample[] = [];
+  // 관제 작업 이름은 설정 대응표로 파츠×작업이 아는 이름으로 맞춘다(대표 2026-12-09)
+  const { followOpts } = await import("@/modules/partner/rsc-follow-state");
+  const map = (await followOpts(db)).map;
+  const canon = (n: string) => {
+    const p = rscProc(n, map);
+    return (p && rscNameOfProc(p)) || n;
+  };
   for (const [ro, parts] of byRo) {
     const [e] = await db.select({ id: estimate.id }).from(estimate).where(and(eq(estimate.repairOrderId, ro), inArray(estimate.status, ["accepted", "partial"]))).orderBy(desc(estimate.rev)).limit(1);
     if (!e) continue;
     const lines = await db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, e.id), eq(estimateLine.approved, true)));
     if (!lines.length) continue;
     const keys = await lineKeys(db, lines);
-    out.push({ lines: lines.map((l) => ({ key: keys.get(l.id)!, kind: workKind(l) })), rsc: [...parts].map(([part, tasks]) => ({ part, tasks: [...tasks] })) });
+    out.push({ lines: lines.map((l) => ({ key: keys.get(l.id)!, kind: workKind(l) })), rsc: [...parts].map(([part, tasks]) => ({ part, tasks: [...new Set([...tasks].map(canon))] })) });
   }
   return out;
 }
