@@ -11,6 +11,7 @@ export const BASIS_TABS = [
   { k: "words", href: "/settings/estimate-basis?tab=words", label: "차형 낱말" },
   { k: "labor", href: "/settings/labor", label: "공임 기준표" },
   { k: "partner", href: "/settings/labor/partner", label: "업체 단가표" },
+  { k: "sheetgrade", href: "/settings/sheet-grade", label: "판금 단계" },
   { k: "subparts", href: "/settings/body-parts", label: "세부 부위" },
   { k: "techbay", href: "/settings/techbay?tab=words", label: "테크베이 글" },
   { k: "numbers", href: "/settings/policies?g=work", label: "견적 숫자" },

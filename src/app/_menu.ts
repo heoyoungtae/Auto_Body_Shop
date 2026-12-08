@@ -90,6 +90,12 @@ export const MENU: MenuGroup[] = [
         std: "STD-03",
       },
       {
+        label: "판금 사진 판독(시험)",
+        perm: ["estimate.write", "settings.edit"],
+        href: "/estimates/sheet-lab",
+        std: "STD-03",
+      },
+      {
         label: "작업·공정",
         perm: ["work.assign", "work.do"],
         href: "/work",
