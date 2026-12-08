@@ -545,10 +545,92 @@ export function PasswordField({ help, name, label, required, rules, matchName, a
 }
 
 /** 고르기 칸 */
-export function SelectField({ help, name, label, required, from, defaultValue, options, placeholder }: Common & { defaultValue?: string; options: { value: string; label: string }[]; placeholder?: string }) {
+/**
+ * 부품 코드 짧게 보이기(대표 2026-12-08 "기호만 표시하고 드롭다운이 필요할 때만 내용"): 닫혀 있을 때는 A·B·C·D·F
+ * (A 두 가지는 'A 순정'·'A OEM'), 펼친 목록과 마우스를 올렸을 때는 전체 이름.
+ */
+export function codeShort(label: string) {
+  if (/^A 신품 – 제작사/.test(label)) return "A 순정";
+  if (/^A 신품 – 부품업체/.test(label)) return "A OEM";
+  return label.split(/[ (]/)[0];
+}
+
+/**
+ * 닫혀 있을 때 짧은 이름만 보이는 고르기 칸. 진짜 <select>를 투명 글씨로 덮어 두어 펼친 목록·필수 확인·키보드는 브라우저 그대로다.
+ * value 를 주면 제어, 아니면 defaultValue 로 시작해 바뀔 때마다(스크립트로 바꾼 change 포함) 따라간다.
+ */
+export function ShortSelect({ options, placeholder, value, defaultValue, className = "", onChange, ...rest }: Omit<ComponentProps<"select">, "value" | "defaultValue" | "children"> & { options: { value: string; label: string }[]; placeholder?: string; value?: string; defaultValue?: string }) {
+  const ref = useRef<HTMLSelectElement>(null);
+  const [own, setOwn] = useState(defaultValue ?? "");
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || value !== undefined) return;
+    const sync = () => setOwn(el.value);
+    sync();
+    const onReset = () => setTimeout(sync);
+    el.form?.addEventListener("reset", onReset);
+    return () => el.form?.removeEventListener("reset", onReset);
+  }, [value]);
+  const cur = value ?? own;
+  const full = options.find((o) => o.value === cur)?.label;
+  const shown = full ? codeShort(full) : (placeholder ?? "");
+  return (
+    <span className="relative inline-block max-w-full align-top" title={full ?? placeholder}>
+      <select
+        ref={ref}
+        {...rest}
+        {...(value !== undefined ? { value } : { defaultValue: defaultValue ?? "" })}
+        onChange={(e) => {
+          if (value === undefined) setOwn(e.currentTarget.value);
+          onChange?.(e);
+        }}
+        style={{ width: selectWidth([placeholder ?? "", ...options.map((o) => codeShort(o.label))]) }}
+        className={`pr-7 text-transparent ${className}`}
+      >
+        {placeholder != null && (
+          <option value="" className="text-[var(--fg)]">
+            {placeholder}
+          </option>
+        )}
+        {options.map((o) => (
+          <option key={o.value} value={o.value} className="text-[var(--fg)]">
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <span aria-hidden className={`pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 pr-7 ${full ? "font-medium" : "text-[var(--muted)]"}`}>
+        {shown}
+      </span>
+      {/* 투명 글씨라 브라우저 화살표도 안 보여 따로 그린다 */}
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-[var(--muted)]">
+        ▼
+      </span>
+    </span>
+  );
+}
+
+export function SelectField({ help, name, label, required, from, defaultValue, options, placeholder, short }: Common & { defaultValue?: string; options: { value: string; label: string }[]; placeholder?: string; /** 닫혀 있을 때 부품 코드처럼 짧게(ShortSelect) */ short?: boolean }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const v = useKoValidity(label ?? h.label);
+  if (short)
+    return (
+      <Shell fit id={id} helpKey={help} label={label} required={required} error={v.error} from={from}>
+        <ShortSelect
+          id={id}
+          name={name}
+          required={required}
+          defaultValue={defaultValue}
+          placeholder={placeholder}
+          options={options}
+          aria-invalid={!!v.error}
+          aria-describedby={`${id}-msg`}
+          onInvalid={v.onInvalid}
+          onChange={(e) => v.revalidate(e.currentTarget)}
+          className={`h-11 ${inputBox}`}
+        />
+      </Shell>
+    );
   return (
     <Shell fit id={id} helpKey={help} label={label} required={required} error={v.error} from={from}>
       <select

@@ -7,7 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { EstPartOpt } from "@/modules/purchase/car-part";
 import { VAT_MODES } from "@/modules/purchase/rules";
 import { findIn, normalize } from "../_menu-search";
-import { NumberField, RadioRow, Shell } from "../_input";
+import { NumberField, RadioRow, SelectField, Shell } from "../_input";
 import { SupplierPicker, type SupOpt } from "../stock/supplier-picker";
 
 const TAG: Record<EstPartOpt["tag"], { label: string; cls: string }> = {
@@ -278,8 +278,9 @@ export function PartPick({
           </p>
           <NumberField help="est.newUnitWon" name="newUnitWon" required min={1} unit="원" defaultValue={null} />
           <RadioRow help="est.newVatMode" name="newVatMode" required defaultValue={defaults.vatMode} options={Object.entries(VAT_MODES).map(([v, label]) => ({ value: v, label }))} />
-          <div className="md:col-span-2">
-            <RadioRow help="est.newSource" name="newSource" required defaultValue="maker" options={Object.entries(sources).map(([v, label]) => ({ value: v, label }))} />
+          <RadioRow help="est.newKind" name="newKind" required defaultValue="car_part" options={[{ value: "car_part", label: "차량 부품(이 차종)" }, { value: "part", label: "상비 부품(재고로 두는 것)" }]} />
+          <div>
+            <SelectField short help="est.newSource" name="newSource" required defaultValue="maker" options={Object.entries(sources).map(([v, label]) => ({ value: v, label }))} />
           </div>
           <div className="md:col-span-2">
             <SupplierPicker suppliers={suppliers} defaultValue={defaults.supplierId} canCreate={canAddSupplier} helpKey="est.newSupplier" />

@@ -151,6 +151,27 @@ describe("품목 없는 줄 막기·정리", () => {
     expect(b).toEqual({ id: a.id, created: false });
     expect((await getItem(db, a.id)).i).toMatchObject({ fitScope: "shared", source: "maker" });
   });
+
+  it("새 품목 등록 하나로(대표 2026-12-08): 구분 묶음별 같은 이름 확인·재고 품목 등록도 같은 확인·수리 건 발주의 소모품 줄은 부품 코드 없음", async () => {
+    const sup = await registered("한빛");
+    // 도료 '클리어'와 상비 부품 '클리어'는 다른 묶음이라 따로, 같은 묶음 같은 이름은 기존 품목
+    const p1 = await quickPart(db, ids.manager, { name: "클리어", kind: "paint", unit: "L", unitWon: 30_000, supplierId: sup }, now);
+    const p2 = await quickPart(db, ids.manager, { name: "클리어", kind: "part", source: "vendor", unitWon: 5_000, supplierId: sup }, now);
+    expect(p2.id).not.toBe(p1.id);
+    expect(await quickPart(db, ids.manager, { name: "클리어", kind: "paint", unitWon: 31_000 }, now)).toEqual({ id: p1.id, created: false });
+    expect((await getItem(db, p1.id)).i).toMatchObject({ kind: "paint", unit: "L", source: null, fitScope: "universal" });
+    // 재고 품목 등록 화면도 같은 확인
+    await expect(saveItem(db, manager(), null, { name: "클리어", kind: "paint", spec: "", unit: "L", location: "", safetyQty: 0, unitWon: 1, expiryTracked: false, supplierId: sup, trackMode: "qty" }, now)).rejects.toThrow(/이미 등록된 품목/);
+    // 수리 건 발주: 소모품 줄은 부품 코드 없이 넣고 승인 요청까지 간다
+    const { roId } = await approvedRepair(db, ids, now, () => false, sup);
+    const tape = await quickPart(db, ids.manager, { name: "마스킹 테이프", kind: "consumable", unit: "롤", unitWon: 3_000, supplierId: sup }, now);
+    const poId = await createOrder(db, manager(), { kind: "repair", repairOrderId: roId, supplierId: sup, dueOn: "2026-12-03", lines: [{ name: "마스킹 테이프", qty: 2, unitWon: 3000, stockItemId: tape.id, partCode: "A" }] }, now);
+    const o = await getOrder(db, poId);
+    expect(o.lines[0]).toMatchObject({ stockItemId: tape.id, partCode: null });
+    await submitOrder(db, manager(), poId, false, now);
+    // 부품 줄은 여전히 부품 코드가 있어야 한다
+    await expect(createOrder(db, manager(), { kind: "repair", repairOrderId: roId, supplierId: sup, dueOn: "2026-12-03", lines: [{ name: "클리어", qty: 1, unitWon: 5000, stockItemId: p2.id }] }, now)).rejects.toThrow(/부품 코드/);
+  });
 });
 
 describe("견적 부품 줄은 등록 품목", () => {

@@ -7,7 +7,10 @@ import { getDb } from "@/db/runtime";
 import { createSupplier } from "@/modules/purchase/supplier";
 import { addItemDoc, discardLot, orderLowStock, recordCount, resumeItem, retireItemDoc, saveItem, setTrackMode, stopItem, useStock, type ItemInput } from "@/modules/purchase/stock";
 import { UserError } from "@/modules/platform/errors";
-import { autoLinkOpenOrders, linkPastLines, removeFit, saveFit } from "@/modules/purchase/car-part";
+import { autoLinkOpenOrders, carOfRo, isPartSource, linkPastLines, quickPart, removeFit, saveFit, SOURCE_PART_CODE } from "@/modules/purchase/car-part";
+import { isVatMode } from "@/modules/purchase/rules";
+import { can } from "@/modules/auth/permissions";
+import { eq } from "drizzle-orm";
 import { commitQuote, discardQuote, readQuote, setQuoteSupplier, type CommitRow } from "@/modules/purchase/quote-import";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
@@ -163,6 +166,36 @@ export async function quickSupplierAction(form: FormData): Promise<{ ok: true; i
       payDay: s("payDay") ? num(s("payDay")) : null,
     });
     return { ok: true, id, name };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+/**
+ * 새 품목 등록 하나(대표 2026-12-08: 견적·발주·품목 등록이 같은 칸·같은 확인). 발주서 '+ 새 품목 등록' 창에서 부른다.
+ * 같은 품번(4자 이상)이나 같은 이름의 품목이 있으면 새로 만들지 않고 그 품목을 돌려준다(existed)
+ */
+export async function quickItemAction(form: FormData): Promise<
+  | { ok: true; existed: boolean; item: { id: string; name: string; partNo: string | null; spec: string | null; unit: string; unitWon: number; partCode: string | null; kind: string } }
+  | { ok: false; error: string }
+> {
+  const user = await requireUser();
+  const s = str(form);
+  try {
+    if (!can(user, "purchase.order") && !can(user, "stock.manage")) throw new UserError("품목 등록은 공장장·대표가 합니다");
+    const kind = s("kind");
+    if (!["car_part", "part", "paint", "consumable"].includes(kind)) throw new UserError("구분을 골라 주세요");
+    if (!s("name")) throw new UserError("이름을 적어 주세요");
+    const isPart = kind === "car_part" || kind === "part";
+    if (isPart && !isPartSource(s("source"))) throw new UserError("부품 코드(A·B·C·D·F)를 골라 주세요");
+    const unitWon = num(s("unitWon"));
+    if (!(unitWon > 0)) throw new UserError("매입가를 넣어 주세요");
+    if (!isVatMode(s("vatMode"))) throw new UserError("매입가의 부가세 포함 여부를 골라 주세요");
+    const db = await getDb();
+    const car = kind === "car_part" && s("roId") ? await carOfRo(db, s("roId")) : null;
+    const r = await quickPart(db, user.id, { name: s("name"), partNo: s("partNo") || null, spec: s("spec") || null, unit: s("unit") || null, source: isPart ? s("source") : null, unitWon, vatMode: s("vatMode"), supplierId: s("supplierId") || null, car, kind: kind === "car_part" ? undefined : (kind as "part" | "paint" | "consumable") });
+    const [it] = await db.select().from(stockItem).where(eq(stockItem.id, r.id));
+    return { ok: true, existed: !r.created, item: { id: it.id, name: it.name, partNo: it.partNo, spec: it.spec, unit: it.unit, unitWon: it.unitWon, partCode: it.source && isPartSource(it.source) ? SOURCE_PART_CODE[it.source] : null, kind: it.kind } };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
   }

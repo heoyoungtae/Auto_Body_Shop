@@ -56,7 +56,7 @@ export function ItemFields({
       <RadioRow help="st.kind" name="kind" required defaultValue={i?.kind} options={Object.entries(STOCK_KINDS).map(([value, label]) => ({ value, label }))} />
       <TextField help="st.spec" name="spec" defaultValue={i?.spec ?? ""} />
       <TextField help="st.partNo" name="partNo" defaultValue={i?.partNo ?? ""} />
-      <RadioRow help="st.source" name="source" defaultValue={i?.source ?? ""} options={[{ value: "", label: "부품 아님" }, ...Object.entries(PART_SOURCES).map(([value, label]) => ({ value, label }))]} />
+      <SelectField short help="st.source" name="source" defaultValue={i?.source ?? ""} placeholder="부품 아님" options={Object.entries(PART_SOURCES).map(([value, label]) => ({ value, label }))} />
       <RadioRow help="st.fitScope" name="fitScope" defaultValue={i?.fitScope ?? ""} options={[{ value: "", label: "부품 아님" }, ...Object.entries(FIT_SCOPES).map(([value, label]) => ({ value, label: `${label}(${FIT_SCOPE_HINT[value as FitScope]})` }))]} />
       <SelectField help="st.unit" name="unit" required defaultValue={i?.unit ?? "개"} options={STOCK_UNITS.map((u) => ({ value: u, label: u }))} />
       <SelectField help="st.buyUnit" name="buyUnit" defaultValue={i?.buyUnit ?? ""} placeholder="묶음 아님(재고 단위로 삼)" options={STOCK_UNITS.map((u) => ({ value: u, label: u }))} />

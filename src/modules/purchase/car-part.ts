@@ -80,8 +80,12 @@ async function usable(db: Db | Tx, id: string): Promise<string | null> {
   return null;
 }
 
-/** 이미 등록된 부품 찾기: 부품번호가 같은 것 → 이름이 같은 부품(차량 부품·상비 부품) */
-export async function findPart(db: Db | Tx, input: { partNo?: string | null; name: string }): Promise<string | null> {
+/**
+ * 이미 등록된 품목 찾기(견적·발주·품목 등록 모두 같은 확인, 대표 2026-12-08): 부품번호(4자 이상)가 같은 것 → 이름이 같은 같은 무리의 품목.
+ * 무리: 부품(차량 부품·상비 부품) / 도료 / 소모품
+ */
+export const kindGroup = (kind: string | null | undefined): string[] => (kind === "paint" ? ["paint"] : kind === "consumable" ? ["consumable"] : ["car_part", "part"]);
+export async function findPart(db: Db | Tx, input: { partNo?: string | null; name: string; kind?: string | null }): Promise<string | null> {
   const no = normPartNo(input.partNo);
   if (no.length >= 4) {
     const rows = await db
@@ -99,7 +103,7 @@ export async function findPart(db: Db | Tx, input: { partNo?: string | null; nam
   const rows = await db
     .select({ id: stockItem.id, partNo: stockItem.partNo })
     .from(stockItem)
-    .where(and(inArray(stockItem.kind, ["car_part", "part"]), sql`regexp_replace(trim(${stockItem.name}), '\\s+', ' ', 'g') = ${name}`))
+    .where(and(inArray(stockItem.kind, kindGroup(input.kind)), sql`regexp_replace(trim(${stockItem.name}), '\\s+', ' ', 'g') = ${name}`))
     .orderBy(asc(stockItem.createdAt));
   for (const r of rows) {
     // 부품번호가 서로 다르면 같은 이름이라도 다른 부품
@@ -150,8 +154,10 @@ export type QuickPartInput = {
   car?: CarInfo | null;
   position?: string | null;
   universal?: boolean;
-  /** 재고 발주 간편 등록(대표 2026-12-08): 도료·소모품·상비 부품. 없으면 차량 부품(주문형) */
+  /** 새 품목 등록 하나(대표 2026-12-08): 도료·소모품·상비 부품. 없으면 차량 부품(주문형) */
   kind?: "paint" | "consumable" | "part";
+  spec?: string | null;
+  unit?: string | null;
 };
 
 /**
@@ -161,7 +167,7 @@ export type QuickPartInput = {
 export async function quickPart(db: Db | Tx, actorId: string | null, input: QuickPartInput, now = new Date()): Promise<{ id: string; created: boolean }> {
   const name = normName(input.name);
   if (!name) throw new CarPartError("부품 이름을 적어 주세요");
-  const found = await findPart(db, { partNo: input.partNo, name });
+  const found = await findPart(db, { partNo: input.partNo, name, kind: input.kind ?? "car_part" });
   if (found) {
     if (input.car && !input.universal) await addFit(db, found, input.car, input.position);
     return { id: found, created: false };
@@ -182,7 +188,8 @@ export async function quickPart(db: Db | Tx, actorId: string | null, input: Quic
     .values({
       name,
       kind: stockKind ?? "car_part",
-      unit: "개",
+      unit: input.unit?.trim() || "개",
+      spec: input.spec?.trim() || null,
       trackMode: "qty",
       partNo: input.partNo?.trim() || null,
       source: stockKind && stockKind !== "part" ? null : source,

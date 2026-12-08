@@ -227,7 +227,7 @@ export type LineInput = {
   /** 부품 줄: 고른 등록 품목 */
   stockItemId?: string | null;
   /** 부품 줄: 목록에 없어 줄 안에서 간편 등록(거래처·매입가·부가세 방식·부품 코드 필수) */
-  newItem?: { supplierId: string; unitWon: number; vatMode: string; source: string } | null;
+  newItem?: { supplierId: string; unitWon: number; vatMode: string; source: string; /** part: 상비 부품(범용 재고), 없거나 car_part: 이 차종 부품 */ kind?: string } | null;
   /** 부품 줄: 주문할 업체(대표 2026-12-08 견적에서 고름). 빈 값이면 발주 때 공장장이 고름, undefined면 그대로 */
   supplierId?: string | null;
   /** 부품 줄: 품목을 이름·부품번호로 찾고 없으면 간편 등록(AOS 견적서 넣기. 거래처는 발주 때 공장장이 고름) */
@@ -248,8 +248,9 @@ async function lineItem(db: Db, actor: Actor, e: { repairOrderId: string }, inpu
     if (!(n.unitWon > 0)) throw new EstimateError("간편 등록: 매입가를 넣어 주세요");
     if (!isVatMode(n.vatMode)) throw new EstimateError("간편 등록: 매입가의 부가세 포함 여부를 골라 주세요");
     if (!isPartSource(n.source)) throw new EstimateError("간편 등록: 부품 코드(A·B·C·D·F)를 골라 주세요");
-    const car = await carOfRo(db, e.repairOrderId);
-    itemId = (await quickPart(db, actor.id, { name: input.name, partNo: input.partNo, source: n.source, unitWon: n.unitWon, vatMode: n.vatMode, supplierId: n.supplierId, car, position }, now)).id;
+    const stock = n.kind === "part";
+    const car = stock ? null : await carOfRo(db, e.repairOrderId);
+    itemId = (await quickPart(db, actor.id, { name: input.name, partNo: input.partNo, source: n.source, unitWon: n.unitWon, vatMode: n.vatMode, supplierId: n.supplierId, car, position: stock ? null : position, kind: stock ? "part" : undefined }, now)).id;
   } else if (!itemId && input.autoItem) {
     const car = await carOfRo(db, e.repairOrderId);
     itemId = (await resolveItem(db, actor.id, { name: input.name, partNo: clean(input.partNo), partCode: input.partCode, unitWon: input.unitWon }, { car, position, make: true }, now)).id;
