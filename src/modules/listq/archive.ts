@@ -5,7 +5,7 @@ import { cashbookList, expensesList, paymentsList } from "./defs/money";
 import { fixturesList, ordersList, outsourceList, stockList, suppliersList } from "./defs/purchase";
 import { chemicalsList, incidentsList, legalList, ncList, risksList, suggestionsList } from "./defs/quality";
 import { approvalsList, corrList, docsList, messageLogList, tasksList, toolsList } from "./defs/work";
-import { claimsList, complaintsList, consultsList, customersList, estimatesList, repairsList } from "./defs/repair";
+import { claimsList, complaintsList, consultsList, customersList, estimatesList, photoRecordsList, repairsList } from "./defs/repair";
 
 export type ArchiveEntry = {
   key: string;
@@ -27,6 +27,7 @@ export const ARCHIVE: ArchiveEntry[] = [
   e(claimsList, "수리·고객", undefined, (r) => `/repairs/${r.ro.id}`),
   e(customersList, "수리·고객", undefined, (r) => `/customers/${r.id}`),
   e(complaintsList, "수리·고객", "F-06-02", (r) => `/complaints/${r.c.id}`),
+  e(photoRecordsList, "수리·고객", undefined, (r) => `/repairs/${r.roId}`),
   e(paymentsList, "돈"),
   e(expensesList, "돈", "F-12-01", (r) => `/money/expenses/${r.id}`),
   e(cashbookList, "돈"),
