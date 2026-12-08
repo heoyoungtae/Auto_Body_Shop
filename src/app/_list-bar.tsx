@@ -1,6 +1,7 @@
 // 목록 공통 조회줄(보고서 센터 2단계, 2026-12-08 정돈): 상태·기간 세트·기간 바로 고르기·찾기(치는 즉시), 건수·금액, 인쇄·내려받기(패널 제목 줄), 쪽 넘김.
 // 목록 화면은 표 위에 <ListBar r={…} /> 를(상태 탭도 그 안에 그린다), 목록 끝에 <ListPager r={…} /> 를 둔다. 계산은 src/modules/listq/core.ts.
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { ListResult, Preset } from "@/modules/listq/core";
 import { PRESETS } from "@/modules/listq/core";
 import { HelpButton } from "./_help-drawer";
@@ -19,7 +20,7 @@ const segItem = (on: boolean) =>
  * ⑥ 인쇄·내려받기 아이콘은 패널 제목 줄 오른쪽 끝으로 옮겨 그린다(패널 밖이면 조회줄 끝). 자리가 모자라면 다음 줄로 흐르고, 찾기 칸이 남은 폭을 채운다.
  * 상태 탭(def.tabs)도 여기서 그리므로 화면에서 ListTabs 를 따로 두지 않는다.
  */
-export function ListBar<R>({ r, unitLabel = "건", bare = false, badges }: { r: ListResult<R>; unitLabel?: string; /** 이미 있는 패널 안에 넣을 때(테두리 없이) */ bare?: boolean; /** 상태 탭 옆 빨간 숫자(탭 값 → 건수) */ badges?: Record<string, number> }) {
+export function ListBar<R>({ r, unitLabel = "건", bare = false, badges, extra }: { r: ListResult<R>; unitLabel?: string; /** 이미 있는 패널 안에 넣을 때(테두리 없이) */ bare?: boolean; /** 상태 탭 옆 빨간 숫자(탭 값 → 건수) */ badges?: Record<string, number>; /** 상태 묶음 바로 뒤에 둘 관련 거르기(업체 종류 등) */ extra?: ReactNode }) {
   const { def, lq } = r;
   const base = def.href.split("?")[0];
   const dt = def.dates.find((d) => d.key === lq.dateKey);
@@ -35,6 +36,7 @@ export function ListBar<R>({ r, unitLabel = "건", bare = false, badges }: { r: 
           <HelpButton topic={{ kind: "panel", id: "list.bar" }} name="조회" />
         </span>
         {def.tabs && <ListTabs r={r} inline badges={badges} />}
+        {extra}
         {def.dates.length > 0 && (
           <>
             <PeriodSet key={`${lq.preset}|${lq.from}|${lq.to}|${lq.dateKey}`} action={base} hidden={periodRest} dates={def.dates.map((d) => ({ key: d.key, label: d.label }))} dateKey={lq.dateKey} from={lq.from} to={lq.to} custom={lq.preset === "custom"} />

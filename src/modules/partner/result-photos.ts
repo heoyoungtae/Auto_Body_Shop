@@ -7,7 +7,9 @@
 // 테크베이는 읽기만 한다.
 import { and, asc, desc, eq, gte, inArray, isNotNull, ne, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { estimate, estimateLine, portalOrder, repairOrder, repairStatement, roDamage, workOrder, workStep } from "@/db/schema";
+import { estimate, estimateLine, photoMeta, portalOrder, repairOrder, repairStatement, roDamage, workOrder, workStep } from "@/db/schema";
+import { headOf, photoTakenAt } from "@/modules/platform/photo-time";
+import { notePhotoTime } from "@/modules/repair/photo-meta";
 import { writeAudit } from "@/modules/platform/audit";
 import { IMAGE_TYPES, readStored, resolveStored, sniffImage, storeFile } from "@/modules/platform/storage";
 import { writeFile } from "node:fs/promises";
@@ -166,12 +168,15 @@ export async function importResultPhotos(db: Db, now = new Date(), f?: typeof fe
           continue;
         }
         let ext = IMAGE_TYPES[type];
+        // 찍은 시각은 정리(EXIF 지움)·줄이기 전에 읽어 둔다(대표 2026-12-09 공정별 분류)
+        const takenAt = photoTakenAt(bytes);
         if (o.photoKeepMonths === 0) {
           const small = await shrinkPhoto(bytes, o.photoEdge).catch(() => null);
           if (small) [bytes, ext] = [small, "jpg"];
         }
         const path = await storeFile(`wo/${r.docNo}`, bytes, ext);
         files[key] = path;
+        await notePhotoTime(db, path, takenAt, now);
         byStep.set(stepId, [...(byStep.get(stepId) ?? []), path]);
         saved++;
       } catch {
@@ -265,4 +270,48 @@ export async function shrinkOldPhotos(db: Db, now = new Date(), opts?: FollowOpt
     await patchPayload(db, r.poId, { mediaShrunk: now.toISOString() });
   }
   return shrunk;
+}
+
+/**
+ * 이미 받은 결과보고서 사진의 찍은 시각 되찾기(대표 2026-12-09 "진행"): 저장본은 시각이 지워졌으므로 상품화 앱 원본의 앞머리만 다시 읽는다(읽기만).
+ * 한 번에 주문 n건씩(관제 따라가기 차례마다). 사진 주소는 기한이 있어 주문을 새로 읽어 받은 주소를 쓴다. 영상·못 받은 자리('')는 건너뜀
+ */
+export async function fillPhotoTimes(db: Db, now = new Date(), f?: typeof fetch, n = 2): Promise<number> {
+  const rows = await db
+    .select({ id: portalOrder.id, extId: portalOrder.extId, payload: portalOrder.payload })
+    .from(portalOrder)
+    .where(and(eq(portalOrder.platform, "techbay"), isNotNull(portalOrder.payload)));
+  const want: { id: string; extId: string; keys: [string, string][] }[] = [];
+  const all = rows.map((r) => ({ ...r, files: Object.entries(((r.payload ?? {}) as MediaPayload).mediaFiles ?? {}).filter(([, p]) => p) }));
+  const paths = all.flatMap((r) => r.files.map(([, p]) => p));
+  if (!paths.length) return 0;
+  const seen = new Set<string>();
+  for (let i = 0; i < paths.length; i += 500) for (const m of await db.select({ path: photoMeta.path }).from(photoMeta).where(inArray(photoMeta.path, paths.slice(i, i + 500)))) seen.add(m.path);
+  for (const r of all) {
+    const keys = r.files.filter(([, p]) => !seen.has(p));
+    if (keys.length) want.push({ id: r.id, extId: r.extId, keys });
+    if (want.length >= n) break;
+  }
+  if (!want.length) return 0;
+  const { techbayClient } = await import("./service");
+  const tb = await techbayClient(db, null, f);
+  let got = 0;
+  for (const w of want) {
+    const d = await tb.orderReport(w.extId).catch(() => null);
+    if (!d) continue; // 로그인 없음·못 읽음: 다음 차례에
+    for (const [key, path] of w.keys) {
+      const [a, b] = key.split(":").map(Number);
+      const url = a < 0 ? d.report.images?.[b] : d.report.items[a]?.urls?.[b];
+      let takenAt: Date | null = null;
+      if (url) {
+        // 새로 받은 주소로도 못 받으면 시각 없음으로 남긴다(같은 사진에 계속 막히지 않게)
+        const res = await tb.media(url).catch(() => null);
+        if (res?.ok) takenAt = photoTakenAt(await headOf(res).catch(() => new Uint8Array()));
+      }
+      await notePhotoTime(db, path, takenAt, now);
+      if (takenAt) got++;
+    }
+  }
+  if (got) await writeAudit(db, { actorId: null, action: "work.photo_times", entityType: "portal_order", entityId: want.map((w) => w.extId).join(","), after: { got } });
+  return got;
 }

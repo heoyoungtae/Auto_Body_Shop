@@ -216,3 +216,46 @@ export const complaintsList: ListDef<Cp> = {
     { label: "종결일", get: (r) => isoOf(r.c.closedAt) },
   ],
 };
+
+// ── 수리 사진 기록(대표 2026-12-09) ──
+import { photoRecords, type RecRow } from "@/modules/repair/photo-records";
+import { followOpts } from "@/modules/partner/rsc-follow-state";
+export const PHOTO_KINDS = [
+  { v: "all", label: "모두" },
+  { v: "techbay", label: "테크베이" },
+  { v: "gen", label: "일반" },
+  { v: "ins", label: "보험" },
+] as const;
+export const photoRecordsList: ListDef<RecRow> = {
+  key: "repair-photos",
+  title: "수리 사진 기록",
+  href: "/repairs/photos",
+  allowed: () => true,
+  load: async (db, _u, q) => {
+    const o = await followOpts(db);
+    const rows = await photoRecords(db, pick(q.f, ["open", "out", "all"] as const, "open"), { margin: o.photoMargin, burst: o.photoBurst });
+    const k = pick(q.k, PHOTO_KINDS.map((x) => x.v), "all");
+    return rows.filter((r) => (k === "all" || r.kind === k) && (!q.miss || r.missing));
+  },
+  tabs: { param: "f", options: [{ v: "open", label: "작업 중" }, { v: "out", label: "출고됨" }, { v: "all", label: "전체" }] },
+  keep: ["k", "miss", "v"],
+  searchHint: "차량번호·수리 건·부위·고객 일부",
+  dates: [
+    { key: "in", label: "입고일", get: (r) => r.inAt },
+    { key: "out", label: "출고일", get: (r) => r.outAt },
+  ],
+  text: (r) => [r.docNo, r.plate, r.model, r.label, r.customerName],
+  cols: [
+    { label: "입고일", get: (r) => isoOf(r.inAt) },
+    { label: "수리 건", get: (r) => r.docNo },
+    { label: "차량번호", get: (r) => r.plate },
+    { label: "차종", get: (r) => r.model },
+    { label: "부위", get: (r) => r.label },
+    { label: "청구 금액", get: (r) => r.won, unit: "원" },
+    { label: "입고 사진", get: (r) => r.counts.intake },
+    { label: "진단 사진", get: (r) => r.counts.close },
+    { label: "작업 사진", get: (r) => r.counts.work },
+    { label: "검사 사진", get: (r) => r.counts.inspect },
+    { label: "사진 합계", get: (r) => r.total },
+  ],
+};

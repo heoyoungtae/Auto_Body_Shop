@@ -31,6 +31,7 @@ import { processLabel } from "./work-rules";
 import { receiptView, recordPayment } from "@/modules/money/receipts";
 import { isPayInMethod, isReceiptKind, receiptProblem, type PayInMethod } from "@/modules/money/rules";
 import { assertOpenDay } from "@/modules/money/lock";
+import { noteAppPhoto } from "./photo-meta";
 
 export class InspectError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -99,6 +100,7 @@ export async function addInspectionPhoto(db: Db, actor: Actor, inspectionId: str
   if (i.photos.length >= 20) throw new InspectError("검사 사진은 20장까지입니다");
   const r = await roRow(db, i.repairOrderId);
   const path = await storeFile(`ro/${r.docNo}/qc`, bytes, IMAGE_TYPES[type]);
+  await noteAppPhoto(db, path, bytes);
   await db.update(inspection).set({ photos: [...i.photos, path] }).where(eq(inspection.id, inspectionId));
 }
 

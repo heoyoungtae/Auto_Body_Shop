@@ -599,3 +599,25 @@ export const rscLog = pgTable(
   },
   (t) => [uniqueIndex("rsc_log_uq").on(t.kind, t.rscId), index("rsc_log_ro_idx").on(t.repairOrderId), index("rsc_log_at_idx").on(t.at)],
 );
+
+/**
+ * 사진 한 장의 찍은 시각·공정(대표 2026-12-09 "결과보고서 사진으로 공정별 분류"). 사진은 저장 경로로 잇는다(ro_photo·work_step.photos·inspection.photos 어디든).
+ * 저장할 때 숨은 정보(EXIF)를 지우므로 그 전에 찍은 시각만 읽어 여기에 남긴다. 줄이 있으면 '읽어 봄'(시각이 없던 사진도 다시 읽지 않음)
+ */
+export const photoMeta = pgTable(
+  "photo_meta",
+  {
+    path: text("path").primaryKey(),
+    /** 사진 속 찍은 시각(없으면 null) */
+    takenAt: timestamp("taken_at", { withTimezone: true }),
+    /** 우리 서버가 받은(또는 시각을 읽어 본) 때 */
+    gotAt: timestamp("got_at", { withTimezone: true }).notNull().defaultNow(),
+    /** techbay=상품화 앱 결과보고서, app=우리 앱에서 올림 */
+    src: text("src").notNull(),
+    /** 직원이 고친 공정(손상 전·탈착…완성). null 이면 찍은 시각으로 저절로 나눈다 */
+    stage: text("stage"),
+    stageBy: uuid("stage_by").references(() => appUser.id),
+    stageAt: timestamp("stage_at", { withTimezone: true }),
+  },
+  (t) => [index("photo_meta_taken_idx").on(t.takenAt)],
+);

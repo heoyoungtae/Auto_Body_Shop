@@ -4,12 +4,13 @@ import { cashbookList, expensesList, paymentsList } from "./defs/money";
 import { fixturesList, ordersList, outsourceList, stockList, suppliersList } from "./defs/purchase";
 import { chemicalsList, incidentsList, legalList, ncList, risksList, suggestionsList } from "./defs/quality";
 import { approvalsList, corrList, docsList, messageLogList, tasksList, toolsList } from "./defs/work";
-import { claimsList, complaintsList, consultsList, customersList, estimatesList, repairsList } from "./defs/repair";
+import { claimsList, complaintsList, consultsList, customersList, estimatesList, photoRecordsList, repairsList } from "./defs/repair";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ALL: ListDef<any>[] = [
   consultsList,
   repairsList,
+  photoRecordsList,
   estimatesList,
   claimsList,
   customersList,
