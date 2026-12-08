@@ -67,9 +67,9 @@ const steps: StepSpan[] = [
 
 describe("찍은 시각 → 공정", () => {
   it("첫 시작 전 손상 전, 끝난 뒤 여유 지나면 완성, 시각 없으면 작업 중", () => {
-    expect(stageAt(T("08:50"), steps, 15).stage).toBe("before");
+    expect(stageAt(T("08:50"), steps, 15).stage).toBe("close");
     expect(stageAt(T("13:40"), steps, 15).stage).toBe("assemble");
-    expect(stageAt(T("13:50"), steps, 15).stage).toBe("done");
+    expect(stageAt(T("13:50"), steps, 15).stage).toBe("inspect");
     expect(stageAt(null, steps, 15).stage).toBe("work");
   });
   it("겹치면 같은 파츠 먼저, 그다음 나중에 시작한 작업", () => {

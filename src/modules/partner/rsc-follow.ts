@@ -398,7 +398,7 @@ export async function rscFollowTick(db: Db, now = new Date(), f?: typeof fetch) 
     await importResultPhotos(db, now, f, o).catch(() => {});
     await placeOldPhotos(db, now).catch(() => {});
     // 이미 받은 사진의 찍은 시각 되찾기(대표 2026-12-09)
-    await fillPhotoTimes(db, now, f).catch(() => {});
+    await fillPhotoTimes(db, now, f, 10).catch(() => {});
   }
   await shrinkOldPhotos(db, now, o).catch(() => {});
 }

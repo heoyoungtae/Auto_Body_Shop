@@ -1,5 +1,5 @@
 // 수리 사진 기록(대표 2026-12-09 "진행", 수리 업무 › 수리 사진 기록): 수리 건 × 부위마다 입고·진단·작업·출고 검사 사진을 한곳에 모은다.
-// 작업 사진은 찍은 시각(photo_meta)을 공정 칸 시작~끝(테크베이 차는 관제 값)에 맞춰 손상 전·탈착…완성으로 나누고(photo-stage.ts),
+// 작업 사진은 찍은 시각(photo_meta)을 공정 칸 시작~끝(테크베이 차는 관제 값)에 맞춰 진단·탈착…출고 검사로 나누고(photo-stage.ts),
 // 관제 이동 기록으로 찍은 자리를 붙인다. 직원이 고친 공정이 있으면 그것이 먼저. 읽기만 하고, 고치기는 setPhotoStage 하나.
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -9,7 +9,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { partName } from "./body-map";
-import { GROUPS, isStage, placeAt, stageAt, stageOfProcess, trustSpans, WORK_STAGES, type MoveLite, type Stage, type StepSpan } from "./photo-stage";
+import { FIX_STAGES, GROUPS, placeAt, stageAt, stageOf, stageOfProcess, trustSpans, type MoveLite, type Stage, type StepSpan } from "./photo-stage";
 
 export type RecPhoto = {
   path: string;
@@ -24,6 +24,10 @@ export type RecPhoto = {
   /** 작업 사진이 붙은 공정 칸의 파츠 */
   part: string | null;
   techbay: boolean;
+  /** 테크베이 사진인데 원본에서 찍은 시각을 아직 못 읽음(관제 따라가기 때 채움) */
+  wait: boolean;
+  /** 작업 공정 칸에 붙은 사진(공정을 고칠 수 있음) */
+  step: boolean;
 };
 export type RecKind = "techbay" | "ins" | "gen";
 export type RecRow = {
@@ -54,7 +58,7 @@ export type RecRow = {
 export type RecOpts = { margin: number; burst: number };
 
 const CIRCLED = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`);
-const ORDER: Stage[] = ["intake", "close", ...WORK_STAGES, "inspect"];
+const ORDER: Stage[] = ["intake", ...FIX_STAGES];
 
 /** 사진 기록 줄 전부(최근 입고 limit 대). filter: open=출고 안 함, out=출고됨, all */
 export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: RecOpts, limit = 300): Promise<RecRow[]> {
@@ -129,10 +133,11 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
       const techbay = m ? m.src === "techbay" : !!step && kind === "techbay";
       const at = m?.takenAt ?? (techbay ? null : (m?.gotAt ?? fallbackAt));
       let stage = base;
-      if (m?.stage && isStage(m.stage)) stage = m.stage;
+      const fixed = stageOf(m?.stage);
+      if (fixed) stage = fixed;
       // 작업 사진: 우리 앱에서 그 공정 칸에 올린 것은 그 공정, 결과보고서 사진(기록 없는 옛 사진 포함)은 찍은 시각으로
       else if (step) stage = m?.src === "app" ? stageOfProcess(step.process) : m?.takenAt ? stageAt(m.takenAt, trust.spans, o.margin, step.part).stage : "work";
-      return { path, stage, fixed: !!m?.stage, at, taken: !!m?.takenAt, place: placeAt(at, mv, part), part, techbay };
+      return { path, stage, fixed: !!fixed, at, taken: !!m?.takenAt, place: placeAt(at, mv, part), part, techbay, wait: techbay && !m, step: !!step };
     };
     const dmgs = damages.filter((d) => d.repairOrderId === r.id).sort((a, b) => a.seq - b.seq);
     const carPhotos: RecPhoto[] = [
@@ -182,17 +187,18 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
   return out;
 }
 
-/** 손상 전·완성 한 쌍(사진 보기). 손상 전이 없으면 진단 근접·입고 앞모습 순으로 */
+/** 진단·출고 검사 한 쌍(사진 보기). 진단이 없으면 입고 사진으로 */
 export function pairOf(r: RecRow): { before: RecPhoto | null; after: RecPhoto | null; realBefore: boolean } {
-  const b = r.photos.find((p) => p.stage === "before") ?? r.photos.find((p) => p.stage === "close");
-  const a = [...r.photos].reverse().find((p) => p.stage === "done") ?? [...r.photos].reverse().find((p) => p.stage === "inspect");
+  // 수리 전 = 진단 사진(작업 전에 찍은 결과보고서 사진 먼저), 수리 뒤 = 출고 검사 사진(작업 끝난 뒤 찍은 결과보고서 사진 먼저)
+  const b = r.photos.find((p) => p.stage === "close" && p.step) ?? r.photos.find((p) => p.stage === "close");
+  const a = [...r.photos].reverse().find((p) => p.stage === "inspect" && p.step) ?? [...r.photos].reverse().find((p) => p.stage === "inspect");
   return { before: b ?? r.photos.find((p) => p.stage === "intake") ?? null, after: a ?? null, realBefore: !!b };
 }
 
 /** 직원이 사진 공정 고치기(stage=null 이면 찍은 시각대로 되돌림) */
 export async function setPhotoStage(db: Db, actor: { id: string; roles: Role[] }, path: string, stage: string | null, now = new Date()) {
   if (!can(actor, "work.do") && !can(actor, "work.assign") && !can(actor, "estimate.write") && !can(actor, "settings.edit")) throw new UserError("사진 공정은 작업·견적 담당과 대표가 고칩니다");
-  if (stage !== null && (!isStage(stage) || !(WORK_STAGES as string[]).includes(stage))) throw new UserError("고를 수 없는 공정입니다");
+  if (stage !== null && !(FIX_STAGES as string[]).includes(stage)) throw new UserError("고를 수 없는 공정입니다");
   if (!/^[a-z0-9/_.-]+$/i.test(path) || path.includes("..")) throw new UserError("없는 사진입니다");
   const [s] = await db.select({ id: workStep.id }).from(workStep).where(sqlHas(path)).limit(1);
   if (!s) throw new UserError("작업 사진만 공정을 고칠 수 있습니다");
