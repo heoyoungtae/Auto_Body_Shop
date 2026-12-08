@@ -59,8 +59,10 @@ export default async function NewPurchasePage({ searchParams }: { searchParams: 
                 수리 건: <b>{ro.plateNo} {ro.docNo}</b> <span className="text-xs text-[var(--muted)]">(앞 화면에서 불러옴{due ? ` · 출고 약속 ${due}` : ""})</span>
               </p>
             )}
-            <SupplierPicker helpKey="po.supplierId" required suppliers={supOpts} canCreate={can(user, "supplier.manage")} placeholder="업체 이름(일부 글자·초성, (주) 빼고)" />
-            <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={due && due > today ? addDays(due, -1) : addDays(today, 2)} from={due ? "출고 약속일" : undefined} quick={["tomorrow", "week"]} />
+            <section className="fld-row md:col-span-2">
+              <SupplierPicker helpKey="po.supplierId" required suppliers={supOpts} canCreate={can(user, "supplier.manage")} />
+              <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={due && due > today ? addDays(due, -1) : addDays(today, 2)} from={due ? "출고 약속일" : undefined} inlineDay />
+            </section>
             <div className="md:col-span-2">
               <TextAreaField help="po.note" name="note" rows={2} />
             </div>
@@ -80,7 +82,7 @@ export default async function NewPurchasePage({ searchParams }: { searchParams: 
               />
             </div>
             <div className="md:col-span-2">
-              <SubmitButton>발주서 만들기(품목 함께 저장)</SubmitButton>
+              <SubmitButton>발주서 만들기</SubmitButton>
             </div>
           </AssistForm>
         </Card>

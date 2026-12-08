@@ -669,6 +669,23 @@ table,
   .fld-half > .fld[data-fit] {
     flex: 1 1 14rem;
   }
+  /* 긴 칸 하나 + 맞춤 폭 칸을 한 줄에(발주서 매입처 · 요청 납기, 대표 2026-12-08) */
+  .fld-row {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 0.625rem 0.75rem;
+  }
+  .fld-row > * {
+    flex: 1 1 18rem !important;
+    min-width: 0;
+  }
+  .fld-row > .fld[data-fit] {
+    flex: 0 0 auto !important;
+  }
+  /* 찾기 칸처럼 상자로 감싼 칸은 상자가 없어지고(display: contents) 칸이 줄에 바로 선다 */
+  .fld-row > * > .fld:not([data-fit]) {
+    flex: 1 1 18rem !important;
+  }
   /* 칸만 든 묶음 안의 감싼 상자(ShowWhen 등)도 같은 흐름 */
   :has(> .fld) > :not(.fld):has(> .fld) {
     display: flex;
