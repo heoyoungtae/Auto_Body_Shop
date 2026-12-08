@@ -12,7 +12,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { type CatWords, DEFAULT_CAT_WORDS, type EstimateCalc, nameHas } from "./estimate-basis";
+import { bumperDetachOn, type CatWords, DEFAULT_CAT_WORDS, type EstimateCalc, isBumperDetachLine, nameHas } from "./estimate-basis";
 import { loadBasis } from "./estimate-basis-store";
 import { isLineCategory, LINE_CATEGORIES, normCategory, smallPartOf, type LineCategory } from "./estimate-rules";
 
@@ -30,7 +30,7 @@ type RuleDamage = { part: string; subPart?: string | null; method: string; paint
  * 규칙으로 본 구분. 견적을 만들 때(buildLines)와 같은 기준이고, 코드가 없는(손으로 적은) 줄은 이름으로 본다.
  * 알 수 없으면 지금 구분을 그대로 둔다. 부품 줄은 늘 부품.
  */
-export function ruleCategory(l: RuleLine, d?: RuleDamage, calc?: EstimateCalc, words: CatWords = DEFAULT_CAT_WORDS): LineCategory {
+export function ruleCategory(l: RuleLine, d?: RuleDamage, calc?: EstimateCalc, words: CatWords = DEFAULT_CAT_WORDS, bumperDetach = false): LineCategory {
   const now = normCategory(l.category);
   if (now === "part") return "part";
   const code = l.laborCode ?? "";
@@ -43,6 +43,8 @@ export function ruleCategory(l: RuleLine, d?: RuleDamage, calc?: EstimateCalc, w
   if (/^(RST-|SHT-wheel|PNT-wheel)/.test(code) || nameHas(name, words.restore)) return "restore";
   if (code.startsWith("OVH-") || nameHas(name, words.bumper)) return "bumper";
   if (bumperOvh && /^(SHT|PNT|MAT|INR|RI|RR)-bumper/.test(code)) return "bumper";
+  // 설정 '범퍼 탈부착도 범퍼 오버홀로'(대표 2026-12-08, 처음엔 꺼짐): 교환 때 탈부착은 그대로
+  if (bumperDetach && isBumperDetachLine({ ...l, category: now }, words.detach)) return "bumper";
   if (/^(SPOT|TOUCH|PNT-molding|PNT-spoiler)/.test(code)) return "spot";
   if (/^(PNT|MAT|INR)-/.test(code) && (partScope || small)) return "spot";
   if (nameHas(name, words.spot)) return "spot";
@@ -73,29 +75,30 @@ export type RecatEstimate = { id: string; docNo: string; repairOrderId: string; 
 export async function recategorizeView(db: Db, estimateIds: string[]): Promise<RecatEstimate[]> {
   const ids = [...new Set(estimateIds.filter(Boolean))];
   if (!ids.length) return [];
-  const ests = await db.select({ id: estimate.id, docNo: estimate.docNo, repairOrderId: estimate.repairOrderId, status: estimate.status }).from(estimate).where(inArray(estimate.id, ids));
+  const ests = await db.select({ id: estimate.id, docNo: estimate.docNo, repairOrderId: estimate.repairOrderId, status: estimate.status, rateCustomerId: estimate.rateCustomerId }).from(estimate).where(inArray(estimate.id, ids));
   const lines = await db.select().from(estimateLine).where(inArray(estimateLine.estimateId, ids)).orderBy(asc(estimateLine.seq));
   const dmgIds = [...new Set(lines.map((l) => l.damageId).filter((x): x is string => !!x))];
   const dmg = dmgIds.length ? await db.select({ id: roDamage.id, part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, paintScope: roDamage.paintScope }).from(roDamage).where(inArray(roDamage.id, dmgIds)) : [];
   const dById = new Map(dmg.map((d) => [d.id, d]));
   const sts = await db.select({ estimateId: repairStatement.estimateId, docNo: repairStatement.docNo }).from(repairStatement).where(inArray(repairStatement.estimateId, ids));
   const order = new Map(ids.map((id, i) => [id, i]));
-  const { calc, catWords } = await loadBasis(db);
+  const { calc, catWords, bumperDetach } = await loadBasis(db);
   // 배운 구분(규칙과 다를 때만). 고리를 피하려 동적으로 불러온다
   const L = await import("@/modules/learn/classify-learn-store");
   const lc = await L.loadLearn(db);
   return ests
     .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
-    .map((e) => ({
+    .map(({ rateCustomerId, ...e }) => ({
       ...e,
       statementNos: sts.filter((s) => s.estimateId === e.id).map((s) => s.docNo),
       lines: lines
         .filter((l) => l.estimateId === e.id)
         .map((l) => {
           const category = normCategory(l.category);
-          const rule = ruleCategory(l, l.damageId ? dById.get(l.damageId) : null, calc, catWords);
+          const bo = bumperDetachOn(bumperDetach, rateCustomerId);
+          const rule = ruleCategory(l, l.damageId ? dById.get(l.damageId) : null, calc, catWords, bo);
           // 배울 때와 같게: 지금 구분과 상관없이 코드·이름·진단으로 본 규칙 구분
-          const pure = ruleCategory({ ...l, category: "etc" }, l.damageId ? dById.get(l.damageId) : null, calc, catWords);
+          const pure = ruleCategory({ ...l, category: "etc" }, l.damageId ? dById.get(l.damageId) : null, calc, catWords, bo);
           const lr = L.learnedCategory(lc, l, pure, (k) => L.pickFrom(lc, "cat", k));
           return {
             id: l.id,

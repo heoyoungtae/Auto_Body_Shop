@@ -10,7 +10,7 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { BODY_TYPES, partLabel, type BodyType } from "./body-map";
 import { LINE_CATEGORIES, type LineCategory } from "./estimate-rules";
-import { CAT_STEPS, type CatStep, damagesInPartOrder, DEFAULT_BASIS, type EstimateBasis, type EstimateCalc, normBasis, normCalc } from "./estimate-basis";
+import { CAT_STEPS, type CatStep, damagesInPartOrder, DEFAULT_BASIS, type EstimateBasis, type EstimateCalc, normBasis, normBumperDetach, normCalc } from "./estimate-basis";
 
 const KEY = "estimate.basis";
 const HISTORY_MAX = 50;
@@ -32,8 +32,8 @@ async function loadStored(db: Db): Promise<Stored> {
 
 /** 지금 견적 기준(저장한 것이 없으면 처음 값) */
 export async function loadBasis(db: Db): Promise<EstimateBasis> {
-  const { partOrder, catOrder, calc, catWords, bodyWords } = await loadStored(db);
-  return { partOrder, catOrder, calc, catWords, bodyWords };
+  const { history: _h, ...basis } = await loadStored(db);
+  return basis;
 }
 
 export async function basisHistory(db: Db) {
@@ -46,7 +46,7 @@ export const isDefaultBasis = (b: EstimateBasis, k?: keyof EstimateBasis) => (k 
 async function put(db: Db, actor: Actor, next: EstimateBasis, what: string, now: Date) {
   if (!can(actor, "settings.edit")) throw new UserError("견적 기준은 대표가 바꿉니다(권한표 '설정 바꾸기')");
   const d = await loadStored(db);
-  const before: EstimateBasis = { partOrder: d.partOrder, catOrder: d.catOrder, calc: d.calc, catWords: d.catWords, bodyWords: d.bodyWords };
+  const { history: _h, ...before } = d;
   const clean = normBasis(next);
   if (JSON.stringify(clean) === JSON.stringify(before)) throw new UserError("바뀐 것이 없습니다");
   // 이력 시각은 되돌리기 열쇠라 겹치지 않게
@@ -120,6 +120,14 @@ export async function saveWordSets(db: Db, actor: Actor, set: "catWords" | "body
   return put(db, actor, next, `${set === "catWords" ? "구분 낱말" : "차형 낱말"}: ${what || "차례 바꿈"}`, now);
 }
 
+/** 범퍼 탈부착도 범퍼 오버홀로 넣기(켜고 끄기·업체 고르기) */
+export async function saveBumperDetach(db: Db, actor: Actor, raw: { on: boolean; rates: string[] }, rateNames: Record<string, string> = {}, now = new Date()) {
+  const cur = await loadBasis(db);
+  const b = normBumperDetach(raw);
+  const who = b.rates.length ? b.rates.map((id) => rateNames[id] ?? "고른 업체").join("·") : "모든 견적";
+  return put(db, actor, { ...cur, bumperDetach: b }, `범퍼 탈부착도 범퍼 오버홀로: ${b.on ? `켬(${who})` : "끔"}`, now);
+}
+
 const RESET_WHAT = { part: "부위 차례를 처음 값으로", cat: "같은 번호 안 차례를 처음 값으로", calc: "계산 비율·작은 부품 낱말을 처음 값으로", words: "구분·차형 낱말을 처음 값으로", all: "견적 기준을 모두 처음 값으로" } as const;
 export type ResetWhich = keyof typeof RESET_WHAT;
 export const isResetWhich = (s: string): s is ResetWhich => s in RESET_WHAT;
@@ -133,6 +141,7 @@ export async function resetBasis(db: Db, actor: Actor, which: ResetWhich, now = 
     calc: which === "calc" || which === "all" ? DEFAULT_BASIS.calc : cur.calc,
     catWords: which === "words" || which === "all" ? DEFAULT_BASIS.catWords : cur.catWords,
     bodyWords: which === "words" || which === "all" ? DEFAULT_BASIS.bodyWords : cur.bodyWords,
+    bumperDetach: which === "words" || which === "all" ? DEFAULT_BASIS.bumperDetach : cur.bumperDetach,
   };
   return put(db, actor, next, RESET_WHAT[which], now);
 }
@@ -143,7 +152,7 @@ export async function revertBasis(db: Db, actor: Actor, at: string, now = new Da
   const i = d.history.findIndex((x) => x.at === at);
   if (i < 0) throw new UserError("되돌릴 이력을 찾지 못했습니다. 화면을 새로 고쳐 주세요");
   const h = d.history[i];
-  const cur: EstimateBasis = { partOrder: d.partOrder, catOrder: d.catOrder, calc: d.calc, catWords: d.catWords, bodyWords: d.bodyWords };
+  const { history: _h, ...cur } = d;
   // 그 바꿈 바로 뒤 모습 = 다음 이력의 '전' (없으면 지금)
   const after = normBasis(d.history[i + 1]?.before ?? cur);
   const before = normBasis({ ...after, ...h.before }); // 예전 이력에 없던 칸은 바뀌지 않은 것으로

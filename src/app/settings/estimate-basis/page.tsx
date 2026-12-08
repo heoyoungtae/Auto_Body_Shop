@@ -15,8 +15,10 @@ import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
-import { applyBasisImportAction, resetBasisAction, revertBasisAction, saveCalcAction, saveCatOrderAction, savePartOrderAction, saveWordsAction, stageBasisImportAction } from "./actions";
-import { NumberField, TextAreaField, TextField } from "../../_input";
+import { HelpButton } from "../../_help-drawer";
+import { applyBasisImportAction, resetBasisAction, revertBasisAction, saveBumperDetachAction, saveCalcAction, saveCatOrderAction, savePartOrderAction, saveWordsAction, stageBasisImportAction } from "./actions";
+import { CheckGroup, NumberField, TextAreaField, TextField } from "../../_input";
+import { partnerTables } from "@/modules/repair/partner-rate";
 import { pendingBasisImport } from "@/modules/repair/estimate-basis-xlsx";
 import { AssistForm } from "../../_assist";
 import { SheetFile } from "../../money/bank/sheet-file";
@@ -94,7 +96,7 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
       ) : xlsx ? (
         <XlsxCards canEdit={canEdit} />
       ) : wordsTab ? (
-        <WordsCards basis={basis} canEdit={canEdit} />
+        <WordsCards basis={basis} canEdit={canEdit} rates={wordsTab ? (await partnerTables(db)).map((t) => ({ id: t.id, name: t.name })) : []} />
       ) : calcTab ? (
         <div className="max-w-2xl">
           <CalcCard basis={basis} canEdit={canEdit} />
@@ -168,7 +170,30 @@ function CalcCard({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }
   );
 }
 
-function WordsCards({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }) {
+/** 범퍼 탈부착도 범퍼 오버홀로(대표 2026-12-08 '만들고 끈 채로 두기') */
+function BumperDetachForm({ basis, canEdit, rates }: { basis: EstimateBasis; canEdit: boolean; rates: { id: string; name: string }[] }) {
+  const b = basis.bumperDetach;
+  const names = new Map(rates.map((r) => [r.id, r.name]));
+  const who = b.rates.length ? b.rates.map((id) => names.get(id) ?? "지운 업체").join("·") + " 견적만" : "모든 견적";
+  return (
+    <div className="mt-3 border-t border-[var(--line)] pt-3">
+      <div className="mb-1 flex items-center gap-1.5">
+        <h3 className="text-sm font-semibold">범퍼 탈부착도 범퍼 오버홀로</h3>
+        <HelpButton topic={{ kind: "panel", id: "set.bumperDetach" }} name="범퍼 탈부착도 범퍼 오버홀로" />
+        <span className={`ml-auto rounded px-1.5 py-0.5 text-xs ${b.on ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "bg-[var(--line)] text-[var(--muted)]"}`}>{b.on ? `켬 · ${who}` : "꺼짐"}</span>
+      </div>
+      {canEdit ? (
+        <form action={saveBumperDetachAction} className="flex flex-wrap items-end gap-2">
+          <CheckGroup help="basis.bumperDetach" name="on" options={[{ value: "on", label: "도장·판금 때 떼는 범퍼 탈부착을 범퍼 오버홀로(교환 때는 그대로)" }]} defaultChecked={b.on ? ["on"] : []} />
+          {rates.length > 0 && <CheckGroup help="basis.bumperDetachRates" name="rates" label="적용할 업체(안 고르면 모든 견적)" options={rates.map((r) => ({ value: r.id, label: r.name }))} defaultChecked={b.rates} />}
+          <SubmitButton>저장</SubmitButton>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+function WordsCards({ basis, canEdit, rates }: { basis: EstimateBasis; canEdit: boolean; rates: { id: string; name: string }[] }) {
   const catChanged = JSON.stringify(basis.catWords) !== JSON.stringify(DEFAULT_BASIS.catWords);
   const bodyChanged = JSON.stringify(basis.bodyWords) !== JSON.stringify(DEFAULT_BASIS.bodyWords);
   return (
@@ -194,6 +219,7 @@ function WordsCards({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean
           </dl>
         )}
         {canEdit && catChanged && <ResetForm which="words" label="구분·차형 낱말을 처음 값으로" />}
+        <BumperDetachForm basis={basis} canEdit={canEdit} rates={rates} />
       </Card>
       <Card title="차형 짐작 낱말" help={{ kind: "panel", id: "set.bodyWords" }}>
         <p className="mb-2 text-xs text-[var(--muted)]">차량에 차형을 고르지 않았으면 차종 이름에 든 낱말로 차 그림(세단·SUV…)을 짐작합니다. 위에서부터 보고, 아무것도 안 걸리면 세단입니다. 띄어쓰기는 무시하고, 두 글자 이하 영문·숫자(X5·Q7)는 뒤에 글자가 더 붙으면 안 걸립니다.</p>

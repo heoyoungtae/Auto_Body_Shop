@@ -5,7 +5,8 @@ import { applyBasisImport, dropBasisImport, stageBasisImport } from "@/modules/r
 import { getDb } from "@/db/runtime";
 import { CAT_WORD_ORDER, isCatStep } from "@/modules/repair/estimate-basis";
 import { BODY_WORD_ORDER } from "@/modules/repair/body-map";
-import { isResetWhich, resetBasis, revertBasis, saveCalc, saveCatOrder, savePartOrder, saveWordSets } from "@/modules/repair/estimate-basis-store";
+import { isResetWhich, resetBasis, revertBasis, saveBumperDetach, saveCalc, saveCatOrder, savePartOrder, saveWordSets } from "@/modules/repair/estimate-basis-store";
+import { partnerTables } from "@/modules/repair/partner-rate";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/estimate-basis";
@@ -59,6 +60,28 @@ export async function saveWordsAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, set === "bodyWords" ? "차형 낱말을 저장했습니다. 차형을 고르지 않은 차는 이 낱말로 짐작합니다" : "구분 낱말을 저장했습니다. '항목 구분 다시 분류'의 제안부터 씁니다"));
+}
+
+/** 범퍼 탈부착도 범퍼 오버홀로(켜고 끄기·업체 고르기, 대표 2026-12-08) */
+export async function saveBumperDetachAction(form: FormData) {
+  const user = await requireUser();
+  const back = `${BACK}?tab=words`;
+  const on = form.getAll("on").includes("on");
+  let msg = "";
+  try {
+    const db = await getDb();
+    const tables = await partnerTables(db);
+    const names = Object.fromEntries(tables.map((t) => [t.id, t.name]));
+    const rates = form
+      .getAll("rates")
+      .map(String)
+      .filter((id) => id in names);
+    await saveBumperDetach(db, user, { on, rates }, names);
+    msg = on ? `범퍼 탈부착을 범퍼 오버홀로 넣습니다(${rates.length ? rates.map((id) => names[id]).join("·") + " 견적만" : "모든 견적"}). 새로 만드는 견적부터 쓰고, 이미 만든 견적은 '항목 구분 다시 분류'에서 맞춥니다` : "범퍼 탈부착을 지금처럼 탈부착으로 넣습니다";
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
 }
 
 export async function resetBasisAction(form: FormData) {

@@ -130,6 +130,7 @@ import {
   tplKey,
 } from "@/modules/learn/classify-learn-store";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
+import { bumperDetachOn } from "@/modules/repair/estimate-basis";
 import { autoLineDiff } from "@/modules/repair/estimate";
 import { dropFromEstimateAction } from "../../../../settings/estimate-rules/new/actions";
 import { ruleCategory } from "@/modules/repair/line-recategorize";
@@ -1042,6 +1043,7 @@ export default async function EstimatePage({
             d,
             basis.calc,
             basis.catWords,
+            bumperDetachOn(basis.bumperDetach, e.rateCustomerId),
           );
           const lr = learnedCategory(lc, l, pure, (k) =>
             pickFrom(lc, "cat", k),
