@@ -1,0 +1,185 @@
+"use client";
+// 목록 조회줄(_list-bar.tsx)의 움직이는 조각: 기간 세트, 치는 대로 찾기, 인쇄·내려받기 아이콘(패널 제목 줄로 옮김).
+// 대표 2026-12-08: 기간은 '시작일(요일) ~ 끝일(요일)', 기준 날짜·기간·거르기 단추를 한 덩어리(기간 세트)로, 찾기는 단추 없이 치는 즉시, 인쇄·내려받기는 제목 줄로.
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+
+const DAYS = "일월화수목금토";
+const dow = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? DAYS[new Date(`${v}T00:00:00Z`).getUTCDay()] : "");
+
+/** 날짜 칸 하나: 2026. 01. 01.(목) — 달력 그림은 감추고 칸을 누르면 달력이 열린다 */
+function DayInput({ name, label, value, onChange }: { name: string; label: string; value: string; onChange: (v: string) => void }) {
+  const d = dow(value);
+  return (
+    <span className="inline-flex items-center pr-1.5">
+      {/* data-assist="group": 조회줄 ? 도움말(② 기간 세트)이 이 칸들을 설명한다 */}
+      <input
+        data-assist="group"
+        type="date"
+        name={name}
+        value={value}
+        aria-label={label}
+        title={`${label}(누르면 달력)`}
+        onChange={(e) => onChange(e.currentTarget.value)}
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker?.();
+          } catch {}
+        }}
+        className="h-11 w-[7.4em] min-w-0 cursor-pointer bg-transparent pl-2 text-sm tabular-nums outline-none focus-visible:bg-[var(--surface-2)] [&::-webkit-calendar-picker-indicator]:hidden"
+      />
+      {d && <span className="text-sm">({d})</span>}
+    </span>
+  );
+}
+
+const funnel = (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden>
+    <path d="M2 3h12l-4.5 5.5V13l-3 1.5V8.5z" />
+  </svg>
+);
+
+/**
+ * 기간 세트: [기준 날짜 ▾ | 시작일(요일) ~ 끝일(요일) | 거르기]. 예전 '이 날짜로 거르기'·'이 기간 보기' 두 단추를 거르기 하나로 합쳤다.
+ * 기간 바로 고르기(이번 달 등)를 누르면 그 기간 날짜가 여기에 보인다(부르는 쪽이 key 로 다시 그림).
+ */
+export function PeriodSet({ action, hidden, dates, dateKey, from, to, custom }: {
+  action: string;
+  /** 지금 조건 중 기간·기준 날짜·쪽 번호를 뺀 나머지(상태·찾기 등) */
+  hidden: [string, string][];
+  dates: { key: string; label: string }[];
+  dateKey: string;
+  from: string | null;
+  to: string | null;
+  /** 지금 기간이 직접 고른 기간인지(세트 테두리 강조) */
+  custom: boolean;
+}) {
+  const [a, setA] = useState(from ?? "");
+  const [b, setB] = useState(to ?? "");
+  const dateLabel = dates.find((d) => d.key === dateKey)?.label ?? "날짜";
+  return (
+    <form
+      method="get"
+      action={action}
+      role="group"
+      aria-label="기간"
+      className={`inline-flex max-w-full flex-wrap items-stretch max-sm:w-full overflow-hidden rounded-md border bg-[var(--surface)] shadow-[var(--shadow)] ${custom ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--line-strong)]"}`}
+    >
+      {hidden.map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
+      {/* 두 칸이 다 비면 '전체' 기간 */}
+      <input type="hidden" name="p" value={a || b ? "custom" : "all"} />
+      {dates.length > 1 ? (
+        <select data-assist="group" name="dk" defaultValue={dateKey} aria-label="기준 날짜" title="기간을 어느 날짜로 거를지" className="h-11 border-[var(--line-strong)] bg-[var(--surface-2)] pr-1 pl-2.5 text-sm outline-none sm:border-r max-sm:flex-1">
+          {dates.map((d) => (
+            <option key={d.key} value={d.key}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span className="flex h-11 items-center border-[var(--line-strong)] bg-[var(--surface-2)] px-2.5 text-sm sm:border-r max-sm:flex-1">{dateLabel}</span>
+      )}
+      <span className="flex items-center max-sm:order-last max-sm:w-full max-sm:border-t max-sm:border-[var(--line-strong)]">
+        <DayInput name="from" label="시작일" value={a} onChange={setA} />
+        <span className="px-0.5 text-[var(--muted)]">~</span>
+        <DayInput name="to" label="끝일" value={b} onChange={setB} />
+      </span>
+      <button type="submit" title="이 기간 거르기" aria-label="이 기간 거르기" className="flex h-11 w-10 items-center justify-center border-l border-[var(--line-strong)] bg-[var(--surface-2)] hover:text-[var(--accent)]">
+        {funnel}
+      </button>
+    </form>
+  );
+}
+
+/** 찾기 칸: 단추 없이 치는 즉시 거른다(잠깐 멈추면 주소를 바꿈, 쪽은 처음으로) */
+export function ListSearch({ base, rest, value, hint, title }: { base: string; /** 찾기·쪽 번호를 뺀 지금 조건(?…) */ rest: string; value: string; hint: string; title: string }) {
+  const router = useRouter();
+  const [s, setS] = useState(value);
+  const [pending, start] = useTransition();
+  const typed = useRef(false);
+  const focused = useRef(false);
+  // 뒤로 가기 등으로 주소의 찾기 글자가 바뀌면 칸도 따라감(치는 중에는 그대로)
+  useEffect(() => {
+    if (!focused.current) setS(value);
+  }, [value]);
+  useEffect(() => {
+    if (!typed.current) return;
+    const t = setTimeout(() => {
+      const p = new URLSearchParams(rest.replace(/^\?/, ""));
+      const v = s.trim();
+      if (v) p.set("s", v);
+      const qs = p.toString();
+      start(() => router.replace(`${base}${qs ? `?${qs}` : ""}`, { scroll: false }));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [s, base, rest, router]);
+  return (
+    <label role="search" className="flex h-11 min-w-[min(18rem,100%)] flex-[1_1_18rem] items-center gap-2 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 shadow-[var(--shadow)] focus-within:border-[var(--accent)]">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden className={`shrink-0 ${pending ? "animate-pulse text-[var(--accent)]" : "text-[var(--muted)]"}`}>
+        <circle cx="7" cy="7" r="4.5" />
+        <path d="M10.5 10.5 14 14" />
+      </svg>
+      <input
+        type="search"
+        value={s}
+        placeholder={hint}
+        aria-label={`${title} 찾기`}
+        onFocus={() => (focused.current = true)}
+        onBlur={() => (focused.current = false)}
+        onChange={(e) => {
+          typed.current = true;
+          setS(e.currentTarget.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && s) {
+            typed.current = true;
+            setS("");
+          }
+        }}
+        className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
+      />
+    </label>
+  );
+}
+
+const iconBtn = "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-[var(--line-strong)] bg-[var(--surface)] shadow-[var(--shadow)] hover:bg-[var(--surface-2)]";
+
+/**
+ * 인쇄·내려받기 아이콘. 패널(Card) 안에 있으면 그 패널 제목 줄 오른쪽 끝으로 옮겨 그린다(대표 2026-12-08 "인쇄·내려받기는 제목줄로").
+ * 제목 줄이 없는 곳(패널 밖 목록)은 조회줄 끝에 그대로 둔다.
+ */
+export function ListTools({ csv }: { csv: string }) {
+  const here = useRef<HTMLSpanElement>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const head = here.current?.closest("section")?.querySelector<HTMLElement>(":scope > .fold-head");
+    if (!head) return;
+    const el = document.createElement("span");
+    el.className = "no-print ml-auto flex gap-1.5";
+    el.dataset.listTools = "";
+    head.appendChild(el);
+    setSlot(el);
+    return () => {
+      el.remove();
+    };
+  }, []);
+  const tools = (
+    <span className="no-print flex gap-1.5">
+      <button type="button" onClick={() => window.print()} className={iconBtn} title="인쇄(지금 보이는 쪽)" aria-label="인쇄">
+        <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+          <path d="M4 6V2h8v4M4 12H2.5V6.5h11V12H12" />
+          <rect x="4" y="9.5" width="8" height="5" />
+        </svg>
+      </button>
+      <a href={csv} className={iconBtn} title="내려받기: 지금 조건에 맞는 모든 줄(쪽 나눔 없이)을 엑셀에서 열리는 파일로" aria-label="엑셀로 내려받기">
+        <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+          <path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 12.5v1.5h11v-1.5" />
+        </svg>
+      </a>
+    </span>
+  );
+  return <span ref={here} className="contents">{slot ? createPortal(tools, slot) : tools}</span>;
+}

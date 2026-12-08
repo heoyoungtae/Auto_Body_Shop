@@ -197,12 +197,22 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
       );
     }
     case "panel": {
-      const h = PANEL_HELP[topic.id] as { title: string; body: string; tips?: string[]; terms?: string[] };
+      const h = PANEL_HELP[topic.id] as { title: string; body: string; tips?: string[]; terms?: string[]; sections?: { h: string; items: string[] }[] };
       return (
         <>
           <p className="text-xs text-[var(--muted)]">패널</p>
           <h2 className="mb-2 text-base font-bold">{h.title}</h2>
           <p><StdText text={h.body} /></p>
+          {h.sections?.map((sec) => (
+            <div key={sec.h}>
+              <H>{sec.h}</H>
+              <ul className="list-disc space-y-1 pl-5">
+                {sec.items.map((s) => (
+                  <li key={s}><StdText text={s} /></li>
+                ))}
+              </ul>
+            </div>
+          ))}
           {h.tips && (
             <>
               <H>요령</H>
