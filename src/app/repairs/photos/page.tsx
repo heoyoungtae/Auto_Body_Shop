@@ -130,16 +130,17 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
           </ul>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full table-fixed text-sm">
+            <table className="w-full min-w-[60rem] table-fixed text-sm max-md:min-w-0">
+              {/* 열 폭 고정(대표 12-09 "찾기칸에 입력하면 열의 간격이 달라진다"): 부위가 남은 폭을 모두 쓰고, 좁으면 가로로 밀어 본다 */}
               <colgroup>
-                <col className="w-[5.5rem]" />
-                <col className="w-[8.5rem]" />
-                <col className="w-[7rem]" />
-                <col className="w-[9rem] max-md:hidden" />
+                <col className="w-[4.75rem]" />
+                <col className="w-[6.75rem]" />
+                <col className="w-[6rem]" />
+                <col className="w-[7rem] max-md:hidden" />
                 <col />
-                <col className="w-[6.5rem]" />
+                <col className="w-[5.5rem]" />
                 <col className="w-[16.5rem]" />
-                <col className="w-[4.5rem]" />
+                <col className="w-[4rem]" />
               </colgroup>
               <thead className="text-left text-xs whitespace-nowrap text-[var(--muted)]">
                 <tr>
@@ -172,8 +173,8 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
                       </td>
                       <td className="pr-2 whitespace-nowrap">{rep ? <span className="text-[var(--muted)]">〃</span> : r.plate}</td>
                       <td className="truncate pr-2 text-xs text-[var(--muted)] max-md:hidden" title={r.model ?? undefined}>{rep ? "" : r.model}</td>
-                      <td className="pr-2">
-                        <Link href={`${base}${lr.qs({ open: on ? null : r.key })}#${r.key}`} className="font-semibold hover:underline" scroll={false}>
+                      <td className="truncate pr-2" title={r.label}>
+                        <Link href={`${base}${lr.qs({ open: on ? null : r.key })}#${r.key}`} className="font-semibold whitespace-nowrap hover:underline" scroll={false}>
                           {r.label}
                         </Link>
                       </td>
