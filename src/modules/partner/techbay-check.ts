@@ -146,7 +146,7 @@ export async function techbayCheckView(db: Db, consultationId: string) {
   const L = await import("@/modules/learn/classify-learn-store");
   const lc = await L.loadLearn(db);
   const suggest = L.reqSuggestions(lc, items, words, car.body, rules, (k) => L.pickFrom(lc, "req", k));
-  return { order: o, consult: c, plateNo: v?.plateNo ?? o.plateNo ?? "", car, words, rules, items, suggest, lines: parseOrderItems(items, words, car.body, rules), checked: o.checked as { at: string; by: string; lines: CheckedLine[] } | null };
+  return { order: o, consult: c, plateNo: v?.plateNo ?? o.plateNo ?? "", mileage: v?.mileage ?? null, car, words, rules, items, suggest, lines: parseOrderItems(items, words, car.body, rules), checked: o.checked as { at: string; by: string; lines: CheckedLine[] } | null };
 }
 
 /**

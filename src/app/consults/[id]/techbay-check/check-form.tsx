@@ -10,6 +10,7 @@ import { checkCount, defaultDecision, isWorkRequest, itemLabel, NOT_OURS, OUR_ME
 import { HelpButton } from "../../../_help-drawer";
 import { CarMap, type MapPin, PinIcon, type PinShape } from "../../../repairs/car-map";
 import { SubmitButton } from "../../../_submit";
+import { NumberField } from "../../../_input";
 import { Badge, Button, Card } from "../../../_ui";
 import { ReworkFields } from "../../../repairs/rework-fields";
 
@@ -31,7 +32,7 @@ type D = LineDecision & { remember?: boolean };
 /** 배운 답(대표 2026-12-07): 같은 문장에 직원이 지난번들에 고른 것 */
 export type LineSuggest = { d: LineDecision; label: string; n: number; hit: number; fixed: boolean };
 
-export function TechbayCheckForm({ consultId, items, words, rules, car, suggest = {}, rework, action }: { consultId: string; items: { type: string; content: string }[]; words: Word[]; rules?: RuleOverrides; car: CarLook; suggest?: Record<number, LineSuggest>; rework?: CheckRework; action: (f: FormData) => Promise<void> }) {
+export function TechbayCheckForm({ consultId, items, words, rules, car, suggest = {}, rework, askMileage, action }: { consultId: string; items: { type: string; content: string }[]; words: Word[]; rules?: RuleOverrides; car: CarLook; suggest?: Record<number, LineSuggest>; rework?: CheckRework; /** 한 번에 견적이 켜져 있고 차량 기록·주문에 주행거리가 없을 때 여기서 받는다(대표 2026-12-08) */ askMileage?: boolean; action: (f: FormData) => Promise<void> }) {
   // 배운 답이 있는 줄은 그 답으로 채워 둔다(추천일 뿐, 직원이 바꾸거나 '배운 답 빼기'로 되돌린다)
   const [dec, setDec] = useState<Record<number, D>>(() => Object.fromEntries(Object.entries(suggest).map(([no, s]) => [Number(no), { ...s.d }])));
   const [unused, setUnused] = useState<Set<number>>(new Set());
@@ -238,6 +239,11 @@ export function TechbayCheckForm({ consultId, items, words, rules, car, suggest 
           <CarMap pins={pins} car={car} label="테크베이 작업 항목 손상 부위" />
           <p className="mt-2 text-xs text-[var(--muted)]">번호는 손상 부위 줄의 순서입니다. 입고 도면에는 수리할 곳(O)으로 찍히고, 진단 줄은 요청 한 줄마다 따로 만들어집니다.</p>
         </Card>
+        {askMileage && (
+          <Card title="주행거리" help={{ kind: "panel", id: "tb.mileage" }}>
+            <NumberField help="tb.mileage" name="mileage" unit="km" min={0} max={2000000} placeholder="계기판 ODO 숫자" />
+          </Card>
+        )}
         <div className="space-y-2">
           <SubmitButton full disabled={res.open.length > 0}>
             {res.open.length ? `남은 줄 ${res.open.length}개를 먼저 정리하세요` : "확인 마치고 입고 시작"}

@@ -17,6 +17,7 @@ import { eq } from "drizzle-orm";
 import { loadPolicy } from "@/modules/platform/policy";
 import { receptionSyncText, refreshTechbayOrder, refreshText, syncTechbayReception } from "@/modules/partner/service";
 import { seoulDate } from "@/modules/platform/time";
+import { continueTechbayFast, fastText } from "@/modules/repair/techbay-fast";
 
 const STAFF = rolesFor("repair.write");
 
@@ -90,6 +91,7 @@ export async function intakeAction(form: FormData) {
   const intent = String(form.get("intent") ?? "save");
   const db = await getDb();
   let msg = "점검 내용을 저장했습니다";
+  let to = "";
   try {
     const input = readIntake(form);
     if (intent === "sign") {
@@ -97,13 +99,19 @@ export async function intakeAction(form: FormData) {
       const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(sig);
       await guardEdit(db, user, form, (tx) => signIntake(tx, user.id, id, { ...input, signaturePng: m ? new Uint8Array(Buffer.from(m[1], "base64")) : null, consentNow: form.getAll("consentNow").includes("1") }));
       msg = m ? "서명을 받고 입고 점검을 마쳤습니다. 열쇠에 수리 건 번호 태그를 달아 보관함에 넣으세요" : "입고 점검을 마쳤습니다(고객 서명 생략). 열쇠에 수리 건 번호 태그를 달아 보관함에 넣으세요";
+      // 테크베이 한 번에 견적이 입고 점검에서 멈췄던 건은 여기서 진단 확인·견적 작성까지 이어 간다(대표 2026-12-08)
+      const f = await continueTechbayFast(db, user, id);
+      if (f) {
+        msg = fastText(f, true);
+        to = f.estimateId ? `/repairs/${id}/estimate/${f.estimateId}` : f.stop === "diag" ? `${back}#diagnosis` : "";
+      }
     } else {
       await guardEdit(db, user, form, (tx) => saveIntake(tx, user.id, id, input));
     }
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl(back, msg));
+  redirect(noticeUrl(to || back, msg));
 }
 
 export async function reopenAction(form: FormData) {

@@ -510,6 +510,8 @@ export default async function RepairDetail({
                   defaultValue={r.mileage ?? lastMileage ?? undefined}
                   from={r.mileage == null && lastMileage != null ? "차량 기록" : undefined}
                   current={lastMileage ?? undefined}
+                  // 빈 칸에 도움말 예시 숫자(45210)가 진짜 값처럼 보여 헷갈림(대표 2026-12-08)
+                  placeholder="계기판 ODO 숫자"
                   required
                 />
                 <TextField

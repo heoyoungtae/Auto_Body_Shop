@@ -11,6 +11,7 @@ import { resumeAction } from "../../../repairs/parts-out-actions";
 import { resumeHintOf } from "@/modules/repair/parts-out";
 import { SubmitButton } from "../../../_submit";
 import { TechbayCheckForm } from "./check-form";
+import { techbayFastOn } from "@/modules/repair/techbay-fast";
 
 const STAFF = rolesFor("repair.write");
 
@@ -29,6 +30,9 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
   const rework = { text: hint?.text ?? null, priors, mode: hint?.words.length ? "all" : "none", priorRoId: hint?.prior[0]?.id ?? null };
   // 같은 차가 부품대기로 나가 있으면 '이어 받기'(대표 2026-12-07 같은 수리 건 이어가기)
   const resume = await resumeHintOf(db, id);
+  // 한 번에 견적이 켜져 있는데 차량 기록·테크베이 주문 모두 주행거리를 모르면, 입고 점검에서 멈추지 않게 여기서 받는다(대표 2026-12-08)
+  const tbMileage = Number((v.order.payload as { mileage?: unknown } | null)?.mileage) || 0;
+  const askMileage = !v.mileage && !tbMileage && (await techbayFastOn(db));
   return (
     <>
       <PageTitle
@@ -58,7 +62,7 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
         </div>
       )}
       {v.items.length ? (
-        <TechbayCheckForm consultId={id} items={v.items} words={v.words} rules={v.rules} car={v.car} suggest={v.suggest} rework={rework} action={techbayCheckAction} />
+        <TechbayCheckForm consultId={id} items={v.items} words={v.words} rules={v.rules} car={v.car} suggest={v.suggest} rework={rework} askMileage={askMileage} action={techbayCheckAction} />
       ) : (
         <Card title="작업 항목 없음" help={{ kind: "panel", id: "tb.check" }}>
           <p className="text-sm text-[var(--muted)]">이 주문에는 작업 항목이 없습니다. 상담에서 &lsquo;입고 시작&rsquo;을 누르면 바로 입고됩니다.</p>
