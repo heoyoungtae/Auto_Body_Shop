@@ -26,7 +26,7 @@ export function BankLine({
             href={`/suppliers/${supplierId}#bank`}
             className="text-[var(--accent)]"
           >
-            업체 화면에서 넣기
+            매입처 화면에서 넣기
           </Link>
         )}
       </p>
