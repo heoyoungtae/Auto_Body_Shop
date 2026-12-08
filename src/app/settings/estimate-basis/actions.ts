@@ -4,6 +4,7 @@ import { UserError } from "@/modules/platform/errors";
 import { applyBasisImport, dropBasisImport, stageBasisImport } from "@/modules/repair/estimate-basis-xlsx";
 import { getDb } from "@/db/runtime";
 import { CAT_WORD_ORDER, isCatStep } from "@/modules/repair/estimate-basis";
+import { PART_GROUPS, RULE_METHODS } from "@/modules/repair/line-cat-rules";
 import { BODY_WORD_ORDER } from "@/modules/repair/body-map";
 import { isResetWhich, resetBasis, revertBasis, saveCalc, saveCatRule, saveCodeCats, saveCatOrder, savePartOrder, saveWordSets } from "@/modules/repair/estimate-basis-store";
 import { partnerTables } from "@/modules/repair/partner-rate";
@@ -71,6 +72,11 @@ const rateNames = async () => Object.fromEntries((await partnerTables(await getD
 export async function saveCatRuleAction(form: FormData) {
   const user = await requireUser();
   const all = (k: string) => form.getAll(k).map(String);
+  // '모두'(대표 2026-12-08)면 비워 저장: 나중에 새 부위·업체가 생겨도 포함
+  const some = (k: string, every: readonly string[]) => {
+    const v = all(k).filter((x) => every.includes(x));
+    return form.get(`${k}__all`) === "1" || (every.length > 0 && every.every((x) => v.includes(x))) ? [] : v;
+  };
   try {
     const names = await rateNames();
     const id = String(form.get("id") ?? "").trim();
@@ -79,7 +85,7 @@ export async function saveCatRuleAction(form: FormData) {
       user,
       {
         op: "save",
-        rule: { id: id || undefined, on: all("on").includes("on"), name: String(form.get("name") ?? ""), kinds: all("kinds"), parts: all("parts"), methods: all("methods"), scope: String(form.get("scope") ?? "any"), small: String(form.get("small") ?? "any"), cat: String(form.get("cat") ?? ""), rates: all("rates").filter((x) => x in names) },
+        rule: { id: id || undefined, on: all("on").includes("on"), name: String(form.get("name") ?? ""), kinds: all("kinds"), parts: some("parts", PART_GROUPS), methods: some("methods", Object.keys(RULE_METHODS)), scope: String(form.get("scope") ?? "any"), small: String(form.get("small") ?? "any"), cat: String(form.get("cat") ?? ""), rates: some("rates", Object.keys(names)) },
       },
       (x) => names[x] ?? "고른 업체",
     );

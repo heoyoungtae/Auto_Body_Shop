@@ -7,7 +7,7 @@ import { baseCodeCat, CAT_RULES_MAX, type CatRule, catRuleText, LINE_KIND_KEYS, 
 import { GROUP_LABEL, LABOR_CATS, LABOR_LOCKED, type LaborCat } from "@/modules/repair/labor";
 import { SubmitButton } from "../../_submit";
 import { buttonClass, Card } from "../../_ui";
-import { CheckGroup, MiniSelect, SelectField, TextField } from "../../_input";
+import { AllCheckGroup, CheckGroup, MiniSelect, SelectField, TextField } from "../../_input";
 import { AssistForm } from "../../_assist";
 import { catRuleOpAction, resetBasisAction, saveCatRuleAction, saveCodeCatsAction, saveWordsAction } from "./actions";
 
@@ -108,14 +108,14 @@ function RuleForm({ rule, rates }: { rule: CatRule | null; rates: { id: string; 
       {r && <input type="hidden" name="id" value={r.id} />}
       <TextField help="catRule.name" name="name" label="이름(설명)" defaultValue={r?.name ?? ""} />
       <CheckGroup help="catRule.kinds" name="kinds" label="줄 종류" options={LINE_KIND_KEYS.map((k) => ({ value: k, label: LINE_KINDS[k] }))} defaultChecked={r?.kinds ?? []} />
-      <CheckGroup help="catRule.parts" name="parts" label="줄 부위" options={PART_GROUPS.map((g) => ({ value: g, label: GROUP_LABEL[g] }))} defaultChecked={r?.parts ?? []} />
-      <CheckGroup help="catRule.methods" name="methods" label="수리 방법" options={Object.entries(RULE_METHODS).map(([value, label]) => ({ value, label }))} defaultChecked={r?.methods ?? []} />
+      <AllCheckGroup help="catRule.parts" name="parts" label="줄 부위" options={PART_GROUPS.map((g) => ({ value: g, label: GROUP_LABEL[g] }))} defaultChecked={r?.parts ?? []} />
+      <AllCheckGroup help="catRule.methods" name="methods" label="수리 방법" options={Object.entries(RULE_METHODS).map(([value, label]) => ({ value, label }))} defaultChecked={r?.methods ?? []} />
       <div className="flex flex-wrap gap-2">
         <SelectField help="catRule.scope" name="scope" label="도장 범위" defaultValue={r?.scope ?? "any"} options={Object.entries(SCOPES).map(([value, label]) => ({ value, label }))} />
         <SelectField help="catRule.small" name="small" label="작은 부품" defaultValue={r?.small ?? "any"} options={Object.entries(SMALLS).map(([value, label]) => ({ value, label }))} />
         <SelectField help="catRule.cat" name="cat" label="이 구분으로" required defaultValue={r?.cat ?? ""} placeholder="고르기" options={CAT_OPTS} />
       </div>
-      {rates.length > 0 && <CheckGroup help="catRule.rates" name="rates" label="적용 업체" options={rates.map((x) => ({ value: x.id, label: x.name }))} defaultChecked={r?.rates ?? []} />}
+      {rates.length > 0 && <AllCheckGroup help="catRule.rates" name="rates" label="적용 업체" allText="모든 견적" options={rates.map((x) => ({ value: x.id, label: x.name }))} defaultChecked={r?.rates ?? []} />}
       <CheckGroup help="catRule.on" name="on" options={[{ value: "on", label: "켬" }]} defaultChecked={!r || r.on ? ["on"] : []} />
       <div className="flex gap-2">
         <SubmitButton>{r ? "규칙 저장" : "규칙 더하기"}</SubmitButton>
