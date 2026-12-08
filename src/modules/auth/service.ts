@@ -5,6 +5,7 @@ import { and, desc, eq, gt, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, auditLog, session, userRole } from "@/db/schema";
 import { writeAudit } from "../platform/audit";
+import { recordSetting } from "../platform/setting-record";
 import { loadPolicy } from "../platform/policy";
 import { randomInt } from "node:crypto";
 import { decrypt, encrypt, hashSecret, randomToken, sha256, verifySecret } from "./crypto";
@@ -189,7 +190,7 @@ export async function createUser(db: Db, actorId: string | null, input: NewUser,
   });
 }
 
-export async function setRoles(db: Db, actorId: string, userId: string, rolesIn: string[]) {
+export async function setRoles(db: Db, actorId: string, userId: string, rolesIn: string[], revertOf: number | null = null) {
   const roles = rolesIn.filter(isRole);
   if (!roles.length) throw new AuthError("역할을 하나 이상 고르세요");
   const before = await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, userId));
@@ -203,6 +204,8 @@ export async function setRoles(db: Db, actorId: string, userId: string, rolesIn:
     // 회계 담당이 등록해 역할을 기다리던 계정은 역할을 받으면 바로 쓸 수 있게 연다
     if (!before.length) await tx.update(appUser).set({ active: true }).where(eq(appUser.id, userId));
     await writeAudit(tx, { actorId, action: "user.roles", entityType: "user", entityId: userId, before: before.map((r) => r.role), after: roles });
+    // 설정 › 바꾼 이력(대표 2026-12-09): 처음 역할을 받은 것은 계정 등록이라 남기지 않는다
+    if (before.length) await recordSetting(tx, { area: "roles", key: userId, before: before.map((r) => r.role).sort(), after: [...roles].sort(), actorId, revertOf });
   });
 }
 
