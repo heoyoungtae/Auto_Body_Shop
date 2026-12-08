@@ -160,7 +160,7 @@ export const purchaseOrder = pgTable(
   (t) => [uniqueIndex("purchase_order_no_uq").on(t.docNo), index("purchase_order_status_idx").on(t.status), index("purchase_order_ro_idx").on(t.repairOrderId)],
 );
 
-/** 발주 줄: 품명·품번·규격·부품 구분·수량·단가, 들어온 수량·불합격 수량 */
+/** 발주 줄: 품명·품번·규격·부품 코드·수량·단가, 들어온 수량·불합격 수량 */
 export const purchaseLine = pgTable(
   "purchase_line",
   {
@@ -172,7 +172,7 @@ export const purchaseLine = pgTable(
     name: text("name").notNull(),
     partNo: text("part_no"),
     spec: text("spec"),
-    /** 견적의 부품 구분(A·B·C·D·F). 견적과 달라지면 안 됨 */
+    /** 견적의 부품 코드(A·B·C·D·F). 견적과 달라지면 안 됨 */
     partCode: text("part_code"),
     qty: integer("qty").notNull().default(1),
     unitWon: integer("unit_won").notNull().default(0),
@@ -259,7 +259,7 @@ export const stockItem = pgTable(
     stoppedAt: timestamp("stopped_at", { withTimezone: true }),
     /** 부품번호(제조사 순정 번호를 기준으로). 업체 품번은 업체 단가표(supName)에 둔다. 찾기·같은 부품 알아보기에 쓴다 */
     partNo: text("part_no"),
-    /** 부품 구분(car-part PART_SOURCES, 법정 부품 코드): maker A 신품 제작사(순정) · vendor A 신품 부품업체 · reman B 재제조품 · used C 중고품 · cert D 인증대체부품 · import F 수입부품 */
+    /** 부품 코드(car-part PART_SOURCES, 법정 부품 코드): maker A 신품 제작사(순정) · vendor A 신품 부품업체 · reman B 재제조품 · used C 중고품 · cert D 인증대체부품 · import F 수입부품 */
     source: text("source"),
     /** 적용 범위(car-part FIT_SCOPES): dedicated 전용(한 차종·세대) · shared 공용(여러 차종) · universal 범용(규격품) */
     fitScope: text("fit_scope"),

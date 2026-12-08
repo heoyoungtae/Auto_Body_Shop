@@ -84,7 +84,7 @@ describe("발주·입고", () => {
     expect(g.lines.length).toBeGreaterThan(0);
     expect(g.lines[0].partCode).toBe("D");
     expect(g.o.dueOn).toBe("2026-11-12");
-    // 부품 구분은 견적과 같아야 한다
+    // 부품 코드는 견적과 같아야 한다
     const l = g.lines[0];
     await expect(saveOrderLine(db, manager(), po.id, l.id, { name: l.name, partCode: "A", qty: 1, unitWon: 150_000 })).rejects.toThrow(/고객/);
     await saveOrderLine(db, manager(), po.id, l.id, { name: l.name, partCode: "D", partNo: "86511-AA000", qty: 1, unitWon: 150_000 });

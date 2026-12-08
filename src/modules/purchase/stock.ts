@@ -57,7 +57,7 @@ export type ItemInput = {
   /** 묶음 구매: 사는 단위(박스)와 입수(1박스 = ?개). 입수가 1 이하·비면 묶음 아님 */
   buyUnit?: string;
   buyQty?: number | null;
-  /** 부품: 부품번호·부품 구분(법정 부품 코드)·적용 범위(전용·공용·범용). 부품이 아니면 비움 */
+  /** 부품: 부품번호·부품 코드(법정)·적용 범위(전용·공용·범용). 부품이 아니면 비움 */
   partNo?: string;
   source?: string;
   fitScope?: string;
@@ -103,9 +103,9 @@ export async function saveItem(db: Db, actor: Actor, id: string | null, input: I
   }
   if (trackMode === "none" && (input.expiryTracked || input.kind === "paint")) throw new StockError("도료·유효기간 관리 품목은 '관리 안 함'으로 둘 수 없습니다");
   if (trackMode === "none" && (input.openingQty ?? 0) > 0) throw new StockError("'관리 안 함' 품목은 수량을 세지 않습니다. 지금 수량을 비우거나 관리 방식을 바꾸세요");
-  if (input.source && !isPartSource(input.source)) throw new StockError("부품 구분(법정 부품 코드)을 골라 주세요");
+  if (input.source && !isPartSource(input.source)) throw new StockError("부품 코드(법정)를 골라 주세요");
   if (input.fitScope && !isFitScope(input.fitScope)) throw new StockError("적용 범위를 골라 주세요");
-  if (input.kind === "car_part" && !input.source) throw new StockError("차량 부품은 부품 구분(A 신품·B 재제조품·C 중고품·D 인증대체부품·F 수입부품)을 골라 주세요");
+  if (input.kind === "car_part" && !input.source) throw new StockError("차량 부품은 부품 코드(A 신품·B 재제조품·C 중고품·D 인증대체부품·F 수입부품)를 골라 주세요");
   const v = {
     partNo: clean(input.partNo),
     source: input.source || null,
@@ -544,7 +544,7 @@ export async function stockTodos(db: Db, actor: Actor, today: string, now = new 
   if (!rows.length) return out;
   const low = rows.filter((r) => r.low);
   if (low.length) out.push({ key: "stock-low", when: "today", what: `안전 재고 미달 ${low.length}개 품목`, detail: low.slice(0, 4).map((r) => `${r.name} ${r.qty}/${r.safetyQty}${r.unit}`).join(", "), href: "/stock?f=low", action: "발주 요청 만들기" });
-  // 간편 등록(견적·자동 발주)으로 생긴 품목: 거래처·매입가·부품 구분을 채운다
+  // 간편 등록(견적·자동 발주)으로 생긴 품목: 거래처·매입가·부품 코드를 채운다
   const review = rows.filter((r) => r.needsReview);
   if (review.length) out.push({ key: "stock-review", when: "soon", what: `간편 등록 품목 보완 ${review.length}개`, detail: review.slice(0, 4).map((r) => r.name).join(", "), href: "/stock?f=review", action: "거래처·매입가 채우기" });
   // 새 버전 전에 품목 없이 생긴 발주 줄(원칙: 등록되지 않은 부품은 쓰지 않는다)

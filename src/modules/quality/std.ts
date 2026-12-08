@@ -77,7 +77,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-12:5": ["a28d1482"],
   "p:STD-11:5": ["241c0a6d"],
   "p:STD-06:7": ["30859b89"],
-  "p:STD-07:5": ["e1ddb712", "f9b7f53a"],
+  "p:STD-07:5": ["e1ddb712", "f9b7f53a", "852ee6b5"],
   "p:STD-Q:11": ["b9a5c3"],
   "p:STD-12:7": ["7822bad1"],
   "p:STD-10:5": ["cfdf8c5"],
@@ -95,7 +95,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-03:5": ["86992015", "32c5a305"],
   "a:B": ["3877e046"],
   "o:5.3": ["471dd16c"],
-  "o:3.2": ["ed3b889b"],
+  "o:3.2": ["ed3b889b", "1074da93"],
   // 내 차 수첩(고객용 차계부) 반영 2026-11-21
   "o:13.1": ["df0b9024", "be27d963"],
   "o:13.2": ["5a1a34e"],
@@ -130,7 +130,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-Q:2": ["a6ad0636"],
   "p:STD-01:4": ["36087479", "8a6b9d9b"],
   "p:STD-02:5": ["d9f25568", "a61ba0af", "1fd534b3", "3e628df3", "c8c0ad78"],
-  "p:STD-03:4": ["fb8860fd", "effcf91d", "ee072b1a", "8fcd8638", "8f97b95a", "bdc25fda"],
+  "p:STD-03:4": ["fb8860fd", "effcf91d", "ee072b1a", "8fcd8638", "8f97b95a", "bdc25fda", "b2a557c4"],
   "p:STD-04:2": ["c7b717fb"],
   "p:STD-04:5": ["91555ae", "5028dcc0"],
   "p:STD-04:6": ["165a6e1", "122be2f4"],
@@ -144,7 +144,7 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   "p:STD-13:9": ["d85e0ef1"],
   "f:F-Q-12": ["316521cc"],
   "f:F-03-01": ["a8e853c0", "534f547", "e6c448bd"],
-  "f:F-03-02": ["5fc88fb8"],
+  "f:F-03-02": ["5fc88fb8", "a96e6c78"],
   "f:F-04-01": ["fe1e92ec", "39583c93"],
   "f:F-05-01": ["c5c3a3c8", "c5cbf2fb"],
   "f:F-05-02": ["9627a2d1", "e8bfa0be"],
@@ -181,7 +181,9 @@ export const DRAFT_PATCHES: Record<string, string[]> = {
   // 견적 항목 구분 8가지(도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품·기타, 대표 2026-12-02): p:STD-03:4 는 위 배열 끝에
   // 테크베이 주문 한 번에 견적·업체 고객 담당자 승인(간소화, 대표 2026-12-03 1묶음): p:STD-02:5, p:STD-03:3, p:STD-03:5 는 위 배열 끝에
   // 파츠×작업 공정·막지 않음·연마 없앰·최종 검사 건너뛰기(대표 2026-12-05): p:STD-04:4·p:STD-04:5·p:STD-05:5 는 위 배열 끝에
-  "o:7.2": ["6de30037"],
+  "f:F-07-02": ["2b73ad5c"],
+  // 부품 구분 → 부품 코드(법정 서식 이름으로 통일, 대표 2026-12-08): o:3.2·o:7.2·p:STD-03:4·p:STD-07:5·f:F-03-02 는 위 배열 끝에
+  "o:7.2": ["6de30037", "cc67f92c"],
   "p:STD-07:6": ["9f76cb81"],
 };
 

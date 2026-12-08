@@ -2,7 +2,7 @@
 // 견적 부품 찾기(대표 2026-12-01 "등록되지 않은 부품은 쓰지 않는다", "견적은 최대한 빠르게").
 // 찾기 칸 하나: 이름·부품번호·초성으로 찾고, 수리 차 차종에 맞는 품목(전용 → 공용) → 범용 → 나머지 순서로 보인다.
 // Enter: 첫 품목을 고름 → 한 번 더 Enter 면 넣기. 찾는 품목이 없으면 Enter 로 그 줄에서 간편 등록(창 없음):
-// 거래처·매입가·부가세 방식·부품 구분만 넣고(거래처·부가세는 직전 값), 차종·위치·전용은 수리 건에서 저절로.
+// 거래처·매입가·부가세 방식·부품 코드만 넣고(거래처·부가세는 직전 값), 차종·위치·전용은 수리 건에서 저절로.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { EstPartOpt } from "@/modules/purchase/car-part";
 import { VAT_MODES } from "@/modules/purchase/rules";
@@ -38,7 +38,7 @@ export function PartPick({
   needSupplier?: boolean;
   /** 부품 넣기 양식을 펼친 채 돌아왔으면 찾기 칸에 바로 커서 */
   autoFocus?: boolean;
-  /** 부품 구분(법정 코드) 이름. 서버 모듈을 브라우저로 끌어오지 않게 화면에서 넘긴다 */
+  /** 부품 코드(법정) 이름. 서버 모듈을 브라우저로 끌어오지 않게 화면에서 넘긴다 */
   sources: Record<string, string>;
   items: EstPartOpt[];
   /** 수리 차 차종(보여 주기) */

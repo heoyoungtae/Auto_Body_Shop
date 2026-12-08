@@ -71,7 +71,7 @@ export default async function StockItemPage({ params, searchParams }: { params: 
       {q.notice && <Notice>{q.notice}</Notice>}
       {i.needsReview && (
         <div className="mb-4 rounded-md border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-3 py-2.5 text-sm">
-          <b>보완 필요</b>: 견적·자동 발주에서 간편 등록한 품목입니다. 아래 &lsquo;품목 고치기&rsquo;에서 거래처·매입가·부품번호·부품 구분을 확인하고 저장하면 표시가 풀립니다. 보완 전에도 견적·발주에 쓸 수 있습니다.
+          <b>보완 필요</b>: 견적·자동 발주에서 간편 등록한 품목입니다. 아래 &lsquo;품목 고치기&rsquo;에서 거래처·매입가·부품번호·부품 코드를 확인하고 저장하면 표시가 풀립니다. 보완 전에도 견적·발주에 쓸 수 있습니다.
         </div>
       )}
       {stopped && (

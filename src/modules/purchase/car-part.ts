@@ -18,7 +18,7 @@ type Actor = { id: string; roles: Role[] };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
- * 부품 구분은 법정 서식(자동차관리법 시행규칙 별지 제89호의3 견적서·제89호의2 명세서)의 부품 코드 그대로 쓴다(대표 2026-12-01: "용어나 종류는 법정에 정해져 있으면 그에 따른다").
+ * 부품 코드는 법정 서식(자동차관리법 시행규칙 별지 제89호의3 견적서·제89호의2 명세서)의 부품 코드 그대로 쓴다(대표 2026-12-01: "용어나 종류는 법정에 정해져 있으면 그에 따른다").
  * A 신품만 제작사(순정)·부품업체(OEM·애프터마켓)로 한 번 더 나눠 둔다(법정 코드는 둘 다 A). 화면 이름도 법정 용어 그대로
  */
 export const PART_SOURCES = { maker: "A 신품 – 제작사(순정)", vendor: "A 신품 – 부품업체(OEM·애프터마켓)", reman: "B 재제조품", used: "C 중고품(재생품 포함)", cert: "D 인증대체부품", import: "F 수입부품" } as const;
@@ -156,7 +156,7 @@ export type QuickPartInput = {
 
 /**
  * 간편 등록: 이름만 있으면 차량 부품(주문형) 품목을 만든다. 부품번호가 같은 품목이 있으면 새로 만들지 않고 그 품목에 차종을 더한다.
- * 부품 구분은 부품 코드에서(없으면 A 신품 제작사), 적용 범위는 차가 있으면 전용·없거나 범용 체크면 범용. '보완 필요'로 표시한다
+ * 출처(source)는 부품 코드에서(없으면 A 신품 제작사), 적용 범위는 차가 있으면 전용·없거나 범용 체크면 범용. '보완 필요'로 표시한다
  */
 export async function quickPart(db: Db | Tx, actorId: string | null, input: QuickPartInput, now = new Date()): Promise<{ id: string; created: boolean }> {
   const name = normName(input.name);

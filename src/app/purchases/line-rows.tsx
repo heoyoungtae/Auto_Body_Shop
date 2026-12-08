@@ -201,7 +201,7 @@ export function LineRows({
               {head("po.lineName", "품목", "min-w-[12rem]")}
               {head("po.partNo", "품번", "w-32")}
               {head("po.spec", "규격", "w-32")}
-              {kind === "repair" && head("po.partCode", "부품 구분", "w-36")}
+              {kind === "repair" && head("po.partCode", "부품 코드", "w-36")}
               {head("po.qty", "수량", "w-24")}
               {head("po.unitWon", "단가(원)", "w-32")}
               <th className="w-28 pr-2 text-right font-medium">공급가</th>
@@ -247,7 +247,7 @@ export function LineRows({
                   </td>
                   {kind === "repair" && (
                     <td className="py-1 pr-2">
-                      <select data-assist="grid" aria-label={`${i + 1}번째 줄 부품 구분`} name={`r${r.key}_partCode`} value={r.partCode} required={need} className={box} onChange={(e) => set(r.key, { partCode: e.target.value })}>
+                      <select data-assist="grid" aria-label={`${i + 1}번째 줄 부품 코드`} name={`r${r.key}_partCode`} value={r.partCode} required={need} className={box} onChange={(e) => set(r.key, { partCode: e.target.value })}>
                         <option value="">고르기</option>
                         {partCodes.map((p) => (
                           <option key={p.value} value={p.value}>
