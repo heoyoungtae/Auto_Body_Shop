@@ -3,7 +3,7 @@
 // '보완 필요' 표시를 달아 공장장이 나중에 업체·사진 등을 채운다. 품목에는 맞는 차종(stock_item_fit)과 적용 범위(전용·공용·범용)를 둔다.
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { auditLog, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, stockItem, stockItemFit, supplier, supplierPrice, vehicle } from "@/db/schema";
+import { auditLog, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, stockItem, stockItemFit, stockMove, supplier, supplierPrice, vehicle } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -398,6 +398,10 @@ export type EstPartOpt = {
   needsReview: boolean;
   /** 주문 업체 후보(대표 2026-12-08: 견적 부품 줄에서 업체를 고른다): 단가표·품목 거래처·주문했던 업체, 지난번 주문 업체 먼저 */
   sups: { id: string; name: string; unitWon: number | null; lastOn: string | null }[];
+  /** 쓸 수 있는 재고 = 재고 수량 − 다른 수리 건 견적이 잡아 둔 수량(줄 수량보다 적으면 자동 발주가 들어감) */
+  stockQty: number;
+  /** 다른 수리 건 견적이 잡아 둔 수량 */
+  heldQty: number;
 };
 
 /**
@@ -407,7 +411,7 @@ export type EstPartOpt = {
 export async function estimatePartList(db: Db, roId: string, marginPct: number): Promise<EstPartOpt[]> {
   const car = await carOfRo(db, roId);
   const rows = await db
-    .select({ id: stockItem.id, name: stockItem.name, partNo: stockItem.partNo, source: stockItem.source, scope: stockItem.fitScope, unitWon: stockItem.unitWon, supplierId: stockItem.supplierId, supName: supplier.name, needsReview: stockItem.needsReview, kind: stockItem.kind })
+    .select({ id: stockItem.id, name: stockItem.name, partNo: stockItem.partNo, source: stockItem.source, scope: stockItem.fitScope, unitWon: stockItem.unitWon, supplierId: stockItem.supplierId, supName: supplier.name, needsReview: stockItem.needsReview, kind: stockItem.kind, qty: stockItem.qty })
     .from(stockItem)
     .leftJoin(supplier, eq(supplier.id, stockItem.supplierId))
     .where(and(inArray(stockItem.kind, ["car_part", "part"]), eq(stockItem.active, true), eq(stockItem.windDown, false)))
@@ -439,6 +443,7 @@ export async function estimatePartList(db: Db, roId: string, marginPct: number):
     for (const o of lastOrders) if (o.itemId === r.id) add(o.supplierId);
     return [...m.values()].sort((a, b) => (b.lastOn ?? "").localeCompare(a.lastOn ?? "") || a.name.localeCompare(b.name, "ko"));
   };
+  const frees = await freeStock(db, ids, roId);
   const byItem = new Map<string, typeof fits>();
   for (const f of fits) byItem.set(f.itemId, [...(byItem.get(f.itemId) ?? []), f]);
   const rank = { fit: 0, any: 1, other: 2 } as const;
@@ -461,6 +466,8 @@ export async function estimatePartList(db: Db, roId: string, marginPct: number):
         supplier: r.supName,
         needsReview: r.needsReview,
         sups: candidates(r),
+        stockQty: frees.get(r.id)?.free ?? r.qty,
+        heldQty: frees.get(r.id)?.held ?? 0,
       };
     })
     .sort((a, b) => rank[a.tag] - rank[b.tag] || scopeRank(a.scope) - scopeRank(b.scope) || a.name.localeCompare(b.name, "ko"));
@@ -491,4 +498,61 @@ export async function estimatePart(db: Db | Tx, itemId: string, marginPct: numbe
     code: r.source && isPartSource(r.source) ? SOURCE_PART_CODE[r.source] : null,
     unitWon: partSaleWon(sp?.unitWon ?? r.unitWon, marginPct),
   };
+}
+
+/**
+ * 쓸 수 있는 재고(대표 2026-12-08 "재고에선 아직 안 빠졌지만 견적에 있어 소요가 제기된 것도 계산에 넣어야").
+ * 재고 수량 − 다른 진행 중 수리 건이 견적으로 잡아 둔 수량. 잡아 둔 수량 = 수리 건마다 마지막 차수 견적(거절·무효 빼고)의 이 품목 부품 줄 수량
+ * − 그 수리 건으로 이미 발주한 수량(발주분은 제 몫이 따로 들어옴) − 이미 재고에서 꺼내 쓴 수량. 출고·취소된 수리 건은 뺀다.
+ */
+export async function freeStock(db: Db | Tx, itemIds: string[], exceptRoId: string | null) {
+  const out = new Map<string, { qty: number; held: number; free: number }>();
+  if (!itemIds.length) return out;
+  const items = await db.select({ id: stockItem.id, qty: stockItem.qty }).from(stockItem).where(inArray(stockItem.id, itemIds));
+  const ests = await db
+    .select({ id: estimate.id, roId: estimate.repairOrderId, rev: estimate.rev })
+    .from(estimate)
+    .innerJoin(repairOrder, eq(repairOrder.id, estimate.repairOrderId))
+    .where(and(inArray(estimate.status, ["draft", "review", "approved", "sent", "accepted", "partial"]), sql`${repairOrder.status} not in ('delivered','cancelled')`));
+  const last = new Map<string, { id: string; rev: number }>();
+  for (const e of ests) if (e.roId !== exceptRoId && (!last.has(e.roId) || last.get(e.roId)!.rev < e.rev)) last.set(e.roId, e);
+  const estIds = [...last.values()].map((e) => e.id);
+  const need = estIds.length
+    ? await db
+        .select({ roId: estimate.repairOrderId, itemId: estimateLine.stockItemId, qty: sql<number>`sum(${estimateLine.qty})::int` })
+        .from(estimateLine)
+        .innerJoin(estimate, eq(estimate.id, estimateLine.estimateId))
+        .where(and(inArray(estimateLine.estimateId, estIds), eq(estimateLine.category, "part"), inArray(estimateLine.stockItemId, itemIds), sql`${estimateLine.approved} is not false`))
+        .groupBy(estimate.repairOrderId, estimateLine.stockItemId)
+    : [];
+  const roIds = [...new Set(need.map((n) => n.roId))];
+  const ordered = roIds.length
+    ? await db
+        .select({ roId: purchaseOrder.repairOrderId, itemId: purchaseLine.stockItemId, qty: sql<number>`sum(${purchaseLine.qty})::int` })
+        .from(purchaseLine)
+        .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+        .where(and(inArray(purchaseOrder.repairOrderId, roIds), inArray(purchaseLine.stockItemId, itemIds), ne(purchaseOrder.status, "cancelled")))
+        .groupBy(purchaseOrder.repairOrderId, purchaseLine.stockItemId)
+    : [];
+  const used = roIds.length
+    ? await db
+        .select({ roId: stockMove.repairOrderId, itemId: stockMove.itemId, qty: sql<number>`sum(-${stockMove.qty})::int` })
+        .from(stockMove)
+        .where(and(inArray(stockMove.repairOrderId, roIds), inArray(stockMove.itemId, itemIds), eq(stockMove.reason, "use")))
+        .groupBy(stockMove.repairOrderId, stockMove.itemId)
+    : [];
+  const key = (r: string | null, i: string | null) => `${r}|${i}`;
+  const ord = new Map(ordered.map((o) => [key(o.roId, o.itemId), Number(o.qty)]));
+  const use = new Map(used.map((u) => [key(u.roId, u.itemId), Number(u.qty)]));
+  const held = new Map<string, number>();
+  for (const n of need) {
+    const k = key(n.roId, n.itemId);
+    const h = Math.max(0, Number(n.qty) - (ord.get(k) ?? 0) - (use.get(k) ?? 0));
+    if (n.itemId) held.set(n.itemId, (held.get(n.itemId) ?? 0) + h);
+  }
+  for (const it of items) {
+    const h = held.get(it.id) ?? 0;
+    out.set(it.id, { qty: it.qty, held: h, free: Math.max(0, it.qty - h) });
+  }
+  return out;
 }

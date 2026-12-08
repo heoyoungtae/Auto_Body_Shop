@@ -103,6 +103,8 @@ export const DEFAULT_POLICY = {
   "simple.partner_approve": { value: 0, unit: "(1=켬, 0=끔)", label: "간소화: 업체 고객 담당자 승인 기록(서명 없이, 여러 대 한 번에)", clause: "STD-03 5절", min: 0, max: 1 },
   "simple.estimate_small": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 소액 견적 내부 검토 생략", clause: "3절", min: 0, max: 1 },
   "estimate.small_won": { value: 500000, unit: "원 이하", label: "소액 견적(내부 검토 생략) 기준", clause: "부록 B", min: 0, max: 5000000 },
+  // 대표 2026-12-08: 재고가 모자라 자동 발주가 들어갈 부품 줄은 견적에서 주문 업체를 반드시 고른다(1). 0이면 안 골라도 넣고 발주 때 공장장이 고름
+  "estimate.order_supplier_required": { value: 1, unit: "(1=켬, 0=끔)", label: "재고 모자란 견적 부품 줄은 주문 업체 필수", clause: "4절", min: 0, max: 1 },
   "estimate.part_margin_pct": { value: 0, unit: "%", label: "견적 부품 이윤율(매입가에 더함)", clause: "4절", min: 0, max: 100 },
   "estimate.valid_days": {
     value: 30,

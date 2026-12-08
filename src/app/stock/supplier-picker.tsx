@@ -192,11 +192,11 @@ export function SupplierPicker({
               style={{ position: "fixed", left: pos.left, width: pos.width, maxHeight: pos.max, ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }) }}
               className="z-[60] overflow-auto rounded-md border border-[var(--line-strong)] bg-[var(--surface)] text-base shadow-lg"
             >
-              <li>
+              {!required && <li>
                 <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(null)} className="w-full px-3 py-1.5 text-left text-[var(--muted)] hover:bg-[var(--surface-2)]">
                   {emptyLabel}
                 </button>
-              </li>
+              </li>}
               {hits.map((s, i) => (
                 <li key={s.id} role="option" aria-selected={s.id === value}>
                   <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)} onMouseEnter={() => setAt(i)} className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[var(--accent-soft)] ${s.id === value ? "font-semibold" : ""} ${i === at ? "bg-[var(--accent-soft)]" : ""}`}>
@@ -238,9 +238,9 @@ export function SupplierPicker({
         </div>
         <input ref={hidden} type="hidden" name={name} value={value} />
         {/* 반드시 고르는 칸: 빈 채로 보내지 않게(숨은 칸은 브라우저가 검사하지 않음) */}
-        {required && <input tabIndex={-1} aria-hidden required value={value} onChange={() => {}} onFocus={() => document.getElementById(id)?.focus()} className="pointer-events-none absolute h-px w-px opacity-0" />}
+        {required && <input data-assist="group" tabIndex={-1} aria-hidden required value={value} onChange={() => {}} onFocus={() => document.getElementById(id)?.focus()} className="pointer-events-none absolute h-px w-px opacity-0" />}
         {notice && <p className="mt-1 text-xs text-[var(--ok)]">{notice}</p>}
-        {!value && q && !open && <p className="mt-1 text-xs text-[var(--warn)]">목록에서 업체를 고르지 않아 비어 있게 저장됩니다.</p>}
+        {!value && q && !open && <p className="mt-1 text-xs text-[var(--warn)]">{required ? "목록에서 업체를 골라야 저장됩니다." : "목록에서 업체를 고르지 않아 비어 있게 저장됩니다."}</p>}
       </Shell>
       {adding && (
         <QuickSupplier

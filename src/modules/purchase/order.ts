@@ -164,6 +164,8 @@ export async function saveOrderHeader(db: Db, actor: Actor, id: string, input: O
   const o = await poRow(db, id);
   mustDraft(o);
   if (input.dueOn && !DATE.test(input.dueOn)) throw new PurchaseError("요청 납기 날짜를 확인해 주세요");
+  // 발주서의 업체는 필수(대표 2026-12-08). 저절로 만든 '업체 고를 발주서'도 사람이 저장할 때는 업체를 골라야 한다
+  if (!input.supplierId) throw new PurchaseError("업체를 골라 주세요(발주서 업체는 필수)");
   if (input.supplierId) {
     const [s] = await db.select({ status: supplier.status, name: supplier.name }).from(supplier).where(eq(supplier.id, input.supplierId));
     if (!s) throw new PurchaseError("업체를 찾을 수 없습니다");

@@ -126,7 +126,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             <AssistForm id={`po-head-${id}`} action={orderAction} fresh={freshHead} className="grid gap-3 md:grid-cols-2">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="intent" value="header" />
-              <SupplierPicker helpKey="po.supplierId" defaultValue={o.supplierId ?? null} suppliers={sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: supTail(s, SUPPLIER_STATUS) }))} canCreate={can(user, "supplier.manage")} placeholder="업체 이름(일부 글자·초성, (주) 빼고)" />
+              <SupplierPicker helpKey="po.supplierId" required defaultValue={o.supplierId ?? null} suppliers={sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: supTail(s, SUPPLIER_STATUS) }))} canCreate={can(user, "supplier.manage")} placeholder="업체 이름(일부 글자·초성, (주) 빼고)" />
               <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={o.dueOn ?? ""} from={o.estimateId && o.dueOn ? "출고 약속일" : undefined} quick={["tomorrow", "week"]} />
               {(() => {
                 const sp = sups.find((x) => x.id === o.supplierId);

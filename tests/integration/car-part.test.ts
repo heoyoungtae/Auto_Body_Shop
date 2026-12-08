@@ -4,7 +4,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import * as schema from "@/db/schema";
 import { myTodos } from "@/modules/dashboard/todo";
-import { estimatePartList, judgeScope, lastQuickDefaults, linkPastLines, normPartNo, quickPart, SOURCE_PART_CODE, unlinkedPast } from "@/modules/purchase/car-part";
+import { estimatePartList, freeStock, judgeScope, lastQuickDefaults, linkPastLines, normPartNo, quickPart, SOURCE_PART_CODE, unlinkedPast } from "@/modules/purchase/car-part";
 import { createEstimate, getEstimate, saveLine } from "@/modules/repair/estimate";
 import { estimateIssues } from "@/modules/repair/estimate-rules";
 import { approveOrder, createOrder, getOrder, receiveOrder, saveOrderHeader, sendOrder, submitOrder } from "@/modules/purchase/order";
@@ -99,6 +99,22 @@ describe("자동 발주는 등록 품목과 연결", () => {
     await db.update(schema.vehicle).set({ plateNo: "99나9999" }).where(ne(schema.vehicle.plateNo, "88나8888"));
     const { roId, estimateId } = await approvedRepair(db, ids, new Date("2026-12-02T01:00:00Z"), undefined, sup);
     expect((await getEstimate(db, estimateId)).lines.filter((l) => l.category === "part").every((l) => l.supplierId === sup)).toBe(true);
+    // 재고가 모자란 부품 줄은 업체 칸을 비우면 넣을 수 없다(대표 2026-12-08), 재고가 넉넉하면 비워도 된다
+    const advisor = { id: ids.advisor, roles: ["advisor" as const] };
+    const ro2 = await estimating(db, ids, new Date("2026-12-03T01:00:00Z"));
+    {
+      const { id: e2 } = await createEstimate(db, advisor, ro2, now);
+      const base = { payer: "general", category: "part", name: "", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: null, note: "", stockItemId: it0.id };
+      await expect(saveLine(db, advisor, e2, { ...base, supplierId: null }, now)).rejects.toThrow(/주문 업체를 골라/);
+      await saveLine(db, advisor, e2, { ...base, supplierId: sup }, now);
+      await db.update(schema.stockItem).set({ qty: 5 }).where(eq(schema.stockItem.id, it0.id));
+      await saveLine(db, advisor, e2, { ...base, supplierId: null }, now);
+      // 이 견적이 잡아 둔 2개는 다른 수리 건에서 볼 때 쓸 수 있는 재고에서 빠진다(대표 2026-12-08)
+      const fs = (await freeStock(db, [it0.id], null)).get(it0.id)!;
+      expect(fs.held).toBeGreaterThanOrEqual(2);
+      expect(fs.free).toBe(5 - fs.held);
+      expect((await freeStock(db, [it0.id], ro2)).get(it0.id)!.held).toBe(fs.held - 2);
+    }
     // 찾기 목록에 주문 업체 후보(단가표·지난번 주문)가 나온다
     const opt = (await estimatePartList(db, roId, 0)).find((x) => x.id === it0.id)!;
     expect(opt.sups.map((x) => x.id)).toContain(sup);

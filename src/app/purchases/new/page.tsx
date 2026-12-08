@@ -54,7 +54,7 @@ export default async function NewPurchasePage({ searchParams }: { searchParams: 
                 수리 건: <b>{ro.plateNo} {ro.docNo}</b> <span className="text-xs text-[var(--muted)]">(앞 화면에서 불러옴{due ? ` · 출고 약속 ${due}` : ""})</span>
               </p>
             )}
-            <SupplierPicker helpKey="po.supplierId" suppliers={sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: supTail(s, SUPPLIER_STATUS) }))} canCreate={can(user, "supplier.manage")} placeholder="업체 이름(일부 글자·초성, (주) 빼고)" />
+            <SupplierPicker helpKey="po.supplierId" required suppliers={sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: supTail(s, SUPPLIER_STATUS) }))} canCreate={can(user, "supplier.manage")} placeholder="업체 이름(일부 글자·초성, (주) 빼고)" />
             <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={due && due > today ? addDays(due, -1) : addDays(today, 2)} from={due ? "출고 약속일" : undefined} quick={["tomorrow", "week"]} />
             <div className="md:col-span-2">
               <TextAreaField help="po.note" name="note" rows={2} />

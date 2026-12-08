@@ -6,7 +6,7 @@ import { branchShopInfo } from "@/modules/platform/branch";
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, like, lt, ne, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, consultation, customer, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, roPhoto, supplier, vehicle, workOrder } from "@/db/schema";
+import { appUser, consultation, customer, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, roPhoto, stockItem, supplier, vehicle, workOrder } from "@/db/schema";
 import type { Role } from "@/modules/auth/roles";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -22,7 +22,7 @@ import { addDays, seoulDate } from "@/modules/platform/time";
 import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, LINE_CATEGORIES, lineKeyOf, overrunOf, totals, type DetachRule, type EstimateKind, type LineDraft } from "./estimate-rules";
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
 import { isOrigin, partnerWon } from "./partner-rate-rules";
-import { carOfRo, estimatePart, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
+import { carOfRo, estimatePart, freeStock, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
 import { isVatMode, splitVat } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
 import { loadDetachRules } from "./detach-rules";
@@ -279,6 +279,12 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
     const [sp] = await db.select({ name: supplier.name, status: supplier.status }).from(supplier).where(eq(supplier.id, supplierId));
     if (!sp) throw new EstimateError("주문 업체를 찾을 수 없습니다");
     if (sp.status === "stopped" || sp.status === "rejected") throw new EstimateError(`${sp.name}은(는) 거래할 수 없는 업체입니다. 다른 업체를 고르세요`);
+  }
+  // 재고가 모자라 자동 발주가 들어갈 줄은 주문 업체 필수(대표 2026-12-08, 정책값 estimate.order_supplier_required). 화면에서 업체 칸을 보낸 경우만 본다(AOS·부품 줄로 바꾸기 등은 발주 때 공장장이 고름)
+  if (isPart && item && supplierId !== undefined && !supplierId && (await loadPolicy(db, seoulDate(now)))["estimate.order_supplier_required"] === 1) {
+    const st = (await freeStock(db, [item.id], e.repairOrderId)).get(item.id);
+    const free = st?.free ?? 0;
+    if (free < input.qty) throw new EstimateError(`쓸 수 있는 재고가 ${free}개라(재고 ${st?.qty ?? 0}개${st?.held ? `, 다른 견적이 잡아 둔 ${st.held}개` : ""}) 고객 승인 뒤 자동 발주가 들어갑니다. 주문 업체를 골라 주세요`);
   }
   const rc = await ratesForEstimate(db, e, now);
   const t = rc.t;

@@ -770,6 +770,7 @@ type PartCtx = {
   suppliers: SupOpt[];
   canAddSupplier: boolean;
   defaults: { supplierId: string | null; vatMode: string };
+  needSupplier: boolean;
 };
 
 function LineFields({
@@ -1026,6 +1027,7 @@ export default async function EstimatePage({
           suppliers: suppliers.map((x) => ({ id: x.id, name: x.name, status: x.status, tail: supTail(x, SUPPLIER_STATUS) })),
           canAddSupplier: can(user, "supplier.manage"),
           defaults,
+          needSupplier: pol["estimate.order_supplier_required"] === 1,
         };
       })()
     : {
@@ -1034,6 +1036,7 @@ export default async function EstimatePage({
         suppliers: [],
         canAddSupplier: false,
         defaults: { supplierId: null, vatMode: "excluded" },
+        needSupplier: false,
       };
   // 부품 같은 공임 줄(작성 중만, 대표 2026-12-04)
   const partLike = draft

@@ -32,7 +32,10 @@ export function PartPick({
   ownName = false,
   sources,
   autoFocus = false,
+  needSupplier = false,
 }: {
+  /** 재고가 모자란 줄은 주문 업체 필수(정책값 estimate.order_supplier_required, 대표 2026-12-08) */
+  needSupplier?: boolean;
   /** 부품 넣기 양식을 펼친 채 돌아왔으면 찾기 칸에 바로 커서 */
   autoFocus?: boolean;
   /** 부품 구분(법정 코드) 이름. 서버 모듈을 브라우저로 끌어오지 않게 화면에서 넘긴다 */
@@ -68,7 +71,10 @@ export function PartPick({
     const check = (e: SubmitEvent) => {
       const fd = new FormData(f);
       let msg = "";
+      const it = items.find((i) => i.id === fd.get("stockItemId"));
+      const qty = Number(String(fd.get("qty") ?? "1").replace(/[^\d]/g, "")) || 1;
       if (!fd.get("stockItemId") && fd.get("newItem") !== "1") msg = "부품을 목록에서 고르거나, 이름을 치고 Enter로 간편 등록하세요.";
+      else if (needSupplier && it && fd.has("orderSupplierId") && !fd.get("orderSupplierId") && it.stockQty < qty) msg = `쓸 수 있는 재고가 ${it.stockQty}개라${it.heldQty ? `(다른 견적이 ${it.heldQty}개 잡아 둠)` : ""} 고객 승인 뒤 자동 발주가 들어갑니다. 주문 업체를 골라 주세요.`;
       else if (fd.get("newItem") === "1" && !fd.get("supplierId")) msg = "간편 등록: 거래처를 골라 주세요(목록에서 업체 이름을 누름).";
       else if (fd.get("newItem") === "1" && !String(fd.get("newUnitWon") ?? "").replace(/[^\d]/g, "")) msg = "간편 등록: 매입가를 넣어 주세요.";
       setWarn(msg);
@@ -80,7 +86,7 @@ export function PartPick({
     };
     f.addEventListener("submit", check, true);
     return () => f.removeEventListener("submit", check, true);
-  }, []);
+  }, [items, needSupplier]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -215,7 +221,14 @@ export function PartPick({
       {chosen && !adding && (
         <div className="space-y-1.5">
           <p className="text-sm font-medium">
-            주문 업체 <span className="text-xs font-normal text-[var(--muted)]">누르면 고름·단가도 그 업체 값으로. 안 고르면 발주 때 공장장이 고릅니다</span>
+            주문 업체
+            {needSupplier && chosen.stockQty < 1 ? (
+              <span className="ml-1 text-xs font-normal text-[var(--warn)]">쓸 재고 없음{chosen.heldQty ? `(다른 견적이 ${chosen.heldQty}개 잡아 둠)` : ""}: 자동 발주가 들어가니 꼭 고르세요</span>
+            ) : (
+              <span className="ml-1 text-xs font-normal text-[var(--muted)]">
+                {chosen.stockQty > 0 ? `쓸 수 있는 재고 ${chosen.stockQty}개${chosen.heldQty ? `(다른 견적이 ${chosen.heldQty}개 잡아 둠)` : ""}. ` : ""}누르면 고름·단가도 그 업체 값으로{needSupplier ? ". 재고보다 많이 넣으면 꼭 고르세요" : ". 안 고르면 발주 때 공장장이 고릅니다"}
+              </span>
+            )}
           </p>
           <div className="flex flex-wrap gap-1.5">
             {chosen.sups.map((x, i) => (
