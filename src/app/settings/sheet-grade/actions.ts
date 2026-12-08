@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { resetGrade, saveGrade, saveLab } from "@/modules/repair/sheet-grade";
-import { cleanGrade, DEFAULT_LAB, GRADE_KEYS, isLabModel } from "@/modules/repair/sheet-grade-rules";
+import { cleanGrade, GRADE_KEYS } from "@/modules/repair/sheet-grade-rules";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -12,7 +12,14 @@ export async function saveGradeAction(form: FormData) {
   const user = await requireUser();
   const s = (k: string) => String(form.get(k) ?? "");
   try {
-    const r = cleanGrade({ tiers: GRADE_KEYS.map((k) => ({ k, name: s(`name_${k}`), won: s(`won_${k}`), maxWon: s(`max_${k}`), signs: s(`signs_${k}`) })), puttyDepthMm: s("puttyDepthMm"), puttyWidthCm: s("puttyWidthCm") });
+    const r = cleanGrade({
+      tiers: GRADE_KEYS.map((k) => ({ k, name: s(`name_${k}`), won: s(`won_${k}`), maxWon: s(`max_${k}`), signs: s(`signs_${k}`), marks: s(`marks_${k}`) })),
+      puttyDepthMm: s("puttyDepthMm"),
+      puttyWidthCm: s("puttyWidthCm"),
+      heavyFromCm: s("heavyFromCm"),
+      heavyFromMm: s("heavyFromMm"),
+      refs: s("refs"),
+    });
     if (!r.ok) throw new UserError(r.error);
     await saveGrade(await getDb(), user, r.grade);
   } catch (e) {
@@ -33,18 +40,8 @@ export async function resetGradeAction() {
 
 export async function saveLabAction(form: FormData) {
   const user = await requireUser();
-  const n = (k: string, d: number) => {
-    const v = Number(String(form.get(k) ?? "").replace(/[,\s]/g, ""));
-    return Number.isFinite(v) && String(form.get(k) ?? "").trim() !== "" ? v : d;
-  };
-  const model = String(form.get("model") ?? "");
   try {
-    await saveLab(
-      await getDb(),
-      user,
-      { on: form.getAll("on").includes("1"), model: isLabModel(model) ? model : DEFAULT_LAB.model, monthMax: n("monthMax", DEFAULT_LAB.monthMax), photoMax: n("photoMax", DEFAULT_LAB.photoMax), usdKrw: n("usdKrw", DEFAULT_LAB.usdKrw) },
-      String(form.get("apiKey") ?? ""),
-    );
+    await saveLab(await getDb(), user, { photoMax: Number(String(form.get("photoMax") ?? "").trim()) });
   } catch (e) {
     redirect(errorUrl(BACK, userMessage(e)));
   }
