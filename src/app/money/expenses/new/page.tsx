@@ -1,3 +1,4 @@
+import { SupplierPicker } from "../../../stock/supplier-picker";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -233,13 +234,13 @@ export default async function NewExpensePage({
             </>
           ) : (
             <>
-              <SelectField
-                help="exp.supplierId"
-                name="supplierId"
-                placeholder="협력업체가 아니면 비워 둠"
-                defaultValue={old?.supplierId ?? txPre?.supplierId ?? ""}
+              <SupplierPicker
+                helpKey="exp.supplierId"
+                canCreate={false}
+                emptyLabel="협력업체 아님(비워 두기)"
+                defaultValue={old?.supplierId ?? txPre?.supplierId ?? null}
                 from={old || txPre?.supplierId ? fromSrc : undefined}
-                options={sups.map((s) => ({ value: s.id, label: s.name }))}
+                suppliers={sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: "" }))}
               />
               <TextField
                 help="exp.payeeName"

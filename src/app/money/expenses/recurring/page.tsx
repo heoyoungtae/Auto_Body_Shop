@@ -1,3 +1,4 @@
+import { SupplierPicker } from "../../../stock/supplier-picker";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { coveredByRegistration, listRecurring } from "@/modules/money/recurring";
@@ -88,7 +89,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
               <input type="hidden" name="intent" value="save" />
               <TextField help="exp.purpose" name="purpose" required />
               <SelectField help="exp.category" name="category" required placeholder="계정 고르기" options={opts(EXP_CATEGORIES)} />
-              <SelectField help="exp.supplierId" name="supplierId" placeholder="협력업체가 아니면 비워 둠" options={sups.map((s) => ({ value: s.id, label: s.name }))} />
+              <SupplierPicker helpKey="exp.supplierId" canCreate={false} emptyLabel="협력업체 아님(비워 두기)" suppliers={sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: "" }))} />
               <TextField help="exp.payeeName" name="payeeName" />
               <NumberField help="exp.supplyWon" name="supplyWon" required unit="원" min={1} />
               <NumberField help="exp.vatWon" name="vatWon" unit="원" min={0} />

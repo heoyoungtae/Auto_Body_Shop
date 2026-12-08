@@ -1,3 +1,4 @@
+import { SupplierPicker } from "../stock/supplier-picker";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -424,18 +425,19 @@ export default async function EnvironmentPage({
                   defaultValue={today}
                   quick={["today"]}
                 />
-                <SelectField
-                  help="waste.supplierId"
-                  name="supplierId"
+                <SupplierPicker
+                  helpKey="waste.supplierId"
                   required
-                  defaultValue={vendors.length === 1 ? vendors[0].id : ""}
-                  placeholder="위탁 업체 고르기"
+                  canCreate={false}
+                  defaultValue={vendors.length === 1 ? vendors[0].id : null}
                   from={
                     vendors.length === 1 ? "등록된 유일한 위탁 업체" : undefined
                   }
-                  options={vendors.map((v) => ({
-                    value: v.id,
-                    label: `${v.name}${v.docs.includes("license") ? "" : " (허가증 확인 없음)"}`,
+                  suppliers={vendors.map((v) => ({
+                    id: v.id,
+                    name: v.name,
+                    status: "registered",
+                    tail: v.docs.includes("license") ? "" : "허가증 확인 없음",
                   }))}
                 />
                 <TextField help="waste.slipNo" name="slipNo" />

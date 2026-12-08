@@ -1,6 +1,6 @@
 // 등록되지 않은 부품은 쓰지 않는다(대표 2026-12-01): 자동 발주 품목 연결·간편 등록·거래처별 발주서·입고 즉시 수리 건 사용·지난 줄 정리
 import { beforeEach, describe, expect, it } from "vitest";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import * as schema from "@/db/schema";
 import { myTodos } from "@/modules/dashboard/todo";
@@ -80,7 +80,7 @@ describe("자동 발주는 등록 품목과 연결", () => {
     expect(hist.some((h) => h.supplierId === sup)).toBe(true);
   });
 
-  it("거래처가 있는 품목은 거래처별 발주서로 나뉘고 업체 단가가 미리 채워진다", async () => {
+  it("견적 줄에서 고른 주문 업체별로 발주서가 나뉘고 업체 단가가 미리 채워진다(안 고르면 품목 거래처로 채우지 않음)", async () => {
     const sup = await registered("대한부품");
     // 견적 전에 이 차의 앞범퍼를 거래처·매입가와 함께 간편 등록해 둔다(견적 줄 이름과 같은 이름)
     const { roId: ro0 } = await approvedRepair(db, ids, now);
@@ -89,9 +89,19 @@ describe("자동 발주는 등록 품목과 연결", () => {
     const it0 = (await getItem(db, l0.stockItemId!)).i;
     await saveItem(db, manager(), it0.id, { name: it0.name, kind: "car_part", spec: "", unit: "개", location: "", safetyQty: 0, unitWon: 165_000, vatMode: "included", expiryTracked: false, supplierId: sup, source: "cert", fitScope: "" }, now);
     expect((await getItem(db, it0.id)).i).toMatchObject({ needsReview: false, unitWon: 150_000 });
-    // 다른 수리 건(같은 차) 견적 승인: 이 품목은 대한부품 발주서로, 단가는 업체 단가표(공급가 150,000)
-    await db.update(schema.vehicle).set({ plateNo: "99나9999" });
-    const { roId } = await approvedRepair(db, ids, new Date("2026-12-02T01:00:00Z"));
+    // 주문 업체를 고르지 않은 견적: 품목에 거래처가 있어도 '업체 고를 발주서'로(거래처가 그때그때 달라 잘못 주문되지 않게, 대표 2026-12-08)
+    await db.update(schema.vehicle).set({ plateNo: "88나8888" });
+    const { roId: ro1 } = await approvedRepair(db, ids, new Date("2026-12-02T01:00:00Z"));
+    const pos1 = await db.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.repairOrderId, ro1));
+    expect(pos1.length).toBeGreaterThan(0);
+    expect(pos1.every((p) => p.supplierId === null)).toBe(true);
+    // 견적 줄에서 대한부품을 고른 견적: 대한부품 발주서로, 단가는 업체 단가표(공급가 150,000)
+    await db.update(schema.vehicle).set({ plateNo: "99나9999" }).where(ne(schema.vehicle.plateNo, "88나8888"));
+    const { roId, estimateId } = await approvedRepair(db, ids, new Date("2026-12-02T01:00:00Z"), undefined, sup);
+    expect((await getEstimate(db, estimateId)).lines.filter((l) => l.category === "part").every((l) => l.supplierId === sup)).toBe(true);
+    // 찾기 목록에 주문 업체 후보(단가표·지난번 주문)가 나온다
+    const opt = (await estimatePartList(db, roId, 0)).find((x) => x.id === it0.id)!;
+    expect(opt.sups.map((x) => x.id)).toContain(sup);
     const pos = await db.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.repairOrderId, roId));
     const withSup = pos.find((p) => p.supplierId === sup)!;
     expect(withSup).toBeTruthy();

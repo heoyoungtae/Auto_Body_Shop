@@ -9,6 +9,8 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { supplier } from "@/db/schema";
 import { inArray } from "drizzle-orm";
+import { supTail } from "../../../../stock/supplier-match";
+import { SUPPLIER_STATUS } from "@/modules/purchase/rules";
 import { resolveApprover } from "@/modules/platform/delegation";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -1021,7 +1023,7 @@ export default async function EstimatePage({
         return {
           items,
           car: car ? carLabel(car) : "",
-          suppliers,
+          suppliers: suppliers.map((x) => ({ id: x.id, name: x.name, status: x.status, tail: supTail(x, SUPPLIER_STATUS) })),
           canAddSupplier: can(user, "supplier.manage"),
           defaults,
         };

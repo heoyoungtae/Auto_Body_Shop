@@ -207,7 +207,6 @@ export function PartPick({
           <p className="mt-1 text-xs">
             <b>{chosen.name}</b>
             {chosen.code && ` · ${chosen.code}`}
-            {chosen.supplier && ` · ${chosen.supplier}`}
             {chosen.tag === "other" && <span className="ml-1 text-[var(--warn)]">· 이 차종에 맞는지 확인되지 않은 품목입니다({chosen.cars || "차종 미정"})</span>}
             {chosen.needsReview && <span className="ml-1 text-[var(--warn)]">· 보완 필요</span>}
           </p>

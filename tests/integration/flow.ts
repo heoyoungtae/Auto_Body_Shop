@@ -28,12 +28,13 @@ export async function estimating(db: Db, ids: Ids, now: Date) {
 
 
 /** 고객이 견적을 승인(매장 서명)까지 한 수리 건. only 를 주면 그 묶음만 승인 */
-export async function approvedRepair(db: Db, ids: Ids, now: Date, only?: (names: string[]) => boolean) {
+/** supplierId: 견적 부품 줄에서 고른 주문 업체(대표 2026-12-08) */
+export async function approvedRepair(db: Db, ids: Ids, now: Date, only?: (names: string[]) => boolean, supplierId?: string) {
   const advisor = { id: ids.advisor, roles: ["advisor" as const] };
   const roId = await estimating(db, ids, now);
   const { id } = await createEstimate(db, advisor, roId, now);
   let e = await getEstimate(db, id);
-  for (const l of e.lines.filter((x) => x.category === "part")) await saveLine(db, advisor, id, { id: l.id, payer: l.payer, category: "part", name: l.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "", autoItem: true }, now);
+  for (const l of e.lines.filter((x) => x.category === "part")) await saveLine(db, advisor, id, { id: l.id, payer: l.payer, category: "part", name: l.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "", autoItem: true, supplierId }, now);
   await saveEstimateHeader(db, advisor, id, { kind: e.kind, paintGrade: "metallic", dueDate: "2026-11-13", note: "", registeredOn: "2021-03-15" }, now);
   await submitEstimate(db, advisor, id, now);
   await reviewEstimate(db, { id: ids.manager, roles: ["plant_manager"] }, id, true, "", now);

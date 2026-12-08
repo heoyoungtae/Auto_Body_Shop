@@ -1,4 +1,5 @@
 // 비품 칸(등록·고치기 같이 씀)
+import { SupplierPicker } from "../stock/supplier-picker";
 import { FX_CATEGORIES } from "@/modules/purchase/rules";
 import { DateField, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../_input";
 
@@ -21,7 +22,7 @@ export function FixtureFields({ f, users, suppliers, assetMin, pre, managers }: 
       <TextField help="fx.location" name="location" defaultValue={f?.location ?? ""} />
       <SelectField help="fx.holderId" name="holderId" defaultValue={f?.holderId ?? ""} placeholder="공용(사용자 없음)" options={users.map((u) => ({ value: u.id, label: u.name }))} />
       <DateField help="fx.warrantyUntil" name="warrantyUntil" defaultValue={f?.warrantyUntil ?? ""} quick={[]} />
-      <SelectField help="fx.supplierId" name="supplierId" defaultValue={d?.supplierId ?? ""} from={pre?.supplierId ? from : undefined} placeholder="구입처 고르기" options={suppliers.map((s) => ({ value: s.id, label: s.name }))} />
+      <SupplierPicker helpKey="fx.supplierId" canCreate={false} emptyLabel="구입처 없음(비워 두기)" defaultValue={d?.supplierId ?? null} from={pre?.supplierId ? from : undefined} suppliers={suppliers.map((s) => ({ id: s.id, name: s.name, status: "registered", tail: "" }))} />
       <TextField help="fx.expenseRef" name="expenseRef" defaultValue={d?.expenseRef ?? ""} from={pre?.expenseRef ? from : undefined} />
       {managers && (
         <>

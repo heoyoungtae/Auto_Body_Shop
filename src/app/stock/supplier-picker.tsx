@@ -1,10 +1,13 @@
 "use client";
 // 주 거래 업체 찾기 칸: 이름·초성으로 찾아 고르고, 없으면 '+ 새 업체'로 옆 창에서 바로 등록한다(화면을 떠나지 않음).
 // 새 업체 창은 품목 폼 밖(body)에 그려서 폼 안에 폼이 생기지 않게 하고, 적던 품목 내용은 그대로 둔다.
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SUPPLIER_KINDS } from "@/modules/purchase/rules";
-import { findIn, normalize } from "../_menu-search";
+import { normalize } from "../_menu-search";
+import { bizKey, supHit } from "./supplier-match";
+
+import type { FieldHelpKey } from "@/modules/help/fields";
 import { PAY_TERMS } from "@/modules/money/rules";
 import { ShowWhen } from "../consults/show-when";
 import { CheckGroup, NumberField, RadioRow, Shell, TextField } from "../_input";
@@ -12,24 +15,8 @@ import { buttonClass, Card } from "../_ui";
 import { quickSupplierAction } from "./actions";
 
 export type SupOpt = { id: string; name: string; status: string; /** 목록 오른쪽 작은 글씨(예: 보통 납기) */ tail?: string };
-/** 업체 목록 오른쪽에 붙일 말: 등록 상태·긴급 사용·보통 납기(협력업체에 적은 '발주하고 며칠 뒤 오는지', 0일=당일) */
-export function supTail(s: { status: string; leadDays?: number | null; emergencyOn?: unknown }, statusLabel: Record<string, string>) {
-  return [s.status === "registered" ? "" : `${statusLabel[s.status] ?? s.status}${s.emergencyOn ? "·긴급 사용함" : ""}`, s.leadDays == null ? "" : s.leadDays === 0 ? "납기 당일" : `납기 ${s.leadDays}일`].filter(Boolean).join(" · ");
-}
 
 const STATUS: Record<string, string> = { candidate: "후보", proposed: "등록 제안" };
-/** 상호 앞뒤의 회사 형태((주)·㈜·주식회사 등)는 빼고 찾는다(대표 2026-12-08: '동아상사'로 '(주)동아상사'가 찾아져야 함) */
-const CORP = /\(주\)|\(유\)|\(합\)|\(사\)|\(재\)|㈜|주식회사|유한회사|합자회사|합명회사/g;
-export const bizKey = (s: string) => normalize(s.replace(CORP, ""));
-/** 업체 이름이 찾는 말에 맞는지: 회사 형태를 뺀 이름·원래 이름 둘 다 본다. 앞이 맞으면 0, 가운데 맞으면 1, 안 맞으면 -1 */
-export function supHit(name: string, q: string) {
-  const k = bizKey(q) || normalize(q);
-  if (!k) return 0;
-  const i = Math.max(-1, findIn(bizKey(name), k));
-  const j = findIn(normalize(name), normalize(q));
-  if (i === 0 || j === 0) return 0;
-  return i > 0 || j > 0 ? 1 : -1;
-}
 /** 품목 구분 → 업체 취급 분야 */
 const KIND_TO_SUP: Record<string, string> = { paint: "paint", consumable: "consumable", part: "parts" };
 
@@ -42,7 +29,10 @@ export function SupplierPicker({
   newBizNo,
   submitOnPick = false,
   name = "supplierId",
-  placeholder = "업체 이름(초성 가능)",
+  placeholder = "업체 이름(일부 글자·초성, (주) 빼고)",
+  required = false,
+  from,
+  emptyLabel = "업체 미정(비워 두기)",
 }: {
   /** 숨은 칸 이름(한 폼에 업체 칸이 둘이면 다르게) */
   name?: string;
@@ -50,7 +40,13 @@ export function SupplierPicker({
   suppliers: SupOpt[];
   defaultValue?: string | null;
   canCreate: boolean;
-  helpKey?: "st.supplierId" | "qt.supplierId" | "est.newSupplier" | "est.orderSupplier" | "po.supplierId";
+  helpKey?: FieldHelpKey;
+  /** 반드시 골라야 하는 칸(빈 채로 보내면 막음) */
+  required?: boolean;
+  /** 앞 전표에서 불러온 값이면 그 출처 */
+  from?: string;
+  /** '업체 미정(비워 두기)' 줄 이름. 빈 값이면 그 줄을 빼지 않고 이 이름으로 */
+  emptyLabel?: string;
   /** 새 업체 창에 미리 넣을 상호·사업자번호(견적서에서 읽은 값) */
   newName?: string | null;
   newBizNo?: string | null;
@@ -67,6 +63,29 @@ export function SupplierPicker({
   const [notice, setNotice] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const hidden = useRef<HTMLInputElement>(null);
+  const inputEl = useRef<HTMLInputElement>(null);
+  const pop = useRef<HTMLUListElement>(null);
+  const [at, setAt] = useState(-1);
+  // 목록은 화면 고정 위치로 띄운다: 넓은 화면의 칸 상자(.fld, 넘침 감춤)에 잘려 목록이 안 보이던 것(대표 2026-12-08 "업체 이름이 자동으로 안 뜬다")
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean; max: number } | null>(null);
+  const place = useCallback(() => {
+    const r = inputEl.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = window.innerHeight - r.bottom - 8;
+    const above = r.top - 8;
+    const up = below < 180 && above > below;
+    setPos({ left: r.left, top: up ? r.top - 2 : r.bottom + 2, width: r.width, up, max: Math.min(320, Math.max(120, up ? above : below)) });
+  }, []);
+  useLayoutEffect(() => {
+    if (!open) return;
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, place]);
 
   // 폼 도우미가 값을 되살리면(서버 오류로 돌아옴) 숨은 칸 값으로 맞춘다
   useEffect(() => {
@@ -85,7 +104,7 @@ export function SupplierPicker({
   }, [list, name]);
 
   useEffect(() => {
-    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && !pop.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
@@ -112,6 +131,7 @@ export function SupplierPicker({
     setValue(s?.id ?? "");
     setQ(s?.name ?? "");
     setOpen(false);
+    setAt(-1);
     hidden.current?.form?.dispatchEvent(new Event("input", { bubbles: true }));
     // 숨은 칸 값이 바뀐 뒤 change 를 알린다(발주 줄 단가가 고른 업체 단가표를 따라감)
     setTimeout(() => hidden.current?.dispatchEvent(new Event("change", { bubbles: true })), 0);
@@ -126,10 +146,11 @@ export function SupplierPicker({
 
   return (
     <div ref={box} className="relative">
-      <Shell id={id} helpKey={helpKey}>
+      <Shell id={id} helpKey={helpKey} required={required} from={from}>
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
             <input
+              ref={inputEl}
               id={id}
               type="search"
               role="combobox"
@@ -143,29 +164,42 @@ export function SupplierPicker({
               onChange={(e) => {
                 setQ(e.currentTarget.value);
                 setOpen(true);
+                setAt(-1);
                 // 고른 뒤 이름을 고치면 고른 것을 푼다(다른 업체로 잘못 남지 않게)
                 if (!e.currentTarget.value || (chosen && e.currentTarget.value !== chosen.name)) setValue("");
               }}
               onKeyDown={(e) => {
                 // 한글을 치는 중 Enter(글자 조합 끝내기)는 건너뛴다
                 if (e.nativeEvent.isComposing) return;
-                if (e.key === "Enter") {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
-                  if (hits[0]) pick(hits[0]);
+                  setOpen(true);
+                  const d = e.key === "ArrowDown" ? 1 : -1;
+                  if (hits.length) setAt((i) => (i < 0 ? (d > 0 ? 0 : hits.length - 1) : (i + d + hits.length) % hits.length));
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  const h = hits[at] ?? hits[0];
+                  if (h) pick(h);
                 } else if (e.key === "Escape") setOpen(false);
               }}
               className="block h-11 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base shadow-[var(--shadow)] outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15"
             />
-          {open && (
-            <ul id={`${id}-list`} role="listbox" className="absolute inset-x-0 top-full z-30 mt-0.5 max-h-64 overflow-auto rounded-md border border-[var(--line-strong)] bg-[var(--surface)] text-base shadow-lg">
+          {open && pos && createPortal(
+            <ul
+              ref={pop}
+              id={`${id}-list`}
+              role="listbox"
+              style={{ position: "fixed", left: pos.left, width: pos.width, maxHeight: pos.max, ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }) }}
+              className="z-[60] overflow-auto rounded-md border border-[var(--line-strong)] bg-[var(--surface)] text-base shadow-lg"
+            >
               <li>
                 <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(null)} className="w-full px-3 py-1.5 text-left text-[var(--muted)] hover:bg-[var(--surface-2)]">
-                  업체 미정(비워 두기)
+                  {emptyLabel}
                 </button>
               </li>
-              {hits.map((s) => (
+              {hits.map((s, i) => (
                 <li key={s.id} role="option" aria-selected={s.id === value}>
-                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)} className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[var(--accent-soft)] ${s.id === value ? "font-semibold" : ""}`}>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)} onMouseEnter={() => setAt(i)} className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[var(--accent-soft)] ${s.id === value ? "font-semibold" : ""} ${i === at ? "bg-[var(--accent-soft)]" : ""}`}>
                     <span className="min-w-0 truncate">{s.name}</span>
                     {s.tail != null ? (
                       s.tail && <span className="ml-auto shrink-0 pl-2 text-sm text-[var(--muted)]">{s.tail}</span>
@@ -192,7 +226,8 @@ export function SupplierPicker({
                   )}
                 </li>
               )}
-            </ul>
+            </ul>,
+            document.body,
           )}
           </div>
           {canCreate && (
@@ -202,6 +237,8 @@ export function SupplierPicker({
           )}
         </div>
         <input ref={hidden} type="hidden" name={name} value={value} />
+        {/* 반드시 고르는 칸: 빈 채로 보내지 않게(숨은 칸은 브라우저가 검사하지 않음) */}
+        {required && <input tabIndex={-1} aria-hidden required value={value} onChange={() => {}} onFocus={() => document.getElementById(id)?.focus()} className="pointer-events-none absolute h-px w-px opacity-0" />}
         {notice && <p className="mt-1 text-xs text-[var(--ok)]">{notice}</p>}
         {!value && q && !open && <p className="mt-1 text-xs text-[var(--warn)]">목록에서 업체를 고르지 않아 비어 있게 저장됩니다.</p>}
       </Shell>
