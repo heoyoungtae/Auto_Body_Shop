@@ -19,7 +19,7 @@ import { notification, estimate as estimateT, purchaseLine, purchaseOrder, repai
 import { eq } from "drizzle-orm";
 import { seedShop, testDb } from "./db";
 import { viewsOf } from "@/modules/repair/body-map";
-import { listNewParts, newPartProblem, settleNewPart } from "@/modules/repair/new-parts";
+import { listNewParts, listStoppedParts, newPartProblem, settleNewPart } from "@/modules/repair/new-parts";
 import { loadSubParts } from "@/modules/repair/sub-parts";
 import { lineMismatches } from "@/modules/repair/line-damage";
 import { TINY_PNG, TINY_WEBP } from "../fixtures/tiny-images";
@@ -164,10 +164,15 @@ describe("견적(STD-03)", () => {
     await settleNewPart(db, boss(), { part: "r_quarter", name: "가니쉬", action: "merge", target: "사이드 가니시" });
     expect((await listDamage(db, roId)).filter((x) => x.subPart === "사이드 가니시").length).toBe(2);
     expect((await listDamage(db, roId)).some((x) => x.subPart === "가니쉬")).toBe(false);
-    // 그대로 두기: 목록에서만 뺀다
+    // 적용 그만하기: 정리 목록에서만 빼고 '적용 그만한 이름'에 보인다. 되살리면 돌아온다
     await addNewPartLine(db, advisor(), id, { name: "임시 메모", part: "roof", view: "top", cells: [4] }, line, now);
     await settleNewPart(db, boss(), { part: "roof", name: "임시 메모", action: "keep" });
     expect((await listNewParts(db)).some((x) => x.part === "roof")).toBe(false);
+    expect((await listStoppedParts(db)).map((x) => x.name)).toEqual(["임시 메모"]);
+    await settleNewPart(db, boss(), { part: "roof", name: "임시 메모", action: "restore" });
+    expect((await listNewParts(db)).some((x) => x.part === "roof")).toBe(true);
+    expect(await listStoppedParts(db)).toEqual([]);
+    await settleNewPart(db, boss(), { part: "roof", name: "임시 메모", action: "keep" });
     // 작성 중이 아니면 넣을 수 없다
     e = await getEstimate(db, id);
     await db.update(estimateT).set({ status: "review" }).where(eq(estimateT.id, id));
