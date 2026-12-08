@@ -1,13 +1,31 @@
 // 우리 앱 거래명세서 양식(대표 2026-12-04 "테크베이는 거래처 요구 양식, 나머지는 우리 앱 양식").
 // A4 세로, 견적서·정비명세서 인쇄와 같은 모양(검은 선·회색 머리 칸). 공급자·공급받는자, 차마다 한 줄(차량번호·차종·작업 내용·공급가액·세액·합계).
-// 15줄이 넘으면 다음 장으로 잇고 마지막 장에 전체 합계.
+// 쪽은 A4 세로(210×297mm, 여백 12mm) 모양 그대로. 줄 높이를 어림해 한 쪽에 들어가는 만큼 싣고(대표 2026-12-08), 넘으면 다음 장으로 잇고 마지막 장에 전체 합계.
 import type { ReactNode } from "react";
-import { tradePages, type TradeView } from "@/modules/money/trade-statement";
+import type { TradeRow, TradeView } from "@/modules/money/trade-statement";
+import { cellMm, fillerRows, pagesByHeight, textLines } from "@/modules/money/paper-fit";
 import { FitPaper, FitPaperBar } from "../../_fit-paper";
 import { formatBizNo, shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
 import { PageFoot } from "./trade-sheet";
 
-export const APP_TRADE_ROWS = 15;
+// 쪽 치수(mm). 인쇄 자리 = A4 세로 210×297 − 여백 12mm = 186×273. 화면도 같은 크기 종이에 같은 여백.
+const PAGE_H = 273;
+const TOP = 68; // 제목·공급자/공급받는자·합계 금액
+const THEAD = 8;
+const FOOT = 6;
+const TOTAL = 8; // 합계 줄(마지막 쪽)
+const NOTE = 7; // '위와 같이 공급합니다…'(마지막 쪽)
+const ROW = 7.5;
+const ROOM = PAGE_H - TOP - THEAD - FOOT;
+const LAST_ROOM = ROOM - TOTAL - NOTE;
+const CAR_W = 186 * 0.13 - 3.2;
+const WORK_W = 186 * 0.31 - 3.2;
+/** 줄 하나의 높이(mm) 어림: 차종(11px)·작업 내용(10px, 쉼표로 이어 씀) 중 높은 쪽 */
+function rowMm(r: TradeRow): number {
+  const car = cellMm(textLines(r.carName, CAR_W, 11), 11, 1.375, 4);
+  const work = cellMm(textLines(r.work.join(", "), WORK_W, 10), 10, 1.375, 4);
+  return Math.max(ROW, car, work);
+}
 const num = (n: number) => n.toLocaleString("ko-KR");
 const cell = "border border-black px-1.5 py-1";
 const head = `${cell} bg-neutral-100 text-center font-medium`;
@@ -41,18 +59,21 @@ export function wonWords(n: number): string {
 }
 
 export function AppTradeSheet({ view, barLeft, shop, buyer, docNo, date, title = "거래명세서" }: { view: TradeView; /** 청구서로 쓸 때 제목 */ title?: string; /** 맞춤 아이콘 줄 왼쪽 글 */ barLeft?: ReactNode; shop: ShopInfo; buyer: { name: string; bizNo: string | null; contactName: string | null }; docNo: string; date: string }) {
-  const pages = tradePages(view.rows, APP_TRADE_ROWS);
+  const pages = pagesByHeight(view.rows, rowMm, ROOM, LAST_ROOM);
+  const starts = pages.map((_, p) => pages.slice(0, p).reduce((s, x) => s + x.length, 0));
   return (
     <>
       <style>{"@media print { @page { size: A4 portrait; margin: 12mm; } }"}</style>
       <FitPaperBar left={barLeft} />
       {pages.map((rows, p) => {
-        const start = p * APP_TRADE_ROWS;
+        const start = starts[p];
         const last = p === pages.length - 1;
+        const blanks = fillerRows(rows.reduce((s, r) => s + rowMm(r), 0), last ? LAST_ROOM : ROOM, ROW);
         return (
           <div key={p} className={`${p ? "print-page mt-8 print:mt-0" : ""}`}>
             <FitPaper max={1.3}>
-<article data-keep-table className="mx-auto flex w-[186mm] print:w-auto flex-col bg-white p-4 text-[11px] leading-snug text-black print:h-[268mm] print:min-w-0 print:max-w-none print:p-0">
+{/* 화면: A4 세로 종이 210×297mm(여백 12mm). 인쇄: 여백 안 186×273mm */}
+<article data-keep-table className="mx-auto flex h-[297mm] w-[210mm] flex-col bg-white p-[12mm] text-[11px] leading-snug text-black print:h-[273mm] print:w-auto print:min-w-0 print:max-w-none print:p-0">
               <div className="grid grid-cols-[1fr_auto_1fr] items-end">
                 <span />
                 <h1 className="my-2 text-center text-2xl font-bold tracking-[0.6em]">{title}</h1>
@@ -142,7 +163,7 @@ export function AppTradeSheet({ view, barLeft, shop, buyer, docNo, date, title =
                   </tr>
                 </thead>
                 <tbody>
-                  {Array.from({ length: APP_TRADE_ROWS }, (_, i) => {
+                  {Array.from({ length: rows.length + blanks }, (_, i) => {
                     const r = rows[i];
                     return (
                       <tr key={i} className="h-[7.5mm] break-inside-avoid">

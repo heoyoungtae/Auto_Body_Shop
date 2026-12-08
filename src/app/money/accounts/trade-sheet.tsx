@@ -1,8 +1,9 @@
 // 거래명세서 인쇄 본문(테크베이 새 양식 2026-12 '헤이딜러_거래명세서'와 같은 칸·순서). 견적서·정비명세서 인쇄와 같은 모양(검은 선·회색 머리 칸·11px).
-// 10대씩 한 장(A4 가로), 넘으면 다음 장(print-page)으로 잇는다.
+// 쪽은 A4 가로(297×210mm, 여백 10mm) 모양 그대로. 줄 높이를 어림해 한 쪽에 들어가는 만큼만 싣고, 넘으면 다음 장(print-page)으로 잇는다(대표 2026-12-08).
 // 칸: 순번·출고일자·차종·차량번호·공급가액·세액·합계·정비 및 수리 작업내용 + 항목별 금액(도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품(또는 기타)·합계)
 import type { ReactNode } from "react";
-import { sumAmounts, TRADE_COLS, TRADE_ROWS, tradePages, type TradeAmounts, type TradeView } from "@/modules/money/trade-statement";
+import { sumAmounts, TRADE_COLS, type TradeAmounts, type TradeView } from "@/modules/money/trade-statement";
+import { cellMm, fillerRows, pagesByHeight, textLines } from "@/modules/money/paper-fit";
 import { FitPaper, FitPaperBar } from "../../_fit-paper";
 
 const num = (n: number) => n.toLocaleString("ko-KR");
@@ -46,10 +47,32 @@ function TotalRow({ label, supply, vat, a }: { label: string; supply: number; va
   );
 }
 
+// 쪽 치수(mm). 인쇄 자리 = A4 가로 297×210 − 여백 10mm = 277×190. 화면도 같은 크기 종이에 같은 여백.
+const PAGE_H = 190;
+const TOP = 35; // 제목·업체명 표·총 청구금액·'아래와 같은…' 줄
+const THEAD = 23; // 표 머리 두 줄('부분도색(소형 부품 도색 포함)'이 여러 줄로 접힘)
+const FOOT = 6; // 쪽 번호 줄
+const TOTAL = 8; // 합계 줄(마지막 쪽)
+const NOTE = 5; // 표 아래 '항목별 금액은…' 글(마지막 쪽)
+const ROW = 7; // 줄 하나 가장 낮은 높이(빈 줄도)
+const ROOM = PAGE_H - TOP - THEAD - FOOT;
+const LAST_ROOM = ROOM - TOTAL - NOTE;
+// 글이 접히는 칸의 글 자리 폭(mm): 표 폭 277mm × 칸 비율 − 좌우 안쪽 여백 6px×2
+const CAR_W = 277 * 0.074 - 3.2;
+const WORK_W = 277 * 0.196 - 3.2;
+
+/** 줄 하나의 높이(mm) 어림: 차종(11px, 접힘)과 작업내용(10px, 줄마다 + 접힘) 중 높은 쪽 */
+function itemMm(it: Item): number {
+  if (it.kind === "sub") return ROW;
+  const car = cellMm(textLines(it.r.carName, CAR_W, 11), 11, 1.375, 4);
+  const work = cellMm(it.r.work.reduce((s, w) => s + textLines(w, WORK_W, 10), 0), 10, 1.25, 2);
+  return Math.max(ROW, car, work);
+}
+
 /** 쪽 아래: 가운데 쪽 번호, 오른쪽 전체 쪽 수(대표 2026-12-04) */
 export function PageFoot({ page, pages }: { page: number; pages: number }) {
   return (
-    <div className="mt-2 grid grid-cols-3 text-[10px] tabular-nums print:mt-auto">
+    <div className="mt-auto grid grid-cols-3 pt-2 text-[10px] tabular-nums">
       <span />
       <span className="text-center">{page}</span>
       <span className="text-right">총 {pages}쪽</span>
@@ -80,7 +103,7 @@ function tradeItems(rows: TradeView["rows"], daySub: boolean): Item[] {
  * 청구서는 설정에 따라 출고일별 소계 줄을 넣는다.
  */
 export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", period, daySub = false }: { view: TradeView; /** 맞춤 아이콘 줄 왼쪽 글 */ barLeft?: ReactNode; /** 번호(TS·BL). 오른쪽 위에 */ docNo?: string; title?: string; /** 청구 기간 글(청구서 제목 옆 괄호) */ period?: string; daySub?: boolean }) {
-  const pages = tradePages(tradeItems(view.rows, daySub));
+  const pages = pagesByHeight(tradeItems(view.rows, daySub), itemMm, ROOM, LAST_ROOM);
   return (
     <>
       {/* 칸이 많아 A4 가로로 뽑는다 */}
@@ -88,10 +111,13 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
       <FitPaperBar left={barLeft} />
       {pages.map((items, p) => {
         const last = p === pages.length - 1;
+        const used = items.reduce((s, it) => s + itemMm(it), 0);
+        const blanks = fillerRows(used, last ? LAST_ROOM : ROOM, ROW);
         return (
           <div key={p} className={`${p ? "print-page mt-8 print:mt-0" : ""}`}>
             <FitPaper>
-<article data-keep-table className="mx-auto flex w-[277mm] print:w-auto flex-col bg-white p-4 text-[11px] leading-snug text-black print:h-[186mm] print:min-w-0 print:max-w-none print:p-0">
+{/* 화면: A4 가로 종이 297×210mm(여백 10mm). 인쇄: 여백 안 277×190mm */}
+<article data-keep-table className="mx-auto flex h-[210mm] w-[297mm] flex-col bg-white p-[10mm] text-[11px] leading-snug text-black print:h-[190mm] print:w-auto print:min-w-0 print:max-w-none print:p-0">
               <h1 className="mb-1 text-center text-lg font-bold">
                 <span className="tracking-[0.6em]">{title}</span>
                 {period && <span className="text-[13px] font-semibold tabular-nums">({period})</span>}
@@ -172,7 +198,7 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
                   </tr>
                 </thead>
                 <tbody>
-                  {Array.from({ length: TRADE_ROWS }, (_, i) => {
+                  {Array.from({ length: items.length + blanks }, (_, i) => {
                     const it = items[i];
                     if (it?.kind === "sub")
                       return (
