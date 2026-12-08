@@ -32,7 +32,10 @@ export function PartPick({
   ownName = false,
   sources,
   autoFocus = false,
+  needSupplier = false,
 }: {
+  /** 재고가 모자란 줄은 주문 업체 필수(정책값 estimate.order_supplier_required, 대표 2026-12-08) */
+  needSupplier?: boolean;
   /** 부품 넣기 양식을 펼친 채 돌아왔으면 찾기 칸에 바로 커서 */
   autoFocus?: boolean;
   /** 부품 구분(법정 코드) 이름. 서버 모듈을 브라우저로 끌어오지 않게 화면에서 넘긴다 */
@@ -44,7 +47,7 @@ export function PartPick({
   canAddSupplier: boolean;
   /** 간편 등록 기본값: 직전에 간편 등록한 거래처·부가세 방식 */
   defaults: { supplierId: string | null; vatMode: string };
-  current?: { id: string | null; name: string } | null;
+  current?: { id: string | null; name: string; supplierId?: string | null } | null;
   /** 폼에 이름 칸이 없으면(빠른 부품 넣기) 이 부품이 이름을 보낸다 */
   ownName?: boolean;
 }) {
@@ -57,6 +60,9 @@ export function PartPick({
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
 
+  // 주문 업체(대표 2026-12-08: 거래처가 그때그때 달라 견적 줄에서 고른다). 미리 고르지 않는다 — 비우면 발주 때 공장장이 고름
+  const [sup, setSup] = useState(current?.supplierId ?? "");
+  const [otherSup, setOtherSup] = useState(() => !!current?.supplierId && !(items.find((i) => i.id === current?.id)?.sups ?? []).some((x) => x.id === current?.supplierId));
   const [warn, setWarn] = useState("");
   // 보내기 전에 바로 확인(서버에서 거절되면 안내가 화면 맨 위에만 떠 놓치기 쉬움)
   useEffect(() => {
@@ -65,7 +71,10 @@ export function PartPick({
     const check = (e: SubmitEvent) => {
       const fd = new FormData(f);
       let msg = "";
+      const it = items.find((i) => i.id === fd.get("stockItemId"));
+      const qty = Number(String(fd.get("qty") ?? "1").replace(/[^\d]/g, "")) || 1;
       if (!fd.get("stockItemId") && fd.get("newItem") !== "1") msg = "부품을 목록에서 고르거나, 이름을 치고 Enter로 간편 등록하세요.";
+      else if (needSupplier && it && fd.has("orderSupplierId") && !fd.get("orderSupplierId") && it.stockQty < qty) msg = `쓸 수 있는 재고가 ${it.stockQty}개라${it.heldQty ? `(다른 견적이 ${it.heldQty}개 잡아 둠)` : ""} 고객 승인 뒤 자동 발주가 들어갑니다. 주문 업체를 골라 주세요.`;
       else if (fd.get("newItem") === "1" && !fd.get("supplierId")) msg = "간편 등록: 거래처를 골라 주세요(목록에서 업체 이름을 누름).";
       else if (fd.get("newItem") === "1" && !String(fd.get("newUnitWon") ?? "").replace(/[^\d]/g, "")) msg = "간편 등록: 매입가를 넣어 주세요.";
       setWarn(msg);
@@ -77,7 +86,7 @@ export function PartPick({
     };
     f.addEventListener("submit", check, true);
     return () => f.removeEventListener("submit", check, true);
-  }, []);
+  }, [items, needSupplier]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -108,7 +117,21 @@ export function PartPick({
     }
   };
 
+  const fillPrice = (won: number | null) => {
+    const raw = form()?.querySelector<HTMLInputElement>('input[name="unitWon"]');
+    const shown = raw?.dataset.rawFor ? (document.getElementById(raw.dataset.rawFor) as HTMLInputElement | null) : null;
+    if (won) setValue(shown, won.toLocaleString("ko-KR"));
+  };
+  const pickSup = (id: string, won: number | null) => {
+    setSup((cur) => (cur === id ? "" : id));
+    if (sup !== id) fillPrice(won);
+  };
+
   const pick = (it: EstPartOpt) => {
+    if (it.id !== value) {
+      setSup("");
+      setOtherSup(false);
+    }
     setVal(it.id);
     setQ(it.name);
     setOpen(false);
@@ -190,12 +213,59 @@ export function PartPick({
           <p className="mt-1 text-xs">
             <b>{chosen.name}</b>
             {chosen.code && ` · ${chosen.code}`}
-            {chosen.supplier && ` · ${chosen.supplier}`}
             {chosen.tag === "other" && <span className="ml-1 text-[var(--warn)]">· 이 차종에 맞는지 확인되지 않은 품목입니다({chosen.cars || "차종 미정"})</span>}
             {chosen.needsReview && <span className="ml-1 text-[var(--warn)]">· 보완 필요</span>}
           </p>
         )}
       </Shell>
+      {chosen && !adding && (
+        <div className="space-y-1.5">
+          <p className="text-sm font-medium">
+            주문 업체
+            {needSupplier && chosen.stockQty < 1 ? (
+              <span className="ml-1 text-xs font-normal text-[var(--warn)]">쓸 재고 없음{chosen.heldQty ? `(다른 견적이 ${chosen.heldQty}개 잡아 둠)` : ""}: 자동 발주가 들어가니 꼭 고르세요</span>
+            ) : (
+              <span className="ml-1 text-xs font-normal text-[var(--muted)]">
+                {chosen.stockQty > 0 ? `쓸 수 있는 재고 ${chosen.stockQty}개${chosen.heldQty ? `(다른 견적이 ${chosen.heldQty}개 잡아 둠)` : ""}. ` : ""}누르면 고름·단가도 그 업체 값으로{needSupplier ? ". 재고보다 많이 넣으면 꼭 고르세요" : ". 안 고르면 발주 때 공장장이 고릅니다"}
+              </span>
+            )}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {chosen.sups.map((x, i) => (
+              <button
+                key={x.id}
+                type="button"
+                aria-pressed={sup === x.id && !otherSup}
+                onClick={() => {
+                  setOtherSup(false);
+                  pickSup(x.id, x.unitWon);
+                }}
+                className={`rounded-md border px-2.5 py-1 text-sm ${sup === x.id && !otherSup ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold" : "border-[var(--line-strong)] hover:bg-[var(--surface-2)]"}`}
+              >
+                {x.name}
+                {x.unitWon ? <span className="ml-1 tabular-nums text-[var(--muted)]">{x.unitWon.toLocaleString("ko-KR")}원</span> : null}
+                {x.lastOn && <span className="ml-1 text-xs text-[var(--muted)]">{i === 0 ? "지난번 " : ""}{x.lastOn.slice(5).replace("-", "/")}</span>}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={otherSup}
+              onClick={() => {
+                setOtherSup((o) => !o);
+                setSup("");
+              }}
+              className={`rounded-md border border-dashed px-2.5 py-1 text-sm ${otherSup ? "border-[var(--accent)] font-semibold" : "border-[var(--line-strong)] text-[var(--muted)]"}`}
+            >
+              다른 업체
+            </button>
+          </div>
+          {otherSup ? (
+            <SupplierPicker suppliers={suppliers} defaultValue={sup || null} canCreate={canAddSupplier} helpKey="est.orderSupplier" name="orderSupplierId" placeholder="주문할 업체 이름(초성·일부 글자)" />
+          ) : (
+            <input type="hidden" name="orderSupplierId" value={sup} />
+          )}
+        </div>
+      )}
       {warn && <p role="alert" className="rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]">{warn}</p>}
       {adding && !value && (
         <div data-quick className="grid gap-3 rounded-md bg-[var(--surface-2)] p-3 md:grid-cols-2">

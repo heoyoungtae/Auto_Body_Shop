@@ -7,7 +7,7 @@ import type { Db } from "@/db/client";
 import { isPayTerm } from "@/modules/money/rules";
 import { postMove } from "./cost";
 import { recordPrice } from "./price";
-import { buyUnitOf, packOf } from "./rules";
+import { buyUnitOf, isStockKind, packOf } from "./rules";
 import { appUser, customer, estimate, estimateLine, purchaseLine, purchaseOrder, purchaseReceipt, repairOrder, stockItem, stockLot, supplier, supplierPrice, vehicle, workOrder } from "@/db/schema";
 import { carOfRo, linkOrderLines, positionsOf, quickPart, resolveItem } from "./car-part";
 import { rolesOf } from "@/modules/approval/line";
@@ -68,7 +68,7 @@ export async function createOrder(db: Db, actor: Actor, input: { kind: "repair" 
   mustOrder(actor);
   if (input.kind === "repair" && !input.repairOrderId) throw new PurchaseError("수리 건 부품 발주는 수리 건에서 만듭니다");
   // 만들 때 품목을 같이 적었으면(한꺼번에 넣기) 먼저 확인한다. 품목 없이 만들어도 되고 나중에 넣는다
-  const vals = input.lines?.some((l) => l.name.trim()) ? await prepareLines(db, input.kind, input.lines) : [];
+  const vals = input.lines?.some((l) => l.name.trim()) ? await prepareLines(db, input.kind, input.lines, { actorId: actor.id, supplierId: input.supplierId ?? null, roId: input.repairOrderId ?? null, now }) : [];
   // 수리 건 발주는 그 수리 건의 지점, 재고 발주는 발주하는 사람의 지금 지점
   const [ro] = input.repairOrderId ? await db.select({ b: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, input.repairOrderId)) : [];
   const branchId = ro?.b ?? actorBranch(actor);
@@ -122,9 +122,10 @@ export async function draftFromEstimate(db: Db, estimateId: string, actorId: str
       const r = await resolveItem(tx, actorId, { ...p, stockItemId: p.stockItemId ?? pos.get(p.id)?.stockItemId }, { car, position: pos.get(p.id)?.position, make: true }, now);
       const itemId = r.id!;
       if (!p.stockItemId) await tx.update(estimateLine).set({ stockItemId: itemId }).where(eq(estimateLine.id, p.id));
-      // 업체·단가는 품목의 거래처와 그 업체 단가표에서(대표 2026-12-01: 자동 발주서에 업체·단가를 미리 채움)
-      const [it] = await tx.select({ supplierId: stockItem.supplierId, unitWon: stockItem.unitWon }).from(stockItem).where(eq(stockItem.id, itemId));
-      let supplierId = it?.supplierId ?? null;
+      // 업체는 견적 부품 줄에서 고른 주문 업체(대표 2026-12-08: 거래처가 그때그때 달라 품목 거래처를 그대로 쓰면 잘못 주문된다).
+      // 고르지 않은 줄은 품목 거래처로 채우지 않고 '업체 고를 발주서'로 모아 공장장이 고른다. 단가는 그 업체 단가표에서
+      const [it] = await tx.select({ unitWon: stockItem.unitWon }).from(stockItem).where(eq(stockItem.id, itemId));
+      let supplierId = p.supplierId ?? null;
       if (supplierId) {
         const [sp] = await tx.select({ status: supplier.status }).from(supplier).where(eq(supplier.id, supplierId));
         if (!sp || sp.status === "stopped" || sp.status === "rejected") supplierId = null;
@@ -163,6 +164,8 @@ export async function saveOrderHeader(db: Db, actor: Actor, id: string, input: O
   const o = await poRow(db, id);
   mustDraft(o);
   if (input.dueOn && !DATE.test(input.dueOn)) throw new PurchaseError("요청 납기 날짜를 확인해 주세요");
+  // 발주서의 업체는 필수(대표 2026-12-08). 저절로 만든 '업체 고를 발주서'도 사람이 저장할 때는 업체를 골라야 한다
+  if (!input.supplierId) throw new PurchaseError("업체를 골라 주세요(발주서 업체는 필수)");
   if (input.supplierId) {
     const [s] = await db.select({ status: supplier.status, name: supplier.name }).from(supplier).where(eq(supplier.id, input.supplierId));
     if (!s) throw new PurchaseError("업체를 찾을 수 없습니다");
@@ -178,7 +181,19 @@ export async function saveOrderHeader(db: Db, actor: Actor, id: string, input: O
 }
 
 /** newItem: 고를 품목이 없으면 이 줄 이름으로 간편 등록(수리 건 차종, 보완 필요) */
-export type LineInput = { name: string; partNo?: string; spec?: string; partCode?: string | null; qty: number; unitWon: number; stockItemId?: string | null; note?: string; newItem?: boolean };
+export type LineInput = {
+  name: string;
+  partNo?: string;
+  spec?: string;
+  partCode?: string | null;
+  qty: number;
+  unitWon: number;
+  stockItemId?: string | null;
+  note?: string;
+  newItem?: boolean;
+  /** 재고 발주의 새 품목 구분(도료·소모품·상비 부품). 품목 칸 하나로 합친 뒤 등록 안 된 이름이면 간편 등록할 때 씀(대표 2026-12-08) */
+  newKind?: string;
+};
 
 function lineValues(l: LineInput) {
   if (!l.name.trim()) throw new PurchaseError("품명을 적어 주세요");
@@ -224,7 +239,7 @@ export async function saveOrderLine(db: Db, actor: Actor, orderId: string, lineI
 }
 
 /** 여러 줄 품목 확인. 품명이 빈 줄은 건너뛰고, 한 줄이라도 틀리면 몇 번째 줄인지 알려 주고 막는다. 사용 중지 품목도 막는다 */
-async function prepareLines(db: Db, kind: string, inputs: LineInput[]) {
+async function prepareLines(db: Db, kind: string, inputs: LineInput[], ctx?: { actorId: string; supplierId: string | null; roId: string | null; now: Date }) {
   const rows = inputs.filter((l) => l.name.trim());
   if (!rows.length) throw new PurchaseError("넣을 품목이 없습니다. 품명을 한 줄 이상 적어 주세요");
   const vals = rows.map((l, i) => {
@@ -236,6 +251,19 @@ async function prepareLines(db: Db, kind: string, inputs: LineInput[]) {
       throw new PurchaseError(`${i + 1}번째 줄(${l.name.trim()}): ${e instanceof Error ? e.message : String(e)}`);
     }
   });
+  // 등록되지 않은 이름의 줄은 그 자리에서 간편 등록한다(대표 2026-12-08 '품목' 한 칸): 수리 건은 그 차종 부품, 재고 발주는 고른 구분(도료·소모품·상비 부품)
+  if (ctx) {
+    const car = kind === "repair" ? await carOfRo(db, ctx.roId) : null;
+    for (let i = 0; i < vals.length; i++) {
+      const v = vals[i];
+      const l = rows[i];
+      if (v.stockItemId) continue;
+      const k = l.newKind && isStockKind(l.newKind) && l.newKind !== "car_part" ? l.newKind : null;
+      // 재고 발주에서 구분을 안 준 줄은 그대로 둔다(승인 요청 때 '등록 품목 없음'으로 막힘)
+      if (kind !== "repair" && !k) continue;
+      v.stockItemId = (await quickPart(db, ctx.actorId, { name: v.name, partNo: v.partNo, partCode: v.partCode, unitWon: v.unitWon, vatMode: "excluded", supplierId: ctx.supplierId, car, kind: k ?? undefined }, ctx.now)).id;
+    }
+  }
   const itemIds = [...new Set(vals.map((v) => v.stockItemId).filter((x): x is string => !!x))];
   if (itemIds.length) {
     const items = await db.select().from(stockItem).where(inArray(stockItem.id, itemIds));
@@ -251,7 +279,7 @@ export async function addOrderLines(db: Db, actor: Actor, orderId: string, input
   mustOrder(actor);
   const o = await poRow(db, orderId);
   mustDraft(o);
-  const vals = await prepareLines(db, o.kind, inputs);
+  const vals = await prepareLines(db, o.kind, inputs, { actorId: actor.id, supplierId: o.supplierId, roId: o.repairOrderId, now: new Date() });
   await db.transaction(async (tx) => {
     const [{ n }] = await tx.select({ n: purchaseLine.seq }).from(purchaseLine).where(eq(purchaseLine.orderId, orderId)).orderBy(desc(purchaseLine.seq)).limit(1).then((r) => (r.length ? r : [{ n: 0 }]));
     let seq = n;

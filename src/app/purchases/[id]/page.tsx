@@ -8,10 +8,13 @@ import { getDb } from "@/db/runtime";
 import { itemPickList } from "@/modules/purchase/car-part";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import { can } from "@/modules/auth/permissions";
+import { SupplierPicker } from "../../stock/supplier-picker";
+import { supTail } from "../../stock/supplier-match";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
 import { getOrder, pastLines } from "@/modules/purchase/order";
 import { buyUnitOf, lateForRepair, packLabel, suggestBuyQty, PO_KINDS, PO_STATUS, PO_TONE, receiptNeed, SENT_VIA, SUPPLIER_STATUS, type PoKind, type PoStatus, type SupplierStatus } from "@/modules/purchase/rules";
 import { orderableStock } from "@/modules/purchase/stock";
+import { repairPicks } from "@/modules/purchase/car-part";
 import { loadMoneyBasis } from "@/modules/purchase/money-basis-store";
 import { priceBook } from "@/modules/purchase/price";
 import { supplierBank, supplierOptions } from "@/modules/purchase/supplier";
@@ -49,7 +52,9 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const book = draft && o.kind === "stock" ? Object.fromEntries(await priceBook(db)) : {};
   const picks = draft ? await itemPickList(db) : [];
   const unlinked = lines.filter((l) => !l.stockItemId).length;
-  const [sups, stock0, past] = draft ? await Promise.all([supplierOptions(db, o.kind === "repair" ? "parts" : undefined), o.kind === "stock" ? orderableStock(db) : Promise.resolve([]), pastLines(db, o.supplierId, o.kind)]) : [[], [], []];
+  const [sups, stock0, past, carPicks] = draft
+    ? await Promise.all([supplierOptions(db, o.kind === "repair" ? "parts" : undefined), o.kind === "stock" ? orderableStock(db) : Promise.resolve([]), pastLines(db, o.supplierId, o.kind), o.kind === "repair" && o.repairOrderId ? repairPicks(db, o.repairOrderId) : Promise.resolve([])])
+    : [[], [], [], []];
   // 이 발주서 업체가 주 거래 업체인 품목과 미달 품목을 앞에
   const stock = [...stock0].sort((a, b) => Number(b.supplierId === o.supplierId) - Number(a.supplierId === o.supplierId) || Number(b.low) - Number(a.low));
   const bank = sup && can(user, "supplier.bank") && (status === "partial" || status === "received") ? await supplierBank(db, user, sup.id) : undefined;
@@ -124,7 +129,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             <AssistForm id={`po-head-${id}`} action={orderAction} fresh={freshHead} className="grid gap-3 md:grid-cols-2">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="intent" value="header" />
-              <SelectField help="po.supplierId" name="supplierId" defaultValue={o.supplierId ?? ""} placeholder="업체 고르기" options={sups.map((s) => ({ value: s.id, label: `${s.name}${s.status === "registered" ? "" : ` (${SUPPLIER_STATUS[s.status as SupplierStatus]}${s.emergencyOn ? " · 긴급 사용함" : ""})`}${s.leadDays != null ? ` · 보통 ${s.leadDays}일` : ""}` }))} />
+              <SupplierPicker helpKey="po.supplierId" required defaultValue={o.supplierId ?? null} suppliers={sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: supTail(s, SUPPLIER_STATUS) }))} canCreate={can(user, "supplier.manage")} placeholder="업체 이름(일부 글자·초성, (주) 빼고)" />
               <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={o.dueOn ?? ""} from={o.estimateId && o.dueOn ? "출고 약속일" : undefined} quick={["tomorrow", "week"]} />
               {(() => {
                 const sp = sups.find((x) => x.id === o.supplierId);
@@ -316,10 +321,9 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                   <input type="hidden" name="intent" value="lines" />
                   <LineRows
                     kind={o.kind === "repair" ? "repair" : "stock"}
-                    stock={stock.map((s) => ({ id: s.id, name: s.name, spec: s.spec, unit: buyUnitOf(s), pack: packLabel(s), unitWon: s.unitWon, qty: s.qty, suggest: suggestBuyQty(s), low: s.low, mine: !!o.supplierId && s.supplierId === o.supplierId }))}
+                    stock={o.kind === "repair" ? carPicks : stock.map((s) => ({ id: s.id, name: s.name, spec: s.spec, unit: buyUnitOf(s), pack: packLabel(s), unitWon: s.unitWon, qty: s.qty, suggest: suggestBuyQty(s), low: s.low, mine: !!o.supplierId && s.supplierId === o.supplierId }))}
                     past={past}
                     partCodes={Object.entries(PART_CODES).map(([value, label]) => ({ value, label }))}
-                    start={lines.length ? 3 : 5}
                     prices={book}
                     supplierId={o.supplierId ?? ""}
                   />

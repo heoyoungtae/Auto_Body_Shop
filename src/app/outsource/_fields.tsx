@@ -1,4 +1,6 @@
 // 외주 의뢰서 칸(새로 만들기·되돌림 뒤 고치기 같이 씀)
+import { SupplierPicker } from "../stock/supplier-picker";
+import { supTail } from "../stock/supplier-match";
 import { OUT_TYPES, SUPPLIER_STATUS, type SupplierStatus } from "@/modules/purchase/rules";
 import { DateField, NumberField, RadioRow, SelectField, TextAreaField } from "../_input";
 
@@ -8,7 +10,7 @@ export function OutsourceFields({ v, suppliers, today, from }: { v: V; suppliers
   const hasCandidate = suppliers.some((s) => s.status !== "registered");
   return (
     <>
-      <SelectField help="os.supplierId" name="supplierId" required defaultValue={v.supplierId ?? ""} placeholder="외주 업체 고르기" options={suppliers.map((s) => ({ value: s.id, label: `${s.name}${s.status === "registered" ? "" : ` (${SUPPLIER_STATUS[s.status as SupplierStatus]}${s.emergencyOn ? " · 긴급 사용함" : ""})`}` }))} />
+      <SupplierPicker helpKey="os.supplierId" required defaultValue={v.supplierId ?? null} canCreate={false} suppliers={suppliers.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: supTail(s, SUPPLIER_STATUS) }))} />
       <SelectField help="os.workType" name="workType" required defaultValue={v.workType ?? ""} from={from?.type} options={Object.entries(OUT_TYPES).map(([value, label]) => ({ value, label }))} />
       <div className="md:col-span-2">
         <TextAreaField help="os.scope" name="scope" required rows={2} defaultValue={v.scope ?? ""} from={from?.scope} />

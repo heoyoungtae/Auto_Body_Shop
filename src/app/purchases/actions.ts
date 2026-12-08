@@ -13,6 +13,7 @@ import {
   cancelOrder,
   createOrder,
   linkInvoice,
+  PurchaseError,
   receiveOrder,
   recordReply,
   removeOrderLine,
@@ -38,7 +39,7 @@ function formLines(form: FormData) {
   const idx = [...new Set([...form.keys()].map((k) => /^r(\d+)_name$/.exec(k)?.[1]).filter((x): x is string => !!x))].sort((a, b) => Number(a) - Number(b));
   return idx.map((i) => {
     const g = (k: string) => s(`r${i}_${k}`);
-    return { name: g("name"), partNo: g("partNo"), spec: g("spec"), partCode: g("partCode") || null, qty: num(g("qty")), unitWon: num(g("unitWon")), stockItemId: g("stockItemId") || null };
+    return { name: g("name"), partNo: g("partNo"), spec: g("spec"), partCode: g("partCode") || null, qty: num(g("qty")), unitWon: num(g("unitWon")), stockItemId: g("stockItemId") || null, newKind: g("newKind") || undefined };
   });
 }
 
@@ -47,6 +48,8 @@ export async function createOrderAction(form: FormData) {
   const s = str(form);
   let id = "";
   try {
+    // 사람이 만드는 발주서는 업체 필수(대표 2026-12-08)
+    if (!s("supplierId")) throw new PurchaseError("업체를 골라 주세요(발주서 업체는 필수)");
     id = await createOrder(await getDb(), user, { kind: s("kind") === "repair" ? "repair" : "stock", repairOrderId: s("repairOrderId") || null, supplierId: s("supplierId") || null, dueOn: s("dueOn") || null, note: s("note"), lines: formLines(form) });
   } catch (e) {
     redirect(errorUrl(`/purchases/new${s("repairOrderId") ? `?ro=${s("repairOrderId")}` : ""}`, userMessage(e)));

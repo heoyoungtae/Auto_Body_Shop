@@ -3,7 +3,7 @@
 // '보완 필요' 표시를 달아 공장장이 나중에 업체·사진 등을 채운다. 품목에는 맞는 차종(stock_item_fit)과 적용 범위(전용·공용·범용)를 둔다.
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { auditLog, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, stockItem, stockItemFit, supplier, supplierPrice, vehicle } from "@/db/schema";
+import { auditLog, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, stockItem, stockItemFit, stockMove, supplier, supplierPrice, vehicle } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -139,7 +139,20 @@ export async function addFit(db: Db | Tx, itemId: string, car: CarInfo, position
  * 간편 등록 입력. 견적 화면에서는 거래처·매입가·부가세 방식을 꼭 받는다(대표 2026-12-01: 자동 발주서에 업체·단가가 들어가야 하므로).
  * unitWon 은 vatMode 대로 적은 값. 자동 발주처럼 거래처를 모르는 경로는 비워 두고 '보완 필요'로 남긴다
  */
-export type QuickPartInput = { name: string; partNo?: string | null; partCode?: string | null; source?: string | null; unitWon?: number; vatMode?: string | null; supplierId?: string | null; car?: CarInfo | null; position?: string | null; universal?: boolean };
+export type QuickPartInput = {
+  name: string;
+  partNo?: string | null;
+  partCode?: string | null;
+  source?: string | null;
+  unitWon?: number;
+  vatMode?: string | null;
+  supplierId?: string | null;
+  car?: CarInfo | null;
+  position?: string | null;
+  universal?: boolean;
+  /** 재고 발주 간편 등록(대표 2026-12-08): 도료·소모품·상비 부품. 없으면 차량 부품(주문형) */
+  kind?: "paint" | "consumable" | "part";
+};
 
 /**
  * 간편 등록: 이름만 있으면 차량 부품(주문형) 품목을 만든다. 부품번호가 같은 품목이 있으면 새로 만들지 않고 그 품목에 차종을 더한다.
@@ -162,16 +175,17 @@ export async function quickPart(db: Db | Tx, actorId: string | null, input: Quic
     if (!sp) throw new CarPartError("거래처를 찾을 수 없습니다");
     if (sp.status === "stopped" || sp.status === "rejected") throw new CarPartError(`${sp.name}은(는) 거래하지 않는 업체입니다. 다른 거래처를 고르세요`);
   }
-  const scope: FitScope = input.universal || !input.car || (!input.car.model && !input.car.maker) ? "universal" : "dedicated";
+  const stockKind = input.kind ?? null;
+  const scope: FitScope = stockKind || input.universal || !input.car || (!input.car.model && !input.car.maker) ? "universal" : "dedicated";
   const [it] = await db
     .insert(stockItem)
     .values({
       name,
-      kind: "car_part",
+      kind: stockKind ?? "car_part",
       unit: "개",
       trackMode: "qty",
       partNo: input.partNo?.trim() || null,
-      source,
+      source: stockKind && stockKind !== "part" ? null : source,
       fitScope: scope,
       needsReview: true,
       unitWon: supply,
@@ -396,6 +410,12 @@ export type EstPartOpt = {
   unitWon: number;
   supplier: string | null;
   needsReview: boolean;
+  /** 주문 업체 후보(대표 2026-12-08: 견적 부품 줄에서 업체를 고른다): 단가표·품목 거래처·주문했던 업체, 지난번 주문 업체 먼저 */
+  sups: { id: string; name: string; unitWon: number | null; lastOn: string | null }[];
+  /** 쓸 수 있는 재고 = 재고 수량 − 다른 수리 건 견적이 잡아 둔 수량(줄 수량보다 적으면 자동 발주가 들어감) */
+  stockQty: number;
+  /** 다른 수리 건 견적이 잡아 둔 수량 */
+  heldQty: number;
 };
 
 /**
@@ -405,7 +425,7 @@ export type EstPartOpt = {
 export async function estimatePartList(db: Db, roId: string, marginPct: number): Promise<EstPartOpt[]> {
   const car = await carOfRo(db, roId);
   const rows = await db
-    .select({ id: stockItem.id, name: stockItem.name, partNo: stockItem.partNo, source: stockItem.source, scope: stockItem.fitScope, unitWon: stockItem.unitWon, supplierId: stockItem.supplierId, supName: supplier.name, needsReview: stockItem.needsReview, kind: stockItem.kind })
+    .select({ id: stockItem.id, name: stockItem.name, partNo: stockItem.partNo, source: stockItem.source, scope: stockItem.fitScope, unitWon: stockItem.unitWon, supplierId: stockItem.supplierId, supName: supplier.name, needsReview: stockItem.needsReview, kind: stockItem.kind, qty: stockItem.qty })
     .from(stockItem)
     .leftJoin(supplier, eq(supplier.id, stockItem.supplierId))
     .where(and(inArray(stockItem.kind, ["car_part", "part"]), eq(stockItem.active, true), eq(stockItem.windDown, false)))
@@ -414,6 +434,30 @@ export async function estimatePartList(db: Db, roId: string, marginPct: number):
   const ids = rows.map((r) => r.id);
   const fits = await db.select().from(stockItemFit).where(inArray(stockItemFit.itemId, ids));
   const prices = await db.select({ itemId: supplierPrice.itemId, supplierId: supplierPrice.supplierId, unitWon: supplierPrice.unitWon }).from(supplierPrice).where(inArray(supplierPrice.itemId, ids));
+  // 업체마다 이 품목을 마지막으로 주문한 날(작성 중·취소 발주서 빼고)
+  const lastOrders = await db
+    .select({ itemId: purchaseLine.stockItemId, supplierId: purchaseOrder.supplierId, at: sql<string>`to_char(max(coalesce(${purchaseOrder.sentAt}, ${purchaseOrder.createdAt})) at time zone 'Asia/Seoul', 'YYYY-MM-DD')` })
+    .from(purchaseLine)
+    .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+    .where(and(inArray(purchaseLine.stockItemId, ids), ne(purchaseOrder.status, "cancelled"), ne(purchaseOrder.status, "draft")))
+    .groupBy(purchaseLine.stockItemId, purchaseOrder.supplierId);
+  const supIds = [...new Set([...prices.map((p) => p.supplierId), ...rows.map((r) => r.supplierId), ...lastOrders.map((o) => o.supplierId)].filter((x): x is string => !!x))];
+  const sups = supIds.length ? await db.select({ id: supplier.id, name: supplier.name, status: supplier.status }).from(supplier).where(inArray(supplier.id, supIds)) : [];
+  const supName = new Map(sups.filter((x) => x.status !== "stopped" && x.status !== "rejected").map((x) => [x.id, x.name]));
+  const candidates = (r: (typeof rows)[number]): EstPartOpt["sups"] => {
+    const m = new Map<string, EstPartOpt["sups"][number]>();
+    const add = (sid: string | null) => {
+      if (!sid || m.has(sid) || !supName.has(sid)) return;
+      const pr = prices.find((p) => p.itemId === r.id && p.supplierId === sid);
+      const lo = lastOrders.find((o) => o.itemId === r.id && o.supplierId === sid);
+      m.set(sid, { id: sid, name: supName.get(sid)!, unitWon: pr ? partSaleWon(pr.unitWon, marginPct) : sid === r.supplierId && r.unitWon ? partSaleWon(r.unitWon, marginPct) : null, lastOn: lo?.at ?? null });
+    };
+    add(r.supplierId);
+    for (const p of prices) if (p.itemId === r.id) add(p.supplierId);
+    for (const o of lastOrders) if (o.itemId === r.id) add(o.supplierId);
+    return [...m.values()].sort((a, b) => (b.lastOn ?? "").localeCompare(a.lastOn ?? "") || a.name.localeCompare(b.name, "ko"));
+  };
+  const frees = await freeStock(db, ids, roId);
   const byItem = new Map<string, typeof fits>();
   for (const f of fits) byItem.set(f.itemId, [...(byItem.get(f.itemId) ?? []), f]);
   const rank = { fit: 0, any: 1, other: 2 } as const;
@@ -435,6 +479,9 @@ export async function estimatePartList(db: Db, roId: string, marginPct: number):
         unitWon: partSaleWon(sp?.unitWon ?? r.unitWon, marginPct),
         supplier: r.supName,
         needsReview: r.needsReview,
+        sups: candidates(r),
+        stockQty: frees.get(r.id)?.free ?? r.qty,
+        heldQty: frees.get(r.id)?.held ?? 0,
       };
     })
     .sort((a, b) => rank[a.tag] - rank[b.tag] || scopeRank(a.scope) - scopeRank(b.scope) || a.name.localeCompare(b.name, "ko"));
@@ -465,4 +512,66 @@ export async function estimatePart(db: Db | Tx, itemId: string, marginPct: numbe
     code: r.source && isPartSource(r.source) ? SOURCE_PART_CODE[r.source] : null,
     unitWon: partSaleWon(sp?.unitWon ?? r.unitWon, marginPct),
   };
+}
+
+/**
+ * 쓸 수 있는 재고(대표 2026-12-08 "재고에선 아직 안 빠졌지만 견적에 있어 소요가 제기된 것도 계산에 넣어야").
+ * 재고 수량 − 다른 진행 중 수리 건이 견적으로 잡아 둔 수량. 잡아 둔 수량 = 수리 건마다 마지막 차수 견적(거절·무효 빼고)의 이 품목 부품 줄 수량
+ * − 그 수리 건으로 이미 발주한 수량(발주분은 제 몫이 따로 들어옴) − 이미 재고에서 꺼내 쓴 수량. 출고·취소된 수리 건은 뺀다.
+ */
+export async function freeStock(db: Db | Tx, itemIds: string[], exceptRoId: string | null) {
+  const out = new Map<string, { qty: number; held: number; free: number }>();
+  if (!itemIds.length) return out;
+  const items = await db.select({ id: stockItem.id, qty: stockItem.qty }).from(stockItem).where(inArray(stockItem.id, itemIds));
+  const ests = await db
+    .select({ id: estimate.id, roId: estimate.repairOrderId, rev: estimate.rev })
+    .from(estimate)
+    .innerJoin(repairOrder, eq(repairOrder.id, estimate.repairOrderId))
+    .where(and(inArray(estimate.status, ["draft", "review", "approved", "sent", "accepted", "partial"]), sql`${repairOrder.status} not in ('delivered','cancelled')`));
+  const last = new Map<string, { id: string; rev: number }>();
+  for (const e of ests) if (e.roId !== exceptRoId && (!last.has(e.roId) || last.get(e.roId)!.rev < e.rev)) last.set(e.roId, e);
+  const estIds = [...last.values()].map((e) => e.id);
+  const need = estIds.length
+    ? await db
+        .select({ roId: estimate.repairOrderId, itemId: estimateLine.stockItemId, qty: sql<number>`sum(${estimateLine.qty})::int` })
+        .from(estimateLine)
+        .innerJoin(estimate, eq(estimate.id, estimateLine.estimateId))
+        .where(and(inArray(estimateLine.estimateId, estIds), eq(estimateLine.category, "part"), inArray(estimateLine.stockItemId, itemIds), sql`${estimateLine.approved} is not false`))
+        .groupBy(estimate.repairOrderId, estimateLine.stockItemId)
+    : [];
+  const roIds = [...new Set(need.map((n) => n.roId))];
+  const ordered = roIds.length
+    ? await db
+        .select({ roId: purchaseOrder.repairOrderId, itemId: purchaseLine.stockItemId, qty: sql<number>`sum(${purchaseLine.qty})::int` })
+        .from(purchaseLine)
+        .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+        .where(and(inArray(purchaseOrder.repairOrderId, roIds), inArray(purchaseLine.stockItemId, itemIds), ne(purchaseOrder.status, "cancelled")))
+        .groupBy(purchaseOrder.repairOrderId, purchaseLine.stockItemId)
+    : [];
+  const used = roIds.length
+    ? await db
+        .select({ roId: stockMove.repairOrderId, itemId: stockMove.itemId, qty: sql<number>`sum(-${stockMove.qty})::int` })
+        .from(stockMove)
+        .where(and(inArray(stockMove.repairOrderId, roIds), inArray(stockMove.itemId, itemIds), eq(stockMove.reason, "use")))
+        .groupBy(stockMove.repairOrderId, stockMove.itemId)
+    : [];
+  const key = (r: string | null, i: string | null) => `${r}|${i}`;
+  const ord = new Map(ordered.map((o) => [key(o.roId, o.itemId), Number(o.qty)]));
+  const use = new Map(used.map((u) => [key(u.roId, u.itemId), Number(u.qty)]));
+  const held = new Map<string, number>();
+  for (const n of need) {
+    const k = key(n.roId, n.itemId);
+    const h = Math.max(0, Number(n.qty) - (ord.get(k) ?? 0) - (use.get(k) ?? 0));
+    if (n.itemId) held.set(n.itemId, (held.get(n.itemId) ?? 0) + h);
+  }
+  for (const it of items) {
+    const h = held.get(it.id) ?? 0;
+    out.set(it.id, { qty: it.qty, held: h, free: Math.max(0, it.qty - h) });
+  }
+  return out;
+}
+
+/** 수리 건 발주서 '품목' 찾기 목록(대표 2026-12-08): 그 차종 부품 먼저, 단가는 업체 단가표·매입가 그대로 */
+export async function repairPicks(db: Db, roId: string) {
+  return (await estimatePartList(db, roId, 0)).map((p) => ({ id: p.id, name: p.name, spec: null, unit: "개", unitWon: p.unitWon, qty: p.stockQty, suggest: 1, low: false, mine: false, partNo: p.partNo, partCode: p.code, tag: p.tag }));
 }

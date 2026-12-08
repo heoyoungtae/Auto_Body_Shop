@@ -7,6 +7,10 @@ import { PrintLink } from "../../../../_print-link";
 import { branchShopInfo } from "@/modules/platform/branch";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
+import { supplier } from "@/db/schema";
+import { inArray } from "drizzle-orm";
+import { supTail } from "../../../../stock/supplier-match";
+import { SUPPLIER_STATUS } from "@/modules/purchase/rules";
 import { resolveApprover } from "@/modules/platform/delegation";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -766,6 +770,7 @@ type PartCtx = {
   suppliers: SupOpt[];
   canAddSupplier: boolean;
   defaults: { supplierId: string | null; vatMode: string };
+  needSupplier: boolean;
 };
 
 function LineFields({
@@ -789,7 +794,7 @@ function LineFields({
         <PartPick
           {...part}
           sources={PART_SOURCES}
-          current={{ id: l.stockItemId, name: l.name }}
+          current={{ id: l.stockItemId, name: l.name, supplierId: l.supplierId }}
         />
       ) : (
         <LaborPick
@@ -994,6 +999,14 @@ export default async function EstimatePage({
     ? await pickList(db, e.paintGrade as PaintGrade, rc)
     : { items: [], rate: 0 };
   const hint = draft ? await rerateHint(db, e) : null;
+  // 부품 줄의 주문 업체 이름(대표 2026-12-08: 견적에서 고름)
+  const lineSupIds = [...new Set(e.lines.map((l) => l.supplierId).filter((x): x is string => !!x))];
+  const lineSup = new Map(
+    (lineSupIds.length
+      ? await db.select({ id: supplier.id, name: supplier.name }).from(supplier).where(inArray(supplier.id, lineSupIds))
+      : []
+    ).map((x) => [x.id, x.name]),
+  );
   // 부품 찾기: 수리 차 차종에 맞는 품목 먼저, 단가는 업체 단가표 → 매입가 + 부품 이윤율(정책값)
   const partCtx: PartCtx = draft
     ? await (async () => {
@@ -1011,9 +1024,10 @@ export default async function EstimatePage({
         return {
           items,
           car: car ? carLabel(car) : "",
-          suppliers,
+          suppliers: suppliers.map((x) => ({ id: x.id, name: x.name, status: x.status, tail: supTail(x, SUPPLIER_STATUS) })),
           canAddSupplier: can(user, "supplier.manage"),
           defaults,
+          needSupplier: pol["estimate.order_supplier_required"] === 1,
         };
       })()
     : {
@@ -1022,6 +1036,7 @@ export default async function EstimatePage({
         suppliers: [],
         canAddSupplier: false,
         defaults: { supplierId: null, vatMode: "excluded" },
+        needSupplier: false,
       };
   // 부품 같은 공임 줄(작성 중만, 대표 2026-12-04)
   const partLike = draft
@@ -1706,6 +1721,13 @@ export default async function EstimatePage({
                           {l.partNo && (
                             <span className="block text-xs text-[var(--muted)]">
                               부품번호 {l.partNo}
+                            </span>
+                          )}
+                          {l.category === "part" && (l.supplierId || draft) && (
+                            <span className={`block text-xs ${l.supplierId ? "text-[var(--muted)]" : "text-[var(--warn)]"}`}>
+                              {l.supplierId
+                                ? `주문 업체 ${lineSup.get(l.supplierId) ?? ""}`
+                                : "주문 업체 안 고름: 발주 때 공장장이 고릅니다"}
                             </span>
                           )}
                           {l.category === "part" && !l.stockItemId && (
