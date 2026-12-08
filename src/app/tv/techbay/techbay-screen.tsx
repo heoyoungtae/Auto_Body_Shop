@@ -158,7 +158,6 @@ export function TechbayScreen({ initial, k, signedIn, help }: { initial: TvData;
           <div className="tv-row tb th">
             <span>차량번호</span>
             <span>차종</span>
-            <span>주문번호</span>
             <span>공정</span>
             <span>지금 하는 일 · 공정 진행</span>
             <span className="r">입고</span>
@@ -169,7 +168,6 @@ export function TechbayScreen({ initial, k, signedIn, help }: { initial: TvData;
                 <div key={c.id} className={`tv-row tb${c.late ? " late" : ""}${c.state === "hold" ? " hold" : ""}`} style={{ ["--c" as string]: TB_STAGES[c.stage]?.color }}>
                   <span className="plate">{plateText(c.plate)}</span>
                   <span className="model">{c.model}</span>
-                  <span className="ord">{c.orderNo ?? "-"}</span>
                   {/* 작업 중인 공정 모두(관제 작업 차례), 여러 개면 작게 촘촘히 */}
                   <span className={`tb-now${(c.now?.length ?? 1) > 1 ? " many" : ""}`}>
                     {(c.now ?? [c.stage]).filter((st) => TB_STAGES[st]).map((st) => (
@@ -242,11 +240,10 @@ const TB_CSS = `
 .tb-tile b{font-size:2.1em;line-height:1.1;font-variant-numeric:tabular-nums}
 .tb-tile small{font-size:.7em;color:#9fb0c6;white-space:nowrap}
 .tb-main{flex:1;min-height:0;display:flex;flex-direction:column;padding:.7em 1.6em .5em}
-.tv-row.tb{grid-template-columns:10.5em 8em 8em 12em minmax(0,1fr) 4.5em 7em}
+.tv-row.tb{grid-template-columns:10.5em 9em 12em minmax(0,1fr) 4.5em 7em}
 .tb-now{display:flex;flex-wrap:wrap;gap:.2em;align-items:center}.tb-now.many .tv-chip{font-size:.9em;padding:0 .45em}
-.tv-row.tb .ord{color:#c8d5e6;font-variant-numeric:tabular-nums}
 .tv-row.tb .indate{color:#9fb0c6;font-variant-numeric:tabular-nums}
 .tb-wait{background:none!important;border:3px solid var(--c);color:#eef3fa;padding:0 .5em}
 .tv-segs.tb i{background:var(--c)}.tv-segs.tb i.g{margin-left:.35em}.tv-segs.tb i.f{opacity:.25}.tv-segs.tb i.n{box-shadow:0 0 0 2px #ffffff}
-@media (max-width:900px){.tb-flow{flex-wrap:wrap}.tb-arr{display:none}.tb-tile{flex:1 0 22%}.tb-main{flex:none}.tv-row.tb{grid-template-columns:minmax(0,1fr) auto auto}.tv-row.tb .ord,.tv-row.tb .indate,.tv-row.tb>span:nth-child(5){display:none}}
+@media (max-width:900px){.tb-flow{flex-wrap:wrap}.tb-arr{display:none}.tb-tile{flex:1 0 22%}.tb-main{flex:none}.tv-row.tb{grid-template-columns:minmax(0,1fr) auto auto}.tv-row.tb .indate,.tv-row.tb>span:nth-child(4){display:none}}
 `;
