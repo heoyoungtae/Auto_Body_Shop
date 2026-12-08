@@ -3,6 +3,8 @@
 // 같은 번호 안 차례: 한 번호 안의 견적 줄을 놓는 차례(처음 값은 예전 앱 차례 탈부착 → 판금 → 도장 → 부분도색 → 부품 → 기타).
 // 화면과 서버가 같이 쓰므로 DB를 부르지 않는다. 저장·불러오기는 estimate-basis-store.ts.
 import { BODY_PARTS, BODY_WORD_ORDER, DEFAULT_BODY_WORDS, isPart, type BodyWords } from "./body-map";
+import type { LaborCat } from "./labor";
+import { type CatRule, DEFAULT_CAT_RULES, normCatRules, normCodeCats } from "./line-cat-rules";
 
 /** 처음 부위 차례: 앞에서 뒤로, 같은 자리면 운전석 먼저(앞 → 앞쪽 옆 → 가운데 → 뒤쪽 옆 → 뒤) */
 export const DEFAULT_PART_ORDER: string[] = [
@@ -135,39 +137,15 @@ export const DEFAULT_CAT_WORDS: CatWords = {
   etc: ["외주", "보정", "탁송", "세차"],
 };
 
-/**
- * 범퍼 탈부착도 '범퍼 오버홀'로 넣기(대표 2026-12-08 '만들고 끈 채로 두기'). 처음엔 꺼짐.
- * 켜면 도장·판금 때문에 떼었다 붙이는 앞·뒤범퍼 탈부착 줄(RI-bumper, 이름에 범퍼+탈부착 낱말)을 범퍼 오버홀로 본다.
- * 범퍼 교환 때의 탈부착(이름에 '교환')은 그대로 탈부착. rates가 비면 모든 견적, 있으면 그 업체 단가표를 쓰는 견적만.
- */
-export type BumperDetach = { on: boolean; rates: string[] };
-export const DEFAULT_BUMPER_DETACH: BumperDetach = { on: false, rates: [] };
-export function normBumperDetach(raw: unknown): BumperDetach {
-  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const rates = Array.isArray(d.rates) ? [...new Set(d.rates.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()))].slice(0, 50) : [];
-  return { on: d.on === true, rates };
-}
-/** 이 견적(업체 단가표 고객 id, 없으면 일반)에 켜져 있는가 */
-export const bumperDetachOn = (b: BumperDetach | null | undefined, rateCustomerId?: string | null) => !!b?.on && (!b.rates.length || (!!rateCustomerId && b.rates.includes(rateCustomerId)));
-/** 범퍼를 떼었다 붙이는 줄인가(교환 때 탈부착은 아님). 이름은 띄어쓰기 뺀 것으로 본다 */
-export function isBumperDetachLine(l: { category?: string | null; laborCode?: string | null; name?: string | null }, detachWords: readonly string[] = DEFAULT_CAT_WORDS.detach): boolean {
-  if (l.category === "part") return false;
-  const code = l.laborCode ?? "";
-  const name = (l.name ?? "").replace(/\s+/g, "");
-  if (/교환/.test(name)) return false;
-  if (/^(RI|RR)-bumper$/.test(code)) return true;
-  // 코드 없이 적은 줄, 또는 업체 단가표에 따로 더한 '범퍼 탈부착' 항목(구분이 탈부착)
-  return (!code || l.category === "detach") && name.includes("범퍼") && nameHas(name, detachWords) && !/도장|도색|판금/.test(name);
-}
-
-export type EstimateBasis = { partOrder: string[]; catOrder: CatStep[]; calc: EstimateCalc; catWords: CatWords; bodyWords: BodyWords; bumperDetach: BumperDetach };
+export type EstimateBasis = { partOrder: string[]; catOrder: CatStep[]; calc: EstimateCalc; catWords: CatWords; bodyWords: BodyWords; catRules: CatRule[]; codeCats: Record<string, LaborCat> };
 export const DEFAULT_BASIS: EstimateBasis = {
   partOrder: DEFAULT_PART_ORDER,
   catOrder: DEFAULT_CAT_ORDER,
   calc: DEFAULT_CALC,
   catWords: DEFAULT_CAT_WORDS,
   bodyWords: DEFAULT_BODY_WORDS,
-  bumperDetach: DEFAULT_BUMPER_DETACH,
+  catRules: DEFAULT_CAT_RULES,
+  codeCats: {},
 };
 
 /** 낱말 묶음(차례가 정해진 키마다 낱말 목록). 저장된 것이 없는 키는 처음 값 */
@@ -254,7 +232,8 @@ export const normBasis = (raw: unknown): EstimateBasis => {
     calc: normCalc(d.calc),
     catWords: normCatWords(d.catWords),
     bodyWords: normBodyWords(d.bodyWords),
-    bumperDetach: normBumperDetach(d.bumperDetach),
+    catRules: normCatRules(d.catRules),
+    codeCats: normCodeCats(d.codeCats),
   };
 };
 

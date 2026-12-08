@@ -17,7 +17,6 @@ import { loadRules, loadWords } from "@/modules/partner/techbay-check";
 import { type CheckedLine, defaultDecision, itemLabel, type LineDecision, NOT_OURS, methodIn, REQ_METHOD_LABEL, resolveCheck } from "@/modules/partner/techbay-items";
 import { compileRules } from "@/modules/partner/techbay-rule-set";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
-import { bumperDetachOn } from "@/modules/repair/estimate-basis";
 import { LINE_CATEGORIES, normCategory, type LineCategory } from "@/modules/repair/estimate-rules";
 import { ruleCategory } from "@/modules/repair/line-recategorize";
 import { PROCESSES, processLabel } from "@/modules/repair/work-rules";
@@ -139,8 +138,9 @@ export async function catSamples(db: Db): Promise<Sample[]> {
   if (!ests.length) return [];
   const atOf = new Map(ests.map((e) => [e.id, e.at.toISOString()]));
   const out: Sample[] = [];
-  const { calc, catWords, bumperDetach } = await loadBasis(db);
-  const boOf = new Map(ests.map((e) => [e.id, bumperDetachOn(bumperDetach, e.rate)]));
+  const basis = await loadBasis(db);
+  const { calc, catWords } = basis;
+  const rateOf = new Map(ests.map((e) => [e.id, e.rate]));
   for (let i = 0; i < ests.length; i += 200) {
     const ids = ests.slice(i, i + 200).map((e) => e.id);
     const lines = await db.select().from(estimateLine).where(inArray(estimateLine.estimateId, ids));
@@ -150,7 +150,7 @@ export async function catSamples(db: Db): Promise<Sample[]> {
     for (const l of lines) {
       const cat = normCategory(l.category);
       if (cat === "part") continue;
-      const rule = ruleCategory({ ...l, category: "etc" }, l.damageId ? dById.get(l.damageId) : null, calc, catWords, boOf.get(l.estimateId));
+      const rule = ruleCategory({ ...l, category: "etc" }, l.damageId ? dById.get(l.damageId) : null, calc, catWords, basis, rateOf.get(l.estimateId));
       out.push({ key: catKey(l, rule), keyLabel: `${l.name} (규칙: ${LINE_CATEGORIES[rule]})`, ans: cat, label: LINE_CATEGORIES[cat], at: atOf.get(l.estimateId) ?? "", rule });
     }
   }

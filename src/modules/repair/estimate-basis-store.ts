@@ -10,7 +10,8 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { BODY_TYPES, partLabel, type BodyType } from "./body-map";
 import { LINE_CATEGORIES, type LineCategory } from "./estimate-rules";
-import { CAT_STEPS, type CatStep, damagesInPartOrder, DEFAULT_BASIS, type EstimateBasis, type EstimateCalc, normBasis, normBumperDetach, normCalc } from "./estimate-basis";
+import { CAT_STEPS, type CatStep, damagesInPartOrder, DEFAULT_BASIS, type EstimateBasis, type EstimateCalc, normBasis, normCalc } from "./estimate-basis";
+import { baseCodeCat, CAT_RULES_MAX, catRuleText, normCatRule, normCodeCats } from "./line-cat-rules";
 
 const KEY = "estimate.basis";
 const HISTORY_MAX = 50;
@@ -120,15 +121,62 @@ export async function saveWordSets(db: Db, actor: Actor, set: "catWords" | "body
   return put(db, actor, next, `${set === "catWords" ? "구분 낱말" : "차형 낱말"}: ${what || "차례 바꿈"}`, now);
 }
 
-/** 범퍼 탈부착도 범퍼 오버홀로 넣기(켜고 끄기·업체 고르기) */
-export async function saveBumperDetach(db: Db, actor: Actor, raw: { on: boolean; rates: string[] }, rateNames: Record<string, string> = {}, now = new Date()) {
+// ── 항목 구분 기준(대표 2026-12-08 "제안대로 진행") ─────────────────
+export type CatRuleOp = { op: "save"; rule: unknown } | { op: "toggle" | "delete" | "up" | "down"; id: string };
+
+/** ② 진단 조건별 구분 규칙 고치기(한 줄 저장·켜고 끄기·지우기·▲▼) */
+export async function saveCatRule(db: Db, actor: Actor, o: CatRuleOp, rateName: (id: string) => string = () => "고른 업체", now = new Date()) {
   const cur = await loadBasis(db);
-  const b = normBumperDetach(raw);
-  const who = b.rates.length ? b.rates.map((id) => rateNames[id] ?? "고른 업체").join("·") : "모든 견적";
-  return put(db, actor, { ...cur, bumperDetach: b }, `범퍼 탈부착도 범퍼 오버홀로: ${b.on ? `켬(${who})` : "끔"}`, now);
+  const rules = cur.catRules.map((r) => ({ ...r }));
+  const cat = (c: string) => LINE_CATEGORIES[c as LineCategory] ?? c;
+  let what = "";
+  if (o.op === "save") {
+    const r = normCatRule(o.rule, `u${now.getTime().toString(36)}`);
+    if (!r) throw new UserError("줄 종류와 구분을 골라 주세요");
+    const i = rules.findIndex((x) => x.id === r.id);
+    if (i >= 0) rules[i] = r;
+    else {
+      if (rules.length >= CAT_RULES_MAX) throw new UserError(`규칙은 ${CAT_RULES_MAX}줄까지입니다`);
+      rules.push(r);
+    }
+    what = `${i >= 0 ? "고침" : "더함"}: ${r.name || catRuleText(r, rateName, cat)}${r.on ? "" : "(꺼짐)"}`;
+  } else {
+    const i = rules.findIndex((x) => x.id === o.id);
+    if (i < 0) throw new UserError("규칙을 찾지 못했습니다. 화면을 새로 고쳐 주세요");
+    const r = rules[i];
+    const label = r.name || catRuleText(r, rateName, cat);
+    if (o.op === "toggle") {
+      r.on = !r.on;
+      what = `${r.on ? "켬" : "끔"}: ${label}`;
+    } else if (o.op === "delete") {
+      rules.splice(i, 1);
+      what = `지움: ${label}`;
+    } else {
+      const j = o.op === "up" ? i - 1 : i + 1;
+      if (j < 0 || j >= rules.length) throw new UserError("더 옮길 수 없습니다");
+      [rules[i], rules[j]] = [rules[j], rules[i]];
+      what = `차례 ${o.op === "up" ? "위로" : "아래로"}: ${label}`;
+    }
+  }
+  return put(db, actor, { ...cur, catRules: rules }, `항목 구분 규칙 ${what}`, now);
 }
 
-const RESET_WHAT = { part: "부위 차례를 처음 값으로", cat: "같은 번호 안 차례를 처음 값으로", calc: "계산 비율·작은 부품 낱말을 처음 값으로", words: "구분·차형 낱말을 처음 값으로", all: "견적 기준을 모두 처음 값으로" } as const;
+/** ① 공임 항목별 구분 저장(코드 → 구분). 처음 값과 같은 것은 빼고 저장 */
+export async function saveCodeCats(db: Db, actor: Actor, input: Record<string, string>, names: Record<string, string> = {}, now = new Date()) {
+  const cur = await loadBasis(db);
+  const merged: Record<string, string> = { ...cur.codeCats };
+  for (const [k, v] of Object.entries(input)) {
+    if (!v || baseCodeCat(k) === v) delete merged[k];
+    else merged[k] = v;
+  }
+  const next = normCodeCats(merged);
+  const changed = [...new Set([...Object.keys(cur.codeCats), ...Object.keys(next)])].filter((k) => cur.codeCats[k] !== next[k]);
+  const cat = (c?: string | null) => (c ? (LINE_CATEGORIES[c as LineCategory] ?? c) : "?");
+  const what = changed.map((k) => `${names[k] ?? k} ${cat(cur.codeCats[k] ?? baseCodeCat(k))}→${cat(next[k] ?? baseCodeCat(k))}`).join(", ");
+  return put(db, actor, { ...cur, codeCats: next }, `공임 항목 구분: ${what || "바꿈"}`, now);
+}
+
+const RESET_WHAT = { part: "부위 차례를 처음 값으로", cat: "같은 번호 안 차례를 처음 값으로", calc: "계산 비율·작은 부품 낱말을 처음 값으로", words: "차형 낱말을 처음 값으로", cats: "항목 구분 기준(규칙·공임 항목 구분·낱말)을 처음 값으로", all: "견적 기준을 모두 처음 값으로" } as const;
 export type ResetWhich = keyof typeof RESET_WHAT;
 export const isResetWhich = (s: string): s is ResetWhich => s in RESET_WHAT;
 
@@ -139,9 +187,10 @@ export async function resetBasis(db: Db, actor: Actor, which: ResetWhich, now = 
     partOrder: which === "part" || which === "all" ? DEFAULT_BASIS.partOrder : cur.partOrder,
     catOrder: which === "cat" || which === "all" ? DEFAULT_BASIS.catOrder : cur.catOrder,
     calc: which === "calc" || which === "all" ? DEFAULT_BASIS.calc : cur.calc,
-    catWords: which === "words" || which === "all" ? DEFAULT_BASIS.catWords : cur.catWords,
+    catWords: which === "cats" || which === "all" ? DEFAULT_BASIS.catWords : cur.catWords,
     bodyWords: which === "words" || which === "all" ? DEFAULT_BASIS.bodyWords : cur.bodyWords,
-    bumperDetach: which === "words" || which === "all" ? DEFAULT_BASIS.bumperDetach : cur.bumperDetach,
+    catRules: which === "cats" || which === "all" ? DEFAULT_BASIS.catRules : cur.catRules,
+    codeCats: which === "cats" || which === "all" ? DEFAULT_BASIS.codeCats : cur.codeCats,
   };
   return put(db, actor, next, RESET_WHAT[which], now);
 }

@@ -33,6 +33,8 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
     onboard: !isDefaultPeople(pb, "onboard"),
     reviewItems: !isDefaultPeople(pb, "review") || !isDefaultPeople(pb, "exit"),
     lineCat: !isDefaultBasis(basis, "catWords"),
+    lineCatRules: !isDefaultBasis(basis, "catRules"),
+    codeCat: !isDefaultBasis(basis, "codeCats"),
     bodyType: !isDefaultBasis(basis, "bodyWords"),
     fiveS: !isDefaultQuality(qb, "zones") || !isDefaultQuality(qb, "daily"),
     survey: !isDefaultQuality(qb, "survey"),

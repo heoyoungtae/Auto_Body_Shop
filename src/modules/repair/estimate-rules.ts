@@ -1,8 +1,13 @@
 // 견적 규칙(STD-03 4절, 법정 서식 별지 제89호의3). 화면과 서버가 같이 쓴다(DB 없음).
-import { gradeWon, GROUP_LABEL, laborWon, paintWon, partGroup, type LaborTable, type PaintGrade } from "./labor";
+import { gradeWon, GROUP_LABEL, type LaborCat, laborWon, paintWon, partGroup, type LaborTable, type PaintGrade } from "./labor";
 import { partName, type Issue } from "./rules";
 import { NO_RATE_NOTE, partnerWon, sheetCode, sheetKindOf, type PartnerRates } from "./partner-rate-rules";
-import { DEFAULT_CALC, type EstimateCalc, isBumperDetachLine } from "./estimate-basis";
+import { DEFAULT_CALC, type EstimateCalc } from "./estimate-basis";
+import { type CatRule, codeCat, DEFAULT_CAT_RULES, ruleCatOf } from "./line-cat-rules";
+
+/** 항목 구분 기준(② 진단 조건별 규칙·① 공임 항목별 구분) */
+export type LineCatBasis = { catRules: CatRule[]; codeCats: Record<string, LaborCat> };
+export const DEFAULT_LINE_CAT_BASIS: LineCatBasis = { catRules: DEFAULT_CAT_RULES, codeCats: {} };
 
 /** 법정 서식 부품 코드(서식 하단 7번) */
 export const PART_CODES = { A: "A 신품(제작사·부품업체, 보증부품 포함)", B: "B 재제조품", C: "C 중고품(재생품 포함)", D: "D 인증대체부품", F: "F 수입부품" } as const;
@@ -97,7 +102,7 @@ const pctOf = (won: number, pct: number) => Math.round((won * pct) / 100 / 10) *
  * 부분도색은 판 단가의 50%(업체 단가표는 SPOT-부위), 안쪽(내판)은 판 도장의 50%, 작은 부품은 그 부품 공임(대표 2026-12-01).
  * 비율과 작은 부품 낱말은 설정 › 견적 기준 › 계산 비율(calc)에서 고친다.
  */
-export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, pairOnce = true, bumperOvh = false): LineDraft[] {
+export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, pairOnce = true, cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS): LineDraft[] {
   const smallPartOf = (sub: string | null | undefined) => smallOf(sub, calc);
   const out: LineDraft[] = [];
   const base = { payer: kind, partCode: null, qty: 1, unitWon: 0, laborMinutes: 0, laborWon: 0 };
@@ -227,6 +232,13 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
       if (pk) pairLines.set(pk, line);
     }
   }
+  // 항목 구분(설정 › 견적 기준 › 항목 구분 기준, 대표 2026-12-08): ② 진단 조건별 → ① 공임 항목별. 부품 줄·규칙이 넣는 작업 항목(아래)은 그대로
+  for (const l of out) {
+    if (l.category === "part" || !l.laborCode) continue;
+    const d = l.damageId ? byId.get(l.damageId) : undefined;
+    const c = ruleCatOf(cats.catRules, l, d, (sub) => !!smallPartOf(sub), p?.customerId) ?? codeCat(l.laborCode, cats.codeCats);
+    if (c) l.category = c;
+  }
   // 규칙이 넣는 작업 항목(대표 2026-12-07): 같은 번호에 같은 작업 줄이 이미 있으면 넣지 않는다
   for (const d of damages) {
     for (const r of rulesFor(d, rules, calc, p?.customerId)) {
@@ -241,8 +253,6 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
       }
     }
   }
-  // 범퍼 탈부착도 범퍼 오버홀로(설정 › 견적 기준 › 구분·차형 낱말, 처음엔 꺼짐, 대표 2026-12-08). 교환 때 탈부착은 그대로
-  if (bumperOvh) for (const l of out) if (l.category !== "bumper" && isBumperDetachLine(l)) l.category = "bumper";
   return out;
 }
 
