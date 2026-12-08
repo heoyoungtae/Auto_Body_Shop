@@ -21,6 +21,7 @@ import { userSignature } from "@/modules/auth/signature";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, LINE_CATEGORIES, lineKeyOf, overrunOf, totals, type DetachRule, type EstimateKind, type LineDraft } from "./estimate-rules";
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
+import { isGradeKey, sheetWonOf, tierOf } from "./sheet-grade-rules";
 import { isOrigin, partnerWon } from "./partner-rate-rules";
 import { carOfRo, estimatePart, freeStock, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
 import { isVatMode, splitVat } from "@/modules/purchase/rules";
@@ -459,6 +460,35 @@ export async function lineToPart(db: Db, actor: Actor, estimateId: string, lineI
   await saveLine(db, actor, estimateId, { id: l.id, payer: l.payer, category: "part", name: l.name, partCode: "A", partNo: "", qty: 1, unitWon: 0, unitVat: "excluded", laborMinutes: 0, laborWon: null, note: l.note ?? "", stockItemId: itemId }, now);
   const e = await estRow(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.line_to_part", entityType: "estimate", entityId: e.docNo, before: { name: l.name, category: l.category, labor: l.laborWon }, after: { item: itemId } });
+}
+
+/**
+ * 판금 단계 고르기(대표 2026-12-09, 테크베이 판금 가이드라인): 견적 판금 줄에서 단계를 고르면 그 진단 줄의 판금 줄 금액이 단계표 금액으로 바뀐다.
+ * 단계(경·중·심)는 진단 줄에 둬 다시 계산·변경 견적에도 남는다. 심은 정한 금액(범위 안), 비우면 가장 낮은 금액. 보증 줄은 원래 금액만 바꾼다.
+ */
+export async function setSheetGrade(db: Db, actor: Actor, estimateId: string, lineId: string, grade: string, won: number | null) {
+  mustWrite(actor);
+  const e = await estRow(db, estimateId);
+  mustDraft(e);
+  const [l] = await db.select().from(estimateLine).where(and(eq(estimateLine.id, lineId), eq(estimateLine.estimateId, estimateId)));
+  if (!l || !l.damageId || !l.laborCode?.startsWith("SHT-")) throw new EstimateError("판금 줄에서만 판금 단계를 고릅니다");
+  const rc = await ratesForEstimate(db, e);
+  const g = rc.partner?.sheet;
+  if (!g) throw new EstimateError("판금 단계는 테크베이 견적에서만 씁니다");
+  if (!isGradeKey(grade)) throw new EstimateError("판금 단계를 골라 주세요");
+  const tier = tierOf(g, grade)!;
+  if (tier.maxWon != null && won != null && (won < tier.won || won > tier.maxWon)) throw new EstimateError(`${tier.name}은(는) ${tier.won.toLocaleString("ko-KR")}~${tier.maxWon.toLocaleString("ko-KR")}원 사이로 적어 주세요`);
+  const [d] = await db.select().from(roDamage).where(eq(roDamage.id, l.damageId));
+  if (!d) throw new EstimateError("판금 줄의 진단 번호를 찾을 수 없습니다");
+  const sheetWon = tier.maxWon != null ? won : null;
+  await db.update(roDamage).set({ sheetGrade: grade, sheetWon, updatedAt: new Date() }).where(eq(roDamage.id, d.id));
+  const next = sheetWonOf(g, { sheetGrade: grade, sheetWon }).won;
+  const lines = await db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, estimateId), eq(estimateLine.damageId, d.id)));
+  for (const x of lines.filter((x) => x.laborCode?.startsWith("SHT-")))
+    await db.update(estimateLine).set(x.warrantyWon != null ? { warrantyWon: next } : { laborWon: next, laborMinutes: 0 }).where(eq(estimateLine.id, x.id));
+  await recalc(db, estimateId);
+  await writeAudit(db, { actorId: actor.id, action: "estimate.sheet_grade", entityType: "estimate", entityId: e.docNo, before: { grade: d.sheetGrade, won: l.laborWon }, after: { grade, won: next } });
+  return { tier, won: next };
 }
 
 export async function removeLine(db: Db, actor: Actor, estimateId: string, lineId: string) {

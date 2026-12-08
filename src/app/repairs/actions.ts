@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDamage, removePhoto, reopenDiagnosis, reopenIntake, saveDamage, settleTechbayGap, saveIntake, signIntake, startRepair, TechbayCheckNeeded, type DamageInput, type IntakeInput } from "@/modules/repair/service";
 import { parseCells } from "@/modules/repair/body-map";
-import { addDamageForLine, addNewPartLine, lineToPart, createEstimate, issueEstimate, moveLineDamage, moveLineOrder, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { addDamageForLine, addNewPartLine, lineToPart, createEstimate, setSheetGrade, issueEstimate, moveLineDamage, moveLineOrder, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { clearAosEstimate, importAosEstimate, uploadAosEstimate } from "@/modules/repair/aos-estimate";
 import { approveInStore, recordInsurerApproval, sendApprovalLink, partnerApproveOn, recordPartnerApproval } from "@/modules/repair/estimate-approval";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -391,6 +391,9 @@ export async function estimateAction(form: FormData) {
     } else if (intent === "toPart") {
       await lineToPart(db, user, id, s("lineId"), s("itemId"));
       msg = "공임 줄을 부품 줄로 바꿨습니다. 부품 코드·단가를 확인하세요(부품은 자동 발주 품목에 잡힙니다)";
+    } else if (intent === "sheetGrade") {
+      const r = await setSheetGrade(db, user, id, s("lineId"), s("sheetGrade"), n("sheetWon"));
+      msg = `판금 단계를 ${r.tier.name}(${r.won.toLocaleString("ko-KR")}원)으로 정했습니다`;
     } else if (intent === "removeLine") {
       await removeLine(db, user, id, s("lineId"));
       msg = "항목을 지웠습니다";

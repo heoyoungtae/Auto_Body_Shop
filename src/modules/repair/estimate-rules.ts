@@ -2,6 +2,7 @@
 import { gradeWon, GROUP_LABEL, type LaborCat, laborWon, paintWon, partGroup, type LaborTable, type PaintGrade } from "./labor";
 import { partName, type Issue } from "./rules";
 import { NO_RATE_NOTE, partnerWon, sheetCode, sheetKindOf, type PartnerRates } from "./partner-rate-rules";
+import { sheetWonOf } from "./sheet-grade-rules";
 import { DEFAULT_CALC, type EstimateCalc } from "./estimate-basis";
 import { type CatRule, codeCat, DEFAULT_CAT_RULES, ruleCatOf } from "./line-cat-rules";
 
@@ -71,6 +72,9 @@ type Damage = {
   innerPanel?: boolean | null;
   /** 탈부착·재조립 함께 */
   withDetach?: boolean | null;
+  /** 판금 단계·협의 금액(테크베이 판금 단계표, 대표 2026-12-09) */
+  sheetGrade?: string | null;
+  sheetWon?: number | null;
 };
 
 /** 도장하지 않는 부위 묶음(유리·램프·그릴·휠은 교환·탈부착만) */
@@ -114,6 +118,8 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
     if (t[code] == null) return null;
     if (p) {
       const c = code.startsWith("SHT-") ? sheetCode(code, sheetKindOf(d)) : code;
+      // 테크베이: 판금은 판금 단계표 금액(처음 경 — 견적 판금 줄에서 경·중·심을 바꾼다)
+      if (p.sheet && code.startsWith("SHT-")) return { ...base, damageId: d.id, category, laborCode: c, name, laborMinutes: 0, laborWon: sheetWonOf(p.sheet, d).won };
       return { ...base, damageId: d.id, category, laborCode: c, name, ...fixed(c) };
     }
     return { ...base, damageId: d.id, category, laborCode: code, name, laborMinutes: t[code], laborWon: laborWon(t[code], t) };
