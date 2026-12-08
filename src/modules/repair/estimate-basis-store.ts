@@ -124,7 +124,7 @@ export async function saveWordSets(db: Db, actor: Actor, set: "catWords" | "body
 // ── 항목 구분 기준(대표 2026-12-08 "제안대로 진행") ─────────────────
 export type CatRuleOp = { op: "save"; rule: unknown } | { op: "toggle" | "delete" | "up" | "down"; id: string };
 
-/** ② 진단 조건별 구분 규칙 고치기(한 줄 저장·켜고 끄기·지우기·▲▼) */
+/** ① 진단 조건별 구분 규칙 고치기(한 줄 저장·켜고 끄기·지우기·▲▼) */
 export async function saveCatRule(db: Db, actor: Actor, o: CatRuleOp, rateName: (id: string) => string = () => "고른 업체", now = new Date()) {
   const cur = await loadBasis(db);
   const rules = cur.catRules.map((r) => ({ ...r }));
@@ -161,7 +161,7 @@ export async function saveCatRule(db: Db, actor: Actor, o: CatRuleOp, rateName: 
   return put(db, actor, { ...cur, catRules: rules }, `항목 구분 규칙 ${what}`, now);
 }
 
-/** ① 공임 항목별 구분 저장(코드 → 구분). 처음 값과 같은 것은 빼고 저장 */
+/** ② 공임 항목별 구분 저장(코드 → 구분). 처음 값과 같은 것은 빼고 저장 */
 export async function saveCodeCats(db: Db, actor: Actor, input: Record<string, string>, names: Record<string, string> = {}, now = new Date()) {
   const cur = await loadBasis(db);
   const merged: Record<string, string> = { ...cur.codeCats };

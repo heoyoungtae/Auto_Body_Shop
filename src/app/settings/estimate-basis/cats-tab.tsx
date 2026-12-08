@@ -1,5 +1,5 @@
 // 설정 › 견적 기준 › 항목 구분 기준(대표 2026-12-08 "기존 규칙에 구분을 정하는 기준은 어디에?" → "제안대로 진행").
-// ② 진단 조건별 구분 표, ① 공임 항목별 구분, ③ 손으로 적은 줄 낱말을 한 탭에서 본다. 위에서부터 이 차례로 정한다(부품 줄은 늘 부품).
+// ① 진단 조건별 구분 표, ② 공임 항목별 구분, ③ 손으로 적은 줄 낱말을 한 탭에서 본다(번호 = 적용 차례, 대표 2026-12-08 "1, 2, 3 순서는?"). 위에서부터 이 차례로 정한다(부품 줄은 늘 부품).
 import Link from "next/link";
 import { LINE_CATEGORIES, type LineCategory } from "@/modules/repair/estimate-rules";
 import { CAT_WORD_ORDER, DEFAULT_BASIS, type EstimateBasis } from "@/modules/repair/estimate-basis";
@@ -23,8 +23,8 @@ export function CatsTab({ basis, canEdit, rates, labor, edit }: { basis: Estimat
   const rulesChanged = JSON.stringify(basis.catRules) !== JSON.stringify(DEFAULT_BASIS.catRules) || Object.keys(basis.codeCats).length > 0 || JSON.stringify(basis.catWords) !== JSON.stringify(DEFAULT_BASIS.catWords);
   return (
     <div className="space-y-4">
-      <p className="text-xs text-[var(--muted)]">견적 줄의 항목 구분(8가지)은 이 차례로 정합니다: 부품 줄은 늘 부품 → ② 진단 조건별 규칙(위에서부터 처음 맞는 줄) → ① 공임 항목별 구분 → ③ 코드 없이 적은 줄은 이름 낱말. 새로 만드는 견적과 '항목 구분 다시 분류' 제안부터 씁니다(이미 만든 견적은 그대로).</p>
-      <Card title={`② 진단 조건별 구분 · ${basis.catRules.length}줄`} help={{ kind: "panel", id: "set.catRules" }} actions={canEdit && basis.catRules.length < CAT_RULES_MAX ? <Link href={`${BACK}&edit=new#cat-rule-form`} className={buttonClass("secondary")}>＋ 규칙 더하기</Link> : undefined}>
+      <p className="text-xs text-[var(--muted)]">견적 줄의 항목 구분(8가지)은 이 차례로 정합니다: 부품 줄은 늘 부품 → ① 진단 조건별 규칙(위에서부터 처음 맞는 줄) → ② 공임 항목별 구분 → ③ 코드 없이 적은 줄은 이름 낱말. 새로 만드는 견적과 '항목 구분 다시 분류' 제안부터 씁니다(이미 만든 견적은 그대로).</p>
+      <Card title={`① 진단 조건별 구분 · ${basis.catRules.length}줄`} help={{ kind: "panel", id: "set.catRules" }} actions={canEdit && basis.catRules.length < CAT_RULES_MAX ? <Link href={`${BACK}&edit=new#cat-rule-form`} className={buttonClass("secondary")}>＋ 규칙 더하기</Link> : undefined}>
         <ol className="divide-y divide-[var(--line)]">
           {basis.catRules.map((r, i) => (
             <li key={r.id} className={`flex flex-wrap items-center gap-2 py-2 ${r.on ? "" : "opacity-60"}`}>
@@ -52,7 +52,7 @@ export function CatsTab({ basis, canEdit, rates, labor, edit }: { basis: Estimat
         {canEdit && (edit === "new" || editing) && <RuleForm rule={editing ?? null} rates={rates} />}
       </Card>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
-        <Card title="① 공임 항목별 구분" help={{ kind: "panel", id: "set.codeCats" }}>
+        <Card title="② 공임 항목별 구분" help={{ kind: "panel", id: "set.codeCats" }}>
           <CodeCats basis={basis} canEdit={canEdit} labor={labor} />
         </Card>
         <Card title="③ 손으로 적은 줄 낱말" help={{ kind: "panel", id: "set.catWords" }}>
@@ -81,7 +81,7 @@ export function CatsTab({ basis, canEdit, rates, labor, edit }: { basis: Estimat
       {canEdit && rulesChanged && (
         <form action={resetBasisAction}>
           <input type="hidden" name="which" value="cats" />
-          <SubmitButton variant="secondary">항목 구분 기준(②·①·③)을 모두 처음 값으로</SubmitButton>
+          <SubmitButton variant="secondary">항목 구분 기준(①·②·③)을 모두 처음 값으로</SubmitButton>
         </form>
       )}
     </div>
@@ -163,7 +163,7 @@ function CodeCats({ basis, canEdit, labor }: { basis: EstimateBasis; canEdit: bo
   );
   return (
     <>
-      <p className="mb-2 text-xs text-[var(--muted)]">공임 항목마다 견적 줄 구분입니다. ② 규칙에 맞지 않는 줄은 이 구분을 씁니다. 바꾼 줄은 색으로 표시합니다. 업체 단가표의 판금 항목(손상 정도별)은 같은 부위 판금 항목의 구분을 따릅니다.</p>
+      <p className="mb-2 text-xs text-[var(--muted)]">공임 항목마다 견적 줄 구분입니다. ① 규칙에 맞지 않는 줄은 이 구분을 씁니다. 바꾼 줄은 색으로 표시합니다. 업체 단가표의 판금 항목(손상 정도별)은 같은 부위 판금 항목의 구분을 따릅니다.</p>
       {canEdit ? (
         <form action={saveCodeCatsAction} className="space-y-2">
           {table}

@@ -1,9 +1,9 @@
 // 견적 항목 구분 기준(대표 2026-12-08 "기존 규칙에 구분을 정하는 기준은 어디에?" → "제안대로 진행").
 // 예전에는 앱 안에 박혀 있던 것을 설정 › 견적 기준 › 항목 구분 기준에서 보고 고친다.
-//  ① 공임 항목별 구분: 공임 코드마다 구분(처음 값 = 코드 머리로 정하던 그대로, catOf)
-//  ② 진단 조건별 구분: 줄 종류·부위·그 번호 진단(수리 방법·도장 범위·작은 부품)으로 구분을 정하는 표. 위에서부터 보고 처음 맞는 줄을 쓴다
+//  ① 진단 조건별 구분: 줄 종류·부위·그 번호 진단(수리 방법·도장 범위·작은 부품)으로 구분을 정하는 표. 위에서부터 보고 처음 맞는 줄을 쓴다
+//  ② 공임 항목별 구분: 공임 코드마다 구분(처음 값 = 코드 머리로 정하던 그대로, catOf)
 //  ③ 낱말: 코드 없이 손으로 적은 줄(estimate-basis CatWords)
-// 순서: 부품 줄은 늘 부품 → ② → ① → ③. 이 파일은 순수 함수만 둔다(estimate-rules 가 불러 쓰므로 그쪽을 불러오지 않는다).
+// 순서: 부품 줄은 늘 부품 → ① → ② → ③(번호 = 적용 차례, 대표 2026-12-08). 이 파일은 순수 함수만 둔다(estimate-rules 가 불러 쓰므로 그쪽을 불러오지 않는다).
 import { GROUP_LABEL, LABOR_CATS, partGroup, type LaborCat, type PartGroup } from "./labor";
 
 /** 줄 종류(공임 코드 머리로 안다) */
@@ -43,7 +43,7 @@ export const DEFAULT_CAT_RULES: CatRule[] = [
   { id: "bumper-detach", on: false, name: "도장·판금 때 떼었다 붙이는 범퍼 탈부착 줄(교환 때는 아님)", parts: ["bumper"], kinds: ["ri"], methods: [], scope: "any", small: "any", cat: "bumper", rates: [] },
 ];
 
-/** 코드 머리로 정하던 구분(① 처음 값). 모르는 코드면 null */
+/** 코드 머리로 정하던 구분(② 처음 값). 모르는 코드면 null */
 export function baseCodeCat(code: string): LaborCat | null {
   if (!code) return null;
   if (/^(OUT-|CAL$|TOW$|WASH$)/.test(code)) return "etc";
@@ -55,7 +55,7 @@ export function baseCodeCat(code: string): LaborCat | null {
   if (/^(RR-|RI-)/.test(code)) return "detach";
   return null;
 }
-/** ① 공임 코드의 구분: 설정에서 바꾼 것 → 처음 값. 업체 판금 코드(SHT-bumper:d1)는 바탕 코드(SHT-bumper)로도 본다 */
+/** ② 공임 코드의 구분: 설정에서 바꾼 것 → 처음 값. 업체 판금 코드(SHT-bumper:d1)는 바탕 코드(SHT-bumper)로도 본다 */
 export function codeCat(code: string | null | undefined, codeCats: Record<string, LaborCat> = {}): LaborCat | null {
   if (!code) return null;
   const base = code.split(":")[0];
@@ -97,7 +97,7 @@ type CatLine = { laborCode?: string | null; name?: string | null };
 
 const hasDamageCond = (r: CatRule) => r.methods.length > 0 || r.scope !== "any" || r.small !== "any";
 
-/** ② 한 줄이 이 규칙에 맞는가. 진단 조건과 부위가 함께 있으면 그 번호 진단도 그 부위여야 한다(앞펜더 번호에 붙은 범퍼 탈부착은 범퍼 진단이 아님) */
+/** ① 한 줄이 이 규칙에 맞는가. 진단 조건과 부위가 함께 있으면 그 번호 진단도 그 부위여야 한다(앞펜더 번호에 붙은 범퍼 탈부착은 범퍼 진단이 아님) */
 export function ruleMatches(r: CatRule, l: CatLine, d: CatDamage, isSmall: (sub: string | null | undefined) => boolean, rateId?: string | null): boolean {
   if (!r.on) return false;
   if (r.rates.length && !(rateId && r.rates.includes(rateId))) return false;
@@ -114,7 +114,7 @@ export function ruleMatches(r: CatRule, l: CatLine, d: CatDamage, isSmall: (sub:
   return true;
 }
 
-/** ② 진단 조건별 구분: 위에서부터 처음 맞는 규칙의 구분, 없으면 null */
+/** ① 진단 조건별 구분: 위에서부터 처음 맞는 규칙의 구분, 없으면 null */
 export function ruleCatOf(rules: readonly CatRule[], l: CatLine, d: CatDamage, isSmall: (sub: string | null | undefined) => boolean, rateId?: string | null): LaborCat | null {
   for (const r of rules) if (ruleMatches(r, l, d, isSmall, rateId)) return r.cat;
   return null;
@@ -166,7 +166,7 @@ export function normCatRules(raw: unknown): CatRule[] {
   });
   return out.slice(0, CAT_RULES_MAX);
 }
-/** ① 바꾼 코드 구분만(처음 값과 같으면 빼서 저장) */
+/** ② 바꾼 코드 구분만(처음 값과 같으면 빼서 저장) */
 export function normCodeCats(raw: unknown): Record<string, LaborCat> {
   const d = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   const out: Record<string, LaborCat> = {};

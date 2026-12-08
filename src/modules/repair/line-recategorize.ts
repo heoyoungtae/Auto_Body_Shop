@@ -29,7 +29,7 @@ type RuleDamage = { part: string; subPart?: string | null; method: string; paint
 
 /**
  * 규칙으로 본 구분. 견적을 만들 때(buildLines)와 같은 기준(설정 › 견적 기준 › 항목 구분 기준, 대표 2026-12-08):
- * 부품 줄은 늘 부품 → ② 진단 조건별 규칙 → ① 공임 항목별 구분 → ③ 코드 없이 적은 줄은 이름 낱말. 알 수 없으면 지금 구분 그대로.
+ * 부품 줄은 늘 부품 → ① 진단 조건별 규칙 → ② 공임 항목별 구분 → ③ 코드 없이 적은 줄은 이름 낱말. 알 수 없으면 지금 구분 그대로.
  */
 export function ruleCategory(l: RuleLine, d?: RuleDamage, calc?: EstimateCalc, words: CatWords = DEFAULT_CAT_WORDS, cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS, rateId?: string | null): LineCategory {
   const now = normCategory(l.category);

@@ -67,7 +67,7 @@ export async function saveWordsAction(form: FormData) {
 const CATS = `${BACK}?tab=cats`;
 const rateNames = async () => Object.fromEntries((await partnerTables(await getDb())).map((t) => [t.id, t.name]));
 
-/** ② 규칙 한 줄 저장(더하기·고치기) */
+/** ① 규칙 한 줄 저장(더하기·고치기) */
 export async function saveCatRuleAction(form: FormData) {
   const user = await requireUser();
   const all = (k: string) => form.getAll(k).map(String);
@@ -89,7 +89,7 @@ export async function saveCatRuleAction(form: FormData) {
   redirect(noticeUrl(CATS, "항목 구분 규칙을 저장했습니다. 새로 만드는 견적과 '항목 구분 다시 분류' 제안부터 씁니다"));
 }
 
-/** ② 규칙 ▲▼·켜고 끄기·지우기 */
+/** ① 규칙 ▲▼·켜고 끄기·지우기 */
 export async function catRuleOpAction(form: FormData) {
   const user = await requireUser();
   const op = String(form.get("op") ?? "");
@@ -103,7 +103,7 @@ export async function catRuleOpAction(form: FormData) {
   redirect(noticeUrl(CATS, op === "delete" ? "규칙을 지웠습니다(바꾼 이력에서 되돌릴 수 있습니다)" : "규칙을 바꿨습니다"));
 }
 
-/** ① 공임 항목별 구분(칸 이름 c_<코드>) */
+/** ② 공임 항목별 구분(칸 이름 c_<코드>) */
 export async function saveCodeCatsAction(form: FormData) {
   const user = await requireUser();
   try {

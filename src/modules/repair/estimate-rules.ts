@@ -5,7 +5,7 @@ import { NO_RATE_NOTE, partnerWon, sheetCode, sheetKindOf, type PartnerRates } f
 import { DEFAULT_CALC, type EstimateCalc } from "./estimate-basis";
 import { type CatRule, codeCat, DEFAULT_CAT_RULES, ruleCatOf } from "./line-cat-rules";
 
-/** 항목 구분 기준(② 진단 조건별 규칙·① 공임 항목별 구분) */
+/** 항목 구분 기준(① 진단 조건별 규칙·② 공임 항목별 구분) */
 export type LineCatBasis = { catRules: CatRule[]; codeCats: Record<string, LaborCat> };
 export const DEFAULT_LINE_CAT_BASIS: LineCatBasis = { catRules: DEFAULT_CAT_RULES, codeCats: {} };
 
@@ -232,7 +232,7 @@ export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, 
       if (pk) pairLines.set(pk, line);
     }
   }
-  // 항목 구분(설정 › 견적 기준 › 항목 구분 기준, 대표 2026-12-08): ② 진단 조건별 → ① 공임 항목별. 부품 줄·규칙이 넣는 작업 항목(아래)은 그대로
+  // 항목 구분(설정 › 견적 기준 › 항목 구분 기준, 대표 2026-12-08): ① 진단 조건별 → ② 공임 항목별. 부품 줄·규칙이 넣는 작업 항목(아래)은 그대로
   for (const l of out) {
     if (l.category === "part" || !l.laborCode) continue;
     const d = l.damageId ? byId.get(l.damageId) : undefined;
