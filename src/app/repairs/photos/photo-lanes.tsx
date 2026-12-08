@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { setStageAction } from "./actions";
 
-export type LaneShot = { path: string; stage: string; fixed: boolean; at: string | null; taken: boolean; place: string | null; work: boolean };
+export type LaneShot = { path: string; stage: string; fixed: boolean; at: string | null; taken: boolean; wait: boolean; place: string | null; work: boolean };
 type Props = { shots: LaneShot[]; stages: Record<string, string>; order: string[]; workStages: string[]; canFix: boolean; pair: { before: string | null; after: string | null } };
 
 const src = (p: string) => `/api/files/${p}`;
@@ -56,7 +56,7 @@ export function PhotoLanes({ shots, stages, order, workStages, canFix, pair }: P
               </p>
               <div className="flex flex-wrap gap-1">
                 {l.xs.map(({ s, i }) => (
-                  <button key={s.path} type="button" onClick={() => open(i)} className="relative" title={[s.at, s.place].filter(Boolean).join(" · ") || "시각 모름"}>
+                  <button key={s.path} type="button" onClick={() => open(i)} className="relative" title={[s.at, s.place].filter(Boolean).join(" · ") || (s.wait ? "찍은 시각 읽는 중" : "찍은 시각 없음")}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={src(s.path)} alt={stages[s.stage]} loading="lazy" className="h-12 w-16 rounded object-cover" />
                     {s.fixed && <span className="absolute top-0 right-0 rounded-bl bg-[var(--accent)] px-0.5 text-[10px] text-[var(--accent-fg)]">✎</span>}
@@ -79,7 +79,7 @@ export function PhotoLanes({ shots, stages, order, workStages, canFix, pair }: P
           <b className="text-sm">{cmp ? "손상 전 · 완성" : one ? `${stages[one.stage]} ${cur! + 1}/${list.length}` : ""}</b>
           {!cmp && one && (
             <span className="text-xs text-[var(--muted)]">
-              {one.at ? `${one.taken ? "찍은 때" : "올린 때"} ${one.at}` : "찍은 시각 모름"}
+              {one.at ? `${one.taken ? "찍은 때" : "올린 때"} ${one.at}` : one.wait ? "찍은 시각 읽는 중(원본에서 차례로 채움)" : "원본에 찍은 시각 없음"}
               {one.place ? ` · ${one.place}` : ""}
             </span>
           )}

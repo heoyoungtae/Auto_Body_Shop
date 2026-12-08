@@ -24,6 +24,8 @@ export type RecPhoto = {
   /** 작업 사진이 붙은 공정 칸의 파츠 */
   part: string | null;
   techbay: boolean;
+  /** 테크베이 사진인데 원본에서 찍은 시각을 아직 못 읽음(관제 따라가기 때 채움) */
+  wait: boolean;
 };
 export type RecKind = "techbay" | "ins" | "gen";
 export type RecRow = {
@@ -132,7 +134,7 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
       if (m?.stage && isStage(m.stage)) stage = m.stage;
       // 작업 사진: 우리 앱에서 그 공정 칸에 올린 것은 그 공정, 결과보고서 사진(기록 없는 옛 사진 포함)은 찍은 시각으로
       else if (step) stage = m?.src === "app" ? stageOfProcess(step.process) : m?.takenAt ? stageAt(m.takenAt, trust.spans, o.margin, step.part).stage : "work";
-      return { path, stage, fixed: !!m?.stage, at, taken: !!m?.takenAt, place: placeAt(at, mv, part), part, techbay };
+      return { path, stage, fixed: !!m?.stage, at, taken: !!m?.takenAt, place: placeAt(at, mv, part), part, techbay, wait: techbay && !m };
     };
     const dmgs = damages.filter((d) => d.repairOrderId === r.id).sort((a, b) => a.seq - b.seq);
     const carPhotos: RecPhoto[] = [

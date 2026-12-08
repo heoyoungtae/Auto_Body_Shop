@@ -25,10 +25,10 @@ const ICON = (on: boolean) => `inline-flex h-9 w-9 items-center justify-center r
 
 function Counts({ r }: { r: RecRow }) {
   return (
-    <span className="inline-flex flex-wrap gap-1">
+    <span className="grid grid-cols-[repeat(4,3.75rem)] gap-1">
       {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => (
-        <span key={g} className={`rounded px-1.5 text-xs ${r.counts[g] ? "bg-[var(--surface-2)] text-[var(--muted)]" : "bg-[var(--danger-soft)] text-[var(--danger)]"}`}>
-          {GROUP_LABEL[g]} <b className={r.counts[g] ? "text-[var(--fg)]" : ""}>{r.counts[g]}</b>
+        <span key={g} className={`flex justify-between rounded px-1.5 text-xs whitespace-nowrap ${r.counts[g] ? "bg-[var(--ok-soft)] text-[var(--ok)]" : "bg-[var(--surface-2)] text-[var(--muted)]"}`}>
+          {GROUP_LABEL[g]} <b className="tabular-nums">{r.counts[g]}</b>
         </span>
       ))}
     </span>
@@ -36,7 +36,7 @@ function Counts({ r }: { r: RecRow }) {
 }
 
 const shotsOf = (r: RecRow): LaneShot[] =>
-  r.photos.map((p) => ({ path: p.path, stage: p.stage, fixed: p.fixed, at: p.at ? seoulDateTime(p.at).slice(5, 16) : null, taken: p.taken, place: p.place, work: (WORK_STAGES as string[]).includes(p.stage) }));
+  r.photos.map((p) => ({ path: p.path, stage: p.stage, fixed: p.fixed, at: p.at ? seoulDateTime(p.at).slice(5, 16) : null, taken: p.taken, wait: p.wait, place: p.place, work: (WORK_STAGES as string[]).includes(p.stage) }));
 
 export default async function PhotoRecordsPage({ searchParams }: { searchParams: Promise<Q & { open?: string }> }) {
   const q = await searchParams;
@@ -49,6 +49,7 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
   const base = "/repairs/photos";
   const total = new Set(lr.all.flatMap((r) => r.photos.map((p) => p.path))).size;
   const cars = new Set(lr.all.map((r) => r.roId)).size;
+  const waiting = new Set(lr.all.flatMap((r) => r.photos.filter((p) => p.wait).map((p) => p.path))).size;
   return (
     <>
       <PageTitle help="repairs.photos" std="STD-04">
@@ -89,6 +90,7 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
         />
         <p className="-mt-2 mb-2 text-xs text-[var(--muted)]">
           차 {cars}대 · 사진 {total.toLocaleString("ko-KR")}장(입고·검사 사진은 차마다 한 번 셈)
+          {waiting > 0 && ` · 찍은 시각 읽는 중 ${waiting.toLocaleString("ko-KR")}장(관제 따라가기 때마다 차례로 채움, 그동안 '작업 중')`}
         </p>
         {!lr.rows.length ? (
           <Empty>해당하는 수리 건이 없습니다.</Empty>
@@ -128,7 +130,17 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
           </ul>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full table-fixed text-sm">
+              <colgroup>
+                <col className="w-[5.5rem]" />
+                <col className="w-[8.5rem]" />
+                <col className="w-[7rem]" />
+                <col className="w-[9rem] max-md:hidden" />
+                <col />
+                <col className="w-[6.5rem]" />
+                <col className="w-[16.5rem]" />
+                <col className="w-[4.5rem]" />
+              </colgroup>
               <thead className="text-left text-xs whitespace-nowrap text-[var(--muted)]">
                 <tr>
                   <th className="py-1.5 pr-2">입고일</th>
@@ -159,16 +171,11 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
                         )}
                       </td>
                       <td className="pr-2 whitespace-nowrap">{rep ? <span className="text-[var(--muted)]">〃</span> : r.plate}</td>
-                      <td className="pr-2 text-xs text-[var(--muted)] max-md:hidden">{rep ? "" : r.model}</td>
+                      <td className="truncate pr-2 text-xs text-[var(--muted)] max-md:hidden" title={r.model ?? undefined}>{rep ? "" : r.model}</td>
                       <td className="pr-2">
                         <Link href={`${base}${lr.qs({ open: on ? null : r.key })}#${r.key}`} className="font-semibold hover:underline" scroll={false}>
                           {r.label}
                         </Link>
-                        {r.doubt && !rep && (
-                          <span className="ml-1">
-                            <Badge tone="warn">관제 시각 의심</Badge>
-                          </span>
-                        )}
                       </td>
                       <td className="pr-2 text-right whitespace-nowrap tabular-nums">{r.won ? r.won.toLocaleString("ko-KR") : "-"}</td>
                       <td className="pr-2">
