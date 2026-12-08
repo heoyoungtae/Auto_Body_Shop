@@ -1,6 +1,6 @@
 "use client";
-// 수리 사진 기록 펼침(대표 2026-12-09): 사진을 공정 차례 띠(입고 → 진단 → 손상 전 → 탈착 … 완성 → 출고 검사)로 한 줄에 놓는다.
-// 사진을 누르면 화면 가운데 창(◀ ▶·방향키·Esc), 창 아래에서 공정을 고친다. ⇆ 는 손상 전·완성 한 쌍을 나란히 본다.
+// 수리 사진 기록 펼침(대표 2026-12-09): 사진을 공정 차례 띠(입고 → 진단 → 탈착 … 부착 → 출고 검사)로 한 줄에 놓는다.
+// 사진을 누르면 화면 가운데 창(◀ ▶·방향키·Esc), 창 아래에서 공정을 고친다. ⇆ 는 진단·출고 검사 한 쌍을 나란히 본다.
 import { useEffect, useRef, useState, useTransition } from "react";
 import { setStageAction } from "./actions";
 
@@ -70,13 +70,13 @@ export function PhotoLanes({ shots, stages, order, workStages, canFix, pair }: P
         <p className="text-sm text-[var(--muted)]">사진이 없습니다.</p>
       )}
       {(pair.before || pair.after) && (
-        <button type="button" className={`${ICON} mt-2`} onClick={() => open(null, true)} title="손상 전·완성 나란히 보기" aria-label="전후 비교">
+        <button type="button" className={`${ICON} mt-2`} onClick={() => open(null, true)} title="진단·출고 검사 나란히 보기" aria-label="전후 비교">
           ⇆
         </button>
       )}
       <dialog ref={ref} className="m-auto max-h-[92vh] w-[min(96vw,1200px)] rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3 text-[var(--fg)] backdrop:bg-black/70" onClick={(e) => e.target === ref.current && ref.current?.close()}>
         <div className="mb-2 flex items-center gap-2">
-          <b className="text-sm">{cmp ? "손상 전 · 완성" : one ? `${stages[one.stage]} ${cur! + 1}/${list.length}` : ""}</b>
+          <b className="text-sm">{cmp ? "진단 · 출고 검사" : one ? `${stages[one.stage]} ${cur! + 1}/${list.length}` : ""}</b>
           {!cmp && one && (
             <span className="text-xs text-[var(--muted)]">
               {one.at ? `${one.taken ? "찍은 때" : "올린 때"} ${one.at}` : one.wait ? "찍은 시각 읽는 중(원본에서 차례로 채움)" : "원본에 찍은 시각 없음"}
@@ -109,10 +109,10 @@ export function PhotoLanes({ shots, stages, order, workStages, canFix, pair }: P
             {[pair.before, pair.after].map((p, i) =>
               p ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={i} src={src(p)} alt={i ? "완성" : "손상 전"} className="max-h-[78vh] w-full rounded object-contain" />
+                <img key={i} src={src(p)} alt={i ? "출고 검사" : "진단"} className="max-h-[78vh] w-full rounded object-contain" />
               ) : (
                 <p key={i} className="flex items-center justify-center rounded bg-[var(--danger-soft)] p-8 text-sm text-[var(--danger)]">
-                  {i ? "완성 사진 없음" : "손상 전 사진 없음"}
+                  {i ? "출고 검사 사진 없음" : "진단 사진 없음"}
                 </p>
               ),
             )}
