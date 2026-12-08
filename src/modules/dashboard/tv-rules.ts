@@ -320,22 +320,22 @@ type TbStep = { process: string; part?: string | null; started: boolean; ended: 
 /**
  * 차 한 대가 지금 어느 공정 단계에 있나.
  * 입고 점검·견적·승인(작업 지시 전)은 입고·견적, 작업이 모두 끝나면(검사 기다림·검사 중) 검사, 출고 대기는 출고 대기.
- * 파츠마다 다른 작업을 함께 하므로, 하고 있는 칸 중 관제 작업 차례가 가장 앞인 것(가장 뒤처진 작업)을 보인다.
- * 하는 칸이 없으면(대기·부품·외주 대기) 남은 칸 중 차례가 가장 앞인 작업에서 기다리는 것으로 본다.
+ * 파츠마다 다른 작업을 함께 하므로 하고 있는 작업을 모두 now에 관제 작업 차례로 담는다(대표 2026-12-08 "작업중인 공정을 모두").
+ * stage는 그중 차례가 가장 앞인 것(가장 뒤처진 작업, 왼쪽 띠 색). 하는 칸이 없으면(대기·부품·외주 대기)
+ * 남은 칸 중 차례가 가장 앞인 작업에서 기다리는 것으로 본다.
  */
-export function tbStageOf(state: TvState, steps: TbStep[]): { stage: TbStage; doing: boolean } {
-  if (state === "in" || state === "est" || state === "plan")
-    return { stage: "intake", doing: false };
-  if (state === "ready" || state === "out")
-    return { stage: "ready", doing: false };
-  if (state === "qc") return { stage: "inspect", doing: true };
-  const first = (xs: TbStep[]) =>
-    TB_STAGE_KEYS[Math.min(...xs.map((s) => stageIdx(s.process)))];
-  const cur = steps.filter((s) => s.started && !s.ended);
-  if (cur.length) return { stage: first(cur), doing: state === "work" };
-  const left = steps.filter((s) => !s.ended);
-  if (left.length) return { stage: first(left), doing: false };
-  return { stage: steps.length ? "inspect" : "intake", doing: false };
+export function tbStageOf(state: TvState, steps: TbStep[]): { stage: TbStage; doing: boolean; now: TbStage[] } {
+  const one = (stage: TbStage, doing: boolean) => ({ stage, doing, now: [stage] });
+  if (state === "in" || state === "est" || state === "plan") return one("intake", false);
+  if (state === "ready" || state === "out") return one("ready", false);
+  if (state === "qc") return one("inspect", true);
+  const order = (xs: TbStep[]) =>
+    [...new Set(xs.map((s) => stageIdx(s.process)))].sort((x, y) => x - y).map((i) => TB_STAGE_KEYS[i]);
+  const cur = order(steps.filter((s) => s.started && !s.ended));
+  if (cur.length) return { stage: cur[0], doing: state === "work", now: cur };
+  const left = order(steps.filter((s) => !s.ended));
+  if (left.length) return one(left[0], false);
+  return one(steps.length ? "inspect" : "intake", false);
 }
 
 /** 진행 막대 한 칸: 단계(색), d=끝·n=하는 중·f=남음, 새 작업 묶음의 첫 칸이면 g(앞에 틈), 칸 이름 */

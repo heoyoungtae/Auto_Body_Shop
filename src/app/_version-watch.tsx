@@ -116,7 +116,7 @@ function restore(): number {
 
 /** 이 화면의 판 번호. Next 가 처음 불러올 때 <html data-dpl-id> 를 읽어 globalThis 에 두고 그 칸은 지운다.
  *  못 찾으면 스크립트 주소의 ?dpl= 에서 읽는다. 없으면(개발) "" */
-function myDeployId(): string {
+export function myDeployId(): string {
   const g = (globalThis as { NEXT_DEPLOYMENT_ID?: unknown }).NEXT_DEPLOYMENT_ID;
   if (typeof g === "string" && g) return g;
   for (const el of Array.from(document.querySelectorAll<HTMLScriptElement>("script[src*='dpl=']"))) {

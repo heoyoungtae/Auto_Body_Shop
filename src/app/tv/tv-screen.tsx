@@ -1,6 +1,7 @@
 "use client";
 // TV 현황판 화면(대표 결정 2026-11-18). 화면 전체를 덮고, 30초마다 새 값을 받아 온다.
 // 입고 중 차량이 한 화면을 넘으면 10초마다 쪽을 넘긴다. 화면 보호: 1분마다 몇 픽셀씩 옮기고, 밤 22시~6시에는 어둡게.
+import { myDeployId, reloadForNewVersion } from "../_version-watch";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TvCar, TvData } from "@/modules/dashboard/tv";
@@ -36,7 +37,7 @@ function Segs({ c }: { c: TvCar }) {
   return (
     <span className="tv-segs" aria-label={`공정 ${c.done}/${c.total} 끝`}>
       {/* 파츠×작업은 파츠마다 진도가 달라 칸마다 끝·하는 중을 따로 본다(맨 끝 검사 칸은 빼고) */}
-      {c.segs.slice(0, -1).map((g, i) => (
+      {(c.segs ?? []).slice(0, -1).map((g, i) => (
         <i key={i} title={g.t} className={g.k === "f" ? "" : g.k} />
       ))}
     </span>
@@ -58,6 +59,9 @@ export function TvScreen({ initial, k, help, signedIn, extra = "" }: { initial: 
       const r = await fetch(`/api/tv${qs ? `?${qs}` : ""}`, { cache: "no-store" });
       const j = await r.json();
       if (!r.ok || !j.ok) throw new Error(j.message ?? "불러오지 못했습니다");
+      // 서버가 새 버전이면 새 값을 옛 화면에 넣지 않고 화면부터 새로 고친다(옛 화면이 새 값 모양을 못 읽어 멈추는 것 막기, 2026-12-08)
+      const mine = myDeployId();
+      if (mine && j.dpl && j.dpl !== mine && reloadForNewVersion()) return;
       setData(j.data);
       setErr(null);
     } catch (e) {

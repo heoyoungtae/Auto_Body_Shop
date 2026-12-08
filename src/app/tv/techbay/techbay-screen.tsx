@@ -2,6 +2,7 @@
 // 테크베이용 TV 현황판 화면(대표 요청 2026-11-20). 전체 현황판(tv-screen)과 같은 틀·화면 보호를 쓰고,
 // 오른쪽 입고·출고 예정 칸 없이 차 목록을 화면 너비 전체로 쓴다. 색은 상태가 아니라 공정 단계별(TB_STAGES).
 // 위쪽 요약은 '오늘 입고 → 각 공정 → 출고 대기 → 오늘 출고' 순서.
+import { myDeployId, reloadForNewVersion } from "../../_version-watch";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { TvCar, TvData } from "@/modules/dashboard/tv";
@@ -20,11 +21,11 @@ const inDay = (iso: string) => {
 
 /** 공정 막대(관제 파츠×작업 차례, 맨 끝 검사): 칸마다 그 작업 색. 끝난 칸은 진하게, 하는 칸은 흰 테두리, 남은 칸은 흐리게. 작업이 바뀌는 곳에 틈 */
 function StageSegs({ c }: { c: TvCar }) {
-  if (!c.segs.length) return <span className="tv-segs empty" aria-hidden />;
+  if (!c.segs?.length) return <span className="tv-segs empty" aria-hidden />;
   return (
     <span className="tv-segs tb" aria-label={`작업 ${c.done}/${c.total} 끝`}>
       {c.segs.map((g, i) => (
-        <i key={i} title={`${g.t} · ${g.k === "d" ? "끝" : g.k === "n" ? "하는 중" : "남음"}`} className={`${g.k}${g.g ? " g" : ""}`} style={{ ["--c" as string]: TB_STAGES[g.st].color }} />
+        <i key={i} title={`${g.t} · ${g.k === "d" ? "끝" : g.k === "n" ? "하는 중" : "남음"}`} className={`${g.k}${g.g ? " g" : ""}`} style={{ ["--c" as string]: TB_STAGES[g.st]?.color }} />
       ))}
     </span>
   );
@@ -44,6 +45,9 @@ export function TechbayScreen({ initial, k, signedIn, help }: { initial: TvData;
       const r = await fetch(`/api/tv?p=techbay${k ? `&k=${encodeURIComponent(k)}` : ""}`, { cache: "no-store" });
       const j = await r.json();
       if (!r.ok || !j.ok) throw new Error(j.message ?? "불러오지 못했습니다");
+      // 서버가 새 버전이면 새 값을 옛 화면에 넣지 않고 화면부터 새로 고친다(옛 화면이 새 값 모양을 못 읽어 멈추는 것 막기, 2026-12-08)
+      const mine = myDeployId();
+      if (mine && j.dpl && j.dpl !== mine && reloadForNewVersion()) return;
       setData(j.data);
       setErr(null);
     } catch (e) {
@@ -131,7 +135,7 @@ export function TechbayScreen({ initial, k, signedIn, help }: { initial: TvData;
               <span className="tb-arr" aria-hidden>
                 ›
               </span>
-              <FlowTile n={data.flow.stages[s].n} label={TB_STAGES[s].label} color={TB_STAGES[s].color} sub={s === "ready" || s === "intake" ? undefined : data.flow.stages[s].n ? `작업 ${data.flow.stages[s].doing} · 대기 ${data.flow.stages[s].n - data.flow.stages[s].doing}` : undefined} />
+              <FlowTile n={data.flow.stages[s]?.n ?? 0} label={TB_STAGES[s].label} color={TB_STAGES[s].color} sub={s === "ready" || s === "intake" ? undefined : data.flow.stages[s]?.n ? `작업 ${data.flow.stages[s]!.doing} · 대기 ${data.flow.stages[s]!.n - data.flow.stages[s]!.doing}` : undefined} />
             </Fragment>
           ))}
           <span className="tb-arr" aria-hidden>
@@ -154,7 +158,6 @@ export function TechbayScreen({ initial, k, signedIn, help }: { initial: TvData;
           <div className="tv-row tb th">
             <span>차량번호</span>
             <span>차종</span>
-            <span>주문번호</span>
             <span>공정</span>
             <span>지금 하는 일 · 공정 진행</span>
             <span className="r">입고</span>
@@ -162,14 +165,16 @@ export function TechbayScreen({ initial, k, signedIn, help }: { initial: TvData;
           </div>
           <div className="tv-rows" ref={listRef}>
             {shown.map((c) => (
-                <div key={c.id} className={`tv-row tb${c.late ? " late" : ""}${c.state === "hold" ? " hold" : ""}`} style={{ ["--c" as string]: TB_STAGES[c.stage].color }}>
+                <div key={c.id} className={`tv-row tb${c.late ? " late" : ""}${c.state === "hold" ? " hold" : ""}`} style={{ ["--c" as string]: TB_STAGES[c.stage]?.color }}>
                   <span className="plate">{plateText(c.plate)}</span>
                   <span className="model">{c.model}</span>
-                  <span className="ord">{c.orderNo ?? "-"}</span>
-                  <span>
-                    <b className={`tv-chip${c.doing ? "" : " tb-wait"}`} style={{ ["--c" as string]: TB_STAGES[c.stage].color, color: c.doing ? "#0b0f14" : undefined }}>
-                      {TB_STAGES[c.stage].label}
-                    </b>
+                  {/* 작업 중인 공정 모두(관제 작업 차례), 여러 개면 작게 촘촘히 */}
+                  <span className={`tb-now${(c.now?.length ?? 1) > 1 ? " many" : ""}`}>
+                    {(c.now ?? [c.stage]).filter((st) => TB_STAGES[st]).map((st) => (
+                      <b key={st} className={`tv-chip${c.doing ? "" : " tb-wait"}`} style={{ ["--c" as string]: TB_STAGES[st].color, color: c.doing ? "#0b0f14" : undefined }}>
+                        {TB_STAGES[st].label}
+                      </b>
+                    ))}
                   </span>
                   <span className="proc">
                     <span className="now">
@@ -235,10 +240,10 @@ const TB_CSS = `
 .tb-tile b{font-size:2.1em;line-height:1.1;font-variant-numeric:tabular-nums}
 .tb-tile small{font-size:.7em;color:#9fb0c6;white-space:nowrap}
 .tb-main{flex:1;min-height:0;display:flex;flex-direction:column;padding:.7em 1.6em .5em}
-.tv-row.tb{grid-template-columns:10.5em 8em 8em 9em minmax(0,1fr) 4.5em 7em}
-.tv-row.tb .ord{color:#c8d5e6;font-variant-numeric:tabular-nums}
+.tv-row.tb{grid-template-columns:10.5em 9em 12em minmax(0,1fr) 4.5em 7em}
+.tb-now{display:flex;flex-wrap:wrap;gap:.2em;align-items:center}.tb-now.many .tv-chip{font-size:.9em;padding:0 .45em}
 .tv-row.tb .indate{color:#9fb0c6;font-variant-numeric:tabular-nums}
 .tb-wait{background:none!important;border:3px solid var(--c);color:#eef3fa;padding:0 .5em}
 .tv-segs.tb i{background:var(--c)}.tv-segs.tb i.g{margin-left:.35em}.tv-segs.tb i.f{opacity:.25}.tv-segs.tb i.n{box-shadow:0 0 0 2px #ffffff}
-@media (max-width:900px){.tb-flow{flex-wrap:wrap}.tb-arr{display:none}.tb-tile{flex:1 0 22%}.tb-main{flex:none}.tv-row.tb{grid-template-columns:minmax(0,1fr) auto auto}.tv-row.tb .ord,.tv-row.tb .indate,.tv-row.tb>span:nth-child(5){display:none}}
+@media (max-width:900px){.tb-flow{flex-wrap:wrap}.tb-arr{display:none}.tb-tile{flex:1 0 22%}.tb-main{flex:none}.tv-row.tb{grid-template-columns:minmax(0,1fr) auto auto}.tv-row.tb .indate,.tv-row.tb>span:nth-child(4){display:none}}
 `;
