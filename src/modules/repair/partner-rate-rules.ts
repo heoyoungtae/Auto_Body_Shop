@@ -2,8 +2,9 @@
 // - 업체 단가표는 공임 기준표(F-03-01) 항목마다 '고정 금액'(시간당 공임 계산 아님)을 국산·수입으로 나눠 적는다. 부가세 별도.
 // - 정하지 않은 항목은 '단가 없음': 견적 줄 금액이 0원으로 들어가고 견적에서 적는다(설정에서 정해 두면 다음부터 자동).
 // - 도장은 재료비를 따로 붙이지 않고 도장 등급(펄·3코트)도 곱하지 않는다. 부분 도장은 그 판 도장 단가의 정한 비율(처음 50%).
-// - 판금은 부위 × 손상 종류(찌그러짐·찌그러짐+꺾임·부식)로 정한다.
+// - 판금은 부위 × 손상 종류(찌그러짐·찌그러짐+꺾임·부식)로 정한다. 테크베이 업체는 판금 단계표로 정한다(sheet, 대표 2026-12-09).
 // - 단가를 바꿔도 이미 만든 견적·명세서·청구서는 그대로다(소급 없음). 견적은 입고일의 단가표를 쓴다.
+import type { SheetGrade } from "./sheet-grade-rules";
 import { GROUP_LABEL, LABOR_CATS, normLaborCat, type LaborCat, type LaborDef, type PartGroup } from "./labor";
 
 export const ORIGINS = { dom: "국산", imp: "수입" } as const;
@@ -76,7 +77,8 @@ export type RatePair = { dom: number | null; imp: number | null };
 export const pairWon = (p: RatePair | undefined, o: Origin): number | null => (p ? (o === "imp" ? (p.imp ?? p.dom) : p.dom) : null);
 
 /** 견적 한 건에 적용할 업체 단가(국산·수입이 정해진 것) */
-export type PartnerRates = { customerId: string; name: string; onDate: string; origin: Origin; values: Record<string, number>; spotPct: number };
+/** sheet: 테크베이 업체면 판금 단계표(판금 줄 금액을 단계로 정함, 대표 2026-12-09) */
+export type PartnerRates = { customerId: string; name: string; onDate: string; origin: Origin; values: Record<string, number>; spotPct: number; sheet?: SheetGrade | null };
 export const partnerLabel = (p: Pick<PartnerRates, "name" | "onDate" | "origin">) => `업체 단가표: ${p.name} (${ORIGINS[p.origin]}, ${p.onDate} 입고 기준)`;
 
 /** 코드 → 업체 고정 금액(원). 정하지 않았으면 null(단가 없음) */
@@ -92,8 +94,6 @@ export const NO_RATE_NOTE = "업체 단가표에 단가 없음: 금액을 적어
 
 export const RATE_MIN = 0;
 export const RATE_MAX = 5_000_000;
-/** 판금 금액 범위(대표 2026-12-01: 3만~15만 원). 벗어나면 저장 전에 한 번 더 묻는다 */
-export const SHEET_RANGE = [30_000, 150_000] as const;
 
 export const isPartnerCat = (s: string): s is LaborCat => (LABOR_CATS as string[]).includes(s);
 

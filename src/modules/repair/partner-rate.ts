@@ -15,6 +15,8 @@ import { writeXlsx } from "@/modules/platform/xlsx-write";
 import { laborForRo } from "./insurers";
 import type { LaborTable } from "./labor";
 import { laborCatalog, loadLabor } from "./labor-store";
+import { loadGrade } from "./sheet-grade";
+import { sheetRange } from "./sheet-grade-rules";
 import {
   DEFAULT_SPOT_PCT,
   isOrigin,
@@ -27,7 +29,6 @@ import {
   partnerLabel,
   RATE_MAX,
   RATE_SHEET_HEAD,
-  SHEET_RANGE,
   TECHBAY_OWN,
   techbaySeed,
   type Origin,
@@ -106,14 +107,16 @@ export async function upcomingRates(db: Db, customerId: string, today = seoulDat
 export async function loadPartnerRates(db: Db, customerId: string, onDate: string, origin: Origin): Promise<PartnerRates | null> {
   const cfg = (await partnerConfigs(db))[customerId];
   if (!cfg) return null;
-  const [c] = await db.select({ name: customer.name }).from(customer).where(eq(customer.id, customerId));
+  const [c] = await db.select({ name: customer.name, portal: customer.portal }).from(customer).where(eq(customer.id, customerId));
   const pairs = await ratePairs(db, customerId, onDate);
   const values: Record<string, number> = {};
   for (const [code, p] of Object.entries(pairs)) {
     const w = pairWon(p, origin);
     if (w != null) values[code] = w;
   }
-  return { customerId, name: c?.name ?? "업체", onDate, origin, values, spotPct: cfg.spotPct ?? DEFAULT_SPOT_PCT };
+  // 테크베이는 판금을 판금 단계표로 정한다(대표 2026-12-09)
+  const sheet = c?.portal === "techbay" ? await loadGrade(db) : null;
+  return { customerId, name: c?.name ?? "업체", onDate, origin, values, spotPct: cfg.spotPct ?? DEFAULT_SPOT_PCT, sheet };
 }
 
 /** 견적 계산 단가: 공임 기준표(t), 붙일 이름, 업체 단가(있으면) */
@@ -207,8 +210,10 @@ export async function setPartnerRate(db: Db, actor: Actor, input: RateInput, now
   if (!input.clear && dom == null) throw new PartnerRateError("국산 단가를 적어 주세요(수입을 비우면 국산과 같게 들어갑니다)");
   checkWon(dom, "국산");
   checkWon(imp, "수입");
-  if (def.cat === "sheet" && !input.clear && !input.outOfRange && [dom, imp].some((x) => x != null && (x < SHEET_RANGE[0] || x > SHEET_RANGE[1])))
-    throw new PartnerRateError(`판금은 ${SHEET_RANGE[0].toLocaleString("ko-KR")}~${SHEET_RANGE[1].toLocaleString("ko-KR")}원 사이로 정했습니다. 맞으면 '범위 밖이어도 저장'을 체크하세요`);
+  // 판금 범위는 판금 단계표의 가장 낮은 금액~가장 높은 금액(설정 › 견적 기준 › 판금 단계, 대표 2026-12-09)
+  const range = def.cat === "sheet" ? sheetRange(await loadGrade(db)) : null;
+  if (range && !input.clear && !input.outOfRange && [dom, imp].some((x) => x != null && (x < range[0] || x > range[1])))
+    throw new PartnerRateError(`판금은 판금 단계표에 따라 ${range[0].toLocaleString("ko-KR")}~${range[1].toLocaleString("ko-KR")}원 사이로 정했습니다. 맞으면 '범위 밖이어도 저장'을 체크하세요`);
   const before = (await ratePairs(db, input.customerId, input.effectiveFrom))[input.code];
   if (before && before.dom === dom && (before.imp ?? before.dom) === imp) throw new PartnerRateError("지금 단가와 같습니다");
   const reason = input.reason.trim();
@@ -273,7 +278,7 @@ export async function partnerHistory(db: Db, customerId: string) {
 // ── 엑셀 내려받기·올리기
 
 export async function partnerSheet(db: Db, customerId: string, onDate = seoulDate()): Promise<{ name: string; file: Buffer }> {
-  const [c] = await db.select({ name: customer.name }).from(customer).where(eq(customer.id, customerId));
+  const [c] = await db.select({ name: customer.name, portal: customer.portal }).from(customer).where(eq(customer.id, customerId));
   if (!c) throw new PartnerRateError("없는 고객입니다");
   const [defs, pairs] = await Promise.all([partnerDefs(db, customerId), ratePairs(db, customerId, onDate)]);
   const rows = defs.filter((d) => !d.spot).map((d) => [d.code, d.section, d.name, pairs[d.code]?.dom ?? null, pairs[d.code] ? pairWon(pairs[d.code], "imp") : null]);

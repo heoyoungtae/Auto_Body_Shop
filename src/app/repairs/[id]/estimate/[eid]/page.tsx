@@ -123,6 +123,8 @@ import {
 } from "@/modules/repair/line-recategorize";
 import { recategorizeAction } from "../../../recategorize-actions";
 import { BODY_PARTS } from "@/modules/repair/body-map";
+import { sheetWonOf, tierWonText } from "@/modules/repair/sheet-grade-rules";
+import { SheetGradePick } from "../../../sheet-grade-pick";
 import { sideText } from "@/modules/repair/side-words";
 import { countText, textKey } from "@/modules/learn/classify-learn";
 import {
@@ -1000,6 +1002,9 @@ export default async function EstimatePage({
     ? await pickList(db, e.paintGrade as PaintGrade, rc)
     : { items: [], rate: 0 };
   const hint = draft ? await rerateHint(db, e) : null;
+  // 테크베이 판금 단계(대표 2026-12-09): 판금 줄마다 경·중·심
+  const sheet = rc.partner?.sheet ?? null;
+  const sheetTiers = sheet ? sheet.tiers.map((x) => ({ k: x.k, name: x.name, text: tierWonText(x), signs: x.signs, range: x.maxWon != null })) : [];
   // 부품 줄의 주문 업체 이름(대표 2026-12-08: 견적에서 고름)
   const lineSupIds = [...new Set(e.lines.map((l) => l.supplierId).filter((x): x is string => !!x))];
   const lineSup = new Map(
@@ -1617,6 +1622,15 @@ export default async function EstimatePage({
                             canMove={canMove}
                             draft={draft}
                           />
+                          {sheet && l.damageId && l.laborCode?.startsWith("SHT-") && dmgById.get(l.damageId) && (() => {
+                            const d = dmgById.get(l.damageId!)!;
+                            const g = sheetWonOf(sheet, d);
+                            return draft ? (
+                              <SheetGradePick action={estimateAction} roId={roId} estimateId={eid} lineId={l.id} current={g.tier.k} won={d.sheetWon} tiers={sheetTiers} />
+                            ) : (
+                              <span className="block text-xs text-[var(--muted)]">판금 {g.tier.name}</span>
+                            );
+                          })()}
                           {draft ? (
                             <details>
                               <summary className="cursor-pointer">

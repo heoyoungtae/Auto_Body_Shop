@@ -189,8 +189,13 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
                       const [main, sub] = c.label.split("\n");
                       return (
                         <th key={c.key} className={`${head} px-0.5 text-[10px] leading-tight`}>
-                          {main}
-                          {sub && <span className="block text-[8px] font-normal">{sub}</span>}
+                          {/* 대표 2026-12-08: '범퍼 / 오버홀'은 두 줄로, '부분도색'·'(또는 기타)'는 한 줄로(글자 중간에서 접히지 않게) */}
+                          {main.split(" ").map((w, j) => (
+                            <span key={j} className="block whitespace-nowrap">
+                              {w}
+                            </span>
+                          ))}
+                          {sub && <span className={`block text-[8px] font-normal ${sub.length <= 8 ? "whitespace-nowrap tracking-[-0.03em]" : ""}`}>{sub}</span>}
                         </th>
                       );
                     })}

@@ -150,6 +150,10 @@ export const roDamage = pgTable(
     note: text("note"),
     /** 이 진단 줄이 맡은 업체(테크베이) 요청 번호들(입고 전 확인의 줄 번호, '요3'). 비면 우리가 더한 작업('추') — 대표 2026-12-06 */
     reqNos: jsonb("req_nos").$type<number[]>().notNull().default([]),
+    /** 판금 단계(설정 › 견적 기준 › 판금 단계의 basic·bumper·heavy·agree). 비면 부위로 한판(기본)·범퍼 복원. 견적 판금 줄에서 고른다(대표 2026-12-09) */
+    sheetGrade: text("sheet_grade"),
+    /** 협의 단계일 때 정한 판금 금액(원) */
+    sheetWon: integer("sheet_won"),
     /** 입고 도면 O 표시에서 저절로 만든 줄. 다시 점검으로 도면을 고치면 서명 때 도면에 맞춰 고치거나 지운다 */
     fromIntake: boolean("from_intake").notNull().default(false),
     createdBy: uuid("created_by").references(() => appUser.id),
