@@ -33,7 +33,7 @@ export const RULES: RuleEntry[] = [
   { k: "calc", g: "estimate", name: "부분도색·안쪽(내판) 비율, 작은 부품 낱말(몰딩·스포일러)", state: "settings", where: "설정 › 견적 기준", href: "/settings/estimate-basis" },
   { k: "detach", g: "estimate", name: "도장할 때 같이 넣는 탈부착", state: "settings", where: "설정 › 같이 넣는 작업", href: "/settings/estimate-rules" },
   { k: "labor", g: "estimate", name: "공임 기준표(시간당 공임·표준 시간·도장 단가·등급 계수)", state: "settings", where: "설정 › 공임 기준표", href: "/settings/labor" },
-  { k: "sheetGrade", g: "estimate", name: "판금 단계표(테크베이 가이드라인: 퍼티만·한판 기본·범퍼 복원·한판 중상·협의), 판정 표시·규칙, 크기 기준 물건(번호판 등). 지금은 시험 메뉴에서만 씀", state: "settings", where: "설정 › 견적 기준 › 판금 단계", href: "/settings/sheet-grade" },
+  { k: "sheetGrade", g: "estimate", name: "판금 단계표(테크베이 가이드라인: 한판 기본·범퍼 복원·한판 중상·협의), 판정 표시·규칙, 크기 기준 물건(번호판 등). 지금은 시험 메뉴에서만 씀", state: "settings", where: "설정 › 견적 기준 › 판금 단계", href: "/settings/sheet-grade" },
   { k: "partner", g: "estimate", name: "업체 단가표(테크베이 등 업체 고객 고정 금액)", state: "settings", where: "설정 › 업체 단가표", href: "/settings/labor/partner" },
   { k: "subParts", g: "estimate", name: "세부 부위 이름", state: "settings", where: "설정 › 차 부위·세부 부위", href: "/settings/body-parts" },
   { k: "learnClassify", g: "estimate", name: "고친 기록으로 배운 답(요청 문장 읽기·요청별 견적 줄·항목 구분·작업 자리)·기준·끄기·고정", state: "settings", where: "설정 › 배운 것", href: "/settings/learn" },

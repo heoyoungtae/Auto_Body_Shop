@@ -24,7 +24,6 @@ function askOf(form: FormData): LabAsk {
   }
   const part = String(form.get("part") ?? "");
   return {
-    sheetAsked: form.getAll("asked").map(String).includes("1"),
     part: BODY_PARTS.some((p) => p.id === part) ? part : null,
     memo: String(form.get("memo") ?? "").trim().slice(0, 300) || null,
     marks: form.getAll("marks").map(String).slice(0, 40),

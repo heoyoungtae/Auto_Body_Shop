@@ -14,8 +14,6 @@ export async function saveGradeAction(form: FormData) {
   try {
     const r = cleanGrade({
       tiers: GRADE_KEYS.map((k) => ({ k, name: s(`name_${k}`), won: s(`won_${k}`), maxWon: s(`max_${k}`), signs: s(`signs_${k}`), marks: s(`marks_${k}`) })),
-      puttyDepthMm: s("puttyDepthMm"),
-      puttyWidthCm: s("puttyWidthCm"),
       heavyFromCm: s("heavyFromCm"),
       heavyFromMm: s("heavyFromMm"),
       refs: s("refs"),

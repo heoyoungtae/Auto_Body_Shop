@@ -4,8 +4,6 @@ import { cleanGrade, cleanMeasure, DEFAULT_GRADE, judgeSheet, type JudgeInput, l
 
 const form = (over: Partial<Record<string, string>> = {}) => ({
   tiers: DEFAULT_GRADE.tiers.map((t) => ({ k: t.k, name: t.name, won: t.won == null ? "" : String(t.won), maxWon: t.maxWon == null ? "" : String(t.maxWon), signs: t.signs, marks: t.marks.join(", ") })),
-  puttyDepthMm: "3",
-  puttyWidthCm: "3",
   heavyFromCm: "",
   heavyFromMm: "",
   refs: "번호판(긴 것) 가로 = 52",
@@ -13,10 +11,9 @@ const form = (over: Partial<Record<string, string>> = {}) => ({
 });
 
 describe("판금 단계표", () => {
-  it("가이드라인 처음 값: 퍼티만 금액 없음, 3만·3만·5만·5~15만, 번호판 기준", () => {
-    expect(DEFAULT_GRADE.tiers.map((t) => tierWonText(t))).toEqual(["금액 미정", "3만 원", "3만 원", "5만 원", "5만~15만 원(협의)"]);
-    expect(DEFAULT_GRADE.puttyDepthMm).toBe(3);
-    expect(DEFAULT_GRADE.puttyWidthCm).toBe(3);
+  it("가이드라인 처음 값: 퍼티만 단계 없음, 3만·3만·5만·5~15만, 번호판 기준", () => {
+    expect(DEFAULT_GRADE.tiers.map((t) => tierWonText(t))).toEqual(["3만 원", "3만 원", "5만 원", "5만~15만 원(협의)"]);
+    expect(DEFAULT_GRADE.tiers.map((t) => t.k)).not.toContain("putty");
     expect(DEFAULT_GRADE.refs.find((r) => r.name.includes("긴 것"))?.cm).toBe(52);
     expect(DEFAULT_GRADE.heavyFromCm).toBeNull();
   });
@@ -36,12 +33,12 @@ describe("판금 단계표", () => {
   });
 
   it("저장 값 다듬기: 쉼표·원 글자 허용, 최대<최소·같은 표시 두 단계·못 읽는 기준 물건은 거절", () => {
-    const ok = cleanGrade({ ...form(), tiers: form().tiers.map((t) => (t.k === "putty" ? { ...t, won: "10,000원" } : t)) });
-    expect(ok.ok && ok.grade.tiers[0].won).toBe(10_000);
+    const ok = cleanGrade({ ...form(), tiers: form().tiers.map((t) => (t.k === "basic" ? { ...t, won: "35,000원" } : t)) });
+    expect(ok.ok && ok.grade.tiers[0].won).toBe(35_000);
     expect(cleanGrade({ ...form(), tiers: form().tiers.map((t) => (t.k === "agree" ? { ...t, maxWon: "40000" } : t)) }).ok).toBe(false);
     expect(cleanGrade({ ...form(), tiers: form().tiers.map((t) => (t.k === "agree" ? { ...t, marks: `${t.marks}, 철판 패임` } : t)) }).ok).toBe(false);
     expect(cleanGrade(form({ refs: "번호판 쉰둘" })).ok).toBe(false);
-    expect(cleanGrade(form({ heavyFromCm: "2" })).ok).toBe(false);
+    expect(cleanGrade(form({ heavyFromCm: "0" })).ok).toBe(false);
     const h = cleanGrade(form({ heavyFromCm: "15", heavyFromMm: "8" }));
     expect(h.ok && [h.grade.heavyFromCm, h.grade.heavyFromMm]).toEqual([15, 8]);
   });
@@ -52,7 +49,7 @@ describe("판금 단계표", () => {
 
   it("예전·빈 저장 값은 처음 값으로 채운다", () => {
     expect(normGrade(null)).toEqual(DEFAULT_GRADE);
-    expect(normGrade({ tiers: [{ k: "heavy", name: "중상", won: 60_000 }] }).tiers[3]).toMatchObject({ name: "중상", won: 60_000 });
+    expect(normGrade({ tiers: [{ k: "putty", name: "퍼티만", won: 0 }, { k: "heavy", name: "중상", won: 60_000 }] }).tiers[2]).toMatchObject({ name: "중상", won: 60_000 });
   });
 });
 
@@ -69,11 +66,8 @@ describe("사진에서 크기 재기", () => {
 
 describe("판정 규칙", () => {
   const j = (x: Partial<JudgeInput>) => judgeSheet(DEFAULT_GRADE, { part: null, sizeCm: null, depthMm: null, marks: [], ...x });
-  it("작고 얕으면 퍼티만, 요청이 판금이면 퍼티만은 건너뛴다", () => {
-    expect(j({ sizeCm: 2, depthMm: 1 }).tier).toBe("putty");
-    const asked = j({ sizeCm: 2, depthMm: 1, sheetAsked: true });
-    expect(asked.tier).toBe("basic");
-    expect(asked.why).toContain("요청이 판금");
+  it("퍼티만은 하지 않으므로 작고 얕아도 한판(기본)", () => {
+    expect(j({ sizeCm: 2, depthMm: 1 })).toMatchObject({ tier: "basic", won: 30_000 });
   });
   it("범퍼는 범퍼 복원, 그 밖은 한판(기본)", () => {
     expect(j({ part: "f_bumper", sizeCm: 10 }).tier).toBe("bumper");
@@ -90,8 +84,9 @@ describe("판정 규칙", () => {
     expect(judgeSheet(g, { part: null, sizeCm: 20, depthMm: null, marks: [] }).tier).toBe("heavy");
     expect(judgeSheet(g, { part: null, sizeCm: 10, depthMm: null, marks: [] }).tier).toBe("basic");
   });
-  it("크기를 안 쟀으면 확인 안내", () => {
-    expect(j({}).need.join()).toContain("크기");
+  it("중상 크기 기준이 있을 때만 크기 안 잰 것을 안내", () => {
+    expect(j({}).need).toEqual([]);
+    expect(judgeSheet({ ...DEFAULT_GRADE, heavyFromCm: 15 }, { part: null, sizeCm: null, depthMm: null, marks: [] }).need.join()).toContain("크기");
   });
 });
 
