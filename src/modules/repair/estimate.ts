@@ -226,7 +226,7 @@ export type LineInput = {
   unitVat?: string;
   /** 부품 줄: 고른 등록 품목 */
   stockItemId?: string | null;
-  /** 부품 줄: 목록에 없어 줄 안에서 간편 등록(거래처·매입가·부가세 방식·부품 구분 필수) */
+  /** 부품 줄: 목록에 없어 줄 안에서 간편 등록(거래처·매입가·부가세 방식·부품 코드 필수) */
   newItem?: { supplierId: string; unitWon: number; vatMode: string; source: string } | null;
   /** 부품 줄: 주문할 업체(대표 2026-12-08 견적에서 고름). 빈 값이면 발주 때 공장장이 고름, undefined면 그대로 */
   supplierId?: string | null;
@@ -247,7 +247,7 @@ async function lineItem(db: Db, actor: Actor, e: { repairOrderId: string }, inpu
     if (!n.supplierId) throw new EstimateError("간편 등록: 거래처를 골라 주세요(자동 발주서에 업체가 들어갑니다)");
     if (!(n.unitWon > 0)) throw new EstimateError("간편 등록: 매입가를 넣어 주세요");
     if (!isVatMode(n.vatMode)) throw new EstimateError("간편 등록: 매입가의 부가세 포함 여부를 골라 주세요");
-    if (!isPartSource(n.source)) throw new EstimateError("간편 등록: 부품 구분(A·B·C·D·F)을 골라 주세요");
+    if (!isPartSource(n.source)) throw new EstimateError("간편 등록: 부품 코드(A·B·C·D·F)을 골라 주세요");
     const car = await carOfRo(db, e.repairOrderId);
     itemId = (await quickPart(db, actor.id, { name: input.name, partNo: input.partNo, source: n.source, unitWon: n.unitWon, vatMode: n.vatMode, supplierId: n.supplierId, car, position }, now)).id;
   } else if (!itemId && input.autoItem) {
@@ -454,7 +454,7 @@ export async function lineToPart(db: Db, actor: Actor, estimateId: string, lineI
   if (!l) throw new EstimateError("없는 항목입니다");
   if (l.category === "part") return;
   if (!itemId) throw new EstimateError("바꿀 등록 품목을 골라 주세요");
-  // 품목에 부품 구분이 있으면 그 값, 없으면 신품(A)으로 두고 화면에서 확인하게 한다. 단가는 품목 매입가(이윤율)에서
+  // 품목에 부품 코드가 있으면 그 값, 없으면 신품(A)으로 두고 화면에서 확인하게 한다. 단가는 품목 매입가(이윤율)에서
   await saveLine(db, actor, estimateId, { id: l.id, payer: l.payer, category: "part", name: l.name, partCode: "A", partNo: "", qty: 1, unitWon: 0, unitVat: "excluded", laborMinutes: 0, laborWon: null, note: l.note ?? "", stockItemId: itemId }, now);
   const e = await estRow(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.line_to_part", entityType: "estimate", entityId: e.docNo, before: { name: l.name, category: l.category, labor: l.laborWon }, after: { item: itemId } });

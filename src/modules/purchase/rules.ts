@@ -138,7 +138,7 @@ export function poIssues(o: { kind: string; supplierId: string | null; dueOn: st
     if (!l.name.trim()) out.push(`${i + 1}번 줄: 품명을 적어 주세요`);
     if (!(l.qty > 0)) out.push(`${i + 1}번 줄(${l.name}): 수량을 적어 주세요`);
     if (!(l.unitWon > 0)) out.push(`${i + 1}번 줄(${l.name}): 단가를 적어 주세요`);
-    if (o.kind === "repair" && !l.partCode) out.push(`${i + 1}번 줄(${l.name}): 부품 구분(A·B·C·D·F)이 없습니다`);
+    if (o.kind === "repair" && !l.partCode) out.push(`${i + 1}번 줄(${l.name}): 부품 코드(A·B·C·D·F)이 없습니다`);
     // 등록되지 않은 품목은 쓰지 않는다(대표 2026-12-01)
     if (l.stockItemId === null) out.push(`${i + 1}번 줄(${l.name}): 등록 품목에 연결되지 않았습니다. 줄의 '품목'에서 고르거나 새 품목으로 등록하세요`);
   });

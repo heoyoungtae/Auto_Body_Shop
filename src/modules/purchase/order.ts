@@ -199,7 +199,7 @@ function lineValues(l: LineInput) {
   if (!l.name.trim()) throw new PurchaseError("품명을 적어 주세요");
   if (!Number.isInteger(l.qty) || l.qty < 1) throw new PurchaseError("수량은 1 이상입니다");
   if (!Number.isInteger(l.unitWon) || l.unitWon < 0) throw new PurchaseError("단가를 확인해 주세요");
-  if (l.partCode && !isPartCode(l.partCode)) throw new PurchaseError("부품 구분을 골라 주세요");
+  if (l.partCode && !isPartCode(l.partCode)) throw new PurchaseError("부품 코드를 골라 주세요");
   return { name: l.name.trim(), partNo: clean(l.partNo), spec: clean(l.spec), partCode: l.partCode || null, qty: l.qty, unitWon: l.unitWon, stockItemId: l.stockItemId || null, note: clean(l.note) };
 }
 
@@ -226,9 +226,9 @@ export async function saveOrderLine(db: Db, actor: Actor, orderId: string, lineI
   if (lineId) {
     const [l] = await db.select().from(purchaseLine).where(and(eq(purchaseLine.id, lineId), eq(purchaseLine.orderId, orderId)));
     if (!l) throw new PurchaseError("줄을 찾을 수 없습니다");
-    // 견적에서 온 부품은 고객이 고른 부품 구분을 바꿀 수 없다(바꾸려면 고객의 새 승인)
+    // 견적에서 온 부품은 고객이 고른 부품 코드를 바꿀 수 없다(바꾸려면 고객의 새 승인)
     if (l.estimateLineId && v.partCode !== l.partCode)
-      throw new PurchaseError(`부품 구분은 견적에서 고객이 고른 '${PART_CODES[l.partCode as keyof typeof PART_CODES] ?? l.partCode}'와 같아야 합니다. 바꾸려면 추가 견적으로 고객 승인을 새로 받으세요`);
+      throw new PurchaseError(`부품 코드는 견적에서 고객이 고른 '${PART_CODES[l.partCode as keyof typeof PART_CODES] ?? l.partCode}'와 같아야 합니다. 바꾸려면 추가 견적으로 고객 승인을 새로 받으세요`);
     if (l.estimateLineId && v.qty > l.qty) throw new PurchaseError("견적에서 승인한 수량보다 많이 발주할 수 없습니다");
     await db.update(purchaseLine).set(v).where(eq(purchaseLine.id, lineId));
   } else {
@@ -245,7 +245,7 @@ async function prepareLines(db: Db, kind: string, inputs: LineInput[], ctx?: { a
   const vals = rows.map((l, i) => {
     try {
       const v = lineValues(l);
-      if (kind === "repair" && !v.partCode) throw new PurchaseError("부품 구분을 골라 주세요");
+      if (kind === "repair" && !v.partCode) throw new PurchaseError("부품 코드를 골라 주세요");
       return v;
     } catch (e) {
       throw new PurchaseError(`${i + 1}번째 줄(${l.name.trim()}): ${e instanceof Error ? e.message : String(e)}`);
@@ -316,7 +316,7 @@ export async function submitOrder(db: Db, actor: Actor, id: string, emergency: b
     await approveOrder(db, actor, id, true, "", now);
     return "self" as const;
   }
-  // 간소화 '고객 승인 견적 부품 발주는 승인 생략'(simple.po_from_estimate): 줄마다 고객이 승인한 견적 줄 안(같은 부품 구분, 수량·단가 이하)이면 바로 승인
+  // 간소화 '고객 승인 견적 부품 발주는 승인 생략'(simple.po_from_estimate): 줄마다 고객이 승인한 견적 줄 안(같은 부품 코드, 수량·단가 이하)이면 바로 승인
   if ((await loadPolicy(db, seoulDate(now)))["simple.po_from_estimate"] === 1 && (await withinEstimate(db, o, lines))) {
     await db.update(purchaseOrder).set({ status: "approved", approvedBy: null, approvedAt: now, updatedAt: now }).where(eq(purchaseOrder.id, id));
     await writeAudit(db, { actorId: actor.id, action: "purchase.estimate_approve", entityType: "purchase_order", entityId: o.docNo, after: { total: t.total, estimateId: o.estimateId } });
@@ -326,7 +326,7 @@ export async function submitOrder(db: Db, actor: Actor, id: string, emergency: b
   return role;
 }
 
-/** 수리 발주의 모든 줄이 고객이 승인한 견적 부품 줄 안인가(같은 부품 구분, 수량·단가가 견적 이하) */
+/** 수리 발주의 모든 줄이 고객이 승인한 견적 부품 줄 안인가(같은 부품 코드, 수량·단가가 견적 이하) */
 async function withinEstimate(db: Db, o: typeof purchaseOrder.$inferSelect, lines: (typeof purchaseLine.$inferSelect)[]) {
   if (o.kind !== "repair" || !o.estimateId || !lines.length) return false;
   const [e] = await db.select({ status: estimate.status }).from(estimate).where(eq(estimate.id, o.estimateId));
