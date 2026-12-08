@@ -30,7 +30,7 @@ import { loadDetachRules } from "./detach-rules";
 /** 견적 자동 줄 설정값(같이 넣는 작업 규칙·좌우 램프 한 값·계산 비율) */
 async function autoArgs(db: Db) {
   const [d, b] = await Promise.all([loadDetachRules(db), loadBasis(db)]);
-  return [d.rules, b.calc, d.pairOnce] as const;
+  return [d.rules, b.calc, d.pairOnce, b] as const;
 }
 import { damageForName, lineDamageIssues, methodForLine, needsDamage, neighborInGroup, orderedLines } from "./line-damage";
 import { BODY_PARTS, cleanCells, isView, partName, viewsOf } from "./body-map";
@@ -791,8 +791,8 @@ export async function autoLineDiff(db: Db, e: { id: string; repairOrderId: strin
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, r.id)).orderBy(asc(roDamage.seq));
   const rc = await rateContext(db, r.id, now, e.origin);
-  const [rules, calc, pairOnce] = await autoArgs(db);
-  const build = (rs: DetachRule[]) => buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, rs, calc, pairOnce).filter((l) => l.category !== "part");
+  const [rules, calc, pairOnce, cats] = await autoArgs(db);
+  const build = (rs: DetachRule[]) => buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, rs, calc, pairOnce, cats).filter((l) => l.category !== "part");
   const key = (l: { damageId: string | null; laborCode: string | null; name: string }) => `${l.damageId}|${lineKeyOf(l)}`;
   const want = build(rules);
   const wantKeys = new Set(want.map(key));

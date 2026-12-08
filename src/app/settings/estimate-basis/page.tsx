@@ -15,8 +15,11 @@ import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
+import { CatsTab } from "./cats-tab";
+import { laborCatalog } from "@/modules/repair/labor-store";
 import { applyBasisImportAction, resetBasisAction, revertBasisAction, saveCalcAction, saveCatOrderAction, savePartOrderAction, saveWordsAction, stageBasisImportAction } from "./actions";
 import { NumberField, TextAreaField, TextField } from "../../_input";
+import { partnerTables } from "@/modules/repair/partner-rate";
 import { pendingBasisImport } from "@/modules/repair/estimate-basis-xlsx";
 import { AssistForm } from "../../_assist";
 import { SheetFile } from "../../money/bank/sheet-file";
@@ -39,7 +42,7 @@ const VIEW_SHORT: Record<string, string> = {
   right: "조수석 옆",
 };
 
-export default async function EstimateBasisPage({ searchParams }: { searchParams: Promise<{ tab?: string; error?: string; notice?: string }> }) {
+export default async function EstimateBasisPage({ searchParams }: { searchParams: Promise<{ tab?: string; edit?: string; error?: string; notice?: string }> }) {
   const q = await searchParams;
   const user = await requireUser();
   const canEdit = can(user, "settings.edit");
@@ -48,6 +51,7 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
   const xlsx = q.tab === "import";
   const calcTab = q.tab === "calc";
   const wordsTab = q.tab === "words";
+  const catsTab = q.tab === "cats";
   const [basis, extras] = await Promise.all([loadBasis(db), loadSubParts(db)]);
   const has = Object.fromEntries(BODIES.map((b) => [b, new Set(partsOf(b).map((p) => p.id))]));
   const partRows: OrderRow[] = BODY_PARTS.map((p) => {
@@ -84,7 +88,7 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
       <PageTitle help="settings.estimateBasis" std="STD-03 4절" sub="견적에 쓰는 기준을 한곳에서 보고 고칩니다. 앱 전체 규칙은 설정 › 규칙 한눈에서 봅니다.">
         견적 기준
       </PageTitle>
-      <BasisTabs on={history ? "history" : xlsx ? "xlsx" : calcTab ? "calc" : wordsTab ? "words" : "order"} />
+      <BasisTabs on={history ? "history" : xlsx ? "xlsx" : calcTab ? "calc" : wordsTab ? "words" : catsTab ? "cats" : "order"} />
       <div className="mb-3 space-y-2">
         <ErrorBox message={q.error} />
         {q.notice && <Notice>{q.notice}</Notice>}
@@ -95,6 +99,8 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
         <XlsxCards canEdit={canEdit} />
       ) : wordsTab ? (
         <WordsCards basis={basis} canEdit={canEdit} />
+      ) : catsTab ? (
+        <CatsTab basis={basis} canEdit={canEdit} edit={q.edit} rates={(await partnerTables(db)).map((t) => ({ id: t.id, name: t.name }))} labor={await laborCatalog(db)} />
       ) : calcTab ? (
         <div className="max-w-2xl">
           <CalcCard basis={basis} canEdit={canEdit} />
@@ -169,32 +175,10 @@ function CalcCard({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }
 }
 
 function WordsCards({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }) {
-  const catChanged = JSON.stringify(basis.catWords) !== JSON.stringify(DEFAULT_BASIS.catWords);
   const bodyChanged = JSON.stringify(basis.bodyWords) !== JSON.stringify(DEFAULT_BASIS.bodyWords);
+  // 구분 낱말은 '항목 구분 기준' 탭으로 옮김(대표 2026-12-08)
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-2">
-      <Card title="견적 항목 구분 낱말" help={{ kind: "panel", id: "set.catWords" }}>
-        <p className="mb-2 text-xs text-[var(--muted)]">공임 코드 없이 손으로 적은 견적 줄은 이름에 든 낱말로 구분(8가지)을 정합니다. 위에서부터 보고 먼저 걸린 구분을 씁니다. 공임 코드로 정하는 것(오버홀·탈부착·판금 코드 등)과 부품 줄은 그대로입니다.</p>
-        {canEdit ? (
-          <AssistForm id="basis-catwords" action={saveWordsAction} className="space-y-2">
-            <input type="hidden" name="set" value="catWords" />
-            {CAT_WORD_ORDER.map((k) => (
-              <TextField key={k} help="basis.catWords" name={`w_${k}`} label={LINE_CATEGORIES[k]} defaultValue={basis.catWords[k].join(", ")} />
-            ))}
-            <SubmitButton>구분 낱말 저장</SubmitButton>
-          </AssistForm>
-        ) : (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            {CAT_WORD_ORDER.map((k) => (
-              <div key={k} className="contents">
-                <dt className="text-[var(--muted)]">{LINE_CATEGORIES[k]}</dt>
-                <dd>{basis.catWords[k].join(", ") || "—"}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {canEdit && catChanged && <ResetForm which="words" label="구분·차형 낱말을 처음 값으로" />}
-      </Card>
+    <div className="max-w-3xl">
       <Card title="차형 짐작 낱말" help={{ kind: "panel", id: "set.bodyWords" }}>
         <p className="mb-2 text-xs text-[var(--muted)]">차량에 차형을 고르지 않았으면 차종 이름에 든 낱말로 차 그림(세단·SUV…)을 짐작합니다. 위에서부터 보고, 아무것도 안 걸리면 세단입니다. 띄어쓰기는 무시하고, 두 글자 이하 영문·숫자(X5·Q7)는 뒤에 글자가 더 붙으면 안 걸립니다.</p>
         {canEdit ? (
@@ -215,7 +199,7 @@ function WordsCards({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean
             ))}
           </dl>
         )}
-        {canEdit && bodyChanged && !catChanged && <ResetForm which="words" label="구분·차형 낱말을 처음 값으로" />}
+        {canEdit && bodyChanged && <ResetForm which="words" label="차형 낱말을 처음 값으로" />}
       </Card>
     </div>
   );

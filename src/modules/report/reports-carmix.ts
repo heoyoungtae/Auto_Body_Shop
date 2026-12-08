@@ -258,6 +258,6 @@ export const carMixReport: Builder = async (c) => {
       { key: "model", title: "제조사·모델별", help: "rep.t.mixModel", cols: [{ label: "제조사" }, { label: "모델" }, { label: "차형" }, { label: "국산/수입" }, { label: "수리", unit: "건", num: true }, { label: "건당 매출", unit: "원", num: true }, { label: "건당 작업", unit: "시간", num: true }, { label: "많이 다친 부위" }], rows: tModel, empty: "자료가 없습니다.", total: false, folded: true },
       { key: "use", title: "많이 쓴 부품(차형별)", help: "rep.t.mixUse", cols: [{ label: "부품" }, { label: "차형" }, { label: "수량", unit: "건", num: true }, { label: "부품비", unit: "원", num: true }, { label: "모델 수", unit: "건", num: true }, { label: "모델(앞 3개)" }], rows: tUse, empty: "승인한 견적 부품 줄이 없습니다.", total: false, folded: true },
     ],
-    notes: [`처리 방법은 ${Object.values(METHODS).length}가지를 ${METHOD_GROUPS.map(([g]) => g).join("·")}로 묶었습니다. 차형은 차량정보 차형, 비었으면 모델 이름으로 짐작합니다(설정 › 견적 기준 › 구분·차형 낱말).`],
+    notes: [`처리 방법은 ${Object.values(METHODS).length}가지를 ${METHOD_GROUPS.map(([g]) => g).join("·")}로 묶었습니다. 차형은 차량정보 차형, 비었으면 모델 이름으로 짐작합니다(설정 › 견적 기준 › 차형 낱말).`],
   };
 };

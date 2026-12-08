@@ -10,6 +10,7 @@ import { LABOR_CATS, LABOR_DEFAULTS, LABOR_LOCKED, normLaborCat, type LaborCat, 
 
 const K = (code: string) => `labor:${code}`;
 
+import { loadBasis } from "./estimate-basis-store";
 const CUSTOM = "labor_custom";
 const HIDDEN = "labor_hidden";
 
@@ -28,8 +29,9 @@ const customItems = (db: Db) => cfg<LaborDef[]>(db, CUSTOM, []);
 
 /** 기준표 전체: 기본 항목 + 공업사가 더한 항목, 숨김 여부 */
 export async function laborCatalog(db: Db): Promise<(LaborDef & { hidden: boolean })[]> {
-  const [custom, hidden] = await Promise.all([customItems(db), cfg<string[]>(db, HIDDEN, [])]);
-  return [...LABOR_DEFAULTS, ...custom.map((d) => ({ ...d, cat: normLaborCat(d.cat), custom: true }))].map((d) => ({ ...d, hidden: hidden.includes(d.code) }));
+  const [custom, hidden, basis] = await Promise.all([customItems(db), cfg<string[]>(db, HIDDEN, []), loadBasis(db)]);
+  // 구분은 설정 › 견적 기준 › 항목 구분 기준 ① 에서 바꾼 것이 먼저(대표 2026-12-08)
+  return [...LABOR_DEFAULTS, ...custom.map((d) => ({ ...d, cat: normLaborCat(d.cat), custom: true }))].map((d) => ({ ...d, ...(d.cat && basis.codeCats[d.code] ? { cat: basis.codeCats[d.code] } : {}), hidden: hidden.includes(d.code) }));
 }
 
 export async function findLaborDef(db: Db, code: string): Promise<LaborDef | undefined> {

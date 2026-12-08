@@ -5,7 +5,9 @@ import { applyBasisImport, dropBasisImport, stageBasisImport } from "@/modules/r
 import { getDb } from "@/db/runtime";
 import { CAT_WORD_ORDER, isCatStep } from "@/modules/repair/estimate-basis";
 import { BODY_WORD_ORDER } from "@/modules/repair/body-map";
-import { isResetWhich, resetBasis, revertBasis, saveCalc, saveCatOrder, savePartOrder, saveWordSets } from "@/modules/repair/estimate-basis-store";
+import { isResetWhich, resetBasis, revertBasis, saveCalc, saveCatRule, saveCodeCats, saveCatOrder, savePartOrder, saveWordSets } from "@/modules/repair/estimate-basis-store";
+import { partnerTables } from "@/modules/repair/partner-rate";
+import { laborCatalog } from "@/modules/repair/labor-store";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/estimate-basis";
@@ -52,13 +54,68 @@ export async function saveWordsAction(form: FormData) {
   const user = await requireUser();
   const set = String(form.get("set") ?? "") === "bodyWords" ? "bodyWords" : "catWords";
   const keys: readonly string[] = set === "bodyWords" ? BODY_WORD_ORDER : CAT_WORD_ORDER;
-  const back = `${BACK}?tab=words`;
+  const back = `${BACK}?tab=${String(form.get("back") ?? "") === "cats" ? "cats" : "words"}`;
   try {
     await saveWordSets(await getDb(), user, set, Object.fromEntries(keys.map((k) => [k, String(form.get(`w_${k}`) ?? "")])));
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, set === "bodyWords" ? "차형 낱말을 저장했습니다. 차형을 고르지 않은 차는 이 낱말로 짐작합니다" : "구분 낱말을 저장했습니다. '항목 구분 다시 분류'의 제안부터 씁니다"));
+}
+
+// ── 항목 구분 기준(대표 2026-12-08 "제안대로 진행") ──
+const CATS = `${BACK}?tab=cats`;
+const rateNames = async () => Object.fromEntries((await partnerTables(await getDb())).map((t) => [t.id, t.name]));
+
+/** ② 규칙 한 줄 저장(더하기·고치기) */
+export async function saveCatRuleAction(form: FormData) {
+  const user = await requireUser();
+  const all = (k: string) => form.getAll(k).map(String);
+  try {
+    const names = await rateNames();
+    const id = String(form.get("id") ?? "").trim();
+    await saveCatRule(
+      await getDb(),
+      user,
+      {
+        op: "save",
+        rule: { id: id || undefined, on: all("on").includes("on"), name: String(form.get("name") ?? ""), kinds: all("kinds"), parts: all("parts"), methods: all("methods"), scope: String(form.get("scope") ?? "any"), small: String(form.get("small") ?? "any"), cat: String(form.get("cat") ?? ""), rates: all("rates").filter((x) => x in names) },
+      },
+      (x) => names[x] ?? "고른 업체",
+    );
+  } catch (e) {
+    redirect(errorUrl(CATS, userMessage(e)));
+  }
+  redirect(noticeUrl(CATS, "항목 구분 규칙을 저장했습니다. 새로 만드는 견적과 '항목 구분 다시 분류' 제안부터 씁니다"));
+}
+
+/** ② 규칙 ▲▼·켜고 끄기·지우기 */
+export async function catRuleOpAction(form: FormData) {
+  const user = await requireUser();
+  const op = String(form.get("op") ?? "");
+  if (!["up", "down", "toggle", "delete"].includes(op)) redirect(errorUrl(CATS, "알 수 없는 동작입니다"));
+  try {
+    const names = await rateNames();
+    await saveCatRule(await getDb(), user, { op: op as "up" | "down" | "toggle" | "delete", id: String(form.get("id") ?? "") }, (x) => names[x] ?? "고른 업체");
+  } catch (e) {
+    redirect(errorUrl(CATS, userMessage(e)));
+  }
+  redirect(noticeUrl(CATS, op === "delete" ? "규칙을 지웠습니다(바꾼 이력에서 되돌릴 수 있습니다)" : "규칙을 바꿨습니다"));
+}
+
+/** ① 공임 항목별 구분(칸 이름 c_<코드>) */
+export async function saveCodeCatsAction(form: FormData) {
+  const user = await requireUser();
+  try {
+    const db = await getDb();
+    const defs = await laborCatalog(db);
+    const input: Record<string, string> = {};
+    for (const [k, v] of form.entries()) if (k.startsWith("c_") && typeof v === "string") input[k.slice(2)] = v;
+    await saveCodeCats(db, user, input, Object.fromEntries(defs.map((d) => [d.code, d.name])));
+  } catch (e) {
+    redirect(errorUrl(CATS, userMessage(e)));
+  }
+  redirect(noticeUrl(CATS, "공임 항목 구분을 저장했습니다. 새로 만드는 견적과 '항목 구분 다시 분류' 제안부터 씁니다"));
 }
 
 export async function resetBasisAction(form: FormData) {
@@ -70,7 +127,7 @@ export async function resetBasisAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl(BACK, userMessage(e)));
   }
-  redirect(noticeUrl(which === "calc" ? `${BACK}?tab=calc` : which === "words" ? `${BACK}?tab=words` : BACK, "처음 값으로 돌렸습니다"));
+  redirect(noticeUrl(which === "calc" ? `${BACK}?tab=calc` : which === "words" ? `${BACK}?tab=words` : which === "cats" ? `${BACK}?tab=cats` : BACK, "처음 값으로 돌렸습니다"));
 }
 
 export async function revertBasisAction(form: FormData) {

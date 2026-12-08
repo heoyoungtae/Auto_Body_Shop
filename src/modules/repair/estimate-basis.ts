@@ -3,6 +3,8 @@
 // 같은 번호 안 차례: 한 번호 안의 견적 줄을 놓는 차례(처음 값은 예전 앱 차례 탈부착 → 판금 → 도장 → 부분도색 → 부품 → 기타).
 // 화면과 서버가 같이 쓰므로 DB를 부르지 않는다. 저장·불러오기는 estimate-basis-store.ts.
 import { BODY_PARTS, BODY_WORD_ORDER, DEFAULT_BODY_WORDS, isPart, type BodyWords } from "./body-map";
+import type { LaborCat } from "./labor";
+import { type CatRule, DEFAULT_CAT_RULES, normCatRules, normCodeCats } from "./line-cat-rules";
 
 /** 처음 부위 차례: 앞에서 뒤로, 같은 자리면 운전석 먼저(앞 → 앞쪽 옆 → 가운데 → 뒤쪽 옆 → 뒤) */
 export const DEFAULT_PART_ORDER: string[] = [
@@ -135,13 +137,15 @@ export const DEFAULT_CAT_WORDS: CatWords = {
   etc: ["외주", "보정", "탁송", "세차"],
 };
 
-export type EstimateBasis = { partOrder: string[]; catOrder: CatStep[]; calc: EstimateCalc; catWords: CatWords; bodyWords: BodyWords };
+export type EstimateBasis = { partOrder: string[]; catOrder: CatStep[]; calc: EstimateCalc; catWords: CatWords; bodyWords: BodyWords; catRules: CatRule[]; codeCats: Record<string, LaborCat> };
 export const DEFAULT_BASIS: EstimateBasis = {
   partOrder: DEFAULT_PART_ORDER,
   catOrder: DEFAULT_CAT_ORDER,
   calc: DEFAULT_CALC,
   catWords: DEFAULT_CAT_WORDS,
   bodyWords: DEFAULT_BODY_WORDS,
+  catRules: DEFAULT_CAT_RULES,
+  codeCats: {},
 };
 
 /** 낱말 묶음(차례가 정해진 키마다 낱말 목록). 저장된 것이 없는 키는 처음 값 */
@@ -228,6 +232,8 @@ export const normBasis = (raw: unknown): EstimateBasis => {
     calc: normCalc(d.calc),
     catWords: normCatWords(d.catWords),
     bodyWords: normBodyWords(d.bodyWords),
+    catRules: normCatRules(d.catRules),
+    codeCats: normCodeCats(d.codeCats),
   };
 };
 

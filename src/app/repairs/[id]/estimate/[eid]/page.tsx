@@ -1042,6 +1042,8 @@ export default async function EstimatePage({
             d,
             basis.calc,
             basis.catWords,
+            basis,
+            e.rateCustomerId,
           );
           const lr = learnedCategory(lc, l, pure, (k) =>
             pickFrom(lc, "cat", k),

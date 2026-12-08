@@ -134,11 +134,13 @@ export async function estSamples(db: Db): Promise<EstSample[]> {
 export const catKey = (l: { laborCode: string | null; name: string }, rule: string) => `${tplKey(l)}|${rule}`;
 
 export async function catSamples(db: Db): Promise<Sample[]> {
-  const ests = await db.select({ id: estimate.id, at: estimate.createdAt }).from(estimate).where(inArray(estimate.status, ["sent", "accepted", "partial", "declined"]));
+  const ests = await db.select({ id: estimate.id, at: estimate.createdAt, rate: estimate.rateCustomerId }).from(estimate).where(inArray(estimate.status, ["sent", "accepted", "partial", "declined"]));
   if (!ests.length) return [];
   const atOf = new Map(ests.map((e) => [e.id, e.at.toISOString()]));
   const out: Sample[] = [];
-  const { calc, catWords } = await loadBasis(db);
+  const basis = await loadBasis(db);
+  const { calc, catWords } = basis;
+  const rateOf = new Map(ests.map((e) => [e.id, e.rate]));
   for (let i = 0; i < ests.length; i += 200) {
     const ids = ests.slice(i, i + 200).map((e) => e.id);
     const lines = await db.select().from(estimateLine).where(inArray(estimateLine.estimateId, ids));
@@ -148,7 +150,7 @@ export async function catSamples(db: Db): Promise<Sample[]> {
     for (const l of lines) {
       const cat = normCategory(l.category);
       if (cat === "part") continue;
-      const rule = ruleCategory({ ...l, category: "etc" }, l.damageId ? dById.get(l.damageId) : null, calc, catWords);
+      const rule = ruleCategory({ ...l, category: "etc" }, l.damageId ? dById.get(l.damageId) : null, calc, catWords, basis, rateOf.get(l.estimateId));
       out.push({ key: catKey(l, rule), keyLabel: `${l.name} (규칙: ${LINE_CATEGORIES[rule]})`, ans: cat, label: LINE_CATEGORIES[cat], at: atOf.get(l.estimateId) ?? "", rule });
     }
   }
