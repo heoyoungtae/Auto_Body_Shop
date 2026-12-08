@@ -5,10 +5,19 @@ import { ordersList } from "@/modules/listq/defs/purchase";
 import { can } from "@/modules/auth/permissions";
 import { listOrders, type OrderFilter } from "@/modules/purchase/order";
 import { PO_KINDS, PO_STATUS, PO_TONE, type PoKind, type PoStatus } from "@/modules/purchase/rules";
-import { seoulDate } from "@/modules/platform/time";
+import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { requireUser } from "../_lib/session";
 import { ListBar, ListPager } from "../_list-bar";
-import { Badge, buttonClass, Card, Empty, fmtTime, Notice, PageTitle } from "../_ui";
+import { Badge, buttonClass, Card, Empty, Notice, PageTitle } from "../_ui";
+
+const DAYS = "일월화수목금토";
+/** 2026-12-09 → 12-09(수) */
+const withDay = (iso: string) => `${iso.slice(5, 10)}(${DAYS[new Date(`${iso.slice(0, 10)}T00:00:00Z`).getUTCDay()]})`;
+/** 작성 시각 → 12-08(화) 10:12 (서울 시각) */
+const dayTime = (d: Date | string) => {
+  const t = seoulDateTime(d);
+  return `${withDay(t.slice(0, 10))} ${t.slice(11, 16)}`;
+};
 
 const TABS: [OrderFilter, string][] = [
   ["open", "진행 중"],
@@ -48,17 +57,18 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         <ListBar r={lr} bare />
         {rows.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm whitespace-nowrap">
               <thead className="text-left text-xs text-[var(--muted)]">
                 <tr>
-                  <th className="py-1.5 pr-2">번호</th>
+                  <th className="py-1.5 pr-2">작성일</th>
+                  <th className="pr-2">번호</th>
                   <th className="pr-2">구분</th>
-                  <th className="pr-2">업체</th>
+                  <th className="pr-2">매입처</th>
                   <th className="pr-2">수리 건</th>
                   <th className="pr-2 text-right">금액(부가세 포함)</th>
                   <th className="pr-2">납기</th>
-                  <th className="pr-2">상태</th>
-                  <th>만든 때</th>
+                  <th className="pr-2">입고일</th>
+                  <th>상태</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
@@ -67,21 +77,22 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                   const late = due && due < today && (o.status === "sent" || o.status === "partial");
                   return (
                     <tr key={o.id}>
-                      <td className="py-2 pr-2 font-mono text-xs whitespace-nowrap">
+                      <td className="py-2 pr-2 text-xs whitespace-nowrap text-[var(--muted)]">{dayTime(o.createdAt)}</td>
+                      <td className="pr-2 font-mono text-xs whitespace-nowrap">
                         <Link href={`/purchases/${o.id}`} className="text-[var(--accent)]">
                           {o.docNo}
                         </Link>
                       </td>
                       <td className="pr-2 text-xs">{PO_KINDS[o.kind as PoKind]}</td>
-                      <td className="pr-2">{supplierName ?? <span className="text-[var(--danger)]">업체 미정</span>}</td>
+                      <td className="pr-2">{supplierName ?? <span className="text-[var(--danger)]">매입처 미정</span>}</td>
                       <td className="pr-2 text-xs whitespace-nowrap">{roDocNo ? `${plateNo} ${roDocNo}` : "-"}</td>
                       <td className="pr-2 text-right whitespace-nowrap">{o.totalWon.toLocaleString("ko-KR")}</td>
-                      <td className={`pr-2 text-xs whitespace-nowrap ${late ? "font-bold text-[var(--danger)]" : ""}`}>{due ?? "-"}</td>
-                      <td className="pr-2">
+                      <td className={`pr-2 text-xs whitespace-nowrap ${late ? "font-bold text-[var(--danger)]" : ""}`}>{due ? withDay(due) : "-"}</td>
+                      <td className="pr-2 text-xs whitespace-nowrap">{o.receivedAt ? withDay(seoulDate(new Date(o.receivedAt))) : "-"}</td>
+                      <td>
                         <Badge tone={PO_TONE[o.status as PoStatus]}>{PO_STATUS[o.status as PoStatus]}</Badge>
                         {o.invoiceNo && <Badge tone="ok">계산서</Badge>}
                       </td>
-                      <td className="text-xs whitespace-nowrap text-[var(--muted)]">{fmtTime(o.createdAt)}</td>
                     </tr>
                   );
                 })}

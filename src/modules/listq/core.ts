@@ -30,6 +30,8 @@ export type ListCol<R> = {
   get: (r: R) => string | number | null | undefined;
   /** 합계 줄에 더함(숫자 칸) */
   sum?: boolean;
+  /** 합계는 엑셀에만 넣고 조회줄에는 안 보임(조회줄은 부가세 포함 금액만, 대표 2026-12-08) */
+  sumInFileOnly?: boolean;
   unit?: "원" | "건" | "개" | "시간" | "kg" | "L" | "점" | "명" | "일";
 };
 
@@ -123,7 +125,7 @@ export type ListResult<R> = {
   /** 거르기 전 줄 수 */
   loaded: number;
   pages: number;
-  totals: { label: string; value: number; unit?: string }[];
+  totals: { label: string; value: number; unit?: string; /** 조회줄에 안 보임(엑셀에만) */ fileOnly?: boolean }[];
   /** 지금 조건 그대로의 주소 조각(?…) — 쪽 번호 제외 */
   qs: (over?: Record<string, string | number | null>) => string;
 };
@@ -148,7 +150,7 @@ export function applyLQ<R>(def: ListDef<R>, rows: R[], lq: LQ, q: Q = {}): ListR
   const page = Math.min(lq.page, pages);
   const totals = def.cols
     .filter((c) => c.sum)
-    .map((c) => ({ label: c.label, unit: c.unit, value: all.reduce((a, r) => a + (Number(c.get(r)) || 0), 0) }));
+    .map((c) => ({ label: c.label, unit: c.unit, fileOnly: c.sumInFileOnly, value: all.reduce((a, r) => a + (Number(c.get(r)) || 0), 0) }));
   const base: Record<string, string> = {};
   for (const k of def.keep ?? []) if (q[k]) base[k] = q[k]!;
   if (def.tabs && q[def.tabs.param] && q[def.tabs.param] !== def.tabs.options[0]?.v) base[def.tabs.param] = tabOf(def, q)!;

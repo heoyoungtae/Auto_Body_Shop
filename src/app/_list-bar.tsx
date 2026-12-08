@@ -1,32 +1,23 @@
-// 목록 공통 조회줄(보고서 센터 2단계): 기간(전체·오늘·이번 주·이번 달·지난 달·올해·직접 지정)·기준 날짜·찾기, 건수·합계, 엑셀·인쇄, 쪽 넘김.
+// 목록 공통 조회줄(보고서 센터 2단계, 2026-12-08 정돈): 상태·기간 세트·기간 바로 고르기·찾기(치는 즉시), 건수·금액, 인쇄·내려받기(패널 제목 줄), 쪽 넘김.
 // 목록 화면은 표 위에 <ListBar r={…} /> 를(상태 탭도 그 안에 그린다), 목록 끝에 <ListPager r={…} /> 를 둔다. 계산은 src/modules/listq/core.ts.
 import Link from "next/link";
 import type { ListResult, Preset } from "@/modules/listq/core";
 import { PRESETS } from "@/modules/listq/core";
-import { DateField, SelectField } from "./_input";
 import { HelpButton } from "./_help-drawer";
-import { Button, buttonClass } from "./_ui";
-import { PrintButton } from "./reports/print-button";
+import { buttonClass } from "./_ui";
+import { ListSearch, ListTools, PeriodSet } from "./_list-bar-parts";
 
 const fmt = (v: number, unit?: string) => `${(unit === "원" || unit === "건" || unit === "개" || unit === "명" ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString("ko-KR")}${unit ?? ""}`;
 
-/** 숨은 칸으로 지금 조건을 넘김(바꿀 칸은 빼고) */
-function Hidden({ qs, omit }: { qs: string; omit: string[] }) {
-  const p = new URLSearchParams(qs.replace(/^\?/, ""));
-  return (
-    <>
-      {[...p.entries()]
-        .filter(([k]) => !omit.includes(k))
-        .map(([k, v]) => (
-          <input key={k} type="hidden" name={k} value={v} />
-        ))}
-    </>
-  );
-}
+/** 붙은 단추 줄(상태 묶음·기간 묶음). 휴대폰에서는 한 줄을 다 쓰고 단추가 고르게 늘어난다 */
+const segBox = "inline-flex max-w-full flex-wrap overflow-hidden rounded-md border border-[var(--line-strong)] bg-[var(--surface)] shadow-[var(--shadow)] max-sm:w-full";
+const segItem = (on: boolean) =>
+  `-mr-px -mb-px inline-flex h-11 items-center justify-center gap-1 whitespace-nowrap border-r border-b border-[var(--line-strong)] px-3 text-sm max-sm:flex-auto ${on ? "bg-[var(--accent)] font-semibold text-[var(--accent-fg)]" : "hover:bg-[var(--surface-2)]"}`;
 
 /**
- * 조회줄 한 줄(대표 결정 2026-11-23 PC 화면 개선): 상태 탭 · 기간 단추 · 기간 지정 · 찾기 · 건수·합계 · 인쇄·엑셀을 한 줄에 둔다.
- * 자리가 모자라면 다음 줄로 흐른다. 상태 탭(def.tabs)도 여기서 그리므로 화면에서 ListTabs 를 따로 두지 않는다.
+ * 조회줄(대표 2026-12-08 정돈): ? · ① 상태 묶음 · ② 기간 세트(기준 날짜·시작일(요일) ~ 끝일(요일)·거르기) · ③ 기간 바로 고르기 · ④ 찾기(치는 즉시) · ⑤ 건수·금액.
+ * ⑥ 인쇄·내려받기 아이콘은 패널 제목 줄 오른쪽 끝으로 옮겨 그린다(패널 밖이면 조회줄 끝). 자리가 모자라면 다음 줄로 흐르고, 찾기 칸이 남은 폭을 채운다.
+ * 상태 탭(def.tabs)도 여기서 그리므로 화면에서 ListTabs 를 따로 두지 않는다.
  */
 export function ListBar<R>({ r, unitLabel = "건", bare = false, badges }: { r: ListResult<R>; unitLabel?: string; /** 이미 있는 패널 안에 넣을 때(테두리 없이) */ bare?: boolean; /** 상태 탭 옆 빨간 숫자(탭 값 → 건수) */ badges?: Record<string, number> }) {
   const { def, lq } = r;
@@ -34,76 +25,44 @@ export function ListBar<R>({ r, unitLabel = "건", bare = false, badges }: { r: 
   const dt = def.dates.find((d) => d.key === lq.dateKey);
   const csv = `/lists/${def.key}/csv${r.qs()}`;
   const filtered = lq.from || lq.to || lq.s;
-  const sep = <span aria-hidden className="mx-0.5 hidden h-6 w-px bg-[var(--line)] sm:inline-block" />;
+  const periodRest = [...new URLSearchParams(r.qs({ p: null, from: null, to: null, dk: null }).slice(1)).entries()];
+  const shown = r.totals.filter((t) => !t.fileOnly);
   return (
     <div className={bare ? "mb-3 border-b border-[var(--line)] pb-3" : "mb-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2 shadow-[var(--shadow)]"} data-list-bar>
-      <div className="no-print flex flex-wrap items-center gap-x-1.5 gap-y-2">
-        <HelpButton topic={{ kind: "panel", id: "list.bar" }} name="조회" />
-        {def.tabs && (
+      <div className="no-print flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        {/* 휴대폰에서는 ? 하나가 한 줄을 차지하지 않게 맨 끝(건수 줄)으로 */}
+        <span className="flex max-sm:order-last">
+          <HelpButton topic={{ kind: "panel", id: "list.bar" }} name="조회" />
+        </span>
+        {def.tabs && <ListTabs r={r} inline badges={badges} />}
+        {def.dates.length > 0 && (
           <>
-            <ListTabs r={r} inline badges={badges} />
-            {sep}
+            <PeriodSet key={`${lq.preset}|${lq.from}|${lq.to}|${lq.dateKey}`} action={base} hidden={periodRest} dates={def.dates.map((d) => ({ key: d.key, label: d.label }))} dateKey={lq.dateKey} from={lq.from} to={lq.to} custom={lq.preset === "custom"} />
+            <nav aria-label="기간 바로 고르기" className={segBox}>
+              {(Object.keys(PRESETS) as Preset[])
+                .filter((k) => k !== "custom")
+                .map((k) => (
+                  <Link key={k} href={`${base}${r.qs({ p: k === (def.preset ?? "all") ? null : k, from: null, to: null })}`} className={segItem(k === lq.preset)} aria-current={k === lq.preset ? "true" : undefined}>
+                    {PRESETS[k]}
+                  </Link>
+                ))}
+            </nav>
           </>
         )}
-        {(Object.keys(PRESETS) as Preset[])
-          .filter((k) => k !== "custom" && (def.dates.length > 0 || k === "all"))
-          .map((k) => (
-            <Link key={k} href={`${base}${r.qs({ p: k === (def.preset ?? "all") ? null : k, from: null, to: null })}`} className={buttonClass(k === lq.preset ? "primary" : "secondary")} aria-current={k === lq.preset ? "true" : undefined}>
-              {PRESETS[k]}
-            </Link>
-          ))}
-        {lq.preset === "custom" && <span className={buttonClass("primary")}>직접 지정</span>}
-        {def.dates.length > 0 && (
-          <details className="group/period open:basis-full" open={lq.preset === "custom"}>
-            <summary className="inline-flex min-h-9 cursor-pointer items-center px-1 text-sm text-[var(--accent)]">기간 지정{def.dates.length > 1 ? "·기준 날짜" : ""}</summary>
-            <div className="mt-2 flex flex-wrap items-end gap-4">
-              {def.dates.length > 1 && (
-                <form method="get" action={base} className="flex flex-wrap items-end gap-2">
-                  <Hidden qs={r.qs()} omit={["dk"]} />
-                  <SelectField help="list.date" name="dk" defaultValue={lq.dateKey} options={def.dates.map((d) => ({ value: d.key, label: d.label }))} />
-                  <Button type="submit" variant="secondary">
-                    이 날짜로 거르기
-                  </Button>
-                </form>
-              )}
-              <form method="get" action={base} className="flex flex-wrap items-end gap-2">
-                <Hidden qs={r.qs()} omit={["p", "from", "to"]} />
-                <input type="hidden" name="p" value="custom" />
-                <DateField help="list.from" name="from" defaultValue={lq.from ?? undefined} quick={["today"]} />
-                <DateField help="list.to" name="to" defaultValue={lq.to ?? undefined} quick={["today"]} />
-                <Button type="submit" variant="secondary">
-                  이 기간 보기
-                </Button>
-              </form>
-            </div>
-          </details>
-        )}
-        <form method="get" action={base} className="flex w-full items-center gap-1 sm:ml-auto sm:w-auto" role="search">
-          <Hidden qs={r.qs()} omit={["s"]} />
-          <input type="search" name="s" defaultValue={lq.s} placeholder={def.searchHint ?? "번호·이름·차량번호·업체 일부"} aria-label={`${def.title} 찾기`} className="h-11 min-w-0 flex-1 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm sm:w-56 sm:flex-none" />
-          <Button type="submit" variant="secondary">
-            찾기
-          </Button>
-        </form>
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm">
+        <ListSearch base={base} rest={r.qs({ s: null })} value={lq.s} hint={def.searchHint ?? "번호·이름·차량번호·업체 일부"} title={def.title} />
+        <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm whitespace-nowrap">
           <span>
             <b>{r.count.toLocaleString("ko-KR")}</b>
             {unitLabel}
             {filtered && r.count !== r.loaded ? <span className="text-xs text-[var(--muted)]"> (거르기 전 {r.loaded.toLocaleString("ko-KR")}{unitLabel})</span> : null}
           </span>
-          {r.totals.map((t) => (
+          {shown.map((t) => (
             <span key={t.label}>
-              {t.label} 합계 <b className="tabular-nums">{fmt(t.value, t.unit)}</b>
+              <span className="text-[var(--muted)]">{t.label}</span> <b className="tabular-nums">{fmt(t.value, t.unit)}</b>
             </span>
           ))}
-          <span className="text-xs text-[var(--muted)]">{lq.from || lq.to ? `${dt?.label ?? "날짜"} ${lq.from ?? "처음"} ~ ${lq.to ?? "끝"}` : "기간 전체"}</span>
         </span>
-        <span className="flex gap-1.5">
-          <PrintButton variant="secondary" />
-          <a href={csv} className={buttonClass("secondary")} title="지금 조건에 맞는 모든 줄(쪽 나눔 없이)을 엑셀에서 열리는 파일(CSV)로">
-            엑셀
-          </a>
-        </span>
+        <ListTools csv={csv} />
       </div>
       {/* 인쇄할 때는 조건만 한 줄로 */}
       <p className="hidden text-sm print:block">
@@ -148,13 +107,13 @@ export function ListTabs<R>({ r, inline = false, badges }: { r: ListResult<R>; /
   const base = r.def.href.split("?")[0];
   const cur = r.qs().includes(`${t.param}=`) ? new URLSearchParams(r.qs().slice(1)).get(t.param) : t.options[0]?.v;
   return (
-    <div className="no-print flex flex-wrap gap-1.5">
+    <nav aria-label="상태" className={`no-print ${segBox}`}>
       {t.options.map((o, i) => (
-        <Link key={o.v} href={`${base}${r.qs({ [t.param]: i === 0 ? null : o.v })}`} className={buttonClass(o.v === cur ? "primary" : "secondary")} aria-current={o.v === cur ? "true" : undefined}>
+        <Link key={o.v} href={`${base}${r.qs({ [t.param]: i === 0 ? null : o.v })}`} className={segItem(o.v === cur)} aria-current={o.v === cur ? "true" : undefined}>
           {o.label}
           {badges?.[o.v] ? <span className="rounded-full bg-[var(--danger)] px-1.5 text-xs text-white">{badges[o.v]}</span> : null}
         </Link>
       ))}
-    </div>
+    </nav>
   );
 }
