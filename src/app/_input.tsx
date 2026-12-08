@@ -284,7 +284,8 @@ export function NumberField({
   max,
   current,
   suggested,
-}: Common & { defaultValue?: number | null; unit?: string; min?: number; max?: number; current?: number; suggested?: number }) {
+  placeholder,
+}: Common & { defaultValue?: number | null; unit?: string; min?: number; max?: number; current?: number; suggested?: number; /** 빈 칸 안내 글. 주면 도움말 예시 대신 이것을 보인다(예시 숫자가 진짜 값처럼 보일 때) */ placeholder?: string }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const shown = useRef<HTMLInputElement>(null);
@@ -353,7 +354,7 @@ export function NumberField({
           required={required}
           defaultValue={defaultValue == null ? "" : defaultValue.toLocaleString("ko-KR")}
           pattern="[0-9,\s]*"
-          placeholder={"example" in h ? h.example : undefined}
+          placeholder={placeholder ?? ("example" in h ? h.example : undefined)}
           aria-invalid={!!v.error}
           aria-describedby={`${id}-msg`}
           onInvalid={v.onInvalid}

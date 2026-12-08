@@ -6,7 +6,7 @@
 // 설정에서 끄면(처음 값) 지금처럼 단계마다 사람이 누른다.
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { portalOrder, repairOrder, vehicle } from "@/db/schema";
+import { estimate, portalOrder, repairOrder, vehicle } from "@/db/schema";
 import { rolesFor } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { loadPolicy } from "@/modules/platform/policy";
@@ -30,8 +30,11 @@ export async function techbayFastOn(db: Db, now = new Date()) {
   return (await loadPolicy(db, seoulDate(now)))["simple.techbay_fast"] === 1;
 }
 
-/** 수리 건 하나를 한 번에 견적까지. 입고 점검 중(intake)인 테크베이 수리 건만 */
-export async function runTechbayFast(db: Db, actor: Actor, roId: string, now = new Date()): Promise<FastResult> {
+/**
+ * 수리 건 하나를 한 번에 견적까지. 입고 점검 중(intake)인 테크베이 수리 건만.
+ * mileage: 작업 내용 확인 화면에서 직원이 적은 계기판 주행거리(차량 기록·주문에 없을 때, 대표 2026-12-08)
+ */
+export async function runTechbayFast(db: Db, actor: Actor, roId: string, now = new Date(), opts: { mileage?: number | null } = {}): Promise<FastResult> {
   const stop = (s: FastStop, why: string, estimateId: string | null = null): FastResult => ({ done: false, stop: s, why, estimateId });
   const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
   if (!r || r.status !== "intake") return stop("intake", "입고 점검 중인 수리 건이 아닙니다");
@@ -43,7 +46,7 @@ export async function runTechbayFast(db: Db, actor: Actor, roId: string, now = n
   if (pol["intake.min_photos"] > 0) return stop("intake", `입고 사진이 ${pol["intake.min_photos"]}방향 이상 필요합니다. 사진을 올리고 점검을 마치세요`);
   const [v] = await db.select({ mileage: vehicle.mileage }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
   const tbMileage = Number((po.payload as { mileage?: unknown } | null)?.mileage) || 0;
-  const mileage = Math.max(v?.mileage ?? 0, tbMileage) || null;
+  const mileage = Math.max(v?.mileage ?? 0, tbMileage, opts.mileage ?? 0) || null;
   if (mileage == null) return stop("intake", "주행거리를 몰라 입고 점검에서 멈췄습니다. 계기판 주행거리를 넣고 점검을 마치세요");
   try {
     await signIntake(
@@ -76,6 +79,28 @@ export async function runTechbayFast(db: Db, actor: Actor, roId: string, now = n
   } catch (e) {
     return stop("intake", userMessage(e));
   }
+  return fastAfterIntake(db, actor, roId, now);
+}
+
+/**
+ * 멈춘 데서 이어 가기(대표 2026-12-08): 한 번에 견적이 입고 점검에서 멈춰 사람이 '점검 마치기'를 누른 테크베이 수리 건은
+ * 거기서 진단 확인·견적 작성까지 이어서 한다. 설정에서 한 번에 견적을 켰을 때, 진단 확인 전이고 견적이 아직 없을 때만.
+ * 이어 갈 건이 아니면 null.
+ */
+export async function continueTechbayFast(db: Db, actor: Actor, roId: string, now = new Date()): Promise<FastResult | null> {
+  if (!(await techbayFastOn(db, now))) return null;
+  const [r] = await db.select({ status: repairOrder.status, consultationId: repairOrder.consultationId, diagConfirmedAt: repairOrder.diagConfirmedAt }).from(repairOrder).where(eq(repairOrder.id, roId));
+  if (!r || r.status !== "checked" || r.diagConfirmedAt) return null;
+  const [po] = await db.select({ id: portalOrder.id }).from(portalOrder).where(and(eq(portalOrder.consultationId, r.consultationId), eq(portalOrder.platform, "techbay")));
+  if (!po) return null;
+  const [e] = await db.select({ id: estimate.id }).from(estimate).where(eq(estimate.repairOrderId, roId)).limit(1);
+  if (e) return null;
+  return fastAfterIntake(db, actor, roId, now);
+}
+
+/** 입고 점검을 마친 뒤: 진단 확인(자동) → 견적 작성(테크베이 단가) → 내부 검토 생략 */
+async function fastAfterIntake(db: Db, actor: Actor, roId: string, now: Date): Promise<FastResult> {
+  const stop = (s: FastStop, why: string, estimateId: string | null = null): FastResult => ({ done: false, stop: s, why, estimateId });
   // 2) 진단 확인(자동): 진단에 넣지 못한 테크베이 요청 줄이 있으면 사람이 정리한다
   const gaps = await techbayGapsOf(db, roId);
   if (gaps.length) return stop("diag", `진단에 넣지 못한 테크베이 요청 줄이 있습니다(${gaps.map((g) => `${g.no}번`).join(", ")}). 진단 위 '확인 필요' 칸에서 정리하고 진단 확인을 누르세요`);
@@ -102,7 +127,9 @@ export async function runTechbayFast(db: Db, actor: Actor, roId: string, now = n
 }
 
 /** 화면 알림 글 */
-export function fastText(r: FastResult) {
+export function fastText(r: FastResult, after = false) {
+  if (after && r.done) return "입고 점검을 마치고 진단 확인·견적 작성(테크베이 단가)까지 이어서 했습니다(내부 검토 생략). 견적을 보고 다른 것만 고친 뒤 '발급'을 누르세요";
+  if (after) return `입고 점검을 마쳤습니다. 한 번에 견적은 '${STOP_LABEL[r.stop!]}' 단계에서 멈췄습니다: ${r.why}`;
   if (r.done) return "입고 점검·진단 확인·견적 작성(테크베이 단가)까지 한 번에 했습니다(내부 검토 생략). 견적을 보고 다른 것만 고친 뒤 '발급'을 누르세요";
   return `한 번에 견적은 '${STOP_LABEL[r.stop!]}' 단계에서 멈췄습니다: ${r.why}`;
 }

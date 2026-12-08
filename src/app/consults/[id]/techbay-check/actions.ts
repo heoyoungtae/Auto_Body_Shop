@@ -46,7 +46,9 @@ export async function techbayCheckAction(form: FormData) {
     msg = `작업 항목 ${r.total}줄을 확인했습니다(손상 부위 ${r.damage} + 기타 요구 ${r.other}). 입고 도면에 수리할 곳을 찍어 두었습니다${r.learned ? `. 고쳐 적은 말 ${r.learned}개는 다음 주문부터 바로 알아듣습니다` : ""}${rw.mode === "all" || rw.mode === "part" ? ". 보증 재작업으로 받았습니다(견적 줄 0원·불만 처리부 접수)" : ""}. 차를 한 바퀴 돌며 점검하세요${sync}`;
     // 간소화 '테크베이 주문 한 번에 견적'(대표 2026-12-03, 설정에서 켰을 때만): 점검·진단 확인·견적까지 이어 하고 견적 화면으로
     if (ro.created && (await techbayFastOn(db))) {
-      const f = await runTechbayFast(db, user, ro.id);
+      // 확인 화면에서 적은 계기판 주행거리(차량 기록·주문에 없을 때만 칸이 나옴)
+      const km = Number(String(form.get("mileage") ?? "").replace(/[^\d]/g, "")) || null;
+      const f = await runTechbayFast(db, user, ro.id, undefined, { mileage: km && km <= 2_000_000 ? km : null });
       msg = `작업 항목 ${r.total}줄을 확인했습니다. ${fastText(f)}${sync}`;
       to = f.estimateId ? `/repairs/${ro.id}/estimate/${f.estimateId}` : f.stop === "diag" ? `/repairs/${ro.id}#diagnosis` : "";
     }
