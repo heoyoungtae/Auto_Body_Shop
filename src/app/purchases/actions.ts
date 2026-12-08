@@ -39,7 +39,7 @@ function formLines(form: FormData) {
   const idx = [...new Set([...form.keys()].map((k) => /^r(\d+)_name$/.exec(k)?.[1]).filter((x): x is string => !!x))].sort((a, b) => Number(a) - Number(b));
   return idx.map((i) => {
     const g = (k: string) => s(`r${i}_${k}`);
-    return { name: g("name"), partNo: g("partNo"), spec: g("spec"), partCode: g("partCode") || null, qty: num(g("qty")), unitWon: num(g("unitWon")), stockItemId: g("stockItemId") || null };
+    return { name: g("name"), partNo: g("partNo"), spec: g("spec"), partCode: g("partCode") || null, qty: num(g("qty")), unitWon: num(g("unitWon")), stockItemId: g("stockItemId") || null, newKind: g("newKind") || undefined };
   });
 }
 

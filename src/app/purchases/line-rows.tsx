@@ -1,5 +1,7 @@
 "use client";
 // 발주서 품목 한꺼번에 넣기(대표 지시 2026-11-12 "항목 추가는 한꺼번에").
+// '재고 품목'·'품명' 두 칸을 '품목' 한 칸으로 합침(대표 2026-12-08): 이름·품번·초성으로 등록 품목을 찾아 고르고,
+// 목록에 없는 이름이면 넣을 때 그 자리에서 간편 등록(수리 건은 그 차종 부품, 재고 발주는 고른 구분). 수리 건은 그 차종 부품이 먼저.
 // 줄을 여러 개 펼쳐 두고 한 번에 저장한다. 재고 품목을 고르면 품명·규격·단가·권장 수량이 채워지고,
 // 전에 발주한 품명을 적으면 직전 단가·품번·규격을 불러온다. 엑셀에서 여러 줄을 복사해 품명 칸에 붙여 넣으면 줄마다 나뉜다.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -7,27 +9,50 @@ import type { FieldHelpKey } from "@/modules/help/fields";
 import { HelpButton } from "../_help-drawer";
 import { SubmitButton } from "../_submit";
 import { SuggestInput, type SuggestOpt } from "../_suggest";
+import { poTotals } from "@/modules/purchase/rules";
 
-export type StockPick = { id: string; name: string; spec: string | null; unit: string; pack?: string; unitWon: number; qty: number; suggest: number; low: boolean; mine: boolean };
+export type StockPick = {
+  id: string;
+  name: string;
+  spec: string | null;
+  unit: string;
+  pack?: string;
+  unitWon: number;
+  qty: number;
+  suggest: number;
+  low: boolean;
+  mine: boolean;
+  /** 차량 부품: 부품번호·부품 코드·차종 맞춤(fit 이 차종, any 범용, other 다른 차종) */
+  partNo?: string | null;
+  partCode?: string | null;
+  tag?: "fit" | "any" | "other";
+};
+const TAG = { fit: "이 차종", any: "범용", other: "다른 차종" } as const;
+/** 재고 발주 새 품목 구분(차량 부품은 수리 건 발주에서만) */
+const NEW_KINDS = [
+  { value: "consumable", label: "소모품" },
+  { value: "paint", label: "도료" },
+  { value: "part", label: "상비 부품" },
+];
 /** 품목별 업체 단가(업체별 단가표). 업체를 고르면 그 업체 단가를 불러오고, 더 싼 업체를 알려 준다 */
 export type SupPrice = { supplierId: string; name: string; unitWon: number };
 export type PastLine = { name: string; partNo: string | null; spec: string | null; unitWon: number; partCode: string | null; on: string };
 
-type Row = { key: number; stockItemId: string; name: string; partNo: string; spec: string; partCode: string; qty: string; unitWon: string; from: string };
+type Row = { key: number; stockItemId: string; name: string; partNo: string; spec: string; partCode: string; qty: string; unitWon: string; from: string; newKind: string };
 
 const box = "h-10 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-base outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 invalid:[&:not(:placeholder-shown)]:border-[var(--danger)]";
 const digits = (v: string) => v.replace(/[^\d]/g, "");
 const comma = (v: string) => (digits(v) ? Number(digits(v)).toLocaleString("ko-KR") : "");
 
 // 줄 번호(key)는 칸 이름에 들어가므로 서버·브라우저가 같게 1부터 매긴다(화면 그리기 어긋남 방지)
-const empty = (key: number): Row => ({ key, stockItemId: "", name: "", partNo: "", spec: "", partCode: "", qty: "1", unitWon: "", from: "" });
+const empty = (key: number): Row => ({ key, stockItemId: "", name: "", partNo: "", spec: "", partCode: "", qty: "1", unitWon: "", from: "", newKind: "consumable" });
 
 export function LineRows({
   kind,
   stock,
   past,
   partCodes,
-  start = 5,
+  start = 1,
   submit = true,
   prices = {},
   supplierId: fixedSup,
@@ -46,8 +71,26 @@ export function LineRows({
   const [rows, setRows] = useState<Row[]>(() => Array.from({ length: start }, (_, i) => empty(i + 1)));
   const seed = useRef(start);
   const blank = () => empty(++seed.current);
+  // 빈 줄은 늘 하나만 끝에 둔다: 마지막 줄을 채우면 빈 줄이 저절로 붙는다(대표 2026-12-08 "줄 5개 더" 단추 없앰)
+  useEffect(() => {
+    if (rows[rows.length - 1]?.name.trim()) setRows((rs) => [...rs, empty(++seed.current)]);
+  }, [rows]);
   // 전에 발주한 품명 고르기 목록: 한 줄에 품명 · 품번(규격) … 단가(대표 2026-12-07)
-  const pastOpts = useMemo<SuggestOpt[]>(() => past.map((p) => ({ value: p.name, meta: [p.partNo, p.spec], right: `${p.unitWon.toLocaleString("ko-KR")}원` })), [past]);
+  // 찾기 목록: 등록 품목(재고 수·차종 표시) 먼저, 그다음 전에 발주한 이름(등록 품목에 없는 것만)
+  const itemNames = useMemo(() => new Set(stock.map((s) => s.name)), [stock]);
+  const pastOpts = useMemo<SuggestOpt[]>(
+    () => [
+      ...stock.map((s) => ({ value: s.name, meta: [s.tag ? TAG[s.tag] : null, s.partNo, s.spec, s.pack], right: kind === "repair" ? (s.unitWon ? `${s.unitWon.toLocaleString("ko-KR")}원` : "") : `재고 ${s.qty}${s.low ? " 미달" : ""}` })),
+      ...past.filter((p) => !itemNames.has(p.name)).map((p) => ({ value: p.name, meta: [p.partNo, p.spec, "등록 안 됨"], right: `${p.unitWon.toLocaleString("ko-KR")}원` })),
+    ],
+    [stock, past, itemNames, kind],
+  );
+  /** 이름이 같은 품목이 여럿이면 앞의 것(이 차종·내 업체 순으로 정렬돼 옴) */
+  const itemByName = useMemo(() => {
+    const m = new Map<string, StockPick>();
+    for (const s of stock) if (!m.has(s.name)) m.set(s.name, s);
+    return m;
+  }, [stock]);
   const pastBy = useMemo(() => new Map(past.map((p) => [p.name, p])), [past]);
   const stockBy = useMemo(() => new Map(stock.map((s) => [s.id, s])), [stock]);
   const low = stock.filter((s) => s.low);
@@ -76,7 +119,7 @@ export function LineRows({
   const fromStock = (s: StockPick): Partial<Row> => {
     const own = prices[s.id]?.find((p) => p.supplierId === sup);
     const won = priceOf(s);
-    return { stockItemId: s.id, name: s.name, spec: s.spec ?? "", qty: String(Math.max(1, s.suggest)), unitWon: won ? String(won) : "", from: own ? `업체 단가표(${own.name})` : "재고 품목" };
+    return { stockItemId: s.id, name: s.name, spec: s.spec ?? "", partNo: s.partNo ?? "", partCode: s.partCode ?? "", qty: String(Math.max(1, s.suggest)), unitWon: won ? String(won) : "", from: own ? `업체 단가표(${own.name})` : "" };
   };
   /** 빈 줄부터 채우고 모자라면 줄을 늘린다 */
   const fill = (patches: Partial<Row>[]) =>
@@ -93,11 +136,17 @@ export function LineRows({
     });
 
   const onName = (r: Row, v: string) => {
-    const p = pastBy.get(v.trim());
-    // 전에 발주한 품명이면 직전 값을 불러온다(빈 칸만)
-    if (p && !r.stockItemId)
-      set(r.key, { name: v, partNo: r.partNo || p.partNo || "", spec: r.spec || p.spec || "", unitWon: r.unitWon || String(p.unitWon), partCode: r.partCode || p.partCode || "", from: `직전 발주(${p.on})` });
-    else set(r.key, { name: v, from: v.trim() ? r.from : "" });
+    const t = v.trim();
+    // 등록 품목 이름이면 그 품목으로 잇고 값을 채운다(이미 다른 줄에 넣은 품목은 빼고)
+    const it = itemByName.get(t);
+    if (it && it.id !== r.stockItemId && !used.has(it.id)) return set(r.key, { ...fromStock(it), qty: r.qty !== "1" ? r.qty : String(Math.max(1, it.suggest)) });
+    // 이름을 고쳐 품목 이름과 달라지면 연결을 푼다
+    const linked = r.stockItemId && stockBy.get(r.stockItemId)?.name === t ? r.stockItemId : "";
+    const p = pastBy.get(t);
+    // 전에 발주한 이름이면 직전 값을 불러온다(빈 칸만)
+    if (p && !linked)
+      set(r.key, { name: v, stockItemId: "", partNo: r.partNo || p.partNo || "", spec: r.spec || p.spec || "", unitWon: r.unitWon || String(p.unitWon), partCode: r.partCode || p.partCode || "", from: `직전 발주(${p.on})` });
+    else set(r.key, { name: v, stockItemId: linked, from: t && (linked || !r.stockItemId) ? r.from : "" });
   };
 
   /** 엑셀·표에서 여러 줄을 붙여 넣으면 품명·품번·규격·수량·단가 순으로 나눈다 */
@@ -123,6 +172,8 @@ export function LineRows({
 
   const filled = rows.filter((r) => r.name.trim());
   const total = filled.reduce((a, r) => a + (Number(digits(r.qty)) || 0) * (Number(digits(r.unitWon)) || 0), 0);
+  // 부가세는 발주서 합계와 같은 계산(poTotals)
+  const vat = poTotals([{ qty: 1, unitWon: total }]);
   const head = (id: FieldHelpKey, label: string, cls = "") => (
     <th className={`py-1.5 pr-2 font-medium ${cls}`}>
       <span className="inline-flex items-center gap-1">
@@ -140,18 +191,14 @@ export function LineRows({
             안전 재고 미달 {low.length}개 모두 넣기
           </button>
         )}
-        <button type="button" className="rounded-md border border-[var(--line-strong)] px-3 py-1.5 hover:border-[var(--accent)]" onClick={() => setRows((rs) => [...rs, ...Array.from({ length: 5 }, blank)])}>
-          + 줄 5개 더
-        </button>
-        <span className="text-xs text-[var(--muted)]">품명이 빈 줄은 넣지 않습니다. 엑셀에서 여러 줄(품명·품번·규격·수량·단가 순)을 복사해 품명 칸에 붙여 넣으면 줄마다 나뉩니다.</span>
+        <span className="text-xs text-[var(--muted)]">줄을 채우면 빈 줄이 저절로 하나 더 생깁니다. 엑셀에서 여러 줄(품명·품번·규격·수량·단가 순)을 복사해 품목 칸에 붙여 넣으면 줄마다 나뉩니다.</span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[46rem] text-sm">
           <thead className="text-left text-xs text-[var(--muted)]">
             <tr>
               <th className="w-8 py-1.5 pr-2">#</th>
-              {kind === "stock" && head("po.stockItem", "재고 품목", "w-44")}
-              {head("po.lineName", "품명", "min-w-[14rem]")}
+              {head("po.lineName", "품목", "min-w-[16rem]")}
               {head("po.partNo", "품번", "w-32")}
               {head("po.spec", "규격", "w-32")}
               {kind === "repair" && head("po.partCode", "부품 구분", "w-36")}
@@ -169,33 +216,24 @@ export function LineRows({
               return (
                 <tr key={r.key} className="align-top">
                   <td className="py-1 pr-2 pt-3 text-xs text-[var(--muted)]">{i + 1}</td>
-                  {kind === "stock" && (
-                    <td className="py-1 pr-2">
-                      <select data-assist="grid"
-                        aria-label={`${i + 1}번째 줄 재고 품목`}
-                        name={`r${r.key}_stockItemId`}
-                        value={r.stockItemId}
-                        className={box}
-                        onChange={(e) => {
-                          const s = stockBy.get(e.target.value);
-                          set(r.key, s ? fromStock(s) : { stockItemId: "", from: "" });
-                        }}
-                      >
-                        <option value="">(재고 품목 아님)</option>
-                        {stock.map((s) => (
-                          <option key={s.id} value={s.id} disabled={used.has(s.id) && s.id !== r.stockItemId}>
-                            {s.mine ? "★ " : ""}
-                            {s.name}
-                            {s.spec ? ` ${s.spec}` : ""}
-                            {s.pack ? ` (${s.pack})` : ""} · 지금 {s.qty}
-                            {s.low ? " (미달)" : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  )}
                   <td className="py-1 pr-2">
-                    <SuggestInput options={pastOpts} data-assist="grid" aria-label={`${i + 1}번째 줄 품명`} name={`r${r.key}_name`} value={r.name} className={box} placeholder={i === 0 ? "예: 앞범퍼 커버" : ""} onChange={(e) => onName(r, e.target.value)} onPaste={(e) => onPaste(r, e)} />
+                    <SuggestInput options={pastOpts} data-assist="grid" aria-label={`${i + 1}번째 줄 품명`} name={`r${r.key}_name`} value={r.name} className={box} placeholder={i === 0 ? "품목 이름·품번(초성 가능)" : ""} onChange={(e) => onName(r, e.target.value)} onPaste={(e) => onPaste(r, e)} />
+                    <input type="hidden" name={`r${r.key}_stockItemId`} value={r.stockItemId} />
+                    {need && !r.stockItemId && (
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-[var(--warn)]">
+                        <span>새 품목: 넣을 때 간편 등록{kind === "repair" ? "(이 차종 부품, 보완 필요)" : ""}</span>
+                        {kind === "stock" && (
+                          <select data-assist="grid" aria-label={`${i + 1}번째 줄 새 품목 구분`} name={`r${r.key}_newKind`} value={r.newKind} onChange={(e) => set(r.key, { newKind: e.target.value })} className="h-7 rounded border border-[var(--line-strong)] bg-[var(--surface)] px-1 text-xs text-[var(--fg)]">
+                            {NEW_KINDS.map((k) => (
+                              <option key={k.value} value={k.value}>
+                                {k.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    )}
+                    {r.stockItemId && it && <p className="mt-0.5 text-xs text-[var(--muted)]">등록 품목{it.tag ? ` · ${TAG[it.tag]}` : ""}{kind === "stock" ? ` · 지금 ${it.qty}${it.low ? "(미달)" : ""}` : ""}</p>}
                     {r.from && need && <p className="mt-0.5 text-xs text-[var(--accent)]">↳ {r.from}에서 불러옴</p>}
                     {r.stockItemId && cheaper(r.stockItemId, Number(digits(r.unitWon)) || 0) && <p className="mt-0.5 text-xs text-[var(--warn)]">{cheaper(r.stockItemId, Number(digits(r.unitWon)) || 0)}</p>}
                   </td>
@@ -240,11 +278,11 @@ export function LineRows({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
         <p className="text-sm">
-          넣을 줄 <b>{filled.length}</b>개 · 공급가 합계 <b className="tabular-nums">{total.toLocaleString("ko-KR")}원</b> <span className="text-xs text-[var(--muted)]">(부가세 별도)</span>
+          공급가 <b className="tabular-nums">{total.toLocaleString("ko-KR")}원</b> · 부가세 <b className="tabular-nums">{(vat.total - total).toLocaleString("ko-KR")}원</b> · 합계 <b className="tabular-nums">{vat.total.toLocaleString("ko-KR")}원</b>
         </p>
         {submit && (
           <SubmitButton variant="secondary" disabled={!filled.length}>
-            {filled.length ? `${filled.length}줄 한꺼번에 넣기` : "품명을 적으면 넣을 수 있습니다"}
+            {filled.length ? `${filled.length}줄 한꺼번에 넣기` : "품목을 적으면 넣을 수 있습니다"}
           </SubmitButton>
         )}
       </div>

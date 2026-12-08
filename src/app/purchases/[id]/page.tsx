@@ -14,6 +14,7 @@ import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
 import { getOrder, pastLines } from "@/modules/purchase/order";
 import { buyUnitOf, lateForRepair, packLabel, suggestBuyQty, PO_KINDS, PO_STATUS, PO_TONE, receiptNeed, SENT_VIA, SUPPLIER_STATUS, type PoKind, type PoStatus, type SupplierStatus } from "@/modules/purchase/rules";
 import { orderableStock } from "@/modules/purchase/stock";
+import { repairPicks } from "@/modules/purchase/car-part";
 import { loadMoneyBasis } from "@/modules/purchase/money-basis-store";
 import { priceBook } from "@/modules/purchase/price";
 import { supplierBank, supplierOptions } from "@/modules/purchase/supplier";
@@ -51,7 +52,9 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const book = draft && o.kind === "stock" ? Object.fromEntries(await priceBook(db)) : {};
   const picks = draft ? await itemPickList(db) : [];
   const unlinked = lines.filter((l) => !l.stockItemId).length;
-  const [sups, stock0, past] = draft ? await Promise.all([supplierOptions(db, o.kind === "repair" ? "parts" : undefined), o.kind === "stock" ? orderableStock(db) : Promise.resolve([]), pastLines(db, o.supplierId, o.kind)]) : [[], [], []];
+  const [sups, stock0, past, carPicks] = draft
+    ? await Promise.all([supplierOptions(db, o.kind === "repair" ? "parts" : undefined), o.kind === "stock" ? orderableStock(db) : Promise.resolve([]), pastLines(db, o.supplierId, o.kind), o.kind === "repair" && o.repairOrderId ? repairPicks(db, o.repairOrderId) : Promise.resolve([])])
+    : [[], [], [], []];
   // 이 발주서 업체가 주 거래 업체인 품목과 미달 품목을 앞에
   const stock = [...stock0].sort((a, b) => Number(b.supplierId === o.supplierId) - Number(a.supplierId === o.supplierId) || Number(b.low) - Number(a.low));
   const bank = sup && can(user, "supplier.bank") && (status === "partial" || status === "received") ? await supplierBank(db, user, sup.id) : undefined;
@@ -318,10 +321,9 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                   <input type="hidden" name="intent" value="lines" />
                   <LineRows
                     kind={o.kind === "repair" ? "repair" : "stock"}
-                    stock={stock.map((s) => ({ id: s.id, name: s.name, spec: s.spec, unit: buyUnitOf(s), pack: packLabel(s), unitWon: s.unitWon, qty: s.qty, suggest: suggestBuyQty(s), low: s.low, mine: !!o.supplierId && s.supplierId === o.supplierId }))}
+                    stock={o.kind === "repair" ? carPicks : stock.map((s) => ({ id: s.id, name: s.name, spec: s.spec, unit: buyUnitOf(s), pack: packLabel(s), unitWon: s.unitWon, qty: s.qty, suggest: suggestBuyQty(s), low: s.low, mine: !!o.supplierId && s.supplierId === o.supplierId }))}
                     past={past}
                     partCodes={Object.entries(PART_CODES).map(([value, label]) => ({ value, label }))}
-                    start={lines.length ? 3 : 5}
                     prices={book}
                     supplierId={o.supplierId ?? ""}
                   />

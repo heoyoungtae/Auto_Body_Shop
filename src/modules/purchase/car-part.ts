@@ -139,7 +139,20 @@ export async function addFit(db: Db | Tx, itemId: string, car: CarInfo, position
  * 간편 등록 입력. 견적 화면에서는 거래처·매입가·부가세 방식을 꼭 받는다(대표 2026-12-01: 자동 발주서에 업체·단가가 들어가야 하므로).
  * unitWon 은 vatMode 대로 적은 값. 자동 발주처럼 거래처를 모르는 경로는 비워 두고 '보완 필요'로 남긴다
  */
-export type QuickPartInput = { name: string; partNo?: string | null; partCode?: string | null; source?: string | null; unitWon?: number; vatMode?: string | null; supplierId?: string | null; car?: CarInfo | null; position?: string | null; universal?: boolean };
+export type QuickPartInput = {
+  name: string;
+  partNo?: string | null;
+  partCode?: string | null;
+  source?: string | null;
+  unitWon?: number;
+  vatMode?: string | null;
+  supplierId?: string | null;
+  car?: CarInfo | null;
+  position?: string | null;
+  universal?: boolean;
+  /** 재고 발주 간편 등록(대표 2026-12-08): 도료·소모품·상비 부품. 없으면 차량 부품(주문형) */
+  kind?: "paint" | "consumable" | "part";
+};
 
 /**
  * 간편 등록: 이름만 있으면 차량 부품(주문형) 품목을 만든다. 부품번호가 같은 품목이 있으면 새로 만들지 않고 그 품목에 차종을 더한다.
@@ -162,16 +175,17 @@ export async function quickPart(db: Db | Tx, actorId: string | null, input: Quic
     if (!sp) throw new CarPartError("거래처를 찾을 수 없습니다");
     if (sp.status === "stopped" || sp.status === "rejected") throw new CarPartError(`${sp.name}은(는) 거래하지 않는 업체입니다. 다른 거래처를 고르세요`);
   }
-  const scope: FitScope = input.universal || !input.car || (!input.car.model && !input.car.maker) ? "universal" : "dedicated";
+  const stockKind = input.kind ?? null;
+  const scope: FitScope = stockKind || input.universal || !input.car || (!input.car.model && !input.car.maker) ? "universal" : "dedicated";
   const [it] = await db
     .insert(stockItem)
     .values({
       name,
-      kind: "car_part",
+      kind: stockKind ?? "car_part",
       unit: "개",
       trackMode: "qty",
       partNo: input.partNo?.trim() || null,
-      source,
+      source: stockKind && stockKind !== "part" ? null : source,
       fitScope: scope,
       needsReview: true,
       unitWon: supply,
@@ -555,4 +569,9 @@ export async function freeStock(db: Db | Tx, itemIds: string[], exceptRoId: stri
     out.set(it.id, { qty: it.qty, held: h, free: Math.max(0, it.qty - h) });
   }
   return out;
+}
+
+/** 수리 건 발주서 '품목' 찾기 목록(대표 2026-12-08): 그 차종 부품 먼저, 단가는 업체 단가표·매입가 그대로 */
+export async function repairPicks(db: Db, roId: string) {
+  return (await estimatePartList(db, roId, 0)).map((p) => ({ id: p.id, name: p.name, spec: null, unit: "개", unitWon: p.unitWon, qty: p.stockQty, suggest: 1, low: false, mine: false, partNo: p.partNo, partCode: p.code, tag: p.tag }));
 }
