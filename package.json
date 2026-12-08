@@ -17,6 +17,7 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "@types/qrcode": "^1.5.6",
     "drizzle-orm": "^0.45.4",
     "next": "^16.4.3",
