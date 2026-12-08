@@ -75,7 +75,7 @@ export async function removeRun(db: Db, actor: Actor, id: string) {
 const canRun = (a: Actor) => can(a, "estimate.write") || can(a, "settings.edit");
 
 /** 화면에서 보낸 판독 입력(잰 점·표시·깊이). 크기는 잰 점이 있으면 서버가 다시 계산하고, 없으면 직접 적은 cm */
-export type LabAsk = { sheetAsked: boolean; part: string | null; memo: string | null; marks: string[]; depthMm: number | null; sizeCm: number | null; agreeWon: number | null; measure: unknown; measureIndex: number | null };
+export type LabAsk = { part: string | null; memo: string | null; marks: string[]; depthMm: number | null; sizeCm: number | null; agreeWon: number | null; measure: unknown; measureIndex: number | null };
 
 function judgeOf(g: SheetGrade, ask: LabAsk) {
   const measure = cleanMeasure(ask.measure);
@@ -87,7 +87,6 @@ function judgeOf(g: SheetGrade, ask: LabAsk) {
     depthMm: ask.depthMm != null && ask.depthMm >= 0 && ask.depthMm <= 200 ? ask.depthMm : null,
     marks: ask.marks.filter((m) => allMarks.has(m)),
     agreeWon: ask.agreeWon != null && ask.agreeWon >= 0 ? ask.agreeWon : null,
-    sheetAsked: ask.sheetAsked,
   };
   return { input, measure: measured != null ? measure : null, result: judgeSheet(g, input) };
 }
@@ -118,8 +117,8 @@ export async function judgeUpload(db: Db, actor: Actor, files: Uint8Array[], ask
 }
 
 // ── 지난 테크베이 차와 맞춰 보기
-/** sheetAsked: 테크베이 요청 글(이 진단 줄이 맡은 요청)에 '판금'이 있음. ask: 그 요청 글 */
-export type RoCase = { roId: string; docNo: string; plate: string; damageId: string; label: string; part: string; actualWon: number; photos: string[]; sheetAsked: boolean; ask: string };
+/** ask: 테크베이 요청 글(이 진단 줄이 맡은 요청) */
+export type RoCase = { roId: string; docNo: string; plate: string; damageId: string; label: string; part: string; actualWon: number; photos: string[]; ask: string };
 
 /** 판금(복원 포함) 금액이 있는 지난 테크베이 수리 건의 진단 줄과 그 사진 */
 export async function roCases(db: Db, limit = 40): Promise<RoCase[]> {
@@ -173,7 +172,7 @@ export async function roCases(db: Db, limit = 40): Promise<RoCase[]> {
     const photos = [...new Set([...close.filter((p) => p.damageId === d.id).map((p) => p.path), ...(stepPhotos.get(d.id) ?? [])])];
     const reqLines = ((r.checked?.lines ?? []) as { no?: number; text?: string }[]).filter((l) => (d.reqNos ?? []).includes(Number(l.no)));
     const ask = reqLines.map((l) => String(l.text ?? "")).join(" / ");
-    out.push({ roId: r.id, docNo: r.docNo, plate: r.plate, damageId: d.id, label: `${String.fromCharCode(0x2460 + d.seq - 1)} ${partName(d.part, d.subPart)}`, part: d.part, actualWon: won, photos, sheetAsked: /판금/.test(ask), ask });
+    out.push({ roId: r.id, docNo: r.docNo, plate: r.plate, damageId: d.id, label: `${String.fromCharCode(0x2460 + d.seq - 1)} ${partName(d.part, d.subPart)}`, part: d.part, actualWon: won, photos, ask });
   }
   return out.sort((a, b) => (a.docNo < b.docNo ? 1 : a.docNo > b.docNo ? -1 : 0));
 }
@@ -184,7 +183,7 @@ export async function judgeRoCase(db: Db, actor: Actor, damageId: string, ask: L
   const c = (await roCases(db, 200)).find((x) => x.damageId === damageId);
   if (!c) throw new UserError("맞춰 볼 진단 줄을 찾지 못했습니다(테크베이 차의 판금 견적 줄만 됩니다)");
   const grade = await loadGrade(db);
-  const j = judgeOf(grade, { ...ask, part: c.part, sheetAsked: c.sheetAsked });
+  const j = judgeOf(grade, { ...ask, part: c.part });
   const photo = ask.measurePhoto && c.photos.includes(ask.measurePhoto) ? ask.measurePhoto : null;
   return saveRun(db, actor, { src: "ro", roId: c.roId, docNo: c.docNo, damageId: c.damageId, label: c.label, part: c.part, memo: ask.memo, photos: c.photos.slice(0, 12), measurePhoto: j.measure ? photo : null, ...j, actualWon: c.actualWon, actualTier: tierOfWon(grade, c.actualWon, c.part.includes("bumper")) });
 }

@@ -53,7 +53,6 @@ function RunRow({ r, g, who, canRemove }: { r: LabRun; g: SheetGrade; who: strin
         크기 {r.input.sizeCm != null ? `${r.input.sizeCm}cm` : "—"}
         {r.measure ? `(${r.measure.rulerName} 기준으로 잼)` : r.input.sizeCm != null ? "(적은 값)" : ""} · 깊이 {r.input.depthMm != null ? `${r.input.depthMm}mm` : "—"}
         {r.input.marks.length ? ` · 표시: ${r.input.marks.join(", ")}` : ""}
-        {r.input.sheetAsked ? " · 요청이 판금" : ""}
       </p>
       {r.result.need.map((n) => (
         <p key={n} className="text-xs text-[var(--warn)]">
@@ -145,7 +144,6 @@ export default async function SheetLabPage({ searchParams }: { searchParams: Pro
                     </Link>
                     <span>{c.plate}</span>
                     <b>{c.label}</b>
-                    {c.sheetAsked && <Badge tone="accent">요청이 판금</Badge>}
                     <span className="text-[var(--muted)]">실제 {won(c.actualWon)}</span>
                     <span className="text-[var(--muted)]">사진 {c.photos.length}장</span>
                     {last && (

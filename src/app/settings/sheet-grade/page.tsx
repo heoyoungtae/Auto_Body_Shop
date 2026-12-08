@@ -17,9 +17,8 @@ import { resetGradeAction, saveGradeAction, saveLabAction } from "./actions";
 const RULES = [
   "협의 단계 표시를 하나라도 고르면 → 기타(협의). 금액은 담당자가 범위 안에서 정합니다",
   "한판(중상) 표시를 고르거나, 아래 길이·깊이 기준 이상이면 → 한판(중상)",
-  "너비가 퍼티 기준 미만이고 깊이도 미만이면 → 퍼티만. 요청이 이미 판금이면 이 줄은 건너뜁니다",
   "범퍼 부위면 → 범퍼 복원",
-  "그 밖은 → 한판(기본)",
+  "그 밖은 → 한판(기본). 퍼티만 작업은 하지 않으므로 작은 손상도 한판(기본)입니다",
 ];
 
 export default async function SheetGradePage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -65,8 +64,6 @@ export default async function SheetGradePage({ searchParams }: { searchParams: P
               ))}
             </ol>
             <div className="grid gap-2 sm:grid-cols-2">
-              <NumberField help="sheetGrade.puttyDepth" name="puttyDepthMm" unit="mm" min={0} max={50} defaultValue={grade.puttyDepthMm} />
-              <NumberField help="sheetGrade.puttyWidth" name="puttyWidthCm" unit="cm" min={0} max={100} defaultValue={grade.puttyWidthCm} />
               <NumberField help="sheetGrade.heavyCm" name="heavyFromCm" unit="cm" min={1} max={300} defaultValue={grade.heavyFromCm} placeholder="안 씀(정하지 않음)" />
               <NumberField help="sheetGrade.heavyMm" name="heavyFromMm" unit="mm" min={1} max={100} defaultValue={grade.heavyFromMm} placeholder="안 씀(정하지 않음)" />
             </div>

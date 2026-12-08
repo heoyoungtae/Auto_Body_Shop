@@ -43,17 +43,17 @@ async function techbayCase(ask?: string) {
   return { roId, damageId: l.damageId!, docNo: ro.docNo, path };
 }
 
-const ask = (x: Partial<LabAsk> = {}): LabAsk => ({ sheetAsked: false, part: null, memo: null, marks: [], depthMm: null, sizeCm: null, agreeWon: null, measure: null, measureIndex: null, ...x });
+const ask = (x: Partial<LabAsk> = {}): LabAsk => ({ part: null, memo: null, marks: [], depthMm: null, sizeCm: null, agreeWon: null, measure: null, measureIndex: null, ...x });
 /** 번호판(52cm) 520칸, 손상 100칸 → 10cm */
 const plate10cm = { w: 1000, h: 800, ruler: [{ x: 0.1, y: 0.5 }, { x: 0.62, y: 0.5 }], rulerCm: 52, rulerName: "번호판", dmg: [{ x: 0.2, y: 0.2 }, { x: 0.3, y: 0.2 }] };
 
 describe("판금 단계표 설정", () => {
   it("처음엔 가이드라인 값, 대표만 고친다", async () => {
     expect(await loadGrade(db)).toEqual(DEFAULT_GRADE);
-    const g = { ...DEFAULT_GRADE, tiers: DEFAULT_GRADE.tiers.map((t) => (t.k === "putty" ? { ...t, won: 0 } : t)) };
+    const g = { ...DEFAULT_GRADE, tiers: DEFAULT_GRADE.tiers.map((t) => (t.k === "basic" ? { ...t, won: 35_000 } : t)) };
     await expect(saveGrade(db, advisor(), g)).rejects.toThrow(/대표/);
     await saveGrade(db, owner(), g);
-    expect((await loadGrade(db)).tiers[0].won).toBe(0);
+    expect((await loadGrade(db)).tiers[0].won).toBe(35_000);
   });
 
   it("시험 설정(한 번에 올릴 사진)", async () => {
@@ -67,7 +67,7 @@ describe("판금 단계표 설정", () => {
 describe("직접 올린 사진 판독", () => {
   it("잰 점으로 서버가 크기를 다시 재고 규칙으로 판정, 없는 표시는 버린다", async () => {
     const jpg = await sharp({ create: { width: 1000, height: 800, channels: 3, background: { r: 90, g: 90, b: 100 } } }).jpeg().toBuffer();
-    const run = await judgeUpload(db, advisor(), [new Uint8Array(jpg)], ask({ part: "f_bumper", sizeCm: 99, marks: ["없는 표시"], measure: plate10cm, measureIndex: 0, sheetAsked: true }));
+    const run = await judgeUpload(db, advisor(), [new Uint8Array(jpg)], ask({ part: "f_bumper", sizeCm: 99, marks: ["없는 표시"], measure: plate10cm, measureIndex: 0 }));
     expect(run.input.sizeCm).toBe(10);
     expect(run.input.marks).toEqual([]);
     expect(run.result.tier).toBe("bumper");
@@ -80,7 +80,7 @@ describe("지난 테크베이 차와 맞춰 보기", () => {
   it("판금 줄이 있는 테크베이 진단 줄을 실제 금액·사진·요청과 함께 찾는다", async () => {
     const c = await techbayCase("앞범퍼 판금 도색");
     const hit = (await roCases(db)).find((x) => x.damageId === c.damageId)!;
-    expect(hit).toMatchObject({ docNo: c.docNo, actualWon: 50_000, sheetAsked: true, ask: "앞범퍼 판금 도색" });
+    expect(hit).toMatchObject({ docNo: c.docNo, actualWon: 50_000, ask: "앞범퍼 판금 도색" });
     expect(hit.photos.length).toBe(1);
   });
 
@@ -98,11 +98,10 @@ describe("지난 테크베이 차와 맞춰 보기", () => {
     expect((await db.select().from(roDamage)).length).toBeGreaterThan(0);
   });
 
-  it("요청이 판금이면 작아도 퍼티만으로 보지 않는다(화면 체크와 관계없이 요청 글로)", async () => {
+  it("퍼티만은 하지 않으므로 작아도 한판(기본)", async () => {
     const c = await techbayCase("판금 후 도장");
-    const run = await judgeRoCase(db, advisor(), c.damageId, { ...ask({ sizeCm: 2, depthMm: 1, sheetAsked: false }), measurePhoto: null });
-    expect(run.result.tier).not.toBe("putty");
-    expect(run.input.sheetAsked).toBe(true);
+    const run = await judgeRoCase(db, advisor(), c.damageId, { ...ask({ sizeCm: 2, depthMm: 1 }), measurePhoto: null });
+    expect(run.result.tier).toBe("basic");
   });
 
   it("견적 권한 없는 사람은 판독하지 않는다", async () => {

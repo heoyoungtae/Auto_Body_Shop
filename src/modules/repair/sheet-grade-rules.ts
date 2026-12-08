@@ -2,19 +2,20 @@
 // 대표 2026-12-08 "아직 직접 적용하지 말고 테스트 메뉴를 두고 확인", "외부 API 안쓰고 자체 알고리즘으로", "자 없이도 추정":
 //  · 판독은 앱 안에서만 한다(사진을 밖으로 보내지 않음). 사진에서 기준(자·번호판·휠 등 크기를 아는 것)과 손상 끝을 눌러 크기를 재고,
 //    직원이 고른 표시(라인 걸림·부식 등)와 크기·깊이로 아래 규칙이 단계·금액을 정한다.
-//  · 규칙의 값(단계 금액·표시 목록·퍼티 기준·크기 기준·기준 물건 길이)은 모두 설정에서 고친다(대표 원칙 2026-12-04).
+//  · 퍼티만 작업은 하지 않는다(대표 2026-12-08 "퍼티만은 하지 않는다"): 가장 낮은 단계는 한판(기본).
+//  · 규칙의 값(단계 금액·표시 목록·크기 기준·기준 물건 길이)은 모두 설정에서 고친다(대표 원칙 2026-12-04).
 //  · 판독 결과는 시험 기록에만 남고 견적·진단에는 넣지 않는다. 확정 기록은 나중에 학습 판독기를 만들 재료가 된다.
 // 화면과 서버가 같이 쓰므로 DB 를 부르지 않는다. 저장·불러오기는 sheet-grade.ts.
 
 /** 단계 키(이름·금액·표시는 설정에서 고친다) */
-export const GRADE_KEYS = ["putty", "basic", "bumper", "heavy", "agree"] as const;
+export const GRADE_KEYS = ["basic", "bumper", "heavy", "agree"] as const;
 export type GradeKey = (typeof GRADE_KEYS)[number];
 export const isGradeKey = (s: string): s is GradeKey => (GRADE_KEYS as readonly string[]).includes(s);
 
 export type GradeTier = {
   k: GradeKey;
   name: string;
-  /** 금액(원). 퍼티만처럼 아직 안 정했으면 null. 협의 단계는 가장 낮은 금액 */
+  /** 금액(원). 아직 안 정했으면 null. 협의 단계는 가장 낮은 금액 */
   won: number | null;
   /** 협의 단계의 가장 높은 금액(원). 나머지는 null */
   maxWon: number | null;
@@ -29,9 +30,6 @@ export type SizeRef = { name: string; cm: number };
 
 export type SheetGrade = {
   tiers: GradeTier[];
-  /** 퍼티만으로 되는 깊이·너비(이 값 미만) */
-  puttyDepthMm: number;
-  puttyWidthCm: number;
   /** 이 길이(cm) 이상이면 한판(중상). null 이면 크기로는 올리지 않음(가이드라인에 숫자가 없어 대표가 정함) */
   heavyFromCm: number | null;
   /** 이 깊이(mm) 이상이면 한판(중상). null 이면 깊이로는 올리지 않음 */
@@ -40,10 +38,8 @@ export type SheetGrade = {
   refs: SizeRef[];
 };
 
-/** 가이드라인 그대로의 처음 값. 퍼티만 금액·한판(중상) 크기 기준은 가이드라인에 없어 비워 둔다(대표가 정함) */
+/** 가이드라인 그대로의 처음 값(퍼티만 단계는 뺌). 한판(중상) 크기 기준은 가이드라인에 없어 비워 둔다(대표가 정함) */
 export const DEFAULT_GRADE: SheetGrade = {
-  puttyDepthMm: 3,
-  puttyWidthCm: 3,
   heavyFromCm: null,
   heavyFromMm: null,
   // 자동차 번호판 법정 규격(긴 번호판 520×110mm, 짧은 번호판 335×155mm)
@@ -52,8 +48,7 @@ export const DEFAULT_GRADE: SheetGrade = {
     { name: "번호판(짧은 것) 가로", cm: 33.5 },
   ],
   tiers: [
-    { k: "putty", name: "퍼티만", won: null, maxWon: null, marks: [], signs: "단순 문콕 수준. 깊이 3mm·너비 3cm 미만이라 판금 없이 퍼티로만 작업(1시간 미만). 해당해도 퍼티만으로 안 되는 경우는 사전 협의" },
-    { k: "basic", name: "한판(기본)", won: 30_000, maxWon: null, marks: [], signs: "문콕보다 심해 판금이 필요한 경미한 손상(1~2시간)" },
+    { k: "basic", name: "한판(기본)", won: 30_000, maxWon: null, marks: [], signs: "판금이 필요한 경미한 손상(1~2시간). 문콕처럼 작아도 퍼티만 작업은 하지 않으므로 이 단계부터" },
     { k: "bumper", name: "범퍼 복원", won: 30_000, maxWon: null, marks: [], signs: "플라스틱 범퍼를 복원해서 쓰는 경우" },
     {
       k: "heavy",
@@ -86,7 +81,7 @@ export function tierWonText(t: GradeTier): string {
 
 /** 실제 청구한 판금 금액을 단계로(맞춰 보기). 같은 금액 단계가 둘이면(한판 기본·범퍼 복원 3만) 부위로 가른다 */
 export function tierOfWon(g: SheetGrade, won: number, isBumper = false): GradeKey | null {
-  if (won <= 0) return g.tiers.some((t) => t.k === "putty") ? "putty" : null;
+  if (won <= 0) return null;
   const exact = g.tiers.filter((t) => t.won === won && (t.maxWon == null || t.maxWon === won));
   if (exact.length) return (exact.find((t) => (t.k === "bumper") === isBumper) ?? exact[0]).k;
   const range = g.tiers.find((t) => t.won != null && t.maxWon != null && won >= t.won && won <= t.maxWon);
@@ -121,8 +116,6 @@ export const refsText = (refs: readonly SizeRef[]) => refs.map((r) => `${r.name}
 /** 저장 전에 고친 값 다듬기. 이상하면 사람 말로 된 오류 글 */
 export function cleanGrade(input: {
   tiers: { k: string; name: string; won: string; maxWon: string; signs: string; marks: string }[];
-  puttyDepthMm: string;
-  puttyWidthCm: string;
   heavyFromCm: string;
   heavyFromMm: string;
   refs: string;
@@ -131,15 +124,10 @@ export function cleanGrade(input: {
     const t = s.replace(/[,\s원]/g, "");
     return t === "" ? null : Number(t);
   };
-  const depth = num(input.puttyDepthMm);
-  const width = num(input.puttyWidthCm);
   const hCm = num(input.heavyFromCm);
   const hMm = num(input.heavyFromMm);
-  if (depth == null || !Number.isFinite(depth) || depth < 0 || depth > 50) return { ok: false, error: "퍼티만 깊이는 0~50mm로 적어 주세요" };
-  if (width == null || !Number.isFinite(width) || width < 0 || width > 100) return { ok: false, error: "퍼티만 너비는 0~100cm로 적어 주세요" };
   if (hCm != null && (!Number.isFinite(hCm) || hCm <= 0 || hCm > 300)) return { ok: false, error: "한판(중상) 길이 기준은 1~300cm로 적거나 비워 두세요" };
   if (hMm != null && (!Number.isFinite(hMm) || hMm <= 0 || hMm > 100)) return { ok: false, error: "한판(중상) 깊이 기준은 1~100mm로 적거나 비워 두세요" };
-  if (hCm != null && hCm <= width) return { ok: false, error: "한판(중상) 길이 기준은 퍼티만 너비보다 커야 합니다" };
   const refs = parseRefs(input.refs);
   if (!refs.ok) return refs;
   const tiers: GradeTier[] = [];
@@ -172,7 +160,7 @@ export function cleanGrade(input: {
       if (seen.has(m)) return { ok: false, error: `표시 '${m}'가 ${seen.get(m)}과 ${t.name}에 함께 있습니다. 한 단계에만 두세요` };
       seen.set(m, t.name);
     }
-  return { ok: true, grade: { tiers, puttyDepthMm: depth, puttyWidthCm: width, heavyFromCm: hCm, heavyFromMm: hMm, refs: refs.refs } };
+  return { ok: true, grade: { tiers, heavyFromCm: hCm, heavyFromMm: hMm, refs: refs.refs } };
 }
 
 /** 저장된 값(예전 모양·빠진 칸 포함)을 지금 모양으로 */
@@ -194,8 +182,6 @@ export function normGrade(raw: unknown): SheetGrade {
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   return {
     tiers,
-    puttyDepthMm: n(r.puttyDepthMm) ?? DEFAULT_GRADE.puttyDepthMm,
-    puttyWidthCm: n(r.puttyWidthCm) ?? DEFAULT_GRADE.puttyWidthCm,
     heavyFromCm: n(r.heavyFromCm),
     heavyFromMm: n(r.heavyFromMm),
     refs: Array.isArray(r.refs) ? r.refs.filter((x): x is SizeRef => !!x && typeof x.name === "string" && typeof x.cm === "number" && x.cm > 0) : DEFAULT_GRADE.refs,
@@ -252,8 +238,6 @@ export type JudgeInput = {
   marks: string[];
   /** 협의 단계일 때 직원이 정한 금액(범위 안) */
   agreeWon?: number | null;
-  /** 요청(테크베이 요구 사항)에 이미 판금으로 되어 있음: 퍼티만 단계는 보지 않고 판금 단계부터 판독(대표 2026-12-08) */
-  sheetAsked?: boolean;
 };
 export type Judge = { tier: GradeKey; won: number | null; why: string[]; need: string[] };
 
@@ -263,17 +247,15 @@ export const isBumperPart = (part: string | null | undefined) => !!part && /bump
  * 판정 규칙(위에서부터 먼저 맞는 것):
  * 1 협의 단계 표시 → 기타(협의). 금액은 직원이 범위 안에서 정한 값, 없으면 가장 낮은 금액
  * 2 한판(중상) 표시, 또는 설정의 크기·깊이 기준 이상 → 한판(중상)
- * 3 너비가 퍼티 기준 미만이고 깊이도 미만(또는 모름) → 퍼티만(깊이를 모르면 '깊이 확인' 안내).
- *   단 요청에 이미 판금으로 되어 있으면 퍼티만은 건너뛴다(대표 2026-12-08 "거기서부터 이미 판금으로 결론")
- * 4 범퍼 부위 → 범퍼 복원
- * 5 그 밖 → 한판(기본)
+ * 3 범퍼 부위 → 범퍼 복원
+ * 4 그 밖 → 한판(기본). 퍼티만 작업은 하지 않으므로 작은 손상도 여기(대표 2026-12-08 "퍼티만은 하지 않는다")
  */
 export function judgeSheet(g: SheetGrade, x: JudgeInput): Judge {
   const why: string[] = [];
   const need: string[] = [];
   const t = (k: GradeKey) => tierOf(g, k)!;
   const has = (k: GradeKey) => x.marks.filter((m) => t(k).marks.includes(m));
-  if (x.sizeCm == null) need.push("크기를 재지 않았습니다(사진에서 기준과 손상 끝을 누르거나 cm를 적기)");
+  if (x.sizeCm == null && g.heavyFromCm != null) need.push("크기를 재지 않았습니다(사진에서 기준과 손상 끝을 누르거나 cm를 적기)");
   const agree = has("agree");
   if (agree.length) {
     const a = t("agree");
@@ -288,16 +270,6 @@ export function judgeSheet(g: SheetGrade, x: JudgeInput): Judge {
   if (g.heavyFromCm != null && x.sizeCm != null && x.sizeCm >= g.heavyFromCm) why.push(`길이 ${x.sizeCm}cm ≥ ${g.heavyFromCm}cm`);
   if (g.heavyFromMm != null && x.depthMm != null && x.depthMm >= g.heavyFromMm) why.push(`깊이 ${x.depthMm}mm ≥ ${g.heavyFromMm}mm`);
   if (why.length) return { tier: "heavy", won: t("heavy").won, why, need };
-  const smallW = x.sizeCm != null && x.sizeCm < g.puttyWidthCm;
-  const smallD = x.depthMm != null && x.depthMm < g.puttyDepthMm;
-  if (x.sheetAsked) why.push("요청이 판금");
-  if (!x.sheetAsked && smallW && (smallD || x.depthMm == null)) {
-    why.push(`너비 ${x.sizeCm}cm < ${g.puttyWidthCm}cm${x.depthMm != null ? `, 깊이 ${x.depthMm}mm < ${g.puttyDepthMm}mm` : ""}`);
-    if (x.depthMm == null) need.push(`깊이를 재지 않았습니다. ${g.puttyDepthMm}mm 이상이면 판금입니다(직자를 대고 확인)`);
-    return { tier: "putty", won: t("putty").won, why, need };
-  }
-  if (x.sizeCm != null && !x.sheetAsked) why.push(`너비 ${x.sizeCm}cm${x.sizeCm >= g.puttyWidthCm ? ` ≥ ${g.puttyWidthCm}cm` : ""}${x.depthMm != null && x.depthMm >= g.puttyDepthMm ? `, 깊이 ${x.depthMm}mm ≥ ${g.puttyDepthMm}mm` : ""} → 판금`);
-  if (!x.sheetAsked && x.sizeCm != null && Math.abs(x.sizeCm - g.puttyWidthCm) <= Math.max(1, g.puttyWidthCm * 0.3)) need.push(`너비가 퍼티 기준(${g.puttyWidthCm}cm) 근처입니다. 자 없이 잰 값이면 직접 확인하세요`);
   if (isBumperPart(x.part)) {
     why.push("범퍼 부위");
     return { tier: "bumper", won: t("bumper").won, why, need };

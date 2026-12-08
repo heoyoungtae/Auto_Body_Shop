@@ -12,7 +12,7 @@ import { Badge, buttonClass } from "../../_ui";
 import { judgeRoAction, judgeUploadAction } from "./actions";
 
 type Pic = { key: string; url: string; blob?: Blob; path?: string };
-export type LabCase = { damageId: string; docNo: string; label: string; part: string; photos: string[]; sheetAsked: boolean; ask: string; actualWon: number };
+export type LabCase = { damageId: string; docNo: string; label: string; part: string; photos: string[]; ask: string; actualWon: number };
 
 const REF_RULER = "__ruler";
 const REF_WHEEL = "__wheel";
@@ -26,7 +26,7 @@ export function LabJudge({ grade, parts, max, kase }: { grade: SheetGrade; parts
   const [dmg, setDmg] = useState<Pt[]>([]);
   const [ref, setRef] = useState(grade.refs[0]?.name ?? REF_RULER);
   const [refLen, setRefLen] = useState<number | null>(null);
-  const [vals, setVals] = useState<{ part: string; marks: string[]; depth: number | null; sizeCm: number | null; agreeWon: number | null; asked: boolean }>({ part: kase?.part ?? "", marks: [], depth: null, sizeCm: null, agreeWon: null, asked: kase ? kase.sheetAsked : true });
+  const [vals, setVals] = useState<{ part: string; marks: string[]; depth: number | null; sizeCm: number | null; agreeWon: number | null }>({ part: kase?.part ?? "", marks: [], depth: null, sizeCm: null, agreeWon: null });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -36,7 +36,7 @@ export function LabJudge({ grade, parts, max, kase }: { grade: SheetGrade; parts
   const measure: Measure | null = size ? { w: size.w, h: size.h, ruler: ruler.length === 2 ? [ruler[0], ruler[1]] : null, rulerCm, rulerName, dmg: dmg.length === 2 ? [dmg[0], dmg[1]] : null } : null;
   const measured = measureCm(measure);
   const sizeCm = measured ?? vals.sizeCm;
-  const result = judgeSheet(grade, { part: vals.part || null, sizeCm, depthMm: vals.depth, marks: vals.marks, agreeWon: vals.agreeWon, sheetAsked: vals.asked });
+  const result = judgeSheet(grade, { part: vals.part || null, sizeCm, depthMm: vals.depth, marks: vals.marks, agreeWon: vals.agreeWon });
   const tier = tierOf(grade, result.tier)!;
   const step = ruler.length < 2 ? "ruler" : dmg.length < 2 ? "dmg" : "done";
 
@@ -49,7 +49,7 @@ export function LabJudge({ grade, parts, max, kase }: { grade: SheetGrade; parts
         const v = String(fd.get(k) ?? "").replace(/[,\s]/g, "");
         return v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
       };
-      setVals({ part: kase?.part ?? String(fd.get("part") ?? ""), marks: fd.getAll("marks").map(String), depth: n("depthMm"), sizeCm: n("sizeCm"), agreeWon: n("agreeWon"), asked: kase ? kase.sheetAsked : fd.getAll("asked").includes("1") });
+      setVals({ part: kase?.part ?? String(fd.get("part") ?? ""), marks: fd.getAll("marks").map(String), depth: n("depthMm"), sizeCm: n("sizeCm"), agreeWon: n("agreeWon") });
       setRef(String(fd.get("ref") ?? ref));
       setRefLen(n("refLen"));
     }, 0);
@@ -213,13 +213,10 @@ export function LabJudge({ grade, parts, max, kase }: { grade: SheetGrade; parts
       <div className="grid gap-2 sm:grid-cols-2">
         {kase ? (
           <p className="text-sm">
-            요청: {kase.ask || "—"} {kase.sheetAsked ? <Badge tone="accent">요청이 판금</Badge> : null}
+            요청: {kase.ask || "—"}
           </p>
         ) : (
-          <>
-            <SelectField help="sheetLab.part" name="part" options={parts} placeholder="모름·고르지 않음" />
-            <CheckGroup help="sheetLab.asked" name="asked" options={[{ value: "1", label: "요청에 판금으로 되어 있음" }]} defaultChecked={["1"]} />
-          </>
+          <SelectField help="sheetLab.part" name="part" options={parts} placeholder="모름·고르지 않음" />
         )}
         <NumberField help="sheetLab.depth" name="depthMm" unit="mm" min={0} max={200} />
         {measured == null && <NumberField help="sheetLab.size" name="sizeCm" unit="cm" min={0} max={500} />}
