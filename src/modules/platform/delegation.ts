@@ -5,6 +5,7 @@ import { and, desc, eq, lte } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { delegationRule } from "@/db/schema";
 import { ROLE_LABEL, type Role } from "../auth/roles";
+import { recordSetting } from "./setting-record";
 import { writeAudit } from "./audit";
 import { seoulDate } from "./time";
 
@@ -86,6 +87,8 @@ export async function changeBands(
   effectiveFrom: string,
   revisionRequestNo: string | null,
   today = seoulDate(),
+  /** 설정 › 바꾼 이력에서 되돌릴 때: 되돌린 기록 번호 */
+  revertOf: number | null = null,
 ) {
   validateBands(bands);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom) || effectiveFrom < today) throw new DelegationError("시행일은 오늘 이후 날짜여야 합니다");
@@ -96,5 +99,6 @@ export async function changeBands(
       bands.map((b, i) => ({ task, upTo: b.upTo, approverRole: b.role, seq: i, effectiveFrom, revisionRequestNo, changedBy: actorId, createdAt: now })),
     );
     await writeAudit(tx, { actorId, action: "delegation.change", entityType: "delegation", entityId: task, before, after: { bands, effectiveFrom, revisionRequestNo } });
+    await recordSetting(tx, { area: "delegation", key: task, before, after: bands, actorId, revertOf, meta: { from: effectiveFrom } });
   });
 }

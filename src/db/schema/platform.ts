@@ -262,3 +262,47 @@ export const editPresence = pgTable(
   },
   (t) => [primaryKey({ columns: [t.doc, t.tab] }), index("edit_presence_at_idx").on(t.at)],
 );
+
+/**
+ * 설정 바꾼 기록(대표 2026-12-09 "모든 설정 이력관리·롤백", 설정 › 바꾼 이력). 추가만 한다.
+ * area: cfg(app_config 키) · policy(정책값·공임 기준표) · partner_rate(업체 단가) · delegation(전결) · roles(계정 역할) · 표 이름(insurer·branch·workplace·shop_day·messaging_config)
+ * app_config·별도 표·정책값·업체 단가는 DB 트리거가 스스로 남긴다(0113). before 가 비었으면 그 전엔 없었음(처음 값).
+ * 비밀 값은 'secret:…' 지문으로만 남고 되돌리기에서 빠진다. kind=revert 면 revert_of 의 바꿈을 되돌린 것
+ */
+export const settingChange = pgTable(
+  "setting_change",
+  {
+    id: serial("id").primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    area: text("area").notNull(),
+    key: text("key").notNull(),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    actorId: uuid("actor_id"),
+    kind: text("kind").notNull().default("change"),
+    revertOf: integer("revert_of"),
+    meta: jsonb("meta"),
+  },
+  (t) => [index("setting_change_key_idx").on(t.area, t.key, t.at), index("setting_change_at_idx").on(t.at)],
+);
+
+/** 보관 시점(이름 붙인 때): '단가 바꾸기 전'처럼 찍어 두고 그때로 되돌린다 */
+export const settingMark = pgTable("setting_mark", {
+  id: serial("id").primaryKey(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  name: text("name").notNull(),
+  actorId: uuid("actor_id"),
+});
+
+/**
+ * app_config 키별 기록 규칙(트리거가 읽음). pattern 은 LIKE(가장 긴 것이 이김).
+ * mode skip = 설정이 아님(직원 개인 화면값·앱이 스스로 쓰는 상태). keep = 이 칸만 설정, ignore = 상태 칸(점 경로, * = 모든 항목), secret = 비밀 값
+ */
+export const settingTrack = pgTable("setting_track", {
+  pattern: text("pattern").primaryKey(),
+  mode: text("mode").notNull().default("track"),
+  keep: text("keep").array().notNull().default([]),
+  ignore: text("ignore").array().notNull().default([]),
+  secret: text("secret").array().notNull().default([]),
+  note: text("note").notNull().default(""),
+});

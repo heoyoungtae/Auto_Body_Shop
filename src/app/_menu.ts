@@ -513,6 +513,7 @@ export const MENU: MenuGroup[] = [
       },
       { label: "앱 설정(이름·로고·모양)", href: "/settings/app-settings" },
       { section: "업무 기준", label: "규칙 한눈에", href: "/settings/rules" },
+      { label: "바꾼 이력(되돌리기)", href: "/settings/history", roles: ["owner", "plant_manager"] },
       { label: "견적 기준", href: "/settings/estimate-basis", std: "STD-03" },
       { label: "작업·검사 기준", href: "/settings/work-basis", std: "STD-04" },
       { label: "돈·구매 기준", href: "/settings/money-basis", std: "STD-07" },
