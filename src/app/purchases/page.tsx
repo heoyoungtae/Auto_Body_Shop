@@ -85,7 +85,15 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                       </td>
                       <td className="pr-2 text-xs">{PO_KINDS[o.kind as PoKind]}</td>
                       <td className="pr-2">{supplierName ?? <span className="text-[var(--danger)]">매입처 미정</span>}</td>
-                      <td className="pr-2 text-xs whitespace-nowrap">{roDocNo ? `${plateNo} ${roDocNo}` : "-"}</td>
+                      <td className="pr-2 text-xs whitespace-nowrap">
+                        {roDocNo && o.repairOrderId ? (
+                          <Link href={`/repairs/${o.repairOrderId}`} className="text-[var(--accent)]" title="수리 건 화면으로">
+                            {plateNo} {roDocNo}
+                          </Link>
+                        ) : (
+                          "-"
+                        )}
+                      </td>
                       <td className="pr-2 text-right whitespace-nowrap">{o.totalWon.toLocaleString("ko-KR")}</td>
                       <td className={`pr-2 text-xs whitespace-nowrap ${late ? "font-bold text-[var(--danger)]" : ""}`}>{due ? withDay(due) : "-"}</td>
                       <td className="pr-2 text-xs whitespace-nowrap">{o.receivedAt ? withDay(seoulDate(new Date(o.receivedAt))) : "-"}</td>
