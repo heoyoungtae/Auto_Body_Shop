@@ -247,7 +247,7 @@ async function lineItem(db: Db, actor: Actor, e: { repairOrderId: string }, inpu
     if (!n.supplierId) throw new EstimateError("간편 등록: 거래처를 골라 주세요(자동 발주서에 업체가 들어갑니다)");
     if (!(n.unitWon > 0)) throw new EstimateError("간편 등록: 매입가를 넣어 주세요");
     if (!isVatMode(n.vatMode)) throw new EstimateError("간편 등록: 매입가의 부가세 포함 여부를 골라 주세요");
-    if (!isPartSource(n.source)) throw new EstimateError("간편 등록: 부품 코드(A·B·C·D·F)을 골라 주세요");
+    if (!isPartSource(n.source)) throw new EstimateError("간편 등록: 부품 코드(A·B·C·D·F)를 골라 주세요");
     const car = await carOfRo(db, e.repairOrderId);
     itemId = (await quickPart(db, actor.id, { name: input.name, partNo: input.partNo, source: n.source, unitWon: n.unitWon, vatMode: n.vatMode, supplierId: n.supplierId, car, position }, now)).id;
   } else if (!itemId && input.autoItem) {

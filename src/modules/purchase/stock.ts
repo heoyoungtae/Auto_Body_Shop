@@ -103,9 +103,9 @@ export async function saveItem(db: Db, actor: Actor, id: string | null, input: I
   }
   if (trackMode === "none" && (input.expiryTracked || input.kind === "paint")) throw new StockError("도료·유효기간 관리 품목은 '관리 안 함'으로 둘 수 없습니다");
   if (trackMode === "none" && (input.openingQty ?? 0) > 0) throw new StockError("'관리 안 함' 품목은 수량을 세지 않습니다. 지금 수량을 비우거나 관리 방식을 바꾸세요");
-  if (input.source && !isPartSource(input.source)) throw new StockError("부품 코드(법정)을 골라 주세요");
+  if (input.source && !isPartSource(input.source)) throw new StockError("부품 코드(법정)를 골라 주세요");
   if (input.fitScope && !isFitScope(input.fitScope)) throw new StockError("적용 범위를 골라 주세요");
-  if (input.kind === "car_part" && !input.source) throw new StockError("차량 부품은 부품 코드(A 신품·B 재제조품·C 중고품·D 인증대체부품·F 수입부품)을 골라 주세요");
+  if (input.kind === "car_part" && !input.source) throw new StockError("차량 부품은 부품 코드(A 신품·B 재제조품·C 중고품·D 인증대체부품·F 수입부품)를 골라 주세요");
   const v = {
     partNo: clean(input.partNo),
     source: input.source || null,

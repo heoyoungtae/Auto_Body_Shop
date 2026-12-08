@@ -363,7 +363,7 @@ export async function estimateAction(form: FormData) {
       msg = `${f.name}에서 ${n}줄을 읽었습니다. 아래 '견적 내용' 위의 확인 칸에서 맞는지 보고 '견적에 넣기'를 누르세요`;
     } else if (intent === "aosImport") {
       const r = await importAosEstimate(db, user, id);
-      msg = `AOS 견적서 ${r.added}줄(합계 ${r.total.toLocaleString("ko-KR")}원, 부가세 별도)을 견적에 넣었습니다. 부품 줄은 등록 품목에 이었고 없던 부품은 간편 등록했습니다(보완 필요). 부품 코드(A·B·C·D·F)을 확인해 주세요`;
+      msg = `AOS 견적서 ${r.added}줄(합계 ${r.total.toLocaleString("ko-KR")}원, 부가세 별도)을 견적에 넣었습니다. 부품 줄은 등록 품목에 이었고 없던 부품은 간편 등록했습니다(보완 필요). 부품 코드(A·B·C·D·F)를 확인해 주세요`;
     } else if (intent === "aosClear") {
       await clearAosEstimate(db, user);
       msg = "올린 AOS 견적서를 지웠습니다";
