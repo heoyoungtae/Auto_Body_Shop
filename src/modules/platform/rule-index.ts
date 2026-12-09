@@ -48,6 +48,7 @@ export const RULES: RuleEntry[] = [
   // 작업·검사(2묶음)
   { k: "procChecks", g: "work", name: "공정별 자주 검사·사진 필수·기준 메모", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis" },
   { k: "inspect", g: "work", name: "최종 검사 항목(F-05-01)·차례·묻는 공정", state: "settings", where: "설정 › 작업·검사 기준", href: "/settings/work-basis?tab=inspect" },
+  { k: "tbShare", g: "money", name: "거래명세서·청구서 단톡방 올리기 알림(켬·시각·받는 사람·모으는 기간)", state: "settings", where: "설정 › 테크베이 › 단톡방 올리기", href: "/settings/techbay?tab=share" },
   { k: "rscFill", g: "work", name: "관제에서 차량 정보 채우기(항목별 켬/끔·읽는 간격·기간)", state: "settings", where: "설정 › 테크베이 › 관제시스템", href: "/settings/techbay?tab=rsc" },
   { k: "shopSheet", g: "work", name: "입고 차량 현황표(관제 남은 작업 싣기·관제에만 있는 차·메모 칸·실시간 새로 보기 간격)", state: "settings", where: "설정 › 테크베이 › 관제시스템", href: "/settings/techbay?tab=rsc" },
   { k: "workEval", g: "people", name: "작업 효율 평가(배점·평가 조건·이상 기록 기준·기준 시간·품질/속도 점수 기준·판정 기준)", state: "settings", where: "설정 › 인사 기준 › 작업 효율 평가", href: "/settings/people-basis?tab=eval" },

@@ -1,5 +1,5 @@
 // 설정 › 테크베이(대표 결정 2026-12-03 "전부 한 화면에 모으기", "업체 단가표는 그대로 두라").
-// 탭: 연결 · 상품화 접수 감시 · 기억한 말 · TV 현황판 · 단가(업체 단가표로 가는 바로가기)
+// 탭: 연결 · 상품화 접수 감시 · 기억한 말 · TV 현황판 · 단가(업체 단가표로 가는 바로가기) · 단톡방 올리기(거래명세서·청구서 알림, 대표 2026-12-09)
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
@@ -25,6 +25,8 @@ import { rscFollowInfo } from "@/modules/partner/rsc-follow";
 import { linkOpts } from "@/modules/repair/item-link-store";
 import { loadReworkConfig } from "@/modules/repair/rework-store";
 import { ReworkConfigCard } from "./rework-config-card";
+import { ShareConfigCard } from "./share-card";
+import { loadShareConfig } from "@/modules/money/share";
 import { healthInfo } from "@/modules/partner/sync-health";
 import { BaseRulesCard, ColorCard, ConnectCard, HealthCard, LinkCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 
@@ -37,6 +39,7 @@ const TECHBAY_TABS = [
   { v: "rework", label: "재접수·보증" },
   { v: "tv", label: "TV 현황판" },
   { v: "price", label: "단가" },
+  { v: "share", label: "단톡방 올리기" },
 ] as const;
 type Tab = (typeof TECHBAY_TABS)[number]["v"];
 
@@ -81,6 +84,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "rework" && <ReworkConfigCard cfg={await loadReworkConfig(db)} canEdit={can(user, "diag.confirm")} warrantyMonths={(await loadPolicy(db))["warranty.paint_months"]} />}
         {tab === "tv" && (await tvCard(db, user, back))}
         {tab === "price" && (await priceCard(db))}
+        {tab === "share" && <ShareConfigCard cfg={await loadShareConfig(db)} canEdit={user.roles.includes("owner")} />}
       </Panels>
     </>
   );

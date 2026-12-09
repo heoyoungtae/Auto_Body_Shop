@@ -56,6 +56,7 @@ const CFG_LABEL: [string, string, string?][] = [
   ["techbay.words", "테크베이 기억한 말", "/settings/techbay?tab=words"],
   ["techbay.rules", "테크베이 글 읽기 규칙", "/settings/techbay?tab=words"],
   ["techbay.rework", "테크베이 재접수", "/settings/techbay"],
+  ["techbay.share", "테크베이 단톡방 올리기 알림", "/settings/techbay?tab=share"],
   ["techbay.link", "테크베이 요청 번호 점검", "/settings/techbay"],
   ["techbay-rsc", "관제시스템", "/settings/techbay?tab=rsc"],
   ["techbay-health", "테크베이 연결 점검 시각", "/settings/techbay"],

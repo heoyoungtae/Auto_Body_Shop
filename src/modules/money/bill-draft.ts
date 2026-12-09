@@ -14,6 +14,7 @@ import { loadShopCalendar } from "@/modules/platform/calendar";
 import { addBusinessDays } from "@/modules/platform/business-days";
 import { createBill, creditLines, type CreditLine } from "./credit";
 import { billDueDate } from "./credit-rules";
+import { billShareRoles } from "./share";
 import { loadLedgerBasis } from "./ledger-basis-store";
 import { billPeriodLabel, billPeriodOf, billSendDeadline, customerLedgerRule, periodText, tradeDocNoText } from "./ledger-rules";
 import { daysBetween } from "./rules";
@@ -126,8 +127,9 @@ export async function billDailyJob(db: Db, now = new Date()) {
         issued++;
       } else {
         const t = `청구서 발행할 날: ${c.name} ${periodText(d.from, d.to)} ${d.lines.length}대 ${won(d.totalWon)}`;
-        await notifyRole(db, "accounting", t, `bill-ready-${c.id}-${d.to}`, `/money/accounts/bills/draft?c=${c.id}&from=${d.from}`);
-        await notifyRole(db, "owner", t, `bill-ready-${c.id}-${d.to}`, `/money/accounts/bills/draft?c=${c.id}&from=${d.from}`);
+        // 단톡방 올리기 알림(설정 › 테크베이)을 받는 역할은 그 알림 하나로(대표 2026-12-09 겹치지 않게)
+        const viaShare = await billShareRoles(db, c.id);
+        for (const r of ["accounting", "owner"] as const) if (!viaShare.includes(r)) await notifyRole(db, r, t, `bill-ready-${c.id}-${d.to}`, `/money/accounts/bills/draft?c=${c.id}&from=${d.from}`);
         told++;
       }
       if (!basis.autoIssue && d.waitDays >= basis.remindDays) {
