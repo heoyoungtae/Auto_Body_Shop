@@ -47,26 +47,9 @@ export function ReportDialog({ chip, title, report, orderId, reqNos }: { chip: R
   // 항목마다 넘겨 보기 줄에서 첫 사진 자리
   const starts: number[] = [];
   report.items.reduce((acc, it, i) => ((starts[i] = acc), acc + (it.urls?.length ?? 0)), (report.images ?? []).length);
-  const SHOW = 8;
   const grid = (urls: string[], i: number | "all") => {
     const start = i === "all" ? 0 : starts[i];
-    const more = urls.length > SHOW ? urls.length - (SHOW - 1) : 0;
-    const shown = more ? urls.slice(0, SHOW) : urls;
-    return (
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5">
-        {shown.map((u, p) => (
-          <button key={p} type="button" onClick={() => setBig(start + p)} title={more && p === SHOW - 1 ? `나머지 ${more}장 보기` : "크게 보기"} className="relative aspect-square overflow-hidden rounded-md border border-[var(--line)] bg-black">
-            {isVideo(u) ? (
-              <span className="flex h-full w-full items-center justify-center text-2xl text-white">▶</span>
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={src(i, p)} alt={`결과 사진 ${p + 1}`} loading="lazy" className="h-full w-full object-cover" />
-            )}
-            {more > 0 && p === SHOW - 1 && <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-lg font-bold text-white">+{more}</span>}
-          </button>
-        ))}
-      </div>
-    );
+    return <PhotoRow count={urls.length} isVid={(p) => isVideo(urls[p])} src={(p) => src(i, p)} open={(p) => setBig(start + p)} />;
   };
   // 맨 위 개수 줄(대표 2026-12-10 차례: 부품대기·작업불가·작업완료·미입력)
   const kinds = report.items.map((it) => resultKind(it.result));
@@ -176,6 +159,41 @@ export function ReportDialog({ chip, title, report, orderId, reqNos }: { chip: R
         )}
       </dialog>
     </>
+  );
+}
+
+/** 사진 한 줄(대표 2026-12-10 "사진 화면 폭에 따라 자동"): 줄 폭을 재서 들어가는 칸 수만큼 채우고, 넘치면 마지막 칸에 '+남은 장수'. 창 크기를 바꾸면 다시 맞춘다 */
+export const TILE_MIN = 88; // 5.5rem
+export const TILE_GAP = 6;
+export const rowCols = (width: number, min = TILE_MIN, gap = TILE_GAP) => Math.max(1, Math.floor((width + gap) / (min + gap)));
+function PhotoRow({ count, isVid, src, open }: { count: number; isVid: (p: number) => boolean; src: (p: number) => string; open: (p: number) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState(8);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => el.clientWidth && setCols(rowCols(el.clientWidth));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const more = count > cols ? count - (cols - 1) : 0;
+  const shown = more ? cols : count;
+  return (
+    <div ref={box} className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      {Array.from({ length: shown }, (_, p) => (
+        <button key={p} type="button" onClick={() => open(p)} title={more && p === shown - 1 ? `나머지 ${more}장 보기` : "크게 보기"} className="relative aspect-square overflow-hidden rounded-md border border-[var(--line)] bg-black">
+          {isVid(p) ? (
+            <span className="flex h-full w-full items-center justify-center text-2xl text-white">▶</span>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src(p)} alt={`결과 사진 ${p + 1}`} loading="lazy" className="h-full w-full object-cover" />
+          )}
+          {more > 0 && p === shown - 1 && <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-lg font-bold text-white">+{more}</span>}
+        </button>
+      ))}
+    </div>
   );
 }
 
