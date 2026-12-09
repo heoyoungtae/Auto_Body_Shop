@@ -33,7 +33,7 @@ export default async function DraftBillPage({ searchParams }: { searchParams: Pr
   if (!d)
     return (
       <>
-        <PageTitle help="credit.bill">임시 청구서</PageTitle>
+        <PageTitle help="credit.draftBill">임시 청구서</PageTitle>
         <Empty>
           이 기간의 임시 청구서가 없습니다(이미 발행했거나 차를 모두 뺐습니다).{" "}
           <Link href={back} className="text-[var(--accent)]">
@@ -53,7 +53,7 @@ export default async function DraftBillPage({ searchParams }: { searchParams: Pr
     <>
       <div className="print:hidden">
         <PageTitle
-          help="credit.bill"
+          help="credit.draftBill"
           sub={
             <>
               <Link href={back} className="text-[var(--accent)]">
