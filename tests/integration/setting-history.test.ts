@@ -8,7 +8,8 @@ import { changePolicy, loadPolicy } from "@/modules/platform/policy";
 import { changeBands, loadBands } from "@/modules/platform/delegation";
 import { setRoles } from "@/modules/auth/service";
 import { saveInsurer } from "@/modules/repair/insurers";
-import { addMark, carryPath, listSettingChanges, markAt, mergeCfg, pointPlan, revertChange, revertToPoint } from "@/modules/platform/setting-history";
+import { addMark, carryPath, listSettingChanges, markAt, mergeCfg, pointPlan, revertChange, revertPreview, revertToPoint, undoRevert } from "@/modules/platform/setting-history";
+import { DEMO_PASSWORD } from "@/db/seed";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -19,6 +20,7 @@ beforeEach(async () => {
 });
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
 const now = new Date("2026-12-09T01:00:00Z");
+const why = { reason: "시험" };
 const cfgRows = async (key: string) => (await db.select().from(settingChange).where(eq(settingChange.key, key))).filter((r) => r.area === "cfg");
 
 describe("기록", () => {
@@ -69,29 +71,29 @@ describe("되돌리기", () => {
     await saveAppLook(db, owner(), { ...DEFAULT_LOOK, name: "하나" }, now);
     await saveAppLook(db, owner(), { ...DEFAULT_LOOK, name: "둘" }, new Date(now.getTime() + 1000));
     const [second] = await listSettingChanges(db, { area: "cfg", key: "app" });
-    await revertChange(db, owner(), second.id, now);
+    await revertChange(db, owner(), second.id, why, now);
     expect((await loadAppLook(db)).name).toBe("하나");
     const [rv] = await listSettingChanges(db, { area: "cfg", key: "app" });
     expect(rv.kind).toBe("revert");
     expect(rv.revertOf).toBe(second.id);
-    await revertChange(db, owner(), rv.id, now);
+    await revertChange(db, owner(), rv.id, why, now);
     expect((await loadAppLook(db)).name).toBe("둘");
   });
   it("처음 저장을 되돌리면 지워져 처음 값으로", async () => {
     await saveAppLook(db, owner(), { ...DEFAULT_LOOK, name: "하나" }, now);
     const [first] = await listSettingChanges(db, { area: "cfg", key: "app" });
-    await revertChange(db, owner(), first.id, now);
+    await revertChange(db, owner(), first.id, why, now);
     expect(await loadAppLook(db)).toEqual(DEFAULT_LOOK);
   });
   it("정책값·역할 되돌리기, 대표만", async () => {
     await changePolicy(db, ids.owner, { key: "consult.follow_up_days", value: 5, effectiveFrom: "2026-12-09", reason: "시험" }, "2026-12-09");
     const [p] = await listSettingChanges(db, { area: "policy" });
-    await expect(revertChange(db, { id: ids.advisor, roles: ["advisor"] }, p.id, now)).rejects.toThrow("대표");
-    await revertChange(db, owner(), p.id, now);
+    await expect(revertChange(db, { id: ids.advisor, roles: ["advisor"] }, p.id, why, now)).rejects.toThrow("대표");
+    await revertChange(db, owner(), p.id, why, now);
     expect((await loadPolicy(db, "2026-12-09"))["consult.follow_up_days"]).toBe(3);
     await setRoles(db, ids.owner, ids.advisor, ["advisor", "quality"]);
     const [r] = await listSettingChanges(db, { area: "roles" });
-    await revertChange(db, owner(), r.id, now);
+    await revertChange(db, owner(), r.id, why, now);
     const [again] = await listSettingChanges(db, { area: "roles" });
     expect(again.kind).toBe("revert");
     expect(again.changes[0].after).not.toContain("품질");
@@ -105,10 +107,54 @@ describe("되돌리기", () => {
     await changeBands(db, ids.owner, "purchase", [{ upTo: 100_000, role: "plant_manager" }, { upTo: null, role: "owner" }], "2026-12-09", null, "2026-12-09");
     const plan = await pointPlan(db, at);
     expect(plan.map((p) => p.area).sort()).toEqual(["cfg", "delegation"]);
-    expect(await revertToPoint(db, owner(), at, ["cfg|server_ops"], now)).toBe(1);
+    expect(await revertToPoint(db, owner(), at, ["cfg|server_ops"], { reason: "시험", password: DEMO_PASSWORD }, now)).toMatchObject({ n: 1 });
     const [c] = await db.select().from(appConfig).where(eq(appConfig.key, "server_ops"));
     expect(c.data).toEqual({ auto: { on: false }, status: { host: "b" } });
     expect((await loadBands(db, "purchase", "2026-12-09"))[0].upTo).toBe(100_000);
+  });
+});
+
+describe("실수 막기(대표 2026-12-09)", () => {
+  it("이유 없이는 안 되고, 뒤에 또 바꾼 게 있으면 확인해야 하며, 미리보기는 지금 → 되돌린 뒤", async () => {
+    await saveAppLook(db, owner(), { ...DEFAULT_LOOK, name: "하나" }, now);
+    await saveAppLook(db, owner(), { ...DEFAULT_LOOK, name: "둘" }, now);
+    await saveAppLook(db, owner(), { ...DEFAULT_LOOK, name: "셋" }, now);
+    const list = await listSettingChanges(db, { area: "cfg", key: "app" });
+    const second = list[1];
+    await expect(revertChange(db, owner(), second.id, {}, now)).rejects.toThrow("이유");
+    await expect(revertChange(db, owner(), second.id, why, now)).rejects.toThrow("1번 더");
+    const pv = (await revertPreview(db, second.id))!;
+    expect(pv.later).toHaveLength(1);
+    expect(pv.changes.find((c) => c.after === "하나")?.before).toBe("셋");
+    const created = await revertChange(db, owner(), second.id, { reason: "잘못 넣음", ackLater: true }, now);
+    expect((await loadAppLook(db)).name).toBe("하나");
+    const [rv] = await listSettingChanges(db, { area: "cfg", key: "app" });
+    expect(created).toEqual([rv.id]);
+    expect(rv.meta?.revertReason).toBe("잘못 넣음");
+    // 방금 되돌린 것 취소
+    expect(await undoRevert(db, owner(), created, now)).toBe(1);
+    expect((await loadAppLook(db)).name).toBe("셋");
+    await expect(undoRevert(db, owner(), created, now)).rejects.toThrow("또 바꿔");
+  });
+  it("취소는 30분 안, 되돌린 기록만", async () => {
+    await saveAppLook(db, owner(), { ...DEFAULT_LOOK, name: "하나" }, now);
+    const [c] = await listSettingChanges(db, { area: "cfg", key: "app" });
+    await expect(undoRevert(db, owner(), [c.id], now)).rejects.toThrow("되돌린 기록이 아닙니다");
+    const ids2 = await revertChange(db, owner(), c.id, why, now);
+    await expect(undoRevert(db, owner(), ids2, new Date(Date.now() + 31 * 60_000))).rejects.toThrow("30분");
+  });
+  it("시점으로 되돌리기는 이유와 앱 비밀번호", async () => {
+    const mid = await addMark(db, owner(), "전", new Date());
+    await new Promise((r) => setTimeout(r, 20));
+    const at = (await markAt(db, mid))!.at;
+    await saveAppLook(db, owner(), { ...DEFAULT_LOOK, name: "하나" }, now);
+    await expect(revertToPoint(db, owner(), at, ["cfg|app"], { reason: "시험", password: "틀림" }, now)).rejects.toThrow("비밀번호");
+    await expect(revertToPoint(db, owner(), at, ["cfg|app"], { password: DEMO_PASSWORD }, now)).rejects.toThrow("이유");
+    const r = await revertToPoint(db, owner(), at, ["cfg|app"], { reason: "시험", password: DEMO_PASSWORD }, now);
+    expect(r.n).toBe(1);
+    expect(await loadAppLook(db)).toEqual(DEFAULT_LOOK);
+    expect(await undoRevert(db, owner(), r.ids, now)).toBe(1);
+    expect((await loadAppLook(db)).name).toBe("하나");
   });
 });
 
