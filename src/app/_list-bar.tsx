@@ -11,9 +11,10 @@ import { ListSearch, ListTools, PagerTop, PeriodSet } from "./_list-bar-parts";
 const fmt = (v: number, unit?: string) => `${(unit === "원" || unit === "건" || unit === "개" || unit === "명" ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString("ko-KR")}${unit ?? ""}`;
 
 /** 붙은 단추 줄(상태 묶음·기간 묶음). 휴대폰에서는 한 줄을 다 쓰고 단추가 고르게 늘어난다 */
-const segBox = "inline-flex max-w-full flex-wrap overflow-hidden rounded-md border border-[var(--line-strong)] bg-[var(--surface)] shadow-[var(--shadow)] max-sm:w-full";
+// 휴대폰(대표 2026-12-09 "정돈"): ? 와 상태 묶음이 한 줄, 기간 세트 한 줄, 기간 바로 고르기 한 줄(줄바꿈 없이 고르게)
+const segBox = "inline-flex max-w-full flex-wrap overflow-hidden rounded-md border border-[var(--line-strong)] bg-[var(--surface)] shadow-[var(--shadow)]";
 const segItem = (on: boolean) =>
-  `-mr-px -mb-px inline-flex h-11 items-center justify-center gap-1 whitespace-nowrap border-r border-b border-[var(--line-strong)] px-3 text-sm max-sm:flex-auto ${on ? "bg-[var(--accent)] font-semibold text-[var(--accent-fg)]" : "hover:bg-[var(--surface-2)]"}`;
+  `-mr-px -mb-px inline-flex h-11 items-center justify-center gap-1 whitespace-nowrap border-r border-b border-[var(--line-strong)] px-3 text-sm max-sm:flex-auto max-sm:px-1.5 ${on ? "bg-[var(--accent)] font-semibold text-[var(--accent-fg)]" : "hover:bg-[var(--surface-2)]"}`;
 
 /**
  * 조회줄(대표 2026-12-08 정돈): ? · ① 상태 묶음 · ② 기간 세트(기준 날짜·시작일(요일) ~ 끝일(요일)·거르기) · ③ 기간 바로 고르기 · ④ 찾기(치는 즉시) · ⑤ 건수·금액.
@@ -34,8 +35,8 @@ export function ListBar<R>({ r, unitLabel = "건", bare = false, badges, extra }
     {!bare && <div data-list-tools-above className="no-print mb-2 flex justify-end empty:hidden" />}
     <div className={bare ? "mb-3 border-b border-[var(--line)] pb-3" : "mb-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2 shadow-[var(--shadow)]"} data-list-bar>
       <div className="no-print flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        {/* 휴대폰에서는 ? 하나가 한 줄을 차지하지 않게 맨 끝(건수 줄)으로 */}
-        <span className="flex max-sm:order-last">
+        {/* ? 는 맨 앞. 휴대폰에서도 상태 묶음과 같은 줄에 선다 */}
+        <span className="flex">
           <HelpButton topic={{ kind: "panel", id: "list.bar" }} name="조회" />
         </span>
         {def.tabs && <ListTabs r={r} inline badges={badges} />}
@@ -43,7 +44,7 @@ export function ListBar<R>({ r, unitLabel = "건", bare = false, badges, extra }
         {def.dates.length > 0 && (
           <>
             <PeriodSet key={`${lq.preset}|${lq.from}|${lq.to}|${lq.dateKey}`} action={base} hidden={periodRest} dates={def.dates.map((d) => ({ key: d.key, label: d.label }))} dateKey={lq.dateKey} from={lq.from} to={lq.to} custom={lq.preset === "custom"} />
-            <nav aria-label="기간 바로 고르기" className={segBox}>
+            <nav aria-label="기간 바로 고르기" className={`${segBox} max-sm:basis-full max-sm:flex-nowrap`}>
               {(Object.keys(PRESETS) as Preset[])
                 .filter((k) => k !== "custom")
                 .map((k) => (
@@ -116,7 +117,7 @@ export function ListTabs<R>({ r, inline = false, badges }: { r: ListResult<R>; /
   const base = r.def.href.split("?")[0];
   const cur = r.qs().includes(`${t.param}=`) ? new URLSearchParams(r.qs().slice(1)).get(t.param) : t.options[0]?.v;
   return (
-    <nav aria-label="상태" className={`no-print ${segBox}`}>
+    <nav aria-label="상태" className={`no-print ${segBox} max-sm:min-w-0 max-sm:flex-1`}>
       {t.options.map((o, i) => (
         <Link key={o.v} href={`${base}${r.qs({ [t.param]: i === 0 ? null : o.v })}`} className={segItem(o.v === cur)} aria-current={o.v === cur ? "true" : undefined}>
           {o.label}

@@ -15,9 +15,17 @@ function DayInput({ name, label, value, onChange }: { name: string; label: strin
   // 보이는 글자는 '2026-12-07(월)'처럼 날짜에 요일을 바로 붙여 그리고, 달력 칸은 그 위에 투명하게 덮는다.
   // 브라우저 날짜 칸은 글꼴마다 폭이 달라 날짜와 요일 사이가 벌어졌다(대표 2026-12-09 "날짜(요일) 붙여라")
   return (
-    <span className="relative inline-flex h-11 items-center px-2 text-sm tabular-nums whitespace-nowrap focus-within:bg-[var(--surface-2)]">
+    <span className="relative inline-flex h-11 items-center px-2 text-sm max-sm:px-1 tabular-nums whitespace-nowrap focus-within:bg-[var(--surface-2)]">
       <span aria-hidden className={value ? "" : "text-[var(--muted)]"}>
-        {value ? `${value}(${d})` : "년-월-일"}
+        {/* 휴대폰은 폭이 좁아 연도 앞 두 자리를 뺀다(26-12-07(월)) */}
+        {value ? (
+          <>
+            <span className="max-sm:hidden">{value.slice(0, 2)}</span>
+            {value.slice(2)}({d})
+          </>
+        ) : (
+          "년-월-일"
+        )}
       </span>
       {/* data-assist="group": 조회줄 ? 도움말(② 기간 세트)이 이 칸들을 설명한다 */}
       <input
@@ -69,7 +77,7 @@ export function PeriodSet({ action, hidden, dates, dateKey, from, to, custom }: 
       action={action}
       role="group"
       aria-label="기간"
-      className={`inline-flex max-w-full flex-wrap items-stretch max-sm:w-full overflow-hidden rounded-md border bg-[var(--surface)] shadow-[var(--shadow)] ${custom ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--line-strong)]"}`}
+      className={`inline-flex max-w-full items-stretch max-sm:basis-full overflow-hidden rounded-md border bg-[var(--surface)] shadow-[var(--shadow)] ${custom ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--line-strong)]"}`}
     >
       {hidden.map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
@@ -77,7 +85,7 @@ export function PeriodSet({ action, hidden, dates, dateKey, from, to, custom }: 
       {/* 두 칸이 다 비면 '전체' 기간 */}
       <input type="hidden" name="p" value={a || b ? "custom" : "all"} />
       {dates.length > 1 ? (
-        <select data-assist="group" name="dk" defaultValue={dateKey} aria-label="기준 날짜" title="기간을 어느 날짜로 거를지" className="h-11 border-[var(--line-strong)] bg-[var(--surface-2)] pr-1 pl-2.5 text-sm outline-none sm:border-r max-sm:flex-1">
+        <select data-assist="group" name="dk" defaultValue={dateKey} aria-label="기준 날짜" title="기간을 어느 날짜로 거를지" className="h-11 min-w-0 shrink border-r border-[var(--line-strong)] bg-[var(--surface-2)] pr-0.5 pl-2 text-sm outline-none max-sm:max-w-[5.5rem]">
           {dates.map((d) => (
             <option key={d.key} value={d.key}>
               {d.label}
@@ -85,14 +93,14 @@ export function PeriodSet({ action, hidden, dates, dateKey, from, to, custom }: 
           ))}
         </select>
       ) : (
-        <span className="flex h-11 items-center border-[var(--line-strong)] bg-[var(--surface-2)] px-2.5 text-sm sm:border-r max-sm:flex-1">{dateLabel}</span>
+        <span className="flex h-11 shrink-0 items-center border-r border-[var(--line-strong)] bg-[var(--surface-2)] px-2.5 text-sm max-sm:px-1.5">{dateLabel}</span>
       )}
-      <span className="flex items-center max-sm:order-last max-sm:w-full max-sm:border-t max-sm:border-[var(--line-strong)]">
+      <span className="flex min-w-0 flex-1 items-center">
         <DayInput name="from" label="시작일" value={a} onChange={setA} />
         <span className="px-0.5 text-[var(--muted)]">~</span>
         <DayInput name="to" label="끝일" value={b} onChange={setB} />
       </span>
-      <button type="submit" title="이 기간 거르기" aria-label="이 기간 거르기" className="flex h-11 w-10 items-center justify-center border-l border-[var(--line-strong)] bg-[var(--surface-2)] hover:text-[var(--accent)]">
+      <button type="submit" title="이 기간 거르기" aria-label="이 기간 거르기" className="ml-auto flex h-11 w-10 shrink-0 items-center justify-center border-l border-[var(--line-strong)] bg-[var(--surface-2)] hover:text-[var(--accent)]">
         {funnel}
       </button>
     </form>
@@ -122,7 +130,7 @@ export function ListSearch({ base, rest, value, hint, title }: { base: string; /
     return () => clearTimeout(t);
   }, [s, base, rest, router]);
   return (
-    <label role="search" className="flex h-11 min-w-[min(18rem,100%)] flex-[1_1_18rem] items-center gap-2 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 shadow-[var(--shadow)] focus-within:border-[var(--accent)]">
+    <label role="search" className="flex h-11 min-w-[min(18rem,100%)] flex-[1_1_18rem] items-center gap-2 rounded-md max-sm:min-w-0 max-sm:flex-[1_1_0] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 shadow-[var(--shadow)] focus-within:border-[var(--accent)]">
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden className={`shrink-0 ${pending ? "animate-pulse text-[var(--accent)]" : "text-[var(--muted)]"}`}>
         <circle cx="7" cy="7" r="4.5" />
         <path d="M10.5 10.5 14 14" />
@@ -155,8 +163,8 @@ const iconBtn = "inline-flex h-11 w-11 shrink-0 items-center justify-center roun
 /**
  * 인쇄·내려받기 아이콘. 패널(Card) 안에 있으면 그 패널 제목 줄 오른쪽 끝으로 옮겨 그린다(대표 2026-12-08 "인쇄·내려받기는 제목줄로").
  * 패널 밖 목록은 조회줄 바로 위 오른쪽 끝에 맞춘다(대표 2026-12-09 "조회줄 위 오른쪽 정렬"):
- * 조회줄 오른쪽 끝이 화면 오른쪽 위 단추 묶음과 같으면 그 단추 밑(data-page-tools, 새 줄을 더 쓰지 않음),
- * 조회줄이 옆 패널 때문에 좁으면(상담·예약) 조회줄 바로 위 줄(data-list-tools-above)에 둔다.
+ * 화면 오른쪽 위 단추 밑(data-page-tools)에 두고, 조회줄이 옆 패널 때문에 좁으면 조회줄 오른쪽 끝까지 왼쪽으로 당긴다.
+ * 화면 제목이 없는 곳만 조회줄 바로 위 줄(data-list-tools-above)에 둔다.
  */
 export function ListTools({ csv }: { csv: string }) {
   const here = useRef<HTMLSpanElement>(null);
@@ -167,14 +175,24 @@ export function ListTools({ csv }: { csv: string }) {
       const bar = here.current?.closest<HTMLElement>("[data-list-bar]");
       const above = bar?.previousElementSibling instanceof HTMLElement && bar.previousElementSibling.matches("[data-list-tools-above]") ? bar.previousElementSibling : null;
       const top = document.querySelector<HTMLElement>("main [data-page-tools]");
+      // 화면 오른쪽 위 단추 밑에 두되, 조회줄이 옆 패널 때문에 좁으면(상담·예약) 그만큼 왼쪽으로 당겨 조회줄 오른쪽 끝에 맞춘다(새 줄을 쓰지 않음)
+      // 화면이 조회줄 바로 위 줄에 자리(data-list-tools-here, 입고·진단의 '입고 예정' 줄 오른쪽 끝)를 두었으면 PC 에서는 거기로(대표 2026-12-09 그림)
+      const here2 = document.querySelector<HTMLElement>("main [data-list-tools-here]");
       const pick = () => {
-        const side = top?.parentElement;
-        const same = bar && side && Math.abs(bar.getBoundingClientRect().right - side.getBoundingClientRect().right) < 4;
-        setSlot((same ? top : above) ?? top ?? null);
+        if (here2 && window.matchMedia("(min-width: 640px)").matches) return setSlot(here2);
+        if (!top) return setSlot(above);
+        top.style.marginRight = "";
+        const side = top.parentElement; // 단추 묶음 칸(빈 자리는 숨겨져 있어 그 부모로 잰다)
+        const gap = bar && side ? side.getBoundingClientRect().right - bar.getBoundingClientRect().right : 0;
+        if (gap > 4 && window.matchMedia("(min-width: 640px)").matches) top.style.marginRight = `${gap}px`;
+        setSlot(top);
       };
       pick();
       window.addEventListener("resize", pick);
-      return () => window.removeEventListener("resize", pick);
+      return () => {
+        window.removeEventListener("resize", pick);
+        if (top) top.style.marginRight = "";
+      };
     }
     const el = document.createElement("span");
     // 패널 제목 줄에 다른 아이콘 묶음(data-head-actions)이 있으면 그 바로 뒤에 붙는다(사진 기록 ☰·▦)
