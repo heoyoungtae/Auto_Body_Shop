@@ -17,7 +17,7 @@ SITES=./caddy-sites/homepage.caddy
 
 if [ "${1:-}" = off ]; then
   rm -f "$SITES"
-  grep -vE '^HOMEPAGE_HOST=' .env > .env.tmp; mv .env.tmp .env; chmod 600 .env
+  E=$(readlink -f .env); grep -vE '^HOMEPAGE_HOST=' "$E" > "$E.tmp"; chmod 600 "$E.tmp"; mv "$E.tmp" "$E"
   sudo docker compose up -d app >/dev/null && sudo docker compose restart caddy >/dev/null
   ok "홈페이지 주소를 끊었습니다. 클라우드플레어의 DNS 기록은 그대로 두었습니다(필요하면 직접 지우세요)."
   exit 0

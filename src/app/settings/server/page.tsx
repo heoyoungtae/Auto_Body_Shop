@@ -5,7 +5,9 @@ import { requireUser } from "../../_lib/session";
 import { CheckGroup, NumberField, PasswordField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
-import { blockIpAction, requestModeAction, requestRollbackAction, requestUpdateAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction } from "./actions";
+import { blockIpAction, cancelVaultAction, confirmRecoveryAction, requestModeAction, requestRollbackAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction } from "./actions";
+import { vaultView } from "@/modules/platform/server-vault";
+import { VaultReveal } from "./_vault-reveal";
 import { RULES, securityView } from "@/modules/platform/security";
 import { loadSweep } from "@/modules/platform/virus-sweep";
 import { clamHost, clamVersion, lastDown } from "@/modules/platform/virus-scan";
@@ -70,6 +72,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   const av = owner && clamHost() ? await clamVersion() : null;
   const cd = certDays(v.status);
   const st = v.status;
+  const vault = owner ? await vaultView(db, st?.vault ?? null) : null;
   const tr = v.traffic;
   const now = Date.now();
   const direct = st?.mode === "direct";
@@ -337,6 +340,54 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 </p>
               )}
               {v.silent && <p className="text-xs text-[var(--danger)]">서버 소식이 끊겨 지금은 되돌릴 수 없습니다.</p>}
+            </div>
+          </Card>
+        )}
+        {owner && vault && (
+          <Card id="vault" title="도난 대비" help={{ kind: "panel", id: "server.vault" }}>
+            <div className="space-y-3 text-sm">
+              <AutoRefresh active={vault.running} every={30_000} />
+              <p className="flex flex-wrap items-center gap-2">
+                {vault.status?.on ? <Badge tone="ok">켜짐 · 데이터 암호화</Badge> : vault.status ? <Badge tone="warn">꺼짐 · 데이터 암호화 안 됨</Badge> : <Badge>서버 소식 기다리는 중</Badge>}
+                {vault.status && !vault.status.on && <Badge tone={vault.status.tpm ? "ok" : "danger"}>{vault.status.tpm ? "보안 칩 있음" : "보안 칩 못 찾음"}</Badge>}
+                {vault.status?.on && vault.status.disk === "plain" && <Badge tone="warn">백업 디스크 사진: 오늘 밤 백업 때 암호화</Badge>}
+                {vault.status?.on && vault.status.disk === "on" && <Badge tone="ok">백업 디스크 사진도 암호화</Badge>}
+                {vault.status?.on && vault.status.plainLeft && <Badge>옛 사본은 하루 뒤 저절로 지움</Badge>}
+              </p>
+              {vault.running && (
+                <p className="rounded-md bg-[var(--surface-2)] px-3 py-2" aria-live="polite">
+                  켜는 중: 데이터를 암호화 저장 공간으로 옮기고 있습니다. 그동안 앱이 멈추고, 끝나면 알림이 옵니다.
+                </p>
+              )}
+              {vault.waiting && vault.req && (
+                <form action={cancelVaultAction} className="flex flex-wrap items-center gap-2 rounded-md bg-[var(--surface-2)] px-3 py-2">
+                  <span>
+                    예약함: <b>{fmtTime(vault.req.runAt)}</b>에 시작
+                  </span>
+                  <SubmitButton variant="secondary">예약 취소</SubmitButton>
+                </form>
+              )}
+              {vault.result && !vault.running && (
+                <p>
+                  마지막 결과 {fmtTime(vault.result.at)}: {vault.result.ok ? <Badge tone="ok">성공</Badge> : <Badge tone="danger">실패</Badge>} {vault.result.message}
+                </p>
+              )}
+              {vault.recoveryAt && (
+                <div className="space-y-2 rounded-md border border-[var(--warn)] px-3 py-2">
+                  <p className="font-medium">복구 열쇠를 종이에 적어 두세요</p>
+                  <VaultReveal />
+                  <form action={confirmRecoveryAction}>
+                    <SubmitButton variant="secondary">적어 두었습니다(앱에서 지우기)</SubmitButton>
+                  </form>
+                </div>
+              )}
+              {vault.status && !vault.status.on && !vault.waiting && !vault.running && (
+                <form action={requestVaultAction} className="space-y-2">
+                  <TextField help="server.vaultTime" name="time" type="time" required defaultValue="22:00" />
+                  <PasswordField help="server.vaultPassword" name="appPassword" required autoComplete="current-password" />
+                  <SubmitButton disabled={v.silent || !vault.status.tpm}>도난 대비 켜기 예약</SubmitButton>
+                </form>
+              )}
             </div>
           </Card>
         )}

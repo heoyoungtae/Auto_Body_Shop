@@ -147,6 +147,9 @@ if [ ! -f "$STATE/slow" ] || [ -n "$(find "$STATE/slow" -mmin +9 2>/dev/null)" ]
       '. + [{sha:$sha,label:$label,at:$at,newer:$newer,dbChanges:$db,caution:$c}]' <<<"$kept" 2>/dev/null || echo "$kept")
   done
   echo "$kept" > "$STATE/kept.json"
+  # 도난 대비(대표 2026-12-10): 암호화 상태를 읽고, 켠 지 하루 지난 옛 암호화 안 된 사본을 지운다
+  bash "$DEPLOY/minipc/vault.sh" status > "$STATE/vault.json" 2>/dev/null || echo '{}' > "$STATE/vault.json"
+  bash "$DEPLOY/minipc/vault.sh" cleanup >> "$HOME/vault.log" 2>&1
   # 아직 안 올라간 변경(병합 제목) 미리 보기
   if [ "${behind:-0}" -gt 0 ]; then changes HEAD FETCH_HEAD > "$STATE/pending.json"; else echo '[]' > "$STATE/pending.json"; fi
 fi
@@ -249,7 +252,8 @@ status=$(jq -c --argjson p "$(cat "$STATE/pending.json" 2>/dev/null || echo '[]'
   --arg http80 "$(sed -n 's/^http80=//p' "$STATE/slow.domain" 2>/dev/null)" \
   --argjson kept "$(cat "$STATE/kept.json" 2>/dev/null || echo '[]')" --arg skip "$(head -c 40 "$STATE/skip" 2>/dev/null)" \
   --argjson tunnelReady "$([ -n "${TUNNEL_TOKEN:-}" ] && echo true || echo false)" --argjson cfReady "$([ -n "${CF_API_TOKEN:-}" ] && echo true || echo false)" \
-  '. + {lastRestore: $lastRestore, offsite: $offsite} + {pending: $p, kept: $kept, skip: $skip} + $w + {appMs: $appMs, rxBytes: $rxBytes, txBytes: $txBytes, netSec: $netSec, siteHost: $siteHost, dnsIp: $dnsIp, certUntil: $certUntil, http80: $http80, tunnelReady: $tunnelReady, cfReady: $cfReady}' <<<"$status")
+  --argjson vault "$(jq -c 'if type == "object" then . else {} end' "$STATE/vault.json" 2>/dev/null || echo '{}')" \
+  '. + {lastRestore: $lastRestore, offsite: $offsite, vault: $vault} + {pending: $p, kept: $kept, skip: $skip} + $w + {appMs: $appMs, rxBytes: $rxBytes, txBytes: $txBytes, netSec: $netSec, siteHost: $siteHost, dnsIp: $dnsIp, certUntil: $certUntil, http80: $http80, tunnelReady: $tunnelReady, cfReady: $cfReady}' <<<"$status")
 post() { curl -fsS -m 30 -X POST -H "Authorization: Bearer $JOBS_TOKEN" -H 'Content-Type: application/json' -d "$1" "$URL" 2>/dev/null; }
 events=$(history_events)
 # 오류 줄 모으기(대표 2026-11-20 '오류 기록'): 지난번 뒤로 새로 생긴 줄 중 오류만 골라 50줄까지 보낸다.
@@ -358,9 +362,19 @@ if [ -f "$STATE/auto.json" ] && [ "$(jq -r '.on' "$STATE/auto.json" 2>/dev/null)
   fi
 fi
 
+# 도난 대비 결과를 앱에 넘긴다(앱이 다시 열린 뒤). 복구 열쇠는 암호화 저장 공간 안에서만 읽고, 앱이 받으면 서버에서 지운다
+vrec=/srv/abs-vault/keys/recovery.txt
+if [ -f "$STATE/vault-result.json" ]; then
+  vbody=$(jq -c --arg k "$(cat "$vrec" 2>/dev/null)" '{vaultResult: (. + (if $k != "" then {recoveryKey: $k} else {} end))}' "$STATE/vault-result.json" 2>/dev/null)
+  vres=$([ -n "$vbody" ] && post "$vbody") || vres=""
+  if [ "$(jq -r '.vaultStored // false' <<<"${vres:-null}" 2>/dev/null)" = true ]; then
+    rm -f "$STATE/vault-result.json"; [ -f "$vrec" ] && shred -u "$vrec" 2>/dev/null
+  fi
+fi
+
 # 올리기 요청은 1분을 기다리지 않게(대표 2026-11-20): 할 일이 없으면 이 차례가 끝나기 전(시작 50초까지) 5초마다 요청만 묻는다.
 # 같은 PC 안에서 오가는 짧은 확인이고, 요청이 없으면 앱은 아무것도 저장하지 않는다. 다음 차례와 겹치지 않게 50초에서 멈춘다
-while [ -z "$want" ] && [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ -z "$(jq -r '.modeTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ -z "$(jq -r '.rollbackTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ "$SECONDS" -lt 50 ]; do
+while [ -z "$want" ] && [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ -z "$(jq -r '.modeTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ -z "$(jq -r '.rollbackTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ "$(jq -r '.vaultGo // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ "$SECONDS" -lt 50 ]; do
   sleep 5
   res=$(post '{"poll":true}') || res=""
 done
@@ -380,6 +394,27 @@ if [ "$mode_to" = direct ] || [ "$mode_to" = tunnel ]; then
   echo "$(TZ=Asia/Seoul date '+%F %R') 결과: $mok $mmsg" >> "$mlog"
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
     post "$(jq -nc --argjson ok $mok --arg to "$mode_to" --arg m "$mmsg" '{modeResult:{ok:$ok,to:$to,message:$m}}')" >/dev/null && break
+    sleep 10
+  done
+  return 0
+fi
+
+# 도난 대비 켜기(대표 2026-12-10): 앱 설정 › 서버에서 대표가 예약한 시각이 되면 앱이 vaultGo 를 준다.
+# 데이터를 암호화 저장 공간으로 옮기는 동안 앱이 멈춘다(몇 분~1시간). 실패하면 vault.sh 가 원래대로 되돌린다
+if [ "$(jq -r '.vaultGo // false' <<<"${res:-null}" 2>/dev/null)" = true ]; then
+  for i in $(seq 1 180); do pgrep -f 'minipc/update\.sh' >/dev/null || break; sleep 10; done
+  echo "$(TZ=Asia/Seoul date '+%F %R') 앱 설정에서 도난 대비 켜기" >> "$HOME/vault.log"
+  vstart=$(wc -l < "$HOME/vault.log")
+  timeout 14400 bash "$DEPLOY/minipc/vault.sh" on >> "$HOME/vault.log" 2>&1; rc=$?
+  vline=$(tail -n +$((vstart + 1)) "$HOME/vault.log" | grep -E '✔|✘' | tail -n 1 | sed -E 's/^[0-9-]+ [0-9:]+ //; s/^[✔✘] *//')
+  [ "$rc" = 124 ] && vline="시간이 너무 오래 걸려 멈췄습니다(서버 설명서 '도난 대비'를 보세요)"
+  jq -nc --argjson ok "$([ "$rc" = 0 ] && echo true || echo false)" --arg m "${vline:-끝남(코드 $rc)}" '{ok:$ok,message:$m}' > "$STATE/vault-result.json"
+  rm -f "$STATE/slow"
+  for i in $(seq 1 30); do
+    vres=$(post "$(jq -c --arg k "$(cat "$vrec" 2>/dev/null)" '{vaultResult: (. + (if $k != "" then {recoveryKey: $k} else {} end))}' "$STATE/vault-result.json")") || vres=""
+    if [ "$(jq -r '.vaultStored // false' <<<"${vres:-null}" 2>/dev/null)" = true ]; then
+      rm -f "$STATE/vault-result.json"; [ -f "$vrec" ] && shred -u "$vrec" 2>/dev/null; break
+    fi
     sleep 10
   done
   return 0
