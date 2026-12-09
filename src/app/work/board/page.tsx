@@ -121,7 +121,6 @@ export default async function PartsBoardPage({
       <PageTitle
         help="work.partsBoard"
         std="STD-04"
-        crumbs={[{ label: "작업·공정", href: "/work" }]}
         sub={
           <>
             칩을 누르면 잡고 시작, 한 번 더 누르면 끝입니다. 차례는 막지
