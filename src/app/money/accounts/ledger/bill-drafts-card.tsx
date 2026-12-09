@@ -115,7 +115,10 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "", asc = fal
             <div key={d.from} id={`draft-${d.from}`} className="scroll-mt-20 rounded-lg border border-[var(--line)] p-2.5 target:ring-2 target:ring-[var(--accent)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-1.5 text-sm">
-                  {d.state === "ready" ? <Badge tone={d.waitDays >= dr.remindDays ? "danger" : "warn"}>발행 대기{d.waitDays ? ` ${d.waitDays}일` : ""}</Badge> : <Badge tone="accent">임시</Badge>}
+                  {/* 딱지도 눌러 임시 청구서 화면으로(대표 2026-12-09 "임시 안 눌러지는데?") */}
+                  <Link href={`/money/accounts/bills/draft?c=${id}&from=${d.from}`} title="임시 청구서 보기·인쇄" className="hover:opacity-80">
+                    {d.state === "ready" ? <Badge tone={d.waitDays >= dr.remindDays ? "danger" : "warn"}>발행 대기{d.waitDays ? ` ${d.waitDays}일` : ""}</Badge> : <Badge tone="accent">임시</Badge>}
+                  </Link>
                   <Link href={`/money/accounts/bills/draft?c=${id}&from=${d.from}`} className="font-bold tabular-nums text-[var(--accent)]" title="임시 청구서 보기·인쇄">
                     {periodText(d.from, d.to)}
                   </Link>
