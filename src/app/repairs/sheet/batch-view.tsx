@@ -2,6 +2,7 @@
 // 칸 안 차례는 출고 약속 순(지연 먼저)이고, 같은 색은 ①② 표시만 붙는다(줄을 옮기지 않음). 실시간 화면(▤작업별)과 인쇄 2쪽이 같은 내용.
 // 손님 이름·연락처·금액은 싣지 않는다.
 import Link from "next/link";
+import { HelpButton } from "@/app/_help-drawer";
 import type { BatchItem, ShopBatch } from "@/modules/dashboard/shop-batch";
 import { circled } from "@/modules/repair/damage-text";
 
@@ -116,7 +117,12 @@ export function BatchView({ b, at, keys, print = false }: { b: ShopBatch; at: st
       ))}
       {mismatch.length > 0 && (
         <section className={print ? "" : "rounded-lg border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2"}>
-          <h3 className={print ? "mt-1 text-[13px] font-black" : "text-sm font-bold"}>견적과 관제가 어긋난 줄 {mismatch.length} <span className={`font-normal ${print ? "text-[11px]" : "text-xs"} ${muted}`}>— 알림만(막지 않음)</span></h3>
+          <h3 className={print ? "mt-1 text-[13px] font-black" : "text-sm font-bold"}>견적과 관제가 어긋난 줄 {mismatch.length} <span className={`font-normal ${print ? "text-[11px]" : "text-xs"} ${muted}`}>— 알림만(막지 않음)</span>{!print && (
+              <>
+                {" "}
+                <HelpButton topic={{ kind: "panel", id: "sheet.batchMismatch" }} name="어긋난 줄 해결" />
+              </>
+            )}</h3>
           <ul className={print ? "text-[11px]" : "mt-1 text-xs"}>
             {mismatch.map((m, i) => (
               <li key={i}>
