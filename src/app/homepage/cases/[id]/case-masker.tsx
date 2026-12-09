@@ -1,6 +1,7 @@
 "use client";
 // 작업 사례 사진 가리기: 사진을 고르고 번호판·얼굴 위를 손가락(마우스)으로 끌어 네모를 그리면 그 자리를 검게 칠한 새 그림을 만들어 올린다.
 // 새로 그린 그림(긴 변 1600px JPG)이라 원래 사진의 촬영 위치(GPS)·기기 정보가 따라가지 않는다. 원본 사진은 그대로 둔다.
+import { askConfirm } from "../../../_confirm";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { uploadCasePhotoAction } from "../../actions";
@@ -88,7 +89,7 @@ export function CaseMasker({ caseId, sources, full }: { caseId: string; sources:
   const upload = async () => {
     const c = canvas.current;
     if (!c || !bmp) return;
-    if (!rects.length && !confirm("가린 곳이 없습니다. 번호판·얼굴이 보이지 않는 사진이 맞나요?")) return;
+    if (!rects.length && !(await askConfirm("가린 곳이 없습니다. 번호판·얼굴이 보이지 않는 사진이 맞나요?", { ok: "맞습니다" }))) return;
     setBusy(true);
     setError(null);
     try {

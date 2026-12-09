@@ -2,6 +2,7 @@
 // 배치도 고치기(공장장·대표): 바둑판(가로 64칸) 위에서 구역을 끌어 옮기고 오른쪽 아래 모서리로 크기를 맞춘다.
 // 구역을 누르면 오른쪽에서 이름·쓰임·바탕색·관제 위치 이름·작업장·우리 차 놓음·머묾 기준·비면 알림을 고친다.
 // 저장은 한 번에(구역 전체를 JSON 으로 보냄). 값 검사는 서버(cleanPlan)가 다시 한다.
+import { askConfirm } from "../../_confirm";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { SuggestInput } from "../../_suggest";
 import type { FieldHelpKey } from "@/modules/help/fields";
@@ -282,7 +283,20 @@ export function PlanEditor({
                 저장{dirty ? " *" : ""}
               </button>
             </form>
-            <form action={reset} onSubmit={(e) => !window.confirm("관제 '위치 현황' 모양의 처음 배치로 되돌릴까요?") && e.preventDefault()}>
+            <form
+              action={reset}
+              onSubmit={(e) => {
+                // 앱 확인 창으로 묻고, '예'면 다시 보낸다
+                const f = e.currentTarget;
+                if (f.dataset.ok === "1") return void delete f.dataset.ok;
+                e.preventDefault();
+                void askConfirm("관제 '위치 현황' 모양의 처음 배치로 되돌릴까요?", { ok: "되돌리기" }).then((ok) => {
+                  if (!ok) return;
+                  f.dataset.ok = "1";
+                  f.requestSubmit();
+                });
+              }}
+            >
               <button type="submit" className="h-11 rounded-md border border-[var(--line-strong)] px-4 text-sm">
                 처음 배치로
               </button>

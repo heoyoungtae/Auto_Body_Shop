@@ -973,6 +973,172 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
 @media print {
   .cut-tip { display: none; }
 }
+/* 설명 리본(title 을 앱 리본으로, _tip-place.tsx). 글자 크기는 앱 설정 › 글자 크기 */
+.title-tip {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(28rem, calc(100vw - 16px));
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  background: var(--fg);
+  color: var(--bg);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  box-shadow: var(--shadow-lg);
+}
+/* 필수 칸 알림(브라우저 "이 입력란을 작성하세요" 대신) */
+.bad-tip {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(28rem, calc(100vw - 16px));
+  border-radius: 6px;
+  border: 1px solid var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+  padding: 0.3rem 0.6rem;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: var(--shadow-lg);
+}
+@media print {
+  .title-tip, .bad-tip, .pick-pop { display: none; }
+}
+
+/* 고르기 칸 목록·날짜 달력·시각 목록(_pickers.ts, 대표 2026-12-10): 브라우저 기본 대신 앱 모양, 칸 글자 크기 */
+.pick-pop {
+  position: fixed;
+  z-index: 75;
+  overflow: auto;
+  border-radius: 0.375rem;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow-lg);
+  padding: 0.125rem 0;
+}
+.pick-pop [role="option"] {
+  display: block;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 0.3rem 0.6rem;
+}
+.pick-pop [role="option"][aria-selected="true"] {
+  font-weight: 600;
+  color: var(--accent);
+}
+.pick-pop [role="option"].on {
+  background: var(--accent-soft);
+}
+.pick-pop [role="option"][aria-disabled="true"] {
+  cursor: default;
+  color: var(--muted);
+  opacity: 0.6;
+}
+.pick-pop .grp {
+  padding: 0.3rem 0.6rem 0.1rem;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--muted);
+}
+.pick-cal {
+  padding: 0.5rem;
+  overflow: visible;
+}
+.pick-cal .hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+.pick-cal button {
+  border: 0;
+  background: none;
+  color: inherit;
+  border-radius: 0.375rem;
+  line-height: 1;
+}
+.pick-cal .hd button {
+  width: 2em;
+  height: 2em;
+  color: var(--muted);
+}
+.pick-cal .hd button:hover,
+.pick-cal .grid button:not(:disabled):hover,
+.pick-cal .ft button:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.pick-cal .grid {
+  display: grid;
+  grid-template-columns: repeat(7, 2.2em);
+  text-align: center;
+}
+.pick-cal .grid.m {
+  grid-template-columns: repeat(3, 4.4em);
+}
+.pick-cal .grid > span {
+  padding: 0.25em 0;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+.pick-cal .grid button {
+  height: 2.2em;
+}
+.pick-cal .grid .sun { color: var(--danger); }
+.pick-cal .grid .sat { color: var(--accent); }
+.pick-cal .grid .out { opacity: 0.35; }
+.pick-cal .grid .today { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.pick-cal .grid .sel,
+.pick-cal .grid .sel:hover {
+  background: var(--accent) !important;
+  color: var(--accent-fg) !important;
+  font-weight: 600;
+}
+.pick-cal .grid button:disabled { opacity: 0.25; cursor: default; }
+.pick-cal .ft {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.25rem;
+}
+.pick-cal .ft button {
+  padding: 0.35em 0.6em;
+  color: var(--accent);
+  font-size: 0.9em;
+}
+/* 마우스로 쓰는 화면에서는 브라우저 달력·시계 단추를 감추고 앱 것을 연다(휴대폰은 휴대폰 고르기 그대로) */
+@media (hover: hover) and (pointer: fine) {
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="month"]::-webkit-calendar-picker-indicator,
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator {
+    display: none;
+  }
+  /* 스크롤 막대를 앱 색으로(밝은/어두운 화면 따라). 휴대폰은 원래 얇게 잠깐 보였다 사라지니 그대로 */
+  html {
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+/* 숫자 칸 위아래 화살표 없앰(작아서 누르기 어렵고, 금액·수량은 직접 친다. 대표 2026-12-10) */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 /* 오른쪽 자리가 모자라면 _tip-place.tsx 가 data-tip-side 로 왼쪽·아래를 고른다(대표 2026-12-04 창밖 잘림) */
 @media (hover: hover) {
   [data-tip][data-tip-side="left"]::after {

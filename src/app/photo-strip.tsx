@@ -1,5 +1,6 @@
 "use client";
 // 공정 사진: '찍기'(카메라·PC 웹캠)와 '올리기'(사진첩·PC 폴더) 둘 다 되고, 줄여서 올린다(입고 사진과 같은 방식)
+import { askConfirm } from "./_confirm";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PhotoPick } from "./photo-pick";
@@ -34,7 +35,7 @@ export function PhotoStrip({ fields, photos, editable, label, upload: uploadActi
     }
   };
   const remove = async (path: string) => {
-    if (!confirm("이 사진을 지울까요?")) return;
+    if (!(await askConfirm("이 사진을 지울까요?", { ok: "지우기", danger: true }))) return;
     const fd = new FormData();
     for (const [k, v] of Object.entries(fields)) fd.set(k, v);
     fd.set("path", path);

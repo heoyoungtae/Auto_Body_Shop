@@ -1,6 +1,7 @@
 "use client";
 // 앱 설정 › 내 설정 › ☆ 자주 쓰는 메뉴(대표 2026-12-05 "사용 빈도순으로", '진행하라'):
 // 차례 방식(회사 처음 값·빈도순·내가 정한 차례), 📌 고정, ▲▼ 옮기기, ☆ 빼기, 열어 본 횟수 보기·처음부터.
+import { askConfirm } from "../../_confirm";
 import { useState, useTransition } from "react";
 import { effectiveOrder, MENU_ORDERS, moveMenuFav, scoreNow, sortMenuFav, halfLabel, type MenuFav, type MenuOrder, type MenuRules, type MenuUse } from "@/modules/platform/menu-fav-rules";
 import { clearMenuOpen, setMenuFav, setMenuFavPrefs } from "../../_menu-fav-action";
@@ -45,8 +46,8 @@ export function MenuFavCard({ fav: saved, uses: savedUses, rules }: { fav: MenuF
     const hrefs = fav.hrefs.filter((x) => x !== h);
     run(fav, { ...fav, hrefs, pins: fav.pins.filter((p) => p !== h) }, () => setMenuFav(hrefs));
   };
-  const reset = () => {
-    if (!confirmReset()) return;
+  const reset = async () => {
+    if (!(await confirmReset())) return;
     start(async () => {
       await clearMenuOpen();
       setUses({});
@@ -117,5 +118,5 @@ export function MenuFavCard({ fav: saved, uses: savedUses, rules }: { fav: MenuF
 }
 
 function confirmReset() {
-  return window.confirm("메뉴를 열어 본 횟수를 모두 지울까요? ☆ 메뉴와 📌 고정은 그대로입니다.");
+  return askConfirm("메뉴를 열어 본 횟수를 모두 지울까요? ☆ 메뉴와 📌 고정은 그대로입니다.", { ok: "지우기", danger: true });
 }
