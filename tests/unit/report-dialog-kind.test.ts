@@ -1,6 +1,6 @@
 // 결과보고서 창: 요구 항목 결과 글 → 세 칸(부품대기·작업불가·작업완료)·미입력(대표 2026-12-10)
 import { describe, expect, it } from "vitest";
-import { RESULT_KINDS, resultKind } from "@/app/portal-orders/report-dialog";
+import { RESULT_KINDS, resultKind, rowCols } from "@/app/portal-orders/report-dialog";
 
 describe("resultKind", () => {
   it("세 칸 차례는 부품대기·작업불가·작업완료", () => {
@@ -13,5 +13,14 @@ describe("resultKind", () => {
     expect(resultKind("")).toBe("none");
     expect(resultKind("  ")).toBe("none");
     expect(resultKind("보류")).toBe("other");
+  });
+});
+
+describe("rowCols", () => {
+  it("줄 폭에 들어가는 칸 수", () => {
+    expect(rowCols(88)).toBe(1);
+    expect(rowCols(50)).toBe(1);
+    expect(rowCols(88 * 4 + 6 * 3)).toBe(4);
+    expect(rowCols(1100)).toBe(11);
   });
 });
