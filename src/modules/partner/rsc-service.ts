@@ -51,7 +51,7 @@ export const SHEET_DEFAULTS: ShopSheetOpts = {
   batch: true,
   paintMin: 75,
   catchAll: "차체, 기타 부품, 차량전체",
-  partWords: "도어캐치: 캐치 / 가니쉬: 가니시·가니쉬 / 사이드미러: 미러",
+  partWords: "도어캐치: 캐치 / 가니쉬: 가니시·가니쉬·클래딩 / 사이드미러: 미러",
 };
 
 type Conf = {

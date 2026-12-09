@@ -6796,7 +6796,7 @@ export const FIELD_HELP = {
   "rsc.sheetPartWords": {
     label: "관제 파츠 이름 낱말",
     hint: "견적 줄 이름에 이 낱말이 있으면 그 관제 파츠의 줄로 봅니다('파츠: 낱말·낱말', 파츠끼리는 / 로 나눔). 파츠 이름 자체는 늘 찾습니다",
-    example: "도어캐치: 캐치 / 가니쉬: 가니시·가니쉬",
+    example: "도어캐치: 캐치 / 가니쉬: 가니시·가니쉬·클래딩",
   },
   "portal.url": {
     label: "테크베이 웹 주소",

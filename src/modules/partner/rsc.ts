@@ -31,6 +31,8 @@ export type RscPart = {
   location: string | null;
   status: string;
   tasks: RscTask[];
+  /** 이 파츠가 맡은 관제 요청 항목 번호(parts[].order_item_ids). 칸이 없는 응답(목록 등)이면 undefined */
+  items?: string[];
 };
 export type RscCar = {
   id: number;
@@ -104,6 +106,7 @@ export function rscCarOf(v: unknown, group = ""): RscCar {
       name: s(o(p.part_type).name) || "파츠",
       location: s(o(p.location).name) || null,
       status: s(p.status),
+      items: Array.isArray(p.order_item_ids) ? p.order_item_ids.map(s) : undefined,
       tasks: (Array.isArray(p.assigned_tasks) ? p.assigned_tasks : [])
         .map(o)
         .map((t) => {
