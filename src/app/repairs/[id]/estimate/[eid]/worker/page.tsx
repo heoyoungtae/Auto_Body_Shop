@@ -15,7 +15,7 @@ import { requireUser } from "../../../../../_lib/session";
 import { buttonClass, PageTitle } from "../../../../../_ui";
 import { PrintButton } from "../print/print-button";
 import { WorkerSheet, workerLines } from "../../../../worker-sheet";
-import { PreviewZoom } from "../../../../../_preview-zoom";
+import { FitPaperBar } from "../../../../../_fit-paper";
 
 export default async function WorkerPrint({ params }: { params: Promise<{ id: string; eid: string }> }) {
   const { id: roId, eid } = await params;
@@ -56,22 +56,17 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
           작업자용 견적표 {e.docNo}
         </PageTitle>
       </div>
-      <PreviewZoom
-        title={`작업자용 견적표 ${e.docNo}`}
-        back={`/repairs/${roId}/estimate/${eid}`}
-        notice={
-          other && (
-            <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+      {/* 메뉴가 보이는 보통 화면에 A4 종이, 위 가운데 화면 폭·한 장 맞춤(대표 2026-12-09 "화면 속에 넣어라") */}
+      {other && (
+            <p className="no-print mb-3 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
               이 견적보다 새로 승인된 차수가 있습니다.{" "}
               <Link href={`/repairs/${roId}/estimate/${other.id}/worker`} className="font-semibold text-[var(--accent)] underline">
                 {other.docNo}({other.rev}차)로 뽑기
               </Link>
             </p>
-          )
-        }
-      >
-        <WorkerSheet e={e} damages={damages} words={compileRules(await loadRules(db)).text} car={carOf(e.vehicle)} dueDate={wo?.dueDate ?? e.dueDate} orderNote={wo?.note ?? null} printedAt={seoulDateTime(new Date())} tags={Object.fromEntries(damageTags(damages, !!(await techbayOrderOfRo(db, e.repairOrderId))))} rsc={rsc} />
-      </PreviewZoom>
+      )}
+      <FitPaperBar />
+      <WorkerSheet paper e={e} damages={damages} words={compileRules(await loadRules(db)).text} car={carOf(e.vehicle)} dueDate={wo?.dueDate ?? e.dueDate} orderNote={wo?.note ?? null} printedAt={seoulDateTime(new Date())} tags={Object.fromEntries(damageTags(damages, !!(await techbayOrderOfRo(db, e.repairOrderId))))} rsc={rsc} />
     </div>
   );
 }
