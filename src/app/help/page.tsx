@@ -4,6 +4,7 @@ import { DELEGATION_HELP, GLOSSARY, POLICY_HELP } from "@/modules/help/glossary"
 import { PAGE_HELP, ROLE_START, ROUTE_HELP } from "@/modules/help/pages";
 import { guideSearchItems } from "@/modules/help/bank-guide";
 import { serverGuideSearchItems } from "@/modules/help/server-guide";
+import { foreignGuideSearchItems } from "@/modules/help/foreign-guide";
 import { DEFAULT_DELEGATION, type DelegationTask } from "@/modules/platform/delegation";
 import { DEFAULT_POLICY, type PolicyKey } from "@/modules/platform/policy";
 import { requireUser } from "../_lib/session";
@@ -33,6 +34,7 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
     })),
     ...(Object.keys(DELEGATION_HELP) as DelegationTask[]).map((t) => ({ kind: "전결", title: DEFAULT_DELEGATION[t].label, body: DELEGATION_HELP[t], href: "/settings/delegation" })),
     ...guideSearchItems(),
+    ...foreignGuideSearchItems(),
     ...(user.roles.includes("owner") ? await serverGuideSearchItems() : []),
   ];
   const mine = user.roles.length ? user.roles : (["advisor"] as Role[]);
@@ -49,6 +51,12 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
                 통장·카드 연동 설명서
               </Link>
               <p className="text-xs text-[var(--muted)]">은행·카드 문자 전달 앱 설정, 엑셀 올리기, 맞추기, 유료 연동 비교</p>
+            </li>
+            <li>
+              <Link href="/help/foreign-staff" className="font-medium text-[var(--accent)] hover:underline">
+                외국인 직원 고용 안내
+              </Link>
+              <p className="text-xs text-[var(--muted)]">체류 자격 확인, 15일 안 신고, 모국어 안전표지·안전 교육, 보험·기숙사, 물어볼 곳</p>
             </li>
             {user.roles.includes("owner") && (
               <li>
