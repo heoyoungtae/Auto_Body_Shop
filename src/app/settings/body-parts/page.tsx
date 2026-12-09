@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { BODY_PARTS, isPart, partLabel, SUB_PARTS } from "@/modules/repair/body-map";
-import { loadSubParts, SUB_PART_MAX } from "@/modules/repair/sub-parts";
+import { loadSubParts, SUB_PART_MAX, subPartsOf } from "@/modules/repair/sub-parts";
 import { AssistForm } from "../../_assist";
 import { TextAreaField } from "../../_input";
 import { SubmitButton } from "../../_submit";
@@ -151,7 +151,7 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
                   <tr key={b.id} className={pick === b.id ? "bg-[var(--accent-soft)]" : undefined}>
                     <td className="py-1.5 pr-3 font-medium whitespace-nowrap">{partLabel(b.id)}</td>
                     <td className="py-1.5 pr-3 text-[var(--muted)]">{(SUB_PARTS[b.id] ?? []).join(", ") || "—"}</td>
-                    <td className="py-1.5 pr-3">{(extras[b.id] ?? []).join(", ")}</td>
+                    <td className="py-1.5 pr-3">{subPartsOf(extras, b.id).slice((SUB_PARTS[b.id] ?? []).length).join(", ")}</td>
                     {canEdit && (
                       <td className="py-1.5 text-right whitespace-nowrap">
                         <Link href={`/settings/body-parts?part=${b.id}#edit`} className="text-[var(--accent)] hover:underline">
