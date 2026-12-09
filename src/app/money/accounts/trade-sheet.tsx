@@ -18,6 +18,8 @@ const fit = (s: string) => (s.length >= 12 ? "text-[8px]" : s.length >= 10 ? "te
 function Money({ v, className = "" }: { v: string; className?: string }) {
   return <td className={`${money} ${fit(v)} ${className}`}>{v}</td>;
 }
+/** 출고일자는 월.일만(2026-12-07 → 12.07, 대표 2026-12-09). 연도는 청구일자·청구 기간에 있다 */
+export const monthDay = (d: string) => d.slice(5, 10).replace("-", ".");
 const sumOf = (a: TradeAmounts) => Object.values(a).reduce((s, x) => s + x, 0);
 
 function Amounts({ a, total }: { a: TradeAmounts; total?: boolean }) {
@@ -59,7 +61,8 @@ const ROW = 7; // 줄 하나 가장 낮은 높이(빈 줄도)
 const ROOM = PAGE_H - TOP - THEAD - FOOT;
 const LAST_ROOM = ROOM - TOTAL - NOTE;
 // 글이 접히는 칸의 글 자리 폭(mm): 표 폭 277mm × 칸 비율 − 좌우 안쪽 여백 6px×2
-const CAR_W = 277 * 0.074 - 3.2;
+// 대표 2026-12-09: 출고일자는 월.일만 보여 칸을 줄이고(6.4→4.2%) 줄어든 만큼 차종 칸을 넓힘(7.4→9.6%)
+const CAR_W = 277 * 0.096 - 3.2;
 const WORK_W = 277 * 0.196 - 3.2;
 
 /** 줄 하나의 높이(mm) 어림: 차종(11px, 접힘)과 작업내용(10px, 줄마다 + 접힘) 중 높은 쪽 */
@@ -124,9 +127,10 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
 <article data-keep-table className="mx-auto flex h-[210mm] w-[297mm] flex-col bg-white p-[10mm] text-[11px] leading-snug text-black print:h-[190mm] print:w-auto print:min-w-0 print:max-w-none print:p-0">
               <h1 className="mb-1 text-center text-lg font-bold">
                 <span className="tracking-[0.6em]">{title}</span>
-                {period && <span className="text-[13px] font-semibold tabular-nums">({period})</span>}
               </h1>
-              <div className="mb-1.5 flex items-end justify-between gap-6">
+              <div className="relative mb-1.5 flex items-end justify-between gap-6">
+                {/* 청구 기간은 제목 바로 밑 가운데(대표 2026-12-09). 업체명 표와 총 청구금액 사이 빈 자리에 얹어 아래 칸이 밀리지 않게 */}
+                {period && <p className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap text-[13px] font-semibold tabular-nums">({period})</p>}
                 <table className="w-[100mm] border-collapse text-[10px]">
                   <tbody>
                     <tr>
@@ -160,8 +164,8 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
                 <colgroup>
                   {/* 합 100%. 금액 칸은 8자리(99,999,999)까지 칸 안에 들어가는 폭 */}
                   <col className="w-[3.2%]" />
-                  <col className="w-[6.4%]" />
-                  <col className="w-[7.4%]" />
+                  <col className="w-[4.2%]" />
+                  <col className="w-[9.6%]" />
                   <col className="w-[6.2%]" />
                   <col className="w-[6%]" />
                   <col className="w-[5.2%]" />
@@ -174,9 +178,14 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
                 </colgroup>
                 <thead>
                   <tr>
-                    {["순번", "출고일자", "차종", "차량번호", "공급가액", "세액", "합계"].map((h) => (
+                    {["순번", "출고\n일자", "차종", "차량번호", "공급가액", "세액", "합계"].map((h) => (
                       <th key={h} rowSpan={2} className={`${head} whitespace-nowrap px-0.5`}>
-                        {h}
+                        {/* 좁아진 출고일자 칸은 '출고/일자' 두 줄 */}
+                        {h.split("\n").map((w) => (
+                          <span key={w} className="block">
+                            {w}
+                          </span>
+                        ))}
                       </th>
                     ))}
                     <th rowSpan={2} className={head}>
@@ -226,8 +235,8 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
                     return (
                       <tr key={i} className="h-[7mm] break-inside-avoid" style={it ? tall(it) : undefined}>
                         <td className={`${cell} whitespace-nowrap px-0.5 text-center`}>{it ? it.n : ""}</td>
-                        <td className={`${cell} whitespace-nowrap px-0.5 text-center text-[10px] tabular-nums`}>{r ? r.deliveredOn.replaceAll("-", ".") : ""}</td>
-                        <td className={cell}>{r?.carName}</td>
+                        <td className={`${cell} whitespace-nowrap px-0.5 text-center text-[10px] tabular-nums`}>{r ? monthDay(r.deliveredOn) : ""}</td>
+                        <td className={`${cell} break-keep`}>{r?.carName}</td>
                         <td className={`${cell} whitespace-nowrap text-center`}>{r?.plateNo}</td>
                         <Money v={r ? num(r.supplyWon) : ""} />
                         <Money v={r ? num(r.vatWon) : ""} />
