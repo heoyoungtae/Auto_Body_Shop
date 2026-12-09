@@ -14,6 +14,7 @@ import { paintText } from "@/modules/customer/paint-info";
 import { sideText } from "@/modules/repair/side-words";
 import { CarMap } from "./car-map";
 import { FitPage } from "../_fit-page";
+import { PaperPage } from "../_fit-paper";
 import { damageFills, damagePins } from "./damage-map";
 import { workerLines } from "./worker-sheet";
 
@@ -37,6 +38,7 @@ export function PartsSheet({
   orderNote,
   printedAt,
   fromOrder,
+  paper = false,
 }: {
   e: Est;
   damages: Damage[];
@@ -46,12 +48,15 @@ export function PartsSheet({
   orderNote: string | null;
   printedAt: string;
   /** 작업 지시서 칸(끝난 칸 표시)인지, 견적만으로 만든 칸인지 */ fromOrder: boolean;
+  /** A4 종이 모양(메뉴가 보이는 인쇄 화면, 대표 2026-12-09 "화면 속에 넣어라") */ paper?: boolean;
 }) {
   const v = e.vehicle;
   const lines = workerLines(e);
   // 작업항목 번호(②-1)를 앞에(대표 2026-12-06 번호 사슬)
   const noOf = lineLabeler(damages);
-  const nameOf = new Map(lines.map((l) => [l.id, `${noOf(l)} ${sideText(l.name)}`]));
+  const nameOf = new Map(
+    lines.map((l) => [l.id, `${noOf(l)} ${sideText(l.name)}`]),
+  );
   const shown = damages.filter((d) => lines.some((l) => l.damageId === d.id));
   const carName = [v.maker, v.model, v.generation].filter(Boolean).join(" ");
   const grade = PAINT_GRADES[e.paintGrade as keyof typeof PAINT_GRADES];
@@ -89,7 +94,7 @@ export function PartsSheet({
     [...new Set(cells.filter((c) => c.part === part).flatMap((c) => c.lineIds))]
       .map((id) => nameOf.get(id))
       .filter(Boolean) as string[];
-  return (
+  const sheet = (
     <FitPage group={`parts-${e.id}`}>
       <article
         data-keep-table
@@ -213,4 +218,5 @@ export function PartsSheet({
       </article>
     </FitPage>
   );
+  return paper ? <PaperPage first>{sheet}</PaperPage> : sheet;
 }

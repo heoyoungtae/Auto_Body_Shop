@@ -41,14 +41,7 @@ const json = <T,>(v: string | null, d: T): T => {
 
 /** 기억해 둔 것 목록. 새로 기억하는 값을 만들면 여기에도 더한다 */
 const MEMS: Mem[] = [
-  {
-    keys: (k) => k === "preview-zoom2",
-    label: "인쇄 미리보기 배율",
-    value: (g) => {
-      const v = g("preview-zoom2");
-      return v === "fit" ? "폭 맞춤" : v === "page" || !v ? "한 쪽 가득" : `${Math.round(Number(v) * 100)}%`;
-    },
-  },
+  { keys: (k) => k === "fit-paper", label: "인쇄 종이 맞춤", value: (g) => (g("fit-paper") === "page" ? "한 장 맞춤" : "화면 폭 맞춤") },
   { keys: (k) => k === "est.miniMap.folded", label: "견적 화면 차 그림", value: (g) => (g("est.miniMap.folded") === "1" ? "접어 둠" : "펼쳐 둠") },
   { keys: (k) => k === "menu:open", label: "사이드 메뉴 펼친 묶음", value: (g) => `${json<string[]>(g("menu:open"), []).length}개` },
   // ☆ 메뉴는 내 계정(서버)에 저장한다(2026-12-05). 여기는 최근 연 메뉴만

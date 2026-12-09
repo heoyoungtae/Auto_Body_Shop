@@ -10,6 +10,7 @@ import { CarMap } from "./car-map";
 import { paintText } from "@/modules/customer/paint-info";
 import { FitPage } from "../_fit-page";
 import { PageNo } from "../_pages";
+import { PaperPage } from "../_fit-paper";
 import { damageFills, damagePins, isPartPaint } from "./damage-map";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 import { sideText } from "@/modules/repair/side-words";
@@ -93,7 +94,7 @@ function RscWork({ r }: { r: SheetRsc | undefined }) {
   );
 }
 
-export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, words, tags = {}, rsc }: { e: Est; damages: Damage[]; car: CarLook; dueDate: string | null; orderNote: string | null; printedAt: string; /** 부위 낱말표(설정 › 테크베이 › 부위 이름) */ words?: TextRules; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string>; /** 관제에서 읽은 공정(번호 → 칸). 없으면 칸을 싣지 않는다 */ rsc?: Map<string, SheetRsc> | null }) {
+export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, words, tags = {}, rsc, paper = false }: { e: Est; damages: Damage[]; car: CarLook; dueDate: string | null; orderNote: string | null; printedAt: string; /** 부위 낱말표(설정 › 테크베이 › 부위 이름) */ words?: TextRules; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string>; /** 관제에서 읽은 공정(번호 → 칸). 없으면 칸을 싣지 않는다 */ rsc?: Map<string, SheetRsc> | null; /** 쪽마다 A4 종이 모양(메뉴가 보이는 인쇄 화면, 대표 2026-12-09 "화면 속에 넣어라") */ paper?: boolean }) {
   const lines = workerLines(e);
   const v = e.vehicle;
   const byDamage = new Map<string, Line[]>();
@@ -137,8 +138,8 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
     <>
       {pages.map((page, i) => {
         const no = i + 1;
-        return (
-          <FitPage key={no} className={no > 1 ? "print-page mt-6 print:mt-0" : ""} group={`worker-${e.id}`}>
+        const sheet = (
+          <FitPage key={no} className={no > 1 ? (paper ? "print-page" : "print-page mt-6 print:mt-0") : ""} group={`worker-${e.id}`}>
             <article data-keep-table className="print-light mx-auto [print-color-adjust:exact] [-webkit-print-color-adjust:exact] max-w-[190mm] bg-white p-4 text-[15px] leading-snug text-black print:max-w-none print:p-0">
               <header className="flex items-start justify-between gap-3 border-b-4 border-black pb-2">
                 <div className="min-w-0">
@@ -250,6 +251,13 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
               </p>
             </article>
           </FitPage>
+        );
+        return paper ? (
+          <PaperPage key={no} first={no === 1}>
+            {sheet}
+          </PaperPage>
+        ) : (
+          sheet
         );
       })}
     </>
