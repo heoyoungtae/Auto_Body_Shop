@@ -25,7 +25,7 @@ import { TradeSheet } from "../../trade-sheet";
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const FROM = {
   techbay: "테크베이 작업 요청",
-  statement: "정비명세서 정비 내역",
+  statement: "견적 내용(정비명세서 내역)",
   edited: undefined,
 } as const;
 
