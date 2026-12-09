@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 const DAYS = "일월화수목금토";
 const dow = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? DAYS[new Date(`${v}T00:00:00Z`).getUTCDay()] : "");
@@ -153,7 +154,9 @@ const iconBtn = "inline-flex h-11 w-11 shrink-0 items-center justify-center roun
 
 /**
  * 인쇄·내려받기 아이콘. 패널(Card) 안에 있으면 그 패널 제목 줄 오른쪽 끝으로 옮겨 그린다(대표 2026-12-08 "인쇄·내려받기는 제목줄로").
- * 제목 줄이 없는 곳(패널 밖 목록)은 조회줄 끝에 그대로 둔다.
+ * 패널 밖 목록은 조회줄 바로 위 오른쪽 끝에 맞춘다(대표 2026-12-09 "조회줄 위 오른쪽 정렬"):
+ * 조회줄 오른쪽 끝이 화면 오른쪽 위 단추 묶음과 같으면 그 단추 밑(data-page-tools, 새 줄을 더 쓰지 않음),
+ * 조회줄이 옆 패널 때문에 좁으면(상담·예약) 조회줄 바로 위 줄(data-list-tools-above)에 둔다.
  */
 export function ListTools({ csv }: { csv: string }) {
   const here = useRef<HTMLSpanElement>(null);
@@ -161,10 +164,17 @@ export function ListTools({ csv }: { csv: string }) {
   useLayoutEffect(() => {
     const head = here.current?.closest("section")?.querySelector<HTMLElement>(":scope > .fold-head");
     if (!head) {
-      // 조회줄이 패널 밖이면 화면 오른쪽 위 단추 밑으로(대표 2026-12-09 "인쇄, 내려받기 버튼 새 상담 버튼 밑으로")
+      const bar = here.current?.closest<HTMLElement>("[data-list-bar]");
+      const above = bar?.previousElementSibling instanceof HTMLElement && bar.previousElementSibling.matches("[data-list-tools-above]") ? bar.previousElementSibling : null;
       const top = document.querySelector<HTMLElement>("main [data-page-tools]");
-      if (top) setSlot(top);
-      return;
+      const pick = () => {
+        const side = top?.parentElement;
+        const same = bar && side && Math.abs(bar.getBoundingClientRect().right - side.getBoundingClientRect().right) < 4;
+        setSlot((same ? top : above) ?? top ?? null);
+      };
+      pick();
+      window.addEventListener("resize", pick);
+      return () => window.removeEventListener("resize", pick);
     }
     const el = document.createElement("span");
     // 패널 제목 줄에 다른 아이콘 묶음(data-head-actions)이 있으면 그 바로 뒤에 붙는다(사진 기록 ☰·▦)
@@ -192,4 +202,44 @@ export function ListTools({ csv }: { csv: string }) {
     </span>
   );
   return <span ref={here} className="contents">{slot ? createPortal(tools, slot) : tools}</span>;
+}
+
+/**
+ * 쪽 넘김 윗줄(대표 2026-12-09 "페이지 이동 위에도 오른쪽에"): 목록 끝 쪽 넘김과 같은 것을 패널 제목 줄 오른쪽에 작게 한 번 더.
+ * 인쇄·내려받기 아이콘이 같은 줄에 있으면 그 앞에 선다. 패널 밖 목록이면 그리지 않는다(끝의 쪽 넘김만).
+ */
+export function PagerTop({ prev, next, label }: { prev: string | null; next: string | null; label: string }) {
+  const here = useRef<HTMLSpanElement>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const head = here.current?.closest("section")?.querySelector<HTMLElement>(":scope > .fold-head");
+    if (!head) return;
+    const el = document.createElement("span");
+    el.className = "no-print ml-auto flex items-center gap-1.5 text-sm whitespace-nowrap";
+    // data-head-actions: 뒤에 붙는 인쇄·내려받기 묶음이 ml-auto 를 따로 갖지 않고 바로 옆에 선다
+    el.dataset.headActions = "";
+    head.insertBefore(el, head.querySelector(":scope > [data-list-tools]"));
+    setSlot(el);
+    return () => {
+      el.remove();
+    };
+  }, []);
+  const arrow = (href: string | null, txt: string, title: string) =>
+    href ? (
+      <Link href={href} className={iconBtn} title={title} aria-label={title}>
+        {txt}
+      </Link>
+    ) : (
+      <span className={`${iconBtn} opacity-40`} aria-hidden>
+        {txt}
+      </span>
+    );
+  const tools = (
+    <>
+      {arrow(prev, "◀", "앞 쪽")}
+      <span className="px-0.5">{label}</span>
+      {arrow(next, "▶", "다음 쪽")}
+    </>
+  );
+  return <span ref={here} className="contents">{slot ? createPortal(tools, slot) : null}</span>;
 }

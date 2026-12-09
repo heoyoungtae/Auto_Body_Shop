@@ -6,7 +6,7 @@ import type { ListResult, Preset } from "@/modules/listq/core";
 import { PRESETS } from "@/modules/listq/core";
 import { HelpButton } from "./_help-drawer";
 import { buttonClass } from "./_ui";
-import { ListSearch, ListTools, PeriodSet } from "./_list-bar-parts";
+import { ListSearch, ListTools, PagerTop, PeriodSet } from "./_list-bar-parts";
 
 const fmt = (v: number, unit?: string) => `${(unit === "원" || unit === "건" || unit === "개" || unit === "명" ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString("ko-KR")}${unit ?? ""}`;
 
@@ -29,6 +29,9 @@ export function ListBar<R>({ r, unitLabel = "건", bare = false, badges, extra }
   const periodRest = [...new URLSearchParams(r.qs({ p: null, from: null, to: null, dk: null }).slice(1)).entries()];
   const shown = r.totals.filter((t) => !t.fileOnly);
   return (
+    <>
+    {/* 패널 밖 목록에서 조회줄이 화면 끝까지 가지 않을 때 인쇄·내려받기가 들어가는 자리(ListTools) */}
+    {!bare && <div data-list-tools-above className="no-print mb-2 flex justify-end empty:hidden" />}
     <div className={bare ? "mb-3 border-b border-[var(--line)] pb-3" : "mb-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2 shadow-[var(--shadow)]"} data-list-bar>
       <div className="no-print flex flex-wrap items-center gap-x-2.5 gap-y-2">
         {/* 휴대폰에서는 ? 하나가 한 줄을 차지하지 않게 맨 끝(건수 줄)으로 */}
@@ -73,6 +76,7 @@ export function ListBar<R>({ r, unitLabel = "건", bare = false, badges, extra }
         {lq.s ? ` · 찾기 '${lq.s}'` : ""}
       </p>
     </div>
+    </>
   );
 }
 
@@ -83,6 +87,8 @@ export function ListPager<R>({ r }: { r: ListResult<R> }) {
   const p = r.lq.page;
   const href = (n: number) => `${base}${r.qs({ pg: n === 1 ? null : n })}`;
   return (
+    <>
+    <PagerTop prev={p > 1 ? href(p - 1) : null} next={p < r.pages ? href(p + 1) : null} label={`${p} / ${r.pages}쪽`} />
     <nav aria-label="쪽 넘김" className="no-print mt-3 flex flex-wrap items-center justify-center gap-2 text-sm">
       {p > 1 && (
         <Link href={href(p - 1)} className={buttonClass("secondary")}>
@@ -98,6 +104,7 @@ export function ListPager<R>({ r }: { r: ListResult<R> }) {
         </Link>
       )}
     </nav>
+    </>
   );
 }
 
