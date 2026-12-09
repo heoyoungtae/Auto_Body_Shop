@@ -3,17 +3,18 @@
 // 쪽은 A4 세로(210×297mm, 여백 12mm) 모양 그대로. 줄 높이를 어림해 한 쪽에 들어가는 만큼 싣고(대표 2026-12-08), 넘으면 다음 장으로 잇고 마지막 장에 전체 합계.
 import type { ReactNode } from "react";
 import type { TradeRow, TradeView } from "@/modules/money/trade-statement";
-import { cellMm, fillerRows, pagesByHeight, textLines } from "@/modules/money/paper-fit";
+import { cellMm, fillerRows, pagesByHeight, stretchMm, textLines } from "@/modules/money/paper-fit";
 import { FitPaper, FitPaperBar } from "../../_fit-paper";
 import { formatBizNo, shopAddressLine, type ShopInfo } from "@/modules/platform/shop";
 import { PageFoot } from "./trade-sheet";
 
 // 쪽 치수(mm). 인쇄 자리 = A4 세로 210×297 − 여백 12mm = 186×273. 화면도 같은 크기 종이에 같은 여백.
 const PAGE_H = 273;
-const TOP = 68; // 제목·공급자/공급받는자·합계 금액
-const THEAD = 8;
+// 그려 본 실제 높이(위 53·표 머리 6.4·합계 줄 6.4mm)에 맞춤(대표 2026-12-09, 앞 쪽 아래가 비지 않게)
+const TOP = 54; // 제목·공급자/공급받는자·합계 금액
+const THEAD = 7;
 const FOOT = 6;
-const TOTAL = 8; // 합계 줄(마지막 쪽)
+const TOTAL = 7; // 합계 줄(마지막 쪽)
 const NOTE = 7; // '위와 같이 공급합니다…'(마지막 쪽)
 const ROW = 7.5;
 const ROOM = PAGE_H - TOP - THEAD - FOOT;
@@ -68,7 +69,10 @@ export function AppTradeSheet({ view, barLeft, shop, buyer, docNo, date, title =
       {pages.map((rows, p) => {
         const start = starts[p];
         const last = p === pages.length - 1;
-        const blanks = fillerRows(rows.reduce((s, r) => s + rowMm(r), 0), last ? LAST_ROOM : ROOM, ROW);
+        const used = rows.reduce((s, r) => s + rowMm(r), 0);
+        // 다음 쪽이 있으면 빈 줄 없이 줄을 조금씩 늘려 채운다(대표 2026-12-09). 빈 줄은 마지막 쪽에만
+        const blanks = last ? fillerRows(used, LAST_ROOM, ROW) : 0;
+        const extra = last ? 0 : stretchMm(used, ROOM, rows.length);
         return (
           <div key={p} className={`${p ? "print-page mt-8 print:mt-0" : ""}`}>
             <FitPaper max={1.3}>
@@ -166,7 +170,7 @@ export function AppTradeSheet({ view, barLeft, shop, buyer, docNo, date, title =
                   {Array.from({ length: rows.length + blanks }, (_, i) => {
                     const r = rows[i];
                     return (
-                      <tr key={i} className="h-[7.5mm] break-inside-avoid">
+                      <tr key={i} className="h-[7.5mm] break-inside-avoid" style={r && extra ? { height: `${(rowMm(r) + extra).toFixed(2)}mm` } : undefined}>
                         <td className={`${cell} text-center`}>{r ? start + i + 1 : ""}</td>
                         <td className={`${cell} whitespace-nowrap text-center`}>{r?.plateNo}</td>
                         <td className={cell}>{r?.carName}</td>
