@@ -41,6 +41,12 @@ describe("작업별 보기", () => {
     expect(by.get("가니쉬")!.map((l) => l.name)).toEqual(["뒷범퍼(가니시) 탈부착", "뒷범퍼(가니시) 도장"]);
   });
 
+  it("설정 낱말 '클래딩'이면 '앞범퍼(클래딩) 도장' → 가니쉬(254어4900)", () => {
+    const { by } = splitLines(["앞범퍼", "가니쉬"], [L("앞범퍼 탈부착", "bumper", "f_bumper"), L("앞범퍼(클래딩) 탈부착", "detach", "f_bumper"), L("앞범퍼(클래딩) 도장", "spot", "f_bumper")], { ...OPTS, alias: parseAlias("가니쉬: 가니시·가니쉬·클래딩") });
+    expect(by.get("앞범퍼")!.map((l) => l.name)).toEqual(["앞범퍼 탈부착"]);
+    expect(by.get("가니쉬")!.map((l) => l.name)).toEqual(["앞범퍼(클래딩) 탈부착", "앞범퍼(클래딩) 도장"]);
+  });
+
   it("12/5 모양: 부품 대기 맨 위·지연 먼저, 도장 지금/곧, 부착만 남음, 같은 색 번호", () => {
     const b = buildBatch(
       [
