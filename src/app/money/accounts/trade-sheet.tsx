@@ -13,10 +13,26 @@ const cell = "border border-black px-1.5 py-1";
 const head = `${cell} bg-neutral-100 text-center font-medium`;
 // 금액 칸: 7자리(1,430,000)는 10px, 8자리 이상은 글자를 줄여 칸 안에 넣는다(줄바꿈 없이). 2026-12-03 합계 줄 넘침 고침.
 const money = `${cell} whitespace-nowrap px-[3px] text-right tabular-nums tracking-[-0.01em]`;
-const fit = (s: string) => (s.length >= 12 ? "text-[8px]" : s.length >= 10 ? "text-[9px]" : "text-[10px]");
-/** 금액 칸 하나: 글자 길이에 따라 크기를 맞춘다 */
-function Money({ v, className = "" }: { v: string; className?: string }) {
-  return <td className={`${money} ${fit(v)} ${className}`}>{v}</td>;
+// 대표 2026-12-09 "칸에 안 맞게 너무 줄인 거 아닌가?": 예전엔 글자 수(10자 이상 9px, 12자 이상 8px)로만 줄여
+// 넓은 칸의 '20,699,346'도 작아졌다 → 칸 폭(표 277mm × 칸 비율)에 실제로 들어가는 가장 큰 크기(10px까지)로.
+// 숫자 글꼴(Helvetica·Arial 계열) 폭: 숫자 0.556em, 쉼표 0.278em(굵은 글씨도 같음).
+const MM_PX = 96 / 25.4;
+const em = (s: string) => [...s].reduce((w, ch) => w + (ch === "," || ch === "." ? 0.278 : /\d/.test(ch) ? 0.556 : 0.6), 0);
+export function moneyPx(v: string, colPct: number): number {
+  const room = ((277 * colPct) / 100) * MM_PX - 6; // 좌우 안쪽 여백 3px씩
+  const need = em(v) - 0.01 * v.length; // tracking-[-0.01em]. 굵은 숫자도 폭이 같다
+  if (!need) return 10;
+  return Math.max(7, Math.min(10, Math.floor((room / need) * 2) / 2));
+}
+// 칸 비율(%): 금액 칸
+const W = { supply: 6, vat: 5.2, total: 6, item: 4.8, itemSum: 6.4 } as const;
+/** 금액 칸 하나: 칸 폭에 들어가는 가장 큰 크기 */
+function Money({ v, w, bold = false, className = "" }: { v: string; w: number; bold?: boolean; className?: string }) {
+  return (
+    <td className={`${money} ${bold ? "font-semibold" : ""} ${className}`} style={{ fontSize: `${moneyPx(v, w)}px` }}>
+      {v}
+    </td>
+  );
 }
 /** 출고일자는 월.일만(2026-12-07 → 12.07, 대표 2026-12-09). 연도는 청구일자·청구 기간에 있다 */
 export const monthDay = (d: string) => d.slice(5, 10).replace("-", ".");
@@ -49,13 +65,12 @@ function CarName({ name }: { name: string }) {
 const sumOf = (a: TradeAmounts) => Object.values(a).reduce((s, x) => s + x, 0);
 
 function Amounts({ a, total }: { a: TradeAmounts; total?: boolean }) {
-  const bg = total ? "bg-neutral-100 font-semibold" : "";
   return (
     <>
       {TRADE_COLS.map((c) => (
-        <Money key={c.key} v={amt(a[c.key])} className={bg} />
+        <Money key={c.key} v={amt(a[c.key])} w={W.item} bold={!!total} className={total ? "bg-neutral-100" : ""} />
       ))}
-      <Money v={amt(sumOf(a))} className={`${total ? "bg-neutral-100" : ""} font-semibold`} />
+      <Money v={amt(sumOf(a))} w={W.itemSum} bold className={total ? "bg-neutral-100" : ""} />
     </>
   );
 }
@@ -66,9 +81,9 @@ function TotalRow({ label, supply, vat, a }: { label: string; supply: number; va
       <td colSpan={4} className={`${head} font-semibold tracking-[0.3em]`}>
         {label}
       </td>
-      <Money v={num(supply)} className="bg-neutral-100 font-semibold" />
-      <Money v={num(vat)} className="bg-neutral-100 font-semibold" />
-      <Money v={num(supply + vat)} className="bg-neutral-100 font-semibold" />
+      <Money v={num(supply)} w={W.supply} bold className="bg-neutral-100" />
+      <Money v={num(vat)} w={W.vat} bold className="bg-neutral-100" />
+      <Money v={num(supply + vat)} w={W.total} bold className="bg-neutral-100" />
       <td className={`${cell} bg-neutral-100`} />
       <Amounts a={a} total />
     </tr>
@@ -252,9 +267,9 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
                           <td colSpan={4} className={`${head} text-[10px]`}>
                             {it.on.replaceAll("-", ".")} 소계
                           </td>
-                          <Money v={num(it.supply)} className="bg-neutral-100" />
-                          <Money v={num(it.vat)} className="bg-neutral-100" />
-                          <Money v={num(it.supply + it.vat)} className="bg-neutral-100" />
+                          <Money v={num(it.supply)} w={W.supply} className="bg-neutral-100" />
+                          <Money v={num(it.vat)} w={W.vat} className="bg-neutral-100" />
+                          <Money v={num(it.supply + it.vat)} w={W.total} className="bg-neutral-100" />
                           <td className={`${cell} bg-neutral-100`} />
                           <Amounts a={it.a} total />
                         </tr>
@@ -273,9 +288,9 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
                               </span>
                             ))}
                         </td>
-                        <Money v={r ? num(r.supplyWon) : ""} />
-                        <Money v={r ? num(r.vatWon) : ""} />
-                        <Money v={r ? num(r.totalWon) : ""} />
+                        <Money v={r ? num(r.supplyWon) : ""} w={W.supply} />
+                        <Money v={r ? num(r.vatWon) : ""} w={W.vat} />
+                        <Money v={r ? num(r.totalWon) : ""} w={W.total} />
                         <td className={`${cell} py-0.5 text-[10px] leading-tight`}>
                           {r?.work.map((w, j) => (
                             <div key={j}>{w}</div>
