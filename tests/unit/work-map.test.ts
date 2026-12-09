@@ -1,6 +1,6 @@
 // 수리 건 작업 그림(대표 2026-12-07): 차체·탈부착·탈부착 없는 부위 나누기. 예시는 대표가 보낸 테크베이 차(요1 앞범퍼 한판도색·요2 가니쉬 교체·요3 사이드실 부분도색)
 import { describe, expect, it } from "vitest";
-import { damageStates, DEFAULT_DETACH_KINDS, sinceText, workMapRows, type WmCell, type WmDamage, type WmLine } from "@/modules/repair/work-map";
+import { damageStates, DEFAULT_DETACH_KINDS, inspectState, sinceText, workMapRows, type WmCell, type WmDamage, type WmLine } from "@/modules/repair/work-map";
 
 const t0 = new Date("2026-12-07T01:00:00Z");
 const cell = (id: string, part: string, process: string, lineIds: string[], st: "wait" | "doing" | "done", extra: Partial<WmCell> = {}): WmCell => ({
@@ -99,5 +99,30 @@ describe("작업 그림 나누기", () => {
   it("걸린 시간 말", () => {
     expect(sinceText(t0, new Date(t0.getTime() + 80 * 60000))).toBe("1시간 20분째");
     expect(sinceText(t0, new Date(t0.getTime() + 25 * 60000))).toBe("25분째");
+  });
+  it("끝난 줄 작업자 = 마지막으로 끝낸 사람(대표 2026-12-09)", () => {
+    const t1 = new Date(t0.getTime() + 3600000);
+    const done = [
+      cell("x1", "뒷범퍼", "detach", ["l11"], "done", { who: "이기사" }),
+      cell("x2", "뒷범퍼", "paint", ["l12"], "done", { who: "정기사", endedAt: t1 }),
+      cell("x3", "뒷범퍼", "assemble", ["l11"], "done", { who: "한기사" }),
+    ];
+    const r = workMapRows(done, lines, damages, { detachKinds: DEFAULT_DETACH_KINDS }).find((x) => x.rscPart === "뒷범퍼")!;
+    expect(r.state).toBe("done");
+    expect(r.who).toBe("정기사");
+  });
+  it("최종 검사 한 줄: 검사 전·건너뜀·마지막 회차", () => {
+    expect(inspectState([], "working")).toEqual({ kind: "before" });
+    expect(inspectState([], "inspecting")).toEqual({ kind: "before" });
+    expect(inspectState([], "ready")).toEqual({ kind: "skipped" });
+    const r = inspectState(
+      [
+        { round: 1, who: "공장장", result: "fail", startedAt: t0, judgedAt: t0 },
+        { round: 2, who: "공장장", result: "pass", startedAt: t0, judgedAt: null },
+      ],
+      "ready",
+    );
+    expect(r).toEqual({ kind: "pass", round: 2, who: "공장장", at: t0 });
+    expect(inspectState([{ round: 1, who: "김", result: null, startedAt: t0, judgedAt: null }], "inspecting").kind).toBe("doing");
   });
 });

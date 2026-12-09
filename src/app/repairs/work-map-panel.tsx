@@ -10,7 +10,8 @@ import {
 import type { BodyMark } from "@/modules/repair/rules";
 import { PART_TASKS } from "@/modules/repair/parts-task";
 import { processLabel } from "@/modules/repair/work-rules";
-import { sinceText, type WmRow } from "@/modules/repair/work-map";
+import { sinceText, type WmInspect, type WmRow } from "@/modules/repair/work-map";
+import { seoulDateTime } from "@/modules/platform/time";
 import { CarMap, type MapFill, type MapPin } from "./car-map";
 import { SmallPartArt, smallArtKind } from "./part-art";
 import {
@@ -300,8 +301,10 @@ export function WorkMapPanel({
   damages,
   marks,
   car,
+  inspect,
   now = new Date(),
 }: {
+  inspect?: WmInspect;
   rows: WmRow[];
   damageState: Map<string, St>;
   damages: Damage[];
@@ -678,6 +681,26 @@ export function WorkMapPanel({
           </li>
         ))}
       </ul>
+      {inspect && <InspectLine v={inspect} />}
     </div>
+  );
+}
+
+/** 표 아래 최종 검사 한 줄(차 한 대에 회차마다 한 번 — 파츠 줄마다가 아님, 대표 2026-12-09) */
+function InspectLine({ v }: { v: WmInspect }) {
+  const text =
+    v.kind === "before"
+      ? "검사 전"
+      : v.kind === "skipped"
+        ? "검사 건너뜀(간소화)"
+        : `${v.who ?? "—"}${v.at ? ` · ${seoulDateTime(v.at)}` : ""}${v.round > 1 ? ` · ${v.round}회차` : ""} · ${v.kind === "pass" ? "합격" : v.kind === "fail" ? "불합격" : "검사 중"}`;
+  const color = v.kind === "pass" ? PROGRESS.done.color : v.kind === "fail" ? "#dc2626" : v.kind === "doing" ? "#b45309" : "var(--muted)";
+  return (
+    <p className="mt-1.5 flex items-center gap-1 text-xs text-[var(--muted)]">
+      <ManIcon /> 최종 검사:{" "}
+      <b className="font-semibold" style={{ color }}>
+        {text}
+      </b>
+    </p>
   );
 }
