@@ -13,6 +13,7 @@ import { PdfButton, PrintButton } from "../../../../reports/print-button";
 import { AppTradeSheet } from "../../app-trade-sheet";
 import { ConfirmBox } from "../../confirm-box";
 import { TradeSheet } from "../../trade-sheet";
+import { SentMark, ShareButton } from "../../share-paper";
 
 export default async function TradeDocPage({ params, searchParams }: { params: Promise<{ docId: string }>; searchParams: Promise<{ error?: string; notice?: string; share?: string }> }) {
   const [{ docId }, q] = await Promise.all([params, searchParams]);
@@ -41,6 +42,7 @@ export default async function TradeDocPage({ params, searchParams }: { params: P
           고침본 {meta.rev}번째 · 까닭: {meta.revNote}
         </span>
       )}
+      {meta.sentOn && <SentMark kind="trade" id={docId} on={meta.sentOn.slice(5)} />}
       {meta.resend && <Badge tone="warn">업체에 보낸 것은 고치기 전 판입니다. 이 고침본으로 다시 보내세요</Badge>}
       {confirmBox}
     </span>
@@ -54,6 +56,8 @@ export default async function TradeDocPage({ params, searchParams }: { params: P
           sub={`${head.customer.name} · 출고일 ${head.doc.tradeOn} · ${view.rows.length}대 · 합계 ${view.total.toLocaleString("ko-KR")}원 · ${TRADE_FORMS[head.form]}`}
           actions={
             <>
+              {/* 단톡방 올리기(대표 2026-12-09): 공유 아이콘 하나, 누른 기기에 맞게 */}
+              {view.rows.length > 0 && <ShareButton kind="trade" ids={[docId]} fileName={`거래명세서_${no}`} title={`거래명세서 ${no}`} />}
               {view.rows.length > 0 && (
                 <Link href={`/money/accounts/${cid}/statements?${st}&back=${encodeURIComponent(`/money/accounts/trade-docs/${docId}`)}`} className={buttonClass("secondary")}>
                   정비명세서 인쇄
@@ -77,10 +81,14 @@ export default async function TradeDocPage({ params, searchParams }: { params: P
       </div>
       {!view.rows.length ? (
         <Empty>이 거래명세서에 남은 차가 없습니다(수리 건이 취소됨).</Empty>
-      ) : head.form === "techbay" ? (
-        <TradeSheet view={view} docNo={no} barLeft={barLeft} />
       ) : (
-        <AppTradeSheet view={view} barLeft={barLeft} shop={await loadShopInfo(db)} buyer={{ name: head.customer.name, bizNo: head.customer.bizNo, contactName: head.customer.contactName }} docNo={no} date={head.doc.tradeOn.replaceAll("-", ".")} />
+        <div id="share-root">
+          {head.form === "techbay" ? (
+            <TradeSheet view={view} docNo={no} barLeft={barLeft} />
+          ) : (
+            <AppTradeSheet view={view} barLeft={barLeft} shop={await loadShopInfo(db)} buyer={{ name: head.customer.name, bizNo: head.customer.bizNo, contactName: head.customer.contactName }} docNo={no} date={head.doc.tradeOn.replaceAll("-", ".")} />
+          )}
+        </div>
       )}
     </div>
   );

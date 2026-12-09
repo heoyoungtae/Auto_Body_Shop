@@ -336,6 +336,7 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
               <th className={`${th} text-right`}>세액</th>
               <th className={`${th} text-right`}>합계</th>
               <th className={th}>청구서</th>
+              <th className={th}>업체에 줌</th>
             </tr>
           </thead>
           <tbody className="zebra divide-y divide-[var(--line)]">
@@ -363,6 +364,8 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
                     "청구 전"
                   )}
                 </td>
+                {/* 단톡방 올리기(대표 2026-12-09): 안 준 날이 빨갛게 */}
+                <td className="whitespace-nowrap text-xs tabular-nums">{d.sentOn ? <span className="text-[var(--ok)]">{d.sentOn.slice(5)}</span> : d.state === "open" ? "—" : <Badge tone="danger">안 줌</Badge>}</td>
               </tr>
             ))}
             <tr className="font-semibold">
@@ -373,6 +376,7 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
               <td className={num}>{won(sum("supplyWon"))}</td>
               <td className={num}>{won(sum("vatWon"))}</td>
               <td className={num}>{won(sum("totalWon"))}</td>
+              <td />
               <td />
             </tr>
           </tbody>

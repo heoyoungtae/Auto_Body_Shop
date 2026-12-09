@@ -512,6 +512,8 @@ export async function agentReport(
   void import("@/modules/partner/sync-health").then((m) => m.healthTick(db, now)).catch(() => {});
   // 공장 배치도 알림(대표 2026-12-05): 오래 머문 차·빈 도장룸. 설정한 시간·간격일 때만 현황을 읽는다
   void import("@/modules/dashboard/floor-store").then((m) => m.floorTick(db, now)).catch(() => {});
+  // 거래명세서·청구서 단톡방 올리기 알림(대표 2026-12-09): 영업일, 설정 › 테크베이 › 단톡방 올리기의 시각이 지나면 하루 한 번
+  void import("@/modules/money/share").then((m) => m.shareTick(db, now)).catch(() => {});
   const d = await load(db);
   const next: Data = { ...d };
   // 인터넷 주소 자동 고치기 기록: 바뀌면 알리고, 실패하면 알리고 오류 기록에도 남긴다(같은 일은 하루 한 번 알림)

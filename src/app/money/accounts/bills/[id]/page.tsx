@@ -20,6 +20,7 @@ import { PrintButton } from "../../../../reports/print-button";
 import { billAction } from "../../actions";
 import { TradeSheet } from "../../trade-sheet";
 import { ConfirmBox } from "../../confirm-box";
+import { SentMark, ShareButton } from "../../share-paper";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
@@ -66,6 +67,8 @@ export default async function BillPage({ params, searchParams }: { params: Promi
           }
           actions={
             <div className="flex flex-wrap gap-3">
+              {/* 단톡방 올리기(대표 2026-12-09 "테크베이 청구서도 마찬가지") */}
+              {live && <ShareButton kind="bill" ids={[v.b.id]} fileName={`청구서_${v.b.docNo}`} title={`청구서 ${v.b.docNo}`} />}
               {techbay && (
                 <Link href={`/money/accounts/bills/${v.b.id}?sub=${daySub ? "0" : "1"}`} className={buttonClass("secondary")} title="설정 › 돈·구매 기준 › 거래처 청구에서 기본값을 정합니다">
                   {daySub ? "일자별 소계 빼기" : "일자별 소계 넣기"}
@@ -85,7 +88,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
         <div className="mb-3 flex flex-wrap gap-2 text-sm">
           {v.b.cancelledAt ? <Badge>취소 — {v.b.cancelReason}</Badge> : v.remain <= 0 ? <Badge tone="ok">다 받음</Badge> : <Badge tone={v.b.dueOn < today ? "danger" : "warn"}>남은 {won(v.remain)}{v.b.dueOn < today ? " · 받을 날 지남" : ""}</Badge>}
           {v.b.sentOn ? (
-            <Badge tone="ok">업체에 전달 {v.b.sentOn}</Badge>
+            <SentMark kind="bill" id={v.b.id} on={v.b.sentOn} label="업체에 전달" />
           ) : (
             live && (
               <>
@@ -106,10 +109,11 @@ export default async function BillPage({ params, searchParams }: { params: Promi
       </div>
 
       {/* 인쇄되는 청구서 */}
+      <div id="share-root">
       {tview ? (
         <TradeSheet view={tview} title="청구서" docNo={v.b.docNo} period={periodLine} daySub={daySub} />
       ) : (
-        <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 text-sm print:border-0 print:p-0">
+        <section data-share-paper className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 text-sm print:border-0 print:p-0">
         <h2 className="mb-4 text-center text-2xl font-bold tracking-widest">청 구 서</h2>
         <div className="mb-4 grid gap-4 md:grid-cols-2">
           <div>
@@ -189,6 +193,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
         {v.b.note && <p className="mt-3 whitespace-pre-line">{v.b.note}</p>}
         </section>
       )}
+      </div>
 
       {live && (
         <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start print:hidden">

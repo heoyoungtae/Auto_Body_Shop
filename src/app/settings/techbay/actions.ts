@@ -188,3 +188,24 @@ export async function healthAction(form: FormData) {
   }
   redirect(noticeUrl(back, msg));
 }
+
+/** 단톡방 올리기 알림(대표 2026-12-09, 대표만) */
+export async function shareConfigAction(form: FormData) {
+  const user = await requireUser();
+  const back = "/settings/techbay?tab=share";
+  try {
+    const { saveShareConfig } = await import("@/modules/money/share");
+    const on = (k: string) => form.getAll(k).map(String).includes("on");
+    await saveShareConfig(await getDb(), user, {
+      tradeOn: on("tradeOn"),
+      tradeAt: str(form, "tradeAt"),
+      billOn: on("billOn"),
+      billAt: str(form, "billAt"),
+      roles: form.getAll("roles").map(String) as never,
+      days: Number(str(form, "days")),
+    });
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, "단톡방 올리기 알림을 저장했습니다"));
+}
