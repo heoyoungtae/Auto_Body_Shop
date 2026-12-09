@@ -315,8 +315,14 @@ export function WorkMapPanel({
   const detach = rows.filter((r) => r.detach);
   const bodyRow = rows.find((r) => r.body) ?? null;
   // 부위째 떼어 낸 것(범퍼 등)만 차 그림에서 뺀다. 작은 부품(도어캐치 등)을 뗀 부위는 판금·도장이 차체 일이라 번호·진행 색 그대로
+  // 부위째 떼는 파츠(뒷범퍼 등)의 부위. 그 부위에 붙은 작은 부품(뒷범퍼 가니쉬 등)은 범퍼와 함께 떨어진 것이라
+  // 차 그림에 따로 번호·빗금·'차체'를 찍지 않는다(대표 2026-12-09 "차체는 왜 두개씩")
+  const wholeParts = new Set(detach.filter((r) => r.mapPart).map((r) => r.mapPart!));
+  const offParts = new Set(detach.filter((r) => r.off && r.mapPart).map((r) => r.mapPart!));
   const inDetach = new Set(
-    detach.filter((r) => r.mapPart).flatMap((r) => r.damageIds),
+    detach
+      .filter((r) => r.mapPart || (r.spotPart && wholeParts.has(r.spotPart)))
+      .flatMap((r) => r.damageIds),
   );
   // 차 그림: 탈부착 없는 진단 줄은 번호·진행 색, 떼어 낸 자리는 빗금 + '차체'
   const onCar = damages.filter((d) => !inDetach.has(d.id));
@@ -363,7 +369,7 @@ export function WorkMapPanel({
     );
   // 작은 부품 뗀 자리: 붙어 있던 부위 안 작은 네모에 빗금 + '차체'
   const spots = detach
-    .filter((r) => r.off && !r.mapPart && r.spotPart)
+    .filter((r) => r.off && !r.mapPart && r.spotPart && !offParts.has(r.spotPart))
     .flatMap((r) => {
       const sp = SPOT[smallArtKind(r.smallKind, r.rscPart) ?? ""] ?? SPOT.other;
       return viewsOf(r.spotPart!, car?.body)
@@ -400,10 +406,17 @@ export function WorkMapPanel({
     ...hatchFills,
     ...spotFills,
   ];
+  // 같은 그림 같은 부위에는 '차체' 딱지 하나만
+  const seenBody = new Set<string>();
+  const bodyOnce = [...bodyPins, ...spotPins].filter((p) => {
+    const k = `${p.part}|${p.view}`;
+    if (seenBody.has(k)) return false;
+    seenBody.add(k);
+    return true;
+  });
   const pins = [
     ...progressPins(onCar, prog, processLabel),
-    ...bodyPins,
-    ...spotPins,
+    ...bodyOnce,
     ...priorPins(marks),
   ];
   const hasExtra = rows.some((r) =>
