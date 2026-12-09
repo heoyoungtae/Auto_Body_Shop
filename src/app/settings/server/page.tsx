@@ -647,15 +647,16 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                       <span className="font-mono text-xs text-[var(--muted)]">{e.at}</span>
                       {e.ok ? isRollback(e.how) ? <Badge tone="warn">되돌림</Badge> : <Badge tone="ok">올림</Badge> : <Badge tone="danger">실패</Badge>}
                       <span className="text-xs text-[var(--muted)]">{HOW_LABEL[e.how] ?? e.how}</span>
+                      {/* 버전·변경 수는 늘 둘째 줄(글자 수·창 폭에 따라 한 줄/두 줄이 섞이지 않게, 대표 2026-12-10) */}
                       {e.ok ? (
-                        <span>
+                        <span className="basis-full">
                           <span className="font-mono text-xs">
                             {e.fromLabel || e.from || "?"} → {e.toLabel || e.to}
                           </span>
                           {e.changes.length > 0 && <span className="ml-2 text-xs">{isRollback(e.how) ? "빠진" : ""} 변경 {e.changes.length}개</span>}
                         </span>
                       ) : (
-                        <span className="text-xs">{e.message}</span>
+                        <span className="basis-full text-xs">{e.message}</span>
                       )}
                     </summary>
                     <div className="mt-2 pl-1">
