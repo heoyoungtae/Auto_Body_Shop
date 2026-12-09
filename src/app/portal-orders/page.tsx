@@ -148,17 +148,31 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
         help="portal"
         sub="테크베이 상품화 앱의 '상품화접수'(차가 오기 전) 주문이 늘 보입니다. 차가 들어오면 그 줄의 '입고'를 누르세요. 그때 주문을 최종본으로 다시 읽고, 작업 내용 확인을 마치면 입고되며 상품화 앱에도 입고완료가 갑니다."
         actions={
-          <a href={st.url} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary")}>
-            테크베이 열기 ↗
-          </a>
+          // 연결 상태는 제목 줄 오른쪽(대표 2026-12-09). 연결이 끊겼으면 배지를 눌러 설정 › 테크베이 로그인으로
+          <span className="flex flex-wrap items-center justify-end gap-2 text-sm">
+            {st.connected ? (
+              <Badge tone="ok">연결됨</Badge>
+            ) : (
+              <Link href="/settings/techbay?tab=connect" title="설정 › 테크베이에서 로그인">
+                <Badge tone="danger">연결 안 됨 · 로그인</Badge>
+              </Link>
+            )}
+            {st.connected && (
+              <span className="text-xs text-[var(--muted)]">
+                {st.shop} · {st.at ? seoulDateTime(st.at) : ""} 로그인
+              </span>
+            )}
+            {watch.on && <Badge tone={watch.error ? "danger" : "ok"}>{watch.error === "login" ? "감시: 로그인 끊김" : watch.error ? "감시: 읽기 실패" : `감시 켜짐 ${watch.from}~${watch.to}`}</Badge>}
+          </span>
         }
       >
         테크베이 상품화 접수
       </PageTitle>
       <ErrorBox message={q.error || loadError} />
       {q.notice && <Notice>{q.notice}</Notice>}
-      <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
-        <div className="space-y-4 xl:col-span-2">
+      {/* 대표 2026-12-09: '테크베이 열기'·'설정 › 테크베이' 단추와 오른쪽 연결 패널을 없앰(연결 상태는 제목 줄 오른쪽). 승인 기다리는 업체 견적은 목록 아래 */}
+      <div className="space-y-4">
+        <div className="space-y-4">
           <Card
             title="테크베이 주문"
             help={{ kind: "panel", id: "portal.todo" }}
@@ -197,7 +211,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                 <Empty action={<Link href="/customers/new" className={buttonClass()}>업체 고객 등록</Link>}>테크베이로 주문하는 업체 고객이 없습니다. 업체 고객을 등록하고 '주문 앱'을 테크베이로 고르세요.</Empty>
               ) : (
                 <>
-                  {!st.connected && <p className="text-sm text-[var(--muted)]">테크베이에 연결되어 있지 않아 새 상품화접수를 읽지 못합니다. 오른쪽 '테크베이 연결'에서 설정 › 테크베이로 가 인증번호로 로그인하세요.</p>}
+                  {!st.connected && <p className="text-sm text-[var(--muted)]">테크베이에 연결되어 있지 않아 새 상품화접수를 읽지 못합니다. 제목 오른쪽 '연결 안 됨 · 로그인'을 눌러 설정 › 테크베이에서 인증번호로 로그인하세요.</p>}
                   {loaded && !loaded.connected && <p className="text-sm text-[var(--danger)]">테크베이 연결이 끝났습니다. 설정 › 테크베이에서 인증번호로 다시 로그인하세요.</p>}
                   {tab === "in" && missed.length > 0 && (
                     // 놓친 건: 상품화 앱에서 누가 먼저 입고완료를 눌러 상품화접수 목록에서 빠진 것(입고완료는 다시 보내지 않음)
@@ -438,21 +452,6 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
           )}
         </div>
 
-        <Card title="테크베이 연결" help={{ kind: "panel", id: "portal.connect" }}>
-          <p className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge tone={st.connected ? "ok" : "danger"}>{st.connected ? "연결됨" : "연결 안 됨"}</Badge>
-            {st.connected && (
-              <span className="text-xs text-[var(--muted)]">
-                {st.shop} · {st.at ? seoulDateTime(st.at) : ""} 로그인
-              </span>
-            )}
-            {watch.on && <Badge tone={watch.error ? "danger" : "ok"}>{watch.error === "login" ? "감시: 로그인 끊김" : watch.error ? "감시: 읽기 실패" : `감시 켜짐 ${watch.from}~${watch.to}`}</Badge>}
-          </p>
-          {/* 테크베이 설정은 설정 › 테크베이 한 화면에 모았다(대표 결정 2026-12-03) */}
-          <Link href={`/settings/techbay${st.connected ? "" : "?tab=connect"}`} className={`${buttonClass(st.connected ? "secondary" : "primary")} mt-2`}>
-            {st.connected ? "설정 › 테크베이" : "설정 › 테크베이에서 로그인"}
-          </Link>
-        </Card>
       </div>
     </>
   );
