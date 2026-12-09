@@ -133,9 +133,12 @@ describe("기간별 자동 청구서", () => {
     const b = await readyBiz(275_000, a.customerId);
     await deliver(db, advisor(), a.roId, handover(), new Date("2026-12-02T02:00:00Z"));
     await deliver(db, advisor(), b.roId, handover(), new Date("2026-12-03T02:00:00Z"));
-    const jan2 = new Date("2027-01-02T01:00:00Z");
+    // 발행할 날 = 기간 끝 다음 첫 영업일(1/1 공휴일·1/2~3 주말 → 1/4, 대표 2026-12-09). 그 전엔 임시(open)
+    const [d0] = (await billDrafts(db, a.customerId, new Date("2027-01-02T01:00:00Z"))).drafts;
+    expect(d0).toMatchObject({ state: "open", issueOn: "2027-01-04" });
+    const jan2 = new Date("2027-01-04T01:00:00Z");
     const [d] = (await billDrafts(db, a.customerId, jan2)).drafts;
-    expect(d.state).toBe("ready");
+    expect(d).toMatchObject({ state: "ready", waitDays: 0 });
     const bSt = d.lines.find((l) => l.totalWon === 275_000)!.statementId;
     await expect(deferBillLine(db, tech(), a.customerId, bSt, "다툼", jan2)).rejects.toThrow(/회계 담당/);
     await expect(deferBillLine(db, acct(), a.customerId, bSt, " ", jan2)).rejects.toThrow(/까닭/);
@@ -145,14 +148,16 @@ describe("기간별 자동 청구서", () => {
     await undeferBillLine(db, acct(), bSt);
     ds = (await billDrafts(db, a.customerId, jan2)).drafts;
     expect(ds).toHaveLength(1);
-    expect((await billTodos(db, acct(), "2027-01-02")).some((t) => t.key === `bill-make-${a.customerId}-2026-12-31`)).toBe(true);
-    // 3일 지나면 대표 알림
-    expect(await billDailyJob(db, new Date("2027-01-02T01:00:00Z"))).toMatch(/알림 0건/);
-    expect(await billDailyJob(db, new Date("2027-01-04T01:00:00Z"))).toMatch(/알림 1건/);
+    expect((await billTodos(db, acct(), "2027-01-04")).some((t) => t.key === `bill-make-${a.customerId}-2026-12-31`)).toBe(true);
+    // 발행할 날 전엔 아무 알림 없음, 그날 '발행할 날' 알림, 3일 지나면 대표 다시 알림
+    expect(await billDailyJob(db, new Date("2027-01-02T01:00:00Z"))).toMatch(/발행할 날 0건 · 발행 대기 알림 0건/);
+    expect(await billDailyJob(db, new Date("2027-01-04T01:00:00Z"))).toMatch(/발행할 날 1건 · 발행 대기 알림 0건/);
+    expect((await db.select().from(notification)).some((n) => n.title.startsWith("청구서 발행할 날"))).toBe(true);
+    expect(await billDailyJob(db, new Date("2027-01-07T01:00:00Z"))).toMatch(/발행 대기 알림 1건/);
     expect((await db.select().from(notification)).some((n) => n.title.includes("발행 대기"))).toBe(true);
     // 자동 발행 켜면 매일 작업이 발행
     await saveLedgerBasis(db, acct(), { autoIssue: true });
-    expect(await billDailyJob(db, new Date("2027-01-05T01:00:00Z"))).toMatch(/자동 발행 1건/);
+    expect(await billDailyJob(db, new Date("2027-01-08T01:00:00Z"))).toMatch(/자동 발행 1건/);
     const [bill] = await db.select().from(arBill);
     expect(bill).toMatchObject({ periodFrom: "2026-12-01", periodTo: "2026-12-31", ym: "2026-12", totalWon: 473_000, dueOn: "2027-01-11" });
   });
@@ -188,6 +193,15 @@ describe("매출처 원장 조회", () => {
     expect(late.cars).toHaveLength(1);
     const bills = await arLedger(db, { ...q, view: "bills", state: "open" }, now);
     expect(bills.bills[0]).toMatchObject({ docNo: bill.docNo, remain: 98_000, periodFrom: "2026-11-01" });
+    expect(bills.drafts).toEqual([]);
+    // 발행 전 임시 청구서(대표 2026-12-09): 12월 작성 중이 맨 위 줄로, '청구 전'이면 임시만, 기간이 안 겹치면 없음
+    const withDraft = await arLedger(db, { ...q, from: "2026-12-01", to: "2026-12-09", view: "bills" }, now);
+    expect(withDraft.drafts).toEqual([expect.objectContaining({ from: "2026-12-01", to: "2026-12-31", state: "open", issueOn: "2027-01-04", count: 1, totalWon: 275_000 })]);
+    expect(withDraft.bills).toHaveLength(1);
+    const unbilled = await arLedger(db, { ...q, view: "bills", state: "unbilled" }, now);
+    expect([unbilled.bills.length, unbilled.drafts.length]).toEqual([0, 1]);
+    expect((await arLedger(db, { ...q, from: "2026-11-01", to: "2026-11-30", view: "bills" }, now)).drafts).toEqual([]);
+    expect((await arLedger(db, { ...q, view: "bills", q: "없는차" }, now)).drafts).toEqual([]);
     // 업체 전체: 거래 있는 업체만
     const all = await arLedger(db, normLedgerQuery({ from: "2026-12-01", to: "2026-12-31" }, "2026-12-10"), now);
     expect(all.blocks.map((x) => x.customerId)).toEqual([a.customerId]);
