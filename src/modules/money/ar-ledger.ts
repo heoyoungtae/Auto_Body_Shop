@@ -146,7 +146,7 @@ export async function arLedger(db: Db, q: LedgerQuery, now = new Date()) {
       for (const d of drafts) {
         if (d.from > q.to || d.to < q.from) continue;
         if (q.q && !d.lines.some((l) => matchLine(l, q.q, l.tradeDocNo))) continue;
-        draftRows.push({ customerId: id, customerName: cs.find((c) => c.id === id)?.name ?? "", from: d.from, to: d.to, state: d.state, issueOn: d.issueOn, waitDays: d.waitDays, count: d.lines.length, totalWon: d.totalWon, dueOn: d.dueOn });
+        draftRows.push({ customerId: id, customerName: cs.find((c) => c.id === id)?.name ?? "", from: d.from, to: d.to, state: d.state, issueOn: d.issueOn, waitDays: d.waitDays, count: d.lines.length, supplyWon: d.supplyWon, vatWon: d.vatWon, totalWon: d.totalWon, dueOn: d.dueOn });
       }
     }
     draftRows.sort((a, b) => b.from.localeCompare(a.from) || a.customerName.localeCompare(b.customerName));
@@ -165,7 +165,7 @@ export async function arLedger(db: Db, q: LedgerQuery, now = new Date()) {
   return { today, customers: cs, blocks, cars, docs: docRows, bills: billRows, drafts: draftRows, total: { carry: blocks.reduce((s, b) => s + b.carry, 0), supply: blocks.reduce((s, b) => s + b.supply, 0), vat: blocks.reduce((s, b) => s + b.vat, 0), sale: blocks.reduce((s, b) => s + b.sale, 0), pay: blocks.reduce((s, b) => s + b.pay, 0), balance: blocks.reduce((s, b) => s + b.balance, 0) } };
 }
 /** 청구서별 보기의 발행 전 임시 청구서 한 줄(번호 없음) */
-export type DraftRow = { customerId: string; customerName: string; from: string; to: string; state: "open" | "ready"; /** 발행 예정일: 기간 끝 다음 첫 영업일 */ issueOn: string; waitDays: number; count: number; totalWon: number; dueOn: string };
+export type DraftRow = { customerId: string; customerName: string; from: string; to: string; state: "open" | "ready"; /** 발행 예정일: 기간 끝 다음 첫 영업일 */ issueOn: string; waitDays: number; count: number; supplyWon: number; vatWon: number; totalWon: number; dueOn: string };
 export const DRAFT_STATE_LABEL = { open: "임시", ready: "발행 대기" } as const;
 export type ArLedger = Awaited<ReturnType<typeof arLedger>>;
 

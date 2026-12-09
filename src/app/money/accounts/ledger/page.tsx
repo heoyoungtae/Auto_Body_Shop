@@ -395,7 +395,9 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
               <th className={th}>번호</th>
               <th className={th}>청구 기간</th>
               <th className={`${th} text-right`}>대수</th>
-              <th className={`${th} text-right`}>금액</th>
+              <th className={`${th} text-right`}>공급가액</th>
+              <th className={`${th} text-right`}>부가세</th>
+              <th className={`${th} text-right`}>청구금액</th>
               <th className={`${th} text-right`}>받음</th>
               <th className={`${th} text-right`}>남음</th>
               <th className={th}>받을 날</th>
@@ -423,7 +425,9 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
                   {d.from} ~ {d.to.slice(5)}
                 </td>
                 <td className={num}>{d.count}</td>
-                <td className={num}>{won(d.totalWon)}</td>
+                <td className={num}>{won(d.supplyWon)}</td>
+                <td className={num}>{won(d.vatWon)}</td>
+                <td className={`${num} font-medium`}>{won(d.totalWon)}</td>
                 <td className={num}>{won(0)}</td>
                 <td className={num}>{won(d.totalWon)}</td>
                 <td className="whitespace-nowrap pr-2 text-xs text-[var(--muted)]">{d.dueOn} 예정</td>
@@ -442,7 +446,9 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
                 </td>
                 <td className="whitespace-nowrap pr-2 text-xs">{b.periodFrom && b.periodTo ? `${b.periodFrom} ~ ${b.periodTo.slice(5)}` : `${b.ym} 출고분`}</td>
                 <td className={num}>{b.count}</td>
-                <td className={num}>{won(b.totalWon)}</td>
+                <td className={num}>{won(b.supplyWon)}</td>
+                <td className={num}>{won(b.vatWon)}</td>
+                <td className={`${num} font-medium`}>{won(b.totalWon)}</td>
                 <td className={num}>{won(b.paid)}</td>
                 <td className={`${num} ${b.remain > 0 && b.dueOn < r.today ? "font-bold text-[var(--danger)]" : ""}`}>{won(b.remain)}</td>
                 <td className="whitespace-nowrap pr-2 text-xs">{b.dueOn}</td>
