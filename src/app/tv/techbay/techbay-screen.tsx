@@ -178,8 +178,8 @@ export function TechbayScreen({ initial, k, signedIn, help }: { initial: TvData;
                   </span>
                   <span className="proc">
                     <span className="now">
-                      <span aria-hidden>{TV_STATES[c.state].icon}</span> {TV_STATES[c.state].label} · {c.sub}
-                      {c.tags
+                      <span aria-hidden>{TV_STATES[c.state]?.icon}</span> {TV_STATES[c.state]?.label ?? ""} · {c.sub}
+                      {(c.tags ?? [])
                         .filter((t) => t !== "테크베이")
                         .map((t) => (
                           <span key={t} className="tag">

@@ -11,9 +11,9 @@ log() { echo "$(TZ=Asia/Seoul date '+%F %R') $*"; }
 # 여기는 5분마다 덮어쓴다. agent.sh 가 읽어 앱에 보낸다. "날짜 시각 ok|fail 내용"
 last() { echo "$(TZ=Asia/Seoul date '+%F %R') $*" > ./.ddns-last 2>/dev/null || true; }
 fail() { log "$*"; last "fail $*"; exit 1; }
-ip=$(public_ip) || fail "공인 IP 확인 실패(인터넷?)"
+ip=$(retry public_ip) || fail "공인 IP 확인 실패(인터넷?)"
 [ -n "$ip" ] || fail "공인 IP 확인 실패(빈 값)"
-ZONE_ID=$(cf_zone_id) || fail "클라우드플레어 연결 실패"
+ZONE_ID=$(retry cf_zone_id) || fail "클라우드플레어 연결 실패"
 rec=$(cf_record)
 [ -n "$rec" ] || fail "DNS 기록 없음: $SITE_HOST"
 # 홈페이지 주소(homepage.sh, 회색 구름 A 기록)도 같은 주소로 따라가게 한다

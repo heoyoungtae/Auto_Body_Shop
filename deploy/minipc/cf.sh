@@ -25,5 +25,20 @@ cf_record() { # 앱 주소의 DNS 기록(JSON 한 줄). 없으면 빈 줄
   cf GET "/zones/$ZONE_ID/dns_records?name=$SITE_HOST" | jq -c '.result[0] // empty'
 }
 public_ip() { # 이 PC 가 인터넷에 나갈 때 쓰는 공인 IPv4
-  curl -4 -fsS -m 10 https://1.1.1.1/cdn-cgi/trace | sed -n 's/^ip=//p'
+  # 한 곳만 물으면 그곳이 잠깐 늦을 때 실패로 남아(2026-11-26~12-03 아침 몇 번) 여러 곳을 차례로 묻는다
+  local u ip
+  for u in https://1.1.1.1/cdn-cgi/trace https://1.0.0.1/cdn-cgi/trace https://api.ipify.org https://ipv4.icanhazip.com; do
+    ip=$(curl -4 -fsS -m 8 "$u" 2>/dev/null | sed -n 's/^ip=//p; /^[0-9.]*$/p' | head -1)
+    [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && { echo "$ip"; return 0; }
+  done
+  return 1
+}
+# 잠깐 끊김(공유기 다시 켜짐 등)은 실패로 남기지 않게 20초 간격으로 3번까지 해 본다. retry 명령 [인자…]
+retry() {
+  local i out
+  for i in 1 2 3; do
+    out=$("$@") && [ -n "$out" ] && { echo "$out"; return 0; }
+    [ "$i" -lt 3 ] && sleep 20
+  done
+  return 1
 }
