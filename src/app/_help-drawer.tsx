@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { StdText } from "./_std-text";
+import { splitSentences } from "@/modules/help/paragraph";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { FIELD_HELP, type FieldHelpKey } from "@/modules/help/fields";
 import { DELEGATION_HELP, GLOSSARY, POLICY_HELP } from "@/modules/help/glossary";
@@ -122,6 +123,19 @@ export function HelpButton({ topic, name }: { topic: HelpTopic; name: string }) 
   );
 }
 
+/** 긴 설명은 문장마다 줄을 나눠 보여 준다(대표 2026-12-09 도움말 점검) */
+function Para({ text, className = "" }: { text: string; className?: string }) {
+  const parts = splitSentences(text);
+  if (parts.length === 1) return <p className={className}><StdText text={text} /></p>;
+  return (
+    <div className={`space-y-1.5 ${className}`}>
+      {parts.map((s, i) => (
+        <p key={i}><StdText text={s} /></p>
+      ))}
+    </div>
+  );
+}
+
 function H({ children }: { children: ReactNode }) {
   return <h3 className="mt-4 mb-1 text-xs font-semibold text-[var(--muted)]">{children}</h3>;
 }
@@ -150,7 +164,7 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
         <>
           <p className="text-xs text-[var(--muted)]">화면</p>
           <h2 className="mb-2 text-base font-bold">{h.title}</h2>
-          <p><StdText text={h.purpose} /></p>
+          <Para text={h.purpose} />
           <p className="mt-1 text-xs text-[var(--muted)]">쓰는 사람: {h.who}</p>
           <H>순서</H>
           <ol className="list-decimal space-y-1 pl-5">
@@ -202,7 +216,7 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
         <>
           <p className="text-xs text-[var(--muted)]">패널</p>
           <h2 className="mb-2 text-base font-bold">{h.title}</h2>
-          <p><StdText text={h.body} /></p>
+          <Para text={h.body} />
           {h.sections?.map((sec) => (
             <div key={sec.h}>
               <H>{sec.h}</H>
@@ -234,7 +248,7 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
           <p className="text-xs text-[var(--muted)]">입력 칸</p>
           <h2 className="mb-2 text-base font-bold">{topic.label ?? h.label}</h2>
           {h.hint && <p><StdText text={h.hint} /></p>}
-          {h.detail && <p className="mt-2 whitespace-pre-line"><StdText text={h.detail} /></p>}
+          {h.detail && (h.detail.includes("\n") ? <p className="mt-2 whitespace-pre-line"><StdText text={h.detail} /></p> : <Para className="mt-2" text={h.detail} />)}
           {h.example && (
             <>
               <H>예시</H>
@@ -266,7 +280,7 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
         <>
           <p className="text-xs text-[var(--muted)]">정책값</p>
           <h2 className="mb-2 text-base font-bold">{topic.title}</h2>
-          <p><StdText text={POLICY_HELP[topic.id]} /></p>
+          <Para text={POLICY_HELP[topic.id]} />
           {topic.note && <p className="mt-2 text-xs text-[var(--muted)]">{topic.note}</p>}
           <Terms ids={["정책값", "시행일", "개정요청 번호"]} onTerm={onTerm} />
         </>
@@ -276,7 +290,7 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
         <>
           <p className="text-xs text-[var(--muted)]">전결 업무</p>
           <h2 className="mb-2 text-base font-bold">{topic.title}</h2>
-          <p><StdText text={DELEGATION_HELP[topic.id]} /></p>
+          <Para text={DELEGATION_HELP[topic.id]} />
           <Terms ids={["전결", "결재선"]} onTerm={onTerm} />
         </>
       );
@@ -312,7 +326,7 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
         <>
           <p className="text-xs text-[var(--muted)]">용어</p>
           <h2 className="mb-2 text-base font-bold">{topic.id}</h2>
-          <p>{GLOSSARY[topic.id] ?? "용어집에 없는 말입니다."}</p>
+          <Para text={GLOSSARY[topic.id] ?? "용어집에 없는 말입니다."} />
         </>
       );
   }
