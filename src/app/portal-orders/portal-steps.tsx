@@ -106,7 +106,10 @@ function techbayChips(v: V, back: string): ReactNode[] {
         const chip = <span className={tone}>결과보고서({parts || "없음"})</span>;
         // 대표 2026-12-05 "결과보고서 클릭 시 내용을 볼 수 있을까" → "팝업창": 누르면 요청 항목별 결과·메모·사진 수 창
         if (!rp?.items?.length) return <span title="상품화 앱 결과보고서의 요청 항목별 결과(다음 갱신 때 내용도 읽음)">{chip}</span>;
-        return <ReportDialog chip={chip} title={v.o.plateNo ?? v.o.extNo ?? ""} report={{ items: rp.items, memo: rp.memo, images: rp.images }} orderId={v.o.id} />;
+        // 요구 항목 앞 요청 번호 '요N'(대표 2026-12-10): 확인한 줄(checked.lines)과 상품화 항목 번호(hash_id), 없으면 같은 글로 맞춘다
+        const lines = ((v.o.checked as { lines?: { no: number; text: string; ext?: string }[] } | null)?.lines ?? []);
+        const reqNos = rp.items.map((it) => (it.hashId && lines.find((l) => l.ext === it.hashId)?.no) || lines.find((l) => l.text.trim() === it.content.trim())?.no || null);
+        return <ReportDialog chip={chip} title={v.o.plateNo ?? v.o.extNo ?? ""} report={{ items: rp.items, memo: rp.memo, images: rp.images }} orderId={v.o.id} reqNos={reqNos} />;
       })(),
     <span key="fin" className="inline-flex items-center gap-2">
       <span className={finished ? ok : wait} title="상품화 앱에서 상품화 완료">
