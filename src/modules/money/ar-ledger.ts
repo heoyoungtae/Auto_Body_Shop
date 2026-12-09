@@ -116,7 +116,7 @@ export async function arLedger(db: Db, q: LedgerQuery, now = new Date()) {
   const cars = all
     .filter((l) => l.deliveredOn >= q.from && l.deliveredOn <= q.to && stateOk(l, q.state, today) && matchLine(l, q.q, docNo(l.tradeDocId)))
     .map((l) => ({ ...l, tradeDocNo: docNo(l.tradeDocId), customerName: cs.find((c) => c.id === l.customerId)?.name ?? "" }))
-    .sort((a, b) => a.deliveredOn.localeCompare(b.deliveredOn));
+    .sort((a, b) => a.deliveredAt.localeCompare(b.deliveredAt));
 
   const billRows = bills
     .filter((b) => b.issuedOn >= q.from && b.issuedOn <= q.to)

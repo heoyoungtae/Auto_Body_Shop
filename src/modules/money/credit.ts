@@ -39,6 +39,8 @@ export type CreditLine = {
   roId: string;
   roNo: string;
   plateNo: string;
+  /** 차종(정비명세서에 굳힌 이름, 없으면 차 제조사·모델) */
+  carName: string;
   deliveredOn: string;
   /** 출고 일시(서울, "YYYY-MM-DD HH:mm"). 같은 날 출고 차례·화면 '출고일시'(대표 2026-12-09) */
   deliveredAt: string;
@@ -62,7 +64,7 @@ export async function creditLines(db: Db, customerId?: string): Promise<(CreditL
   const conds = [eq(repairStatement.payMethod, "credit"), ne(repairOrder.status, "cancelled")];
   if (customerId) conds.push(eq(repairOrder.customerId, customerId));
   const rows = await db
-    .select({ st: repairStatement, ro: repairOrder, plateNo: vehicle.plateNo, bill: arBill })
+    .select({ st: repairStatement, ro: repairOrder, plateNo: vehicle.plateNo, maker: vehicle.maker, model: vehicle.model, bill: arBill })
     .from(repairStatement)
     .innerJoin(repairOrder, eq(repairOrder.id, repairStatement.repairOrderId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
@@ -74,7 +76,7 @@ export async function creditLines(db: Db, customerId?: string): Promise<(CreditL
     .select({ ro: payment.repairOrderId, amt: payment.amountWon })
     .from(payment)
     .where(and(inArray(payment.repairOrderId, rows.map((r) => r.ro.id)), eq(payment.payer, "customer")));
-  return rows.map(({ st, ro, plateNo, bill }) => {
+  return rows.map(({ st, ro, plateNo, maker, model, bill }) => {
     const paid = pays.filter((p) => p.ro === ro.id).reduce((s, p) => s + p.amt, 0);
     const deliveredOn = st.deliveredAt ? seoulDate(st.deliveredAt) : st.issuedOn;
     return {
@@ -84,6 +86,7 @@ export async function creditLines(db: Db, customerId?: string): Promise<(CreditL
       roId: ro.id,
       roNo: ro.docNo,
       plateNo,
+      carName: String((st.snapshot as { carName?: string } | null)?.carName ?? "").trim() || [maker, model].filter(Boolean).join(" "),
       deliveredOn,
       deliveredAt: st.deliveredAt ? seoulDateTime(st.deliveredAt) : `${deliveredOn} 00:00`,
       totalWon: st.totalWon,

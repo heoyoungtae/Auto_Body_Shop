@@ -240,18 +240,22 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
 
 function CarsTable({ r, all }: { r: R; all: boolean }) {
   if (!r.cars.length) return <Empty>조건에 맞는 차가 없습니다.</Empty>;
-  const sum = (k: "totalWon" | "paid" | "remain") => r.cars.reduce((s, l) => s + l[k], 0);
+  const sum = (k: "supplyWon" | "vatWon" | "totalWon" | "paid" | "remain") => r.cars.reduce((s, l) => s + l[k], 0);
+  // 열(대표 2026-12-09 "출고일시. 차량번호 옆에 차종. 공급가액, 부가세, 합계금액")
   return (
     <Card title={`차량별 ${r.cars.length}대`} help={{ kind: "panel", id: "ledger.cars" }}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-[var(--muted)]">
             <tr>
-              <th className={th}>출고일</th>
+              <th className={th}>출고일시</th>
               {all && <th className={th}>업체</th>}
               <th className={th}>차량번호</th>
+              <th className={th}>차종</th>
               <th className={th}>거래명세서</th>
-              <th className={`${th} text-right`}>금액</th>
+              <th className={`${th} text-right`}>공급가액</th>
+              <th className={`${th} text-right`}>부가세</th>
+              <th className={`${th} text-right`}>합계금액</th>
               <th className={`${th} text-right`}>받음</th>
               <th className={`${th} text-right`}>남음</th>
               <th className={th}>받을 날</th>
@@ -261,12 +265,15 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
           <tbody className="zebra divide-y divide-[var(--line)]">
             {r.cars.map((l) => (
               <tr key={l.statementId}>
-                <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{l.deliveredOn}</td>
+                <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{l.deliveredAt}</td>
                 {all && <td className="pr-2">{l.customerName}</td>}
                 <td className="whitespace-nowrap pr-2">
                   <Link href={`/money/ro/${l.roId}`} className="text-[var(--accent)]">
                     {l.plateNo}
                   </Link>
+                </td>
+                <td className="max-w-56 truncate pr-2 text-xs" title={l.carName}>
+                  {l.carName || "-"}
                 </td>
                 <td className="whitespace-nowrap pr-2 text-xs">
                   {l.tradeDocId ? (
@@ -277,7 +284,9 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
                     "-"
                   )}
                 </td>
-                <td className={num}>{won(l.totalWon)}</td>
+                <td className={num}>{won(l.supplyWon)}</td>
+                <td className={num}>{won(l.vatWon)}</td>
+                <td className={`${num} font-medium`}>{won(l.totalWon)}</td>
                 <td className={num}>{won(l.paid)}</td>
                 <td className={`${num} ${l.remain > 0 && l.dueOn < r.today ? "font-bold text-[var(--danger)]" : ""}`}>{won(l.remain)}</td>
                 <td className="whitespace-nowrap pr-2 text-xs">{l.remain > 0 ? l.dueOn : "-"}</td>
@@ -293,9 +302,11 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
               </tr>
             ))}
             <tr className="font-semibold">
-              <td colSpan={all ? 4 : 3} className="py-1.5 pr-2">
+              <td colSpan={all ? 5 : 4} className="py-1.5 pr-2">
                 합계
               </td>
+              <td className={num}>{won(sum("supplyWon"))}</td>
+              <td className={num}>{won(sum("vatWon"))}</td>
               <td className={num}>{won(sum("totalWon"))}</td>
               <td className={num}>{won(sum("paid"))}</td>
               <td className={num}>{won(sum("remain"))}</td>
