@@ -11,8 +11,13 @@ const dow = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? DAYS[new Date(`${v}T
 /** 날짜 칸 하나: 2026. 01. 01.(목) — 달력 그림은 감추고 칸을 누르면 달력이 열린다 */
 function DayInput({ name, label, value, onChange }: { name: string; label: string; value: string; onChange: (v: string) => void }) {
   const d = dow(value);
+  // 보이는 글자는 '2026-12-07(월)'처럼 날짜에 요일을 바로 붙여 그리고, 달력 칸은 그 위에 투명하게 덮는다.
+  // 브라우저 날짜 칸은 글꼴마다 폭이 달라 날짜와 요일 사이가 벌어졌다(대표 2026-12-09 "날짜(요일) 붙여라")
   return (
-    <span className="inline-flex items-center pr-1.5">
+    <span className="relative inline-flex h-11 items-center px-2 text-sm tabular-nums whitespace-nowrap focus-within:bg-[var(--surface-2)]">
+      <span aria-hidden className={value ? "" : "text-[var(--muted)]"}>
+        {value ? `${value}(${d})` : "년-월-일"}
+      </span>
       {/* data-assist="group": 조회줄 ? 도움말(② 기간 세트)이 이 칸들을 설명한다 */}
       <input
         data-assist="group"
@@ -27,9 +32,8 @@ function DayInput({ name, label, value, onChange }: { name: string; label: strin
             e.currentTarget.showPicker?.();
           } catch {}
         }}
-        className="h-11 w-[7.4em] min-w-0 cursor-pointer bg-transparent pl-2 text-sm tabular-nums outline-none focus-visible:bg-[var(--surface-2)] [&::-webkit-calendar-picker-indicator]:hidden"
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:hidden"
       />
-      {d && <span className="text-sm">({d})</span>}
     </span>
   );
 }
@@ -156,7 +160,12 @@ export function ListTools({ csv }: { csv: string }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const head = here.current?.closest("section")?.querySelector<HTMLElement>(":scope > .fold-head");
-    if (!head) return;
+    if (!head) {
+      // 조회줄이 패널 밖이면 화면 오른쪽 위 단추 밑으로(대표 2026-12-09 "인쇄, 내려받기 버튼 새 상담 버튼 밑으로")
+      const top = document.querySelector<HTMLElement>("main [data-page-tools]");
+      if (top) setSlot(top);
+      return;
+    }
     const el = document.createElement("span");
     // 패널 제목 줄에 다른 아이콘 묶음(data-head-actions)이 있으면 그 바로 뒤에 붙는다(사진 기록 ☰·▦)
     el.className = "no-print ml-auto flex gap-1.5 [[data-head-actions]~&]:ml-0";
