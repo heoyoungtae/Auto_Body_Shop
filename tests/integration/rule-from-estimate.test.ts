@@ -28,12 +28,12 @@ const now = new Date("2026-11-09T01:00:00Z");
 const advisor = () => ({ id: ids.advisor, roles: ["advisor" as const] });
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
 
-async function estimating() {
+async function estimating(part = "l_f_door") {
   const c = await createConsultation(db, ids.advisor, { newCustomer: { name: "홍길동", phone: "010-1234-5678" }, consent: { required: true, photo: false, marketing: false, method: "phone" }, newVehicle: { plateNo: "12가3456", model: "아반떼", year: 2021, options: [] }, channel: "phone", damageTypes: ["긁힘"], damageParts: "운전석 앞도어", methods: [], insurance: "self", result: "open", partsPref: "" }, now);
   const { id } = await startRepair(db, ids.advisor, c.id, now);
   for (const s of [...DIRECTION_SLOTS, "dash"]) await addPhoto(db, ids.advisor, id, s, TINY_WEBP);
   await signIntake(db, ids.advisor, id, { mileage: 45000, bodyNotes: [], warningLights: "", marks: [], valuables: "", valuablesNone: true, devices: [], keyCount: 1, keyTag: "", coversOn: true, parkSpot: "", delivered: false, driverName: "", intakeNote: "", agreeChecked: true, agreeMove: true, signerName: "홍길동", signaturePng: TINY_PNG, consentNow: false }, now);
-  await saveDamage(db, { id: ids.tech1, roles: ["technician" as const] }, id, { part: "l_f_door", kind: "D", sizeCm: 8, depthMm: 2, paintLayer: "base", crease: false, broken: false, structural: false });
+  await saveDamage(db, { id: ids.tech1, roles: ["technician" as const] }, id, { part, kind: "D", sizeCm: 8, depthMm: 2, paintLayer: "base", crease: false, broken: false, structural: false });
   await confirmDiagnosis(db, { id: ids.manager, roles: ["plant_manager" as const] }, id, "", now);
   const e = await createEstimate(db, advisor(), id, now);
   const [d] = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, id));
@@ -62,6 +62,17 @@ describe("견적에서 바로 규칙으로", () => {
     expect(await dropRuleTarget(db, owner(), miss[0].rules[0])).toContain("껐습니다");
     expect((await autoLineDiff(db, e)).missing).toEqual([]);
     expect((await loadDetachRules(db)).rules.filter((r) => r.items?.length && r.on)).toHaveLength(1); // 반대쪽은 그대로
+  });
+
+  it("규칙 줄의 공임 항목을 고쳐도 같은 번호·같은 이름이면 '없음'·'＋규칙으로'를 띄우지 않는다(대표 2026-12-09)", async () => {
+    const { e } = await estimating("l_f_fender");
+    const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, e.id));
+    const auto = lines.find((l) => l.name.startsWith("앞범퍼 탈부착"));
+    expect(auto).toBeTruthy();
+    await db.update(estimateLine).set({ laborCode: null, category: "bumper" }).where(eq(estimateLine.id, auto!.id));
+    const diff = await autoLineDiff(db, e);
+    expect(diff.extra).toEqual([]);
+    expect(diff.missing).toEqual([]);
   });
 
   it("직원 요청은 대표에게 알리고, 대표가 받아들이면 규칙이 된다", async () => {
