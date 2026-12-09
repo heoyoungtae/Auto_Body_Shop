@@ -211,26 +211,34 @@ export default async function PartsBoardPage({
                     className="group border-b border-[var(--line)] align-top data-[odd='1']:bg-[var(--surface-2)]"
                   >
                     <td
-                      className="sticky left-0 z-10 bg-[var(--surface)] py-1.5 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]"
+                      className="sticky left-0 z-10 bg-[var(--surface)] py-1 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]"
                     >
-                      <Link
-                        href={`/work/${c.id}`}
-                        className="font-semibold text-[var(--accent)] hover:underline"
-                      >
-                        {c.plateNo}
-                      </Link>
+                      {/* 차번호 옆 차종, 관제 딱지는 날짜 옆(대표 2026-12-09 "촘촘하게") */}
+                      <p className="whitespace-nowrap">
+                        <Link
+                          href={`/work/${c.id}`}
+                          className="font-semibold text-[var(--accent)] hover:underline"
+                        >
+                          {c.plateNo}
+                        </Link>
+                        {c.model && <span className="ml-1 text-xs text-[var(--muted)]">{c.model}</span>}
+                      </p>
                       <p
-                        className={`text-xs ${c.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}
+                        className={`whitespace-nowrap text-xs ${c.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}
                       >
                         {c.dueDate ?? "약속 없음"}
                         {c.late ? " 지남" : ""}
+                        {c.rsc && (
+                          <span className="ml-1 font-normal">
+                            <Badge tone="neutral">관제</Badge>
+                          </span>
+                        )}
                       </p>
-                      {c.rsc && <Badge tone="neutral">관제</Badge>}
                     </td>
                     {tasks.map((t) => (
                       <td
                         key={t}
-                        className="border-l border-[var(--line-strong)] px-1.5 py-1.5"
+                        className="border-l border-[var(--line-strong)] p-1"
                         style={jam ? { background: JAM_BG[jam.byTask[t].level] } : undefined}
                       >
                         <TaskCell car={c} task={t} user={user} back={back} wait={jam?.wait} jamCfg={jamCfg} />
@@ -300,7 +308,7 @@ function TaskCell({
     acts.filter((y) => y.a === k).map((y) => y.x.id);
   return (
     // 열 폭은 내용에 맞춤(대표 2026-12-07 "열간격 자동 조절"): 칸이 많아도 한 열이 너무 넓어지지 않게 최대 폭만 둔다
-    <div className="flex max-w-[26rem] flex-wrap gap-1">
+    <div className="flex max-w-[26rem] flex-wrap gap-[3px]">
       {acts.map(({ x, a }) => (
         <Chip key={x.id} car={car} c={x} act={a} back={back} wait={wait?.get(x.id)} jamCfg={jamCfg} />
       ))}
@@ -313,7 +321,7 @@ function TaskCell({
               ids={many(k)}
               intent={k}
               back={back}
-              className="rounded-md border border-dashed border-[var(--accent)] px-2 text-xs text-[var(--accent)]"
+              className="rounded border border-dashed border-[var(--accent)] px-1.5 text-xs text-[var(--accent)]"
             >
               모두 {k === "start" ? "시작" : "끝"}
             </ChipForm>
@@ -378,7 +386,7 @@ function Chip({
     return (
       <span
         {...find}
-        className={`inline-flex min-h-9 items-center whitespace-nowrap rounded-md border px-2 text-xs ${tone}${hitCls}`}
+        className={`inline-flex min-h-6 items-center whitespace-nowrap rounded border px-1.5 text-xs ${tone}${hitCls}`}
       >
         {body}
       </span>
@@ -390,7 +398,7 @@ function Chip({
       ids={[c.id]}
       intent={act}
       back={back}
-      className={`rounded-md border px-2 text-xs ${tone} hover:brightness-95${hitCls}`}
+      className={`rounded border px-1.5 text-xs ${tone} hover:brightness-95${hitCls}`}
       title={act === "start" ? `${name} 잡고 시작` : `${name} 끝`}
       find={find["data-chip"]}
     >
@@ -435,7 +443,7 @@ function ChipForm({
         type="submit"
         title={title}
         data-chip={find}
-        className={`inline-flex min-h-9 items-center whitespace-nowrap ${className}`}
+        className={`inline-flex min-h-6 items-center whitespace-nowrap ${className}`}
       >
         {children}
       </button>
