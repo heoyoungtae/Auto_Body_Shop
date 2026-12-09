@@ -333,7 +333,7 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
               <th className={th}>번호</th>
               <th className={`${th} text-right`}>대수</th>
               <th className={`${th} text-right`}>공급가액</th>
-              <th className={`${th} text-right`}>세액</th>
+              <th className={`${th} text-right`}>부가세</th>
               <th className={`${th} text-right`}>합계</th>
               <th className={th}>청구서</th>
               <th className={th}>업체에 줌</th>
@@ -459,9 +459,30 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
                 <td className="whitespace-nowrap text-xs">{b.taxInvoiceNo ? "발행" : b.cancelledAt ? "" : "아직"}</td>
               </tr>
             ))}
+            {/* 합계(대표 2026-12-10 '진행'): 발행 전은 확정 금액이 아니라 따로, 기간 합계는 발행한 것만·취소 뺌 */}
+            {r.drafts.length > 0 && <SumRow label={`발행 전 합계 ${r.drafts.length}장`} all={all} xs={r.drafts.map((d) => ({ count: d.count, supplyWon: d.supplyWon, vatWon: d.vatWon, totalWon: d.totalWon, paid: 0, remain: d.totalWon }))} muted />}
+            <SumRow label={`기간 합계 ${r.bills.filter((b) => !b.cancelledAt).length}장`} all={all} xs={r.bills.filter((b) => !b.cancelledAt)} />
           </tbody>
         </table>
       </div>
     </Card>
+  );
+}
+
+function SumRow({ label, all, xs, muted }: { label: string; all: boolean; xs: { count: number; supplyWon: number; vatWon: number; totalWon: number; paid: number; remain: number }[]; muted?: boolean }) {
+  const t = (k: "count" | "supplyWon" | "vatWon" | "totalWon" | "paid" | "remain") => xs.reduce((s, x) => s + x[k], 0);
+  return (
+    <tr className={`font-semibold ${muted ? "text-[var(--muted)]" : ""}`}>
+      <td colSpan={all ? 4 : 3} className="py-1.5 pr-2">
+        {label}
+      </td>
+      <td className={num}>{t("count")}</td>
+      <td className={num}>{won(t("supplyWon"))}</td>
+      <td className={num}>{won(t("vatWon"))}</td>
+      <td className={num}>{won(t("totalWon"))}</td>
+      <td className={num}>{won(t("paid"))}</td>
+      <td className={num}>{won(t("remain"))}</td>
+      <td colSpan={2} />
+    </tr>
   );
 }
