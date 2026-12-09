@@ -3,9 +3,10 @@
 // 순번·출고일자·차종·차량번호·공급가액·세액·합계·정비 및 수리 작업내용, 그리고 항목별 금액
 // (도색·판금·복원·범퍼 오버홀·탈부착(부위별)·부분도색(소형 부품 도색 포함)·부품(또는 기타)·합계), 합계.
 // 항목별 금액은 정비명세서 내역(견적 줄의 항목 구분, 공급가액)을 구분별로 더한 값이고, 항목별 합계는 공급가액과 같다.
-// 새로 적는 칸은 없다(중복 입력 금지): 출고일·금액은 정비명세서, 차종·작업내용은 테크베이 주문, 머리 칸은 업체 고객에 한 번 적어 둔 값.
-// - 작업내용 = 테크베이 주문의 작업 요청 줄(메모·외장 색은 넣지 않음). [기능 정비] 줄은 기본으로 뺀다(대표 결정 2026-12-02 추천안).
-// - 손으로 고친 작업내용은 정비명세서 줄(repair_statement.trade_work)에 기억한다. 비우면 다시 테크베이 요청 글.
+// 새로 적는 칸은 없다(중복 입력 금지): 출고일·금액·작업내용은 정비명세서, 차종은 테크베이 주문, 머리 칸은 업체 고객에 한 번 적어 둔 값.
+// - 작업내용 = 견적 내용(정비명세서 내역 줄 이름, 부품 줄은 '(부품)' 병기, 사용자 2026-12-09). 내역이 없을 때만
+//   테크베이 주문의 작업 요청 줄(메모·외장 색·[기능 정비] 줄은 넣지 않음).
+// - 손으로 고친 작업내용은 정비명세서 줄(repair_statement.trade_work)에 기억한다. 비우면 다시 견적 내용.
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { arBill, customer, portalOrder, repairOrder, repairStatement, tradeDoc } from "@/db/schema";
@@ -112,10 +113,17 @@ export function techbayWork(items: unknown): string[] {
   return out;
 }
 
-/** 정비명세서 정비 내역(공임 줄 이름) → 작업내용 줄(테크베이 주문이 없는 업체용) */
+/**
+ * 정비명세서 정비 내역(견적 줄 이름) → 작업내용 줄(사용자 2026-12-09 "견적내용으로 변경").
+ * 부품 줄은 이름에 '부품'이 없으면 '(부품)'을 붙인다. 같은 줄은 한 번만
+ */
 export function statementWork(snapshot: unknown): string[] {
-  const lines = ((snapshot as { lines?: { name?: string; category?: string }[] } | null)?.lines ?? []).filter((l) => l?.name && l.category !== "part");
-  return [...new Set(lines.map((l) => sideText(String(l.name)).trim()).filter(Boolean))];
+  const lines = ((snapshot as { lines?: { name?: string; category?: string }[] } | null)?.lines ?? []).filter((l) => l?.name);
+  const out = lines.map((l) => {
+    const name = sideText(String(l.name)).replace(/\s+/g, " ").trim();
+    return name && l.category === "part" && !name.includes("부품") ? `${name} (부품)` : name;
+  });
+  return [...new Set(out.filter(Boolean))];
 }
 
 /** 손으로 고친 글 → 줄. 빈 줄·앞뒤 '-'·'•'는 정리 */
@@ -187,7 +195,9 @@ export async function tradeStatement(db: Db, customerId: string, by: { billId?: 
     const order = orders.find((o) => o.cs === cs);
     const snap = (st?.snapshot ?? {}) as { carName?: string };
     const fromOrder = order ? techbayWork(order.payload.items) : [];
-    const autoWork = fromOrder.length ? fromOrder : statementWork(st?.snapshot);
+    // 작업내용은 견적(정비명세서 내역)으로. 내역이 없을 때만 테크베이 요청 글
+    const fromEstimate = statementWork(st?.snapshot);
+    const autoWork = fromEstimate.length ? fromEstimate : fromOrder;
     const own = st?.tradeWork?.trim() ? splitWork(st.tradeWork) : null;
     // 확정 때 굳힌 글은 자동 글과 같으면 '고침'으로 보지 않는다
     const edited = !!own && own.join("\n") !== autoWork.join("\n");
@@ -207,7 +217,7 @@ export async function tradeStatement(db: Db, customerId: string, by: { billId?: 
       work: own ?? autoWork,
       autoWork,
       edited,
-      workFrom: edited ? "edited" : fromOrder.length ? "techbay" : "statement",
+      workFrom: edited ? "edited" : fromEstimate.length ? "statement" : fromOrder.length ? "techbay" : "statement",
       confirmed: tds.some((d) => d.id === l.tradeDocId && (!!d.confirmedAt || d.tradeOn < today)),
     };
   });
@@ -263,7 +273,7 @@ export async function saveTradeHead(db: Db, actor: Actor, customerId: string, in
   await writeAudit(db, { actorId: actor.id, action: "trade.head", entityType: "customer", entityId: c.name, before: { from: c.tradeFrom, to: c.tradeTo, kind: c.tradeKind }, after: next });
 }
 
-/** 작업내용 고치기(정비명세서마다). 빈 글이면 테크베이 요청 글로 되돌린다 */
+/** 작업내용 고치기(정비명세서마다). 빈 글이면 견적 내용으로 되돌린다 */
 export async function saveTradeWork(db: Db, actor: Actor, customerId: string, works: { statementId: string; text: string }[], reason = "", now = new Date()) {
   mustView(actor);
   const mine = new Map((await creditLines(db, customerId)).map((l) => [l.statementId, l]));
