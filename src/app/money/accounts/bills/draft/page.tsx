@@ -54,6 +54,8 @@ export default async function DraftBillPage({ searchParams }: { searchParams: Pr
       <div className="print:hidden">
         <PageTitle
           help="credit.draftBill"
+          crumbs={[{ label: c.name, href: `/money/accounts/ledger?c=${cid}` }]}
+          crumb={`임시 청구서 (${periodText(d.from, d.to)})`}
           sub={
             <>
               <Link href={back} className="text-[var(--accent)]">
