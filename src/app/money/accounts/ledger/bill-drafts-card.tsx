@@ -112,10 +112,10 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "", asc = fal
       {dr.drafts.length ? (
         <div className="space-y-3">
           {dr.drafts.map((d) => (
-            <div key={d.from} className="rounded-lg border border-[var(--line)] p-2.5">
+            <div key={d.from} id={`draft-${d.from}`} className="scroll-mt-20 rounded-lg border border-[var(--line)] p-2.5 target:ring-2 target:ring-[var(--accent)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-1.5 text-sm">
-                  {d.state === "ready" ? <Badge tone={d.waitDays >= dr.remindDays ? "danger" : "warn"}>발행 대기{d.waitDays ? ` ${d.waitDays}일` : ""}</Badge> : <Badge>작성 중</Badge>}
+                  {d.state === "ready" ? <Badge tone={d.waitDays >= dr.remindDays ? "danger" : "warn"}>발행 대기{d.waitDays ? ` ${d.waitDays}일` : ""}</Badge> : <Badge tone="accent">임시</Badge>}
                   <b className="tabular-nums">{periodText(d.from, d.to)}</b>
                   <span className="text-[var(--muted)]">
                     · 거래명세서 {d.docs.length}장 · {d.lines.length}대
@@ -139,7 +139,7 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "", asc = fal
                 </span>
               </div>
               <CarTable lines={d.lines} rows={rows} techbay={techbay} id={id} adjust={canBill} sort={sort} start={firstOf(d.lines.length)} />
-              {d.state === "open" && <p className="mt-1 text-xs text-[var(--muted)]">기간이 끝나면({d.to}) 발행 대기가 됩니다 · 받을 날 예정 {d.dueOn}</p>}
+              {d.state === "open" && <p className="mt-1 text-xs text-[var(--muted)]">발행할 날 {d.issueOn}(기간 끝 다음 첫 영업일)에 발행 대기가 되고 알림이 갑니다 · 받을 날 예정 {d.dueOn}</p>}
             </div>
           ))}
           {hiddenCars > 0 && <MoreRows hidden={hiddenCars} unit="대" />}

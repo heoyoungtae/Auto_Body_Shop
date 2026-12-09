@@ -8,6 +8,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { creditLines, type CreditLine } from "./credit";
 import { tradeDocNoText } from "./ledger-rules";
 import { syncTradeDocs, tradeDocList } from "./trade-doc";
+import { billDrafts } from "./bill-draft";
 import { tradeDoc } from "@/db/schema";
 
 export const LEDGER_VIEWS = { ledger: "원장", cars: "차량별", docs: "거래명세서별", bills: "청구서별" } as const;
@@ -131,6 +132,23 @@ export async function arLedger(db: Db, q: LedgerQuery, now = new Date()) {
       return b.remain <= 0;
     });
 
+  // 발행 전 임시 청구서(대표 2026-12-09 "이번 달 기간 내 발행 전 임시 청구서를 목록에 넣어 확인"): 청구서별 보기 맨 위에 보기만.
+  // 청구 기간이 조회 기간과 겹치면 넣는다. 상태 '전체'·'청구 전'일 때만. 원장 잔액·합계에는 넣지 않는다(출고 때 이미 매출)
+  const draftRows: DraftRow[] = [];
+  if (q.view === "bills" && (q.state === "all" || q.state === "unbilled")) {
+    // 발행일 칸 = 발행할 날(청구 기간이 끝난 다음 첫 영업일, 대표 2026-12-09). 그날부터 임시 → 발행 대기
+    const ids = q.customerId ? [q.customerId] : [...new Set(all.filter((l) => !l.billId && l.remain > 0).map((l) => l.customerId))];
+    for (const id of ids) {
+      const { drafts } = await billDrafts(db, id, now);
+      for (const d of drafts) {
+        if (d.from > q.to || d.to < q.from) continue;
+        if (q.q && !d.lines.some((l) => matchLine(l, q.q, l.tradeDocNo))) continue;
+        draftRows.push({ customerId: id, customerName: cs.find((c) => c.id === id)?.name ?? "", from: d.from, to: d.to, state: d.state, issueOn: d.issueOn, waitDays: d.waitDays, count: d.lines.length, totalWon: d.totalWon, dueOn: d.dueOn });
+      }
+    }
+    draftRows.sort((a, b) => b.from.localeCompare(a.from) || a.customerName.localeCompare(b.customerName));
+  }
+
   // 거래명세서별(업체·출고일마다 1장): 기간 안 출고일, 상태는 청구 전만 가려 봄
   const docIds = q.customerId ? [q.customerId] : [...new Set(all.map((l) => l.customerId))];
   const docRows =
@@ -141,8 +159,11 @@ export async function arLedger(db: Db, q: LedgerQuery, now = new Date()) {
           .sort((a, b) => a.tradeOn.localeCompare(b.tradeOn) || a.noText.localeCompare(b.noText))
       : [];
 
-  return { today, customers: cs, blocks, cars, docs: docRows, bills: billRows, total: { carry: blocks.reduce((s, b) => s + b.carry, 0), sale: blocks.reduce((s, b) => s + b.sale, 0), pay: blocks.reduce((s, b) => s + b.pay, 0), balance: blocks.reduce((s, b) => s + b.balance, 0) } };
+  return { today, customers: cs, blocks, cars, docs: docRows, bills: billRows, drafts: draftRows, total: { carry: blocks.reduce((s, b) => s + b.carry, 0), sale: blocks.reduce((s, b) => s + b.sale, 0), pay: blocks.reduce((s, b) => s + b.pay, 0), balance: blocks.reduce((s, b) => s + b.balance, 0) } };
 }
+/** 청구서별 보기의 발행 전 임시 청구서 한 줄(번호 없음) */
+export type DraftRow = { customerId: string; customerName: string; from: string; to: string; state: "open" | "ready"; /** 발행 예정일: 기간 끝 다음 첫 영업일 */ issueOn: string; waitDays: number; count: number; totalWon: number; dueOn: string };
+export const DRAFT_STATE_LABEL = { open: "임시", ready: "발행 대기" } as const;
 export type ArLedger = Awaited<ReturnType<typeof arLedger>>;
 
 export const KIND_LABEL: Record<LedgerEntry["kind"], string> = { carry: "이월", sale: "매출", bill: "청구", pay: "입금" };

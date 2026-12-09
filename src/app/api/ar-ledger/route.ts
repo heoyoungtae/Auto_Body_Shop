@@ -1,7 +1,7 @@
 // 매출처 원장 엑셀 받기(화면과 같은 조건·같은 칸)
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { arLedger, KIND_LABEL, LEDGER_VIEWS, normLedgerQuery } from "@/modules/money/ar-ledger";
+import { arLedger, DRAFT_STATE_LABEL, KIND_LABEL, LEDGER_VIEWS, normLedgerQuery } from "@/modules/money/ar-ledger";
 import { seoulDate } from "@/modules/platform/time";
 import { writeXlsx, type XCell } from "@/modules/platform/xlsx-write";
 import { currentUser } from "../../_lib/session";
@@ -34,6 +34,8 @@ export async function GET(req: Request) {
     widths = [18, 12, 16, 6, 13, 12, 13, 15];
   } else {
     rows = [["업체", "발행일", "번호", "청구 기간", "대수", "금액", "받음", "남음", "받을 날", "세금계산서", "상태"]];
+    // 발행 전 임시 청구서 먼저(화면과 같게)
+    for (const d of r.drafts) rows.push([d.customerName, d.state === "open" ? `${d.issueOn} 예정` : d.issueOn, "임시", `${d.from} ~ ${d.to}`, d.count, d.totalWon, 0, d.totalWon, `${d.dueOn} 예정`, "", DRAFT_STATE_LABEL[d.state]]);
     for (const b of r.bills) rows.push([b.customerName, b.issuedOn, b.docNo, b.periodFrom && b.periodTo ? `${b.periodFrom} ~ ${b.periodTo}` : `${b.ym} 출고분`, b.count, b.totalWon, b.paid, b.remain, b.dueOn, b.taxInvoiceNo ?? "", b.cancelledAt ? "취소" : b.remain <= 0 ? "다 받음" : "받을 돈 남음"]);
     widths = [18, 12, 15, 24, 6, 12, 12, 12, 12, 26, 12];
   }

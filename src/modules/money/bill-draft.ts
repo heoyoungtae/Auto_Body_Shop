@@ -10,6 +10,8 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { seoulDate } from "@/modules/platform/time";
+import { loadShopCalendar } from "@/modules/platform/calendar";
+import { addBusinessDays } from "@/modules/platform/business-days";
 import { createBill, creditLines, type CreditLine } from "./credit";
 import { billDueDate } from "./credit-rules";
 import { loadLedgerBasis } from "./ledger-basis-store";
@@ -24,8 +26,10 @@ const nextDay = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 864e5
 export type BillDraft = {
   from: string;
   to: string;
-  /** open 작성 중(기간 안) · ready 발행 대기(기간 끝남) */
+  /** open 임시(발행할 날 전) · ready 발행 대기(발행할 날부터) */
   state: "open" | "ready";
+  /** 발행할 날: 청구 기간이 끝난 다음 첫 영업일(매월 기간이면 다음 달 첫 영업일, 대표 2026-12-09). 영업일은 설정 › 영업일·휴무일 */
+  issueOn: string;
   lines: (CreditLine & { tradeDocNo: string | null })[];
   docs: { id: string | null; docNo: string | null; tradeOn: string; count: number; totalWon: number }[];
   supplyWon: number;
@@ -33,7 +37,7 @@ export type BillDraft = {
   totalWon: number;
   /** 지금 발행하면 받을 날(결제 조건, 은행 쉬는 날 미루기 전) */
   dueOn: string;
-  /** 발행 대기가 된 지 며칠 */
+  /** 발행할 날에서 며칠 지났나 */
   waitDays: number;
 };
 
@@ -47,6 +51,7 @@ export async function billDrafts(db: Db, customerId: string, now = new Date()) {
   const open = (await creditLines(db, customerId)).filter((l) => !l.billId && l.remain > 0);
   const docIds = [...new Set(open.map((l) => l.tradeDocId).filter((x): x is string => !!x))];
   const docs = docIds.length ? await db.select().from(tradeDoc).where(inArray(tradeDoc.id, docIds)) : [];
+  const cal = await loadShopCalendar(db);
   const groups = new Map<string, BillDraft>();
   for (const l of open) {
     const p = billPeriodOf(l.billDeferOn ?? l.deliveredOn, rule.period);
@@ -54,7 +59,8 @@ export async function billDrafts(db: Db, customerId: string, now = new Date()) {
     const d = docs.find((x) => x.id === l.tradeDocId);
     let g = groups.get(k);
     if (!g) {
-      g = { from: p.from, to: p.to, state: p.to < today ? "ready" : "open", lines: [], docs: [], supplyWon: 0, vatWon: 0, totalWon: 0, dueOn: billDueDate(p.to.slice(0, 7), today, c.payTerm, c.payDay), waitDays: p.to < today ? daysBetween(p.to, today) - 1 : 0 };
+      const issueOn = addBusinessDays(p.to, 1, cal);
+      g = { from: p.from, to: p.to, state: issueOn <= today ? "ready" : "open", issueOn, lines: [], docs: [], supplyWon: 0, vatWon: 0, totalWon: 0, dueOn: billDueDate(p.to.slice(0, 7), today, c.payTerm, c.payDay), waitDays: issueOn <= today ? daysBetween(issueOn, today) : 0 };
       groups.set(k, g);
     }
     g.lines.push({ ...l, tradeDocNo: d ? tradeDocNoText(d) : null });
@@ -104,12 +110,13 @@ export async function undeferBillLine(db: Db, actor: Actor, statementId: string)
   await writeAudit(db, { actorId: actor.id, action: "bill.undefer", entityType: "repair_statement", entityId: s.docNo });
 }
 
-/** 매일 작업: 발행 대기 청구서를 자동 발행(설정에서 켰을 때)하거나, 정한 날수가 지나면 대표에게 알린다 */
+/** 매일 작업: 발행할 날이 된 청구서(발행 대기)를 자동 발행(설정에서 켰을 때)하거나, 그날 '발행해야 한다' 알림(회계·대표, 대표 2026-12-09), 정한 날수가 지나면 대표에게 다시 알린다 */
 export async function billDailyJob(db: Db, now = new Date()) {
   const basis = await loadLedgerBasis(db);
   const cs = await db.select({ id: customer.id, name: customer.name }).from(customer).where(eq(customer.kind, "business"));
   let issued = 0;
   let reminded = 0;
+  let told = 0;
   for (const c of cs) {
     const { drafts } = await billDrafts(db, c.id, now);
     for (const d of drafts.filter((x) => x.state === "ready")) {
@@ -117,16 +124,22 @@ export async function billDailyJob(db: Db, now = new Date()) {
         const b = await issueDraft(db, null, c.id, d.from, d.to, "자동 발행", now);
         await notifyRole(db, "accounting", `청구서 자동 발행: ${c.name} ${b.docNo} ${won(b.total)} (${periodText(d.from, d.to)})`, `bill-auto-${b.id}`, `/money/accounts/bills/${b.id}`);
         issued++;
-      } else if (d.waitDays >= basis.remindDays) {
+      } else {
+        const t = `청구서 발행할 날: ${c.name} ${periodText(d.from, d.to)} ${d.lines.length}대 ${won(d.totalWon)}`;
+        await notifyRole(db, "accounting", t, `bill-ready-${c.id}-${d.to}`, `/money/accounts/ledger?c=${c.id}#draft-${d.from}`);
+        await notifyRole(db, "owner", t, `bill-ready-${c.id}-${d.to}`, `/money/accounts/ledger?c=${c.id}#draft-${d.from}`);
+        told++;
+      }
+      if (!basis.autoIssue && d.waitDays >= basis.remindDays) {
         await notifyRole(db, "owner", `청구서 발행 대기 ${d.waitDays}일: ${c.name} ${periodText(d.from, d.to)} ${won(d.totalWon)}`, `bill-wait-${c.id}-${d.to}`, `/money/accounts/${c.id}`);
         reminded++;
       }
     }
   }
-  return `청구서 자동 발행 ${issued}건 · 발행 대기 알림 ${reminded}건`;
+  return `청구서 자동 발행 ${issued}건 · 발행할 날 ${told}건 · 발행 대기 알림 ${reminded}건`;
 }
 
-/** 내 할 일: 발행 대기 청구서(기간이 끝난 것) */
+/** 내 할 일: 발행 대기 청구서(발행할 날이 된 것) */
 export async function billTodos(db: Db, actor: Actor, today: string) {
   type T = { key: string; when: "late" | "today" | "soon"; what: string; detail?: string; href: string; action: string };
   const out: T[] = [];

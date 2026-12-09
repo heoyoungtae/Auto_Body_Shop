@@ -6,7 +6,7 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { counterpartOf } from "@/modules/money/ap-ledger";
 import { creditLedger } from "@/modules/money/credit";
-import { arLedger, KIND_LABEL, LEDGER_STATES, LEDGER_VIEWS, normLedgerQuery, type LedgerQuery } from "@/modules/money/ar-ledger";
+import { arLedger, DRAFT_STATE_LABEL, KIND_LABEL, LEDGER_STATES, LEDGER_VIEWS, normLedgerQuery, type LedgerQuery } from "@/modules/money/ar-ledger";
 import { ledgerCustomers } from "@/modules/money/ledger-basis-store";
 import { invoiceTodos } from "@/modules/money/tax-invoice";
 import { seoulDate } from "@/modules/platform/time";
@@ -153,7 +153,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
       {q.view === "ledger" && <LedgerTables r={r} all={!q.customerId} asc={asc} sortHref={`?${qs(q)}${sortQs(!asc, dasc)}`} />}
       {q.view === "cars" && <CarsTable r={r} all={!q.customerId} />}
       {q.view === "docs" && <DocsTable r={r} all={!q.customerId} />}
-      {q.view === "bills" && <BillsTable r={r} all={!q.customerId} />}
+      {q.view === "bills" && <BillsTable r={r} all={!q.customerId} draftHref={(cid, from) => `/money/accounts/ledger?${qs(q, { customerId: cid })}#draft-${from}`} />}
       {/* 청구할 것은 원장 아래(대표 2026-12-05 "원장을 맨 위로"). 인쇄에는 나오지 않음 */}
       {one && (
         <div className="mt-4 print:hidden">
@@ -365,10 +365,10 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
   );
 }
 
-function BillsTable({ r, all }: { r: R; all: boolean }) {
-  if (!r.bills.length) return <Empty>조건에 맞는 청구서가 없습니다.</Empty>;
+function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청구서를 누르면 갈 곳: 그 업체 청구할 것의 그 기간 */ draftHref: (customerId: string, from: string) => string }) {
+  if (!r.bills.length && !r.drafts.length) return <Empty>조건에 맞는 청구서가 없습니다.</Empty>;
   return (
-    <Card title={`청구서별 ${r.bills.length}장`} help={{ kind: "panel", id: "ledger.bills" }}>
+    <Card title={`청구서별 ${r.bills.length}장${r.drafts.length ? ` · 발행 전 ${r.drafts.length}장` : ""}`} help={{ kind: "panel", id: "ledger.bills" }}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-[var(--muted)]">
@@ -386,6 +386,33 @@ function BillsTable({ r, all }: { r: R; all: boolean }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--line)]">
+            {/* 발행 전 임시 청구서: 맨 위, 보기만(발행·제외는 아래 청구할 것에서, 대표 2026-12-09) */}
+            {r.drafts.map((d) => (
+              <tr key={`${d.customerId}|${d.from}`} className="bg-[var(--surface-2)]/50">
+                <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums text-[var(--muted)]" title="발행할 날: 청구 기간이 끝난 다음 첫 영업일(설정 › 영업일·휴무일). 이날 임시가 발행 대기가 되고 알림이 갑니다">
+                  {d.issueOn}
+                  {d.state === "open" && <span className="text-xs"> 예정</span>}
+                </td>
+                {all && <td className="pr-2">{d.customerName}</td>}
+                <td className="whitespace-nowrap pr-2">
+                  <Link href={draftHref(d.customerId, d.from)} title="청구할 것에서 차별 내역·발행">
+                    <Badge tone={d.state === "ready" ? "warn" : "accent"}>
+                      {DRAFT_STATE_LABEL[d.state]}
+                      {d.state === "ready" && d.waitDays ? ` ${d.waitDays}일` : ""}
+                    </Badge>
+                  </Link>
+                </td>
+                <td className="whitespace-nowrap pr-2 text-xs tabular-nums">
+                  {d.from} ~ {d.to.slice(5)}
+                </td>
+                <td className={num}>{d.count}</td>
+                <td className={num}>{won(d.totalWon)}</td>
+                <td className={num}>{won(0)}</td>
+                <td className={num}>{won(d.totalWon)}</td>
+                <td className="whitespace-nowrap pr-2 text-xs text-[var(--muted)]">{d.dueOn} 예정</td>
+                <td className="whitespace-nowrap text-xs text-[var(--muted)]"></td>
+              </tr>
+            ))}
             {r.bills.map((b) => (
               <tr key={b.id} className={b.cancelledAt ? "text-[var(--muted)] line-through" : ""}>
                 <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{b.issuedOn}</td>
