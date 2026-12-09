@@ -35,8 +35,8 @@ export function ListBar<R>({ r, unitLabel = "건", bare = false, badges, extra }
     {!bare && <div data-list-tools-above className="no-print mb-2 flex justify-end empty:hidden" />}
     <div className={bare ? "mb-3 border-b border-[var(--line)] pb-3" : "mb-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2 shadow-[var(--shadow)]"} data-list-bar>
       <div className="no-print flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        {/* ? 는 맨 앞. 휴대폰에서도 상태 묶음과 같은 줄에 선다 */}
-        <span className="flex">
+        {/* ? 는 맨 앞. 휴대폰에서는 상태 묶음과 같은 줄에, 상태 묶음이 없으면 찾기 줄 끝에 선다(혼자 한 줄 쓰지 않게) */}
+        <span className={`flex ${def.tabs ? "" : "max-sm:order-last"}`}>
           <HelpButton topic={{ kind: "panel", id: "list.bar" }} name="조회" />
         </span>
         {def.tabs && <ListTabs r={r} inline badges={badges} />}

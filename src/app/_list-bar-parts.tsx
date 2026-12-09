@@ -85,7 +85,7 @@ export function PeriodSet({ action, hidden, dates, dateKey, from, to, custom }: 
       {/* 두 칸이 다 비면 '전체' 기간 */}
       <input type="hidden" name="p" value={a || b ? "custom" : "all"} />
       {dates.length > 1 ? (
-        <select data-assist="group" name="dk" defaultValue={dateKey} aria-label="기준 날짜" title="기간을 어느 날짜로 거를지" className="h-11 min-w-0 shrink border-r border-[var(--line-strong)] bg-[var(--surface-2)] pr-0.5 pl-2 text-sm outline-none max-sm:max-w-[5.5rem]">
+        <select data-assist="group" name="dk" defaultValue={dateKey} aria-label="기준 날짜" title="기간을 어느 날짜로 거를지" className="h-11 min-w-0 shrink border-r border-[var(--line-strong)] bg-[var(--surface-2)] pr-0.5 pl-2 text-sm outline-none max-sm:max-w-[8.5rem]">
           {dates.map((d) => (
             <option key={d.key} value={d.key}>
               {d.label}
@@ -175,23 +175,28 @@ export function ListTools({ csv }: { csv: string }) {
       const bar = here.current?.closest<HTMLElement>("[data-list-bar]");
       const above = bar?.previousElementSibling instanceof HTMLElement && bar.previousElementSibling.matches("[data-list-tools-above]") ? bar.previousElementSibling : null;
       const top = document.querySelector<HTMLElement>("main [data-page-tools]");
-      // 화면 오른쪽 위 단추 밑에 두되, 조회줄이 옆 패널 때문에 좁으면(상담·예약) 그만큼 왼쪽으로 당겨 조회줄 오른쪽 끝에 맞춘다(새 줄을 쓰지 않음)
+      // 화면 오른쪽 위 단추와 같은 줄(PC 는 단추 바로 왼쪽)에 두되, 조회줄이 옆 패널 때문에 좁으면(상담·예약) 조회줄 오른쪽 끝에 맞춘다(새 줄을 쓰지 않음)
       // 화면이 조회줄 바로 위 줄에 자리(data-list-tools-here, 입고·진단의 '입고 예정' 줄 오른쪽 끝)를 두었으면 PC 에서는 거기로(대표 2026-12-09 그림)
       const here2 = document.querySelector<HTMLElement>("main [data-list-tools-here]");
       const pick = () => {
         if (here2 && window.matchMedia("(min-width: 640px)").matches) return setSlot(here2);
         if (!top) return setSlot(above);
-        top.style.marginRight = "";
+        top.style.cssText = "";
         const side = top.parentElement; // 단추 묶음 칸(빈 자리는 숨겨져 있어 그 부모로 잰다)
+        const acts = side?.querySelector<HTMLElement>(":scope > .page-actions");
         const gap = bar && side ? side.getBoundingClientRect().right - bar.getBoundingClientRect().right : 0;
-        if (gap > 4 && window.matchMedia("(min-width: 640px)").matches) top.style.marginRight = `${gap}px`;
+        if (gap > 4 && side && bar && window.matchMedia("(min-width: 640px)").matches) {
+          // 단추가 조회줄 오른쪽 끝보다 바깥(옆 패널 위)에 있으면 같은 줄에 세운다: 단추 묶음이 두 줄이 되어 제목 위에 빈 줄이 생기지 않게(대표 2026-12-09)
+          if (acts && acts.getBoundingClientRect().left >= bar.getBoundingClientRect().right + 8) top.style.cssText = `position:absolute;top:0;right:${gap}px`;
+          else top.style.marginRight = `${gap}px`;
+        }
         setSlot(top);
       };
       pick();
       window.addEventListener("resize", pick);
       return () => {
         window.removeEventListener("resize", pick);
-        if (top) top.style.marginRight = "";
+        if (top) top.style.cssText = "";
       };
     }
     const el = document.createElement("span");
