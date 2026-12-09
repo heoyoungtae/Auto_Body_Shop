@@ -234,7 +234,7 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
           <p className="text-xs text-[var(--muted)]">입력 칸</p>
           <h2 className="mb-2 text-base font-bold">{topic.label ?? h.label}</h2>
           {h.hint && <p><StdText text={h.hint} /></p>}
-          {h.detail && <p className="mt-2"><StdText text={h.detail} /></p>}
+          {h.detail && <p className="mt-2 whitespace-pre-line"><StdText text={h.detail} /></p>}
           {h.example && (
             <>
               <H>예시</H>

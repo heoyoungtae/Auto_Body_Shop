@@ -25,12 +25,12 @@ const BILLED_MAX = 12;
 /** 청구할 것 차가 많으면 처음 이만큼만 보이고 더보기(대표 2026-12-05) */
 const DRAFT_FIRST = 10;
 
-export async function BillDraftsCard({ db, id, canBill, today, q = "", asc = false, sortHref }: { db: Db; id: string; canBill: boolean; today: string; /** 조회 줄 찾기: 걸린 청구서만 펼친다(대표 2026-12-05) */ q?: string; /** 출고일자 오름차순(처음은 최신순, 대표 2026-12-05) */ asc?: boolean; /** 출고일자 머리를 누르면 갈 주소(정렬 뒤집기) */ sortHref: string }) {
+export async function BillDraftsCard({ db, id, canBill, today, q = "", asc = true, sortHref }: { db: Db; id: string; canBill: boolean; today: string; /** 조회 줄 찾기: 걸린 청구서만 펼친다(대표 2026-12-05) */ q?: string; /** 출고일시 오름차순(처음 값, 대표 2026-12-09 "기본 오름차순") */ asc?: boolean; /** 출고일시 머리를 누르면 갈 주소(정렬 뒤집기) */ sortHref: string }) {
   const basis = await loadLedgerBasis(db);
   const dr0 = await billDrafts(db, id);
-  // 최신순(처음) · 출고일자 머리로 뒤집기(대표 2026-12-05). 기간도 차도 같은 차례
+  // 오름차순(처음, 대표 2026-12-09) · 출고일시 머리로 뒤집기. 기간도 차도 같은 차례, 같은 날은 출고 시각 차례
   const ord = (a: string, b: string) => (asc ? a.localeCompare(b) : b.localeCompare(a));
-  const drafts = dr0.drafts.map((d) => ({ ...d, lines: [...d.lines].sort((a, b) => ord(a.deliveredOn, b.deliveredOn)) })).sort((a, b) => ord(a.from, b.from));
+  const drafts = dr0.drafts.map((d) => ({ ...d, lines: [...d.lines].sort((a, b) => ord(a.deliveredAt, b.deliveredAt)) })).sort((a, b) => ord(a.from, b.from));
   const dr = { ...dr0, drafts, remindDays: basis.remindDays };
   let seen = 0;
   const firstOf = (n: number) => {
@@ -80,7 +80,7 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "", asc = fal
           </summary>
           <div className="mt-2 space-y-2">
             {issued.map((b) => {
-              const ls = billedLines.filter((l) => l.billId === b.id).sort((x, y) => ord(x.deliveredOn, y.deliveredOn)).map((l) => ({ ...l, tradeDocNo: l.tradeDocId ? (docNos.get(l.tradeDocId) ?? null) : null }));
+              const ls = billedLines.filter((l) => l.billId === b.id).sort((x, y) => ord(x.deliveredAt, y.deliveredAt)).map((l) => ({ ...l, tradeDocNo: l.tradeDocId ? (docNos.get(l.tradeDocId) ?? null) : null }));
               return (
                 <details key={b.id} className="rounded-lg border border-[var(--line)] p-2.5" open={hits.has(b.id)}>
                   <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
@@ -115,7 +115,10 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "", asc = fal
             <div key={d.from} id={`draft-${d.from}`} className="scroll-mt-20 rounded-lg border border-[var(--line)] p-2.5 target:ring-2 target:ring-[var(--accent)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-1.5 text-sm">
-                  {d.state === "ready" ? <Badge tone={d.waitDays >= dr.remindDays ? "danger" : "warn"}>발행 대기{d.waitDays ? ` ${d.waitDays}일` : ""}</Badge> : <Badge tone="accent">임시</Badge>}
+                  {/* 딱지도 눌러 임시 청구서 화면으로(대표 2026-12-09 "임시 안 눌러지는데?") */}
+                  <Link href={`/money/accounts/bills/draft?c=${id}&from=${d.from}`} title="임시 청구서 보기·인쇄" className="hover:opacity-80">
+                    {d.state === "ready" ? <Badge tone={d.waitDays >= dr.remindDays ? "danger" : "warn"}>발행 대기{d.waitDays ? ` ${d.waitDays}일` : ""}</Badge> : <Badge tone="accent">임시</Badge>}
+                  </Link>
                   <Link href={`/money/accounts/bills/draft?c=${id}&from=${d.from}`} className="font-bold tabular-nums text-[var(--accent)]" title="임시 청구서 보기·인쇄">
                     {periodText(d.from, d.to)}
                   </Link>
@@ -156,7 +159,7 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "", asc = fal
 }
 
 type Row = { carName: string; supplyWon: number; vatWon: number; amounts: Record<(typeof TRADE_COLS)[number]["key"], number> };
-type Line = Pick<CreditLine, "statementId" | "statementNo" | "deliveredOn" | "tradeDocId" | "roId" | "plateNo" | "totalWon" | "billDeferOn" | "billDeferNote"> & { tradeDocNo: string | null };
+type Line = Pick<CreditLine, "statementId" | "statementNo" | "deliveredOn" | "deliveredAt" | "tradeDocId" | "roId" | "plateNo" | "totalWon" | "billDeferOn" | "billDeferNote"> & { tradeDocNo: string | null };
 
 /** 차 한 대씩: 순번·출고일자·정비점검명세서(대표 2026-12-05 거래명세서에서 바꿈)·차종·차량번호·항목별 금액·공급가액·부가세·합계(대표 2026-12-05). adjust 면 줄 끝 제외 아이콘 */
 function CarTable({ lines, rows, techbay, id, adjust, sort, start }: { lines: Line[]; rows: Map<string, Row>; techbay: boolean; id: string; adjust: boolean; sort: { href: string; asc: boolean }; /** 청구할 것 전체에서 이 표 첫 차의 차례(DRAFT_FIRST 넘으면 더보기로 숨김). 없으면 다 보임 */ start?: number }) {
@@ -168,7 +171,7 @@ function CarTable({ lines, rows, techbay, id, adjust, sort, start }: { lines: Li
                 <th className="py-1 pr-2 text-center font-medium">순번</th>
                 <th className="pr-2 text-left font-medium">
                   <Link href={sort.href} scroll={false} className="hover:text-[var(--accent)]" title="누르면 차례를 뒤집습니다">
-                    출고일자 {sort.asc ? "▲" : "▼"}
+                    출고일시 {sort.asc ? "▲" : "▼"}
                   </Link>
                 </th>
                 <th className="pr-2 text-left font-medium">정비점검명세서</th>
@@ -185,14 +188,14 @@ function CarTable({ lines, rows, techbay, id, adjust, sort, start }: { lines: Li
                 <th />
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--line)]">
+            <tbody className="zebra divide-y divide-[var(--line)]">
               {lines.map((l, i) => {
                 const t = rows.get(l.statementId);
                 return (
                   <Fragment key={l.statementId}>
                   <tr className="text-right tabular-nums" {...(start != null && start + i >= DRAFT_FIRST ? { "data-more": "", hidden: true } : {})}>
                     <td className="py-1 pr-2 text-center">{i + 1}</td>
-                    <td className="whitespace-nowrap pr-2 text-left">{l.deliveredOn.slice(5)}</td>
+                    <td className="whitespace-nowrap pr-2 text-left tabular-nums">{l.deliveredAt.slice(5)}</td>
                     <td className="whitespace-nowrap pr-2 text-left text-xs">
                       <Link href={`/repairs/${l.roId}/statement?back=${encodeURIComponent(`/money/accounts/ledger?c=${id}`)}`} className="text-[var(--accent)]">
                         {l.statementNo}

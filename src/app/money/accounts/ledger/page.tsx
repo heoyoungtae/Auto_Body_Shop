@@ -12,7 +12,7 @@ import { invoiceTodos } from "@/modules/money/tax-invoice";
 import { seoulDate } from "@/modules/platform/time";
 import { DateRangeField, MiniSelect, TextField } from "../../../_input";
 import { requireUser } from "../../../_lib/session";
-import { SubmitButton } from "../../../_submit";
+import { LiveForm } from "../../../_live-form";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { PrintButton } from "../../../reports/print-button";
 import { AutoSubmit } from "./auto-submit";
@@ -48,10 +48,10 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
   if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">매출처 원장은 상담원·공장장·회계 담당·대표가 봅니다.</p>;
   const today = seoulDate();
   const q = normLedgerQuery(p, today);
-  // 원장·청구할 것 차례: 처음은 최신순, '날짜'·'출고일자' 머리를 누르면 뒤집기(대표 2026-12-05)
-  const asc = p.sort === "asc";
-  const dasc = p.dsort === "asc";
-  const sortQs = (a: boolean, d: boolean) => `${a ? "&sort=asc" : ""}${d ? "&dsort=asc" : ""}`;
+  // 원장·청구할 것 차례: 처음은 오름차순(대표 2026-12-09 "목록 날짜 기본 오름차순으로"), '날짜'·'출고일시' 머리를 누르면 뒤집기
+  const asc = p.sort !== "desc";
+  const dasc = p.dsort !== "desc";
+  const sortQs = (a: boolean, d: boolean) => `${a ? "" : "&sort=desc"}${d ? "" : "&dsort=desc"}`;
   const db = await getDb();
   const r = await arLedger(db, q);
   const ym = today.slice(0, 7);
@@ -70,7 +70,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
     Object.entries({ from: q.from, to: q.to, view: q.view, state: q.state, q: q.q, c: q.customerId ?? "" })
       .filter(([k, v]) => v && k !== (skip === "customerId" ? "c" : skip))
       .map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)
-      .concat(asc ? [<input key="sort" type="hidden" name="sort" value="asc" />] : [], dasc ? [<input key="dsort" type="hidden" name="dsort" value="asc" />] : []);
+      .concat(asc ? [] : [<input key="sort" type="hidden" name="sort" value="desc" />], dasc ? [] : [<input key="dsort" type="hidden" name="dsort" value="desc" />]);
   return (
     <>
       <div className="no-print print:hidden">
@@ -102,8 +102,10 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
             </form>
           </span>
         </PageTitle>
-        <form method="get" className="mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
+        <LiveForm className="mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
           {q.customerId && <input type="hidden" name="c" value={q.customerId} />}
+          {!asc && <input type="hidden" name="sort" value="desc" />}
+          {!dasc && <input type="hidden" name="dsort" value="desc" />}
           <DateRangeField help="ledger.range" fromName="from" toName="to" from={q.from} to={q.to} />
           <span className="flex !flex-none items-center gap-0.5 text-sm">
             {quick.map((x) => (
@@ -120,13 +122,11 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
               <MiniSelect help="ledger.state" name="state" defaultValue={q.state} options={opts(LEDGER_STATES)} />
             </span>
           )}
+          {/* 조회 단추 없이 바꾸면 바로(대표 2026-12-09) */}
           <span className="!min-w-72 !flex-1 !flex-nowrap items-center">
             <TextField help="ledger.q" name="q" defaultValue={q.q} clearable />
-            <span className="!flex-none">
-              <SubmitButton>조회</SubmitButton>
-            </span>
           </span>
-        </form>
+        </LiveForm>
         <ErrorBox message={p.error} />
         {p.notice && <Notice>{p.notice}</Notice>}
         {one && other && (
@@ -192,7 +192,7 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
                   <th className={`${th} text-right`}>잔액</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--line)]">
+              <tbody className="zebra divide-y divide-[var(--line)]">
                 {(asc ? b.entries : [...b.entries].reverse()).map((e, i) => (
                   <tr key={i} className={e.kind === "bill" ? "text-[var(--muted)]" : ""}>
                     <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{e.on}</td>
@@ -240,33 +240,40 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
 
 function CarsTable({ r, all }: { r: R; all: boolean }) {
   if (!r.cars.length) return <Empty>조건에 맞는 차가 없습니다.</Empty>;
-  const sum = (k: "totalWon" | "paid" | "remain") => r.cars.reduce((s, l) => s + l[k], 0);
+  const sum = (k: "supplyWon" | "vatWon" | "totalWon" | "paid" | "remain") => r.cars.reduce((s, l) => s + l[k], 0);
+  // 열(대표 2026-12-09 "출고일시. 차량번호 옆에 차종. 공급가액, 부가세, 합계금액")
   return (
     <Card title={`차량별 ${r.cars.length}대`} help={{ kind: "panel", id: "ledger.cars" }}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-[var(--muted)]">
             <tr>
-              <th className={th}>출고일</th>
+              <th className={th}>출고일시</th>
               {all && <th className={th}>업체</th>}
               <th className={th}>차량번호</th>
+              <th className={th}>차종</th>
               <th className={th}>거래명세서</th>
-              <th className={`${th} text-right`}>금액</th>
+              <th className={`${th} text-right`}>공급가액</th>
+              <th className={`${th} text-right`}>부가세</th>
+              <th className={`${th} text-right`}>합계금액</th>
               <th className={`${th} text-right`}>받음</th>
               <th className={`${th} text-right`}>남음</th>
               <th className={th}>받을 날</th>
               <th className={th}>청구서</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--line)]">
+          <tbody className="zebra divide-y divide-[var(--line)]">
             {r.cars.map((l) => (
               <tr key={l.statementId}>
-                <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{l.deliveredOn}</td>
+                <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{l.deliveredAt}</td>
                 {all && <td className="pr-2">{l.customerName}</td>}
                 <td className="whitespace-nowrap pr-2">
                   <Link href={`/money/ro/${l.roId}`} className="text-[var(--accent)]">
                     {l.plateNo}
                   </Link>
+                </td>
+                <td className="max-w-56 truncate pr-2 text-xs" title={l.carName}>
+                  {l.carName || "-"}
                 </td>
                 <td className="whitespace-nowrap pr-2 text-xs">
                   {l.tradeDocId ? (
@@ -277,7 +284,9 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
                     "-"
                   )}
                 </td>
-                <td className={num}>{won(l.totalWon)}</td>
+                <td className={num}>{won(l.supplyWon)}</td>
+                <td className={num}>{won(l.vatWon)}</td>
+                <td className={`${num} font-medium`}>{won(l.totalWon)}</td>
                 <td className={num}>{won(l.paid)}</td>
                 <td className={`${num} ${l.remain > 0 && l.dueOn < r.today ? "font-bold text-[var(--danger)]" : ""}`}>{won(l.remain)}</td>
                 <td className="whitespace-nowrap pr-2 text-xs">{l.remain > 0 ? l.dueOn : "-"}</td>
@@ -293,9 +302,11 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
               </tr>
             ))}
             <tr className="font-semibold">
-              <td colSpan={all ? 4 : 3} className="py-1.5 pr-2">
+              <td colSpan={all ? 5 : 4} className="py-1.5 pr-2">
                 합계
               </td>
+              <td className={num}>{won(sum("supplyWon"))}</td>
+              <td className={num}>{won(sum("vatWon"))}</td>
               <td className={num}>{won(sum("totalWon"))}</td>
               <td className={num}>{won(sum("paid"))}</td>
               <td className={num}>{won(sum("remain"))}</td>
@@ -327,7 +338,7 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
               <th className={th}>청구서</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--line)]">
+          <tbody className="zebra divide-y divide-[var(--line)]">
             {r.docs.map((d) => (
               <tr key={d.id}>
                 <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{d.tradeOn}</td>
@@ -384,14 +395,16 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
               <th className={th}>번호</th>
               <th className={th}>청구 기간</th>
               <th className={`${th} text-right`}>대수</th>
-              <th className={`${th} text-right`}>금액</th>
+              <th className={`${th} text-right`}>공급가액</th>
+              <th className={`${th} text-right`}>부가세</th>
+              <th className={`${th} text-right`}>청구금액</th>
               <th className={`${th} text-right`}>받음</th>
               <th className={`${th} text-right`}>남음</th>
               <th className={th}>받을 날</th>
               <th className={th}>세금계산서</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--line)]">
+          <tbody className="zebra divide-y divide-[var(--line)]">
             {/* 발행 전 임시 청구서: 맨 위, 보기만(발행·제외는 아래 청구할 것에서, 대표 2026-12-09) */}
             {r.drafts.map((d) => (
               <tr key={`${d.customerId}|${d.from}`} className="bg-[var(--surface-2)]/50">
@@ -412,7 +425,9 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
                   {d.from} ~ {d.to.slice(5)}
                 </td>
                 <td className={num}>{d.count}</td>
-                <td className={num}>{won(d.totalWon)}</td>
+                <td className={num}>{won(d.supplyWon)}</td>
+                <td className={num}>{won(d.vatWon)}</td>
+                <td className={`${num} font-medium`}>{won(d.totalWon)}</td>
                 <td className={num}>{won(0)}</td>
                 <td className={num}>{won(d.totalWon)}</td>
                 <td className="whitespace-nowrap pr-2 text-xs text-[var(--muted)]">{d.dueOn} 예정</td>
@@ -431,7 +446,9 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
                 </td>
                 <td className="whitespace-nowrap pr-2 text-xs">{b.periodFrom && b.periodTo ? `${b.periodFrom} ~ ${b.periodTo.slice(5)}` : `${b.ym} 출고분`}</td>
                 <td className={num}>{b.count}</td>
-                <td className={num}>{won(b.totalWon)}</td>
+                <td className={num}>{won(b.supplyWon)}</td>
+                <td className={num}>{won(b.vatWon)}</td>
+                <td className={`${num} font-medium`}>{won(b.totalWon)}</td>
                 <td className={num}>{won(b.paid)}</td>
                 <td className={`${num} ${b.remain > 0 && b.dueOn < r.today ? "font-bold text-[var(--danger)]" : ""}`}>{won(b.remain)}</td>
                 <td className="whitespace-nowrap pr-2 text-xs">{b.dueOn}</td>

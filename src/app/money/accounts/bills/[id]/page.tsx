@@ -55,6 +55,7 @@ export default async function BillPage({ params, searchParams }: { params: Promi
       <div className="print:hidden">
         <PageTitle
           help="credit.bill"
+          crumbs={[{ label: v.c.name, href: `/money/accounts/ledger?c=${v.c.id}` }]}
           sub={
             <>
               <Link href={`/money/accounts/${v.c.id}`} className="text-[var(--accent)]">

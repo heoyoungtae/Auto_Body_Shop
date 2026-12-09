@@ -25,19 +25,19 @@ export async function GET(req: Request) {
     }
     widths = [18, 12, 6, 16, 32, 13, 12, 13, 13, 13];
   } else if (q.view === "cars") {
-    rows = [["업체", "출고일", "차량번호", "수리 건", "거래명세서", "금액", "받음", "남음", "받을 날", "청구서"]];
-    for (const l of r.cars) rows.push([l.customerName, l.deliveredOn, l.plateNo, l.roNo, l.tradeDocNo ?? "", l.totalWon, l.paid, l.remain, l.remain > 0 ? l.dueOn : "", l.billNo ?? "청구 전"]);
-    widths = [18, 12, 12, 15, 15, 12, 12, 12, 12, 15];
+    rows = [["업체", "출고일시", "차량번호", "차종", "수리 건", "거래명세서", "공급가액", "부가세", "합계금액", "받음", "남음", "받을 날", "청구서"]];
+    for (const l of r.cars) rows.push([l.customerName, l.deliveredAt, l.plateNo, l.carName, l.roNo, l.tradeDocNo ?? "", l.supplyWon, l.vatWon, l.totalWon, l.paid, l.remain, l.remain > 0 ? l.dueOn : "", l.billNo ?? "청구 전"]);
+    widths = [18, 17, 12, 24, 15, 15, 12, 11, 12, 12, 12, 12, 15];
   } else if (q.view === "docs") {
     rows = [["업체", "출고일", "거래명세서", "대수", "공급가액", "세액", "합계", "청구서"]];
     for (const d of r.docs) rows.push([d.customerName, d.tradeOn, d.noText, d.count, d.supplyWon, d.vatWon, d.totalWon, d.billNo ?? "청구 전"]);
     widths = [18, 12, 16, 6, 13, 12, 13, 15];
   } else {
-    rows = [["업체", "발행일", "번호", "청구 기간", "대수", "금액", "받음", "남음", "받을 날", "세금계산서", "상태"]];
+    rows = [["업체", "발행일", "번호", "청구 기간", "대수", "공급가액", "부가세", "청구금액", "받음", "남음", "받을 날", "세금계산서", "상태"]];
     // 발행 전 임시 청구서 먼저(화면과 같게)
-    for (const d of r.drafts) rows.push([d.customerName, d.state === "open" ? `${d.issueOn} 예정` : d.issueOn, "임시", `${d.from} ~ ${d.to}`, d.count, d.totalWon, 0, d.totalWon, `${d.dueOn} 예정`, "", DRAFT_STATE_LABEL[d.state]]);
-    for (const b of r.bills) rows.push([b.customerName, b.issuedOn, b.docNo, b.periodFrom && b.periodTo ? `${b.periodFrom} ~ ${b.periodTo}` : `${b.ym} 출고분`, b.count, b.totalWon, b.paid, b.remain, b.dueOn, b.taxInvoiceNo ?? "", b.cancelledAt ? "취소" : b.remain <= 0 ? "다 받음" : "받을 돈 남음"]);
-    widths = [18, 12, 15, 24, 6, 12, 12, 12, 12, 26, 12];
+    for (const d of r.drafts) rows.push([d.customerName, d.state === "open" ? `${d.issueOn} 예정` : d.issueOn, "임시", `${d.from} ~ ${d.to}`, d.count, d.supplyWon, d.vatWon, d.totalWon, 0, d.totalWon, `${d.dueOn} 예정`, "", DRAFT_STATE_LABEL[d.state]]);
+    for (const b of r.bills) rows.push([b.customerName, b.issuedOn, b.docNo, b.periodFrom && b.periodTo ? `${b.periodFrom} ~ ${b.periodTo}` : `${b.ym} 출고분`, b.count, b.supplyWon, b.vatWon, b.totalWon, b.paid, b.remain, b.dueOn, b.taxInvoiceNo ?? "", b.cancelledAt ? "취소" : b.remain <= 0 ? "다 받음" : "받을 돈 남음"]);
+    widths = [18, 14, 15, 24, 6, 12, 11, 12, 12, 12, 14, 26, 12];
   }
   const buf = writeXlsx([{ name: "매출처 원장", rows: [...top, ...rows], widths, header: true, headerRow: top.length }]);
   const name = `매출처원장_${who}_${q.from}_${q.to}.xlsx`;
