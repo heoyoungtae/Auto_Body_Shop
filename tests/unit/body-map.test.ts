@@ -176,12 +176,12 @@ describe("번호 올릴 면(shownView)", () => {
 });
 
 describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 부위)", () => {
-  it("모든 차형에 골격 그림이 있고, 패키지 트레이는 세단만·트렁크 플로어는 화물·픽업에 없다", () => {
+  it("모든 차형에 골격 그림이 있고, 패키지 트레이는 세단·쿠페만·트렁크 플로어는 화물·픽업에 없다", () => {
     for (const b of Object.keys(BODY_TYPES) as BodyType[]) {
       const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
       const ids = frame.shapes.map((s) => s.part);
       for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
-      expect(ids.includes("package_tray"), b).toBe(b === "sedan");
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "coupe");
       expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
     }
     expect(viewsOf("radiator_support")).toEqual(["frame"]);
@@ -189,5 +189,18 @@ describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 
     expect(partName("l_f_member", null)).toBe("운전석 앞 사이드 멤버");
     expect(partName("r_inside", null)).toBe("조수석 인사이드 패널");
     expect(cellLabel("frame", 6)).toBe("운전석 쪽 앞");
+  });
+});
+
+describe("쿠페 차형(2026-12-10)", () => {
+  it("도어가 하나(뒷도어 없음)이고 A·B·C필러, 이름으로 짐작한다", () => {
+    const ids = partsOf("coupe").map((p) => p.id);
+    for (const p of ["l_f_door", "r_f_door", "l_quarter", "r_quarter", "l_a_pillar", "l_b_pillar", "l_c_pillar", "trunk", "r_bumper"]) expect(ids, p).toContain(p);
+    for (const p of ["l_r_door", "r_r_door", "l_d_pillar", "l_bed"]) expect(ids, p).not.toContain(p);
+    const top = viewDefsOf("coupe").find((v) => v.view === "top")!;
+    expect(top.shapes.filter((s) => s.part === "l_f_door")).toHaveLength(1);
+    expect(bodyGuess("현대 투스카니")).toBe("coupe");
+    expect(bodyGuess("제네시스 쿠페")).toBe("coupe");
+    expect(bodyGuess("아반떼")).toBe(null);
   });
 });

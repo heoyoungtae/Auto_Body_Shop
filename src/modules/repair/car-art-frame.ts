@@ -1,11 +1,12 @@
 // 안쪽 골격 그림(위에서 본 골격도, 대표 2026-12-10 "가능한 한 모든 부위를 예상해 만들어 두라").
 // 법정 성능·상태점검기록부의 라디에이터 서포트(외판 1랭크)와 주요 골격(A·B·C랭크)을 겉 그림에서 보이지 않으므로 따로 그린다.
-// 모든 차형이 같은 그림을 쓰고, 없는 부위(패키지 트레이: 세단만, 트렁크 플로어: 화물·픽업 없음)는 차형에서 뺀다.
+// 모든 차형이 같은 그림을 쓰고, 없는 부위(패키지 트레이: 세단·쿠페만, 트렁크 플로어: 화물·픽업 없음)는 차형에서 뺀다(선화도 따로).
 // scripts/car-art/frame.py 로 만든다(선화 public/car/frame.svg 와 같이).
 import type { Shape } from "./body-map";
 
 export const FRAME_SIL = "M48 6 H422 Q462 6 462 46 V154 Q462 194 422 194 H48 Q8 194 8 154 V46 Q8 6 48 6 Z";
-export const FRAME_ART = { img: "/car/frame.svg", x: 0, y: 0, w: 470, h: 200 };
+/** 차형 묶음별 선화: 세단·쿠페(전부) / 그 밖(패키지 트레이 없음) / 화물·픽업(트렁크 플로어도 없음) */
+export const frameArt = (kind: "sedan" | "other" | "cargo") => ({ img: kind === "sedan" ? "/car/frame-sedan.svg" : kind === "cargo" ? "/car/frame-cargo.svg" : "/car/frame.svg", x: 0, y: 0, w: 470, h: 200 });
 export const FRAME_SHAPES: Shape[] = [
   { part: "front_panel", d: "M14 28 H26 V172 H14 Z", box: [14, 28, 12, 144] },
   { part: "radiator_support", d: "M26 40 H40 V160 H26 Z", box: [26, 40, 14, 120] },

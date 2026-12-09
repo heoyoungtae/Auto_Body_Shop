@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 200" width="470" height="200">
+<path d="M48 6 H422 Q462 6 462 46 V154 Q462 194 422 194 H48 Q8 194 8 154 V46 Q8 6 48 6 Z" fill="none" stroke="#000" stroke-width="1.2" stroke-dasharray="5 4"/>
+<path d="M14 28 H26 V172 H14 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<path d="M26 40 H40 V160 H26 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<path d="M40 52 H54 V148 H40 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<path d="M54 56 H150 V72 H54 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="102.0" y="67.5" font-family="sans-serif" font-size="9" text-anchor="middle">앞 사이드 멤버</text>
+<path d="M54 128 H150 V144 H54 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="102.0" y="139.5" font-family="sans-serif" font-size="9" text-anchor="middle">앞 사이드 멤버</text>
+<path d="M64 10 H128 V46 H64 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="96.0" y="31.5" font-family="sans-serif" font-size="9" text-anchor="middle">앞 휠하우스</text>
+<path d="M64 154 H128 V190 H64 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="96.0" y="175.5" font-family="sans-serif" font-size="9" text-anchor="middle">앞 휠하우스</text>
+<path d="M54 46 H128 V10 H150 V56 H54 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<path d="M54 144 H150 V190 H128 V154 H54 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<path d="M150 20 H166 V180 H150 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<path d="M166 20 H318 V180 H166 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="242.0" y="103.5" font-family="sans-serif" font-size="9" text-anchor="middle">플로어 패널</text>
+<path d="M318 30 H334 V170 H318 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<path d="M342 10 H402 V46 H342 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="372.0" y="31.5" font-family="sans-serif" font-size="9" text-anchor="middle">뒤 휠하우스</text>
+<path d="M342 154 H402 V190 H342 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="372.0" y="175.5" font-family="sans-serif" font-size="9" text-anchor="middle">뒤 휠하우스</text>
+<path d="M334 56 H446 V72 H334 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="390.0" y="67.5" font-family="sans-serif" font-size="9" text-anchor="middle">뒤 사이드 멤버</text>
+<path d="M334 128 H446 V144 H334 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="390.0" y="139.5" font-family="sans-serif" font-size="9" text-anchor="middle">뒤 사이드 멤버</text>
+<path d="M334 72 H446 V128 H334 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="390.0" y="103.5" font-family="sans-serif" font-size="9" text-anchor="middle">트렁크 플로어</text>
+<path d="M446 28 H458 V172 H446 Z" fill="none" stroke="#000" stroke-width="1.1"/>
+<text x="20" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 20 100)">프론트 패널</text>
+<text x="33" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 33 100)">라디에이터 서포트</text>
+<text x="47" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 47 100)">크로스 멤버</text>
+<text x="158" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 158 100)">대시 패널</text>
+<text x="326" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 326 100)">패키지 트레이</text>
+<text x="452" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 452 100)">리어 패널</text>
+<text x="139" y="28" font-family="sans-serif" font-size="7" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 139 28)">인사이드</text>
+<text x="139" y="172" font-family="sans-serif" font-size="7" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 139 172)">인사이드</text>
+<text x="102" y="103" font-family="sans-serif" font-size="9" text-anchor="middle" fill="#000" opacity="0.6">엔진룸</text>
+</svg>

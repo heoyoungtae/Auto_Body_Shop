@@ -16,7 +16,6 @@
 <path d="M150 20 H166 V180 H150 Z" fill="none" stroke="#000" stroke-width="1.1"/>
 <path d="M166 20 H318 V180 H166 Z" fill="none" stroke="#000" stroke-width="1.1"/>
 <text x="242.0" y="103.5" font-family="sans-serif" font-size="9" text-anchor="middle">플로어 패널</text>
-<path d="M318 30 H334 V170 H318 Z" fill="none" stroke="#000" stroke-width="1.1"/>
 <path d="M342 10 H402 V46 H342 Z" fill="none" stroke="#000" stroke-width="1.1"/>
 <text x="372.0" y="31.5" font-family="sans-serif" font-size="9" text-anchor="middle">뒤 휠하우스</text>
 <path d="M342 154 H402 V190 H342 Z" fill="none" stroke="#000" stroke-width="1.1"/>
@@ -32,7 +31,6 @@
 <text x="33" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 33 100)">라디에이터 서포트</text>
 <text x="47" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 47 100)">크로스 멤버</text>
 <text x="158" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 158 100)">대시 패널</text>
-<text x="326" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 326 100)">패키지 트레이</text>
 <text x="452" y="100" font-family="sans-serif" font-size="8" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 452 100)">리어 패널</text>
 <text x="139" y="28" font-family="sans-serif" font-size="7" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 139 28)">인사이드</text>
 <text x="139" y="172" font-family="sans-serif" font-size="7" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 139 172)">인사이드</text>

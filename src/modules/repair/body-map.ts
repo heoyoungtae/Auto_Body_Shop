@@ -1,11 +1,12 @@
-// 차량 전개도(차형 6종): 앞·뒤·위·왼쪽·오른쪽 다섯 면을 펼친 그림과 부위 구역, 부위 안 3×3 칸.
+// 차량 전개도(차형 7종): 앞·뒤·위·왼쪽·오른쪽 다섯 면을 펼친 그림 + 안쪽 골격 그림과 부위 구역, 부위 안 3×3 칸.
 // 화면(car-map.tsx)과 서버(입고 도면·진단 줄 검사)가 같이 쓰므로 DB·브라우저를 부르지 않는다.
 // 그림은 실제 차 도면(GetOutlines 무료 도면, CC BY 4.0)을 선화로 바꾼 것이다(엠블럼은 지움). 부위 경계는 거칠게 잡고 실루엣으로 잘라 곡선이 되게 한다.
 import { type ArtBody, type ArtView, CAR_ART } from "./car-art-data";
 import { PICKUP_ART } from "./car-art-pickup";
+import { COUPE_ART } from "./car-art-coupe";
 import { PILLAR_ART } from "./car-art-pillars";
 import { CAR_CUTS } from "./car-art-cuts";
-import { FRAME_ART, FRAME_SHAPES, FRAME_SIL } from "./car-art-frame";
+import { frameArt, FRAME_SHAPES, FRAME_SIL } from "./car-art-frame";
 import { sideText } from "./side-words";
 
 /** frame = 안쪽 골격(위에서 본 골격도, 대표 2026-12-10). 겉 그림 다섯 면 뒤에 따로 */
@@ -195,7 +196,7 @@ export const partName = (part: string, sub?: string | null) => (sub ? `${partLab
 // ── 그림 ─────────────────────────────────────────────
 
 /** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차·픽업만 적재함 부위가 있음) */
-export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", suv: "SUV", van: "승합·미니밴", pickup: "픽업트럭", truck: "소형 화물(1톤)" } as const;
+export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", suv: "SUV", van: "승합·미니밴", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
@@ -204,7 +205,7 @@ export const isBodyType = (s: string | null | undefined): s is BodyType => !!s &
  * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 승합 → SUV → 해치백.
  * 낱말은 띄어쓰기 없이 적고(이름의 띄어쓰기는 무시), 영문·숫자 두 글자 이하(X5·Q7)는 뒤에 다른 글자가 붙으면 안 걸린다. 모르면 null(세단으로 그림)
  */
-export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "van", "suv", "hatch"] as const satisfies readonly BodyType[];
+export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "van", "coupe", "suv", "hatch"] as const satisfies readonly BodyType[];
 export type BodyWords = Record<(typeof BODY_WORD_ORDER)[number], string[]>;
 const range = (pre: string, from: number, to: number, post = "") => Array.from({ length: to - from + 1 }, (_, i) => `${pre}${from + i}${post}`);
 export const DEFAULT_BODY_WORDS: BodyWords = {
@@ -214,6 +215,8 @@ export const DEFAULT_BODY_WORDS: BodyWords = {
   truck: ["포터", "봉고", "라보", "마이티", "트럭", "화물"],
   van: ["스타리아", "스타렉스", "카니발", "쏠라티", "그랜드스타렉스", "코란도투리스모", "로디우스", "트라제", "오딧세이", "시에나", "알파드", "마스터", "스프린터", "PV5"],
   suv: ["싼타페", "투싼", "팰리세이드", "코나", "베뉴", "넥쏘", "아이오닉5", "아이오닉9", "캐스퍼", "쏘렌토", "스포티지", "모하비", "셀토스", "니로", "EV3", "EV5", "EV6", "EV9", "쏘울", "토레스", "렉스턴", "코란도", "티볼리", "액티언", "QM6", "그랑콜레오스", "XM3", "아르카나", "트레일블레이저", "트랙스", "이쿼녹스", "트래버스", "타호", "GV60", "GV70", "GV80", ...range("X", 1, 7), "GLA", "GLB", "GLC", "GLE", "GLS", ...range("Q", 2, 8), ...range("XC", 4, 9, "0"), "RAV4", "CR-V", "CRV", "티구안", "투아렉", "레인지로버", "디스커버리", "랭글러", "체로키", "모델Y", "모델X"],
+  // 쿠페(2도어, 2026-12-10): 뒷도어가 없는 차
+  coupe: ["쿠페", "투스카니", "티뷰론", "제네시스쿠페", "포르테쿱", "쿱", "머스탱", "카마로", "콜벳", "BRZ", "GR86", "MX-5", "Z4", "TT"],
   hatch: ["i30", "i40", "벨로스터", "프라이드", "모닝", "레이", "스파크", "클리오", "골프", "폴로", "미니", "프리우스", "모델3P", "아이오닉", "왜건", "투어링", "에스테이트", "슈팅브레이크"],
 };
 const esc = (c: string) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -268,10 +271,24 @@ const withCut = (shapes: Shape[], c: Record<string, string> | undefined): Shape[
 export const MAP_W = 960;
 export const MAP_H = 440;
 export const MAP_H_FRAME = 684;
-/** 차형마다 없는 골격: 패키지 트레이는 세단만, 트렁크 플로어는 화물·픽업에 없음(적재함 바닥) */
-const frameHas = (body: BodyType, part: string) => (part === "package_tray" ? body === "sedan" : part === "trunk_floor" ? body !== "truck" && body !== "pickup" : true);
+/** 차형마다 없는 골격: 패키지 트레이는 세단·쿠페만, 트렁크 플로어는 화물·픽업에 없음(적재함 바닥) */
+const frameHas = (body: BodyType, part: string) => (part === "package_tray" ? body === "sedan" || body === "coupe" : part === "trunk_floor" ? body !== "truck" && body !== "pickup" : true);
 /** 차형별 그림(픽업은 따로 만든 파일) */
-const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART };
+/** 쿠페 위 모습: 원본 도면에 없어 세단 위 모습을 쓰고, 뒷도어 칸을 앞도어에 합친다(도어가 하나) */
+function coupeTop(top: ArtView): ArtView {
+  const merged = top.shapes
+    .filter((x) => !/^[lr]_r_door$/.test(x.part))
+    .map((x) => {
+      const rd = /^([lr])_f_door$/.exec(x.part) && top.shapes.find((y) => y.part === `${x.part[0]}_r_door`);
+      if (!rd) return x;
+      const [ax, ay, aw, ah] = x.box;
+      const [bx, by, bw, bh] = rd.box;
+      const x0 = Math.min(ax, bx), y0 = Math.min(ay, by), x1 = Math.max(ax + aw, bx + bw), y1 = Math.max(ay + ah, by + bh);
+      return { ...x, d: `${x.d} ${rd.d}`, box: [x0, y0, x1 - x0, y1 - y0] as [number, number, number, number] };
+    });
+  return { ...top, shapes: merged };
+}
+const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) } };
 const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);
@@ -288,7 +305,7 @@ export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
     { view: "top", x: 245, y: 232, w: 470, h: 200, silhouette: b.top.sil, shapes: withAnchor(b.top.shapes, PILLAR_ART[body]?.anchor["top"]), art: art(b.top) },
     { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: withCut(withAnchor(b.rear.shapes, PILLAR_ART[body]?.anchor["rear"]), CAR_CUTS[body]?.rear), art: art(b.rear) },
     // 안쪽 골격: 겉 그림 아래 줄(전체 보기에서는 표시가 있을 때만 그린다, car-map.tsx)
-    { view: "frame", x: 245, y: 472, w: 470, h: 200, silhouette: FRAME_SIL, shapes: FRAME_SHAPES.filter((x) => frameHas(body, x.part)), art: FRAME_ART },
+    { view: "frame", x: 245, y: 472, w: 470, h: 200, silhouette: FRAME_SIL, shapes: FRAME_SHAPES.filter((x) => frameHas(body, x.part)), art: frameArt(body === "sedan" || body === "coupe" ? "sedan" : body === "truck" || body === "pickup" ? "cargo" : "other") },
   ];
   defsCache.set(body, defs);
   return defs;
