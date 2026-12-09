@@ -2,9 +2,11 @@
 // 설정 › 서버: 지금 새 버전 올리기(대표)
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { MODE_LABEL, requestModeChange, requestRollback, requestUpdate, setAutoUpdate } from "@/modules/platform/server-ops";
-import { blockIpManually, setGeoBlock, unblockIp } from "@/modules/platform/security";
-import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
+import { MODE_LABEL, requestModeChange, requestRollback, requestUpdate, serverOpsView, setAutoUpdate } from "@/modules/platform/server-ops";
+import { blockIpManually, noteLoginFail, setGeoBlock, unblockIp } from "@/modules/platform/security";
+import { cancelVault, confirmRecovery, requestVault, revealRecovery } from "@/modules/platform/server-vault";
+import { UserError } from "@/modules/platform/errors";
+import { errorUrl, noticeUrl, requestMeta, requireUser, userMessage } from "../../_lib/session";
 
 export async function requestUpdateAction() {
   const user = await requireUser();
@@ -89,4 +91,49 @@ export async function requestRollbackAction(form: FormData) {
   }
   // 진행·결과는 화면의 되돌리기 칸이 보여 준다
   redirect("/settings/server#rollback");
+}
+
+// 도난 대비(대표 2026-12-10): 예약·취소·복구 열쇠 보기·적어 둠
+export async function requestVaultAction(form: FormData) {
+  const user = await requireUser(["owner"]);
+  const db = await getDb();
+  let when = "";
+  try {
+    const st = (await serverOpsView(db)).status;
+    const r = await requestVault(db, user, st?.vault ?? null, { time: String(form.get("time") ?? ""), password: String(form.get("appPassword") ?? "") });
+    when = new Date(r.runAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  } catch (e) {
+    if (e instanceof UserError && /맞지 않/.test(e.message)) await noteLoginFail(db, (await requestMeta()).ip ?? null).catch(() => {});
+    redirect(errorUrl("/settings/server#vault", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#vault", `도난 대비를 ${when}에 시작하도록 예약했습니다. 그때 앱이 몇 분~1시간 멈추고, 끝나면 알림이 옵니다`));
+}
+export async function cancelVaultAction() {
+  const user = await requireUser(["owner"]);
+  try {
+    await cancelVault(await getDb(), user);
+  } catch (e) {
+    redirect(errorUrl("/settings/server#vault", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#vault", "도난 대비 예약을 취소했습니다"));
+}
+export async function confirmRecoveryAction() {
+  const user = await requireUser(["owner"]);
+  try {
+    await confirmRecovery(await getDb(), user);
+  } catch (e) {
+    redirect(errorUrl("/settings/server#vault", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#vault", "복구 열쇠를 앱에서 지웠습니다. 적어 둔 종이는 미니 PC와 떨어진 안전한 곳에 두세요"));
+}
+/** 복구 열쇠 보기: 앱 비밀번호를 다시 넣으면 돌려준다(화면이 60초 뒤 가림) */
+export async function revealRecoveryAction(_prev: { value?: string; error?: string; at?: number } | null, form: FormData) {
+  const user = await requireUser(["owner"]);
+  const db = await getDb();
+  try {
+    return { value: await revealRecovery(db, user, String(form.get("appPassword") ?? "")), at: Date.now() };
+  } catch (e) {
+    if (e instanceof UserError && /맞지 않/.test(e.message)) await noteLoginFail(db, (await requestMeta()).ip ?? null).catch(() => {});
+    return { error: userMessage(e), at: Date.now() };
+  }
 }

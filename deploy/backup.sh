@@ -6,6 +6,8 @@
 # 4) 결과를 앱에 알린다. 실패하면 대표에게 알림이 간다.
 set -uo pipefail
 cd "$(dirname "$0")"
+# 도난 대비(minipc/vault.sh)로 데이터를 옮기는 중이면 건너뛴다(그 스크립트가 시작 전에 따로 백업함)
+[ -f /run/abs-vault.busy ] && { echo "$(date '+%F %R') 도난 대비 작업 중이라 이번 백업을 건너뜀"; exit 0; }
 set -a; . ./.env; set +a
 dir="$HOME/backups"; mkdir -p "$dir"; chmod 700 "$dir"
 stamp=$(TZ=Asia/Seoul date +%Y%m%d-%H%M)
@@ -39,10 +41,16 @@ fi
 
 if [ "$ok" = 1 ] && [ -n "${BACKUP_COPY_DIR:-}" ]; then
   if [ -d "$BACKUP_COPY_DIR" ] && [ -w "$BACKUP_COPY_DIR" ]; then
+    # 도난 대비가 켜져 있으면(대표 2026-12-10) 사진은 백업 디스크 안의 암호화 칸에 복사하고, 예전 암호화 안 된 사진 복사본은 지운다
+    fdest="$BACKUP_COPY_DIR/files/"; sec=""
+    if grep -q '^abs-vault ' /etc/crypttab 2>/dev/null; then
+      sec=$(sudo bash ./minipc/vault.sh disk-open 2>/dev/null) && [ -d "$sec/files" ] && fdest="$sec/files/" || { sec=""; vol=""; ok=0; msg="$msg, 백업 디스크 암호화 칸 열기 실패(사진 복사 건너뜀)"; }
+    fi
     if cp "$dir/db-$stamp.sql.gz.enc" "$BACKUP_COPY_DIR"/ \
-      && { [ -z "$vol" ] || sudo rsync -a "$(sudo docker volume inspect -f '{{.Mountpoint}}' "$vol")/" "$BACKUP_COPY_DIR/files/"; }; then
-      msg="$msg, 백업 디스크 복사(남은 공간 $(df -h --output=avail "$BACKUP_COPY_DIR" | tail -1 | tr -d ' '))"
-    else
+      && { [ -z "$vol" ] || sudo rsync -a "$(sudo docker volume inspect -f '{{.Mountpoint}}' "$vol")/" "$fdest"; }; then
+      [ -n "$sec" ] && [ -d "$BACKUP_COPY_DIR/files" ] && sudo rm -rf --one-file-system "$BACKUP_COPY_DIR/files"
+      msg="$msg, 백업 디스크 복사${sec:+(사진 암호화)}(남은 공간 $(df -h --output=avail "$BACKUP_COPY_DIR" | tail -1 | tr -d ' '))"
+    elif [ "$ok" = 1 ]; then
       ok=0; msg="$msg, 백업 디스크 복사 실패"
     fi
     find "$BACKUP_COPY_DIR" -maxdepth 1 -name '*.enc' -mtime +60 -delete
