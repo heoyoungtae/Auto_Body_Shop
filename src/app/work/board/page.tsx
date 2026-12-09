@@ -166,14 +166,22 @@ export default async function PartsBoardPage({
             <table className="w-full min-w-[56rem] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-[var(--line-strong)] text-left text-xs text-[var(--muted)]">
-                  <th className="sticky left-0 z-10 w-40 bg-[var(--surface)] py-1.5 pr-2 font-medium">
+                  <th className="sticky left-0 !z-20 w-40 bg-[var(--surface)] py-1.5 pr-2 font-medium">
                     차량 · 출고 약속
                   </th>
                   {tasks.map((t) => (
                     <th
                       key={t}
                       className="whitespace-nowrap border-l border-[var(--line-strong)] px-1.5 py-1.5 font-medium"
-                      style={jam ? { background: JAM_BG[jam.byTask[t].level] } : undefined}
+                      // 제목 줄은 PC에서 위에 붙어 따라오므로 바탕을 불투명하게 칠하고 정체 색을 얹는다(밑 상자 비침 막기)
+                      style={
+                        jam
+                          ? {
+                              backgroundColor: "var(--surface)",
+                              backgroundImage: `linear-gradient(${JAM_BG[jam.byTask[t].level]}, ${JAM_BG[jam.byTask[t].level]})`,
+                            }
+                          : undefined
+                      }
                     >
                       {processLabel(t)}
                       {jam && (
