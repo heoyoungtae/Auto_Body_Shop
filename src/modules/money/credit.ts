@@ -14,7 +14,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { branchDocNo, nextDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
-import { seoulDate } from "@/modules/platform/time";
+import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { billDueDate, creditDueDate, creditWarnings, forwardToBusinessDay, monthlyInvoiceDeadline } from "./credit-rules";
 import { assertOpenDay } from "./lock";
 import { APPROVAL_NO, invoiceNos } from "./tax-invoice-rules";
@@ -40,6 +40,8 @@ export type CreditLine = {
   roNo: string;
   plateNo: string;
   deliveredOn: string;
+  /** 출고 일시(서울, "YYYY-MM-DD HH:mm"). 같은 날 출고 차례·화면 '출고일시'(대표 2026-12-09) */
+  deliveredAt: string;
   totalWon: number;
   supplyWon: number;
   vatWon: number;
@@ -83,6 +85,7 @@ export async function creditLines(db: Db, customerId?: string): Promise<(CreditL
       roNo: ro.docNo,
       plateNo,
       deliveredOn,
+      deliveredAt: st.deliveredAt ? seoulDateTime(st.deliveredAt) : `${deliveredOn} 00:00`,
       totalWon: st.totalWon,
       supplyWon: st.totalWon - st.vatWon,
       vatWon: st.vatWon,

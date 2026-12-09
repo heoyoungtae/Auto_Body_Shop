@@ -12,7 +12,7 @@ import { invoiceTodos } from "@/modules/money/tax-invoice";
 import { seoulDate } from "@/modules/platform/time";
 import { DateRangeField, MiniSelect, TextField } from "../../../_input";
 import { requireUser } from "../../../_lib/session";
-import { SubmitButton } from "../../../_submit";
+import { LiveForm } from "../../../_live-form";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { PrintButton } from "../../../reports/print-button";
 import { AutoSubmit } from "./auto-submit";
@@ -48,10 +48,10 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
   if (!can(user, "money.view")) return <p className="text-sm text-[var(--muted)]">매출처 원장은 상담원·공장장·회계 담당·대표가 봅니다.</p>;
   const today = seoulDate();
   const q = normLedgerQuery(p, today);
-  // 원장·청구할 것 차례: 처음은 최신순, '날짜'·'출고일자' 머리를 누르면 뒤집기(대표 2026-12-05)
-  const asc = p.sort === "asc";
-  const dasc = p.dsort === "asc";
-  const sortQs = (a: boolean, d: boolean) => `${a ? "&sort=asc" : ""}${d ? "&dsort=asc" : ""}`;
+  // 원장·청구할 것 차례: 처음은 오름차순(대표 2026-12-09 "목록 날짜 기본 오름차순으로"), '날짜'·'출고일시' 머리를 누르면 뒤집기
+  const asc = p.sort !== "desc";
+  const dasc = p.dsort !== "desc";
+  const sortQs = (a: boolean, d: boolean) => `${a ? "" : "&sort=desc"}${d ? "" : "&dsort=desc"}`;
   const db = await getDb();
   const r = await arLedger(db, q);
   const ym = today.slice(0, 7);
@@ -70,7 +70,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
     Object.entries({ from: q.from, to: q.to, view: q.view, state: q.state, q: q.q, c: q.customerId ?? "" })
       .filter(([k, v]) => v && k !== (skip === "customerId" ? "c" : skip))
       .map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)
-      .concat(asc ? [<input key="sort" type="hidden" name="sort" value="asc" />] : [], dasc ? [<input key="dsort" type="hidden" name="dsort" value="asc" />] : []);
+      .concat(asc ? [] : [<input key="sort" type="hidden" name="sort" value="desc" />], dasc ? [] : [<input key="dsort" type="hidden" name="dsort" value="desc" />]);
   return (
     <>
       <div className="no-print print:hidden">
@@ -102,8 +102,10 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
             </form>
           </span>
         </PageTitle>
-        <form method="get" className="mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
+        <LiveForm className="mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
           {q.customerId && <input type="hidden" name="c" value={q.customerId} />}
+          {!asc && <input type="hidden" name="sort" value="desc" />}
+          {!dasc && <input type="hidden" name="dsort" value="desc" />}
           <DateRangeField help="ledger.range" fromName="from" toName="to" from={q.from} to={q.to} />
           <span className="flex !flex-none items-center gap-0.5 text-sm">
             {quick.map((x) => (
@@ -120,13 +122,11 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
               <MiniSelect help="ledger.state" name="state" defaultValue={q.state} options={opts(LEDGER_STATES)} />
             </span>
           )}
+          {/* 조회 단추 없이 바꾸면 바로(대표 2026-12-09) */}
           <span className="!min-w-72 !flex-1 !flex-nowrap items-center">
             <TextField help="ledger.q" name="q" defaultValue={q.q} clearable />
-            <span className="!flex-none">
-              <SubmitButton>조회</SubmitButton>
-            </span>
           </span>
-        </form>
+        </LiveForm>
         <ErrorBox message={p.error} />
         {p.notice && <Notice>{p.notice}</Notice>}
         {one && other && (
@@ -192,7 +192,7 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
                   <th className={`${th} text-right`}>잔액</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--line)]">
+              <tbody className="zebra divide-y divide-[var(--line)]">
                 {(asc ? b.entries : [...b.entries].reverse()).map((e, i) => (
                   <tr key={i} className={e.kind === "bill" ? "text-[var(--muted)]" : ""}>
                     <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{e.on}</td>
@@ -258,7 +258,7 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
               <th className={th}>청구서</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--line)]">
+          <tbody className="zebra divide-y divide-[var(--line)]">
             {r.cars.map((l) => (
               <tr key={l.statementId}>
                 <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{l.deliveredOn}</td>
@@ -327,7 +327,7 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
               <th className={th}>청구서</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--line)]">
+          <tbody className="zebra divide-y divide-[var(--line)]">
             {r.docs.map((d) => (
               <tr key={d.id}>
                 <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{d.tradeOn}</td>
@@ -391,7 +391,7 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
               <th className={th}>세금계산서</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--line)]">
+          <tbody className="zebra divide-y divide-[var(--line)]">
             {/* 발행 전 임시 청구서: 맨 위, 보기만(발행·제외는 아래 청구할 것에서, 대표 2026-12-09) */}
             {r.drafts.map((d) => (
               <tr key={`${d.customerId}|${d.from}`} className="bg-[var(--surface-2)]/50">

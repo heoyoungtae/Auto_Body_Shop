@@ -15,7 +15,7 @@ import { EXP_STATUS, payTermLabel } from "@/modules/money/rules";
 import { seoulDate } from "@/modules/platform/time";
 import { DateRangeField, MiniSelect, TextField } from "../../../_input";
 import { requireUser } from "../../../_lib/session";
-import { SubmitButton } from "../../../_submit";
+import { LiveForm } from "../../../_live-form";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { PrintButton } from "../../../reports/print-button";
 import { AutoSubmit } from "../../accounts/ledger/auto-submit";
@@ -98,7 +98,7 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
             </form>
           </span>
         </PageTitle>
-        <form method="get" className="mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
+        <LiveForm className="mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
           {q.supplierId && <input type="hidden" name="s" value={q.supplierId} />}
           <DateRangeField help="ledger.range" fromName="from" toName="to" from={q.from} to={q.to} />
           <span className="flex !flex-none items-center gap-0.5 text-sm">
@@ -116,13 +116,11 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
               <MiniSelect help="ap.state" name="state" defaultValue={q.state} options={opts(AP_STATES)} />
             </span>
           )}
+          {/* 조회 단추 없이 바꾸면 바로(대표 2026-12-09) */}
           <span className="!min-w-72 !flex-1 !flex-nowrap items-center">
             <TextField help="ap.q" name="q" defaultValue={q.q} clearable />
-            <span className="!flex-none">
-              <SubmitButton>조회</SubmitButton>
-            </span>
           </span>
-        </form>
+        </LiveForm>
         <ErrorBox message={p.error} />
         {p.notice && <Notice>{p.notice}</Notice>}
         {one && other && (
@@ -182,7 +180,7 @@ function LedgerTables({ r, all }: { r: R; all: boolean }) {
                   <th className={`${th} text-right`}>잔액</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--line)]">
+              <tbody className="zebra divide-y divide-[var(--line)]">
                 {b.entries.map((e, i) => (
                   <tr key={i}>
                     <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{e.on}</td>
@@ -244,7 +242,7 @@ function ItemsTable({ r, all }: { r: R; all: boolean }) {
               <th className={th}>지급 결의</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--line)]">
+          <tbody className="zebra divide-y divide-[var(--line)]">
             {r.items.map((x) => (
               <tr key={x.id}>
                 <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{x.accruedOn}</td>
@@ -304,7 +302,7 @@ function PaysTable({ r, all }: { r: R; all: boolean }) {
               <th className={th}>보낸 곳</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--line)]">
+          <tbody className="zebra divide-y divide-[var(--line)]">
             {r.pays.map((x) => (
               <tr key={x.id}>
                 <td className="whitespace-nowrap py-1.5 pr-2 tabular-nums">{x.on}</td>

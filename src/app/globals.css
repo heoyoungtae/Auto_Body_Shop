@@ -1133,3 +1133,8 @@ section:has(> .fold-head [data-fold-state="closed"]) > .fold-head { margin-botto
   section > [data-fold-body] { display: block !important; }
   section > .fold-head { margin-bottom: 0.75rem !important; }
 }
+
+/* 목록 격줄 구분(대표 2026-12-09 "목록 격줄 구분"): tbody 에 zebra. 숨긴 줄(더보기·접힌 까닭 줄)은 세지 않는다 */
+.zebra > tr:nth-child(even of :not([hidden]):not(.hidden)) {
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+}
