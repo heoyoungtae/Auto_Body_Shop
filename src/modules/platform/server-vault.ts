@@ -62,10 +62,10 @@ export async function vaultView(db: Db, status: VaultStatus | null, now = Date.n
 function ownerOnly(actor: Actor) {
   if (!actor.roles.includes("owner")) throw new UserError("도난 대비는 대표만 합니다");
 }
-async function checkPassword(db: Db, actor: Actor, password: string, action: string) {
+export async function checkPassword(db: Db, actor: Actor, password: string, action: string, key = KEY) {
   const [u] = await db.select({ hash: appUser.passwordHash, name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
   if (!u || !verifySecret(String(password ?? ""), u.hash)) {
-    await writeAudit(db, { actorId: actor.id, action: `${action}_auth_failed`, entityType: "app_config", entityId: KEY });
+    await writeAudit(db, { actorId: actor.id, action: `${action}_auth_failed`, entityType: "app_config", entityId: key });
     throw new UserError("앱 비밀번호가 맞지 않습니다");
   }
   return u;

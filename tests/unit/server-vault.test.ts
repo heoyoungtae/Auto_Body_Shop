@@ -45,3 +45,25 @@ describe("vault.sh 안전장치", () => {
     expect(readFileSync("deploy/set-env.sh", "utf8")).toMatch(/readlink -f \.env/);
   });
 });
+
+describe("미니 PC 다시 켜기", () => {
+  it("요청은 15분 기다리고, 받아 간 뒤 20분까지 '다시 켜는 중'", async () => {
+    const { rebootState } = await import("@/modules/platform/server-reboot");
+    const t0 = Date.parse("2026-12-10T02:00:00+09:00");
+    const req = { at: new Date(t0).toISOString(), by: "u", taken: null };
+    expect(rebootState({ req }, t0 + 60_000).waiting).toBe(true);
+    expect(rebootState({ req }, t0 + 16 * 60_000).waiting).toBe(false);
+    const taken = { ...req, taken: new Date(t0 + 5_000).toISOString() };
+    expect(rebootState({ req: taken }, t0 + 5 * 60_000).running).toBe(true);
+    expect(rebootState({ req: taken }, t0 + 30 * 60_000).late).toBe(true);
+    const done = rebootState({ req: taken, result: { at: new Date(t0 + 3 * 60_000).toISOString(), ok: true, message: "" } }, t0 + 5 * 60_000);
+    expect(done.running || done.late).toBe(false);
+  });
+  it("agent.sh 는 컨테이너를 손으로 멈추지 않고 다시 켠다", () => {
+    const sh = readFileSync("deploy/minipc/agent.sh", "utf8");
+    const part = sh.slice(sh.indexOf(".rebootGo // false' <<<\"${res:-null}\" 2>/dev/null)\" = true ]; then"));
+    const block = part.slice(0, part.indexOf("\nfi\n"));
+    expect(block).toContain("systemctl reboot");
+    expect(block).not.toMatch(/docker compose (stop|down)/);
+  });
+});

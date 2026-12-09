@@ -5,6 +5,7 @@ import { getDb } from "@/db/runtime";
 import { MODE_LABEL, requestModeChange, requestRollback, requestUpdate, serverOpsView, setAutoUpdate } from "@/modules/platform/server-ops";
 import { blockIpManually, noteLoginFail, setGeoBlock, unblockIp } from "@/modules/platform/security";
 import { cancelVault, confirmRecovery, requestVault, revealRecovery } from "@/modules/platform/server-vault";
+import { requestReboot } from "@/modules/platform/server-reboot";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requestMeta, requireUser, userMessage } from "../../_lib/session";
 
@@ -136,4 +137,17 @@ export async function revealRecoveryAction(_prev: { value?: string; error?: stri
     if (e instanceof UserError && /맞지 않/.test(e.message)) await noteLoginFail(db, (await requestMeta()).ip ?? null).catch(() => {});
     return { error: userMessage(e), at: Date.now() };
   }
+}
+
+// 미니 PC 다시 켜기(대표 2026-12-10)
+export async function requestRebootAction(form: FormData) {
+  const user = await requireUser(["owner"]);
+  const db = await getDb();
+  try {
+    await requestReboot(db, user, String(form.get("appPassword") ?? ""));
+  } catch (e) {
+    if (e instanceof UserError && /맞지 않/.test(e.message)) await noteLoginFail(db, (await requestMeta()).ip ?? null).catch(() => {});
+    redirect(errorUrl("/settings/server#reboot", userMessage(e)));
+  }
+  redirect("/settings/server#reboot");
 }

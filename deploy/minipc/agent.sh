@@ -372,9 +372,29 @@ if [ -f "$STATE/vault-result.json" ]; then
   fi
 fi
 
+# 미니 PC 다시 켜기 결과(대표 2026-12-10): 다시 켜진 뒤 앱이 열리면 켠 시각과 암호화 저장 공간이 열렸는지 알린다
+if [ -f "$STATE/reboot-pending" ]; then
+  rsent=$(tr -dc 0-9 < "$STATE/reboot-pending" 2>/dev/null); btime=$(awk '/^btime/{print $2}' /proc/stat 2>/dev/null)
+  rmsg=""; rok=true
+  if [ -z "$rsent" ]; then rm -f "$STATE/reboot-pending"
+  elif [ -n "$btime" ] && [ "$btime" -gt "$rsent" ]; then
+    rmsg="켠 시각 $(TZ=Asia/Seoul date -d "@$btime" '+%m-%d %H:%M')."
+    if grep -q '^abs-vault ' /etc/crypttab 2>/dev/null; then
+      if mountpoint -q /srv/abs-vault; then rmsg="$rmsg 보안 칩이 암호화 저장 공간을 저절로 열었습니다"; else rok=false; rmsg="$rmsg 암호화 저장 공간이 열리지 않았습니다"; fi
+    fi
+  elif [ $(( $(date +%s) - rsent )) -gt 1800 ]; then
+    rok=false; rmsg="30분이 지나도 다시 켜지지 않았습니다. 미니 PC 전원 단추를 길게 눌러 끈 뒤 다시 켜 보세요"
+  fi
+  if [ -n "$rmsg" ]; then
+    echo "$(TZ=Asia/Seoul date '+%F %R') 다시 켜기 결과: $rok $rmsg" >> "$HOME/reboot.log"
+    rres=$(post "$(jq -nc --argjson ok $rok --arg m "$rmsg" '{rebootResult:{ok:$ok,message:$m}}')") || rres=""
+    [ "$(jq -r '.rebootStored // false' <<<"${rres:-null}" 2>/dev/null)" = true ] && rm -f "$STATE/reboot-pending"
+  fi
+fi
+
 # 올리기 요청은 1분을 기다리지 않게(대표 2026-11-20): 할 일이 없으면 이 차례가 끝나기 전(시작 50초까지) 5초마다 요청만 묻는다.
 # 같은 PC 안에서 오가는 짧은 확인이고, 요청이 없으면 앱은 아무것도 저장하지 않는다. 다음 차례와 겹치지 않게 50초에서 멈춘다
-while [ -z "$want" ] && [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ -z "$(jq -r '.modeTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ -z "$(jq -r '.rollbackTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ "$(jq -r '.vaultGo // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ "$SECONDS" -lt 50 ]; do
+while [ -z "$want" ] && [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ -z "$(jq -r '.modeTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ -z "$(jq -r '.rollbackTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ "$(jq -r '.vaultGo // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ "$(jq -r '.rebootGo // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ "$SECONDS" -lt 50 ]; do
   sleep 5
   res=$(post '{"poll":true}') || res=""
 done
@@ -417,6 +437,18 @@ if [ "$(jq -r '.vaultGo // false' <<<"${res:-null}" 2>/dev/null)" = true ]; then
     fi
     sleep 10
   done
+  return 0
+fi
+
+# 미니 PC 다시 켜기(대표 2026-12-10): 앱 설정 › 서버의 단추. 새 버전 올리기·되돌리기·도난 대비·백업이 끝나길 기다린 뒤 다시 켠다.
+# 컨테이너는 손으로 멈추지 않는다(멈춘 컨테이너는 다시 켠 뒤 저절로 안 열린다). 데이터베이스는 미리 기록을 디스크에 써 두어 빨리 닫히게 한다
+if [ "$(jq -r '.rebootGo // false' <<<"${res:-null}" 2>/dev/null)" = true ]; then
+  for i in $(seq 1 180); do pgrep -f 'minipc/(update|rollback|vault)\.sh|backup\.sh|restore-check\.sh' >/dev/null || [ -e /run/abs-vault.busy ] || break; sleep 10; done
+  echo "$(TZ=Asia/Seoul date '+%F %R') 앱 설정에서 미니 PC 다시 켜기" >> "$HOME/reboot.log"
+  date +%s > "$STATE/reboot-pending"
+  timeout 60 docker compose exec -T db psql -U shop -d shop -qc CHECKPOINT >> "$HOME/reboot.log" 2>&1
+  sync
+  systemctl reboot >> "$HOME/reboot.log" 2>&1
   return 0
 fi
 
