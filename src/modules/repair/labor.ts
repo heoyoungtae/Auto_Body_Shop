@@ -2,7 +2,7 @@
 // 기본값은 개업 전 '제안값'이다. 공장장이 표준 시간을 정하고 대표가 승인해 바꾼다(설정 › 공임 기준표, 이력 남음).
 // 화면에서도 쓰므로 DB 를 부르지 않는다(읽기·저장은 labor-store.ts).
 
-export type PartGroup = "bumper" | "hood" | "roof" | "trunk" | "door" | "fender" | "quarter" | "mirror" | "glass" | "wheel" | "sill" | "lamp" | "grille" | "pillar";
+export type PartGroup = "bumper" | "hood" | "roof" | "trunk" | "door" | "fender" | "quarter" | "mirror" | "glass" | "wheel" | "sill" | "lamp" | "grille" | "pillar" | "frame";
 
 export const GROUP_LABEL: Record<PartGroup, string> = {
   bumper: "범퍼",
@@ -19,10 +19,15 @@ export const GROUP_LABEL: Record<PartGroup, string> = {
   lamp: "램프",
   grille: "그릴",
   pillar: "필러",
+  frame: "골격(안쪽)",
 };
 
+/** 안쪽 골격 부위 id(body-map BODY_PARTS 끝) */
+const FRAME_IDS = /^(radiator_support|front_panel|cross_member|dash_panel|floor_panel|package_tray|trunk_floor|rear_panel|[lr]_(inside|f_member|r_member|f_wheelhouse|r_wheelhouse))$/;
 /** 차체 도면 부위 → 공임 묶음 */
 export function partGroup(part: string): PartGroup {
+  // 안쪽 골격(라디에이터 서포트·멤버·휠하우스 등, 대표 2026-12-10)을 먼저 본다(이름에 door·wheel 이 섞이지 않게)
+  if (FRAME_IDS.test(part)) return "frame";
   if (part.endsWith("bumper")) return "bumper";
   if (part === "hood") return "hood";
   if (part === "roof") return "roof";
@@ -81,6 +86,7 @@ const BASE: LaborDef[] = [
   // 도면에 없는 부위(견적에서 골라 넣음)
   price("PNT-sill", "도장(기타 부위)", "사이드실(로커패널, 한쪽)", 180_000),
   price("PNT-pillar", "도장(기타 부위)", "필러(A·B·C·D, 1개)", 120_000),
+  price("PNT-frame", "도장(기타 부위)", "골격(방청·실러 포함, 1곳)", 80_000),
   price("PNT-spoiler", "도장(기타 부위)", "스포일러", 120_000),
   price("PNT-molding", "도장(기타 부위)", "몰딩·가니시(1개)", 60_000),
   price("PNT-wheel", "도장(기타 부위)", "휠 도장(1개)", 120_000, "휠 복원(판금) 뒤 도장"),
@@ -105,6 +111,7 @@ const BASE: LaborDef[] = [
   hours("SHT-wheel", "판금(부분, 패널당)", "휠 복원", 60),
   hours("SHT-sill", "판금(부분, 패널당)", "사이드실(로커패널)", 150),
   hours("SHT-pillar", "판금(부분, 패널당)", "필러", 180),
+  hours("SHT-frame", "판금(부분, 패널당)", "골격 교정(1곳, 라디에이터 서포트·멤버·휠하우스 등)", 240),
   // 탈부착(교환할 때)
   hours("RR-bumper", "탈부착(교환)", "범퍼", 60),
   hours("RR-hood", "탈부착(교환)", "후드", 50),
@@ -114,6 +121,7 @@ const BASE: LaborDef[] = [
   hours("RR-quarter", "탈부착(교환)", "뒤펜더(쿼터, 절단·용접)", 480),
   hours("RR-roof", "탈부착(교환)", "지붕(절단·용접)", 600),
   hours("RR-pillar", "탈부착(교환)", "필러(절단·용접, 1개)", 480),
+  hours("RR-frame", "탈부착(교환)", "골격(절단·용접, 1개. 볼트로 붙은 라디에이터 서포트는 시간을 줄여 적음)", 600),
   hours("RR-mirror", "탈부착(교환)", "사이드미러", 30),
   hours("RR-glass", "탈부착(교환)", "유리", 90),
   hours("RR-wheel", "탈부착(교환)", "휠", 20),

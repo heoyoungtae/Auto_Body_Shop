@@ -43,6 +43,18 @@ const GROUP_LABEL: Record<string, string> = {
   roof: "루프",
   grille: "그릴",
   wheel: "휠",
+  // 안쪽 골격(2026-12-10)
+  radiator_support: "라디에이터 서포트",
+  front_panel: "프론트 패널",
+  cross_member: "크로스 멤버",
+  inside: "인사이드 패널(에이프런)",
+  member: "사이드 멤버(앞·뒤를 적지 않으면 묻습니다)",
+  wheelhouse: "휠하우스(안쪽 골격, 앞·뒤를 적지 않으면 묻습니다)",
+  dash_panel: "대시 패널",
+  floor_panel: "플로어 패널",
+  trunk_floor: "트렁크 플로어",
+  rear_panel: "리어 패널",
+  package_tray: "패키지 트레이",
 };
 const SIDE_MEANS: Record<string, string> = { "side:l": "왼쪽(운전석)", "side:r": "오른쪽(조수석)", "side:both": "양쪽", "fr:f": "앞", "fr:r": "뒤", "fr:both": "앞뒤 둘 다" };
 

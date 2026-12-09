@@ -118,3 +118,18 @@ describe("번호 ①②", () => {
     expect(zonesFromText("① 후드 긁힘\n② 지붕 찌그러짐", [], "sedan", "D").map((z) => z.part)).toEqual(["hood", "roof"]);
   });
 });
+
+describe("안쪽 골격 글 읽기(2026-12-10)", () => {
+  it("라디에이터 서포트·인사이드 패널·사이드 멤버·휠하우스·트렁크 플로어", () => {
+    expect(partsIn("라디에이터 서포트 교환").parts).toEqual(["radiator_support"]);
+    expect(partsIn("운전석 인사이드 패널 판금").parts).toEqual(["l_inside"]);
+    expect(partsIn("조수석 앞 사이드멤버 교정").parts).toEqual(["r_f_member"]);
+    expect(partsIn("좌 리어멤버").parts).toEqual(["l_r_member"]);
+    expect(partsIn("조수석 뒤 휠하우스 판금").parts).toEqual(["r_r_wheelhouse"]);
+    expect(partsIn("트렁크 플로어 교환").parts).toEqual(["trunk_floor"]);
+    expect(partsIn("리어패널 판금").parts).toEqual(["rear_panel"]);
+    // 휠하우스 몰딩은 겉 펜더 쪽 부품
+    expect(partsIn("운 앞 휠하우스 몰딩 긁힘").parts).toEqual(["l_f_fender"]);
+    expect(partsIn("운전석 휠하우스").issues[0]).toMatch(/앞·뒤/);
+  });
+});

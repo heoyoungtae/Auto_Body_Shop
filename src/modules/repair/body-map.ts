@@ -5,9 +5,11 @@ import { type ArtBody, type ArtView, CAR_ART } from "./car-art-data";
 import { PICKUP_ART } from "./car-art-pickup";
 import { PILLAR_ART } from "./car-art-pillars";
 import { CAR_CUTS } from "./car-art-cuts";
+import { FRAME_ART, FRAME_SHAPES, FRAME_SIL } from "./car-art-frame";
 import { sideText } from "./side-words";
 
-export const VIEWS = ["right", "top", "left", "front", "rear"] as const;
+/** frame = 안쪽 골격(위에서 본 골격도, 대표 2026-12-10). 겉 그림 다섯 면 뒤에 따로 */
+export const VIEWS = ["right", "top", "left", "front", "rear", "frame"] as const;
 export type View = (typeof VIEWS)[number];
 export const isView = (s: string): s is View => (VIEWS as readonly string[]).includes(s);
 
@@ -17,6 +19,7 @@ export const VIEW_LABEL: Record<View, string> = {
   left: "운전석 쪽 옆",
   front: "앞모습",
   rear: "뒷모습",
+  frame: "안쪽 골격",
 };
 /** 그림 위 안내(좌우 혼동 방지). 차의 좌우는 운전석·조수석으로 부른다(대표 2026-12-03), '왼쪽·오른쪽'은 그림 속 방향 */
 export const VIEW_HINT: Record<View, string> = {
@@ -25,6 +28,7 @@ export const VIEW_HINT: Record<View, string> = {
   left: "차 앞이 왼쪽",
   front: "그림 왼쪽이 조수석",
   rear: "그림 왼쪽이 운전석",
+  frame: "범퍼·외판을 떼면 보이는 뼈대, 앞이 왼쪽·위쪽이 조수석",
 };
 
 /** 부위 목록. id 는 예전 도면과 같다(저장된 진단 줄·견적이 그대로 읽힘). 사이드실부터는 전개도에서, 적재함은 화물차·픽업 그림에서, 필러는 옆모습에서 새로 생긴 부위 */
@@ -66,7 +70,32 @@ export const BODY_PARTS: { id: string; label: string }[] = [
   ...(["l", "r"] as const).flatMap((s) =>
     (["A", "B", "C", "D"] as const).map((k) => ({ id: `${s}_${k.toLowerCase()}_pillar`, label: `${s === "l" ? "왼쪽" : "오른쪽"} ${k}필러` })),
   ),
+  // 안쪽 골격(대표 2026-12-10): 법정 성능·상태점검기록부 외판 1랭크 라디에이터 서포트 + 주요 골격 A·B·C랭크. '안쪽 골격' 그림에만
+  ...FRAME_PARTS_LIST(),
 ];
+function FRAME_PARTS_LIST(): { id: string; label: string }[] {
+  const lr = (id: string, label: string) => [
+    { id: `l_${id}`, label: `왼쪽 ${label}` },
+    { id: `r_${id}`, label: `오른쪽 ${label}` },
+  ];
+  return [
+    { id: "radiator_support", label: "라디에이터 서포트" },
+    { id: "front_panel", label: "프론트 패널" },
+    { id: "cross_member", label: "크로스 멤버" },
+    ...lr("inside", "인사이드 패널"),
+    ...lr("f_member", "앞 사이드 멤버"),
+    ...lr("f_wheelhouse", "앞 휠하우스"),
+    { id: "dash_panel", label: "대시 패널" },
+    { id: "floor_panel", label: "플로어 패널" },
+    ...lr("r_wheelhouse", "뒤 휠하우스"),
+    ...lr("r_member", "뒤 사이드 멤버"),
+    { id: "package_tray", label: "패키지 트레이" },
+    { id: "trunk_floor", label: "트렁크 플로어" },
+    { id: "rear_panel", label: "리어 패널" },
+  ];
+}
+/** 안쪽 골격 부위(겉 그림에 없고 '안쪽 골격' 그림에만) */
+export const isFramePart = (id: string) => FRAME_SHAPES.some((s) => s.part === id);
 export const isPart = (id: string) => BODY_PARTS.some((p) => p.id === id);
 /** 부위 이름. 좌우는 운전석·조수석으로 보인다(sideText, 대표 2026-12-03). 목록의 label 은 예전 말 그대로 둔다 */
 export const partLabel = (id: string) => sideText(BODY_PARTS.find((p) => p.id === id)?.label ?? id);
@@ -90,6 +119,8 @@ const SUB = {
   wheel: ["휠 림", "휠 캡", "타이어 옆면", "휠 센터 캡", "휠 너트"],
   // 적재함 옆판: 1톤 화물(측판·기둥·로프 고리)과 픽업(휠 아치·주유구·레일)을 같이 쓴다
   pillar: ["필러 외판", "필러 몰딩·가니시", "루프 사이드 몰딩", "필러 안쪽 트림"],
+  member: ["사이드 멤버", "멤버 끝(크래시 박스)", "엔진 마운트 자리"],
+  wheelhouse: ["휠하우스 패널", "쇼크업소버 자리(스트럿 타워)"],
   bed: ["적재함 옆판(측판)", "휠 아치 몰딩", "주유구 도어", "적재함 레일·몰딩", "옆판 기둥", "로프 고리", "옆 가드(사이드 가드)", "적재함 앞판", "캡 뒤판"],
 };
 export const SUB_PARTS: Record<string, string[]> = {
@@ -105,8 +136,21 @@ export const SUB_PARTS: Record<string, string[]> = {
   r_bed: SUB.bed,
   bed_gate: ["뒷문 판", "뒷문 손잡이", "뒷문 잠금 고리", "뒷문 경첩", "후방 카메라", "뒷 가드(리어 가드)"],
   bed_floor: ["바닥판", "바닥 보강재", "적재함 라이너", "적재함 덮개", "롤바(스포츠바)"],
+  radiator_support: ["라디에이터 서포트", "후드 잠금 고리 자리", "헤드램프 받침"],
+  front_panel: ["프론트 패널(용접)", "앞 보강판"],
+  cross_member: ["앞 크로스 멤버", "뒤 크로스 멤버", "서브 프레임"],
+  dash_panel: ["대시 패널", "카울 안쪽"],
+  floor_panel: ["플로어 패널", "센터 터널", "시트 크로스 멤버"],
+  package_tray: ["패키지 트레이"],
+  trunk_floor: ["트렁크 플로어", "스페어타이어 자리"],
+  rear_panel: ["리어 패널(백 패널)", "뒷 보강판"],
   ...Object.fromEntries(
     ["l", "r"].flatMap((s) => [
+      [`${s}_inside`, ["인사이드 패널(에이프런)", "에이프런 보강판"]],
+      [`${s}_f_member`, SUB.member],
+      [`${s}_r_member`, SUB.member],
+      [`${s}_f_wheelhouse`, SUB.wheelhouse],
+      [`${s}_r_wheelhouse`, SUB.wheelhouse],
       [`${s}_f_door`, SUB.door],
       [`${s}_r_door`, SUB.door],
       [`${s}_f_fender`, SUB.fender],
@@ -220,9 +264,12 @@ const withAnchor = (shapes: Shape[], a: Record<string, Record<string, [number, n
 /** 오려 낸 부품 모양(car-art-cuts.ts) 붙이기 */
 const withCut = (shapes: Shape[], c: Record<string, string> | undefined): Shape[] => (c ? shapes.map((x) => (c[x.part] ? { ...x, cut: c[x.part] } : x)) : shapes);
 
-/** 전체 그림 960×620 안의 다섯 면 위치 */
+/** 전체 그림 960×440 안의 다섯 면 위치. 안쪽 골격까지 그리면 높이 MAP_H_FRAME */
 export const MAP_W = 960;
 export const MAP_H = 440;
+export const MAP_H_FRAME = 684;
+/** 차형마다 없는 골격: 패키지 트레이는 세단만, 트렁크 플로어는 화물·픽업에 없음(적재함 바닥) */
+const frameHas = (body: BodyType, part: string) => (part === "package_tray" ? body === "sedan" : part === "trunk_floor" ? body !== "truck" && body !== "pickup" : true);
 /** 차형별 그림(픽업은 따로 만든 파일) */
 const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART };
 const defsCache = new Map<BodyType, ViewDef[]>();
@@ -240,6 +287,8 @@ export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
     { view: "front", x: 14, y: 248, w: 200, h: 170, silhouette: b.front.sil, shapes: withCut(withAnchor(b.front.shapes, PILLAR_ART[body]?.anchor["front"]), CAR_CUTS[body]?.front), art: art(b.front) },
     { view: "top", x: 245, y: 232, w: 470, h: 200, silhouette: b.top.sil, shapes: withAnchor(b.top.shapes, PILLAR_ART[body]?.anchor["top"]), art: art(b.top) },
     { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: withCut(withAnchor(b.rear.shapes, PILLAR_ART[body]?.anchor["rear"]), CAR_CUTS[body]?.rear), art: art(b.rear) },
+    // 안쪽 골격: 겉 그림 아래 줄(전체 보기에서는 표시가 있을 때만 그린다, car-map.tsx)
+    { view: "frame", x: 245, y: 472, w: 470, h: 200, silhouette: FRAME_SIL, shapes: FRAME_SHAPES.filter((x) => frameHas(body, x.part)), art: FRAME_ART },
   ];
   defsCache.set(body, defs);
   return defs;
@@ -253,7 +302,7 @@ export const partsOf = (body: BodyType = "sedan") => BODY_PARTS.filter((p) => vi
 
 /** 부위가 나오는 면(처음 것이 대표 면). 차형을 안 주면 어느 차형에든 나오는 면(저장 값 검사용) */
 export function viewsOf(part: string, body?: BodyType): View[] {
-  const order: View[] = part.startsWith("l_") ? ["left", "top", "front", "rear"] : part.startsWith("r_") && part !== "r_bumper" ? ["right", "top", "front", "rear"] : ["top", "front", "rear", "left", "right"];
+  const order: View[] = part.startsWith("l_") ? ["left", "top", "front", "rear", "frame"] : part.startsWith("r_") && part !== "r_bumper" ? ["right", "top", "front", "rear", "frame"] : ["top", "front", "rear", "left", "right", "frame"];
   const bodies = body ? [body] : (Object.keys(ART) as BodyType[]);
   return order.filter((v) => bodies.some((b) => viewDef(v, b).shapes.some((s) => s.part === part)));
 }
@@ -283,6 +332,7 @@ const AXES: Record<View, { rows: [string, string, string]; cols: [string, string
   top: { rows: ["조수석 쪽", "가운데", "운전석 쪽"], cols: ["앞", "가운데", "뒤"] },
   front: { rows: ["위", "가운데", "아래"], cols: ["조수석 쪽", "가운데", "운전석 쪽"] },
   rear: { rows: ["위", "가운데", "아래"], cols: ["운전석 쪽", "가운데", "조수석 쪽"] },
+  frame: { rows: ["조수석 쪽", "가운데", "운전석 쪽"], cols: ["앞", "가운데", "뒤"] },
 };
 export const CELLS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
 export function cellLabel(view: View, cell: number): string {

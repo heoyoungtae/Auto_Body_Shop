@@ -89,7 +89,7 @@ describe("차형", () => {
     expect(partsOf("sedan").map((p) => p.id)).not.toContain("l_bed");
     // 세단·SUV 등은 적재함 말고 모든 부위
     // (세단은 D필러가 없다. 해치백(왜건)은 뒤측면 유리 뒤가 D, 대표 2026-12-04)
-    for (const b of ["sedan", "hatch", "suv", "van"] as BodyType[]) expect(partsOf(b).length, b).toBe(BODY_PARTS.length - 4 - (b === "sedan" ? 2 : 0));
+    for (const b of ["sedan", "hatch", "suv", "van"] as BodyType[]) expect(partsOf(b).length, b).toBe(BODY_PARTS.length - 4 - (b === "sedan" ? 2 : 1)); // 세단: D필러 2개 없음, 그 밖: 패키지 트레이(세단만) 없음
     expect(viewsOf("l_bed", "truck")[0]).toBe("left");
     expect(viewsOf("trunk", "suv")).toContain("left");
     expect(viewsOf("trunk", "sedan")).not.toContain("left");
@@ -172,5 +172,22 @@ describe("번호 올릴 면(shownView)", () => {
         }
       }
     }
+  });
+});
+
+describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 부위)", () => {
+  it("모든 차형에 골격 그림이 있고, 패키지 트레이는 세단만·트렁크 플로어는 화물·픽업에 없다", () => {
+    for (const b of Object.keys(BODY_TYPES) as BodyType[]) {
+      const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
+      const ids = frame.shapes.map((s) => s.part);
+      for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan");
+      expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
+    }
+    expect(viewsOf("radiator_support")).toEqual(["frame"]);
+    expect(viewsOf("l_f_member")).toEqual(["frame"]);
+    expect(partName("l_f_member", null)).toBe("운전석 앞 사이드 멤버");
+    expect(partName("r_inside", null)).toBe("조수석 인사이드 패널");
+    expect(cellLabel("frame", 6)).toBe("운전석 쪽 앞");
   });
 });

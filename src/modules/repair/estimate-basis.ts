@@ -54,6 +54,25 @@ export const DEFAULT_PART_ORDER: string[] = [
   "l_taillamp",
   "r_taillamp",
   "r_bumper",
+  // 안쪽 골격(대표 2026-12-10): 겉 부위 다음에 앞에서 뒤로, 운전석 먼저
+  "radiator_support",
+  "front_panel",
+  "cross_member",
+  "l_inside",
+  "r_inside",
+  "l_f_member",
+  "r_f_member",
+  "l_f_wheelhouse",
+  "r_f_wheelhouse",
+  "dash_panel",
+  "floor_panel",
+  "l_r_wheelhouse",
+  "r_r_wheelhouse",
+  "l_r_member",
+  "r_r_member",
+  "package_tray",
+  "trunk_floor",
+  "rear_panel",
 ];
 
 /** 부위가 차의 앞뒤 어디쯤인지(설정 표의 묶음 머리). 차례와 상관없이 부위마다 정해져 있다 */
@@ -63,6 +82,7 @@ export const PART_AREAS = {
   middle: "가운데",
   rearSide: "뒤쪽 옆",
   rear: "뒤",
+  frame: "안쪽 골격",
 } as const;
 export type PartArea = keyof typeof PART_AREAS;
 const AREA_OF: Record<string, PartArea> = {};
@@ -72,6 +92,7 @@ for (const [area, ids] of [
   ["middle", ["l_f_door", "r_f_door", "l_b_pillar", "r_b_pillar", "roof", "l_sill", "r_sill", "l_r_door", "r_r_door"]],
   ["rearSide", ["l_c_pillar", "r_c_pillar", "l_d_pillar", "r_d_pillar", "l_quarter", "r_quarter", "l_r_wheel", "r_r_wheel", "l_bed", "r_bed", "bed_floor"]],
   ["rear", ["rear_glass", "trunk", "bed_gate", "l_taillamp", "r_taillamp", "r_bumper"]],
+  ["frame", ["radiator_support", "front_panel", "cross_member", "l_inside", "r_inside", "l_f_member", "r_f_member", "l_f_wheelhouse", "r_f_wheelhouse", "dash_panel", "floor_panel", "l_r_wheelhouse", "r_r_wheelhouse", "l_r_member", "r_r_member", "package_tray", "trunk_floor", "rear_panel"]],
 ] as const)
   for (const id of ids) AREA_OF[id] = area;
 export const areaOf = (part: string): PartArea => AREA_OF[part] ?? "middle";

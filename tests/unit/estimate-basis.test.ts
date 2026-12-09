@@ -34,7 +34,9 @@ describe("견적 기준", () => {
     expect(at("f_bumper")).toBe(0);
     expect(at("r_f_fender")).toBeLessThan(at("l_f_door"));
     expect(at("r_r_door")).toBeLessThan(at("l_quarter"));
-    expect(DEFAULT_PART_ORDER.at(-1)).toBe("r_bumper");
+    // 겉 부위는 뒷범퍼로 끝나고, 안쪽 골격(2026-12-10)이 그 뒤에 앞에서 뒤로
+    expect(at("r_bumper") + 1).toBe(at("radiator_support"));
+    expect(DEFAULT_PART_ORDER.at(-1)).toBe("rear_panel");
   });
 
   it("진단 번호를 부위 차례로(같은 부위는 지금 번호 차례)", () => {
