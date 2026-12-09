@@ -1,11 +1,11 @@
 // 수리 건 '작업' 패널 그림·진행표 값 읽기(work-map.ts). 파츠×작업 방식 작업 지시서일 때만(예전 공정 방식은 null → 예전 그림).
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, estimateLine, rscLog, workOrder, workplace, workStep } from "@/db/schema";
+import { appUser, estimateLine, inspection, repairOrder, rscLog, workOrder, workplace, workStep } from "@/db/schema";
 import { lineLabeler } from "./item-link";
 import { loadPartsTask } from "./parts-task-store";
 import { sideText } from "./side-words";
-import { damageStates, workMapRows, type WmCell, type WmDamage, type WmLine } from "./work-map";
+import { damageStates, inspectState, workMapRows, type WmCell, type WmDamage, type WmLine } from "./work-map";
 
 export async function roWorkMap(db: Db, roId: string, damages: WmDamage[]) {
   const [w] = await db.select().from(workOrder).where(eq(workOrder.repairOrderId, roId)).orderBy(desc(workOrder.createdAt)).limit(1);
@@ -38,5 +38,13 @@ export async function roWorkMap(db: Db, roId: string, damages: WmDamage[]) {
   const noOf = lineLabeler(damages);
   const rows = workMapRows(cells, lines, damages, { detachKinds: cfg.detachKinds }, { rscPlace, small: cfg.small, label: (l) => `${noOf(l)} ${sideText(l.name)}` });
   rows.sort((a, b) => Number(b.body) - Number(a.body) || (a.seq ?? 999) - (b.seq ?? 999));
-  return { rows, damageState: damageStates(rows, cells, lines) };
+  // 최종 검사(차 한 대에 회차마다 한 번): 표 아래 한 줄
+  const [ins, [ro]] = await Promise.all([
+    db.select({ round: inspection.round, inspector: inspection.inspector, result: inspection.result, startedAt: inspection.startedAt, judgedAt: inspection.judgedAt }).from(inspection).where(eq(inspection.workOrderId, w.id)),
+    db.select({ status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, roId)),
+  ]);
+  const insIds = [...new Set(ins.map((x) => x.inspector))].filter((x) => !nm.has(x));
+  if (insIds.length) for (const u of await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, insIds))) nm.set(u.id, u.name);
+  const inspect = inspectState(ins.map((x) => ({ round: x.round, who: nm.get(x.inspector) ?? null, result: x.result, startedAt: x.startedAt, judgedAt: x.judgedAt })), ro?.status ?? "");
+  return { rows, damageState: damageStates(rows, cells, lines), inspect };
 }

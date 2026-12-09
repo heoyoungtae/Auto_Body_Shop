@@ -56,6 +56,22 @@ export type WmRow = {
   who: string | null;
   place: string | null;
 };
+/** 표 아래 '최종 검사' 한 줄: 검사 전 · 검사 중(검사자) · 합격/불합격(검사자·날짜) · 건너뜀(간소화) */
+export type WmInspect =
+  | { kind: "before" }
+  | { kind: "skipped" }
+  | { kind: "doing" | "pass" | "fail"; round: number; who: string | null; at: Date | null };
+
+/** 최종 검사 상태 고르기: 마지막 회차가 있으면 그것, 없으면 작업이 다 끝나 출고 대기 이후면 건너뜀 */
+export function inspectState(
+  rounds: { round: number; who: string | null; result: string | null; startedAt: Date; judgedAt: Date | null }[],
+  roStatus: string,
+): WmInspect {
+  const last = [...rounds].sort((a, b) => b.round - a.round)[0];
+  if (last) return { kind: last.result === "pass" ? "pass" : last.result === "fail" ? "fail" : "doing", round: last.round, who: last.who, at: last.judgedAt ?? last.startedAt };
+  return roStatus === "ready" || roStatus === "delivered" ? { kind: "skipped" } : { kind: "before" };
+}
+
 export type WorkMapCfg = { detachKinds: LineKind[] };
 export const DEFAULT_DETACH_KINDS: LineKind[] = ["detach", "part"];
 
@@ -112,7 +128,9 @@ export function workMapRows(
     const now = active ? { process: active, doing: true, since: tasks[active]!.since } : next ? { process: next, doing: false, since: null } : null;
     const lastDone = [...cs].filter((c) => c.endedAt).sort((a, b) => b.endedAt!.getTime() - a.endedAt!.getTime())[0];
     const doingCell = active ? cs.find((c) => c.process === active) : undefined;
-    const who = doingCell?.who ?? null;
+    // 작업자: 작업 중이면 지금 하는 사람, 끝난 줄은 마지막으로 끝낸 사람(대표 2026-12-09 "끝줄은 … 검사자로?" → 검토 뒤 추천안: 끝낸 사람 + 표 아래 최종 검사 한 줄)
+    const lastCounted = state === "done" ? [...cs].filter((c) => c.endedAt && counted.includes(c.process as Process)).sort((a, b) => b.endedAt!.getTime() - a.endedAt!.getTime())[0] : undefined;
+    const who = doingCell?.who ?? lastCounted?.who ?? null;
     const place = opts.rscPlace?.get(part) ?? doingCell?.place ?? lastDone?.place ?? cs.find((c) => c.place)?.place ?? null;
     const dt = cs.find((c) => c.process === "detach");
     const asm = cs.find((c) => c.process === "assemble");

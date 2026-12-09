@@ -897,7 +897,7 @@ export default async function RepairDetail({
                     </p>
                   )}
                   {wmap && wmap.rows.length > 0 ? (
-                    <WorkMapPanel rows={wmap.rows} damageState={wmap.damageState} damages={r.damages} marks={r.marks} car={carOf(v)} />
+                    <WorkMapPanel rows={wmap.rows} damageState={wmap.damageState} inspect={wmap.inspect} damages={r.damages} marks={r.marks} car={carOf(v)} />
                   ) : prog && r.damages.length > 0 && (
                     <div className="mt-3">
                       {/* 수리 건 화면의 차 그림은 작업이 시작되면 여기 하나(진단 패널은 접고, 입고 차체 도면 패널은 뺌 — 대표 2026-12-06).
