@@ -72,11 +72,21 @@ function remember(el: FieldEl) {
 export const isEditing = () => touched.size > 0 && touchedPath === location.pathname;
 
 /** 손댄 칸을 적어 두고 화면을 새로 고친다. 새로 고친 지 얼마 안 됐으면 false(무한 새로고침 막기) */
+// 이미 새로 고치는 중인가. 저장 오류 하나를 '잡히지 않은 오류'와 오류 화면(error.tsx)이 둘 다 받아,
+// 앞의 것이 새로 고치기 시작했는데 화면이 늦게 내려가면 뒤의 것이 '30초 안에 또'로 보고 오류 기록에 남기던 것 막기(2026-12-09)
+let reloading = false;
+if (typeof window !== "undefined")
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) reloading = false;
+  });
+
 export function reloadForNewVersion(opts: { fromError?: boolean } = {}): boolean {
+  if (reloading) return true;
   const last = Number(ss.get(LAST) ?? 0);
   if (opts.fromError && Date.now() - last < LOOP_MS) return false;
   if (isEditing()) ss.set(STASH, JSON.stringify({ path: location.pathname, at: Date.now(), fields: [...touched.values()] }));
   ss.set(LAST, String(Date.now()));
+  reloading = true;
   location.reload();
   return true;
 }
