@@ -308,7 +308,7 @@ function TaskCell({
     acts.filter((y) => y.a === k).map((y) => y.x.id);
   return (
     // 열 폭은 내용에 맞춤(대표 2026-12-07 "열간격 자동 조절"): 칸이 많아도 한 열이 너무 넓어지지 않게 최대 폭만 둔다
-    <div className="flex max-w-[26rem] flex-wrap gap-[3px]">
+    <div className="flex max-w-[26rem] flex-wrap gap-1">
       {acts.map(({ x, a }) => (
         <Chip key={x.id} car={car} c={x} act={a} back={back} wait={wait?.get(x.id)} jamCfg={jamCfg} />
       ))}
@@ -386,7 +386,7 @@ function Chip({
     return (
       <span
         {...find}
-        className={`inline-flex min-h-6 items-center whitespace-nowrap rounded border px-1.5 text-xs ${tone}${hitCls}`}
+        className={`inline-flex min-h-7 items-center whitespace-nowrap rounded border px-1.5 text-xs ${tone}${hitCls}`}
       >
         {body}
       </span>
@@ -443,7 +443,7 @@ function ChipForm({
         type="submit"
         title={title}
         data-chip={find}
-        className={`inline-flex min-h-6 items-center whitespace-nowrap ${className}`}
+        className={`inline-flex min-h-7 items-center whitespace-nowrap ${className}`}
       >
         {children}
       </button>
