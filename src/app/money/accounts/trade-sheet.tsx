@@ -3,7 +3,7 @@
 // 칸: 순번·출고일자·차종·차량번호·공급가액·세액·합계·정비 및 수리 작업내용 + 항목별 금액(도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품(또는 기타)·합계)
 import type { ReactNode } from "react";
 import { sumAmounts, TRADE_COLS, type TradeAmounts, type TradeView } from "@/modules/money/trade-statement";
-import { cellMm, fillerRows, pagesByHeight, textLines } from "@/modules/money/paper-fit";
+import { cellMm, fillerRows, pagesByHeight, stretchMm, textLines } from "@/modules/money/paper-fit";
 import { FitPaper, FitPaperBar } from "../../_fit-paper";
 
 const num = (n: number) => n.toLocaleString("ko-KR");
@@ -49,10 +49,11 @@ function TotalRow({ label, supply, vat, a }: { label: string; supply: number; va
 
 // 쪽 치수(mm). 인쇄 자리 = A4 가로 297×210 − 여백 10mm = 277×190. 화면도 같은 크기 종이에 같은 여백.
 const PAGE_H = 190;
-const TOP = 35; // 제목·업체명 표·총 청구금액·'아래와 같은…' 줄
-const THEAD = 23; // 표 머리 두 줄('부분도색(소형 부품 도색 포함)'이 여러 줄로 접힘)
+// 대표 2026-12-09 "첫장에 빈칸을 남겨놓고 둘째장을 만든 이유는?": 머리 자리를 넉넉히 잡아 1cm쯤 남았다 → 그려 본 실제 높이(위 33.6·표 머리 17.1·합계 줄 6.4mm)에 맞춤
+const TOP = 34; // 제목·업체명 표·총 청구금액·'아래와 같은…' 줄
+const THEAD = 18; // 표 머리 두 줄('부분도색(소형 부품 도색 포함)'이 여러 줄로 접힘)
 const FOOT = 6; // 쪽 번호 줄
-const TOTAL = 8; // 합계 줄(마지막 쪽)
+const TOTAL = 7; // 합계 줄(마지막 쪽)
 const NOTE = 5; // 표 아래 '항목별 금액은…' 글(마지막 쪽)
 const ROW = 7; // 줄 하나 가장 낮은 높이(빈 줄도)
 const ROOM = PAGE_H - TOP - THEAD - FOOT;
@@ -112,7 +113,10 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
       {pages.map((items, p) => {
         const last = p === pages.length - 1;
         const used = items.reduce((s, it) => s + itemMm(it), 0);
-        const blanks = fillerRows(used, last ? LAST_ROOM : ROOM, ROW);
+        // 다음 쪽이 있으면 빈 줄 없이 줄을 조금씩 늘려 채운다(대표 2026-12-09). 빈 줄은 마지막 쪽에만
+        const blanks = last ? fillerRows(used, LAST_ROOM, ROW) : 0;
+        const extra = last ? 0 : stretchMm(used, ROOM, items.length);
+        const tall = (it: Item) => (extra ? { height: `${(itemMm(it) + extra).toFixed(2)}mm` } : undefined);
         return (
           <div key={p} className={`${p ? "print-page mt-8 print:mt-0" : ""}`}>
             <FitPaper>
@@ -207,7 +211,7 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
                     const it = items[i];
                     if (it?.kind === "sub")
                       return (
-                        <tr key={i} className="h-[7mm] break-inside-avoid">
+                        <tr key={i} className="h-[7mm] break-inside-avoid" style={tall(it)}>
                           <td colSpan={4} className={`${head} text-[10px]`}>
                             {it.on.replaceAll("-", ".")} 소계
                           </td>
@@ -220,7 +224,7 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
                       );
                     const r = it?.r;
                     return (
-                      <tr key={i} className="h-[7mm] break-inside-avoid">
+                      <tr key={i} className="h-[7mm] break-inside-avoid" style={it ? tall(it) : undefined}>
                         <td className={`${cell} whitespace-nowrap px-0.5 text-center`}>{it ? it.n : ""}</td>
                         <td className={`${cell} whitespace-nowrap px-0.5 text-center text-[10px] tabular-nums`}>{r ? r.deliveredOn.replaceAll("-", ".") : ""}</td>
                         <td className={cell}>{r?.carName}</td>

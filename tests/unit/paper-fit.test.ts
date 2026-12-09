@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellMm, fillerRows, pagesByHeight, textLines } from "@/modules/money/paper-fit";
+import { cellMm, fillerRows, pagesByHeight, stretchMm, textLines } from "@/modules/money/paper-fit";
 
 describe("textLines", () => {
   it("짧은 글은 한 줄", () => {
@@ -18,8 +18,14 @@ describe("pagesByHeight", () => {
   it("쪽 자리에 들어가는 만큼만 싣는다", () => {
     expect(pagesByHeight([40, 40, 40, 10], h, 100, 80)).toEqual([[40, 40], [40, 10]]);
   });
-  it("마지막 쪽에 합계 자리가 없으면 끝 줄을 다음 쪽으로", () => {
-    expect(pagesByHeight([40, 40], h, 100, 60)).toEqual([[40], [40]]);
+  it("마지막 쪽에 합계 자리가 없어도 줄은 앞 쪽에 다 싣고 합계만 다음 쪽으로(앞 쪽에 빈 줄 없음)", () => {
+    expect(pagesByHeight([40, 40], h, 100, 60)).toEqual([[40, 40], []]);
+    expect(pagesByHeight([40, 40, 40, 10], h, 100, 80)).toEqual([[40, 40], [40, 10]]);
+  });
+  it("앞 쪽은 남은 자리를 줄마다 나눠 늘린다", () => {
+    expect(stretchMm(80, 100, 2)).toBe(10);
+    expect(stretchMm(100, 100, 2)).toBe(0);
+    expect(stretchMm(0, 100, 0)).toBe(0);
   });
   it("쪽보다 높은 줄도 빠뜨리지 않는다", () => {
     const pages = pagesByHeight([150, 10], h, 100, 80);
