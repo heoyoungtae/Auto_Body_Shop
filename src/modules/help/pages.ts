@@ -3491,6 +3491,17 @@ export const PAGE_HELP = {
     terms: ["거래명세서"],
     refs: ["자동차관리법 시행규칙 별지 제89호의2서식"],
   },
+  "credit.draftBill": {
+    title: "임시 청구서",
+    purpose: "아직 발행하지 않은 청구서를 발행한 청구서와 같은 종이 양식으로 미리 봅니다. 번호(BL)는 발행할 때 정해져서 '임시'로 적습니다.",
+    who: "상담원·공장장·회계 담당·대표(보기) · 회계 담당·대표(발행)",
+    steps: [
+      "매출처 원장 › 청구서별의 '임시'·'발행 대기' 딱지나 청구할 것의 기간을 누르면 열립니다.",
+      "발행할 날(청구 기간이 끝난 다음 첫 영업일) 전에는 '임시'입니다. 출고가 더 들어오면 저절로 늘어납니다.",
+      "발행할 날이 되면 '발행 대기'로 바뀌고 회계 담당·대표에게 알림이 갑니다. 그때 '발행'을 누르면 번호와 받을 날이 정해집니다.",
+      "차를 빼거나 업체 확인을 보려면 '청구할 것'으로 갑니다.",
+    ],
+  },
   "credit.bill": {
     title: "거래처 청구서",
     purpose: "청구서를 인쇄해 업체에 보내고, 월 합계 세금계산서 번호와 입금을 적습니다.",
@@ -4229,6 +4240,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/money/accounts": "credit",
   "/money/accounts/[id]": "credit.ledger",
   "/money/accounts/bills/[id]": "credit.bill",
+  "/money/accounts/bills/draft": "credit.draftBill",
   "/money/accounts/[id]/trade": "credit.trade",
   "/money/accounts/[id]/statements": "credit.statements",
   "/money/accounts/[id]/trade/print": "credit.tradePrint",

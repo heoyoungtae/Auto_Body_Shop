@@ -126,8 +126,8 @@ export async function billDailyJob(db: Db, now = new Date()) {
         issued++;
       } else {
         const t = `청구서 발행할 날: ${c.name} ${periodText(d.from, d.to)} ${d.lines.length}대 ${won(d.totalWon)}`;
-        await notifyRole(db, "accounting", t, `bill-ready-${c.id}-${d.to}`, `/money/accounts/ledger?c=${c.id}#draft-${d.from}`);
-        await notifyRole(db, "owner", t, `bill-ready-${c.id}-${d.to}`, `/money/accounts/ledger?c=${c.id}#draft-${d.from}`);
+        await notifyRole(db, "accounting", t, `bill-ready-${c.id}-${d.to}`, `/money/accounts/bills/draft?c=${c.id}&from=${d.from}`);
+        await notifyRole(db, "owner", t, `bill-ready-${c.id}-${d.to}`, `/money/accounts/bills/draft?c=${c.id}&from=${d.from}`);
         told++;
       }
       if (!basis.autoIssue && d.waitDays >= basis.remindDays) {

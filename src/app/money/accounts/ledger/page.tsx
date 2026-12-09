@@ -153,7 +153,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
       {q.view === "ledger" && <LedgerTables r={r} all={!q.customerId} asc={asc} sortHref={`?${qs(q)}${sortQs(!asc, dasc)}`} />}
       {q.view === "cars" && <CarsTable r={r} all={!q.customerId} />}
       {q.view === "docs" && <DocsTable r={r} all={!q.customerId} />}
-      {q.view === "bills" && <BillsTable r={r} all={!q.customerId} draftHref={(cid, from) => `/money/accounts/ledger?${qs(q, { customerId: cid })}#draft-${from}`} />}
+      {q.view === "bills" && <BillsTable r={r} all={!q.customerId} draftHref={(cid, from) => `/money/accounts/bills/draft?c=${cid}&from=${from}`} />}
       {/* 청구할 것은 원장 아래(대표 2026-12-05 "원장을 맨 위로"). 인쇄에는 나오지 않음 */}
       {one && (
         <div className="mt-4 print:hidden">
@@ -371,7 +371,7 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
   );
 }
 
-function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청구서를 누르면 갈 곳: 그 업체 청구할 것의 그 기간 */ draftHref: (customerId: string, from: string) => string }) {
+function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청구서를 누르면 갈 곳: 임시 청구서 화면(대표 2026-12-09 "청구서 클릭한 것과 같이") */ draftHref: (customerId: string, from: string) => string }) {
   if (!r.bills.length && !r.drafts.length) return <Empty>조건에 맞는 청구서가 없습니다.</Empty>;
   return (
     <Card title={`청구서별 ${r.bills.length}장${r.drafts.length ? ` · 발행 전 ${r.drafts.length}장` : ""}`} help={{ kind: "panel", id: "ledger.bills" }}>
@@ -401,7 +401,7 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
                 </td>
                 {all && <td className="pr-2">{d.customerName}</td>}
                 <td className="whitespace-nowrap pr-2">
-                  <Link href={draftHref(d.customerId, d.from)} title="청구할 것에서 차별 내역·발행">
+                  <Link href={draftHref(d.customerId, d.from)} title="임시 청구서 보기·인쇄">
                     <Badge tone={d.state === "ready" ? "warn" : "accent"}>
                       {DRAFT_STATE_LABEL[d.state]}
                       {d.state === "ready" && d.waitDays ? ` ${d.waitDays}일` : ""}

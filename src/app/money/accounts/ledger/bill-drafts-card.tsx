@@ -116,7 +116,9 @@ export async function BillDraftsCard({ db, id, canBill, today, q = "", asc = fal
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-1.5 text-sm">
                   {d.state === "ready" ? <Badge tone={d.waitDays >= dr.remindDays ? "danger" : "warn"}>발행 대기{d.waitDays ? ` ${d.waitDays}일` : ""}</Badge> : <Badge tone="accent">임시</Badge>}
-                  <b className="tabular-nums">{periodText(d.from, d.to)}</b>
+                  <Link href={`/money/accounts/bills/draft?c=${id}&from=${d.from}`} className="font-bold tabular-nums text-[var(--accent)]" title="임시 청구서 보기·인쇄">
+                    {periodText(d.from, d.to)}
+                  </Link>
                   <span className="text-[var(--muted)]">
                     · 거래명세서 {d.docs.length}장 · {d.lines.length}대
                   </span>
