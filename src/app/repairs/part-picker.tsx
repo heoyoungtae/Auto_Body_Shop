@@ -38,7 +38,8 @@ export function PartPicker({ initial, subPart, others = [], from, extra = {}, ca
     const cells = p.cells.includes(cell) ? p.cells.filter((c) => c !== cell) : [...p.cells, cell].sort((a, b) => a - b);
     set({ ...p, cells });
   };
-  const subs = [...(SUB_PARTS[p.part] ?? []), ...(extra[p.part] ?? [])];
+  // 기본 목록이 늘어 설정에서 이미 더해 둔 이름과 겹치면 한 번만(빈칸 무시)
+  const subs = [...(SUB_PARTS[p.part] ?? []), ...(extra[p.part] ?? [])].filter((s, i, all) => all.findIndex((x) => x.replace(/\s/g, "") === s.replace(/\s/g, "")) === i);
 
   return (
     <div ref={box} className="space-y-3">

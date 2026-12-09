@@ -31,6 +31,21 @@ type Side = "l" | "r" | "both" | null;
 type FR = "f" | "r" | "both" | null;
 // 앞에 둔 것이 먼저 맞는다(적재함뒷문이 뒷문보다, 백도어가 도어보다, 앞유리가 유리보다 먼저)
 const WORDS: [string, string][] = [
+  // 안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 이름). 겉 부위 낱말(트렁크·사이드실·펜더)보다 먼저
+  ["라디에이터서포트|라디에타서포트|라지에타서포트|라디에이터써포트|라지에다서포트", "radiator_support"],
+  ["프론트패널|프런트패널", "front_panel"],
+  ["크로스멤버", "cross_member"],
+  ["인사이드패널|인사이드|에이프런|에이프론|엔진룸옆판", "inside"],
+  ["사이드멤버|프론트멤버|프런트멤버|리어멤버|멤버", "member"],
+  // 휠아치(몰딩)는 바퀴가 아니라 펜더 쪽(뒤면 쿼터). 휠하우스 몰딩·커버(라이너)도 겉 펜더 쪽 부품(테크베이 "운 앞 휠하우스 몰딩 긁힘").
+  // 휠하우스만 있으면 안쪽 골격(아래 줄). 그래서 펜더 줄을 골격 휠하우스보다 먼저 둔다
+  ["펜더|휀더|휀다|펜다|훼다|휠아치|휠하우스몰딩|휠하우스커버|휠하우스라이너", "fender"],
+  ["휠하우스", "wheelhouse"],
+  ["대시패널|대쉬패널", "dash_panel"],
+  ["플로어패널|플로워패널|실내바닥", "floor_panel"],
+  ["트렁크플로어|트렁크플로워|트렁크바닥|스페어타이어자리", "trunk_floor"],
+  ["리어패널|백패널|뒷패널", "rear_panel"],
+  ["패키지트레이|패키지트레", "package_tray"],
   ["적재함뒷문|적재함문|적재함게이트", "bed_gate"],
   ["적재함바닥", "bed_floor"],
   ["적재함옆판|적재함측판|적재함", "bed"],
@@ -48,8 +63,6 @@ const WORDS: [string, string][] = [
   ["c필러|c필라|씨필러|씨필라|c기둥", "c_pillar"],
   ["d필러|d필라|디필러|디필라|d기둥", "d_pillar"],
   ["필러|필라", "pillar"],
-  // 휠하우스·휠아치(몰딩)는 바퀴가 아니라 펜더 쪽(뒤면 쿼터)
-  ["펜더|휀더|휀다|펜다|훼다|휠하우스|휠아치", "fender"],
   ["앞문|뒷문|뒤문|도어|(?<=석)문", "door"],
   // 전면 하단(라디에이터) 그릴은 앞범퍼의 일부(대표 2026-12-04). 설정 › 테크베이 › 부위 이름 '앞범퍼' 줄에서 고친다
   ["하단라디에이터그릴|라디에이터하단그릴|하단그릴|로어그릴", "f_bumper"],
@@ -159,6 +172,13 @@ export function partsIn(raw: string, w: TextRules = DEFAULT_TEXT_RULES): { parts
     else if (g === "headlamp") needSide("헤드램프", (x) => [`${x}_headlamp`]);
     else if (g === "taillamp") needSide("리어램프", (x) => [`${x}_taillamp`]);
     else if (g === "bed") needSide("적재함 옆판", (x) => [`${x}_bed`]);
+    else if (g === "inside") needSide("인사이드 패널", (x) => [`${x}_inside`]);
+    else if (g === "member" || g === "wheelhouse") {
+      const what = g === "member" ? "사이드 멤버" : "휠하우스";
+      const mfr: FR = /^(프론트|프런트)/.test(name) ? "f" : /^리어/.test(name) ? "r" : fr;
+      if (!mfr) issues.push(`${what}: 앞·뒤를 알 수 없습니다`);
+      else needSide(what, (x) => frs(mfr).map((y) => `${x}_${y}_${g}`));
+    }
     else if (/^[abcd]_pillar$/.test(g)) needSide(`${g[0].toUpperCase()}필러`, (x) => [`${x}_${g}`]);
     else if (g === "pillar") issues.push("필러: A·B·C·D 중 어느 필러인지 알 수 없습니다");
     else if (g === "wheel") {

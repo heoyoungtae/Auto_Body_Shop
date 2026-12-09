@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { BODY_PARTS, isPart, partLabel, SUB_PARTS } from "@/modules/repair/body-map";
-import { loadSubParts, SUB_PART_MAX } from "@/modules/repair/sub-parts";
+import { loadSubParts, SUB_PART_MAX, subPartsOf } from "@/modules/repair/sub-parts";
 import { AssistForm } from "../../_assist";
 import { TextAreaField } from "../../_input";
 import { SubmitButton } from "../../_submit";
@@ -62,7 +62,6 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
                     <tr key={`${r.part}:${r.name}`} className="align-middle">
                       <td className="py-1 pr-3">
                         <b>{partLabel(r.part)}</b> › {r.name}
-                        {r.requested && <span className="ml-2 rounded border border-[var(--warn)] px-1 text-xs text-[var(--warn)]" title="정식 부위 요청함">요청함</span>}
                       </td>
                       <td className="py-1 pr-3 text-right tabular-nums">{r.uses}</td>
                       <td className="py-1 pr-3 whitespace-nowrap">{r.lastAt ? seoulDate(r.lastAt) : "—"}</td>
@@ -75,11 +74,6 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
                               <button type="submit" name="action" value="promote" title="세부 부위 목록에 올리기(다음부터 진단 목록에 나옴)" className={`${MINI} border-[var(--accent)] text-[var(--accent)]`}>
                                 ＋ 목록에
                               </button>
-                              {!r.requested && (
-                                <button type="submit" name="action" value="request" title="정식 부위 요청(차 그림에 칸을 그려야 해서 개발로 추가)" className={MINI}>
-                                  정식 요청
-                                </button>
-                              )}
                               <button type="submit" name="action" value="keep" title="적용 그만하기(이 목록에서만 뺌. 기록은 그대로, 아래에서 되살림)" className={MINI}>
                                 그만
                               </button>
@@ -157,7 +151,7 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
                   <tr key={b.id} className={pick === b.id ? "bg-[var(--accent-soft)]" : undefined}>
                     <td className="py-1.5 pr-3 font-medium whitespace-nowrap">{partLabel(b.id)}</td>
                     <td className="py-1.5 pr-3 text-[var(--muted)]">{(SUB_PARTS[b.id] ?? []).join(", ") || "—"}</td>
-                    <td className="py-1.5 pr-3">{(extras[b.id] ?? []).join(", ")}</td>
+                    <td className="py-1.5 pr-3">{subPartsOf(extras, b.id).slice((SUB_PARTS[b.id] ?? []).length).join(", ")}</td>
                     {canEdit && (
                       <td className="py-1.5 text-right whitespace-nowrap">
                         <Link href={`/settings/body-parts?part=${b.id}#edit`} className="text-[var(--accent)] hover:underline">

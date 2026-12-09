@@ -33,7 +33,7 @@ export async function removeTbWordAction(form: FormData) {
   redirect(noticeUrl(back, `'${word}'을(를) 지웠습니다. 다음 주문부터는 이 말을 따로 알아듣지 않습니다`));
 }
 
-/** 새로 적은 부위 정리(세부 부위로 올리기·합치기·정식 부위 요청·적용 그만하기·되살리기) */
+/** 새로 적은 부위 정리(세부 부위로 올리기·합치기·적용 그만하기·되살리기) */
 export async function settleNewPartAction(form: FormData) {
   const user = await requireUser();
   const g = (k: string) => String(form.get(k) ?? "");

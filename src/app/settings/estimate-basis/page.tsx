@@ -33,6 +33,7 @@ const SHORT: Record<BodyType, string> = {
   van: "승합",
   pickup: "픽업",
   truck: "1톤",
+  coupe: "쿠페",
 };
 const VIEW_SHORT: Record<string, string> = {
   front: "앞",

@@ -52,3 +52,21 @@ python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 npx tsx scripts/car-art/dump-views.ts > /tmp/views.json
 cd scripts/car-art && python3 -I cuts.py /tmp/views.json ../../src/modules/repair/car-art-cuts.ts
 ```
+
+## 쿠페(2도어)
+
+원본: hyundai-coupe-2015.png(getoutlines.com Hyundai Coupe 2015, CC BY 4.0). 원본에 위 모습이 없어 위 모습은 세단 그림을 쓰고 뒷도어 칸을 앞도어에 합칩니다(body-map.ts coupeTop). 경계는 `coupe-zones.json`.
+
+```
+python3 -I coupe.py OUT ../../src/modules/repair/car-art-coupe.ts
+cp OUT/coupe-*.svg ../../public/car/
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts   # 쿠페 필러(A·B·C)도 pillar-zones.json 에 있음
+```
+
+## 안쪽 골격
+
+라디에이터 서포트·주요 골격(성능·상태점검기록부)을 위에서 본 골격도입니다. 원본 도면 없이 `frame.py` 가 직접 그립니다.
+
+```
+python3 -I frame.py   # public/car/frame*.svg 와 src/modules/repair/car-art-frame.ts
+```

@@ -36,8 +36,16 @@ export async function loadSubParts(db: Db): Promise<SubPartExtras> {
   return out;
 }
 
-/** 기본 목록 + 더한 것 */
-export const subPartsOf = (extras: SubPartExtras, part: string) => [...(SUB_PARTS[part] ?? []), ...(extras[part] ?? [])];
+/** 기본 목록 + 더한 것(기본 목록이 늘어 같은 이름을 이미 더해 둔 경우 한 번만, 빈칸 무시) */
+export function subPartsOf(extras: SubPartExtras, part: string): string[] {
+  const seen = new Set<string>();
+  return [...(SUB_PARTS[part] ?? []), ...(extras[part] ?? [])].filter((s) => {
+    const k = s.replace(/\s/g, "");
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
 
 export async function saveSubParts(db: Db, actor: { id: string; roles: readonly Role[] }, part: string, raw: string) {
   if (!can(actor, "diag.confirm")) throw new UserError("세부 부위 목록은 공장장·대표가 바꿉니다");

@@ -11,6 +11,7 @@ import {
   cellPoint,
   cellRect,
   MAP_H,
+  MAP_H_FRAME,
   MAP_W,
   partLabel,
   viewDefsOf,
@@ -49,8 +50,8 @@ export function PinIcon({ shape, color, size = 14 }: { shape?: PinShape; color: 
 /** view 를 주면 그 면의 칸만, 안 주면 부위가 나오는 모든 면을 옅게 칠한다. cells 가 비면 부위 전체 */
 export type MapFill = { part: string; view?: View | null; cells: number[]; color: string; strength?: number; /** 빗금: 파츠를 떼어 낸 자리(차체). 선화 위에 덮어 그 부품 선을 가린다(작업 그림, 대표 2026-12-07) */ hatch?: boolean; /** 빗금을 부위 전체가 아니라 상자 안 작은 자리(비율 x,y,w,h)에만 — 도어캐치 등 작은 부품 뗀 자리 */ spot?: [number, number, number, number] };
 
-const FACES: ("all" | View)[] = ["all", "front", "left", "top", "right", "rear"];
-const FACE_LABEL = { all: "전체", front: "앞", left: "운전석", top: "위", right: "조수석", rear: "뒤" } as const;
+const FACES: ("all" | View)[] = ["all", "front", "left", "top", "right", "rear", "frame"];
+const FACE_LABEL = { all: "전체", front: "앞", left: "운전석", top: "위", right: "조수석", rear: "뒤", frame: "골격" } as const;
 
 /** 면 안 좌표 → 전체 그림 좌표(오른쪽 옆은 좌우가 뒤집혀 있다) */
 const toMap = (v: ViewDef, x: number, y: number) => ({ x: v.x + (v.flip ? v.w - x : x), y: v.y + y });
@@ -91,17 +92,21 @@ export function CarMap({
   const body: BodyType = car?.body ?? "sedan";
   const attach = car?.attach ?? [];
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const VIEW_DEFS = viewDefsOf(body);
+  const ALL_DEFS = viewDefsOf(body);
   const [ownFace, setOwnFace] = useState<"all" | View>("all");
   const face = faceIn ?? ownFace;
   const setFace = (f: "all" | View) => (onFace ? onFace(f) : setOwnFace(f));
-  const vb = face === "all" ? `0 0 ${MAP_W} ${MAP_H}` : (() => { const v = VIEW_DEFS.find((d) => d.view === face)!; return `${v.x - 14} ${v.y - 30} ${v.w + 28} ${v.h + 40}`; })();
   // 다섯 그림 중 표시(번호·칠·빗금·고른 부위)가 하나도 없는 그림은 통째로 흐리게(대표 2026-12-07, 모든 차 그림). 표시가 아예 없으면 모두 그대로
   const marked = (v: ViewDef) =>
     pins.some((p) => p.view === v.view && v.shapes.some((s) => s.part === p.part)) ||
     fills.some((f) => (!f.view || f.view === v.view) && v.shapes.some((s) => s.part === f.part)) ||
     (!!selected && (!selected.view || selected.view === v.view) && v.shapes.some((s) => s.part === selected.part)) ||
     highlight.some((h) => v.shapes.some((s) => s.part === h));
+  // 안쪽 골격(대표 2026-12-10)은 '골격' 면을 고르거나 골격 부위에 표시가 있을 때만 그린다(겉 그림만 볼 때 공간을 쓰지 않게)
+  const frameDef = ALL_DEFS.find((d) => d.view === "frame");
+  const showFrame = face === "frame" || (face === "all" && !!frameDef && marked(frameDef));
+  const VIEW_DEFS = showFrame ? ALL_DEFS : ALL_DEFS.filter((d) => d.view !== "frame");
+  const vb = face === "all" ? `0 0 ${MAP_W} ${showFrame ? MAP_H_FRAME : MAP_H}` : (() => { const v = ALL_DEFS.find((d) => d.view === face)!; return `${v.x - 14} ${v.y - 30} ${v.w + 28} ${v.h + 40}`; })();
   const anyMarked = VIEW_DEFS.some(marked);
   const pick = (e: React.MouseEvent<SVGPathElement> | React.KeyboardEvent<SVGPathElement>, v: ViewDef, s: Shape) => {
     if (!onPick || (canPick && !canPick(s.part))) return;
