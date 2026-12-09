@@ -241,7 +241,16 @@ export async function techbayIntakeOrders(db: Db, actor: Actor, f?: typeof fetch
   }
   const v = await readIntake(db, actor, f);
   if (!f && v.connected) intakeCache = { t: Date.now(), v };
+  if (v.connected) await syncWatchFresh(db, v).catch(() => {});
   return v;
+}
+/** 상품화 접수 화면에서 바로 읽은 목록으로 메뉴 숫자도 맞춘다(대표 2026-12-09 "메뉴 2·목록 3"): 감시가 쉬는 동안 들어온 주문도 숫자에 든다. 알림 보낸 기록(seen)은 건드리지 않는다 */
+async function syncWatchFresh(db: Db, v: { requested: TechbayOrder[]; missed: TechbayOrder[] }) {
+  const w = (await loadConf(db)).watch;
+  if (!w?.on || w.error === "shape") return;
+  const fresh = [...v.requested.map((o) => ({ id: o.hashId, plate: o.plateNo })), ...v.missed.map((o) => ({ id: o.hashId, plate: o.plateNo, late: true }))];
+  const key = (xs: { id: string }[]) => xs.map((x) => x.id).sort().join(",");
+  if (key(fresh) !== key(w.fresh ?? [])) await saveWatch(db, { fresh }, null);
 }
 async function readIntake(db: Db, actor: Actor, f?: typeof fetch) {
   const done = await importedIds(db);
@@ -878,14 +887,19 @@ export async function consultIdsWithOrders(db: Db, ids: string[]) {
 // 우리 서버가 상품화 앱의 '상품화접수' 목록에서 주문 번호·차량번호만 읽어, 새 주문이 들어오면 알린다.
 // 대표 지시: 영업시간 밖에는 감시하지 않는다. 감시 시간(시작·끝)·간격·받을 사람은 설정에서 고른다. 처음엔 꺼 둔다.
 export const WATCH_ROLES: Role[] = ["owner", "plant_manager", "advisor"];
+// 기본 감시 시간 = 하루 내내(대표 2026-12-09 "기본 확인시간을 24시간으로"). 끝 '23:59'는 그 1분까지 포함한다
 export const WATCH_DEFAULT = {
-  from: "08:00",
-  to: "20:00",
+  from: "00:00",
+  to: "23:59",
   every: 5,
   roles: WATCH_ROLES,
   stateEvery: 30,
 };
 const WATCH_LINK = "/portal-orders?src=requested";
+/** 감시 끝이 이 값이면 자정까지(시각 칸에 24:00을 적을 수 없어서) */
+export const WATCH_ALL_DAY_END = "23:59";
+/** 00:00~23:59 = 하루 내내 */
+export const watchAllDay = (st: { from: string; to: string }) => st.from === "00:00" && st.to === WATCH_ALL_DAY_END;
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function watchSettingsOf(w: TechbayWatch | undefined) {
@@ -974,7 +988,7 @@ export async function techbayWatchSettings(
 export async function inWatchHours(db: Db, w: TechbayWatch | undefined, now: Date) {
   const st = watchSettingsOf(w);
   const hm = seoulDateTime(now).slice(11, 16);
-  if (hm < st.from || hm >= st.to) return false;
+  if (hm < st.from || (st.to === WATCH_ALL_DAY_END ? hm > st.to : hm >= st.to)) return false;
   return isBusinessDay(await loadShopCalendar(db), seoulDate(now));
 }
 

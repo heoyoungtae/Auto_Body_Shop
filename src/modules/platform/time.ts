@@ -24,3 +24,11 @@ export function seoulDateTime(iso: string | Date): string {
   const p = Object.fromEntries(fmtTime.formatToParts(d).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
+
+/** 시간대 표시가 없는 바깥 앱 시각(예: 테크베이 '2026-12-09T20:36:00')은 한국 시각으로 읽어 'YYYY-MM-DD HH:mm'으로.
+ * 서버 시계가 세계 표준시라 그대로 읽으면 9시간 밀린다(대표 2026-12-09). 시간대가 붙은 값은 seoulDateTime 과 같다 */
+export function seoulDateTimeLocal(raw: string): string {
+  const s = raw.trim();
+  const zoned = /(Z|[+-]\d{2}:?\d{2})$/i.test(s);
+  return seoulDateTime(!zoned && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) ? `${s.replace(" ", "T")}+09:00` : s);
+}

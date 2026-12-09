@@ -7,7 +7,7 @@ import type {
   techbayStatus,
   techbayWatchInfo,
 } from "@/modules/partner/service";
-import { WATCH_ROLES } from "@/modules/partner/service";
+import { WATCH_ROLES, watchAllDay } from "@/modules/partner/service";
 import type { tvLinkView } from "@/modules/dashboard/tv";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
@@ -136,7 +136,7 @@ export function WatchCard({ watch, back }: { watch: Watch; back: string }) {
           </Badge>
           {watch.on && (
             <span className="text-xs text-[var(--muted)]">
-              영업일 {watch.from}~{watch.to}, {watch.every}분마다
+              영업일 {watchAllDay(watch) ? "24시간" : `${watch.from}~${watch.to}`}, {watch.every}분마다
               {watch.lastOk
                 ? ` · 마지막 확인 ${seoulDateTime(watch.lastOk)}`
                 : " · 아직 읽지 않음"}

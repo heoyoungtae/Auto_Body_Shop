@@ -6814,13 +6814,13 @@ export const FIELD_HELP = {
   },
   "portal.watchFrom": {
     label: "감시 시작",
-    hint: "영업일에 이 시각부터 감시합니다",
-    example: "08:00",
+    hint: "영업일에 이 시각부터 감시합니다. 처음 값은 00:00(하루 내내)",
+    example: "00:00",
   },
   "portal.watchTo": {
     label: "감시 끝",
-    hint: "이 시각부터는 감시하지 않습니다",
-    example: "20:00",
+    hint: "이 시각부터는 감시하지 않습니다. 23:59로 두면 자정까지 감시합니다(처음 값, 00:00~23:59 = 24시간)",
+    example: "23:59",
   },
   "portal.watchEvery": {
     label: "감시 간격",
