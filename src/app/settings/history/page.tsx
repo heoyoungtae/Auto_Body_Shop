@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { AREA_GROUPS, listMarks, listSettingChanges, pointPlan, trackRules, type AreaGroup } from "@/modules/platform/setting-history";
+import { AREA_GROUPS, listMarks, listSettingChanges, pointPlan, revertPreview, trackRules, UNDO_MINUTES, type AreaGroup } from "@/modules/platform/setting-history";
 import { seoulDateTime } from "@/modules/platform/time";
-import { CheckGroup, DateRangeField, SelectField, TextField } from "../../_input";
+import { CheckGroup, DateRangeField, PasswordField, SelectField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
-import { addMarkAction, revertChangeAction, revertPointAction } from "./actions";
+import { addMarkAction, revertChangeAction, revertPointAction, undoRevertAction } from "./actions";
 import { pointTime } from "./point";
 
-type Q = { g?: string; area?: string; key?: string; q?: string; from?: string; to?: string; point?: string; error?: string; notice?: string };
+type Q = { g?: string; area?: string; key?: string; q?: string; from?: string; to?: string; point?: string; revert?: string; undo?: string; error?: string; notice?: string };
 
 export default async function SettingHistoryPage({ searchParams }: { searchParams: Promise<Q> }) {
   const q = await searchParams;
@@ -21,15 +21,19 @@ export default async function SettingHistoryPage({ searchParams }: { searchParam
   const db = await getDb();
   const g = q.g && q.g in AREA_GROUPS ? (q.g as AreaGroup) : null;
   const at = q.point ? await pointTime(db, q.point) : null;
-  const [rows, marks, plan, rules] = await Promise.all([
+  const revertId = owner && /^\d+$/.test(q.revert ?? "") ? Number(q.revert) : null;
+  const undoIds = owner && /^\d+(,\d+)*$/.test(q.undo ?? "") ? q.undo! : null;
+  const [rows, marks, plan, rules, pv] = await Promise.all([
     listSettingChanges(db, { group: g, area: q.area || null, key: q.key || null, q: q.q || null, from: q.from || null, to: q.to || null }),
     listMarks(db),
     at ? pointPlan(db, at) : Promise.resolve(null),
     trackRules(db),
+    revertId ? revertPreview(db, revertId) : Promise.resolve(null),
   ]);
   const listTitle = `바꾼 기록 (${rows.length < 300 ? `${rows.length}건` : "최근 300건"})`;
   const here = `/settings/history${q.g ? `?g=${q.g}` : ""}`;
   const link = (gg: AreaGroup | null) => `/settings/history${gg ? `?g=${gg}` : ""}`;
+  const askLink = (id: number) => `${here}${here.includes("?") ? "&" : "?"}revert=${id}#revert`;
   return (
     <>
       <PageTitle help="settings.history" sub="회사 설정을 누가·언제·무엇을 바꿨는지 봅니다. 잘못 바꿨으면 한 건씩, 또는 보관 시점으로 한꺼번에 되돌립니다(대표).">
@@ -37,6 +41,50 @@ export default async function SettingHistoryPage({ searchParams }: { searchParam
       </PageTitle>
       <ErrorBox message={q.error} />
       {q.notice && <Notice>{q.notice}</Notice>}
+      {q.notice && undoIds && (
+        <form action={undoRevertAction} className="no-print -mt-2 mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <input type="hidden" name="ids" value={undoIds} />
+          <SubmitButton variant="secondary">↶ 방금 되돌린 것 취소</SubmitButton>
+          <span className="text-xs text-[var(--muted)]">잘못 눌렀으면 {UNDO_MINUTES}분 안에 여기서 되돌리기 전 값으로 돌려놓습니다</span>
+        </form>
+      )}
+      {pv && (
+        <div className="mb-4" id="revert">
+          <Card wide noFold title={`#${pv.id} 바꿈 되돌리기 확인`} help={{ kind: "panel", id: "set.historyRevert" }}>
+            {pv.cannot ? (
+              <p className="text-sm text-[var(--muted)]">{pv.cannot}</p>
+            ) : (
+              <form action={revertChangeAction} className="space-y-3">
+                <input type="hidden" name="id" value={pv.id} />
+                <input type="hidden" name="back" value={here} />
+                <p className="text-sm">
+                  <span className="font-medium">{pv.href ? <Link href={pv.href} className="hover:underline">{pv.label}</Link> : pv.label}</span>
+                  <span className="ml-2 text-xs text-[var(--muted)]">
+                    {seoulDateTime(pv.at)} · {pv.who} 바꿈
+                  </span>
+                </p>
+                <Changes list={pv.changes} more={pv.more} arrow="지금 → 되돌린 뒤" />
+                {pv.later.length > 0 && (
+                  <>
+                    <p className="rounded-md border border-[var(--danger)] bg-[var(--danger-soft)] px-3 py-2 text-sm">
+                      이 바꿈 뒤에 같은 설정을 {pv.later.length}번 더 바꿨습니다({pv.later.slice(-3).map((l) => `#${l.id} ${seoulDateTime(l.at)} ${l.who}`).join(", ")}
+                      {pv.later.length > 3 ? " 등" : ""}). 되돌리면 그 바꿈도 함께 없어집니다. 여러 번 바꾼 설정은 &lsquo;시점으로 되돌리기&rsquo;가 알기 쉽습니다.
+                    </p>
+                    <CheckGroup help="setHistory.ackLater" name="ackLater" options={[{ value: "yes", label: `뒤에 바꾼 ${pv.later.length}번도 함께 없어지는 것을 압니다` }]} />
+                  </>
+                )}
+                <TextField help="setHistory.reason" name="reason" required />
+                <div className="flex flex-wrap gap-2">
+                  <SubmitButton variant="danger">되돌리기 확정</SubmitButton>
+                  <Link href={here} className={buttonClass("secondary")}>
+                    그만두기
+                  </Link>
+                </div>
+              </form>
+            )}
+          </Card>
+        </div>
+      )}
       <nav className="no-print mb-3 flex flex-wrap gap-1.5" aria-label="설정 종류">
         <Link href={link(null)} className={buttonClass(g ? "secondary" : "primary")} aria-current={g ? undefined : "page"}>
           전체
@@ -74,8 +122,10 @@ export default async function SettingHistoryPage({ searchParams }: { searchParam
                       options={plan.filter((p) => !p.cannot).map((p) => ({ value: `${p.area}|${p.key}`, label: p.label }))}
                       defaultChecked={plan.filter((p) => !p.cannot).map((p) => `${p.area}|${p.key}`)}
                     />
+                    <TextField help="setHistory.reason" name="reason" required />
+                    <PasswordField help="setHistory.password" name="appPassword" required autoComplete="current-password" />
                     <div className="flex flex-wrap gap-2">
-                      <SubmitButton>고른 설정을 그때 값으로 되돌리기</SubmitButton>
+                      <SubmitButton variant="danger">고른 설정을 그때 값으로 되돌리기</SubmitButton>
                       <Link href={here} className={buttonClass("secondary")}>
                         그만두기
                       </Link>
@@ -186,6 +236,7 @@ export default async function SettingHistoryPage({ searchParams }: { searchParam
                             <Badge tone="accent">되돌림{r.revertOf ? ` #${r.revertOf}` : ""}</Badge>
                           </span>
                         )}
+                        {typeof r.meta?.revertReason === "string" && <div className="text-xs text-[var(--muted)]">이유: {r.meta.revertReason}</div>}
                         {typeof r.meta?.from === "string" && <div className="text-xs text-[var(--muted)]">시행 {r.meta.from}{typeof r.meta.reason === "string" && r.meta.reason ? ` · ${r.meta.reason}` : ""}</div>}
                       </td>
                       <td className="py-1.5 pr-3">
@@ -196,11 +247,9 @@ export default async function SettingHistoryPage({ searchParams }: { searchParam
                           {r.cannot ? (
                             <span className="text-xs text-[var(--muted)]">{r.cannot}</span>
                           ) : (
-                            <form action={revertChangeAction}>
-                              <input type="hidden" name="id" value={r.id} />
-                              <input type="hidden" name="back" value={here} />
-                              <SubmitButton variant="secondary">되돌리기</SubmitButton>
-                            </form>
+                            <Link href={askLink(r.id)} className={buttonClass("secondary")} aria-current={revertId === r.id ? "true" : undefined}>
+                              되돌리기…
+                            </Link>
                           )}
                         </td>
                       )}

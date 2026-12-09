@@ -7,6 +7,8 @@ import { appConfig, appUser, auditLog, customer, delegationRule, partnerRate, po
 import { ROLE_LABEL, isRole, type Role } from "@/modules/auth/roles";
 import { setRoles } from "@/modules/auth/service";
 import { changeBands, DEFAULT_DELEGATION, isDelegationTask, type Band } from "./delegation";
+import { verifySecret } from "@/modules/auth/crypto";
+import { writeAudit } from "./audit";
 import { UserError } from "./errors";
 import { DEFAULT_POLICY, isPolicyKey } from "./policy";
 import { seoulDate } from "./time";
@@ -496,14 +498,125 @@ const mustOwner = (a: Actor) => {
   if (!a.roles.includes("owner")) throw new SettingHistoryError("되돌리기는 대표만 합니다");
 };
 
-/** 한 건 되돌리기: 그 바꿈 바로 전 값으로 */
-export async function revertChange(db: Db, actor: Actor, id: number, now = new Date()) {
+/** 되돌리는 이유(필수, 대표 2026-12-09 "쉽게 실수로 되돌리는 것은 막아야"). 이력 줄의 meta.revertReason 에 남는다 */
+function needReason(reason: string | undefined) {
+  const r = String(reason ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 200);
+  if (!r) throw new SettingHistoryError("되돌리는 이유를 적어 주세요");
+  return r;
+}
+
+/** 되돌리기 안(transaction)에서 새로 생긴 기록 줄에 이유를 붙이고 그 번호들을 돌려준다 */
+async function stampReverts(tx: Db, afterId: number, reason: string, extra: Record<string, unknown> = {}) {
+  const rows = await tx
+    .select({ id: settingChange.id })
+    .from(settingChange)
+    .where(and(gt(settingChange.id, afterId), eq(settingChange.kind, "revert")));
+  const ids = rows.map((r) => r.id);
+  if (ids.length) {
+    const add = JSON.stringify({ revertReason: reason, ...extra });
+    await tx.execute(sql`UPDATE setting_change SET meta = COALESCE(meta, '{}'::jsonb) || ${add}::jsonb WHERE id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`);
+  }
+  return ids;
+}
+
+async function maxChangeId(db: Db) {
+  const [{ m }] = await db.select({ m: max(settingChange.id) }).from(settingChange);
+  return m ?? 0;
+}
+
+export type RevertPreview = {
+  id: number;
+  at: Date;
+  label: string;
+  href?: string;
+  who: string;
+  /** 지금 값 → 되돌린 뒤 값 */
+  changes: { path: string; before: string; after: string }[];
+  more: number;
+  /** 이 바꿈 뒤에 같은 설정을 또 바꾼 기록(되돌리면 함께 없어짐) */
+  later: { id: number; at: Date; who: string }[];
+  cannot: string | null;
+};
+
+/** 한 건 되돌리기 전에 보여 줄 것: 지금 → 되돌린 뒤, 그 뒤에 또 바꾼 기록 */
+export async function revertPreview(db: Db, id: number): Promise<RevertPreview | null> {
+  const [r] = await db.select().from(settingChange).where(eq(settingChange.id, id));
+  if (!r) return null;
+  const after = await db
+    .select()
+    .from(settingChange)
+    .where(and(eq(settingChange.area, r.area), eq(settingChange.key, r.key), gt(settingChange.id, r.id)))
+    .orderBy(asc(settingChange.id));
+  const cur = after.length ? after[after.length - 1].after : r.after;
+  const m = await labelMaps(db, [r, ...after]);
+  const { label, href } = labelOf(r, m);
+  const ch = changesOf({ ...r, before: cur, after: r.before });
+  const whoOf = (x: Row) => (x.actorId ? (m.user.get(x.actorId) ?? "(지운 계정)") : "앱(자동)");
+  return {
+    id: r.id,
+    at: r.at,
+    label,
+    href,
+    who: whoOf(r),
+    changes: ch.slice(0, 12),
+    more: Math.max(0, ch.length - 12),
+    later: after.map((x) => ({ id: x.id, at: x.at, who: whoOf(x) })),
+    cannot: cannotOf(r),
+  };
+}
+
+/** 한 건 되돌리기: 그 바꿈 바로 전 값으로. 이유 필수, 그 뒤에 또 바꾼 것이 있으면 '함께 없어짐' 확인 필수 */
+export async function revertChange(db: Db, actor: Actor, id: number, opt: { reason?: string; ackLater?: boolean } = {}, now = new Date()) {
   mustOwner(actor);
+  const reason = needReason(opt.reason);
   const [r] = await db.select().from(settingChange).where(eq(settingChange.id, id));
   if (!r) throw new SettingHistoryError("없는 기록입니다");
   const why = cannotOf(r);
   if (why) throw new SettingHistoryError(why);
-  await db.transaction(async (tx) => restore(tx as unknown as Db, actor, r.area, r.key, r.before, r.id, seoulDate(now)));
+  const [later] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(settingChange)
+    .where(and(eq(settingChange.area, r.area), eq(settingChange.key, r.key), gt(settingChange.id, r.id)));
+  if (later.n > 0 && !opt.ackLater) throw new SettingHistoryError(`이 바꿈 뒤에 같은 설정을 ${later.n}번 더 바꿨습니다. 그것도 함께 없어진다는 확인 칸에 표시해 주세요`);
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    const from = await maxChangeId(t);
+    await restore(t, actor, r.area, r.key, r.before, r.id, seoulDate(now));
+    return stampReverts(t, from, reason);
+  });
+}
+
+/** 방금 되돌린 것 취소(되돌린 뒤 30분 안, 그 사이 같은 설정을 또 바꾸지 않았을 때만) */
+export const UNDO_MINUTES = 30;
+export async function undoRevert(db: Db, actor: Actor, ids: number[], now = new Date()) {
+  mustOwner(actor);
+  const want = [...new Set(ids.filter((i) => Number.isInteger(i) && i > 0))];
+  if (!want.length) throw new SettingHistoryError("취소할 되돌리기가 없습니다");
+  const rows = await db.select().from(settingChange).where(inArray(settingChange.id, want)).orderBy(asc(settingChange.id));
+  if (rows.length !== want.length || rows.some((r) => r.kind !== "revert")) throw new SettingHistoryError("되돌린 기록이 아닙니다");
+  if (rows.some((r) => now.getTime() - r.at.getTime() > UNDO_MINUTES * 60_000)) throw new SettingHistoryError(`되돌린 지 ${UNDO_MINUTES}분이 지나 여기서는 취소할 수 없습니다. 아래 표에서 그 줄을 되돌리세요`);
+  // 설정마다 처음 줄의 '전' 값으로(한 설정에 줄이 여러 개여도 한 번만)
+  const firstOf = new Map<string, Row>();
+  const lastId = new Map<string, number>();
+  for (const r of rows) {
+    const k = `${r.area}\u0001${r.key}`;
+    if (!firstOf.has(k)) firstOf.set(k, r);
+    lastId.set(k, r.id);
+  }
+  for (const [k, f] of firstOf) {
+    const [{ n }] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(settingChange)
+      .where(and(eq(settingChange.area, f.area), eq(settingChange.key, f.key), gt(settingChange.id, lastId.get(k)!)));
+    if (n > 0) throw new SettingHistoryError("되돌린 뒤에 그 설정을 또 바꿔 취소할 수 없습니다. 아래 표에서 한 건씩 되돌리세요");
+  }
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    const from = await maxChangeId(t);
+    for (const f of firstOf.values()) await restore(t, actor, f.area, f.key, f.before, f.id, seoulDate(now));
+    await stampReverts(t, from, "방금 되돌린 것 취소", { undo: true });
+    return firstOf.size;
+  });
 }
 
 // ── 시점으로 되돌리기 ───────────────────────────────────
@@ -532,19 +645,29 @@ export async function pointPlan(db: Db, at: Date): Promise<PointItem[]> {
   return out.sort((a, b) => a.label.localeCompare(b.label, "ko"));
 }
 
-/** 고른 설정만 그 시각 값으로. 하나라도 안 되면 모두 그대로 둔다 */
-export async function revertToPoint(db: Db, actor: Actor, at: Date, picks: string[], now = new Date()) {
+/** 고른 설정만 그 시각 값으로. 하나라도 안 되면 모두 그대로 둔다.
+ *  여러 설정이 한꺼번에 바뀌므로 이유와 대표 앱 비밀번호를 다시 받는다(서버 버전 되돌리기와 같은 방식) */
+export async function revertToPoint(db: Db, actor: Actor, at: Date, picks: string[], opt: { reason?: string; password?: string } = {}, now = new Date()) {
   mustOwner(actor);
+  const reason = needReason(opt.reason);
+  const [u] = await db.select({ hash: appUser.passwordHash }).from(appUser).where(eq(appUser.id, actor.id));
+  if (!u || !verifySecret(String(opt.password ?? ""), u.hash)) {
+    await writeAudit(db, { actorId: actor.id, action: "setting.revert_point_auth_failed", entityType: "setting_change", entityId: at.toISOString(), after: { picks: picks.length } });
+    throw new SettingHistoryError("앱 비밀번호가 맞지 않습니다");
+  }
   const plan = await pointPlan(db, at);
   const want = new Set(picks);
   const items = plan.filter((p) => want.has(`${p.area}|${p.key}`) && !p.cannot);
   if (!items.length) throw new SettingHistoryError("되돌릴 설정을 하나 이상 고르세요");
   const firsts = await db.select().from(settingChange).where(inArray(settingChange.id, items.map((i) => i.firstId)));
   const before = new Map(firsts.map((r) => [r.id, r.before]));
-  await db.transaction(async (tx) => {
-    for (const i of items) await restore(tx as unknown as Db, actor, i.area, i.key, before.get(i.firstId) ?? null, i.firstId, seoulDate(now));
+  const ids = await db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    const from = await maxChangeId(t);
+    for (const i of items) await restore(t, actor, i.area, i.key, before.get(i.firstId) ?? null, i.firstId, seoulDate(now));
+    return stampReverts(t, from, reason, { point: at.toISOString() });
   });
-  return items.length;
+  return { n: items.length, ids };
 }
 
 // ── 보관 시점 ───────────────────────────────────────────
