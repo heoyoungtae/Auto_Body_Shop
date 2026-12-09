@@ -49,7 +49,7 @@ if [ "${DIRECT:-}" = 1 ] && ! g diff --quiet "$cur" "$new" -- deploy/Caddyfile.d
   if docker compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
     docker compose up -d --no-deps --force-recreate caddy >/dev/null
   else
-    log "Caddy 새 설정이 맞지 않아 이전 설정을 그대로 씀(Claude 에게 알려 주세요)"
+    log "Caddy 새 설정이 맞지 않아 이전 설정을 그대로 씀(앱은 그대로 쓰면 됨)"
   fi
 fi
 docker compose up -d --remove-orphans db app jobs clamav

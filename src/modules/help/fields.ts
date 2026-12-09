@@ -1434,7 +1434,7 @@ export const FIELD_HELP = {
     label: "되돌리는 이유",
     hint: "예: 견적 저장이 안 됨(비워도 됨)",
     maxLength: 200,
-    detail: "업데이트 이력과 감사 기록에 남습니다. 무엇이 안 되는지 적어 두면 Claude가 고칠 때 바로 찾습니다.",
+    detail: "업데이트 이력과 감사 기록에 남습니다. 무엇이 안 되는지(오류 번호·화면 이름) 적어 두면 나중에 무엇을 고쳐야 하는지 바로 알 수 있습니다.",
   },
   "server.rollbackPassword": {
     label: "내 앱 비밀번호",

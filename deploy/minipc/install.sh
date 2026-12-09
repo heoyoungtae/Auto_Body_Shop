@@ -97,7 +97,7 @@ for i in $(seq 1 60); do
   [ "$code" = 200 ] && break
   sleep 5
 done
-[ "$code" = 200 ] || { echo "앱이 열리지 않습니다. 'sudo docker compose logs app' 결과를 Claude 에게 보여 주세요"; exit 1; }
+[ "$code" = 200 ] || { echo "앱이 열리지 않습니다. 'sudo docker compose logs app' 결과 맨 아래 줄을 확인하고, 미니 PC를 다시 켠 뒤 이 명령을 한 번 더 돌려 주세요"; exit 1; }
 # 대표 계정이 만들어졌으니 처음 비밀번호는 .env 에서 지운다
 sed -i '/^INIT_OWNER_PASSWORD=/d' .env
 ok "앱이 열렸습니다: 이 PC 에서 http://localhost:3000"

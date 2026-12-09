@@ -9,7 +9,7 @@ import { blockIpAction, requestModeAction, requestRollbackAction, requestUpdateA
 import { RULES, securityView } from "@/modules/platform/security";
 import { loadSweep } from "@/modules/platform/virus-sweep";
 import { clamHost, clamVersion, lastDown } from "@/modules/platform/virus-scan";
-import { backupLabel, certDays, ddnsStatusLabel, servicesLabel } from "@/modules/platform/server-ops";
+import { backupLabel, certDays, ddnsStatusLabel, servicesLabel, upsLabel } from "@/modules/platform/server-ops";
 import { UpdateWatch } from "./_watch";
 import { MoreRows } from "../../_more";
 import { AutoRefresh } from "./_refresh";
@@ -21,6 +21,12 @@ import { errorCountToday } from "@/modules/platform/error-log";
 const PLACE: Record<string, string> = { home: "대표 자택", shop: "공업사", cloud: "클라우드" };
 /** 업데이트 이력 처음 보이는 줄 수(휴대폰 1열). PC 에서는 옆 패널 바닥까지 늘어난 만큼 더 보인다 */
 const HISTORY_FIRST = 6;
+/** 복구 연습 다음 날짜(대표 2026-12-09): 마지막 줄 날짜 + 30일. agent.sh 가 30일 지난 뒤 새벽 4시에 돌린다 */
+function nextRestore(line: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(line.trim());
+  if (!m) return "";
+  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 30)).toISOString().slice(0, 10);
+}
 const MODE: Record<string, string> = { direct: "국내 직접 접속", tunnel: "클라우드플레어 터널" };
 
 function Changes({ list }: { list: Change[] }) {
@@ -117,7 +123,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
             ? `지금 보내기 ${fmtBps(tr.txBps)} · 받기 ${fmtBps(tr.rxBps)}${tr.todayTx >= 0 ? ` · 오늘 보낸 ${fmtBytes(tr.todayTx)} · 받은 ${fmtBytes(tr.todayRx)}` : ""}`
             : "-",
         ],
-        ["UPS", st.ups || "연결 안 됨"],
+        ["UPS", st.ups ? upsLabel(st.ups) : "연결 안 됨"],
         ["내부 주소", st.lanIp || "-"],
         ["인터넷 주소", st.publicIp || "-"],
         [
@@ -360,7 +366,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 <dt className="text-[var(--muted)]">마지막 백업</dt>
                 <dd className="break-words">{st.lastBackup ? backupLabel(st.lastBackup) : "-"}</dd>
                 <dt className="text-[var(--muted)]">복구 연습</dt>
-                <dd className="break-words">{st.lastRestore ? backupLabel(st.lastRestore) : "아직 없음(30일마다 새벽 4시에 최근 백업을 따로 되살려 봅니다)"}</dd>
+                <dd className="break-words">{st.lastRestore ? `${backupLabel(st.lastRestore)}${nextRestore(st.lastRestore) ? ` · 다음 ${nextRestore(st.lastRestore)} 새벽 4시` : ""}` : "아직 없음(30일마다 새벽 4시에 최근 백업을 따로 되살려 봅니다)"}</dd>
               </dl>
               {st.offsite === "oracle" && (
                 <p className="mt-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
@@ -570,7 +576,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                           <Changes list={e.changes} />
                         </>
                       ) : (
-                        <p className="text-xs text-[var(--muted)]">{isRollback(e.how) ? "원래 버전이 그대로 돌고 있습니다." : /저절로 되돌림/.test(e.message) ? "이력의 '되돌림' 줄처럼 직전 버전으로 저절로 되돌렸습니다." : "이전 버전이 그대로 돌고 있습니다."} 계속 실패하면 Claude에게 이 화면을 보여 주세요.</p>
+                        <p className="text-xs text-[var(--muted)]">{isRollback(e.how) ? "원래 버전이 그대로 돌고 있습니다." : /저절로 되돌림/.test(e.message) ? "이력의 '되돌림' 줄처럼 직전 버전으로 저절로 되돌렸습니다." : "이전 버전이 그대로 돌고 있습니다."} 계속 실패하면 미니 PC를 다시 켠 뒤 &lsquo;지금 새 버전 올리기&rsquo;를 한 번 더 누르고, 그래도 실패하면 자동 올리기를 꺼 두고 지금 버전을 그대로 쓰세요.</p>
                       )}
                     </div>
                   </details>

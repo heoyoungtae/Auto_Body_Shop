@@ -16,4 +16,4 @@ mountpoint -q "$MNT" || sudo mount "$MNT"
 sudo mkdir -p "$MNT/auto-body-shop" && sudo chmod 700 "$MNT/auto-body-shop"
 printf 'BACKUP_COPY_DIR=%s\n' "$MNT/auto-body-shop" | bash ./set-env.sh
 echo "지금 한 번 백업해 봅니다..."
-sudo HOME="$HOME" bash ./backup.sh && echo "✔ 백업 디스크에 복사됨: $(ls "$MNT/auto-body-shop" 2>/dev/null | tail -2 | tr '\n' ' ')" || echo "백업에 문제가 있습니다. 위 메시지를 Claude 에게 보여 주세요."
+sudo HOME="$HOME" bash ./backup.sh && echo "✔ 백업 디스크에 복사됨: $(ls "$MNT/auto-body-shop" 2>/dev/null | tail -2 | tr '\n' ' ')" || echo "백업에 문제가 있습니다. 외장 디스크가 꽂혀 있는지, 볼륨 이름이 ABS-BACKUP 인지 확인한 뒤 다시 돌려 주세요."
