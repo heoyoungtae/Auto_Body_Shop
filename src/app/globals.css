@@ -926,7 +926,7 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
   pointer-events: none;
 }
 
-/* 마우스를 올리면 보이는 리본(풍선 도움말, 대표 2026-12-03). data-tip 글을 오른쪽에 띄운다.
+/* 마우스를 올리면 보이는 리본(풍선 도움말, 대표 2026-12-03). data-tip 글을 오른쪽에 띄운다(아이콘 단추 뜻 풀이는 늘 뜸).
    막힌 단추는 감싼 요소에 붙여야 흐림(opacity)이 리본에 옮지 않는다. 휴대폰처럼 마우스가 없으면 안 보인다 */
 [data-tip] {
   position: relative;
@@ -946,12 +946,32 @@ main .divide-y > :not([hidden]):not(:has(~ :not([hidden]))) {
     border-radius: 6px;
     background: var(--fg);
     color: var(--bg);
-    padding: 3px 8px;
-    font-size: 12px;
+    padding: 0.2rem 0.5rem;
+    /* 글자 크기는 앱 설정 › 글자 크기를 따른다(rem, 대표 2026-12-09 "앱 설정에서 설정한 글자 크기로") */
+    font-size: 0.875rem;
     font-weight: 500;
     line-height: 1.4;
     box-shadow: var(--shadow);
   }
+}
+/* 잘린 글 리본(_tip-place.tsx): 칸 글이 '…'로 잘렸을 때만 그 칸 자리에 겹쳐 전체 글을 보인다.
+   글자 크기·굵기는 그 칸 그대로(스크립트가 넣음), 화면보다 길면 줄을 바꾼다 */
+.cut-tip {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  background: var(--fg);
+  color: var(--bg);
+  padding: 0.25rem 0.5rem;
+  box-shadow: var(--shadow-lg);
+}
+@media print {
+  .cut-tip { display: none; }
 }
 /* 오른쪽 자리가 모자라면 _tip-place.tsx 가 data-tip-side 로 왼쪽·아래를 고른다(대표 2026-12-04 창밖 잘림) */
 @media (hover: hover) {
