@@ -57,8 +57,22 @@ describe("작업별 보기", () => {
     expect(b.paintCars).toBe(3);
     expect(b.paintMinutes).toBe(225);
     expect(b.lanes[3].ready.map((x) => `${x.no}${x.part}`)).toEqual(["2앞범퍼", "2차체"]);
-    // 견적이 있는 1번: 관제 '기타 부품'에 맞는 견적 줄이 없음 → 어긋남 알림
-    expect(b.mismatch.map((m) => m.text)).toEqual(["관제 '기타 부품' 작업에 맞는 견적 줄이 없습니다(청구 빠짐인지 확인)"]);
+    // 견적이 있는 1번: '기타 부품'은 나머지 받는 파츠(요청 없는 딸림)라 견적 줄이 없어도 알리지 않음(대표 2026-12-09)
+    expect(b.mismatch).toEqual([]);
+  });
+
+  it("청구 빠짐 알림: 요청 맡은 파츠만, 요청 없는 차체·기타 부품은 알리지 않음, 같은 글은 한 번", () => {
+    const Pi = (name: string, items: string[]): RscPart => ({ ...P(name, [T("탈착", 1), T("부착", 6)]), items });
+    const b = buildBatch(
+      [car(1, "242거5822", rsc("242거5822", [Pi("앞범퍼", ["1"]), Pi("기타 부품", []), Pi("기타 부품", []), Pi("차체", []), Pi("가니쉬", ["2"]), Pi("휀다", ["3"]), Pi("휀다", ["4"])]), { lines: [L("앞범퍼 도색", "paint", "f_bumper")] })],
+      OPTS,
+    );
+    expect(b.mismatch.map((m) => m.text)).toEqual(["관제 '가니쉬' 작업에 맞는 견적 줄이 없습니다(청구 빠짐인지 확인)", "관제 '휀다' 작업에 맞는 견적 줄이 없습니다(청구 빠짐인지 확인)"]);
+  });
+
+  it("맡은 요청 칸이 없는 응답이면 나머지 받는 파츠(차체·기타 부품)만 빼고 알림", () => {
+    const b = buildBatch([car(1, "1가1111", rsc("1가1111", [P("앞범퍼", [T("부착", 6)]), P("차체", [T("부착", 6)]), P("기타 부품", [T("부착", 6)]), P("가니쉬", [T("부착", 6)])]), { lines: [L("앞범퍼 도색", "paint", "f_bumper")] })], OPTS);
+    expect(b.mismatch.map((m) => m.text)).toEqual(["관제 '가니쉬' 작업에 맞는 견적 줄이 없습니다(청구 빠짐인지 확인)"]);
   });
 
   it("색 코드가 없으면 색 이름이 같아도 같은 색 번호를 붙이지 않음", () => {

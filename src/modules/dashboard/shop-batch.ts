@@ -208,8 +208,19 @@ export function buildBatch(cars: BatchCar[], opts: BatchOpts): ShopBatch {
       const names = c.rsc.parts.map((p) => p.name);
       const { by, lost } = splitLines(names, c.lines, opts);
       if (c.lines.length) {
-        for (const p of c.rsc.parts) if (!by.get(p.name)?.length) mismatch.push({ ...pick(c), text: `관제 '${p.name}' 작업에 맞는 견적 줄이 없습니다(청구 빠짐인지 확인)` });
-        for (const l of lost) mismatch.push({ ...pick(c), text: `견적 '${l.name}' 줄에 맞는 관제 파츠가 없습니다(작업 빠짐인지 확인)` });
+        // 청구 빠짐 알림은 관제 요청을 맡은 파츠만(대표 2026-12-09 '제안대로 고치기').
+        // 요청 없는 파츠(차체 탈착·부착 묶음, 기타 부품 등 딸림)는 견적 줄이 없는 게 맞다.
+        // 응답에 맡은 요청 칸이 없으면(예전 모양) '나머지 받는 파츠'만 빼고 예전처럼 본다.
+        const catchSet = new Set(opts.catchAll.map(norm));
+        const texts = new Set<string>();
+        for (const p of c.rsc.parts) {
+          if (by.get(p.name)?.length) continue;
+          if (p.items ? !p.items.length : catchSet.has(norm(p.name))) continue;
+          texts.add(`관제 '${p.name}' 작업에 맞는 견적 줄이 없습니다(청구 빠짐인지 확인)`);
+        }
+        for (const l of lost) texts.add(`견적 '${l.name}' 줄에 맞는 관제 파츠가 없습니다(작업 빠짐인지 확인)`);
+        // 관제에 같은 이름 파츠가 둘 있어도 같은 글은 한 번만
+        for (const text of texts) mismatch.push({ ...pick(c), text });
       }
       for (const p of c.rsc.parts) {
         const left = p.tasks.filter((t) => !t.done);
