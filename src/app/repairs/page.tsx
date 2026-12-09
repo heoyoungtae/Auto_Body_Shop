@@ -73,13 +73,18 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
       {q.notice && <Notice>{q.notice}</Notice>}
       {/* 입고 예정이 없으면 한 줄 안내만 두고 목록이 화면 폭을 다 쓴다(대표 결정 2026-11-23 PC 화면 개선) */}
       {!arrivals.length && (
-        <p className="mt-2 mb-3 flex flex-wrap items-center gap-1 text-sm text-[var(--muted)]">
+        <p className="mt-2 mb-3 flex items-center gap-1 text-sm text-[var(--muted)]">
           <HelpButton topic={{ kind: "panel", id: "repairs.arrivals" }} name="입고 예정" />
-          입고 예정: 오늘·{dayLabel(panel.next, today)} 입고 예약이 없습니다. 예약 없이 온 차는{" "}
-          <Link href="/consults/new" className="text-[var(--accent)]">
-            새 상담
-          </Link>
-          을 먼저 씁니다.
+          {/* 글을 한 덩이로 묶어 휴대폰에서 ? 만 한 줄을 차지하지 않게 */}
+          <span className="min-w-0">
+            입고 예정: 오늘·{dayLabel(panel.next, today)} 입고 예약이 없습니다. 예약 없이 온 차는{" "}
+            <Link href="/consults/new" className="text-[var(--accent)]">
+              새 상담
+            </Link>
+            을 먼저 씁니다.
+          </span>
+          {/* 인쇄·내려받기 자리: 조회줄 바로 위 오른쪽 끝(ListTools 가 채움) */}
+          <span data-list-tools-here className="no-print ml-auto flex shrink-0 gap-1.5 empty:hidden" />
         </p>
       )}
       <div className={`mt-4 grid gap-4 xl:items-start ${arrivals.length ? "xl:grid-cols-5" : ""}`}>

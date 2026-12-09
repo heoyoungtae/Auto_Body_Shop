@@ -68,7 +68,12 @@ export function PageTitle({ children, sub, actions, help, std, crumbs, crumb }: 
           </p>
         )}
       </div>
-      {actions && <div className="page-actions flex flex-wrap items-center gap-2">{actions}</div>}
+      {/* 오른쪽 위: 화면 단추 묶음과 목록 인쇄·내려받기 아이콘(조회줄이 패널 밖일 때 ListTools 가 data-page-tools 로 옮겨 그린다) */}
+      {/* 한 줄로(대표 2026-12-09 "공간 낭비 없이 한눈에"): PC 는 인쇄·내려받기를 단추 바로 왼쪽, 휴대폰은 단추 오른쪽 */}
+      <div className="relative flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-start">
+        <div data-page-tools className="no-print flex gap-1.5 empty:hidden max-sm:order-last" />
+        {actions && <div className="page-actions flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+      </div>
     </div>
   );
 }
