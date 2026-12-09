@@ -165,8 +165,8 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                 </div>
               </header>
               {no === 1 && wrong.length > 0 && (
-                <div className="mt-2 border-4 border-black px-2 py-1 text-[14px]">
-                  <p className="font-black">⚠ 번호와 작업이 맞지 않는 줄이 {wrong.length}개 있습니다. 견적 화면에서 번호를 옮긴 뒤 다시 뽑으세요.</p>
+                <div className="mt-2 border-4 border-black px-2 py-1 text-[14px] print:hidden">
+                  <p className="font-black">⚠ 번호와 작업이 맞지 않는 줄이 {wrong.length}개 있습니다. 견적 화면에서 번호를 옮긴 뒤 다시 뽑으세요. (이 안내는 화면에만 보이고 인쇄되지 않습니다)</p>
                   <ul className="list-disc pl-5 text-[13px]">
                     {wrong.map((m) => (
                       <li key={m.lineId}>{mismatchMsg(m)}</li>
