@@ -5,9 +5,10 @@ import { requireUser } from "../../_lib/session";
 import { CheckGroup, NumberField, PasswordField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
-import { blockIpAction, cancelVaultAction, confirmRecoveryAction, requestModeAction, requestRollbackAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction } from "./actions";
+import { blockIpAction, cancelVaultAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction } from "./actions";
 import { vaultView } from "@/modules/platform/server-vault";
 import { VaultReveal } from "./_vault-reveal";
+import { rebootView } from "@/modules/platform/server-reboot";
 import { RULES, securityView } from "@/modules/platform/security";
 import { loadSweep } from "@/modules/platform/virus-sweep";
 import { clamHost, clamVersion, lastDown } from "@/modules/platform/virus-scan";
@@ -73,6 +74,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   const cd = certDays(v.status);
   const st = v.status;
   const vault = owner ? await vaultView(db, st?.vault ?? null) : null;
+  const reboot = owner ? await rebootView(db) : null;
   const tr = v.traffic;
   const now = Date.now();
   const direct = st?.mode === "direct";
@@ -386,6 +388,42 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                   <TextField help="server.vaultTime" name="time" type="time" required defaultValue="22:00" />
                   <PasswordField help="server.vaultPassword" name="appPassword" required autoComplete="current-password" />
                   <SubmitButton disabled={v.silent || !vault.status.tpm}>도난 대비 켜기 예약</SubmitButton>
+                </form>
+              )}
+            </div>
+          </Card>
+        )}
+        {owner && reboot && (
+          <Card id="reboot" title="미니 PC 다시 켜기" help={{ kind: "panel", id: "server.reboot" }}>
+            <div className="space-y-3 text-sm">
+              <AutoRefresh active={reboot.waiting || reboot.running} every={15_000} />
+              {reboot.waiting && (
+                <p className="rounded-md bg-[var(--surface-2)] px-3 py-2" aria-live="polite">
+                  요청함: 서버가 받아 가는 대로 다시 켭니다.
+                </p>
+              )}
+              {reboot.running && (
+                <p className="rounded-md bg-[var(--surface-2)] px-3 py-2" aria-live="polite">
+                  다시 켜는 중({fmtTime(reboot.req!.taken!)}부터): 몇 분 동안 앱이 열리지 않다가 저절로 다시 열립니다.
+                </p>
+              )}
+              {reboot.late && (
+                <p className="rounded-md border border-[var(--danger)] bg-[var(--danger-soft)] px-3 py-2">
+                  {fmtTime(reboot.req!.taken!)}에 다시 켜기를 시작했는데 아직 다시 켜졌다는 소식이 없습니다. ? 도움말의 &apos;다시 켜지지 않을 때&apos;를 보세요.
+                </p>
+              )}
+              {reboot.result && !reboot.running && (
+                <p>
+                  마지막 결과 {fmtTime(reboot.result.at)}: {reboot.result.ok ? <Badge tone="ok">정상</Badge> : <Badge tone="danger">확인 필요</Badge>} {reboot.result.message}
+                </p>
+              )}
+              {st?.rebootNeeded && <p className="text-[var(--warn)]">보안 업데이트를 마치려면 다시 켜야 합니다. 누르지 않으면 새벽 4시에 저절로 다시 켭니다.</p>}
+              {!reboot.waiting && !reboot.running && (
+                <form action={requestRebootAction} className="space-y-2">
+                  <PasswordField help="server.rebootPassword" name="appPassword" required autoComplete="current-password" />
+                  <SubmitButton variant="secondary" disabled={v.silent}>
+                    지금 다시 켜기
+                  </SubmitButton>
                 </form>
               )}
             </div>

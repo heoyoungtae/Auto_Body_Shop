@@ -233,6 +233,8 @@ sudo HOME=$HOME bash ~/auto-body-shop/deploy/minipc/vault.sh on
 sudo HOME=$HOME bash ~/auto-body-shop/deploy/minipc/vault.sh unlock
 ```
 
+**다시 켜서 시험하기**: 켠 뒤 한 번은 앱 설정 › 서버 › 미니 PC 다시 켜기로 다시 켜 봅니다. 결과에 '보안 칩이 암호화 저장 공간을 저절로 열었습니다'가 뜨면 정전 뒤에도 혼자 다시 켜집니다.
+
 **더 단단하게(선택)**: 미니 PC를 켜면서 F2로 BIOS에 들어가 관리자 비밀번호(Supervisor/Administrator Password)를 정하고, 부팅 순서에서 USB 부팅을 끕니다. 본체를 통째로 가져가도 USB로 다른 프로그램을 띄워 보안 칩을 속이기 어려워집니다. BIOS 비밀번호도 종이에 적어 둡니다.
 
 ## 9단계. 국내 직접 접속(메뉴 딜레이 없애기, 권장)

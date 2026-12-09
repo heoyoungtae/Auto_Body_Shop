@@ -13,6 +13,7 @@ import { recordErrorSafe } from "./error-log";
 import { domainReminders, domainReport, pendingCfToken } from "./domain";
 import { blockedIps, needKr, noteHotIps, refreshSecurity, saveKrRanges, setSelfIp } from "./security";
 import { cleanVault, vaultAgent, vaultDue, type VaultStatus } from "./server-vault";
+import { rebootAgent, rebootDue } from "./server-reboot";
 
 const KEY = "server_ops";
 type Actor = { id: string; roles: readonly Role[] };
@@ -468,7 +469,7 @@ function cleanEvent(x: unknown): UpdateEvent | null {
  *  돌려주는 update=true 면 agent 가 update.sh 를 돌린다(요청은 가져간 것으로 표시) */
 export async function agentReport(
   db: Db,
-  body: { status?: Record<string, unknown>; rollbackResult?: { ok?: unknown; to?: unknown; message?: unknown }; result?: { ok?: unknown; message?: unknown }; events?: unknown[]; progress?: { stage?: unknown }; labels?: Record<string, unknown>; poll?: unknown; serverErrors?: unknown[]; hot?: unknown; krRanges?: unknown; ddns?: unknown[]; domainInfo?: unknown; cfTokenResult?: unknown; modeResult?: { ok?: unknown; to?: unknown; message?: unknown }; vaultResult?: unknown },
+  body: { status?: Record<string, unknown>; rollbackResult?: { ok?: unknown; to?: unknown; message?: unknown }; result?: { ok?: unknown; message?: unknown }; events?: unknown[]; progress?: { stage?: unknown }; labels?: Record<string, unknown>; poll?: unknown; serverErrors?: unknown[]; hot?: unknown; krRanges?: unknown; ddns?: unknown[]; domainInfo?: unknown; cfTokenResult?: unknown; modeResult?: { ok?: unknown; to?: unknown; message?: unknown }; vaultResult?: unknown; rebootResult?: unknown },
   now = new Date(),
 ) {
   // 짧은 확인(대표 2026-11-20 "1분 기다림이 왜 필요한가"): 미니 PC 가 1분 사이사이 5초마다 올리기 요청만 묻는다.
@@ -482,7 +483,7 @@ export async function agentReport(
     const modeWaiting = !!m && !m.taken && now.getTime() - Date.parse(m.at) < 15 * 60_000;
     const rb = p.rollbackReq;
     const rbWaiting = !!rb && !rb.taken && now.getTime() - Date.parse(rb.at) < 15 * 60_000;
-    if ((!r || r.taken || now.getTime() - Date.parse(r.at) >= 60 * 60_000) && !modeWaiting && !rbWaiting && !(await vaultDue(db, now))) return { update: false, auto: p.auto ?? AUTO_DEFAULT };
+    if ((!r || r.taken || now.getTime() - Date.parse(r.at) >= 60 * 60_000) && !modeWaiting && !rbWaiting && !(await vaultDue(db, now)) && !(await rebootDue(db, now))) return { update: false, auto: p.auto ?? AUTO_DEFAULT };
     body = {};
   }
   // 서버 오류(대표 2026-11-20 '오류 기록'): 미니 PC 가 앱·DB·관문·시스템 출력에서 고른 오류 줄. 한 번에 50줄까지
@@ -698,5 +699,7 @@ export async function agentReport(
   const cfTokenNew = await pendingCfToken(db, now);
   // 도난 대비(대표 2026-12-10): 결과·복구 열쇠 받기, 예약 시각이면 넘기기(다른 서버 작업과 겹치지 않게)
   const vault = await vaultAgent(db, body, !canGo || update || !!modeTo || !!rollbackTo || updWaiting, now);
-  return { ...vault, update, auto: d.auto ?? AUTO_DEFAULT, ...(modeTo ? { modeTo } : {}), ...(rollbackTo ? { rollbackTo } : {}), blocked, ...(cfTokenNew ? { cfTokenNew } : {}), ...((await needKr(db, now)) ? { needKr: true } : {}), ...(labelsFor.length && !body.labels ? { labelsFor } : {}) };
+  // 미니 PC 다시 켜기(대표 2026-12-10): 다른 서버 작업을 넘기는 차례에는 다음 차례로
+  const reboot = await rebootAgent(db, body, !canGo || update || !!modeTo || !!rollbackTo || updWaiting || !!vault.vaultGo, now);
+  return { ...vault, ...reboot, update, auto: d.auto ?? AUTO_DEFAULT, ...(modeTo ? { modeTo } : {}), ...(rollbackTo ? { rollbackTo } : {}), blocked, ...(cfTokenNew ? { cfTokenNew } : {}), ...((await needKr(db, now)) ? { needKr: true } : {}), ...(labelsFor.length && !body.labels ? { labelsFor } : {}) };
 }
