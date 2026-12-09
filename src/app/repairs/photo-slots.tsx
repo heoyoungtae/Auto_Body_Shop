@@ -1,6 +1,7 @@
 "use client";
 // 입고 사진(F-02-01 첨부): 자리마다 '찍기'(카메라·PC 웹캠)와 '올리기'(사진첩·PC 폴더) 둘 다 된다.
 // 올리기 전에 이 화면에서 긴 변 1600px WEBP(안 되면 JPG)로 줄여 보낸다(통신·저장 공간 절약).
+import { askConfirm } from "../_confirm";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { DIRECTION_SLOTS, MULTI_SLOTS, PHOTO_SLOT_LABEL, PHOTO_SLOTS, type PhotoSlot } from "@/modules/repair/rules";
@@ -96,7 +97,7 @@ export function PhotoSlots({ roId, photos, readOnly = false, minPhotos, bulk = f
     }
   };
   const remove = async (p: PhotoView) => {
-    if (!confirm(`${PHOTO_SLOT_LABEL[p.slot]} 사진을 지울까요?`)) return;
+    if (!(await askConfirm(`${PHOTO_SLOT_LABEL[p.slot]} 사진을 지울까요?`, { ok: "지우기", danger: true }))) return;
     const fd = new FormData();
     fd.set("id", roId);
     fd.set("photoId", p.id);

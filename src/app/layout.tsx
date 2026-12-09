@@ -11,6 +11,7 @@ import { BranchPicker } from "./_branch/picker";
 import { HelpProvider } from "./_help-drawer";
 import { TableCards } from "./_table-cards";
 import { TipPlace } from "./_tip-place";
+import { Pickers } from "./_pickers";
 import { PanelPack } from "./_panel-pack";
 import { VersionWatch } from "./_version-watch";
 import { AppAlerts } from "./_app-alerts";
@@ -214,6 +215,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {user && <LeaveGuard />}
             <TableCards />
             <TipPlace />
+            {/* 고르기 칸 목록·날짜 달력·시각 목록을 앱 모양으로(대표 2026-12-10) */}
+            <Pickers />
             <PanelPack />
             {/* 새 버전 알림·자동 새로고침(직원·손님 모두, 대표 2026-12-02) */}
             <VersionWatch />

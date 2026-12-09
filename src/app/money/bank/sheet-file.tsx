@@ -35,9 +35,13 @@ export function SheetFile({ help = "bank.file" }: { help?: FieldHelpKey } = {}) 
             }
             setName(f?.name ?? "");
           }}
-          className="block w-full max-w-md text-sm file:mr-3 file:rounded-md file:border file:border-[var(--line-strong)] file:bg-[var(--surface)] file:px-3 file:py-2"
+          // 브라우저 '파일 선택'·'선택된 파일 없음' 대신 앱 단추(대표 2026-12-10). 칸은 숨기되 필수 알림 자리로 남긴다
+          className="sr-only"
         />
-        {name && <span className="text-xs text-[var(--muted)]">{name}</span>}
+        <label htmlFor={id} className="inline-flex h-11 cursor-pointer items-center rounded-md border border-dashed border-[var(--line-strong)] px-3 hover:bg-[var(--accent-soft)]">
+          {name ? "다시 고르기" : "+ 파일 고르기"}
+        </label>
+        <span className={name ? "" : "text-[var(--muted)]"}>{name || "고른 파일 없음"}</span>
       </div>
     </Shell>
   );
