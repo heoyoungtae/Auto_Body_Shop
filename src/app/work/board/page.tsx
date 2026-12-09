@@ -166,14 +166,22 @@ export default async function PartsBoardPage({
             <table className="w-full min-w-[56rem] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-[var(--line-strong)] text-left text-xs text-[var(--muted)]">
-                  <th className="sticky left-0 z-10 w-40 bg-[var(--surface)] py-1.5 pr-2 font-medium">
+                  <th className="sticky left-0 !z-20 w-40 bg-[var(--surface)] py-1.5 pr-2 font-medium">
                     차량 · 출고 약속
                   </th>
                   {tasks.map((t) => (
                     <th
                       key={t}
                       className="whitespace-nowrap border-l border-[var(--line-strong)] px-1.5 py-1.5 font-medium"
-                      style={jam ? { background: JAM_BG[jam.byTask[t].level] } : undefined}
+                      // 제목 줄은 PC에서 위에 붙어 따라오므로 바탕을 불투명하게 칠하고 정체 색을 얹는다(밑 상자 비침 막기)
+                      style={
+                        jam
+                          ? {
+                              backgroundColor: "var(--surface)",
+                              backgroundImage: `linear-gradient(${JAM_BG[jam.byTask[t].level]}, ${JAM_BG[jam.byTask[t].level]})`,
+                            }
+                          : undefined
+                      }
                     >
                       {processLabel(t)}
                       {jam && (
@@ -211,26 +219,34 @@ export default async function PartsBoardPage({
                     className="group border-b border-[var(--line)] align-top data-[odd='1']:bg-[var(--surface-2)]"
                   >
                     <td
-                      className="sticky left-0 z-10 bg-[var(--surface)] py-1.5 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]"
+                      className="sticky left-0 z-10 bg-[var(--surface)] py-1 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]"
                     >
-                      <Link
-                        href={`/work/${c.id}`}
-                        className="font-semibold text-[var(--accent)] hover:underline"
-                      >
-                        {c.plateNo}
-                      </Link>
+                      {/* 차번호 옆 차종, 관제 딱지는 날짜 옆(대표 2026-12-09 "촘촘하게") */}
+                      <p className="whitespace-nowrap">
+                        <Link
+                          href={`/work/${c.id}`}
+                          className="font-semibold text-[var(--accent)] hover:underline"
+                        >
+                          {c.plateNo}
+                        </Link>
+                        {c.model && <span className="ml-1 text-xs text-[var(--muted)]">{c.model}</span>}
+                      </p>
                       <p
-                        className={`text-xs ${c.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}
+                        className={`whitespace-nowrap text-xs ${c.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}
                       >
                         {c.dueDate ?? "약속 없음"}
                         {c.late ? " 지남" : ""}
+                        {c.rsc && (
+                          <span className="ml-1 font-normal">
+                            <Badge tone="neutral">관제</Badge>
+                          </span>
+                        )}
                       </p>
-                      {c.rsc && <Badge tone="neutral">관제</Badge>}
                     </td>
                     {tasks.map((t) => (
                       <td
                         key={t}
-                        className="border-l border-[var(--line-strong)] px-1.5 py-1.5"
+                        className="border-l border-[var(--line-strong)] p-1"
                         style={jam ? { background: JAM_BG[jam.byTask[t].level] } : undefined}
                       >
                         <TaskCell car={c} task={t} user={user} back={back} wait={jam?.wait} jamCfg={jamCfg} />
@@ -313,7 +329,7 @@ function TaskCell({
               ids={many(k)}
               intent={k}
               back={back}
-              className="rounded-md border border-dashed border-[var(--accent)] px-2 text-xs text-[var(--accent)]"
+              className="rounded border border-dashed border-[var(--accent)] px-1.5 text-xs text-[var(--accent)]"
             >
               모두 {k === "start" ? "시작" : "끝"}
             </ChipForm>
@@ -378,7 +394,7 @@ function Chip({
     return (
       <span
         {...find}
-        className={`inline-flex min-h-9 items-center whitespace-nowrap rounded-md border px-2 text-xs ${tone}${hitCls}`}
+        className={`inline-flex min-h-7 items-center whitespace-nowrap rounded border px-1.5 text-xs ${tone}${hitCls}`}
       >
         {body}
       </span>
@@ -390,7 +406,7 @@ function Chip({
       ids={[c.id]}
       intent={act}
       back={back}
-      className={`rounded-md border px-2 text-xs ${tone} hover:brightness-95${hitCls}`}
+      className={`rounded border px-1.5 text-xs ${tone} hover:brightness-95${hitCls}`}
       title={act === "start" ? `${name} 잡고 시작` : `${name} 끝`}
       find={find["data-chip"]}
     >
@@ -435,7 +451,7 @@ function ChipForm({
         type="submit"
         title={title}
         data-chip={find}
-        className={`inline-flex min-h-9 items-center whitespace-nowrap ${className}`}
+        className={`inline-flex min-h-7 items-center whitespace-nowrap ${className}`}
       >
         {children}
       </button>
