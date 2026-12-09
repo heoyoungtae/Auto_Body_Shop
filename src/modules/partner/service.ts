@@ -241,7 +241,16 @@ export async function techbayIntakeOrders(db: Db, actor: Actor, f?: typeof fetch
   }
   const v = await readIntake(db, actor, f);
   if (!f && v.connected) intakeCache = { t: Date.now(), v };
+  if (v.connected) await syncWatchFresh(db, v).catch(() => {});
   return v;
+}
+/** 상품화 접수 화면에서 바로 읽은 목록으로 메뉴 숫자도 맞춘다(대표 2026-12-09 "메뉴 2·목록 3"): 감시가 쉬는 동안 들어온 주문도 숫자에 든다. 알림 보낸 기록(seen)은 건드리지 않는다 */
+async function syncWatchFresh(db: Db, v: { requested: TechbayOrder[]; missed: TechbayOrder[] }) {
+  const w = (await loadConf(db)).watch;
+  if (!w?.on || w.error === "shape") return;
+  const fresh = [...v.requested.map((o) => ({ id: o.hashId, plate: o.plateNo })), ...v.missed.map((o) => ({ id: o.hashId, plate: o.plateNo, late: true }))];
+  const key = (xs: { id: string }[]) => xs.map((x) => x.id).sort().join(",");
+  if (key(fresh) !== key(w.fresh ?? [])) await saveWatch(db, { fresh }, null);
 }
 async function readIntake(db: Db, actor: Actor, f?: typeof fetch) {
   const done = await importedIds(db);

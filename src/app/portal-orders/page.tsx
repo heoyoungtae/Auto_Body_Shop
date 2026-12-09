@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
-import { seoulDateTime } from "@/modules/platform/time";
+import { seoulDateTime, seoulDateTimeLocal } from "@/modules/platform/time";
 import { liveOf, portalCustomers, portalOrders, techbayAttachCandidates, techbayIntakeOrders, techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
@@ -274,7 +274,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 const car = [r.make, r.model, r.year && `${r.year}년`].filter(Boolean).join(" ");
                                 return (
                                   <tr key={r.hashId} data-q={[no, r.plateNo, car, reqText(r.items)].join(" ")} className="align-top">
-                                    <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTime(r.requestedAt).slice(5) : "-"}</td>
+                                    <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTimeLocal(r.requestedAt).slice(5) : "-"}</td>
                                     <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId))}{reMark(backMark.get(r.hashId))}</td>
                                     <td className={`${td} text-xs`}>{car || "-"}</td>
                                     <td className={`${td} text-xs`}>
@@ -311,7 +311,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 const go = o.o.consultationId ? (w?.check ? `/consults/${o.o.consultationId}/techbay-check` : `/consults/${o.o.consultationId}`) : null;
                                 return (
                                   <tr key={o.o.id} data-q={[no, o.o.plateNo, carOf(o.o.payload), reqText(itemsOf(o.o.payload)), o.customerName, "상담"].join(" ")} className="align-top">
-                                    <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTime(o.o.requestedAt).slice(5) : "-"}</td>
+                                    <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTimeLocal(o.o.requestedAt).slice(5) : "-"}</td>
                                     <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw)}{reMark(backMark.get(o.o.id))}</td>
                                     <td className={`${td} text-xs`}>{carOf(o.o.payload) || "-"}</td>
                                     <td className={`${td} text-xs`}>
