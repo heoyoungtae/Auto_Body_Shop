@@ -165,7 +165,16 @@ export function splitLines(partNames: string[], lines: BatchLine[], opts: Pick<B
   for (const l of lines) {
     const ln = norm(l.name);
     const words = (n: string) => [n, ...(opts.alias?.[n] ?? Object.entries(opts.alias ?? {}).find(([k]) => norm(k) === norm(n))?.[1] ?? [])].map(norm).filter(Boolean);
-    let to = specific.find((n) => words(n).some((w) => ln.includes(w)));
+    // 이름에 파츠 낱말이 여럿이면 뒤에 나오는 낱말이 그 줄의 대상이다(대표 2026-12-09 207소4290 '뒷범퍼(가니시) 탈부착' = 가니쉬, 뒷범퍼 아님)
+    let to: string | undefined;
+    let at = -1;
+    for (const n of specific) {
+      const pos = Math.max(...words(n).map((w) => ln.lastIndexOf(w)));
+      if (pos > at) {
+        at = pos;
+        to = n;
+      }
+    }
     if (!to && l.part) to = specific.find((n) => codes.get(n)!.has(l.part!) || [...codes.get(n)!].some((c) => sameFamily(c, l.part!)));
     if (!to) to = fallback ?? undefined;
     if (to) by.get(to)!.push(l);

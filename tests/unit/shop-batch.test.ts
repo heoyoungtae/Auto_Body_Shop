@@ -31,6 +31,16 @@ describe("작업별 보기", () => {
     expect(lost).toEqual([]);
   });
 
+  it("이름에 파츠 낱말이 둘이면 뒤 낱말: '뒷범퍼(가니시) 탈부착' → 가니쉬", () => {
+    const { by } = splitLines(
+      ["뒷범퍼", "가니쉬", "차체"],
+      [L("뒷범퍼 탈부착·재조립", "bumper", "r_bumper"), L("뒷범퍼 부분 도장", "spot", "r_bumper"), L("뒷범퍼(가니시) 탈부착", "detach", "r_bumper"), L("뒷범퍼(가니시) 도장", "spot", "r_bumper")],
+      OPTS,
+    );
+    expect(by.get("뒷범퍼")!.map((l) => l.name)).toEqual(["뒷범퍼 탈부착·재조립", "뒷범퍼 부분 도장"]);
+    expect(by.get("가니쉬")!.map((l) => l.name)).toEqual(["뒷범퍼(가니시) 탈부착", "뒷범퍼(가니시) 도장"]);
+  });
+
   it("12/5 모양: 부품 대기 맨 위·지연 먼저, 도장 지금/곧, 부착만 남음, 같은 색 번호", () => {
     const b = buildBatch(
       [
