@@ -26,20 +26,23 @@ export const plateLines = (p: string | null | undefined): string[] => {
   const m = /^(.*[가-힣])(\d{4})$/.exec(t);
   return m ? [m[1], m[2]] : t ? [t] : [];
 };
+/** 차종 글을 이름과 연식 괄호로 나눈다: '기아 올 뉴 K7 (16년~19년)' → ['기아 올 뉴 K7', '(16년~19년)'] */
+export const carParts = (name: string | null | undefined): [string, string] => {
+  const m = /^(.*\S)\s*(\([^()]*\d[^()]*\))\s*$/.exec(name ?? "");
+  return m ? [m[1], m[2]] : [name ?? "", ""];
+};
 /**
- * 차종 글(대표 2026-12-09 "(년식)은 별도 한 줄로 분리 안 되게"): 낱말 사이에서만 접고, 연식 괄호는 앞 낱말에 붙여
- * '기아 올 뉴 / K7 (16년~19년)'처럼 괄호만 홀로 다음 줄로 가지 않게, 괄호 안에서도 접히지 않게 한다.
- * 붙인 덩어리('하이브리드 (17년~19년)')가 칸보다 길면 그 덩어리만 글자를 줄여 한 줄에 넣는다.
+ * 차종 글(대표 2026-12-09): 연식 괄호는 늘 따로 한 줄, 그 줄은 끊기지 않게.
+ * 연식 줄이 칸보다 길면 글자를 줄여 한 줄에 넣는다.
  */
 function CarName({ name }: { name: string }) {
-  const m = /^(.*?)(\S+)\s+(\(.+\))\s*$/.exec(name ?? "");
-  if (!m) return <>{name}</>;
-  const glued = `${m[2]} ${m[3]}`;
-  const size = textLines(glued, CAR_W, 11) <= 1 ? "" : textLines(glued, CAR_W, 10) <= 1 ? "text-[10px]" : "text-[9px]";
+  const [car, year] = carParts(name);
+  if (!year) return <>{car}</>;
+  const size = textLines(year, CAR_W, 11) <= 1 ? "" : textLines(year, CAR_W, 10) <= 1 ? "text-[10px]" : "text-[9px]";
   return (
     <>
-      {m[1]}
-      <span className={`whitespace-nowrap ${size}`}>{glued}</span>
+      <span className="block">{car}</span>
+      <span className={`block whitespace-nowrap ${size}`}>{year}</span>
     </>
   );
 }
@@ -91,7 +94,8 @@ const WORK_W = 277 * 0.196 - 3.2;
 /** 줄 하나의 높이(mm) 어림: 차종(11px, 접힘)·작업내용(10px, 줄마다 + 접힘)·차량번호(두 줄) 중 높은 쪽 */
 function itemMm(it: Item): number {
   if (it.kind === "sub") return ROW;
-  const car = cellMm(textLines(it.r.carName, CAR_W, 11), 11, 1.375, 4);
+  const [carText, year] = carParts(it.r.carName);
+  const car = cellMm(textLines(carText, CAR_W, 11) + (year ? 1 : 0), 11, 1.375, 4);
   const work = cellMm(it.r.work.reduce((s, w) => s + textLines(w, WORK_W, 10), 0), 10, 1.25, 2);
   const plate = cellMm(plateLines(it.r.plateNo).length, 11, 1.25, 4);
   return Math.max(ROW, car, work, plate);
