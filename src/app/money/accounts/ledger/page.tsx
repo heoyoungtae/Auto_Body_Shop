@@ -185,7 +185,9 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
                   <th className={th}>구분</th>
                   <th className={th}>번호</th>
                   <th className={th}>적요</th>
-                  <th className={`${th} text-right`}>매출</th>
+                  <th className={`${th} text-right`}>공급가액</th>
+                  <th className={`${th} text-right`}>부가세</th>
+                  <th className={`${th} text-right`}>합계</th>
                   <th className={`${th} text-right`}>입금</th>
                   <th className={`${th} text-right`}>잔액</th>
                 </tr>
@@ -205,6 +207,8 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
                       )}
                     </td>
                     <td className="pr-2">{e.memo}</td>
+                    <td className={num}>{e.supply ? won(e.supply) : ""}</td>
+                    <td className={num}>{e.vat ? won(e.vat) : ""}</td>
                     <td className={num}>{e.sale ? won(e.sale) : ""}</td>
                     <td className={num}>{e.pay ? won(e.pay) : ""}</td>
                     <td className={`${num} font-medium`}>{e.kind === "bill" ? "" : won(e.balance)}</td>
@@ -214,6 +218,8 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
                   <td colSpan={4} className="py-1.5 pr-2">
                     기간 합계
                   </td>
+                  <td className={num}>{won(b.supply)}</td>
+                  <td className={num}>{won(b.vat)}</td>
                   <td className={num}>{won(b.sale)}</td>
                   <td className={num}>{won(b.pay)}</td>
                   <td className={num}>{won(b.balance)}</td>
@@ -225,7 +231,7 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
       ))}
       {all && r.blocks.length > 1 && (
         <p className="text-right text-sm font-semibold tabular-nums">
-          전체 · 이월 {won(r.total.carry)} · 매출 {won(r.total.sale)} · 입금 {won(r.total.pay)} · 잔액 {won(r.total.balance)}원
+          전체 · 이월 {won(r.total.carry)} · 공급가액 {won(r.total.supply)} · 부가세 {won(r.total.vat)} · 합계 {won(r.total.sale)} · 입금 {won(r.total.pay)} · 잔액 {won(r.total.balance)}원
         </p>
       )}
     </div>

@@ -18,12 +18,12 @@ export async function GET(req: Request) {
   let rows: XCell[][];
   let widths: number[];
   if (q.view === "ledger") {
-    rows = [["업체", "날짜", "구분", "번호", "적요", "매출", "입금", "잔액"]];
+    rows = [["업체", "날짜", "구분", "번호", "적요", "공급가액", "부가세", "합계", "입금", "잔액"]];
     for (const b of r.blocks) {
-      for (const e of b.entries) rows.push([b.name, e.on, KIND_LABEL[e.kind], e.no ?? "", e.memo, e.sale || null, e.pay || null, e.kind === "bill" ? null : e.balance]);
-      rows.push([b.name, "", "합계", "", "", b.sale, b.pay, b.balance]);
+      for (const e of b.entries) rows.push([b.name, e.on, KIND_LABEL[e.kind], e.no ?? "", e.memo, e.supply || null, e.vat || null, e.sale || null, e.pay || null, e.kind === "bill" ? null : e.balance]);
+      rows.push([b.name, "", "합계", "", "", b.supply, b.vat, b.sale, b.pay, b.balance]);
     }
-    widths = [18, 12, 6, 16, 32, 13, 13, 13];
+    widths = [18, 12, 6, 16, 32, 13, 12, 13, 13, 13];
   } else if (q.view === "cars") {
     rows = [["업체", "출고일", "차량번호", "수리 건", "거래명세서", "금액", "받음", "남음", "받을 날", "청구서"]];
     for (const l of r.cars) rows.push([l.customerName, l.deliveredOn, l.plateNo, l.roNo, l.tradeDocNo ?? "", l.totalWon, l.paid, l.remain, l.remain > 0 ? l.dueOn : "", l.billNo ?? "청구 전"]);
