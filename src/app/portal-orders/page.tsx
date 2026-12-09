@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
+import { consultation } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";
@@ -79,6 +81,11 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
     if (o.o.platform !== "techbay" || !o.o.consultationId) continue;
     waitInfo.set(o.o.id, { p: await techbayPreview(db, o.o.consultationId).catch(() => null), check: await needsTechbayCheck(db, o.o.consultationId), rw: (await reworkHintOf(db, o.o.consultationId))?.text ?? null });
   }
+  // 상품화접수 목록의 임시 번호 = 입고 전에 만든 상담 번호(대표 2026-12-09)
+  const waitConsultIds = byTab.wait.map((o) => o.o.consultationId).filter((x): x is string => !!x);
+  const consultNo = new Map(
+    waitConsultIds.length ? (await db.select({ id: consultation.id, docNo: consultation.docNo }).from(consultation).where(inArray(consultation.id, waitConsultIds))).map((r) => [r.id, r.docNo] as const) : [],
+  );
   // 재접수(보증 재작업)일 수 있는 주문(대표 2026-12-07): 번호판 옆 표시, 마우스를 올리면 까닭
   const freshRw = new Map<string, string>();
   for (const r of fresh) {
@@ -237,7 +244,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                   )}
                   {tab === "wait" ? (
                     counts.wait ? (
-                      // 대표 2026-12-07: 줄마다 '입고'(그 차만 최종본으로 읽어 작업 내용 확인으로), 임시 번호를 누르면 예상 견적 창
+                      // 대표 2026-12-07: 줄마다 '입고'(그 차만 최종본으로 읽어 작업 내용 확인으로), 주문 번호를 누르면 예상 견적 창
+                      // 열 차례(대표 2026-12-09): 요청 일시·번호판·차종·주문 번호·임시 번호(상담 번호, 입고 전)·요청·견적 항목·예상 견적·입고
                       <AssistForm id="portal-intake" action={importAction}>
                         <input type="hidden" name="customerId" value={custId} />
                         <input type="hidden" name="back" value={back} />
@@ -245,7 +253,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                           <table className="text-sm">
                             <thead>
                               <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
-                                {["임시 번호", "요청일", "번호판", "차종", "요청", "견적 항목", "예상 견적", ""].map((h, i) => (
+                                {["요청 일시", "번호판", "차종", "주문 번호", "임시 번호", "요청", "견적 항목", "예상 견적", ""].map((h, i) => (
                                   <th key={i} scope="col" className={th}>
                                     {h}
                                   </th>
@@ -259,6 +267,9 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 const car = [r.make, r.model, r.year && `${r.year}년`].filter(Boolean).join(" ");
                                 return (
                                   <tr key={r.hashId} data-q={[no, r.plateNo, car, reqText(r.items)].join(" ")} className="align-top">
+                                    <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTime(r.requestedAt).slice(5) : "-"}</td>
+                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId))}{reMark(backMark.get(r.hashId))}</td>
+                                    <td className={`${td} text-xs`}>{car || "-"}</td>
                                     <td className={`${td} text-xs`}>
                                       {p ? (
                                         <PreviewDialog trigger={no} title={`${r.plateNo || "번호 없음"} ${car}`} hint="테크베이 주문 번호(임시). 누르면 예상 견적">
@@ -268,9 +279,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                         <span className="text-[var(--muted)]">{no}</span>
                                       )}
                                     </td>
-                                    <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTime(r.requestedAt).slice(5, 11) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId))}{reMark(backMark.get(r.hashId))}</td>
-                                    <td className={`${td} text-xs`}>{car || "-"}</td>
+                                    <td className={`${td} text-xs text-[var(--muted)]`}>-</td>
                                     <td className={`${td} max-w-80 text-xs text-[var(--muted)]`} title={r.items.map((i) => i.content).join("\n")}>
                                       <span className="line-clamp-2">{reqText(r.items) || "항목 없음"}</span>
                                     </td>
@@ -295,7 +304,10 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 const no = o.o.extNo ?? o.o.extId;
                                 const go = o.o.consultationId ? (w?.check ? `/consults/${o.o.consultationId}/techbay-check` : `/consults/${o.o.consultationId}`) : null;
                                 return (
-                                  <tr key={o.o.id} data-q={[no, o.o.plateNo, carOf(o.o.payload), reqText(itemsOf(o.o.payload)), o.customerName, "상담"].join(" ")} className="align-top">
+                                  <tr key={o.o.id} data-q={[no, o.o.plateNo, carOf(o.o.payload), o.o.consultationId ? consultNo.get(o.o.consultationId) : "", reqText(itemsOf(o.o.payload)), o.customerName, "상담"].join(" ")} className="align-top">
+                                    <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTime(o.o.requestedAt).slice(5) : "-"}</td>
+                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw)}{reMark(backMark.get(o.o.id))}</td>
+                                    <td className={`${td} text-xs`}>{carOf(o.o.payload) || "-"}</td>
                                     <td className={`${td} text-xs`}>
                                       {w?.p ? (
                                         <PreviewDialog trigger={no} title={o.o.plateNo ?? ""} hint="테크베이 주문 번호(임시). 누르면 예상 견적">
@@ -305,16 +317,17 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                         <span className="text-[var(--muted)]">{no}</span>
                                       )}
                                     </td>
-                                    <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTime(o.o.requestedAt).slice(5, 11) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw)}{reMark(backMark.get(o.o.id))}</td>
-                                    <td className={`${td} text-xs`}>{carOf(o.o.payload) || "-"}</td>
+                                    <td className={`${td} whitespace-nowrap text-xs`}>
+                                      {o.o.consultationId ? (
+                                        <Link href={`/consults/${o.o.consultationId}`} className="text-[var(--accent)] hover:underline" title="상담으로 불러 둠(입고 전 임시 번호)">
+                                          {consultNo.get(o.o.consultationId) ?? "상담"}
+                                        </Link>
+                                      ) : (
+                                        "-"
+                                      )}
+                                    </td>
                                     <td className={`${td} max-w-80 text-xs text-[var(--muted)]`} title={itemsOf(o.o.payload).map((i) => i.content).join("\n")}>
                                       <span className="line-clamp-2">{reqText(itemsOf(o.o.payload)) || "항목 없음"}</span>
-                                      {o.o.consultationId && (
-                                        <Link href={`/consults/${o.o.consultationId}`} className="text-[var(--accent)] hover:underline">
-                                          상담으로 불러 둠
-                                        </Link>
-                                      )}
                                     </td>
                                     <td className={`${td} max-w-80 text-xs`}>{estItems(w?.p)}</td>
                                     <td className={td}>{money(w?.p)}</td>
