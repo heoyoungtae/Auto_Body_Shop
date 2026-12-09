@@ -115,7 +115,7 @@ function Row({ k, wide, children }: { k: string; wide?: boolean; children: React
   return (
     <div className={`grid gap-x-3 gap-y-1 py-1.5 ${wide ? "" : "grid-cols-[5.5rem_minmax(0,1fr)] items-baseline"}`}>
       <dt className={wide ? "text-xs font-medium text-[var(--muted)]" : "text-[var(--muted)]"}>{k}</dt>
-      <dd className="min-w-0 break-keep [overflow-wrap:anywhere]">{empty ? <span className="text-[var(--muted)]">—</span> : children}</dd>
+      <dd className="min-w-0 break-keep [overflow-wrap:break-word]">{empty ? <span className="text-[var(--muted)]">—</span> : children}</dd>
     </div>
   );
 }
@@ -1007,7 +1007,9 @@ export default async function RepairDetail({
               // 끝난 입고 기록은 처음엔 접어 둔다(회사 처음 값: 설정 › 앱 설정, 대표 2026-12-06). '입고 점검' 단계 화면에서는 늘 펼침(접기 없음)
               noFold={!!view}
             >
-              <dl className="grid text-sm sm:grid-cols-2 sm:gap-x-6">
+              {/* 2열 기준은 화면 폭이 아니라 패널 폭(@container). PC 오른쪽 좁은 칸에서 값 칸이 70px로 좁아져 글자가 세로로 끊기던 것(대표 2026-12-09) */}
+              <div className="@container">
+              <dl className="grid text-sm @lg:grid-cols-2 @lg:gap-x-6">
                 <Row k="주행거리">
                   {r.mileage != null &&
                     `${r.mileage.toLocaleString("ko-KR")}km`}
@@ -1036,6 +1038,7 @@ export default async function RepairDetail({
                 </Row>
                 <Row k="메모">{r.intakeNote}</Row>
               </dl>
+              </div>
             </Card>
             <Card title="입고 사진" help={{ kind: "panel", id: "ro.photos" }} noFold={!!view}>
               <PhotoSlots
