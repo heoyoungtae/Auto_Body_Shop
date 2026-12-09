@@ -840,14 +840,17 @@ export async function autoLineDiff(db: Db, e: { id: string; repairOrderId: strin
   const [rules, calc, pairOnce, cats] = await autoArgs(db);
   const build = (rs: DetachRule[]) => buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, rs, calc, pairOnce, cats).filter((l) => l.category !== "part");
   const key = (l: { damageId: string | null; laborCode: string | null; name: string }) => `${l.damageId}|${lineKeyOf(l)}`;
+  // 같은 번호에 같은 이름 줄이면 공임 항목(코드)이 달라도 같은 줄로 본다(대표 2026-12-09: 규칙이 넣은 '앞범퍼 탈부착·재조립'을
+  // ✎로 고치며 공임 항목이 바뀌자 '없음'과 '＋규칙으로'가 함께 떴다)
+  const nameKey = (l: { damageId: string | null; name: string }) => `${l.damageId}|n:${l.name.replace(/\s+/g, "")}`;
   const want = build(rules);
-  const wantKeys = new Set(want.map(key));
+  const wantKeys = new Set([...want.map(key), ...want.map(nameKey)]);
   const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, e.id));
-  const haveKeys = new Set(lines.map(key));
-  const extra = lines.filter((l) => l.damageId && l.category !== "part" && !wantKeys.has(key(l))).map((l) => l.id);
+  const haveKeys = new Set([...lines.map(key), ...lines.map(nameKey)]);
+  const extra = lines.filter((l) => l.damageId && l.category !== "part" && !wantKeys.has(key(l)) && !wantKeys.has(nameKey(l))).map((l) => l.id);
   // 규칙 하나씩 빼고 만들어 보아, 그 규칙 때문에 생긴 줄을 찾는다
   const missing: { key: string; name: string; damageId: string; rules: { ruleId: string; target: string }[] }[] = [];
-  const gone = want.filter((l) => l.damageId && !haveKeys.has(key(l)));
+  const gone = want.filter((l) => l.damageId && !haveKeys.has(key(l)) && !haveKeys.has(nameKey(l)));
   if (gone.length)
     for (const rule of rules.filter((x) => x.on)) {
       const without = new Set(build(rules.filter((x) => x.id !== rule.id)).map(key));
