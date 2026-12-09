@@ -153,8 +153,8 @@ describe("견적(STD-03)", () => {
     const row = fresh.find((x) => x.part === "r_quarter")!;
     expect(row.uses).toBe(2);
     await expect(settleNewPart(db, advisor(), { part: "r_quarter", name: row.name, action: "promote" })).rejects.toThrow(/공장장·대표/);
-    await settleNewPart(db, boss(), { part: "r_quarter", name: row.name, action: "request" });
-    expect((await listNewParts(db)).find((x) => x.part === "r_quarter")!.requested).toBe(true);
+    // 정식 부위 요청은 받지 않는다(대표 2026-12-10)
+    await expect(settleNewPart(db, boss(), { part: "r_quarter", name: row.name, action: "request" })).rejects.toThrow(/정리 방법/);
     await settleNewPart(db, boss(), { part: "r_quarter", name: row.name, action: "promote" });
     expect((await loadSubParts(db)).r_quarter).toContain("사이드 가니시");
     fresh = await listNewParts(db);

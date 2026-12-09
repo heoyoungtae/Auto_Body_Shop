@@ -62,7 +62,6 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
                     <tr key={`${r.part}:${r.name}`} className="align-middle">
                       <td className="py-1 pr-3">
                         <b>{partLabel(r.part)}</b> › {r.name}
-                        {r.requested && <span className="ml-2 rounded border border-[var(--warn)] px-1 text-xs text-[var(--warn)]" title="정식 부위 요청함">요청함</span>}
                       </td>
                       <td className="py-1 pr-3 text-right tabular-nums">{r.uses}</td>
                       <td className="py-1 pr-3 whitespace-nowrap">{r.lastAt ? seoulDate(r.lastAt) : "—"}</td>
@@ -75,11 +74,6 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
                               <button type="submit" name="action" value="promote" title="세부 부위 목록에 올리기(다음부터 진단 목록에 나옴)" className={`${MINI} border-[var(--accent)] text-[var(--accent)]`}>
                                 ＋ 목록에
                               </button>
-                              {!r.requested && (
-                                <button type="submit" name="action" value="request" title="정식 부위 요청(차 그림에 칸을 그려야 해서 개발로 추가)" className={MINI}>
-                                  정식 요청
-                                </button>
-                              )}
                               <button type="submit" name="action" value="keep" title="적용 그만하기(이 목록에서만 뺌. 기록은 그대로, 아래에서 되살림)" className={MINI}>
                                 그만
                               </button>

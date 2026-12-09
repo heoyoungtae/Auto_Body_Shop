@@ -2,7 +2,8 @@
 // 새 이름은 늘 가장 가까운 큰 부위(BODY_PARTS)의 세부 부위로 붙는다. 그래서 차 그림·고객 승인·작업자용 견적표·
 // 테크베이 문장 읽기는 그 큰 부위 기준으로 지금처럼 움직이고, 부위 뜻(새 id)은 생기지 않는다.
 // 세부 부위 목록(기본 + 설정에서 더한 것)에 없는 이름은 '새로 적은 부위'로 모아 공장장·대표가 정리한다:
-// 세부 부위 목록에 올리기 · 있는 이름으로 합치기 · 정식 부위로 개발 요청 · 적용 그만하기(대표 2026-12-08 이름, 예전 '그대로 두기').
+// 세부 부위 목록에 올리기 · 있는 이름으로 합치기 · 적용 그만하기(대표 2026-12-08 이름, 예전 '그대로 두기').
+// 정식 부위(큰 부위) 더하기·요청은 받지 않는다(대표 2026-12-10). 예전 '정식 부위 요청' 표시(requested)는 저장값에만 남고 쓰지 않는다.
 // 적용 그만한 이름은 '적용 그만한 이름' 목록에서 보고 되살린다.
 import { and, count, eq, isNotNull, max } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -66,7 +67,7 @@ async function saveState(db: Db, actorId: string, s: State) {
     .onConflictDoUpdate({ target: appConfig.key, set: { data: s, updatedBy: actorId, updatedAt: new Date() } });
 }
 
-export type NewPartRow = { part: string; name: string; label: string; uses: number; lastAt: Date | null; requested: boolean; options: string[] };
+export type NewPartRow = { part: string; name: string; label: string; uses: number; lastAt: Date | null; options: string[] };
 
 /** 새로 적은 부위: 진단·견적에서 적었는데 세부 부위 목록에 없는 이름(적용 그만한 것 빼고) */
 export async function listNewParts(db: Db): Promise<NewPartRow[]> {
@@ -104,7 +105,7 @@ async function collectNewParts(db: Db): Promise<{ fresh: NewPartRow[]; stopped: 
       if (r.lastAt && (!had.lastAt || r.lastAt > had.lastAt)) had.lastAt = r.lastAt;
       continue;
     }
-    out.set(k, { part: r.part, name, label: partName(r.part, name), uses: Number(r.uses), lastAt: r.lastAt ?? null, requested: st.requested.includes(k), options: subPartsOf(extras, r.part) });
+    out.set(k, { part: r.part, name, label: partName(r.part, name), uses: Number(r.uses), lastAt: r.lastAt ?? null, options: subPartsOf(extras, r.part) });
   }
   const all = [...out.entries()].sort(([, a], [, b]) => (b.lastAt?.getTime() ?? 0) - (a.lastAt?.getTime() ?? 0));
   return { fresh: all.filter(([k]) => !st.kept.includes(k)).map(([, r]) => r), stopped: all.filter(([k]) => st.kept.includes(k)).map(([, r]) => r) };
@@ -117,15 +118,14 @@ export async function isFirstUse(db: Db, part: string, name: string): Promise<bo
   return !rows.some((r) => squash(r.name ?? "") === squash(name));
 }
 
-export type SettleAction = "promote" | "merge" | "request" | "keep" | "restore";
-const ACTIONS: SettleAction[] = ["promote", "merge", "request", "keep", "restore"];
+export type SettleAction = "promote" | "merge" | "keep" | "restore";
+const ACTIONS: SettleAction[] = ["promote", "merge", "keep", "restore"];
 export const isSettleAction = (s: string): s is SettleAction => (ACTIONS as string[]).includes(s);
 
 /**
  * 정리(공장장·대표).
  * promote: 그 부위 세부 부위 목록에 올린다(다음부터 진단 '세부 부위' 목록에 나옴, 기록은 그대로)
  * merge: 같은 부위의 있는 이름으로 합친다(그 이름을 적은 진단 줄의 세부 부위를 바꿈. 견적 줄 이름·금액은 그대로)
- * request: 정식 부위로 개발 요청(차 그림에 칸을 그려야 해서 앱에서 바로 못 만듦). 표시만 하고 목록에 남는다
  * keep: 적용 그만하기(정리 목록에서 뺀다. 진단·견적 기록은 그대로. 같은 이름을 또 적어도 다시 나오지 않음)
  * restore: 적용 그만한 이름 되살리기('새로 적은 부위' 목록으로 돌아감)
  */
@@ -156,11 +156,6 @@ export async function settleNewPart(db: Db, actor: { id: string; roles: readonly
     await saveState(db, actor.id, { requested: st.requested.filter((x) => x !== k), kept: st.kept });
     await writeAudit(db, { actorId: actor.id, action: "repair.new_part_merge", entityType: "app_config", entityId: KEY, before: { name, count: hit.length }, after: { name: target } });
     return `${label} ${hit.length}건을 ${partName(part, target)}(으)로 합쳤습니다. 견적 줄 이름·금액은 그대로입니다`;
-  }
-  if (input.action === "request") {
-    if (!st.requested.includes(k)) await saveState(db, actor.id, { requested: [...st.requested, k], kept: st.kept });
-    await writeAudit(db, { actorId: actor.id, action: "repair.new_part_request", entityType: "app_config", entityId: KEY, after: { part, name } });
-    return `${label}을(를) 정식 부위로 개발 요청 목록에 올렸습니다. 차 그림에 칸을 그려야 해서 개발로 추가합니다. 그때까지는 지금처럼 임시 부위로 씁니다`;
   }
   if (input.action === "restore") {
     if (st.kept.includes(k)) await saveState(db, actor.id, { requested: st.requested, kept: st.kept.filter((x) => x !== k) });
