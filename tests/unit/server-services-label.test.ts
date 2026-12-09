@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backupLabel, ddnsStatusLabel, servicesLabel } from "@/modules/platform/server-ops";
+import { backupLabel, ddnsStatusLabel, servicesLabel, upsLabel } from "@/modules/platform/server-ops";
 
 describe("servicesLabel", () => {
   it("프로그램 이름·상태를 쉬운 말로", () => {
@@ -34,5 +34,13 @@ describe("backupLabel", () => {
     expect(backupLabel("2026-12-07 03:00 ok=1 DB 784K, 파일 916M")).toBe("2026-12-07 03:00 성공 · 데이터베이스 784K, 파일 916M");
     expect(backupLabel("2026-12-07 03:00 ok=0 DB 784K, 백업 디스크 복사 실패")).toBe("2026-12-07 03:00 실패 · 데이터베이스 784K, 백업 디스크 복사 실패");
     expect(backupLabel("이상한 줄")).toBe("이상한 줄");
+  });
+});
+
+describe("upsLabel", () => {
+  it("UPS 원문을 쉬운 말로", () => {
+    expect(upsLabel("ONLINE, 배터리 100%")).toBe("전기 정상, 배터리 100%");
+    expect(upsLabel("ONBATT, 배터리 80%")).toBe("정전, 배터리로 동작, 배터리 80%");
+    expect(upsLabel("ONLINE CHARGING, 배터리 90%")).toBe("전기 정상 · 충전 중, 배터리 90%");
   });
 });

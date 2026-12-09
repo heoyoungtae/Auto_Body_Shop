@@ -125,6 +125,14 @@ export function servicesLabel(services: string): string {
     })
     .join(" · ");
 }
+/** UPS 상태를 쉬운 말로(대표 2026-12-09 '개발 용어 쉬운 말로'). 미니 PC 는 apcaccess 원문 "ONLINE, 배터리 100%" 를 보낸다 */
+const UPS_STATE: Record<string, string> = { ONLINE: "전기 정상", ONBATT: "정전, 배터리로 동작", CHARGING: "충전 중", LOWBATT: "배터리 부족", COMMLOST: "UPS와 연결 끊김", SHUTTING: "끄는 중", OVERLOAD: "전기를 너무 많이 씀", REPLACEBATT: "배터리 교체 필요", CAL: "배터리 점검 중", TRIM: "전압 높음(낮춰 줌)", BOOST: "전압 낮음(높여 줌)", NOBATT: "배터리 없음" };
+export function upsLabel(ups: string): string {
+  const m = /^([A-Z ]+?)(,.*)?$/.exec(ups.trim());
+  if (!m) return ups;
+  const words = m[1].split(/\s+/).filter(Boolean).map((w) => UPS_STATE[w] ?? w);
+  return words.join(" · ") + (m[2] ?? "");
+}
 /** 인터넷 주소 자동 고치기(DDNS, 대표 2026-11-21): ddns.log 한 줄. kind: changed 바뀜·고침 · fail 실패 */
 export type DdnsEvent = { at: string; kind: "changed" | "fail"; message: string };
 /** 24시간 흐름(5분 칸). 미니 PC 가 1분마다 알려 온 값을 칸마다 모은다 */
@@ -549,8 +557,8 @@ export async function agentReport(
           db,
           "owner",
           e.ok
-            ? `새 버전${e.fromLabel ? ` ${e.fromLabel}` : ""}이 열리지 않아 직전 버전${e.toLabel ? ` ${e.toLabel}` : ""}으로 저절로 되돌렸습니다. 앱은 그대로 쓰시면 되고, 자동 올리기는 고친 새 버전이 나올 때까지 그 버전을 건너뜁니다. Claude에게 알려 주세요`
-            : `새 버전이 열리지 않아 되돌리려 했지만 실패했습니다: ${e.message}. Claude에게 바로 알려 주세요`,
+            ? `새 버전${e.fromLabel ? ` ${e.fromLabel}` : ""}이 열리지 않아 직전 버전${e.toLabel ? ` ${e.toLabel}` : ""}으로 저절로 되돌렸습니다. 앱은 그대로 쓰시면 되고, 자동 올리기는 고친 새 버전이 나올 때까지 그 버전을 건너뜁니다. 따로 하실 일은 없습니다`
+            : `새 버전이 열리지 않아 되돌리려 했지만 실패했습니다: ${e.message}. 앱이 열리면 설정 › 서버 › '이전 버전으로 되돌리기'를 누르고, 앱이 안 열리면 미니 PC 터미널에서 서버 설명서 '버그가 있으면 이전 버전으로 되돌리기'의 rollback.sh 명령을 실행하세요`,
           `server-rollback-auto:${e.at}`,
           "/settings/server",
         );
@@ -566,7 +574,7 @@ export async function agentReport(
     // 인증서는 30일 남았을 때 저절로 갱신된다. 14일 안으로 들어왔으면 갱신이 안 되는 것이라 하루 한 번 알린다
     const cd = certDays(next.status, now.getTime());
     if (cd != null && cd < 14)
-      await notifyRole(db, "owner", `앱 보안 접속 인증서가 ${cd < 0 ? "만료되었습니다" : `${cd}일 뒤 끝납니다`}. 저절로 갱신되지 않고 있으니 Claude에게 알려 주세요`, `cert:${now.toISOString().slice(0, 10)}`, "/settings/server");
+      await notifyRole(db, "owner", `앱 보안 접속 인증서가 ${cd < 0 ? "만료되었습니다" : `${cd}일 뒤 끝납니다`}. 저절로 갱신되지 않고 있습니다. 공유기 443번 포트 포워딩이 미니 PC로 되어 있는지 확인하고, 급하면 설정 › 서버 › 접속 방식을 클라우드플레어 터널로 바꾸세요`, `cert:${now.toISOString().slice(0, 10)}`, "/settings/server");
     // 위험이 되면 대표에게 알린다(같은 이유는 하루 한 번)
     const h = serverHealth(next.status, 0, now.getTime());
     if (h.level === "danger" && d.status && serverHealth(d.status, 0, now.getTime()).level !== "danger")
