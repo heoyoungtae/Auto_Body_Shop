@@ -112,7 +112,7 @@ describe("접수·입고(STD-02)", () => {
     let r = await getRepair(db, id);
     expect(r.bodyNotes).toEqual(["알루미늄 패널"]);
     expect(r.marks).toEqual([
-      { kind: "O", part: "f_bumper", view: "top", cell: 4 },
+      { kind: "O", part: "f_bumper", view: "front", cell: 4 },
       { kind: "S", part: "l_f_door", view: "left", cell: 4 },
       { kind: "O", part: "f_bumper", view: "front", cell: 6 },
     ]);
@@ -187,8 +187,8 @@ describe("접수·입고(STD-02)", () => {
     await signIntake(db, ids.advisor, id, { ...intake(), signaturePng: PNG, consentNow: false }, now);
     let r = await getRepair(db, id);
     expect(r.damages.map((d) => [d.part, d.method])).toEqual([["f_bumper", "partial"]]);
-    // 같은 부위의 O 표시는 한 줄, 처음 찍은 면의 칸이 위치로 넘어온다
-    expect([r.damages[0].view, r.damages[0].cells]).toEqual(["top", [4]]);
+    // 같은 부위의 O 표시는 한 줄, 같은 면에 찍은 칸이 모두 위치로 넘어온다(범퍼는 앞모습이 대표 면, 2026-12-10)
+    expect([r.damages[0].view, r.damages[0].cells]).toEqual(["front", [4, 6]]);
     const line = r.damages[0];
     await expect(confirmDiagnosis(db, tech, id, "", now)).rejects.toThrow(/공장장/);
     // 베이스까지 긁힘 + 꺾임 → 부분 판금. 교환을 고르면 사유 필요

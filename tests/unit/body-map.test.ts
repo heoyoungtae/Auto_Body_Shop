@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BODY_PARTS, BODY_TYPES, bodyGuess, bodyOf, carOf, cellPoint, partsOf, viewDefsOf, type BodyType, cellAt, cellLabel, cellsLabel, fromLegacy, isPart, parseCells, partName, shapeOf, SUB_PARTS, VIEW_DEFS, viewsOf } from "@/modules/repair/body-map";
+import { BODY_PARTS, BODY_TYPES, bodyGuess, bodyOf, carOf, cellPoint, partsOf, viewDefsOf, type BodyType, cellAt, cellLabel, cellsLabel, fromLegacy, isPart, sideCell, parseCells, partName, shapeOf, SUB_PARTS, VIEW_DEFS, viewsOf } from "@/modules/repair/body-map";
 import { cleanMarks, damageSeverity } from "@/modules/repair/rules";
 import { partGroup } from "@/modules/repair/labor";
 
@@ -26,7 +26,14 @@ describe("차량 전개도", () => {
   it("좌우 부위는 제 쪽 옆모습이 대표 면이다", () => {
     expect(viewsOf("l_f_door")[0]).toBe("left");
     expect(viewsOf("r_quarter")[0]).toBe("right");
-    expect(viewsOf("r_bumper")[0]).toBe("top");
+    // 범퍼는 앞·뒷모습이 대표 면(대표 2026-12-10)
+    expect(viewsOf("r_bumper")[0]).toBe("rear");
+    expect(viewsOf("f_bumper")[0]).toBe("front");
+    expect(sideCell("front", "r")).toBe(3);
+    expect(sideCell("front", "l")).toBe(5);
+    expect(sideCell("rear", "r")).toBe(5);
+    expect(sideCell("top", "r")).toBe(1);
+    expect(sideCell("front", null)).toBe(4);
     expect(viewsOf("r_headlamp")).toEqual(["front"]);
   });
 
@@ -44,7 +51,7 @@ describe("차량 전개도", () => {
   });
 
   it("예전 도면 좌표를 새 부위·면·칸으로 옮긴다", () => {
-    expect(fromLegacy(100, 20)).toEqual({ part: "f_bumper", view: "top", cell: 4 });
+    expect(fromLegacy(100, 20)).toEqual({ part: "f_bumper", view: "front", cell: 4 });
     expect(fromLegacy(30, 112)).toEqual({ part: "l_f_door", view: "left", cell: 3 });
     expect(fromLegacy(1, 1)).toBeNull();
     expect(cleanMarks([{ x: 160, y: 300, kind: "D" }, { part: "grille", view: "front", cell: 2, kind: "C" }, { part: "grille", view: "left", cell: 2, kind: "C" }])).toEqual([

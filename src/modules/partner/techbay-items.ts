@@ -5,7 +5,7 @@
 // - 요청 방법(판금·도장, 교환)과 손상 종류를 읽는다. 덴트·광택은 우리가 하지 않는 작업이라 직원이 고르게 한다.
 // - 줄마다 ok(다 알아봄)·check(확인 필요)·none(부위를 못 찾음). 알아보지 못한 것은 지어내지 않는다.
 // - 직원이 고쳐 읽은 말은 '낱말 사전'(app_config techbay.words)으로 남겨 다음 주문부터 바로 알아듣는다.
-import { type BodyType, kindFit, partLabel, viewsOf, type View } from "@/modules/repair/body-map";
+import { type BodyType, kindFit, partLabel, sideCell, viewsOf, type View } from "@/modules/repair/body-map";
 import { circled, kindIn, partsIn, ruleRe, sideOf, ZONE_KIND_LABEL, type Zone, type ZoneKind } from "@/modules/repair/damage-text";
 import { compileRules, type CompiledRules, DEFAULT_RULES, type ReqMethod, type RuleOverrides, SUB_HOME } from "./techbay-rule-set";
 export { METHOD_WORDS, SUB_WORDS, type ReqMethod, type RuleOverrides } from "./techbay-rule-set";
@@ -26,7 +26,8 @@ export type Word = { word: string; means: string };
  * 요청 한 부위. sub=세부 부품(가니시·트림·클래딩·스포일러·스키드플레이트 등: 큰 판이 아니라 그 부품만 작업),
  * scope=도장 범위(part=부분도색, 판 단가의 절반), inner=안쪽(내판)도 작업, detach=탈부착·재조립도 함께(대표 2026-12-01)
  */
-export type LineItem = { part: string; kind: ZoneKind; sub?: string; scope?: "full" | "part"; inner?: boolean; detach?: boolean };
+/** side: 좌우가 없는 부위(범퍼 등)에 붙은 '조수석·운전석'(그림에서 그쪽 칸에 찍는다) */
+export type LineItem = { part: string; kind: ZoneKind; sub?: string; scope?: "full" | "part"; inner?: boolean; detach?: boolean; side?: "l" | "r" };
 export type LineStatus = "ok" | "check" | "none";
 export type ParsedLine = {
   /** 작업 항목 순서(1부터) */
@@ -147,7 +148,10 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
       }
       const k = kindIn(s, p.endsWith("_wheel"), rs.text);
       const kind = ((k && kindFit(p, k)) || defaultKind(p, line)) as ZoneKind;
-      const extra = { ...(sub ? { sub } : {}), ...(req.scope === "part" ? { scope: "part" as const } : {}), ...(req.inner ? { inner: true } : {}), ...(req.detach ? { detach: true } : {}) };
+      // 앞 조각에서 이어진 쪽도 쓴다(s 에 붙여 둔 것)
+      const sdAt = sideOf(compact(s), rs.text);
+      const oneSide = !/^[lr]_/.test(p) && (sdAt === "l" || sdAt === "r") ? sdAt : null;
+      const extra = { ...(sub ? { sub } : {}), ...(oneSide ? { side: oneSide } : {}), ...(req.scope === "part" ? { scope: "part" as const } : {}), ...(req.inner ? { inner: true } : {}), ...(req.detach ? { detach: true } : {}) };
       if (!items.some((x) => x.part === p && x.kind === kind && x.sub === sub)) items.push({ part: p, kind, ...extra });
     }
   }
@@ -222,14 +226,14 @@ export function resolveCheck(items: { type: string; content: string }[], decisio
   return { lines, open };
 }
 
-/** 확인한 줄 → 그림 표시(부위마다 대표 면 가운데) */
+/** 확인한 줄 → 그림 표시(부위마다 대표 면 가운데, '조수석 앞 범퍼'처럼 쪽이 있으면 그쪽 칸) */
 export function zonesOfCheck(lines: CheckedLine[], body?: BodyType): Zone[] {
   const out: Zone[] = [];
   for (const l of lines)
     for (const it of l.items) {
       const view: View | undefined = viewsOf(it.part, body)[0];
       if (!view || out.some((z) => z.part === it.part && z.kind === it.kind)) continue;
-      out.push({ part: it.part, view, cell: 4, kind: it.kind });
+      out.push({ part: it.part, view, cell: sideCell(view, it.side), kind: it.kind });
     }
   return out;
 }

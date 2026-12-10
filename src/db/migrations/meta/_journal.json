@@ -813,6 +813,13 @@
       "when": 1796712520214,
       "tag": "0115_techbay_watch_all_day",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796712620214,
+      "tag": "0116_bumper_front_rear_view",
+      "breakpoints": true
     }
   ]
 }
