@@ -1301,3 +1301,39 @@ export function InlineMemo({ help, name, label, defaultValue, after }: { help: F
     </InlineShell>
   );
 }
+
+/** 이름표 없이 칸만(대표 2026-12-10 '화면 정리 정돈'): 칸 안 흐린 글이 이름(예). 단추와 한 줄에 둘 때 */
+export function BareText({ help, name, required, disabled, className = "" }: { help: FieldHelpKey; name: string; required?: boolean; disabled?: boolean; className?: string }) {
+  const h = FIELD_HELP[help];
+  const max = "maxLength" in h ? h.maxLength : undefined;
+  const ex = "example" in h ? h.example : undefined;
+  return (
+    <input
+      name={name}
+      required={required}
+      disabled={disabled}
+      maxLength={max}
+      autoComplete="off"
+      aria-label={h.label}
+      title={"hint" in h ? h.hint : undefined}
+      placeholder={ex ? `${h.label}(${ex})` : h.label}
+      className={`h-9 min-w-0 flex-1 disabled:opacity-50 ${inlineBox} ${className}`}
+    />
+  );
+}
+
+/** 작은 둥근 단추로 하나 고르기(이름표 없이 한 줄, 대표 2026-12-10 '화면 정리 정돈'). 끝에 덧붙일 칸(after)을 같은 줄에 둔다 */
+export function ChipRadio({ help, name, options, required, onPick, after }: { help: FieldHelpKey; name: string; options: string[]; required?: boolean; onPick?: (v: string) => void; after?: ReactNode }) {
+  const h = FIELD_HELP[help];
+  return (
+    <div role="radiogroup" aria-label={h.label} title={"hint" in h ? h.hint : undefined} data-help={help} className="flex flex-wrap items-center gap-1.5">
+      {options.map((o) => (
+        <label key={o} className="cursor-pointer whitespace-nowrap rounded-full border border-[var(--line-strong)] px-2.5 py-0.5 text-sm has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)] has-[:checked]:font-semibold has-[:checked]:text-[var(--accent)]">
+          <input type="radio" name={name} value={o} required={required} className="sr-only" onChange={() => onPick?.(o)} />
+          {o}
+        </label>
+      ))}
+      {after}
+    </div>
+  );
+}

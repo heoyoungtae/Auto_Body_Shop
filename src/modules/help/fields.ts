@@ -3172,9 +3172,11 @@ export const FIELD_HELP = {
     example: "테크베이 김과장",
     maxLength: 40,
   },
-  "nr.via": {
-    label: "확인 방법",
-    hint: "어떻게 확인했는지",
+  "nr.other": {
+    label: "까닭",
+    hint: "'기타'를 골랐을 때 까닭을 적습니다",
+    example: "업체가 다른 곳에서 수리",
+    maxLength: 50,
   },
   "nr.reasons": {
     label: "까닭 목록",

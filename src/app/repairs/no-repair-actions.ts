@@ -8,13 +8,19 @@ import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
 const STAFF = rolesFor("repair.write");
 
+/** 고른 까닭. '기타'면 옆 칸에 적은 글('기타: …') */
+const reasonOf = (form: FormData) => {
+  const other = String(form.get("other") ?? "").trim();
+  return other ? `기타: ${other}` : String(form.get("reason") ?? "");
+};
+
 export async function noRepairAction(form: FormData) {
   const user = await requireUser([...STAFF]);
   const roId = String(form.get("roId") ?? "");
   const at = `/repairs/${roId}`;
   let msg = "";
   try {
-    const r = await sendOutNoRepair(await getDb(), user, roId, { reason: String(form.get("reason") ?? ""), confirmName: String(form.get("confirmName") ?? ""), confirmVia: String(form.get("confirmVia") ?? "") });
+    const r = await sendOutNoRepair(await getDb(), user, roId, { reason: reasonOf(form), confirmName: String(form.get("confirmName") ?? ""), confirmVia: "" });
     msg = [
       "수리 없이 출고했습니다. 거래명세서·청구서에 올라가지 않습니다",
       r.cancelledPos ? `발주서 ${r.cancelledPos}장 취소` : "",
