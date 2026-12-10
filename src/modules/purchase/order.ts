@@ -615,7 +615,7 @@ export async function getOrder(db: Db, id: string) {
   const [est] = o.estimateId ? await db.select({ id: estimate.id, docNo: estimate.docNo }).from(estimate).where(eq(estimate.id, o.estimateId)) : [];
   const itemIds = lines.map((l) => l.stockItemId).filter((x): x is string => !!x);
   const items = new Map((itemIds.length ? await db.select().from(stockItem).where(inArray(stockItem.id, itemIds)) : []).map((i) => [i.id, i]));
-  const uids = [...new Set([o.createdBy, o.approvedBy, o.sentBy, o.invoiceBy, ...receipts.map((r) => r.receivedBy)].filter((x): x is string => !!x))];
+  const uids = [...new Set([o.createdBy, o.approvedBy, o.sentBy, o.invoiceBy, ...receipts.map((r) => r.receivedBy), ...lines.map((l) => l.arrivedBy)].filter((x): x is string => !!x))];
   const names = new Map((uids.length ? await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, uids)) : []).map((u) => [u.id, u.name]));
   return { o, lines, receipts, supplier: sup ?? null, ro, roDue, estimate: est ?? null, items, names };
 }

@@ -34,6 +34,11 @@ export const appUser = pgTable(
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     /** 자리 비우기 잠금을 푸는 숫자 PIN(4~6자리)의 해시. 없으면 비밀번호로 푼다(앱 설정 2026-12-04) */
     lockPinHash: text("lock_pin_hash"),
+    /** 본인 관제(테크베이 관제시스템) 아이디·비밀번호(암호화)·로그인 토큰(암호화)·확인한 때(대표 2026-12-10) */
+    rscLogin: text("rsc_login"),
+    rscPasswordEnc: text("rsc_password_enc"),
+    rscTokenEnc: text("rsc_token_enc"),
+    rscCheckedAt: timestamp("rsc_checked_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("app_user_login_uq").on(t.loginId)],

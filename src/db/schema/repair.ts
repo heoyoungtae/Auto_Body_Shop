@@ -633,7 +633,7 @@ export const photoMeta = pgTable(
 );
 
 /** 작업장 결과보고서 한 항목의 사진·동영상(찍는 대로 올라감, 대표 2026-12-10) */
-export type WorkReportMedia = { path: string; kind: "photo" | "video"; at: string; by: string; takenAt?: string | null };
+export type WorkReportMedia = { path: string; kind: "photo" | "video"; at: string; by: string; takenAt?: string | null; /** 상품화 앱에 올린 파일 번호(보낸 뒤) */ spId?: string | number };
 /** 작업장 결과보고서 한 항목(테크베이 = 요청 줄, 일반 고객 = 진단 부위). result = pending·fail·done·""(미입력) */
 export type WorkReportItem = { key: string; no: number | null; type: string; content: string; result: string; memo: string; media: WorkReportMedia[]; by?: string; at?: string };
 

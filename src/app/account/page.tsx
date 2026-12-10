@@ -5,7 +5,9 @@ import { changePassword, endSessions, sessionsOf } from "@/modules/auth/service"
 import { UserError } from "@/modules/platform/errors";
 import { saveUserSignature, userSignature } from "@/modules/auth/signature";
 import { AssistForm } from "../_assist";
-import { PasswordField } from "../_input";
+import { PasswordField, TextField } from "../_input";
+import { can } from "@/modules/auth/permissions";
+import { clearMyRsc, myRsc, saveMyRsc } from "@/modules/partner/rsc-mine";
 import { SubmitButton } from "../_submit";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 import { MoreRows } from "../_more";
@@ -60,11 +62,26 @@ async function signatureAction(form: FormData) {
   redirect(noticeUrl("/account", clear ? "서명을 지웠습니다. 앞으로 내는 서류의 작성자 칸은 비어 있게 됩니다" : "서명을 등록했습니다. 앞으로 내가 작성해 발급하는 견적서·정비명세서에 찍힙니다"));
 }
 
+async function rscAction(form: FormData) {
+  "use server";
+  const user = await requireUser();
+  const clear = form.get("intent") === "clear";
+  try {
+    if (clear) await clearMyRsc(await getDb(), user.id);
+    else await saveMyRsc(await getDb(), user.id, String(form.get("rscLogin") ?? ""), String(form.get("rscPassword") ?? ""));
+  } catch (e) {
+    redirect(errorUrl("/account", userMessage(e)));
+  }
+  redirect(noticeUrl("/account", clear ? "관제 계정을 지웠습니다" : "관제에 로그인해 확인하고 저장했습니다"));
+}
+
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { error, notice } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
   const sign = await userSignature(db, user.id);
+  const worker = can(user, "work.do") || can(user, "work.assign");
+  const rsc = worker ? await myRsc(db, user.id) : null;
   const mine = (await sessionsOf(db, [user.id], user.sessionHash)).get(user.id) ?? [];
   return (
     <div className="space-y-4">
@@ -133,6 +150,26 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </form>
         )}
       </Card>
+
+      {rsc && (
+        <Card title="내 관제 계정" help={{ kind: "panel", id: "account.rsc" }}>
+          <AssistForm id="account-rsc" action={rscAction} className="grid gap-4 md:grid-cols-[1fr_1fr_auto] md:items-start">
+            <TextField help="account.rscLogin" name="rscLogin" defaultValue={rsc.login} autoComplete="off" required />
+            <PasswordField help="account.rscPassword" name="rscPassword" autoComplete="new-password" required={!rsc.has} />
+            <div className="flex items-center gap-2 md:pt-6">
+              <SubmitButton>{rsc.has ? "확인·저장" : "넣기"}</SubmitButton>
+            </div>
+          </AssistForm>
+          {rsc.has && (
+            <form action={rscAction} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <Badge tone="ok">확인됨</Badge>
+              <span className="text-[var(--muted)]">{rsc.checkedAt ? `마지막 확인 ${fmtTime(new Date(rsc.checkedAt))}` : ""}</span>
+              <input type="hidden" name="intent" value="clear" />
+              <SubmitButton variant="secondary">지우기</SubmitButton>
+            </form>
+          )}
+        </Card>
+      )}
 
       <Card title="비밀번호 바꾸기" help={{ kind: "panel", id: "account.password" }}>
         <AssistForm id="account" action={changePasswordAction} className="grid gap-4 md:grid-cols-3 md:items-start">

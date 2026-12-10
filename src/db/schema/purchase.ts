@@ -181,6 +181,9 @@ export const purchaseLine = pgTable(
     receivedQty: integer("received_qty").notNull().default(0),
     rejectedQty: integer("rejected_qty").notNull().default(0),
     note: text("note"),
+    /** 도착(대표 2026-12-10): 작업자가 부품 칸 '끝'을 누른 때·사람. 입고 검수(수량·상태)는 사무실이 따로 */
+    arrivedAt: timestamp("arrived_at", { withTimezone: true }),
+    arrivedBy: uuid("arrived_by"),
   },
   (t) => [index("purchase_line_order_idx").on(t.orderId)],
 );

@@ -678,7 +678,7 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
       }}
       className={`relative flex min-w-0 flex-col items-center justify-center gap-px overflow-hidden rounded-[9px] ${small ? "h-11" : "h-12"}`}
       style={{ ...style, ...(c.locked ? { filter: "brightness(.42) saturate(.7)" } : {}) }}
-      title={c.locked ? "누를 수 없는 칸" : c.undo ? "길게 누르면 대기로 되돌림" : undefined}
+      title={c.locked ? "누를 수 없는 칸" : c.undo ? (c.process === "parts" && c.state === "done" ? "길게 누르면 대기로 되돌림(부품 도착 취소)" : "길게 누르면 대기로 되돌림") : undefined}
     >
       {c.locked && <span className="absolute left-1 top-px text-[10px]" style={{ filter: "brightness(2.4)" }}>🔒</span>}
       {c.state === "wait" ? (
