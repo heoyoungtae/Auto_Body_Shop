@@ -6,7 +6,7 @@ import { closedFolder } from "@/modules/platform/file-access";
 import { currentUser } from "../../../_lib/session";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   const user = await currentUser();
@@ -22,6 +22,19 @@ export async function GET(
     });
   try {
     const body = await readStored(rel);
+    // 동영상(작업장 결과보고서)은 아이폰·아이패드가 나눠 받기(Range)로만 재생한다
+    const range = rel.endsWith(".mp4") ? /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "") : null;
+    if (range && (range[1] || range[2])) {
+      const size = body.length;
+      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start >= size || start > end) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
+      const h = new Headers(storedHeaders(rel, "private, max-age=86400"));
+      h.set("Content-Range", `bytes ${start}-${end}/${size}`);
+      h.set("Accept-Ranges", "bytes");
+      h.set("Content-Length", String(end - start + 1));
+      return new Response(new Uint8Array(body.subarray(start, end + 1)), { status: 206, headers: h });
+    }
     return new Response(new Uint8Array(body), {
       headers: storedHeaders(rel, "private, max-age=86400"),
     });
