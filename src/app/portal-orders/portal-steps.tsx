@@ -75,9 +75,26 @@ function techbayChips(v: V, back: string): ReactNode[] {
           {done.auto && <span className="text-[var(--muted)]"> 자동</span>}
         </span>
       ) : !v.autoIntake || inThere ? (
-        <span className={ok} title="상품화 앱에서 먼저 입고완료(입고완료 목록에서 불러옴)">
-          ✓ 입고완료
-        </span>
+        (() => {
+          // 대표 2026-12-10 "입고완료 시각/자동 없는 이유는?" → 상품화 앱이 입고완료한 시각, 못 찾으면 우리 앱이 처음 확인한 시각
+          const seen = [live?.inSeen, !v.autoIntake ? new Date(v.o.createdAt).toISOString() : undefined].filter((x): x is string => !!x).sort()[0];
+          const t = live?.inAt ?? seen;
+          return (
+            <span
+              className={ok}
+              title={
+                live?.inAt
+                  ? "상품화 앱에서 먼저 입고완료한 시각"
+                  : t
+                    ? "상품화 앱에서 먼저 입고완료. 이 시각은 우리 앱이 입고완료를 처음 확인한 때(실제 입고완료는 이보다 앞)"
+                    : "상품화 앱에서 먼저 입고완료(입고완료 목록에서 불러옴)"
+              }
+            >
+              ✓ 입고완료{t ? ` ${seoulDateTime(t).slice(5)}` : ""}
+              {t && <span className="text-[var(--muted)]"> {live?.inAt ? "테크베이" : "확인"}</span>}
+            </span>
+          );
+        })()
       ) : v.reached.includes("intake") ? (
         <>
           <Badge tone="warn">입고완료 못 보냄</Badge>
