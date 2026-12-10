@@ -4,7 +4,7 @@ import { repairOrder, vehicle } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { SupplierPicker } from "../../stock/supplier-picker";
 import { supTail } from "../../stock/supplier-match";
-import { pastLines, roDueDate } from "@/modules/purchase/order";
+import { defaultDueOn, pastLines, roDueDate } from "@/modules/purchase/order";
 import { buyUnitOf, packLabel, suggestBuyQty } from "@/modules/purchase/rules";
 import { orderableStock } from "@/modules/purchase/stock";
 import { PART_SOURCES, repairPicks } from "@/modules/purchase/car-part";
@@ -28,6 +28,8 @@ export default async function NewPurchasePage({ searchParams }: { searchParams: 
   const db = await getDb();
   const [ro] = q.ro ? await db.select({ id: repairOrder.id, docNo: repairOrder.docNo, plateNo: vehicle.plateNo }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, q.ro)) : [];
   const due = ro ? await roDueDate(db, ro.id) : null;
+  // 요청 납기 처음 값: 기준 시각(설정, 처음 17시) 전이면 오늘, 뒤면 다음 날(대표 2026-12-10)
+  const dueDefault = await defaultDueOn(db);
   const today = seoulDate();
   const kind = ro ? "repair" : "stock";
   const [sups, stock0, past, carPicks] = await Promise.all([supplierOptions(db, ro ? "parts" : undefined), orderableStock(db), pastLines(db, null, kind), ro ? repairPicks(db, ro.id) : Promise.resolve([])]);
@@ -61,7 +63,7 @@ export default async function NewPurchasePage({ searchParams }: { searchParams: 
             )}
             <section className="fld-row md:col-span-2">
               <SupplierPicker helpKey="po.supplierId" required suppliers={supOpts} canCreate={can(user, "supplier.manage")} />
-              <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={due && due > today ? addDays(due, -1) : addDays(today, 2)} from={due ? "출고 약속일" : undefined} inlineDay />
+              <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={dueDefault} inlineDay />
             </section>
             <div className="md:col-span-2">
               <TextAreaField help="po.note" name="note" rows={2} />

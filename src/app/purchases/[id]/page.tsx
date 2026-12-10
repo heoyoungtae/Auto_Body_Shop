@@ -11,7 +11,8 @@ import { can } from "@/modules/auth/permissions";
 import { SupplierPicker } from "../../stock/supplier-picker";
 import { supTail } from "../../stock/supplier-match";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
-import { getOrder, pastLines } from "@/modules/purchase/order";
+import { loadPolicy } from "@/modules/platform/policy";
+import { defaultDueOn, getOrder, pastLines } from "@/modules/purchase/order";
 import { buyUnitOf, lateForRepair, packLabel, poTotals, suggestBuyQty, PO_KINDS, PO_STATUS, PO_TONE, receiptNeed, SENT_VIA, SUPPLIER_STATUS, type PoKind, type PoStatus, type SupplierStatus } from "@/modules/purchase/rules";
 import { orderableStock } from "@/modules/purchase/stock";
 import { PART_SOURCES, repairPicks } from "@/modules/purchase/car-part";
@@ -24,6 +25,7 @@ import { AssistForm } from "../../_assist";
 import { CheckGroup, DateField, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
+import { DirtySubmit } from "../../_dirty-submit";
 import { Badge, buttonClass, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { HelpButton } from "../../_help-drawer";
 import { PhotoStrip } from "../../photo-strip";
@@ -52,6 +54,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const canApprove = status === "review" && approverRole && (user.roles.includes(approverRole) || user.roles.includes("owner")) && (o.createdBy !== user.id || user.roles.includes("owner"));
   const book = draft && o.kind === "stock" ? Object.fromEntries(await priceBook(db)) : {};
   const picks = draft ? await itemPickList(db) : [];
+  const dueDefault = draft && !o.dueOn ? await defaultDueOn(db) : null;
+  const dueCut = dueDefault ? (await loadPolicy(db, today))["stock.po_due_cutoff_hour"] : 0;
   const unlinked = lines.filter((l) => !l.stockItemId).length;
   const [sups, stock0, past, carPicks] = draft
     ? await Promise.all([supplierOptions(db, o.kind === "repair" ? "parts" : undefined), orderableStock(db), pastLines(db, o.supplierId, o.kind), o.kind === "repair" && o.repairOrderId ? repairPicks(db, o.repairOrderId) : Promise.resolve([])])
@@ -121,6 +125,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {status === "draft" &&
               (order ? (
+                sup && sup.status !== "registered" ? (
                 <AssistForm id={`po-submit-${id}`} action={orderAction} className="flex flex-wrap items-center gap-2" guard={false}>
                   <input type="hidden" name="id" value={id} />
                   <input type="hidden" name="intent" value="submit" />
@@ -132,6 +137,10 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                   )}
                   <SubmitButton>승인 요청</SubmitButton>
                 </AssistForm>
+                ) : (
+                  // 머리 양식을 함께 보내 고친 머리(매입처·요청 납기 등)를 먼저 저장하고 승인을 요청한다
+                  <SubmitButton form={`po-head-${id}`} name="then" value="submit">승인 요청</SubmitButton>
+                )
               ) : (
                 <p className="text-sm text-[var(--muted)]">공장장이 작성하고 있습니다.</p>
               ))}
@@ -190,7 +199,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
         <Card
           title="발주서 머리"
           help={{ kind: "panel", id: "po.header" }}
-          actions={draft ? <SubmitButton form={`po-head-${id}`} variant="secondary">저장</SubmitButton> : undefined}
+          actions={draft ? <DirtySubmit form={`po-head-${id}`} initiallyDirty={!!dueDefault}>저장</DirtySubmit> : undefined}
         >
           <div className="@container">
           <dl className="grid gap-x-6 text-sm @xl:grid-cols-2 @4xl:grid-cols-3 @7xl:grid-cols-4">
@@ -223,13 +232,13 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             </AssistForm>
           )}
           {draft && (
-            <AssistForm id={`po-head-${id}`} action={orderAction} fresh={freshHead} className="mt-2">
+            <AssistForm id={`po-head-${id}`} domId={`po-head-${id}`} action={orderAction} fresh={freshHead} className="mt-2">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="intent" value="header" />
               {/* 매입처·요청 납기·결제 조건·메모를 한 흐름에: 넓으면 한 줄, 좁으면 저절로 줄바꿈 */}
               <section className="fld-row">
                 <SupplierPicker helpKey="po.supplierId" required defaultValue={o.supplierId ?? null} suppliers={supOpts} canCreate={can(user, "supplier.manage")} />
-                <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={o.dueOn ?? ""} from={o.estimateId && o.dueOn ? "출고 약속일" : undefined} inlineDay />
+                <DateField help="po.dueOn" name="dueOn" min={today} defaultValue={o.dueOn ?? dueDefault ?? ""} from={dueDefault ? `기본(${dueCut}시 전 당일·뒤 다음 날)` : undefined} inlineDay />
                 {(() => {
                   const sp = sups.find((x) => x.id === o.supplierId);
                   return (

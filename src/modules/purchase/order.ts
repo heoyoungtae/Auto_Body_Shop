@@ -7,7 +7,7 @@ import type { Db } from "@/db/client";
 import { isPayTerm } from "@/modules/money/rules";
 import { postMove } from "./cost";
 import { recordPrice } from "./price";
-import { buyUnitOf, isStockKind, packOf } from "./rules";
+import { buyUnitOf, isStockKind, packOf, poDueDefault } from "./rules";
 import { appUser, customer, estimate, estimateLine, purchaseLine, purchaseOrder, purchaseReceipt, repairOrder, stockItem, stockLot, supplier, supplierPrice, vehicle, workOrder } from "@/db/schema";
 import { carOfRo, linkOrderLines, positionsOf, quickPart, resolveItem } from "./car-part";
 import { rolesOf } from "@/modules/approval/line";
@@ -64,6 +64,11 @@ export async function roDueDate(db: Db, roId: string) {
 /** payTerm 을 비우면 업체 결제 조건을 따른다 */
 export type OrderHeader = { supplierId: string; dueOn: string; note: string; payTerm?: string; payDay?: number | null };
 
+/** 요청 납기 처음 값: 정책값 stock.po_due_cutoff_hour(처음 17시) 전이면 오늘, 뒤면 다음 날(대표 2026-12-10) */
+export async function defaultDueOn(db: Db, now = new Date()) {
+  return poDueDefault(now, (await loadPolicy(db, seoulDate(now)))["stock.po_due_cutoff_hour"]);
+}
+
 export async function createOrder(db: Db, actor: Actor, input: { kind: "repair" | "stock"; repairOrderId?: string | null; supplierId?: string | null; dueOn?: string | null; note?: string; lines?: LineInput[] }, now = new Date()) {
   mustOrder(actor);
   if (input.kind === "repair" && !input.repairOrderId) throw new PurchaseError("수리 건 부품 발주는 수리 건에서 만듭니다");
@@ -72,11 +77,13 @@ export async function createOrder(db: Db, actor: Actor, input: { kind: "repair" 
   // 수리 건 발주는 그 수리 건의 지점, 재고 발주는 발주하는 사람의 지금 지점
   const [ro] = input.repairOrderId ? await db.select({ b: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, input.repairOrderId)) : [];
   const branchId = ro?.b ?? actorBranch(actor);
+  // 거래(transaction) 밖에서 미리 읽는다(안에서 db 로 읽으면 연결 하나인 DB에서 멈춤)
+  const dueOn = input.dueOn || (await defaultDueOn(db, now));
   const id = await db.transaction(async (tx) => {
     const docNo = await branchDocNo(tx, "PO", now, branchId);
     const [o] = await tx
       .insert(purchaseOrder)
-      .values({ docNo, branchId, kind: input.kind, repairOrderId: input.repairOrderId ?? null, supplierId: input.supplierId || null, dueOn: input.dueOn || null, note: clean(input.note), createdBy: actor.id, createdAt: now, updatedAt: now })
+      .values({ docNo, branchId, kind: input.kind, repairOrderId: input.repairOrderId ?? null, supplierId: input.supplierId || null, dueOn, note: clean(input.note), createdBy: actor.id, createdAt: now, updatedAt: now })
       .returning({ id: purchaseOrder.id });
     let seq = 0;
     for (const v of vals) await tx.insert(purchaseLine).values({ orderId: o.id, seq: ++seq, ...v });
@@ -111,8 +118,7 @@ export async function draftFromEstimate(db: Db, estimateId: string, actorId: str
   const left = parts.filter((p) => !used.has(root(p)));
   if (!left.length) return null;
   const [ro] = await db.select({ docNo: repairOrder.docNo, branchId: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
-  const due = await roDueDate(db, e.repairOrderId);
-  const today = seoulDate(now);
+  const dueDefault = await defaultDueOn(db, now);
   const made = await db.transaction(async (tx) => {
     // 원칙(대표 2026-12-01): 등록되지 않은 부품은 쓰지 않는다 — 줄마다 등록 품목을 정한다(없으면 간편 등록·보완 필요)
     const car = await carOfRo(tx, e.repairOrderId);
@@ -141,7 +147,7 @@ export async function draftFromEstimate(db: Db, estimateId: string, actorId: str
       const docNo = await branchDocNo(tx, "PO", now, ro?.branchId);
       const [o] = await tx
         .insert(purchaseOrder)
-        .values({ docNo, branchId: ro?.branchId, kind: "repair", repairOrderId: e.repairOrderId, estimateId, supplierId: sup || null, dueOn: due && due > today ? addDays(due, -1) : null, note: `견적 ${e.docNo} 승인 부품`, createdBy: actorId, createdAt: now, updatedAt: now })
+        .values({ docNo, branchId: ro?.branchId, kind: "repair", repairOrderId: e.repairOrderId, estimateId, supplierId: sup || null, dueOn: dueDefault, note: `견적 ${e.docNo} 승인 부품`, createdBy: actorId, createdAt: now, updatedAt: now })
         .returning({ id: purchaseOrder.id, docNo: purchaseOrder.docNo });
       let seq = 0;
       for (const r of rs)
@@ -178,6 +184,11 @@ export async function saveOrderHeader(db: Db, actor: Actor, id: string, input: O
     .update(purchaseOrder)
     .set({ supplierId: input.supplierId || null, dueOn: input.dueOn || null, note: clean(input.note), payTerm: term, payDay: term === "next_day" ? input.payDay! : null, updatedAt: now })
     .where(eq(purchaseOrder.id, id));
+  // 수리 건 발주서 업체를 바꾸면 이 발주서 줄이 나온 견적 부품 줄의 주문 업체도 같이 바꾼다(대표 2026-12-10)
+  if (o.kind === "repair" && input.supplierId !== o.supplierId) {
+    const ids = (await db.select({ id: purchaseLine.estimateLineId }).from(purchaseLine).where(and(eq(purchaseLine.orderId, id), isNotNull(purchaseLine.estimateLineId)))).map((r) => r.id!);
+    if (ids.length) await db.update(estimateLine).set({ supplierId: input.supplierId }).where(inArray(estimateLine.id, ids));
+  }
 }
 
 /** newItem: 고를 품목이 없으면 이 줄 이름으로 간편 등록(수리 건 차종, 보완 필요) */

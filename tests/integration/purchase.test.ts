@@ -83,7 +83,8 @@ describe("발주·입고", () => {
     let g = await getOrder(db, po.id);
     expect(g.lines.length).toBeGreaterThan(0);
     expect(g.lines[0].partCode).toBe("D");
-    expect(g.o.dueOn).toBe("2026-11-12");
+    // 요청 납기 처음 값: 오후 5시(정책값) 전에 만들면 오늘(대표 2026-12-10)
+    expect(g.o.dueOn).toBe("2026-11-09");
     // 부품 코드는 견적과 같아야 한다
     const l = g.lines[0];
     await expect(saveOrderLine(db, manager(), po.id, l.id, { name: l.name, partCode: "A", qty: 1, unitWon: 150_000 })).rejects.toThrow(/고객/);
@@ -92,6 +93,9 @@ describe("발주·입고", () => {
     const sup = await registered("대한부품", ["parts"], ["biz", "price"]);
     await saveOrderHeader(db, manager(), po.id, { supplierId: sup, dueOn: "2026-11-12", note: "" }, now);
     g = await getOrder(db, po.id);
+    // 수리 건 발주서 업체를 바꾸면 견적 부품 줄 주문 업체도 따라 바뀐다(대표 2026-12-10)
+    const [el] = await db.select({ supplierId: schema.estimateLine.supplierId }).from(schema.estimateLine).where(eq(schema.estimateLine.id, l.estimateLineId!));
+    expect(el.supplierId).toBe(sup);
     // 공장장 본인 요청이면 50만 원 이하라도 대표가 승인
     const role = await submitOrder(db, manager(), po.id, false, now);
     expect(role).toBe("owner");

@@ -58,6 +58,9 @@ export async function createOrderAction(form: FormData) {
   redirect(noticeUrl(`/purchases/${id}`, n ? `발주서를 만들고 품목 ${n}줄을 넣었습니다. 확인하고 승인을 요청하세요` : "발주서를 만들었습니다. 품목을 넣고 승인을 요청하세요"));
 }
 
+const submitMsg = (role: string) =>
+  role === "self" ? "승인자가 본인이라 올리면서 승인했습니다(간소화). 발주서를 보내세요" : role === "estimate" ? "고객이 승인한 견적 안의 부품이라 승인 없이 바로 승인됐습니다(간소화). 발주서를 보내세요" : `승인을 요청했습니다(${role === "owner" ? "대표" : "공장장"} 승인)`;
+
 export async function orderAction(form: FormData) {
   const user = await requireUser();
   const s = str(form);
@@ -71,8 +74,14 @@ export async function orderAction(form: FormData) {
       guardEdit(locked, user, form, async (db) => {
         // 같은 양식에 '줄 지우기' 같은 다른 단추가 있으면 누른 단추 값이 맨 뒤에 온다
         const intent = form.getAll("intent").map(String).pop();
-        if (intent === "header") await saveOrderHeader(db, user, id, { supplierId: s("supplierId"), dueOn: s("dueOn"), note: s("note"), payTerm: s("payTerm"), payDay: s("payDay") ? num(s("payDay")) : null });
-        else if (intent === "line") {
+        if (intent === "header") {
+          await saveOrderHeader(db, user, id, { supplierId: s("supplierId"), dueOn: s("dueOn"), note: s("note"), payTerm: s("payTerm"), payDay: s("payDay") ? num(s("payDay")) : null });
+          // 띠의 '승인 요청'은 머리 양식을 함께 보낸다: 머리를 고치고 '저장'을 안 눌러도 먼저 저장한 뒤 승인을 요청한다
+          if (s("then") === "submit") {
+            const role = await submitOrder(db, user, id, s("emergency") === "1");
+            msg = `머리를 저장했습니다. ${submitMsg(role)}`;
+          }
+        } else if (intent === "line") {
           await saveOrderLine(db, user, id, s("lineId") || null, { name: s("name"), partNo: s("partNo"), spec: s("spec"), partCode: s("partCode") || null, qty: num(s("qty")), unitWon: num(s("unitWon")), stockItemId: s("stockItemId") || null, newItem: s("newItem") === "1" });
           msg = s("lineId") ? "줄을 고쳤습니다" : "품목을 넣었습니다";
         } else if (intent === "autolink") {
@@ -87,7 +96,7 @@ export async function orderAction(form: FormData) {
           msg = "줄을 지웠습니다";
         } else if (intent === "submit") {
           const role = await submitOrder(db, user, id, s("emergency") === "1");
-          msg = role === "self" ? "승인자가 본인이라 올리면서 승인했습니다(간소화). 발주서를 보내세요" : role === "estimate" ? "고객이 승인한 견적 안의 부품이라 승인 없이 바로 승인됐습니다(간소화). 발주서를 보내세요" : `승인을 요청했습니다(${role === "owner" ? "대표" : "공장장"} 승인)`;
+          msg = submitMsg(role);
         } else if (intent === "approve") {
           const ok = s("ok") === "1";
           await approveOrder(db, user, id, ok, s("decideNote"));
