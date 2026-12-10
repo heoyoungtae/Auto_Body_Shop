@@ -3,6 +3,7 @@
 // 항목마다 부품대기·작업불가·작업완료(다시 누르면 미입력), 사진 줄(연속 찍기·동영상·올리기, 찍는 대로 올라감), 그 아래 특이사항 한 줄.
 // 저장 단추는 그냥 '저장'(다시 열어 이어서 넣고 또 저장). 결과를 골랐는데 사진·동영상이 없으면 노란 경고(상품화 완료가 막힘).
 // 창은 × 또는 창 밖을 누르면 닫힘(대표 2026-12-10). 사진은 닫아도 이미 올라가 있다.
+import { shortModel } from "@/modules/repair/tablet-rules";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkReportItem } from "@/db/schema";
 import type { WorkReportView } from "@/modules/repair/work-report";
@@ -108,15 +109,30 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
 
   return (
     <div className={`fixed inset-0 z-[90] flex items-center justify-center ${phone ? "bg-[var(--bg)]" : "bg-black/70 p-4"}`} onClick={onClose}>
-      <div className={phone ? "flex size-full flex-col bg-[var(--bg)]" : "flex max-h-full w-full max-w-[980px] flex-col rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-4"} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${plate} ${photo ? "수리 사진" : "결과보고서"}`}>
+      <div className={phone ? "flex size-full flex-col bg-[var(--bg)]" : "flex max-h-full w-full max-w-[980px] flex-col rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-4"} style={{ rowGap: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${plate} ${photo ? "수리 사진" : "결과보고서"}`}>
         {/* 휴대폰 머리(시안 5번): ‹ 결과보고서 차량번호 */}
         {phone && (
-          <div className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-[var(--line)] px-3.5" style={{ background: "#0b0d10" }}>
-            <button type="button" onClick={onClose} className="text-xl" aria-label="뒤로">
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--line)] px-3.5" style={{ background: "#0b0d10" }}>
+            <button type="button" onClick={onClose} className="text-[22px] leading-none" aria-label="뒤로">
               ‹
             </button>
-            <b className="text-[17px]">{photo ? "수리 사진" : "결과보고서"}</b>
-            <span className="text-xs text-[var(--muted)]">{plate}</span>
+            <b className="shrink-0 text-base">{photo ? "수리 사진" : "결과보고서"}</b>
+            <span className="min-w-0 truncate text-xs text-[var(--muted)]">
+              {plate}
+              {rep?.model ? ` ${shortModel(rep.model)}` : ""}
+            </span>
+            <span className="flex-1" />
+            {photo ? (
+              <span className="shrink-0 rounded-full border border-[var(--line-strong)] px-2 py-0.5 text-xs text-[var(--muted)]">
+                사진 {nPhoto} · 동영상 {nVideo}
+              </span>
+            ) : (
+              n.warn > 0 && (
+                <span className="shrink-0 rounded-full border border-[var(--warn)] px-2 py-0.5 text-xs" style={{ color: "var(--warn)" }}>
+                  사진 없음 {n.warn}
+                </span>
+              )
+            )}
           </div>
         )}
         {/* 머리(시안 3번·7번) */}

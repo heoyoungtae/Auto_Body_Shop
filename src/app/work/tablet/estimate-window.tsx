@@ -5,13 +5,21 @@
 import { useEffect, useState } from "react";
 import type { TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { partName } from "@/modules/repair/rules";
+import { shortModel } from "@/modules/repair/tablet-rules";
 import { methodChoices, methodName, methodRenamed, type BaseMethod } from "@/modules/repair/method-reg";
 import { reqTag } from "@/modules/repair/item-link";
 import { CarMap } from "../../repairs/car-map";
 import { damageFills, damagePins, methodColor } from "../../repairs/damage-map";
 import { estimateLoadAction } from "./actions";
 
-const SHORT: Record<BaseMethod, string> = { partial: "부분 판금+도장", paint: "도장만", replace: "교환+도장", detach: "탈부착", outsource: "외주 진단 후 결정", none: "수리 안 함" };
+const SHORT: Record<BaseMethod, string> = {
+  partial: "부분 판금+도장",
+  paint: "도장만",
+  replace: "교환+도장",
+  detach: "탈부착",
+  outsource: "외주 진단 후 결정",
+  none: "수리 안 함",
+};
 /** 기본 방법은 짧은 이름, 설정에서 이름을 고쳤거나 더한 방법은 그 이름 */
 const shortOf = (m: string) => (m in SHORT && !methodRenamed(m) ? SHORT[m as BaseMethod] : methodName(m));
 
@@ -34,23 +42,140 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
     setPart(p);
     setTick((t) => t + 1);
   };
+  const head = est && (
+    <>
+      색상 코드 <b>{est.colorCode || "없음"}</b>
+      {est.paint ? ` · ${est.paint}` : ""}
+    </>
+  );
+  const map = (phoneLegend: boolean) =>
+    est && (
+      <>
+        <CarMap
+          key={tick}
+          plain
+          car={est.car}
+          fills={damageFills(est.damages)}
+          pins={damagePins(est.damages)}
+          highlight={part ? [part] : []}
+          onPick={(p) => flash(p)}
+          canPick={(p) => est.damages.some((d) => d.part === p)}
+          label="견적 부위"
+        />
+        <div className={`flex flex-wrap text-xs text-[var(--muted)] ${phoneLegend ? "gap-x-2.5 gap-y-1" : "gap-x-3.5 gap-y-1.5"}`}>
+          {methodChoices().map((m) => (
+            <span key={m.key}>
+              <i className="mr-1 inline-block size-3 rounded-[3px] align-[-2px]" style={{ background: m.color }} />
+              {shortOf(m.key)}
+            </span>
+          ))}
+        </div>
+      </>
+    );
+  const list = est && (
+    <>
+      <div className="text-xs text-[var(--muted)]">견적 항목 · 누르면 그림의 그 부위가 깜빡임</div>
+      {est.damages.map((d) => {
+        const lines = est.lines.filter((l) => l.damageId === d.id);
+        const tag = reqTag(d.reqNos);
+        const c = methodColor(d.method);
+        return (
+          <button
+            type="button"
+            key={d.id}
+            onClick={() => flash(d.part)}
+            className={`grid w-full grid-cols-[28px_40px_1fr] items-start gap-2 border-b border-[var(--line)] py-2.5 text-left ${part === d.part ? "bg-[var(--accent-soft)]" : ""}`}
+          >
+            <span className="grid size-[26px] place-items-center rounded-full border-2 border-white font-extrabold text-white" style={{ background: c }}>
+              {d.seq}
+            </span>
+            <span>{tag && <span className="mt-0.5 inline-block rounded-full border border-[var(--line-strong)] px-1.5 text-xs text-[#e6e8eb]">{tag}</span>}</span>
+            <span>
+              <span className="block">
+                <b className={phone ? "text-[15px]" : "text-[17px]"}>
+                  {partName(d.part)}
+                  {d.subPart ? ` ${d.subPart}` : ""}
+                </b>{" "}
+                <span className={`font-bold ${phone ? "text-[13px]" : "text-sm"}`} style={{ color: c }}>
+                  {shortOf(d.method)}
+                </span>
+              </span>
+              {lines.map((l, i) => (
+                <span key={i} className={`block leading-normal ${phone ? "text-[13px]" : "text-sm"}`}>
+                  · {l.name}
+                </span>
+              ))}
+            </span>
+          </button>
+        );
+      })}
+      {rest.length > 0 && (
+        <div className="grid grid-cols-[28px_40px_1fr] items-start gap-2 border-b border-[var(--line)] py-2.5">
+          <span className="grid size-[26px] place-items-center rounded-full border-2 border-white bg-[#8a949b] text-xs font-extrabold text-white">기</span>
+          <span />
+          <span>
+            <b className={`block ${phone ? "text-[15px]" : "text-[17px]"}`}>기타</b>
+            {rest.map((l, i) => (
+              <span key={i} className={`block leading-normal ${phone ? "text-[13px]" : "text-sm"}`}>
+                · {l.name}
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
+      {est.reqs.length > 0 && (
+        <div className="py-2.5 text-sm">
+          <span className="text-xs text-[var(--muted)]">테크베이 요청 문장</span>
+          <br />
+          {est.reqs.map((r) => `요${r.no} ${r.text}`).join(" / ")}
+        </div>
+      )}
+    </>
+  );
+  // 휴대폰(시안 5번): 창 대신 화면 하나 — ‹ 견적 항목 차량번호 차종, 색상 코드 줄, 차 그림 위·항목 아래
+  if (phone)
+    return (
+      <div className="fixed inset-0 z-[90] flex flex-col bg-[var(--bg)]" style={{ rowGap: 0 }} role="dialog" aria-label={`${plate} 견적 항목`}>
+        <style>{`.tb-est .cm-hi{animation:tbBlink .45s ease-in-out 4 alternate}@keyframes tbBlink{from{opacity:1}to{opacity:.15}}`}</style>
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--line)] px-3.5" style={{ background: "#0b0d10" }}>
+          <button type="button" onClick={onClose} className="text-[22px] leading-none" aria-label="뒤로">
+            ‹
+          </button>
+          <b className="shrink-0 text-base">견적 항목</b>
+          <span className="min-w-0 truncate text-xs text-[var(--muted)]">
+            {plate}
+            {est?.model ? ` ${shortModel(est.model)}` : ""}
+          </span>
+        </div>
+        <div className="tb-est min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5 pb-8">
+          {est && <div className="text-[13px]">{head}</div>}
+          {!est && <p className="py-8 text-center text-[var(--muted)]">{err ?? "불러오는 중…"}</p>}
+          {est && !est.lines.length && <p className="py-8 text-center text-[var(--muted)]">견적이 아직 없습니다</p>}
+          {est && est.lines.length > 0 && (
+            <>
+              {map(true)}
+              <div className="pt-1">{list}</div>
+            </>
+          )}
+        </div>
+      </div>
+    );
   return (
     <>
       <div className={`fixed inset-x-0 bottom-0 z-[90] bg-black/80 ${phone ? "top-0" : "top-16"}`} onClick={onClose} />
       <div className={`pointer-events-none fixed z-[91] flex items-center ${phone ? "inset-2" : "inset-x-3 bottom-3 top-[72px]"}`}>
-        <div className="pointer-events-auto flex max-h-full w-full flex-col gap-2 overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3" role="dialog" aria-label={`${plate} 견적 항목`}>
+        <div
+          className="pointer-events-auto flex max-h-full w-full flex-col gap-2 overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3"
+          role="dialog"
+          aria-label={`${plate} 견적 항목`}
+        >
           <style>{`.tb-est .cm-hi{animation:tbBlink .45s ease-in-out 4 alternate}@keyframes tbBlink{from{opacity:1}to{opacity:.15}}`}</style>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="text-[22px] font-extrabold">
               {plate}
               {est?.model ? ` · ${est.model}` : ""}
             </span>
-            {est && (
-              <span className="text-base">
-                색상 코드 <b>{est.colorCode || "없음"}</b>
-                {est.paint ? ` · ${est.paint}` : ""}
-              </span>
-            )}
+            {est && <span className="text-base">{head}</span>}
             <button type="button" onClick={onClose} className="ml-auto grid size-12 place-items-center rounded-[10px] border border-[var(--line-strong)] text-2xl" aria-label="닫기">
               ×
             </button>
@@ -59,70 +184,8 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
           {est && !est.lines.length && <p className="py-8 text-center text-[var(--muted)]">견적이 아직 없습니다</p>}
           {est && est.lines.length > 0 && (
             <div className="flex min-h-0 flex-col items-start gap-4 overflow-y-auto landscape:flex-row landscape:overflow-hidden">
-              <div className="tb-est flex w-full min-w-0 flex-col gap-1.5 landscape:w-auto landscape:flex-[1.7]">
-                <CarMap key={tick} plain car={est.car} fills={damageFills(est.damages)} pins={damagePins(est.damages)} highlight={part ? [part] : []} onPick={(p) => flash(p)} canPick={(p) => est.damages.some((d) => d.part === p)} label="견적 부위" />
-                <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-xs text-[var(--muted)]">
-                  {methodChoices().map((m) => (
-                    <span key={m.key}>
-                      <i className="mr-1 inline-block size-3 rounded-[3px] align-[-2px]" style={{ background: m.color }} />
-                      {shortOf(m.key)}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="w-full min-w-0 self-stretch border-t border-[var(--line)] landscape:flex-1 landscape:overflow-auto landscape:border-l landscape:border-t-0 landscape:pl-4">
-                <div className="text-xs text-[var(--muted)]">견적 항목 · 누르면 그림의 그 부위가 깜빡임</div>
-                {est.damages.map((d) => {
-                  const lines = est.lines.filter((l) => l.damageId === d.id);
-                  const tag = reqTag(d.reqNos);
-                  const c = methodColor(d.method);
-                  return (
-                    <button type="button" key={d.id} onClick={() => flash(d.part)} className={`grid w-full grid-cols-[28px_40px_1fr] items-start gap-2 border-b border-[var(--line)] py-2.5 text-left ${part === d.part ? "bg-[var(--accent-soft)]" : ""}`}>
-                      <span className="grid size-[26px] place-items-center rounded-full border-2 border-white font-extrabold text-white" style={{ background: c }}>
-                        {d.seq}
-                      </span>
-                      <span>{tag && <span className="mt-0.5 inline-block rounded-full border border-[var(--line-strong)] px-1.5 text-xs text-[#e6e8eb]">{tag}</span>}</span>
-                      <span>
-                        <span className="block">
-                          <b className="text-[17px]">
-                            {partName(d.part)}
-                            {d.subPart ? ` ${d.subPart}` : ""}
-                          </b>{" "}
-                          <span className="text-sm font-bold" style={{ color: c }}>
-                            {shortOf(d.method)}
-                          </span>
-                        </span>
-                        {lines.map((l, i) => (
-                          <span key={i} className="block text-sm leading-normal">
-                            · {l.name}
-                          </span>
-                        ))}
-                      </span>
-                    </button>
-                  );
-                })}
-                {rest.length > 0 && (
-                  <div className="grid grid-cols-[28px_40px_1fr] items-start gap-2 border-b border-[var(--line)] py-2.5">
-                    <span className="grid size-[26px] place-items-center rounded-full border-2 border-white bg-[#8a949b] text-xs font-extrabold text-white">기</span>
-                    <span />
-                    <span>
-                      <b className="block text-[17px]">기타</b>
-                      {rest.map((l, i) => (
-                        <span key={i} className="block text-sm leading-normal">
-                          · {l.name}
-                        </span>
-                      ))}
-                    </span>
-                  </div>
-                )}
-                {est.reqs.length > 0 && (
-                  <div className="py-2.5 text-sm">
-                    <span className="text-xs text-[var(--muted)]">테크베이 요청 문장</span>
-                    <br />
-                    {est.reqs.map((r) => `요${r.no} ${r.text}`).join(" / ")}
-                  </div>
-                )}
-              </div>
+              <div className="tb-est flex w-full min-w-0 flex-col gap-1.5 landscape:w-auto landscape:flex-[1.7]">{map(false)}</div>
+              <div className="w-full min-w-0 self-stretch border-t border-[var(--line)] landscape:flex-1 landscape:overflow-auto landscape:border-l landscape:border-t-0 landscape:pl-4">{list}</div>
             </div>
           )}
         </div>
