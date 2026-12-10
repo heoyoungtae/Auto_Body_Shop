@@ -259,6 +259,8 @@ export const POLICY_HELP: Record<PolicyKey, string> = {
   "five_s.red_tag_days":
     "개선 제안에서 '불요품(빨간 딱지)'으로 올린 물건을 보류하는 날수. 그날이 처분 결정 기한이 되고, 날이 되면 공장장에게 처분(매각·폐기·다른 데 쓰기) 결정 알림이 갑니다.",
   "proposal.reply_days": "개선 제안에 채택 여부를 회신하는 기한.",
+  "stock.po_due_cutoff_hour":
+    "발주서 요청 납기 칸에 처음 채워 둘 날짜의 기준 시각입니다. 처음 값 17이면 오후 5시 전에 만든 발주서는 오늘, 5시부터는 다음 날로 채웁니다. 칸에서 언제든 바꿀 수 있습니다.",
   "stock.count_diff_pct":
     "재고 실사에서 장부와 실물의 금액 차이가 이 비율을 넘으면 원인을 조사하도록 부적합(F-Q-10)을 저절로 발행합니다(STD-07 7절).",
   "stock.track_low":

@@ -1,0 +1,228 @@
+// 작업장 태블릿 서버 쪽(대표 2026-12-10). 설정 읽기·저장, 이름 줄, 차마다 한 줄 보드, 칸 누르기(시작·끝·대기로 되돌리기).
+// 태블릿 계정이 로그인한 기기에서 작업자 이름을 고르면, 그 작업자 이름으로 우리 앱 칸을 누른다(기록·감사 로그에는 작업자와 태블릿 계정이 같이 남음).
+// 테크베이 차(관제 따라가기)는 관제가 원본이다. 관제 보내기(설정)가 그 작업자에게 켜져 있을 때만 태블릿에서 누를 수 있다.
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { appConfig, appUser, MAIN_BRANCH_ID, userRole, workDay, workOrder, workStep } from "@/db/schema";
+import { can } from "@/modules/auth/permissions";
+import type { Role } from "@/modules/auth/roles";
+import { writeAudit } from "@/modules/platform/audit";
+import { listWorkplaces } from "@/modules/platform/branch";
+import { UserError } from "@/modules/platform/errors";
+import { loadPolicy } from "@/modules/platform/policy";
+import { seoulDate } from "@/modules/platform/time";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
+import { skillOf } from "@/modules/staff/people-basis";
+import { currentLevels } from "@/modules/staff/service";
+import { boardChecks, partsBoard, type BoardCar } from "./parts-board";
+import { PART_TASKS } from "./parts-task";
+import { finishCells, startCells, WorkError } from "./work";
+import { processLabel } from "./work-rules";
+import { normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
+
+const KEY = "work.tablet";
+type Actor = { id: string; roles: Role[] };
+
+export async function loadTablet(db: Db): Promise<TabletCfg> {
+  const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
+  return c ? normTablet(c.data) : { ...TABLET_DEFAULTS };
+}
+
+export async function saveTablet(db: Db, actor: Actor, input: Partial<TabletCfg>, now = new Date()) {
+  if (!can(actor, "settings.edit")) throw new UserError("작업장 태블릿 설정은 대표가 바꿉니다(권한표 '설정 바꾸기')");
+  const cur = await loadTablet(db);
+  const next = normTablet({ ...cur, ...input });
+  await db
+    .insert(appConfig)
+    .values({ key: KEY, data: next, updatedBy: actor.id, updatedAt: now })
+    .onConflictDoUpdate({ target: appConfig.key, set: { data: next, updatedBy: actor.id, updatedAt: now } });
+  await writeAudit(db, { actorId: actor.id, action: "work.tablet", entityType: "app_config", entityId: KEY, before: cur, after: next });
+  return next;
+}
+
+/** 이 계정으로 태블릿 화면을 쓸 수 있나(설정이 켜져 있고, 고른 태블릿 계정이거나 대표·공장장) */
+export function tabletAllowed(cfg: TabletCfg, user: Actor) {
+  return cfg.on && (cfg.accounts.includes(user.id) || can(user, "work.assign"));
+}
+
+export async function rolesOfUser(db: Db, userId: string): Promise<Role[]> {
+  return (await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, userId))).map((r) => r.role as Role);
+}
+
+export type TabletWorker = { id: string; name: string; skills: string[]; inToday: boolean };
+
+/**
+ * 이름 줄(대표 2026-12-10 "휴대폰 출근 찍은 공정 작업자 이름 한 줄", "이름(역량 공정)"): 일하는 기술자 중 오늘 출근하고 퇴근 안 찍은 사람 먼저.
+ * 괄호 안 = 역량표에서 혼자 맡는 단계 이상인 작업
+ */
+export async function tabletWorkers(db: Db, now = new Date()): Promise<TabletWorker[]> {
+  const techs = await db
+    .select({ id: appUser.id, name: appUser.name })
+    .from(appUser)
+    .innerJoin(userRole, eq(userRole.userId, appUser.id))
+    .where(and(eq(appUser.active, true), eq(userRole.role, "technician")));
+  if (!techs.length) return [];
+  const day = seoulDate(now);
+  const inRows = await db
+    .select({ userId: workDay.userId })
+    .from(workDay)
+    .where(and(eq(workDay.day, day), isNull(workDay.outAt), inArray(workDay.userId, techs.map((t) => t.id))));
+  const inSet = new Set(inRows.map((r) => r.userId));
+  const [book, levels, pol] = await Promise.all([loadPeopleBasis(db), currentLevels(db), loadPolicy(db)]);
+  const minSolo = pol["competency.min_solo_level"];
+  const seen = new Set<string>();
+  return techs
+    .filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true)))
+    .map((t) => {
+      const lv = levels.get(t.id) ?? {};
+      const skills = PART_TASKS.filter((p) => {
+        const sk = skillOf(book, p);
+        return sk ? (lv[sk] ?? 0) >= minSolo : false;
+      }).map((p) => processLabel(p));
+      return { id: t.id, name: t.name, skills, inToday: inSet.has(t.id) };
+    })
+    .sort((a, b) => Number(b.inToday) - Number(a.inToday) || a.name.localeCompare(b.name, "ko"));
+}
+
+/** 이 작업자가 이 작업을 혼자 맡을 수 없으면 true(역량표, 직무가 없는 작업은 열어 둠) */
+export async function lockTest(db: Db) {
+  const [book, levels, pol] = await Promise.all([loadPeopleBasis(db), currentLevels(db), loadPolicy(db)]);
+  const minSolo = pol["competency.min_solo_level"];
+  return (worker: string | null, process: string) => {
+    if (!worker || process === "parts") return false; // 부품 칸은 누구나(대표 2026-12-10)
+    const sk = skillOf(book, process);
+    return !!sk && (levels.get(worker)?.[sk] ?? 0) < minSolo;
+  };
+}
+
+export type TabletCell = BoardCar["cells"][number] & { workplaceId: string | null; workplace: string | null; endedBy: string | null; endedName: string | null };
+export type TabletCar = Omit<BoardCar, "cells"> & { cells: TabletCell[] };
+
+/** 차마다 한 줄 보드(작업 보드와 같은 차·칸에 작업장·끝낸 사람을 더함) */
+export async function tabletBoard(db: Db, now = new Date(), branchId?: string | null): Promise<TabletCar[]> {
+  const cars = await partsBoard(db, now, branchId);
+  const ids = cars.flatMap((c) => c.cells.map((x) => x.id));
+  if (!ids.length) return [];
+  const extra = await db
+    .select({ id: workStep.id, workplaceId: workStep.workplaceId, endedBy: workStep.endedBy })
+    .from(workStep)
+    .where(inArray(workStep.id, ids));
+  const ex = new Map(extra.map((e) => [e.id, e]));
+  const wps = await listWorkplaces(db, { branchId: branchId ?? MAIN_BRANCH_ID });
+  const wpName = new Map(wps.map((w) => [w.id, w.name]));
+  const enders = [...new Set(extra.map((e) => e.endedBy).filter((x): x is string => !!x))];
+  const names = enders.length ? await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, enders)) : [];
+  const nm = new Map(names.map((n) => [n.id, n.name]));
+  return cars.map((c) => ({
+    ...c,
+    cells: c.cells.map((x) => {
+      const e = ex.get(x.id);
+      const wp = e?.workplaceId ?? null;
+      const endedBy = e?.endedBy ?? null;
+      return { ...x, workplaceId: wp, workplace: wp ? (wpName.get(wp) ?? null) : null, endedBy, endedName: endedBy ? (nm.get(endedBy) ?? null) : null };
+    }),
+  }));
+}
+
+/** '어디서 하나요?' 고를 곳: 지점의 쓰는 작업장(차례대로) */
+export async function tabletPlaces(db: Db, branchId?: string | null) {
+  return (await listWorkplaces(db, { branchId: branchId ?? MAIN_BRANCH_ID, activeOnly: true }))
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "ko"))
+    .map((w) => ({ id: w.id, name: w.name, kind: w.kind }));
+}
+
+type Tap = { tablet: Actor; worker: Actor; woId: string; cellId: string };
+
+async function cellOf(db: Db, woId: string, cellId: string) {
+  const [c] = await db.select().from(workStep).where(and(eq(workStep.id, cellId), eq(workStep.workOrderId, woId)));
+  if (!c) throw new WorkError("칸을 찾지 못했습니다(화면을 새로 보세요)");
+  return c;
+}
+
+/** 시작: 고른 장소를 칸에 넣고 시작(부품 칸은 장소 없이) */
+export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null }, now = new Date()) {
+  const c = await cellOf(db, t.woId, t.cellId);
+  if (t.workplaceId && c.process !== "parts" && !c.startedAt) {
+    const places = await tabletPlaces(db);
+    if (!places.some((p) => p.id === t.workplaceId)) throw new WorkError("고른 장소가 작업장 목록에 없습니다(설정 › 작업장)");
+    await db.update(workStep).set({ workplaceId: t.workplaceId }).where(eq(workStep.id, c.id));
+  }
+  const r = await startCells(db, t.worker, t.woId, [t.cellId], now);
+  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "start", worker: t.worker.id, workplaceId: t.workplaceId } });
+  return r;
+}
+
+/** 끝: 자주 검사는 간소화 '모두 이상 없음'이 켜져 있을 때만 한 번에(꺼져 있으면 작업 공정 화면에서) */
+export async function tabletFinish(db: Db, t: Tap, now = new Date()) {
+  const c = await cellOf(db, t.woId, t.cellId);
+  const checks = await boardChecks(db, c.process, now);
+  if (!checks) throw new WorkError(`${processLabel(c.process)}은(는) 자주 검사를 작업 공정 화면에서 확인하고 끝냅니다(간소화 '모두 이상 없음'이 꺼져 있음)`);
+  const r = await finishCells(db, t.worker, t.woId, c.process, [t.cellId], { checks, detail: {}, note: "" }, now);
+  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "finish", worker: t.worker.id } });
+  return r;
+}
+
+/**
+ * 대기로 되돌리기(대표 2026-12-10 "대기 = 시작도 끝도 안 누른 상태"): 시작 시각·시작한 사람·담당을 비운다.
+ * 그 시작은 작업 시간에서 빠진다. 끝난 칸은 공장장이 작업 공정 화면에서 '끝 되돌리기'로
+ */
+export async function tabletUnstart(db: Db, t: Tap, now = new Date()) {
+  const c = await cellOf(db, t.woId, t.cellId);
+  if (c.endedAt) throw new WorkError("끝난 칸은 공장장이 작업 공정 화면에서 되돌립니다");
+  if (!c.startedAt) throw new WorkError("시작하지 않은 칸입니다");
+  const boss = can(t.worker, "work.assign");
+  if (c.process !== "parts" && c.assignee && c.assignee !== t.worker.id && !boss) throw new WorkError("다른 사람이 시작한 칸은 그 사람(또는 공장장)이 되돌립니다");
+  await db.update(workStep).set({ startedAt: null, startedBy: null, assignee: null }).where(eq(workStep.id, c.id));
+  const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, t.woId));
+  await db.update(workOrder).set({ updatedAt: now }).where(eq(workOrder.id, t.woId));
+  await writeAudit(db, {
+    actorId: t.worker.id,
+    action: "work.unstart",
+    entityType: "work_order",
+    entityId: w?.docNo ?? t.woId,
+    before: { cell: `${c.part ?? ""} ${processLabel(c.process)}`.trim(), startedAt: c.startedAt.toISOString(), assignee: c.assignee },
+    after: { by: "tablet", tablet: t.tablet.id },
+  });
+  return { label: `${c.part ?? ""} ${processLabel(c.process)}`.trim() };
+}
+
+/** 오늘 0시(서울) */
+export function todayStart(now = new Date()) {
+  return new Date(`${seoulDate(now)}T00:00:00+09:00`);
+}
+
+
+/** 이름 고른 뒤 PIN 묻기(설정): 그 작업자의 잠금 PIN 이 맞나. PIN 을 정해 두지 않은 사람은 고를 수 없다 */
+export async function workerPinOk(db: Db, userId: string, pin: string) {
+  const { verifySecret } = await import("@/modules/auth/crypto");
+  const [u] = await db.select({ pin: appUser.lockPinHash }).from(appUser).where(eq(appUser.id, userId));
+  if (!u?.pin) throw new UserError("이 작업자는 잠금 PIN 이 없습니다. 내 계정 › 앱 설정에서 PIN 을 먼저 정하세요");
+  return /^\d{4,6}$/.test(pin.trim()) && verifySecret(pin.trim(), u.pin);
+}
+
+/**
+ * 발주서를 보내면 그 부품 칸 시작(대표 2026-12-10 "발주서 보내면 시작"). 발주 줄의 견적 줄이 걸린 부품 칸 중 아직 시작 안 한 칸.
+ * 작업장 태블릿이 켜져 있고 설정 '발주서 보내면 부품 칸 시작'이 켜져 있을 때만. 담당은 비워 둔다(도착은 누구나 끝)
+ */
+export async function startPartsOnSend(db: Db, poId: string, actor: Actor, now = new Date()) {
+  const cfg = await loadTablet(db);
+  if (!cfg.on || !cfg.partsOnSend) return 0;
+  const { purchaseLine, purchaseOrder, repairOrder } = await import("@/db/schema");
+  const [po] = await db.select({ roId: purchaseOrder.repairOrderId, docNo: purchaseOrder.docNo }).from(purchaseOrder).where(eq(purchaseOrder.id, poId));
+  if (!po?.roId) return 0;
+  const lines = (await db.select({ e: purchaseLine.estimateLineId }).from(purchaseLine).where(eq(purchaseLine.orderId, poId))).map((r) => r.e).filter((x): x is string => !!x);
+  if (!lines.length) return 0;
+  const set = new Set(lines);
+  const cells = await db
+    .select({ id: workStep.id, woId: workStep.workOrderId, lineIds: workStep.lineIds })
+    .from(workStep)
+    .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .where(and(eq(repairOrder.id, po.roId), eq(workStep.process, "parts"), isNull(workStep.startedAt), isNull(workStep.endedAt)));
+  const hit = cells.filter((c) => c.lineIds.some((l) => set.has(l)));
+  for (const c of hit) {
+    await db.update(workStep).set({ startedAt: now, startedBy: actor.id }).where(eq(workStep.id, c.id));
+    await writeAudit(db, { actorId: actor.id, action: "work.parts_ordered", entityType: "work_order", entityId: c.woId, after: { cell: c.id, po: po.docNo } });
+  }
+  return hit.length;
+}

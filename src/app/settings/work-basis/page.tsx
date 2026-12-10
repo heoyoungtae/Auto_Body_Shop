@@ -34,6 +34,7 @@ import { backupCount, convertState } from "@/modules/repair/parts-convert";
 import { PartsTaskCard } from "./parts-task-card";
 import { NoRepairCard } from "./no-repair-card";
 import { loadNoRepairConfig } from "@/modules/repair/no-repair";
+import { loadPartsOutConfig } from "@/modules/repair/parts-out";
 import {
   GROUP_PROCESSES,
   groupLabel,
@@ -82,7 +83,7 @@ const TABS = [
   { k: "wpkinds", label: "공정별 작업장" },
   { k: "inspect", label: "최종 검사 항목" },
   { k: "intake", label: "입고 점검 목록" },
-  { k: "norepair", label: "수리 없이 출고" },
+  { k: "norepair", label: "수리 없이·부품대기 출고" },
   { k: "history", label: "바꾼 이력" },
 ] as const;
 
@@ -177,7 +178,7 @@ export default async function WorkBasisPage({
           }
         />
       )}
-      {tab === "norepair" && <NoRepairCard cfg={await loadNoRepairConfig(db)} canEdit={can(user, "diag.confirm")} />}
+      {tab === "norepair" && <NoRepairCard cfg={await loadNoRepairConfig(db)} pout={await loadPartsOutConfig(db)} canEdit={can(user, "diag.confirm")} />}
       {tab === "history" && <HistoryCard canEdit={canEdit} />}
     </>
   );

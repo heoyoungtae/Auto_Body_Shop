@@ -1,0 +1,125 @@
+// 작업장 태블릿(대표 2026-12-10 "제안대로 만들고 우리 앱 설정에서 기본 끄기"). 계산만 하는 부분(화면·서버가 같이 씀).
+// 태블릿은 작업장 계정 하나로 늘 로그인해 두고, 작업자는 이름 줄에서 자기 이름만 골라 칸을 누른다.
+// 칸 = 차마다 파츠×작업. 누를 때마다 대기 → 시작(작업마다 미리 정한 기본 구역이 골라진 장소 창) → 끝. 작업 중 칸을 길게 누르면 대기로 되돌림.
+// 모든 기준(켜기·이름 풀림 시간·PIN·기본 구역·관제/상품화 보내기)은 설정 › 작업장 태블릿에서 고친다(처음엔 모두 끔).
+import type { JamLevel } from "./board-jam";
+
+export type SendMode = "off" | "pilot" | "all";
+export const SEND_MODE_LABEL: Record<SendMode, string> = { off: "끔(관제는 지금처럼 읽기만)", pilot: "시범(고른 작업자만)", all: "모든 작업자" };
+
+export type TabletCfg = {
+  /** 작업장 태블릿 화면 켜기(처음 끔) */
+  on: boolean;
+  /** 태블릿으로 쓰는 계정(이 계정으로 로그인한 기기에서 작업자 이름을 골라 대신 누름). 비우면 대표·공장장 계정만 */
+  accounts: string[];
+  /** 이름 고른 뒤 PIN 묻기(잠금 화면 PIN, 처음 끔) */
+  pinAsk: boolean;
+  /** 손 안 대면 이름이 풀리는 분(처음 3분) */
+  idleMin: number;
+  /** 태블릿은 전체 화면이 기본(대표 2026-12-10). 끄면 주소창이 보이는 보통 화면 */
+  fullscreen: boolean;
+  /** 작업마다 '어디서 하나요?' 창에서 미리 골라 둘 구역(작업 → 작업장 id, 대표 2026-12-10) */
+  zones: Record<string, string>;
+  /** 관제로 시작·끝·대기 보내기(대표 2026-12-10 결정, 처음 끔) */
+  rscSend: SendMode;
+  /** 시범 작업자(rscSend=pilot 일 때) */
+  pilot: string[];
+  /** 상품화 앱으로 결과보고서 보내기(처음 끔) */
+  spSend: boolean;
+  /** 발주서를 보내면 그 부품의 부품 칸을 저절로 시작(대표 2026-12-10 "발주서 보내면 시작"). 태블릿을 켰을 때만 */
+  partsOnSend: boolean;
+  /** 보내기가 연달아 몇 번 실패하면 그 작업자 보내기를 멈추나(처음 2번) */
+  failStop: number;
+};
+
+export const TABLET_DEFAULTS: TabletCfg = {
+  on: false,
+  accounts: [],
+  pinAsk: false,
+  idleMin: 3,
+  fullscreen: true,
+  zones: {},
+  rscSend: "off",
+  pilot: [],
+  spSend: false,
+  partsOnSend: true,
+  failStop: 2,
+};
+
+const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
+const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)))] : []);
+
+export function normTablet(raw: unknown): TabletCfg {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const zones: Record<string, string> = {};
+  for (const [k, v] of Object.entries((d.zones ?? {}) as Record<string, unknown>)) if (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)) zones[k.slice(0, 30)] = v;
+  return {
+    on: d.on === true,
+    accounts: ids(d.accounts),
+    pinAsk: d.pinAsk === true,
+    idleMin: num(d.idleMin, TABLET_DEFAULTS.idleMin, 1, 60),
+    fullscreen: d.fullscreen !== false,
+    zones,
+    rscSend: d.rscSend === "pilot" || d.rscSend === "all" ? d.rscSend : "off",
+    pilot: ids(d.pilot),
+    spSend: d.spSend === true,
+    partsOnSend: d.partsOnSend !== false,
+    failStop: num(d.failStop, TABLET_DEFAULTS.failStop, 1, 10),
+  };
+}
+
+/** 이 작업자의 누름을 관제로 보내나 */
+export const rscSendsFor = (cfg: Pick<TabletCfg, "rscSend" | "pilot">, userId: string) => cfg.rscSend === "all" || (cfg.rscSend === "pilot" && cfg.pilot.includes(userId));
+
+// ── 칸 ─────────────────────────────────────────────
+
+export type TabletCellState = "done" | "now" | "wait";
+type CellLike = { startedAt: Date | string | null; endedAt: Date | string | null };
+export const cellState = (c: CellLike): TabletCellState => (c.endedAt ? "done" : c.startedAt ? "now" : "wait");
+
+/** 칸을 눌렀을 때 할 일: start(장소 고르기 → 시작) · finish(끝) · none */
+export function tapAction(c: CellLike & { assignee: string | null; process?: string }, worker: string, opts: { locked: boolean; boss?: boolean }): "start" | "finish" | "none" {
+  if (opts.locked || c.endedAt) return "none";
+  // 부품 칸은 누구나 누른다(대표 2026-12-10 "부품은 모두 누를 수 있음"): 발주서를 보내면 시작, 도착하면 아무나 끝
+  if (c.process === "parts") return c.startedAt ? "finish" : "start";
+  if (c.startedAt) return c.assignee === worker || opts.boss ? "finish" : "none";
+  if (c.assignee && c.assignee !== worker && !opts.boss) return "none";
+  return "start";
+}
+
+/** 길게 눌러 대기로 되돌릴 수 있나(시작했고 안 끝난 내 칸) */
+export const canUnstart = (c: CellLike & { assignee: string | null; process?: string }, worker: string, boss = false) => !!c.startedAt && !c.endedAt && (c.process === "parts" || c.assignee === worker || boss);
+
+/** 부품 칸은 장소를 고르지 않는다(끝 = 부품 도착 기록, 대표 2026-12-10) */
+export const needsPlace = (process: string) => process !== "parts";
+
+/** 걸린 시간(분) → "1:12" */
+export function clockText(min: number): string {
+  const m = Math.max(0, Math.floor(min));
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+}
+
+// ── 정체 단계 기호(대표 2026-12-10 "원활은 스마일 입모양, 주의는 일자, 지체는 뒤집힌 모양") ──
+export const MOUTH_PATH: Record<JamLevel, string> = { ok: "M2 3 Q9 12 16 3", warn: "M2 6 L16 6", jam: "M2 9 Q9 0 16 9" };
+
+// ── 위 현황 줄(대표 2026-12-10 "범례 줄 지우고 그 줄에 현황") ──
+export type TabletCount = { now: number; wait: number; canStart: number; done: number; mineNow: number; mineToday: number };
+
+export function tabletCounts(
+  cells: { process: string; assignee: string | null; startedAt: Date | null; endedAt: Date | null; endedBy?: string | null; locked?: boolean }[],
+  worker: string | null,
+  todayStart: Date,
+): TabletCount {
+  const out: TabletCount = { now: 0, wait: 0, canStart: 0, done: 0, mineNow: 0, mineToday: 0 };
+  for (const c of cells) {
+    const st = cellState(c);
+    if (st === "now") out.now++;
+    else if (st === "wait") out.wait++;
+    else out.done++;
+    if (!worker) continue;
+    if (st === "wait" && !c.locked && (c.process === "parts" || !c.assignee || c.assignee === worker)) out.canStart++;
+    if (st === "now" && c.assignee === worker) out.mineNow++;
+    if (st === "done" && (c.endedBy ?? c.assignee) === worker && c.endedAt && new Date(c.endedAt) >= todayStart) out.mineToday++;
+  }
+  return out;
+}

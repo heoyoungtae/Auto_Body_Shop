@@ -341,6 +341,15 @@ export const DEFAULT_POLICY = {
     label: "개선 제안 회신",
     clause: "8.12",
   },
+  // 대표 2026-12-10: 발주서 요청 납기 처음 값 — 이 시각 전이면 오늘, 뒤면 다음 날
+  "stock.po_due_cutoff_hour": {
+    value: 17,
+    unit: "시(전=당일, 뒤=다음 날)",
+    label: "발주 요청 납기 처음 값 기준 시각",
+    clause: "5.4",
+    min: 0,
+    max: 24,
+  },
   "stock.count_diff_pct": {
     value: 2,
     unit: "% 초과",

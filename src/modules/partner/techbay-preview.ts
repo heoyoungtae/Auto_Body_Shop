@@ -1,5 +1,5 @@
 // 입고 전 예상 견적(대표 2026-12-07 '예상 견적 미리 보기' 선택).
-// 상품화접수로 불러온 테크베이 주문은 차가 오기 전이라 수리 건·견적이 없다. 요청 줄을 입고 때와 같은 규칙으로 풀어
+// 상품화접수로 불러온 테크베이 주문은 입고 전이라 수리 건·견적이 없다. 요청 줄을 입고 때와 같은 규칙으로 풀어
 // (작업 내용 확인 → 진단 줄 → 견적 줄) 업체 단가표로 금액만 계산해 보여 준다. 아무것도 저장하지 않고, 테크베이에 보내지도 않는다.
 // 정식 견적은 입고한 뒤 지금처럼 만든다(입고일 단가). 그래서 화면에 '예상'이라고 밝히고 달라질 수 있는 까닭을 적는다.
 import { eq } from "drizzle-orm";
@@ -20,6 +20,7 @@ import { carOf } from "@/modules/repair/body-map";
 import type { TechbayOrder } from "./techbay";
 import { loadRules, loadWords, techbayCheckView } from "./techbay-check";
 import { resolveCheck, type CheckedLine } from "./techbay-items";
+import { withMemoBad } from "./rework-memo";
 
 /** 예상 견적 한 줄(견적 항목) */
 export type PreviewLine = { name: string; category: LineCategory; categoryLabel: string; won: number; noRate: boolean; part: boolean };
@@ -140,10 +141,11 @@ export async function techbayOrderPreviews(db: Db, customerId: string, orders: T
   if (!orders.length) return out;
   const [words, rules] = await Promise.all([loadWords(db), loadRules(db)]);
   for (const o of orders) {
-    if (!o.items.length) continue;
+    const items = withMemoBad(o.items, o.memo);
+    if (!items.length) continue;
     const [same] = o.plateNo ? await db.select().from(vehicle).where(eq(vehicle.plateNo, normalizePlate(o.plateNo))) : [];
     const v: Car = same ?? { maker: o.make, model: o.model };
-    const r = resolveCheck(o.items, {}, words, carOf(v).body, rules);
+    const r = resolveCheck(items, {}, words, carOf(v).body, rules);
     out.set(o.hashId, await previewWith(db, r, customerId, v, "self", false, now));
   }
   return out;

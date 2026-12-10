@@ -631,3 +631,32 @@ export const photoMeta = pgTable(
   },
   (t) => [index("photo_meta_taken_idx").on(t.takenAt)],
 );
+
+/** 작업장 결과보고서 한 항목의 사진·동영상(찍는 대로 올라감, 대표 2026-12-10) */
+export type WorkReportMedia = { path: string; kind: "photo" | "video"; at: string; by: string; takenAt?: string | null };
+/** 작업장 결과보고서 한 항목(테크베이 = 요청 줄, 일반 고객 = 진단 부위). result = pending·fail·done·""(미입력) */
+export type WorkReportItem = { key: string; no: number | null; type: string; content: string; result: string; memo: string; media: WorkReportMedia[]; by?: string; at?: string };
+
+/**
+ * 작업장 결과보고서(대표 2026-12-10, 작업장 태블릿·휴대폰): 상품화 앱 결과보고서와 같은 모양으로 우리 앱에 먼저 저장.
+ * 수리 건마다 한 장. 사진은 더하기만(동시에 올려도 안 겹침), 결과·특이사항은 version 으로 동시 수정 보호.
+ * spState: 상품화 앱 보내기(설정, 처음 끔) — queued·sent·failed, 비면 안 보냄
+ */
+export const workReport = pgTable(
+  "work_report",
+  {
+    id: id(),
+    repairOrderId: uuid("repair_order_id")
+      .notNull()
+      .references(() => repairOrder.id),
+    items: jsonb("items").$type<WorkReportItem[]>().notNull().default([]),
+    version: integer("version").notNull().default(1),
+    spState: text("sp_state"),
+    spNote: text("sp_note"),
+    spAt: timestamp("sp_at", { withTimezone: true }),
+    updatedBy: uuid("updated_by").references(() => appUser.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("work_report_ro_uq").on(t.repairOrderId)],
+);

@@ -32,6 +32,10 @@ export type Rework = {
   complaintId?: string | null;
   /** 진단 줄(손상 부위)마다 흠 종류 */
   defects?: Record<string, string>;
+  /** 메모 '불량N' 요청 줄 번호(일부 보증이면 이 요청 줄만 보증, 대표 2026-12-10) */
+  badReqs?: number[];
+  /** 메모 '사유N' 글로 짐작한 흠 종류(부위마다 처음 값) */
+  defectGuess?: string | null;
 };
 
 export type ReworkConfig = {
@@ -41,12 +45,25 @@ export type ReworkConfig = {
   words: string[];
   /** 흠 종류(최종 검사 항목과 같은 말) */
   defects: string[];
+  /** 흠 종류마다 그 흠으로 볼 낱말(메모 '사유N' 글에서 흠 종류를 짐작, 대표 2026-12-10) */
+  defectWords: Record<string, string[]>;
 };
 
 export const DEFAULT_REWORK_CONFIG: ReworkConfig = {
   on: true,
-  words: ["재접수", "재작업", "재입고", "재수리", "재도장", "AS", "A/S", "하자", "보증"],
+  words: ["재접수", "재작업", "재입고", "재수리", "재도장", "AS", "A/S", "하자", "보증", "불량"],
   defects: ["색 차이", "먼지·이물", "흘러내림", "오렌지 필", "경계선·마스킹 자국", "광택 부족", "단차·간격", "샌딩·퍼티 자국", "들뜸·벗겨짐", "기타"],
+  defectWords: {
+    "색 차이": ["밝", "어둡", "조색", "색상", "색감", "색차", "이색", "톤"],
+    "먼지·이물": ["먼지", "이물"],
+    흘러내림: ["흘러", "흐름", "처짐"],
+    "오렌지 필": ["오렌지", "귤껍질"],
+    "경계선·마스킹 자국": ["경계", "마스킹", "테이프"],
+    "광택 부족": ["광택", "뿌옇", "뿌연"],
+    "단차·간격": ["단차", "간격", "유격"],
+    "샌딩·퍼티 자국": ["샌딩", "퍼티", "연마"],
+    "들뜸·벗겨짐": ["들뜸", "들떠", "벗겨", "박리", "기포"],
+  },
 };
 
 const words = (x: unknown, max: number) =>
@@ -59,7 +76,42 @@ export function cleanReworkConfig(x: unknown): ReworkConfig {
     on: typeof o.on === "boolean" ? o.on : DEFAULT_REWORK_CONFIG.on,
     words: words(o.words, 40) ?? DEFAULT_REWORK_CONFIG.words,
     defects: words(o.defects, 30) ?? DEFAULT_REWORK_CONFIG.defects,
+    defectWords: defectWordsOf(o.defectWords) ?? DEFAULT_REWORK_CONFIG.defectWords,
   };
+}
+
+function defectWordsOf(x: unknown): Record<string, string[]> | null {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return null;
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(x as Record<string, unknown>).slice(0, 30)) {
+    const ws = words(v, 20);
+    if (k.trim() && ws?.length) out[k.trim()] = ws;
+  }
+  return out;
+}
+
+/** 설정 글 '색 차이: 밝, 어둡, 조색' 한 줄에 흠 종류 하나 → 표 */
+export function defectWordsFrom(s: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const line of s.split("\n")) {
+    const i = line.search(/[:：]/);
+    if (i < 1) continue;
+    const ws = wordsFrom(line.slice(i + 1));
+    if (ws.length) out[line.slice(0, i).trim()] = ws;
+  }
+  return out;
+}
+export const defectWordsText = (m: Record<string, string[]>) =>
+  Object.entries(m)
+    .map(([k, v]) => `${k}: ${v.join(", ")}`)
+    .join("\n");
+
+/** 메모 '사유N' 글 → 흠 종류(설정 목록에 있는 것만, 낱말이 처음 걸리는 것) */
+export function guessDefect(text: string | null | undefined, cfg: Pick<ReworkConfig, "defects" | "defectWords">): string | null {
+  const t = (text ?? "").replace(/\s+/g, "");
+  if (!t) return null;
+  for (const d of cfg.defects) if ((cfg.defectWords[d] ?? []).some((w) => t.includes(w.replace(/\s+/g, "")))) return d;
+  return null;
 }
 
 /** 쉼표·줄바꿈으로 적은 낱말 → 목록 */
@@ -146,7 +198,11 @@ export function reworkIssues(p: { mode: string; via: string; reason: string }): 
 /** 폼 값(rework-fields 칸 이름) → 저장 입력 */
 export function reworkFromForm(form: { get(k: string): unknown }) {
   const s = (k: string) => String(form.get(k) ?? "").trim();
-  return { mode: s("rw_mode"), priorRoId: s("rw_prior"), reason: s("rw_reason").slice(0, 1000), via: s("rw_via"), from: s("rw_from").slice(0, 40) };
+  const badReqs = s("rw_bad")
+    .split(",")
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0);
+  return { mode: s("rw_mode"), priorRoId: s("rw_prior"), reason: s("rw_reason").slice(0, 1000), via: s("rw_via"), from: s("rw_from").slice(0, 40), badReqs, defectGuess: s("rw_defect") || null };
 }
 
 /** 고르기 목록 문구: 지난 수리 건 */

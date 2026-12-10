@@ -1,0 +1,685 @@
+"use client";
+// 작업장 태블릿 화면 — 제안서 시안(/mnt/project-files/worker-tablet 2·6·9번, 대표 2026-12-10 "시안대로 화면을 만들라") 그대로.
+// 맨 위: 출근한 작업자 '이름(역량 공정)' · 상품화 앱·관제 연결 점 · 시각 · ⚙.
+// 둘째 줄: 왼쪽 '내가 할 수 있는 차 N / 전체 N', 오른쪽 현황(작업 중 · 대기 · 내가 시작할 수 있는 칸 · 끝 · 내가 하는 중 · 오늘 끝낸 칸).
+// 차마다 한 덩어리: 차량번호(누르면 견적 항목)·차종·출고 | 파츠 | 작업 칸 | 결과보고서(테크베이) 또는 사진(일반 고객).
+// 칸: 끝 = 초록+✓+이름·자리, 작업 중 = 노랑+걸린 시간+이름·자리, 내가 시작할 수 있는 대기 = 파란 테두리, 역량 밖 = 어둡게+🔒, 관제에만 있는 공정 = 점선.
+// 칸 누르기: 대기 → 장소 고르기(기본 구역이 골라져 있음) → 시작 → 끝. 작업 중 칸 길게 누르면 대기로. 어두운 화면이 기본(⚙에서 바꿈).
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { JamLevel } from "@/modules/repair/board-jam";
+import { clockText, MOUTH_PATH, needsPlace, type TabletCount } from "@/modules/repair/tablet-rules";
+import type { PageHelpKey } from "@/modules/help/pages";
+import { PasswordField } from "../../_input";
+import { pickWorkerAction, tapAction } from "./actions";
+import { ReportWindow } from "./report-window";
+import { EstimateWindow } from "./estimate-window";
+import { AWAKE_EVENT, AWAKE_KEY, awakeOn } from "../../_keep-awake";
+
+export type TCell = {
+  id: string;
+  process: string;
+  state: "done" | "now" | "wait";
+  locked: boolean;
+  rsc: boolean;
+  who: string | null;
+  mine: boolean;
+  place: string | null;
+  placeId: string | null;
+  mins: number | null;
+  waitMin: number | null;
+  tap: "start" | "finish" | "none";
+  undo: boolean;
+};
+export type TCar = {
+  id: string;
+  roId: string;
+  plate: string;
+  model: string | null;
+  due: string | null;
+  late: boolean;
+  rsc: boolean;
+  report: { techbay: boolean; items: number; none: number; media: number } | null;
+  rows: { part: string; cells: (TCell | null)[] }[];
+};
+type Worker = { id: string; name: string; skills: string[]; inToday: boolean };
+type Place = { id: string; name: string };
+
+const LEVEL_COLOR: Record<JamLevel, string> = { ok: "#5fcf86", warn: "#f0b45a", jam: "#f2837a" };
+const LEVEL_BG: Record<JamLevel, string> = { ok: "rgb(95 207 134 / 0.10)", warn: "rgb(240 180 90 / 0.14)", jam: "rgb(242 131 122 / 0.16)" };
+const LEVEL_WORD: Record<JamLevel, string> = { ok: "원활", warn: "주의", jam: "정체" };
+const DONE_BG = "#1e7a4a";
+const PERSON = ["#f0b45a", "#6aa8ff", "#5fcf86", "#c79bff", "#f2837a", "#5fd3d3", "#ff9fc8"];
+const NOW_BG = "#f0b45a";
+const MINE_BG = "#13203a";
+const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+const dueText = (d: string | null) => {
+  if (!d) return "약속 없음";
+  const [y, m, dd] = d.split("-").map(Number);
+  return `${String(m).padStart(2, "0")}-${String(dd).padStart(2, "0")}(${WEEK[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]})`;
+};
+
+function Mouth({ level, size = 22 }: { level: JamLevel; size?: number }) {
+  return (
+    <svg width={size} height={(size * 2) / 3} viewBox="0 0 18 12" aria-label={LEVEL_WORD[level]} role="img">
+      <path d={MOUTH_PATH[level]} fill="none" stroke={LEVEL_COLOR[level]} strokeWidth={2.4} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function useClock() {
+  const [t, setT] = useState("");
+  useEffect(() => {
+    const f = () => setT(new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()));
+    f();
+    const i = setInterval(f, 15_000);
+    return () => clearInterval(i);
+  }, []);
+  return t;
+}
+
+/** 이 태블릿만의 화면·글자·알림 소리(시안 9번, 누구나 바꿈). 처음 = 어둡게·보통·소리 켬 */
+type Look = { theme: "light" | "dark" | "system"; font: "s" | "m" | "l"; sound: boolean };
+const LOOK_KEY = "tablet.look";
+const FONT_ZOOM = { s: 0.9, m: 1, l: 1.12 } as const;
+function useLook(): [Look, (l: Look) => void] {
+  const [look, setLook] = useState<Look>({ theme: "dark", font: "m", sound: true });
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(LOOK_KEY) ?? "null");
+      if (v) setLook((l) => ({ ...l, ...v }));
+    } catch {}
+  }, []);
+  // 어두운 화면이 기본: 이 화면에 있는 동안만 html data-theme 를 바꾸고 나가면 되돌린다
+  useEffect(() => {
+    const h = document.documentElement;
+    const before = h.getAttribute("data-theme");
+    if (look.theme === "system") h.removeAttribute("data-theme");
+    else h.setAttribute("data-theme", look.theme);
+    return () => {
+      if (before) h.setAttribute("data-theme", before);
+      else h.removeAttribute("data-theme");
+    };
+  }, [look.theme]);
+  const save = (l: Look) => {
+    setLook(l);
+    try {
+      localStorage.setItem(LOOK_KEY, JSON.stringify(l));
+    } catch {}
+  };
+  return [look, save];
+}
+
+function beep() {
+  try {
+    const a = new AudioContext();
+    const o = a.createOscillator();
+    const g = a.createGain();
+    o.frequency.value = 880;
+    g.gain.value = 0.08;
+    o.connect(g).connect(a.destination);
+    o.start();
+    o.stop(a.currentTime + 0.12);
+  } catch {}
+}
+
+type BIP = Event & { prompt: () => Promise<void> };
+
+export function TabletScreen(p: {
+  help: PageHelpKey;
+  cars: TCar[];
+  tasks: { key: string; label: string; level: JamLevel | null }[];
+  workers: Worker[];
+  worker: string | null;
+  places: Place[];
+  zones: Record<string, string>;
+  counts: TabletCount;
+  links: { sp: boolean; rsc: boolean };
+  idleMin: number;
+  pinAsk: boolean;
+  fullscreen: boolean;
+  notice: string | null;
+  error: string | null;
+}) {
+  const router = useRouter();
+  const clock = useClock();
+  const [look, setLook] = useLook();
+  const [pick, setPick] = useState<{ car: TCar; cell: TCell; part: string } | null>(null);
+  const [pinFor, setPinFor] = useState<Worker | null>(null);
+  const [report, setReport] = useState<TCar | null>(null);
+  const [est, setEst] = useState<TCar | null>(null);
+  const [gear, setGear] = useState(false);
+  // 화면 안 꺼짐(시안 9번): 이 기기에만 기억. 태블릿은 처음 열 때 켬(앱 설정 › 기기와 같은 값)
+  const [awake, setAwakeState] = useState(true);
+  const setAwake = (on: boolean) => {
+    setAwakeState(on);
+    try {
+      localStorage.setItem(AWAKE_KEY, on ? "1" : "0");
+    } catch {}
+    window.dispatchEvent(new Event(AWAKE_EVENT));
+  };
+  useEffect(() => {
+    let first = false;
+    try {
+      first = localStorage.getItem(AWAKE_KEY) == null;
+    } catch {}
+    if (first) setAwake(true);
+    else setAwakeState(awakeOn());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [all, setAll] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(p.error ? { ok: false, text: p.error } : p.notice ? { ok: true, text: p.notice } : null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const clearRef = useRef<HTMLFormElement>(null);
+  const fields = useRef<{ intent: string; woId: string; cellId: string; workplaceId: string }>({ intent: "", woId: "", cellId: "", workplaceId: "" });
+  const [, force] = useState(0);
+  const [installEvt, setInstallEvt] = useState<BIP | null>(null);
+  const [standalone, setStandalone] = useState(false);
+  const open = !!(pick || pinFor || gear || report || est);
+
+  // 안내 글은 몇 초 뒤 사라짐, 주소의 ?notice 도 지움. 누름이 되면 알림 소리
+  useEffect(() => {
+    if (!msg) return;
+    if (msg.ok && look.sound) beep();
+    if (location.search) history.replaceState(null, "", location.pathname + location.hash);
+    const t = setTimeout(() => setMsg(null), msg.ok ? 3500 : 8000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msg]);
+
+  // 30초마다 새 값(창이 열려 있으면 기다림)
+  useEffect(() => {
+    if (open) return;
+    const i = setInterval(() => router.refresh(), 30_000);
+    return () => clearInterval(i);
+  }, [open, router]);
+
+  // 손 안 대면 이름 풀림(설정 분)
+  useEffect(() => {
+    if (!p.worker) return;
+    let t = setTimeout(() => clearRef.current?.requestSubmit(), p.idleMin * 60_000);
+    const poke = () => {
+      clearTimeout(t);
+      t = setTimeout(() => clearRef.current?.requestSubmit(), p.idleMin * 60_000);
+    };
+    window.addEventListener("pointerdown", poke);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("pointerdown", poke);
+    };
+  }, [p.worker, p.idleMin]);
+
+  // 전체 화면이 기본(대표 2026-12-10). 브라우저는 사람이 누를 때만 전체 화면을 허락하므로 첫 누름 때 들어간다
+  useEffect(() => {
+    const sa = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
+    setStandalone(sa);
+    const onBip = (e: Event) => {
+      e.preventDefault();
+      setInstallEvt(e as BIP);
+    };
+    window.addEventListener("beforeinstallprompt", onBip);
+    if (!p.fullscreen || sa) return () => window.removeEventListener("beforeinstallprompt", onBip);
+    const go = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    };
+    window.addEventListener("pointerdown", go);
+    return () => {
+      window.removeEventListener("pointerdown", go);
+      window.removeEventListener("beforeinstallprompt", onBip);
+    };
+  }, [p.fullscreen]);
+
+  const submit = (intent: string, car: TCar, cell: TCell, workplaceId = "") => {
+    fields.current = { intent, woId: car.id, cellId: cell.id, workplaceId };
+    force((n) => n + 1);
+    requestAnimationFrame(() => formRef.current?.requestSubmit());
+  };
+
+  const onTap = (car: TCar, cell: TCell, part: string) => {
+    if (!p.worker) {
+      setMsg({ ok: false, text: "맨 위에서 내 이름을 먼저 누르세요" });
+      return;
+    }
+    if (cell.rsc && cell.locked) {
+      setMsg({ ok: false, text: "테크베이 차는 관제에서 누릅니다(관제 보내기가 켜진 작업자만 여기서 누름)" });
+      return;
+    }
+    if (cell.tap === "none") {
+      if (cell.locked) setMsg({ ok: false, text: "역량표에서 아직 혼자 맡지 않는 작업입니다" });
+      return;
+    }
+    if (cell.tap === "start" && needsPlace(cell.process) && p.places.length) setPick({ car, cell, part });
+    else submit(cell.tap, car, cell);
+  };
+
+  const me = p.workers.find((w) => w.id === p.worker) ?? null;
+  const inToday = p.workers.filter((w) => w.inToday).length;
+  const shown = p.workers.filter((w) => w.inToday || w.id === p.worker);
+  const names = shown.length ? shown : p.workers;
+  // 사람마다 이름 딱지 테두리 색(시안: 정민섭 노랑·김은주 파랑…)
+  const color = (name: string | null) => (name ? PERSON[Math.max(0, p.workers.findIndex((w) => w.name === name)) % PERSON.length] : "var(--line-strong)");
+  const myCars = p.cars.filter((c) => c.rows.some((r) => r.cells.some((x) => x && (x.tap !== "none" || x.undo))));
+  const list = me && !all ? myCars : p.cars;
+  // '어디서 하나요?' 자리마다 지금 있는 차(시안 6번: 비어 있음 / 차량번호)
+  const busyAt = new Map<string, string>();
+  for (const c of p.cars) for (const r of c.rows) for (const x of r.cells) if (x?.state === "now" && x.placeId && !busyAt.has(x.placeId)) busyAt.set(x.placeId, c.plate);
+
+  return (
+    <div className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--fg)] select-none" style={{ zoom: FONT_ZOOM[look.font] }}>
+      <form ref={formRef} action={tapAction} className="hidden">
+        <input type="hidden" name="intent" value={fields.current.intent} />
+        <input type="hidden" name="woId" value={fields.current.woId} />
+        <input type="hidden" name="cellId" value={fields.current.cellId} />
+        <input type="hidden" name="workplaceId" value={fields.current.workplaceId} />
+      </form>
+      <form ref={clearRef} action={pickWorkerAction} className="hidden">
+        <input type="hidden" name="worker" value="" />
+      </form>
+
+      {/* 이름 줄(시안 2번: .names) */}
+      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--line)] px-3 py-2" style={{ background: "var(--bg)" }}>
+        <span className="w-11 shrink-0 text-xs leading-tight text-[var(--muted)]">
+          출근
+          <br />
+          {inToday}명
+        </span>
+        {names.map((w) => (
+          <form key={w.id} action={pickWorkerAction} className="shrink-0">
+            <input type="hidden" name="worker" value={w.id === p.worker ? "" : w.id} />
+            <button
+              type={p.pinAsk && w.id !== p.worker ? "button" : "submit"}
+              onClick={p.pinAsk && w.id !== p.worker ? () => setPinFor(w) : undefined}
+              className={`flex h-12 items-center whitespace-nowrap rounded-full border px-3.5 text-[17px] font-semibold ${w.id === p.worker ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]" : "border-[var(--line)] bg-[var(--surface-2)]"} ${w.inToday ? "" : "opacity-60"}`}
+            >
+              {w.name}
+              {w.skills.length > 0 && <span className="text-sm font-medium opacity-75">({w.skills.join("·")})</span>}
+            </button>
+          </form>
+        ))}
+        <div className="flex-1" />
+        <span className="flex shrink-0 items-center gap-1 text-[13px]" style={{ color: p.links.sp ? "var(--ok)" : "var(--danger)" }} title={p.links.sp ? "상품화 앱 연결됨" : "상품화 앱 연결 끊김"}>
+          ●<span>상품화 앱</span>
+        </span>
+        <span className="ml-2.5 flex shrink-0 items-center gap-1 text-[13px]" style={{ color: p.links.rsc ? "var(--ok)" : "var(--danger)" }} title={p.links.rsc ? "관제 연결됨" : "관제 연결 끊김"}>
+          ●<span>관제</span>
+        </span>
+        <span className="ml-4 shrink-0 text-[22px] font-bold tabular-nums">{clock}</span>
+        <button type="button" onClick={() => setGear(true)} className="ml-1 grid size-11 shrink-0 place-items-center rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)] text-[22px]" aria-label="앱 설정">
+          ⚙
+        </button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-2 px-3.5 py-2.5">
+        {/* 거르기 · 현황 줄 */}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {me ? (
+            <>
+              <Chip on={!all} onClick={() => setAll(false)}>
+                내가 할 수 있는 차 {myCars.length}
+              </Chip>
+              <Chip on={all} onClick={() => setAll(true)}>
+                전체 {p.cars.length}
+              </Chip>
+            </>
+          ) : (
+            <span className="text-sm font-semibold text-[var(--accent)]">맨 위에서 내 이름을 누르세요</span>
+          )}
+          <div className="flex-1" />
+          <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]">
+            <span className="inline-flex items-center gap-1.5">
+              <Sq bg="var(--warn)" />
+              작업 중 <b className="text-[17px]" style={{ color: "var(--warn)" }}>{p.counts.now}</b>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Sq border />
+              대기 <b className="text-[17px] text-[var(--fg)]">{p.counts.wait}</b>
+            </span>
+            {me && (
+              <span>
+                내가 시작할 수 있는 칸 <b className="text-[17px] text-[var(--accent)]">{p.counts.canStart}</b>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <Sq bg={DONE_BG} />
+              끝 <b className="text-[17px]" style={{ color: "var(--ok)" }}>{p.counts.done}</b>
+            </span>
+            {me && (
+              <span>
+                내가 하는 중 <b className="text-[17px]" style={{ color: "var(--warn)" }}>{p.counts.mineNow}</b> · 오늘 끝낸 칸 <b className="text-[17px]" style={{ color: "var(--ok)" }}>{p.counts.mineToday}</b>
+              </span>
+            )}
+          </div>
+        </div>
+        {msg && (
+          <p role="status" className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm ${msg.ok ? "border-[var(--ok)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>
+            {msg.text}
+          </p>
+        )}
+
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pb-6">
+          {list.length === 0 && <p className="py-12 text-center text-[var(--muted)]">{p.cars.length ? "지금 내가 할 수 있는 차가 없습니다('전체'를 누르면 모두 봅니다)" : "진행 중인 파츠×작업 지시서가 없습니다"}</p>}
+          {list.map((car, i) => (
+            <section key={car.id} id={`car-${car.id}`} className="flex items-stretch gap-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
+              {/* 차 정보: 차량번호(누르면 견적 항목)·차종·출고 */}
+              <div className="w-[150px] flex-none self-center">
+                <button type="button" onClick={() => setEst(car)} className="block text-left text-[21px] font-bold" title="견적 항목 보기(금액 없음)">
+                  {car.plate}
+                </button>
+                <div className="text-[13px] text-[var(--muted)]">{car.model}</div>
+                <div className={`text-[13px] ${car.late ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}>출고 {dueText(car.due)}</div>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="grid items-center gap-1.5" style={{ gridTemplateColumns: `110px repeat(${p.tasks.length}, minmax(0,1fr))` }}>
+                  {/* 열 제목: 첫 차에만. 바탕색은 제목에만, 오른쪽에 입 모양 */}
+                  {i === 0 && (
+                    <>
+                      <div />
+                      {p.tasks.map((t) => (
+                        <div
+                          key={t.key}
+                          className="flex items-center justify-center gap-1.5 rounded-lg border px-0.5 py-1.5"
+                          style={t.level ? { background: LEVEL_BG[t.level], borderColor: `${LEVEL_COLOR[t.level]}55` } : { borderColor: "var(--line)" }}
+                        >
+                          <span className="text-sm font-bold">{t.label}</span>
+                          {t.level && <Mouth level={t.level} size={18} />}
+                        </div>
+                      ))}
+                    </>
+                  )}
+                  {car.rows.map((r) => (
+                    <Row key={r.part} car={car} part={r.part} cells={r.cells} color={color} onTap={onTap} onUndo={(c) => submit("unstart", car, c)} />
+                  ))}
+                </div>
+              </div>
+              <SideButton car={car} me={!!me} onOpen={() => setReport(car)} />
+            </section>
+          ))}
+        </div>
+      </div>
+
+      {est && <EstimateWindow roId={est.roId} plate={est.plate} onClose={() => setEst(null)} />}
+      {report && <ReportWindow roId={report.roId} plate={report.plate} onClose={() => setReport(null)} />}
+      {pick && (
+        <Dialog title="어디서 하나요?" onClose={() => setPick(null)} width="max-w-[880px]">
+          <p className="-mt-2 mb-3.5 text-[var(--muted)]">
+            {pick.car.plate} · {pick.part} · {p.tasks.find((t) => t.key === pick.cell.process)?.label} 시작 · {me?.name}
+          </p>
+          <div className="grid grid-cols-3 gap-2.5">
+            {[...p.places]
+              .sort((a, b) => Number(b.id === (p.zones[pick.cell.process] ?? pick.cell.placeId)) - Number(a.id === (p.zones[pick.cell.process] ?? pick.cell.placeId)))
+              .map((pl) => {
+                const def = pl.id === (p.zones[pick.cell.process] ?? pick.cell.placeId);
+                return (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    onClick={() => {
+                      const { car, cell } = pick;
+                      setPick(null);
+                      submit("start", car, cell, pl.id);
+                    }}
+                    className={`flex h-24 flex-col items-center justify-center gap-1 rounded-xl border-2 text-[22px] font-bold ${def ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line-strong)] bg-[var(--surface-2)]"}`}
+                  >
+                    {pl.name}
+                    <span className="text-[13px] font-medium text-[var(--muted)]">{def ? `${p.tasks.find((t) => t.key === pick.cell.process)?.label} 기본 구역` : (busyAt.get(pl.id) ?? "비어 있음")}</span>
+                  </button>
+                );
+              })}
+          </div>
+          <p className="mt-3.5 text-[13px] text-[var(--muted)]">누르면 바로 시작. 작업별 기본 구역은 설정 › 작업장 태블릿</p>
+        </Dialog>
+      )}
+
+      {pinFor && (
+        <Dialog title={`${pinFor.name} PIN`} onClose={() => setPinFor(null)}>
+          <form action={pickWorkerAction} className="flex gap-2">
+            <input type="hidden" name="worker" value={pinFor.id} />
+            <div className="flex-1">
+              <PasswordField help="lock.pin" name="pin" label="PIN" required autoComplete="off" />
+            </div>
+            <button className="h-12 self-end rounded-lg bg-[var(--accent)] px-5 font-bold text-[var(--accent-fg)]">확인</button>
+          </form>
+        </Dialog>
+      )}
+
+      {gear && (
+        <Dialog title="⚙ 앱 설정" sub="이 태블릿" onClose={() => setGear(false)} width="max-w-[940px]">
+          <div className="mb-3 flex items-center gap-3.5 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-3.5">
+            <span className="text-[30px]">📲</span>
+            <div className="flex-1">
+              <b className="text-lg">홈 화면에 설치</b>
+              <p className="text-[13px] text-[var(--muted)]">홈 화면 아이콘으로 열고, 주소창·상태 줄 없이 전체 화면 · {standalone ? "설치됨 ✓" : "아직 설치 안 됨"}</p>
+            </div>
+            {!standalone &&
+              (installEvt ? (
+                <button type="button" onClick={() => installEvt.prompt().then(() => setInstallEvt(null))} className="h-12 rounded-xl bg-[var(--accent)] px-[22px] text-[17px] font-bold text-[var(--accent-fg)]">
+                  설치
+                </button>
+              ) : (
+                <span className="max-w-60 text-xs text-[var(--muted)]">크롬 메뉴(⋮) › &apos;홈 화면에 추가&apos;, 아이패드는 공유 › &apos;홈 화면에 추가&apos;</span>
+              ))}
+          </div>
+          <div className="mb-3 flex flex-wrap items-center gap-x-[18px] gap-y-2">
+            <span className="flex items-center gap-2">
+              <span className="text-[var(--muted)]">화면</span>
+              <Seg
+                value={look.theme}
+                onPick={(v) => setLook({ ...look, theme: v as Look["theme"] })}
+                options={[
+                  ["light", "☀ 밝게"],
+                  ["dark", "☾ 어둡게"],
+                  ["system", "◐ 기기 따라"],
+                ]}
+              />
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="text-[var(--muted)]">글자</span>
+              <Seg
+                value={look.font}
+                onPick={(v) => setLook({ ...look, font: v as Look["font"] })}
+                options={[
+                  ["s", "가−"],
+                  ["m", "보통"],
+                  ["l", "가+"],
+                ]}
+              />
+            </span>
+            <span className="flex items-center gap-2">
+              <span className="text-[var(--muted)]">알림 소리</span>
+              <Toggle on={look.sound} onClick={() => setLook({ ...look, sound: !look.sound })} />
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Fixed title="작업장 태블릿" sub="출근한 작업자 이름 줄로 시작, 이름만 고름" on />
+            <Fixed title="이름 고른 뒤 PIN 묻기" sub="켜면 내 PIN 4자리(잠금 화면 PIN과 같음)" on={p.pinAsk} />
+            <Fixed title={`손 안 대면 이름 풀림 · ${p.idleMin}분`} sub="작업자 선택이 풀리고 이름 줄로" on />
+            <div className="flex items-center gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)] px-3.5 py-2.5">
+              <div className="flex-1">
+                <div className="text-base font-semibold">화면 안 꺼짐</div>
+                <p className="text-[12.5px] text-[var(--muted)]">앱이 열려 있는 동안 화면을 켜 둠 · 이 태블릿만</p>
+              </div>
+              <Toggle on={awake} onClick={() => setAwake(!awake)} />
+            </div>
+            <Fixed title="전체 화면" sub="주소창 없이 화면 가득" on={p.fullscreen} />
+          </div>
+          <p className="mt-3 text-[13px] text-[var(--muted)]">
+            이름·PIN·이름 풀림·전체 화면은 대표·공장장이{" "}
+            <a href="/settings/tablet" className="text-[var(--accent)] underline">
+              설정 › 작업장 태블릿
+            </a>
+            에서 고칩니다 · 화면·글자 크기·알림 소리·화면 안 꺼짐은 누구나 ·{" "}
+            <button type="button" onClick={() => document.exitFullscreen?.().catch(() => {})} className="underline">
+              전체 화면 나가기
+            </button>
+          </p>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="rounded-full border px-2 py-0.5 text-xs" style={on ? { background: "var(--accent-soft)", color: "var(--accent)", borderColor: "var(--accent)" } : { borderColor: "var(--line)", color: "var(--muted)" }}>
+      {children}
+    </button>
+  );
+}
+
+function Sq({ bg, border }: { bg?: string; border?: boolean }) {
+  return <span className="inline-block size-3.5 rounded-[3px]" style={border ? { border: "2px solid var(--line-strong)" } : { background: bg }} />;
+}
+
+/** 차 줄 오른쪽: 테크베이 차 = 결과보고서(요 N건 · 미입력 N), 일반 고객 차 = 사진 */
+function SideButton({ car, me, onOpen }: { car: TCar; me: boolean; onOpen: () => void }) {
+  const r = car.report;
+  const techbay = r?.techbay ?? car.rsc;
+  return (
+    <button
+      type="button"
+      disabled={!me}
+      onClick={onOpen}
+      className="flex h-[72px] w-[150px] flex-none flex-col items-center justify-center gap-0.5 self-center rounded-xl border font-bold disabled:opacity-40"
+      style={techbay ? { background: "var(--accent-soft)", borderColor: "var(--accent)", color: "var(--accent)", fontSize: 17 } : { background: "var(--surface-2)", borderColor: "var(--line-strong)", fontSize: 16 }}
+      title={me ? undefined : "맨 위에서 이름을 먼저 고르세요"}
+    >
+      {techbay ? (
+        <>
+          결과보고서
+          <span className="text-[11px] font-medium text-[var(--muted)]">{r ? `요 ${r.items}건 · 미입력 ${r.none}` : "요청 줄 확인 전"}</span>
+        </>
+      ) : (
+        <>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="M3 8h4l2-3h6l2 3h4v11H3z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+          <span className="text-[11px] font-medium text-[var(--muted)]">사진{r?.media ? ` ${r.media}` : ""}</span>
+        </>
+      )}
+    </button>
+  );
+}
+
+function Row({ car, part, cells, color, onTap, onUndo }: { car: TCar; part: string; cells: (TCell | null)[]; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
+  return (
+    <>
+      <b className="truncate text-base">{part}</b>
+      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "1.5px solid var(--line)" }} aria-hidden />))}
+    </>
+  );
+}
+
+/** 칸(시안 2번 그대로): 끝 = 초록+✓, 작업 중 = 노랑+걸린 시간, 대기 = 파란 테두리(+기다린 시간), 역량 밖 = 어둡게+🔒, 관제에만 있는 공정 = 점선 */
+function Cell({ car, part, c, color, onTap, onUndo }: { car: TCar; part: string; c: TCell; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const long = useRef(false);
+  const down = () => {
+    long.current = false;
+    if (!c.undo) return;
+    timer.current = setTimeout(() => {
+      long.current = true;
+      onUndo(c);
+    }, 700);
+  };
+  const up = () => {
+    if (timer.current) clearTimeout(timer.current);
+  };
+  const dash = c.rsc ? "dashed" : "solid";
+  const style: React.CSSProperties =
+    c.state === "done"
+      ? { background: DONE_BG, color: "#d9ffe7", border: `2px ${dash} ${c.rsc ? "#bff0d2" : DONE_BG}` }
+      : c.state === "now"
+        ? { background: "var(--warn)", color: "#2a1a00", border: "2px solid var(--warn)", ...(c.mine ? { outline: "3px solid var(--accent)", outlineOffset: 1 } : {}) }
+        : { background: MINE_BG, border: `2px ${dash} var(--accent)` };
+  const ink = c.state === "now" ? "#2a1a00" : "#d9ffe7";
+  return (
+    <button
+      type="button"
+      onPointerDown={down}
+      onPointerUp={up}
+      onPointerLeave={up}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        if (long.current) return;
+        onTap(car, c, part);
+      }}
+      className="relative flex h-12 min-w-0 flex-col items-center justify-center gap-px overflow-hidden rounded-[9px]"
+      style={{ ...style, ...(c.locked ? { filter: "brightness(.42) saturate(.7)" } : {}) }}
+      title={c.locked ? "누를 수 없는 칸" : c.undo ? "길게 누르면 대기로 되돌림" : undefined}
+    >
+      {c.locked && <span className="absolute left-1 top-px text-[10px]" style={{ filter: "brightness(2.4)" }}>🔒</span>}
+      {c.state === "wait" ? (
+        c.waitMin != null && c.waitMin >= 30 && <span className="text-[13px] font-semibold tabular-nums" style={{ color: "#9fc3ff" }}>{clockText(c.waitMin)}</span>
+      ) : (
+        <span className="flex items-center gap-2">
+          <span className="text-2xl font-extrabold leading-none tabular-nums">{c.state === "done" ? "✓" : c.mins != null ? clockText(c.mins) : ""}</span>
+          {c.who && (
+            <span className="flex min-w-0 flex-col items-start gap-0.5">
+              <span className="inline-block h-[18px] whitespace-nowrap rounded-full px-1.5 text-xs font-bold leading-[18px] text-white" style={{ background: "#0f1115", boxShadow: `0 0 0 2px ${color(c.who)}` }}>
+                {c.who}
+              </span>
+              {c.place && <span className="text-[11px] font-medium leading-none" style={{ color: ink }}>{c.place}</span>}
+            </span>
+          )}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function Seg({ value, options, onPick }: { value: string; options: [string, string][]; onPick: (v: string) => void }) {
+  return (
+    <span className="inline-flex overflow-hidden rounded-[10px] border border-[var(--line-strong)]">
+      {options.map(([v, l]) => (
+        <button key={v} type="button" onClick={() => onPick(v)} className={`px-3.5 py-2 text-[15px] font-semibold ${value === v ? "bg-[var(--accent)] text-[var(--accent-fg)]" : ""}`}>
+          {l}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+function Toggle({ on, onClick }: { on: boolean; onClick?: () => void }) {
+  return (
+    <button type="button" onClick={onClick} disabled={!onClick} className="relative h-[30px] w-[52px] shrink-0 rounded-full transition-colors" style={{ background: on ? DONE_BG : "#3a414b" }} aria-pressed={on}>
+      <span className="absolute top-[3px] size-6 rounded-full bg-white transition-all" style={{ left: on ? 25 : 3 }} />
+    </button>
+  );
+}
+
+function Fixed({ title, sub, on }: { title: string; sub: string; on: boolean }) {
+  return (
+    <div className="flex items-center gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)] px-3.5 py-2.5">
+      <div className="flex-1">
+        <div className="text-base font-semibold">{title}</div>
+        <p className="text-[12.5px] text-[var(--muted)]">{sub}</p>
+      </div>
+      <Toggle on={on} />
+    </div>
+  );
+}
+
+function Dialog({ title, sub, onClose, children, width = "max-w-3xl" }: { title: string; sub?: string; onClose: () => void; children: React.ReactNode; width?: string }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  // 닫기 단추 없이 ×, 창 밖을 눌러도 닫힘(대표 2026-12-10)
+  return (
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
+      <div className={`w-full ${width} rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-5`} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+        <div className="mb-3.5 flex items-center gap-2.5">
+          <b className="text-[22px] font-extrabold">{title}</b>
+          {sub && <span className="text-sm text-[var(--muted)]">{sub}</span>}
+          <span className="flex-1" />
+          <button type="button" onClick={onClose} className="grid size-11 place-items-center rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)] text-[22px]" aria-label="닫기">
+            ×
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}

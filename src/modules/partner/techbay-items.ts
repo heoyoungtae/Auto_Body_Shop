@@ -188,6 +188,9 @@ export type CheckedLine = {
   /** 상품화 앱 항목 번호(hash_id)와 짝지은 관제 요청 항목 번호(대표 2026-12-06 번호 사슬) */
   ext?: string;
   rsc?: string;
+  /** 재접수 메모 '불량N' 번호(대표 2026-12-10). fromMemo = 작업 항목에 없고 메모에만 있던 줄 */
+  bad?: number;
+  fromMemo?: boolean;
 };
 
 /** 직원이 아직 고르지 않은 줄의 처음 값: [기능 정비] 줄(시트·실내 등)은 차체 작업이 아니므로 기타 요구로 둔다 */

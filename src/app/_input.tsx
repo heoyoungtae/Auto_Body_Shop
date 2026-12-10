@@ -1162,3 +1162,220 @@ export function CellPick({
     </Shell>
   );
 }
+
+// ── 한 줄 머리 칸(대표 2026-12-10 견적 머리 "촘촘하게 정리 정돈"): '이름 [값] 출처 딱지'를 한 줄에 이어 놓는다.
+// 칸마다 ? 를 달지 않고 패널 제목의 ? 하나에 칸 설명을 모은다(부르는 쪽 패널 도움말). 한 줄 안내는 칸을 누르면 뜬다(title).
+export type InlineSrc = { kind: "rsc" | "vehicle" | "ro" | "guess" | "manual"; title: string };
+const SRC_LOOK: Record<InlineSrc["kind"], [string, string]> = {
+  rsc: ["관제", "bg-[var(--ok-soft)] text-[var(--ok)]"],
+  vehicle: ["차량", "bg-[var(--accent-soft)] text-[var(--accent)]"],
+  ro: ["RO", "bg-[var(--accent-soft)] text-[var(--accent)]"],
+  guess: ["짐작", "bg-[var(--warn-soft)] text-[var(--warn)]"],
+  manual: ["직접", "bg-[var(--surface-2)] text-[var(--muted)]"],
+};
+
+/** 값이 어디서 왔는지 작은 딱지. 마우스를 올리면 자세한 글 */
+export function SrcTag({ src }: { src?: InlineSrc | null }) {
+  if (!src) return null;
+  const [t, c] = SRC_LOOK[src.kind];
+  return (
+    <span title={src.title} aria-label={`${t}: ${src.title}`} className={`shrink-0 cursor-help rounded px-1.5 py-0.5 text-xs ${c}`}>
+      {t}
+    </span>
+  );
+}
+
+const inlineBox = "rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15";
+
+function InlineShell({ id, help, label, src, grow, children }: { id: string; help: FieldHelpKey; label?: string; src?: InlineSrc | null; grow?: boolean; children: ReactNode }) {
+  const h = FIELD_HELP[help];
+  return (
+    <div data-help={help} className={`flex min-w-0 items-center gap-1.5 text-sm ${grow ? "min-w-[16rem] flex-1" : "flex-wrap"}`}>
+      <label htmlFor={id} className="shrink-0 whitespace-nowrap text-[var(--muted)]" title={"hint" in h ? h.hint : undefined}>
+        {label ?? h.label}
+      </label>
+      {children}
+      <SrcTag src={src} />
+    </div>
+  );
+}
+
+/** 한 줄 고르기 칸. before: 칸 앞에 붙는 보기 글(예: 도장 칸의 색 코드·이름) */
+export function InlineSelect({ help, name, label, defaultValue, options, src, before }: { help: FieldHelpKey; name: string; label?: string; defaultValue?: string; options: { value: string; label: string }[]; src?: InlineSrc | null; before?: ReactNode }) {
+  const id = useId();
+  const h = FIELD_HELP[help];
+  return (
+    <InlineShell id={id} help={help} label={label} src={src}>
+      {before}
+      <select id={id} name={name} defaultValue={defaultValue ?? ""} title={"hint" in h ? h.hint : undefined} className={`h-9 w-auto pr-7 ${inlineBox}`}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </InlineShell>
+  );
+}
+
+/** 한 줄 날짜 칸: 요일을 칸 안에(빠른 단추 없음, 대표 2026-12-10 "출고예정 요일 날짜칸으로 내일/1주는 없애고") */
+export function InlineDate({ help, name, label, defaultValue, max, src }: { help: FieldHelpKey; name: string; label?: string; defaultValue?: string; max?: string; src?: InlineSrc | null }) {
+  const id = useId();
+  const h = FIELD_HELP[help];
+  const ref = useRef<HTMLInputElement>(null);
+  const [val, setVal] = useState(defaultValue ?? "");
+  useResync(ref, () => setVal(ref.current?.value ?? ""));
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(val) ? "일월화수목금토"[new Date(`${val}T00:00:00Z`).getUTCDay()] : null;
+  return (
+    <InlineShell id={id} help={help} label={label} src={src}>
+      <span className="relative inline-block">
+        <input
+          ref={ref}
+          id={id}
+          type="date"
+          name={name}
+          defaultValue={defaultValue}
+          max={max}
+          title={"hint" in h ? h.hint : undefined}
+          onInput={(e) => setVal(e.currentTarget.value)}
+          onChange={(e) => setVal(e.currentTarget.value)}
+          style={{ width: day ? "11.5em" : "9.5em" }}
+          className={`h-9 ${inlineBox}`}
+        />
+        {day && (
+          <span aria-hidden className="pointer-events-none absolute inset-y-0 right-9 flex items-center text-sm">
+            ({day})
+          </span>
+        )}
+      </span>
+    </InlineShell>
+  );
+}
+
+/** 한 줄 메모 칸: 적는 만큼 아래로 늘어나고, 문구 넣기는 ✎▾ 하나(누르면 목록). 남은 폭을 다 쓴다. after: 칸 뒤(저장 단추 등) */
+export function InlineMemo({ help, name, label, defaultValue, after }: { help: FieldHelpKey; name: string; label?: string; defaultValue?: string; after?: ReactNode }) {
+  const id = useId();
+  const h = FIELD_HELP[help];
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const menu = useRef<HTMLDetailsElement>(null);
+  const max = "maxLength" in h ? h.maxLength : undefined;
+  const templates = "templates" in h ? h.templates : undefined;
+  const insert = (t: string) => {
+    const el = ref.current;
+    if (!el) return;
+    const before = el.value.trimEnd();
+    el.value = before ? `${before}\n${t}` : t;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    menu.current?.removeAttribute("open");
+  };
+  return (
+    <InlineShell id={id} help={help} label={label} grow>
+      <textarea
+        ref={ref}
+        id={id}
+        name={name}
+        rows={1}
+        defaultValue={defaultValue}
+        maxLength={max}
+        autoComplete="off"
+        placeholder={`${h.label}${max ? ` (${max}자)` : ""}`}
+        className={`max-h-[12em] min-h-9 min-w-0 flex-1 resize-none py-1.5 leading-5 [field-sizing:content] ${inlineBox}`}
+      />
+      {templates && (
+        <details ref={menu} className="relative shrink-0">
+          <summary title="문구 넣기" aria-label="문구 넣기" className="flex h-9 w-10 cursor-pointer list-none items-center justify-center rounded-md border border-[var(--line-strong)] bg-[var(--surface)] text-sm hover:bg-[var(--surface-2)] [&::-webkit-details-marker]:hidden">
+            ✎▾
+          </summary>
+          <div className="absolute right-0 top-full z-30 mt-1 w-max max-w-[20rem] rounded-md border border-[var(--line)] bg-[var(--surface)] py-1 shadow-[var(--shadow-lg)]">
+            {templates.map((t) => (
+              <button key={t} type="button" onClick={() => insert(t)} className="block w-full px-3 py-1.5 text-left text-sm hover:bg-[var(--surface-2)]">
+                {t}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
+      {after}
+    </InlineShell>
+  );
+}
+
+/** 이름표 없이 칸만(대표 2026-12-10 '화면 정리 정돈'): 칸 안 흐린 글이 이름(예). 단추와 한 줄에 둘 때 */
+export function BareText({ help, name, required, disabled, className = "" }: { help: FieldHelpKey; name: string; required?: boolean; disabled?: boolean; className?: string }) {
+  const h = FIELD_HELP[help];
+  const max = "maxLength" in h ? h.maxLength : undefined;
+  const ex = "example" in h ? h.example : undefined;
+  return (
+    <input
+      name={name}
+      required={required}
+      disabled={disabled}
+      maxLength={max}
+      autoComplete="off"
+      aria-label={h.label}
+      title={"hint" in h ? h.hint : undefined}
+      placeholder={ex ? `${h.label}(${ex})` : h.label}
+      className={`h-9 min-w-0 flex-1 disabled:opacity-50 ${inlineBox} ${className}`}
+    />
+  );
+}
+
+/** 작은 둥근 단추로 하나 고르기(이름표 없이 한 줄, 대표 2026-12-10 '화면 정리 정돈'). 끝에 덧붙일 칸(after)을 같은 줄에 둔다 */
+export function ChipRadio({ help, name, options, required, onPick, after, defaultValue }: { help: FieldHelpKey; name: string; options: (string | { value: string; label: string })[]; required?: boolean; onPick?: (v: string) => void; after?: ReactNode; defaultValue?: string }) {
+  const h = FIELD_HELP[help];
+  return (
+    <div role="radiogroup" aria-label={h.label} title={"hint" in h ? h.hint : undefined} data-help={help} className="flex flex-wrap items-center gap-1.5">
+      {options.map((x) => {
+        const o = typeof x === "string" ? { value: x, label: x } : x;
+        return (
+          <label key={o.value} className="cursor-pointer whitespace-nowrap rounded-full border border-[var(--line-strong)] px-2.5 py-0.5 text-sm has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)] has-[:checked]:font-semibold has-[:checked]:text-[var(--accent)]">
+            <input type="radio" name={name} value={o.value} required={required} defaultChecked={defaultValue === o.value} className="sr-only" onChange={() => onPick?.(o.value)} />
+            {o.label}
+          </label>
+        );
+      })}
+      {after}
+    </div>
+  );
+}
+
+/**
+ * 작은 둥근 단추로 여럿 고르기(대표 2026-12-10 부품대기 출고 '기다리는 부품'). 단추마다 흐린 딱지(도착 12-12 등)를 붙이고,
+ * 못 고르는 것(이미 입고됨)은 흐리게 막는다
+ */
+export function ChipCheck({ help, name, options }: { help: FieldHelpKey; name: string; options: { value: string; label: string; tag?: string; checked?: boolean; disabled?: boolean }[] }) {
+  const h = FIELD_HELP[help];
+  return (
+    <div role="group" aria-label={h.label} title={"hint" in h ? h.hint : undefined} data-help={help} className="flex flex-wrap items-center gap-1.5">
+      {options.map((o) => (
+        <label key={o.value} className={`whitespace-nowrap rounded-full border border-[var(--line-strong)] px-2.5 py-0.5 text-sm has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)] has-[:checked]:font-semibold has-[:checked]:text-[var(--accent)] ${o.disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer"}`}>
+          <input type="checkbox" name={name} value={o.value} defaultChecked={o.checked} disabled={o.disabled} className="sr-only" />
+          {o.label}
+          {o.tag && <span className="ml-1 text-xs font-normal text-[var(--muted)]">{o.tag}</span>}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** 이름표 없는 글자 칸 + 칸 바로 아래 고를 목록(대표 2026-12-10 '가져간 사람·구역': 업체 이름·배치도 구역) */
+export function BareSuggest({ help, name, options, defaultValue, className = "" }: { help: FieldHelpKey; name: string; options: string[]; defaultValue?: string; className?: string }) {
+  const h = FIELD_HELP[help];
+  const ex = "example" in h ? h.example : undefined;
+  return (
+    <SuggestInput
+      name={name}
+      defaultValue={defaultValue}
+      options={options.map((value) => ({ value }))}
+      maxLength={"maxLength" in h ? h.maxLength : undefined}
+      autoComplete="off"
+      aria-label={h.label}
+      title={"hint" in h ? h.hint : undefined}
+      placeholder={ex ? `${h.label}(${ex})` : h.label}
+      className={`h-9 min-w-0 flex-1 ${inlineBox} ${className}`}
+    />
+  );
+}
+

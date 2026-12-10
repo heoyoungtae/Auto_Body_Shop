@@ -13,7 +13,13 @@ export function SubmitButton({
   noValidate,
   disabled,
   form,
+  small,
+  title,
 }: {
+  /** 작은 단추(한 줄 머리 칸 끝) */
+  small?: boolean;
+  /** 마우스를 올리면 보일 설명 */
+  title?: string;
   children: ReactNode;
   variant?: "primary" | "secondary" | "danger";
   full?: boolean;
@@ -29,7 +35,7 @@ export function SubmitButton({
 }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" form={form} name={name} value={value} formNoValidate={noValidate} variant={variant} className={full ? "w-full" : ""} disabled={pending || disabled} aria-busy={pending}>
+    <Button type="submit" form={form} name={name} value={value} formNoValidate={noValidate} variant={variant} small={small} title={title} className={full ? "w-full" : ""} disabled={pending || disabled} aria-busy={pending}>
       {pending ? "처리 중…" : children}
     </Button>
   );

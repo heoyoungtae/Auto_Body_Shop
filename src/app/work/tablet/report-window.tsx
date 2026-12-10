@@ -1,0 +1,437 @@
+"use client";
+// 작업장 결과보고서 창(대표 2026-12-10): 상품화 앱 결과보고서와 같은 모양.
+// 항목마다 부품대기·작업불가·작업완료(다시 누르면 미입력), 사진 줄(연속 찍기·동영상·올리기, 찍는 대로 올라감), 그 아래 특이사항 한 줄.
+// 저장 단추는 그냥 '저장'(다시 열어 이어서 넣고 또 저장). 결과를 골랐는데 사진·동영상이 없으면 노란 경고(상품화 완료가 막힘).
+// 창은 × 또는 창 밖을 누르면 닫힘(대표 2026-12-10). 사진은 닫아도 이미 올라가 있다.
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { WorkReportItem } from "@/db/schema";
+import type { WorkReportView } from "@/modules/repair/work-report";
+import { itemWarn, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
+import { shrink } from "../../repairs/photo-slots";
+import { reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportSaveAction } from "./actions";
+
+const fileUrl = (p: string) => `/api/files/${p}`;
+type Draft = Record<string, { result: string; memo: string }>;
+
+export function ReportWindow({ roId, plate, onClose }: { roId: string; plate: string; onClose: () => void }) {
+  const [rep, setRep] = useState<WorkReportView | null>(null);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<Draft>({});
+  const [orig, setOrig] = useState<Draft>({});
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState<Record<string, number>>({});
+  const [saving, setSaving] = useState(false);
+  const [cam, setCam] = useState<string | null>(null);
+  const [big, setBig] = useState<{ key: string; i: number } | null>(null);
+
+  const load = useCallback(async () => {
+    const r = await reportLoadAction(roId);
+    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    setRep(r.report);
+    setNames(r.names);
+    const d = Object.fromEntries(r.report.items.map((i) => [i.key, { result: i.result, memo: i.memo }]));
+    setDraft(d);
+    setOrig(d);
+  }, [roId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !cam && !big && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose, cam, big]);
+
+  // 사진·동영상 하나씩 올림(찍는 대로). 올라가면 그 항목 사진 줄에 바로 붙인다
+  const upload = async (key: string, files: File[]) => {
+    for (const f of files) {
+      setBusy((b) => ({ ...b, [key]: (b[key] ?? 0) + 1 }));
+      try {
+        const video = f.type.startsWith("video/");
+        if (video && f.size > MAX_VIDEO_BYTES) throw new Error("동영상이 너무 깁니다(28MB까지, 30초 안쪽으로 찍어 주세요)");
+        const body = video ? f : (await shrink(f)).blob;
+        const fd = new FormData();
+        fd.set("roId", roId);
+        fd.set("key", key);
+        fd.set("takenAt", String(f.lastModified || Date.now()));
+        fd.set("file", body, video ? "video.mp4" : "photo.webp");
+        const r = await reportMediaAction(fd);
+        if (!r.ok) throw new Error(r.error);
+        setRep((cur) => (cur ? { ...cur, items: cur.items.map((i) => (i.key === key ? { ...i, media: [...i.media, { path: r.path, kind: r.kind, at: new Date().toISOString(), by: "" }] } : i)) } : cur));
+      } catch (e) {
+        setMsg({ ok: false, text: e instanceof Error ? e.message : "올리지 못했습니다" });
+      } finally {
+        setBusy((b) => ({ ...b, [key]: (b[key] ?? 1) - 1 }));
+      }
+    }
+  };
+
+  const remove = async (key: string, path: string) => {
+    const r = await reportMediaRemoveAction(roId, key, path);
+    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    setBig(null);
+    setRep((cur) => (cur ? { ...cur, items: cur.items.map((i) => (i.key === key ? { ...i, media: i.media.filter((m) => m.path !== path) } : i)) } : cur));
+  };
+
+  const save = async () => {
+    if (!rep) return;
+    setSaving(true);
+    const edits: ReportEdit[] = rep.items
+      .filter((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo))
+      .map((i) => ({ key: i.key, result: draft[i.key].result, memo: draft[i.key].memo, orig: orig[i.key] ?? { result: "", memo: "" } }));
+    const r = await reportSaveAction(roId, edits);
+    setSaving(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    setMsg({ ok: true, text: r.msg });
+    await load();
+  };
+
+  const items = rep?.items.map((i) => ({ ...i, result: draft[i.key]?.result ?? i.result, memo: draft[i.key]?.memo ?? i.memo })) ?? [];
+  const n = reportCounts(items);
+  const dirty = rep ? rep.items.some((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo)) : false;
+  const uploading = Object.values(busy).some((v) => v > 0);
+  const bigItem = big ? items.find((i) => i.key === big.key) : null;
+  const bigMedia = bigItem?.media[big!.i];
+
+  const photo = rep ? !rep.techbay : false;
+  const nPhoto = items.reduce((k, i) => k + i.media.filter((m) => m.kind === "photo").length, 0);
+  const nVideo = n.media - nPhoto;
+  const saver = rep?.updatedBy ? names[rep.updatedBy] : null;
+  const savedAt = rep?.updatedAt ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(rep.updatedAt)) : null;
+  const stageOf = (t: string | null | undefined) => {
+    if (!rep || !t) return null;
+    let label = "진단";
+    for (const s of rep.stages) if (s.at <= t) label = s.label;
+    return label;
+  };
+
+  return (
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
+      <div className="flex max-h-full w-full max-w-[980px] flex-col rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-4" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${plate} ${photo ? "수리 사진" : "결과보고서"}`}>
+        {/* 머리(시안 3번·7번) */}
+        <div className="mb-3 flex items-center gap-3">
+          <b className="text-[22px] font-extrabold">
+            {photo ? "수리 사진" : "결과보고서"} · {plate}
+            {rep?.model ? ` ${rep.model}` : ""}
+          </b>
+          {photo ? (
+            <Badge>
+              사진 {nPhoto} · 동영상 {nVideo}
+            </Badge>
+          ) : (
+            <>
+              {n.pending > 0 && <Badge tone="var(--warn)">부품대기 {n.pending}</Badge>}
+              {n.fail > 0 && <Badge tone="var(--danger)">작업불가 {n.fail}</Badge>}
+              {n.done > 0 && <Badge tone="var(--ok)">작업완료 {n.done}</Badge>}
+              {n.warn > 0 && <Badge tone="var(--warn)">사진 없음 {n.warn}</Badge>}
+            </>
+          )}
+          <span className="flex-1" />
+          <button type="button" onClick={onClose} className="grid size-11 place-items-center rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)] text-[22px]" aria-label="닫기">
+            ×
+          </button>
+        </div>
+        {msg && <p className={`mb-2 rounded-lg border px-3 py-1.5 text-sm ${msg.ok ? "border-[var(--ok)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>{msg.text}</p>}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+          {!rep && !msg && <p className="py-8 text-center text-[var(--muted)]">불러오는 중…</p>}
+          {rep && !items.length && <p className="py-8 text-center text-[var(--muted)]">{rep.techbay ? "확인한 요청 줄이 없습니다(상품화 접수 화면에서 요청 줄을 확인하세요)" : "진단 부위가 없습니다(수리 건에서 진단을 먼저 하세요)"}</p>}
+          {items.map((it) => (
+            <Item
+              key={it.key}
+              it={it}
+              photo={photo}
+              progress={rep?.progress[it.key]}
+              busy={busy[it.key] ?? 0}
+              names={names}
+              stageOf={stageOf}
+              onResult={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { memo: it.memo, result: "" }), result: d[it.key]?.result === v ? "" : v } }))}
+              onMemo={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { result: it.result, memo: "" }), memo: v } }))}
+              onCam={() => setCam(it.key)}
+              onFiles={(f) => void upload(it.key, f)}
+              onOpen={(i) => setBig({ key: it.key, i })}
+            />
+          ))}
+        </div>
+        {/* 아래 줄: 마지막 저장 · 저장 */}
+        <div className="mt-3 flex items-center gap-3">
+          <span className="text-sm leading-[1.4] text-[var(--muted)]">
+            {savedAt ? `마지막 저장 ${savedAt}${saver ? ` (${saver})` : ""}` : "아직 저장 안 함"} · {photo ? "다시 열어 이어서 찍고 또 저장" : "저장한 뒤에도 다시 열어 사진·동영상·내용을 이어서 넣고 또 저장"}
+            <br />
+            {uploading
+              ? "사진 올리는 중…"
+              : photo
+                ? "찍는 즉시 우리 서버에 올라감 · 다른 앱으로 보내지 않음"
+                : rep?.spOn
+                  ? rep.spState === "failed"
+                    ? "상품화 앱 보내기 실패(대표에게 알림)"
+                    : rep.spState === "sent"
+                      ? "상품화 앱에 보냄"
+                      : "찍는 즉시 우리 서버에 올라감 → 저장 때 상품화 앱 결과보고서로"
+                  : "찍는 즉시 우리 서버에 올라감(상품화 앱 보내기는 설정에서 켬)"}
+          </span>
+          <span className="flex-1" />
+          <button type="button" disabled={!rep || saving || !dirty} onClick={() => void save()} className="h-[60px] w-[260px] rounded-xl bg-[var(--accent)] text-xl font-bold text-[var(--accent-fg)] disabled:opacity-50">
+            {saving ? "저장 중…" : "저장"}
+          </button>
+        </div>
+      </div>
+      {cam && <LiveCamera label={items.find((i) => i.key === cam)?.content ?? ""} onShot={(f) => void upload(cam, [f])} onClose={() => setCam(null)} />}
+      {bigItem && bigMedia && (
+        <div className="fixed inset-0 z-[96] flex flex-col bg-black/95" onClick={(e) => (e.stopPropagation(), setBig(null))}>
+          <div className="flex items-center gap-2 p-2 text-white" onClick={(e) => e.stopPropagation()}>
+            <span className="flex-1 truncate">
+              {bigItem.content} · {big!.i + 1}/{bigItem.media.length} {bigMedia.by && names[bigMedia.by] ? `· ${names[bigMedia.by]}` : ""}
+            </span>
+            <button type="button" onClick={() => void remove(bigItem.key, bigMedia.path)} className="min-h-11 rounded-lg border border-white/40 px-3 text-sm">
+              빼기
+            </button>
+            <button type="button" onClick={() => setBig(null)} className="grid size-11 place-items-center rounded-lg border border-white/40 text-2xl" aria-label="닫기">
+              ×
+            </button>
+          </div>
+          <div className="relative flex min-h-0 flex-1 items-center justify-center" onClick={(e) => e.stopPropagation()}>
+            {bigMedia.kind === "video" ? <video src={fileUrl(bigMedia.path)} controls playsInline className="max-h-full max-w-full" /> : <img src={fileUrl(bigMedia.path)} alt="" className="max-h-full max-w-full object-contain" />}
+            {bigItem.media.length > 1 && (
+              <>
+                <button type="button" onClick={() => setBig({ key: bigItem.key, i: (big!.i - 1 + bigItem.media.length) % bigItem.media.length })} className="absolute left-2 grid size-14 place-items-center rounded-full bg-white/20 text-3xl text-white" aria-label="앞 사진">
+                  ◀
+                </button>
+                <button type="button" onClick={() => setBig({ key: bigItem.key, i: (big!.i + 1) % bigItem.media.length })} className="absolute right-2 grid size-14 place-items-center rounded-full bg-white/20 text-3xl text-white" aria-label="다음 사진">
+                  ▶
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Badge({ tone, children }: { tone?: string; children: React.ReactNode }) {
+  return (
+    <span className="rounded-full border px-2 py-0.5 text-xs" style={tone ? { color: tone, borderColor: tone } : { color: "var(--muted)", borderColor: "var(--line)" }}>
+      {children}
+    </span>
+  );
+}
+
+const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
+const RESULT_LOOK: Record<string, React.CSSProperties> = {
+  pending: { background: "var(--warn-soft)", border: "2px solid var(--warn)", color: "var(--warn)" },
+  fail: { background: "var(--danger-soft)", border: "2px solid var(--danger)", color: "var(--danger)" },
+  done: { background: "var(--ok-soft)", border: "2px solid var(--ok)", color: "var(--ok)" },
+};
+const CamIcon = ({ size = 28 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+    <path d="M3 8h4l2-3h6l2 3h4v11H3z" />
+    <circle cx="12" cy="13" r="4" />
+  </svg>
+);
+const UpIcon = () => (
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+    <path d="M12 16V4M7 9l5-5 5 5" />
+    <path d="M4 16v4h16v-4" />
+  </svg>
+);
+
+/** 항목 하나(시안 3번: 요N·내용, 세 칸, 사진 줄, 특이사항 / 시안 7번: ①부위, 사진 줄, 메모) */
+function Item({
+  it,
+  photo,
+  progress,
+  busy,
+  names,
+  stageOf,
+  onResult,
+  onMemo,
+  onCam,
+  onFiles,
+  onOpen,
+}: {
+  it: WorkReportItem;
+  photo: boolean;
+  progress?: string;
+  busy: number;
+  names: Record<string, string>;
+  stageOf: (t: string | null | undefined) => string | null;
+  onResult: (v: string) => void;
+  onMemo: (v: string) => void;
+  onCam: () => void;
+  onFiles: (f: File[]) => void;
+  onOpen: (i: number) => void;
+}) {
+  const pick = useRef<HTMLInputElement>(null);
+  const warn = photo ? it.media.length === 0 : itemWarn(it);
+  const take = (el: HTMLInputElement) => {
+    const f = el.files ? Array.from(el.files) : [];
+    el.value = "";
+    if (f.length) onFiles(f);
+  };
+  const tile = "flex h-[78px] w-[104px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border-2 border-dashed text-xs font-bold";
+  return (
+    <section className="rounded-xl p-3" style={{ border: warn ? "2px solid var(--warn)" : "1px solid var(--line)" }}>
+      <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
+        {it.no != null && <span className="rounded-full border border-[var(--line)] px-2 py-0.5 text-sm">{photo ? (CIRCLED[it.no - 1] ?? it.no) : `요${it.no}`}</span>}
+        <b className="text-[19px]">{it.content}</b>
+        {progress && <span className="text-sm text-[var(--muted)]">· {progress}</span>}
+        {warn && <span className="text-[13px] text-[var(--warn)]">{photo ? "⚠ 아직 사진 없음" : `⚠ ${resultLabel(it.result)}를 골랐는데 사진·동영상 없음 · 상품화 완료가 막힙니다`}</span>}
+      </div>
+      {!photo && (
+        <div className="mb-2.5 grid grid-cols-3 gap-2">
+          {REPORT_RESULTS.map((r) => (
+            <button key={r.key} type="button" onClick={() => onResult(r.key)} className="h-14 rounded-xl text-lg font-bold" style={it.result === r.key ? RESULT_LOOK[r.key] : { background: "var(--surface-2)", color: "var(--muted)" }}>
+              {it.result === r.key ? `✓ ${r.label}` : r.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex items-center gap-2 overflow-x-auto">
+        {it.media.map((m, i) => {
+          const tag = photo ? stageOf(m.takenAt ?? m.at) : null;
+          return (
+            <button key={m.path} type="button" onClick={() => onOpen(i)} className="relative h-[78px] w-[104px] shrink-0 overflow-hidden rounded-lg bg-black" title={m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined}>
+              {m.kind === "video" ? <span className="grid size-full place-items-center text-[13px] text-white">▶</span> : <img src={`/api/files/${m.path}`} alt="" className="size-full object-cover" loading="lazy" />}
+              {tag && <span className="absolute left-1 top-1 rounded bg-black/75 px-1 text-[11px] text-white">{tag}</span>}
+            </button>
+          );
+        })}
+        {busy > 0 && <span className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>올리는 중 {busy}</span>}
+        <button type="button" onClick={onCam} className={tile} style={{ borderColor: warn ? "var(--warn)" : "var(--line-strong)", color: warn ? "var(--warn)" : "var(--muted)" }}>
+          <CamIcon />
+          연속 찍기
+        </button>
+        <button type="button" onClick={() => pick.current?.click()} className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>
+          <UpIcon />
+          올리기
+        </button>
+        <input ref={pick} type="file" data-assist="upload" accept="image/*,video/*" multiple className="hidden" onChange={(e) => take(e.currentTarget)} />
+      </div>
+      <input
+        type="text"
+        data-assist="preview"
+        value={it.memo}
+        onChange={(e) => onMemo(e.currentTarget.value)}
+        maxLength={500}
+        placeholder={photo ? "메모 (말로 넣기 🎤)" : "특이사항"}
+        aria-label={photo ? "메모" : "특이사항"}
+        className="mt-2 h-10 w-full rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-sm"
+      />
+    </section>
+  );
+}
+
+/** 연속 찍기: 창을 연 채로 셔터만 누르면 한 장씩 바로 올라간다(뒤 카메라). 카메라를 못 쓰면 기본 카메라 앱으로 한 장 */
+function LiveCamera({ label, onShot, onClose }: { label: string; onShot: (f: File) => void; onClose: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const fallback = useRef<HTMLInputElement>(null);
+  const vid = useRef<HTMLInputElement>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [count, setCount] = useState(0);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let gone = false;
+    if (typeof navigator.mediaDevices?.getUserMedia !== "function") {
+      setFailed(true);
+      return;
+    }
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+      .then((s) => {
+        if (gone) return s.getTracks().forEach((t) => t.stop());
+        stream = s;
+        if (video.current) {
+          video.current.srcObject = s;
+          void video.current.play().catch(() => {});
+        }
+        setReady(true);
+      })
+      .catch(() => !gone && setFailed(true));
+    return () => {
+      gone = true;
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+  const snap = () => {
+    const v = video.current;
+    if (!v || !v.videoWidth) return;
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext("2d")!.drawImage(v, 0, 0);
+    c.toBlob(
+      (b) => {
+        if (!b) return;
+        onShot(new File([b], `shot-${Date.now()}.jpg`, { type: "image/jpeg", lastModified: Date.now() }));
+        setCount((n) => n + 1);
+        setFlash(true);
+        setTimeout(() => setFlash(false), 120);
+      },
+      "image/jpeg",
+      0.9,
+    );
+  };
+  return (
+    <div className="fixed inset-0 z-[95] flex flex-col bg-black text-white" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center gap-2 p-2">
+        <span className="flex-1 truncate">📷 {label} · {count}장 올림</span>
+        <button type="button" onClick={onClose} className="grid size-12 place-items-center rounded-lg border border-white/40 text-2xl" aria-label="닫기">
+          ×
+        </button>
+      </div>
+      <div className="relative flex min-h-0 flex-1 items-center justify-center">
+        <video ref={video} playsInline muted className={`max-h-full max-w-full ${flash ? "opacity-30" : ""}`} />
+        {!ready && !failed && <p className="absolute">카메라를 켜는 중… 카메라 사용을 물으면 '허용'을 누릅니다.</p>}
+        {failed && (
+          <div className="absolute space-y-3 text-center">
+            <p>카메라를 열지 못했습니다. 기본 카메라 앱으로 찍습니다.</p>
+            <button type="button" onClick={() => fallback.current?.click()} className="min-h-12 rounded-xl bg-white px-6 font-bold text-black">
+              카메라 앱 열기
+            </button>
+            <input
+              ref={fallback}
+              type="file"
+              data-assist="upload"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (f) {
+                  onShot(f);
+                  setCount((n) => n + 1);
+                }
+              }}
+            />
+          </div>
+        )}
+      </div>
+      <div className="relative flex items-center justify-center p-4">
+        <button type="button" disabled={!ready} onClick={snap} className="size-20 rounded-full border-4 border-white bg-white/30 disabled:opacity-30" aria-label="찍기" />
+        {/* 동영상은 기본 카메라 앱으로(찍고 나면 바로 올라감) */}
+        <button type="button" onClick={() => vid.current?.click()} className="absolute right-4 min-h-12 rounded-xl border border-white/40 px-4">
+          🎬 동영상
+        </button>
+        <input
+          ref={vid}
+          type="file"
+          data-assist="upload"
+          accept="video/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (f) {
+              onShot(f);
+              setCount((n) => n + 1);
+            }
+          }}
+        />
+      </div>
+    </div>
+  );
+}

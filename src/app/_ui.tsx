@@ -22,17 +22,17 @@ export function Notice({ children }: { children: ReactNode }) {
 
 type ButtonVariant = "primary" | "secondary" | "danger";
 
-export function buttonClass(variant: ButtonVariant = "primary") {
+export function buttonClass(variant: ButtonVariant = "primary", small = false) {
   const style = {
     primary: "bg-[var(--accent)] text-[var(--accent-fg)] shadow-[var(--shadow)] hover:brightness-110",
     secondary: "border border-[var(--line-strong)] bg-[var(--surface)] shadow-[var(--shadow)] hover:bg-[var(--surface-2)]",
     danger: "border border-[var(--danger)]/50 bg-[var(--surface)] text-[var(--danger)] hover:bg-[var(--danger-soft)]",
   }[variant];
-  return `inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-4 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${style}`;
+  return `inline-flex ${small ? "h-9 px-3" : "h-11 px-4"} shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${style}`;
 }
 
-export function Button({ variant = "primary", className = "", ...props }: ComponentProps<"button"> & { variant?: ButtonVariant }) {
-  return <button {...props} className={`${buttonClass(variant)} ${className}`} />;
+export function Button({ variant = "primary", small, className = "", ...props }: ComponentProps<"button"> & { variant?: ButtonVariant; /** 한 줄 머리 칸 옆 작은 단추(높이 h-9) */ small?: boolean }) {
+  return <button {...props} className={`${buttonClass(variant, small)} ${className}`} />;
 }
 
 /** 화면 제목. help 키가 필수라서 도움말 없는 화면은 만들 수 없다. 제목 옆 ? 를 누르면 오른쪽 도움말 창이 열린다 */
@@ -98,7 +98,7 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
 }
 
 /** 패널. 제목이 있으면 help 도 넘긴다(제목 옆 ? → 오른쪽 도움말 창). 빠지면 테스트가 실패한다 */
-export function Card({ id, title, children, actions, help, wide, fold, foldKey, noFold }: { id?: string; title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic; /** Panels 안에서 한 줄을 다 쓰는 넓은 패널(열이 많은 표 등) */ wide?: boolean; /** 이 화면이 정하는 처음 상태(내가 접고 편 것이 이긴다). 없으면 회사 처음 값(설정 › 앱 설정) */ fold?: "open" | "closed"; /** 접은 상태를 기억할 이름(없으면 도움말 패널 id) */ foldKey?: string; /** 접기 ▾를 달지 않음(입력 중 화면의 작은 상자 등) */ noFold?: boolean }) {
+export function Card({ id, title, children, actions, help, wide, fold, foldKey, noFold, afterHelp }: { id?: string; title?: ReactNode; children: ReactNode; actions?: ReactNode; help?: HelpTopic; /** 제목 줄 ? 바로 옆(대표 2026-12-10 부품대기 'n일째') */ afterHelp?: ReactNode; /** Panels 안에서 한 줄을 다 쓰는 넓은 패널(열이 많은 표 등) */ wide?: boolean; /** 이 화면이 정하는 처음 상태(내가 접고 편 것이 이긴다). 없으면 회사 처음 값(설정 › 앱 설정) */ fold?: "open" | "closed"; /** 접은 상태를 기억할 이름(없으면 도움말 패널 id) */ foldKey?: string; /** 접기 ▾를 달지 않음(입력 중 화면의 작은 상자 등) */ noFold?: boolean }) {
   // 모든 패널에 제목 줄 ▾ 접기(대표 2026-12-06 '진행하라'). 이름은 도움말 패널 id 라 제목 글자(건수 등)가 바뀌어도 같다
   // 도움말 id 하나를 여러 패널이 함께 쓰기도 해서(앱 설정의 app.company 등) 기억은 제목 글자(숫자·띄어쓰기 뺌)까지 붙여 가른다.
   // 회사 처음 값은 도움말 id 로 본다
@@ -116,6 +116,7 @@ export function Card({ id, title, children, actions, help, wide, fold, foldKey, 
               {btn}
               {title}
               {help && <HelpButton topic={help} name={typeof title === "string" ? title : "이 패널"} />}
+              {afterHelp}
             </h2>
           )}
           {actions}

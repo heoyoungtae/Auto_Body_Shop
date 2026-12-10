@@ -37,7 +37,7 @@ export function NeedsView({ text }: { text: string | null | undefined }) {
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {t.memo.map((m, i) => (
               <li key={i}>
-                {/^(누락|사유)\s*\d/.test(m.text) ? <Badge tone="warn">{m.text.match(/^(누락|사유)\s*\d+/)![0]}</Badge> : null} {m.text.replace(/^(누락|사유)\s*\d+\s*:\s*/, "")}
+                {/^(누락|사유|불량)\s*\d/.test(m.text) ? <Badge tone="warn">{m.text.match(/^(누락|사유|불량)\s*\d+/)![0]}</Badge> : null} {m.text.replace(/^(누락|사유|불량)\s*\d+\s*[:：]?\s*/, "")}
                 {m.steps.length > 0 && (
                   <ol className="mt-0.5 list-decimal pl-5 text-[var(--muted)]">
                     {m.steps.map((s, k) => (
