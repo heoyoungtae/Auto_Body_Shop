@@ -396,6 +396,9 @@ export async function sendOrder(db: Db, actor: Actor, id: string, input: { via: 
   await db.update(purchaseOrder).set({ status: "sent", sentAt: now, sentBy: actor.id, sentVia: input.via, replyDueOn: input.replyDueOn || null, updatedAt: now }).where(eq(purchaseOrder.id, id));
   await writeAudit(db, { actorId: actor.id, action: "purchase.send", entityType: "purchase_order", entityId: o.docNo, after: { via: SENT_VIA[input.via], replyDueOn: input.replyDueOn || null } });
   if (input.replyDueOn) await checkLate(db, o, input.replyDueOn, now);
+  // 작업장 태블릿: 발주서를 보내면 그 부품 칸 시작(대표 2026-12-10, 설정 › 작업장 태블릿)
+  const { startPartsOnSend } = await import("@/modules/repair/tablet");
+  await startPartsOnSend(db, id, actor, now);
 }
 
 /** 5.6 납기가 출고 약속일보다 늦으면 상담원에게 고객 안내를 알린다 */

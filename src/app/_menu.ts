@@ -102,6 +102,12 @@ export const MENU: MenuGroup[] = [
         std: "STD-04",
       },
       {
+        label: "작업장 태블릿",
+        perm: ["work.assign", "work.do"],
+        href: "/work/tablet",
+        std: "STD-04",
+      },
+      {
         label: "검사·출고",
         perm: ["inspect.do", "delivery.do"],
         href: "/repairs?f=qc",
@@ -520,6 +526,7 @@ export const MENU: MenuGroup[] = [
       { label: "알림 기준", href: "/settings/notify-basis" },
       { label: "보고서 기준", href: "/settings/report-basis" },
       { label: "법정 값·시스템 한도", href: "/settings/fixed-values" },
+      { label: "작업장 태블릿 설정", href: "/settings/tablet" },
       { label: "배운 것(자동 분류)", href: "/settings/learn" },
       {
         label: "공임 기준표",

@@ -13,6 +13,7 @@ const ITEMS: { href: string; title: string; body: string; help: PageHelpKey }[] 
   { help: "settings.moneyBasis", href: "/settings/money-basis", title: "돈·구매 기준", body: "통장 자동 분류 낱말, 입고 검수 항목, 협력업체 평가 항목 이름·배점, 돈·구매 숫자 기준(등록 기준 점수·유효기간·단가 오름·미수 독촉), 지출 계정·재고 단위 보기." },
   { help: "settings.peopleBasis", href: "/settings/people-basis", title: "인사 기준", body: "작업 배정(공정별 필요 역량·자동 배정 대상과 차례), 신입 온보딩 항목·기한, 인사 평가·퇴직 점검 항목 이름, 역량 단계·교육·근태 숫자 기준." },
   { help: "settings.fixedValues", href: "/settings/fixed-values", title: "법정 값·시스템 한도", body: "법이 정한 값(현금영수증 의무·주 연장근로 한도 등)과 서버 한도(사진·파일 크기·문자 길이)를 근거와 함께 보기만." },
+  { help: "settings.tablet", href: "/settings/tablet", title: "작업장 태블릿", body: "작업장 태블릿 켜기·태블릿 계정·이름 풀림 시간·PIN 묻기·작업마다 기본 구역·관제와 상품화 앱으로 보내기. 처음엔 모두 끔." },
   { help: "settings.learn", href: "/settings/learn", title: "배운 것(자동 분류)", body: "직원이 고른 기록으로 배운 답: 테크베이 요청 문장 읽기·요청별 견적 줄·항목 구분·작업 자리. 지난 기록으로 맞힌 비율, 끄기·고정·고치기, 기준." },
   { help: "settings.qualityBasis", href: "/settings/quality-basis", title: "품질·안전 기준", body: "3정5S 구역 이름·일일 점검 항목, 고객 만족도 설문 문항, 화학물질 분류별 기본 보호구, 부적합·품질목표·설문·안전 숫자 기준." },
   { help: "settings.reportBasis", href: "/settings/report-basis", title: "보고서 기준", body: "차종·부위 분석의 처리 방법 묶음·그림 부위 수, 관제 분석의 리드타임 구간." },
