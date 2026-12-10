@@ -263,6 +263,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "learn.settings": "배우기 설정 바꿈",
   "work.tablet": "작업장 태블릿 설정 바꿈",
   "work.unstart": "작업 칸 대기로 되돌림",
+  "work.report_save": "작업장 결과보고서 저장",
+  "work.report_media_remove": "결과보고서 사진 뺌",
   "learn.override": "배운 것 끄기·고정",
   "work.parts_convert": "작업 지시서 파츠×작업으로 소급",
   "work.parts_convert_all": "파츠×작업 새 기준 소급",

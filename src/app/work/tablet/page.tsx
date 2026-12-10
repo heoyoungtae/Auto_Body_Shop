@@ -62,6 +62,7 @@ export default async function TabletPage({ searchParams }: { searchParams: Promi
     const parts = [...new Set(c.cells.filter((x) => x.part && (PART_TASKS as string[]).includes(x.process)).map((x) => x.part!))].sort((a, b) => partOrder(a) - partOrder(b));
     return {
       id: c.id,
+      roId: c.roId,
       plate: c.plateNo,
       model: c.model,
       due: c.dueDate,

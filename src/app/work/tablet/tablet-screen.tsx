@@ -10,6 +10,8 @@ import type { PageHelpKey } from "@/modules/help/pages";
 import { HelpButton } from "../../_help-drawer";
 import { PasswordField } from "../../_input";
 import { pickWorkerAction, tapAction } from "./actions";
+import { ReportWindow } from "./report-window";
+import { EstimateWindow } from "./estimate-window";
 
 export type TCell = {
   id: string;
@@ -25,7 +27,7 @@ export type TCell = {
   tap: "start" | "finish" | "none";
   undo: boolean;
 };
-export type TCar = { id: string; plate: string; model: string | null; due: string | null; late: boolean; rsc: boolean; rows: { part: string; cells: (TCell | null)[] }[] };
+export type TCar = { id: string; roId: string; plate: string; model: string | null; due: string | null; late: boolean; rsc: boolean; rows: { part: string; cells: (TCell | null)[] }[] };
 type Worker = { id: string; name: string; skills: string[]; inToday: boolean };
 type Place = { id: string; name: string };
 
@@ -73,6 +75,8 @@ export function TabletScreen(p: {
   const clock = useClock();
   const [pick, setPick] = useState<{ car: TCar; cell: TCell; part: string } | null>(null);
   const [pinFor, setPinFor] = useState<Worker | null>(null);
+  const [report, setReport] = useState<TCar | null>(null);
+  const [est, setEst] = useState<TCar | null>(null);
   const [gear, setGear] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(p.error ? { ok: false, text: p.error } : p.notice ? { ok: true, text: p.notice } : null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -81,7 +85,7 @@ export function TabletScreen(p: {
   const [, force] = useState(0);
   const [installEvt, setInstallEvt] = useState<BIP | null>(null);
   const [standalone, setStandalone] = useState(false);
-  const open = !!(pick || pinFor || gear);
+  const open = !!(pick || pinFor || gear) || !!report || !!est;
 
   // 안내 글은 몇 초 뒤 사라짐, 주소의 ?notice 도 지움
   useEffect(() => {
@@ -235,10 +239,21 @@ export function TabletScreen(p: {
         {p.cars.length === 0 && <p className="py-10 text-center text-[var(--muted)]">진행 중인 파츠×작업 지시서가 없습니다</p>}
         {p.cars.map((car, i) => (
           <section key={car.id} id={`car-${car.id}`} className="flex flex-col gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2 md:flex-row md:items-center">
-            <div className="flex shrink-0 items-baseline gap-2 md:w-32 md:flex-col md:gap-0">
-              <b className="text-xl">{car.plate}</b>
+            <div className="flex shrink-0 items-center gap-2 md:w-32 md:flex-col md:items-center md:gap-0.5 md:text-center">
+              <button type="button" onClick={() => setEst(car)} className="text-xl font-bold underline decoration-dotted underline-offset-4" title="견적 항목 보기(금액 없음)">
+                {car.plate}
+              </button>
               <span className="text-xs text-[var(--muted)]">{car.model}</span>
               <span className={`text-xs ${car.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}>출고 {car.due ?? "약속 없음"}</span>
+              <button
+                type="button"
+                disabled={!me}
+                onClick={() => setReport(car)}
+                className="ml-auto min-h-10 rounded-lg border-2 border-[var(--accent)] px-3 text-sm font-semibold text-[var(--accent)] disabled:opacity-40 md:ml-0 md:mt-1"
+                title={me ? "항목별 결과·사진·특이사항" : "맨 위에서 이름을 먼저 고르세요"}
+              >
+                결과보고서
+              </button>
             </div>
             <div className="min-w-0 flex-1">
               <div className="grid items-center gap-1.5" style={{ gridTemplateColumns: cols }}>
@@ -265,6 +280,8 @@ export function TabletScreen(p: {
         ))}
       </div>
 
+      {est && <EstimateWindow roId={est.roId} plate={est.plate} onClose={() => setEst(null)} />}
+      {report && <ReportWindow roId={report.roId} plate={report.plate} onClose={() => setReport(null)} />}
       {pick && (
         <Dialog title="어디서 하나요?" onClose={() => setPick(null)}>
           <p className="mb-3 text-sm text-[var(--muted)]">

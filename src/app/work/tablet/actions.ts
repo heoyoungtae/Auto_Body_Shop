@@ -4,7 +4,11 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { workOrder } from "@/db/schema";
+import { inArray } from "drizzle-orm";
+import { appUser, workOrder } from "@/db/schema";
+import { addReportMedia, loadWorkReport, removeReportMedia, saveWorkReport, type WorkReportView } from "@/modules/repair/work-report";
+import type { ReportEdit } from "@/modules/repair/work-report-rules";
+import { tabletEstimate, type TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { withLock } from "@/modules/platform/fresh";
 import { UserError } from "@/modules/platform/errors";
 import { loadTablet, rolesOfUser, tabletAllowed, tabletFinish, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
@@ -77,4 +81,76 @@ export async function tapAction(form: FormData) {
     redirect(errorUrl(BACK, userMessage(e)) + (woId ? `#car-${woId}` : ""));
   }
   redirect(noticeUrl(BACK, msg) + `#car-${woId}`);
+}
+
+// ── 결과보고서(대표 2026-12-10) ── 태블릿은 고른 작업자 이름으로 남긴다. 창이 직접 부르고 결과를 받는다
+type R<T> = ({ ok: true } & T) | { ok: false; error: string };
+
+async function reporter() {
+  const user = await requireUser();
+  const db = await getDb();
+  const cfg = await loadTablet(db);
+  if (!tabletAllowed(cfg, user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다(설정 › 작업장 태블릿)");
+  const id = await who(cfg.idleMin);
+  if (!id) throw new UserError("이름을 먼저 고르세요(손 안 대면 이름이 풀립니다)");
+  await keep(id);
+  return { db, actor: { id, roles: await rolesOfUser(db, id) }, by: id };
+}
+
+export async function reportLoadAction(roId: string): Promise<R<{ report: WorkReportView; names: Record<string, string> }>> {
+  try {
+    const { db } = await reporter();
+    const report = await loadWorkReport(db, roId);
+    const ids = [...new Set(report.items.flatMap((i) => [i.by, ...i.media.map((m) => m.by)]).filter((x): x is string => !!x))];
+    const names = Object.fromEntries((await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]))).map((u) => [u.id, u.name]));
+    return { ok: true, report, names };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+export async function reportSaveAction(roId: string, edits: ReportEdit[]): Promise<R<{ msg: string }>> {
+  try {
+    const { db, actor, by } = await reporter();
+    const r = await saveWorkReport(db, actor, by, roId, edits);
+    const msg = r.clash.length ? `저장했습니다. 그사이 다른 사람이 고친 항목은 그대로 두었습니다: ${r.clash.join(", ")}` : r.changed ? "저장했습니다" : "바뀐 것이 없습니다";
+    return { ok: true, msg };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+export async function reportMediaAction(form: FormData): Promise<R<{ path: string; kind: "photo" | "video" }>> {
+  try {
+    const { db, actor, by } = await reporter();
+    const file = form.get("file");
+    if (!(file instanceof Blob)) throw new UserError("사진을 고르지 않았습니다");
+    const t = Number(form.get("takenAt"));
+    const r = await addReportMedia(db, actor, by, String(form.get("roId") ?? ""), String(form.get("key") ?? ""), new Uint8Array(await file.arrayBuffer()), t ? new Date(t) : null);
+    return { ok: true, ...r };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+export async function reportMediaRemoveAction(roId: string, key: string, path: string): Promise<R<object>> {
+  try {
+    const { db, actor, by } = await reporter();
+    await removeReportMedia(db, actor, by, roId, key, path);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+/** 차량번호 → 견적 항목 창(금액 없음). 이름을 안 골라도 본다 */
+export async function estimateLoadAction(roId: string): Promise<R<{ est: TabletEstimate }>> {
+  try {
+    const user = await requireUser();
+    const db = await getDb();
+    if (!tabletAllowed(await loadTablet(db), user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다(설정 › 작업장 태블릿)");
+    return { ok: true, est: await tabletEstimate(db, roId) };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
 }
