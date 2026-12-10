@@ -378,7 +378,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             </div>
             {draft && (
               <details className="mt-3" open={!lines.length}>
-                <summary className="cursor-pointer text-sm text-[var(--accent)]">품목 넣기(여러 줄 한꺼번에)</summary>
+                <summary className="cursor-pointer text-sm text-[var(--accent)]">품목 넣기</summary>
                 <AssistForm id={`po-addlines-${id}`} action={orderAction} className="mt-2">
                   <input type="hidden" name="id" value={id} />
                   <input type="hidden" name="intent" value="lines" />

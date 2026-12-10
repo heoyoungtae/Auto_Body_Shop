@@ -67,7 +67,7 @@ export default async function NewPurchasePage({ searchParams }: { searchParams: 
               <TextAreaField help="po.note" name="note" rows={2} />
             </div>
             <div className="md:col-span-2">
-              <h3 className="mb-1 text-sm font-semibold">품목(여러 줄 한꺼번에)</h3>
+              <h3 className="mb-1 text-sm font-semibold">품목</h3>
               <LineRows
                 kind={kind}
                 stock={picks}
