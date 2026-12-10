@@ -344,6 +344,7 @@ export async function listRepairs(db: Db, filter: "open" | "intake" | "checked" 
       model: vehicle.model,
       consultId: repairOrder.consultationId,
       partsOut: repairOrder.partsOut,
+      noRepair: repairOrder.noRepair,
       /** 담당 상담원 이름(목록 '담당' 칸) */
       advisor: sql<string | null>`(select ${appUser.name} from ${appUser} where ${appUser.id} = ${repairOrder.advisorId})`,
       photos: sql<number>`(select count(*)::int from ${roPhoto} where ${roPhoto.repairOrderId} = ${repairOrder.id} and ${roPhoto.damageId} is null)`,

@@ -35,7 +35,7 @@ export const GROUP_PROCESSES = (Object.keys(PROCESSES) as Process[]).filter((p) 
 export const isProcess = (s: string): s is Process => s in PROCESSES;
 export const processLabel = (p: string) => (isProcess(p) ? PROCESSES[p].label : p);
 
-export const WO_STATUS_LABEL = { planned: "작업 대기", working: "작업 중", done: "작업 끝·검사 대기" } as const;
+export const WO_STATUS_LABEL = { planned: "작업 대기", working: "작업 중", done: "작업 끝·검사 대기", cancelled: "닫음(수리 없이 출고)" } as const;
 export const STEP_STATUS_LABEL = { waiting: "대기", ready: "시작 가능", started: "작업 중", done: "끝" } as const;
 
 type ApprovedLine = { id: string; category: string; laborMinutes: number; name: string; laborCode?: string | null };

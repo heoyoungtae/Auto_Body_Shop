@@ -386,6 +386,9 @@ async function importOne(db: Db, actor: Actor, customerId: string, o: TechbayOrd
     await (await import("@/modules/repair/rework-store")).notifyReworkHint(db, row.id, row.docNo, plate, now);
     // 같은 차가 부품대기로 나가 있으면 재입고(같은 수리 건 이어 받기)로 알린다(대표 2026-12-07)
     const back = await (await import("@/modules/repair/parts-out")).resumeHintOf(db, row.id, now);
+    // 최근 수리 없이 출고한 같은 차면 알린다(대표 2026-12-10, 막지 않음)
+    const nr = await (await import("@/modules/repair/no-repair")).noRepairHintOf(db, row.id, now);
+    if (nr) await notifyRole(db, "plant_manager", `최근 수리 없이 출고한 차: ${plate} 상담 ${row.docNo} — ${nr.docNo}(${nr.reason}, ${nr.days}일 전). 고칠지 업체와 맞춘 뒤 입고하세요`, `no-repair-again-${row.id}`, `/consults/${row.id}/techbay-check`);
     if (back) await notifyRole(db, "plant_manager", `부품대기 재입고 같음: ${plate} 상담 ${row.docNo} → ${back.docNo}(${back.note}). 작업 내용 확인 화면에서 '이어 받기'`, `parts-resume-${row.id}`, `/consults/${row.id}/techbay-check`);
     return {
       consultId: row.id,
