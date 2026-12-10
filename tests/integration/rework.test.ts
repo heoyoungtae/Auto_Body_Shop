@@ -132,7 +132,7 @@ describe("보증 재작업", () => {
     expect(view!.items[2]).toMatchObject({ content: "조수석 앞 도어 - 한판도색", fromMemo: true });
     await confirmTechbayCheck(db, advisor(), made.consultId, {}, [], now, { mode: "part", priorRoId: "", reason: "", via: "", from: "" });
     const [o] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, made.consultId));
-    const ck = o.checked as { lines: { no: number; bad?: number; fromMemo?: boolean }[]; rework: { badReqs: number[]; defectGuess: string } };
+    const ck = o.checked as unknown as { lines: { no: number; bad?: number; fromMemo?: boolean }[]; rework: { badReqs: number[]; defectGuess: string } };
     expect(ck.rework.badReqs).toEqual([2, 3]);
     expect(ck.rework.defectGuess).toBe("색 차이");
     expect(ck.lines.find((l) => l.no === 3)).toMatchObject({ bad: 2, fromMemo: true });
