@@ -57,6 +57,7 @@ export const consultsList: ListDef<Consult> = {
 // ── 접수·입고(수리 건) ──
 import { listRepairs } from "@/modules/repair/service";
 import { RO_STATUS_LABEL } from "@/modules/repair/rules";
+import { roStatusText } from "@/modules/repair/no-repair-rules";
 type Ro = Awaited<ReturnType<typeof listRepairs>>[number];
 export const REPAIR_TABS = [
   { v: "open", label: "진행 중" },
@@ -83,7 +84,7 @@ export const repairsList: ListDef<Ro> = {
     { label: "차량번호", get: (r) => r.plateNo },
     { label: "차종", get: (r) => r.model },
     { label: "보험", get: (r) => INSURANCE_LABEL[r.insurance as keyof typeof INSURANCE_LABEL] },
-    { label: "상태", get: (r) => RO_STATUS_LABEL[r.status] },
+    { label: "상태", get: (r) => roStatusText(r.status, r.noRepair, RO_STATUS_LABEL) },
     { label: "사진", get: (r) => r.photos },
     { label: "손상", get: (r) => r.damages },
     { label: "고객 서명", get: (r) => isoOf(r.signedAt) },

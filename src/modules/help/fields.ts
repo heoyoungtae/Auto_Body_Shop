@@ -3162,6 +3162,31 @@ export const FIELD_HELP = {
     example: "운전석 테일램프(주문 12-08 도착 예정)",
     maxLength: 200,
   },
+  "nr.reason": {
+    label: "까닭",
+    hint: "수리하지 않고 내보내는 까닭(목록은 설정 › 작업·검사 기준 › 수리 없이 출고)",
+  },
+  "nr.confirmName": {
+    label: "업체 확인",
+    hint: "수리 안 하기로 확인해 준 업체·고객 쪽 사람(모르면 비움)",
+    example: "테크베이 김과장",
+    maxLength: 40,
+  },
+  "nr.via": {
+    label: "확인 방법",
+    hint: "어떻게 확인했는지",
+  },
+  "nr.reasons": {
+    label: "까닭 목록",
+    hint: "수리 없이 출고할 때 고르는 까닭. 쉼표나 줄바꿈으로 나눕니다(12개까지)",
+    example: "부품비 과다, 업체·고객 거절, 부품 없음, 기타",
+    maxLength: 400,
+  },
+  "nr.recentDays": {
+    label: "다시 왔을 때 알리는 날수",
+    hint: "수리 없이 출고한 차가 이 날수 안에 다시 접수되면 알립니다(0이면 알리지 않음)",
+    example: "30",
+  },
   "pout.receiver": {
     label: "가져간 사람",
     hint: "업체 탁송 기사·담당자 이름(모르면 비움)",

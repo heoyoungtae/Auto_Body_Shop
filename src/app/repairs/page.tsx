@@ -154,7 +154,7 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
                           {r.customerName} · {r.plateNo} <span className="text-[var(--muted)]">{r.model}</span>
                         </td>
                         <td className="ro-st py-2 pr-3">
-                          {currentOut(r.partsOut) ? <Badge tone="warn">부품대기 출고</Badge> : <Badge tone={r.status === "intake" ? "warn" : r.status === "checked" ? "accent" : "neutral"}>{RO_STATUS_LABEL[r.status]}</Badge>}
+                          {r.noRepair ? <Badge tone="neutral">수리 없이 출고</Badge> : currentOut(r.partsOut) ? <Badge tone="warn">부품대기 출고</Badge> : <Badge tone={r.status === "intake" ? "warn" : r.status === "checked" ? "accent" : "neutral"}>{RO_STATUS_LABEL[r.status]}</Badge>}
                         </td>
                         <td className="ro-adv py-2 pr-3 whitespace-nowrap">{r.advisor ?? "—"}</td>
                         <td className="ro-in py-2 pr-3 whitespace-nowrap">

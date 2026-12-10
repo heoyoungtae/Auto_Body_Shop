@@ -386,6 +386,9 @@ async function importOne(db: Db, actor: Actor, customerId: string, o: TechbayOrd
     await (await import("@/modules/repair/rework-store")).notifyReworkHint(db, row.id, row.docNo, plate, now);
     // 같은 차가 부품대기로 나가 있으면 재입고(같은 수리 건 이어 받기)로 알린다(대표 2026-12-07)
     const back = await (await import("@/modules/repair/parts-out")).resumeHintOf(db, row.id, now);
+    // 최근 수리 없이 출고한 같은 차면 알린다(대표 2026-12-10, 막지 않음)
+    const nr = await (await import("@/modules/repair/no-repair")).noRepairHintOf(db, row.id, now);
+    if (nr) await notifyRole(db, "plant_manager", `최근 수리 없이 출고한 차: ${plate} 상담 ${row.docNo} — ${nr.docNo}(${nr.reason}, ${nr.days}일 전). 고칠지 업체와 맞춘 뒤 입고하세요`, `no-repair-again-${row.id}`, `/consults/${row.id}/techbay-check`);
     if (back) await notifyRole(db, "plant_manager", `부품대기 재입고 같음: ${plate} 상담 ${row.docNo} → ${back.docNo}(${back.note}). 작업 내용 확인 화면에서 '이어 받기'`, `parts-resume-${row.id}`, `/consults/${row.id}/techbay-check`);
     return {
       consultId: row.id,
@@ -480,6 +483,7 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
       label,
       at,
       ...(old?.readAt ? { readAt: old.readAt } : {}),
+      ...(old?.inAt ? { inAt: old.inAt } : {}),
       ...(old?.report ? { report: old.report } : {}),
     });
     if (reqSet.has(r.extId)) live = { status: "requested", label: "상품화접수", at };
@@ -497,6 +501,7 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
           label: d.state.label,
           at,
           readAt: at,
+          ...(d.state.at ? { inAt: d.state.at } : old?.inAt ? { inAt: old.inAt } : {}),
           report: {
             pending: d.report.pending,
             fail: d.report.fail,
@@ -510,6 +515,9 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
       } else if (recSet.has(r.extId)) live = keep("reception_completed", "입고완료");
     } else if (recSet.has(r.extId)) live = keep("reception_completed", "입고완료");
     if (!live) continue;
+    // 입고완료를 처음 확인한 시각(대표 2026-12-10 "입고완료 시각 없는 이유"): 상품화 앱 시각을 못 찾을 때 대신 보인다
+    if (live.status === "requested") delete live.inSeen;
+    else if (live.status === "reception_completed" || live.status === "completed") live.inSeen = old?.inSeen ?? at;
     if (old?.status !== live.status || JSON.stringify(old?.report ?? null) !== JSON.stringify(live.report ?? null)) changed++;
     // 취소·되돌림 알림(대표 2026-12-07 점검 7번): 모르는 상태(취소 등)로 바뀌었거나 입고완료가 상품화접수로 돌아감
     if (old?.status && old.status !== live.status) await noteStateChange(db, r, old.status, live, now);
@@ -646,6 +654,10 @@ export type PortalLive = {
   label: string;
   at: string;
   readAt?: string;
+  /** 상품화 앱이 입고완료한 시각(주문 상세에서 찾았을 때, 대표 2026-12-10) */
+  inAt?: string;
+  /** 우리 앱이 입고완료(또는 상품화 완료)를 처음 확인한 시각 */
+  inSeen?: string;
   report?: {
     pending: number;
     fail: number;

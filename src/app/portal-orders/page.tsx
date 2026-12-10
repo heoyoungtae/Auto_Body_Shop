@@ -8,6 +8,7 @@ import type { TechbayOrder } from "@/modules/partner/techbay";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
 import { reworkHintForOrder, reworkHintOf } from "@/modules/repair/rework-store";
 import { resumeHintForOrder, resumeHintOf } from "@/modules/repair/parts-out";
+import { noRepairHintForOrder, noRepairHintOf } from "@/modules/repair/no-repair";
 import { techbayOrderPreviews, techbayPreview, type TechbayPreview } from "@/modules/partner/techbay-preview";
 import { AssistForm } from "../_assist";
 import { koMoney } from "../_format";
@@ -97,6 +98,17 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
     const h = o.o.consultationId ? await resumeHintOf(db, o.o.consultationId) : null;
     if (h) backMark.set(o.o.id, `${h.docNo} · ${h.note}`);
   }
+  // 최근 수리 없이 출고한 같은 차(대표 2026-12-10)
+  const nrMark = new Map<string, string>();
+  for (const r of fresh) {
+    const h = await noRepairHintForOrder(db, r);
+    if (h) nrMark.set(r.hashId, `${h.docNo} · ${h.reason} · ${h.days}일 전`);
+  }
+  for (const o of byTab.wait) {
+    const h = o.o.consultationId ? await noRepairHintOf(db, o.o.consultationId) : null;
+    if (h) nrMark.set(o.o.id, `${h.docNo} · ${h.reason} · ${h.days}일 전`);
+  }
+  const nrTag = (t: string | undefined) => (t ? <span title={`최근 수리 없이 출고한 차: ${t}`} className="ml-1 rounded bg-[var(--surface-2)] px-1 text-xs font-normal text-[var(--muted)]">수리 안 함</span> : null);
   const reMark = (t: string | undefined) => (t ? <span title={`부품대기 재입고일 수 있음: ${t}. 작업 내용 확인 화면에서 '이어 받기'`} className="ml-1 rounded bg-[var(--accent-soft)] px-1 text-xs font-normal text-[var(--accent)]">재입고?</span> : null);
   const rwMark = (t: string | null | undefined) => (t ? <span title={`재접수(보증 재작업)일 수 있음: ${t}`} className="ml-1 rounded bg-[var(--warn-soft)] px-1 text-xs font-normal text-[var(--warn)]">재접수?</span> : null);
   const counts: Record<Tab, number> = { wait: fresh.length + byTab.wait.length, in: byTab.in.length, done: byTab.done.length };
@@ -291,7 +303,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 return (
                                   <tr key={r.hashId} data-q={[no, r.plateNo, car, reqText(r.items)].join(" ")} className="align-top">
                                     <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTimeLocal(r.requestedAt).slice(5) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId)?.text)}{reMark(backMark.get(r.hashId))}</td>
+                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId)?.text)}{reMark(backMark.get(r.hashId))}{nrTag(nrMark.get(r.hashId))}</td>
                                     <td className={`${td} text-xs`}>{car || "-"}</td>
                                     <td className={`${td} text-xs`}>
                                       {p ? (
@@ -328,7 +340,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 return (
                                   <tr key={o.o.id} data-q={[no, o.o.plateNo, carOf(o.o.payload), reqText(itemsOf(o.o.payload)), o.customerName, "상담"].join(" ")} className="align-top">
                                     <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTimeLocal(o.o.requestedAt).slice(5) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw?.text)}{reMark(backMark.get(o.o.id))}</td>
+                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw?.text)}{reMark(backMark.get(o.o.id))}{nrTag(nrMark.get(o.o.id))}</td>
                                     <td className={`${td} text-xs`}>{carOf(o.o.payload) || "-"}</td>
                                     <td className={`${td} text-xs`}>
                                       {w?.p ? (

@@ -735,6 +735,7 @@ async function stepRow(db: Db, id: string) {
   return { s, w: await woRow(db, s.workOrderId) };
 }
 const mustOpen = (w: { status: string; docNo: string }) => {
+  if (w.status === "cancelled") throw new WorkError(`${w.docNo}는 수리 없이 출고로 닫은 작업 지시서입니다`);
   if (w.status === "done")
     throw new WorkError(`${w.docNo}는 작업이 끝나 검사로 넘어갔습니다`);
 };

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
@@ -10,6 +11,7 @@ import { Card, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { techbayCheckAction } from "./actions";
 import { resumeAction } from "../../../repairs/parts-out-actions";
 import { resumeHintOf } from "@/modules/repair/parts-out";
+import { noRepairHintOf } from "@/modules/repair/no-repair";
 import { SubmitButton } from "../../../_submit";
 import { TechbayCheckForm } from "./check-form";
 import { techbayFastOn } from "@/modules/repair/techbay-fast";
@@ -45,6 +47,8 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
   };
   // 같은 차가 부품대기로 나가 있으면 '이어 받기'(대표 2026-12-07 같은 수리 건 이어가기)
   const resume = await resumeHintOf(db, id);
+  // 최근 수리 없이 출고한 같은 차(대표 2026-12-10): 알리기만, 새 수리 건으로 받는다
+  const nr = await noRepairHintOf(db, id);
   // 한 번에 견적이 켜져 있는데 차량 기록·테크베이 주문 모두 주행거리를 모르면, 입고 점검에서 멈추지 않게 여기서 받는다(대표 2026-12-08)
   const tbMileage = Number((v.order.payload as { mileage?: unknown } | null)?.mileage) || 0;
   const askMileage = !v.mileage && !tbMileage && (await techbayFastOn(db));
@@ -73,6 +77,15 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
               </p>
               <SubmitButton>{resume.docNo}에 이어 받기</SubmitButton>
             </form>
+          </Card>
+        </div>
+      )}
+      {nr && (
+        <div className="mb-4">
+          <Card title="최근 수리 없이 출고한 차" help={{ kind: "panel", id: "tb.noRepairHint" }}>
+            <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+              ⚠ {nr.days}일 전 <Link href={`/repairs/${nr.roId}#no-repair`} className="font-semibold text-[var(--accent)] hover:underline">{nr.docNo}</Link>로 수리 없이 출고한 차입니다({nr.reason}). 이번에 고칠지 업체와 맞춘 뒤 입고하세요.
+            </p>
           </Card>
         </div>
       )}

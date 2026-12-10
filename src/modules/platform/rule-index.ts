@@ -37,6 +37,7 @@ export const RULES: RuleEntry[] = [
   { k: "partner", g: "estimate", name: "업체 단가표(테크베이 등 업체 고객 고정 금액)", state: "settings", where: "설정 › 업체 단가표", href: "/settings/labor/partner" },
   { k: "subParts", g: "estimate", name: "세부 부위 이름", state: "settings", where: "설정 › 차 부위·세부 부위", href: "/settings/body-parts" },
   { k: "learnClassify", g: "estimate", name: "고친 기록으로 배운 답(요청 문장 읽기·요청별 견적 줄·항목 구분·작업 자리)·기준·끄기·고정", state: "settings", where: "설정 › 배운 것", href: "/settings/learn" },
+  { k: "noRepair", g: "work", name: "수리 없이 출고 까닭 목록·같은 차 다시 왔을 때 알리는 날수", state: "settings", where: "설정 › 작업·검사 기준 › 수리 없이 출고", href: "/settings/work-basis?tab=norepair" },
   { k: "techbay", g: "estimate", name: "테크베이 글 읽기 규칙·기억한 말", state: "settings", where: "설정 › 테크베이", href: "/settings/techbay?tab=words" },
   { k: "insurers", g: "estimate", name: "보험사별 계약 공임·부품 할인율", state: "settings", where: "설정 › 보험사·AOS", href: "/settings/insurers" },
   { k: "parts", g: "estimate", name: "차 부위 목록·코드·그림 면·차형", state: "view", where: "설정 › 견적 기준(보기만)", href: "/settings/estimate-basis", note: "차 그림과 그동안의 기록에 묶여 있어 개발로 더합니다. 없는 부위는 견적의 '목록에 없는 부위 넣기'로 씁니다." },
