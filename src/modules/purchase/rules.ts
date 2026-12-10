@@ -124,6 +124,16 @@ export type ReceiptCfg = { key: string; label: string; on: boolean; paint: boole
 export const receiptNeed = (list: readonly ReceiptCfg[], hasPaint: boolean) => list.filter((c) => c.on && (!c.paint || hasPaint));
 
 export const VAT = 0.1;
+const hourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", hourCycle: "h23" });
+/** 요청 납기 처음 값(대표 2026-12-10): 한국 시각으로 기준 시각(처음 17시) 전이면 오늘, 그 뒤면 다음 날 */
+export function poDueDefault(now: Date, cutoffHour: number): string {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  if (Number(hourFmt.format(now)) < cutoffHour) return today;
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export function poTotals(lines: { qty: number; unitWon: number }[]) {
   const supply = lines.reduce((s, l) => s + l.qty * l.unitWon, 0);
   return { supply, total: supply + Math.round(supply * VAT) };
