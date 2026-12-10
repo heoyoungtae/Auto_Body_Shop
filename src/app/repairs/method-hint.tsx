@@ -1,7 +1,7 @@
 "use client";
 // 진단 칸을 적는 동안 판단 기준표(STD-02 5절)의 제안 방법·보정 필요를 바로 보여 준다.
 import { useEffect, useRef, useState } from "react";
-import { isPaintLayer, METHODS, needsCalibration, partLabel, suggestMethod } from "@/modules/repair/rules";
+import { isPaintLayer, methodName, needsCalibration, partLabel, suggestMethod } from "@/modules/repair/rules";
 
 export function MethodHint({ options }: { options: string[] }) {
   const box = useRef<HTMLDivElement>(null);
@@ -37,7 +37,7 @@ export function MethodHint({ options }: { options: string[] }) {
   return (
     <div ref={box} role="status" aria-live="polite" className="rounded-md border border-[var(--line)] bg-[var(--accent-soft)] px-3 py-2 text-sm">
       <p>
-        기준표 제안: <b>{METHODS[view.method as keyof typeof METHODS]}</b> <span className="text-[var(--muted)]">— {view.why}</span>
+        기준표 제안: <b>{methodName(view.method)}</b> <span className="text-[var(--muted)]">— {view.why}</span>
       </p>
       {differs && <p className="mt-1 text-[var(--warn)]">⚠ 제안과 다른 방법을 골랐습니다. &lsquo;다른 방법 사유&rsquo;를 적어야 저장됩니다.</p>}
       {view.cal && <p className="mt-1 text-[var(--warn)]">⚠ {view.cal}(차량 수리 사양 기준)</p>}

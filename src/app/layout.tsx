@@ -32,6 +32,9 @@ import { hiddenHrefs } from "@/modules/platform/features";
 import { can } from "@/modules/auth/permissions";
 import { techbayWatchBadge } from "@/modules/partner/service";
 import { loadMenuFav, loadMenuUse } from "@/modules/platform/menu-fav";
+import { MethodsInit } from "./_methods";
+import { loadMethods } from "@/modules/repair/method-store";
+import { DEFAULT_METHODS } from "@/modules/repair/method-reg";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -99,6 +102,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // 내가 접고 편 패널(대표 2026-12-06). 실패해도 화면은 그린다
     user ? loadUserFolds(db, user.id).catch(() => EMPTY_FOLDS) : Promise.resolve(EMPTY_FOLDS),
   ]);
+  // 쓰는 수리 방법(설정 › 견적 기준 › 수리 방법): 서버 값도 이때 새로 채운다
+  const methods = await loadMethods(db).catch(() => DEFAULT_METHODS);
   const counts: Record<string, number | "!"> = tbBadge != null ? { "/portal-orders?src=requested": tbBadge } : {};
   const [logoW, logoH] = brandSize(brand, "logo-light");
   // PC 사이드 메뉴 접음(로고 왼쪽 단추). 서버가 처음부터 접힌 채로 그려 깜빡이지 않게 쿠키로 기억
@@ -111,6 +116,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="ko" {...uiAttrs} style={accStyle as React.CSSProperties | undefined}>
       <body className="min-h-screen">
+        <MethodsInit cfg={methods} />
         <HelpProvider>
           <FoldProvider company={look.panels} folds={folds} device={jar.get(FOLD_DEVICE_COOKIE)?.value === "mobile" ? "mobile" : "pc"} signedIn={!!user}>
           <NavProvider collapsed={collapsed} roles={user?.roles ?? []} hidden={hidden}>

@@ -10,6 +10,14 @@ export async function register() {
   } catch {
     // 조용히
   }
+  // 쓰는 수리 방법(설정 › 견적 기준 › 수리 방법)을 켜질 때 한 번 읽어 둔다
+  try {
+    const { getDb } = await import("@/db/runtime");
+    const { loadMethods } = await import("@/modules/repair/method-store");
+    await loadMethods(await getDb());
+  } catch {
+    // 조용히(화면을 열 때 다시 읽음)
+  }
 }
 
 export async function onRequestError(err: unknown, request: { path: string; method: string; headers: Record<string, string | string[] | undefined> }) {

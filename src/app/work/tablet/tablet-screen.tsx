@@ -50,6 +50,8 @@ type Place = { id: string; name: string };
 
 const LEVEL_COLOR: Record<JamLevel, string> = { ok: "#5fcf86", warn: "#f0b45a", jam: "#f2837a" };
 const LEVEL_BG: Record<JamLevel, string> = { ok: "rgb(95 207 134 / 0.10)", warn: "rgb(240 180 90 / 0.14)", jam: "rgb(242 131 122 / 0.16)" };
+/** 휴대폰 열 제목 바탕(시안 1번 값) */
+const PHONE_LEVEL_BG: Record<JamLevel, string> = { ok: "rgb(95 207 134 / 0.10)", warn: "rgb(240 180 90 / 0.16)", jam: "rgb(242 131 122 / 0.20)" };
 const LEVEL_WORD: Record<JamLevel, string> = { ok: "원활", warn: "주의", jam: "정체" };
 const DONE_BG = "#1e7a4a";
 const PERSON = ["#f0b45a", "#6aa8ff", "#5fcf86", "#c79bff", "#f2837a", "#5fd3d3", "#ff9fc8"];
@@ -277,7 +279,7 @@ export function TabletScreen(p: {
   for (const c of p.cars) for (const r of c.rows) for (const x of r.cells) if (x?.state === "now" && x.placeId && !busyAt.has(x.placeId)) busyAt.set(x.placeId, c.plate);
 
   return (
-    <div className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--fg)] select-none" style={{ zoom: FONT_ZOOM[look.font] }}>
+    <div className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--fg)] select-none" style={{ zoom: FONT_ZOOM[look.font], rowGap: 0 }}>
       <form ref={formRef} action={tapAction} className="hidden">
         <input type="hidden" name="intent" value={fields.current.intent} />
         <input type="hidden" name="woId" value={fields.current.woId} />
@@ -776,7 +778,7 @@ function Sheet({ onClose, children, label = "어디서 하나요?" }: { onClose:
 }
 
 /** 휴대폰 '내 작업'(시안 5번, 대표 2026-12-10 고침): 맨 위 줄 작게(왼쪽 이름 ▾·출근 시각, 오른쪽 ⚙), 출근해야 칸이 켜짐,
- *  차마다 카드 한 장(차량번호·차종·컬러코드·출고 한 줄 + 오른쪽 카메라 아이콘), 파츠×작업 칸. 열 제목에 입 모양 없음 */
+ *  차마다 카드 한 장(차량번호·차종·컬러코드·출고 한 줄 + 오른쪽 카메라 아이콘), 파츠×작업 칸. 열 제목은 바탕색만, 입 모양 없음 */
 function PhoneBody(p: {
   cars: TCar[];
   total: number;
@@ -869,8 +871,9 @@ function PhoneBody(p: {
               </div>
               <div className="grid items-center gap-1" style={{ gridTemplateColumns: `62px repeat(${p.tasks.length}, minmax(0,1fr))` }}>
                 <div />
+                {/* 열 제목: 원활·주의·정체 바탕색만(입 모양 없음, 대표 2026-12-10) */}
                 {p.tasks.map((t) => (
-                  <div key={t.key} className="py-0.5 text-center text-[11px] font-bold">
+                  <div key={t.key} className="rounded-md py-0.5 text-center text-[11px] font-bold" style={t.level ? { background: PHONE_LEVEL_BG[t.level] } : undefined} title={t.level ? LEVEL_WORD[t.level] : undefined}>
                     {t.label}
                   </div>
                 ))}

@@ -8,6 +8,44 @@ import { UserError } from "@/modules/platform/errors";
 import { carOf, type CarLook } from "./body-map";
 import { techbayOrderOfRo } from "./item-link-store";
 import { lineNo } from "./item-link";
+import { loadGrade } from "./sheet-grade";
+import { sheetWonOf, type SheetGrade } from "./sheet-grade-rules";
+
+/** 부품 코드 짧은 이름(법정 구분 A·B·C·D·F) */
+const PART_SHORT: Record<string, string> = { A: "신품", B: "재제조", C: "중고", D: "인증대체", F: "수입" };
+type LineRow = { name: string; category: string; laborCode: string | null; partCode: string | null };
+
+/** 도장 재료비 줄은 작업이 아니라 금액 줄이라 작업자 화면에서 뺀다(시안 8번) */
+const isMaterial = (l: LineRow) => (l.laborCode ?? "").startsWith("MAT-") || /재료비/.test(l.name);
+
+/** 한 부위 안 줄 차례(시안 8번): 부품 → 판금 → 탈부착 → 도장 → 그 밖 */
+function rankOf(l: LineRow) {
+  const code = l.laborCode ?? "";
+  if (l.category === "part") return 0;
+  if (code.startsWith("SHT-") || l.category === "sheet" || l.category === "restore") return 1;
+  if (code.startsWith("RI-") || code.startsWith("RR-") || l.category === "detach") return 2;
+  if (code.startsWith("PNT-") || code.startsWith("SPOT-") || l.category === "paint" || l.category === "spot") return 3;
+  return 4;
+}
+
+/** 작업자가 읽는 줄 글(시안 8번): 부품 = '○○ 교환 · 부품 코드 A(신품)', 도장 = '○○ 도장(한판·부분)', 판금 = '○○ 판금(경·중·심)' */
+export function workText(l: LineRow, d: { paintScope?: string | null; sheetGrade?: string | null } | undefined, grade: SheetGrade): string {
+  const name = l.name.trim();
+  const code = (l.laborCode ?? "").split(":")[0];
+  if (l.category === "part") {
+    const c = l.partCode && PART_SHORT[l.partCode] ? ` · 부품 코드 ${l.partCode}(${PART_SHORT[l.partCode]})` : "";
+    return `${/교환/.test(name) ? name : `${name} 교환`}${c}`;
+  }
+  if (l.category === "detach" || code.startsWith("RI-") || code.startsWith("RR-")) return name.replace(/\s*\(교환\)$/, "");
+  if (/\(.*\)$/.test(name)) return name;
+  if (code.startsWith("SPOT-") || l.category === "spot") return /부분/.test(name) ? name : `${name}(부분)`;
+  if (code.startsWith("PNT-") || (l.category === "paint" && /도장|도색/.test(name))) return `${name}(${d?.paintScope === "part" ? "부분" : "한판"})`;
+  if (code.startsWith("SHT-")) {
+    // 견적 금액과 같은 단계(비면 처음 단계)
+    return `${name}(${sheetWonOf(grade, { sheetGrade: d?.sheetGrade ?? null }).tier.name})`;
+  }
+  return name;
+}
 
 type Damage = typeof roDamage.$inferSelect;
 export type TabletEstimate = {
@@ -33,10 +71,12 @@ export async function tabletEstimate(db: Db, roId: string): Promise<TabletEstima
   const [est] = wo
     ? await db.select({ id: estimate.id, docNo: estimate.docNo }).from(estimate).where(eq(estimate.id, wo.estimateId))
     : await db.select({ id: estimate.id, docNo: estimate.docNo }).from(estimate).where(eq(estimate.repairOrderId, roId)).orderBy(desc(estimate.createdAt)).limit(1);
-  const lines = est ? await db.select({ seq: estimateLine.seq, subNo: estimateLine.subNo, name: estimateLine.name, damageId: estimateLine.damageId, approved: estimateLine.approved }).from(estimateLine).where(eq(estimateLine.estimateId, est.id)).orderBy(asc(estimateLine.seq)) : [];
+  const lines = est ? await db.select({ seq: estimateLine.seq, subNo: estimateLine.subNo, name: estimateLine.name, damageId: estimateLine.damageId, approved: estimateLine.approved, category: estimateLine.category, laborCode: estimateLine.laborCode, partCode: estimateLine.partCode }).from(estimateLine).where(eq(estimateLine.estimateId, est.id)).orderBy(asc(estimateLine.seq)) : [];
   const used = [...new Set(lines.map((l) => l.damageId).filter((x): x is string => !!x))];
   const damages = used.length ? await db.select().from(roDamage).where(and(eq(roDamage.repairOrderId, roId), inArray(roDamage.id, used))).orderBy(asc(roDamage.seq)) : [];
   const seqOf = new Map(damages.map((d) => [d.id, d.seq]));
+  const dmgOf = new Map(damages.map((d) => [d.id, d]));
+  const grade = await loadGrade(db);
   const o = await techbayOrderOfRo(db, roId);
   const reqs = ((o?.checked as { lines?: { no: number; text: string; skip?: boolean }[] } | null)?.lines ?? []).filter((x) => !x.skip).map((x) => ({ no: x.no, text: x.text }));
   return {
@@ -47,7 +87,12 @@ export async function tabletEstimate(db: Db, roId: string): Promise<TabletEstima
     paint: paintText(r),
     docNo: est?.docNo ?? null,
     damages: damages.map((d) => ({ ...d, sheetWon: null })), // 금액 없음
-    lines: lines.filter((l) => l.approved !== false).map((l) => ({ no: lineNo(l.damageId ? seqOf.get(l.damageId) : null, l.subNo), name: l.name, damageId: l.damageId })),
+    lines: lines
+      .filter((l) => l.approved !== false && !isMaterial(l))
+      .map((l, i) => ({ l, i }))
+      .sort((a, b) => (a.l.damageId === b.l.damageId ? rankOf(a.l) - rankOf(b.l) || a.i - b.i : a.i - b.i))
+      .map(({ l }) => l)
+      .map((l) => ({ no: lineNo(l.damageId ? seqOf.get(l.damageId) : null, l.subNo), name: workText(l, l.damageId ? dmgOf.get(l.damageId) : undefined, grade), damageId: l.damageId })),
     reqs,
   };
 }

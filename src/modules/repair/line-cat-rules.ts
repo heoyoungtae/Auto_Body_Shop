@@ -4,6 +4,7 @@
 //  ② 공임 항목별 구분: 공임 코드마다 구분(처음 값 = 코드 머리로 정하던 그대로, catOf)
 //  ③ 낱말: 코드 없이 손으로 적은 줄(estimate-basis CatWords)
 // 순서: 부품 줄은 늘 부품 → ① → ② → ③(번호 = 적용 차례, 대표 2026-12-08). 이 파일은 순수 함수만 둔다(estimate-rules 가 불러 쓰므로 그쪽을 불러오지 않는다).
+import { baseMethod } from "./method-reg";
 import { GROUP_LABEL, LABOR_CATS, partGroup, type LaborCat, type PartGroup } from "./labor";
 
 /** 줄 종류(공임 코드 머리로 안다) */
@@ -108,7 +109,7 @@ export function ruleMatches(r: CatRule, l: CatLine, d: CatDamage, isSmall: (sub:
   if (r.parts.length && !(group && r.parts.includes(group))) return false;
   if (!hasDamageCond(r)) return true;
   if (!d || (r.parts.length && !r.parts.includes(partGroup(d.part)))) return false;
-  if (r.methods.length && !(r.methods as string[]).includes(d.method)) return false;
+  if (r.methods.length && !(r.methods as string[]).includes(baseMethod(d.method))) return false;
   if (r.scope !== "any" && (d.paintScope === "part" ? "part" : "full") !== r.scope) return false;
   if (r.small !== "any" && isSmall(d.subPart) !== (r.small === "yes")) return false;
   return true;

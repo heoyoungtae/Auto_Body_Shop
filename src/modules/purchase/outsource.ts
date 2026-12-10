@@ -1,6 +1,7 @@
 // 외주(STD-07 8절, F-07-03): 자체 처리 못 하는 작업(프레임 교정·ADAS 보정·유리·전장·휠)을 등록 외주 업체에 의뢰한다.
 // 의뢰서 작성(공장장: 범위·요구 결과·납기·금액) → 승인(전결 '발주·외주') → 의뢰 → (차를 옮기면) 상담원이 고객에게 미리 알리고 반출(시각·주행거리)
 // → 결과(사진·보정 성적서)와 반입 → 공장장이 수용 또는 재작업 요청. 외주 결과도 최종 검사(F-05-01) 대상이다.
+import { baseMethod } from "@/modules/repair/method-reg";
 import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, customer, estimate, estimateLine, outsourceJob, repairOrder, roDamage, supplier, vehicle } from "@/db/schema";
@@ -71,7 +72,7 @@ export async function outsourceSeed(db: Db, roId: string) {
     estimate: e ?? null,
     scope: use.map((l) => l.name).join("\n"),
     amountWon: use.reduce((s, l) => s + l.laborWon, 0),
-    workType: dmg.some((d) => d.calibrate) ? "adas" : dmg.some((d) => d.structural || d.method === "outsource") ? (use.some((l) => l.name.includes("진단")) ? "diag" : "frame") : "",
+    workType: dmg.some((d) => d.calibrate) ? "adas" : dmg.some((d) => d.structural || baseMethod(d.method) === "outsource") ? (use.some((l) => l.name.includes("진단")) ? "diag" : "frame") : "",
   };
 }
 

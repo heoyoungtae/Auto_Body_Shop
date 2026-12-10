@@ -1,7 +1,7 @@
 // 손상 진단(STD-02 5절) — 수리 건 화면 안의 부분. 줄마다 따로 저장하고, 공장장이 확인하면 견적 대기로 넘어간다.
 import type { roDamage } from "@/db/schema";
 import { type CarLook, cellsLabel, sideOfCells } from "@/modules/repair/body-map";
-import { type BodyMark, damageSeverity, DAMAGE_KINDS, diagnosisIssues, hasSeverityBasis, isUnchecked, METHODS, PAINT_LAYERS, partName, SEVERITY_LABEL, TECHBAY_METHOD_REASON } from "@/modules/repair/rules";
+import { type BodyMark, damageSeverity, DAMAGE_KINDS, diagnosisIssues, hasSeverityBasis, isUnchecked, methodChoices, methodName, PAINT_LAYERS, partName, SEVERITY_LABEL, TECHBAY_METHOD_REASON } from "@/modules/repair/rules";
 import { AssistForm } from "../_assist";
 import { CheckGroup, NumberField, SelectField, TextAreaField, TextField } from "../_input";
 import { SubmitButton } from "../_submit";
@@ -52,7 +52,7 @@ function DamageFields({ d, options, others, extra, car, reqs }: { d?: Damage; op
       </div>
       <MethodHint options={options} />
       <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
-        <SelectField help="dmg.method" name="method" defaultValue={d && d.method !== d.suggested ? d.method : ""} placeholder="기준표 제안대로" options={opts(METHODS)} />
+        <SelectField help="dmg.method" name="method" defaultValue={d && d.method !== d.suggested ? d.method : ""} placeholder="기준표 제안대로" options={methodChoices(d?.method).map((m) => ({ value: m.key, label: m.name }))} />
         {/* 도장 범위는 수리 방법 바로 옆(대표 2026-12-02 "부분 도장은 없네?"): 판금+도장·도장만·교환+도장에 쓴다 */}
         <SelectField
           help="dmg.paintScope"
@@ -114,7 +114,7 @@ function Summary({ d, tag, showCells }: { d: Damage; tag?: string; showCells: bo
       {!guess && hasSeverityBasis(d) && <span className="text-[var(--muted)]">정도 {SEVERITY_LABEL[damageSeverity(d)]}</span>}
       <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-2 py-0.5 text-xs font-medium">
         <span className="size-2.5 rounded-full" style={{ background: methodColor(d.method) }} />
-        {METHODS[d.method as keyof typeof METHODS]}
+        {methodName(d.method)}
         {paintsBody(d.method) && <span className="text-[var(--muted)]">· {d.paintScope === "part" ? "부분 도장" : "한판"}</span>}
       </span>
       {d.innerPanel && <Badge>안쪽(내판) 포함</Badge>}

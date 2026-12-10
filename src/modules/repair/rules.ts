@@ -1,5 +1,6 @@
 // 입고 점검(F-02-01) 규칙 — 서버와 화면(저장 전 점검)이 같이 쓴다. 사내 표준서 STD-02 4절.
 // 화면에서도 불러오므로 DB 스키마를 가져오지 않는다(스키마가 여기 값을 쓴다).
+import { isMethodKey, methodOn, METHODS, type BaseMethod } from "./method-reg";
 import { fromLegacy, isPart, kindFit, isView, partLabel, shapeOf, viewsOf, type View } from "./body-map";
 
 /** 사진 자리: 8방향 + 계기판 + 도어 라벨(색상 코드) + 손상 근접·기타 */
@@ -153,11 +154,8 @@ export const PAINT_LAYERS = { none: "도장 손상 없음", clear: "클리어층
 export type PaintLayer = keyof typeof PAINT_LAYERS;
 export const isPaintLayer = (s: string): s is PaintLayer => s in PAINT_LAYERS;
 
-/** 수리 방법. 덴트(PDR)·광택은 하지 않는다(대표 2026-11-22). none = 고치지 않고 안내만(광택 업체 등).
- * paint = 판금 없이 도장만(긁힘 등). 요청·손상에 판금이 없으면 판금 공임이 붙지 않게(대표 2026-12-01) */
-export const METHODS = { partial: "부분 판금+도장", paint: "도장만(판금 없음)", replace: "교환+도장", detach: "탈부착·재조립(도장 없음)", outsource: "외주 진단 후 결정", none: "수리 안 함(다른 업체 안내)" } as const;
-/** 차 그림에서 수리 방법을 나타내는 색(밝은·어두운 화면 모두 읽히는 중간 밝기) */
-export const METHOD_COLORS: Record<keyof typeof METHODS, string> = { partial: "#e08a1e", paint: "#0b84c6", replace: "#d4433b", detach: "#4f8a3c", outsource: "#7a52c7", none: "#8a8f98" };
+// 수리 방법 이름·색·켬끔은 설정 › 견적 기준 › 수리 방법(method-reg.ts, 대표 2026-12-10)
+export { METHODS, METHOD_COLORS, baseMethod, methodName, methodColorOf, methodOn, methodChoices, isMethodKey } from "./method-reg";
 /** 손상 정도(경 1·중 2·심 3): 따로 묻지 않고 크기·깊이·도장 손상·꺾임·파손으로 정한다 */
 export function damageSeverity(d: { sizeCm: number | null; depthMm?: number | null; paintLayer: string; crease?: boolean; broken?: boolean; structural?: boolean }): 1 | 2 | 3 {
   if (d.broken || d.structural || d.crease || d.paintLayer === "metal" || (d.sizeCm ?? 0) >= 25) return 3;
@@ -172,8 +170,10 @@ export const hasSeverityBasis = (d: { sizeCm: number | null; depthMm?: number | 
 export const isUnchecked = (d: { checkedAt?: Date | string | null }) => !d.checkedAt;
 /** 업체(테크베이) 요청 방법을 그대로 쓴 줄의 사유. 요청이 곧 근거라 '제안과 다름'으로 보이지 않는다 */
 export const TECHBAY_METHOD_REASON = "업체(테크베이) 요청 방법";
-export type Method = keyof typeof METHODS;
-export const isMethod = (s: string): s is Method => s in METHODS;
+/** 방법 키: 기본 6가지 또는 설정에서 더한 '<기본>~<번호>' */
+export type Method = BaseMethod | `${BaseMethod}~${number}`;
+/** 쓸 수 있는 방법 키(기본 6가지 + 설정에서 더한 방법) */
+export const isMethod = (s: string): s is Method => isMethodKey(s);
 
 /** 진단 칸에서 고르는 손상 종류(도면 기호와 같은 글자) */
 export const DAMAGE_KINDS = { D: "찌그러짐", S: "긁힘", C: "깨짐·크랙", R: "부식", W: "휠 긁힘", O: "기타" } as const;
@@ -186,7 +186,8 @@ export type DamageFacts = { kind: string; paintLayer: PaintLayer; crease: boolea
  * 덴트·광택은 하지 않으므로 클리어층만 긁혀도 부분 도장을 제안한다. 손님이 원하지 않으면 '수리 안 함'을 고르고 다른 업체를 안내한다(대표 2026-11-22)
  */
 export function suggestMethod(f: DamageFacts): { method: Method; why: string } {
-  if (f.structural) return { method: "outsource", why: "보강재·프레임 손상 의심이나 간격 틀어짐은 외주 진단(STD-07) 후 결정합니다" };
+  if (f.structural && methodOn("outsource")) return { method: "outsource", why: "보강재·프레임 손상 의심이나 간격 틀어짐은 외주 진단(STD-07) 후 결정합니다" };
+  if (f.structural) return { method: "replace", why: "보강재·프레임 손상 의심이나 간격 틀어짐입니다. 외주 진단을 쓰지 않으므로(설정 › 견적 기준 › 수리 방법) 교환+도장을 먼저 보고, 계측이 필요하면 메모에 적습니다" };
   if (f.broken) return { method: "replace", why: "찢어짐·플라스틱 파손은 교환+도장이 우선입니다" };
   if (f.sizeCm != null && f.sizeCm >= 40 && f.kind === "D") return { method: "replace", why: "넓은 변형(40cm 이상)은 복원보다 교환이 나은지 먼저 봅니다" };
   if (f.kind === "S" && (f.paintLayer === "clear" || f.paintLayer === "none")) return { method: "paint", why: "클리어층만 긁혔어도 광택은 하지 않으므로 도장만 합니다(판금 없음). 손님이 원하지 않으면 '수리 안 함'을 고르고 광택 업체를 안내합니다" };
