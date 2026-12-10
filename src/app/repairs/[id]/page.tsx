@@ -370,6 +370,7 @@ export default async function RepairDetail({
             ));
   // 마지막 차수(가장 큰 차수) 견적
   const lastAll = allEstimates.reduce<(typeof allEstimates)[number] | null>((a, e) => (!a || e.rev > a.rev ? e : a), null);
+  const anyNewEst = canWrite && !!lastAll && (lastAll.status === "accepted" || lastAll.status === "partial") && (r.status === "working" || r.status === "estimating");
   const estimatePanel = (show("estimate") && (r.status === "estimating" || estimates.length > 0 || view === "estimate") && (
               <div id="estimates" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
               <Card title="견적" help={{ kind: "panel", id: "ro.estimates" }}>
@@ -377,7 +378,7 @@ export default async function RepairDetail({
                   <ul className="-my-2 divide-y divide-[var(--line)] text-sm">
                     {allEstimates.map((e) => {
                       const role = estRoles[e.id];
-                      const newEst = canWrite && e.id === lastAll?.id && (e.status === "accepted" || e.status === "partial") && (r.status === "working" || r.status === "estimating");
+                      const newEst = anyNewEst && e.id === lastAll?.id;
                       return (
                         <li
                           key={e.id}
@@ -399,18 +400,21 @@ export default async function RepairDetail({
                           )}
                           {role === "current" && <Badge tone="ok">{e.status === "accepted" || e.status === "partial" ? "지금 유효 · 작업 근거" : "지금 견적"}</Badge>}
                           {role === "change" && <Badge tone="warn">변경 견적 · 고객 승인 전</Badge>}
-                          {/* 새 견적(대표 2026-12-10): 승인 끝난 마지막 견적 줄에만, 금액 바로 앞(금액은 모든 줄 맨 오른쪽으로 세로 줄 맞춤) — 변경 견적(새 차수)으로 베낌 */}
-                          {newEst && (
-                            <form action={estimateAction} className="ml-auto">
-                              <input type="hidden" name="roId" value={r.id} />
-                              <input type="hidden" name="estimateId" value={e.id} />
-                              <input type="hidden" name="intent" value="revise" />
-                              <SubmitButton small>새 견적</SubmitButton>
-                            </form>
+                          {/* 금액은 모든 줄 같은 세로 줄(대표 2026-12-10 "금액 줄 맞춰", "앞으로 맞추라"), 새 견적은 맨 오른쪽 끝 — 승인 끝난 마지막 견적 줄에만.
+                              어느 줄이든 새 견적이 있으면 다른 줄도 같은 폭 빈칸을 두어 금액이 한 줄로 선다 */}
+                          <span className="ml-auto tabular-nums">{e.totalWon.toLocaleString("ko-KR")}원</span>
+                          {anyNewEst && (
+                            <span className="flex w-20 justify-end">
+                              {newEst && (
+                                <form action={estimateAction}>
+                                  <input type="hidden" name="roId" value={r.id} />
+                                  <input type="hidden" name="estimateId" value={e.id} />
+                                  <input type="hidden" name="intent" value="revise" />
+                                  <SubmitButton small>새 견적</SubmitButton>
+                                </form>
+                              )}
+                            </span>
                           )}
-                          <span className={`tabular-nums ${newEst ? "" : "ml-auto"}`}>
-                            {e.totalWon.toLocaleString("ko-KR")}원
-                          </span>
                         </li>
                       );
                     })}
