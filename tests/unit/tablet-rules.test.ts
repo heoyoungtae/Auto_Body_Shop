@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { canUnstart, cellState, clockText, needsPlace, normTablet, rscSendsFor, tabletCounts, tapAction, TABLET_DEFAULTS } from "@/modules/repair/tablet-rules";
+
+const A = "11111111-1111-1111-1111-111111111111";
+const B = "22222222-2222-2222-2222-222222222222";
+const t0 = new Date("2026-12-10T00:00:00Z");
+
+describe("작업장 태블릿 규칙", () => {
+  it("처음엔 모두 끔, 전체 화면은 켬", () => {
+    const c = normTablet(undefined);
+    expect(c.on).toBe(false);
+    expect(c.rscSend).toBe("off");
+    expect(c.spSend).toBe(false);
+    expect(c.fullscreen).toBe(true);
+    expect(c).toEqual(TABLET_DEFAULTS);
+    expect(normTablet({ idleMin: 999, rscSend: "x", accounts: [A, A, "bad"] })).toMatchObject({ idleMin: 60, rscSend: "off", accounts: [A] });
+  });
+  it("관제 보내기는 시범 작업자만", () => {
+    expect(rscSendsFor({ rscSend: "pilot", pilot: [A] }, A)).toBe(true);
+    expect(rscSendsFor({ rscSend: "pilot", pilot: [A] }, B)).toBe(false);
+    expect(rscSendsFor({ rscSend: "off", pilot: [A] }, A)).toBe(false);
+  });
+  it("누르면 대기 → 시작 → 끝", () => {
+    const wait = { startedAt: null, endedAt: null, assignee: null };
+    const now = { startedAt: t0, endedAt: null, assignee: A };
+    expect(cellState(wait)).toBe("wait");
+    expect(tapAction(wait, A, { locked: false })).toBe("start");
+    expect(tapAction(wait, A, { locked: true })).toBe("none");
+    expect(tapAction(now, A, { locked: false })).toBe("finish");
+    expect(tapAction(now, B, { locked: false })).toBe("none");
+    expect(canUnstart(now, A)).toBe(true);
+    expect(canUnstart(now, B)).toBe(false);
+    expect(needsPlace("parts")).toBe(false);
+    expect(clockText(72)).toBe("1:12");
+  });
+  it("현황 세기", () => {
+    const n = tabletCounts(
+      [
+        { process: "paint", assignee: null, startedAt: null, endedAt: null },
+        { process: "paint", assignee: A, startedAt: t0, endedAt: null },
+        { process: "sheet", assignee: A, startedAt: t0, endedAt: new Date(t0.getTime() + 1000) },
+      ],
+      A,
+      t0,
+    );
+    expect(n).toEqual({ now: 1, wait: 1, canStart: 1, done: 1, mineNow: 1, mineToday: 1 });
+  });
+});
