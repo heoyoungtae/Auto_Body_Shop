@@ -30,6 +30,7 @@ import {
   SelectField,
   TextAreaField,
   TextField,
+  BareText,
 } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
@@ -64,7 +65,7 @@ import type { CheckedLine } from "@/modules/partner/techbay-items";
 import { dropUnchangedRevisions, listAllEstimates, listEstimates } from "@/modules/repair/estimate";
 import { estimateRoles } from "@/modules/repair/estimate-rules";
 import { ESTIMATE_STATUS_LABEL } from "@/modules/repair/estimate-rules";
-import { createEstimateAction } from "../actions";
+import { createEstimateAction, estimateAction } from "../actions";
 import { IntakeCheck } from "../intake-check";
 import { roProgress, workOrdersOfRo } from "@/modules/repair/work";
 import { WO_STATUS_LABEL, processLabel } from "@/modules/repair/work-rules";
@@ -367,6 +368,8 @@ export default async function RepairDetail({
                 
               </Card>
             ));
+  // 마지막 차수(가장 큰 차수) 견적
+  const lastAll = allEstimates.reduce<(typeof allEstimates)[number] | null>((a, e) => (!a || e.rev > a.rev ? e : a), null);
   const estimatePanel = (show("estimate") && (r.status === "estimating" || estimates.length > 0 || view === "estimate") && (
               <div id="estimates" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40">
               <Card title="견적" help={{ kind: "panel", id: "ro.estimates" }}>
@@ -398,6 +401,15 @@ export default async function RepairDetail({
                           <span className="ml-auto tabular-nums">
                             {e.totalWon.toLocaleString("ko-KR")}원
                           </span>
+                          {/* 새 견적(대표 2026-12-10): 승인 끝난 마지막 견적 줄 맨 오른쪽에만 — 변경 견적(새 차수)으로 베낌 */}
+                          {canWrite && e.id === lastAll?.id && (e.status === "accepted" || e.status === "partial") && (r.status === "working" || r.status === "estimating") && (
+                            <form action={estimateAction}>
+                              <input type="hidden" name="roId" value={r.id} />
+                              <input type="hidden" name="estimateId" value={e.id} />
+                              <input type="hidden" name="intent" value="revise" />
+                              <SubmitButton small>새 견적</SubmitButton>
+                            </form>
+                          )}
                         </li>
                       );
                     })}
@@ -410,12 +422,10 @@ export default async function RepairDetail({
                 )}
                 {r.status === "estimating" &&
                   canWrite &&
-                  !estimates.some((e) => e.status === "draft") && (
+                  !allEstimates.length && (
                     <form action={createEstimateAction} className="mt-3">
                       <input type="hidden" name="id" value={r.id} />
-                      <SubmitButton>
-                        {estimates.length ? "새 차수 견적 쓰기" : "견적 쓰기"}
-                      </SubmitButton>
+                      <SubmitButton>견적 쓰기</SubmitButton>
                     </form>
                   )}
               </Card>
@@ -1100,7 +1110,7 @@ export default async function RepairDetail({
                       </>
                     ) : (
                       <>
-                        <Badge tone="ok">점검 마침</Badge> 고객 서명 생략(설정) ·{" "}
+                        <Badge tone="ok">점검 마침</Badge> 서명 생략(설정) ·{" "}
                       </>
                     )}
                     {fmtTime(r.signedAt)}
@@ -1117,18 +1127,12 @@ export default async function RepairDetail({
                     {r.consent.required ? "있음" : "없음"}
                   </p>
                   {(r.status === "checked" || r.status === "estimating") && canWrite && (
-                    <form
-                      action={reopenAction}
-                      className="space-y-2 border-t border-[var(--line)] pt-3"
-                    >
+                    <form action={reopenAction} className="flex flex-wrap items-center gap-2">
                       <input type="hidden" name="id" value={r.id} />
-                      <TextField
-                        help="ro.reopenReason"
-                        name="reopenReason"
-                        label="다시 점검하는 이유"
-                        required
-                      />
-                      <SubmitButton variant="secondary">다시 점검</SubmitButton>
+                      <BareText help="ro.reopenReason" name="reopenReason" required />
+                      <SubmitButton variant="secondary" small>
+                        ↺ 다시 점검
+                      </SubmitButton>
                     </form>
                   )}
                 </div>
