@@ -75,16 +75,18 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   const byTab: Record<Tab, typeof list> = { wait: [], in: [], done: [] };
   for (const o of list) byTab[stageOf(o)].push(o);
   // 상담만 만든 접수 건(입고 전)의 예상 견적과 다음 할 곳(작업 내용 확인 또는 상담)
-  const waitInfo = new Map<string, { p: TechbayPreview | null; check: boolean; rw: string | null }>();
+  type RwHint = { text: string; sure: boolean } | null;
+  const waitInfo = new Map<string, { p: TechbayPreview | null; check: boolean; rw: RwHint }>();
+  const rwOf = (h: { text: string; words: string[] } | null | undefined): RwHint => (h ? { text: h.text, sure: h.words.length > 0 } : null);
   for (const o of byTab.wait) {
     if (o.o.platform !== "techbay" || !o.o.consultationId) continue;
-    waitInfo.set(o.o.id, { p: await techbayPreview(db, o.o.consultationId).catch(() => null), check: await needsTechbayCheck(db, o.o.consultationId), rw: (await reworkHintOf(db, o.o.consultationId))?.text ?? null });
+    waitInfo.set(o.o.id, { p: await techbayPreview(db, o.o.consultationId).catch(() => null), check: await needsTechbayCheck(db, o.o.consultationId), rw: rwOf(await reworkHintOf(db, o.o.consultationId)) });
   }
   // 재접수(보증 재작업)일 수 있는 주문(대표 2026-12-07): 번호판 옆 표시, 마우스를 올리면 까닭
-  const freshRw = new Map<string, string>();
+  const freshRw = new Map<string, NonNullable<RwHint>>();
   for (const r of fresh) {
     const h = await reworkHintForOrder(db, r);
-    if (h) freshRw.set(r.hashId, h.text);
+    if (h) freshRw.set(r.hashId, rwOf(h)!);
   }
   // 부품대기로 나가 있는 같은 차(재입고, 같은 수리 건 이어 받기, 대표 2026-12-07)
   const backMark = new Map<string, string>();
@@ -140,11 +142,25 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
       </span>
     );
   };
-  /** 예상 금액 칸: 주문 번호와 같은 창을 연다 */
-  const money = (p: TechbayPreview | null | undefined) =>
-    p ? (
+  /**
+   * 예상 금액 칸: 주문 번호와 같은 창을 연다.
+   * 재접수(대표 2026-12-10): 메모에 재접수 낱말·'불량N'이 있으면 0원(보증)과 원래 금액, 지난 수리 건만 걸리면 '보증이면 0원'.
+   * 부품대기 재입고면 견적을 다시 넣지 않으므로 금액 대신 '견적 다시 안 함'
+   */
+  const money = (p: TechbayPreview | null | undefined, rw?: RwHint, back?: boolean) =>
+    back ? (
+      <span className="whitespace-nowrap text-xs text-[var(--muted)]" title="부품대기로 나가 있던 차입니다. 같은 수리 건에 이어 받고 견적은 다시 넣지 않습니다">
+        견적 다시 안 함(이어 받기)
+      </span>
+    ) : p && rw?.sure ? (
+      <span className="whitespace-nowrap tabular-nums" title={`재접수(보증 재작업)로 보입니다: ${rw.text}. 입고 전 확인에서 보증을 고르면 0원으로 만들어집니다`}>
+        <b>0원</b> <span className="text-xs text-[var(--warn)]">보증</span>
+        <span className="text-xs text-[var(--muted)]"> · 원래 {koMoney(p.total)}</span>
+      </span>
+    ) : p ? (
       <span className="whitespace-nowrap tabular-nums">
         <b>{koMoney(p.total)}</b>
+        {rw && <span className="text-xs text-[var(--warn)]" title={`재접수(보증 재작업)일 수 있음: ${rw.text}`}> · 보증이면 0원</span>}
         {p.open > 0 && <span className="text-xs text-[var(--warn)]"> · 확인 필요 {p.open}</span>}
         {p.parts > 0 && <span className="text-xs text-[var(--muted)]"> · 부품값 별도</span>}
       </span>
@@ -287,7 +303,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 return (
                                   <tr key={r.hashId} data-q={[no, r.plateNo, car, reqText(r.items)].join(" ")} className="align-top">
                                     <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTimeLocal(r.requestedAt).slice(5) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId))}{reMark(backMark.get(r.hashId))}{nrTag(nrMark.get(r.hashId))}</td>
+                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId)?.text)}{reMark(backMark.get(r.hashId))}{nrTag(nrMark.get(r.hashId))}</td>
                                     <td className={`${td} text-xs`}>{car || "-"}</td>
                                     <td className={`${td} text-xs`}>
                                       {p ? (
@@ -302,7 +318,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                       <span className="line-clamp-2">{reqText(r.items) || "항목 없음"}</span>
                                     </td>
                                     <td className={`${td} max-w-80 text-xs`}>{estItems(p)}</td>
-                                    <td className={td}>{money(p)}</td>
+                                    <td className={td}>{money(p, freshRw.get(r.hashId), backMark.has(r.hashId))}</td>
                                     <td className="py-1">
                                       {attach.get(r.hashId) ? (
                                         <SubmitButton name="attach" value={`${attach.get(r.hashId)!.consultId}:${r.hashId}`} variant="secondary">
@@ -324,7 +340,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 return (
                                   <tr key={o.o.id} data-q={[no, o.o.plateNo, carOf(o.o.payload), reqText(itemsOf(o.o.payload)), o.customerName, "상담"].join(" ")} className="align-top">
                                     <td className={`${td} whitespace-nowrap text-xs tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTimeLocal(o.o.requestedAt).slice(5) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw)}{reMark(backMark.get(o.o.id))}{nrTag(nrMark.get(o.o.id))}</td>
+                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw?.text)}{reMark(backMark.get(o.o.id))}{nrTag(nrMark.get(o.o.id))}</td>
                                     <td className={`${td} text-xs`}>{carOf(o.o.payload) || "-"}</td>
                                     <td className={`${td} text-xs`}>
                                       {w?.p ? (
@@ -339,7 +355,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                       <span className="line-clamp-2">{reqText(itemsOf(o.o.payload)) || "항목 없음"}</span>
                                     </td>
                                     <td className={`${td} max-w-80 text-xs`}>{estItems(w?.p)}</td>
-                                    <td className={td}>{money(w?.p)}</td>
+                                    <td className={td}>{money(w?.p, w?.rw, backMark.has(o.o.id))}</td>
                                     <td className="py-1">
                                       {go && (
                                         <Link href={go} className={buttonClass()}>

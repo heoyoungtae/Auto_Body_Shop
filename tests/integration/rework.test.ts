@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { asc, eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { complaint, estimate, estimateLine, repairOrder, roDamage } from "@/db/schema";
+import { complaint, estimate, estimateLine, notification, portalOrder, repairOrder, roDamage } from "@/db/schema";
 import { createBusinessCustomer } from "@/modules/customer/service";
 import { importTechbayOrders, techbayLogin, techbayRequestCode } from "@/modules/partner/service";
-import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
+import { confirmTechbayCheck, techbayCheckView } from "@/modules/partner/techbay-check";
 import { startRepair } from "@/modules/repair/service";
 import { runTechbayFast } from "@/modules/repair/techbay-fast";
 import { getEstimate, reworkEstimate, setLineWarranty, submitEstimate } from "@/modules/repair/estimate";
@@ -113,5 +113,50 @@ describe("보증 재작업", () => {
     await setLineWarranty(db, advisor(), r.id, l.id, false, now);
     g = await getEstimate(db, r.id);
     expect(g.lines.find((x) => x.id === l.id)).toMatchObject({ laborWon: l.laborWon, warrantyWon: null });
+  });
+
+  it("재접수 메모 '불량N'·'사유N'(대표 2026-12-10): 불량 줄만 보증, 메모에만 있는 불량 줄 더함, 까닭·흠 종류 자동, 사유에만 있는 부위 알림", async () => {
+    await db.insert(policySetting).values({ key: "simple.techbay_fast", value: 1, effectiveFrom: "2000-01-02", reason: "시험", changedBy: ids.owner });
+    const memo = "불량1 : 운전석 앞 도어 - 한판도색 불량2 : 조수석 앞 도어 - 한판도색 사유1 : 운 앞 도어, 운 앞 휀다 조수석대비 밝은 도장면 조색작업 필요 12/11 (금) 까지 필히 반납 부탁드립니다.";
+    const f = fakeTechbay(memo);
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", bizNo: "220-81-62517", contactName: "김과장", taxEmail: "tax@example.com", payTerm: "next_day", payDay: 10, creditLimitWon: 1_000_000, invoiceMode: "monthly", portal: "techbay", portalUrl: "", portalNote: "" });
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["ord9"], f, now);
+    // 설정 낱말에 없어도 '불량1'·'사유1'로 재접수를 알아본다
+    const hint = await reworkHintOf(db, made.consultId, now);
+    expect(hint?.words).toEqual(expect.arrayContaining(["불량1", "사유1"]));
+    // 요1 본넷, 요2 운전석 앞 도어(불량1), 요3 메모에만 있던 불량2
+    const view = await techbayCheckView(db, made.consultId);
+    expect(view!.items.map((x) => x.bad ?? null)).toEqual([null, 1, 2]);
+    expect(view!.items[2]).toMatchObject({ content: "조수석 앞 도어 - 한판도색", fromMemo: true });
+    await confirmTechbayCheck(db, advisor(), made.consultId, {}, [], now, { mode: "part", priorRoId: "", reason: "", via: "", from: "" });
+    const [o] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, made.consultId));
+    const ck = o.checked as unknown as { lines: { no: number; bad?: number; fromMemo?: boolean }[]; rework: { badReqs: number[]; defectGuess: string } };
+    expect(ck.rework.badReqs).toEqual([2, 3]);
+    expect(ck.rework.defectGuess).toBe("색 차이");
+    expect(ck.lines.find((l) => l.no === 3)).toMatchObject({ bad: 2, fromMemo: true });
+    // 사유에만 있는 부위(운전석 앞 펜더) → 공장장 알림
+    const ns = await db.select().from(notification).where(eq(notification.dedupeKey, `rework-extra-${made.consultId}`));
+    expect(ns.length).toBeGreaterThan(0);
+    expect(ns[0].title).toContain("앞펜더");
+    const { id: roId } = await startRepair(db, ids.advisor, made.consultId, now);
+    const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const w = r.rework as Rework;
+    expect(w).toMatchObject({ mode: "part", via: "app", badReqs: [2, 3], defectGuess: "색 차이" });
+    expect(w.reason).toMatch(/^사유1: 운 앞 도어/);
+    // 까닭을 메모에서 채웠으니 할 일에 남지 않는다
+    expect((await reworkTodos(db)).map((x) => x.roId)).not.toContain(roId);
+    const fast = await runTechbayFast(db, advisor(), roId, now);
+    const ls = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, fast.estimateId!));
+    const ds = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId));
+    const reqOf = new Map(ds.map((d) => [d.id, d.reqNos]));
+    const byReq = (n: number) => ls.filter((l) => l.damageId && reqOf.get(l.damageId)?.includes(n));
+    expect(byReq(1).length).toBeGreaterThan(0);
+    expect(byReq(1).every((l) => l.warrantyWon == null)).toBe(true);
+    for (const n of [2, 3]) {
+      expect(byReq(n).length).toBeGreaterThan(0);
+      expect(byReq(n).every((l) => l.warrantyWon != null && l.laborWon === 0)).toBe(true);
+    }
   });
 });

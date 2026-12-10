@@ -47,8 +47,22 @@ export async function reworkModeOf(db: Db, roId: string) {
   const [r] = await db.select({ rework: repairOrder.rework }).from(repairOrder).where(eq(repairOrder.id, roId));
   return (r?.rework as Rework | null)?.mode ?? null;
 }
-/** 전부 보증 수리 건이면 새로 만드는 줄도 보증 0원으로(대표 2026-12-07) */
-const byMode = <T extends LineDraft>(lines: T[], mode: Rework["mode"] | null) => (mode === "all" ? lines.map((l) => toWarranty(l)) : lines);
+/**
+ * 새로 만드는 줄 가운데 보증 0원으로 둘 줄(대표 2026-12-07): 전부 보증이면 모두,
+ * 일부 보증이면 재접수 메모 '불량N' 요청 줄(진단 줄 req_nos)에서 나온 줄만(대표 2026-12-10)
+ */
+async function warrantyPick(db: Db, roId: string): Promise<(l: { damageId?: string | null }) => boolean> {
+  const [r] = await db.select({ rework: repairOrder.rework }).from(repairOrder).where(eq(repairOrder.id, roId));
+  const w = r?.rework as Rework | null;
+  if (!w) return () => false;
+  if (w.mode === "all") return () => true;
+  const bad = new Set(w.badReqs ?? []);
+  if (!bad.size) return () => false;
+  const ds = await db.select({ id: roDamage.id, reqNos: roDamage.reqNos }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
+  const ids = new Set(ds.filter((d) => (d.reqNos ?? []).some((n) => bad.has(n))).map((d) => d.id));
+  return (l) => !!l.damageId && ids.has(l.damageId);
+}
+const byMode = <T extends LineDraft>(lines: T[], pick: (l: T) => boolean) => lines.map((l) => (pick(l) ? toWarranty(l) : l));
 
 export class EstimateError extends UserError {}
 
@@ -164,7 +178,7 @@ export async function createEstimate(db: Db, actor: Actor, roId: string, now = n
   const grade: PaintGrade = gradeOf(v);
   // 단가는 저절로 고른다(대표 결정 2026-12-01): 보험 건은 보험사 계약 단가, 업체 단가표가 있는 업체는 입고일의 업체 단가, 그 밖은 기본 공임 기준표
   const rc = await rateContext(db, roId, now);
-  const lines = byMode(buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner, ...(await autoArgs(db))), await reworkModeOf(db, roId));
+  const lines = byMode(buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner, ...(await autoArgs(db))), await warrantyPick(db, roId));
   const rate = rateFields(rc);
   return db.transaction(async (tx) => {
     const docNo = await branchDocNo(tx, "ES", now, r.branchId);
@@ -782,7 +796,7 @@ export async function syncEstimateWithDiagnosis(db: Db, actorId: string, roId: s
   const { remove, add } = diagnosisDiff(lines, want, ids);
   if (remove.length) await db.delete(estimateLine).where(inArray(estimateLine.id, remove.map((l) => l.id)));
   let seq = Math.max(0, ...lines.map((l) => l.seq));
-  const addW = byMode(add, await reworkModeOf(db, roId));
+  const addW = byMode(add, await warrantyPick(db, roId));
   if (addW.length) await db.insert(estimateLine).values(addW.map((l) => ({ ...l, estimateId: target.id, seq: ++seq })));
   await recalc(db, target.id);
   await writeAudit(db, { actorId, action: "estimate.sync_diagnosis", entityType: "estimate", entityId: target.docNo, after: { mode: target.mode, from: latest.docNo, removed: remove.map((l) => l.name), added: add.map((l) => l.name) } });
@@ -955,7 +969,7 @@ export async function reworkEstimate(db: Db, actor: Actor, roId: string, drop: s
   const keep = lines.filter((l) => !gone.includes(l));
   const { add } = diagnosisDiff(keep, want, new Set(damages.map((d) => d.id)));
   let seq = Math.max(0, ...keep.map((l) => l.seq));
-  const addW = byMode(add, mode);
+  const addW = byMode(add, await warrantyPick(db, roId));
   if (addW.length) await db.insert(estimateLine).values(addW.map((l) => ({ ...l, estimateId: t.id, seq: ++seq })));
   if (mode === "all")
     for (const l of keep.filter((x) => x.warrantyWon == null)) {
