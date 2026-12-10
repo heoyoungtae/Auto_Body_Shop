@@ -3,6 +3,7 @@
 import type { roDamage } from "@/db/schema";
 import {
   type CarLook,
+  pathBox,
   viewDefsOf,
   viewsOf,
   type View,
@@ -194,16 +195,6 @@ function TaskBox({
 }
 
 /** 탈부착 파츠 그림: 차 그림에서 그 부위만 오려 낸다. 앞·뒤 부품은 앞·뒷모습, 옆 부품은 그쪽 옆모습 */
-/** path 글의 숫자로 대략 상자(직선 경로만 — 오려 낸 모양은 M·L 뿐) */
-function pathBox(d: string): [number, number, number, number] {
-  const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
-  const xs = n.filter((_, i) => i % 2 === 0);
-  const ys = n.filter((_, i) => i % 2 === 1);
-  const x0 = Math.min(...xs);
-  const y0 = Math.min(...ys);
-  return [x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0];
-}
-
 function PartCut({
   part,
   car,
