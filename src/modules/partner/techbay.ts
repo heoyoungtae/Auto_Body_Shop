@@ -241,6 +241,28 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
   };
 }
 
+/** 우리 결과(pending·fail·done·"") → 상품화 앱 결과 값(대표 2026-12-10, 상품화 앱 화면 코드에서 읽음) */
+export const SP_RESULT: Record<string, "parts_pending" | "impossible" | "completed" | null> = { pending: "parts_pending", fail: "impossible", done: "completed", "": null };
+export type SpItemEdit = { result: string; memo: string; addIds: (string | number)[] };
+/**
+ * 결과보고서 저장 몸통: 상품화 앱 '저장'과 같게 모든 묶음·항목을 차례대로 보낸다.
+ * 우리가 고친 항목(edits, 항목 hash_id 열쇠)만 바꾸고, 나머지는 그쪽 값 그대로. 결과·특이사항은 우리 값이 비었으면 그쪽 값 유지, 사진은 그쪽 것 + 새로 올린 것
+ */
+export function resultPatchBody(det: Record<string, unknown>, edits: Map<string, SpItemEdit>) {
+  const groups = (Array.isArray(det.groups) ? det.groups : []).map((g) => {
+    const items = (Array.isArray((g as Record<string, unknown>)?.items) ? ((g as Record<string, unknown>).items as Record<string, unknown>[]) : []).map((it) => {
+      const old = { hash_id: it.hash_id, result: (it.result ?? null) as string | null, result_memo: (it.result_memo ?? null) as string | null, result_media_file_ids: (Array.isArray(it.result_media_files) ? it.result_media_files : []).map((m) => (m && typeof m === "object" ? (m as Record<string, unknown>).id : m)).filter((x) => x !== undefined && x !== null) };
+      const e = edits.get(String(it.hash_id ?? ""));
+      if (!e) return old;
+      const r = SP_RESULT[e.result] ?? null;
+      return { ...old, result: r ?? old.result, result_memo: e.memo.trim() ? e.memo.trim() : old.result_memo, result_media_file_ids: [...old.result_media_file_ids, ...e.addIds.filter((x) => !old.result_media_file_ids.includes(x))] };
+    });
+    return { items };
+  });
+  const res = det.result && typeof det.result === "object" ? (det.result as Record<string, unknown>) : {};
+  return { revision: det.revision, groups, result_accident_repairs: res.accident_repairs ?? det.result_accident_repairs ?? [] };
+}
+
 export type TechbayDeps = {
   fetch?: typeof fetch;
   url: string;
@@ -461,5 +483,54 @@ export function createTechbay(deps: TechbayDeps) {
     return { sent: true, state };
   }
 
-  return { status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, listIds, listBrief };
+  /** 주문 상세 그대로(로그인 없으면 null) — 결과보고서 보내기 전에 판(revision)·항목을 읽는다 */
+  async function orderRaw(hashId: string): Promise<Record<string, unknown> | null> {
+    const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+    if (!d) return null;
+    const bad = techbayDetailShape(d.data);
+    if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 상세 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
+    return (d.data ?? {}) as Record<string, unknown>;
+  }
+
+  /**
+   * 결과 사진·동영상 하나 올리기(상품화 앱 화면과 같은 순서): 자리 만들기 → 저장소에 올리기 → 올림 끝 → 처리 끝날 때까지(1초마다 60초) 기다림.
+   * 로그인이 없으면 null, 되면 그쪽 파일 번호
+   */
+  async function uploadResultMedia(orderHash: string, fileName: string, kind: "photo" | "video", bytes: Uint8Array, contentType: string, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<string | number | null> {
+    const made = await authed("/car_media_files/", "POST", { reconditioning_order_hash_id: orderHash, file_name: fileName, category: kind === "video" ? "reconditioning_order_item_result_video" : "reconditioning_order_item_result_image" });
+    if (!made) return null;
+    const m = (made.data ?? {}) as Record<string, unknown>;
+    if (m.id === undefined || m.id === null || typeof m.upload_url !== "string") throw new TechbayShapeError("상품화 앱 사진 올리기 답의 모양이 바뀌었습니다(id·upload_url 없음)");
+    const up = new URL(m.upload_url);
+    if (up.protocol !== "https:") throw new TechbayError("사진 올릴 주소가 https 가 아닙니다");
+    let put: Response;
+    try {
+      put = await doFetch(up.href, { method: "PUT", headers: { "Content-Type": contentType, "x-amz-acl": "public-read" }, body: bytes as unknown as BodyInit, signal: AbortSignal.timeout(120000) });
+    } catch {
+      throw new TechbayError("사진 저장소에 올리지 못했습니다(인터넷 연결 확인)");
+    }
+    if (!put.ok) throw new TechbayError(`사진 저장소가 올리기를 거절했습니다(${put.status})`);
+    const id = m.id as string | number;
+    const done = await authed(`/car_media_files/${encodeURIComponent(String(id))}/complete_upload/`, "POST", {});
+    if (!done) return null;
+    const task = ((done.data ?? {}) as Record<string, unknown>).process_task_id;
+    if (task === undefined || task === null) return id;
+    for (let i = 0; i < 60; i++) {
+      const p = await authed(`/car_media_files/${encodeURIComponent(String(id))}/process/${encodeURIComponent(String(task))}/`);
+      if (!p) return null;
+      const st = String(((p.data ?? {}) as Record<string, unknown>).status ?? ((p.data ?? {}) as Record<string, unknown>).state ?? "").toLowerCase();
+      if (/fail|error/.test(st)) throw new TechbayError("상품화 앱이 사진 처리를 못 했습니다");
+      if (!/pending|progress|started|queued|retry|received/.test(st)) return id;
+      await wait(1000);
+    }
+    throw new TechbayError("상품화 앱 사진 처리가 60초 안에 끝나지 않았습니다");
+  }
+
+  /** 결과보고서 저장(상품화 앱 '저장'과 같은 PATCH). 로그인이 없으면 null */
+  async function saveResult(hashId: string, body: unknown) {
+    const r = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`, "PATCH", body);
+    return r ? true : null;
+  }
+
+  return { status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, listIds, listBrief, orderRaw, uploadResultMedia, saveResult };
 }

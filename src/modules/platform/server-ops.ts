@@ -503,6 +503,8 @@ export async function agentReport(
   void import("@/modules/partner/service").then((m) => m.techbayWatchTick(db, now)).catch(() => {});
   // 입고완료 뒤 관제에서 차량 정보 채우기(대표 2026-12-04): 설정 간격마다, 대상 차가 있을 때만 읽는다
   void import("@/modules/partner/rsc-service").then((m) => m.rscFillTick(db, now)).catch(() => {});
+  // 작업장 결과보고서 → 상품화 앱 보내기(대표 2026-12-10): 설정이 켜져 있고 보낼 차례가 있을 때만
+  void import("@/modules/repair/work-report-send").then((m) => m.workReportSendTick(db, now)).catch(() => {});
   // 담당 미정 공정 자동 배정(대표 2026-12-05): 10분마다, 자동 지시서가 켜져 있을 때만
   void import("@/modules/repair/work").then((m) => m.fillUnassignedTick(db, now)).catch(() => {});
   // 파츠×작업(대표 2026-12-05): 아무도 안 잡은 칸 알림(10분마다), 관제 기록 학습(매일 새벽), 새 기준 소급(켜져 있고 아직 안 했으면 30건씩)
