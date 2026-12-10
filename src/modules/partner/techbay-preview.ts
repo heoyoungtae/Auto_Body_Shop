@@ -20,6 +20,7 @@ import { carOf } from "@/modules/repair/body-map";
 import type { TechbayOrder } from "./techbay";
 import { loadRules, loadWords, techbayCheckView } from "./techbay-check";
 import { resolveCheck, type CheckedLine } from "./techbay-items";
+import { withMemoBad } from "./rework-memo";
 
 /** 예상 견적 한 줄(견적 항목) */
 export type PreviewLine = { name: string; category: LineCategory; categoryLabel: string; won: number; noRate: boolean; part: boolean };
@@ -140,10 +141,11 @@ export async function techbayOrderPreviews(db: Db, customerId: string, orders: T
   if (!orders.length) return out;
   const [words, rules] = await Promise.all([loadWords(db), loadRules(db)]);
   for (const o of orders) {
-    if (!o.items.length) continue;
+    const items = withMemoBad(o.items, o.memo);
+    if (!items.length) continue;
     const [same] = o.plateNo ? await db.select().from(vehicle).where(eq(vehicle.plateNo, normalizePlate(o.plateNo))) : [];
     const v: Car = same ?? { maker: o.make, model: o.model };
-    const r = resolveCheck(o.items, {}, words, carOf(v).body, rules);
+    const r = resolveCheck(items, {}, words, carOf(v).body, rules);
     out.set(o.hashId, await previewWith(db, r, customerId, v, "self", false, now));
   }
   return out;

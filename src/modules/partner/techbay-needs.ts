@@ -13,7 +13,7 @@ export function memoLines(memo: string): MemoLine[] {
     .replace(/\s*(<[^>]{1,30}>)\s*/g, "\n$1 ")
     .replace(/\s+(?=\d{1,2}\s*\/\s*\d{1,2}\s*(\(|까지|반납))/g, "\n")
     .replace(/(니다|세요|바랍니다|해요)\.\s*/g, "$1.\n")
-    .replace(/\s+(?=(누락|사유)\s*\d+\s*:)/g, "\n")
+    .replace(/\s+(?=(누락|사유|불량)\s*\d+\s*[:：])/g, "\n")
     .replace(/\s+(?=\d{1,2}\.\s)/g, "\n");
   const out: MemoLine[] = [];
   for (const raw of t.split("\n")) {

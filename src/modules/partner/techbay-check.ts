@@ -9,7 +9,7 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { carOf, type CarLook } from "@/modules/repair/body-map";
+import { carOf, partLabel, type CarLook } from "@/modules/repair/body-map";
 import {
   type CheckedLine,
   checkCount,
@@ -30,6 +30,7 @@ import {
 } from "./techbay-items";
 import { cleanOverrides, normWord, ruleRow, RULE_ROWS, type RuleOverrides } from "./techbay-rule-set";
 import { notifyRole } from "@/modules/platform/notify";
+import { extraParts, reasonFromMemo, reworkMemo, withMemoBad } from "./rework-memo";
 
 export class TechbayCheckError extends UserError {}
 type Actor = { id: string; roles: readonly Role[] };
@@ -115,7 +116,32 @@ export async function restoreRules(db: Db, actor: Actor, at: string, now = new D
 }
 export const RULE_KEYS = RULE_ROWS.map((r) => r.key);
 
-type Items = { type: string; content: string; hashId?: string }[];
+type Items = { type: string; content: string; hashId?: string; bad?: number; fromMemo?: boolean }[];
+const memoOfPayload = (payload: unknown) => {
+  const m = (payload as { memo?: unknown } | null)?.memo;
+  return typeof m === "string" ? m : "";
+};
+
+/**
+ * 재접수 메모 풀이(입고 전 확인 화면·확인 마칠 때): 불량 줄 번호, 사유 → 까닭 처음 값·흠 종류 짐작,
+ * 사유에만 있는 부위(요청 줄이 맡지 않은 부위). 부위는 요청 줄과 같은 규칙(parseLine)으로 읽는다
+ */
+export function reworkMemoOf(view: { order: { payload: unknown }; items: Items; words: Word[]; rules: RuleOverrides; car: CarLook }, lines: { no: number; items: LineItem[]; skip?: boolean }[], defectOf: (text: string) => string | null) {
+  const m = reworkMemo(memoOfPayload(view.order.payload));
+  if (!m.bad.length && !m.why.length) return null;
+  const whyParts = m.why.flatMap((w) => parseLine(0, "", w.text, { words: view.words, body: view.car.body, rules: view.rules }).items.map((i) => i.part));
+  const reqParts = lines.filter((l) => !l.skip).flatMap((l) => l.items.map((i) => i.part));
+  const extra = extraParts(whyParts, reqParts);
+  return {
+    bad: m.bad,
+    why: m.why,
+    badReqs: view.items.flatMap((x, i) => (x.bad != null ? [i + 1] : [])),
+    memoOnly: view.items.flatMap((x, i) => (x.fromMemo ? [i + 1] : [])),
+    reason: reasonFromMemo(m),
+    defect: defectOf(m.why.map((w) => w.text).join(" ")),
+    extra: extra.map((p) => partLabel(p)),
+  };
+}
 const itemsOf = (payload: unknown): Items => {
   const it = (payload as { items?: unknown } | null)?.items;
   return Array.isArray(it) ? it.filter((x): x is Items[number] => typeof x?.content === "string" && !!x.content.trim()).map((x) => ({ type: String(x.type ?? ""), content: x.content.trim(), ...(x.hashId ? { hashId: String(x.hashId) } : {}) })) : [];
@@ -140,7 +166,8 @@ export async function techbayCheckView(db: Db, consultationId: string) {
   const [v] = c.vehicleId ? await db.select().from(vehicle).where(eq(vehicle.id, c.vehicleId)) : [];
   const car: CarLook = carOf(v);
   const words = await loadWords(db);
-  const items = itemsOf(o.payload);
+  // 재접수 메모의 '불량N' 줄도 요청 줄로(작업 항목에 없으면 끝에 더함, 대표 2026-12-10)
+  const items = withMemoBad(itemsOf(o.payload), memoOfPayload(o.payload));
   const rules = await loadRules(db);
   // 배운 답(대표 2026-12-07): 같은 문장에 직원이 매번 고른 것을 처음 값으로 채운다(직원이 바꿀 수 있음). 고리를 피하려 동적으로 불러온다
   const L = await import("@/modules/learn/classify-learn-store");
@@ -153,7 +180,7 @@ export async function techbayCheckView(db: Db, consultationId: string) {
  * 확인 마치기: 줄마다 고른 것을 서버에서 다시 풀어 보고, 남은 줄이 있으면 막는다.
  * remember: 고쳐 적어 알아본 줄 가운데 '다음부터 이렇게 알아듣기'를 고른 줄 번호.
  */
-export type CheckRework = { mode: string; priorRoId: string; reason: string; via: string; from: string };
+export type CheckRework = { mode: string; priorRoId: string; reason: string; via: string; from: string; badReqs?: number[]; defectGuess?: string | null };
 export async function confirmTechbayCheck(db: Db, actor: Actor, consultationId: string, decisions: Record<number, LineDecision>, remember: number[] = [], now = new Date(), rework?: CheckRework | null) {
   if (!can(actor, "consult.write") && !can(actor, "repair.write")) throw new TechbayCheckError("상담·입고를 하는 사람만 확인합니다");
   const view = await techbayCheckView(db, consultationId);
@@ -183,10 +210,20 @@ export async function confirmTechbayCheck(db: Db, actor: Actor, consultationId: 
   // 보증 재작업(대표 2026-12-07): 여기서 고르면 입고할 때 수리 건에 넘어가고 견적 줄이 0원(보증)으로 만들어진다
   const rw = rework && rework.mode && rework.mode !== "none" ? rework : null;
   if (rw && !["all", "part"].includes(rw.mode)) throw new TechbayCheckError("보증 재작업 방식을 다시 골라 주세요");
-  const checked = { at: now.toISOString(), by: actor.id, lines: r.lines.map((l) => ({ ...l, ...(view.items[l.no - 1]?.hashId ? { ext: view.items[l.no - 1].hashId } : {}) })), ...(rw ? { rework: rw } : {}) };
+  const itemOf = (no: number) => view.items[no - 1];
+  const lines = r.lines.map((l) => ({ ...l, ...(itemOf(l.no)?.hashId ? { ext: itemOf(l.no)!.hashId } : {}), ...(itemOf(l.no)?.bad != null ? { bad: itemOf(l.no)!.bad } : {}), ...(itemOf(l.no)?.fromMemo ? { fromMemo: true } : {}) }));
+  // 재접수 메모: 불량 줄 번호를 보증 재작업에 넘기고(일부 보증이면 이 줄만 보증), 사유에만 있는 부위는 공장장에게 알린다
+  const { loadReworkConfig } = await import("@/modules/repair/rework-store");
+  const { guessDefect } = await import("@/modules/repair/rework-rules");
+  const rcfg = await loadReworkConfig(db);
+  const rm = reworkMemoOf(view, lines, (t) => guessDefect(t, rcfg));
+  const rwFull = rw ? { ...rw, badReqs: rw.badReqs?.length ? rw.badReqs : (rm?.badReqs ?? []), defectGuess: rw.defectGuess ?? rm?.defect ?? null } : null;
+  const checked = { at: now.toISOString(), by: actor.id, lines, ...(rwFull ? { rework: rwFull } : {}) };
   await db.update(portalOrder).set({ checked }).where(eq(portalOrder.id, view.order.id));
   const n = checkCount(r.lines);
-  await writeAudit(db, { actorId: actor.id, action: "techbay.check", entityType: "consultation", entityId: c.docNo, after: { ...n, learned: learned.map((w) => w.word), ...(rw ? { rework: rw.mode } : {}) } });
+  await writeAudit(db, { actorId: actor.id, action: "techbay.check", entityType: "consultation", entityId: c.docNo, after: { ...n, learned: learned.map((w) => w.word), ...(rw ? { rework: rw.mode } : {}), ...(rm?.memoOnly.length ? { memoBad: rm.memoOnly } : {}) } });
+  if (rm?.extra.length)
+    await notifyRole(db, "plant_manager", `재접수 사유에만 있는 부위 ${rm.extra.length}곳(${rm.extra.join(", ")}): ${view.plateNo} 상담 ${c.docNo}. 요청 줄에는 없습니다. 테크베이에 다시 고칠 부위인지 확인하세요`, `rework-extra-${consultationId}`, `/consults/${consultationId}`);
   return { ...n, learned: learned.length };
 }
 

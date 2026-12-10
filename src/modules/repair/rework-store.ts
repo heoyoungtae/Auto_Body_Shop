@@ -11,6 +11,7 @@ import { notifyRole } from "@/modules/platform/notify";
 import { seoulDate } from "@/modules/platform/time";
 import {
   cleanReworkConfig,
+  guessDefect,
   hintText,
   isReworkMode,
   isReworkVia,
@@ -24,6 +25,7 @@ import {
   type ReworkConfig,
 } from "./rework-rules";
 import { currentOut } from "./parts-out-rules";
+import { reasonFromMemo, reworkMemo } from "@/modules/partner/rework-memo";
 
 export class ReworkError extends UserError {}
 type Actor = { id: string; roles: readonly Role[] };
@@ -68,6 +70,14 @@ export async function vehicleRos(db: Db, vehicleId: string, exceptRoId?: string 
   });
 }
 
+/** 메모 낱말 + 재접수 메모 표시('불량1'·'사유1', 대표 2026-12-10: 설정 낱말을 예전에 저장해 '불량'이 없어도 잡는다) */
+function memoWords(memo: string | null | undefined, list: readonly string[]) {
+  const hits = memoHits(memo, list);
+  const m = reworkMemo(memo);
+  const tags = [...m.bad.map((b) => `불량${b.no}`), ...m.why.map((w) => `사유${w.no}`)].filter((t) => !hits.includes(t));
+  return [...hits, ...tags];
+}
+
 /** 상담(테크베이 주문)이 재접수로 보이는가: 메모 낱말·같은 차 보증 기간 안 지난 수리 건 */
 export async function reworkHintOf(db: Db, consultationId: string, now = new Date()) {
   const cfg = await loadReworkConfig(db);
@@ -75,7 +85,7 @@ export async function reworkHintOf(db: Db, consultationId: string, now = new Dat
   const [c] = await db.select({ vehicleId: consultation.vehicleId }).from(consultation).where(eq(consultation.id, consultationId));
   const [o] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.consultationId, consultationId));
   const [own] = await db.select({ id: repairOrder.id }).from(repairOrder).where(eq(repairOrder.consultationId, consultationId));
-  const words = memoHits((o?.payload as { memo?: string } | null)?.memo, cfg.words);
+  const words = memoWords((o?.payload as { memo?: string } | null)?.memo, cfg.words);
   // 부품대기로 나가 있는 수리 건은 재입고(이어 받기)라 보증 재작업 후보에서 뺀다(대표 2026-12-07)
   const prior = c?.vehicleId ? priorInWarranty((await vehicleRos(db, c.vehicleId, own?.id)).filter((p) => !p.out), seoulDate(now)) : [];
   if (!words.length && !prior.length) return null;
@@ -86,7 +96,7 @@ export async function reworkHintOf(db: Db, consultationId: string, now = new Dat
 export async function reworkHintForOrder(db: Db, o: { plateNo: string; memo?: string | null }, now = new Date()) {
   const cfg = await loadReworkConfig(db);
   if (!cfg.on) return null;
-  const words = memoHits(o.memo, cfg.words);
+  const words = memoWords(o.memo, cfg.words);
   const plate = (o.plateNo ?? "").replace(/\s/g, "");
   const [v] = plate ? await db.select({ id: vehicle.id }).from(vehicle).where(eq(vehicle.plateNo, plate)) : [];
   const prior = v ? priorInWarranty((await vehicleRos(db, v.id)).filter((p) => !p.out), seoulDate(now)) : [];
@@ -102,7 +112,7 @@ export async function notifyReworkHint(db: Db, consultationId: string, docNo: st
   return h;
 }
 
-export type ReworkInput = { mode: string; priorRoId: string; reason: string; via: string; from: string };
+export type ReworkInput = { mode: string; priorRoId: string; reason: string; via: string; from: string; badReqs?: number[]; defectGuess?: string | null };
 
 /**
  * 보증 재작업으로 정하기(입고 전 확인에서 고른 것, 또는 수리 건 화면). 불만 처리부(F-06-02)에 자동 접수하고
@@ -110,11 +120,21 @@ export type ReworkInput = { mode: string; priorRoId: string; reason: string; via
  */
 export async function setRework(db: Db, actor: Actor, roId: string, input: ReworkInput, now = new Date()) {
   if (!can(actor, "repair.write") && !can(actor, "consult.write")) throw new ReworkError("상담·입고를 하는 사람이 정합니다");
-  const reason = clean(input.reason);
+  let reason = clean(input.reason);
   const issues = reworkIssues({ mode: input.mode, via: input.via, reason: reason ?? "" });
   if (issues.length) throw new ReworkError(issues.join(" / "));
   const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
   if (!r) throw new ReworkError("없는 수리 건입니다");
+  // 처음 정할 때 까닭을 비웠고 주문 메모에 '사유N'이 있으면 그 글을 까닭으로(들은 곳 '그쪽 앱', 대표 2026-12-10)
+  let via = input.via;
+  if (!reason && !r.rework) {
+    const [o] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.consultationId, r.consultationId));
+    const memoReason = reasonFromMemo(reworkMemo((o?.payload as { memo?: string } | null)?.memo));
+    if (memoReason) {
+      reason = memoReason.slice(0, 1000);
+      via ||= "app";
+    }
+  }
   if (r.status === "delivered" || r.status === "cancelled") throw new ReworkError("출고·취소한 수리 건은 바꾸지 않습니다");
   let prior: { id: string; docNo: string } | null = null;
   if (clean(input.priorRoId)) {
@@ -129,12 +149,14 @@ export async function setRework(db: Db, actor: Actor, roId: string, input: Rewor
     priorRoId: prior?.id ?? null,
     priorDocNo: prior?.docNo ?? null,
     reason,
-    via: isReworkVia(input.via) ? input.via : null,
+    via: isReworkVia(via) ? via : null,
     from: clean(input.from),
     at: now.toISOString(),
     by: actor.id,
     complaintId: old?.complaintId ?? null,
     defects: old?.defects ?? {},
+    badReqs: input.badReqs?.length ? [...new Set(input.badReqs)].slice(0, 50) : (old?.badReqs ?? []),
+    defectGuess: clean(input.defectGuess) ?? old?.defectGuess ?? null,
   };
   // 불만 처리부: 처음 정할 때 한 번 접수, 까닭을 나중에 적으면 접수 단계일 때 내용을 채운다
   next.complaintId = await syncComplaint(db, actor, r, next, now);
@@ -225,7 +247,11 @@ export async function reworkView(db: Db, roId: string, now = new Date()) {
   const prior = w?.priorRoId ? await priorWorkOf(db, w.priorRoId) : null;
   const [cp] = w?.complaintId ? await db.select({ id: complaint.id, docNo: complaint.docNo, status: complaint.status }).from(complaint).where(eq(complaint.id, w.complaintId)) : [];
   const byName = w?.by ? (await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, w.by)))[0]?.name : null;
-  return { rework: w, byName: byName ?? null, hint, ros, prior, complaint: cp ?? null, defectList: cfg.defects };
+  // 재접수 메모(대표 2026-12-10): 사유 글 → 까닭 처음 값·흠 종류 짐작(직원이 저장해야 남음)
+  const [o] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.consultationId, r.consultationId));
+  const m = reworkMemo((o?.payload as { memo?: string } | null)?.memo);
+  const memo = { reason: reasonFromMemo(m), defect: w?.defectGuess ?? guessDefect(m.why.map((x) => x.text).join(" "), cfg) };
+  return { rework: w, byName: byName ?? null, hint, ros, prior, complaint: cp ?? null, defectList: cfg.defects, memo };
 }
 
 /** 할 일: 재접수 까닭을 아직 적지 않은 보증 재작업 수리 건(출고 전) */

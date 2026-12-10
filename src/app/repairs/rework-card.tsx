@@ -44,7 +44,28 @@ export function ReworkCard({ roId, v, lines, estimateNo, damages, canEdit, canCl
                 {loss > 0 && <span className="ml-2 text-[var(--muted)]">받지 않는 금액 {won(loss)}(부가세 별도)</span>}
               </Row>
               <Row k="지난 수리">{w.priorRoId ? <Link href={`/repairs/${w.priorRoId}`} className="text-[var(--accent)] hover:underline">{w.priorDocNo}</Link> : <span className="text-[var(--muted)]">모름</span>}</Row>
-              <Row k="재접수 까닭">{w.reason ? <span className="whitespace-pre-line">{w.reason}</span> : <Badge tone="danger">확인 안 됨 — 업체 담당자에게 묻고 적어 주세요</Badge>}</Row>
+              <Row k="재접수 까닭">
+                {w.reason ? (
+                  <span className="whitespace-pre-line">{w.reason}</span>
+                ) : v.memo.reason ? (
+                  // 메모 '사유N'에 까닭이 있으면 한 번에 채운다(대표 2026-12-10)
+                  <form action={setReworkAction} className="space-y-1">
+                    <input type="hidden" name="roId" value={roId} />
+                    <input type="hidden" name="rw_mode" value={w.mode} />
+                    <input type="hidden" name="rw_prior" value={w.priorRoId ?? ""} />
+                    <input type="hidden" name="rw_reason" value={v.memo.reason} />
+                    <input type="hidden" name="rw_via" value={w.via ?? "app"} />
+                    <input type="hidden" name="rw_from" value={w.from ?? ""} />
+                    <span className="block whitespace-pre-line">{v.memo.reason}</span>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Badge tone="warn">주문 메모 사유 · 저장 전</Badge>
+                      {canEdit && <SubmitButton variant="secondary">이대로 까닭 저장</SubmitButton>}
+                    </span>
+                  </form>
+                ) : (
+                  <Badge tone="danger">확인 안 됨 — 업체 담당자에게 묻고 적어 주세요</Badge>
+                )}
+              </Row>
               <Row k="들은 곳">{[w.via ? REWORK_VIA[w.via] : null, w.from].filter(Boolean).join(" · ") || null}</Row>
               <Row k="불만 처리부">
                 {v.complaint ? (
@@ -61,7 +82,7 @@ export function ReworkCard({ roId, v, lines, estimateNo, damages, canEdit, canCl
                 <summary className="cursor-pointer text-[var(--accent)]">까닭·방식 고치기</summary>
                 <form action={setReworkAction} className="mt-2 space-y-2">
                   <input type="hidden" name="roId" value={roId} />
-                  <ReworkFields priors={priors} d={w} />
+                  <ReworkFields priors={priors} d={{ ...w, reason: w.reason ?? v.memo.reason, via: w.via ?? (v.memo.reason ? "app" : null) }} />
                   <SubmitButton variant="secondary">저장</SubmitButton>
                 </form>
               </details>
@@ -94,7 +115,7 @@ export function ReworkCard({ roId, v, lines, estimateNo, damages, canEdit, canCl
                   {damages.map((d) => (
                     <li key={d.id} className="flex items-center justify-between gap-2">
                       <span className="min-w-0 truncate">{d.label}</span>
-                      <MiniSelect help="rw.defect" name={`df_${d.id}`} defaultValue={w.defects?.[d.id] ?? ""} options={v.defectList.map((x) => ({ value: x, label: x }))} placeholder="모름" />
+                      <MiniSelect help="rw.defect" name={`df_${d.id}`} defaultValue={w.defects?.[d.id] ?? v.memo.defect ?? ""} options={v.defectList.map((x) => ({ value: x, label: x }))} placeholder="모름" />
                     </li>
                   ))}
                 </ul>
