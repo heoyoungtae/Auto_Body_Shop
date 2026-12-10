@@ -17,7 +17,7 @@ import type { TCar } from "./tablet-screen";
 // 시안 열 제목(대표 2026-12-10 시안): 짧게
 const SHORT: Record<string, string> = { sheet: "판금", paint: "도장" };
 
-export async function tabletData(db: Db, branchId: string | null | undefined, cfg: TabletCfg, pickWorker: (workers: TabletWorker[]) => Promise<string | null> | string | null) {
+export async function tabletData(db: Db, branchId: string | null | undefined, cfg: TabletCfg, pickWorker: (workers: TabletWorker[]) => Promise<string | null> | string | null, clockedIn?: boolean) {
   const now = new Date();
   const [cars, workers, places, ptCfg, cal, locked] = await Promise.all([
     tabletBoard(db, now, branchId),
@@ -35,6 +35,8 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
     rsc: !!rsc.hasPassword && !rsc.loginBlock && !!rsc.lastOk && (!rsc.lastError || rsc.lastOk >= rsc.lastError.split(" ")[0]),
   };
   const worker = await pickWorker(workers);
+  // 출근해야 칸을 누름(설정, 대표 2026-12-10): 출근 안 했거나 퇴근한 사람은 칸이 눌리지 않는다
+  const blocked = !!worker && cfg.clockFirst && !(clockedIn ?? workers.some((w) => w.id === worker && w.inToday));
   const boss = false;
   const tasks = PART_TASKS.filter((t) => cars.some((c) => c.cells.some((x) => x.process === t)));
   const jam = ptCfg.jam.on ? boardJam(cars, tasks, ptCfg.jam, now, (a, b) => workMinutes(a, b, ptCfg.hours, (iso) => isBusinessDay(cal, iso))) : null;
@@ -48,6 +50,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
       plate: c.plateNo,
       report: sums.get(c.roId) ?? null,
       model: c.model,
+      colorCode: c.colorCode ?? null,
       due: c.dueDate,
       late: c.late,
       rsc: c.rsc,
@@ -70,8 +73,8 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
             placeId: x.workplaceId,
             mins: st === "now" && x.startedAt ? Math.floor((now.getTime() - x.startedAt.getTime()) / 60_000) : null,
             waitMin: jam?.wait.get(x.id) ?? null,
-            tap: worker ? tapKind(x, worker, { locked: lock, boss }) : "none",
-            undo: worker ? !lock && canUnstart(x, worker, boss) : false,
+            tap: worker && !blocked ? tapKind(x, worker, { locked: lock, boss }) : "none",
+            undo: worker && !blocked ? !lock && canUnstart(x, worker, boss) : false,
           };
         }),
       })),
@@ -81,6 +84,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
     cars: data,
     tasks: tasks.map((t) => ({ key: t, label: SHORT[t] ?? processLabel(t), level: jam?.byTask[t]?.level ?? null })),
     links,
+    blocked,
     workers,
     worker,
     places,

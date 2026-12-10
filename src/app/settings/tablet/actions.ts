@@ -21,6 +21,7 @@ export async function saveTabletAction(form: FormData) {
     await saveTablet(await getDb(), user, {
       on: sw.has("on"),
       phone: sw.has("phone"),
+      clockFirst: sw.has("clockFirst"),
       pinAsk: sw.has("pinAsk"),
       fullscreen: sw.has("fullscreen"),
       spSend: sw.has("spSend"),

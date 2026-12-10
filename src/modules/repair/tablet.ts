@@ -45,6 +45,12 @@ export function tabletAllowed(cfg: TabletCfg, user: Actor) {
   return cfg.on && (cfg.accounts.includes(user.id) || can(user, "work.assign"));
 }
 
+/** 오늘 출근을 누르고 아직 퇴근하지 않았나(설정 '출근해야 칸을 누름') */
+export async function clockedIn(db: Db, userId: string, now = new Date()) {
+  const [r] = await db.select({ userId: workDay.userId }).from(workDay).where(and(eq(workDay.userId, userId), eq(workDay.day, seoulDate(now)), isNull(workDay.outAt)));
+  return !!r;
+}
+
 /** 휴대폰 '내 작업'을 쓸 수 있나(태블릿과 휴대폰 둘 다 켜져 있고, 작업하는 사람) */
 export function phoneAllowed(cfg: TabletCfg, user: Actor) {
   return cfg.on && cfg.phone && (can(user, "work.do") || can(user, "work.assign"));

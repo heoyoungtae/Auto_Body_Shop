@@ -12,6 +12,8 @@ export type TabletCfg = {
   on: boolean;
   /** 휴대폰 '내 작업'(/work/mine): 작업자가 자기 휴대폰 로그인으로 자기 이름으로 칸·결과보고서를 누름(대표 2026-12-10, 처음 끔). 태블릿을 켰을 때만 */
   phone: boolean;
+  /** 출근해야 칸을 누름(대표 2026-12-10 "출근 상태여야 작업공정이 활성화"). 처음 켬 */
+  clockFirst: boolean;
   /** 태블릿으로 쓰는 계정(이 계정으로 로그인한 기기에서 작업자 이름을 골라 대신 누름). 비우면 대표·공장장 계정만 */
   accounts: string[];
   /** 이름 고른 뒤 PIN 묻기(잠금 화면 PIN, 처음 끔) */
@@ -37,6 +39,7 @@ export type TabletCfg = {
 export const TABLET_DEFAULTS: TabletCfg = {
   on: false,
   phone: false,
+  clockFirst: true,
   accounts: [],
   pinAsk: false,
   idleMin: 3,
@@ -59,6 +62,7 @@ export function normTablet(raw: unknown): TabletCfg {
   return {
     on: d.on === true,
     phone: d.phone === true,
+    clockFirst: d.clockFirst !== false,
     accounts: ids(d.accounts),
     pinAsk: d.pinAsk === true,
     idleMin: num(d.idleMin, TABLET_DEFAULTS.idleMin, 1, 60),
@@ -126,4 +130,13 @@ export function tabletCounts(
     if (st === "done" && (c.endedBy ?? c.assignee) === worker && c.endedAt && new Date(c.endedAt) >= todayStart) out.mineToday++;
   }
   return out;
+}
+
+// 휴대폰 차 줄 차종(대표 2026-12-10 "차종(제조사/연식 제외)"): 앞의 제조사 이름·연식(2017, 17년식, (2018))을 뗀다
+const MAKERS = ["현대", "기아", "제네시스", "쉐보레", "르노삼성", "르노코리아", "르노", "쌍용", "KG모빌리티", "KGM", "한국GM", "대우", "BMW", "벤츠", "메르세데스-벤츠", "아우디", "폭스바겐", "볼보", "토요타", "도요타", "렉서스", "혼다", "닛산", "포드", "테슬라", "미니", "포르쉐", "지프", "랜드로버", "푸조", "링컨", "캐딜락"];
+export function shortModel(model: string): string {
+  let m = model.trim();
+  for (const k of MAKERS) if (m.startsWith(k + " ") || m.startsWith(k + "_")) { m = m.slice(k.length).trim(); break; }
+  m = m.replace(/\(?\s*(19|20)\d{2}\s*(년식|년)?\s*\)?/g, " ").replace(/\b\d{2}\s*년식/g, " ").replace(/\s+/g, " ").trim();
+  return m || model.trim();
 }

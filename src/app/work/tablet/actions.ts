@@ -11,7 +11,7 @@ import type { ReportEdit } from "@/modules/repair/work-report-rules";
 import { tabletEstimate, type TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { withLock } from "@/modules/platform/fresh";
 import { UserError } from "@/modules/platform/errors";
-import { loadTablet, phoneAllowed, rolesOfUser, tabletAllowed, tabletFinish, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
+import { clockedIn, loadTablet, phoneAllowed, rolesOfUser, tabletAllowed, tabletFinish, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/work/tablet";
@@ -42,7 +42,9 @@ export async function pickWorkerAction(form: FormData) {
       await keep(null);
       redirect(BACK);
     }
-    if (!(await tabletWorkers(db)).some((w) => w.id === id)) throw new UserError("일하는 기술자가 아닙니다");
+    const w = (await tabletWorkers(db)).find((x) => x.id === id);
+    if (!w) throw new UserError("일하는 기술자가 아닙니다");
+    if (cfg.clockFirst && !w.inToday) throw new UserError(`${w.name} 님은 오늘 출근을 누르지 않았습니다(출근해야 칸을 누릅니다)`);
     if (cfg.pinAsk && !(await workerPinOk(db, id, pin))) throw new UserError("PIN 이 맞지 않습니다");
     await keep(id);
   } catch (e) {
@@ -66,6 +68,7 @@ export async function tapAction(form: FormData) {
     const root = await getDb();
     const cfg = await loadTablet(root);
     const id = phone ? phoneId(cfg, user) : await tabletId(cfg, user);
+    if (cfg.clockFirst && !(await clockedIn(root, id))) throw new UserError(phone ? "출근을 먼저 누르세요(출근해야 칸을 누릅니다)" : "오늘 출근을 누른 사람만 칸을 누릅니다(설정 › 작업장 태블릿)");
     const worker = { id, roles: await rolesOfUser(root, id) };
     const t = { tablet: user, worker, woId, cellId };
     if (intent === "start") {
