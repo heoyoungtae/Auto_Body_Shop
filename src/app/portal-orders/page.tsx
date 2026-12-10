@@ -174,7 +174,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
     <>
       <PageTitle
         help="portal"
-        sub="테크베이 상품화 앱의 '상품화접수'(차가 오기 전) 주문이 늘 보입니다. 차가 들어오면 그 줄의 '입고'를 누르세요. 그때 주문을 최종본으로 다시 읽고, 작업 내용 확인을 마치면 입고되며 상품화 앱에도 입고완료가 갑니다."
+        sub="테크베이 상품화 앱의 '상품화접수'(입고 전) 주문이 늘 보입니다. 차가 들어오면 그 줄의 '입고'를 누르세요. 그때 주문을 최종본으로 다시 읽고, 작업 내용 확인을 마치면 입고되며 상품화 앱에도 입고완료가 갑니다."
         actions={
           // 연결 상태는 제목 줄 오른쪽(대표 2026-12-09). 연결이 끊겼으면 배지를 눌러 설정 › 테크베이 로그인으로
           <span className="flex flex-wrap items-center justify-end gap-2 text-sm">
