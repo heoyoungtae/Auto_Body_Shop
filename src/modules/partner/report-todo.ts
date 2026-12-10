@@ -9,3 +9,9 @@ export function reportTodo(items: { result: string; photos: number }[]) {
   const t = items.map(itemTodo);
   return { result: t.filter((x) => x === "result").length, photo: t.filter((x) => x === "photo").length };
 }
+
+/** 상품화 앱 결과 보고서의 '교환 n / 판금 n' 칸처럼(대표 2026-12-10): 그쪽이 숫자를 따로 주지 않아 요구 항목 글의 '교환(교체)'·'판금'을 센다 */
+export const workCounts = (items: { content: string }[]) => ({
+  replace: items.filter((it) => /교환|교체/.test(it.content)).length,
+  sheet: items.filter((it) => /판금/.test(it.content)).length,
+});

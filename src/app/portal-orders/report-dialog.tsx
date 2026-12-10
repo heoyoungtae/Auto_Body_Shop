@@ -6,7 +6,7 @@
 //  사진 크게 보기는 휠·두 손가락 확대, 끌어 옮기기, 더블클릭 2배↔맞춤, 원본 크기, 새 탭, 아래 작은 사진 줄(서류 사진이 작아 못 읽던 것)
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ResultItem } from "@/modules/partner/techbay";
-import { itemTodo, reportTodo, resultKind, type ResultKind } from "@/modules/partner/report-todo";
+import { itemTodo, reportTodo, resultKind, workCounts, type ResultKind } from "@/modules/partner/report-todo";
 
 type Report = { items: ResultItem[]; memo?: string; images?: string[] };
 type Shot = { src: string; video: boolean; label: string };
@@ -63,6 +63,7 @@ export function ReportDialog({ chip, title, report, orderId, reqNos }: { chip: R
     else groups.push({ type: it.type, idx: [i] });
   });
   const todo = reportTodo(report.items);
+  const works = workCounts(report.items);
   const shot = big === null ? null : shots[big];
   return (
     <>
@@ -112,6 +113,13 @@ export function ReportDialog({ chip, title, report, orderId, reqNos }: { chip: R
                 미입력 {count("none")}
               </span>
               {count("other") > 0 && <span className="rounded-full border border-[var(--line)] px-2 py-0.5">기타 {count("other")}</span>}
+              <span className="mx-1 h-4 w-px bg-[var(--line)]" />
+              <span className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-0.5 font-medium" title="요구 항목 글에 '교환'·'교체'가 들어간 부위 수(상품화 앱 결과 보고서의 교환 칸)">
+                교환 {works.replace}
+              </span>
+              <span className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-0.5 font-medium" title="요구 항목 글에 '판금'이 들어간 부위 수(상품화 앱 결과 보고서의 판금 칸)">
+                판금 {works.sheet}
+              </span>
               <span className="ml-auto text-[var(--muted)]">사진/동영상 {photoTotal}</span>
             </div>
             {(todo.result > 0 || todo.photo > 0) && (
