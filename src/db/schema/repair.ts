@@ -9,6 +9,7 @@ export const RO_STATUSES = ["intake", "checked", "estimating", "working", "inspe
 import { PHOTO_SLOTS, type BodyMark } from "@/modules/repair/rules";
 import type { Rework } from "@/modules/repair/rework-rules";
 import type { PartsOut } from "@/modules/repair/parts-out-rules";
+import type { NoRepair } from "@/modules/repair/no-repair-rules";
 import { branchId, workplaceId } from "./branch";
 export { PHOTO_SLOTS, type BodyMark };
 
@@ -77,6 +78,8 @@ export const repairOrder = pgTable(
     rework: jsonb("rework").$type<Rework>(),
     /** 부품대기 출고(대표 2026-12-07): 부품이 늦어 명세서 없이 먼저 내보냈다가 같은 수리 건으로 다시 받은 기록(방문마다 한 줄). 마지막 줄에 backAt이 없으면 지금 차가 밖에 있다 */
     partsOut: jsonb("parts_out").$type<PartsOut[]>().notNull().default([]),
+    /** 수리 없이 출고(대표 2026-12-10 부품비 과다 등): 상태는 '취소'로 두고 화면에는 '수리 없이 출고'. 거래명세서·청구서에 올라가지 않는다 */
+    noRepair: jsonb("no_repair").$type<NoRepair>(),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -254,7 +257,8 @@ export const estimateLine = pgTable(
 );
 
 /** 작업 지시서(F-04-01, STD-04). 승인한 견적 줄만으로 만든다 */
-export const WO_STATUSES = ["planned", "working", "done"] as const;
+/** cancelled = 수리 없이 출고로 닫은 지시서(대표 2026-12-10). 작업 보드·관제 따라가기에서 빠진다 */
+export const WO_STATUSES = ["planned", "working", "done", "cancelled"] as const;
 
 export const workOrder = pgTable(
   "work_order",

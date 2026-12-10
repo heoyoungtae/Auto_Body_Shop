@@ -49,6 +49,9 @@ import { Diagnosis } from "../diagnosis";
 import { ItemLinkCard } from "../item-link-card";
 import { ReworkCard } from "../rework-card";
 import { PartsOutCard } from "../parts-out-card";
+import { NoRepairCard } from "../no-repair-card";
+import { loadNoRepairConfig, noRepairPreview } from "@/modules/repair/no-repair";
+import { roStatusText } from "@/modules/repair/no-repair-rules";
 import { partsOutView } from "@/modules/repair/parts-out";
 import { visitNo } from "@/modules/repair/parts-out-rules";
 import { reworkView } from "@/modules/repair/rework-store";
@@ -269,6 +272,13 @@ export default async function RepairDetail({
   const purchaseBtn = "inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-sm font-medium hover:bg-[var(--surface-2)]";
   // 부품대기 출고는 부품·자재·외주 아래, 처음 접힘(대표 2026-12-07)
   const partsOutPanel = !view && po ? <PartsOutCard roId={r.id} v={po} canEdit={can(user, "repair.write")} /> : null;
+  // 수리 없이 출고(대표 2026-12-10): 출고 전이면 언제든(처음 접힘), 한 뒤에는 기록·상품화 앱 특이사항
+  const nrPre = !view && !r.noRepair && !["delivered", "cancelled", "ready"].includes(r.status) && canWrite ? await noRepairPreview(db, r.id) : null;
+  const noRepairPanel = r.noRepair ? (
+    <NoRepairCard roId={r.id} done={r.noRepair} reasons={[]} started={[]} sentPos={[]} techbay={!!isTb} canEdit={canWrite} />
+  ) : nrPre && !nrPre.block ? (
+    <NoRepairCard roId={r.id} done={null} reasons={(await loadNoRepairConfig(db)).reasons} started={nrPre.started} sentPos={nrPre.sentPos} techbay={!!isTb} canEdit={canWrite} />
+  ) : null;
   const purchasePanel = (!view && (pos.length > 0 ||
               oss.length > 0 ||
               used.length > 0 ||
@@ -440,7 +450,7 @@ export default async function RepairDetail({
               </Link>
             )}
             <Badge tone={r.status === "intake" ? "warn" : "accent"}>
-              {RO_STATUS_LABEL[r.status]}
+              {roStatusText(r.status, r.noRepair, RO_STATUS_LABEL)}
             </Badge>
           </span>
         }
@@ -936,6 +946,7 @@ export default async function RepairDetail({
             <div className="space-y-4 xl:hidden">
               {purchasePanel}
               {partsOutPanel}
+              {noRepairPanel}
               {estimatePanel}
             </div>
             {show("diag") && r.status !== "intake" && (
@@ -1072,6 +1083,7 @@ export default async function RepairDetail({
             <div className="hidden space-y-4 xl:block">
               {purchasePanel}
               {partsOutPanel}
+              {noRepairPanel}
               {estimatePanel}
             </div>
             {show("intake") && (
