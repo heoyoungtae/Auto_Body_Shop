@@ -11,10 +11,11 @@ import type { ReportEdit } from "@/modules/repair/work-report-rules";
 import { tabletEstimate, type TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { withLock } from "@/modules/platform/fresh";
 import { UserError } from "@/modules/platform/errors";
-import { loadTablet, rolesOfUser, tabletAllowed, tabletFinish, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
+import { loadTablet, phoneAllowed, rolesOfUser, tabletAllowed, tabletFinish, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/work/tablet";
+const MINE = "/work/mine";
 const WHO_COOKIE = "tablet_who";
 
 async function who(idleMin: number) {
@@ -54,6 +55,9 @@ export async function pickWorkerAction(form: FormData) {
 export async function tapAction(form: FormData) {
   const user = await requireUser();
   const s = (k: string) => String(form.get(k) ?? "").trim();
+  // 휴대폰 '내 작업'(설정 › 작업장 태블릿 '휴대폰 내 작업 켜기'): 로그인한 본인이 누름
+  const phone = s("phone") === "1";
+  const back = phone ? MINE : BACK;
   const intent = s("intent");
   const woId = s("woId");
   const cellId = s("cellId");
@@ -61,9 +65,7 @@ export async function tapAction(form: FormData) {
   try {
     const root = await getDb();
     const cfg = await loadTablet(root);
-    if (!tabletAllowed(cfg, user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다(설정 › 작업장 태블릿)");
-    const id = await who(cfg.idleMin);
-    if (!id) throw new UserError("이름을 먼저 고르세요(손 안 대면 이름이 풀립니다)");
+    const id = phone ? phoneId(cfg, user) : await tabletId(cfg, user);
     const worker = { id, roles: await rolesOfUser(root, id) };
     const t = { tablet: user, worker, woId, cellId };
     if (intent === "start") {
@@ -76,30 +78,41 @@ export async function tapAction(form: FormData) {
       const r = await withLock(root, workOrder, woId, (db) => tabletUnstart(db, t));
       msg = `${r.label} 대기로 되돌림`;
     } else throw new UserError("알 수 없는 누름입니다");
-    await keep(id);
+    if (!phone) await keep(id);
   } catch (e) {
-    redirect(errorUrl(BACK, userMessage(e)) + (woId ? `#car-${woId}` : ""));
+    redirect(errorUrl(back, userMessage(e)) + (woId ? `#car-${woId}` : ""));
   }
-  redirect(noticeUrl(BACK, msg) + `#car-${woId}`);
+  redirect(noticeUrl(back, msg) + `#car-${woId}`);
 }
 
 // ── 결과보고서(대표 2026-12-10) ── 태블릿은 고른 작업자 이름으로 남긴다. 창이 직접 부르고 결과를 받는다
 type R<T> = ({ ok: true } & T) | { ok: false; error: string };
 
-async function reporter() {
-  const user = await requireUser();
-  const db = await getDb();
-  const cfg = await loadTablet(db);
+type Cfg = Awaited<ReturnType<typeof loadTablet>>;
+type U = Awaited<ReturnType<typeof requireUser>>;
+async function tabletId(cfg: Cfg, user: U) {
   if (!tabletAllowed(cfg, user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다(설정 › 작업장 태블릿)");
   const id = await who(cfg.idleMin);
   if (!id) throw new UserError("이름을 먼저 고르세요(손 안 대면 이름이 풀립니다)");
-  await keep(id);
+  return id;
+}
+function phoneId(cfg: Cfg, user: U) {
+  if (!phoneAllowed(cfg, user)) throw new UserError("휴대폰 '내 작업'이 꺼져 있습니다(설정 › 작업장 태블릿)");
+  return user.id;
+}
+
+async function reporter(phone = false) {
+  const user = await requireUser();
+  const db = await getDb();
+  const cfg = await loadTablet(db);
+  const id = phone ? phoneId(cfg, user) : await tabletId(cfg, user);
+  if (!phone) await keep(id);
   return { db, actor: { id, roles: await rolesOfUser(db, id) }, by: id };
 }
 
-export async function reportLoadAction(roId: string): Promise<R<{ report: WorkReportView; names: Record<string, string> }>> {
+export async function reportLoadAction(roId: string, phone = false): Promise<R<{ report: WorkReportView; names: Record<string, string> }>> {
   try {
-    const { db } = await reporter();
+    const { db } = await reporter(phone);
     const report = await loadWorkReport(db, roId);
     const ids = [...new Set([report.updatedBy, ...report.items.flatMap((i) => [i.by, ...i.media.map((m) => m.by)])].filter((x): x is string => !!x))];
     const names = Object.fromEntries((await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]))).map((u) => [u.id, u.name]));
@@ -109,9 +122,9 @@ export async function reportLoadAction(roId: string): Promise<R<{ report: WorkRe
   }
 }
 
-export async function reportSaveAction(roId: string, edits: ReportEdit[]): Promise<R<{ msg: string }>> {
+export async function reportSaveAction(roId: string, edits: ReportEdit[], phone = false): Promise<R<{ msg: string }>> {
   try {
-    const { db, actor, by } = await reporter();
+    const { db, actor, by } = await reporter(phone);
     const r = await saveWorkReport(db, actor, by, roId, edits);
     const msg = r.clash.length ? `저장했습니다. 그사이 다른 사람이 고친 항목은 그대로 두었습니다: ${r.clash.join(", ")}` : r.changed ? "저장했습니다" : "바뀐 것이 없습니다";
     return { ok: true, msg };
@@ -122,7 +135,7 @@ export async function reportSaveAction(roId: string, edits: ReportEdit[]): Promi
 
 export async function reportMediaAction(form: FormData): Promise<R<{ path: string; kind: "photo" | "video" }>> {
   try {
-    const { db, actor, by } = await reporter();
+    const { db, actor, by } = await reporter(form.get("phone") === "1");
     const file = form.get("file");
     if (!(file instanceof Blob)) throw new UserError("사진을 고르지 않았습니다");
     const t = Number(form.get("takenAt"));
@@ -133,9 +146,9 @@ export async function reportMediaAction(form: FormData): Promise<R<{ path: strin
   }
 }
 
-export async function reportMediaRemoveAction(roId: string, key: string, path: string): Promise<R<object>> {
+export async function reportMediaRemoveAction(roId: string, key: string, path: string, phone = false): Promise<R<object>> {
   try {
-    const { db, actor, by } = await reporter();
+    const { db, actor, by } = await reporter(phone);
     await removeReportMedia(db, actor, by, roId, key, path);
     return { ok: true };
   } catch (e) {
@@ -144,11 +157,13 @@ export async function reportMediaRemoveAction(roId: string, key: string, path: s
 }
 
 /** 차량번호 → 견적 항목 창(금액 없음). 이름을 안 골라도 본다 */
-export async function estimateLoadAction(roId: string): Promise<R<{ est: TabletEstimate }>> {
+export async function estimateLoadAction(roId: string, phone = false): Promise<R<{ est: TabletEstimate }>> {
   try {
     const user = await requireUser();
     const db = await getDb();
-    if (!tabletAllowed(await loadTablet(db), user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다(설정 › 작업장 태블릿)");
+    const cfg = await loadTablet(db);
+    if (phone) phoneId(cfg, user);
+    else if (!tabletAllowed(cfg, user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다(설정 › 작업장 태블릿)");
     return { ok: true, est: await tabletEstimate(db, roId) };
   } catch (e) {
     return { ok: false, error: userMessage(e) };

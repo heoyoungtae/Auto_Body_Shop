@@ -4,25 +4,14 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
-import { loadShopCalendar } from "@/modules/platform/calendar";
-import { isBusinessDay } from "@/modules/platform/business-days";
 import { can } from "@/modules/auth/permissions";
-import { boardJam } from "@/modules/repair/board-jam";
-import { PART_TASKS, partOrder } from "@/modules/repair/parts-task";
-import { loadPartsTask } from "@/modules/repair/parts-task-store";
-import { cellState, tabletCounts, tapAction as tapKind, canUnstart } from "@/modules/repair/tablet-rules";
-import { reportSummaries } from "@/modules/repair/work-report";
-import { rscInfo } from "@/modules/partner/rsc-service";
-import { techbayStatus } from "@/modules/partner/service";
-import { loadTablet, lockTest, tabletAllowed, tabletBoard, tabletPlaces, tabletWorkers, todayStart } from "@/modules/repair/tablet";
-import { processLabel, workMinutes } from "@/modules/repair/work-rules";
+import { loadTablet, tabletAllowed } from "@/modules/repair/tablet";
 import { requireUser } from "../../_lib/session";
 import { PageTitle } from "../../_ui";
-import { TabletScreen, type TCar } from "./tablet-screen";
+import { TabletScreen } from "./tablet-screen";
+import { tabletData } from "./tablet-data";
 
 export const dynamic = "force-dynamic";
-// 시안 열 제목(대표 2026-12-10 시안): 짧게
-const SHORT: Record<string, string> = { sheet: "판금", paint: "도장" };
 export const metadata: Metadata = { title: "작업장 태블릿", manifest: "/work/tablet/app.webmanifest" };
 
 export default async function TabletPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -46,83 +35,10 @@ export default async function TabletPage({ searchParams }: { searchParams: Promi
         </p>
       </>
     );
-  const now = new Date();
-  const [cars, workers, places, ptCfg, cal, locked] = await Promise.all([
-    tabletBoard(db, now, user.viewBranchId),
-    tabletWorkers(db, now),
-    tabletPlaces(db, user.viewBranchId),
-    loadPartsTask(db),
-    loadShopCalendar(db),
-    lockTest(db),
-  ]);
-  const [sums, rsc, sp] = await Promise.all([reportSummaries(db, [...new Set(cars.map((c) => c.roId))]), rscInfo(db), techbayStatus(db).catch(() => null)]);
-  // 연결 상태(시안: 초록 = 정상, 빨강 = 끊김)
-  const links = {
-    sp: !!sp?.connected,
-    // 관제: 비밀번호 있고 잠금 없고, 마지막 성공이 마지막 실패보다 나중(실패 글 앞머리 = 시각)
-    rsc: !!rsc.hasPassword && !rsc.loginBlock && !!rsc.lastOk && (!rsc.lastError || rsc.lastOk >= rsc.lastError.split(" ")[0]),
-  };
-  // 고른 이름(이 기기 쿠키, 설정 '이름 풀림' 분이 지나면 풀림)
-  const [wid, wat] = ((await cookies()).get("tablet_who")?.value ?? "").split(".");
-  const worker = wid && wat && Date.now() - Number(wat) <= cfg.idleMin * 60_000 && workers.some((w) => w.id === wid) ? wid : null;
-  const boss = false;
-  const tasks = PART_TASKS.filter((t) => cars.some((c) => c.cells.some((x) => x.process === t)));
-  const jam = ptCfg.jam.on ? boardJam(cars, tasks, ptCfg.jam, now, (a, b) => workMinutes(a, b, ptCfg.hours, (iso) => isBusinessDay(cal, iso))) : null;
-  const flat = cars.flatMap((c) => c.cells.filter((x) => (PART_TASKS as string[]).includes(x.process)).map((x) => ({ ...x, locked: c.rsc || locked(worker, x.process) })));
-  const counts = tabletCounts(flat, worker, todayStart(now));
-  const data: TCar[] = cars.map((c) => {
-    const parts = [...new Set(c.cells.filter((x) => x.part && (PART_TASKS as string[]).includes(x.process)).map((x) => x.part!))].sort((a, b) => partOrder(a) - partOrder(b));
-    return {
-      id: c.id,
-      roId: c.roId,
-      plate: c.plateNo,
-      report: sums.get(c.roId) ?? null,
-      model: c.model,
-      due: c.dueDate,
-      late: c.late,
-      rsc: c.rsc,
-      rows: parts.map((p) => ({
-        part: p,
-        cells: tasks.map((t) => {
-          const x = c.cells.find((y) => y.part === p && y.process === t);
-          if (!x) return null;
-          const lock = c.rsc || locked(worker, t);
-          const st = cellState(x);
-          return {
-            id: x.id,
-            process: t,
-            state: st,
-            locked: lock,
-            rsc: c.rsc,
-            who: st === "done" ? (x.endedName ?? x.assigneeName) : x.assigneeName,
-            mine: !!worker && (st === "done" ? (x.endedBy ?? x.assignee) : x.assignee) === worker,
-            place: x.workplace,
-            placeId: x.workplaceId,
-            mins: st === "now" && x.startedAt ? Math.floor((now.getTime() - x.startedAt.getTime()) / 60_000) : null,
-            waitMin: jam?.wait.get(x.id) ?? null,
-            tap: worker ? tapKind(x, worker, { locked: lock, boss }) : "none",
-            undo: worker ? !lock && canUnstart(x, worker, boss) : false,
-          };
-        }),
-      })),
-    };
+  const b = await tabletData(db, user.viewBranchId, cfg, async (workers) => {
+    // 고른 이름(이 기기 쿠키, 설정 '이름 풀림' 분이 지나면 풀림)
+    const [wid, wat] = ((await cookies()).get("tablet_who")?.value ?? "").split(".");
+    return wid && wat && Date.now() - Number(wat) <= cfg.idleMin * 60_000 && workers.some((w) => w.id === wid) ? wid : null;
   });
-  return (
-    <TabletScreen
-      help="work.tablet"
-      cars={data}
-      tasks={tasks.map((t) => ({ key: t, label: SHORT[t] ?? processLabel(t), level: jam?.byTask[t]?.level ?? null }))}
-      links={links}
-      workers={workers}
-      worker={worker}
-      places={places}
-      zones={cfg.zones}
-      counts={counts}
-      idleMin={cfg.idleMin}
-      pinAsk={cfg.pinAsk}
-      fullscreen={cfg.fullscreen}
-      notice={q.notice ?? null}
-      error={q.error ?? null}
-    />
-  );
+  return <TabletScreen help="work.tablet" {...b} notice={q.notice ?? null} error={q.error ?? null} />;
 }

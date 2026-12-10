@@ -10,6 +10,8 @@ export const SEND_MODE_LABEL: Record<SendMode, string> = { off: "끔(관제는 �
 export type TabletCfg = {
   /** 작업장 태블릿 화면 켜기(처음 끔) */
   on: boolean;
+  /** 휴대폰 '내 작업'(/work/mine): 작업자가 자기 휴대폰 로그인으로 자기 이름으로 칸·결과보고서를 누름(대표 2026-12-10, 처음 끔). 태블릿을 켰을 때만 */
+  phone: boolean;
   /** 태블릿으로 쓰는 계정(이 계정으로 로그인한 기기에서 작업자 이름을 골라 대신 누름). 비우면 대표·공장장 계정만 */
   accounts: string[];
   /** 이름 고른 뒤 PIN 묻기(잠금 화면 PIN, 처음 끔) */
@@ -34,6 +36,7 @@ export type TabletCfg = {
 
 export const TABLET_DEFAULTS: TabletCfg = {
   on: false,
+  phone: false,
   accounts: [],
   pinAsk: false,
   idleMin: 3,
@@ -55,6 +58,7 @@ export function normTablet(raw: unknown): TabletCfg {
   for (const [k, v] of Object.entries((d.zones ?? {}) as Record<string, unknown>)) if (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)) zones[k.slice(0, 30)] = v;
   return {
     on: d.on === true,
+    phone: d.phone === true,
     accounts: ids(d.accounts),
     pinAsk: d.pinAsk === true,
     idleMin: num(d.idleMin, TABLET_DEFAULTS.idleMin, 1, 60),

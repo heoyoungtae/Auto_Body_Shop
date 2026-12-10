@@ -46,3 +46,11 @@ describe("작업장 태블릿 규칙", () => {
     expect(n).toEqual({ now: 1, wait: 1, canStart: 1, done: 1, mineNow: 1, mineToday: 1 });
   });
 });
+
+describe("휴대폰 내 작업(대표 2026-12-10)", () => {
+  it("처음엔 꺼져 있고, 켜면 켜짐", () => {
+    expect(TABLET_DEFAULTS.phone).toBe(false);
+    expect(normTablet({}).phone).toBe(false);
+    expect(normTablet({ phone: true }).phone).toBe(true);
+  });
+});
