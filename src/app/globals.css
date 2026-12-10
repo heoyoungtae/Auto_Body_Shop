@@ -1255,7 +1255,25 @@ section:has(> .fold-head [data-fold-state="closed"]) > .fold-head { margin-botto
   section > .fold-head { margin-bottom: 0.75rem !important; }
 }
 
-/* 목록 격줄 구분(대표 2026-12-09 "목록 격줄 구분"): tbody 에 zebra. 숨긴 줄(더보기·접힌 까닭 줄)은 세지 않는다 */
+/* 목록 격줄 구분(대표 2026-12-09 "목록 격줄 구분", 2026-12-10 "목록엔 모두 격칸 색깔 넣자"): 화면의 모든 표에 한 줄 걸러 옅은 바탕.
+   숨긴 줄(더보기·찾기로 감춘 줄)은 세지 않는다. 글자색을 옅게 섞어 밝은·어두운 화면 모두 같은 세기로 보인다.
+   빼는 표: 종이 양식(PaperPage·거래명세서 쪽), 칸마다 선을 긋는 표(border-collapse: 양식·점검 칸·작업 보드), 휴대폰 카드 목록, 인쇄, data-no-zebra.
+   @layer base 라 줄에 따로 준 바탕색(강조 줄·마우스 올림)이 늘 이긴다. tbody 에 zebra 를 준 표는 빼는 표여도 격줄. */
+@layer base {
+  @media screen {
+    :where(table:not(.border-collapse, [data-no-zebra], :is([data-fit-paper], .sheet-paper, [data-paper-page], [data-no-zebra]) table) > tbody:not([data-no-zebra])) > tr:nth-child(even of :not([hidden]):not(.hidden)) {
+      background: var(--zebra);
+    }
+  }
+  @media screen and (max-width: 639px) {
+    table.table-cards > tbody > tr:nth-child(n) {
+      background: none;
+    }
+  }
+}
+:root {
+  --zebra: color-mix(in srgb, var(--fg) 4%, transparent);
+}
 .zebra > tr:nth-child(even of :not([hidden]):not(.hidden)) {
-  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+  background: var(--zebra);
 }

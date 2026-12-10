@@ -66,7 +66,7 @@ export default async function LetterPrint({ params }: { params: Promise<{ id: st
           <img src={brandUrl(brand, "logo-light")} alt="" className="mx-auto mb-1 h-12 w-auto object-contain" />
           <p className="text-2xl font-bold tracking-widest">{shop.name || "(상호)"}</p>
         </header>
-        <table className="mb-4 w-full">
+        <table className="mb-4 w-full" data-no-zebra>
           <tbody>
             <tr>
               <th className="w-16 py-1 text-left align-top font-bold">수신</th>
@@ -89,7 +89,7 @@ export default async function LetterPrint({ params }: { params: Promise<{ id: st
         <hr className="mb-4 border-black" />
         <div className="whitespace-pre-wrap">{body}</div>
         {enclosures.length > 0 && (
-          <table className="mt-6">
+          <table className="mt-6" data-no-zebra>
             <tbody>
               {enclosures.map((e, i) => (
                 <tr key={i}>

@@ -381,7 +381,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     // 대표 2026-12-04 "정렬하고": 칸을 세로로 맞춘 표. RO 번호 큰 것부터
                     // 폭이 좁으면(Ctrl+ 확대 등, 대표 2026-12-06) 일시·업체·단계 글이 두 줄로 접혀 패널 안에 들고, 그래도 넓으면 표만 옆으로 밀어 본다
                     <div id="portal-list" className="overflow-x-auto">
-                      <table className="text-sm">
+                      {/* 표 폭(대표 2026-12-10 "입고완료나 상품화 완료는 개선 안 했어?"): 상품화접수처럼 폭 끝까지, 글씨 14px(일시·주문 번호 13px) */}
+                      <table className="w-full text-sm">
                         {/* 열 제목(대표 2026-12-06 "열 제목도 추가") */}
                         <thead>
                           <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
@@ -410,13 +411,13 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                             return (
                               <tr key={o.o.id} data-q={q}>
                                 {/* 대표 2026-12-05 "불러온 일시를 앞에" */}
-                                <td className="py-1.5 pr-3 text-xs tabular-nums text-[var(--muted)]" title="이 앱으로 불러온 일시">
+                                <td className="whitespace-nowrap py-1.5 pr-3 text-[13px] tabular-nums text-[var(--muted)]" title="이 앱으로 불러온 일시">
                                   {seoulDateTime(o.o.createdAt.toISOString()).slice(5)}
                                 </td>
                                 <td className="whitespace-nowrap py-1.5 pr-3 font-semibold">{o.o.plateNo ?? "-"}</td>
                                 {/* 대표 2026-12-09: 업체 열 빼고 번호판 옆에 차종. 업체는 마우스를 올리면 */}
                                 <td className="whitespace-nowrap py-1.5 pr-3" title={o.customerName}>{carOf(o.o.payload) || "-"}</td>
-                                <td className="break-all py-1.5 pr-3 text-xs text-[var(--muted)]">{o.o.extNo ?? o.o.extId}</td>
+                                <td className="break-all py-1.5 pr-3 text-[13px] text-[var(--muted)]">{o.o.extNo ?? o.o.extId}</td>
                                 <td className="whitespace-nowrap py-1.5 pr-3">
                                   {o.ro ? (
                                     <Link href={`/repairs/${o.ro.id}#portal`} className="text-[var(--accent)] hover:underline">
