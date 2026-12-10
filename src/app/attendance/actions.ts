@@ -37,10 +37,14 @@ export async function requestCertificateAction(form: FormData) {
 
 // ── 출퇴근(공업사 와이파이에서만), 연장근무 지시·답, 공업사 인터넷 주소 ─────────────
 
+/** 돌아갈 화면: 휴대폰 '내 작업'(대표 2026-12-10 "휴대폰에선 출퇴근 버튼도")에서 누르면 그 화면으로 */
+const backOf = (form?: FormData) => (form?.get("back") === "/work/mine" ? "/work/mine" : "/attendance");
+
 const hmNow = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(11, 16);
 
-export async function punchInAction() {
+export async function punchInAction(form?: FormData) {
   const user = await requireUser();
+  const back = backOf(form);
   let msg = "";
   try {
     const st = await punchIn(await getDb(), user, (await requestMeta()).ip ?? null);
@@ -48,27 +52,29 @@ export async function punchInAction() {
     if (st.late) msg += `. 정해진 출근(${st.schedule.start})보다 늦었습니다. 아래에서 지각 신고를 올려 주세요`;
     if (!st.business) msg += ". 오늘은 쉬는 날입니다. 휴일근로 승인이 없으면 시간이 인정되지 않습니다";
   } catch (e) {
-    redirect(errorUrl("/attendance", userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl("/attendance", msg));
+  redirect(noticeUrl(back, msg));
 }
 
-export async function punchOutAction() {
+export async function punchOutAction(form?: FormData) {
   const user = await requireUser();
+  const back = backOf(form);
   let msg = "";
   try {
     const st = await punchOut(await getDb(), user, (await requestMeta()).ip ?? null);
     msg = `${st.outText ?? hmNow()} 퇴근했습니다`;
     if (st.overstay) msg += ". 승인 없이 늦게 남았습니다. 아래에서 사후 연장 신청을 올려 주세요(안 올리면 수당에 들어가지 않습니다)";
   } catch (e) {
-    redirect(errorUrl("/attendance", userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl("/attendance", msg));
+  redirect(noticeUrl(back, msg));
 }
 
 /** 간소화 '퇴근 누르면 업무일지 마감까지': 안전 확인 '없음'으로 일지를 마감하고 바로 퇴근 */
-export async function punchCloseAction() {
+export async function punchCloseAction(form?: FormData) {
   const user = await requireUser();
+  const back = backOf(form);
   let msg = "";
   try {
     const db = await getDb();
@@ -77,9 +83,9 @@ export async function punchCloseAction() {
     msg = `업무일지를 마감하고 ${st.outText ?? hmNow()} 퇴근했습니다`;
     if (st.overstay) msg += ". 승인 없이 늦게 남았습니다. 아래에서 사후 연장 신청을 올려 주세요(안 올리면 수당에 들어가지 않습니다)";
   } catch (e) {
-    redirect(errorUrl("/attendance", userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl("/attendance", msg));
+  redirect(noticeUrl(back, msg));
 }
 
 export async function orderOvertimeAction(form: FormData) {

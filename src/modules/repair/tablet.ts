@@ -45,6 +45,11 @@ export function tabletAllowed(cfg: TabletCfg, user: Actor) {
   return cfg.on && (cfg.accounts.includes(user.id) || can(user, "work.assign"));
 }
 
+/** 휴대폰 '내 작업'을 쓸 수 있나(태블릿과 휴대폰 둘 다 켜져 있고, 작업하는 사람) */
+export function phoneAllowed(cfg: TabletCfg, user: Actor) {
+  return cfg.on && cfg.phone && (can(user, "work.do") || can(user, "work.assign"));
+}
+
 export async function rolesOfUser(db: Db, userId: string): Promise<Role[]> {
   return (await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, userId))).map((r) => r.role as Role);
 }

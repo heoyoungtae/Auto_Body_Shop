@@ -108,6 +108,12 @@ export const MENU: MenuGroup[] = [
         std: "STD-04",
       },
       {
+        label: "휴대폰 내 작업",
+        perm: ["work.assign", "work.do"],
+        href: "/work/mine",
+        std: "STD-04",
+      },
+      {
         label: "검사·출고",
         perm: ["inspect.do", "delivery.do"],
         href: "/repairs?f=qc",

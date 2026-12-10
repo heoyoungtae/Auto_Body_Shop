@@ -13,14 +13,14 @@ import { estimateLoadAction } from "./actions";
 const SHORT: Record<keyof typeof METHOD_COLORS, string> = { partial: "부분 판금+도장", paint: "도장만", replace: "교환+도장", detach: "탈부착", outsource: "외주 진단 후 결정", none: "수리 안 함" };
 const shortOf = (m: string) => SHORT[m as keyof typeof SHORT] ?? "";
 
-export function EstimateWindow({ roId, plate, onClose }: { roId: string; plate: string; onClose: () => void }) {
+export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: string; plate: string; phone?: boolean; onClose: () => void }) {
   const [est, setEst] = useState<TabletEstimate | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [part, setPart] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    void estimateLoadAction(roId).then((r) => (r.ok ? setEst(r.est) : setErr(r.error)));
-  }, [roId]);
+    void estimateLoadAction(roId, phone).then((r) => (r.ok ? setEst(r.est) : setErr(r.error)));
+  }, [roId, phone]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -34,8 +34,8 @@ export function EstimateWindow({ roId, plate, onClose }: { roId: string; plate: 
   };
   return (
     <>
-      <div className="fixed inset-x-0 bottom-0 top-16 z-[90] bg-black/80" onClick={onClose} />
-      <div className="pointer-events-none fixed inset-x-3 bottom-3 top-[72px] z-[91] flex items-center">
+      <div className={`fixed inset-x-0 bottom-0 z-[90] bg-black/80 ${phone ? "top-0" : "top-16"}`} onClick={onClose} />
+      <div className={`pointer-events-none fixed z-[91] flex items-center ${phone ? "inset-2" : "inset-x-3 bottom-3 top-[72px]"}`}>
         <div className="pointer-events-auto flex max-h-full w-full flex-col gap-2 overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3" role="dialog" aria-label={`${plate} 견적 항목`}>
           <style>{`.tb-est .cm-hi{animation:tbBlink .45s ease-in-out 4 alternate}@keyframes tbBlink{from{opacity:1}to{opacity:.15}}`}</style>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
