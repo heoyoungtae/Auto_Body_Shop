@@ -38,7 +38,7 @@ export function PreviewBody({ p, children }: { p: TechbayPreview; children?: Rea
                   <span className="mt-0.5 block text-xs text-[var(--muted)]">
                     {r.lines.map((l, i) => (
                       <span key={i} className="mr-2 inline-block">
-                        {l.categoryLabel} {l.name} {l.part ? "부품값 별도" : l.noRate ? "단가 없음" : won(l.won)}
+                        [{l.categoryLabel}] {l.name} {l.part ? "부품값 별도" : l.noRate ? "단가 없음" : won(l.won)}
                       </span>
                     ))}
                   </span>
@@ -51,7 +51,7 @@ export function PreviewBody({ p, children }: { p: TechbayPreview; children?: Rea
             <tr key={`x${i}`}>
               <td className="py-1 pr-2 text-xs text-[var(--muted)]">자동</td>
               <td className="py-1 pr-2">
-                {l.categoryLabel} {l.name}
+                [{l.categoryLabel}] {l.name}
               </td>
               <td className="whitespace-nowrap py-1 text-right tabular-nums">{l.part ? "부품값 별도" : won(l.won)}</td>
             </tr>
