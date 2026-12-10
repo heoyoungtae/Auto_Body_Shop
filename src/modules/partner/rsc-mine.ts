@@ -47,6 +47,8 @@ export async function saveMyRsc(db: Db, userId: string, login: string, password:
     .update(appUser)
     .set({ rscLogin: id, rscPasswordEnc: encrypt(pw, "sensitive"), rscTokenEnc: token ? encrypt(token, "sensitive") : null, rscCheckedAt: now })
     .where(eq(appUser.id, userId));
+  // 연달아 실패해 멈춘 관제 보내기를 푼다(작업장 태블릿)
+  await (await import("@/modules/repair/tablet-rsc")).clearRscStop(db, userId);
   await writeAudit(db, { actorId: userId, action: "account.rsc", entityType: "app_user", entityId: userId, after: { login: id, password: password ? "바꿈" : "그대로" } });
 }
 

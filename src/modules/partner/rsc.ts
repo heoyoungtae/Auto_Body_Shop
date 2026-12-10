@@ -161,7 +161,7 @@ export function rscTime(v: unknown): Date | null {
   return Number.isFinite(d.getTime()) ? d : null;
 }
 
-export type RscDetailTask = { id: number; partId: number; partName: string; name: string; status: string; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null; room: string | null };
+export type RscDetailTask = { id: number; partId: number; partName: string; name: string; status: string; /** 관제 작업 종류 번호(task_type.id) — 끝낼 때 다음 자리 묻기에 씀 */ taskTypeId?: number | null; /** 파츠가 지금 있는 자리 번호(location.id) */ partLocationId?: number | null; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null; room: string | null };
 export type RscTaskEvent = { id: number; taskId: number; task: string; event: string; worker: string | null; auto: boolean; at: Date };
 export type RscMove = { id: number; partId: number; from: string | null; to: string | null; by: string | null; at: Date };
 /** 관제 요청 항목(order_links[].order_items[])과 파츠가 맡은 요청 항목(parts[].order_item_ids), 대표 2026-12-06 확인 */
@@ -210,6 +210,8 @@ export function rscDetailOf(v: unknown): RscDetail {
         partName: s(o(p.part_type).name) || "파츠",
         name: s(o(t.task_type).name) || "작업",
         status: s(t.status),
+        taskTypeId: Number.isFinite(Number(o(t.task_type).id)) && o(t.task_type).id != null ? Number(o(t.task_type).id) : null,
+        partLocationId: o(p.location).id != null && Number.isFinite(Number(o(p.location).id)) ? Number(o(p.location).id) : null,
         startedAt: rscTime(t.started_at),
         workStartedAt: rscTime(t.work_started_at),
         completedAt: rscTime(t.completed_at),
@@ -452,5 +454,49 @@ export function createRsc(deps: RscDeps) {
     return sh.warn.length ? { ...d, shapeWarn: sh.warn } : d;
   }
 
-  return { login, shopCars, findCars, allCars, detail };
+  // ── 보내기(대표 2026-12-10 결정: 작업장 태블릿에서 시작(장소)·끝·대기만, 작업자 본인 관제 계정으로) ──
+  // 관제 화면 코드에서 읽은 요청 그대로(2026-12-11): 몸통 칸 이름은 snake_case, 주소 뒤에 vendor_id.
+  //   시작(잡기) POST /api/movements {part_ids, to_location_id, move_status:'이동완료', claim:true}
+  //   끝 GET /api/parts/{파츠}/next-locations?completing_task_type_id= → default_location_id, PATCH /api/parts/{파츠}/tasks/{작업} {status:'완료', to_location_id}
+  //   대기(잡기 풀기) POST /api/parts/{파츠}/unclaim {}
+  async function send(method: string, path: string, body: unknown) {
+    const url = `${path}${path.includes("?") ? "&" : "?"}${q({})}`;
+    let token = (await deps.getToken()) ?? (await login());
+    let r = await raw(method, url, token, body);
+    if (r.res.status === 401) {
+      token = await login();
+      r = await raw(method, url, token, body);
+    }
+    if (!r.res.ok) {
+      const d = o(r.data);
+      const why = typeof d.detail === "string" ? d.detail : typeof d.message === "string" ? d.message : "";
+      throw new RscError(`관제가 거절했습니다(${r.res.status}${why ? `: ${why}` : ""})`);
+    }
+    return r.data;
+  }
+  /** 관제 자리(위치) 목록 */
+  async function locations(): Promise<{ id: number; name: string }[]> {
+    const d = await send("GET", "/api/admin/locations", undefined);
+    const rows = Array.isArray(d) ? d : Array.isArray(o(d).items) ? (o(d).items as unknown[]) : Array.isArray(o(d).results) ? (o(d).results as unknown[]) : [];
+    return rows.map(o).filter((x) => x.id != null && s(x.name)).map((x) => ({ id: Number(x.id), name: s(x.name) }));
+  }
+  async function claim(partId: number, locationId: number) {
+    await send("POST", "/api/movements", { part_ids: [partId], to_location_id: locationId, move_status: "이동완료", claim: true });
+  }
+  async function finish(partId: number, taskId: number, taskTypeId: number | null, fallbackLoc: number | null) {
+    let loc = fallbackLoc;
+    if (taskTypeId != null) {
+      const n = o(await send("GET", `/api/parts/${partId}/next-locations?completing_task_type_id=${taskTypeId}`, undefined));
+      const c0 = Array.isArray(n.candidates) ? o(n.candidates[0]) : {};
+      const def = n.default_location_id ?? c0.id ?? c0.location_id;
+      if (def != null && Number.isFinite(Number(def))) loc = Number(def);
+    }
+    await send("PATCH", `/api/parts/${partId}/tasks/${taskId}`, { status: "완료", ...(loc != null ? { to_location_id: loc } : {}) });
+    return loc;
+  }
+  async function unclaim(partId: number) {
+    await send("POST", `/api/parts/${partId}/unclaim`, {});
+  }
+
+  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim };
 }
