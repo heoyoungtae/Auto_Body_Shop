@@ -130,15 +130,15 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
     const it = (payload as { items?: unknown } | null)?.items;
     return Array.isArray(it) ? (it as { content?: string }[]).map((i) => ({ content: String(i?.content ?? "") })) : [];
   };
-  /** 견적 항목 칸(대표 2026-12-09 "요청 뒤에 견적항목 열"): 예상 견적의 줄 이름. 마우스를 올리면 요청별로 */
+  /** 견적 항목 칸(대표 2026-12-09 "요청 뒤에 견적항목 열"): 예상 견적의 줄 이름. 구분은 [ ]로 묶음(대표 2026-12-10). 마우스를 올리면 요청별로 */
   const estItems = (p: TechbayPreview | null | undefined) => {
     if (!p) return <span className="text-xs text-[var(--muted)]">-</span>;
     const all = [...p.reqs.flatMap((r) => r.lines), ...p.extra];
     if (!all.length) return <span className="text-xs text-[var(--muted)]">{p.open ? `확인 필요 ${p.open}` : "-"}</span>;
-    const tip = [...p.reqs.filter((r) => r.lines.length).map((r) => `요${r.no} ${r.lines.map((l) => `${l.categoryLabel} ${l.name}`).join(", ")}`), ...p.extra.map((l) => `자동 ${l.categoryLabel} ${l.name}`)].join("\n");
+    const tip = [...p.reqs.filter((r) => r.lines.length).map((r) => `요${r.no} ${r.lines.map((l) => `[${l.categoryLabel}] ${l.name}`).join(", ")}`), ...p.extra.map((l) => `자동 [${l.categoryLabel}] ${l.name}`)].join("\n");
     return (
       <span title={tip}>
-        {all.map((l) => `${l.categoryLabel} ${l.name}`).join(", ")}
+        {all.map((l) => `[${l.categoryLabel}] ${l.name}`).join(", ")}
       </span>
     );
   };
