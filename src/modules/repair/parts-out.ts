@@ -1,10 +1,11 @@
 // 부품대기 출고·재입고 DB 쪽(대표 2026-12-07 '같은 수리 건 이어가기'). 규칙은 parts-out-rules.ts.
-// 먼저 출고: 정비명세서 없이 내보내기만 기록하고 남은 공정에 표시(work_step.wait_parts). 수리 건은 '작업 중' 그대로.
+// 먼저 출고: 내보낸 기록을 남기고 남은 공정에 표시(work_step.wait_parts). 수리 건은 '작업 중' 그대로.
+// 기다리는 부품은 승인 견적의 부품 줄에서 고른다(대표 2026-12-10). 일반 고객은 승인 견적 금액을 받고 정비명세서(선납 문구)를 먼저 발행한다.
 // 재입고: 테크베이가 다시 상품화 접수한 주문(새 상담)을 같은 수리 건에 '2차'로 이어 붙인다(portal_order.repair_order_id).
-// 새 견적·발급·승인 없음. 정비명세서·청구는 다 끝난 뒤 한 번만.
+// 새 견적·발급·승인 없음. 업체 고객(테크베이 등) 정비명세서·청구는 다 끝난 뒤 한 번만.
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { consultation, portalOrder, repairOrder, vehicle, workOrder, workStep } from "@/db/schema";
+import { appConfig, consultation, customer, estimateLine, portalOrder, purchaseLine, purchaseOrder, repairOrder, vehicle, workOrder, workStep } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -12,7 +13,14 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { normalizePlate } from "@/modules/customer/rules";
 import { isProcess, PROCESSES } from "./work-rules";
-import { awayDays, currentOut, newItems, visitNo, type PartsOut } from "./parts-out-rules";
+import { awayDays, cleanPartsOutConfig, currentOut, lastEta, newItems, partState, prepayLine, visitNo, type PartsOut, type PartsOutConfig, type WaitPart } from "./parts-out-rules";
+import { issuePrepaidStatement } from "./inspect";
+import { receiptView, recordPayment } from "@/modules/money/receipts";
+import { isPayInMethod, isReceiptKind, receiptProblem, type PayInMethod } from "@/modules/money/rules";
+import { assertOpenDay } from "@/modules/money/lock";
+import { loadPolicy } from "@/modules/platform/policy";
+import { seoulDate } from "@/modules/platform/time";
+import { estimate } from "@/db/schema";
 
 export class PartsOutError extends UserError {}
 type Actor = { id: string; roles: readonly Role[] };
@@ -31,24 +39,119 @@ async function lastWo(db: Db, roId: string) {
 /** 공정 이름(파츠×작업이면 '파츠 작업') */
 const stepName = (s: { part: string | null; process: string }) => [s.part, isProcess(s.process) ? PROCESSES[s.process].label : s.process].filter(Boolean).join(" ");
 
-/** 부품대기 출고: 남은 공정에 표시하고 내보낸 기록을 남긴다(명세서·인수 서명 없음) */
-export async function sendOutForParts(db: Db, actor: Actor, roId: string, input: { note: string; receiver: string }, now = new Date()) {
+const CFG_KEY = "repair.parts_out";
+
+export async function loadPartsOutConfig(db: Db): Promise<PartsOutConfig> {
+  const [c] = await db.select().from(appConfig).where(eq(appConfig.key, CFG_KEY));
+  return cleanPartsOutConfig(c?.data);
+}
+
+/** 설정 › 작업·검사 기준 › 수리 없이 출고 탭의 '부품대기 선납 문구'(공장장·대표). 공장장이 바꾸면 대표에게 알린다 */
+export async function savePartsOutConfig(db: Db, actor: Actor, next: PartsOutConfig, now = new Date()) {
+  if (!can(actor, "diag.confirm")) throw new PartsOutError("부품대기 출고 설정은 공장장·대표가 고칩니다");
+  const before = await loadPartsOutConfig(db);
+  const data = cleanPartsOutConfig(next);
+  await db.insert(appConfig).values({ key: CFG_KEY, data, updatedBy: actor.id, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: actor.id, updatedAt: now } });
+  await writeAudit(db, { actorId: actor.id, action: "parts_out.config", entityType: "app_config", entityId: CFG_KEY, before, after: data });
+  if (!actor.roles.includes("owner")) await notifyRole(db, "owner", "부품대기 선납 문구를 바꿨습니다", `parts-out-config:${now.toISOString()}`, "/settings/work-basis?tab=norepair");
+}
+
+/** 승인 견적의 부품 줄과 지금 형편(발주·입고). 발주 줄은 앞 차수 줄에 붙어 있을 수 있어 처음 줄(fromLineId)로 맞춘다 */
+export async function waitPartsOf(db: Db, roId: string): Promise<WaitPart[]> {
+  const w = await lastWo(db, roId);
+  if (!w) return [];
+  const lines = await db.select({ id: estimateLine.id, name: estimateLine.name, qty: estimateLine.qty, from: estimateLine.fromLineId }).from(estimateLine).where(and(eq(estimateLine.estimateId, w.estimateId), eq(estimateLine.category, "part"), eq(estimateLine.approved, true))).orderBy(asc(estimateLine.seq));
+  if (!lines.length) return [];
+  const all = await db.select({ id: estimateLine.id, from: estimateLine.fromLineId }).from(estimateLine).innerJoin(estimate, eq(estimate.id, estimateLine.estimateId)).where(eq(estimate.repairOrderId, roId));
+  const rootOf = new Map(all.map((l) => [l.id, l.from ?? l.id]));
+  const pls = await db
+    .select({ lineId: purchaseLine.estimateLineId, received: purchaseLine.receivedQty, status: purchaseOrder.status, dueOn: purchaseOrder.dueOn })
+    .from(purchaseLine)
+    .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+    .where(eq(purchaseOrder.repairOrderId, roId));
+  return lines.map((l) => {
+    const root = l.from ?? l.id;
+    const mine = pls.filter((p) => p.lineId && (rootOf.get(p.lineId) ?? p.lineId) === root).map((p) => ({ status: p.status, dueOn: p.dueOn, receivedQty: p.received }));
+    return { id: l.id, name: l.name, ...partState(l.qty, mine) };
+  });
+}
+
+/** 일반 고객(업체 고객이 아님)인가: 일반 고객은 먼저 출고 때 승인 견적 금액을 받는다(대표 2026-12-10) */
+async function isGeneral(db: Db, customerId: string) {
+  const [c] = await db.select({ kind: customer.kind }).from(customer).where(eq(customer.id, customerId));
+  return c?.kind !== "business";
+}
+
+export type SendOutInput = {
+  /** 기다리는 부품(승인 견적의 부품 줄 id) */
+  lineIds?: string[];
+  /** 견적에 부품 줄이 없을 때만 쓰는 글(예전 방식) */
+  note?: string;
+  /** 차 가져간 사람 또는 세워 둔 구역 */
+  receiver: string;
+  /** 일반 고객 수납: card·cash·transfer·receivable */
+  payMethod?: string;
+  receiptKind?: string;
+  receiptNo?: string;
+};
+
+/** 부품대기 출고: 남은 공정에 표시하고 내보낸 기록을 남긴다. 일반 고객은 승인 견적 금액 수납 + 정비명세서(선납 문구) 먼저 발행 */
+export async function sendOutForParts(db: Db, actor: Actor, roId: string, input: SendOutInput, now = new Date()) {
   if (!can(actor, "repair.write")) throw new PartsOutError("상담원·공장장·대표가 내보냅니다");
   const r = await roRow(db, roId);
   if (r.status !== "working") throw new PartsOutError("작업 중인 수리 건만 부품대기로 먼저 내보냅니다");
   if (currentOut(r.partsOut)) throw new PartsOutError("이미 부품대기로 나가 있습니다");
-  const note = clean(input.note);
-  if (!note) throw new PartsOutError("기다리는 부품을 적어 주세요(예: 운전석 테일램프)");
+  const parts = await waitPartsOf(db, roId);
+  const picked = parts.filter((p) => (input.lineIds ?? []).includes(p.id));
+  const note = picked.length ? picked.map((p) => p.name).join(", ") : clean(input.note);
+  if (!note) throw new PartsOutError(parts.length ? "기다리는 부품을 골라 주세요" : "기다리는 부품을 적어 주세요(예: 운전석 테일램프)");
   const w = await lastWo(db, roId);
   if (!w) throw new PartsOutError("작업 지시서가 없습니다");
   const left = await db.select().from(workStep).where(and(eq(workStep.workOrderId, w.id), isNull(workStep.endedAt))).orderBy(asc(workStep.seq));
   if (!left.length) throw new PartsOutError("남은 공정이 없습니다. 최종 검사 뒤 출고 화면에서 내보내세요");
+
+  // 일반 고객: 승인 견적 금액을 받고 내보낸다(대표 2026-12-10). 보험 건은 고객 몫만
+  let prepaid: PartsOut["prepaid"];
+  if (await isGeneral(db, r.customerId)) {
+    const method = clean(input.payMethod);
+    if (method !== "receivable" && !isPayInMethod(method)) throw new PartsOutError("일반 고객은 견적 금액을 받고 내보냅니다. 받은 방법(카드·현금·계좌 이체, 못 받았으면 미수)을 골라 주세요");
+    const kind = method === "card" ? "card_slip" : clean(input.receiptKind) || "cash_receipt";
+    if (isPayInMethod(method)) {
+      if (!can(actor, "money.receive")) throw new PartsOutError("수납은 상담원·공장장·회계 담당·대표가 기록합니다");
+      if (!isReceiptKind(kind)) throw new PartsOutError("고객에게 준 증빙을 골라 주세요");
+      const v = await receiptView(db, roId);
+      const pol = await loadPolicy(db, seoulDate(now));
+      if (v.remain > 0) {
+        const prob = receiptProblem(method as PayInMethod, kind, v.remain, clean(input.receiptNo), pol["tax.cash_receipt_must"]);
+        if (prob) throw new PartsOutError(prob);
+        await assertOpenDay(db, seoulDate(now), r.branchId);
+      }
+    }
+    const cfg = await loadPartsOutConfig(db);
+    const names = picked.length ? picked.map((p) => p.name) : [note];
+    const st = await issuePrepaidStatement(db, { id: actor.id, roles: [...actor.roles] }, roId, { text: prepayLine(cfg.prepayText, names, lastEta(picked)), parts: names, lineIds: picked.map((p) => p.id), outOn: seoulDate(now) }, now);
+    let amount = 0;
+    let payNo: string | null = null;
+    if (isPayInMethod(method)) {
+      const v = await receiptView(db, roId);
+      amount = Math.max(0, v.remain);
+      if (amount > 0) {
+        const p = await recordPayment(db, { id: actor.id, roles: [...actor.roles] }, roId, { method, amountWon: amount, receivedOn: seoulDate(now), receiptKind: kind, receiptNo: clean(input.receiptNo), payerName: clean(input.receiver), note: `부품대기 선납(${note})` }, now);
+        payNo = p.docNo;
+      }
+    } else {
+      const v = await receiptView(db, roId);
+      await notifyRole(db, "accounting", `미수 부품대기 출고: ${r.docNo} ${Math.max(0, v.remain).toLocaleString("ko-KR")}원 — 수납을 챙기세요(STD-12)`, `ar-pout-${r.docNo}-${now.toISOString()}`, `/repairs/${roId}/delivery`);
+    }
+    prepaid = { method, amountWon: amount, statementNo: st.docNo, paymentNo: payNo };
+  }
+
   await db.update(workStep).set({ waitParts: now }).where(inArray(workStep.id, left.map((s) => s.id)));
-  const row: PartsOut = { outAt: now.toISOString(), outBy: actor.id, note, receiver: clean(input.receiver), steps: left.map((s) => s.id) };
+  const row: PartsOut = { outAt: now.toISOString(), outBy: actor.id, note, receiver: clean(input.receiver), steps: left.map((s) => s.id), ...(picked.length ? { lines: picked.map((p) => p.id) } : {}), ...(prepaid ? { prepaid } : {}) };
   await db.update(repairOrder).set({ partsOut: [...(r.partsOut ?? []), row], updatedAt: now }).where(eq(repairOrder.id, roId));
-  await writeAudit(db, { actorId: actor.id, action: "repair.parts_out", entityType: "repair_order", entityId: r.docNo, after: { note, receiver: row.receiver, steps: left.map(stepName), visit: visitNo(r.partsOut) } });
+  await writeAudit(db, { actorId: actor.id, action: "repair.parts_out", entityType: "repair_order", entityId: r.docNo, after: { note, receiver: row.receiver, steps: left.map(stepName), visit: visitNo(r.partsOut), ...(prepaid ? { prepaid } : {}) } });
   await notifyRole(db, "plant_manager", `부품대기 출고: ${r.docNo} — ${note}. 남은 공정 ${left.length}개는 재입고 때 이어 합니다`, `parts-out-${roId}-${row.outAt}`, `/repairs/${roId}#parts-out`);
-  return { steps: left.length };
+  return { steps: left.length, prepaid: prepaid ?? null };
 }
 
 /** 재입고(같은 수리 건 이어가기). 상품화 새 주문이 있으면 그 주문을 '몇 차'로 이어 붙인다 */
@@ -139,7 +242,31 @@ export async function partsOutView(db: Db, roId: string, now = new Date()) {
   const steps = w ? await db.select({ id: workStep.id, part: workStep.part, process: workStep.process, endedAt: workStep.endedAt, waitParts: workStep.waitParts }).from(workStep).where(eq(workStep.workOrderId, w.id)).orderBy(asc(workStep.seq)) : [];
   const left = steps.filter((s) => !s.endedAt).map((s) => ({ id: s.id, name: stepName(s), wait: !!s.waitParts }));
   const orders = await db.select({ id: portalOrder.id, extNo: portalOrder.extNo, extId: portalOrder.extId }).from(portalOrder).where(eq(portalOrder.repairOrderId, roId));
-  return { status: r.status, list, cur, days: cur ? awayDays(cur, now) : 0, visit: visitNo(list), left, orders };
+  const parts = r.status === "working" ? await waitPartsOf(db, roId) : [];
+  const general = await isGeneral(db, r.customerId);
+  const remain = general && !cur && r.status === "working" ? Math.max(0, (await receiptView(db, roId)).remain) : 0;
+  // 테크베이 차: 같은 차로 새로 불러온 주문(재접수)이 있으면 그 상담 — '이어 받기' 단추(대표 2026-12-10)
+  const again = cur
+    ? (
+        await db
+          .select({ id: consultation.id, createdAt: consultation.createdAt, extNo: portalOrder.extNo })
+          .from(consultation)
+          .innerJoin(portalOrder, eq(portalOrder.consultationId, consultation.id))
+          .where(and(eq(consultation.vehicleId, r.vehicleId), isNull(portalOrder.repairOrderId)))
+          .orderBy(desc(consultation.createdAt))
+      ).find((c) => c.createdAt && c.createdAt.getTime() >= new Date(cur.outAt).getTime() && c.id !== r.consultationId) ?? null
+    : null;
+  return { status: r.status, list, cur, days: cur ? awayDays(cur, now) : 0, visit: visitNo(list), left, orders, parts, general, remain, again };
+}
+
+/** 차를 가져간 사람·구역 고르기 목록: 고객(업체) 이름·담당자 + 공장 배치도에서 차 놓는 구역 */
+export async function receiverOptions(db: Db, roId: string): Promise<string[]> {
+  const r = await roRow(db, roId);
+  const [c] = await db.select({ name: customer.name, contact: customer.contactName }).from(customer).where(eq(customer.id, r.customerId));
+  const { loadPlan } = await import("@/modules/dashboard/floor-store");
+  const zones = (await loadPlan(db)).plan.zones.filter((z) => z.role === "room" || z.role === "ready").map((z) => z.name.trim());
+  const past = (r.partsOut ?? []).map((o) => o.receiver);
+  return [...new Set([c?.contact ?? "", c?.name ?? "", ...past, ...zones].map((x) => (x ?? "").trim()).filter(Boolean))];
 }
 
 /** 할 일(상담원·공장장): 부품대기로 나가 있는 차 — 부품이 들어왔는지 챙긴다 */

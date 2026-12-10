@@ -1323,17 +1323,59 @@ export function BareText({ help, name, required, disabled, className = "" }: { h
 }
 
 /** 작은 둥근 단추로 하나 고르기(이름표 없이 한 줄, 대표 2026-12-10 '화면 정리 정돈'). 끝에 덧붙일 칸(after)을 같은 줄에 둔다 */
-export function ChipRadio({ help, name, options, required, onPick, after }: { help: FieldHelpKey; name: string; options: string[]; required?: boolean; onPick?: (v: string) => void; after?: ReactNode }) {
+export function ChipRadio({ help, name, options, required, onPick, after, defaultValue }: { help: FieldHelpKey; name: string; options: (string | { value: string; label: string })[]; required?: boolean; onPick?: (v: string) => void; after?: ReactNode; defaultValue?: string }) {
   const h = FIELD_HELP[help];
   return (
     <div role="radiogroup" aria-label={h.label} title={"hint" in h ? h.hint : undefined} data-help={help} className="flex flex-wrap items-center gap-1.5">
-      {options.map((o) => (
-        <label key={o} className="cursor-pointer whitespace-nowrap rounded-full border border-[var(--line-strong)] px-2.5 py-0.5 text-sm has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)] has-[:checked]:font-semibold has-[:checked]:text-[var(--accent)]">
-          <input type="radio" name={name} value={o} required={required} className="sr-only" onChange={() => onPick?.(o)} />
-          {o}
-        </label>
-      ))}
+      {options.map((x) => {
+        const o = typeof x === "string" ? { value: x, label: x } : x;
+        return (
+          <label key={o.value} className="cursor-pointer whitespace-nowrap rounded-full border border-[var(--line-strong)] px-2.5 py-0.5 text-sm has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)] has-[:checked]:font-semibold has-[:checked]:text-[var(--accent)]">
+            <input type="radio" name={name} value={o.value} required={required} defaultChecked={defaultValue === o.value} className="sr-only" onChange={() => onPick?.(o.value)} />
+            {o.label}
+          </label>
+        );
+      })}
       {after}
     </div>
   );
 }
+
+/**
+ * 작은 둥근 단추로 여럿 고르기(대표 2026-12-10 부품대기 출고 '기다리는 부품'). 단추마다 흐린 딱지(도착 12-12 등)를 붙이고,
+ * 못 고르는 것(이미 입고됨)은 흐리게 막는다
+ */
+export function ChipCheck({ help, name, options }: { help: FieldHelpKey; name: string; options: { value: string; label: string; tag?: string; checked?: boolean; disabled?: boolean }[] }) {
+  const h = FIELD_HELP[help];
+  return (
+    <div role="group" aria-label={h.label} title={"hint" in h ? h.hint : undefined} data-help={help} className="flex flex-wrap items-center gap-1.5">
+      {options.map((o) => (
+        <label key={o.value} className={`whitespace-nowrap rounded-full border border-[var(--line-strong)] px-2.5 py-0.5 text-sm has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)] has-[:checked]:font-semibold has-[:checked]:text-[var(--accent)] ${o.disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer"}`}>
+          <input type="checkbox" name={name} value={o.value} defaultChecked={o.checked} disabled={o.disabled} className="sr-only" />
+          {o.label}
+          {o.tag && <span className="ml-1 text-xs font-normal text-[var(--muted)]">{o.tag}</span>}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** 이름표 없는 글자 칸 + 칸 바로 아래 고를 목록(대표 2026-12-10 '가져간 사람·구역': 업체 이름·배치도 구역) */
+export function BareSuggest({ help, name, options, defaultValue, className = "" }: { help: FieldHelpKey; name: string; options: string[]; defaultValue?: string; className?: string }) {
+  const h = FIELD_HELP[help];
+  const ex = "example" in h ? h.example : undefined;
+  return (
+    <SuggestInput
+      name={name}
+      defaultValue={defaultValue}
+      options={options.map((value) => ({ value }))}
+      maxLength={"maxLength" in h ? h.maxLength : undefined}
+      autoComplete="off"
+      aria-label={h.label}
+      title={"hint" in h ? h.hint : undefined}
+      placeholder={ex ? `${h.label}(${ex})` : h.label}
+      className={`h-9 min-w-0 flex-1 ${inlineBox} ${className}`}
+    />
+  );
+}
+

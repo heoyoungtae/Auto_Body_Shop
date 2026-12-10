@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { consultation, portalOrder, repairOrder, repairStatement, roPhoto, workStep } from "@/db/schema";
+import { consultation, customer, estimateLine, payment, portalOrder, repairOrder, repairStatement, roPhoto, workStep } from "@/db/schema";
 import { createBusinessCustomer } from "@/modules/customer/service";
 import { importTechbayOrders, portalOrderView, techbayLogin, techbayRequestCode } from "@/modules/partner/service";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
@@ -30,6 +30,14 @@ const later = (d: number) => new Date(now.getTime() + d * 86400_000);
 const advisor = () => ({ id: ids.advisor, roles: ["advisor" as const] });
 const boss = () => ({ id: ids.manager, roles: ["plant_manager" as const] });
 
+/** 업체 고객 수리 건(테크베이처럼 끝난 뒤 한 번 청구) */
+async function bizRepair(when: Date) {
+  const r = await approvedRepair(db, ids, when);
+  const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, r.roId));
+  await db.update(customer).set({ kind: "business" }).where(eq(customer.id, ro.customerId));
+  return r;
+}
+
 function fakeTechbay(plate: string, items: string[]) {
   return (async (url: string) => {
     const u = String(url);
@@ -44,8 +52,33 @@ function fakeTechbay(plate: string, items: string[]) {
 }
 
 describe("부품대기 출고·재입고", () => {
+  it("일반 고객: 기다리는 부품은 견적 부품 줄에서 고르고, 승인 견적 금액을 받은 뒤 선납 문구가 든 정비명세서를 먼저 낸다(대표 2026-12-10)", async () => {
+    const { roId, estimateId } = await approvedRepair(db, ids, now);
+    await createWorkOrder(db, boss(), roId, now);
+    const { waitPartsOf } = await import("@/modules/repair/parts-out");
+    const parts = await waitPartsOf(db, roId);
+    expect(parts.length).toBeGreaterThan(0);
+    expect(parts[0].state).not.toBe("in");
+    // 받은 방법을 안 고르면 못 내보낸다
+    await expect(sendOutForParts(db, advisor(), roId, { lineIds: [parts[0].id], receiver: "고객 본인" }, later(1))).rejects.toThrow(/받은 방법/);
+    const r = await sendOutForParts(db, advisor(), roId, { lineIds: [parts[0].id], receiver: "고객 본인", payMethod: "card" }, later(1));
+    expect(r.prepaid?.amountWon).toBeGreaterThan(0);
+    const [st] = await db.select().from(repairStatement).where(eq(repairStatement.repairOrderId, roId));
+    const snap = st.snapshot as { pending?: { text: string; parts: string[] }; lines: { name: string }[] };
+    expect(snap.pending?.parts).toEqual([parts[0].name]);
+    expect(snap.pending?.text).toContain(parts[0].name);
+    expect(snap.lines.some((l) => l.name.endsWith("(부품 입고 후 작업)"))).toBe(true);
+    const pays = await db.select().from(payment).where(eq(payment.repairOrderId, roId));
+    expect(pays.reduce((a, p) => a + p.amountWon, 0)).toBe(st.totalWon);
+    const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, estimateId));
+    expect(lines.length).toBeGreaterThan(0);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    expect(ro.status).toBe("working");
+    expect(ro.partsOut.at(-1)?.lines).toEqual([parts[0].id]);
+  });
+
   it("먼저 출고하면 남은 공정에 표시하고 보드에서 빠지며, 다시 받으면 2차 입고로 이어 간다(명세서 없음)", async () => {
-    const { roId } = await approvedRepair(db, ids, now);
+    const { roId } = await bizRepair(now);
     const { id: woId } = await createWorkOrder(db, boss(), roId, now);
     expect((await workBoard(db, now)).board.some((b) => b.id === woId)).toBe(true);
     await expect(sendOutForParts(db, advisor(), roId, { note: "", receiver: "" }, later(1))).rejects.toThrow(/부품/);
@@ -74,7 +107,7 @@ describe("부품대기 출고·재입고", () => {
   });
 
   it("다시 상품화 접수한 주문을 같은 수리 건에 이어 붙인다: 새 견적·작업 내용 확인 없음, 보증 재작업으로 보지 않음, 새 요청 줄은 알림", async () => {
-    const { roId } = await approvedRepair(db, ids, now);
+    const { roId } = await bizRepair(now);
     await createWorkOrder(db, boss(), roId, now);
     await sendOutForParts(db, advisor(), roId, { note: "앞범퍼 브래킷", receiver: "" }, later(1));
     const f = fakeTechbay("12가3456", ["앞범퍼 - 한판도색", "뒷범퍼 - 부분도색"]);

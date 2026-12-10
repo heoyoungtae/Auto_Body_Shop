@@ -53,7 +53,7 @@ import { PartsOutCard } from "../parts-out-card";
 import { NoRepairCard } from "../no-repair-card";
 import { loadNoRepairConfig, noRepairPreview } from "@/modules/repair/no-repair";
 import { roStatusText } from "@/modules/repair/no-repair-rules";
-import { partsOutView } from "@/modules/repair/parts-out";
+import { partsOutView, receiverOptions } from "@/modules/repair/parts-out";
 import { visitNo } from "@/modules/repair/parts-out-rules";
 import { reworkView } from "@/modules/repair/rework-store";
 import { warrantyLoss } from "@/modules/repair/rework-rules";
@@ -168,7 +168,7 @@ export default async function RepairDetail({
   const rwLines = rw && estimates[0] ? await db.select().from(estimateLineT).where(eqOp(estimateLineT.estimateId, estimates[0].id)) : [];
   const rwDamages = [...r.damages].sort((a, b) => a.seq - b.seq).map((d) => ({ id: d.id, label: `${d.seq}. ${dmgTags[d.id] ? `${dmgTags[d.id]} ` : ""}${partLabel(d.part)}${d.subPart ? ` ${d.subPart}` : ""}` }));
   // 부품대기 출고·재입고(대표 2026-12-07): 테크베이 차가 작업 중일 때, 또는 한 번이라도 나갔다 온 차
-  const po = r.status !== "delivered" && r.status !== "cancelled" && (r.partsOut.length > 0 || (isTb && r.status === "working")) ? await partsOutView(db, r.id) : null;
+  const po = r.status !== "delivered" && r.status !== "cancelled" && (r.partsOut.length > 0 || r.status === "working") ? await partsOutView(db, r.id) : null;
   const canWrite = can(user, "repair.write");
   // 내 차 수첩(고객용)에서 보일 사진
   const custPhotos = await photoChoices(db, r.id);
@@ -272,7 +272,7 @@ export default async function RepairDetail({
   // 단추는 짧은 이름으로 한 줄에(오른쪽 칸 폭에서도 줄바꿈 없이). 기록이 없으면 '없음' 문구 대신 단추만 보인다
   const purchaseBtn = "inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-sm font-medium hover:bg-[var(--surface-2)]";
   // 부품대기 출고는 부품·자재·외주 아래, 처음 접힘(대표 2026-12-07)
-  const partsOutPanel = !view && po ? <PartsOutCard roId={r.id} v={po} canEdit={can(user, "repair.write")} /> : null;
+  const partsOutPanel = !view && po ? <PartsOutCard roId={r.id} v={po} canEdit={can(user, "repair.write")} techbay={!!isTb} receivers={po.cur ? [] : await receiverOptions(db, r.id)} /> : null;
   // 수리 없이 출고(대표 2026-12-10): 출고 전이면 언제든(처음 접힘), 한 뒤에는 기록·상품화 앱 특이사항
   const nrPre = !view && !r.noRepair && !["delivered", "cancelled", "ready"].includes(r.status) && canWrite ? await noRepairPreview(db, r.id) : null;
   const noRepairPanel = r.noRepair ? (
