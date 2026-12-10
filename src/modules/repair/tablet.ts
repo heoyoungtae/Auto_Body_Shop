@@ -1,9 +1,9 @@
 // 작업장 태블릿 서버 쪽(대표 2026-12-10). 설정 읽기·저장, 이름 줄, 차마다 한 줄 보드, 칸 누르기(시작·끝·대기로 되돌리기).
 // 태블릿 계정이 로그인한 기기에서 작업자 이름을 고르면, 그 작업자 이름으로 우리 앱 칸을 누른다(기록·감사 로그에는 작업자와 태블릿 계정이 같이 남음).
 // 테크베이 차(관제 따라가기)는 관제가 원본이다. 관제 보내기(설정)가 그 작업자에게 켜져 있을 때만 태블릿에서 누를 수 있다.
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, appUser, MAIN_BRANCH_ID, userRole, workDay, workOrder, workStep } from "@/db/schema";
+import { appConfig, appUser, MAIN_BRANCH_ID, purchaseLine, purchaseOrder, userRole, workDay, workOrder, workStep } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -169,7 +169,9 @@ export async function tabletFinish(db: Db, t: Tap, now = new Date()) {
   const checks = await boardChecks(db, c.process, now);
   if (!checks) throw new WorkError(`${processLabel(c.process)}은(는) 자주 검사를 작업 공정 화면에서 확인하고 끝냅니다(간소화 '모두 이상 없음'이 꺼져 있음)`);
   const r = await finishCells(db, t.worker, t.woId, c.process, [t.cellId], { checks, detail: {}, note: "" }, now);
-  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "finish", worker: t.worker.id } });
+  // 부품 칸 끝 = 부품 도착(대표 2026-12-10). 그 칸 견적 줄의 발주 줄에 도착 시각·누른 사람. 입고 검수는 사무실이 따로
+  const arrived = c.process === "parts" ? await markArrived(db, c.lineIds, t.worker.id, now) : [];
+  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "finish", worker: t.worker.id, ...(arrived.length ? { arrived } : {}) } });
   return r;
 }
 
@@ -179,6 +181,22 @@ export async function tabletFinish(db: Db, t: Tap, now = new Date()) {
  */
 export async function tabletUnstart(db: Db, t: Tap, now = new Date()) {
   const c = await cellOf(db, t.woId, t.cellId);
+  // 부품 칸은 끝(도착)도 대기로: 도착을 취소한다(대표 2026-12-10 "대기로 되돌리면 도착 취소")
+  if (c.endedAt && c.process === "parts") {
+    await db.update(workStep).set({ startedAt: null, startedBy: null, assignee: null, endedAt: null, endedBy: null, actualMinutes: null, checks: [] }).where(eq(workStep.id, c.id));
+    const undone = await unmarkArrived(db, c.lineIds);
+    const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, t.woId));
+    await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, t.woId));
+    await writeAudit(db, {
+      actorId: t.worker.id,
+      action: "work.unstart",
+      entityType: "work_order",
+      entityId: w?.docNo ?? t.woId,
+      before: { cell: `${c.part ?? ""} ${processLabel(c.process)}`.trim(), startedAt: c.startedAt?.toISOString() ?? null, endedAt: c.endedAt.toISOString(), endedBy: c.endedBy },
+      after: { by: "tablet", tablet: t.tablet.id, arrivedUndone: undone },
+    });
+    return { label: `${c.part ?? ""} ${processLabel(c.process)}`.trim() };
+  }
   if (c.endedAt) throw new WorkError("끝난 칸은 공장장이 작업 공정 화면에서 되돌립니다");
   if (!c.startedAt) throw new WorkError("시작하지 않은 칸입니다");
   const boss = can(t.worker, "work.assign");
@@ -195,6 +213,27 @@ export async function tabletUnstart(db: Db, t: Tap, now = new Date()) {
     after: { by: "tablet", tablet: t.tablet.id },
   });
   return { label: `${c.part ?? ""} ${processLabel(c.process)}`.trim() };
+}
+
+/** 그 견적 줄들의 발주 줄(취소 안 된 발주서)에 도착 표시. 이미 도착한 줄은 그대로. 표시한 발주 줄 id */
+async function markArrived(db: Db, lineIds: string[], by: string, now: Date) {
+  const ids = await poLinesOf(db, lineIds);
+  const todo = ids.filter((x) => !x.arrivedAt).map((x) => x.id);
+  if (todo.length) await db.update(purchaseLine).set({ arrivedAt: now, arrivedBy: by }).where(inArray(purchaseLine.id, todo));
+  return todo;
+}
+async function unmarkArrived(db: Db, lineIds: string[]) {
+  const ids = (await poLinesOf(db, lineIds)).filter((x) => x.arrivedAt).map((x) => x.id);
+  if (ids.length) await db.update(purchaseLine).set({ arrivedAt: null, arrivedBy: null }).where(inArray(purchaseLine.id, ids));
+  return ids;
+}
+async function poLinesOf(db: Db, lineIds: string[]) {
+  if (!lineIds.length) return [];
+  return db
+    .select({ id: purchaseLine.id, arrivedAt: purchaseLine.arrivedAt })
+    .from(purchaseLine)
+    .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+    .where(and(inArray(purchaseLine.estimateLineId, lineIds), ne(purchaseOrder.status, "cancelled")));
 }
 
 /** 오늘 0시(서울) */

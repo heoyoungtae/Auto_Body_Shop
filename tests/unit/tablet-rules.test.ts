@@ -30,6 +30,11 @@ describe("작업장 태블릿 규칙", () => {
     expect(tapAction(now, B, { locked: false })).toBe("none");
     expect(canUnstart(now, A)).toBe(true);
     expect(canUnstart(now, B)).toBe(false);
+    // 부품 칸: 끝(도착)도 누구나 대기로 되돌림(도착 취소)
+    const arrived = { startedAt: t0, endedAt: t0, assignee: A, process: "parts" };
+    expect(canUnstart(arrived, B)).toBe(true);
+    expect(canUnstart({ ...arrived, startedAt: null, endedAt: null }, B)).toBe(false);
+    expect(canUnstart({ ...now, endedAt: t0 }, A)).toBe(false);
     expect(needsPlace("parts")).toBe(false);
     expect(clockText(72)).toBe("1:12");
   });

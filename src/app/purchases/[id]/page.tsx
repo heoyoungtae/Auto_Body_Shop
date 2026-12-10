@@ -1,3 +1,4 @@
+import { seoulDateTime } from "@/modules/platform/time";
 import Link from "next/link";
 import { ntsWarning } from "@/modules/purchase/supplier-nts";
 import { NtsWarn } from "../../suppliers/nts-warn";
@@ -367,6 +368,13 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                       <td className={`whitespace-nowrap text-right text-xs ${l.receivedQty >= l.qty ? "text-[var(--ok)]" : ""}`}>
                         {l.receivedQty}/{l.qty}
                         {l.rejectedQty > 0 && <span className="text-[var(--danger)]"> ({l.rejectedQty})</span>}
+                        {/* 작업자가 부품 칸 '끝'을 누른 도착(대표 2026-12-10). 입고 검수는 아래 '입고 검수'에서 따로 */}
+                        {l.arrivedAt && l.receivedQty < l.qty && (
+                          <div className="text-[var(--accent)]" title="작업자가 태블릿·휴대폰 부품 칸에서 '끝'을 눌렀습니다. 수량·상태는 입고 검수에서 확인하세요">
+                            도착 {seoulDateTime(l.arrivedAt).slice(5)}
+                            {l.arrivedBy && r.names.get(l.arrivedBy) ? ` ${r.names.get(l.arrivedBy)}` : ""}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
