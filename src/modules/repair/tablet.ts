@@ -15,10 +15,12 @@ import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { skillOf } from "@/modules/staff/people-basis";
 import { currentLevels } from "@/modules/staff/service";
 import { boardChecks, partsBoard, type BoardCar } from "./parts-board";
+import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 import { PART_TASKS } from "./parts-task";
 import { finishCells, startCells, WorkError } from "./work";
 import { processLabel } from "./work-rules";
 import { normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
+import { rscTap } from "./tablet-rsc";
 
 const KEY = "work.tablet";
 type Actor = { id: string; roles: Role[] };
@@ -151,27 +153,31 @@ async function cellOf(db: Db, woId: string, cellId: string) {
 }
 
 /** 시작: 고른 장소를 칸에 넣고 시작(부품 칸은 장소 없이) */
-export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null }, now = new Date()) {
+export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null }, now = new Date(), f?: typeof fetch) {
   const c = await cellOf(db, t.woId, t.cellId);
+  let place: { id: string; name: string } | undefined;
   if (t.workplaceId && c.process !== "parts" && !c.startedAt) {
-    const places = await tabletPlaces(db);
-    if (!places.some((p) => p.id === t.workplaceId)) throw new WorkError("고른 장소가 작업장 목록에 없습니다(설정 › 작업장)");
-    await db.update(workStep).set({ workplaceId: t.workplaceId }).where(eq(workStep.id, c.id));
+    place = (await tabletPlaces(db)).find((p) => p.id === t.workplaceId);
+    if (!place) throw new WorkError("고른 장소가 작업장 목록에 없습니다(설정 › 작업장)");
   }
+  // 테크베이 차: 관제에 먼저 보내고, 받아들였을 때만 우리 앱도(대표 2026-12-10)
+  const sent = c.startedAt ? false : await rscTap(db, await loadTablet(db), t.woId, c, "start", t.worker.id, place?.name ?? null, f, now);
+  if (place) await db.update(workStep).set({ workplaceId: place.id }).where(eq(workStep.id, c.id));
   const r = await startCells(db, t.worker, t.woId, [t.cellId], now);
-  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "start", worker: t.worker.id, workplaceId: t.workplaceId } });
+  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "start", worker: t.worker.id, workplaceId: t.workplaceId, ...(sent ? { rsc: true } : {}) } });
   return r;
 }
 
 /** 끝: 자주 검사는 간소화 '모두 이상 없음'이 켜져 있을 때만 한 번에(꺼져 있으면 작업 공정 화면에서) */
-export async function tabletFinish(db: Db, t: Tap, now = new Date()) {
+export async function tabletFinish(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
   const c = await cellOf(db, t.woId, t.cellId);
   const checks = await boardChecks(db, c.process, now);
   if (!checks) throw new WorkError(`${processLabel(c.process)}은(는) 자주 검사를 작업 공정 화면에서 확인하고 끝냅니다(간소화 '모두 이상 없음'이 꺼져 있음)`);
+  const sent = c.endedAt ? false : await rscTap(db, await loadTablet(db), t.woId, c, "finish", t.worker.id, null, f, now);
   const r = await finishCells(db, t.worker, t.woId, c.process, [t.cellId], { checks, detail: {}, note: "" }, now);
   // 부품 칸 끝 = 부품 도착(대표 2026-12-10). 그 칸 견적 줄의 발주 줄에 도착 시각·누른 사람. 입고 검수는 사무실이 따로
   const arrived = c.process === "parts" ? await markArrived(db, c.lineIds, t.worker.id, now) : [];
-  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "finish", worker: t.worker.id, ...(arrived.length ? { arrived } : {}) } });
+  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "finish", worker: t.worker.id, ...(arrived.length ? { arrived } : {}), ...(sent ? { rsc: true } : {}) } });
   return r;
 }
 
@@ -179,10 +185,13 @@ export async function tabletFinish(db: Db, t: Tap, now = new Date()) {
  * 대기로 되돌리기(대표 2026-12-10 "대기 = 시작도 끝도 안 누른 상태"): 시작 시각·시작한 사람·담당을 비운다.
  * 그 시작은 작업 시간에서 빠진다. 끝난 칸은 공장장이 작업 공정 화면에서 '끝 되돌리기'로
  */
-export async function tabletUnstart(db: Db, t: Tap, now = new Date()) {
+export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
   const c = await cellOf(db, t.woId, t.cellId);
   // 부품 칸은 끝(도착)도 대기로: 도착을 취소한다(대표 2026-12-10 "대기로 되돌리면 도착 취소")
   if (c.endedAt && c.process === "parts") {
+    // 테크베이 차는 관제에서 끝난 작업을 작업자 계정으로 되돌릴 수 없다(관리자가 관제에서)
+    const [r] = await db.select({ roId: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, t.woId));
+    if (r && (await followedRoIds(db, [r.roId], now)).has(r.roId)) throw new WorkError("테크베이 차의 끝난 부품 칸은 관제에서 관리자가 되돌립니다(관제가 원본)");
     await db.update(workStep).set({ startedAt: null, startedBy: null, assignee: null, endedAt: null, endedBy: null, actualMinutes: null, checks: [] }).where(eq(workStep.id, c.id));
     const undone = await unmarkArrived(db, c.lineIds);
     const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, t.woId));
@@ -201,6 +210,7 @@ export async function tabletUnstart(db: Db, t: Tap, now = new Date()) {
   if (!c.startedAt) throw new WorkError("시작하지 않은 칸입니다");
   const boss = can(t.worker, "work.assign");
   if (c.process !== "parts" && c.assignee && c.assignee !== t.worker.id && !boss) throw new WorkError("다른 사람이 시작한 칸은 그 사람(또는 공장장)이 되돌립니다");
+  await rscTap(db, await loadTablet(db), t.woId, c, "unstart", t.worker.id, null, f, now);
   await db.update(workStep).set({ startedAt: null, startedBy: null, assignee: null }).where(eq(workStep.id, c.id));
   const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, t.woId));
   await db.update(workOrder).set({ updatedAt: now }).where(eq(workOrder.id, t.woId));

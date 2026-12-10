@@ -6,6 +6,7 @@ import { isBusinessDay } from "@/modules/platform/business-days";
 import { boardJam } from "@/modules/repair/board-jam";
 import { PART_TASKS, partOrder } from "@/modules/repair/parts-task";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
+import { rscReady } from "@/modules/repair/tablet-rsc";
 import { cellState, tabletCounts, tapAction as tapKind, canUnstart, type TabletCfg } from "@/modules/repair/tablet-rules";
 import { reportSummaries } from "@/modules/repair/work-report";
 import { rscInfo } from "@/modules/partner/rsc-service";
@@ -38,9 +39,11 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   // 출근해야 칸을 누름(설정, 대표 2026-12-10): 출근 안 했거나 퇴근한 사람은 칸이 눌리지 않는다
   const blocked = !!worker && cfg.clockFirst && !(clockedIn ?? workers.some((w) => w.id === worker && w.inToday));
   const boss = false;
+  // 테크베이 차(관제가 원본): 관제 보내기가 켜진 작업자(관제 계정 있음)만 누름(대표 2026-12-10)
+  const rscOk = await rscReady(db, cfg, worker);
   const tasks = PART_TASKS.filter((t) => cars.some((c) => c.cells.some((x) => x.process === t)));
   const jam = ptCfg.jam.on ? boardJam(cars, tasks, ptCfg.jam, now, (a, b) => workMinutes(a, b, ptCfg.hours, (iso) => isBusinessDay(cal, iso))) : null;
-  const flat = cars.flatMap((c) => c.cells.filter((x) => (PART_TASKS as string[]).includes(x.process)).map((x) => ({ ...x, locked: c.rsc || locked(worker, x.process) })));
+  const flat = cars.flatMap((c) => c.cells.filter((x) => (PART_TASKS as string[]).includes(x.process)).map((x) => ({ ...x, locked: (c.rsc && !rscOk) || locked(worker, x.process) })));
   const counts = tabletCounts(flat, worker, todayStart(now));
   const data: TCar[] = cars.map((c) => {
     const parts = [...new Set(c.cells.filter((x) => x.part && (PART_TASKS as string[]).includes(x.process)).map((x) => x.part!))].sort((a, b) => partOrder(a) - partOrder(b));
@@ -59,7 +62,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
         cells: tasks.map((t) => {
           const x = c.cells.find((y) => y.part === p && y.process === t);
           if (!x) return null;
-          const lock = c.rsc || locked(worker, t);
+          const lock = (c.rsc && !rscOk) || locked(worker, t);
           const st = cellState(x);
           return {
             id: x.id,

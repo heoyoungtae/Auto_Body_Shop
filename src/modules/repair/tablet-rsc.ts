@@ -1,0 +1,104 @@
+// 작업장 태블릿·휴대폰 → 관제 보내기(대표 2026-12-10 결정 "관제앱 - 시작(장소 선택), 끝, 대기 토글").
+// 테크베이 차(관제를 따르는 차)의 칸을 누르면 먼저 그 작업자 본인 관제 계정으로 관제에 보내고, 관제가 받아들였을 때만 우리 앱 칸도 바꾼다.
+// 관제가 원본이라 관제가 거절하면 우리 앱도 그대로 둔다(작업자에게 까닭을 보여 줌).
+// 설정 › 작업장 태블릿 '관제로 보내기'(끔·시범·모두)가 그 작업자에게 켜져 있고, 내 계정에 관제 계정을 넣은 사람만 테크베이 차 칸을 누른다.
+// 연달아 정한 횟수(처음 2번) 실패하면 그 작업자 보내기를 멈추고 대표에게 알린다. 내 계정에서 관제 계정을 다시 저장하면 풀린다.
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { appConfig, appUser, repairOrder, rscLog, vehicle, workOrder } from "@/db/schema";
+import { notifyRole } from "@/modules/platform/notify";
+import { workerRsc } from "@/modules/partner/rsc-mine";
+import { RscError } from "@/modules/partner/rsc";
+import { followsRo } from "@/modules/partner/rsc-follow-state";
+import { rscSendsFor, type TabletCfg } from "./tablet-rules";
+import { WorkError } from "./work";
+import { processLabel } from "./work-rules";
+
+const KEY = "work.tablet.rsc";
+type State = { fails?: Record<string, number>; stopped?: Record<string, string> };
+
+async function load(db: Db): Promise<State> {
+  const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
+  return (c?.data ?? {}) as State;
+}
+async function save(db: Db, st: State) {
+  await db
+    .insert(appConfig)
+    .values({ key: KEY, data: st as Record<string, unknown>, updatedBy: null })
+    .onConflictDoUpdate({ target: appConfig.key, set: { data: st as Record<string, unknown>, updatedAt: new Date() } });
+}
+
+/** 내 계정에서 관제 계정을 다시 저장하면 멈춘 보내기를 푼다 */
+export async function clearRscStop(db: Db, userId: string) {
+  const st = await load(db);
+  if (!st.stopped?.[userId] && !st.fails?.[userId]) return;
+  delete st.stopped?.[userId];
+  delete st.fails?.[userId];
+  await save(db, st);
+}
+
+/** 이 작업자가 테크베이 차 칸을 눌러 관제로 보낼 수 있나(설정 켬·관제 계정 있음·멈추지 않음) */
+export async function rscReady(db: Db, cfg: TabletCfg, userId: string | null) {
+  if (!userId || !rscSendsFor(cfg, userId)) return false;
+  const [u] = await db.select({ pw: appUser.rscPasswordEnc }).from(appUser).where(eq(appUser.id, userId));
+  if (!u?.pw) return false;
+  return !(await load(db)).stopped?.[userId];
+}
+
+/** 관제 자리 이름 맞추기(띄어쓰기·대소문자 무시) */
+export const sameLoc = (a: string, b: string) => a.replace(/\s/g, "").toLowerCase() === b.replace(/\s/g, "").toLowerCase();
+
+type Cell = { rscTaskId: number | null; process: string; part: string | null };
+
+/**
+ * 테크베이 차면 관제에 먼저 보낸다. 관제를 따르지 않는 차면 아무것도 안 하고 false.
+ * 보낼 수 없거나 관제가 거절하면 WorkError(우리 앱은 바꾸지 않음)
+ */
+export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, what: "start" | "finish" | "unstart", workerId: string, placeName: string | null, f?: typeof fetch, now = new Date()) {
+  const [w] = await db.select({ roId: workOrder.repairOrderId, plate: vehicle.plateNo }).from(workOrder).innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId)).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(workOrder.id, woId));
+  if (!w || !(await followsRo(db, w.roId, now))) return false;
+  const label = `${cell.part ?? ""} ${processLabel(cell.process)}`.trim();
+  if (!(await rscReady(db, cfg, workerId))) throw new WorkError("테크베이 차는 관제가 원본입니다. 관제 보내기가 켜져 있고 내 계정에 관제 계정을 넣은 사람만 누릅니다(설정 › 작업장 태블릿, 내 계정)");
+  const rsc = await workerRsc(db, workerId, f);
+  if (!rsc) throw new WorkError("내 계정에 관제 계정을 먼저 넣어 주세요");
+  try {
+    if (cell.rscTaskId == null) throw new RscError(`${label} 칸이 아직 관제 작업과 짝지어지지 않았습니다. 관제에서 직접 눌러 주세요`);
+    // 관제 차 번호: 이 수리 건의 관제 기록에서, 없으면 번호판으로
+    const [log] = await db.select({ v: rscLog.rscVehicleId }).from(rscLog).where(and(eq(rscLog.repairOrderId, w.roId), isNotNull(rscLog.rscVehicleId))).orderBy(desc(rscLog.at)).limit(1);
+    const plate = w.plate.replace(/\s/g, "");
+    const vid = log?.v ?? (await rsc.allCars()).find((c) => c.plate.replace(/\s/g, "") === plate)?.id;
+    if (vid == null) throw new RscError(`관제에서 ${w.plate} 차를 찾지 못했습니다`);
+    const d = await rsc.detail(vid);
+    const t = d.tasks.find((x) => x.id === cell.rscTaskId);
+    if (!t) throw new RscError(`관제에서 ${label} 작업을 찾지 못했습니다(관제에서 작업이 바뀌었을 수 있음)`);
+    if (what === "start") {
+      let loc = t.partLocationId ?? null;
+      if (placeName) {
+        const hit = (await rsc.locations()).find((l) => sameLoc(l.name, placeName));
+        if (!hit) throw new RscError(`관제에 '${placeName}' 자리가 없습니다(우리 앱 작업장 이름을 관제 자리 이름과 같게)`);
+        loc = hit.id;
+      }
+      if (loc == null) throw new RscError("관제에서 파츠의 지금 자리를 알 수 없어 시작을 보내지 못했습니다. 자리를 골라 주세요");
+      await rsc.claim(t.partId, loc);
+    } else if (what === "finish") await rsc.finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId ?? null);
+    else await rsc.unclaim(t.partId);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    const st = await load(db);
+    const n = (st.fails?.[workerId] ?? 0) + 1;
+    st.fails = { ...(st.fails ?? {}), [workerId]: n };
+    if (n >= cfg.failStop) {
+      st.stopped = { ...(st.stopped ?? {}), [workerId]: now.toISOString() };
+      const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, workerId));
+      await notifyRole(db, "owner", `${u?.name ?? "작업자"} 님의 관제 보내기가 ${n}번 연달아 실패해 멈췄습니다: ${msg}. 본인이 내 계정에서 관제 계정을 다시 저장하면 다시 보냅니다`, `rsc-send-stop-${workerId}-${now.toISOString().slice(0, 10)}`, "/settings/tablet");
+    }
+    await save(db, st);
+    throw new WorkError(`관제에 보내지 못해 그대로 두었습니다: ${msg}${n >= cfg.failStop ? " (연달아 실패해 관제 보내기를 멈췄습니다. 관제에서 직접 눌러 주세요)" : ""}`);
+  }
+  const st = await load(db);
+  if (st.fails?.[workerId]) {
+    delete st.fails[workerId];
+    await save(db, st);
+  }
+  return true;
+}
