@@ -377,6 +377,7 @@ export default async function RepairDetail({
                   <ul className="-my-2 divide-y divide-[var(--line)] text-sm">
                     {allEstimates.map((e) => {
                       const role = estRoles[e.id];
+                      const newEst = canWrite && e.id === lastAll?.id && (e.status === "accepted" || e.status === "partial") && (r.status === "working" || r.status === "estimating");
                       return (
                         <li
                           key={e.id}
@@ -398,18 +399,18 @@ export default async function RepairDetail({
                           )}
                           {role === "current" && <Badge tone="ok">{e.status === "accepted" || e.status === "partial" ? "지금 유효 · 작업 근거" : "지금 견적"}</Badge>}
                           {role === "change" && <Badge tone="warn">변경 견적 · 고객 승인 전</Badge>}
-                          <span className="ml-auto tabular-nums">
-                            {e.totalWon.toLocaleString("ko-KR")}원
-                          </span>
-                          {/* 새 견적(대표 2026-12-10): 승인 끝난 마지막 견적 줄 맨 오른쪽에만 — 변경 견적(새 차수)으로 베낌 */}
-                          {canWrite && e.id === lastAll?.id && (e.status === "accepted" || e.status === "partial") && (r.status === "working" || r.status === "estimating") && (
-                            <form action={estimateAction}>
+                          {/* 새 견적(대표 2026-12-10): 승인 끝난 마지막 견적 줄에만, 금액 바로 앞(금액은 모든 줄 맨 오른쪽으로 세로 줄 맞춤) — 변경 견적(새 차수)으로 베낌 */}
+                          {newEst && (
+                            <form action={estimateAction} className="ml-auto">
                               <input type="hidden" name="roId" value={r.id} />
                               <input type="hidden" name="estimateId" value={e.id} />
                               <input type="hidden" name="intent" value="revise" />
                               <SubmitButton small>새 견적</SubmitButton>
                             </form>
                           )}
+                          <span className={`tabular-nums ${newEst ? "" : "ml-auto"}`}>
+                            {e.totalWon.toLocaleString("ko-KR")}원
+                          </span>
                         </li>
                       );
                     })}
