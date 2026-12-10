@@ -266,3 +266,18 @@ export async function revertPartsAction() {
     "이전 방식으로 되돌렸습니다. '파츠×작업 공정'을 껐습니다",
   );
 }
+
+/** 수리 없이 출고: 까닭 목록·다시 왔을 때 알리는 날수(대표 2026-12-10) */
+export async function saveNoRepairAction(form: FormData) {
+  const user = await requireUser();
+  const { saveNoRepairConfig } = await import("@/modules/repair/no-repair");
+  await run(
+    "norepair",
+    async () =>
+      saveNoRepairConfig(await getDb(), user, {
+        reasons: s(form, "reasons").split(/[,，\n]/),
+        recentDays: Number(s(form, "recentDays")),
+      }),
+    "수리 없이 출고 설정을 저장했습니다",
+  );
+}

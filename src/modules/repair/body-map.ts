@@ -6,6 +6,7 @@ import { PICKUP_ART } from "./car-art-pickup";
 import { COUPE_ART } from "./car-art-coupe";
 import { PILLAR_ART } from "./car-art-pillars";
 import { CAR_CUTS } from "./car-art-cuts";
+import { type CutZone, CUT_ZONES } from "./car-art-cut-zones";
 import { frameArt, FRAME_SHAPES, FRAME_SIL } from "./car-art-frame";
 import { sideText } from "./side-words";
 
@@ -265,7 +266,30 @@ const withPillars = (shapes: Shape[], body: BodyType): Shape[] => {
 /** 번호 자리를 옮긴 칸(바퀴 위·부위 밖 칸은 칸 안 판금 면으로, car-art-pillars.ts anchor) */
 const withAnchor = (shapes: Shape[], a: Record<string, Record<string, [number, number]>> | undefined): Shape[] => (a ? shapes.map((x) => (a[x.part] ? { ...x, anchor: a[x.part] } : x)) : shapes);
 /** 오려 낸 부품 모양(car-art-cuts.ts) 붙이기 */
-const withCut = (shapes: Shape[], c: Record<string, string> | undefined): Shape[] => (c ? shapes.map((x) => (c[x.part] ? { ...x, cut: c[x.part] } : x)) : shapes);
+/** path 글의 숫자로 대략 상자(직선 경로만 — 오려 낸 모양은 M·L 뿐) */
+export function pathBox(d: string): [number, number, number, number] {
+  const n = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const xs = n.filter((_, i) => i % 2 === 0);
+  const ys = n.filter((_, i) => i % 2 === 1);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  return [x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0];
+}
+/**
+ * 범퍼는 오려 낸 실제 모양(그릴·램프 뺀 것)을 부위 구역·칸 상자로 쓴다(car-art-cut-zones.ts). 예전 구역은 범퍼 윗선부터 땅까지·차 폭 전체라
+ * 칸 가운데(번호 자리)가 바퀴·견인 고리 위에 찍혔다(대표 2026-12-10 "왜 번호 붙는 위치, 영역과 부위의 영역이 다른가?")
+ */
+const withCut = (shapes: Shape[], c: Record<string, string> | undefined, z?: Record<string, CutZone>): Shape[] =>
+  c
+    ? shapes.map((x) => {
+        const cut = c[x.part];
+        if (!cut) return x;
+        const zone = z?.[x.part];
+        if (!zone) return { ...x, cut };
+        const { anchor: _a, ...rest } = x;
+        return { ...rest, cut, d: zone.d, box: zone.box, ...(zone.anchor ? { anchor: zone.anchor } : {}) };
+      })
+    : shapes;
 
 /** 전체 그림 960×440 안의 다섯 면 위치. 안쪽 골격까지 그리면 높이 MAP_H_FRAME */
 export const MAP_W = 960;
@@ -301,9 +325,9 @@ export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const defs: ViewDef[] = [
     { view: "right", x: 4, y: 30, w: 470, h: 170, flip: true, silhouette: b.side.sil, shapes: sideShapes(b.side.shapes, "r"), art: art(b.side) },
     { view: "left", x: 486, y: 30, w: 470, h: 170, silhouette: b.side.sil, shapes: sideShapes(b.side.shapes, "l"), art: art(b.side) },
-    { view: "front", x: 14, y: 248, w: 200, h: 170, silhouette: b.front.sil, shapes: withCut(withAnchor(b.front.shapes, PILLAR_ART[body]?.anchor["front"]), CAR_CUTS[body]?.front), art: art(b.front) },
+    { view: "front", x: 14, y: 248, w: 200, h: 170, silhouette: b.front.sil, shapes: withCut(withAnchor(b.front.shapes, PILLAR_ART[body]?.anchor["front"]), CAR_CUTS[body]?.front, CUT_ZONES[body]?.front), art: art(b.front) },
     { view: "top", x: 245, y: 232, w: 470, h: 200, silhouette: b.top.sil, shapes: withAnchor(b.top.shapes, PILLAR_ART[body]?.anchor["top"]), art: art(b.top) },
-    { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: withCut(withAnchor(b.rear.shapes, PILLAR_ART[body]?.anchor["rear"]), CAR_CUTS[body]?.rear), art: art(b.rear) },
+    { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: withCut(withAnchor(b.rear.shapes, PILLAR_ART[body]?.anchor["rear"]), CAR_CUTS[body]?.rear, CUT_ZONES[body]?.rear), art: art(b.rear) },
     // 안쪽 골격: 겉 그림 아래 줄(전체 보기에서는 표시가 있을 때만 그린다, car-map.tsx)
     { view: "frame", x: 245, y: 472, w: 470, h: 200, silhouette: FRAME_SIL, shapes: FRAME_SHAPES.filter((x) => frameHas(body, x.part)), art: frameArt(body === "sedan" || body === "coupe" ? "sedan" : body === "truck" || body === "pickup" ? "cargo" : "other") },
   ];

@@ -207,6 +207,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "estimate.rework": "견적을 보증 재작업으로 맞춤",
   "repair.parts_out": "부품대기로 먼저 출고",
   "repair.parts_back": "부품대기 재입고(같은 수리 건 이어 받음)",
+  "repair.no_repair": "수리 없이 출고",
+  "no_repair.config": "수리 없이 출고 설정 바꿈",
   "rework.set": "수리 건 보증 재작업 표시",
   "rework.update": "보증 재작업 내용 고침",
   "rework.clear": "보증 재작업 표시 취소",
