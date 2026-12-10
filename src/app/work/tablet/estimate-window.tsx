@@ -72,6 +72,9 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
         </div>
       </>
     );
+  // 요N 칸은 업체(테크베이) 요청 번호가 있는 차만(일반 고객 차는 번호 바로 옆에 부위)
+  const tags = !!est?.damages.some((d) => reqTag(d.reqNos));
+  const cols = tags ? "grid-cols-[28px_40px_1fr]" : "grid-cols-[28px_1fr]";
   const list = est && (
     <>
       <div className="text-xs text-[var(--muted)]">견적 항목 · 누르면 그림의 그 부위가 깜빡임</div>
@@ -84,12 +87,12 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
             type="button"
             key={d.id}
             onClick={() => flash(d.part)}
-            className={`grid w-full grid-cols-[28px_40px_1fr] items-start gap-2 border-b border-[var(--line)] py-2.5 text-left ${part === d.part ? "bg-[var(--accent-soft)]" : ""}`}
+            className={`grid w-full ${cols} items-start gap-2 border-b border-[var(--line)] py-2.5 text-left ${part === d.part ? "bg-[var(--accent-soft)]" : ""}`}
           >
             <span className="grid size-[26px] place-items-center rounded-full border-2 border-white font-extrabold text-white" style={{ background: c }}>
               {d.seq}
             </span>
-            <span>{tag && <span className="mt-0.5 inline-block rounded-full border border-[var(--line-strong)] px-1.5 text-xs text-[#e6e8eb]">{tag}</span>}</span>
+            {tags && <span>{tag && <span className="mt-0.5 inline-block rounded-full border border-[var(--line-strong)] px-1.5 text-xs text-[#e6e8eb]">{tag}</span>}</span>}
             <span>
               <span className="block">
                 <b className={phone ? "text-[15px]" : "text-[17px]"}>
@@ -110,9 +113,9 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
         );
       })}
       {rest.length > 0 && (
-        <div className="grid grid-cols-[28px_40px_1fr] items-start gap-2 border-b border-[var(--line)] py-2.5">
+        <div className={`grid ${cols} items-start gap-2 border-b border-[var(--line)] py-2.5`}>
           <span className="grid size-[26px] place-items-center rounded-full border-2 border-white bg-[#8a949b] text-xs font-extrabold text-white">기</span>
-          <span />
+          {tags && <span />}
           <span>
             <b className={`block ${phone ? "text-[15px]" : "text-[17px]"}`}>기타</b>
             {rest.map((l, i) => (
