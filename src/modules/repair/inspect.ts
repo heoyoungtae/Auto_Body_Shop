@@ -201,36 +201,35 @@ async function approvedEstimateOf(db: Db, roId: string) {
   return e;
 }
 
-/** 정비명세서 발급: 승인한 견적 줄로 금액을 정하고(승인 없는 증가분 없음), 차량·사업자·보증을 이때 값으로 고정 */
-export async function issueStatement(db: Db, actor: Actor, roId: string, input: { mileageOut: number | null }, now = new Date()) {
-  mustDesk(actor);
-  const r = await roRow(db, roId);
-  if (r.status !== "ready") throw new InspectError("최종 검사에 합격한 차만 정비명세서를 발급합니다");
-  const [old] = await db.select({ id: repairStatement.id }).from(repairStatement).where(eq(repairStatement.repairOrderId, roId));
-  if (old) return { id: old.id, created: false };
-  if (input.mileageOut == null) throw new InspectError("출고 때 주행거리를 계기판에서 다시 읽어 적어 주세요(STD-04 4.4)");
-  if (r.mileage != null && input.mileageOut < r.mileage) throw new InspectError(`출고 주행거리가 입고 때(${r.mileage.toLocaleString("ko-KR")}km)보다 작습니다`);
+/** 일반 고객 부품대기 선납 출고(대표 2026-12-10): 먼저 출고 때 발행한 명세서에 남는 표시 */
+export type StatementPending = { text: string; parts: string[]; lineIds: string[]; outOn: string; doneOn?: string | null };
+/** 기다리는 부품 줄 이름 뒤에 붙는 표시 */
+export const PENDING_MARK = " (부품 입고 후 작업)";
+
+/** 정비명세서 값 만들기: 승인한 견적 줄·차량·사업자·보증을 이때 값으로 고정. pendingIds 줄은 이름 뒤에 '부품 입고 후 작업' */
+async function draftStatement(db: Db, actor: Actor, r: typeof repairOrder.$inferSelect, mileageOut: number | null, now: Date, pendingIds: readonly string[] = []) {
   const shop = await branchShopInfo(db, r.branchId);
   const missing = shopMissing(shop);
   if (missing.length) throw new InspectError(`설정 › 사업장 정보에 ${missing.join("·")}이(가) 비어 있어 발급할 수 없습니다`);
-  const e = await approvedEstimateOf(db, roId);
+  const e = await approvedEstimateOf(db, r.id);
   const lines = await db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, e.id), eq(estimateLine.approved, true))).orderBy(asc(estimateLine.seq));
   const t = totals(lines);
   const [v] = await db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId));
   const [c] = await db.select({ name: customer.name }).from(customer).where(eq(customer.id, r.customerId));
   const [writer] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
-  const w = await currentWo(db, roId);
+  const w = await currentWo(db, r.id);
   const today = seoulDate(now);
   const p = await loadPolicy(db, today);
   const procs = await processesOf(db, w.id);
   const warranty = [
     procs.some((x) => x === "paint" || x === "sheet") ? { kind: "도장·판금", until: addMonths(today, p["warranty.paint_months"]) } : null,
   ].filter(Boolean);
-  const snapshot = {
+  const pend = new Set(pendingIds);
+  const snapshot: Record<string, unknown> = {
     owner: c?.name ?? "",
     plateNo: v.plateNo,
     carName: [v.maker, v.model, v.generation].filter(Boolean).join(" "),
-    mileage: input.mileageOut,
+    mileage: mileageOut,
     registeredOn: v.registeredOn,
     requestedOn: seoulDate(r.inAt),
     completedOn: w.completedAt ? seoulDate(w.completedAt) : today,
@@ -239,12 +238,28 @@ export async function issueStatement(db: Db, actor: Actor, roId: string, input: 
     writerSign: await userSignature(db, actor.id),
     estimateNo: e.docNo,
     // 보증 재작업 줄은 이름 뒤에 '(보증)'을 붙여 0원인 까닭이 보이게(대표 2026-12-07)
-    lines: lines.map((l) => ({ payer: l.payer, category: l.category, name: l.warrantyWon != null ? `${l.name} (보증)` : l.name, partCode: l.partCode, partNo: l.partNo, qty: l.qty, unitWon: l.unitWon, laborWon: l.laborWon })),
+    lines: lines.map((l) => ({ payer: l.payer, category: l.category, name: `${l.warrantyWon != null ? `${l.name} (보증)` : l.name}${pend.has(l.id) ? PENDING_MARK : ""}`, partCode: l.partCode, partNo: l.partNo, qty: l.qty, unitWon: l.unitWon, laborWon: l.laborWon })),
     byPayer: { insurance: totals(lines.filter((l) => l.payer === "insurance")).total, general: totals(lines.filter((l) => l.payer !== "insurance")).total },
     warranty,
-    legalFreeDays: legalFreeDays(v.registeredOn, input.mileageOut, today),
+    legalFreeDays: legalFreeDays(v.registeredOn, mileageOut, today),
     noWashDays: p["delivery.no_wash_days"],
   };
+  return { e, t, snapshot, today };
+}
+
+/** 정비명세서 발급: 승인한 견적 줄로 금액을 정하고(승인 없는 증가분 없음), 차량·사업자·보증을 이때 값으로 고정 */
+export async function issueStatement(db: Db, actor: Actor, roId: string, input: { mileageOut: number | null }, now = new Date()) {
+  mustDesk(actor);
+  const r = await roRow(db, roId);
+  if (r.status !== "ready") throw new InspectError("최종 검사에 합격한 차만 정비명세서를 발급합니다");
+  const [old] = await db.select().from(repairStatement).where(eq(repairStatement.repairOrderId, roId));
+  if (old) {
+    await finishPrepaid(db, actor, old, r, now);
+    return { id: old.id, created: false };
+  }
+  if (input.mileageOut == null) throw new InspectError("출고 때 주행거리를 계기판에서 다시 읽어 적어 주세요(STD-04 4.4)");
+  if (r.mileage != null && input.mileageOut < r.mileage) throw new InspectError(`출고 주행거리가 입고 때(${r.mileage.toLocaleString("ko-KR")}km)보다 작습니다`);
+  const { e, t, snapshot, today } = await draftStatement(db, actor, r, input.mileageOut, now);
   return db.transaction(async (tx) => {
     const docNo = await branchDocNo(tx, "IV", now, r.branchId);
     const [s] = await tx.insert(repairStatement).values({ docNo, repairOrderId: roId, estimateId: e.id, snapshot, partsWon: t.parts, laborWon: t.labor, vatWon: t.vat, totalWon: t.total, mileageOut: input.mileageOut, issuedOn: today, issuedBy: actor.id }).returning({ id: repairStatement.id });
@@ -252,6 +267,45 @@ export async function issueStatement(db: Db, actor: Actor, roId: string, input: 
     await writeAudit(tx, { actorId: actor.id, action: "statement.issue", entityType: "repair_order", entityId: r.docNo, after: { docNo, total: t.total } });
     return { id: s.id, created: true };
   });
+}
+
+/**
+ * 일반 고객 부품대기 선납 출고(대표 2026-12-10 "선납 부품대기 출고는 정비 명세에 부품 입고 시 해당 수리를 진행한다는 문구"):
+ * 작업 중이라도 승인 견적 전부로 정비명세서를 먼저 발행하고, 기다리는 부품 줄에 '부품 입고 후 작업', 아래에 문구를 남긴다.
+ * 주행거리는 입고 때 값. 이미 발행한 명세서가 있으면(두 번째 부품대기) 문구·줄을 새로 맞춘다
+ */
+export async function issuePrepaidStatement(db: Db, actor: Actor, roId: string, pending: Omit<StatementPending, "doneOn">, now = new Date()) {
+  const r = await roRow(db, roId);
+  if (r.status !== "working") throw new InspectError("작업 중인 수리 건만 부품대기 선납 명세서를 발행합니다");
+  const [old] = await db.select().from(repairStatement).where(eq(repairStatement.repairOrderId, roId));
+  const mileage = old?.mileageOut ?? r.mileage ?? null;
+  const { e, t, snapshot, today } = await draftStatement(db, actor, r, mileage, now, pending.lineIds);
+  const snap = { ...snapshot, pending: { ...pending, doneOn: null } };
+  if (old) {
+    await db.update(repairStatement).set({ estimateId: e.id, snapshot: snap, partsWon: t.parts, laborWon: t.labor, vatWon: t.vat, totalWon: t.total }).where(eq(repairStatement.id, old.id));
+    await writeAudit(db, { actorId: actor.id, action: "statement.prepaid", entityType: "repair_order", entityId: r.docNo, after: { docNo: old.docNo, total: t.total, parts: pending.parts } });
+    return { id: old.id, docNo: old.docNo, total: t.total, created: false };
+  }
+  return db.transaction(async (tx) => {
+    const docNo = await branchDocNo(tx, "IV", now, r.branchId);
+    const [s] = await tx.insert(repairStatement).values({ docNo, repairOrderId: roId, estimateId: e.id, snapshot: snap, partsWon: t.parts, laborWon: t.labor, vatWon: t.vat, totalWon: t.total, mileageOut: mileage, issuedOn: today, issuedBy: actor.id }).returning({ id: repairStatement.id });
+    await writeAudit(tx, { actorId: actor.id, action: "statement.prepaid", entityType: "repair_order", entityId: r.docNo, after: { docNo, total: t.total, parts: pending.parts } });
+    return { id: s.id, docNo, total: t.total, created: true };
+  });
+}
+
+/**
+ * 선납 명세서 마무리(부품 달고 마지막 출고): 그때 승인 견적으로 줄·금액을 다시 맞추고(변경 견적으로 늘어난 몫은 남은 돈으로 받는다)
+ * '부품 작업 완료일'을 적는다. 선납 명세서가 아니거나 이미 마쳤으면 그대로
+ */
+async function finishPrepaid(db: Db, actor: Actor, st: typeof repairStatement.$inferSelect, r: typeof repairOrder.$inferSelect, now: Date) {
+  const pend = (st.snapshot as { pending?: StatementPending }).pending;
+  if (!pend || pend.doneOn) return st;
+  const { e, t, snapshot, today } = await draftStatement(db, actor, r, st.mileageOut, now);
+  const snap = { ...snapshot, pending: { ...pend, doneOn: today } };
+  const [n] = await db.update(repairStatement).set({ estimateId: e.id, snapshot: snap, partsWon: t.parts, laborWon: t.labor, vatWon: t.vat, totalWon: t.total }).where(eq(repairStatement.id, st.id)).returning();
+  await writeAudit(db, { actorId: actor.id, action: "statement.prepaid_done", entityType: "repair_order", entityId: r.docNo, before: { total: st.totalWon }, after: { docNo: st.docNo, total: t.total, doneOn: today } });
+  return n;
 }
 
 function addMonths(date: string, months: number) {
@@ -267,8 +321,10 @@ export async function deliver(db: Db, actor: Actor, roId: string, input: Deliver
   mustDesk(actor);
   const r = await roRow(db, roId);
   if (r.status !== "ready") throw new InspectError("출고 대기인 차만 인도합니다");
-  const [s] = await db.select().from(repairStatement).where(eq(repairStatement.repairOrderId, roId));
-  if (!s) throw new InspectError("정비명세서를 먼저 발급합니다");
+  const [s0] = await db.select().from(repairStatement).where(eq(repairStatement.repairOrderId, roId));
+  if (!s0) throw new InspectError("정비명세서를 먼저 발급합니다");
+  // 부품대기 선납 명세서면 마지막 승인 견적으로 다시 맞추고 부품 작업 완료일을 적는다(남은 돈만 받음)
+  const s = await finishPrepaid(db, actor, s0, r, now);
   if (!(input.payMethod in PAY_METHODS)) throw new InspectError("수납 방법을 골라 주세요");
   // 외상: 업체 고객만. 한도를 넘거나 연체가 있으면 확인 체크를 받는다(막지는 않음, 대표에게 알림)
   let creditWarn: string[] = [];

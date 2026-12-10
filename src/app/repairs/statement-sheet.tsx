@@ -9,7 +9,7 @@ import { SignMark } from "./sign-mark";
 import { sideText } from "@/modules/repair/side-words";
 
 type Line = { payer: string; category: string; name: string; partCode: string | null; partNo: string | null; qty: number; unitWon: number; laborWon: number };
-export type StatementSnap = { owner: string; plateNo: string; carName: string; mileage: number | null; registeredOn: string | null; requestedOn: string; completedOn: string; shop: ShopInfo; writer: string | null; writerSign?: string | null; estimateNo: string; lines: Line[]; warranty: { kind: string; until: string }[]; legalFreeDays: number; noWashDays: number };
+export type StatementSnap = { owner: string; plateNo: string; carName: string; mileage: number | null; registeredOn: string | null; requestedOn: string; completedOn: string; shop: ShopInfo; writer: string | null; writerSign?: string | null; estimateNo: string; lines: Line[]; warranty: { kind: string; until: string }[]; legalFreeDays: number; noWashDays: number; /** 일반 고객 부품대기 선납 출고(대표 2026-12-10) */ pending?: { text: string; parts: string[]; outOn: string; doneOn?: string | null } };
 const won = (n: number) => (n ? n.toLocaleString("ko-KR") : "");
 const cell = "border border-black px-1.5 py-1";
 const head = `${cell} bg-neutral-100 text-center font-medium`;
@@ -183,6 +183,12 @@ function SheetPage({ st, s, fileBase, rows, no, of, paper = false }: { st: typeo
     <p className="mt-1 text-right">
       대표이사 {s.shop.ceo} <SignMark path={s.shop.sealPath} kind="seal" base={fileBase} />
     </p>
+    {s.pending && (
+      <p className="mt-2 border border-black px-2 py-1 text-[11px]">
+        {s.pending.text}
+        {s.pending.doneOn ? ` — 부품 작업 완료 ${s.pending.doneOn}` : ` (먼저 출고 ${s.pending.outOn})`}
+      </p>
+    )}
     <div className="mt-3 border-t border-black pt-2 text-[10px]">
       {NOTES.map((n) => (
         <p key={n}>{n}</p>

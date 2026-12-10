@@ -181,6 +181,9 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
               <AssistForm id={`dld-${id}`} action={deliveryAction} className="space-y-4">
                 <input type="hidden" name="roId" value={id} />
                 <input type="hidden" name="intent" value="deliver" />
+                {(st.snapshot as { pending?: { doneOn?: string | null; outOn: string } }).pending && !(st.snapshot as { pending: { doneOn?: string | null } }).pending.doneOn && (
+                  <p className="text-sm text-[var(--muted)]">부품대기 선납 명세서({st.docNo})입니다. 출고하면 그때 승인 견적으로 다시 맞추고 부품 작업 완료일을 적습니다. 이미 받은 돈은 빼고 남은 돈만 받습니다.</p>
+                )}
                 {handover}
                 {sign && pad}
                 <SubmitButton>{sign ? "인수 서명 받고 출고" : "출고"}</SubmitButton>

@@ -281,3 +281,10 @@ export async function saveNoRepairAction(form: FormData) {
     "수리 없이 출고 설정을 저장했습니다",
   );
 }
+
+/** 부품대기 선납 문구(대표 2026-12-10 "선납 부품대기 출고는 정비 명세에 부품 입고 시 해당 수리를 진행한다는 문구") */
+export async function savePartsOutAction(form: FormData) {
+  const user = await requireUser();
+  const { savePartsOutConfig } = await import("@/modules/repair/parts-out");
+  await run("norepair", async () => savePartsOutConfig(await getDb(), user, { prepayText: s(form, "prepayText") }), "부품대기 선납 문구를 저장했습니다");
+}

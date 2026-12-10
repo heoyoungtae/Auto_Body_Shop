@@ -15,8 +15,18 @@ export async function sendOutAction(form: FormData) {
   const roId = String(form.get("roId") ?? "");
   let msg = "";
   try {
-    const r = await sendOutForParts(await getDb(), user, roId, { note: String(form.get("note") ?? ""), receiver: String(form.get("receiver") ?? "") });
-    msg = `부품대기로 먼저 내보냈습니다(정비명세서·청구 없음). 남은 공정 ${r.steps}개는 재입고 때 이어 합니다`;
+    const r = await sendOutForParts(await getDb(), user, roId, {
+      lineIds: form.getAll("line").map(String),
+      note: String(form.get("note") ?? ""),
+      receiver: String(form.get("receiver") ?? ""),
+      payMethod: String(form.get("payMethod") ?? ""),
+      receiptKind: String(form.get("receiptKind") ?? ""),
+      receiptNo: String(form.get("receiptNo") ?? ""),
+    });
+    const p = r.prepaid;
+    msg = p
+      ? `부품대기로 먼저 내보냈습니다. 정비명세서 ${p.statementNo}를 선납 문구와 함께 발행했습니다${p.amountWon ? ` · ${p.amountWon.toLocaleString("ko-KR")}원 받음` : p.method === "receivable" ? " · 미수(회계에 알림)" : ""}. '정비명세서 인쇄'로 1부를 고객에게 드리세요. 남은 공정 ${r.steps}개는 재입고 때 이어 합니다`
+      : `부품대기로 먼저 내보냈습니다(정비명세서·청구는 끝난 뒤 한 번). 남은 공정 ${r.steps}개는 재입고 때 이어 합니다`;
   } catch (e) {
     redirect(errorUrl(`${at(roId)}#parts-out`, userMessage(e)));
   }

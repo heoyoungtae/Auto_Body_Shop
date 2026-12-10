@@ -3,15 +3,18 @@ import { TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Card } from "../../_ui";
 import type { NoRepairConfig } from "@/modules/repair/no-repair-rules";
-import { saveNoRepairAction } from "./actions";
+import type { PartsOutConfig } from "@/modules/repair/parts-out-rules";
+import { savePartsOutAction, saveNoRepairAction } from "./actions";
 
-export function NoRepairCard({ cfg, canEdit }: { cfg: NoRepairConfig; canEdit: boolean }) {
+export function NoRepairCard({ cfg, pout, canEdit }: { cfg: NoRepairConfig; pout: PartsOutConfig; canEdit: boolean }) {
   return (
+    <>
     <Card title="수리 없이 출고" help={{ kind: "panel", id: "set.noRepair" }}>
       {canEdit ? (
         <form action={saveNoRepairAction} className="space-y-2">
           <TextAreaField help="nr.reasons" name="reasons" defaultValue={cfg.reasons.join(", ")} rows={2} required />
           <TextField help="nr.recentDays" name="recentDays" type="number" min={0} max={365} defaultValue={String(cfg.recentDays)} required />
+
           <SubmitButton variant="secondary">저장</SubmitButton>
         </form>
       ) : (
@@ -21,5 +24,16 @@ export function NoRepairCard({ cfg, canEdit }: { cfg: NoRepairConfig; canEdit: b
         </p>
       )}
     </Card>
+    <Card title="부품대기 선납 문구" help={{ kind: "panel", id: "set.partsOut" }}>
+      {canEdit ? (
+        <form action={savePartsOutAction} className="space-y-2">
+          <TextAreaField help="pout.prepayText" name="prepayText" defaultValue={pout.prepayText} rows={3} required />
+          <SubmitButton variant="secondary">저장</SubmitButton>
+        </form>
+      ) : (
+        <p className="text-sm">{pout.prepayText}</p>
+      )}
+    </Card>
+    </>
   );
 }
