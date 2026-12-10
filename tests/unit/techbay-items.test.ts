@@ -71,9 +71,11 @@ describe("테크베이 작업 항목 풀이", () => {
     ];
     const ls = parseOrderItems(items, [], "suv");
     expect(ls.map((l) => l.status)).toEqual(["ok", "ok", "ok"]);
-    expect(ls.map((l) => l.items)).toEqual([[{ part: "f_bumper", kind: "S", scope: "part" }], [{ part: "r_f_fender", kind: "S", sub: "가니시" }], [{ part: "r_f_fender", kind: "S", scope: "part" }]]);
+    expect(ls.map((l) => l.items)).toEqual([[{ part: "f_bumper", kind: "S", scope: "part", side: "r" }], [{ part: "r_f_fender", kind: "S", sub: "가니시" }], [{ part: "r_f_fender", kind: "S", scope: "part" }]]);
     // 판금이 적혀 있지 않으면 도장만
     expect(ls.map((l) => l.method)).toEqual(["paint", "paint", "paint"]);
+    // 좌우 없는 범퍼의 '조수석'은 그쪽 칸으로(앞모습 그림 왼쪽, 대표 2026-12-10)
+    expect(zonesOfCheck([{ no: 1, type: "", text: "", read: "", skip: false, method: "paint", items: ls[0].items }], "pickup")).toEqual([{ part: "f_bumper", view: "front", cell: 3, kind: "S" }]);
     expect(p("운 뒤 도어 찍힘 - 판금").items).toEqual([{ part: "l_r_door", kind: "D" }]);
     expect(p("조 뒤 휀다 찌그러짐 - 판금/도색")).toMatchObject({ method: "partial", items: [{ part: "r_quarter", kind: "D" }] });
     expect(p("조 앞,뒤 도어 긁힘 - 도색").items.map((i) => i.part)).toEqual(["r_f_door", "r_r_door"]);

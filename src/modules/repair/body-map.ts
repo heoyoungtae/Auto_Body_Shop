@@ -319,7 +319,13 @@ export const partsOf = (body: BodyType = "sedan") => BODY_PARTS.filter((p) => vi
 
 /** 부위가 나오는 면(처음 것이 대표 면). 차형을 안 주면 어느 차형에든 나오는 면(저장 값 검사용) */
 export function viewsOf(part: string, body?: BodyType): View[] {
-  const order: View[] = part.startsWith("l_") ? ["left", "top", "front", "rear", "frame"] : part.startsWith("r_") && part !== "r_bumper" ? ["right", "top", "front", "rear", "frame"] : ["top", "front", "rear", "left", "right", "frame"];
+  // 범퍼는 위에서 본 모습에서는 가는 띠라 알아보기 어렵다 → 앞범퍼는 앞모습, 뒷범퍼는 뒷모습이 대표 면(대표 2026-12-10 "앞범퍼, 뒷범퍼인데?")
+  const order: View[] =
+    part === "f_bumper" ? ["front", "top", "rear", "left", "right", "frame"]
+    : part === "r_bumper" ? ["rear", "top", "front", "left", "right", "frame"]
+    : part.startsWith("l_") ? ["left", "top", "front", "rear", "frame"]
+    : part.startsWith("r_") ? ["right", "top", "front", "rear", "frame"]
+    : ["top", "front", "rear", "left", "right", "frame"];
   const bodies = body ? [body] : (Object.keys(ART) as BodyType[]);
   return order.filter((v) => bodies.some((b) => viewDef(v, b).shapes.some((s) => s.part === part)));
 }
@@ -352,6 +358,18 @@ const AXES: Record<View, { rows: [string, string, string]; cols: [string, string
   frame: { rows: ["조수석 쪽", "가운데", "운전석 쪽"], cols: ["앞", "가운데", "뒤"] },
 };
 export const CELLS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
+/**
+ * 좌우가 없는 부위(범퍼·후드 등)를 '조수석 앞 범퍼'처럼 적었을 때 그쪽 칸(가운데 줄·열). 그 면에 좌우 축이 없으면 정가운데.
+ * 앞모습은 그림 왼쪽이 조수석, 뒷모습은 그림 왼쪽이 운전석, 위에서 본 모습은 위 줄이 조수석
+ */
+export function sideCell(view: View, side: "l" | "r" | null | undefined): number {
+  if (!side) return 4;
+  const w = side === "l" ? "운전석 쪽" : "조수석 쪽";
+  const c = AXES[view].cols.indexOf(w);
+  if (c >= 0) return 3 + c;
+  const r = AXES[view].rows.indexOf(w);
+  return r >= 0 ? r * 3 + 1 : 4;
+}
 export function cellLabel(view: View, cell: number): string {
   const r = AXES[view].rows[Math.floor(cell / 3)];
   const c = AXES[view].cols[cell % 3];
@@ -419,7 +437,10 @@ export function fromLegacy(x: number, y: number): { part: string; view: View; ce
   if (!hit) return null;
   const col = Math.min(2, Math.floor(((y - hit.y) / hit.h) * 3));
   const view = viewsOf(hit.id)[0];
+  const xcol = Math.min(2, Math.floor(((x - hit.x) / hit.w) * 3));
+  // 범퍼(앞·뒷모습이 대표 면): 높이를 알 수 없어 가운데 줄, 예전 그림 왼쪽(운전석)을 앞모습은 오른쪽 열·뒷모습은 왼쪽 열로
+  if (view === "front" || view === "rear") return { part: hit.id, view, cell: 3 + (view === "front" ? 2 - xcol : xcol) };
   // 옆모습은 높이를 알 수 없어 가운데 줄, 위에서 본 모습은 그림 왼쪽(차 왼쪽)을 아래 줄로
-  const row = view === "top" ? 2 - Math.min(2, Math.floor(((x - hit.x) / hit.w) * 3)) : 1;
+  const row = view === "top" ? 2 - xcol : 1;
   return { part: hit.id, view, cell: row * 3 + col };
 }
