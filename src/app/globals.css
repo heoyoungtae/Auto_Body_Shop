@@ -292,7 +292,8 @@ table,
     display: none;
   }
   table.table-cards,
-  table.table-cards tbody {
+  table.table-cards tbody,
+  table.table-cards tfoot {
     display: block;
   }
   /* 카드 한 장 = 칸들을 '이름표 값'으로 한 줄에 이어 놓고, 자리가 모자라면 다음 줄로 흐른다.
