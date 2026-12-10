@@ -165,6 +165,13 @@ export function damageSeverity(d: { sizeCm: number | null; depthMm?: number | nu
   return 1;
 }
 export const SEVERITY_LABEL = { 1: "경", 2: "중", 3: "심" } as const;
+/** 정도를 말할 근거(크기·깊이·도장 손상·꺾임·파손·구조)가 하나라도 있나. 없으면 '경'은 계산일 뿐이라 보이지 않는다(대표 2026-12-10) */
+export const hasSeverityBasis = (d: { sizeCm: number | null; depthMm?: number | null; paintLayer: string; crease?: boolean; broken?: boolean; structural?: boolean }) =>
+  d.sizeCm != null || d.depthMm != null || d.paintLayer !== "none" || !!d.crease || !!d.broken || !!d.structural;
+/** 사람이 아직 저장하지 않은 진단 줄(앱이 요청 글·도면·견적으로 채움). 손상 종류·도장 손상·정도는 짐작이다 */
+export const isUnchecked = (d: { checkedAt?: Date | string | null }) => !d.checkedAt;
+/** 업체(테크베이) 요청 방법을 그대로 쓴 줄의 사유. 요청이 곧 근거라 '제안과 다름'으로 보이지 않는다 */
+export const TECHBAY_METHOD_REASON = "업체(테크베이) 요청 방법";
 export type Method = keyof typeof METHODS;
 export const isMethod = (s: string): s is Method => s in METHODS;
 

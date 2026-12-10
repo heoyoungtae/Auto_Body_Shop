@@ -1,7 +1,7 @@
 // 손상 진단(STD-02 5절) — 수리 건 화면 안의 부분. 줄마다 따로 저장하고, 공장장이 확인하면 견적 대기로 넘어간다.
 import type { roDamage } from "@/db/schema";
-import { type CarLook, cellsLabel } from "@/modules/repair/body-map";
-import { type BodyMark, damageSeverity, DAMAGE_KINDS, diagnosisIssues, METHODS, PAINT_LAYERS, partName, SEVERITY_LABEL } from "@/modules/repair/rules";
+import { type CarLook, cellsLabel, sideOfCells } from "@/modules/repair/body-map";
+import { type BodyMark, damageSeverity, DAMAGE_KINDS, diagnosisIssues, hasSeverityBasis, isUnchecked, METHODS, PAINT_LAYERS, partName, SEVERITY_LABEL, TECHBAY_METHOD_REASON } from "@/modules/repair/rules";
 import { AssistForm } from "../_assist";
 import { CheckGroup, NumberField, SelectField, TextAreaField, TextField } from "../_input";
 import { SubmitButton } from "../_submit";
@@ -87,18 +87,31 @@ function DamageFields({ d, options, others, extra, car, reqs }: { d?: Damage; op
   );
 }
 
-function Summary({ d, tag }: { d: Damage; tag?: string }) {
+/** 부위 이름 + 자리. 칸 이름(가운데·정가운데 등)은 정책값 diagnosis.show_cells가 1일 때만, 아니면 한쪽 칸이면 '조수석 쪽 앞범퍼'처럼 쪽만(대표 2026-12-10) */
+function placeOf(d: Damage, showCells: boolean): { name: string; cells: string | null } {
+  const name = partName(d.part, d.subPart);
+  if (showCells) return { name, cells: cellsLabel(viewOf(d), d.cells) };
+  const side = /운전석|조수석/.test(name) ? null : sideOfCells(viewOf(d), d.cells);
+  return { name: side ? `${side} ${name}` : name, cells: null };
+}
+/** 요청 방법을 그대로 쓴 줄: 요청이 근거라 '제안과 다름'·'다른 방법 사유'를 보이지 않는다 */
+export const byRequest = (d: Pick<Damage, "methodReason">) => d.methodReason === TECHBAY_METHOD_REASON;
+
+function Summary({ d, tag, showCells }: { d: Damage; tag?: string; showCells: boolean }) {
+  // 사람이 아직 저장하지 않은 줄: 앱이 짐작한 손상 종류·도장 손상·정도는 감추고 '진단 전'(대표 2026-12-10 "기본값이 마치 진단한 것처럼 보인다")
+  const guess = isUnchecked(d);
+  const place = placeOf(d, showCells);
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5 align-middle">
       <b>
         {circled(d.seq)}
-        {tag && <span className="text-[var(--accent)]">·{tag}</span>} {partName(d.part, d.subPart)}
+        {tag && <span className="text-[var(--accent)]">·{tag}</span>} {place.name}
       </b>
-      <span className="text-[var(--muted)]">{cellsLabel(viewOf(d), d.cells)}</span>
-      <span>{DAMAGE_KINDS[d.kind as keyof typeof DAMAGE_KINDS] ?? d.kind}</span>
+      {place.cells && <span className="text-[var(--muted)]">{place.cells}</span>}
+      {!guess && <span>{DAMAGE_KINDS[d.kind as keyof typeof DAMAGE_KINDS] ?? d.kind}</span>}
       {d.sizeCm != null && <span className="text-[var(--muted)]">{d.sizeCm}cm</span>}
-      <span className="text-[var(--muted)]">{PAINT_LAYERS[d.paintLayer as keyof typeof PAINT_LAYERS]}</span>
-      <span className="text-[var(--muted)]">정도 {SEVERITY_LABEL[damageSeverity(d)]}</span>
+      {!guess && d.paintLayer !== "none" && <span className="text-[var(--muted)]">{PAINT_LAYERS[d.paintLayer as keyof typeof PAINT_LAYERS]}</span>}
+      {!guess && hasSeverityBasis(d) && <span className="text-[var(--muted)]">정도 {SEVERITY_LABEL[damageSeverity(d)]}</span>}
       <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-2 py-0.5 text-xs font-medium">
         <span className="size-2.5 rounded-full" style={{ background: methodColor(d.method) }} />
         {METHODS[d.method as keyof typeof METHODS]}
@@ -106,13 +119,14 @@ function Summary({ d, tag }: { d: Damage; tag?: string }) {
       </span>
       {d.innerPanel && <Badge>안쪽(내판) 포함</Badge>}
       {d.withDetach && <Badge>탈부착·재조립</Badge>}
-      {d.method !== d.suggested && <Badge tone="warn">제안과 다름</Badge>}
+      {d.method !== d.suggested && !byRequest(d) && <Badge tone="warn">제안과 다름</Badge>}
       {d.calibrate && <Badge tone="warn">센서 보정</Badge>}
+      {guess && <span className="rounded border border-dashed border-[var(--accent)] px-1.5 text-xs text-[var(--accent)]" title="앱이 요청 글·도면으로 채운 줄입니다. 차를 보고 손상 종류·도장 손상을 고른 뒤 '이 줄 저장'을 누르면 빠집니다">진단 전</span>}
     </span>
   );
 }
 
-export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, alsoEstimate = false, options, diagNote, photos = [], canPhoto = false, subExtras, car, fresh = {}, reqs, tags = {}, marks = [], folded = false }: { /** 테크베이 요청 줄(진단 줄이 맡을 요청 고르기) */ reqs?: ReqPick[]; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string>; /** 입고 도면 기호(있던 흠을 그림에 겹친다) */ marks?: BodyMark[]; /** 작업이 시작돼 접어 둠(펼치면 그대로) */ folded?: boolean; /** 진단 줄마다 동시 수정 확인 표(id → 표) */ fresh?: Record<string, string>; roId: string; status: string; damages: Damage[]; canDiagnose: boolean; canConfirm: boolean; /** 간소화 simple.diag_auto: 확인하면서 견적까지 만든다 */ alsoEstimate?: boolean; options: string[]; diagNote: string | null; photos?: { damageId: string; path: string }[]; canPhoto?: boolean; subExtras?: Record<string, string[]>; car?: CarLook }) {
+export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, alsoEstimate = false, options, diagNote, photos = [], canPhoto = false, subExtras, car, fresh = {}, reqs, tags = {}, marks = [], folded = false, showCells = false }: { /** 정책값 diagnosis.show_cells: 칸 이름 글 보이기 */ showCells?: boolean; /** 테크베이 요청 줄(진단 줄이 맡을 요청 고르기) */ reqs?: ReqPick[]; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string>; /** 입고 도면 기호(있던 흠을 그림에 겹친다) */ marks?: BodyMark[]; /** 작업이 시작돼 접어 둠(펼치면 그대로) */ folded?: boolean; /** 진단 줄마다 동시 수정 확인 표(id → 표) */ fresh?: Record<string, string>; roId: string; status: string; damages: Damage[]; canDiagnose: boolean; canConfirm: boolean; /** 간소화 simple.diag_auto: 확인하면서 견적까지 만든다 */ alsoEstimate?: boolean; options: string[]; diagNote: string | null; photos?: { damageId: string; path: string }[]; canPhoto?: boolean; subExtras?: Record<string, string[]>; car?: CarLook }) {
   const editable = status === "checked" && canDiagnose;
   // 손상 줄 사진(가까이 찍은 것): 진단부터 검사까지 붙이고 뺄 수 있다. 견적·손님 설명에 같이 쓴다
   const photoEditable = canPhoto && ["checked", "estimating", "working", "inspecting"].includes(status);
@@ -143,7 +157,7 @@ export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, also
                 {editable ? (
                   <details>
                     <summary className="cursor-pointer">
-                      <Summary d={d} tag={tags[d.id]} />
+                      <Summary d={d} tag={tags[d.id]} showCells={showCells} />
                     </summary>
                     <AssistForm id={`dmg-${d.id}`} action={damageAction} fresh={fresh[d.id]} className="mt-3 space-y-3 rounded-md border border-[var(--line)] p-3">
                       <input type="hidden" name="id" value={roId} />
@@ -161,8 +175,8 @@ export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, also
                   </details>
                 ) : (
                   <>
-                    <Summary d={d} tag={tags[d.id]} />
-                    {(d.methodReason || d.note) && <p className="mt-0.5 text-xs text-[var(--muted)]">{[d.methodReason && `다른 방법 사유: ${d.methodReason}`, d.note].filter(Boolean).join(" · ")}</p>}
+                    <Summary d={d} tag={tags[d.id]} showCells={showCells} />
+                    {((d.methodReason && !byRequest(d)) || d.note) && <p className="mt-0.5 text-xs text-[var(--muted)]">{[d.methodReason && !byRequest(d) && `다른 방법 사유: ${d.methodReason}`, d.note].filter(Boolean).join(" · ")}</p>}
                   </>
                 )}
                 {linePhotos(d)}

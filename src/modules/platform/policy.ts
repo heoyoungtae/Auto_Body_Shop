@@ -1094,6 +1094,15 @@ export const DEFAULT_POLICY = {
     min: 0,
     max: 1,
   },
+  // 진단 줄에 세부 위치(칸 이름: 가운데·정가운데·위 앞 등) 글 보이기(대표 2026-12-10 "사실상 쓰고 있지 않다"). 0=쪽만, 1=칸 이름
+  "diagnosis.show_cells": {
+    value: 0,
+    unit: "(1=보임, 0=쪽만)",
+    label: "진단 줄에 세부 위치 글 보이기",
+    clause: "2",
+    min: 0,
+    max: 1,
+  },
   "supplier.nts_fresh_days": {
     value: 7,
     unit: "일",

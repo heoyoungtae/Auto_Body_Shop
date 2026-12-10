@@ -400,6 +400,14 @@ export function cellLabel(view: View, cell: number): string {
   if (r === "가운데" && c === "가운데") return "정가운데";
   return `${r} ${c}`;
 }
+/** 고른 칸이 모두 한쪽(운전석 쪽·조수석 쪽)이면 그 말, 아니면 null. 칸 이름을 감출 때 쪽만 부위 앞에 붙인다(대표 2026-12-10) */
+export function sideOfCells(view: View | null | undefined, cells: number[]): string | null {
+  if (!view || !cells.length || cells.length >= 9) return null;
+  const a = AXES[view];
+  const words = new Set(cells.map((c) => (a.cols.includes("운전석 쪽") ? a.cols[c % 3] : a.rows.includes("운전석 쪽") ? a.rows[Math.floor(c / 3)] : "")));
+  const [w] = [...words];
+  return words.size === 1 && (w === "운전석 쪽" || w === "조수석 쪽") ? w : null;
+}
 /** 고른 칸 이름. 없거나 다 고르면 '전체' */
 export function cellsLabel(view: View | null | undefined, cells: number[]): string {
   if (!view || !cells.length || cells.length >= 9) return "전체";
