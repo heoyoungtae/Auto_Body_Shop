@@ -68,10 +68,14 @@ import { supplierOptions } from "@/modules/purchase/supplier";
 import { loadPolicy, reqCut } from "@/modules/platform/policy";
 import type { SupOpt } from "../../../../stock/supplier-picker";
 import { AssistForm } from "../../../../_assist";
+import { headInfoOf, rscFillsOf, staleText } from "@/modules/repair/estimate-head";
 import { HelpButton } from "../../../../_help-drawer";
 import {
   CheckGroup,
   DateField,
+  InlineDate,
+  InlineMemo,
+  InlineSelect,
   MiniSelect,
   NumberField,
   RadioRow,
@@ -1002,6 +1006,9 @@ export default async function EstimatePage({
     ? await pickList(db, e.paintGrade as PaintGrade, rc)
     : { items: [], rate: 0 };
   const hint = draft ? await rerateHint(db, e) : null;
+  // 머리 칸 출처 딱지·관제 값 늦게 들어옴 알림(대표 2026-12-10)
+  const head = headInfoOf(e, e.vehicle, await rscFillsOf(db, e.vehicle.plateNo));
+  const staleNote = staleText(e, head.stale);
   // 테크베이 판금 단계(대표 2026-12-09): 판금 줄마다 경·중·심
   const sheet = rc.partner?.sheet ?? null;
   const sheetTiers = sheet ? sheet.tiers.map((x) => ({ k: x.k, name: x.name, text: tierWonText(x), signs: x.signs, range: x.maxWon != null })) : [];
@@ -1281,24 +1288,27 @@ export default async function EstimatePage({
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="space-y-4 xl:col-span-2">
-          <Card title="견적 머리" help={{ kind: "panel", id: "est.header" }}>
-            <p className="mb-3 text-sm">
-              적용 단가: <b>{e.rateLabel ?? rc.label}</b>
-              {e.rateCustomerId && (
-                <span className="ml-1 text-xs text-[var(--muted)]">
-                  고정 금액·재료비 포함·도장 등급 구분 없음. 단가표를 나중에
-                  바꿔도 이 견적은 그대로입니다
-                </span>
-              )}
-              {e.rateCustomerId && can(user, "rates.partner") && (
-                <Link
-                  href={`/settings/labor/partner?c=${e.rateCustomerId}`}
-                  className="ml-2 text-xs text-[var(--accent)] hover:underline"
-                >
-                  업체 단가표 보기
-                </Link>
-              )}
-            </p>
+          <Card
+            title="견적 머리"
+            help={{ kind: "panel", id: "est.header" }}
+            actions={
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
+                <span className="text-[var(--muted)]">단가</span>
+                <b className="min-w-0">{(e.rateLabel ?? rc.label).replace(/^업체 단가표:\s*/, "")}</b>
+                {e.rateCustomerId && <HelpButton topic={{ kind: "panel", id: "est.partnerRate" }} name="업체 단가표" />}
+                {e.rateCustomerId && can(user, "rates.partner") && (
+                  <Link
+                    href={`/settings/labor/partner?c=${e.rateCustomerId}`}
+                    title="업체 단가표 보기"
+                    aria-label="업체 단가표 보기"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line-strong)] font-semibold hover:bg-[var(--surface-2)]"
+                  >
+                    ₩
+                  </Link>
+                )}
+              </span>
+            }
+          >
             {hint?.differs && (
               <div className="mb-3 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
                 <p>
@@ -1326,52 +1336,81 @@ export default async function EstimatePage({
                 className="space-y-3"
               >
                 <Hidden roId={roId} id={eid} intent="header" />
-                <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
-                  <SelectField
+                {/* 한 줄 머리 칸(대표 2026-12-10 "촘촘하게"): 이름 [값] 출처 딱지, 칸 설명은 제목 ? 에 */}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <InlineSelect
                     help="est.kind"
                     name="kind"
                     defaultValue={e.kind}
                     options={opts(ESTIMATE_KIND)}
-                    from={`수리 건 ${e.ro.docNo}`}
+                    src={{ kind: "ro", title: `수리 건 ${e.ro.docNo}에서 불러옴` }}
                   />
-                  <SelectField
+                  {/* 도장: 색 코드·이름 + 도장 등급 한 칸(코트·색 종류는 등급에 들어 있어 두 번 보이지 않음) */}
+                  <InlineSelect
                     help="est.paintGrade"
                     name="paintGrade"
+                    label="도장"
                     defaultValue={e.paintGrade}
                     options={opts(PAINT_GRADES)}
+                    src={head.gradeSrc}
+                    before={
+                      <span
+                        title={head.colorSrc?.title ?? "차량 색 정보가 아직 없습니다(테크베이 차는 관제에서 채워짐)"}
+                        className={head.color ? "font-medium" : "text-[var(--muted)]"}
+                      >
+                        {head.color ?? "색 정보 없음"}
+                      </span>
+                    }
                   />
                   {e.rateCustomerId && (
-                    <SelectField
+                    <InlineSelect
                       help="est.origin"
                       name="origin"
                       defaultValue={e.origin ?? "dom"}
                       options={opts(ORIGINS)}
-                      from={v.maker ? `제조사 ${v.maker}` : undefined}
+                      src={head.originSrc}
                     />
                   )}
-                  <DateField
+                  <InlineDate
                     help="est.registeredOn"
                     name="registeredOn"
                     defaultValue={v.registeredOn ?? ""}
-                    from={v.registeredOn ? "차량 기록" : undefined}
-                    quick={[]}
+                    src={v.registeredOn ? { kind: "vehicle", title: "차량 기록에서 불러옴" } : null}
                   />
-                  <DateField
-                    help="est.dueDate"
-                    name="dueDate"
-                    defaultValue={e.dueDate ?? ""}
-                    quick={["tomorrow", "week"]}
+                  <InlineDate help="est.dueDate" name="dueDate" label="출고 예정" defaultValue={e.dueDate ?? ""} />
+                  <InlineMemo
+                    help="est.note"
+                    name="note"
+                    label="메모"
+                    defaultValue={e.note ?? undefined}
+                    after={
+                      <SubmitButton variant="secondary" small title="머리 저장">
+                        저장
+                      </SubmitButton>
+                    }
                   />
                 </div>
-                <TextAreaField
-                  help="est.note"
-                  name="note"
-                  rows={2}
-                  defaultValue={e.note ?? undefined}
-                />
-                <SubmitButton variant="secondary">머리 저장</SubmitButton>
               </AssistForm>
-            ) : (
+            ) : null}
+            {draft && staleNote && (
+              // 견적을 만든 뒤 관제에서 들어온 값이 견적과 다를 때(대표 2026-12-10): 저절로 바꾸지 않고 알리고 한 번에 다시 계산
+              <form action={estimateAction} className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-1.5 text-sm">
+                <Hidden roId={roId} id={eid} intent="header" />
+                <input type="hidden" name="kind" value={e.kind} />
+                <input type="hidden" name="paintGrade" value={head.stale.paintGrade ?? e.paintGrade} />
+                {e.rateCustomerId && <input type="hidden" name="origin" value={head.stale.origin ?? e.origin ?? "dom"} />}
+                <input type="hidden" name="dueDate" value={e.dueDate ?? ""} />
+                <input type="hidden" name="note" value={e.note ?? ""} />
+                <input type="hidden" name="registeredOn" value={v.registeredOn ?? ""} />
+                <span>
+                  ⚠ 견적을 만든 뒤 들어온 관제 값: <b>{staleNote.now}</b> (이 견적은 {staleNote.was})
+                </span>
+                <SubmitButton variant="secondary" small>
+                  관제 값으로 다시 계산
+                </SubmitButton>
+              </form>
+            )}
+            {draft ? null : (
               <dl className="grid gap-1 text-sm sm:grid-cols-2">
                 <div>
                   견적구분:{" "}
