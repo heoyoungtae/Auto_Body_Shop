@@ -8,6 +8,7 @@ import { Badge } from "../_ui";
 import { SubmitButton } from "../_submit";
 import { portalStepAction } from "./actions";
 import { ReportDialog } from "./report-dialog";
+import { reportTodo } from "@/modules/partner/report-todo";
 
 type V = NonNullable<Awaited<ReturnType<typeof portalOrderView>>>;
 
@@ -103,7 +104,14 @@ function techbayChips(v: V, back: string): ReactNode[] {
         if (!inThere && !rp) return <span className={wait} title="입고완료 뒤 상품화 앱 결과보고서에 항목별 결과·사진을 적음">결과보고서</span>;
         const parts = rp ? [rp.pending && `부품대기 ${rp.pending}`, rp.fail && `작업불가 ${rp.fail}`, rp.done && `작업완료 ${rp.done}`].filter(Boolean).join(" / ") : "";
         const tone = rp?.pending || rp?.fail ? `${box} border-[var(--warn)] bg-[var(--warn-soft)]` : rp?.done ? ok : wait;
-        const chip = <span className={tone}>결과보고서({parts || "없음"})</span>;
+        // 상품화 완료는 사진 빠진 부위가 있으면 막힌다(대표 2026-12-10): 미입력·사진 없는 부위가 있으면 ⚠
+        const todo = rp?.items?.length ? reportTodo(rp.items) : { result: 0, photo: 0 };
+        const warnTip = [todo.photo > 0 && `사진 넣을 부위 ${todo.photo}곳`, todo.result > 0 && `결과 고를 부위 ${todo.result}곳`].filter(Boolean).join(" · ");
+        const chip = (
+          <span className={warnTip ? `${box} border-[var(--warn)] bg-[var(--warn-soft)]` : tone} title={warnTip ? `상품화 완료 전 할 일: ${warnTip}` : undefined}>
+            {warnTip ? "⚠ " : ""}결과보고서({parts || "없음"})
+          </span>
+        );
         // 대표 2026-12-05 "결과보고서 클릭 시 내용을 볼 수 있을까" → "팝업창": 누르면 요청 항목별 결과·메모·사진 수 창
         if (!rp?.items?.length) return <span title="상품화 앱 결과보고서의 요청 항목별 결과(다음 갱신 때 내용도 읽음)">{chip}</span>;
         // 요구 항목 앞 요청 번호 '요N'(대표 2026-12-10): 확인한 줄(checked.lines)과 상품화 항목 번호(hash_id), 없으면 같은 글로 맞춘다
