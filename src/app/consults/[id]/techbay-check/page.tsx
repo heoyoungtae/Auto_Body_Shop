@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
-import { techbayCheckView } from "@/modules/partner/techbay-check";
+import { reworkMemoOf, techbayCheckView } from "@/modules/partner/techbay-check";
+import { resolveCheck } from "@/modules/partner/techbay-items";
 import { reworkHintOf, vehicleRos } from "@/modules/repair/rework-store";
-import { priorLabel } from "@/modules/repair/rework-rules";
+import { guessDefect, priorLabel } from "@/modules/repair/rework-rules";
 import { requireUser } from "../../../_lib/session";
 import { Card, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { techbayCheckAction } from "./actions";
@@ -29,7 +30,21 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
   const db = await getDb();
   const hint = await reworkHintOf(db, id);
   const priors = v.consult.vehicleId ? (await vehicleRos(db, v.consult.vehicleId)).map((p) => ({ value: p.id, label: priorLabel(p) })) : [];
-  const rework = { text: hint?.text ?? null, priors, mode: hint?.words.length ? "all" : "none", priorRoId: hint?.prior[0]?.id ?? null };
+  // 재접수 메모(대표 2026-12-10): 불량 줄만 다시 고치고 다른 요청 줄도 있으면 '일부 보증'(불량 줄만 0원)
+  const { loadReworkConfig } = await import("@/modules/repair/rework-store");
+  const rcfg = await loadReworkConfig(db);
+  const rm = reworkMemoOf(v, resolveCheck(v.items, {}, v.words, v.car.body, v.rules).lines, (t) => guessDefect(t, rcfg));
+  const someBad = !!rm?.badReqs.length && rm.badReqs.length < v.items.length;
+  const rework = {
+    text: hint?.text ?? null,
+    priors,
+    mode: hint?.words.length ? (someBad ? "part" : "all") : "none",
+    priorRoId: hint?.prior[0]?.id ?? null,
+    reason: rm?.reason ?? null,
+    defect: rm?.defect ?? null,
+    badReqs: rm?.badReqs ?? [],
+    extra: rm?.extra ?? [],
+  };
   // 같은 차가 부품대기로 나가 있으면 '이어 받기'(대표 2026-12-07 같은 수리 건 이어가기)
   const resume = await resumeHintOf(db, id);
   // 최근 수리 없이 출고한 같은 차(대표 2026-12-10): 알리기만, 새 수리 건으로 받는다

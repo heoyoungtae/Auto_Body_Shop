@@ -15,7 +15,17 @@ import { Badge, Button, Card } from "../../../_ui";
 import { ReworkFields } from "../../../repairs/rework-fields";
 
 /** 재접수(보증 재작업) 고르기 값(대표 2026-12-07) */
-export type CheckRework = { text: string | null; priors: { value: string; label: string }[]; mode: string; priorRoId: string | null };
+export type CheckRework = {
+  text: string | null;
+  priors: { value: string; label: string }[];
+  mode: string;
+  priorRoId: string | null;
+  /** 재접수 메모(대표 2026-12-10): 사유 → 까닭 처음 값, 짐작한 흠 종류, 불량 요청 줄 번호, 사유에만 있는 부위 */
+  reason?: string | null;
+  defect?: string | null;
+  badReqs?: number[];
+  extra?: string[];
+};
 
 const KINDS: Record<ZoneKind, { color: string; shape: PinShape }> = {
   D: { color: "#dc2626", shape: "circle" },
@@ -32,7 +42,7 @@ type D = LineDecision & { remember?: boolean };
 /** 배운 답(대표 2026-12-07): 같은 문장에 직원이 지난번들에 고른 것 */
 export type LineSuggest = { d: LineDecision; label: string; n: number; hit: number; fixed: boolean };
 
-export function TechbayCheckForm({ consultId, items, words, rules, car, suggest = {}, rework, askMileage, action }: { consultId: string; items: { type: string; content: string }[]; words: Word[]; rules?: RuleOverrides; car: CarLook; suggest?: Record<number, LineSuggest>; rework?: CheckRework; /** 한 번에 견적이 켜져 있고 차량 기록·주문에 주행거리가 없을 때 여기서 받는다(대표 2026-12-08) */ askMileage?: boolean; action: (f: FormData) => Promise<void> }) {
+export function TechbayCheckForm({ consultId, items, words, rules, car, suggest = {}, rework, askMileage, action }: { consultId: string; items: { type: string; content: string; bad?: number; fromMemo?: boolean }[]; words: Word[]; rules?: RuleOverrides; car: CarLook; suggest?: Record<number, LineSuggest>; rework?: CheckRework; /** 한 번에 견적이 켜져 있고 차량 기록·주문에 주행거리가 없을 때 여기서 받는다(대표 2026-12-08) */ askMileage?: boolean; action: (f: FormData) => Promise<void> }) {
   // 배운 답이 있는 줄은 그 답으로 채워 둔다(추천일 뿐, 직원이 바꾸거나 '배운 답 빼기'로 되돌린다)
   const [dec, setDec] = useState<Record<number, D>>(() => Object.fromEntries(Object.entries(suggest).map(([no, s]) => [Number(no), { ...s.d }])));
   const [unused, setUnused] = useState<Set<number>>(new Set());
@@ -101,6 +111,11 @@ export function TechbayCheckForm({ consultId, items, words, rules, car, suggest 
                   <p className="min-w-0 flex-1 text-sm">
                     {it.type && <span className="mr-1 text-[var(--muted)]">[{it.type}]</span>}
                     {it.content}
+                    {it.bad != null && !it.fromMemo && (
+                      <span className="ml-1">
+                        <Badge tone="warn">불량{it.bad}</Badge>
+                      </span>
+                    )}
                   </p>
                 </div>
                 {suggest[no] && (
@@ -231,7 +246,14 @@ export function TechbayCheckForm({ consultId, items, words, rules, car, suggest 
             ) : (
               <p className="mb-2 text-xs text-[var(--muted)]">같은 차의 보증 기간 안 수리 건도, 메모의 재접수 낱말도 없습니다. 보증으로 다시 고치는 차면 아래에서 고르세요.</p>
             )}
-            <ReworkFields withNone priors={rework.priors} d={{ mode: rework.mode, priorRoId: rework.priorRoId }} />
+            {!!rework.extra?.length && (
+              <p className="mb-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+                ⚠ 사유에만 있는 부위 {rework.extra.length}곳: {rework.extra.join(", ")}. 요청 줄에는 없어 견적에 넣지 않습니다. 테크베이에 확인하세요.
+              </p>
+            )}
+            <ReworkFields withNone priors={rework.priors} d={{ mode: rework.mode, priorRoId: rework.priorRoId, reason: rework.reason ?? null, via: rework.reason ? "app" : null }} />
+            <input type="hidden" name="rw_bad" value={(rework.badReqs ?? []).join(",")} />
+            <input type="hidden" name="rw_defect" value={rework.defect ?? ""} />
             <p className="mt-2 text-xs text-[var(--muted)]">보증을 고르면 입고할 때 요청 줄마다 견적 줄이 0원(보증)으로 만들어지고 불만 처리부에 자동 접수됩니다. 유상인 줄은 견적 화면에서 줄마다 풉니다. 까닭은 나중에 적어도 됩니다.</p>
           </Card>
         )}

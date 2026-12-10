@@ -159,8 +159,8 @@ export async function reworkConfigAction(form: FormData) {
   const back = "/settings/techbay?tab=rework";
   try {
     const { saveReworkConfig } = await import("@/modules/repair/rework-store");
-    const { wordsFrom } = await import("@/modules/repair/rework-rules");
-    await saveReworkConfig(await getDb(), user, { on: form.getAll("on").map(String).includes("on"), words: wordsFrom(str(form, "words")), defects: wordsFrom(str(form, "defects")) });
+    const { defectWordsFrom, wordsFrom } = await import("@/modules/repair/rework-rules");
+    await saveReworkConfig(await getDb(), user, { on: form.getAll("on").map(String).includes("on"), words: wordsFrom(str(form, "words")), defects: wordsFrom(str(form, "defects")), defectWords: defectWordsFrom(str(form, "defectWords")) });
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }

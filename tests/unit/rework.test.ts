@@ -29,14 +29,14 @@ describe("재접수 알아보기", () => {
 
   it("설정값 정리", () => {
     expect(cleanReworkConfig(null)).toEqual(DEFAULT_REWORK_CONFIG);
-    expect(cleanReworkConfig({ on: false, words: [" 재접수 ", "재접수", ""], defects: ["색 차이"] })).toEqual({ on: false, words: ["재접수"], defects: ["색 차이"] });
+    expect(cleanReworkConfig({ on: false, words: [" 재접수 ", "재접수", ""], defects: ["색 차이"] })).toEqual({ on: false, words: ["재접수"], defects: ["색 차이"], defectWords: DEFAULT_REWORK_CONFIG.defectWords });
   });
 
   it("입력 검사·폼 값", () => {
     expect(reworkIssues({ mode: "all", via: "", reason: "" })).toEqual([]);
     expect(reworkIssues({ mode: "x", via: "fax", reason: "" })).toHaveLength(2);
     const f = new Map([["rw_mode", "part"], ["rw_prior", " p1 "], ["rw_reason", "색 차이"], ["rw_via", "kakao"], ["rw_from", "김과장"]]);
-    expect(reworkFromForm(f)).toEqual({ mode: "part", priorRoId: "p1", reason: "색 차이", via: "kakao", from: "김과장" });
+    expect(reworkFromForm(f)).toEqual({ mode: "part", priorRoId: "p1", reason: "색 차이", via: "kakao", from: "김과장", badReqs: [], defectGuess: null });
   });
 });
 
