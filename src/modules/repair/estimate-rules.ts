@@ -1,6 +1,7 @@
 // 견적 규칙(STD-03 4절, 법정 서식 별지 제89호의3). 화면과 서버가 같이 쓴다(DB 없음).
 import { gradeWon, GROUP_LABEL, type LaborCat, laborWon, paintWon, partGroup, type LaborTable, type PaintGrade } from "./labor";
 import { partName, type Issue } from "./rules";
+import { baseMethod } from "./method-reg";
 import { NO_RATE_NOTE, partnerWon, sheetCode, sheetKindOf, type PartnerRates } from "./partner-rate-rules";
 import { sheetWonOf } from "./sheet-grade-rules";
 import { DEFAULT_CALC, type EstimateCalc } from "./estimate-basis";
@@ -106,8 +107,10 @@ const pctOf = (won: number, pct: number) => Math.round((won * pct) / 100 / 10) *
  * 부분도색은 판 단가의 50%(업체 단가표는 SPOT-부위), 안쪽(내판)은 판 도장의 50%, 작은 부품은 그 부품 공임(대표 2026-12-01).
  * 비율과 작은 부품 낱말은 설정 › 견적 기준 › 계산 비율(calc)에서 고친다.
  */
-export function buildLines(damages: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, pairOnce = true, cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS): LineDraft[] {
+export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, pairOnce = true, cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS): LineDraft[] {
   const smallPartOf = (sub: string | null | undefined) => smallOf(sub, calc);
+  // 설정에서 더한 방법은 하는 일(기본 방법)과 같게 견적 줄을 만든다(대표 2026-12-10)
+  const damages = damages0.map((d) => ({ ...d, method: baseMethod(d.method) }));
   const out: LineDraft[] = [];
   const base = { payer: kind, partCode: null, qty: 1, unitWon: 0, laborMinutes: 0, laborWon: 0 };
   const fixed = (code: string) => {
@@ -310,7 +313,7 @@ export function alsoDetach(d: { part: string; subPart?: string | null; method: s
 
 /** 이 진단 줄에 걸리는 켜진 규칙들. rate = 이 견적의 업체 단가표(업체 고객 id), 업체 규칙은 그 업체 견적에서만 */
 export function rulesFor(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null): DetachRule[] {
-  const m = d.method;
+  const m = baseMethod(d.method);
   if (!isRuleWhen(m) || smallPartOf(d.subPart, calc)) return [];
   const paints = m !== "detach";
   return rules.filter((r) => r.on && r.paint === d.part && whenOf(r).includes(m) && !(paints && d.paintScope === "part" && !r.spot) && (!r.rate || r.rate === rate));

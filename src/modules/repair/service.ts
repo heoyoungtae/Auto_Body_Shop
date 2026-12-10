@@ -29,7 +29,7 @@ import {
   isMethod,
   isPaintLayer,
   isPhotoSlot,
-  METHODS,
+  methodName,
   MULTI_SLOTS,
   needsCalibration,
   partLabel,
@@ -585,7 +585,7 @@ export async function saveDamage(db: Db, actor: { id: string; roles: Role[] }, r
   const s = suggestMethod({ kind: input.kind, paintLayer: input.paintLayer as PaintLayer, crease: input.crease, broken: input.broken, structural: input.structural, sizeCm: input.sizeCm });
   const method: Method = input.method && isMethod(input.method) ? input.method : s.method;
   const reason = clean(input.methodReason);
-  if (method !== s.method && !reason) throw new RepairError(`기준표 제안(${METHODS[s.method]})과 다른 방법을 골랐습니다. 사유를 적어 주세요`);
+  if (method !== s.method && !reason) throw new RepairError(`기준표 제안(${methodName(s.method)})과 다른 방법을 골랐습니다. 사유를 적어 주세요`);
   const [v] = await db.select({ options: vehicle.options }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
   const values = {
     part: input.part,

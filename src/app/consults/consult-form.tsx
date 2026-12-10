@@ -1,6 +1,7 @@
 // 상담 일지(F-01-01) 입력 칸 묶음 — 새 상담과 고치기가 같이 쓴다.
 // 앞선 기록(고른 고객·차량, 지난 상담)에서 온 값에는 '○○에서 불러옴'을 붙인다.
 import type { ReactNode } from "react";
+import { methodOn } from "@/modules/repair/method-reg";
 import { ConsultZones } from "./consult-zones";
 import { carOf } from "@/modules/repair/body-map";
 
@@ -133,7 +134,7 @@ export function ConsultFields({ p, src, today, channel = true, vehicles = [], co
         <div className="grid gap-4 lg:grid-cols-3">
           <NumberField help="consult.photoCount" name="photoCount" unit="장" min={0} max={50} defaultValue={p.photoCount ?? null} />
           <div className="lg:col-span-2">
-            <CheckGroup help="consult.methods" name="methods" options={list(METHODS)} defaultChecked={p.methods ?? []} />
+            <CheckGroup help="consult.methods" name="methods" options={list(METHODS.filter((m) => m !== "외주 진단" || methodOn("outsource") || (p.methods ?? []).includes(m)))} defaultChecked={p.methods ?? []} />
           </div>
         </div>
         <CheckGroup help="consult.structural" name="structural" options={one("프레임·필러 손상 의심")} defaultChecked={p.structural ? ["1"] : []} />

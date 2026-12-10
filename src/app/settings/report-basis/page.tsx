@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { METHODS } from "@/modules/repair/rules";
+import { methodName } from "@/modules/repair/method-reg";
 import { leadBins, loadReportBasis, METHOD_KEYS } from "@/modules/report/report-basis";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, NumberField, TextField } from "../../_input";
@@ -11,7 +11,7 @@ import { requireUser } from "../../_lib/session";
 import { Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { resetReportBasisAction, saveReportBasisAction } from "./actions";
 
-const METHOD_OPTS = METHOD_KEYS.map((k) => ({ value: k, label: METHODS[k] }));
+const METHOD_OPTS = METHOD_KEYS.map((k) => ({ value: k, label: methodName(k) }));
 
 export default async function ReportBasisPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const q = await searchParams;
@@ -55,7 +55,7 @@ export default async function ReportBasisPage({ searchParams }: { searchParams: 
           <ul className="list-disc space-y-1 pl-5 text-sm">
             {b.groups.map((g) => (
               <li key={g.name}>
-                {g.name}: {g.methods.map((m) => METHODS[m]).join(", ")}
+                {g.name}: {g.methods.map((m) => methodName(m)).join(", ")}
               </li>
             ))}
             <li>그림 부위 {b.topParts}곳</li>

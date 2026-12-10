@@ -4,14 +4,16 @@
 // 창 높이는 내용에 맞추고, × 또는 창 밖을 누르면 닫힘. 항목을 누르면 그림의 그 부위가 깜빡임
 import { useEffect, useState } from "react";
 import type { TabletEstimate } from "@/modules/repair/tablet-estimate";
-import { METHOD_COLORS, partName } from "@/modules/repair/rules";
+import { partName } from "@/modules/repair/rules";
+import { methodChoices, methodName, methodRenamed, type BaseMethod } from "@/modules/repair/method-reg";
 import { reqTag } from "@/modules/repair/item-link";
 import { CarMap } from "../../repairs/car-map";
 import { damageFills, damagePins, methodColor } from "../../repairs/damage-map";
 import { estimateLoadAction } from "./actions";
 
-const SHORT: Record<keyof typeof METHOD_COLORS, string> = { partial: "부분 판금+도장", paint: "도장만", replace: "교환+도장", detach: "탈부착", outsource: "외주 진단 후 결정", none: "수리 안 함" };
-const shortOf = (m: string) => SHORT[m as keyof typeof SHORT] ?? "";
+const SHORT: Record<BaseMethod, string> = { partial: "부분 판금+도장", paint: "도장만", replace: "교환+도장", detach: "탈부착", outsource: "외주 진단 후 결정", none: "수리 안 함" };
+/** 기본 방법은 짧은 이름, 설정에서 이름을 고쳤거나 더한 방법은 그 이름 */
+const shortOf = (m: string) => (m in SHORT && !methodRenamed(m) ? SHORT[m as BaseMethod] : methodName(m));
 
 export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: string; plate: string; phone?: boolean; onClose: () => void }) {
   const [est, setEst] = useState<TabletEstimate | null>(null);
@@ -60,10 +62,10 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
               <div className="tb-est flex w-full min-w-0 flex-col gap-1.5 landscape:w-auto landscape:flex-[1.7]">
                 <CarMap key={tick} plain car={est.car} fills={damageFills(est.damages)} pins={damagePins(est.damages)} highlight={part ? [part] : []} onPick={(p) => flash(p)} canPick={(p) => est.damages.some((d) => d.part === p)} label="견적 부위" />
                 <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-xs text-[var(--muted)]">
-                  {(Object.keys(SHORT) as (keyof typeof SHORT)[]).map((m) => (
-                    <span key={m}>
-                      <i className="mr-1 inline-block size-3 rounded-[3px] align-[-2px]" style={{ background: METHOD_COLORS[m] }} />
-                      {SHORT[m]}
+                  {methodChoices().map((m) => (
+                    <span key={m.key}>
+                      <i className="mr-1 inline-block size-3 rounded-[3px] align-[-2px]" style={{ background: m.color }} />
+                      {shortOf(m.key)}
                     </span>
                   ))}
                 </div>

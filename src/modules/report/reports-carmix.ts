@@ -8,6 +8,7 @@ import { estimate, estimateLine, repairOrder, repairStatement, roDamage, vehicle
 import { BODY_TYPES, type BodyType, bodyOf, partLabel } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { METHODS } from "@/modules/repair/rules";
+import { baseMethod } from "@/modules/repair/method-reg";
 import { loadReportBasis } from "./report-basis";
 import { type Builder, type RChart, type Row, avg, both, m, pct, round1, sum, tsRange } from "./kit";
 
@@ -144,7 +145,7 @@ export const carMixReport: Builder = async (c) => {
   const partCnt = new Map<string, Map<string, number>>();
   for (const x of a)
     for (const d of x.damages) {
-      const g = METHOD_GROUPS.find(([, ms]) => ms.includes(d.method))?.[0] ?? "기타";
+      const g = METHOD_GROUPS.find(([, ms]) => ms.includes(baseMethod(d.method) as never))?.[0] ?? "기타";
       const mm = partCnt.get(d.part) ?? new Map<string, number>();
       mm.set(g, (mm.get(g) ?? 0) + 1);
       partCnt.set(d.part, mm);

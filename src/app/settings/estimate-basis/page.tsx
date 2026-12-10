@@ -16,6 +16,8 @@ import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle, Panels } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
 import { CatsTab } from "./cats-tab";
+import { MethodsTab } from "./methods-tab";
+import { loadMethods, methodUses } from "@/modules/repair/method-store";
 import { laborCatalog } from "@/modules/repair/labor-store";
 import { applyBasisImportAction, resetBasisAction, revertBasisAction, saveCalcAction, saveCatOrderAction, savePartOrderAction, saveWordsAction, stageBasisImportAction } from "./actions";
 import { NumberField, TextAreaField, TextField } from "../../_input";
@@ -53,6 +55,7 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
   const calcTab = q.tab === "calc";
   const wordsTab = q.tab === "words";
   const catsTab = q.tab === "cats";
+  const methodsTab = q.tab === "methods";
   const [basis, extras] = await Promise.all([loadBasis(db), loadSubParts(db)]);
   const has = Object.fromEntries(BODIES.map((b) => [b, new Set(partsOf(b).map((p) => p.id))]));
   const partRows: OrderRow[] = BODY_PARTS.map((p) => {
@@ -89,7 +92,7 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
       <PageTitle help="settings.estimateBasis" std="STD-03 4절" sub="견적에 쓰는 기준을 한곳에서 보고 고칩니다. 앱 전체 규칙은 설정 › 규칙 한눈에서 봅니다.">
         견적 기준
       </PageTitle>
-      <BasisTabs on={history ? "history" : xlsx ? "xlsx" : calcTab ? "calc" : wordsTab ? "words" : catsTab ? "cats" : "order"} />
+      <BasisTabs on={history ? "history" : xlsx ? "xlsx" : calcTab ? "calc" : wordsTab ? "words" : catsTab ? "cats" : methodsTab ? "methods" : "order"} />
       <div className="mb-3 space-y-2">
         <ErrorBox message={q.error} />
         {q.notice && <Notice>{q.notice}</Notice>}
@@ -100,6 +103,8 @@ export default async function EstimateBasisPage({ searchParams }: { searchParams
         <XlsxCards canEdit={canEdit} />
       ) : wordsTab ? (
         <WordsCards basis={basis} canEdit={canEdit} />
+      ) : methodsTab ? (
+        <MethodsTab cfg={await loadMethods(db)} use={await methodUses(db)} canEdit={canEdit} />
       ) : catsTab ? (
         <CatsTab basis={basis} canEdit={canEdit} edit={q.edit} rates={(await partnerTables(db)).map((t) => ({ id: t.id, name: t.name }))} labor={await laborCatalog(db)} />
       ) : calcTab ? (
