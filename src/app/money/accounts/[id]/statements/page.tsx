@@ -47,7 +47,7 @@ export default async function StatementsPrint({ params, searchParams }: { params
       {sts.length > 0 && <FitPaperBar />}
       {sts.length ? (
         sts.map((st, i) => (
-          <div key={st.id} className={i ? "print-page mt-6 print:mt-0" : ""}>
+          <div key={st.id} data-paper-page className={i ? "print-page mt-6" : ""}>
             <StatementSheet st={st} s={st.snapshot as StatementSnap} paper />
           </div>
         ))

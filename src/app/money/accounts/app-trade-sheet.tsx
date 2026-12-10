@@ -74,7 +74,7 @@ export function AppTradeSheet({ view, barLeft, shop, buyer, docNo, date, title =
         const blanks = last ? fillerRows(used, LAST_ROOM, ROW) : 0;
         const extra = last ? 0 : stretchMm(used, ROOM, rows.length);
         return (
-          <div key={p} className={`${p ? "print-page mt-8 print:mt-0" : ""}`}>
+          <div key={p} data-paper-page className={`${p ? "print-page mt-8" : ""}`}>
             <FitPaper max={1.3}>
 {/* 화면: A4 세로 종이 210×297mm(여백 12mm). 인쇄: 여백 안 186×273mm */}
 <article data-keep-table className="mx-auto flex h-[297mm] w-[210mm] flex-col bg-white p-[12mm] text-[11px] leading-snug text-black print:h-[273mm] print:w-auto print:min-w-0 print:max-w-none print:p-0">
