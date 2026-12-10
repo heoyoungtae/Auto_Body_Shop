@@ -34,6 +34,7 @@ import {
   needsCalibration,
   partLabel,
   suggestMethod,
+  TECHBAY_METHOD_REASON,
   type BodyMark,
   type Method,
   type PaintLayer,
@@ -456,7 +457,7 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
       kind: k,
       method,
       suggested: s.method,
-      methodReason: method !== s.method ? "업체(테크베이) 요청 방법" : null,
+      methodReason: method !== s.method ? TECHBAY_METHOD_REASON : null,
       calibrate: !!needsCalibration(it.part, v?.options ?? []),
       // 요청 방법을 못 읽은 채 확인된 예전 주문: 기준표 제안을 넣되 확인하라고 적는다(지금은 입고 전 확인에서 직원이 고른다)
       // 대표 2026-12-06: '실제 손상을 보고 크기·도장 손상을 고치세요' 문구 삭제
@@ -606,6 +607,8 @@ export async function saveDamage(db: Db, actor: { id: string; roles: Role[] }, r
     withDetach: !!input.withDetach,
     note: clean(input.note),
     ...(input.reqNos ? { reqNos: [...new Set(input.reqNos)].sort((a, b) => a - b).slice(0, 30) } : {}),
+    // 사람이 저장했으니 이제 진단한 값이다('진단 전' 딱지가 빠지고 종류·도장 손상·정도가 보인다)
+    checkedAt: now,
     updatedAt: now,
   };
   if (input.id) {

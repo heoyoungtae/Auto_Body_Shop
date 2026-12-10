@@ -996,6 +996,7 @@ export default async function RepairDetail({
                 folded={look.panels.diagAfterWork && !view && !!prog && r.damages.length > 0}
                 reqs={reqPick}
                 tags={dmgTags}
+                showCells={policy["diagnosis.show_cells"] === 1}
               />
               </div>
             )}

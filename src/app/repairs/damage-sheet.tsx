@@ -3,7 +3,7 @@
 // hideDetail(정책값 diagnosis.print_hide_detail, 처음 값 1 = 대표 2026-12-04 '위치와 정도는 감춰라'): 위치·정도 칸과 정도 설명·정도별 진하기를 뺀다.
 import type { roDamage } from "@/db/schema";
 import { cellsLabel, type CarLook } from "@/modules/repair/body-map";
-import { DAMAGE_KINDS, damageSeverity, METHODS, partName, SEVERITY_LABEL } from "@/modules/repair/rules";
+import { DAMAGE_KINDS, damageSeverity, hasSeverityBasis, isUnchecked, METHODS, partName, SEVERITY_LABEL } from "@/modules/repair/rules";
 import { CarMap } from "./car-map";
 import { PaperPage } from "../_fit-paper";
 import { damageFills, damagePins, MethodLegend, viewOf } from "./damage-map";
@@ -43,11 +43,12 @@ export function DamageSheet({ damages, car, docNo, plateNo, carName, kind, hideD
                 <td className={`${cell} text-center`}>{d.seq}</td>
                 <td className={cell}>{partName(d.part, d.subPart)}</td>
                 {!hideDetail && <td className={cell}>{v ? cellsLabel(v, d.cells) : "부위 전체"}</td>}
+                {/* 사람이 아직 진단하지 않은 줄은 앱이 짐작한 손상 종류·정도를 찍지 않는다(대표 2026-12-10) */}
                 <td className={cell}>
-                  {DAMAGE_KINDS[d.kind as keyof typeof DAMAGE_KINDS] ?? d.kind}
+                  {isUnchecked(d) ? "" : (DAMAGE_KINDS[d.kind as keyof typeof DAMAGE_KINDS] ?? d.kind)}
                   {d.sizeCm ? ` ${d.sizeCm}cm` : ""}
                 </td>
-                {!hideDetail && <td className={`${cell} text-center`}>{SEVERITY_LABEL[damageSeverity(d)]}</td>}
+                {!hideDetail && <td className={`${cell} text-center`}>{!isUnchecked(d) && hasSeverityBasis(d) ? SEVERITY_LABEL[damageSeverity(d)] : ""}</td>}
                 <td className={cell}>{METHODS[d.method as keyof typeof METHODS] ?? d.method}</td>
               </tr>
             );

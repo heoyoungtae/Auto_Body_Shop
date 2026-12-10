@@ -211,3 +211,24 @@ describe("쿠페 차형(2026-12-10)", () => {
     expect(bodyGuess("아반떼")).toBe(null);
   });
 });
+
+describe("진단 줄 자리·짐작 값(대표 2026-12-10)", () => {
+  it("칸이 모두 한쪽이면 쪽 말, 가운데·섞임·전체면 없음", async () => {
+    const { sideOfCells } = await import("@/modules/repair/body-map");
+    expect(sideOfCells("front", [3])).toBe("조수석 쪽");
+    expect(sideOfCells("rear", [3])).toBe("운전석 쪽");
+    expect(sideOfCells("top", [0, 1])).toBe("조수석 쪽");
+    expect(sideOfCells("front", [4])).toBeNull();
+    expect(sideOfCells("front", [3, 5])).toBeNull();
+    expect(sideOfCells("left", [0])).toBeNull();
+    expect(sideOfCells("front", [])).toBeNull();
+  });
+  it("정도는 근거가 있을 때만, 저장 안 한 줄은 진단 전", async () => {
+    const { hasSeverityBasis, isUnchecked } = await import("@/modules/repair/rules");
+    expect(hasSeverityBasis({ sizeCm: null, paintLayer: "none" })).toBe(false);
+    expect(hasSeverityBasis({ sizeCm: 8, paintLayer: "none" })).toBe(true);
+    expect(hasSeverityBasis({ sizeCm: null, paintLayer: "clear" })).toBe(true);
+    expect(isUnchecked({ checkedAt: null })).toBe(true);
+    expect(isUnchecked({ checkedAt: new Date() })).toBe(false);
+  });
+});
