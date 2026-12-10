@@ -262,6 +262,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "estimate.rule_decide": "견적 자동 규칙 요청 처리",
   "learn.settings": "배우기 설정 바꿈",
   "work.tablet": "작업장 태블릿 설정 바꿈",
+  "account.rsc": "내 관제 계정 넣음",
+  "account.rsc_clear": "내 관제 계정 지움",
   "repair.methods": "쓰는 수리 방법 설정 바꿈",
   "work.unstart": "작업 칸 대기로 되돌림",
   "work.report_save": "작업장 결과보고서 저장",
