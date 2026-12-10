@@ -53,6 +53,14 @@ npx tsx scripts/car-art/dump-views.ts > /tmp/views.json
 cd scripts/car-art && python3 -I cuts.py /tmp/views.json ../../src/modules/repair/car-art-cuts.ts
 ```
 
+범퍼는 이 오려 낸 모양(그릴·램프 뺀 것)을 부위 구역·3×3 칸 상자로도 씁니다. 예전 구역(범퍼 윗선~땅, 차 폭 전체)은 칸 가운데가
+바퀴·견인 고리 위에 찍혔습니다. `cuts.json` 의 범퍼를 고쳤으면 `car-art-cut-zones.ts` 를 비운(`= {}`) 뒤 다시 만듭니다.
+
+```
+npx tsx scripts/car-art/dump-views.ts > /tmp/views.json
+cd scripts/car-art && python3 -I cut-zones.py /tmp/views.json ../../src/modules/repair/car-art-cut-zones.ts
+```
+
 ## 쿠페(2도어)
 
 원본: hyundai-coupe-2015.png(getoutlines.com Hyundai Coupe 2015, CC BY 4.0). 원본에 위 모습이 없어 위 모습은 세단 그림을 쓰고 뒷도어 칸을 앞도어에 합칩니다(body-map.ts coupeTop). 경계는 `coupe-zones.json`.
