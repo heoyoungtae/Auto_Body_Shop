@@ -42,6 +42,8 @@ export type BoardCar = {
   roNo: string;
   plateNo: string;
   model: string | null;
+  /** 색상 코드(휴대폰 차 줄, 대표 2026-12-10) */
+  colorCode?: string | null;
   dueDate: string | null;
   /** 작업 지시서 만든 때(첫 작업 대기 시작) */
   createdAt: Date;
@@ -79,6 +81,7 @@ export async function partsBoard(
       roNo: repairOrder.docNo,
       plateNo: vehicle.plateNo,
       model: vehicle.model,
+      colorCode: vehicle.colorCode,
       partsOut: repairOrder.partsOut,
     })
     .from(workOrder)

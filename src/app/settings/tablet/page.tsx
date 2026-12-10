@@ -33,12 +33,13 @@ export default async function TabletSettingsPage() {
   const sw = [
     { value: "on", label: "작업장 태블릿 켜기" },
     { value: "phone", label: "휴대폰 '내 작업' 켜기" },
+    { value: "clockFirst", label: "출근해야 칸을 누름" },
     { value: "fullscreen", label: "전체 화면(기본)" },
     { value: "pinAsk", label: "이름 고른 뒤 PIN 묻기" },
     { value: "partsOnSend", label: "발주서 보내면 부품 칸 시작" },
     { value: "spSend", label: "상품화 앱으로 결과보고서 보내기" },
   ];
-  const swOn = [cfg.on && "on", cfg.phone && "phone", cfg.fullscreen && "fullscreen", cfg.pinAsk && "pinAsk", cfg.partsOnSend && "partsOnSend", cfg.spSend && "spSend"].filter((x): x is string => !!x);
+  const swOn = [cfg.on && "on", cfg.phone && "phone", cfg.clockFirst && "clockFirst", cfg.fullscreen && "fullscreen", cfg.pinAsk && "pinAsk", cfg.partsOnSend && "partsOnSend", cfg.spSend && "spSend"].filter((x): x is string => !!x);
   return (
     <div className="space-y-4">
       <PageTitle help="settings.tablet" actions={<Badge tone={cfg.on ? "ok" : "neutral"}>{cfg.on ? "켜짐" : "꺼짐"}</Badge>}>

@@ -54,3 +54,13 @@ describe("휴대폰 내 작업(대표 2026-12-10)", () => {
     expect(normTablet({ phone: true }).phone).toBe(true);
   });
 });
+
+describe("휴대폰 차 줄 차종(대표 2026-12-10, 제조사·연식 뺌)", () => {
+  it("앞 제조사와 연식을 뗀다", async () => {
+    const { shortModel } = await import("@/modules/repair/tablet-rules");
+    expect(shortModel("현대 더 뉴 아반떼 2017")).toBe("더 뉴 아반떼");
+    expect(shortModel("기아 K5 (2019)")).toBe("K5");
+    expect(shortModel("더 뉴 레이")).toBe("더 뉴 레이");
+    expect(normTablet({}).clockFirst).toBe(true);
+  });
+});

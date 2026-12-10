@@ -40,7 +40,8 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
     );
   const now = new Date();
   const today = seoulDate(now);
-  const [b, st, journal, pol] = await Promise.all([tabletData(db, user.viewBranchId, cfg, () => user.id), dayStatus(db, user.id, today, now), getEntry(db, user.id, today), loadPolicy(db, today)]);
+  const [st, journal, pol] = await Promise.all([dayStatus(db, user.id, today, now), getEntry(db, user.id, today), loadPolicy(db, today)]);
+  const b = await tabletData(db, user.viewBranchId, cfg, () => user.id, st.open);
   // 출퇴근 단추(대표 2026-12-10 "휴대폰에선 출퇴근 버튼도"): 출퇴근 화면과 같은 규칙. 퇴근은 업무일지 마감 뒤, 간소화 '퇴근 누르면 일지 마감까지'면 바로
   const closed = journal?.status === "closed" || journal?.status === "confirmed";
   const punch = { day: today, inText: st.inText, outText: st.outText, punched: st.punched, open: st.open, out: (closed ? "out" : pol["simple.punch_close"] === 1 ? "close" : "journal") as "out" | "close" | "journal" };

@@ -8,12 +8,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { JamLevel } from "@/modules/repair/board-jam";
-import { clockText, MOUTH_PATH, needsPlace, type TabletCount } from "@/modules/repair/tablet-rules";
+import { clockText, MOUTH_PATH, needsPlace, shortModel, type TabletCount } from "@/modules/repair/tablet-rules";
 import type { PageHelpKey } from "@/modules/help/pages";
 import { PasswordField } from "../../_input";
 import { pickWorkerAction, tapAction } from "./actions";
 import { ReportWindow } from "./report-window";
 import { punchCloseAction, punchInAction, punchOutAction } from "../../attendance/actions";
+import { logoutAction } from "../../login/actions";
 import { EstimateWindow } from "./estimate-window";
 import { AWAKE_EVENT, AWAKE_KEY, awakeOn } from "../../_keep-awake";
 
@@ -40,6 +41,7 @@ export type TCar = {
   due: string | null;
   late: boolean;
   rsc: boolean;
+  colorCode: string | null;
   report: { techbay: boolean; items: number; none: number; media: number } | null;
   rows: { part: string; cells: (TCell | null)[] }[];
 };
@@ -142,6 +144,8 @@ export function TabletScreen(p: {
   fullscreen: boolean;
   /** 휴대폰 '내 작업'(시안 5번): 로그인한 본인이 누름. 오늘 출퇴근(머리 오른쪽 출근·퇴근 단추) */
   phone?: { punch: Punch } | null;
+  /** 출근해야 칸을 누름(설정): 지금 누르는 사람이 출근 전·퇴근 뒤 */
+  blocked?: boolean;
   notice: string | null;
   error: string | null;
 }) {
@@ -167,7 +171,7 @@ export function TabletScreen(p: {
     try {
       first = localStorage.getItem(AWAKE_KEY) == null;
     } catch {}
-    if (first) setAwake(true);
+    if (first && !p.phone) setAwake(true);
     else setAwakeState(awakeOn());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -240,6 +244,10 @@ export function TabletScreen(p: {
   };
 
   const onTap = (car: TCar, cell: TCell, part: string) => {
+    if (p.blocked) {
+      setMsg({ ok: false, text: p.phone ? "출근을 먼저 누르세요(출근해야 칸을 누릅니다)" : "오늘 출근을 누른 사람만 칸을 누릅니다" });
+      return;
+    }
     if (!p.worker) {
       setMsg({ ok: false, text: "맨 위에서 내 이름을 먼저 누르세요" });
       return;
@@ -289,6 +297,10 @@ export function TabletScreen(p: {
           setAll={setAll}
           tasks={p.tasks}
           punch={p.phone.punch}
+          name={me?.name ?? ""}
+          sub={me?.skills.length ? `할 수 있는 작업 ${me.skills.join("·")}` : "작업자"}
+          blocked={!!p.blocked}
+          onGear={() => setGear(true)}
           msg={msg}
           color={color}
           onTap={onTap}
@@ -429,7 +441,7 @@ export function TabletScreen(p: {
           <div className="mb-3 mt-1 text-[13px] text-[var(--muted)]">
             {pick.car.plate} · {pick.part} · {p.tasks.find((t) => t.key === pick.cell.process)?.label} 시작
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {[...p.places]
               .sort((a, b) => Number(b.id === (p.zones[pick.cell.process] ?? pick.cell.placeId)) - Number(a.id === (p.zones[pick.cell.process] ?? pick.cell.placeId)))
               .map((pl) => {
@@ -497,10 +509,10 @@ export function TabletScreen(p: {
       )}
 
       {gear && (
-        <Dialog title="⚙ 앱 설정" sub="이 태블릿" onClose={() => setGear(false)} width="max-w-[940px]">
-          <div className="mb-3 flex items-center gap-3.5 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-3.5">
+        <Dialog title="⚙ 앱 설정" sub={p.phone ? "이 휴대폰" : "이 태블릿"} onClose={() => setGear(false)} width="max-w-[940px]">
+          <div className="mb-3 flex flex-wrap items-center gap-3.5 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-3.5">
             <span className="text-[30px]">📲</span>
-            <div className="flex-1">
+            <div className="min-w-[12rem] flex-1">
               <b className="text-lg">홈 화면에 설치</b>
               <p className="text-[13px] text-[var(--muted)]">홈 화면 아이콘으로 열고, 주소창·상태 줄 없이 전체 화면 · {standalone ? "설치됨 ✓" : "아직 설치 안 됨"}</p>
             </div>
@@ -510,7 +522,7 @@ export function TabletScreen(p: {
                   설치
                 </button>
               ) : (
-                <span className="max-w-60 text-xs text-[var(--muted)]">크롬 메뉴(⋮) › &apos;홈 화면에 추가&apos;, 아이패드는 공유 › &apos;홈 화면에 추가&apos;</span>
+                <span className="basis-full text-xs text-[var(--muted)] sm:basis-auto sm:max-w-60">크롬 메뉴(⋮) › &apos;홈 화면에 추가&apos;, 아이패드는 공유 › &apos;홈 화면에 추가&apos;</span>
               ))}
           </div>
           <div className="mb-3 flex flex-wrap items-center gap-x-[18px] gap-y-2">
@@ -543,20 +555,24 @@ export function TabletScreen(p: {
               <Toggle on={look.sound} onClick={() => setLook({ ...look, sound: !look.sound })} />
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Fixed title="작업장 태블릿" sub="출근한 작업자 이름 줄로 시작, 이름만 고름" on />
-            <Fixed title="이름 고른 뒤 PIN 묻기" sub="켜면 내 PIN 4자리(잠금 화면 PIN과 같음)" on={p.pinAsk} />
-            <Fixed title={`손 안 대면 이름 풀림 · ${p.idleMin}분`} sub="작업자 선택이 풀리고 이름 줄로" on />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {!p.phone && (
+              <>
+                <Fixed title="작업장 태블릿" sub="출근한 작업자 이름 줄로 시작, 이름만 고름" on />
+                <Fixed title="이름 고른 뒤 PIN 묻기" sub="켜면 내 PIN 4자리(잠금 화면 PIN과 같음)" on={p.pinAsk} />
+                <Fixed title={`손 안 대면 이름 풀림 · ${p.idleMin}분`} sub="작업자 선택이 풀리고 이름 줄로" on />
+              </>
+            )}
             <div className="flex items-center gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)] px-3.5 py-2.5">
               <div className="flex-1">
                 <div className="text-base font-semibold">화면 안 꺼짐</div>
-                <p className="text-[12.5px] text-[var(--muted)]">앱이 열려 있는 동안 화면을 켜 둠 · 이 태블릿만</p>
+                <p className="text-[12.5px] text-[var(--muted)]">앱이 열려 있는 동안 화면을 켜 둠 · {p.phone ? "이 휴대폰만" : "이 태블릿만"}</p>
               </div>
               <Toggle on={awake} onClick={() => setAwake(!awake)} />
             </div>
-            <Fixed title="전체 화면" sub="주소창 없이 화면 가득" on={p.fullscreen} />
+            {!p.phone && <Fixed title="전체 화면" sub="주소창 없이 화면 가득" on={p.fullscreen} />}
           </div>
-          <p className="mt-3 text-[13px] text-[var(--muted)]">
+          <p className={p.phone ? "hidden" : "mt-3 text-[13px] text-[var(--muted)]"}>
             이름·PIN·이름 풀림·전체 화면은 대표·공장장이{" "}
             <a href="/settings/tablet" className="text-[var(--accent)] underline">
               설정 › 작업장 태블릿
@@ -749,17 +765,18 @@ function Dialog({ title, sub, onClose, children, width = "max-w-3xl" }: { title:
 }
 
 /** 아래에서 올라오는 창(휴대폰 장소 고르기, 시안 5번). 창 밖을 누르면 닫힘 */
-function Sheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+function Sheet({ onClose, children, label = "어디서 하나요?" }: { onClose: () => void; children: React.ReactNode; label?: string }) {
   return (
     <div className="fixed inset-0 z-[90] bg-black/55" onClick={onClose}>
-      <div className="absolute inset-x-0 bottom-0 rounded-t-[18px] border-t border-[var(--line-strong)] bg-[var(--surface)] p-4 pb-6" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="어디서 하나요?">
+      <div className="absolute inset-x-0 bottom-0 rounded-t-[18px] border-t border-[var(--line-strong)] bg-[var(--surface)] p-4 pb-6" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={label}>
         {children}
       </div>
     </div>
   );
 }
 
-/** 휴대폰 '내 작업'(시안 5번): 머리 ☰ 내 작업 · 출근 시각, 차마다 카드 한 장(차량번호·차종·출고, 파츠×작업 칸, 결과보고서) */
+/** 휴대폰 '내 작업'(시안 5번, 대표 2026-12-10 고침): 맨 위 줄 작게(왼쪽 이름 ▾·출근 시각, 오른쪽 ⚙), 출근해야 칸이 켜짐,
+ *  차마다 카드 한 장(차량번호·차종·컬러코드·출고 한 줄 + 오른쪽 카메라 아이콘), 파츠×작업 칸. 열 제목에 입 모양 없음 */
 function PhoneBody(p: {
   cars: TCar[];
   total: number;
@@ -767,24 +784,45 @@ function PhoneBody(p: {
   setAll: (v: boolean) => void;
   tasks: { key: string; label: string; level: JamLevel | null }[];
   punch: Punch;
+  name: string;
+  sub: string;
+  blocked: boolean;
   msg: { ok: boolean; text: string } | null;
   color: (n: string | null) => string;
   onTap: (car: TCar, c: TCell, part: string) => void;
   onUndo: (car: TCar, c: TCell) => void;
   onEst: (car: TCar) => void;
   onReport: (car: TCar) => void;
+  onGear: () => void;
 }) {
+  const [me, setMe] = useState(false);
+  const st = p.punch.open ? `● 출근 ${p.punch.inText}` : p.punch.punched ? `퇴근 ${p.punch.outText ?? ""}` : "출근 전";
   return (
     <>
-      <div className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-[var(--line)] px-3.5" style={{ background: "#0b0d10" }}>
-        <a href="/" className="text-xl" aria-label="메뉴(첫 화면)">
-          ☰
-        </a>
-        <b className="text-[17px]">내 작업</b>
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--line)] px-3.5" style={{ background: "#0b0d10" }}>
+        <button type="button" onClick={() => setMe(true)} className="flex min-w-0 items-center gap-2" aria-label="내 정보·출퇴근">
+          <b className="truncate text-base">{p.name}</b>
+          <span className="shrink-0 text-xs" style={{ color: p.punch.open ? "var(--ok)" : "var(--muted)" }}>
+            {st} ▾
+          </span>
+        </button>
         <span className="flex-1" />
-        <PunchButtons punch={p.punch} />
+        <button type="button" onClick={p.onGear} className="grid size-9 place-items-center text-xl text-[var(--muted)]" aria-label="앱 설정">
+          ⚙
+        </button>
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2 pb-6">
+        {p.blocked && (
+          <div className="flex items-center gap-2 rounded-xl border border-[var(--warn)] px-3 py-2.5" style={{ background: "var(--warn-soft)" }}>
+            <span className="flex-1 text-sm">{p.punch.punched && !p.punch.open ? "오늘은 퇴근했습니다. 칸은 내일 출근 뒤에 누릅니다" : "출근해야 칸을 누를 수 있습니다"}</span>
+            {!p.punch.punched && (
+              <form action={punchInAction}>
+                <input type="hidden" name="back" value="/work/mine" />
+                <button className="h-10 rounded-xl bg-[var(--accent)] px-[18px] text-[15px] font-bold text-[var(--accent-fg)]">출근</button>
+              </form>
+            )}
+          </div>
+        )}
         {p.msg && (
           <p role="status" className={`rounded-lg border px-3 py-1.5 text-sm ${p.msg.ok ? "border-[var(--ok)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>
             {p.msg.text}
@@ -794,37 +832,52 @@ function PhoneBody(p: {
         {p.cars.map((car) => {
           const r = car.report;
           const techbay = r?.techbay ?? car.rsc;
+          const left = techbay && r ? r.none : 0;
           return (
-            <section key={car.id} id={`car-${car.id}`} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5">
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <button type="button" onClick={() => p.onEst(car)} className="text-[17px] font-bold" title="견적 항목 보기(금액 없음)">
+            <section key={car.id} id={`car-${car.id}`} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5" style={p.blocked ? { filter: "brightness(.5) saturate(.6)" } : undefined}>
+              {/* 한 줄: 차량번호(누르면 견적 항목) · 차종(제조사·연식 뺌) · 컬러코드 · 출고, 오른쪽 카메라 */}
+              <div className="mb-1.5 flex items-center gap-1.5 whitespace-nowrap">
+                <button type="button" onClick={() => p.onEst(car)} className="shrink-0 text-[17px] font-bold" title="견적 항목 보기(금액 없음)">
                   {car.plate}
                 </button>
-                <span className={`truncate text-xs ${car.late ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}>
-                  {car.model ? `${car.model} · ` : ""}출고 {dueText(car.due)}
-                </span>
+                {car.model && (
+                  <span className="min-w-0 truncate text-xs" title={car.model}>
+                    {shortModel(car.model)}
+                  </span>
+                )}
+                {car.colorCode && (
+                  <>
+                    <span className="text-xs text-[var(--muted)]">·</span>
+                    <b className="shrink-0 text-xs">{car.colorCode}</b>
+                  </>
+                )}
+                <span className={`shrink-0 text-xs ${car.late ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}>· 출고 {dueText(car.due)}</span>
+                <span className="flex-1" />
+                <button
+                  type="button"
+                  onClick={() => p.onReport(car)}
+                  className="relative grid h-[30px] w-[34px] shrink-0 place-items-center rounded-lg border"
+                  style={techbay ? { background: "var(--accent-soft)", borderColor: "var(--accent)", color: "var(--accent)" } : { background: "var(--surface-2)", borderColor: "var(--line-strong)" }}
+                  aria-label={techbay ? `결과보고서${r ? ` · 요 ${r.items}건 · 미입력 ${r.none}` : ""}` : `수리 사진${r?.media ? ` ${r.media}장` : ""}`}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                    <path d="M3 8h4l2-3h6l2 3h4v11H3z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
+                  {left > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full px-[3px] text-[10px] font-extrabold" style={{ background: "var(--warn)", color: "#2a1a00" }}>{left}</span>}
+                </button>
               </div>
               <div className="grid items-center gap-1" style={{ gridTemplateColumns: `62px repeat(${p.tasks.length}, minmax(0,1fr))` }}>
                 <div />
                 {p.tasks.map((t) => (
-                  <div key={t.key} className="flex items-center justify-center gap-0.5 rounded-md py-0.5 text-[11px] font-bold" style={{ background: t.level ? LEVEL_BG[t.level] : undefined }}>
+                  <div key={t.key} className="py-0.5 text-center text-[11px] font-bold">
                     {t.label}
-                    {t.level && <Mouth level={t.level} size={12} />}
                   </div>
                 ))}
                 {car.rows.map((row) => (
                   <PhoneRow key={row.part} car={car} part={row.part} cells={row.cells} color={p.color} onTap={p.onTap} onUndo={(c) => p.onUndo(car, c)} />
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={() => p.onReport(car)}
-                className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border text-[15px] font-bold"
-                style={techbay ? { background: "var(--accent-soft)", borderColor: "var(--accent)", color: "var(--accent)" } : { background: "var(--surface-2)", borderColor: "var(--line-strong)" }}
-              >
-                {techbay ? "결과보고서" : "사진"}
-                {r && <span className="text-[11px] font-medium text-[var(--muted)]">{techbay ? `요 ${r.items}건 · 미입력 ${r.none}` : r.media ? `${r.media}장` : ""}</span>}
-              </button>
             </section>
           );
         })}
@@ -834,7 +887,53 @@ function PhoneBody(p: {
           </button>
         ) : null}
       </div>
+      {me && (
+        <Sheet onClose={() => setMe(false)} label="내 정보">
+          <div className="mb-1.5 flex items-baseline gap-2.5">
+            <b className="shrink-0 whitespace-nowrap text-[19px]">{p.name}</b>
+            <span className="text-[13px] text-[var(--muted)]">{p.sub}</span>
+          </div>
+          <div className="mb-1.5 flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2.5">
+            <span className="flex-1 text-sm">
+              {p.punch.open ? (
+                <>
+                  <span style={{ color: "var(--ok)" }}>●</span> 출근 {p.punch.inText} · 근무 중
+                </>
+              ) : p.punch.punched ? (
+                `출근 ${p.punch.inText} · 퇴근 ${p.punch.outText ?? ""}`
+              ) : (
+                "오늘 아직 출근 전"
+              )}
+            </span>
+            <PunchButtons punch={p.punch} />
+          </div>
+          <MenuRow href="/account" icon="🔑">
+            비밀번호 바꾸기
+          </MenuRow>
+          <MenuRow href="/account/app-settings" icon="🔢">
+            PIN 바꾸기(잠금 화면·태블릿)
+          </MenuRow>
+          <MenuRow href="/" icon="☰">
+            앱 메뉴로(다른 화면)
+          </MenuRow>
+          <form action={logoutAction}>
+            <button className="flex h-[52px] w-full items-center gap-2.5 px-1.5 text-base" style={{ color: "var(--danger)" }}>
+              ⏻ <span>로그아웃</span>
+            </button>
+          </form>
+        </Sheet>
+      )}
     </>
+  );
+}
+
+function MenuRow({ href, icon, children }: { href: string; icon: string; children: React.ReactNode }) {
+  return (
+    <a href={href} className="flex h-[52px] items-center gap-2.5 border-b border-[var(--line)] px-1.5 text-base">
+      {icon}
+      <span className="flex-1">{children}</span>
+      <span className="text-[var(--muted)]">›</span>
+    </a>
   );
 }
 
@@ -847,9 +946,9 @@ function PhoneRow({ car, part, cells, color, onTap, onUndo }: { car: TCar; part:
   );
 }
 
-/** 휴대폰 머리 오른쪽 출퇴근(대표 2026-12-10): 출근 전 = 출근 단추, 근무 중 = 출근 시각 + 퇴근 단추, 끝 = 출근·퇴근 시각 */
+/** 출퇴근 단추(대표 2026-12-10 "휴대폰에선 출퇴근 버튼도"): 출근 전 = 출근, 근무 중 = 퇴근(출퇴근 화면과 같은 규칙), 끝 = 없음 */
 function PunchButtons({ punch }: { punch: Punch }) {
-  const btn = "h-9 rounded-lg px-3.5 text-sm font-bold";
+  const btn = "h-10 rounded-xl px-[18px] text-[15px] font-bold";
   if (!punch.punched)
     return (
       <form action={punchInAction}>
@@ -857,29 +956,17 @@ function PunchButtons({ punch }: { punch: Punch }) {
         <button className={`${btn} bg-[var(--accent)] text-[var(--accent-fg)]`}>출근</button>
       </form>
     );
-  if (!punch.open)
-    return (
-      <span className="text-xs text-[var(--muted)]">
-        출근 {punch.inText} · 퇴근 {punch.outText}
-      </span>
-    );
-  return (
-    <span className="flex items-center gap-2">
-      <span className="text-xs" style={{ color: "var(--ok)" }}>
-        ● 출근 {punch.inText}
-      </span>
-      {punch.out === "journal" ? (
-        <a href={`/journal?d=${punch.day}#close`} className={`${btn} grid place-items-center border border-[var(--line-strong)] bg-[var(--surface-2)]`} title="업무일지를 마감하고 퇴근합니다">
-          퇴근
-        </a>
-      ) : (
-        <form action={punch.out === "close" ? punchCloseAction : punchOutAction}>
-          <input type="hidden" name="back" value="/work/mine" />
-          <button className={`${btn} border border-[var(--line-strong)] bg-[var(--surface-2)]`} title={punch.out === "close" ? "다친 일·아차사고 없음으로 업무일지를 마감하고 퇴근" : undefined}>
-            퇴근
-          </button>
-        </form>
-      )}
-    </span>
+  if (!punch.open) return null;
+  return punch.out === "journal" ? (
+    <a href={`/journal?d=${punch.day}#close`} className={`${btn} grid place-items-center border border-[var(--line-strong)] bg-[var(--surface)]`} title="업무일지를 마감하고 퇴근합니다">
+      퇴근
+    </a>
+  ) : (
+    <form action={punch.out === "close" ? punchCloseAction : punchOutAction}>
+      <input type="hidden" name="back" value="/work/mine" />
+      <button className={`${btn} border border-[var(--line-strong)] bg-[var(--surface)]`} title={punch.out === "close" ? "다친 일·아차사고 없음으로 업무일지를 마감하고 퇴근" : undefined}>
+        퇴근
+      </button>
+    </form>
   );
 }
