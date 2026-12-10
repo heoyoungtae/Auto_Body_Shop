@@ -672,6 +672,9 @@ table,
 /* 인쇄 쪽(손상 부위도): 어두운 화면에서도 흰 종이 색으로 */
 .print-light { --car-body: #ffffff; --car-glass: #e4eef7; --car-lamp: #fdf6e3; --car-tail: #fbe1dd; --car-grille: #eceff2; --car-tire: #e6e9ec; --car-ink: #000000; --car-line-op: 0.9; --fg: #000; --muted: #444; }
 @media print { .print-page { break-before: page; } }
+/* 종이 한 쪽(쪽 높이를 인쇄 자리에 꽉 맞춘 양식)은 인쇄 때 위 간격 0. 화면 블록 사이 간격(main > * + * 1rem !important)이
+   쪽마다 4mm 남짓 더해져 쪽이 인쇄 자리를 넘고, 넘친 쪽 번호 줄만 다음 장에 찍혀 빈 장이 끼었다(대표 2026-12-10) */
+@media print { [data-paper-page], main > .print-page { margin-top: 0 !important; } }
 .car-map .cm-grid { stroke: var(--accent); stroke-width: 0.9; stroke-dasharray: 3 2.5; opacity: 0.85; }
 .car-map .cm-hatch-bg { fill: var(--car-body); }
 .car-map .cm-hatch-line { stroke: var(--muted); stroke-width: 1.4; opacity: 0.75; }

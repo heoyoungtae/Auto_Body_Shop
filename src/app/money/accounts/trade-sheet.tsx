@@ -164,7 +164,7 @@ export function TradeSheet({ view, barLeft, docNo, title = "거래명세서", pe
         const extra = last ? 0 : stretchMm(used, ROOM, items.length);
         const tall = (it: Item) => (extra ? { height: `${(itemMm(it) + extra).toFixed(2)}mm` } : undefined);
         return (
-          <div key={p} className={`${p ? "print-page mt-8 print:mt-0" : ""}`}>
+          <div key={p} data-paper-page className={`${p ? "print-page mt-8" : ""}`}>
             <FitPaper>
 {/* 화면: A4 가로 종이 297×210mm(여백 10mm). 인쇄: 여백 안 277×190mm */}
 <article data-keep-table className="mx-auto flex h-[210mm] w-[297mm] flex-col bg-white p-[10mm] text-[11px] leading-snug text-black print:h-[190mm] print:w-auto print:min-w-0 print:max-w-none print:p-0">
