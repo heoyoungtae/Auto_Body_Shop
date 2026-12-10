@@ -22,17 +22,17 @@ export function Notice({ children }: { children: ReactNode }) {
 
 type ButtonVariant = "primary" | "secondary" | "danger";
 
-export function buttonClass(variant: ButtonVariant = "primary") {
+export function buttonClass(variant: ButtonVariant = "primary", small = false) {
   const style = {
     primary: "bg-[var(--accent)] text-[var(--accent-fg)] shadow-[var(--shadow)] hover:brightness-110",
     secondary: "border border-[var(--line-strong)] bg-[var(--surface)] shadow-[var(--shadow)] hover:bg-[var(--surface-2)]",
     danger: "border border-[var(--danger)]/50 bg-[var(--surface)] text-[var(--danger)] hover:bg-[var(--danger-soft)]",
   }[variant];
-  return `inline-flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-4 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${style}`;
+  return `inline-flex ${small ? "h-9 px-3" : "h-11 px-4"} shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${style}`;
 }
 
-export function Button({ variant = "primary", className = "", ...props }: ComponentProps<"button"> & { variant?: ButtonVariant }) {
-  return <button {...props} className={`${buttonClass(variant)} ${className}`} />;
+export function Button({ variant = "primary", small, className = "", ...props }: ComponentProps<"button"> & { variant?: ButtonVariant; /** 한 줄 머리 칸 옆 작은 단추(높이 h-9) */ small?: boolean }) {
+  return <button {...props} className={`${buttonClass(variant, small)} ${className}`} />;
 }
 
 /** 화면 제목. help 키가 필수라서 도움말 없는 화면은 만들 수 없다. 제목 옆 ? 를 누르면 오른쪽 도움말 창이 열린다 */
