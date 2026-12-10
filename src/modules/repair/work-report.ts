@@ -3,7 +3,9 @@
 // 상품화 앱으로 보내기는 설정 › 작업장 태블릿 '상품화 앱으로 결과보고서 보내기'(처음 끔)가 켜져 있을 때 저장하면 보낼 차례(queued)로 표시한다.
 import { asc, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { repairOrder, roDamage, vehicle, workReport, type WorkReportItem } from "@/db/schema";
+import { appUser, repairOrder, roDamage, vehicle, workOrder, workReport, workStep, type WorkReportItem } from "@/db/schema";
+import { PART_TASKS, rulePart, lineKey } from "./parts-task";
+import { processLabel } from "./work-rules";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -40,22 +42,56 @@ async function sourceItems(db: Db, roId: string): Promise<{ techbay: boolean; it
   return { techbay: false, items: ds.map((d) => ({ key: `dmg:${d.id}`, no: d.seq, type: "", content: [partLabel(d.part), d.subPart].filter(Boolean).join(" "), result: "", memo: "", media: [] })) };
 }
 
-export type WorkReportView = { roId: string; plate: string; techbay: boolean; version: number; items: WorkReportItem[]; spState: string | null; spOn: boolean; updatedAt: string | null };
+export type WorkReportView = { stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spOn: boolean; updatedAt: string | null };
 
 export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportView> {
-  const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
+  const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
   if (!ro) throw new UserError("수리 건을 찾지 못했습니다");
   const [[row], src, cfg] = await Promise.all([db.select().from(workReport).where(eq(workReport.repairOrderId, roId)), sourceItems(db, roId), loadTablet(db)]);
+  // 사진 딱지(시안 7번 '찍은 시각으로 나눈 공정'): 작업 칸 시작 시각 차례
+  const steps = await db.select({ process: workStep.process, at: workStep.startedAt }).from(workStep).innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId)).where(eq(workOrder.repairOrderId, roId));
+  const progress = src.techbay ? {} : await partProgress(db, roId);
+  const stages = steps.filter((x): x is { process: string; at: Date } => !!x.at).sort((a, b) => a.at.getTime() - b.at.getTime()).map((x) => ({ label: processLabel(x.process), at: x.at.toISOString() }));
   return {
+    stages,
     roId,
     plate: ro.plate,
+    model: ro.model,
     techbay: src.techbay,
+    updatedBy: row?.updatedBy ?? null,
     version: row?.version ?? 0,
     items: mergeSource(row?.items ?? [], src.items),
+    progress,
     spState: row?.spState ?? null,
     spOn: cfg.spSend && src.techbay,
     updatedAt: row?.updatedAt.toISOString() ?? null,
   };
+}
+
+/** 시안 7번 부위 이름 옆 '· 탈착 끝(정민섭) · 부착 대기': 그 부위가 속한 관제 파츠(앞범퍼·차체…)의 작업 칸 진행 */
+async function partProgress(db: Db, roId: string): Promise<Record<string, string>> {
+  const [ds, steps, users] = await Promise.all([
+    db.select({ id: roDamage.id, part: roDamage.part }).from(roDamage).where(eq(roDamage.repairOrderId, roId)),
+    db.select({ process: workStep.process, part: workStep.part, startedAt: workStep.startedAt, endedAt: workStep.endedAt, assignee: workStep.assignee, startedBy: workStep.startedBy, endedBy: workStep.endedBy }).from(workStep).innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId)).where(eq(workOrder.repairOrderId, roId)),
+    db.select({ id: appUser.id, name: appUser.name }).from(appUser),
+  ]);
+  const nameOf = new Map(users.map((u) => [u.id, u.name]));
+  const out: Record<string, string> = {};
+  for (const d of ds) {
+    const part = rulePart(lineKey({ name: "" }, d.part));
+    const mine = steps.filter((s) => s.part === part && (PART_TASKS as string[]).includes(s.process)).sort((a, b) => PART_TASKS.indexOf(a.process as never) - PART_TASKS.indexOf(b.process as never));
+    if (!mine.length) continue;
+    const bits: string[] = [];
+    const now = mine.find((s) => s.startedAt && !s.endedAt);
+    const done = [...mine].reverse().find((s) => s.endedAt);
+    const who = (id: string | null) => (id && nameOf.get(id) ? `(${nameOf.get(id)})` : "");
+    if (now) bits.push(`${processLabel(now.process)} 작업 중${who(now.startedBy ?? now.assignee)}`);
+    else if (done) bits.push(`${processLabel(done.process)} 끝${who(done.endedBy ?? done.assignee)}`);
+    const next = mine.find((s) => !s.startedAt);
+    if (!now && next) bits.push(`${processLabel(next.process)} 대기`);
+    if (bits.length) out[`dmg:${d.id}`] = bits.join(" · ");
+  }
+  return out;
 }
 
 /** 줄을 만들거나 가져온다(사진 더하기·저장 전) */
@@ -124,4 +160,14 @@ export async function removeReportMedia(db: Db, actor: Actor, by: string, roId: 
     .where(eq(workReport.repairOrderId, roId));
   await removeStored(path);
   await writeAudit(db, { actorId: actor.id, action: "work.report_media_remove", entityType: "repair_order", entityId: roId, before: { key, path, by: m.by }, after: { by } });
+}
+
+/** 차 줄 오른쪽 단추 글(대표 시안 '요 2건 · 미입력 1', 일반 고객 차는 '사진') */
+export async function reportSummaries(db: Db, roIds: string[]) {
+  const out = new Map<string, { techbay: boolean; items: number; none: number; media: number }>();
+  for (const id of roIds) {
+    const r = await loadWorkReport(db, id).catch(() => null);
+    if (r) out.set(id, { techbay: r.techbay, items: r.items.length, none: r.items.filter((i) => !i.result).length, media: r.items.reduce((n, i) => n + i.media.length, 0) });
+  }
+  return out;
 }

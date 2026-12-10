@@ -101,7 +101,7 @@ export async function reportLoadAction(roId: string): Promise<R<{ report: WorkRe
   try {
     const { db } = await reporter();
     const report = await loadWorkReport(db, roId);
-    const ids = [...new Set(report.items.flatMap((i) => [i.by, ...i.media.map((m) => m.by)]).filter((x): x is string => !!x))];
+    const ids = [...new Set([report.updatedBy, ...report.items.flatMap((i) => [i.by, ...i.media.map((m) => m.by)])].filter((x): x is string => !!x))];
     const names = Object.fromEntries((await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]))).map((u) => [u.id, u.name]));
     return { ok: true, report, names };
   } catch (e) {
