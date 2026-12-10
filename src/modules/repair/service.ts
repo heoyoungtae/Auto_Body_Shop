@@ -39,7 +39,7 @@ import {
   type PaintLayer,
   type PhotoSlot,
 } from "./rules";
-import { bodyOf, cleanCells, isView, shapeOf, viewsOf } from "./body-map";
+import { bodyOf, cleanCells, isView, shapeOf, sideCell, viewsOf } from "./body-map";
 import { checkedLines, checkedRework, needsTechbayCheck, settleTechbayLine, techbayGaps } from "@/modules/partner/techbay-check";
 import type { LineItem, OurMethod } from "@/modules/partner/techbay-items";
 import { noteAppPhoto } from "./photo-meta";
@@ -440,7 +440,9 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
     const s = suggestMethod({ kind: k, paintLayer: "none", crease: false, broken: false, structural: false, sizeCm: null });
     const method = l.method ?? s.method;
     // 입고 도면에서 그 부위를 옮겨 찍었으면 그 자리, 아니면 대표 면 가운데
-    const at = marked.get(it.part) ?? { view: viewsOf(it.part, bodyOf(v, (await loadBasis(db)).bodyWords))[0] ?? null, cells: [4] };
+    // '조수석 앞 범퍼'처럼 좌우 없는 부위에 쪽이 붙으면 그쪽 칸(대표 2026-12-10)
+    const home = viewsOf(it.part, bodyOf(v, (await loadBasis(db)).bodyWords))[0] ?? null;
+    const at = marked.get(it.part) ?? { view: home, cells: [home ? sideCell(home, it.side) : 4] };
     await db.insert(roDamage).values({
       repairOrderId: roId,
       seq: ++seq,

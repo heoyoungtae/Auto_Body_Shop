@@ -818,7 +818,14 @@
       "idx": 116,
       "version": "7",
       "when": 1796712620214,
-      "tag": "0116_no_repair",
+      "tag": "0116_bumper_front_rear_view",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1796712720214,
+      "tag": "0117_no_repair",
       "breakpoints": true
     }
   ]
