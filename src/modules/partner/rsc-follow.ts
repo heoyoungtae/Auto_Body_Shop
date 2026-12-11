@@ -27,7 +27,7 @@ import { rscClient, rscInfo, rscPatch } from "./rsc-service";
 import { refreshCellStats } from "@/modules/repair/parts-task-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems } from "./rsc-pair";
-import { fillPhotoTimes, importResultPhotos, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
+import { fillPhotoTimes, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
 
 type Actor = { id: string; roles: Role[] };
 export const RSC_NOTE = "관제에서 가져옴 · 자주 검사 기록 없음";
@@ -458,9 +458,9 @@ export async function rscFollowTick(db: Db, now = new Date(), f?: typeof fetch) 
       await failed(db, st, e, now);
     }
   } else await setState(db, { ...st, lastTry: now.toISOString() });
-  // 결과보고서 사진(대표 2026-12-07): 작업 중에도 받고, 요청 줄별 공정에 놓고, 보관 기간이 지난 원본은 줄인다(result-photos.ts)
+  // 결과보고서 사진(대표 2026-12-07): 요청 줄별 공정에 놓고, 보관 기간이 지난 원본은 줄인다(result-photos.ts).
+  // 새 사진 받기는 상품화 상태 읽기 뒤로 옮김(점검 ④, service.ts techbayStateTick)
   if (o.photos) {
-    await importResultPhotos(db, now, f, o).catch(() => {});
     await placeOldPhotos(db, now).catch(() => {});
     // 이미 받은 사진의 찍은 시각 되찾기(대표 2026-12-09)
     await fillPhotoTimes(db, now, f, 10).catch(() => {});

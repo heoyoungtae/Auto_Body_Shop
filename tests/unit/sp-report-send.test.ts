@@ -24,6 +24,9 @@ describe("상품화 결과보고서 보내기", () => {
     expect(b2.groups[1].items[0]).toMatchObject({ result: "completed", result_memo: "끝" });
     const b3 = resultPatchBody(det, new Map([["h2", { result: "fail", memo: "", addIds: [] }]]));
     expect(b3.groups[1].items[0].result).toBe("impossible");
+    // 우리가 일부러 비운 칸은 그쪽에서도 비운다(점검 ③)
+    const b4 = resultPatchBody(det, new Map([["h2", { result: "", memo: "", clearResult: true, clearMemo: true, addIds: [] }]]));
+    expect(b4.groups[1].items[0]).toMatchObject({ result: null, result_memo: null });
   });
   it("같은 사진 번호는 숫자·글자가 달라도 한 번만 붙인다(대표 2026-12-11 '같은 사진·동영상을 여러 번 연결할 수 없습니다' 거절)", () => {
     const d = { ...det, groups: [{ type: "exterior", items: [{ hash_id: "h1", content: "앞범퍼 도색", result: null, result_memo: null, result_media_files: [{ id: 11 }, { id: 12 }] }] }] };

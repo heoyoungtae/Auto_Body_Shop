@@ -264,7 +264,7 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
 
 /** 우리 결과(pending·fail·done·"") → 상품화 앱 결과 값(대표 2026-12-10, 상품화 앱 화면 코드에서 읽음) */
 export const SP_RESULT: Record<string, "parts_pending" | "impossible" | "completed" | null> = { pending: "parts_pending", fail: "impossible", done: "completed", "": null };
-export type SpItemEdit = { result: string; memo: string; addIds: (string | number)[]; /** 우리 앱에서 뺀 사진 번호(우리가 보낸 것·상품화 앱에서 받은 것, 대표 2026-12-11) */ dropIds?: (string | number)[] };
+export type SpItemEdit = { result: string; memo: string; /** 우리가 일부러 비운 칸(점검 ③): 그쪽 값도 비운다 */ clearResult?: boolean; clearMemo?: boolean; addIds: (string | number)[]; /** 우리 앱에서 뺀 사진 번호(우리가 보낸 것·상품화 앱에서 받은 것, 대표 2026-12-11) */ dropIds?: (string | number)[] };
 /**
  * 사진 번호 목록: 그쪽 것 + 새로 올린 것 − 뺀 것. 같은 번호는 한 번만(대표 2026-12-11 "같은 사진·동영상을 여러 번 연결할 수 없습니다" 거절).
  * 상품화 앱은 번호를 숫자로, 우리는 글자로 둘 수 있어 늘 글자로 바꿔 견준다. 보낼 때는 그쪽 모양(처음 본 값) 그대로
@@ -293,7 +293,7 @@ export function resultPatchBody(det: Record<string, unknown>, edits: Map<string,
       const e = edits.get(String(it.hash_id ?? ""));
       if (!e) return old;
       const r = SP_RESULT[e.result] ?? null;
-      return { ...old, result: r ?? old.result, result_memo: e.memo.trim() ? e.memo.trim() : old.result_memo, result_media_file_ids: mediaIds(old.result_media_file_ids, e.addIds, e.dropIds ?? []) };
+      return { ...old, result: e.clearResult ? null : (r ?? old.result), result_memo: e.clearMemo ? null : e.memo.trim() ? e.memo.trim() : old.result_memo, result_media_file_ids: mediaIds(old.result_media_file_ids, e.addIds, e.dropIds ?? []) };
     });
     return { items };
   });
