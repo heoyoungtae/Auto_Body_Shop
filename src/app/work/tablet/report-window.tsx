@@ -3,13 +3,14 @@
 // 항목마다 부품대기·작업불가·작업완료(다시 누르면 미입력), 사진 줄(연속 찍기·동영상·올리기, 찍는 대로 올라감), 그 아래 특이사항 한 줄.
 // 저장 단추는 그냥 '저장'(다시 열어 이어서 넣고 또 저장). 결과를 골랐는데 사진·동영상이 없으면 노란 경고(상품화 완료가 막힘).
 // 창은 × 또는 창 밖을 누르면 닫힘(대표 2026-12-10). 사진은 닫아도 이미 올라가 있다.
+// 이름(대표 2026-12-11): 테크베이 차 = 결과 보고서 + '상품화 완료', 일반 차 = 수리 보고서 + '최종 검사'. 두 단추 모두 최종 검사자를 골라 합격 기록을 남긴다(작업 공정 화면에서만).
 import { mayDropMedia, shortModel, mayCompleteSp } from "@/modules/repair/tablet-rules";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkReportItem } from "@/db/schema";
 import type { WorkReportView } from "@/modules/repair/work-report";
 import { itemWarn, lateMemoSplit, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
 import { shrink } from "../../repairs/photo-slots";
-import { reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportRetryAction, reportSaveAction, reportSyncAction } from "./actions";
+import { reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportQcAction, reportQcInfoAction, reportRetryAction, reportSaveAction, reportSyncAction, type QcInfo } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
 type Draft = Record<string, { result: string; memo: string }>;
@@ -43,6 +44,19 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const [chkErr, setChkErr] = useState<string | null>(null);
   const [reviewed, setReviewed] = useState(false);
   const [sending, setSending] = useState(false);
+  // 최종 검사자(대표 2026-12-11): 상품화 완료 창·최종 검사 창에서 고름. 처음 값 = 누르는 사람
+  const [qc, setQc] = useState<QcInfo | null>(null);
+  const [inspector, setInspector] = useState("");
+  const [qcAsk, setQcAsk] = useState(false);
+  const [qcErr, setQcErr] = useState<string | null>(null);
+  const loadQc = async () => {
+    setQc(null);
+    setQcErr(null);
+    const r = await reportQcInfoAction(roId);
+    if (!r.ok) return setQcErr(r.error);
+    setQc(r.info);
+    setInspector(r.info.pending?.inspector ?? (r.info.choices.some((c) => c.id === r.info.me) ? r.info.me : (r.info.choices[0]?.id ?? "")));
+  };
 
   const load = useCallback(async () => {
     const r = await reportLoadAction(roId, mode);
@@ -125,18 +139,33 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     setChk(null);
     setChkErr(null);
     setReviewed(false);
+    void loadQc();
     const r = await reportCompleteCheckAction(roId);
     if (!r.ok) return setChkErr(r.error);
     setChk(r.check);
   };
   const sendComplete = async () => {
     setSending(true);
-    const r = await reportCompleteAction(roId);
+    const r = await reportCompleteAction(roId, qc && !qc.insurance && !qc.passed ? inspector : "");
     setSending(false);
     if (!r.ok) return setChkErr(r.error);
     setDoneAsk(false);
-    setMsg({ ok: true, text: r.sent ? "상품화 앱에 상품화 완료를 보냈습니다. 이제 결과보고서는 고칠 수 없습니다" : "상품화 앱에서 이미 상품화 완료였습니다" });
+    setMsg({ ok: true, text: `${r.sent ? "상품화 앱에 상품화 완료를 보냈습니다. 이제 결과 보고서는 고칠 수 없습니다" : "상품화 앱에서 이미 상품화 완료였습니다"}${r.qc ? ` · ${r.qc}` : ""}` });
     await load();
+  };
+
+  const openQc = () => {
+    setQcAsk(true);
+    setReviewed(false);
+    void loadQc();
+  };
+  const sendQc = async () => {
+    setSending(true);
+    const r = await reportQcAction(roId, inspector);
+    setSending(false);
+    if (!r.ok) return setQcErr(r.error);
+    setQcAsk(false);
+    setMsg({ ok: true, text: r.result === "passed" ? "최종 검사 합격으로 적었습니다(출고 대기)" : "작업 칸이 다 끝나면 이 검사자로 최종 검사 합격을 적습니다" });
   };
 
   const save = async (thenClose = false) => {
@@ -167,6 +196,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const photo = rep ? !rep.techbay : false;
   /** 상품화 완료 단추: 작업 보드에서 연 테크베이 차, 설정에 체크된 사람, 아직 상품화 완료 전 */
   const canComplete = board && !!rep && rep.techbay && !rep.spDone && !!me && mayCompleteSp(rep.spComplete, me.roles);
+  /** 최종 검사 단추: 작업 공정 화면에서 연 일반 차, 최종 검사 권한(품질·공장장·대표) */
+  const canQc = board && !!rep && !rep.techbay && !!me && me.roles.some((r) => r === "quality" || r === "plant_manager" || r === "owner");
   const nPhoto = items.reduce((k, i) => k + i.media.filter((m) => m.kind === "photo").length, 0);
   const nVideo = n.media - nPhoto;
   const saver = rep?.updatedBy ? names[rep.updatedBy] : null;
@@ -180,14 +211,14 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
 
   return (
     <div className={`fixed inset-0 z-[90] flex items-center justify-center ${phone ? "bg-[var(--bg)]" : "bg-black/70 p-4"}`} onClick={close}>
-      <div className={phone ? "flex size-full flex-col bg-[var(--bg)]" : "flex max-h-full w-full max-w-[980px] flex-col rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-4"} style={{ rowGap: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${plate} ${photo ? "수리 사진" : "결과보고서"}`}>
+      <div className={phone ? "flex size-full flex-col bg-[var(--bg)]" : "flex max-h-full w-full max-w-[980px] flex-col rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-4"} style={{ rowGap: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${plate} ${photo ? "수리 보고서" : "결과 보고서"}`}>
         {/* 휴대폰 머리(시안 5번): ‹ 결과보고서 차량번호 */}
         {phone && (
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--line)] px-3.5" style={{ background: "#0b0d10" }}>
             <button type="button" onClick={close} className="text-[22px] leading-none" aria-label="뒤로">
               ‹
             </button>
-            <b className="shrink-0 text-base">{photo ? "수리 사진" : "결과보고서"}</b>
+            <b className="shrink-0 text-base">{photo ? "수리 보고서" : "결과 보고서"}</b>
             <span className="min-w-0 truncate text-xs text-[var(--muted)]">
               {plate}
               {rep?.model ? ` ${shortModel(rep.model)}` : ""}
@@ -209,7 +240,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
         {/* 머리(시안 3번·7번) */}
         <div className={phone ? "hidden" : "mb-3 flex items-center gap-3"}>
           <b className="text-[22px] font-extrabold">
-            {photo ? "수리 사진" : "결과보고서"} · {plate}
+            {photo ? "수리 보고서" : "결과 보고서"} · {plate}
             {rep?.model ? ` ${rep.model}` : ""}
           </b>
           {photo ? (
@@ -301,6 +332,18 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               상품화 완료
             </button>
           )}
+          {canQc && (
+            <button
+              type="button"
+              disabled={saving || dirty || uploading}
+              onClick={openQc}
+              title={dirty ? "적은 메모를 먼저 저장하세요" : "최종 검사자를 골라 합격으로 적습니다(보험 차는 정식 검사 화면)"}
+              className="h-[60px] shrink-0 rounded-xl border-2 px-5 text-lg font-bold disabled:opacity-50"
+              style={{ borderColor: "var(--ok)", color: "var(--ok)" }}
+            >
+              최종 검사
+            </button>
+          )}
           <button type="button" disabled={!rep || saving || !dirty} onClick={() => void save()} className="h-[60px] w-[260px] rounded-xl bg-[var(--accent)] text-xl font-bold text-[var(--accent-fg)] disabled:opacity-50">
             {saving ? "저장 중…" : "저장"}
           </button>
@@ -349,6 +392,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               ))}
               {chk && !chk.blockers.length && <p style={{ color: "var(--ok)" }}>✓ 결과·사진 모두 있음</p>}
             </div>
+            <QcPick qc={qc} err={qcErr} inspector={inspector} setInspector={setInspector} />
             <button
               type="button"
               role="checkbox"
@@ -371,6 +415,60 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
                 닫기
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {qcAsk && (
+        <div className="fixed inset-0 z-[97] grid place-items-center bg-black/60 p-4" onClick={(e) => (e.stopPropagation(), !sending && setQcAsk(false))}>
+          <div role="alertdialog" aria-label="최종 검사" className="w-full max-w-md rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
+            <b className="block text-lg">
+              {plate}
+              <br />
+              최종 검사
+            </b>
+            {qc?.insurance ? (
+              <>
+                <p className="my-3 text-sm">보험 차는 정식 최종 검사 화면에서 검사합니다(검사 항목·사진·합격/불합격).</p>
+                <div className="grid gap-2">
+                  <a href={`/repairs/${roId}/inspect`} className="grid h-12 place-items-center rounded-xl text-base font-bold text-white" style={{ background: "var(--ok)" }}>
+                    정식 최종 검사 열기
+                  </a>
+                  <button type="button" onClick={() => setQcAsk(false)} className="h-11 rounded-xl border border-[var(--line)] text-sm">
+                    닫기
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="mt-1 text-sm">수리 보고서를 보고 차를 확인한 뒤 누르세요. 누르면 고른 검사자로 최종 검사 합격이 적히고 출고 대기로 넘어갑니다.</p>
+                <div className="my-3 space-y-1.5 text-sm">
+                  {items.filter((i) => !i.media.length).length > 0 && <p style={{ color: "var(--warn)" }}>⚠ 사진 없는 부위 {items.filter((i) => !i.media.length).length}곳(막지 않음)</p>}
+                </div>
+                <QcPick qc={qc} err={qcErr} inspector={inspector} setInspector={setInspector} />
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={reviewed}
+                  disabled={!qc || qc.passed}
+                  onClick={() => setReviewed((v) => !v)}
+                  className="mb-3 flex w-full items-center gap-3 rounded-lg border border-[var(--line)] p-3 text-left disabled:opacity-50"
+                  style={reviewed ? { background: "var(--surface-2)" } : undefined}
+                >
+                  <span className="grid size-6 shrink-0 place-items-center rounded border-2 border-[var(--line-strong)] font-bold" style={reviewed ? { background: "var(--ok)", borderColor: "var(--ok)", color: "#fff" } : undefined}>
+                    {reviewed ? "✓" : ""}
+                  </span>
+                  수리 보고서 검토 완료
+                </button>
+                <div className="grid gap-2">
+                  <button type="button" disabled={!reviewed || sending || !qc || qc.passed || !inspector} onClick={() => void sendQc()} className="h-12 rounded-xl text-base font-bold text-white disabled:opacity-50" style={{ background: "var(--ok)" }}>
+                    {sending ? "적는 중…" : "최종 검사 합격"}
+                  </button>
+                  <button type="button" disabled={sending} onClick={() => setQcAsk(false)} className="h-11 rounded-xl border border-[var(--line)] text-sm">
+                    닫기
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -422,6 +520,38 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 최종 검사자 고르기(상품화 완료·최종 검사 창 공통). 처음 값 = 누르는 사람, 이 차를 작업한 사람이면 알림만 */
+function QcPick({ qc, err, inspector, setInspector }: { qc: QcInfo | null; err: string | null; inspector: string; setInspector: (v: string) => void }) {
+  if (err) return <p className="mb-3 text-sm text-[var(--danger)]">✕ {err}</p>;
+  if (!qc) return <p className="mb-3 text-sm text-[var(--muted)]">최종 검사자 불러오는 중…</p>;
+  if (qc.passed) return <p className="mb-3 text-sm" style={{ color: "var(--ok)" }}>✓ 이미 최종 검사 합격</p>;
+  if (qc.insurance) return <p className="mb-3 text-sm text-[var(--muted)]">보험 차라 최종 검사는 정식 검사 화면에서 따로 합니다</p>;
+  return (
+    <div className="mb-3 space-y-1.5 text-sm">
+      {/* 최종 검사자: 이름 단추로 고름(태블릿에서 누르기 쉽게) */}
+      <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="최종 검사자">
+        <b className="mr-1 shrink-0">최종 검사자</b>
+        {!qc.choices.length && <span className="text-[var(--danger)]">최종 검사 권한이 있는 직원이 없습니다</span>}
+        {qc.choices.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={inspector === c.id}
+            onClick={() => setInspector(c.id)}
+            className="h-11 rounded-lg border px-3 text-base"
+            style={inspector === c.id ? { borderColor: "var(--accent)", background: "var(--accent-soft)", fontWeight: 700 } : { borderColor: "var(--line-strong)" }}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+      {qc.workers.includes(inspector) && <p style={{ color: "var(--warn)" }}>⚠ 이 사람은 이 차를 작업했습니다(검사 독립성, 막지 않음 · 기록에 남음)</p>}
+      {qc.left > 0 && <p style={{ color: "var(--warn)" }}>⚠ 작업 칸 {qc.left}개가 아직 안 끝남 — 다 끝나는 때 합격으로 적습니다</p>}
     </div>
   );
 }

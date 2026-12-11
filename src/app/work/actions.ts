@@ -35,12 +35,18 @@ export async function manualWorkOrderAction(form: FormData) {
   redirect(noticeUrl(`/repairs/${roId}`, manual ? "이 건은 고객이 승인해도 지시서를 자동으로 만들지 않습니다. 승인 뒤 '작업 지시서 만들기'를 눌러 주세요" : "고객이 승인하면 작업 지시서와 담당이 자동으로 정해집니다"));
 }
 
+/** 돌아갈 곳: 작업 공정 화면에서 보낸 폼은 그 화면(/work…)으로, 아니면 처음 값 */
+function backOf(form: FormData, fallback: string) {
+  const b = String(form.get("back") ?? "").trim();
+  return /^\/work(\/[\w-]+)?(\?[\w=&-]*)?$/.test(b) ? b : fallback;
+}
+
 export async function workAction(form: FormData) {
   const user = await requireUser();
   const s = (k: string) => String(form.get(k) ?? "").trim();
   const id = s("woId");
   const stepId = s("stepId");
-  const back = `/work/${id}`;
+  const back = backOf(form, `/work/${id}`);
   const intent = s("intent");
   let msg = "저장했습니다";
   try {
@@ -144,13 +150,14 @@ export async function removeStepPhotoAction(form: FormData): Promise<{ ok: true 
 export async function rscFollowNowAction(form: FormData) {
   const user = await requireUser(rolesFor("work.assign"));
   const woId = String(form.get("woId") ?? "");
+  const back = backOf(form, woId ? `/work/${woId}` : "/work");
   let msg = "";
   try {
     const { rscFollowNow } = await import("@/modules/partner/rsc-follow");
     msg = await rscFollowNow(await getDb(), user, woId);
   } catch (e) {
-    redirect(errorUrl(`/work/${woId}`, userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  revalidatePath(`/work/${woId}`);
-  redirect(noticeUrl(`/work/${woId}`, msg));
+  revalidatePath(back);
+  redirect(noticeUrl(back, msg));
 }

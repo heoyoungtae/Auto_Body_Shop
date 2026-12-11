@@ -12,7 +12,7 @@ const shown = (roles: Role[]) =>
 describe("메뉴 권한", () => {
   it("기술자에게는 설정·보험 청구·상담이 안 보이고, 작업·설비 점검은 보인다", () => {
     const t = shown(["technician"]);
-    expect(t).toEqual(expect.arrayContaining(["작업·공정", "설비 대장", "3정5S 점검", "부적합·시정 조치", "취업규칙"]));
+    expect(t).toEqual(expect.arrayContaining(["작업 공정", "설비 대장", "3정5S 점검", "부적합·시정 조치", "취업규칙"]));
     for (const x of ["정책값", "보험 청구", "상담·예약", "직원 명부·역량표", "측정 장비 교정"]) expect(t).not.toContain(x);
   });
   it("대표는 화면이 있는 메뉴를 모두 본다", () => {

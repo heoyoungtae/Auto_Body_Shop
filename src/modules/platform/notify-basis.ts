@@ -30,6 +30,10 @@ export type NotifyBasis = {
   latestOnly: string[];
   /** 휴대폰으로 깨울 가장 낮은 중요도 */
   push: NoticeLevel;
+  /** 작업자(역할이 기술자 하나뿐인 사람)에게는 이 낱말이 든 알림만 보낸다(대표 2026-12-11 "작업자에게 알람 폭탄을 보내면 안된다. 꼭 필요한 알람만").
+   *  끄면(workerOnly false) 다른 직원과 같이 모두 보낸다 */
+  workerOnly: boolean;
+  workerWords: string[];
 };
 
 /** 어느 종류에도 들지 않는 알림 */
@@ -50,7 +54,16 @@ export const DEFAULT_NOTIFY_BASIS: NotifyBasis = {
   infoWords: ["새 버전*있음", "자동 생성", "에 반영(", "바꿨습니다", "자동 발행"],
   latestOnly: ["새 버전*있음"],
   push: "normal",
+  workerOnly: true,
+  // 작업자 본인이 해야 하거나 꼭 알아야 하는 것만: 받은 지시·보완 요청, 나에게 맡긴 작업, 연장근무 동의, 서명·결재 결과, 법정 연차 촉진,
+  // 교육 배정·시한, 지급품 수령 확인, 내가 맡은 시정 조치·구역·윤활, 공용 일정 취소, 긴급. 손상 진단 대기·새 작업(칸 골라 잡기)·새 일정 등 '모두에게' 가는 것은 뺌
+  workerWords: ["업무지시", "보완 요청", "작업 배정", "연장근무 지시", "서명 요청", "반려됨", "확정됨", "연차", "교육 배정", "교육 시한", "지급", "시정 조치", "구역 담당", "개선하고", "윤활", "공용 일정 취소", "[긴급]"],
 };
+
+/** 이 알림을 작업자에게 보내나 */
+export function workerPass(b: Pick<NotifyBasis, "workerOnly" | "workerWords">, title: string) {
+  return !b.workerOnly || b.workerWords.some((w) => wordHit(title, w));
+}
 
 export const KINDS_MAX = 20;
 export const WORDS_MAX = 60;
@@ -81,6 +94,8 @@ export function normNotifyBasis(raw: unknown): NotifyBasis {
     infoWords: Array.isArray(d.infoWords) ? cleanList(d.infoWords, WORDS_MAX) : DEFAULT_NOTIFY_BASIS.infoWords,
     latestOnly: Array.isArray(d.latestOnly) ? cleanList(d.latestOnly, WORDS_MAX) : DEFAULT_NOTIFY_BASIS.latestOnly,
     push: isLevel(d.push) ? d.push : DEFAULT_NOTIFY_BASIS.push,
+    workerOnly: typeof d.workerOnly === "boolean" ? d.workerOnly : DEFAULT_NOTIFY_BASIS.workerOnly,
+    workerWords: Array.isArray(d.workerWords) ? cleanList(d.workerWords, WORDS_MAX) : DEFAULT_NOTIFY_BASIS.workerWords,
   };
 }
 

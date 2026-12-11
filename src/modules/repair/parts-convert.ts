@@ -529,8 +529,12 @@ export async function revertAll(db: Db, actor: Actor, now = new Date()) {
       await tx.delete(workStepBackup).where(eq(workStepBackup.id, b.id));
     });
   }
-  const { setSimple } = await import("@/modules/platform/simplify");
-  await setSimple(db, actor.id, "simple.parts_task", false, now);
+  // 되돌리기 백업용: 설정 › 간소화에서는 뺐지만 정책값은 남아 있다
+  const { changePolicy, loadPolicy } = await import("@/modules/platform/policy");
+  const { seoulDate } = await import("@/modules/platform/time");
+  const today = seoulDate(now);
+  if ((await loadPolicy(db, today))["simple.parts_task"] !== 0)
+    await changePolicy(db, actor.id, { key: "simple.parts_task", value: 0, effectiveFrom: today, reason: "이전 방식으로 되돌리기" }, today);
   await putState(db, { at: null, n: 0, revertedAt: now.toISOString() }, now);
   await writeAudit(db, {
     actorId: actor.id,

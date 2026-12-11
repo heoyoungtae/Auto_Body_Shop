@@ -247,3 +247,15 @@ export async function instructionDailyAlerts(db: Db, now = new Date()) {
   }
   return `업무지시 기한 알림 ${n}건`;
 }
+
+/** 휴대폰 '내 작업' 내 메뉴: 내가 받아 아직 보고하지 않은 지시(할 일·보완 요청). 기한 빠른 차례 */
+export async function myOpenTasks(db: Db, actor: Actor) {
+  const rows = await db
+    .select({ t: instructionTask, i: instruction, from: appUser.name })
+    .from(instructionTask)
+    .innerJoin(instruction, eq(instruction.id, instructionTask.instructionId))
+    .innerJoin(appUser, eq(appUser.id, instructionTask.fromUserId))
+    .where(and(eq(instructionTask.assigneeId, actor.id), eq(instructionTask.status, "open")))
+    .orderBy(instruction.dueOn);
+  return rows.map(({ t, i, from }) => ({ id: t.id, title: i.title, body: i.body, from, due: i.dueOn, urgent: !!i.urgent, returnNote: t.returnNote, needPhoto: !!i.needPhoto, photos: t.reportPhotos }));
+}

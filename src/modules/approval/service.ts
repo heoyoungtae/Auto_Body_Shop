@@ -1,5 +1,6 @@
 // 결재 서비스: 문서 만들기·상신·처리·취소. 상태 계산은 machine.ts, 사람 정하기는 line.ts.
 import { schedulePush } from "@/modules/platform/staff-push";
+import { keepWorkers } from "@/modules/platform/notify";
 import { UserError } from "@/modules/platform/errors";
 import { and, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -376,6 +377,7 @@ function contentHash(doc: DocRow, state: DocState): string {
 }
 
 async function notify(tx: Db, userIds: string[], title: string, link: string) {
+  userIds = await keepWorkers(tx, userIds, title);
   if (!userIds.length) return;
   await tx
     .insert(notification)

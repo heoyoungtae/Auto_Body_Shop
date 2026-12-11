@@ -42,14 +42,14 @@ export function SideButton({
         title={
           techbay
             ? r?.done
-              ? "상품화 완료된 차(결과보고서 보기만)"
-              : "결과보고서 창(태블릿과 같은 창)"
-            : "사진 창(태블릿과 같은 창)"
+              ? "상품화 완료된 차(결과 보고서 보기만)"
+              : "결과 보고서 창(아래 '상품화 완료')"
+            : "수리 보고서 창(아래 '최종 검사')"
         }
       >
         {techbay ? (
           <>
-            결과보고서
+            결과 보고서
             <span className="text-[11px] font-medium text-[var(--muted)]">
               {r?.done ? (
                 // 상품화 완료(대표 2026-12-11 "작업 보드에서 상품화 완료 여부 표시")
@@ -80,6 +80,7 @@ export function SideButton({
               <path d="M3 8h4l2-3h6l2 3h4v11H3z" />
               <circle cx="12" cy="13" r="4" />
             </svg>
+            <span className="text-[13px]">수리 보고서</span>
             <span className="text-[11px] font-medium text-[var(--muted)]">
               사진{r?.media ? ` ${r.media}` : ""}
             </span>

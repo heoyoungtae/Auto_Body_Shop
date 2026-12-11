@@ -18,9 +18,9 @@ import { FaceCheck } from "./face-check";
 import { openCam, preloadFace, stopCam } from "../../_face";
 import { VERIFY_LABEL, type VerifyMode } from "@/modules/auth/face-rules";
 import { ReportWindow } from "./report-window";
-import { punchCloseAction, punchInAction, punchOutAction } from "../../attendance/actions";
-import { logoutAction } from "../../login/actions";
+import { punchInAction } from "../../attendance/actions";
 import { EstimateWindow } from "./estimate-window";
+import { MineMenu, type MineData, type Punch } from "../mine/mine-menu";
 import { AWAKE_EVENT, AWAKE_KEY, awakeOn } from "../../_keep-awake";
 
 export type TCell = {
@@ -133,7 +133,7 @@ function beep() {
   } catch {}
 }
 
-export type Punch = { day: string; inText: string | null; outText: string | null; punched: boolean; open: boolean; out: "out" | "close" | "journal" };
+export type { Punch } from "../mine/mine-menu";
 type BIP = Event & { prompt: () => Promise<void> };
 
 export function TabletScreen(p: {
@@ -154,7 +154,7 @@ export function TabletScreen(p: {
   faceIds: string[];
   fullscreen: boolean;
   /** 휴대폰 '내 작업'(시안 5번): 로그인한 본인이 누름. 오늘 출퇴근(머리 오른쪽 출근·퇴근 단추) */
-  phone?: { punch: Punch } | null;
+  phone?: { punch: Punch; mine: MineData } | null;
   /** 출근해야 칸을 누름(설정): 지금 누르는 사람이 출근 전·퇴근 뒤 */
   blocked?: boolean;
   notice: string | null;
@@ -357,6 +357,7 @@ export function TabletScreen(p: {
           setAll={setAll}
           tasks={p.tasks}
           punch={p.phone.punch}
+          mine={p.phone.mine}
           name={me?.name ?? ""}
           sub={me?.skills.length ? `할 수 있는 작업 ${me.skills.join("·")}` : "작업자"}
           blocked={!!p.blocked}
@@ -776,7 +777,7 @@ function SideButton({ car, me, onOpen }: { car: TCar; me: boolean; onOpen: () =>
     >
       {techbay ? (
         <>
-          결과보고서
+          결과 보고서
           {/* 상품화 완료(대표 2026-12-11): 잠긴 차는 미입력 대신 '상품화 완료' */}
           <span className="text-[11px] font-medium" style={{ color: r?.done ? "var(--ok)" : "var(--muted)" }}>{r?.done ? "✓ 상품화 완료" : r ? `요 ${r.items}건 · 미입력 ${r.none}` : "요청 줄 확인 전"}</span>
         </>
@@ -786,6 +787,7 @@ function SideButton({ car, me, onOpen }: { car: TCar; me: boolean; onOpen: () =>
             <path d="M3 8h4l2-3h6l2 3h4v11H3z" />
             <circle cx="12" cy="13" r="4" />
           </svg>
+          <span>수리 보고서</span>
           <span className="text-[11px] font-medium text-[var(--muted)]">사진{r?.media ? ` ${r.media}` : ""}</span>
         </>
       )}
@@ -946,6 +948,7 @@ function PhoneBody(p: {
   setAll: (v: boolean) => void;
   tasks: { key: string; label: string; level: JamLevel | null }[];
   punch: Punch;
+  mine: MineData;
   name: string;
   sub: string;
   blocked: boolean;
@@ -956,18 +959,28 @@ function PhoneBody(p: {
   onReport: (car: TCar) => void;
   onGear: () => void;
 }) {
-  const [me, setMe] = useState(false);
+  const [me, setMe] = useState<null | "home" | "notice" | "tasks">(null);
   const st = p.punch.open ? `● 출근 ${p.punch.inText}` : p.punch.punched ? `퇴근 ${p.punch.outText ?? ""}` : "출근 전";
   return (
     <>
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--line)] px-3.5" style={{ background: "#0b0d10" }}>
-        <button type="button" onClick={() => setMe(true)} className="flex min-w-0 items-center gap-2" aria-label="내 정보·출퇴근">
+        <button type="button" onClick={() => setMe("home")} className="flex min-w-0 items-center gap-2" aria-label="내 메뉴·출퇴근">
           <b className="truncate text-base">{p.name}</b>
           <span className="shrink-0 text-xs" style={{ color: p.punch.open ? "var(--ok)" : "var(--muted)" }}>
             {st} ▾
           </span>
         </button>
         <span className="flex-1" />
+        {p.mine.tasks.length > 0 && (
+          <button type="button" onClick={() => setMe("tasks")} className="relative grid size-9 place-items-center text-xl" aria-label={`받은 업무지시 ${p.mine.tasks.length}건`}>
+            📋
+            <span className="absolute right-0 top-0.5 grid h-4 min-w-4 place-items-center rounded-full px-[3px] text-[10px] font-extrabold" style={{ background: "var(--warn)", color: "#2a1a00" }}>{p.mine.tasks.length}</span>
+          </button>
+        )}
+        <button type="button" onClick={() => setMe("notice")} className="relative grid size-9 place-items-center text-xl" aria-label={`알림 ${p.mine.unread}건`}>
+          🔔
+          {p.mine.unread > 0 && <span className="absolute right-0 top-0.5 grid h-4 min-w-4 place-items-center rounded-full px-[3px] text-[10px] font-extrabold" style={{ background: "var(--danger)", color: "#fff" }}>{p.mine.unread}</span>}
+        </button>
         <button type="button" onClick={p.onGear} className="grid size-9 place-items-center text-xl text-[var(--muted)]" aria-label="앱 설정">
           ⚙
         </button>
@@ -1014,7 +1027,7 @@ function PhoneBody(p: {
                   onClick={() => p.onReport(car)}
                   className="relative grid h-[30px] w-[34px] shrink-0 place-items-center rounded-lg border"
                   style={techbay ? { background: "var(--accent-soft)", borderColor: "var(--accent)", color: "var(--accent)" } : { background: "var(--surface-2)", borderColor: "var(--line-strong)" }}
-                  aria-label={techbay ? `결과보고서${r?.done ? " · 상품화 완료" : r ? ` · 요 ${r.items}건 · 미입력 ${r.none}` : ""}` : `수리 사진${r?.media ? ` ${r.media}장` : ""}`}
+                  aria-label={techbay ? `결과 보고서${r?.done ? " · 상품화 완료" : r ? ` · 요 ${r.items}건 · 미입력 ${r.none}` : ""}` : `수리 보고서${r?.media ? ` ${r.media}장` : ""}`}
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                     <path d="M3 8h4l2-3h6l2 3h4v11H3z" />
@@ -1046,52 +1059,21 @@ function PhoneBody(p: {
         ) : null}
       </div>
       {me && (
-        <Sheet onClose={() => setMe(false)} label="내 정보">
-          <div className="mb-1.5 flex items-baseline gap-2.5">
-            <b className="shrink-0 whitespace-nowrap text-[19px]">{p.name}</b>
-            <span className="text-[13px] text-[var(--muted)]">{p.sub}</span>
-          </div>
-          <div className="mb-1.5 flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2.5">
-            <span className="flex-1 text-sm">
-              {p.punch.open ? (
-                <>
-                  <span style={{ color: "var(--ok)" }}>●</span> 출근 {p.punch.inText} · 근무 중
-                </>
-              ) : p.punch.punched ? (
-                `출근 ${p.punch.inText} · 퇴근 ${p.punch.outText ?? ""}`
-              ) : (
-                "오늘 아직 출근 전"
-              )}
-            </span>
-            <PunchButtons punch={p.punch} />
-          </div>
-          <MenuRow href="/account" icon="🔑">
-            비밀번호 바꾸기
-          </MenuRow>
-          <MenuRow href="/account/app-settings" icon="🔢">
-            PIN 바꾸기(잠금 화면·태블릿)
-          </MenuRow>
-          <MenuRow href="/" icon="☰">
-            앱 메뉴로(다른 화면)
-          </MenuRow>
-          <form action={logoutAction}>
-            <button className="flex h-[52px] w-full items-center gap-2.5 px-1.5 text-base" style={{ color: "var(--danger)" }}>
-              ⏻ <span>로그아웃</span>
-            </button>
-          </form>
-        </Sheet>
+        <MineMenu
+          key={me}
+          name={p.name}
+          sub={p.sub}
+          punch={p.punch}
+          data={p.mine}
+          start={me}
+          onClose={() => setMe(null)}
+          onGear={() => {
+            setMe(null);
+            p.onGear();
+          }}
+        />
       )}
     </>
-  );
-}
-
-function MenuRow({ href, icon, children }: { href: string; icon: string; children: React.ReactNode }) {
-  return (
-    <a href={href} className="flex h-[52px] items-center gap-2.5 border-b border-[var(--line)] px-1.5 text-base">
-      {icon}
-      <span className="flex-1">{children}</span>
-      <span className="text-[var(--muted)]">›</span>
-    </a>
   );
 }
 
@@ -1104,27 +1086,3 @@ function PhoneRow({ car, part, cells, color, onTap, onUndo }: { car: TCar; part:
   );
 }
 
-/** 출퇴근 단추(대표 2026-12-10 "휴대폰에선 출퇴근 버튼도"): 출근 전 = 출근, 근무 중 = 퇴근(출퇴근 화면과 같은 규칙), 끝 = 없음 */
-function PunchButtons({ punch }: { punch: Punch }) {
-  const btn = "h-10 rounded-xl px-[18px] text-[15px] font-bold";
-  if (!punch.punched)
-    return (
-      <form action={punchInAction}>
-        <input type="hidden" name="back" value="/work/mine" />
-        <button className={`${btn} bg-[var(--accent)] text-[var(--accent-fg)]`}>출근</button>
-      </form>
-    );
-  if (!punch.open) return null;
-  return punch.out === "journal" ? (
-    <a href={`/journal?d=${punch.day}#close`} className={`${btn} grid place-items-center border border-[var(--line-strong)] bg-[var(--surface)]`} title="업무일지를 마감하고 퇴근합니다">
-      퇴근
-    </a>
-  ) : (
-    <form action={punch.out === "close" ? punchCloseAction : punchOutAction}>
-      <input type="hidden" name="back" value="/work/mine" />
-      <button className={`${btn} border border-[var(--line-strong)] bg-[var(--surface)]`} title={punch.out === "close" ? "다친 일·아차사고 없음으로 업무일지를 마감하고 퇴근" : undefined}>
-        퇴근
-      </button>
-    </form>
-  );
-}

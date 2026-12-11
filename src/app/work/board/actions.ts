@@ -15,7 +15,7 @@ import {
   userMessage,
 } from "../../_lib/session";
 
-const BACK = "/work/board";
+const BACK = "/work";
 
 export async function boardAction(form: FormData) {
   const user = await requireUser();
@@ -26,7 +26,6 @@ export async function boardAction(form: FormData) {
   const cells = form.getAll("cells").map(String);
   const intent = s("intent");
   let msg = "";
-  let toOrder = false;
   try {
     const root = await getDb();
     if (intent === "start") {
@@ -38,18 +37,14 @@ export async function boardAction(form: FormData) {
         msg += ` · 차례 알림: ${r.before.join(", ")} 남음(막지 않음)`;
     } else if (intent === "finish") {
       const checks = await boardChecks(root, process);
-      // '모두 이상 없음'이 꺼져 있으면 자주 검사를 지시서 화면에서 확인한다
-      if (!checks) toOrder = true;
-      else {
-        const r = await withLock(root, workOrder, woId, (db) =>
-          finishCells(db, user, woId, process, cells, {
-            checks,
-            detail: {},
-            note: "",
-          }),
-        );
-        msg = `${processLabel(process)} 끝${r.done ? ("skipped" in r && r.skipped ? " · 모든 칸 끝, 출고 대기로" : " · 모든 칸 끝, 최종 검사 대기로") : ""}`;
-      }
+      const r = await withLock(root, workOrder, woId, (db) =>
+        finishCells(db, user, woId, process, cells, {
+          checks,
+          detail: {},
+          note: "",
+        }),
+      );
+      msg = `${processLabel(process)} 끝${r.done ? " · 모든 칸 끝, 최종 검사 대기로" : ""}`;
     } else if (intent === "finishMine") {
       const groups = await myStartedCells(root, user);
       if (!groups.length)
@@ -58,10 +53,6 @@ export async function boardAction(form: FormData) {
       const fail: string[] = [];
       for (const g of groups) {
         const checks = await boardChecks(root, g.process);
-        if (!checks) {
-          fail.push(`${processLabel(g.process)}(자주 검사 확인 필요)`);
-          continue;
-        }
         try {
           await withLock(root, workOrder, g.woId, (db) =>
             finishCells(db, user, g.woId, g.process, g.ids, {
@@ -80,10 +71,5 @@ export async function boardAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)) + (woId ? `#car-${woId}` : ""));
   }
-  if (toOrder)
-    redirect(
-      noticeUrl(`/work/${woId}`, "자주 검사를 확인하고 '작업 끝'을 누르세요") +
-        `#task-${process}`,
-    );
   redirect(noticeUrl(back, msg) + (woId ? `#car-${woId}` : ""));
 }

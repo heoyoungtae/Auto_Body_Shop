@@ -10,6 +10,7 @@ import { syncReportNow } from "@/modules/partner/result-photos";
 import { addReportMedia, loadWorkReport, mayReport, removeReportMedia, saveWorkReport, type WorkReportView } from "@/modules/repair/work-report";
 import { retryWorkReport } from "@/modules/repair/work-report-send";
 import { spComplete, spCompleteCheck, type SpCompleteCheck } from "@/modules/repair/techbay-complete";
+import { quickInspect, quickInspectInfo } from "@/modules/repair/quick-inspect";
 import type { ReportEdit } from "@/modules/repair/work-report-rules";
 import { tabletEstimate, type TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { withLock } from "@/modules/platform/fresh";
@@ -253,11 +254,41 @@ export async function reportCompleteCheckAction(roId: string): Promise<R<{ check
   }
 }
 
-/** 상품화 완료 보내기(작업 보드에서만) */
-export async function reportCompleteAction(roId: string): Promise<R<{ sent: boolean }>> {
+/** 상품화 완료 보내기(작업 보드에서만). 고른 최종 검사자로 합격 기록도 함께(대표 2026-12-11) — 작업 칸이 남았으면 다 끝날 때 */
+export async function reportCompleteAction(roId: string, inspector = ""): Promise<R<{ sent: boolean; qc: string }>> {
   try {
     const { db, actor } = await reporter("board");
-    return { ok: true, ...(await spComplete(db, actor, roId)) };
+    const r = await spComplete(db, actor, roId);
+    let qc = "";
+    if (inspector)
+      try {
+        qc = (await quickInspect(db, actor, roId, inspector, "sp")) === "passed" ? "최종 검사 합격으로 적었습니다(출고 대기)" : "작업 칸이 다 끝나면 최종 검사 합격으로 적습니다";
+      } catch (e) {
+        qc = `최종 검사는 적지 못했습니다: ${userMessage(e)}`;
+      }
+    return { ok: true, ...r, qc };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+export type QcInfo = Awaited<ReturnType<typeof quickInspectInfo>> & { me: string };
+
+/** 최종 검사 창 열 때(작업 공정 화면 보고서 창): 자비·보험, 남은 칸, 고를 검사자 */
+export async function reportQcInfoAction(roId: string): Promise<R<{ info: QcInfo }>> {
+  try {
+    const { db, actor } = await reporter("board");
+    return { ok: true, info: { ...(await quickInspectInfo(db, roId)), me: actor.id } };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+/** 최종 검사(일반 자비 차): 고른 검사자로 합격. 보험 차는 창이 정식 검사 화면으로 보낸다 */
+export async function reportQcAction(roId: string, inspector: string): Promise<R<{ result: "passed" | "pending" }>> {
+  try {
+    const { db, actor } = await reporter("board");
+    return { ok: true, result: await quickInspect(db, actor, roId, inspector, "report") };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
   }

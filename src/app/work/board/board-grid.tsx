@@ -44,6 +44,7 @@ export function BoardGrid({
   jamCfg,
   reports,
   nobody,
+  boss = false,
 }: {
   cars: BoardCar[];
   tasks: string[];
@@ -56,6 +57,8 @@ export function BoardGrid({
   reports: Map<string, { techbay: boolean; items: number; none: number; media: number; done?: boolean }>;
   /** 혼자 맡을 수 있는 사람이 없는 작업(막히는 곳, 대표 2026-12-06) */
   nobody: string[];
+  /** 공장장·대표: 차마다 '⚙ 관리' */
+  boss?: boolean;
 }) {
   const all = cars.flatMap((c) => c.cells.map((x) => ({ x, a: chipAction(user, x, c.rsc) })));
   const count = {
@@ -129,7 +132,8 @@ export function BoardGrid({
                   className="group align-top"
                 >
                   <td className="sticky left-0 z-10 border-t border-[var(--line-strong)] bg-[var(--surface)] py-1.5 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]">
-                    <Link href={`/work/${c.id}`} className="block text-[17px] font-bold leading-tight text-[var(--accent)] hover:underline">
+                    {/* 차량번호 = 작업 지시서 종이(견적 항목별·파츠별, 대표 2026-12-11) */}
+                    <Link href={c.estimateId ? `/repairs/${c.roId}/estimate/${c.estimateId}/worker` : `/repairs/${c.roId}`} title="작업 지시서(견적 항목별·파츠별)" className="block text-[17px] font-bold leading-tight text-[var(--accent)] hover:underline">
                       {c.plateNo}
                     </Link>
                     {c.model && <p className="truncate text-xs text-[var(--muted)]" title={c.model}>{c.model}</p>}
@@ -138,6 +142,12 @@ export function BoardGrid({
                       {c.late ? " 지남" : ""}
                       {c.rsc && <span className="ml-1 rounded border border-dashed border-[var(--line-strong)] px-1 text-[11px]">관제</span>}
                     </p>
+                    {/* 공장장 관리(담당 정하기·끝 되돌리기·남은 것 모두 끝·자리 바꾸기·탈착 고치기·출고 약속, 대표 2026-12-11) */}
+                    {boss && (
+                      <Link href={`/work/${c.id}`} className="mt-0.5 inline-block rounded border border-[var(--line)] px-1.5 text-[11px] text-[var(--muted)] hover:text-[var(--accent)]" title="공장장 관리: 담당 정하기·끝 되돌리기·남은 것 모두 끝·자리 바꾸기·출고 약속">
+                        ⚙ 관리
+                      </Link>
+                    )}
                   </td>
                   <td className="border-t border-[var(--line-strong)] py-1.5 group-data-[odd='1']:bg-[var(--surface-2)]">
                     <div className="flex flex-col gap-1">
