@@ -99,13 +99,13 @@ describe("사진 줄이기", () => {
 describe("결과보고서 사진 받기", () => {
   /** 테크베이 흉내: 결과보고서(상태·요청 줄별 사진·전체 사진)와 사진 파일 */
   /** ids = 파일마다 상품화 앱 파일 번호를 붙인다(주소 끝 이름 = 번호). 동영상은 주소가 .mp4 */
-  async function setup(ext = "o1", jpgOf?: (url: string) => Uint8Array, ids = false) {
+  async function setup(ext = "o1", jpgOf?: (url: string) => Uint8Array, withIds = false) {
     const jpg = await bigJpg();
     const st = { status: "reception_completed", items: [["https://s3.example.com/a1.jpg"], ["https://s3.example.com/b1.jpg"]], whole: ["https://s3.example.com/w.jpg"] };
     const got: string[] = [];
     let details = 0;
     const idOf = (u: string) => u.split("/").pop()!.replace(/\.\w+$/, "");
-    const file = (u: string) => (u.endsWith(".mp4") ? { ...(ids ? { id: idOf(u) } : {}), type: "video", video_url: u } : { ...(ids ? { id: idOf(u) } : {}), type: "image", image_url: u });
+    const file = (u: string) => (u.endsWith(".mp4") ? { ...(withIds ? { id: idOf(u) } : {}), type: "video", video_url: u } : { ...(withIds ? { id: idOf(u) } : {}), type: "image", image_url: u });
     const det = () => ({
       status: st.status,
       car: { car_number: "12가3456" },
@@ -204,7 +204,7 @@ describe("결과보고서 사진 받기", () => {
     expect(x.details()).toBe(1);
     // 우리가 보낸 사진(번호 o1)이 그쪽에 붙어도 되받지 않는다
     const items = await rep();
-    await db.update(workReport).set({ items: items.map((i) => (i.key === "req:1" ? { ...i, media: [...i.media, { path: "report/x/mine.jpg", kind: "photo" as const, at: now.toISOString(), by: ids.tech, spId: "o1" }] } : i)) }).where(eq(workReport.repairOrderId, x.roId));
+    await db.update(workReport).set({ items: items.map((i) => (i.key === "req:1" ? { ...i, media: [...i.media, { path: "report/x/mine.jpg", kind: "photo" as const, at: now.toISOString(), by: ids.tech1, spId: "o1" }] } : i)) }).where(eq(workReport.repairOrderId, x.roId));
     x.st.items[0].push("https://s3.example.com/o1.jpg");
     x.got.length = 0;
     await x.stateRead(min(60));
