@@ -3,7 +3,7 @@
 import { seoulDateTime } from "@/modules/platform/time";
 import { nextAt, slowed, SYNC_LABEL, SYNC_MAX, SYNC_MIN, paceNow, type SyncKind, type SyncTiming } from "@/modules/partner/sync-timing-rules";
 import { AssistForm } from "../../_assist";
-import { NumberField, RadioRow, TextField } from "../../_input";
+import { BareNumber, NumberField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, Card } from "../../_ui";
 import { syncAction } from "./actions";
@@ -31,12 +31,9 @@ export function SyncCard({ info, canEdit }: { info: SyncInfo; canEdit: boolean }
     const nx = !live ? null : k === "spDetail" ? null : nextAt(t, k, work, src.last, src.fails, now);
     return { k, live, m, slow: m !== paceNow(t, k, work), last: k === "spDetail" ? null : src.ok, next: nx };
   };
-  const num = "h-8 w-16 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-right tabular-nums";
   const box = (k: SyncKind, w: "work" | "off") =>
     canEdit ? (
-      <label className="inline-flex items-center gap-1">
-        <input type="number" name={`${k}.${w}`} min={0} max={SYNC_MAX} required defaultValue={t[k][w]} aria-label={`${SYNC_LABEL[k]} ${w === "work" ? "근무 시간" : "쉬는 시간"} 간격(분)`} className={num} />분
-      </label>
+      <BareNumber help={w === "work" ? "sync.work" : "sync.off"} name={`${k}.${w}`} label={`${SYNC_LABEL[k]} ${w === "work" ? "근무 시간" : "쉬는 시간"} 간격(분)`} min={0} max={SYNC_MAX} required defaultValue={t[k][w]} unit="분" />
     ) : (
       every(t[k][w])
     );
