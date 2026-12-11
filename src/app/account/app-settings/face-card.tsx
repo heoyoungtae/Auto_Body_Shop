@@ -23,6 +23,7 @@ export function FaceCard({ consentAt, enrolledAt, samples, verify }: { consentAt
       <label className="flex items-start gap-2 rounded-md border border-[var(--line-strong)] p-2.5">
         <input
           type="checkbox"
+          data-assist="group"
           className="mt-0.5 size-5"
           checked={on}
           disabled={busy}
