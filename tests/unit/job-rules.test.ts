@@ -1,13 +1,13 @@
 // 직무기술서(F-11-08) 규칙: 권한표에서 자동으로 만드는 '앱에서 하는 일', 명부 직무 찾기, 계약서 업무 내용, 채용 공고
 import { describe, expect, it } from "vitest";
 import { PERMS } from "@/modules/auth/permissions";
-import { ROLES } from "@/modules/auth/roles";
+import { PERSON_ROLES } from "@/modules/auth/roles";
 import { concurrentJobs, contractDuties, JOB_KEYS, JOBS, jobByTitle, jobPosting, permsForRole, ROSTER_JOBS } from "@/modules/staff/job-rules";
 import { SKILLS } from "@/modules/staff/rules";
 
 describe("직무기술서", () => {
   it("모든 앱 역할에 직무기술서가 있고, 칸이 비지 않는다", () => {
-    for (const r of ROLES) expect(JOB_KEYS.some((k) => JOBS[k].role === r), r).toBe(true);
+    for (const r of PERSON_ROLES) expect(JOB_KEYS.some((k) => JOBS[k].role === r), r).toBe(true);
     for (const k of JOB_KEYS) {
       const j = JOBS[k];
       expect(j.purpose.length, k).toBeGreaterThan(10);

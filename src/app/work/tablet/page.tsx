@@ -25,6 +25,14 @@ export default async function TabletPage({ searchParams }: { searchParams: Promi
         <PageTitle help="work.tablet">작업장 태블릿</PageTitle>
         <p className="rounded-md border border-[var(--warn)] px-3 py-2 text-sm">
           {cfg.on ? "이 계정은 작업장 태블릿으로 쓰지 않습니다. " : "작업장 태블릿이 꺼져 있습니다. "}
+          {cfg.on && cfg.phone && can(user, "work.do") && (
+            <>
+              <Link href="/work/mine" className="text-[var(--accent)] hover:underline">
+                내 작업
+              </Link>
+              에서 내 칸을 누르세요.{" "}
+            </>
+          )}
           {can(user, "settings.edit") ? (
             <Link href="/settings/tablet" className="text-[var(--accent)] hover:underline">
               설정 › 작업장 태블릿

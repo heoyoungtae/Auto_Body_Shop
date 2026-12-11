@@ -255,7 +255,7 @@ export function TabletScreen(p: {
       return;
     }
     if (cell.rsc && cell.locked) {
-      setMsg({ ok: false, text: "테크베이 차는 관제에서 누릅니다(관제 보내기가 켜진 작업자만 여기서 누름)" });
+      setMsg({ ok: false, text: "테크베이 차는 관제에서 누릅니다. 여기서 누르려면 내 계정에 관제 계정을 넣고, 대표가 설정 › 작업장 태블릿 '관제로 보내기'에서 이 작업자를 켜야 합니다" });
       return;
     }
     if (cell.tap === "none") {

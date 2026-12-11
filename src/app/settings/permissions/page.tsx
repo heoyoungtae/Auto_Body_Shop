@@ -1,5 +1,5 @@
 import { PERM_KEYS, PERMS } from "@/modules/auth/permissions";
-import { ROLE_LABEL, ROLES } from "@/modules/auth/roles";
+import { PERSON_ROLES, ROLE_LABEL } from "@/modules/auth/roles";
 import { getDb } from "@/db/runtime";
 import { assignRoles } from "@/modules/task/service";
 import { AssistForm } from "../../_assist";
@@ -26,7 +26,7 @@ export default async function PermissionsPage({ searchParams }: { searchParams: 
         <div className="mt-4">
           <Card title="업무지시 권한" help={{ kind: "panel", id: "perm.task" }}>
             <AssistForm id="task-roles" action={saveTaskRolesAction} className="space-y-3">
-              <CheckGroup help="task.roles" name="roles" defaultChecked={taskRoles} options={ROLES.filter((r) => r !== "owner").map((r) => ({ value: r, label: ROLE_LABEL[r] }))} />
+              <CheckGroup help="task.roles" name="roles" defaultChecked={taskRoles} options={PERSON_ROLES.filter((r) => r !== "owner").map((r) => ({ value: r, label: ROLE_LABEL[r] }))} />
               <SubmitButton variant="secondary">저장</SubmitButton>
             </AssistForm>
           </Card>
@@ -39,7 +39,7 @@ export default async function PermissionsPage({ searchParams }: { searchParams: 
               <thead className="text-left text-xs text-[var(--muted)]">
                 <tr>
                   <th className="py-1.5 pr-2">업무</th>
-                  {ROLES.map((r) => (
+                  {PERSON_ROLES.map((r) => (
                     <th key={r} className={`py-1.5 pr-2 text-center whitespace-nowrap ${user.roles.includes(r) ? "text-[var(--accent)]" : ""}`}>
                       {ROLE_LABEL[r]}
                     </th>
@@ -50,7 +50,7 @@ export default async function PermissionsPage({ searchParams }: { searchParams: 
               {areas.map((a) => (
                 <tbody key={a} className="divide-y divide-[var(--line)]">
                   <tr>
-                    <td colSpan={ROLES.length + 2} className="pt-3 pb-1 text-xs font-semibold text-[var(--muted)]">
+                    <td colSpan={PERSON_ROLES.length + 2} className="pt-3 pb-1 text-xs font-semibold text-[var(--muted)]">
                       {a}
                     </td>
                   </tr>
@@ -59,7 +59,7 @@ export default async function PermissionsPage({ searchParams }: { searchParams: 
                     return (
                       <tr key={k}>
                         <td className="py-1.5 pr-2">{p.label}</td>
-                        {ROLES.map((r) => (
+                        {PERSON_ROLES.map((r) => (
                           <td key={r} className="py-1.5 pr-2 text-center" aria-label={(p.roles as string[]).includes(r) ? "가능" : "불가"}>
                             {(p.roles as string[]).includes(r) ? <b className="text-[var(--ok)]">●</b> : <span className="text-[var(--muted)]">·</span>}
                           </td>

@@ -8,17 +8,23 @@ import { loadTablet, tabletPlaces } from "@/modules/repair/tablet";
 import { SEND_MODE_LABEL } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
 import { AssistForm } from "../../_assist";
-import { CheckGroup, MiniSelect, NumberField, RadioRow } from "../../_input";
+import { CheckGroup, MiniSelect, NumberField, RadioRow, SelectField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
-import { Badge, Card, PageTitle } from "../../_ui";
-import { saveTabletAction } from "./actions";
+import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
+import { cookies } from "next/headers";
+import { deviceOf, TABLET_DEVICE_COOKIE, tabletAccounts, tabletDevices } from "@/modules/repair/tablet-device";
+import { createTabletAccountAction, registerDeviceAction, removeDeviceAction, saveTabletAction } from "./actions";
 
 export const metadata = { title: "작업장 태블릿 설정" };
 
-export default async function TabletSettingsPage() {
+export default async function TabletSettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
+  const q = await searchParams;
   const user = await requireUser();
   const db = await getDb();
+  const [devices, tabAccts] = await Promise.all([tabletDevices(db), tabletAccounts(db)]);
+  const here = await deviceOf(db, (await cookies()).get(TABLET_DEVICE_COOKIE)?.value);
+  const nameOf = new Map(tabAccts.map((u) => [u.id, `${u.name} (${u.loginId})`]));
   const [cfg, places, users, techs] = await Promise.all([
     loadTablet(db),
     tabletPlaces(db),
@@ -27,7 +33,7 @@ export default async function TabletSettingsPage() {
   ]);
   const canEdit = can(user, "settings.edit");
   const ko = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "ko");
-  const userOpts = [...users].sort(ko).map((u) => ({ value: u.id, label: `${u.name} (${u.loginId})` }));
+  const userOpts = [...users].filter((u) => !tabAccts.some((t) => t.id === u.id)).sort(ko).map((u) => ({ value: u.id, label: `${u.name} (${u.loginId})` }));
   const techOpts = [...new Map(techs.map((t) => [t.id, t])).values()].sort(ko).map((t) => ({ value: t.id, label: t.name }));
   const placeOpts = places.map((p) => ({ value: p.id, label: p.name }));
   const sw = [
@@ -45,6 +51,10 @@ export default async function TabletSettingsPage() {
       <PageTitle help="settings.tablet" actions={<Badge tone={cfg.on ? "ok" : "neutral"}>{cfg.on ? "켜짐" : "꺼짐"}</Badge>}>
         작업장 태블릿
       </PageTitle>
+      <div className="space-y-2 empty:hidden">
+        <ErrorBox message={q.error} />
+        {q.notice && <Notice>{q.notice}</Notice>}
+      </div>
       <p className="text-sm">
         태블릿 주소: <b>https://app.jmotors.co.kr/work/tablet</b> {cfg.on && <Link className="underline" href="/work/tablet">열기</Link>}
       </p>
@@ -85,6 +95,45 @@ export default async function TabletSettingsPage() {
           </Card>
           <SubmitButton>저장</SubmitButton>
         </AssistForm>
+      )}
+      {canEdit && (
+        <Card title={`태블릿 기기 ${devices.length}대`} help={{ kind: "panel", id: "set.tabletDevices" }}>
+          <div className="space-y-3 text-sm">
+            {devices.length > 0 && (
+              <ul className="divide-y divide-[var(--line)]">
+                {devices.map((d) => (
+                  <li key={d.id} className="flex flex-wrap items-center gap-2 py-1.5">
+                    <b>{d.name}</b>
+                    {here?.id === d.id && <Badge tone="ok">지금 이 기기</Badge>}
+                    <span className="text-[var(--muted)]">
+                      {nameOf.get(d.userId) ?? "계정 없음"} · 등록 {fmtTime(d.at)}
+                      {d.lastAt ? ` · 마지막 로그인 ${fmtTime(d.lastAt)}` : ""}
+                    </span>
+                    <form action={removeDeviceAction} className="ml-auto">
+                      <input type="hidden" name="id" value={d.id} />
+                      <SubmitButton variant="secondary">지우기</SubmitButton>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {here ? (
+              <p>이 기기는 '{here.name}'(으)로 등록되어 있습니다.</p>
+            ) : !tabAccts.length ? (
+              <AssistForm id="tablet-acct" action={createTabletAccountAction} className="flex flex-wrap items-end gap-3">
+                <TextField help="tablet.acctName" name="acctName" defaultValue="작업장 태블릿" required />
+                <TextField help="tablet.acctLogin" name="acctLogin" defaultValue="tablet" required autoCapitalize="none" spellCheck={false} lower />
+                <SubmitButton>태블릿 계정 만들기</SubmitButton>
+              </AssistForm>
+            ) : (
+              <AssistForm id="tablet-device" action={registerDeviceAction} className="flex flex-wrap items-end gap-3">
+                <TextField help="tablet.deviceName" name="deviceName" defaultValue={`태블릿 ${devices.length + 1}`} required />
+                <SelectField help="tablet.deviceUser" name="deviceUser" defaultValue={tabAccts[0].id} options={tabAccts.map((u) => ({ value: u.id, label: `${u.name} (${u.loginId})` }))} required />
+                <SubmitButton>이 기기 등록</SubmitButton>
+              </AssistForm>
+            )}
+          </div>
+        </Card>
       )}
     </div>
   );

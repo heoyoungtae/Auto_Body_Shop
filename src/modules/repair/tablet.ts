@@ -44,7 +44,7 @@ export async function saveTablet(db: Db, actor: Actor, input: Partial<TabletCfg>
 
 /** 이 계정으로 태블릿 화면을 쓸 수 있나(설정이 켜져 있고, 고른 태블릿 계정이거나 대표·공장장) */
 export function tabletAllowed(cfg: TabletCfg, user: Actor) {
-  return cfg.on && (cfg.accounts.includes(user.id) || can(user, "work.assign"));
+  return cfg.on && (cfg.accounts.includes(user.id) || user.roles.includes("tablet") || can(user, "work.assign"));
 }
 
 /** 오늘 출근을 누르고 아직 퇴근하지 않았나(설정 '출근해야 칸을 누름') */

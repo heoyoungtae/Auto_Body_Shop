@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { cookies, headers } from "next/headers";
 import { getDb } from "@/db/runtime";
-import { ROLE_LABEL } from "@/modules/auth/roles";
+import { isTabletOnly, ROLE_LABEL } from "@/modules/auth/roles";
 import { unreadCount } from "@/modules/platform/notify";
 import { currentUser } from "./_lib/session";
 import { logoutAction } from "./login/actions";
@@ -85,7 +85,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     );
   const me = await currentUser();
   // 새 비밀번호를 정하기 전(임시 비밀번호로 들어옴)에는 메뉴·알림을 보이지 않는다
-  const user = me?.mustChangePassword ? null : me;
+  const user = me?.mustChangePassword && !isTabletOnly(me.roles) ? null : me;
+  // 작업장 태블릿 계정(대표 2026-12-11): 메뉴·자리 비우기 잠금 없이 태블릿 화면만(이름 풀림이 대신함)
+  const tabletOnly = !!user && isTabletOnly(user.roles);
   const db = await getDb();
   const [unread, brand, hidden, tbBadge, look, mine, menuFav, menuUse, folds] = await Promise.all([
     user ? unreadCount(db, user.id) : 0,
@@ -199,14 +201,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </div>
             </header>
             <div className="flex">
-              {user && <Sidebar roles={user.roles} unread={unread} hidden={hidden} counts={counts} savedFav={menuFav} menuUse={menuUse} menuRules={look.menu} />}
+              {user && !tabletOnly && <Sidebar roles={user.roles} unread={unread} hidden={hidden} counts={counts} savedFav={menuFav} menuUse={menuUse} menuRules={look.menu} />}
               <main className="min-w-0 flex-1 px-4 py-6 lg:px-6">{children}</main>
             </div>
             {/* 새 알림: 홈 화면 앱 첫 실행 때 알림 받기 묻기, 열려 있을 때 클랙슨 소리(대표 지시 2026-11-21) */}
             {user && <AppAlerts unread={unread} hornDefault={look.install.horn} askPush={look.install.askPush} />}
             {user && <Shortcuts />}
             {user && <KeepAwake />}
-            {user && (
+            {user && !tabletOnly && (
               <IdleLock
                 minutes={{ pc: look.lock.pcMin, mobile: look.lock.mobileMin, shared: look.lock.sharedMin }}
                 shared={jar.get(SHARED_DEVICE_COOKIE)?.value === "1"}
