@@ -152,7 +152,10 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
   // 다른 사람이 동시에 올려도 안 겹치게, 마지막 값을 다시 읽어 더한다
   const [fresh] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
   const list = mergeSource(fresh.items, items).map((i) => (i.key === key ? { ...i, media: [...i.media, { path, kind, at: now.toISOString(), by, takenAt: takenAt?.toISOString() ?? null }] } : i));
-  await db.update(workReport).set({ items: list, updatedBy: by, updatedAt: now }).where(eq(workReport.repairOrderId, roId));
+  // 사진만 넣고 저장을 안 눌러도 상품화 앱으로 보낼 차례에 올린다(대표 2026-12-11, 다음 1분 틱)
+  const cfg = await loadTablet(db);
+  const queue = cfg.spSend && (await techbayOrderOfRo(db, roId)) ? { spState: "queued", spNote: null } : {};
+  await db.update(workReport).set({ items: list, updatedBy: by, updatedAt: now, ...queue }).where(eq(workReport.repairOrderId, roId));
   return { path, kind };
 }
 

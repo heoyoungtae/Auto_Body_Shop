@@ -28,6 +28,10 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
   const [saving, setSaving] = useState(false);
   const [cam, setCam] = useState<string | null>(null);
   const [big, setBig] = useState<{ key: string; i: number } | null>(null);
+  // 고른 결과·특이사항을 저장하지 않고 닫으려 하면 '저장할까요?'(대표 2026-12-11)
+  const [ask, setAsk] = useState(false);
+  const dirtyRef = useRef(false);
+  const close = useCallback(() => (dirtyRef.current ? setAsk(true) : onClose()), [onClose]);
 
   const load = useCallback(async () => {
     const r = await reportLoadAction(roId, phone);
@@ -59,10 +63,10 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && !cam && !big && onClose();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !cam && !big && close();
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [onClose, cam, big]);
+  }, [close, cam, big]);
 
   // 사진·동영상 하나씩 올림(찍는 대로). 올라가면 그 항목 사진 줄에 바로 붙인다
   const upload = async (key: string, files: File[]) => {
@@ -96,7 +100,7 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
     setRep((cur) => (cur ? { ...cur, items: cur.items.map((i) => (i.key === key ? { ...i, media: i.media.filter((m) => m.path !== path) } : i)) } : cur));
   };
 
-  const save = async () => {
+  const save = async (thenClose = false) => {
     if (!rep) return;
     setSaving(true);
     const edits: ReportEdit[] = rep.items
@@ -105,6 +109,10 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
     const r = await reportSaveAction(roId, edits, phone);
     setSaving(false);
     if (!r.ok) return setMsg({ ok: false, text: r.error });
+    if (thenClose) {
+      dirtyRef.current = false;
+      return onClose();
+    }
     setMsg({ ok: true, text: r.msg });
     await load();
   };
@@ -112,6 +120,7 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
   const items = rep?.items.map((i) => ({ ...i, result: draft[i.key]?.result ?? i.result, memo: draft[i.key]?.memo ?? i.memo })) ?? [];
   const n = reportCounts(items);
   const dirty = rep ? rep.items.some((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo)) : false;
+  dirtyRef.current = dirty;
   const uploading = Object.values(busy).some((v) => v > 0);
   const bigItem = big ? items.find((i) => i.key === big.key) : null;
   const bigMedia = bigItem?.media[big!.i];
@@ -129,12 +138,12 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
   };
 
   return (
-    <div className={`fixed inset-0 z-[90] flex items-center justify-center ${phone ? "bg-[var(--bg)]" : "bg-black/70 p-4"}`} onClick={onClose}>
+    <div className={`fixed inset-0 z-[90] flex items-center justify-center ${phone ? "bg-[var(--bg)]" : "bg-black/70 p-4"}`} onClick={close}>
       <div className={phone ? "flex size-full flex-col bg-[var(--bg)]" : "flex max-h-full w-full max-w-[980px] flex-col rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-4"} style={{ rowGap: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${plate} ${photo ? "수리 사진" : "결과보고서"}`}>
         {/* 휴대폰 머리(시안 5번): ‹ 결과보고서 차량번호 */}
         {phone && (
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--line)] px-3.5" style={{ background: "#0b0d10" }}>
-            <button type="button" onClick={onClose} className="text-[22px] leading-none" aria-label="뒤로">
+            <button type="button" onClick={close} className="text-[22px] leading-none" aria-label="뒤로">
               ‹
             </button>
             <b className="shrink-0 text-base">{photo ? "수리 사진" : "결과보고서"}</b>
@@ -175,7 +184,7 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
             </>
           )}
           <span className="flex-1" />
-          <button type="button" onClick={onClose} className="grid size-11 place-items-center rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)] text-[22px]" aria-label="닫기">
+          <button type="button" onClick={close} className="grid size-11 place-items-center rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)] text-[22px]" aria-label="닫기">
             ×
           </button>
         </div>
@@ -232,6 +241,25 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
           </button>
         </div>
       </div>
+      {ask && (
+        <div className="fixed inset-0 z-[97] grid place-items-center bg-black/60 p-4" onClick={(e) => (e.stopPropagation(), setAsk(false))}>
+          <div role="alertdialog" aria-label="저장할까요?" className="w-full max-w-sm rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
+            <b className="text-lg">저장할까요?</b>
+            <p className="mb-3 mt-1 text-sm text-[var(--muted)]">고른 결과·특이사항을 아직 저장하지 않았습니다. 사진·동영상은 이미 올라가 있습니다.</p>
+            <div className="grid gap-2">
+              <button type="button" disabled={saving} onClick={() => (setAsk(false), void save(true))} className="h-12 rounded-xl bg-[var(--accent)] text-base font-bold text-[var(--accent-fg)]">
+                저장하고 닫기
+              </button>
+              <button type="button" onClick={() => ((dirtyRef.current = false), setAsk(false), onClose())} className="h-11 rounded-xl border border-[var(--line)] text-sm">
+                저장하지 않고 닫기
+              </button>
+              <button type="button" onClick={() => setAsk(false)} className="h-11 rounded-xl text-sm text-[var(--muted)]">
+                계속 쓰기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {cam && <LiveCamera label={items.find((i) => i.key === cam)?.content ?? ""} onShot={(f) => void upload(cam, [f])} onClose={() => setCam(null)} />}
       {bigItem && bigMedia && (
         <div className="fixed inset-0 z-[96] flex flex-col bg-black/95" onClick={(e) => (e.stopPropagation(), setBig(null))}>
