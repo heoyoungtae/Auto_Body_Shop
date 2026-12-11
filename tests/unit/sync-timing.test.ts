@@ -11,11 +11,20 @@ describe("동기화 시간(대표 2026-12-11)", () => {
     expect(t.rsc).toEqual({ work: 240, off: 30 });
     expect(t.batch).toBe(40);
   });
+  it("예전 화면별 간격은 동기화 시간에 값이 없을 때만 쓴다(점검 ⑧)", () => {
+    const t = normSync({}, { spNew: 7, rscFill: 15, floor: 1 });
+    expect(t.spNew).toEqual({ work: 7, off: 7 });
+    expect(t.rscFill).toEqual({ work: 15, off: 15 });
+    expect(t.floor).toEqual({ work: 2, off: 2 });
+    expect(normSync({ spNew: { work: 3, off: 0 } }, { spNew: 7 }).spNew).toEqual({ work: 3, off: 0 });
+    expect(normSync({}, {}).floor).toEqual(SYNC_DEFAULTS.floor);
+  });
   it("저장 전 검사", () => {
     const ok = { from: "08:00", to: "19:00", spState: { work: 5, off: 60 }, spDetail: { work: 5, off: 0 }, rsc: { work: 3, off: 30 }, batch: 40 };
     expect(checkSync(normSync(ok), ok)).toBeNull();
     expect(checkSync(normSync({ ...ok, rsc: { work: 1, off: 30 } }), { ...ok, rsc: { work: 1, off: 30 } })).toMatch(/2~240/);
     expect(checkSync(normSync({ ...ok, from: "19:00", to: "08:00" }), { ...ok, from: "19:00", to: "08:00" })).toMatch(/늦어야/);
+    expect(checkSync(normSync({ ...ok, floor: { work: 1, off: 5 } }), { ...ok, floor: { work: 1, off: 5 } })).toMatch(/배치도/);
   });
   it("근무 시간·간격·실패 늘림", () => {
     const t = SYNC_DEFAULTS;

@@ -247,15 +247,6 @@ export function RscFillCard({
           />
           <div className="flex flex-wrap gap-3">
             <NumberField
-              help="rsc.fillEvery"
-              name="every"
-              unit="분"
-              min={5}
-              max={120}
-              required
-              defaultValue={f.every}
-            />
-            <NumberField
               help="rsc.fillHours"
               name="hours"
               unit="시간"
@@ -276,7 +267,7 @@ export function RscFillCard({
             </li>
           ))}
           <li>
-            입고완료 뒤 {f.every}분마다 {f.hours}시간까지
+            입고완료 뒤 {f.hours}시간까지(간격은 동기화 시간)
           </li>
         </ul>
       )}

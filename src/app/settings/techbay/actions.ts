@@ -106,7 +106,7 @@ export async function rscAction(form: FormData) {
     } else if (intent === "fill") {
       const items = form.getAll("items").map(String);
       const pick = (k: string) => items.includes(k);
-      await rscFillSettings(db, user, { on: str(form, "on") !== "0", color: pick("color"), paint: pick("paint"), origin: pick("origin"), year: pick("year"), extras: pick("extras"), due: pick("due"), every: Number(str(form, "every")), hours: Number(str(form, "hours")) });
+      await rscFillSettings(db, user, { on: str(form, "on") !== "0", color: pick("color"), paint: pick("paint"), origin: pick("origin"), year: pick("year"), extras: pick("extras"), due: pick("due"), hours: Number(str(form, "hours")) });
       msg = "관제 차량 정보 채우기 설정을 저장했습니다";
     } else if (intent === "restore") {
       msg = await rscFollowRestore(db, user);
@@ -217,7 +217,7 @@ export async function syncAction(form: FormData) {
   try {
     const { saveSync } = await import("@/modules/partner/sync-timing");
     const pace = (k: string) => ({ work: Number(str(form, `${k}.work`)), off: Number(str(form, `${k}.off`)) });
-    await saveSync(await getDb(), user, { from: str(form, "from"), to: str(form, "to"), spState: pace("spState"), spDetail: pace("spDetail"), rsc: pace("rsc"), batch: Number(str(form, "batch")), slow: str(form, "slow") !== "0" });
+    await saveSync(await getDb(), user, { from: str(form, "from"), to: str(form, "to"), spState: pace("spState"), spDetail: pace("spDetail"), rsc: pace("rsc"), spNew: pace("spNew"), rscFill: pace("rscFill"), floor: pace("floor"), batch: Number(str(form, "batch")), slow: str(form, "slow") !== "0" });
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
