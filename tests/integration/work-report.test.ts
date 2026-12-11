@@ -66,6 +66,9 @@ describe("작업장 결과보고서", () => {
     await db.update(repairOrder).set({ status: "working" }).where(eq(repairOrder.id, roId));
     const est = await tabletEstimate(db, roId);
     expect(est.lines.length).toBeGreaterThan(0);
+    // 견적서 차례 그대로: 같은 부위 안에서 ①-1, ①-2… 번호 차례(대표 2026-12-11)
+    const subOf = (no: string) => Number(no.split("-")[1] ?? 999);
+    for (let i = 1; i < est.lines.length; i++) if (est.lines[i].damageId && est.lines[i].damageId === est.lines[i - 1].damageId) expect(subOf(est.lines[i].no)).toBeGreaterThan(subOf(est.lines[i - 1].no));
     expect(est.damages.every((d) => d.sheetWon == null)).toBe(true); // 금액 없음
     expect(JSON.stringify(est.lines)).not.toMatch(/Won/);
   });

@@ -7,7 +7,8 @@ import { getDb } from "@/db/runtime";
 import { inArray } from "drizzle-orm";
 import { appUser, workOrder } from "@/db/schema";
 import { syncReportNow } from "@/modules/partner/result-photos";
-import { addReportMedia, loadWorkReport, removeReportMedia, saveWorkReport, type WorkReportView } from "@/modules/repair/work-report";
+import { addReportMedia, loadWorkReport, mayReport, removeReportMedia, saveWorkReport, type WorkReportView } from "@/modules/repair/work-report";
+import { retryWorkReport } from "@/modules/repair/work-report-send";
 import type { ReportEdit } from "@/modules/repair/work-report-rules";
 import { tabletEstimate, type TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { withLock } from "@/modules/platform/fresh";
@@ -161,6 +162,18 @@ export async function reportMediaAction(form: FormData): Promise<R<{ path: strin
     const t = Number(form.get("takenAt"));
     const r = await addReportMedia(db, actor, by, String(form.get("roId") ?? ""), String(form.get("key") ?? ""), new Uint8Array(await file.arrayBuffer()), t ? new Date(t) : null);
     return { ok: true, ...r };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+/** 상품화 보내기가 멈춘 결과보고서를 다시 보낼 차례로(다음 1분 안에 보냄) */
+export async function reportRetryAction(roId: string, phone: Mode = false): Promise<R<object>> {
+  try {
+    const { db, actor } = await reporter(phone);
+    if (!mayReport(actor)) throw new UserError("결과보고서는 작업자·공장장이 다시 보냅니다");
+    await retryWorkReport(db, actor.id, roId);
+    return { ok: true };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
   }

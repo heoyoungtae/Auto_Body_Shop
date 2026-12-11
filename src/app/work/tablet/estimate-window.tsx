@@ -105,7 +105,7 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
               </span>
               {lines.map((l, i) => (
                 <span key={i} className={`block leading-normal ${phone ? "text-[13px]" : "text-sm"}`}>
-                  · {l.name}
+                  <span className="tabular-nums text-[var(--muted)]">{l.no}</span> {l.name}
                 </span>
               ))}
             </span>
@@ -120,7 +120,7 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
             <b className={`block ${phone ? "text-[15px]" : "text-[17px]"}`}>기타</b>
             {rest.map((l, i) => (
               <span key={i} className={`block leading-normal ${phone ? "text-[13px]" : "text-sm"}`}>
-                · {l.name}
+                <span className="tabular-nums text-[var(--muted)]">{l.no}</span> {l.name}
               </span>
             ))}
           </span>

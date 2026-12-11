@@ -9,7 +9,7 @@ import type { WorkReportItem } from "@/db/schema";
 import type { WorkReportView } from "@/modules/repair/work-report";
 import { itemWarn, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
 import { shrink } from "../../repairs/photo-slots";
-import { reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportSaveAction, reportSyncAction } from "./actions";
+import { reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportRetryAction, reportSaveAction, reportSyncAction } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
 type Draft = Record<string, { result: string; memo: string }>;
@@ -100,6 +100,12 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     }
   };
 
+  const retry = async () => {
+    const r = await reportRetryAction(roId, mode);
+    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    setMsg({ ok: true, text: "다시 보낼 차례에 올렸습니다(1분 안에 상품화 앱으로)" });
+    setRep((cur) => (cur ? { ...cur, spState: "queued", spNote: null } : cur));
+  };
   const canDrop = (m: { by?: string; src?: string }) => !!rep && !rep.locked && !!me && mayDropMedia(rep.mediaDrop, me, m);
   const remove = async (key: string, path: string) => {
     const r = await reportMediaRemoveAction(roId, key, path, mode);
@@ -197,6 +203,14 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
           </button>
         </div>
         {msg && <p className={`${phone ? "mx-2.5 mt-2" : ""} mb-2 rounded-lg border px-3 py-1.5 text-sm ${msg.ok ? "border-[var(--ok)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>{msg.text}</p>}
+        {rep?.spOn && rep.spState === "failed" && !rep.locked && (
+          <div className={`${phone ? "mx-2.5 mt-2" : ""} mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--danger)] px-3 py-1.5 text-sm`}>
+            <span className="min-w-0 flex-1 text-[var(--danger)]">상품화 앱 보내기 멈춤: {rep.spNote ?? "까닭 모름"}</span>
+            <button type="button" onClick={() => void retry()} className="min-h-10 shrink-0 rounded-lg border border-[var(--line-strong)] px-3 font-bold">
+              다시 보내기
+            </button>
+          </div>
+        )}
         {rep?.locked && <p className={`${phone ? "mx-2.5 mt-2" : ""} mb-2 rounded-lg border border-[var(--line-strong)] px-3 py-1.5 text-sm`}>🔒 {rep.locked}</p>}
         <div className={`min-h-0 flex-1 overflow-y-auto ${phone ? "space-y-2.5 p-2.5 pb-24" : "space-y-3"}`}>
           {!rep && !msg && <p className="py-8 text-center text-[var(--muted)]">불러오는 중…</p>}
@@ -239,7 +253,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
                 ? "찍는 즉시 우리 서버에 올라감 · 다른 앱으로 보내지 않음"
                 : rep?.spOn
                   ? rep.spState === "failed"
-                    ? "상품화 앱 보내기 실패(대표에게 알림)"
+                    ? "상품화 앱 보내기 멈춤(위 '다시 보내기')"
                     : rep.spState === "sent"
                       ? "상품화 앱에 보냄"
                       : "찍는 즉시 우리 서버에 올라감 → 저장 때 상품화 앱 결과보고서로"

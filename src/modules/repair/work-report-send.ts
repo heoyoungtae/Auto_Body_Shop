@@ -3,7 +3,7 @@
 // 서버가 1분마다 보낸다(우리 서버의 상품화 앱 로그인으로, 작업자 로그인 없음).
 // 보내는 것: 항목마다 부품대기·작업불가·작업완료, 특이사항, 아직 안 보낸 사진·동영상, 보낸 뒤 우리 앱에서 뺀 사진(그쪽에서도 뺌, 그쪽 직원이 올린 사진은 그대로). 우리 값이 비었으면 그쪽 값을 그대로 둔다.
 // 한 번 실패하면 다음 차례에 한 번 더, 두 번째도 실패하면 멈추고 대표·공장장에게 알린다.
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { workReport, type WorkReportItem } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
@@ -69,7 +69,8 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
         await markMedia(db, roId, it.key, m.path, id);
       }
       // 앞서 올렸지만 저장까지 못 간 사진도 함께(올린 번호는 남아 있음)
-      for (const m of it.media) if (m.spId !== undefined && !addIds.includes(m.spId)) addIds.push(m.spId);
+      // 상품화 앱에서 받은 사진(src sp)은 이미 그쪽에 붙어 있으니 다시 붙이지 않는다. 번호는 글자로 견준다(숫자·글자 섞임)
+      for (const m of it.media) if (m.spId !== undefined && m.src !== "sp" && !addIds.some((x) => String(x) === String(m.spId))) addIds.push(m.spId);
       // 우리가 고치지 않은 칸(지난번 맞춘 상품화 값 그대로)은 비워 보내 그쪽 값을 덮지 않는다(대표 2026-12-11 바뀐 것만)
       const seen = it.spSeen;
       edits.set(h, { result: seen && it.result === seen.result ? "" : it.result, memo: seen && it.memo === seen.memo ? "" : it.memo, addIds, dropIds: it.spDrop ?? [] });
@@ -122,11 +123,28 @@ async function clearDrops(db: Db, roId: string, done: Map<string, (string | numb
 
 let busy = false;
 /** 1분마다(서버 보고 때): 설정이 켜져 있으면 보낼 차례인 것을 몇 건씩 */
+/** 상품화 앱이 같은 사진 번호를 두 번 붙였을 때 주는 거절 글의 한 토막(2026-12-11 운영 알림에서 확인) */
+const DUP_REJECT = "여러 번 연결할 수 없";
+
+/** 멈춘(또는 실패한) 결과보고서를 다시 보낼 차례로(결과보고서 아래 '다시 보내기', 대표 2026-12-11 "멈춤은 어디서 해제") */
+export async function retryWorkReport(db: Db, actorId: string, roId: string) {
+  const [row] = await db.select({ spState: workReport.spState, spNote: workReport.spNote }).from(workReport).where(eq(workReport.repairOrderId, roId));
+  if (!row || row.spState !== "failed") return false;
+  await db.update(workReport).set({ spState: "queued", spNote: null }).where(eq(workReport.repairOrderId, roId));
+  await writeAudit(db, { actorId, action: "work.report_sp_retry", entityType: "repair_order", entityId: roId, before: { note: row.spNote } });
+  return true;
+}
+
 export async function workReportSendTick(db: Db, now = new Date(), f?: typeof fetch) {
   if (busy) return;
   busy = true;
   try {
     if (!(await loadTablet(db)).spSend) return;
+    // 소급(대표 2026-12-11 "소급해서 동기화"): 같은 사진 번호를 두 번 붙여 거절당해 멈춘 결과보고서는 고친 뒤 저절로 다시 보낸다
+    await db
+      .update(workReport)
+      .set({ spState: "queued", spNote: null })
+      .where(and(eq(workReport.spState, "failed"), like(workReport.spNote, `%${DUP_REJECT}%`)));
     const rows = await db.select({ roId: workReport.repairOrderId }).from(workReport).where(eq(workReport.spState, "queued")).limit(3);
     for (const r of rows) await sendWorkReport(db, r.roId, f, now);
   } finally {
