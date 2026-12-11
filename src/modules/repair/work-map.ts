@@ -6,7 +6,7 @@
 // - 견적 항목이 기준: 견적 줄에 탈부착(또는 교체)이 있어야 탈부착. 견적에 없는데 관제에만 탈착·부착이 있으면 탈부착으로 보지 않는다.
 //   어떤 견적 줄 종류를 탈부착으로 볼지는 설정 › 작업·검사 기준 › 파츠×작업(detachKinds, 처음 값 탈부착·부품 교환).
 // 순수 계산만 둔다(화면·DB 없음).
-import { lineKey, PART_TASKS, BODY_PART, WHOLE_CAR, type LineKind } from "./parts-task";
+import { lineKey, PART_TASKS, BODY_PART, WHOLE_CAR, partRows, type LineKind } from "./parts-task";
 import { workKind, type Process } from "./work-rules";
 import { partName } from "./body-map";
 
@@ -22,6 +22,8 @@ export type WmCell = {
   /** 칸의 작업장 이름 */
   place: string | null;
   stat: string | null;
+  /** 관제 파츠 번호(같은 이름 파츠를 ①·② 줄로 나눔) */
+  rscPart?: number | null;
 };
 export type WmLine = { id: string; damageId: string | null; name: string; category: string; laborCode: string | null; subNo?: number | null };
 export type WmDamage = { id: string; seq: number; part: string; subPart: string | null };
@@ -92,14 +94,16 @@ export function workMapRows(
 ): WmRow[] {
   const lineOf = new Map(lines.map((l) => [l.id, l]));
   const dmOf = new Map(damages.map((d) => [d.id, d]));
-  const byPart = new Map<string, WmCell[]>();
-  for (const c of cells) {
-    if (!c.part || !(PART_TASKS as string[]).includes(c.process)) continue;
-    const p = c.part === WHOLE_CAR ? BODY_PART : c.part;
-    byPart.set(p, [...(byPart.get(p) ?? []), c]);
-  }
+  // 같은 이름 파츠가 여럿이면(관제 '도어캐치' 2개 등) 줄을 ①·②로 나눈다(대표 2026-12-11)
+  const groups = partRows(
+    cells.filter((c) => c.part && (PART_TASKS as string[]).includes(c.process)),
+    (p) => (p === WHOLE_CAR ? BODY_PART : (p ?? "")),
+  );
   const rows: WmRow[] = [];
-  for (const [part, cs] of byPart) {
+  for (const g of groups) {
+    const part = g.part;
+    const cs = g.cells;
+    const nth = g.name !== g.part ? g.name.slice(g.part.length) : "";
     const body = isBodyPart(part);
     const ids = [...new Set(cs.flatMap((c) => c.lineIds))];
     const ls = ids.map((i) => lineOf.get(i)).filter((l): l is WmLine => !!l);
@@ -144,10 +148,11 @@ export function workMapRows(
     const mapPart = detach && d0 && !small ? d0.part : null;
     let name = body ? "차체" : d0 && dms.length === 1 ? partName(d0.part, d0.subPart) : part;
     if (!body && d0 && small && !name.includes(part.replace(/\s/g, "")) && part !== "기타 부품") name = `${name} ${part}`;
+    if (nth) name += nth;
     const label = opts.label ?? ((l: WmLine) => l.name);
     const subLines = body ? ownLines : ls;
     rows.push({
-      key: part,
+      key: g.key,
       rscPart: part,
       name,
       sub: subLines.map(label).join(" · "),

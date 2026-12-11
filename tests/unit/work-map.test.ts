@@ -126,3 +126,18 @@ describe("작업 그림 나누기", () => {
     expect(inspectState([{ round: 1, who: "김", result: null, startedAt: t0, judgedAt: null }], "inspecting").kind).toBe("doing");
   });
 });
+
+describe("같은 이름 파츠 ①·②(107서2553 도어캐치 2개, 대표 2026-12-11)", () => {
+  it("관제 파츠 번호가 다르면 줄을 나눈다", () => {
+    const cs = [
+      cell("a", "도어캐치", "detach", [], "done", { rscPart: 1 }),
+      cell("b", "도어캐치", "assemble", [], "done", { rscPart: 1 }),
+      cell("c", "도어캐치", "detach", [], "done", { rscPart: 2 }),
+      cell("d", "도어캐치", "assemble", [], "doing", { rscPart: 2 }),
+    ];
+    const r = workMapRows(cs, [], [], { detachKinds: DEFAULT_DETACH_KINDS });
+    expect(r.map((x) => x.name)).toEqual(["도어캐치 ①", "도어캐치 ②"]);
+    expect(r.map((x) => x.state)).toEqual(["done", "doing"]);
+    expect(new Set(r.map((x) => x.key)).size).toBe(2);
+  });
+});
