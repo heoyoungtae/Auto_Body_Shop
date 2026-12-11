@@ -608,7 +608,11 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
   // item -1 = 결과보고서 전체 사진(result.images)
   const pick = (r: { items?: ResultItem[]; images?: string[] } | undefined) => (item < 0 ? r?.images?.[photo] : r?.items?.[item]?.urls?.[photo]);
   // 우리 서버에 저장해 둔 사본이 있으면 그것을 보여 준다(대표 2026-12-05 "이미 우리 서버에 있는 것은 읽어오지 않아도"). 없을 때만 상품화 앱에서
-  const saved = ((po?.payload ?? {}) as { mediaFiles?: Record<string, string> }).mediaFiles?.[`${item}:${photo}`];
+  // 받은 기록 열쇠: 파일 번호(m:번호·w:번호, 2026-12-11부터) 먼저, 없으면 예전 차례 열쇠
+  const files = ((po?.payload ?? {}) as { mediaFiles?: Record<string, string> }).mediaFiles ?? {};
+  const u = pick(live?.report);
+  const mid = u ? (item < 0 ? live?.report?.wholeMedia : live?.report?.items?.[item]?.media)?.find((m) => m.url === u)?.id : undefined;
+  const saved = (mid ? files[`${item < 0 ? "w" : "m"}:${mid}`] : undefined) || files[`${item}:${photo}`];
   if (saved) {
     try {
       const bytes = new Uint8Array(await readStored(saved));

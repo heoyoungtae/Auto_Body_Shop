@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { inArray } from "drizzle-orm";
 import { appUser, workOrder } from "@/db/schema";
+import { syncReportNow } from "@/modules/partner/result-photos";
 import { addReportMedia, loadWorkReport, removeReportMedia, saveWorkReport, type WorkReportView } from "@/modules/repair/work-report";
 import type { ReportEdit } from "@/modules/repair/work-report-rules";
 import { tabletEstimate, type TabletEstimate } from "@/modules/repair/tablet-estimate";
@@ -123,6 +124,17 @@ export async function reportLoadAction(roId: string, phone = false): Promise<R<{
     const ids = [...new Set([report.updatedBy, ...report.items.flatMap((i) => [i.by, ...i.media.map((m) => m.by)])].filter((x): x is string => !!x))];
     const names = Object.fromEntries((await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]))).map((u) => [u.id, u.name]));
     return { ok: true, report, names };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+/** 결과보고서 창을 열 때 그 차 한 대만 상품화 앱과 바로 맞춘다(대표 2026-12-11 "열 때는 즉시 동기화"). 창은 먼저 열고, 바뀐 게 있으면 다시 읽는다 */
+export async function reportSyncAction(roId: string, phone = false): Promise<R<{ changed: boolean }>> {
+  try {
+    const { db } = await reporter(phone);
+    const r = await syncReportNow(db, { roId });
+    return { ok: true, changed: r.changed };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
   }

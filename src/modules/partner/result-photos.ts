@@ -97,8 +97,9 @@ export async function shrinkPhoto(bytes: Uint8Array, edge: number): Promise<Uint
 type Row = { poId: string; extId: string; payload: unknown; checked: unknown; woId: string; woStatus: string; completedAt: Date | null; roId: string; docNo: string };
 
 /** 사진을 받을 테크베이 차: 작업 중인 차와 작업이 끝난 지 14일 안인 차(아직 다 받지 않은 것) */
-async function candidates(db: Db, now: Date): Promise<Row[]> {
-  const since = new Date(now.getTime() - 14 * 86400_000);
+async function candidates(db: Db, now: Date, any = false): Promise<Row[]> {
+  // any = 창을 열 때 맞추기: 오래전에 끝난 차도
+  const since = new Date(now.getTime() - (any ? 3650 : 14) * 86400_000);
   const rows = await db
     .select({ poId: portalOrder.id, extId: portalOrder.extId, payload: portalOrder.payload, checked: portalOrder.checked, woId: workOrder.id, woStatus: workOrder.status, completedAt: workOrder.completedAt, roId: repairOrder.id, docNo: workOrder.docNo })
     .from(portalOrder)
@@ -174,7 +175,10 @@ export function planMediaSync(rep: ReportLike, files: Record<string, string>, ou
 }
 
 /** 결과보고서 사진·동영상 받기 대상 하나 처리. 돌려주는 값: 새로 받은 수 */
-async function syncOne(db: Db, r: Row, o: FollowOpts, now: Date, tb: Awaited<ReturnType<typeof import("./service").techbayClient>> | null, getTb: () => Promise<Awaited<ReturnType<typeof import("./service").techbayClient>>>) {
+type TbClient = Awaited<ReturnType<typeof import("./service").techbayClient>>;
+type Report = NonNullable<Awaited<ReturnType<TbClient["orderReport"]>>>;
+/** pre = 방금 읽은 상세(결과보고서 창을 열 때 바로 맞추기): 있으면 저장본 견주기·다시 읽기를 건너뛴다 */
+async function syncOne(db: Db, r: Row, o: FollowOpts, now: Date, tb: TbClient | null, getTb: () => Promise<TbClient>, pre?: Report) {
   const p = (r.payload ?? {}) as MediaPayload & { live?: PortalLive };
   const files: Record<string, string> = { ...(p.mediaFiles ?? {}) };
   const [wr] = await db.select({ items: workReport.items }).from(workReport).where(eq(workReport.repairOrderId, r.roId));
@@ -182,7 +186,7 @@ async function syncOne(db: Db, r: Row, o: FollowOpts, now: Date, tb: Awaited<Ret
   const live = p.live;
   // 1) 상태 읽기가 저장해 둔 결과보고서(번호 있음)로 먼저 견준다: 바뀐 게 없으면 상품화 앱을 읽지 않는다
   const liveHasIds = !!live?.report?.whole && (live.report.items ?? []).some((i) => i.media?.length) || !!live?.report?.wholeMedia?.length;
-  if (live?.report && liveHasIds) {
+  if (!pre && live?.report && liveHasIds) {
     const plan = planMediaSync({ items: live.report.items ?? [], images: live.report.images, wholeMedia: live.report.wholeMedia }, files, ours);
     if (!plan.fresh.length && !plan.gone.length && !plan.rename.length) {
       const done = live.status === "completed";
@@ -194,7 +198,7 @@ async function syncOne(db: Db, r: Row, o: FollowOpts, now: Date, tb: Awaited<Ret
   }
   // 2) 바뀐 게 있거나(사진 주소는 기한이 있어 새로 읽는다) 저장본에 번호가 없으면 상세를 한 번 읽는다
   const c = tb ?? (await getTb());
-  const d = await c.orderReport(r.extId).catch(() => null);
+  const d = pre ?? (await c.orderReport(r.extId).catch(() => null));
   if (!d) {
     // 로그인 없음·못 읽음: 상태 읽기가 다시 읽은 뒤에
     await patchPayload(db, r.poId, { mediaTry: now.toISOString() });
@@ -291,6 +295,54 @@ async function syncOne(db: Db, r: Row, o: FollowOpts, now: Date, tb: Awaited<Ret
  * 상품화 앱은 상태 읽기가 저장한 결과보고서로 바뀐 게 있을 때만 다시 읽는다(대표 2026-12-11 "다른 부분만 동기화").
  * 돌려주는 값: 새로 받은 사진·동영상 수
  */
+/** 같은 주문을 동시에 맞추지 않게(1분 보고와 창 열기가 겹칠 때) */
+const busyPo = new Set<string>();
+/** 창을 여러 번 열어도 이 안에는 다시 읽지 않는다(상대 서버를 두드리지 않게) */
+const NOW_AGAIN_MS = 30_000;
+const lastNow = new Map<string, number>();
+
+/**
+ * 결과보고서를 열 때 그 차 한 대만 상품화 앱과 바로 맞춘다(대표 2026-12-11 "결과보고서를 열 때는 즉시 상품화앱과 동기화").
+ * 상세를 한 번 읽어 저장된 결과보고서(live.report)를 새것으로 두고, 파일 번호로 바뀐 사진·동영상만 받고 빠진 것은 뺀다(공통 기준 1·2·5).
+ * 주문 상태(status)·읽은 때(readAt)는 건드리지 않는다(상태가 바뀐 알림은 상태 읽기가 맡음). 돌려주는 값: 바뀐 것이 있었나
+ */
+export async function syncReportNow(db: Db, by: { roId?: string; poId?: string }, f?: typeof fetch, now = new Date()): Promise<{ changed: boolean; skipped?: string }> {
+  const o = await followOpts(db);
+  const [po] = by.poId
+    ? await db.select({ id: portalOrder.id, extId: portalOrder.extId, consultationId: portalOrder.consultationId }).from(portalOrder).where(and(eq(portalOrder.id, by.poId), eq(portalOrder.platform, "techbay")))
+    : await db
+        .select({ id: portalOrder.id, extId: portalOrder.extId, consultationId: portalOrder.consultationId })
+        .from(portalOrder)
+        .innerJoin(repairOrder, eq(repairOrder.consultationId, portalOrder.consultationId))
+        .where(and(eq(portalOrder.platform, "techbay"), eq(repairOrder.id, by.roId ?? "00000000-0000-0000-0000-000000000000")));
+  if (!po) return { changed: false, skipped: "테크베이 차가 아닙니다" };
+  if (busyPo.has(po.id) || now.getTime() - (lastNow.get(po.id) ?? 0) < NOW_AGAIN_MS) return { changed: false, skipped: "방금 맞춤" };
+  busyPo.add(po.id);
+  lastNow.set(po.id, now.getTime());
+  try {
+    const { techbayClient, mergePayload } = await import("./service");
+    const tb = await techbayClient(db, null, f);
+    const d = await tb.orderReport(po.extId).catch(() => null);
+    if (!d) return { changed: false, skipped: "상품화 앱을 읽지 못했습니다" };
+    const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, po.id));
+    const live = ((cur?.payload ?? {}) as { live?: PortalLive }).live;
+    const report: NonNullable<PortalLive["report"]> = { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items, memo: d.report.memo, images: d.report.images, ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}), whole: true };
+    // 바뀐 것만 쓴다(공통 기준 1)
+    const changedReport = JSON.stringify(live?.report ?? null) !== JSON.stringify(report);
+    // 아직 상태를 읽은 적이 없으면 읽은 상태도 함께 둔다(readAt 은 비워 상태 읽기가 곧 다시 읽게)
+    if (changedReport) await mergePayload(db, po.id, { live: live ? { ...live, report } : { status: d.state.status, label: d.state.label, at: now.toISOString(), report } });
+    if (!o.photos) return { changed: changedReport };
+    const rows = (await candidates(db, now, true)).filter((x) => x.poId === po.id);
+    if (!rows.length) return { changed: changedReport };
+    const before = JSON.stringify(((cur?.payload ?? {}) as MediaPayload).mediaFiles ?? {});
+    await syncOne(db, rows[0], o, now, tb, async () => tb, d);
+    const [after] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, po.id));
+    return { changed: changedReport || before !== JSON.stringify(((after?.payload ?? {}) as MediaPayload).mediaFiles ?? {}) };
+  } finally {
+    busyPo.delete(po.id);
+  }
+}
+
 export async function importResultPhotos(db: Db, now = new Date(), f?: typeof fetch, opts?: FollowOpts): Promise<number> {
   const o = opts ?? (await followOpts(db));
   if (!o.photos) return 0;
@@ -307,7 +359,15 @@ export async function importResultPhotos(db: Db, now = new Date(), f?: typeof fe
   let tb: Awaited<ReturnType<typeof techbayClient>> | null = null;
   const getTb = async () => (tb ??= await techbayClient(db, null, f));
   let saved = 0;
-  for (const r of todo.slice(0, 3)) saved += await syncOne(db, r, o, now, tb, getTb);
+  for (const r of todo.slice(0, 3)) {
+    if (busyPo.has(r.poId)) continue;
+    busyPo.add(r.poId);
+    try {
+      saved += await syncOne(db, r, o, now, tb, getTb);
+    } finally {
+      busyPo.delete(r.poId);
+    }
+  }
   return saved;
 }
 

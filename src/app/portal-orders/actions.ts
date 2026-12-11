@@ -5,6 +5,7 @@ import { can } from "@/modules/auth/permissions";
 import { colorFillText, importTechbayOrders, linkPortalOrder, PortalError, markPortalStep, receptionSyncText, syncTechbayReception, techbayWaitingCount, techbayRefreshStates, techbayLogin, techbayLogout, techbayRequestCode, techbaySettings, techbayMissedSettings, techbaySkipMissed, techbayWatchSettings, techbayAttachOrder } from "@/modules/partner/service";
 import { recordPartnerApprovals } from "@/modules/repair/estimate-approval";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
+import { syncReportNow } from "@/modules/partner/result-photos";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -172,5 +173,16 @@ export async function refreshStatesAction(force = false) {
     return await techbayRefreshStates(await getDb(), user, undefined, new Date(), force === true);
   } catch {
     return null;
+  }
+}
+
+/** 결과보고서 창을 열 때 그 주문 하나만 상품화 앱과 바로 맞춘다(대표 2026-12-11). 바뀐 게 있으면 화면이 새로 고친다 */
+export async function syncReportAction(orderId: string) {
+  const user = await requireUser();
+  if (!can(user, "portal.order")) return { changed: false };
+  try {
+    return await syncReportNow(await getDb(), { poId: orderId });
+  } catch {
+    return { changed: false };
   }
 }
