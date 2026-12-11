@@ -39,6 +39,7 @@ import { LiveRefresh } from "../../money/bank/live-refresh";
 import { boardAction } from "./actions";
 import { BoardFind } from "./board-find";
 import { BoardGrid } from "./board-grid";
+import { reportSummaries } from "@/modules/repair/work-report";
 
 type User = Awaited<ReturnType<typeof requireUser>>;
 
@@ -162,7 +163,7 @@ export default async function PartsBoardPage({
       </div>
       <Card>
         {cars.length && q.v === "grid" ? (
-          <BoardGrid cars={cars} tasks={tasks} user={user} back={back} jam={jam} now={now} jamCfg={jamCfg} />
+          <BoardGrid cars={cars} tasks={tasks} user={user} back={back} jam={jam} now={now} jamCfg={jamCfg} reports={await reportSummaries(db, [...new Set(cars.map((c) => c.roId))])} />
         ) : cars.length ? (
           <div id="parts-board" className="overflow-x-auto">
             <table className="w-full min-w-[56rem] border-collapse text-sm">
