@@ -3,6 +3,7 @@
 // 칸 = 차마다 파츠×작업. 누를 때마다 대기 → 시작(작업마다 미리 정한 기본 구역이 골라진 장소 창) → 끝. 작업 중 칸을 길게 누르면 대기로 되돌림.
 // 모든 기준(켜기·이름 풀림 시간·PIN·기본 구역·관제/상품화 보내기)은 설정 › 작업장 태블릿에서 고친다(처음엔 모두 끔).
 import type { JamLevel } from "./board-jam";
+import type { FaceLevel, VerifyMode } from "@/modules/auth/face-rules";
 
 export type SendMode = "off" | "pilot" | "all";
 export const SEND_MODE_LABEL: Record<SendMode, string> = { off: "끔(관제는 지금처럼 읽기만)", pilot: "시범(고른 작업자만)", all: "모든 작업자" };
@@ -20,8 +21,14 @@ export type TabletCfg = {
   clockFirst: boolean;
   /** 태블릿으로 쓰는 계정(이 계정으로 로그인한 기기에서 작업자 이름을 골라 대신 누름). 비우면 대표·공장장 계정만 */
   accounts: string[];
-  /** 이름 고른 뒤 PIN 묻기(잠금 화면 PIN, 처음 끔) */
-  pinAsk: boolean;
+  /** 이름 고른 뒤 본인 확인(대표 2026-12-11): 안 함 · PIN(잠금 화면 PIN) · 얼굴(동의·등록한 사람만, 나머지는 PIN). 처음 안 함 */
+  verify: VerifyMode;
+  /** 얼굴 맞춤 기준(처음 보통) */
+  faceLevel: FaceLevel;
+  /** 얼굴이 몇 번 안 맞으면 PIN 으로 넘어가나(처음 2번) */
+  faceFails: number;
+  /** 카메라 늘 켜 두기(이름 누르기 전부터 켜 둬 0.5초쯤 빨라짐, 처음 끔). 화면은 어디에도 저장하지 않음 */
+  faceCamOn: boolean;
   /** 손 안 대면 이름이 풀리는 분(처음 3분) */
   idleMin: number;
   /** 태블릿은 전체 화면이 기본(대표 2026-12-10). 끄면 주소창이 보이는 보통 화면 */
@@ -61,7 +68,10 @@ export const TABLET_DEFAULTS: TabletCfg = {
   phone: false,
   clockFirst: true,
   accounts: [],
-  pinAsk: false,
+  verify: "none",
+  faceLevel: "normal",
+  faceFails: 2,
+  faceCamOn: false,
   idleMin: 3,
   fullscreen: true,
   zones: {},
@@ -86,7 +96,11 @@ export function normTablet(raw: unknown): TabletCfg {
     phone: d.phone === true,
     clockFirst: d.clockFirst !== false,
     accounts: ids(d.accounts),
-    pinAsk: d.pinAsk === true,
+    // 예전 값 '이름 고른 뒤 PIN 묻기'(pinAsk) 켜짐 = PIN
+    verify: d.verify === "none" || d.verify === "pin" || d.verify === "face" ? d.verify : d.pinAsk === true ? "pin" : "none",
+    faceLevel: d.faceLevel === "loose" || d.faceLevel === "strict" ? d.faceLevel : "normal",
+    faceFails: num(d.faceFails, TABLET_DEFAULTS.faceFails, 1, 5),
+    faceCamOn: d.faceCamOn === true,
     idleMin: num(d.idleMin, TABLET_DEFAULTS.idleMin, 1, 60),
     fullscreen: d.fullscreen !== false,
     zones,

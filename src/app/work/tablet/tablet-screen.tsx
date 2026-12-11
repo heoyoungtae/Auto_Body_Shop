@@ -12,7 +12,10 @@ import { findInCar, findWords } from "@/modules/repair/board-find";
 import { clockText, MOUTH_PATH, wallClock, needsPlace, shortModel, type TabletCount } from "@/modules/repair/tablet-rules";
 import type { PageHelpKey } from "@/modules/help/pages";
 import { PasswordField } from "../../_input";
-import { pickWorkerAction, tapAction } from "./actions";
+import { pickWorkerAction, tapAction, tabletFaceEnrollAction } from "./actions";
+import { FaceCheck } from "./face-check";
+import { FaceEnroll, openCam, preloadFace, stopCam } from "../../_face";
+import { VERIFY_LABEL, type VerifyMode } from "@/modules/auth/face-rules";
 import { ReportWindow } from "./report-window";
 import { punchCloseAction, punchInAction, punchOutAction } from "../../attendance/actions";
 import { logoutAction } from "../../login/actions";
@@ -143,7 +146,12 @@ export function TabletScreen(p: {
   counts: TabletCount;
   links: { sp: boolean; rsc: boolean };
   idleMin: number;
-  pinAsk: boolean;
+  /** 이름 고른 뒤 본인 확인(설정): 안 함 · PIN · 얼굴(동의·등록한 사람만, 나머지 PIN) */
+  verify: VerifyMode;
+  faceFails: number;
+  faceCamOn: boolean;
+  faceIds: string[];
+  faceEnroll: boolean;
   fullscreen: boolean;
   /** 휴대폰 '내 작업'(시안 5번): 로그인한 본인이 누름. 오늘 출퇴근(머리 오른쪽 출근·퇴근 단추) */
   phone?: { punch: Punch } | null;
@@ -158,7 +166,12 @@ export function TabletScreen(p: {
   const [pick, setPick] = useState<{ car: TCar; cell: TCell; part: string } | null>(null);
   // 이어 받아 끝내기 확인(설정 › 작업장 태블릿 '이어 받아 끝내기', 대표 2026-12-11)
   const [take, setTake] = useState<{ car: TCar; cell: TCell; part: string } | null>(null);
-  const [pinFor, setPinFor] = useState<Worker | null>(null);
+  const [pinFor, setPinFor] = useState<{ w: Worker; afterFace: boolean } | null>(null);
+  // 얼굴 확인(대표 2026-12-11): 누른 때(걸린 시간 재기)
+  const [faceFor, setFaceFor] = useState<{ w: Worker; t0: number } | null>(null);
+  const [enrolling, setEnrolling] = useState(false);
+  const camRef = useRef<MediaStream | null>(null);
+  const [camOn, setCamOn] = useState<MediaStream | null>(null);
   const [report, setReport] = useState<TCar | null>(null);
   const [est, setEst] = useState<TCar | null>(null);
   const [gear, setGear] = useState(false);
@@ -190,7 +203,42 @@ export function TabletScreen(p: {
   const [, force] = useState(0);
   const [installEvt, setInstallEvt] = useState<BIP | null>(null);
   const [standalone, setStandalone] = useState(false);
-  const open = !!(pick || pinFor || gear || report || est);
+  const open = !!(pick || pinFor || faceFor || enrolling || gear || report || est);
+
+  // 얼굴 인식 모델은 태블릿을 켤 때 미리 불러 둔다(이름 누른 뒤 기다리지 않게)
+  const faceUse = !p.phone && p.verify === "face" && (p.faceIds.length > 0 || p.faceEnroll);
+  useEffect(() => {
+    if (faceUse) void preloadFace().catch(() => {});
+  }, [faceUse]);
+  // 카메라 늘 켜 두기(설정, 처음 끔): 이름이 안 골라져 있고 화면이 보일 때만. 화면은 어디에도 저장하지 않음
+  const camWanted = faceUse && p.faceCamOn && !p.worker && !enrolling;
+  useEffect(() => {
+    if (!camWanted) return;
+    let alive = true;
+    const on = () => {
+      if (document.hidden || camRef.current) return;
+      openCam()
+        .then((s) => {
+          if (!alive) return stopCam(s);
+          camRef.current = s;
+          setCamOn(s);
+        })
+        .catch(() => {});
+    };
+    const off = () => {
+      stopCam(camRef.current);
+      camRef.current = null;
+      setCamOn(null);
+    };
+    const vis = () => (document.hidden ? off() : on());
+    on();
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      alive = false;
+      document.removeEventListener("visibilitychange", vis);
+      off();
+    };
+  }, [camWanted]);
 
   // 안내 글은 몇 초 뒤 사라짐, 주소의 ?notice 도 지움. 누름이 되면 알림 소리
   useEffect(() => {
@@ -334,8 +382,12 @@ export function TabletScreen(p: {
           <form key={w.id} action={pickWorkerAction} className="shrink-0">
             <input type="hidden" name="worker" value={w.id === p.worker ? "" : w.id} />
             <button
-              type={p.pinAsk && w.id !== p.worker ? "button" : "submit"}
-              onClick={p.pinAsk && w.id !== p.worker ? () => setPinFor(w) : undefined}
+              type={p.verify !== "none" && w.id !== p.worker ? "button" : "submit"}
+              onClick={
+                p.verify !== "none" && w.id !== p.worker
+                  ? () => (p.verify === "face" && p.faceIds.includes(w.id) ? setFaceFor({ w, t0: performance.now() }) : setPinFor({ w, afterFace: false }))
+                  : undefined
+              }
               className={`flex h-12 items-center whitespace-nowrap rounded-full border px-3.5 text-[17px] font-semibold ${w.id === p.worker ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]" : "border-[var(--line)] bg-[var(--surface-2)]"} ${w.inToday ? "" : "opacity-60"}`}
             >
               {w.name}
@@ -405,6 +457,14 @@ export function TabletScreen(p: {
             )}
           </div>
         </div>
+        {p.faceEnroll && me && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-sm">
+            <span>{me.name} 님은 얼굴 인식에 동의했지만 아직 얼굴을 등록하지 않았습니다.</span>
+            <button type="button" onClick={() => setEnrolling(true)} className="h-9 rounded-lg bg-[var(--accent)] px-3.5 font-semibold text-[var(--accent-fg)]">
+              이 태블릿으로 얼굴 등록
+            </button>
+          </div>
+        )}
         {msg && (
           <p role="status" className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm ${msg.ok ? "border-[var(--ok)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>
             {msg.text}
@@ -551,10 +611,45 @@ export function TabletScreen(p: {
         </Dialog>
       )}
 
+      {faceFor && (
+        <Dialog title={`${faceFor.w.name} 얼굴 확인`} sub="화면 가운데 동그라미에 얼굴을 비추세요" onClose={() => setFaceFor(null)} width="max-w-[480px]">
+          <FaceCheck
+            worker={faceFor.w.id}
+            t0={faceFor.t0}
+            fails={p.faceFails}
+            stream={camOn}
+            onPass={() => {
+              setFaceFor(null);
+              router.refresh();
+            }}
+            onPin={() => {
+              const w = faceFor.w;
+              setFaceFor(null);
+              setPinFor({ w, afterFace: true });
+            }}
+          />
+        </Dialog>
+      )}
+
+      {enrolling && (
+        <Dialog title={`${me?.name ?? ""} 얼굴 등록`} sub="이 태블릿 카메라로 세 번 찍습니다" onClose={() => setEnrolling(false)} width="max-w-[480px]">
+          <FaceEnroll
+            onCancel={() => setEnrolling(false)}
+            onDone={async (descs) => {
+              const r = await tabletFaceEnrollAction(JSON.stringify(descs));
+              setEnrolling(false);
+              setMsg({ ok: r.ok, text: r.msg });
+              router.refresh();
+            }}
+          />
+        </Dialog>
+      )}
+
       {pinFor && (
-        <Dialog title={`${pinFor.name} PIN`} onClose={() => setPinFor(null)}>
+        <Dialog title={`${pinFor.w.name} PIN`} sub={pinFor.afterFace ? "얼굴이 맞지 않아 PIN 으로 확인합니다" : undefined} onClose={() => setPinFor(null)}>
           <form action={pickWorkerAction} className="flex gap-2">
-            <input type="hidden" name="worker" value={pinFor.id} />
+            <input type="hidden" name="worker" value={pinFor.w.id} />
+            {pinFor.afterFace && <input type="hidden" name="afterFace" value="1" />}
             <div className="flex-1">
               <PasswordField help="lock.pin" name="pin" label="PIN" required autoComplete="off" />
             </div>
@@ -614,7 +709,7 @@ export function TabletScreen(p: {
             {!p.phone && (
               <>
                 <Fixed title="작업장 태블릿" sub="출근한 작업자 이름 줄로 시작, 이름만 고름" on />
-                <Fixed title="이름 고른 뒤 PIN 묻기" sub="켜면 내 PIN 4자리(잠금 화면 PIN과 같음)" on={p.pinAsk} />
+                <Fixed title={`이름 고른 뒤 본인 확인 · ${VERIFY_LABEL[p.verify]}`} sub={p.verify === "face" ? `얼굴이 ${p.faceFails}번 안 맞으면 PIN(잠금 화면 PIN과 같음)` : "PIN 은 잠금 화면 PIN과 같음"} on={p.verify !== "none"} />
                 <Fixed title={`손 안 대면 이름 풀림 · ${p.idleMin}분`} sub="작업자 선택이 풀리고 이름 줄로" on />
               </>
             )}

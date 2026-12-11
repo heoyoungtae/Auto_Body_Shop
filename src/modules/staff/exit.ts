@@ -349,6 +349,8 @@ export async function lockExitAccount(
     .update(appUser)
     .set({ active: false })
     .where(eq(appUser.id, x.userId));
+  // 태블릿 얼굴 특징값은 퇴사하면 바로 지움(대표 2026-12-11)
+  await (await import("@/modules/auth/face")).purgeFaceGone(db);
   const items = {
     ...x.items,
     account: { done: true, by: actor.id, at: now.toISOString() },

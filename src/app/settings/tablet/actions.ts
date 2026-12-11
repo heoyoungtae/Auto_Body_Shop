@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createTabletAccount, registerDevice, removeDevice, TABLET_DEVICE_COOKIE } from "@/modules/repair/tablet-device";
 import { getDb } from "@/db/runtime";
+import { clearFaceBy } from "@/modules/auth/face";
 import { saveTablet } from "@/modules/repair/tablet";
 import type { TabletCfg } from "@/modules/repair/tablet-rules";
 import { PART_TASKS } from "@/modules/repair/parts-task";
@@ -26,7 +27,10 @@ export async function saveTabletAction(form: FormData) {
       on: sw.has("on"),
       phone: sw.has("phone"),
       clockFirst: sw.has("clockFirst"),
-      pinAsk: sw.has("pinAsk"),
+      verify: s(form, "verify") === "pin" || s(form, "verify") === "face" ? (s(form, "verify") as "pin" | "face") : "none",
+      faceLevel: s(form, "faceLevel") === "loose" || s(form, "faceLevel") === "strict" ? (s(form, "faceLevel") as "loose" | "strict") : "normal",
+      faceFails: Number(s(form, "faceFails")) || 2,
+      faceCamOn: form.get("faceCamOn") === "1",
       fullscreen: sw.has("fullscreen"),
       spSend: sw.has("spSend"),
       partsOnSend: sw.has("partsOnSend"),
@@ -77,4 +81,15 @@ export async function createTabletAccountAction(form: FormData) {
     redirect(errorUrl(BACK, userMessage(e)));
   }
   redirect(noticeUrl(BACK, "작업장 태블릿 계정을 만들었습니다. 이제 그 태블릿에서 이 화면을 열고 '이 기기 등록'을 누르세요"));
+}
+
+/** 등록된 얼굴 지우기(대표만, 동의는 작업자 본인 것이라 그대로) */
+export async function clearFaceAction(form: FormData) {
+  const user = await requireUser();
+  try {
+    await clearFaceBy(await getDb(), user, s(form, "id"));
+  } catch (e) {
+    redirect(errorUrl(BACK, userMessage(e)));
+  }
+  redirect(noticeUrl(BACK, "등록된 얼굴을 지웠습니다. 그 작업자는 다시 등록하기 전까지 PIN 으로 확인합니다"));
 }

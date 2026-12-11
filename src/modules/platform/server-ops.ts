@@ -507,6 +507,8 @@ export async function agentReport(
   void import("@/modules/repair/work-report-send").then((m) => m.workReportSendTick(db, now)).catch(() => {});
   // 담당 미정 공정 자동 배정(대표 2026-12-05): 10분마다, 자동 지시서가 켜져 있을 때만
   void import("@/modules/repair/work").then((m) => m.fillUnassignedTick(db, now)).catch(() => {});
+  // 퇴사·사용 중지한 사람의 태블릿 얼굴 특징값 바로 지우기(대표 2026-12-11 얼굴 인식 동의: 퇴사하면 즉시 삭제)
+  void import("@/modules/auth/face").then((m) => m.purgeFaceGone(db)).catch(() => {});
   // 파츠×작업(대표 2026-12-05): 아무도 안 잡은 칸 알림(10분마다), 관제 기록 학습(매일 새벽), 새 기준 소급(켜져 있고 아직 안 했으면 30건씩)
   void import("@/modules/repair/work").then((m) => m.claimAlertTick(db, now)).catch(() => {});
   void import("@/modules/repair/parts-task-store").then((m) => m.partsLearnTick(db, now)).catch(() => {});

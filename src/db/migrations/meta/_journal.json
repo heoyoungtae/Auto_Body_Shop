@@ -855,6 +855,13 @@
       "when": 1796799420000,
       "tag": "0121_user_rsc",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1796799520000,
+      "tag": "0122_face_id",
+      "breakpoints": true
     }
   ]
 }
