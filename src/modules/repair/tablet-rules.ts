@@ -49,7 +49,16 @@ export type TabletCfg = {
   takeover: TakeoverMode;
   /** 결과보고서·수리 사진에서 사진을 뺄 수 있는 사람(대표 2026-12-11, 여러 개 고름). 상품화 앱에서 받은 사진도 같음 */
   mediaDrop: MediaDropWho[];
+  /** 작업 보드 결과보고서 창에서 '상품화 완료'를 누를 수 있는 사람(대표 2026-12-11, 처음 공장장·대표). 비우면 단추 없음(상품화 앱에서 직접) */
+  spComplete: SpCompleteWho[];
 };
+
+/** 상품화 완료를 누를 수 있는 역할 */
+export const SP_COMPLETE_WHO = ["plant_manager", "owner"] as const;
+export type SpCompleteWho = (typeof SP_COMPLETE_WHO)[number];
+export const SP_COMPLETE_LABEL: Record<SpCompleteWho, string> = { plant_manager: "공장장", owner: "대표" };
+/** 이 사람이 상품화 완료를 누를 수 있나 */
+export const mayCompleteSp = (who: readonly SpCompleteWho[], roles: readonly string[]) => who.some((r) => roles.includes(r));
 
 /** own = 그 사진을 올린 작업자 · plant_manager = 공장장 · owner = 대표 · all = 모든 작업자 */
 export const MEDIA_DROP_WHO = ["own", "plant_manager", "owner", "all"] as const;
@@ -82,6 +91,7 @@ export const TABLET_DEFAULTS: TabletCfg = {
   failStop: 2,
   takeover: "boss",
   mediaDrop: ["own", "plant_manager", "owner"],
+  spComplete: ["plant_manager", "owner"],
 };
 
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
@@ -111,6 +121,7 @@ export function normTablet(raw: unknown): TabletCfg {
     failStop: num(d.failStop, TABLET_DEFAULTS.failStop, 1, 10),
     takeover: d.takeover === "off" || d.takeover === "all" ? d.takeover : "boss",
     mediaDrop: Array.isArray(d.mediaDrop) ? MEDIA_DROP_WHO.filter((k) => (d.mediaDrop as unknown[]).includes(k)) : TABLET_DEFAULTS.mediaDrop,
+    spComplete: Array.isArray(d.spComplete) ? SP_COMPLETE_WHO.filter((k) => (d.spComplete as unknown[]).includes(k)) : TABLET_DEFAULTS.spComplete,
   };
 }
 

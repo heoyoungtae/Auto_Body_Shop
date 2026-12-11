@@ -41,6 +41,7 @@ export async function saveTabletAction(form: FormData) {
       rscSend: mode === "pilot" || mode === "all" ? mode : "off",
       takeover: take === "off" || take === "all" ? take : "boss",
       mediaDrop: form.getAll("mediaDrop").map(String) as TabletCfg["mediaDrop"],
+      spComplete: form.getAll("spComplete").map(String) as TabletCfg["spComplete"],
       zones,
     });
   } catch (e) {

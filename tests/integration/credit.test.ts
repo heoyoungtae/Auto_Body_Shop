@@ -355,6 +355,72 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(calls.filter((c) => c === "GET /reconditioning_orders/rq1/").length).toBe(reads);
   });
 
+  it("작업 보드 결과보고서 창에서 상품화 완료(대표 2026-12-11): 검사·권한·보낸 몸통·바로 잠김", async () => {
+    const calls: string[] = [];
+    let state = "requested";
+    // 입고 전 줄 확인을 건너뛰려고 요청 항목은 입고 뒤에 보인다(상품화 완료 검사만 보는 시험)
+    let shown = false;
+    let item: Record<string, unknown> = { hash_id: "it1", content: "앞범퍼 도색", result: null, result_memo: null, result_media_files: [] };
+    const f = (async (url: string, init?: RequestInit) => {
+      const u = String(url).replace("https://car-purchase-api.prnd.co.kr/reconditioning", "");
+      const m = init?.method ?? "GET";
+      calls.push(`${m} ${u}${init?.body ? ` ${init.body}` : ""}`);
+      const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+      if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
+      if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": ["sessionid=abc; Path=/", "csrftoken=tok; Path=/"].join(", ") });
+      if (u.startsWith("/reconditioning_orders/?status=requested")) return json({ results: state === "requested" ? [{ hash_id: "rq1", requested_at: "2026-11-09T10:00:00" }] : [], next: null });
+      if (u.startsWith("/reconditioning_orders/?")) return json({ results: [], next: null });
+      if (u === "/reconditioning_orders/rq1/complete_reception/" && m === "POST") {
+        state = "reception_completed";
+        return json({});
+      }
+      if (u === "/reconditioning_orders/rq1/complete/" && m === "POST") {
+        state = "completed";
+        return json({});
+      }
+      if (u === "/reconditioning_orders/rq1/") return json({ status: state, revision: 9, car: { car_number: "12가3456", model_part_name: "기아 K5 (DL3) (19년~현재)", year: 2022 }, groups: shown ? [{ items: [item] }] : [], memo: "" });
+      return json({}, {}, 404);
+    }) as unknown as typeof fetch;
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["rq1"], f, now, "requested");
+    const { startRepair } = await import("@/modules/repair/service");
+    await startRepair(db, ids.advisor, made.consultId, now);
+    await syncTechbayReception(db, advisor(), { consultationId: made.consultId }, f, now);
+    expect(state).toBe("reception_completed");
+    shown = true;
+    const [ro] = await db.select({ id: repairOrder.id }).from(repairOrder).where(eq(repairOrder.consultationId, made.consultId));
+    const { spComplete, spCompleteCheck } = await import("@/modules/repair/techbay-complete");
+    const { reportLock, loadWorkReport } = await import("@/modules/repair/work-report");
+    // 설정에 체크 안 된 사람(작업자)은 못 누름
+    await expect(spCompleteCheck(db, tech(), ro.id, f)).rejects.toThrow(/상품화 완료 누르기/);
+    // 결과 안 고른 항목 → 막음
+    let c = await spCompleteCheck(db, owner(), ro.id, f);
+    expect(c.blockers.join()).toMatch(/결과를 안 고른 항목 1개: 앞범퍼 도색/);
+    await expect(spComplete(db, owner(), ro.id, f, now)).rejects.toThrow(/보내지 않았습니다/);
+    // 결과는 골랐는데 사진 없음 → 막음
+    item = { ...item, result: "completed" };
+    c = await spCompleteCheck(db, owner(), ro.id, f);
+    expect(c.blockers.join()).toMatch(/사진·동영상이 없는 항목 1개/);
+    // 사진까지 있으면 통과
+    item = { ...item, result_memo: "끝", result_media_files: [{ id: 501 }] };
+    c = await spCompleteCheck(db, owner(), ro.id, f);
+    expect(c.blockers).toEqual([]);
+    expect((await loadWorkReport(db, ro.id)).spDone).toBe(false);
+    expect(await spComplete(db, owner(), ro.id, f, now)).toEqual({ sent: true });
+    // 상품화 앱 단추와 같은 몸통: revision + groups(지금 값 그대로)
+    expect(calls.filter((x) => x.startsWith("POST /reconditioning_orders/rq1/complete/"))).toEqual([
+      'POST /reconditioning_orders/rq1/complete/ {"revision":9,"groups":[{"items":[{"hash_id":"it1","result":"completed","result_memo":"끝","result_media_file_ids":[501]}]}]}',
+    ]);
+    // 우리 앱에도 바로 상품화 완료 → 결과보고서 잠김, 작업 보드 표시
+    expect(await reportLock(db, ro.id)).toMatch(/상품화 완료/);
+    expect((await loadWorkReport(db, ro.id)).spDone).toBe(true);
+    // 다시 눌러도 보내지 않음
+    expect(await spComplete(db, owner(), ro.id, f, now)).toEqual({ sent: false });
+    expect(calls.filter((x) => x.startsWith("POST /reconditioning_orders/rq1/complete/"))).toHaveLength(1);
+  });
+
   it("놓친 건: 상품화 앱에서 먼저 입고완료된 건도 같은 단추로 함께 읽고, 기준일·빼 두기·감시 알림(대표 2026-12-03)", async () => {
     const reqList = [{ hash_id: "rq1", requested_at: "2026-11-09T10:00:00", car: { car_number: "12가3456" } }];
     const doneList = [

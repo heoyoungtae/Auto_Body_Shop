@@ -3,13 +3,13 @@
 // 항목마다 부품대기·작업불가·작업완료(다시 누르면 미입력), 사진 줄(연속 찍기·동영상·올리기, 찍는 대로 올라감), 그 아래 특이사항 한 줄.
 // 저장 단추는 그냥 '저장'(다시 열어 이어서 넣고 또 저장). 결과를 골랐는데 사진·동영상이 없으면 노란 경고(상품화 완료가 막힘).
 // 창은 × 또는 창 밖을 누르면 닫힘(대표 2026-12-10). 사진은 닫아도 이미 올라가 있다.
-import { mayDropMedia, shortModel } from "@/modules/repair/tablet-rules";
+import { mayDropMedia, shortModel, mayCompleteSp } from "@/modules/repair/tablet-rules";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkReportItem } from "@/db/schema";
 import type { WorkReportView } from "@/modules/repair/work-report";
-import { itemWarn, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
+import { itemWarn, lateMemoSplit, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
 import { shrink } from "../../repairs/photo-slots";
-import { reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportRetryAction, reportSaveAction, reportSyncAction } from "./actions";
+import { reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportRetryAction, reportSaveAction, reportSyncAction } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
 type Draft = Record<string, { result: string; memo: string }>;
@@ -37,6 +37,12 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const [ask, setAsk] = useState(false);
   const dirtyRef = useRef(false);
   const close = useCallback(() => (dirtyRef.current ? setAsk(true) : onClose()), [onClose]);
+  // 상품화 완료 창(작업 보드에서만, 대표 2026-12-11): 검사 결과·'결과보고서 검토 완료' 체크·보내는 중
+  const [doneAsk, setDoneAsk] = useState(false);
+  const [chk, setChk] = useState<{ blockers: string[]; warns: string[] } | null>(null);
+  const [chkErr, setChkErr] = useState<string | null>(null);
+  const [reviewed, setReviewed] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
     const r = await reportLoadAction(roId, mode);
@@ -69,10 +75,10 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && !cam && !big && close();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !cam && !big && !doneAsk && close();
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [close, cam, big]);
+  }, [close, cam, big, doneAsk]);
 
   // 사진·동영상 하나씩 올림(찍는 대로). 올라가면 그 항목 사진 줄에 바로 붙인다
   const upload = async (key: string, files: File[]) => {
@@ -114,6 +120,25 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     setRep((cur) => (cur ? { ...cur, items: cur.items.map((i) => (i.key === key ? { ...i, media: i.media.filter((m) => m.path !== path) } : i)) } : cur));
   };
 
+  const openComplete = async () => {
+    setDoneAsk(true);
+    setChk(null);
+    setChkErr(null);
+    setReviewed(false);
+    const r = await reportCompleteCheckAction(roId);
+    if (!r.ok) return setChkErr(r.error);
+    setChk(r.check);
+  };
+  const sendComplete = async () => {
+    setSending(true);
+    const r = await reportCompleteAction(roId);
+    setSending(false);
+    if (!r.ok) return setChkErr(r.error);
+    setDoneAsk(false);
+    setMsg({ ok: true, text: r.sent ? "상품화 앱에 상품화 완료를 보냈습니다. 이제 결과보고서는 고칠 수 없습니다" : "상품화 앱에서 이미 상품화 완료였습니다" });
+    await load();
+  };
+
   const save = async (thenClose = false) => {
     if (!rep) return;
     setSaving(true);
@@ -140,6 +165,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const bigMedia = bigItem?.media[big!.i];
 
   const photo = rep ? !rep.techbay : false;
+  /** 상품화 완료 단추: 작업 보드에서 연 테크베이 차, 설정에 체크된 사람, 아직 상품화 완료 전 */
+  const canComplete = board && !!rep && rep.techbay && !rep.spDone && !!me && mayCompleteSp(rep.spComplete, me.roles);
   const nPhoto = items.reduce((k, i) => k + i.media.filter((m) => m.kind === "photo").length, 0);
   const nVideo = n.media - nPhoto;
   const saver = rep?.updatedBy ? names[rep.updatedBy] : null;
@@ -254,12 +281,26 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
                 : rep?.spOn
                   ? rep.spState === "failed"
                     ? "상품화 앱 보내기 멈춤(위 '다시 보내기')"
-                    : rep.spState === "sent"
+                    : rep.spState === "late"
+                      ? "상품화 앱에서 먼저 상품화 완료되어 그 뒤 저장한 것은 못 감('미전송' 표시)"
+                      : rep.spState === "sent"
                       ? "상품화 앱에 보냄"
                       : "찍는 즉시 우리 서버에 올라감 → 저장 때 상품화 앱 결과보고서로"
                   : "찍는 즉시 우리 서버에 올라감(상품화 앱 보내기는 설정에서 켬)"}
           </span>
           <span className="flex-1" />
+          {canComplete && (
+            <button
+              type="button"
+              disabled={saving || dirty || uploading}
+              onClick={() => void openComplete()}
+              title={dirty ? "고른 결과·특이사항을 먼저 저장하세요" : uploading ? "사진 올리기가 끝난 뒤 누르세요" : "상품화 앱에 상품화 완료를 보냅니다(누르기 전 검사·확인)"}
+              className="h-[60px] shrink-0 rounded-xl border-2 px-5 text-lg font-bold disabled:opacity-50"
+              style={{ borderColor: "var(--ok)", color: "var(--ok)" }}
+            >
+              상품화 완료
+            </button>
+          )}
           <button type="button" disabled={!rep || saving || !dirty} onClick={() => void save()} className="h-[60px] w-[260px] rounded-xl bg-[var(--accent)] text-xl font-bold text-[var(--accent-fg)] disabled:opacity-50">
             {saving ? "저장 중…" : "저장"}
           </button>
@@ -279,6 +320,55 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               </button>
               <button type="button" onClick={() => setAsk(false)} className="h-11 rounded-xl text-sm text-[var(--muted)]">
                 계속 쓰기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {doneAsk && (
+        <div className="fixed inset-0 z-[97] grid place-items-center bg-black/60 p-4" onClick={(e) => (e.stopPropagation(), !sending && setDoneAsk(false))}>
+          <div role="alertdialog" aria-label="상품화 완료" className="w-full max-w-md rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
+            <b className="block text-lg">
+              {plate}
+              <br />
+              상품화 완료
+            </b>
+            <p className="mt-1 text-sm">모든 상품화 종결 후, 눌러주세요. 상품화 완료 뒤에는 결과보고서·사진을 고칠 수 없고, 되돌리기 어렵습니다.</p>
+            <div className="my-3 space-y-1.5 text-sm">
+              {!chk && !chkErr && <p className="text-[var(--muted)]">상품화 앱을 새로 읽는 중…</p>}
+              {chkErr && <p className="text-[var(--danger)]">✕ {chkErr}</p>}
+              {chk?.blockers.map((b) => (
+                <p key={b} className="text-[var(--danger)]">
+                  ✕ {b}
+                </p>
+              ))}
+              {chk?.warns.map((w) => (
+                <p key={w} style={{ color: "var(--warn)" }}>
+                  ⚠ {w}
+                </p>
+              ))}
+              {chk && !chk.blockers.length && <p style={{ color: "var(--ok)" }}>✓ 결과·사진 모두 있음</p>}
+            </div>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={reviewed}
+              disabled={!chk || !!chk.blockers.length}
+              onClick={() => setReviewed((v) => !v)}
+              className="mb-3 flex w-full items-center gap-3 rounded-lg border border-[var(--line)] p-3 text-left disabled:opacity-50"
+              style={reviewed ? { background: "var(--surface-2)" } : undefined}
+            >
+              <span className="grid size-6 shrink-0 place-items-center rounded border-2 border-[var(--line-strong)] font-bold" style={reviewed ? { background: "var(--ok)", borderColor: "var(--ok)", color: "#fff" } : undefined}>
+                {reviewed ? "✓" : ""}
+              </span>
+              결과보고서 검토 완료
+            </button>
+            <div className="grid gap-2">
+              <button type="button" disabled={!reviewed || sending || !chk || !!chk.blockers.length} onClick={() => void sendComplete()} className="h-12 rounded-xl text-base font-bold text-white disabled:opacity-50" style={{ background: "var(--ok)" }}>
+                {sending ? "보내는 중…" : "상품화 완료"}
+              </button>
+              <button type="button" disabled={sending} onClick={() => setDoneAsk(false)} className="h-11 rounded-xl border border-[var(--line)] text-sm">
+                닫기
               </button>
             </div>
           </div>
@@ -439,12 +529,17 @@ function Item({
             <button key={m.path} type="button" onClick={() => onOpen(i)} className={`relative shrink-0 overflow-hidden bg-black ${small ? "h-[50px] w-16 rounded-md" : "h-[78px] w-[104px] rounded-lg"}`} title={m.src === "sp" ? "상품화 앱에서 받음" : m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined}>
               {m.kind === "video" ? <span className="grid size-full place-items-center text-[13px] text-white">▶</span> : <img src={`/api/files/${m.path}`} alt="" className="size-full object-cover" loading="lazy" />}
               {tag && <span className="absolute left-1 top-1 rounded bg-black/75 px-1 text-[11px] text-white">{tag}</span>}
+              {/* 상품화 완료 뒤라 상품화 앱에 못 간 사진(대표 2026-12-11) */}
+              {m.late && <span className="absolute inset-x-0 bottom-0 bg-[var(--danger)] py-px text-center text-[11px] font-bold text-white">미전송</span>}
             </button>
           );
         })}
         {small && warn && <span className="ml-1 shrink-0 text-xs text-[var(--warn)]">{photo ? "⚠ 아직 사진 없음" : "⚠ 골랐는데 사진 없음"}</span>}
         <input ref={pick} type="file" data-assist="upload" accept="image/*,video/*" multiple className="hidden" onChange={(e) => take(e.currentTarget)} />
       </div>
+      {it.spLate ? (
+        <LateMemo sent={it.memo} late={it.spLate.memo} small={small} />
+      ) : (
       <input
         type="text"
         data-assist="preview"
@@ -456,7 +551,34 @@ function Item({
         aria-label={photo ? "메모" : "특이사항"}
         className={`w-full rounded-lg border border-[var(--line)] bg-transparent px-2.5 ${small ? "mt-1.5 h-9 text-[13px]" : "mt-2 h-10 text-sm"}`}
       />
+      )}
     </section>
+  );
+}
+
+/** 상품화 앱에 못 간 특이사항(대표 2026-12-11 "일부만 미전송일 수 있다"): 들어간 글은 그대로, 못 간 부분만 취소줄 + 미전송.
+ *  덧붙인 글이 아니라 앞뒤를 못 나누면 위 줄 = 상품화 앱 글, 아래 줄 = 우리 글 전체 취소줄 */
+function LateMemo({ sent, late, small }: { sent: string; late: string; small: boolean }) {
+  const s = lateMemoSplit(sent, late);
+  const tag = <span className="ml-1.5 rounded bg-[var(--danger)] px-1 text-[11px] font-bold text-white no-underline">미전송</span>;
+  return (
+    <div className={`w-full rounded-lg border border-[var(--line)] px-2.5 py-2 ${small ? "mt-1.5 text-[13px]" : "mt-2 text-sm"}`} aria-label="특이사항">
+      {"extra" in s ? (
+        <p>
+          {s.sent}
+          <s className="text-[var(--danger)]">{s.extra}</s>
+          {tag}
+        </p>
+      ) : (
+        <>
+          {s.sent && <p>{s.sent}</p>}
+          <p>
+            <s className="text-[var(--danger)]">{s.whole}</s>
+            {tag}
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 

@@ -5,7 +5,7 @@ import { appUser, userRole } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { PART_TASKS } from "@/modules/repair/parts-task";
 import { loadTablet, tabletPlaces } from "@/modules/repair/tablet";
-import { MEDIA_DROP_LABEL, MEDIA_DROP_WHO, SEND_MODE_LABEL, TAKEOVER_LABEL } from "@/modules/repair/tablet-rules";
+import { MEDIA_DROP_LABEL, MEDIA_DROP_WHO, SEND_MODE_LABEL, SP_COMPLETE_LABEL, SP_COMPLETE_WHO, TAKEOVER_LABEL } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, MiniSelect, NumberField, RadioRow, SelectField, TextField } from "../../_input";
@@ -69,7 +69,7 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
       {!canEdit ? (
         <Card title="지금 설정" help={{ kind: "panel", id: "set.tablet" }}>
           <p className="text-sm">
-            {cfg.on ? "켜짐" : "꺼짐"} · 이름 풀림 {cfg.idleMin}분 · 본인 확인 {VERIFY_LABEL[cfg.verify]} · 관제 보내기 {SEND_MODE_LABEL[cfg.rscSend]} · 상품화 보내기 {cfg.spSend ? "켬" : "끔"}
+            {cfg.on ? "켜짐" : "꺼짐"} · 이름 풀림 {cfg.idleMin}분 · 본인 확인 {VERIFY_LABEL[cfg.verify]} · 관제 보내기 {SEND_MODE_LABEL[cfg.rscSend]} · 상품화 보내기 {cfg.spSend ? "켬" : "끔"} · 상품화 완료 {cfg.spComplete.length ? cfg.spComplete.map((k) => SP_COMPLETE_LABEL[k]).join("·") : "작업 보드에서 안 함"}
           </p>
         </Card>
       ) : (
@@ -81,6 +81,7 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
                 <RadioRow help="tablet.takeover" name="takeover" defaultValue={cfg.takeover} options={(["off", "boss", "all"] as const).map((k) => ({ value: k, label: TAKEOVER_LABEL[k] }))} />
                 <NumberField help="tablet.idleMin" name="idleMin" unit="분" min={1} max={60} defaultValue={cfg.idleMin} />
                 <CheckGroup help="tablet.mediaDrop" name="mediaDrop" options={MEDIA_DROP_WHO.map((k) => ({ value: k, label: MEDIA_DROP_LABEL[k] }))} defaultChecked={cfg.mediaDrop} />
+                <CheckGroup help="tablet.spComplete" name="spComplete" options={SP_COMPLETE_WHO.map((k) => ({ value: k, label: SP_COMPLETE_LABEL[k] }))} defaultChecked={cfg.spComplete} />
               </div>
               <CheckGroup help="tablet.accounts" name="accounts" options={userOpts} defaultChecked={cfg.accounts} />
             </div>

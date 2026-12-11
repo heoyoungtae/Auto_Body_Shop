@@ -5,14 +5,15 @@
 // 한 번 실패하면 다음 차례에 한 번 더, 두 번째도 실패하면 멈추고 대표·공장장에게 알린다.
 import { and, eq, like } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { workReport, type WorkReportItem } from "@/db/schema";
+import { portalOrder, repairOrder, vehicle, workReport, type WorkReportItem } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
 import { notifyRole } from "@/modules/platform/notify";
 import { readStored } from "@/modules/platform/storage";
-import { techbayClient } from "@/modules/partner/service";
+import { mergePayload, techbayClient } from "@/modules/partner/service";
 import { resultPatchBody, TechbayError, type SpItemEdit } from "@/modules/partner/techbay";
 import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
+import { markLate } from "./work-report-rules";
 
 type ReqLine = { no: number; text: string; skip?: boolean; ext?: string };
 const FAIL1 = "1번 실패";
@@ -46,6 +47,8 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
     const tb = await techbayClient(db, null, f);
     const det = await tb.orderRaw(o.extId);
     if (!det) throw new TechbayError("상품화 앱 로그인이 끝났습니다(설정 › 테크베이에서 다시 로그인)");
+    // 상품화 앱에서 먼저 상품화 완료됨(대표 2026-12-11): 보내지 않고, 못 간 것은 지우지 않고 '미전송'으로 남긴다
+    if (String(det.status ?? "") === "completed") return await keepLate(db, row, o, det, ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip), now);
     if (det.revision === undefined || det.revision === null) throw new TechbayError("상품화 주문의 판(revision)을 읽지 못했습니다");
     const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip);
     const spItems = spItemsOf(det);
@@ -98,6 +101,38 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
     }
     return null;
   }
+}
+
+const FROM_SP: Record<string, string> = { parts_pending: "pending", impossible: "fail", completed: "done" };
+
+/** 상품화 완료 뒤 보낼 차례가 된 결과보고서: 못 간 특이사항·사진에 '미전송' 표시, 결과는 상품화 앱 값으로, 우리 앱도 상품화 완료로(잠금) */
+async function keepLate(db: Db, row: typeof workReport.$inferSelect, o: { id: string; extId: string; payload: unknown }, det: Record<string, unknown>, lines: ReqLine[], now: Date) {
+  const spItems = spItemsOf(det);
+  const raw = new Map(
+    (Array.isArray(det.groups) ? det.groups : [])
+      .flatMap((g) => (Array.isArray((g as Record<string, unknown>)?.items) ? ((g as Record<string, unknown>).items as Record<string, unknown>[]) : []))
+      .map((it) => [String(it.hash_id ?? ""), { result: FROM_SP[String(it.result ?? "")] ?? "", memo: String(it.result_memo ?? "") }]),
+  );
+  const at = now.toISOString();
+  const r = markLate(row.items, (key) => {
+    const h = spItemOf(key, lines, spItems);
+    return h ? (raw.get(h) ?? null) : null;
+  }, at);
+  const n = r.memos + r.media;
+  const note = n ? `상품화 완료 뒤 저장해 상품화 앱에 못 감: ${[r.memos ? `특이사항 ${r.memos}개` : "", r.media ? `사진·동영상 ${r.media}개` : ""].filter(Boolean).join(" · ")}(미전송 표시)` : "상품화 완료된 주문이라 보내지 않음(못 간 것 없음)";
+  await db.update(workReport).set({ items: r.items, spState: n ? "late" : "sent", spNote: note, spAt: now }).where(and(eq(workReport.repairOrderId, row.repairOrderId), eq(workReport.version, row.version)));
+  // 우리 앱도 바로 상품화 완료로(결과보고서 잠금)
+  const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, o.id));
+  const live = ((cur?.payload ?? {}) as { live?: Record<string, unknown> }).live ?? {};
+  if (live.status !== "completed") await mergePayload(db, o.id, { live: { ...live, status: "completed", label: String(det.status_display ?? "") || "상품화완료", at, readAt: at } });
+  await writeAudit(db, { actorId: null, action: "work.report_sp_late", entityType: "repair_order", entityId: row.repairOrderId, after: { order: o.extId, memos: r.memos, media: r.media } });
+  if (n) {
+    const [car] = await db.select({ plate: vehicle.plateNo }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, row.repairOrderId));
+    const text = `${car?.plate ?? "차"}: 상품화 앱에서 먼저 상품화 완료되어, 그 뒤 저장한 ${note.replace(/^상품화 완료 뒤 저장해 상품화 앱에 못 감: /, "")}`;
+    await notifyRole(db, "owner", text, `sp-late-${row.repairOrderId}`, `/repairs/${row.repairOrderId}`);
+    await notifyRole(db, "plant_manager", text, `sp-late-${row.repairOrderId}`, `/repairs/${row.repairOrderId}`);
+  }
+  return "late" as const;
 }
 
 /** 올린 사진에 그쪽 번호를 바로 적어 둔다(다음에 다시 올리지 않게). 그사이 더한 사진은 그대로 */

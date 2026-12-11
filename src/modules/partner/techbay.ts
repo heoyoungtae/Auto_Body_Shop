@@ -301,6 +301,26 @@ export function resultPatchBody(det: Record<string, unknown>, edits: Map<string,
   return { revision: det.revision, groups, result_accident_repairs: res.accident_repairs ?? det.result_accident_repairs ?? [] };
 }
 
+/** 상품화 완료 몸통(상품화 앱 '상품화 완료' 단추와 같음, 2026-12-11 상품화 앱 화면 코드에서 확인):
+ *  POST /reconditioning_orders/{hash}/complete/ {revision, groups:[{items:[{hash_id, result, result_memo, result_media_file_ids}]}]}.
+ *  groups 는 지금 상품화 앱에 있는 값 그대로(결과보고서 저장과 같은 모양, 우리가 바꾸는 것 없음) */
+export function completeBody(det: Record<string, unknown>) {
+  return { revision: det.revision, groups: resultPatchBody(det, new Map()).groups };
+}
+
+/** 상품화 완료 전에 막을 것(상품화 앱 지금 값 기준): 결과를 안 고른 항목, 결과는 골랐는데 사진·동영상이 없는 항목 */
+export function completeGaps(det: Record<string, unknown>) {
+  const none: string[] = [];
+  const noMedia: string[] = [];
+  for (const g of Array.isArray(det.groups) ? det.groups : [])
+    for (const it of Array.isArray((g as Record<string, unknown>)?.items) ? ((g as Record<string, unknown>).items as Record<string, unknown>[]) : []) {
+      const name = String(it.content ?? "").trim().split("\n")[0].slice(0, 40) || "이름 없는 항목";
+      if (!it.result) none.push(name);
+      else if (!(Array.isArray(it.result_media_files) && it.result_media_files.length)) noMedia.push(name);
+    }
+  return { none, noMedia };
+}
+
 export type TechbayDeps = {
   fetch?: typeof fetch;
   url: string;
@@ -570,5 +590,25 @@ export function createTechbay(deps: TechbayDeps) {
     return r ? true : null;
   }
 
-  return { status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, listIds, listBrief, orderRaw, uploadResultMedia, saveResult };
+  /** 상품화 완료(상품화 앱 '상품화 완료' 단추와 같은 POST). 로그인이 없으면 null. 보낸 뒤 다시 읽은 상태를 돌려준다 */
+  async function completeOrder(hashId: string): Promise<{ sent: boolean; state: TechbayState } | null> {
+    const path = `/reconditioning_orders/${encodeURIComponent(hashId)}/`;
+    const d = await authed(path);
+    if (!d) return null;
+    const det = (d.data ?? {}) as Record<string, unknown>;
+    const bad = techbayDetailShape(det);
+    if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 상세 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
+    const before = pickTechbayState(det);
+    if (before.status === "completed") return { sent: false, state: before };
+    if (before.status !== "reception_completed") throw new TechbayError(`상품화 주문이 '${before.label || "알 수 없는 상태"}'라 상품화 완료를 보낼 수 없습니다`);
+    if (det.revision === undefined || det.revision === null) throw new TechbayError("상품화 주문의 판(revision)을 읽지 못해 상품화 완료를 보내지 않았습니다");
+    const r = await authed(`${path}complete/`, "POST", completeBody(det));
+    if (!r) return null;
+    const after = await authed(path).catch(() => null);
+    const state = after ? pickTechbayState((after.data ?? {}) as Record<string, unknown>) : { ...before, status: "completed", label: TB_STATUS.completed };
+    if (state.status !== "completed") throw new TechbayError(`상품화 완료를 보냈지만 상품화 앱 상태가 '${state.label || state.status}'입니다. 상품화 앱에서 확인해 주세요`);
+    return { sent: true, state };
+  }
+
+  return { status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, completeOrder, listIds, listBrief, orderRaw, uploadResultMedia, saveResult };
 }
