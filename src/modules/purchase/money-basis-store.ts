@@ -14,7 +14,7 @@ const HISTORY_MAX = 50;
 type Actor = { id: string; roles: readonly Role[] };
 export type MoneyBasisHistory = { at: string; by: string; what: string; before: Partial<MoneyBasis> };
 type Stored = MoneyBasis & { history: MoneyBasisHistory[] };
-const PARTS = ["bankWords", "receipt", "evalItems"] as const;
+const PARTS = ["bankWords", "smsWords", "receipt", "evalItems"] as const;
 export type MoneyPart = (typeof PARTS)[number];
 
 async function loadStored(db: Db): Promise<Stored> {
@@ -26,8 +26,8 @@ async function loadStored(db: Db): Promise<Stored> {
 
 /** 지금 돈·구매 기준(저장한 것이 없으면 처음 값) */
 export async function loadMoneyBasis(db: Db): Promise<MoneyBasis> {
-  const { bankWords, receipt, evalItems } = await loadStored(db);
-  return { bankWords, receipt, evalItems };
+  const { bankWords, smsWords, receipt, evalItems } = await loadStored(db);
+  return { bankWords, smsWords, receipt, evalItems };
 }
 
 export async function moneyBasisHistory(db: Db) {
@@ -43,7 +43,7 @@ const mustEdit = (actor: Actor) => {
 async function put(db: Db, actor: Actor, next: MoneyBasis, what: string, now: Date) {
   mustEdit(actor);
   const d = await loadStored(db);
-  const cur: MoneyBasis = { bankWords: d.bankWords, receipt: d.receipt, evalItems: d.evalItems };
+  const cur: MoneyBasis = { bankWords: d.bankWords, smsWords: d.smsWords, receipt: d.receipt, evalItems: d.evalItems };
   const clean = normMoneyBasis(next as unknown as Record<string, unknown>);
   const before: Partial<MoneyBasis> = {};
   for (const k of PARTS) if (JSON.stringify(clean[k]) !== JSON.stringify(cur[k])) (before as Record<string, unknown>)[k] = cur[k];
@@ -67,6 +67,20 @@ export async function saveBankWords(db: Db, actor: Actor, cls: string, raw: stri
   const del = old.filter((w) => !words.includes(w));
   const what = [add.length ? `+${add.join("·")}` : "", del.length ? `−${del.join("·")}` : ""].filter(Boolean).join(" ") || "차례";
   return put(db, actor, { ...cur, bankWords: { ...cur.bankWords, [cls]: words } }, `통장 분류 ${autoClassLabel(cls as TxClass)}: ${what}`, now);
+}
+
+/** 통장 문자 읽기: 입금(in)·출금(out)으로 읽는 낱말. 한쪽이 비면 읽을 수 없어 막는다 */
+export async function saveSmsWords(db: Db, actor: Actor, side: string, raw: string, now = new Date()) {
+  mustEdit(actor);
+  if (side !== "in" && side !== "out") throw new UserError("입금·출금 중 하나를 골라 주세요");
+  const words = normWords(raw);
+  if (!words.length) throw new UserError(`${side === "in" ? "입금" : "출금"}으로 읽는 낱말을 하나 이상 적어 주세요`);
+  const cur = await loadMoneyBasis(db);
+  const old = cur.smsWords[side];
+  const add = words.filter((w) => !old.includes(w));
+  const del = old.filter((w) => !words.includes(w));
+  const what = [add.length ? `+${add.join("·")}` : "", del.length ? `−${del.join("·")}` : ""].filter(Boolean).join(" ") || "차례";
+  return put(db, actor, { ...cur, smsWords: { ...cur.smsWords, [side]: words } }, `문자 ${side === "in" ? "입금" : "출금"} 낱말: ${what}`, now);
 }
 
 /** 입고 검수 항목 더하기(key 없음)·고치기 */
@@ -118,7 +132,7 @@ export async function saveEvalItems(db: Db, actor: Actor, input: Record<string, 
   return put(db, actor, { ...cur, evalItems: items }, `업체 평가: ${changed.join(", ") || "바꿈"}`, now);
 }
 
-const RESET = { bankWords: "통장 자동 분류 낱말을 처음 값으로", receipt: "입고 검수 항목을 처음 값으로", evalItems: "업체 평가 항목을 처음 값으로" } as const;
+const RESET = { bankWords: "통장 자동 분류 낱말을 처음 값으로", smsWords: "문자 읽기 낱말을 처음 값으로", receipt: "입고 검수 항목을 처음 값으로", evalItems: "업체 평가 항목을 처음 값으로" } as const;
 export const isMoneyPart = (s: string): s is MoneyPart => s in RESET;
 
 export async function resetMoneyBasis(db: Db, actor: Actor, which: MoneyPart, now = new Date()) {

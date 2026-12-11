@@ -16,7 +16,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { loadShopInfo } from "@/modules/platform/shop";
-import { seoulDate } from "@/modules/platform/time";
+import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { recordPayment as recordClaimPayment } from "@/modules/repair/claims";
 import { markPayrollPaid, payrollNetLines } from "@/modules/staff/payroll";
 import {
@@ -276,21 +276,29 @@ export async function ingestSms(db: Db, text: string, now = new Date()): Promise
   return r;
 }
 
-async function ingestSmsInner(db: Db, text: string, now: Date): Promise<SmsResult> {
+/** 받은 시각의 한국 시:분 — 문자에 시각이 없을 때(기업은행 수수료 문자 등) 받은 때로 적는다 */
+const seoulHm = (d: Date) => seoulDateTime(d).slice(11, 16);
+
+async function ingestSmsInner(db: Db, text: string, now: Date, again = false): Promise<SmsResult> {
   const cfg = await loadFeed(db);
   const body = text.slice(0, 2000);
-  cfg.lastSmsAt = now.toISOString();
-  cfg.smsCount = (cfg.smsCount ?? 0) + 1;
-  const p = parseBankSms(body, seoulDate(now));
+  if (!again) {
+    cfg.lastSmsAt = now.toISOString();
+    cfg.smsCount = (cfg.smsCount ?? 0) + 1;
+  }
+  const { smsWords } = await loadMoneyBasis(db);
+  const p = parseBankSms(body, seoulDate(now), smsWords);
+  if (again && !p.ok) return { status: "failed", message: p.reason };
   if (!p.ok) {
     const sender = splitSender(body).sender;
     const bankish = /원/.test(body) && ((!!sender && !!SENDER_BANK[sender]) || [...Object.values(BANKS), ...Object.values(CARDS)].some((v) => v.keys.some((k) => k.length >= 2 && body.includes(k))));
-    if (bankish) cfg.failed = [{ at: now.toISOString(), reason: p.reason, text: body.replace(/\s+/g, " ").slice(0, 120) }, ...cfg.failed].slice(0, 10);
+    // 다시 읽을 수 있게 300자까지 남긴다(예전엔 120자)
+    if (bankish) cfg.failed = [{ at: now.toISOString(), reason: p.reason, text: body.replace(/\s+/g, " ").slice(0, FAILED_TEXT_MAX) }, ...cfg.failed].slice(0, 10);
     else cfg.ignored = { n: (cfg.ignored?.n ?? 0) + 1, lastAt: now.toISOString() };
     await saveFeed(db, cfg, null);
     return { status: bankish ? "failed" : "ignored", message: p.reason };
   }
-  const t = p.tx;
+  const t = p.tx.at ? p.tx : { ...p.tx, at: p.tx.on === seoulDate(now) ? seoulHm(now) : null };
   const card = t.kind === "card" || t.kind === "card_cancel";
   const acc = accountFor(cfg.accounts, t.company, t.digits, card);
   if (!acc) {
@@ -304,6 +312,29 @@ async function ingestSmsInner(db: Db, text: string, now: Date): Promise<SmsResul
   if (!r.added) return { status: "dup", message: "이미 받은 거래입니다" };
   await runMatching(db, now);
   return { status: "added", message: `${TX_KINDS[t.kind]} ${won(t.amountWon)} 넣음`, id: r.ids[0] };
+}
+
+const FAILED_TEXT_MAX = 300;
+
+/** 읽지 못한 문자 다시 읽기(대표 2026-12-11): 낱말을 고치거나 앱이 고쳐진 뒤 '받은 기록'에 남은 문자를 받은 날짜·시각 그대로 다시 넣는다.
+ * at 을 주면 그 한 통, 없으면 남은 것 모두. 읽힌 것(넣음·이미 있음·등록 안 된 통장)은 목록에서 빠진다 */
+export async function rereadFailed(db: Db, actor: Actor, at?: string) {
+  mustSetup(actor);
+  const list = (await loadFeed(db)).failed.filter((f) => !at || f.at === at);
+  if (!list.length) throw new BankError("다시 읽을 문자가 없습니다. 화면을 새로 고쳐 주세요");
+  const out: { at: string; status: SmsResult["status"]; message: string; cut: boolean }[] = [];
+  for (const f of list.slice().reverse()) {
+    const r = await ingestSmsInner(db, f.text, new Date(f.at), true);
+    out.push({ at: f.at, status: r.status, message: r.message, cut: f.text.length === 120 && r.status === "failed" });
+    if (r.status !== "failed") {
+      const cfg = await loadFeed(db);
+      cfg.failed = cfg.failed.filter((x) => x.at !== f.at);
+      cfg.recent = [{ at: new Date().toISOString(), status: r.status, note: `다시 읽음(${seoulDateTime(f.at)} 받은 문자): ${r.message}`.slice(0, 80) }, ...(cfg.recent ?? [])].slice(0, 10);
+      await saveFeed(db, cfg, actor.id);
+    }
+  }
+  await writeAudit(db, { actorId: actor.id, action: "bank.sms_reread", entityType: "bank_feed", entityId: "sms", after: { n: out.length, added: out.filter((o) => o.status === "added").length } });
+  return out;
 }
 
 /** 엑셀·CSV 올리기 */

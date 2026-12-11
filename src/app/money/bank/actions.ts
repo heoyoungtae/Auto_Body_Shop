@@ -11,6 +11,7 @@ import {
   billPayFromTx, payFromTx,
   payrollFromTx,
   removeAccount,
+  rereadFailed,
   saveAccount,
   undoImport,
   unlinkTx,
@@ -118,6 +119,19 @@ export async function feedAction(form: FormData) {
         await issueToken(db, user);
         msg = "문자 받는 주소를 새로 만들었습니다. 휴대폰 문자 전달 앱의 주소도 바꿔 넣으세요";
         break;
+      case "reread": {
+        const r = await rereadFailed(db, user, s("at") || undefined);
+        const n = (k: string) => r.filter((x) => x.status === k).length;
+        const still = r.filter((x) => x.status === "failed");
+        msg = [
+          n("added") ? `내역에 ${n("added")}건 넣음(받은 날짜·시각 그대로)` : "",
+          n("dup") ? `이미 있던 거래 ${n("dup")}건` : "",
+          n("unknown") ? `등록 안 된 통장·카드 ${n("unknown")}건` : "",
+          still.length ? `아직 못 읽음 ${still.length}건(${still[0].message}${still.some((x) => x.cut) ? " · 예전에 앞 120자만 남겨 잘린 문자는 엑셀로 메워 주세요" : ""})` : "",
+        ].filter(Boolean).join(" · ");
+        msg = `다시 읽었습니다: ${msg}`;
+        break;
+      }
       default:
         throw new Error("알 수 없는 동작입니다");
     }

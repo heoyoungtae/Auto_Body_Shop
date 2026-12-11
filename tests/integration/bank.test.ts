@@ -19,6 +19,7 @@ import {
   noteRejected,
   listTx,
   payFromTx,
+  rereadFailed,
   saveAccount,
   tokenOk,
   undoImport,
@@ -233,6 +234,37 @@ describe("문자 → 통장 고르기", () => {
     expect(r.status).toBe("added");
     const r2 = await ingestSms(db, "[IBK] 11/20 13:50 출금 30,000원 잔액 1,204,567원 123-******-01-099 다른통장", now);
     expect(r2.status).toBe("unknown"); // 끝자리가 보이는데 다르면 넣지 않는다
+  });
+});
+
+describe("읽지 못한 문자 다시 읽기(대표 2026-12-11 수수료 문자)", () => {
+  it("예전에 못 읽은 기업은행 수수료 문자를 받은 날짜·시각 그대로 넣고, 목록에서 뺀다. 회계는 못 누른다", async () => {
+    await saveAccount(db, owner(), { kind: "bank", company: "ibk", name: "사업자 통장", digits: "061", payDay: null, sms: true });
+    // 고치기 전 서버가 남긴 그대로(받은 때 2026-12-10 09:26 서울)
+    const cfg = await loadFeed(db);
+    const at = "2026-12-10T00:26:31.000Z";
+    const text = "보낸사람 : 15662566() [Web발신] SMS통지수수료 900원 출금 잔액7,426,970원 491***86601061 기업은행";
+    await db.update(schema.appConfig).set({ data: { ...cfg, failed: [{ at, reason: "금액을 찾지 못함", text }] } }).where(eq(schema.appConfig.key, "bankfeed"));
+    await expect(rereadFailed(db, acct())).rejects.toThrow();
+    const r = await rereadFailed(db, owner(), at);
+    expect(r.map((x) => x.status)).toEqual(["added"]);
+    const after = await loadFeed(db);
+    expect(after.failed).toEqual([]);
+    expect(after.smsCount).toBe(cfg.smsCount); // 다시 읽기는 받은 수에 더하지 않음
+    const [tx] = await db.select().from(schema.bankTx);
+    expect(tx).toMatchObject({ kind: "out", amountWon: 900, balanceWon: 7426970, on: "2026-12-10", at: "09:26" });
+    await expect(rereadFailed(db, owner(), at)).rejects.toThrow(/다시 읽을 문자가 없습니다/);
+  });
+
+  it("설정에서 낱말을 더하면 못 읽던 문자도 다시 읽힌다", async () => {
+    await saveAccount(db, owner(), { kind: "bank", company: "ibk", name: "사업자 통장", digits: "061", payDay: null, sms: true });
+    const sms = "[Web발신] 통지료 900원 빠짐 잔액7,426,970원 491***86601061 기업은행";
+    expect((await ingestSms(db, sms, now)).status).toBe("failed");
+    expect((await rereadFailed(db, owner()))[0].status).toBe("failed");
+    const { saveSmsWords } = await import("@/modules/purchase/money-basis-store");
+    await saveSmsWords(db, owner(), "out", "출금, 지급, 빠짐", now);
+    expect((await rereadFailed(db, owner()))[0].status).toBe("added");
+    expect((await loadFeed(db)).failed).toEqual([]);
   });
 });
 
