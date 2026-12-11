@@ -61,6 +61,7 @@ export const RULES: RuleEntry[] = [
   { k: "wp-kinds", g: "work", name: "공정별 작업장(작업장 자동 배정: 공정마다 1~3순위 작업장 종류)", state: "settings", where: "설정 › 작업·검사 기준 › 공정별 작업장", href: "/settings/work-basis?tab=wpkinds" },
   { k: "step-groups", g: "work", name: "공정 3묶음: 공정마다 들어갈 묶음·묶음 이름", state: "settings", where: "설정 › 작업·검사 기준 › 공정 묶음", href: "/settings/work-basis?tab=groups" },
   // 구매·돈(3묶음)
+  { k: "smsWords", g: "money", name: "통장 문자를 입금·출금으로 읽는 낱말", state: "settings", where: "설정 › 돈·구매 기준 › 통장 문자·자동 분류", href: "/settings/money-basis#sms-words" },
   { k: "bankWords", g: "money", name: "통장 거래 자동 분류 낱말(카드 대금·4대보험·세금·이자·수수료·대출)", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis" },
   { k: "receipt", g: "money", name: "입고 검수 항목·묻는 때", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis?tab=receipt" },
   { k: "evalItems", g: "money", name: "협력업체 평가 항목 이름·배점(100점)", state: "settings", where: "설정 › 돈·구매 기준", href: "/settings/money-basis?tab=eval" },

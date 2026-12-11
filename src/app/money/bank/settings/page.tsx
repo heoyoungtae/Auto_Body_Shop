@@ -5,6 +5,7 @@ import { appUrl } from "@/modules/customer/service";
 import { accountLabel, BANKS, CARDS, companyLabel, TX_KINDS } from "@/modules/bank/rules";
 import { feedView } from "@/modules/bank/service";
 import { parseBankSms } from "@/modules/bank/sms-parse";
+import { loadMoneyBasis } from "@/modules/purchase/money-basis-store";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../../_assist";
 import { CheckGroup, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../../_input";
@@ -30,7 +31,8 @@ export default async function BankSettingsPage({ searchParams }: { searchParams:
   const owner = can(user, "bank.setup");
   const url = token ? `${appUrl()}/api/bank-sms/${token}` : null;
   const edit = cfg.accounts.find((a) => a.id === q.edit);
-  const test = q.test?.trim() ? parseBankSms(q.test, seoulDate()) : null;
+  const { smsWords } = await loadMoneyBasis(db);
+  const test = q.test?.trim() ? parseBankSms(q.test, seoulDate(), smsWords) : null;
   const countOf = (id: string, src: string) => counts.find((c) => c.accountId === id && c.source === src);
   return (
     <>
@@ -225,12 +227,31 @@ export default async function BankSettingsPage({ searchParams }: { searchParams:
                 <p className="text-sm font-medium text-[var(--danger)]">읽지 못한 문자</p>
                 <ul className="space-y-1 text-xs">
                   {cfg.failed.map((f) => (
-                    <li key={f.at}>
-                      {fmtTime(f.at)} · {f.reason} · <span className="text-[var(--muted)]">{f.text}</span>
+                    <li key={f.at} className="flex flex-wrap items-center gap-x-2">
+                      <span>
+                        {fmtTime(f.at)} · {f.reason} · <span className="text-[var(--muted)]">{f.text}</span>
+                      </span>
+                      {owner && (
+                        <form action={feedAction}>
+                          <input type="hidden" name="intent" value="reread" />
+                          <input type="hidden" name="at" value={f.at} />
+                          <button className="text-[var(--accent)] underline" title="받은 날짜·시각 그대로 다시 읽어 내역에 넣습니다">
+                            다시 읽기
+                          </button>
+                        </form>
+                      )}
                     </li>
                   ))}
                 </ul>
-                <p className="text-xs">은행이 문자 모양을 바꿨을 수 있습니다. 그동안은 엑셀로 메우고, 관리자에게 이 문자 모양을 알려 주세요.</p>
+                {owner && cfg.failed.length > 1 && (
+                  <form action={feedAction} className="mt-1">
+                    <input type="hidden" name="intent" value="reread" />
+                    <SubmitButton variant="secondary">모두 다시 읽기</SubmitButton>
+                  </form>
+                )}
+                <p className="text-xs">
+                  &apos;다시 읽기&apos;는 받은 날짜·시각 그대로 내역에 넣습니다. 그래도 못 읽으면 <Link href="/settings/money-basis#sms-words" className="text-[var(--accent)]">설정 › 돈·구매 기준 › 문자 읽기 낱말</Link>에 그 문자의 낱말을 더하거나, 엑셀로 메우세요.
+                </p>
               </div>
             )}
           </Card>

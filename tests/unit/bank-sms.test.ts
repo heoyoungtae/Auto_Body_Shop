@@ -48,3 +48,23 @@ describe("전달 앱이 붙인 '보낸사람' 머리", () => {
     expect(r.tx.at).toBe("13:41");
   });
 });
+
+// 실제 받은 문자(대표 휴대폰, 2026-12-10 09:26 IBK기업은행): 금액이 '출금' 앞에 오고 날짜·시각이 없다
+describe("수수료 문자(금액이 낱말 앞)", () => {
+  const real = "[Web발신] SMS통지수수료 900원 출금 잔액7,426,970원 491***86601061 기업은행";
+  it("기업은행 SMS통지수수료", () => {
+    const r = parseBankSms(real, "2026-12-10");
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.tx).toMatchObject({ kind: "out", company: "ibk", digits: "1061", on: "2026-12-10", amountWon: 900, balanceWon: 7426970, party: "SMS통지수수료" });
+  });
+  it("전달 앱 머리·줄바꿈이 붙어도", () => {
+    const r = parseBankSms(`보낸사람 : 15662566() ${real.replace(/ /g, "\n")}`, "2026-12-10");
+    expect(r.ok && r.tx.amountWon).toBe(900);
+  });
+  it("설정에서 낱말을 바꾸면 그 낱말로 읽음", () => {
+    expect(parseBankSms("[Web발신] 통지료 900원 빠짐 잔액7,426,970원 491***86601061 기업은행", "2026-12-10").ok).toBe(false);
+    const r = parseBankSms("[Web발신] 통지료 900원 빠짐 잔액7,426,970원 491***86601061 기업은행", "2026-12-10", { in: ["입금"], out: ["출금", "빠짐"] });
+    expect(r.ok && r.tx.kind === "out" && r.tx.amountWon === 900, JSON.stringify(r)).toBe(true);
+  });
+});

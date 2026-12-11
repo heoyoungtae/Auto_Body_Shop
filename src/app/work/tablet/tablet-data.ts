@@ -4,11 +4,12 @@ import type { Db } from "@/db/client";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { isBusinessDay } from "@/modules/platform/business-days";
 import { boardJam } from "@/modules/repair/board-jam";
-import { PART_TASKS, partOrder } from "@/modules/repair/parts-task";
+import { PART_TASKS, partRows } from "@/modules/repair/parts-task";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { rscReady } from "@/modules/repair/tablet-rsc";
 import { cellState, tabletCounts, tapAction as tapKind, canUnstart, mayTakeover, type TabletCfg } from "@/modules/repair/tablet-rules";
 import { can } from "@/modules/auth/permissions";
+import { faceConsentOnly, faceReadyIds } from "@/modules/auth/face";
 import { reportSummaries } from "@/modules/repair/work-report";
 import { rscInfo } from "@/modules/partner/rsc-service";
 import { techbayStatus } from "@/modules/partner/service";
@@ -49,7 +50,8 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   const flat = cars.flatMap((c) => c.cells.filter((x) => (PART_TASKS as string[]).includes(x.process)).map((x) => ({ ...x, locked: (c.rsc && !rscOk) || locked(worker, x.process) })));
   const counts = tabletCounts(flat, worker, todayStart(now));
   const data: TCar[] = cars.map((c) => {
-    const parts = [...new Set(c.cells.filter((x) => x.part && (PART_TASKS as string[]).includes(x.process)).map((x) => x.part!))].sort((a, b) => partOrder(a) - partOrder(b));
+    // 같은 이름 파츠가 여럿이면 '도어캐치 ①·②'로 줄을 나눈다(대표 2026-12-11)
+    const parts = partRows(c.cells.filter((x) => x.part && (PART_TASKS as string[]).includes(x.process)));
     return {
       id: c.id,
       roId: c.roId,
@@ -61,9 +63,9 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
       late: c.late,
       rsc: c.rsc,
       rows: parts.map((p) => ({
-        part: p,
+        part: p.name,
         cells: tasks.map((t) => {
-          const x = c.cells.find((y) => y.part === p && y.process === t);
+          const x = p.cells.find((y) => y.process === t);
           if (!x) return null;
           const lock = (c.rsc && !rscOk) || locked(worker, t);
           const st = cellState(x);
@@ -97,7 +99,13 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
     zones: cfg.zones,
     counts,
     idleMin: cfg.idleMin,
-    pinAsk: cfg.pinAsk,
+    verify: cfg.verify,
+    faceFails: cfg.faceFails,
+    faceCamOn: cfg.faceCamOn,
+    // 얼굴로 확인할 사람(동의·등록함). 나머지는 PIN
+    faceIds: cfg.verify === "face" ? [...(await faceReadyIds(db, workers.map((w) => w.id)))] : [],
+    // 고른 사람이 동의만 하고 아직 등록 안 했으면 '이 태블릿으로 얼굴 등록'
+    faceEnroll: cfg.verify === "face" && !!worker && (await faceConsentOnly(db, worker)),
     fullscreen: cfg.fullscreen,
   };
 }

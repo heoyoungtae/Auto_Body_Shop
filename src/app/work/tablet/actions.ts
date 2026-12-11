@@ -12,6 +12,8 @@ import { retryWorkReport } from "@/modules/repair/work-report-send";
 import type { ReportEdit } from "@/modules/repair/work-report-rules";
 import { tabletEstimate, type TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { withLock } from "@/modules/platform/fresh";
+import { enrollFace, faceCheck, notePinAfterFace } from "@/modules/auth/face";
+import { parseDesc, parseDescs } from "@/modules/auth/face-rules";
 import { UserError } from "@/modules/platform/errors";
 import { clockedIn, loadTablet, phoneAllowed, rolesOfUser, tabletAllowed, tabletFinish, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
 import { errorUrl, requireUser, userMessage } from "../../_lib/session";
@@ -46,13 +48,59 @@ export async function pickWorkerAction(form: FormData) {
     const w = (await tabletWorkers(db)).find((x) => x.id === id);
     if (!w) throw new UserError("일하는 기술자가 아닙니다");
     if (cfg.clockFirst && !w.inToday) throw new UserError(`${w.name} 님은 오늘 출근을 누르지 않았습니다(출근해야 칸을 누릅니다)`);
-    if (cfg.pinAsk && !(await workerPinOk(db, id, pin))) throw new UserError("PIN 이 맞지 않습니다");
+    // 본인 확인(설정 › 작업장 태블릿): PIN·얼굴이면 여기서는 PIN 을 묻는다(얼굴은 faceCheckAction)
+    if (cfg.verify !== "none" && !(await workerPinOk(db, id, pin))) throw new UserError("PIN 이 맞지 않습니다");
+    if (cfg.verify === "face" && form.get("afterFace") === "1") await notePinAfterFace(db, id);
     await keep(id);
   } catch (e) {
     if (e && typeof e === "object" && "digest" in e) throw e;
     redirect(errorUrl(BACK, userMessage(e)));
   }
   redirect(BACK);
+}
+
+/**
+ * 얼굴로 본인 확인(설정 '본인 확인: 얼굴', 대표 2026-12-11). 태블릿이 보낸 것은 얼굴 특징값(숫자 128개)과 걸린 시간뿐 — 사진은 오지 않는다.
+ * 맞으면 이름을 고른 것으로 하고, 안 맞으면 남은 횟수를 돌려준다(0 이면 PIN 으로)
+ */
+export async function faceCheckAction(worker: string, desc: string, ms: number): Promise<{ ok: boolean; left: number; msg?: string }> {
+  const user = await requireUser();
+  try {
+    const db = await getDb();
+    const cfg = await loadTablet(db);
+    if (!tabletAllowed(cfg, user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다(설정 › 작업장 태블릿)");
+    if (cfg.verify !== "face") throw new UserError("얼굴 확인이 꺼져 있습니다(설정 › 작업장 태블릿 › 본인 확인)");
+    const w = (await tabletWorkers(db)).find((x) => x.id === worker);
+    if (!w) throw new UserError("일하는 기술자가 아닙니다");
+    if (cfg.clockFirst && !w.inToday) throw new UserError(`${w.name} 님은 오늘 출근을 누르지 않았습니다(출근해야 칸을 누릅니다)`);
+    const probe = parseDesc(desc);
+    if (!probe) throw new UserError("얼굴을 읽지 못했습니다");
+    const r = await faceCheck(db, worker, probe, Number.isFinite(ms) ? ms : null, cfg.faceLevel, cfg.faceFails);
+    if (r.ok) await keep(worker);
+    return r;
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e;
+    return { ok: false, left: 0, msg: userMessage(e) };
+  }
+}
+
+/** 태블릿으로 얼굴 등록(동의는 했는데 아직 등록 안 한 작업자, PIN 으로 이름을 고른 뒤 본인이). 같은 카메라라 더 잘 맞는다 */
+export async function tabletFaceEnrollAction(descs: string): Promise<{ ok: boolean; msg: string }> {
+  const user = await requireUser();
+  try {
+    const db = await getDb();
+    const cfg = await loadTablet(db);
+    if (!tabletAllowed(cfg, user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다");
+    if (cfg.verify !== "face") throw new UserError("얼굴 확인이 꺼져 있습니다");
+    const id = await who(cfg.idleMin);
+    if (!id) throw new UserError("이름을 먼저 고르세요");
+    await enrollFace(db, id, parseDescs(descs));
+    await keep(id);
+    return { ok: true, msg: "얼굴을 등록했습니다. 다음부터 이름을 누르고 얼굴을 비추면 됩니다" };
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e;
+    return { ok: false, msg: userMessage(e) };
+  }
 }
 
 // 칸 누름(시작·끝·이어 받기·대기로 되돌리기). 화면을 새로 열지 않고 결과만 돌려준다:

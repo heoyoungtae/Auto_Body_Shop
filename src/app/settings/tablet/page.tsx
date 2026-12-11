@@ -14,7 +14,9 @@ import { SubmitButton } from "../../_submit";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { cookies } from "next/headers";
 import { deviceOf, TABLET_DEVICE_COOKIE, tabletAccounts, tabletDevices } from "@/modules/repair/tablet-device";
-import { createTabletAccountAction, registerDeviceAction, removeDeviceAction, saveTabletAction } from "./actions";
+import { faceOverview } from "@/modules/auth/face";
+import { FACE_LEVEL_LABEL, secText, VERIFY_LABEL, type FaceLevel, type VerifyMode } from "@/modules/auth/face-rules";
+import { clearFaceAction, createTabletAccountAction, registerDeviceAction, removeDeviceAction, saveTabletAction } from "./actions";
 
 export const metadata = { title: "작업장 태블릿 설정" };
 
@@ -32,6 +34,7 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
     db.select({ id: appUser.id, name: appUser.name }).from(appUser).innerJoin(userRole, eq(userRole.userId, appUser.id)).where(and(eq(appUser.active, true), eq(userRole.role, "technician"))),
   ]);
   const canEdit = can(user, "settings.edit");
+  const face = canEdit ? await faceOverview(db) : null;
   const ko = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "ko");
   const userOpts = [...users].filter((u) => !tabAccts.some((t) => t.id === u.id)).sort(ko).map((u) => ({ value: u.id, label: `${u.name} (${u.loginId})` }));
   const techOpts = [...new Map(techs.map((t) => [t.id, t])).values()].sort(ko).map((t) => ({ value: t.id, label: t.name }));
@@ -41,11 +44,10 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
     { value: "phone", label: "휴대폰 '내 작업' 켜기" },
     { value: "clockFirst", label: "출근해야 칸을 누름" },
     { value: "fullscreen", label: "전체 화면(기본)" },
-    { value: "pinAsk", label: "이름 고른 뒤 PIN 묻기" },
     { value: "partsOnSend", label: "발주서 보내면 부품 칸 시작" },
     { value: "spSend", label: "상품화 앱으로 결과보고서 보내기" },
   ];
-  const swOn = [cfg.on && "on", cfg.phone && "phone", cfg.clockFirst && "clockFirst", cfg.fullscreen && "fullscreen", cfg.pinAsk && "pinAsk", cfg.partsOnSend && "partsOnSend", cfg.spSend && "spSend"].filter((x): x is string => !!x);
+  const swOn = [cfg.on && "on", cfg.phone && "phone", cfg.clockFirst && "clockFirst", cfg.fullscreen && "fullscreen", cfg.partsOnSend && "partsOnSend", cfg.spSend && "spSend"].filter((x): x is string => !!x);
   return (
     <div className="space-y-4">
       <PageTitle help="settings.tablet" actions={<Badge tone={cfg.on ? "ok" : "neutral"}>{cfg.on ? "켜짐" : "꺼짐"}</Badge>}>
@@ -67,7 +69,7 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
       {!canEdit ? (
         <Card title="지금 설정" help={{ kind: "panel", id: "set.tablet" }}>
           <p className="text-sm">
-            {cfg.on ? "켜짐" : "꺼짐"} · 이름 풀림 {cfg.idleMin}분 · PIN {cfg.pinAsk ? "물음" : "안 물음"} · 관제 보내기 {SEND_MODE_LABEL[cfg.rscSend]} · 상품화 보내기 {cfg.spSend ? "켬" : "끔"}
+            {cfg.on ? "켜짐" : "꺼짐"} · 이름 풀림 {cfg.idleMin}분 · 본인 확인 {VERIFY_LABEL[cfg.verify]} · 관제 보내기 {SEND_MODE_LABEL[cfg.rscSend]} · 상품화 보내기 {cfg.spSend ? "켬" : "끔"}
           </p>
         </Card>
       ) : (
@@ -81,6 +83,14 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
                 <CheckGroup help="tablet.mediaDrop" name="mediaDrop" options={MEDIA_DROP_WHO.map((k) => ({ value: k, label: MEDIA_DROP_LABEL[k] }))} defaultChecked={cfg.mediaDrop} />
               </div>
               <CheckGroup help="tablet.accounts" name="accounts" options={userOpts} defaultChecked={cfg.accounts} />
+            </div>
+          </Card>
+          <Card title="본인 확인(이름 고른 뒤)" help={{ kind: "panel", id: "set.tabletVerify" }}>
+            <div className="flex flex-wrap items-start gap-3">
+              <RadioRow help="tablet.verify" name="verify" defaultValue={cfg.verify} options={(["none", "pin", "face"] as VerifyMode[]).map((k) => ({ value: k, label: VERIFY_LABEL[k] }))} />
+              <RadioRow help="tablet.faceLevel" name="faceLevel" defaultValue={cfg.faceLevel} options={(["loose", "normal", "strict"] as FaceLevel[]).map((k) => ({ value: k, label: FACE_LEVEL_LABEL[k] }))} />
+              <NumberField help="tablet.faceFails" name="faceFails" unit="번" min={1} max={5} defaultValue={cfg.faceFails} />
+              <CheckGroup help="tablet.faceCamOn" name="faceCamOn" options={[{ value: "1", label: "카메라 늘 켜 두기" }]} defaultChecked={cfg.faceCamOn ? ["1"] : []} />
             </div>
           </Card>
           <Card title="작업마다 기본 구역" help={{ kind: "panel", id: "set.tabletZones" }}>
@@ -102,6 +112,53 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
           </Card>
           <SubmitButton>저장</SubmitButton>
         </AssistForm>
+      )}
+      {face && (
+        <Card title="얼굴 인식 동의 현황·시범 기록(최근 14일)" help={{ kind: "panel", id: "set.tabletFace" }}>
+          <div className="space-y-2 text-sm">
+            <p>
+              얼굴 확인 {face.all.tries}번 · 통과 {face.all.rate == null ? "-" : `${face.all.rate}%`} · 걸린 시간 평균 {secText(face.all.avgMs)} · 늦을 때 {secText(face.all.slowMs)} · 얼굴 안 맞아 PIN {face.all.pin}번
+            </p>
+            {face.rows.length === 0 ? (
+              <p className="text-[var(--muted)]">기술자가 없습니다.</p>
+            ) : (
+              <table className="w-full text-left">
+                <thead className="text-[var(--muted)]">
+                  <tr>
+                    <th className="py-1 font-medium">작업자</th>
+                    <th className="font-medium">동의</th>
+                    <th className="font-medium">얼굴 등록</th>
+                    <th className="font-medium">확인·통과</th>
+                    <th className="font-medium">평균 시간</th>
+                    <th className="font-medium">PIN 으로</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {face.rows.map((r) => (
+                    <tr key={r.id} className="border-t border-[var(--line)]">
+                      <td className="py-1.5 font-semibold">{r.name}</td>
+                      <td>{r.consentAt ? <Badge tone="ok">동의 {fmtTime(r.consentAt)}</Badge> : <span className="text-[var(--muted)]">안 함</span>}</td>
+                      <td>{r.enrolledAt ? fmtTime(r.enrolledAt) : <span className="text-[var(--muted)]">-</span>}</td>
+                      <td>{r.stat.tries ? `${r.stat.tries}번 · ${r.stat.rate}%` : "-"}</td>
+                      <td>{secText(r.stat.avgMs)}</td>
+                      <td>{r.stat.pin || "-"}</td>
+                      <td className="text-right">
+                        {r.enrolledAt && (
+                          <form action={clearFaceAction} data-confirm={`${r.name} 님이 등록한 얼굴 특징값을 지웁니다. 동의는 그대로이고, 본인이 다시 등록하기 전까지 태블릿에서는 PIN 으로 확인합니다.`}>
+                            <input type="hidden" name="id" value={r.id} />
+                            <SubmitButton variant="secondary">얼굴 지우기</SubmitButton>
+                          </form>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <p className="text-xs text-[var(--muted)]">동의는 작업자 본인만 내 계정 › 앱 설정 › 태블릿 얼굴 인식에서 켜고 끕니다. 여기서는 등록된 얼굴을 지우는 것만 합니다.</p>
+          </div>
+        </Card>
       )}
       {canEdit && (
         <Card title={`태블릿 기기 ${devices.length}대`} help={{ kind: "panel", id: "set.tabletDevices" }}>

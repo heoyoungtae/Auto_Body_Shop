@@ -341,6 +341,33 @@ export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events:
   return { ups, drops, links };
 }
 
+/**
+ * 파츠 줄 나누기(대표 2026-12-11 "태블릿에 두 번째 도어캐치가 어디 있나"): 같은 이름 파츠가 여럿이면(관제 '도어캐치' 2개 등)
+ * 이름으로 한 줄에 묶지 않고 '도어캐치 ①·②'로 줄을 나눈다. 묶는 기준은 관제 파츠 번호(rscPart), 모르면 칸 차례대로
+ * 그 작업이 아직 없는 줄에 채운다. 이름이 하나뿐이면 예전처럼 이름 그대로 한 줄.
+ */
+export function partRows<T extends { part: string | null; process: string; rscPart?: number | null }>(cells: T[], nameOf: (p: string | null) => string = (p) => p ?? "차 전체") {
+  const names = [...new Set(cells.map((c) => nameOf(c.part)))].sort((a, b) => partOrder(a) - partOrder(b));
+  const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩";
+  return names.flatMap((name) => {
+    const mine = cells.filter((c) => nameOf(c.part) === name);
+    const rows: { key: number | null; cells: T[] }[] = [];
+    for (const c of mine.filter((x) => x.rscPart != null)) {
+      let r = rows.find((x) => x.key === c.rscPart);
+      if (!r) rows.push((r = { key: c.rscPart!, cells: [] }));
+      r.cells.push(c);
+    }
+    for (const c of mine.filter((x) => x.rscPart == null)) {
+      let r = rows.find((x) => !x.cells.some((y) => y.process === c.process));
+      if (!r) rows.push((r = { key: null, cells: [] }));
+      r.cells.push(c);
+    }
+    // 줄 차례 = 첫 칸이 나온 차례(작업 지시서 칸 차례)
+    rows.sort((a, b) => mine.indexOf(a.cells[0]) - mine.indexOf(b.cells[0]));
+    return rows.map((r, i) => ({ part: name, name: rows.length > 1 ? `${name} ${CIRCLED[i] ?? i + 1}` : name, key: rows.length > 1 ? `${name}#${i}` : name, cells: r.cells }));
+  });
+}
+
 /** 차 한 줄 요약(TV·현황): 파츠마다 지금 하는(없으면 다음) 작업. 예 "앞범퍼 부착·차체 샌딩" */
 export function cellSummary(cells: { part: string | null; process: string; startedAt: Date | null; endedAt: Date | null }[], max = 3) {
   const label = (p: string) => (p in PROCESSES ? PROCESSES[p as Process].label : p);

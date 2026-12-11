@@ -3,6 +3,7 @@
 // 등록 기준 점수·긴급 사용 평가 기한·유효기간 알림 날수는 숫자라서 정책값에 둔다.
 // 지출 계정 20개·재고 단위는 회계 장부·품목 기록과 묶여 있어 보기만 한다.
 import { AUTO_CLASS, TX_CLASSES, type TxClass } from "@/modules/bank/rules";
+import { IN_WORDS, OUT_WORDS, type SmsWords } from "@/modules/bank/sms-parse";
 import { EVAL_ITEMS, RECEIPT_CHECKS, type EvalItem, type EvalKey, type ReceiptCfg } from "./rules";
 
 /** 자동 분류가 있는 통장 분류(입금·출금 쪽은 분류마다 정해져 있음) */
@@ -13,12 +14,15 @@ export const autoClassLabel = (c: TxClass) => TX_CLASSES[c].label;
 
 export type MoneyBasis = {
   bankWords: Record<string, string[]>;
+  /** 통장 문자를 입금·출금으로 읽는 낱말(대표 2026-12-11 수수료 문자) */
+  smsWords: SmsWords;
   receipt: ReceiptCfg[];
   evalItems: EvalItem[];
 };
 
 export const DEFAULT_MONEY_BASIS: MoneyBasis = {
   bankWords: Object.fromEntries(AUTO_CLASS.map((r) => [r.cls, [...r.words]])),
+  smsWords: { in: [...IN_WORDS], out: [...OUT_WORDS] },
   receipt: Object.entries(RECEIPT_CHECKS).map(([key, c]) => ({ key, label: c.label, on: true, paint: "paint" in c, builtin: true })),
   evalItems: EVAL_ITEMS.map((i) => ({ key: i.key, label: i.label, max: i.max })),
 };
@@ -43,6 +47,13 @@ export function normMoneyBasis(d: Record<string, unknown>): MoneyBasis {
   const def = DEFAULT_MONEY_BASIS;
   const bw = (d.bankWords ?? {}) as Record<string, unknown>;
   const bankWords = Object.fromEntries(AUTO_CLASSES.map((c) => [c, Array.isArray(bw[c]) ? normWords(bw[c]) : def.bankWords[c]]));
+
+  const sw = (d.smsWords ?? {}) as Record<string, unknown>;
+  const side = (k: "in" | "out") => {
+    const w = Array.isArray(sw[k]) ? normWords(sw[k]) : [];
+    return w.length ? w : def.smsWords[k];
+  };
+  const smsWords = { in: side("in"), out: side("out") };
 
   let receipt = def.receipt;
   if (Array.isArray(d.receipt)) {
@@ -72,5 +83,5 @@ export function normMoneyBasis(d: Record<string, unknown>): MoneyBasis {
     // 배점 합이 100이 아니면(손상) 처음 값
     evalItems = items.reduce((s, i) => s + i.max, 0) === 100 ? items : def.evalItems;
   }
-  return { bankWords, receipt, evalItems };
+  return { bankWords, smsWords, receipt, evalItems };
 }

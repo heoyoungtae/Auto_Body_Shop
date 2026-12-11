@@ -27,6 +27,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
     inspect: !isDefaultWork(wb, "inspect"),
     intake: !isDefaultWork(wb, "bodyNotes") || !isDefaultWork(wb, "devices"),
     bankWords: !isDefaultMoney(mb, "bankWords"),
+    smsWords: !isDefaultMoney(mb, "smsWords"),
     receipt: !isDefaultMoney(mb, "receipt"),
     evalItems: !isDefaultMoney(mb, "evalItems"),
     assign: !isDefaultPeople(pb, "processSkill") || !isDefaultPeople(pb, "assignPool") || !isDefaultPeople(pb, "assignOrder"),

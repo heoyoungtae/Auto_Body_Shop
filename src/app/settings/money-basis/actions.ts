@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { EVAL_ITEMS } from "@/modules/purchase/rules";
-import { isMoneyPart, removeReceiptItem, resetMoneyBasis, revertMoneyBasis, saveBankWords, saveEvalItems, saveReceiptItem, toggleReceiptItem } from "@/modules/purchase/money-basis-store";
+import { isMoneyPart, removeReceiptItem, resetMoneyBasis, revertMoneyBasis, saveBankWords, saveEvalItems, saveSmsWords, saveReceiptItem, toggleReceiptItem } from "@/modules/purchase/money-basis-store";
 import { revertLedgerBasis, saveCustomerLedger, saveLedgerBasis } from "@/modules/money/ledger-basis-store";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -24,6 +24,11 @@ export async function saveBankWordsAction(form: FormData) {
   const user = await requireUser();
   const cls = s(form, "cls");
   await run("", async () => saveBankWords(await getDb(), user, cls, s(form, "words")), "저장했습니다. 다음 자동 짝 맞추기부터 이 낱말로 분류합니다(이미 분류한 거래는 그대로)", `#bank-${cls}`);
+}
+
+export async function saveSmsWordsAction(form: FormData) {
+  const user = await requireUser();
+  await run("", async () => saveSmsWords(await getDb(), user, s(form, "side"), s(form, "words")), "저장했습니다. 다음에 받는 문자부터 이 낱말로 읽습니다. 읽지 못한 문자는 통장 연동 설정에서 '다시 읽기'를 누르세요", "#sms-words");
 }
 
 export async function saveReceiptAction(form: FormData) {

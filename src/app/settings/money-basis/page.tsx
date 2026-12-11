@@ -19,10 +19,10 @@ import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { canEditLedgerBasis } from "@/modules/money/ledger-basis-store";
 import { LedgerTab } from "./ledger-tab";
-import { receiptRowAction, resetMoneyAction, revertMoneyAction, saveBankWordsAction, saveEvalAction, saveReceiptAction } from "./actions";
+import { receiptRowAction, resetMoneyAction, revertMoneyAction, saveBankWordsAction, saveEvalAction, saveReceiptAction, saveSmsWordsAction } from "./actions";
 
 const TABS = [
-  { k: "", label: "통장 자동 분류" },
+  { k: "", label: "통장 문자·자동 분류" },
   { k: "receipt", label: "입고 검수" },
   { k: "eval", label: "업체 평가" },
   { k: "ledger", label: "거래처 청구" },
@@ -44,7 +44,7 @@ export default async function MoneyBasisPage({ searchParams }: { searchParams: P
   const tab = TABS.some((t) => t.k === q.tab) ? (q.tab as string) : "";
   return (
     <>
-      <PageTitle help="settings.moneyBasis" std="STD-07·12" sub={`통장 자동 분류 낱말, 입고 검수 항목, 협력업체 평가 항목, 거래처 청구 기간·거래명세서 양식, 돈·구매 숫자 기준을 보고 고칩니다.${canEdit ? "" : " 바꾸는 것은 대표가 합니다."}`}>
+      <PageTitle help="settings.moneyBasis" std="STD-07·12" sub={`통장 문자 읽기·자동 분류 낱말, 입고 검수 항목, 협력업체 평가 항목, 거래처 청구 기간·거래명세서 양식, 돈·구매 숫자 기준을 보고 고칩니다.${canEdit ? "" : " 바꾸는 것은 대표가 합니다."}`}>
         돈·구매 기준
       </PageTitle>
       <nav className="no-print mb-4 flex flex-wrap gap-1.5" aria-label="돈·구매 기준 탭">
@@ -58,6 +58,7 @@ export default async function MoneyBasisPage({ searchParams }: { searchParams: P
         <ErrorBox message={q.error} />
         {q.notice && <Notice>{q.notice}</Notice>}
       </div>
+      {tab === "" && <SmsWordsCards words={mb.smsWords} canEdit={canEdit} changed={!isDefaultMoney(mb, "smsWords")} />}
       {tab === "" && <BankCards words={mb.bankWords} canEdit={canEdit} changed={!isDefaultMoney(mb, "bankWords")} />}
       {tab === "receipt" && <ReceiptCards items={mb.receipt} canEdit={canEdit} edit={q.k} changed={!isDefaultMoney(mb, "receipt")} />}
       {tab === "eval" && <EvalCard items={mb.evalItems} canEdit={canEdit} changed={!isDefaultMoney(mb, "evalItems")} />}
@@ -75,6 +76,37 @@ function ResetForm({ which, label }: { which: MoneyPart; label: string }) {
       <input type="hidden" name="which" value={which} />
       <SubmitButton variant="secondary">{label}</SubmitButton>
     </form>
+  );
+}
+
+/** 통장 문자를 입금·출금으로 읽는 낱말(대표 2026-12-11 "수수료 문자도 읽게") */
+function SmsWordsCards({ words, canEdit, changed }: { words: { in: string[]; out: string[] }; canEdit: boolean; changed: boolean }) {
+  return (
+    <div id="sms-words" className="mb-5">
+      <p className="mb-3 text-sm text-[var(--muted)]">
+        휴대폰에서 받은 은행 문자를 입금·출금으로 읽는 낱말입니다. 문자에 이 낱말이 있어야 거래로 읽고, 둘 다 있으면 먼저 나온 쪽으로 봅니다. 금액은 그 낱말 앞뒤에서 찾습니다. 통장 연동 설정의 &apos;읽지 못한 문자&apos;에 &apos;입금·출금 낱말이 없음&apos;이 보이면 그 문자의 낱말을 더한 뒤 &apos;다시 읽기&apos;를 누르세요.
+      </p>
+      <div className="grid items-start gap-4 md:grid-cols-2">
+        {(["in", "out"] as const).map((side) => {
+          const w = words[side];
+          const diff = JSON.stringify(w) !== JSON.stringify(DEFAULT_MONEY_BASIS.smsWords[side]);
+          return (
+            <Card key={side} title={`문자 읽기 낱말: ${side === "in" ? "입금" : "출금"}`} help={{ kind: "panel", id: "set.mbSms" }} actions={diff ? <span className="text-xs text-[var(--muted)]">처음 값에서 바꿈</span> : undefined}>
+              {canEdit ? (
+                <AssistForm id={`mb-sms-${side}`} action={saveSmsWordsAction} className="space-y-2">
+                  <input type="hidden" name="side" value={side} />
+                  <TextAreaField help="mb.words" name="words" rows={Math.max(2, Math.ceil(w.join(", ").length / 40))} defaultValue={w.join(", ")} />
+                  <SubmitButton>저장</SubmitButton>
+                </AssistForm>
+              ) : (
+                <p className="text-sm">{w.join(", ")}</p>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+      {canEdit && changed && <ResetForm which="smsWords" label="문자 읽기 낱말을 처음 값으로" />}
+    </div>
   );
 }
 
