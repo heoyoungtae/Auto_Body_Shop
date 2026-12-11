@@ -8,10 +8,18 @@ import * as schema from "@/db/schema";
 import { DEMO_PASSWORD, DEMO_USERS, seed } from "@/db/seed";
 import { eq } from "drizzle-orm";
 
+// 마이그레이션(120여 개)은 시험 파일마다 한 번만 돌리고, 시험마다 그 DB 를 복제해 쓴다(시험 시간 단축, 2026-12-11)
+let template: Promise<PGlite> | undefined;
+async function migratedTemplate(): Promise<PGlite> {
+  const pg = new PGlite();
+  await migrate(drizzle(pg, { schema }), { migrationsFolder: "src/db/migrations" });
+  return pg;
+}
+
 export async function testDb(): Promise<Db> {
-  const db = drizzle(new PGlite(), { schema });
-  await migrate(db, { migrationsFolder: "src/db/migrations" });
-  return db as unknown as Db;
+  template ??= migratedTemplate();
+  const pg = (await (await template).clone()) as PGlite;
+  return drizzle(pg, { schema }) as unknown as Db;
 }
 
 /** 역할별 시연 계정 8명. 키는 로그인 아이디 */

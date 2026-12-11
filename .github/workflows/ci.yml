@@ -4,16 +4,72 @@ on:
   pull_request:
   push:
     branches: [claude/project-thread-asspnw]
+# 같은 PR 에 새로 올리면 앞선 검사는 멈춘다(헛도는 검사 시간 줄이기)
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# 2026-12-11 검사 시간 줄이기: 한 대에서 차례로 돌던 것(약 20분)을 여러 대에 나눠 동시에 돈다.
+#   quick  : 형식(타입) 검사 + 단위 시험(일지 문구·도움말·메뉴·규칙 등) → 1~2분 안에 실패를 알린다
+#   test   : DB 를 쓰는 통합 시험을 4대에 나눠 돈다
+#   build  : 앱 빌드(.next/cache 를 저장해 다시 씀)
+#   check  : 위 셋이 모두 통과해야 통과(예전 이름 'check' 그대로 유지)
 jobs:
-  check:
+  quick:
+    name: 빠른 검사
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
-      - run: npm test
+      - run: npx vitest run tests/unit
+
+  test:
+    name: 통합 시험 ${{ matrix.shard }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run tests/integration --shard=${{ matrix.shard }}/4
+
+  build:
+    name: 빌드
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**') }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - run: npm run build
+
+  check:
+    if: always()
+    needs: [quick, test, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 모두 통과했는지
+        run: |
+          echo "빠른 검사=${{ needs.quick.result }} 통합 시험=${{ needs.test.result }} 빌드=${{ needs.build.result }}"
+          [ "${{ needs.quick.result }}" = success ] && [ "${{ needs.test.result }}" = success ] && [ "${{ needs.build.result }}" = success ]

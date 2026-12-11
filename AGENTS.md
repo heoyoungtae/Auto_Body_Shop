@@ -7,3 +7,15 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## 새 기능을 넣을 때 함께 넣을 것 (CI 실패의 대부분이 이것, 2026-12-11)
+
+PR 을 올리기 전에 아래를 점검하고, `npm run typecheck && npx vitest run tests/unit` (약 1분)로 먼저 확인한다.
+
+- [ ] **업무일지 문구**: `writeAudit` 로 새 대상(`entityType`)·기록 종류(`action`)를 남기면 `src/modules/journal/labels.ts` 의 `ENTITY`·`ACTION_LABEL`(또는 `VERB`·`SKIP_ACTIONS`)에 넣는다. 검사: `tests/unit/journal.test.ts`
+- [ ] **화면 도움말**: 새 화면(page)·제목 있는 패널·입력 칸·정책값마다 도움말을 넣는다(화면 도움말 키, 패널 `help`, `FIELD_HELP`, 용어는 용어집). 검사: `tests/unit/help.test.ts`
+- [ ] **기록 보관함 목록**: 조회줄 목록(`src/modules/listq/registry.ts` 의 `LISTS`)을 새로 만들면 `src/modules/listq/archive.ts` 의 `ARCHIVE` 에도 넣는다. 검사: `tests/unit/archive-lists.test.ts`
+- [ ] 메뉴·주소를 더했으면 메뉴 찾기·주소 도움말 시험(`tests/unit/menu*.test.ts`, `route-help.test.ts`)도 통과하는지 본다.
+
+CI 는 `빠른 검사`(타입+단위 시험, 1~2분) · `통합 시험 1~4/4`(DB 시험을 4대에 나눔) · `빌드` 를 동시에 돌리고, 마지막 `check` 가 셋을 묶는다.
+통합 시험 하나만 돌릴 때: `npx vitest run tests/integration/<파일>.test.ts`
