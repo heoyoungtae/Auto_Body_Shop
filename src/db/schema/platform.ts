@@ -5,7 +5,8 @@ export const id = () => uuid("id").primaryKey().defaultRandom();
 export const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
 /** 사내 표준서 2.2의 역할 7종. 한 사람이 여러 역할을 가질 수 있다 */
-export const ROLE_VALUES = ["owner", "plant_manager", "advisor", "technician", "quality", "safety", "accounting"] as const;
+/** tablet = 작업장 태블릿 계정(사람이 아님, 권한 없음, 등록한 태블릿에서만 저절로 로그인, 대표 2026-12-11) */
+export const ROLE_VALUES = ["owner", "plant_manager", "advisor", "technician", "quality", "safety", "accounting", "tablet"] as const;
 
 export const appUser = pgTable(
   "app_user",

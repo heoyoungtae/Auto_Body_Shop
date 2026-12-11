@@ -183,7 +183,7 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
         {/* 휴대폰: 아래에 저장 단추만(시안 5번) */}
         {phone && (
           <div className="absolute inset-x-2.5 bottom-3">
-            <button type="button" disabled={!rep || saving || !dirty} onClick={() => void save()} className="h-14 w-full rounded-xl bg-[var(--accent)] text-lg font-bold text-[var(--accent-fg)] disabled:opacity-50">
+            <button type="button" disabled={!rep || saving || !dirty} onClick={() => void save()} className="h-14 w-full rounded-xl bg-[var(--accent)] text-lg font-bold text-[var(--accent-fg)] shadow-lg disabled:border disabled:border-[var(--line)] disabled:bg-[var(--surface-2)] disabled:text-[var(--muted)]">
               {saving ? "저장 중…" : uploading ? "사진 올리는 중…" : "저장"}
             </button>
           </div>

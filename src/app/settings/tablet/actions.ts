@@ -1,5 +1,7 @@
 "use server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { createTabletAccount, registerDevice, removeDevice, TABLET_DEVICE_COOKIE } from "@/modules/repair/tablet-device";
 import { getDb } from "@/db/runtime";
 import { saveTablet } from "@/modules/repair/tablet";
 import { PART_TASKS } from "@/modules/repair/parts-task";
@@ -37,4 +39,38 @@ export async function saveTabletAction(form: FormData) {
     redirect(errorUrl(BACK, userMessage(e)));
   }
   redirect(noticeUrl(BACK, "작업장 태블릿 설정을 저장했습니다"));
+}
+
+/** 이 기기를 작업장 태블릿으로 등록(대표 2026-12-11): 대표가 그 태블릿에서 한 번 누른다 */
+export async function registerDeviceAction(form: FormData) {
+  const user = await requireUser();
+  try {
+    const token = await registerDevice(await getDb(), user, s(form, "deviceName"), s(form, "deviceUser"));
+    // 5년 가는 표시. 이 기기 브라우저 기록을 지우면 다시 등록
+    (await cookies()).set(TABLET_DEVICE_COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 5 * 365 * 86400 });
+  } catch (e) {
+    redirect(errorUrl(BACK, userMessage(e)));
+  }
+  redirect(noticeUrl(BACK, "이 기기를 작업장 태블릿으로 등록했습니다. 로그아웃하면 이 기기는 태블릿 계정으로 저절로 로그인됩니다"));
+}
+
+export async function removeDeviceAction(form: FormData) {
+  const user = await requireUser();
+  try {
+    await removeDevice(await getDb(), user, s(form, "id"));
+  } catch (e) {
+    redirect(errorUrl(BACK, userMessage(e)));
+  }
+  redirect(noticeUrl(BACK, "기기 등록을 지웠습니다. 그 기기는 더 이상 저절로 로그인되지 않습니다"));
+}
+
+/** 작업장 태블릿 계정 만들기(대표 2026-12-11): 직원 명부에 넣지 않는 계정 */
+export async function createTabletAccountAction(form: FormData) {
+  const user = await requireUser();
+  try {
+    await createTabletAccount(await getDb(), user, s(form, "acctName"), s(form, "acctLogin"));
+  } catch (e) {
+    redirect(errorUrl(BACK, userMessage(e)));
+  }
+  redirect(noticeUrl(BACK, "작업장 태블릿 계정을 만들었습니다. 이제 그 태블릿에서 이 화면을 열고 '이 기기 등록'을 누르세요"));
 }

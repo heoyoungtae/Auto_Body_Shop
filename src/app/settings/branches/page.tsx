@@ -24,7 +24,7 @@ export default async function BranchesPage({ searchParams }: { searchParams: Pro
   const showForm = canEdit && edit && (edit === "new" || editing);
   const person = staff ? people.find((p) => p.id === staff) : undefined;
   const nameOf = (id: string) => branches.find((b) => b.id === id)?.name ?? "?";
-  const roleOpts = ROLE_VALUES.filter((r) => r !== "owner").map((r) => ({ value: r, label: ROLE_LABEL[r] }));
+  const roleOpts = ROLE_VALUES.filter((r) => r !== "owner" && r !== "tablet").map((r) => ({ value: r, label: ROLE_LABEL[r] }));
   return (
     <>
       <PageTitle

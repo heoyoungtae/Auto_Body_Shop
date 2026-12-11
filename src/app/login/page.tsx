@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { TABLET_DEVICE_COOKIE } from "@/modules/repair/tablet-device";
 import { DEMO_PASSWORD, DEMO_USERS } from "@/db/seed";
 import { ROLE_LABEL } from "@/modules/auth/roles";
 import { AssistForm } from "../_assist";
@@ -17,6 +19,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { error } = await searchParams;
   const me = await sessionUser();
   if (me) redirect(me.locked ? "/lock" : "/home");
+  // 등록한 작업장 태블릿이면 저절로 로그인(대표 2026-12-11). 오류로 돌아온 때는 다시 보내지 않는다
+  if (!error && (await cookies()).get(TABLET_DEVICE_COOKIE)?.value) redirect("/api/tablet/enter");
   const demo = process.env.DEMO_SEED === "1" || !process.env.DATABASE_URL;
   // 로고는 설정 › 로고·앱 아이콘에 올린 그림(없으면 앱 기본 그림)
   const db = await getDb();

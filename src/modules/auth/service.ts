@@ -9,7 +9,7 @@ import { recordSetting } from "../platform/setting-record";
 import { loadPolicy } from "../platform/policy";
 import { randomInt } from "node:crypto";
 import { decrypt, encrypt, hashSecret, randomToken, sha256, verifySecret } from "./crypto";
-import { isRole, type Role } from "./roles";
+import { isRole, isTabletOnly, type Role } from "./roles";
 import { branchContext } from "@/modules/platform/branch";
 import { loadAppLook, PIN_TRIES } from "@/modules/platform/app-look";
 
@@ -73,10 +73,18 @@ export async function loginWithPassword(db: Db, loginId: string, password: strin
     await writeAudit(db, { actorId: user.id, action: lock ? "auth.locked" : "auth.login_failed", entityType: "user", entityId: user.id, ...meta });
     throw fail;
   }
+  // 작업장 태블릿 계정은 비밀번호로 들어오지 않는다. 등록한 태블릿에서 저절로 로그인(대표 2026-12-11 "태블릿에서만 로그인")
+  const rs = await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, user.id));
+  if (isTabletOnly(rs.map((r) => r.role))) throw new AuthError("작업장 태블릿 계정은 비밀번호로 로그인하지 않습니다. 등록한 태블릿에서 앱을 열면 저절로 로그인됩니다(설정 › 작업장 태블릿 › 태블릿 기기)");
+  return openSession(db, user.id, meta, now);
+}
+
+/** 세션 만들기(비밀번호 로그인·등록한 태블릿 로그인 같이 씀) */
+export async function openSession(db: Db, userId: string, meta: Meta = {}, now = new Date(), action = "auth.login"): Promise<string> {
   const token = randomToken();
-  await db.insert(session).values({ tokenHash: sha256(token), userId: user.id, expiresAt: new Date(now.getTime() + (await sessionMs(db))), ip: meta.ip ?? null, userAgent: meta.userAgent ?? null });
-  await db.update(appUser).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: now }).where(eq(appUser.id, user.id));
-  await writeAudit(db, { actorId: user.id, action: "auth.login", entityType: "user", entityId: user.id, ...meta });
+  await db.insert(session).values({ tokenHash: sha256(token), userId, expiresAt: new Date(now.getTime() + (await sessionMs(db))), ip: meta.ip ?? null, userAgent: meta.userAgent ?? null });
+  await db.update(appUser).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: now }).where(eq(appUser.id, userId));
+  await writeAudit(db, { actorId: userId, action, entityType: "user", entityId: userId, ...meta });
   return token;
 }
 
@@ -176,6 +184,7 @@ export async function createUser(db: Db, actorId: string | null, input: NewUser,
   if (input.password) checkPassword(input.password);
   const roles = input.roles.filter(isRole);
   if (!roles.length && !input.pendingRoles) throw new AuthError("역할을 하나 이상 고르세요");
+  if (roles.includes("tablet") && roles.length > 1) throw new AuthError("'작업장 태블릿'은 사람 역할과 함께 고르지 않습니다(태블릿 전용 계정을 따로 만드세요)");
   const [exists] = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.loginId, loginId));
   if (exists) throw new AuthError("이미 있는 아이디입니다");
   const pw = input.password ? { passwordHash: hashSecret(input.password) } : (await tempFields(db, now)).set;
@@ -193,6 +202,7 @@ export async function createUser(db: Db, actorId: string | null, input: NewUser,
 export async function setRoles(db: Db, actorId: string, userId: string, rolesIn: string[], revertOf: number | null = null) {
   const roles = rolesIn.filter(isRole);
   if (!roles.length) throw new AuthError("역할을 하나 이상 고르세요");
+  if (roles.includes("tablet") && roles.length > 1) throw new AuthError("'작업장 태블릿'은 사람 역할과 함께 고르지 않습니다(태블릿 전용 계정을 따로 만드세요)");
   const before = await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, userId));
   if (before.some((r) => r.role === "owner") && !roles.includes("owner")) {
     const owners = await db.select({ userId: userRole.userId }).from(userRole).where(eq(userRole.role, "owner"));

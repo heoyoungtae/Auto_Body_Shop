@@ -1,6 +1,6 @@
 // 표준서 절 하나: 번호·제목, 본문, 고친 표시·이전 판, 개정 요청·열람 제한
 import Link from "next/link";
-import { ROLE_LABEL, ROLES } from "@/modules/auth/roles";
+import { PERSON_ROLES, ROLE_LABEL } from "@/modules/auth/roles";
 import { roleText, sectionLabel, type StdRow } from "@/modules/quality/std";
 import { FORM_SCREEN } from "@/modules/quality/std-ref";
 import { AssistForm } from "../_assist";
@@ -81,7 +81,7 @@ export function StdSection({ s, mgr, heading = "h3" }: { s: ShownRow; mgr: boole
               name="roles"
               label={`${sectionLabel(s)} — 볼 수 있는 역할`}
               defaultChecked={s.roles}
-              options={ROLES.filter((r) => r !== "owner").map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
+              options={PERSON_ROLES.filter((r) => r !== "owner").map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
             />
             <SubmitButton variant="secondary">저장</SubmitButton>
           </AssistForm>

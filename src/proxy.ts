@@ -13,6 +13,14 @@ function withCsp(res: NextResponse, path: string) {
 const PAGE = (title: string, body: string) =>
   `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${title}</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif"><main style="max-width:26rem;padding:1.5rem;text-align:center;line-height:1.6"><h1 style="font-size:1.2rem">${title}</h1><p>${body}</p></main></body></html>`;
 
+/** 직원 화면: 지금 주소를 x-path 로 넘긴다(작업장 태블릿 계정은 태블릿 화면만, 대표 2026-12-11). 손님이 꾸민 x-site·x-path 는 지운다 */
+function withPath(req: NextRequest, path: string) {
+  const h = new Headers(req.headers);
+  h.delete("x-site");
+  h.set("x-path", path);
+  return NextResponse.next({ request: { headers: h } });
+}
+
 export function proxy(req: NextRequest) {
   return withCsp(route(req), req.nextUrl.pathname);
 }
@@ -31,7 +39,7 @@ function route(req: NextRequest): NextResponse {
     if (route.kind === "app") {
       const app = (process.env.APP_URL ?? "").replace(/\/$/, "");
       if (app && !isHomepageHost(new URL(app).host)) return NextResponse.redirect(`${app}${path}${req.nextUrl.search}`, 308);
-      return NextResponse.next();
+      return withPath(req, path);
     }
     if (route.kind === "rewrite" || path === "/site" || path.startsWith("/site/")) {
       const h = new Headers(req.headers);
@@ -44,12 +52,7 @@ function route(req: NextRequest): NextResponse {
       return NextResponse.next({ request: { headers: h } });
     }
     // 손님이 꾸며 보낸 x-site 머리글은 지운다(직원 화면 머리줄이 사라지지 않게)
-    if (req.headers.has("x-site")) {
-      const h = new Headers(req.headers);
-      h.delete("x-site");
-      return NextResponse.next({ request: { headers: h } });
-    }
-    return NextResponse.next();
+    return withPath(req, path);
   }
   const html =
     why === "foreign"

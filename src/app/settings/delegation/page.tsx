@@ -2,7 +2,7 @@ import { can } from "@/modules/auth/permissions";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { confirmedRevisionRequests, getDoc } from "@/modules/approval/service";
-import { ROLE_LABEL, ROLES } from "@/modules/auth/roles";
+import { PERSON_ROLES, ROLE_LABEL } from "@/modules/auth/roles";
 import { DELEGATION_HELP } from "@/modules/help/glossary";
 import { DEFAULT_DELEGATION, DELEGATION_TASKS, isDelegationTask, loadBands } from "@/modules/platform/delegation";
 import { seoulDate } from "@/modules/platform/time";
@@ -34,7 +34,7 @@ export default async function DelegationPage({ searchParams }: { searchParams: P
       /* 없는 문서 */
     }
   }
-  const roleOptions = ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }));
+  const roleOptions = PERSON_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }));
   return (
     <>
       <PageTitle help="settings.delegation" sub="사내 표준서 부록 B. 금액은 부가세 포함. 기안자 본인이 승인 역할이면 한 단계 위로 올라갑니다.">

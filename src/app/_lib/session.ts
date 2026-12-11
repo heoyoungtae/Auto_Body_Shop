@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { withParam } from "./url-param";
 import { getDb } from "@/db/runtime";
-import type { Role } from "@/modules/auth/roles";
+import { isTabletOnly, type Role } from "@/modules/auth/roles";
 import { getCurrentUser, type CurrentUser, type Meta } from "@/modules/auth/service";
 import { UserError } from "@/modules/platform/errors";
 
@@ -26,6 +26,12 @@ export async function requireUser(roles?: Role[]): Promise<CurrentUser> {
   const user = await sessionUser();
   if (user?.locked) redirect("/lock");
   if (!user) redirect("/login");
+  // 작업장 태블릿 계정(대표 2026-12-11): 태블릿 화면만 연다. 주소는 proxy 가 x-path 로 넘긴다
+  if (isTabletOnly(user.roles)) {
+    const path = (await headers()).get("x-path") ?? "";
+    if (!path.startsWith("/work/tablet")) redirect("/work/tablet");
+    return user;
+  }
   // 임시 비밀번호로 들어왔으면 새 비밀번호를 정하기 전에는 다른 화면을 열 수 없다
   if (user.mustChangePassword) redirect("/account/first");
   if (roles && !user.roles.some((r) => roles.includes(r))) redirect(`/home?error=${encodeURIComponent("권한이 없습니다")}`);
