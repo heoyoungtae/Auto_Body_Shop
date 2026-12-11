@@ -25,6 +25,11 @@ describe("상품화 결과보고서 보내기", () => {
     const b3 = resultPatchBody(det, new Map([["h2", { result: "fail", memo: "", addIds: [] }]]));
     expect(b3.groups[1].items[0].result).toBe("impossible");
   });
+  it("우리 앱에서 뺀 사진(우리가 올린 번호)만 그쪽에서도 뺀다", () => {
+    const d = { ...det, groups: [{ type: "exterior", items: [{ hash_id: "h1", content: "앞범퍼 도색", result: null, result_memo: null, result_media_files: [{ id: 11 }, { id: 21 }, { id: 31 }] }] }] };
+    const b = resultPatchBody(d, new Map([["h1", { result: "", memo: "", addIds: [41], dropIds: ["21"] }]]));
+    expect(b.groups[0].items[0].result_media_file_ids).toEqual([11, 31, 41]);
+  });
   it("항목 짝: 요청 줄 짝 번호 먼저, 없으면 같은 글", () => {
     const sp = [
       { hashId: "h1", content: "앞범퍼 도색" },

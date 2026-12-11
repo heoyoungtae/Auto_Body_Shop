@@ -154,9 +154,13 @@ export async function removeReportMedia(db: Db, actor: Actor, by: string, roId: 
   const m = it?.media.find((x) => x.path === path);
   if (!row || !it || !m) throw new UserError("사진을 찾지 못했습니다");
   if (m.by !== by && !can(actor, "work.assign")) throw new UserError("올린 사람(또는 공장장)만 뺍니다");
+  // 이미 상품화 앱에 보낸 사진이면 그 번호를 남겨 다음 보내기 때 그쪽 결과보고서에서도 뺀다(대표 2026-12-11 "동기화")
+  const sent = m.spId !== undefined;
+  const cfg = sent ? await loadTablet(db) : null;
+  const items = row.items.map((i) => (i.key === key ? { ...i, media: i.media.filter((x) => x.path !== path), ...(sent ? { spDrop: [...(i.spDrop ?? []), m.spId!] } : {}) } : i));
   await db
     .update(workReport)
-    .set({ items: row.items.map((i) => (i.key === key ? { ...i, media: i.media.filter((x) => x.path !== path) } : i)), updatedBy: by, updatedAt: now })
+    .set({ items, updatedBy: by, updatedAt: now, ...(sent ? { version: row.version + 1 } : {}), ...(sent && cfg?.spSend ? { spState: "queued", spNote: null } : {}) })
     .where(eq(workReport.repairOrderId, roId));
   await removeStored(path);
   await writeAudit(db, { actorId: actor.id, action: "work.report_media_remove", entityType: "repair_order", entityId: roId, before: { key, path, by: m.by }, after: { by } });
