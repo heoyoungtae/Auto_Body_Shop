@@ -14,7 +14,9 @@ import { reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportSav
 const fileUrl = (p: string) => `/api/files/${p}`;
 type Draft = Record<string, { result: string; memo: string }>;
 
-export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: string; plate: string; phone?: boolean; onClose: () => void }) {
+/** board = 사무실 작업 보드에서 엶(로그인한 본인 이름으로 저장, 모양은 태블릿과 같음) */
+export function ReportWindow({ roId, plate, phone = false, board = false, onClose }: { roId: string; plate: string; phone?: boolean; board?: boolean; onClose: () => void }) {
+  const mode = board ? ("board" as const) : phone;
   const [rep, setRep] = useState<WorkReportView | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Draft>({});
@@ -30,17 +32,17 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
   const [big, setBig] = useState<{ key: string; i: number } | null>(null);
 
   const load = useCallback(async () => {
-    const r = await reportLoadAction(roId, phone);
+    const r = await reportLoadAction(roId, mode);
     if (!r.ok) return setMsg({ ok: false, text: r.error });
     setRep(r.report);
     setNames(r.names);
     const d = Object.fromEntries(r.report.items.map((i) => [i.key, { result: i.result, memo: i.memo }]));
     setDraft(d);
     setOrig(d);
-  }, [roId, phone]);
+  }, [roId, mode]);
   /** 상품화 앱과 맞춘 뒤 다시 읽기: 사진·동영상만 새로 받고, 그사이 고르거나 적은 결과·특이사항은 그대로 둔다 */
   const reloadKeep = async () => {
-    const r = await reportLoadAction(roId, phone);
+    const r = await reportLoadAction(roId, mode);
     if (!r.ok) return;
     setRep(r.report);
     setNames(r.names);
@@ -53,7 +55,7 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
     // 저장본으로 먼저 열고, 그 차 한 대만 상품화 앱과 바로 맞춘 뒤 바뀐 게 있으면 다시 읽는다(대표 2026-12-11).
     // 다시 읽을 때 적던 결과·특이사항은 그대로 둔다(아래 reloadKeep)
     void load().then(async () => {
-      const s = await reportSyncAction(roId, phone);
+      const s = await reportSyncAction(roId, mode);
       if (s.ok && s.changed) await reloadKeep();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -74,7 +76,8 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
         const body = video ? f : (await shrink(f)).blob;
         const fd = new FormData();
         fd.set("roId", roId);
-        if (phone) fd.set("phone", "1");
+        if (board) fd.set("phone", "board");
+        else if (phone) fd.set("phone", "1");
         fd.set("key", key);
         fd.set("takenAt", String(f.lastModified || Date.now()));
         fd.set("file", body, video ? "video.mp4" : "photo.webp");
@@ -90,7 +93,7 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
   };
 
   const remove = async (key: string, path: string) => {
-    const r = await reportMediaRemoveAction(roId, key, path, phone);
+    const r = await reportMediaRemoveAction(roId, key, path, mode);
     if (!r.ok) return setMsg({ ok: false, text: r.error });
     setBig(null);
     setRep((cur) => (cur ? { ...cur, items: cur.items.map((i) => (i.key === key ? { ...i, media: i.media.filter((m) => m.path !== path) } : i)) } : cur));
@@ -102,7 +105,7 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
     const edits: ReportEdit[] = rep.items
       .filter((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo))
       .map((i) => ({ key: i.key, result: draft[i.key].result, memo: draft[i.key].memo, orig: orig[i.key] ?? { result: "", memo: "" } }));
-    const r = await reportSaveAction(roId, edits, phone);
+    const r = await reportSaveAction(roId, edits, mode);
     setSaving(false);
     if (!r.ok) return setMsg({ ok: false, text: r.error });
     setMsg({ ok: true, text: r.msg });

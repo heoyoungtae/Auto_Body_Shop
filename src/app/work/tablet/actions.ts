@@ -108,16 +108,18 @@ function phoneId(cfg: Cfg, user: U) {
   return user.id;
 }
 
-async function reporter(phone = false) {
+/** 누가 쓰나: false = 태블릿(고른 이름), true = 휴대폰(본인), "board" = 사무실 작업 보드(로그인한 본인, 대표 2026-12-11) */
+type Mode = boolean | "board";
+async function reporter(phone: Mode = false) {
   const user = await requireUser();
   const db = await getDb();
   const cfg = await loadTablet(db);
-  const id = phone ? phoneId(cfg, user) : await tabletId(cfg, user);
-  if (!phone) await keep(id);
+  const id = phone === "board" ? user.id : phone ? phoneId(cfg, user) : await tabletId(cfg, user);
+  if (phone === false) await keep(id);
   return { db, actor: { id, roles: await rolesOfUser(db, id) }, by: id };
 }
 
-export async function reportLoadAction(roId: string, phone = false): Promise<R<{ report: WorkReportView; names: Record<string, string> }>> {
+export async function reportLoadAction(roId: string, phone: Mode = false): Promise<R<{ report: WorkReportView; names: Record<string, string> }>> {
   try {
     const { db } = await reporter(phone);
     const report = await loadWorkReport(db, roId);
@@ -130,7 +132,7 @@ export async function reportLoadAction(roId: string, phone = false): Promise<R<{
 }
 
 /** 결과보고서 창을 열 때 그 차 한 대만 상품화 앱과 바로 맞춘다(대표 2026-12-11 "열 때는 즉시 동기화"). 창은 먼저 열고, 바뀐 게 있으면 다시 읽는다 */
-export async function reportSyncAction(roId: string, phone = false): Promise<R<{ changed: boolean }>> {
+export async function reportSyncAction(roId: string, phone: Mode = false): Promise<R<{ changed: boolean }>> {
   try {
     const { db } = await reporter(phone);
     const r = await syncReportNow(db, { roId });
@@ -140,7 +142,7 @@ export async function reportSyncAction(roId: string, phone = false): Promise<R<{
   }
 }
 
-export async function reportSaveAction(roId: string, edits: ReportEdit[], phone = false): Promise<R<{ msg: string }>> {
+export async function reportSaveAction(roId: string, edits: ReportEdit[], phone: Mode = false): Promise<R<{ msg: string }>> {
   try {
     const { db, actor, by } = await reporter(phone);
     const r = await saveWorkReport(db, actor, by, roId, edits);
@@ -153,7 +155,7 @@ export async function reportSaveAction(roId: string, edits: ReportEdit[], phone 
 
 export async function reportMediaAction(form: FormData): Promise<R<{ path: string; kind: "photo" | "video" }>> {
   try {
-    const { db, actor, by } = await reporter(form.get("phone") === "1");
+    const { db, actor, by } = await reporter(form.get("phone") === "board" ? "board" : form.get("phone") === "1");
     const file = form.get("file");
     if (!(file instanceof Blob)) throw new UserError("사진을 고르지 않았습니다");
     const t = Number(form.get("takenAt"));
@@ -164,7 +166,7 @@ export async function reportMediaAction(form: FormData): Promise<R<{ path: strin
   }
 }
 
-export async function reportMediaRemoveAction(roId: string, key: string, path: string, phone = false): Promise<R<object>> {
+export async function reportMediaRemoveAction(roId: string, key: string, path: string, phone: Mode = false): Promise<R<object>> {
   try {
     const { db, actor, by } = await reporter(phone);
     await removeReportMedia(db, actor, by, roId, key, path);

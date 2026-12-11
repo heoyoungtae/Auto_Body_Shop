@@ -10,6 +10,7 @@ import type { JamCfg } from "@/modules/repair/parts-task";
 import { clockText, MOUTH_PATH } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
 import { boardAction } from "./actions";
+import { SideButton } from "./board-report";
 
 type Actor = Parameters<typeof chipAction>[0] & { id: string };
 
@@ -42,6 +43,7 @@ export function BoardGrid({
   now,
   jamCfg,
   reports,
+  nobody,
 }: {
   cars: BoardCar[];
   tasks: string[];
@@ -52,6 +54,8 @@ export function BoardGrid({
   jamCfg: JamCfg;
   /** 결과보고서 요약(수리 건 id → 테크베이·요청 항목 수·미입력 수·사진 수) */
   reports: Map<string, { techbay: boolean; items: number; none: number; media: number }>;
+  /** 혼자 맡을 수 있는 사람이 없는 작업(막히는 곳, 대표 2026-12-06) */
+  nobody: string[];
 }) {
   const all = cars.flatMap((c) => c.cells.map((x) => ({ x, a: chipAction(user, x, c.rsc) })));
   const count = {
@@ -97,6 +101,15 @@ export function BoardGrid({
                       <span className="text-sm font-bold">{SHORT[t] ?? processLabel(t)}</span>
                       {j && <Mouth level={j.level} />}
                     </div>
+                    {nobody.includes(t) && (
+                      <Link
+                        href="/staff/competency"
+                        className="mt-0.5 block text-center text-[10px] font-normal text-[var(--danger)] hover:underline"
+                        title="역량표에서 이 작업을 혼자 맡을 수 있는 사람이 없습니다. 잡으면 공장장에게 알림이 갑니다"
+                      >
+                        맡을 사람 없음
+                      </Link>
+                    )}
                   </th>
                 );
               })}
@@ -147,7 +160,7 @@ export function BoardGrid({
                     </td>
                   ))}
                   <td className="border-t border-[var(--line-strong)] py-1.5 pl-2 align-middle group-data-[odd='1']:bg-[var(--surface-2)]">
-                    <SideButton rsc={c.rsc} r={reports.get(c.roId) ?? null} />
+                    <SideButton roId={c.roId} plate={c.plateNo} rsc={c.rsc} r={reports.get(c.roId) ?? null} />
                   </td>
                 </tr>
               );
@@ -159,42 +172,6 @@ export function BoardGrid({
         </p>
       </div>
     </>
-  );
-}
-
-/** 차 줄 오른쪽(태블릿과 같음): 테크베이 차 = 결과보고서(요 N건 · 미입력 N), 일반 고객 차 = 사진 */
-function SideButton({ rsc, r }: { rsc: boolean; r: { techbay: boolean; items: number; none: number; media: number } | null }) {
-  const techbay = r?.techbay ?? rsc;
-  return (
-    <button
-      type="button"
-      className="flex h-[60px] w-full flex-col items-center justify-center gap-0.5 rounded-xl border font-bold hover:brightness-95"
-      style={techbay ? { background: "var(--accent-soft)", borderColor: "var(--accent)", color: "var(--accent)", fontSize: 16 } : { background: "var(--surface-2)", borderColor: "var(--line-strong)", fontSize: 15 }}
-      title={techbay ? "결과보고서 창(태블릿과 같은 창)" : "사진 창(태블릿과 같은 창)"}
-    >
-      {techbay ? (
-        <>
-          결과보고서
-          <span className="text-[11px] font-medium text-[var(--muted)]">
-            {r ? (
-              <>
-                요 {r.items}건 · 미입력 <b style={{ color: r.none ? "var(--warn)" : "var(--ok)" }}>{r.none}</b>
-              </>
-            ) : (
-              "요청 줄 확인 전"
-            )}
-          </span>
-        </>
-      ) : (
-        <>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-            <path d="M3 8h4l2-3h6l2 3h4v11H3z" />
-            <circle cx="12" cy="13" r="4" />
-          </svg>
-          <span className="text-[11px] font-medium text-[var(--muted)]">사진{r?.media ? ` ${r.media}` : ""}</span>
-        </>
-      )}
-    </button>
   );
 }
 
