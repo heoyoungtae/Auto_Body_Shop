@@ -46,7 +46,7 @@ export type TCar = {
   late: boolean;
   rsc: boolean;
   colorCode: string | null;
-  report: { techbay: boolean; items: number; none: number; media: number } | null;
+  report: { techbay: boolean; items: number; none: number; media: number; done?: boolean } | null;
   rows: { part: string; cells: (TCell | null)[] }[];
 };
 type Worker = { id: string; name: string; skills: string[]; inToday: boolean };
@@ -769,7 +769,8 @@ function SideButton({ car, me, onOpen }: { car: TCar; me: boolean; onOpen: () =>
       {techbay ? (
         <>
           결과보고서
-          <span className="text-[11px] font-medium text-[var(--muted)]">{r ? `요 ${r.items}건 · 미입력 ${r.none}` : "요청 줄 확인 전"}</span>
+          {/* 상품화 완료(대표 2026-12-11): 잠긴 차는 미입력 대신 '상품화 완료' */}
+          <span className="text-[11px] font-medium" style={{ color: r?.done ? "var(--ok)" : "var(--muted)" }}>{r?.done ? "✓ 상품화 완료" : r ? `요 ${r.items}건 · 미입력 ${r.none}` : "요청 줄 확인 전"}</span>
         </>
       ) : (
         <>
@@ -979,7 +980,7 @@ function PhoneBody(p: {
         {p.cars.map((car) => {
           const r = car.report;
           const techbay = r?.techbay ?? car.rsc;
-          const left = techbay && r ? r.none : 0;
+          const left = techbay && r && !r.done ? r.none : 0;
           return (
             <section key={car.id} id={`car-${car.id}`} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5" style={p.blocked ? { filter: "brightness(.5) saturate(.6)" } : undefined}>
               {/* 한 줄: 차량번호(누르면 견적 항목) · 차종(제조사·연식 뺌) · 컬러코드 · 출고, 오른쪽 카메라 */}
@@ -1005,12 +1006,13 @@ function PhoneBody(p: {
                   onClick={() => p.onReport(car)}
                   className="relative grid h-[30px] w-[34px] shrink-0 place-items-center rounded-lg border"
                   style={techbay ? { background: "var(--accent-soft)", borderColor: "var(--accent)", color: "var(--accent)" } : { background: "var(--surface-2)", borderColor: "var(--line-strong)" }}
-                  aria-label={techbay ? `결과보고서${r ? ` · 요 ${r.items}건 · 미입력 ${r.none}` : ""}` : `수리 사진${r?.media ? ` ${r.media}장` : ""}`}
+                  aria-label={techbay ? `결과보고서${r?.done ? " · 상품화 완료" : r ? ` · 요 ${r.items}건 · 미입력 ${r.none}` : ""}` : `수리 사진${r?.media ? ` ${r.media}장` : ""}`}
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                     <path d="M3 8h4l2-3h6l2 3h4v11H3z" />
                     <circle cx="12" cy="13" r="4" />
                   </svg>
+                  {techbay && r?.done && <span className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full text-[10px] font-extrabold text-white" style={{ background: "var(--ok)" }} aria-hidden>✓</span>}
                   {left > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full px-[3px] text-[10px] font-extrabold" style={{ background: "var(--warn)", color: "#2a1a00" }}>{left}</span>}
                 </button>
               </div>

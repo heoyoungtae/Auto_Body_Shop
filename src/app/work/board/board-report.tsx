@@ -14,7 +14,7 @@ export function SideButton({
   roId: string;
   plate: string;
   rsc: boolean;
-  r: { techbay: boolean; items: number; none: number; media: number } | null;
+  r: { techbay: boolean; items: number; none: number; media: number; done?: boolean } | null;
 }) {
   const techbay = r?.techbay ?? rsc;
   const [open, setOpen] = useState(false);
@@ -29,7 +29,7 @@ export function SideButton({
           techbay
             ? {
                 background: "var(--accent-soft)",
-                borderColor: "var(--accent)",
+                borderColor: r?.done ? "var(--ok)" : "var(--accent)",
                 color: "var(--accent)",
                 fontSize: 16,
               }
@@ -41,7 +41,9 @@ export function SideButton({
         }
         title={
           techbay
-            ? "결과보고서 창(태블릿과 같은 창)"
+            ? r?.done
+              ? "상품화 완료된 차(결과보고서 보기만)"
+              : "결과보고서 창(태블릿과 같은 창)"
             : "사진 창(태블릿과 같은 창)"
         }
       >
@@ -49,7 +51,10 @@ export function SideButton({
           <>
             결과보고서
             <span className="text-[11px] font-medium text-[var(--muted)]">
-              {r ? (
+              {r?.done ? (
+                // 상품화 완료(대표 2026-12-11 "작업 보드에서 상품화 완료 여부 표시")
+                <b style={{ color: "var(--ok)" }}>✓ 상품화 완료</b>
+              ) : r ? (
                 <>
                   요 {r.items}건 · 미입력{" "}
                   <b style={{ color: r.none ? "var(--warn)" : "var(--ok)" }}>

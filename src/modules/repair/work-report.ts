@@ -14,7 +14,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } fro
 import { partLabel } from "./body-map";
 import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
-import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho } from "./tablet-rules";
+import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho, type SpCompleteWho } from "./tablet-rules";
 import { isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
 
 type Actor = { id: string; roles: Role[] };
@@ -52,6 +52,12 @@ async function sourceItems(db: Db, roId: string): Promise<{ techbay: boolean; it
   return { techbay: false, items: ds.map((d) => ({ key: `dmg:${d.id}`, no: d.seq, type: "", content: [partLabel(d.part), d.subPart].filter(Boolean).join(" "), result: "", memo: "", media: [] })) };
 }
 
+/** 상품화 앱 상태가 상품화 완료인가(우리가 마지막으로 읽은 값) */
+async function spDoneOf(db: Db, roId: string) {
+  const o = await techbayOrderOfRo(db, roId);
+  return (o?.payload as { live?: { status?: string } } | null)?.live?.status === "completed";
+}
+
 /**
  * 고칠 수 없는 차(대표 2026-12-11 "진행 중인 건에만. 상품화 완료·출고 건은 수정/삭제 불가"): 출고·취소된 수리 건, 상품화 앱 상태가 상품화 완료.
  * 까닭 글, 고칠 수 있으면 null
@@ -71,7 +77,7 @@ async function assertOpen(db: Db, roId: string) {
   if (why) throw new UserError(why);
 }
 
-export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; updatedAt: string | null };
+export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spDone: boolean; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; updatedAt: string | null };
 
 export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportView> {
   const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
@@ -84,6 +90,8 @@ export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportVi
   return {
     locked,
     mediaDrop: cfg.mediaDrop,
+    spComplete: cfg.spComplete,
+    spDone: src.techbay && (await spDoneOf(db, roId)),
     stages,
     roId,
     plate: ro.plate,
@@ -208,12 +216,15 @@ export async function removeReportMedia(db: Db, actor: Actor, by: string, roId: 
   await writeAudit(db, { actorId: actor.id, action: "work.report_media_remove", entityType: "repair_order", entityId: roId, before: { key, path, by: m.by, ...(m.src === "sp" ? { src: "sp" } : {}) }, after: { by } });
 }
 
+/** 차 줄 오른쪽 단추 글 재료. done = 상품화 앱 상품화 완료(대표 2026-12-11 "작업 보드에서 상품화 완료 여부 표시") */
+export type ReportSummary = { techbay: boolean; items: number; none: number; media: number; done: boolean };
+
 /** 차 줄 오른쪽 단추 글(대표 시안 '요 2건 · 미입력 1', 일반 고객 차는 '사진') */
 export async function reportSummaries(db: Db, roIds: string[]) {
-  const out = new Map<string, { techbay: boolean; items: number; none: number; media: number }>();
+  const out = new Map<string, ReportSummary>();
   for (const id of roIds) {
     const r = await loadWorkReport(db, id).catch(() => null);
-    if (r) out.set(id, { techbay: r.techbay, items: r.items.length, none: r.items.filter((i) => !i.result).length, media: r.items.reduce((n, i) => n + i.media.length, 0) });
+    if (r) out.set(id, { techbay: r.techbay, items: r.items.length, none: r.items.filter((i) => !i.result).length, media: r.items.reduce((n, i) => n + i.media.length, 0), done: r.spDone });
   }
   return out;
 }

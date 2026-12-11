@@ -53,7 +53,7 @@ export function BoardGrid({
   now: Date;
   jamCfg: JamCfg;
   /** 결과보고서 요약(수리 건 id → 테크베이·요청 항목 수·미입력 수·사진 수) */
-  reports: Map<string, { techbay: boolean; items: number; none: number; media: number }>;
+  reports: Map<string, { techbay: boolean; items: number; none: number; media: number; done?: boolean }>;
   /** 혼자 맡을 수 있는 사람이 없는 작업(막히는 곳, 대표 2026-12-06) */
   nobody: string[];
 }) {

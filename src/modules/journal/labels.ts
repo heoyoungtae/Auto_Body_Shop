@@ -600,6 +600,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "portal.sync": "테크베이 상품화 앱에 입고완료 보냄",
   "portal.refresh": "테크베이 주문 바뀐 내용 반영함",
   "portal.sync_fail": "테크베이 상품화 앱에 입고완료 못 보냄",
+  "portal.complete": "테크베이 상품화 앱에 상품화 완료 보냄",
   "payment.reverse": "수납 취소 전표",
   "ar.follow": "미수 독촉",
   "expense.create": "지출 결의",
