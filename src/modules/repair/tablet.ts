@@ -19,7 +19,7 @@ import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 import { PART_TASKS } from "./parts-task";
 import { finishCells, startCells, WorkError } from "./work";
 import { processLabel } from "./work-rules";
-import { normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
+import { mayTakeover, normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
 import { rscTap } from "./tablet-rsc";
 
 const KEY = "work.tablet";
@@ -169,15 +169,21 @@ export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null 
 }
 
 /** 끝: 자주 검사는 간소화 '모두 이상 없음'이 켜져 있을 때만 한 번에(꺼져 있으면 작업 공정 화면에서) */
-export async function tabletFinish(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
+export async function tabletFinish(db: Db, t: Tap & { takeover?: boolean }, now = new Date(), f?: typeof fetch) {
   const c = await cellOf(db, t.woId, t.cellId);
   const checks = await boardChecks(db, c.process, now);
   if (!checks) throw new WorkError(`${processLabel(c.process)}은(는) 자주 검사를 작업 공정 화면에서 확인하고 끝냅니다(간소화 '모두 이상 없음'이 꺼져 있음)`);
-  const sent = c.endedAt ? false : await rscTap(db, await loadTablet(db), t.woId, c, "finish", t.worker.id, null, f, now);
+  const cfg = await loadTablet(db);
+  // 이어 받아 끝내기(대표 2026-12-11, 설정 › 작업장 태블릿): 남이 시작한 작업 중 칸. 시작 시각·시작한 사람은 그대로, 담당·끝낸 사람은 이어 받은 사람
+  const from = t.takeover && c.process !== "parts" && c.startedAt && !c.endedAt && c.assignee && c.assignee !== t.worker.id ? c.assignee : null;
+  if (t.takeover && !from) throw new WorkError("이어 받을 칸이 아닙니다(화면을 새로 보세요)");
+  if (from && !mayTakeover(cfg, can(t.worker, "work.assign"))) throw new WorkError("남이 시작한 칸을 이어 받아 끝내는 것은 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허용한 사람만 합니다");
+  const sent = c.endedAt ? false : await rscTap(db, cfg, t.woId, c, from ? "takeover" : "finish", t.worker.id, null, f, now);
+  if (from) await db.update(workStep).set({ assignee: t.worker.id }).where(eq(workStep.id, c.id));
   const r = await finishCells(db, t.worker, t.woId, c.process, [t.cellId], { checks, detail: {}, note: "" }, now);
   // 부품 칸 끝 = 부품 도착(대표 2026-12-10). 그 칸 견적 줄의 발주 줄에 도착 시각·누른 사람. 입고 검수는 사무실이 따로
   const arrived = c.process === "parts" ? await markArrived(db, c.lineIds, t.worker.id, now) : [];
-  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "finish", worker: t.worker.id, ...(arrived.length ? { arrived } : {}), ...(sent ? { rsc: true } : {}) } });
+  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: from ? "takeover" : "finish", worker: t.worker.id, ...(from ? { from } : {}), ...(arrived.length ? { arrived } : {}), ...(sent ? { rsc: true } : {}) } });
   return r;
 }
 

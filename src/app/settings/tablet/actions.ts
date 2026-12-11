@@ -19,6 +19,7 @@ export async function saveTabletAction(form: FormData) {
     if (v) zones[p] = v;
   }
   const mode = s(form, "rscSend");
+  const take = s(form, "takeover");
   try {
     await saveTablet(await getDb(), user, {
       on: sw.has("on"),
@@ -33,6 +34,7 @@ export async function saveTabletAction(form: FormData) {
       idleMin: Number(s(form, "idleMin")) || 3,
       failStop: Number(s(form, "failStop")) || 2,
       rscSend: mode === "pilot" || mode === "all" ? mode : "off",
+      takeover: take === "off" || take === "all" ? take : "boss",
       zones,
     });
   } catch (e) {
