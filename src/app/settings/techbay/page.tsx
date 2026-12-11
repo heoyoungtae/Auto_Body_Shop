@@ -29,6 +29,7 @@ import { ShareConfigCard } from "./share-card";
 import { loadShareConfig } from "@/modules/money/share";
 import { healthInfo } from "@/modules/partner/sync-health";
 import { SyncCard, type SyncInfo } from "./sync-card";
+import { floorSyncState } from "@/modules/dashboard/floor-store";
 import { loadSync, workNow } from "@/modules/partner/sync-timing";
 import { techbaySyncState } from "@/modules/partner/service";
 import { followOpts, followState } from "@/modules/partner/rsc-follow-state";
@@ -153,8 +154,14 @@ async function rulesCard(db: Awaited<ReturnType<typeof getDb>>, user: Awaited<Re
 async function syncInfo(db: Awaited<ReturnType<typeof getDb>>): Promise<SyncInfo> {
   const now = new Date();
   const t = await loadSync(db);
-  const [sp, o, st, rsc] = await Promise.all([techbaySyncState(db), followOpts(db), followState(db), rscInfo(db)]);
+  const [sp, o, st, rsc, watch, floor] = await Promise.all([techbaySyncState(db), followOpts(db), followState(db), rscInfo(db), techbayWatchInfo(db), floorSyncState(db)]);
+  const rscOk = !!rsc.username && rsc.hasPassword;
   return {
+    more: {
+      spNew: { on: watch.on && sp.connected, last: watch.lastTry, ok: watch.lastOk, fails: 0 },
+      rscFill: { on: rsc.fill.on && rscOk, last: rsc.lastFillTry, ok: rsc.lastFillTry, fails: 0 },
+      floor: { on: floor.on, last: floor.last, ok: floor.last, fails: 0 },
+    },
     t,
     work: await workNow(db, t, now),
     now: now.toISOString(),

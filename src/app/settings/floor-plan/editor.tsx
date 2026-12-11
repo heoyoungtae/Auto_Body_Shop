@@ -270,9 +270,8 @@ export function PlanEditor({
               </div>
             )}
           </F>
-          <F help="fp.alertEvery">{(id) => <input id={id} data-assist="group" className={input} type="number" min={1} max={60} value={plan.alert.every} onChange={(e) => setAlert({ every: Number(e.target.value) || 5 })} />}</F>
           <F help="fp.emptyMin">{(id) => <input id={id} data-assist="group" className={input} type="number" min={5} max={1440} value={plan.alert.emptyMin} onChange={(e) => setAlert({ emptyMin: Number(e.target.value) || 30 })} />}</F>
-          <p className="text-xs text-[var(--muted)]">영업일에 시작~끝 시각 사이에만 살펴봅니다. 같은 차·같은 빈 방은 한 번만 알립니다.</p>
+          <p className="text-xs text-[var(--muted)]">영업일에 시작~끝 시각 사이에만 살펴봅니다. 살펴보는 간격은 설정 › 테크베이 › 동기화 시간에서 정합니다. 같은 차·같은 빈 방은 한 번만 알립니다.</p>
         </fieldset>
 
         {canEdit && (

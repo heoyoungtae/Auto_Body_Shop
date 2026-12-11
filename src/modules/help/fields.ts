@@ -3174,7 +3174,6 @@ export const FIELD_HELP = {
   "fp.alertOn": { label: "알림 켬", hint: "오래 머묾·빈 방 알림", detail: "켜면 영업일, 시작~끝 시각 사이에 정한 간격마다 현황을 살펴 알립니다. 같은 차·같은 빈 방은 한 번만 알립니다." },
   "fp.alertRoles": { label: "받는 사람", hint: "역할별", detail: "이 역할의 직원 모두에게 앱 알림(홈 화면에 둔 직원 앱이면 푸시)이 갑니다." },
   "fp.alertTime": { label: "알림 시각", hint: "시작~끝", detail: "이 시각 사이에만 살펴봅니다. 휴무일에는 살펴보지 않습니다." },
-  "fp.alertEvery": { label: "살펴보는 간격(분)", hint: "1~60분", detail: "이 간격마다 관제를 읽고 현황을 살핍니다. 너무 짧으면 관제를 자주 읽습니다." },
   "fp.emptyMin": { label: "비어 있음 알림(분 넘게)", hint: "5~1440분", detail: "'비어 있으면 알림'을 켠 구역이 이 시간보다 오래 비면 알립니다." },
   "wp.fromPlan": {
     label: "등록",
@@ -6894,11 +6893,6 @@ export const FIELD_HELP = {
     label: "채우고 알릴 것",
     hint: "고른 것만 합니다. 이미 적힌 값은 바꾸지 않고 다르면 공장장·상담원에게 알립니다",
   },
-  "rsc.fillEvery": {
-    label: "읽는 간격",
-    hint: "입고완료 뒤 이 간격마다 관제를 읽습니다(관제에 차가 생기기까지 10분~2시간 걸림)",
-    example: "10",
-  },
   "rsc.fillHours": {
     label: "읽는 기간",
     hint: "입고완료 뒤 이 시간까지 읽고, 그 뒤로는 현황표를 뽑을 때만 읽습니다",
@@ -7033,11 +7027,6 @@ export const FIELD_HELP = {
     label: "감시 끝",
     hint: "이 시각부터는 감시하지 않습니다. 23:59로 두면 자정까지 감시합니다(처음 값, 00:00~23:59 = 24시간)",
     example: "23:59",
-  },
-  "portal.watchEvery": {
-    label: "감시 간격",
-    hint: "몇 분마다 읽을지(1~60분). 짧을수록 빨리 알지만 그쪽 서버를 자주 부릅니다",
-    example: "5",
   },
   "tb.healthAt": {
     label: "매일 점검 시각",

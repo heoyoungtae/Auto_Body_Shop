@@ -180,6 +180,13 @@ export async function lastRscLocs(db: Db) {
   return (await load<State>(db, STATE))?.rscLocs ?? [];
 }
 
+/** 동기화 시간 탭: 배치도 알림 켬 여부·마지막으로 살펴본 때 */
+export async function floorSyncState(db: Db) {
+  const { plan } = await loadPlan(db);
+  const st = await load<State>(db, STATE);
+  return { on: plan.alert.on && plan.zones.some((q) => q.alertEmpty || q.stayMin > 0), last: st?.lastTick ?? null };
+}
+
 /** 알림 살펴볼 때인가: 켜짐·영업일·시작~끝 시각·간격 */
 export async function floorDue(db: Db, plan: FloorPlan, now: Date) {
   const a = plan.alert;
@@ -188,7 +195,11 @@ export async function floorDue(db: Db, plan: FloorPlan, now: Date) {
   if (hm < a.from || hm >= a.to) return false;
   if (!isBusinessDay(await loadShopCalendar(db), seoulDate(now))) return false;
   const st = await load<State>(db, STATE);
-  return !(st?.lastTick && now.getTime() - Date.parse(st.lastTick) < a.every * 60_000 - 20_000);
+  // 간격은 설정 › 테크베이 › 동기화 시간 '배치도 머묾·빈 방 살펴보기'(점검 ⑧, 공통 기준 3)
+  const { loadSync, workNow } = await import("@/modules/partner/sync-timing");
+  const { isDue } = await import("@/modules/partner/sync-timing-rules");
+  const t = await loadSync(db);
+  return isDue(t, "floor", await workNow(db, t, now), st?.lastTick, 0, now);
 }
 
 /** 오래 머묾·빈 방 알림 문장(같은 일은 한 번만: 머문 시작·빈 시작 때를 키에 넣음) */

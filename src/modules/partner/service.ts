@@ -238,6 +238,7 @@ let intakeCache: {
 } | null = null;
 export const clearIntakeCache = () => {
   intakeCache = null;
+  briefCache.clear();
 };
 export async function techbayIntakeOrders(db: Db, actor: Actor, f?: typeof fetch) {
   must(actor);
@@ -444,6 +445,17 @@ export async function techbayWaitingCount(db: Db, actor: Actor, f?: typeof fetch
  *  한 번에 상세는 최대 40건. 읽은 상태는 주문 payload.live 에 남긴다. 로그인 안 됐거나 읽지 못하면 null(화면은 예전 상태 그대로) */
 /** 화면에 들어올 때 저절로 하는 갱신은 이 시간 안에 한 번만(점검 4번), 입고완료 주문 상세는 이 시간 안에 다시 읽지 않는다(↻ 누르면 다시) */
 const REFRESH_REUSE_MS = 3 * 60_000;
+/** 같은 상품화 목록을 1분 틱 안에서 두 번 읽지 않게(상태 읽기·새 주문 감시가 같은 두 목록을 봄, 점검 ⑧). 시험(f 넘김)에선 안 씀 */
+const BRIEF_REUSE_MS = 50_000;
+type Brief = { id: string; plate: string; at: string; mark: string }[];
+const briefCache = new Map<string, { t: number; rows: Brief }>();
+async function briefs(c: { listBrief: (s: "requested" | "reception_completed") => Promise<Brief | null> }, status: "requested" | "reception_completed", f: typeof fetch | undefined, fresh = false): Promise<Brief | null> {
+  const hit = briefCache.get(status);
+  if (!f && !fresh && hit && Date.now() - hit.t < BRIEF_REUSE_MS) return hit.rows;
+  const rows = await c.listBrief(status);
+  if (rows && !f) briefCache.set(status, { t: Date.now(), rows });
+  return rows;
+}
 /** 다시 읽기 기준(설정 › 테크베이 › 동기화 시간): detailMs=상태 그대로인 입고완료 주문을 다시 읽는 간격(null=다시 안 읽음), batch=한 번에 상세 수 */
 type RefreshOpts = { detailMs: number | null; batch: number };
 async function refreshOpts(db: Db, now: Date): Promise<RefreshOpts> {
@@ -467,7 +479,8 @@ export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetc
  */
 async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | undefined, now: Date, force: boolean, opt: RefreshOpts): Promise<{ at: string; changed: number; read: number } | null> {
   const c = await techbayClient(db, actorId, f);
-  const [req, rec] = [await c.listBrief("requested"), await c.listBrief("reception_completed")];
+  // 화면 ↻(force)는 늘 새로 읽고, 백그라운드는 방금(같은 1분 틱) 읽은 목록을 같이 쓴다(점검 ⑧)
+  const [req, rec] = [await briefs(c, "requested", f, force), await briefs(c, "reception_completed", f, force)];
   if (!req || !rec) return null;
   const at = now.toISOString();
   const reqSet = new Set(req.map((x) => x.id));
@@ -1011,14 +1024,16 @@ export async function techbayWatchSettings(
     roles: string[];
     from: string;
     to: string;
-    every: number;
+    every?: number;
     stateEvery?: number;
   },
 ) {
   must(actor);
   if (!HM.test(input.from) || !HM.test(input.to)) throw new PortalError("감시 시간은 '08:00'처럼 시:분으로 적어 주세요");
   if (input.from >= input.to) throw new PortalError("감시 끝 시각은 시작 시각보다 늦어야 합니다");
-  const every = Math.round(Number(input.every));
+  // 감시 간격은 동기화 시간으로 옮김(점검 ⑧). 예전 값은 동기화 시간을 저장하기 전까지 쓰려고 그대로 둔다
+  const prev = watchSettingsOf((await loadConf(db)).watch).every;
+  const every = input.every === undefined || !Number.isFinite(input.every) ? prev : Math.round(input.every);
   if (!(every >= 1 && every <= 60)) throw new PortalError("감시 간격은 1분에서 60분 사이로 적어 주세요");
   const stateEvery = input.stateEvery === undefined || !Number.isFinite(input.stateEvery) ? undefined : Math.round(input.stateEvery);
   if (stateEvery !== undefined && !(stateEvery >= 0 && stateEvery <= 240)) throw new PortalError("입고한 주문 상태 읽기 간격은 0(읽지 않음)에서 240분 사이로 적어 주세요");
@@ -1072,7 +1087,9 @@ export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetc
   const st = watchSettingsOf(w);
   if (!st.on) return { ran: false as const, why: "off" };
   if (!(await inWatchHours(db, w, now))) return { ran: false as const, why: "closed" };
-  if (w?.lastTry && now.getTime() - Date.parse(w.lastTry) < st.every * 60_000 - 20_000) return { ran: false as const, why: "wait" };
+  // 간격은 설정 › 테크베이 › 동기화 시간 '상품화 새 주문 감시'(점검 ⑧, 공통 기준 3)
+  const t = await loadSync(db);
+  if (!isDue(t, "spNew", await workNow(db, t, now), w?.lastTry, w?.fails ?? 0, now)) return { ran: false as const, why: "wait" };
   await saveWatch(db, { lastTry: now.toISOString() }, null);
   const day = seoulDate(now);
   let list: { id: string; plate: string; at: string }[] | null;
@@ -1080,9 +1097,9 @@ export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetc
   const rule = await missedRule(db);
   try {
     const c = await techbayClient(db, null, f);
-    list = await c.listBrief("requested");
+    list = await briefs(c, "requested", f);
     // 놓친 건(대표 2026-12-03): 상품화 앱에서 누가 먼저 입고완료를 누르면 상품화접수 목록에서 빠지므로 입고완료 목록도 본다
-    if (list && rule.since) late = await c.listBrief("reception_completed");
+    if (list && rule.since) late = await briefs(c, "reception_completed", f);
   } catch (e) {
     // 모양이 바뀜(예고 없는 업데이트, 대표 2026-12-07): 기다리지 않고 바로 대표에게
     if (e instanceof TechbayShapeError) {

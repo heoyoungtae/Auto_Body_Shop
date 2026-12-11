@@ -36,7 +36,7 @@ export async function techbayAction(form: FormData) {
         msg = "테크베이에 연결했습니다";
         break;
       case "watch":
-        await techbayWatchSettings(db, user, { on: str(form, "on") === "1", roles: form.getAll("roles").map(String), from: str(form, "from"), to: str(form, "to"), every: Number(str(form, "every")), stateEvery: str(form, "stateEvery") === "" ? undefined : Number(str(form, "stateEvery")) });
+        await techbayWatchSettings(db, user, { on: str(form, "on") === "1", roles: form.getAll("roles").map(String), from: str(form, "from"), to: str(form, "to"), every: str(form, "every") === "" ? undefined : Number(str(form, "every")), stateEvery: str(form, "stateEvery") === "" ? undefined : Number(str(form, "stateEvery")) });
         msg = str(form, "on") === "1" ? "상품화 접수 감시를 켰습니다" : "상품화 접수 감시를 껐습니다";
         break;
       case "missed":

@@ -113,6 +113,7 @@ export async function rscInfo(db: Db) {
     sheet: { ...SHEET_DEFAULTS, ...(c.sheet ?? {}) },
     fill: { ...FILL_DEFAULTS, ...(c.fill ?? {}) },
     filledCount: Object.keys(c.filled ?? {}).length,
+    lastFillTry: c.lastFillTry ?? null,
   };
 }
 
@@ -283,13 +284,13 @@ export async function rscTest(db: Db, actor: Actor, f?: typeof fetch) {
   return `관제시스템을 읽었습니다: 공정 진행 중 ${n}대, 상품화 완료 ${r.cars.length - n}대`;
 }
 
-export async function rscFillSettings(db: Db, actor: Actor, fill: FillOpts) {
+export async function rscFillSettings(db: Db, actor: Actor, input: Omit<FillOpts, "every">) {
   mustOwner(actor);
-  if (!Number.isInteger(fill.every) || fill.every < 5 || fill.every > 120)
-    throw new UserError("읽는 간격은 5~120분입니다");
-  if (!Number.isInteger(fill.hours) || fill.hours < 1 || fill.hours > 24)
+  if (!Number.isInteger(input.hours) || input.hours < 1 || input.hours > 24)
     throw new UserError("읽는 기간은 1~24시간입니다");
   const before = (await rscInfo(db)).fill;
+  // 읽는 간격은 동기화 시간으로 옮김(점검 ⑧). 예전 값은 그대로 둬 동기화 시간을 저장하기 전까지 쓰게 한다
+  const fill: FillOpts = { ...input, every: before.every };
   await saveConf(db, { fill }, actor.id);
   await writeAudit(db, {
     actorId: actor.id,
@@ -329,11 +330,11 @@ export async function rscFillTick(db: Db, now = new Date(), f?: typeof fetch) {
   const c = await loadConf(db);
   const o = { ...FILL_DEFAULTS, ...(c.fill ?? {}) };
   if (!o.on || !c.username || !c.passwordEnc) return;
-  if (
-    c.lastFillTry &&
-    now.getTime() - Date.parse(c.lastFillTry) < o.every * 60_000 - 5_000
-  )
-    return;
+  // 간격은 설정 › 테크베이 › 동기화 시간 '관제 차량 정보 채우기'(점검 ⑧, 공통 기준 3)
+  const { loadSync, workNow } = await import("./sync-timing");
+  const { isDue } = await import("./sync-timing-rules");
+  const t = await loadSync(db);
+  if (!isDue(t, "rscFill", await workNow(db, t, now), c.lastFillTry, 0, now)) return;
   const want = await fillCandidates(db, o, c.filled ?? {}, now);
   if (!want.size) return;
   await saveConf(db, { lastFillTry: now.toISOString() }, null);

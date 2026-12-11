@@ -7,7 +7,9 @@
 //  1. 바뀐 것만 오간다: 읽은 내용 지문이 그대로면 우리 쪽에 다시 쓰지 않는다. 목록의 바뀐 표시(listMark)가 달라지면 곧바로 상세를 읽고,
 //     같아도 '결과보고서 다시 읽기' 간격마다는 읽는다(표시 칸을 실제 응답으로 확인하지 못해, 점검 ①).
 //  2. 같은 파일·같은 항목은 상대 번호로 알아본다(사진·동영상=상품화 파일 번호, 차=관제 차 번호). 이미 가진 번호는 다시 받지 않는다.
-//  3. 간격은 이 설정(설정 › 테크베이 › 동기화 시간) 한곳에서만 정한다. 다른 곳에 따로 간격을 두지 않는다.
+//  3. 간격은 이 설정(설정 › 테크베이 › 동기화 시간) 한곳에서만 정한다. 다른 곳에 따로 간격을 두지 않는다
+//     (상품화 새 주문 감시·관제 차량 정보 채우기·배치도 알림 간격도 점검 ⑧에서 이곳으로 옮김).
+//     같은 1분 틱 안에서 같은 상품화 목록은 한 번만 읽는다(service.ts briefs, 점검 ⑧ 목록 이중 읽기).
 //     사진·동영상 받기는 주문 상태 읽기(spState)가 결과보고서가 바뀐 것을 찾았을 때만 이어서 한다(따로 간격 없음).
 //  4. 보내기는 우리 앱에서 바뀐 것만, 누른 즉시(관제) 또는 다음 1분 틱(상품화)에.
 //  5. 지우기: 누가 빼나는 설정 › 작업장 태블릿 '사진 빼기'(대표 2026-12-11). 우리에서 빼면 상대에서도 빼고(상대에서 받은 것은 보내기가 켜져 있을 때만), 상대에서 빠지면 우리도 뺀다.
@@ -26,12 +28,21 @@ export type SyncTiming = {
   spDetail: Pace;
   /** 관제 공정·자리 읽기 */
   rsc: Pace;
+  /** 상품화 새 주문 감시(상품화접수 목록, 알림 시간·받을 사람은 상품화 접수 감시 탭) */
+  spNew: Pace;
+  /** 관제 차량 정보 채우기(입고완료 뒤 정한 시간 안의 차만) */
+  rscFill: Pace;
+  /** 배치도 머묾·빈 방 알림 살펴보기(알림 시각은 배치도 설정) */
+  floor: Pace;
   /** 한 번에 상세를 읽는 주문 수(나머지는 다음 차례) */
   batch: number;
   /** 실패하면 간격 늘리기 */
   slow: boolean;
 };
-export type SyncKind = "spState" | "spDetail" | "rsc";
+export type SyncKind = "spState" | "spDetail" | "rsc" | "spNew" | "rscFill" | "floor";
+export const SYNC_KINDS: SyncKind[] = ["spNew", "spState", "spDetail", "rsc", "rscFill", "floor"];
+/** 예전엔 각 화면에 따로 있던 간격(점검 ⑧에서 이곳으로 옮김). 동기화 시간에 아직 값이 없으면 예전 값을 근무·쉬는 시간 모두에 쓴다 */
+export type LegacyEvery = Partial<Record<"spNew" | "rscFill" | "floor", number>>;
 
 /** 가장 짧은 간격(분): 상대 서버를 너무 자주 두드리지 않게 */
 export const SYNC_MIN = 2;
@@ -42,6 +53,9 @@ export const SYNC_DEFAULTS: SyncTiming = {
   spState: { work: 5, off: 60 },
   spDetail: { work: 5, off: 0 },
   rsc: { work: 3, off: 30 },
+  spNew: { work: 5, off: 5 },
+  rscFill: { work: 10, off: 10 },
+  floor: { work: 5, off: 5 },
   batch: 40,
   slow: true,
 };
@@ -49,6 +63,9 @@ export const SYNC_LABEL: Record<SyncKind, string> = {
   spState: "상품화 주문 상태 읽기",
   spDetail: "상품화 결과보고서 다시 읽기",
   rsc: "관제 공정·자리 읽기",
+  spNew: "상품화 새 주문 감시",
+  rscFill: "관제 차량 정보 채우기",
+  floor: "배치도 머묾·빈 방 살펴보기",
 };
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -63,9 +80,13 @@ const paceOf = (v: unknown, d: Pace): Pace => {
   return { work: pace(o.work, d.work), off: pace(o.off, d.off) };
 };
 
-export function normSync(raw: unknown): SyncTiming {
+export function normSync(raw: unknown, legacy: LegacyEvery = {}): SyncTiming {
   const r = (raw ?? {}) as Partial<SyncTiming>;
   const D = SYNC_DEFAULTS;
+  const old = (k: keyof LegacyEvery): Pace => {
+    const v = Number(legacy[k]);
+    return Number.isFinite(v) && v > 0 ? { work: pace(v, D[k].work), off: pace(v, D[k].off) } : D[k];
+  };
   const b = Math.round(Number(r.batch));
   return {
     from: typeof r.from === "string" && HM.test(r.from) ? r.from : D.from,
@@ -73,6 +94,9 @@ export function normSync(raw: unknown): SyncTiming {
     spState: paceOf(r.spState, D.spState),
     spDetail: paceOf(r.spDetail, D.spDetail),
     rsc: paceOf(r.rsc, D.rsc),
+    spNew: r.spNew ? paceOf(r.spNew, D.spNew) : old("spNew"),
+    rscFill: r.rscFill ? paceOf(r.rscFill, D.rscFill) : old("rscFill"),
+    floor: r.floor ? paceOf(r.floor, D.floor) : old("floor"),
     batch: Number.isFinite(b) && b >= 5 && b <= 200 ? b : D.batch,
     slow: typeof r.slow === "boolean" ? r.slow : D.slow,
   };
@@ -82,7 +106,8 @@ export function normSync(raw: unknown): SyncTiming {
 export function checkSync(t: SyncTiming, input: Record<string, unknown>): string | null {
   for (const k of ["from", "to"] as const) if (!HM.test(String(input[k] ?? ""))) return "근무 시간은 08:00 처럼 적어 주세요";
   if (t.from >= t.to) return "근무 시간 끝이 시작보다 늦어야 합니다";
-  for (const k of ["spState", "spDetail", "rsc"] as const) {
+  for (const k of SYNC_KINDS) {
+    if (input[k] === undefined) continue; // 안 보낸 줄은 저장된 값(normSync) 그대로
     const p = (input[k] ?? {}) as Record<string, unknown>;
     for (const w of ["work", "off"] as const) {
       const n = Number(p[w]);

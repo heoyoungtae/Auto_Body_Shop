@@ -136,7 +136,7 @@ export function WatchCard({ watch, back }: { watch: Watch; back: string }) {
           </Badge>
           {watch.on && (
             <span className="text-xs text-[var(--muted)]">
-              영업일 {watchAllDay(watch) ? "24시간" : `${watch.from}~${watch.to}`}, {watch.every}분마다
+              영업일 {watchAllDay(watch) ? "24시간" : `${watch.from}~${watch.to}`}
               {watch.lastOk
                 ? ` · 마지막 확인 ${seoulDateTime(watch.lastOk)}`
                 : " · 아직 읽지 않음"}
@@ -183,17 +183,8 @@ export function WatchCard({ watch, back }: { watch: Watch; back: string }) {
             required
             defaultValue={watch.to}
           />
-          <NumberField
-            help="portal.watchEvery"
-            name="every"
-            unit="분"
-            min={1}
-            max={60}
-            required
-            defaultValue={watch.every}
-          />
           <p className="text-xs text-[var(--muted)]">
-            입고한 주문 상태·결과보고서를 읽는 간격은{" "}
+            새 주문 감시·입고한 주문 상태·결과보고서를 읽는 간격은{" "}
             <Link href="/settings/techbay?tab=sync" className="text-[var(--accent)] hover:underline">
               동기화 시간
             </Link>{" "}
