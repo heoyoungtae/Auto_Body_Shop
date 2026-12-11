@@ -9,7 +9,7 @@ import type { WorkReportItem } from "@/db/schema";
 import type { WorkReportView } from "@/modules/repair/work-report";
 import { itemWarn, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
 import { shrink } from "../../repairs/photo-slots";
-import { reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportSaveAction } from "./actions";
+import { reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportSaveAction, reportSyncAction } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
 type Draft = Record<string, { result: string; memo: string }>;
@@ -19,6 +19,10 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
   const [names, setNames] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Draft>({});
   const [orig, setOrig] = useState<Draft>({});
+  const origRef = useRef<Draft>({});
+  useEffect(() => {
+    origRef.current = orig;
+  }, [orig]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<Record<string, number>>({});
   const [saving, setSaving] = useState(false);
@@ -34,8 +38,25 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
     setDraft(d);
     setOrig(d);
   }, [roId, phone]);
+  /** 상품화 앱과 맞춘 뒤 다시 읽기: 사진·동영상만 새로 받고, 그사이 고르거나 적은 결과·특이사항은 그대로 둔다 */
+  const reloadKeep = async () => {
+    const r = await reportLoadAction(roId, phone);
+    if (!r.ok) return;
+    setRep(r.report);
+    setNames(r.names);
+    const fresh = Object.fromEntries(r.report.items.map((i) => [i.key, { result: i.result, memo: i.memo }]));
+    const o = origRef.current;
+    setDraft((d) => Object.fromEntries(Object.entries(fresh).map(([k, v]) => [k, d[k] && (d[k].result !== o[k]?.result || d[k].memo !== o[k]?.memo) ? d[k] : v])));
+    setOrig(fresh);
+  };
   useEffect(() => {
-    void load();
+    // 저장본으로 먼저 열고, 그 차 한 대만 상품화 앱과 바로 맞춘 뒤 바뀐 게 있으면 다시 읽는다(대표 2026-12-11).
+    // 다시 읽을 때 적던 결과·특이사항은 그대로 둔다(아래 reloadKeep)
+    void load().then(async () => {
+      const s = await reportSyncAction(roId, phone);
+      if (s.ok && s.changed) await reloadKeep();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && !cam && !big && onClose();

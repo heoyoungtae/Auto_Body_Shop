@@ -5,6 +5,8 @@
 //  → 항목 카드마다 세 칸(고른 칸만 색)·메모·사진, 구분(판금/도색 등)별 묶음, 항목 앞 요청 번호 '요N', 맨 위 개수 줄(부품대기·작업불가·작업완료·미입력 차례).
 //  사진 크게 보기는 휠·두 손가락 확대, 끌어 옮기기, 더블클릭 2배↔맞춤, 원본 크기, 새 탭, 아래 작은 사진 줄(서류 사진이 작아 못 읽던 것)
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { syncReportAction } from "./actions";
 import type { ResultItem } from "@/modules/partner/techbay";
 import { itemTodo, reportTodo, resultKind, workCounts, type ResultKind } from "@/modules/partner/report-todo";
 
@@ -24,6 +26,16 @@ type Kind = ResultKind;
 export function ReportDialog({ chip, title, report, orderId, reqNos }: { chip: ReactNode; title: string; report: Report; orderId: string; reqNos?: (number | null)[] }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [big, setBig] = useState<number | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const router = useRouter();
+  // 열 때 그 주문 하나만 상품화 앱과 바로 맞춘다(대표 2026-12-11 "결과보고서를 열 때는 즉시 동기화"). 바뀐 게 있으면 화면을 새로 고친다
+  const openNow = () => {
+    ref.current?.showModal();
+    setSyncing(true);
+    void syncReportAction(orderId)
+      .then((r) => r.changed && router.refresh())
+      .finally(() => setSyncing(false));
+  };
   const src = (i: number | "all", p: number) => `/api/techbay-media/${orderId}/${i}/${p}`;
   const tag = (i: number) => (reqNos?.[i] ? `요${reqNos[i]}` : "");
   // 넘겨 보기용 사진 줄(전체 사진 → 항목 차례)
@@ -67,7 +79,7 @@ export function ReportDialog({ chip, title, report, orderId, reqNos }: { chip: R
   const shot = big === null ? null : shots[big];
   return (
     <>
-      <button type="button" onClick={() => ref.current?.showModal()} title="눌러서 결과보고서 내용 보기" className="cursor-pointer">
+      <button type="button" onClick={openNow} title="눌러서 결과보고서 내용 보기" className="cursor-pointer">
         {chip}
       </button>
       <dialog
@@ -85,7 +97,10 @@ export function ReportDialog({ chip, title, report, orderId, reqNos }: { chip: R
                 {shot.label} <span className="font-normal text-[var(--muted)]">({big! + 1}/{shots.length}) · {title}</span>
               </>
             ) : (
-              <>결과보고서 · {title}</>
+              <>
+                결과보고서 · {title}
+                {syncing && <span className="ml-2 text-xs font-normal text-[var(--muted)]">상품화 앱과 맞추는 중…</span>}
+              </>
             )}
           </b>
           <span className="flex items-center gap-1">

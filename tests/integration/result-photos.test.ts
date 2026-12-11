@@ -9,7 +9,8 @@ import type { Db } from "@/db/client";
 import { estimate, estimateLine, photoMeta, portalOrder, repairOrder, repairStatement, roDamage, workStep } from "@/db/schema";
 import { createWorkOrder } from "@/modules/repair/work";
 import { techbayLogin, techbayRequestCode } from "@/modules/partner/service";
-import { fillPhotoTimes, importResultPhotos, placeOf, placeOldPhotos, planMediaSync, shrinkOldPhotos, shrinkPhoto } from "@/modules/partner/result-photos";
+import { fillPhotoTimes, importResultPhotos, placeOf, placeOldPhotos, planMediaSync, shrinkOldPhotos, shrinkPhoto, syncReportNow } from "@/modules/partner/result-photos";
+import { techbayResultMedia } from "@/modules/partner/service";
 import { resultCounts } from "@/modules/partner/techbay";
 import { removeReportMedia } from "@/modules/repair/work-report";
 import { workReport } from "@/db/schema";
@@ -224,6 +225,27 @@ describe("결과보고서 사진 받기", () => {
     const r1 = rows.find((r) => r.label.startsWith("요1"))!;
     expect(r1.sp).toMatchObject({ result: "done", photos: 1, videos: [a.media[1].path] });
     expect(rows.some((r) => r.label === "결과보고서 전체")).toBe(true);
+  });
+
+  it("결과보고서를 열 때 그 차 한 대만 바로 맞춘다: 상태 읽기를 기다리지 않고, 바로 다시 열면 읽지 않고, 받은 사본은 번호로 찾아 보인다", async () => {
+    const x = await setup("o7", undefined, true);
+    expect(await syncReportNow(db, { roId: x.roId }, x.f, now)).toEqual({ changed: true });
+    expect(x.details()).toBe(1);
+    const rep = (await db.select().from(workReport).where(eq(workReport.repairOrderId, x.roId)))[0].items;
+    expect(rep.find((i) => i.key === "req:1")!.media.map((m) => m.spId)).toEqual(["a1"]);
+    // 30초 안에 다시 열면 상품화 앱을 읽지 않는다
+    expect((await syncReportNow(db, { roId: x.roId }, x.f, min(0.2))).skipped).toBe("방금 맞춤");
+    expect(x.details()).toBe(1);
+    // 그 뒤에 열면 바뀐 것만
+    x.st.items[0].push("https://s3.example.com/a2.jpg");
+    x.got.length = 0;
+    expect((await syncReportNow(db, { roId: x.roId }, x.f, min(1))).changed).toBe(true);
+    expect(x.got).toEqual(["https://s3.example.com/a2.jpg"]);
+    // 저장본 live.report 도 새것(사무실 결과보고서 창): 받은 사본을 번호로 찾아 상품화 앱에 다시 묻지 않는다
+    x.got.length = 0;
+    const m = await techbayResultMedia(db, advisor(), x.poId, 0, 1, x.f);
+    expect(m.bytes.length).toBeGreaterThan(0);
+    expect(x.got).toEqual([]);
   });
 
   it("원본 보관 0개월이면 받을 때 바로 줄인다. 기간이 지나면 원본을 줄인다", async () => {
