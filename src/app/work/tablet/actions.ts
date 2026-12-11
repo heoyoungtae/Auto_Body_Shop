@@ -12,7 +12,7 @@ import { retryWorkReport } from "@/modules/repair/work-report-send";
 import type { ReportEdit } from "@/modules/repair/work-report-rules";
 import { tabletEstimate, type TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { withLock } from "@/modules/platform/fresh";
-import { enrollFace, faceCheck, notePinAfterFace } from "@/modules/auth/face";
+import { enrollOnTablet, faceCheck, notePinAfterFace } from "@/modules/auth/face";
 import { parseDesc, parseDescs } from "@/modules/auth/face-rules";
 import { UserError } from "@/modules/platform/errors";
 import { clockedIn, loadTablet, phoneAllowed, rolesOfUser, tabletAllowed, tabletFinish, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
@@ -85,19 +85,35 @@ export async function faceCheckAction(worker: string, desc: string, ms: number):
   }
 }
 
-/** 태블릿으로 얼굴 등록(동의는 했는데 아직 등록 안 한 작업자, PIN 으로 이름을 고른 뒤 본인이). 같은 카메라라 더 잘 맞는다 */
-export async function tabletFaceEnrollAction(descs: string): Promise<{ ok: boolean; msg: string }> {
+/** 태블릿 ⚙ › 얼굴 등록 2단계: 고른 작업자의 PIN 이 맞나(등록할 때 한 번 더 확인) */
+export async function facePinAction(worker: string, pin: string): Promise<{ ok: boolean; msg?: string }> {
   const user = await requireUser();
   try {
     const db = await getDb();
     const cfg = await loadTablet(db);
     if (!tabletAllowed(cfg, user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다");
-    if (cfg.verify !== "face") throw new UserError("얼굴 확인이 꺼져 있습니다");
-    const id = await who(cfg.idleMin);
-    if (!id) throw new UserError("이름을 먼저 고르세요");
-    await enrollFace(db, id, parseDescs(descs));
-    await keep(id);
-    return { ok: true, msg: "얼굴을 등록했습니다. 다음부터 이름을 누르고 얼굴을 비추면 됩니다" };
+    if (!(await tabletWorkers(db)).some((x) => x.id === worker)) throw new UserError("일하는 기술자가 아닙니다");
+    if (!(await workerPinOk(db, worker, pin))) throw new UserError("PIN 이 맞지 않습니다");
+    return { ok: true };
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e) throw e;
+    return { ok: false, msg: userMessage(e) };
+  }
+}
+
+/** 태블릿 ⚙ › 얼굴 등록(대표 2026-12-11 "태블릿 하나에서만 등록"): 이름 → PIN → 동의 체크 → 세 번 찍기. 사진은 오지 않고 특징값만 */
+export async function tabletFaceEnrollAction(worker: string, pin: string, consent: boolean, descs: string): Promise<{ ok: boolean; msg: string }> {
+  const user = await requireUser();
+  try {
+    const db = await getDb();
+    const cfg = await loadTablet(db);
+    if (!tabletAllowed(cfg, user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다");
+    if (cfg.verify !== "face") throw new UserError("얼굴 확인이 꺼져 있습니다(설정 › 작업장 태블릿 › 본인 확인)");
+    const w = (await tabletWorkers(db)).find((x) => x.id === worker);
+    if (!w) throw new UserError("일하는 기술자가 아닙니다");
+    if (!(await workerPinOk(db, worker, pin))) throw new UserError("PIN 이 맞지 않습니다");
+    await enrollOnTablet(db, worker, consent, parseDescs(descs));
+    return { ok: true, msg: `${w.name} 님 얼굴을 등록했습니다. 다음부터 이름을 누르고 얼굴을 비추면 됩니다` };
   } catch (e) {
     if (e && typeof e === "object" && "digest" in e) throw e;
     return { ok: false, msg: userMessage(e) };

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser } from "@/db/schema";
-import { clearFaceBy, enrollFace, faceCheck, faceOverview, faceReadyIds, myFace, purgeFaceGone, setFaceConsent } from "@/modules/auth/face";
+import { clearFaceBy, clearMyFace, enrollFace, enrollOnTablet, faceCheck, faceOverview, faceReadyIds, myFace, purgeFaceGone, setFaceConsent } from "@/modules/auth/face";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -54,5 +54,17 @@ describe("태블릿 얼굴 인식", () => {
     await db.update(appUser).set({ active: false }).where(eq(appUser.id, ids.tech2));
     expect(await purgeFaceGone(db)).toBe(1);
     expect(await myFace(db, ids.tech2)).toEqual({ consentAt: null, enrolledAt: null, samples: 0 });
+  });
+
+  it("태블릿 등록: 동의 체크 없으면 막고, 체크하면 동의 시각과 얼굴을 함께 남김. 본인 얼굴 지우기는 동의 유지", async () => {
+    await expect(enrollOnTablet(db, ids.tech1, false, shots)).rejects.toThrow(/동의/);
+    expect((await myFace(db, ids.tech1)).consentAt).toBeNull();
+    await enrollOnTablet(db, ids.tech1, true, shots);
+    const f = await myFace(db, ids.tech1);
+    expect(f.consentAt).not.toBeNull();
+    expect(f.samples).toBe(3);
+    await clearMyFace(db, ids.tech1);
+    expect(await myFace(db, ids.tech1)).toMatchObject({ samples: 0, enrolledAt: null });
+    expect((await myFace(db, ids.tech1)).consentAt).not.toBeNull();
   });
 });

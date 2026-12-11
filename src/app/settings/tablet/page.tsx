@@ -156,7 +156,7 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
                 </tbody>
               </table>
             )}
-            <p className="text-xs text-[var(--muted)]">동의는 작업자 본인만 내 계정 › 앱 설정 › 태블릿 얼굴 인식에서 켜고 끕니다. 여기서는 등록된 얼굴을 지우는 것만 합니다.</p>
+            <p className="text-xs text-[var(--muted)]">동의·얼굴 등록은 작업자 본인이 태블릿 ⚙ › 얼굴 등록에서 PIN 을 넣고 합니다(끄기는 내 계정에서도). 여기서는 등록된 얼굴을 지우는 것만 합니다.</p>
           </div>
         </Card>
       )}

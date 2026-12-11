@@ -12,9 +12,10 @@ import { findInCar, findWords } from "@/modules/repair/board-find";
 import { clockText, MOUTH_PATH, wallClock, needsPlace, shortModel, type TabletCount } from "@/modules/repair/tablet-rules";
 import type { PageHelpKey } from "@/modules/help/pages";
 import { PasswordField } from "../../_input";
-import { pickWorkerAction, tapAction, tabletFaceEnrollAction } from "./actions";
+import { pickWorkerAction, tapAction } from "./actions";
+import { FaceSetup } from "./face-setup";
 import { FaceCheck } from "./face-check";
-import { FaceEnroll, openCam, preloadFace, stopCam } from "../../_face";
+import { openCam, preloadFace, stopCam } from "../../_face";
 import { VERIFY_LABEL, type VerifyMode } from "@/modules/auth/face-rules";
 import { ReportWindow } from "./report-window";
 import { punchCloseAction, punchInAction, punchOutAction } from "../../attendance/actions";
@@ -151,7 +152,6 @@ export function TabletScreen(p: {
   faceFails: number;
   faceCamOn: boolean;
   faceIds: string[];
-  faceEnroll: boolean;
   fullscreen: boolean;
   /** 휴대폰 '내 작업'(시안 5번): 로그인한 본인이 누름. 오늘 출퇴근(머리 오른쪽 출근·퇴근 단추) */
   phone?: { punch: Punch } | null;
@@ -206,7 +206,7 @@ export function TabletScreen(p: {
   const open = !!(pick || pinFor || faceFor || enrolling || gear || report || est);
 
   // 얼굴 인식 모델은 태블릿을 켤 때 미리 불러 둔다(이름 누른 뒤 기다리지 않게)
-  const faceUse = !p.phone && p.verify === "face" && (p.faceIds.length > 0 || p.faceEnroll);
+  const faceUse = !p.phone && p.verify === "face";
   useEffect(() => {
     if (faceUse) void preloadFace().catch(() => {});
   }, [faceUse]);
@@ -457,14 +457,6 @@ export function TabletScreen(p: {
             )}
           </div>
         </div>
-        {p.faceEnroll && me && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-sm">
-            <span>{me.name} 님은 얼굴 인식에 동의했지만 아직 얼굴을 등록하지 않았습니다.</span>
-            <button type="button" onClick={() => setEnrolling(true)} className="h-9 rounded-lg bg-[var(--accent)] px-3.5 font-semibold text-[var(--accent-fg)]">
-              이 태블릿으로 얼굴 등록
-            </button>
-          </div>
-        )}
         {msg && (
           <p role="status" className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm ${msg.ok ? "border-[var(--ok)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>
             {msg.text}
@@ -632,11 +624,12 @@ export function TabletScreen(p: {
       )}
 
       {enrolling && (
-        <Dialog title={`${me?.name ?? ""} 얼굴 등록`} sub="이 태블릿 카메라로 세 번 찍습니다" onClose={() => setEnrolling(false)} width="max-w-[480px]">
-          <FaceEnroll
-            onCancel={() => setEnrolling(false)}
-            onDone={async (descs) => {
-              const r = await tabletFaceEnrollAction(JSON.stringify(descs));
+        <Dialog title="🙂 얼굴 등록" sub="이 태블릿 카메라로 등록합니다(얼굴 등록은 여기서만)" onClose={() => setEnrolling(false)} width="max-w-[560px]">
+          <FaceSetup
+            workers={p.workers}
+            faceIds={p.faceIds}
+            onClose={() => setEnrolling(false)}
+            onDone={(r) => {
               setEnrolling(false);
               setMsg({ ok: r.ok, text: r.msg });
               router.refresh();
@@ -721,6 +714,22 @@ export function TabletScreen(p: {
               <Toggle on={awake} onClick={() => setAwake(!awake)} />
             </div>
             {!p.phone && <Fixed title="전체 화면" sub="주소창 없이 화면 가득" on={p.fullscreen} />}
+            {!p.phone && p.verify === "face" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setGear(false);
+                  setEnrolling(true);
+                }}
+                className="flex items-center gap-3 rounded-[10px] border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-3.5 py-2.5 text-left"
+              >
+                <span className="text-[26px]">🙂</span>
+                <span className="flex-1">
+                  <span className="block text-base font-semibold">얼굴 등록</span>
+                  <span className="block text-[12.5px] text-[var(--muted)]">이름 → PIN → 동의 → 세 번 찍기 · 등록 {p.faceIds.length}명</span>
+                </span>
+              </button>
+            )}
           </div>
           <p className={p.phone ? "hidden" : "mt-3 text-[13px] text-[var(--muted)]"}>
             이름·PIN·이름 풀림·전체 화면은 대표·공장장이{" "}

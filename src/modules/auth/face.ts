@@ -51,6 +51,22 @@ export async function enrollFace(db: Db, userId: string, descs: number[][], now 
   await writeAudit(db, { actorId: userId, action: "face.enroll", entityType: "app_user", entityId: userId, after: { samples: descs.length } });
 }
 
+/** 본인이 등록한 얼굴만 지우기(동의는 그대로, 다시 등록은 태블릿에서) */
+export async function clearMyFace(db: Db, userId: string) {
+  await db.update(appUser).set({ faceDescEnc: null, faceEnrolledAt: null }).where(eq(appUser.id, userId));
+  await writeAudit(db, { actorId: userId, action: "face.clear", entityType: "app_user", entityId: userId });
+}
+
+/**
+ * 태블릿에서 얼굴 등록(대표 2026-12-11 "태블릿 하나에서만 등록"): 태블릿 ⚙ › 얼굴 등록 → 이름 → PIN → 동의 체크 → 세 번 찍기.
+ * 같은 카메라로 등록해야 잘 맞으므로 등록은 여기서만 한다. 동의는 본인이 그 자리에서 체크한 것(PIN 으로 본인 확인)
+ */
+export async function enrollOnTablet(db: Db, userId: string, consent: boolean, descs: number[][], now = new Date()) {
+  if (!consent) throw new UserError("동의 칸에 체크해야 등록합니다. 동의하지 않아도 PIN 으로 똑같이 씁니다");
+  await setFaceConsent(db, userId, true, now);
+  await enrollFace(db, userId, descs, now);
+}
+
 /** 대표가 등록된 얼굴 지우기(동의는 작업자 본인 것이라 그대로) */
 export async function clearFaceBy(db: Db, actor: Actor, userId: string) {
   if (!can(actor, "settings.edit")) throw new UserError("등록된 얼굴 지우기는 대표가 합니다");
@@ -63,12 +79,6 @@ export async function faceReadyIds(db: Db, ids: string[]): Promise<Set<string>> 
   if (!ids.length) return new Set();
   const rows = await db.select({ id: appUser.id }).from(appUser).where(and(inArray(appUser.id, ids), isNotNull(appUser.faceConsentAt), isNotNull(appUser.faceDescEnc)));
   return new Set(rows.map((r) => r.id));
-}
-
-/** 동의는 했는데 아직 등록 안 한 사람 */
-export async function faceConsentOnly(db: Db, userId: string) {
-  const f = await myFace(db, userId);
-  return !!f.consentAt && !f.samples;
 }
 
 /** 실패가 이어진 채 이 시간 안이면 얼굴을 더 받지 않고 PIN 으로(마구 대 보기 막기) */
