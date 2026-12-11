@@ -257,5 +257,5 @@ export async function myOpenTasks(db: Db, actor: Actor) {
     .innerJoin(appUser, eq(appUser.id, instructionTask.fromUserId))
     .where(and(eq(instructionTask.assigneeId, actor.id), eq(instructionTask.status, "open")))
     .orderBy(instruction.dueOn);
-  return rows.map(({ t, i, from }) => ({ id: t.id, title: i.title, body: i.body, from, due: i.dueOn, urgent: !!i.urgent, returnNote: t.returnNote, needPhoto: !!i.needPhoto }));
+  return rows.map(({ t, i, from }) => ({ id: t.id, title: i.title, body: i.body, from, due: i.dueOn, urgent: !!i.urgent, returnNote: t.returnNote, needPhoto: !!i.needPhoto, photos: t.reportPhotos }));
 }

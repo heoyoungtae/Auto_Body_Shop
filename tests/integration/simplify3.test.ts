@@ -279,46 +279,5 @@ describe("간편 모드 ↔ 표준 왕복", () => {
     for (const a of actors()) await myTodos(db, a, now);
   });
 
-  it("공정 3묶음을 일하는 중에 끄면 남은 공정은 하나씩 끝내고, 다시 켜면 남은 묶음만 끝낸다", async () => {
-    await turnOn("simple.step_groups");
-    const boss = { id: ids.manager, roles: ["plant_manager" as const] };
-    const tech = { id: ids.tech1, roles: ["technician" as const] };
-    const allChecks = (ps: string[]) => ps.flatMap((p) => PROCESSES[p as Process].checks.map((c) => checkValue(p, c)));
-    const DETAIL = { colorCode: "NKA", mixNo: "M-1", tempC: "60", minutes: "30" };
-    const { roId } = await approvedRepair(db, ids, now, (names) => names.some((n) => n.includes("범퍼")));
-    const { id } = await createWorkOrder(db, boss, roId, now);
-    const groups = groupSteps((await getWorkOrder(db, id)).steps);
-    for (const g of groups) await assignGroup(db, boss, id, g.key, { assignee: ids.tech1, planDate: "2026-11-10" }, now);
-    // 묶음 모드로 판금 준비 시작(첫 사진) → 간소화 끔
-    await addStepPhoto(db, tech, groups[0].steps[0].id, WEBP, now);
-    await setSimple(db, ids.owner, "simple.step_groups", false, now);
-    await expect(finishGroup(db, tech, id, "prep", { checks: allChecks(groups[0].steps.map((s) => s.process)), detail: {}, note: "" }, now)).rejects.toThrow(/꺼져/);
-    // 이미 시작된 공정은 시작을 다시 누르지 않고 사진·검사만 채워 하나씩 끝낸다
-    for (const s of groups[0].steps) {
-      const cur = (await db.select().from(workStep).where(eq(workStep.id, s.id)))[0];
-      expect(cur.startedAt).not.toBeNull();
-      if (PROCESSES[s.process as Process].photo && !(cur.photos as unknown[]).length) await addStepPhoto(db, tech, s.id, WEBP, now);
-      await finishStep(db, tech, s.id, { checks: [...PROCESSES[s.process as Process].checks], detail: DETAIL, note: "" }, now);
-    }
-    // 도장 묶음의 첫 공정만 하나 끝낸 뒤 다시 켠다
-    const paint = groupSteps((await getWorkOrder(db, id)).steps)[1];
-    const first = paint.steps[0];
-    await startStep(db, tech, first.id, now);
-    if (PROCESSES[first.process as Process].photo) await addStepPhoto(db, tech, first.id, WEBP, now);
-    await finishStep(db, tech, first.id, { checks: [...PROCESSES[first.process as Process].checks], detail: DETAIL, note: "" }, now);
-    await setSimple(db, ids.owner, "simple.step_groups", true, now);
-    const rest = groupSteps((await getWorkOrder(db, id)).steps)[1].steps.filter((s) => !s.endedAt);
-    // 묶음당 사진 1장은 꺼져 있어(표준) 사진이 필요한 공정마다 1장
-    await addStepPhoto(db, tech, rest[0].id, WEBP, now);
-    for (const s of rest.slice(1).filter((x) => PROCESSES[x.process as Process].photo)) await addStepPhoto(db, tech, s.id, WEBP, now);
-    await finishGroup(db, tech, id, "paint", { checks: allChecks(rest.map((s) => s.process)), detail: { colorCode: "NKA", mixNo: "M-1", tempC: "60", minutes: "30" }, note: "" }, now);
-    const w = await getWorkOrder(db, id);
-    expect(w.steps.find((s) => s.id === first.id)!.endedAt).not.toBeNull();
-    const fin = groupSteps(w.steps)[2];
-    await addStepPhoto(db, tech, fin.steps[0].id, WEBP, now);
-    for (const s of fin.steps.slice(1).filter((x) => PROCESSES[x.process as Process].photo)) await addStepPhoto(db, tech, s.id, WEBP, now);
-    expect((await finishGroup(db, tech, id, "finish", { checks: allChecks(fin.steps.map((s) => s.process)), detail: {}, note: "" }, now)).done).toBe(true);
-    const [r] = await db.select({ status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, roId));
-    expect(r.status).toBe("inspecting");
-  });
+  // 공정 3묶음 켜고 끄기는 설정에서 없앰(대표 2026-12-11 "예전 공정 방식은 의미가 없다"). 남은 예전 지시서는 공장장 관리 '남은 것 모두 끝'으로 닫는다
 });

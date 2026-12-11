@@ -51,3 +51,12 @@ export async function resetNotifyAction() {
   const user = await requireUser();
   await run(async () => resetNotifyBasis(await getDb(), user), "처음 값으로 돌렸습니다");
 }
+
+/** 작업자에게 보낼 알림(대표 2026-12-11 "꼭 필요한 알람만") */
+export async function saveWorkerAction(form: FormData) {
+  const user = await requireUser();
+  await run(
+    async () => saveNotifyBasis(await getDb(), user, { workerOnly: s(form, "workerOnly") !== "off", workerWords: linesOf(s(form, "workerWords")) }, "작업자에게 보낼 알림"),
+    "저장했습니다. 앞으로 오는 알림부터 맞습니다",
+  );
+}

@@ -100,3 +100,23 @@ export async function mineRscAction(p: { login: string; password: string }) {
     return "관제에 로그인해 확인하고 저장했습니다";
   });
 }
+
+/** 내 임금명세서 한 장(본인, 지급된 달만). 임금명세서 화면과 같은 값(getSlip: 처음 열면 열람 시각을 적음) */
+export async function mineSlipAction(id: string) {
+  const user = await requireUser();
+  const db = await getDb();
+  try {
+    const { getSlip, slipPeople } = await import("@/modules/staff/payroll");
+    const { loadShopInfo } = await import("@/modules/platform/shop");
+    const { loadPolicy } = await import("@/modules/platform/policy");
+    const { payLimits } = await import("@/modules/help/pay-items");
+    const { s, r, d } = await getSlip(db, user, id);
+    if (s.userId !== user.id) throw new UserError("내 명세서만 봅니다");
+    const shop = await loadShopInfo(db);
+    const limits = payLimits(await loadPolicy(db, seoulDate()));
+    const person = (await slipPeople(db, [s.userId])).get(s.userId);
+    return { ok: true as const, slip: { ym: r.ym, payDate: r.payDate, paid: r.status === "paid", shop, d, person, limits } };
+  } catch (e) {
+    return { ok: false as const, text: userMessage(e) };
+  }
+}

@@ -7,7 +7,10 @@ import { DateField, PasswordField, RadioRow, TextAreaField, TextField } from "..
 import { useRouter } from "next/navigation";
 import { punchCloseAction, punchInAction, punchOutAction } from "../../attendance/actions";
 import { logoutAction } from "../../login/actions";
-import { mineEndOthersAction, mineLeaveAction, mineOutAction, minePasswordAction, minePinAction, mineReadAction, mineRscAction, mineTaskAction, type MineResult } from "./actions";
+import { removeTaskPhotoAction, uploadTaskPhotoAction } from "../../tasks/actions";
+import { PhotoStrip } from "../../photo-strip";
+import { SlipSheet } from "../../payroll/_sheet";
+import { mineEndOthersAction, mineLeaveAction, mineOutAction, minePasswordAction, minePinAction, mineReadAction, mineRscAction, mineSlipAction, mineTaskAction, type MineResult } from "./actions";
 
 export type Punch = { day: string; inText: string | null; outText: string | null; punched: boolean; open: boolean; out: "out" | "close" | "journal" };
 
@@ -19,12 +22,15 @@ export type MineData = {
   journal: { notes: string; tomorrow: string; closed: boolean };
   notices: { id: string; title: string; body: string | null; at: string; read: boolean }[];
   unread: number;
-  tasks: { id: string; title: string; body: string | null; from: string; due: string; urgent: boolean; returnNote: string | null; needPhoto: boolean }[];
+  tasks: { id: string; title: string; body: string | null; from: string; due: string; urgent: boolean; returnNote: string | null; needPhoto: boolean; photos: string[] }[];
+  /** 내 임금명세서(지급된 달) */
+  slips: { id: string; ym: string; payDate: string; net: number; seen: boolean }[];
   leaveKinds: { key: string; label: string; unit: "day" | "half" | "time"; hint: string }[];
   today: string;
 };
 
-type View = "home" | "out" | "notice" | "tasks" | "leave" | "pw" | "pin" | "rsc";
+type View = "home" | "out" | "notice" | "tasks" | "leave" | "pw" | "pin" | "rsc" | "pay" | "slip";
+type Slip = Extract<Awaited<ReturnType<typeof mineSlipAction>>, { ok: true }>["slip"];
 
 const btn = "h-12 rounded-xl px-5 text-base font-bold";
 const full = `${btn} w-full bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-50`;
@@ -54,12 +60,22 @@ export function MineMenu(p: { name: string; sub: string; punch: Punch; data: Min
       }
     });
   const d = p.data;
-  const title: Record<View, string> = { home: "내 메뉴", out: "퇴근 · 업무일지 마감", notice: "알림", tasks: "받은 업무지시", leave: "휴가·근태 신청", pw: "비밀번호 바꾸기", pin: "PIN 바꾸기", rsc: "내 관제 계정" };
+  const [slip, setSlip] = useState<Slip | null>(null);
+  const openSlip = (id: string) =>
+    startBusy(async () => {
+      const r = await mineSlipAction(id);
+      if (r.ok) {
+        setSlip(r.slip);
+        setMsg(null);
+        setView("slip");
+      } else setMsg({ ok: false, text: r.text });
+    });
+  const title: Record<View, string> = { home: "내 메뉴", out: "퇴근 · 업무일지 마감", notice: "알림", tasks: "받은 업무지시", leave: "휴가·근태 신청", pw: "비밀번호 바꾸기", pin: "PIN 바꾸기", rsc: "내 관제 계정", pay: "내 임금명세서", slip: "임금명세서" };
 
   return (
     <div className="fixed inset-0 z-[95] flex flex-col bg-[var(--bg)]" role="dialog" aria-label={title[view]}>
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--line)] px-2" style={{ background: "#0b0d10" }}>
-        <button type="button" onClick={() => (view === "home" ? p.onClose() : go("home"))} className="grid size-10 place-items-center text-xl" aria-label={view === "home" ? "닫기" : "뒤로"}>
+        <button type="button" onClick={() => (view === "home" ? p.onClose() : go(view === "slip" ? "pay" : "home"))} className="grid size-10 place-items-center text-xl" aria-label={view === "home" ? "닫기" : "뒤로"}>
           {view === "home" ? "✕" : "←"}
         </button>
         <b className="flex-1 text-base">{title[view]}</b>
@@ -99,6 +115,9 @@ export function MineMenu(p: { name: string; sub: string; punch: Punch; data: Min
             </Row>
             <Row icon="🗓" onClick={() => go("leave")}>
               휴가·근태 신청 <span className="text-xs text-[var(--muted)]">연차·조퇴·정정</span>
+            </Row>
+            <Row icon="💰" onClick={() => go("pay")} badge={d.slips.filter((x) => !x.seen).length}>
+              내 임금명세서
             </Row>
             <p className="mt-4 mb-1 px-1.5 text-xs text-[var(--muted)]">개인 설정</p>
             <Row icon="🔑" onClick={() => go("pw")}>
@@ -170,6 +189,28 @@ export function MineMenu(p: { name: string; sub: string; punch: Punch; data: Min
         {view === "pw" && <PwForm busy={busy} onSend={(v) => send(() => minePasswordAction(v), "home")} />}
 
         {view === "rsc" && d.rsc && <RscForm login={d.rsc.login} has={d.rsc.has} busy={busy} onSend={(v) => send(() => mineRscAction(v), "home")} />}
+
+        {view === "pay" && (
+          <>
+            {d.slips.length === 0 && <p className="py-10 text-center text-[var(--muted)]">아직 받은 명세서가 없습니다</p>}
+            {d.slips.map((x) => (
+              <button key={x.id} type="button" disabled={busy} onClick={() => openSlip(x.id)} className="flex h-[56px] w-full items-center gap-2.5 border-b border-[var(--line)] px-1.5 text-left">
+                <b className="w-20 text-base">{x.ym}</b>
+                <span className="flex-1 text-sm text-[var(--muted)]">
+                  {x.payDate} 지급 · 실지급 {x.net.toLocaleString("ko-KR")}원
+                </span>
+                {!x.seen && <span className="rounded-full px-2 text-xs font-bold" style={{ background: "var(--accent)", color: "var(--accent-fg)" }}>새</span>}
+                <span className="text-[var(--muted)]">›</span>
+              </button>
+            ))}
+          </>
+        )}
+
+        {view === "slip" && slip && (
+          <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-2 text-[13px]">
+            <SlipSheet {...slip} />
+          </div>
+        )}
 
         {view === "pin" && <PinForm has={d.hasPin} busy={busy} onSend={(v) => send(() => minePinAction(v), "home")} />}
       </div>
@@ -249,6 +290,9 @@ function TaskCard({ t, today, busy, onSend }: { t: MineData["tasks"][number]; to
       {t.body && <p className="mt-1.5 whitespace-pre-wrap text-sm">{t.body}</p>}
       {t.returnNote && <p className="mt-1.5 rounded-lg px-2 py-1 text-sm" style={{ background: "var(--warn-soft)" }}>보완 요청: {t.returnNote}</p>}
       {t.needPhoto && <p className="mt-1.5 text-xs" style={{ color: "var(--warn)" }}>사진이 필요한 지시입니다(완료 보고 전에 사진을 올려야 함)</p>}
+      <div className="mt-2">
+        <PhotoStrip fields={{ task: t.id, ins: "" }} upload={uploadTaskPhotoAction} remove={removeTaskPhotoAction} photos={t.photos} editable label="보고" />
+      </div>
       <form className="mt-2 space-y-2" onSubmit={(e) => {
         const g = grab(e);
         onSend({ result: g("result"), report: g("report") });

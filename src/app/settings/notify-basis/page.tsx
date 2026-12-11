@@ -8,11 +8,11 @@ import { isDefaultNotify, loadNotifyBasis } from "@/modules/platform/notify-basi
 import { listNotifications } from "@/modules/platform/notify";
 import { AssistForm } from "../../_assist";
 import { HelpButton } from "../../_help-drawer";
-import { SelectField, TextAreaField } from "../../_input";
+import { RadioRow, SelectField, TextAreaField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { resetNotifyAction, saveKindsAction, saveLevelsAction } from "./actions";
+import { resetNotifyAction, saveKindsAction, saveLevelsAction, saveWorkerAction } from "./actions";
 
 const LEVEL_OPTS = (Object.keys(NOTICE_LEVELS) as NoticeLevel[]).map((v) => ({ value: v, label: NOTICE_LEVELS[v] }));
 const LEVEL_TONE: Record<NoticeLevel, string> = { urgent: "text-[var(--danger)] font-bold", normal: "", info: "text-[var(--muted)]" };
@@ -112,6 +112,18 @@ export default async function NotifyBasisPage({ searchParams }: { searchParams: 
             <form action={resetNotifyAction} className="mt-2">
               <SubmitButton variant="secondary">알림 기준을 처음 값으로</SubmitButton>
             </form>
+          )}
+        </Card>
+        <Card title="작업자에게 보낼 알림" help={{ kind: "panel", id: "set.nbWorker" }}>
+          <p className="mb-2 text-xs text-[var(--muted)]">작업자(역할이 기술자 하나뿐인 사람)에게는 아래 낱말이 든 알림만 보냅니다. 작업자가 할 일은 휴대폰 내 작업 화면에 보이므로, 모두에게 가는 알림(손상 진단 대기, 새 작업 칸 골라 잡기, 새 공용 일정 등)은 보내지 않습니다.</p>
+          {canEdit ? (
+            <AssistForm id="nb-worker" action={saveWorkerAction} className="space-y-2">
+              <RadioRow help="nb.workerOnly" name="workerOnly" required defaultValue={b.workerOnly ? "on" : "off"} options={[{ value: "on", label: "꼭 필요한 것만", tone: "ok" }, { value: "off", label: "모두 보냄" }]} />
+              <TextAreaField help="nb.workerWords" name="workerWords" rows={6} defaultValue={b.workerWords.join("\n")} />
+              <SubmitButton>저장</SubmitButton>
+            </AssistForm>
+          ) : (
+            <p className="text-sm">{b.workerOnly ? `꼭 필요한 것만: ${b.workerWords.join(", ")}` : "모두 보냄"}</p>
           )}
         </Card>
         <Card title="내 최근 알림이 나뉘는 모양" help={{ kind: "panel", id: "set.nbPreview" }}>

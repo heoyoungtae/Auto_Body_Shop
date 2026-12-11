@@ -1,4 +1,5 @@
 import { SIMPLIFY_KEYS } from "@/modules/platform/simplify";
+import { DEFAULT_NOTIFY_BASIS } from "@/modules/platform/notify-basis";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -26,5 +27,7 @@ export async function seedShop(db: Db) {
   await db.insert(schema.policySetting).values(
     [...SIMPLIFY_KEYS.filter((k) => k.startsWith("simple.")), "simple.step_groups", "simple.parts_task"].filter((k, i, a) => a.indexOf(k) === i).map((key) => ({ key, value: 0, effectiveFrom: "2000-01-01", reason: "시험: 표준 절차", changedBy: ids.owner })),
   );
+  // 작업자 알림 줄이기(대표 2026-12-11)는 처음 켬이지만, 기존 시험은 기술자에게 가는 알림을 본다. 줄이기 시험은 notify-worker.test.ts 에서 켠다
+  await db.insert(schema.appConfig).values({ key: "notify.basis", data: { ...DEFAULT_NOTIFY_BASIS, workerOnly: false } });
   return { ...ids, password: DEMO_PASSWORD };
 }
