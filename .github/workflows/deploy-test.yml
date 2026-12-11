@@ -16,7 +16,7 @@ jobs:
       HOST: ${{ vars.TEST_SERVER_HOST }}
       USER_NAME: ${{ vars.TEST_SERVER_USER || 'ubuntu' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: SSH 준비
         env:
           KEY: ${{ secrets.TEST_SERVER_SSH_KEY }}
