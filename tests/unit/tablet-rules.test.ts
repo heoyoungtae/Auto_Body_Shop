@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUnstart, cellState, clockText, mayTakeover, needsPlace, normTablet, rscSendsFor, tabletCounts, tapAction, TABLET_DEFAULTS } from "@/modules/repair/tablet-rules";
+import { canUnstart, cellState, clockText, mayTakeover, needsPlace, normTablet, rscSendsFor, tabletCounts, tapAction, TABLET_DEFAULTS, wallClock } from "@/modules/repair/tablet-rules";
 
 const A = "11111111-1111-1111-1111-111111111111";
 const B = "22222222-2222-2222-2222-222222222222";
@@ -47,6 +47,11 @@ describe("작업장 태블릿 규칙", () => {
     expect(canUnstart({ ...now, endedAt: t0 }, A)).toBe(false);
     expect(needsPlace("parts")).toBe(false);
     expect(clockText(72)).toBe("1:12");
+  });
+  it("위 시계 = 날짜(요일) 오전/오후 시:분:초, 서울 시각", () => {
+    expect(wallClock(new Date("2026-12-11T05:44:05Z"))).toBe("12-11(금) 오후 02:44:05");
+    expect(wallClock(new Date("2026-12-10T15:03:09Z"))).toBe("12-11(금) 오전 12:03:09");
+    expect(wallClock(new Date("2026-12-11T03:00:00Z"))).toBe("12-11(금) 오후 12:00:00");
   });
   it("현황 세기", () => {
     const n = tabletCounts(
