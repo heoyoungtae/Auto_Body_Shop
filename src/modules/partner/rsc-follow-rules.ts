@@ -38,7 +38,7 @@ export function planFollow(steps: FollowStep[], d: RscDetail, map: Record<string
       state.set(s.id, { start: start ?? end, end, worker, tasks: ts });
     } else if (ts.some(doing)) {
       const now = ts.filter(doing).sort((a, b) => (b.workStartedAt?.getTime() ?? 0) - (a.workStartedAt?.getTime() ?? 0));
-      state.set(s.id, { start, worker: now[0].claimedBy ?? workerOf(d, now[0].id), tasks: ts });
+      state.set(s.id, { start, worker: now[0].claimKnown ? (now[0].claimedBy ?? null) : workerOf(d, now[0].id), tasks: ts });
     }
   }
   // 대응하는 관제 작업이 없는 공정: 차례상 다음 관제 작업이 끝날 때 함께

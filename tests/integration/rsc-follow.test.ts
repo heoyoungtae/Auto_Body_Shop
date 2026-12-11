@@ -163,19 +163,22 @@ describe("관제 따라 공정 진행", () => {
     ]).returning();
     const [tech] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, ids.tech1));
     const [mgr] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, ids.manager));
-    const task = (id: number, claimed: string | null, work: string | null) => ({ id, task_type: { name: "부착" }, status: "진행중", started_at: "2026-11-09T02:00:00", work_started_at: work, completed_at: null, claimed_by_display_name: claimed });
+    // 운영 관제 모양(2026-12-11 확인): claimed_by_* 는 늘 비어 있고, 잡으면 work_started_at + 그때 파츠 이동 기록(잡은 사람)
+    const task = (id: number, work: string | null) => ({ id, task_type: { name: "부착" }, status: "진행중", started_at: "2026-11-09T02:00:00", work_started_at: work, completed_at: null, claimed_at: null, claimed_by_display_name: null, claimed_by_user_id: null });
     const detail = {
       id: 502, car_number: v.plateNo, status: "in_progress", created_at: "2026-11-08T23:00:00",
       parts: [
-        { id: 31, part_type: { name: "앞범퍼" }, assigned_tasks: [task(201, null, null)] },
-        { id: 32, part_type: { name: "차체" }, assigned_tasks: [task(202, tech.name, "2026-11-09T03:00:00")] },
+        { id: 31, part_type: { name: "앞범퍼" }, assigned_tasks: [task(201, null)] },
+        { id: 32, part_type: { name: "차체" }, assigned_tasks: [task(202, "2026-11-09T03:00:00.020000Z")] },
       ],
       task_events: [
         { id: 1, assigned_task_id: 201, task_name: "부착", event_type: "started", recorded_by: mgr.name, effective_worker_display_name: mgr.name, recorded_at: "2026-11-09T02:00:00" },
         { id: 2, assigned_task_id: 202, task_name: "부착", event_type: "started", recorded_by: mgr.name, effective_worker_display_name: mgr.name, recorded_at: "2026-11-09T02:00:00" },
-        { id: 3, assigned_task_id: 202, task_name: "부착", event_type: "started", recorded_by: tech.name, effective_worker_display_name: tech.name, recorded_at: "2026-11-09T03:00:00" },
       ],
-      movement_events: [],
+      movement_events: [
+        { id: 71, part_id: 31, from_location_name: "도장룸#1", to_location_name: "도장룸#1", move_status: "이동완료", recorded_by: mgr.name, recorded_at: "2026-11-09T02:00:00" },
+        { id: 72, part_id: 32, from_location_name: "A구역", to_location_name: "A구역", move_status: "이동완료", recorded_by: tech.name, recorded_at: "2026-11-09T03:00:00" },
+      ],
     };
     await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
     const rsc = (async (url: string) => {
@@ -189,7 +192,7 @@ describe("관제 따라 공정 진행", () => {
     const after = new Map((await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).map((x) => [x.id, x]));
     expect(after.get(bumper.id)).toMatchObject({ startedAt: null, startedBy: null, assignee: null, endedAt: null });
     expect(after.get(body.id)).toMatchObject({ assignee: ids.tech1, startedBy: ids.tech1, endedAt: null });
-    expect(after.get(body.id)!.startedAt?.toISOString()).toBe("2026-11-09T03:00:00.000Z");
+    expect(after.get(body.id)!.startedAt?.toISOString()).toBe("2026-11-09T03:00:00.020Z");
   });
 
   it("두 번 잇달아 못 읽으면 알리고, 정한 시간 넘게 못 읽으면 자동 배정으로 돌아간다", async () => {

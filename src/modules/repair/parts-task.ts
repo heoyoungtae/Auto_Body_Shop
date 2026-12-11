@@ -285,9 +285,9 @@ const rDone = (t: RscTaskLite) => !!t.completedAt || t.status === "완료";
 /** 잡은 사람으로 따지는 작업인지. 부품 작업은 사람이 잡지 않아(발주·도착) 예전처럼 상태로 본다 */
 const byClaim = (t: RscTaskLite) => !!t.claimKnown && RSC_TASK_KEY[t.name] !== "parts";
 /**
- * 작업 중 = 관제에서 누가 잡았을 때만(대표 2026-12-11 "관제 대기인데 우리 보드엔 작업 중").
- * 관제는 앞 작업이 끝나면 다음 작업을 '진행중'·시작 기록(앞 작업자 이름)으로 바꿔 두지만 관제 화면에선 대기라서,
- * 잡은 사람 칸을 알려 주는 응답이면 그것만 본다. 그 칸이 없는 옛 응답·기록 소급은 예전처럼 상태로 본다
+ * 작업 중 = 관제에서 누가 잡았을 때만(대표 2026-12-11 "관제 대기인데 우리 보드엔 작업 중", 운영 관제 응답으로 확인).
+ * 관제는 앞 작업이 끝나면 다음 작업을 '진행중'·시작 기록(앞 작업자 이름)으로 바꿔 두지만 관제 화면에선 대기다.
+ * 잡으면 작업 시작 시각(work_started_at)이 찍힌다(rscDetailOf의 claimed). 기록 소급(rsc_log)은 예전처럼 상태로 본다
  */
 const rDoing = (t: RscTaskLite) => !rDone(t) && (byClaim(t) ? !!t.claimed : !!t.workStartedAt || t.status === "진행중" || t.status === "진행 중");
 
@@ -316,16 +316,15 @@ export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events:
     const c = cells.find((x) => !used.has(x.id) && x.rscTaskId === t.id) ?? cells.find((x) => !used.has(x.id) && x.rscTaskId == null && x.process === p && x.part === t.partName);
     if (c) used.add(c.id);
     const claim = byClaim(t);
-    // 잡은 사람을 아는 작업이면 시작 = 실제 작업 시작(없으면 그 사람의 마지막 시작 기록). 관제 started_at은 '할 수 있게 된 때'다
-    const lastStart = claim && rDoing(t) ? events.filter((e) => e.taskId === t.id && e.event === "started" && (!t.claimedBy || e.worker === t.claimedBy)).sort((a, b) => b.at.getTime() - a.at.getTime())[0]?.at : undefined;
-    const start = t.workStartedAt ?? lastStart ?? (rDone(t) || rDoing(t) ? t.startedAt : null) ?? undefined;
+    // 잡은 사람으로 따지는 작업은 started_at('할 수 있게 된 때')을 작업 중 시작으로 쓰지 않는다
+    const start = t.workStartedAt ?? (rDone(t) || (!claim && rDoing(t)) ? t.startedAt : null) ?? undefined;
     if (rDone(t)) {
       const end = t.completedAt ?? undefined;
       const w = workerOf(t.id);
       const s = start ?? end;
       ups.push({ id: c?.id ?? null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, start: s, end, worker: w.worker, auto: w.auto, minutes: s && end ? Math.max(0, Math.round((end.getTime() - s.getTime()) / 60000)) : 0, taskId: t.id, partId: t.partId });
     } else if (rDoing(t)) {
-      ups.push({ id: c?.id ?? null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, start, worker: claim ? (t.claimedBy ?? workerOf(t.id).worker) : workerOf(t.id).worker, auto: false, taskId: t.id, partId: t.partId, follow: claim });
+      ups.push({ id: c?.id ?? null, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, start, worker: claim ? (t.claimedBy ?? null) : workerOf(t.id).worker, auto: false, taskId: t.id, partId: t.partId, follow: claim });
     } else if (c && claim && (c.startedAt || c.assignee) && !c.endedAt) {
       // 관제는 대기(아무도 안 잡음)인데 우리 칸은 작업 중·담당 있음 → 비운다(예전에 잘못 들어간 칸도 다음 읽기에 바로잡힘)
       ups.push({ id: c.id, part: t.partName, process: p, rsc: `${t.partName} ${t.name}`, worker: null, auto: false, taskId: t.id, partId: t.partId, reset: true });
