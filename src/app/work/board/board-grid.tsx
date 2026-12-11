@@ -3,7 +3,7 @@
 // 열 제목: 작업 이름 + 원활·주의·정체 입 모양(바탕색은 제목에만). 관제 차 칸은 점선(보기만).
 // 찾기 칸(board-find)이 tr[data-car]·[data-chip]을 보므로 차 하나 = 표 한 줄, 파츠 줄은 칸 안에서 같은 높이로 쌓는다.
 import Link from "next/link";
-import { partOrder } from "@/modules/repair/parts-task";
+import { partRows } from "@/modules/repair/parts-task";
 import { chipAction, type BoardCar, type BoardCell } from "@/modules/repair/parts-board";
 import { cellLevel, type JamLevel } from "@/modules/repair/board-jam";
 import type { JamCfg } from "@/modules/repair/parts-task";
@@ -118,7 +118,8 @@ export function BoardGrid({
           </thead>
           <tbody>
             {cars.map((c, i) => {
-              const parts = [...new Set(c.cells.map((x) => x.part ?? "차 전체"))].sort((a, b) => partOrder(a) - partOrder(b));
+              // 같은 이름 파츠가 여럿이면 '도어캐치 ①·②'로 줄을 나눈다(대표 2026-12-11)
+              const parts = partRows(c.cells);
               return (
                 <tr
                   key={c.id}
@@ -141,7 +142,7 @@ export function BoardGrid({
                   <td className="border-t border-[var(--line-strong)] py-1.5 group-data-[odd='1']:bg-[var(--surface-2)]">
                     <div className="flex flex-col gap-1">
                       {parts.map((p) => (
-                        <b key={p} className="flex h-9 items-center truncate text-[15px]">{p}</b>
+                        <b key={p.key} className="flex h-9 items-center truncate text-[15px]">{p.name}</b>
                       ))}
                     </div>
                   </td>
@@ -149,11 +150,11 @@ export function BoardGrid({
                     <td key={t} className="border-t border-[var(--line-strong)] px-[3px] py-1.5 group-data-[odd='1']:bg-[var(--surface-2)]">
                       <div className="flex flex-col gap-1">
                         {parts.map((p) => {
-                          const x = c.cells.find((y) => (y.part ?? "차 전체") === p && y.process === t);
+                          const x = p.cells.find((y) => y.process === t);
                           return x ? (
-                            <Cell key={p} car={c} c={x} part={p} act={chipAction(user, x, c.rsc)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
+                            <Cell key={p.key} car={c} c={x} part={p.name} act={chipAction(user, x, c.rsc)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
                           ) : (
-                            <div key={p} className="h-9 rounded-lg border border-[var(--line)] opacity-60" aria-hidden />
+                            <div key={p.key} className="h-9 rounded-lg border border-[var(--line)] opacity-60" aria-hidden />
                           );
                         })}
                       </div>
