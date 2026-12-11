@@ -1,5 +1,5 @@
 // 수리 건 '작업' 패널 그림·진행표 값 읽기(work-map.ts). 파츠×작업 방식 작업 지시서일 때만(예전 공정 방식은 null → 예전 그림).
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, estimateLine, inspection, repairOrder, rscLog, workOrder, workplace, workStep } from "@/db/schema";
 import { lineLabeler } from "./item-link";
@@ -10,7 +10,7 @@ import { damageStates, inspectState, workMapRows, type WmCell, type WmDamage, ty
 export async function roWorkMap(db: Db, roId: string, damages: WmDamage[]) {
   const [w] = await db.select().from(workOrder).where(eq(workOrder.repairOrderId, roId)).orderBy(desc(workOrder.createdAt)).limit(1);
   if (!w || w.mode !== "parts") return null;
-  const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, w.id));
+  const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, w.id)).orderBy(asc(workStep.seq));
   if (!steps.some((s) => s.part)) return null;
   const lineIds = [...new Set(steps.flatMap((s) => s.lineIds))];
   const userIds = [...new Set(steps.flatMap((s) => [s.assignee, s.startedBy, s.endedBy]).filter((x): x is string => !!x))];
@@ -26,6 +26,12 @@ export async function roWorkMap(db: Db, roId: string, damages: WmDamage[]) {
     loadPartsTask(db),
   ]);
   const nm = new Map(users.map((u) => [u.id, u.name]));
+  // 관제 작업 번호 → 관제 파츠 번호(같은 이름 파츠 ①·② 나누기, 대표 2026-12-11)
+  const taskIds = [...new Set(steps.map((s) => s.rscTaskId).filter((x): x is number => x != null))];
+  const partOfTask = new Map<number, number>();
+  if (taskIds.length)
+    for (const r of await db.selectDistinct({ t: rscLog.rscTaskId, p: rscLog.partId }).from(rscLog).where(and(inArray(rscLog.rscTaskId, taskIds), isNotNull(rscLog.partId))))
+      if (r.t != null && r.p != null) partOfTask.set(r.t, r.p);
   const wpName = new Map(wps.map((x) => [x.id, x.name]));
   const rscPlace = new Map<string, string>();
   for (const m of moves) if (m.part && m.to && !rscPlace.has(m.part)) rscPlace.set(m.part === "차량전체" ? "차체" : m.part, m.to);
@@ -33,7 +39,7 @@ export async function roWorkMap(db: Db, roId: string, damages: WmDamage[]) {
     .filter((s) => s.process !== "rework")
     .map((s) => {
       const id = s.endedAt ? (s.endedBy ?? s.startedBy ?? s.assignee) : s.startedAt ? (s.startedBy ?? s.assignee) : s.assignee;
-      return { id: s.id, part: s.part, process: s.process, lineIds: s.lineIds, startedAt: s.startedAt, endedAt: s.endedAt, who: id ? (nm.get(id) ?? null) : null, place: s.workplaceId ? (wpName.get(s.workplaceId) ?? null) : null, stat: s.stat };
+      return { id: s.id, part: s.part, process: s.process, lineIds: s.lineIds, startedAt: s.startedAt, endedAt: s.endedAt, who: id ? (nm.get(id) ?? null) : null, place: s.workplaceId ? (wpName.get(s.workplaceId) ?? null) : null, stat: s.stat, rscPart: s.rscTaskId != null ? (partOfTask.get(s.rscTaskId) ?? null) : null };
     });
   const noOf = lineLabeler(damages);
   const rows = workMapRows(cells, lines, damages, { detachKinds: cfg.detachKinds }, { rscPlace, small: cfg.small, label: (l) => `${noOf(l)} ${sideText(l.name)}` });
