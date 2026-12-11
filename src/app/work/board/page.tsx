@@ -38,6 +38,7 @@ import { SubmitButton } from "../../_submit";
 import { LiveRefresh } from "../../money/bank/live-refresh";
 import { boardAction } from "./actions";
 import { BoardFind } from "./board-find";
+import { BoardGrid } from "./board-grid";
 
 type User = Awaited<ReturnType<typeof requireUser>>;
 
@@ -52,7 +53,7 @@ const JAM_FG: Record<JamLevel, string> = { ok: "var(--ok)", warn: "var(--warn)",
 export default async function PartsBoardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ f?: string; error?: string; notice?: string }>;
+  searchParams: Promise<{ f?: string; v?: string; error?: string; notice?: string }>;
 }) {
   const q = await searchParams;
   const user = await requireUser();
@@ -160,7 +161,9 @@ export default async function PartsBoardPage({
         )}
       </div>
       <Card>
-        {cars.length ? (
+        {cars.length && q.v === "grid" ? (
+          <BoardGrid cars={cars} tasks={tasks} user={user} back={back} jam={jam} now={now} jamCfg={jamCfg} />
+        ) : cars.length ? (
           <div id="parts-board" className="overflow-x-auto">
             <table className="w-full min-w-[56rem] border-collapse text-sm">
               <thead>
@@ -266,7 +269,7 @@ export default async function PartsBoardPage({
               : "진행 중인 파츠×작업 지시서가 없습니다."}
           </Empty>
         )}
-        <p className="mt-2 text-xs text-[var(--muted)]">
+        {q.v !== "grid" && <p className="mt-2 text-xs text-[var(--muted)]">
           회색 = 빈 칸(누르면 내가 잡고 시작) · 테두리 = 잡음 · 파랑 = 작업
           중(누르면 끝) · 초록 = 끝. 관제 차는 관제 값만 보여 줍니다.
           {jam && (
@@ -284,7 +287,7 @@ export default async function PartsBoardPage({
               ). 칸 옆 시간 = 기다린 시간.
             </>
           )}
-        </p>
+        </p>}
       </Card>
     </>
   );
