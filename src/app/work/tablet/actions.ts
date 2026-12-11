@@ -16,10 +16,9 @@ import { enrollFace, faceCheck, notePinAfterFace } from "@/modules/auth/face";
 import { parseDesc, parseDescs } from "@/modules/auth/face-rules";
 import { UserError } from "@/modules/platform/errors";
 import { clockedIn, loadTablet, phoneAllowed, rolesOfUser, tabletAllowed, tabletFinish, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
-import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
+import { errorUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/work/tablet";
-const MINE = "/work/mine";
 const WHO_COOKIE = "tablet_who";
 
 async function who(idleMin: number) {
@@ -104,16 +103,14 @@ export async function tabletFaceEnrollAction(descs: string): Promise<{ ok: boole
   }
 }
 
-export async function tapAction(form: FormData) {
+// 칸 누름(시작·끝·이어 받기·대기로 되돌리기). 화면을 새로 열지 않고 결과만 돌려준다:
+// 예전엔 ?notice…#car-차 로 다시 열어 브라우저가 그 차를 맨 위로 끌어올려 스크롤이 튀었다(대표 2026-12-11). 화면은 router.refresh 로 그 자리에서 값만 바뀜
+export async function tapAction(f: { intent: string; woId: string; cellId: string; workplaceId?: string; phone?: boolean }): Promise<{ ok: boolean; text: string }> {
   const user = await requireUser();
-  const s = (k: string) => String(form.get(k) ?? "").trim();
-  // 휴대폰 '내 작업'(설정 › 작업장 태블릿 '휴대폰 내 작업 켜기'): 로그인한 본인이 누름
-  const phone = s("phone") === "1";
-  const back = phone ? MINE : BACK;
-  const intent = s("intent");
-  const woId = s("woId");
-  const cellId = s("cellId");
-  let msg = "";
+  const phone = !!f.phone;
+  const intent = String(f.intent ?? "").trim();
+  const woId = String(f.woId ?? "").trim();
+  const cellId = String(f.cellId ?? "").trim();
   try {
     const root = await getDb();
     const cfg = await loadTablet(root);
@@ -121,8 +118,9 @@ export async function tapAction(form: FormData) {
     if (cfg.clockFirst && !(await clockedIn(root, id))) throw new UserError(phone ? "출근을 먼저 누르세요(출근해야 칸을 누릅니다)" : "오늘 출근을 누른 사람만 칸을 누릅니다(설정 › 작업장 태블릿)");
     const worker = { id, roles: await rolesOfUser(root, id) };
     const t = { tablet: user, worker, woId, cellId };
+    let msg: string;
     if (intent === "start") {
-      const r = await withLock(root, workOrder, woId, (db) => tabletStart(db, { ...t, workplaceId: s("workplaceId") || null }));
+      const r = await withLock(root, workOrder, woId, (db) => tabletStart(db, { ...t, workplaceId: String(f.workplaceId ?? "").trim() || null }));
       msg = `시작${r.before.length ? ` · 차례 알림: ${r.before.join(", ")} 남음` : ""}`;
     } else if (intent === "finish") {
       await withLock(root, workOrder, woId, (db) => tabletFinish(db, t));
@@ -135,10 +133,11 @@ export async function tapAction(form: FormData) {
       msg = `${r.label} 대기로 되돌림`;
     } else throw new UserError("알 수 없는 누름입니다");
     if (!phone) await keep(id);
+    return { ok: true, text: msg };
   } catch (e) {
-    redirect(errorUrl(back, userMessage(e)) + (woId ? `#car-${woId}` : ""));
+    if (e && typeof e === "object" && "digest" in e) throw e;
+    return { ok: false, text: userMessage(e) };
   }
-  redirect(noticeUrl(back, msg) + `#car-${woId}`);
 }
 
 // ── 결과보고서(대표 2026-12-10) ── 태블릿은 고른 작업자 이름으로 남긴다. 창이 직접 부르고 결과를 받는다
