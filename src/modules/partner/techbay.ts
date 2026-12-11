@@ -121,7 +121,24 @@ export type TechbayState = ReturnType<typeof pickTechbayState>;
  *  주문 상세 groups[].items[].result: 확인된 값은 parts_pending(부품대기). 나머지 값 이름은 아직 못 봐서
  *  result_display(화면 글)와 값 이름의 뜻(불가·impossible·unable / 완료·complete·done)으로 가른다. 모르는 값은 unknown 에 남긴다 */
 /** 결과보고서 요청 항목 한 줄(대표 2026-12-05 "결과보고서 클릭 시 내용을 볼 수 있을까"): 구분·요청 내용·결과·메모·사진 수 */
-export type ResultItem = { type: string; content: string; result: string; memo: string; photos: number; urls?: string[]; hashId?: string };
+export type ResultItem = { type: string; content: string; result: string; memo: string; photos: number; urls?: string[]; hashId?: string; /** 사진·동영상마다 상품화 앱 파일 번호·종류·주소(번호로 새것·빠진 것을 가린다, 대표 2026-12-11 "다른 부분만 동기화") */ media?: ResultMedia[] };
+/** 결과보고서 파일 하나: 상품화 앱 파일 번호(id)·사진/동영상·받을 주소 */
+export type ResultMedia = { id: string; kind: "photo" | "video"; url: string };
+
+/** result_media_files[] → 번호가 있는 파일만(번호 없는 모양이면 빈 목록: 예전처럼 차례로 받는다) */
+export function mediaList(media: unknown): ResultMedia[] {
+  const out: ResultMedia[] = [];
+  for (const m of Array.isArray(media) ? media : []) {
+    if (!m || typeof m !== "object") continue;
+    const r = m as Record<string, unknown>;
+    if (r.id === undefined || r.id === null || r.id === "") continue;
+    const video = /video/i.test(String(r.type ?? "")) || (!r.image_url && !!r.video_url);
+    const url = (video ? absUrl(r.video_url) : absUrl(r.image_url)) || mediaUrls([m], 1)[0] || "";
+    if (!url) continue;
+    out.push({ id: String(r.id), kind: video ? "video" : "photo", url });
+  }
+  return out;
+}
 
 /** 결과 사진 주소 찾기(대표 2026-12-05 "앱 링크로 보면 안 되는데"): 사진 칸 모양을 몰라 넓게 찾는다.
  *  확인된 모양(대표 2026-12-05): result_media_files[] = { id, type: image|video, image_url(S3), video_url, thumbnail_image_url }.
@@ -158,7 +175,7 @@ export function mediaUrls(media: unknown, max = 40): string[] {
 }
 /** 사진 칸 모양(값은 빼고 이름·종류만): 주소를 못 찾았을 때 감사 로그로 남겨 다음에 맞춘다 */
 export const mediaShape = (m: unknown): string => (m && typeof m === "object" ? Object.entries(m as Record<string, unknown>).map(([k, v]) => `${k}:${Array.isArray(v) ? "array" : typeof v}`).join(",") : typeof m);
-export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[]; memo?: string; images?: string[] };
+export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[]; memo?: string; images?: string[]; /** 결과보고서 전체 사진의 파일 번호 */ wholeMedia?: ResultMedia[] };
 export function resultCounts(det: Record<string, unknown>): ResultCounts {
   const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [], items: [] };
   const groups = Array.isArray(det.groups) ? (det.groups as unknown[]) : [];
@@ -195,6 +212,7 @@ export function resultCounts(det: Record<string, unknown>): ResultCounts {
         memo: String(r.result_memo ?? "").trim(),
         photos: Array.isArray(media) ? media.length : 0,
         urls: mediaUrls(media),
+        ...(mediaList(media).length ? { media: mediaList(media) } : {}),
       });
       if (Array.isArray(media) && media.length && !mediaUrls(media, 1).length) {
         const sh = mediaShape(media[0]);
@@ -208,8 +226,10 @@ export function resultCounts(det: Record<string, unknown>): ResultCounts {
   if (whole) {
     const memo = typeof whole.memo === "string" ? whole.memo.trim() : "";
     const images = mediaUrls(whole.images);
+    const wm = mediaList(whole.images);
     if (memo) out.memo = memo;
     if (images.length) out.images = images;
+    if (wm.length) out.wholeMedia = wm;
   }
   return out;
 }
@@ -443,13 +463,13 @@ export function createTechbay(deps: TechbayDeps) {
 
   /** 주문 하나의 지금 상태(로그인 없으면 null) */
   /** 결과 사진 받아 오기: 테크베이(prnd.co.kr) 주소면 로그인 쿠키를 붙인다. 다른 곳(사진 저장소)은 그대로 */
-  async function media(url: string): Promise<Response> {
+  async function media(url: string, timeoutMs = 15000): Promise<Response> {
     const u = new URL(url);
     if (u.protocol !== "https:") throw new TechbayError("사진 주소가 아닙니다");
     const headers: Record<string, string> = { Accept: "image/*,video/*" };
     const s = await deps.getSession();
     if (s && /(^|\.)prnd\.co\.kr$/i.test(u.hostname)) headers.Cookie = cookieHeader(s);
-    return doFetch(u.href, { headers, redirect: "follow", signal: AbortSignal.timeout(15000) });
+    return doFetch(u.href, { headers, redirect: "follow", signal: AbortSignal.timeout(timeoutMs) });
   }
   /** 주문 하나의 지금 상태와 결과보고서 결과 수(로그인 없으면 null) */
   async function orderReport(hashId: string): Promise<{ state: TechbayState; report: ResultCounts } | null> {

@@ -28,7 +28,7 @@ import { UserError } from "@/modules/platform/errors";
 import type { PortalPosted } from "@/db/schema/customer";
 import { syncReqIds } from "@/modules/repair/item-link";
 import type { CheckedLine } from "./techbay-items";
-import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TB_KNOWN_STATUS, TechbayError, TechbayShapeError, type ResultItem, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
+import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TB_KNOWN_STATUS, TechbayError, TechbayShapeError, type ResultItem, type ResultMedia, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
 
 export class PortalError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -525,6 +525,7 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
             items: d.report.items,
             memo: d.report.memo,
             images: d.report.images,
+            ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}),
             whole: true,
           },
         };
@@ -634,6 +635,7 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
         items: d.report.items,
         memo: d.report.memo,
         images: d.report.images,
+        ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}),
         whole: true,
       };
       await mergePayload(db, orderId, {
@@ -692,6 +694,8 @@ export type PortalLive = {
     items?: ResultItem[];
     memo?: string;
     images?: string[];
+    /** 결과보고서 전체 사진의 파일 번호(사진 받기가 새것·빠진 것을 가림) */
+    wholeMedia?: ResultMedia[];
     whole?: boolean;
   };
 };

@@ -216,11 +216,14 @@ export function ReportWindow({ roId, plate, phone = false, onClose }: { roId: st
         <div className="fixed inset-0 z-[96] flex flex-col bg-black/95" onClick={(e) => (e.stopPropagation(), setBig(null))}>
           <div className="flex items-center gap-2 p-2 text-white" onClick={(e) => e.stopPropagation()}>
             <span className="flex-1 truncate">
-              {bigItem.content} · {big!.i + 1}/{bigItem.media.length} {bigMedia.by && names[bigMedia.by] ? `· ${names[bigMedia.by]}` : ""}
+              {bigItem.content} · {big!.i + 1}/{bigItem.media.length} {bigMedia.src === "sp" ? "· 상품화 앱에서 받음" : bigMedia.by && names[bigMedia.by] ? `· ${names[bigMedia.by]}` : ""}
             </span>
-            <button type="button" onClick={() => void remove(bigItem.key, bigMedia.path)} className="min-h-11 rounded-lg border border-white/40 px-3 text-sm">
-              빼기
-            </button>
+            {/* 상품화 앱에서 테크베이 쪽이 올린 것은 그쪽에서 뺀다(빼면 다음 동기화 때 여기서도 빠짐) */}
+            {bigMedia.src !== "sp" && (
+              <button type="button" onClick={() => void remove(bigItem.key, bigMedia.path)} className="min-h-11 rounded-lg border border-white/40 px-3 text-sm">
+                빼기
+              </button>
+            )}
             <button type="button" onClick={() => setBig(null)} className="grid size-11 place-items-center rounded-lg border border-white/40 text-2xl" aria-label="닫기">
               ×
             </button>
@@ -328,7 +331,7 @@ function Item({
         {it.media.map((m, i) => {
           const tag = photo ? stageOf(m.takenAt ?? m.at) : null;
           return (
-            <button key={m.path} type="button" onClick={() => onOpen(i)} className={`relative shrink-0 overflow-hidden bg-black ${small ? "h-[50px] w-16 rounded-md" : "h-[78px] w-[104px] rounded-lg"}`} title={m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined}>
+            <button key={m.path} type="button" onClick={() => onOpen(i)} className={`relative shrink-0 overflow-hidden bg-black ${small ? "h-[50px] w-16 rounded-md" : "h-[78px] w-[104px] rounded-lg"}`} title={m.src === "sp" ? "상품화 앱에서 받음" : m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined}>
               {m.kind === "video" ? <span className="grid size-full place-items-center text-[13px] text-white">▶</span> : <img src={`/api/files/${m.path}`} alt="" className="size-full object-cover" loading="lazy" />}
               {tag && <span className="absolute left-1 top-1 rounded bg-black/75 px-1 text-[11px] text-white">{tag}</span>}
             </button>

@@ -122,7 +122,7 @@ export async function rscAction(form: FormData) {
         const v = str(form, `name:${w}`);
         if (v) names[w] = v;
       }
-      await rscFollowSettings(db, user, { on: str(form, "on") !== "0", photos: str(form, "photos") !== "0", photoEvery: Number(str(form, "photoEvery")), photoEdge: Number(str(form, "photoEdge")), photoKeepMonths: Number(str(form, "photoKeepMonths")), photoMargin: Number(str(form, "photoMargin") || 15), photoBurst: Number(str(form, "photoBurst") || 3), fallbackHours: Number(str(form, "fallbackHours")), map, names });
+      await rscFollowSettings(db, user, { on: str(form, "on") !== "0", photos: str(form, "photos") !== "0", photoEdge: Number(str(form, "photoEdge")), photoKeepMonths: Number(str(form, "photoKeepMonths")), photoMargin: Number(str(form, "photoMargin") || 15), photoBurst: Number(str(form, "photoBurst") || 3), fallbackHours: Number(str(form, "fallbackHours")), map, names });
       msg = "관제 따라 공정 진행 기준을 저장했습니다. 다음 읽기부터 이 기준을 씁니다(이미 끝낸 공정은 그대로)";
     } else if (intent === "sheet") {
       await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0", live: Number(str(form, "live")), batch: str(form, "batch") !== "0", paintMin: Number(str(form, "paintMin")), catchAll: str(form, "catchAll"), partWords: str(form, "partWords") });
