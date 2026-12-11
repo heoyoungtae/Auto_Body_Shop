@@ -122,7 +122,7 @@ export async function rscAction(form: FormData) {
         const v = str(form, `name:${w}`);
         if (v) names[w] = v;
       }
-      await rscFollowSettings(db, user, { on: str(form, "on") !== "0", photos: str(form, "photos") !== "0", photoEdge: Number(str(form, "photoEdge")), photoKeepMonths: Number(str(form, "photoKeepMonths")), photoMargin: Number(str(form, "photoMargin") || 15), photoBurst: Number(str(form, "photoBurst") || 3), every: Number(str(form, "every")), fallbackHours: Number(str(form, "fallbackHours")), map, names });
+      await rscFollowSettings(db, user, { on: str(form, "on") !== "0", photos: str(form, "photos") !== "0", photoEdge: Number(str(form, "photoEdge")), photoKeepMonths: Number(str(form, "photoKeepMonths")), photoMargin: Number(str(form, "photoMargin") || 15), photoBurst: Number(str(form, "photoBurst") || 3), fallbackHours: Number(str(form, "fallbackHours")), map, names });
       msg = "관제 따라 공정 진행 기준을 저장했습니다. 다음 읽기부터 이 기준을 씁니다(이미 끝낸 공정은 그대로)";
     } else if (intent === "sheet") {
       await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0", live: Number(str(form, "live")), batch: str(form, "batch") !== "0", paintMin: Number(str(form, "paintMin")), catchAll: str(form, "catchAll"), partWords: str(form, "partWords") });
@@ -208,4 +208,18 @@ export async function shareConfigAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, "단톡방 올리기 알림을 저장했습니다"));
+}
+
+/** 동기화 시간(대표 2026-12-11, 대표만) */
+export async function syncAction(form: FormData) {
+  const user = await requireOwner();
+  const back = "/settings/techbay?tab=sync";
+  try {
+    const { saveSync } = await import("@/modules/partner/sync-timing");
+    const pace = (k: string) => ({ work: Number(str(form, `${k}.work`)), off: Number(str(form, `${k}.off`)) });
+    await saveSync(await getDb(), user, { from: str(form, "from"), to: str(form, "to"), spState: pace("spState"), spDetail: pace("spDetail"), rsc: pace("rsc"), batch: Number(str(form, "batch")), slow: str(form, "slow") !== "0" });
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, "동기화 시간을 저장했습니다. 다음 읽기부터 이 간격을 씁니다"));
 }

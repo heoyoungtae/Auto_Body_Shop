@@ -44,7 +44,7 @@ export type FollowState = { lastTry?: string | null; lastOk?: string | null; fai
 /** 관제에서 못 찾은(또는 그 차만 못 읽은) 수리 건: 처음 못 찾은 때, 까닭, 알린 때(알린 뒤엔 그 차만 우리 앱 방식) */
 export type MissingCar = { since: string; why: string; docNo: string; plate: string; alerted?: string };
 
-type Stored = { username?: string; passwordEnc?: string | null; follow?: Partial<FollowOpts>; followState?: FollowState; followBackfilled?: Record<string, string>; followMissing?: Record<string, MissingCar> };
+type Stored = { username?: string; passwordEnc?: string | null; follow?: Partial<FollowOpts>; followState?: FollowState; followBackfilled?: Record<string, string>; followMissing?: Record<string, MissingCar>; followCache?: FollowCache };
 
 async function stored(db: Db): Promise<Stored> {
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
@@ -63,6 +63,12 @@ export async function followState(db: Db): Promise<FollowState> {
 /** 관제에서 못 찾은 수리 건(수리 건 id → 기록) */
 export async function followMissing(db: Db): Promise<Record<string, MissingCar>> {
   return (await stored(db)).followMissing ?? {};
+}
+
+/** 바뀐 것만 처리(대표 2026-12-11): 작업 지시서마다 맞춘 관제 차 번호(목록을 매번 안 읽게)와 마지막 상세 지문 */
+export type FollowCache = { listAt?: string; ids?: Record<string, number>; sig?: Record<string, { s: string; at: string }> };
+export async function followCache(db: Db): Promise<FollowCache> {
+  return (await stored(db)).followCache ?? {};
 }
 
 /** 관제 값으로 소급을 마친 끝난 작업 지시서(id → 때) */

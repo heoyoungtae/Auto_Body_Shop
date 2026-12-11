@@ -693,6 +693,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "shop.bizreg_nts": "국세청 확인으로 등록증 종류 맞춤",
   "tax.profile": "세금·사업 형태 고침",
   "calendar.rules": "영업일 규칙 고침",
+  "sync.timing": "동기화 시간 고침",
   "calendar.day.add": "휴무·특별 영업일 추가",
   "calendar.day.remove": "휴무·특별 영업일 지움",
   "holiday.key.set": "공휴일 인증키 넣음",

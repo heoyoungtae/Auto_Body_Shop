@@ -8,6 +8,8 @@ import { contentTypeOf, readStored } from "@/modules/platform/storage";
 import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { isBusinessDay } from "@/modules/platform/business-days";
+import { loadSync, workNow } from "./sync-timing";
+import { isDue, paceNow } from "./sync-timing-rules";
 import { notifyRole } from "@/modules/platform/notify";
 import { colorCodeOf, dueFromMemo } from "./techbay-needs";
 import { loadPolicy } from "@/modules/platform/policy";
@@ -51,6 +53,10 @@ export type TechbayWatch = {
   /** 입고한 주문 상태를 백그라운드로 읽는 간격(분, 0=화면 열 때만, 대표 2026-12-07 점검 7번)과 마지막으로 읽은 때 */
   stateEvery?: number;
   lastState?: string;
+  /** 동기화 시간(대표 2026-12-11): 주문 상태 읽기 연달아 실패한 수·마지막 성공·간격 늘림 알린 날 */
+  stateFails?: number;
+  stateOk?: string;
+  stateSlowDay?: string;
 };
 /** 놓친 건 기준(대표 2026-12-03): 이 날짜 이후 요청만 놓친 건으로 센다. skip 은 '불러오지 않음'으로 빼 둔 주문 */
 export type TechbayMissed = { since?: string; skip?: string[] };
@@ -432,28 +438,36 @@ export async function techbayWaitingCount(db: Db, actor: Actor, f?: typeof fetch
  *  한 번에 상세는 최대 40건. 읽은 상태는 주문 payload.live 에 남긴다. 로그인 안 됐거나 읽지 못하면 null(화면은 예전 상태 그대로) */
 /** 화면에 들어올 때 저절로 하는 갱신은 이 시간 안에 한 번만(점검 4번), 입고완료 주문 상세는 이 시간 안에 다시 읽지 않는다(↻ 누르면 다시) */
 const REFRESH_REUSE_MS = 3 * 60_000;
-const DETAIL_AGAIN_MS = 10 * 60_000;
+/** 다시 읽기 기준(설정 › 테크베이 › 동기화 시간): detailMs=상태 그대로인 입고완료 주문을 다시 읽는 간격(null=다시 안 읽음), batch=한 번에 상세 수 */
+type RefreshOpts = { detailMs: number | null; batch: number };
+async function refreshOpts(db: Db, now: Date): Promise<RefreshOpts> {
+  const t = await loadSync(db);
+  const m = paceNow(t, "spDetail", await workNow(db, t, now));
+  return { detailMs: m > 0 ? m * 60_000 : null, batch: t.batch };
+}
 let lastRefresh: { t: number; at: string } | null = null;
 export async function techbayRefreshStates(db: Db, actor: Actor, f?: typeof fetch, now = new Date(), force = false): Promise<{ at: string; changed: number } | null> {
   must(actor);
   if (!force && !f && lastRefresh && Date.now() - lastRefresh.t < REFRESH_REUSE_MS) return { at: lastRefresh.at, changed: 0 };
   if (force) clearIntakeCache();
-  const r = await refreshCore(db, actor.id, f, now, force).catch(() => null);
+  const r = await refreshCore(db, actor.id, f, now, force, await refreshOpts(db, now)).catch(() => null);
   if (r && !f) lastRefresh = { t: Date.now(), at: r.at };
-  return r;
+  return r ? { at: r.at, changed: r.changed } : null;
 }
 
 /**
  * 갱신 본체(화면·백그라운드 함께). 로그인 안 됐으면 null. 목록·상세 모양이 바뀌었으면 TechbayShapeError 를 던진다.
  * 대상: 최근 불러온 100건 + 아직 끝나지 않은 주문 전부(점검 8번: 오래 걸리는 차도 빠지지 않게)
  */
-async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | undefined, now: Date, force: boolean): Promise<{ at: string; changed: number } | null> {
+async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | undefined, now: Date, force: boolean, opt: RefreshOpts): Promise<{ at: string; changed: number; read: number } | null> {
   const c = await techbayClient(db, actorId, f);
-  const [req, rec] = [await c.listIds("requested"), await c.listIds("reception_completed")];
+  const [req, rec] = [await c.listBrief("requested"), await c.listBrief("reception_completed")];
   if (!req || !rec) return null;
   const at = now.toISOString();
-  const reqSet = new Set(req);
-  const recSet = new Set(rec);
+  const reqSet = new Set(req.map((x) => x.id));
+  const recSet = new Set(rec.map((x) => x.id));
+  // 목록 줄의 '바뀐 표시'(판 번호·고친 시각). 그대로면 상세를 다시 읽지 않는다(대표 2026-12-11 "다른 부분만 동기화")
+  const markOf = new Map(rec.map((x) => [x.id, x.mark]));
   const all = await db
     .select({
       id: portalOrder.id,
@@ -483,14 +497,15 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
       label,
       at,
       ...(old?.readAt ? { readAt: old.readAt } : {}),
+      ...(old?.mark ? { mark: old.mark } : {}),
       ...(old?.inAt ? { inAt: old.inAt } : {}),
       ...(old?.report ? { report: old.report } : {}),
     });
     if (reqSet.has(r.extId)) live = { status: "requested", label: "상품화접수", at };
     else if (old?.status === "completed" && old.report?.whole) live = { ...old, at };
-    // 입고완료 그대로이고 방금 읽었으면 상세는 다시 읽지 않는다
-    else if (!force && recSet.has(r.extId) && old?.status === "reception_completed" && readAgo < DETAIL_AGAIN_MS) live = keep("reception_completed", "입고완료");
-    else if (detailReads < 40) {
+    // 입고완료 그대로이고 바뀐 표시도 그대로(또는 표시가 없으면 정한 간격 안)면 상세는 다시 읽지 않는다
+    else if (!force && recSet.has(r.extId) && old?.status === "reception_completed" && unchanged(old, markOf.get(r.extId) ?? "", readAgo, opt.detailMs)) live = keep("reception_completed", "입고완료");
+    else if (detailReads < opt.batch) {
       detailReads++;
       const d = await c.orderReport(r.extId).catch(() => null);
       if (d && d.state.status) {
@@ -501,6 +516,7 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
           label: d.state.label,
           at,
           readAt: at,
+          ...(markOf.get(r.extId) ? { mark: markOf.get(r.extId) } : {}),
           ...(d.state.at ? { inAt: d.state.at } : old?.inAt ? { inAt: old.inAt } : {}),
           report: {
             pending: d.report.pending,
@@ -519,10 +535,13 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
     // 입고완료를 처음 확인한 시각(대표 2026-12-10 "입고완료 시각 없는 이유"): 상품화 앱 시각을 못 찾을 때 대신 보인다
     if (live.status === "requested") delete live.inSeen;
     else if (live.status === "reception_completed" || live.status === "completed") live.inSeen = old?.inSeen ?? at;
-    if (old?.status !== live.status || JSON.stringify(old?.report ?? null) !== JSON.stringify(live.report ?? null)) changed++;
+    const differs = old?.status !== live.status || JSON.stringify(old?.report ?? null) !== JSON.stringify(live.report ?? null);
+    if (differs) changed++;
     // 취소·되돌림 알림(대표 2026-12-07 점검 7번): 모르는 상태(취소 등)로 바뀌었거나 입고완료가 상품화접수로 돌아감
     if (old?.status && old.status !== live.status) await noteStateChange(db, r, old.status, live, now);
     // 번호 사슬(대표 2026-12-06): 요청 항목에 상품화 항목 번호를 채우고, 입고 뒤 새로 생긴 요청은 알린다
+    // 바뀐 것이 없으면(상태·결과·읽은 때·바뀐 표시 그대로) 쓰지 않는다(대표 2026-12-11 자원 낭비 없이)
+    if (!differs && old && old.readAt === live.readAt && old.mark === live.mark && old.inSeen === live.inSeen && old.inAt === live.inAt) continue;
     const ids = live.report?.items?.length ? await syncRequestIds(db, r, live.report.items, now) : null;
     await mergePayload(db, r.id, {
       live,
@@ -542,7 +561,13 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
         mediaShapes: [...shapes],
       },
     });
-  return { at, changed };
+  return { at, changed, read: detailReads };
+}
+
+/** 입고완료 주문을 다시 읽지 않아도 되나: 목록에 바뀐 표시가 있으면 그것만 보고, 없으면 정한 간격(null=다시 안 읽음) */
+export function unchanged(old: { mark?: string }, mark: string, readAgo: number, detailMs: number | null) {
+  if (mark) return old.mark === mark;
+  return detailMs === null || readAgo < detailMs;
 }
 
 /** 상품화 앱 주문 상태가 뜻밖으로 바뀜: 공장장에게 한 번 알린다(막지 않음) */
@@ -656,6 +681,8 @@ export type PortalLive = {
   label: string;
   at: string;
   readAt?: string;
+  /** 상품화 목록 줄의 바뀐 표시(판 번호·고친 시각, 있을 때만) — 같으면 상세를 다시 읽지 않는다 */
+  mark?: string;
   /** 상품화 앱이 입고완료한 시각(주문 상세에서 찾았을 때, 대표 2026-12-10) */
   inAt?: string;
   /** 우리 앱이 입고완료(또는 상품화 완료)를 처음 확인한 시각 */
@@ -1095,14 +1122,16 @@ export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetc
   };
 }
 
-/** 입고한 주문 상태 백그라운드 읽기: 로그인돼 있고 감시 시간(영업일)이며 간격이 지났을 때만 */
+/** 입고한 주문 상태 백그라운드 읽기(설정 › 테크베이 › 동기화 시간, 대표 2026-12-11): 로그인돼 있고, 근무 시간·쉬는 시간 간격이 지났고,
+ *  아직 끝나지 않은 주문이 있을 때만. 연달아 실패하면 간격을 늘리고(설정) 그날 한 번 대표에게 알린다 */
 async function techbayStateTick(db: Db, now: Date, f?: typeof fetch) {
   const conf = await loadConf(db);
   const w = conf.watch;
-  const st = watchSettingsOf(w);
-  if (!st.stateEvery || !conf.sessionEnc) return;
-  if (w?.lastState && now.getTime() - Date.parse(w.lastState) < st.stateEvery * 60_000 - 20_000) return;
-  if (!(await inWatchHours(db, w, now))) return;
+  if (!conf.sessionEnc) return;
+  const t = await loadSync(db);
+  const work = await workNow(db, t, now);
+  const fails = w?.stateFails ?? 0;
+  if (!isDue(t, "spState", work, w?.lastState, fails, now)) return;
   // 불러온 주문 중 아직 상품화 완료(결과보고서 다 읽음)가 아닌 것이 없으면 읽지 않는다(두 곳 읽기 줄이기)
   const open = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.platform, "techbay")).orderBy(desc(portalOrder.createdAt)).limit(200);
   if (
@@ -1113,14 +1142,32 @@ async function techbayStateTick(db: Db, now: Date, f?: typeof fetch) {
   )
     return;
   await saveWatch(db, { lastState: now.toISOString() }, null);
+  const day = seoulDate(now);
+  const failed = async () => {
+    const n = fails + 1;
+    await saveWatch(db, { stateFails: n }, null);
+    if (t.slow && n >= 2 && w?.stateSlowDay !== day) {
+      await saveWatch(db, { stateSlowDay: day }, null);
+      await notifyRole(db, "owner", `상품화 앱 주문 상태를 ${n}번 연달아 읽지 못해 읽는 간격을 늘렸습니다. 다시 읽히면 원래 간격으로 돌아갑니다`, `tb-state-slow:${day}`, SYNC_LINK);
+    }
+  };
   try {
-    await refreshCore(db, null, f, now, false);
+    const r = await refreshCore(db, null, f, now, false, { detailMs: paceNow(t, "spDetail", work) > 0 ? paceNow(t, "spDetail", work) * 60_000 : null, batch: t.batch });
+    if (r) await saveWatch(db, { stateFails: 0, stateOk: now.toISOString() }, null);
+    else await failed();
   } catch (e) {
     if (e instanceof TechbayShapeError) {
       await saveWatch(db, { error: "shape", shapeMsg: e.message }, null);
-      await notifyRole(db, "owner", `테크베이 상품화 앱이 바뀐 것 같습니다: ${e.message}. 불러오기를 멈췄습니다. ? 도움말 '막혔을 때'를 보세요`, `tb-watch-shape:${seoulDate(now)}`, WATCH_LINK);
-    }
+      await notifyRole(db, "owner", `테크베이 상품화 앱이 바뀐 것 같습니다: ${e.message}. 불러오기를 멈췄습니다. ? 도움말 '막혔을 때'를 보세요`, `tb-watch-shape:${day}`, WATCH_LINK);
+    } else await failed();
   }
+}
+const SYNC_LINK = "/settings/techbay?tab=sync";
+
+/** 동기화 시간 탭에 보일 상품화 쪽 마지막·다음 읽기 */
+export async function techbaySyncState(db: Db) {
+  const c = await loadConf(db);
+  return { connected: !!c.sessionEnc, last: c.watch?.lastState ?? null, ok: c.watch?.stateOk ?? null, fails: c.watch?.stateFails ?? 0 };
 }
 
 /** 사이드 메뉴 '테크베이 상품화 접수' 옆 숫자. 감시를 껐으면 null, 로그인이 끊겼으면 '!' */

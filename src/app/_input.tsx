@@ -1322,6 +1322,28 @@ export function BareText({ help, name, required, disabled, className = "" }: { h
   );
 }
 
+/** 이름표 없이 숫자 칸만(표 안에 칸을 둘 때, 대표 2026-12-11 동기화 시간). 이름은 표 머리·aria-label 로 */
+export function BareNumber({ help, name, label, min, max, required, defaultValue, unit, className = "" }: { help: FieldHelpKey; name: string; label?: string; min?: number; max?: number; required?: boolean; defaultValue?: number; unit?: string; className?: string }) {
+  const h = FIELD_HELP[help];
+  return (
+    <label className="inline-flex items-center gap-1" data-help={help}>
+      <input
+        type="number"
+        inputMode="numeric"
+        name={name}
+        min={min}
+        max={max}
+        required={required}
+        defaultValue={defaultValue}
+        aria-label={label ?? h.label}
+        title={"hint" in h ? h.hint : undefined}
+        className={`h-8 w-16 text-right tabular-nums ${inlineBox} ${className}`}
+      />
+      {unit}
+    </label>
+  );
+}
+
 /** 작은 둥근 단추로 하나 고르기(이름표 없이 한 줄, 대표 2026-12-10 '화면 정리 정돈'). 끝에 덧붙일 칸(after)을 같은 줄에 둔다 */
 export function ChipRadio({ help, name, options, required, onPick, after, defaultValue }: { help: FieldHelpKey; name: string; options: (string | { value: string; label: string })[]; required?: boolean; onPick?: (v: string) => void; after?: ReactNode; defaultValue?: string }) {
   const h = FIELD_HELP[help];
