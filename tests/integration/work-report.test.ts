@@ -9,6 +9,8 @@ import { repairOrder, workReport } from "@/db/schema";
 import { saveTablet } from "@/modules/repair/tablet";
 import { addReportMedia, loadWorkReport, removeReportMedia, saveWorkReport } from "@/modules/repair/work-report";
 import { tabletEstimate } from "@/modules/repair/tablet-estimate";
+import { moreToSend } from "@/modules/repair/work-report-send";
+import { patchReport } from "@/modules/repair/work-report";
 import { approvedRepair, WEBP } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -26,6 +28,33 @@ const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
 const tech2 = () => ({ id: ids.tech2, roles: ["technician" as const] });
 
 describe("작업장 결과보고서", () => {
+  it("동시에 고쳐도 안 잃음: 모든 쓰기가 판 번호를 올리고, 그사이 쓴 것이 있으면 다시 읽어 다시 함(점검 ⑪·⑫)", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const key = (await loadWorkReport(db, roId)).items[0].key;
+    await addReportMedia(db, tech(), ids.tech1, roId, key, WEBP, now);
+    const [a] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
+    // 사진 넣기도 판 번호를 올린다(보내는 중이던 차례가 이 사진을 '보냄'으로 묻지 않게)
+    await addReportMedia(db, tech2(), ids.tech2, roId, key, WEBP, now);
+    const [b] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
+    expect(b.version).toBe(a.version + 1);
+    expect(b.items.find((i) => i.key === key)?.media).toHaveLength(2);
+    // 읽은 뒤 누가 먼저 쓰면 다시 읽어 그 값 위에 고친다
+    const done = await patchReport(db, roId, (row) => {
+      return { items: row.items.map((i) => (i.key === key ? { ...i, memo: `${i.memo}x` } : i)) };
+    });
+    expect(done?.version).toBe(b.version + 1);
+    // 보낸 뒤 더 보낼 것: 새 사진·바뀐 칸·뺄 번호
+    const items = done!.items;
+    const sent = new Map(items.map((i) => [i.key, { result: i.result, memo: i.memo }]));
+    const all = () => true;
+    const withIds = items.map((i) => ({ ...i, media: i.media.map((m, j) => ({ ...m, spId: j + 1 })) }));
+    expect(moreToSend(withIds, sent, all)).toBe(false);
+    expect(moreToSend(items, sent, all)).toBe(true);
+    expect(moreToSend(withIds.map((i) => ({ ...i, memo: "바뀜" })), sent, all)).toBe(true);
+    expect(moreToSend(withIds.map((i) => ({ ...i, spDrop: [9] })), sent, all)).toBe(true);
+    expect(moreToSend(items, sent, () => false)).toBe(false);
+  });
+
   it("진단 부위가 항목, 사진은 더하기, 바꾼 칸만 저장, 남이 바꾼 칸은 겹침", async () => {
     const { roId } = await approvedRepair(db, ids, now);
     const r0 = await loadWorkReport(db, roId);

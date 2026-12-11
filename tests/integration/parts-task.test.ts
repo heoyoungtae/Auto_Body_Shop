@@ -1,5 +1,5 @@
 // 파츠×작업 공정(대표 2026-12-05): 칸 만들기·작업자 잡기·막지 않음·남은 것 모두 끝·검사 건너뛰기·소급·되돌리기·작업 보드
-import { quickInspect } from "@/modules/repair/quick-inspect";
+import { pendingQcTick, quickInspect } from "@/modules/repair/quick-inspect";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,6 +31,7 @@ import {
   startCells,
   startStep,
   workTodos,
+  completeWorkIfDone,
 } from "@/modules/repair/work";
 import { convertAll, revertAll } from "@/modules/repair/parts-convert";
 import { refreshCellStats } from "@/modules/repair/parts-task-store";
@@ -256,6 +257,23 @@ describe("파츠×작업 공정", () => {
     await expect(quickInspect(db, tech(), c.roId, ids.manager, "report", now)).rejects.toThrow(/품질 담당·공장장·대표/);
     await db.update(repairOrder).set({ insurance: "own" }).where(eq(repairOrder.id, c.roId));
     await expect(quickInspect(db, boss(), c.roId, ids.manager, "report", now)).rejects.toThrow(/정식 최종 검사/);
+    // 4) 맡긴 뒤 남은 칸을 관제가 저절로(출고 자동 완료, 작업자 없음) 닫으면 합격하지 않고 알린다 → 검사자가 다시 누르면 합격(점검 ⑭)
+    const d = await approvedRepair(db, ids, now, bumper);
+    const wd = await createWorkOrder(db, boss(), d.roId, now);
+    expect(await quickInspect(db, boss(), d.roId, ids.manager, "sp", now)).toBe("pending");
+    const later = new Date(now.getTime() + 60_000);
+    await db.update(workStep).set({ startedAt: later, endedAt: later, rscAuto: true }).where(eq(workStep.workOrderId, wd.id));
+    await completeWorkIfDone(db, { id: wd.id, docNo: (await db.select({ n: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, wd.id)))[0].n, repairOrderId: d.roId }, later);
+    expect(await st(d.roId)).toBe("inspecting");
+    expect((await db.select().from(notification)).some((n) => n.userId === ids.manager && n.title.includes("관제가 작업자 없이 닫았습니다"))).toBe(true);
+    expect(await quickInspect(db, boss(), d.roId, ids.manager, "sp", later)).toBe("passed");
+    // 5) 맡겨 둔 검사가 정한 시간(처음 2시간) 넘게 기다리면 검사자·공장장에게 한 번 알림(점검 ⑮)
+    const e = await approvedRepair(db, ids, now, bumper);
+    await createWorkOrder(db, boss(), e.roId, now);
+    expect(await quickInspect(db, boss(), e.roId, ids.manager, "sp", now)).toBe("pending");
+    expect(await pendingQcTick(db, new Date(now.getTime() + 60 * 60_000))).toBe(0);
+    expect(await pendingQcTick(db, new Date(now.getTime() + 3 * 3600_000))).toBe(1);
+    expect((await db.select().from(notification)).some((n) => n.userId === ids.manager && n.title.includes("최종 검사 대기 2시간 넘음"))).toBe(true);
   });
 
   it("예전 방식 지시서를 소급하면 진행 중 기록은 새 칸으로 옮기고 백업, 되돌리면 그대로 돌아온다", async () => {

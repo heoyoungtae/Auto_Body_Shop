@@ -1,7 +1,7 @@
 // 작업장 결과보고서 서버 쪽(대표 2026-12-10). 수리 건마다 한 장. 테크베이 차는 상품화 요청 줄, 일반 고객 차는 진단 부위가 항목.
 // 처음 열 때 상품화 앱에서 읽어 둔 결과·특이사항을 미리 채운다. 사진·동영상은 찍는 대로 하나씩 더한다(동시에 올려도 안 겹침).
 // 상품화 앱으로 보내기는 설정 › 작업장 태블릿 '상품화 앱으로 결과보고서 보내기'(처음 끔)가 켜져 있을 때 저장하면 보낼 차례(queued)로 표시한다.
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, repairOrder, roDamage, vehicle, workOrder, workReport, workStep, type WorkReportItem } from "@/db/schema";
 import { PART_TASKS, rulePart, lineKey } from "./parts-task";
@@ -145,19 +145,43 @@ async function ensureRow(db: Db, roId: string) {
   return again;
 }
 
+type ReportRow = typeof workReport.$inferSelect;
+type ReportPatch = { items: WorkReportItem[]; set?: Partial<Pick<ReportRow, "spState" | "spNote" | "spAt" | "updatedBy" | "updatedAt">> };
+
+/**
+ * 결과보고서 한 장 고치기(대표 2026-12-11 점검 ⑫ "동시에 통째로 덮어씀"): 읽은 판 번호(version)가 그대로일 때만 쓰고 판 번호를 올린다.
+ * 그사이 다른 곳(작업자 저장·사진 넣기·보낸 번호 적기·상품화 사진 받기)이 먼저 썼으면 새로 읽어 같은 고치기를 다시 한다.
+ * fn 이 null 이면 쓰지 않는다. 돌려주는 값: 쓴 뒤의 줄(안 썼으면 읽은 줄, 줄이 없으면 null)
+ */
+export async function patchReport(db: Db, roId: string, fn: (row: ReportRow) => ReportPatch | null): Promise<ReportRow | null> {
+  for (let i = 0; i < 8; i++) {
+    const [row] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
+    if (!row) return null;
+    const p = fn(row);
+    if (!p) return row;
+    const [done] = await db
+      .update(workReport)
+      .set({ items: p.items, version: row.version + 1, ...(p.set ?? {}) })
+      .where(and(eq(workReport.repairOrderId, roId), eq(workReport.version, row.version)))
+      .returning();
+    if (done) return done;
+  }
+  throw new UserError("결과보고서를 여럿이 동시에 고치고 있어 저장하지 못했습니다. 잠시 뒤 다시 해 주세요");
+}
+
 /** 저장: 바꾼 칸만 합친다. 그사이 다른 사람이 같은 칸을 바꿨으면 그 항목은 남기지 않고 알린다 */
 export async function saveWorkReport(db: Db, actor: Actor, by: string, roId: string, edits: ReportEdit[], now = new Date()) {
   if (!mayReport(actor)) throw new UserError("결과보고서는 작업자·공장장이 적습니다");
   await assertOpen(db, roId);
   await ensureRow(db, roId);
-  const cur = await loadWorkReport(db, roId);
-  const r = mergeEdits(cur.items, edits, by, now.toISOString());
+  const src = await sourceItems(db, roId);
   const cfg = await loadTablet(db);
-  const sp = cfg.spSend && cur.techbay && r.changed > 0 ? "queued" : undefined;
-  await db
-    .update(workReport)
-    .set({ items: r.items, version: cur.version + 1, updatedBy: by, updatedAt: now, ...(sp ? { spState: sp, spNote: null } : {}) })
-    .where(eq(workReport.repairOrderId, roId));
+  let r = { items: [] as WorkReportItem[], changed: 0, clash: [] as string[] } as ReturnType<typeof mergeEdits>;
+  await patchReport(db, roId, (row) => {
+    r = mergeEdits(mergeSource(row.items, src.items), edits, by, now.toISOString());
+    const sp = cfg.spSend && src.techbay && r.changed > 0 ? "queued" : undefined;
+    return { items: r.items, set: { updatedBy: by, updatedAt: now, ...(sp ? { spState: sp, spNote: null } : {}) } };
+  });
   await writeAudit(db, { actorId: actor.id, action: "work.report_save", entityType: "repair_order", entityId: roId, after: { by, changed: r.changed, clash: r.clash } });
   return r;
 }
@@ -182,13 +206,14 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
     path = await storeFile(`report/${roId}`, bytes, "mp4");
     kind = "video";
   } else throw new UserError("사진(JPG·PNG·WEBP) 또는 동영상(MP4·MOV)만 올립니다");
-  // 다른 사람이 동시에 올려도 안 겹치게, 마지막 값을 다시 읽어 더한다
-  const [fresh] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
-  const list = mergeSource(fresh.items, items).map((i) => (i.key === key ? { ...i, media: [...i.media, { path, kind, at: now.toISOString(), by, takenAt: takenAt?.toISOString() ?? null }] } : i));
   // 사진만 넣고 저장을 안 눌러도 상품화 앱으로 보낼 차례에 올린다(대표 2026-12-11, 다음 1분 틱)
   const cfg = await loadTablet(db);
   const queue = cfg.spSend && (await techbayOrderOfRo(db, roId)) ? { spState: "queued", spNote: null } : {};
-  await db.update(workReport).set({ items: list, updatedBy: by, updatedAt: now, ...queue }).where(eq(workReport.repairOrderId, roId));
+  // 다른 사람이 동시에 올려도 안 겹치게, 판 번호를 올리며 마지막 값에 더한다(점검 ⑪·⑫: 보내는 중이던 차례가 이 사진을 '보냄'으로 묻지 않게)
+  await patchReport(db, roId, (fresh) => ({
+    items: mergeSource(fresh.items, items).map((i) => (i.key === key ? { ...i, media: [...i.media, { path, kind, at: now.toISOString(), by, takenAt: takenAt?.toISOString() ?? null }] } : i)),
+    set: { updatedBy: by, updatedAt: now, ...queue },
+  }));
   return { path, kind };
 }
 
@@ -206,12 +231,15 @@ export async function removeReportMedia(db: Db, actor: Actor, by: string, roId: 
   if (!mayDropMedia(cfg.mediaDrop, { id: by, roles: actor.roles }, m)) throw new UserError(`이 사진은 뺄 수 없습니다(설정 › 작업장 태블릿 '사진 빼기': ${cfg.mediaDrop.map((k) => MEDIA_DROP_LABEL[k]).join("·") || "아무도 없음"})`);
   // 상품화 앱에서 받은 사진은 상품화 앱에서도 빼야 어긋나지 않는다 → 보내기가 꺼져 있으면 막는다
   if (m.src === "sp" && !cfg.spSend) throw new UserError("상품화 앱으로 보내기가 꺼져 있어 상품화 앱에서 받은 사진은 상품화 앱에서 뺍니다");
-  const sent = m.spId !== undefined;
-  const items = row.items.map((i) => (i.key === key ? { ...i, media: i.media.filter((x) => x.path !== path), ...(sent ? { spDrop: [...(i.spDrop ?? []), m.spId!] } : {}) } : i));
-  await db
-    .update(workReport)
-    .set({ items, updatedBy: by, updatedAt: now, ...(sent ? { version: row.version + 1 } : {}), ...(sent && cfg.spSend ? { spState: "queued", spNote: null } : {}) })
-    .where(eq(workReport.repairOrderId, roId));
+  // 상품화 앱 번호는 고치는 순간의 값으로 본다(그사이 보내기가 번호를 적었을 수 있음)
+  await patchReport(db, roId, (fresh) => {
+    const spId = fresh.items.find((i) => i.key === key)?.media.find((x) => x.path === path)?.spId;
+    const sent = spId !== undefined;
+    return {
+      items: fresh.items.map((i) => (i.key === key ? { ...i, media: i.media.filter((x) => x.path !== path), ...(sent ? { spDrop: [...(i.spDrop ?? []), spId] } : {}) } : i)),
+      set: { updatedBy: by, updatedAt: now, ...(sent && cfg.spSend ? { spState: "queued", spNote: null } : {}) },
+    };
+  });
   await removeStored(path);
   await writeAudit(db, { actorId: actor.id, action: "work.report_media_remove", entityType: "repair_order", entityId: roId, before: { key, path, by: m.by, ...(m.src === "sp" ? { src: "sp" } : {}) }, after: { by } });
 }
@@ -247,31 +275,34 @@ export type SpMediaIn = { key: string; path: string; kind: "photo" | "video"; sp
 export async function addSpMedia(db: Db, roId: string, add: readonly SpMediaIn[], now = new Date()) {
   if (!add.length) return 0;
   await ensureRow(db, roId);
-  const [fresh] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
-  const have = new Set(fresh.items.flatMap((i) => i.media.map((m) => String(m.spId ?? ""))));
   let n = 0;
-  const items = fresh.items.map((i) => {
-    const mine = add.filter((a) => a.key === i.key && !have.has(a.spId));
-    if (!mine.length) return i;
-    n += mine.length;
-    return { ...i, media: [...i.media, ...mine.map((a) => ({ path: a.path, kind: a.kind, at: now.toISOString(), by: "", takenAt: a.takenAt?.toISOString() ?? null, spId: a.spId, src: "sp" as const }))] };
+  await patchReport(db, roId, (fresh) => {
+    const have = new Set(fresh.items.flatMap((i) => i.media.map((m) => String(m.spId ?? ""))));
+    n = 0;
+    const items = fresh.items.map((i) => {
+      const mine = add.filter((a) => a.key === i.key && !have.has(a.spId));
+      if (!mine.length) return i;
+      n += mine.length;
+      return { ...i, media: [...i.media, ...mine.map((a) => ({ path: a.path, kind: a.kind, at: now.toISOString(), by: "", takenAt: a.takenAt?.toISOString() ?? null, spId: a.spId, src: "sp" as const }))] };
+    });
+    return n ? { items } : null;
   });
-  if (n) await db.update(workReport).set({ items }).where(eq(workReport.repairOrderId, roId));
   return n;
 }
 
 /** 상품화 앱에서 빠진 파일 번호를 결과보고서에서도 뺀다(받아 온 것·우리가 보낸 것 모두). 뺀 경로 */
 export async function dropSpMedia(db: Db, roId: string, gone: ReadonlySet<string>): Promise<string[]> {
   if (!gone.size) return [];
-  const [r] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
-  if (!r) return [];
-  const out: string[] = [];
-  const items = r.items.map((i) => {
-    const keep = i.media.filter((m) => !(m.spId !== undefined && gone.has(String(m.spId))));
-    if (keep.length === i.media.length) return i;
-    out.push(...i.media.filter((m) => !keep.includes(m)).map((m) => m.path));
-    return { ...i, media: keep };
+  let out: string[] = [];
+  await patchReport(db, roId, (r) => {
+    out = [];
+    const items = r.items.map((i) => {
+      const keep = i.media.filter((m) => !(m.spId !== undefined && gone.has(String(m.spId))));
+      if (keep.length === i.media.length) return i;
+      out.push(...i.media.filter((m) => !keep.includes(m)).map((m) => m.path));
+      return { ...i, media: keep };
+    });
+    return out.length ? { items } : null;
   });
-  if (out.length) await db.update(workReport).set({ items }).where(eq(workReport.repairOrderId, roId));
   return out;
 }

@@ -40,7 +40,10 @@ describe("동기화 시간(대표 2026-12-11)", () => {
     expect(listMark({ hash_id: "a", revision: 7 })).toBe("revision:7");
     expect(listMark({ hash_id: "a", updated_at: "2026-12-11T01:00:00Z" })).toBe("updated_at:2026-12-11T01:00:00Z");
     expect(listMark({ hash_id: "a" })).toBe("");
-    expect(unchanged({ mark: "revision:7" }, "revision:7", 99 * 60_000, 5 * 60_000)).toBe(true);
+    // 표시가 같아도 정한 간격이 지나면 다시 읽는다(표시 칸을 실제로 확인 못 함, 점검 ①)
+    expect(unchanged({ mark: "revision:7" }, "revision:7", 99 * 60_000, 5 * 60_000)).toBe(false);
+    expect(unchanged({ mark: "revision:7" }, "revision:7", 4 * 60_000, 5 * 60_000)).toBe(true);
+    expect(unchanged({ mark: "revision:7" }, "revision:7", 99 * 60_000, null)).toBe(true);
     expect(unchanged({ mark: "revision:7" }, "revision:8", 0, 5 * 60_000)).toBe(false);
     expect(unchanged({}, "", 4 * 60_000, 5 * 60_000)).toBe(true);
     expect(unchanged({}, "", 6 * 60_000, 5 * 60_000)).toBe(false);

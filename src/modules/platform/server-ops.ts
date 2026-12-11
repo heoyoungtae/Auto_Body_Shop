@@ -511,6 +511,8 @@ export async function agentReport(
   void import("@/modules/auth/face").then((m) => m.purgeFaceGone(db)).catch(() => {});
   // 파츠×작업(대표 2026-12-05): 아무도 안 잡은 칸 알림(10분마다), 관제 기록 학습(매일 새벽), 새 기준 소급(켜져 있고 아직 안 했으면 30건씩)
   void import("@/modules/repair/work").then((m) => m.claimAlertTick(db, now)).catch(() => {});
+  // 맡겨 둔 최종 검사가 오래 기다리면 검사자·공장장에게(대표 2026-12-11 점검 ⑮). 알림은 한 건에 한 번
+  void import("@/modules/repair/quick-inspect").then((m) => m.pendingQcTick(db, now)).catch(() => {});
   void import("@/modules/repair/parts-task-store").then((m) => m.partsLearnTick(db, now)).catch(() => {});
   // 고친 기록으로 자동 분류 배우기(대표 2026-12-07): 매일 새벽 3시 15분
   void import("@/modules/learn/classify-learn-store").then((m) => m.learnTick(db, now)).catch(() => {});

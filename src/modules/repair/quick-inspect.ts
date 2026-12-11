@@ -2,14 +2,14 @@
 // 작업 공정 화면의 보고서 창 아래 단추: 테크베이 차 = '상품화 완료', 일반 차 = '최종 검사'. 누르면 고른 최종 검사자로 합격 기록이 남는다.
 // 보험 차는 이 단추로 하지 않고 정식 최종 검사 화면(/repairs/[id]/inspect)을 연다(누를 때 앱이 수리 건의 자비·보험으로 가름).
 // 작업 칸이 아직 남아 있으면(관제가 늦게 닫는 테크베이 차 등) 검사자를 맡겨 두었다가, 마지막 칸이 끝나는 때 합격으로 적는다.
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, appUser, inspection, repairOrder, userRole, workOrder, workStep } from "@/db/schema";
 import { rolesFor } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { notifyRole } from "@/modules/platform/notify";
+import { notifyRole, notifyUser } from "@/modules/platform/notify";
 
 type Actor = { id: string; roles: Role[] };
 const INSPECTORS: Role[] = rolesFor("inspect.do");
@@ -91,12 +91,54 @@ export async function quickInspect(db: Db, actor: Actor, roId: string, inspector
   return "pending";
 }
 
-/** 마지막 작업 칸이 끝나 검사 대기가 된 때: 맡겨 둔 검사자가 있으면 바로 합격(work.ts completeIfDone) */
+/**
+ * 마지막 작업 칸이 끝나 검사 대기가 된 때: 맡겨 둔 검사자가 있으면 바로 합격(work.ts completeIfDone).
+ * 다만 맡긴 뒤 남은 칸을 관제가 저절로(출고 때 작업자 없이) 닫았으면 합격하지 않는다(대표 2026-12-11 점검 ⑭):
+ * 실제로 안 한 작업이 있을 수 있어 검사자·공장장에게 알리고, 검사자가 확인한 뒤 '최종 검사'를 다시 누르면 합격
+ */
 export async function passIfPending(db: Db, roId: string, now = new Date()) {
   const [p] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, pendKey(roId)));
   if (!p) return false;
   const d = p.data as Pending;
+  const w = await lastWo(db, roId);
+  const auto = w ? await db.select({ part: workStep.part, process: workStep.process, at: workStep.endedAt }).from(workStep).where(and(eq(workStep.workOrderId, w.id), eq(workStep.rscAuto, true))) : [];
+  const since = Date.parse(d.at);
+  const late = auto.filter((x) => x.at && x.at.getTime() >= since);
+  if (late.length) {
+    const [ro] = await db.select({ docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.id, roId));
+    const title = `최종 검사 확인 필요: ${ro?.docNo ?? ""} — 남은 작업 ${late.length}칸을 관제가 작업자 없이 닫았습니다(출고 자동 완료). 실제로 했는지 보고 작업 공정 화면에서 '최종 검사'를 다시 눌러 주세요`;
+    await notifyUser(db, d.inspector, title, `qc-auto-${roId}`, "/work");
+    await notifyRole(db, "plant_manager", title, `qc-auto-${roId}`, "/work");
+    await writeAudit(db, { actorId: null, action: "inspect.quick_hold", entityType: "repair_order", entityId: roId, after: { inspector: d.inspector, autoClosed: late.length } });
+    return false;
+  }
   return writePass(db, roId, d.inspector, d.by, d.via, now);
+}
+
+/**
+ * 맡겨 둔 최종 검사가 오래 기다리는 차(대표 2026-12-11 점검 ⑮): 관제를 못 읽거나 칸이 안 닫혀 끝없이 기다리지 않게,
+ * 정한 시간(설정 › 테크베이 › 관제 따라가기 '자동 배정 돌아가는 시간'과 같은 값)이 지나면 검사자·공장장에게 한 번 알린다
+ */
+export async function pendingQcTick(db: Db, now = new Date()) {
+  const rows = await db.select({ key: appConfig.key, data: appConfig.data }).from(appConfig).where(like(appConfig.key, "qc.pending:%"));
+  if (!rows.length) return 0;
+  const { followOpts } = await import("@/modules/partner/rsc-follow-state");
+  const hours = (await followOpts(db)).fallbackHours;
+  let n = 0;
+  for (const r of rows) {
+    const d = r.data as Pending;
+    const at = Date.parse(d.at);
+    if (!Number.isFinite(at) || now.getTime() - at < hours * 3600_000) continue;
+    const roId = r.key.slice("qc.pending:".length);
+    const [ro] = await db.select({ docNo: repairOrder.docNo, status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, roId));
+    // 검사 대기(inspecting)면 칸은 다 닫혔고 관제 자동 완료로 멈춘 것: 그때 이미 알렸다
+    if (!ro || ["inspecting", "ready", "delivered", "cancelled"].includes(ro.status)) continue;
+    const title = `최종 검사 대기 ${hours}시간 넘음: ${ro.docNo} — 남은 작업 칸이 닫히지 않았습니다(관제를 못 읽었거나 작업이 남음). 작업 공정 화면에서 확인해 주세요`;
+    await notifyUser(db, d.inspector, title, `qc-wait-${roId}-${d.at}`, "/work");
+    await notifyRole(db, "plant_manager", title, `qc-wait-${roId}-${d.at}`, "/work");
+    n++;
+  }
+  return n;
 }
 
 /** 맡겨 둔 최종 검사가 있는 수리 건(작업 공정 화면 표시) */

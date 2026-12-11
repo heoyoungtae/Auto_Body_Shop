@@ -330,7 +330,10 @@ export async function syncReportNow(db: Db, by: { roId?: string; poId?: string }
     // 바뀐 것만 쓴다(공통 기준 1)
     const changedReport = JSON.stringify(live?.report ?? null) !== JSON.stringify(report);
     // 아직 상태를 읽은 적이 없으면 읽은 상태도 함께 둔다(readAt 은 비워 상태 읽기가 곧 다시 읽게)
-    if (changedReport) await mergePayload(db, po.id, { live: live ? { ...live, report } : { status: d.state.status, label: d.state.label, at: now.toISOString(), report } });
+    // 그사이 상품화 완료됐으면 상태도 함께 적어 결과보고서를 바로 잠근다(점검 ⑬). 다른 상태 바뀜(취소·되돌림)은 알림이 있는 상태 읽기에 맡긴다
+    const doneNow = d.state.status === "completed" && live?.status !== "completed";
+    if (changedReport || doneNow)
+      await mergePayload(db, po.id, { live: live ? { ...live, report, ...(doneNow ? { status: d.state.status, label: d.state.label, at: now.toISOString() } : {}) } : { status: d.state.status, label: d.state.label, at: now.toISOString(), report } });
     if (!o.photos) return { changed: changedReport };
     const rows = (await candidates(db, now, true)).filter((x) => x.poId === po.id);
     if (!rows.length) return { changed: changedReport };
