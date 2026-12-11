@@ -146,6 +146,52 @@ describe("관제 따라 공정 진행", () => {
     expect(await followActive(db, t1)).toBe(false);
   });
 
+  it("파츠×작업: 관제 대기 칸은 작업 중·담당을 비우고, 잡은 사람이 있으면 그 사람으로 따라간다(대표 2026-12-11)", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o1", consultationId: ro.consultationId, plateNo: v.plateNo });
+    await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    await db.delete(workStep).where(eq(workStep.workOrderId, wo.id));
+    await db.update(workOrder).set({ mode: "parts", status: "working" }).where(eq(workOrder.id, wo.id));
+    const t0 = new Date("2026-11-09T02:00:00Z");
+    // 둘 다 앞 작업자(manager) 이름으로 작업 중이 잘못 들어가 있음
+    const [bumper, body] = await db.insert(workStep).values([
+      { workOrderId: wo.id, seq: 1, process: "assemble", part: "앞범퍼", lineIds: [], rscTaskId: 201, startedAt: t0, startedBy: ids.manager, assignee: ids.manager },
+      { workOrderId: wo.id, seq: 2, process: "assemble", part: "차체", lineIds: [], rscTaskId: 202, startedAt: t0, startedBy: ids.manager, assignee: ids.manager },
+    ]).returning();
+    const [tech] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, ids.tech1));
+    const [mgr] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, ids.manager));
+    const task = (id: number, claimed: string | null, work: string | null) => ({ id, task_type: { name: "부착" }, status: "진행중", started_at: "2026-11-09T02:00:00", work_started_at: work, completed_at: null, claimed_by_display_name: claimed });
+    const detail = {
+      id: 502, car_number: v.plateNo, status: "in_progress", created_at: "2026-11-08T23:00:00",
+      parts: [
+        { id: 31, part_type: { name: "앞범퍼" }, assigned_tasks: [task(201, null, null)] },
+        { id: 32, part_type: { name: "차체" }, assigned_tasks: [task(202, tech.name, "2026-11-09T03:00:00")] },
+      ],
+      task_events: [
+        { id: 1, assigned_task_id: 201, task_name: "부착", event_type: "started", recorded_by: mgr.name, effective_worker_display_name: mgr.name, recorded_at: "2026-11-09T02:00:00" },
+        { id: 2, assigned_task_id: 202, task_name: "부착", event_type: "started", recorded_by: mgr.name, effective_worker_display_name: mgr.name, recorded_at: "2026-11-09T02:00:00" },
+        { id: 3, assigned_task_id: 202, task_name: "부착", event_type: "started", recorded_by: tech.name, effective_worker_display_name: tech.name, recorded_at: "2026-11-09T03:00:00" },
+      ],
+      movement_events: [],
+    };
+    await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
+    const rsc = (async (url: string) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: 502, car_number: v.plateNo } }], next_cursor: null });
+      if (u.startsWith("/api/vehicles/502")) return json(detail);
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    await rscFollowTick(db, new Date("2026-11-09T04:00:00Z"), rsc);
+    const after = new Map((await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).map((x) => [x.id, x]));
+    expect(after.get(bumper.id)).toMatchObject({ startedAt: null, startedBy: null, assignee: null, endedAt: null });
+    expect(after.get(body.id)).toMatchObject({ assignee: ids.tech1, startedBy: ids.tech1, endedAt: null });
+    expect(after.get(body.id)!.startedAt?.toISOString()).toBe("2026-11-09T03:00:00.000Z");
+  });
+
   it("두 번 잇달아 못 읽으면 알리고, 정한 시간 넘게 못 읽으면 자동 배정으로 돌아간다", async () => {
     const { roId } = await approvedRepair(db, ids, now);
     const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));

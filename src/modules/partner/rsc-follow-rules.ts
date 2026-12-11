@@ -12,7 +12,8 @@ export type FollowUpdate = { id: string; process: string; rscTasks: string[]; st
 
 const rank = (p: string) => (isProcess(p) ? PROCESSES[p].rank : 99);
 const done = (t: RscDetailTask) => !!t.completedAt || t.status === "완료";
-const doing = (t: RscDetailTask) => !done(t) && (!!t.workStartedAt || t.status === "진행중" || t.status === "진행 중");
+/** 작업 중 = 관제에서 누가 잡았을 때(대표 2026-12-11, 잡은 사람 칸이 있는 응답만. 부품은 사람이 잡지 않아 상태로) */
+const doing = (t: RscDetailTask) => !done(t) && (t.claimKnown && t.name !== "부품" ? !!t.claimed : !!t.workStartedAt || t.status === "진행중" || t.status === "진행 중");
 
 /** 관제 작업 하나를 한 사람: 완료한 사람, 없으면 시작한 사람 */
 function workerOf(d: RscDetail, taskId: number) {
@@ -37,7 +38,7 @@ export function planFollow(steps: FollowStep[], d: RscDetail, map: Record<string
       state.set(s.id, { start: start ?? end, end, worker, tasks: ts });
     } else if (ts.some(doing)) {
       const now = ts.filter(doing).sort((a, b) => (b.workStartedAt?.getTime() ?? 0) - (a.workStartedAt?.getTime() ?? 0));
-      state.set(s.id, { start, worker: workerOf(d, now[0].id), tasks: ts });
+      state.set(s.id, { start, worker: now[0].claimedBy ?? workerOf(d, now[0].id), tasks: ts });
     }
   }
   // 대응하는 관제 작업이 없는 공정: 차례상 다음 관제 작업이 끝날 때 함께

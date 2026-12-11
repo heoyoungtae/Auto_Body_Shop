@@ -161,7 +161,7 @@ export function rscTime(v: unknown): Date | null {
   return Number.isFinite(d.getTime()) ? d : null;
 }
 
-export type RscDetailTask = { id: number; partId: number; partName: string; name: string; status: string; /** 관제 작업 종류 번호(task_type.id) — 끝낼 때 다음 자리 묻기에 씀 */ taskTypeId?: number | null; /** 파츠가 지금 있는 자리 번호(location.id) */ partLocationId?: number | null; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null; room: string | null };
+export type RscDetailTask = { id: number; partId: number; partName: string; name: string; status: string; /** 관제 응답에 '잡은 사람' 칸이 있었는지 */ claimKnown?: boolean; /** 지금 누가 잡았는지(관제 화면의 '작업 중') */ claimed?: boolean; /** 잡은 사람 이름(claimed_by_display_name) */ claimedBy?: string | null; /** 관제 작업 종류 번호(task_type.id) — 끝낼 때 다음 자리 묻기에 씀 */ taskTypeId?: number | null; /** 파츠가 지금 있는 자리 번호(location.id) */ partLocationId?: number | null; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null; room: string | null };
 export type RscTaskEvent = { id: number; taskId: number; task: string; event: string; worker: string | null; auto: boolean; at: Date };
 export type RscMove = { id: number; partId: number; from: string | null; to: string | null; by: string | null; at: Date };
 /** 관제 요청 항목(order_links[].order_items[])과 파츠가 맡은 요청 항목(parts[].order_item_ids), 대표 2026-12-06 확인 */
@@ -198,6 +198,9 @@ export function rscDetailShape(v: unknown): { stop: string[]; warn: string[] } {
   return { stop, warn };
 }
 
+/** 관제 작업의 '잡은 사람' 칸들 */
+const CLAIM_KEYS = ["claimed_by_display_name", "claimed_by", "claimed_by_id", "claimed_at"] as const;
+
 /** 관제 차량 상세 → 작업(시각)·작업 기록(누가 시작·완료)·이동 로그. 꺼진(출고된) 파츠도 넣는다 */
 export function rscDetailOf(v: unknown): RscDetail {
   const x = o(v);
@@ -210,6 +213,10 @@ export function rscDetailOf(v: unknown): RscDetail {
         partName: s(o(p.part_type).name) || "파츠",
         name: s(o(t.task_type).name) || "작업",
         status: s(t.status),
+        // 관제 화면의 대기/작업 중 = 누가 잡았나(대표 2026-12-11). 칸이 아예 없으면 모른다(claimKnown false → 예전처럼 상태로)
+        claimKnown: CLAIM_KEYS.some((k) => k in t),
+        claimed: !!(t.claimed_by_display_name || t.claimed_by || t.claimed_by_id),
+        claimedBy: s(t.claimed_by_display_name) || null,
         taskTypeId: Number.isFinite(Number(o(t.task_type).id)) && o(t.task_type).id != null ? Number(o(t.task_type).id) : null,
         partLocationId: o(p.location).id != null && Number.isFinite(Number(o(p.location).id)) ? Number(o(p.location).id) : null,
         startedAt: rscTime(t.started_at),

@@ -159,6 +159,45 @@ describe("파츠×작업", () => {
     expect(drops).toEqual(["c3"]);
   });
 
+  it("관제 대기(아무도 안 잡음)면 작업 중 아님·담당 비움, 잡은 사람이 있으면 그 사람을 따라감(대표 2026-12-11)", () => {
+    const t1 = new Date("2026-12-11T02:00:00Z");
+    const t2 = new Date("2026-12-11T03:00:00Z");
+    // 우리 칸: 앞범퍼 부착이 앞 작업자(최송필) 이름으로 작업 중(잘못 들어감), 차체 부착은 처음 잡은 사람(최송필)
+    const cells = [
+      { id: "a", process: "assemble", part: "앞범퍼", startedAt: t1, endedAt: null, assignee: "u-choi", rscTaskId: 11 },
+      { id: "b", process: "assemble", part: "차체", startedAt: t1, endedAt: null, assignee: "u-choi", rscTaskId: 12 },
+      { id: "c", process: "assemble", part: "뒷범퍼", startedAt: null, endedAt: null, assignee: null, rscTaskId: 13 },
+      { id: "p", process: "parts", part: "가니쉬", startedAt: null, endedAt: null, assignee: null, rscTaskId: 14 },
+    ];
+    const base = { startedAt: t1, workStartedAt: null, completedAt: null, claimKnown: true };
+    const tasks = [
+      // 관제가 '진행중'으로 바꿔 두었지만 아무도 안 잡음(관제 화면 대기)
+      { id: 11, partName: "앞범퍼", name: "부착", status: "진행중", ...base, claimed: false, claimedBy: null },
+      // 김은주가 이어 잡음
+      { id: 12, partName: "차체", name: "부착", status: "진행중", ...base, workStartedAt: t2, claimed: true, claimedBy: "김은주" },
+      { id: 13, partName: "뒷범퍼", name: "부착", status: "진행중", ...base, claimed: false, claimedBy: null },
+      // 부품은 사람이 잡지 않는다: 예전처럼 상태로
+      { id: 14, partName: "가니쉬", name: "부품", status: "진행중", ...base, claimed: false, claimedBy: null },
+    ];
+    const events = [
+      { taskId: 11, event: "started", worker: "최송필", auto: false, at: t1 },
+      { taskId: 12, event: "started", worker: "최송필", auto: false, at: t1 },
+      { taskId: 12, event: "started", worker: "김은주", auto: false, at: t2 },
+      { taskId: 13, event: "started", worker: "최송필", auto: false, at: t1 },
+    ];
+    const { ups } = planFollowParts(cells, tasks, events);
+    expect(ups.find((u) => u.id === "a")).toMatchObject({ reset: true, worker: null });
+    expect(ups.find((u) => u.id === "b")).toMatchObject({ follow: true, worker: "김은주", start: t2 });
+    // 비어 있는 대기 칸은 건드릴 것 없음
+    expect(ups.find((u) => u.id === "c")).toBeUndefined();
+    expect(ups.find((u) => u.id === "p")).toMatchObject({ start: t1 });
+    expect(ups.find((u) => u.id === "p")?.reset).toBeUndefined();
+    // 잡은 사람 칸이 없는 옛 응답은 예전 그대로(상태로)
+    const old = planFollowParts(cells, tasks.map((t) => ({ ...t, claimKnown: undefined })), events);
+    expect(old.ups.find((u) => u.id === "a")).toMatchObject({ worker: "최송필" });
+    expect(old.ups.find((u) => u.id === "a")?.reset).toBeUndefined();
+  });
+
   it("한 줄 요약: 파츠마다 지금(없으면 다음) 작업", () => {
     const d = new Date();
     expect(

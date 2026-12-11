@@ -118,6 +118,8 @@ export async function nameMap(db: Db, o: FollowOpts) {
   };
 }
 
+/** 태블릿에서 방금 시작한 칸은 관제 읽기가 따라올 때까지 비우지 않는다 */
+const RESET_GRACE_MS = 5 * 60_000;
 const same = (x: Date | null, y: Date | null | undefined) => (!x && !y) || (!!x && !!y && Math.abs(x.getTime() - y.getTime()) < 60_000);
 
 /**
@@ -235,6 +237,19 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
       if (s.actualMinutes !== (u.minutes ?? 0)) set.actualMinutes = u.minutes ?? 0;
       const tag = u.auto ? `${RSC_NOTE} · 관제가 출고 때 저절로 완료(작업자 미상)` : `${RSC_NOTE}${u.worker ? ` · 관제 작업자 ${u.worker}` : ""}`;
       if (Object.keys(set).length && !(s.note ?? "").includes(RSC_NOTE)) set.note = [s.note, tag].filter(Boolean).join(" / ");
+    } else if (u.reset) {
+      // 관제는 대기(아무도 안 잡음): 작업 중·담당을 비운다(대표 2026-12-11). 방금 태블릿에서 시작한 칸은 관제 읽기가 따라올 때까지 둔다
+      if (s.startedAt && now.getTime() - s.startedAt.getTime() < RESET_GRACE_MS) continue;
+      if (s.startedAt) set.startedAt = null;
+      if (s.startedBy) set.startedBy = null;
+      if (s.assignee) set.assignee = null;
+    } else if (u.follow) {
+      // 관제에서 잡은 사람을 따라간다(대표 2026-12-11): 다른 사람이 이어 잡으면 담당·시작도 그 사람으로
+      if (s.assignee !== uid) {
+        set.assignee = uid;
+        set.startedBy = uid;
+        if (u.start && !same(s.startedAt, u.start)) set.startedAt = u.start;
+      } else if (!s.startedAt && u.start) set.startedAt = u.start;
     } else {
       if (!s.startedAt && u.start) {
         set.startedAt = u.start;
@@ -246,7 +261,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     before[s.id] = Object.fromEntries(Object.keys(set).map((k) => [k, (s as Record<string, unknown>)[k] ?? null]));
     if (!s.appRecord && (s.startedAt || s.endedAt || s.assignee)) set.appRecord = { assignee: s.assignee, startedAt: s.startedAt?.toISOString() ?? null, startedBy: s.startedBy, endedAt: s.endedAt?.toISOString() ?? null, endedBy: s.endedBy, actualMinutes: s.actualMinutes, note: s.note, at: now.toISOString() };
     await db.update(workStep).set(set).where(eq(workStep.id, s.id));
-    changed.push({ cell: u.rsc, worker: u.worker, auto: u.auto, end: !!u.end });
+    changed.push({ cell: u.rsc, worker: u.worker, auto: u.auto, end: !!u.end, ...(u.reset ? { reset: true } : {}) });
   }
   // 줄 없는 칸(관제 파츠 이름이 우리와 다를 때 생김) → 요청 짝 또는 어느 칸에도 없는 승인 줄(예전 칸도 고침)
   for (const f of await fillEmptyCells(db, car.woId, car.roId, d, byItem)) changed.push({ lines: f.id, n: f.lineIds.length });
