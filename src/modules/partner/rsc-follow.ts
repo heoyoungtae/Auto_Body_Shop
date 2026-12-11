@@ -473,8 +473,9 @@ export async function rscFollowNow(db: Db, actor: Actor, woId: string, now = new
   if (!can(actor, "work.assign")) throw new UserError("관제에서 읽기는 공장장(또는 대표)이 합니다");
   const info = await rscInfo(db);
   if (!info.username || !info.hasPassword) throw new UserError("설정 › 테크베이 › 관제시스템에 관제 계정을 먼저 넣어 주세요");
-  const cars = await openCars(db, woId);
-  if (!cars.length) throw new UserError("테크베이 차의 작업 지시서가 아닙니다");
+  // woId 없으면 진행 중인 테크베이 차 모두(작업 공정 화면 '관제 못 읽음' 줄, 대표 2026-12-11)
+  const cars = await openCars(db, woId || undefined);
+  if (!cars.length) throw new UserError(woId ? "테크베이 차의 작업 지시서가 아닙니다" : "진행 중인 테크베이 차가 없습니다");
   const o = await followOpts(db);
   const st = await followState(db);
   try {

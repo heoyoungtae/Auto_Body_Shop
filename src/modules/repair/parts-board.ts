@@ -16,7 +16,6 @@ import {
 import { rolesFor } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { followedRoIds } from "@/modules/partner/rsc-follow-state";
-import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { isProcess } from "./work-rules";
 import { subProcs } from "./parts-task";
@@ -43,6 +42,8 @@ export type BoardCar = {
   docNo: string;
   roId: string;
   roNo: string;
+  /** 작업 지시서를 만든(또는 바꾼) 견적 — 차량번호를 누르면 그 견적의 작업 지시서 종이(대표 2026-12-11) */
+  estimateId?: string;
   plateNo: string;
   model: string | null;
   /** 색상 코드(휴대폰 차 줄, 대표 2026-12-10) */
@@ -80,6 +81,7 @@ export async function partsBoard(
       docNo: workOrder.docNo,
       dueDate: workOrder.dueDate,
       createdAt: workOrder.createdAt,
+      estimateId: workOrder.estimateId,
       roId: repairOrder.id,
       roNo: repairOrder.docNo,
       plateNo: vehicle.plateNo,
@@ -159,14 +161,13 @@ export async function partsBoard(
   }));
 }
 
-/** 보드에서 바로 끝낼 때 쓰는 자주 검사(간소화 '모두 이상 없음'이 켜져 있을 때만). 꺼져 있으면 null = 지시서 화면에서 확인 */
+/** 보드·태블릿에서 끝낼 때 적는 자주 검사(그 작업의 항목 모두 이상 없음) */
 export async function boardChecks(
   db: Db,
   process: string,
-  now = new Date(),
-): Promise<string[] | null> {
-  if ((await loadPolicy(db, seoulDate(now)))["simple.check_all"] !== 1)
-    return null;
+  _now = new Date(),
+): Promise<string[]> {
+  // 자주 검사는 하나씩 체크하지 않는다(대표 2026-12-11 "지금 쓰지 않는다"): 칸을 끝내면 그 작업의 자주 검사를 모두 이상 없음으로 적는다
   const { procs } = await loadWorkBasis(db);
   return subProcs(process).flatMap((p) =>
     isProcess(p) ? procs[p].checks.map((c) => `${p}|${c}`) : [],

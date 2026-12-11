@@ -168,11 +168,10 @@ export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null 
   return r;
 }
 
-/** 끝: 자주 검사는 간소화 '모두 이상 없음'이 켜져 있을 때만 한 번에(꺼져 있으면 작업 공정 화면에서) */
+/** 끝: 자주 검사는 하나씩 체크하지 않고 모두 이상 없음으로 적는다(대표 2026-12-11) */
 export async function tabletFinish(db: Db, t: Tap & { takeover?: boolean }, now = new Date(), f?: typeof fetch) {
   const c = await cellOf(db, t.woId, t.cellId);
   const checks = await boardChecks(db, c.process, now);
-  if (!checks) throw new WorkError(`${processLabel(c.process)}은(는) 자주 검사를 작업 공정 화면에서 확인하고 끝냅니다(간소화 '모두 이상 없음'이 꺼져 있음)`);
   const cfg = await loadTablet(db);
   // 이어 받아 끝내기(대표 2026-12-11, 설정 › 작업장 태블릿): 남이 시작한 작업 중 칸. 시작 시각·시작한 사람은 그대로, 담당·끝낸 사람은 이어 받은 사람
   const from = t.takeover && c.process !== "parts" && c.startedAt && !c.endedAt && c.assignee && c.assignee !== t.worker.id ? c.assignee : null;

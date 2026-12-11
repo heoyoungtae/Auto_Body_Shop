@@ -20,7 +20,7 @@ export async function loginAction(form: FormData) {
   await setSessionCookie(token, (await loadAppLook(await getDb())).lock.sessionHours);
   // 첫 로그인(임시 비밀번호)이면 새 비밀번호부터 정한다
   const u = await getCurrentUser(await getDb(), token);
-  redirect(u?.mustChangePassword ? "/account/first" : await startPage());
+  redirect(u?.mustChangePassword ? "/account/first" : await startPage(u));
 }
 
 export async function logoutAction() {

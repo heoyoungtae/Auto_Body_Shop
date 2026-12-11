@@ -54,6 +54,13 @@ export const MENU: MenuGroup[] = [
     id: "repair",
     label: "수리 업무",
     items: [
+      // 작업자 휴대폰 화면. 수리 업무 첫 메뉴(대표 2026-12-11 "휴대폰 내작업은 내 작업으로")
+      {
+        label: "내 작업",
+        perm: ["work.assign", "work.do"],
+        href: "/work/mine",
+        std: "STD-04",
+      },
       // 업무 시작 전 입고 차량 현황 보기·A4 한 장 인쇄(대표 2026-12-04 "수리의 첫 번째 메뉴로")
       { label: "입고 차량 현황", href: "/repairs/sheet", std: "STD-02" },
       // 테크베이 상품화 앱의 '상품화접수'를 상담으로 불러오기(대표 지시 2026-12-02). 입고 시작 때 그쪽에도 입고완료가 간다
@@ -89,28 +96,11 @@ export const MENU: MenuGroup[] = [
         href: "/estimates",
         std: "STD-03",
       },
+      // 작업·공정 + 작업 보드 = 작업 공정 하나(대표 2026-12-11). 작업장 태블릿은 그 화면 위 단추로
       {
-        label: "작업·공정",
+        label: "작업 공정",
         perm: ["work.assign", "work.do"],
         href: "/work",
-        std: "STD-04",
-      },
-      {
-        label: "작업 보드",
-        perm: ["work.assign", "work.do"],
-        href: "/work/board",
-        std: "STD-04",
-      },
-      {
-        label: "작업장 태블릿",
-        perm: ["work.assign", "work.do"],
-        href: "/work/tablet",
-        std: "STD-04",
-      },
-      {
-        label: "휴대폰 내 작업",
-        perm: ["work.assign", "work.do"],
-        href: "/work/mine",
         std: "STD-04",
       },
       {

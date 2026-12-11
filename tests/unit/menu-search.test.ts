@@ -40,7 +40,7 @@ describe("메뉴 찾기", () => {
   });
   it("별칭으로 찾고, 어떤 말로 맞았는지 알려 준다", () => {
     const h = searchMenu("도색")[0];
-    expect(h.label).toBe("작업·공정");
+    expect(h.label).toBe("작업 공정");
     expect(h.via).toBe("도색");
     expect(["급여대장", "내 임금명세서"]).toContain(first("월급")); // 둘 다 별칭 앞머리로 맞음(내 임금명세서는 2026-11-23 내 업무로 옮김)
     expect(["입고 차량 현황", "입고·진단"]).toContain(first("입고")); // 둘 다 이름이 '입고'로 시작(입고 차량 현황은 2026-12-04 수리 업무 맨 위)

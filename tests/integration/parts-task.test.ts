@@ -1,4 +1,5 @@
 // 파츠×작업 공정(대표 2026-12-05): 칸 만들기·작업자 잡기·막지 않음·남은 것 모두 끝·검사 건너뛰기·소급·되돌리기·작업 보드
+import { quickInspect } from "@/modules/repair/quick-inspect";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,7 @@ import {
   workStepBackup,
   workDay,
   notification,
+  inspection,
 } from "@/db/schema";
 import { loadPolicy, type PolicyKey } from "@/modules/platform/policy";
 import {
@@ -229,18 +231,31 @@ describe("파츠×작업 공정", () => {
     expect(ns.some((n) => n.title.includes("견적에 탈부착이 빠졌습니다"))).toBe(true);
   });
 
-  it("검사 건너뛰기가 켜져 있으면 자비 건은 작업이 끝나면 출고 대기로", async () => {
+  it("최종 검사(대표 2026-12-11): 작업이 끝나면 검사 대기, 고른 검사자로 한 번에 합격 · 칸이 남았으면 맡겨 두었다가 끝날 때 합격", async () => {
     await turnOn("simple.parts_task");
-    await turnOn("simple.inspect_skip");
-    const { roId } = await approvedRepair(db, ids, now, bumper);
-    const { id } = await createWorkOrder(db, boss(), roId, now);
-    const r = await finishRest(db, boss(), id, now);
-    expect("skipped" in r && r.skipped).toBe(true);
-    const [ro] = await db
-      .select({ status: repairOrder.status })
-      .from(repairOrder)
-      .where(eq(repairOrder.id, roId));
-    expect(ro.status).toBe("ready");
+    const st = async (roId: string) => (await db.select({ status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, roId)))[0].status;
+    // 1) 작업 다 끝 → 검사 대기 → 최종 검사 합격 → 출고 대기
+    const a = await approvedRepair(db, ids, now, bumper);
+    const wa = await createWorkOrder(db, boss(), a.roId, now);
+    await finishRest(db, boss(), wa.id, now);
+    expect(await st(a.roId)).toBe("inspecting");
+    expect(await quickInspect(db, boss(), a.roId, ids.manager, "report", now)).toBe("passed");
+    expect(await st(a.roId)).toBe("ready");
+    const [ins] = await db.select().from(inspection).where(eq(inspection.repairOrderId, a.roId));
+    expect(ins.result).toBe("pass");
+    expect(ins.inspector).toBe(ids.manager);
+    // 2) 칸이 남았으면 맡겨 두고, 마지막 칸이 끝나는 때 합격
+    const b = await approvedRepair(db, ids, now, bumper);
+    const wb = await createWorkOrder(db, boss(), b.roId, now);
+    expect(await quickInspect(db, boss(), b.roId, ids.manager, "sp", now)).toBe("pending");
+    expect(await st(b.roId)).toBe("working");
+    await finishRest(db, boss(), wb.id, now);
+    expect(await st(b.roId)).toBe("ready");
+    // 3) 기술자는 못 누름, 보험 차는 정식 검사로
+    const c = await approvedRepair(db, ids, now, bumper);
+    await expect(quickInspect(db, tech(), c.roId, ids.manager, "report", now)).rejects.toThrow(/품질 담당·공장장·대표/);
+    await db.update(repairOrder).set({ insurance: "own" }).where(eq(repairOrder.id, c.roId));
+    await expect(quickInspect(db, boss(), c.roId, ids.manager, "report", now)).rejects.toThrow(/정식 최종 검사/);
   });
 
   it("예전 방식 지시서를 소급하면 진행 중 기록은 새 칸으로 옮기고 백업, 되돌리면 그대로 돌아온다", async () => {

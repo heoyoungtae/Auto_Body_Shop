@@ -190,6 +190,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "repair.deliver": "차량 출고(고객 인도)",
   "inspect.start": "최종 검사 시작",
   "inspect.pass": "최종 검사 합격",
+  "inspect.quick": "최종 검사 합격(검사자 확인)",
+  "inspect.quick_pending": "최종 검사자 맡김(남은 칸 끝나면 합격)",
   "inspect.fail": "최종 검사 불합격(재작업)",
   "statement.issue": "정비명세서 발급",
   "estimate.create": "견적 작성 시작",

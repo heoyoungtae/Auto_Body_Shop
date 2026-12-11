@@ -3,6 +3,7 @@
 // 공정 방식(대표 2026-12-05): 간소화 '파츠×작업 공정'(simple.parts_task)이 켜져 있으면 관제와 같은 파츠×작업 칸으로 만들고(parts-task.ts),
 // 테크베이 차는 관제를 읽어 칸을 채우며, 다른 차는 작업자가 칸을 골라 잡는다(자동 배정 없음). 꺼져 있으면 예전 3묶음·12공정(백업 방식).
 // 모든 공정이 끝나면 수리 건은 검사 대기(STD-05)로 넘어간다. 간소화 '최종 검사 건너뛰기'면 바로 출고 대기.
+import { passIfPending } from "./quick-inspect";
 import { currentOut } from "./parts-out-rules";
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
@@ -1077,33 +1078,6 @@ async function completeIfDone(
     .select({ docNo: repairOrder.docNo, insurance: repairOrder.insurance })
     .from(repairOrder)
     .where(eq(repairOrder.id, w.repairOrderId));
-  // 간소화 '최종 검사 건너뛰기'(대표 2026-12-05, 처음 끔): 자비 건, '보험 건도 포함'이면 보험 건도 바로 출고 대기
-  if (await skipInspection(db, r.insurance, now)) {
-    await db
-      .update(repairOrder)
-      .set({ status: "ready", updatedAt: now })
-      .where(
-        and(
-          eq(repairOrder.id, w.repairOrderId),
-          eq(repairOrder.status, "working"),
-        ),
-      );
-    await writeAudit(db, {
-      actorId: null,
-      action: "inspect.skip",
-      entityType: "repair_order",
-      entityId: r.docNo,
-      after: { workOrder: w.docNo, insurance: r.insurance },
-    });
-    await notifyRole(
-      db,
-      "advisor",
-      `작업 끝·최종 검사 건너뜀(간소화): ${r.docNo} — 고객에게 완료 안내를 보내고 인도 일시를 정하세요`,
-      `qc-skip-${r.docNo}-${now.getTime()}`,
-      `/repairs/${w.repairOrderId}/delivery`,
-    );
-    return { done: true, skipped: true };
-  }
   await db
     .update(repairOrder)
     .set({ status: "inspecting", updatedAt: now })
@@ -1113,26 +1087,17 @@ async function completeIfDone(
         eq(repairOrder.status, "working"),
       ),
     );
+  // 상품화 완료·최종 검사를 먼저 눌러 검사자를 맡겨 둔 차는 바로 합격(대표 2026-12-11)
+  if (await passIfPending(db, w.repairOrderId, now)) return { done: true, passed: true };
   for (const role of ["quality", "plant_manager"] as const)
     await notifyRole(
       db,
       role,
-      `최종 검사 대기: ${r.docNo}(${w.docNo}) — 주 작업자 외의 사람이 검사합니다`,
+      `최종 검사 대기: ${r.docNo}(${w.docNo}) — 작업 공정 화면의 보고서 창에서 '최종 검사'(보험 차는 정식 검사)를 누릅니다`,
       `work-done-${w.docNo}-${role}`,
-      `/repairs/${w.repairOrderId}`,
+      `/work`,
     );
   return { done: true };
-}
-
-/** 최종 검사를 건너뛰나(간소화 simple.inspect_skip, 보험 건은 simple.inspect_skip_ins 도 켜야) */
-export async function skipInspection(
-  db: Db,
-  insurance: string,
-  now = new Date(),
-) {
-  const p = await loadPolicy(db, seoulDate(now));
-  if (p["simple.inspect_skip"] !== 1) return false;
-  return insurance === "self" || p["simple.inspect_skip_ins"] === 1;
 }
 
 /** 간소화 '공정 3묶음'이 켜져 있나 */

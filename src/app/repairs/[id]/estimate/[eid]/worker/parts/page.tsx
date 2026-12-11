@@ -10,7 +10,8 @@ import { carOf } from "@/modules/repair/body-map";
 import { cellsFor } from "@/modules/repair/work";
 import { seoulDateTime } from "@/modules/platform/time";
 import { requireUser } from "../../../../../../_lib/session";
-import { buttonClass, PageTitle } from "../../../../../../_ui";
+import { PageTitle } from "../../../../../../_ui";
+import { OrderSheetTabs } from "../../../../../order-sheet-tabs";
 import { PrintButton } from "../../print/print-button";
 import { PartsSheet, type SheetCell } from "../../../../../parts-sheet";
 import { workerLines } from "../../../../../worker-sheet";
@@ -100,17 +101,12 @@ export default async function PartsPrint({
           ]}
           actions={
             <>
-              <Link
-                href={`/repairs/${roId}/estimate/${eid}/worker`}
-                className={buttonClass("secondary")}
-              >
-                견적서 바탕으로
-              </Link>
+              <OrderSheetTabs base={`/repairs/${roId}/estimate/${eid}/worker`} now="parts" />
               <PrintButton label="인쇄" />
             </>
           }
         >
-          작업자용 작업별 {e.docNo}
+          작업 지시서 {e.docNo}
         </PageTitle>
       </div>
       {/* 메뉴가 보이는 보통 화면에 A4 종이, 위 가운데 화면 폭·한 장 맞춤(대표 2026-12-09 "화면 속에 넣어라") */}

@@ -33,10 +33,16 @@ export const EMPTY_FAV: MenuFav = { hrefs: [], pins: [], order: null };
 const isHref = (h: unknown): h is string => typeof h === "string" && h.startsWith("/") && !h.startsWith("//") && h.length <= 300;
 
 /** 앱 안 화면 주소만, 겹치지 않게, 최대 8개(마지막에 고른 것이 남음) */
+/** 합쳐져 없어진 메뉴 주소 → 지금 메뉴(대표 2026-12-11 작업 보드·작업장 태블릿 → 작업 공정) */
+export const MOVED_MENU: Record<string, string> = { "/work/board": "/work", "/work/tablet": "/work" };
+
 export function normMenuFav(v: unknown): string[] {
   const list = Array.isArray(v) ? v : [];
   const out: string[] = [];
-  for (const h of list) if (isHref(h) && !out.includes(h)) out.push(h);
+  for (const h0 of list) {
+    const h = typeof h0 === "string" ? (MOVED_MENU[h0] ?? h0) : h0;
+    if (isHref(h) && !out.includes(h)) out.push(h);
+  }
   return out.slice(-MENU_FAV_MAX);
 }
 

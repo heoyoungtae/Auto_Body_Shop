@@ -1,150 +1,201 @@
+// 작업 공정(대표 2026-12-11 "메뉴를 통합하여 작업공정으로"): 옛 작업·공정 목록과 작업 보드(2026-12-05)를 한 화면으로.
+// 여러 차의 파츠×작업 칸을 한 화면에. 작업자가 칸을 골라 잡고(시작) 끝낸다. 위에 작업 지시 대기·관제 못 읽음 줄, 작업장 태블릿 단추.
+// 칸 한 번 = 잡기+시작, 한 번 더 = 끝. 테크베이 차는 관제 값 보기만. 모양은 태블릿 형식(대표 2026-12-11, board-grid.tsx)
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
+import { CAR_TASKS, PART_TASKS } from "@/modules/repair/parts-task";
+import { chipAction, partsBoard } from "@/modules/repair/parts-board";
 import { workBoard } from "@/modules/repair/work";
 import { rscFollowBanner } from "@/modules/partner/rsc-follow";
+import { can } from "@/modules/auth/permissions";
 import { seoulDateTime } from "@/modules/platform/time";
-import { WO_STATUS_LABEL, processLabel } from "@/modules/repair/work-rules";
+import { rscFollowNowAction } from "./actions";
+import { boardJam } from "@/modules/repair/board-jam";
+import { loadPartsTask } from "@/modules/repair/parts-task-store";
+import { workMinutes } from "@/modules/repair/work-rules";
+import { loadShopCalendar } from "@/modules/platform/calendar";
+import { isBusinessDay } from "@/modules/platform/business-days";
+import { loadPolicy } from "@/modules/platform/policy";
+import { skillOf } from "@/modules/staff/people-basis";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
+import { currentLevels } from "@/modules/staff/service";
+import { eq } from "drizzle-orm";
+import { appUser } from "@/db/schema";
 import { requireUser } from "../_lib/session";
-import { Badge, buttonClass, Card, Empty, PageTitle } from "../_ui";
+import {
+  buttonClass,
+  Card,
+  Empty,
+  ErrorBox,
+  Notice,
+  PageTitle,
+} from "../_ui";
+import { SubmitButton } from "../_submit";
+import { LiveRefresh } from "../money/bank/live-refresh";
+import { boardAction } from "./board/actions";
+import { BoardFind } from "./board/board-find";
+import { BoardGrid } from "./board/board-grid";
+import { reportSummaries } from "@/modules/repair/work-report";
 
-/** 작업 현황판(STD-04): 차량별 지금 공정, 출고 약속일 지연, 지시서가 아직 없는 승인 건 */
-export default async function WorkBoardPage() {
+export default async function PartsBoardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ f?: string; error?: string; notice?: string }>;
+}) {
+  const q = await searchParams;
   const user = await requireUser();
   const db = await getDb();
-  const { board, needOrder } = await workBoard(
-    db,
-    new Date(),
-    user.viewBranchId,
-  );
-  // 테크베이 관제를 두 번 넘게 못 읽으면 알림 줄(마지막 성공 시각). 백업: 공장장이 손으로 끝낼 수 있고, 정한 시간 뒤엔 자동 배정
+  const now = new Date();
+  const [all, { needOrder }, book, levels, pol, ptCfg, cal] = await Promise.all([
+    partsBoard(db, now, user.viewBranchId),
+    workBoard(db, now, user.viewBranchId),
+    loadPeopleBasis(db),
+    currentLevels(db),
+    loadPolicy(db),
+    loadPartsTask(db),
+    loadShopCalendar(db),
+  ]);
+  const myLevels = levels.get(user.id) ?? {};
+  // 관제를 두 번 넘게 못 읽으면 알림 줄(옛 작업·공정 화면에서 옮김). 공장장은 여기서 '관제에서 지금 읽기'
   const rscDown = await rscFollowBanner(db);
+  const boss = can(user, "work.assign");
+  const activeIds = new Set((await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.active, true))).map((x) => x.id));
+  const mineOnly = q.f === "mine";
+  // 역량(설정 › 인사 기준 › 역량 직무·단계 '작업 보드 거르기'): 기술자는 그 작업의 직무가 혼자 맡는 단계 이상인 빈 칸만
+  const minSolo = pol["competency.min_solo_level"];
+  const skillFits = (process: string) => {
+    if (book.boardFilter !== "solo" || !user.roles.includes("technician")) return true;
+    const sk = skillOf(book, process);
+    return !sk || (myLevels[sk] ?? 0) >= minSolo;
+  };
+  const back = mineOnly ? "/work?f=mine" : "/work";
+  // 막히는 곳(대표 2026-12-06): 그 작업을 혼자 맡을 수 있는 사람이 없으면 머리 칸에 알림
+  const nobody = (t: string) => {
+    const sk = skillOf(book, t);
+    return !!sk && ![...levels.entries()].some(([uid, l]) => activeIds.has(uid) && (l[sk] ?? 0) >= minSolo);
+  };
+  // 내 칸·잡을 수 있는 칸이 있는 차만
+  const cars = mineOnly
+    ? all.filter((c) =>
+        c.cells.some((x) =>
+          x.assignee === user.id
+            ? !x.endedAt
+            : chipAction(user, x, c.rsc) !== "none" && skillFits(x.process),
+        ),
+      )
+    : all;
+  const tasks = [...PART_TASKS, ...CAR_TASKS].filter((t) =>
+    cars.some((c) => c.cells.some((x) => x.process === t)),
+  );
+  // 정체 구간(대표 2026-12-07): 작업(열)마다 원활·주의·정체, 칸마다 기다린 시간(업무 시간만). 기준은 설정 › 작업·검사 기준 › 파츠×작업
+  const jamCfg = ptCfg.jam;
+  const jam = jamCfg.on
+    ? boardJam(cars, tasks, jamCfg, now, (a, b) =>
+        workMinutes(a, b, ptCfg.hours, (iso) => isBusinessDay(cal, iso)),
+      )
+    : null;
+  // 찾기 칸 고르기 목록: 작업자 이름(관제 작업자는 맞춘 직원 이름)·차량번호·파츠
+  const suggest = [
+    ...new Set([
+      ...cars.flatMap((c) => c.cells.filter((x) => !(x.endedAt && x.rscAuto)).map((x) => x.assigneeName ?? "")),
+      ...cars.map((c) => c.plateNo),
+      ...cars.flatMap((c) => c.cells.map((x) => x.part ?? "")),
+    ]),
+  ].filter(Boolean);
+  const startedMine = all.some(
+    (c) =>
+      !c.rsc &&
+      c.cells.some((x) => x.assignee === user.id && x.startedAt && !x.endedAt),
+  );
   return (
     <>
       <PageTitle
         help="work"
-        std="F-04-01 · STD-04"
-        sub="작업 지시서를 만들고 공정 진행을 봅니다."
+        std="STD-04"
+        sub={
+          <>
+            칸을 누르면 잡고 시작, 한 번 더 누르면 끝입니다. 차례는 막지
+            않습니다. <LiveRefresh seconds={30} />
+          </>
+        }
         actions={
-          <Link href="/work/board" className={buttonClass("secondary")}>
-            작업 보드
-          </Link>
+          <>
+            {cars.length > 0 && <BoardFind target="parts-board" suggest={suggest} />}
+            <Link href="/work/tablet" className={buttonClass("secondary")} title="작업장에 둔 공용 태블릿 화면(작업자 얼굴·PIN으로 본인 확인)">
+              작업장 태블릿
+            </Link>
+            <Link
+              href={mineOnly ? "/work" : "/work?f=mine"}
+              className={buttonClass(mineOnly ? "primary" : "secondary")}
+              aria-pressed={mineOnly}
+            >
+              내 칸·빈 칸만
+            </Link>
+            {startedMine && (
+              <form action={boardAction}>
+                <input type="hidden" name="intent" value="finishMine" />
+                <input type="hidden" name="back" value={back} />
+                <SubmitButton>내 칸 모두 끝</SubmitButton>
+              </form>
+            )}
+          </>
         }
       >
-        작업·공정
+        작업 공정
       </PageTitle>
-      <div className="mt-4 space-y-4">
+      <div className="mb-3 space-y-2">
+        <ErrorBox message={q.error} />
+        {q.notice && <Notice>{q.notice}</Notice>}
         {rscDown && (
-          <p className="rounded-md border border-[var(--warn)] px-3 py-2 text-sm">
-            <b>관제 못 읽음</b>(마지막 성공{" "}
-            {rscDown.lastOk ? seoulDateTime(rscDown.lastOk) : "없음"}) —
-            테크베이 차 공정은 공장장이 직접 끝낼 수 있습니다.{" "}
-            {rscDown.fallbackHours}시간 넘게 못 읽으면 테크베이 차도 자동
-            배정으로 돌아갑니다.
-          </p>
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--warn)] px-3 py-2 text-sm">
+            <span className="min-w-0 flex-1">
+              <b>관제 못 읽음</b>(마지막 성공 {rscDown.lastOk ? seoulDateTime(rscDown.lastOk) : "없음"}) — 테크베이 차 칸은 공장장이 직접 끝낼 수 있습니다.{" "}
+              {rscDown.fallbackHours}시간 넘게 못 읽으면 테크베이 차도 우리 앱 방식으로 돌아갑니다.
+            </span>
+            {boss && (
+              <form action={rscFollowNowAction}>
+                <input type="hidden" name="back" value={back} />
+                <SubmitButton variant="secondary">관제에서 지금 읽기</SubmitButton>
+              </form>
+            )}
+          </div>
         )}
         {needOrder.length > 0 && (
-          <Card
-            title="작업 지시 대기"
-            help={{ kind: "panel", id: "work.needOrder" }}
-          >
-            <ul className="divide-y divide-[var(--line)] text-sm">
-              {needOrder.map((n) => (
-                <li
-                  key={n.roId}
-                  className="flex flex-wrap items-center gap-2 py-2"
-                >
-                  <Link
-                    href={`/repairs/${n.roId}#work`}
-                    className="font-medium text-[var(--accent)] hover:underline"
-                  >
-                    {n.roNo}
-                  </Link>
-                  {n.customerName} · {n.plateNo}
-                  <span className="ml-auto text-[var(--muted)]">
-                    고객 승인 끝 — 공장장이 작업 지시서를 만듭니다
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Card>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-[var(--accent)] px-3 py-2 text-sm">
+            <b>작업 지시 대기 {needOrder.length}대</b>
+            {needOrder.map((n) => (
+              <Link key={n.roId} href={`/repairs/${n.roId}#work`} className="text-[var(--accent)] hover:underline">
+                {n.plateNo} · {n.customerName}
+              </Link>
+            ))}
+            <span className="ml-auto text-[var(--muted)]">고객 승인 끝 — 누르면 수리 건에서 작업 지시서를 만듭니다</span>
+          </p>
         )}
-        <Card title="진행 중인 작업" help={{ kind: "panel", id: "work.board" }}>
-          {board.length ? (
-            <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
-              {board.map((b) => (
-                <li
-                  key={b.id}
-                  className={`rounded-lg border p-3 text-sm ${b.late ? "border-[var(--danger)]" : "border-[var(--line)]"}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/work/${b.id}`}
-                      className="font-semibold text-[var(--accent)] hover:underline"
-                    >
-                      {b.plateNo}
-                    </Link>
-                    <span className="text-[var(--muted)]">{b.model}</span>
-                    <Badge tone={b.status === "working" ? "accent" : "warn"}>
-                      {WO_STATUS_LABEL[b.status]}
-                    </Badge>
-                    {b.rsc && <Badge tone="neutral">관제</Badge>}
-                  </div>
-                  <p className="mt-1 text-xs text-[var(--muted)]">
-                    {b.docNo} · {b.roNo} · {b.customerName}
-                  </p>
-                  <div
-                    className="mt-2 h-2 overflow-hidden rounded bg-[var(--bg)]"
-                    aria-label={`공정 ${b.done}/${b.total}`}
-                  >
-                    <div
-                      className="h-full bg-[var(--accent)]"
-                      style={{
-                        width: `${b.total ? (b.done / b.total) * 100 : 0}%`,
-                      }}
-                    />
-                  </div>
-                  <p className="mt-2">
-                    {b.summary ? (
-                      <>
-                        지금: <b>{b.summary}</b>
-                      </>
-                    ) : b.current ? (
-                      <>
-                        지금: <b>{processLabel(b.current.process)}</b>{" "}
-                        {b.current.started ? "작업 중" : "대기"} ·{" "}
-                        {b.current.assignee ??
-                          (b.rsc ? (
-                            <span className="text-[var(--muted)]">
-                              관제 기록으로 정함
-                            </span>
-                          ) : (
-                            <span className="text-[var(--warn)]">
-                              담당 미정
-                            </span>
-                          ))}
-                      </>
-                    ) : (
-                      "모든 공정 끝"
-                    )}
-                  </p>
-                  <p
-                    className={`text-xs ${b.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}
-                  >
-                    공정 {b.done}/{b.total} · 출고 약속 {b.dueDate ?? "미정"}
-                    {b.late ? " (지남)" : ""}
-                    {b.unassigned > 0 && ` · 담당 미정 ${b.unassigned}`}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty>
-              진행 중인 작업이 없습니다. 고객이 견적을 승인하면 수리 건에서
-              공장장이 작업 지시서를 만듭니다.
-            </Empty>
-          )}
-        </Card>
       </div>
+      <Card>
+        {/* 태블릿 형식(대표 2026-12-11): 차마다 파츠 한 줄 × 작업 칸, 오른쪽 결과보고서. 설명 줄 대신 위 현황 줄 */}
+        {cars.length ? (
+          <BoardGrid
+            cars={cars}
+            tasks={tasks}
+            user={user}
+            back={back}
+            jam={jam}
+            now={now}
+            jamCfg={jamCfg}
+            nobody={tasks.filter(nobody)}
+            boss={boss}
+            reports={await reportSummaries(db, [...new Set(cars.map((c) => c.roId))])}
+          />
+        ) : (
+          <Empty>
+            {mineOnly
+              ? "내가 잡았거나 잡을 수 있는 칸이 없습니다."
+              : "진행 중인 작업이 없습니다. 고객이 견적을 승인하면 작업 지시서가 만들어지고 여기에 나옵니다."}
+          </Empty>
+        )}
+      </Card>
     </>
   );
 }
+
