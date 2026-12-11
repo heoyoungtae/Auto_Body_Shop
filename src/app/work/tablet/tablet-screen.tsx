@@ -838,19 +838,19 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
         if (long.current) return;
         onTap(car, c, part);
       }}
-      className={`relative flex min-w-0 flex-col items-center justify-center gap-px overflow-hidden rounded-[9px] ${small ? "h-11" : "h-12"}`}
+      className={`relative flex min-w-0 flex-col items-center justify-center gap-px overflow-hidden rounded-[9px] h-12`}
       style={{ ...style, ...(c.locked ? { filter: "brightness(.42) saturate(.7)" } : {}) }}
       title={c.locked ? "누를 수 없는 칸" : c.undo ? (c.process === "parts" && c.state === "done" ? "길게 누르면 대기로 되돌림(부품 도착 취소)" : "길게 누르면 대기로 되돌림") : undefined}
     >
-      {c.locked && <span className="absolute left-1 top-px text-[10px]" style={{ filter: "brightness(2.4)" }}>🔒</span>}
+      {c.locked && <span className={`absolute left-1 top-px ${small ? "text-xs" : "text-[10px]"}`} style={{ filter: "brightness(2.4)" }}>🔒</span>}
       {c.state === "wait" ? (
-        c.waitMin != null && c.waitMin >= 30 && <span className={`${small ? "text-[11px]" : "text-[13px]"} font-semibold tabular-nums`} style={{ color: "#9fc3ff" }}>{clockText(c.waitMin)}</span>
+        c.waitMin != null && c.waitMin >= 30 && <span className={`${small ? "text-[15px]" : "text-[13px]"} font-semibold tabular-nums`} style={{ color: "#9fc3ff" }}>{clockText(c.waitMin)}</span>
       ) : small ? (
-        // 휴대폰(시안 5번): ✓ 위·이름 아래, 자리 없음. 작업 중은 이름만
-        <span className="flex flex-col items-center gap-0.5">
-          {c.state === "done" && <span className="text-sm font-extrabold leading-none">✓</span>}
+        // 휴대폰(시안 5번): ✓(작업 중은 걸린 시간) 위·이름 아래, 자리 없음. 글씨 12px 이상(휴대폰 점검 2026-12-11)
+        <span className="flex w-full flex-col items-center gap-1 px-0.5">
+          {c.state === "done" ? <span className="text-lg font-extrabold leading-none">✓</span> : c.mins != null && <span className="text-[15px] font-extrabold leading-none tabular-nums">{clockText(c.mins)}</span>}
           {c.who && (
-            <span className="inline-block h-3.5 max-w-full truncate whitespace-nowrap rounded-full px-1 text-[8px] font-bold leading-[14px] text-white" style={{ background: "#0f1115", boxShadow: `0 0 0 2px ${color(c.who)}` }}>
+            <span className="inline-block h-[18px] max-w-full truncate whitespace-nowrap rounded-full px-1 text-xs font-bold leading-[18px] tracking-tighter text-white" style={{ background: "#0f1115", boxShadow: `0 0 0 2px ${color(c.who)}` }}>
               {c.who}
             </span>
           )}
@@ -985,7 +985,7 @@ function PhoneBody(p: {
           ⚙
         </button>
       </div>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2 pb-6">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-1.5 pb-6">
         {p.blocked && (
           <div className="flex items-center gap-2 rounded-xl border border-[var(--warn)] px-3 py-2.5" style={{ background: "var(--warn-soft)" }}>
             <span className="flex-1 text-sm">{p.punch.punched && !p.punch.open ? "오늘은 퇴근했습니다. 칸은 내일 출근 뒤에 누릅니다" : "출근해야 칸을 누를 수 있습니다"}</span>
@@ -1003,7 +1003,7 @@ function PhoneBody(p: {
           const techbay = r?.techbay ?? car.rsc;
           const left = techbay && r && !r.done ? r.none : 0;
           return (
-            <section key={car.id} id={`car-${car.id}`} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5" style={p.blocked ? { filter: "brightness(.5) saturate(.6)" } : undefined}>
+            <section key={car.id} id={`car-${car.id}`} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2" style={p.blocked ? { filter: "brightness(.5) saturate(.6)" } : undefined}>
               {/* 한 줄: 차량번호(누르면 견적 항목) · 차종(제조사·연식 뺌) · 컬러코드 · 출고, 오른쪽 카메라 */}
               <div className="mb-1.5 flex items-center gap-1.5 whitespace-nowrap">
                 <button type="button" onClick={() => p.onEst(car)} className="shrink-0 text-[17px] font-bold" title="견적 항목 보기(금액 없음)">
@@ -1037,11 +1037,11 @@ function PhoneBody(p: {
                   {left > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full px-[3px] text-[10px] font-extrabold" style={{ background: "var(--warn)", color: "#2a1a00" }}>{left}</span>}
                 </button>
               </div>
-              <div className="grid items-center gap-1" style={{ gridTemplateColumns: `62px repeat(${p.tasks.length}, minmax(0,1fr))` }}>
-                <div />
+              {/* 칸 크게(휴대폰 점검 2026-12-11): 파츠 이름 열(62px)을 없애고 이름은 줄 위 한 줄로 → 작업 칸이 폭을 다 씀 */}
+              <div className="grid items-center gap-x-1" style={{ gridTemplateColumns: `repeat(${p.tasks.length}, minmax(0,1fr))` }}>
                 {/* 열 제목: 원활·주의·정체 바탕색만(입 모양 없음, 대표 2026-12-10) */}
                 {p.tasks.map((t) => (
-                  <div key={t.key} className="rounded-md py-0.5 text-center text-[11px] font-bold" style={t.level ? { background: PHONE_LEVEL_BG[t.level] } : undefined} title={t.level ? LEVEL_WORD[t.level] : undefined}>
+                  <div key={t.key} className="rounded-md py-0.5 text-center text-[13px] font-bold" style={t.level ? { background: PHONE_LEVEL_BG[t.level] } : undefined} title={t.level ? LEVEL_WORD[t.level] : undefined}>
                     {t.label}
                   </div>
                 ))}
@@ -1080,8 +1080,8 @@ function PhoneBody(p: {
 function PhoneRow({ car, part, cells, color, onTap, onUndo }: { car: TCar; part: string; cells: (TCell | null)[]; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
   return (
     <>
-      <b className="truncate text-[13px]">{part}</b>
-      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} small /> : <div key={i} className="h-11 rounded-[9px]" style={{ border: "1.5px solid var(--line)" }} aria-hidden />))}
+      <b className="col-span-full truncate pb-0.5 pt-1 text-sm leading-5">{part}</b>
+      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} small /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "1.5px solid var(--line)" }} aria-hidden />))}
     </>
   );
 }
