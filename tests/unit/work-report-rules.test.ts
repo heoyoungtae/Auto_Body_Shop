@@ -48,3 +48,26 @@ describe("작업장 결과보고서 규칙", () => {
     expect("sp" in o).toBe(false);
   });
 });
+
+describe("상품화 완료 뒤 못 간 것(대표 2026-12-11)", () => {
+  it("특이사항은 덧붙인 부분만, 못 나누면 우리 글 전체", async () => {
+    const { lateMemoSplit } = await import("@/modules/repair/work-report-rules");
+    expect(lateMemoSplit("범퍼 교환", "범퍼 교환 · 클립 1개 없음")).toEqual({ sent: "범퍼 교환", extra: " · 클립 1개 없음" });
+    expect(lateMemoSplit("범퍼 교환", "범퍼 판금")).toEqual({ sent: "범퍼 교환", whole: "범퍼 판금" });
+    expect(lateMemoSplit("", "새 글")).toEqual({ sent: "", whole: "새 글" });
+  });
+  it("결과는 상품화 값, 안 보낸 우리 사진만 미전송, 짝 없는 항목은 그대로", async () => {
+    const { markLate } = await import("@/modules/repair/work-report-rules");
+    const items = [
+      { key: "a", no: 1, type: "", content: "앞", result: "fail", memo: "같음", media: [{ path: "p1", kind: "photo" as const, at: "t", by: "u" }, { path: "p2", kind: "photo" as const, at: "t", by: "", src: "sp" as const, spId: 5 }], spDrop: [9] },
+      { key: "b", no: 2, type: "", content: "뒤", result: "", memo: "x", media: [] },
+    ];
+    const r = markLate(items, (k) => (k === "a" ? { result: "done", memo: "같음" } : null), "T");
+    expect([r.memos, r.media]).toEqual([0, 1]);
+    expect(r.items[0]).toMatchObject({ result: "done", memo: "같음", spSeen: { result: "done", memo: "같음" } });
+    expect(r.items[0].spLate).toBeUndefined();
+    expect(r.items[0].spDrop).toBeUndefined();
+    expect(r.items[0].media.map((m) => m.late)).toEqual(["T", undefined]);
+    expect(r.items[1]).toBe(items[1]);
+  });
+});

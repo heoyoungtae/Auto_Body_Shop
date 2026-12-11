@@ -81,3 +81,37 @@ export function followSp(old: Pick<WorkReportItem, "result" | "memo" | "spSeen">
   if (!seen) return { result: old.result || sp.result, memo: old.memo || sp.memo };
   return { result: sp.result !== seen.result ? sp.result : old.result, memo: sp.memo !== seen.memo ? sp.memo : old.memo };
 }
+
+/**
+ * 상품화 완료 뒤라 못 간 것 가려 남기기(대표 2026-12-11 "보내지 못한 것은 그대로 두고 구분"):
+ * - 특이사항: 상품화 앱 글(sp.memo)과 다르면 우리 글을 spLate 에 남기고 칸은 상품화 앱 글로(화면에서 못 간 부분만 취소줄)
+ * - 결과: 상품화 앱 값으로 맞춤(표시 없음, 대표 "결과 표시는 상품화 앱에 맞춘다")
+ * - 사진·동영상: 아직 안 보낸 것(우리가 올린 것)에 late 시각
+ * spOf(key) = 그 항목의 상품화 앱 지금 값(짝 없으면 null → 그대로 둠). 표시한 개수도 돌려준다
+ */
+export function markLate(items: readonly WorkReportItem[], spOf: (key: string) => { result: string; memo: string } | null, at: string): { items: WorkReportItem[]; memos: number; media: number } {
+  let memos = 0;
+  let media = 0;
+  const out = items.map((it) => {
+    const sp = spOf(it.key);
+    if (!sp) return it;
+    const late = it.memo.trim() && it.memo.trim() !== sp.memo.trim() ? { memo: it.memo, at } : it.spLate;
+    if (late !== it.spLate) memos++;
+    const ms = it.media.map((m) => {
+      if (m.spId !== undefined || m.src === "sp" || m.late) return m;
+      media++;
+      return { ...m, late: at };
+    });
+    const { spDrop: _gone, ...rest } = it;
+    return { ...rest, result: sp.result, memo: sp.memo, media: ms, spSeen: sp, ...(late ? { spLate: late } : {}) };
+  });
+  return { items: out, memos, media };
+}
+
+/** 못 간 특이사항 나누기: 상품화 앱 글 뒤에 덧붙인 것이면 덧붙인 부분만(extra), 앞뒤를 못 나누면 우리 글 전체(whole) */
+export function lateMemoSplit(sent: string, ours: string): { sent: string; extra: string } | { sent: string; whole: string } {
+  const a = sent.trim();
+  const b = ours.trim();
+  if (a && b.startsWith(a)) return { sent: a, extra: b.slice(a.length) };
+  return { sent: a, whole: b };
+}

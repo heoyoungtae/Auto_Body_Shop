@@ -302,6 +302,52 @@ describe("결과보고서 사진 받기", () => {
     expect(body.groups[0].items[0].result_media_file_ids).toEqual([101]);
   });
 
+  it("상품화 앱에서 먼저 상품화 완료되면 보내지 않고, 못 간 특이사항·사진은 '미전송'으로 남기고 결과는 상품화 앱 값으로(대표 2026-12-11)", async () => {
+    const x = await setup("o9", undefined, true);
+    x.st.items[0] = ["https://s3.example.com/101.jpg"];
+    x.st.status = "completed";
+    await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { spSend: true });
+    const sent: string[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      if (init?.method && init.method !== "GET") sent.push(`${init.method} ${url}`);
+      return x.f(url, init);
+    }) as unknown as typeof fetch;
+    await db.insert(workReport).values({
+      repairOrderId: x.roId,
+      spState: "queued",
+      items: [
+        {
+          key: "req:1",
+          no: 1,
+          type: "",
+          content: "앞범퍼 도색",
+          result: "pending",
+          memo: "뒤늦게 적은 글",
+          spSeen: { result: "done", memo: "" },
+          media: [
+            { path: "x/sent.webp", kind: "photo", at: now.toISOString(), by: ids.tech1, spId: "101" },
+            { path: "x/late.webp", kind: "photo", at: now.toISOString(), by: ids.tech1 },
+          ],
+        },
+      ],
+    });
+    await workReportSendTick(db, min(1), f);
+    expect(sent).toEqual([]);
+    const [wr] = await db.select().from(workReport).where(eq(workReport.repairOrderId, x.roId));
+    expect(wr.spState).toBe("late");
+    expect(wr.spNote).toMatch(/특이사항 1개 · 사진·동영상 1개/);
+    const it0 = wr.items[0];
+    // 결과는 상품화 앱 값(작업완료), 특이사항 칸은 상품화 앱 글, 우리 글은 미전송으로 남김
+    expect([it0.result, it0.memo, it0.spLate?.memo]).toEqual(["done", "", "뒤늦게 적은 글"]);
+    expect(it0.media.map((m) => [m.path, !!m.late])).toEqual([
+      ["x/sent.webp", false],
+      ["x/late.webp", true],
+    ]);
+    // 우리 앱도 바로 상품화 완료 → 잠김
+    expect(((await payloadOf(x.poId)).live as { status?: string }).status).toBe("completed");
+    expect((await loadWorkReport(db, x.roId)).locked).toMatch(/상품화 완료/);
+  });
+
   it("원본 보관 0개월이면 받을 때 바로 줄인다. 기간이 지나면 원본을 줄인다", async () => {
     const x = await setup();
     await x.stateRead(now);

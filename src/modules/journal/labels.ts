@@ -266,6 +266,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "tablet.device_remove": "작업장 태블릿 기기 지움",
   "auth.device_login": "등록한 태블릿에서 저절로 로그인",
   "work.report_sp": "결과보고서를 상품화 앱에 보냄",
+  "work.report_sp_late": "상품화 완료 뒤 저장한 결과보고서 미전송 표시",
   "account.rsc": "내 관제 계정 넣음",
   "account.rsc_clear": "내 관제 계정 지움",
   "repair.methods": "쓰는 수리 방법 설정 바꿈",

@@ -7,7 +7,7 @@ import { mayDropMedia, shortModel, mayCompleteSp } from "@/modules/repair/tablet
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkReportItem } from "@/db/schema";
 import type { WorkReportView } from "@/modules/repair/work-report";
-import { itemWarn, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
+import { itemWarn, lateMemoSplit, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
 import { shrink } from "../../repairs/photo-slots";
 import { reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportRetryAction, reportSaveAction, reportSyncAction } from "./actions";
 
@@ -281,7 +281,9 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
                 : rep?.spOn
                   ? rep.spState === "failed"
                     ? "상품화 앱 보내기 멈춤(위 '다시 보내기')"
-                    : rep.spState === "sent"
+                    : rep.spState === "late"
+                      ? "상품화 앱에서 먼저 상품화 완료되어 그 뒤 저장한 것은 못 감('미전송' 표시)"
+                      : rep.spState === "sent"
                       ? "상품화 앱에 보냄"
                       : "찍는 즉시 우리 서버에 올라감 → 저장 때 상품화 앱 결과보고서로"
                   : "찍는 즉시 우리 서버에 올라감(상품화 앱 보내기는 설정에서 켬)"}
@@ -527,12 +529,17 @@ function Item({
             <button key={m.path} type="button" onClick={() => onOpen(i)} className={`relative shrink-0 overflow-hidden bg-black ${small ? "h-[50px] w-16 rounded-md" : "h-[78px] w-[104px] rounded-lg"}`} title={m.src === "sp" ? "상품화 앱에서 받음" : m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined}>
               {m.kind === "video" ? <span className="grid size-full place-items-center text-[13px] text-white">▶</span> : <img src={`/api/files/${m.path}`} alt="" className="size-full object-cover" loading="lazy" />}
               {tag && <span className="absolute left-1 top-1 rounded bg-black/75 px-1 text-[11px] text-white">{tag}</span>}
+              {/* 상품화 완료 뒤라 상품화 앱에 못 간 사진(대표 2026-12-11) */}
+              {m.late && <span className="absolute inset-x-0 bottom-0 bg-[var(--danger)] py-px text-center text-[11px] font-bold text-white">미전송</span>}
             </button>
           );
         })}
         {small && warn && <span className="ml-1 shrink-0 text-xs text-[var(--warn)]">{photo ? "⚠ 아직 사진 없음" : "⚠ 골랐는데 사진 없음"}</span>}
         <input ref={pick} type="file" data-assist="upload" accept="image/*,video/*" multiple className="hidden" onChange={(e) => take(e.currentTarget)} />
       </div>
+      {it.spLate ? (
+        <LateMemo sent={it.memo} late={it.spLate.memo} small={small} />
+      ) : (
       <input
         type="text"
         data-assist="preview"
@@ -544,7 +551,34 @@ function Item({
         aria-label={photo ? "메모" : "특이사항"}
         className={`w-full rounded-lg border border-[var(--line)] bg-transparent px-2.5 ${small ? "mt-1.5 h-9 text-[13px]" : "mt-2 h-10 text-sm"}`}
       />
+      )}
     </section>
+  );
+}
+
+/** 상품화 앱에 못 간 특이사항(대표 2026-12-11 "일부만 미전송일 수 있다"): 들어간 글은 그대로, 못 간 부분만 취소줄 + 미전송.
+ *  덧붙인 글이 아니라 앞뒤를 못 나누면 위 줄 = 상품화 앱 글, 아래 줄 = 우리 글 전체 취소줄 */
+function LateMemo({ sent, late, small }: { sent: string; late: string; small: boolean }) {
+  const s = lateMemoSplit(sent, late);
+  const tag = <span className="ml-1.5 rounded bg-[var(--danger)] px-1 text-[11px] font-bold text-white no-underline">미전송</span>;
+  return (
+    <div className={`w-full rounded-lg border border-[var(--line)] px-2.5 py-2 ${small ? "mt-1.5 text-[13px]" : "mt-2 text-sm"}`} aria-label="특이사항">
+      {"extra" in s ? (
+        <p>
+          {s.sent}
+          <s className="text-[var(--danger)]">{s.extra}</s>
+          {tag}
+        </p>
+      ) : (
+        <>
+          {s.sent && <p>{s.sent}</p>}
+          <p>
+            <s className="text-[var(--danger)]">{s.whole}</s>
+            {tag}
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 
