@@ -55,7 +55,7 @@ export function SyncCard({ info, canEdit }: { info: SyncInfo; canEdit: boolean }
               <td className="py-1">{SYNC_LABEL[r.k]}</td>
               <td>{box(r.k, "work")}</td>
               <td>{box(r.k, "off")}</td>
-              <td>{!r.live ? <span className="text-[var(--muted)]">연결 안 됨</span> : r.k === "spDetail" ? "바뀐 주문만" : t2(r.last)}</td>
+              <td>{!r.live ? <span className="text-[var(--muted)]">연결 안 됨</span> : r.k === "spDetail" ? "바뀐 주문 + 간격마다" : t2(r.last)}</td>
               <td>
                 {!r.live ? "—" : r.k === "spDetail" ? "상태 읽을 때 함께" : r.next ? t2(r.next.toISOString()) : "안 읽음"}
                 {r.live && r.slow && (

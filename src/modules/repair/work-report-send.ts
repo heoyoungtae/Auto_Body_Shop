@@ -14,6 +14,7 @@ import { resultPatchBody, TechbayError, type SpItemEdit } from "@/modules/partne
 import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
 import { markLate } from "./work-report-rules";
+import { patchReport } from "./work-report";
 
 type ReqLine = { no: number; text: string; skip?: boolean; ext?: string };
 const FAIL1 = "1번 실패";
@@ -84,9 +85,15 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
     await clearDrops(db, roId, new Map(row.items.filter((i) => spItemOf(i.key, lines, spItems)).map((i) => [i.key, i.spDrop ?? []])));
     const dropped = row.items.reduce((n, i) => n + (spItemOf(i.key, lines, spItems) ? (i.spDrop ?? []).length : 0), 0);
     const note = `항목 ${edits.size}개${sentMedia ? ` · 사진·동영상 ${sentMedia}개` : ""}${dropped ? ` · 뺀 사진 ${dropped}개` : ""}${missed ? ` · 짝 못 찾은 항목 ${missed}개(안 보냄)` : ""}`;
-    await db.update(workReport).set({ spState: "sent", spNote: note, spAt: now }).where(and(eq(workReport.repairOrderId, roId), eq(workReport.version, row.version)));
+    // 보내는 동안 더하거나 고친 것이 있으면 '보냄'으로 묻지 않고 다음 차례에 또 보낸다(대표 2026-12-11 점검 ⑪)
+    const sentVals = new Map(row.items.filter((i) => spItemOf(i.key, lines, spItems)).map((i) => [i.key, { result: i.result, memo: i.memo }]));
+    let more = false;
+    await patchReport(db, roId, (cur) => {
+      more = moreToSend(cur.items, sentVals, (k) => !!spItemOf(k, lines, spItems));
+      return { items: cur.items, set: { spState: more ? "queued" : "sent", spNote: more ? `${note} · 보내는 동안 더한 것은 다음 차례에` : note, spAt: now } };
+    });
     await writeAudit(db, { actorId: null, action: "work.report_sp", entityType: "repair_order", entityId: roId, after: { order: o.extId, items: edits.size, media: sentMedia, missed } });
-    return "sent" as const;
+    return more ? ("more" as const) : ("sent" as const);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     const second = (row.spNote ?? "").startsWith(FAIL1);
@@ -114,13 +121,19 @@ async function keepLate(db: Db, row: typeof workReport.$inferSelect, o: { id: st
       .map((it) => [String(it.hash_id ?? ""), { result: FROM_SP[String(it.result ?? "")] ?? "", memo: String(it.result_memo ?? "") }]),
   );
   const at = now.toISOString();
-  const r = markLate(row.items, (key) => {
-    const h = spItemOf(key, lines, spItems);
-    return h ? (raw.get(h) ?? null) : null;
-  }, at);
+  let r = { items: row.items, memos: 0, media: 0 };
+  let note = "";
+  // 그사이 더한 것까지 함께 표시하도록 고치는 순간의 값으로(점검 ⑫)
+  await patchReport(db, row.repairOrderId, (cur) => {
+    r = markLate(cur.items, (key) => {
+      const h = spItemOf(key, lines, spItems);
+      return h ? (raw.get(h) ?? null) : null;
+    }, at);
+    const n = r.memos + r.media;
+    note = n ? `상품화 완료 뒤 저장해 상품화 앱에 못 감: ${[r.memos ? `특이사항 ${r.memos}개` : "", r.media ? `사진·동영상 ${r.media}개` : ""].filter(Boolean).join(" · ")}(미전송 표시)` : "상품화 완료된 주문이라 보내지 않음(못 간 것 없음)";
+    return { items: r.items, set: { spState: n ? "late" : "sent", spNote: note, spAt: now } };
+  });
   const n = r.memos + r.media;
-  const note = n ? `상품화 완료 뒤 저장해 상품화 앱에 못 감: ${[r.memos ? `특이사항 ${r.memos}개` : "", r.media ? `사진·동영상 ${r.media}개` : ""].filter(Boolean).join(" · ")}(미전송 표시)` : "상품화 완료된 주문이라 보내지 않음(못 간 것 없음)";
-  await db.update(workReport).set({ items: r.items, spState: n ? "late" : "sent", spNote: note, spAt: now }).where(and(eq(workReport.repairOrderId, row.repairOrderId), eq(workReport.version, row.version)));
   // 우리 앱도 바로 상품화 완료로(결과보고서 잠금)
   const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, o.id));
   const live = ((cur?.payload ?? {}) as { live?: Record<string, unknown> }).live ?? {};
@@ -137,23 +150,30 @@ async function keepLate(db: Db, row: typeof workReport.$inferSelect, o: { id: st
 
 /** 올린 사진에 그쪽 번호를 바로 적어 둔다(다음에 다시 올리지 않게). 그사이 더한 사진은 그대로 */
 async function markMedia(db: Db, roId: string, key: string, path: string, spId: string | number) {
-  const [r] = await db.select({ items: workReport.items }).from(workReport).where(eq(workReport.repairOrderId, roId));
-  if (!r) return;
-  const items: WorkReportItem[] = r.items.map((i) => (i.key === key ? { ...i, media: i.media.map((m) => (m.path === path ? { ...m, spId } : m)) } : i));
-  await db.update(workReport).set({ items }).where(eq(workReport.repairOrderId, roId));
+  await patchReport(db, roId, (r) => ({ items: r.items.map((i) => (i.key === key ? { ...i, media: i.media.map((m) => (m.path === path ? { ...m, spId } : m)) } : i)) }));
+}
+
+/** 보낸 뒤에도 더 보낼 것이 남았나: 짝 있는 항목에 새 항목·바뀐 결과/특이사항·번호 없는 우리 사진·뺄 번호가 있으면 true(점검 ⑪) */
+export function moreToSend(items: readonly WorkReportItem[], sent: ReadonlyMap<string, { result: string; memo: string }>, matched: (key: string) => boolean) {
+  return items.some((i) => {
+    if (!matched(i.key)) return false;
+    const v = sent.get(i.key);
+    if (!v || v.result !== i.result || v.memo !== i.memo) return true;
+    if (i.spDrop?.length) return true;
+    return i.media.some((m) => m.spId === undefined && m.src !== "sp" && !m.late);
+  });
 }
 
 async function clearDrops(db: Db, roId: string, done: Map<string, (string | number)[]>) {
   if (![...done.values()].some((x) => x.length)) return;
-  const [r] = await db.select({ items: workReport.items }).from(workReport).where(eq(workReport.repairOrderId, roId));
-  if (!r) return;
-  const items: WorkReportItem[] = r.items.map((i) => {
-    const d = done.get(i.key) ?? [];
-    if (!d.length || !i.spDrop) return i;
-    const left = i.spDrop.filter((x) => !d.includes(x));
-    return { ...i, spDrop: left.length ? left : undefined };
-  });
-  await db.update(workReport).set({ items }).where(eq(workReport.repairOrderId, roId));
+  await patchReport(db, roId, (r) => ({
+    items: r.items.map((i): WorkReportItem => {
+      const d = (done.get(i.key) ?? []).map(String);
+      if (!d.length || !i.spDrop) return i;
+      const left = i.spDrop.filter((x) => !d.includes(String(x)));
+      return { ...i, spDrop: left.length ? left : undefined };
+    }),
+  }));
 }
 
 let busy = false;

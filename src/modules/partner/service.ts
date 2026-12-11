@@ -564,9 +564,14 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
   return { at, changed, read: detailReads };
 }
 
-/** 입고완료 주문을 다시 읽지 않아도 되나: 목록에 바뀐 표시가 있으면 그것만 보고, 없으면 정한 간격(null=다시 안 읽음) */
+/**
+ * 입고완료 주문을 다시 읽지 않아도 되나: 목록의 바뀐 표시가 달라졌으면 곧바로 다시 읽고,
+ * 같거나 없으면 정한 간격(동기화 시간 '결과보고서 다시 읽기', null=다시 안 읽음)마다 한 번 읽는다.
+ * 바뀐 표시는 칸 이름을 실제 응답으로 확인하지 못했고, 사진·결과를 고칠 때 바뀌는지도 모른다(대표 2026-12-11 "짐작 금지", 점검 ①).
+ * 그래서 표시가 같다는 것만 믿고 영영 안 읽지는 않는다
+ */
 export function unchanged(old: { mark?: string }, mark: string, readAgo: number, detailMs: number | null) {
-  if (mark) return old.mark === mark;
+  if (mark && old.mark !== mark) return false;
   return detailMs === null || readAgo < detailMs;
 }
 
