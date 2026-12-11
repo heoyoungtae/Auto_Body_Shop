@@ -8,7 +8,7 @@ import type { Db } from "@/db/client";
 import { policySetting, purchaseLine, purchaseOrder, workStep } from "@/db/schema";
 import { createWorkOrder, getWorkOrder } from "@/modules/repair/work";
 import { createWorkplace } from "@/modules/platform/branch";
-import { loadTablet, saveTablet, startPartsOnSend, tabletAllowed, tabletBoard, tabletStart, tabletUnstart, tabletWorkers } from "@/modules/repair/tablet";
+import { loadTablet, saveTablet, startPartsOnSend, tabletAllowed, tabletBoard, tabletFinish, tabletStart, tabletUnstart, tabletWorkers } from "@/modules/repair/tablet";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -56,6 +56,28 @@ describe("작업장 태블릿", () => {
     [c] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
     expect(c.startedAt).toBeNull();
     expect(c.assignee).toBeNull();
+  });
+
+  it("이어 받아 끝내기: 설정한 사람만, 시작한 사람·시각은 그대로(대표 2026-12-11)", async () => {
+    await db.insert(policySetting).values({ key: "simple.parts_task", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
+    await db.insert(policySetting).values({ key: "simple.check_all", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
+    const { roId } = await approvedRepair(db, ids, now, (n) => n.some((x) => x.includes("범퍼")));
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const w = await getWorkOrder(db, id);
+    const cell = w.steps.find((s) => s.process === "detach") ?? w.steps.find((s) => s.process !== "parts")!;
+    await tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: cell.id, workplaceId: null }, now);
+    await db.update(workStep).set({ photos: ["report/x.jpg"] }).where(eq(workStep.id, cell.id));
+    const tech2 = { id: ids.tech2, roles: ["technician" as const] };
+    // 처음 값 = 공장장·대표만
+    await expect(tabletFinish(db, { tablet: boss(), worker: tech2, woId: id, cellId: cell.id, takeover: true }, now)).rejects.toThrow(/이어 받아/);
+    await saveTablet(db, owner(), { takeover: "all" });
+    const later = new Date(now.getTime() + 30 * 60_000);
+    await tabletFinish(db, { tablet: boss(), worker: tech2, woId: id, cellId: cell.id, takeover: true }, later);
+    const [c] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
+    expect(c.endedAt).not.toBeNull();
+    expect(c.assignee).toBe(ids.tech2);
+    expect(c.startedBy).toBe(ids.tech1);
+    expect(c.startedAt?.getTime()).toBe(now.getTime());
   });
 
   it("부품 칸: 발주서 보내면 시작, 역량과 상관없이 누구나 끝·되돌리기(대표 2026-12-10)", async () => {

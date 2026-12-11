@@ -30,7 +30,7 @@ export type TCell = {
   placeId: string | null;
   mins: number | null;
   waitMin: number | null;
-  tap: "start" | "finish" | "none";
+  tap: "start" | "finish" | "takeover" | "none";
   undo: boolean;
 };
 export type TCar = {
@@ -155,6 +155,8 @@ export function TabletScreen(p: {
   const clock = useClock();
   const [look, setLook] = useLook();
   const [pick, setPick] = useState<{ car: TCar; cell: TCell; part: string } | null>(null);
+  // 이어 받아 끝내기 확인(설정 › 작업장 태블릿 '이어 받아 끝내기', 대표 2026-12-11)
+  const [take, setTake] = useState<{ car: TCar; cell: TCell; part: string } | null>(null);
   const [pinFor, setPinFor] = useState<Worker | null>(null);
   const [report, setReport] = useState<TCar | null>(null);
   const [est, setEst] = useState<TCar | null>(null);
@@ -263,6 +265,7 @@ export function TabletScreen(p: {
       return;
     }
     if (cell.tap === "start" && needsPlace(cell.process) && p.places.length) setPick({ car, cell, part });
+    else if (cell.tap === "takeover") setTake({ car, cell, part });
     else submit(cell.tap, car, cell);
   };
 
@@ -272,7 +275,7 @@ export function TabletScreen(p: {
   const names = shown.length ? shown : p.workers;
   // 사람마다 이름 딱지 테두리 색(시안: 정민섭 노랑·김은주 파랑…)
   const color = (name: string | null) => (name ? PERSON[Math.max(0, p.workers.findIndex((w) => w.name === name)) % PERSON.length] : "var(--line-strong)");
-  const myCars = p.cars.filter((c) => c.rows.some((r) => r.cells.some((x) => x && (x.tap !== "none" || x.undo))));
+  const myCars = p.cars.filter((c) => c.rows.some((r) => r.cells.some((x) => x && ((x.tap !== "none" && x.tap !== "takeover") || x.undo))));
   const list = me && !all ? myCars : p.cars;
   // '어디서 하나요?' 자리마다 지금 있는 차(시안 6번: 비어 있음 / 차량번호)
   const busyAt = new Map<string, string>();
@@ -467,6 +470,40 @@ export function TabletScreen(p: {
           </div>
         </Sheet>
       )}
+      {take &&
+        (() => {
+          const label = `${take.car.plate} · ${take.part} ${p.tasks.find((t) => t.key === take.cell.process)?.label ?? ""}`;
+          const body = (
+            <>
+              <p className="mb-4 text-[17px] leading-relaxed">
+                <b>{take.cell.who ?? "다른 작업자"}</b>님이 시작한 칸을 <b>{me?.name}</b>님이 이어 받아 끝냅니다. 시작 시각과 시작한 사람은 그대로 남습니다.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const { car, cell } = take;
+                  setTake(null);
+                  submit("takeover", car, cell);
+                }}
+                className="h-14 w-full rounded-xl bg-[var(--accent)] text-lg font-bold text-[var(--accent-fg)]"
+              >
+                이어 받아 끝내기
+              </button>
+            </>
+          );
+          return p.phone ? (
+            <Sheet onClose={() => setTake(null)} label="이어 받아 끝낼까요?">
+              <b className="mb-1 block text-[19px]">이어 받아 끝낼까요?</b>
+              <p className="mb-3 text-[var(--muted)]">{label}</p>
+              {body}
+            </Sheet>
+          ) : (
+            <Dialog title="이어 받아 끝낼까요?" onClose={() => setTake(null)} width="max-w-[560px]">
+              <p className="-mt-2 mb-3.5 text-[var(--muted)]">{label}</p>
+              {body}
+            </Dialog>
+          );
+        })()}
       {pick && !p.phone && (
         <Dialog title="어디서 하나요?" onClose={() => setPick(null)} width="max-w-[880px]">
           <p className="-mt-2 mb-3.5 text-[var(--muted)]">

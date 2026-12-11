@@ -7,11 +7,12 @@ import { boardJam } from "@/modules/repair/board-jam";
 import { PART_TASKS, partOrder } from "@/modules/repair/parts-task";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { rscReady } from "@/modules/repair/tablet-rsc";
-import { cellState, tabletCounts, tapAction as tapKind, canUnstart, type TabletCfg } from "@/modules/repair/tablet-rules";
+import { cellState, tabletCounts, tapAction as tapKind, canUnstart, mayTakeover, type TabletCfg } from "@/modules/repair/tablet-rules";
+import { can } from "@/modules/auth/permissions";
 import { reportSummaries } from "@/modules/repair/work-report";
 import { rscInfo } from "@/modules/partner/rsc-service";
 import { techbayStatus } from "@/modules/partner/service";
-import { lockTest, tabletBoard, tabletPlaces, tabletWorkers, todayStart, type TabletWorker } from "@/modules/repair/tablet";
+import { lockTest, rolesOfUser, tabletBoard, tabletPlaces, tabletWorkers, todayStart, type TabletWorker } from "@/modules/repair/tablet";
 import { processLabel, workMinutes } from "@/modules/repair/work-rules";
 import type { TCar } from "./tablet-screen";
 
@@ -39,6 +40,8 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   // 출근해야 칸을 누름(설정, 대표 2026-12-10): 출근 안 했거나 퇴근한 사람은 칸이 눌리지 않는다
   const blocked = !!worker && cfg.clockFirst && !(clockedIn ?? workers.some((w) => w.id === worker && w.inToday));
   const boss = false;
+  // 이어 받아 끝내기(설정 › 작업장 태블릿, 대표 2026-12-11): 남이 시작한 작업 중 칸을 이 사람이 끝낼 수 있나
+  const take = !!worker && mayTakeover(cfg, can({ roles: await rolesOfUser(db, worker) }, "work.assign"));
   // 테크베이 차(관제가 원본): 관제 보내기가 켜진 작업자(관제 계정 있음)만 누름(대표 2026-12-10)
   const rscOk = await rscReady(db, cfg, worker);
   const tasks = PART_TASKS.filter((t) => cars.some((c) => c.cells.some((x) => x.process === t)));
@@ -76,7 +79,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
             placeId: x.workplaceId,
             mins: st === "now" && x.startedAt ? Math.floor((now.getTime() - x.startedAt.getTime()) / 60_000) : null,
             waitMin: jam?.wait.get(x.id) ?? null,
-            tap: worker && !blocked ? tapKind(x, worker, { locked: lock, boss }) : "none",
+            tap: worker && !blocked ? tapKind(x, worker, { locked: lock, boss, takeover: take }) : "none",
             undo: worker && !blocked ? !lock && canUnstart(x, worker, boss) : false,
           };
         }),

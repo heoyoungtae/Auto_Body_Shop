@@ -243,7 +243,7 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
 
 /** 우리 결과(pending·fail·done·"") → 상품화 앱 결과 값(대표 2026-12-10, 상품화 앱 화면 코드에서 읽음) */
 export const SP_RESULT: Record<string, "parts_pending" | "impossible" | "completed" | null> = { pending: "parts_pending", fail: "impossible", done: "completed", "": null };
-export type SpItemEdit = { result: string; memo: string; addIds: (string | number)[] };
+export type SpItemEdit = { result: string; memo: string; addIds: (string | number)[]; /** 우리가 올렸다가 우리 앱에서 뺀 사진 번호. 그쪽 직원이 올린 사진은 여기에 들어오지 않는다 */ dropIds?: (string | number)[] };
 /**
  * 결과보고서 저장 몸통: 상품화 앱 '저장'과 같게 모든 묶음·항목을 차례대로 보낸다.
  * 우리가 고친 항목(edits, 항목 hash_id 열쇠)만 바꾸고, 나머지는 그쪽 값 그대로. 결과·특이사항은 우리 값이 비었으면 그쪽 값 유지, 사진은 그쪽 것 + 새로 올린 것
@@ -255,7 +255,7 @@ export function resultPatchBody(det: Record<string, unknown>, edits: Map<string,
       const e = edits.get(String(it.hash_id ?? ""));
       if (!e) return old;
       const r = SP_RESULT[e.result] ?? null;
-      return { ...old, result: r ?? old.result, result_memo: e.memo.trim() ? e.memo.trim() : old.result_memo, result_media_file_ids: [...old.result_media_file_ids, ...e.addIds.filter((x) => !old.result_media_file_ids.includes(x))] };
+      return { ...old, result: r ?? old.result, result_memo: e.memo.trim() ? e.memo.trim() : old.result_memo, result_media_file_ids: [...old.result_media_file_ids, ...e.addIds.filter((x) => !old.result_media_file_ids.includes(x))].filter((x) => !(e.dropIds ?? []).some((d) => String(d) === String(x))) };
     });
     return { items };
   });

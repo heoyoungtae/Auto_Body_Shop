@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUnstart, cellState, clockText, needsPlace, normTablet, rscSendsFor, tabletCounts, tapAction, TABLET_DEFAULTS } from "@/modules/repair/tablet-rules";
+import { canUnstart, cellState, clockText, mayTakeover, needsPlace, normTablet, rscSendsFor, tabletCounts, tapAction, TABLET_DEFAULTS } from "@/modules/repair/tablet-rules";
 
 const A = "11111111-1111-1111-1111-111111111111";
 const B = "22222222-2222-2222-2222-222222222222";
@@ -28,6 +28,16 @@ describe("작업장 태블릿 규칙", () => {
     expect(tapAction(wait, A, { locked: true })).toBe("none");
     expect(tapAction(now, A, { locked: false })).toBe("finish");
     expect(tapAction(now, B, { locked: false })).toBe("none");
+    // 이어 받아 끝내기(설정): 남이 시작한 작업 중 칸만
+    expect(tapAction(now, B, { locked: false, takeover: true })).toBe("takeover");
+    expect(tapAction(now, A, { locked: false, takeover: true })).toBe("finish");
+    expect(tapAction(wait, B, { locked: false, takeover: true })).toBe("start");
+    expect(tapAction(now, B, { locked: true, takeover: true })).toBe("none");
+    expect(mayTakeover({ takeover: "boss" }, true)).toBe(true);
+    expect(mayTakeover({ takeover: "boss" }, false)).toBe(false);
+    expect(mayTakeover({ takeover: "all" }, false)).toBe(true);
+    expect(mayTakeover({ takeover: "off" }, true)).toBe(false);
+    expect(normTablet({}).takeover).toBe("boss");
     expect(canUnstart(now, A)).toBe(true);
     expect(canUnstart(now, B)).toBe(false);
     // 부품 칸: 끝(도착)도 누구나 대기로 되돌림(도착 취소)

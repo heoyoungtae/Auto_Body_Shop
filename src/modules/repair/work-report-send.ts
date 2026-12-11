@@ -1,7 +1,7 @@
 // 작업장 결과보고서 → 상품화 앱 결과보고서 보내기(대표 2026-12-10 "상품화앱 - 결과보고서 저장").
 // 설정 › 작업장 태블릿 '상품화 앱으로 결과보고서 보내기'(처음 끔)가 켜져 있을 때, 저장하면 보낼 차례(queued)가 되고
 // 서버가 1분마다 보낸다(우리 서버의 상품화 앱 로그인으로, 작업자 로그인 없음).
-// 보내는 것: 항목마다 부품대기·작업불가·작업완료, 특이사항, 아직 안 보낸 사진·동영상. 우리 값이 비었으면 그쪽 값을 그대로 둔다.
+// 보내는 것: 항목마다 부품대기·작업불가·작업완료, 특이사항, 아직 안 보낸 사진·동영상, 보낸 뒤 우리 앱에서 뺀 사진(그쪽에서도 뺌, 그쪽 직원이 올린 사진은 그대로). 우리 값이 비었으면 그쪽 값을 그대로 둔다.
 // 한 번 실패하면 다음 차례에 한 번 더, 두 번째도 실패하면 멈추고 대표·공장장에게 알린다.
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -70,11 +70,14 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
       }
       // 앞서 올렸지만 저장까지 못 간 사진도 함께(올린 번호는 남아 있음)
       for (const m of it.media) if (m.spId !== undefined && !addIds.includes(m.spId)) addIds.push(m.spId);
-      edits.set(h, { result: it.result, memo: it.memo, addIds });
+      edits.set(h, { result: it.result, memo: it.memo, addIds, dropIds: it.spDrop ?? [] });
     }
     const ok = await tb.saveResult(o.extId, resultPatchBody(det, edits));
     if (!ok) throw new TechbayError("상품화 앱 로그인이 끝났습니다(설정 › 테크베이에서 다시 로그인)");
-    const note = `항목 ${edits.size}개${sentMedia ? ` · 사진·동영상 ${sentMedia}개` : ""}${missed ? ` · 짝 못 찾은 항목 ${missed}개(안 보냄)` : ""}`;
+    // 그쪽에서도 뺀 사진 번호는 지운다(그사이 새로 뺀 것은 남김)
+    await clearDrops(db, roId, new Map(row.items.filter((i) => spItemOf(i.key, lines, spItems)).map((i) => [i.key, i.spDrop ?? []])));
+    const dropped = row.items.reduce((n, i) => n + (spItemOf(i.key, lines, spItems) ? (i.spDrop ?? []).length : 0), 0);
+    const note = `항목 ${edits.size}개${sentMedia ? ` · 사진·동영상 ${sentMedia}개` : ""}${dropped ? ` · 뺀 사진 ${dropped}개` : ""}${missed ? ` · 짝 못 찾은 항목 ${missed}개(안 보냄)` : ""}`;
     await db.update(workReport).set({ spState: "sent", spNote: note, spAt: now }).where(and(eq(workReport.repairOrderId, roId), eq(workReport.version, row.version)));
     await writeAudit(db, { actorId: null, action: "work.report_sp", entityType: "repair_order", entityId: roId, after: { order: o.extId, items: edits.size, media: sentMedia, missed } });
     return "sent" as const;
@@ -99,6 +102,19 @@ async function markMedia(db: Db, roId: string, key: string, path: string, spId: 
   const [r] = await db.select({ items: workReport.items }).from(workReport).where(eq(workReport.repairOrderId, roId));
   if (!r) return;
   const items: WorkReportItem[] = r.items.map((i) => (i.key === key ? { ...i, media: i.media.map((m) => (m.path === path ? { ...m, spId } : m)) } : i));
+  await db.update(workReport).set({ items }).where(eq(workReport.repairOrderId, roId));
+}
+
+async function clearDrops(db: Db, roId: string, done: Map<string, (string | number)[]>) {
+  if (![...done.values()].some((x) => x.length)) return;
+  const [r] = await db.select({ items: workReport.items }).from(workReport).where(eq(workReport.repairOrderId, roId));
+  if (!r) return;
+  const items: WorkReportItem[] = r.items.map((i) => {
+    const d = done.get(i.key) ?? [];
+    if (!d.length || !i.spDrop) return i;
+    const left = i.spDrop.filter((x) => !d.includes(x));
+    return { ...i, spDrop: left.length ? left : undefined };
+  });
   await db.update(workReport).set({ items }).where(eq(workReport.repairOrderId, roId));
 }
 

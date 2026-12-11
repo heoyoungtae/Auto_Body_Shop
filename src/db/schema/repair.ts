@@ -635,7 +635,7 @@ export const photoMeta = pgTable(
 /** 작업장 결과보고서 한 항목의 사진·동영상(찍는 대로 올라감, 대표 2026-12-10) */
 export type WorkReportMedia = { path: string; kind: "photo" | "video"; at: string; by: string; takenAt?: string | null; /** 상품화 앱에 올린 파일 번호(보낸 뒤) */ spId?: string | number };
 /** 작업장 결과보고서 한 항목(테크베이 = 요청 줄, 일반 고객 = 진단 부위). result = pending·fail·done·""(미입력) */
-export type WorkReportItem = { key: string; no: number | null; type: string; content: string; result: string; memo: string; media: WorkReportMedia[]; by?: string; at?: string };
+export type WorkReportItem = { key: string; no: number | null; type: string; content: string; result: string; memo: string; media: WorkReportMedia[]; by?: string; at?: string; /** 상품화 앱에 보낸 뒤 우리 앱에서 뺀 사진 번호(다음 보내기 때 그쪽에서도 뺌) */ spDrop?: (string | number)[] };
 
 /**
  * 작업장 결과보고서(대표 2026-12-10, 작업장 태블릿·휴대폰): 상품화 앱 결과보고서와 같은 모양으로 우리 앱에 먼저 저장.

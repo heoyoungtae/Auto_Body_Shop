@@ -7,6 +7,10 @@ import type { JamLevel } from "./board-jam";
 export type SendMode = "off" | "pilot" | "all";
 export const SEND_MODE_LABEL: Record<SendMode, string> = { off: "끔(관제는 지금처럼 읽기만)", pilot: "시범(고른 작업자만)", all: "모든 작업자" };
 
+/** 남이 시작한 작업 중 칸을 이어 받아 끝내기(대표 2026-12-11 "설정에서 정하게"): 끔 · 공장장·대표만 · 모든 작업자 */
+export type TakeoverMode = "off" | "boss" | "all";
+export const TAKEOVER_LABEL: Record<TakeoverMode, string> = { off: "끔(시작한 사람만 끝냄)", boss: "공장장·대표만", all: "모든 작업자" };
+
 export type TabletCfg = {
   /** 작업장 태블릿 화면 켜기(처음 끔) */
   on: boolean;
@@ -34,6 +38,8 @@ export type TabletCfg = {
   partsOnSend: boolean;
   /** 보내기가 연달아 몇 번 실패하면 그 작업자 보내기를 멈추나(처음 2번) */
   failStop: number;
+  /** 이어 받아 끝내기: 누가 남이 시작한 칸을 끝낼 수 있나(처음 공장장·대표만) */
+  takeover: TakeoverMode;
 };
 
 export const TABLET_DEFAULTS: TabletCfg = {
@@ -50,6 +56,7 @@ export const TABLET_DEFAULTS: TabletCfg = {
   spSend: false,
   partsOnSend: true,
   failStop: 2,
+  takeover: "boss",
 };
 
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
@@ -73,6 +80,7 @@ export function normTablet(raw: unknown): TabletCfg {
     spSend: d.spSend === true,
     partsOnSend: d.partsOnSend !== false,
     failStop: num(d.failStop, TABLET_DEFAULTS.failStop, 1, 10),
+    takeover: d.takeover === "off" || d.takeover === "all" ? d.takeover : "boss",
   };
 }
 
@@ -85,12 +93,15 @@ export type TabletCellState = "done" | "now" | "wait";
 type CellLike = { startedAt: Date | string | null; endedAt: Date | string | null };
 export const cellState = (c: CellLike): TabletCellState => (c.endedAt ? "done" : c.startedAt ? "now" : "wait");
 
-/** 칸을 눌렀을 때 할 일: start(장소 고르기 → 시작) · finish(끝) · none */
-export function tapAction(c: CellLike & { assignee: string | null; process?: string }, worker: string, opts: { locked: boolean; boss?: boolean }): "start" | "finish" | "none" {
+/** 이 작업자가 남이 시작한 칸을 이어 받아 끝낼 수 있나(boss = 공장장·대표 권한) */
+export const mayTakeover = (cfg: Pick<TabletCfg, "takeover">, boss: boolean) => cfg.takeover === "all" || (cfg.takeover === "boss" && boss);
+
+/** 칸을 눌렀을 때 할 일: start(장소 고르기 → 시작) · finish(끝) · takeover(남이 시작한 칸 이어 받아 끝) · none */
+export function tapAction(c: CellLike & { assignee: string | null; process?: string }, worker: string, opts: { locked: boolean; boss?: boolean; takeover?: boolean }): "start" | "finish" | "takeover" | "none" {
   if (opts.locked || c.endedAt) return "none";
   // 부품 칸은 누구나 누른다(대표 2026-12-10 "부품은 모두 누를 수 있음"): 발주서를 보내면 시작, 도착하면 아무나 끝
   if (c.process === "parts") return c.startedAt ? "finish" : "start";
-  if (c.startedAt) return c.assignee === worker || opts.boss ? "finish" : "none";
+  if (c.startedAt) return c.assignee === worker || opts.boss ? "finish" : opts.takeover ? "takeover" : "none";
   if (c.assignee && c.assignee !== worker && !opts.boss) return "none";
   return "start";
 }

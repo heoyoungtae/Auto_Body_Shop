@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { workReport } from "@/db/schema";
 import { addReportMedia, loadWorkReport, removeReportMedia, saveWorkReport } from "@/modules/repair/work-report";
 import { tabletEstimate } from "@/modules/repair/tablet-estimate";
 import { approvedRepair, WEBP } from "./flow";
@@ -42,6 +44,13 @@ describe("작업장 결과보고서", () => {
     await expect(removeReportMedia(db, tech2(), ids.tech2, roId, key, m.path)).rejects.toThrow(/올린 사람/);
     await removeReportMedia(db, tech(), ids.tech1, roId, key, m.path);
     expect((await loadWorkReport(db, roId)).items[0].media).toHaveLength(0);
+    // 상품화 앱에 보낸 사진을 빼면 그 번호를 남긴다(다음 보내기 때 그쪽에서도 뺌)
+    const m2 = await addReportMedia(db, tech(), ids.tech1, roId, key, WEBP, now);
+    const [wr] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
+    await db.update(workReport).set({ items: wr.items.map((i) => (i.key === key ? { ...i, media: i.media.map((x) => (x.path === m2.path ? { ...x, spId: 77 } : x)) } : i)) }).where(eq(workReport.repairOrderId, roId));
+    await removeReportMedia(db, tech(), ids.tech1, roId, key, m2.path);
+    const [wr2] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
+    expect(wr2.items.find((i) => i.key === key)?.spDrop).toEqual([77]);
     const est = await tabletEstimate(db, roId);
     expect(est.lines.length).toBeGreaterThan(0);
     expect(est.damages.every((d) => d.sheetWon == null)).toBe(true); // 금액 없음
