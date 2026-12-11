@@ -13,9 +13,9 @@ import { isDue, paceNow } from "./sync-timing-rules";
 import { notifyRole } from "@/modules/platform/notify";
 import { colorCodeOf, dueFromMemo } from "./techbay-needs";
 import { loadPolicy } from "@/modules/platform/policy";
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, like, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, consultation, customer, portalOrder, repairOrder, vehicle } from "@/db/schema";
+import { appConfig, consultation, customer, portalOrder, repairOrder, vehicle, workReport } from "@/db/schema";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
@@ -159,7 +159,13 @@ export async function techbayRequestCode(db: Db, actor: Actor, phone: string, f?
 export async function techbayLogin(db: Db, actor: Actor, code: string, f?: typeof fetch, now = new Date()) {
   must(actor);
   await wrap(async () => (await techbayClient(db, actor.id, f)).login(code, now.toISOString()));
-  await writeAudit(db, { actorId: actor.id, action: "techbay.login", entityType: "app_config", entityId: KEY });
+  // 로그인이 끊겨 멈췄던 결과보고서 보내기는 다시 보낼 차례로(점검 ⑥). 다른 까닭으로 멈춘 것은 그대로('다시 보내기')
+  const again = await db
+    .update(workReport)
+    .set({ spState: "queued", spNote: null })
+    .where(and(eq(workReport.spState, "failed"), like(workReport.spNote, "%로그인%")))
+    .returning({ id: workReport.id });
+  await writeAudit(db, { actorId: actor.id, action: "techbay.login", entityType: "app_config", entityId: KEY, ...(again.length ? { after: { requeued: again.length } } : {}) });
 }
 
 export async function techbayLogout(db: Db, actor: Actor) {
@@ -482,7 +488,7 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
     .limit(500);
   const rows = all.filter((r, i) => {
     const old = (r.payload as { live?: PortalLive } | null)?.live;
-    return i < 100 || !(old?.status === "completed" && old.report?.whole);
+    return i < 100 || !liveClosed(old, now);
   });
   let changed = 0;
   let detailReads = 0;
@@ -502,7 +508,7 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
       ...(old?.report ? { report: old.report } : {}),
     });
     if (reqSet.has(r.extId)) live = { status: "requested", label: "상품화접수", at };
-    else if (old?.status === "completed" && old.report?.whole) live = { ...old, at };
+    else if (!recSet.has(r.extId) && liveClosed(old, now)) live = { ...old!, at };
     // 입고완료 그대로이고 바뀐 표시도 그대로(또는 표시가 없으면 정한 간격 안)면 상세는 다시 읽지 않는다
     else if (!force && recSet.has(r.extId) && old?.status === "reception_completed" && unchanged(old, markOf.get(r.extId) ?? "", readAgo, opt.detailMs)) live = keep("reception_completed", "입고완료");
     else if (detailReads < opt.batch) {
@@ -516,6 +522,7 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
           label: d.state.label,
           at,
           readAt: at,
+          ...(d.state.status === "completed" ? { doneRead: true } : {}),
           ...(markOf.get(r.extId) ? { mark: markOf.get(r.extId) } : {}),
           ...(d.state.at ? { inAt: d.state.at } : old?.inAt ? { inAt: old.inAt } : {}),
           report: {
@@ -648,7 +655,7 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
         whole: true,
       };
       await mergePayload(db, orderId, {
-        live: { ...live, status: d.state.status, label: d.state.label, report },
+        live: { ...live, status: d.state.status, label: d.state.label, report, ...(d.state.status === "completed" ? { doneRead: true } : {}) },
       });
       res = await c.media(fresh);
     }
@@ -707,7 +714,20 @@ export type PortalLive = {
     wholeMedia?: ResultMedia[];
     whole?: boolean;
   };
+  /** 상품화 완료된 뒤 결과보고서를 한 번 읽었음(점검 ⑩): 완료 직전에 바뀐 것까지 받은 뒤에만 다시 읽지 않는다 */
+  doneRead?: boolean;
 };
+
+/**
+ * 더 읽지 않아도 되는 주문(대표 2026-12-11 점검 ⑦·⑩):
+ * - 상품화 완료 뒤 결과보고서를 한 번 읽음(예전 기록은 마지막으로 읽은 지 3일 지난 것)
+ * - 모르는 상태(취소 등)로 이미 읽어 알린 것: 두 목록 어디에 다시 나타나면 그때 다시 본다
+ */
+export function liveClosed(l: PortalLive | null | undefined, now: Date) {
+  if (!l?.status) return false;
+  if (l.status === "completed") return !!l.report?.whole && (!!l.doneRead || now.getTime() - Date.parse(l.readAt ?? l.at ?? "") > 3 * 86400_000);
+  return !(TB_KNOWN_STATUS as readonly string[]).includes(l.status) && !!l.readAt;
+}
 /** 주문에 남은 상품화 앱 상태(갱신으로 읽은 것) */
 export const liveOf = (o: { payload: unknown }): PortalLive | null => ((o.payload as { live?: PortalLive } | null)?.live ?? null);
 
@@ -1146,7 +1166,7 @@ async function techbayStateTick(db: Db, now: Date, f?: typeof fetch) {
   if (
     !open.some((r) => {
       const l = (r.payload as { live?: PortalLive } | null)?.live;
-      return !(l?.status === "completed" && l.report?.whole);
+      return !liveClosed(l, now);
     })
   )
     return;
@@ -1162,8 +1182,11 @@ async function techbayStateTick(db: Db, now: Date, f?: typeof fetch) {
   };
   try {
     const r = await refreshCore(db, null, f, now, false, { detailMs: paceNow(t, "spDetail", work) > 0 ? paceNow(t, "spDetail", work) * 60_000 : null, batch: t.batch });
-    if (r) await saveWatch(db, { stateFails: 0, stateOk: now.toISOString() }, null);
-    else await failed();
+    if (r) {
+      await saveWatch(db, { stateFails: 0, stateOk: now.toISOString() }, null);
+      // 결과보고서 사진·동영상 받기는 상태 읽기 바로 뒤에(공통 기준 3, 점검 ④: 관제 따라가기를 꺼도 받음)
+      await (await import("./result-photos")).importResultPhotos(db, now, f).catch(() => 0);
+    } else await failed();
   } catch (e) {
     if (e instanceof TechbayShapeError) {
       await saveWatch(db, { error: "shape", shapeMsg: e.message }, null);

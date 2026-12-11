@@ -315,7 +315,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
                     : rep.spState === "late"
                       ? "상품화 앱에서 먼저 상품화 완료되어 그 뒤 저장한 것은 못 감('미전송' 표시)"
                       : rep.spState === "sent"
-                      ? "상품화 앱에 보냄"
+                      ? `상품화 앱에 보냄${rep.spNote && /짝 못 찾은|그쪽 값 유지/.test(rep.spNote) ? ` (${rep.spNote.split(" · ").filter((x) => /짝 못 찾은|그쪽 값 유지/.test(x)).join(" · ")})` : ""}`
                       : "찍는 즉시 우리 서버에 올라감 → 저장 때 상품화 앱 결과보고서로"
                   : "찍는 즉시 우리 서버에 올라감(상품화 앱 보내기는 설정에서 켬)"}
           </span>

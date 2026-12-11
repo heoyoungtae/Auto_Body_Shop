@@ -25,6 +25,8 @@ import { followOpts, type FollowOpts } from "./rsc-follow-state";
 export type MediaPayload = {
   /** 상품화 완료 뒤 사진을 모두 받음(더 읽지 않음) */
   mediaSaved?: string;
+  /** 놓을 공정 칸이 없어 받기를 멈춘 때(점검 ⑤) */
+  mediaNoPlace?: string;
   /** 마지막으로 읽어 본 때 */
   mediaTry?: string;
   /** 받지 못한 횟수(상품화 완료 뒤 5번이면 그만) */
@@ -217,9 +219,14 @@ async function syncOne(db: Db, r: Row, o: FollowOpts, now: Date, tb: TbClient | 
   const view = await loadWorkReport(db, r.roId).catch(() => null);
   let missed = 0;
   let saved = 0;
+  let noPlace = false;
   for (const x of plan.fresh) {
     const stepId = placeOf(input, x.pos);
-    if (!stepId) break; // 공정 칸이 아직 없음: 다음에
+    if (!stepId) {
+      // 공정 칸이 아직 없음: 받기 시각을 적지 않고 기다렸다가 다시(점검 ⑤)
+      noPlace = true;
+      break;
+    }
     try {
       const res = await c.media(x.url, x.kind === "video" ? 90_000 : 15_000);
       if (!res.ok) {
@@ -285,8 +292,8 @@ async function syncOne(db: Db, r: Row, o: FollowOpts, now: Date, tb: TbClient | 
   const miss = missed ? (p.mediaMiss ?? 0) + 1 : 0;
   const finished = done && input.steps.length > 0 && (!missed || miss >= 5);
   // 못 받은 파일이 있으면 받기 시각을 그대로 두어 다음 차례(1분 뒤)에 다시(5번까지)
-  const retry = missed > 0 && miss < 5;
-  await patchPayload(db, r.poId, { mediaFiles: files, ...(retry ? {} : { mediaTry: now.toISOString() }), mediaMiss: miss, mediaPlaced: p.mediaPlaced ?? now.toISOString(), ...(finished ? { mediaSaved: now.toISOString() } : {}) });
+  const retry = (missed > 0 && miss < 5) || noPlace;
+  await patchPayload(db, r.poId, { mediaFiles: files, ...(retry ? {} : { mediaTry: now.toISOString() }), mediaMiss: miss, mediaPlaced: p.mediaPlaced ?? now.toISOString(), mediaNoPlace: noPlace ? now.toISOString() : undefined, ...(finished && !noPlace ? { mediaSaved: now.toISOString() } : {}) });
   return saved;
 }
 
@@ -295,6 +302,7 @@ async function syncOne(db: Db, r: Row, o: FollowOpts, now: Date, tb: TbClient | 
  * 상품화 앱은 상태 읽기가 저장한 결과보고서로 바뀐 게 있을 때만 다시 읽는다(대표 2026-12-11 "다른 부분만 동기화").
  * 돌려주는 값: 새로 받은 사진·동영상 수
  */
+const NO_PLACE_AGAIN_MS = 30 * 60_000;
 /** 같은 주문을 동시에 맞추지 않게(1분 보고와 창 열기가 겹칠 때) */
 const busyPo = new Set<string>();
 /** 창을 여러 번 열어도 이 안에는 다시 읽지 않는다(상대 서버를 두드리지 않게) */
@@ -354,6 +362,8 @@ export async function importResultPhotos(db: Db, now = new Date(), f?: typeof fe
     .filter((r) => {
       const p = (r.payload ?? {}) as MediaPayload & { live?: PortalLive };
       if (p.mediaSaved || !p.live?.report) return false;
+      // 공정 칸이 없어 못 놓은 차는 30분마다 다시 본다(점검 ⑤)
+      if (p.mediaNoPlace && now.getTime() - Date.parse(p.mediaNoPlace) < NO_PLACE_AGAIN_MS) return false;
       return !p.mediaTry || (Date.parse(p.live.readAt ?? "") || 0) > Date.parse(p.mediaTry);
     })
     .sort((a, b) => (Date.parse(((a.payload ?? {}) as MediaPayload).mediaTry ?? "") || 0) - (Date.parse(((b.payload ?? {}) as MediaPayload).mediaTry ?? "") || 0));

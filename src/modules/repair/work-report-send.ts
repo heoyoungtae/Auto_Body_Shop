@@ -56,6 +56,9 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
     const edits = new Map<string, SpItemEdit>();
     let missed = 0;
     let sentMedia = 0;
+    let kept = 0;
+    // 상품화 앱 지금 값(보내기 직전에 읽은 것): 지난번 맞춘 뒤 그쪽에서 바뀐 칸은 덮지 않는다(점검 ② 남은 틈)
+    const spNow = spValues(det);
     for (const it of row.items) {
       const h = spItemOf(it.key, lines, spItems);
       if (!h) {
@@ -77,14 +80,32 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
       for (const m of it.media) if (m.spId !== undefined && m.src !== "sp" && !addIds.some((x) => String(x) === String(m.spId))) addIds.push(m.spId);
       // 우리가 고치지 않은 칸(지난번 맞춘 상품화 값 그대로)은 비워 보내 그쪽 값을 덮지 않는다(대표 2026-12-11 바뀐 것만)
       const seen = it.spSeen;
-      edits.set(h, { result: seen && it.result === seen.result ? "" : it.result, memo: seen && it.memo === seen.memo ? "" : it.memo, addIds, dropIds: it.spDrop ?? [] });
+      const now0 = spNow.get(h);
+      // 그쪽이 바꿈 = 지금 그쪽 값이 지난번 맞춘 값과도, 우리 값과도 다름(우리가 보낸 값이 들어가 있는 것은 그쪽이 바꾼 것이 아님)
+      const theirs = {
+        result: !!seen && !!now0 && now0.result !== seen.result && now0.result !== it.result,
+        memo: !!seen && !!now0 && now0.memo.trim() !== seen.memo.trim() && now0.memo.trim() !== it.memo.trim(),
+      };
+      const mine = { result: !seen || it.result !== seen.result, memo: !seen || it.memo !== seen.memo };
+      if ((theirs.result && mine.result) || (theirs.memo && mine.memo)) kept++;
+      const sendResult = mine.result && !theirs.result;
+      const sendMemo = mine.memo && !theirs.memo;
+      edits.set(h, {
+        result: sendResult ? it.result : "",
+        memo: sendMemo ? it.memo : "",
+        // 우리가 일부러 비운 칸(전에 값이 있었음)은 그쪽에서도 비운다(점검 ③)
+        clearResult: sendResult && !it.result && !!seen?.result,
+        clearMemo: sendMemo && !it.memo.trim() && !!seen?.memo.trim(),
+        addIds,
+        dropIds: it.spDrop ?? [],
+      });
     }
     const ok = await tb.saveResult(o.extId, resultPatchBody(det, edits));
     if (!ok) throw new TechbayError("상품화 앱 로그인이 끝났습니다(설정 › 테크베이에서 다시 로그인)");
     // 그쪽에서도 뺀 사진 번호는 지운다(그사이 새로 뺀 것은 남김)
     await clearDrops(db, roId, new Map(row.items.filter((i) => spItemOf(i.key, lines, spItems)).map((i) => [i.key, i.spDrop ?? []])));
     const dropped = row.items.reduce((n, i) => n + (spItemOf(i.key, lines, spItems) ? (i.spDrop ?? []).length : 0), 0);
-    const note = `항목 ${edits.size}개${sentMedia ? ` · 사진·동영상 ${sentMedia}개` : ""}${dropped ? ` · 뺀 사진 ${dropped}개` : ""}${missed ? ` · 짝 못 찾은 항목 ${missed}개(안 보냄)` : ""}`;
+    const note = `항목 ${edits.size}개${sentMedia ? ` · 사진·동영상 ${sentMedia}개` : ""}${dropped ? ` · 뺀 사진 ${dropped}개` : ""}${missed ? ` · 짝 못 찾은 항목 ${missed}개(안 보냄)` : ""}${kept ? ` · 상품화 앱에서 먼저 바뀐 칸 ${kept}개는 그쪽 값 유지` : ""}`;
     // 보내는 동안 더하거나 고친 것이 있으면 '보냄'으로 묻지 않고 다음 차례에 또 보낸다(대표 2026-12-11 점검 ⑪)
     const sentVals = new Map(row.items.filter((i) => spItemOf(i.key, lines, spItems)).map((i) => [i.key, { result: i.result, memo: i.memo }]));
     let more = false;
@@ -112,14 +133,19 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
 
 const FROM_SP: Record<string, string> = { parts_pending: "pending", impossible: "fail", completed: "done" };
 
-/** 상품화 완료 뒤 보낼 차례가 된 결과보고서: 못 간 특이사항·사진에 '미전송' 표시, 결과는 상품화 앱 값으로, 우리 앱도 상품화 완료로(잠금) */
-async function keepLate(db: Db, row: typeof workReport.$inferSelect, o: { id: string; extId: string; payload: unknown }, det: Record<string, unknown>, lines: ReqLine[], now: Date) {
-  const spItems = spItemsOf(det);
-  const raw = new Map(
+/** 상품화 앱 항목 hash_id → 지금 결과·특이사항(우리 결과 이름으로) */
+function spValues(det: Record<string, unknown>) {
+  return new Map(
     (Array.isArray(det.groups) ? det.groups : [])
       .flatMap((g) => (Array.isArray((g as Record<string, unknown>)?.items) ? ((g as Record<string, unknown>).items as Record<string, unknown>[]) : []))
       .map((it) => [String(it.hash_id ?? ""), { result: FROM_SP[String(it.result ?? "")] ?? "", memo: String(it.result_memo ?? "") }]),
   );
+}
+
+/** 상품화 완료 뒤 보낼 차례가 된 결과보고서: 못 간 특이사항·사진에 '미전송' 표시, 결과는 상품화 앱 값으로, 우리 앱도 상품화 완료로(잠금) */
+async function keepLate(db: Db, row: typeof workReport.$inferSelect, o: { id: string; extId: string; payload: unknown }, det: Record<string, unknown>, lines: ReqLine[], now: Date) {
+  const spItems = spItemsOf(det);
+  const raw = spValues(det);
   const at = now.toISOString();
   let r = { items: row.items, memos: 0, media: 0 };
   let note = "";
