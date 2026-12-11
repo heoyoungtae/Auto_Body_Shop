@@ -349,6 +349,16 @@ function Item({
         </div>
       )}
       <div className={`flex items-center overflow-x-auto ${small ? "gap-1.5" : "gap-2"}`}>
+        {/* 연속 찍기·올리기는 사진 줄 맨 앞(대표 2026-12-11: 사진이 많아도 쓸어 넘기지 않고 바로 누름) */}
+        <button type="button" onClick={onCam} className={tile} style={{ borderColor: warn ? "var(--warn)" : "var(--line-strong)", color: warn ? "var(--warn)" : "var(--muted)" }}>
+          <CamIcon />
+          연속 찍기
+        </button>
+        <button type="button" onClick={() => pick.current?.click()} className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>
+          <UpIcon />
+          올리기
+        </button>
+        {busy > 0 && <span className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>올리는 중 {busy}</span>}
         {it.media.map((m, i) => {
           const tag = photo ? stageOf(m.takenAt ?? m.at) : null;
           return (
@@ -358,15 +368,6 @@ function Item({
             </button>
           );
         })}
-        {busy > 0 && <span className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>올리는 중 {busy}</span>}
-        <button type="button" onClick={onCam} className={tile} style={{ borderColor: warn ? "var(--warn)" : "var(--line-strong)", color: warn ? "var(--warn)" : "var(--muted)" }}>
-          <CamIcon />
-          연속 찍기
-        </button>
-        <button type="button" onClick={() => pick.current?.click()} className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>
-          <UpIcon />
-          올리기
-        </button>
         {small && warn && <span className="ml-1 shrink-0 text-xs text-[var(--warn)]">{photo ? "⚠ 아직 사진 없음" : "⚠ 골랐는데 사진 없음"}</span>}
         <input ref={pick} type="file" data-assist="upload" accept="image/*,video/*" multiple className="hidden" onChange={(e) => take(e.currentTarget)} />
       </div>

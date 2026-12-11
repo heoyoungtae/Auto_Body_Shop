@@ -30,9 +30,9 @@ export function techbayItems(o: { checked: unknown; payload: unknown }): WorkRep
   const live = ((o.payload as { live?: { report?: { items?: LiveItem[] } } } | null)?.live?.report?.items ?? []) as LiveItem[];
   const fromLines = lines.map((l) => {
     const m = live.find((x) => (l.ext && x.hashId === l.ext) || x.content.trim() === l.text.trim());
-    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [] };
+    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [], ...(m ? { sp: { result: toResult(m.result), memo: m.memo ?? "" } } : {}) };
   });
-  return fromLines.length ? fromLines : live.map((x, i) => ({ key: `sp:${x.hashId ?? i}`, no: i + 1, type: x.type ?? "", content: x.content, result: toResult(x.result), memo: x.memo ?? "", media: [] }));
+  return fromLines.length ? fromLines : live.map((x, i) => ({ key: `sp:${x.hashId ?? i}`, no: i + 1, type: x.type ?? "", content: x.content, result: toResult(x.result), memo: x.memo ?? "", media: [], sp: { result: toResult(x.result), memo: x.memo ?? "" } }));
 }
 
 /** 상품화 앱 항목(hash_id·글) → 우리 결과보고서 항목 열쇠 */

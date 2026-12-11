@@ -52,11 +52,20 @@ export function mergeEdits(cur: WorkReportItem[], edits: ReportEdit[], by: strin
   return { items, changed, clash };
 }
 
-/** 원본(요청 줄·진단 부위)과 저장된 항목 합치기: 저장된 값은 그대로, 새 원본 항목은 더하고, 원본에서 빠진 항목도 지우지 않는다(사진 보호) */
+/**
+ * 원본(요청 줄·진단 부위)과 저장된 항목 합치기: 새 원본 항목은 더하고, 원본에서 빠진 항목도 지우지 않는다(사진 보호).
+ * 결과·특이사항은 우리 값이 기본이지만, 상품화 앱에서 지난번 맞춘 뒤 바뀌었으면 그 값을 따른다(대표 2026-12-11 "바꿔서 진행").
+ * 처음 맞추는 항목(spSeen 없음)은 우리 칸이 비었을 때만 상품화 값을 채운다. 맞춘 값은 spSeen 으로 남겨 다음 저장 때 같이 저장된다
+ */
 export function mergeSource(saved: WorkReportItem[], source: WorkReportItem[]): WorkReportItem[] {
   const out = source.map((s) => {
+    const { sp, ...src } = s;
     const old = saved.find((x) => x.key === s.key);
-    return old ? { ...old, no: s.no, type: s.type || old.type, content: s.content } : s;
+    if (!old) return sp ? { ...src, spSeen: sp } : src;
+    const { sp: _drop, ...keep } = old;
+    const it: WorkReportItem = { ...keep, no: s.no, type: s.type || old.type, content: s.content };
+    if (!sp) return it;
+    return { ...it, ...followSp(old, sp), spSeen: sp };
   });
   for (const o of saved) if (!out.some((x) => x.key === o.key)) out.push(o);
   return out;
@@ -65,3 +74,10 @@ export function mergeSource(saved: WorkReportItem[], source: WorkReportItem[]): 
 /** 동영상 앞머리(…ftyp): mp4·mov */
 export const isVideoBytes = (b: Uint8Array) => b.length > 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70;
 export const MAX_VIDEO_BYTES = 28 * 1024 * 1024;
+
+/** 상품화 앱 값(sp)이 지난번 맞춘 값(spSeen)과 다르면 그 칸은 상품화 값으로. 처음이면 빈 칸만 채움 */
+export function followSp(old: Pick<WorkReportItem, "result" | "memo" | "spSeen">, sp: { result: string; memo: string }) {
+  const seen = old.spSeen;
+  if (!seen) return { result: old.result || sp.result, memo: old.memo || sp.memo };
+  return { result: sp.result !== seen.result ? sp.result : old.result, memo: sp.memo !== seen.memo ? sp.memo : old.memo };
+}

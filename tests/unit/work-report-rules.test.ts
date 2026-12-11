@@ -32,4 +32,19 @@ describe("작업장 결과보고서 규칙", () => {
     expect(out.map((x) => x.key)).toEqual(["a", "b", "old"]);
     expect(out[0]).toMatchObject({ result: "done", content: "새 글" });
   });
+  it("상품화 앱에서 바뀐 결과·특이사항은 우리 값도 바꾼다(대표 2026-12-11)", () => {
+    const sp = (result: string, memo = "") => ({ result, memo });
+    // 처음 맞춤: 우리 칸이 비었을 때만 채움
+    expect(mergeSource([item("a")], [item("a", { sp: sp("done", "메모") })])[0]).toMatchObject({ result: "done", memo: "메모", spSeen: sp("done", "메모") });
+    expect(mergeSource([item("a", { result: "fail" })], [item("a", { sp: sp("done") })])[0]).toMatchObject({ result: "fail", spSeen: sp("done") });
+    // 지난번 본 값 그대로 → 우리 값 유지(아직 안 보낸 우리 고침)
+    expect(mergeSource([item("a", { result: "fail", spSeen: sp("done") })], [item("a", { sp: sp("done") })])[0].result).toBe("fail");
+    // 상품화에서 바뀜 → 그 값으로(비운 것도)
+    expect(mergeSource([item("a", { result: "fail", spSeen: sp("done") })], [item("a", { sp: sp("pending") })])[0].result).toBe("pending");
+    expect(mergeSource([item("a", { result: "done", spSeen: sp("done") })], [item("a", { sp: sp("") })])[0].result).toBe("");
+    // 상품화 값을 모르면(짝 없음) 그대로, 저장 칸에 sp 는 남기지 않음
+    const o = mergeSource([item("a", { result: "done", spSeen: sp("done") })], [item("a")])[0];
+    expect(o.result).toBe("done");
+    expect("sp" in o).toBe(false);
+  });
 });
