@@ -19,7 +19,10 @@ import { completeWorkIfDone } from "@/modules/repair/work";
 import { RscError, RscLoginBlocked, RscShapeError, type RscDetail } from "./rsc";
 import { pickRscCar, planFollow, type FollowStep } from "./rsc-follow-rules";
 import { planFollowParts, rscNameOfProc, rscProc } from "@/modules/repair/parts-task";
-import { followBackfilled, followMissing, followOpts, followState, techbayRoIds, type FollowOpts, type FollowState, type MissingCar } from "./rsc-follow-state";
+import { followBackfilled, followCache, followMissing, followOpts, followState, techbayRoIds, type FollowCache, type FollowOpts, type FollowState, type MissingCar } from "./rsc-follow-state";
+import { createHash } from "node:crypto";
+import { loadSync, workNow } from "./sync-timing";
+import { isDue } from "./sync-timing-rules";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
 import { refreshCellStats } from "@/modules/repair/parts-task-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
@@ -53,9 +56,15 @@ async function openCars(db: Db, woId?: string, done = false): Promise<Car[]> {
  * 같은 차의 다른 수리 건(앞 건·재접수 건)에 더 가까운 관제 차는 그 건 것(pickRscCar, 2026-12-07).
  * 재접수 건인데 관제에 새 차가 아직 없으면 아무것도 따라가지 않는다(앞 건의 끝난 작업이 새 건에 들어가지 않게)
  */
-async function detailOf(c: Awaited<ReturnType<typeof rscClient>>, list: { id: number; plate: string }[], car: Car, otherRoAts: Date[] = []) {
+async function detailOf(c: Awaited<ReturnType<typeof rscClient>>, getList: () => Promise<{ id: number; plate: string }[]>, car: Car, otherRoAts: Date[] = [], knownId?: number) {
   // 부품대기로 나가 있는 동안은 관제를 따르지 않는다(앞 관제 차의 '출고되어 자동완료'가 남은 공정을 끝내지 않게, 대표 2026-12-07)
   if (currentOut(car.partsOut)) return null;
+  // 지난번에 맞춘 관제 차가 있으면 그 차만 읽는다(차 목록 300대를 매번 읽지 않게, 대표 2026-12-11)
+  if (knownId) {
+    const d = await c.detail(knownId);
+    if (pickRscCar([d], visitAt(car), otherRoAts, lastOutAt(car.partsOut))) return d;
+  }
+  const list = await getList();
   const key = normalizePlate(car.plate);
   const hits = list.filter((x) => normalizePlate(x.plate) === key).sort((a, b) => b.id - a.id);
   const seen: RscDetail[] = [];
@@ -250,6 +259,15 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   return changed.length;
 }
 
+/** 차 목록을 다시 읽는 간격·같은 상세라도 다시 맞추는 간격(우리 쪽 공정이 바뀐 경우를 놓치지 않게) */
+const LIST_AGAIN_MS = 60 * 60_000;
+const SIG_AGAIN_MS = 30 * 60_000;
+/** 관제 상세 지문: 작업·이동·상태가 같으면 같다 */
+function sigOf(d: RscDetail, car: Car) {
+  const { shapeWarn: _w, ...rest } = d as RscDetail & { shapeWarn?: unknown };
+  return createHash("sha1").update(JSON.stringify([rest, car.status, car.mode])).digest("base64url");
+}
+
 async function setState(db: Db, st: FollowState) {
   await rscPatch(db, { followState: st }, null);
 }
@@ -260,9 +278,24 @@ async function setState(db: Db, st: FollowState) {
  * 차 한 대 문제는 그 차만 건너뛰고 알린다(대표 2026-12-07 점검 3번: 한 차 때문에 모든 차가 멈추지 않게).
  * 다만 모든 차가 실패하면 관제 쪽 문제로 보고 던진다
  */
-async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeof fetch, manual = false) {
+async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeof fetch, manual = false, force = manual) {
   const c = await rscClient(db, f, manual);
-  const list = await c.allCars();
+  // 차 목록은 맞춘 번호가 없는 차가 있을 때, 또는 한 시간에 한 번만 읽는다(바뀐 것만, 대표 2026-12-11)
+  const cache = await followCache(db);
+  const fresh = !force && cache.listAt && now.getTime() - Date.parse(cache.listAt) < LIST_AGAIN_MS;
+  const ids: Record<string, number> = fresh ? { ...(cache.ids ?? {}) } : {};
+  const sigs = cache.sig ?? {};
+  let listAt = fresh ? cache.listAt! : null;
+  let list: { id: number; plate: string }[] | null = null;
+  const getList = async () => {
+    if (!list) {
+      list = await c.allCars();
+      listAt = now.toISOString();
+    }
+    return list;
+  };
+  const nextSig: Record<string, { s: string; at: string }> = {};
+  let skipped = 0;
   const userOf = await nameMap(db, o);
   let steps = 0;
   let logs = 0;
@@ -275,9 +308,19 @@ async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeo
   for (const car of cars) {
     try {
       const d = await withCarLock(car.woId, async () => {
-        const d = await detailOf(c, list, car, roTimes.get(normalizePlate(car.plate)) ?? []);
+        const d = await detailOf(c, getList, car, roTimes.get(normalizePlate(car.plate)) ?? [], ids[car.woId]);
         if (!d) return null;
+        ids[car.woId] = d.id;
         d.shapeWarn?.forEach((w) => warn.add(w));
+        // 관제 상세가 지난번과 같고 30분 안에 맞췄으면 우리 쪽은 다시 맞추지 않는다(바뀐 것만, 대표 2026-12-11)
+        const s = sigOf(d, car);
+        const was = sigs[car.woId];
+        if (!force && was?.s === s && now.getTime() - Date.parse(was.at) < SIG_AGAIN_MS) {
+          nextSig[car.woId] = was;
+          skipped++;
+          return d;
+        }
+        nextSig[car.woId] = { s, at: now.toISOString() };
         logs += await saveLogs(db, d, car.roId);
         // 예전 공정 방식 지시서도 요청 항목 짝은 남긴다(파츠×작업은 applyCarParts 안에서)
         if (car.mode !== "parts") await pairRscItems(db, car.roId, d);
@@ -300,7 +343,11 @@ async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeo
   // 상세에 작업자·생긴 때 칸이 없어짐(공정은 맞춤): 대표에게 하루 한 번
   if (warn.size) await notifyRole(db, "owner", `관제 차 상세에 ${[...warn].join(", ")} 칸이 없습니다(관제가 바뀌었을 수 있음). 공정은 계속 맞추지만 작업자·생긴 때를 모릅니다`, `rsc-shape-warn-${now.toISOString().slice(0, 10)}`, "/settings/techbay?tab=rsc");
   await noteMissing(db, cars, missing, failedCars, o, now);
-  return { found, steps, logs, released };
+  // 지금 따라가는 차 것만 남긴다
+  const keep = new Set(cars.map((x) => x.woId));
+  const nextCache: FollowCache = { listAt: listAt ?? undefined, ids: Object.fromEntries(Object.entries(ids).filter(([k]) => keep.has(k))), sig: nextSig };
+  if (JSON.stringify(nextCache) !== JSON.stringify(cache)) await rscPatch(db, { followCache: nextCache }, null);
+  return { found, steps, logs, released, skipped };
 }
 
 /** 같은 작업 지시서를 자동 읽기와 '지금 읽기'가 동시에 고치지 않게(같은 칸이 두 번 생기는 것 막기, 점검 10번) */
@@ -374,7 +421,9 @@ export async function rscFollowTick(db: Db, now = new Date(), f?: typeof fetch) 
   const info = await rscInfo(db);
   if (!o.on || !info.username || !info.hasPassword) return;
   const st = await followState(db);
-  if (st.lastTry && now.getTime() - Date.parse(st.lastTry) < o.every * 60_000 - 5_000) return;
+  // 간격은 설정 › 테크베이 › 동기화 시간(근무 시간·쉬는 시간, 실패가 이어지면 늘림, 대표 2026-12-11)
+  const t = await loadSync(db);
+  if (!isDue(t, "rsc", await workNow(db, t, now), st.lastTry, st.fails ?? 0, now)) return;
   // 끝난 지시서 소급(대표 2026-12-05 "이미 끝낸 공정과 끝난 작업 지시서도 소급"): 지시서마다 한 번, 한 번에 10건씩.
   // 작업이 끝난 지 TAIL_DAYS 안인 지시서는 관제 출고가 확인될 때까지 매번 읽어 칸을 채운다(대표 2026-12-05 "사후에 데이터 채움")
   const backfilled = await followBackfilled(db);
@@ -414,7 +463,7 @@ export async function rscFollowNow(db: Db, actor: Actor, woId: string, now = new
   const o = await followOpts(db);
   const st = await followState(db);
   try {
-    const r = await readCars(db, cars, o, now, f);
+    const r = await readCars(db, cars, o, now, f, false, true);
     await ok(db, st, now);
     if (!r.found) return "관제에서 이 차를 찾지 못했습니다(번호판·입고 날짜 확인). 공정은 그대로 둡니다";
     return r.steps ? `관제 기록으로 공정 ${r.steps}개를 진행했습니다` : "관제를 읽었습니다. 새로 진행할 공정은 없습니다";
@@ -449,9 +498,8 @@ export async function rscFollowInfo(db: Db) {
 }
 
 /** 설정 저장(대표). 대응표: 관제 작업 이름 → 우리 공정(재작업 빼고), 이름 연결: 관제 이름 → 직원 */
-export async function rscFollowSettings(db: Db, actor: Actor, input: FollowOpts) {
+export async function rscFollowSettings(db: Db, actor: Actor, input: Omit<FollowOpts, "every">) {
   if (!can(actor, "settings.edit")) throw new UserError("관제 따라가기 기준은 대표가 정합니다");
-  if (!Number.isInteger(input.every) || input.every < 5 || input.every > 60) throw new UserError("읽는 간격은 5~60분입니다");
   if (!Number.isInteger(input.fallbackHours) || input.fallbackHours < 1 || input.fallbackHours > 24) throw new UserError("자동 배정으로 돌아가는 시간은 1~24시간입니다");
   if (!Number.isInteger(input.photoEvery) || input.photoEvery < 10 || input.photoEvery > 240) throw new UserError("결과보고서 사진 읽는 간격은 10~240분입니다");
   if (!Number.isInteger(input.photoEdge) || input.photoEdge < 1200 || input.photoEdge > 4000) throw new UserError("사진 줄이는 크기는 1200~4000칸입니다");
@@ -468,7 +516,7 @@ export async function rscFollowSettings(db: Db, actor: Actor, input: FollowOpts)
   const users = new Set((await db.select({ id: appUser.id }).from(appUser)).map((u) => u.id));
   const names = Object.fromEntries(Object.entries(input.names).filter(([k, v]) => k.trim() && users.has(v)));
   const before = await followOpts(db);
-  const next: FollowOpts = { on: input.on, every: input.every, fallbackHours: input.fallbackHours, photos: input.photos, photoEvery: input.photoEvery, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, photoMargin: input.photoMargin, photoBurst: input.photoBurst, map, names };
+  const next: FollowOpts = { on: input.on, every: (await followOpts(db)).every, fallbackHours: input.fallbackHours, photos: input.photos, photoEvery: input.photoEvery, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, photoMargin: input.photoMargin, photoBurst: input.photoBurst, map, names };
   await rscPatch(db, { follow: next }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "rsc.follow_settings", entityType: "app_config", entityId: "techbay-rsc", before, after: next });
 }
@@ -533,7 +581,7 @@ export async function rscLeftOf(db: Db, roId: string, f?: typeof fetch): Promise
   if (!car) return null;
   try {
     const c = await rscClient(db, f);
-    const d = await detailOf(c, await c.allCars(), car, (await roTimesByPlate(db, [car.plate])).get(normalizePlate(car.plate)) ?? []);
+    const d = await detailOf(c, () => c.allCars(), car, (await roTimesByPlate(db, [car.plate])).get(normalizePlate(car.plate)) ?? [], (await followCache(db)).ids?.[car.woId]);
     if (!d) return { left: [], error: "관제에서 이 차를 찾지 못했습니다" };
     const left = d.tasks.filter((t) => !t.completedAt && t.status !== "완료").map((t) => `${t.partName} ${t.name}`);
     return { left };

@@ -125,6 +125,14 @@ describe("관제 따라 공정 진행", () => {
     // 다시 읽어도 기록이 겹치지 않음
     await rscFollowTick(db, new Date(t1.getTime() + 11 * 60_000), rsc);
     expect((await db.select().from(rscLog)).length).toBe(11);
+    // 바뀐 것만(대표 2026-12-11): 맞춘 관제 차는 차 목록을 다시 읽지 않고 그 차만 읽는다. 간격(근무 시간 3분) 안이면 아예 안 읽는다
+    expect(calls.filter((c) => c === "GET /api/vehicles/search").length).toBe(1);
+    const nCalls = calls.length;
+    await rscFollowTick(db, new Date(t1.getTime() + 12 * 60_000), rsc);
+    expect(calls.length).toBe(nCalls);
+    await rscFollowTick(db, new Date(t1.getTime() + 15 * 60_000), rsc);
+    expect(calls.slice(nCalls).filter((c) => c.startsWith("GET /api/vehicles/501")).length).toBe(1);
+    expect(calls.filter((c) => c === "GET /api/vehicles/search").length).toBe(1);
 
     // 되돌리기: 따라가기 끄고 원래 값
     await expect(rscFollowRestore(db, boss())).rejects.toThrow(/대표/);

@@ -2,6 +2,7 @@
 // 휴대폰 인증번호로 로그인해 세션(쿠키)을 보관하고, '상품화접수'·'입고완료' 탭의 접수(주문) 건을 읽어 온다.
 // 바꾸는 것은 하나뿐: '상품화접수'로 불러온 건을 우리 앱에서 입고 시작하면 그쪽에도 '입고 완료'를 보낸다(대표 지시 2026-12-02).
 // 그쪽 앱의 '입고 완료' 단추와 같은 요청(POST …/complete_reception/ {revision})이다. 그 밖의 진행 상태는 사람이 등록하고 '등록함'을 누른다.
+import { listMark } from "./sync-timing-rules";
 const BASE = "https://car-purchase-api.prnd.co.kr/reconditioning";
 export const TECHBAY_DEFAULT_URL = "https://techbay-reconditioning.prnd.co.kr";
 
@@ -408,8 +409,8 @@ export function createTechbay(deps: TechbayDeps) {
 
   /** 입고완료 건마다 부품 요청·부품대기가 있는지(읽기만). 로그인 없으면 connected false */
   /** 탭의 주문 번호만(상세는 안 읽음): 화면에 들어올 때 '읽어 올 수 있는 건수'를 보이려고 */
-  async function listBrief(listStatus: TechbayListStatus): Promise<{ id: string; plate: string; at: string }[] | null> {
-    const out: { id: string; plate: string; at: string }[] = [];
+  async function listBrief(listStatus: TechbayListStatus): Promise<{ id: string; plate: string; at: string; mark: string }[] | null> {
+    const out: { id: string; plate: string; at: string; mark: string }[] = [];
     for (let page = 1; page <= 10; page++) {
       const r = await authed(`/reconditioning_orders/?status=${listStatus}&page=${page}`);
       if (!r) return null;
@@ -418,7 +419,7 @@ export function createTechbay(deps: TechbayDeps) {
       const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
       const rows = Array.isArray(d) ? d : (d?.results ?? []);
       const fresh = rows
-        .map((x) => ({ id: String(x?.hash_id ?? ""), plate: String(((x?.car ?? {}) as Record<string, unknown>).car_number ?? "").replace(/\s/g, ""), at: requestedOf(x) }))
+        .map((x) => ({ id: String(x?.hash_id ?? ""), plate: String(((x?.car ?? {}) as Record<string, unknown>).car_number ?? "").replace(/\s/g, ""), at: requestedOf(x), mark: listMark(x) }))
         .filter((x) => x.id && !out.some((y) => y.id === x.id));
       if (!fresh.length) break;
       out.push(...fresh);

@@ -1,5 +1,6 @@
 // 설정 › 테크베이 › 관제시스템 › 관제 따라 공정 진행(대표 2026-12-05): 켜고 끄기, 읽는 간격, 백업(못 읽으면 자동 배정으로 돌아가는 시간),
 // 관제 작업 → 우리 공정 대응표, 관제 작업자 이름 → 직원 연결, 결과보고서 사진 받기.
+import Link from "next/link";
 import type { rscFollowInfo } from "@/modules/partner/rsc-follow";
 import { seoulDateTime } from "@/modules/platform/time";
 import { PROCESSES } from "@/modules/repair/work-rules";
@@ -35,12 +36,18 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
       <p className="mb-2 text-xs text-[var(--muted)]">
         테크베이 차는 담당을 미리 정하지 않고, 관제 기록(누가 언제 끝냈는지)으로 우리 공정을 끝냅니다. 관제는 읽기만 합니다. 대응하는 관제 작업이 없는 공정({unmapped.join("·") || "없음"})은 차례상 다음 관제 작업이 끝날 때 함께 끝납니다.
       </p>
+      <p className="mb-2 text-xs text-[var(--muted)]">
+        읽는 간격은{" "}
+        <Link href="/settings/techbay?tab=sync" className="text-[var(--accent)] hover:underline">
+          동기화 시간
+        </Link>{" "}
+        탭에서 정합니다.
+      </p>
       {canEdit ? (
         <AssistForm id="rsc-follow" action={rscAction} className="space-y-2 text-sm">
           <input type="hidden" name="intent" value="follow" />
           <RadioRow help="rsc.followOn" name="on" options={ONOFF} defaultValue={o.on ? "1" : "0"} />
           <div className="flex flex-wrap gap-3">
-            <NumberField help="rsc.followEvery" name="every" unit="분" min={5} max={60} required defaultValue={o.every} />
             <NumberField help="rsc.followFallback" name="fallbackHours" unit="시간" min={1} max={24} required defaultValue={o.fallbackHours} />
           </div>
           <RadioRow help="rsc.followPhotos" name="photos" options={ONOFF} defaultValue={o.photos ? "1" : "0"} />
@@ -92,7 +99,7 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
       )}
       {!canEdit && (
         <ul className="text-sm">
-          <li>따라가기: {o.on ? "켬" : "끔"} · {o.every}분마다 · {o.fallbackHours}시간 못 읽으면 자동 배정으로</li>
+          <li>따라가기: {o.on ? "켬" : "끔"} · 읽는 간격은 동기화 시간 탭 · {o.fallbackHours}시간 못 읽으면 자동 배정으로</li>
           <li>
             결과보고서 사진 받기: {o.photos ? `켬 · ${o.photoEvery}분마다` : "끔"} · 원본 {o.photoKeepMonths ? `출고 뒤 ${o.photoKeepMonths}개월 보관 후` : "받을 때 바로"} 긴 쪽 {o.photoEdge}칸으로 줄임 · 작업 끝난 뒤 {o.photoMargin}분까지 찍은 사진은 그 작업 사진 · {o.photoBurst}분 안 몰아 누른 관제 시각은 안 씀
           </li>

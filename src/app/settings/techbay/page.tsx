@@ -28,6 +28,10 @@ import { ReworkConfigCard } from "./rework-config-card";
 import { ShareConfigCard } from "./share-card";
 import { loadShareConfig } from "@/modules/money/share";
 import { healthInfo } from "@/modules/partner/sync-health";
+import { SyncCard, type SyncInfo } from "./sync-card";
+import { loadSync, workNow } from "@/modules/partner/sync-timing";
+import { techbaySyncState } from "@/modules/partner/service";
+import { followOpts, followState } from "@/modules/partner/rsc-follow-state";
 import { BaseRulesCard, ColorCard, ConnectCard, HealthCard, LinkCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 
 const TECHBAY_TABS = [
@@ -35,6 +39,7 @@ const TECHBAY_TABS = [
   { v: "watch", label: "상품화 접수 감시" },
   { v: "words", label: "기억한 말" },
   { v: "rsc", label: "관제시스템" },
+  { v: "sync", label: "동기화 시간" },
   { v: "link", label: "번호 잇기" },
   { v: "rework", label: "재접수·보증" },
   { v: "tv", label: "TV 현황판" },
@@ -80,6 +85,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "rsc" && <RscSheetCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "rsc" && <RscFollowCard info={await rscFollowInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "rsc" && <RscFillCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
+        {tab === "sync" && <SyncCard info={await syncInfo(db)} canEdit={user.roles.includes("owner")} />}
         {tab === "link" && <LinkCard o={await linkOpts(db)} canEdit={user.roles.includes("owner")} />}
         {tab === "rework" && <ReworkConfigCard cfg={await loadReworkConfig(db)} canEdit={can(user, "diag.confirm")} warrantyMonths={(await loadPolicy(db))["warranty.paint_months"]} />}
         {tab === "tv" && (await tvCard(db, user, back))}
@@ -141,4 +147,18 @@ async function rulesCard(db: Awaited<ReturnType<typeof getDb>>, user: Awaited<Re
       history={hist.map((h) => ({ at: h.at, who: names.get(h.by) ?? "", what: h.what }))}
     />
   );
+}
+
+/** 동기화 시간 탭: 설정과 두 쪽의 마지막 읽기 */
+async function syncInfo(db: Awaited<ReturnType<typeof getDb>>): Promise<SyncInfo> {
+  const now = new Date();
+  const t = await loadSync(db);
+  const [sp, o, st, rsc] = await Promise.all([techbaySyncState(db), followOpts(db), followState(db), rscInfo(db)]);
+  return {
+    t,
+    work: await workNow(db, t, now),
+    now: now.toISOString(),
+    sp,
+    rsc: { on: o.on && !!rsc.username && rsc.hasPassword, last: st.lastTry ?? null, ok: st.lastOk ?? null, fails: st.fails ?? 0 },
+  };
 }
