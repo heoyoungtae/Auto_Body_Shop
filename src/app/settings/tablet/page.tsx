@@ -5,7 +5,7 @@ import { appUser, userRole } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { PART_TASKS } from "@/modules/repair/parts-task";
 import { loadTablet, tabletPlaces } from "@/modules/repair/tablet";
-import { SEND_MODE_LABEL, TAKEOVER_LABEL } from "@/modules/repair/tablet-rules";
+import { MEDIA_DROP_LABEL, MEDIA_DROP_WHO, SEND_MODE_LABEL, TAKEOVER_LABEL } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, MiniSelect, NumberField, RadioRow, SelectField, TextField } from "../../_input";
@@ -78,6 +78,7 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
               <div className="flex flex-wrap items-start gap-3">
                 <RadioRow help="tablet.takeover" name="takeover" defaultValue={cfg.takeover} options={(["off", "boss", "all"] as const).map((k) => ({ value: k, label: TAKEOVER_LABEL[k] }))} />
                 <NumberField help="tablet.idleMin" name="idleMin" unit="분" min={1} max={60} defaultValue={cfg.idleMin} />
+                <CheckGroup help="tablet.mediaDrop" name="mediaDrop" options={MEDIA_DROP_WHO.map((k) => ({ value: k, label: MEDIA_DROP_LABEL[k] }))} defaultChecked={cfg.mediaDrop} />
               </div>
               <CheckGroup help="tablet.accounts" name="accounts" options={userOpts} defaultChecked={cfg.accounts} />
             </div>

@@ -119,13 +119,13 @@ async function reporter(phone: Mode = false) {
   return { db, actor: { id, roles: await rolesOfUser(db, id) }, by: id };
 }
 
-export async function reportLoadAction(roId: string, phone: Mode = false): Promise<R<{ report: WorkReportView; names: Record<string, string> }>> {
+export async function reportLoadAction(roId: string, phone: Mode = false): Promise<R<{ report: WorkReportView; names: Record<string, string>; me: { id: string; roles: string[] } }>> {
   try {
-    const { db } = await reporter(phone);
+    const { db, actor } = await reporter(phone);
     const report = await loadWorkReport(db, roId);
     const ids = [...new Set([report.updatedBy, ...report.items.flatMap((i) => [i.by, ...i.media.map((m) => m.by)])].filter((x): x is string => !!x))];
     const names = Object.fromEntries((await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]))).map((u) => [u.id, u.name]));
-    return { ok: true, report, names };
+    return { ok: true, report, names, me: { id: actor.id, roles: [...actor.roles] } };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
   }

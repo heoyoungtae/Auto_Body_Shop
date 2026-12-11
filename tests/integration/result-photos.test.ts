@@ -12,7 +12,8 @@ import { techbayLogin, techbayRequestCode } from "@/modules/partner/service";
 import { fillPhotoTimes, importResultPhotos, placeOf, placeOldPhotos, planMediaSync, shrinkOldPhotos, shrinkPhoto, syncReportNow } from "@/modules/partner/result-photos";
 import { techbayResultMedia } from "@/modules/partner/service";
 import { resultCounts } from "@/modules/partner/techbay";
-import { removeReportMedia } from "@/modules/repair/work-report";
+import { loadWorkReport, removeReportMedia } from "@/modules/repair/work-report";
+import { saveTablet } from "@/modules/repair/tablet";
 import { workReport } from "@/db/schema";
 import { photoRecords, setPhotoStage } from "@/modules/repair/photo-records";
 import { FOLLOW_DEFAULTS } from "@/modules/partner/rsc-follow-state";
@@ -218,8 +219,26 @@ describe("결과보고서 사진 받기", () => {
     await importResultPhotos(db, min(90), x.f);
     expect((await rep()).find((i) => i.key === "req:1")!.media.map((m) => m.spId)).toEqual(["v1", "o1"]);
     expect(await photosOf(x.target.id)).not.toContain(a1);
-    // 받아 온 것은 우리 앱에서 빼지 못한다
+    // 받아 온 것은 상품화 보내기가 꺼져 있으면 우리 앱에서 빼지 못한다(그쪽과 어긋나므로)
     await expect(removeReportMedia(db, { id: ids.manager, roles: ["plant_manager"] }, ids.manager, x.roId, "req:1", a.media[1].path)).rejects.toThrow(/상품화 앱/);
+    // 보내기를 켜면 공장장이 빼고(설정 '사진 빼기' 처음 값), 그 번호는 다음 보내기 때 상품화 앱에서도 뺀다(대표 2026-12-11).
+    // 받은 사진에는 '등록한 작업자'가 없어 작업자는 못 뺀다
+    await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { spSend: true });
+    await expect(removeReportMedia(db, { id: ids.tech1, roles: ["technician"] }, ids.tech1, x.roId, "req:1", a.media[1].path)).rejects.toThrow(/뺄 수 없습니다/);
+    await removeReportMedia(db, { id: ids.manager, roles: ["plant_manager"] }, ids.manager, x.roId, "req:1", a.media[1].path);
+    const after = (await rep()).find((i) => i.key === "req:1")!;
+    expect(after.spDrop).toEqual(["v1"]);
+    expect(after.media.map((m) => m.spId)).toEqual(["o1"]);
+    // 다시 받아 오지 않는다
+    await x.stateRead(min(120));
+    await importResultPhotos(db, min(120), x.f);
+    expect((await rep()).find((i) => i.key === "req:1")!.media.map((m) => m.spId)).toEqual(["o1"]);
+    // 상품화 완료된 차는 고치거나 뺄 수 없다
+    const [po] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, (await db.select().from(repairOrder).where(eq(repairOrder.id, x.roId)))[0].consultationId));
+    const pl = po.payload as { live?: Record<string, unknown> };
+    await db.update(portalOrder).set({ payload: { ...pl, live: { ...(pl.live ?? {}), status: "completed" } } }).where(eq(portalOrder.id, po.id));
+    expect((await loadWorkReport(db, x.roId)).locked).toMatch(/상품화 완료/);
+    await expect(removeReportMedia(db, { id: ids.owner, roles: ["owner"] }, ids.owner, x.roId, "req:1", after.media[0].path)).rejects.toThrow(/상품화 완료/);
     // 사진 기록: 줄 = 상품화 요청 항목, 결과·사진·동영상 수
     const rows = (await photoRecords(db, "all", { margin: 15, burst: 3 })).filter((r) => r.roId === x.roId);
     const r1 = rows.find((r) => r.label.startsWith("요1"))!;

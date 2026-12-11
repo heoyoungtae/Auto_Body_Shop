@@ -40,7 +40,21 @@ export type TabletCfg = {
   failStop: number;
   /** 이어 받아 끝내기: 누가 남이 시작한 칸을 끝낼 수 있나(처음 공장장·대표만) */
   takeover: TakeoverMode;
+  /** 결과보고서·수리 사진에서 사진을 뺄 수 있는 사람(대표 2026-12-11, 여러 개 고름). 상품화 앱에서 받은 사진도 같음 */
+  mediaDrop: MediaDropWho[];
 };
+
+/** own = 그 사진을 올린 작업자 · plant_manager = 공장장 · owner = 대표 · all = 모든 작업자 */
+export const MEDIA_DROP_WHO = ["own", "plant_manager", "owner", "all"] as const;
+export type MediaDropWho = (typeof MEDIA_DROP_WHO)[number];
+export const MEDIA_DROP_LABEL: Record<MediaDropWho, string> = { own: "등록한 작업자", plant_manager: "공장장", owner: "대표", all: "모든 작업자" };
+
+/** 이 사람이 이 사진을 뺄 수 있나. 상품화 앱에서 받은 사진(src sp)은 '등록한 작업자'가 없으니 공장장·대표·모든 작업자로만 */
+export function mayDropMedia(who: readonly MediaDropWho[], person: { id: string; roles: readonly string[] }, m: { by?: string; src?: string }): boolean {
+  if (who.includes("all")) return true;
+  if (who.includes("own") && m.src !== "sp" && !!m.by && m.by === person.id) return true;
+  return (who.includes("plant_manager") && person.roles.includes("plant_manager")) || (who.includes("owner") && person.roles.includes("owner"));
+}
 
 export const TABLET_DEFAULTS: TabletCfg = {
   on: false,
@@ -57,6 +71,7 @@ export const TABLET_DEFAULTS: TabletCfg = {
   partsOnSend: true,
   failStop: 2,
   takeover: "boss",
+  mediaDrop: ["own", "plant_manager", "owner"],
 };
 
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
@@ -81,6 +96,7 @@ export function normTablet(raw: unknown): TabletCfg {
     partsOnSend: d.partsOnSend !== false,
     failStop: num(d.failStop, TABLET_DEFAULTS.failStop, 1, 10),
     takeover: d.takeover === "off" || d.takeover === "all" ? d.takeover : "boss",
+    mediaDrop: Array.isArray(d.mediaDrop) ? MEDIA_DROP_WHO.filter((k) => (d.mediaDrop as unknown[]).includes(k)) : TABLET_DEFAULTS.mediaDrop,
   };
 }
 

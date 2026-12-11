@@ -14,6 +14,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } fro
 import { partLabel } from "./body-map";
 import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
+import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho } from "./tablet-rules";
 import { isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
 
 type Actor = { id: string; roles: Role[] };
@@ -51,17 +52,38 @@ async function sourceItems(db: Db, roId: string): Promise<{ techbay: boolean; it
   return { techbay: false, items: ds.map((d) => ({ key: `dmg:${d.id}`, no: d.seq, type: "", content: [partLabel(d.part), d.subPart].filter(Boolean).join(" "), result: "", memo: "", media: [] })) };
 }
 
-export type WorkReportView = { stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spOn: boolean; updatedAt: string | null };
+/**
+ * 고칠 수 없는 차(대표 2026-12-11 "진행 중인 건에만. 상품화 완료·출고 건은 수정/삭제 불가"): 출고·취소된 수리 건, 상품화 앱 상태가 상품화 완료.
+ * 까닭 글, 고칠 수 있으면 null
+ */
+export async function reportLock(db: Db, roId: string): Promise<string | null> {
+  const [ro] = await db.select({ status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, roId));
+  if (!ro) return "수리 건을 찾지 못했습니다";
+  if (ro.status === "delivered") return "출고된 차라 결과보고서·사진을 고치거나 뺄 수 없습니다";
+  if (ro.status === "cancelled") return "취소된 수리 건이라 결과보고서·사진을 고치거나 뺄 수 없습니다";
+  const o = await techbayOrderOfRo(db, roId);
+  const st = (o?.payload as { live?: { status?: string } } | null)?.live?.status;
+  if (st === "completed") return "상품화 완료된 차라 결과보고서·사진을 고치거나 뺄 수 없습니다";
+  return null;
+}
+async function assertOpen(db: Db, roId: string) {
+  const why = await reportLock(db, roId);
+  if (why) throw new UserError(why);
+}
+
+export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spOn: boolean; updatedAt: string | null };
 
 export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportView> {
   const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
   if (!ro) throw new UserError("수리 건을 찾지 못했습니다");
-  const [[row], src, cfg] = await Promise.all([db.select().from(workReport).where(eq(workReport.repairOrderId, roId)), sourceItems(db, roId), loadTablet(db)]);
+  const [[row], src, cfg, locked] = await Promise.all([db.select().from(workReport).where(eq(workReport.repairOrderId, roId)), sourceItems(db, roId), loadTablet(db), reportLock(db, roId)]);
   // 사진 딱지(시안 7번 '찍은 시각으로 나눈 공정'): 작업 칸 시작 시각 차례
   const steps = await db.select({ process: workStep.process, at: workStep.startedAt }).from(workStep).innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId)).where(eq(workOrder.repairOrderId, roId));
   const progress = src.techbay ? {} : await partProgress(db, roId);
   const stages = steps.filter((x): x is { process: string; at: Date } => !!x.at).sort((a, b) => a.at.getTime() - b.at.getTime()).map((x) => ({ label: processLabel(x.process), at: x.at.toISOString() }));
   return {
+    locked,
+    mediaDrop: cfg.mediaDrop,
     stages,
     roId,
     plate: ro.plate,
@@ -117,6 +139,7 @@ async function ensureRow(db: Db, roId: string) {
 /** 저장: 바꾼 칸만 합친다. 그사이 다른 사람이 같은 칸을 바꿨으면 그 항목은 남기지 않고 알린다 */
 export async function saveWorkReport(db: Db, actor: Actor, by: string, roId: string, edits: ReportEdit[], now = new Date()) {
   if (!mayReport(actor)) throw new UserError("결과보고서는 작업자·공장장이 적습니다");
+  await assertOpen(db, roId);
   await ensureRow(db, roId);
   const cur = await loadWorkReport(db, roId);
   const r = mergeEdits(cur.items, edits, by, now.toISOString());
@@ -133,6 +156,7 @@ export async function saveWorkReport(db: Db, actor: Actor, by: string, roId: str
 /** 사진·동영상 하나 더하기(찍는 대로). 사진은 숨은 정보를 지우고 저장, 동영상은 28MB까지 */
 export async function addReportMedia(db: Db, actor: Actor, by: string, roId: string, key: string, bytes: Uint8Array, takenAt: Date | null, now = new Date()) {
   if (!mayReport(actor)) throw new UserError("결과보고서는 작업자·공장장이 적습니다");
+  await assertOpen(db, roId);
   const row = await ensureRow(db, roId);
   const items = mergeSource(row.items, (await loadWorkReport(db, roId)).items);
   const it = items.find((i) => i.key === key);
@@ -159,24 +183,28 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
   return { path, kind };
 }
 
-/** 사진 빼기: 올린 사람 또는 공장장·대표 */
+/**
+ * 사진 빼기(설정 › 작업장 태블릿 '사진 빼기'로 누가 빼나, 대표 2026-12-11). 화면은 빼기 전에 늘 확인 창을 띄운다.
+ * 상품화 앱 번호가 있는 사진(우리가 보낸 것·상품화 앱에서 받은 것)은 그 번호를 남겨 다음 보내기 때 상품화 앱 결과보고서에서도 뺀다.
+ */
 export async function removeReportMedia(db: Db, actor: Actor, by: string, roId: string, key: string, path: string, now = new Date()) {
+  await assertOpen(db, roId);
   const [row] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
   const it = row?.items.find((i) => i.key === key);
   const m = it?.media.find((x) => x.path === path);
   if (!row || !it || !m) throw new UserError("사진을 찾지 못했습니다");
-  if (m.src === "sp") throw new UserError("상품화 앱에서 테크베이 쪽이 올린 사진은 상품화 앱에서 뺍니다(빼면 다음 동기화 때 여기서도 빠짐)");
-  if (m.by !== by && !can(actor, "work.assign")) throw new UserError("올린 사람(또는 공장장)만 뺍니다");
-  // 이미 상품화 앱에 보낸 사진이면 그 번호를 남겨 다음 보내기 때 그쪽 결과보고서에서도 뺀다(대표 2026-12-11 "동기화")
+  const cfg = await loadTablet(db);
+  if (!mayDropMedia(cfg.mediaDrop, { id: by, roles: actor.roles }, m)) throw new UserError(`이 사진은 뺄 수 없습니다(설정 › 작업장 태블릿 '사진 빼기': ${cfg.mediaDrop.map((k) => MEDIA_DROP_LABEL[k]).join("·") || "아무도 없음"})`);
+  // 상품화 앱에서 받은 사진은 상품화 앱에서도 빼야 어긋나지 않는다 → 보내기가 꺼져 있으면 막는다
+  if (m.src === "sp" && !cfg.spSend) throw new UserError("상품화 앱으로 보내기가 꺼져 있어 상품화 앱에서 받은 사진은 상품화 앱에서 뺍니다");
   const sent = m.spId !== undefined;
-  const cfg = sent ? await loadTablet(db) : null;
   const items = row.items.map((i) => (i.key === key ? { ...i, media: i.media.filter((x) => x.path !== path), ...(sent ? { spDrop: [...(i.spDrop ?? []), m.spId!] } : {}) } : i));
   await db
     .update(workReport)
-    .set({ items, updatedBy: by, updatedAt: now, ...(sent ? { version: row.version + 1 } : {}), ...(sent && cfg?.spSend ? { spState: "queued", spNote: null } : {}) })
+    .set({ items, updatedBy: by, updatedAt: now, ...(sent ? { version: row.version + 1 } : {}), ...(sent && cfg.spSend ? { spState: "queued", spNote: null } : {}) })
     .where(eq(workReport.repairOrderId, roId));
   await removeStored(path);
-  await writeAudit(db, { actorId: actor.id, action: "work.report_media_remove", entityType: "repair_order", entityId: roId, before: { key, path, by: m.by }, after: { by } });
+  await writeAudit(db, { actorId: actor.id, action: "work.report_media_remove", entityType: "repair_order", entityId: roId, before: { key, path, by: m.by, ...(m.src === "sp" ? { src: "sp" } : {}) }, after: { by } });
 }
 
 /** 차 줄 오른쪽 단추 글(대표 시안 '요 2건 · 미입력 1', 일반 고객 차는 '사진') */

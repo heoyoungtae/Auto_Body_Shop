@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createTabletAccount, registerDevice, removeDevice, TABLET_DEVICE_COOKIE } from "@/modules/repair/tablet-device";
 import { getDb } from "@/db/runtime";
 import { saveTablet } from "@/modules/repair/tablet";
+import type { TabletCfg } from "@/modules/repair/tablet-rules";
 import { PART_TASKS } from "@/modules/repair/parts-task";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -35,6 +36,7 @@ export async function saveTabletAction(form: FormData) {
       failStop: Number(s(form, "failStop")) || 2,
       rscSend: mode === "pilot" || mode === "all" ? mode : "off",
       takeover: take === "off" || take === "all" ? take : "boss",
+      mediaDrop: form.getAll("mediaDrop").map(String) as TabletCfg["mediaDrop"],
       zones,
     });
   } catch (e) {

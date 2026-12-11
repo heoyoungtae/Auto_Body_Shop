@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUnstart, cellState, clockText, mayTakeover, needsPlace, normTablet, rscSendsFor, tabletCounts, tapAction, TABLET_DEFAULTS, wallClock } from "@/modules/repair/tablet-rules";
+import { canUnstart, cellState, clockText, mayTakeover, needsPlace, normTablet, rscSendsFor, tabletCounts, tapAction, TABLET_DEFAULTS, wallClock, mayDropMedia } from "@/modules/repair/tablet-rules";
 
 const A = "11111111-1111-1111-1111-111111111111";
 const B = "22222222-2222-2222-2222-222222222222";
@@ -47,6 +47,19 @@ describe("작업장 태블릿 규칙", () => {
     expect(canUnstart({ ...now, endedAt: t0 }, A)).toBe(false);
     expect(needsPlace("parts")).toBe(false);
     expect(clockText(72)).toBe("1:12");
+  });
+  it("사진 빼기: 설정에서 고른 사람만, 받은 사진엔 '등록한 작업자' 없음", () => {
+    const tech = { id: "t1", roles: ["technician"] };
+    const boss = { id: "m1", roles: ["plant_manager"] };
+    expect(normTablet({}).mediaDrop).toEqual(["own", "plant_manager", "owner"]);
+    expect(normTablet({ mediaDrop: ["all", "x"] }).mediaDrop).toEqual(["all"]);
+    expect(mayDropMedia(["own"], tech, { by: "t1" })).toBe(true);
+    expect(mayDropMedia(["own"], tech, { by: "t2" })).toBe(false);
+    expect(mayDropMedia(["own"], tech, { by: "t1", src: "sp" })).toBe(false);
+    expect(mayDropMedia(["plant_manager"], boss, { src: "sp" })).toBe(true);
+    expect(mayDropMedia(["owner"], boss, { by: "t1" })).toBe(false);
+    expect(mayDropMedia(["all"], tech, { src: "sp" })).toBe(true);
+    expect(mayDropMedia([], boss, { by: "m1" })).toBe(false);
   });
   it("위 시계 = 날짜(요일) 오전/오후 시:분:초, 서울 시각", () => {
     expect(wallClock(new Date("2026-12-11T05:44:05Z"))).toBe("12-11(금) 오후 02:44:05");
