@@ -68,7 +68,7 @@ export function SyncCard({ info, canEdit }: { info: SyncInfo; canEdit: boolean }
           ))}
           <tr className="border-t border-[var(--line)] text-[var(--muted)]">
             <td className="py-1">결과보고서 → 상품화 보내기</td>
-            <td colSpan={4}>저장한 것만, 1분 안에</td>
+            <td colSpan={4}>저장한 것·넣은 사진, 1분 안에</td>
           </tr>
           <tr className="border-t border-[var(--line)] text-[var(--muted)]">
             <td className="py-1">관제 보내기(시작·끝·대기)</td>

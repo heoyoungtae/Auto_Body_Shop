@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { JamLevel } from "@/modules/repair/board-jam";
+import { findInCar, findWords } from "@/modules/repair/board-find";
 import { clockText, MOUTH_PATH, wallClock, needsPlace, shortModel, type TabletCount } from "@/modules/repair/tablet-rules";
 import type { PageHelpKey } from "@/modules/help/pages";
 import { PasswordField } from "../../_input";
@@ -180,6 +181,8 @@ export function TabletScreen(p: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [all, setAll] = useState(false);
+  // 즉시 찾기(대표 2026-12-11 "거르기 버튼 옆에 즉시찾기 칸"): 치는 대로 차량번호·차종·색·파츠·작업·작업자로 거름(작업 보드 찾기 칸과 같은 규칙)
+  const [q, setQ] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(p.error ? { ok: false, text: p.error } : p.notice ? { ok: true, text: p.notice } : null);
   const formRef = useRef<HTMLFormElement>(null);
   const clearRef = useRef<HTMLFormElement>(null);
@@ -276,7 +279,10 @@ export function TabletScreen(p: {
   // 사람마다 이름 딱지 테두리 색(시안: 정민섭 노랑·김은주 파랑…)
   const color = (name: string | null) => (name ? PERSON[Math.max(0, p.workers.findIndex((w) => w.name === name)) % PERSON.length] : "var(--line-strong)");
   const myCars = p.cars.filter((c) => c.rows.some((r) => r.cells.some((x) => x && ((x.tap !== "none" && x.tap !== "takeover") || x.undo))));
-  const list = me && !all ? myCars : p.cars;
+  const words = findWords(q);
+  const label = new Map(p.tasks.map((t) => [t.key, t.label]));
+  const found = (c: TCar) => findInCar(words, [c.plate, c.model, c.colorCode].filter(Boolean).join(" "), c.rows.flatMap((r) => r.cells.filter((x): x is TCell => !!x).map((x) => [r.part, label.get(x.process) ?? x.process, x.who].filter(Boolean).join(" ")))).show;
+  const list = (me && !all ? myCars : p.cars).filter(found);
   // '어디서 하나요?' 자리마다 지금 있는 차(시안 6번: 비어 있음 / 차량번호)
   const busyAt = new Map<string, string>();
   for (const c of p.cars) for (const r of c.rows) for (const x of r.cells) if (x?.state === "now" && x.placeId && !busyAt.has(x.placeId)) busyAt.set(x.placeId, c.plate);
@@ -365,6 +371,14 @@ export function TabletScreen(p: {
           ) : (
             <span className="text-sm font-semibold text-[var(--accent)]">맨 위에서 내 이름을 누르세요</span>
           )}
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.currentTarget.value)}
+            placeholder="찾기: 차량번호·차종·파츠·작업자"
+            aria-label="찾기"
+            className="h-10 w-64 rounded-full border border-[var(--line-strong)] bg-[var(--surface-2)] px-4 text-[15px] select-text"
+          />
           <div className="flex-1" />
           <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]">
             <span className="inline-flex items-center gap-1.5">
@@ -398,7 +412,7 @@ export function TabletScreen(p: {
         )}
 
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pb-6">
-          {list.length === 0 && <p className="py-12 text-center text-[var(--muted)]">{p.cars.length ? "지금 내가 할 수 있는 차가 없습니다('전체'를 누르면 모두 봅니다)" : "진행 중인 파츠×작업 지시서가 없습니다"}</p>}
+          {list.length === 0 && <p className="py-12 text-center text-[var(--muted)]">{words.length ? `'${q.trim()}'에 맞는 차가 없습니다` : p.cars.length ? "지금 내가 할 수 있는 차가 없습니다('전체'를 누르면 모두 봅니다)" : "진행 중인 파츠×작업 지시서가 없습니다"}</p>}
           {list.map((car, i) => (
             <section key={car.id} id={`car-${car.id}`} className="flex items-stretch gap-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
               {/* 차 정보: 차량번호(누르면 견적 항목)·차종·출고 */}
