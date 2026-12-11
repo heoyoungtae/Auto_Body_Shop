@@ -120,6 +120,15 @@ export function clockText(min: number): string {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 }
 
+/** 태블릿 위 시계: '12-11(금) 오후 02:44:05'(대표 2026-12-11 "날짜(요일) 오전 00:00:00", 서울 시각) */
+export function wallClock(at: Date): string {
+  const k = new Date(at.getTime() + 9 * 3600_000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const h = k.getUTCHours();
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${p(k.getUTCMonth() + 1)}-${p(k.getUTCDate())}(${"일월화수목금토"[k.getUTCDay()]}) ${h < 12 ? "오전" : "오후"} ${p(h12)}:${p(k.getUTCMinutes())}:${p(k.getUTCSeconds())}`;
+}
+
 // ── 정체 단계 기호(대표 2026-12-10 "원활은 스마일 입모양, 주의는 일자, 지체는 뒤집힌 모양") ──
 export const MOUTH_PATH: Record<JamLevel, string> = { ok: "M2 3 Q9 12 16 3", warn: "M2 6 L16 6", jam: "M2 9 Q9 0 16 9" };
 

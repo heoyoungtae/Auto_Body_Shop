@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { JamLevel } from "@/modules/repair/board-jam";
-import { clockText, MOUTH_PATH, needsPlace, shortModel, type TabletCount } from "@/modules/repair/tablet-rules";
+import { clockText, MOUTH_PATH, wallClock, needsPlace, shortModel, type TabletCount } from "@/modules/repair/tablet-rules";
 import type { PageHelpKey } from "@/modules/help/pages";
 import { PasswordField } from "../../_input";
 import { pickWorkerAction, tapAction } from "./actions";
@@ -75,9 +75,9 @@ function Mouth({ level, size = 22 }: { level: JamLevel; size?: number }) {
 function useClock() {
   const [t, setT] = useState("");
   useEffect(() => {
-    const f = () => setT(new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()));
+    const f = () => setT(wallClock(new Date()));
     f();
-    const i = setInterval(f, 15_000);
+    const i = setInterval(f, 1000);
     return () => clearInterval(i);
   }, []);
   return t;
@@ -316,12 +316,14 @@ export function TabletScreen(p: {
       ) : (
         <>
       {/* 이름 줄(시안 2번: .names) */}
-      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--line)] px-3 py-2" style={{ background: "var(--bg)" }}>
+      <div className="flex shrink-0 items-center gap-2 border-b border-[var(--line)] px-3 py-2" style={{ background: "var(--bg)" }}>
         <span className="w-11 shrink-0 text-xs leading-tight text-[var(--muted)]">
           출근
           <br />
           {inToday}명
         </span>
+        {/* 이름이 많으면 이름만 옆으로 밀림 — 시계·⚙는 늘 보임 */}
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
         {names.map((w) => (
           <form key={w.id} action={pickWorkerAction} className="shrink-0">
             <input type="hidden" name="worker" value={w.id === p.worker ? "" : w.id} />
@@ -335,14 +337,14 @@ export function TabletScreen(p: {
             </button>
           </form>
         ))}
-        <div className="flex-1" />
+        </div>
         <span className="flex shrink-0 items-center gap-1 text-[13px]" style={{ color: p.links.sp ? "var(--ok)" : "var(--danger)" }} title={p.links.sp ? "상품화 앱 연결됨" : "상품화 앱 연결 끊김"}>
           ●<span>상품화 앱</span>
         </span>
         <span className="ml-2.5 flex shrink-0 items-center gap-1 text-[13px]" style={{ color: p.links.rsc ? "var(--ok)" : "var(--danger)" }} title={p.links.rsc ? "관제 연결됨" : "관제 연결 끊김"}>
           ●<span>관제</span>
         </span>
-        <span className="ml-4 shrink-0 text-[22px] font-bold tabular-nums">{clock}</span>
+        <span className="ml-4 shrink-0 whitespace-nowrap text-[20px] font-bold tabular-nums">{clock}</span>
         <button type="button" onClick={() => setGear(true)} className="ml-1 grid size-11 shrink-0 place-items-center rounded-[10px] border border-[var(--line)] bg-[var(--surface-2)] text-[22px]" aria-label="앱 설정">
           ⚙
         </button>

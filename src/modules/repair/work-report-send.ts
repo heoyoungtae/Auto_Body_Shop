@@ -70,7 +70,9 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
       }
       // 앞서 올렸지만 저장까지 못 간 사진도 함께(올린 번호는 남아 있음)
       for (const m of it.media) if (m.spId !== undefined && !addIds.includes(m.spId)) addIds.push(m.spId);
-      edits.set(h, { result: it.result, memo: it.memo, addIds, dropIds: it.spDrop ?? [] });
+      // 우리가 고치지 않은 칸(지난번 맞춘 상품화 값 그대로)은 비워 보내 그쪽 값을 덮지 않는다(대표 2026-12-11 바뀐 것만)
+      const seen = it.spSeen;
+      edits.set(h, { result: seen && it.result === seen.result ? "" : it.result, memo: seen && it.memo === seen.memo ? "" : it.memo, addIds, dropIds: it.spDrop ?? [] });
     }
     const ok = await tb.saveResult(o.extId, resultPatchBody(det, edits));
     if (!ok) throw new TechbayError("상품화 앱 로그인이 끝났습니다(설정 › 테크베이에서 다시 로그인)");

@@ -30,9 +30,9 @@ export function techbayItems(o: { checked: unknown; payload: unknown }): WorkRep
   const live = ((o.payload as { live?: { report?: { items?: LiveItem[] } } } | null)?.live?.report?.items ?? []) as LiveItem[];
   const fromLines = lines.map((l) => {
     const m = live.find((x) => (l.ext && x.hashId === l.ext) || x.content.trim() === l.text.trim());
-    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [] };
+    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [], ...(m ? { sp: { result: toResult(m.result), memo: m.memo ?? "" } } : {}) };
   });
-  return fromLines.length ? fromLines : live.map((x, i) => ({ key: `sp:${x.hashId ?? i}`, no: i + 1, type: x.type ?? "", content: x.content, result: toResult(x.result), memo: x.memo ?? "", media: [] }));
+  return fromLines.length ? fromLines : live.map((x, i) => ({ key: `sp:${x.hashId ?? i}`, no: i + 1, type: x.type ?? "", content: x.content, result: toResult(x.result), memo: x.memo ?? "", media: [], sp: { result: toResult(x.result), memo: x.memo ?? "" } }));
 }
 
 /** 상품화 앱 항목(hash_id·글) → 우리 결과보고서 항목 열쇠 */
@@ -152,7 +152,10 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
   // 다른 사람이 동시에 올려도 안 겹치게, 마지막 값을 다시 읽어 더한다
   const [fresh] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
   const list = mergeSource(fresh.items, items).map((i) => (i.key === key ? { ...i, media: [...i.media, { path, kind, at: now.toISOString(), by, takenAt: takenAt?.toISOString() ?? null }] } : i));
-  await db.update(workReport).set({ items: list, updatedBy: by, updatedAt: now }).where(eq(workReport.repairOrderId, roId));
+  // 사진만 넣고 저장을 안 눌러도 상품화 앱으로 보낼 차례에 올린다(대표 2026-12-11, 다음 1분 틱)
+  const cfg = await loadTablet(db);
+  const queue = cfg.spSend && (await techbayOrderOfRo(db, roId)) ? { spState: "queued", spNote: null } : {};
+  await db.update(workReport).set({ items: list, updatedBy: by, updatedAt: now, ...queue }).where(eq(workReport.repairOrderId, roId));
   return { path, kind };
 }
 
