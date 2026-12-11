@@ -105,6 +105,7 @@ export function StampImageInput({ name, label = "그림 파일 고르기", hint 
         {data && (
           <button
             type="button"
+            data-confirm={"고른 그림을 뺄까요?\n저장하면 지금 그림이 지워지고, 다시 쓰려면 그림 파일을 다시 골라야 합니다."}
             onClick={() => {
               setData("");
               changed();

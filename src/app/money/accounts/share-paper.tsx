@@ -240,6 +240,7 @@ export function SentMark({ kind, id, on, label = "업체에 줌" }: { kind: "tra
         disabled={busy}
         title="잘못 찍혔으면 지우기"
         aria-label="업체에 줌 지우기"
+        data-confirm={`‘${label} ${on}’ 표시를 지울까요?\n잘못 찍혔을 때만 지우세요. 다시 보내면 새로 찍힙니다.`}
         className="ml-0.5 opacity-70 hover:opacity-100"
         onClick={async () => {
           setBusy(true);

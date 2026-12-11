@@ -371,7 +371,7 @@ export default async function EquipmentDetailPage({ params, searchParams }: { pa
             <AssistForm id={`dispose-${id}`} action={disposeAction} className="space-y-2">
               <input type="hidden" name="id" value={id} />
               <TextField help="eq.disposeReason" name="reason" required />
-              <SubmitButton variant="danger">처분으로 바꾸기</SubmitButton>
+              <SubmitButton variant="danger" confirm={"이 설비를 처분으로 바꿀까요?\n처분한 설비는 되돌릴 수 없습니다."}>처분으로 바꾸기</SubmitButton>
             </AssistForm>
           </Card>
         )}

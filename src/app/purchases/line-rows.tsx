@@ -335,7 +335,7 @@ export function LineRows({
                   <td className="py-1 pr-2 pt-3 text-right tabular-nums">{amt ? Math.round(amt * VAT).toLocaleString("ko-KR") : ""}</td>
                   <td className="py-1 pr-2 pt-3 text-right tabular-nums">{amt ? (amt + Math.round(amt * VAT)).toLocaleString("ko-KR") : ""}</td>
                   <td className="py-1">
-                    <button type="button" aria-label={`${i + 1}번째 줄 비우기`} title="이 줄 비우기" className="size-10 rounded-md text-[var(--muted)] hover:text-[var(--danger)]" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : [blank()]))}>
+                    <button type="button" aria-label={`${i + 1}번째 줄 비우기`} title="이 줄 비우기" data-confirm={`${i + 1}번째 줄을 비울까요?\n이 줄에 넣은 품목·수량·금액이 지워지고, 되돌릴 수 없어 다시 넣어야 합니다.`} className="size-10 rounded-md text-[var(--muted)] hover:text-[var(--danger)]" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : [blank()]))}>
                       ✕
                     </button>
                   </td>
@@ -359,7 +359,7 @@ export function LineRows({
         <div className="rounded-md border border-[var(--warn)] bg-[var(--surface-2)] p-2 text-sm">
           <p className="mb-1 font-medium text-[var(--warn)]">
             붙여 넣은 줄 중 등록 안 된 품목 {pending.length}개: 눌러서 등록하면 줄에 들어갑니다
-            <button type="button" className="ml-2 text-xs font-normal text-[var(--muted)] underline" onClick={() => setPending([])}>
+            <button type="button" className="ml-2 text-xs font-normal text-[var(--muted)] underline" data-confirm={`등록 안 된 품목 ${pending.length}개를 모두 버릴까요?\n버린 줄은 되돌릴 수 없어 다시 붙여 넣어야 합니다.`} onClick={() => setPending([])}>
               모두 버리기
             </button>
           </p>

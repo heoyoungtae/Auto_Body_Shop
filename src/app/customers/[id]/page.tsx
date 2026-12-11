@@ -275,7 +275,7 @@ export default async function CustomerDetail({ params, searchParams }: { params:
               <AssistForm id={`consent-${c.id}`} action={consentAction} className="space-y-3">
                 <input type="hidden" name="id" value={c.id} />
                 <ConsentFields linkDays={linkDays} narrow checked={[...(c.consent.required ? ["required"] : []), ...(c.consent.photo ? ["photo"] : []), ...(c.consent.marketing ? ["marketing"] : [])]} />
-                <SubmitButton variant="secondary">동의 저장(체크를 풀면 철회)</SubmitButton>
+                <SubmitButton variant="secondary" confirm="off">동의 저장(체크를 풀면 철회)</SubmitButton>
               </AssistForm>
             )}
             <ul className="divide-y divide-[var(--line)] text-xs text-[var(--muted)]">

@@ -121,7 +121,7 @@ export function OrderEditor({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <SubmitButton disabled={!changed}>{saveLabel}</SubmitButton>
           {changed && (
-            <button type="button" className="text-sm text-[var(--muted)] underline" onClick={() => (setOrder(initial), setPicked(null))}>
+            <button type="button" className="text-sm text-[var(--muted)] underline" data-confirm={"저장하지 않고 바꾼 차례를 모두 버릴까요?\n버린 차례는 되돌릴 수 없어 다시 옮겨야 합니다."} onClick={() => (setOrder(initial), setPicked(null))}>
               저장 안 하고 되돌리기
             </button>
           )}

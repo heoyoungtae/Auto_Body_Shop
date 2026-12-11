@@ -98,7 +98,7 @@ export default async function BankUploadPage({ searchParams }: { searchParams: P
                   ) : (
                     <form action={undoImportAction} className="ml-auto">
                       <input type="hidden" name="importId" value={i.id} />
-                      <button className="text-xs text-[var(--danger)] underline">되돌리기</button>
+                      <button className="text-xs text-[var(--danger)] underline" data-confirm={"이 파일로 들어온 거래 내역을 모두 지웁니다(올리기 되돌리기).\n지운 내역은 되돌릴 수 없어, 필요하면 파일을 다시 올려야 합니다."}>되돌리기</button>
                     </form>
                   )}
                 </li>

@@ -101,7 +101,7 @@ export function BodyDiagram({ initial, readOnly = false, name = "marks", car }: 
                   <span className="ml-1 text-xs text-[var(--muted)]">({VIEW_LABEL[m.view]})</span>
                 </span>
                 {!readOnly && (
-                  <button type="button" onClick={() => remove(i)} className="ml-auto text-xs text-[var(--danger)] hover:underline">
+                  <button type="button" data-confirm="auto" data-confirm-what={`${where(m)} · ${MARK_KINDS[m.kind].label}`} onClick={() => remove(i)} className="ml-auto text-xs text-[var(--danger)] hover:underline">
                     지우기
                   </button>
                 )}

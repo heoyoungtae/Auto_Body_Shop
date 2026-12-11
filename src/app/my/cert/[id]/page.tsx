@@ -37,7 +37,7 @@ export default async function MyCertPage({ params }: { params: Promise<{ id: str
       {!c.revokedAt && (
         <form action={revokeCertAction} className="no-print mt-4">
           <input type="hidden" name="id" value={c.id} />
-          <SubmitButton variant="secondary" full>
+          <SubmitButton variant="secondary" full confirm={"이 확인서를 무효로 할까요?\n무효로 한 확인서는 되돌릴 수 없고, 진위 확인에서도 무효로 나옵니다."}>
             이 확인서 무효로 하기(더 쓰지 않음)
           </SubmitButton>
         </form>
