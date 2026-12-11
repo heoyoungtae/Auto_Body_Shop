@@ -23,6 +23,7 @@ import { EMPTY_FOLDS, FOLD_DEVICE_COOKIE, loadUserFolds } from "@/modules/platfo
 import { MenuButton, NavProvider, Sidebar, SidebarToggle } from "./_sidebar";
 import { Crumbs } from "./_crumbs";
 import { LeaveGuard } from "./_leave-guard";
+import { DeleteGuard } from "./_delete-guard";
 import { effectiveUi, htmlAttrs, loadAppLook, loadUserUi, parseDeviceUi, SHARED_DEVICE_COOKIE, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
 import { QuickLook } from "./_look";
 import { IdleLock, LockButton } from "./_lock";
@@ -79,6 +80,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <html lang="ko">
         <body className="min-h-screen">
           <HelpProvider>{children}</HelpProvider>
+          {/* 지우기·빼기·취소는 확인 창을 거친다(대표 원칙 2026-12-11) */}
+          <DeleteGuard />
           <VersionWatch />
         </body>
       </html>
@@ -221,6 +224,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             )}
             {/* 저장하지 않은 내용이 있으면 다른 화면으로 가기 전에 묻는다(대표 지시 2026-12-03) */}
             {user && <LeaveGuard />}
+            {/* 지우기·빼기·취소는 앱 전체에서 확인 창을 거친다(대표 원칙 2026-12-11). 손님(내 차 수첩) 화면도 */}
+            <DeleteGuard />
             <TableCards />
             <TipPlace />
             {/* 고르기 칸 목록·날짜 달력·시각 목록을 앱 모양으로(대표 2026-12-10) */}

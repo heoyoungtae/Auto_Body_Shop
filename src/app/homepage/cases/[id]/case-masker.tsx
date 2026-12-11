@@ -182,7 +182,7 @@ export function CaseMasker({ caseId, sources, full }: { caseId: string; sources:
             <button type="button" disabled={busy || full} onClick={upload} className="inline-flex h-11 items-center rounded-md bg-[var(--accent)] px-4 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50">
               {busy ? "올리는 중…" : `가린 사진 올리기(${rects.length}곳 가림)`}
             </button>
-            <button type="button" disabled={!rects.length} onClick={() => setRects((r) => r.slice(0, -1))} className="inline-flex h-11 items-center rounded-md border border-[var(--line-strong)] px-4 text-sm disabled:opacity-50">
+            <button type="button" disabled={!rects.length} data-confirm={"마지막으로 그린 가림 네모를 지울까요?\n지운 네모는 다시 그려야 합니다."} onClick={() => setRects((r) => r.slice(0, -1))} className="inline-flex h-11 items-center rounded-md border border-[var(--line-strong)] px-4 text-sm disabled:opacity-50">
               마지막 가림 지우기
             </button>
             <button

@@ -15,6 +15,7 @@ export function SubmitButton({
   form,
   small,
   title,
+  confirm,
 }: {
   /** 작은 단추(한 줄 머리 칸 끝) */
   small?: boolean;
@@ -32,10 +33,12 @@ export function SubmitButton({
   disabled?: boolean;
   /** 이 단추가 바깥에 있는 양식을 보낼 때 그 양식의 id(form 속성) */
   form?: string;
+  /** 누르기 전 확인 창 글(_delete-guard.tsx). "off"면 묻지 않음, "auto"면 단추 글자로 만든 글 */
+  confirm?: string;
 }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" form={form} name={name} value={value} formNoValidate={noValidate} variant={variant} small={small} title={title} className={full ? "w-full" : ""} disabled={pending || disabled} aria-busy={pending}>
+    <Button type="submit" form={form} name={name} value={value} formNoValidate={noValidate} variant={variant} small={small} title={title} className={full ? "w-full" : ""} disabled={pending || disabled} aria-busy={pending} data-confirm={confirm}>
       {pending ? "처리 중…" : children}
     </Button>
   );

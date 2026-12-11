@@ -233,7 +233,7 @@ export function PlanEditor({
               )}
             </F>
             {canEdit && (
-              <button type="button" onClick={() => remove(zone.id)} className="text-sm text-[var(--danger)] hover:underline">
+              <button type="button" data-confirm={`‘${zone.name}’ 구역을 지울까요?\n아직 저장 전이라, 저장하지 않으면 원래대로 남습니다.`} onClick={() => remove(zone.id)} className="text-sm text-[var(--danger)] hover:underline">
                 이 구역 지우기
               </button>
             )}

@@ -134,7 +134,7 @@ export function AssetRows({ fxCats, eqKinds, users, defaultManager, optional, de
                     </select>
                   </td>
                   <td className="py-1">
-                    <button type="button" aria-label={`${i + 1}번째 줄 비우기`} title="이 줄 비우기" className="size-10 rounded-md text-[var(--muted)] hover:text-[var(--danger)]" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : [empty(++seed.current)]))}>
+                    <button type="button" aria-label={`${i + 1}번째 줄 비우기`} title="이 줄 비우기" data-confirm={`${i + 1}번째 줄을 비울까요?\n이 줄에 넣은 품목·수량·금액이 지워지고, 되돌릴 수 없어 다시 넣어야 합니다.`} className="size-10 rounded-md text-[var(--muted)] hover:text-[var(--danger)]" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : [empty(++seed.current)]))}>
                       ✕
                     </button>
                   </td>

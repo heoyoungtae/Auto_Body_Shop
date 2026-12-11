@@ -98,14 +98,14 @@ export function DeviceMemory() {
           <li key={r.i} className="flex min-h-10 items-center gap-2">
             <span>{MEMS[r.i].label}</span>
             <span className="ml-auto text-[var(--muted)]">{r.value}</span>
-            <button type="button" className="inline-flex size-9 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--danger)]" title="지우기" aria-label={`${MEMS[r.i].label} 지우기`} onClick={() => drop(r.keys)}>
+            <button type="button" className="inline-flex size-9 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--danger)]" title="지우기" aria-label={`${MEMS[r.i].label} 지우기`} data-confirm={`이 기기가 기억해 둔 ‘${MEMS[r.i].label}’을(를) 지울까요?\n지운 값은 되돌릴 수 없고, 다음에 쓰면 다시 기억합니다.`} onClick={() => drop(r.keys)}>
               🗑
             </button>
           </li>
         ))}
       </ul>
       <div className="mt-2 flex justify-end">
-        <button type="button" className="rounded-md border border-[var(--line-strong)] px-3 py-1.5 text-sm hover:bg-[var(--surface-2)]" onClick={() => drop(rows.flatMap((r) => r.keys))}>
+        <button type="button" className="rounded-md border border-[var(--line-strong)] px-3 py-1.5 text-sm hover:bg-[var(--surface-2)]" data-confirm={"이 기기가 기억해 둔 것을 전부 지울까요?\n지운 값은 되돌릴 수 없고, 다음에 쓰면 다시 기억합니다."} onClick={() => drop(rows.flatMap((r) => r.keys))}>
           전부 지우기
         </button>
       </div>

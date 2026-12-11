@@ -118,7 +118,7 @@ export default async function MyMorePage({ searchParams }: { searchParams: Promi
             {consent.agreed && (
               <form action={consentAction}>
                 <input type="hidden" name="agree" value="no" />
-                <SubmitButton variant="secondary" full>
+                <SubmitButton variant="secondary" full confirm={"내 기록 이용 동의를 철회하고, 내가 적은 기록(주유·정비 메모 등)을 모두 지웁니다.\n지운 기록은 되돌릴 수 없습니다."}>
                   동의 철회(내가 적은 기록 모두 지우기)
                 </SubmitButton>
               </form>
