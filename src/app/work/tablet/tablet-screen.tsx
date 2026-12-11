@@ -197,10 +197,9 @@ export function TabletScreen(p: {
   // 즉시 찾기(대표 2026-12-11 "거르기 버튼 옆에 즉시찾기 칸"): 치는 대로 차량번호·차종·색·파츠·작업·작업자로 거름(작업 보드 찾기 칸과 같은 규칙)
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(p.error ? { ok: false, text: p.error } : p.notice ? { ok: true, text: p.notice } : null);
-  const formRef = useRef<HTMLFormElement>(null);
   const clearRef = useRef<HTMLFormElement>(null);
-  const fields = useRef<{ intent: string; woId: string; cellId: string; workplaceId: string }>({ intent: "", woId: "", cellId: "", workplaceId: "" });
-  const [, force] = useState(0);
+  // 누르는 중(서버 답 기다림): 같은 칸 두 번 누름 막기
+  const busy = useRef(false);
   const [installEvt, setInstallEvt] = useState<BIP | null>(null);
   const [standalone, setStandalone] = useState(false);
   const open = !!(pick || pinFor || faceFor || enrolling || gear || report || est);
@@ -292,10 +291,19 @@ export function TabletScreen(p: {
     };
   }, [p.fullscreen, p.phone]);
 
+  // 칸 누름: 화면을 새로 열지 않고 결과만 받아 그 자리에서 값만 바꾼다(스크롤 그대로, 대표 2026-12-11)
   const submit = (intent: string, car: TCar, cell: TCell, workplaceId = "") => {
-    fields.current = { intent, woId: car.id, cellId: cell.id, workplaceId };
-    force((n) => n + 1);
-    requestAnimationFrame(() => formRef.current?.requestSubmit());
+    if (busy.current) return;
+    busy.current = true;
+    tapAction({ intent, woId: car.id, cellId: cell.id, workplaceId, phone: !!p.phone })
+      .then((r) => {
+        setMsg(r);
+        router.refresh();
+      })
+      .catch(() => setMsg({ ok: false, text: "서버와 연결되지 않았습니다. 잠시 뒤 다시 누르세요" }))
+      .finally(() => {
+        busy.current = false;
+      });
   };
 
   const onTap = (car: TCar, cell: TCell, part: string) => {
@@ -337,13 +345,6 @@ export function TabletScreen(p: {
 
   return (
     <div className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--fg)] select-none" style={{ zoom: FONT_ZOOM[look.font], rowGap: 0 }}>
-      <form ref={formRef} action={tapAction} className="hidden">
-        <input type="hidden" name="intent" value={fields.current.intent} />
-        <input type="hidden" name="woId" value={fields.current.woId} />
-        <input type="hidden" name="cellId" value={fields.current.cellId} />
-        <input type="hidden" name="workplaceId" value={fields.current.workplaceId} />
-        {p.phone && <input type="hidden" name="phone" value="1" />}
-      </form>
       <form ref={clearRef} action={pickWorkerAction} className="hidden">
         <input type="hidden" name="worker" value="" />
       </form>
@@ -360,7 +361,6 @@ export function TabletScreen(p: {
           sub={me?.skills.length ? `할 수 있는 작업 ${me.skills.join("·")}` : "작업자"}
           blocked={!!p.blocked}
           onGear={() => setGear(true)}
-          msg={msg}
           color={color}
           onTap={onTap}
           onUndo={(car, c) => submit("unstart", car, c)}
@@ -457,12 +457,6 @@ export function TabletScreen(p: {
             )}
           </div>
         </div>
-        {msg && (
-          <p role="status" className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm ${msg.ok ? "border-[var(--ok)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>
-            {msg.text}
-          </p>
-        )}
-
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pb-6">
           {list.length === 0 && <p className="py-12 text-center text-[var(--muted)]">{words.length ? `'${q.trim()}'에 맞는 차가 없습니다` : p.cars.length ? "지금 내가 할 수 있는 차가 없습니다('전체'를 누르면 모두 봅니다)" : "진행 중인 파츠×작업 지시서가 없습니다"}</p>}
           {list.map((car, i) => (
@@ -743,6 +737,14 @@ export function TabletScreen(p: {
           </p>
         </Dialog>
       )}
+      {/* 안내 띠: 목록을 밀지 않게 화면 아래에 떴다 사라짐(대표 2026-12-11 스크롤 튐) */}
+      {msg && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[99] flex justify-center px-4">
+          <p role="status" className={`max-w-[90%] rounded-xl border-2 bg-[var(--surface)] px-4 py-2 text-[15px] font-semibold shadow-lg ${msg.ok ? "border-[var(--ok)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>
+            {msg.text}
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -946,7 +948,6 @@ function PhoneBody(p: {
   name: string;
   sub: string;
   blocked: boolean;
-  msg: { ok: boolean; text: string } | null;
   color: (n: string | null) => string;
   onTap: (car: TCar, c: TCell, part: string) => void;
   onUndo: (car: TCar, c: TCell) => void;
@@ -981,11 +982,6 @@ function PhoneBody(p: {
               </form>
             )}
           </div>
-        )}
-        {p.msg && (
-          <p role="status" className={`rounded-lg border px-3 py-1.5 text-sm ${p.msg.ok ? "border-[var(--ok)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>
-            {p.msg.text}
-          </p>
         )}
         {p.cars.length === 0 && <p className="py-12 text-center text-[var(--muted)]">{p.total ? "지금 내가 할 수 있는 차가 없습니다" : "진행 중인 파츠×작업 지시서가 없습니다"}</p>}
         {p.cars.map((car) => {
