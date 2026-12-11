@@ -1,5 +1,5 @@
 // 작업 보드 태블릿 모양(대표 2026-12-11 "태블릿 형식으로 정돈"): 차마다 파츠를 한 줄씩, 작업은 칸으로 나눈 격자.
-// 칸: 끝 = 초록+✓+작업자, 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸(+기다린 시간), 내가 시작할 수 있는 칸 = 파란 테두리, 공정 없음 = 흐린 빈 칸.
+// 칸: 끝 = 초록+✓+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸(+기다린 시간), 내가 시작할 수 있는 칸 = 파란 테두리, 공정 없음 = 흐린 빈 칸.
 // 열 제목: 작업 이름 + 원활·주의·정체 입 모양(바탕색은 제목에만). 관제 차 칸은 점선(보기만).
 // 찾기 칸(board-find)이 tr[data-car]·[data-chip]을 보므로 차 하나 = 표 한 줄, 파츠 줄은 칸 안에서 같은 높이로 쌓는다.
 import Link from "next/link";
@@ -16,7 +16,6 @@ type Actor = Parameters<typeof chipAction>[0] & { id: string };
 const LEVEL_COLOR: Record<JamLevel, string> = { ok: "#22a05a", warn: "#d99a1e", jam: "#e0534a" };
 const LEVEL_BG: Record<JamLevel, string> = { ok: "rgb(22 163 74 / 0.10)", warn: "rgb(234 179 8 / 0.18)", jam: "rgb(220 38 38 / 0.13)" };
 const LEVEL_WORD: Record<JamLevel, string> = { ok: "원활", warn: "주의", jam: "정체" };
-const PERSON = ["#f0b45a", "#6aa8ff", "#5fcf86", "#c79bff", "#f2837a", "#5fd3d3", "#ff9fc8"];
 const NOW_BG = "#f0b45a";
 const SHORT: Record<string, string> = { sheet: "판금", paint: "도장" };
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
@@ -54,9 +53,6 @@ export function BoardGrid({
   /** 결과보고서 요약(수리 건 id → 테크베이·요청 항목 수·미입력 수·사진 수) */
   reports: Map<string, { techbay: boolean; items: number; none: number; media: number }>;
 }) {
-  // 작업자 색(태블릿과 같은 차례): 이름 처음 나온 차례대로
-  const names = [...new Set(cars.flatMap((c) => c.cells.map((x) => x.assigneeName).filter((n): n is string => !!n)))];
-  const color = (n: string | null) => (n ? PERSON[names.indexOf(n) % PERSON.length] : "transparent");
   const all = cars.flatMap((c) => c.cells.map((x) => ({ x, a: chipAction(user, x, c.rsc) })));
   const count = {
     now: all.filter(({ x }) => x.startedAt && !x.endedAt).length,
@@ -142,7 +138,7 @@ export function BoardGrid({
                         {parts.map((p) => {
                           const x = c.cells.find((y) => (y.part ?? "차 전체") === p && y.process === t);
                           return x ? (
-                            <Cell key={p} car={c} c={x} part={p} act={chipAction(user, x, c.rsc)} back={back} wait={jam?.wait.get(x.id)} color={color} now={now} jamCfg={jamCfg} />
+                            <Cell key={p} car={c} c={x} part={p} act={chipAction(user, x, c.rsc)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
                           ) : (
                             <div key={p} className="h-9 rounded-lg border border-[var(--line)] opacity-60" aria-hidden />
                           );
@@ -213,7 +209,6 @@ function Cell({
   act,
   back,
   wait,
-  color,
   now,
   jamCfg,
 }: {
@@ -223,7 +218,6 @@ function Cell({
   act: "start" | "finish" | "none";
   back: string;
   wait?: number;
-  color: (n: string | null) => string;
   now: Date;
   jamCfg: JamCfg;
 }) {
@@ -242,14 +236,8 @@ function Cell({
   const body = (
     <>
       {big && <span className="text-[17px] font-extrabold leading-none tabular-nums" style={{ color: bigColor }}>{big}</span>}
-      {who && (
-        <span
-          className="inline-block max-w-full truncate whitespace-nowrap rounded-full px-1.5 text-xs font-bold leading-[18px]"
-          style={{ ...(c.startedAt && !c.endedAt ? { background: "#0f1115", color: "#fff" } : { background: "var(--surface)", color: "var(--text)" }), boxShadow: `0 0 0 2px ${color(c.assigneeName)}` }}
-        >
-          {who}
-        </span>
-      )}
+      {/* 이름은 타원 없이 글씨만(대표 2026-12-11 "타원이 가독성 떨어짐") */}
+      {who && <span className="min-w-0 truncate text-sm font-semibold">{who}</span>}
     </>
   );
   const cls =
