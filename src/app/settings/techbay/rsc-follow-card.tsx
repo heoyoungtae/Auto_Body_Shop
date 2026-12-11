@@ -45,7 +45,6 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
           </div>
           <RadioRow help="rsc.followPhotos" name="photos" options={ONOFF} defaultValue={o.photos ? "1" : "0"} />
           <div className="flex flex-wrap gap-3">
-            <NumberField help="rsc.photoEvery" name="photoEvery" unit="분" min={10} max={240} required defaultValue={o.photoEvery} />
             <NumberField help="rsc.photoKeepMonths" name="photoKeepMonths" unit="개월" min={0} max={24} required defaultValue={o.photoKeepMonths} />
             <NumberField help="rsc.photoEdge" name="photoEdge" unit="칸" min={1200} max={4000} required defaultValue={o.photoEdge} />
             <NumberField help="rsc.photoMargin" name="photoMargin" unit="분" min={0} max={120} required defaultValue={o.photoMargin} />
@@ -94,7 +93,7 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
         <ul className="text-sm">
           <li>따라가기: {o.on ? "켬" : "끔"} · {o.every}분마다 · {o.fallbackHours}시간 못 읽으면 자동 배정으로</li>
           <li>
-            결과보고서 사진 받기: {o.photos ? `켬 · ${o.photoEvery}분마다` : "끔"} · 원본 {o.photoKeepMonths ? `출고 뒤 ${o.photoKeepMonths}개월 보관 후` : "받을 때 바로"} 긴 쪽 {o.photoEdge}칸으로 줄임 · 작업 끝난 뒤 {o.photoMargin}분까지 찍은 사진은 그 작업 사진 · {o.photoBurst}분 안 몰아 누른 관제 시각은 안 씀
+            결과보고서 사진 받기: {o.photos ? "켬 · 주문 상태 읽기가 바뀐 것을 찾을 때만" : "끔"} · 원본 {o.photoKeepMonths ? `출고 뒤 ${o.photoKeepMonths}개월 보관 후` : "받을 때 바로"} 긴 쪽 {o.photoEdge}칸으로 줄임 · 작업 끝난 뒤 {o.photoMargin}분까지 찍은 사진은 그 작업 사진 · {o.photoBurst}분 안 몰아 누른 관제 시각은 안 씀
           </li>
           {tasks.map((t) => (
             <li key={t}>

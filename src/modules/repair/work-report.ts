@@ -24,20 +24,29 @@ const toResult = (r: string | undefined) => (!r ? "" : /부품|pending/i.test(r)
 
 export const mayReport = (a: Actor) => can(a, "work.do") || can(a, "work.assign");
 
+/** 테크베이 차 항목: 확인한 요청 줄(상품화 앱 결과 미리 채움), 확인한 줄이 없으면 상품화 앱 항목 그대로 */
+export function techbayItems(o: { checked: unknown; payload: unknown }): WorkReportItem[] {
+  const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip);
+  const live = ((o.payload as { live?: { report?: { items?: LiveItem[] } } } | null)?.live?.report?.items ?? []) as LiveItem[];
+  const fromLines = lines.map((l) => {
+    const m = live.find((x) => (l.ext && x.hashId === l.ext) || x.content.trim() === l.text.trim());
+    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [] };
+  });
+  return fromLines.length ? fromLines : live.map((x, i) => ({ key: `sp:${x.hashId ?? i}`, no: i + 1, type: x.type ?? "", content: x.content, result: toResult(x.result), memo: x.memo ?? "", media: [] }));
+}
+
+/** 상품화 앱 항목(hash_id·글) → 우리 결과보고서 항목 열쇠 */
+export function itemKeyOf(o: { checked: unknown }, it: { hashId?: string; content: string }, items: readonly WorkReportItem[]): string | null {
+  const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip);
+  const l = lines.find((x) => !!it.hashId && x.ext === it.hashId) ?? lines.find((x) => x.text.trim() === it.content.trim());
+  const key = l ? `req:${l.no}` : it.hashId ? `sp:${it.hashId}` : null;
+  return key && items.some((i) => i.key === key) ? key : null;
+}
+
 /** 항목 원본: 테크베이 = 확인한 요청 줄(상품화 앱 결과 미리 채움), 일반 = 진단 부위 */
 async function sourceItems(db: Db, roId: string): Promise<{ techbay: boolean; items: WorkReportItem[] }> {
   const o = await techbayOrderOfRo(db, roId);
-  if (o) {
-    const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip);
-    const live = ((o.payload as { live?: { report?: { items?: LiveItem[] } } } | null)?.live?.report?.items ?? []) as LiveItem[];
-    const fromLines = lines.map((l) => {
-      const m = live.find((x) => (l.ext && x.hashId === l.ext) || x.content.trim() === l.text.trim());
-      return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [] };
-    });
-    // 확인한 줄이 없으면 상품화 앱 항목 그대로
-    const items = fromLines.length ? fromLines : live.map((x, i) => ({ key: `sp:${x.hashId ?? i}`, no: i + 1, type: x.type ?? "", content: x.content, result: toResult(x.result), memo: x.memo ?? "", media: [] }));
-    return { techbay: true, items };
-  }
+  if (o) return { techbay: true, items: techbayItems(o) };
   const ds = await db.select({ id: roDamage.id, seq: roDamage.seq, part: roDamage.part, subPart: roDamage.subPart }).from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
   return { techbay: false, items: ds.map((d) => ({ key: `dmg:${d.id}`, no: d.seq, type: "", content: [partLabel(d.part), d.subPart].filter(Boolean).join(" "), result: "", memo: "", media: [] })) };
 }
@@ -153,6 +162,7 @@ export async function removeReportMedia(db: Db, actor: Actor, by: string, roId: 
   const it = row?.items.find((i) => i.key === key);
   const m = it?.media.find((x) => x.path === path);
   if (!row || !it || !m) throw new UserError("사진을 찾지 못했습니다");
+  if (m.src === "sp") throw new UserError("상품화 앱에서 테크베이 쪽이 올린 사진은 상품화 앱에서 뺍니다(빼면 다음 동기화 때 여기서도 빠짐)");
   if (m.by !== by && !can(actor, "work.assign")) throw new UserError("올린 사람(또는 공장장)만 뺍니다");
   // 이미 상품화 앱에 보낸 사진이면 그 번호를 남겨 다음 보내기 때 그쪽 결과보고서에서도 뺀다(대표 2026-12-11 "동기화")
   const sent = m.spId !== undefined;
@@ -173,5 +183,52 @@ export async function reportSummaries(db: Db, roIds: string[]) {
     const r = await loadWorkReport(db, id).catch(() => null);
     if (r) out.set(id, { techbay: r.techbay, items: r.items.length, none: r.items.filter((i) => !i.result).length, media: r.items.reduce((n, i) => n + i.media.length, 0) });
   }
+  return out;
+}
+
+/** 상품화 앱 파일 번호 가운데 우리가 올린 것(보낸 것·보낸 뒤 뺀 것). 받아 오기에서 다시 받지 않는다 */
+export function ourSpIds(items: readonly WorkReportItem[]): Set<string> {
+  const out = new Set<string>();
+  for (const i of items) {
+    for (const m of i.media) if (m.spId !== undefined && m.src !== "sp") out.add(String(m.spId));
+    for (const d of i.spDrop ?? []) out.add(String(d));
+  }
+  return out;
+}
+
+export type SpMediaIn = { key: string; path: string; kind: "photo" | "video"; spId: string; takenAt: Date | null };
+/**
+ * 상품화 앱에서 받아 온 사진·동영상을 결과보고서 항목에 더한다(대표 2026-12-11 "상호 동기화"). 같은 번호는 한 번만.
+ * 결과보고서가 아직 없으면 만든다. 결과·특이사항·version 은 건드리지 않는다(작업자 저장과 겹치지 않게)
+ */
+export async function addSpMedia(db: Db, roId: string, add: readonly SpMediaIn[], now = new Date()) {
+  if (!add.length) return 0;
+  await ensureRow(db, roId);
+  const [fresh] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
+  const have = new Set(fresh.items.flatMap((i) => i.media.map((m) => String(m.spId ?? ""))));
+  let n = 0;
+  const items = fresh.items.map((i) => {
+    const mine = add.filter((a) => a.key === i.key && !have.has(a.spId));
+    if (!mine.length) return i;
+    n += mine.length;
+    return { ...i, media: [...i.media, ...mine.map((a) => ({ path: a.path, kind: a.kind, at: now.toISOString(), by: "", takenAt: a.takenAt?.toISOString() ?? null, spId: a.spId, src: "sp" as const }))] };
+  });
+  if (n) await db.update(workReport).set({ items }).where(eq(workReport.repairOrderId, roId));
+  return n;
+}
+
+/** 상품화 앱에서 빠진 파일 번호를 결과보고서에서도 뺀다(받아 온 것·우리가 보낸 것 모두). 뺀 경로 */
+export async function dropSpMedia(db: Db, roId: string, gone: ReadonlySet<string>): Promise<string[]> {
+  if (!gone.size) return [];
+  const [r] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
+  if (!r) return [];
+  const out: string[] = [];
+  const items = r.items.map((i) => {
+    const keep = i.media.filter((m) => !(m.spId !== undefined && gone.has(String(m.spId))));
+    if (keep.length === i.media.length) return i;
+    out.push(...i.media.filter((m) => !keep.includes(m)).map((m) => m.path));
+    return { ...i, media: keep };
+  });
+  if (out.length) await db.update(workReport).set({ items }).where(eq(workReport.repairOrderId, roId));
   return out;
 }

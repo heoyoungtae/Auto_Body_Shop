@@ -9,7 +9,10 @@ import type { Db } from "@/db/client";
 import { estimate, estimateLine, photoMeta, portalOrder, repairOrder, repairStatement, roDamage, workStep } from "@/db/schema";
 import { createWorkOrder } from "@/modules/repair/work";
 import { techbayLogin, techbayRequestCode } from "@/modules/partner/service";
-import { fillPhotoTimes, importResultPhotos, placeOf, placeOldPhotos, shrinkOldPhotos, shrinkPhoto } from "@/modules/partner/result-photos";
+import { fillPhotoTimes, importResultPhotos, placeOf, placeOldPhotos, planMediaSync, shrinkOldPhotos, shrinkPhoto } from "@/modules/partner/result-photos";
+import { resultCounts } from "@/modules/partner/techbay";
+import { removeReportMedia } from "@/modules/repair/work-report";
+import { workReport } from "@/db/schema";
 import { photoRecords, setPhotoStage } from "@/modules/repair/photo-records";
 import { FOLLOW_DEFAULTS } from "@/modules/partner/rsc-follow-state";
 import { readStored } from "@/modules/platform/storage";
@@ -70,6 +73,20 @@ describe("사진 놓을 곳", () => {
   });
 });
 
+describe("바뀐 것 가리기", () => {
+  it("옛 차례 열쇠로 받은 파일은 번호 열쇠로 옮기고 다시 받지 않는다", () => {
+    const rep = { items: [{ hashId: "ha", content: "x", media: [{ id: "7", kind: "photo" as const, url: "https://s/7.jpg" }, { id: "8", kind: "photo" as const, url: "https://s/8.jpg" }] }] };
+    const p = planMediaSync(rep, { "0:0": "wo/a.jpg", "m:9": "wo/gone.jpg" }, new Set(["8"]));
+    expect(p.rename.map(([a, x]) => [a, x.key])).toEqual([["0:0", "m:7"]]);
+    expect(p.fresh).toEqual([]);
+    expect(p.ours).toEqual(["m:8"]);
+    expect(p.gone).toEqual(["m:9"]);
+  });
+  it("결과보고서가 통째로 비어 보이면 빠짐으로 보지 않는다", () => {
+    expect(planMediaSync({ items: [] }, { "m:9": "wo/a.jpg" }, new Set()).gone).toEqual([]);
+  });
+});
+
 describe("사진 줄이기", () => {
   it("긴 쪽을 정한 칸으로 줄이고, 이미 작으면 그대로", async () => {
     const small = await shrinkPhoto(new Uint8Array(await bigJpg()), 2400);
@@ -81,24 +98,33 @@ describe("사진 줄이기", () => {
 
 describe("결과보고서 사진 받기", () => {
   /** 테크베이 흉내: 결과보고서(상태·요청 줄별 사진·전체 사진)와 사진 파일 */
-  async function setup(ext = "o1", jpgOf?: (url: string) => Uint8Array) {
+  /** ids = 파일마다 상품화 앱 파일 번호를 붙인다(주소 끝 이름 = 번호). 동영상은 주소가 .mp4 */
+  async function setup(ext = "o1", jpgOf?: (url: string) => Uint8Array, ids = false) {
     const jpg = await bigJpg();
     const st = { status: "reception_completed", items: [["https://s3.example.com/a1.jpg"], ["https://s3.example.com/b1.jpg"]], whole: ["https://s3.example.com/w.jpg"] };
     const got: string[] = [];
+    let details = 0;
+    const idOf = (u: string) => u.split("/").pop()!.replace(/\.\w+$/, "");
+    const file = (u: string) => (u.endsWith(".mp4") ? { ...(ids ? { id: idOf(u) } : {}), type: "video", video_url: u } : { ...(ids ? { id: idOf(u) } : {}), type: "image", image_url: u });
+    const det = () => ({
+      status: st.status,
+      car: { car_number: "12가3456" },
+      groups: [{ type_display: "외판", items: [{ hash_id: "ha", content: "앞범퍼 도색", result: "completed", result_media_files: st.items[0].map(file) }, { hash_id: "hb", content: "뒤범퍼 도색", result: "", result_media_files: st.items[1].map(file) }] }],
+      result: { images: st.whole.map(file) },
+    });
+    const mp4 = Uint8Array.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]);
     const f = (async (url: string) => {
       const u = String(url);
       const json = (body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json", ...headers } });
       if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
       if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": "sessionid=abc; Path=/" });
-      if (u.includes(`/reconditioning_orders/${ext}/`))
-        return json({
-          status: st.status,
-          car: { car_number: "12가3456" },
-          groups: [{ type_display: "외판", items: [{ hash_id: "ha", content: "앞범퍼 도색", result: "completed", result_media_files: st.items[0].map((x) => ({ type: "image", image_url: x })) }, { hash_id: "hb", content: "뒤범퍼 도색", result: "", result_media_files: st.items[1].map((x) => ({ type: "image", image_url: x })) }] }],
-          result: { images: st.whole },
-        });
+      if (u.includes(`/reconditioning_orders/${ext}/`)) {
+        details++;
+        return json(det());
+      }
       if (u.startsWith("https://s3.example.com/")) {
         got.push(u);
+        if (u.endsWith(".mp4")) return new Response(Buffer.from(mp4), { status: 200, headers: { "Content-Type": "video/mp4" } });
         return new Response(Buffer.from(jpgOf ? jpgOf(u) : jpg), { status: 200, headers: { "Content-Type": "image/jpeg" } });
       }
       return json({});
@@ -122,7 +148,14 @@ describe("결과보고서 사진 받기", () => {
     const target = work[Math.floor(work.length / 2)];
     const last = work.at(-1)!;
     for (const s of steps) await db.update(workStep).set({ lineIds: s.id === target.id ? lines : [] }).where(eq(workStep.id, s.id));
-    return { st, got, f, roId, poId: po.id, woId: wo.id, target, last };
+    /** 주문 상태 읽기 흉내: 결과보고서를 읽어 live 에 저장(받기는 이것이 새로 읽은 뒤에만 움직인다) */
+    const stateRead = async (at: Date) => {
+      const c = resultCounts(det());
+      const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, po.id));
+      const live = { status: st.status, label: "", at: at.toISOString(), readAt: at.toISOString(), report: { pending: c.pending, fail: c.fail, done: c.done, items: c.items, images: c.images, ...(c.wholeMedia ? { wholeMedia: c.wholeMedia } : {}), whole: true } };
+      await db.update(portalOrder).set({ payload: { ...((cur?.payload ?? {}) as object), live } }).where(eq(portalOrder.id, po.id));
+    };
+    return { st, got, f, roId, poId: po.id, woId: wo.id, target, last, stateRead, details: () => details };
   }
   const photosOf = async (stepId: string) => (await db.select({ photos: workStep.photos }).from(workStep).where(eq(workStep.id, stepId)))[0].photos;
   const payloadOf = async (poId: string) => (await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, poId)))[0].payload as Record<string, unknown>;
@@ -130,31 +163,79 @@ describe("결과보고서 사진 받기", () => {
   it("작업 중에도 받고, 요청 줄 사진은 그 부위 공정에, 나머지는 마지막 공정에. 받은 사진은 다시 받지 않는다", async () => {
     const x = await setup();
     expect(x.target.id).not.toBe(x.last.id);
+    // 상태 읽기 전에는 아무것도 하지 않는다(따로 정한 간격 없음)
+    expect(await importResultPhotos(db, now, x.f)).toBe(0);
+    await x.stateRead(now);
     expect(await importResultPhotos(db, now, x.f)).toBe(3);
     expect((await photosOf(x.target.id)).length).toBe(1);
     expect((await photosOf(x.last.id)).length).toBe(2); // 전체 사진 + 짝 없는 요청(hb)
     expect((await payloadOf(x.poId)).mediaSaved).toBeUndefined(); // 아직 상품화 완료 전
-    // 정한 간격(30분) 전에는 다시 읽지 않는다
+    // 상태 읽기가 다시 읽기 전에는 다시 보지 않는다
     expect(await importResultPhotos(db, min(10), x.f)).toBe(0);
     // 새 사진이 올라오면 그것만, 12장 제한 없이
     x.st.items[0].push(...Array.from({ length: 13 }, (_, i) => `https://s3.example.com/a${i + 2}.jpg`));
     x.st.status = "completed";
     x.got.length = 0;
+    await x.stateRead(min(31));
     expect(await importResultPhotos(db, min(31), x.f)).toBe(13);
     expect(x.got.length).toBe(13);
     expect((await photosOf(x.target.id)).length).toBe(14);
     expect((await payloadOf(x.poId)).mediaSaved).toBeTruthy();
+    await x.stateRead(min(90));
     expect(await importResultPhotos(db, min(90), x.f)).toBe(0);
+  });
+
+  it("파일 번호로 바뀐 것만: 동영상도 받고, 바뀐 게 없으면 상품화 앱을 읽지 않고, 우리가 보낸 것은 되받지 않고, 빠진 것은 우리 쪽에서도 뺀다", async () => {
+    const x = await setup("o5", undefined, true);
+    x.st.items[0].push("https://s3.example.com/v1.mp4");
+    await x.stateRead(now);
+    expect(await importResultPhotos(db, now, x.f)).toBe(4);
+    expect(x.details()).toBe(1);
+    const rep = async () => (await db.select().from(workReport).where(eq(workReport.repairOrderId, x.roId)))[0].items;
+    const a = (await rep()).find((i) => i.key === "req:1")!;
+    expect(a.media.map((m) => [m.kind, m.spId, m.src])).toEqual([
+      ["photo", "a1", "sp"],
+      ["video", "v1", "sp"],
+    ]);
+    expect((await photosOf(x.target.id)).length).toBe(1); // 동영상은 공정 칸(사진 목록)에 넣지 않는다
+    // 상태 읽기가 다시 읽었어도 바뀐 게 없으면 상품화 앱 상세를 읽지 않는다
+    await x.stateRead(min(30));
+    expect(await importResultPhotos(db, min(30), x.f)).toBe(0);
+    expect(x.details()).toBe(1);
+    // 우리가 보낸 사진(번호 o1)이 그쪽에 붙어도 되받지 않는다
+    const items = await rep();
+    await db.update(workReport).set({ items: items.map((i) => (i.key === "req:1" ? { ...i, media: [...i.media, { path: "report/x/mine.jpg", kind: "photo" as const, at: now.toISOString(), by: ids.tech, spId: "o1" }] } : i)) }).where(eq(workReport.repairOrderId, x.roId));
+    x.st.items[0].push("https://s3.example.com/o1.jpg");
+    x.got.length = 0;
+    await x.stateRead(min(60));
+    expect(await importResultPhotos(db, min(60), x.f)).toBe(0);
+    expect(x.got).toEqual([]);
+    // 상품화 앱에서 a1 을 빼면 결과보고서·공정 칸에서도 빠진다
+    const a1 = a.media[0].path;
+    x.st.items[0] = x.st.items[0].filter((u) => !u.endsWith("a1.jpg"));
+    await x.stateRead(min(90));
+    await importResultPhotos(db, min(90), x.f);
+    expect((await rep()).find((i) => i.key === "req:1")!.media.map((m) => m.spId)).toEqual(["v1", "o1"]);
+    expect(await photosOf(x.target.id)).not.toContain(a1);
+    // 받아 온 것은 우리 앱에서 빼지 못한다
+    await expect(removeReportMedia(db, { id: ids.manager, roles: ["plant_manager"] }, ids.manager, x.roId, "req:1", a.media[1].path)).rejects.toThrow(/상품화 앱/);
+    // 사진 기록: 줄 = 상품화 요청 항목, 결과·사진·동영상 수
+    const rows = (await photoRecords(db, "all", { margin: 15, burst: 3 })).filter((r) => r.roId === x.roId);
+    const r1 = rows.find((r) => r.label.startsWith("요1"))!;
+    expect(r1.sp).toMatchObject({ result: "done", photos: 1, videos: [a.media[1].path] });
+    expect(rows.some((r) => r.label === "결과보고서 전체")).toBe(true);
   });
 
   it("원본 보관 0개월이면 받을 때 바로 줄인다. 기간이 지나면 원본을 줄인다", async () => {
     const x = await setup();
+    await x.stateRead(now);
     await importResultPhotos(db, now, x.f, { ...FOLLOW_DEFAULTS, photoKeepMonths: 0, photoEdge: 1600 });
     const p = (await photosOf(x.target.id))[0];
     expect((await sharp(await readStored(p)).metadata()).width).toBe(1600);
 
     const y = await setup("o2");
     y.st.status = "completed";
+    await y.stateRead(now);
     await importResultPhotos(db, now, y.f);
     const orig = (await photosOf(y.target.id))[0];
     expect((await sharp(await readStored(orig)).metadata()).width).toBe(3000);
@@ -168,6 +249,7 @@ describe("결과보고서 사진 받기", () => {
   it("예전에 마지막 공정에 몰아 둔 사진은 요청 줄별 공정으로 한 번 옮긴다", async () => {
     const x = await setup();
     x.st.status = "completed";
+    await x.stateRead(now);
     await importResultPhotos(db, now, x.f);
     // 예전 방식처럼 모두 마지막 공정으로 되돌리고 '놓음' 표시를 지운다
     const a = await photosOf(x.target.id);
@@ -190,6 +272,7 @@ describe("결과보고서 사진 받기", () => {
     const kst = (h: number, m = 0) => new Date(Date.UTC(2026, 10, 10, h - 9, m));
     for (const [i, s] of steps.filter((s) => s.process !== "rework").entries()) await db.update(workStep).set({ startedAt: kst(9, i * 10), endedAt: i === 0 ? kst(9, 40) : kst(11, 30 + i) }).where(eq(workStep.id, s.id));
     await db.update(workStep).set({ startedAt: kst(10), endedAt: kst(11) }).where(eq(workStep.id, x.target.id));
+    await x.stateRead(now);
     expect(await importResultPhotos(db, now, x.f)).toBe(3);
     // 입고·진단 사진(우리 앱에서 올림)도 기록된다
     const metas = (await db.select().from(photoMeta)).filter((m) => m.src === "techbay");

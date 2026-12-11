@@ -7,7 +7,7 @@ import { PHOTO_KINDS, photoRecordsList } from "@/modules/listq/defs/repair";
 import { can } from "@/modules/auth/permissions";
 import { seoulDateTime } from "@/modules/platform/time";
 import { FIX_STAGES, GROUP_LABEL, GROUPS, STAGES, WORK_STAGES, type Stage } from "@/modules/repair/photo-stage";
-import { pairOf, type RecRow } from "@/modules/repair/photo-records";
+import { pairOf, spResultLabel, type RecRow } from "@/modules/repair/photo-records";
 import { requireUser } from "../../_lib/session";
 import { ListBar, ListPager } from "../../_list-bar";
 import { Badge, Card, Empty, PageTitle } from "../../_ui";
@@ -23,7 +23,24 @@ const seg = "inline-flex max-w-full flex-wrap overflow-hidden rounded-md border 
 const segItem = (on: boolean) => `-mr-px -mb-px inline-flex h-11 items-center justify-center whitespace-nowrap border-r border-b border-[var(--line-strong)] px-3 text-sm max-sm:flex-auto ${on ? "bg-[var(--accent)] font-semibold text-[var(--accent-fg)]" : "hover:bg-[var(--surface-2)]"}`;
 const ICON = (on: boolean) => `inline-flex h-9 w-9 items-center justify-center rounded-md border text-base ${on ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]" : "border-[var(--line-strong)] hover:bg-[var(--surface-2)]"}`;
 
+const SP_TONE: Record<string, string> = { pending: "bg-[var(--warn-soft)] text-[var(--warn)]", fail: "bg-[var(--danger-soft)] text-[var(--danger)]", done: "bg-[var(--ok-soft)] text-[var(--ok)]" };
+/** 테크베이 차: 상품화 앱 결과보고서 그대로(결과·사진·동영상·특이사항) */
+function SpCounts({ sp }: { sp: NonNullable<RecRow["sp"]> }) {
+  const chip = (n: number, label: string) => <span className={`flex justify-between rounded px-1.5 text-xs whitespace-nowrap ${n ? "bg-[var(--ok-soft)] text-[var(--ok)]" : "bg-[var(--surface-2)] text-[var(--muted)]"}`}>{label} <b className="tabular-nums">{n}</b></span>;
+  return (
+    <span className="grid grid-cols-[repeat(4,3.75rem)] gap-1" title={sp.memo ? `특이사항: ${sp.memo}` : undefined}>
+      <span className={`col-span-2 rounded px-1.5 text-center text-xs whitespace-nowrap ${SP_TONE[sp.result] ?? "bg-[var(--surface-2)] text-[var(--muted)]"}`}>
+        {spResultLabel(sp.result)}
+        {sp.memo ? " ✎" : ""}
+      </span>
+      {chip(sp.photos, "사진")}
+      {chip(sp.videos.length, "영상")}
+    </span>
+  );
+}
+
 function Counts({ r }: { r: RecRow }) {
+  if (r.sp) return <SpCounts sp={r.sp} />;
   return (
     <span className="grid grid-cols-[repeat(4,3.75rem)] gap-1">
       {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => (
@@ -49,6 +66,7 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
   const base = "/repairs/photos";
   const total = new Set(lr.all.flatMap((r) => r.photos.map((p) => p.path))).size;
   const cars = new Set(lr.all.map((r) => r.roId)).size;
+  const videos = new Set(lr.all.flatMap((r) => r.sp?.videos ?? [])).size;
   const waiting = new Set(lr.all.flatMap((r) => r.photos.filter((p) => p.wait).map((p) => p.path))).size;
   return (
     <>
@@ -82,14 +100,14 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
                   </Link>
                 ))}
               </nav>
-              <Link href={`${base}${lr.qs({ miss: q.miss ? null : "1", pg: null })}`} className={`${seg} ${segItem(!!q.miss)}`} title="입고·진단·작업·검사 중 0장인 단계가 있는 줄만">
+              <Link href={`${base}${lr.qs({ miss: q.miss ? null : "1", pg: null })}`} className={`${seg} ${segItem(!!q.miss)}`} title="입고·진단·작업·검사 중 0장인 단계가 있는 줄만(테크베이 차는 사진·동영상이 하나도 없는 항목)">
                 ⚠ 빠짐만
               </Link>
             </>
           }
         />
         <p className="-mt-2 mb-2 text-xs text-[var(--muted)]">
-          차 {cars}대 · 사진 {total.toLocaleString("ko-KR")}장(입고·검사 사진은 차마다 한 번 셈)
+          차 {cars}대 · 사진 {total.toLocaleString("ko-KR")}장(입고·검사 사진은 차마다 한 번 셈){videos > 0 && ` · 동영상 ${videos.toLocaleString("ko-KR")}개`}
           {waiting > 0 && ` · 찍은 시각 읽는 중 ${waiting.toLocaleString("ko-KR")}장(관제 따라가기 때마다 차례로 채움, 그동안 '작업 중')`}
         </p>
         {!lr.rows.length ? (
@@ -150,7 +168,7 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
                   <th className="pr-2 max-md:hidden">차종</th>
                   <th className="pr-2">부위</th>
                   <th className="pr-2 text-right">청구 금액</th>
-                  <th className="pr-2">단계별 사진</th>
+                  <th className="pr-2" title="테크베이 차는 상품화 앱 결과보고서의 결과·사진·동영상">단계별 사진 · 상품화 결과</th>
                   <th className="text-right">합계</th>
                 </tr>
               </thead>
@@ -191,7 +209,17 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
                     on && (
                       <tr key={`${r.key}:x`} className="bg-[var(--surface-2)]">
                         <td colSpan={8} className="p-2">
+                          {r.sp?.memo && <p className="mb-1.5 text-sm">특이사항: {r.sp.memo}</p>}
                           <PhotoLanes shots={shotsOf(r)} stages={STAGES} order={ORDER} workStages={FIX_STAGES} canFix={canFix} pair={{ before: p?.before?.path ?? null, after: p?.after?.path ?? null }} />
+                          {!!r.sp?.videos.length && (
+                            <p className="mt-1.5 flex flex-wrap gap-2 text-sm">
+                              {r.sp.videos.map((v, i) => (
+                                <a key={v} href={`/api/files/${v}`} target="_blank" rel="noreferrer" className="rounded border border-[var(--line-strong)] px-2 py-1 text-[var(--accent)]">
+                                  ▶ 동영상 {i + 1}
+                                </a>
+                              ))}
+                            </p>
+                          )}
                         </td>
                       </tr>
                     ),

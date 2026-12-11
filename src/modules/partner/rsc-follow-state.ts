@@ -25,8 +25,6 @@ export type FollowOpts = {
   fallbackHours: number;
   /** 상품화 앱 결과보고서 사진을 받아 작업 사진으로 둔다(작업 중에도, 요청 줄별 공정에) */
   photos: boolean;
-  /** 결과보고서 사진을 몇 분마다 읽나(차마다, 10~240분) */
-  photoEvery: number;
   /** 원본 보관 기간이 지나면 긴 쪽을 이 칸(픽셀)으로 줄인다(1200~4000) */
   photoEdge: number;
   /** 원본을 출고 뒤 몇 개월 그대로 두나(0이면 받을 때 바로 줄임, 0~24) */
@@ -39,7 +37,7 @@ export type FollowOpts = {
   /** 관제 작업자 이름 → 우리 직원 id(이름이 같으면 따로 안 적어도 됨) */
   names: Record<string, string>;
 };
-export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, photoEvery: 30, photoEdge: 2400, photoKeepMonths: 3, photoMargin: 15, photoBurst: 3, map: FOLLOW_MAP_DEFAULT, names: {} };
+export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, photoEdge: 2400, photoKeepMonths: 3, photoMargin: 15, photoBurst: 3, map: FOLLOW_MAP_DEFAULT, names: {} };
 
 /** shape: 관제 모양이 바뀌었거나 로그인을 멈춰 둔 까닭(대표 2026-12-07). 있으면 기다리지 않고 바로 우리 앱 방식으로 */
 export type FollowState = { lastTry?: string | null; lastOk?: string | null; fails?: number; lastError?: string | null; alertedAt?: string | null; shape?: string | null };

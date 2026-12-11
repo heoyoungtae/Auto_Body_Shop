@@ -453,7 +453,6 @@ export async function rscFollowSettings(db: Db, actor: Actor, input: FollowOpts)
   if (!can(actor, "settings.edit")) throw new UserError("관제 따라가기 기준은 대표가 정합니다");
   if (!Number.isInteger(input.every) || input.every < 5 || input.every > 60) throw new UserError("읽는 간격은 5~60분입니다");
   if (!Number.isInteger(input.fallbackHours) || input.fallbackHours < 1 || input.fallbackHours > 24) throw new UserError("자동 배정으로 돌아가는 시간은 1~24시간입니다");
-  if (!Number.isInteger(input.photoEvery) || input.photoEvery < 10 || input.photoEvery > 240) throw new UserError("결과보고서 사진 읽는 간격은 10~240분입니다");
   if (!Number.isInteger(input.photoEdge) || input.photoEdge < 1200 || input.photoEdge > 4000) throw new UserError("사진 줄이는 크기는 1200~4000칸입니다");
   if (!Number.isInteger(input.photoKeepMonths) || input.photoKeepMonths < 0 || input.photoKeepMonths > 24) throw new UserError("원본 보관 기간은 0~24개월입니다");
   if (!Number.isInteger(input.photoMargin) || input.photoMargin < 0 || input.photoMargin > 120) throw new UserError("사진을 작업에 넣는 여유 시간은 0~120분입니다");
@@ -468,7 +467,7 @@ export async function rscFollowSettings(db: Db, actor: Actor, input: FollowOpts)
   const users = new Set((await db.select({ id: appUser.id }).from(appUser)).map((u) => u.id));
   const names = Object.fromEntries(Object.entries(input.names).filter(([k, v]) => k.trim() && users.has(v)));
   const before = await followOpts(db);
-  const next: FollowOpts = { on: input.on, every: input.every, fallbackHours: input.fallbackHours, photos: input.photos, photoEvery: input.photoEvery, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, photoMargin: input.photoMargin, photoBurst: input.photoBurst, map, names };
+  const next: FollowOpts = { on: input.on, every: input.every, fallbackHours: input.fallbackHours, photos: input.photos, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, photoMargin: input.photoMargin, photoBurst: input.photoBurst, map, names };
   await rscPatch(db, { follow: next }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "rsc.follow_settings", entityType: "app_config", entityId: "techbay-rsc", before, after: next });
 }

@@ -3,12 +3,15 @@
 // 관제 이동 기록으로 찍은 자리를 붙인다. 직원이 고친 공정이 있으면 그것이 먼저. 읽기만 하고, 고치기는 setPhotoStage 하나.
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { customer, estimate, estimateLine, inspection, photoMeta, portalOrder, repairOrder, repairStatement, roDamage, roPhoto, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
+import { customer, estimate, estimateLine, inspection, photoMeta, portalOrder, repairOrder, repairStatement, roDamage, roPhoto, rscLog, vehicle, workOrder, workReport, workStep, type WorkReportItem } from "@/db/schema";
 import { UserError } from "@/modules/platform/errors";
 import { writeAudit } from "@/modules/platform/audit";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { partName } from "./body-map";
+import { mergeSource } from "./work-report-rules";
+import { itemKeyOf, techbayItems } from "./work-report";
+import type { ResultItem } from "@/modules/partner/techbay";
 import { FIX_STAGES, GROUPS, placeAt, stageAt, stageOf, stageOfProcess, trustSpans, type MoveLite, type Stage, type StepSpan } from "./photo-stage";
 
 export type RecPhoto = {
@@ -51,9 +54,15 @@ export type RecRow = {
   total: number;
   /** 관제 시각을 몰아 누른 칸이 있어 공정 나누기를 일부 쓰지 않음 */
   doubt: boolean;
-  /** 입고·진단·작업·검사 중 0장인 칸이 있음 */
+  /** 입고·진단·작업·검사 중 0장인 칸이 있음(테크베이 차는 사진·동영상이 하나도 없음) */
   missing: boolean;
+  /** 테크베이 차(대표 2026-12-11 "부위와 사진/동영상은 상품화 앱 내용대로"): 줄 = 상품화 요청 항목, 결과·특이사항·사진·동영상 수 */
+  sp?: { result: string; memo: string; photos: number; videos: string[] };
 };
+
+const SP_RESULT_LABEL: Record<string, string> = { pending: "부품대기", fail: "작업불가", done: "작업완료" };
+export const spResultLabel = (r: string) => SP_RESULT_LABEL[r] ?? "미입력";
+const isVideoPath = (p: string) => /\.(mp4|mov)$/i.test(p);
 
 export type RecOpts = { margin: number; burst: number };
 
@@ -87,7 +96,7 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
   const roIds = pickRos.map((r) => r.id);
   const consultIds = pickRos.map((r) => r.consultId).filter((x): x is string => !!x);
   const [tb, outs, damages, photos, wos, insp, moves, ests] = await Promise.all([
-    consultIds.length ? db.select({ c: portalOrder.consultationId }).from(portalOrder).where(and(eq(portalOrder.platform, "techbay"), inArray(portalOrder.consultationId, consultIds))) : [],
+    consultIds.length ? db.select({ c: portalOrder.consultationId, checked: portalOrder.checked, payload: portalOrder.payload }).from(portalOrder).where(and(eq(portalOrder.platform, "techbay"), inArray(portalOrder.consultationId, consultIds))) : [],
     db.select({ roId: repairStatement.repairOrderId, at: repairStatement.deliveredAt }).from(repairStatement).where(inArray(repairStatement.repairOrderId, roIds)),
     db.select().from(roDamage).where(inArray(roDamage.repairOrderId, roIds)),
     db.select({ roId: roPhoto.repairOrderId, path: roPhoto.path, slot: roPhoto.slot, damageId: roPhoto.damageId, at: roPhoto.createdAt }).from(roPhoto).where(inArray(roPhoto.repairOrderId, roIds)),
@@ -100,7 +109,8 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
     db.select({ roId: rscLog.repairOrderId, part: rscLog.partName, to: rscLog.toLoc, at: rscLog.at }).from(rscLog).where(and(eq(rscLog.kind, "move"), inArray(rscLog.repairOrderId, roIds))),
     db.select({ id: estimate.id, roId: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), ne(estimate.status, "void"))),
   ]);
-  const tbConsult = new Set(tb.map((x) => x.c));
+  const tbConsult = new Map(tb.map((x) => [x.c, x]));
+  const reports = new Map((await db.select({ roId: workReport.repairOrderId, items: workReport.items }).from(workReport).where(inArray(workReport.repairOrderId, roIds))).map((x) => [x.roId, x.items]));
   const outAt = new Map<string, Date>();
   for (const x of outs) if (x.at && (!outAt.get(x.roId) || outAt.get(x.roId)! < x.at)) outAt.set(x.roId, x.at);
   // 견적 줄: 처음 줄(root) → 진단 줄, 최신 차수 줄로 부위별 금액
@@ -117,7 +127,7 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
   const dmgOfRoot = new Map<string, string>();
   for (const l of lines) if (l.damageId) dmgOfRoot.set(root.get(l.id)!, l.damageId);
   // 사진 찍은 시각·고친 공정
-  const allPaths = [...photos.map((p) => p.path), ...wos.flatMap((s) => s.photos), ...insp.flatMap((i) => i.photos)];
+  const allPaths = [...photos.map((p) => p.path), ...wos.flatMap((s) => s.photos), ...insp.flatMap((i) => i.photos), ...[...reports.values()].flatMap((its) => its.flatMap((i) => i.media.map((m) => m.path)))];
   const meta = new Map<string, typeof photoMeta.$inferSelect>();
   for (let i = 0; i < allPaths.length; i += 1000) for (const m of await db.select().from(photoMeta).where(inArray(photoMeta.path, allPaths.slice(i, i + 1000)))) meta.set(m.path, m);
 
@@ -140,6 +150,27 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
       return { path, stage, fixed: !!fixed, at, taken: !!m?.takenAt, place: placeAt(at, mv, part), part, techbay, wait: techbay && !m, step: !!step };
     };
     const dmgs = damages.filter((d) => d.repairOrderId === r.id).sort((a, b) => a.seq - b.seq);
+    const po = r.consultId ? tbConsult.get(r.consultId) : undefined;
+    if (po) {
+      // 테크베이 차: 상품화 앱 결과보고서 항목 그대로(대표 2026-12-11)
+      const stepOf = new Map(steps.flatMap((s) => s.photos.map((p) => [p, s] as const)));
+      const base = { roId: r.id, branchId: r.branchId, docNo: r.docNo, status: r.status, inAt: r.inAt, outAt: outAt.get(r.id) ?? null, plate: r.plate, model: r.model, customerName: r.customerName, kind, doubt: trust.doubt };
+      for (const x of spRows(po, reports.get(r.id) ?? [])) {
+        const ph = x.photos
+          .map((p) => {
+            const s = stepOf.get(p.path);
+            const photo = mk(p.path, "work", s?.part ?? null, null, s ? { process: s.process, part: s.part } : undefined);
+            // 결과보고서에만 있는 사진(태블릿에서 찍음): 찍은 시각으로 공정을 가린다
+            if (!s && !photo.fixed && p.takenAt) return { ...photo, at: p.takenAt, taken: true, stage: stageAt(p.takenAt, trust.spans, o.margin).stage };
+            return photo;
+          })
+          .sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
+        const counts = Object.fromEntries((Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => [g, ph.filter((p) => (GROUPS[g] as readonly Stage[]).includes(p.stage)).length])) as RecRow["counts"];
+        const won = x.no ? dmgs.filter((d) => (d.reqNos ?? []).includes(x.no!)).reduce((n, d) => n + (wonOf.get(d.id) ?? 0), 0) : 0;
+        out.push({ ...base, key: `${r.id}:${x.key}`, damageId: null, label: x.label, won, photos: ph, counts, total: ph.length + x.videos.length, missing: ph.length + x.videos.length === 0, sp: { result: x.result, memo: x.memo, photos: ph.length, videos: x.videos } });
+      }
+      continue;
+    }
     const carPhotos: RecPhoto[] = [
       ...photos.filter((p) => p.roId === r.id && !p.damageId && p.slot !== "close").map((p) => mk(p.path, "intake", null, p.at)),
       ...insp.filter((i) => i.roId === r.id).flatMap((i) => i.photos.map((p) => mk(p, "inspect", null, null))),
@@ -209,3 +240,37 @@ export async function setPhotoStage(db: Db, actor: { id: string; roles: Role[] }
 }
 
 const sqlHas = (path: string) => sql`${workStep.photos} @> ${JSON.stringify([path])}::jsonb`;
+
+type SpRow = { key: string; no: number | null; label: string; result: string; memo: string; photos: { path: string; takenAt: Date | null }[]; videos: string[] };
+/**
+ * 테크베이 차 사진 기록 줄: 결과보고서 항목(상품화 요청 항목) 하나가 한 줄. 사진·동영상은 결과보고서 항목에 모인 것(태블릿·받아 온 것)과
+ * 예전에 받아 공정 칸에만 둔 것(받은 기록 mediaFiles 의 열쇠 → 상품화 항목)을 합친다. 결과보고서 전체 사진·짝 없는 것은 '결과보고서 전체' 줄
+ */
+export function spRows(po: { checked: unknown; payload: unknown }, saved: readonly WorkReportItem[]): SpRow[] {
+  const items = mergeSource([...saved], techbayItems(po));
+  const pl = (po.payload ?? {}) as { mediaFiles?: Record<string, string>; live?: { report?: { items?: ResultItem[] } } };
+  const live = pl.live?.report?.items ?? [];
+  const rows = items.map((i) => ({
+    key: i.key,
+    no: i.no,
+    label: `${i.no ? `요${i.no} ` : ""}${i.content}`,
+    result: i.result,
+    memo: i.memo,
+    photos: i.media.filter((m) => m.kind === "photo").map((m) => ({ path: m.path, takenAt: m.takenAt ? new Date(m.takenAt) : null })),
+    videos: i.media.filter((m) => m.kind === "video").map((m) => m.path),
+  }));
+  const seen = new Set(rows.flatMap((x) => [...x.photos.map((p) => p.path), ...x.videos]));
+  const whole: SpRow = { key: "whole", no: null, label: "결과보고서 전체", result: "", memo: "", photos: [], videos: [] };
+  for (const [k, path] of Object.entries(pl.mediaFiles ?? {})) {
+    if (!path || seen.has(path)) continue;
+    seen.add(path);
+    const [a, b] = k.split(":");
+    const ii = a === "m" ? live.findIndex((it) => it.media?.some((m) => m.id === b)) : a === "w" ? -1 : Number(a);
+    const it = ii >= 0 ? live[ii] : undefined;
+    const key = it ? itemKeyOf(po, it, items) : null;
+    const row = (key && rows.find((x) => x.key === key)) || whole;
+    if (isVideoPath(path)) row.videos.push(path);
+    else row.photos.push({ path, takenAt: null });
+  }
+  return whole.photos.length || whole.videos.length ? [...rows, whole] : rows;
+}

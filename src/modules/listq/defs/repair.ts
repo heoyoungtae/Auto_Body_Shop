@@ -219,7 +219,7 @@ export const complaintsList: ListDef<Cp> = {
 };
 
 // ── 수리 사진 기록(대표 2026-12-09) ──
-import { photoRecords, type RecRow } from "@/modules/repair/photo-records";
+import { photoRecords, spResultLabel, type RecRow } from "@/modules/repair/photo-records";
 import { followOpts } from "@/modules/partner/rsc-follow-state";
 export const PHOTO_KINDS = [
   { v: "all", label: "모두" },
@@ -257,6 +257,8 @@ export const photoRecordsList: ListDef<RecRow> = {
     { label: "진단 사진", get: (r) => r.counts.close },
     { label: "작업 사진", get: (r) => r.counts.work },
     { label: "검사 사진", get: (r) => r.counts.inspect },
+    { label: "상품화 결과", get: (r) => (r.sp ? spResultLabel(r.sp.result) : "") },
+    { label: "동영상", get: (r) => r.sp?.videos.length ?? 0 },
     { label: "사진 합계", get: (r) => r.total },
   ],
 };
