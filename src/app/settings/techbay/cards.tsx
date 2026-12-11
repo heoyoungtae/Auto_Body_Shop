@@ -192,15 +192,13 @@ export function WatchCard({ watch, back }: { watch: Watch; back: string }) {
             required
             defaultValue={watch.every}
           />
-          <NumberField
-            help="portal.stateEvery"
-            name="stateEvery"
-            unit="분"
-            min={0}
-            max={240}
-            required
-            defaultValue={watch.stateEvery}
-          />
+          <p className="text-xs text-[var(--muted)]">
+            입고한 주문 상태·결과보고서를 읽는 간격은{" "}
+            <Link href="/settings/techbay?tab=sync" className="text-[var(--accent)] hover:underline">
+              동기화 시간
+            </Link>{" "}
+            탭에서 정합니다.
+          </p>
           <SubmitButton variant="secondary">감시 설정 저장</SubmitButton>
         </AssistForm>
       </div>
