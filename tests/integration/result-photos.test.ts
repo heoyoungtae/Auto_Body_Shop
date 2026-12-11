@@ -12,7 +12,9 @@ import { techbayLogin, techbayRequestCode } from "@/modules/partner/service";
 import { fillPhotoTimes, importResultPhotos, placeOf, placeOldPhotos, planMediaSync, shrinkOldPhotos, shrinkPhoto, syncReportNow } from "@/modules/partner/result-photos";
 import { techbayResultMedia } from "@/modules/partner/service";
 import { resultCounts } from "@/modules/partner/techbay";
-import { removeReportMedia } from "@/modules/repair/work-report";
+import { loadWorkReport, removeReportMedia } from "@/modules/repair/work-report";
+import { saveTablet } from "@/modules/repair/tablet";
+import { workReportSendTick } from "@/modules/repair/work-report-send";
 import { workReport } from "@/db/schema";
 import { photoRecords, setPhotoStage } from "@/modules/repair/photo-records";
 import { FOLLOW_DEFAULTS } from "@/modules/partner/rsc-follow-state";
@@ -218,8 +220,26 @@ describe("결과보고서 사진 받기", () => {
     await importResultPhotos(db, min(90), x.f);
     expect((await rep()).find((i) => i.key === "req:1")!.media.map((m) => m.spId)).toEqual(["v1", "o1"]);
     expect(await photosOf(x.target.id)).not.toContain(a1);
-    // 받아 온 것은 우리 앱에서 빼지 못한다
+    // 받아 온 것은 상품화 보내기가 꺼져 있으면 우리 앱에서 빼지 못한다(그쪽과 어긋나므로)
     await expect(removeReportMedia(db, { id: ids.manager, roles: ["plant_manager"] }, ids.manager, x.roId, "req:1", a.media[1].path)).rejects.toThrow(/상품화 앱/);
+    // 보내기를 켜면 공장장이 빼고(설정 '사진 빼기' 처음 값), 그 번호는 다음 보내기 때 상품화 앱에서도 뺀다(대표 2026-12-11).
+    // 받은 사진에는 '등록한 작업자'가 없어 작업자는 못 뺀다
+    await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { spSend: true });
+    await expect(removeReportMedia(db, { id: ids.tech1, roles: ["technician"] }, ids.tech1, x.roId, "req:1", a.media[1].path)).rejects.toThrow(/뺄 수 없습니다/);
+    await removeReportMedia(db, { id: ids.manager, roles: ["plant_manager"] }, ids.manager, x.roId, "req:1", a.media[1].path);
+    const after = (await rep()).find((i) => i.key === "req:1")!;
+    expect(after.spDrop).toEqual(["v1"]);
+    expect(after.media.map((m) => m.spId)).toEqual(["o1"]);
+    // 다시 받아 오지 않는다
+    await x.stateRead(min(120));
+    await importResultPhotos(db, min(120), x.f);
+    expect((await rep()).find((i) => i.key === "req:1")!.media.map((m) => m.spId)).toEqual(["o1"]);
+    // 상품화 완료된 차는 고치거나 뺄 수 없다
+    const [po] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, (await db.select().from(repairOrder).where(eq(repairOrder.id, x.roId)))[0].consultationId));
+    const pl = po.payload as { live?: Record<string, unknown> };
+    await db.update(portalOrder).set({ payload: { ...pl, live: { ...(pl.live ?? {}), status: "completed" } } }).where(eq(portalOrder.id, po.id));
+    expect((await loadWorkReport(db, x.roId)).locked).toMatch(/상품화 완료/);
+    await expect(removeReportMedia(db, { id: ids.owner, roles: ["owner"] }, ids.owner, x.roId, "req:1", after.media[0].path)).rejects.toThrow(/상품화 완료/);
     // 사진 기록: 줄 = 상품화 요청 항목, 결과·사진·동영상 수
     const rows = (await photoRecords(db, "all", { margin: 15, burst: 3 })).filter((r) => r.roId === x.roId);
     const r1 = rows.find((r) => r.label.startsWith("요1"))!;
@@ -246,6 +266,40 @@ describe("결과보고서 사진 받기", () => {
     const m = await techbayResultMedia(db, advisor(), x.poId, 0, 1, x.f);
     expect(m.bytes.length).toBeGreaterThan(0);
     expect(x.got).toEqual([]);
+  });
+
+  it("받아 온 사진을 다시 붙여 보내지 않는다: 그쪽 번호(숫자)와 우리 번호(글자)를 같게 보고, 같은 번호 거절로 멈춘 것은 소급해 다시 보낸다(대표 2026-12-11)", async () => {
+    const x = await setup("o8", undefined, true);
+    x.st.items[0] = ["https://s3.example.com/101.jpg"];
+    await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { spSend: true });
+    const patches: unknown[] = [];
+    // 상품화 앱은 파일 번호를 숫자로 준다
+    const num = (v: unknown): unknown => (Array.isArray(v) ? v.map(num) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "id" && typeof x === "string" && /^\d+$/.test(x) ? Number(x) : num(x)])) : v);
+    const f = (async (url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        const body = JSON.parse(String(init.body)) as { groups: { items: { result_media_file_ids: unknown[] }[] }[] };
+        patches.push(body);
+        const ids = body.groups.flatMap((g) => g.items.flatMap((i) => i.result_media_file_ids.map(String)));
+        if (new Set(ids).size !== ids.length) return new Response(JSON.stringify({ detail: "같은 사진·동영상을 여러 번 연결할 수 없습니다." }), { status: 400, headers: { "Content-Type": "application/json" } });
+        return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      const r = await x.f(url, init);
+      if (!String(url).includes("/reconditioning_orders/")) return r;
+      return new Response(JSON.stringify({ revision: 3, ...(num(await r.json()) as object) }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as unknown as typeof fetch;
+    await x.stateRead(now);
+    await importResultPhotos(db, now, f);
+    const [wr] = await db.select().from(workReport).where(eq(workReport.repairOrderId, x.roId));
+    const got = wr.items.find((i) => i.key === "req:1")!.media;
+    expect(got.map((m) => [String(m.spId), m.src])).toEqual([["101", "sp"]]);
+    // 우리 쪽엔 글자로 둔다(운영에서 본 모양) → 예전 코드는 101 을 한 번 더 붙여 거절당했다
+    await db.update(workReport).set({ items: wr.items.map((i) => ({ ...i, media: i.media.map((m) => ({ ...m, spId: String(m.spId) })) })), spState: "failed", spNote: "같은 사진·동영상을 여러 번 연결할 수 없습니다." }).where(eq(workReport.repairOrderId, x.roId));
+    // 소급: 같은 번호 거절로 멈춘 것은 다음 틱에 다시 보내고, 이번엔 한 번만 붙인다
+    await workReportSendTick(db, min(1), f);
+    const [after] = await db.select().from(workReport).where(eq(workReport.repairOrderId, x.roId));
+    expect([after.spState, after.spNote]).toEqual(["sent", expect.anything()]);
+    const body = patches.at(-1) as { groups: { items: { result_media_file_ids: unknown[] }[] }[] };
+    expect(body.groups[0].items[0].result_media_file_ids).toEqual([101]);
   });
 
   it("원본 보관 0개월이면 받을 때 바로 줄인다. 기간이 지나면 원본을 줄인다", async () => {

@@ -3,13 +3,13 @@
 // 항목마다 부품대기·작업불가·작업완료(다시 누르면 미입력), 사진 줄(연속 찍기·동영상·올리기, 찍는 대로 올라감), 그 아래 특이사항 한 줄.
 // 저장 단추는 그냥 '저장'(다시 열어 이어서 넣고 또 저장). 결과를 골랐는데 사진·동영상이 없으면 노란 경고(상품화 완료가 막힘).
 // 창은 × 또는 창 밖을 누르면 닫힘(대표 2026-12-10). 사진은 닫아도 이미 올라가 있다.
-import { shortModel } from "@/modules/repair/tablet-rules";
+import { mayDropMedia, shortModel } from "@/modules/repair/tablet-rules";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkReportItem } from "@/db/schema";
 import type { WorkReportView } from "@/modules/repair/work-report";
 import { itemWarn, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
 import { shrink } from "../../repairs/photo-slots";
-import { reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportSaveAction, reportSyncAction } from "./actions";
+import { reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportRetryAction, reportSaveAction, reportSyncAction } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
 type Draft = Record<string, { result: string; memo: string }>;
@@ -19,6 +19,9 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const mode = board ? ("board" as const) : phone;
   const [rep, setRep] = useState<WorkReportView | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [me, setMe] = useState<{ id: string; roles: string[] } | null>(null);
+  // 사진 빼기 전 확인 창(대표 2026-12-11 "삭제 관련 행위는 반드시 확인창")
+  const [dropAsk, setDropAsk] = useState<{ key: string; path: string; far: boolean } | null>(null);
   const [draft, setDraft] = useState<Draft>({});
   const [orig, setOrig] = useState<Draft>({});
   const origRef = useRef<Draft>({});
@@ -40,6 +43,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     if (!r.ok) return setMsg({ ok: false, text: r.error });
     setRep(r.report);
     setNames(r.names);
+    setMe(r.me);
     const d = Object.fromEntries(r.report.items.map((i) => [i.key, { result: i.result, memo: i.memo }]));
     setDraft(d);
     setOrig(d);
@@ -96,6 +100,13 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     }
   };
 
+  const retry = async () => {
+    const r = await reportRetryAction(roId, mode);
+    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    setMsg({ ok: true, text: "다시 보낼 차례에 올렸습니다(1분 안에 상품화 앱으로)" });
+    setRep((cur) => (cur ? { ...cur, spState: "queued", spNote: null } : cur));
+  };
+  const canDrop = (m: { by?: string; src?: string }) => !!rep && !rep.locked && !!me && mayDropMedia(rep.mediaDrop, me, m);
   const remove = async (key: string, path: string) => {
     const r = await reportMediaRemoveAction(roId, key, path, mode);
     if (!r.ok) return setMsg({ ok: false, text: r.error });
@@ -192,6 +203,15 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
           </button>
         </div>
         {msg && <p className={`${phone ? "mx-2.5 mt-2" : ""} mb-2 rounded-lg border px-3 py-1.5 text-sm ${msg.ok ? "border-[var(--ok)]" : "border-[var(--danger)] text-[var(--danger)]"}`}>{msg.text}</p>}
+        {rep?.spOn && rep.spState === "failed" && !rep.locked && (
+          <div className={`${phone ? "mx-2.5 mt-2" : ""} mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--danger)] px-3 py-1.5 text-sm`}>
+            <span className="min-w-0 flex-1 text-[var(--danger)]">상품화 앱 보내기 멈춤: {rep.spNote ?? "까닭 모름"}</span>
+            <button type="button" onClick={() => void retry()} className="min-h-10 shrink-0 rounded-lg border border-[var(--line-strong)] px-3 font-bold">
+              다시 보내기
+            </button>
+          </div>
+        )}
+        {rep?.locked && <p className={`${phone ? "mx-2.5 mt-2" : ""} mb-2 rounded-lg border border-[var(--line-strong)] px-3 py-1.5 text-sm`}>🔒 {rep.locked}</p>}
         <div className={`min-h-0 flex-1 overflow-y-auto ${phone ? "space-y-2.5 p-2.5 pb-24" : "space-y-3"}`}>
           {!rep && !msg && <p className="py-8 text-center text-[var(--muted)]">불러오는 중…</p>}
           {rep && !items.length && <p className="py-8 text-center text-[var(--muted)]">{rep.techbay ? "확인한 요청 줄이 없습니다(상품화 접수 화면에서 요청 줄을 확인하세요)" : "진단 부위가 없습니다(수리 건에서 진단을 먼저 하세요)"}</p>}
@@ -204,6 +224,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               progress={rep?.progress[it.key]}
               busy={busy[it.key] ?? 0}
               names={names}
+              locked={!!rep?.locked}
               stageOf={stageOf}
               onResult={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { memo: it.memo, result: "" }), result: d[it.key]?.result === v ? "" : v } }))}
               onMemo={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { result: it.result, memo: "" }), memo: v } }))}
@@ -232,7 +253,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
                 ? "찍는 즉시 우리 서버에 올라감 · 다른 앱으로 보내지 않음"
                 : rep?.spOn
                   ? rep.spState === "failed"
-                    ? "상품화 앱 보내기 실패(대표에게 알림)"
+                    ? "상품화 앱 보내기 멈춤(위 '다시 보내기')"
                     : rep.spState === "sent"
                       ? "상품화 앱에 보냄"
                       : "찍는 즉시 우리 서버에 올라감 → 저장 때 상품화 앱 결과보고서로"
@@ -263,6 +284,22 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
           </div>
         </div>
       )}
+      {dropAsk && (
+        <div className="fixed inset-0 z-[98] grid place-items-center bg-black/60 p-4" onClick={(e) => (e.stopPropagation(), setDropAsk(null))}>
+          <div role="alertdialog" aria-label="이 사진을 뺄까요?" className="w-full max-w-sm rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
+            <b className="text-lg">이 사진을 뺄까요?</b>
+            <p className="mb-3 mt-1 text-sm text-[var(--muted)]">{dropAsk.far ? "상품화 앱 결과보고서에서도 빠집니다. 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}</p>
+            <div className="grid gap-2">
+              <button type="button" onClick={() => (setDropAsk(null), void remove(dropAsk.key, dropAsk.path))} className="h-12 rounded-xl text-base font-bold text-white" style={{ background: "var(--danger)" }}>
+                빼기
+              </button>
+              <button type="button" onClick={() => setDropAsk(null)} className="h-11 rounded-xl border border-[var(--line)] text-sm">
+                취소
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {cam && <LiveCamera label={items.find((i) => i.key === cam)?.content ?? ""} onShot={(f) => void upload(cam, [f])} onClose={() => setCam(null)} />}
       {bigItem && bigMedia && (
         <div className="fixed inset-0 z-[96] flex flex-col bg-black/95" onClick={(e) => (e.stopPropagation(), setBig(null))}>
@@ -270,9 +307,9 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
             <span className="flex-1 truncate">
               {bigItem.content} · {big!.i + 1}/{bigItem.media.length} {bigMedia.src === "sp" ? "· 상품화 앱에서 받음" : bigMedia.by && names[bigMedia.by] ? `· ${names[bigMedia.by]}` : ""}
             </span>
-            {/* 상품화 앱에서 테크베이 쪽이 올린 것은 그쪽에서 뺀다(빼면 다음 동기화 때 여기서도 빠짐) */}
-            {bigMedia.src !== "sp" && (
-              <button type="button" onClick={() => void remove(bigItem.key, bigMedia.path)} className="min-h-11 rounded-lg border border-white/40 px-3 text-sm">
+            {/* 누가 빼나 = 설정 › 작업장 태블릿 '사진 빼기'. 상품화 완료·출고 차는 아무도 못 뺌 */}
+            {canDrop(bigMedia) && (
+              <button type="button" onClick={() => setDropAsk({ key: bigItem.key, path: bigMedia.path, far: bigMedia.spId !== undefined })} className="min-h-11 rounded-lg border border-white/40 px-3 text-sm">
                 빼기
               </button>
             )}
@@ -334,6 +371,7 @@ function Item({
   progress,
   busy,
   names,
+  locked = false,
   stageOf,
   onResult,
   onMemo,
@@ -347,6 +385,7 @@ function Item({
   progress?: string;
   busy: number;
   names: Record<string, string>;
+  locked?: boolean;
   stageOf: (t: string | null | undefined) => string | null;
   onResult: (v: string) => void;
   onMemo: (v: string) => void;
@@ -373,7 +412,7 @@ function Item({
       {!photo && (
         <div className={`grid grid-cols-3 ${small ? "mb-2 gap-1.5" : "mb-2.5 gap-2"}`}>
           {REPORT_RESULTS.map((r) => (
-            <button key={r.key} type="button" onClick={() => onResult(r.key)} className={small ? "h-[46px] rounded-xl text-sm font-bold" : "h-14 rounded-xl text-lg font-bold"} style={it.result === r.key ? RESULT_LOOK[r.key] : { background: "var(--surface-2)", color: "var(--muted)" }}>
+            <button key={r.key} type="button" disabled={locked} onClick={() => onResult(r.key)} className={small ? "h-[46px] rounded-xl text-sm font-bold" : "h-14 rounded-xl text-lg font-bold"} style={it.result === r.key ? RESULT_LOOK[r.key] : { background: "var(--surface-2)", color: "var(--muted)" }}>
               {it.result === r.key ? `✓ ${r.label}` : r.label}
             </button>
           ))}
@@ -381,6 +420,8 @@ function Item({
       )}
       <div className={`flex items-center overflow-x-auto ${small ? "gap-1.5" : "gap-2"}`}>
         {/* 연속 찍기·올리기는 사진 줄 맨 앞(대표 2026-12-11: 사진이 많아도 쓸어 넘기지 않고 바로 누름) */}
+        {!locked && (
+          <>
         <button type="button" onClick={onCam} className={tile} style={{ borderColor: warn ? "var(--warn)" : "var(--line-strong)", color: warn ? "var(--warn)" : "var(--muted)" }}>
           <CamIcon />
           연속 찍기
@@ -389,6 +430,8 @@ function Item({
           <UpIcon />
           올리기
         </button>
+          </>
+        )}
         {busy > 0 && <span className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>올리는 중 {busy}</span>}
         {it.media.map((m, i) => {
           const tag = photo ? stageOf(m.takenAt ?? m.at) : null;
@@ -406,6 +449,7 @@ function Item({
         type="text"
         data-assist="preview"
         value={it.memo}
+        readOnly={locked}
         onChange={(e) => onMemo(e.currentTarget.value)}
         maxLength={500}
         placeholder={photo ? "메모 (말로 넣기 🎤)" : "특이사항"}

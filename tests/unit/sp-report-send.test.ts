@@ -25,6 +25,11 @@ describe("상품화 결과보고서 보내기", () => {
     const b3 = resultPatchBody(det, new Map([["h2", { result: "fail", memo: "", addIds: [] }]]));
     expect(b3.groups[1].items[0].result).toBe("impossible");
   });
+  it("같은 사진 번호는 숫자·글자가 달라도 한 번만 붙인다(대표 2026-12-11 '같은 사진·동영상을 여러 번 연결할 수 없습니다' 거절)", () => {
+    const d = { ...det, groups: [{ type: "exterior", items: [{ hash_id: "h1", content: "앞범퍼 도색", result: null, result_memo: null, result_media_files: [{ id: 11 }, { id: 12 }] }] }] };
+    const b = resultPatchBody(d, new Map([["h1", { result: "done", memo: "", addIds: ["11", "12", 13, 13, "13"] }]]));
+    expect(b.groups[0].items[0].result_media_file_ids).toEqual([11, 12, 13]);
+  });
   it("우리 앱에서 뺀 사진(우리가 올린 번호)만 그쪽에서도 뺀다", () => {
     const d = { ...det, groups: [{ type: "exterior", items: [{ hash_id: "h1", content: "앞범퍼 도색", result: null, result_memo: null, result_media_files: [{ id: 11 }, { id: 21 }, { id: 31 }] }] }] };
     const b = resultPatchBody(d, new Map([["h1", { result: "", memo: "", addIds: [41], dropIds: ["21"] }]]));

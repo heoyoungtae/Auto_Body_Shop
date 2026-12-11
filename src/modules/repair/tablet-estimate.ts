@@ -18,7 +18,7 @@ type LineRow = { name: string; category: string; laborCode: string | null; partC
 /** 도장 재료비 줄은 작업이 아니라 금액 줄이라 작업자 화면에서 뺀다(시안 8번) */
 const isMaterial = (l: LineRow) => (l.laborCode ?? "").startsWith("MAT-") || /재료비/.test(l.name);
 
-/** 한 부위 안 줄 차례(시안 8번): 부품 → 판금 → 탈부착 → 도장 → 그 밖 */
+/** 부위 안 번호가 없는 줄만 쓰는 차례(시안 8번): 부품 → 판금 → 탈부착 → 도장 → 그 밖. 번호가 있으면 견적서 번호 차례 */
 function rankOf(l: LineRow) {
   const code = l.laborCode ?? "";
   if (l.category === "part") return 0;
@@ -90,7 +90,8 @@ export async function tabletEstimate(db: Db, roId: string): Promise<TabletEstima
     lines: lines
       .filter((l) => l.approved !== false && !isMaterial(l))
       .map((l, i) => ({ l, i }))
-      .sort((a, b) => (a.l.damageId === b.l.damageId ? rankOf(a.l) - rankOf(b.l) || a.i - b.i : a.i - b.i))
+      // 견적서 차례 그대로(대표 2026-12-11 "견적항목의 순서를 견적서의 순서대로"): 부위 번호 → 부위 안 번호(①-1, ①-2…). 번호 없는 줄은 예전 차례
+      .sort((a, b) => (a.l.damageId === b.l.damageId ? (a.l.subNo ?? 999) - (b.l.subNo ?? 999) || rankOf(a.l) - rankOf(b.l) || a.i - b.i : a.i - b.i))
       .map(({ l }) => l)
       .map((l) => ({ no: lineNo(l.damageId ? seqOf.get(l.damageId) : null, l.subNo), name: workText(l, l.damageId ? dmgOf.get(l.damageId) : undefined, grade), damageId: l.damageId })),
     reqs,

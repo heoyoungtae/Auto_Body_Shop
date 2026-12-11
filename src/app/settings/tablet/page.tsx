@@ -5,7 +5,7 @@ import { appUser, userRole } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { PART_TASKS } from "@/modules/repair/parts-task";
 import { loadTablet, tabletPlaces } from "@/modules/repair/tablet";
-import { SEND_MODE_LABEL, TAKEOVER_LABEL } from "@/modules/repair/tablet-rules";
+import { MEDIA_DROP_LABEL, MEDIA_DROP_WHO, SEND_MODE_LABEL, TAKEOVER_LABEL } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, MiniSelect, NumberField, RadioRow, SelectField, TextField } from "../../_input";
@@ -55,11 +55,14 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
         <ErrorBox message={q.error} />
         {q.notice && <Notice>{q.notice}</Notice>}
       </div>
-      <p className="text-sm">
-        태블릿 주소: <b>https://app.jmotors.co.kr/work/tablet</b> {cfg.on && <Link className="underline" href="/work/tablet">열기</Link>}
-      </p>
-      <p className="text-sm">
-        휴대폰 주소: <b>https://app.jmotors.co.kr/work/mine</b> {cfg.on && cfg.phone && <Link className="underline" href="/work/mine">열기</Link>}
+      {/* 주소 두 줄 → 한 줄(대표 2026-12-11 '정리정돈') */}
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <span>
+          태블릿 <b>app.jmotors.co.kr/work/tablet</b> {cfg.on && <Link className="text-[var(--accent)] hover:underline" href="/work/tablet">열기</Link>}
+        </span>
+        <span>
+          휴대폰 <b>app.jmotors.co.kr/work/mine</b> {cfg.on && cfg.phone && <Link className="text-[var(--accent)] hover:underline" href="/work/mine">열기</Link>}
+        </span>
       </p>
       {!canEdit ? (
         <Card title="지금 설정" help={{ kind: "panel", id: "set.tablet" }}>
@@ -72,26 +75,29 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
           <Card title="켜기·태블릿 계정" help={{ kind: "panel", id: "set.tablet" }}>
             <div className="space-y-3">
               <CheckGroup help="tablet.switches" name="sw" options={sw} defaultChecked={swOn} />
+              <div className="flex flex-wrap items-start gap-3">
+                <RadioRow help="tablet.takeover" name="takeover" defaultValue={cfg.takeover} options={(["off", "boss", "all"] as const).map((k) => ({ value: k, label: TAKEOVER_LABEL[k] }))} />
+                <NumberField help="tablet.idleMin" name="idleMin" unit="분" min={1} max={60} defaultValue={cfg.idleMin} />
+                <CheckGroup help="tablet.mediaDrop" name="mediaDrop" options={MEDIA_DROP_WHO.map((k) => ({ value: k, label: MEDIA_DROP_LABEL[k] }))} defaultChecked={cfg.mediaDrop} />
+              </div>
               <CheckGroup help="tablet.accounts" name="accounts" options={userOpts} defaultChecked={cfg.accounts} />
-              <NumberField help="tablet.idleMin" name="idleMin" unit="분" min={1} max={60} defaultValue={cfg.idleMin} />
-              <RadioRow help="tablet.takeover" name="takeover" defaultValue={cfg.takeover} options={(["off", "boss", "all"] as const).map((k) => ({ value: k, label: TAKEOVER_LABEL[k] }))} />
             </div>
           </Card>
           <Card title="작업마다 기본 구역" help={{ kind: "panel", id: "set.tabletZones" }}>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
               {PART_TASKS.filter((p) => p !== "parts").map((p) => (
-                <label key={p} className="flex items-center justify-between gap-2 text-sm">
+                <label key={p} className="flex items-center gap-2 whitespace-nowrap text-sm">
                   <span>{processLabel(p)}</span>
-                  <MiniSelect help="tablet.zone" name={`zone_${p}`} defaultValue={cfg.zones[p] ?? ""} placeholder="정하지 않음(지금 자리 먼저)" options={placeOpts} />
+                  <MiniSelect help="tablet.zone" name={`zone_${p}`} defaultValue={cfg.zones[p] ?? ""} placeholder="정하지 않음" options={placeOpts} />
                 </label>
               ))}
             </div>
           </Card>
           <Card title="관제·상품화 앱으로 보내기" help={{ kind: "panel", id: "set.tabletSend" }}>
-            <div className="space-y-3">
+            <div className="flex flex-wrap items-start gap-3">
               <RadioRow help="tablet.rscSend" name="rscSend" defaultValue={cfg.rscSend} options={(["off", "pilot", "all"] as const).map((k) => ({ value: k, label: SEND_MODE_LABEL[k] }))} />
-              <CheckGroup help="tablet.pilot" name="pilot" options={techOpts} defaultChecked={cfg.pilot} />
               <NumberField help="tablet.failStop" name="failStop" unit="번" min={1} max={10} defaultValue={cfg.failStop} />
+              <CheckGroup help="tablet.pilot" name="pilot" options={techOpts} defaultChecked={cfg.pilot} />
             </div>
           </Card>
           <SubmitButton>저장</SubmitButton>

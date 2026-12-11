@@ -7,7 +7,8 @@ import { getDb } from "@/db/runtime";
 import { inArray } from "drizzle-orm";
 import { appUser, workOrder } from "@/db/schema";
 import { syncReportNow } from "@/modules/partner/result-photos";
-import { addReportMedia, loadWorkReport, removeReportMedia, saveWorkReport, type WorkReportView } from "@/modules/repair/work-report";
+import { addReportMedia, loadWorkReport, mayReport, removeReportMedia, saveWorkReport, type WorkReportView } from "@/modules/repair/work-report";
+import { retryWorkReport } from "@/modules/repair/work-report-send";
 import type { ReportEdit } from "@/modules/repair/work-report-rules";
 import { tabletEstimate, type TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { withLock } from "@/modules/platform/fresh";
@@ -119,13 +120,13 @@ async function reporter(phone: Mode = false) {
   return { db, actor: { id, roles: await rolesOfUser(db, id) }, by: id };
 }
 
-export async function reportLoadAction(roId: string, phone: Mode = false): Promise<R<{ report: WorkReportView; names: Record<string, string> }>> {
+export async function reportLoadAction(roId: string, phone: Mode = false): Promise<R<{ report: WorkReportView; names: Record<string, string>; me: { id: string; roles: string[] } }>> {
   try {
-    const { db } = await reporter(phone);
+    const { db, actor } = await reporter(phone);
     const report = await loadWorkReport(db, roId);
     const ids = [...new Set([report.updatedBy, ...report.items.flatMap((i) => [i.by, ...i.media.map((m) => m.by)])].filter((x): x is string => !!x))];
     const names = Object.fromEntries((await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]))).map((u) => [u.id, u.name]));
-    return { ok: true, report, names };
+    return { ok: true, report, names, me: { id: actor.id, roles: [...actor.roles] } };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
   }
@@ -161,6 +162,18 @@ export async function reportMediaAction(form: FormData): Promise<R<{ path: strin
     const t = Number(form.get("takenAt"));
     const r = await addReportMedia(db, actor, by, String(form.get("roId") ?? ""), String(form.get("key") ?? ""), new Uint8Array(await file.arrayBuffer()), t ? new Date(t) : null);
     return { ok: true, ...r };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+/** 상품화 보내기가 멈춘 결과보고서를 다시 보낼 차례로(다음 1분 안에 보냄) */
+export async function reportRetryAction(roId: string, phone: Mode = false): Promise<R<object>> {
+  try {
+    const { db, actor } = await reporter(phone);
+    if (!mayReport(actor)) throw new UserError("결과보고서는 작업자·공장장이 다시 보냅니다");
+    await retryWorkReport(db, actor.id, roId);
+    return { ok: true };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
   }
