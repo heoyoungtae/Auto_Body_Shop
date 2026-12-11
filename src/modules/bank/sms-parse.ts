@@ -17,8 +17,9 @@ export type SmsTx = {
 };
 export type SmsParse = { ok: true; tx: SmsTx } | { ok: false; reason: string };
 
-const IN_WORDS = ["입금", "이체입금", "타행입금", "급여입금"];
-const OUT_WORDS = ["출금", "지급", "이체출금", "타행이체", "자동이체", "인출", "송금", "체크출금", "출금이체", "대체출금"];
+/** 입금·출금으로 읽는 낱말(처음 값). 설정 › 돈·구매 기준 › 통장 자동 분류 '문자 읽기 낱말'에서 고친다 */
+export const IN_WORDS = ["입금", "이체입금", "타행입금", "급여입금"];
+export const OUT_WORDS = ["출금", "지급", "이체출금", "타행이체", "자동이체", "인출", "송금", "체크출금", "출금이체", "대체출금"];
 const NOISE = new Set([
   "web발신", "국외발신", "국제발신", "일시불", "할부", "체크", "승인", "취소", "승인취소", "입금", "출금", "지급", "잔액", "누적", "이체", "자동이체", "타행이체", "인출", "송금", "원", "결제", "사용", "일반",
   "광고", "알림", "안내", "님", "고객님", "체크카드", "신용", "법인", "개인", "해외", "국내", "누적금액", "잔액원", "대체", "스마트폰", "인터넷", "atm", "cd", "펌뱅킹", "오픈뱅킹", "모바일", "전자금융", "창구", "fb",
@@ -54,8 +55,13 @@ export function splitSender(raw: string): { sender: string | null; body: string 
   return m ? { sender: m[1].replace(/\D/g, ""), body: raw.slice(m[0].length) } : { sender: null, body: raw };
 }
 
-/** 문자 한 통 읽기. receivedOn: 받은 날(연도 붙이기용) */
-export function parseBankSms(raw0: string, receivedOn: string): SmsParse {
+export type SmsWords = { in: string[]; out: string[] };
+const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** 문자 한 통 읽기. receivedOn: 받은 날(연도 붙이기용). words: 설정의 입금·출금 낱말(없으면 처음 값) */
+export function parseBankSms(raw0: string, receivedOn: string, words?: SmsWords): SmsParse {
+  const inWords = words?.in.length ? words.in : IN_WORDS;
+  const outWords = words?.out.length ? words.out : OUT_WORDS;
   const { sender, body: raw } = splitSender(raw0);
   const text = raw
     .replace(/\[?(web발신|Web발신|국외발신|국제발신|국외발송)\]?/gi, " ")
@@ -70,8 +76,8 @@ export function parseBankSms(raw0: string, receivedOn: string): SmsParse {
   let kind: SmsTx["kind"] | null = null;
   if (isCard && (cancel || /승인/.test(text))) kind = cancel ? "card_cancel" : "card";
   else {
-    const inAt = Math.min(...IN_WORDS.map((w) => text.indexOf(w)).filter((i) => i >= 0), Infinity);
-    const outAt = Math.min(...OUT_WORDS.map((w) => text.indexOf(w)).filter((i) => i >= 0), Infinity);
+    const inAt = Math.min(...inWords.map((w) => text.indexOf(w)).filter((i) => i >= 0), Infinity);
+    const outAt = Math.min(...outWords.map((w) => text.indexOf(w)).filter((i) => i >= 0), Infinity);
     if (inAt === Infinity && outAt === Infinity) return { ok: false, reason: "입금·출금·승인 낱말이 없음" };
     kind = inAt < outAt ? "in" : "out";
   }
@@ -155,10 +161,11 @@ export function parseBankSms(raw0: string, receivedOn: string): SmsParse {
   }
 
   // 금액: 거래 낱말 바로 뒤(또는 앞)의 금액. 없으면 '원'이 붙은 첫 금액(잔액·누적 제외)
-  const keyRe = kind === "in" ? /입금/ : kind === "out" ? new RegExp(OUT_WORDS.join("|")) : /승인|취소/;
+  const keyRe = kind === "in" ? new RegExp(inWords.map(esc).join("|")) : kind === "out" ? new RegExp(outWords.map(esc).join("|")) : /승인|취소/;
   let amount: number | null = null;
   const keyIdx = toks.findIndex((t) => keyRe.test(t.s));
-  const near = keyIdx >= 0 ? [keyIdx + 1, keyIdx + 2, keyIdx - 1, keyIdx + 3, keyIdx + 4] : [];
+  // 금액이 낱말 앞에 올 때: "수수료 900원 출금" → [900][원][출금]이라 두 칸 앞까지 본다(기업은행 수수료 문자, 2026-12-10)
+  const near = keyIdx >= 0 ? [keyIdx + 1, keyIdx + 2, keyIdx - 1, ...(toks[keyIdx - 1]?.s === "원" ? [keyIdx - 2] : []), keyIdx + 3, keyIdx + 4] : [];
   for (const j of near) {
     const t = toks[j];
     if (!t || t.used) continue;
@@ -175,7 +182,7 @@ export function parseBankSms(raw0: string, receivedOn: string): SmsParse {
     for (let j = 0; j < toks.length; j++) {
       const t = toks[j];
       if (t.used) continue;
-      if (/^-?[\d,]+원$/.test(t.s) || (/^-?\d{1,3}(,\d{3})+$/.test(t.s) && toks[j + 1]?.s !== "누적")) {
+      if (/^-?[\d,]+원$/.test(t.s) || (/^-?\d{1,3}(,\d{3})+$/.test(t.s) && toks[j + 1]?.s !== "누적") || (/^\d{1,9}$/.test(t.s) && toks[j + 1]?.s === "원")) {
         amount = money(t.s);
         t.used = true;
         break;

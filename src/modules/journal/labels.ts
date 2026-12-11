@@ -605,6 +605,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "bank.account_edit": "통장·카드 고침",
   "bank.account_remove": "통장·카드 지움",
   "bank.token_issue": "문자 받는 주소 새로 만듦",
+  "bank.sms_reread": "읽지 못한 통장 문자 다시 읽음",
   "tv.token_issue": "TV 현황판 링크 새로 만듦",
   "carbook.config": "내 차 수첩 설정 바꿈",
   "site.config": "홈페이지 설정 바꿈",
