@@ -9,6 +9,7 @@ import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { rscReady } from "@/modules/repair/tablet-rsc";
 import { cellState, tabletCounts, tapAction as tapKind, canUnstart, mayTakeover, type TabletCfg } from "@/modules/repair/tablet-rules";
 import { can } from "@/modules/auth/permissions";
+import { faceConsentOnly, faceReadyIds } from "@/modules/auth/face";
 import { reportSummaries } from "@/modules/repair/work-report";
 import { rscInfo } from "@/modules/partner/rsc-service";
 import { techbayStatus } from "@/modules/partner/service";
@@ -97,7 +98,13 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
     zones: cfg.zones,
     counts,
     idleMin: cfg.idleMin,
-    pinAsk: cfg.pinAsk,
+    verify: cfg.verify,
+    faceFails: cfg.faceFails,
+    faceCamOn: cfg.faceCamOn,
+    // 얼굴로 확인할 사람(동의·등록함). 나머지는 PIN
+    faceIds: cfg.verify === "face" ? [...(await faceReadyIds(db, workers.map((w) => w.id)))] : [],
+    // 고른 사람이 동의만 하고 아직 등록 안 했으면 '이 태블릿으로 얼굴 등록'
+    faceEnroll: cfg.verify === "face" && !!worker && (await faceConsentOnly(db, worker)),
     fullscreen: cfg.fullscreen,
   };
 }

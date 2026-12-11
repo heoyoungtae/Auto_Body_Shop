@@ -40,6 +40,11 @@ export const appUser = pgTable(
     rscPasswordEnc: text("rsc_password_enc"),
     rscTokenEnc: text("rsc_token_enc"),
     rscCheckedAt: timestamp("rsc_checked_at", { withTimezone: true }),
+    /** 작업장 태블릿 얼굴 인식 동의한 때(본인만 켜고 끔, 대표 2026-12-11). 비면 동의 안 함 */
+    faceConsentAt: timestamp("face_consent_at", { withTimezone: true }),
+    /** 얼굴 특징값(숫자 128개 × 몇 개, JSON 을 암호화). 사진은 저장하지 않음. 동의 끄기·퇴사 때 바로 지움 */
+    faceDescEnc: text("face_desc_enc"),
+    faceEnrolledAt: timestamp("face_enrolled_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("app_user_login_uq").on(t.loginId)],
@@ -312,3 +317,22 @@ export const settingTrack = pgTable("setting_track", {
   secret: text("secret").array().notNull().default([]),
   note: text("note").notNull().default(""),
 });
+
+/** 작업장 태블릿 얼굴 확인 기록(시범 통과율·걸린 시간, 대표 2026-12-11). 특징값·사진은 남기지 않는다. kind: face = 얼굴 견줌 · pin = 얼굴 실패 뒤 PIN */
+export const faceTry = pgTable(
+  "face_try",
+  {
+    id: serial("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => appUser.id),
+    kind: text("kind").notNull(),
+    ok: boolean("ok").notNull(),
+    /** 이름 누른 때부터 통과까지(카메라 켜기·얼굴 찾기 포함) */
+    ms: integer("ms"),
+    /** 거리×1000(작을수록 닮음). 기준값 고를 때 참고 */
+    dist: integer("dist"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("face_try_user_at_idx").on(t.userId, t.at)],
+);

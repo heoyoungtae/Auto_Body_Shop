@@ -20,6 +20,10 @@ import { SubmitButton } from "../../_submit";
 import { LockButton } from "../../_lock";
 import { setPinAction } from "../../lock/actions";
 import { ErrorBox, Notice } from "../../_ui";
+import { can } from "@/modules/auth/permissions";
+import { myFace } from "@/modules/auth/face";
+import { loadTablet } from "@/modules/repair/tablet";
+import { FaceCard } from "./face-card";
 
 export const metadata = { title: "앱 설정" };
 
@@ -34,6 +38,9 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
   const device = parseDeviceUi(jar.get(UI_DEVICE_COOKIE)?.value);
   const shared = jar.get(SHARED_DEVICE_COOKIE)?.value === "1";
   const L = look.lock;
+  // 태블릿 얼굴 인식 동의(대표 2026-12-11): 작업하는 사람만
+  const worker = can(user, "work.do");
+  const [face, tab] = worker ? await Promise.all([myFace(db, user.id), loadTablet(db)]) : [null, null];
   const ui = effectiveUi(look, mine, device);
   const t = {
     look: <>🎨 화면 모양 <Where device={!!device} /></>,
@@ -42,6 +49,7 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
     memory: <>🧠 이 기기가 기억해 둔 것 <Where device /></>,
     fav: <>☆ 자주 쓰는 메뉴 <Where /></>,
     fold: <>▾ 내가 접은 패널 <Where /></>,
+    face: <>🙂 태블릿 얼굴 인식 <Badge tone="accent">본인만 켜고 끔</Badge></>,
     lock: <>🔒 자리 비우기 잠금 <Badge tone="accent">PIN 은 내 계정</Badge> <Badge>공용 기기는 이 기기</Badge></>,
   };
   return (
@@ -111,6 +119,11 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
             </div>
           </div>
         </Card>
+        {face && tab && (
+          <Card id="face" title={t.face} help={{ kind: "panel", id: "app.face" }}>
+            <FaceCard consentAt={face.consentAt?.toISOString() ?? null} enrolledAt={face.enrolledAt?.toISOString() ?? null} samples={face.samples} verify={tab.verify} />
+          </Card>
+        )}
         <Card title={t.fold} help={{ kind: "panel", id: "app.myFold" }}>
           <div className="space-y-3 text-sm">
             <p>
