@@ -11,6 +11,7 @@ import type { WorkReportItem } from "@/db/schema";
 import type { WorkReportView } from "@/modules/repair/work-report";
 import { itemWarn, lateMemoSplit, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
 import { shrink } from "../../repairs/photo-slots";
+import { tiltAngle, uprightTurn } from "@/modules/platform/upright";
 import { reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportQcAction, reportQcInfoAction, reportRetryAction, reportSaveAction, reportSyncAction, type QcInfo } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
@@ -295,7 +296,10 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               stageOf={stageOf}
               onResult={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { memo: it.memo, result: "" }), result: d[it.key]?.result === v ? "" : v } }))}
               onMemo={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { result: it.result, memo: "" }), memo: v } }))}
-              onCam={() => setCam(it.key)}
+              onCam={() => {
+                askTilt();
+                setCam(it.key);
+              }}
               onFiles={(f) => void upload(it.key, f)}
               onOpen={(i) => setBig({ key: it.key, i })}
             />
@@ -721,6 +725,18 @@ function LateMemo({ sent, late, small }: { sent: string; late: string; small: bo
   );
 }
 
+/** 지금 화면이 돈 각도(0·90·180·270). 옛 아이폰은 window.orientation */
+const screenAngle = () => {
+  const a = screen.orientation?.angle ?? Number((window as { orientation?: number }).orientation ?? 0);
+  return ((a % 360) + 360) % 360;
+};
+
+/** 아이폰은 기울기 센서를 쓰려면 단추를 누를 때 한 번 물어야 한다(안드로이드는 묻지 않음). 거절하면 돌리지 않고 찍는다 */
+function askTilt() {
+  const D = (globalThis as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
+  if (typeof D?.requestPermission === "function") void D.requestPermission().catch(() => {});
+}
+
 /** 연속 찍기: 창을 연 채로 셔터만 누르면 한 장씩 바로 올라간다(뒤 카메라). 카메라를 못 쓰면 기본 카메라 앱으로 한 장 */
 function LiveCamera({ label, onShot, onClose }: { label: string; onShot: (f: File) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -730,6 +746,16 @@ function LiveCamera({ label, onShot, onClose }: { label: string; onShot: (f: Fil
   const [failed, setFailed] = useState(false);
   const [count, setCount] = useState(0);
   const [flash, setFlash] = useState(false);
+  // 찍는 순간 휴대폰 기울기(가로로 들었나). 평평하게 눕혀 알 수 없을 땐 마지막으로 안 값을 쓴다
+  const tilt = useRef<number | null>(null);
+  useEffect(() => {
+    const on = (e: DeviceOrientationEvent) => {
+      const a = tiltAngle(e.beta, e.gamma);
+      if (a != null) tilt.current = a;
+    };
+    window.addEventListener("deviceorientation", on);
+    return () => window.removeEventListener("deviceorientation", on);
+  }, []);
   useEffect(() => {
     let stream: MediaStream | null = null;
     let gone = false;
@@ -757,10 +783,16 @@ function LiveCamera({ label, onShot, onClose }: { label: string; onShot: (f: Fil
   const snap = () => {
     const v = video.current;
     if (!v || !v.videoWidth) return;
+    // 화면이 안 돌아도(자동 회전 꺼짐) 가로로 들고 찍었으면 사진을 바로 세운다(대표 2026-12-12)
+    const turn = uprightTurn(tilt.current, screenAngle());
+    const side = turn === 90 || turn === 270;
     const c = document.createElement("canvas");
-    c.width = v.videoWidth;
-    c.height = v.videoHeight;
-    c.getContext("2d")!.drawImage(v, 0, 0);
+    c.width = side ? v.videoHeight : v.videoWidth;
+    c.height = side ? v.videoWidth : v.videoHeight;
+    const g = c.getContext("2d")!;
+    g.translate(c.width / 2, c.height / 2);
+    g.rotate((turn * Math.PI) / 180);
+    g.drawImage(v, -v.videoWidth / 2, -v.videoHeight / 2);
     c.toBlob(
       (b) => {
         if (!b) return;
