@@ -18,6 +18,14 @@ export async function register() {
   } catch {
     // 조용히(화면을 열 때 다시 읽음)
   }
+  // 관제·상품화 빠른 확인(대표 2026-12-12): 5초마다 차례가 됐는지만 보고, 근무 시간·진행 중인 차가 있을 때만 가벼운 주소 하나를 읽는다
+  try {
+    const { getDb } = await import("@/db/runtime");
+    const { startFastSync } = await import("@/modules/partner/fast-sync");
+    startFastSync(getDb);
+  } catch {
+    // 조용히(평소 1분 읽기는 그대로)
+  }
 }
 
 export async function onRequestError(err: unknown, request: { path: string; method: string; headers: Record<string, string | string[] | undefined> }) {

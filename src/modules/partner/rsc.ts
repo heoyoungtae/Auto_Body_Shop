@@ -523,5 +523,10 @@ export function createRsc(deps: RscDeps) {
     await send("POST", at("unclaim", { id: partId }), {});
   }
 
-  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim };
+  /** 관제 작업 보드 한 번(관제 화면이 10초마다 읽는 것과 같은 주소). 모양은 읽는 쪽(fast-sync-rules kanbanPrints)이 본다 */
+  async function kanban(): Promise<unknown> {
+    return get(at("kanban"));
+  }
+
+  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, kanban };
 }

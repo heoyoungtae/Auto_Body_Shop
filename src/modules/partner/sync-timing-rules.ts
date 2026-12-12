@@ -38,7 +38,20 @@ export type SyncTiming = {
   batch: number;
   /** 실패하면 간격 늘리기 */
   slow: boolean;
+  /** 빠른 확인(대표 2026-12-12 "상품앱과 관제도 1초처럼", "상호 부담이 없어야"): 근무 시간에만, 진행 중인 차가 있을 때만,
+   *  우리 서버 한 곳이 가벼운 주소 하나만 읽고 바뀐 것이 보이면 그 차·주문만 곧바로 읽는다. 초, 0=끔 */
+  fast: FastSync;
 };
+export type FastSync = {
+  /** 관제 작업 보드 확인 간격(초) */
+  rsc: number;
+  /** 상품화 단계별 건수 확인 간격(초) */
+  sp: number;
+  /** 한 시간에 확인하는 최대 횟수(관제·상품화 따로). 넘으면 그 시간 남은 동안은 평소 간격만 */
+  hour: number;
+};
+export const FAST_LIMIT = { rsc: [5, 300], sp: [10, 600], hour: [30, 2000] } as const;
+export const FAST_DEFAULTS: FastSync = { rsc: 10, sp: 30, hour: 400 };
 export type SyncKind = "spState" | "spDetail" | "rsc" | "spNew" | "rscFill" | "floor";
 export const SYNC_KINDS: SyncKind[] = ["spNew", "spState", "spDetail", "rsc", "rscFill", "floor"];
 /** 예전엔 각 화면에 따로 있던 간격(점검 ⑧에서 이곳으로 옮김). 동기화 시간에 아직 값이 없으면 예전 값을 근무·쉬는 시간 모두에 쓴다 */
@@ -58,6 +71,7 @@ export const SYNC_DEFAULTS: SyncTiming = {
   floor: { work: 5, off: 5 },
   batch: 40,
   slow: true,
+  fast: FAST_DEFAULTS,
 };
 export const SYNC_LABEL: Record<SyncKind, string> = {
   spState: "상품화 주문 상태 읽기",
@@ -80,6 +94,18 @@ const paceOf = (v: unknown, d: Pace): Pace => {
   return { work: pace(o.work, d.work), off: pace(o.off, d.off) };
 };
 
+const fastNum = (v: unknown, [lo, hi]: readonly [number, number], d: number, zero = true) => {
+  const n = Math.round(Number(v));
+  if (v === undefined || v === null || v === "" || !Number.isFinite(n) || n < 0) return d;
+  if (n === 0 && zero) return 0;
+  return Math.min(hi, Math.max(lo, n));
+};
+export function normFast(v: unknown): FastSync {
+  const o = (v ?? {}) as Partial<FastSync>;
+  const D = FAST_DEFAULTS;
+  return { rsc: fastNum(o.rsc, FAST_LIMIT.rsc, D.rsc), sp: fastNum(o.sp, FAST_LIMIT.sp, D.sp), hour: fastNum(o.hour, FAST_LIMIT.hour, D.hour, false) };
+}
+
 export function normSync(raw: unknown, legacy: LegacyEvery = {}): SyncTiming {
   const r = (raw ?? {}) as Partial<SyncTiming>;
   const D = SYNC_DEFAULTS;
@@ -99,6 +125,7 @@ export function normSync(raw: unknown, legacy: LegacyEvery = {}): SyncTiming {
     floor: r.floor ? paceOf(r.floor, D.floor) : old("floor"),
     batch: Number.isFinite(b) && b >= 5 && b <= 200 ? b : D.batch,
     slow: typeof r.slow === "boolean" ? r.slow : D.slow,
+    fast: normFast(r.fast),
   };
 }
 
@@ -117,6 +144,18 @@ export function checkSync(t: SyncTiming, input: Record<string, unknown>): string
   if (t.spState.work === 0 && t.spState.off === 0 && t.spDetail.work + t.spDetail.off > 0) return "상품화 주문 상태를 읽지 않으면 결과보고서도 다시 읽지 않습니다. 결과보고서 간격도 0으로 두세요";
   const b = Number(input.batch);
   if (!Number.isInteger(b) || b < 5 || b > 200) return "한 번에 읽는 주문 수는 5~200입니다";
+  if (input.fast !== undefined) {
+    const f = (input.fast ?? {}) as Record<string, unknown>;
+    const bad = (k: "rsc" | "sp", name: string) => {
+      const n = Number(f[k]);
+      const [lo, hi] = FAST_LIMIT[k];
+      return !Number.isInteger(n) || (n !== 0 && (n < lo || n > hi)) ? `${name} 빠른 확인은 0(끔) 또는 ${lo}~${hi}초입니다` : null;
+    };
+    const e = bad("rsc", "관제") ?? bad("sp", "상품화");
+    if (e) return e;
+    const h = Number(f.hour);
+    if (!Number.isInteger(h) || h < FAST_LIMIT.hour[0] || h > FAST_LIMIT.hour[1]) return `빠른 확인 한도는 시간당 ${FAST_LIMIT.hour[0]}~${FAST_LIMIT.hour[1]}번입니다`;
+  }
   return null;
 }
 

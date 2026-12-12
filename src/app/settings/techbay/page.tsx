@@ -32,7 +32,8 @@ import { endpointInfo } from "@/modules/partner/endpoint-guard";
 import { AddrCard } from "./addr-card";
 import { SyncCard, type SyncInfo } from "./sync-card";
 import { floorSyncState } from "@/modules/dashboard/floor-store";
-import { loadSync, workNow } from "@/modules/partner/sync-timing";
+import { loadSync, punchedNow, workNow } from "@/modules/partner/sync-timing";
+import { fastSyncState } from "@/modules/partner/fast-sync";
 import { techbaySyncState } from "@/modules/partner/service";
 import { followOpts, followState } from "@/modules/partner/rsc-follow-state";
 import { BaseRulesCard, ColorCard, ConnectCard, HealthCard, LinkCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
@@ -167,6 +168,8 @@ async function syncInfo(db: Awaited<ReturnType<typeof getDb>>): Promise<SyncInfo
     },
     t,
     work: await workNow(db, t, now),
+    punched: await punchedNow(db, now),
+    fast: fastSyncState(),
     now: now.toISOString(),
     sp,
     rsc: { on: o.on && !!rsc.username && rsc.hasPassword, last: st.lastTry ?? null, ok: st.lastOk ?? null, fails: st.fails ?? 0 },

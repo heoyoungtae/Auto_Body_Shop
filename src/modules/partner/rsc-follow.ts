@@ -293,7 +293,7 @@ async function setState(db: Db, st: FollowState) {
  * 차 한 대 문제는 그 차만 건너뛰고 알린다(대표 2026-12-07 점검 3번: 한 차 때문에 모든 차가 멈추지 않게).
  * 다만 모든 차가 실패하면 관제 쪽 문제로 보고 던진다
  */
-async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeof fetch, manual = false, force = manual) {
+async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeof fetch, manual = false, force = manual, partial = false) {
   const c = await rscClient(db, f, manual);
   // 차 목록은 맞춘 번호가 없는 차가 있을 때, 또는 한 시간에 한 번만 읽는다(바뀐 것만, 대표 2026-12-11)
   const cache = await followCache(db);
@@ -360,7 +360,10 @@ async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeo
   await noteMissing(db, cars, missing, failedCars, o, now);
   // 지금 따라가는 차 것만 남긴다
   const keep = new Set(cars.map((x) => x.woId));
-  const nextCache: FollowCache = { listAt: listAt ?? undefined, ids: Object.fromEntries(Object.entries(ids).filter(([k]) => keep.has(k))), sig: nextSig };
+  // 빠른 확인(일부 차만 읽음)은 다른 차의 맞춘 번호·지문을 지우지 않고 덧붙인다
+  const nextCache: FollowCache = partial
+    ? { listAt: listAt ?? cache.listAt, ids: { ...(cache.ids ?? {}), ...ids }, sig: { ...(cache.sig ?? {}), ...nextSig } }
+    : { listAt: listAt ?? undefined, ids: Object.fromEntries(Object.entries(ids).filter(([k]) => keep.has(k))), sig: nextSig };
   if (JSON.stringify(nextCache) !== JSON.stringify(cache)) await rscPatch(db, { followCache: nextCache }, null);
   return { found, steps, logs, released, skipped };
 }
@@ -466,6 +469,28 @@ export async function rscFollowTick(db: Db, now = new Date(), f?: typeof fetch) 
     await fillPhotoTimes(db, now, f, 10).catch(() => {});
   }
   await shrinkOldPhotos(db, now, o).catch(() => {});
+}
+
+/**
+ * 빠른 확인(대표 2026-12-12, fast-sync.ts)이 관제 작업 보드에서 바뀐 차를 찾았을 때: 그 관제 차와 짝인 우리 차만 읽는다.
+ * 짝(맞춘 관제 차 번호)이 아직 없는 차는 번호판이 같으면 읽는다. 읽을 차가 없으면 관제에 묻지 않는다
+ */
+export async function rscFollowCars(db: Db, rscIds: number[], plates: string[], now = new Date(), f?: typeof fetch) {
+  const o = await followOpts(db);
+  if (!o.on || (!rscIds.length && !plates.length)) return { read: 0, steps: 0 };
+  const cache = await followCache(db);
+  const known = cache.ids ?? {};
+  const want = new Set(rscIds);
+  const keys = new Set(plates.map(normalizePlate).filter(Boolean));
+  const cars = (await openCars(db)).filter((c) => (known[c.woId] ? want.has(known[c.woId]) : keys.has(normalizePlate(c.plate))));
+  if (!cars.length) return { read: 0, steps: 0 };
+  const r = await readCars(db, cars, o, now, f, false, false, true);
+  return { read: cars.length, steps: r.steps, ro: [...new Set(cars.map((c) => c.roId))] };
+}
+
+/** 공정이 남은 테크베이 차가 있나(빠른 확인은 진행 중인 차가 있을 때만) */
+export async function rscHasOpen(db: Db) {
+  return (await openCars(db)).length > 0;
 }
 
 /** 작업 지시서 '관제에서 지금 읽기'(공장장·대표) */
