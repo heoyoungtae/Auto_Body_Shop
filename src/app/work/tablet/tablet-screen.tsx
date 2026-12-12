@@ -849,9 +849,10 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
       {c.state === "wait" ? (
         c.waitMin != null && c.waitMin >= 30 && <span className={`${small ? "text-[15px]" : "text-[13px]"} font-semibold tabular-nums`} style={{ color: "#9fc3ff" }}>{clockText(c.waitMin)}</span>
       ) : small ? (
-        // 휴대폰(시안 5번): ✓(작업 중은 걸린 시간) 위·이름 아래, 자리 없음. 글씨 12px 이상(휴대폰 점검 2026-12-11)
+        // 휴대폰(시안 5번): 걸린 시간 위·이름 아래, 자리 없음. 글씨 12px 이상(휴대폰 점검 2026-12-11)
         <span className="flex w-full flex-col items-center gap-1 px-0.5">
-          {c.state === "done" ? <span className="text-lg font-extrabold leading-none">✓</span> : c.mins != null && <span className="text-[15px] font-extrabold leading-none tabular-nums">{clockText(c.mins)}</span>}
+          {/* ✓ 없이 끝난 칸도 걸린 시간(대표 2026-12-12) — 끝은 초록 바탕으로 구별 */}
+          {c.mins != null && <span className="text-[15px] font-extrabold leading-none tabular-nums">{clockText(c.mins)}</span>}
           {c.who && (
             <span className="inline-block h-[18px] max-w-full truncate whitespace-nowrap rounded-full px-1 text-xs font-bold leading-[18px] tracking-tighter text-white" style={{ background: "#0f1115" }}>
               {c.who}
@@ -1047,7 +1048,8 @@ function PhoneBody(p: {
           return (
             <section key={car.id} id={`car-${car.id}`} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2" style={p.blocked ? { filter: "brightness(.5) saturate(.6)" } : undefined}>
               {/* 한 줄: 차량번호(누르면 견적 항목) · 차종(제조사·연식 뺌) · 컬러코드 · 출고, 오른쪽 카메라 */}
-              <div className="mb-1.5 flex items-center gap-1.5 whitespace-nowrap">
+              {/* 차량번호 줄 따라오기(대표 2026-12-12): 그 차 파츠 줄이 다 지나갈 때까지 맨 위에 붙어 있다가, 다음 차가 오면 같이 밀려 올라감(sticky, 카드 안에서만) */}
+              <div className="sticky -top-1.5 z-[5] -mx-2 -mt-2 mb-0.5 flex items-center gap-1.5 whitespace-nowrap rounded-t-xl border-b border-transparent bg-[var(--surface)] px-2 pb-1.5 pt-2">
                 <button type="button" onClick={() => p.onEst(car)} className="shrink-0 text-[17px] font-bold" title="견적 항목 보기(금액 없음)">
                   {car.plate}
                 </button>
@@ -1118,7 +1120,7 @@ function PhoneRow({ no, car, part, cells, color, onTap, onUndo }: { no: number; 
     <>
       {/* 파츠 이름 앞 원숫자(대표 2026-12-12): 이 차 안 줄 차례 */}
       <b className="col-span-full truncate pb-0.5 pt-1 text-sm leading-5">
-        {circled(no)} {part}
+        <span className="text-[11px] font-semibold">{circled(no)}</span> {part}
       </b>
       {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} small /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "2px solid var(--line-strong)" }} aria-hidden />))}
     </>

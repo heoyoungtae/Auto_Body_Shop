@@ -79,7 +79,8 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
             mine: !!worker && (st === "done" ? (x.endedBy ?? x.assignee) : x.assignee) === worker,
             place: x.workplace,
             placeId: x.workplaceId,
-            mins: st === "now" && x.startedAt ? Math.floor((now.getTime() - x.startedAt.getTime()) / 60_000) : null,
+            // 걸린 시간: 작업 중 = 시작부터 지금까지, 끝 = 시작부터 끝까지(대표 2026-12-12 "끝난 것도 걸린 시간"). 시작 없이 끝난 칸(부품 도착 등)은 없음
+            mins: x.startedAt && (st === "now" || (st === "done" && x.endedAt)) ? Math.max(0, Math.floor(((st === "done" && x.endedAt ? x.endedAt : now).getTime() - x.startedAt.getTime()) / 60_000)) : null,
             waitMin: jam?.wait.get(x.id) ?? null,
             tap: worker && !blocked ? tapKind(x, worker, { locked: lock, boss, takeover: take }) : "none",
             undo: worker && !blocked ? !lock && canUnstart(x, worker, boss) : false,
