@@ -1,0 +1,1 @@
+ALTER TABLE "session" ADD COLUMN IF NOT EXISTS "long" boolean DEFAULT false NOT NULL;

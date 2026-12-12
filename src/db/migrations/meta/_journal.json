@@ -862,6 +862,13 @@
       "when": 1796799520000,
       "tag": "0122_face_id",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796799620000,
+      "tag": "0123_session_long",
+      "breakpoints": true
     }
   ]
 }

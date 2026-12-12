@@ -4,7 +4,7 @@ import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
-import { ACCENTS, contrast, DARK_BG, DEFAULT_LOOK, DENSITIES, FONT_STEPS, FONTS, LIGHT_BG, loadAppLook, LOCK_MINUTES, LOCK_TEXT_MAX, lockLabel, DISPLAYS, type Display, START_PAGES, type StartPage, HINT_DAYS, SESSION_HOURS, UNLOCK_METHODS, type UnlockMethod, WEATHER_SOURCES, type WeatherSource, lookDiff, lookHistory, SHORT_NAME_FIT, THEMES, type Accent, type Density, type Theme } from "@/modules/platform/app-look";
+import { ACCENTS, contrast, DARK_BG, DEFAULT_LOOK, DENSITIES, FONT_STEPS, FONTS, LIGHT_BG, loadAppLook, LOCK_MINUTES, LOCK_TEXT_MAX, lockLabel, DISPLAYS, type Display, START_PAGES, type StartPage, HINT_DAYS, SESSION_HOURS, PHONE_DAYS, phoneDaysLabel, UNLOCK_METHODS, type UnlockMethod, WEATHER_SOURCES, type WeatherSource, lookDiff, lookHistory, SHORT_NAME_FIT, THEMES, type Accent, type Density, type Theme } from "@/modules/platform/app-look";
 import { halfLabel, MENU_HALF_DAYS, MENU_ORDERS, type MenuOrder } from "@/modules/platform/menu-fav-rules";
 import { PANEL_HELP } from "@/modules/help/panels";
 import { seoulDateTime } from "@/modules/platform/time";
@@ -88,6 +88,7 @@ export default async function CompanyAppSettingsPage({ searchParams }: { searchP
                 <RadioRow help="app.lockMethod" name="lockMethod" required defaultValue={look.lock.method} options={(Object.keys(UNLOCK_METHODS) as UnlockMethod[]).map((k) => ({ value: k, label: UNLOCK_METHODS[k] }))} />
                 <RadioRow help="app.lockHide" name="lockHide" required defaultValue={look.lock.hide ? "1" : "0"} options={[{ value: "1", label: "내용 숨김" }, { value: "0", label: "내용 보임" }]} />
                 <SelectField help="app.sessionHours" name="sessionHours" required defaultValue={String(look.lock.sessionHours)} options={SESSION_HOURS.map((h) => ({ value: String(h), label: `${h}시간` }))} />
+                <SelectField help="app.phoneDays" name="phoneDays" required defaultValue={String(look.lock.phoneDays)} options={PHONE_DAYS.map((d) => ({ value: String(d), label: phoneDaysLabel(d) }))} />
               </div>
             </Card>
             <Card title="📱 홈 화면 앱·알림 처음 값" help={{ kind: "panel", id: "app.company" }}>

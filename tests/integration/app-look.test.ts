@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { clearUserUi, DEFAULT_LOOK, loadAppLook, loadUserUi, lookHistory, resetAppLook, revertAppLook, saveAppLook, saveUserUi } from "@/modules/platform/app-look";
 import { shopName } from "@/modules/messaging/service";
-import { getCurrentUser, lockSession, loginWithPassword, setLockPin, unlockSession } from "@/modules/auth/service";
+import { getCurrentUser, keepLong, lockSession, loginWithPassword, setLockPin, shortenSession, unlockSession } from "@/modules/auth/service";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -90,5 +90,24 @@ describe("자리 비우기 잠금(2묶음)", () => {
     const token = await login();
     expect(await getCurrentUser(db, token, new Date(now.getTime() + 3.9 * 3600_000))).not.toBeNull();
     expect(await getCurrentUser(db, token, new Date(now.getTime() + 4.1 * 3600_000))).toBeNull();
+  });
+  it("개인 휴대폰은 30일 유지, 쓸 때마다 늘어나고 공용 기기로 바꾸면 줄어든다(대표 2026-12-12)", async () => {
+    const phone = "Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36";
+    expect(await keepLong(db, phone, false)).toBe(true);
+    expect(await keepLong(db, phone, true)).toBe(false);
+    expect(await keepLong(db, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0", false)).toBe(false);
+    expect(await keepLong(db, "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Safari/604.1", false)).toBe(false);
+    const day = 86_400_000;
+    const token = await loginWithPassword(db, "advisor", ids.password, { userAgent: phone }, now, { long: true });
+    expect(await getCurrentUser(db, token, new Date(now.getTime() + 29 * day))).not.toBeNull();
+    // 29일째 열었으니 그날부터 다시 30일
+    expect(await getCurrentUser(db, token, new Date(now.getTime() + 58 * day))).not.toBeNull();
+    expect(await getCurrentUser(db, token, new Date(now.getTime() + 89 * day))).toBeNull();
+    const t2 = await loginWithPassword(db, "advisor", ids.password, { userAgent: phone }, now, { long: true });
+    await shortenSession(db, t2, now);
+    expect(await getCurrentUser(db, t2, new Date(now.getTime() + 13 * 3600_000))).toBeNull();
+    // 설정 0 = PC 와 같게
+    await saveAppLook(db, owner(), { ...DEFAULT_LOOK, lock: { ...DEFAULT_LOOK.lock, phoneDays: 0 } }, now);
+    expect(await keepLong(db, phone, false)).toBe(false);
   });
 });

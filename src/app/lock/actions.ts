@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { getCurrentUser, lockSession, logout, setLockPin, unlockSession } from "@/modules/auth/service";
+import { getCurrentUser, lockSession, logout, setLockPin, shortenSession, unlockSession } from "@/modules/auth/service";
 import { loadAppLook, SHARED_DEVICE_COOKIE } from "@/modules/platform/app-look";
 import { dataGoKrKey } from "@/modules/platform/holidays";
 import { lockWeather, type LockWeather } from "@/modules/platform/lock-weather";
@@ -65,6 +65,10 @@ export async function setPinAction(form: FormData) {
 export async function setSharedDeviceAction(on: boolean) {
   await requireUser();
   const jar = await cookies();
-  if (on) jar.set(SHARED_DEVICE_COOKIE, "1", { path: "/", maxAge: 5 * 365 * 24 * 3600, sameSite: "lax", httpOnly: true });
+  if (on) {
+    jar.set(SHARED_DEVICE_COOKIE, "1", { path: "/", maxAge: 5 * 365 * 24 * 3600, sameSite: "lax", httpOnly: true });
+    // 공용 기기면 휴대폰 오래 유지를 끄고 보통 시간으로 줄인다
+    await shortenSession(await getDb(), await sessionToken());
+  }
   else jar.delete(SHARED_DEVICE_COOKIE);
 }
