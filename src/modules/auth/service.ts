@@ -11,11 +11,18 @@ import { randomInt } from "node:crypto";
 import { decrypt, encrypt, hashSecret, randomToken, sha256, verifySecret } from "./crypto";
 import { isRole, isTabletOnly, type Role } from "./roles";
 import { branchContext } from "@/modules/platform/branch";
-import { loadAppLook, PIN_TRIES } from "@/modules/platform/app-look";
+import { isPhoneUa, loadAppLook, PIN_TRIES } from "@/modules/platform/app-look";
 
-/** 로그인 유지 시간은 설정 › 앱 설정(회사 전체) '로그인 유지'(처음 12시간) */
-async function sessionMs(db: Db) {
-  return (await loadAppLook(db)).lock.sessionHours * 3600_000;
+/** 로그인 유지 시간은 설정 › 앱 설정(회사 전체) '로그인 유지'(처음 12시간).
+ * 개인 휴대폰(공용 기기 표시 없음)은 '휴대폰 로그인 유지'(처음 30일)이고, 쓸 때마다 다시 늘어난다(대표 2026-12-12) */
+async function sessionRule(db: Db) {
+  const l = (await loadAppLook(db)).lock;
+  return { ms: l.sessionHours * 3600_000, longMs: l.phoneDays * 86_400_000 };
+}
+
+/** 이 로그인을 오래 유지할까: 개인 휴대폰이고, 공용 기기 표시가 없고, 설정이 0(PC 와 같게)이 아니면 */
+export async function keepLong(db: Db, userAgent: string | null | undefined, shared: boolean) {
+  return !shared && isPhoneUa(userAgent) && (await sessionRule(db)).longMs > 0;
 }
 export const MIN_PASSWORD = 8;
 
@@ -50,7 +57,7 @@ function checkPassword(pw: string) {
   if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) throw new AuthError("비밀번호에 영문과 숫자를 함께 넣어 주세요");
 }
 
-export async function loginWithPassword(db: Db, loginId: string, password: string, meta: Meta = {}, now = new Date()): Promise<string> {
+export async function loginWithPassword(db: Db, loginId: string, password: string, meta: Meta = {}, now = new Date(), opts: { long?: boolean } = {}): Promise<string> {
   const [user] = await db.select().from(appUser).where(eq(appUser.loginId, normLogin(loginId)));
   const fail = new AuthError("아이디 또는 비밀번호가 맞지 않습니다");
   if (!user || !user.active || user.retiredOn) throw fail;
@@ -76,13 +83,15 @@ export async function loginWithPassword(db: Db, loginId: string, password: strin
   // 작업장 태블릿 계정은 비밀번호로 들어오지 않는다. 등록한 태블릿에서 저절로 로그인(대표 2026-12-11 "태블릿에서만 로그인")
   const rs = await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, user.id));
   if (isTabletOnly(rs.map((r) => r.role))) throw new AuthError("작업장 태블릿 계정은 비밀번호로 로그인하지 않습니다. 등록한 태블릿에서 앱을 열면 저절로 로그인됩니다(설정 › 작업장 태블릿 › 태블릿 기기)");
-  return openSession(db, user.id, meta, now);
+  return openSession(db, user.id, meta, now, "auth.login", opts);
 }
 
 /** 세션 만들기(비밀번호 로그인·등록한 태블릿 로그인 같이 씀) */
-export async function openSession(db: Db, userId: string, meta: Meta = {}, now = new Date(), action = "auth.login"): Promise<string> {
+export async function openSession(db: Db, userId: string, meta: Meta = {}, now = new Date(), action = "auth.login", opts: { long?: boolean } = {}): Promise<string> {
   const token = randomToken();
-  await db.insert(session).values({ tokenHash: sha256(token), userId, expiresAt: new Date(now.getTime() + (await sessionMs(db))), ip: meta.ip ?? null, userAgent: meta.userAgent ?? null });
+  const r = await sessionRule(db);
+  const long = !!opts.long && r.longMs > 0;
+  await db.insert(session).values({ tokenHash: sha256(token), userId, expiresAt: new Date(now.getTime() + (long ? r.longMs : r.ms)), ip: meta.ip ?? null, userAgent: meta.userAgent ?? null, long });
   await db.update(appUser).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: now }).where(eq(appUser.id, userId));
   await writeAudit(db, { actorId: userId, action, entityType: "user", entityId: userId, ...meta });
   return token;
@@ -92,17 +101,32 @@ export async function getCurrentUser(db: Db, token: string | undefined | null, n
   if (!token) return null;
   const hash = sha256(token);
   const [row] = await db
-    .select({ id: appUser.id, name: appUser.name, loginId: appUser.loginId, active: appUser.active, retiredOn: appUser.retiredOn, must: appUser.mustChangePassword, seen: session.lastSeenAt, lockedAt: session.lockedAt, pin: appUser.lockPinHash })
+    .select({ id: appUser.id, name: appUser.name, loginId: appUser.loginId, active: appUser.active, retiredOn: appUser.retiredOn, must: appUser.mustChangePassword, seen: session.lastSeenAt, lockedAt: session.lockedAt, pin: appUser.lockPinHash, long: session.long, expiresAt: session.expiresAt })
     .from(session)
     .innerJoin(appUser, eq(appUser.id, session.userId))
     .where(and(eq(session.tokenHash, hash), gt(session.expiresAt, now)));
   if (!row || !row.active || row.retiredOn) return null;
-  // 접속 현황용: 마지막으로 연 때(5분에 한 번만 적는다)
-  if (!row.seen || now.getTime() - row.seen.getTime() > 5 * 60_000) await db.update(session).set({ lastSeenAt: now }).where(eq(session.tokenHash, hash));
+  // 접속 현황용: 마지막으로 연 때(5분에 한 번만 적는다).
+  // 휴대폰 오래 유지는 이때 만료도 '지금 + 설정 일수'로 다시 늘린다(잠긴 동안은 늘리지 않음). 설정이 0 이 되면 더 늘리지 않는다
+  if (!row.seen || now.getTime() - row.seen.getTime() > 5 * 60_000) {
+    const longMs = row.long && !row.lockedAt ? (await sessionRule(db)).longMs : 0;
+    const exp = longMs ? new Date(now.getTime() + longMs) : null;
+    await db.update(session).set(exp && exp > row.expiresAt ? { lastSeenAt: now, expiresAt: exp } : { lastSeenAt: now }).where(eq(session.tokenHash, hash));
+  }
   const roles = await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, row.id));
   // 지점(대표 결정 2026-11-19): 접속 장소가 아니라 사람 기준. 지점이 하나면 그대로
   const b = await branchContext(db, row.id, roles.map((r) => r.role));
   return { id: row.id, name: row.name, loginId: row.loginId, roles: b.roles, mustChangePassword: row.must, sessionHash: hash, branchId: b.branchId, viewBranchId: b.viewBranchId, branches: b.branches, allBranches: b.allBranches, locked: !!row.lockedAt, hasPin: !!row.pin };
+}
+
+/** 이 기기를 공용 기기로 바꾸면 오래 유지를 끄고 보통 시간(설정 '로그인 유지')으로 줄인다 */
+export async function shortenSession(db: Db, token: string | undefined | null, now = new Date()) {
+  if (!token) return;
+  const hash = sha256(token);
+  const [row] = await db.select({ long: session.long, exp: session.expiresAt }).from(session).where(eq(session.tokenHash, hash));
+  if (!row?.long) return;
+  const cap = new Date(now.getTime() + (await sessionRule(db)).ms);
+  await db.update(session).set({ long: false, expiresAt: row.exp < cap ? row.exp : cap }).where(eq(session.tokenHash, hash));
 }
 
 export async function logout(db: Db, token: string | undefined | null) {
@@ -275,14 +299,14 @@ export function deviceLabel(ua: string | null | undefined): string {
   return `${os} · ${br}`;
 }
 
-export type SessionView = { id: string; device: string; ip: string | null; createdAt: Date; lastSeenAt: Date | null; expiresAt: Date; current: boolean };
+export type SessionView = { id: string; device: string; ip: string | null; createdAt: Date; lastSeenAt: Date | null; expiresAt: Date; current: boolean; long: boolean };
 
 export async function sessionsOf(db: Db, userIds: string[], currentHash?: string, now = new Date()) {
   if (!userIds.length) return new Map<string, SessionView[]>();
   const rows = await db.select().from(session).where(and(inArray(session.userId, userIds), gt(session.expiresAt, now))).orderBy(desc(session.createdAt));
   const out = new Map<string, SessionView[]>();
   for (const r of rows)
-    out.set(r.userId, [...(out.get(r.userId) ?? []), { id: r.tokenHash.slice(0, 16), device: deviceLabel(r.userAgent), ip: r.ip, createdAt: r.createdAt, lastSeenAt: r.lastSeenAt, expiresAt: r.expiresAt, current: r.tokenHash === currentHash }]);
+    out.set(r.userId, [...(out.get(r.userId) ?? []), { id: r.tokenHash.slice(0, 16), device: deviceLabel(r.userAgent), ip: r.ip, createdAt: r.createdAt, lastSeenAt: r.lastSeenAt, expiresAt: r.expiresAt, current: r.tokenHash === currentHash, long: r.long }]);
   return out;
 }
 

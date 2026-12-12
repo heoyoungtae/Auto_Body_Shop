@@ -97,6 +97,15 @@ export function normInstall(v: unknown): InstallRules {
 export const LOCK_MINUTES = [0, 1, 3, 5, 10, 15, 20, 30, 60] as const;
 /** 로그인 유지 시간(시간) */
 export const SESSION_HOURS = [4, 8, 10, 12, 24] as const;
+/** 개인 휴대폰 로그인 유지 일수(대표 2026-12-12). 0 = PC 와 같게(위 시간) */
+export const PHONE_DAYS = [0, 7, 14, 30, 60, 90] as const;
+export const phoneDaysLabel = (d: number) => (d ? `${d}일(쓸 때마다 다시 늘어남)` : "PC 와 같게");
+
+/** 개인 휴대폰인가(태블릿·PC 는 아님). 브라우저가 보내는 기기 이름으로 본다 */
+export function isPhoneUa(ua: string | null | undefined) {
+  if (!ua || /iPad|Tablet/i.test(ua)) return false;
+  return /iPhone|iPod/.test(ua) || (/Android/.test(ua) && /Mobile/.test(ua));
+}
 export const UNLOCK_METHODS = { pin: "PIN 또는 비밀번호", password: "비밀번호만" } as const;
 export type UnlockMethod = keyof typeof UNLOCK_METHODS;
 /** PIN 을 이만큼 연달아 틀리면 로그아웃 */
@@ -120,6 +129,8 @@ export type LockRules = {
   hide: boolean;
   /** 로그인 유지 시간. 지나면 비밀번호로 다시 로그인 */
   sessionHours: number;
+  /** 개인 휴대폰 로그인 유지 일수(0 = 위 시간과 같게). 공용 기기 표시를 켠 휴대폰은 위 시간 */
+  phoneDays: number;
   /** 잠금 화면(화면 보호기)에 크게 띄우는 문구(대표 2026-12-05) */
   text: string;
   /** 잠금 화면에 날씨를 보일지 */
@@ -130,7 +141,7 @@ export type LockRules = {
   source: WeatherSource;
 };
 export const LOCK_TEXT_MAX = 40;
-export const DEFAULT_LOCK: LockRules = { pcMin: 10, mobileMin: 30, phoneMin: 0, sharedMin: 5, method: "pin", hide: true, sessionHours: 12, text: "자리 비움", weather: true, place: "", source: "kma" };
+export const DEFAULT_LOCK: LockRules = { pcMin: 10, mobileMin: 30, phoneMin: 0, sharedMin: 5, method: "pin", hide: true, sessionHours: 12, phoneDays: 30, text: "자리 비움", weather: true, place: "", source: "kma" };
 /** 이 기기는 공용 기기(쿠키) */
 export const SHARED_DEVICE_COOKIE = "lock_shared";
 
@@ -145,6 +156,7 @@ export function normLock(v: unknown): LockRules {
     method: o.method === "password" ? "password" : "pin",
     hide: o.hide === undefined ? DEFAULT_LOCK.hide : o.hide === true || o.hide === "1" || o.hide === "on",
     sessionHours: one(o.sessionHours, SESSION_HOURS, DEFAULT_LOCK.sessionHours as 12),
+    phoneDays: one(o.phoneDays, PHONE_DAYS, DEFAULT_LOCK.phoneDays as 30),
     weather: o.weather === undefined ? DEFAULT_LOCK.weather : o.weather === true || o.weather === "1" || o.weather === "on",
     source: o.source === "openmeteo" ? "openmeteo" : "kma",
     place: typeof o.place === "string" ? o.place.replace(/\s+/g, " ").trim().slice(0, 30) : "",
@@ -242,6 +254,7 @@ export function lookDiff(a: AppLook, b: AppLook): string {
   if (la.method !== lb.method) out.push(`푸는 방법 ${UNLOCK_METHODS[lb.method]}`);
   if (la.hide !== lb.hide) out.push(lb.hide ? "잠긴 동안 알림 내용 숨김" : "잠긴 동안 알림 내용 보임");
   if (la.sessionHours !== lb.sessionHours) out.push(`로그인 유지 ${lb.sessionHours}시간`);
+  if (la.phoneDays !== lb.phoneDays) out.push(`휴대폰 로그인 유지 ${phoneDaysLabel(lb.phoneDays)}`);
   if (la.text !== lb.text) out.push(`잠금 화면 문구 '${lb.text}'`);
   if (la.weather !== lb.weather) out.push(lb.weather ? "잠금 화면 날씨 보임" : "잠금 화면 날씨 숨김");
   if (la.source !== lb.source) out.push(`날씨 받는 곳 ${WEATHER_SOURCES[lb.source]}`);

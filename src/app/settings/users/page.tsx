@@ -101,7 +101,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                                 <li key={d.id} className="flex flex-wrap items-center gap-2">
                                   <span>
                                     {d.device}
-                                    {d.current && " (지금 이 기기)"} · 로그인 {fmtTime(d.createdAt)} · 마지막 사용 {fmtTime(d.lastSeenAt ?? d.createdAt)}
+                                    {d.current && " (지금 이 기기)"}
+                                    {d.long && ` · 휴대폰 오래 유지(${fmtTime(d.expiresAt)}까지, 쓰면 늘어남)`} · 로그인 {fmtTime(d.createdAt)} · 마지막 사용 {fmtTime(d.lastSeenAt ?? d.createdAt)}
                                     {d.ip ? ` · IP ${d.ip}` : ""}
                                   </span>
                                   {!d.current && (

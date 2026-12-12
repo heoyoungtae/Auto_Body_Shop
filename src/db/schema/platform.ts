@@ -78,6 +78,8 @@ export const session = pgTable(
     lockedAt: timestamp("locked_at", { withTimezone: true }),
     /** 잠금 PIN 을 연달아 틀린 횟수(5번이면 로그아웃) */
     pinFails: integer("pin_fails").notNull().default(0),
+    /** 휴대폰 오래 유지(대표 2026-12-12): 쓸 때마다 만료를 설정 › 앱 설정 '휴대폰 로그인 유지' 일수만큼 다시 늘린다 */
+    long: boolean("long").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("session_user_idx").on(t.userId)],

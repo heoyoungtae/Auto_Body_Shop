@@ -40,6 +40,9 @@ export async function requireUser(roles?: Role[]): Promise<CurrentUser> {
 
 export const requireOwner = () => requireUser(["owner"]);
 
+/** 휴대폰 오래 유지 쿠키(브라우저 한도 400일). 실제 만료는 서버의 세션 표가 정한다 */
+export const LONG_COOKIE_HOURS = 400 * 24;
+
 /** 쿠키 유지 시간 = 설정 › 앱 설정 '로그인 유지'(처음 12시간) */
 export async function setSessionCookie(token: string, hours = 12) {
   (await cookies()).set(SESSION_COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: hours * 3600 });
