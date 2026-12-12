@@ -54,7 +54,7 @@ type Cell = { rscTaskId: number | null; process: string; part: string | null };
  * 테크베이 차면 관제에 먼저 보낸다. 관제를 따르지 않는 차면 아무것도 안 하고 false.
  * 보낼 수 없거나 관제가 거절하면 WorkError(우리 앱은 바꾸지 않음)
  */
-export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, what: "start" | "finish" | "takeover" | "unstart", workerId: string, placeName: string | null, f?: typeof fetch, now = new Date()) {
+export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, what: "start" | "finish" | "takeover" | "continue" | "unstart", workerId: string, placeName: string | null, f?: typeof fetch, now = new Date()) {
   const [w] = await db.select({ roId: workOrder.repairOrderId, plate: vehicle.plateNo }).from(workOrder).innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId)).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(workOrder.id, woId));
   if (!w || !(await followsRo(db, w.roId, now))) return false;
   const label = `${cell.part ?? ""} ${processLabel(cell.process)}`.trim();
@@ -89,7 +89,11 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
       claimed = true;
       await rsc.finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId);
     }
-    else await rsc.unclaim(t.partId);
+    else if (what === "continue") {
+      // 이어서 작업(대표 2026-12-12): 지금 자리에서 내 계정으로 다시 잡기만(끝은 나중에 내가)
+      if (t.partLocationId == null) throw new RscError("관제에서 파츠의 지금 자리를 알 수 없어 이어서 잡지 못했습니다. 관제에서 직접 눌러 주세요");
+      await rsc.claim(t.partId, t.partLocationId);
+    } else await rsc.unclaim(t.partId);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     const st = await load(db);

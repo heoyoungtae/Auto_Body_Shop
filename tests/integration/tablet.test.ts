@@ -2,13 +2,13 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { policySetting, purchaseLine, purchaseOrder, workStep } from "@/db/schema";
 import { createWorkOrder, getWorkOrder } from "@/modules/repair/work";
 import { createWorkplace } from "@/modules/platform/branch";
-import { loadTablet, saveTablet, startPartsOnSend, tabletAllowed, tabletBoard, tabletFinish, tabletStart, tabletUnstart, tabletWorkers } from "@/modules/repair/tablet";
+import { loadTablet, saveTablet, startPartsOnSend, tabletAllowed, tabletBoard, tabletContinue, tabletFinish, tabletFinishFor, tabletStart, tabletUnstart, tabletWorkers } from "@/modules/repair/tablet";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -78,6 +78,37 @@ describe("작업장 태블릿", () => {
     expect(c.assignee).toBe(ids.tech2);
     expect(c.startedBy).toBe(ids.tech1);
     expect(c.startedAt?.getTime()).toBe(now.getTime());
+  });
+
+  it("남의 작업 중 칸: 이어서 작업(작업자만 나로, 시각 그대로)·대신 끝냄(작업자 이름 그대로) — 설정한 사람만(대표 2026-12-12)", async () => {
+    await db.insert(policySetting).values({ key: "simple.parts_task", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
+    await db.insert(policySetting).values({ key: "simple.check_all", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
+    const { roId } = await approvedRepair(db, ids, now, (n) => n.some((x) => x.includes("범퍼")));
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const w = await getWorkOrder(db, id);
+    const [a, b] = w.steps.filter((s) => s.process !== "parts");
+    expect(b).toBeTruthy();
+    await tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: a.id, workplaceId: null }, now);
+    await tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: b.id, workplaceId: null }, now);
+    await db.update(workStep).set({ photos: ["report/x.jpg"] }).where(inArray(workStep.id, [a.id, b.id]));
+    const tech2 = { id: ids.tech2, roles: ["technician" as const] };
+    await expect(tabletContinue(db, { tablet: boss(), worker: tech2, woId: id, cellId: a.id }, now)).rejects.toThrow(/허락/);
+    await saveTablet(db, owner(), { takeover: "all" });
+    // 이어서 작업: 작업 중 그대로, 담당만 나
+    await tabletContinue(db, { tablet: boss(), worker: tech2, woId: id, cellId: a.id }, now);
+    let [c] = await db.select().from(workStep).where(eq(workStep.id, a.id));
+    expect(c.endedAt).toBeNull();
+    expect(c.assignee).toBe(ids.tech2);
+    expect(c.startedAt?.getTime()).toBe(now.getTime());
+    // 대신 끝냄: 끝, 담당·끝낸 사람은 원래 사람
+    const later = new Date(now.getTime() + 30 * 60_000);
+    await tabletFinishFor(db, { tablet: boss(), worker: tech2, woId: id, cellId: b.id }, later);
+    [c] = await db.select().from(workStep).where(eq(workStep.id, b.id));
+    expect(c.endedAt?.getTime()).toBe(later.getTime());
+    expect(c.assignee).toBe(ids.tech1);
+    expect(c.endedBy).toBe(ids.tech1);
+    // 내 칸은 이 두 단추 대상이 아님
+    await expect(tabletFinishFor(db, { tablet: boss(), worker: tech2, woId: id, cellId: a.id }, later)).rejects.toThrow(/작업 중인 칸이 아닙니다/);
   });
 
   it("부품 칸: 발주서 보내면 시작, 역량과 상관없이 누구나 끝·되돌리기(대표 2026-12-10)", async () => {

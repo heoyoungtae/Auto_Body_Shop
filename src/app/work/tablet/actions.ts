@@ -17,7 +17,7 @@ import { withLock } from "@/modules/platform/fresh";
 import { enrollOnTablet, faceCheck, notePinAfterFace } from "@/modules/auth/face";
 import { parseDesc, parseDescs } from "@/modules/auth/face-rules";
 import { UserError } from "@/modules/platform/errors";
-import { clockedIn, loadTablet, phoneAllowed, rolesOfUser, tabletAllowed, tabletFinish, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
+import { clockedIn, loadTablet, phoneAllowed, rolesOfUser, tabletAllowed, tabletContinue, tabletFinish, tabletFinishFor, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
 import { errorUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/work/tablet";
@@ -146,6 +146,12 @@ export async function tapAction(f: { intent: string; woId: string; cellId: strin
     } else if (intent === "takeover") {
       await withLock(root, workOrder, woId, (db) => tabletFinish(db, { ...t, takeover: true }));
       msg = "이어 받아 끝";
+    } else if (intent === "continue") {
+      const r = await withLock(root, workOrder, woId, (db) => tabletContinue(db, t));
+      msg = `${r.label} 이어서 작업`;
+    } else if (intent === "finish_for") {
+      await withLock(root, workOrder, woId, (db) => tabletFinishFor(db, t));
+      msg = "대신 끝냄";
     } else if (intent === "unstart") {
       const r = await withLock(root, workOrder, woId, (db) => tabletUnstart(db, t));
       msg = `${r.label} 대기로 되돌림`;
