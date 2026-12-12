@@ -1,13 +1,13 @@
 // 작업 보드 태블릿 모양(대표 2026-12-11 "태블릿 형식으로 정돈"): 차마다 파츠를 한 줄씩, 작업은 칸으로 나눈 격자.
-// 칸: 끝 = 초록+✓+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸(+기다린 시간), 내가 시작할 수 있는 칸 = 파란 테두리, 공정 없음 = 흐린 빈 칸.
-// 열 제목: 작업 이름 + 원활·주의·정체 입 모양(바탕색은 제목에만). 관제 차 칸은 점선(보기만).
+// 칸: 끝 = 초록+걸린 시간+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸(+기다린 시간), 내가 시작할 수 있는 칸 = 파란 테두리, 공정 없음 = 흐린 빈 칸.
+// 열 제목: 작업 이름, 원활·주의·정체는 제목 바탕색만(입 모양 기호 없음, 대표 2026-12-12). 관제 차 칸은 점선(보기만).
 // 찾기 칸(board-find)이 tr[data-car]·[data-chip]을 보므로 차 하나 = 표 한 줄, 파츠 줄은 칸 안에서 같은 높이로 쌓는다.
 import Link from "next/link";
 import { partRows } from "@/modules/repair/parts-task";
 import { chipAction, type BoardCar, type BoardCell } from "@/modules/repair/parts-board";
 import { cellLevel, type JamLevel } from "@/modules/repair/board-jam";
 import type { JamCfg } from "@/modules/repair/parts-task";
-import { clockText, MOUTH_PATH } from "@/modules/repair/tablet-rules";
+import { clockText } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
 import { seoulDate } from "@/modules/platform/time";
 import { boardAction } from "./actions";
@@ -26,14 +26,6 @@ const dueText = (d: string | null) => {
   const [y, m, dd] = d.split("-").map(Number);
   return `${String(m).padStart(2, "0")}-${String(dd).padStart(2, "0")}(${WEEK[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]})`;
 };
-
-function Mouth({ level }: { level: JamLevel }) {
-  return (
-    <svg width={18} height={12} viewBox="0 0 18 12" aria-label={LEVEL_WORD[level]} role="img">
-      <path d={MOUTH_PATH[level]} fill="none" stroke={LEVEL_COLOR[level]} strokeWidth={2.4} strokeLinecap="round" />
-    </svg>
-  );
-}
 
 export function BoardGrid({
   cars,
@@ -134,7 +126,6 @@ export function BoardGrid({
                       title={j ? `${LEVEL_WORD[j.level]} · 기다리는 칸 ${j.cells} · 가장 오래 ${clockText(j.maxMin)}(업무 시간만)` : undefined}
                     >
                       <span className="text-sm font-bold">{SHORT[t] ?? processLabel(t)}</span>
-                      {j && <Mouth level={j.level} />}
                     </div>
                     {nobody.includes(t) && (
                       <Link
@@ -254,7 +245,8 @@ function Cell({
       : act === "start"
         ? { background: "var(--accent-soft)", border: `2px ${dash} var(--accent)` }
         : { background: "var(--surface)", border: `1.5px ${dash} var(--line-strong)` };
-  const big = c.endedAt ? "✓" : c.startedAt ? clockText((now.getTime() - c.startedAt.getTime()) / 60_000) : wait != null && wait >= 30 ? clockText(wait) : "";
+  // 끝난 칸도 걸린 시간(시작→끝, 태블릿과 같게, 대표 2026-12-12 "체크가 아니라 작업시간"). 시작 없이 끝난 칸(부품 도착 등)은 ✓
+  const big = c.endedAt ? (c.startedAt ? clockText(Math.max(0, (c.endedAt.getTime() - c.startedAt.getTime()) / 60_000)) : "✓") : c.startedAt ? clockText((now.getTime() - c.startedAt.getTime()) / 60_000) : wait != null && wait >= 30 ? clockText(wait) : "";
   const bigColor = c.endedAt ? "var(--ok)" : c.startedAt ? "#2a1a00" : wait != null ? LEVEL_COLOR[cellLevel(wait, jamCfg)] : undefined;
   const label = `${part} ${processLabel(c.process)} ${who ?? ""}`;
   const body = (
