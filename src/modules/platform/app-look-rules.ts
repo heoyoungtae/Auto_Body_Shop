@@ -109,8 +109,10 @@ export type WeatherSource = keyof typeof WEATHER_SOURCES;
 export type LockRules = {
   /** PC(마우스·넓은 화면) */
   pcMin: number;
-  /** 휴대폰·태블릿 — 휴대폰은 자체 화면 잠금이 있어 길게 */
+  /** 태블릿(손가락으로 쓰는 넓은 화면) */
   mobileMin: number;
+  /** 휴대폰(손가락으로 쓰고 화면 짧은 쪽 600px 미만). 처음 = 안 잠금(대표 2026-12-12 "휴대폰은 자리비움 기능 적용안함") */
+  phoneMin: number;
   /** 공용 기기 표시를 켠 기기: 잠금 대신 로그아웃 */
   sharedMin: number;
   method: UnlockMethod;
@@ -128,7 +130,7 @@ export type LockRules = {
   source: WeatherSource;
 };
 export const LOCK_TEXT_MAX = 40;
-export const DEFAULT_LOCK: LockRules = { pcMin: 10, mobileMin: 30, sharedMin: 5, method: "pin", hide: true, sessionHours: 12, text: "자리 비움", weather: true, place: "", source: "kma" };
+export const DEFAULT_LOCK: LockRules = { pcMin: 10, mobileMin: 30, phoneMin: 0, sharedMin: 5, method: "pin", hide: true, sessionHours: 12, text: "자리 비움", weather: true, place: "", source: "kma" };
 /** 이 기기는 공용 기기(쿠키) */
 export const SHARED_DEVICE_COOKIE = "lock_shared";
 
@@ -138,6 +140,7 @@ export function normLock(v: unknown): LockRules {
   return {
     pcMin: one(o.pcMin, LOCK_MINUTES, DEFAULT_LOCK.pcMin as 10),
     mobileMin: one(o.mobileMin, LOCK_MINUTES, DEFAULT_LOCK.mobileMin as 30),
+    phoneMin: one(o.phoneMin, LOCK_MINUTES, DEFAULT_LOCK.phoneMin as 0),
     sharedMin: one(o.sharedMin, LOCK_MINUTES, DEFAULT_LOCK.sharedMin as 5),
     method: o.method === "password" ? "password" : "pin",
     hide: o.hide === undefined ? DEFAULT_LOCK.hide : o.hide === true || o.hide === "1" || o.hide === "on",
@@ -151,9 +154,11 @@ export function normLock(v: unknown): LockRules {
 
 export const lockLabel = (m: number) => (m ? `${m}분` : "안 잠금");
 
-/** 이 기기에서 몇 분 뒤 잠그나(0 = 안 잠금). 공용 기기 > 휴대폰·태블릿 > PC */
-export function lockMinutesFor(l: LockRules, device: { shared: boolean; touch: boolean }) {
-  return device.shared ? l.sharedMin : device.touch ? l.mobileMin : l.pcMin;
+/** 휴대폰 = 손가락으로 쓰고 화면 짧은 쪽이 이보다 작은 기기(나머지 손가락 기기는 태블릿) */
+export const PHONE_SHORT_PX = 600;
+/** 이 기기에서 몇 분 뒤 잠그나(0 = 안 잠금). 공용 기기 > 휴대폰 > 태블릿 > PC */
+export function lockMinutesFor(l: Pick<LockRules, "pcMin" | "mobileMin" | "phoneMin" | "sharedMin">, device: { shared: boolean; touch: boolean; phone?: boolean }) {
+  return device.shared ? l.sharedMin : device.touch ? (device.phone ? l.phoneMin : l.mobileMin) : l.pcMin;
 }
 
 /** 처음 값 = 지금까지 앱 안에 박혀 있던 값 그대로 */
@@ -231,7 +236,8 @@ export function lookDiff(a: AppLook, b: AppLook): string {
   if (a.defaults.density !== b.defaults.density) out.push(`직원 처음 촘촘함 ${DENSITIES[b.defaults.density]}`);
   const la = a.lock, lb = b.lock;
   if (la.pcMin !== lb.pcMin) out.push(`PC 잠금 ${lockLabel(lb.pcMin)}`);
-  if (la.mobileMin !== lb.mobileMin) out.push(`휴대폰·태블릿 잠금 ${lockLabel(lb.mobileMin)}`);
+  if (la.mobileMin !== lb.mobileMin) out.push(`태블릿 잠금 ${lockLabel(lb.mobileMin)}`);
+  if (la.phoneMin !== lb.phoneMin) out.push(`휴대폰 잠금 ${lockLabel(lb.phoneMin)}`);
   if (la.sharedMin !== lb.sharedMin) out.push(`공용 기기 로그아웃 ${lockLabel(lb.sharedMin)}`);
   if (la.method !== lb.method) out.push(`푸는 방법 ${UNLOCK_METHODS[lb.method]}`);
   if (la.hide !== lb.hide) out.push(lb.hide ? "잠긴 동안 알림 내용 숨김" : "잠긴 동안 알림 내용 보임");

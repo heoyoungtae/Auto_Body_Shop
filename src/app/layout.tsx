@@ -216,7 +216,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {user && <KeepAwake />}
             {user && !tabletOnly && (
               <IdleLock
-                minutes={{ pc: look.lock.pcMin, mobile: look.lock.mobileMin, shared: look.lock.sharedMin }}
+                minutes={{ pc: look.lock.pcMin, mobile: look.lock.mobileMin, phone: look.lock.phoneMin, shared: look.lock.sharedMin }}
                 shared={jar.get(SHARED_DEVICE_COOKIE)?.value === "1"}
                 name={user.name}
                 role={user.roles.map((r) => ROLE_LABEL[r]).join("·")}
