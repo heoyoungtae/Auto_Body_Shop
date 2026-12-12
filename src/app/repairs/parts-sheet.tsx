@@ -8,15 +8,21 @@ import type { getEstimate } from "@/modules/repair/estimate";
 import type { roDamage } from "@/db/schema";
 import type { CarLook } from "@/modules/repair/body-map";
 import { PAINT_GRADES } from "@/modules/repair/labor";
-import { CAR_TASKS, PART_TASKS, partRows } from "@/modules/repair/parts-task";
-import { processLabel } from "@/modules/repair/work-rules";
+import { BODY_PART, CAR_TASKS, PART_TASKS, RSC_TASK_KEY, WHOLE_CAR, partRows } from "@/modules/repair/parts-task";
+import { processLabel, workKind } from "@/modules/repair/work-rules";
+import type { WmRow } from "@/modules/repair/work-map";
+import type { BodyMark } from "@/modules/repair/rules";
 import { paintText } from "@/modules/customer/paint-info";
 import { sideText } from "@/modules/repair/side-words";
-import { CarMap } from "./car-map";
+import { WorkMapPanel, Num } from "./work-map-panel";
 import { FitPage } from "../_fit-page";
 import { PaperPage } from "../_fit-paper";
-import { damageFills, damagePins } from "./damage-map";
 import { workerLines } from "./worker-sheet";
+
+/** 칸 머리 = 관제 작업 이름(탈착·부품·판금·샌딩·조색/도장·부착) */
+const TASK_NAME: Record<string, string> = Object.fromEntries(
+  Object.entries(RSC_TASK_KEY).map(([k, v]) => [v, k]),
+);
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Damage = typeof roDamage.$inferSelect;
@@ -41,8 +47,13 @@ export function PartsSheet({
   orderNote,
   printedAt,
   fromOrder,
+  wmap,
+  marks = [],
   paper = false,
 }: {
+  /** 그림·파츠 번호(수리 건 작업 패널과 같은 계산, 대표 2026-12-12 "그림이미지 스타일을 작업 스타일로") */
+  wmap: { rows: WmRow[]; damageState: Map<string, WmRow["state"]> } | null;
+  marks?: BodyMark[];
   e: Est;
   damages: Damage[];
   car: CarLook;
@@ -60,24 +71,56 @@ export function PartsSheet({
   const nameOf = new Map(
     lines.map((l) => [l.id, `${noOf(l)} ${sideText(l.name)}`]),
   );
+  const numOf = new Map(lines.map((l) => [l.id, noOf(l)]));
+  const lineOf = new Map(lines.map((l) => [l.id, l]));
   const shown = damages.filter((d) => lines.some((l) => l.damageId === d.id));
   const carName = [v.maker, v.model, v.generation].filter(Boolean).join(" ");
   const grade = PAINT_GRADES[e.paintGrade as keyof typeof PAINT_GRADES];
   const answered = e.status === "accepted" || e.status === "partial";
-  const tasks = PART_TASKS.filter((t) =>
-    cells.some((c) => c.part && c.process === t),
-  );
+  // 작업 칸은 늘 여섯 가지 모두(대표 2026-12-12 "판금 칸이 없음"): 없는 작업은 회색
+  const tasks = PART_TASKS;
   // 같은 이름 파츠가 여럿이면 관제처럼 '기타 부품 #1·#2·#3' 줄로 나누고, 줄마다 그 파츠 칸의 견적 줄만(대표 2026-12-12)
-  const parts = partRows(cells.filter((c) => c.part));
+  // 줄 나누기·이름은 작업 패널 계산(workMapRows)과 같게 해서 그림 번호를 줄에 붙인다
+  const parts = partRows(
+    cells.filter((c) => c.part),
+    (p) => (p === WHOLE_CAR ? BODY_PART : (p ?? "")),
+  );
+  const rowOf = new Map((wmap?.rows ?? []).map((r) => [r.key, r]));
+  // 견적 항목 번호(①-1 …): 작은 글씨로 칸 아래에(대표 2026-12-12 "공정칸 하단에 해당 견적항목 번호")
+  const nums = (ids: string[]) =>
+    [...new Set(ids.map((id) => numOf.get(id)).filter((x): x is string => !!x))]
+      .sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
+  // 견적에 판금 줄이 있는데 그 파츠에 판금 칸이 없으면(관제에 판금 작업이 없을 때 등) 점선 □로 알린다
+  const sheetLines = (rowCells: SheetCell[]) =>
+    [...new Set(rowCells.flatMap((c) => c.lineIds))].filter((id) => {
+      const l = lineOf.get(id);
+      return !!l && workKind(l) === "sheet";
+    });
   const carCells = cells.filter(
     (c) => !c.part && (CAR_TASKS as string[]).includes(c.process),
   );
   const cell = "border border-black px-1.5 py-1 align-top";
   const head =
     "border border-black bg-neutral-100 px-1 py-1 text-center text-[13px] font-semibold";
-  const box = (c: SheetCell | undefined) =>
+  const numLine = (ids: string[]) => {
+    const n = nums(ids);
+    return n.length ? (
+      <p className="mt-0.5 text-[10px] leading-tight tracking-tighter">{n.join(" ")}</p>
+    ) : null;
+  };
+  const box = (c: SheetCell | undefined, expect: string[] = []) =>
     !c ? (
-      <td className={`${cell} bg-neutral-200`} />
+      expect.length ? (
+        <td className={`${cell} text-center`}>
+          <span
+            className="inline-block h-6 w-6 border-2 border-dashed border-black"
+            title="견적에는 있지만 작업 칸이 없습니다"
+          />
+          {numLine(expect)}
+        </td>
+      ) : (
+        <td className={`${cell} bg-neutral-200`} />
+      )
     ) : (
       <td className={`${cell} text-center`}>
         {c.done ? (
@@ -90,6 +133,7 @@ export function PartsSheet({
         ) : (
           <span className="inline-block h-6 w-6 border-2 border-black" />
         )}
+        {numLine(c.lineIds)}
       </td>
     );
   const linesOf = (rowCells: SheetCell[]) =>
@@ -133,25 +177,26 @@ export function PartsSheet({
             ⚠ 고객 승인 전 견적입니다. 작업 범위가 바뀔 수 있습니다.
           </p>
         )}
-        {shown.length > 0 && (
+        {shown.length > 0 && wmap && (
           <div className="mt-2">
-            <CarMap
-              label="작업 부위"
-              fills={damageFills(shown)}
-              pins={damagePins(shown)}
+            <WorkMapPanel
+              sheet
+              rows={wmap.rows}
+              damageState={wmap.damageState}
+              damages={shown}
+              marks={marks}
               car={car}
-              plain
             />
           </div>
         )}
         <table className="mt-2 w-full table-fixed border-collapse">
           <thead>
             <tr>
-              <td className={`${head} w-[24mm]`}>파츠</td>
+              <td className={`${head} w-[26mm]`}>파츠</td>
               <td className={head}>견적 내용</td>
               {tasks.map((t) => (
-                <td key={t} className={`${head} w-[17mm]`}>
-                  {processLabel(t)}
+                <td key={t} className={`${head} w-[15mm] px-0 tracking-tighter`}>
+                  {TASK_NAME[t] ?? processLabel(t)}
                 </td>
               ))}
             </tr>
@@ -160,6 +205,11 @@ export function PartsSheet({
             {parts.map((p) => (
               <tr key={p.key} className="break-inside-avoid">
                 <td className={`${cell} text-[18px] font-black`}>
+                  {rowOf.get(p.key) && (rowOf.get(p.key)!.body || rowOf.get(p.key)!.seq != null) && (
+                    <span className="mr-1 inline-block align-[3px]">
+                      <Num r={rowOf.get(p.key)!} />
+                    </span>
+                  )}
                   {p.name}
                   {p.tag && (
                     <p className="text-[12px] font-semibold leading-tight">
@@ -172,7 +222,10 @@ export function PartsSheet({
                 </td>
                 {tasks.map((t) => (
                   <Fragment key={t}>
-                    {box(p.cells.find((c) => c.process === t))}
+                    {box(
+                      p.cells.find((c) => c.process === t),
+                      t === "sheet" ? sheetLines(p.cells) : [],
+                    )}
                   </Fragment>
                 ))}
               </tr>
@@ -210,7 +263,8 @@ export function PartsSheet({
         </table>
         <p className="mt-1 text-[11px]">
           □ = 할 작업(끝나면 체크), ✓ = 앱에서 끝낸 작업, 회색 = 이 파츠에 없는
-          작업. 차례는 정해져 있지 않습니다.
+          작업, 점선 □ = 견적에는 있지만 작업 칸이 없는 작업. 칸 아래 번호 = 그
+          작업의 견적 항목. 차례는 정해져 있지 않습니다.
         </p>
         {orderNote && (
           <p className="mt-2 border border-black px-2 py-1.5 text-[14px]">

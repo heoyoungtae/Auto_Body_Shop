@@ -102,7 +102,7 @@ const OffIcon = () => (
   </svg>
 );
 
-function Num({ r, size = "size-5" }: { r: WmRow; size?: string }) {
+export function Num({ r, size = "size-5" }: { r: WmRow; size?: string }) {
   if (r.body)
     return (
       <span
@@ -294,8 +294,12 @@ export function WorkMapPanel({
   car,
   inspect,
   now = new Date(),
+  sheet = false,
 }: {
   inspect?: WmInspect;
+  /** 작업자용 작업별 인쇄(대표 2026-12-12 "그림이미지 스타일을 작업 스타일로"): 그림·탈부착만, 떼는 파츠는 진행과 상관없이
+   *  떼어 낼 자리로 빗금+차체, 탈부착 칸에는 자리·작업자 대신 견적 항목 번호. 종이 폭이라 탈부착은 늘 그림 오른쪽 */
+  sheet?: boolean;
   rows: WmRow[];
   damageState: Map<string, St>;
   damages: Damage[];
@@ -304,12 +308,13 @@ export function WorkMapPanel({
   now?: Date;
 }) {
   const detach = rows.filter((r) => r.detach);
+  const isOff = (r: WmRow) => (sheet ? true : r.off);
   const bodyRow = rows.find((r) => r.body) ?? null;
   // 부위째 떼어 낸 것(범퍼 등)만 차 그림에서 뺀다. 작은 부품(도어캐치 등)을 뗀 부위는 판금·도장이 차체 일이라 번호·진행 색 그대로
   // 부위째 떼는 파츠(뒷범퍼 등)의 부위. 그 부위에 붙은 작은 부품(뒷범퍼 가니쉬 등)은 범퍼와 함께 떨어진 것이라
   // 차 그림에 따로 번호·빗금·'차체'를 찍지 않는다(대표 2026-12-09 "차체는 왜 두개씩")
   const wholeParts = new Set(detach.filter((r) => r.mapPart).map((r) => r.mapPart!));
-  const offParts = new Set(detach.filter((r) => r.off && r.mapPart).map((r) => r.mapPart!));
+  const offParts = new Set(detach.filter((r) => isOff(r) && r.mapPart).map((r) => r.mapPart!));
   const inDetach = new Set(
     detach
       .filter((r) => r.mapPart || (r.spotPart && wholeParts.has(r.spotPart)))
@@ -327,7 +332,7 @@ export function WorkMapPanel({
     ]),
   );
   const hatchFills: MapFill[] = detach
-    .filter((r) => r.off && r.mapPart)
+    .filter((r) => isOff(r) && r.mapPart)
     .map((r) => ({
       part: r.mapPart!,
       view: null,
@@ -336,7 +341,7 @@ export function WorkMapPanel({
       hatch: true,
     }));
   const restFills: MapFill[] = detach
-    .filter((r) => !r.off && r.mapPart && r.state !== "wait")
+    .filter((r) => !isOff(r) && r.mapPart && r.state !== "wait")
     .map((r) => ({
       part: r.mapPart!,
       view: null,
@@ -345,7 +350,7 @@ export function WorkMapPanel({
       strength: 0.5,
     }));
   const bodyPins: MapPin[] = detach
-    .filter((r) => r.off && r.mapPart)
+    .filter((r) => isOff(r) && r.mapPart)
     .flatMap((r) =>
       viewsOf(r.mapPart!, car?.body).map((view) => ({
         key: `body-${r.key}-${view}`,
@@ -360,7 +365,7 @@ export function WorkMapPanel({
     );
   // 작은 부품 뗀 자리: 붙어 있던 부위 안 작은 네모에 빗금 + '차체'
   const spots = detach
-    .filter((r) => r.off && !r.mapPart && r.spotPart && !offParts.has(r.spotPart))
+    .filter((r) => isOff(r) && !r.mapPart && r.spotPart && !offParts.has(r.spotPart))
     .flatMap((r) => {
       const sp = SPOT[smallArtKind(r.smallKind, r.rscPart) ?? ""] ?? SPOT.other;
       return viewsOf(r.spotPart!, car?.body)
@@ -424,8 +429,8 @@ export function WorkMapPanel({
   );
 
   return (
-    <div className="mt-3 space-y-2">
-      {(bodyRow || detach.length > 0) && (
+    <div className={sheet ? "space-y-1" : "mt-3 space-y-2"}>
+      {!sheet && (bodyRow || detach.length > 0) && (
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
           {bodyRow && (
             <>
@@ -451,10 +456,11 @@ export function WorkMapPanel({
           )}
         </p>
       )}
-      <div className="flex flex-col gap-3 lg:flex-row">
+      <div className={sheet ? "flex flex-row gap-2" : "flex flex-col gap-3 lg:flex-row"}>
         <div className="min-w-0 flex-1">
           <CarMap
-            label="차체·부위별 작업 진행"
+            label={sheet ? "작업 부위" : "차체·부위별 작업 진행"}
+            plain={sheet}
             fills={fills}
             pins={pins}
             car={car}
@@ -462,17 +468,21 @@ export function WorkMapPanel({
         </div>
         {detach.length > 0 && (
           <aside
-            className="border-t border-dashed border-[var(--line-strong)] pt-2 lg:w-52 lg:shrink-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3"
+            className={
+              sheet
+                ? "w-[40mm] shrink-0 border-l border-dashed border-black pl-2"
+                : "border-t border-dashed border-[var(--line-strong)] pt-2 lg:w-52 lg:shrink-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3"
+            }
             aria-label="탈부착"
           >
             <p className="mb-1.5 flex items-center gap-1 text-sm font-semibold">
               <OffIcon /> 탈부착
             </p>
-            <ul className="flex flex-col gap-3 max-lg:sm:flex-row max-lg:sm:flex-wrap">
+            <ul className={sheet ? "flex flex-col gap-1.5" : "flex flex-col gap-3 max-lg:sm:flex-row max-lg:sm:flex-wrap"}>
               {detach.map((r) => (
                 <li
                   key={r.key}
-                  className="flex items-center gap-2.5 lg:flex-col lg:items-start lg:gap-1"
+                  className={sheet ? "flex flex-col items-start gap-0.5 break-inside-avoid" : "flex items-center gap-2.5 lg:flex-col lg:items-start lg:gap-1"}
                 >
                   {/* 번호는 그림 왼쪽 옆에 둔다. 그림 위에 얹으면 사이드실처럼 납작한 부품은
                       번호가 그림 아래 글자까지 덮는다(대표 12-07 캡처) */}
@@ -499,6 +509,9 @@ export function WorkMapPanel({
                       )}
                     </div>
                   </div>
+                  {sheet ? (
+                    <p className="text-[12px] leading-tight font-bold">{r.name}</p>
+                  ) : (
                   <div className="text-[13px] leading-snug">
                     <b>{r.name}</b>{" "}
                     <span
@@ -512,6 +525,7 @@ export function WorkMapPanel({
                     <PinIcon /> {r.place ?? "자리 모름"} <ManIcon />{" "}
                     {r.who ?? "—"}
                   </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -543,16 +557,18 @@ export function WorkMapPanel({
             탈부착
           </span>
         )}
+        {!sheet && (
         <span className="inline-flex items-center gap-1">
           {sw("var(--line)")}해당 없음
         </span>
-        {hasExtra && (
+        )}
+        {!sheet && hasExtra && (
           <span className="inline-flex items-center gap-1">
             <span className="inline-block size-2.5 rounded-sm border border-dashed border-[var(--muted)]" />
             견적에 탈부착 없음(관제만)
           </span>
         )}
-        {hasFollow && (
+        {!sheet && hasFollow && (
           <span className="inline-flex items-center gap-1">
             <span
               className="inline-block size-2.5 rounded-sm"
@@ -563,6 +579,8 @@ export function WorkMapPanel({
         )}
       </p>
       <PriorLegend marks={marks} />
+      {!sheet && (
+      <>
       {/* PC: 표 */}
       {/* 칸 폭은 내용대로(대표 2026-12-07 '간격 고르게'): 파츠 칸만 남는 폭을 차지하고 나머지는 붙여서 같은 간격 */}
       <table className="hidden w-full border-collapse text-[13px] sm:table">
@@ -686,6 +704,8 @@ export function WorkMapPanel({
         ))}
       </ul>
       {inspect && <InspectLine v={inspect} />}
+      </>
+      )}
     </div>
   );
 }

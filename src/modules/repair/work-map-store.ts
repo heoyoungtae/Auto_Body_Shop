@@ -51,3 +51,17 @@ export async function roWorkMap(db: Db, roId: string, damages: WmDamage[]) {
   const inspect = inspectState(ins.map((x) => ({ round: x.round, who: nm.get(x.inspector) ?? null, result: x.result, startedAt: x.startedAt, judgedAt: x.judgedAt })), ro?.status ?? "");
   return { rows, damageState: damageStates(rows, cells, lines), inspect };
 }
+
+/** 작업 지시서 전(견적으로 나눈 칸)의 그림·파츠 줄: 진행 없이 모두 작업 전으로(작업자용 작업별 인쇄, 대표 2026-12-12) */
+export async function planWorkMap(
+  db: Db,
+  drafts: { part: string | null; process: string; lineIds: string[] }[],
+  lines: WmLine[],
+  damages: WmDamage[],
+) {
+  const cfg = await loadPartsTask(db);
+  const cells: WmCell[] = drafts.map((c, i) => ({ id: `plan-${i}`, part: c.part, process: c.process, lineIds: c.lineIds, startedAt: null, endedAt: null, who: null, place: null, stat: null }));
+  const noOf = lineLabeler(damages);
+  const rows = workMapRows(cells, lines, damages, { detachKinds: cfg.detachKinds }, { small: cfg.small, label: (l) => `${noOf(l)} ${sideText(l.name)}` });
+  return { rows, damageState: damageStates(rows, cells, lines) };
+}
