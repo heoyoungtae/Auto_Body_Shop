@@ -151,6 +151,8 @@ export function TabletScreen(p: {
   fullscreen: boolean;
   /** 휴대폰 '내 작업'(시안 5번): 로그인한 본인이 누름. 오늘 출퇴근(머리 오른쪽 출근·퇴근 단추) */
   phone?: { punch: Punch; mine: MineData } | null;
+  /** 휴대폰 출고 배지: 오늘 날짜(서울)·오늘 출고 끝낸 차 수 */
+  out?: { day: string; done: number };
   /** 출근해야 칸을 누름(설정): 지금 누르는 사람이 출근 전·퇴근 뒤 */
   blocked?: boolean;
   notice: string | null;
@@ -365,6 +367,8 @@ export function TabletScreen(p: {
       {p.phone ? (
         <PhoneBody
           cars={list}
+          allCars={p.cars}
+          out={p.out ?? { day: "", done: 0 }}
           total={p.cars.length}
           all={all}
           setAll={setAll}
@@ -1060,6 +1064,8 @@ function useJump(cars: TCar[], tasks: { key: string; label: string }[], say: (te
  *  차마다 카드 한 장(차량번호·차종·컬러코드·출고 한 줄 + 오른쪽 카메라 아이콘), 파츠×작업 칸. 열 제목은 바탕색만, 입 모양 없음 */
 function PhoneBody(p: {
   cars: TCar[];
+  allCars: TCar[];
+  out: { day: string; done: number };
   total: number;
   all: boolean;
   setAll: (v: boolean) => void;
@@ -1083,6 +1089,29 @@ function PhoneBody(p: {
   const digits = (find ?? "").replace(/\D/g, "");
   const cars = digits ? p.cars.filter((c) => c.plate.replace(/\D/g, "").includes(digits)) : p.cars;
   const { nowCells, goNow, goWait, listRef, tail, onScroll } = useJump(cars, p.tasks, p.say);
+  // 출고 배지(대표 2026-12-12): 누를 때마다 오늘 출고(녹색, 오늘 출고 처리 끝낸 차) → 오늘 예정(파랑, 진행 중 출고일 오늘)
+  // → 출고 지연(빨강, 진행 중 출고일 지남) → 작업 진행(노랑, 지금 작업 중 칸 있는 차). 지연 차가 있으면 어느 칸이든 빨간 점. 마지막 고른 칸은 이 기기에 기억
+  const today = p.out.day;
+  const [kind, setKind] = useState(0);
+  useEffect(() => {
+    const v = Number(localStorage.getItem("mine.outBadge"));
+    if (v >= 0 && v < 4) setKind(v);
+  }, []);
+  const late = today ? p.allCars.filter((c) => c.due && c.due < today).length : 0;
+  const badge = [
+    { label: "출고", n: p.out.done, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 끝낸 차" },
+    { label: "예정", n: today ? p.allCars.filter((c) => c.due === today).length : 0, bg: "#2f6fdb", fg: "#fff", say: "오늘 출고 예정인 진행 중 차" },
+    { label: "지연", n: late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
+    { label: "작업", n: p.allCars.filter((c) => c.rows.some((r) => r.cells.some((x) => x?.state === "now"))).length, bg: "#f0b45a", fg: "#2a1a00", say: "지금 작업 중인 차" },
+  ];
+  const nextKind = () => {
+    const k = (kind + 1) % 4;
+    setKind(k);
+    try {
+      localStorage.setItem("mine.outBadge", String(k));
+    } catch {}
+  };
+  const bd = badge[kind];
   return (
     <>
       {/* 맨 위 줄(대표 2026-12-12): 메뉴 맨 앞 · 이름 앞 ● = 지금 작업 중(노랑)/아님(회색), 출퇴근 시각은 뺌 · 돋보기 · 알림 · ⚙. 바탕은 화면 색을 따름 */}
@@ -1095,7 +1124,18 @@ function PhoneBody(p: {
           <span className="size-2.5 rounded-full" style={{ background: nowCells.length ? "var(--warn)" : "var(--line-strong)" }} />
           {nowCells.length > 0 && nowCells.length}
         </button>
-        <span className="flex-1" />
+        <span className="flex min-w-0 flex-1 justify-center">
+          <button
+            type="button"
+            onClick={nextKind}
+            className="relative flex h-7 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-bold tabular-nums"
+            style={{ background: bd.bg, color: bd.fg }}
+            aria-label={`${bd.say} ${bd.n}대${late && kind !== 2 ? ` · 출고 지연 ${late}대` : ""} · 누르면 다음 숫자`}
+          >
+            {bd.label} <span className="text-[15px]">{bd.n}</span>
+            {late > 0 && kind !== 2 && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-[var(--surface)]" style={{ background: "#e5484d" }} />}
+          </button>
+        </span>
         <button type="button" onClick={() => setFind(find == null ? "" : null)} className={`grid size-9 shrink-0 place-items-center rounded-lg text-xl ${find != null ? "bg-[var(--accent-soft)]" : ""}`} aria-label="차량번호 찾기">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
             <circle cx="10.5" cy="10.5" r="6.5" />

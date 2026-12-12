@@ -15,6 +15,9 @@ import { rscInfo } from "@/modules/partner/rsc-service";
 import { techbayStatus } from "@/modules/partner/service";
 import { lockTest, rolesOfUser, tabletBoard, tabletPlaces, tabletWorkers, todayStart, type TabletWorker } from "@/modules/repair/tablet";
 import { processLabel, workMinutes } from "@/modules/repair/work-rules";
+import { and, count, eq, gte, isNotNull, lt } from "drizzle-orm";
+import { repairOrder, repairStatement } from "@/db/schema";
+import { seoulDate } from "@/modules/platform/time";
 import type { TCar } from "./tablet-screen";
 
 // 시안 열 제목(대표 2026-12-10 시안): 짧게
@@ -90,8 +93,17 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
       })),
     };
   });
+  // 휴대폰 맨 위 출고 배지(대표 2026-12-12 "당일 출고완료 대수로 바탕색 녹색"): 오늘 날짜·오늘 출고 끝낸 차 수
+  const day = seoulDate(now);
+  const start = new Date(`${day}T00:00:00+09:00`);
+  const [done] = await db
+    .select({ n: count() })
+    .from(repairStatement)
+    .innerJoin(repairOrder, eq(repairOrder.id, repairStatement.repairOrderId))
+    .where(and(isNotNull(repairStatement.deliveredAt), gte(repairStatement.deliveredAt, start), lt(repairStatement.deliveredAt, new Date(start.getTime() + 86400000)), branchId ? eq(repairOrder.branchId, branchId) : undefined));
   return {
     cars: data,
+    out: { day, done: Number(done?.n ?? 0) },
     tasks: tasks.map((t) => ({ key: t, label: SHORT[t] ?? processLabel(t), level: jam?.byTask[t]?.level ?? null })),
     links,
     blocked,
