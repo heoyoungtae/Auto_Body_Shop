@@ -133,6 +133,19 @@ const activeHref = (path: string, search: string) => pickActive(HREFS, path, sea
 // 바로가기(also)가 아닌 원래 자리 묶음을 펼친다
 const groupOf = (h: string | undefined) =>
   h ? MENU.find((g) => g.items.some((i) => i.href === h && !i.also))?.id : undefined;
+/** 메뉴에 없는 묶음 첫 화면(설정 첫 화면 /settings 등): 그 주소 아래 메뉴가 가장 많은 묶음을 펼친다(대표 2026-12-13 "사이드 메뉴로") */
+const groupUnder = (path: string) => {
+  let best: string | undefined;
+  let top = 0;
+  for (const g of MENU) {
+    const n = g.items.filter((i) => !i.also && i.href?.startsWith(path + "/")).length;
+    if (n > top) {
+      top = n;
+      best = g.id;
+    }
+  }
+  return best;
+};
 /** 예전에 이 기기에만 두던 ☆ 메뉴(계정으로 옮기면 지운다) */
 const FAV_OLD_KEY = "menu:fav";
 
@@ -231,12 +244,12 @@ export function Sidebar({
   useEffect(() => rememberRecent(current), [current]);
   const wake = useCallback(() => setOpen(true), [setOpen]);
   // 지금 화면이 든 묶음은 펼친다(저장하지 않음 — 다른 화면으로 가면 원래대로)
-  const [here, setHere] = useState<string | undefined>(() => groupOf(current));
+  const [here, setHere] = useState<string | undefined>(() => groupOf(current) ?? (current ? undefined : groupUnder(path)));
   // 메뉴를 골라 화면이 바뀌면 지금 화면의 묶음만 펼치고 나머지는 접는다(대표 지시 2026-11-12).
   // 손으로 펼친 묶음은 다음에 화면이 바뀔 때까지만 펼쳐 둔다.
   const first = useRef(true);
   useEffect(() => {
-    setHere(groupOf(current));
+    setHere(groupOf(current) ?? (current ? undefined : groupUnder(path)));
     if (first.current) {
       first.current = false;
       return;
@@ -248,7 +261,9 @@ export function Sidebar({
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const t = setTimeout(() => {
-      const el = navRef.current?.querySelector<HTMLElement>("[data-menu] [aria-current=page]");
+      // 설정 첫 화면처럼 메뉴에 딱 맞는 줄이 없으면 펼친 묶음 제목을 보이게 한다(대표 2026-12-12 "사이드 메뉴로")
+      const el = navRef.current?.querySelector<HTMLElement>("[data-menu] [aria-current=page]")
+        ?? (here ? navRef.current?.querySelector<HTMLElement>(`[data-group="${here}"]`) : null);
       if (!el) return;
       // 위에 붙은 찾기 칸·★자주 쓰는 메뉴에 가리지 않게 가운데로. scrollIntoView 는 화면 본문까지 같이 내려
       // 탭을 누를 때마다 본문이 몇십 px 씩 내려간 채로 열렸다(2026-12-02 대표 질문) → 메뉴 상자만 움직인다
@@ -257,7 +272,13 @@ export function Sidebar({
       if (!box || box === document.scrollingElement || box === document.body) return;
       const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
       if (r.top >= b.top + 48 && r.bottom <= b.bottom - 8) return; // 이미 보이면 그대로
-      box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
+      // 묶음은 제목이 위에 붙은 머리줄·찾기 칸 바로 아래에 오게, 메뉴 줄은 가운데로
+      if (el.dataset.group) {
+        let cover = 0;
+        for (const c of Array.from(box.querySelectorAll<HTMLElement>(".sticky")))
+          if (!c.closest("[data-menu]")) cover = Math.max(cover, c.getBoundingClientRect().bottom - b.top);
+        box.scrollTop += r.top - b.top - cover - 4;
+      } else box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
     }, 50);
     return () => clearTimeout(t);
   }, [current, here]);
@@ -326,7 +347,7 @@ export function Sidebar({
           if (!items.length) return null;
           const shut = !isOpen(g.id);
           return (
-            <div key={g.id} className="border-t border-[var(--line)] px-2 py-1.5 first-of-type:border-t-0 pointer-fine:lg:py-0.5" data-menu>
+            <div key={g.id} className="border-t border-[var(--line)] px-2 py-1.5 first-of-type:border-t-0 pointer-fine:lg:py-0.5" data-menu data-group={g.id}>
               {/* 묶음 이름: 굵은 글씨·펼침 표시로 메뉴와 구분한다. 아래 메뉴는 들여 쓰고 왼쪽 선으로 묶는다 */}
               <button
                 type="button"
