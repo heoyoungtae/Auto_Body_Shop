@@ -799,7 +799,7 @@ function Row({ car, part, cells, color, onTap, onUndo }: { car: TCar; part: stri
   return (
     <>
       <b className="truncate text-base">{part}</b>
-      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "1.5px solid var(--line)" }} aria-hidden />))}
+      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "2px solid var(--line-strong)" }} aria-hidden />))}
     </>
   );
 }
@@ -1086,7 +1086,7 @@ function PhoneRow({ car, part, cells, color, onTap, onUndo }: { car: TCar; part:
   return (
     <>
       <b className="col-span-full truncate pb-0.5 pt-1 text-sm leading-5">{part}</b>
-      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} small /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "1.5px solid var(--line)" }} aria-hidden />))}
+      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} small /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "2px solid var(--line-strong)" }} aria-hidden />))}
     </>
   );
 }
