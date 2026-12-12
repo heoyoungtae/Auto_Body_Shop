@@ -42,10 +42,10 @@ describe("작업 체크 조합", () => {
     expect(methodOfWorks(["spot"])).toEqual({ method: "paint", paintScope: "part", withDetach: false });
     expect(methodOfWorks(["detach"])).toEqual({ method: "detach", paintScope: "full", withDetach: false });
   });
-  it("나눠 칠함: 탈부착은 혼자일 때만 색, 딱지 글은 작업을 '·'로 잇는다", () => {
+  it("나눠 칠함: 탈부착도 색, 딱지 글은 작업을 '·'로 잇는다", () => {
     const d = DEFAULT_WORK_DEFS;
     expect(pieColors(["detach"], d)).toEqual(["#4f8a3c"]);
-    expect(pieColors(["detach", "sheet", "paint"], d)).toEqual(["#e08a1e", "#0b84c6"]);
+    expect(pieColors(["detach", "sheet", "paint"], d)).toEqual(["#4f8a3c", "#e08a1e", "#0b84c6"]);
     expect(worksText(["sheet", "paint"], d)).toBe("판금·도장");
     expect(mainWork(["detach", "sheet", "paint"])).toBe("sheet");
   });

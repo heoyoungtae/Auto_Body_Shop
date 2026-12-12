@@ -40,8 +40,10 @@ export function PinBack({ shape = "circle", r = 9, color, className }: { shape?:
   return <circle r={r} fill={color} className={className} />;
 }
 /** 작업 나눠 칠한 번호(대표 2026-12-12 "나눠 칠함"): 바탕색 따라 테두리(글자색), 작업 색 조각, 가운데 원에 숫자 */
-export function PinPie({ id, shape = "circle", colors, text, r = 10.5 }: { id: string; shape?: PinShape; colors: string[]; text?: string; r?: number }) {
+export function PinPie({ id, shape = "circle", colors, text, r: rr }: { id: string; shape?: PinShape; colors: string[]; text?: string; r?: number }) {
   const n = Math.max(1, colors.length);
+  // 조각이 셋 이상이면 원을 조금 키운다(대표 2026-12-12 "색이 안보이면 원을 조금 키워도")
+  const r = rr ?? (n >= 3 ? 12 : 10.5);
   const R = r * 1.3;
   const wedge = (i: number) => {
     const a0 = (i / n) * 2 * Math.PI - Math.PI / 2;

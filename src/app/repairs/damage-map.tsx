@@ -136,7 +136,7 @@ export function MethodLegend({ noSeverity = false }: { noSeverity?: boolean } = 
         </span>
       ))}
       <span className="inline-flex items-center gap-1">
-        · 번호는 작업 색을 나눠 칠함(탈부착은 혼자일 때만) · <PinIcon shape="diamond" color="var(--muted)" size={11} />
+        · 번호는 작업 색을 나눠 칠함(교환은 탈부착 포함) · <PinIcon shape="diamond" color="var(--muted)" size={11} />
         마름모는 부분 도장(판 단가 절반)
       </span>
       {!noSeverity && <span>· 칸이 진할수록 손상 정도가 심함(경·중·심)</span>}
