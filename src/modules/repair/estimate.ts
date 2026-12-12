@@ -39,6 +39,7 @@ import { cleanNewName, isFirstUse, newPartProblem } from "./new-parts";
 import { catRankOf } from "./estimate-basis";
 import { canRenumber, loadBasis, renumberDamages } from "./estimate-basis-store";
 import { planSubNos } from "./item-link";
+import { syncWorks, syncWorksRo } from "./work-sync";
 import { notifyLinkIssues } from "./item-link-store";
 import { fromWarranty, toWarranty, type Rework } from "./rework-rules";
 
@@ -147,6 +148,8 @@ async function recalc(db: Db, id: string) {
   const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, id));
   const t = totals(lines);
   await db.update(estimate).set({ partsWon: t.parts, laborWon: t.labor, vatWon: t.vat, totalWon: t.total, updatedAt: new Date() }).where(eq(estimate.id, id));
+  // 줄이 바뀌면 진단 번호의 작업(판금·도장 등)도 줄대로 맞춘다(대표 2026-12-12)
+  await syncWorks(db, id);
   return t;
 }
 
@@ -395,6 +398,7 @@ export async function moveLineDamage(db: Db, actor: Actor, estimateId: string, l
   const from = await seqOf(l.damageId);
   await db.update(estimateLine).set({ damageId: to }).where(eq(estimateLine.id, lineId));
   await resequence(db, estimateId);
+  await syncWorks(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.line_move", entityType: "estimate", entityId: e.docNo, before: { name: l.name, no: from }, after: { name: l.name, no: await seqOf(to) } });
   return { removed: await pruneEstimateDamages(db, e.repairOrderId, actor.id, e.docNo) };
 }
@@ -420,6 +424,7 @@ export async function addDamageForLine(db: Db, actor: Actor, estimateId: string,
     .returning({ id: roDamage.id });
   await db.update(estimateLine).set({ damageId: d.id }).where(eq(estimateLine.id, lineId));
   await resequence(db, estimateId);
+  await syncWorks(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.damage_add", entityType: "estimate", entityId: e.docNo, after: { no: seq, part: partName(part, null), line: l.name } });
   return { seq };
 }
@@ -734,6 +739,8 @@ async function dropRevision(db: Db, actorId: string, e: typeof estimate.$inferSe
     }
     await writeAudit(tx, { actorId, action: "estimate.discard", entityType: "estimate", entityId: e.docNo, before: { rev: e.rev, total: e.totalWon, base: b.docNo, baseStatus: b.status }, after: { why, revived: revive, roStatus: resumed } });
   });
+  // 지운 차수의 줄로 맞춘 작업을 앞 차수 줄대로 되돌린다
+  await syncWorksRo(db, e.repairOrderId);
   return { docNo: e.docNo, base: { id: b.id, docNo: b.docNo, rev: b.rev }, revived: revive, resumed };
 }
 

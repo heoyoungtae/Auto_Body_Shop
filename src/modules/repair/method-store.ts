@@ -6,6 +6,7 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
+import { DEFAULT_WORK_DEFS } from "./works";
 import { DEFAULT_METHODS, isBaseMethod, methodsNow, nextMethodKey, normMethods, setMethods, type BaseMethod, type MethodsCfg } from "./method-reg";
 
 const KEY = "repair.methods";
@@ -33,7 +34,7 @@ export async function methodUses(db: Db): Promise<Record<string, number>> {
 
 export type MethodEdit = { key: string; name: string; color: string; on: boolean };
 
-export async function saveMethods(db: Db, actor: Actor, input: { edits: MethodEdit[]; add?: { base: string; name: string; color: string } | null; remove?: string | null }, now = new Date()) {
+export async function saveMethods(db: Db, actor: Actor, input: { edits: MethodEdit[]; works?: MethodEdit[]; add?: { base: string; name: string; color: string } | null; remove?: string | null }, now = new Date()) {
   if (!can(actor, "settings.edit")) throw new UserError("수리 방법은 대표가 바꿉니다(권한표 '설정 바꾸기')");
   const cur = await loadMethods(db);
   const edits = new Map(input.edits.map((e) => [e.key, e]));
@@ -57,10 +58,22 @@ export async function saveMethods(db: Db, actor: Actor, input: { edits: MethodEd
     const key = nextMethodKey({ defs }, input.add.base as BaseMethod);
     defs = [...defs, { key, name, color: input.add.color, on: true, builtin: false }];
   }
-  if (!defs.some((d) => d.on && d.key !== "none")) throw new UserError("수리하는 방법을 하나는 켜 두어야 합니다");
+  // 작업(탈부착·판금·교환·도장·부분 도장) 이름·색·켬(대표 2026-12-12)
+  let works = cur.works ?? DEFAULT_WORK_DEFS;
+  if (input.works) {
+    const we = new Map(input.works.map((e) => [e.key, e]));
+    works = works.map((w) => {
+      const e = we.get(w.key);
+      return e ? { ...w, name: e.name.trim() || w.name, color: e.color || w.color, on: e.on } : w;
+    });
+    if (!works.some((w) => w.on)) throw new UserError("작업을 하나는 켜 두어야 합니다");
+    const wn = works.map((w) => w.name);
+    if (new Set(wn).size !== wn.length) throw new UserError("같은 이름의 작업이 둘 있습니다. 이름을 다르게 해 주세요");
+  }
+  if (!input.works && !defs.some((d) => d.on && d.key !== "none")) throw new UserError("수리하는 방법을 하나는 켜 두어야 합니다");
   const names = defs.map((d) => d.name);
   if (new Set(names).size !== names.length) throw new UserError("같은 이름의 방법이 둘 있습니다. 이름을 다르게 해 주세요");
-  const next = normMethods({ defs });
+  const next = normMethods({ defs, works });
   await db
     .insert(appConfig)
     .values({ key: KEY, data: next, updatedBy: actor.id, updatedAt: now })

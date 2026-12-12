@@ -150,6 +150,8 @@ export const roDamage = pgTable(
     innerPanel: boolean("inner_panel").notNull().default(false),
     /** 탈부착·재조립도 함께(도장하며 떼었다 붙임, 유격 재조립 등) */
     withDetach: boolean("with_detach").notNull().default(false),
+    /** 할 작업(탈부착·판금·replace·paint·spot, works.ts). 견적 줄이 기준이라 줄을 고치면 저절로 맞춘다(대표 2026-12-12). 비면 예전 method 로 읽는다 */
+    works: jsonb("works").$type<string[]>(),
     note: text("note"),
     /** 이 진단 줄이 맡은 업체(테크베이) 요청 번호들(입고 전 확인의 줄 번호, '요3'). 비면 우리가 더한 작업('추') — 대표 2026-12-06 */
     reqNos: jsonb("req_nos").$type<number[]>().notNull().default([]),

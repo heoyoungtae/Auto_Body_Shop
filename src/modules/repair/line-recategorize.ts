@@ -16,6 +16,7 @@ import { CAT_WORD_ORDER, type CatWords, DEFAULT_CAT_WORDS, type EstimateCalc, na
 import { codeCat, ruleCatOf } from "./line-cat-rules";
 import { loadBasis } from "./estimate-basis-store";
 import { DEFAULT_LINE_CAT_BASIS, isLineCategory, LINE_CATEGORIES, type LineCatBasis, normCategory, smallPartOf, type LineCategory } from "./estimate-rules";
+import { syncWorks } from "./work-sync";
 
 export class RecategorizeError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -177,6 +178,8 @@ export async function recategorizeLines(db: Db, actor: Actor, changes: { lineId:
     }
   });
   // 확정된 거래명세서의 항목별 금액이 바뀌면 고침본(-1)으로 남긴다(대표 2026-12-04 확정 결정)
+  // 구분이 바뀌면 진단 번호의 작업도 줄대로(대표 2026-12-12)
+  for (const e of ests) await syncWorks(db, e.id);
   if (changedSt.length) {
     const docIds = (await db.select({ d: repairStatement.tradeDocId }).from(repairStatement).where(inArray(repairStatement.id, changedSt))).map((r) => r.d).filter((x): x is string => !!x);
     const { reviseTradeDocs } = await import("@/modules/money/trade-doc-confirm");

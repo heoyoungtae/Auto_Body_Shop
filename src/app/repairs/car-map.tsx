@@ -24,7 +24,7 @@ import {
 
 /** 표시 모양: 색을 못 구분해도 손상 종류를 알 수 있게(상담 그림, 대표 결정 2026-11-19) */
 export type PinShape = "circle" | "square" | "diamond" | "hexagon" | "rounded" | "pill";
-export type MapPin = { key: string; part: string; view: View; cell: number; color: string; text: string; title: string; shape?: PinShape; onClick?: () => void; /** 칸 대신 부위 상자 안 자리(비율 x,y) — 작은 부품 뗀 자리 */ at?: [number, number] };
+export type MapPin = { key: string; part: string; view: View; cell: number; color: string; text: string; title: string; shape?: PinShape; onClick?: () => void; /** 칸 대신 부위 상자 안 자리(비율 x,y) — 작은 부품 뗀 자리 */ at?: [number, number]; /** 작업 조각 색(수리 방법 나눠 칠함, 대표 2026-12-12): 주면 바탕 대신 조각으로 칠하고 숫자는 가운데 원에 */ pie?: string[] };
 
 /** 표시 바탕(가운데가 0,0, 반지름 r) */
 export function PinBack({ shape = "circle", r = 9, color, className }: { shape?: PinShape; r?: number; color: string; className?: string }) {
@@ -38,6 +38,33 @@ export function PinBack({ shape = "circle", r = 9, color, className }: { shape?:
     return <polygon points={pts} fill={color} className={className} />;
   }
   return <circle r={r} fill={color} className={className} />;
+}
+/** 작업 나눠 칠한 번호(대표 2026-12-12 "나눠 칠함"): 바탕색 따라 테두리(글자색), 작업 색 조각, 가운데 원에 숫자 */
+export function PinPie({ id, shape = "circle", colors, text, r = 10.5 }: { id: string; shape?: PinShape; colors: string[]; text?: string; r?: number }) {
+  const n = Math.max(1, colors.length);
+  const R = r * 1.3;
+  const wedge = (i: number) => {
+    const a0 = (i / n) * 2 * Math.PI - Math.PI / 2;
+    const a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
+    const p = (a: number) => `${(R * Math.cos(a)).toFixed(2)},${(R * Math.sin(a)).toFixed(2)}`;
+    return `M0,0 L${p(a0)} A${R},${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p(a1)} Z`;
+  };
+  return (
+    <g>
+      <PinBack shape={shape} r={r + 1.8} color="var(--fg)" />
+      <PinBack shape={shape} r={r + 0.6} color="var(--surface, #fff)" />
+      <clipPath id={id}>
+        <PinBack shape={shape} r={r} color="#000" />
+      </clipPath>
+      <g clipPath={`url(#${id})`}>{n === 1 ? <PinBack shape={shape} r={r} color={colors[0]} /> : colors.map((c, i) => <path key={i} d={wedge(i)} fill={c} />)}</g>
+      <PinBack shape={shape} r={r * 0.62} color="var(--surface, #fff)" />
+      {text != null && (
+        <text y={3.4} textAnchor="middle" fontSize={9.5} fontWeight={800} fill="var(--fg)" pointerEvents="none">
+          {text}
+        </text>
+      )}
+    </g>
+  );
 }
 /** 범례·단추용 작은 모양 */
 export function PinIcon({ shape, color, size = 14 }: { shape?: PinShape; color: string; size?: number }) {
@@ -312,10 +339,16 @@ export function CarMap({
                   p.onClick?.();
                 }}
               >
-                <PinBack shape={p.shape} color={p.color} className="cm-pin" />
-                <text y={3.6} textAnchor="middle" fontSize={10} fontWeight={700} fill="#fff" pointerEvents="none">
-                  {p.text}
-                </text>
+                {p.pie ? (
+                  <PinPie id={`${uid}-pie-${p.key}`} shape={p.shape} colors={p.pie} text={p.text} />
+                ) : (
+                  <>
+                    <PinBack shape={p.shape} color={p.color} className="cm-pin" />
+                    <text y={3.6} textAnchor="middle" fontSize={10} fontWeight={700} fill="#fff" pointerEvents="none">
+                      {p.text}
+                    </text>
+                  </>
+                )}
                 <title>{p.title}</title>
               </g>
             );

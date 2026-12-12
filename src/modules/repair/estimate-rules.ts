@@ -76,6 +76,8 @@ type Damage = {
   /** 판금 단계·협의 금액(테크베이 판금 단계표, 대표 2026-12-09) */
   sheetGrade?: string | null;
   sheetWon?: number | null;
+  /** 할 작업(works.ts). 도장이 없으면 판금·교환이어도 도장 줄을 넣지 않는다(대표 2026-12-12) */
+  works?: string[] | null;
 };
 
 /** 도장하지 않는 부위 묶음(유리·램프·그릴·휠은 교환·탈부착만) */
@@ -111,6 +113,8 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
   const smallPartOf = (sub: string | null | undefined) => smallOf(sub, calc);
   // 설정에서 더한 방법은 하는 일(기본 방법)과 같게 견적 줄을 만든다(대표 2026-12-10)
   const damages = damages0.map((d) => ({ ...d, method: baseMethod(d.method) }));
+  // 작업 칸에 도장이 없으면(예: 도장된 새 부품 교환, 판금만) 도장 줄을 넣지 않는다. 작업 칸이 비면 예전대로 방법을 따른다
+  const noPaint = (d: Damage) => !!d.works?.length && !d.works.includes("paint") && !d.works.includes("spot");
   const out: LineDraft[] = [];
   const base = { payer: kind, partCode: null, qty: 1, unitWon: 0, laborMinutes: 0, laborWon: 0 };
   const fixed = (code: string) => {
@@ -195,7 +199,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
       // 범퍼 오버홀: 범퍼를 판금하고 한판 도장까지 하면 그 범퍼의 판금·도장·탈부착 줄을 '범퍼 오버홀'로 묶는다. 휠 판금은 '복원'(대표 2026-12-02)
       const ovh = g === "bumper" && d.paintScope !== "part";
       push(labor(d, ovh ? "bumper" : g === "wheel" ? "restore" : "sheet", `SHT-${g}`, `${name} 판금`));
-      if (!NO_PAINT.has(g)) push(paint(d, ovh ? "bumper" : undefined));
+      if (!NO_PAINT.has(g) && !noPaint(d)) push(paint(d, ovh ? "bumper" : undefined));
       if (d.withDetach) push(detach(d, ovh ? "bumper" : "detach"));
     } else if (d.method === "paint") {
       // 도장만(판금 없음, 대표 2026-12-01): 판금 공임을 붙이지 않는다
@@ -204,7 +208,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     } else if (d.method === "replace") {
       push(labor(d, "detach", `RR-${g}`, `${name} 탈부착(교환)`));
       out.push({ ...base, damageId: d.id, category: "part", laborCode: null, name: `${GROUP_LABEL[g]} 부품(${name})`, partCode: partCodeFromPref(partsPref) });
-      if (!NO_PAINT.has(g)) push(paint(d));
+      if (!NO_PAINT.has(g) && !noPaint(d)) push(paint(d));
     } else if (d.method === "detach") push(detach(d));
     else if (d.method === "outsource") out.push(priced(d, "etc", "OUT-DIAG", `${name} 외주 진단(프레임 계측)`));
     if (d.calibrate) out.push(priced(d, "etc", "CAL", `${name} 센서·카메라 보정`));

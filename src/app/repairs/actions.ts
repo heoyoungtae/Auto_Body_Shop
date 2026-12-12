@@ -205,7 +205,9 @@ function readDamage(form: FormData): DamageInput {
     crease: flags.includes("crease"),
     broken: flags.includes("broken"),
     structural: flags.includes("structural"),
-    method: str("method") || undefined,
+    // 할 작업 체크(대표 2026-12-12). 결정(외주 진단·수리 안 함)을 고르면 작업 대신 결정
+    method: str("decision") || str("method") || undefined,
+    works: form.get("worksField") ? form.getAll("works").map(String) : undefined,
     methodReason: str("methodReason"),
     calibrate: cal === "" ? undefined : cal === "1",
     paintScope: str("paintScope") === "part" ? "part" : "full",
