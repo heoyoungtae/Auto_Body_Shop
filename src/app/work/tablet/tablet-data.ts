@@ -16,6 +16,7 @@ import { techbayStatus } from "@/modules/partner/service";
 import { lockTest, rolesOfUser, tabletBoard, tabletPlaces, tabletWorkers, todayStart, type TabletWorker } from "@/modules/repair/tablet";
 import { processLabel, workMinutes } from "@/modules/repair/work-rules";
 import { todayFlow } from "@/modules/repair/board-today";
+import { loadAppLook } from "@/modules/platform/app-look";
 import type { TCar } from "./tablet-screen";
 
 // 시안 열 제목(대표 2026-12-10 시안): 짧게
@@ -92,10 +93,11 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
     };
   });
   // 휴대폰 맨 위 출고 배지(대표 2026-12-12 "당일 출고완료 대수로 바탕색 녹색"): 오늘 날짜·오늘 출고 끝낸 차 수
-  const flow = await todayFlow(db, now, branchId);
+  const [flow, look] = await Promise.all([todayFlow(db, now, branchId), loadAppLook(db)]);
   return {
     cars: data,
     out: { day: flow.day, done: flow.out, in: flow.in },
+    live: look.live,
     tasks: tasks.map((t) => ({ key: t, label: SHORT[t] ?? processLabel(t), level: jam?.byTask[t]?.level ?? null })),
     links,
     blocked,

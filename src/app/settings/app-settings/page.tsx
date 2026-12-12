@@ -4,7 +4,7 @@ import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
-import { ACCENTS, contrast, DARK_BG, DEFAULT_LOOK, DENSITIES, FONT_STEPS, FONTS, LIGHT_BG, loadAppLook, LOCK_MINUTES, LOCK_TEXT_MAX, lockLabel, DISPLAYS, type Display, START_PAGES, type StartPage, HINT_DAYS, SESSION_HOURS, PHONE_DAYS, phoneDaysLabel, UNLOCK_METHODS, type UnlockMethod, WEATHER_SOURCES, type WeatherSource, lookDiff, lookHistory, SHORT_NAME_FIT, THEMES, type Accent, type Density, type Theme } from "@/modules/platform/app-look";
+import { ACCENTS, contrast, DARK_BG, DEFAULT_LOOK, DENSITIES, FONT_STEPS, FONTS, LIGHT_BG, loadAppLook, LOCK_MINUTES, LOCK_TEXT_MAX, lockLabel, DISPLAYS, type Display, START_PAGES, type StartPage, HINT_DAYS, SESSION_HOURS, PHONE_DAYS, phoneDaysLabel, UNLOCK_METHODS, type UnlockMethod, WEATHER_SOURCES, type WeatherSource, LIVE_BACKUP_SEC, liveBackupLabel, lookDiff, lookHistory, SHORT_NAME_FIT, THEMES, type Accent, type Density, type Theme } from "@/modules/platform/app-look";
 import { halfLabel, MENU_HALF_DAYS, MENU_ORDERS, type MenuOrder } from "@/modules/platform/menu-fav-rules";
 import { PANEL_HELP } from "@/modules/help/panels";
 import { seoulDateTime } from "@/modules/platform/time";
@@ -114,6 +114,12 @@ export default async function CompanyAppSettingsPage({ searchParams }: { searchP
                 <RadioRow help="app.foldDiag" name="foldDiag" required defaultValue={look.panels.diagAfterWork ? "1" : "0"} options={[{ value: "1", label: "접어 둠" }, { value: "0", label: "펼쳐 둠" }]} />
                 {look.panels.closed.length > 0 && <CheckGroup help="app.foldClosed" name="foldClosed" options={look.panels.closed.map((k) => ({ value: k, label: panelName(k) }))} defaultChecked={look.panels.closed} />}
                 <TextField help="app.foldAdd" name="foldAdd" suggestions={PANEL_CHOICES} />
+              </div>
+            </Card>
+            <Card title="⚡ 실시간 반영" help={{ kind: "panel", id: "app.live" }}>
+              <div className="space-y-3">
+                <RadioRow help="app.liveOn" name="liveOn" required defaultValue={look.live.on ? "1" : "0"} options={[{ value: "1", label: "켬(바로 반영)" }, { value: "0", label: "끔(예비 확인 간격마다)" }]} />
+                <SelectField help="app.liveBackup" name="liveBackup" required defaultValue={String(look.live.backupSec)} options={LIVE_BACKUP_SEC.map((x) => ({ value: String(x), label: `${liveBackupLabel(x)}마다` }))} />
               </div>
             </Card>
           </Panels>
