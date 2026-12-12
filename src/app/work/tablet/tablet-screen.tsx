@@ -819,10 +819,11 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
   const up = () => {
     if (timer.current) clearTimeout(timer.current);
   };
-  const dash = c.rsc ? "dashed" : "solid";
+  // 점선 = 테크베이(관제와 이어진) 차. 휴대폰은 점선 없이 실선(대표 2026-12-12 질문 뒤 시안, 테크베이는 파란 카메라로 구별)
+  const dash = c.rsc && !small ? "dashed" : "solid";
   const style: React.CSSProperties =
     c.state === "done"
-      ? { background: DONE_BG, color: "#d9ffe7", border: `2px ${dash} ${c.rsc ? "#bff0d2" : DONE_BG}` }
+      ? { background: DONE_BG, color: "#d9ffe7", border: `2px ${dash} ${c.rsc && !small ? "#bff0d2" : DONE_BG}` }
       : c.state === "now"
         ? { background: "var(--warn)", color: "#2a1a00", border: "2px solid var(--warn)", ...(c.mine ? { outline: "3px solid var(--accent)", outlineOffset: 1 } : {}) }
         : { background: MINE_BG, border: `2px ${dash} var(--accent)` };
@@ -850,7 +851,7 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
         <span className="flex w-full flex-col items-center gap-1 px-0.5">
           {c.state === "done" ? <span className="text-lg font-extrabold leading-none">✓</span> : c.mins != null && <span className="text-[15px] font-extrabold leading-none tabular-nums">{clockText(c.mins)}</span>}
           {c.who && (
-            <span className="inline-block h-[18px] max-w-full truncate whitespace-nowrap rounded-full px-1 text-xs font-bold leading-[18px] tracking-tighter text-white" style={{ background: "#0f1115", boxShadow: `0 0 0 2px ${color(c.who)}` }}>
+            <span className="inline-block h-[18px] max-w-full truncate whitespace-nowrap rounded-full px-1 text-xs font-bold leading-[18px] tracking-tighter text-white" style={{ background: "#0f1115" }}>
               {c.who}
             </span>
           )}
@@ -985,6 +986,16 @@ function PhoneBody(p: {
           ⚙
         </button>
       </div>
+      {/* 열 제목 고정 줄(대표 2026-12-12 "열 제목을 차마다 두지 않고 상단에 고정"): 원활·주의·정체 바탕색만(입 모양 없음). 좌우 여백 = 차 카드 안쪽 칸 자리(6+1+8px) */}
+      {p.cars.length > 0 && (
+        <div className="grid shrink-0 items-center gap-x-1 border-b border-[var(--line)] px-[15px] py-1.5" style={{ gridTemplateColumns: `repeat(${p.tasks.length}, minmax(0,1fr))` }}>
+          {p.tasks.map((t) => (
+            <div key={t.key} className="rounded-md py-1 text-center text-[13px] font-bold" style={t.level ? { background: PHONE_LEVEL_BG[t.level] } : undefined} title={t.level ? LEVEL_WORD[t.level] : undefined}>
+              {t.label}
+            </div>
+          ))}
+        </div>
+      )}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-1.5 pb-6">
         {p.blocked && (
           <div className="flex items-center gap-2 rounded-xl border border-[var(--warn)] px-3 py-2.5" style={{ background: "var(--warn-soft)" }}>
@@ -1037,14 +1048,8 @@ function PhoneBody(p: {
                   {left > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full px-[3px] text-[10px] font-extrabold" style={{ background: "var(--warn)", color: "#2a1a00" }}>{left}</span>}
                 </button>
               </div>
-              {/* 칸 크게(휴대폰 점검 2026-12-11): 파츠 이름 열(62px)을 없애고 이름은 줄 위 한 줄로 → 작업 칸이 폭을 다 씀 */}
+              {/* 칸 크게(휴대폰 점검 2026-12-11): 파츠 이름 열(62px)을 없애고 이름은 줄 위 한 줄로 → 작업 칸이 폭을 다 씀. 열 제목은 맨 위 고정 줄 하나(대표 2026-12-12) */}
               <div className="grid items-center gap-x-1" style={{ gridTemplateColumns: `repeat(${p.tasks.length}, minmax(0,1fr))` }}>
-                {/* 열 제목: 원활·주의·정체 바탕색만(입 모양 없음, 대표 2026-12-10) */}
-                {p.tasks.map((t) => (
-                  <div key={t.key} className="rounded-md py-0.5 text-center text-[13px] font-bold" style={t.level ? { background: PHONE_LEVEL_BG[t.level] } : undefined} title={t.level ? LEVEL_WORD[t.level] : undefined}>
-                    {t.label}
-                  </div>
-                ))}
                 {car.rows.map((row) => (
                   <PhoneRow key={row.part} car={car} part={row.part} cells={row.cells} color={p.color} onTap={p.onTap} onUndo={(c) => p.onUndo(car, c)} />
                 ))}
