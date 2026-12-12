@@ -9,6 +9,7 @@ import { cellLevel, type JamLevel } from "@/modules/repair/board-jam";
 import type { JamCfg } from "@/modules/repair/parts-task";
 import { clockText, MOUTH_PATH } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
+import { seoulDate } from "@/modules/platform/time";
 import { boardAction } from "./actions";
 import { SideButton } from "./board-report";
 
@@ -45,6 +46,7 @@ export function BoardGrid({
   reports,
   nobody,
   boss = false,
+  today,
 }: {
   cars: BoardCar[];
   tasks: string[];
@@ -59,24 +61,54 @@ export function BoardGrid({
   nobody: string[];
   /** 공장장·대표: 차마다 '⚙ 관리' */
   boss?: boolean;
+  /** 오늘 현황(대표 2026-12-12): 입고·출고(수리 건)·지연·작업 중(작업 보드 차) 대수 */
+  today?: { in: number; out: number; late: number; working: number };
 }) {
   const all = cars.flatMap((c) => c.cells.map((x) => ({ x, a: chipAction(user, x, c.rsc) })));
+  const dayStart = new Date(`${seoulDate(now)}T00:00:00+09:00`);
   const count = {
     now: all.filter(({ x }) => x.startedAt && !x.endedAt).length,
     wait: all.filter(({ x }) => !x.startedAt && !x.endedAt).length,
     can: all.filter(({ x, a }) => a === "start" && !x.startedAt).length,
     done: all.filter(({ x }) => x.endedAt).length,
-    mine: all.filter(({ x }) => x.assignee === user.id && x.startedAt && !x.endedAt).length,
+    mineToday: all.filter(({ x }) => x.assignee === user.id && x.endedAt && x.endedAt >= dayStart).length,
   };
+  // 오늘 현황 배지(휴대폰 맨 위 출고 배지와 같은 색): 0이면 테두리만
+  const flow = today
+    ? [
+        { label: "입고", n: today.in, bg: "#2f6fdb", fg: "#fff", say: "오늘 들어온 수리 건" },
+        { label: "출고", n: today.out, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 처리 끝낸 차" },
+        { label: "지연", n: today.late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
+        { label: "작업 중", n: today.working, bg: NOW_BG, fg: "#2a1a00", say: "지금 작업 중 칸이 있는 차" },
+      ]
+    : [];
   return (
     <>
-      {/* 현황 줄(태블릿 둘째 줄과 같음): 범례 대신 */}
-      <div className="mb-2 flex flex-wrap items-center justify-end gap-x-5 gap-y-1 text-sm text-[var(--muted)]">
-        <span className="inline-flex items-center gap-1.5"><Sq bg={NOW_BG} />작업 중 <b className="text-base" style={{ color: LEVEL_COLOR.warn }}>{count.now}</b></span>
-        <span className="inline-flex items-center gap-1.5"><Sq border="var(--line-strong)" />대기 <b className="text-base text-[var(--text)]">{count.wait}</b></span>
-        <span className="inline-flex items-center gap-1.5"><Sq border="var(--accent)" bg="var(--accent-soft)" />내가 시작할 수 있는 칸 <b className="text-base text-[var(--accent)]">{count.can}</b></span>
-        <span className="inline-flex items-center gap-1.5"><Sq bg="var(--ok-soft)" border="var(--ok)" />끝 <b className="text-base" style={{ color: "var(--ok)" }}>{count.done}</b></span>
-        <span>내가 하는 중 <b className="text-base" style={{ color: LEVEL_COLOR.warn }}>{count.mine}</b></span>
+      {/* 현황 줄(태블릿 둘째 줄과 같은 모양, 대표 2026-12-12): 왼쪽 오늘 현황(대수), 오른쪽 칸 현황 */}
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        {flow.length > 0 && (
+          <>
+            <span className="text-sm font-semibold text-[var(--muted)]">오늘</span>
+            {flow.map((f) => (
+              <span
+                key={f.label}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-bold tabular-nums"
+                style={f.n ? { background: f.bg, color: f.fg, borderColor: f.bg } : { borderColor: "var(--line-strong)", color: "var(--muted)" }}
+                title={`${f.say} ${f.n}대`}
+              >
+                {f.label} <span className="text-[17px]">{f.n}</span>
+              </span>
+            ))}
+          </>
+        )}
+        <div className="flex-1" />
+        <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]">
+          <span className="inline-flex items-center gap-1.5"><Sq bg={NOW_BG} />작업 중 <b className="text-[17px]" style={{ color: LEVEL_COLOR.warn }}>{count.now}</b></span>
+          <span className="inline-flex items-center gap-1.5"><Sq border="var(--line-strong)" />대기 <b className="text-[17px] text-[var(--text)]">{count.wait}</b></span>
+          <span>내가 시작할 수 있는 칸 <b className="text-[17px] text-[var(--accent)]">{count.can}</b></span>
+          <span className="inline-flex items-center gap-1.5"><Sq bg="var(--ok-soft)" border="var(--ok)" />끝 <b className="text-[17px]" style={{ color: "var(--ok)" }}>{count.done}</b></span>
+          <span>오늘 끝낸 칸 <b className="text-[17px]" style={{ color: "var(--ok)" }}>{count.mineToday}</b></span>
+        </div>
       </div>
       <div id="parts-board" className="overflow-x-auto">
         <table className="w-full min-w-[60rem] table-fixed border-separate border-spacing-0 text-sm">

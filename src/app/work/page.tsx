@@ -11,6 +11,7 @@ import { can } from "@/modules/auth/permissions";
 import { seoulDateTime } from "@/modules/platform/time";
 import { rscFollowNowAction } from "./actions";
 import { boardJam } from "@/modules/repair/board-jam";
+import { todayCars, todayFlow } from "@/modules/repair/board-today";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { workMinutes } from "@/modules/repair/work-rules";
 import { loadShopCalendar } from "@/modules/platform/calendar";
@@ -46,7 +47,7 @@ export default async function PartsBoardPage({
   const user = await requireUser();
   const db = await getDb();
   const now = new Date();
-  const [all, { needOrder }, book, levels, pol, ptCfg, cal] = await Promise.all([
+  const [all, { needOrder }, book, levels, pol, ptCfg, cal, flow] = await Promise.all([
     partsBoard(db, now, user.viewBranchId),
     workBoard(db, now, user.viewBranchId),
     loadPeopleBasis(db),
@@ -54,6 +55,7 @@ export default async function PartsBoardPage({
     loadPolicy(db),
     loadPartsTask(db),
     loadShopCalendar(db),
+    todayFlow(db, now, user.viewBranchId),
   ]);
   const myLevels = levels.get(user.id) ?? {};
   // 관제를 두 번 넘게 못 읽으면 알림 줄(옛 작업·공정 화면에서 옮김). 공장장은 여기서 '관제에서 지금 읽기'
@@ -185,6 +187,7 @@ export default async function PartsBoardPage({
             jamCfg={jamCfg}
             nobody={tasks.filter(nobody)}
             boss={boss}
+            today={{ in: flow.in, out: flow.out, ...todayCars(all) }}
             reports={await reportSummaries(db, [...new Set(cars.map((c) => c.roId))])}
           />
         ) : (
