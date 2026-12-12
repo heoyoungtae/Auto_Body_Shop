@@ -19,9 +19,9 @@ import { FitPage } from "../_fit-page";
 import { PaperPage } from "../_fit-paper";
 import { workerLines } from "./worker-sheet";
 
-/** 칸 머리 = 관제 작업 이름(탈착·부품·판금·샌딩·조색/도장·부착) */
+/** 칸 머리 = 관제 작업 이름(탈착·부품·판금·샌딩·도장·부착). 조색/도장은 '도장'으로(대표 2026-12-12) */
 const TASK_NAME: Record<string, string> = Object.fromEntries(
-  Object.entries(RSC_TASK_KEY).map(([k, v]) => [v, k]),
+  Object.entries(RSC_TASK_KEY).map(([k, v]) => [v, v === "paint" ? "도장" : k]),
 );
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
