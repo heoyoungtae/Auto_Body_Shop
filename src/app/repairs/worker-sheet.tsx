@@ -247,7 +247,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                 </p>
               )}
               <p className="mt-2 text-right text-[11px]">
-                {no < of ? `다음 쪽에 이어집니다 (${no}/${of}쪽) · ` : of > 1 ? `${no}/${of}쪽 · ` : ""}작업자용(금액 없음) · {printedAt} 인쇄 · 견적이 바뀌면 다시 뽑아 붙이세요
+                {no < of ? `다음 쪽에 이어집니다 (${no}/${of}쪽) · ` : of > 1 ? `${no}/${of}쪽 · ` : ""}작업자용 · {printedAt} 인쇄 · 견적이 바뀌면 다시 뽑아 붙이세요
               </p>
             </article>
           </FitPage>

@@ -218,7 +218,7 @@ export function PartsSheet({
           </p>
         )}
         <p className="mt-2 text-right text-[11px]">
-          작업자용 작업별(금액 없음) ·{" "}
+          작업자용 작업별 ·{" "}
           {fromOrder
             ? "작업 지시서 칸 기준"
             : "견적으로 나눈 칸(작업 지시서 전)"}{" "}
