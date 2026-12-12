@@ -49,16 +49,21 @@ export type TabletCfg = {
   takeover: TakeoverMode;
   /** 결과보고서·수리 사진에서 사진을 뺄 수 있는 사람(대표 2026-12-11, 여러 개 고름). 상품화 앱에서 받은 사진도 같음 */
   mediaDrop: MediaDropWho[];
-  /** 작업 보드 결과보고서 창에서 '상품화 완료'를 누를 수 있는 사람(대표 2026-12-11, 처음 공장장·대표). 비우면 단추 없음(상품화 앱에서 직접) */
+  /** 결과보고서 창(작업 보드·태블릿·휴대폰)에서 '상품화 완료'를 누를 수 있는 역할(대표 2026-12-11 처음 공장장·대표, 12-12 '+'로 역할 더하기). 비우고 직원도 없으면 단추 없음(상품화 앱에서 직접) */
   spComplete: SpCompleteWho[];
+  /** 역할과 상관없이 '+'로 더한 직원(대표 2026-12-12 "상품화 완료 권한을 추가 지정") */
+  spCompleteUsers: string[];
 };
 
-/** 상품화 완료를 누를 수 있는 역할 */
-export const SP_COMPLETE_WHO = ["plant_manager", "owner"] as const;
+/** 상품화 완료를 누를 수 있게 고를 수 있는 역할(사람 역할 전부). 앞 둘(공장장·대표)은 설정에 늘 보이고, 나머지는 '+'로 더한다 */
+export const SP_COMPLETE_WHO = ["plant_manager", "owner", "quality", "technician", "advisor", "safety", "accounting"] as const;
 export type SpCompleteWho = (typeof SP_COMPLETE_WHO)[number];
-export const SP_COMPLETE_LABEL: Record<SpCompleteWho, string> = { plant_manager: "공장장", owner: "대표" };
-/** 이 사람이 상품화 완료를 누를 수 있나 */
-export const mayCompleteSp = (who: readonly SpCompleteWho[], roles: readonly string[]) => who.some((r) => roles.includes(r));
+export const SP_COMPLETE_LABEL: Record<SpCompleteWho, string> = { plant_manager: "공장장", owner: "대표", quality: "품질 담당", technician: "기술자", advisor: "상담원", safety: "안전환경 담당", accounting: "회계 담당" };
+/** 설정에 늘 보이는 기본 칸(나머지 역할·직원은 '+') */
+export const SP_COMPLETE_BASE: readonly SpCompleteWho[] = ["plant_manager", "owner"];
+/** 이 사람이 상품화 완료를 누를 수 있나(체크한 역할을 가졌거나, '+'로 더한 직원) */
+export const mayCompleteSp = (cfg: { spComplete: readonly SpCompleteWho[]; spCompleteUsers?: readonly string[] }, person: { id: string; roles: readonly string[] }) =>
+  cfg.spComplete.some((r) => person.roles.includes(r)) || (cfg.spCompleteUsers ?? []).includes(person.id);
 
 /** own = 그 사진을 올린 작업자 · plant_manager = 공장장 · owner = 대표 · all = 모든 작업자 */
 export const MEDIA_DROP_WHO = ["own", "plant_manager", "owner", "all"] as const;
@@ -92,6 +97,7 @@ export const TABLET_DEFAULTS: TabletCfg = {
   takeover: "boss",
   mediaDrop: ["own", "plant_manager", "owner"],
   spComplete: ["plant_manager", "owner"],
+  spCompleteUsers: [],
 };
 
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
@@ -122,6 +128,7 @@ export function normTablet(raw: unknown): TabletCfg {
     takeover: d.takeover === "off" || d.takeover === "all" ? d.takeover : "boss",
     mediaDrop: Array.isArray(d.mediaDrop) ? MEDIA_DROP_WHO.filter((k) => (d.mediaDrop as unknown[]).includes(k)) : TABLET_DEFAULTS.mediaDrop,
     spComplete: Array.isArray(d.spComplete) ? SP_COMPLETE_WHO.filter((k) => (d.spComplete as unknown[]).includes(k)) : TABLET_DEFAULTS.spComplete,
+    spCompleteUsers: ids(d.spCompleteUsers),
   };
 }
 

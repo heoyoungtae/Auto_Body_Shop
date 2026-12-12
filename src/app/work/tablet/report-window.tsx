@@ -40,7 +40,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const [ask, setAsk] = useState(false);
   const dirtyRef = useRef(false);
   const close = useCallback(() => (dirtyRef.current ? setAsk(true) : onClose()), [onClose]);
-  // 상품화 완료 창(작업 보드에서만, 대표 2026-12-11): 검사 결과·'결과보고서 검토 완료' 체크·보내는 중
+  // 상품화 완료 창(작업 보드·태블릿·휴대폰, 대표 2026-12-11·12-12): 검사 결과·'결과보고서 검토 완료' 체크·보내는 중
   const [doneAsk, setDoneAsk] = useState(false);
   const [chk, setChk] = useState<{ blockers: string[]; warns: string[] } | null>(null);
   const [chkErr, setChkErr] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const loadQc = async () => {
     setQc(null);
     setQcErr(null);
-    const r = await reportQcInfoAction(roId);
+    const r = await reportQcInfoAction(roId, mode);
     if (!r.ok) return setQcErr(r.error);
     setQc(r.info);
     setInspector(r.info.pending?.inspector ?? (r.info.choices.some((c) => c.id === r.info.me) ? r.info.me : (r.info.choices[0]?.id ?? "")));
@@ -150,13 +150,13 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     setChkErr(null);
     setReviewed(false);
     void loadQc();
-    const r = await reportCompleteCheckAction(roId);
+    const r = await reportCompleteCheckAction(roId, mode);
     if (!r.ok) return setChkErr(r.error);
     setChk(r.check);
   };
   const sendComplete = async () => {
     setSending(true);
-    const r = await reportCompleteAction(roId, qc && !qc.insurance && !qc.passed ? inspector : "");
+    const r = await reportCompleteAction(roId, qc && !qc.insurance && !qc.passed ? inspector : "", mode);
     setSending(false);
     if (!r.ok) return setChkErr(r.error);
     setDoneAsk(false);
@@ -204,8 +204,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const bigMedia = bigItem?.media[big!.i];
 
   const photo = rep ? !rep.techbay : false;
-  /** 상품화 완료 단추: 작업 보드에서 연 테크베이 차, 설정에 체크된 사람, 아직 상품화 완료 전 */
-  const canComplete = board && !!rep && rep.techbay && !rep.spDone && !!me && mayCompleteSp(rep.spComplete, me.roles);
+  /** 상품화 완료 단추: 테크베이 차, 설정에 체크된 사람(태블릿 = 이름 고른 사람, 휴대폰·작업 보드 = 로그인 본인), 아직 상품화 완료 전. 대표 2026-12-12 태블릿·휴대폰에도 */
+  const canComplete = !!rep && rep.techbay && !rep.spDone && !!me && mayCompleteSp(rep, me);
   /** 최종 검사 단추: 작업 공정 화면에서 연 일반 차, 최종 검사 권한(품질·공장장·대표) */
   const canQc = board && !!rep && !rep.techbay && !!me && me.roles.some((r) => r === "quality" || r === "plant_manager" || r === "owner");
   const nPhoto = items.reduce((k, i) => k + i.media.filter((m) => m.kind === "photo").length, 0);
@@ -305,10 +305,22 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
             />
           ))}
         </div>
-        {/* 휴대폰: 아래에 저장 단추만(시안 5번) */}
+        {/* 휴대폰: 아래에 저장 단추(시안 5번), 누를 수 있는 사람이면 왼쪽에 '상품화 완료'(대표 2026-12-12) */}
         {phone && (
-          <div className="absolute inset-x-2.5 bottom-3">
-            <button type="button" disabled={!rep || saving || !dirty} onClick={() => void save()} className="h-14 w-full rounded-xl bg-[var(--accent)] text-lg font-bold text-[var(--accent-fg)] shadow-lg disabled:border disabled:border-[var(--line)] disabled:bg-[var(--surface-2)] disabled:text-[var(--muted)]">
+          <div className="absolute inset-x-2.5 bottom-3 flex gap-2">
+            {canComplete && (
+              <button
+                type="button"
+                disabled={saving || dirty || uploading}
+                onClick={() => void openComplete()}
+                title={dirty ? "고른 결과·특이사항을 먼저 저장하세요" : uploading ? "사진 올리기가 끝난 뒤 누르세요" : "상품화 앱에 상품화 완료를 보냅니다(누르기 전 검사·확인)"}
+                className="h-14 shrink-0 rounded-xl border-2 bg-[var(--bg)] px-4 text-base font-bold shadow-lg disabled:opacity-50"
+                style={{ borderColor: "var(--ok)", color: "var(--ok)" }}
+              >
+                상품화 완료
+              </button>
+            )}
+            <button type="button" disabled={!rep || saving || !dirty} onClick={() => void save()} className="h-14 min-w-0 flex-1 rounded-xl bg-[var(--accent)] text-lg font-bold text-[var(--accent-fg)] shadow-lg disabled:border disabled:border-[var(--line)] disabled:bg-[var(--surface-2)] disabled:text-[var(--muted)]">
               {saving ? "저장 중…" : uploading ? "사진 올리는 중…" : "저장"}
             </button>
           </div>
