@@ -11,7 +11,7 @@ import { paintText } from "@/modules/customer/paint-info";
 import { FitPage } from "../_fit-page";
 import { PageNo } from "../_pages";
 import { PaperPage } from "../_fit-paper";
-import { damageFills, damagePins, isPartPaint } from "./damage-map";
+import { DamageNo, damageFills, damagePins } from "./damage-map";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 import { sideText } from "@/modules/repair/side-words";
 import { lineNo } from "@/modules/repair/item-link";
@@ -196,8 +196,9 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                     d ? (
                       <tr key={key} className="break-inside-avoid">
                         <td className={`${cell} text-center text-[22px] font-black`}>
-                          <span className={isPartPaint(d) ? "inline-block rotate-45 border-2 border-black px-1" : ""}>
-                            <span className={isPartPaint(d) ? "inline-block -rotate-45" : ""}>{d.seq}</span>
+                          {/* 그림 번호와 같은 모양(작업 색 나눠 칠함·부분 도장 마름모, 대표 2026-12-12 "이런 식의 마름모도 바꾸지?") */}
+                          <span className="inline-flex justify-center">
+                            <DamageNo d={d} seq={d.seq} size={36} />
                           </span>
                           {tags[d.id] && <span className="block text-[12px] font-bold leading-tight">{tags[d.id]}</span>}
                         </td>

@@ -10,6 +10,7 @@ import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { cellsFor } from "@/modules/repair/work";
 import { seoulDateTime } from "@/modules/platform/time";
+import { planWorkMap, roWorkMap } from "@/modules/repair/work-map-store";
 import { requireUser } from "../../../../../../_lib/session";
 import { PageTitle } from "../../../../../../_ui";
 import { OrderSheetTabs } from "../../../../../order-sheet-tabs";
@@ -44,6 +45,8 @@ export default async function PartsPrint({
   // 작업 지시서 칸을 쓰는 때: 파츠×작업 방식이고 이 견적으로 만든(또는 바꾼) 지시서
   const fromOrder = !!wo && wo.mode === "parts" && wo.estimateId === e.id;
   let cells: SheetCell[];
+  // 그림은 수리 건 작업 패널과 같은 모양(차체 빗금·탈부착 따로, 대표 2026-12-12)
+  let wmap: Awaited<ReturnType<typeof planWorkMap>> | null = null;
   if (fromOrder) {
     const steps = await db
       .select()
@@ -72,18 +75,17 @@ export default async function PartsPrint({
         auto: s.rscAuto,
         ...rp.of(s.rscTaskId),
       }));
+    wmap = await roWorkMap(db, roId, damages);
   } else {
     const ids = new Set(workerLines(e).map((l) => l.id));
     const rows = await db
       .select()
       .from(estimateLine)
       .where(and(eq(estimateLine.estimateId, e.id)));
-    cells = (
-      await cellsFor(
-        db,
-        rows.filter((l) => ids.has(l.id)),
-      )
-    ).map((c) => ({
+    const mine = rows.filter((l) => ids.has(l.id));
+    const drafts = await cellsFor(db, mine);
+    wmap = await planWorkMap(db, drafts, mine, damages);
+    cells = drafts.map((c) => ({
       part: c.part,
       process: c.process,
       lineIds: c.lineIds,
@@ -132,6 +134,8 @@ export default async function PartsPrint({
         damages={damages}
         car={carOf(e.vehicle)}
         cells={cells}
+        wmap={wmap}
+        marks={e.ro.marks ?? []}
         dueDate={wo?.dueDate ?? e.dueDate}
         orderNote={wo?.note ?? null}
         printedAt={seoulDateTime(new Date())}
