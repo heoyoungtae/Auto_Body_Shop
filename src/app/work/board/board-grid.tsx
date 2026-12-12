@@ -10,6 +10,7 @@ import type { JamCfg } from "@/modules/repair/parts-task";
 import { clockText } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
 import { seoulDate } from "@/modules/platform/time";
+import { circled } from "@/modules/repair/damage-text";
 import { boardAction } from "./actions";
 import { SideButton } from "./board-report";
 
@@ -174,9 +175,10 @@ export function BoardGrid({
                   </td>
                   <td className="border-t border-[var(--line-strong)] py-1.5 group-data-[odd='1']:bg-[var(--surface-2)]">
                     <div className="flex flex-col gap-1">
-                      {parts.map((p) => (
+                      {parts.map((p, pi) => (
                         <b key={p.key} className="flex h-9 min-w-0 flex-col justify-center text-[15px] leading-tight">
-                          <span className="truncate">{p.name}</span>
+                          {/* 파츠 이름 앞 원숫자 = 이 차 안 줄 차례(태블릿·휴대폰과 같게, 대표 2026-12-12) */}
+                          <span className="truncate"><span className="text-xs font-semibold">{circled(pi + 1)}</span> {p.name}</span>
                           {/* 같은 이름 파츠가 여럿이면 그 파츠가 맡은 요청 글(관제 order_item_ids, 대표 2026-12-12) */}
                           {p.tag && <span className="truncate text-[11px] font-normal text-[var(--muted)]">{p.tag}</span>}
                         </b>
