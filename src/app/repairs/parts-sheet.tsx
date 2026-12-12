@@ -211,8 +211,8 @@ export function PartsSheet({
             {parts.map((p) => (
               <tr key={p.key} className="break-inside-avoid">
                 <td className={`${cell} text-center text-[18px] font-black`}>
-                  {/* 한 줄에 다 들어가면 번호 옆에 이름, 넘치면 첫째 줄 번호·둘째 줄 이름(낱말 안 쪼갬), 가운데 정렬(대표 2026-12-12) */}
-                  <span className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 leading-tight">
+                  {/* 늘 첫째 줄 번호(차체는 차체 딱지)·둘째 줄 이름, 가운데 정렬. 짧은 이름만 한 줄로 붙으면 줄마다 모양이 달라 보여서(대표 2026-12-12 "?") */}
+                  <span className="flex flex-col items-center gap-0.5 leading-tight">
                     {rowOf.get(p.key) && (rowOf.get(p.key)!.body || rowOf.get(p.key)!.seq != null) && (
                       <Num r={rowOf.get(p.key)!} />
                     )}
