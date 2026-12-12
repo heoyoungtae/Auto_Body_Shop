@@ -193,7 +193,7 @@ export function BoardGrid({
                           return x ? (
                             <Cell key={p.key} car={c} c={x} part={p.name} act={chipAction(user, x, c.rsc)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
                           ) : (
-                            <div key={p.key} className="h-9 rounded-lg border border-[var(--line)] opacity-60" aria-hidden />
+                            <div key={p.key} className="h-9 rounded-lg border border-[var(--line-strong)] opacity-80" aria-hidden />
                           );
                         })}
                       </div>
