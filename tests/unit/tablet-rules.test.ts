@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUnstart, cellState, clockText, mayTakeover, needsPlace, normTablet, rscSendsFor, tabletCounts, tapAction, TABLET_DEFAULTS, wallClock, mayDropMedia } from "@/modules/repair/tablet-rules";
+import { canUnstart, cellState, clockText, mayTakeover, needsPlace, normTablet, rscSendsFor, tabletCounts, tapAction, TABLET_DEFAULTS, wallClock, mayDropMedia, mayCompleteSp } from "@/modules/repair/tablet-rules";
 
 const A = "11111111-1111-1111-1111-111111111111";
 const B = "22222222-2222-2222-2222-222222222222";
@@ -60,6 +60,19 @@ describe("작업장 태블릿 규칙", () => {
     expect(mayDropMedia(["owner"], boss, { by: "t1" })).toBe(false);
     expect(mayDropMedia(["all"], tech, { src: "sp" })).toBe(true);
     expect(mayDropMedia([], boss, { by: "m1" })).toBe(false);
+  });
+  it("상품화 완료 누르기: 체크한 역할 또는 '+'로 더한 직원", () => {
+    const u = "11111111-1111-1111-1111-111111111111";
+    const d = normTablet({});
+    expect(d.spComplete).toEqual(["plant_manager", "owner"]);
+    expect(d.spCompleteUsers).toEqual([]);
+    const c = normTablet({ spComplete: ["quality", "owner", "x"], spCompleteUsers: [u, "bad", u] });
+    expect(c.spComplete).toEqual(["owner", "quality"]);
+    expect(c.spCompleteUsers).toEqual([u]);
+    expect(mayCompleteSp(c, { id: "z", roles: ["quality"] })).toBe(true);
+    expect(mayCompleteSp(c, { id: "z", roles: ["technician"] })).toBe(false);
+    expect(mayCompleteSp(c, { id: u, roles: ["technician"] })).toBe(true);
+    expect(mayCompleteSp(normTablet({ spComplete: [] }), { id: "z", roles: ["owner"] })).toBe(false);
   });
   it("위 시계 = 날짜(요일) 오전/오후 시:분:초, 서울 시각", () => {
     expect(wallClock(new Date("2026-12-11T05:44:05Z"))).toBe("12-11(금) 오후 02:44:05");

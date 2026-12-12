@@ -77,7 +77,7 @@ async function assertOpen(db: Db, roId: string) {
   if (why) throw new UserError(why);
 }
 
-export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spDone: boolean; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; updatedAt: string | null };
+export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; updatedAt: string | null };
 
 export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportView> {
   const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
@@ -91,6 +91,7 @@ export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportVi
     locked,
     mediaDrop: cfg.mediaDrop,
     spComplete: cfg.spComplete,
+    spCompleteUsers: cfg.spCompleteUsers,
     spDone: src.techbay && (await spDoneOf(db, roId)),
     stages,
     roId,

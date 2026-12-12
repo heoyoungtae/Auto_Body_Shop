@@ -250,20 +250,20 @@ export async function reportRetryAction(roId: string, phone: Mode = false): Prom
   }
 }
 
-/** 상품화 완료 전 검사(작업 보드에서만, 로그인한 본인. 대표 2026-12-11 "공용 태블릿은 여러 사람이 쓰는 것이라") */
-export async function reportCompleteCheckAction(roId: string): Promise<R<{ check: SpCompleteCheck }>> {
+/** 상품화 완료 전 검사. 작업 보드·휴대폰은 로그인한 본인, 태블릿은 이름 고르기로 고른 사람(대표 2026-12-12 "태블릿·휴대폰에도") */
+export async function reportCompleteCheckAction(roId: string, phone: Mode = "board"): Promise<R<{ check: SpCompleteCheck }>> {
   try {
-    const { db, actor } = await reporter("board");
+    const { db, actor } = await reporter(phone);
     return { ok: true, check: await spCompleteCheck(db, actor, roId) };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
   }
 }
 
-/** 상품화 완료 보내기(작업 보드에서만). 고른 최종 검사자로 합격 기록도 함께(대표 2026-12-11) — 작업 칸이 남았으면 다 끝날 때 */
-export async function reportCompleteAction(roId: string, inspector = ""): Promise<R<{ sent: boolean; qc: string }>> {
+/** 상품화 완료 보내기(작업 보드·태블릿·휴대폰). 고른 최종 검사자로 합격 기록도 함께(대표 2026-12-11) — 작업 칸이 남았으면 다 끝날 때 */
+export async function reportCompleteAction(roId: string, inspector = "", phone: Mode = "board"): Promise<R<{ sent: boolean; qc: string }>> {
   try {
-    const { db, actor } = await reporter("board");
+    const { db, actor } = await reporter(phone);
     const r = await spComplete(db, actor, roId);
     let qc = "";
     if (inspector)
@@ -281,9 +281,9 @@ export async function reportCompleteAction(roId: string, inspector = ""): Promis
 export type QcInfo = Awaited<ReturnType<typeof quickInspectInfo>> & { me: string };
 
 /** 최종 검사 창 열 때(작업 공정 화면 보고서 창): 자비·보험, 남은 칸, 고를 검사자 */
-export async function reportQcInfoAction(roId: string): Promise<R<{ info: QcInfo }>> {
+export async function reportQcInfoAction(roId: string, phone: Mode = "board"): Promise<R<{ info: QcInfo }>> {
   try {
-    const { db, actor } = await reporter("board");
+    const { db, actor } = await reporter(phone);
     return { ok: true, info: { ...(await quickInspectInfo(db, roId)), me: actor.id } };
   } catch (e) {
     return { ok: false, error: userMessage(e) };

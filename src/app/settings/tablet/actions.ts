@@ -42,6 +42,7 @@ export async function saveTabletAction(form: FormData) {
       takeover: take === "off" || take === "all" ? take : "boss",
       mediaDrop: form.getAll("mediaDrop").map(String) as TabletCfg["mediaDrop"],
       spComplete: form.getAll("spComplete").map(String) as TabletCfg["spComplete"],
+      spCompleteUsers: form.getAll("spCompleteUsers").map(String),
       zones,
     });
   } catch (e) {
