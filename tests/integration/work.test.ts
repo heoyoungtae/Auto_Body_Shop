@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { messageLog, repairOrder } from "@/db/schema";
+import { messageLog, policySetting, repairOrder, workStep } from "@/db/schema";
 import { addStepPhoto, assignRest, assignStep, createWorkOrder, finishStep, getWorkOrder, startStep, workTodos } from "@/modules/repair/work";
 import { PROCESSES, type Process } from "@/modules/repair/work-rules";
 import { approvedRepair, PNG, WEBP } from "./flow";
@@ -99,7 +99,20 @@ describe("검사·출고(STD-05)", () => {
   const quality = () => ({ id: ids.quality, roles: ["quality" as const] });
   const FILM = [150, 152, 148, 155, 150];
 
+  it("작업한 사람도 검사(정책값 inspect.self_ok 처음 1): 사유 없이 시작, 검사표에 '작업 참여'", async () => {
+    const { roId, woId } = await workedRepair();
+    // 한품질이 이 차 칸 하나를 끝낸 것으로(작업 참여)
+    const [st] = await db.select({ id: workStep.id }).from(workStep).where(eq(workStep.workOrderId, woId)).limit(1);
+    await db.update(workStep).set({ endedBy: ids.quality }).where(eq(workStep.id, st.id));
+    const { id } = await startInspection(db, quality(), roId, "", now);
+    const r = (await inspectionsOf(db, roId)).find((x) => x.id === id)!;
+    expect(r.independenceNote).toMatch(/작업에 참여/);
+    expect((await inspectionContext(db, roId, now)).selfOk).toBe(true);
+  });
+
   it("작업자는 검사 못 하고, 불합격이면 재작업 뒤 다시 검사, 합격하면 정비명세서·인수 서명으로 출고", async () => {
+    // 정책값 0 = 작업한 사람은 검사 못 함(공장장·대표만 사유 적고)
+    await db.insert(policySetting).values({ key: "inspect.self_ok", value: 0, effectiveFrom: "2000-01-02", reason: "시험", changedBy: ids.owner });
     const { roId, woId } = await workedRepair();
     await expect(startInspection(db, tech(), roId, "", now)).rejects.toThrow(/품질/);
     await expect(startInspection(db, { id: ids.tech1, roles: ["plant_manager"] }, roId, "", now)).rejects.toThrow(/사유/);

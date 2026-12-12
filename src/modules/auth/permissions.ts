@@ -87,7 +87,7 @@ export const PERMS = {
     label: "최종 검사",
     std: "STD-05",
     roles: ["quality", "plant_manager", "owner"],
-    note: "그 차를 작업한 사람은 못 함. 검사 역량 3단계 이상",
+    note: "검사 역량 3단계 이상. 그 차를 작업한 사람도 검사(정책값 inspect.self_ok, 0이면 못 함)",
   },
   "delivery.do": {
     area: "작업",

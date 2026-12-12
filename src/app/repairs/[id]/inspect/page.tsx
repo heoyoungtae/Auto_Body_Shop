@@ -2,6 +2,7 @@ import { can } from "@/modules/auth/permissions";
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { inspectionContext, inspectionsOf, lastIndependenceNote } from "@/modules/repair/inspect";
+import { mayInspect } from "@/modules/repair/quick-inspect";
 import { itemsFor } from "@/modules/repair/inspect-rules";
 import { activeInspect } from "@/modules/repair/work-basis";
 import { loadWorkBasis } from "@/modules/repair/work-basis-store";
@@ -23,8 +24,9 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
   const ctx = await inspectionContext(db, id);
   const rounds = await inspectionsOf(db, id);
   const open = rounds.find((r) => !r.result) ?? null;
-  const canInspect = can(user, "inspect.do");
-  const worked = ctx.workers.includes(user.id);
+  const canInspect = can(user, "inspect.do") || (await mayInspect(db, user));
+  // 작업한 사람도 검사(정책값 inspect.self_ok)면 사유 칸 없이 바로 시작
+  const worked = ctx.workers.includes(user.id) && !ctx.selfOk;
   // 직접 검사 사유는 지난번 적은 문장을 미리 채운다(고칠 수 있음)
   const selfNote = worked ? await lastIndependenceNote(db, user.id) : "";
   const items = itemsFor(ctx.processes, ctx.limits.skipFilm, ctx.limits.photos <= 0, activeInspect(await loadWorkBasis(db)));

@@ -1,5 +1,6 @@
 // 파츠×작업 공정(대표 2026-12-05): 칸 만들기·작업자 잡기·막지 않음·남은 것 모두 끝·검사 건너뛰기·소급·되돌리기·작업 보드
-import { pendingQcTick, quickInspect } from "@/modules/repair/quick-inspect";
+import { inspectorChoices, mayInspect, pendingQcTick, quickInspect } from "@/modules/repair/quick-inspect";
+import { saveTablet } from "@/modules/repair/tablet";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -255,6 +256,12 @@ describe("파츠×작업 공정", () => {
     // 3) 기술자는 못 누름, 보험 차는 정식 검사로
     const c = await approvedRepair(db, ids, now, bumper);
     await expect(quickInspect(db, tech(), c.roId, ids.manager, "report", now)).rejects.toThrow(/품질 담당·공장장·대표/);
+    // 3-1) '상품화 완료 누르기'에 ＋로 더한 기술자는 최종 검사자 목록에도 오르고 누를 수 있다(대표 2026-12-12)
+    expect((await inspectorChoices(db)).some((u) => u.id === ids.tech1)).toBe(false);
+    await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { spCompleteUsers: [ids.tech1] });
+    expect((await inspectorChoices(db)).some((u) => u.id === ids.tech1)).toBe(true);
+    expect(await mayInspect(db, tech())).toBe(true);
+    await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { spCompleteUsers: [] });
     await db.update(repairOrder).set({ insurance: "own" }).where(eq(repairOrder.id, c.roId));
     await expect(quickInspect(db, boss(), c.roId, ids.manager, "report", now)).rejects.toThrow(/정식 최종 검사/);
     // 4) 맡긴 뒤 남은 칸을 관제가 저절로(출고 자동 완료, 작업자 없음) 닫으면 합격하지 않고 알린다 → 검사자가 다시 누르면 합격(점검 ⑭)
