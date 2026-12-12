@@ -540,32 +540,45 @@ export function TabletScreen(p: {
       {take &&
         (() => {
           const label = `${take.car.plate} · ${take.part} ${p.tasks.find((t) => t.key === take.cell.process)?.label ?? ""}`;
-          const title = take.only ? `${take.cell.who ?? "다른 작업자"}님이 작업 중입니다` : "이어 받아 끝낼까요?";
-          const body = take.only ? (
+          // 남의 작업 중 칸 누름(대표 2026-12-12): 두 단추 — 이어서 작업(작업자만 나로, 시작 시각 그대로·작업 중 유지) / 대신 끝냄(작업자 이름 그대로, 지금 끝)
+          // 허락(설정 › 작업장 태블릿 '이어 받기')이 없는 사람은 단추가 흐리고 안내만
+          // 시안 단계: '이어서 작업'은 서버 동작이 아직 없어 안내만, '대신 끝냄'은 지금의 이어 받아 끝내기로 보냄 → 진행 때 서버(작업자 유지)·관제까지 연결
+          const who = take.cell.who ?? "다른 작업자";
+          const title = `${who}님이 작업 중입니다`;
+          const info = [take.cell.mins != null ? `걸린 시간 ${clockText(take.cell.mins)}` : "", take.cell.place ?? ""].filter(Boolean).join(" · ");
+          const off = !!take.only;
+          const btn = "flex h-[72px] flex-col items-center justify-center gap-0.5 rounded-xl text-lg font-bold disabled:opacity-40";
+          const body = (
             <>
-              <p className="mb-4 text-[17px] leading-relaxed">
-                <b>{take.cell.who ?? "다른 작업자"}</b>님이 작업 중인 칸입니다{[take.cell.mins != null ? `걸린 시간 ${clockText(take.cell.mins)}` : "", take.cell.place ?? ""].filter(Boolean).length ? `(${[take.cell.mins != null ? `걸린 시간 ${clockText(take.cell.mins)}` : "", take.cell.place ?? ""].filter(Boolean).join(" · ")})` : ""}. 끝은 {take.cell.who ?? "그 작업자"}님이 누릅니다.
-              </p>
-              <button type="button" onClick={() => setTake(null)} className="h-14 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface-2)] text-lg font-bold">
-                확인
-              </button>
-            </>
-          ) : (
-            <>
-              <p className="mb-4 text-[17px] leading-relaxed">
-                <b>{take.cell.who ?? "다른 작업자"}</b>님이 시작한 칸을 <b>{me?.name}</b>님이 이어 받아 끝냅니다. 시작 시각과 시작한 사람은 그대로 남습니다.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  const { car, cell } = take;
-                  setTake(null);
-                  submit("takeover", car, cell);
-                }}
-                className="h-14 w-full rounded-xl bg-[var(--accent)] text-lg font-bold text-[var(--accent-fg)]"
-              >
-                이어 받아 끝내기
-              </button>
+              {info && <p className="mb-3 text-[15px] text-[var(--muted)]">{info}</p>}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={off}
+                  onClick={() => {
+                    setTake(null);
+                    setMsg({ ok: true, text: "시안: 진행 때 연결합니다(작업자만 나로, 시작 시각 그대로)" });
+                  }}
+                  className={`${btn} bg-[var(--accent)] text-[var(--accent-fg)]`}
+                >
+                  이어서 작업
+                  <span className="whitespace-nowrap text-xs font-medium opacity-85">{me?.name ?? "나"}로 · 시간 그대로</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={off}
+                  onClick={() => {
+                    const { car, cell } = take;
+                    setTake(null);
+                    submit("takeover", car, cell);
+                  }}
+                  className={`${btn} border-2 border-[var(--line-strong)] bg-[var(--surface-2)]`}
+                >
+                  대신 끝냄
+                  <span className="whitespace-nowrap text-xs font-medium text-[var(--muted)]">{who} 이름 그대로</span>
+                </button>
+              </div>
+              {off && <p className="mt-3 text-sm text-[var(--muted)]">두 단추는 대표가 설정에서 허락한 사람만 누릅니다.</p>}
             </>
           );
           return p.phone ? (
