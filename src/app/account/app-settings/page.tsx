@@ -101,7 +101,7 @@ export default async function MyAppSettingsPage({ searchParams }: { searchParams
               <LockButton />
             </div>
             <p className="text-xs text-[var(--muted)]">
-              손을 안 대면 저절로 잠깁니다(회사 전체: PC {lockLabel(L.pcMin)} · 휴대폰·태블릿 {lockLabel(L.mobileMin)} · 공용 기기 {lockLabel(L.sharedMin)} 뒤 로그아웃). 잠겨도 쓰던 화면·입력은 그대로입니다.
+              손을 안 대면 저절로 잠깁니다(회사 전체: PC {lockLabel(L.pcMin)} · 휴대폰 {lockLabel(L.phoneMin)} · 태블릿 {lockLabel(L.mobileMin)} · 공용 기기 {lockLabel(L.sharedMin)} 뒤 로그아웃). 잠겨도 쓰던 화면·입력은 그대로입니다.
             </p>
             <div className="border-t border-[var(--line)] pt-2">
               <SharedToggle on={shared} />

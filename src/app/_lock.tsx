@@ -8,6 +8,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LockWeather } from "@/modules/platform/lock-weather";
 import { dayNow, LockScene, weatherIcon } from "./_lock-scene";
+import { lockMinutesFor, PHONE_SHORT_PX } from "@/modules/platform/app-look-rules";
 import { lockLogoutAction, lockNowAction, lockWeatherAction, unlockAction } from "./lock/actions";
 
 const LAST = "lock:last";
@@ -167,7 +168,7 @@ const dateLine = (d: Date) => d.toLocaleDateString("ko-KR", { timeZone: "Asia/Se
 const hhmm = (d: Date) => d.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** 모든 직원 화면에 붙는 자리 비우기 감시 */
-export function IdleLock({ minutes, shared, name, role, hasPin, method, text }: { minutes: { pc: number; mobile: number; shared: number }; /** 이 기기는 공용 기기 */ shared: boolean; name: string; role: string; hasPin: boolean; method: "pin" | "password"; text: string }) {
+export function IdleLock({ minutes, shared, name, role, hasPin, method, text }: { minutes: { pc: number; mobile: number; phone: number; shared: number }; /** 이 기기는 공용 기기 */ shared: boolean; name: string; role: string; hasPin: boolean; method: "pin" | "password"; text: string }) {
   const path = usePathname();
   const router = useRouter();
   const [since, setSince] = useState<string | null>(null);
@@ -238,7 +239,8 @@ export function IdleLock({ minutes, shared, name, role, hasPin, method, text }: 
   // 손을 안 대면 잠그기
   useEffect(() => {
     const touch = window.matchMedia("(pointer: coarse)").matches;
-    const min = shared ? minutes.shared : touch ? minutes.mobile : minutes.pc;
+    const phone = touch && Math.min(screen.width, screen.height) < PHONE_SHORT_PX;
+    const min = lockMinutesFor({ pcMin: minutes.pc, mobileMin: minutes.mobile, phoneMin: minutes.phone, sharedMin: minutes.shared }, { shared, touch, phone });
     if (!min) return;
     let last = Date.now();
     const mark = () => {
@@ -268,7 +270,7 @@ export function IdleLock({ minutes, shared, name, role, hasPin, method, text }: 
       clearInterval(t);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [minutes.pc, minutes.mobile, minutes.shared, shared, path, lock]);
+  }, [minutes.pc, minutes.mobile, minutes.phone, minutes.shared, shared, path, lock]);
 
   if (!since) return null;
   return <LockPanel name={name} role={role} hasPin={pinNow} method={method} text={text} since={since} onUnlocked={() => unlocked()} />;

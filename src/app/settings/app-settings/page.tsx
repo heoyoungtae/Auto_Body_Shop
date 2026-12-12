@@ -79,6 +79,7 @@ export default async function CompanyAppSettingsPage({ searchParams }: { searchP
             <Card title="🔒 자리 비우기 잠금" help={{ kind: "panel", id: "app.lockCompany" }}>
               <div className="space-y-3">
                 <SelectField help="app.lockPc" name="lockPc" required defaultValue={String(look.lock.pcMin)} options={LOCK_MINUTES.map((m) => ({ value: String(m), label: lockLabel(m) }))} />
+                <SelectField help="app.lockPhone" name="lockPhone" required defaultValue={String(look.lock.phoneMin)} options={LOCK_MINUTES.map((m) => ({ value: String(m), label: lockLabel(m) }))} />
                 <SelectField help="app.lockMobile" name="lockMobile" required defaultValue={String(look.lock.mobileMin)} options={LOCK_MINUTES.map((m) => ({ value: String(m), label: lockLabel(m) }))} />
                 <SelectField help="app.lockShared" name="lockShared" required defaultValue={String(look.lock.sharedMin)} options={LOCK_MINUTES.map((m) => ({ value: String(m), label: lockLabel(m) }))} />
                 <TextField help="app.lockText" name="lockText" required maxLength={LOCK_TEXT_MAX} defaultValue={look.lock.text} />
