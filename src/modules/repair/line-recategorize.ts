@@ -68,7 +68,7 @@ export async function recategorizeView(db: Db, estimateIds: string[]): Promise<R
   const ests = await db.select({ id: estimate.id, docNo: estimate.docNo, repairOrderId: estimate.repairOrderId, status: estimate.status, rateCustomerId: estimate.rateCustomerId }).from(estimate).where(inArray(estimate.id, ids));
   const lines = await db.select().from(estimateLine).where(inArray(estimateLine.estimateId, ids)).orderBy(asc(estimateLine.seq));
   const dmgIds = [...new Set(lines.map((l) => l.damageId).filter((x): x is string => !!x))];
-  const dmg = dmgIds.length ? await db.select({ id: roDamage.id, part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, paintScope: roDamage.paintScope }).from(roDamage).where(inArray(roDamage.id, dmgIds)) : [];
+  const dmg = dmgIds.length ? await db.select({ id: roDamage.id, part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, paintScope: roDamage.paintScope, works: roDamage.works }).from(roDamage).where(inArray(roDamage.id, dmgIds)) : [];
   const dById = new Map(dmg.map((d) => [d.id, d]));
   const sts = await db.select({ estimateId: repairStatement.estimateId, docNo: repairStatement.docNo }).from(repairStatement).where(inArray(repairStatement.estimateId, ids));
   const order = new Map(ids.map((id, i) => [id, i]));

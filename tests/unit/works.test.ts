@@ -1,5 +1,7 @@
 // 수리 방법 → 작업 체크 조합(대표 2026-12-12): 견적 줄 → 작업, 예전 방법 → 작업, 작업 → 방법, 나눠 칠함 색
 import { describe, expect, it } from "vitest";
+import { DEFAULT_CAT_RULES, ruleMatches } from "@/modules/repair/line-cat-rules";
+import { rulesFor } from "@/modules/repair/estimate-rules";
 import { DEFAULT_WORK_DEFS, mainWork, methodOfWorks, pieColors, tidyWorks, worksFromMethod, worksOfLines, worksText } from "@/modules/repair/works";
 
 describe("작업 체크 조합", () => {
@@ -46,5 +48,15 @@ describe("작업 체크 조합", () => {
     expect(pieColors(["detach", "sheet", "paint"], d)).toEqual(["#e08a1e", "#0b84c6"]);
     expect(worksText(["sheet", "paint"], d)).toBe("판금·도장");
     expect(mainWork(["detach", "sheet", "paint"])).toBe("sheet");
+  });
+  it("규칙은 작업 체크에서 읽는다: 도장만 요청에 판금 줄을 손으로 넣은 범퍼는 범퍼 오버홀, 도장 없는 교환은 함께 떼기 없음", () => {
+    const ovh = DEFAULT_CAT_RULES.find((r) => r.id === "bumper-ovh")!;
+    const l = { laborCode: "PNT-bumper", name: "앞범퍼 도장" };
+    const no = () => false;
+    expect(ruleMatches(ovh, l, { part: "f_bumper", method: "paint", paintScope: "full" }, no)).toBe(false);
+    expect(ruleMatches(ovh, l, { part: "f_bumper", method: "paint", paintScope: "full", works: ["sheet", "paint"] }, no)).toBe(true);
+    expect(rulesFor({ part: "l_f_fender", method: "replace" }).length).toBeGreaterThan(0);
+    expect(rulesFor({ part: "l_f_fender", method: "replace", works: ["replace"] })).toEqual([]);
+    expect(rulesFor({ part: "l_f_fender", method: "paint", works: ["spot"] }).length).toBeGreaterThan(0);
   });
 });

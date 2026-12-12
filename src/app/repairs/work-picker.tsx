@@ -7,6 +7,7 @@ import type { roDamage } from "@/db/schema";
 import { methodChoices, methodName, workDefsNow } from "@/modules/repair/method-reg";
 import { TECHBAY_METHOD_REASON } from "@/modules/repair/rules";
 import { decisionOf, pieColors, type Work, worksFromMethod, worksOf } from "@/modules/repair/works";
+import { smallPartOf } from "@/modules/repair/estimate-rules";
 import { Shell } from "../_input";
 import { PinPie } from "./car-map";
 
@@ -17,7 +18,7 @@ export function WorkPicker({ d }: { d?: Damage }) {
   const id = useId();
   const defs = workDefsNow();
   const dec0 = d ? decisionOf(d) : null;
-  const [works, setWorks] = useState<Work[]>(d && !dec0 ? worksOf(d) : []);
+  const [works, setWorks] = useState<Work[]>(d && !dec0 ? worksOf(d, !!smallPartOf(d.subPart)) : []);
   const [dec, setDec] = useState<string>(dec0 ?? "");
   const decisions = methodChoices(dec0 ?? undefined).filter((m) => m.key === "outsource" || m.key === "none");
   const toggle = (w: Work, on: boolean) => {
@@ -89,7 +90,7 @@ export function WorkPicker({ d }: { d?: Damage }) {
           ) : (
             <span className="text-[var(--muted)]">아무것도 고르지 않으면 기준표 제안대로 저장합니다</span>
           )}
-          {d?.works && d.works.length > 0 && JSON.stringify(worksOf(d)) !== JSON.stringify(worksFromMethod(d)) && <span className="text-xs text-[var(--muted)]">견적 줄에 따라 저절로 맞춰진 작업이 있음</span>}
+          {d?.works && d.works.length > 0 && JSON.stringify(worksOf(d)) !== JSON.stringify(worksFromMethod(d, !!smallPartOf(d.subPart))) && <span className="text-xs text-[var(--muted)]">견적 줄에 따라 저절로 맞춰진 작업이 있음</span>}
         </dd>
         {d && (
           <>

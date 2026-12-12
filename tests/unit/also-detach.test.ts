@@ -80,7 +80,7 @@ describe("도장할 때 함께 떼는 부품", () => {
     expect(checkRule("l_headlamp", ["f_bumper"])).toEqual(["f_bumper"]);
     expect(() => checkRule("없는부위", ["f_bumper"])).toThrow();
     expect(() => checkRule("hood", [])).toThrow();
-    expect(ruleText(DEFAULT_DETACH_RULES[0])).toBe("운전석 앞펜더 판금+도장·도장만·교환 → 운전석 헤드램프·앞범퍼 탈부착");
+    expect(ruleText(DEFAULT_DETACH_RULES[0])).toBe("운전석 앞펜더 판금 있음·도장만·교환+도장 → 운전석 헤드램프·앞범퍼 탈부착");
   });
   it("규칙마다 작업을 고른다(대표 2026-12-04 \"다른 작업은?\")", () => {
     const fog = [{ id: "x", paint: "f_bumper", detach: ["grille"], spot: true, on: true, when: ["replace" as const] }];
