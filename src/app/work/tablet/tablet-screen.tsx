@@ -3,7 +3,7 @@
 // 맨 위: 출근한 작업자 '이름(역량 공정)' · 상품화 앱·관제 연결 점 · 시각 · ⚙.
 // 둘째 줄: 왼쪽 '내가 할 수 있는 차 N / 전체 N', 오른쪽 현황(작업 중 · 대기 · 내가 시작할 수 있는 칸 · 끝 · 내가 하는 중 · 오늘 끝낸 칸).
 // 차마다 한 덩어리: 차량번호(누르면 견적 항목)·차종·출고 | 파츠 | 작업 칸 | 결과보고서(테크베이) 또는 사진(일반 고객).
-// 칸: 끝 = 초록+✓+이름·자리, 작업 중 = 노랑+걸린 시간+이름·자리, 내가 시작할 수 있는 대기 = 파란 테두리, 역량 밖 = 어둡게+🔒, 관제에만 있는 공정 = 점선.
+// 칸: 끝 = 초록+✓+이름·자리, 작업 중 = 노랑+걸린 시간+이름·자리, 내가 시작할 수 있는 대기 = 파란 테두리, 역량 밖 = 어둡게+🔒. 테크베이 차·일반 차 칸 구분 없음(점선 없음).
 // 칸 누르기: 대기 → 장소 고르기(기본 구역이 골라져 있음) → 시작 → 끝. 작업 중 칸 길게 누르면 대기로. 어두운 화면이 기본(⚙에서 바꿈).
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -804,7 +804,7 @@ function Row({ car, part, cells, color, onTap, onUndo }: { car: TCar; part: stri
   );
 }
 
-/** 칸(시안 2번 그대로): 끝 = 초록+✓, 작업 중 = 노랑+걸린 시간, 대기 = 파란 테두리(+기다린 시간), 역량 밖 = 어둡게+🔒, 관제에만 있는 공정 = 점선 */
+/** 칸(시안 2번 그대로): 끝 = 초록+✓, 작업 중 = 노랑+걸린 시간, 대기 = 파란 테두리(+기다린 시간), 역량 밖 = 어둡게+🔒. 테크베이·일반 구분 없음 */
 function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar; part: string; c: TCell; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void; small?: boolean }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const long = useRef(false);
@@ -819,11 +819,11 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
   const up = () => {
     if (timer.current) clearTimeout(timer.current);
   };
-  // 점선 = 테크베이(관제와 이어진) 차. 휴대폰은 점선 없이 실선(대표 2026-12-12 질문 뒤 시안, 테크베이는 파란 카메라로 구별)
-  const dash = c.rsc && !small ? "dashed" : "solid";
+  // 테크베이 차와 일반 차 칸을 구분하지 않는다(대표 2026-12-12 "구분 두지 마라"): 점선 없이 모두 실선
+  const dash = "solid";
   const style: React.CSSProperties =
     c.state === "done"
-      ? { background: DONE_BG, color: "#d9ffe7", border: `2px ${dash} ${c.rsc && !small ? "#bff0d2" : DONE_BG}` }
+      ? { background: DONE_BG, color: "#d9ffe7", border: `2px ${dash} ${DONE_BG}` }
       : c.state === "now"
         ? { background: "var(--warn)", color: "#2a1a00", border: "2px solid var(--warn)", ...(c.mine ? { outline: "3px solid var(--accent)", outlineOffset: 1 } : {}) }
         : { background: MINE_BG, border: `2px ${dash} var(--accent)` };
