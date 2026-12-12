@@ -186,6 +186,35 @@ export async function tabletFinish(db: Db, t: Tap & { takeover?: boolean }, now 
   return r;
 }
 
+/** 남의 작업 중 칸(대표 2026-12-12, 휴대폰 확인 창 두 단추). 설정 '이어 받아 끝내기'에서 허락된 사람만 */
+async function otherNow(db: Db, t: Tap) {
+  const c = await cellOf(db, t.woId, t.cellId);
+  if (c.process === "parts" || !c.startedAt || c.endedAt || !c.assignee || c.assignee === t.worker.id) throw new WorkError("다른 작업자가 작업 중인 칸이 아닙니다(화면을 새로 보세요)");
+  const cfg = await loadTablet(db);
+  if (!mayTakeover(cfg, can(t.worker, "work.assign"))) throw new WorkError("남의 작업 중 칸을 이어서 하거나 대신 끝내는 것은 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허락한 사람만 합니다");
+  return { c, cfg, from: c.assignee };
+}
+
+/** 이어서 작업: 작업자만 나로 바뀌고 시작 시각·작업 중은 그대로. 관제는 내 계정으로 다시 잡음 */
+export async function tabletContinue(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
+  const { c, cfg, from } = await otherNow(db, t);
+  const sent = await rscTap(db, cfg, t.woId, c, "continue", t.worker.id, null, f, now);
+  await db.update(workStep).set({ assignee: t.worker.id }).where(eq(workStep.id, c.id));
+  await db.update(workOrder).set({ updatedAt: now }).where(eq(workOrder.id, t.woId));
+  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "continue", worker: t.worker.id, from, ...(sent ? { rsc: true } : {}) } });
+  return { label: `${c.part ?? ""} ${processLabel(c.process)}`.trim() };
+}
+
+/** 대신 끝냄: 지금 끝, 작업자(담당·끝낸 사람) 이름은 원래 사람 그대로. 누른 사람은 감사 기록에. 관제는 누른 사람 계정으로 잡고 끝(관제는 남의 계정으로 못 보냄) */
+export async function tabletFinishFor(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
+  const { c, cfg, from } = await otherNow(db, t);
+  const checks = await boardChecks(db, c.process, now);
+  const sent = await rscTap(db, cfg, t.woId, c, "takeover", t.worker.id, null, f, now);
+  const r = await finishCells(db, { id: from, roles: await rolesOfUser(db, from) }, t.woId, c.process, [t.cellId], { checks, detail: {}, note: "" }, now);
+  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "finish_for", worker: t.worker.id, for: from, ...(sent ? { rsc: true } : {}) } });
+  return r;
+}
+
 /**
  * 대기로 되돌리기(대표 2026-12-10 "대기 = 시작도 끝도 안 누른 상태"): 시작 시각·시작한 사람·담당을 비운다.
  * 그 시작은 작업 시간에서 빠진다. 끝난 칸은 공장장이 작업 공정 화면에서 '끝 되돌리기'로

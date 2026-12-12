@@ -323,7 +323,7 @@ export function TabletScreen(p: {
     }
     if (cell.tap === "none") {
       if (cell.locked) setMsg({ ok: false, text: "역량표에서 아직 혼자 맡지 않는 작업입니다" });
-      else if (cell.state === "now" && !cell.mine) setTake({ car, cell, part, only: true });
+      else if (p.phone && cell.state === "now" && !cell.mine) setTake({ car, cell, part, only: true });
       return;
     }
     if (cell.tap === "start" && needsPlace(cell.process) && p.places.length) setPick({ car, cell, part });
@@ -542,13 +542,31 @@ export function TabletScreen(p: {
           const label = `${take.car.plate} · ${take.part} ${p.tasks.find((t) => t.key === take.cell.process)?.label ?? ""}`;
           // 남의 작업 중 칸 누름(대표 2026-12-12): 두 단추 — 이어서 작업(작업자만 나로, 시작 시각 그대로·작업 중 유지) / 대신 끝냄(작업자 이름 그대로, 지금 끝)
           // 허락(설정 › 작업장 태블릿 '이어 받기')이 없는 사람은 단추가 흐리고 안내만
-          // 시안 단계: '이어서 작업'은 서버 동작이 아직 없어 안내만, '대신 끝냄'은 지금의 이어 받아 끝내기로 보냄 → 진행 때 서버(작업자 유지)·관제까지 연결
+          // 태블릿은 예전 '이어 받아 끝낼까요?' 창 그대로(대표 2026-12-12 "태블릿은 나중에 시안 보고")
           const who = take.cell.who ?? "다른 작업자";
-          const title = `${who}님이 작업 중입니다`;
+          const title = p.phone ? `${who}님이 작업 중입니다` : "이어 받아 끝낼까요?";
           const info = [take.cell.mins != null ? `걸린 시간 ${clockText(take.cell.mins)}` : "", take.cell.place ?? ""].filter(Boolean).join(" · ");
           const off = !!take.only;
           const btn = "flex h-[72px] flex-col items-center justify-center gap-0.5 rounded-xl text-lg font-bold disabled:opacity-40";
-          const body = (
+          const old = (
+            <>
+              <p className="mb-4 text-[17px] leading-relaxed">
+                <b>{who}</b>님이 시작한 칸을 <b>{me?.name}</b>님이 이어 받아 끝냅니다. 시작 시각과 시작한 사람은 그대로 남습니다.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const { car, cell } = take;
+                  setTake(null);
+                  submit("takeover", car, cell);
+                }}
+                className="h-14 w-full rounded-xl bg-[var(--accent)] text-lg font-bold text-[var(--accent-fg)]"
+              >
+                이어 받아 끝내기
+              </button>
+            </>
+          );
+          const body = !p.phone ? old : (
             <>
               {info && <p className="mb-3 text-[15px] text-[var(--muted)]">{info}</p>}
               <div className="grid grid-cols-2 gap-2.5">
@@ -556,8 +574,9 @@ export function TabletScreen(p: {
                   type="button"
                   disabled={off}
                   onClick={() => {
+                    const { car, cell } = take;
                     setTake(null);
-                    setMsg({ ok: true, text: "시안: 진행 때 연결합니다(작업자만 나로, 시작 시각 그대로)" });
+                    submit("continue", car, cell);
                   }}
                   className={`${btn} bg-[var(--accent)] text-[var(--accent-fg)]`}
                 >
@@ -570,7 +589,7 @@ export function TabletScreen(p: {
                   onClick={() => {
                     const { car, cell } = take;
                     setTake(null);
-                    submit("takeover", car, cell);
+                    submit("finish_for", car, cell);
                   }}
                   className={`${btn} border-2 border-[var(--line-strong)] bg-[var(--surface-2)]`}
                 >
@@ -968,7 +987,7 @@ function Sheet({ onClose, children, label = "어디서 하나요?" }: { onClose:
   );
 }
 
-/** 휴대폰 '내 작업'(시안 5번, 대표 2026-12-10 고침): 맨 위 줄 작게(왼쪽 이름 ▾·출근 시각, 오른쪽 ⚙), 출근해야 칸이 켜짐,
+/** 휴대폰 '내 작업'(시안 5번, 대표 2026-12-10 고침): 맨 위 줄(대표 2026-12-12: ☰ 메뉴 · 이름 · ●내 작업 중 수 · 🔍 · 알림 · ⚙), 출근해야 칸이 켜짐,
  *  차마다 카드 한 장(차량번호·차종·컬러코드·출고 한 줄 + 오른쪽 카메라 아이콘), 파츠×작업 칸. 열 제목은 바탕색만, 입 모양 없음 */
 function PhoneBody(p: {
   cars: TCar[];
@@ -1064,6 +1083,7 @@ function PhoneBody(p: {
       {find != null && (
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-2 py-1.5">
           <input
+            type="search"
             autoFocus
             inputMode="numeric"
             pattern="[0-9]*"
