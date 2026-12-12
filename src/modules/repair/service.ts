@@ -44,7 +44,8 @@ import { bodyOf, cleanCells, isView, shapeOf, sideCell, viewsOf } from "./body-m
 import { checkedLines, checkedRework, needsTechbayCheck, settleTechbayLine, techbayGaps } from "@/modules/partner/techbay-check";
 import type { LineItem, OurMethod } from "@/modules/partner/techbay-items";
 import { noteAppPhoto } from "./photo-meta";
-import { methodOfWorks, tidyWorks } from "./works";
+import { methodOfWorks, tidyWorks, worksFromMethod } from "./works";
+import { smallPartOf } from "./estimate-rules";
 
 export class RepairError extends UserError {}
 /** 입고 전에 테크베이 작업 내용 확인 화면으로 보낸다 */
@@ -438,6 +439,8 @@ async function insertMarkedLines(db: Db, actorId: string, r: { id: string; consu
 
 type CarRow = { options: string[] | null; bodyType: string | null; model: string | null } | undefined;
 /** 테크베이 요청 한 줄 → 진단 줄(부위마다). 요청 방법(판금+도장·도장만·교환)을 그대로 쓰고 기준표 제안과 다르면 사유를 남긴다 */
+const worksOrNull = (ws: string[]) => (ws.length ? ws : null);
+
 async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no: number; text: string; items: LineItem[]; method: OurMethod | null }, v: CarRow, marked: Map<string, { view: string; cells: number[] }>, seq: number) {
   for (const it of l.items) {
     const k = it.kind === "W" ? "S" : it.kind;
@@ -445,7 +448,8 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
     const method = l.method ?? s.method;
     // 입고 도면에서 그 부위를 옮겨 찍었으면 그 자리, 아니면 대표 면 가운데
     // '조수석 앞 범퍼'처럼 좌우 없는 부위에 쪽이 붙으면 그쪽 칸(대표 2026-12-10)
-    const home = viewsOf(it.part, bodyOf(v, (await loadBasis(db)).bodyWords))[0] ?? null;
+    const basis = await loadBasis(db);
+    const home = viewsOf(it.part, bodyOf(v, basis.bodyWords))[0] ?? null;
     const at = marked.get(it.part) ?? { view: home, cells: [home ? sideCell(home, it.side) : 4] };
     await db.insert(roDamage).values({
       repairOrderId: roId,
@@ -458,6 +462,8 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
       paintScope: it.scope === "part" ? "part" : "full",
       innerPanel: !!it.inner,
       withDetach: !!it.detach,
+      // 할 작업(대표 2026-12-12): 요청 방법에서. 작은 부품(가니시·스키드플레이트 등) 교환은 도장 없이 탈부착·교환. 견적이 생기면 견적 줄대로 다시 맞춘다
+      works: worksOrNull(worksFromMethod({ method, paintScope: it.scope === "part" ? "part" : "full", withDetach: !!it.detach }, !!smallPartOf(it.sub, basis.calc))),
       kind: k,
       method,
       suggested: s.method,

@@ -5,6 +5,7 @@
 //  ③ 낱말: 코드 없이 손으로 적은 줄(estimate-basis CatWords)
 // 순서: 부품 줄은 늘 부품 → ① → ② → ③(번호 = 적용 차례, 대표 2026-12-08). 이 파일은 순수 함수만 둔다(estimate-rules 가 불러 쓰므로 그쪽을 불러오지 않는다).
 import { baseMethod } from "./method-reg";
+import { methodOfWorks, tidyWorks } from "./works";
 import { GROUP_LABEL, LABOR_CATS, partGroup, type LaborCat, type PartGroup } from "./labor";
 
 /** 줄 종류(공임 코드 머리로 안다) */
@@ -12,7 +13,8 @@ export const LINE_KINDS = { sheet: "판금", paint: "도장(재료비·내판·�
 export type LineKind = keyof typeof LINE_KINDS;
 export const LINE_KIND_KEYS = Object.keys(LINE_KINDS) as LineKind[];
 /** 그 번호 진단의 수리 방법(rules.ts METHODS 중 견적 줄이 생기는 것) */
-export const RULE_METHODS = { partial: "부분 판금+도장", paint: "도장만", replace: "교환+도장", detach: "탈부착만" } as const;
+// 할 작업 체크(대표 2026-12-12) 뒤로는 작업에서 읽는다: 교환이 있으면 교환, 없고 판금이 있으면 판금, 도장만이면 도장, 탈부착만이면 탈부착
+export const RULE_METHODS = { partial: "판금 있음(교환 없음)", paint: "도장만(판금·교환 없음)", replace: "교환 있음", detach: "탈부착만" } as const;
 export type RuleMethod = keyof typeof RULE_METHODS;
 export const SCOPES = { any: "상관없음", full: "한판", part: "판 일부" } as const;
 export const SMALLS = { any: "상관없음", yes: "작은 부품", no: "작은 부품 아님" } as const;
@@ -93,7 +95,16 @@ export function lineGroupOf(code: string | null | undefined, name: string, dPart
   return dPart ? partGroup(dPart) : null;
 }
 
-export type CatDamage = { part: string; subPart?: string | null; method: string; paintScope?: string | null } | null | undefined;
+export type CatDamage = { part: string; subPart?: string | null; method: string; paintScope?: string | null; works?: string[] | null } | null | undefined;
+
+/** 그 번호의 방법·도장 범위: 작업 체크가 있으면 작업에서(견적에 판금 줄을 손으로 넣으면 판금 있음), 없으면 예전 수리 방법 */
+function damageWay(d: NonNullable<CatDamage>): { method: string; scope: "full" | "part" } {
+  if (d.works?.length) {
+    const w = methodOfWorks(tidyWorks(d.works));
+    return { method: w.method, scope: w.paintScope };
+  }
+  return { method: baseMethod(d.method), scope: d.paintScope === "part" ? "part" : "full" };
+}
 type CatLine = { laborCode?: string | null; name?: string | null };
 
 const hasDamageCond = (r: CatRule) => r.methods.length > 0 || r.scope !== "any" || r.small !== "any";
@@ -109,8 +120,9 @@ export function ruleMatches(r: CatRule, l: CatLine, d: CatDamage, isSmall: (sub:
   if (r.parts.length && !(group && r.parts.includes(group))) return false;
   if (!hasDamageCond(r)) return true;
   if (!d || (r.parts.length && !r.parts.includes(partGroup(d.part)))) return false;
-  if (r.methods.length && !(r.methods as string[]).includes(baseMethod(d.method))) return false;
-  if (r.scope !== "any" && (d.paintScope === "part" ? "part" : "full") !== r.scope) return false;
+  const way = damageWay(d);
+  if (r.methods.length && !(r.methods as string[]).includes(way.method)) return false;
+  if (r.scope !== "any" && way.scope !== r.scope) return false;
   if (r.small !== "any" && isSmall(d.subPart) !== (r.small === "yes")) return false;
   return true;
 }

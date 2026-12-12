@@ -4,6 +4,7 @@ import type { roDamage } from "@/db/schema";
 import { cellsLabel, isView, shownView } from "@/modules/repair/body-map";
 import { type BodyMark, damageSeverity, MARK_KINDS, partLabel, partName } from "@/modules/repair/rules";
 import { baseMethod, methodChoices, methodColorOf, methodName, workDefsNow } from "@/modules/repair/method-reg";
+import { smallPartOf } from "@/modules/repair/estimate-rules";
 import { decisionOf, mainWork, pieColors, type Work, worksOf, worksText } from "@/modules/repair/works";
 import { type MapFill, type MapPin, PinIcon, PinPie } from "./car-map";
 
@@ -25,7 +26,7 @@ export const isPartPaint = (d: Pick<Damage, "method" | "paintScope"> & { works?:
 // ── 작업 체크 조합(대표 2026-12-12): 수리 방법 = 작업(탈부착·판금·교환·도장·부분 도장)을 이어 붙인 것, 견적 줄이 기준
 type WorkD = Pick<Damage, "method" | "paintScope" | "withDetach" | "subPart"> & { works?: string[] | null };
 /** 진단 줄의 작업(저장된 작업 칸, 없으면 예전 수리 방법) */
-export const damageWorks = (d: WorkD): Work[] => worksOf(d);
+export const damageWorks = (d: WorkD): Work[] => worksOf(d, !!smallPartOf(d.subPart));
 /** 딱지 글: '판금·도장', 결정이면 결정 이름(외주 진단 후 결정·수리 안 함) */
 export const damageText = (d: WorkD) => {
   const dec = decisionOf(d);

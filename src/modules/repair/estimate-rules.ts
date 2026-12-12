@@ -2,6 +2,7 @@
 import { gradeWon, GROUP_LABEL, type LaborCat, laborWon, paintWon, partGroup, type LaborTable, type PaintGrade } from "./labor";
 import { partName, type Issue } from "./rules";
 import { baseMethod } from "./method-reg";
+import { methodOfWorks, paintsWorks, tidyWorks } from "./works";
 import { NO_RATE_NOTE, partnerWon, sheetCode, sheetKindOf, type PartnerRates } from "./partner-rate-rules";
 import { sheetWonOf } from "./sheet-grade-rules";
 import { DEFAULT_CALC, type EstimateCalc } from "./estimate-basis";
@@ -292,7 +293,7 @@ export type DetachRule = {
 /** 규칙이 넣는 작업 줄. code 가 단가표(공임 기준표·업체 단가표)에 있으면 그 금액, 없으면 won */
 export type RuleItem = { code: string | null; name: string; cat: LineCategory; won: number };
 /** 규칙을 걸 수 있는 작업(대표 2026-12-04 "도장할 때만? 다른 작업은?"): 진단 줄 수리 방법 */
-export const RULE_WHEN = { partial: "판금+도장", paint: "도장만", replace: "교환", detach: "탈부착만" } as const;
+export const RULE_WHEN = { partial: "판금 있음", paint: "도장만", replace: "교환+도장", detach: "탈부착만·도장 없는 교환" } as const;
 export type RuleWhen = keyof typeof RULE_WHEN;
 export const isRuleWhen = (s: string): s is RuleWhen => s in RULE_WHEN;
 export const DEFAULT_WHEN: RuleWhen[] = ["partial", "paint", "replace"];
@@ -309,18 +310,22 @@ export const DEFAULT_DETACH_RULES: DetachRule[] = [
 export const paintable = (part: string) => !NO_PAINT.has(partGroup(part));
 
 /** 이 진단 줄의 작업(규칙에서 고른 수리 방법)에 함께 떼었다 붙일 부위. 작은 부품(몰딩 등)만 고치면 없음 */
-export function alsoDetach(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null): string[] {
+export function alsoDetach(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null; works?: string[] | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null): string[] {
   const out: string[] = [];
   for (const r of rulesFor(d, rules, calc, rate)) for (const x of r.detach) if (!out.includes(x)) out.push(x);
   return out;
 }
 
 /** 이 진단 줄에 걸리는 켜진 규칙들. rate = 이 견적의 업체 단가표(업체 고객 id), 업체 규칙은 그 업체 견적에서만 */
-export function rulesFor(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null): DetachRule[] {
-  const m = baseMethod(d.method);
+export function rulesFor(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null; works?: string[] | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null): DetachRule[] {
+  // 할 작업 체크가 있으면 작업에서 읽는다(대표 2026-12-12): 도장이 없는 교환(도장된 새 부품)은 도장 때 떼는 규칙에 걸리지 않는다
+  const ws = d.works?.length ? tidyWorks(d.works) : null;
+  const way = ws ? methodOfWorks(ws) : null;
+  const m = way ? (way.method === "replace" && !paintsWorks(ws!) ? "detach" : way.method) : baseMethod(d.method);
+  const scope = way ? way.paintScope : d.paintScope;
   if (!isRuleWhen(m) || smallPartOf(d.subPart, calc)) return [];
   const paints = m !== "detach";
-  return rules.filter((r) => r.on && r.paint === d.part && whenOf(r).includes(m) && !(paints && d.paintScope === "part" && !r.spot) && (!r.rate || r.rate === rate));
+  return rules.filter((r) => r.on && r.paint === d.part && whenOf(r).includes(m) && !(paints && scope === "part" && !r.spot) && (!r.rate || r.rate === rate));
 }
 
 /** 견적 줄 열쇠(같은 작업인지): 코드가 있으면 코드, 없으면 띄어쓰기 뺀 이름 */
