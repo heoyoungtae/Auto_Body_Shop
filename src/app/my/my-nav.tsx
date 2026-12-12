@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useBackClose } from "@/app/_back-close";
 
 const TABS = [
   { href: "/my", label: "홈", d: "M3 11.5 12 4l9 7.5M5 10v10h14V10" },
@@ -18,6 +19,7 @@ export function MyMenu() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
+  useBackClose(open, () => setOpen(false)); // 휴대폰 뒤로 단추 = 메뉴 서랍 닫기
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);

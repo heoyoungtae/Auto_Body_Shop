@@ -6,6 +6,7 @@
 // 이름(대표 2026-12-11): 테크베이 차 = 결과 보고서 + '상품화 완료', 일반 차 = 수리 보고서 + '최종 검사'. 두 단추 모두 최종 검사자를 골라 합격 기록을 남긴다(작업 공정 화면에서만).
 import { mayDropMedia, shortModel, mayCompleteSp } from "@/modules/repair/tablet-rules";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useBackClose } from "@/app/_back-close";
 import type { WorkReportItem } from "@/db/schema";
 import type { WorkReportView } from "@/modules/repair/work-report";
 import { itemWarn, lateMemoSplit, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
@@ -49,6 +50,14 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const [inspector, setInspector] = useState("");
   const [qcAsk, setQcAsk] = useState(false);
   const [qcErr, setQcErr] = useState<string | null>(null);
+  // 휴대폰 뒤로 단추: 맨 위 창부터 닫는다(크게 보기·카메라·묻는 창 → 결과보고서)
+  useBackClose(true, close);
+  useBackClose(ask, () => setAsk(false));
+  useBackClose(doneAsk, () => !sending && setDoneAsk(false));
+  useBackClose(qcAsk, () => !sending && setQcAsk(false));
+  useBackClose(!!dropAsk, () => setDropAsk(null));
+  useBackClose(!!big, () => setBig(null));
+  useBackClose(!!cam, () => setCam(null));
   const loadQc = async () => {
     setQc(null);
     setQcErr(null);

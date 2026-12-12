@@ -3,6 +3,7 @@
 // 금액·공정·지금 작업은 보이지 않는다. 머리에 색상 코드·이름·코트·광·색 종류. 가로 화면은 그림 왼쪽·항목 오른쪽, 세로는 그림 위·항목 아래.
 // 창 높이는 내용에 맞추고, × 또는 창 밖을 누르면 닫힘. 항목을 누르면 그림의 그 부위가 깜빡임
 import { useEffect, useState } from "react";
+import { useBackClose } from "@/app/_back-close";
 import type { TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { partName } from "@/modules/repair/rules";
 import { shortModel } from "@/modules/repair/tablet-rules";
@@ -31,6 +32,7 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
   useEffect(() => {
     void estimateLoadAction(roId, phone).then((r) => (r.ok ? setEst(r.est) : setErr(r.error)));
   }, [roId, phone]);
+  useBackClose(true, onClose); // 휴대폰 뒤로 단추 = 창 닫기
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);

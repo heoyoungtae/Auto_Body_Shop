@@ -17,6 +17,7 @@ import { VersionWatch } from "./_version-watch";
 import { AppAlerts } from "./_app-alerts";
 import { Shortcuts } from "./_shortcuts";
 import { HomeLink, MyMenu } from "./my/my-nav";
+import { BackButton } from "./_back-button";
 import { COLLAPSE_COOKIE } from "./_menu";
 import { FoldProvider } from "./_fold";
 import { EMPTY_FOLDS, FOLD_DEVICE_COOKIE, loadUserFolds } from "@/modules/platform/panel-fold";
@@ -127,6 +128,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <NavProvider collapsed={collapsed} roles={user?.roles ?? []} hidden={hidden}>
             <header id="site-header" className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--surface)]">
               <div className="flex min-h-14 items-center gap-2 px-2 sm:px-4">
+                {/* 아이폰 홈 화면 앱에서만 ← (그 앱엔 뒤로 단추가 없다, 대표 2026-12-12) */}
+                <BackButton staff={!!user} />
                 {/* 직원은 사이드 메뉴, 손님(내 차 수첩)은 내 차 수첩 옆 메뉴 */}
                 {user ? (
                   <>
