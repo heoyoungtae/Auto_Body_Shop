@@ -4,6 +4,7 @@
 // PC 화면으로 넘어가지 않고 이 창 안에서 끝낸다.
 import { useState, useTransition, type FormEvent } from "react";
 import { useBackClose } from "@/app/_back-close";
+import { Gear } from "../tablet/gear-icon";
 import { DateField, PasswordField, RadioRow, TextAreaField, TextField } from "../../_input";
 import { useRouter } from "next/navigation";
 import { punchCloseAction, punchInAction, punchOutAction } from "../../attendance/actions";
@@ -135,7 +136,7 @@ export function MineMenu(p: { name: string; sub: string; punch: Punch; data: Min
                 내 관제 계정 <span className="text-xs text-[var(--muted)]">{d.rsc.has ? d.rsc.login : "없음"}</span>
               </Row>
             )}
-            <Row icon="⚙" onClick={p.onGear}>
+            <Row icon={<Gear size={20} />} onClick={p.onGear}>
               화면·글자·알림 소리 <span className="text-xs text-[var(--muted)]">홈 화면 설치</span>
             </Row>
             <Row icon="📱" onClick={() => send(mineEndOthersAction)} disabled={busy || !d.otherDevices}>
@@ -222,10 +223,10 @@ export function MineMenu(p: { name: string; sub: string; punch: Punch; data: Min
   );
 }
 
-function Row({ icon, badge, onClick, disabled, children }: { icon: string; badge?: number; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+function Row({ icon, badge, onClick, disabled, children }: { icon: React.ReactNode; badge?: number; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} className="flex h-[52px] w-full items-center gap-2.5 border-b border-[var(--line)] px-1.5 text-left text-base disabled:opacity-60">
-      <span className="w-6 text-center">{icon}</span>
+      <span className="grid w-6 place-items-center">{icon}</span>
       <span className="flex-1">{children}</span>
       {!!badge && <span className="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-bold" style={{ background: "var(--accent)", color: "var(--accent-fg)" }}>{badge}</span>}
       <span className="text-[var(--muted)]">›</span>
