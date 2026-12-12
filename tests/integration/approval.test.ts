@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { auditLog, notification, proxyAssignment } from "@/db/schema";
-import { act, ApprovalError, createDraft, getDoc, inbox, requestCancel, submit } from "@/modules/approval/service";
+import { approvalDoc, auditLog, notification, proxyAssignment } from "@/db/schema";
+import { act, ApprovalError, createDraft, getDoc, inbox, requestCancel, submit, withdrawAndDiscard } from "@/modules/approval/service";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -29,6 +29,16 @@ describe("전자결재: 문서 개정 요청서(F-Q-05)", () => {
     const notes = await db.select().from(notification).where(eq(notification.userId, ids.advisor));
     expect(notes.some((n) => n.title.startsWith("확정됨"))).toBe(true);
     expect((await db.select().from(auditLog)).some((a) => a.action === "approval.approve")).toBe(true);
+  });
+
+  it("DB 시각이 백만분의 1초까지 있어도(운영 PostgreSQL) 올리기·취소가 '다른 사람이 먼저 처리'로 막히지 않는다", async () => {
+    // 운영 DB의 now()는 백만분의 1초까지 남기고, 앱이 읽는 시각은 천분의 1초까지다(EX-2612-0002 취소 안 됨)
+    const d = await draft(ids.advisor);
+    await db.update(approvalDoc).set({ updatedAt: sql`'2026-11-08 01:00:00.123456+00'::timestamptz` }).where(eq(approvalDoc.id, d.id));
+    expect((await submit(db, d.id, ids.advisor, now)).status).toBe("in_progress");
+    const e = await draft(ids.advisor);
+    await db.update(approvalDoc).set({ updatedAt: sql`'2026-11-08 01:00:00.654321+00'::timestamptz` }).where(eq(approvalDoc.id, e.id));
+    expect((await withdrawAndDiscard(db, e.id, ids.advisor, now)).status).toBe("discarded");
   });
 
   it("기안자는 자기 문서를 검토하지 않는다: 품질 담당이 쓰면 검토가 대표에게 간다", async () => {

@@ -2,7 +2,7 @@
 import { schedulePush } from "@/modules/platform/staff-push";
 import { keepWorkers } from "@/modules/platform/notify";
 import { UserError } from "@/modules/platform/errors";
-import { and, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
   approvalDoc,
@@ -88,6 +88,7 @@ export async function createDraft(
         data: input.data,
         drafterId: input.drafterId,
         cancelsId: input.cancelsId ?? null,
+        updatedAt: now,
       })
       .returning();
     await tx
@@ -281,11 +282,13 @@ async function apply(
           ? { confirmedAt: now, contentHash: contentHash(doc, next) }
           : {}),
       })
-      // 동시에 두 사람이 누르면 늦은 쪽은 실패한다
+      // 동시에 두 사람이 누르면 늦은 쪽은 실패한다.
+      // DB 시각은 백만분의 1초까지, 앱이 읽은 값은 천분의 1초까지라 천분의 1초로 잘라 비교한다
+      // (그대로 비교하면 새로 만든 문서는 올리기·취소가 늘 '다른 사람이 먼저 처리'로 막혔다)
       .where(
         and(
           eq(approvalDoc.id, doc.id),
-          eq(approvalDoc.updatedAt, doc.updatedAt),
+          sql`date_trunc('milliseconds', ${approvalDoc.updatedAt}) = ${doc.updatedAt.toISOString()}::timestamptz`,
         ),
       )
       .returning();
