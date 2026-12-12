@@ -6,7 +6,7 @@
 // - 견적 항목이 기준: 견적 줄에 탈부착(또는 교체)이 있어야 탈부착. 견적에 없는데 관제에만 탈착·부착이 있으면 탈부착으로 보지 않는다.
 //   어떤 견적 줄 종류를 탈부착으로 볼지는 설정 › 작업·검사 기준 › 파츠×작업(detachKinds, 처음 값 탈부착·부품 교환).
 // 순수 계산만 둔다(화면·DB 없음).
-import { lineKey, PART_TASKS, BODY_PART, WHOLE_CAR, partRows, type LineKind } from "./parts-task";
+import { fitLineIds, lineKey, PART_TASKS, BODY_PART, WHOLE_CAR, partRows, type LineKind } from "./parts-task";
 import { workKind, type Process } from "./work-rules";
 import { partName } from "./body-map";
 
@@ -85,6 +85,16 @@ function cellState(c: WmCell): WmTask["state"] {
   return c.endedAt ? "done" : c.startedAt ? "doing" : "wait";
 }
 
+/** 칸마다 그 칸 작업에 맞는 견적 줄만 남긴다(fitLineIds, 대표 2026-12-12) */
+export function fitCells<C extends { process: string; lineIds: string[] }>(cells: C[], lines: WmLine[]): C[] {
+  const lineOf = new Map(lines.map((l) => [l.id, l]));
+  const kindOf = (id: string) => {
+    const l = lineOf.get(id);
+    return l ? workKind(l) : null;
+  };
+  return cells.map((c) => ({ ...c, lineIds: fitLineIds(c.process, c.lineIds, kindOf) }));
+}
+
 /** 파츠별 줄(관제 파츠 차례: 앞범퍼·차체·뒷범퍼 …는 부른 쪽이 정함). 차 단위 칸(외주·보정·재작업)은 넣지 않는다 */
 export function workMapRows(
   cells: WmCell[],
@@ -93,6 +103,7 @@ export function workMapRows(
   cfg: WorkMapCfg,
   opts: { rscPlace?: ReadonlyMap<string, string>; label?: (l: WmLine) => string; small?: Record<string, string[]> } = {},
 ): WmRow[] {
+  cells = fitCells(cells, lines);
   const lineOf = new Map(lines.map((l) => [l.id, l]));
   const dmOf = new Map(damages.map((d) => [d.id, d]));
   // 같은 이름 파츠가 여럿이면(관제 '도어캐치' 2개 등) 줄을 ①·②로 나눈다(대표 2026-12-11)
@@ -177,6 +188,7 @@ export function workMapRows(
 
 /** 진단 줄마다 진행(차 그림 번호·색): 그 줄에 이은 칸 중 '진행만'·'견적에 없음' 칸을 뺀 것으로 */
 export function damageStates(rows: WmRow[], cells: WmCell[], lines: WmLine[]): Map<string, WmRow["state"]> {
+  cells = fitCells(cells, lines);
   const out = new Map<string, WmRow["state"]>();
   const extra = new Set<string>();
   for (const r of rows) for (const p of PART_TASKS) if (r.tasks[p] && r.tasks[p]!.mark !== "normal") extra.add(`${r.rscPart}|${p}`);

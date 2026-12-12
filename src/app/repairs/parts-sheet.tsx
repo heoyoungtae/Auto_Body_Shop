@@ -8,7 +8,7 @@ import type { getEstimate } from "@/modules/repair/estimate";
 import type { roDamage } from "@/db/schema";
 import type { CarLook } from "@/modules/repair/body-map";
 import { PAINT_GRADES } from "@/modules/repair/labor";
-import { BODY_PART, CAR_TASKS, PART_TASKS, RSC_TASK_KEY, WHOLE_CAR, partRows } from "@/modules/repair/parts-task";
+import { BODY_PART, CAR_TASKS, PART_TASKS, RSC_TASK_KEY, WHOLE_CAR, fitLineIds, partRows } from "@/modules/repair/parts-task";
 import { processLabel, workKind } from "@/modules/repair/work-rules";
 import type { WmRow } from "@/modules/repair/work-map";
 import type { BodyMark } from "@/modules/repair/rules";
@@ -42,7 +42,7 @@ export function PartsSheet({
   e,
   damages,
   car,
-  cells,
+  cells: rawCells,
   dueDate,
   orderNote,
   printedAt,
@@ -73,6 +73,12 @@ export function PartsSheet({
   );
   const numOf = new Map(lines.map((l) => [l.id, noOf(l)]));
   const lineOf = new Map(lines.map((l) => [l.id, l]));
+  // 칸마다 그 작업에 맞는 견적 줄만(도어캐치 탈착·부착 칸에 도장 줄이 붙지 않게, 대표 2026-12-12)
+  const kindOf = (id: string) => {
+    const l = lineOf.get(id);
+    return l ? workKind(l) : null;
+  };
+  const cells = rawCells.map((c) => ({ ...c, lineIds: fitLineIds(c.process, c.lineIds, kindOf) }));
   const shown = damages.filter((d) => lines.some((l) => l.damageId === d.id));
   const carName = [v.maker, v.model, v.generation].filter(Boolean).join(" ");
   const grade = PAINT_GRADES[e.paintGrade as keyof typeof PAINT_GRADES];

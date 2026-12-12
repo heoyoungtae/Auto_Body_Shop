@@ -1,6 +1,6 @@
 import { damageTags, lineLabeler } from "@/modules/repair/item-link";
 import { rscPartInfo } from "@/modules/repair/rsc-part-tags";
-import { STAT_LABEL, partRows, type CellStat } from "@/modules/repair/parts-task";
+import { STAT_LABEL, fitLineIds, partRows, type CellStat } from "@/modules/repair/parts-task";
 import { itemLinkOf } from "@/modules/repair/item-link-store";
 import { ItemLinkCard } from "../../repairs/item-link-card";
 import { can } from "@/modules/auth/permissions";
@@ -22,6 +22,7 @@ import {
   WO_STATUS_LABEL,
   damageProgress,
   processLabel,
+  workKind,
 } from "@/modules/repair/work-rules";
 import { CAR_TASKS, PART_TASKS } from "@/modules/repair/parts-task";
 import { listDamage } from "@/modules/repair/service";
@@ -380,16 +381,25 @@ function PartsView({
   const tasks = [...PART_TASKS, ...CAR_TASKS].filter((p) =>
     w.steps.some((s) => s.process === p),
   );
+  // 칸의 견적 줄: 그 칸 작업에 맞는 줄만(도어캐치 탈착·부착 칸에 도장 줄이 붙지 않게, 대표 2026-12-12)
+  const cellLines = (s: Cell) => {
+    const all = s.lineIds.map((lid) => w.lines.find((x) => x.id === lid)).filter((l): l is (typeof w.lines)[number] => !!l);
+    const ids = fitLineIds(s.process, all.map((l) => l.id), (id) => {
+      const l = all.find((x) => x.id === id);
+      return l ? workKind(l) : null;
+    });
+    return all.filter((l) => ids.includes(l.id));
+  };
   // 칸의 연결 번호: 요청 꼬리표(요2)와 작업항목 번호(③-1·③-2). 관제 작업 번호는 마우스 올릴 때만(대표 2026-12-06)
   const linkOf = (s: Cell) => {
-    const ls = s.lineIds.map((lid) => w.lines.find((x) => x.id === lid)).filter((l): l is (typeof w.lines)[number] => !!l);
+    const ls = cellLines(s);
     const reqs = [...new Set(ls.map((l) => (l.damageId ? tagOf(l.damageId) : "")).filter(Boolean))].join("·");
     const nos = [...new Set(ls.map((l) => noOf(l)))].join("·");
     return [reqs, nos].filter(Boolean).join(" ");
   };
   // 마우스 올릴 때(또는 눌러 초점) 크게 보이는 설명: 요청 글·견적 작업항목·관제 작업 번호(대표 2026-12-06 '글씨가 작다')
   const tipOf = (s: Cell) => {
-    const ls = s.lineIds.map((lid) => w.lines.find((x) => x.id === lid)).filter((l): l is (typeof w.lines)[number] => !!l);
+    const ls = cellLines(s);
     const reqs = [...new Set(ls.map((l) => (l.damageId ? tagOf(l.damageId) : "")).filter(Boolean))];
     if (!ls.length && s.rscTaskId == null) return null;
     return (

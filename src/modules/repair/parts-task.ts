@@ -429,3 +429,16 @@ export function cellStat(c: { part: string | null; process: string; rscTaskId?: 
   if (c.part && detachLike && c.rscTaskId != null && !c.statFixed && cfg.rscOnly && !kinds.some((k) => detachKinds.includes(k))) return { stat: "rsc_only", panels: null };
   return { stat: null, panels: null };
 }
+
+/**
+ * 칸에 이은 견적 줄 중 그 칸 작업에 맞는 줄만(대표 2026-12-12 "도어캐치 탈착·부착 칸에 왜 도장이"): 관제 파츠는 맡은 요청의 줄을
+ * 통째로 잇는다(도어캐치 = '뒷도어 도장' 요청 → 탈부착·도장 줄 모두). 작업 지시서·작업 패널에는 줄 종류의 작업(DEFAULT_KIND_TASKS)에
+ * 그 칸 작업이 있는 줄만 보인다. 종류 모를 줄·기타 줄은 남기고, 맞는 줄이 하나도 없으면 그대로 둔다.
+ */
+export function fitLineIds(process: string, ids: readonly string[], kindOf: (id: string) => LineKind | null): string[] {
+  const kept = ids.filter((id) => {
+    const k = kindOf(id);
+    return !k || k === "etc" || (DEFAULT_KIND_TASKS[k] as string[]).includes(process);
+  });
+  return kept.length ? kept : [...ids];
+}

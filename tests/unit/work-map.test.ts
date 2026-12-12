@@ -141,3 +141,15 @@ describe("같은 이름 파츠 ①·②(107서2553 도어캐치 2개, 대표 202
     expect(new Set(r.map((x) => x.key)).size).toBe(2);
   });
 });
+
+describe("칸 작업에 맞는 견적 줄만(대표 2026-12-12)", () => {
+  it("도어캐치 탈착 칸에는 도장 줄을 붙이지 않는다", async () => {
+    const { fitLineIds } = await import("@/modules/repair/parts-task");
+    const kind = (id: string) => (id === "d" ? "detach" : id === "p" ? "paint" : id === "s" ? "sheet" : null) as never;
+    expect(fitLineIds("detach", ["d", "p"], kind)).toEqual(["d"]);
+    expect(fitLineIds("paint", ["d", "p"], kind)).toEqual(["p"]);
+    expect(fitLineIds("putty", ["s", "p", "d"], kind)).toEqual(["s", "p"]);
+    // 맞는 줄이 없으면 그대로
+    expect(fitLineIds("parts", ["p"], kind)).toEqual(["p"]);
+  });
+});
