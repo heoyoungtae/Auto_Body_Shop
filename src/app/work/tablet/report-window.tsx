@@ -206,8 +206,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const photo = rep ? !rep.techbay : false;
   /** 상품화 완료 단추: 테크베이 차, 설정에 체크된 사람(태블릿 = 이름 고른 사람, 휴대폰·작업 보드 = 로그인 본인), 아직 상품화 완료 전. 대표 2026-12-12 태블릿·휴대폰에도 */
   const canComplete = !!rep && rep.techbay && !rep.spDone && !!me && mayCompleteSp(rep, me);
-  /** 최종 검사 단추: 작업 공정 화면에서 연 일반 차, 최종 검사 권한(품질·공장장·대표) */
-  const canQc = board && !!rep && !rep.techbay && !!me && me.roles.some((r) => r === "quality" || r === "plant_manager" || r === "owner");
+  /** 최종 검사 단추: 작업 공정 화면에서 연 일반 차, 최종 검사 권한(품질·공장장·대표) 또는 '상품화 완료 누르기'에 든 사람(대표 2026-12-12) */
+  const canQc = board && !!rep && !rep.techbay && !!me && (me.roles.some((r) => r === "quality" || r === "plant_manager" || r === "owner") || mayCompleteSp(rep, me));
   const nPhoto = items.reduce((k, i) => k + i.media.filter((m) => m.kind === "photo").length, 0);
   const nVideo = n.media - nPhoto;
   const saver = rep?.updatedBy ? names[rep.updatedBy] : null;

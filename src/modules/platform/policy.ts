@@ -150,6 +150,8 @@ export const DEFAULT_POLICY = {
     min: 0,
     max: 12,
   },
+  // 검사 독립성(대표 2026-12-12 "그 차를 작업한 사람은 못 함을 해제"): 1이면 작업한 사람도 최종 검사(검사표에 '작업 참여' 표시만 남김), 0이면 못 함(공장장·대표만 사유 적고)
+  "inspect.self_ok": { value: 1, unit: "(1=허용, 0=못 함)", label: "최종 검사: 그 차를 작업한 사람도 검사", clause: "5.3", min: 0, max: 1 },
   "delivery.no_wash_days": {
     value: 7,
     unit: "일",

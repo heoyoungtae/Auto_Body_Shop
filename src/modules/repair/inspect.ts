@@ -20,6 +20,7 @@ import { loadPolicy, type Policy } from "@/modules/platform/policy";
 import { shopMissing } from "@/modules/platform/shop";
 import { userSignature } from "@/modules/auth/signature";
 import { inspectorIssue } from "@/modules/staff/service";
+import { mayInspect } from "./quick-inspect";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { totals } from "./estimate-rules";
@@ -35,7 +36,6 @@ import { noteAppPhoto } from "./photo-meta";
 
 export class InspectError extends UserError {}
 type Actor = { id: string; roles: Role[] };
-const INSPECTORS: Role[] = rolesFor("inspect.do");
 const DESK: Role[] = rolesFor("delivery.do");
 
 async function roRow(db: Db, id: string) {
@@ -52,7 +52,7 @@ const processesOf = async (db: Db, woId: string) => [...new Set((await db.select
 
 /** 검사 시작: 검사자를 정하고 독립성을 확인한다. 진행 중인 회차가 있으면 그것을 돌려준다 */
 export async function startInspection(db: Db, actor: Actor, roId: string, independenceNote = "", now = new Date()) {
-  if (!actor.roles.some((r) => INSPECTORS.includes(r))) throw new InspectError("최종 검사는 품질 담당·공장장이 합니다");
+  if (!(await mayInspect(db, actor))) throw new InspectError("최종 검사는 품질 담당·공장장·대표와 설정 › 작업장 태블릿 '상품화 완료 누르기'에 든 사람이 합니다");
   const r = await roRow(db, roId);
   if (r.status !== "inspecting") throw new InspectError("작업이 모두 끝나 검사 대기인 수리 건만 검사합니다");
   const [open] = await db.select().from(inspection).where(and(eq(inspection.repairOrderId, roId), isNull(inspection.result)));
@@ -60,7 +60,10 @@ export async function startInspection(db: Db, actor: Actor, roId: string, indepe
   const w = await currentWo(db, roId);
   const workers = (await db.select({ a: workStep.assignee, e: workStep.endedBy }).from(workStep).where(eq(workStep.workOrderId, w.id))).flatMap((x) => [x.a, x.e]);
   let note: string | null = null;
-  if (workers.includes(actor.id)) {
+  // 작업한 사람도 검사(정책값 inspect.self_ok 1, 대표 2026-12-12): 막지 않고 검사표에 표시만
+  const selfOk = workers.includes(actor.id) && (await loadPolicy(db, seoulDate(now)))["inspect.self_ok"] === 1;
+  if (selfOk) note = independenceNote.trim() || "검사자가 이 차 작업에 참여";
+  else if (workers.includes(actor.id)) {
     if (!actor.roles.includes("plant_manager") && !actor.roles.includes("owner")) throw new InspectError("이 차를 작업한 사람은 검사할 수 없습니다(검사 독립성). 다른 검사자나 공장장이 검사합니다");
     if (!independenceNote.trim()) throw new InspectError("이 차를 작업했습니다. 인원이 부족해 직접 검사하는 사유를 적어 주세요(STD-05 3절)");
     note = independenceNote.trim();
@@ -169,7 +172,7 @@ export async function inspectionContext(db: Db, roId: string, now = new Date()) 
   const w = await currentWo(db, roId);
   const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, w.id)).orderBy(asc(workStep.seq));
   const p = await loadPolicy(db, seoulDate(now));
-  return { ro: r, wo: w, steps, processes: [...new Set(steps.map((s) => s.process))], workers: [...new Set(steps.flatMap((s) => [s.assignee, s.endedBy]).filter((x): x is string => !!x))], limits: { gapMm: p["inspect.gap_mm"], filmMin: p["inspect.film_min_um"], filmMax: p["inspect.film_max_um"], photos: p["inspect.after_photos"], skipFilm: skipFilm(p, r) }, quick: p["simple.qc_quick"] === 1, reused: await reusedPhotos(db, p, r, w.id) };
+  return { ro: r, wo: w, steps, processes: [...new Set(steps.map((s) => s.process))], workers: [...new Set(steps.flatMap((s) => [s.assignee, s.endedBy]).filter((x): x is string => !!x))], limits: { gapMm: p["inspect.gap_mm"], filmMin: p["inspect.film_min_um"], filmMax: p["inspect.film_max_um"], photos: p["inspect.after_photos"], skipFilm: skipFilm(p, r) }, quick: p["simple.qc_quick"] === 1, selfOk: p["inspect.self_ok"] === 1, reused: await reusedPhotos(db, p, r, w.id) };
 }
 
 // ── 출고
