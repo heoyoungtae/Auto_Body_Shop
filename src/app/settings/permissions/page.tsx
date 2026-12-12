@@ -38,13 +38,15 @@ export default async function PermissionsPage({ searchParams }: { searchParams: 
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-[var(--muted)]">
                 <tr>
-                  <th className="py-1.5 pr-2">업무</th>
+                  <th className="py-1.5 pr-2 max-sm:w-full">업무</th>
                   {PERSON_ROLES.map((r) => (
-                    <th key={r} className={`py-1.5 pr-2 text-center whitespace-nowrap ${user.roles.includes(r) ? "text-[var(--accent)]" : ""}`}>
-                      {ROLE_LABEL[r]}
+                    <th key={r} className={`py-1.5 pr-2 text-center whitespace-nowrap max-sm:w-5 max-sm:px-0 max-sm:pr-0 max-sm:align-bottom max-sm:leading-tight max-sm:[writing-mode:vertical-rl] ${user.roles.includes(r) ? "text-[var(--accent)]" : ""}`}>
+                      {/* 휴대폰: 세로쓰기·'담당' 뺌(대표 2026-12-12 "간격 더 줄이고 담당은 생략") */}
+                      <span className="max-sm:hidden">{ROLE_LABEL[r]}</span>
+                      <span className="sm:hidden">{ROLE_LABEL[r].replace(/\s*담당$/, "")}</span>
                     </th>
                   ))}
-                  <th className="py-1.5 pr-2">근거·비고</th>
+                  <th className="py-1.5 pr-2 max-sm:hidden">근거·비고</th>
                 </tr>
               </thead>
               {areas.map((a) => (
@@ -58,13 +60,13 @@ export default async function PermissionsPage({ searchParams }: { searchParams: 
                     const p = k === "task.issue" ? { ...PERMS[k], roles: taskRoles } : PERMS[k];
                     return (
                       <tr key={k}>
-                        <td className="py-1.5 pr-2">{p.label}</td>
+                        <td className="py-1.5 pr-2 max-sm:min-w-[8.5rem]">{p.label}</td>
                         {PERSON_ROLES.map((r) => (
-                          <td key={r} className="py-1.5 pr-2 text-center" aria-label={(p.roles as string[]).includes(r) ? "가능" : "불가"}>
+                          <td key={r} className="py-1.5 pr-2 text-center max-sm:px-0 max-sm:pr-0" aria-label={(p.roles as string[]).includes(r) ? "가능" : "불가"}>
                             {(p.roles as string[]).includes(r) ? <b className="text-[var(--ok)]">●</b> : <span className="text-[var(--muted)]">·</span>}
                           </td>
                         ))}
-                        <td className="py-1.5 pr-2 text-xs text-[var(--muted)]">
+                        <td className="py-1.5 pr-2 text-xs text-[var(--muted)] max-sm:hidden">
                           {p.std}
                           {"note" in p && p.note ? ` · ${p.note}` : ""}
                         </td>

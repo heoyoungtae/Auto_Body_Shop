@@ -37,7 +37,7 @@ export function PolicyTable({ rows, owner, group }: { rows: Row[]; owner: boolea
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-1.5 font-medium">
                 {r.label} <HelpButton topic={{ kind: "policy", id: r.key as PolicyKey, title: r.label, note: `부록 D ${r.clause} · 표준서 제안 ${r.defaultValue.toLocaleString("ko-KR")} ${r.unit}` }} name={r.label} />
-                <span className="text-xs font-normal whitespace-nowrap text-[var(--muted)]">부록 D {r.clause}</span>
+                {/* 표준서 번호(부록 D 조항)는 ? 창 안에서 본다(대표 2026-12-12 "정책에서 표준번호 ? 안에서 설명") */}
                 {r.legal && <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-xs font-normal text-[var(--accent)]">{r.legal.via === "notice" ? "법정(고시)" : r.legal.via === "auto" ? "법정(자동)" : "법정"}</span>}
                 {r.unused && <span className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs font-normal text-[var(--muted)]" title="바꿔도 앱의 계산·알림이 달라지지 않습니다">앱이 아직 안 씀</span>}
                 {r.cand && <span className="rounded bg-[var(--danger-soft,#fde8e8)] px-1.5 py-0.5 text-xs font-normal text-[var(--danger)]">새 값 후보</span>}
@@ -63,8 +63,9 @@ export function PolicyTable({ rows, owner, group }: { rows: Row[]; owner: boolea
                 </div>
               ))}
             </div>
-            <p className="col-span-2 text-xs text-[var(--muted)] lg:col-span-1">{r.help}</p>
-            <div className="col-span-2 flex justify-end gap-3 text-xs lg:col-span-1 lg:flex-col lg:items-end lg:gap-1">
+            {/* 휴대폰은 설명을 감추고 이름 옆 ? 로 본다(대표 2026-12-12 "촘촘히", 설명은 ?로) */}
+            <p className="col-span-2 text-xs text-[var(--muted)] max-sm:hidden lg:col-span-1">{r.help}</p>
+            <div className="col-span-2 flex justify-end gap-3 text-xs max-sm:-mt-1 lg:col-span-1 lg:flex-col lg:items-end lg:gap-1">
               <Link href={`/settings/policies?key=${encodeURIComponent(r.key)}`} className="text-[var(--accent)]">
                 {owner ? "바꾸기·이력" : "설명·이력"}
               </Link>

@@ -16,7 +16,8 @@ import type { DelegationTask } from "@/modules/platform/delegation";
 import type { PolicyKey } from "@/modules/platform/policy";
 
 export type HelpTopic =
-  | { kind: "page"; id: PageHelpKey }
+  /** std: 화면 제목에 붙던 양식·표준서 번호(대표 2026-12-12 "표준 ? 안으로 넣기") — 도움말 창 제목 아래에 보인다 */
+  | { kind: "page"; id: PageHelpKey; std?: string }
   | { kind: "panel"; id: PanelHelpKey }
   | { kind: "field"; id: FieldHelpKey; label?: string }
   | { kind: "policy"; id: PolicyKey; title: string; note?: string }
@@ -164,6 +165,11 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
         <>
           <p className="text-xs text-[var(--muted)]">화면</p>
           <h2 className="mb-2 text-base font-bold">{h.title}</h2>
+          {topic.std && (
+            <p className="mb-2 text-xs text-[var(--muted)]">
+              표준: <span className="inline-block rounded border border-[var(--line)] px-1.5 align-middle whitespace-nowrap"><StdText text={topic.std} /></span>
+            </p>
+          )}
           <Para text={h.purpose} />
           <p className="mt-1 text-xs text-[var(--muted)]">쓰는 사람: {h.who}</p>
           <H>순서</H>
@@ -280,8 +286,9 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
         <>
           <p className="text-xs text-[var(--muted)]">정책값</p>
           <h2 className="mb-2 text-base font-bold">{topic.title}</h2>
+          {/* 표준서 번호(부록 D 조항)·제안값은 제목 바로 아래(대표 2026-12-12) */}
+          {topic.note && <p className="mb-2 text-xs text-[var(--muted)]">표준: <StdText text={topic.note} /></p>}
           <Para text={POLICY_HELP[topic.id]} />
-          {topic.note && <p className="mt-2 text-xs text-[var(--muted)]">{topic.note}</p>}
           <Terms ids={["정책값", "시행일", "개정요청 번호"]} onTerm={onTerm} />
         </>
       );

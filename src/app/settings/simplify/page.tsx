@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PhoneFold } from "../../_phone-fold";
 import { getDb } from "@/db/runtime";
 import { simplifyOverview } from "@/modules/platform/simplify";
 import { FEATURES, featuresOff } from "@/modules/platform/features";
@@ -72,6 +73,10 @@ export default async function SimplifyPage({ searchParams }: { searchParams: Pro
               <dl className="grid gap-x-4 gap-y-1 text-sm md:grid-cols-[7rem_minmax(0,1fr)]">
                 <dt className="text-[var(--muted)]">켜면</dt>
                 <dd>{i.on}</dd>
+              </dl>
+              {/* 휴대폰은 '켜면'만 보이고 나머지는 '끄면·표준서·줄어드는 일'을 눌러 펼친다(대표 2026-12-12 "촘촘히") */}
+              <PhoneFold summary="끄면·표준서·줄어드는 일">
+              <dl className="mt-1 grid gap-x-4 gap-y-1 text-sm md:grid-cols-[7rem_minmax(0,1fr)]">
                 <dt className="text-[var(--muted)]">끄면</dt>
                 <dd>{i.off}</dd>
                 <dt className="text-[var(--muted)]">표준서·법</dt>
@@ -89,6 +94,7 @@ export default async function SimplifyPage({ searchParams }: { searchParams: Pro
                 <dt className="text-[var(--muted)]">줄어드는 일</dt>
                 <dd>{i.saves}, 추정</dd>
               </dl>
+              </PhoneFold>
             </Card>
           </li>
         ))}

@@ -47,7 +47,8 @@ export default async function SettingsPage() {
       <div className="grid gap-4 md:grid-cols-3">
         {ITEMS.map((i) => (
           <Card key={i.href} help={{ kind: "page", id: i.help }} title={<Link href={i.href} className="text-[var(--accent)] hover:underline">{i.title}</Link>}>
-            <p className="text-sm text-[var(--muted)]">{i.body}</p>
+            {/* 휴대폰은 설명 한 줄만(전체는 ?), 대표 2026-12-12 "촘촘히" */}
+            <p className="text-sm text-[var(--muted)] max-sm:truncate">{i.body}</p>
           </Card>
         ))}
       </div>

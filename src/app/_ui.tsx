@@ -1,5 +1,4 @@
 // 공통 화면 조각. 작업장 태블릿에서 장갑 낀 손으로도 누를 수 있게 버튼·입력 높이를 44px 이상으로 둔다(설계서 4.1).
-import { StdText } from "./_std-text";
 import { CrumbSet, Crumbs } from "./_crumbs";
 import type { ComponentProps, ReactNode } from "react";
 import { STATUS_HELP } from "@/modules/help/glossary";
@@ -41,7 +40,7 @@ export function PageTitle({ children, sub, actions, help, std, crumbs, crumb }: 
   sub?: ReactNode;
   actions?: ReactNode;
   help: PageHelpKey;
-  /** 양식·표준서 번호. 설명 문장 뒤에 작게 붙인다(UI 개선 5) */
+  /** 양식·표준서 번호. 제목 옆 ? 도움말 창 안에 보인다(대표 2026-12-12) */
   std?: string;
   /** 경로에서 메뉴와 이 화면 사이 단계(예: 설비 점검 화면의 '설비 이름'). 예전 '← 목록' 단추 자리를 대신한다(2026-12-03) */
   crumbs?: { label: string; href: string }[];
@@ -59,14 +58,10 @@ export function PageTitle({ children, sub, actions, help, std, crumbs, crumb }: 
             {children}
             <CrumbSet crumbs={crumbs} label={crumb} />
           </span>
-          <HelpButton topic={{ kind: "page", id: help }} name={PAGE_HELP[help].title} />
+          <HelpButton topic={{ kind: "page", id: help, std }} name={PAGE_HELP[help].title} />
         </h1>
-        {(sub || std) && (
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            {sub}
-            {std && <span className="ml-2 inline-block rounded border border-[var(--line)] px-1.5 align-middle text-xs whitespace-nowrap"><StdText text={std} /></span>}
-          </p>
-        )}
+        {/* 양식·표준서 번호(std)는 제목 옆 ? 도움말 창 안에 보인다(대표 2026-12-12 "표준 ? 안으로 넣기") */}
+        {sub && <p className="mt-1 text-sm text-[var(--muted)]">{sub}</p>}
       </div>
       {/* 오른쪽 위: 화면 단추 묶음과 목록 인쇄·내려받기 아이콘(조회줄이 패널 밖일 때 ListTools 가 data-page-tools 로 옮겨 그린다) */}
       {/* 한 줄로(대표 2026-12-09 "공간 낭비 없이 한눈에"): PC 는 인쇄·내려받기를 단추 바로 왼쪽, 휴대폰은 단추 오른쪽 */}
