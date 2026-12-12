@@ -3,6 +3,7 @@
 // 작업자가 하루에 하는 개인 일 — 출근·퇴근(업무일지 마감 함께)·알림·받은 업무지시 보고·휴가·근태 신청·비밀번호·PIN·기기 — 을
 // PC 화면으로 넘어가지 않고 이 창 안에서 끝낸다.
 import { useState, useTransition, type FormEvent } from "react";
+import { useBackClose } from "@/app/_back-close";
 import { DateField, PasswordField, RadioRow, TextAreaField, TextField } from "../../_input";
 import { useRouter } from "next/navigation";
 import { punchCloseAction, punchInAction, punchOutAction } from "../../attendance/actions";
@@ -70,6 +71,9 @@ export function MineMenu(p: { name: string; sub: string; punch: Punch; data: Min
         setView("slip");
       } else setMsg({ ok: false, text: r.text });
     });
+  // 휴대폰 뒤로 단추 = 왼쪽 위 단추와 같음(안쪽 화면이면 한 단계 위로, 내 메뉴면 닫기)
+  useBackClose(true, p.onClose);
+  useBackClose(view !== "home", () => go(view === "slip" ? "pay" : "home"));
   const title: Record<View, string> = { home: "내 메뉴", out: "퇴근 · 업무일지 마감", notice: "알림", tasks: "받은 업무지시", leave: "휴가·근태 신청", pw: "비밀번호 바꾸기", pin: "PIN 바꾸기", rsc: "내 관제 계정", pay: "내 임금명세서", slip: "임금명세서" };
 
   return (

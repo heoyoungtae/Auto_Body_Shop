@@ -6,6 +6,7 @@
 // 칸: 끝 = 초록+✓+이름·자리, 작업 중 = 노랑+걸린 시간+이름·자리, 내가 시작할 수 있는 대기 = 파란 테두리, 역량 밖 = 어둡게+🔒. 테크베이 차·일반 차 칸 구분 없음(점선 없음).
 // 칸 누르기: 대기 → 장소 고르기(기본 구역이 골라져 있음) → 시작 → 끝. 작업 중 칸 길게 누르면 대기로. 어두운 화면이 기본(⚙에서 바꿈).
 import { useEffect, useRef, useState } from "react";
+import { useBackClose } from "@/app/_back-close";
 import { useRouter } from "next/navigation";
 import type { JamLevel } from "@/modules/repair/board-jam";
 import { findInCar, findWords } from "@/modules/repair/board-find";
@@ -953,6 +954,7 @@ function Fixed({ title, sub, on }: { title: string; sub: string; on: boolean }) 
 }
 
 function Dialog({ title, sub, onClose, children, width = "max-w-3xl" }: { title: string; sub?: string; onClose: () => void; children: React.ReactNode; width?: string }) {
+  useBackClose(true, onClose); // 휴대폰 뒤로 단추 = 창 닫기
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -978,6 +980,7 @@ function Dialog({ title, sub, onClose, children, width = "max-w-3xl" }: { title:
 
 /** 아래에서 올라오는 창(휴대폰 장소 고르기, 시안 5번). 창 밖을 누르면 닫힘 */
 function Sheet({ onClose, children, label = "어디서 하나요?" }: { onClose: () => void; children: React.ReactNode; label?: string }) {
+  useBackClose(true, onClose);
   return (
     <div className="fixed inset-0 z-[90] bg-black/55" onClick={onClose}>
       <div className="absolute inset-x-0 bottom-0 rounded-t-[18px] border-t border-[var(--line-strong)] bg-[var(--surface)] p-4 pb-6" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={label}>

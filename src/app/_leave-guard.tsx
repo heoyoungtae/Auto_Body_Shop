@@ -4,6 +4,7 @@
 // 이제 앱 안에서 다른 화면으로 갈 때도 이 창을 띄운다: 고친 칸을 보여 주고 [저장 안 하고 이동] / [계속 고치기].
 // 고친 것을 아는 쪽은 양식 도우미(_assist.tsx)다. 양식마다 registerDirty 로 '지금 고친 칸' 함수를 맡겨 둔다.
 // 창 닫기·새로고침은 브라우저가 정한 기본 확인 창만 띄울 수 있다(_assist.tsx 의 beforeunload).
+import "./_back-close"; // 창 닫기 뒤로가기를 이 지킴이보다 먼저 받게(불러오는 순서로 먼저 붙는다)
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
