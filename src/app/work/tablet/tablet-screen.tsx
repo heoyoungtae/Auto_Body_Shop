@@ -152,7 +152,8 @@ export function TabletScreen(p: {
   /** 휴대폰 '내 작업'(시안 5번): 로그인한 본인이 누름. 오늘 출퇴근(머리 오른쪽 출근·퇴근 단추) */
   phone?: { punch: Punch; mine: MineData } | null;
   /** 휴대폰 출고 배지: 오늘 날짜(서울)·오늘 출고 끝낸 차 수 */
-  out?: { day: string; done: number };
+  /** 오늘 날짜·오늘 출고 끝낸 차·오늘 입고 수리 건(대표 2026-12-12 '태블릿에도 오늘 현황') */
+  out?: { day: string; done: number; in?: number };
   /** 출근해야 칸을 누름(설정): 지금 누르는 사람이 출근 전·퇴근 뒤 */
   blocked?: boolean;
   notice: string | null;
@@ -492,7 +493,10 @@ export function TabletScreen(p: {
         {/* 열 제목 고정 줄(대표 2026-12-12 휴대폰과 같게): 차마다 두지 않고 목록 위에. 누르면 그 작업 대기 칸이 있는 차를 차례로 맨 위로. 칸 자리는 차 카드와 같은 폭 */}
         {list.length > 0 && (
           <div className="flex shrink-0 gap-3.5 border-x border-transparent px-3">
-            <div className="w-[150px] flex-none" />
+            {/* 오늘 현황(대표 2026-12-12, 작업 공정 화면과 같음): 열 제목 줄 왼쪽 빈 자리(차·파츠 칸 위)에 입고·출고·지연·작업 중 차 대수. 줄을 늘리지 않음 */}
+            <div className="relative w-[150px] flex-none">
+              {p.out && <TodayBadges flow={todayBadges(p.out, p.cars)} />}
+            </div>
             <div className="grid min-w-0 flex-1 items-center gap-1.5" style={{ gridTemplateColumns: `170px repeat(${p.tasks.length}, minmax(0,1fr))` }}>
               <div />
               {p.tasks.map((t) => (
@@ -1287,3 +1291,30 @@ function PhoneRow({ no, car, part, tag, cells, color, onTap, onUndo }: { no: num
   );
 }
 
+
+function todayBadges(out: { day: string; done: number; in?: number }, cars: TCar[]) {
+  return [
+    { label: "입고", n: out.in ?? 0, bg: "#2f6fdb", fg: "#fff", say: "오늘 들어온 수리 건" },
+    { label: "출고", n: out.done, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 처리 끝낸 차" },
+    { label: "지연", n: out.day ? cars.filter((c) => c.due && c.due < out.day).length : 0, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
+    { label: "작업 중", n: cars.filter((c) => c.rows.some((r) => r.cells.some((x) => x?.state === "now"))).length, bg: "#f0b45a", fg: "#2a1a00", say: "지금 작업 중 칸이 있는 차" },
+  ];
+}
+
+function TodayBadges({ flow }: { flow: ReturnType<typeof todayBadges> }) {
+  return (
+    <div className="absolute left-0 top-1/2 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap">
+      <span className="text-[13px] font-semibold text-[var(--muted)]">오늘</span>
+      {flow.map((f) => (
+        <span
+          key={f.label}
+          className="inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[13px] font-bold tabular-nums"
+          style={f.n ? { background: f.bg, color: f.fg, borderColor: f.bg } : { borderColor: "var(--line-strong)", color: "var(--muted)" }}
+          aria-label={`${f.say} ${f.n}대`}
+        >
+          {f.label} <span className="text-[16px]">{f.n}</span>
+        </span>
+      ))}
+    </div>
+  );
+}

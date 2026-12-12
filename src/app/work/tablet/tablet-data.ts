@@ -95,7 +95,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   const flow = await todayFlow(db, now, branchId);
   return {
     cars: data,
-    out: { day: flow.day, done: flow.out },
+    out: { day: flow.day, done: flow.out, in: flow.in },
     tasks: tasks.map((t) => ({ key: t, label: SHORT[t] ?? processLabel(t), level: jam?.byTask[t]?.level ?? null })),
     links,
     blocked,
