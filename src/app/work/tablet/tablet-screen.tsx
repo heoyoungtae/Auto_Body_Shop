@@ -166,7 +166,8 @@ export function TabletScreen(p: {
   const [look, setLook] = useLook();
   const [pick, setPick] = useState<{ car: TCar; cell: TCell; part: string } | null>(null);
   // 이어 받아 끝내기 확인(설정 › 작업장 태블릿 '이어 받아 끝내기', 대표 2026-12-11)
-  const [take, setTake] = useState<{ car: TCar; cell: TCell; part: string } | null>(null);
+  // only = 이어 받기가 허락되지 않은 사람이 남의 작업 중 칸을 누름 → 알림 창만(대표 2026-12-12 "다른 작업자 작업 중인 거 누를 때 확인 창")
+  const [take, setTake] = useState<{ car: TCar; cell: TCell; part: string; only?: boolean } | null>(null);
   const [pinFor, setPinFor] = useState<{ w: Worker; afterFace: boolean } | null>(null);
   // 얼굴 확인(대표 2026-12-11): 누른 때(걸린 시간 재기)
   const [faceFor, setFaceFor] = useState<{ w: Worker; t0: number } | null>(null);
@@ -322,6 +323,7 @@ export function TabletScreen(p: {
     }
     if (cell.tap === "none") {
       if (cell.locked) setMsg({ ok: false, text: "역량표에서 아직 혼자 맡지 않는 작업입니다" });
+      else if (cell.state === "now" && !cell.mine) setTake({ car, cell, part, only: true });
       return;
     }
     if (cell.tap === "start" && needsPlace(cell.process) && p.places.length) setPick({ car, cell, part });
@@ -362,7 +364,7 @@ export function TabletScreen(p: {
           name={me?.name ?? ""}
           sub={me?.skills.length ? `할 수 있는 작업 ${me.skills.join("·")}` : "작업자"}
           blocked={!!p.blocked}
-          working={p.cars.some((car) => car.rows.some((r) => r.cells.some((c) => c?.state === "now" && c.mine)))}
+          say={(text) => setMsg({ ok: true, text })}
           onGear={() => setGear(true)}
           color={color}
           onTap={onTap}
@@ -538,7 +540,17 @@ export function TabletScreen(p: {
       {take &&
         (() => {
           const label = `${take.car.plate} · ${take.part} ${p.tasks.find((t) => t.key === take.cell.process)?.label ?? ""}`;
-          const body = (
+          const title = take.only ? `${take.cell.who ?? "다른 작업자"}님이 작업 중입니다` : "이어 받아 끝낼까요?";
+          const body = take.only ? (
+            <>
+              <p className="mb-4 text-[17px] leading-relaxed">
+                <b>{take.cell.who ?? "다른 작업자"}</b>님이 작업 중인 칸입니다{[take.cell.mins != null ? `걸린 시간 ${clockText(take.cell.mins)}` : "", take.cell.place ?? ""].filter(Boolean).length ? `(${[take.cell.mins != null ? `걸린 시간 ${clockText(take.cell.mins)}` : "", take.cell.place ?? ""].filter(Boolean).join(" · ")})` : ""}. 끝은 {take.cell.who ?? "그 작업자"}님이 누릅니다.
+              </p>
+              <button type="button" onClick={() => setTake(null)} className="h-14 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface-2)] text-lg font-bold">
+                확인
+              </button>
+            </>
+          ) : (
             <>
               <p className="mb-4 text-[17px] leading-relaxed">
                 <b>{take.cell.who ?? "다른 작업자"}</b>님이 시작한 칸을 <b>{me?.name}</b>님이 이어 받아 끝냅니다. 시작 시각과 시작한 사람은 그대로 남습니다.
@@ -557,13 +569,13 @@ export function TabletScreen(p: {
             </>
           );
           return p.phone ? (
-            <Sheet onClose={() => setTake(null)} label="이어 받아 끝낼까요?">
-              <b className="mb-1 block text-[19px]">이어 받아 끝낼까요?</b>
+            <Sheet onClose={() => setTake(null)} label={title}>
+              <b className="mb-1 block text-[19px]">{title}</b>
               <p className="mb-3 text-[var(--muted)]">{label}</p>
               {body}
             </Sheet>
           ) : (
-            <Dialog title="이어 받아 끝낼까요?" onClose={() => setTake(null)} width="max-w-[560px]">
+            <Dialog title={title} onClose={() => setTake(null)} width="max-w-[560px]">
               <p className="-mt-2 mb-3.5 text-[var(--muted)]">{label}</p>
               {body}
             </Dialog>
@@ -956,8 +968,7 @@ function PhoneBody(p: {
   name: string;
   sub: string;
   blocked: boolean;
-  /** 지금 내가 하는 작업 중 칸이 있음(맨 위 ● 노랑) */
-  working: boolean;
+  say: (text: string) => void;
   color: (n: string | null) => string;
   onTap: (car: TCar, c: TCell, part: string) => void;
   onUndo: (car: TCar, c: TCell) => void;
@@ -970,6 +981,40 @@ function PhoneBody(p: {
   const [find, setFind] = useState<string | null>(null);
   const digits = (find ?? "").replace(/\D/g, "");
   const cars = digits ? p.cars.filter((c) => c.plate.replace(/\D/g, "").includes(digits)) : p.cars;
+  // 내 작업 중 칸(대표 2026-12-12 "이름 뒤 ● 이어서 작업 중 숫자, 누르면 해당 차량이 상단으로"): 숫자 = 칸 수, 누를 때마다 그 칸이 있는 다음 차를 맨 위로
+  const nowCells = cars.flatMap((car) => car.rows.flatMap((r) => r.cells.filter((c): c is TCell => !!c && c.state === "now" && c.mine)));
+  const nowCars = cars.filter((car) => car.rows.some((r) => r.cells.some((c) => c?.state === "now" && c.mine)));
+  const nowAt = useRef(0);
+  // 차를 맨 위로: 뒤쪽 차도 맨 위까지 오르게 목록 끝에 빈 자리를 잠깐 둔다(맨 위로 다시 올리면 없어짐)
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [tail, setTail] = useState(0);
+  const away = useRef(false);
+  const toTop = (id: string) => {
+    const box = listRef.current;
+    const el = document.getElementById(`car-${id}`);
+    if (!box || !el) return;
+    // 뒤쪽 차: 그 차 아래 남은 높이가 화면보다 작으면 모자란 만큼 빈 자리
+    const below = box.scrollHeight - tail - (el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop);
+    setTail(Math.max(0, box.clientHeight - below));
+    // 빈 자리가 화면에 그려진 뒤 옮긴다
+    setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
+  };
+  const goNow = () => {
+    if (!nowCars.length) return;
+    const car = nowCars[nowAt.current % nowCars.length];
+    nowAt.current++;
+    toTop(car.id);
+  };
+  // 열 제목 누르기(대표 2026-12-12 "해당 공정 대기 중인 첫 차량으로 스크롤"): 그 작업 대기 칸이 있는 차를 맨 위로, 또 누르면 다음 차
+  const waitAt = useRef<{ key: string; i: number }>({ key: "", i: 0 });
+  const goWait = (t: { key: string; label: string }) => {
+    const idx = p.tasks.findIndex((x) => x.key === t.key);
+    const hit = cars.filter((car) => car.rows.some((r) => r.cells[idx]?.state === "wait"));
+    if (!hit.length) return p.say(`${t.label} 대기 중인 차가 없습니다`);
+    const i = waitAt.current.key === t.key ? waitAt.current.i % hit.length : 0;
+    waitAt.current = { key: t.key, i: i + 1 };
+    toTop(hit[i].id);
+  };
   return (
     <>
       {/* 맨 위 줄(대표 2026-12-12): 메뉴 맨 앞 · 이름 앞 ● = 지금 작업 중(노랑)/아님(회색), 출퇴근 시각은 뺌 · 돋보기 · 알림 · ⚙. 바탕은 화면 색을 따름 */}
@@ -977,8 +1022,11 @@ function PhoneBody(p: {
         <button type="button" onClick={() => setMe("home")} className="grid size-9 shrink-0 place-items-center text-xl" aria-label="내 메뉴·출퇴근">
           ☰
         </button>
-        <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.working ? "var(--warn)" : "var(--line-strong)" }} aria-label={p.working ? "작업 중" : "작업 중 아님"} />
-        <b className="min-w-0 truncate pl-1 text-base">{p.name}</b>
+        <b className="min-w-0 truncate text-base">{p.name}</b>
+        <button type="button" onClick={goNow} disabled={!nowCells.length} className="flex h-9 shrink-0 items-center gap-1 px-1 text-[15px] font-bold tabular-nums" style={{ color: "var(--warn)" }} aria-label={nowCells.length ? `내가 작업 중인 칸 ${nowCells.length}개 · 누르면 그 칸으로` : "작업 중인 칸 없음"}>
+          <span className="size-2.5 rounded-full" style={{ background: nowCells.length ? "var(--warn)" : "var(--line-strong)" }} />
+          {nowCells.length > 0 && nowCells.length}
+        </button>
         <span className="flex-1" />
         <button type="button" onClick={() => setFind(find == null ? "" : null)} className={`grid size-9 shrink-0 place-items-center rounded-lg text-xl ${find != null ? "bg-[var(--accent-soft)]" : ""}`} aria-label="차량번호 찾기">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
@@ -1022,13 +1070,21 @@ function PhoneBody(p: {
       {p.cars.length > 0 && (
         <div className="grid shrink-0 items-center gap-x-1 border-b border-[var(--line)] px-[15px] py-1.5" style={{ gridTemplateColumns: `repeat(${p.tasks.length}, minmax(0,1fr))` }}>
           {p.tasks.map((t) => (
-            <div key={t.key} className="rounded-md py-1 text-center text-[13px] font-bold" style={t.level ? { background: PHONE_LEVEL_BG[t.level] } : undefined} title={t.level ? LEVEL_WORD[t.level] : undefined}>
+            <button key={t.key} type="button" onClick={() => goWait(t)} className="rounded-md py-1 text-center text-[13px] font-bold" style={t.level ? { background: PHONE_LEVEL_BG[t.level] } : undefined} aria-label={`${t.label}${t.level ? ` · ${LEVEL_WORD[t.level]}` : ""} · 누르면 ${t.label} 대기 중인 차로`}>
               {t.label}
-            </div>
+            </button>
           ))}
         </div>
       )}
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-1.5 pb-6">
+      <div ref={listRef} onScroll={(e) => {
+          // 빈 자리는 손으로 맨 위까지 다시 올리면 없앤다(옮기는 중 처음 몇 px는 무시)
+          const y = e.currentTarget.scrollTop;
+          if (y > 40) away.current = true;
+          else if (tail && away.current && y < 8) {
+            away.current = false;
+            setTail(0);
+          }
+        }} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-1.5 pb-6">
         {p.blocked && (
           <div className="flex items-center gap-2 rounded-xl border border-[var(--warn)] px-3 py-2.5" style={{ background: "var(--warn-soft)" }}>
             <span className="flex-1 text-sm">{p.punch.punched && !p.punch.open ? "오늘은 퇴근했습니다. 칸은 내일 출근 뒤에 누릅니다" : "출근해야 칸을 누를 수 있습니다"}</span>
@@ -1046,7 +1102,7 @@ function PhoneBody(p: {
           const techbay = r?.techbay ?? car.rsc;
           const left = techbay && r && !r.done ? r.none : 0;
           return (
-            <section key={car.id} id={`car-${car.id}`} className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2" style={p.blocked ? { filter: "brightness(.5) saturate(.6)" } : undefined}>
+            <section key={car.id} id={`car-${car.id}`} className="scroll-mt-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2" style={p.blocked ? { filter: "brightness(.5) saturate(.6)" } : undefined}>
               {/* 한 줄: 차량번호(누르면 견적 항목) · 차종(제조사·연식 뺌) · 컬러코드 · 출고, 오른쪽 카메라 */}
               {/* 차량번호 줄 따라오기(대표 2026-12-12): 그 차 파츠 줄이 다 지나갈 때까지 맨 위에 붙어 있다가, 다음 차가 오면 같이 밀려 올라감(sticky, 카드 안에서만) */}
               <div className="sticky -top-1.5 z-[5] -mx-2 -mt-2 mb-0.5 flex items-center gap-1.5 whitespace-nowrap rounded-t-xl border-b border-transparent bg-[var(--surface)] px-2 pb-1.5 pt-2">
@@ -1095,6 +1151,7 @@ function PhoneBody(p: {
             {p.all ? "내가 할 수 있는 차만 보기" : `전체 차 보기(${p.total}대)`}
           </button>
         ) : null}
+        {tail > 0 && <div style={{ height: tail }} aria-hidden />}
       </div>
       {me && (
         <MineMenu
