@@ -1,6 +1,7 @@
 // 작업자 본인 관제 계정(대표 2026-12-10 "관제 아이디·비밀번호는 모든 작업자가 우리 앱 내 계정에 넣음").
 // 내 계정 화면에서 넣으면 그 자리에서 관제에 한 번 로그인해 맞는지 확인하고, 맞을 때만 저장한다(비밀번호·토큰 암호화, 화면에 다시 안 보임).
 // 태블릿·휴대폰에서 시작(장소)·끝·대기를 관제로 보낼 때 이 계정으로 보낸다(그 작업자 이름으로 관제에 남게).
+import { loadEp } from "./endpoint-conf";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser } from "@/db/schema";
@@ -36,7 +37,8 @@ export async function saveMyRsc(db: Db, userId: string, login: string, password:
   if (!pw) throw new UserError("관제 비밀번호를 적어 주세요");
   const conf = await rscInfo(db);
   let token: string | null = null;
-  const rsc = createRsc({ fetch: f, url: conf.url, vendorId: conf.vendorId, username: id, password: pw, getToken: async () => null, putToken: async (t) => void (token = t) });
+  const ep = await loadEp(db);
+  const rsc = createRsc({ fetch: f, url: conf.url, paths: ep.rsc.paths, count: false, vendorId: conf.vendorId, username: id, password: pw, getToken: async () => null, putToken: async (t) => void (token = t) });
   try {
     await rsc.login();
   } catch (e) {
@@ -63,9 +65,11 @@ export async function workerRsc(db: Db, userId: string, f?: typeof fetch) {
   const [u] = await db.select({ login: appUser.rscLogin, pw: appUser.rscPasswordEnc }).from(appUser).where(eq(appUser.id, userId));
   if (!u?.login || !u.pw) return null;
   const conf = await rscInfo(db);
+  const ep = await loadEp(db);
   return createRsc({
     fetch: f,
     url: conf.url,
+    paths: ep.rsc.paths,
     vendorId: conf.vendorId,
     username: u.login,
     password: dec(u.pw),

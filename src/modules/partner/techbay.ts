@@ -2,9 +2,11 @@
 // 휴대폰 인증번호로 로그인해 세션(쿠키)을 보관하고, '상품화접수'·'입고완료' 탭의 접수(주문) 건을 읽어 온다.
 // 바꾸는 것은 하나뿐: '상품화접수'로 불러온 건을 우리 앱에서 입고 시작하면 그쪽에도 '입고 완료'를 보낸다(대표 지시 2026-12-02).
 // 그쪽 앱의 '입고 완료' 단추와 같은 요청(POST …/complete_reception/ {revision})이다. 그 밖의 진행 상태는 사람이 등록하고 '등록함'을 누른다.
+import { fillPath, keyOfPath, noteCall, pathsOf, TB_API_DEFAULT, TB_SCREEN_DEFAULT, type TbPathKey } from "./endpoints";
 import { listMark } from "./sync-timing-rules";
-const BASE = "https://car-purchase-api.prnd.co.kr/reconditioning";
-export const TECHBAY_DEFAULT_URL = "https://techbay-reconditioning.prnd.co.kr";
+/** 데이터 주소(처음 값). 실제로는 설정 › 테크베이 › 연결 '주소' 값을 쓴다(대표 2026-12-12) */
+const BASE = TB_API_DEFAULT;
+export const TECHBAY_DEFAULT_URL = TB_SCREEN_DEFAULT;
 
 const FUEL: Record<string, string> = { gasoline: "가솔린", diesel: "디젤", lpg: "LPG", hybrid: "하이브리드", plugin_hybrid: "플러그인 하이브리드", phev: "플러그인 하이브리드", electric: "전기", ev: "전기", hydrogen: "수소", cng: "CNG" };
 
@@ -324,6 +326,12 @@ export function completeGaps(det: Record<string, unknown>) {
 export type TechbayDeps = {
   fetch?: typeof fetch;
   url: string;
+  /** 데이터 주소(설정 '주소', 없으면 처음 값) */
+  api?: string;
+  /** 바꾼 요청 경로(설정 '주소', 없는 것은 처음 값) */
+  paths?: Partial<Record<TbPathKey, string>>;
+  /** 요청마다 결과 알림(주소 바뀜 알아채기, endpoints.ts noteCall). 시험 읽기는 넣지 않는다 */
+  count?: boolean;
   getSession: () => Promise<TechbaySession | null>;
   putSession: (s: TechbaySession | null) => Promise<void>;
   getPending: () => Promise<TechbayPending | null>;
@@ -332,6 +340,9 @@ export type TechbayDeps = {
 
 export function createTechbay(deps: TechbayDeps) {
   const doFetch = deps.fetch ?? globalThis.fetch;
+  const api = (deps.api || BASE).replace(/\/+$/, "");
+  const P = pathsOf<TbPathKey>("tb", deps.paths);
+  const at = (k: TbPathKey, vars: Record<string, string | number> = {}) => fillPath(P[k], vars);
   const origin = () => {
     try {
       return new URL(deps.url).origin;
@@ -361,10 +372,12 @@ export function createTechbay(deps: TechbayDeps) {
     if (session?.cookies.csrftoken && method !== "GET") headers["X-CSRFToken"] = session.cookies.csrftoken;
     let res: Response;
     try {
-      res = await doFetch(BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
+      res = await doFetch(api + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
     } catch {
+      if (deps.count !== false) noteCall("tb", { net: true });
       throw new TechbayError("테크베이에 연결하지 못했습니다. 인터넷 연결을 확인하고 잠시 뒤 다시 해 주세요");
     }
+    if (deps.count !== false) noteCall("tb", { status: res.status, key: res.status === 404 ? keyOfPath(P, path) : null });
     let data: Record<string, unknown> | null = null;
     try {
       data = (await res.json()) as Record<string, unknown>;
@@ -384,7 +397,7 @@ export function createTechbay(deps: TechbayDeps) {
   async function requestCode(phone: string) {
     const p = phoneDigits(phone);
     if (!/^01\d{8,9}$/.test(p)) throw new TechbayError("휴대폰 번호를 정확히 적어 주세요(예: 010-1234-5678)");
-    const { res, data } = await call("POST", "/phone_number_verifications/request/", { phone_number: p }, null);
+    const { res, data } = await call("POST", at("verify"), { phone_number: p }, null);
     if (!res.ok || !data?.hash_id) throw new TechbayError(msgOf(data, "인증번호를 요청하지 못했습니다. 테크베이에 등록된 번호인지 확인해 주세요"));
     await deps.putPending({ hashId: String(data.hash_id), phone: p, at: Date.now() });
   }
@@ -394,7 +407,7 @@ export function createTechbay(deps: TechbayDeps) {
     if (!p || Date.now() - p.at > 5 * 60_000) throw new TechbayError("인증번호를 먼저 요청해 주세요(요청하고 5분 안에 넣습니다)");
     const c = code.trim();
     if (!/^\d{4,8}$/.test(c)) throw new TechbayError("문자로 받은 인증번호 숫자를 적어 주세요");
-    const { res, data } = await call("POST", "/login/", { hash_id: p.hashId, verification_code: c }, null);
+    const { res, data } = await call("POST", at("login"), { hash_id: p.hashId, verification_code: c }, null);
     if (!res.ok || !data) throw new TechbayError(msgOf(data, "로그인하지 못했습니다. 인증번호를 확인해 주세요"));
     const s = mergeCookies({ cookies: {}, shop: String(data.reconditioning_shop_name ?? ""), phone: fmtPhone(p.phone), at: nowIso }, res);
     if (!s.cookies.sessionid) throw new TechbayError("테크베이 로그인 정보를 받지 못했습니다. 다시 해 주세요");
@@ -418,7 +431,7 @@ export function createTechbay(deps: TechbayDeps) {
     }
     // 403 은 '이 주문만 권한 없음'일 수도 있다(대표 2026-12-07 점검 13번): 목록을 한 번 더 불러 봐서 거기서도 막히면 로그인이 끝난 것
     if (res.status === 403) {
-      const probe = await call("GET", "/reconditioning_orders/?status=requested&page=1", null, s);
+      const probe = await call("GET", `${at("list")}?status=requested&page=1`, null, s);
       if (probe.res.status === 401 || probe.res.status === 403) {
         await deps.putSession(null);
         return null;
@@ -437,7 +450,7 @@ export function createTechbay(deps: TechbayDeps) {
     const list: Record<string, unknown>[] = [];
     const seen = new Set<string>();
     for (let page = 1; page <= 10; page++) {
-      const r = await authed(`/reconditioning_orders/?status=${listStatus}&page=${page}`);
+      const r = await authed(`${at("list")}?status=${listStatus}&page=${page}`);
       if (!r) return { connected: false, rows: [] };
       const bad = techbayListShape(r.data);
       if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 목록 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
@@ -455,7 +468,7 @@ export function createTechbay(deps: TechbayDeps) {
     for (const o of list) {
       const hashId = String(o.hash_id);
       if (skip(hashId, o)) continue;
-      const d = await authed(`/reconditioning_orders/${hashId}/`);
+      const d = await authed(at("order", { id: hashId }));
       if (!d) return { connected: false, rows: [] };
       const bad = techbayDetailShape(d.data);
       if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 상세 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
@@ -469,7 +482,7 @@ export function createTechbay(deps: TechbayDeps) {
   async function listBrief(listStatus: TechbayListStatus): Promise<{ id: string; plate: string; at: string; mark: string }[] | null> {
     const out: { id: string; plate: string; at: string; mark: string }[] = [];
     for (let page = 1; page <= 10; page++) {
-      const r = await authed(`/reconditioning_orders/?status=${listStatus}&page=${page}`);
+      const r = await authed(`${at("list")}?status=${listStatus}&page=${page}`);
       if (!r) return null;
       const bad = techbayListShape(r.data);
       if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 목록 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
@@ -491,7 +504,7 @@ export function createTechbay(deps: TechbayDeps) {
 
   /** 주문 하나를 다시 읽기(로그인 없으면 null) — 입고 시작 때 요청 항목이 바뀌었는지 보려고 */
   async function order(hashId: string): Promise<TechbayOrder | null> {
-    const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+    const d = await authed(at("order", { id: hashId }));
     if (!d) return null;
     const bad = techbayDetailShape(d.data);
     if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 상세 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
@@ -510,13 +523,13 @@ export function createTechbay(deps: TechbayDeps) {
   }
   /** 주문 하나의 지금 상태와 결과보고서 결과 수(로그인 없으면 null) */
   async function orderReport(hashId: string): Promise<{ state: TechbayState; report: ResultCounts } | null> {
-    const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+    const d = await authed(at("order", { id: hashId }));
     if (!d) return null;
     const det = (d.data ?? {}) as Record<string, unknown>;
     return { state: pickTechbayState(det), report: resultCounts(det) };
   }
   async function orderState(hashId: string): Promise<TechbayState | null> {
-    const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+    const d = await authed(at("order", { id: hashId }));
     if (!d) return null;
     return pickTechbayState((d.data ?? {}) as Record<string, unknown>);
   }
@@ -524,7 +537,7 @@ export function createTechbay(deps: TechbayDeps) {
   /** 그쪽 앱의 '입고 완료'를 누른 것과 같게 한다. 이미 입고완료(또는 상품화완료)면 보내지 않는다.
    *  로그인이 없거나 끝났으면 null. 보낸 뒤 다시 읽은 상태를 돌려준다 */
   async function completeReception(hashId: string): Promise<{ sent: boolean; state: TechbayState } | null> {
-    const path = `/reconditioning_orders/${encodeURIComponent(hashId)}/`;
+    const path = at("order", { id: hashId });
     const d = await authed(path);
     if (!d) return null;
     const det = (d.data ?? {}) as Record<string, unknown>;
@@ -532,7 +545,7 @@ export function createTechbay(deps: TechbayDeps) {
     if (before.status === "reception_completed" || before.status === "completed") return { sent: false, state: before };
     if (before.status !== "requested") throw new TechbayError(`테크베이 주문이 '${before.label || "알 수 없는 상태"}'라 입고 완료를 보낼 수 없습니다`);
     if (det.revision === undefined || det.revision === null) throw new TechbayError("테크베이 주문의 판(revision)을 읽지 못해 입고 완료를 보내지 않았습니다");
-    const r = await authed(`${path}complete_reception/`, "POST", { revision: det.revision });
+    const r = await authed(at("reception", { id: hashId }), "POST", { revision: det.revision });
     if (!r) return null;
     // 보낸 뒤 다시 읽기만 실패하면 보낸 것으로 본다(점검 14번: '못 보냄'으로 잘못 보이지 않게)
     const after = await authed(path).catch(() => null);
@@ -543,7 +556,7 @@ export function createTechbay(deps: TechbayDeps) {
 
   /** 주문 상세 그대로(로그인 없으면 null) — 결과보고서 보내기 전에 판(revision)·항목을 읽는다 */
   async function orderRaw(hashId: string): Promise<Record<string, unknown> | null> {
-    const d = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`);
+    const d = await authed(at("order", { id: hashId }));
     if (!d) return null;
     const bad = techbayDetailShape(d.data);
     if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 상세 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
@@ -555,7 +568,7 @@ export function createTechbay(deps: TechbayDeps) {
    * 로그인이 없으면 null, 되면 그쪽 파일 번호
    */
   async function uploadResultMedia(orderHash: string, fileName: string, kind: "photo" | "video", bytes: Uint8Array, contentType: string, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<string | number | null> {
-    const made = await authed("/car_media_files/", "POST", { reconditioning_order_hash_id: orderHash, file_name: fileName, category: kind === "video" ? "reconditioning_order_item_result_video" : "reconditioning_order_item_result_image" });
+    const made = await authed(at("media"), "POST", { reconditioning_order_hash_id: orderHash, file_name: fileName, category: kind === "video" ? "reconditioning_order_item_result_video" : "reconditioning_order_item_result_image" });
     if (!made) return null;
     const m = (made.data ?? {}) as Record<string, unknown>;
     if (m.id === undefined || m.id === null || typeof m.upload_url !== "string") throw new TechbayShapeError("상품화 앱 사진 올리기 답의 모양이 바뀌었습니다(id·upload_url 없음)");
@@ -569,12 +582,12 @@ export function createTechbay(deps: TechbayDeps) {
     }
     if (!put.ok) throw new TechbayError(`사진 저장소가 올리기를 거절했습니다(${put.status})`);
     const id = m.id as string | number;
-    const done = await authed(`/car_media_files/${encodeURIComponent(String(id))}/complete_upload/`, "POST", {});
+    const done = await authed(at("mediaDone", { id }), "POST", {});
     if (!done) return null;
     const task = ((done.data ?? {}) as Record<string, unknown>).process_task_id;
     if (task === undefined || task === null) return id;
     for (let i = 0; i < 60; i++) {
-      const p = await authed(`/car_media_files/${encodeURIComponent(String(id))}/process/${encodeURIComponent(String(task))}/`);
+      const p = await authed(at("mediaProc", { id, task: String(task) }));
       if (!p) return null;
       const st = String(((p.data ?? {}) as Record<string, unknown>).status ?? ((p.data ?? {}) as Record<string, unknown>).state ?? "").toLowerCase();
       if (/fail|error/.test(st)) throw new TechbayError("상품화 앱이 사진 처리를 못 했습니다");
@@ -586,13 +599,13 @@ export function createTechbay(deps: TechbayDeps) {
 
   /** 결과보고서 저장(상품화 앱 '저장'과 같은 PATCH). 로그인이 없으면 null */
   async function saveResult(hashId: string, body: unknown) {
-    const r = await authed(`/reconditioning_orders/${encodeURIComponent(hashId)}/`, "PATCH", body);
+    const r = await authed(at("order", { id: hashId }), "PATCH", body);
     return r ? true : null;
   }
 
   /** 상품화 완료(상품화 앱 '상품화 완료' 단추와 같은 POST). 로그인이 없으면 null. 보낸 뒤 다시 읽은 상태를 돌려준다 */
   async function completeOrder(hashId: string): Promise<{ sent: boolean; state: TechbayState } | null> {
-    const path = `/reconditioning_orders/${encodeURIComponent(hashId)}/`;
+    const path = at("order", { id: hashId });
     const d = await authed(path);
     if (!d) return null;
     const det = (d.data ?? {}) as Record<string, unknown>;
@@ -602,7 +615,7 @@ export function createTechbay(deps: TechbayDeps) {
     if (before.status === "completed") return { sent: false, state: before };
     if (before.status !== "reception_completed") throw new TechbayError(`상품화 주문이 '${before.label || "알 수 없는 상태"}'라 상품화 완료를 보낼 수 없습니다`);
     if (det.revision === undefined || det.revision === null) throw new TechbayError("상품화 주문의 판(revision)을 읽지 못해 상품화 완료를 보내지 않았습니다");
-    const r = await authed(`${path}complete/`, "POST", completeBody(det));
+    const r = await authed(at("complete", { id: hashId }), "POST", completeBody(det));
     if (!r) return null;
     const after = await authed(path).catch(() => null);
     const state = after ? pickTechbayState((after.data ?? {}) as Record<string, unknown>) : { ...before, status: "completed", label: TB_STATUS.completed };

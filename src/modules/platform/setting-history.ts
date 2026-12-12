@@ -60,6 +60,7 @@ const CFG_LABEL: [string, string, string?][] = [
   ["techbay.link", "테크베이 요청 번호 점검", "/settings/techbay"],
   ["techbay-rsc", "관제시스템", "/settings/techbay?tab=rsc"],
   ["techbay-health", "테크베이 연결 점검 시각", "/settings/techbay"],
+  ["partner-endpoints", "상품화 앱·관제 주소", "/settings/techbay"],
   ["floor-plan", "배치도", "/settings/floor-plan"],
   ["attendance", "출퇴근 장소", "/settings/punch"],
   ["task.assign_roles", "업무지시 할 수 있는 역할", "/settings/permissions"],

@@ -226,8 +226,18 @@ export async function workReportSendTick(db: Db, now = new Date(), f?: typeof fe
       .update(workReport)
       .set({ spState: "queued", spNote: null })
       .where(and(eq(workReport.spState, "failed"), like(workReport.spNote, `%${DUP_REJECT}%`)));
-    const rows = await db.select({ roId: workReport.repairOrderId }).from(workReport).where(eq(workReport.spState, "queued")).limit(3);
-    for (const r of rows) await sendWorkReport(db, r.roId, f, now);
+    // 주소 바뀜 자동 대처(대표 2026-12-12): 주소 문제로 멈춘 동안은 보내지 않고 모아 둔다(두 번 실패로 멈추지 않게).
+    // 주소를 바꾼 직후에는 한 건만 보내 들어간 것을 확인한 뒤 나머지를 보낸다
+    const gate = await (await import("@/modules/partner/endpoint-guard")).sendGate(db);
+    if (gate.held) return;
+    const rows = await db.select({ roId: workReport.repairOrderId }).from(workReport).where(eq(workReport.spState, "queued")).limit(gate.one ? 1 : 3);
+    for (const r of rows) {
+      const got = await sendWorkReport(db, r.roId, f, now);
+      if (gate.one) {
+        if (got === "sent" || got === "more") await (await import("@/modules/partner/endpoint-guard")).sendConfirmed(db);
+        break;
+      }
+    }
   } finally {
     busy = false;
   }

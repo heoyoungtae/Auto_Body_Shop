@@ -114,6 +114,7 @@ export const SKIP_ACTIONS = new Set([
   // 상품화 앱 주문 상태가 저절로 바뀐 기록·매일 연결 점검(자동 작업)
   "portal.state",
   "techbay.health",
+  "partner.endpoint_check",
   // 내 차 수첩: 고객이 스스로 들어오고 보는 기록(직원 업무가 아님)
   "carbook.login",
   "carbook.link",
@@ -597,6 +598,9 @@ export const ACTION_LABEL: Record<string, string> = {
   "portal.import": "테크베이 주문 불러옴",
   "portal.attach": "손으로 받은 상담을 테크베이 주문과 이음",
   "techbay.health_settings": "테크베이 매일 연결 점검 시각 바꿈",
+  "partner.endpoint_settings": "상품화 앱·관제 주소 설정 바꿈",
+  "partner.endpoint_auto": "상품화 앱·관제 주소 자동으로 바꿈",
+  "partner.endpoint_use": "상품화 앱·관제 주소 후보로 바꿈",
   "trade.head": "거래명세서 머리 칸 적음",
   "trade.work": "거래명세서 작업내용 고침",
   "portal.link": "업체 앱 주문번호 이음",
