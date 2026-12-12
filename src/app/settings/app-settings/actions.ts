@@ -40,6 +40,7 @@ export async function saveAppLookAction(form: FormData) {
         install: { display: s("display"), start: s("start"), hint: s("hint") === "1", hintDays: s("hintDays"), askPush: s("askPush") === "1", horn: s("horn") === "1" },
         menu: { order: s("menuOrder"), halfDays: s("menuHalf") },
         panels: { closed: foldList(form), diagAfterWork: s("foldDiag") === "1" },
+        live: { on: s("liveOn") === "1", backupSec: s("liveBackup") },
       }),
     );
   } catch (e) {

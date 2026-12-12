@@ -52,7 +52,22 @@ export type AppLook = {
   menu: MenuRules;
   /** 처음부터 접어 둘 패널(대표 2026-12-06 "모든 패널에 접기") */
   panels: PanelRules;
+  /** 화면 실시간 반영(대표 2026-12-12 "30초면 너무 긴 시간") */
+  live: LiveRules;
 };
+
+/** 실시간 반영: 켜면 다른 기기에서 바꾼 것이 서버 알림으로 바로 보인다. 예비 확인 = 연결이 끊겼을 때 대신 새로 읽는 간격(초) */
+export const LIVE_BACKUP_SEC = [10, 30, 60, 120, 300] as const;
+export type LiveRules = { on: boolean; backupSec: number };
+export const DEFAULT_LIVE: LiveRules = { on: true, backupSec: 60 };
+export function normLive(v: unknown): LiveRules {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return {
+    on: o.on === undefined ? DEFAULT_LIVE.on : o.on === true || o.on === "1",
+    backupSec: LIVE_BACKUP_SEC.includes(Number(o.backupSec) as 60) ? Number(o.backupSec) : DEFAULT_LIVE.backupSec,
+  };
+}
+export const liveBackupLabel = (s: number) => (s < 60 ? `${s}초` : `${s / 60}분`);
 
 /** 설치한 앱이 보이는 방식(manifest display) */
 export const DISPLAYS = { standalone: "앱 창(주소줄 없음)", fullscreen: "전체 화면(상태줄도 숨김)", "minimal-ui": "브라우저처럼(작은 주소줄)" } as const;
@@ -185,6 +200,7 @@ export const DEFAULT_LOOK: AppLook = {
   install: DEFAULT_INSTALL,
   menu: DEFAULT_MENU,
   panels: DEFAULT_PANELS,
+  live: DEFAULT_LIVE,
 };
 
 /** 짧은 이름이 이보다 길면 휴대폰 홈 화면에서 잘린다(막지는 않고 알려만 준다) */
@@ -216,6 +232,7 @@ export function normLook(v: unknown): AppLook {
     install: normInstall(o.install),
     menu: normMenuRules(o.menu),
     panels: normPanels(o.panels),
+    live: normLive(o.live),
   };
 }
 
@@ -273,6 +290,8 @@ export function lookDiff(a: AppLook, b: AppLook): string {
   if (added.length) out.push(`처음 접을 패널 더함 ${added.join("·")}`);
   if (gone.length) out.push(`처음 접을 패널 뺌 ${gone.join("·")}`);
   if (pa.diagAfterWork !== pb.diagAfterWork) out.push(pb.diagAfterWork ? "작업 시작 뒤 손상 진단 접음" : "작업 시작 뒤에도 손상 진단 펼침");
+  if (a.live.on !== b.live.on) out.push(b.live.on ? "실시간 반영 켬" : "실시간 반영 끔");
+  if (a.live.backupSec !== b.live.backupSec) out.push(`예비 확인 ${liveBackupLabel(b.live.backupSec)}마다`);
   return out.join(", ");
 }
 

@@ -25,6 +25,7 @@ import { EstimateWindow } from "./estimate-window";
 import { MineMenu, type MineData, type Punch } from "../mine/mine-menu";
 import { AWAKE_EVENT, AWAKE_KEY, awakeOn } from "../../_keep-awake";
 import { circled } from "@/modules/repair/damage-text";
+import { useLiveRefresh } from "../../_live";
 
 export type TCell = {
   id: string;
@@ -154,6 +155,8 @@ export function TabletScreen(p: {
   /** 휴대폰 출고 배지: 오늘 날짜(서울)·오늘 출고 끝낸 차 수 */
   /** 오늘 날짜·오늘 출고 끝낸 차·오늘 입고 수리 건(대표 2026-12-12 '태블릿에도 오늘 현황') */
   out?: { day: string; done: number; in?: number };
+  /** 실시간 반영(설정 › 앱 설정, 대표 2026-12-12): 다른 기기에서 바꾼 칸이 바로 보임 */
+  live?: { on: boolean; backupSec: number };
   /** 출근해야 칸을 누름(설정): 지금 누르는 사람이 출근 전·퇴근 뒤 */
   blocked?: boolean;
   notice: string | null;
@@ -249,12 +252,9 @@ export function TabletScreen(p: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [msg]);
 
-  // 30초마다 새 값(창이 열려 있으면 기다림)
-  useEffect(() => {
-    if (open) return;
-    const i = setInterval(() => router.refresh(), 30_000);
-    return () => clearInterval(i);
-  }, [open, router]);
+  // 실시간 반영(대표 2026-12-12 "30초면 너무 긴 시간"): 다른 기기에서 칸이 바뀌면 서버가 바로 알려 이 화면만 조용히 다시 받음
+  // (깜빡임·스크롤 이동 없음). 창이 열려 있으면 닫힐 때 한 번에. 끊겼으면 예비 간격마다
+  useLiveRefresh({ on: p.live?.on ?? true, backupSec: p.live?.backupSec ?? 60, paused: !!open });
 
   // 손 안 대면 이름 풀림(설정 분)
   useEffect(() => {

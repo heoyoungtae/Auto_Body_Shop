@@ -883,6 +883,13 @@
       "when": 1796799780000,
       "tag": "0125_partner_endpoints",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1796799840000,
+      "tag": "0126_live_notify",
+      "breakpoints": true
     }
   ]
 }
