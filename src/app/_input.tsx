@@ -65,7 +65,7 @@ export function Shell({
   fit,
   children,
 }: {
-  /** 칸 폭이 정해져 있음(번호·금액·날짜·고르기 등) — 넓은 화면에서 필요한 폭만 쓰고 옆 칸과 한 줄에 놓인다 */
+  /** 칸 폭이 정해져 있음(번호·금액·날짜·고르기 등) — 넓은 화면에서 필요한 폭만 쓰고 옆 칸과 한 줄에 놓인다(휴대폰은 두 개씩 한 줄) */
   fit?: boolean;
   id: string;
   helpKey: FieldHelpKey;
@@ -80,7 +80,7 @@ export function Shell({
   const name = label ?? h.label;
   return (
     // 칸 하나 = 이름 칸(.fld-label) + 입력 칸(.fld-body). 넓은 화면에서는 globals.css 의 .fld 규칙으로
-    // 이름은 왼쪽 회색 칸, 입력은 오른쪽 칸인 '양식 표' 모양이 되고, 휴대폰에서는 이름이 위에 온다(대표 지시 2026-11-12 "짜임새").
+    // 이름은 왼쪽 회색 칸, 입력은 오른쪽 칸인 '양식 표' 모양이 되고, 휴대폰에서는 같은 상자 위쪽에 작은 이름 띠가 온다(대표 지시 2026-11-12 "짜임새", 2026-12-12 "촘촘히").
     <div className="fld group/field text-sm" data-help={helpKey} data-fit={fit ? "" : undefined}>
       <div className="fld-label flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <label htmlFor={id} className="font-medium">

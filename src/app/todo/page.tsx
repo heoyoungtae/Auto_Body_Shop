@@ -25,12 +25,13 @@ export default async function TodoPage() {
             <Card key={g.w} title={`${WHEN_LABEL[g.w]} ${g.items.length}건`} help={{ kind: "panel", id: `todo.${g.w}` }}>
               <ul className="space-y-2">
                 {g.items.map((t) => (
-                  <li key={t.key} className={`flex flex-wrap items-center justify-between gap-2 rounded-md border border-l-4 border-[var(--line)] px-3 py-2 ${TONE[g.w]}`}>
-                    <div className="min-w-0">
+                  <li key={t.key} className={`flex items-center justify-between gap-2 rounded-md border border-l-4 border-[var(--line)] px-3 py-2 max-sm:px-2 ${TONE[g.w]}`}>
+                    {/* 휴대폰도 단추는 글 오른쪽(대표 2026-12-12 "촘촘하게") — 단추가 아래 줄로 내려가 한 줄을 더 쓰지 않게 */}
+                    <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">{t.what}</p>
                       {t.detail && <p className="text-xs text-[var(--muted)]">{t.detail}</p>}
                     </div>
-                    <Link href={t.href} className={buttonClass(g.w === "late" ? "primary" : "secondary")}>
+                    <Link href={t.href} className={`${buttonClass(g.w === "late" ? "primary" : "secondary")} max-sm:h-10 max-sm:px-3`}>
                       {t.action}
                     </Link>
                   </li>

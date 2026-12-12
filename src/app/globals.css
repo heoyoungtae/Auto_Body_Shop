@@ -526,11 +526,9 @@ table,
    칸 하나 = 회색 이름 칸 + 입력 칸을 한 덩어리 상자로 묶는다.
    다른 칸과 열을 억지로 맞추지 않는다(대표 지적 2026-11-12 "다른 레이블과 꼭 정렬할 필요가 없다").
    폭이 정해진 칸(data-fit: 번호·금액·날짜·고르기·보기 단추 묶음)은 필요한 폭만 쓰고 한 줄에 이어 붙으며, 자리가 모자라면 다음 줄로 간다.
-   폭이 정해지지 않은 칸(긴 글·여러 줄)은 한 줄을 다 쓴다. 휴대폰에서는 이름이 위, 입력이 아래. */
-.fld-label {
-  margin-bottom: 0.375rem;
-}
-@media (min-width: 640px) {
+   폭이 정해지지 않은 칸(긴 글·여러 줄)은 한 줄을 다 쓴다.
+   휴대폰도 같은 '이름 | 입력' 한 상자(대표 2026-12-12 "휴대폰 화면 촘촘하게"). 예전엔 이름이 위·입력이 아래라 칸마다 두 줄을 썼다. */
+@media all {
   .fld {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -1276,4 +1274,127 @@ section:has(> .fold-head [data-fold-state="closed"]) > .fold-head { margin-botto
 }
 .zebra > tr:nth-child(even of :not([hidden]):not(.hidden)) {
   background: var(--zebra);
+}
+
+/* ── 휴대폰 촘촘하게(대표 2026-12-12 "휴대폰 화면 디자인 최적화를 보기 좋게 촘촘히").
+   폭 640px 아래에서만. 앱 설정 › 화면 모양 '넉넉'을 고르면 예전 그대로. 누르는 칸 높이(44px)와 글자 크기는 줄이지 않는다.
+   줄이는 것: 화면 가장자리·패널 안 여백(양쪽 32px → 20px), 패널 사이 간격, 제목·패널 제목 아래 빈 줄, 입력 칸 이름 칸 폭. */
+@media (max-width: 639px) {
+  :root:not([data-density="roomy"]) {
+    --gap: 0.625rem;
+    main {
+      padding: 0.625rem 0.5rem 1rem;
+    }
+    main section.p-4,
+    main section.p-3 {
+      padding: 0.75rem;
+    }
+    main section > .fold-head {
+      margin-bottom: 0.5rem;
+    }
+    /* 접기 ▾ 단추: 보이는 동그라미는 32px, 누르는 자리는 그대로 40px */
+    main .fold-btn {
+      width: 2rem;
+      height: 2rem;
+      margin-left: -0.375rem;
+    }
+    main .fold-btn::before {
+      content: "";
+      position: absolute;
+      inset: -0.25rem;
+    }
+    main [data-page-help] {
+      row-gap: 0.375rem;
+    }
+    /* 화면 제목 줄: 단추를 제목 오른쪽 같은 줄에(자리가 모자랄 때만 아래 줄), 설명은 그 아래 */
+    main [data-page-help] {
+      align-items: center;
+      column-gap: 0.5rem;
+    }
+    main [data-page-help] > div:first-child {
+      display: contents;
+    }
+    main [data-page-help] > div:first-child > :first-child {
+      flex-basis: 100%;
+      margin-top: -0.25rem;
+    }
+    main [data-page-help] h1 {
+      flex: 1 1 auto;
+      font-size: 1.1875rem;
+    }
+    main [data-page-help] > div:last-child {
+      width: auto;
+      margin-left: auto;
+    }
+    main [data-page-help] > div:first-child > p {
+      order: 3;
+      flex-basis: 100%;
+      margin-top: 0;
+      font-size: 0.8125rem;
+      line-height: 1.35;
+    }
+    main [data-list-bar] {
+      padding: 0.375rem 0.5rem;
+    }
+    /* 조회줄 단추: 상태 탭은 한 줄(넘치면 옆으로 밀기), 높이 40px */
+    main [data-list-bar] nav[aria-label="상태"]:not(:has(> :nth-child(6))) {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    main [data-list-bar] nav :is(a, button).h-11 {
+      height: 2.5rem;
+    }
+    /* 입력 칸: 한 상자 안에 이름 띠(위, 작은 글씨) + 입력(아래). 이름 칸을 왼쪽에 두면 입력 칸이 너무 좁아진다 */
+    .fld {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+    }
+    .fld-label {
+      max-width: none;
+      padding: 0.1875rem 0.5rem;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 0.75rem;
+      line-height: 1.25rem;
+    }
+    .fld-body {
+      padding: 0.25rem;
+    }
+    /* 칸 성격별 폭(style width:…em)은 넓은 화면용. 휴대폰은 상자 폭을 다 쓴다 */
+    .fld-body > :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+      width: 100% !important;
+    }
+    :has(> .fld),
+    .fld-flow,
+    .fld-row,
+    :has(> .fld) > :not(.fld):has(> .fld) {
+      gap: 0.375rem 0.375rem !important;
+    }
+    /* 폭이 정해진 칸(번호·날짜·고르기)은 자리가 되면 두 개씩 한 줄에. 고르기 글이 긴 칸은 제 폭대로 한 줄을 쓴다 */
+    :where(:has(> .fld), .fld-flow, .fld-row, .fld-case, :has(> .fld) > :not(.fld)) > .fld[data-fit] {
+      flex: 1 1 10.5rem !important;
+    }
+    :where(:has(> .fld), .fld-flow, .fld-row, .fld-case, :has(> .fld) > :not(.fld)) > .fld[data-fit]:has(select) {
+      flex: 1 1 auto !important;
+    }
+    /* 고르기 단추·체크 묶음이 든 칸은 한 줄을 다 쓴다 */
+    .fld[data-fit]:has(input[type="checkbox"], input[type="radio"]) {
+      flex-basis: 100% !important;
+    }
+    /* 칸 이름 옆 ? 는 작게(누르는 자리는 그대로 넓다) */
+    .fld-label button[aria-label$="도움말"] {
+      width: 1.25rem;
+      height: 1.25rem;
+      font-size: 0.6875rem;
+    }
+    form fieldset:has(.fld) {
+      padding: 0 0.625rem 0.625rem !important;
+    }
+    form fieldset:has(.fld) > legend {
+      width: calc(100% + 1.25rem);
+      margin: 0 -0.625rem 0.5rem;
+      padding: 0.4375rem 0.625rem !important;
+    }
+  }
 }
