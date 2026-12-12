@@ -111,6 +111,14 @@ export function methodOfWorks(ws: Work[]): { method: "partial" | "paint" | "repl
   return { method, paintScope, withDetach: s.has("detach") && method !== "detach" };
 }
 export const paintsWorks = (ws: Work[]) => ws.includes("paint") || ws.includes("spot");
+/** 작업 체크가 있는 줄의 방법(보고서·규칙용). 결정(외주·안 함)이거나 작업이 없으면 null = 예전 수리 방법을 쓴다.
+ *  forRule: 함께 떼기 규칙의 '경우'처럼 도장 없는 교환을 탈부착만으로 볼 때 */
+export function wayOfWorks(works: string[] | null | undefined, forRule = false): ReturnType<typeof methodOfWorks> | null {
+  if (!works?.length) return null;
+  const ws = tidyWorks(works);
+  const w = methodOfWorks(ws);
+  return forRule && w.method === "replace" && !paintsWorks(ws) ? { ...w, method: "detach" } : w;
+}
 
 // ── 이름·색(설정 값). 화면·서버 모두 method-reg 의 지금 값을 읽는다
 export type WorkLook = Pick<WorkDef, "key" | "name" | "color">;

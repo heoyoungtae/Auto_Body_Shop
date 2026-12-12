@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CAT_RULES, ruleMatches } from "@/modules/repair/line-cat-rules";
 import { rulesFor } from "@/modules/repair/estimate-rules";
-import { DEFAULT_WORK_DEFS, mainWork, methodOfWorks, pieColors, tidyWorks, worksFromMethod, worksOfLines, worksText } from "@/modules/repair/works";
+import { wayOfWorks, DEFAULT_WORK_DEFS, mainWork, methodOfWorks, pieColors, tidyWorks, worksFromMethod, worksOfLines, worksText } from "@/modules/repair/works";
 
 describe("작업 체크 조합", () => {
   it("견적 줄로 작업을 정한다(232오2175 ③: 손으로 넣은 판금 줄 → 판금·도장)", () => {
@@ -58,5 +58,11 @@ describe("작업 체크 조합", () => {
     expect(rulesFor({ part: "l_f_fender", method: "replace" }).length).toBeGreaterThan(0);
     expect(rulesFor({ part: "l_f_fender", method: "replace", works: ["replace"] })).toEqual([]);
     expect(rulesFor({ part: "l_f_fender", method: "paint", works: ["spot"] }).length).toBeGreaterThan(0);
+  });
+  it("보고서·배운 것의 방법은 작업에서: 판금 줄이 있으면 판금+도장, 도장 없는 교환은 규칙에선 탈부착만", () => {
+    expect(wayOfWorks(["detach", "sheet", "paint"])?.method).toBe("partial");
+    expect(wayOfWorks(["detach", "replace"])?.method).toBe("replace");
+    expect(wayOfWorks(["detach", "replace"], true)?.method).toBe("detach");
+    expect(wayOfWorks(null)).toBeNull();
   });
 });

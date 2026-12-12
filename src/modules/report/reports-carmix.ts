@@ -9,13 +9,14 @@ import { BODY_TYPES, type BodyType, bodyOf, partLabel } from "@/modules/repair/b
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { METHODS } from "@/modules/repair/rules";
 import { baseMethod } from "@/modules/repair/method-reg";
+import { wayOfWorks } from "@/modules/repair/works";
 import { loadReportBasis } from "./report-basis";
 import { type Builder, type RChart, type Row, avg, both, m, pct, round1, sum, tsRange } from "./kit";
 
 const ORIGIN: Record<string, string> = { dom: "국산", imp: "수입" };
 // 처리 방법 묶음·그림 부위 수는 설정 › 보고서 기준(report.basis, 대표 2026-12-09)
 
-type Case = { done: boolean; roId: string; roNo: string; body: BodyType; maker: string; model: string; origin: string; total: number; parts: number; labor: number; minutes: number; damages: { part: string; method: string }[]; partLines: { name: string; qty: number; won: number }[] };
+type Case = { done: boolean; roId: string; roNo: string; body: BodyType; maker: string; model: string; origin: string; total: number; parts: number; labor: number; minutes: number; damages: { part: string; method: string; works?: string[] | null }[]; partLines: { name: string; qty: number; won: number }[] };
 
 export const carMixReport: Builder = async (c) => {
   const basis = await loadBasis(c.db);
@@ -61,7 +62,7 @@ export const carMixReport: Builder = async (c) => {
     const roIds = [...new Set(src.map((r) => r.ro.id))];
     const estIds = src.map((r) => r.est).filter((x): x is string => !!x);
     const [dmg, lines, steps] = await Promise.all([
-      c.db.select({ ro: roDamage.repairOrderId, part: roDamage.part, method: roDamage.method }).from(roDamage).where(inArray(roDamage.repairOrderId, roIds)),
+      c.db.select({ ro: roDamage.repairOrderId, part: roDamage.part, method: roDamage.method, works: roDamage.works }).from(roDamage).where(inArray(roDamage.repairOrderId, roIds)),
       estIds.length ? c.db.select({ est: estimateLine.estimateId, name: estimateLine.name, category: estimateLine.category, qty: estimateLine.qty, unit: estimateLine.unitWon, approved: estimateLine.approved }).from(estimateLine).where(inArray(estimateLine.estimateId, estIds)) : Promise.resolve([]),
       c.db.select({ ro: workOrder.repairOrderId, min: workStep.actualMinutes, stat: workStep.stat, rscAuto: workStep.rscAuto }).from(workStep).innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId)).where(inArray(workOrder.repairOrderId, roIds)).then((rows) => rows.filter((s) => !noEval(s))),
     ]);
@@ -145,7 +146,9 @@ export const carMixReport: Builder = async (c) => {
   const partCnt = new Map<string, Map<string, number>>();
   for (const x of a)
     for (const d of x.damages) {
-      const g = METHOD_GROUPS.find(([, ms]) => ms.includes(baseMethod(d.method) as never))?.[0] ?? "기타";
+      // 할 작업 체크가 있으면 작업에서(대표 2026-12-12): 도장만 요청에 판금 줄을 넣은 번호는 판금+도장으로 센다
+      const m = wayOfWorks(d.works)?.method ?? baseMethod(d.method);
+      const g = METHOD_GROUPS.find(([, ms]) => ms.includes(m as never))?.[0] ?? "기타";
       const mm = partCnt.get(d.part) ?? new Map<string, number>();
       mm.set(g, (mm.get(g) ?? 0) + 1);
       partCnt.set(d.part, mm);

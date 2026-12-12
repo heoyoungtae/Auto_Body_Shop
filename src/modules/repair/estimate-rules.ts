@@ -2,7 +2,7 @@
 import { gradeWon, GROUP_LABEL, type LaborCat, laborWon, paintWon, partGroup, type LaborTable, type PaintGrade } from "./labor";
 import { partName, type Issue } from "./rules";
 import { baseMethod } from "./method-reg";
-import { methodOfWorks, paintsWorks, tidyWorks } from "./works";
+import { wayOfWorks } from "./works";
 import { NO_RATE_NOTE, partnerWon, sheetCode, sheetKindOf, type PartnerRates } from "./partner-rate-rules";
 import { sheetWonOf } from "./sheet-grade-rules";
 import { DEFAULT_CALC, type EstimateCalc } from "./estimate-basis";
@@ -319,9 +319,8 @@ export function alsoDetach(d: { part: string; subPart?: string | null; method: s
 /** 이 진단 줄에 걸리는 켜진 규칙들. rate = 이 견적의 업체 단가표(업체 고객 id), 업체 규칙은 그 업체 견적에서만 */
 export function rulesFor(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null; works?: string[] | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null): DetachRule[] {
   // 할 작업 체크가 있으면 작업에서 읽는다(대표 2026-12-12): 도장이 없는 교환(도장된 새 부품)은 도장 때 떼는 규칙에 걸리지 않는다
-  const ws = d.works?.length ? tidyWorks(d.works) : null;
-  const way = ws ? methodOfWorks(ws) : null;
-  const m = way ? (way.method === "replace" && !paintsWorks(ws!) ? "detach" : way.method) : baseMethod(d.method);
+  const way = wayOfWorks(d.works, true);
+  const m = way ? way.method : baseMethod(d.method);
   const scope = way ? way.paintScope : d.paintScope;
   if (!isRuleWhen(m) || smallPartOf(d.subPart, calc)) return [];
   const paints = m !== "detach";
