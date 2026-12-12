@@ -15,6 +15,8 @@ export type LinkPayload = {
   items?: { type: string; content: string; hashId?: string }[];
   /** 관제 요청 항목(짝지을 때 읽은 것) */
   rscItems?: { id: string; content: string }[];
+  /** 관제 파츠 번호 → 그 파츠가 맡은 관제 요청 항목 번호(parts[].order_item_ids, 같은 이름 파츠 구분용, 대표 2026-12-12) */
+  rscPartItems?: Record<string, string[]>;
   /** 입고 뒤 상품화 앱에 새로 생긴 요청 */
   added?: { hashId?: string; content: string; at: string }[];
   live?: { report?: { items?: LinkResult[] } };

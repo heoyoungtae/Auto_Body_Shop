@@ -51,7 +51,7 @@ export type TCar = {
   rsc: boolean;
   colorCode: string | null;
   report: { techbay: boolean; items: number; none: number; media: number; done?: boolean } | null;
-  rows: { part: string; cells: (TCell | null)[] }[];
+  rows: { part: string; /** 같은 이름 파츠가 여럿일 때 그 파츠가 맡은 요청 글 */ tag?: string | null; cells: (TCell | null)[] }[];
 };
 type Worker = { id: string; name: string; skills: string[]; inToday: boolean };
 type Place = { id: string; name: string };
@@ -334,7 +334,7 @@ export function TabletScreen(p: {
   const myCars = p.cars.filter((c) => c.rows.some((r) => r.cells.some((x) => x && ((x.tap !== "none" && x.tap !== "takeover") || x.undo))));
   const words = findWords(q);
   const label = new Map(p.tasks.map((t) => [t.key, t.label]));
-  const found = (c: TCar) => findInCar(words, [c.plate, c.model, c.colorCode].filter(Boolean).join(" "), c.rows.flatMap((r) => r.cells.filter((x): x is TCell => !!x).map((x) => [r.part, label.get(x.process) ?? x.process, x.who].filter(Boolean).join(" ")))).show;
+  const found = (c: TCar) => findInCar(words, [c.plate, c.model, c.colorCode].filter(Boolean).join(" "), c.rows.flatMap((r) => r.cells.filter((x): x is TCell => !!x).map((x) => [r.part, r.tag, label.get(x.process) ?? x.process, x.who].filter(Boolean).join(" ")))).show;
   const list = (me && !all ? myCars : p.cars).filter(found);
   const jump = useJump(list, p.tasks, (text) => setMsg({ ok: true, text }));
   // 이름마다 ●숫자(대표 2026-12-12 "다른 작업자도 이름 옆에 같이 표시"): 그 사람이 지금 작업 중인 칸 수.
@@ -524,7 +524,7 @@ export function TabletScreen(p: {
               <div className="min-w-0 flex-1">
                 <div className="grid items-center gap-1.5" style={{ gridTemplateColumns: `170px repeat(${p.tasks.length}, minmax(0,1fr))` }}>
                   {car.rows.map((r, ri) => (
-                    <Row key={r.part} no={ri + 1} car={car} part={r.part} cells={r.cells} color={color} onTap={onTap} onUndo={(c) => submit("unstart", car, c)} />
+                    <Row key={r.part} no={ri + 1} car={car} part={r.part} tag={r.tag} cells={r.cells} color={color} onTap={onTap} onUndo={(c) => submit("unstart", car, c)} />
                   ))}
                 </div>
               </div>
@@ -852,14 +852,19 @@ function SideButton({ car, me, onOpen }: { car: TCar; me: boolean; onOpen: () =>
   );
 }
 
-function Row({ no, car, part, cells, color, onTap, onUndo }: { no: number; car: TCar; part: string; cells: (TCell | null)[]; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
+function Row({ no, car, part, tag, cells, color, onTap, onUndo }: { no: number; car: TCar; part: string; tag?: string | null; cells: (TCell | null)[]; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
+  // 시작 확인 창 등에 보일 이름: 같은 이름 파츠면 맡은 요청 글까지(대표 2026-12-12)
+  const full = tag ? `${part} · ${tag}` : part;
   return (
     <>
       {/* 앞 작은 원숫자 = 차 안 줄 차례(휴대폰과 같게) */}
-      <b className="truncate text-base">
-        <span className="text-xs font-semibold">{circled(no)}</span> {part}
+      <b className="flex min-w-0 flex-col justify-center text-base leading-tight">
+        <span className="truncate">
+          <span className="text-xs font-semibold">{circled(no)}</span> {part}
+        </span>
+        {tag && <span className="truncate text-xs font-normal text-[var(--muted)]">{tag}</span>}
       </b>
-      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "2px solid var(--line-strong)" }} aria-hidden />))}
+      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={full} c={c} color={color} onTap={onTap} onUndo={onUndo} /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "2px solid var(--line-strong)" }} aria-hidden />))}
     </>
   );
 }
@@ -1196,7 +1201,7 @@ function PhoneBody(p: {
               {/* 칸 크게(휴대폰 점검 2026-12-11): 파츠 이름 열(62px)을 없애고 이름은 줄 위 한 줄로 → 작업 칸이 폭을 다 씀. 열 제목은 맨 위 고정 줄 하나(대표 2026-12-12) */}
               <div className="grid items-center gap-x-1" style={{ gridTemplateColumns: `repeat(${p.tasks.length}, minmax(0,1fr))` }}>
                 {car.rows.map((row, i) => (
-                  <PhoneRow key={row.part} no={i + 1} car={car} part={row.part} cells={row.cells} color={p.color} onTap={p.onTap} onUndo={(c) => p.onUndo(car, c)} />
+                  <PhoneRow key={row.part} no={i + 1} car={car} part={row.part} tag={row.tag} cells={row.cells} color={p.color} onTap={p.onTap} onUndo={(c) => p.onUndo(car, c)} />
                 ))}
               </div>
             </section>
@@ -1228,14 +1233,16 @@ function PhoneBody(p: {
   );
 }
 
-function PhoneRow({ no, car, part, cells, color, onTap, onUndo }: { no: number; car: TCar; part: string; cells: (TCell | null)[]; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
+function PhoneRow({ no, car, part, tag, cells, color, onTap, onUndo }: { no: number; car: TCar; part: string; tag?: string | null; cells: (TCell | null)[]; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
+  const full = tag ? `${part} · ${tag}` : part;
   return (
     <>
-      {/* 파츠 이름 앞 원숫자(대표 2026-12-12): 이 차 안 줄 차례 */}
+      {/* 파츠 이름 앞 원숫자(대표 2026-12-12): 이 차 안 줄 차례. 같은 이름 파츠면 맡은 요청 글을 옆에 */}
       <b className="col-span-full truncate pb-0.5 pt-1 text-sm leading-5">
         <span className="text-[11px] font-semibold">{circled(no)}</span> {part}
+        {tag && <span className="ml-1 text-xs font-normal text-[var(--muted)]">{tag}</span>}
       </b>
-      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} small /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "2px solid var(--line-strong)" }} aria-hidden />))}
+      {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={full} c={c} color={color} onTap={onTap} onUndo={onUndo} small /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "2px solid var(--line-strong)" }} aria-hidden />))}
     </>
   );
 }

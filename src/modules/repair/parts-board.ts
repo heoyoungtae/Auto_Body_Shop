@@ -5,10 +5,10 @@
 import { currentOut } from "./parts-out-rules";
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
+import { rscPartInfo } from "./rsc-part-tags";
 import {
   appUser,
   repairOrder,
-  rscLog,
   vehicle,
   workOrder,
   workStep,
@@ -36,6 +36,8 @@ export type BoardCell = {
   rscAuto: boolean;
   /** 관제 파츠 번호(관제 기록에서). 같은 이름 파츠가 여럿일 때 줄을 나누는 데 쓴다 */
   rscPart?: number | null;
+  /** 그 관제 파츠가 맡은 요청 글(짧게). 같은 이름 파츠가 여럿일 때 줄 옆에 보인다 */
+  rscTag?: string | null;
 };
 export type BoardCar = {
   id: string;
@@ -123,15 +125,8 @@ export async function partsBoard(
         .where(inArray(appUser.id, ids))
     : [];
   const nm = new Map(users.map((u) => [u.id, u.name]));
-  // 관제 작업 번호 → 관제 파츠 번호(같은 이름 파츠 '도어캐치' 2개를 따로 보이게, 대표 2026-12-11)
-  const taskIds = [...new Set(steps.map((s) => s.rscTaskId).filter((x): x is number => x != null))];
-  const partOfTask = new Map<number, number>();
-  if (taskIds.length)
-    for (const r of await db
-      .selectDistinct({ t: rscLog.rscTaskId, p: rscLog.partId })
-      .from(rscLog)
-      .where(and(inArray(rscLog.rscTaskId, taskIds), isNotNull(rscLog.partId))))
-      if (r.t != null && r.p != null) partOfTask.set(r.t, r.p);
+  // 관제 작업 번호 → 관제 파츠 번호·맡은 요청 글(같은 이름 파츠 '기타 부품 #1·#2' 구분, 대표 2026-12-11·12)
+  const rp = await rscPartInfo(db, steps, wos.map((w) => w.roId));
   const rsc = await followedRoIds(
     db,
     wos.map((w) => w.roId),
@@ -156,7 +151,7 @@ export async function partsBoard(
         startedAt: s.startedAt,
         endedAt: s.endedAt,
         rscAuto: s.rscAuto,
-        rscPart: s.rscTaskId != null ? (partOfTask.get(s.rscTaskId) ?? null) : null,
+        ...rp.of(s.rscTaskId),
       })),
   }));
 }

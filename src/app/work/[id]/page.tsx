@@ -1,5 +1,6 @@
 import { damageTags, lineLabeler } from "@/modules/repair/item-link";
-import { STAT_LABEL, type CellStat } from "@/modules/repair/parts-task";
+import { rscPartInfo } from "@/modules/repair/rsc-part-tags";
+import { STAT_LABEL, partRows, type CellStat } from "@/modules/repair/parts-task";
 import { itemLinkOf } from "@/modules/repair/item-link-store";
 import { ItemLinkCard } from "../../repairs/item-link-card";
 import { can } from "@/modules/auth/permissions";
@@ -121,6 +122,13 @@ export default async function WorkOrderPage({
   const linkAll = isTb ? await itemLinkOf(db, w.ro.id) : null;
   const link = linkAll && { ...linkAll, issues: ["ready", "delivered"].includes(w.ro.status) ? linkAll.issues : linkAll.issues.filter((i) => i.at !== "release") };
   const tags = damageTags(damages, isTb);
+  // 같은 이름 관제 파츠(기타 부품 #1·#2·#3)는 관제처럼 번호와 맡은 요청 글로 구분(대표 2026-12-12)
+  const pname = new Map<string, string>();
+  if (parts) {
+    const rp = await rscPartInfo(db, w.steps, [w.ro.id]);
+    for (const r of partRows(w.steps.filter((s) => s.part).map((s) => ({ ...s, ...rp.of(s.rscTaskId) }))))
+      for (const c of r.cells) pname.set(c.id, r.tag ? `${r.name} · ${r.tag}` : r.name);
+  }
   const eqWarn = new Map(
     await Promise.all(
       [
@@ -247,6 +255,7 @@ export default async function WorkOrderPage({
         <div className="space-y-4 xl:col-span-2">
           {parts && (
             <PartsView
+              pname={pname}
               noOf={noOf}
               tagOf={(id) => tags.get(id) ?? ""}
               reqText={new Map((link?.rows ?? []).map((r) => [r.key, r.text]))}
@@ -341,6 +350,7 @@ type Cell = WO["steps"][number];
  * 아무도 안 잡은 칸은 누른 사람이 잡는다. 차례는 알림만. 테크베이 차(관제 따라감)는 관제를 읽어 채워진다
  */
 function PartsView({
+  pname,
   w,
   user,
   boss,
@@ -351,6 +361,8 @@ function PartsView({
   tagOf,
   reqText,
 }: {
+  /** 칸 → 파츠 이름(같은 이름 여럿이면 '기타 부품 #2 · 앞 범퍼 하단 클래딩') */
+  pname: Map<string, string>;
   w: WO;
   user: { id: string; roles: readonly string[] };
   boss: boolean;
@@ -458,7 +470,7 @@ function PartsView({
                       <span aria-hidden className={s.endedAt ? "text-[var(--ok)]" : s.startedAt ? "text-[var(--accent)]" : "text-[var(--muted)]"}>
                         {s.endedAt ? "✓" : s.startedAt ? "▶" : "○"}
                       </span>{" "}
-                      <b>{s.part ?? "차"}</b>
+                      <b>{(pname.get(s.id) ?? s.part ?? "차")}</b>
                       {s.stat && (
                         <span
                           className={`ml-1 rounded px-1 ${s.stat === "rsc_only" ? "bg-[var(--line)] text-[var(--muted)]" : "border border-[var(--line-strong)] text-[var(--muted)]"}`}
@@ -512,7 +524,7 @@ function PartsView({
                           placeholder="고르기"
                           options={movable.map((s) => ({
                             value: s.id,
-                            label: `${s.part ?? "차"}${s.workplaceName ? ` (지금 ${s.workplaceName})` : ""}`,
+                            label: `${(pname.get(s.id) ?? s.part ?? "차")}${s.workplaceName ? ` (지금 ${s.workplaceName})` : ""}`,
                           }))}
                         />
                         <SelectField
@@ -546,7 +558,7 @@ function PartsView({
                           <CheckGroup
                             help="work.fixDetach"
                             name="cells"
-                            options={opts.map((s) => ({ value: s.id, label: `${s.part ?? "차"} ${on === "1" ? "· 관제만" : "· 실제로 뗌"}` }))}
+                            options={opts.map((s) => ({ value: s.id, label: `${(pname.get(s.id) ?? s.part ?? "차")} ${on === "1" ? "· 관제만" : "· 실제로 뗌"}` }))}
                           />
                           <SubmitButton variant="secondary">{on === "1" ? "실제로 뗌" : "관제만으로 되돌리기"}</SubmitButton>
                         </AssistForm>
@@ -572,7 +584,7 @@ function PartsView({
                           .filter((s) => s.endedAt)
                           .map((s) => ({
                             value: s.id,
-                            label: `${s.part ?? "차"} · 끝 ${fmtTime(s.endedAt!)}`,
+                            label: `${(pname.get(s.id) ?? s.part ?? "차")} · 끝 ${fmtTime(s.endedAt!)}`,
                           }))}
                       />
                       <SubmitButton variant="secondary">끝 되돌리기</SubmitButton>
@@ -595,7 +607,7 @@ function PartsView({
                         name="cells"
                         options={left.map((s) => ({
                           value: s.id,
-                          label: s.part ?? "차",
+                          label: (pname.get(s.id) ?? s.part ?? "차"),
                         }))}
                         defaultChecked={left
                           .filter((s) => !s.assignee)
@@ -636,7 +648,7 @@ function PartsView({
                       )
                       .map((s) => (
                         <p key={s.id}>
-                          {s.part ?? "차"}:{" "}
+                          {(pname.get(s.id) ?? s.part ?? "차")}:{" "}
                           {s.checks.length
                             ? `자주 검사 ${s.checks.length}개`
                             : ""}

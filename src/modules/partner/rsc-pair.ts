@@ -12,25 +12,36 @@ import { techbayOrderOfRo, type LinkPayload } from "@/modules/repair/item-link-s
 export async function pairRscItems(db: Db, roId: string, d: RscDetail): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   const items = d.orderItems ?? [];
-  if (!items.length) return out;
   const po = await techbayOrderOfRo(db, roId);
-  const ck = po?.checked as { at: string; by: string; lines: CheckedLine[] } | null;
-  if (!po || !ck?.lines?.length) return out;
+  if (!po) return out;
   const payload = (po.payload ?? {}) as LinkPayload & Record<string, unknown>;
+  // 파츠별 맡은 요청은 짝짓기와 따로 늘 남긴다(작업 보드 '기타 부품 #1 · 뒤 범퍼 클래딩', 대표 2026-12-12)
+  const partItems = d.partItems ? Object.fromEntries(Object.entries(d.partItems).map(([k, v]) => [String(k), v])) : undefined;
+  const listChanged = items.length > 0 && JSON.stringify(payload.rscItems ?? []) !== JSON.stringify(items);
+  const partsChanged = !!partItems && JSON.stringify(payload.rscPartItems ?? {}) !== JSON.stringify(partItems);
+  // 바뀐 칸만 덧붙인다(jsonb ||, 다른 동기화가 쓴 payload 를 덮지 않게)
+  const patch = { ...(listChanged ? { rscItems: items } : {}), ...(partsChanged ? { rscPartItems: partItems } : {}) };
+  const savePatch = async () => {
+    if (!listChanged && !partsChanged) return;
+    const { mergePayload } = await import("./service");
+    await mergePayload(db, po.id, patch);
+  };
+  const ck = po.checked as { at: string; by: string; lines: CheckedLine[] } | null;
+  if (!items.length || !ck?.lines?.length) {
+    await savePatch();
+    return out;
+  }
   const ours = ck.lines.map((l) => ({ key: String(l.no), content: payload.items?.[l.no - 1]?.content ?? l.text }));
   const before = Object.fromEntries(ck.lines.filter((l) => l.rsc).map((l) => [String(l.no), l.rsc as string]));
   const pairs = pairByText(ours, items, before);
   for (const [k, v] of Object.entries(pairs)) out.set(v, Number(k));
   const changed = ck.lines.some((l) => (pairs[String(l.no)] ?? undefined) !== (l.rsc ?? undefined));
-  const listChanged = JSON.stringify(payload.rscItems ?? []) !== JSON.stringify(items);
-  if (changed || listChanged)
+  if (changed)
     await db
       .update(portalOrder)
-      .set({
-        ...(changed ? { checked: { ...ck, lines: ck.lines.map((l) => (pairs[String(l.no)] ? { ...l, rsc: pairs[String(l.no)] } : (({ rsc: _drop, ...rest }) => rest)(l))) } } : {}),
-        ...(listChanged ? { payload: { ...payload, rscItems: items } } : {}),
-      })
+      .set({ checked: { ...ck, lines: ck.lines.map((l) => (pairs[String(l.no)] ? { ...l, rsc: pairs[String(l.no)] } : (({ rsc: _drop, ...rest }) => rest)(l))) } })
       .where(eq(portalOrder.id, po.id));
+  await savePatch();
   return out;
 }
 

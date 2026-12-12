@@ -121,7 +121,7 @@ export function BoardGrid({
           </thead>
           <tbody>
             {cars.map((c, i) => {
-              // 같은 이름 파츠가 여럿이면 '도어캐치 ①·②'로 줄을 나눈다(대표 2026-12-11)
+              // 같은 이름 파츠가 여럿이면 관제처럼 '기타 부품 #1·#2'로 줄을 나누고 맡은 요청 글을 붙인다(대표 2026-12-11·12)
               const parts = partRows(c.cells);
               return (
                 <tr
@@ -152,7 +152,11 @@ export function BoardGrid({
                   <td className="border-t border-[var(--line-strong)] py-1.5 group-data-[odd='1']:bg-[var(--surface-2)]">
                     <div className="flex flex-col gap-1">
                       {parts.map((p) => (
-                        <b key={p.key} className="flex h-9 items-center truncate text-[15px]">{p.name}</b>
+                        <b key={p.key} className="flex h-9 min-w-0 flex-col justify-center text-[15px] leading-tight">
+                          <span className="truncate">{p.name}</span>
+                          {/* 같은 이름 파츠가 여럿이면 그 파츠가 맡은 요청 글(관제 order_item_ids, 대표 2026-12-12) */}
+                          {p.tag && <span className="truncate text-[11px] font-normal text-[var(--muted)]">{p.tag}</span>}
+                        </b>
                       ))}
                     </div>
                   </td>

@@ -1,6 +1,7 @@
 // 작업자용 작업별 인쇄(파츠×작업, 대표 2026-12-05). 작업 지시서가 이 견적의 파츠×작업이면 그 칸(끝난 칸 ✓),
 // 아니면 승인 견적 줄을 같은 기준(설정 › 작업·검사 기준 › 파츠×작업)으로 나눈 칸을 보여 준다.
 import Link from "next/link";
+import { rscPartInfo } from "@/modules/repair/rsc-part-tags";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser, estimateLine, workOrder, workStep } from "@/db/schema";
@@ -58,6 +59,8 @@ export default async function PartsPrint({
           .where(inArray(appUser.id, ids))
       : [];
     const nm = new Map(users.map((u) => [u.id, u.name]));
+    // 같은 이름 관제 파츠(기타 부품 #1·#2·#3)를 줄로 나누고 맡은 요청 글을 붙인다(대표 2026-12-12)
+    const rp = await rscPartInfo(db, steps, [roId]);
     cells = steps
       .filter((s) => s.process !== "rework")
       .map((s) => ({
@@ -67,6 +70,7 @@ export default async function PartsPrint({
         done: !!s.endedAt,
         who: s.endedBy ? (nm.get(s.endedBy) ?? null) : null,
         auto: s.rscAuto,
+        ...rp.of(s.rscTaskId),
       }));
   } else {
     const ids = new Set(workerLines(e).map((l) => l.id));

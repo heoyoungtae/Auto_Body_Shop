@@ -343,12 +343,12 @@ export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events:
 
 /**
  * 파츠 줄 나누기(대표 2026-12-11 "태블릿에 두 번째 도어캐치가 어디 있나"): 같은 이름 파츠가 여럿이면(관제 '도어캐치' 2개 등)
- * 이름으로 한 줄에 묶지 않고 '도어캐치 ①·②'로 줄을 나눈다. 묶는 기준은 관제 파츠 번호(rscPart), 모르면 칸 차례대로
- * 그 작업이 아직 없는 줄에 채운다. 이름이 하나뿐이면 예전처럼 이름 그대로 한 줄.
+ * 이름으로 한 줄에 묶지 않고 줄을 나눈다. 묶는 기준은 관제 파츠 번호(rscPart), 모르면 칸 차례대로 그 작업이 아직 없는 줄에 채운다.
+ * 번호는 관제 화면과 같게 '기타 부품 #1·#2·#3'(관제 파츠 번호 차례, 대표 2026-12-12 10라0363 관제 화면으로 확인),
+ * 줄마다 그 파츠가 맡은 요청 글을 짧게 tag 로 붙인다(칸의 rscTag). 이름이 하나뿐이면 예전처럼 이름 그대로 한 줄.
  */
-export function partRows<T extends { part: string | null; process: string; rscPart?: number | null }>(cells: T[], nameOf: (p: string | null) => string = (p) => p ?? "차 전체") {
+export function partRows<T extends { part: string | null; process: string; rscPart?: number | null; rscTag?: string | null }>(cells: T[], nameOf: (p: string | null) => string = (p) => p ?? "차 전체") {
   const names = [...new Set(cells.map((c) => nameOf(c.part)))].sort((a, b) => partOrder(a) - partOrder(b));
-  const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩";
   return names.flatMap((name) => {
     const mine = cells.filter((c) => nameOf(c.part) === name);
     const rows: { key: number | null; cells: T[] }[] = [];
@@ -362,10 +362,24 @@ export function partRows<T extends { part: string | null; process: string; rscPa
       if (!r) rows.push((r = { key: null, cells: [] }));
       r.cells.push(c);
     }
-    // 줄 차례 = 첫 칸이 나온 차례(작업 지시서 칸 차례)
-    rows.sort((a, b) => mine.indexOf(a.cells[0]) - mine.indexOf(b.cells[0]));
-    return rows.map((r, i) => ({ part: name, name: rows.length > 1 ? `${name} ${CIRCLED[i] ?? i + 1}` : name, key: rows.length > 1 ? `${name}#${i}` : name, cells: r.cells }));
+    // 줄 차례 = 관제 파츠 번호 차례(관제 #번호와 같게), 번호 모르는 줄은 뒤에 칸 차례대로
+    rows.sort((a, b) => (a.key != null && b.key != null ? a.key - b.key : a.key != null ? -1 : b.key != null ? 1 : mine.indexOf(a.cells[0]) - mine.indexOf(b.cells[0])));
+    const many = rows.length > 1;
+    return rows.map((r, i) => ({
+      part: name,
+      name: many ? `${name} #${i + 1}` : name,
+      key: many ? `${name}#${i}` : name,
+      /** 같은 이름이 여럿일 때만: 그 파츠가 맡은 요청 글(짧게) */
+      tag: many ? (r.cells.find((c) => c.rscTag)?.rscTag ?? null) : null,
+      cells: r.cells,
+    }));
   });
+}
+
+/** 관제 요청 글 짧게: "뒤 범퍼 하단 일체형 클래딩(도색) - 한판도색" → "뒤 범퍼 하단 일체형 클래딩" */
+export function rscShort(content: string) {
+  const head = content.split(/\s+-\s+/)[0] ?? content;
+  return head.replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim() || content.trim();
 }
 
 /** 차 한 줄 요약(TV·현황): 파츠마다 지금 하는(없으면 다음) 작업. 예 "앞범퍼 부착·차체 샌딩" */

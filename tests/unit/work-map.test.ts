@@ -136,7 +136,7 @@ describe("같은 이름 파츠 ①·②(107서2553 도어캐치 2개, 대표 202
       cell("d", "도어캐치", "assemble", [], "doing", { rscPart: 2 }),
     ];
     const r = workMapRows(cs, [], [], { detachKinds: DEFAULT_DETACH_KINDS });
-    expect(r.map((x) => x.name)).toEqual(["도어캐치 ①", "도어캐치 ②"]);
+    expect(r.map((x) => x.name)).toEqual(["도어캐치 #1", "도어캐치 #2"]);
     expect(r.map((x) => x.state)).toEqual(["done", "doing"]);
     expect(new Set(r.map((x) => x.key)).size).toBe(2);
   });
