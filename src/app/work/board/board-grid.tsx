@@ -107,7 +107,7 @@ export function BoardGrid({
         <table className="w-full min-w-[60rem] table-fixed border-separate border-spacing-0 text-sm">
           <colgroup>
             <col className="w-44" />
-            <col className="w-24" />
+            <col className="w-[170px]" />
             {tasks.map((t) => (
               <col key={t} />
             ))}
