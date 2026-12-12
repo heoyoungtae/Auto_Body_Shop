@@ -3,10 +3,10 @@
 // hideDetail(정책값 diagnosis.print_hide_detail, 처음 값 1 = 대표 2026-12-04 '위치와 정도는 감춰라'): 위치·정도 칸과 정도 설명·정도별 진하기를 뺀다.
 import type { roDamage } from "@/db/schema";
 import { cellsLabel, type CarLook } from "@/modules/repair/body-map";
-import { DAMAGE_KINDS, damageSeverity, hasSeverityBasis, isUnchecked, methodName, partName, SEVERITY_LABEL } from "@/modules/repair/rules";
+import { DAMAGE_KINDS, damageSeverity, hasSeverityBasis, isUnchecked, partName, SEVERITY_LABEL } from "@/modules/repair/rules";
 import { CarMap } from "./car-map";
 import { PaperPage } from "../_fit-paper";
-import { damageFills, damagePins, MethodLegend, viewOf } from "./damage-map";
+import { damageFills, damagePins, damageText, MethodLegend, viewOf } from "./damage-map";
 
 type Damage = typeof roDamage.$inferSelect;
 const cell = "border border-black px-1.5 py-1";
@@ -49,7 +49,7 @@ export function DamageSheet({ damages, car, docNo, plateNo, carName, kind, hideD
                   {d.sizeCm ? ` ${d.sizeCm}cm` : ""}
                 </td>
                 {!hideDetail && <td className={`${cell} text-center`}>{!isUnchecked(d) && hasSeverityBasis(d) ? SEVERITY_LABEL[damageSeverity(d)] : ""}</td>}
-                <td className={cell}>{methodName(d.method)}</td>
+                <td className={cell}>{damageText(d)}</td>
               </tr>
             );
           })}

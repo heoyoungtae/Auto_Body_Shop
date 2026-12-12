@@ -7,22 +7,11 @@ import { useBackClose } from "@/app/_back-close";
 import type { TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { partName } from "@/modules/repair/rules";
 import { shortModel } from "@/modules/repair/tablet-rules";
-import { methodChoices, methodName, methodRenamed, type BaseMethod } from "@/modules/repair/method-reg";
 import { reqTag } from "@/modules/repair/item-link";
 import { CarMap } from "../../repairs/car-map";
-import { damageFills, damagePins, methodColor } from "../../repairs/damage-map";
+import { damageFills, damagePins, DamageNo, MethodLegend, WorksText } from "../../repairs/damage-map";
 import { estimateLoadAction } from "./actions";
 
-const SHORT: Record<BaseMethod, string> = {
-  partial: "부분 판금+도장",
-  paint: "도장만",
-  replace: "교환+도장",
-  detach: "탈부착",
-  outsource: "외주 진단 후 결정",
-  none: "수리 안 함",
-};
-/** 기본 방법은 짧은 이름, 설정에서 이름을 고쳤거나 더한 방법은 그 이름 */
-const shortOf = (m: string) => (m in SHORT && !methodRenamed(m) ? SHORT[m as BaseMethod] : methodName(m));
 
 export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: string; plate: string; phone?: boolean; onClose: () => void }) {
   const [est, setEst] = useState<TabletEstimate | null>(null);
@@ -50,7 +39,7 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
       {est.paint ? ` · ${est.paint}` : ""}
     </>
   );
-  const map = (phoneLegend: boolean) =>
+  const map = (_phone: boolean) =>
     est && (
       <>
         <CarMap
@@ -64,14 +53,7 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
           canPick={(p) => est.damages.some((d) => d.part === p)}
           label="견적 부위"
         />
-        <div className={`flex flex-wrap text-xs text-[var(--muted)] ${phoneLegend ? "gap-x-2.5 gap-y-1" : "gap-x-3.5 gap-y-1.5"}`}>
-          {methodChoices().map((m) => (
-            <span key={m.key}>
-              <i className="mr-1 inline-block size-3 rounded-[3px] align-[-2px]" style={{ background: m.color }} />
-              {shortOf(m.key)}
-            </span>
-          ))}
-        </div>
+        <MethodLegend noSeverity />
       </>
     );
   // 요N 칸은 업체(테크베이) 요청 번호가 있는 차만(일반 고객 차는 번호 바로 옆에 부위)
@@ -83,7 +65,6 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
       {est.damages.map((d) => {
         const lines = est.lines.filter((l) => l.damageId === d.id);
         const tag = reqTag(d.reqNos);
-        const c = methodColor(d.method);
         return (
           <button
             type="button"
@@ -91,9 +72,7 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
             onClick={() => flash(d.part)}
             className={`grid w-full ${cols} items-start gap-2 border-b border-[var(--line)] py-2.5 text-left ${part === d.part ? "bg-[var(--accent-soft)]" : ""}`}
           >
-            <span className="grid size-[26px] place-items-center rounded-full border-2 border-white font-extrabold text-white" style={{ background: c }}>
-              {d.seq}
-            </span>
+            <DamageNo d={d} seq={d.seq} size={30} />
             {tags && <span>{tag && <span className="mt-0.5 inline-block rounded-full border border-[var(--line-strong)] px-1.5 text-xs text-[#e6e8eb]">{tag}</span>}</span>}
             <span>
               <span className="block">
@@ -101,9 +80,7 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
                   {partName(d.part)}
                   {d.subPart ? ` ${d.subPart}` : ""}
                 </b>{" "}
-                <span className={`font-bold ${phone ? "text-[13px]" : "text-sm"}`} style={{ color: c }}>
-                  {shortOf(d.method)}
-                </span>
+                <WorksText d={d} className={`font-bold ${phone ? "text-[13px]" : "text-sm"}`} />
               </span>
               {lines.map((l, i) => (
                 <span key={i} className={`block leading-normal ${phone ? "text-[13px]" : "text-sm"}`}>

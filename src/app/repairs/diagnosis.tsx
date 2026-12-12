@@ -1,7 +1,7 @@
 // 손상 진단(STD-02 5절) — 수리 건 화면 안의 부분. 줄마다 따로 저장하고, 공장장이 확인하면 견적 대기로 넘어간다.
 import type { roDamage } from "@/db/schema";
 import { type CarLook, cellsLabel, sideOfCells } from "@/modules/repair/body-map";
-import { type BodyMark, damageSeverity, DAMAGE_KINDS, diagnosisIssues, hasSeverityBasis, isUnchecked, methodChoices, methodName, PAINT_LAYERS, partName, SEVERITY_LABEL, TECHBAY_METHOD_REASON } from "@/modules/repair/rules";
+import { type BodyMark, damageSeverity, DAMAGE_KINDS, diagnosisIssues, hasSeverityBasis, isUnchecked, PAINT_LAYERS, partName, SEVERITY_LABEL, TECHBAY_METHOD_REASON } from "@/modules/repair/rules";
 import { AssistForm } from "../_assist";
 import { CheckGroup, NumberField, SelectField, TextAreaField, TextField } from "../_input";
 import { SubmitButton } from "../_submit";
@@ -9,7 +9,8 @@ import { Badge, Card } from "../_ui";
 import { PhotoStrip } from "../photo-strip";
 import { confirmDiagnosisAction, damageAction, removeDamagePhotoAction, uploadDamagePhotoAction } from "./actions";
 import { CarMap } from "./car-map";
-import { damageFills, damagePins, MethodLegend, methodColor, paintsBody, PriorLegend, priorPins, viewOf } from "./damage-map";
+import { damageFills, damagePins, MethodLegend, PriorLegend, priorPins, viewOf, WorksText } from "./damage-map";
+import { WorkPicker } from "./work-picker";
 import { MethodHint } from "./method-hint";
 import { circled } from "@/modules/repair/damage-text";
 import { PartPicker } from "./part-picker";
@@ -40,30 +41,11 @@ function DamageFields({ d, options, others, extra, car, reqs }: { d?: Damage; op
           ]}
           defaultChecked={[...(d?.crease ? ["crease"] : []), ...(d?.broken ? ["broken"] : []), ...(d?.structural ? ["structural"] : [])]}
         />
-        <CheckGroup
-          help="dmg.extra"
-          name="flags"
-          options={[
-            { value: "inner", label: "안쪽(내판)도 도장" },
-            { value: "detach", label: "탈부착·재조립 함께" },
-          ]}
-          defaultChecked={[...(d?.innerPanel ? ["inner"] : []), ...(d?.withDetach ? ["detach"] : [])]}
-        />
+        <CheckGroup help="dmg.extra" name="flags" options={[{ value: "inner", label: "안쪽(내판)도 도장" }]} defaultChecked={d?.innerPanel ? ["inner"] : []} />
       </div>
       <MethodHint options={options} />
+      <WorkPicker d={d} />
       <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
-        <SelectField help="dmg.method" name="method" defaultValue={d && d.method !== d.suggested ? d.method : ""} placeholder="기준표 제안대로" options={methodChoices(d?.method).map((m) => ({ value: m.key, label: m.name }))} />
-        {/* 도장 범위는 수리 방법 바로 옆(대표 2026-12-02 "부분 도장은 없네?"): 판금+도장·도장만·교환+도장에 쓴다 */}
-        <SelectField
-          help="dmg.paintScope"
-          name="paintScope"
-          required
-          defaultValue={d?.paintScope ?? "full"}
-          options={[
-            { value: "full", label: "한판 도장(판 전체)" },
-            { value: "part", label: "부분 도장(판 단가의 절반)" },
-          ]}
-        />
         <TextField help="dmg.methodReason" name="methodReason" defaultValue={d?.methodReason ?? ""} />
         <SelectField
           help="dmg.calibrate"
@@ -112,13 +94,11 @@ function Summary({ d, tag, showCells }: { d: Damage; tag?: string; showCells: bo
       {d.sizeCm != null && <span className="text-[var(--muted)]">{d.sizeCm}cm</span>}
       {!guess && d.paintLayer !== "none" && <span className="text-[var(--muted)]">{PAINT_LAYERS[d.paintLayer as keyof typeof PAINT_LAYERS]}</span>}
       {!guess && hasSeverityBasis(d) && <span className="text-[var(--muted)]">정도 {SEVERITY_LABEL[damageSeverity(d)]}</span>}
+      {/* 할 작업(대표 2026-12-12 작업 체크 조합): 견적 줄이 기준이라 견적에서 줄을 고치면 저절로 따라감 */}
       <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-2 py-0.5 text-xs font-medium">
-        <span className="size-2.5 rounded-full" style={{ background: methodColor(d.method) }} />
-        {methodName(d.method)}
-        {paintsBody(d.method) && <span className="text-[var(--muted)]">· {d.paintScope === "part" ? "부분 도장" : "한판"}</span>}
+        <WorksText d={d} />
       </span>
       {d.innerPanel && <Badge>안쪽(내판) 포함</Badge>}
-      {d.withDetach && <Badge>탈부착·재조립</Badge>}
       {d.method !== d.suggested && !byRequest(d) && <Badge tone="warn">제안과 다름</Badge>}
       {d.calibrate && <Badge tone="warn">센서 보정</Badge>}
       {guess && <span className="rounded border border-dashed border-[var(--accent)] px-1.5 text-xs text-[var(--accent)]" title="앱이 요청 글·도면으로 채운 줄입니다. 차를 보고 손상 종류·도장 손상을 고른 뒤 '이 줄 저장'을 누르면 빠집니다">진단 전</span>}

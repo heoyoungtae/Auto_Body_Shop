@@ -176,26 +176,21 @@ export async function applyBasisImportAction(form: FormData) {
   redirect(noticeUrl(`${BACK}?tab=history`, `${n}가지를 적용했습니다. 바꾼 이력에 남았습니다`));
 }
 
-// ── 쓰는 수리 방법(대표 2026-12-10 '진행'): 켬·끔·이름·색, 새 방법 더하기·지우기 ──
+// ── 수리 방법(대표 2026-12-12 작업 체크 조합): 작업마다 켬·이름·색, 결정(외주 진단·수리 안 함) 켬·이름·색 ──
 export async function saveMethodsAction(form: FormData) {
   const user = await requireUser();
   const back = `${BACK}?tab=methods`;
   const s = (k: string) => String(form.get(k) ?? "");
   const keys = form.getAll("keys").map(String);
-  const adding = s("op") === "add";
-  const remove = s("remove") || null;
-  let msg = "수리 방법을 저장했습니다. 끈 방법은 고르는 목록·범례에서 빠지고, 이미 넣은 진단 줄은 그대로 보입니다";
+  const wkeys = form.getAll("wkeys").map(String);
   try {
     const { saveMethods } = await import("@/modules/repair/method-store");
     await saveMethods(await getDb(), user, {
       edits: keys.map((k) => ({ key: k, name: s(`name_${k}`), color: s(`color_${k}`), on: form.get(`on_${k}`) === "on" })),
-      add: adding ? { base: s("add_base"), name: s("add_name"), color: s("add_color") } : null,
-      remove,
+      works: wkeys.map((k) => ({ key: k, name: s(`wname_${k}`), color: s(`wcolor_${k}`), on: form.get(`won_${k}`) === "on" })),
     });
-    if (adding) msg = `'${s("add_name").trim()}' 방법을 더했습니다. 진단 줄의 수리 방법에서 고를 수 있습니다`;
-    if (remove) msg = "방법을 지웠습니다";
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl(back, msg));
+  redirect(noticeUrl(back, "수리 방법을 저장했습니다. 끈 작업은 진단의 '할 작업'에서 빠지고, 이미 넣은 진단 줄은 그대로 보입니다"));
 }

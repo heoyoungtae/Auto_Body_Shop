@@ -1,0 +1,50 @@
+// 수리 방법 → 작업 체크 조합(대표 2026-12-12): 견적 줄 → 작업, 예전 방법 → 작업, 작업 → 방법, 나눠 칠함 색
+import { describe, expect, it } from "vitest";
+import { DEFAULT_WORK_DEFS, mainWork, methodOfWorks, pieColors, tidyWorks, worksFromMethod, worksOfLines, worksText } from "@/modules/repair/works";
+
+describe("작업 체크 조합", () => {
+  it("견적 줄로 작업을 정한다(232오2175 ③: 손으로 넣은 판금 줄 → 판금·도장)", () => {
+    expect(worksOfLines([
+      { category: "detach", laborCode: "RI-taillamp" },
+      { category: "sheet", laborCode: null },
+      { category: "paint", laborCode: "PNT-quarter" },
+    ])).toEqual(["detach", "sheet", "paint"]);
+  });
+  it("도장된 새 부품 교환(10라0363 ③)은 교환·탈부착만, 도장 없음", () => {
+    expect(worksOfLines([{ category: "detach", laborCode: "RI-molding" }, { category: "part", laborCode: null }])).toEqual(["detach", "replace"]);
+  });
+  it("교환 탈부착(RR-)은 교환에 들어 있어 세지 않고, 범퍼 오버홀은 공임 코드로 나눈다", () => {
+    expect(worksOfLines([{ category: "detach", laborCode: "RR-bumper" }, { category: "part", laborCode: null }, { category: "paint", laborCode: "PNT-bumper" }])).toEqual(["replace", "paint"]);
+    expect(worksOfLines([{ category: "bumper", laborCode: "SHT-bumper" }, { category: "bumper", laborCode: "PNT-bumper" }, { category: "bumper", laborCode: "RI-bumper" }])).toEqual(["detach", "sheet", "paint"]);
+  });
+  it("작은 부품 한판 도장은 구분이 '부분도색'이어도 도장, 부분 도장은 이름·SPOT 코드로, 재료비는 따라간다", () => {
+    expect(worksOfLines([{ category: "detach", laborCode: "RI-molding" }, { category: "spot", laborCode: "PNT-molding", name: "뒷범퍼(클래딩) 도장" }])).toEqual(["detach", "paint"]);
+    expect(worksOfLines([{ category: "spot", laborCode: "PNT-bumper", name: "앞범퍼 부분 도장" }, { category: "spot", laborCode: "MAT-bumper", name: "앞범퍼 도장 재료비" }])).toEqual(["spot"]);
+    expect(worksOfLines([{ category: "spot", laborCode: "SPOT-bumper", name: "앞범퍼 부분 도장" }])).toEqual(["spot"]);
+    expect(worksOfLines([{ category: "spot", laborCode: null, name: "손으로 넣은 부분도색" }])).toEqual(["spot"]);
+  });
+  it("기타 줄만 있으면 작업을 바꾸지 않는다(null), 한판 도장이 있으면 부분 도장은 뺀다", () => {
+    expect(worksOfLines([{ category: "etc", laborCode: null }])).toBeNull();
+    expect(tidyWorks(["spot", "paint"])).toEqual(["paint"]);
+  });
+  it("예전 수리 방법 → 작업", () => {
+    expect(worksFromMethod({ method: "partial", paintScope: "full" })).toEqual(["sheet", "paint"]);
+    expect(worksFromMethod({ method: "paint", paintScope: "part", withDetach: true })).toEqual(["detach", "spot"]);
+    expect(worksFromMethod({ method: "replace" })).toEqual(["replace", "paint"]);
+    expect(worksFromMethod({ method: "replace" }, true)).toEqual(["detach", "replace"]);
+    expect(worksFromMethod({ method: "outsource" })).toEqual([]);
+  });
+  it("작업 → 견적 줄을 만드는 방법·도장 범위·함께 탈부착", () => {
+    expect(methodOfWorks(["detach", "sheet", "paint"])).toEqual({ method: "partial", paintScope: "full", withDetach: true });
+    expect(methodOfWorks(["replace"])).toEqual({ method: "replace", paintScope: "full", withDetach: false });
+    expect(methodOfWorks(["spot"])).toEqual({ method: "paint", paintScope: "part", withDetach: false });
+    expect(methodOfWorks(["detach"])).toEqual({ method: "detach", paintScope: "full", withDetach: false });
+  });
+  it("나눠 칠함: 탈부착은 혼자일 때만 색, 딱지 글은 작업을 '·'로 잇는다", () => {
+    const d = DEFAULT_WORK_DEFS;
+    expect(pieColors(["detach"], d)).toEqual(["#4f8a3c"]);
+    expect(pieColors(["detach", "sheet", "paint"], d)).toEqual(["#e08a1e", "#0b84c6"]);
+    expect(worksText(["sheet", "paint"], d)).toBe("판금·도장");
+    expect(mainWork(["detach", "sheet", "paint"])).toBe("sheet");
+  });
+});

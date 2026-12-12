@@ -44,6 +44,7 @@ import { bodyOf, cleanCells, isView, shapeOf, sideCell, viewsOf } from "./body-m
 import { checkedLines, checkedRework, needsTechbayCheck, settleTechbayLine, techbayGaps } from "@/modules/partner/techbay-check";
 import type { LineItem, OurMethod } from "@/modules/partner/techbay-items";
 import { noteAppPhoto } from "./photo-meta";
+import { methodOfWorks, tidyWorks } from "./works";
 
 export class RepairError extends UserError {}
 /** 입고 전에 테크베이 작업 내용 확인 화면으로 보낸다 */
@@ -389,6 +390,8 @@ export type DamageInput = {
   structural: boolean;
   /** 비우면 기준표 제안을 쓴다 */
   method?: string;
+  /** 할 작업 체크(works.ts). 주면 수리 방법·도장 범위·함께 탈부착을 여기서 정한다(대표 2026-12-12). 결정(외주·수리 안 함)이면 무시 */
+  works?: string[];
   methodReason?: string;
   /** 안 주면 차량 수리 사양으로 판단 */
   calibrate?: boolean;
@@ -583,7 +586,11 @@ export async function saveDamage(db: Db, actor: { id: string; roles: Role[] }, r
   if (!isPaintLayer(input.paintLayer)) throw new RepairError("도장 손상 범위를 골라 주세요");
   if (input.sizeCm != null && (input.sizeCm < 0 || input.sizeCm > 500)) throw new RepairError("크기는 0~500cm로 적어 주세요");
   const s = suggestMethod({ kind: input.kind, paintLayer: input.paintLayer as PaintLayer, crease: input.crease, broken: input.broken, structural: input.structural, sizeCm: input.sizeCm });
-  const method: Method = input.method && isMethod(input.method) ? input.method : s.method;
+  // 작업 체크가 있으면 작업에서 방법을 정하고(결정이 아닐 때), 없으면 고른 방법이나 기준표 제안
+  const decided = input.method === "outsource" || input.method === "none";
+  const ws = !decided && input.works ? tidyWorks(input.works) : [];
+  const fromWorks = ws.length ? methodOfWorks(ws) : null;
+  const method: Method = fromWorks ? fromWorks.method : input.method && isMethod(input.method) ? input.method : s.method;
   const reason = clean(input.methodReason);
   if (method !== s.method && !reason) throw new RepairError(`기준표 제안(${methodName(s.method)})과 다른 방법을 골랐습니다. 사유를 적어 주세요`);
   const [v] = await db.select({ options: vehicle.options }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
@@ -603,9 +610,11 @@ export async function saveDamage(db: Db, actor: { id: string; roles: Role[] }, r
     suggested: s.method,
     methodReason: method === s.method ? null : reason,
     calibrate: input.calibrate ?? !!needsCalibration(input.part, v?.options ?? []),
-    paintScope: input.paintScope === "part" ? "part" : "full",
+    paintScope: fromWorks ? fromWorks.paintScope : input.paintScope === "part" ? "part" : "full",
     innerPanel: !!input.innerPanel,
-    withDetach: !!input.withDetach,
+    withDetach: fromWorks ? fromWorks.withDetach : !!input.withDetach,
+    // 작업 칸: 체크했으면 그대로, 결정이면 비움, 체크 칸이 없던 양식(예전·자동)은 그대로 둔다
+    ...(fromWorks ? { works: ws } : decided || input.works ? { works: null } : {}),
     note: clean(input.note),
     ...(input.reqNos ? { reqNos: [...new Set(input.reqNos)].sort((a, b) => a - b).slice(0, 30) } : {}),
     // 사람이 저장했으니 이제 진단한 값이다('진단 전' 딱지가 빠지고 종류·도장 손상·정도가 보인다)
@@ -621,7 +630,7 @@ export async function saveDamage(db: Db, actor: { id: string; roles: Role[] }, r
     await db.insert(roDamage).values({ ...values, repairOrderId: roId, seq: n + 1, createdBy: actor.id });
   }
   await db.update(repairOrder).set({ diagnosedBy: actor.id, diagnosedAt: now, updatedAt: now }).where(eq(repairOrder.id, roId));
-  await writeAudit(db, { actorId: actor.id, action: "repair.damage_save", entityType: "repair_order", entityId: r.docNo, after: { part: input.part, method, suggested: s.method } });
+  await writeAudit(db, { actorId: actor.id, action: "repair.damage_save", entityType: "repair_order", entityId: r.docNo, after: { part: input.part, method, suggested: s.method, ...(fromWorks ? { works: ws } : {}) } });
 }
 
 export async function removeDamage(db: Db, actor: { id: string; roles: Role[] }, roId: string, damageId: string) {

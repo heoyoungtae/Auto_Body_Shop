@@ -3,8 +3,9 @@ import { TV_STATES } from "@/modules/dashboard/tv-rules";
 import type { roDamage } from "@/db/schema";
 import { cellsLabel, isView, shownView } from "@/modules/repair/body-map";
 import { type BodyMark, damageSeverity, MARK_KINDS, partLabel, partName } from "@/modules/repair/rules";
-import { baseMethod, methodChoices, methodColorOf, methodName } from "@/modules/repair/method-reg";
-import { type MapFill, type MapPin, PinIcon } from "./car-map";
+import { baseMethod, methodChoices, methodColorOf, methodName, workDefsNow } from "@/modules/repair/method-reg";
+import { decisionOf, mainWork, pieColors, type Work, worksOf, worksText } from "@/modules/repair/works";
+import { type MapFill, type MapPin, PinIcon, PinPie } from "./car-map";
 
 type Damage = typeof roDamage.$inferSelect;
 
@@ -19,10 +20,64 @@ export const paintsBody = (m: string) => {
   return b === "partial" || b === "paint" || b === "replace";
 };
 /** 부분 도장 줄인가(판 단가의 절반, 대표 2026-12-01). 그림에서는 마름모 기호로 한판과 가른다 */
-export const isPartPaint = (d: Pick<Damage, "method" | "paintScope">) => paintsBody(d.method) && d.paintScope === "part";
+export const isPartPaint = (d: Pick<Damage, "method" | "paintScope"> & { works?: string[] | null }) => (d.works?.length ? d.works.includes("spot") : paintsBody(d.method) && d.paintScope === "part");
+
+// ── 작업 체크 조합(대표 2026-12-12): 수리 방법 = 작업(탈부착·판금·교환·도장·부분 도장)을 이어 붙인 것, 견적 줄이 기준
+type WorkD = Pick<Damage, "method" | "paintScope" | "withDetach" | "subPart"> & { works?: string[] | null };
+/** 진단 줄의 작업(저장된 작업 칸, 없으면 예전 수리 방법) */
+export const damageWorks = (d: WorkD): Work[] => worksOf(d);
+/** 딱지 글: '판금·도장', 결정이면 결정 이름(외주 진단 후 결정·수리 안 함) */
+export const damageText = (d: WorkD) => {
+  const dec = decisionOf(d);
+  return dec ? methodName(dec) : worksText(damageWorks(d), workDefsNow());
+};
+/** 넓은 칠 한 색: 가장 큰 작업 색(교환 > 판금 > 도장 > 부분 도장 > 탈부착), 결정이면 결정 색 */
+export const damageColor = (d: WorkD) => {
+  const dec = decisionOf(d);
+  if (dec) return methodColorOf(dec);
+  const w = mainWork(damageWorks(d));
+  return w ? (workDefsNow().find((x) => x.key === w)?.color ?? methodColorOf(d.method)) : methodColorOf(d.method);
+};
+/** 작업 조각 색(나눠 칠함). 결정이면 null */
+export const damagePie = (d: WorkD) => (decisionOf(d) ? null : pieColors(damageWorks(d), workDefsNow()));
+/** 딱지: 작업마다 제 색 글자를 '·'로 잇는다 */
+export function WorksText({ d, className = "" }: { d: WorkD; className?: string }) {
+  const dec = decisionOf(d);
+  if (dec) return <span className={className} style={{ color: methodColorOf(dec) }}>{methodName(dec)}</span>;
+  const defs = workDefsNow();
+  const ws = damageWorks(d);
+  if (!ws.length) return <span className={`${className} text-[var(--muted)]`}>작업 없음</span>;
+  return (
+    <span className={className}>
+      {ws.map((w, i) => {
+        const def = defs.find((x) => x.key === w);
+        return (
+          <span key={w}>
+            {i > 0 && <span className="text-[var(--muted)]">·</span>}
+            <span style={{ color: def?.color }}>{def?.name ?? w}</span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+/** 목록 번호(그림 기호와 같은 모양) */
+export function DamageNo({ d, seq, size = 28 }: { d: WorkD; seq: number | string; size?: number }) {
+  const pie = damagePie(d);
+  const dec = decisionOf(d);
+  return (
+    <svg width={size} height={size} viewBox="-14 -14 28 28" aria-hidden className="shrink-0">
+      {pie ? (
+        <PinPie id={`dn-${String(seq)}-${pie.join("").replace(/#/g, "")}`} shape={isPartPaint(d) && !damageWorks(d).includes("paint") ? "diamond" : "circle"} colors={pie} text={String(seq)} />
+      ) : (
+        <PinPie id={`dn-${String(seq)}-dec`} shape="square" colors={[dec ? methodColorOf(dec) : "#8a949b"]} text={String(seq)} />
+      )}
+    </svg>
+  );
+}
 /** 진단 줄 → 그림 칠(수리 방법 색, 정도가 셀수록 진하게) */
 export const damageFills = (list: Damage[], faint = false, flat = false): MapFill[] =>
-  list.map((d) => ({ part: d.part, view: viewOf(d), cells: d.cells, color: faint ? "#8a949b" : methodColor(d.method), strength: faint ? 0.3 : flat ? 0.45 : 0.3 + damageSeverity(d) * 0.15 }));
+  list.map((d) => ({ part: d.part, view: viewOf(d), cells: d.cells, color: faint ? "#8a949b" : damageColor(d), strength: faint ? 0.3 : flat ? 0.45 : 0.3 + damageSeverity(d) * 0.15 }));
 /** 진단 줄 → 번호 기호(고른 칸 가운데, 칸이 없으면 부위 가운데) */
 export const damagePins = (list: Damage[]): MapPin[] =>
   list.flatMap((d) => {
@@ -30,7 +85,9 @@ export const damagePins = (list: Damage[]): MapPin[] =>
     if (!view) return [];
     const cell = d.cells.length ? d.cells[Math.floor(d.cells.length / 2)] : 4;
     const part = isPartPaint(d);
-    return [{ key: d.id, part: d.part, view, cell, color: methodColor(d.method), shape: part ? "diamond" : "circle", text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${cellsLabel(view, d.cells)} · ${methodName(d.method)}${part ? " · 부분 도장" : ""}` }];
+    const pie = damagePie(d);
+    // 나눠 칠함(대표 2026-12-12): 작업 색 조각, 부분 도장은 마름모, 결정(외주·수리 안 함)은 네모
+    return [{ key: d.id, part: d.part, view, cell, color: damageColor(d), pie: pie ?? [damageColor(d)], shape: !pie ? "square" : part ? "diamond" : "circle", text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${cellsLabel(view, d.cells)} · ${damageText(d)}` }];
   });
 
 /** 입고 때 있던 흠(수리 대상 O 말고 D·S·C·R·W) → 회색 네모 글자. 수리 건 화면에서 차체 도면 패널을 빼면서
@@ -60,18 +117,26 @@ export function PriorLegend({ marks }: { marks: BodyMark[] }) {
 
 /** noSeverity: 정도를 감춘 인쇄(정책값 diagnosis.print_hide_detail)에서는 '진할수록 심함' 설명을 뺀다 */
 export function MethodLegend({ noSeverity = false }: { noSeverity?: boolean } = {}) {
+  // 작업 색(켠 것) + 결정(외주 진단·수리 안 함, 켠 것). 번호는 작업 색을 조각으로 나눠 칠함(대표 2026-12-12)
+  const works = workDefsNow().filter((w) => w.on && w.key !== "spot");
+  const decisions = methodChoices().filter((m) => m.key === "outsource" || m.key === "none");
   return (
     <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
-      {/* 켠 방법만(끈 방법은 범례에서 빠짐, 대표 2026-12-10) */}
-      {methodChoices().map((m) => (
+      {works.map((w) => (
+        <span key={w.key} className="inline-flex items-center gap-1">
+          <span className="size-2.5 rounded-sm" style={{ background: w.color }} />
+          {w.name}
+        </span>
+      ))}
+      {decisions.map((m) => (
         <span key={m.key} className="inline-flex items-center gap-1">
-          <span className="size-2.5 rounded-sm" style={{ background: m.color }} />
+          <PinIcon shape="square" color={m.color} size={11} />
           {m.name}
         </span>
       ))}
       <span className="inline-flex items-center gap-1">
-        · <PinIcon shape="diamond" color="var(--muted)" size={11} />
-        마름모는 부분 도장(판 단가 절반), 동그라미는 한판 도장
+        · 번호는 작업 색을 나눠 칠함(탈부착은 혼자일 때만) · <PinIcon shape="diamond" color="var(--muted)" size={11} />
+        마름모는 부분 도장(판 단가 절반)
       </span>
       {!noSeverity && <span>· 칸이 진할수록 손상 정도가 심함(경·중·심)</span>}
     </p>
@@ -107,7 +172,7 @@ export const progressPins = (list: Damage[], prog: Map<string, Prog>, processNam
     const p = prog.get(d.id) ?? { state: "wait" as const, process: null };
     const cell = d.cells.length ? d.cells[Math.floor(d.cells.length / 2)] : 4;
     const now = p.state === "doing" && p.process ? ` · 지금 ${processName(p.process)}` : p.state === "wait" && p.process ? ` · 첫 공정 ${processName(p.process)}` : "";
-    return [{ key: d.id, part: d.part, view, cell, color: PROGRESS[p.state].color, text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${methodName(d.method)} · ${PROGRESS[p.state].label}${now}` }];
+    return [{ key: d.id, part: d.part, view, cell, color: PROGRESS[p.state].color, text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${damageText(d)} · ${PROGRESS[p.state].label}${now}` }];
   });
 
 export function ProgressLegend({ list, prog, processName }: { list: Damage[]; prog: Map<string, Prog>; processName: (p: string) => string }) {
@@ -126,7 +191,7 @@ export function ProgressLegend({ list, prog, processName }: { list: Damage[]; pr
           const p = prog.get(d.id) ?? { state: "wait" as const, process: null };
           return (
             <li key={d.id}>
-              {d.seq}. {partName(d.part, d.subPart)} <span style={{ color: methodColor(d.method) }}>{methodName(d.method)}{isPartPaint(d) ? "(부분)" : ""}</span> — <span style={{ color: p.state === "skip" ? undefined : PROGRESS[p.state].color }}>{PROGRESS[p.state].label}</span>
+              {d.seq}. {partName(d.part, d.subPart)} <WorksText d={d} /> — <span style={{ color: p.state === "skip" ? undefined : PROGRESS[p.state].color }}>{PROGRESS[p.state].label}</span>
               {p.state === "doing" && p.process ? `(${processName(p.process)})` : ""}
             </li>
           );
