@@ -1,7 +1,7 @@
 // 동기화 시간 설정 저장·읽기(대표 2026-12-11). 규칙은 sync-timing-rules.ts, 화면은 설정 › 테크베이 › 동기화 시간.
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig } from "@/db/schema";
+import { appConfig, workDay } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
 import { isBusinessDay } from "@/modules/platform/business-days";
 import { loadShopCalendar } from "@/modules/platform/calendar";
@@ -25,11 +25,29 @@ async function legacyEvery(db: Db): Promise<LegacyEvery> {
   return { spNew: n(of("techbay").watch?.every), rscFill: n(of("techbay-rsc").fill?.every), floor: n(of("floor-plan").alert?.every) };
 }
 
-/** 지금이 근무 시간인가(설정의 시각 + 설정 › 영업일·휴무일) */
+/** 퇴근을 잊은 기록이 밤새 '근무 중'으로 남지 않게: 출근하고 이만큼 지나면 퇴근한 것으로 본다 */
+export const OPEN_PUNCH_HOURS = 16;
+
+/**
+ * 지금이 근무 시간인가(대표 2026-12-12 "근무시간은 모두 퇴근한 시각까지를 봐야 한다").
+ * 오늘 출퇴근 기록이 있으면 기록으로: 아직 퇴근하지 않은 사람이 한 명이라도 있으면 근무 시간, 모두 퇴근했으면 쉬는 시간.
+ * 오늘 아무도 출근을 누르지 않았으면 설정의 시각(영업일 from~to)으로 본다. 쉬는 날에 나와 일해도 기록이 있으면 근무 시간
+ */
 export async function workNow(db: Db, t: SyncTiming, now: Date) {
+  const p = await punchedNow(db, now);
+  if (p !== null) return p;
   const hm = seoulDateTime(now).slice(11, 16);
   if (hm < t.from || hm >= t.to) return false;
   return isWorkTime(t, hm, isBusinessDay(await loadShopCalendar(db), seoulDate(now)));
+}
+
+/** 출퇴근 기록으로 본 근무 중: true=아직 퇴근 안 한 사람 있음, false=오늘 나온 사람이 모두 퇴근, null=오늘 기록 없음(시각으로) */
+export async function punchedNow(db: Db, now: Date): Promise<boolean | null> {
+  const since = new Date(now.getTime() - OPEN_PUNCH_HOURS * 3600_000);
+  const [open] = await db.select({ id: workDay.id }).from(workDay).where(and(isNull(workDay.outAt), gte(workDay.inAt, since))).limit(1);
+  if (open) return true;
+  const [today] = await db.select({ id: workDay.id }).from(workDay).where(eq(workDay.day, seoulDate(now))).limit(1);
+  return today ? false : null;
 }
 
 export async function saveSync(db: Db, actor: { id: string; roles: string[] }, input: Record<string, unknown>) {

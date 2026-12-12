@@ -217,7 +217,7 @@ export async function syncAction(form: FormData) {
   try {
     const { saveSync } = await import("@/modules/partner/sync-timing");
     const pace = (k: string) => ({ work: Number(str(form, `${k}.work`)), off: Number(str(form, `${k}.off`)) });
-    await saveSync(await getDb(), user, { from: str(form, "from"), to: str(form, "to"), spState: pace("spState"), spDetail: pace("spDetail"), rsc: pace("rsc"), spNew: pace("spNew"), rscFill: pace("rscFill"), floor: pace("floor"), batch: Number(str(form, "batch")), slow: str(form, "slow") !== "0" });
+    await saveSync(await getDb(), user, { from: str(form, "from"), to: str(form, "to"), spState: pace("spState"), spDetail: pace("spDetail"), rsc: pace("rsc"), spNew: pace("spNew"), rscFill: pace("rscFill"), floor: pace("floor"), batch: Number(str(form, "batch")), slow: str(form, "slow") !== "0", fast: { rsc: Number(str(form, "fast.rsc")), sp: Number(str(form, "fast.sp")), hour: Number(str(form, "fast.hour")) } });
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }

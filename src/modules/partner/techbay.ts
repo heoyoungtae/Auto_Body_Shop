@@ -623,5 +623,10 @@ export function createTechbay(deps: TechbayDeps) {
     return { sent: true, state };
   }
 
-  return { status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, completeOrder, listIds, listBrief, orderRaw, uploadResultMedia, saveResult };
+  /** 단계별 건수(상품화 앱 화면이 쓰는 가벼운 주소, 인자 없음). 로그인 끊김이면 null. 응답은 뜻을 짐작하지 않고 통째로 비교만 한다 */
+  async function counts(): Promise<{ data: unknown } | null> {
+    return authed(at("counts"));
+  }
+
+  return { counts, status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, completeOrder, listIds, listBrief, orderRaw, uploadResultMedia, saveResult };
 }

@@ -1085,16 +1085,17 @@ export async function inWatchHours(db: Db, w: TechbayWatch | undefined, now: Dat
 }
 
 /** 미니 PC 의 1분 보고 때마다 불린다. 켜져 있고 감시 시간이며 간격이 지났을 때만 읽는다 */
-export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetch) {
+export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetch, force = false) {
   // 입고한 주문 상태 백그라운드 읽기(대표 2026-12-07 점검 7번): 감시 켜기와 따로, 감시 시간 안에 정한 간격마다
-  await techbayStateTick(db, now, f).catch(() => {});
+  await techbayStateTick(db, now, f, force).catch(() => {});
   const w = (await loadConf(db)).watch;
   const st = watchSettingsOf(w);
   if (!st.on) return { ran: false as const, why: "off" };
   if (!(await inWatchHours(db, w, now))) return { ran: false as const, why: "closed" };
   // 간격은 설정 › 테크베이 › 동기화 시간 '상품화 새 주문 감시'(점검 ⑧, 공통 기준 3)
   const t = await loadSync(db);
-  if (!isDue(t, "spNew", await workNow(db, t, now), w?.lastTry, w?.fails ?? 0, now)) return { ran: false as const, why: "wait" };
+  // force: 빠른 확인(fast-sync.ts)이 상품화 건수가 바뀐 것을 봤을 때. 간격은 건너뛰지만 켜기·감시 시간은 그대로 따른다
+  if (!force && !isDue(t, "spNew", await workNow(db, t, now), w?.lastTry, w?.fails ?? 0, now)) return { ran: false as const, why: "wait" };
   await saveWatch(db, { lastTry: now.toISOString() }, null);
   const day = seoulDate(now);
   let list: { id: string; plate: string; at: string }[] | null;
@@ -1173,25 +1174,35 @@ export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetc
   };
 }
 
+/** 빠른 확인(fast-sync.ts)을 해도 되나: 로그인돼 있고, 새 주문 감시가 켜져 있거나 끝나지 않은 주문이 있을 때만 */
+export async function techbayFastReady(db: Db, now = new Date()): Promise<string | null> {
+  const conf = await loadConf(db);
+  if (!conf.sessionEnc) return "로그인 안 됨";
+  if (watchSettingsOf(conf.watch).on && (await inWatchHours(db, conf.watch, now))) return null;
+  return (await techbayHasOpen(db, now)) ? null : "진행 중인 주문 없음";
+}
+
+/** 불러온 테크베이 주문 중 아직 끝나지 않은 것이 있나(상태 읽기·빠른 확인은 이때만) */
+export async function techbayHasOpen(db: Db, now = new Date()) {
+  const open = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.platform, "techbay")).orderBy(desc(portalOrder.createdAt)).limit(200);
+  return open.some((r) => {
+    const l = (r.payload as { live?: PortalLive } | null)?.live;
+    return !liveClosed(l, now);
+  });
+}
+
 /** 입고한 주문 상태 백그라운드 읽기(설정 › 테크베이 › 동기화 시간, 대표 2026-12-11): 로그인돼 있고, 근무 시간·쉬는 시간 간격이 지났고,
  *  아직 끝나지 않은 주문이 있을 때만. 연달아 실패하면 간격을 늘리고(설정) 그날 한 번 대표에게 알린다 */
-async function techbayStateTick(db: Db, now: Date, f?: typeof fetch) {
+async function techbayStateTick(db: Db, now: Date, f?: typeof fetch, force = false) {
   const conf = await loadConf(db);
   const w = conf.watch;
   if (!conf.sessionEnc) return;
   const t = await loadSync(db);
   const work = await workNow(db, t, now);
   const fails = w?.stateFails ?? 0;
-  if (!isDue(t, "spState", work, w?.lastState, fails, now)) return;
+  if (!force && !isDue(t, "spState", work, w?.lastState, fails, now)) return;
   // 불러온 주문 중 아직 상품화 완료(결과보고서 다 읽음)가 아닌 것이 없으면 읽지 않는다(두 곳 읽기 줄이기)
-  const open = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.platform, "techbay")).orderBy(desc(portalOrder.createdAt)).limit(200);
-  if (
-    !open.some((r) => {
-      const l = (r.payload as { live?: PortalLive } | null)?.live;
-      return !liveClosed(l, now);
-    })
-  )
-    return;
+  if (!(await techbayHasOpen(db, now))) return;
   await saveWatch(db, { lastState: now.toISOString() }, null);
   const day = seoulDate(now);
   const failed = async () => {

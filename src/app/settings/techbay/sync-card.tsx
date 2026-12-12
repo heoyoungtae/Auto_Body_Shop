@@ -1,7 +1,8 @@
 // 설정 › 테크베이 › 동기화 시간(대표 2026-12-11 "상호 동기화 시간 기준은 설정에서", "자원을 낭비하지 않도록 바뀐 것만").
 // 상품화 앱·관제를 읽는 간격을 한곳에: 근무 시간·쉬는 시간, 한 번에 읽는 주문 수, 실패하면 간격 늘리기. 줄마다 마지막·다음 읽은 시각.
 import { seoulDateTime } from "@/modules/platform/time";
-import { nextAt, slowed, SYNC_KINDS, SYNC_LABEL, SYNC_MAX, SYNC_MIN, paceNow, type SyncKind, type SyncTiming } from "@/modules/partner/sync-timing-rules";
+import type { FastSide } from "@/modules/partner/fast-sync";
+import { FAST_LIMIT, nextAt, slowed, SYNC_KINDS, SYNC_LABEL, SYNC_MAX, SYNC_MIN, paceNow, type SyncKind, type SyncTiming } from "@/modules/partner/sync-timing-rules";
 import { AssistForm } from "../../_assist";
 import { BareNumber, NumberField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
@@ -11,6 +12,10 @@ import { syncAction } from "./actions";
 export type SyncInfo = {
   t: SyncTiming;
   work: boolean;
+  /** 출퇴근 기록으로 본 근무 중(true 남은 사람 있음, false 모두 퇴근, null 오늘 기록 없음 → 시각으로) */
+  punched: boolean | null;
+  /** 빠른 확인 상태(서버 메모리) */
+  fast: { rsc: FastSide; sp: FastSide };
   now: string;
   sp: { connected: boolean; last: string | null; ok: string | null; fails: number };
   rsc: { on: boolean; last: string | null; ok: string | null; fails: number };
@@ -69,6 +74,35 @@ export function SyncCard({ info, canEdit }: { info: SyncInfo; canEdit: boolean }
               </td>
             </tr>
           ))}
+          {(["rsc", "sp"] as const).map((k) => {
+            const f = info.fast[k];
+            const base = t.fast[k];
+            return (
+              <tr key={`fast-${k}`} className="border-t border-[var(--line)]">
+                <td className="py-1">{k === "rsc" ? "관제 빠른 확인(작업 보드)" : "상품화 빠른 확인(단계별 건수)"}</td>
+                <td>
+                  {canEdit ? (
+                    <BareNumber help={k === "rsc" ? "sync.fastRsc" : "sync.fastSp"} name={`fast.${k}`} label={`${k === "rsc" ? "관제" : "상품화"} 빠른 확인 간격(초)`} min={0} max={FAST_LIMIT[k][1]} required defaultValue={base} unit="초" />
+                  ) : base > 0 ? (
+                    `${base}초마다`
+                  ) : (
+                    "끔"
+                  )}
+                </td>
+                <td className="text-[var(--muted)]">안 함</td>
+                <td>{t2(f.lastOk)}</td>
+                <td className="text-xs">
+                  {f.why ?? (base > 0 ? "확인 중" : "끔")} · 이번 시간 {f.hour.n}/{t.fast.hour}번
+                  {f.lastHit && <> · 바뀜 읽음 {t2(f.lastHit)}</>}
+                  {f.err && (
+                    <span className="ml-1">
+                      <Badge tone="warn">{f.err}</Badge>
+                    </span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
           <tr className="border-t border-[var(--line)] text-[var(--muted)]">
             <td className="py-1">결과보고서 → 상품화 보내기</td>
             <td colSpan={4}>저장한 것·넣은 사진, 1분 안에</td>
@@ -85,7 +119,7 @@ export function SyncCard({ info, canEdit }: { info: SyncInfo; canEdit: boolean }
     <Card title="동기화 시간" help={{ kind: "panel", id: "set.syncTiming" }}>
       <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
         <Badge tone={work ? "ok" : "neutral"}>{work ? "지금 근무 시간" : "지금 쉬는 시간"}</Badge>
-        영업일 {t.from}~{t.to} · 0은 그 시간엔 안 읽음, 그 밖엔 {SYNC_MIN}분 이상
+        {info.punched === true ? "출근해 있는 사람이 있음(모두 퇴근할 때까지 근무 시간)" : info.punched === false ? "오늘 나온 사람 모두 퇴근" : `오늘 출퇴근 기록 없음 → 영업일 ${t.from}~${t.to}`} · 0은 그 시간엔 안 읽음, 그 밖엔 {SYNC_MIN}분 이상
       </p>
       {canEdit ? (
         <AssistForm id="sync-timing" action={syncAction} className="space-y-2 text-sm">
@@ -94,6 +128,7 @@ export function SyncCard({ info, canEdit }: { info: SyncInfo; canEdit: boolean }
             <TextField help="sync.from" name="from" type="time" required defaultValue={t.from} />
             <TextField help="sync.to" name="to" type="time" required defaultValue={t.to} />
             <NumberField help="sync.batch" name="batch" unit="건" min={5} max={200} required defaultValue={t.batch} />
+            <NumberField help="sync.fastHour" name="fast.hour" unit="번" min={FAST_LIMIT.hour[0]} max={FAST_LIMIT.hour[1]} required defaultValue={t.fast.hour} />
             <RadioRow
               help="sync.slow"
               name="slow"
