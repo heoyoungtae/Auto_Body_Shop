@@ -22,6 +22,7 @@ import { punchInAction } from "../../attendance/actions";
 import { EstimateWindow } from "./estimate-window";
 import { MineMenu, type MineData, type Punch } from "../mine/mine-menu";
 import { AWAKE_EVENT, AWAKE_KEY, awakeOn } from "../../_keep-awake";
+import { circled } from "@/modules/repair/damage-text";
 
 export type TCell = {
   id: string;
@@ -361,6 +362,7 @@ export function TabletScreen(p: {
           name={me?.name ?? ""}
           sub={me?.skills.length ? `할 수 있는 작업 ${me.skills.join("·")}` : "작업자"}
           blocked={!!p.blocked}
+          working={p.cars.some((car) => car.rows.some((r) => r.cells.some((c) => c?.state === "now" && c.mine)))}
           onGear={() => setGear(true)}
           color={color}
           onTap={onTap}
@@ -953,6 +955,8 @@ function PhoneBody(p: {
   name: string;
   sub: string;
   blocked: boolean;
+  /** 지금 내가 하는 작업 중 칸이 있음(맨 위 ● 노랑) */
+  working: boolean;
   color: (n: string | null) => string;
   onTap: (car: TCar, c: TCell, part: string) => void;
   onUndo: (car: TCar, c: TCell) => void;
@@ -961,17 +965,26 @@ function PhoneBody(p: {
   onGear: () => void;
 }) {
   const [me, setMe] = useState<null | "home" | "notice" | "tasks">(null);
-  const st = p.punch.open ? `● 출근 ${p.punch.inText}` : p.punch.punched ? `퇴근 ${p.punch.outText ?? ""}` : "출근 전";
+  // 차량번호 거르기(대표 2026-12-12 "돋보기 버튼 숫자패드만 차량번호 거르기"): 숫자만, 번호판 숫자에 들어 있으면 보임
+  const [find, setFind] = useState<string | null>(null);
+  const digits = (find ?? "").replace(/\D/g, "");
+  const cars = digits ? p.cars.filter((c) => c.plate.replace(/\D/g, "").includes(digits)) : p.cars;
   return (
     <>
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--line)] px-3.5" style={{ background: "#0b0d10" }}>
-        <button type="button" onClick={() => setMe("home")} className="flex min-w-0 items-center gap-2" aria-label="내 메뉴·출퇴근">
-          <b className="truncate text-base">{p.name}</b>
-          <span className="shrink-0 text-xs" style={{ color: p.punch.open ? "var(--ok)" : "var(--muted)" }}>
-            {st} ▾
-          </span>
+      {/* 맨 위 줄(대표 2026-12-12): 메뉴 맨 앞 · 이름 앞 ● = 지금 작업 중(노랑)/아님(회색), 출퇴근 시각은 뺌 · 돋보기 · 알림 · ⚙. 바탕은 화면 색을 따름 */}
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-[var(--line)] bg-[var(--surface)] px-1.5">
+        <button type="button" onClick={() => setMe("home")} className="grid size-9 shrink-0 place-items-center text-xl" aria-label="내 메뉴·출퇴근">
+          ☰
         </button>
+        <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.working ? "var(--warn)" : "var(--line-strong)" }} aria-label={p.working ? "작업 중" : "작업 중 아님"} />
+        <b className="min-w-0 truncate pl-1 text-base">{p.name}</b>
         <span className="flex-1" />
+        <button type="button" onClick={() => setFind(find == null ? "" : null)} className={`grid size-9 shrink-0 place-items-center rounded-lg text-xl ${find != null ? "bg-[var(--accent-soft)]" : ""}`} aria-label="차량번호 찾기">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="M15.5 15.5 21 21" />
+          </svg>
+        </button>
         {p.mine.tasks.length > 0 && (
           <button type="button" onClick={() => setMe("tasks")} className="relative grid size-9 place-items-center text-xl" aria-label={`받은 업무지시 ${p.mine.tasks.length}건`}>
             📋
@@ -986,6 +999,24 @@ function PhoneBody(p: {
           ⚙
         </button>
       </div>
+      {find != null && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-2 py-1.5">
+          <input
+            autoFocus
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={find}
+            onChange={(e) => setFind(e.target.value.replace(/\D/g, ""))}
+            placeholder="차량번호 숫자"
+            className="h-10 min-w-0 flex-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface-2)] px-4 text-base tabular-nums select-text"
+            aria-label="차량번호 숫자"
+          />
+          <span className="shrink-0 text-sm text-[var(--muted)]">{cars.length}대</span>
+          <button type="button" onClick={() => setFind(null)} className="grid size-9 shrink-0 place-items-center text-xl text-[var(--muted)]" aria-label="찾기 닫기">
+            ×
+          </button>
+        </div>
+      )}
       {/* 열 제목 고정 줄(대표 2026-12-12 "열 제목을 차마다 두지 않고 상단에 고정"): 원활·주의·정체 바탕색만(입 모양 없음). 좌우 여백 = 차 카드 안쪽 칸 자리(6+1+8px) */}
       {p.cars.length > 0 && (
         <div className="grid shrink-0 items-center gap-x-1 border-b border-[var(--line)] px-[15px] py-1.5" style={{ gridTemplateColumns: `repeat(${p.tasks.length}, minmax(0,1fr))` }}>
@@ -1008,8 +1039,8 @@ function PhoneBody(p: {
             )}
           </div>
         )}
-        {p.cars.length === 0 && <p className="py-12 text-center text-[var(--muted)]">{p.total ? "지금 내가 할 수 있는 차가 없습니다" : "진행 중인 파츠×작업 지시서가 없습니다"}</p>}
-        {p.cars.map((car) => {
+        {cars.length === 0 && <p className="py-12 text-center text-[var(--muted)]">{digits ? `'${digits}'이 들어간 차가 없습니다` : p.total ? "지금 내가 할 수 있는 차가 없습니다" : "진행 중인 파츠×작업 지시서가 없습니다"}</p>}
+        {cars.map((car) => {
           const r = car.report;
           const techbay = r?.techbay ?? car.rsc;
           const left = techbay && r && !r.done ? r.none : 0;
@@ -1050,8 +1081,8 @@ function PhoneBody(p: {
               </div>
               {/* 칸 크게(휴대폰 점검 2026-12-11): 파츠 이름 열(62px)을 없애고 이름은 줄 위 한 줄로 → 작업 칸이 폭을 다 씀. 열 제목은 맨 위 고정 줄 하나(대표 2026-12-12) */}
               <div className="grid items-center gap-x-1" style={{ gridTemplateColumns: `repeat(${p.tasks.length}, minmax(0,1fr))` }}>
-                {car.rows.map((row) => (
-                  <PhoneRow key={row.part} car={car} part={row.part} cells={row.cells} color={p.color} onTap={p.onTap} onUndo={(c) => p.onUndo(car, c)} />
+                {car.rows.map((row, i) => (
+                  <PhoneRow key={row.part} no={i + 1} car={car} part={row.part} cells={row.cells} color={p.color} onTap={p.onTap} onUndo={(c) => p.onUndo(car, c)} />
                 ))}
               </div>
             </section>
@@ -1082,10 +1113,13 @@ function PhoneBody(p: {
   );
 }
 
-function PhoneRow({ car, part, cells, color, onTap, onUndo }: { car: TCar; part: string; cells: (TCell | null)[]; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
+function PhoneRow({ no, car, part, cells, color, onTap, onUndo }: { no: number; car: TCar; part: string; cells: (TCell | null)[]; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
   return (
     <>
-      <b className="col-span-full truncate pb-0.5 pt-1 text-sm leading-5">{part}</b>
+      {/* 파츠 이름 앞 원숫자(대표 2026-12-12): 이 차 안 줄 차례 */}
+      <b className="col-span-full truncate pb-0.5 pt-1 text-sm leading-5">
+        {circled(no)} {part}
+      </b>
       {cells.map((c, i) => (c ? <Cell key={c.id} car={car} part={part} c={c} color={color} onTap={onTap} onUndo={onUndo} small /> : <div key={i} className="h-12 rounded-[9px]" style={{ border: "2px solid var(--line-strong)" }} aria-hidden />))}
     </>
   );
