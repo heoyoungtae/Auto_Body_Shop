@@ -87,6 +87,39 @@ function show(k: string, v: unknown): string {
   if (typeof v === "number") return v.toLocaleString("ko-KR");
   return String(v ?? "");
 }
+/** 시간(소수) → "11시간 50분" */
+function hoursText(h: number): string {
+  const m = Math.round(h * 60);
+  return m % 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m / 60}시간`;
+}
+type Row = { label: string; value: string; wide?: boolean };
+/** 내용 칸: 근태 신청은 같은 날·시각을 한 칸으로 합치고, 0인 일수·내부 번호는 뺀다 */
+function contentRows(data: Record<string, unknown>, hide: (k: string) => boolean): Row[] {
+  const rows: Row[] = [];
+  const leave = typeof data.leaveKind === "string" && isLeaveKind(data.leaveKind) ? LEAVE_KINDS[data.leaveKind] : null;
+  const skip = new Set(["orderedBy"]);
+  if (leave) {
+    skip.add("fromDate").add("toDate").add("fromTime").add("toTime").add("days").add("hours").add("deduct").add("after").add("orderedByName");
+    const d = data as { fromDate?: string; toDate?: string; fromTime?: string; toTime?: string; days?: number; hours?: number; deduct?: number; after?: boolean; orderedByName?: string };
+    rows.push({ label: "근태 종류", value: `${leave.label}${d.after ? " (사후 신청)" : ""}` });
+    rows.push({ label: "날짜", value: d.toDate && d.toDate !== d.fromDate ? `${d.fromDate} ~ ${d.toDate}` : String(d.fromDate ?? "") });
+    if (d.fromTime || d.toTime) {
+      const punch = data.leaveKind === "punch_fix";
+      rows.push({ label: punch ? "출근 · 퇴근" : "시각", value: `${d.fromTime || "—"} ~ ${d.toTime || "—"}` });
+    }
+    if (d.hours) rows.push({ label: "시간", value: hoursText(d.hours) });
+    if (d.days) rows.push({ label: "일수(영업일)", value: `${d.days}일` });
+    if (d.deduct) rows.push({ label: "연차에서 빼는 일수", value: `${d.deduct}일` });
+    if (d.orderedByName) rows.push({ label: "지시한 사람", value: d.orderedByName });
+    skip.add("leaveKind");
+  }
+  for (const [k, v] of Object.entries(data).sort(([a], [b]) => order(a) - order(b))) {
+    if (skip.has(k) || hide(k)) continue;
+    const value = show(k, v);
+    rows.push({ label: FIELD_LABEL[k] ?? k, value, wide: value.length > 40 || value.includes("\n") });
+  }
+  return rows;
+}
 /** jsonb 는 키 순서를 바꾸므로 양식 순서대로 다시 놓는다 */
 const order = (k: string) => {
   const i = Object.keys(FIELD_LABEL).indexOf(k);
@@ -238,18 +271,13 @@ export default async function ApprovalDetail({
           </Card>
 
           <Card title="내용" help={{ kind: "panel", id: "doc.content" }}>
-            <dl className="space-y-3 text-sm">
-              {Object.entries(data)
-                .filter(([k]) => k !== "corrId" && k !== "purge" && !(secKey && (k === "current" || k === "proposed")))
-                .sort(([a], [b]) => order(a) - order(b))
-                .map(([k, v]) => (
-                  <div key={k}>
-                    <dt className="text-xs text-[var(--muted)]">
-                      {FIELD_LABEL[k] ?? k}
-                    </dt>
-                    <dd className="whitespace-pre-wrap">{show(k, v)}</dd>
-                  </div>
-                ))}
+            <dl className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-6 gap-y-2 text-sm">
+              {contentRows(data, (k) => k === "corrId" || k === "purge" || (!!secKey && (k === "current" || k === "proposed"))).map((r) => (
+                <div key={r.label} className={r.wide ? "col-span-full" : ""}>
+                  <dt className="text-xs text-[var(--muted)]">{r.label}</dt>
+                  <dd className="whitespace-pre-wrap">{r.value}</dd>
+                </div>
+              ))}
             </dl>
             {doc.cancelsId && (
               <p className="mt-3 text-sm">
