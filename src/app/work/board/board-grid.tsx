@@ -1,14 +1,16 @@
 // 작업 보드 태블릿 모양(대표 2026-12-11 "태블릿 형식으로 정돈"): 차마다 파츠를 한 줄씩, 작업은 칸으로 나눈 격자.
-// 칸: 끝 = 초록+✓+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸(+기다린 시간), 내가 시작할 수 있는 칸 = 파란 테두리, 공정 없음 = 흐린 빈 칸.
-// 열 제목: 작업 이름 + 원활·주의·정체 입 모양(바탕색은 제목에만). 관제 차 칸은 점선(보기만).
+// 칸: 끝 = 초록+걸린 시간+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸(+기다린 시간), 내가 시작할 수 있는 칸 = 파란 테두리, 공정 없음 = 흐린 빈 칸.
+// 열 제목: 작업 이름, 원활·주의·정체는 제목 바탕색만(입 모양 기호 없음, 대표 2026-12-12). 관제 차 칸은 점선(보기만).
 // 찾기 칸(board-find)이 tr[data-car]·[data-chip]을 보므로 차 하나 = 표 한 줄, 파츠 줄은 칸 안에서 같은 높이로 쌓는다.
 import Link from "next/link";
 import { partRows } from "@/modules/repair/parts-task";
 import { chipAction, type BoardCar, type BoardCell } from "@/modules/repair/parts-board";
 import { cellLevel, type JamLevel } from "@/modules/repair/board-jam";
 import type { JamCfg } from "@/modules/repair/parts-task";
-import { clockText, MOUTH_PATH } from "@/modules/repair/tablet-rules";
+import { clockText } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
+import { seoulDate } from "@/modules/platform/time";
+import { circled } from "@/modules/repair/damage-text";
 import { boardAction } from "./actions";
 import { SideButton } from "./board-report";
 
@@ -26,14 +28,6 @@ const dueText = (d: string | null) => {
   return `${String(m).padStart(2, "0")}-${String(dd).padStart(2, "0")}(${WEEK[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]})`;
 };
 
-function Mouth({ level }: { level: JamLevel }) {
-  return (
-    <svg width={18} height={12} viewBox="0 0 18 12" aria-label={LEVEL_WORD[level]} role="img">
-      <path d={MOUTH_PATH[level]} fill="none" stroke={LEVEL_COLOR[level]} strokeWidth={2.4} strokeLinecap="round" />
-    </svg>
-  );
-}
-
 export function BoardGrid({
   cars,
   tasks,
@@ -45,6 +39,7 @@ export function BoardGrid({
   reports,
   nobody,
   boss = false,
+  today,
 }: {
   cars: BoardCar[];
   tasks: string[];
@@ -59,30 +54,60 @@ export function BoardGrid({
   nobody: string[];
   /** 공장장·대표: 차마다 '⚙ 관리' */
   boss?: boolean;
+  /** 오늘 현황(대표 2026-12-12): 입고·출고(수리 건)·지연·작업 중(작업 보드 차) 대수 */
+  today?: { in: number; out: number; late: number; working: number };
 }) {
   const all = cars.flatMap((c) => c.cells.map((x) => ({ x, a: chipAction(user, x, c.rsc) })));
+  const dayStart = new Date(`${seoulDate(now)}T00:00:00+09:00`);
   const count = {
     now: all.filter(({ x }) => x.startedAt && !x.endedAt).length,
     wait: all.filter(({ x }) => !x.startedAt && !x.endedAt).length,
     can: all.filter(({ x, a }) => a === "start" && !x.startedAt).length,
     done: all.filter(({ x }) => x.endedAt).length,
-    mine: all.filter(({ x }) => x.assignee === user.id && x.startedAt && !x.endedAt).length,
+    mineToday: all.filter(({ x }) => x.assignee === user.id && x.endedAt && x.endedAt >= dayStart).length,
   };
+  // 오늘 현황 배지(휴대폰 맨 위 출고 배지와 같은 색): 0이면 테두리만
+  const flow = today
+    ? [
+        { label: "입고", n: today.in, bg: "#2f6fdb", fg: "#fff", say: "오늘 들어온 수리 건" },
+        { label: "출고", n: today.out, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 처리 끝낸 차" },
+        { label: "지연", n: today.late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
+        { label: "작업 중", n: today.working, bg: NOW_BG, fg: "#2a1a00", say: "지금 작업 중 칸이 있는 차" },
+      ]
+    : [];
   return (
     <>
-      {/* 현황 줄(태블릿 둘째 줄과 같음): 범례 대신 */}
-      <div className="mb-2 flex flex-wrap items-center justify-end gap-x-5 gap-y-1 text-sm text-[var(--muted)]">
-        <span className="inline-flex items-center gap-1.5"><Sq bg={NOW_BG} />작업 중 <b className="text-base" style={{ color: LEVEL_COLOR.warn }}>{count.now}</b></span>
-        <span className="inline-flex items-center gap-1.5"><Sq border="var(--line-strong)" />대기 <b className="text-base text-[var(--text)]">{count.wait}</b></span>
-        <span className="inline-flex items-center gap-1.5"><Sq border="var(--accent)" bg="var(--accent-soft)" />내가 시작할 수 있는 칸 <b className="text-base text-[var(--accent)]">{count.can}</b></span>
-        <span className="inline-flex items-center gap-1.5"><Sq bg="var(--ok-soft)" border="var(--ok)" />끝 <b className="text-base" style={{ color: "var(--ok)" }}>{count.done}</b></span>
-        <span>내가 하는 중 <b className="text-base" style={{ color: LEVEL_COLOR.warn }}>{count.mine}</b></span>
+      {/* 현황 줄(태블릿 둘째 줄과 같은 모양, 대표 2026-12-12): 왼쪽 오늘 현황(대수), 오른쪽 칸 현황 */}
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        {flow.length > 0 && (
+          <>
+            <span className="text-sm font-semibold text-[var(--muted)]">오늘</span>
+            {flow.map((f) => (
+              <span
+                key={f.label}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm font-bold tabular-nums"
+                style={f.n ? { background: f.bg, color: f.fg, borderColor: f.bg } : { borderColor: "var(--line-strong)", color: "var(--muted)" }}
+                title={`${f.say} ${f.n}대`}
+              >
+                {f.label} <span className="text-[17px]">{f.n}</span>
+              </span>
+            ))}
+          </>
+        )}
+        <div className="flex-1" />
+        <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]">
+          <span className="inline-flex items-center gap-1.5"><Sq bg={NOW_BG} />작업 중 <b className="text-[17px]" style={{ color: LEVEL_COLOR.warn }}>{count.now}</b></span>
+          <span className="inline-flex items-center gap-1.5"><Sq border="var(--line-strong)" />대기 <b className="text-[17px] text-[var(--text)]">{count.wait}</b></span>
+          <span>내가 시작할 수 있는 칸 <b className="text-[17px] text-[var(--accent)]">{count.can}</b></span>
+          <span className="inline-flex items-center gap-1.5"><Sq bg="var(--ok-soft)" border="var(--ok)" />끝 <b className="text-[17px]" style={{ color: "var(--ok)" }}>{count.done}</b></span>
+          <span>오늘 끝낸 칸 <b className="text-[17px]" style={{ color: "var(--ok)" }}>{count.mineToday}</b></span>
+        </div>
       </div>
       <div id="parts-board" className="overflow-x-auto">
         <table className="w-full min-w-[60rem] table-fixed border-separate border-spacing-0 text-sm">
           <colgroup>
             <col className="w-44" />
-            <col className="w-24" />
+            <col className="w-[170px]" />
             {tasks.map((t) => (
               <col key={t} />
             ))}
@@ -102,7 +127,6 @@ export function BoardGrid({
                       title={j ? `${LEVEL_WORD[j.level]} · 기다리는 칸 ${j.cells} · 가장 오래 ${clockText(j.maxMin)}(업무 시간만)` : undefined}
                     >
                       <span className="text-sm font-bold">{SHORT[t] ?? processLabel(t)}</span>
-                      {j && <Mouth level={j.level} />}
                     </div>
                     {nobody.includes(t) && (
                       <Link
@@ -151,9 +175,10 @@ export function BoardGrid({
                   </td>
                   <td className="border-t border-[var(--line-strong)] py-1.5 group-data-[odd='1']:bg-[var(--surface-2)]">
                     <div className="flex flex-col gap-1">
-                      {parts.map((p) => (
+                      {parts.map((p, pi) => (
                         <b key={p.key} className="flex h-9 min-w-0 flex-col justify-center text-[15px] leading-tight">
-                          <span className="truncate">{p.name}</span>
+                          {/* 파츠 이름 앞 원숫자 = 이 차 안 줄 차례(태블릿·휴대폰과 같게, 대표 2026-12-12) */}
+                          <span className="truncate"><span className="text-xs font-semibold">{circled(pi + 1)}</span> {p.name}</span>
                           {/* 같은 이름 파츠가 여럿이면 그 파츠가 맡은 요청 글(관제 order_item_ids, 대표 2026-12-12) */}
                           {p.tag && <span className="truncate text-[11px] font-normal text-[var(--muted)]">{p.tag}</span>}
                         </b>
@@ -168,7 +193,7 @@ export function BoardGrid({
                           return x ? (
                             <Cell key={p.key} car={c} c={x} part={p.name} act={chipAction(user, x, c.rsc)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
                           ) : (
-                            <div key={p.key} className="h-9 rounded-lg border border-[var(--line)] opacity-60" aria-hidden />
+                            <div key={p.key} className="h-9 rounded-lg border border-[var(--line-strong)] opacity-80" aria-hidden />
                           );
                         })}
                       </div>
@@ -222,7 +247,8 @@ function Cell({
       : act === "start"
         ? { background: "var(--accent-soft)", border: `2px ${dash} var(--accent)` }
         : { background: "var(--surface)", border: `1.5px ${dash} var(--line-strong)` };
-  const big = c.endedAt ? "✓" : c.startedAt ? clockText((now.getTime() - c.startedAt.getTime()) / 60_000) : wait != null && wait >= 30 ? clockText(wait) : "";
+  // 끝난 칸도 걸린 시간(시작→끝, 태블릿과 같게, 대표 2026-12-12 "체크가 아니라 작업시간"). 시작 없이 끝난 칸(부품 도착 등)은 ✓
+  const big = c.endedAt ? (c.startedAt ? clockText(Math.max(0, (c.endedAt.getTime() - c.startedAt.getTime()) / 60_000)) : "✓") : c.startedAt ? clockText((now.getTime() - c.startedAt.getTime()) / 60_000) : wait != null && wait >= 30 ? clockText(wait) : "";
   const bigColor = c.endedAt ? "var(--ok)" : c.startedAt ? "#2a1a00" : wait != null ? LEVEL_COLOR[cellLevel(wait, jamCfg)] : undefined;
   const label = `${part} ${processLabel(c.process)} ${who ?? ""}`;
   const body = (
