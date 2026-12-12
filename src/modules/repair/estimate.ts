@@ -40,6 +40,8 @@ import { catRankOf } from "./estimate-basis";
 import { canRenumber, loadBasis, renumberDamages } from "./estimate-basis-store";
 import { planSubNos } from "./item-link";
 import { syncWorks, syncWorksRo } from "./work-sync";
+import { wayOfWorks } from "./works";
+import { baseMethod } from "./method-reg";
 import { notifyLinkIssues } from "./item-link-store";
 import { fromWarranty, toWarranty, type Rework } from "./rework-rules";
 
@@ -994,7 +996,9 @@ export async function reworkEstimate(db: Db, actor: Actor, roId: string, drop: s
  * 그 번호에 이 줄이 몇 번 들어갔나. rate 를 주면 그 업체 단가표 견적만
  */
 export async function ruleHistory(db: Db, q: { paint: string; when: string[]; key: string; rate?: string | null }) {
-  const dmg = await db.select({ id: roDamage.id, ro: roDamage.repairOrderId }).from(roDamage).where(and(eq(roDamage.part, q.paint), inArray(roDamage.method, q.when.length ? q.when : ["partial", "paint", "replace"])));
+  // 그 번호의 경우는 할 작업 체크에서(함께 떼기 규칙과 같은 판단, 대표 2026-12-12), 작업이 없으면 예전 수리 방법
+  const when = q.when.length ? q.when : ["partial", "paint", "replace"];
+  const dmg = (await db.select({ id: roDamage.id, ro: roDamage.repairOrderId, method: roDamage.method, works: roDamage.works }).from(roDamage).where(eq(roDamage.part, q.paint))).filter((d) => when.includes(wayOfWorks(d.works, true)?.method ?? baseMethod(d.method)));
   if (!dmg.length) return { cases: 0, withLine: 0 };
   const roIds = [...new Set(dmg.map((d) => d.ro))];
   const ests = await db.select({ id: estimate.id, ro: estimate.repairOrderId, rev: estimate.rev, rate: estimate.rateCustomerId }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), inArray(estimate.status, ["sent", "accepted", "partial", "declined"])));

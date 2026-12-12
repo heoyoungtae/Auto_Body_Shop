@@ -14,6 +14,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { loadRules, loadWords } from "@/modules/partner/techbay-check";
+import { wayOfWorks } from "@/modules/repair/works";
 import { type CheckedLine, defaultDecision, itemLabel, type LineDecision, NOT_OURS, methodIn, REQ_METHOD_LABEL, resolveCheck } from "@/modules/partner/techbay-items";
 import { compileRules } from "@/modules/partner/techbay-rule-set";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
@@ -94,6 +95,8 @@ export function reqSuggestions(cfg: LearnCfg, items: { type: string; content: st
 // ── ② 요청별 견적 줄 ─────────────────────────────────
 /** 견적 줄 열쇠: 기준표 코드가 있으면 코드, 없으면 이름 */
 export const tplKey = (l: { laborCode: string | null; name: string }) => (l.laborCode ? `c:${l.laborCode}` : `n:${textKey(l.name)}`);
+/** 규칙으로 만들기의 '경우': 할 작업 체크가 있으면 작업에서(도장 없는 교환 = 탈부착만), 없으면 예전 수리 방법 */
+const wayOf = (d: { method: string; works?: string[] | null } | undefined) => (d ? (wayOfWorks(d.works, true)?.method ?? d.method) : undefined);
 export type EstTpl = { name: string; category: string; laborCode: string | null; minutes: number; /** 규칙으로 만들기(대표 2026-12-07)용: 그 번호의 부위·수리 방법·금액 */ part?: string; method?: string; won?: number };
 
 export async function estSamples(db: Db): Promise<EstSample[]> {
@@ -110,7 +113,7 @@ export async function estSamples(db: Db): Promise<EstSample[]> {
       const lines = await db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, e.id), eq(estimateLine.approved, true), isNotNull(estimateLine.damageId)));
       const dIds = [...new Set(lines.map((l) => l.damageId!))];
       if (!dIds.length) continue;
-      const dmg = await db.select({ id: roDamage.id, reqNos: roDamage.reqNos, part: roDamage.part, method: roDamage.method }).from(roDamage).where(inArray(roDamage.id, dIds));
+      const dmg = await db.select({ id: roDamage.id, reqNos: roDamage.reqNos, part: roDamage.part, method: roDamage.method, works: roDamage.works }).from(roDamage).where(inArray(roDamage.id, dIds));
       const dmgOf = new Map(dmg.map((d) => [d.id, d]));
       const reqOf = new Map(dmg.filter((d) => Array.isArray(d.reqNos) && d.reqNos.length === 1).map((d) => [d.id, d.reqNos[0]]));
       const byReq = new Map<number, typeof lines>();
@@ -123,7 +126,7 @@ export async function estSamples(db: Db): Promise<EstSample[]> {
       for (const [no, text] of textOf) {
         if (!dmg.some((d) => d.reqNos?.includes(no))) continue;
         const ls = byReq.get(no) ?? [];
-        out.push({ key: textKey(text), keyLabel: text.slice(0, 120), at: c?.at ?? "", tpls: ls.map((l) => ({ k: tplKey(l), label: l.name, payload: { name: l.name, category: l.category, laborCode: l.laborCode, minutes: l.laborMinutes, part: dmgOf.get(l.damageId!)?.part, method: dmgOf.get(l.damageId!)?.method, won: l.laborWon } satisfies EstTpl })) });
+        out.push({ key: textKey(text), keyLabel: text.slice(0, 120), at: c?.at ?? "", tpls: ls.map((l) => ({ k: tplKey(l), label: l.name, payload: { name: l.name, category: l.category, laborCode: l.laborCode, minutes: l.laborMinutes, part: dmgOf.get(l.damageId!)?.part, method: wayOf(dmgOf.get(l.damageId!)), won: l.laborWon } satisfies EstTpl })) });
       }
     }
   }
@@ -145,7 +148,7 @@ export async function catSamples(db: Db): Promise<Sample[]> {
     const ids = ests.slice(i, i + 200).map((e) => e.id);
     const lines = await db.select().from(estimateLine).where(inArray(estimateLine.estimateId, ids));
     const dIds = [...new Set(lines.map((l) => l.damageId).filter((x): x is string => !!x))];
-    const dmg = dIds.length ? await db.select({ id: roDamage.id, part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, paintScope: roDamage.paintScope }).from(roDamage).where(inArray(roDamage.id, dIds)) : [];
+    const dmg = dIds.length ? await db.select({ id: roDamage.id, part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, paintScope: roDamage.paintScope, works: roDamage.works }).from(roDamage).where(inArray(roDamage.id, dIds)) : [];
     const dById = new Map(dmg.map((d) => [d.id, d]));
     for (const l of lines) {
       const cat = normCategory(l.category);
