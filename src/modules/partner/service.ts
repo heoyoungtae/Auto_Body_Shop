@@ -28,6 +28,7 @@ import { UserError } from "@/modules/platform/errors";
 import type { PortalPosted } from "@/db/schema/customer";
 import { syncReqIds } from "@/modules/repair/item-link";
 import type { CheckedLine } from "./techbay-items";
+import { loadEp } from "./endpoint-conf";
 import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TB_KNOWN_STATUS, TechbayError, TechbayShapeError, type ResultItem, type ResultMedia, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
 
 export class PortalError extends UserError {}
@@ -98,11 +99,15 @@ const must = (a: Actor) => {
 };
 
 /** 테크베이 연결 부품. 세션 쿠키는 암호화해 둔다 */
-export async function techbayClient(db: Db, actorId: string | null, f?: typeof fetch) {
+export async function techbayClient(db: Db, actorId: string | null, f?: typeof fetch, over?: { api?: string; paths?: Record<string, string>; count?: boolean }) {
   const conf = await loadConf(db);
+  const ep = await loadEp(db);
   return createTechbay({
     fetch: f,
     url: conf.url || TECHBAY_DEFAULT_URL,
+    api: over?.api ?? ep.tb.api,
+    paths: over?.paths ?? ep.tb.paths,
+    count: over?.count,
     getSession: async () => {
       const c = await loadConf(db);
       if (!c.sessionEnc) return null;

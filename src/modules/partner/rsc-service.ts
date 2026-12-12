@@ -10,6 +10,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
+import { loadEp } from "./endpoint-conf";
 import {
   applyRscFill,
   FILL_DEFAULTS,
@@ -221,9 +222,12 @@ export async function rscSheetSettings(
 }
 
 /** manual: 대표가 누른 '연결 시험'처럼 멈춘 로그인도 한 번 해 보는 읽기 */
-async function client(db: Db, f?: typeof fetch, manual = false) {
+async function client(db: Db, f?: typeof fetch, manual = false, over?: { url?: string; paths?: Record<string, string>; count?: boolean }) {
   const c = await loadConf(db);
+  const ep = await loadEp(db);
   return createRsc({
+    paths: over?.paths ?? ep.rsc.paths,
+    count: over?.count ?? !manual,
     gate: {
       blocked: async () => (manual ? null : ((await loadConf(db)).loginBlock?.msg ?? null)),
       failed: async (msg) => {
@@ -236,7 +240,7 @@ async function client(db: Db, f?: typeof fetch, manual = false) {
       },
     },
     fetch: f,
-    url: c.url || RSC_DEFAULT_URL,
+    url: over?.url ?? (c.url || RSC_DEFAULT_URL),
     vendorId: c.vendorId ?? RSC_DEFAULT_VENDOR,
     username: c.username ?? "",
     password: dec(c.passwordEnc),
@@ -356,3 +360,34 @@ export async function rscFillTick(db: Db, now = new Date(), f?: typeof fetch) {
 /** 관제 따라 공정 진행(rsc-follow.ts)이 쓰는 읽기 부품과 설정 저장(같은 'techbay-rsc' 안에 follow·followState) */
 export const rscClient = (db: Db, f?: typeof fetch, manual = false) => client(db, f, manual);
 export const rscPatch = (db: Db, patch: Record<string, unknown>, by: string | null) => saveConf(db, patch as Partial<Conf>, by);
+
+/**
+ * 주소 자동 대처(대표 2026-12-12)용: 다른 관제 주소·경로로 시험 읽기(차 목록 한 번, 우리 앱 기록은 안 씀).
+ * 로그인은 저장한 아이디·비밀번호로 하되 토큰은 저장하지 않는다(시험이 틀리면 지금 토큰을 지키려고)
+ */
+export async function rscTryRead(db: Db, over: { url?: string; paths?: Record<string, string> }, f?: typeof fetch) {
+  const c = await loadConf(db);
+  const ep = await loadEp(db);
+  let token: string | null = null;
+  const rsc = createRsc({
+    fetch: f,
+    url: over.url ?? (c.url || RSC_DEFAULT_URL),
+    paths: over.paths ?? ep.rsc.paths,
+    count: false,
+    vendorId: c.vendorId ?? RSC_DEFAULT_VENDOR,
+    username: c.username ?? "",
+    password: dec(c.passwordEnc),
+    getToken: async () => token,
+    putToken: async (t) => void (token = t),
+  });
+  const cars = await rsc.allCars();
+  return { cars: cars.length };
+}
+
+/** 주소 자동 대처: 관제 주소 바꾸기(바꾼 이력에 '자동'으로 남음, 예전 토큰은 버림) */
+export async function rscSetUrl(db: Db, url: string, by: string | null) {
+  await saveConf(db, { url, tokenEnc: null }, by);
+}
+export async function rscUrlNow(db: Db) {
+  return (await loadConf(db)).url || RSC_DEFAULT_URL;
+}

@@ -28,6 +28,8 @@ import { ReworkConfigCard } from "./rework-config-card";
 import { ShareConfigCard } from "./share-card";
 import { loadShareConfig } from "@/modules/money/share";
 import { healthInfo } from "@/modules/partner/sync-health";
+import { endpointInfo } from "@/modules/partner/endpoint-guard";
+import { AddrCard } from "./addr-card";
 import { SyncCard, type SyncInfo } from "./sync-card";
 import { floorSyncState } from "@/modules/dashboard/floor-store";
 import { loadSync, workNow } from "@/modules/partner/sync-timing";
@@ -76,6 +78,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
       <Panels>
         {(tab === "connect" || tab === "watch") && !portal && <p data-wide="" className="text-sm text-[var(--muted)]">테크베이 연결과 감시는 대표·공장장·상담원이 정합니다.</p>}
         {tab === "connect" && portal && <ConnectCard st={await techbayStatus(db)} back={back} />}
+        {tab === "connect" && (portal || can(user, "settings.edit")) && <AddrCard info={await endpointInfo(db)} canEdit={can(user, "settings.edit")} canRun={portal || can(user, "settings.edit")} />}
         {tab === "connect" && (portal || can(user, "settings.edit")) && <HealthCard info={await healthInfo(db)} canRun={portal || can(user, "settings.edit")} canEdit={can(user, "settings.edit")} />}
         {tab === "connect" && <ColorCard on={(await loadPolicy(db))["intake.techbay_color"] === 1} canEdit={user.roles.includes("owner")} />}
         {tab === "watch" && portal && <WatchCard watch={await techbayWatchInfo(db)} back={back} />}

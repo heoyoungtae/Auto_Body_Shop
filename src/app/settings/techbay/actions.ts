@@ -223,3 +223,39 @@ export async function syncAction(form: FormData) {
   }
   redirect(noticeUrl(back, "동기화 시간을 저장했습니다. 다음 읽기부터 이 간격을 씁니다"));
 }
+
+/** 주소(대표 2026-12-12): 지금 진단(대표·공장장·상담원)·후보로 바꾸기·주소/경로/자동 대처 기준 저장(대표) */
+export async function endpointAction(form: FormData) {
+  const user = await requireUser();
+  const back = "/settings/techbay";
+  let msg = "";
+  try {
+    const db = await getDb();
+    const g = await import("@/modules/partner/endpoint-guard");
+    const { PATHS } = await import("@/modules/partner/endpoints");
+    const intent = str(form, "intent");
+    if (intent === "check") {
+      const r = await g.endpointDiagnoseNow(db, user);
+      msg = `진단 끝: 상품화 앱 ${r.tb.verdict} / 관제 ${r.rsc.verdict}`;
+    } else if (intent === "use") {
+      const sys = str(form, "sys") === "rsc" ? "rsc" : "tb";
+      msg = `바꿨습니다: ${await g.endpointUseCandidate(db, user, sys)}`;
+    } else {
+      const paths = (sys: "tb" | "rsc") => Object.fromEntries(Object.keys(PATHS[sys]).map((k) => [k, str(form, `${sys}.${k}`)]));
+      await g.endpointSave(db, user, {
+        tbApi: str(form, "tbApi"),
+        tbPaths: paths("tb"),
+        rscPaths: paths("rsc"),
+        on: form.getAll("on").map(String).includes("on"),
+        allow: str(form, "allow"),
+        perDay: Number(str(form, "perDay")),
+        rollbackMin: Number(str(form, "rollbackMin")),
+        scanHours: Number(str(form, "scanHours")),
+      });
+      msg = "주소 설정을 저장했습니다";
+    }
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
+}

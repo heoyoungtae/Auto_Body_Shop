@@ -876,6 +876,13 @@
       "when": 1796799720000,
       "tag": "0124_damage_works",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1796799780000,
+      "tag": "0125_partner_endpoints",
+      "breakpoints": true
     }
   ]
 }

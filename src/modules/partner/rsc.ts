@@ -7,7 +7,9 @@
 //   GET  /api/vehicles/{id}?include_inactive=true&vendor_id → parts[].assigned_tasks[](status 대기·진행중·완료)
 // 쓰기(잡기·완료 등)는 하지 않는다. 한 번에 하나씩, 차 수만큼만 부른다.
 
-export const RSC_DEFAULT_URL = "https://reconditioning-shop-control.prnd.co.kr";
+import { fillPath, keyOfPath, noteCall, pathsOf, RSC_URL_DEFAULT, type RscPathKey } from "./endpoints";
+
+export const RSC_DEFAULT_URL = RSC_URL_DEFAULT;
 export const RSC_DEFAULT_VENDOR = 228;
 
 export class RscError extends Error {}
@@ -274,6 +276,10 @@ export function rscRemainText(p: RscPart, withLocation = true) {
 export type RscDeps = {
   fetch?: typeof fetch;
   url: string;
+  /** 바꾼 요청 경로(설정 › 테크베이 › 연결 '주소', 없는 것은 처음 값, 대표 2026-12-12) */
+  paths?: Partial<Record<RscPathKey, string>>;
+  /** 요청마다 결과 알림(주소 바뀜 알아채기). 시험 읽기·작업자 계정은 false */
+  count?: boolean;
   vendorId: number;
   username: string;
   password: string;
@@ -288,6 +294,8 @@ export type RscDeps = {
 
 export function createRsc(deps: RscDeps) {
   const doFetch = deps.fetch ?? globalThis.fetch;
+  const P = pathsOf<RscPathKey>("rsc", deps.paths);
+  const at = (k: RscPathKey, vars: Record<string, string | number> = {}) => fillPath(P[k], vars);
   const origin = (() => {
     try {
       return new URL(deps.url).origin;
@@ -314,10 +322,12 @@ export function createRsc(deps: RscDeps) {
         signal: AbortSignal.timeout(15000),
       });
     } catch {
+      if (deps.count !== false) noteCall("rsc", { net: true });
       throw new RscError(
         "관제시스템에 연결하지 못했습니다(인터넷 연결 또는 관제 서버 확인)",
       );
     }
+    if (deps.count !== false) noteCall("rsc", { status: res.status, key: res.status === 404 ? keyOfPath(P, path) : null });
     let data: unknown = null;
     try {
       data = await res.json();
@@ -337,7 +347,7 @@ export function createRsc(deps: RscDeps) {
       throw new RscLoginBlocked(
         `관제 로그인을 멈춰 두었습니다(${stop}). 설정 › 테크베이 › 관제시스템에서 비밀번호를 다시 저장하거나 '연결 시험'을 누르세요`,
       );
-    const { res, data } = await raw("POST", "/api/auth/login", null, {
+    const { res, data } = await raw("POST", at("login"), null, {
       username: deps.username,
       password: deps.password,
     });
@@ -384,7 +394,7 @@ export function createRsc(deps: RscDeps) {
     for (let page = 0; page < 6; page++) {
       const d = o(
         await get(
-          `/api/vehicles/search?${q({ cursor, limit: 50, status_group: group })}`,
+          `${at("search")}?${q({ cursor, limit: 50, status_group: group })}`,
         ),
       );
       const items = Array.isArray(d.items) ? d.items : [];
@@ -411,7 +421,7 @@ export function createRsc(deps: RscDeps) {
       cars.push(
         rscCarOf(
           await get(
-            `/api/vehicles/${Number(v.id)}?${q({ include_inactive: "true" })}`,
+            `${at("vehicle", { id: Number(v.id) })}?${q({ include_inactive: "true" })}`,
           ),
           "in_progress",
         ),
@@ -430,7 +440,7 @@ export function createRsc(deps: RscDeps) {
       out.push(
         rscCarOf(
           await get(
-            `/api/vehicles/${Number(v.id)}?${q({ include_inactive: "true" })}`,
+            `${at("vehicle", { id: Number(v.id) })}?${q({ include_inactive: "true" })}`,
           ),
           "in_progress",
         ),
@@ -444,7 +454,7 @@ export function createRsc(deps: RscDeps) {
     const out: { id: number; plate: string }[] = [];
     let cursor = 0;
     for (let page = 0; page < 6; page++) {
-      const d = o(await get(`/api/vehicles/search?${q({ cursor, limit: 50 })}`));
+      const d = o(await get(`${at("search")}?${q({ cursor, limit: 50 })}`));
       // 모양 검사(대표 2026-12-07): 목록 칸이 없거나 차 줄에 번호·번호판이 없으면 멈춘다
       if (!Array.isArray(d.items)) throw new RscShapeError("관제 차 목록 모양이 바뀌었습니다(items 없음)");
       const v0 = d.items.length ? o(o(d.items[0]).vehicle) : null;
@@ -462,7 +472,7 @@ export function createRsc(deps: RscDeps) {
 
   /** 차 한 대 상세(작업 시각·작업 기록·이동 로그까지) */
   async function detail(id: number): Promise<RscDetail> {
-    const v = await get(`/api/vehicles/${id}?${q({ include_inactive: "true" })}`);
+    const v = await get(`${at("vehicle", { id })}?${q({ include_inactive: "true" })}`);
     const sh = rscDetailShape(v);
     if (sh.stop.length) throw new RscShapeError(`관제 차 상세 모양이 바뀌었습니다(${sh.stop.join(", ")} 없음)`);
     const d = rscDetailOf(v);
@@ -491,26 +501,26 @@ export function createRsc(deps: RscDeps) {
   }
   /** 관제 자리(위치) 목록 */
   async function locations(): Promise<{ id: number; name: string }[]> {
-    const d = await send("GET", "/api/admin/locations", undefined);
+    const d = await send("GET", at("locations"), undefined);
     const rows = Array.isArray(d) ? d : Array.isArray(o(d).items) ? (o(d).items as unknown[]) : Array.isArray(o(d).results) ? (o(d).results as unknown[]) : [];
     return rows.map(o).filter((x) => x.id != null && s(x.name)).map((x) => ({ id: Number(x.id), name: s(x.name) }));
   }
   async function claim(partId: number, locationId: number) {
-    await send("POST", "/api/movements", { part_ids: [partId], to_location_id: locationId, move_status: "이동완료", claim: true });
+    await send("POST", at("movements"), { part_ids: [partId], to_location_id: locationId, move_status: "이동완료", claim: true });
   }
   async function finish(partId: number, taskId: number, taskTypeId: number | null, fallbackLoc: number | null) {
     let loc = fallbackLoc;
     if (taskTypeId != null) {
-      const n = o(await send("GET", `/api/parts/${partId}/next-locations?completing_task_type_id=${taskTypeId}`, undefined));
+      const n = o(await send("GET", `${at("nextLoc", { id: partId })}?completing_task_type_id=${taskTypeId}`, undefined));
       const c0 = Array.isArray(n.candidates) ? o(n.candidates[0]) : {};
       const def = n.default_location_id ?? c0.id ?? c0.location_id;
       if (def != null && Number.isFinite(Number(def))) loc = Number(def);
     }
-    await send("PATCH", `/api/parts/${partId}/tasks/${taskId}`, { status: "완료", ...(loc != null ? { to_location_id: loc } : {}) });
+    await send("PATCH", at("task", { id: partId, task: taskId }), { status: "완료", ...(loc != null ? { to_location_id: loc } : {}) });
     return loc;
   }
   async function unclaim(partId: number) {
-    await send("POST", `/api/parts/${partId}/unclaim`, {});
+    await send("POST", at("unclaim", { id: partId }), {});
   }
 
   return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim };

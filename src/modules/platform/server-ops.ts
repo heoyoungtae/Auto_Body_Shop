@@ -522,6 +522,8 @@ export async function agentReport(
   // 테크베이 관제 따라 공정 진행(대표 2026-12-05, 읽기만): 설정 간격마다, 공정이 남은 테크베이 차가 있을 때만
   void import("@/modules/partner/rsc-follow").then((m) => m.rscFollowTick(db, now)).catch(() => {});
   void import("@/modules/partner/sync-health").then((m) => m.healthTick(db, now)).catch(() => {});
+  // 상품화 앱·관제 주소 바뀜 자동 대처(대표 2026-12-12): 잇달아 실패했거나 멈춰 둔 것이 있을 때만 진단한다
+  void import("@/modules/partner/endpoint-guard").then((m) => m.endpointGuardTick(db, now)).catch(() => {});
   // 공장 배치도 알림(대표 2026-12-05): 오래 머문 차·빈 도장룸. 설정한 시간·간격일 때만 현황을 읽는다
   void import("@/modules/dashboard/floor-store").then((m) => m.floorTick(db, now)).catch(() => {});
   // 거래명세서·청구서 단톡방 올리기 알림(대표 2026-12-09): 영업일, 설정 › 테크베이 › 단톡방 올리기의 시각이 지나면 하루 한 번

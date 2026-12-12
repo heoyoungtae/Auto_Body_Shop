@@ -23,9 +23,10 @@ type Actor = { id: string; roles: Role[] };
 export type Level = "ok" | "warn" | "stop";
 export type HealthRow = { name: string; level: Level; msg: string };
 export type Health = { at: string; rows: HealthRow[]; by: "auto" | "manual" };
-/** at: 매일 점검 시각("07:50", 빈 값 = 하지 않음) */
+/** at: 매일 점검 시각("06:00", 빈 값 = 하지 않음) */
 export type HealthConf = { at: string; last?: Health | null; lastDay?: string | null };
-export const HEALTH_DEFAULT_AT = "07:50";
+/** 매일 점검(일상점검) 처음 시각: 출근 전에 끝나게 06:00(대표 2026-12-12) */
+export const HEALTH_DEFAULT_AT = "06:00";
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 async function load(db: Db): Promise<HealthConf> {
@@ -112,7 +113,9 @@ async function checkSend(db: Db, now: Date): Promise<HealthRow> {
 
 /** 점검 한 번(읽기만). 결과를 남기고 돌려준다 */
 export async function runHealthCheck(db: Db, by: "auto" | "manual", now = new Date(), f?: typeof fetch): Promise<Health> {
-  const rows = [await checkTechbay(db, f), ...(await checkRsc(db, f)), await checkSend(db, now)];
+  // 주소(대표 2026-12-12): 화면 프로그램 파일을 지난번과 비교해 주소·경로가 바뀌었으면 미리 바꾼다(읽기만)
+  const addr = await import("./endpoint-guard").then((m) => m.endpointHealthRows(db, now, f)).catch((e) => [{ name: "주소", level: "warn" as const, msg: e instanceof Error ? e.message.slice(0, 120) : "확인 못 함" }]);
+  const rows = [...addr, await checkTechbay(db, f), ...(await checkRsc(db, f)), await checkSend(db, now)];
   const h: Health = { at: now.toISOString(), rows, by };
   await save(db, { last: h }, null);
   await writeAudit(db, { actorId: null, action: "techbay.health", entityType: "app_config", entityId: KEY, after: { by, level: levelOf(rows), rows } });
@@ -134,7 +137,7 @@ export async function healthCheckNow(db: Db, actor: Actor, now = new Date(), f?:
 export async function healthSettings(db: Db, actor: Actor, at: string) {
   if (!can(actor, "settings.edit")) throw new UserError("매일 점검 시각은 대표가 정합니다");
   const v = at.trim();
-  if (v && !HM.test(v)) throw new UserError("점검 시각은 '07:50'처럼 시:분으로 적어 주세요(비우면 하지 않음)");
+  if (v && !HM.test(v)) throw new UserError("점검 시각은 '06:00'처럼 시:분으로 적어 주세요(비우면 하지 않음)");
   await save(db, { at: v }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "techbay.health_settings", entityType: "app_config", entityId: KEY, after: { at: v || null } });
 }
