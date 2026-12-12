@@ -2,7 +2,7 @@
 // 진단 번호마다 작업(탈부착·판금·부품 교환·도장(한판)·부분 도장)을 체크하고, 견적 줄이 기준이다:
 // 견적에서 줄을 더하거나 지우면 그 번호의 작업이 저절로 따라간다(syncWorks, work-sync.ts).
 // 외주 진단·수리 안 함은 작업이 아니라 결정이라 따로 둔다(method 칸에 그대로).
-// 그림 번호는 작업 색을 조각으로 나눠 칠하고(탈부착은 혼자일 때만 색), 테두리 원은 바탕색 따라, 숫자는 가운데 원.
+// 그림 번호는 작업 색을 조각으로 나눠 칠하고(탈부착도 색, 교환에 딸린 탈부착은 교환에 들어 있어 따로 없음), 테두리 원은 바탕색 따라, 숫자는 가운데 원.
 // 판금 단계(경·중·심)는 건드리지 않는다(대표 2026-12-12). 이 파일은 화면·서버 둘 다에서 쓴다(DB 없음).
 
 export const WORK_KEYS = ["detach", "sheet", "replace", "paint", "spot"] as const;
@@ -124,9 +124,10 @@ export function wayOfWorks(works: string[] | null | undefined, forRule = false):
 export type WorkLook = Pick<WorkDef, "key" | "name" | "color">;
 /** 딱지 글: 작업 이름을 '·'로 잇는다(예: 판금·도장) */
 export const worksText = (ws: Work[], defs: WorkLook[]) => (ws.length ? ws.map((w) => defs.find((d) => d.key === w)?.name ?? WORK_DEFAULTS[w].name).join("·") : "작업 없음");
-/** 그림 번호 조각 색: 탈부착은 혼자일 때만(다른 작업이 있으면 거의 늘 따라오므로 뺀다), 부분 도장은 도장 색 그대로(모양이 마름모) */
+/** 그림 번호 조각 색: 딱지 글과 같은 작업 모두(대표 2026-12-12 "탈부착 색을 넣는 게 맞지", "기준대로": 교환 번호는 교환에
+ *  탈부착이 들어 있어 탈부착 조각이 따로 없다), 부분 도장은 도장 색 그대로(모양이 마름모) */
 export function pieColors(ws: Work[], defs: WorkLook[]): string[] {
-  const shown = ws.length > 1 ? ws.filter((w) => w !== "detach") : ws;
+  const shown = ws;
   const col = (w: Work) => defs.find((d) => d.key === w)?.color ?? WORK_DEFAULTS[w].color;
   return [...new Set(shown.map(col))];
 }
