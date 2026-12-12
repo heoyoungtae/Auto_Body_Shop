@@ -39,6 +39,8 @@ function dirtyNow(): DirtyField[] {
 
 /** 저장하지 않고 나가도 되는지(양식 도우미의 beforeunload 도 이것을 본다) */
 export const leaveReleased = () => released;
+/** 지금 화면에서 저장하지 않고 고친 칸(실시간 반영이 이 화면을 다시 읽어도 되는지 볼 때) */
+export const dirtyFields = () => dirtyNow();
 
 type Ask = { to: string; label: string; fields: DirtyField[]; resolve: (ok: boolean) => void };
 let asker: ((a: Omit<Ask, "resolve">) => Promise<boolean>) | null = null;

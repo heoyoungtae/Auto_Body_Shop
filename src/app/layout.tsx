@@ -22,6 +22,7 @@ import { COLLAPSE_COOKIE } from "./_menu";
 import { FoldProvider } from "./_fold";
 import { EMPTY_FOLDS, FOLD_DEVICE_COOKIE, loadUserFolds } from "@/modules/platform/panel-fold";
 import { MenuButton, NavProvider, Sidebar, SidebarToggle } from "./_sidebar";
+import { LiveAll } from "./_live";
 import { Crumbs } from "./_crumbs";
 import { LeaveGuard } from "./_leave-guard";
 import { DeleteGuard } from "./_delete-guard";
@@ -227,6 +228,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             )}
             {/* 저장하지 않은 내용이 있으면 다른 화면으로 가기 전에 묻는다(대표 지시 2026-12-03) */}
             {user && <LeaveGuard />}
+            {/* 앱 전체 실시간 반영(대표 2026-12-12): 다른 기기에서 바꾼 것이 이 화면에 바로(목록은 바뀐 줄만, 고치던 칸은 그대로) */}
+            {user && !tabletOnly && <LiveAll on={look.live.on} backupSec={look.live.backupSec} />}
             {/* 지우기·빼기·취소는 앱 전체에서 확인 창을 거친다(대표 원칙 2026-12-11). 손님(내 차 수첩) 화면도 */}
             <DeleteGuard />
             <TableCards />

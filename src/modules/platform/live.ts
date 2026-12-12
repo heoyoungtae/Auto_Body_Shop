@@ -4,7 +4,7 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { getDb } from "@/db/runtime";
-import { mergeRo, missedSince, type LiveEvent } from "./live-rules";
+import { mergeLive, missedSince, type LiveEvent } from "./live-rules";
 
 const KEEP = 300; // 끊겼다 다시 이은 화면에 다시 줄 수 있는 알림 수
 const MERGE_MS = 40; // 몰려 온 DB 알림을 합치는 시간
@@ -20,18 +20,22 @@ type State = {
 const g = globalThis as unknown as { __live?: State };
 const st = (g.__live ??= { seq: 0, buf: [], subs: new Set(), listening: null, pending: [], timer: null });
 
-function flush() {
-  st.timer = null;
-  const ro = mergeRo(st.pending.splice(0));
-  if (!ro.length) return;
-  const e: LiveEvent = { id: ++st.seq, topic: "work", ro };
-  st.buf.push(e);
+function emit(e: Omit<LiveEvent, "id">) {
+  const ev = { id: ++st.seq, ...e } as LiveEvent;
+  st.buf.push(ev);
   if (st.buf.length > KEEP) st.buf.splice(0, st.buf.length - KEEP);
   for (const f of st.subs) {
     try {
-      f(e);
+      f(ev);
     } catch {}
   }
+}
+
+function flush() {
+  st.timer = null;
+  const m = mergeLive(st.pending.splice(0));
+  if (m.work.length) emit({ topic: "work", ro: m.work });
+  if (m.data) emit({ topic: "data", ...m.data });
 }
 
 function onNotify(payload: string) {
