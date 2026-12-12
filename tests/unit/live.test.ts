@@ -1,6 +1,6 @@
 // 화면 실시간 반영(대표 2026-12-12): 끊겼다 다시 이은 화면에 놓친 것만, 너무 오래 끊겼으면 통째로
 import { describe, expect, it } from "vitest";
-import { mergeRo, missedSince, type LiveEvent } from "@/modules/platform/live-rules";
+import { MAX_IDS, mergeLive, mergeRo, missedSince, type LiveEvent } from "@/modules/platform/live-rules";
 import { DEFAULT_LIVE, normLive } from "@/modules/platform/app-look-rules";
 
 const ev = (id: number): LiveEvent => ({ id, topic: "work", ro: [`r${id}`] });
@@ -24,4 +24,17 @@ describe("normLive", () => {
   it("처음 값은 켬·60초", () => expect(normLive(undefined)).toEqual(DEFAULT_LIVE));
   it("없는 간격은 처음 값", () => expect(normLive({ on: false, backupSec: 7 })).toEqual({ on: false, backupSec: 60 }));
   it("고른 값", () => expect(normLive({ on: "1", backupSec: "30" })).toEqual({ on: true, backupSec: 30 }));
+});
+
+describe("mergeLive", () => {
+  it("작업 표는 수리 건 번호로, 다른 업무 표는 표 이름·줄 번호로", () =>
+    expect(mergeLive(['{"t":"work_step","ro":"a"}', '{"t":"customer","ids":["c1"]}', '{"t":"vehicle","ids":["v1","c1"]}'])).toEqual({
+      work: ["a"],
+      data: { t: ["customer", "vehicle"], ids: ["c1", "v1"] },
+    }));
+  it("줄 번호가 너무 많으면 표 이름만(받는 화면은 '무엇이든 바뀜')", () => {
+    const many = Array.from({ length: MAX_IDS + 5 }, (_, i) => JSON.stringify({ t: "bank_tx", ids: [`x${i}`] }));
+    expect(mergeLive(many).data).toEqual({ t: ["bank_tx"] });
+  });
+  it("업무 표가 없으면 data 없음", () => expect(mergeLive(['{"ro":"a"}']).data).toBeNull());
 });

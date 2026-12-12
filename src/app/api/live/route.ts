@@ -26,7 +26,7 @@ export async function GET(req: Request) {
           stop();
         }
       };
-      const ev = (e: LiveEvent) => send(`id: ${e.id}\nevent: work\ndata: ${JSON.stringify({ ro: e.ro })}\n\n`);
+      const ev = ({ id, topic, ...rest }: LiveEvent) => send(`id: ${id}\nevent: ${topic}\ndata: ${JSON.stringify(rest)}\n\n`);
       send("retry: 2000\n\n");
       if (last != null) {
         const m = missed(Number(last));
