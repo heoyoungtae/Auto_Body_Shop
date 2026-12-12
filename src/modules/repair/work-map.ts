@@ -24,6 +24,7 @@ export type WmCell = {
   stat: string | null;
   /** 관제 파츠 번호(같은 이름 파츠를 ①·② 줄로 나눔) */
   rscPart?: number | null;
+  rscTag?: string | null;
 };
 export type WmLine = { id: string; damageId: string | null; name: string; category: string; laborCode: string | null; subNo?: number | null };
 export type WmDamage = { id: string; seq: number; part: string; subPart: string | null };

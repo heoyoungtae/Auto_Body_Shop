@@ -50,7 +50,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   const flat = cars.flatMap((c) => c.cells.filter((x) => (PART_TASKS as string[]).includes(x.process)).map((x) => ({ ...x, locked: (c.rsc && !rscOk) || locked(worker, x.process) })));
   const counts = tabletCounts(flat, worker, todayStart(now));
   const data: TCar[] = cars.map((c) => {
-    // 같은 이름 파츠가 여럿이면 '도어캐치 ①·②'로 줄을 나눈다(대표 2026-12-11)
+    // 같은 이름 파츠가 여럿이면 관제처럼 '기타 부품 #1·#2'로 줄을 나누고 맡은 요청 글을 붙인다(대표 2026-12-11·12)
     const parts = partRows(c.cells.filter((x) => x.part && (PART_TASKS as string[]).includes(x.process)));
     return {
       id: c.id,
@@ -64,6 +64,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
       rsc: c.rsc,
       rows: parts.map((p) => ({
         part: p.name,
+        tag: p.tag,
         cells: tasks.map((t) => {
           const x = p.cells.find((y) => y.process === t);
           if (!x) return null;

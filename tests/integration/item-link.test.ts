@@ -11,6 +11,7 @@ import { importTechbayOrders, techbayLogin, techbayRequestCode } from "@/modules
 import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
 import type { CheckedLine } from "@/modules/partner/techbay-items";
 import { fillEmptyCells, pairRscItems } from "@/modules/partner/rsc-pair";
+import { rscTagsOf } from "@/modules/repair/rsc-part-tags";
 import { itemLinkOf } from "@/modules/repair/item-link-store";
 import { removeDamage, startRepair, techbayGapsOf } from "@/modules/repair/service";
 import { runTechbayFast } from "@/modules/repair/techbay-fast";
@@ -103,6 +104,19 @@ describe("요청 항목 번호 사슬", () => {
     expect((po.checked as { lines: CheckedLine[] }).lines.map((l) => l.rsc)).toEqual(["2188039", "2188051"]);
     const link = await itemLinkOf(db, roId);
     expect(link.issues.filter((i) => i.key.startsWith("관제"))).toEqual([]);
+  });
+
+  it("관제 파츠별 맡은 요청을 남겨 같은 이름 파츠 줄에 요청 글을 붙인다(10라0363)", async () => {
+    const { roId, consultId } = await techbayRo();
+    const d = { id: 1, plate: "26허7952", status: "", createdAt: null, tasks: [], events: [], moves: [], orderItems: [{ id: "2188051", content: "운 뒤 도어 찍힘 - 판금" }, { id: "2188039", content: "조 앞 범퍼 측면 긁힘(도색) - 부분도색" }], partItems: { 27838: ["2188039"], 27842: ["2188051"] } };
+    await pairRscItems(db, roId, d);
+    const [po] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, consultId));
+    const p = po.payload as { rscPartItems?: Record<string, string[]>; rscItems?: unknown[] };
+    expect(p.rscPartItems).toEqual({ "27838": ["2188039"], "27842": ["2188051"] });
+    expect(p.rscItems).toHaveLength(2);
+    const tags = rscTagsOf(p as never);
+    expect(tags.get(27838)).toBe("조 앞 범퍼 측면 긁힘");
+    expect(tags.get(27842)).toBe("운 뒤 도어 찍힘");
   });
 
   it("관제 파츠 이름이 우리와 다른 칸('차량전체')도 요청 짝으로 견적 줄을 채운다", async () => {

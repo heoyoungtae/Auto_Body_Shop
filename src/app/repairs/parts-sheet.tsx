@@ -8,7 +8,7 @@ import type { getEstimate } from "@/modules/repair/estimate";
 import type { roDamage } from "@/db/schema";
 import type { CarLook } from "@/modules/repair/body-map";
 import { PAINT_GRADES } from "@/modules/repair/labor";
-import { CAR_TASKS, PART_TASKS, partOrder } from "@/modules/repair/parts-task";
+import { CAR_TASKS, PART_TASKS, partRows } from "@/modules/repair/parts-task";
 import { processLabel } from "@/modules/repair/work-rules";
 import { paintText } from "@/modules/customer/paint-info";
 import { sideText } from "@/modules/repair/side-words";
@@ -27,6 +27,9 @@ export type SheetCell = {
   done: boolean;
   who: string | null;
   auto?: boolean;
+  /** 관제 파츠 번호·맡은 요청 글(같은 이름 파츠 '기타 부품 #1·#2' 줄 나누기) */
+  rscPart?: number | null;
+  rscTag?: string | null;
 };
 
 export function PartsSheet({
@@ -64,9 +67,8 @@ export function PartsSheet({
   const tasks = PART_TASKS.filter((t) =>
     cells.some((c) => c.part && c.process === t),
   );
-  const parts = [
-    ...new Set(cells.filter((c) => c.part).map((c) => c.part as string)),
-  ].sort((a, b) => partOrder(a) - partOrder(b));
+  // 같은 이름 파츠가 여럿이면 관제처럼 '기타 부품 #1·#2·#3' 줄로 나누고, 줄마다 그 파츠 칸의 견적 줄만(대표 2026-12-12)
+  const parts = partRows(cells.filter((c) => c.part));
   const carCells = cells.filter(
     (c) => !c.part && (CAR_TASKS as string[]).includes(c.process),
   );
@@ -90,8 +92,8 @@ export function PartsSheet({
         )}
       </td>
     );
-  const linesOf = (part: string) =>
-    [...new Set(cells.filter((c) => c.part === part).flatMap((c) => c.lineIds))]
+  const linesOf = (rowCells: SheetCell[]) =>
+    [...new Set(rowCells.flatMap((c) => c.lineIds))]
       .map((id) => nameOf.get(id))
       .filter(Boolean) as string[];
   const sheet = (
@@ -156,14 +158,21 @@ export function PartsSheet({
           </thead>
           <tbody>
             {parts.map((p) => (
-              <tr key={p} className="break-inside-avoid">
-                <td className={`${cell} text-[18px] font-black`}>{p}</td>
+              <tr key={p.key} className="break-inside-avoid">
+                <td className={`${cell} text-[18px] font-black`}>
+                  {p.name}
+                  {p.tag && (
+                    <p className="text-[12px] font-semibold leading-tight">
+                      {p.tag}
+                    </p>
+                  )}
+                </td>
                 <td className={`${cell} text-[13px]`}>
-                  {linesOf(p).join(" · ")}
+                  {linesOf(p.cells).join(" · ")}
                 </td>
                 {tasks.map((t) => (
                   <Fragment key={t}>
-                    {box(cells.find((c) => c.part === p && c.process === t))}
+                    {box(p.cells.find((c) => c.process === t))}
                   </Fragment>
                 ))}
               </tr>
