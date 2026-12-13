@@ -26,10 +26,10 @@ export async function todayFlow(db: Db, now = new Date(), branchId?: string | nu
   return { day, in: Number(inn?.n ?? 0), out: Number(out?.n ?? 0) };
 }
 
-/** 작업 보드 차로 세는 오늘 현황: 지연 = 출고일 지난 진행 중 차, 작업 중 = 지금 작업 중 칸이 있는 차 */
+/** 작업 보드 차로 세는 오늘 현황: 지연 = 출고일 지난 진행 중 차, 작업 중 = 공정이 진행 중인 차 전체(작업 보드에 있는 차, 대표 2026-12-13 "작업 중은 공정진행중 전체차량") */
 export function todayCars(cars: { late: boolean; cells: { startedAt: Date | null; endedAt: Date | null }[] }[]) {
   return {
     late: cars.filter((c) => c.late).length,
-    working: cars.filter((c) => c.cells.some((x) => x.startedAt && !x.endedAt)).length,
+    working: cars.length,
   };
 }

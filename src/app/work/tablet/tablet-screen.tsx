@@ -1,7 +1,7 @@
 "use client";
 // 작업장 태블릿 화면 — 제안서 시안(/mnt/project-files/worker-tablet 2·6·9번, 대표 2026-12-10 "시안대로 화면을 만들라") 그대로.
 // 맨 위: 출근한 작업자 이름(칸 안 ●숫자 = 그 사람 작업 중 칸) · 상품화 앱·관제 연결 점 · 시각 · 설정(톱니바퀴).
-// 둘째 줄: 왼쪽 '내가 할 수 있는 차 N / 전체 N', 오른쪽 현황(작업 중 · 대기 · 내가 시작할 수 있는 칸 · 끝 · 내가 하는 중 · 오늘 끝낸 칸).
+// 둘째 줄: 왼쪽 '내가 할 수 있는 차 N / 전체 N', 오른쪽 현황(작업 중 · 대기 중 · 작업 끝 = 본인/전체 칸 수).
 // 차마다 한 덩어리: 차량번호(누르면 견적 항목)·차종·출고 | 파츠 | 작업 칸 | 결과보고서(테크베이) 또는 사진(일반 고객).
 // 칸: 끝 = 초록+✓+이름·자리, 작업 중 = 노랑+걸린 시간+이름·자리, 내가 시작할 수 있는 대기 = 파란 테두리, 역량 밖 = 어둡게+🔒. 테크베이 차·일반 차 칸 구분 없음(점선 없음).
 // 칸 누르기: 대기 → 장소 고르기(기본 구역이 골라져 있음) → 시작 → 끝. 작업 중 칸 길게 누르면 대기로. 어두운 화면이 기본(⚙에서 바꿈).
@@ -465,29 +465,12 @@ export function TabletScreen(p: {
             className="h-10 w-64 rounded-full border border-[var(--line-strong)] bg-[var(--surface-2)] px-4 text-[15px] select-text"
           />
           <div className="flex-1" />
-          <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              <Sq bg="var(--warn)" />
-              작업 중 <b className="text-[17px]" style={{ color: "var(--warn)" }}>{p.counts.now}</b>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Sq border />
-              대기 <b className="text-[17px] text-[var(--fg)]">{p.counts.wait}</b>
-            </span>
-            {me && (
-              <span>
-                내가 시작할 수 있는 칸 <b className="text-[17px] text-[var(--accent)]">{p.counts.canStart}</b>
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1.5">
-              <Sq bg={DONE_BG} />
-              끝 <b className="text-[17px]" style={{ color: "var(--ok)" }}>{p.counts.done}</b>
-            </span>
-            {me && (
-              <span>
-                오늘 끝낸 칸 <b className="text-[17px]" style={{ color: "var(--ok)" }}>{p.counts.mineToday}</b>
-              </span>
-            )}
+          {/* 칸 현황(대표 2026-12-13): 작업 중·대기 중·작업 끝 = 본인/전체 칸 수(이름 고르기 전엔 전체만). 대기 중 본인 = 내가 시작할 수 있는 칸 */}
+          <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]" title="본인/전체 칸 수">
+            <span className="font-semibold">오늘 공정</span>
+            <MineAll sq={<Sq bg="var(--warn)" />} label="작업 중" mine={me ? p.counts.mineNow : null} all={p.counts.now} color="var(--warn)" />
+            <MineAll sq={<Sq border />} label="대기 중" mine={me ? p.counts.canStart : null} all={p.counts.wait} color="var(--accent)" />
+            <MineAll sq={<Sq bg={DONE_BG} />} label="작업 끝" mine={me ? p.counts.mineDone : null} all={p.counts.done} color="var(--ok)" />
           </div>
         </div>
         {/* 열 제목 고정 줄(대표 2026-12-12 휴대폰과 같게): 차마다 두지 않고 목록 위에. 누르면 그 작업 대기 칸이 있는 차를 차례로 맨 위로. 칸 자리는 차 카드와 같은 폭 */}
@@ -1094,7 +1077,7 @@ function PhoneBody(p: {
   const cars = digits ? p.cars.filter((c) => c.plate.replace(/\D/g, "").includes(digits)) : p.cars;
   const { nowCells, goNow, goWait, listRef, tail, onScroll } = useJump(cars, p.tasks, p.say);
   // 출고 배지(대표 2026-12-12): 누를 때마다 오늘 출고(녹색, 오늘 출고 처리 끝낸 차) → 오늘 예정(파랑, 진행 중 출고일 오늘)
-  // → 출고 지연(빨강, 진행 중 출고일 지남) → 작업 진행(노랑, 지금 작업 중 칸 있는 차). 지연 차가 있으면 어느 칸이든 빨간 점. 마지막 고른 칸은 이 기기에 기억
+  // → 출고 지연(빨강, 진행 중 출고일 지남) → 작업 진행(노랑, 공정 진행 중인 차 전체, 대표 2026-12-13). 지연 차가 있으면 어느 칸이든 빨간 점. 마지막 고른 칸은 이 기기에 기억
   const today = p.out.day;
   const [kind, setKind] = useState(0);
   useEffect(() => {
@@ -1106,7 +1089,7 @@ function PhoneBody(p: {
     { label: "출고", n: p.out.done, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 끝낸 차" },
     { label: "예정", n: today ? p.allCars.filter((c) => c.due === today).length : 0, bg: "#2f6fdb", fg: "#fff", say: "오늘 출고 예정인 진행 중 차" },
     { label: "지연", n: late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
-    { label: "작업", n: p.allCars.filter((c) => c.rows.some((r) => r.cells.some((x) => x?.state === "now"))).length, bg: "#f0b45a", fg: "#2a1a00", say: "지금 작업 중인 차" },
+    { label: "작업", n: p.allCars.length, bg: "#f0b45a", fg: "#2a1a00", say: "공정이 아직 안 끝난 차 전체" },
   ];
   const nextKind = () => {
     const k = (kind + 1) % 4;
@@ -1297,14 +1280,14 @@ function todayBadges(out: { day: string; done: number; in?: number }, cars: TCar
     { label: "입고", n: out.in ?? 0, bg: "#2f6fdb", fg: "#fff", say: "오늘 들어온 수리 건" },
     { label: "출고", n: out.done, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 처리 끝낸 차" },
     { label: "지연", n: out.day ? cars.filter((c) => c.due && c.due < out.day).length : 0, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
-    { label: "작업 중", n: cars.filter((c) => c.rows.some((r) => r.cells.some((x) => x?.state === "now"))).length, bg: "#f0b45a", fg: "#2a1a00", say: "지금 작업 중 칸이 있는 차" },
+    { label: "작업 중", n: cars.length, bg: "#f0b45a", fg: "#2a1a00", say: "공정이 아직 안 끝난 차 전체" },
   ];
 }
 
 function TodayBadges({ flow }: { flow: ReturnType<typeof todayBadges> }) {
   return (
     <div className="absolute left-0 top-1/2 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap">
-      <span className="text-[13px] font-semibold text-[var(--muted)]">오늘</span>
+      <span className="text-[13px] font-semibold text-[var(--muted)]">오늘 차량</span>
       {flow.map((f) => (
         <span
           key={f.label}
@@ -1316,5 +1299,17 @@ function TodayBadges({ flow }: { flow: ReturnType<typeof todayBadges> }) {
         </span>
       ))}
     </div>
+  );
+}
+
+/** 현황 한 칸: '작업 중 본인/전체'(대표 2026-12-13). 이름을 안 골랐으면 전체만 */
+function MineAll({ sq, label, mine, all, color }: { sq: React.ReactNode; label: string; mine: number | null; all: number; color: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 tabular-nums" aria-label={mine === null ? `${label} 전체 ${all}칸` : `${label} 본인 ${mine}칸 / 전체 ${all}칸`}>
+      {sq}
+      {label}
+      {mine !== null && <b className="text-[17px]" style={{ color }}>{mine}</b>}
+      <span className="text-[var(--fg)]">{mine !== null && "/ "}<b className="text-[17px]">{all}</b></span>
+    </span>
   );
 }
