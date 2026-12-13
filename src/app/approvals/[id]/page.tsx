@@ -13,6 +13,7 @@ import {
   isDelegationTask,
 } from "@/modules/platform/delegation";
 import { DEFAULT_POLICY, isPolicyKey } from "@/modules/platform/policy";
+import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import { TextAreaField } from "../../_input";
 import { SubmitButton } from "../../_submit";
@@ -240,36 +241,50 @@ export default async function ApprovalDetail({
         </div>
       )}
 
-      {/* 넓은 화면: 왼쪽은 결재란·내용·처리, 오른쪽은 처리 이력 */}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
-        <div className="min-w-0 space-y-4">
-          <Card title="결재란" help={{ kind: "panel", id: "doc.line" }}>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {steps.map((s) => (
-                <div
-                  key={s.seq}
-                  className={`rounded-md border p-2 text-center text-sm ${s.status === "active" ? "border-[var(--accent)]" : "border-[var(--line)]"}`}
-                >
-                  <div className="text-xs text-[var(--muted)]">{s.label}</div>
-                  <div className="font-medium">
-                    {s.doneBy.length
-                      ? s.doneBy.map(nm).join(", ")
-                      : s.candidates.map(nm).join(" 또는 ")}
+      <Card title="결재" help={{ kind: "panel", id: "doc.line" }}>
+        {/* 결재란과 처리 이력을 한 패널로: 단계마다 누가·언제, 전체 이력은 접어 둠 */}
+        <ol className="flex flex-wrap items-stretch gap-1.5 text-sm">
+          {steps.map((s, i) => {
+            const st = stepState(doc.status, s, log);
+            return (
+              <li key={s.seq} className="flex items-center gap-1.5">
+                {i > 0 && <span aria-hidden className="text-[var(--muted)]">›</span>}
+                <div className={`rounded-md border px-2.5 py-1 leading-tight ${st.tone === "active" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : st.tone === "bad" ? "border-[var(--danger)]" : "border-[var(--line)]"}`}>
+                  <div>
+                    <span className="text-xs text-[var(--muted)]">{s.label}</span>{" "}
+                    <b className="font-medium">{s.doneBy.length ? s.doneBy.map(nm).join(", ") : s.candidates.map(nm).join(" 또는 ")}</b>
                   </div>
-                  <div className="text-xs">
-                    {s.status === "done"
-                      ? "완료"
-                      : s.status === "active"
-                        ? "처리 중"
-                        : s.status === "rejected"
-                          ? "반려"
-                          : "대기"}
-                  </div>
+                  <div className={`text-xs ${st.tone === "ok" ? "text-[var(--ok)]" : st.tone === "bad" ? "text-[var(--danger)]" : st.tone === "active" ? "text-[var(--accent)]" : "text-[var(--muted)]"}`}>{st.text}</div>
                 </div>
+              </li>
+            );
+          })}
+        </ol>
+        {/* 의견·반려 사유는 접지 않고 바로 보이게 */}
+        {log.filter((e) => e.comment).map((e) => (
+          <p key={e.id} className="mt-1.5 text-sm">
+            <span className="text-[var(--muted)]">{e.actorId ? nm(e.actorId) : "시스템"} {EVENT_LABEL[e.type] ?? e.type} 의견 ·</span> {e.comment}
+          </p>
+        ))}
+        {log.length > 0 && (
+          <details className="mt-2 text-sm">
+            <summary className="cursor-pointer text-xs text-[var(--muted)]">처리 이력 {log.length}건</summary>
+            <ul className="mt-1 space-y-0.5">
+              {log.map((e) => (
+                <li key={e.id}>
+                  <span className="text-[var(--muted)]">{seoulDateTime(e.at).slice(5)}</span>{" "}
+                  {e.actorId ? nm(e.actorId) : "시스템"}
+                  {e.onBehalfOf && ` (${nm(e.onBehalfOf)} 대리)`} · {EVENT_LABEL[e.type] ?? e.type}
+                  {e.comment && ` · ${e.comment}`}
+                </li>
               ))}
-            </div>
-          </Card>
+            </ul>
+          </details>
+        )}
+      </Card>
 
+      <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card title="내용" help={{ kind: "panel", id: "doc.content" }}>
             <dl className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-6 gap-y-2 text-sm">
               {contentRows(data, (k) => k === "corrId" || k === "purge" || (!!secKey && (k === "current" || k === "proposed"))).map((r) => (
@@ -423,24 +438,29 @@ export default async function ApprovalDetail({
               </Card>
             )}
         </div>
-        <div className="min-w-0 space-y-4">
-          <Card title="처리 이력" help={{ kind: "panel", id: "doc.history" }}>
-            <ul className="space-y-1 text-sm">
-              {log.map((e) => (
-                <li key={e.id}>
-                  <span className="text-[var(--muted)]">{fmtTime(e.at)}</span>{" "}
-                  {e.actorId ? nm(e.actorId) : "시스템"}
-                  {e.onBehalfOf && ` (${nm(e.onBehalfOf)} 대리)`} ·{" "}
-                  {EVENT_LABEL[e.type] ?? e.type}
-                  {e.comment && ` · ${e.comment}`}
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </div>
       </div>
     </div>
   );
+}
+
+/** 결재 단계 한 칸의 상태 글: 누가 언제 했는지(처리 이력에서 찾음) */
+function stepState(
+  docStatus: string,
+  s: ResolvedStep,
+  log: { type: string; actorId: string | null; onBehalfOf: string | null; at: Date }[],
+): { text: string; tone: "ok" | "active" | "bad" | "wait" } {
+  const when = (types: string[]) => {
+    const e = [...log].reverse().find((x) => types.includes(x.type) && (s.doneBy.includes(x.actorId ?? "") || s.doneBy.includes(x.onBehalfOf ?? "") || s.candidates.includes(x.actorId ?? "")));
+    return e ? ` ${seoulDateTime(e.at).slice(5)}` : "";
+  };
+  if (s.kind === "draft") {
+    if (docStatus === "draft") return { text: `작성${when(["created"])} · 아직 안 올림`, tone: "bad" };
+    if (s.status === "done") return { text: `올림${when(["submit", "resubmit"])}`, tone: "ok" };
+  }
+  if (s.status === "done") return { text: `${s.kind === "confirm" ? "확인" : "승인"}${when(["approve", "confirm"])}`, tone: "ok" };
+  if (s.status === "rejected") return { text: `반려${when(["reject"])}`, tone: "bad" };
+  if (s.status === "active") return { text: "처리할 차례", tone: "active" };
+  return { text: "대기", tone: "wait" };
 }
 
 function nextStep(x: {
