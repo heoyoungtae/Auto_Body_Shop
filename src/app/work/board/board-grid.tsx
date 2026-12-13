@@ -41,6 +41,7 @@ export function BoardGrid({
   boss = false,
   today,
   past = false,
+  find,
 }: {
   cars: BoardCar[];
   tasks: string[];
@@ -59,6 +60,8 @@ export function BoardGrid({
   today?: { in: number; out: number; late: number; working: number };
   /** 지난 차량 공정(대표 2026-12-13): 보기만, 현황 줄 없음, 출고 대신 끝난 날 */
   past?: boolean;
+  /** 지금 보드 찾기 칸(대표 2026-12-13: 오늘 차량과 진행 공정 사이) */
+  find?: React.ReactNode;
 }) {
   const all = cars.flatMap((c) => c.cells.map((x) => ({ x, a: chipAction(user, x, c.rsc) })));
   const count = {
@@ -99,9 +102,11 @@ export function BoardGrid({
           </>
         )}
         <div className="flex-1" />
+        {find}
+        <div className="flex-1" />
         {/* 칸 현황(대표 2026-12-13): 작업 중·대기 중·작업 끝 = 본인/전체 칸 수. 대기 중 본인 = 내가 시작할 수 있는 칸 */}
         <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]" title="본인/전체 칸 수">
-          <span className="font-semibold">오늘 공정</span>
+          <span className="font-semibold">진행 공정</span>
           <MineAll sq={<Sq bg={NOW_BG} />} label="작업 중" mine={count.mineNow} all={count.now} color={LEVEL_COLOR.warn} />
           <MineAll sq={<Sq border="var(--line-strong)" />} label="대기 중" mine={count.mineWait} all={count.wait} color="var(--accent)" />
           <MineAll sq={<Sq bg="var(--ok-soft)" border="var(--ok)" />} label="작업 끝" mine={count.mineDone} all={count.done} color="var(--ok)" />

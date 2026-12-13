@@ -128,7 +128,6 @@ export default async function PartsBoardPage({
         }
         actions={
           <>
-            {cars.length > 0 && <BoardFind target="parts-board" suggest={suggest} />}
             {/* 지난 차량 찾기: 위 찾기 칸은 지금 보드만 거르고, 이 칸은 끝난 차를 서버에서 찾는다 */}
             <form action="/work" className="inline-flex items-center gap-1" title="끝난 차의 공정을 찾아 봅니다(보기만). 차량번호·차종·파츠·작업자, 띄어 쓰면 낱말마다 모두 맞는 차">
               {mineOnly && <input type="hidden" name="f" value="mine" />}
@@ -237,6 +236,7 @@ export default async function PartsBoardPage({
             nobody={tasks.filter(nobody)}
             boss={boss}
             today={{ in: flow.in, out: flow.out, ...todayCars(all) }}
+            find={<BoardFind target="parts-board" suggest={suggest} />}
             reports={await reportSummaries(db, [...new Set(cars.map((c) => c.roId))])}
           />
         ) : (

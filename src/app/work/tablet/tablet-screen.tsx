@@ -467,7 +467,7 @@ export function TabletScreen(p: {
           <div className="flex-1" />
           {/* 칸 현황(대표 2026-12-13): 작업 중·대기 중·작업 끝 = 본인/전체 칸 수(이름 고르기 전엔 전체만). 대기 중 본인 = 내가 시작할 수 있는 칸 */}
           <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]" title="본인/전체 칸 수">
-            <span className="font-semibold">오늘 공정</span>
+            <span className="font-semibold">진행 공정</span>
             <MineAll sq={<Sq bg="var(--warn)" />} label="작업 중" mine={me ? p.counts.mineNow : null} all={p.counts.now} color="var(--warn)" />
             <MineAll sq={<Sq border />} label="대기 중" mine={me ? p.counts.canStart : null} all={p.counts.wait} color="var(--accent)" />
             <MineAll sq={<Sq bg={DONE_BG} />} label="작업 끝" mine={me ? p.counts.mineDone : null} all={p.counts.done} color="var(--ok)" />
