@@ -131,8 +131,8 @@ export default async function PartsBoardPage({
             {/* 지난 차량 찾기: 위 찾기 칸은 지금 보드만 거르고, 이 칸은 끝난 차를 서버에서 찾는다 */}
             <form action="/work" className="inline-flex items-center gap-1.5" title="합격한 차(출고 대기·출고)의 공정을 찾아 봅니다(보기만). 차량번호·차종·전화번호(전체 또는 끝 4자리), 작업자·파츠도 됩니다. 띄어 쓰면 낱말마다 모두 맞는 차">
               {mineOnly && <input type="hidden" name="f" value="mine" />}
-              {/* 이름표 '지난 차량' + 칸 + 돋보기 단추(대표 2026-12-13) */}
-              <label htmlFor="past-find" className="text-sm font-semibold text-[var(--muted)]">지난 차량</label>
+              {/* 이름표 '공정 이력'(대표 2026-12-13 "지난 차량이라 하지 말고 공정 이력") + 칸 + 돋보기 단추(대표 2026-12-13) */}
+              <label htmlFor="past-find" className="text-sm font-semibold text-[var(--muted)]">공정 이력</label>
               <span className="inline-flex h-9 items-center rounded-md border border-[var(--line)] bg-[var(--surface)]">
                 <input
                   id="past-find"
@@ -140,10 +140,10 @@ export default async function PartsBoardPage({
                   name="past"
                   defaultValue={pastQ}
                   placeholder="차량번호·차종·전화번호"
-                  aria-label="지난 차량 공정 찾기: 차량번호·차종·전화번호"
+                  aria-label="공정 이력 찾기: 차량번호·차종·전화번호"
                   className="h-full w-44 rounded-l-md bg-transparent px-2 text-sm outline-none"
                 />
-                <button type="submit" className="grid h-full w-9 place-items-center rounded-r-md border-l border-[var(--line)] text-[var(--muted)] hover:text-[var(--accent)]" aria-label="지난 차량 찾기">
+                <button type="submit" className="grid h-full w-9 place-items-center rounded-r-md border-l border-[var(--line)] text-[var(--muted)] hover:text-[var(--accent)]" aria-label="공정 이력 찾기">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
                     <circle cx="10.5" cy="10.5" r="6.5" />
                     <path d="M15.5 15.5 21 21" />
@@ -205,12 +205,12 @@ export default async function PartsBoardPage({
       {past && (
         <Card>
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <b className="text-[15px]">지난 차량</b>
+            <b className="text-[15px]">공정 이력</b>
             <span className="text-sm text-[var(--muted)]">
               &lsquo;{pastQ}&rsquo; {past.cars.length}대{past.more ? `(최근 끝난 ${past.cars.length}대만, 더 좁혀 찾으세요)` : ""} · 보기만
             </span>
             <div className="flex-1" />
-            <Link href={back} className="text-sm text-[var(--muted)] hover:text-[var(--accent)]" aria-label="지난 차량 닫기">
+            <Link href={back} className="text-sm text-[var(--muted)] hover:text-[var(--accent)]" aria-label="공정 이력 닫기">
               ✕ 닫기
             </Link>
           </div>
