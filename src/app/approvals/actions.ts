@@ -10,6 +10,7 @@ import {
   createDraft,
   requestCancel,
   submit,
+  withdrawAndDiscard,
   type ActType,
 } from "@/modules/approval/service";
 import { isDelegationTask } from "@/modules/platform/delegation";
@@ -140,4 +141,28 @@ export async function cancelAction(form: FormData) {
     redirect(errorUrl(`/approvals/${id}`, userMessage(e)));
   }
   redirect(noticeUrl(`/approvals/${cancelId}`, "취소 문서를 상신했습니다"));
+}
+
+/** 작성 중(임시저장) 문서를 쓴 사람이 결재에 올린다 */
+export async function submitDraftAction(form: FormData) {
+  const user = await requireUser();
+  const id = String(form.get("id"));
+  try {
+    await submit(await getDb(), id, user.id);
+  } catch (e) {
+    redirect(errorUrl(`/approvals/${id}`, userMessage(e)));
+  }
+  redirect(noticeUrl(`/approvals/${id}`, "결재에 올렸습니다"));
+}
+
+/** 작성 중(임시저장) 문서를 쓴 사람이 버린다. 기록은 '버림'으로 남는다 */
+export async function discardDraftAction(form: FormData) {
+  const user = await requireUser();
+  const id = String(form.get("id"));
+  try {
+    await withdrawAndDiscard(await getDb(), id, user.id);
+  } catch (e) {
+    redirect(errorUrl(`/approvals/${id}`, userMessage(e)));
+  }
+  redirect(noticeUrl(`/approvals/${id}`, "버렸습니다"));
 }
