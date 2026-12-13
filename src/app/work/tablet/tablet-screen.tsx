@@ -1094,7 +1094,7 @@ function PhoneBody(p: {
   const cars = digits ? p.cars.filter((c) => c.plate.replace(/\D/g, "").includes(digits)) : p.cars;
   const { nowCells, goNow, goWait, listRef, tail, onScroll } = useJump(cars, p.tasks, p.say);
   // 출고 배지(대표 2026-12-12): 누를 때마다 오늘 출고(녹색, 오늘 출고 처리 끝낸 차) → 오늘 예정(파랑, 진행 중 출고일 오늘)
-  // → 출고 지연(빨강, 진행 중 출고일 지남) → 작업 진행(노랑, 지금 작업 중 칸 있는 차). 지연 차가 있으면 어느 칸이든 빨간 점. 마지막 고른 칸은 이 기기에 기억
+  // → 출고 지연(빨강, 진행 중 출고일 지남) → 작업 진행(노랑, 공정 진행 중인 차 전체, 대표 2026-12-13). 지연 차가 있으면 어느 칸이든 빨간 점. 마지막 고른 칸은 이 기기에 기억
   const today = p.out.day;
   const [kind, setKind] = useState(0);
   useEffect(() => {
@@ -1106,7 +1106,7 @@ function PhoneBody(p: {
     { label: "출고", n: p.out.done, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 끝낸 차" },
     { label: "예정", n: today ? p.allCars.filter((c) => c.due === today).length : 0, bg: "#2f6fdb", fg: "#fff", say: "오늘 출고 예정인 진행 중 차" },
     { label: "지연", n: late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
-    { label: "작업", n: p.allCars.filter((c) => c.rows.some((r) => r.cells.some((x) => x?.state === "now"))).length, bg: "#f0b45a", fg: "#2a1a00", say: "지금 작업 중인 차" },
+    { label: "작업", n: p.allCars.length, bg: "#f0b45a", fg: "#2a1a00", say: "공정 진행 중인 차 전체" },
   ];
   const nextKind = () => {
     const k = (kind + 1) % 4;
@@ -1297,7 +1297,7 @@ function todayBadges(out: { day: string; done: number; in?: number }, cars: TCar
     { label: "입고", n: out.in ?? 0, bg: "#2f6fdb", fg: "#fff", say: "오늘 들어온 수리 건" },
     { label: "출고", n: out.done, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 처리 끝낸 차" },
     { label: "지연", n: out.day ? cars.filter((c) => c.due && c.due < out.day).length : 0, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
-    { label: "작업 중", n: cars.filter((c) => c.rows.some((r) => r.cells.some((x) => x?.state === "now"))).length, bg: "#f0b45a", fg: "#2a1a00", say: "지금 작업 중 칸이 있는 차" },
+    { label: "작업 중", n: cars.length, bg: "#f0b45a", fg: "#2a1a00", say: "공정 진행 중인 차 전체" },
   ];
 }
 

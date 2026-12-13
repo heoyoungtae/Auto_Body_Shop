@@ -72,7 +72,7 @@ export function BoardGrid({
         { label: "입고", n: today.in, bg: "#2f6fdb", fg: "#fff", say: "오늘 들어온 수리 건" },
         { label: "출고", n: today.out, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 처리 끝낸 차" },
         { label: "지연", n: today.late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
-        { label: "작업 중", n: today.working, bg: NOW_BG, fg: "#2a1a00", say: "지금 작업 중 칸이 있는 차" },
+        { label: "작업 중", n: today.working, bg: NOW_BG, fg: "#2a1a00", say: "공정 진행 중인 차 전체" },
       ]
     : [];
   return (
