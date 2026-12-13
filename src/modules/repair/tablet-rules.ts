@@ -5,6 +5,7 @@
 import type { JamLevel } from "./board-jam";
 import type { FaceLevel, VerifyMode } from "@/modules/auth/face-rules";
 import { normPlate, PLATE_DEFAULTS, type PlateCfg } from "./plate-rules";
+import { normReturn, RETURN_DEFAULTS, type ReturnCfg } from "./holiday-return-rules";
 
 export type SendMode = "off" | "pilot" | "all";
 export const SEND_MODE_LABEL: Record<SendMode, string> = { off: "끔(관제는 지금처럼 읽기만)", pilot: "시범(고른 작업자만)", all: "모든 작업자" };
@@ -58,6 +59,8 @@ export type TabletCfg = {
   needResult: boolean;
   /** 다른 차 사진 찾기(번호판 판독, 대표 2026-12-13). 처음 켬 */
   plate: PlateCfg;
+  /** 테크베이 휴일 반납 위치(대표 2026-12-14). 처음 켬, 빠지면 상품화 완료 창 경고만 */
+  ret: ReturnCfg;
 };
 
 /** 상품화 완료를 누를 수 있게 고를 수 있는 역할(사람 역할 전부). 앞 둘(공장장·대표)은 설정에 늘 보이고, 나머지는 '+'로 더한다 */
@@ -105,6 +108,7 @@ export const TABLET_DEFAULTS: TabletCfg = {
   spCompleteUsers: [],
   needResult: true,
   plate: { ...PLATE_DEFAULTS },
+  ret: { ...RETURN_DEFAULTS, zones: [...RETURN_DEFAULTS.zones] },
 };
 
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
@@ -138,6 +142,7 @@ export function normTablet(raw: unknown): TabletCfg {
     spCompleteUsers: ids(d.spCompleteUsers),
     needResult: d.needResult !== false,
     plate: normPlate(d.plate),
+    ret: normReturn(d.ret),
   };
 }
 

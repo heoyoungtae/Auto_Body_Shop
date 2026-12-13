@@ -16,6 +16,7 @@ import type { Role } from "@/modules/auth/roles";
 import { techbayOrderOfRo } from "./item-link-store";
 import { isPartTask } from "./parts-task";
 import { loadTablet } from "./tablet";
+import { loadReturn } from "./holiday-return";
 import { mayCompleteSp } from "./tablet-rules";
 import { processLabel } from "./work-rules";
 
@@ -62,6 +63,8 @@ export async function spCompleteCheck(db: Db, actor: Actor, roId: string, f?: ty
     .where(and(eq(workOrder.repairOrderId, roId), isNull(workStep.endedAt), isNull(workStep.waitParts)));
   const left = open.filter((s) => isPartTask(s.process)).map((s) => `${s.part ? `${s.part} ` : ""}${processLabel(s.process)}`);
   if (left.length) warns.push(`안 끝난 작업 ${left.length}개(${short(left)}). 상품화 완료하면 관제가 남은 작업을 작업자 없이 끝낼 수 있어 작업 시간·평가가 틀어집니다`);
+  // 휴일 반납 위치(대표 2026-12-14 "막지 마라"): 빠지면 경고만
+  warns.push(...(await loadReturn(db, roId)).gaps);
   return { plate: ro.plate, blockers, warns, done: false };
 }
 

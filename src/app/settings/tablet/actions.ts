@@ -45,6 +45,13 @@ export async function saveTabletAction(form: FormData) {
       spComplete: form.getAll("spComplete").map(String) as TabletCfg["spComplete"],
       spCompleteUsers: form.getAll("spCompleteUsers").map(String),
       zones,
+      ret: {
+        on: sw.has("ret"),
+        keyword: s(form, "retKeyword"),
+        zones: s(form, "retZones").split(/[,，、\n]/).map((z) => z.trim()).filter(Boolean),
+        spotCheck: sw.has("retSpot"),
+        minPhotos: Number(s(form, "retPhotos")) || 0,
+      },
       plate: {
         on: sw.has("plate"),
         det: Number(s(form, "plateDet")) || 60,

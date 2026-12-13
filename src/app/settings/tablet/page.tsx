@@ -127,6 +127,15 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
               <NumberField help="tablet.plateBossMin" name="plateBossMin" unit="분" min={1} max={240} defaultValue={cfg.plate.bossMin} />
             </div>
           </Card>
+          <Card title="테크베이 휴일 반납 위치" help={{ kind: "panel", id: "set.tabletReturn" }}>
+            <div className="flex flex-wrap items-start gap-3">
+              <CheckGroup help="tablet.retOn" name="sw" options={[{ value: "ret", label: "휴일 반납 위치 받기" }]} defaultChecked={cfg.ret.on ? ["ret"] : []} />
+              <TextField help="tablet.retKeyword" name="retKeyword" defaultValue={cfg.ret.keyword} />
+              <TextField help="tablet.retZones" name="retZones" defaultValue={cfg.ret.zones.join(", ")} />
+              <CheckGroup help="tablet.retSpot" name="sw" options={[{ value: "retSpot", label: "영문+숫자(예 A30)만" }]} defaultChecked={cfg.ret.spotCheck ? ["retSpot"] : []} />
+              <NumberField help="tablet.retPhotos" name="retPhotos" unit="장" min={0} max={10} defaultValue={cfg.ret.minPhotos} />
+            </div>
+          </Card>
           <SubmitButton>저장</SubmitButton>
         </AssistForm>
       )}

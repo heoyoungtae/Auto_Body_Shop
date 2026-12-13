@@ -15,6 +15,7 @@ import { shrink } from "../../repairs/photo-slots";
 import { tiltAngle, uprightTurn } from "@/modules/platform/upright";
 import type { PlateGroup } from "@/modules/repair/plate-check";
 import { MiniSelect } from "../../_input";
+import { ReturnRow } from "./return-row";
 import { plateResolveAction, reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportQcAction, reportQcInfoAction, reportRetryAction, reportSaveAction, reportSyncAction, type QcInfo } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
@@ -361,6 +362,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
         <div className={`min-h-0 flex-1 overflow-y-auto ${phone ? "space-y-2.5 p-2.5 pb-24" : "space-y-3"}`}>
           {!rep && !msg && <p className="py-8 text-center text-[var(--muted)]">불러오는 중…</p>}
           {rep && !items.length && <p className="py-8 text-center text-[var(--muted)]">{rep.techbay ? "확인한 요청 줄이 없습니다(상품화 접수 화면에서 요청 줄을 확인하세요)" : "진단 부위가 없습니다(수리 건에서 진단을 먼저 하세요)"}</p>}
+          {/* 휴일 반납 위치(대표 2026-12-14): 주문 메모에 휴일 반납 안내가 있는 테크베이 차만 */}
+          {rep?.techbay && <ReturnRow roId={roId} mode={mode} small={phone} onMsg={setMsg} />}
           {items.map((it) => (
             <Item
               key={it.key}

@@ -10,6 +10,7 @@ import { syncReportNow } from "@/modules/partner/result-photos";
 import { plateSuspects, resolvePlate, type PlateGroup } from "@/modules/repair/plate-check";
 import { addReportMedia, loadWorkReport, mayReport, removeReportMedia, saveWorkReport, type WorkReportView } from "@/modules/repair/work-report";
 import { retryWorkReport } from "@/modules/repair/work-report-send";
+import { addReturnPhoto, loadReturn, removeReturnPhoto, saveReturn, type ReturnView } from "@/modules/repair/holiday-return";
 import { spComplete, spCompleteCheck, type SpCompleteCheck } from "@/modules/repair/techbay-complete";
 import { quickInspect, quickInspectInfo } from "@/modules/repair/quick-inspect";
 import type { ReportEdit } from "@/modules/repair/work-report-rules";
@@ -314,6 +315,49 @@ export async function reportMediaRemoveAction(roId: string, key: string, path: s
     const { db, actor, by } = await reporter(phone);
     await removeReportMedia(db, actor, by, roId, key, path);
     return { ok: true };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+/** 휴일 반납 위치(대표 2026-12-14): 결과보고서 창 '반납 위치' 줄 */
+export async function returnLoadAction(roId: string, phone: Mode = false): Promise<R<{ view: ReturnView }>> {
+  try {
+    const { db } = await reporter(phone);
+    return { ok: true, view: await loadReturn(db, roId) };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+export async function returnSaveAction(roId: string, input: { kind: "holiday" | "business"; zone: string; spot: string }, phone: Mode = false): Promise<R<{ view: ReturnView }>> {
+  try {
+    const { db, actor, by } = await reporter(phone);
+    await saveReturn(db, actor, by, roId, input);
+    return { ok: true, view: await loadReturn(db, roId) };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+export async function returnPhotoAction(form: FormData): Promise<R<{ view: ReturnView }>> {
+  try {
+    const { db, actor, by } = await reporter(form.get("phone") === "board" ? "board" : form.get("phone") === "1");
+    const file = form.get("file");
+    if (!(file instanceof Blob)) throw new UserError("사진을 고르지 않았습니다");
+    const roId = String(form.get("roId") ?? "");
+    await addReturnPhoto(db, actor, by, roId, new Uint8Array(await file.arrayBuffer()));
+    return { ok: true, view: await loadReturn(db, roId) };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+export async function returnPhotoRemoveAction(roId: string, path: string, phone: Mode = false): Promise<R<{ view: ReturnView }>> {
+  try {
+    const { db, actor, by } = await reporter(phone);
+    await removeReturnPhoto(db, actor, by, roId, path);
+    return { ok: true, view: await loadReturn(db, roId) };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
   }

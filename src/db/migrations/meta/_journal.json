@@ -904,6 +904,13 @@
       "when": 1796800000000,
       "tag": "0128_photo_plate",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796800100000,
+      "tag": "0129_holiday_return",
+      "breakpoints": true
     }
   ]
 }

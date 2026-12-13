@@ -10,6 +10,7 @@ import { PHOTO_SLOTS, type BodyMark } from "@/modules/repair/rules";
 import type { Rework } from "@/modules/repair/rework-rules";
 import type { PartsOut } from "@/modules/repair/parts-out-rules";
 import type { NoRepair } from "@/modules/repair/no-repair-rules";
+import type { ReturnSpot } from "@/modules/repair/holiday-return-rules";
 import { branchId, workplaceId } from "./branch";
 export { PHOTO_SLOTS, type BodyMark };
 
@@ -688,6 +689,8 @@ export const workReport = pgTable(
     spState: text("sp_state"),
     spNote: text("sp_note"),
     spAt: timestamp("sp_at", { withTimezone: true }),
+    /** 휴일 반납 위치(대표 2026-12-14): 구역·상세 위치·차량 사진. 우리 앱에만 적음 */
+    ret: jsonb("ret").$type<ReturnSpot>(),
     updatedBy: uuid("updated_by").references(() => appUser.id),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
