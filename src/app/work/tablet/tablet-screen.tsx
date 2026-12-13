@@ -49,6 +49,8 @@ export type TCar = {
   model: string | null;
   due: string | null;
   late: boolean;
+  /** 칸은 다 끝났고 상품화 완료·최종 검사 대기(대표 2026-12-13) */
+  checkWait?: boolean;
   rsc: boolean;
   colorCode: string | null;
   report: { techbay: boolean; items: number; none: number; media: number; done?: boolean } | null;
@@ -154,7 +156,7 @@ export function TabletScreen(p: {
   phone?: { punch: Punch; mine: MineData } | null;
   /** 휴대폰 출고 배지: 오늘 날짜(서울)·오늘 출고 끝낸 차 수 */
   /** 오늘 날짜·오늘 출고 끝낸 차·오늘 입고 수리 건(대표 2026-12-12 '태블릿에도 오늘 현황') */
-  out?: { day: string; done: number; in?: number };
+  out?: { day: string; done: number; in?: number; ready?: number };
   /** 실시간 반영(설정 › 앱 설정, 대표 2026-12-12): 다른 기기에서 바꾼 칸이 바로 보임 */
   live?: { on: boolean; backupSec: number };
   /** 출근해야 칸을 누름(설정): 지금 누르는 사람이 출근 전·퇴근 뒤 */
@@ -511,6 +513,11 @@ export function TabletScreen(p: {
                 </button>
                 <div className="text-[13px] text-[var(--muted)]">{car.model}</div>
                 <div className={`text-[13px] ${car.late ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}>출고 {dueText(car.due)}</div>
+                {car.checkWait && (
+                  <div className="mt-0.5 inline-block rounded px-1.5 text-[12px] font-semibold" style={{ background: DONE_BG, color: "#fff" }}>
+                    {car.report?.techbay ? "상품화 완료 대기" : "최종 검사 대기"}
+                  </div>
+                )}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="grid items-center gap-1.5" style={{ gridTemplateColumns: `170px repeat(${p.tasks.length}, minmax(0,1fr))` }}>
@@ -1052,7 +1059,7 @@ function useJump(cars: TCar[], tasks: { key: string; label: string }[], say: (te
 function PhoneBody(p: {
   cars: TCar[];
   allCars: TCar[];
-  out: { day: string; done: number };
+  out: { day: string; done: number; ready?: number };
   total: number;
   all: boolean;
   setAll: (v: boolean) => void;
@@ -1086,7 +1093,8 @@ function PhoneBody(p: {
   }, []);
   const late = today ? p.allCars.filter((c) => c.due && c.due < today).length : 0;
   const badge = [
-    { label: "출고", n: p.out.done, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 끝낸 차" },
+    // 출고 대기/완료(대표 2026-12-13): 합격하고 아직 안 나간 차 / 오늘 출고 끝낸 차
+    { label: "출고 대기/완료", n: (p.out.ready ?? 0) + p.out.done, show: `${p.out.ready ?? 0}/${p.out.done}`, bg: "#1e7a4a", fg: "#fff", say: `출고 대기 ${p.out.ready ?? 0}대 · 오늘 출고 완료` },
     { label: "예정", n: today ? p.allCars.filter((c) => c.due === today).length : 0, bg: "#2f6fdb", fg: "#fff", say: "오늘 출고 예정인 진행 중 차" },
     { label: "지연", n: late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
     { label: "작업", n: p.allCars.length, bg: "#f0b45a", fg: "#2a1a00", say: "공정이 아직 안 끝난 차 전체" },
@@ -1119,7 +1127,13 @@ function PhoneBody(p: {
             style={{ background: bd.bg, color: bd.fg }}
             aria-label={`${bd.say} ${bd.n}대${late && kind !== 2 ? ` · 출고 지연 ${late}대` : ""} · 누르면 다음 숫자`}
           >
-            {bd.label} <span className="text-[15px]">{bd.n}</span>
+            {/* 출고 대기/완료는 휴대폰 머리줄 폭에 맞게 이름을 두 줄로 작게(대표 2026-12-13) */}
+            {"show" in bd ? (
+              <span className="text-center text-[10px] leading-[1.1]">출고<br />대기/완료</span>
+            ) : (
+              bd.label
+            )}{" "}
+            <span className="text-[15px]">{"show" in bd ? bd.show : bd.n}</span>
             {late > 0 && kind !== 2 && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-[var(--surface)]" style={{ background: "#e5484d" }} />}
           </button>
         </span>
@@ -1275,10 +1289,10 @@ function PhoneRow({ no, car, part, tag, cells, color, onTap, onUndo }: { no: num
 }
 
 
-function todayBadges(out: { day: string; done: number; in?: number }, cars: TCar[]) {
+function todayBadges(out: { day: string; done: number; in?: number; ready?: number }, cars: TCar[]) {
   return [
     { label: "입고", n: out.in ?? 0, bg: "#2f6fdb", fg: "#fff", say: "오늘 들어온 수리 건" },
-    { label: "출고", n: out.done, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 처리 끝낸 차" },
+    { label: "출고 대기/완료", n: (out.ready ?? 0) + out.done, show: `${out.ready ?? 0}/${out.done}`, bg: "#1e7a4a", fg: "#fff", say: `출고 대기 ${out.ready ?? 0}대 · 오늘 출고 완료` },
     { label: "지연", n: out.day ? cars.filter((c) => c.due && c.due < out.day).length : 0, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
     { label: "작업 중", n: cars.length, bg: "#f0b45a", fg: "#2a1a00", say: "공정이 아직 안 끝난 차 전체" },
   ];
@@ -1287,15 +1301,16 @@ function todayBadges(out: { day: string; done: number; in?: number }, cars: TCar
 function TodayBadges({ flow }: { flow: ReturnType<typeof todayBadges> }) {
   return (
     <div className="absolute left-0 top-1/2 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap">
-      <span className="text-[13px] font-semibold text-[var(--muted)]">오늘 차량</span>
+      {/* 차·파츠 칸 폭 안에 들도록 이름은 두 줄로 작게(출고 대기/완료가 길어서, 대표 2026-12-13) */}
+      <span className="text-center text-[11px] font-semibold leading-tight text-[var(--muted)]">오늘<br />차량</span>
       {flow.map((f) => (
         <span
           key={f.label}
-          className="inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[13px] font-bold tabular-nums"
+          className="inline-flex h-8 items-center gap-1 rounded-full border px-1.5 text-[12px] font-bold tabular-nums"
           style={f.n ? { background: f.bg, color: f.fg, borderColor: f.bg } : { borderColor: "var(--line-strong)", color: "var(--muted)" }}
           aria-label={`${f.say} ${f.n}대`}
         >
-          {f.label} <span className="text-[16px]">{f.n}</span>
+          {f.label} <span className="text-[15px]">{"show" in f ? f.show : f.n}</span>
         </span>
       ))}
     </div>

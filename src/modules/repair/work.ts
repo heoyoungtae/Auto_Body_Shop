@@ -1694,9 +1694,10 @@ const placeKey = (process: string, part: string | null | undefined) => `${proces
 const label = (s: { part: string | null; process: string }) =>
   `${s.part ? `${s.part} ` : ""}${processLabel(s.process)}`;
 
-async function partsRows(db: Db, woId: string, ids: string[]) {
+async function partsRows(db: Db, woId: string, ids: string[], doneOk = false) {
   const w = await woRow(db, woId);
-  mustOpen(w);
+  // 끝 되돌리기는 검사 대기(지시서 done)에도 된다 — 합격 여부는 mustBeforePass 가 본다(대표 2026-12-13)
+  if (!(doneOk && w.status === "done")) mustOpen(w);
   if (w.mode !== "parts") throw new WorkError("파츠×작업 지시서가 아닙니다");
   const all = await db
     .select()
@@ -2221,8 +2222,20 @@ export async function moveCell(
   return { changed: true, label: label(c) };
 }
 
+/** 최종 검사·상품화 완료로 합격한 뒤에는 끝을 되돌리지 않는다(재작업으로) */
+export async function mustBeforePass(db: Db, woId: string) {
+  const [r] = await db.select({ ro: repairOrder.status }).from(workOrder).innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId)).where(eq(workOrder.id, woId));
+  if (r && !["working", "inspecting"].includes(r.ro)) throw new WorkError("최종 검사(상품화 완료)에 합격한 차는 끝을 되돌릴 수 없습니다. 고칠 것이 있으면 재작업으로 다시 엽니다");
+}
+
+/** 끝을 되돌려 칸이 다시 남으면: 지시서는 진행 중으로, 검사 대기였던 수리 건은 작업 중으로(대표 2026-12-13 "최종 검사 전까지 남아 있어야") */
+export async function reopenWorkOrder(db: Db, woId: string, now: Date) {
+  const [w] = await db.update(workOrder).set({ status: "working", completedAt: null, updatedAt: now }).where(eq(workOrder.id, woId)).returning({ roId: workOrder.repairOrderId });
+  if (w) await db.update(repairOrder).set({ status: "working", updatedAt: now }).where(and(eq(repairOrder.id, w.roId), eq(repairOrder.status, "inspecting")));
+}
+
 /**
- * 잘못 누른 '끝' 되돌리기(공장장, 대표 2026-12-06). 지시서가 아직 열려 있을 때만(모두 끝나 검사로 넘어간 뒤는 재작업으로).
+ * 잘못 누른 '끝' 되돌리기(공장장, 대표 2026-12-06). 최종 검사·상품화 완료 합격 전까지(검사 대기도 됨, 대표 2026-12-13). 합격 뒤는 재작업으로.
  * 시작 시각·담당은 그대로 두고 끝 시각·걸린 시간·자주 검사만 비운다. 감사 로그 work.reopen 에 전 값
  */
 export async function reopenCells(
@@ -2233,14 +2246,15 @@ export async function reopenCells(
   now = new Date(),
 ) {
   mustBoss(actor);
-  const { w, cells } = await partsRows(db, woId, ids);
+  const { w, cells } = await partsRows(db, woId, ids, true);
   const done = cells.filter((c) => c.endedAt);
   if (!done.length) throw new WorkError("되돌릴 끝난 칸이 없습니다");
+  await mustBeforePass(db, w.id);
   await db
     .update(workStep)
     .set({ endedAt: null, endedBy: null, actualMinutes: null, checks: [], rscAuto: false })
     .where(inArray(workStep.id, done.map((c) => c.id)));
-  await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, w.id));
+  await reopenWorkOrder(db, w.id, now);
   await writeAudit(db, {
     actorId: actor.id,
     action: "work.reopen",

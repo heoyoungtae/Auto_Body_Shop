@@ -63,6 +63,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
       colorCode: c.colorCode ?? null,
       due: c.dueDate,
       late: c.late,
+      checkWait: !!c.checkWait,
       rsc: c.rsc,
       rows: parts.map((p) => ({
         part: p.name,
@@ -96,7 +97,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   const [flow, look] = await Promise.all([todayFlow(db, now, branchId), loadAppLook(db)]);
   return {
     cars: data,
-    out: { day: flow.day, done: flow.out, in: flow.in },
+    out: { day: flow.day, done: flow.out, in: flow.in, ready: flow.ready },
     live: look.live,
     tasks: tasks.map((t) => ({ key: t, label: SHORT[t] ?? processLabel(t), level: jam?.byTask[t]?.level ?? null })),
     links,

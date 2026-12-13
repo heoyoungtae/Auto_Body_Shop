@@ -129,17 +129,27 @@ export default async function PartsBoardPage({
         actions={
           <>
             {/* 지난 차량 찾기: 위 찾기 칸은 지금 보드만 거르고, 이 칸은 끝난 차를 서버에서 찾는다 */}
-            <form action="/work" className="inline-flex items-center gap-1" title="끝난 차의 공정을 찾아 봅니다(보기만). 차량번호·차종·파츠·작업자, 띄어 쓰면 낱말마다 모두 맞는 차">
+            <form action="/work" className="inline-flex items-center gap-1.5" title="끝난 차의 공정을 찾아 봅니다(보기만). 차량번호·차종·파츠·작업자, 띄어 쓰면 낱말마다 모두 맞는 차">
               {mineOnly && <input type="hidden" name="f" value="mine" />}
-              <input
-                type="search"
-                name="past"
-                defaultValue={pastQ}
-                placeholder="지난 차량 찾기"
-                aria-label="지난 차량 공정 찾기: 차량번호·차종·파츠·작업자"
-                className="h-9 w-40 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-sm"
-              />
-              <button type="submit" className={buttonClass("secondary")}>찾기</button>
+              {/* 이름표 '지난 차량' + 칸 + 돋보기 단추(대표 2026-12-13) */}
+              <label htmlFor="past-find" className="text-sm font-semibold text-[var(--muted)]">지난 차량</label>
+              <span className="inline-flex h-9 items-center rounded-md border border-[var(--line)] bg-[var(--surface)]">
+                <input
+                  id="past-find"
+                  type="search"
+                  name="past"
+                  defaultValue={pastQ}
+                  placeholder="차량번호·작업자"
+                  aria-label="지난 차량 공정 찾기: 차량번호·차종·파츠·작업자"
+                  className="h-full w-36 rounded-l-md bg-transparent px-2 text-sm outline-none"
+                />
+                <button type="submit" className="grid h-full w-9 place-items-center rounded-r-md border-l border-[var(--line)] text-[var(--muted)] hover:text-[var(--accent)]" aria-label="지난 차량 찾기">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+                    <circle cx="10.5" cy="10.5" r="6.5" />
+                    <path d="M15.5 15.5 21 21" />
+                  </svg>
+                </button>
+              </span>
             </form>
             <Link href="/work/tablet" className={buttonClass("secondary")} title="작업장에 둔 공용 태블릿 화면(작업자 얼굴·PIN으로 본인 확인)">
               작업장 태블릿
@@ -235,7 +245,7 @@ export default async function PartsBoardPage({
             jamCfg={jamCfg}
             nobody={tasks.filter(nobody)}
             boss={boss}
-            today={{ in: flow.in, out: flow.out, ...todayCars(all) }}
+            today={{ in: flow.in, out: flow.out, ready: flow.ready, ...todayCars(all) }}
             find={<BoardFind target="parts-board" suggest={suggest} />}
             reports={await reportSummaries(db, [...new Set(cars.map((c) => c.roId))])}
           />

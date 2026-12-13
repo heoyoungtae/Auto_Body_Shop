@@ -158,6 +158,31 @@ describe("파츠×작업 공정", () => {
     expect((await pastBoard(db, "  ", now)).cars).toHaveLength(0);
   });
 
+  it("칸이 다 끝나도 최종 검사·상품화 완료 합격 전(검사 대기)에는 보드에 남고, 공장장이 끝을 되돌릴 수 있다(대표 2026-12-13)", async () => {
+    await turnOn("simple.parts_task");
+    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const plate = (await partsBoard(db, now)).find((c) => c.id === id)!.plateNo;
+    const all = (await getWorkOrder(db, id)).steps.map((s) => s.id);
+    await db.update(workStep).set({ startedAt: now, endedAt: now }).where(eq(workStep.workOrderId, id));
+    await completeWorkIfDone(db, { id, docNo: (await getWorkOrder(db, id)).docNo, repairOrderId: roId }, now);
+    const car = (await partsBoard(db, now)).find((c) => c.id === id);
+    expect(car?.checkWait).toBe(true); // 검사 대기여도 보드에 남음
+    expect((await pastBoard(db, plate, now)).cars).toHaveLength(0);
+    // 잘못 누른 마지막 끝 되돌리기 → 지시서·수리 건 다시 작업 중
+    await reopenCells(db, boss(), id, [all[0]], now);
+    const [ro] = await db.select({ s: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, roId));
+    expect(ro.s).toBe("working");
+    expect((await partsBoard(db, now)).find((c) => c.id === id)?.checkWait).toBe(false);
+    // 합격(출고 대기) 뒤에는 되돌리지 않음
+    await db.update(workStep).set({ endedAt: now }).where(eq(workStep.workOrderId, id));
+    await completeWorkIfDone(db, { id, docNo: (await getWorkOrder(db, id)).docNo, repairOrderId: roId }, now);
+    await db.update(repairOrder).set({ status: "ready" }).where(eq(repairOrder.id, roId));
+    expect((await partsBoard(db, now)).some((c) => c.id === id)).toBe(false);
+    expect((await pastBoard(db, plate, now)).cars).toHaveLength(1);
+    await expect(reopenCells(db, boss(), id, [all[0]], now)).rejects.toThrow(/합격/);
+  });
+
   it("시작하면 작업장이 저절로 정해지고, 담당·공장장은 같은 종류의 다른 작업장으로 바꾼다", async () => {
     await turnOn("simple.parts_task");
     await createWorkplace(db, owner(), { name: "도장룸 #1", kind: "paint", bays: 1, managerId: null, note: "", sortOrder: 1 });
