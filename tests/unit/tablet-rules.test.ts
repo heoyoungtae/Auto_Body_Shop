@@ -89,7 +89,7 @@ describe("작업장 태블릿 규칙", () => {
       A,
       t0,
     );
-    expect(n).toEqual({ now: 1, wait: 1, canStart: 1, done: 1, mineNow: 1, mineToday: 1 });
+    expect(n).toEqual({ now: 1, wait: 1, canStart: 1, done: 1, mineNow: 1, mineDone: 1, mineToday: 1 });
   });
 });
 

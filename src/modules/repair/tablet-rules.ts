@@ -181,14 +181,14 @@ export function wallClock(at: Date): string {
 export const MOUTH_PATH: Record<JamLevel, string> = { ok: "M2 3 Q9 12 16 3", warn: "M2 6 L16 6", jam: "M2 9 Q9 0 16 9" };
 
 // ── 위 현황 줄(대표 2026-12-10 "범례 줄 지우고 그 줄에 현황") ──
-export type TabletCount = { now: number; wait: number; canStart: number; done: number; mineNow: number; mineToday: number };
+export type TabletCount = { now: number; wait: number; canStart: number; done: number; mineNow: number; mineDone: number; mineToday: number };
 
 export function tabletCounts(
   cells: { process: string; assignee: string | null; startedAt: Date | null; endedAt: Date | null; endedBy?: string | null; locked?: boolean }[],
   worker: string | null,
   todayStart: Date,
 ): TabletCount {
-  const out: TabletCount = { now: 0, wait: 0, canStart: 0, done: 0, mineNow: 0, mineToday: 0 };
+  const out: TabletCount = { now: 0, wait: 0, canStart: 0, done: 0, mineNow: 0, mineDone: 0, mineToday: 0 };
   for (const c of cells) {
     const st = cellState(c);
     if (st === "now") out.now++;
@@ -197,7 +197,10 @@ export function tabletCounts(
     if (!worker) continue;
     if (st === "wait" && !c.locked && (c.process === "parts" || !c.assignee || c.assignee === worker)) out.canStart++;
     if (st === "now" && c.assignee === worker) out.mineNow++;
-    if (st === "done" && (c.endedBy ?? c.assignee) === worker && c.endedAt && new Date(c.endedAt) >= todayStart) out.mineToday++;
+    if (st === "done" && (c.endedBy ?? c.assignee) === worker) {
+      out.mineDone++;
+      if (c.endedAt && new Date(c.endedAt) >= todayStart) out.mineToday++;
+    }
   }
   return out;
 }
