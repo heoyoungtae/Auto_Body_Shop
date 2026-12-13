@@ -408,7 +408,9 @@ describe("결과보고서 사진 받기", () => {
     const all = rows.flatMap((r) => r.photos).filter((p) => p.techbay);
     const stageOf = (end: string) => all.find((p) => metas.find((m) => m.path === p.path)!.takenAt!.toISOString().endsWith(end))?.stage;
     expect(stageOf("23:00:00.000Z")).toBe("close"); // 08:00 KST
-    expect(stageOf("04:00:00.000Z")).toBe("inspect"); // 13:00 KST
+    // 13:00 KST: 모든 작업이 끝난 뒤지만 상품화 앱 사진(올린 사람 모름)은 출고 검사가 아니라 마지막에 끝난 작업 사진(대표 2026-12-13)
+    expect(stageOf("04:00:00.000Z")).not.toBe("inspect");
+    expect(stageOf("04:00:00.000Z")).not.toBe("work");
     expect(stageOf("01:30:00.000Z")).not.toBe("work"); // 10:30 KST: 하던 공정
 
     // 직원이 고친 공정이 먼저

@@ -69,7 +69,9 @@ describe("찍은 시각 → 공정", () => {
   it("첫 시작 전 손상 전, 끝난 뒤 여유 지나면 완성, 시각 없으면 작업 중", () => {
     expect(stageAt(T("08:50"), steps, 15).stage).toBe("close");
     expect(stageAt(T("13:40"), steps, 15).stage).toBe("assemble");
-    expect(stageAt(T("13:50"), steps, 15).stage).toBe("inspect");
+    // 다 끝난 뒤 사진: 출고 검사자가 올리면 출고 검사, 아니면 마지막에 끝난 작업(부착)
+    expect(stageAt(T("13:50"), steps, 15, null, { inspector: true }).stage).toBe("inspect");
+    expect(stageAt(T("13:50"), steps, 15).stage).toBe("assemble");
     expect(stageAt(null, steps, 15).stage).toBe("work");
   });
   it("겹치면 같은 파츠 먼저, 그다음 나중에 시작한 작업", () => {
@@ -103,7 +105,7 @@ describe("믿을 만한 관제 시각", () => {
   });
 });
 
-describe("10라0363 같은 차(대표 2026-12-13): 부품 기다림·작업 전 사진·도장 끝 뒤", () => {
+describe("10라0363 같은 차(대표 2026-12-13): 부품 기다림·작업 전 사진·부착까지 끝난 뒤", () => {
   const car: StepSpan[] = [
     { id: "p", process: "parts", part: "기타 부품", startedAt: T("11:17"), endedAt: null },
     { id: "d1", process: "detach", part: "기타 부품", startedAt: T("14:09"), endedAt: T("16:12") },
@@ -126,13 +128,15 @@ describe("10라0363 같은 차(대표 2026-12-13): 부품 기다림·작업 전 
     expect(stageAt(T("20:25"), car, 15, ["기타 부품"]).stage).toBe("putty");
     expect(stageAt(T("20:25"), car, 15, ["앞범퍼"]).stage).toBe("paint");
   });
-  it("판금·샌딩·도장이 모두 끝나면 그 뒤 사진은 출고 검사(부착 중이어도), 안 끝났으면 작업 사진", () => {
-    expect(stageAt(T("21:30"), car, 15, null, { workDone: true }).stage).toBe("inspect");
-    expect(stageAt(T("21:30"), car, 15, null, { workDone: false }).stage).toBe("assemble");
-    // 판금·도장 없이 탈부착만 한 차: 모든 작업이 끝난 뒤
-    const plain = car.filter((s) => s.process === "detach");
-    expect(stageAt(T("17:00"), plain, 15, null, {}).stage).toBe("inspect");
-    expect(stageAt(T("16:20"), plain, 15, null, {}).stage).toBe("detach");
+  it("도장이 끝나도 부착이 남아 있으면 작업 사진, 부착까지 모두 끝나고 여유가 지나야 출고 검사(대표 2026-12-13)", () => {
+    expect(stageAt(T("21:30"), car, 15, null, { allDone: false }).stage).toBe("assemble");
+    const done = car.map((s) => (s.id === "a1" ? { ...s, endedAt: T("21:40") } : s.id === "p" ? { ...s, endedAt: T("18:00") } : s));
+    expect(stageAt(T("21:50"), done, 15, null, { allDone: true }).stage).toBe("assemble");
+    expect(stageAt(T("22:00"), done, 15, null, { allDone: true, inspector: true }).stage).toBe("inspect");
+    // 부착을 끝낸 작업자가 올린 사진은 부착(대표 2026-12-13)
+    expect(stageAt(T("22:00"), done, 15, null, { allDone: true }).stage).toBe("assemble");
+    // 시작 안 한 칸이 남아 있으면(allDone false) 시작한 칸이 다 끝나도 출고 검사가 아님
+    expect(stageAt(T("23:00"), done, 15, null, { allDone: false, inspector: true }).stage).toBe("assemble");
   });
 });
 

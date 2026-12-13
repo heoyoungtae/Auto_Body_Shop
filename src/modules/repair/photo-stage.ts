@@ -1,5 +1,5 @@
 // 수리 사진 공정 나누기(대표 2026-12-09 "진행"): 찍은 시각을 작업 공정 칸의 시작~끝(테크베이 차는 관제 값)에 맞춘다.
-// 첫 작업 시작 전 = 진단, 모든 작업 끝난 뒤(여유 시간 지나서) = 출고 검사(대표 2026-12-09 "손상 전은 진단, 완성은 출고검사"), 그 사이는 그 시각에 하던 작업(같은 파츠 먼저, 나중에 시작한 것 먼저).
+// 첫 작업 시작 전 = 진단, 모든 작업 끝난 뒤 출고 검사자가 올린 사진 = 출고 검사(대표 2026-12-09 "손상 전은 진단, 완성은 출고검사", 2026-12-13 "출고검사 당사자가 올린 사진"), 그 사이는 그 시각에 하던 작업(같은 파츠 먼저, 나중에 시작한 것 먼저).
 // 작업과 작업 사이 빈 시간은 바로 앞에 끝난 작업으로 본다. 부품 칸(부품 기다림)은 사진 칸으로 쓰지 않고, 첫 작업 시작 직후(판금·샌딩·도장 전) 사진은 작업 전(대표 2026-12-13). 시각이 없으면 '작업 중'. 직원이 고친 공정(photo_meta.stage)이 있으면 그것이 먼저.
 // 장소는 관제 이동 기록(rsc_log move)으로 찍은 시각에 그 파츠가 있던 자리.
 
@@ -41,7 +41,6 @@ export type StepSpan = { id: string; process: string; part: string | null; start
 const NOT_PHOTO = new Set(["parts", "rework"]);
 /** 손대는 작업(판금·샌딩·도장 무리): 이 작업이 시작되기 전 사진은 '작업 전'일 수 있고, 모두 끝난 뒤 사진은 '출고 검사' */
 const WORK = new Set(["sheet", "putty", "paint", "color", "mask", "dry", "polish"]);
-export const isPaintWork = (p: string) => WORK.has(p);
 
 /**
  * 믿을 만한 작업 시각만 남긴다(대표 2026-12-09 "관제의 시작과 끝이 나중에 눌러진 경우는?", 2026-12-13 정밀 검토):
@@ -63,8 +62,14 @@ export function trustSpans(steps: readonly StepSpan[], burst: number): { spans: 
 }
 
 /** 나누기 기준(설정 › 테크베이 › 관제 따라가기). before = 첫 작업 시작 뒤 이 분 안(판금·샌딩·도장 전)에 찍은 사진은 '작업 전'(진단).
- *  workDone = 그 차의 판금·샌딩·도장 칸이 모두 끝남(시작 안 한 칸 포함해 따짐) → 마지막 도장 끝 뒤 사진은 '출고 검사' */
-export type StageOpts = { before?: number; workDone?: boolean };
+ *  allDone = 그 차의 작업 칸이 부착까지 모두 끝남(시작 안 한 칸 포함해 따짐). false 면 아직 남은 작업이 있어 '출고 검사'로 보지 않는다
+ *  (대표 2026-12-13 "도장이 끝나도 부착이 남아 있다": 작업자는 자기 공정 중이나 끝낸 뒤 찍는다) */
+export type StageOpts = {
+  before?: number;
+  allDone?: boolean;
+  /** 사진을 올린 사람이 이 차의 출고 검사자(대표 2026-12-13 "출고검사 당사자가 공정이 완료된 뒤에 올린 사진"). 아니면 다 끝난 뒤 사진도 마지막 작업(부착) 사진 */
+  inspector?: boolean;
+};
 
 /**
  * 찍은 시각 → 칸. margin = 작업이 끝난 뒤 이 분까지 찍은 사진은 그 작업 사진으로 본다(설정).
@@ -83,14 +88,9 @@ export function stageAt(t: Date | null, steps: readonly StepSpan[], margin: numb
   // 작업 전 사진: 탈착을 시작하고 차 앞에서 먼저 찍는 사진(판금·샌딩·도장 시작 전, before 분 안)
   const firstWork = work.length ? Math.min(...work.map((s) => s.startedAt!.getTime())) : Infinity;
   if (o.before && tt < first + o.before * 60_000 && tt < firstWork) return { stage: "close", stepId: null };
-  // 완성 사진: 판금·샌딩·도장이 모두 끝난 뒤(부착·마무리 사진도 완성 모습). 판금·도장이 없는 차는 모든 작업이 끝난 뒤
-  const last =
-    o.workDone && work.length && work.every((s) => s.endedAt)
-      ? Math.max(...work.map((s) => s.endedAt!.getTime()))
-      : o.workDone !== false && ss.every((s) => s.endedAt)
-        ? Math.max(...ss.map((s) => s.endedAt!.getTime()))
-        : Infinity;
-  if (tt > last + m) return { stage: "inspect", stepId: null };
+  // 출고 검사 사진: 부착까지 모든 작업이 끝난 뒤(여유 시간 지나) 출고 검사자가 올린 사진만. 그 밖은 아래에서 마지막에 끝난 작업(부착 등) 사진
+  const last = o.allDone !== false && ss.every((s) => s.endedAt) ? Math.max(...ss.map((s) => s.endedAt!.getTime())) : Infinity;
+  if (o.inspector && tt > last + m) return { stage: "inspect", stepId: null };
   const want = new Set(prefer == null ? [] : typeof prefer === "string" ? [prefer] : prefer);
   const pick = (xs: StepSpan[]) =>
     [...xs].sort((a, b) => Number(want.has(b.part ?? "")) - Number(want.has(a.part ?? "")) || b.startedAt!.getTime() - a.startedAt!.getTime())[0];

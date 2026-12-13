@@ -12,7 +12,7 @@ import { partName } from "./body-map";
 import { mergeSource } from "./work-report-rules";
 import { itemKeyOf, techbayItems } from "./work-report";
 import type { ResultItem } from "@/modules/partner/techbay";
-import { FIX_STAGES, GROUPS, isPaintWork, placeAt, stageAt, stageOf, stageOfProcess, trustSpans, type MoveLite, type Stage, type StageOpts, type StepSpan } from "./photo-stage";
+import { FIX_STAGES, GROUPS, placeAt, stageAt, stageOf, stageOfProcess, trustSpans, type MoveLite, type Stage, type StageOpts, type StepSpan } from "./photo-stage";
 
 export type RecPhoto = {
   path: string;
@@ -105,7 +105,7 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
       .from(workStep)
       .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
       .where(inArray(workOrder.repairOrderId, roIds)),
-    db.select({ roId: inspection.repairOrderId, photos: inspection.photos }).from(inspection).where(inArray(inspection.repairOrderId, roIds)),
+    db.select({ roId: inspection.repairOrderId, photos: inspection.photos, inspector: inspection.inspector }).from(inspection).where(inArray(inspection.repairOrderId, roIds)),
     db.select({ roId: rscLog.repairOrderId, part: rscLog.partName, to: rscLog.toLoc, at: rscLog.at }).from(rscLog).where(and(eq(rscLog.kind, "move"), inArray(rscLog.repairOrderId, roIds))),
     db.select({ id: estimate.id, roId: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), ne(estimate.status, "void"))),
   ]);
@@ -136,9 +136,10 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
     const steps = wos.filter((s) => s.roId === r.id);
     const spans: StepSpan[] = steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, auto: s.auto }));
     const trust = trustSpans(spans, o.burst);
-    // 판금·샌딩·도장 칸이 모두 끝났나(시작 안 한 칸도 따짐). 그런 칸이 없는 차는 모든 칸이 끝났는지로 본다
-    const paintSteps = steps.filter((s) => isPaintWork(s.process));
-    const so: StageOpts = { before: o.before, workDone: paintSteps.length ? paintSteps.every((s) => s.endedAt) : undefined };
+    // 부착까지 모든 작업 칸이 끝났나(시작 안 한 칸도 따짐, 재작업 칸은 빼고)
+    const so: StageOpts = { before: o.before, allDone: steps.filter((s) => s.process !== "rework").every((s) => s.endedAt) };
+    // 이 차의 출고 검사자: 작업이 다 끝난 뒤 이 사람이 올린 사진만 출고 검사(대표 2026-12-13)
+    const inspectors = new Set(insp.filter((i) => i.roId === r.id && i.inspector).map((i) => i.inspector!));
     const mv: MoveLite[] = moves.filter((m) => m.roId === r.id);
     const kind: RecKind = r.consultId && tbConsult.has(r.consultId) ? "techbay" : r.insurance !== "self" ? "ins" : "gen";
     const mk = (path: string, base: Stage, part: string | null, fallbackAt: Date | null, step?: { process: string; part: string | null }, prefer?: readonly string[]): RecPhoto => {
@@ -171,7 +172,7 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
             const shot = stageOf(p.stage);
             if (shot) return { ...photo, ...(p.takenAt ? { at: p.takenAt, taken: true } : {}), stage: shot };
             // 결과보고서에만 있는 사진(태블릿에서 찍음): 찍은 시각으로 공정을 가린다
-            if (!s && p.takenAt) return { ...photo, at: p.takenAt, taken: true, stage: stageAt(p.takenAt, trust.spans, o.margin, prefer, so).stage };
+            if (!s && p.takenAt) return { ...photo, at: p.takenAt, taken: true, stage: stageAt(p.takenAt, trust.spans, o.margin, prefer, { ...so, inspector: !!p.by && inspectors.has(p.by) }).stage };
             return photo;
           })
           .sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
@@ -251,7 +252,7 @@ export async function setPhotoStage(db: Db, actor: { id: string; roles: Role[] }
 
 const sqlHas = (path: string) => sql`${workStep.photos} @> ${JSON.stringify([path])}::jsonb`;
 
-type SpRow = { key: string; no: number | null; label: string; result: string; memo: string; photos: { path: string; takenAt: Date | null; /** 태블릿에서 찍을 때 저장한 공정 */ stage?: string | null }[]; videos: string[] };
+type SpRow = { key: string; no: number | null; label: string; result: string; memo: string; photos: { path: string; takenAt: Date | null; /** 태블릿에서 찍을 때 저장한 공정 */ stage?: string | null; /** 올린 사람(우리 앱) */ by?: string | null }[]; videos: string[] };
 /**
  * 테크베이 차 사진 기록 줄: 결과보고서 항목(상품화 요청 항목) 하나가 한 줄. 사진·동영상은 결과보고서 항목에 모인 것(태블릿·받아 온 것)과
  * 예전에 받아 공정 칸에만 둔 것(받은 기록 mediaFiles 의 열쇠 → 상품화 항목)을 합친다. 결과보고서 전체 사진·짝 없는 것은 '결과보고서 전체' 줄
@@ -266,7 +267,7 @@ export function spRows(po: { checked: unknown; payload: unknown }, saved: readon
     label: `${i.no ? `요${i.no} ` : ""}${i.content}`,
     result: i.result,
     memo: i.memo,
-    photos: i.media.filter((m) => m.kind === "photo").map((m) => ({ path: m.path, takenAt: m.takenAt ? new Date(m.takenAt) : null, stage: m.stage ?? null })),
+    photos: i.media.filter((m) => m.kind === "photo").map((m) => ({ path: m.path, takenAt: m.takenAt ? new Date(m.takenAt) : null, stage: m.stage ?? null, by: m.by || null })),
     videos: i.media.filter((m) => m.kind === "video").map((m) => m.path),
   }));
   const seen = new Set(rows.flatMap((x) => [...x.photos.map((p) => p.path), ...x.videos]));
