@@ -1,5 +1,5 @@
 // 수리 건(RO)과 입고 점검표(F-02-01, STD-02). 수리 건은 상담 일지에서만 만든다(고객·차량·보험·손상을 그대로 불러옴).
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { appUser, createdAt, id } from "./platform";
 import { consultation, customer, vehicle } from "./customer";
 
@@ -630,8 +630,40 @@ export const photoMeta = pgTable(
     stage: text("stage"),
     stageBy: uuid("stage_by").references(() => appUser.id),
     stageAt: timestamp("stage_at", { withTimezone: true }),
+    // ── 사진 정보·번호판 판독(대표 2026-12-13, 0128) ──
+    /** 이 사진이 붙은 수리 건 */
+    roId: uuid("ro_id"),
+    /** 올린 사람(직원 번호, 상품화 앱에서 받은 것은 'sp') */
+    upBy: text("up_by"),
+    /** camera = 앱 카메라로 바로 찍음, gallery = 갤러리에서 고름 */
+    how: text("how"),
+    /** tablet = 작업장 태블릿, phone = 휴대폰 '내 작업', board = 사무실 작업 공정 */
+    device: text("device"),
+    /** 사진 지문(같은 사진을 두 차에 올렸나 보기) */
+    dhash: text("dhash"),
+    /** 읽은 번호판 숫자('' = 번호판 없음) */
+    plate: text("plate"),
+    plateRaw: text("plate_raw"),
+    plateDet: real("plate_det"),
+    plateOcr: real("plate_ocr"),
+    /** 번호판 폭 ÷ 사진 폭 */
+    plateW: real("plate_w"),
+    /** 번호판을 읽어 본 때(null = 아직) */
+    readAt: timestamp("read_at", { withTimezone: true }),
+    readMs: integer("read_ms"),
+    readErr: text("read_err"),
+    /** 다른 차 사진 같음: 그 차 수리 건 */
+    suspectRo: uuid("suspect_ro"),
+    /** plate = 번호판이 그 차, burst = 같은 묶음에 그 차 번호판, dup = 같은 사진이 그 차에도 있음 */
+    suspectWhy: text("suspect_why"),
+    suspectAt: timestamp("suspect_at", { withTimezone: true }),
+    /** '이 차가 맞음'을 누른 사람·때(다시 의심하지 않음) */
+    okBy: uuid("ok_by"),
+    okAt: timestamp("ok_at", { withTimezone: true }),
+    /** 공장장에게 알린 때 */
+    toldAt: timestamp("told_at", { withTimezone: true }),
   },
-  (t) => [index("photo_meta_taken_idx").on(t.takenAt)],
+  (t) => [index("photo_meta_taken_idx").on(t.takenAt), index("photo_meta_ro_idx").on(t.roId), index("photo_meta_suspect_idx").on(t.suspectRo)],
 );
 
 /** 작업장 결과보고서 한 항목의 사진·동영상(찍는 대로 올라감, 대표 2026-12-10) */
