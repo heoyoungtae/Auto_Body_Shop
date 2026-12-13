@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { eq } from "drizzle-orm";
-import { repairOrder, workReport } from "@/db/schema";
+import { repairOrder, workOrder, workReport, workStep } from "@/db/schema";
 import { saveTablet } from "@/modules/repair/tablet";
-import { addReportMedia, loadWorkReport, removeReportMedia, saveWorkReport } from "@/modules/repair/work-report";
+import { addReportMedia, loadWorkReport, removeReportMedia, saveWorkReport, shotStage } from "@/modules/repair/work-report";
 import { tabletEstimate } from "@/modules/repair/tablet-estimate";
 import { moreToSend } from "@/modules/repair/work-report-send";
 import { patchReport } from "@/modules/repair/work-report";
@@ -28,6 +28,27 @@ const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
 const tech2 = () => ({ id: ids.tech2, roles: ["technician" as const] });
 
 describe("작업장 결과보고서", () => {
+  it("찍는 순간 그 차에서 하던 공정을 사진에 붙인다: 올린 사람이 잡은 칸 먼저, 부품 칸은 안 봄, 하는 작업이 없으면 없음(대표 2026-12-13)", async () => {
+    const { roId, estimateId } = await approvedRepair(db, ids, now);
+    const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-0001", repairOrderId: roId, estimateId, status: "working" }).returning();
+    const at = (m: number) => new Date(now.getTime() - m * 60_000);
+    expect(await shotStage(db, roId, ids.tech1)).toBeNull();
+    await db.insert(workStep).values([
+      { workOrderId: wo.id, seq: 1, process: "parts", part: "앞범퍼", startedAt: at(5) },
+      { workOrderId: wo.id, seq: 2, process: "putty", part: "앞범퍼", startedAt: at(30), assignee: ids.tech2 },
+      { workOrderId: wo.id, seq: 3, process: "detach", part: "뒷범퍼", startedAt: at(60), endedAt: at(40), assignee: ids.tech1 },
+    ]);
+    // 끝난 칸·부품 칸은 안 보고, 남이 하는 칸
+    expect(await shotStage(db, roId, ids.tech1)).toBe("putty");
+    await db.insert(workStep).values({ workOrderId: wo.id, seq: 4, process: "mask", part: "뒷범퍼", startedAt: at(50), assignee: ids.tech1 });
+    // 내가 잡은 칸 먼저(마스킹은 도장 칸)
+    expect(await shotStage(db, roId, ids.tech1)).toBe("paint");
+    const key = (await loadWorkReport(db, roId)).items[0].key;
+    await addReportMedia(db, tech(), ids.tech1, roId, key, WEBP, now);
+    const [r] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
+    expect(r.items.find((i) => i.key === key)?.media[0].stage).toBe("paint");
+  });
+
   it("동시에 고쳐도 안 잃음: 모든 쓰기가 판 번호를 올리고, 그사이 쓴 것이 있으면 다시 읽어 다시 함(점검 ⑪·⑫)", async () => {
     const { roId } = await approvedRepair(db, ids, now);
     const key = (await loadWorkReport(db, roId)).items[0].key;

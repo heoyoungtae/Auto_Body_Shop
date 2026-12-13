@@ -85,21 +85,54 @@ describe("찍은 시각 → 공정", () => {
   });
 });
 
-describe("몰아 누른 관제 시각 빼기", () => {
-  it("시작~끝 3분 안·끝 3칸 몰림·저절로 완료는 뺀다", () => {
+describe("믿을 만한 관제 시각", () => {
+  it("시작~끝 3분 안·저절로 완료는 빼고, 한꺼번에 끝으로 누른 칸은 실제 시간이 있으면 쓴다(대표 2026-12-13)", () => {
     const xs: StepSpan[] = [
       { id: "ok", process: "sheet", part: "차체", startedAt: T("09:00"), endedAt: T("10:00") },
       { id: "quick", process: "paint", part: "차체", startedAt: T("17:00"), endedAt: T("17:01") },
-      { id: "b1", process: "detach", part: "앞범퍼", startedAt: T("09:00"), endedAt: T("18:00") },
-      { id: "b2", process: "paint", part: "앞범퍼", startedAt: T("10:00"), endedAt: T("18:01") },
-      { id: "b3", process: "assemble", part: "앞범퍼", startedAt: T("11:00"), endedAt: T("18:02") },
+      { id: "b1", process: "detach", part: "앞범퍼", startedAt: T("14:09"), endedAt: T("16:12") },
+      { id: "b2", process: "detach", part: "뒷범퍼", startedAt: T("14:09"), endedAt: T("16:12") },
+      { id: "b3", process: "detach", part: "차체", startedAt: T("14:09"), endedAt: T("16:12") },
       { id: "auto", process: "assemble", part: "차체", startedAt: T("11:00"), endedAt: T("19:00"), auto: true },
     ];
     const t = trustSpans(xs, 3);
-    expect(t.spans.map((s) => s.id)).toEqual(["ok"]);
+    expect(t.spans.map((s) => s.id)).toEqual(["ok", "b1", "b2", "b3"]);
     expect(t.doubt).toBe(true);
     expect(trustSpans(xs.slice(0, 1), 3).doubt).toBe(false);
     expect(trustSpans(xs, 0).spans.length).toBe(5);
+  });
+});
+
+describe("10라0363 같은 차(대표 2026-12-13): 부품 기다림·작업 전 사진·도장 끝 뒤", () => {
+  const car: StepSpan[] = [
+    { id: "p", process: "parts", part: "기타 부품", startedAt: T("11:17"), endedAt: null },
+    { id: "d1", process: "detach", part: "기타 부품", startedAt: T("14:09"), endedAt: T("16:12") },
+    { id: "d2", process: "detach", part: "앞범퍼", startedAt: T("14:09"), endedAt: T("16:12") },
+    { id: "s1", process: "putty", part: "앞범퍼", startedAt: T("16:46"), endedAt: T("17:54") },
+    { id: "s2", process: "putty", part: "기타 부품", startedAt: T("19:56"), endedAt: T("20:35") },
+    { id: "c1", process: "paint", part: "앞범퍼", startedAt: T("19:52"), endedAt: T("20:45") },
+    { id: "a1", process: "assemble", part: "앞범퍼", startedAt: T("21:00"), endedAt: null },
+  ];
+  it("부품 칸(부품 기다림)은 사진 칸으로 안 쓴다: 첫 작업 전 사진은 진단", () => {
+    expect(stageAt(T("14:08"), car, 15).stage).toBe("close");
+    expect(stageAt(T("13:00"), car, 15).stage).toBe("close");
+  });
+  it("첫 작업 시작 뒤 before 분 안, 판금·샌딩·도장 전이면 작업 전", () => {
+    expect(stageAt(T("14:15"), car, 15, null, { before: 10 }).stage).toBe("close");
+    expect(stageAt(T("14:30"), car, 15, null, { before: 10 }).stage).toBe("detach");
+    expect(stageAt(T("14:15"), car, 15, null, { before: 0 }).stage).toBe("detach");
+  });
+  it("요N 이 맡은 파츠 작업을 먼저(여러 파츠면 목록으로)", () => {
+    expect(stageAt(T("20:25"), car, 15, ["기타 부품"]).stage).toBe("putty");
+    expect(stageAt(T("20:25"), car, 15, ["앞범퍼"]).stage).toBe("paint");
+  });
+  it("판금·샌딩·도장이 모두 끝나면 그 뒤 사진은 출고 검사(부착 중이어도), 안 끝났으면 작업 사진", () => {
+    expect(stageAt(T("21:30"), car, 15, null, { workDone: true }).stage).toBe("inspect");
+    expect(stageAt(T("21:30"), car, 15, null, { workDone: false }).stage).toBe("assemble");
+    // 판금·도장 없이 탈부착만 한 차: 모든 작업이 끝난 뒤
+    const plain = car.filter((s) => s.process === "detach");
+    expect(stageAt(T("17:00"), plain, 15, null, {}).stage).toBe("inspect");
+    expect(stageAt(T("16:20"), plain, 15, null, {}).stage).toBe("detach");
   });
 });
 

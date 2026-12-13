@@ -4,6 +4,7 @@
 // 저장 단추는 그냥 '저장'(다시 열어 이어서 넣고 또 저장). 결과를 골랐는데 사진·동영상이 없으면 노란 경고(상품화 완료가 막힘).
 // 창은 × 또는 창 밖을 누르면 닫힘(대표 2026-12-10). 사진은 닫아도 이미 올라가 있다.
 // 이름(대표 2026-12-11): 테크베이 차 = 결과 보고서 + '상품화 완료', 일반 차 = 수리 보고서 + '최종 검사'. 두 단추 모두 최종 검사자를 골라 합격 기록을 남긴다(작업 공정 화면에서만).
+import { isStage, STAGES } from "@/modules/repair/photo-stage";
 import { mayDropMedia, shortModel, mayCompleteSp } from "@/modules/repair/tablet-rules";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBackClose } from "@/app/_back-close";
@@ -679,7 +680,8 @@ function Item({
         )}
         {busy > 0 && <span className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>올리는 중 {busy}</span>}
         {it.media.map((m, i) => {
-          const tag = photo ? stageOf(m.takenAt ?? m.at) : null;
+          // 찍는 순간 저장한 공정이 있으면 그것(대표 2026-12-13), 없으면 찍은 시각으로
+          const tag = photo ? (m.stage && isStage(m.stage) ? STAGES[m.stage] : stageOf(m.takenAt ?? m.at)) : null;
           return (
             <button key={m.path} type="button" onClick={() => onOpen(i)} className={`relative shrink-0 overflow-hidden bg-black ${small ? "h-[50px] w-16 rounded-md" : "h-[78px] w-[104px] rounded-lg"}`} title={m.src === "sp" ? "상품화 앱에서 받음" : m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined}>
               {m.kind === "video" ? <span className="grid size-full place-items-center text-[13px] text-white">▶</span> : <img src={`/api/files/${m.path}`} alt="" className="size-full object-cover" loading="lazy" />}
