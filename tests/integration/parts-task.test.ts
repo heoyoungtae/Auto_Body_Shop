@@ -156,6 +156,10 @@ describe("파츠×작업 공정", () => {
     expect((await pastBoard(db, `${plate.slice(-4)} 앞범퍼`, now)).cars).toHaveLength(1);
     expect((await pastBoard(db, `${plate.slice(-4)} 없는말`, now)).cars).toHaveLength(0);
     expect((await pastBoard(db, "  ", now)).cars).toHaveLength(0);
+    // 전화번호: 끝 4자리(가린 번호) · 전체 번호(해시)
+    expect((await pastBoard(db, "5678", now)).cars.map((c) => c.id)).toEqual([id]); // 차량번호 12가3456 이 아니라 전화 끝 4자리
+    expect((await pastBoard(db, "010-1234-5678", now)).cars.map((c) => c.id)).toEqual([id]);
+    expect((await pastBoard(db, "010-1234-0000", now)).cars).toHaveLength(0);
   });
 
   it("칸이 다 끝나도 최종 검사·상품화 완료 합격 전(검사 대기)에는 보드에 남고, 공장장이 끝을 되돌릴 수 있다(대표 2026-12-13)", async () => {

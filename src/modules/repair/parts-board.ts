@@ -7,8 +7,11 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-
 import { findInCar, findWords } from "./board-find";
 import type { Db } from "@/db/client";
 import { rscPartInfo } from "./rsc-part-tags";
+import { normalizePhone, phoneHash } from "@/modules/auth/crypto";
+import { PHONE_RE } from "@/modules/customer/rules";
 import {
   appUser,
+  customer,
   repairOrder,
   repairStatement,
   vehicle,
@@ -174,9 +177,16 @@ async function boardCars(db: Db, wos: WoRow[], now: Date, keepOrder = false): Pr
 }
 
 /** 지난 차량 공정 찾기(대표 2026-12-13 "작업 공정 메뉴에서만 지난 차량 공정을 검색"): 끝난 작업 지시서 가운데
- *  차량번호·차종·전표 번호·파츠·작업·작업자가 낱말마다 맞는 차를 최근 끝난 차례로. 보기만 한다 */
+ *  차량번호·차종·전화번호(전체 또는 끝 4자리)·전표 번호·파츠·작업·작업자가 낱말마다 맞는 차를 최근 끝난 차례로. 보기만 한다 */
 export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: string | null, limit = PAST_LIMIT): Promise<{ cars: BoardCar[]; more: boolean }> {
-  const words = findWords(q);
+  // 전화번호(대표 2026-12-13 "차량번호 차종 전화번호"): 전체 번호는 암호화 사본의 해시로, 끝 4자리는 가린 번호(010-****-1234)로 맞춘다
+  const words = q
+    .split(/\s+/)
+    .map((w) => {
+      const d = normalizePhone(w);
+      return PHONE_RE.test(d) ? phoneHash(d) : w;
+    })
+    .flatMap((w) => findWords(w));
   if (!words.length) return { cars: [], more: false };
   const wos = await db
     .select({
@@ -189,6 +199,8 @@ export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: 
       roId: repairOrder.id,
       roNo: repairOrder.docNo,
       roStatus: repairOrder.status,
+      phoneHash: customer.phoneHash,
+      phoneMasked: customer.phoneMasked,
       plateNo: vehicle.plateNo,
       model: vehicle.model,
       colorCode: vehicle.colorCode,
@@ -196,17 +208,19 @@ export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: 
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .leftJoin(customer, eq(customer.id, repairOrder.customerId))
     // 검사 대기(아직 보드에 있음)는 빼고, 합격·출고·취소된 수리 건의 끝난 지시서만
     .where(and(eq(workOrder.status, "done"), ne(repairOrder.status, "inspecting"), eq(workOrder.mode, "parts"), branchId ? eq(repairOrder.branchId, branchId) : undefined))
     .orderBy(desc(workOrder.completedAt), desc(workOrder.createdAt))
     .limit(PAST_SCAN);
   if (!wos.length) return { cars: [], more: false };
   const status = new Map(wos.map((w) => [w.id, w.roStatus]));
-  const cars = await boardCars(db, wos.map(({ roStatus: _s, ...w }) => w), now, true);
+  const phone = new Map(wos.map((w) => [w.id, `${w.phoneMasked ?? ""} ${w.phoneHash ?? ""}`]));
+  const cars = await boardCars(db, wos.map(({ roStatus: _s, phoneHash: _h, phoneMasked: _m, ...w }) => w), now, true);
   const hit = cars.filter((c) =>
     findInCar(
       words,
-      `${c.plateNo} ${c.model ?? ""} ${c.docNo} ${c.roNo}`,
+      `${c.plateNo} ${c.model ?? ""} ${c.docNo} ${c.roNo} ${phone.get(c.id) ?? ""}`,
       c.cells.map((x) => `${x.part ?? ""} ${processLabel(x.process)} ${x.assigneeName ?? ""}`),
     ).show,
   );

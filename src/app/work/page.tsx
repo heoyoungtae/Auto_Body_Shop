@@ -129,7 +129,7 @@ export default async function PartsBoardPage({
         actions={
           <>
             {/* 지난 차량 찾기: 위 찾기 칸은 지금 보드만 거르고, 이 칸은 끝난 차를 서버에서 찾는다 */}
-            <form action="/work" className="inline-flex items-center gap-1.5" title="끝난 차의 공정을 찾아 봅니다(보기만). 차량번호·차종·파츠·작업자, 띄어 쓰면 낱말마다 모두 맞는 차">
+            <form action="/work" className="inline-flex items-center gap-1.5" title="합격한 차(출고 대기·출고)의 공정을 찾아 봅니다(보기만). 차량번호·차종·전화번호(전체 또는 끝 4자리), 작업자·파츠도 됩니다. 띄어 쓰면 낱말마다 모두 맞는 차">
               {mineOnly && <input type="hidden" name="f" value="mine" />}
               {/* 이름표 '지난 차량' + 칸 + 돋보기 단추(대표 2026-12-13) */}
               <label htmlFor="past-find" className="text-sm font-semibold text-[var(--muted)]">지난 차량</label>
@@ -139,9 +139,9 @@ export default async function PartsBoardPage({
                   type="search"
                   name="past"
                   defaultValue={pastQ}
-                  placeholder="차량번호·작업자"
-                  aria-label="지난 차량 공정 찾기: 차량번호·차종·파츠·작업자"
-                  className="h-full w-36 rounded-l-md bg-transparent px-2 text-sm outline-none"
+                  placeholder="차량번호·차종·전화번호"
+                  aria-label="지난 차량 공정 찾기: 차량번호·차종·전화번호"
+                  className="h-full w-44 rounded-l-md bg-transparent px-2 text-sm outline-none"
                 />
                 <button type="submit" className="grid h-full w-9 place-items-center rounded-r-md border-l border-[var(--line)] text-[var(--muted)] hover:text-[var(--accent)]" aria-label="지난 차량 찾기">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
