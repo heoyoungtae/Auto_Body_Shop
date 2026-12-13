@@ -3,7 +3,8 @@
 // 칩 한 번 = 잡기+시작, 한 번 더 = 끝(자주 검사는 간소화 '모두 이상 없음'이 켜져 있을 때만 한 번에, 아니면 지시서 화면으로).
 // 테크베이 차(관제 따라가기)는 보기만 한다(작업자 이중 입력 금지).
 import { currentOut } from "./parts-out-rules";
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { findInCar, findWords } from "./board-find";
 import type { Db } from "@/db/client";
 import { rscPartInfo } from "./rsc-part-tags";
 import {
@@ -17,7 +18,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 import { seoulDate } from "@/modules/platform/time";
-import { isProcess } from "./work-rules";
+import { isProcess, processLabel } from "./work-rules";
 import { subProcs } from "./parts-task";
 import { loadWorkBasis } from "./work-basis-store";
 
@@ -56,6 +57,8 @@ export type BoardCar = {
   late: boolean;
   rsc: boolean;
   cells: BoardCell[];
+  /** 지난 차(작업 지시서 끝)만: 끝난 때(대표 2026-12-13 지난 차량 공정 찾기) */
+  doneAt?: Date | null;
 };
 
 /** 칩에서 할 수 있는 일: start(잡기+시작), finish(끝), none */
@@ -76,7 +79,6 @@ export async function partsBoard(
   now = new Date(),
   branchId?: string | null,
 ): Promise<BoardCar[]> {
-  const today = seoulDate(now);
   const wos = await db
     .select({
       id: workOrder.id,
@@ -104,6 +106,14 @@ export async function partsBoard(
     .orderBy(asc(workOrder.dueDate), asc(workOrder.createdAt))
     // 부품대기로 나가 있는 차는 작업 보드에서 뺀다(재입고하면 다시 보임, 대표 2026-12-07)
     .then((rows) => rows.filter((w) => !currentOut(w.partsOut)).map(({ partsOut: _p, ...w }) => w));
+  return boardCars(db, wos, now);
+}
+
+type WoRow = { id: string; docNo: string; dueDate: string | null; createdAt: Date; estimateId: string; roId: string; roNo: string; plateNo: string; model: string | null; colorCode: string | null; completedAt?: Date | null };
+
+/** 작업 지시서 줄 → 보드 차(칸·작업자 이름·관제 파츠 번호) */
+async function boardCars(db: Db, wos: WoRow[], now: Date, keepOrder = false): Promise<BoardCar[]> {
+  const today = seoulDate(now);
   if (!wos.length) return [];
   const steps = await db
     .select()
@@ -132,13 +142,12 @@ export async function partsBoard(
     wos.map((w) => w.roId),
     now,
   );
-  // 출고 약속 없는 차는 뒤로
-  const sorted = [...wos].sort((a, b) =>
-    (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
-  );
-  return sorted.map((w) => ({
+  // 출고 약속 없는 차는 뒤로(지난 차는 끝난 차례 그대로)
+  const sorted = keepOrder ? wos : [...wos].sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
+  return sorted.map(({ completedAt, ...w }) => ({
     ...w,
-    late: !!w.dueDate && w.dueDate < today,
+    late: !keepOrder && !!w.dueDate && w.dueDate < today,
+    ...(keepOrder ? { doneAt: completedAt ?? null } : {}),
     rsc: rsc.has(w.roId),
     cells: steps
       .filter((s) => s.workOrderId === w.id)
@@ -155,6 +164,46 @@ export async function partsBoard(
       })),
   }));
 }
+
+/** 지난 차량 공정 찾기(대표 2026-12-13 "작업 공정 메뉴에서만 지난 차량 공정을 검색"): 끝난 작업 지시서 가운데
+ *  차량번호·차종·전표 번호·파츠·작업·작업자가 낱말마다 맞는 차를 최근 끝난 차례로. 보기만 한다 */
+export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: string | null, limit = PAST_LIMIT): Promise<{ cars: BoardCar[]; more: boolean }> {
+  const words = findWords(q);
+  if (!words.length) return { cars: [], more: false };
+  const wos = await db
+    .select({
+      id: workOrder.id,
+      docNo: workOrder.docNo,
+      dueDate: workOrder.dueDate,
+      createdAt: workOrder.createdAt,
+      completedAt: workOrder.completedAt,
+      estimateId: workOrder.estimateId,
+      roId: repairOrder.id,
+      roNo: repairOrder.docNo,
+      plateNo: vehicle.plateNo,
+      model: vehicle.model,
+      colorCode: vehicle.colorCode,
+    })
+    .from(workOrder)
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(and(eq(workOrder.status, "done"), eq(workOrder.mode, "parts"), branchId ? eq(repairOrder.branchId, branchId) : undefined))
+    .orderBy(desc(workOrder.completedAt), desc(workOrder.createdAt))
+    .limit(PAST_SCAN);
+  if (!wos.length) return { cars: [], more: false };
+  const cars = await boardCars(db, wos, now, true);
+  const hit = cars.filter((c) =>
+    findInCar(
+      words,
+      `${c.plateNo} ${c.model ?? ""} ${c.docNo} ${c.roNo}`,
+      c.cells.map((x) => `${x.part ?? ""} ${processLabel(x.process)} ${x.assigneeName ?? ""}`),
+    ).show,
+  );
+  return { cars: hit.slice(0, limit), more: hit.length > limit };
+}
+/** 한 번에 보여 줄 지난 차 수, 찾아볼 최근 끝난 지시서 수 */
+export const PAST_LIMIT = 20;
+const PAST_SCAN = 500;
 
 /** 보드·태블릿에서 끝낼 때 적는 자주 검사(그 작업의 항목 모두 이상 없음) */
 export async function boardChecks(
