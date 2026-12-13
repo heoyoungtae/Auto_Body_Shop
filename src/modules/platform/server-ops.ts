@@ -505,6 +505,8 @@ export async function agentReport(
   void import("@/modules/partner/rsc-service").then((m) => m.rscFillTick(db, now)).catch(() => {});
   // 작업장 결과보고서 → 상품화 앱 보내기(대표 2026-12-10): 설정이 켜져 있고 보낼 차례가 있을 때만
   void import("@/modules/repair/work-report-send").then((m) => m.workReportSendTick(db, now)).catch(() => {});
+  // 다른 차 사진 찾기(번호판 판독, 대표 2026-12-13): 한 번에 한 장씩, 1분에 20초 안에서만
+  void import("@/modules/repair/plate-check").then((m) => m.plateTick(db, now)).catch(() => {});
   // 담당 미정 공정 자동 배정(대표 2026-12-05): 10분마다, 자동 지시서가 켜져 있을 때만
   void import("@/modules/repair/work").then((m) => m.fillUnassignedTick(db, now)).catch(() => {});
   // 만들기만 되고 결재에 못 올라간 문서는 쓴 사람에게 한 번 알림(대표 2026-12-13). 10분마다

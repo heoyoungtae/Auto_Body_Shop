@@ -22,6 +22,7 @@
     "drizzle-orm": "^0.45.4",
     "html-to-image": "1.11.13",
     "next": "^16.4.3",
+    "onnxruntime-node": "^1.31.1",
     "postgres": "^3.4.9",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

@@ -4,6 +4,7 @@
 // 모든 기준(켜기·이름 풀림 시간·PIN·기본 구역·관제/상품화 보내기)은 설정 › 작업장 태블릿에서 고친다(처음엔 모두 끔).
 import type { JamLevel } from "./board-jam";
 import type { FaceLevel, VerifyMode } from "@/modules/auth/face-rules";
+import { normPlate, PLATE_DEFAULTS, type PlateCfg } from "./plate-rules";
 
 export type SendMode = "off" | "pilot" | "all";
 export const SEND_MODE_LABEL: Record<SendMode, string> = { off: "끔(관제는 지금처럼 읽기만)", pilot: "시범(고른 작업자만)", all: "모든 작업자" };
@@ -53,6 +54,8 @@ export type TabletCfg = {
   spComplete: SpCompleteWho[];
   /** 역할과 상관없이 '+'로 더한 직원(대표 2026-12-12 "상품화 완료 권한을 추가 지정") */
   spCompleteUsers: string[];
+  /** 다른 차 사진 찾기(번호판 판독, 대표 2026-12-13). 처음 켬 */
+  plate: PlateCfg;
 };
 
 /** 상품화 완료를 누를 수 있게 고를 수 있는 역할(사람 역할 전부). 앞 둘(공장장·대표)은 설정에 늘 보이고, 나머지는 '+'로 더한다 */
@@ -98,6 +101,7 @@ export const TABLET_DEFAULTS: TabletCfg = {
   mediaDrop: ["own", "plant_manager", "owner"],
   spComplete: ["plant_manager", "owner"],
   spCompleteUsers: [],
+  plate: { ...PLATE_DEFAULTS },
 };
 
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
@@ -129,6 +133,7 @@ export function normTablet(raw: unknown): TabletCfg {
     mediaDrop: Array.isArray(d.mediaDrop) ? MEDIA_DROP_WHO.filter((k) => (d.mediaDrop as unknown[]).includes(k)) : TABLET_DEFAULTS.mediaDrop,
     spComplete: Array.isArray(d.spComplete) ? SP_COMPLETE_WHO.filter((k) => (d.spComplete as unknown[]).includes(k)) : TABLET_DEFAULTS.spComplete,
     spCompleteUsers: ids(d.spCompleteUsers),
+    plate: normPlate(d.plate),
   };
 }
 
