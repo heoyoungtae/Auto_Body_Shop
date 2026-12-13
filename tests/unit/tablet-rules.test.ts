@@ -57,6 +57,9 @@ describe("작업장 태블릿 규칙", () => {
     const boss = { id: "m1", roles: ["plant_manager"] };
     expect(normTablet({}).mediaDrop).toEqual(["own", "plant_manager", "owner"]);
     expect(normTablet({ mediaDrop: ["all", "x"] }).mediaDrop).toEqual(["all"]);
+    // 결과 고른 뒤에만 사진·동영상·특이사항(대표 2026-12-13): 처음 켬, false 로만 끔
+    expect(normTablet({}).needResult).toBe(true);
+    expect(normTablet({ needResult: false }).needResult).toBe(false);
     expect(mayDropMedia(["own"], tech, { by: "t1" })).toBe(true);
     expect(mayDropMedia(["own"], tech, { by: "t2" })).toBe(false);
     expect(mayDropMedia(["own"], tech, { by: "t1", src: "sp" })).toBe(false);

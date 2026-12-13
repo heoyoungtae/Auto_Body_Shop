@@ -50,9 +50,10 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
     { value: "fullscreen", label: "전체 화면(기본)" },
     { value: "partsOnSend", label: "발주서 보내면 부품 칸 시작" },
     { value: "spSend", label: "상품화 앱으로 결과보고서 보내기" },
+    { value: "needResult", label: "결과 고른 뒤에만 사진·동영상·특이사항" },
   ];
   const plateOn = cfg.plate.on;
-  const swOn = [cfg.on && "on", cfg.phone && "phone", cfg.clockFirst && "clockFirst", cfg.fullscreen && "fullscreen", cfg.partsOnSend && "partsOnSend", cfg.spSend && "spSend"].filter((x): x is string => !!x);
+  const swOn = [cfg.on && "on", cfg.phone && "phone", cfg.clockFirst && "clockFirst", cfg.fullscreen && "fullscreen", cfg.partsOnSend && "partsOnSend", cfg.spSend && "spSend", cfg.needResult && "needResult"].filter((x): x is string => !!x);
   return (
     <div className="space-y-4">
       <PageTitle help="settings.tablet" actions={<Badge tone={cfg.on ? "ok" : "neutral"}>{cfg.on ? "켜짐" : "꺼짐"}</Badge>}>

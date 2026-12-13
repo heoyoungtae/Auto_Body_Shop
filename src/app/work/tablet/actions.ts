@@ -239,6 +239,7 @@ export async function reportMediaAction(form: FormData): Promise<R<{ path: strin
       head: head instanceof Blob && head.size <= 256 * 1024 ? new Uint8Array(await head.arrayBuffer()) : null,
       how,
       device,
+      result: String(form.get("result") ?? ""),
     });
     return { ok: true, ...r };
   } catch (e) {

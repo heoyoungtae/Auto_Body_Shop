@@ -18,7 +18,7 @@ import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
 import { notePhotoInfo } from "./plate-check";
 import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho, type SpCompleteWho } from "./tablet-rules";
-import { isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
+import { isResult, isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
 
 type Actor = { id: string; roles: Role[] };
 type LiveItem = { hashId?: string; type?: string; content: string; result?: string; memo?: string };
@@ -80,7 +80,7 @@ async function assertOpen(db: Db, roId: string) {
   if (why) throw new UserError(why);
 }
 
-export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; updatedAt: string | null };
+export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null };
 
 export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportView> {
   const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
@@ -108,6 +108,7 @@ export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportVi
     spState: row?.spState ?? null,
     spNote: row?.spNote ?? null,
     spOn: cfg.spSend && src.techbay,
+    needResult: cfg.needResult && src.techbay,
     updatedAt: row?.updatedAt.toISOString() ?? null,
   };
 }
@@ -184,6 +185,11 @@ export async function saveWorkReport(db: Db, actor: Actor, by: string, roId: str
   let r = { items: [] as WorkReportItem[], changed: 0, clash: [] as string[] } as ReturnType<typeof mergeEdits>;
   await patchReport(db, roId, (row) => {
     r = mergeEdits(mergeSource(row.items, src.items), edits, by, now.toISOString());
+    // 결과 없이 특이사항 금지(대표 2026-12-13, 테크베이 차·설정). 결과만 고르고 사진·특이사항 없이 저장은 됨
+    if (cfg.needResult && src.techbay) {
+      const bad = r.items.filter((i) => !i.result && i.memo.trim() && edits.some((e) => e.key === i.key && e.memo.trim() !== e.orig.memo.trim()));
+      if (bad.length) throw new UserError(`결과(부품대기·작업불가·작업완료)를 먼저 골라야 특이사항을 적습니다: ${bad.map((i) => (i.no ? `요${i.no}` : i.content)).join(", ")}`);
+    }
     const sp = cfg.spSend && src.techbay && r.changed > 0 ? "queued" : undefined;
     return { items: r.items, set: { updatedBy: by, updatedAt: now, ...(sp ? { spState: sp, spNote: null } : {}) } };
   });
@@ -199,14 +205,22 @@ export type MediaInfo = {
   how?: "camera" | "gallery" | null;
   /** tablet·phone·board */
   device?: string | null;
+  /** 창에서 고른 결과(저장 전이어도). 결과 고른 뒤에만 사진(대표 2026-12-13) */
+  result?: string;
 };
 export async function addReportMedia(db: Db, actor: Actor, by: string, roId: string, key: string, bytes: Uint8Array, takenAt: Date | null, now = new Date(), info: MediaInfo = {}) {
   if (!mayReport(actor)) throw new UserError("결과보고서는 작업자·공장장이 적습니다");
   await assertOpen(db, roId);
   const row = await ensureRow(db, roId);
-  const items = mergeSource(row.items, (await loadWorkReport(db, roId)).items);
+  const view = await loadWorkReport(db, roId);
+  const items = mergeSource(row.items, view.items);
   const it = items.find((i) => i.key === key);
   if (!it) throw new UserError("항목을 찾지 못했습니다(창을 닫고 다시 여세요)");
+  // 결과 고른 뒤에만 사진·동영상(대표 2026-12-13, 상품화 앱과 같음). 창에서 막 고르고 아직 저장 안 한 결과(picked)도 받아 함께 저장한다
+  const picked = info.result ?? "";
+  const pick = picked && isResult(picked) ? picked : "";
+  if (view.needResult && !it.result && !pick) throw new UserError("결과(부품대기·작업불가·작업완료)를 먼저 고른 뒤 사진·동영상을 올립니다");
+  const setResult = view.needResult && !it.result ? pick : "";
   let path: string;
   let kind: "photo" | "video";
   const img = sniffImage(bytes);
@@ -229,7 +243,11 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
   const queue = cfg.spSend && (await techbayOrderOfRo(db, roId)) ? { spState: "queued", spNote: null } : {};
   // 다른 사람이 동시에 올려도 안 겹치게, 판 번호를 올리며 마지막 값에 더한다(점검 ⑪·⑫: 보내는 중이던 차례가 이 사진을 '보냄'으로 묻지 않게)
   await patchReport(db, roId, (fresh) => ({
-    items: mergeSource(fresh.items, items).map((i) => (i.key === key ? { ...i, media: [...i.media, { path, kind, at: now.toISOString(), by, takenAt: takenAt?.toISOString() ?? null, ...(shot ? { stage: shot.stage, step: shot.stepId } : {}) }] } : i)),
+    items: mergeSource(fresh.items, items).map((i) =>
+      i.key === key
+        ? { ...i, ...(setResult && !i.result ? { result: setResult, by, at: now.toISOString() } : {}), media: [...i.media, { path, kind, at: now.toISOString(), by, takenAt: takenAt?.toISOString() ?? null, ...(shot ? { stage: shot.stage, step: shot.stepId } : {}) }] }
+        : i,
+    ),
     set: { updatedBy: by, updatedAt: now, ...queue },
   }));
   // 사진 정보(누가·언제 찍음·어떻게·어느 기기·지문). 번호판은 화면이 따로 부르는 판독에서 읽는다(올리기를 늦추지 않게)

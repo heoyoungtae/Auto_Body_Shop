@@ -178,6 +178,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
         if (board) fd.set("phone", "board");
         else if (phone) fd.set("phone", "1");
         fd.set("key", key);
+        // 창에서 고른 결과(아직 저장 전이어도): 결과 고른 뒤에만 사진(대표 2026-12-13), 서버가 결과도 같이 저장
+        fd.set("result", draft[key]?.result ?? rep?.items.find((i) => i.key === key)?.result ?? "");
         fd.set("takenAt", String(f.lastModified || Date.now()));
         fd.set("how", how);
         // 줄이면 사진 속 찍은 시각이 지워지므로 원본 앞머리(128KB)를 함께 보낸다(대표 2026-12-13 "갤러리 사진도 찍은 때로")
@@ -369,6 +371,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               busy={busy[it.key] ?? 0}
               names={names}
               locked={!!rep?.locked}
+              needResult={!!rep?.needResult && !photo}
+              onNeedResult={() => setMsg({ ok: false, text: `${it.no ? `요${it.no} ` : ""}결과(부품대기·작업불가·작업완료)를 먼저 고르세요` })}
               stageOf={stageOf}
               onResult={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { memo: it.memo, result: "" }), result: d[it.key]?.result === v ? "" : v } }))}
               onMemo={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { result: it.result, memo: "" }), memo: v } }))}
@@ -702,6 +706,8 @@ function Item({
   busy,
   names,
   locked = false,
+  needResult = false,
+  onNeedResult,
   stageOf,
   onResult,
   onMemo,
@@ -717,6 +723,9 @@ function Item({
   busy: number;
   names: Record<string, string>;
   locked?: boolean;
+  /** 결과 고른 뒤에만 사진·동영상·특이사항(대표 2026-12-13, 테크베이 차) */
+  needResult?: boolean;
+  onNeedResult?: () => void;
   stageOf: (t: string | null | undefined) => string | null;
   onResult: (v: string) => void;
   onMemo: (v: string) => void;
@@ -727,6 +736,8 @@ function Item({
 }) {
   const pick = useRef<HTMLInputElement>(null);
   const warn = photo ? it.media.length === 0 : itemWarn(it);
+  // 결과를 안 골랐으면 사진·동영상·특이사항을 막는다(누르면 '결과를 먼저 고르세요')
+  const shut = needResult && !it.result;
   const take = (el: HTMLInputElement) => {
     const f = el.files ? Array.from(el.files) : [];
     el.value = "";
@@ -754,11 +765,11 @@ function Item({
         {/* 연속 찍기·올리기는 사진 줄 맨 앞(대표 2026-12-11: 사진이 많아도 쓸어 넘기지 않고 바로 누름) */}
         {!locked && (
           <>
-        <button type="button" onClick={onCam} className={tile} style={{ borderColor: warn ? "var(--warn)" : "var(--line-strong)", color: warn ? "var(--warn)" : "var(--muted)" }}>
+        <button type="button" onClick={shut ? onNeedResult : onCam} aria-disabled={shut || undefined} title={shut ? "결과를 먼저 고르세요" : undefined} className={`${tile} ${shut ? "opacity-40" : ""}`} style={{ borderColor: warn ? "var(--warn)" : "var(--line-strong)", color: warn ? "var(--warn)" : "var(--muted)" }}>
           <CamIcon />
           연속 찍기
         </button>
-        <button type="button" onClick={() => pick.current?.click()} className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>
+        <button type="button" onClick={shut ? onNeedResult : () => pick.current?.click()} aria-disabled={shut || undefined} title={shut ? "결과를 먼저 고르세요" : undefined} className={`${tile} border-[var(--line-strong)] text-[var(--muted)] ${shut ? "opacity-40" : ""}`}>
           <UpIcon />
           올리기
         </button>
@@ -789,10 +800,11 @@ function Item({
         type="text"
         data-assist="preview"
         value={it.memo}
-        readOnly={locked}
+        readOnly={locked || (shut && !it.memo)}
+        onFocus={shut && !it.memo ? onNeedResult : undefined}
         onChange={(e) => onMemo(e.currentTarget.value)}
         maxLength={500}
-        placeholder={photo ? "메모 (말로 넣기 🎤)" : "특이사항"}
+        placeholder={photo ? "메모 (말로 넣기 🎤)" : shut ? "결과를 먼저 고르면 특이사항을 적습니다" : "특이사항"}
         aria-label={photo ? "메모" : "특이사항"}
         className={`w-full rounded-lg border border-[var(--line)] bg-transparent px-2.5 ${small ? "mt-1.5 h-9 text-[13px]" : "mt-2 h-10 text-sm"}`}
       />
