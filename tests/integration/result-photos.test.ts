@@ -241,7 +241,7 @@ describe("결과보고서 사진 받기", () => {
     expect((await loadWorkReport(db, x.roId)).locked).toMatch(/상품화 완료/);
     await expect(removeReportMedia(db, { id: ids.owner, roles: ["owner"] }, ids.owner, x.roId, "req:1", after.media[0].path)).rejects.toThrow(/상품화 완료/);
     // 사진 기록: 줄 = 상품화 요청 항목, 결과·사진·동영상 수
-    const rows = (await photoRecords(db, "all", { margin: 15, burst: 3 })).filter((r) => r.roId === x.roId);
+    const rows = (await photoRecords(db, "all", { margin: 15, burst: 3, before: 10 })).filter((r) => r.roId === x.roId);
     const r1 = rows.find((r) => r.label.startsWith("요1"))!;
     expect(r1.sp).toMatchObject({ result: "done", photos: 1, videos: [a.media[1].path] });
     expect(rows.some((r) => r.label === "결과보고서 전체")).toBe(true);
@@ -403,7 +403,7 @@ describe("결과보고서 사진 받기", () => {
     // 저장본에는 시각이 없다(숨은 정보 정리)
     expect((await sharp(await readStored(metas[0].path)).metadata()).exif).toBeUndefined();
 
-    const rows = (await photoRecords(db, "all", { margin: 15, burst: 3 })).filter((r) => r.roId === x.roId);
+    const rows = (await photoRecords(db, "all", { margin: 15, burst: 3, before: 10 })).filter((r) => r.roId === x.roId);
     expect(rows.length).toBeGreaterThan(0);
     const all = rows.flatMap((r) => r.photos).filter((p) => p.techbay);
     const stageOf = (end: string) => all.find((p) => metas.find((m) => m.path === p.path)!.takenAt!.toISOString().endsWith(end))?.stage;
@@ -414,7 +414,7 @@ describe("결과보고서 사진 받기", () => {
     // 직원이 고친 공정이 먼저
     const p0 = metas[0].path;
     await setPhotoStage(db, { id: ids.manager, roles: ["plant_manager"] }, p0, "sheet", now);
-    const again = (await photoRecords(db, "all", { margin: 15, burst: 3 })).flatMap((r) => r.photos).find((p) => p.path === p0)!;
+    const again = (await photoRecords(db, "all", { margin: 15, burst: 3, before: 10 })).flatMap((r) => r.photos).find((p) => p.path === p0)!;
     expect([again.stage, again.fixed]).toEqual(["sheet", true]);
     await expect(setPhotoStage(db, { id: ids.manager, roles: ["plant_manager"] }, p0, "intake", now)).rejects.toThrow();
 

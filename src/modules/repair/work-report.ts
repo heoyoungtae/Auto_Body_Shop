@@ -1,7 +1,7 @@
 // 작업장 결과보고서 서버 쪽(대표 2026-12-10). 수리 건마다 한 장. 테크베이 차는 상품화 요청 줄, 일반 고객 차는 진단 부위가 항목.
 // 처음 열 때 상품화 앱에서 읽어 둔 결과·특이사항을 미리 채운다. 사진·동영상은 찍는 대로 하나씩 더한다(동시에 올려도 안 겹침).
 // 상품화 앱으로 보내기는 설정 › 작업장 태블릿 '상품화 앱으로 결과보고서 보내기'(처음 끔)가 켜져 있을 때 저장하면 보낼 차례(queued)로 표시한다.
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, repairOrder, roDamage, vehicle, workOrder, workReport, workStep, type WorkReportItem } from "@/db/schema";
 import { PART_TASKS, rulePart, lineKey } from "./parts-task";
@@ -12,6 +12,8 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } from "@/modules/platform/storage";
 import { partLabel } from "./body-map";
+import { photoTakenAt } from "@/modules/platform/photo-time";
+import { stageOfProcess } from "./photo-stage";
 import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
 import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho, type SpCompleteWho } from "./tablet-rules";
@@ -198,6 +200,10 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
   let path: string;
   let kind: "photo" | "video";
   const img = sniffImage(bytes);
+  // 찍은 시각: 원본 사진 속 시각이 있으면 그것(갤러리에서 고른 사진은 화면이 보낸 파일 시각이 틀릴 수 있음, 대표 2026-12-13), 저장 때 지우기 전에 읽는다
+  if (img) takenAt = photoTakenAt(bytes) ?? takenAt;
+  // 찍는 순간 이 차에서 하던 공정(대표 2026-12-13 ②): 올린 사람이 잡고 있는 작업, 없으면 이 차에서 누가 하고 있는 작업
+  const shot = img ? await shotStage(db, roId, by) : null;
   if (img) {
     if (bytes.length > MAX_IMAGE_BYTES) throw new UserError("사진이 너무 큽니다(6MB까지)");
     path = await storeFile(`report/${roId}`, bytes, IMAGE_TYPES[img]);
@@ -212,10 +218,27 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
   const queue = cfg.spSend && (await techbayOrderOfRo(db, roId)) ? { spState: "queued", spNote: null } : {};
   // 다른 사람이 동시에 올려도 안 겹치게, 판 번호를 올리며 마지막 값에 더한다(점검 ⑪·⑫: 보내는 중이던 차례가 이 사진을 '보냄'으로 묻지 않게)
   await patchReport(db, roId, (fresh) => ({
-    items: mergeSource(fresh.items, items).map((i) => (i.key === key ? { ...i, media: [...i.media, { path, kind, at: now.toISOString(), by, takenAt: takenAt?.toISOString() ?? null }] } : i)),
+    items: mergeSource(fresh.items, items).map((i) => (i.key === key ? { ...i, media: [...i.media, { path, kind, at: now.toISOString(), by, takenAt: takenAt?.toISOString() ?? null, ...(shot ? { stage: shot } : {}) }] } : i)),
     set: { updatedBy: by, updatedAt: now, ...queue },
   }));
   return { path, kind };
+}
+
+/**
+ * 사진을 찍는 순간 이 차에서 하던 공정(수리 사진 기록의 공정 칸). 올린 사람이 잡고 있는(시작·안 끝남) 칸 먼저, 없으면 이 차에서 누가 하고 있는 칸.
+ * 그중 가장 나중에 시작한 칸. 부품(부품 기다림)·재작업 칸은 안 본다. 하는 작업이 없으면 null(찍은 시각으로 나눈다)
+ */
+export async function shotStage(db: Db, roId: string, by: string) {
+  const doing = (
+    await db
+      .select({ process: workStep.process, assignee: workStep.assignee, startedAt: workStep.startedAt })
+      .from(workStep)
+      .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
+      .where(and(eq(workOrder.repairOrderId, roId), isNotNull(workStep.startedAt), isNull(workStep.endedAt)))
+  ).filter((s) => s.process !== "parts" && s.process !== "rework");
+  const mine = doing.filter((s) => s.assignee === by);
+  const s = (mine.length ? mine : doing).sort((a, b) => b.startedAt!.getTime() - a.startedAt!.getTime())[0];
+  return s ? stageOfProcess(s.process) : null;
 }
 
 /**
