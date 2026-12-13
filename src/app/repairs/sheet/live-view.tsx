@@ -149,6 +149,82 @@ function CarRows({ r, today, mixed, odd }: { r: SheetRow; today: string; mixed: 
   );
 }
 
+/** 휴대폰(640px 아래) 차 한 대 = 촘촘한 카드(대표 2026-12-13 '화면 개선'). 넓은 표를 휴대폰에서 가로로 밀면
+ * 묶은 칸(rowSpan) 아래 빈 자리가 길게 남아 차 한 대가 화면 하나를 차지했다.
+ * 1줄: 차량번호·꼬리표·차종 ··· 출고 약속, 2줄: 상태·끝난/전체·다음 작업, 그 아래 부위마다 한 줄(부위·위치·지금 작업·남은 순서) */
+function CarCard({ r, today, mixed, odd }: { r: SheetRow; today: string; mixed: boolean; odd: boolean }) {
+  const st = r.tone ? TV_STATES[r.tone] : null;
+  const late = r.late > 0;
+  const dueToday = r.due === today;
+  return (
+    <li
+      className={`border-t border-[var(--line)] px-2.5 py-1.5 first:border-t-0 ${odd ? "bg-[var(--zebra)]" : ""}`}
+      style={late ? { boxShadow: `inset 3px 0 0 ${TV_LATE_COLOR}` } : undefined}
+    >
+      <div className="flex items-baseline gap-1.5">
+        {r.ro ? (
+          <Link href={`/repairs/${r.ro}`} className="shrink-0 text-[15px] font-bold hover:text-[var(--accent)] hover:underline">
+            {r.plate}
+          </Link>
+        ) : (
+          <b className="shrink-0 text-[15px]">{r.plate}</b>
+        )}
+        {mixed &&
+          r.tags.map((t) => (
+            <span key={t} className="shrink-0 rounded border border-[var(--line)] px-1 text-[10px] leading-4 text-[var(--muted)]">
+              {t}
+            </span>
+          ))}
+        <span className="min-w-0 flex-1 truncate text-xs text-[var(--muted)]">{r.model}</span>
+        <span className="shrink-0 whitespace-nowrap text-[13px] font-semibold tabular-nums" style={late ? { color: TV_LATE_COLOR } : undefined}>
+          {r.due ? md(r.due) : "—"}
+          {late ? (
+            <span className="ml-1 text-xs">{r.late}일 지연</span>
+          ) : dueToday ? (
+            <span className="ml-1 text-xs text-[var(--accent)]">오늘</span>
+          ) : r.dueWord ? (
+            <span className="ml-1 text-xs font-normal text-[var(--muted)]">{r.dueWord}</span>
+          ) : null}
+        </span>
+      </div>
+      <div className="flex items-center gap-1.5 text-[13px]">
+        <span className="h-2 w-2 shrink-0 rounded-full" style={st ? { background: st.color } : { border: "1px dashed var(--muted)" }} aria-hidden />
+        <b className="shrink-0 font-semibold">{r.state}</b>
+        {r.total > 0 && <span className="shrink-0 text-xs tabular-nums text-[var(--muted)]">{r.done}/{r.total}</span>}
+        {r.sub && <span className="min-w-0 flex-1 truncate text-xs text-[var(--muted)]">{r.sub}</span>}
+        <span className="ml-auto shrink-0 text-[11px] text-[var(--muted)]">입고 {dayOf(r.inAt)}</span>
+      </div>
+      {r.work.length > 0 && (
+        <div className="mt-0.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-xs leading-5">
+          {r.work.map((w, j) => {
+            const now = w.steps.find((x) => x.now);
+            const rest = w.steps.filter((x) => !x.now);
+            return (
+              <div key={j} className="contents">
+                <span className="whitespace-nowrap font-medium">
+                  {w.part ?? <span className="font-normal text-[var(--muted)]">공정</span>}
+                  {w.loc && <span className="ml-1 font-normal text-[var(--muted)]">{w.loc}</span>}
+                </span>
+                <span className="min-w-0 truncate text-[var(--muted)]">
+                  {now && (
+                    <span className="mr-1 rounded bg-[var(--accent)] px-1 py-px font-semibold text-white">
+                      {now.label}
+                      {now.who ? ` · ${now.who}` : ""}
+                    </span>
+                  )}
+                  {rest.map((x) => x.label).join(" › ")}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {r.note && <div className="text-xs text-[var(--muted)]">{r.note}</div>}
+      {!r.work.length && !r.note && <div className="text-xs text-[var(--muted)]">남은 작업 없음</div>}
+    </li>
+  );
+}
+
 type View = "list" | "plan" | "work";
 const VIEW_KEY = "shopSheet.view";
 
@@ -184,8 +260,8 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
   ];
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-start gap-1.5">
-      <div role="tablist" className="flex flex-wrap gap-1.5">
+      <div className="mb-3 flex flex-wrap items-start gap-1.5 max-sm:mb-2">
+      <div role="tablist" className="flex flex-wrap gap-1.5 max-sm:-mx-2 max-sm:w-[calc(100%+1rem)] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-2 max-sm:[scrollbar-width:none]">
         {tabs.map((t) => {
           const n = count(t.k);
           const on = f === t.k;
@@ -196,7 +272,7 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
               role="tab"
               aria-selected={on}
               onClick={() => setF(on ? "all" : t.k)}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm ${on ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold" : "border-[var(--line)] hover:bg-[var(--surface-2)]"} ${n === 0 && !on ? "text-[var(--muted)]" : ""}`}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm max-sm:gap-1 max-sm:px-2.5 max-sm:text-[13px] ${on ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold" : "border-[var(--line)] hover:bg-[var(--surface-2)]"} ${n === 0 && !on ? "text-[var(--muted)]" : ""}`}
             >
               {t.color && <span className="h-2 w-2 rounded-full" style={{ background: t.color }} aria-hidden />}
               {t.label}
@@ -205,7 +281,7 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
           );
         })}
       </div>
-        <label className="relative inline-flex h-8 items-center">
+        <label className="relative inline-flex h-8 items-center max-sm:min-w-0 max-sm:flex-1">
           <span className="sr-only">찾기</span>
           <span aria-hidden className="pointer-events-none absolute left-2.5 text-xs text-[var(--muted)]">⌕</span>
           <input
@@ -228,7 +304,7 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
         </label>
         {q && <span className="inline-flex h-8 items-center text-xs text-[var(--muted)]">{rows.length}대</span>}
         {(s.floor || s.batch) && (
-          <div className="ml-auto inline-flex h-8 overflow-hidden rounded-md border border-[var(--line)] text-sm" role="group" aria-label="보기">
+          <div className="ml-auto inline-flex h-8 shrink-0 overflow-hidden rounded-md border border-[var(--line)] text-sm" role="group" aria-label="보기">
             {(
               [
                 ["list", "☰", "목록"],
@@ -259,7 +335,17 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
       ) : work ? (
         <BatchView b={s.batch!} at={s.at} keys={new Set(rows.map((r) => r.key))} />
       ) : (
-      <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
+      <>
+      <ul className="overflow-hidden rounded-lg border border-[var(--line)] sm:hidden">
+        {rows.length === 0 ? (
+          <li className="px-3 py-6 text-center text-sm text-[var(--muted)]">
+            {s.rows.length ? (q ? `'${q}'에 맞는 차가 없습니다` : "고른 조건에 맞는 차가 없습니다") : "입고 중인 차가 없습니다"}
+          </li>
+        ) : (
+          rows.map((r, i) => <CarCard key={r.key} r={r} today={s.today} mixed={mixed} odd={i % 2 === 1} />)
+        )}
+      </ul>
+      <div className="overflow-x-auto rounded-lg border border-[var(--line)] max-sm:hidden">
         <table className="w-full min-w-[900px] border-collapse text-sm">
           <thead className="bg-[var(--surface-2)] text-xs text-[var(--muted)]">
             <tr>
@@ -285,6 +371,7 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
           </tbody>
         </table>
       </div>
+      </>
       )}
 
       {s.incoming.length > 0 && (

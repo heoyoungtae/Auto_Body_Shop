@@ -7,7 +7,6 @@ import { can } from "@/modules/auth/permissions";
 import { shopSheet } from "@/modules/dashboard/shop-sheet";
 import { requireUser } from "../../_lib/session";
 import { PageTitle } from "../../_ui";
-import { PrintLink } from "../../_print-link";
 import { LiveRefresh } from "../../money/bank/live-refresh";
 import { LiveView } from "./live-view";
 
@@ -30,7 +29,20 @@ export default async function ShopSheetPage({ searchParams }: { searchParams: Pr
               {hm(s.at)} 기준 <LiveRefresh seconds={s.live} />
             </>
           }
-          actions={<PrintLink href="/repairs/sheet/print">인쇄</PrintLink>}
+          actions={
+            // 글자 단추 대신 아이콘(대표 2026-12-13 '화면 개선': 휴대폰에서 '인쇄' 단추가 한 줄을 차지). 목록 조회줄 인쇄 아이콘과 같은 모양
+            <Link
+              href="/repairs/sheet/print"
+              title="인쇄: A4 한 장 양식을 연 뒤 인쇄합니다"
+              aria-label="인쇄"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[var(--line-strong)] bg-[var(--surface)] shadow-[var(--shadow)] hover:bg-[var(--surface-2)]"
+            >
+              <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+                <path d="M4 6V2h8v4M4 12H2.5V6.5h11V12H12" />
+                <rect x="4" y="9.5" width="8" height="5" />
+              </svg>
+            </Link>
+          }
         >
           입고 차량 현황
         </PageTitle>
