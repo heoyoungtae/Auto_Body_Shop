@@ -2235,7 +2235,7 @@ export async function reopenWorkOrder(db: Db, woId: string, now: Date) {
 }
 
 /**
- * 잘못 누른 '끝' 되돌리기(공장장, 대표 2026-12-06). 최종 검사·상품화 완료 합격 전까지(검사 대기도 됨, 대표 2026-12-13). 합격 뒤는 재작업으로.
+ * 잘못 누른 '끝' 되돌리기(공장장·대표·끝낸 작업자 본인, 대표 2026-12-06·12-13). 최종 검사·상품화 완료 합격 전까지(검사 대기도 됨, 대표 2026-12-13). 합격 뒤는 재작업으로.
  * 시작 시각·담당은 그대로 두고 끝 시각·걸린 시간·자주 검사만 비운다. 감사 로그 work.reopen 에 전 값
  */
 export async function reopenCells(
@@ -2245,10 +2245,12 @@ export async function reopenCells(
   ids: string[],
   now = new Date(),
 ) {
-  mustBoss(actor);
   const { w, cells } = await partsRows(db, woId, ids, true);
   const done = cells.filter((c) => c.endedAt);
   if (!done.length) throw new WorkError("되돌릴 끝난 칸이 없습니다");
+  // 공장장·대표, 또는 그 칸을 끝낸 작업자 본인(대표 2026-12-13 "끝낸 작업자도")
+  if (!isBoss(actor) && !done.every((c) => (c.endedBy ?? c.assignee) === actor.id))
+    throw new WorkError("끝을 되돌리는 것은 그 칸을 끝낸 작업자 본인이나 공장장·대표만 합니다");
   await mustBeforePass(db, w.id);
   await db
     .update(workStep)

@@ -12,6 +12,7 @@ import { processLabel } from "@/modules/repair/work-rules";
 import { circled } from "@/modules/repair/damage-text";
 import { seoulDate } from "@/modules/platform/time";
 import { boardAction } from "./actions";
+import { ReopenHold } from "./reopen-hold";
 import { SideButton } from "./board-report";
 
 type Actor = Parameters<typeof chipAction>[0] & { id: string };
@@ -218,7 +219,7 @@ export function BoardGrid({
                         {parts.map((p) => {
                           const x = p.cells.find((y) => y.process === t);
                           return x ? (
-                            <Cell key={p.key} car={c} c={x} part={p.name} act={past ? "none" : chipAction(user, x, c.rsc)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
+                            <Cell key={p.key} car={c} c={x} part={p.name} act={past ? "none" : chipAction(user, x, c.rsc)} reopen={!past && (boss || x.assignee === user.id)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
                           ) : (
                             <div key={p.key} className="h-9 rounded-lg border border-[var(--line-strong)] opacity-80" aria-hidden />
                           );
@@ -255,6 +256,7 @@ function Cell({
   wait,
   now,
   jamCfg,
+  reopen = false,
 }: {
   car: BoardCar;
   c: BoardCell;
@@ -264,6 +266,8 @@ function Cell({
   wait?: number;
   now: Date;
   jamCfg: JamCfg;
+  /** 공장장·대표·그 칸 작업자: 끝난 칸 길게 눌러 되돌리기 */
+  reopen?: boolean;
 }) {
   const who = c.endedAt && c.rscAuto ? "관제 완료" : c.assigneeName;
   const dash = car.rsc ? "dashed" : "solid";
@@ -287,6 +291,13 @@ function Cell({
   );
   const cls =
     "flex h-9 w-full min-w-0 items-center justify-center gap-2 overflow-hidden rounded-lg px-1 data-[hit='1']:ring-2 data-[hit='1']:ring-[var(--warn)] data-[hit='0']:opacity-40";
+  // 공장장·대표·끝낸 작업자 본인: 끝난 칸 길게 눌러 끝 되돌리기(대표 2026-12-13). 관제 차는 관제가 원본이라 뺌
+  if (reopen && c.endedAt && !car.rsc)
+    return (
+      <ReopenHold woId={car.id} cellId={c.id} what={`${part} ${processLabel(c.process)}`} back={back} className={cls} style={style} chip={label}>
+        {body}
+      </ReopenHold>
+    );
   if (act === "none")
     return (
       <div data-chip={label} className={cls} style={style} title={car.rsc ? "관제 차는 관제 값만 보여 줍니다" : undefined}>

@@ -6,7 +6,7 @@ import { workOrder } from "@/db/schema";
 import { withLock } from "@/modules/platform/fresh";
 import { UserError } from "@/modules/platform/errors";
 import { boardChecks, myStartedCells } from "@/modules/repair/parts-board";
-import { finishCells, startCells } from "@/modules/repair/work";
+import { finishCells, reopenCells, startCells } from "@/modules/repair/work";
 import { processLabel } from "@/modules/repair/work-rules";
 import {
   errorUrl,
@@ -45,6 +45,10 @@ export async function boardAction(form: FormData) {
         }),
       );
       msg = `${processLabel(process)} 끝${r.done ? " · 모든 칸 끝, 최종 검사 대기로" : ""}`;
+    } else if (intent === "reopen") {
+      // 끝난 칸 길게 눌러 끝 되돌리기(공장장·대표·끝낸 작업자 본인, 대표 2026-12-13). 권한·합격 여부는 reopenCells 가 본다
+      const r = await withLock(root, workOrder, woId, (db) => reopenCells(db, user, woId, cells));
+      msg = `${r.join(", ")} 끝을 되돌렸습니다(작업 중)`;
     } else if (intent === "finishMine") {
       const groups = await myStartedCells(root, user);
       if (!groups.length)

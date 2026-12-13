@@ -87,7 +87,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
             mins: x.startedAt && (st === "now" || (st === "done" && x.endedAt)) ? Math.max(0, Math.floor(((st === "done" && x.endedAt ? x.endedAt : now).getTime() - x.startedAt.getTime()) / 60_000)) : null,
             waitMin: jam?.wait.get(x.id) ?? null,
             tap: worker && !blocked ? tapKind(x, worker, { locked: lock, boss, takeover: take }) : "none",
-            undo: worker && !blocked ? !lock && canUnstart(x, worker, boss) : false,
+            undo: worker && !blocked ? !lock && canUnstart(x, worker, boss, c.rsc) : false,
           };
         }),
       })),

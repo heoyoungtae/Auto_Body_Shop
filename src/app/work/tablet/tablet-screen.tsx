@@ -6,12 +6,14 @@
 // 칸: 끝 = 초록+✓+이름·자리, 작업 중 = 노랑+걸린 시간+이름·자리, 내가 시작할 수 있는 대기 = 파란 테두리, 역량 밖 = 어둡게+🔒. 테크베이 차·일반 차 칸 구분 없음(점선 없음).
 // 칸 누르기: 대기 → 장소 고르기(기본 구역이 골라져 있음) → 시작 → 끝. 작업 중 칸 길게 누르면 대기로. 어두운 화면이 기본(⚙에서 바꿈).
 import { useEffect, useRef, useState } from "react";
+import { askConfirm } from "@/app/_confirm";
 import { useBackClose } from "@/app/_back-close";
 import { Gear } from "./gear-icon";
 import { useRouter } from "next/navigation";
 import type { JamLevel } from "@/modules/repair/board-jam";
 import { findInCar, findWords } from "@/modules/repair/board-find";
 import { clockText, wallClock, needsPlace, shortModel, type TabletCount } from "@/modules/repair/tablet-rules";
+import { processLabel } from "@/modules/repair/work-rules";
 import type { PageHelpKey } from "@/modules/help/pages";
 import { PasswordField } from "../../_input";
 import { pickWorkerAction, tapAction } from "./actions";
@@ -874,9 +876,17 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
   const down = () => {
     long.current = false;
     if (!c.undo) return;
-    timer.current = setTimeout(() => {
+    timer.current = setTimeout(async () => {
       long.current = true;
-      onUndo(c);
+      // 길게 눌러 되돌리기는 모두 확인 창을 거친다(대표 2026-12-13)
+      const what = `${part} ${processLabel(c.process)}`;
+      const msg =
+        c.state === "done"
+          ? c.process === "parts"
+            ? `${what}을(를) 대기로 되돌릴까요?\n부품 도착 기록이 취소됩니다.`
+            : `${what} 끝을 되돌릴까요?\n작업 중으로 돌아갑니다(시작 시각·작업자는 그대로, 끝 시각·걸린 시간만 지움). 기록이 남습니다.`
+          : `${what}을(를) 대기로 되돌릴까요?\n시작이 취소되고, 그 시작 시각은 작업 시간에서 빠집니다.`;
+      if (await askConfirm(msg, { ok: c.state === "done" && c.process !== "parts" ? "끝 되돌리기" : "대기로 되돌리기" })) onUndo(c);
     }, 700);
   };
   const up = () => {
@@ -904,7 +914,7 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
       }}
       className={`relative flex min-w-0 flex-col items-center justify-center gap-px overflow-hidden rounded-[9px] h-12`}
       style={{ ...style, ...(c.locked ? { filter: "brightness(.42) saturate(.7)" } : {}) }}
-      title={c.locked ? "누를 수 없는 칸" : c.undo ? (c.process === "parts" && c.state === "done" ? "길게 누르면 대기로 되돌림(부품 도착 취소)" : "길게 누르면 대기로 되돌림") : undefined}
+      title={c.locked ? "누를 수 없는 칸" : c.undo ? (c.process === "parts" && c.state === "done" ? "길게 누르면 대기로 되돌림(부품 도착 취소)" : c.state === "done" ? "길게 누르면 끝 되돌리기(작업 중으로)" : "길게 누르면 대기로 되돌림") : undefined}
     >
       {c.locked && <span className={`absolute left-1 top-px ${small ? "text-xs" : "text-[10px]"}`} style={{ filter: "brightness(2.4)" }}>🔒</span>}
       {c.state === "wait" ? (

@@ -173,6 +173,10 @@ describe("파츠×작업 공정", () => {
     const car = (await partsBoard(db, now)).find((c) => c.id === id);
     expect(car?.checkWait).toBe(true); // 검사 대기여도 보드에 남음
     expect((await pastBoard(db, plate, now)).cars).toHaveLength(0);
+    // 끝낸 사람이 아니면 되돌리지 못함, 끝낸 작업자 본인은 됨(대표 2026-12-13 "끝낸 작업자도")
+    await db.update(workStep).set({ endedBy: ids.tech1 }).where(eq(workStep.id, all[1]));
+    await expect(reopenCells(db, tech2(), id, [all[1]], now)).rejects.toThrow(/본인/);
+    await reopenCells(db, tech(), id, [all[1]], now);
     // 잘못 누른 마지막 끝 되돌리기 → 지시서·수리 건 다시 작업 중
     await reopenCells(db, boss(), id, [all[0]], now);
     const [ro] = await db.select({ s: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, roId));
@@ -221,7 +225,7 @@ describe("파츠×작업 공정", () => {
     const checks = PROCESSES.detach.checks.map((x) => `detach|${x}`);
     if (PROCESSES.detach.photo) await addStepPhoto(db, tech(), c.id, WEBP);
     await finishCells(db, tech(), id, "detach", [c.id], { checks, detail: {}, note: "" }, new Date(now.getTime() + 30 * 60000));
-    await expect(reopenCells(db, tech(), id, [c.id], now)).rejects.toThrow(/공장장/);
+    await expect(reopenCells(db, tech2(), id, [c.id], now)).rejects.toThrow(/본인/); // 끝낸 사람(tech)·공장장만(대표 2026-12-13)
     expect(await reopenCells(db, boss(), id, [c.id], now)).toHaveLength(1);
     w = await getWorkOrder(db, id);
     const back = w.steps.find((s) => s.id === c.id)!;
