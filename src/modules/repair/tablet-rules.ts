@@ -156,8 +156,13 @@ export function tapAction(c: CellLike & { assignee: string | null; process?: str
 
 /** 길게 눌러 대기로 되돌릴 수 있나(시작했고 안 끝난 내 칸) */
 /** 대기로 되돌릴 수 있나: 작업 중 칸(본인·공장장, 부품 칸은 누구나). 부품 칸은 끝(도착)도 대기로 되돌려 도착을 취소한다(대표 2026-12-10) */
-export const canUnstart = (c: CellLike & { assignee: string | null; process?: string }, worker: string, boss = false) =>
-  c.process === "parts" ? !!c.startedAt || !!c.endedAt : !!c.startedAt && !c.endedAt && (c.assignee === worker || boss);
+/** 끝난 칸(부품 아님)은 끝낸 작업자 본인·공장장이 끝 되돌리기(작업 중으로, 대표 2026-12-13 "끝낸 작업자도"). 관제 차 끝난 칸은 rsc 로 막음 */
+export const canUnstart = (c: CellLike & { assignee: string | null; process?: string; endedBy?: string | null }, worker: string, boss = false, rsc = false) =>
+  c.process === "parts"
+    ? !!c.startedAt || !!c.endedAt
+    : c.endedAt
+      ? !rsc && ((c.endedBy ?? c.assignee) === worker || boss)
+      : !!c.startedAt && (c.assignee === worker || boss);
 
 /** 부품 칸은 장소를 고르지 않는다(끝 = 부품 도착 기록, 대표 2026-12-10) */
 export const needsPlace = (process: string) => process !== "parts";

@@ -3,13 +3,17 @@
 // 칩 한 번 = 잡기+시작, 한 번 더 = 끝(자주 검사는 간소화 '모두 이상 없음'이 켜져 있을 때만 한 번에, 아니면 지시서 화면으로).
 // 테크베이 차(관제 따라가기)는 보기만 한다(작업자 이중 입력 금지).
 import { currentOut } from "./parts-out-rules";
-import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { findInCar, findWords } from "./board-find";
 import type { Db } from "@/db/client";
 import { rscPartInfo } from "./rsc-part-tags";
+import { normalizePhone, phoneHash } from "@/modules/auth/crypto";
+import { PHONE_RE } from "@/modules/customer/rules";
 import {
   appUser,
+  customer,
   repairOrder,
+  repairStatement,
   vehicle,
   workOrder,
   workStep,
@@ -57,8 +61,13 @@ export type BoardCar = {
   late: boolean;
   rsc: boolean;
   cells: BoardCell[];
-  /** 지난 차(작업 지시서 끝)만: 끝난 때(대표 2026-12-13 지난 차량 공정 찾기) */
+  /** 칸은 모두 끝났고 최종 검사·상품화 완료를 기다림(대표 2026-12-13 "그 전까지는 남아 있어야") */
+  checkWait?: boolean;
+  /** 지난 차(작업 지시서 끝)만: 공정 끝난 때(대표 2026-12-13 지난 차량 공정 찾기) */
   doneAt?: Date | null;
+  /** 지난 차만: 출고 처리한 때(없으면 출고 대기 등 roStatus 로) */
+  outAt?: Date | null;
+  roStatus?: string;
 };
 
 /** 칩에서 할 수 있는 일: start(잡기+시작), finish(끝), none */
@@ -92,24 +101,26 @@ export async function partsBoard(
       model: vehicle.model,
       colorCode: vehicle.colorCode,
       partsOut: repairOrder.partsOut,
+      woStatus: workOrder.status,
     })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
     .where(
       and(
-        inArray(workOrder.status, ["planned", "working"]),
+        // 칸이 다 끝나도 최종 검사(일반 차)·상품화 완료(테크베이 차)로 합격하기 전까지는 보드에 남긴다(대표 2026-12-13)
+        or(inArray(workOrder.status, ["planned", "working"]), and(eq(workOrder.status, "done"), eq(repairOrder.status, "inspecting"))),
         eq(workOrder.mode, "parts"),
         branchId ? eq(repairOrder.branchId, branchId) : undefined,
       ),
     )
     .orderBy(asc(workOrder.dueDate), asc(workOrder.createdAt))
     // 부품대기로 나가 있는 차는 작업 보드에서 뺀다(재입고하면 다시 보임, 대표 2026-12-07)
-    .then((rows) => rows.filter((w) => !currentOut(w.partsOut)).map(({ partsOut: _p, ...w }) => w));
+    .then((rows) => rows.filter((w) => !currentOut(w.partsOut)).map(({ partsOut: _p, woStatus, ...w }) => ({ ...w, checkWait: woStatus === "done" })));
   return boardCars(db, wos, now);
 }
 
-type WoRow = { id: string; docNo: string; dueDate: string | null; createdAt: Date; estimateId: string; roId: string; roNo: string; plateNo: string; model: string | null; colorCode: string | null; completedAt?: Date | null };
+type WoRow = { id: string; docNo: string; dueDate: string | null; createdAt: Date; estimateId: string; roId: string; roNo: string; plateNo: string; model: string | null; colorCode: string | null; completedAt?: Date | null; checkWait?: boolean };
 
 /** 작업 지시서 줄 → 보드 차(칸·작업자 이름·관제 파츠 번호) */
 async function boardCars(db: Db, wos: WoRow[], now: Date, keepOrder = false): Promise<BoardCar[]> {
@@ -166,9 +177,16 @@ async function boardCars(db: Db, wos: WoRow[], now: Date, keepOrder = false): Pr
 }
 
 /** 지난 차량 공정 찾기(대표 2026-12-13 "작업 공정 메뉴에서만 지난 차량 공정을 검색"): 끝난 작업 지시서 가운데
- *  차량번호·차종·전표 번호·파츠·작업·작업자가 낱말마다 맞는 차를 최근 끝난 차례로. 보기만 한다 */
+ *  차량번호·차종·전화번호(전체 또는 끝 4자리)·전표 번호·파츠·작업·작업자가 낱말마다 맞는 차를 최근 끝난 차례로. 보기만 한다 */
 export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: string | null, limit = PAST_LIMIT): Promise<{ cars: BoardCar[]; more: boolean }> {
-  const words = findWords(q);
+  // 전화번호(대표 2026-12-13 "차량번호 차종 전화번호"): 전체 번호는 암호화 사본의 해시로, 끝 4자리는 가린 번호(010-****-1234)로 맞춘다
+  const words = q
+    .split(/\s+/)
+    .map((w) => {
+      const d = normalizePhone(w);
+      return PHONE_RE.test(d) ? phoneHash(d) : w;
+    })
+    .flatMap((w) => findWords(w));
   if (!words.length) return { cars: [], more: false };
   const wos = await db
     .select({
@@ -180,6 +198,9 @@ export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: 
       estimateId: workOrder.estimateId,
       roId: repairOrder.id,
       roNo: repairOrder.docNo,
+      roStatus: repairOrder.status,
+      phoneHash: customer.phoneHash,
+      phoneMasked: customer.phoneMasked,
       plateNo: vehicle.plateNo,
       model: vehicle.model,
       colorCode: vehicle.colorCode,
@@ -187,19 +208,29 @@ export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: 
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
-    .where(and(eq(workOrder.status, "done"), eq(workOrder.mode, "parts"), branchId ? eq(repairOrder.branchId, branchId) : undefined))
+    .leftJoin(customer, eq(customer.id, repairOrder.customerId))
+    // 검사 대기(아직 보드에 있음)는 빼고, 합격·출고·취소된 수리 건의 끝난 지시서만
+    .where(and(eq(workOrder.status, "done"), ne(repairOrder.status, "inspecting"), eq(workOrder.mode, "parts"), branchId ? eq(repairOrder.branchId, branchId) : undefined))
     .orderBy(desc(workOrder.completedAt), desc(workOrder.createdAt))
     .limit(PAST_SCAN);
   if (!wos.length) return { cars: [], more: false };
-  const cars = await boardCars(db, wos, now, true);
+  const status = new Map(wos.map((w) => [w.id, w.roStatus]));
+  const phone = new Map(wos.map((w) => [w.id, `${w.phoneMasked ?? ""} ${w.phoneHash ?? ""}`]));
+  const cars = await boardCars(db, wos.map(({ roStatus: _s, phoneHash: _h, phoneMasked: _m, ...w }) => w), now, true);
   const hit = cars.filter((c) =>
     findInCar(
       words,
-      `${c.plateNo} ${c.model ?? ""} ${c.docNo} ${c.roNo}`,
+      `${c.plateNo} ${c.model ?? ""} ${c.docNo} ${c.roNo} ${phone.get(c.id) ?? ""}`,
       c.cells.map((x) => `${x.part ?? ""} ${processLabel(x.process)} ${x.assigneeName ?? ""}`),
     ).show,
   );
-  return { cars: hit.slice(0, limit), more: hit.length > limit };
+  const shown = hit.slice(0, limit);
+  // 출고일(정비명세서 인도) — '공정 끝 12-13 · 출고 12-14 / 출고 대기'(대표 2026-12-13)
+  const outs = shown.length
+    ? await db.select({ roId: repairStatement.repairOrderId, at: repairStatement.deliveredAt }).from(repairStatement).where(and(inArray(repairStatement.repairOrderId, shown.map((c) => c.roId)), isNotNull(repairStatement.deliveredAt)))
+    : [];
+  const outOf = new Map(outs.map((o) => [o.roId, o.at]));
+  return { cars: shown.map((c) => ({ ...c, roStatus: status.get(c.id), outAt: outOf.get(c.roId) ?? null })), more: hit.length > limit };
 }
 /** 한 번에 보여 줄 지난 차 수, 찾아볼 최근 끝난 지시서 수 */
 export const PAST_LIMIT = 20;

@@ -63,6 +63,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
       colorCode: c.colorCode ?? null,
       due: c.dueDate,
       late: c.late,
+      checkWait: !!c.checkWait,
       rsc: c.rsc,
       rows: parts.map((p) => ({
         part: p.name,
@@ -86,7 +87,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
             mins: x.startedAt && (st === "now" || (st === "done" && x.endedAt)) ? Math.max(0, Math.floor(((st === "done" && x.endedAt ? x.endedAt : now).getTime() - x.startedAt.getTime()) / 60_000)) : null,
             waitMin: jam?.wait.get(x.id) ?? null,
             tap: worker && !blocked ? tapKind(x, worker, { locked: lock, boss, takeover: take }) : "none",
-            undo: worker && !blocked ? !lock && canUnstart(x, worker, boss) : false,
+            undo: worker && !blocked ? !lock && canUnstart(x, worker, boss, c.rsc) : false,
           };
         }),
       })),
@@ -96,7 +97,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   const [flow, look] = await Promise.all([todayFlow(db, now, branchId), loadAppLook(db)]);
   return {
     cars: data,
-    out: { day: flow.day, done: flow.out, in: flow.in },
+    out: { day: flow.day, done: flow.out, in: flow.in, ready: flow.ready },
     live: look.live,
     tasks: tasks.map((t) => ({ key: t, label: SHORT[t] ?? processLabel(t), level: jam?.byTask[t]?.level ?? null })),
     links,

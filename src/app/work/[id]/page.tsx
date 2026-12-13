@@ -102,6 +102,8 @@ export default async function WorkOrderPage({
   // 작업은 작업 공정·태블릿·내 작업에서 한다(대표 2026-12-11). 이 화면은 공장장 관리만 — 다른 사람은 작업 지시서 종이로
   if (!boss) redirect(`/repairs/${w.ro.id}/estimate/${w.estimate.id}/worker`);
   const open = w.status !== "done";
+  // 칸이 다 끝나도 최종 검사·상품화 완료 전(검사 대기)에는 공장장이 끝을 되돌릴 수 있다(대표 2026-12-13)
+  const canReopen = open || w.ro.status === "inspecting";
   const v = w.vehicle;
   // 시작 전에 보여 줄 설비 경고(STD-08 5.4)
   const damages = await listDamage(db, w.ro.id);
@@ -264,6 +266,7 @@ export default async function WorkOrderPage({
               user={user}
               boss={boss}
               open={open}
+              canReopen={canReopen}
               follows={!!follows}
               eqWarn={eqWarn}
             />
@@ -356,6 +359,7 @@ function PartsView({
   user,
   boss,
   open,
+  canReopen,
   follows,
   eqWarn,
   noOf,
@@ -368,6 +372,8 @@ function PartsView({
   user: { id: string; roles: readonly string[] };
   boss: boolean;
   open: boolean;
+  /** 끝 되돌리기: 열린 지시서 + 검사 대기(대표 2026-12-13) */
+  canReopen: boolean;
   follows: boolean;
   eqWarn: Map<string, string[]>;
   /** 견적 줄 → 작업항목 번호(②-1) */
@@ -576,7 +582,7 @@ function PartsView({
                     })}
                   </details>
                 )}
-                {boss && open && cells.some((s) => s.endedAt) && (
+                {boss && canReopen && cells.some((s) => s.endedAt) && (
                   <details>
                     <summary className="cursor-pointer text-xs text-[var(--accent)]">
                       끝 되돌리기(공장장)

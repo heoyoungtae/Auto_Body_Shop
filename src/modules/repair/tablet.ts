@@ -17,7 +17,7 @@ import { currentLevels } from "@/modules/staff/service";
 import { boardChecks, partsBoard, type BoardCar } from "./parts-board";
 import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 import { PART_TASKS } from "./parts-task";
-import { finishCells, startCells, WorkError } from "./work";
+import { finishCells, mustBeforePass, reopenCells, reopenWorkOrder, startCells, WorkError } from "./work";
 import { processLabel } from "./work-rules";
 import { mayTakeover, normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
 import { rscTap } from "./tablet-rsc";
@@ -226,10 +226,11 @@ export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof
     // 테크베이 차는 관제에서 끝난 작업을 작업자 계정으로 되돌릴 수 없다(관리자가 관제에서)
     const [r] = await db.select({ roId: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, t.woId));
     if (r && (await followedRoIds(db, [r.roId], now)).has(r.roId)) throw new WorkError("테크베이 차의 끝난 부품 칸은 관제에서 관리자가 되돌립니다(관제가 원본)");
+    await mustBeforePass(db, t.woId);
     await db.update(workStep).set({ startedAt: null, startedBy: null, assignee: null, endedAt: null, endedBy: null, actualMinutes: null, checks: [] }).where(eq(workStep.id, c.id));
     const undone = await unmarkArrived(db, c.lineIds);
     const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, t.woId));
-    await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, t.woId));
+    await reopenWorkOrder(db, t.woId, now);
     await writeAudit(db, {
       actorId: t.worker.id,
       action: "work.unstart",
@@ -240,7 +241,13 @@ export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof
     });
     return { label: `${c.part ?? ""} ${processLabel(c.process)}`.trim() };
   }
-  if (c.endedAt) throw new WorkError("끝난 칸은 공장장이 작업 공정 화면에서 되돌립니다");
+  // 끝난 칸(부품 아님): 끝낸 작업자 본인·공장장·대표가 길게 눌러 끝 되돌리기 → 작업 중으로(대표 2026-12-13). 관제 차는 관제가 원본
+  if (c.endedAt) {
+    const [r] = await db.select({ roId: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, t.woId));
+    if (r && (await followedRoIds(db, [r.roId], now)).has(r.roId)) throw new WorkError("테크베이 차의 끝난 칸은 관제에서 되돌립니다(관제가 원본)");
+    const labels = await reopenCells(db, t.worker, t.woId, [c.id], now);
+    return { label: labels.join(", ") };
+  }
   if (!c.startedAt) throw new WorkError("시작하지 않은 칸입니다");
   const boss = can(t.worker, "work.assign");
   if (c.process !== "parts" && c.assignee && c.assignee !== t.worker.id && !boss) throw new WorkError("다른 사람이 시작한 칸은 그 사람(또는 공장장)이 되돌립니다");

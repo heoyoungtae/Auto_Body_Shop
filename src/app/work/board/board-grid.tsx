@@ -12,6 +12,7 @@ import { processLabel } from "@/modules/repair/work-rules";
 import { circled } from "@/modules/repair/damage-text";
 import { seoulDate } from "@/modules/platform/time";
 import { boardAction } from "./actions";
+import { ReopenHold } from "./reopen-hold";
 import { SideButton } from "./board-report";
 
 type Actor = Parameters<typeof chipAction>[0] & { id: string };
@@ -57,7 +58,7 @@ export function BoardGrid({
   /** 공장장·대표: 차마다 '⚙ 관리' */
   boss?: boolean;
   /** 오늘 현황(대표 2026-12-12): 입고·출고(수리 건)·지연·작업 중(작업 보드 차) 대수 */
-  today?: { in: number; out: number; late: number; working: number };
+  today?: { in: number; out: number; ready?: number; late: number; working: number };
   /** 지난 차량 공정(대표 2026-12-13): 보기만, 현황 줄 없음, 출고 대신 끝난 날 */
   past?: boolean;
   /** 지금 보드 찾기 칸(대표 2026-12-13: 오늘 차량과 진행 공정 사이) */
@@ -76,7 +77,8 @@ export function BoardGrid({
   const flow = today
     ? [
         { label: "입고", n: today.in, bg: "#2f6fdb", fg: "#fff", say: "오늘 들어온 수리 건" },
-        { label: "출고", n: today.out, bg: "#1e7a4a", fg: "#fff", say: "오늘 출고 처리 끝낸 차" },
+        // 출고 대기/완료(대표 2026-12-13): 합격하고 아직 안 나간 차 / 오늘 출고 끝낸 차
+        { label: "출고", n: (today.ready ?? 0) + today.out, show: `${today.ready ?? 0}+${today.out}`, bg: "#1e7a4a", fg: "#fff", say: `출고 대기 ${today.ready ?? 0}대 · 오늘 출고 완료` },
         { label: "지연", n: today.late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
         { label: "작업 중", n: today.working, bg: NOW_BG, fg: "#2a1a00", say: "공정이 아직 안 끝난 차 전체" },
       ]
@@ -96,7 +98,7 @@ export function BoardGrid({
                 style={f.n ? { background: f.bg, color: f.fg, borderColor: f.bg } : { borderColor: "var(--line-strong)", color: "var(--muted)" }}
                 title={`${f.say} ${f.n}대`}
               >
-                {f.label} <span className="text-[17px]">{f.n}</span>
+                {f.label} <span className="text-[17px]">{"show" in f ? f.show : f.n}</span>
               </span>
             ))}
           </>
@@ -125,7 +127,7 @@ export function BoardGrid({
           </colgroup>
           <thead>
             <tr className="text-left">
-              <th className="sticky left-0 !z-20 bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">{past ? "차량 · 끝난 날" : "차량 · 출고"}</th>
+              <th className="sticky left-0 !z-20 bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">{past ? "차량 · 공정 끝 · 출고" : "차량 · 출고"}</th>
               <th className="bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">파츠</th>
               {tasks.map((t) => {
                 const j = jam?.byTask[t];
@@ -172,13 +174,25 @@ export function BoardGrid({
                     </Link>
                     {c.model && <p className="truncate text-xs text-[var(--muted)]" title={c.model}>{c.model}</p>}
                     {past ? (
-                      <p className="text-xs text-[var(--muted)]">끝 {c.doneAt ? dueText(seoulDate(c.doneAt)) : "-"}</p>
+                      <>
+                        <p className="text-xs text-[var(--muted)]">공정 끝 {c.doneAt ? dueText(seoulDate(c.doneAt)) : "-"}</p>
+                        {/* 출고 처리했으면 출고일, 아니면 지금 상태(출고 대기 등, 대표 2026-12-13) */}
+                        <p className={`text-xs ${c.outAt ? "text-[var(--muted)]" : "font-semibold text-[var(--ok)]"}`}>
+                          {c.outAt ? `출고 ${dueText(seoulDate(c.outAt))}` : c.roStatus === "ready" ? "출고 대기" : c.roStatus === "cancelled" ? "취소" : c.roStatus === "delivered" ? "출고" : "출고 전"}
+                        </p>
+                      </>
                     ) : (
                     <p className={`text-xs ${c.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}>
                       출고 {dueText(c.dueDate)}
                       {c.late ? " 지남" : ""}
                       {c.rsc && <span className="ml-1 rounded border border-dashed border-[var(--line-strong)] px-1 text-[11px]">관제</span>}
                     </p>
+                    )}
+                    {/* 칸은 다 끝났고 합격을 기다림: 테크베이 차 = 상품화 완료, 일반 차 = 최종 검사(대표 2026-12-13) */}
+                    {c.checkWait && (
+                      <p className="mt-0.5 inline-block rounded px-1.5 text-[11px] font-semibold" style={{ background: "var(--ok-soft)", color: "var(--ok)" }}>
+                        {reports.get(c.roId)?.techbay ? "상품화 완료 대기" : "최종 검사 대기"}
+                      </p>
                     )}
                     {/* 공장장 관리(담당 정하기·끝 되돌리기·남은 것 모두 끝·자리 바꾸기·탈착 고치기·출고 약속, 대표 2026-12-11) */}
                     {boss && !past && (
@@ -205,7 +219,7 @@ export function BoardGrid({
                         {parts.map((p) => {
                           const x = p.cells.find((y) => y.process === t);
                           return x ? (
-                            <Cell key={p.key} car={c} c={x} part={p.name} act={past ? "none" : chipAction(user, x, c.rsc)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
+                            <Cell key={p.key} car={c} c={x} part={p.name} act={past ? "none" : chipAction(user, x, c.rsc)} reopen={!past && (boss || x.assignee === user.id)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
                           ) : (
                             <div key={p.key} className="h-9 rounded-lg border border-[var(--line-strong)] opacity-80" aria-hidden />
                           );
@@ -242,6 +256,7 @@ function Cell({
   wait,
   now,
   jamCfg,
+  reopen = false,
 }: {
   car: BoardCar;
   c: BoardCell;
@@ -251,6 +266,8 @@ function Cell({
   wait?: number;
   now: Date;
   jamCfg: JamCfg;
+  /** 공장장·대표·그 칸 작업자: 끝난 칸 길게 눌러 되돌리기 */
+  reopen?: boolean;
 }) {
   const who = c.endedAt && c.rscAuto ? "관제 완료" : c.assigneeName;
   const dash = car.rsc ? "dashed" : "solid";
@@ -274,6 +291,13 @@ function Cell({
   );
   const cls =
     "flex h-9 w-full min-w-0 items-center justify-center gap-2 overflow-hidden rounded-lg px-1 data-[hit='1']:ring-2 data-[hit='1']:ring-[var(--warn)] data-[hit='0']:opacity-40";
+  // 공장장·대표·끝낸 작업자 본인: 끝난 칸 길게 눌러 끝 되돌리기(대표 2026-12-13). 관제 차는 관제가 원본이라 뺌
+  if (reopen && c.endedAt && !car.rsc)
+    return (
+      <ReopenHold woId={car.id} cellId={c.id} what={`${part} ${processLabel(c.process)}`} back={back} className={cls} style={style} chip={label}>
+        {body}
+      </ReopenHold>
+    );
   if (act === "none")
     return (
       <div data-chip={label} className={cls} style={style} title={car.rsc ? "관제 차는 관제 값만 보여 줍니다" : undefined}>
