@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { getDb } from "@/db/runtime";
 import { CAR_TASKS, PART_TASKS } from "@/modules/repair/parts-task";
-import { chipAction, partsBoard } from "@/modules/repair/parts-board";
+import { chipAction, partsBoard, pastBoard } from "@/modules/repair/parts-board";
 import { workBoard } from "@/modules/repair/work";
 import { rscFollowBanner } from "@/modules/partner/rsc-follow";
 import { can } from "@/modules/auth/permissions";
@@ -42,7 +42,7 @@ import { reportSummaries } from "@/modules/repair/work-report";
 export default async function PartsBoardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ f?: string; error?: string; notice?: string }>;
+  searchParams: Promise<{ f?: string; past?: string; error?: string; notice?: string }>;
 }) {
   const q = await searchParams;
   const user = await requireUser();
@@ -60,6 +60,10 @@ export default async function PartsBoardPage({
     loadAppLook(db),
   ]);
   const myLevels = levels.get(user.id) ?? {};
+  // 지난 차량 공정 찾기(대표 2026-12-13 "작업 공정 메뉴에서만"): 끝난 작업 지시서에서 찾아 보기만
+  const pastQ = (q.past ?? "").trim().slice(0, 60);
+  const past = pastQ ? await pastBoard(db, pastQ, now, user.viewBranchId) : null;
+  const pastTasks = past ? [...PART_TASKS, ...CAR_TASKS].filter((t) => past.cars.some((c) => c.cells.some((x) => x.process === t))) : [];
   // 관제를 두 번 넘게 못 읽으면 알림 줄(옛 작업·공정 화면에서 옮김). 공장장은 여기서 '관제에서 지금 읽기'
   const rscDown = await rscFollowBanner(db);
   const boss = can(user, "work.assign");
@@ -125,6 +129,19 @@ export default async function PartsBoardPage({
         actions={
           <>
             {cars.length > 0 && <BoardFind target="parts-board" suggest={suggest} />}
+            {/* 지난 차량 찾기: 위 찾기 칸은 지금 보드만 거르고, 이 칸은 끝난 차를 서버에서 찾는다 */}
+            <form action="/work" className="inline-flex items-center gap-1" title="끝난 차의 공정을 찾아 봅니다(보기만). 차량번호·차종·파츠·작업자, 띄어 쓰면 낱말마다 모두 맞는 차">
+              {mineOnly && <input type="hidden" name="f" value="mine" />}
+              <input
+                type="search"
+                name="past"
+                defaultValue={pastQ}
+                placeholder="지난 차량 찾기"
+                aria-label="지난 차량 공정 찾기: 차량번호·차종·파츠·작업자"
+                className="h-9 w-40 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-sm"
+              />
+              <button type="submit" className={buttonClass("secondary")}>찾기</button>
+            </form>
             <Link href="/work/tablet" className={buttonClass("secondary")} title="작업장에 둔 공용 태블릿 화면(작업자 얼굴·PIN으로 본인 확인)">
               작업장 태블릿
             </Link>
@@ -176,6 +193,36 @@ export default async function PartsBoardPage({
           </p>
         )}
       </div>
+      {past && (
+        <Card>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <b className="text-[15px]">지난 차량</b>
+            <span className="text-sm text-[var(--muted)]">
+              &lsquo;{pastQ}&rsquo; {past.cars.length}대{past.more ? `(최근 끝난 ${past.cars.length}대만, 더 좁혀 찾으세요)` : ""} · 보기만
+            </span>
+            <div className="flex-1" />
+            <Link href={back} className="text-sm text-[var(--muted)] hover:text-[var(--accent)]" aria-label="지난 차량 닫기">
+              ✕ 닫기
+            </Link>
+          </div>
+          {past.cars.length ? (
+            <BoardGrid
+              past
+              cars={past.cars}
+              tasks={pastTasks}
+              user={user}
+              back={back}
+              jam={null}
+              now={now}
+              jamCfg={jamCfg}
+              nobody={[]}
+              reports={await reportSummaries(db, [...new Set(past.cars.map((c) => c.roId))])}
+            />
+          ) : (
+            <Empty>끝난 차 가운데 맞는 차가 없습니다.</Empty>
+          )}
+        </Card>
+      )}
       <Card>
         {/* 태블릿 형식(대표 2026-12-11): 차마다 파츠 한 줄 × 작업 칸, 오른쪽 결과보고서. 설명 줄 대신 위 현황 줄 */}
         {cars.length ? (

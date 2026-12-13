@@ -10,6 +10,7 @@ import type { JamCfg } from "@/modules/repair/parts-task";
 import { clockText } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
 import { circled } from "@/modules/repair/damage-text";
+import { seoulDate } from "@/modules/platform/time";
 import { boardAction } from "./actions";
 import { SideButton } from "./board-report";
 
@@ -39,6 +40,7 @@ export function BoardGrid({
   nobody,
   boss = false,
   today,
+  past = false,
 }: {
   cars: BoardCar[];
   tasks: string[];
@@ -55,6 +57,8 @@ export function BoardGrid({
   boss?: boolean;
   /** 오늘 현황(대표 2026-12-12): 입고·출고(수리 건)·지연·작업 중(작업 보드 차) 대수 */
   today?: { in: number; out: number; late: number; working: number };
+  /** 지난 차량 공정(대표 2026-12-13): 보기만, 현황 줄 없음, 출고 대신 끝난 날 */
+  past?: boolean;
 }) {
   const all = cars.flatMap((c) => c.cells.map((x) => ({ x, a: chipAction(user, x, c.rsc) })));
   const count = {
@@ -76,7 +80,8 @@ export function BoardGrid({
     : [];
   return (
     <>
-      {/* 현황 줄(태블릿 둘째 줄과 같은 모양, 대표 2026-12-12): 왼쪽 오늘 현황(대수), 오른쪽 칸 현황 */}
+      {/* 현황 줄(태블릿 둘째 줄과 같은 모양, 대표 2026-12-12): 왼쪽 오늘 현황(대수), 오른쪽 칸 현황. 지난 차량엔 없음 */}
+      {!past && (
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         {flow.length > 0 && (
           <>
@@ -102,7 +107,8 @@ export function BoardGrid({
           <MineAll sq={<Sq bg="var(--ok-soft)" border="var(--ok)" />} label="작업 끝" mine={count.mineDone} all={count.done} color="var(--ok)" />
         </div>
       </div>
-      <div id="parts-board" className="overflow-x-auto">
+      )}
+      <div id={past ? "past-board" : "parts-board"} className="overflow-x-auto">
         <table className="w-full min-w-[60rem] table-fixed border-separate border-spacing-0 text-sm">
           <colgroup>
             <col className="w-44" />
@@ -114,7 +120,7 @@ export function BoardGrid({
           </colgroup>
           <thead>
             <tr className="text-left">
-              <th className="sticky left-0 !z-20 bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">차량 · 출고</th>
+              <th className="sticky left-0 !z-20 bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">{past ? "차량 · 끝난 날" : "차량 · 출고"}</th>
               <th className="bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">파츠</th>
               {tasks.map((t) => {
                 const j = jam?.byTask[t];
@@ -160,13 +166,17 @@ export function BoardGrid({
                       {c.plateNo}
                     </Link>
                     {c.model && <p className="truncate text-xs text-[var(--muted)]" title={c.model}>{c.model}</p>}
+                    {past ? (
+                      <p className="text-xs text-[var(--muted)]">끝 {c.doneAt ? dueText(seoulDate(c.doneAt)) : "-"}</p>
+                    ) : (
                     <p className={`text-xs ${c.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}>
                       출고 {dueText(c.dueDate)}
                       {c.late ? " 지남" : ""}
                       {c.rsc && <span className="ml-1 rounded border border-dashed border-[var(--line-strong)] px-1 text-[11px]">관제</span>}
                     </p>
+                    )}
                     {/* 공장장 관리(담당 정하기·끝 되돌리기·남은 것 모두 끝·자리 바꾸기·탈착 고치기·출고 약속, 대표 2026-12-11) */}
-                    {boss && (
+                    {boss && !past && (
                       <Link href={`/work/${c.id}`} className="mt-0.5 inline-block rounded border border-[var(--line)] px-1.5 text-[11px] text-[var(--muted)] hover:text-[var(--accent)]" title="공장장 관리: 담당 정하기·끝 되돌리기·남은 것 모두 끝·자리 바꾸기·출고 약속">
                         ⚙ 관리
                       </Link>
@@ -190,7 +200,7 @@ export function BoardGrid({
                         {parts.map((p) => {
                           const x = p.cells.find((y) => y.process === t);
                           return x ? (
-                            <Cell key={p.key} car={c} c={x} part={p.name} act={chipAction(user, x, c.rsc)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
+                            <Cell key={p.key} car={c} c={x} part={p.name} act={past ? "none" : chipAction(user, x, c.rsc)} back={back} wait={jam?.wait.get(x.id)} now={now} jamCfg={jamCfg} />
                           ) : (
                             <div key={p.key} className="h-9 rounded-lg border border-[var(--line-strong)] opacity-80" aria-hidden />
                           );

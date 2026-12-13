@@ -41,6 +41,7 @@ import {
   chipAction,
   myStartedCells,
   partsBoard,
+  pastBoard,
 } from "@/modules/repair/parts-board";
 import { PROCESSES } from "@/modules/repair/work-rules";
 import { approvedRepair, WEBP } from "./flow";
@@ -139,6 +140,22 @@ describe("파츠×작업 공정", () => {
       .from(repairOrder)
       .where(eq(repairOrder.id, roId));
     expect(ro.status).toBe("inspecting"); // 검사 건너뛰기 꺼짐
+  });
+
+  it("지난 차량 공정 찾기(대표 2026-12-13): 끝난 지시서만, 차량번호·작업자 낱말로, 보드에서는 빠짐", async () => {
+    await turnOn("simple.parts_task");
+    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const plate = (await partsBoard(db, now)).find((c) => c.id === id)!.plateNo;
+    expect((await pastBoard(db, plate, now)).cars).toHaveLength(0); // 아직 진행 중
+    await db.update(workOrder).set({ status: "done", completedAt: now }).where(eq(workOrder.id, id));
+    expect((await partsBoard(db, now)).some((c) => c.id === id)).toBe(false);
+    const r = await pastBoard(db, plate.slice(-4), now);
+    expect(r.cars.map((c) => c.id)).toEqual([id]);
+    expect(r.cars[0].doneAt?.getTime()).toBe(now.getTime());
+    expect((await pastBoard(db, `${plate.slice(-4)} 앞범퍼`, now)).cars).toHaveLength(1);
+    expect((await pastBoard(db, `${plate.slice(-4)} 없는말`, now)).cars).toHaveLength(0);
+    expect((await pastBoard(db, "  ", now)).cars).toHaveLength(0);
   });
 
   it("시작하면 작업장이 저절로 정해지고, 담당·공장장은 같은 종류의 다른 작업장으로 바꾼다", async () => {
