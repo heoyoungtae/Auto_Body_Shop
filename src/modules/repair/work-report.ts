@@ -16,6 +16,7 @@ import { photoTakenAt } from "@/modules/platform/photo-time";
 import { stageOfProcess } from "./photo-stage";
 import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
+import { notePhotoInfo } from "./plate-check";
 import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho, type SpCompleteWho } from "./tablet-rules";
 import { isResult, isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
 
@@ -139,6 +140,7 @@ async function partProgress(db: Db, roId: string): Promise<Record<string, string
 }
 
 /** 줄을 만들거나 가져온다(사진 더하기·저장 전) */
+export const ensureReport = (db: Db, roId: string) => ensureRow(db, roId);
 async function ensureRow(db: Db, roId: string) {
   const [row] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
   if (row) return row;
@@ -196,7 +198,17 @@ export async function saveWorkReport(db: Db, actor: Actor, by: string, roId: str
 }
 
 /** 사진·동영상 하나 더하기(찍는 대로). 사진은 숨은 정보를 지우고 저장, 동영상은 28MB까지 */
-export async function addReportMedia(db: Db, actor: Actor, by: string, roId: string, key: string, bytes: Uint8Array, takenAt: Date | null, now = new Date(), picked = "") {
+export type MediaInfo = {
+  /** 원본 앞머리(화면이 줄이기 전, 사진 속 찍은 시각을 읽으려고. 대표 2026-12-13 "갤러리 사진도 찍은 때로") */
+  head?: Uint8Array | null;
+  /** camera = 앱 카메라로 바로 찍음, gallery = 갤러리에서 고름 */
+  how?: "camera" | "gallery" | null;
+  /** tablet·phone·board */
+  device?: string | null;
+  /** 창에서 고른 결과(저장 전이어도). 결과 고른 뒤에만 사진(대표 2026-12-13) */
+  result?: string;
+};
+export async function addReportMedia(db: Db, actor: Actor, by: string, roId: string, key: string, bytes: Uint8Array, takenAt: Date | null, now = new Date(), info: MediaInfo = {}) {
   if (!mayReport(actor)) throw new UserError("결과보고서는 작업자·공장장이 적습니다");
   await assertOpen(db, roId);
   const row = await ensureRow(db, roId);
@@ -205,6 +217,7 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
   const it = items.find((i) => i.key === key);
   if (!it) throw new UserError("항목을 찾지 못했습니다(창을 닫고 다시 여세요)");
   // 결과 고른 뒤에만 사진·동영상(대표 2026-12-13, 상품화 앱과 같음). 창에서 막 고르고 아직 저장 안 한 결과(picked)도 받아 함께 저장한다
+  const picked = info.result ?? "";
   const pick = picked && isResult(picked) ? picked : "";
   if (view.needResult && !it.result && !pick) throw new UserError("결과(부품대기·작업불가·작업완료)를 먼저 고른 뒤 사진·동영상을 올립니다");
   const setResult = view.needResult && !it.result ? pick : "";
@@ -212,7 +225,8 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
   let kind: "photo" | "video";
   const img = sniffImage(bytes);
   // 찍은 시각: 원본 사진 속 시각이 있으면 그것(갤러리에서 고른 사진은 화면이 보낸 파일 시각이 틀릴 수 있음, 대표 2026-12-13), 저장 때 지우기 전에 읽는다
-  if (img) takenAt = photoTakenAt(bytes) ?? takenAt;
+  // 화면은 사진을 줄여 보내며 숨은 정보가 지워지므로, 원본 앞머리를 따로 받아 먼저 본다
+  if (img) takenAt = (info.head ? photoTakenAt(info.head) : null) ?? photoTakenAt(bytes) ?? takenAt;
   // 찍는 순간 이 차에서 하던 공정(대표 2026-12-13 ②): 올린 사람이 잡고 있는 작업, 없으면 이 차에서 누가 하고 있는 작업
   const shot = img ? await shotStage(db, roId, by) : null;
   if (img) {
@@ -236,6 +250,8 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
     ),
     set: { updatedBy: by, updatedAt: now, ...queue },
   }));
+  // 사진 정보(누가·언제 찍음·어떻게·어느 기기·지문). 번호판은 화면이 따로 부르는 판독에서 읽는다(올리기를 늦추지 않게)
+  if (kind === "photo") await notePhotoInfo(db, { path, roId, by, takenAt, how: info.how ?? null, device: info.device ?? null, bytes }, now);
   return { path, kind };
 }
 

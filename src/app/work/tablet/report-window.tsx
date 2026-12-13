@@ -13,7 +13,9 @@ import type { WorkReportView } from "@/modules/repair/work-report";
 import { itemWarn, lateMemoSplit, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
 import { shrink } from "../../repairs/photo-slots";
 import { tiltAngle, uprightTurn } from "@/modules/platform/upright";
-import { reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportQcAction, reportQcInfoAction, reportRetryAction, reportSaveAction, reportSyncAction, type QcInfo } from "./actions";
+import type { PlateGroup } from "@/modules/repair/plate-check";
+import { MiniSelect } from "../../_input";
+import { plateResolveAction, reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportQcAction, reportQcInfoAction, reportRetryAction, reportSaveAction, reportSyncAction, type QcInfo } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
 type Draft = Record<string, { result: string; memo: string }>;
@@ -52,12 +54,22 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const [inspector, setInspector] = useState("");
   const [qcAsk, setQcAsk] = useState(false);
   const [qcErr, setQcErr] = useState<string | null>(null);
+  // 다른 차 사진 찾기(대표 2026-12-13): 확인 안 된 의심 묶음·확인 창·방금 올린 사진(모아서 한 번에 판독)
+  const [plates, setPlates] = useState<PlateGroup[]>([]);
+  const [plateAsk, setPlateAsk] = useState(false);
+  const [plateBusy, setPlateBusy] = useState(false);
+  const [plateErr, setPlateErr] = useState<string | null>(null);
+  const [plateTo, setPlateTo] = useState<Record<string, string>>({});
+  const fresh = useRef<string[]>([]);
+  const freshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlight = useRef(0);
   // 휴대폰 뒤로 단추: 맨 위 창부터 닫는다(크게 보기·카메라·묻는 창 → 결과보고서)
   useBackClose(true, close);
   useBackClose(ask, () => setAsk(false));
   useBackClose(doneAsk, () => !sending && setDoneAsk(false));
   useBackClose(qcAsk, () => !sending && setQcAsk(false));
   useBackClose(!!dropAsk, () => setDropAsk(null));
+  useBackClose(plateAsk, () => !plateBusy && setPlateAsk(false));
   useBackClose(!!big, () => setBig(null));
   useBackClose(!!cam, () => setCam(null));
   const loadQc = async () => {
@@ -94,6 +106,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     // 저장본으로 먼저 열고, 그 차 한 대만 상품화 앱과 바로 맞춘 뒤 바뀐 게 있으면 다시 읽는다(대표 2026-12-11).
     // 다시 읽을 때 적던 결과·특이사항은 그대로 둔다(아래 reloadKeep)
     void load().then(async () => {
+      void plateFetch([]);
       const s = await reportSyncAction(roId, mode);
       if (s.ok && s.changed) await reloadKeep();
     });
@@ -105,8 +118,55 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     return () => window.removeEventListener("keydown", k);
   }, [close, cam, big, doneAsk]);
 
-  // 사진·동영상 하나씩 올림(찍는 대로). 올라가면 그 항목 사진 줄에 바로 붙인다
-  const upload = async (key: string, files: File[]) => {
+  /**
+   * 다른 차 사진 찾기: 올린 사진을 모아 따로 판독(작업을 기다리게 하지 않음). 서버 액션이 아니라 따로 여는 요청이라 저장·올리기와 겹쳐도 막지 않는다.
+   * 새 의심이 나오면 바로 확인 창(대표 2026-12-13 "바로 확인 창을 열고 확인받고 진행")
+   */
+  const plateFetch = async (paths: string[]) => {
+    try {
+      const res = await fetch("/api/plate-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ roId, paths }) });
+      const r = (await res.json()) as { ok: boolean; groups?: PlateGroup[] };
+      if (!r.ok || !r.groups) return;
+      setPlates(r.groups);
+      if (paths.length && r.groups.some((g) => g.paths.some((p) => paths.includes(p)))) setPlateAsk(true);
+    } catch {
+      // 판독이 안 돼도 작업은 그대로
+    }
+  };
+  const queuePlate = (path: string) => {
+    fresh.current.push(path);
+    if (freshTimer.current) clearTimeout(freshTimer.current);
+    // 연속으로 찍는 동안은 기다렸다가, 올리기가 다 끝나고 2초 뒤 한 번에
+    const fire = () => {
+      if (inFlight.current > 0) return void (freshTimer.current = setTimeout(fire, 1500));
+      const paths = fresh.current.splice(0);
+      if (paths.length) void plateFetch(paths);
+    };
+    freshTimer.current = setTimeout(fire, 2000);
+  };
+  const resolvePlates = async (g: PlateGroup, action: "ok" | "move" | "drop") => {
+    setPlateBusy(true);
+    setPlateErr(null);
+    const to = action === "move" ? (plateTo[g.roId] ?? g.targetItems[0]?.key ?? "") : "";
+    const r = await plateResolveAction(roId, g.paths, action, action === "move" ? g.roId : "", to, mode);
+    setPlateBusy(false);
+    if (!r.ok) return setPlateErr(r.error);
+    setPlates(r.groups);
+    if (!r.groups.length) setPlateAsk(false);
+    setMsg({ ok: true, text: action === "ok" ? `사진 ${g.paths.length}장을 이 차 사진으로 두었습니다` : action === "move" ? `사진 ${g.paths.length}장을 ${g.plate} 결과보고서로 옮겼습니다` : `사진 ${g.paths.length}장을 뺐습니다` });
+    if (action !== "ok") await reloadKeep();
+  };
+
+  // 사진·동영상 하나씩 올림(찍는 대로). 올라가면 그 항목 사진 줄에 바로 붙인다. how = 앱 카메라(camera)·갤러리(gallery)
+  const upload = async (key: string, files: File[], how: "camera" | "gallery") => {
+    inFlight.current++;
+    try {
+      await uploadAll(key, files, how);
+    } finally {
+      inFlight.current--;
+    }
+  };
+  const uploadAll = async (key: string, files: File[], how: "camera" | "gallery") => {
     for (const f of files) {
       setBusy((b) => ({ ...b, [key]: (b[key] ?? 0) + 1 }));
       try {
@@ -121,9 +181,13 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
         // 창에서 고른 결과(아직 저장 전이어도): 결과 고른 뒤에만 사진(대표 2026-12-13), 서버가 결과도 같이 저장
         fd.set("result", draft[key]?.result ?? rep?.items.find((i) => i.key === key)?.result ?? "");
         fd.set("takenAt", String(f.lastModified || Date.now()));
+        fd.set("how", how);
+        // 줄이면 사진 속 찍은 시각이 지워지므로 원본 앞머리(128KB)를 함께 보낸다(대표 2026-12-13 "갤러리 사진도 찍은 때로")
+        if (!video) fd.set("head", f.slice(0, 128 * 1024), "head.bin");
         fd.set("file", body, video ? "video.mp4" : "photo.webp");
         const r = await reportMediaAction(fd);
         if (!r.ok) throw new Error(r.error);
+        if (r.kind === "photo") queuePlate(r.path);
         setRep((cur) => (cur ? { ...cur, items: cur.items.map((i) => (i.key === key ? { ...i, media: [...i.media, { path: r.path, kind: r.kind, at: new Date().toISOString(), by: "" }] } : i)) } : cur));
       } catch (e) {
         setMsg({ ok: false, text: e instanceof Error ? e.message : "올리지 못했습니다" });
@@ -199,6 +263,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   };
 
   const items = rep?.items.map((i) => ({ ...i, result: draft[i.key]?.result ?? i.result, memo: draft[i.key]?.memo ?? i.memo })) ?? [];
+  const suspect = new Set(plates.flatMap((g) => g.paths));
   const n = reportCounts(items);
   const dirty = rep ? rep.items.some((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo)) : false;
   dirtyRef.current = dirty;
@@ -283,6 +348,16 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
           </div>
         )}
         {rep?.locked && <p className={`${phone ? "mx-2.5 mt-2" : ""} mb-2 rounded-lg border border-[var(--line-strong)] px-3 py-1.5 text-sm`}>🔒 {rep.locked}</p>}
+        {plates.length > 0 && !rep?.locked && (
+          <div className={`${phone ? "mx-2.5 mt-2" : ""} mb-2 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-1.5 text-sm`} style={{ borderColor: "var(--warn)" }}>
+            <span className="min-w-0 flex-1" style={{ color: "var(--warn)" }}>
+              ⚠ 다른 차 사진 같은 것 {suspect.size}장({plates.map((g) => g.plate).join("·")})
+            </span>
+            <button type="button" onClick={() => setPlateAsk(true)} className="min-h-10 shrink-0 rounded-lg border border-[var(--line-strong)] px-3 font-bold">
+              확인
+            </button>
+          </div>
+        )}
         <div className={`min-h-0 flex-1 overflow-y-auto ${phone ? "space-y-2.5 p-2.5 pb-24" : "space-y-3"}`}>
           {!rep && !msg && <p className="py-8 text-center text-[var(--muted)]">불러오는 중…</p>}
           {rep && !items.length && <p className="py-8 text-center text-[var(--muted)]">{rep.techbay ? "확인한 요청 줄이 없습니다(상품화 접수 화면에서 요청 줄을 확인하세요)" : "진단 부위가 없습니다(수리 건에서 진단을 먼저 하세요)"}</p>}
@@ -305,7 +380,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
                 askTilt();
                 setCam(it.key);
               }}
-              onFiles={(f) => void upload(it.key, f)}
+              onFiles={(f) => void upload(it.key, f, "gallery")}
+              suspect={suspect}
               onOpen={(i) => setBig({ key: it.key, i })}
             />
           ))}
@@ -421,6 +497,11 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
                 </p>
               ))}
               {chk && !chk.blockers.length && <p style={{ color: "var(--ok)" }}>✓ 결과·사진 모두 있음</p>}
+              {plates.length > 0 && (
+                <button type="button" onClick={() => setPlateAsk(true)} className="min-h-10 rounded-lg border px-3 font-bold" style={{ borderColor: "var(--warn)", color: "var(--warn)" }}>
+                  ⚠ 다른 차 사진 확인하기
+                </button>
+              )}
             </div>
             <QcPick qc={qc} err={qcErr} inspector={inspector} setInspector={setInspector} />
             <button
@@ -518,7 +599,10 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
           </div>
         </div>
       )}
-      {cam && <LiveCamera label={items.find((i) => i.key === cam)?.content ?? ""} onShot={(f) => void upload(cam, [f])} onClose={() => setCam(null)} />}
+      {cam && <LiveCamera label={items.find((i) => i.key === cam)?.content ?? ""} onShot={(f) => void upload(cam, [f], "camera")} onClose={() => setCam(null)} />}
+      {plateAsk && plates.length > 0 && (
+        <PlateDialog groups={plates} busy={plateBusy} err={plateErr} plate={plate} locked={!!rep?.locked} to={plateTo} setTo={(ro, k) => setPlateTo((t) => ({ ...t, [ro]: k }))} onDo={(g, a) => void resolvePlates(g, a)} onClose={() => !plateBusy && setPlateAsk(false)} />
+      )}
       {bigItem && bigMedia && (
         <div className="fixed inset-0 z-[96] flex flex-col bg-black/95" onClick={(e) => (e.stopPropagation(), setBig(null))}>
           <div className="flex items-center gap-2 p-2 text-white" onClick={(e) => e.stopPropagation()}>
@@ -630,6 +714,7 @@ function Item({
   onCam,
   onFiles,
   onOpen,
+  suspect,
 }: {
   it: WorkReportItem;
   photo: boolean;
@@ -647,6 +732,7 @@ function Item({
   onCam: () => void;
   onFiles: (f: File[]) => void;
   onOpen: (i: number) => void;
+  suspect?: ReadonlySet<string>;
 }) {
   const pick = useRef<HTMLInputElement>(null);
   const warn = photo ? it.media.length === 0 : itemWarn(it);
@@ -699,6 +785,8 @@ function Item({
               {tag && <span className="absolute left-1 top-1 rounded bg-black/75 px-1 text-[11px] text-white">{tag}</span>}
               {/* 상품화 완료 뒤라 상품화 앱에 못 간 사진(대표 2026-12-11) */}
               {m.late && <span className="absolute inset-x-0 bottom-0 bg-[var(--danger)] py-px text-center text-[11px] font-bold text-white">미전송</span>}
+              {/* 다른 차 사진 같음(대표 2026-12-13) */}
+              {suspect?.has(m.path) && <span className="absolute right-1 top-1 rounded px-1 text-[11px] font-bold text-black" style={{ background: "var(--warn)" }} title="다른 차 사진 같음">⚠</span>}
             </button>
           );
         })}
@@ -889,6 +977,67 @@ function LiveCamera({ label, onShot, onClose }: { label: string; onShot: (f: Fil
             }
           }}
         />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 다른 차 사진 확인 창(대표 2026-12-13): 번호판을 읽어 공장 안 다른 차로 나온 사진 묶음마다 [그 차로 옮기기]·[빼기]·[이 차가 맞음].
+ * 닫으면(나중에) 그대로 두고, 상품화 완료를 누를 때 다시 묻는다.
+ */
+function PlateDialog({ groups, busy, err, plate, locked, to, setTo, onDo, onClose }: { groups: PlateGroup[]; busy: boolean; err: string | null; plate: string; locked: boolean; to: Record<string, string>; setTo: (ro: string, key: string) => void; onDo: (g: PlateGroup, a: "ok" | "move" | "drop") => void; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-[98] grid place-items-center bg-black/60 p-4" onClick={(e) => (e.stopPropagation(), onClose())}>
+      <div role="alertdialog" aria-label="다른 차 사진 확인" className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
+        <b className="block text-lg" style={{ color: "var(--warn)" }}>
+          ⚠ 다른 차 사진 같습니다
+        </b>
+        <p className="mt-1 text-sm text-[var(--muted)]">사진 속 번호판이 {plate}이 아니라 공장 안 다른 차 번호로 읽혔습니다.</p>
+        {err && <p className="mt-2 text-sm text-[var(--danger)]">✕ {err}</p>}
+        {groups.map((g) => (
+          <section key={g.roId} className="mt-3 rounded-xl border border-[var(--line)] p-3">
+            <p className="font-bold">
+              사진 {g.paths.length}장 → {g.plate}
+              {g.model ? ` ${g.model}` : ""}
+              {g.why === "dup" ? " (같은 사진이 그 차에도 있음)" : ""}
+            </p>
+            <div className="my-2 flex gap-1.5 overflow-x-auto">
+              {g.paths.map((p) => (
+                <img key={p} src={`/api/files/${p}`} alt="" className="h-16 w-20 shrink-0 rounded-md bg-black object-cover" loading="lazy" />
+              ))}
+            </div>
+            {g.sp ? (
+              <p className="mb-2 text-sm text-[var(--muted)]">상품화 앱에서 받은 사진이라 우리 앱에서 옮기거나 뺄 수 없습니다. 틀렸으면 상품화 앱에서 고치고, 맞으면 '이 차가 맞음'을 누르세요.</p>
+            ) : (
+              !locked &&
+              g.targetItems.length > 1 && (
+<span className="mb-2 flex items-center gap-2 text-sm" onChange={(e) => setTo(g.roId, (e.target as HTMLSelectElement).value)}>
+                  <span className="shrink-0">옮길 항목</span>
+                  <MiniSelect help="tablet.plateMoveTo" name={`plateTo_${g.roId}`} defaultValue={to[g.roId] ?? g.targetItems[0].key} options={g.targetItems.map((t) => ({ value: t.key, label: t.label }))} />
+                </span>
+              )
+            )}
+            <div className="grid grid-cols-3 gap-2">
+              {!g.sp && !locked && (
+                <>
+                  <button type="button" disabled={busy || !g.targetItems.length} onClick={() => onDo(g, "move")} title={g.targetItems.length ? undefined : "그 차 결과보고서를 고칠 수 없습니다(출고·상품화 완료)"} className="min-h-12 rounded-xl text-sm font-bold text-white disabled:opacity-50" style={{ background: "var(--accent)" }}>
+                    {g.plate}로 옮기기
+                  </button>
+                  <button type="button" disabled={busy} data-confirm={`사진 ${g.paths.length}장을 이 결과보고서에서 뺄까요?\n상품화 앱에 이미 갔으면 그쪽에서도 빠집니다. 되돌릴 수 없습니다.`} onClick={() => onDo(g, "drop")} className="min-h-12 rounded-xl border border-[var(--danger)] text-sm font-bold text-[var(--danger)] disabled:opacity-50">
+                    빼기
+                  </button>
+                </>
+              )}
+              <button type="button" disabled={busy} onClick={() => onDo(g, "ok")} className={`min-h-12 rounded-xl border border-[var(--line-strong)] text-sm font-bold disabled:opacity-50 ${g.sp || locked ? "col-span-3" : ""}`}>
+                이 차가 맞음
+              </button>
+            </div>
+          </section>
+        ))}
+        <button type="button" disabled={busy} onClick={onClose} className="mt-3 h-11 w-full rounded-xl border border-[var(--line)] text-sm">
+          나중에(상품화 완료 때 다시 묻습니다)
+        </button>
       </div>
     </div>
   );

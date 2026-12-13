@@ -40,7 +40,7 @@ describe("작업장 결과보고서", () => {
     // 결과 없이 사진 막음
     await expect(addReportMedia(db, tech(), ids.tech1, roId, k1, WEBP, now)).rejects.toThrow(/결과/);
     // 창에서 고른(저장 전) 결과와 함께 올리면 사진과 결과가 같이 들어감
-    await addReportMedia(db, tech(), ids.tech1, roId, k1, WEBP, null, now, "done");
+    await addReportMedia(db, tech(), ids.tech1, roId, k1, WEBP, null, now, { result: "done" });
     const r1 = await loadWorkReport(db, roId);
     expect(r1.items.find((i) => i.key === k1)).toMatchObject({ result: "done", media: [expect.anything()] });
     // 결과 없이 특이사항 막음

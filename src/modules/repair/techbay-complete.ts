@@ -4,6 +4,7 @@
 // 상품화 앱의 '상품화 완료' 단추와 같은 요청을 우리 서버의 상품화 앱 로그인으로 보낸다(techbay.ts completeOrder).
 // 막는 것(상품화 앱을 새로 읽어 봄): 결과를 안 고른 항목, 결과는 골랐는데 사진·동영상 없는 항목, 아직 상품화 앱에 다 안 간 우리 결과보고서.
 // 알리기만 하는 것: 안 끝난 작업 칸(상품화 완료 뒤 관제가 남은 작업을 작업자 없이 끝낼 수 있어 작업 시간·평가가 틀어짐).
+import { plateBlocker } from "./plate-check";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { portalOrder, repairOrder, vehicle, workOrder, workReport, workStep } from "@/db/schema";
@@ -48,6 +49,9 @@ export async function spCompleteCheck(db: Db, actor: Actor, roId: string, f?: ty
   const [rep] = await db.select({ spState: workReport.spState, spNote: workReport.spNote }).from(workReport).where(eq(workReport.repairOrderId, roId));
   if (rep?.spState === "queued") blockers.push(cfg.spSend ? "저장한 결과보고서가 아직 상품화 앱으로 가는 중입니다(1분 안에 감). 잠시 뒤 다시 눌러 주세요" : "저장한 결과보고서가 상품화 앱에 안 갔습니다(설정 › 작업장 태블릿 '상품화 앱으로 결과보고서 보내기'가 꺼져 있음)");
   if (rep?.spState === "failed") blockers.push(`결과보고서 상품화 앱 보내기가 멈춰 있습니다(${rep.spNote ?? "까닭 모름"}). 위 '다시 보내기'를 먼저 눌러 주세요`);
+  // 다른 차 사진 같은 것을 확인하지 않았으면 막는다(대표 2026-12-13 "상품화 완료 버튼을 누를 때 확인받으면")
+  const plateWhy = await plateBlocker(db, roId);
+  if (plateWhy) blockers.push(plateWhy);
   const gaps = completeGaps(det);
   if (gaps.none.length) blockers.push(`결과를 안 고른 항목 ${gaps.none.length}개: ${short(gaps.none)}`);
   if (gaps.noMedia.length) blockers.push(`결과는 골랐는데 사진·동영상이 없는 항목 ${gaps.noMedia.length}개: ${short(gaps.noMedia)}`);

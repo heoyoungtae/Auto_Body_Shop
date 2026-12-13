@@ -17,6 +17,7 @@ import { deviceOf, TABLET_DEVICE_COOKIE, tabletAccounts, tabletDevices } from "@
 import { faceOverview } from "@/modules/auth/face";
 import { FACE_LEVEL_LABEL, secText, VERIFY_LABEL, type FaceLevel, type VerifyMode } from "@/modules/auth/face-rules";
 import { SpCompletePick } from "./sp-complete-pick";
+import { plateStats, type PlateStats } from "@/modules/repair/plate-check";
 import { clearFaceAction, createTabletAccountAction, registerDeviceAction, removeDeviceAction, saveTabletAction } from "./actions";
 
 export const metadata = { title: "작업장 태블릿 설정" };
@@ -51,6 +52,7 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
     { value: "spSend", label: "상품화 앱으로 결과보고서 보내기" },
     { value: "needResult", label: "결과 고른 뒤에만 사진·동영상·특이사항" },
   ];
+  const plateOn = cfg.plate.on;
   const swOn = [cfg.on && "on", cfg.phone && "phone", cfg.clockFirst && "clockFirst", cfg.fullscreen && "fullscreen", cfg.partsOnSend && "partsOnSend", cfg.spSend && "spSend", cfg.needResult && "needResult"].filter((x): x is string => !!x);
   return (
     <div className="space-y-4">
@@ -115,9 +117,20 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
               <CheckGroup help="tablet.pilot" name="pilot" options={techOpts} defaultChecked={cfg.pilot} />
             </div>
           </Card>
+          <Card title="다른 차 사진 찾기(번호판 판독)" help={{ kind: "panel", id: "set.tabletPlate" }}>
+            <div className="flex flex-wrap items-start gap-3">
+              <CheckGroup help="tablet.plateOn" name="sw" options={[{ value: "plate", label: "다른 차 사진 찾기 켜기" }]} defaultChecked={plateOn ? ["plate"] : []} />
+              <NumberField help="tablet.plateDet" name="plateDet" unit="%" min={10} max={99} defaultValue={cfg.plate.det} />
+              <NumberField help="tablet.plateMinW" name="plateMinW" unit="%" min={1} max={50} defaultValue={cfg.plate.minW} />
+              <NumberField help="tablet.plateOcr" name="plateOcr" unit="%" min={10} max={99} defaultValue={cfg.plate.ocr} />
+              <NumberField help="tablet.plateGap" name="plateGap" unit="분" min={1} max={60} defaultValue={cfg.plate.gap} />
+              <NumberField help="tablet.plateBossMin" name="plateBossMin" unit="분" min={1} max={240} defaultValue={cfg.plate.bossMin} />
+            </div>
+          </Card>
           <SubmitButton>저장</SubmitButton>
         </AssistForm>
       )}
+      {canEdit && <PlateStatsCard stats={await plateStats(db, cfg.plate)} />}
       {face && (
         <Card title="얼굴 인식 동의 현황·시범 기록(최근 14일)" help={{ kind: "panel", id: "set.tabletFace" }}>
           <div className="space-y-2 text-sm">
@@ -205,5 +218,55 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
         </Card>
       )}
     </div>
+  );
+}
+
+/** 번호판 판독 시험 결과(대표 2026-12-13 "저장된 사진으로 먼저 시험"): 미니PC가 1분마다 예전 사진도 조금씩 읽는다 */
+function PlateStatsCard({ stats: x }: { stats: PlateStats }) {
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "-");
+  return (
+    <Card title="번호판 판독 결과" help={{ kind: "panel", id: "set.tabletPlateStats" }}>
+      <div className="space-y-2 text-sm">
+        <p>
+          결과보고서 사진 {x.photos.toLocaleString()}장 중 {x.read.toLocaleString()}장 읽음{x.left ? ` (남은 ${x.left.toLocaleString()}장은 1분마다 조금씩)` : ""} · 번호판 보임 {x.plates.toLocaleString()}장 · 믿을 만하게 읽힘 {x.trusted.toLocaleString()}장 · 그중 그 차 번호와 맞음 {x.mine.toLocaleString()}장({pct(x.mine, x.trusted)}) · 다른 차 의심 {x.suspects}장
+        </p>
+        <p className="text-[var(--muted)]">
+          한 장 읽는 시간 평균 {x.avgMs == null ? "-" : `${(x.avgMs / 1000).toFixed(2)}초`} · 느릴 때 {x.slowMs == null ? "-" : `${(x.slowMs / 1000).toFixed(2)}초`}
+          {x.errors ? ` · 못 읽은 사진 ${x.errors}장` : ""}
+        </p>
+        {x.recent.length > 0 && (
+          <table className="w-full text-left">
+            <thead className="text-[var(--muted)]">
+              <tr>
+                <th className="py-1 font-medium">사진</th>
+                <th className="font-medium">올라간 차</th>
+                <th className="font-medium">읽은 숫자</th>
+                <th className="font-medium">의심한 차</th>
+                <th className="font-medium">까닭</th>
+              </tr>
+            </thead>
+            <tbody>
+              {x.recent.map((r) => (
+                <tr key={r.path} className="border-t border-[var(--line)]">
+                  <td className="py-1">
+                    <a href={`/api/files/${r.path}`} target="_blank" rel="noreferrer">
+                      <img src={`/api/files/${r.path}`} alt="" className="h-12 w-16 rounded bg-black object-cover" loading="lazy" />
+                    </a>
+                  </td>
+                  <td>
+                    <Link className="text-[var(--accent)] hover:underline" href={`/repairs/${r.roId}`}>
+                      {r.car}
+                    </Link>
+                  </td>
+                  <td className="tabular-nums">{r.plate || "-"}</td>
+                  <td>{r.other}</td>
+                  <td>{r.why === "dup" ? "같은 사진" : r.why === "burst" ? "같은 묶음" : "번호판"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </Card>
   );
 }

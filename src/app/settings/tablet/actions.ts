@@ -45,6 +45,14 @@ export async function saveTabletAction(form: FormData) {
       spComplete: form.getAll("spComplete").map(String) as TabletCfg["spComplete"],
       spCompleteUsers: form.getAll("spCompleteUsers").map(String),
       zones,
+      plate: {
+        on: sw.has("plate"),
+        det: Number(s(form, "plateDet")) || 60,
+        minW: Number(s(form, "plateMinW")) || 5,
+        ocr: Number(s(form, "plateOcr")) || 70,
+        gap: Number(s(form, "plateGap")) || 3,
+        bossMin: Number(s(form, "plateBossMin")) || 5,
+      },
     });
   } catch (e) {
     redirect(errorUrl(BACK, userMessage(e)));

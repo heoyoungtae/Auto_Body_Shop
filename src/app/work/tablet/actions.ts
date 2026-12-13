@@ -7,6 +7,7 @@ import { getDb } from "@/db/runtime";
 import { inArray } from "drizzle-orm";
 import { appUser, workOrder } from "@/db/schema";
 import { syncReportNow } from "@/modules/partner/result-photos";
+import { plateSuspects, resolvePlate, type PlateGroup } from "@/modules/repair/plate-check";
 import { addReportMedia, loadWorkReport, mayReport, removeReportMedia, saveWorkReport, type WorkReportView } from "@/modules/repair/work-report";
 import { retryWorkReport } from "@/modules/repair/work-report-send";
 import { spComplete, spCompleteCheck, type SpCompleteCheck } from "@/modules/repair/techbay-complete";
@@ -231,7 +232,15 @@ export async function reportMediaAction(form: FormData): Promise<R<{ path: strin
     const file = form.get("file");
     if (!(file instanceof Blob)) throw new UserError("사진을 고르지 않았습니다");
     const t = Number(form.get("takenAt"));
-    const r = await addReportMedia(db, actor, by, String(form.get("roId") ?? ""), String(form.get("key") ?? ""), new Uint8Array(await file.arrayBuffer()), t ? new Date(t) : null, new Date(), String(form.get("result") ?? ""));
+    const head = form.get("head");
+    const how = form.get("how") === "camera" ? "camera" : form.get("how") === "gallery" ? "gallery" : null;
+    const device = form.get("phone") === "board" ? "board" : form.get("phone") === "1" ? "phone" : "tablet";
+    const r = await addReportMedia(db, actor, by, String(form.get("roId") ?? ""), String(form.get("key") ?? ""), new Uint8Array(await file.arrayBuffer()), t ? new Date(t) : null, new Date(), {
+      head: head instanceof Blob && head.size <= 256 * 1024 ? new Uint8Array(await head.arrayBuffer()) : null,
+      how,
+      device,
+      result: String(form.get("result") ?? ""),
+    });
     return { ok: true, ...r };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
@@ -319,6 +328,18 @@ export async function estimateLoadAction(roId: string, phone = false): Promise<R
     if (phone) phoneId(cfg, user);
     else if (!tabletAllowed(cfg, user)) throw new UserError("이 계정은 작업장 태블릿으로 쓰지 않습니다(설정 › 작업장 태블릿)");
     return { ok: true, est: await tabletEstimate(db, roId) };
+  } catch (e) {
+    return { ok: false, error: userMessage(e) };
+  }
+}
+
+/** 확인 창 단추: 이 차가 맞음 · 그 차로 옮기기 · 빼기 */
+export async function plateResolveAction(roId: string, paths: string[], action: "ok" | "move" | "drop", toRo = "", toKey = "", phone: Mode = false): Promise<R<{ groups: PlateGroup[] }>> {
+  try {
+    const { db, actor, by } = await reporter(phone);
+    if (!mayReport(actor)) throw new UserError("결과보고서는 작업자·공장장이 고칩니다");
+    await resolvePlate(db, actor, by, roId, paths, action, toRo || undefined, toKey || undefined);
+    return { ok: true, groups: await plateSuspects(db, roId) };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
   }
