@@ -39,14 +39,14 @@ describe("작업장 결과보고서", () => {
       { workOrderId: wo.id, seq: 3, process: "detach", part: "뒷범퍼", startedAt: at(60), endedAt: at(40), assignee: ids.tech1 },
     ]);
     // 끝난 칸·부품 칸은 안 보고, 남이 하는 칸
-    expect(await shotStage(db, roId, ids.tech1)).toBe("putty");
+    expect((await shotStage(db, roId, ids.tech1))?.stage).toBe("putty");
     await db.insert(workStep).values({ workOrderId: wo.id, seq: 4, process: "mask", part: "뒷범퍼", startedAt: at(50), assignee: ids.tech1 });
     // 내가 잡은 칸 먼저(마스킹은 도장 칸)
-    expect(await shotStage(db, roId, ids.tech1)).toBe("paint");
+    expect((await shotStage(db, roId, ids.tech1))?.stage).toBe("paint");
     const key = (await loadWorkReport(db, roId)).items[0].key;
     await addReportMedia(db, tech(), ids.tech1, roId, key, WEBP, now);
     const [r] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
-    expect(r.items.find((i) => i.key === key)?.media[0].stage).toBe("paint");
+    expect(r.items.find((i) => i.key === key)?.media[0]).toMatchObject({ stage: "paint", step: expect.any(String) });
   });
 
   it("동시에 고쳐도 안 잃음: 모든 쓰기가 판 번호를 올리고, 그사이 쓴 것이 있으면 다시 읽어 다시 함(점검 ⑪·⑫)", async () => {

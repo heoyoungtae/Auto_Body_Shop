@@ -218,7 +218,7 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
   const queue = cfg.spSend && (await techbayOrderOfRo(db, roId)) ? { spState: "queued", spNote: null } : {};
   // 다른 사람이 동시에 올려도 안 겹치게, 판 번호를 올리며 마지막 값에 더한다(점검 ⑪·⑫: 보내는 중이던 차례가 이 사진을 '보냄'으로 묻지 않게)
   await patchReport(db, roId, (fresh) => ({
-    items: mergeSource(fresh.items, items).map((i) => (i.key === key ? { ...i, media: [...i.media, { path, kind, at: now.toISOString(), by, takenAt: takenAt?.toISOString() ?? null, ...(shot ? { stage: shot } : {}) }] } : i)),
+    items: mergeSource(fresh.items, items).map((i) => (i.key === key ? { ...i, media: [...i.media, { path, kind, at: now.toISOString(), by, takenAt: takenAt?.toISOString() ?? null, ...(shot ? { stage: shot.stage, step: shot.stepId } : {}) }] } : i)),
     set: { updatedBy: by, updatedAt: now, ...queue },
   }));
   return { path, kind };
@@ -231,14 +231,14 @@ export async function addReportMedia(db: Db, actor: Actor, by: string, roId: str
 export async function shotStage(db: Db, roId: string, by: string) {
   const doing = (
     await db
-      .select({ process: workStep.process, assignee: workStep.assignee, startedAt: workStep.startedAt })
+      .select({ id: workStep.id, process: workStep.process, assignee: workStep.assignee, startedAt: workStep.startedAt })
       .from(workStep)
       .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
       .where(and(eq(workOrder.repairOrderId, roId), isNotNull(workStep.startedAt), isNull(workStep.endedAt)))
   ).filter((s) => s.process !== "parts" && s.process !== "rework");
   const mine = doing.filter((s) => s.assignee === by);
   const s = (mine.length ? mine : doing).sort((a, b) => b.startedAt!.getTime() - a.startedAt!.getTime())[0];
-  return s ? stageOfProcess(s.process) : null;
+  return s ? { stage: stageOfProcess(s.process), stepId: s.id } : null;
 }
 
 /**
