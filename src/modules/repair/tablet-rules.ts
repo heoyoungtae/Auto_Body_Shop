@@ -53,6 +53,8 @@ export type TabletCfg = {
   spComplete: SpCompleteWho[];
   /** 역할과 상관없이 '+'로 더한 직원(대표 2026-12-12 "상품화 완료 권한을 추가 지정") */
   spCompleteUsers: string[];
+  /** 결과 고른 뒤에만 사진·동영상·특이사항(대표 2026-12-13 "결과없이 사진/동영상, 특이사항 입력 불가", 상품화 앱과 같음). 테크베이 차만, 처음 켬. 결과 바꾸기는 자유 */
+  needResult: boolean;
 };
 
 /** 상품화 완료를 누를 수 있게 고를 수 있는 역할(사람 역할 전부). 앞 둘(공장장·대표)은 설정에 늘 보이고, 나머지는 '+'로 더한다 */
@@ -98,6 +100,7 @@ export const TABLET_DEFAULTS: TabletCfg = {
   mediaDrop: ["own", "plant_manager", "owner"],
   spComplete: ["plant_manager", "owner"],
   spCompleteUsers: [],
+  needResult: true,
 };
 
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
@@ -129,6 +132,7 @@ export function normTablet(raw: unknown): TabletCfg {
     mediaDrop: Array.isArray(d.mediaDrop) ? MEDIA_DROP_WHO.filter((k) => (d.mediaDrop as unknown[]).includes(k)) : TABLET_DEFAULTS.mediaDrop,
     spComplete: Array.isArray(d.spComplete) ? SP_COMPLETE_WHO.filter((k) => (d.spComplete as unknown[]).includes(k)) : TABLET_DEFAULTS.spComplete,
     spCompleteUsers: ids(d.spCompleteUsers),
+    needResult: d.needResult !== false,
   };
 }
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { eq } from "drizzle-orm";
-import { repairOrder, workOrder, workReport, workStep } from "@/db/schema";
+import { portalOrder, repairOrder, vehicle, workOrder, workReport, workStep } from "@/db/schema";
 import { saveTablet } from "@/modules/repair/tablet";
 import { addReportMedia, loadWorkReport, removeReportMedia, saveWorkReport, shotStage } from "@/modules/repair/work-report";
 import { tabletEstimate } from "@/modules/repair/tablet-estimate";
@@ -28,6 +28,32 @@ const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
 const tech2 = () => ({ id: ids.tech2, roles: ["technician" as const] });
 
 describe("작업장 결과보고서", () => {
+  it("테크베이 차: 결과 고른 뒤에만 사진·동영상·특이사항, 결과만 저장도 됨, 결과 바꾸기는 자유(대표 2026-12-13)", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o1", consultationId: ro.consultationId, plateNo: v.plateNo, checked: { at: now.toISOString(), by: ids.owner, lines: [{ no: 1, text: "조수석 뒤 도어 - 한판도색" }, { no: 2, text: "앞 범퍼 - 교체" }] } });
+    const r0 = await loadWorkReport(db, roId);
+    expect(r0.techbay).toBe(true);
+    expect(r0.needResult).toBe(true);
+    const [k1, k2] = r0.items.map((i) => i.key);
+    // 결과 없이 사진 막음
+    await expect(addReportMedia(db, tech(), ids.tech1, roId, k1, WEBP, now)).rejects.toThrow(/결과/);
+    // 창에서 고른(저장 전) 결과와 함께 올리면 사진과 결과가 같이 들어감
+    await addReportMedia(db, tech(), ids.tech1, roId, k1, WEBP, null, now, "done");
+    const r1 = await loadWorkReport(db, roId);
+    expect(r1.items.find((i) => i.key === k1)).toMatchObject({ result: "done", media: [expect.anything()] });
+    // 결과 없이 특이사항 막음
+    await expect(saveWorkReport(db, tech(), ids.tech1, roId, [{ key: k2, result: "", memo: "메모", orig: { result: "", memo: "" } }])).rejects.toThrow(/결과/);
+    // 결과만 고르고 사진·특이사항 없이 저장됨
+    expect((await saveWorkReport(db, tech(), ids.tech1, roId, [{ key: k2, result: "pending", memo: "", orig: { result: "", memo: "" } }])).changed).toBe(1);
+    // 결과 바꾸기는 자유(미입력으로 되돌리기 포함)
+    expect((await saveWorkReport(db, tech(), ids.tech1, roId, [{ key: k1, result: "", memo: "", orig: { result: "done", memo: "" } }])).changed).toBe(1);
+    // 설정에서 끄면 예전처럼
+    await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { needResult: false });
+    await addReportMedia(db, tech(), ids.tech1, roId, k1, WEBP, now);
+  });
+
   it("찍는 순간 그 차에서 하던 공정을 사진에 붙인다: 올린 사람이 잡은 칸 먼저, 부품 칸은 안 봄, 하는 작업이 없으면 없음(대표 2026-12-13)", async () => {
     const { roId, estimateId } = await approvedRepair(db, ids, now);
     const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-0001", repairOrderId: roId, estimateId, status: "working" }).returning();

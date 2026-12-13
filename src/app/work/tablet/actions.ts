@@ -231,7 +231,7 @@ export async function reportMediaAction(form: FormData): Promise<R<{ path: strin
     const file = form.get("file");
     if (!(file instanceof Blob)) throw new UserError("사진을 고르지 않았습니다");
     const t = Number(form.get("takenAt"));
-    const r = await addReportMedia(db, actor, by, String(form.get("roId") ?? ""), String(form.get("key") ?? ""), new Uint8Array(await file.arrayBuffer()), t ? new Date(t) : null);
+    const r = await addReportMedia(db, actor, by, String(form.get("roId") ?? ""), String(form.get("key") ?? ""), new Uint8Array(await file.arrayBuffer()), t ? new Date(t) : null, new Date(), String(form.get("result") ?? ""));
     return { ok: true, ...r };
   } catch (e) {
     return { ok: false, error: userMessage(e) };
