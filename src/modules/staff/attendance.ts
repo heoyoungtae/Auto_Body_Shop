@@ -111,14 +111,16 @@ async function prepareLeave(
   }
 
   const mine = await liveLeaves(db, userId);
+  // 만들기만 되고 결재에 못 올라간 문서(예전 올리기 오류)는 그 문서에서 올리거나 버리게 알려 준다
+  const stuck = (d: DocRow) => (d.status === "draft" && !(d.data as LeaveData).orderedBy ? ". 아직 결재에 올리지 못한 문서입니다. 그 문서를 열어 '올리기' 또는 '버리기'를 누르세요" : "");
   // 같은 날 겹치는 휴가(하루·반나절)
   if (k.unit !== "time") {
     const clash = mine.find(({ data }) => LEAVE_KINDS[data.leaveKind as keyof typeof LEAVE_KINDS]?.unit !== "time" && data.fromDate <= toDate && input.fromDate <= data.toDate && !(k.unit === "half" && data.leaveKind.startsWith("half") && data.leaveKind !== input.leaveKind));
-    if (clash) throw new LeaveError(`이미 신청한 근태와 날짜가 겹칩니다: ${clash.doc.docNo} ${leaveSummary(clash.data)}`);
+    if (clash) throw new LeaveError(`이미 신청한 근태와 날짜가 겹칩니다: ${clash.doc.docNo} ${leaveSummary(clash.data)}${stuck(clash.doc)}`);
   }
   if (input.leaveKind === "punch_fix") {
     const dup = mine.find(({ data }) => data.leaveKind === "punch_fix" && data.fromDate === input.fromDate);
-    if (dup) throw new LeaveError(`그날 출퇴근 정정이 이미 있습니다: ${dup.doc.docNo}. 바꾸려면 그 문서를 취소하고 새로 올리세요`);
+    if (dup) throw new LeaveError(`그날 출퇴근 정정이 이미 있습니다: ${dup.doc.docNo}${stuck(dup.doc) || ". 바꾸려면 그 문서를 취소하고 새로 올리세요"}`);
   }
   if (ot) {
     const s = hm(fromTime)!;

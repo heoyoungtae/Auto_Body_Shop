@@ -29,7 +29,7 @@ import {
   StatusBadge,
 } from "../../_ui";
 import { ActForm } from "./act-form";
-import { actAction, cancelAction, resubmitAction } from "../actions";
+import { actAction, cancelAction, discardDraftAction, resubmitAction, submitDraftAction } from "../actions";
 
 const FIELD_LABEL: Record<string, string> = {
   ym: "달",
@@ -134,6 +134,8 @@ const EVENT_LABEL: Record<string, string> = {
   reject: "반려",
   confirm: "확인",
   cancelled: "취소됨",
+  withdraw: "회수",
+  discard: "버림",
 };
 const FLAG_LABEL: Record<DocumentFlag, string> = {
   proxy_approved: "대리 승인",
@@ -189,6 +191,8 @@ export default async function ApprovalDetail({
     active.candidates.includes(user.id) &&
     !active.doneBy.includes(user.id);
   const data = doc.data as Record<string, unknown>;
+  // 쓴 사람이 아직 올리지 않은 문서(연장근무 지시는 직원이 출퇴근 화면에서 답한다)
+  const stuck = doc.status === "draft" && doc.drafterId === user.id && !data.orderedBy;
   const expenseId =
     doc.formCode === "F-12-01"
       ? ((
@@ -227,6 +231,8 @@ export default async function ApprovalDetail({
           status: doc.status,
           mine,
           drafter: doc.drafterId === user.id,
+          order: !!data.orderedBy,
+          drafterName: doc.drafterId ? nm(doc.drafterId) : "",
           activeLabel: active?.label,
           activeWho: active ? active.candidates.map(nm).join(" 또는 ") : "",
         })}
@@ -266,6 +272,21 @@ export default async function ApprovalDetail({
             <span className="text-[var(--muted)]">{e.actorId ? nm(e.actorId) : "시스템"} {EVENT_LABEL[e.type] ?? e.type} 의견 ·</span> {e.comment}
           </p>
         ))}
+        {stuck && (
+          // 만들기만 되고 결재에 못 올라간 문서: 쓴 사람이 여기서 올리거나 버린다(대표 2026-12-13)
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <form action={submitDraftAction}>
+              <input type="hidden" name="id" value={doc.id} />
+              <SubmitButton small>올리기</SubmitButton>
+            </form>
+            {doc.formCode !== "F-12-01" && doc.formCode !== "F-Q-12" && (
+              <form action={discardDraftAction}>
+                <input type="hidden" name="id" value={doc.id} />
+                <SubmitButton small variant="danger" confirm="이 문서를 버릴까요? 결재에 올라가지 않고 '폐기'로 남습니다">버리기</SubmitButton>
+              </form>
+            )}
+          </div>
+        )}
         {log.length > 0 && (
           <details className="mt-2 text-sm">
             <summary className="cursor-pointer text-xs text-[var(--muted)]">처리 이력 {log.length}건</summary>
@@ -467,6 +488,8 @@ function nextStep(x: {
   status: string;
   mine: boolean;
   drafter: boolean;
+  order?: boolean;
+  drafterName?: string;
   activeLabel?: string;
   activeWho: string;
 }): string {
@@ -484,6 +507,13 @@ function nextStep(x: {
       return "확정된 문서입니다. 내용은 바꿀 수 없고, 무르려면 아래 '취소 요청'을 씁니다.";
     case "cancelled":
       return "취소 문서가 확정되어 무효가 된 문서입니다. 기록으로만 남아 있습니다.";
+    case "draft":
+      if (x.order) return x.drafter ? "받은 연장근무 지시입니다. 출퇴근 화면에서 동의하거나 거절해 주세요." : `${x.drafterName}님이 연장근무 지시에 아직 답하지 않았습니다.`;
+      return x.drafter
+        ? "아직 결재에 올리지 않은 문서입니다. 내용을 확인하고 아래 '올리기'를 누르세요. 필요 없으면 '버리기'."
+        : `${x.drafterName}님이 아직 결재에 올리지 않은 문서입니다. 올려야 결재가 시작됩니다.`;
+    case "discarded":
+      return "버린 문서입니다. 기록으로만 남아 있습니다.";
     default:
       return "작성 중인 문서입니다.";
   }
