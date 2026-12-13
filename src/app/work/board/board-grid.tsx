@@ -77,7 +77,7 @@ export function BoardGrid({
     ? [
         { label: "입고", n: today.in, bg: "#2f6fdb", fg: "#fff", say: "오늘 들어온 수리 건" },
         // 출고 대기/완료(대표 2026-12-13): 합격하고 아직 안 나간 차 / 오늘 출고 끝낸 차
-        { label: "출고 대기/완료", n: (today.ready ?? 0) + today.out, show: `${today.ready ?? 0}/${today.out}`, bg: "#1e7a4a", fg: "#fff", say: `출고 대기 ${today.ready ?? 0}대 · 오늘 출고 완료` },
+        { label: "출고", n: (today.ready ?? 0) + today.out, show: `${today.ready ?? 0}/${today.out}`, bg: "#1e7a4a", fg: "#fff", say: `출고 대기 ${today.ready ?? 0}대 · 오늘 출고 완료` },
         { label: "지연", n: today.late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
         { label: "작업 중", n: today.working, bg: NOW_BG, fg: "#2a1a00", say: "공정이 아직 안 끝난 차 전체" },
       ]

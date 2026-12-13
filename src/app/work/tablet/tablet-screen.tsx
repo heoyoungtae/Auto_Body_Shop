@@ -1094,7 +1094,7 @@ function PhoneBody(p: {
   const late = today ? p.allCars.filter((c) => c.due && c.due < today).length : 0;
   const badge = [
     // 출고 대기/완료(대표 2026-12-13): 합격하고 아직 안 나간 차 / 오늘 출고 끝낸 차
-    { label: "출고 대기/완료", n: (p.out.ready ?? 0) + p.out.done, show: `${p.out.ready ?? 0}/${p.out.done}`, bg: "#1e7a4a", fg: "#fff", say: `출고 대기 ${p.out.ready ?? 0}대 · 오늘 출고 완료` },
+    { label: "출고", n: (p.out.ready ?? 0) + p.out.done, show: `${p.out.ready ?? 0}/${p.out.done}`, bg: "#1e7a4a", fg: "#fff", say: `출고 대기 ${p.out.ready ?? 0}대 · 오늘 출고 완료` },
     { label: "예정", n: today ? p.allCars.filter((c) => c.due === today).length : 0, bg: "#2f6fdb", fg: "#fff", say: "오늘 출고 예정인 진행 중 차" },
     { label: "지연", n: late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
     { label: "작업", n: p.allCars.length, bg: "#f0b45a", fg: "#2a1a00", say: "공정이 아직 안 끝난 차 전체" },
@@ -1127,13 +1127,7 @@ function PhoneBody(p: {
             style={{ background: bd.bg, color: bd.fg }}
             aria-label={`${bd.say} ${bd.n}대${late && kind !== 2 ? ` · 출고 지연 ${late}대` : ""} · 누르면 다음 숫자`}
           >
-            {/* 출고 대기/완료는 휴대폰 머리줄 폭에 맞게 이름을 두 줄로 작게(대표 2026-12-13) */}
-            {"show" in bd ? (
-              <span className="text-center text-[10px] leading-[1.1]">출고<br />대기/완료</span>
-            ) : (
-              bd.label
-            )}{" "}
-            <span className="text-[15px]">{"show" in bd ? bd.show : bd.n}</span>
+            {bd.label} <span className="text-[15px]">{"show" in bd ? bd.show : bd.n}</span>
             {late > 0 && kind !== 2 && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-[var(--surface)]" style={{ background: "#e5484d" }} />}
           </button>
         </span>
@@ -1292,7 +1286,7 @@ function PhoneRow({ no, car, part, tag, cells, color, onTap, onUndo }: { no: num
 function todayBadges(out: { day: string; done: number; in?: number; ready?: number }, cars: TCar[]) {
   return [
     { label: "입고", n: out.in ?? 0, bg: "#2f6fdb", fg: "#fff", say: "오늘 들어온 수리 건" },
-    { label: "출고 대기/완료", n: (out.ready ?? 0) + out.done, show: `${out.ready ?? 0}/${out.done}`, bg: "#1e7a4a", fg: "#fff", say: `출고 대기 ${out.ready ?? 0}대 · 오늘 출고 완료` },
+    { label: "출고", n: (out.ready ?? 0) + out.done, show: `${out.ready ?? 0}/${out.done}`, bg: "#1e7a4a", fg: "#fff", say: `출고 대기 ${out.ready ?? 0}대 · 오늘 출고 완료` },
     { label: "지연", n: out.day ? cars.filter((c) => c.due && c.due < out.day).length : 0, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
     { label: "작업 중", n: cars.length, bg: "#f0b45a", fg: "#2a1a00", say: "공정이 아직 안 끝난 차 전체" },
   ];
@@ -1301,12 +1295,11 @@ function todayBadges(out: { day: string; done: number; in?: number; ready?: numb
 function TodayBadges({ flow }: { flow: ReturnType<typeof todayBadges> }) {
   return (
     <div className="absolute left-0 top-1/2 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap">
-      {/* 차·파츠 칸 폭 안에 들도록 이름은 두 줄로 작게(출고 대기/완료가 길어서, 대표 2026-12-13) */}
-      <span className="text-center text-[11px] font-semibold leading-tight text-[var(--muted)]">오늘<br />차량</span>
+      <span className="text-[13px] font-semibold text-[var(--muted)]">오늘 차량</span>
       {flow.map((f) => (
         <span
           key={f.label}
-          className="inline-flex h-8 items-center gap-1 rounded-full border px-1.5 text-[12px] font-bold tabular-nums"
+          className="inline-flex h-8 items-center gap-1 rounded-full border px-2 text-[13px] font-bold tabular-nums"
           style={f.n ? { background: f.bg, color: f.fg, borderColor: f.bg } : { borderColor: "var(--line-strong)", color: "var(--muted)" }}
           aria-label={`${f.say} ${f.n}대`}
         >
