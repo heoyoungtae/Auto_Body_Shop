@@ -53,7 +53,7 @@ function Counts({ r }: { r: RecRow }) {
 }
 
 const shotsOf = (r: RecRow): LaneShot[] =>
-  r.photos.map((p) => ({ path: p.path, stage: p.stage, fixed: p.fixed, at: p.at ? seoulDateTime(p.at).slice(5, 16) : null, taken: p.taken, wait: p.wait, place: p.place, work: p.step }));
+  r.photos.map((p) => ({ path: p.path, stage: p.stage, fixed: p.fixed, at: p.at ? seoulDateTime(p.at).slice(5, 16) : null, taken: p.taken, wait: p.wait, place: p.place, who: p.who, work: p.step }));
 
 export default async function PhotoRecordsPage({ searchParams }: { searchParams: Promise<Q & { open?: string }> }) {
   const q = await searchParams;

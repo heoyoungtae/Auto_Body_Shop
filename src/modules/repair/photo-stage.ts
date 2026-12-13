@@ -35,7 +35,7 @@ export function stageOfProcess(p: string): Stage {
   return "work";
 }
 
-export type StepSpan = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; /** 출고 때 관제가 저절로 완료한 칸 */ auto?: boolean };
+export type StepSpan = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; /** 출고 때 관제가 저절로 완료한 칸 */ auto?: boolean; /** 관제 파츠 번호(같은 이름 파츠 구분, prefer 에 "p번호"로 맞춤) */ pid?: number | null };
 
 /** 사진 칸으로 쓰지 않는 공정: 부품(부품 기다림·도착, 사람이 차에서 하는 작업이 아님) */
 const NOT_PHOTO = new Set(["parts", "rework"]);
@@ -92,8 +92,9 @@ export function stageAt(t: Date | null, steps: readonly StepSpan[], margin: numb
   const last = o.allDone !== false && ss.every((s) => s.endedAt) ? Math.max(...ss.map((s) => s.endedAt!.getTime())) : Infinity;
   if (o.inspector && tt > last + m) return { stage: "inspect", stepId: null };
   const want = new Set(prefer == null ? [] : typeof prefer === "string" ? [prefer] : prefer);
-  const pick = (xs: StepSpan[]) =>
-    [...xs].sort((a, b) => Number(want.has(b.part ?? "")) - Number(want.has(a.part ?? "")) || b.startedAt!.getTime() - a.startedAt!.getTime())[0];
+  // 관제 파츠 번호("p번호")가 맞으면 가장 먼저, 그다음 파츠 이름
+  const score = (s: StepSpan) => (s.pid != null && want.has(`p${s.pid}`) ? 2 : want.has(s.part ?? "") ? 1 : 0);
+  const pick = (xs: StepSpan[]) => [...xs].sort((a, b) => score(b) - score(a) || b.startedAt!.getTime() - a.startedAt!.getTime())[0];
   const now = ss.filter((s) => s.startedAt!.getTime() <= tt && tt <= (s.endedAt ? s.endedAt.getTime() + m : Infinity));
   if (now.length) {
     const s = pick(now);
@@ -102,19 +103,33 @@ export function stageAt(t: Date | null, steps: readonly StepSpan[], margin: numb
   // 작업 사이 빈 시간: 바로 앞에 끝난 작업(같은 파츠 먼저)
   const prev = ss.filter((s) => s.endedAt && s.endedAt.getTime() <= tt);
   if (prev.length) {
-    const mine = prev.filter((s) => want.has(s.part ?? ""));
+    const top = Math.max(...prev.map(score));
+    const mine = top > 0 ? prev.filter((s) => score(s) === top) : [];
     const s = [...(mine.length ? mine : prev)].sort((a, b) => b.endedAt!.getTime() - a.endedAt!.getTime())[0];
     return { stage: stageOfProcess(s.process), stepId: s.id };
   }
   return { stage: "work", stepId: null };
 }
 
-export type MoveLite = { part: string | null; to: string | null; at: Date };
-/** 찍은 시각에 그 파츠(없으면 차)가 있던 자리. 이동 기록이 없으면 null */
-export function placeAt(t: Date | null, moves: readonly MoveLite[], part: string | null): string | null {
+export type MoveLite = { part: string | null; to: string | null; at: Date; /** 관제 파츠 번호 */ pid?: number | null };
+/** 찍은 시각에 그 파츠(관제 파츠 번호가 있으면 번호로, 없으면 이름, 둘 다 없으면 차)가 있던 자리. 이동 기록이 없으면 null */
+export function placeAt(t: Date | null, moves: readonly MoveLite[], part: string | null, pids?: readonly number[]): string | null {
   if (!t) return null;
   const tt = t.getTime();
   const before = moves.filter((x) => x.to && x.at.getTime() <= tt).sort((a, b) => b.at.getTime() - a.at.getTime());
-  const hit = part ? before.find((x) => x.part === part) : before[0];
+  const hit = pids?.length ? before.find((x) => x.pid != null && pids.includes(x.pid)) : part ? before.find((x) => x.part === part) : before[0];
   return hit?.to ?? null;
+}
+
+/** 관제 작업 하나의 장소·작업자(대표 2026-12-13 "공정 시작 때 고른 장소·작업자와 맞추면 바로 안다"). 작업 기록(rsc_log task)에서 */
+export type TaskLog = { taskId: number | null; pid: number | null; event: string; worker: string | null; room: string | null; auto: boolean; at: Date };
+/** done = 끝낸 사람(일한 사람), started = 시작 기록의 사람(관제는 앞 작업이 끝나면 앞 작업자 이름으로 시작 기록을 저절로 남겨, 잡은 사람과 다를 수 있음) */
+export function taskWhere(logs: readonly TaskLog[], taskId: number): { pid: number | null; room: string | null; done: string | null; started: string | null } {
+  const mine = logs.filter((l) => l.taskId === taskId).sort((a, b) => b.at.getTime() - a.at.getTime());
+  return {
+    pid: mine.find((l) => l.pid != null)?.pid ?? null,
+    room: mine.find((l) => l.room)?.room ?? null,
+    done: mine.find((l) => l.event === "completed" && l.worker && !l.auto)?.worker ?? null,
+    started: mine.find((l) => l.event === "started" && l.worker)?.worker ?? null,
+  };
 }

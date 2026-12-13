@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { photoTakenAt } from "@/modules/platform/photo-time";
-import { placeAt, stageAt, trustSpans, type StepSpan } from "@/modules/repair/photo-stage";
+import { placeAt, stageAt, taskWhere, trustSpans, type StepSpan, type TaskLog } from "@/modules/repair/photo-stage";
 
 /** IFD0(Exif 포인터) → Exif IFD(DateTimeOriginal·OffsetTimeOriginal) 를 담은 작은 JPEG 앞머리 */
 function jpegWithExif(dt: string, off: string | null, le = true): Uint8Array {
@@ -151,5 +151,32 @@ describe("찍은 자리", () => {
     expect(placeAt(T("09:45"), mv, "차체")).toBe("A구역");
     expect(placeAt(T("08:00"), mv, "앞범퍼")).toBeNull();
     expect(placeAt(T("09:40"), mv, null)).toBe("A구역");
+  });
+});
+
+describe("사진 장소·작업자 = 그 공정의 관제 작업 기록(대표 2026-12-13 10라0363 요4 앞범퍼 도장)", () => {
+  const D = (hm: string) => new Date(`2026-12-11T${hm}:00+09:00`);
+  const logs: TaskLog[] = [
+    { taskId: 3, pid: 27840, event: "started", worker: "손재완", room: null, auto: false, at: D("17:54") },
+    { taskId: 3, pid: 27840, event: "completed", worker: "최송필", room: "도장룸#1", auto: false, at: D("20:45") },
+    { taskId: 9, pid: 27844, event: "started", worker: "김은주", room: null, auto: false, at: D("14:09") },
+  ];
+  it("작업 장소·끝낸 사람, 아직 안 끝났으면 시작 기록의 사람", () => {
+    expect(taskWhere(logs, 3)).toEqual({ pid: 27840, room: "도장룸#1", done: "최송필", started: "손재완" });
+    expect(taskWhere(logs, 9)).toEqual({ pid: 27844, room: null, done: null, started: "김은주" });
+  });
+  it("같은 이름 파츠는 관제 파츠 번호로: 자리·고르기", () => {
+    const mv = [
+      { part: "기타 부품", pid: 1, to: "샌딩룸#12-2", at: D("19:56") },
+      { part: "기타 부품", pid: 3, to: "A구역", at: D("19:58") },
+    ];
+    expect(placeAt(D("20:05"), mv, "기타 부품", [1])).toBe("샌딩룸#12-2");
+    expect(placeAt(D("20:05"), mv, "기타 부품")).toBe("A구역");
+    const two: StepSpan[] = [
+      { id: "x1", process: "putty", part: "기타 부품", pid: 1, startedAt: D("19:56"), endedAt: D("20:35") },
+      { id: "x3", process: "paint", part: "기타 부품", pid: 3, startedAt: D("20:00"), endedAt: D("20:40") },
+    ];
+    expect(stageAt(D("20:05"), two, 15, ["p1"])).toEqual({ stage: "putty", stepId: "x1" });
+    expect(stageAt(D("20:05"), two, 15, ["기타 부품"]).stepId).toBe("x3");
   });
 });
