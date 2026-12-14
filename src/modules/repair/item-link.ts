@@ -109,7 +109,7 @@ export function pairByText<A extends { key: string; content: string }, B extends
 export type ReqLine = { no: number; text: string; skip: boolean; kept?: boolean; ext?: string; rsc?: string; workRequest?: boolean };
 export type LinkDamage = { id: string; seq: number; part: string; subPart: string | null; reqNos: number[] };
 export type LinkLine = { id: string; root: string; damageId: string | null; subNo: number | null; name: string; approved: boolean | null };
-export type LinkStep = { id: string; part: string | null; process: string; lineRoots: string[]; startedAt: Date | null; endedAt: Date | null; rscTaskId: number | null; /** 진행만·공통·관제만(대표 2026-12-07) */ stat?: string | null; panels?: number | null };
+export type LinkStep = { id: string; seq?: number; part: string | null; process: string; lineRoots: string[]; startedAt: Date | null; endedAt: Date | null; rscTaskId: number | null; /** 진행만·공통·관제만(대표 2026-12-07) */ stat?: string | null; panels?: number | null };
 export type LinkResult = { hashId?: string; content: string; result: string };
 export type LinkIssue = { at: "diag" | "estimate" | "work" | "release"; key: string; msg: string };
 export type LinkCell = { label: string; done: boolean; started: boolean; rsc: boolean; /** 진행만·공통 N판·관제만 */ tag?: string; rscOnly?: boolean };
@@ -142,6 +142,14 @@ export type LinkInput = {
   rscItems: { id: string; content: string }[];
 };
 
+/** 진행표 공정 칸 차례(대표 2026-12-15 "공정 순서대로"): 탈착 → 부품 → 판금 → 샌딩 → 조색/도장 → 부착 */
+const FLOW: readonly string[] = ["detach", "parts", "outsource", "sheet", "putty", "color", "mask", "paint", "dry", "polish", "calibrate", "assemble", "rework"];
+const flowOf = (p: string) => (FLOW.includes(p) ? FLOW.indexOf(p) : FLOW.length);
+/** 같은 작업 안: 탈착은 차체 먼저, 그 밖(부착 등)은 차체 나중(뗀 차례의 역순으로 단다) */
+const bodyFirst = (s: { part: string | null; process: string }) => (s.part === "차체" ? (s.process === "detach" ? 0 : 2) : 1);
+export const byFlow = <T extends { part: string | null; process: string; seq?: number }>(a: T, b: T) =>
+  flowOf(a.process) - flowOf(b.process) || bodyFirst(a) - bodyFirst(b) || (a.seq ?? 0) - (b.seq ?? 0);
+
 const stepLabel = (s: { part: string | null; process: string }) => `${s.part ? `${s.part} ` : ""}${s.process in PROCESSES ? PROCESSES[s.process as Process].label : s.process}`;
 
 export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue[] } {
@@ -154,7 +162,7 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
   const shownAt = new Map<string, string>();
   const tagOf = (c: LinkStep) => (c.stat === "follow" ? { tag: "진행만" } : c.stat === "common" ? { tag: `공통${c.panels ? ` ${c.panels}판` : ""}` } : c.stat === "rsc_only" ? { tag: "관제만", rscOnly: true } : {});
   const view = (key: string, cs: LinkStep[]) => {
-    const mine = cs.filter((c) => !shownAt.has(c.id));
+    const mine = cs.filter((c) => !shownAt.has(c.id)).sort(byFlow);
     const same = [...new Set(cs.filter((c) => shownAt.has(c.id)).map((c) => shownAt.get(c.id)!))];
     for (const c of mine) shownAt.set(c.id, key);
     return { cells: mine.map((c) => ({ label: stepLabel(c), done: !!c.endedAt, started: !!c.startedAt, rsc: c.rscTaskId != null, ...tagOf(c) })), ...(same.length ? { sameAs: same } : {}) };

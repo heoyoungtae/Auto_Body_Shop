@@ -128,6 +128,24 @@ describe("요청 항목 진행표·빠짐 점검", () => {
     expect(r.issues.some((i) => i.at === "work" && i.msg.includes("②-1"))).toBe(true);
     expect(r.issues.some((i) => i.at === "release" && i.msg.includes("요1"))).toBe(true);
   });
+  it("공정 칸은 공정 순서대로(대표 2026-12-15): 탈착(차체 먼저) → 부품 → 샌딩 → 조색/도장 → 부착(차체 나중)", () => {
+    const t = new Date();
+    const step = (id: string, seq: number, part: string, process: string, done: boolean) => ({ id, seq, part, process, lineRoots: ["l1"], startedAt: done ? t : null, endedAt: done ? t : null, rscTaskId: null });
+    const r = linkProgress({
+      ...base,
+      lines: [{ id: "l1", root: "l1", damageId: "d1", subNo: 1, name: "앞범퍼 도장", approved: true }],
+      steps: [
+        step("a", 6, "앞범퍼", "assemble", false),
+        step("b", 7, "차체", "assemble", false),
+        step("c", 2, "앞범퍼", "parts", true),
+        step("d", 5, "앞범퍼", "paint", true),
+        step("e", 1, "차체", "detach", true),
+        step("f", 3, "앞범퍼", "detach", true),
+        step("g", 4, "앞범퍼", "putty", true),
+      ],
+    });
+    expect(r.rows[0].cells.map((c) => c.label)).toEqual(["차체 탈착", "앞범퍼 탈착", "앞범퍼 부품", "앞범퍼 샌딩", "앞범퍼 조색/도장", "앞범퍼 부착", "차체 부착"]);
+  });
   it("관제가 한 파츠(차체)로 묶은 칸: 같은 부위 다른 작업항목은 알리지 않음", () => {
     const r = linkProgress({
       ...base,
@@ -159,7 +177,7 @@ describe("요청 항목 진행표·빠짐 점검", () => {
         { id: "s3", part: "뒷범퍼", process: "detach", lineRoots: ["l2"], startedAt: null, endedAt: null, rscTaskId: null },
       ],
     });
-    expect(r.rows[0].cells.map((c) => c.label)).toEqual(["앞범퍼 탈착", "차체 탈착"]);
+    expect(r.rows[0].cells.map((c) => c.label)).toEqual(["차체 탈착", "앞범퍼 탈착"]);
     expect(r.rows[1].cells.map((c) => c.label)).toEqual(["뒷범퍼 탈착"]);
     expect(r.rows[1].sameAs).toEqual(["요1"]);
   });
