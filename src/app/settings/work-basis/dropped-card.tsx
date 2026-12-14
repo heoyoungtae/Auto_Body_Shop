@@ -13,7 +13,7 @@ const cellName = (s: string) => {
   return `${s.slice(0, i)} ${processLabel(s.slice(i + 1))}`;
 };
 
-export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; canEdit: boolean; m: { days: number; cars: MatchCar[]; byProc: Record<string, { match: number; app: number; rsc: number; moved: number }>; pairs: { app: string; rsc: string; process: string; cars: number }[] }; d: { rows: DroppedRow[] } }) {
+export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; canEdit: boolean; m: { days: number; cars: MatchCar[]; byProc: Record<string, { match: number; app: number; rsc: number; moved: number }>; pairs: { app: string; rsc: string; process: string; cars: number }[]; restat?: number }; d: { rows: DroppedRow[] } }) {
   const procs = PART_TASKS.filter((p) => m.byProc[p]);
   const sum = procs.reduce((a, p) => ({ match: a.match + m.byProc[p].match, app: a.app + m.byProc[p].app, rsc: a.rsc + m.byProc[p].rsc, moved: a.moved + (m.byProc[p].moved ?? 0) }), { match: 0, app: 0, rsc: 0, moved: 0 });
   const all = sum.match + sum.app + sum.rsc + sum.moved;
@@ -24,6 +24,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
       <p className="text-sm">
         일치 <b>{sum.match}</b> ({pct(sum.match)}) · 파츠 어긋남 <b>{sum.moved}</b> ({pct(sum.moved)}) · <span style={{ color: "#a78bfa" }}>◥</span> 앱만 <b>{sum.app}</b> ({pct(sum.app)}) · <span style={{ color: "#22d3ee" }}>◤</span> 관제만 <b>{sum.rsc}</b> ({pct(sum.rsc)})
       </p>
+      <p className="text-xs text-[var(--muted)]">지금 기준으로 다시 판정한 값입니다{m.restat ? ` · 칸에 저장된 구분과 다른 칸 ${m.restat}개(진행 중인 차는 '다시 맞추기'로 바로잡힘)` : ""}.</p>
       {procs.length > 0 && (
         <table className="mt-2 w-full text-sm">
           <thead>

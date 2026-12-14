@@ -346,8 +346,27 @@ export async function matchReport(db: Db, days = 30, now = new Date()) {
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
     .where(and(eq(workOrder.mode, "parts"), gte(workOrder.updatedAt, since)));
-  const exps = await expectedCells(db, [...new Set(wos.map((w) => w.ro))]);
-  const steps = wos.length ? await db.select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, stat: workStep.stat, statFixed: workStep.statFixed, startedAt: workStep.startedAt, endedAt: workStep.endedAt, rscAuto: workStep.rscAuto }).from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id))) : [];
+  const cfg = await loadPartsTask(db);
+  const exps = await expectedCells(db, [...new Set(wos.map((w) => w.ro))], cfg);
+  const raw = wos.length ? await db.select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, stat: workStep.stat, statFixed: workStep.statFixed, lineIds: workStep.lineIds, startedAt: workStep.startedAt, endedAt: workStep.endedAt, rscAuto: workStep.rscAuto }).from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id))) : [];
+  // 전수 점검(대표 2026-12-14 "판정 기준의 정확도"): 저장된 구분이 아니라 지금 기준으로 다시 판정해 센다(읽기만, 끝난 차도)
+  const lineIds = [...new Set(raw.flatMap((x) => x.lineIds ?? []))];
+  const ls = lineIds.length ? await db.select({ id: estimateLine.id, category: estimateLine.category, name: estimateLine.name, laborCode: estimateLine.laborCode }).from(estimateLine).where(inArray(estimateLine.id, lineIds)) : [];
+  const kindOf = new Map(ls.map((l) => [l.id, workKind(l)]));
+  const woRo = new Map(wos.map((w) => [w.id, w.ro]));
+  const expOf = new Map<string, Set<string> | null>();
+  for (const w of wos) {
+    const e = exps.get(w.ro);
+    const rs = raw.filter((x) => x.wo === w.id && x.rscTaskId != null);
+    expOf.set(w.id, e ? withMoved(rs.map((x) => cellKey(x.part, x.process)), e).expected : null);
+  }
+  let restat = 0;
+  const steps = raw.map((x) => {
+    if (!x.part || !woRo.has(x.wo)) return x;
+    const want = cellStat(x, (x.lineIds ?? []).map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), cfg.stats, cfg.detachKinds, expOf.get(x.wo) ?? null).stat;
+    if ((want ?? null) !== (x.stat ?? null)) restat++;
+    return { ...x, stat: want };
+  });
   const byProc: Record<string, { match: number; app: number; rsc: number; moved: number }> = {};
   const pairs = new Map<string, { app: string; rsc: string; process: string; cars: number }>();
   const cars: MatchCar[] = [];
@@ -391,7 +410,7 @@ export async function matchReport(db: Db, days = 30, now = new Date()) {
       }
     cars.push(car);
   }
-  return { days, cars, byProc, pairs: [...pairs.values()].sort((a, b) => b.cars - a.cars) };
+  return { days, cars, byProc, pairs: [...pairs.values()].sort((a, b) => b.cars - a.cars), restat };
 }
 
 export type MissingCar = {
