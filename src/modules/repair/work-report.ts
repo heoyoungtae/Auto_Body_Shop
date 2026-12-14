@@ -17,6 +17,7 @@ import { photoTakenAt } from "@/modules/platform/photo-time";
 import { stageOfProcess, type Stage } from "./photo-stage";
 import type { PhotoHow } from "./photo-records";
 import { techbayOrderOfRo } from "./item-link-store";
+import { accDamages } from "./accident-damages";
 import { loadTablet } from "./tablet";
 import { notePhotoInfo } from "./plate-check";
 import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho, type SpCompleteWho } from "./tablet-rules";
@@ -136,7 +137,7 @@ async function accView(db: Db, roId: string, rule: AccRule, saved: AccMark[] | n
 
 /** 교환/판금 보일 값: 우리 앱에 저장한 값 → 진단 줄 작업 체크(설정 › 작업장 태블릿 › 결과보고서 교환/판금). 상품화 앱 값은 다른 곳 알림용 */
 async function accOf(db: Db, roId: string, rule: AccRule, saved: AccMark[] | null) {
-  const ds = await db.select({ part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, works: roDamage.works, paintScope: roDamage.paintScope, withDetach: roDamage.withDetach }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
+  const ds = await accDamages(db, roId);
   const suggested = accSuggest(ds, rule);
   const o = await techbayOrderOfRo(db, roId);
   const sp = accFromSp((o?.payload as { live?: { report?: { acc?: unknown } } } | null)?.live?.report?.acc).filter((m) => accOurs(m.part));

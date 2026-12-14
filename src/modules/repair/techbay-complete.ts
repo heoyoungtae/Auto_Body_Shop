@@ -10,13 +10,14 @@ import { plateBlocker } from "./plate-check";
 import { accDiff, accDiffText, accFromSp, accSuggest, type AccRule } from "./accident-repairs";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { portalOrder, repairOrder, roDamage, vehicle, workOrder, workReport, workStep } from "@/db/schema";
+import { portalOrder, repairOrder, vehicle, workOrder, workReport, workStep } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { mergePayload, techbayClient } from "@/modules/partner/service";
 import { completeGaps } from "@/modules/partner/techbay";
 import type { Role } from "@/modules/auth/roles";
 import { techbayOrderOfRo } from "./item-link-store";
+import { accDamages } from "./accident-damages";
 import { isPartTask } from "./parts-task";
 import { finishForComplete, loadTablet } from "./tablet";
 import { loadPartsTask } from "./parts-task-store";
@@ -123,7 +124,7 @@ export async function accDiffWarn(db: Db, roId: string, rule: AccRule, det: Reco
   let ours = row?.acc ?? null;
   if (!ours) {
     if (!rule.on) return null;
-    const ds = await db.select({ part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, works: roDamage.works, paintScope: roDamage.paintScope, withDetach: roDamage.withDetach }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
+    const ds = await accDamages(db, roId);
     ours = accSuggest(ds, rule);
   }
   const d = accDiff(ours, theirs);

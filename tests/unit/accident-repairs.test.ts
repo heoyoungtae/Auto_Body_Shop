@@ -101,4 +101,10 @@ describe("판금/도색 묶음", () => {
     expect(resultCounts({ groups: [{ type: "parts", items: [] }] }).painting).toBe(false);
     expect(resultCounts({}).painting).toBeUndefined();
   });
+  it("판 진단의 교환이 작은 부품 교환 줄뿐이면 X가 아니라 판금 W(대표 2026-12-14 180두8049 가니쉬 교환)", () => {
+    const d = { part: "r_r_door", method: "replace", works: ["detach", "sheet", "replace", "paint"] };
+    expect(accSuggest([{ ...d, replaceSmallOnly: true }])).toEqual([{ part: "door_rear_passenger", repair: "weld" }]);
+    expect(accSuggest([d])).toEqual([{ part: "door_rear_passenger", repair: "exchange" }]);
+    expect(accSuggest([{ ...d, replaceSmallOnly: true }], { ...DEFAULT_ACC_RULE, smallParts: true })).toEqual([{ part: "door_rear_passenger", repair: "exchange" }]);
+  });
 });

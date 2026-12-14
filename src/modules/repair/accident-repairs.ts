@@ -39,10 +39,11 @@ export const accOurs = (sp: string) => BY_SP.get(sp)?.ours ?? null;
 export type AccRule = { on: boolean; exchange: boolean; weld: boolean; smallParts: boolean };
 export const DEFAULT_ACC_RULE: AccRule = { on: true, exchange: true, weld: true, smallParts: false };
 
-type Dmg = { part: string; subPart?: string | null; method: string; works?: string[] | null; paintScope?: string | null; withDetach?: boolean | null };
+type Dmg = { part: string; subPart?: string | null; method: string; works?: string[] | null; paintScope?: string | null; withDetach?: boolean | null; /** 교환 줄이 모두 작은 부품(가니쉬·캐치 등) 줄 → 판 교환 아님(대표 2026-12-14) */ replaceSmallOnly?: boolean };
 /**
  * 진단 줄 → 처음 체크. 교환이 있으면 X(판금보다 먼저), 판금이 있으면 W. 도장만·탈부착만·수리 안 함·외주는 없음.
  * 세부 부위(미러 커버·그릴·몰딩 등 작은 부품)는 판 전체가 아니라 빼는 것이 처음 값(설정에서 넣을 수 있음).
+ * 판 진단에 붙은 교환이 작은 부품 교환 줄뿐이면(예: 뒷도어 가니쉬 교환) X가 아니다 → 판금 있으면 W(대표 2026-12-14 180두8049).
  */
 export function accSuggest(damages: readonly Dmg[], rule: AccRule = DEFAULT_ACC_RULE): AccMark[] {
   if (!rule.on) return [];
@@ -52,7 +53,7 @@ export function accSuggest(damages: readonly Dmg[], rule: AccRule = DEFAULT_ACC_
     if (!p || d.method === "none" || d.method === "outsource") continue;
     if (d.subPart && !rule.smallParts) continue;
     const ws = worksOf(d);
-    const r: AccRepair | null = rule.exchange && ws.includes("replace") ? "exchange" : rule.weld && ws.includes("sheet") ? "weld" : null;
+    const r: AccRepair | null = rule.exchange && ws.includes("replace") && !(d.replaceSmallOnly && !rule.smallParts) ? "exchange" : rule.weld && ws.includes("sheet") ? "weld" : null;
     if (!r) continue;
     if (got.get(p.sp) !== "exchange") got.set(p.sp, r);
   }
