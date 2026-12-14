@@ -509,6 +509,8 @@ export async function agentReport(
   void import("@/modules/repair/plate-check").then((m) => m.plateTick(db, now)).catch(() => {});
   // 담당 미정 공정 자동 배정(대표 2026-12-05): 10분마다, 자동 지시서가 켜져 있을 때만
   void import("@/modules/repair/work").then((m) => m.fillUnassignedTick(db, now)).catch(() => {});
+  // 진단 번호 작업 다시 맞추기(대표 2026-12-15): 판 교환 아닌 부품 낱말이 바뀌었거나 새 버전일 때 한 번
+  void import("@/modules/repair/work-sync").then((m) => m.worksResyncTick(db)).catch(() => {});
   // 공정 칸 스스로 점검(대표 2026-12-14): 10분마다, 어긋난 차를 공장장에게 한 번씩만 알림
   void import("@/modules/repair/parts-task-store").then((m) => m.cellCheckTick(db, now)).catch(() => {});
   // 만들기만 되고 결재에 못 올라간 문서는 쓴 사람에게 한 번 알림(대표 2026-12-13). 10분마다

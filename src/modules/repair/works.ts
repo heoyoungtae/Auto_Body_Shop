@@ -73,9 +73,23 @@ export function workOfLine(l: { category: string; laborCode: string | null; name
   if (l.category === "spot") return "spot";
   return null;
 }
-/** 한 번호에 붙은 견적 줄들 → 작업. 작업이 되는 줄이 하나도 없으면 null(그 번호는 바꾸지 않음) */
-export function worksOfLines(lines: { category: string; laborCode: string | null; name?: string | null }[]): Work[] | null {
-  const ws = lines.map(workOfLine).filter((w): w is Work => !!w);
+/** 부품 줄 이름에 이 낱말이 있으면 판 교환이 아니다(설정 › 견적 기준 › 계산 비율·작은 부품 '판 교환 아닌 부품'). 띄어쓰기는 보지 않는다 */
+export const isBitPart = (name: string | null | undefined, words: readonly string[]) => {
+  const t = (name ?? "").replace(/\s+/g, "");
+  return !!t && words.some((w) => w && t.includes(w.replace(/\s+/g, "")));
+};
+/**
+ * 한 번호에 붙은 견적 줄들 → 작업. 작업이 되는 줄이 하나도 없으면 null(그 번호는 바꾸지 않음).
+ * 판 번호(세부 부위 없음)에 붙은 부품 줄이 브라켓·클립처럼 판 교환이 아닌 부품이면 '교환'으로 세지 않는다
+ * (대표 2026-12-15 05노5249 카니발: 앞범퍼 브라켓만 교환인데 앞범퍼 교환으로 찍힘). 그 부품을 갈려고 떼는 일은 탈부착 줄이 따로 맡는다
+ */
+export function worksOfLines(lines: { category: string; laborCode: string | null; name?: string | null }[], opt: { bitWords?: readonly string[]; panel?: boolean } = {}): Work[] | null {
+  const ws = lines
+    .map((l) => {
+      const w = workOfLine(l);
+      return w === "replace" && opt.panel && opt.bitWords?.length && isBitPart(l.name, opt.bitWords) ? null : w;
+    })
+    .filter((w): w is Work => !!w);
   return ws.length ? tidyWorks(ws) : null;
 }
 
