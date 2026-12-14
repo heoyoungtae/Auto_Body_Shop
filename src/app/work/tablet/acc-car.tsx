@@ -14,7 +14,7 @@ const EMPTY_LINE = "#2fb36b";
 /** 면 좌표 → 그림 좌표 */
 type Tf = { svg: string; at: (x: number, y: number) => [number, number] };
 
-export function AccCar({ marks, picked, onPick, body = "sedan", locked }: { marks: AccMark[]; picked: string | null; onPick: (sp: string) => void; body?: BodyType; locked?: boolean }) {
+export function AccCar({ marks, picked, onPick, body = "sedan", locked, diff }: { marks: AccMark[]; picked: string | null; onPick: (sp: string) => void; body?: BodyType; locked?: boolean; diff?: ReadonlySet<string> }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const defs = viewDefsOf(body);
   const d = (v: string) => defs.find((x) => x.view === v)!;
@@ -71,9 +71,12 @@ export function AccCar({ marks, picked, onPick, body = "sedan", locked }: { mark
         if (!sh) return null;
         const [cx, cy] = tfs[f].at(...cellPoint(sh, 4));
         const r = mark(p.sp);
+        const off = diff?.has(p.sp);
         return (
           <g key={p.sp} transform={`translate(${cx},${cy})`} onClick={() => !locked && onPick(p.sp)} className={locked ? "" : "cursor-pointer"} role="button" aria-label={p.label}>
             <title>{p.label}</title>
+            {/* 상품화 앱 값과 다른 부위: 주황 점선 테두리(대표 2026-12-14) */}
+            {off && <circle r={23} fill="none" stroke="#f76b15" strokeWidth={3} strokeDasharray="5 4" />}
             <circle r={17} fill={r ? ACC_COLOR[r] : EMPTY_FILL} stroke={picked === p.sp ? "var(--accent)" : r ? "#fff" : EMPTY_LINE} strokeWidth={picked === p.sp ? 4 : 2} opacity={r ? 1 : 0.85} />
             {r && (
               <text textAnchor="middle" dominantBaseline="central" fontSize={18} fontWeight={800} fill="#fff">

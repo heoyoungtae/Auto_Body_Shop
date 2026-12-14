@@ -139,14 +139,15 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
   }
 }
 
-/** 교환/판금 보낼지: send = 보낼 우리 값(null이면 그쪽 값 그대로), seen = 보낸 뒤 그쪽에 있을 값(맞춘 값), kept = 그쪽이 먼저 바꿔 그쪽 값을 둠 */
-export function accPlan(ours: AccMark[] | null, seen: AccMark[] | null, det: Record<string, unknown>): { send: AccMark[] | null; seen: AccMark[] | null; kept: boolean } {
+/**
+ * 교환/판금 보낼지: 우리 앱에 저장한 값이 기준(대표 2026-12-14 "우리 앱에 맞추는 게 맞다").
+ * send = 보낼 우리 값(null이면 그쪽 값 그대로), seen = 보낸 뒤 그쪽에 있을 값. kept 는 늘 false(그쪽이 바꾼 값도 우리 값으로 고침)
+ */
+export function accPlan(ours: AccMark[] | null, _seen: AccMark[] | null, det: Record<string, unknown>): { send: AccMark[] | null; seen: AccMark[] | null; kept: boolean } {
   const res = det.result && typeof det.result === "object" ? (det.result as Record<string, unknown>) : {};
   const theirs = accFromSp(res.accident_repairs ?? det.result_accident_repairs).filter((m) => accOurs(m.part));
   if (!ours) return { send: null, seen: null, kept: false };
   if (accSame(ours, theirs)) return { send: null, seen: theirs, kept: false };
-  // 지난번 맞춘 값이 있고, 그쪽 지금 값이 그것과 다름 = 그쪽 직원이 그 뒤 바꿈 → 덮지 않음
-  if (seen && !accSame(seen, theirs)) return { send: null, seen: theirs, kept: true };
   return { send: ours, seen: ours, kept: false };
 }
 

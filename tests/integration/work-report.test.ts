@@ -54,14 +54,14 @@ describe("작업장 결과보고서", () => {
     await addReportMedia(db, tech(), ids.tech1, roId, k1, WEBP, now);
   });
 
-  it("교환/판금: 상품화 앱 값으로 보이고, 저장하면 우리 값·보낼 차례, 같은 값은 안 바뀜(대표 2026-12-14)", async () => {
+  it("교환/판금: 진단 값으로 보이고 상품화 앱 값은 따로, 저장하면 우리 값·보낼 차례, 같은 값은 안 바뀜(대표 2026-12-14)", async () => {
     const { roId } = await approvedRepair(db, ids, now);
     const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
     const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
     await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o1", consultationId: ro.consultationId, plateNo: v.plateNo, payload: { live: { report: { acc: [{ part: "hood", repair: "weld" }, { part: "a_pillar_driver", repair: "weld" }] } } }, checked: { at: now.toISOString(), by: ids.owner, lines: [{ no: 1, text: "본넷 - 판금" }] } });
     await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { spSend: true });
     const r0 = await loadWorkReport(db, roId);
-    expect(r0.acc).toMatchObject({ from: "sp", list: [{ part: "hood", repair: "weld" }] });
+    expect(r0.acc).toMatchObject({ from: "suggest", sp: [{ part: "hood", repair: "weld" }] });
     const r1 = await saveWorkReport(db, tech(), ids.tech1, roId, [], now, [{ part: "hood", repair: "exchange" }, { part: "nope", repair: "weld" }]);
     expect(r1.accChanged).toBe(true);
     const [row] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));

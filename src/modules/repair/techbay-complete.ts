@@ -7,7 +7,7 @@
 // 시작도 안 한 칸 = '시작 전이면'(막음/알림), 작업 중인 칸 = '작업 중이면'(대신 끝내고 완료 물음/막음/알림). 기준을 끄면 예전처럼 알리기만.
 // 그대로 두면 상품화 완료 뒤 관제가 남은 작업을 작업자 없이 끝내 작업 시간·평가가 틀어진다.
 import { plateBlocker } from "./plate-check";
-import { ACC_LABEL, accFromSp, accLabel, accSuggest, type AccRule } from "./accident-repairs";
+import { accDiff, accDiffText, accFromSp, accSuggest, type AccRule } from "./accident-repairs";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { portalOrder, repairOrder, roDamage, vehicle, workOrder, workReport, workStep } from "@/db/schema";
@@ -103,23 +103,31 @@ export async function spCompleteCheck(db: Db, actor: Actor, roId: string, f?: ty
   const gaps = completeGaps(det);
   if (gaps.none.length) blockers.push(`결과를 안 고른 항목 ${gaps.none.length}개: ${short(gaps.none)}`);
   if (gaps.noMedia.length) blockers.push(`결과는 골랐는데 사진·동영상이 없는 항목 ${gaps.noMedia.length}개: ${short(gaps.noMedia)}`);
-  const accWarn = await accEmptyWarn(db, roId, cfg.acc, det);
+  const accWarn = await accDiffWarn(db, roId, cfg.acc, det);
   if (accWarn) warns.push(accWarn);
   const { finish } = await leftCells(db, roId, actor, blockers, warns);
   return { plate: ro.plate, blockers, warns, done: false, finish: finish.map(cellName) };
 }
 
-/** 교환/판금 빈 체크 알림(막지 않음, 대표 2026-12-14): '판금/도색' 묶음이 있는 주문인데 상품화 앱 교환/판금이 비었고, 진단엔 교환·판금한 판이 있을 때 */
-export async function accEmptyWarn(db: Db, roId: string, rule: AccRule, det: Record<string, unknown>): Promise<string | null> {
-  if (!rule.on) return null;
+/**
+ * 교환/판금 다름 알림(막지 않음, 대표 2026-12-14): '판금/도색' 묶음이 있는 주문에서 상품화 앱 값이 우리 값(저장한 값, 없으면 진단)과 다를 때.
+ * 빈 체크도 여기에 든다(진단엔 있는데 상품화 앱은 없음)
+ */
+export async function accDiffWarn(db: Db, roId: string, rule: AccRule, det: Record<string, unknown>): Promise<string | null> {
   const painting = (Array.isArray(det.groups) ? det.groups : []).some((g) => (g as Record<string, unknown>)?.type === "painting");
   if (!painting) return null;
   const res = det.result && typeof det.result === "object" ? (det.result as Record<string, unknown>) : {};
-  if (accFromSp(res.accident_repairs).length) return null;
-  const ds = await db.select({ part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, works: roDamage.works, paintScope: roDamage.paintScope, withDetach: roDamage.withDetach }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
-  const want = accSuggest(ds, rule);
-  if (!want.length) return null;
-  return `교환/판금 체크가 비어 있습니다(진단엔 ${want.map((m) => `${accLabel(m.part)} ${ACC_LABEL[m.repair]}`).join(", ")}). 결과보고서 아래 차 그림에서 확인해 저장해 주세요`;
+  const theirs = accFromSp(res.accident_repairs);
+  const [row] = await db.select({ acc: workReport.acc }).from(workReport).where(eq(workReport.repairOrderId, roId));
+  let ours = row?.acc ?? null;
+  if (!ours) {
+    if (!rule.on) return null;
+    const ds = await db.select({ part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, works: roDamage.works, paintScope: roDamage.paintScope, withDetach: roDamage.withDetach }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
+    ours = accSuggest(ds, rule);
+  }
+  const d = accDiff(ours, theirs);
+  if (!d.length) return null;
+  return `교환/판금이 상품화 앱과 다릅니다: ${accDiffText(d)}. 결과보고서 아래 차 그림에서 확인하고 저장하면 우리 값으로 고쳐 보냅니다`;
 }
 
 const busy = new Set<string>();

@@ -270,8 +270,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const items = rep?.items.map((i) => ({ ...i, result: draft[i.key]?.result ?? i.result, memo: draft[i.key]?.memo ?? i.memo })) ?? [];
   const suspect = new Set(plates.flatMap((g) => g.paths));
   const n = reportCounts(items);
-  // 교환/판금: 진단에서 채운 것은 저장해야 우리 값이 된다(작업자 확인). 저장한 값·상품화 앱 값과 다르면 고친 것
-  const accDirty = !!rep?.acc && !!acc && (rep.acc.from === "suggest" ? acc.length > 0 : !accSame(acc, rep.acc.list));
+  // 교환/판금: 진단에서 채운 값이 상품화 앱과 다르면 저장해야 우리 값이 되어 간다(작업자 확인). 저장한 값과 다르면 고친 것. 잠긴 창은 아님
+  const accDirty = !!rep?.acc && !!acc && !rep.locked && (rep.acc.from === "suggest" ? !accSame(acc, rep.acc.sp) : !accSame(acc, rep.acc.list));
   const dirty = rep ? rep.items.some((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo)) || accDirty : false;
   dirtyRef.current = dirty;
   const uploading = Object.values(busy).some((v) => v > 0);
@@ -392,7 +392,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               onOpen={(i) => setBig({ key: it.key, i })}
             />
           ))}
-          {rep?.acc && acc && !photo && <AccRow list={acc} from={rep.acc.from} suggested={rep.acc.suggested} locked={!!rep.locked} small={phone} onChange={setAcc} />}
+          {rep?.acc && acc && !photo && <AccRow list={acc} from={rep.acc.from} suggested={rep.acc.suggested} sp={rep.acc.sp} body={rep.acc.body} done={rep.spDone} locked={!!rep.locked} small={phone} onChange={setAcc} />}
         </div>
         {/* 휴대폰: 아래에 저장 단추(시안 5번), 누를 수 있는 사람이면 왼쪽에 '상품화 완료'(대표 2026-12-12) */}
         {phone && (

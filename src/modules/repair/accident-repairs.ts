@@ -76,10 +76,22 @@ export function accToggle(list: readonly AccMark[], part: string, repair: AccRep
 
 export const accSame = (a: readonly AccMark[], b: readonly AccMark[]) => a.length === b.length && a.every((m) => b.some((n) => n.part === m.part && n.repair === m.repair));
 
-/** 창에 보일 값: 저장한 우리 값 → 없으면 상품화 앱 값 → 둘 다 없으면 진단에서 채운 처음 값 */
-export function accStart(saved: readonly AccMark[] | null, sp: readonly AccMark[], suggested: readonly AccMark[]): { list: AccMark[]; from: "saved" | "sp" | "suggest" | "none" } {
+/**
+ * 창에 보일 값: 저장한 우리 값 → 없으면 진단에서 채운 값. 상품화 앱 값은 보이는 값으로 쓰지 않고 다른 곳만 알린다
+ * (대표 2026-12-14 "우리 앱에 맞추는 게 맞다, 잘못되어 있으면 확인하고 수정할 수 있게 경고")
+ */
+export function accStart(saved: readonly AccMark[] | null, sp: readonly AccMark[], suggested: readonly AccMark[]): { list: AccMark[]; from: "saved" | "suggest" | "none" } {
   if (saved) return { list: [...saved], from: "saved" };
-  if (sp.length) return { list: [...sp], from: "sp" };
-  if (suggested.length) return { list: [...suggested], from: "suggest" };
+  if (suggested.length || sp.length) return { list: [...suggested], from: "suggest" };
   return { list: [], from: "none" };
 }
+
+/** 우리 값과 상품화 앱 값이 다른 부위(15곳만): ours/theirs 가 null 이면 그쪽은 체크 없음 */
+export type AccDiff = { part: string; ours: AccRepair | null; theirs: AccRepair | null };
+export function accDiff(ours: readonly AccMark[], theirs: readonly AccMark[]): AccDiff[] {
+  const a = new Map(ours.map((m) => [m.part, m.repair]));
+  const b = new Map(theirs.map((m) => [m.part, m.repair]));
+  return ACC_PARTS.flatMap((p) => ((a.get(p.sp) ?? null) !== (b.get(p.sp) ?? null) ? [{ part: p.sp, ours: a.get(p.sp) ?? null, theirs: b.get(p.sp) ?? null }] : []));
+}
+/** 다른 곳 한 줄: '운전석 뒤 도어(상품화 W · 우리 없음)' */
+export const accDiffText = (d: readonly AccDiff[]) => d.map((x) => `${accLabel(x.part)}(상품화 ${x.theirs ? ACC_SIGN[x.theirs] : "없음"} · 우리 ${x.ours ? ACC_SIGN[x.ours] : "없음"})`).join(", ");
