@@ -64,6 +64,17 @@ describe("파츠×작업", () => {
     expect(off.some((c) => c.part === "차체")).toBe(false);
   });
 
+  it("도장할 때 떼는 파츠(대표 2026-12-14 62모6971): 탈부착 줄 없는 범퍼 부분 도장도 탈착·부착·차체 탈부착 칸", () => {
+    const cells = buildCells([line("p", "뒷범퍼 부분도색", "spot", "SPOT-r_bumper", 60, "r_bumper")], DEFAULT_PARTS_TASK);
+    const at = (part: string, p: string) => cells.find((c) => c.part === part && c.process === p);
+    expect(at("뒷범퍼", "detach")).toMatchObject({ lineIds: ["p"], stdMinutes: 0 });
+    expect(at("뒷범퍼", "assemble")).toMatchObject({ lineIds: ["p"], stdMinutes: 0 });
+    expect(at("차체", "detach")).toBeTruthy();
+    expect(buildCells([line("p", "뒷범퍼 부분도색", "spot", "SPOT-r_bumper", 60, "r_bumper")], { ...DEFAULT_PARTS_TASK, paintDetach: [] }).some((c) => c.process === "detach")).toBe(false);
+    // 차체 판(도어) 도장은 고르지 않으면 그대로
+    expect(buildCells([line("d", "뒷도어 도장", "paint", "PNT-door", 60, "r_r_door")], DEFAULT_PARTS_TASK).some((c) => c.process === "detach")).toBe(false);
+  });
+
   it("관제 기록으로 학습: 그 줄에 붙는 파츠와 작업", () => {
     const s = (tasks: string[]): LearnSample => ({
       lines: [
@@ -264,6 +275,12 @@ describe("칸 통계·평가 구분(대표 2026-12-07)", () => {
     expect(cellStat({ part: "가니쉬", process: "detach", rscTaskId: 6 }, ["part"]).stat).toBeNull();
     expect(cellStat({ part: "가니쉬", process: "detach", rscTaskId: 6 }, ["part"], undefined, ["detach"]).stat).toBe("rsc_only");
     expect(cellStat({ part: "차체", process: "detach" }, [], { follow: false, common: true, rscOnly: true }).stat).toBeNull();
+    // 사람이 실제로 한 관제 칸은 규칙에 없어도 실제 작업(대표 2026-12-14 62모6971)
+    expect(cellStat({ part: "앞범퍼", process: "detach", rscTaskId: 5, worked: true }, ["paint"]).stat).toBeNull();
+    expect(cellStat({ part: "기타 부품", process: "detach", rscTaskId: 5, worked: true }, [], undefined, undefined, new Set(["차체|paint"])).stat).toBeNull();
+    expect(cellStat({ part: "기타 부품", process: "detach", rscTaskId: 5 }, [], undefined, undefined, new Set(["차체|paint"])).stat).toBe("rsc_only");
+    // 규칙이 만들 칸이면(도장할 때 떼는 파츠) 탈부착 줄이 없어도 관제만 아님
+    expect(cellStat({ part: "뒷범퍼", process: "assemble", rscTaskId: 5 }, ["paint"], undefined, undefined, new Set(["뒷범퍼|assemble"])).stat).toBeNull();
     expect(noEval({ stat: "follow" }) && noEval({ stat: "rsc_only" }) && !noEval({ stat: "common" })).toBe(true);
   });
 });

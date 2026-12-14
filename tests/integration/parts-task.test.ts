@@ -4,10 +4,12 @@ import { saveTablet } from "@/modules/repair/tablet";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import {
+  appConfig,
+  estimateLine,
   policySetting,
   repairOrder,
   workOrder,
@@ -266,8 +268,10 @@ describe("파츠×작업 공정", () => {
     let w = await getWorkOrder(db, id);
     const bodyDetach = w.steps.find((s) => s.part === "차체" && s.process === "detach");
     expect(bodyDetach?.stat).toBe("follow");
-    // 관제가 붙인 탈착인데 그 칸 견적 줄에 탈부착이 없다고 꾸밈
+    // 관제가 붙인 탈착인데 그 칸 견적 줄에 탈부착이 없다고 꾸밈('도장할 때 떼는 파츠'는 비워 규칙으로도 안 생기게)
+    await db.insert(appConfig).values({ key: "work.parts_task", data: { paintDetach: [] }, updatedBy: null }).onConflictDoUpdate({ target: appConfig.key, set: { data: { paintDetach: [] } } });
     const c = w.steps.find((s) => s.part !== "차체" && s.process === "detach")!;
+    await db.update(estimateLine).set({ approved: false }).where(inArray(estimateLine.id, c.lineIds));
     const paintLine = w.steps.find((s) => s.process === "paint" && s.part === c.part)!.lineIds.filter((x) => !c.lineIds.includes(x));
     await db.update(workStep).set({ rscTaskId: 9, lineIds: paintLine.length ? paintLine : [] }).where(eq(workStep.id, c.id));
     expect(await refreshCellStats(db, id)).toBeGreaterThan(0);

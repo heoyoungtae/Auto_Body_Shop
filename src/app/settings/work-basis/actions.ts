@@ -209,6 +209,7 @@ export async function savePartsTaskAction(form: FormData) {
         taskShare: n("taskShare", cur.taskShare),
         claimAlertHours: n("claimAlertHours", cur.claimAlertHours),
         bodyDetach: form.has("bodyDetach") ? s(form, "bodyDetach") !== "0" : cur.bodyDetach,
+        paintDetach: form.has("paintDetachOn") ? form.getAll("paintDetach").map(String) : cur.paintDetach,
         appOnly: form.has("appOnly") ? s(form, "appOnly") !== "0" : cur.appOnly,
         rscOnlyMark: form.has("rscOnlyMark") ? s(form, "rscOnlyMark") !== "0" : cur.rscOnlyMark,
         panelBody: form.has("panelBody") ? s(form, "panelBody") !== "0" : cur.panelBody,

@@ -16,7 +16,7 @@ import {
 import { processLabel } from "@/modules/repair/work-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { MiniSelect, NumberField, SelectField, TextField } from "../../_input";
+import { CheckGroup, MiniSelect, NumberField, SelectField, TextField } from "../../_input";
 import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 import { HelpButton } from "../../_help-drawer";
 import { SubmitButton } from "../../_submit";
@@ -308,6 +308,13 @@ export function PartsTaskCard({
                   { value: "1", label: "차체 탈착·부착도 만듦" },
                   { value: "0", label: "만들지 않음" },
                 ]}
+              />
+              <input type="hidden" name="paintDetachOn" value="1" />
+              <CheckGroup
+                help="wb.paintDetach"
+                name="paintDetach"
+                options={RSC_PARTS.filter((p) => p !== "차체").map((p) => ({ value: p, label: p }))}
+                defaultChecked={cfg.paintDetach}
               />
               <SelectField
                 help="wb.appOnly"
