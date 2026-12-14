@@ -56,7 +56,7 @@ export function BoardGrid({
   reports: Map<string, { techbay: boolean; items: number; none: number; media: number; done?: boolean }>;
   /** 혼자 맡을 수 있는 사람이 없는 작업(막히는 곳, 대표 2026-12-06) */
   nobody: string[];
-  /** 공장장·대표: 차마다 '⚙ 관리' */
+  /** 공장장·대표: 끝난 칸 길게 눌러 되돌리기 */
   boss?: boolean;
   /** 오늘 현황(대표 2026-12-12): 입고·출고(수리 건)·지연·작업 중(작업 보드 차) 대수 */
   today?: { in: number; out: number; ready?: number; late: number; working: number };
@@ -64,7 +64,7 @@ export function BoardGrid({
   past?: boolean;
   /** 지금 보드 찾기 칸(대표 2026-12-13: 오늘 차량과 진행 공정 사이) */
   find?: React.ReactNode;
-  /** 공정 관리 화면의 차 한 대(대표 2026-12-15): 차량 칸·⚙ 관리 없이 파츠 줄×작업 칸만 */
+  /** 공정 관리 화면의 차 한 대(대표 2026-12-15): 차량 칸 없이 파츠 줄×작업 칸만 */
   single?: boolean;
 }) {
   const all = cars.flatMap((c) => c.cells.map((x) => ({ x, a: chipAction(user, x, c.rsc) })));
@@ -172,8 +172,8 @@ export function BoardGrid({
                 >
                   {!single && (
                   <td className="sticky left-0 z-10 border-t border-[var(--line-strong)] bg-[var(--surface)] py-1.5 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]">
-                    {/* 차량번호 = 작업 지시서 종이(견적 항목별·파츠별, 대표 2026-12-11) */}
-                    <Link href={c.estimateId ? `/repairs/${c.roId}/estimate/${c.estimateId}/worker` : `/repairs/${c.roId}`} title="작업 지시서(견적 항목별·파츠별)" className="block text-[17px] font-bold leading-tight text-[var(--accent)] hover:underline">
+                    {/* 차량번호 = 그 차 공정 관리(차 그림·공정 진행·지시 사항, 대표 2026-12-15) */}
+                    <Link href={`/work/${c.id}`} title="이 차 공정 관리(차 그림·공정 진행·지시 사항)" className="block text-[17px] font-bold leading-tight text-[var(--accent)] hover:underline">
                       {c.plateNo}
                     </Link>
                     {c.model && <p className="truncate text-xs text-[var(--muted)]" title={c.model}>{c.model}</p>}
@@ -197,12 +197,6 @@ export function BoardGrid({
                       <p className="mt-0.5 inline-block rounded px-1.5 text-[11px] font-semibold" style={{ background: "var(--ok-soft)", color: "var(--ok)" }}>
                         {reports.get(c.roId)?.techbay ? "상품화 완료 대기" : "최종 검사 대기"}
                       </p>
-                    )}
-                    {/* 공장장 관리(담당 정하기·끝 되돌리기·남은 것 모두 끝·자리 바꾸기·탈착 고치기·출고 약속, 대표 2026-12-11) */}
-                    {boss && !past && (
-                      <Link href={`/work/${c.id}`} className="mt-0.5 inline-block rounded border border-[var(--line)] px-1.5 text-[11px] text-[var(--muted)] hover:text-[var(--accent)]" title="공장장 관리: 담당 정하기·끝 되돌리기·남은 것 모두 끝·자리 바꾸기·출고 약속">
-                        ⚙ 관리
-                      </Link>
                     )}
                   </td>
                   )}
