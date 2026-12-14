@@ -177,7 +177,7 @@ export function mediaUrls(media: unknown, max = 40): string[] {
 }
 /** 사진 칸 모양(값은 빼고 이름·종류만): 주소를 못 찾았을 때 감사 로그로 남겨 다음에 맞춘다 */
 export const mediaShape = (m: unknown): string => (m && typeof m === "object" ? Object.entries(m as Record<string, unknown>).map(([k, v]) => `${k}:${Array.isArray(v) ? "array" : typeof v}`).join(",") : typeof m);
-export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[]; memo?: string; images?: string[]; /** 결과보고서 전체 사진의 파일 번호 */ wholeMedia?: ResultMedia[] };
+export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[]; memo?: string; images?: string[]; /** 결과보고서 전체 사진의 파일 번호 */ wholeMedia?: ResultMedia[]; /** 교환/판금 부위 체크(result.accident_repairs, 대표 2026-12-14) */ acc?: { part: string; repair: "exchange" | "weld" }[] };
 export function resultCounts(det: Record<string, unknown>): ResultCounts {
   const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [], items: [] };
   const groups = Array.isArray(det.groups) ? (det.groups as unknown[]) : [];
@@ -232,6 +232,9 @@ export function resultCounts(det: Record<string, unknown>): ResultCounts {
     if (memo) out.memo = memo;
     if (images.length) out.images = images;
     if (wm.length) out.wholeMedia = wm;
+    // 교환/판금(2026-12-14 상품화 앱 화면 코드·실제 응답에서 확인: [{part, repair: exchange|weld}])
+    if (Array.isArray(whole.accident_repairs))
+      out.acc = (whole.accident_repairs as Record<string, unknown>[]).flatMap((a) => (a && typeof a.part === "string" && (a.repair === "exchange" || a.repair === "weld") ? [{ part: a.part, repair: a.repair }] : []));
   }
   return out;
 }
@@ -288,7 +291,9 @@ export function mediaIds(have: readonly unknown[], add: readonly (string | numbe
  * 결과보고서 저장 몸통: 상품화 앱 '저장'과 같게 모든 묶음·항목을 차례대로 보낸다.
  * 우리가 고친 항목(edits, 항목 hash_id 열쇠)만 바꾸고, 나머지는 그쪽 값 그대로. 결과·특이사항은 우리 값이 비었으면 그쪽 값 유지, 사진은 그쪽 것 + 새로 올린 것
  */
-export function resultPatchBody(det: Record<string, unknown>, edits: Map<string, SpItemEdit>) {
+/** 우리 그림에 있는 상품화 앱 교환/판금 부위 15곳(accident-repairs.ts ACC_PARTS와 같음) */
+const ACC_SP_PARTS = new Set(["bumper_front", "hood", "roof_panel", "trunk_lid", "bumper_rear", ...["fender_front", "door_front", "door_rear", "fender_rear", "side_sil_panel"].flatMap((p) => [`${p}_driver`, `${p}_passenger`])]);
+export function resultPatchBody(det: Record<string, unknown>, edits: Map<string, SpItemEdit>, acc?: { part: string; repair: "exchange" | "weld" }[] | null) {
   const groups = (Array.isArray(det.groups) ? det.groups : []).map((g) => {
     const items = (Array.isArray((g as Record<string, unknown>)?.items) ? ((g as Record<string, unknown>).items as Record<string, unknown>[]) : []).map((it) => {
       const old = { hash_id: it.hash_id, result: (it.result ?? null) as string | null, result_memo: (it.result_memo ?? null) as string | null, result_media_file_ids: (Array.isArray(it.result_media_files) ? it.result_media_files : []).map((m) => (m && typeof m === "object" ? (m as Record<string, unknown>).id : m)).filter((x) => x !== undefined && x !== null) };
@@ -300,7 +305,12 @@ export function resultPatchBody(det: Record<string, unknown>, edits: Map<string,
     return { items };
   });
   const res = det.result && typeof det.result === "object" ? (det.result as Record<string, unknown>) : {};
-  return { revision: det.revision, groups, result_accident_repairs: res.accident_repairs ?? det.result_accident_repairs ?? [] };
+  const theirs = (res.accident_repairs ?? det.result_accident_repairs ?? []) as unknown;
+  // 교환/판금(대표 2026-12-14): 우리 값을 줄 때만 바꾼다. 우리가 모르는 부위(그림에 없는 필러 등)는 그쪽 값 그대로 둔다
+  if (!acc) return { revision: det.revision, groups, result_accident_repairs: theirs };
+  const ours = new Set(acc.map((a) => a.part));
+  const keep = (Array.isArray(theirs) ? (theirs as Record<string, unknown>[]) : []).filter((a) => a && typeof a.part === "string" && !ACC_SP_PARTS.has(a.part) && !ours.has(a.part));
+  return { revision: det.revision, groups, result_accident_repairs: [...acc.map((a) => ({ part: a.part, repair: a.repair })), ...keep] };
 }
 
 /** 상품화 완료 몸통(상품화 앱 '상품화 완료' 단추와 같음, 2026-12-11 상품화 앱 화면 코드에서 확인):

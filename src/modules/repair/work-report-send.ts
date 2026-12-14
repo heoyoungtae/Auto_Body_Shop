@@ -11,6 +11,7 @@ import { notifyRole } from "@/modules/platform/notify";
 import { readStored } from "@/modules/platform/storage";
 import { mergePayload, techbayClient } from "@/modules/partner/service";
 import { resultPatchBody, TechbayError, type SpItemEdit } from "@/modules/partner/techbay";
+import { accFromSp, accOurs, accSame, type AccMark } from "./accident-repairs";
 import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
 import { markLate } from "./work-report-rules";
@@ -100,18 +101,25 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
         dropIds: it.spDrop ?? [],
       });
     }
-    const ok = await tb.saveResult(o.extId, resultPatchBody(det, edits));
+    // 교환/판금(대표 2026-12-14): 우리 앱에서 저장한 값이 있고 그쪽 값과 다를 때만 보낸다.
+    // 지난번 맞춘 뒤 그쪽에서 먼저 바꿨으면 덮지 않고 그쪽 값을 우리 앱에도 받는다
+    const acc = accPlan(row.acc ?? null, row.accSeen ?? null, det);
+    if (acc.kept) kept++;
+    const ok = await tb.saveResult(o.extId, resultPatchBody(det, edits, acc.send));
     if (!ok) throw new TechbayError("상품화 앱 로그인이 끝났습니다(설정 › 테크베이에서 다시 로그인)");
     // 그쪽에서도 뺀 사진 번호는 지운다(그사이 새로 뺀 것은 남김)
     await clearDrops(db, roId, new Map(row.items.filter((i) => spItemOf(i.key, lines, spItems)).map((i) => [i.key, i.spDrop ?? []])));
     const dropped = row.items.reduce((n, i) => n + (spItemOf(i.key, lines, spItems) ? (i.spDrop ?? []).length : 0), 0);
-    const note = `항목 ${edits.size}개${sentMedia ? ` · 사진·동영상 ${sentMedia}개` : ""}${dropped ? ` · 뺀 사진 ${dropped}개` : ""}${missed ? ` · 짝 못 찾은 항목 ${missed}개(안 보냄)` : ""}${kept ? ` · 상품화 앱에서 먼저 바뀐 칸 ${kept}개는 그쪽 값 유지` : ""}`;
+    const note = `항목 ${edits.size}개${acc.send ? ` · 교환/판금 ${acc.send.length}곳` : ""}${sentMedia ? ` · 사진·동영상 ${sentMedia}개` : ""}${dropped ? ` · 뺀 사진 ${dropped}개` : ""}${missed ? ` · 짝 못 찾은 항목 ${missed}개(안 보냄)` : ""}${kept ? ` · 상품화 앱에서 먼저 바뀐 칸 ${kept}개는 그쪽 값 유지` : ""}`;
     // 보내는 동안 더하거나 고친 것이 있으면 '보냄'으로 묻지 않고 다음 차례에 또 보낸다(대표 2026-12-11 점검 ⑪)
     const sentVals = new Map(row.items.filter((i) => spItemOf(i.key, lines, spItems)).map((i) => [i.key, { result: i.result, memo: i.memo }]));
     let more = false;
     await patchReport(db, roId, (cur) => {
-      more = moreToSend(cur.items, sentVals, (k) => !!spItemOf(k, lines, spItems));
-      return { items: cur.items, set: { spState: more ? "queued" : "sent", spNote: more ? `${note} · 보내는 동안 더한 것은 다음 차례에` : note, spAt: now } };
+      // 보내는 동안 교환/판금을 또 고쳤으면 다음 차례에(읽은 값과 지금 값이 다름)
+      const accMoved = !!cur.acc && !(row.acc && accSame(cur.acc, row.acc));
+      more = moreToSend(cur.items, sentVals, (k) => !!spItemOf(k, lines, spItems)) || accMoved;
+      const accSet = acc.seen ? { accSeen: acc.seen, ...(acc.kept && !accMoved ? { acc: acc.seen } : {}) } : {};
+      return { items: cur.items, set: { spState: more ? "queued" : "sent", spNote: more ? `${note} · 보내는 동안 더한 것은 다음 차례에` : note, spAt: now, ...accSet } };
     });
     await writeAudit(db, { actorId: null, action: "work.report_sp", entityType: "repair_order", entityId: roId, after: { order: o.extId, items: edits.size, media: sentMedia, missed } });
     return more ? ("more" as const) : ("sent" as const);
@@ -129,6 +137,17 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
     }
     return null;
   }
+}
+
+/** 교환/판금 보낼지: send = 보낼 우리 값(null이면 그쪽 값 그대로), seen = 보낸 뒤 그쪽에 있을 값(맞춘 값), kept = 그쪽이 먼저 바꿔 그쪽 값을 둠 */
+export function accPlan(ours: AccMark[] | null, seen: AccMark[] | null, det: Record<string, unknown>): { send: AccMark[] | null; seen: AccMark[] | null; kept: boolean } {
+  const res = det.result && typeof det.result === "object" ? (det.result as Record<string, unknown>) : {};
+  const theirs = accFromSp(res.accident_repairs ?? det.result_accident_repairs).filter((m) => accOurs(m.part));
+  if (!ours) return { send: null, seen: null, kept: false };
+  if (accSame(ours, theirs)) return { send: null, seen: theirs, kept: false };
+  // 지난번 맞춘 값이 있고, 그쪽 지금 값이 그것과 다름 = 그쪽 직원이 그 뒤 바꿈 → 덮지 않음
+  if (seen && !accSame(seen, theirs)) return { send: null, seen: theirs, kept: true };
+  return { send: ours, seen: ours, kept: false };
 }
 
 const FROM_SP: Record<string, string> = { parts_pending: "pending", impossible: "fail", completed: "done" };

@@ -551,6 +551,7 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
             memo: d.report.memo,
             images: d.report.images,
             ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}),
+            ...(d.report.acc ? { acc: d.report.acc } : {}),
             whole: true,
           },
         };
@@ -670,6 +671,7 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
         memo: d.report.memo,
         images: d.report.images,
         ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}),
+        ...(d.report.acc ? { acc: d.report.acc } : {}),
         whole: true,
       };
       await mergePayload(db, orderId, {
@@ -730,6 +732,8 @@ export type PortalLive = {
     images?: string[];
     /** 결과보고서 전체 사진의 파일 번호(사진 받기가 새것·빠진 것을 가림) */
     wholeMedia?: ResultMedia[];
+    /** 교환/판금 부위 체크(상품화 앱 result.accident_repairs) */
+    acc?: { part: string; repair: "exchange" | "weld" }[];
     whole?: boolean;
   };
   /** 상품화 완료된 뒤 결과보고서를 한 번 읽었음(점검 ⑩): 완료 직전에 바뀐 것까지 받은 뒤에만 다시 읽지 않는다 */
