@@ -99,11 +99,15 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
     } else if (what === "reopen") {
       // 끝 되돌리기(대표 2026-12-14): 관제 '완료 취소'. 관제가 이미 완료가 아니면 보내지 않음.
       // 관제는 관리 권한 계정만 받아 주므로 회사 관제 계정(설정 › 테크베이 › 관제)으로 보낸다(대표 2026-12-14 "관리자로 수정하게"). 누른 사람은 우리 앱 기록에 남는다
-      if (t.completedAt) await (await rscClient(db, f)).cancelComplete(t.partId, t.id);
-    } else await rsc.unclaim(t.partId);
+      if (t.completedAt) await (cfg.undoBy === "self" ? rsc : await rscClient(db, f)).cancelComplete(t.partId, t.id);
+    } else {
+      // 시작 되돌리기(길게 눌러 대기로): 관제 '시작 취소'를 회사 관제 계정으로(대표 2026-12-14 "길게 눌러 취소는 관리자 계정으로, 우리 앱엔 작업자 기록"). 관제가 이미 대기면 보내지 않음
+      if (!t.completedAt && (t.claimed || t.workStartedAt)) await (cfg.undoBy === "self" ? rsc : await rscClient(db, f)).cancelStart(t.partId, t.id);
+    }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     // 완료 취소는 관제가 관리 권한 계정만 받아 준다 → 작업자 거절은 실패로 세지 않고(보내기 멈춤 없음) 공장장에게 부탁하게
+    if (what === "unstart") throw new WorkError(`관제에서 시작 취소를 하지 못했습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)의 고치기 권한을 확인하거나 관제에서 직접 되돌려 주세요`);
     if (what === "reopen") throw new WorkError(`관제에서 완료 취소를 하지 못했습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)의 고치기 권한을 확인하거나 관제에서 직접 되돌려 주세요`);
     const st = await load(db);
     const n = (st.fails?.[workerId] ?? 0) + 1;

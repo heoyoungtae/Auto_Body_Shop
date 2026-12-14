@@ -533,6 +533,11 @@ export function createRsc(deps: RscDeps) {
     await send("PATCH", at("task", { id: partId, task: taskId }), { edit_action: "cancel_complete" });
   }
 
+  /** 시작 취소(대표 2026-12-14 "길게 눌러 취소는 관리자 계정으로"): 같은 요청의 edit_action:'cancel_start' → 그 작업이 '대기 중'으로(관제 화면 코드에서 읽음). 관리 권한 계정만 */
+  async function cancelStart(partId: number, taskId: number) {
+    await send("PATCH", at("task", { id: partId, task: taskId }), { edit_action: "cancel_start" });
+  }
+
   /** 관제 작업 보드 한 번(관제 화면이 10초마다 읽는 것과 같은 주소). 모양은 읽는 쪽(fast-sync-rules kanbanPrints)이 본다 */
   async function kanban(): Promise<unknown> {
     return get(at("kanban"));
@@ -550,5 +555,5 @@ export function createRsc(deps: RscDeps) {
     return { name: s(d.display_name) || s(d.username), role: s(d.role), admin: d.is_admin === true, edit: { pc: edit("pc"), tablet: edit("tablet"), mobile: edit("mobile") } };
   }
 
-  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, cancelComplete, kanban, me };
+  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, cancelComplete, cancelStart, kanban, me };
 }
