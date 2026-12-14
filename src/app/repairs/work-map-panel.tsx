@@ -430,7 +430,10 @@ export function WorkMapPanel({
     return d ? damageColor(d) : PROGRESS[r.state].color;
   };
   // 차체 딱지도 차체 줄 작업 색으로(대표 2026-12-15 "차체도 색을 넣어라")
-  const bodyPie = sheet && bodyRow ? worksPie(damages.filter((d) => bodyRow.damageIds.includes(d.id))) : [];
+  const bodyDs = sheet && bodyRow ? damages.filter((d) => bodyRow.damageIds.includes(d.id)).sort((a, b) => a.seq - b.seq) : [];
+  const bodyPie = worksPie(bodyDs);
+  // 떼어 낸 자리(차체)에도 차체 줄 번호를 쓴다(대표 2026-12-15 "이미지 위의 차체에 그 번호를 쓴다"). 하나면 다른 번호와 같은 원, 여럿이면 '2·3' 긴 딱지
+  const bodyNo = bodyDs.map((d) => d.seq).join("·");
   const fills = [
     ...(sheet ? damageFills(onCar) : progressFills(onCar, prog)),
     ...restFills,
@@ -446,7 +449,11 @@ export function WorkMapPanel({
       seenBody.add(k);
       return true;
     })
-    .map((p) => (bodyPie.length ? { ...p, pie: bodyPie } : p));
+    .map((p) =>
+      bodyDs.length
+        ? { ...p, pie: bodyPie, text: bodyNo, shape: bodyDs.length > 1 ? ("pill" as const) : ("circle" as const), title: `${bodyNo} 차체 · ${p.title.replace(/^차체 · /, "")}` }
+        : p,
+    );
   const pins = [
     ...(sheet ? damagePins(onCar) : progressPins(onCar, prog, processLabel)),
     ...bodyOnce,
@@ -580,7 +587,7 @@ export function WorkMapPanel({
                     "repeating-linear-gradient(45deg, transparent 0 2px, #000 2px 3px)",
                 }}
               />
-              빗금·차체 = 떼어 낸 자리(차체 작업)
+              빗금 = 떼어 낸 자리(차체, 번호는 차체 줄)
             </span>
           )}
           {detach.length > 0 && (
