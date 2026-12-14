@@ -172,8 +172,8 @@ export function BoardGrid({
                 >
                   {!single && (
                   <td className="sticky left-0 z-10 border-t border-[var(--line-strong)] bg-[var(--surface)] py-1.5 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]">
-                    {/* 차량번호 = 그 차 공정 관리(차 그림·공정 진행·지시 사항, 대표 2026-12-15) */}
-                    <Link href={`/work/${c.id}`} title="이 차 공정 관리(차 그림·공정 진행·지시 사항)" className="block text-[17px] font-bold leading-tight text-[var(--accent)] hover:underline">
+                    {/* 차량번호 = 그 차 공정 관리(차 그림·공정 진행·특이 사항, 대표 2026-12-15) */}
+                    <Link href={`/work/${c.id}`} title="이 차 공정 관리(차 그림·공정 진행·특이 사항)" className="block text-[17px] font-bold leading-tight text-[var(--accent)] hover:underline">
                       {c.plateNo}
                     </Link>
                     {c.model && <p className="truncate text-xs text-[var(--muted)]" title={c.model}>{c.model}</p>}

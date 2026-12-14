@@ -1,5 +1,5 @@
 // 공정 관리(차 한 대, 대표 2026-12-15): 위 = 차 그림·견적 항목(작업장 태블릿 견적 창과 같은 모양), 가운데 = 공정 진행(태블릿과 같은 칸·누르기),
-// 아래 = 지시 사항. 대표 "이미지 스타일은 이 그림처럼, 공정, 지시사항. 나머지는 없애도" — 부위별 진행 그림·요청 항목 진행표·칸 관리·승인 항목은 뺐다.
+// 아래 = 특이 사항(출고 약속·내용, 대표 2026-12-15 "지시사항을 특이사항으로"). 대표 "이미지 스타일은 이 그림처럼, 공정, 지시사항. 나머지는 없애도" — 부위별 진행 그림·요청 항목 진행표·칸 관리·승인 항목은 뺐다.
 // 누르는 사람은 로그인한 본인(작업자·공장장·대표). 그 밖의 사람은 작업 지시서 종이로.
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../_print-link";
@@ -50,7 +50,7 @@ export default async function WorkOrderPage({
   const w = await getWorkOrder(db, id);
   const parts = w.mode === "parts";
   const boss = can(user, "work.assign");
-  // 기술자도 들어와 칸을 누른다(대표 2026-12-15). 지시 사항 고치기는 공장장·대표만
+  // 기술자도 들어와 칸을 누른다(대표 2026-12-15). 특이 사항 고치기는 공장장·대표만
   if (!boss && !user.roles.includes("technician")) redirect(`/repairs/${w.ro.id}/estimate/${w.estimate.id}/worker`);
   const open = w.status !== "done";
   const v = w.vehicle;
@@ -159,13 +159,13 @@ export default async function WorkOrderPage({
       )}
 
       <div className="mt-4">
-        <Card title="지시 사항" help={{ kind: "panel", id: "work.header" }}>
+        <Card title="특이 사항" help={{ kind: "panel", id: "work.header" }}>
           {/* 한 줄(대표 2026-12-15 "지시사항 정리정돈"): 출고 약속(요일) · 특이 사항(적는 만큼 늘어남) · 저장 */}
           {boss && open ? (
             <AssistForm id={`wh-${w.id}`} action={workAction} className="flex flex-wrap items-start gap-x-3 gap-y-2">
               <Hidden woId={w.id} intent="header" />
               <InlineDate help="work.dueDate" name="dueDate" label="출고 약속" defaultValue={w.dueDate ?? ""} />
-              <InlineMemo help="work.note" name="note" label="특이 사항" defaultValue={w.note ?? undefined} after={<SubmitButton variant="secondary">저장</SubmitButton>} />
+              <InlineMemo help="work.note" name="note" label="내용" defaultValue={w.note ?? undefined} after={<SubmitButton variant="secondary">저장</SubmitButton>} />
             </AssistForm>
           ) : (
             <p className="flex flex-wrap gap-x-4 text-sm">
@@ -173,7 +173,7 @@ export default async function WorkOrderPage({
                 <span className="text-[var(--muted)]">출고 약속</span> <b>{w.dueDate ?? "—"}</b>
               </span>
               <span className="min-w-0 flex-1 whitespace-pre-line">
-                <span className="text-[var(--muted)]">특이 사항</span> {w.note ?? "없음"}
+                <span className="text-[var(--muted)]">내용</span> {w.note ?? "없음"}
               </span>
             </p>
           )}
