@@ -10,7 +10,7 @@ import type { BodyType } from "@/modules/repair/body-map";
 const FROM_LABEL = { saved: "저장한 값", suggest: "진단에서 채움", none: "" } as const;
 
 /** sp = 상품화 앱 지금 값, done = 상품화 완료(우리 앱에서 더 못 보냄) */
-export function AccRow({ list, from, suggested, sp, done, locked, small, body, onChange }: { list: AccMark[]; from: keyof typeof FROM_LABEL; suggested: AccMark[]; sp: AccMark[]; done: boolean; locked: boolean; small?: boolean; body?: BodyType; onChange: (l: AccMark[]) => void }) {
+export function AccRow({ list, from, suggested, sp, done, off, locked, small, body, onChange }: { list: AccMark[]; from: keyof typeof FROM_LABEL; suggested: AccMark[]; sp: AccMark[]; done: boolean; off?: boolean; locked: boolean; small?: boolean; body?: BodyType; onChange: (l: AccMark[]) => void }) {
   const [pick, setPick] = useState<string | null>(null);
   const markOf = (sp: string) => list.find((m) => m.part === sp)?.repair ?? null;
   const picked = ACC_PARTS.find((p) => p.sp === pick);
@@ -19,11 +19,13 @@ export function AccRow({ list, from, suggested, sp, done, locked, small, body, o
   // 상품화 앱과 다른 부위(대표 2026-12-14 "잘못되어 있으면 확인하고 수정할 수 있게 경고")
   const diff = accDiff(list, sp);
   return (
-    <section className={`rounded-xl ${small ? "p-2.5" : "p-3"}`} style={{ border: "1px solid var(--line)" }} aria-label="교환/판금">
+    <section className={`rounded-xl ${small ? "p-2.5" : "p-3"} ${off ? "opacity-45" : ""}`} style={{ border: "1px solid var(--line)" }} aria-label="교환/판금" aria-disabled={off || undefined}>
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <b className="text-base">교환/판금</b>
         <span className="text-xs text-[var(--muted)]">(선택)</span>
-        {list.length > 0 ? (
+        {off ? (
+          <span className="text-sm text-[var(--muted)]">해당 없음(판금/도색 요청이 없는 주문)</span>
+        ) : list.length > 0 ? (
           <span className="text-sm">
             {ACC_REPAIRS.filter(count).map((r) => (
               <span key={r} className="mr-2 inline-flex items-center gap-1">
