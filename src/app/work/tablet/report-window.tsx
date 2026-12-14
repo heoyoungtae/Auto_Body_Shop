@@ -45,7 +45,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const close = useCallback(() => (dirtyRef.current ? setAsk(true) : onClose()), [onClose]);
   // 상품화 완료 창(작업 보드·태블릿·휴대폰, 대표 2026-12-11·12-12): 검사 결과·'결과보고서 검토 완료' 체크·보내는 중
   const [doneAsk, setDoneAsk] = useState(false);
-  const [chk, setChk] = useState<{ blockers: string[]; warns: string[] } | null>(null);
+  const [chk, setChk] = useState<{ blockers: string[]; warns: string[]; finish: string[] } | null>(null);
   const [chkErr, setChkErr] = useState<string | null>(null);
   const [reviewed, setReviewed] = useState(false);
   const [sending, setSending] = useState(false);
@@ -223,11 +223,11 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   };
   const sendComplete = async () => {
     setSending(true);
-    const r = await reportCompleteAction(roId, qc && !qc.insurance && !qc.passed ? inspector : "", mode);
+    const r = await reportCompleteAction(roId, qc && !qc.insurance && !qc.passed ? inspector : "", mode, !!chk?.finish.length);
     setSending(false);
     if (!r.ok) return setChkErr(r.error);
     setDoneAsk(false);
-    setMsg({ ok: true, text: `${r.sent ? "상품화 앱에 상품화 완료를 보냈습니다. 이제 결과 보고서는 고칠 수 없습니다" : "상품화 앱에서 이미 상품화 완료였습니다"}${r.qc ? ` · ${r.qc}` : ""}` });
+    setMsg({ ok: true, text: `${r.finished.length ? `${r.finished.join("·")} 대신 끝냄 · ` : ""}${r.sent ? "상품화 앱에 상품화 완료를 보냈습니다. 이제 결과 보고서는 고칠 수 없습니다" : "상품화 앱에서 이미 상품화 완료였습니다"}${r.qc ? ` · ${r.qc}` : ""}` });
     await load();
   };
 
@@ -520,7 +520,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
             </button>
             <div className="grid gap-2">
               <button type="button" disabled={!reviewed || sending || !chk || !!chk.blockers.length} onClick={() => void sendComplete()} className="h-12 rounded-xl text-base font-bold text-white disabled:opacity-50" style={{ background: "var(--ok)" }}>
-                {sending ? "보내는 중…" : "상품화 완료"}
+                {sending ? "보내는 중…" : chk?.finish.length ? "대신 끝내고 상품화 완료" : "상품화 완료"}
               </button>
               <button type="button" disabled={sending} onClick={() => setDoneAsk(false)} className="h-11 rounded-xl border border-[var(--line)] text-sm">
                 닫기

@@ -273,10 +273,10 @@ export async function reportCompleteCheckAction(roId: string, phone: Mode = "boa
 }
 
 /** 상품화 완료 보내기(작업 보드·태블릿·휴대폰). 고른 최종 검사자로 합격 기록도 함께(대표 2026-12-11) — 작업 칸이 남았으면 다 끝날 때 */
-export async function reportCompleteAction(roId: string, inspector = "", phone: Mode = "board"): Promise<R<{ sent: boolean; qc: string }>> {
+export async function reportCompleteAction(roId: string, inspector = "", phone: Mode = "board", finish = false): Promise<R<{ sent: boolean; finished: string[]; qc: string }>> {
   try {
     const { db, actor } = await reporter(phone);
-    const r = await spComplete(db, actor, roId);
+    const r = await spComplete(db, actor, roId, undefined, new Date(), { finish });
     let qc = "";
     if (inspector)
       try {
