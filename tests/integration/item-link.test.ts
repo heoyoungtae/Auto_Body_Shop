@@ -5,13 +5,13 @@ import { join } from "node:path";
 import { asc, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { estimateLine, policySetting, portalOrder, roDamage, workOrder, workStep } from "@/db/schema";
+import { estimateLine, policySetting, portalOrder, roDamage, rscLog, workOrder, workStep } from "@/db/schema";
 import { createBusinessCustomer } from "@/modules/customer/service";
 import { importTechbayOrders, techbayLogin, techbayRequestCode } from "@/modules/partner/service";
 import { confirmTechbayCheck } from "@/modules/partner/techbay-check";
 import type { CheckedLine } from "@/modules/partner/techbay-items";
 import { fillEmptyCells, pairRscItems } from "@/modules/partner/rsc-pair";
-import { rscTagsOf } from "@/modules/repair/rsc-part-tags";
+import { rscReqLines, rscTagsOf } from "@/modules/repair/rsc-part-tags";
 import { itemLinkOf } from "@/modules/repair/item-link-store";
 import { removeDamage, startRepair, techbayGapsOf } from "@/modules/repair/service";
 import { runTechbayFast } from "@/modules/repair/techbay-fast";
@@ -143,6 +143,28 @@ describe("요청 항목 번호 사슬", () => {
     expect([...filled[0].lineIds].sort()).toEqual(want);
     const link = await itemLinkOf(db, roId);
     expect(link.rows.find((x) => x.key === "요2")!.cells).toHaveLength(2);
+  });
+
+  it("관제 칸이 맡은 요청의 견적 줄(전수 점검 같은 요청 판정): 요청 맡은 파츠만, 따라온 파츠는 없음", async () => {
+    const { roId } = await techbayRo(true);
+    const r = await runTechbayFast(db, advisor(), roId, now);
+    await db.update(estimateLine).set({ approved: true }).where(eq(estimateLine.estimateId, r.estimateId!));
+    const ls = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, r.estimateId!));
+    const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-3", repairOrderId: roId, estimateId: r.estimateId!, mode: "parts" }).returning();
+    const d = {
+      id: 1, plate: "26허7952", status: "", createdAt: null, events: [], moves: [], tasks: [],
+      orderItems: [{ id: "2187891", content: "운 뒤 도어 찍힘 - 판금" }], partItems: { 77: ["2187891"] },
+    };
+    await pairRscItems(db, roId, d);
+    const at = new Date("2026-11-10T02:00:00Z");
+    await db.insert(rscLog).values([
+      { kind: "task", rscId: 1, rscVehicleId: 1, plate: "26허7952", repairOrderId: roId, partId: 77, partName: "기타 부품", rscTaskId: 801, task: "샌딩", event: "started", at },
+      { kind: "task", rscId: 2, rscVehicleId: 1, plate: "26허7952", repairOrderId: roId, partId: 78, partName: "차체", rscTaskId: 802, task: "탈착", event: "started", at },
+    ]);
+    const m = await rscReqLines(db, [{ rscTaskId: 801, wo: wo.id }, { rscTaskId: 802, wo: wo.id }], [{ id: wo.id, ro: roId }]);
+    const [, dm2] = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+    expect([...(m.get(801) ?? [])].sort()).toEqual(ls.filter((l) => l.damageId === dm2.id).map((l) => l.id).sort());
+    expect(m.has(802)).toBe(false);
   });
 
   it("어느 칸에도 없는 줄은 그 요청을 맡은 관제 파츠 칸에 더한다(03소8346 도어)", async () => {

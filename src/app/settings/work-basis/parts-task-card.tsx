@@ -261,10 +261,10 @@ export function PartsTaskCard({
                 max={72}
                 defaultValue={cfg.claimAlertHours}
               />
-              {(["follow", "common", "rscOnly"] as const).map((k) => (
+              {(["follow", "common", "rscOnly", "byLine"] as const).map((k) => (
                 <SelectField
                   key={k}
-                  help={k === "follow" ? "wb.statFollow" : k === "common" ? "wb.statCommon" : "wb.statRscOnly"}
+                  help={k === "follow" ? "wb.statFollow" : k === "common" ? "wb.statCommon" : k === "rscOnly" ? "wb.statRscOnly" : "wb.statByLine"}
                   name={`stat_${k}`}
                   defaultValue={cfg.stats[k] ? "1" : "0"}
                   options={[
@@ -315,6 +315,24 @@ export function PartsTaskCard({
                 name="paintDetach"
                 options={RSC_PARTS.filter((p) => p !== "차체").map((p) => ({ value: p, label: p }))}
                 defaultChecked={cfg.paintDetach}
+              />
+              <SelectField
+                help="wb.doorCatch"
+                name="doorCatch"
+                defaultValue={cfg.doorCatch ? "1" : "0"}
+                options={[
+                  { value: "1", label: "도어 한판 도장이면 도어캐치 탈착·부착" },
+                  { value: "0", label: "캐치 줄 있을 때만" },
+                ]}
+              />
+              <SelectField
+                help="wb.partNoPutty"
+                name="partNoPutty"
+                defaultValue={cfg.partNoPutty ? "1" : "0"}
+                options={[
+                  { value: "1", label: "교환한 파츠 도장은 샌딩 없음" },
+                  { value: "0", label: "샌딩 칸 만듦" },
+                ]}
               />
               <SelectField
                 help="wb.appOnly"

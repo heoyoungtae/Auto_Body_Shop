@@ -3,6 +3,7 @@
 //   대응표(설정)에 따라 우리 공정의 시작·끝·담당을 채운다. 우리 앱에서 이미 끝낸 공정은 건드리지 않는다.
 // - 관제를 두 번 넘게 잇달아 못 읽으면 공장장·대표에게 알리고, 정한 시간이 지나면 관제 차도 자동 배정으로 돌아간다(rsc-follow-state).
 // - 상품화 앱 결과보고서 사진은 작업 중에도 받아 요청 줄별 작업 사진으로 둔다(관제에는 사진이 없음, result-photos.ts).
+import { rscReqLines } from "@/modules/repair/rsc-part-tags";
 import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, inspection, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
@@ -219,7 +220,11 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   const exp = drops.length || dead.length ? ((await expectedCells(db, [car.roId], ptCfg)).get(car.roId) ?? null) : null;
   // 파츠 어긋남(대표 2026-12-14): 같은 작업을 관제가 다른 파츠로 갖고 있으면 그 관제 칸이 실제 작업이다 → 우리 칸은 앱만으로 따로 두지 않는다
   const covered = exp ? withMoved(tasks.filter((t) => RSC_TASK_KEY[t.name]).map((t) => cellKey(t.partName, RSC_TASK_KEY[t.name])), exp).covered : new Set<string>();
-  const ours = (x: { part: string | null; process: string }) => !exp || (exp.has(cellKey(x.part, x.process)) && !covered.has(cellKey(x.part, x.process)));
+  // 같은 요청 줄(대표 2026-12-14 전수 점검): 다른 이름의 관제 칸이 같은 작업으로 이 칸의 견적 줄을 모두 이었으면 그 관제 칸이 실제 작업 → 앱만으로 따로 두지 않음(예: 앞범퍼(클래딩) 탈부착 = 관제 가니쉬 탈착)
+  const req = ptCfg.stats.byLine !== false && (drops.length || dead.length) ? await rscReqLines(db, steps.map((y) => ({ rscTaskId: y.rscTaskId, wo: car.woId })), [{ id: car.woId, ro: car.roId }]) : new Map<number, string[]>();
+  const byLine = (x: { id?: string; part: string | null; process: string; lineIds?: string[] | null }) =>
+    !!x.lineIds?.length && steps.some((y) => y.id !== x.id && y.rscTaskId != null && y.part !== x.part && y.process === x.process && x.lineIds!.every((l) => (req.get(y.rscTaskId!) ?? []).includes(l)));
+  const ours = (x: { id?: string; part: string | null; process: string; lineIds?: string[] | null }) => !exp || (exp.has(cellKey(x.part, x.process)) && !covered.has(cellKey(x.part, x.process)) && !byLine(x));
   for (const x of dead) {
     if (drops.includes(x.id) && !(ptCfg.appOnly && ours(x))) continue; // 아래에서 지움
     const local = ptCfg.appOnly && ours(x);

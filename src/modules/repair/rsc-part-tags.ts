@@ -66,3 +66,39 @@ export function rscTagsOf(p: LinkPayload | null | undefined) {
   }
   return out;
 }
+
+/**
+ * 관제 칸마다 그 관제 파츠가 맡은 요청의 승인 견적 줄(대표 2026-12-14 전수 점검: 같은 요청이면 파츠 이름이 달라도 같은 일).
+ * 관제 기록(작업→파츠)·업체 주문 payload.rscPartItems(파츠→관제 요청)·checked.lines[].rsc(관제 요청→요N)·손상 req_nos(요N→견적 줄)로 잇는다.
+ * 요청을 맡지 않은 파츠(떼고 남은 차체 등)·짝이 없는 것은 넣지 않는다(짐작으로 잇지 않음)
+ */
+export async function rscReqLines(db: Db, steps: { rscTaskId: number | null; wo: string }[], wos: { id: string; ro: string }[]): Promise<Map<number, string[]>> {
+  const out = new Map<number, string[]>();
+  const { partOf } = await rscPartInfo(db, steps.map((s) => ({ rscTaskId: s.rscTaskId })), []);
+  if (!partOf.size) return out;
+  const { techbayOrderOfRo } = await import("./item-link-store");
+  const { linesForRscPart } = await import("@/modules/partner/rsc-pair");
+  const roOf = new Map(wos.map((w) => [w.id, w.ro]));
+  const memo = new Map<string, string[] | null>();
+  const orders = new Map<string, { partItems: Record<string, string[]>; byItem: Map<string, number> } | null>();
+  for (const s of steps) {
+    if (s.rscTaskId == null || out.has(s.rscTaskId)) continue;
+    const part = partOf.get(s.rscTaskId);
+    const ro = roOf.get(s.wo);
+    if (part == null || !ro) continue;
+    if (!orders.has(ro)) {
+      const po = await techbayOrderOfRo(db, ro);
+      const p = (po?.payload ?? {}) as LinkPayload;
+      const ck = (po?.checked ?? null) as { lines?: { no: number; rsc?: string }[] } | null;
+      orders.set(ro, po ? { partItems: p.rscPartItems ?? {}, byItem: new Map((ck?.lines ?? []).filter((l) => l.rsc).map((l) => [String(l.rsc), l.no])) } : null);
+    }
+    const o = orders.get(ro);
+    const items = o?.partItems[String(part)];
+    if (!o || !items?.length) continue;
+    const k = `${s.wo}|${part}`;
+    if (!memo.has(k)) memo.set(k, await linesForRscPart(db, s.wo, ro, items.map(String), o.byItem));
+    const ls = memo.get(k);
+    if (ls?.length) out.set(s.rscTaskId, ls);
+  }
+  return out;
+}
