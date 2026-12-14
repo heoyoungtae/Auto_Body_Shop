@@ -78,7 +78,7 @@ function memoWords(memo: string | null | undefined, list: readonly string[]) {
   return [...hits, ...tags];
 }
 
-/** 상담(테크베이 주문)이 재접수로 보이는가: 메모 낱말·같은 차 보증 기간 안 지난 수리 건 */
+/** 상담(테크베이 주문)이 재접수로 보이는가: 메모 낱말('불량N'·설정 낱말)이 있을 때만. 같은 차 보증 기간 안 지난 수리 건은 곁들임 */
 export async function reworkHintOf(db: Db, consultationId: string, now = new Date()) {
   const cfg = await loadReworkConfig(db);
   if (!cfg.on) return null;
@@ -88,7 +88,8 @@ export async function reworkHintOf(db: Db, consultationId: string, now = new Dat
   const words = memoWords((o?.payload as { memo?: string } | null)?.memo, cfg.words);
   // 부품대기로 나가 있는 수리 건은 재입고(이어 받기)라 보증 재작업 후보에서 뺀다(대표 2026-12-07)
   const prior = c?.vehicleId ? priorInWarranty((await vehicleRos(db, c.vehicleId, own?.id)).filter((p) => !p.out), seoulDate(now)) : [];
-  if (!words.length && !prior.length) return null;
+  // 지난 수리 건만으로는 재접수(보증)로 보지 않는다(대표 2026-12-14 "지난 수리가 있다고 보증 수리일 수는 없다"). 메모 표시가 있을 때만, 지난 수리 건은 곁들여 보인다
+  if (!words.length) return null;
   return { words, prior, text: hintText({ words, prior }) };
 }
 
@@ -100,7 +101,8 @@ export async function reworkHintForOrder(db: Db, o: { plateNo: string; memo?: st
   const plate = (o.plateNo ?? "").replace(/\s/g, "");
   const [v] = plate ? await db.select({ id: vehicle.id }).from(vehicle).where(eq(vehicle.plateNo, plate)) : [];
   const prior = v ? priorInWarranty((await vehicleRos(db, v.id)).filter((p) => !p.out), seoulDate(now)) : [];
-  if (!words.length && !prior.length) return null;
+  // 지난 수리 건만으로는 재접수(보증)로 보지 않는다(대표 2026-12-14 "지난 수리가 있다고 보증 수리일 수는 없다"). 메모 표시가 있을 때만, 지난 수리 건은 곁들여 보인다
+  if (!words.length) return null;
   return { words, prior, text: hintText({ words, prior }) };
 }
 
