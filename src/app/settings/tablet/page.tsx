@@ -18,7 +18,8 @@ import { faceOverview } from "@/modules/auth/face";
 import { FACE_LEVEL_LABEL, secText, VERIFY_LABEL, type FaceLevel, type VerifyMode } from "@/modules/auth/face-rules";
 import { SpCompletePick } from "./sp-complete-pick";
 import { plateStats, type PlateStats } from "@/modules/repair/plate-check";
-import { clearFaceAction, createTabletAccountAction, registerDeviceAction, removeDeviceAction, saveTabletAction } from "./actions";
+import { checkRscRightsAction, clearFaceAction, createTabletAccountAction, registerDeviceAction, removeDeviceAction, saveTabletAction } from "./actions";
+import { loadRscRights, type RscRights } from "@/modules/partner/rsc-service";
 
 export const metadata = { title: "작업장 태블릿 설정" };
 
@@ -131,6 +132,7 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
         </AssistForm>
       )}
       {canEdit && <PlateStatsCard stats={await plateStats(db, cfg.plate)} />}
+      {canEdit && <RscRightsCard r={await loadRscRights(db)} />}
       {face && (
         <Card title="얼굴 인식 동의 현황·시범 기록(최근 14일)" help={{ kind: "panel", id: "set.tabletFace" }}>
           <div className="space-y-2 text-sm">
@@ -267,6 +269,56 @@ function PlateStatsCard({ stats: x }: { stats: PlateStats }) {
           </table>
         )}
       </div>
+    </Card>
+  );
+}
+
+const yes = (v: boolean | undefined) => (v ? <b style={{ color: "var(--ok)" }}>됨</b> : <span className="text-[var(--muted)]">안 됨</span>);
+
+/** 관제 권한 확인(대표 2026-12-14 "정확도·신뢰도 검증"): 작업자 관제 계정으로 '완료 취소'·'작업 시작 취소'가 되는지 */
+function RscRightsCard({ r }: { r: RscRights | null }) {
+  return (
+    <Card id="rsc-rights" title="관제 권한 확인" help={{ kind: "panel", id: "set.tabletRscRights" }}>
+      <form action={checkRscRightsAction} className="mb-2 flex flex-wrap items-center gap-3 text-sm">
+        <SubmitButton variant="secondary">관제 권한 읽기</SubmitButton>
+        <span className="text-[var(--muted)]">{r ? `마지막 ${fmtTime(new Date(r.at))}` : "아직 안 읽음"}</span>
+      </form>
+      {r && (
+        <div className="overflow-x-auto">
+          <table className="text-sm">
+            <thead>
+              <tr className="text-left text-[var(--muted)]">
+                <th className="py-1 pr-3 font-medium">이름</th>
+                <th className="py-1 pr-3 font-medium">관제 아이디</th>
+                <th className="py-1 pr-3 font-medium">관제 역할</th>
+                <th className="px-2 py-1 font-medium">고치기(태블릿)</th>
+                <th className="px-2 py-1 font-medium">고치기(휴대폰)</th>
+                <th className="px-2 py-1 font-medium">고치기(PC)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.rows.map((x) => (
+                <tr key={`${x.who}-${x.login}`} className="border-t border-[var(--line)]">
+                  <td className="py-1 pr-3 whitespace-nowrap">{x.who}</td>
+                  <td className="py-1 pr-3 whitespace-nowrap">{x.login}</td>
+                  {x.error ? (
+                    <td colSpan={4} className="py-1 pr-3 text-[var(--danger)]">
+                      못 읽음: {x.error}
+                    </td>
+                  ) : (
+                    <>
+                      <td className="py-1 pr-3 whitespace-nowrap">{x.role}</td>
+                      <td className="px-2 py-1 text-center">{yes(x.edit?.tablet)}</td>
+                      <td className="px-2 py-1 text-center">{yes(x.edit?.mobile)}</td>
+                      <td className="px-2 py-1 text-center">{yes(x.edit?.pc)}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Card>
   );
 }

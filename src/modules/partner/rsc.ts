@@ -292,6 +292,9 @@ export type RscDeps = {
   gate?: { blocked: () => Promise<string | null>; failed: (msg: string) => Promise<void>; ok: () => Promise<void> };
 };
 
+/** 관제 '내 정보'에서 읽은 권한(edit = 작업 보드 고치기, 기기별) */
+export type RscMe = { name: string; role: string; admin: boolean; edit: { pc: boolean; tablet: boolean; mobile: boolean } };
+
 export function createRsc(deps: RscDeps) {
   const doFetch = deps.fetch ?? globalThis.fetch;
   const P = pathsOf<RscPathKey>("rsc", deps.paths);
@@ -535,5 +538,17 @@ export function createRsc(deps: RscDeps) {
     return get(at("kanban"));
   }
 
-  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, cancelComplete, kanban };
+  /**
+   * 이 계정의 관제 권한(대표 2026-12-14 "정확도·신뢰도 검증"): 관제 '내 정보' 응답의 role·access_matrix(2026-12-14 실제 응답으로 확인).
+   * 작업 보드 can_edit = 관제 작업 보드의 '완료 취소'·'작업 시작 취소'·'시간 수정'·'작업자 변경'을 할 수 있음. 읽기만
+   */
+  async function me(): Promise<RscMe> {
+    const d = o(await get(at("me")));
+    const wb = o(o(d.access_matrix).workBoard);
+    const edit = (k: string) => o(wb[k]).can_edit === true;
+    if (!("access_matrix" in d)) throw new RscShapeError("관제 '내 정보' 답에 권한표(access_matrix)가 없습니다. 관제가 바뀌었을 수 있습니다");
+    return { name: s(d.display_name) || s(d.username), role: s(d.role), admin: d.is_admin === true, edit: { pc: edit("pc"), tablet: edit("tablet"), mobile: edit("mobile") } };
+  }
+
+  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, cancelComplete, kanban, me };
 }

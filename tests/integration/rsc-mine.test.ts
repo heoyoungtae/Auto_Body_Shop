@@ -36,3 +36,38 @@ describe("내 관제 계정", () => {
     expect((await myRsc(db, ids.tech1)).has).toBe(false);
   });
 });
+
+describe("관제 권한 확인(대표 2026-12-14)", () => {
+  it("계정마다 관제 '내 정보'만 읽어 작업 보드 고치기 권한을 적는다(관제에 쓰지 않음)", async () => {
+    const calls: string[] = [];
+    const tok: Record<string, string> = { kim: "t-kim", lee: "t-lee" };
+    const f = (async (u: string, init?: RequestInit) => {
+      const m = init?.method ?? "GET";
+      calls.push(`${m} ${new URL(u).pathname}`);
+      if (u.endsWith("/api/auth/login")) {
+        const b = JSON.parse(String(init?.body ?? "{}"));
+        return b.username === "bad" ? new Response(JSON.stringify({ detail: "bad" }), { status: 401 }) : new Response(JSON.stringify({ token: tok[b.username] ?? "t-x" }), { status: 200 });
+      }
+      if (u.endsWith("/api/admin/auth/me")) {
+        const t = String((init?.headers as Record<string, string>)?.Authorization ?? "");
+        const edit = t.includes("t-lee");
+        return new Response(JSON.stringify({ role: edit ? "vendor_manager" : "worker", display_name: "x", access_matrix: { workBoard: { pc: { can_edit: edit }, tablet: { can_edit: edit }, mobile: { can_edit: edit } } } }), { status: 200 });
+      }
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch;
+    await saveMyRsc(db, ids.tech1, "kim", "pw", f);
+    await saveMyRsc(db, ids.tech2, "lee", "pw", f);
+    const { rscCheckRights, loadRscRights } = await import("@/modules/partner/rsc-service");
+    await expect(rscCheckRights(db, { id: ids.tech1, roles: ["technician"] }, f)).rejects.toThrow(/대표/);
+    calls.length = 0;
+    const r = await rscCheckRights(db, { id: ids.owner, roles: ["owner"] }, f);
+    expect(r.rows.map((x) => [x.login, x.role, x.edit?.tablet])).toEqual(
+      expect.arrayContaining([
+        ["kim", "worker", false],
+        ["lee", "vendor_manager", true],
+      ]),
+    );
+    expect(calls.every((c) => c.startsWith("GET ") || c === "POST /api/auth/login")).toBe(true);
+    expect((await loadRscRights(db))?.rows).toHaveLength(r.rows.length);
+  });
+});

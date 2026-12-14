@@ -41,6 +41,7 @@ export const RSC_PATHS = {
   task: "/api/parts/{id}/tasks/{task}",
   unclaim: "/api/parts/{id}/unclaim",
   kanban: "/api/kanban",
+  me: "/api/admin/auth/me",
 } as const;
 export type RscPathKey = keyof typeof RSC_PATHS;
 
@@ -68,6 +69,7 @@ export const PATH_INFO: Record<Sys, Record<string, { label: string; read: boolea
     nextLoc: { label: "작업 끝 다음 자리", read: false },
     task: { label: "작업 끝 보내기", read: false },
     unclaim: { label: "대기(잡기 풀기)", read: false },
+    me: { label: "내 정보(권한표)", read: true },
     kanban: { label: "작업 보드(빠른 확인)", read: true },
   },
 };
