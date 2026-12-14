@@ -684,6 +684,10 @@ export const workReport = pgTable(
       .notNull()
       .references(() => repairOrder.id),
     items: jsonb("items").$type<WorkReportItem[]>().notNull().default([]),
+    /** 교환/판금 부위 체크(상품화 앱 result_accident_repairs 모양, 대표 2026-12-14). 비면 아직 우리 앱에서 저장 안 함 */
+    acc: jsonb("acc").$type<{ part: string; repair: "exchange" | "weld" }[]>(),
+    /** 교환/판금을 마지막으로 상품화 앱과 맞춘 값(보냈거나 그쪽 값과 같았음). 그 뒤 그쪽이 바꾼 것은 덮지 않는다 */
+    accSeen: jsonb("acc_seen").$type<{ part: string; repair: "exchange" | "weld" }[]>(),
     version: integer("version").notNull().default(1),
     spState: text("sp_state"),
     spNote: text("sp_note"),

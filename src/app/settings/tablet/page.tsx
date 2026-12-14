@@ -128,6 +128,21 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
               <NumberField help="tablet.plateBossMin" name="plateBossMin" unit="분" min={1} max={240} defaultValue={cfg.plate.bossMin} />
             </div>
           </Card>
+          <Card title="결과보고서 교환/판금" help={{ kind: "panel", id: "set.tabletAcc" }}>
+            <div className="flex flex-wrap items-start gap-3">
+              <CheckGroup help="tablet.accOn" name="sw" options={[{ value: "acc", label: "진단에서 교환/판금 미리 체크" }]} defaultChecked={cfg.acc.on ? ["acc"] : []} />
+              <CheckGroup
+                help="tablet.accWhat"
+                name="accWhat"
+                options={[
+                  { value: "exchange", label: "교환 → X(범퍼 교체 포함)" },
+                  { value: "weld", label: "판금 → W" },
+                  { value: "small", label: "작은 부품(세부 부위)도 그 판에 체크" },
+                ]}
+                defaultChecked={[cfg.acc.exchange && "exchange", cfg.acc.weld && "weld", cfg.acc.smallParts && "small"].filter((x): x is string => !!x)}
+              />
+            </div>
+          </Card>
           <SubmitButton>저장</SubmitButton>
         </AssistForm>
       )}

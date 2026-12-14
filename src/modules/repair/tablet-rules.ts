@@ -5,6 +5,7 @@
 import type { JamLevel } from "./board-jam";
 import type { FaceLevel, VerifyMode } from "@/modules/auth/face-rules";
 import { normPlate, PLATE_DEFAULTS, type PlateCfg } from "./plate-rules";
+import { DEFAULT_ACC_RULE, type AccRule } from "./accident-repairs";
 
 export type SendMode = "off" | "pilot" | "all";
 export const SEND_MODE_LABEL: Record<SendMode, string> = { off: "끔(관제는 지금처럼 읽기만)", pilot: "시범(고른 작업자만)", all: "모든 작업자" };
@@ -58,6 +59,8 @@ export type TabletCfg = {
   needResult: boolean;
   /** 다른 차 사진 찾기(번호판 판독, 대표 2026-12-13). 처음 켬 */
   plate: PlateCfg;
+  /** 결과보고서 교환/판금 자동 체크 기준(대표 2026-12-14: 교환 X·판금 W·도장만 없음) */
+  acc: AccRule;
 };
 
 /** 상품화 완료를 누를 수 있게 고를 수 있는 역할(사람 역할 전부). 앞 둘(공장장·대표)은 설정에 늘 보이고, 나머지는 '+'로 더한다 */
@@ -105,6 +108,7 @@ export const TABLET_DEFAULTS: TabletCfg = {
   spCompleteUsers: [],
   needResult: true,
   plate: { ...PLATE_DEFAULTS },
+  acc: { ...DEFAULT_ACC_RULE },
 };
 
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
@@ -138,6 +142,7 @@ export function normTablet(raw: unknown): TabletCfg {
     spCompleteUsers: ids(d.spCompleteUsers),
     needResult: d.needResult !== false,
     plate: normPlate(d.plate),
+    acc: normAcc(d.acc),
   };
 }
 
@@ -233,4 +238,10 @@ export function shortModel(model: string): string {
   for (const k of MAKERS) if (m.startsWith(k + " ") || m.startsWith(k + "_")) { m = m.slice(k.length).trim(); break; }
   m = m.replace(/\(?\s*(19|20)\d{2}\s*(년식|년)?\s*\)?/g, " ").replace(/\b\d{2}\s*년식/g, " ").replace(/\s+/g, " ").trim();
   return m || model.trim();
+}
+
+/** 교환/판금 자동 체크 기준(없거나 모르는 값은 처음 값) */
+export function normAcc(raw: unknown): AccRule {
+  const a = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return { on: a.on !== false, exchange: a.exchange !== false, weld: a.weld !== false, smallParts: a.smallParts === true };
 }

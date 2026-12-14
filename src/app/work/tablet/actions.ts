@@ -13,6 +13,7 @@ import { retryWorkReport } from "@/modules/repair/work-report-send";
 import { spComplete, spCompleteCheck, type SpCompleteCheck } from "@/modules/repair/techbay-complete";
 import { quickInspect, quickInspectInfo } from "@/modules/repair/quick-inspect";
 import type { ReportEdit } from "@/modules/repair/work-report-rules";
+import type { AccMark } from "@/modules/repair/accident-repairs";
 import { tabletEstimate, type TabletEstimate } from "@/modules/repair/tablet-estimate";
 import { withLock } from "@/modules/platform/fresh";
 import { enrollOnTablet, faceCheck, notePinAfterFace } from "@/modules/auth/face";
@@ -218,11 +219,11 @@ export async function reportSyncAction(roId: string, phone: Mode = false): Promi
   }
 }
 
-export async function reportSaveAction(roId: string, edits: ReportEdit[], phone: Mode = false): Promise<R<{ msg: string }>> {
+export async function reportSaveAction(roId: string, edits: ReportEdit[], phone: Mode = false, acc: AccMark[] | null = null): Promise<R<{ msg: string }>> {
   try {
     const { db, actor, by } = await reporter(phone);
-    const r = await saveWorkReport(db, actor, by, roId, edits);
-    const msg = r.clash.length ? `저장했습니다. 그사이 다른 사람이 고친 항목은 그대로 두었습니다: ${r.clash.join(", ")}` : r.changed ? "저장했습니다" : "바뀐 것이 없습니다";
+    const r = await saveWorkReport(db, actor, by, roId, edits, new Date(), acc);
+    const msg = r.clash.length ? `저장했습니다. 그사이 다른 사람이 고친 항목은 그대로 두었습니다: ${r.clash.join(", ")}` : r.changed || r.accChanged ? "저장했습니다" : "바뀐 것이 없습니다";
     return { ok: true, msg };
   } catch (e) {
     return { ok: false, error: userMessage(e) };

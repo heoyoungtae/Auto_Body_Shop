@@ -45,6 +45,7 @@ export async function saveTabletAction(form: FormData) {
       spComplete: form.getAll("spComplete").map(String) as TabletCfg["spComplete"],
       spCompleteUsers: form.getAll("spCompleteUsers").map(String),
       zones,
+      acc: { on: sw.has("acc"), exchange: form.getAll("accWhat").includes("exchange"), weld: form.getAll("accWhat").includes("weld"), smallParts: form.getAll("accWhat").includes("small") },
       plate: {
         on: sw.has("plate"),
         det: Number(s(form, "plateDet")) || 60,

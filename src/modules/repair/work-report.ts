@@ -11,13 +11,15 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } from "@/modules/platform/storage";
-import { partLabel } from "./body-map";
+import { bodyOf, partLabel, type BodyType } from "./body-map";
+import { loadBasis } from "./estimate-basis-store";
 import { photoTakenAt } from "@/modules/platform/photo-time";
 import { stageOfProcess } from "./photo-stage";
 import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
 import { notePhotoInfo } from "./plate-check";
 import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho, type SpCompleteWho } from "./tablet-rules";
+import { accFromSp, accOurs, accSame, accStart, accSuggest, type AccMark, type AccRule } from "./accident-repairs";
 import { isResult, isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
 
 type Actor = { id: string; roles: Role[] };
@@ -80,10 +82,10 @@ async function assertOpen(db: Db, roId: string) {
   if (why) throw new UserError(why);
 }
 
-export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null };
+export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null; /** 교환/판금 부위 체크(테크베이 차, 대표 2026-12-14): 보일 값·어디서 왔나·진단에서 채운 처음 값 */ acc: { list: AccMark[]; from: "saved" | "suggest" | "none"; suggested: AccMark[]; /** 상품화 앱 지금 값(마지막으로 읽은 것) */ sp: AccMark[]; /** 그림 차형(차량 차형, 없으면 차종 이름으로, 모닝 = 해치백) */ body: BodyType; /** 판금/도색 묶음 없는 주문: 칸 비활성 */ off: boolean } | null };
 
 export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportView> {
-  const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
+  const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model, bodyType: vehicle.bodyType }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
   if (!ro) throw new UserError("수리 건을 찾지 못했습니다");
   const [[row], src, cfg, locked] = await Promise.all([db.select().from(workReport).where(eq(workReport.repairOrderId, roId)), sourceItems(db, roId), loadTablet(db), reportLock(db, roId)]);
   // 사진 딱지(시안 7번 '찍은 시각으로 나눈 공정'): 작업 칸 시작 시각 차례
@@ -110,7 +112,28 @@ export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportVi
     spOn: cfg.spSend && src.techbay,
     needResult: cfg.needResult && src.techbay,
     updatedAt: row?.updatedAt.toISOString() ?? null,
+    acc: src.techbay ? await accView(db, roId, cfg.acc, row?.acc ?? null, bodyOf(ro, (await loadBasis(db)).bodyWords)) : null,
   };
+}
+
+/**
+ * 교환/판금 칸: 상품화 앱처럼 판금/도색 묶음이 있는 주문만 쓴다. 없으면 칸은 두고 비활성(대표 2026-12-14 "숨기지 말고 비활성만").
+ * 아직 상품화 앱을 안 읽은 주문은 쓸 수 있게 둔다
+ */
+async function accView(db: Db, roId: string, rule: AccRule, saved: AccMark[] | null, body: BodyType) {
+  const o = await techbayOrderOfRo(db, roId);
+  const off = (o?.payload as { live?: { report?: { painting?: boolean } } } | null)?.live?.report?.painting === false;
+  if (off) return { list: [], from: "none" as const, suggested: [], sp: [], body, off };
+  return { ...(await accOf(db, roId, rule, saved)), body, off };
+}
+
+/** 교환/판금 보일 값: 우리 앱에 저장한 값 → 진단 줄 작업 체크(설정 › 작업장 태블릿 › 결과보고서 교환/판금). 상품화 앱 값은 다른 곳 알림용 */
+async function accOf(db: Db, roId: string, rule: AccRule, saved: AccMark[] | null) {
+  const ds = await db.select({ part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, works: roDamage.works, paintScope: roDamage.paintScope, withDetach: roDamage.withDetach }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
+  const suggested = accSuggest(ds, rule);
+  const o = await techbayOrderOfRo(db, roId);
+  const sp = accFromSp((o?.payload as { live?: { report?: { acc?: unknown } } } | null)?.live?.report?.acc).filter((m) => accOurs(m.part));
+  return { ...accStart(saved, sp, suggested), suggested, sp };
 }
 
 /** 시안 7번 부위 이름 옆 '· 탈착 끝(정민섭) · 부착 대기': 그 부위가 속한 관제 파츠(앞범퍼·차체…)의 작업 칸 진행 */
@@ -152,7 +175,7 @@ async function ensureRow(db: Db, roId: string) {
 }
 
 type ReportRow = typeof workReport.$inferSelect;
-type ReportPatch = { items: WorkReportItem[]; set?: Partial<Pick<ReportRow, "spState" | "spNote" | "spAt" | "updatedBy" | "updatedAt">> };
+type ReportPatch = { items: WorkReportItem[]; set?: Partial<Pick<ReportRow, "spState" | "spNote" | "spAt" | "updatedBy" | "updatedAt" | "acc" | "accSeen">> };
 
 /**
  * 결과보고서 한 장 고치기(대표 2026-12-11 점검 ⑫ "동시에 통째로 덮어씀"): 읽은 판 번호(version)가 그대로일 때만 쓰고 판 번호를 올린다.
@@ -176,25 +199,36 @@ export async function patchReport(db: Db, roId: string, fn: (row: ReportRow) => 
 }
 
 /** 저장: 바꾼 칸만 합친다. 그사이 다른 사람이 같은 칸을 바꿨으면 그 항목은 남기지 않고 알린다 */
-export async function saveWorkReport(db: Db, actor: Actor, by: string, roId: string, edits: ReportEdit[], now = new Date()) {
+export async function saveWorkReport(db: Db, actor: Actor, by: string, roId: string, edits: ReportEdit[], now = new Date(), acc?: AccMark[] | null) {
   if (!mayReport(actor)) throw new UserError("결과보고서는 작업자·공장장이 적습니다");
   await assertOpen(db, roId);
   await ensureRow(db, roId);
   const src = await sourceItems(db, roId);
   const cfg = await loadTablet(db);
   let r = { items: [] as WorkReportItem[], changed: 0, clash: [] as string[] } as ReturnType<typeof mergeEdits>;
+  // 교환/판금(테크베이 차만): 창에서 보낸 값이 저장된 값과 다를 때만 저장한다. 알 수 없는 부위는 버림
+  const accIn = src.techbay && acc ? cleanAcc(acc) : null;
+  let accChanged = false;
   await patchReport(db, roId, (row) => {
+    accChanged = !!accIn && !(row.acc && accSame(row.acc, accIn));
     r = mergeEdits(mergeSource(row.items, src.items), edits, by, now.toISOString());
     // 결과 없이 특이사항 금지(대표 2026-12-13, 테크베이 차·설정). 결과만 고르고 사진·특이사항 없이 저장은 됨
     if (cfg.needResult && src.techbay) {
       const bad = r.items.filter((i) => !i.result && i.memo.trim() && edits.some((e) => e.key === i.key && e.memo.trim() !== e.orig.memo.trim()));
       if (bad.length) throw new UserError(`결과(부품대기·작업불가·작업완료)를 먼저 골라야 특이사항을 적습니다: ${bad.map((i) => (i.no ? `요${i.no}` : i.content)).join(", ")}`);
     }
-    const sp = cfg.spSend && src.techbay && r.changed > 0 ? "queued" : undefined;
-    return { items: r.items, set: { updatedBy: by, updatedAt: now, ...(sp ? { spState: sp, spNote: null } : {}) } };
+    const sp = cfg.spSend && src.techbay && (r.changed > 0 || accChanged) ? "queued" : undefined;
+    return { items: r.items, set: { updatedBy: by, updatedAt: now, ...(accChanged && accIn ? { acc: accIn } : {}), ...(sp ? { spState: sp, spNote: null } : {}) } };
   });
-  await writeAudit(db, { actorId: actor.id, action: "work.report_save", entityType: "repair_order", entityId: roId, after: { by, changed: r.changed, clash: r.clash } });
-  return r;
+  await writeAudit(db, { actorId: actor.id, action: "work.report_save", entityType: "repair_order", entityId: roId, after: { by, changed: r.changed, clash: r.clash, ...(accChanged && accIn ? { acc: accIn } : {}) } });
+  return { ...r, accChanged };
+}
+
+/** 창에서 온 교환/판금: 15부위·교환/판금만, 부위마다 하나 */
+function cleanAcc(list: readonly AccMark[]): AccMark[] {
+  const out: AccMark[] = [];
+  for (const m of list) if (m && accOurs(m.part) && (m.repair === "exchange" || m.repair === "weld") && !out.some((x) => x.part === m.part)) out.push({ part: m.part, repair: m.repair });
+  return out;
 }
 
 /** 사진·동영상 하나 더하기(찍는 대로). 사진은 숨은 정보를 지우고 저장, 동영상은 28MB까지 */
