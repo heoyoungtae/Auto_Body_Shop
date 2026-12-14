@@ -105,3 +105,17 @@ export async function clearFaceAction(form: FormData) {
   }
   redirect(noticeUrl(BACK, "등록된 얼굴을 지웠습니다. 그 작업자는 다시 등록하기 전까지 PIN 으로 확인합니다"));
 }
+
+/** 관제 권한 확인(대표 2026-12-14): 회사·작업자 관제 계정마다 '내 정보'만 읽음. 관제는 안 바뀜 */
+export async function checkRscRightsAction() {
+  const user = await requireUser();
+  let to: string;
+  try {
+    const { rscCheckRights } = await import("@/modules/partner/rsc-service");
+    const r = await rscCheckRights(await getDb(), user);
+    to = noticeUrl(BACK, `관제 계정 ${r.rows.length}개의 권한을 읽었습니다(관제는 바뀌지 않음)`) + "#rsc-rights";
+  } catch (e) {
+    to = errorUrl(BACK, userMessage(e));
+  }
+  redirect(to);
+}

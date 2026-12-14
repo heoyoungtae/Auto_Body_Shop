@@ -10,7 +10,7 @@ const TB_JS =
   "a.post(`/car_media_files/`,t);a.post(`/car_media_files/${e}/complete_upload/`);a.get(`/car_media_files/${e}/process/${t}/`);a.get(`/reconditioning_orders_counts/`);";
 // 관제 화면 프로그램: "/api" 아래 상대 경로
 const RSC_JS =
-  'gRe="/api";fetch("/api/auth/login");vt.get(`/vehicles/search?${i}`);vt.get(`/vehicles/${e}`);vt.get("/admin/locations");vt.post("/movements",t);vt.get(`/parts/${e}/next-locations`);vt.patch(`/parts/${e}/tasks/${t}`,n);vt.post(`/parts/${t}/unclaim`,{});vt.get("/kanban");';
+  'gRe="/api";fetch("/api/auth/login");vt.get(`/vehicles/search?${i}`);vt.get(`/vehicles/${e}`);vt.get("/admin/locations");vt.post("/movements",t);vt.get(`/parts/${e}/next-locations`);vt.patch(`/parts/${e}/tasks/${t}`,n);vt.post(`/parts/${t}/unclaim`,{});vt.get("/kanban");vt.get("/admin/auth/me",{skipVendor:!0});';
 
 describe("주소 바뀜 대처: 프로그램 파일 읽기", () => {
   it("상품화 데이터 주소는 new URL(경로, 주소변수)에서 읽는다(시험 서버 주소는 섞지 않음)", () => {

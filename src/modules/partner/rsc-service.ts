@@ -1,9 +1,9 @@
 // 테크베이 관제시스템 읽기 설정과 읽기(입고 차량 현황표, 대표 2026-12-04).
 // 관제 주소·아이디·비밀번호·업체 번호는 설정 › 테크베이 › 관제시스템에서 대표가 넣는다(비밀번호·토큰은 암호화, 화면에 다시 안 보임).
 // 현황표에 무엇을 실을지(관제 남은 작업, 관제에만 있는 차)도 같은 곳에서 고친다(대표 원칙 "모든 규칙은 설정에서").
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig } from "@/db/schema";
+import { appConfig, appUser } from "@/db/schema";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
@@ -390,4 +390,46 @@ export async function rscSetUrl(db: Db, url: string, by: string | null) {
 }
 export async function rscUrlNow(db: Db) {
   return (await loadConf(db)).url || RSC_DEFAULT_URL;
+}
+
+/** 관제 권한 확인 결과 한 줄(작업자 본인 관제 계정 또는 회사 계정) */
+export type RscRightRow = { who: string; login: string; company?: boolean; role: string; edit: { pc: boolean; tablet: boolean; mobile: boolean } | null; error: string | null };
+export type RscRights = { at: string; by: string; rows: RscRightRow[] };
+const RIGHTS_KEY = "rsc.rights";
+
+/** 마지막 관제 권한 확인 결과(설정 › 작업장 태블릿) */
+export async function loadRscRights(db: Db): Promise<RscRights | null> {
+  const [r] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, RIGHTS_KEY));
+  return (r?.data as RscRights | undefined) ?? null;
+}
+
+/**
+ * 관제 권한 확인(대표 2026-12-14 "정확도·신뢰도 검증"): 회사 계정과 내 계정에 관제 계정을 넣은 사람마다 관제에 로그인해 '내 정보'(권한표)만 읽는다.
+ * 관제에는 아무것도 바꾸지 않는다. '완료 취소'·'작업 시작 취소'는 작업 보드 고치기 권한이 있는 계정만 관제가 받아 준다
+ */
+export async function rscCheckRights(db: Db, actor: Actor, f?: typeof fetch, now = new Date()): Promise<RscRights> {
+  mustOwner(actor);
+  const { workerRsc } = await import("./rsc-mine");
+  const rows: RscRightRow[] = [];
+  const read = async (who: string, login: string, company: boolean, get: () => Promise<ReturnType<typeof createRsc> | null>) => {
+    try {
+      const c = await get();
+      if (!c) return;
+      const m = await c.me();
+      rows.push({ who, login, company, role: m.role, edit: m.edit, error: null });
+    } catch (e) {
+      rows.push({ who, login, company, role: "", edit: null, error: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  const conf = await rscInfo(db);
+  if (conf.username && conf.hasPassword) await read("회사 계정", conf.username, true, () => client(db, f, true));
+  const people = await db.select({ id: appUser.id, name: appUser.name, login: appUser.rscLogin }).from(appUser).where(and(eq(appUser.active, true), isNotNull(appUser.rscLogin), isNotNull(appUser.rscPasswordEnc)));
+  for (const u of people.sort((a, b) => a.name.localeCompare(b.name, "ko"))) await read(u.name, u.login ?? "", false, () => workerRsc(db, u.id, f));
+  const out: RscRights = { at: now.toISOString(), by: actor.id, rows };
+  await db
+    .insert(appConfig)
+    .values({ key: RIGHTS_KEY, data: out, updatedBy: actor.id, updatedAt: now })
+    .onConflictDoUpdate({ target: appConfig.key, set: { data: out, updatedBy: actor.id, updatedAt: now } });
+  await writeAudit(db, { actorId: actor.id, action: "rsc.rights", entityType: "app_config", entityId: RIGHTS_KEY, after: { n: rows.length, canUndo: rows.filter((r) => r.edit?.tablet || r.edit?.mobile).map((r) => r.who) } });
+  return out;
 }
