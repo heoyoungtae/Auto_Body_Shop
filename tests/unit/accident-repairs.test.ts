@@ -93,3 +93,12 @@ describe("상품화 앱으로 보내기", () => {
     expect(accPlan([], hood, det(hood))).toEqual({ send: [], seen: [], kept: false });
   });
 });
+
+describe("판금/도색 묶음", () => {
+  it("묶음이 있을 때만 painting, 모양을 모르면 비움", async () => {
+    const { resultCounts } = await import("@/modules/partner/techbay");
+    expect(resultCounts({ groups: [{ type: "painting", items: [] }] }).painting).toBe(true);
+    expect(resultCounts({ groups: [{ type: "parts", items: [] }] }).painting).toBe(false);
+    expect(resultCounts({}).painting).toBeUndefined();
+  });
+});

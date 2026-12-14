@@ -552,6 +552,8 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
             images: d.report.images,
             ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}),
             ...(d.report.acc ? { acc: d.report.acc } : {}),
+        ...(d.report.painting !== undefined ? { painting: d.report.painting } : {}),
+            ...(d.report.painting !== undefined ? { painting: d.report.painting } : {}),
             whole: true,
           },
         };
@@ -734,6 +736,8 @@ export type PortalLive = {
     wholeMedia?: ResultMedia[];
     /** 교환/판금 부위 체크(상품화 앱 result.accident_repairs) */
     acc?: { part: string; repair: "exchange" | "weld" }[];
+    /** 판금/도색 묶음이 있나(없으면 교환/판금 칸 숨김) */
+    painting?: boolean;
     whole?: boolean;
   };
   /** 상품화 완료된 뒤 결과보고서를 한 번 읽었음(점검 ⑩): 완료 직전에 바뀐 것까지 받은 뒤에만 다시 읽지 않는다 */

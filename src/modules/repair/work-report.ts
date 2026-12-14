@@ -83,7 +83,7 @@ async function assertOpen(db: Db, roId: string) {
   if (why) throw new UserError(why);
 }
 
-export type WorkReportView = { /** 사진 딱지(대표 2026-12-14): 사진 경로 → 공정·알아낸 방법(수리 사진 기록과 같은 계산) */ tags: Record<string, { stage: Stage; how: PhotoHow }>; locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string; stage: Stage }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null; /** 교환/판금 부위 체크(테크베이 차, 대표 2026-12-14): 보일 값·어디서 왔나·진단에서 채운 처음 값 */ acc: { list: AccMark[]; from: "saved" | "suggest" | "none"; suggested: AccMark[]; /** 상품화 앱 지금 값(마지막으로 읽은 것) */ sp: AccMark[]; /** 그림 차형(차량 차형, 없으면 차종 이름으로, 모닝 = 해치백) */ body: BodyType } | null };
+export type WorkReportView = { /** 사진 딱지(대표 2026-12-14): 사진 경로 → 공정·알아낸 방법(수리 사진 기록과 같은 계산) */ tags: Record<string, { stage: Stage; how: PhotoHow }>; locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string; stage: Stage }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null; /** 교환/판금 부위 체크(테크베이 차, 대표 2026-12-14): 보일 값·어디서 왔나·진단에서 채운 처음 값 */ acc: { list: AccMark[]; from: "saved" | "suggest" | "none"; suggested: AccMark[]; /** 상품화 앱 지금 값(마지막으로 읽은 것) */ sp: AccMark[]; /** 그림 차형(차량 차형, 없으면 차종 이름으로, 모닝 = 해치백) */ body: BodyType; /** 판금/도색 묶음 없는 주문: 칸 비활성 */ off: boolean } | null };
 
 export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportView> {
   const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model, bodyType: vehicle.bodyType }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
@@ -119,8 +119,19 @@ export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportVi
     spOn: cfg.spSend && src.techbay,
     needResult: cfg.needResult && src.techbay,
     updatedAt: row?.updatedAt.toISOString() ?? null,
-    acc: src.techbay ? { ...(await accOf(db, roId, cfg.acc, row?.acc ?? null)), body: bodyOf(ro, (await loadBasis(db)).bodyWords) } : null,
+    acc: src.techbay ? await accView(db, roId, cfg.acc, row?.acc ?? null, bodyOf(ro, (await loadBasis(db)).bodyWords)) : null,
   };
+}
+
+/**
+ * 교환/판금 칸: 상품화 앱처럼 판금/도색 묶음이 있는 주문만 쓴다. 없으면 칸은 두고 비활성(대표 2026-12-14 "숨기지 말고 비활성만").
+ * 아직 상품화 앱을 안 읽은 주문은 쓸 수 있게 둔다
+ */
+async function accView(db: Db, roId: string, rule: AccRule, saved: AccMark[] | null, body: BodyType) {
+  const o = await techbayOrderOfRo(db, roId);
+  const off = (o?.payload as { live?: { report?: { painting?: boolean } } } | null)?.live?.report?.painting === false;
+  if (off) return { list: [], from: "none" as const, suggested: [], sp: [], body, off };
+  return { ...(await accOf(db, roId, rule, saved)), body, off };
 }
 
 /** 교환/판금 보일 값: 우리 앱에 저장한 값 → 진단 줄 작업 체크(설정 › 작업장 태블릿 › 결과보고서 교환/판금). 상품화 앱 값은 다른 곳 알림용 */

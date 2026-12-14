@@ -177,10 +177,11 @@ export function mediaUrls(media: unknown, max = 40): string[] {
 }
 /** 사진 칸 모양(값은 빼고 이름·종류만): 주소를 못 찾았을 때 감사 로그로 남겨 다음에 맞춘다 */
 export const mediaShape = (m: unknown): string => (m && typeof m === "object" ? Object.entries(m as Record<string, unknown>).map(([k, v]) => `${k}:${Array.isArray(v) ? "array" : typeof v}`).join(",") : typeof m);
-export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[]; memo?: string; images?: string[]; /** 결과보고서 전체 사진의 파일 번호 */ wholeMedia?: ResultMedia[]; /** 교환/판금 부위 체크(result.accident_repairs, 대표 2026-12-14) */ acc?: { part: string; repair: "exchange" | "weld" }[] };
+export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[]; memo?: string; images?: string[]; /** 결과보고서 전체 사진의 파일 번호 */ wholeMedia?: ResultMedia[]; /** 교환/판금 부위 체크(result.accident_repairs, 대표 2026-12-14) */ acc?: { part: string; repair: "exchange" | "weld" }[]; /** 판금/도색 묶음(type painting)이 있나: 상품화 앱은 이때만 교환/판금 칸을 보인다 */ painting?: boolean };
 export function resultCounts(det: Record<string, unknown>): ResultCounts {
   const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [], items: [] };
   const groups = Array.isArray(det.groups) ? (det.groups as unknown[]) : [];
+  if (groups.length) out.painting = groups.some((g) => !!g && typeof g === "object" && (g as Record<string, unknown>).type === "painting");
   for (const g of groups) {
     const gr = g && typeof g === "object" ? (g as Record<string, unknown>) : {};
     const items = Array.isArray(gr.items) ? (gr.items as unknown[]) : [];
