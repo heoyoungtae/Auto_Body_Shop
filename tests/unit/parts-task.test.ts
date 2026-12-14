@@ -4,6 +4,7 @@ import {
   cellStat,
   noEval,
   buildCells,
+  rscPuttySkip,
   cellSummary,
   DEFAULT_PARTS_TASK,
   learn,
@@ -373,6 +374,16 @@ describe("판 줄 오판 바로잡기(대표 2026-12-14 180두8049)", () => {
       expect(buildCells(req, DEFAULT_PARTS_TASK).some((c) => c.part === "앞범퍼" && c.process === "putty")).toBe(true);
       expect(buildCells(req, { ...DEFAULT_PARTS_TASK, partNoPutty: true }).some((c) => c.part === "앞범퍼" && c.process === "putty")).toBe(false);
       expect(buildCells([...req, line("d", "앞범퍼 판금", "sheet", "SHT-f_bumper", 30, "f_bumper")], { ...DEFAULT_PARTS_TASK, partNoPutty: true }).some((c) => c.part === "앞범퍼" && c.process === "putty")).toBe(true);
+    });
+    it("119조2813 관제를 따름: 관제에 앞범퍼 칸은 있고 샌딩이 없으면 샌딩 칸을 만들지 않음, 관제에 샌딩이 있거나 판금이 있으면 둠", () => {
+      const exp = ["앞범퍼|detach", "앞범퍼|parts", "앞범퍼|putty", "앞범퍼|paint", "앞범퍼|assemble"];
+      const rsc = ["앞범퍼|detach", "앞범퍼|parts", "앞범퍼|paint", "앞범퍼|assemble"];
+      expect([...rscPuttySkip(exp, rsc, DEFAULT_PARTS_TASK)]).toEqual(["앞범퍼|putty"]);
+      expect(rscPuttySkip(exp, [...rsc, "앞범퍼|putty"], DEFAULT_PARTS_TASK).size).toBe(0);
+      expect(rscPuttySkip([...exp, "앞범퍼|sheet"], rsc, DEFAULT_PARTS_TASK).size).toBe(0);
+      expect(rscPuttySkip(exp, ["차체|paint"], DEFAULT_PARTS_TASK).size).toBe(0);
+      expect(rscPuttySkip(exp, rsc, { puttyByRsc: false }).size).toBe(0);
+      expect(rscPuttySkip(exp.filter((k) => k !== "앞범퍼|parts"), rsc, DEFAULT_PARTS_TASK).size).toBe(0);
     });
   });
 });

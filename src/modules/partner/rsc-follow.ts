@@ -19,7 +19,7 @@ import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
 import { RscError, RscLoginBlocked, RscShapeError, type RscDetail } from "./rsc";
 import { pickRscCar, planFollow, type FollowStep } from "./rsc-follow-rules";
-import { cellKey, planFollowParts, RSC_TASK_KEY, rscNameOfProc, rscProc, withMoved } from "@/modules/repair/parts-task";
+import { cellKey, planFollowParts, RSC_TASK_KEY, rscNameOfProc, rscProc, rscPuttySkip, withMoved } from "@/modules/repair/parts-task";
 import { followBackfilled, followCache, followMissing, followOpts, followState, techbayRoIds, type FollowCache, type FollowOpts, type FollowState, type MissingCar } from "./rsc-follow-state";
 import { createHash } from "node:crypto";
 import { loadSync, workNow } from "./sync-timing";
@@ -219,7 +219,10 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   const dead = unknown.length || !tasks.length ? [] : steps.filter((x) => x.rscTaskId != null && !taskIds.has(x.rscTaskId));
   const exp = drops.length || dead.length ? ((await expectedCells(db, [car.roId], ptCfg)).get(car.roId) ?? null) : null;
   // 파츠 어긋남(대표 2026-12-14): 같은 작업을 관제가 다른 파츠로 갖고 있으면 그 관제 칸이 실제 작업이다 → 우리 칸은 앱만으로 따로 두지 않는다
-  const covered = exp ? withMoved(tasks.filter((t) => RSC_TASK_KEY[t.name]).map((t) => cellKey(t.partName, RSC_TASK_KEY[t.name])), exp).covered : new Set<string>();
+  const rscKeys = tasks.filter((t) => RSC_TASK_KEY[t.name]).map((t) => cellKey(t.partName, RSC_TASK_KEY[t.name]));
+  const covered = exp ? withMoved(rscKeys, exp).covered : new Set<string>();
+  // 교환한 파츠 샌딩은 관제를 따름(대표 2026-12-15 119조2813): 관제에 그 파츠 샌딩이 없으면 앱만으로 남기지 않는다
+  if (exp) for (const k of rscPuttySkip(exp, rscKeys, ptCfg)) covered.add(k);
   // 같은 요청 줄(대표 2026-12-14 전수 점검): 다른 이름의 관제 칸이 같은 작업으로 이 칸의 견적 줄을 모두 이었으면 그 관제 칸이 실제 작업 → 앱만으로 따로 두지 않음(예: 앞범퍼(클래딩) 탈부착 = 관제 가니쉬 탈착)
   const req = ptCfg.stats.byLine !== false && (drops.length || dead.length) ? await rscReqLines(db, steps.map((y) => ({ rscTaskId: y.rscTaskId, wo: car.woId })), [{ id: car.woId, ro: car.roId }]) : new Map<number, string[]>();
   const byLine = (x: { id?: string; part: string | null; process: string; lineIds?: string[] | null }) =>

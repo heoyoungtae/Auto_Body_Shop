@@ -10,7 +10,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { notifyRole } from "@/modules/platform/notify";
 import { UserError } from "@/modules/platform/errors";
-import { DEFAULT_AHEAD, type AheadCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, withMoved, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, buildCells, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
+import { DEFAULT_AHEAD, type AheadCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, withMoved, rscPuttySkip, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, buildCells, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
 import { processLabel, workKind, type Process } from "./work-rules";
 import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 
@@ -86,6 +86,7 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     useLearned: d.useLearned === true,
     doorCatch: d.doorCatch !== false,
     partNoPutty: d.partNoPutty === true,
+    puttyByRsc: d.puttyByRsc !== false,
     stats: { ...DEFAULT_CELL_STATS, ...Object.fromEntries(Object.entries((d.stats ?? {}) as Record<string, unknown>).filter(([k, v]) => k in DEFAULT_CELL_STATS && typeof v === "boolean")) },
   };
 }
@@ -104,21 +105,21 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; paintDetach?: string[]; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean; useLearned?: boolean; doorCatch?: boolean; partNoPutty?: boolean }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; paintDetach?: string[]; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean; useLearned?: boolean; doorCatch?: boolean; partNoPutty?: boolean; puttyByRsc?: boolean }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
   const tasks = Object.fromEntries(Object.entries(input.tasks).map(([k, v]) => [k, PART_TASKS.filter((p) => v.includes(p))] as const).filter(([, v]) => v.length));
   const hours = input.hours ?? cur.hours;
   if (hours.on && (hours.end <= hours.start || (hours.breakStart && hours.breakEnd && (hours.breakEnd <= hours.breakStart || hours.breakStart < hours.start || hours.breakEnd > hours.end)))) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤, 휴게는 업무 시간 안)");
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, paintDetach: input.paintDetach ?? cur.paintDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned, doorCatch: input.doorCatch ?? cur.doorCatch, partNoPutty: input.partNoPutty ?? cur.partNoPutty });
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, paintDetach: input.paintDetach ?? cur.paintDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned, doorCatch: input.doorCatch ?? cur.doorCatch, partNoPutty: input.partNoPutty ?? cur.partNoPutty, puttyByRsc: input.puttyByRsc ?? cur.puttyByRsc });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, paintDetach: cur.paintDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned, doorCatch: cur.doorCatch, partNoPutty: cur.partNoPutty }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, paintDetach: next.paintDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned, doorCatch: next.doorCatch, partNoPutty: next.partNoPutty } });
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, paintDetach: cur.paintDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned, doorCatch: cur.doorCatch, partNoPutty: cur.partNoPutty, puttyByRsc: cur.puttyByRsc }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, paintDetach: next.paintDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned, doorCatch: next.doorCatch, partNoPutty: next.partNoPutty, puttyByRsc: next.puttyByRsc } });
   // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
   if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds) || cur.panelBody !== next.panelBody || cur.useLearned !== next.useLearned || JSON.stringify(cur.parts) !== JSON.stringify(next.parts))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
   // 칸 만드는 규칙이 바뀌면 진행 중인 테크베이 차의 시작 전 칸을 저절로 다시 맞춘다(대표 2026-12-14). 시작한 칸은 그대로
-  const rulesOf = (c: PartsTaskCfg) => JSON.stringify([c.parts, c.tasks, c.panelBody, c.useLearned, c.small, c.bodyDetach, c.paintDetach, c.doorCatch, c.partNoPutty, c.useLearned ? c.learned : null, c.minSamples]);
+  const rulesOf = (c: PartsTaskCfg) => JSON.stringify([c.parts, c.tasks, c.panelBody, c.useLearned, c.small, c.bodyDetach, c.paintDetach, c.doorCatch, c.partNoPutty, c.puttyByRsc, c.useLearned ? c.learned : null, c.minSamples]);
   if (rulesOf(cur) !== rulesOf(next)) return realignCells(db, actor.id, now);
   return null;
 }
@@ -474,7 +475,11 @@ export async function missingRuleCells(db: Db, now = new Date()): Promise<Missin
     const have = new Set(own.map((x) => cellKey(x.part, x.process)));
     const drafts = buildCells(lines.filter((l) => l.estimateId === w.est).map((l) => ({ ...l, key: keys.get(l.id) ?? "-" })), cfg);
     // 관제가 같은 작업을 다른 파츠로 가진 칸(파츠 어긋남)은 되살리지 않는다
-    const { covered } = withMoved(own.filter((x) => x.rscTaskId != null).map((x) => cellKey(x.part, x.process)), new Set(drafts.map((d) => cellKey(d.part, d.process))));
+    const rscKeys = own.filter((x) => x.rscTaskId != null).map((x) => cellKey(x.part, x.process));
+    const draftKeys = new Set(drafts.map((d) => cellKey(d.part, d.process)));
+    const { covered } = withMoved(rscKeys, draftKeys);
+    // 교환한 파츠 샌딩은 관제를 따름(대표 2026-12-15 119조2813): 관제에 그 파츠 샌딩이 없으면 빠진 칸이 아니다
+    for (const k of rscPuttySkip(draftKeys, rscKeys, cfg)) covered.add(k);
     // 같은 요청 줄을 다른 이름의 관제 칸이 같은 작업으로 모두 이었으면 그 관제 칸이 실제 작업(대표 2026-12-14 전수 점검)
     if (cfg.stats.byLine !== false && own.some((y) => y.rscTaskId != null)) {
       const { rscReqLines } = await import("./rsc-part-tags");
