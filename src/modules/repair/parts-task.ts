@@ -157,7 +157,7 @@ export type PartsTaskCfg = {
   useLearned: boolean;
   /** 도어 한판 도장이면 견적에 캐치 줄이 없어도 도어캐치 탈착·부착 칸(대표 2026-12-14 전수 점검: 도어 도장 견적은 늘 캐치를 뗌) */
   doorCatch: boolean;
-  /** 교환한 파츠의 도장에는 샌딩 칸을 두지 않는다(대표 2026-12-14 119조2813: 새 부품은 샌딩 없음) */
+  /** 교환한 파츠의 도장에는 샌딩 칸을 두지 않는다(119조2813). 처음 값 끔: 브라켓 같은 작은 부품만 교환하고 범퍼는 샌딩한 차가 많음(전수 점검 2차, 관제만 샌딩 8→16) */
   partNoPutty: boolean;
 };
 /**
@@ -240,7 +240,7 @@ export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rsc
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, paintDetach: ["앞범퍼", "뒷범퍼"], stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, doorCatch: true, partNoPutty: true };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, paintDetach: ["앞범퍼", "뒷범퍼"], stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, doorCatch: true, partNoPutty: false };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 /** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */
@@ -305,7 +305,7 @@ export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
     for (const l of doors) if (!caught.has(l.key)) for (const p of ["detach", "assemble"] as Process[]) add("도어캐치", p, l, 0);
   }
   // 교환한 파츠(부품 칸, 판금 없음)의 도장은 샌딩 없음(대표 2026-12-14 119조2813)
-  if (cfg.partNoPutty !== false)
+  if (cfg.partNoPutty === true)
     for (const c of [...by.values()]) if (c.process === "parts" && c.part && c.part !== BODY_PART && !by.has(`${c.part}|sheet`)) by.delete(`${c.part}|putty`);
   // 도장할 때 떼는 파츠(설정, 대표 2026-12-14 62모6971): 탈부착 줄이 없어도 부분 도장까지 떼고 칠하므로 탈착·부착 칸(표준 시간 0, 도장 줄에 이음)
   const hadOff = new Set([...by.values()].filter((c) => c.process === "detach").map((c) => c.part));
