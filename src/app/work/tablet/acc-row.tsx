@@ -17,7 +17,8 @@ export function AccRow({ list, from, suggested, sp, done, off, locked, small, bo
   const changed = from === "suggest" ? !accSame(list, suggested) : false;
   const count = (r: AccRepair) => list.filter((m) => m.repair === r).length;
   // 상품화 앱과 다른 부위(대표 2026-12-14 "잘못되어 있으면 확인하고 수정할 수 있게 경고")
-  const diff = accDiff(list, sp);
+  // 상품화 앱에 아무 표시도 없으면 다르다고 알리지 않는다(대표 2026-12-14)
+  const diff = sp.length ? accDiff(list, sp) : [];
   return (
     <section className={`rounded-xl ${small ? "p-2.5" : "p-3"} ${off ? "opacity-45" : ""}`} style={{ border: "1px solid var(--line)" }} aria-label="교환/판금" aria-disabled={off || undefined}>
       <div className="mb-1 flex flex-wrap items-center gap-2">
