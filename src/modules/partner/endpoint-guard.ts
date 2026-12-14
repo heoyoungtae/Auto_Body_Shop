@@ -182,18 +182,20 @@ export async function diagnose(db: Db, sys: Sys, opt: { f?: F; look?: (h: string
   // ② 이름 찾기 ③ 두드려 보기(옮김 안내)
   const dns = await dnsOk(cur.base, ctx.look);
   rows.push({ step: "주소 이름", ok: dns, msg: dns ? `${new URL(cur.base).hostname} 있음` : `${new URL(cur.base).hostname} 을(를) 찾을 수 없습니다(주소가 없어짐)` });
-  const probeUrl = sys === "tb" ? cur.base + fillPath(cur.paths.list) : cur.base + cur.paths.login;
-  const k = dns ? await knock(ctx.f, probeUrl) : null;
+  // 두드려 보는 경로는 GET 으로 읽는 곳이어야 한다. 관제 로그인(/api/auth/login)은 POST 만 받아 GET 에는 늘 404 로 답하므로
+  // 그것으로 보면 멀쩡한데도 '경로가 바뀜'으로 잘못 멈춘다(2026-12-14 실제 확인: GET 로그인 404, GET 차 목록 401). 관제는 차 목록으로 본다.
+  const probeKey = sys === "tb" ? "list" : "search";
+  const probeSuffix = fillPath(cur.paths[probeKey]);
+  const k = dns ? await knock(ctx.f, cur.base + probeSuffix) : null;
   let redirectBase: string | null = null;
   if (k?.location && k.status >= 300 && k.status < 400) {
-    const suffix = sys === "tb" ? fillPath(cur.paths.list) : cur.paths.login;
     const loc = new URL(k.location);
-    redirectBase = sys === "tb" ? (loc.pathname.endsWith(suffix) ? cleanBase(loc.origin + loc.pathname.slice(0, -suffix.length)) : null) : loc.pathname === suffix ? loc.origin : null;
+    redirectBase = sys === "tb" ? (loc.pathname.endsWith(probeSuffix) ? cleanBase(loc.origin + loc.pathname.slice(0, -probeSuffix.length)) : null) : loc.pathname === probeSuffix ? loc.origin : null;
     rows.push({ step: "응답", ok: false, msg: `다른 곳으로 옮겼다는 안내(${k.status}): ${loc.origin}` });
   } else if (!dns) {
     /* 위에서 적음 */
   } else if (!k) rows.push({ step: "응답", ok: false, msg: "서버가 답하지 않습니다(서버 멈춤이거나 주소가 바뀜)" });
-  else if (k.status === 404) rows.push({ step: "응답", ok: false, msg: `${sys === "tb" ? "주문 목록" : "로그인"} 경로가 없습니다(404, 주소나 경로가 바뀜)` });
+  else if (k.status === 404) rows.push({ step: "응답", ok: false, msg: `${PATH_INFO[sys][probeKey]?.label ?? probeKey} 경로가 없습니다(404, 주소나 경로가 바뀜)` });
   else if (k.status >= 500) rows.push({ step: "응답", ok: null, msg: `서버 오류(${k.status}). 주소 문제는 아닙니다(잠시 뒤 다시)` });
   else rows.push({ step: "응답", ok: true, msg: `서버가 답함(${k.status})` });
   let baseDead = !dns || !k || !!redirectBase;
@@ -208,9 +210,9 @@ export async function diagnose(db: Db, sys: Sys, opt: { f?: F; look?: (h: string
     rows.push({ step: "화면 프로그램", ok: false, msg: e instanceof Error ? e.message.slice(0, 120) : "읽지 못함" });
   }
   const missing = bundle ? missingPaths(sys, cur.paths, bundle.paths) : [];
-  // 목록(관제는 로그인) 경로가 404: 프로그램이 다른 데이터 주소를 쓰면 주소가 바뀐 것, 같은 주소면 경로가 바뀐 것
+  // 목록(관제는 차 목록) 경로가 404: 프로그램이 다른 데이터 주소를 쓰면 주소가 바뀐 것, 같은 주소면 경로가 바뀐 것
   if (listGone && sys === "tb" && bundle && bundle.bases.length && !bundle.bases.includes(cur.base)) baseDead = true;
-  if (listGone && !baseDead) nf.push(sys === "tb" ? "list" : "login");
+  if (listGone && !baseDead) nf.push(probeKey);
   if (bundle) rows.push({ step: "경로", ok: !missing.length, msg: missing.length ? `프로그램에 없는 경로: ${missing.map((m) => PATH_INFO[sys][m]?.label ?? m).join(", ")}` : `우리가 쓰는 경로 ${Object.keys(cur.paths).length}개 모두 있음` });
 
   // 새 주소 후보: 옮김 안내 먼저, 없으면 프로그램 파일에 적힌 데이터 주소(지금과 다른 것이 딱 하나일 때)

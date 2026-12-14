@@ -140,4 +140,23 @@ describe("주소 바뀜 자동 대처", () => {
     expect((await loadEp(db)).tb.api).toBe(`${NEW}/reconditioning`);
     await expect(endpointSave(db, owner(), { ...base, tbApi: "", tbPaths: { order: "/orders/" } })).rejects.toThrow(/칸/);
   });
+  it("관제: 로그인 경로는 POST 만 받아 GET 에 404 여도 경로가 바뀐 것으로 보지 않는다(2026-12-14 오판)", async () => {
+    const RSC = "https://reconditioning-shop-control.prnd.co.kr";
+    const js = "a.post(`/auth/login`);a.get(`/vehicles/search`);a.get(`/vehicles/${t}`);a.get(`/admin/locations`);a.post(`/movements`);a.get(`/parts/${t}/next-locations`);a.patch(`/parts/${t}/tasks/${e}`);a.post(`/parts/${t}/unclaim`);a.get(`/kanban`);a.get(`/admin/auth/me`);";
+    const f = (async (url: string) => {
+      const u = String(url);
+      if (u.startsWith("https://www.google.com")) return new Response(null, { status: 204 });
+      if (u === `${RSC}/assets/index-x.js`) return new Response(js, { status: 200 });
+      if (u.startsWith(`${RSC}/api/`)) return new Response("{}", { status: u.includes("/api/auth/login") ? 404 : 401 });
+      if (u.startsWith(RSC)) return new Response('<script type="module" src="/assets/index-x.js"></script>', { status: 200, headers: { "Content-Type": "text/html" } });
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+    const r = await diagnose(db, "rsc", { f, look: look([]), now, reason: "scan" });
+    expect(r.verdict, JSON.stringify(r.rows)).toBe("주소·경로 그대로");
+    expect((await loadEpState(db)).rsc?.held ?? null).toBeNull();
+    // 차 목록 경로가 정말 없어지면(404) 그때는 알아챈다
+    const gone = (async (url: string) => (String(url).includes("/api/vehicles/search") ? new Response("{}", { status: 404 }) : f(url))) as unknown as typeof fetch;
+    const r2 = await diagnose(db, "rsc", { f: gone, look: look([]), now });
+    expect(r2.verdict).toMatch(/경로가 바뀐 것 같습니다\(차 목록\)/);
+  });
 });
