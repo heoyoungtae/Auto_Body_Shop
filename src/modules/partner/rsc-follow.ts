@@ -18,7 +18,7 @@ import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
 import { RscError, RscLoginBlocked, RscShapeError, type RscDetail } from "./rsc";
 import { pickRscCar, planFollow, type FollowStep } from "./rsc-follow-rules";
-import { cellKey, planFollowParts, rscNameOfProc, rscProc } from "@/modules/repair/parts-task";
+import { cellKey, planFollowParts, RSC_TASK_KEY, rscNameOfProc, rscProc, withMoved } from "@/modules/repair/parts-task";
 import { followBackfilled, followCache, followMissing, followOpts, followState, techbayRoIds, type FollowCache, type FollowOpts, type FollowState, type MissingCar } from "./rsc-follow-state";
 import { createHash } from "node:crypto";
 import { loadSync, workNow } from "./sync-timing";
@@ -217,7 +217,9 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   // 관제에서 짝지은 작업이 지워진 칸(시작·끝난 칸 포함): 짝을 풀고 우리 규칙 칸이면 앱만으로, 공장장에게 한 번 알린다
   const dead = unknown.length || !tasks.length ? [] : steps.filter((x) => x.rscTaskId != null && !taskIds.has(x.rscTaskId));
   const exp = drops.length || dead.length ? ((await expectedCells(db, [car.roId], ptCfg)).get(car.roId) ?? null) : null;
-  const ours = (x: { part: string | null; process: string }) => !exp || exp.has(cellKey(x.part, x.process));
+  // 파츠 어긋남(대표 2026-12-14): 같은 작업을 관제가 다른 파츠로 갖고 있으면 그 관제 칸이 실제 작업이다 → 우리 칸은 앱만으로 따로 두지 않는다
+  const covered = exp ? withMoved(tasks.filter((t) => RSC_TASK_KEY[t.name]).map((t) => cellKey(t.partName, RSC_TASK_KEY[t.name])), exp).covered : new Set<string>();
+  const ours = (x: { part: string | null; process: string }) => !exp || (exp.has(cellKey(x.part, x.process)) && !covered.has(cellKey(x.part, x.process)));
   for (const x of dead) {
     if (drops.includes(x.id) && !(ptCfg.appOnly && ours(x))) continue; // 아래에서 지움
     const local = ptCfg.appOnly && ours(x);

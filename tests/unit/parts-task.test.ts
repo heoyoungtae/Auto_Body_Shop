@@ -12,6 +12,9 @@ import {
   rulePart,
   namedLines,
   cellKey,
+  partOf,
+  pairMoved,
+  withMoved,
   type LearnSample,
 } from "@/modules/repair/parts-task";
 
@@ -262,5 +265,29 @@ describe("칸 통계·평가 구분(대표 2026-12-07)", () => {
     expect(cellStat({ part: "가니쉬", process: "detach", rscTaskId: 6 }, ["part"], undefined, ["detach"]).stat).toBe("rsc_only");
     expect(cellStat({ part: "차체", process: "detach" }, [], { follow: false, common: true, rscOnly: true }).stat).toBeNull();
     expect(noEval({ stat: "follow" }) && noEval({ stat: "rsc_only" }) && !noEval({ stat: "common" })).toBe(true);
+  });
+});
+
+describe("판 줄 오판 바로잡기(대표 2026-12-14 180두8049)", () => {
+  const learned = { ...DEFAULT_PARTS_TASK.learned, parts: { r_r_door: { part: "도어캐치", n: 9, share: 80 }, "r_r_door:garnish": { part: "차체", n: 9, share: 90 } } };
+  it("판 줄은 배운 짝과 상관없이 차체, 작은 부품 줄은 배운 짝", () => {
+    const cfg = { ...DEFAULT_PARTS_TASK, learned };
+    expect(partOf("r_r_door", cfg)).toEqual({ part: "차체", from: "rule" });
+    expect(partOf("r_r_door:garnish", cfg).from).toBe("learned");
+    expect(partOf("r_r_door", { ...cfg, panelBody: false }).part).toBe("도어캐치");
+    expect(partOf("r_r_door", { ...cfg, parts: { r_r_door: "가니쉬" } }).part).toBe("가니쉬");
+  });
+  it("같은 작업을 다른 파츠로 적은 관제 칸은 실제 작업(파츠 어긋남)", () => {
+    const exp = new Set(["도어캐치|sheet", "도어캐치|paint", "가니쉬|parts", "차체|detach"]);
+    const rsc = ["차체|sheet", "차체|paint", "차체|putty", "차체|detach", "도어캐치|detach"];
+    const m = pairMoved(rsc, exp);
+    expect(m.get("차체|sheet")).toBe("도어캐치|sheet");
+    expect(m.get("차체|paint")).toBe("도어캐치|paint");
+    expect(m.has("차체|putty")).toBe(false);
+    expect(m.has("도어캐치|detach")).toBe(false);
+    const w = withMoved(rsc, exp);
+    expect(w.expected.has("차체|sheet")).toBe(true);
+    expect(w.covered.has("도어캐치|sheet")).toBe(true);
+    expect(w.covered.has("가니쉬|parts")).toBe(false);
   });
 });

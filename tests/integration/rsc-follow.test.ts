@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { appUser, auditLog, estimateLine, notification, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
+import { appConfig, appUser, auditLog, estimateLine, notification, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
 import { createWorkOrder, workBoard } from "@/modules/repair/work";
 import { rscSettings } from "@/modules/partner/rsc-service";
 import { rscFollowRestore, rscFollowTick } from "@/modules/partner/rsc-follow";
@@ -15,7 +15,7 @@ import { rscDetailOf } from "@/modules/partner/rsc";
 import { runReport } from "@/modules/report/run";
 import { customPeriod } from "@/modules/report/period";
 import { techbayResultMedia } from "@/modules/partner/service";
-import { droppedReport, matchReport, missingRuleCells, restoreRuleCells } from "@/modules/repair/parts-task-store";
+import { droppedReport, matchReport, missingRuleCells, refreshCellStats, restoreRuleCells } from "@/modules/repair/parts-task-store";
 import { storeFile } from "@/modules/platform/storage";
 import { approvedRepair, PNG } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -284,5 +284,24 @@ describe("관제 따라 공정 진행", () => {
     expect(fetched).toBe(0);
     expect(got.type).toBe("image/png");
     expect(got.bytes.length).toBeGreaterThan(0);
+  });
+  it("판 줄 오판(대표 2026-12-14 180두8049): 배운 짝이 판 줄을 도어캐치로 보내도 차체 판금은 관제만이 아니다", async () => {
+    const { roId, estimateId } = await approvedRepair(db, ids, now);
+    await db.update(estimateLine).set({ approved: false }).where(eq(estimateLine.estimateId, estimateId));
+    const [l0] = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, estimateId)).limit(1);
+    const [sh] = await db.update(estimateLine).set({ category: "sheet", name: "조수석 뒷도어 판금(경)", laborCode: null, damageId: null, approved: true }).where(eq(estimateLine.id, l0.id)).returning();
+    // 배운 짝: 판 줄 열쇠 "-" → 도어캐치(오판)
+    await db.insert(appConfig).values({ key: "work.parts_task", data: { learned: { parts: { "-": { part: "도어캐치", n: 9, share: 80 } }, tasks: {}, at: null, cars: 9 } } }).onConflictDoUpdate({ target: appConfig.key, set: { data: { learned: { parts: { "-": { part: "도어캐치", n: 9, share: 80 } }, tasks: {}, at: null, cars: 9 } } } });
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    await db.delete(workStep).where(eq(workStep.workOrderId, wo.id));
+    await db.update(workOrder).set({ mode: "parts", status: "working" }).where(eq(workOrder.id, wo.id));
+    const [cell] = await db.insert(workStep).values({ workOrderId: wo.id, seq: 1, process: "sheet", part: "차체", lineIds: [sh.id], rscTaskId: 901 }).returning();
+    await refreshCellStats(db, wo.id);
+    expect((await db.select().from(workStep).where(eq(workStep.id, cell.id)))[0].stat).toBeNull();
+    // 판 줄도 배운 짝을 쓰게 해도(설정 끔) 파츠 어긋남으로 실제 작업
+    await db.update(appConfig).set({ data: { panelBody: false, learned: { parts: { "-": { part: "도어캐치", n: 9, share: 80 } }, tasks: {}, at: null, cars: 9 } } }).where(eq(appConfig.key, "work.parts_task"));
+    await refreshCellStats(db, wo.id);
+    expect((await db.select().from(workStep).where(eq(workStep.id, cell.id)))[0].stat).toBeNull();
+    await db.delete(appConfig).where(eq(appConfig.key, "work.parts_task"));
   });
 });

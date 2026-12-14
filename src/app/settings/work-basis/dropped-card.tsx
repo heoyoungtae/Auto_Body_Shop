@@ -13,16 +13,16 @@ const cellName = (s: string) => {
   return `${s.slice(0, i)} ${processLabel(s.slice(i + 1))}`;
 };
 
-export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; canEdit: boolean; m: { days: number; cars: MatchCar[]; byProc: Record<string, { match: number; app: number; rsc: number }>; pairs: { app: string; rsc: string; process: string; cars: number }[] }; d: { rows: DroppedRow[] } }) {
+export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; canEdit: boolean; m: { days: number; cars: MatchCar[]; byProc: Record<string, { match: number; app: number; rsc: number; moved: number }>; pairs: { app: string; rsc: string; process: string; cars: number }[] }; d: { rows: DroppedRow[] } }) {
   const procs = PART_TASKS.filter((p) => m.byProc[p]);
-  const sum = procs.reduce((a, p) => ({ match: a.match + m.byProc[p].match, app: a.app + m.byProc[p].app, rsc: a.rsc + m.byProc[p].rsc }), { match: 0, app: 0, rsc: 0 });
-  const all = sum.match + sum.app + sum.rsc;
+  const sum = procs.reduce((a, p) => ({ match: a.match + m.byProc[p].match, app: a.app + m.byProc[p].app, rsc: a.rsc + m.byProc[p].rsc, moved: a.moved + (m.byProc[p].moved ?? 0) }), { match: 0, app: 0, rsc: 0, moved: 0 });
+  const all = sum.match + sum.app + sum.rsc + sum.moved;
   const pct = (n: number) => (all ? `${Math.round((n / all) * 100)}%` : "-");
-  const odd = m.cars.filter((c) => c.app.length || c.rsc.length);
+  const odd = m.cars.filter((c) => c.app.length || c.rsc.length || c.moved?.length);
   return (
     <Card id="rsc-match" title={`칸 일치 기록 (최근 ${m.days}일, 테크베이 차 ${m.cars.length}대)`} help={{ kind: "panel", id: "set.wbMatch" }}>
       <p className="text-sm">
-        일치 <b>{sum.match}</b> ({pct(sum.match)}) · <span style={{ color: "#a78bfa" }}>◥</span> 앱만 <b>{sum.app}</b> ({pct(sum.app)}) · <span style={{ color: "#22d3ee" }}>◤</span> 관제만 <b>{sum.rsc}</b> ({pct(sum.rsc)})
+        일치 <b>{sum.match}</b> ({pct(sum.match)}) · 파츠 어긋남 <b>{sum.moved}</b> ({pct(sum.moved)}) · <span style={{ color: "#a78bfa" }}>◥</span> 앱만 <b>{sum.app}</b> ({pct(sum.app)}) · <span style={{ color: "#22d3ee" }}>◤</span> 관제만 <b>{sum.rsc}</b> ({pct(sum.rsc)})
       </p>
       {procs.length > 0 && (
         <table className="mt-2 w-full text-sm">
@@ -30,6 +30,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
             <tr className="text-left text-[var(--muted)]">
               <th className="py-1 pr-2 font-medium">작업</th>
               <th className="py-1 pr-2 font-medium">일치</th>
+              <th className="py-1 pr-2 font-medium">파츠 어긋남</th>
               <th className="py-1 pr-2 font-medium">앱만</th>
               <th className="py-1 font-medium">관제만</th>
             </tr>
@@ -39,6 +40,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
               <tr key={p} className="border-t border-[var(--line)] even:bg-[var(--zebra)]">
                 <td className="py-1 pr-2">{processLabel(p)}</td>
                 <td className="py-1 pr-2 tabular-nums">{m.byProc[p].match}</td>
+                <td className="py-1 pr-2 tabular-nums">{m.byProc[p].moved ?? 0}</td>
                 <td className="py-1 pr-2 tabular-nums">{m.byProc[p].app}</td>
                 <td className="py-1 tabular-nums">{m.byProc[p].rsc}</td>
               </tr>
@@ -46,7 +48,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
           </tbody>
         </table>
       )}
-      <h3 className="mt-4 text-sm font-semibold">짝 의심 (같은 작업이 앱만·관제만으로 갈림)</h3>
+      <h3 className="mt-4 text-sm font-semibold">짝 의심 (같은 작업을 우리와 관제가 다른 파츠로 적음)</h3>
       {m.pairs.length ? (
         <ul className="mt-1 space-y-0.5 text-sm">
           {m.pairs.slice(0, 30).map((p, i) => (
@@ -68,7 +70,9 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
                   <td className="whitespace-nowrap py-1 pr-2">{c.plate ?? c.docNo}</td>
                   <td className="py-1 pr-2 text-[var(--muted)]">일치 {c.match}</td>
                   <td className="py-1 pr-2">{c.app.length ? `앱만: ${c.app.map(cellName).join(", ")}` : ""}</td>
-                  <td className="py-1">{c.rsc.length ? `관제만: ${c.rsc.map(cellName).join(", ")}` : ""}</td>
+                  <td className="py-1">
+                    {[c.rsc.length ? `관제만: ${c.rsc.map(cellName).join(", ")}` : "", c.moved?.length ? `파츠 어긋남: ${c.moved.map((x) => { const [a, b] = x.split(" ← "); return `${cellName(a)} (우리 ${b})`; }).join(", ")}` : ""].filter(Boolean).join(" · ")}
+                  </td>
                 </tr>
               ))}
             </tbody>

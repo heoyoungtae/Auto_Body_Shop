@@ -145,6 +145,11 @@ export type PartsTaskCfg = {
   appOnly: boolean;
   /** 관제만 표시(대표 2026-12-14 "앱에만처럼 관제만도"): 관제에만 있고 우리 견적으로는 생기지 않을 칸에 표시 */
   rscOnlyMark: boolean;
+  /**
+   * 판 줄은 차체로(대표 2026-12-14 180두8049 오판): 작은 부품 낱말이 없는 판 줄(도어·펜더·후드 등)은 학습과 상관없이 이름 규칙(차체, 범퍼는 범퍼).
+   * 학습은 작은 부품 줄에만 쓴다. 대표가 직접 고친 짝은 그대로 먼저
+   */
+  panelBody: boolean;
 };
 /**
  * 견적 줄 이름에 그 작업이 직접 적혔나(대표 2026-12-14 앱만 칸 기준). 탈부착 줄 = 탈착·부착, 부품(교환) 줄 = 부품, 판금 줄 = 판금, 도장 줄 = 조색/도장.
@@ -163,6 +168,34 @@ export function namedLines<L extends { category: string; name: string; laborCode
 }
 /** 견적으로 생길 칸 열쇠 '파츠|작업'(관제만 판단용). 차량전체 = 차체 */
 export const cellKey = (part: string | null, process: string) => `${part === WHOLE_CAR ? BODY_PART : (part ?? "")}|${process}`;
+/**
+ * 파츠 어긋남(대표 2026-12-14 "오판한 것을 두고 원인과 해결책"): 같은 작업이 우리 규칙엔 파츠 A로, 관제엔 파츠 B로 있으면
+ * 같은 일을 파츠만 달리 적은 것이다 → 관제 칸 B는 관제만(실제 작업 아님)이 아니라 실제 작업, 우리 칸 A는 따로 만들지 않는다.
+ * rscKeys = 관제 칸 열쇠들, expected = 우리 규칙 칸 열쇠들. 돌려줌: 관제 열쇠 → 그것이 대신한 우리 열쇠(작업마다 하나씩 짝)
+ */
+/** 파츠 어긋남으로 볼 작업: 판 일(판금·샌딩·도장)과 부품. 탈착·부착은 관제가 작은 부품을 따로 더하는 일이 많아 관제만 그대로 */
+export const MOVABLE: readonly Process[] = ["sheet", "putty", "paint", "parts"];
+export function pairMoved(rscKeys: Iterable<string>, expected: ReadonlySet<string>): Map<string, string> {
+  const rk = [...new Set(rscKeys)];
+  const have = new Set(rk);
+  const free = [...expected].filter((k) => !have.has(k));
+  const out = new Map<string, string>();
+  for (const k of rk) {
+    if (expected.has(k)) continue;
+    const proc = k.slice(k.lastIndexOf("|") + 1);
+    if (!MOVABLE.includes(proc as Process)) continue;
+    const i = free.findIndex((f) => f.slice(f.lastIndexOf("|") + 1) === proc);
+    if (i < 0) continue;
+    out.set(k, free[i]);
+    free.splice(i, 1);
+  }
+  return out;
+}
+/** 관제만 판단에 쓰는 우리 열쇠: 우리 규칙 칸 + 파츠만 어긋난 관제 칸(실제 작업). covered = 관제 칸이 대신해 따로 두지 않을 우리 칸 */
+export function withMoved(rscKeys: Iterable<string>, expected: ReadonlySet<string>) {
+  const moved = pairMoved(rscKeys, expected);
+  return { expected: new Set([...expected, ...moved.keys()]), covered: new Set(moved.values()), moved };
+}
 /**
  * 앞 공정 기준(대표 2026-12-14, 관제 차 80대·파츠 194개 기록으로 만든 관계도): 공정을 시작하려면 같은 파츠에서 끝나 있어야 할 공정.
  * 그 파츠에 있는 칸만 본다(새 부품 파츠는 판금·샌딩 칸이 없으니 도장 때 탈착·부품만). 다른 파츠는 보지 않는다(파츠끼리는 정해진 차례 없음).
@@ -197,13 +230,15 @@ export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rsc
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
+/** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */
+export const isPanelKey = (key: string) => !key.includes(":");
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {
   if (cfg.parts[key]) return { part: cfg.parts[key], from: "set" };
   const l = cfg.learned.parts[key];
-  if (l && l.n >= cfg.minSamples) return { part: l.part, from: "learned" };
+  if (l && l.n >= cfg.minSamples && !(cfg.panelBody !== false && isPanelKey(key))) return { part: l.part, from: "learned" };
   return { part: rulePart(key), from: "rule" };
 }
 export function tasksOf(part: string, kind: LineKind, cfg: PartsTaskCfg): { tasks: Process[]; from: "set" | "learned" | "rule" } {
