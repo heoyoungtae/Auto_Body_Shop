@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { appConfig, bankTx, notification, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle } from "@/db/schema";
+import { appConfig, bankTx, estimate, notification, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle, workOrder, workStep } from "@/db/schema";
 import { billPayFromTx, candidatesFor, linkTx, runMatching, unlinkTx } from "@/modules/bank/service";
 import { readSheet } from "@/modules/bank/sheet-read";
 import { hometaxFile, invoiceTodos } from "@/modules/money/tax-invoice";
@@ -408,7 +408,23 @@ describe("업체 주문 앱(테크베이)", () => {
     c = await spCompleteCheck(db, owner(), ro.id, f);
     expect(c.blockers).toEqual([]);
     expect((await loadWorkReport(db, ro.id)).spDone).toBe(false);
-    expect(await spComplete(db, owner(), ro.id, f, now)).toEqual({ sent: true });
+    // 앞 공정 기준(대표 2026-12-14 "상품화 완료에도"): 시작도 안 한 칸은 막고, 작업 중 칸은 '대신 끝내고 상품화 완료'
+    const [est] = await db.insert(estimate).values({ docNo: "ES-SP-1", repairOrderId: ro.id, kind: "general" }).returning({ id: estimate.id });
+    const [wo] = await db.insert(workOrder).values({ docNo: "WO-SP-1", repairOrderId: ro.id, estimateId: est.id, status: "working", mode: "parts" }).returning({ id: workOrder.id });
+    const [idle] = await db.insert(workStep).values({ workOrderId: wo.id, seq: 1, process: "sheet", part: "앞범퍼" }).returning({ id: workStep.id });
+    const [busy] = await db.insert(workStep).values({ workOrderId: wo.id, seq: 2, process: "paint", part: "앞범퍼", assignee: ids.tech1, startedAt: now, startedBy: ids.tech1, photos: ["report/x.jpg"] }).returning({ id: workStep.id });
+    c = await spCompleteCheck(db, owner(), ro.id, f);
+    expect(c.blockers.join()).toMatch(/시작도 안 한 작업 1개\(앞범퍼 판금/);
+    await db.delete(workStep).where(eq(workStep.id, idle.id));
+    c = await spCompleteCheck(db, owner(), ro.id, f);
+    expect(c.blockers).toEqual([]);
+    expect(c.finish).toEqual(["앞범퍼 조색/도장"]);
+    expect(c.warns.join()).toMatch(/원래 작업자 이름으로 대신 끝냅니다/);
+    await expect(spComplete(db, owner(), ro.id, f, now)).rejects.toThrow(/대신 끝내고 상품화 완료/);
+    expect(await spComplete(db, owner(), ro.id, f, now, { finish: true })).toEqual({ sent: true, finished: ["조색/도장"] });
+    const [after] = await db.select({ endedAt: workStep.endedAt, assignee: workStep.assignee }).from(workStep).where(eq(workStep.id, busy.id));
+    expect(after.endedAt).not.toBeNull();
+    expect(after.assignee).toBe(ids.tech1);
     // 상품화 앱 단추와 같은 몸통: revision + groups(지금 값 그대로)
     expect(calls.filter((x) => x.startsWith("POST /reconditioning_orders/rq1/complete/"))).toEqual([
       'POST /reconditioning_orders/rq1/complete/ {"revision":9,"groups":[{"items":[{"hash_id":"it1","result":"completed","result_memo":"끝","result_media_file_ids":[501]}]}]}',
@@ -417,7 +433,7 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(await reportLock(db, ro.id)).toMatch(/상품화 완료/);
     expect((await loadWorkReport(db, ro.id)).spDone).toBe(true);
     // 다시 눌러도 보내지 않음
-    expect(await spComplete(db, owner(), ro.id, f, now)).toEqual({ sent: false });
+    expect(await spComplete(db, owner(), ro.id, f, now)).toEqual({ sent: false, finished: [] });
     expect(calls.filter((x) => x.startsWith("POST /reconditioning_orders/rq1/complete/"))).toHaveLength(1);
   });
 

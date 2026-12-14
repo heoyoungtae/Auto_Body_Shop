@@ -187,6 +187,15 @@ async function finishBefore(db: Db, t: Tap, cells: Step[], cfg: TabletCfg, now: 
   return done;
 }
 
+/** 상품화 완료 전 작업 중 칸 대신 끝냄(대표 2026-12-14 "상품화 완료에도 앞 공정 기준을"): 작업 지시서마다 앞 공정 대신 끝냄과 같게 */
+export async function finishForComplete(db: Db, actor: Actor, cells: Step[], now = new Date(), f?: typeof fetch) {
+  const cfg = await loadTablet(db);
+  const done: string[] = [];
+  for (const woId of [...new Set(cells.map((c) => c.workOrderId))])
+    done.push(...(await finishBefore(db, { tablet: actor, worker: actor, woId, cellId: "" }, cells.filter((c) => c.workOrderId === woId), cfg, now, f)));
+  return done;
+}
+
 /** 시작: 고른 장소를 칸에 넣고 시작(부품 칸은 장소 없이). before = 확인 창에서 '대신 끝내고 시작'을 고른 앞 칸 */
 export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null; before?: string[] }, now = new Date(), f?: typeof fetch) {
   const c = await cellOf(db, t.woId, t.cellId);
