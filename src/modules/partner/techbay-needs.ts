@@ -109,3 +109,26 @@ export function colorCodeOf(text: string | null | undefined): string | null {
   }
   return null;
 }
+
+/**
+ * 목록에 보일 메모: 늘 같은 문구('부품 수급이 불가하여 … 공유 부탁드립니다.', '<휴일 반납 시>' 안내 문단)를 뺀다(대표 2026-12-14 "늘 같은 문구는 빼라").
+ * 원문은 그대로 저장하고 보일 때만 뺀다. 안내 뒤에 다른 글이 있으면 남긴다
+ */
+export function memoWithoutHolidayNote(memo: string | null | undefined): string {
+  // 늘 같은 '부품 수급이 불가하여 … 카톡방에 공유 부탁드립니다.' 문장도 뺀다(대표 2026-12-14 "늘 같은 문구는 빼라")
+  const t = (memo ?? "").replace(/\r\n?/g, "\n").replace(/부품\s*수급이\s*불가하여[^]*?공유\s*부탁드립니다\.?/g, "");
+  const head = /<\s*휴일\s*반납[^>]*>/.exec(t);
+  if (!head) return t.trim();
+  const rest = t.slice(head.index);
+  // 안내 끝 = 마지막 번호 단계(1. 2. …)가 있는 줄의 끝. 한 줄로 온 메모(줄바꿈 없음)도 같다. 번호 단계가 없으면 다음 빈 줄까지
+  let end = -1;
+  for (const m of rest.matchAll(/(?:^|\s)\d{1,2}\s*[.)]\s/g)) end = m.index + m[0].length;
+  if (end >= 0) {
+    const nl = rest.indexOf("\n", end);
+    end = nl < 0 ? rest.length : nl;
+  } else {
+    const blank = rest.search(/\n\s*\n/);
+    end = blank < 0 ? rest.length : blank;
+  }
+  return (t.slice(0, head.index) + rest.slice(end)).replace(/\n{3,}/g, "\n\n").trim();
+}

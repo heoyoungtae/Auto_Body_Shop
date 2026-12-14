@@ -21,7 +21,7 @@ describe("reworkMemo", () => {
   });
   it("까닭 처음 값: 사유 하나면 글, 불량이 있으면 번호를 붙인다", () => {
     expect(reasonFromMemo(reworkMemo(MEMO))).toMatch(/^사유1: 본넷/);
-    expect(reasonFromMemo(reworkMemo("사유1 : 먼지 많음"))).toBe("먼지 많음");
+    expect(reasonFromMemo({ bad: [], why: [{ no: 1, text: "먼지 많음" }] })).toBe("먼지 많음");
     expect(reasonFromMemo(reworkMemo("메모 없음"))).toBeNull();
   });
 });
@@ -87,5 +87,19 @@ describe("reworkFromForm", () => {
     const r = reworkFromForm({ get: (k: string) => f.get(k) ?? null });
     expect(r.badReqs).toEqual([2, 3]);
     expect(r.defectGuess).toBe("색 차이");
+  });
+});
+
+// 대표 2026-12-14 48도0701: 메모누락N 에 붙은 사유N 은 재접수가 아니다
+describe("불량 없이 사유만 있는 메모", () => {
+  const M = "메모누락1 : 루프 한판도색 사유1 : 랩핑 노후로 인한 제거 어려움 판매팀 논의완료 12/15 (화) 까지 필히 반납 부탁드립니다.";
+  it("사유를 재접수 까닭으로 보지 않는다", () => {
+    const m = reworkMemo(M);
+    expect(m.bad).toEqual([]);
+    expect(m.why).toEqual([]);
+    expect(reasonFromMemo(m)).toBeNull();
+  });
+  it("불량이 있으면 사유를 그대로 읽는다", () => {
+    expect(reworkMemo("불량1 : 루프 - 한판도색 사유1 : 먼지 많음").why).toHaveLength(1);
   });
 });

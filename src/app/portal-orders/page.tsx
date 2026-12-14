@@ -23,6 +23,7 @@ import { importAction, partnerApproveAction } from "./actions";
 import { PortalSteps, TechbayCells } from "./portal-steps";
 import { ListSearch } from "./list-search";
 import { PreviewDialog } from "./preview-dialog";
+import { memoWithoutHolidayNote } from "@/modules/partner/techbay-needs";
 import { RefreshStates } from "./refresh-states";
 
 type Q = { customer?: string; tab?: string; load?: string; src?: string; error?: string; notice?: string };
@@ -126,15 +127,19 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
     const v = (payload ?? {}) as { make?: string; model?: string };
     return [v.make, v.model].filter(Boolean).join(" ");
   };
-  /** 테크베이 요구의 메모(재접수 '불량N·사유N', 반납일 등). 입고 전에도 보이게(대표 2026-12-14 "요구의 메모도 읽어오게") */
-  const memoOf = (payload: unknown) => String((payload as { memo?: unknown } | null)?.memo ?? "").trim();
-  const memoLine = (memo: string) =>
-    memo ? (
-      <p className="mt-1 whitespace-pre-wrap rounded bg-[var(--surface-2)] px-2 py-1 text-[13px] text-[var(--fg)]">
-        <span className="mr-1 text-xs text-[var(--muted)]">메모</span>
-        {memo}
-      </p>
-    ) : null;
+  /** 테크베이 요구의 메모(재접수 '불량N·사유N', 반납일 등). 입고 전에도 예상 견적 창에서 보이게(대표 2026-12-14 "요구의 메모도 읽어오게") */
+  const memoOf = (payload: unknown) => String((payload as { memo?: unknown } | null)?.memo ?? "");
+  // 목록 줄에는 넣지 않고 주문 번호를 누르면 뜨는 창에서만 보인다(대표 2026-12-14). 늘 같은 문구는 뺀다
+  const memoLine = (raw: string) => {
+    const memo = memoWithoutHolidayNote(raw);
+    if (!memo) return null;
+    return (
+      <div className="mt-3 rounded bg-[var(--surface-2)] px-3 py-2 text-sm">
+        <p className="text-xs text-[var(--muted)]">메모</p>
+        <p className="whitespace-pre-wrap">{memo}</p>
+      </div>
+    );
+  };
   const itemsOf = (payload: unknown) => {
     const it = (payload as { items?: unknown } | null)?.items;
     return Array.isArray(it) ? (it as { content?: string }[]).map((i) => ({ content: String(i?.content ?? "") })) : [];
@@ -153,7 +158,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   };
   /**
    * 예상 금액 칸: 주문 번호와 같은 창을 연다.
-   * 재접수(대표 2026-12-10): 메모에 재접수 낱말·'불량N'이 있으면 0원(보증)과 원래 금액, 지난 수리 건만 걸리면 '보증이면 0원'.
+   * 재접수(대표 2026-12-10): 메모에 재접수 낱말·'불량N'이 있으면 0원(보증)과 원래 금액. 지난 수리 건만으로는 재접수로 보지 않는다(대표 2026-12-14).
    * 부품대기 재입고면 견적을 다시 넣지 않으므로 금액 대신 '견적 다시 안 함'
    */
   const money = (p: TechbayPreview | null | undefined, rw?: RwHint, back?: boolean) =>
@@ -311,7 +316,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 const no = r.hashId.slice(0, 10);
                                 const car = [r.make, r.model, r.year && `${r.year}년`].filter(Boolean).join(" ");
                                 return (
-                                  <tr key={r.hashId} data-q={[no, r.plateNo, car, reqText(r.items), r.memo].join(" ")} className="align-top">
+                                  <tr key={r.hashId} data-q={[no, r.plateNo, car, reqText(r.items)].join(" ")} className="align-top">
                                     <td className={`${td} whitespace-nowrap text-[13px] tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTimeLocal(r.requestedAt).slice(5) : "-"}</td>
                                     <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId)?.text)}{reMark(backMark.get(r.hashId))}{nrTag(nrMark.get(r.hashId))}</td>
                                     <td className={`${td} whitespace-nowrap text-[13px]`}>{car || "-"}</td>
@@ -319,7 +324,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                       {p ? (
                                         <PreviewDialog trigger={no} title={`${r.plateNo || "번호 없음"} ${car}`} hint="테크베이 주문 번호. 누르면 예상 견적">
                                           <PreviewBody p={p} />
-                                          {memoLine(r.memo.trim())}
+                                          {memoLine(r.memo)}
                                         </PreviewDialog>
                                       ) : (
                                         <span className="text-[var(--muted)]">{no}</span>
@@ -327,7 +332,6 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                     </td>
                                     <td className={`${td} w-[30%] text-[var(--muted)]`} title={r.items.map((i) => i.content).join("\n")}>
                                       <span>{reqText(r.items) || "항목 없음"}</span>
-                                      {memoLine(r.memo.trim())}
                                     </td>
                                     <td className={`${td} w-[30%]`}>{estItems(p)}</td>
                                     <td className={td}>{money(p, freshRw.get(r.hashId), backMark.has(r.hashId))}</td>
@@ -366,7 +370,6 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                     </td>
                                     <td className={`${td} w-[30%] text-[var(--muted)]`} title={itemsOf(o.o.payload).map((i) => i.content).join("\n")}>
                                       <span>{reqText(itemsOf(o.o.payload)) || "항목 없음"}</span>
-                                      {memoLine(memoOf(o.o.payload))}
                                     </td>
                                     <td className={`${td} w-[30%]`}>{estItems(w?.p)}</td>
                                     <td className={td}>{money(w?.p, w?.rw, backMark.has(o.o.id))}</td>

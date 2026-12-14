@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colorCodeOf, dueFromMemo, memoLines, parseTechbayNeeds } from "@/modules/partner/techbay-needs";
+import { colorCodeOf, dueFromMemo, memoLines, memoWithoutHolidayNote, parseTechbayNeeds } from "@/modules/partner/techbay-needs";
 
 const MEMO =
   "12/02 (수) 까지 필히 반납 부탁드립니다. 부품 수급이 불가하여 반납일까지 완료가 어려운 차량이 있다면, 카톡방에 공유 부탁드립니다. <휴일 반납 시> ‘A구역’과 ‘D구역’ 중 빈 주차구역에 주차해주시고, 공업사 앱 결과보고서에서 반납 위치를 반드시 변경해주세요. 1. 결과보고서 > 반납 위치 변경 2. 구역 선택 (예: [M2] A구역) 3. 상세 위치에 실제 주차 칸 입력 (알파벳+숫자, 예: A30) 4. 차량 사진 첨부";
@@ -48,5 +48,23 @@ describe("외장 색 → 색상 코드(대표 결정 2026-12-04)", () => {
     expect(colorCodeOf("흰색(펄)")).toBeNull();
     expect(colorCodeOf("검정(2023)")).toBeNull();
     expect(colorCodeOf("")).toBeNull();
+  });
+});
+
+// 대표 2026-12-14 "휴일반납 안내는 늘 동일하니 제거"
+describe("memoWithoutHolidayNote", () => {
+  const M = "메모누락1 : 루프 한판도색\n사유1 : 랩핑 노후\n\n12/15 (화) 까지 필히 반납 부탁드립니다.\n\n부품 수급이 불가하여 반납일까지 완료가 어려운 차량이 있다면,\n카톡방에 공유 부탁드립니다.\n\n<휴일 반납 시>\n‘A구역’과 ‘D구역’ 중 빈 주차구역에 주차해주시고,\n공업사 앱 결과보고서에서 반납 위치를 반드시 변경해주세요.\n\n1. 결과보고서 > 반납 위치 변경\n2. 구역 선택 (예: [M2] A구역)\n3. 상세 위치에 실제 주차 칸 입력 (알파벳+숫자, 예: A30)\n4. 차량 사진 첨부\n";
+  it("휴일 반납 안내 문단만 뺀다", () => {
+    const out = memoWithoutHolidayNote(M);
+    expect(out).toBe("메모누락1 : 루프 한판도색\n사유1 : 랩핑 노후\n\n12/15 (화) 까지 필히 반납 부탁드립니다.");
+  });
+  it("안내 뒤 다른 글은 남긴다", () => {
+    expect(memoWithoutHolidayNote(M + "\n추가: 키 2개")).toContain("추가: 키 2개");
+  });
+  it("한 줄로 온 메모도 뺀다", () => {
+    expect(memoWithoutHolidayNote(MEMO)).toBe("12/02 (수) 까지 필히 반납 부탁드립니다.");
+  });
+  it("안내가 없으면 그대로", () => {
+    expect(memoWithoutHolidayNote(" 반납 12/02 ")).toBe("반납 12/02");
   });
 });
