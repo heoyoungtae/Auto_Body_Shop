@@ -73,7 +73,7 @@ export default async function PartsPrint({
         done: !!s.endedAt,
         who: s.endedBy ? (nm.get(s.endedBy) ?? null) : null,
         auto: s.rscAuto,
-        ...rp.of(s.rscTaskId),
+        ...rp.ofCell(s),
       }));
     wmap = await roWorkMap(db, roId, damages);
   } else {

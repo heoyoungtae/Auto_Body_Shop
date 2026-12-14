@@ -71,7 +71,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
                   <td className="py-1 pr-2 text-[var(--muted)]">일치 {c.match}</td>
                   <td className="py-1 pr-2">{c.app.length ? `앱만: ${c.app.map(cellName).join(", ")}` : ""}</td>
                   <td className="py-1">
-                    {[c.rsc.length ? `관제만: ${c.rsc.map(cellName).join(", ")}` : "", c.gap?.length ? `규칙 빠짐(실제로 한 작업): ${c.gap.map(cellName).join(", ")}` : "", c.moved?.length ? `파츠 어긋남: ${c.moved.map((x) => { const [a, b] = x.split(" ← "); return `${cellName(a)} (우리 ${b})`; }).join(", ")}` : ""].filter(Boolean).join(" · ")}
+                    {[c.rsc.length ? `관제만: ${c.rsc.map(cellName).join(", ")}` : "", c.gap?.length ? `관제만·사람이 누름(규칙 빠짐 의심): ${c.gap.map(cellName).join(", ")}` : "", c.moved?.length ? `파츠 어긋남: ${c.moved.map((x) => { const [a, b] = x.split(" ← "); return `${cellName(a)} (우리 ${b})`; }).join(", ")}` : ""].filter(Boolean).join(" · ")}
                   </td>
                 </tr>
               ))}

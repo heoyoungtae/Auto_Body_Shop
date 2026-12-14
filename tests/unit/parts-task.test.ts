@@ -15,6 +15,8 @@ import {
   partOf,
   pairMoved,
   withMoved,
+  lineTag,
+  partRows,
   type LearnSample,
 } from "@/modules/repair/parts-task";
 
@@ -261,6 +263,19 @@ describe("파츠×작업", () => {
   });
 });
 
+describe("기타 부품 이름 딱지(대표 2026-12-14 358오7838)", () => {
+  it("견적 줄 이름에서 작업 낱말을 떼고, 기타 부품은 한 줄이어도 딱지를 보인다", () => {
+    expect(lineTag("리어램프(양쪽) 탈부착")).toBe("리어램프(양쪽)");
+    expect(lineTag("앞범퍼 브라켓 교환")).toBe("앞범퍼 브라켓");
+    const rows = partRows([
+      { part: "기타 부품", process: "detach", rscPart: null, rscTag: "리어램프(양쪽)" },
+      { part: "앞범퍼", process: "paint", rscPart: null, rscTag: "앞범퍼" },
+    ]);
+    expect(rows.find((r) => r.part === "기타 부품")?.tag).toBe("리어램프(양쪽)");
+    expect(rows.find((r) => r.part === "앞범퍼")?.tag).toBeNull();
+  });
+});
+
 describe("칸 통계·평가 구분(대표 2026-12-07)", () => {
   it("차체 탈착·부착=진행만, 차체 샌딩·도장=공통(판 수), 견적에 탈부착 없는 관제 탈착=관제만", () => {
     expect(cellStat({ part: "차체", process: "detach" }, ["detach"])).toEqual({ stat: "follow", panels: null });
@@ -275,9 +290,6 @@ describe("칸 통계·평가 구분(대표 2026-12-07)", () => {
     expect(cellStat({ part: "가니쉬", process: "detach", rscTaskId: 6 }, ["part"]).stat).toBeNull();
     expect(cellStat({ part: "가니쉬", process: "detach", rscTaskId: 6 }, ["part"], undefined, ["detach"]).stat).toBe("rsc_only");
     expect(cellStat({ part: "차체", process: "detach" }, [], { follow: false, common: true, rscOnly: true }).stat).toBeNull();
-    // 사람이 실제로 한 관제 칸은 규칙에 없어도 실제 작업(대표 2026-12-14 62모6971)
-    expect(cellStat({ part: "앞범퍼", process: "detach", rscTaskId: 5, worked: true }, ["paint"]).stat).toBeNull();
-    expect(cellStat({ part: "기타 부품", process: "detach", rscTaskId: 5, worked: true }, [], undefined, undefined, new Set(["차체|paint"])).stat).toBeNull();
     expect(cellStat({ part: "기타 부품", process: "detach", rscTaskId: 5 }, [], undefined, undefined, new Set(["차체|paint"])).stat).toBe("rsc_only");
     // 규칙이 만들 칸이면(도장할 때 떼는 파츠) 탈부착 줄이 없어도 관제만 아님
     expect(cellStat({ part: "뒷범퍼", process: "assemble", rscTaskId: 5 }, ["paint"], undefined, undefined, new Set(["뒷범퍼|assemble"])).stat).toBeNull();
