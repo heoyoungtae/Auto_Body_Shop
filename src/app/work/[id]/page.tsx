@@ -12,7 +12,7 @@ import { processEquipmentWarnings } from "@/modules/equipment/service";
 import { WO_STATUS_LABEL } from "@/modules/repair/work-rules";
 import { CAR_TASKS, PART_TASKS } from "@/modules/repair/parts-task";
 import { AssistForm } from "../../_assist";
-import { DateField, TextAreaField } from "../../_input";
+import { InlineDate, InlineMemo } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
@@ -160,20 +160,22 @@ export default async function WorkOrderPage({
 
       <div className="mt-4">
         <Card title="지시 사항" help={{ kind: "panel", id: "work.header" }}>
+          {/* 한 줄(대표 2026-12-15 "지시사항 정리정돈"): 출고 약속(요일) · 특이 사항(적는 만큼 늘어남) · 저장 */}
           {boss && open ? (
-            <AssistForm id={`wh-${w.id}`} action={workAction} className="grid gap-3 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] md:items-start">
+            <AssistForm id={`wh-${w.id}`} action={workAction} className="flex flex-wrap items-start gap-x-3 gap-y-2">
               <Hidden woId={w.id} intent="header" />
-              <DateField help="work.dueDate" name="dueDate" defaultValue={w.dueDate ?? ""} from={w.dueDate ? `견적 ${w.estimate.docNo}` : undefined} quick={["tomorrow", "week"]} />
-              <TextAreaField help="work.note" name="note" rows={3} defaultValue={w.note ?? undefined} />
-              <div className="md:col-span-2">
-                <SubmitButton variant="secondary">저장</SubmitButton>
-              </div>
+              <InlineDate help="work.dueDate" name="dueDate" label="출고 약속" defaultValue={w.dueDate ?? ""} />
+              <InlineMemo help="work.note" name="note" label="특이 사항" defaultValue={w.note ?? undefined} after={<SubmitButton variant="secondary">저장</SubmitButton>} />
             </AssistForm>
           ) : (
-            <div className="space-y-1 text-sm">
-              <p>출고 약속: {w.dueDate ?? "—"}</p>
-              <p className="whitespace-pre-line">{w.note ?? "특이 사항 없음"}</p>
-            </div>
+            <p className="flex flex-wrap gap-x-4 text-sm">
+              <span>
+                <span className="text-[var(--muted)]">출고 약속</span> <b>{w.dueDate ?? "—"}</b>
+              </span>
+              <span className="min-w-0 flex-1 whitespace-pre-line">
+                <span className="text-[var(--muted)]">특이 사항</span> {w.note ?? "없음"}
+              </span>
+            </p>
           )}
         </Card>
       </div>
