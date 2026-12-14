@@ -141,7 +141,28 @@ export type PartsTaskCfg = {
   small: SmallWords;
   /** 앞 공정 기준(대표 2026-12-14 "앞 공정 완료여부를 판단할 기준", "판단 방법을 설정에") */
   ahead: AheadCfg;
+  /** 앱만 칸(대표 2026-12-14): 관제에 없는 우리 칸 중 견적 줄 이름에 그 작업이 적힌 칸은 지우지 않고 우리 앱에만 둔다(관제로 안 보냄) */
+  appOnly: boolean;
+  /** 관제만 표시(대표 2026-12-14 "앱에만처럼 관제만도"): 관제에만 있고 우리 견적으로는 생기지 않을 칸에 표시 */
+  rscOnlyMark: boolean;
 };
+/**
+ * 견적 줄 이름에 그 작업이 직접 적혔나(대표 2026-12-14 앱만 칸 기준). 탈부착 줄 = 탈착·부착, 부품(교환) 줄 = 부품, 판금 줄 = 판금, 도장 줄 = 조색/도장.
+ * 샌딩·차체 따라 붙인 탈착·부착처럼 규칙이 짐작으로 넣은 칸은 이름이 적힌 칸이 아니다
+ */
+export const NAMED_TASKS: Record<LineKind, Process[]> = { detach: ["detach", "assemble"], part: ["parts"], sheet: ["sheet"], paint: ["paint"], outsource: [], calibrate: [], etc: [] };
+/** 이 칸을 이름으로 적은 견적 줄들. linePart = 그 줄의 파츠(차체 칸이 다른 파츠 탈부착 줄을 따라 이은 경우는 빼려고) */
+export function namedLines<L extends { category: string; name: string; laborCode?: string | null }>(cell: { part: string | null; process: string }, lines: L[], linePart: (l: L) => string): L[] {
+  return lines.filter((l) => {
+    if (!NAMED_TASKS[workKind(l)].includes(cell.process as Process)) return false;
+    const lp = linePart(l) === WHOLE_CAR ? BODY_PART : linePart(l);
+    const cp = cell.part === WHOLE_CAR ? BODY_PART : cell.part;
+    // 차체 칸은 차체 줄만(떼는 파츠 따라 만든 차체 탈착·부착은 짐작)
+    return cp !== BODY_PART || lp === BODY_PART;
+  });
+}
+/** 견적으로 생길 칸 열쇠 '파츠|작업'(관제만 판단용). 차량전체 = 차체 */
+export const cellKey = (part: string | null, process: string) => `${part === WHOLE_CAR ? BODY_PART : (part ?? "")}|${process}`;
 /**
  * 앞 공정 기준(대표 2026-12-14, 관제 차 80대·파츠 194개 기록으로 만든 관계도): 공정을 시작하려면 같은 파츠에서 끝나 있어야 할 공정.
  * 그 파츠에 있는 칸만 본다(새 부품 파츠는 판금·샌딩 칸이 없으니 도장 때 탈착·부품만). 다른 파츠는 보지 않는다(파츠끼리는 정해진 차례 없음).
@@ -175,7 +196,7 @@ export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rsc
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {
@@ -305,7 +326,7 @@ export function learn(samples: LearnSample[], taskShare = 50, partShare = 60, no
 /** 관제 상세(필요한 것만) */
 export type RscTaskLite = { id: number; partId?: number; partName: string; name: string; status: string; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null; /** 관제가 '누가 잡았나'를 알려 줬는지(칸이 없던 옛 응답·기록 소급이면 false) */ claimKnown?: boolean; /** 지금 잡은 사람이 있는지 */ claimed?: boolean; /** 지금 잡은 사람 이름 */ claimedBy?: string | null };
 export type RscEventLite = { taskId: number; event: string; worker: string | null; auto: boolean; at: Date };
-export type CellLite = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null; /** 짝지은 관제 작업 번호(대표 2026-12-06) */ rscTaskId?: number | null };
+export type CellLite = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null; /** 짝지은 관제 작업 번호(대표 2026-12-06) */ rscTaskId?: number | null; /** 앱만 칸(관제에 없음, 대표 2026-12-14) */ rscLocal?: boolean };
 export type CellUpdate = { id: string | null; part: string | null; process: Process; rsc: string; start?: Date; end?: Date; worker: string | null; auto: boolean; minutes?: number; /** 관제 작업 번호 */ taskId?: number; /** 관제 파츠 번호 */ partId?: number; /** 관제가 잡은 사람을 알려 줌 → 담당을 지금 잡은 사람으로 따라간다(대표 2026-12-11) */ follow?: boolean; /** 관제에선 아무도 안 잡은 대기 → 우리 칸의 작업 중·담당을 비운다(대표 2026-12-11) */ reset?: boolean };
 
 const rDone = (t: RscTaskLite) => !!t.completedAt || t.status === "완료";
@@ -322,7 +343,7 @@ const rDoing = (t: RscTaskLite) => !rDone(t) && (byClaim(t) ? !!t.claimed : !!t.
  * 관제 → 우리 파츠×작업 칸(1:1, 시간 나누기 추정 없음).
  * - 관제 칸마다 같은 (파츠, 작업) 우리 칸을 채우고, 없으면 새 칸(id=null)으로 더한다.
  * - 관제가 출고 때 저절로 완료한 칸(작업자 없음)은 auto=true(평가에서 뺌).
- * - drops: 관제에 없는 우리 파츠 칸(시작 전)은 관제가 원본이라 뺀다(관제에 작업이 하나도 없으면 건드리지 않음).
+ * - drops: 관제에 없는 우리 파츠 칸(시작 전)은 관제가 원본이라 뺀다(관제에 작업이 하나도 없으면 건드리지 않음). 견적에 이름이 적힌 칸은 부르는 쪽이 앱만 칸으로 남긴다.
  * - 차 단위 칸(외주·보정): 관제 작업이 모두 끝나면 함께 끝(작업자 없음). 재작업은 건드리지 않는다.
  */
 export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events: RscEventLite[]) {
@@ -365,6 +386,10 @@ export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events:
   if (allDone && lastEnd)
     for (const c of cells.filter((x) => !x.part && (x.process === "outsource" || x.process === "calibrate") && !x.endedAt))
       ups.push({ id: c.id, part: null, process: c.process as Process, rsc: "관제 작업 모두 끝", start: c.startedAt ?? new Date(lastEnd), end: new Date(lastEnd), worker: null, auto: true, minutes: 0 });
+  // 앱만 칸(대표 2026-12-14): 관제가 모두 끝났는데 남았으면 함께 끝(작업자 미상, 평가에서 뺌)
+  if (allDone && lastEnd)
+    for (const c of cells.filter((x) => x.rscLocal && !x.endedAt && !used.has(x.id)))
+      ups.push({ id: c.id, part: c.part, process: c.process as Process, rsc: "관제 작업 모두 끝(앱만 칸)", start: c.startedAt ?? new Date(lastEnd), end: new Date(lastEnd), worker: null, auto: true, minutes: 0 });
   return { ups, drops, links };
 }
 

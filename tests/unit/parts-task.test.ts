@@ -10,6 +10,8 @@ import {
   lineKey,
   planFollowParts,
   rulePart,
+  namedLines,
+  cellKey,
   type LearnSample,
 } from "@/modules/repair/parts-task";
 
@@ -201,6 +203,36 @@ describe("파츠×작업", () => {
     const old = planFollowParts(cells, tasks.map((t) => ({ ...t, claimKnown: undefined })), events);
     expect(old.ups.find((u) => u.id === "a")).toMatchObject({ worker: "최송필" });
     expect(old.ups.find((u) => u.id === "a")?.reset).toBeUndefined();
+  });
+
+  it("앱만 칸 기준: 견적 줄 이름에 그 작업이 적힌 칸만(대표 2026-12-14)", () => {
+    const lines = [
+      { id: "a", name: "앞범퍼 탈부착", category: "detach", laborCode: "RR-1" },
+      { id: "b", name: "앞범퍼 도장", category: "paint", laborCode: "PNT-1" },
+      { id: "c", name: "앞도어 판금", category: "sheet", laborCode: "SHT-1" },
+    ];
+    const partOfLine = (l: { id: string }) => (l.id === "c" ? "차체" : "앞범퍼");
+    expect(namedLines({ part: "앞범퍼", process: "detach" }, lines, partOfLine).map((l) => l.id)).toEqual(["a"]);
+    expect(namedLines({ part: "앞범퍼", process: "assemble" }, lines, partOfLine).map((l) => l.id)).toEqual(["a"]);
+    expect(namedLines({ part: "앞범퍼", process: "paint" }, lines, partOfLine).map((l) => l.id)).toEqual(["b"]);
+    // 샌딩은 규칙이 짐작으로 넣는 칸
+    expect(namedLines({ part: "앞범퍼", process: "putty" }, lines, partOfLine)).toEqual([]);
+    // 차체 탈착은 앞범퍼 탈부착 줄을 따라 만든 칸이라 이름이 적힌 칸이 아님
+    expect(namedLines({ part: "차체", process: "detach" }, lines, partOfLine)).toEqual([]);
+    expect(namedLines({ part: "차체", process: "sheet" }, lines, partOfLine).map((l) => l.id)).toEqual(["c"]);
+    expect(cellKey("차량전체", "paint")).toBe(cellKey("차체", "paint"));
+  });
+
+  it("앱만 칸은 관제 작업이 모두 끝나면 함께 끝(작업자 미상)", () => {
+    const t1 = new Date("2026-12-01T02:00:00Z");
+    const cells = [
+      { id: "c1", process: "detach", part: "앞범퍼", startedAt: null, endedAt: null, assignee: null },
+      { id: "m", process: "detach", part: "사이드미러", startedAt: null, endedAt: null, assignee: null, rscLocal: true },
+    ];
+    const tasks = [{ id: 1, partName: "앞범퍼", name: "탈착", status: "완료", startedAt: t1, workStartedAt: t1, completedAt: t1 }];
+    const { ups, drops } = planFollowParts(cells, tasks, []);
+    expect(drops).toEqual(["m"]);
+    expect(ups.find((u) => u.id === "m")).toMatchObject({ auto: true, end: t1 });
   });
 
   it("한 줄 요약: 파츠마다 지금(없으면 다음) 작업", () => {

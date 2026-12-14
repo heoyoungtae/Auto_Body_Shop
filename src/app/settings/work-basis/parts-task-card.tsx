@@ -291,6 +291,24 @@ export function PartsTaskCard({
                   { value: "0", label: "만들지 않음" },
                 ]}
               />
+              <SelectField
+                help="wb.appOnly"
+                name="appOnly"
+                defaultValue={cfg.appOnly ? "1" : "0"}
+                options={[
+                  { value: "1", label: "견적에 적힌 칸은 앱만으로 남김" },
+                  { value: "0", label: "관제대로 지움" },
+                ]}
+              />
+              <SelectField
+                help="wb.rscOnlyMark"
+                name="rscOnlyMark"
+                defaultValue={cfg.rscOnlyMark ? "1" : "0"}
+                options={[
+                  { value: "1", label: "관제만 칸 표시" },
+                  { value: "0", label: "표시 안 함" },
+                ]}
+              />
             </div>
           </Card>
           <Card

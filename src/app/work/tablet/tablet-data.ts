@@ -44,7 +44,9 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   const roles = worker ? await rolesOfUser(db, worker) : [];
   // 대표는 출근을 찍지 않는다(대표 2026-12-14 대신 끝냄)
   const blocked = !!worker && cfg.clockFirst && !clockExempt(roles) && !(clockedIn ?? workers.some((w) => w.id === worker && w.inToday));
+  // tapKind 의 boss 는 남의 칸 시작을 막는 데 쓰지 않으므로 false 그대로. 길게 누르기(되돌리기)는 공장장·대표가 남의 칸도(대표 2026-12-14 길게 누르기 고침)
   const boss = false;
+  const undoBoss = !!worker && can({ roles }, "work.assign");
   // 이어 받아 끝내기(설정 › 작업장 태블릿, 대표 2026-12-11): 남이 시작한 작업 중 칸을 이 사람이 이어서 하나(cont)·대신 끝내나(finishFor).
   // 대신 끝냄은 역량표와 상관없이, 대표는 설정과도 상관없이(대표 2026-12-14)
   const cont = !!worker && mayTakeover(cfg, can({ roles }, "work.assign"));
@@ -76,7 +78,8 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
           const x = p.cells.find((y) => y.process === t);
           if (!x) return null;
           // 잠금 두 가지: 관제(테크베이 차인데 관제 보내기가 안 됨) = 아무것도 못 누름 / 역량(역량표 혼자 맡는 단계 미만) = 시작·이어서 작업만 막음
-          const lockRsc = c.rsc && !rscOk;
+          // 앱만 칸은 관제로 보내지 않으니 관제 잠금 없음
+          const lockRsc = c.rsc && !rscOk && !x.rscLocal;
           const skill = !lockRsc && locked(worker, t);
           const lock = lockRsc || skill;
           const st = cellState(x);
@@ -98,7 +101,9 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
             mins: x.startedAt && (st === "now" || (st === "done" && x.endedAt)) ? Math.max(0, Math.floor(((st === "done" && x.endedAt ? x.endedAt : now).getTime() - x.startedAt.getTime()) / 60_000)) : null,
             waitMin: jam?.wait.get(x.id) ?? null,
             tap: skill && k === "start" ? "none" : k,
-            undo: worker && !blocked ? !lockRsc && canUnstart(x, worker, boss, c.rsc) : false,
+            // 앱만(우리 앱에만 있음, 관제로 안 보냄)·관제만(우리 견적으론 안 생길 칸) 표시(대표 2026-12-14)
+            mark: x.mark ?? null,
+            undo: worker && !blocked ? !lockRsc && canUnstart(x, worker, undoBoss, c.rsc) : false,
           };
         }),
       })),

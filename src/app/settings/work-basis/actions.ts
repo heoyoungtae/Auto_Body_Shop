@@ -209,6 +209,8 @@ export async function savePartsTaskAction(form: FormData) {
         taskShare: n("taskShare", cur.taskShare),
         claimAlertHours: n("claimAlertHours", cur.claimAlertHours),
         bodyDetach: form.has("bodyDetach") ? s(form, "bodyDetach") !== "0" : cur.bodyDetach,
+        appOnly: form.has("appOnly") ? s(form, "appOnly") !== "0" : cur.appOnly,
+        rscOnlyMark: form.has("rscOnlyMark") ? s(form, "rscOnlyMark") !== "0" : cur.rscOnlyMark,
         detachKinds: form.has("detachKinds") ? (s(form, "detachKinds").split(",").filter((k) => k === "detach" || k === "part") as ("detach" | "part")[]) : cur.detachKinds,
         stats: form.has("stat_follow")
           ? { follow: s(form, "stat_follow") !== "0", common: s(form, "stat_common") !== "0", rscOnly: s(form, "stat_rscOnly") !== "0" }

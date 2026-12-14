@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { loadSync, workNow } from "./sync-timing";
 import { isDue } from "./sync-timing-rules";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
-import { refreshCellStats } from "@/modules/repair/parts-task-store";
+import { loadPartsTask, namedOf, refreshCellStats } from "@/modules/repair/parts-task-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems } from "./rsc-pair";
 import { fillPhotoTimes, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
@@ -191,7 +191,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   // 관제 작업 이름이 바뀌어도 설정 › 테크베이 › 관제 따라가기 대응표에 새 이름을 적으면 따라간다(대표 2026-12-07 "예고 없는 업데이트")
   const { tasks, unknown } = canonTasks(d.tasks, o.map);
   const plan = planFollowParts(
-    steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee, rscTaskId: s.rscTaskId })),
+    steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee, rscTaskId: s.rscTaskId, rscLocal: s.rscLocal })),
     tasks,
     d.events,
   );
@@ -201,12 +201,27 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   for (const n of unknown) await notifyRole(db, "owner", `관제에 모르는 작업 이름 '${n}'이 있습니다(관제가 바뀌었을 수 있음). 설정 › 테크베이 › 관제 따라가기 대응표에 이 이름을 우리 공정과 이어 주세요. 그때까지 이 작업은 따라가지 않습니다`, `rsc-unknown-task-${n}`.slice(0, 180), "/settings/techbay?tab=rsc");
   // 번호 사슬(대표 2026-12-06): 상품화 ↔ 관제 요청 항목 짝(처음 한 번 글로), 짝지은 칸에 관제 작업 번호 저장
   const byItem = await pairRscItems(db, car.roId, d);
-  for (const l of links) await db.update(workStep).set({ rscTaskId: l.taskId }).where(eq(workStep.id, l.cellId));
   const changed: Record<string, unknown>[] = [];
+  // 앱만 칸이 관제 작업과 이어지면 앱만 표시를 푼다(그때부터 관제로 보냄)
+  for (const l of links) {
+    const was = steps.find((x) => x.id === l.cellId);
+    await db.update(workStep).set({ rscTaskId: l.taskId, ...(was?.rscLocal ? { rscLocal: false } : {}) }).where(eq(workStep.id, l.cellId));
+    if (was?.rscLocal) changed.push({ linked: `${was.part} ${was.process}` });
+  }
   const before: Record<string, unknown> = {};
   let seq = Math.max(0, ...steps.map((s) => s.seq));
+  // 관제에 없는 우리 칸(시작 전): 견적 줄 이름에 그 작업이 적혀 있으면 지우지 않고 앱만 칸으로 남긴다(대표 2026-12-14, 설정 › 작업·검사 기준 › 파츠×작업)
+  const ptCfg = drops.length ? await loadPartsTask(db) : null;
+  const named = ptCfg?.appOnly ? await namedOf(db, steps.filter((x) => drops.includes(x.id)), ptCfg) : new Map<string, string[]>();
   for (const id of drops) {
     const s = steps.find((x) => x.id === id)!;
+    const names = named.get(id) ?? [];
+    if (names.length) {
+      if (s.rscLocal) continue;
+      await db.update(workStep).set({ rscLocal: true }).where(eq(workStep.id, id));
+      changed.push({ local: `${s.part} ${s.process}`, lines: names.slice(0, 3) });
+      continue;
+    }
     await db.delete(workStep).where(eq(workStep.id, id));
     changed.push({ drop: `${s.part} ${s.process}` });
   }
