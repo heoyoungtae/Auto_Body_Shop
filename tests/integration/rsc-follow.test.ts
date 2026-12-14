@@ -191,6 +191,12 @@ describe("관제 따라 공정 진행", () => {
     const m = await matchReport(db, 30, new Date("2026-11-09T05:00:00Z"));
     expect(m.byProc.detach).toMatchObject({ app: 1, rsc: 1 });
     expect(m.pairs[0]).toMatchObject({ app: "사이드미러", rsc: "가니쉬", process: "detach", cars: 1 });
+    // 전수 점검: 저장된 구분이 낡아도(관제만 표시를 지움) 지금 기준으로 다시 판정해 센다
+    await db.update(workStep).set({ stat: null }).where(eq(workStep.id, bumper!.id));
+    const m2 = await matchReport(db, 30, new Date("2026-11-09T05:00:00Z"));
+    expect(m2.byProc.detach).toMatchObject({ app: 1, rsc: 1 });
+    expect(m2.restat).toBe(1);
+    await db.update(workStep).set({ stat: "rsc_only" }).where(eq(workStep.id, bumper!.id));
     // 지난 규칙으로 없는 칸(사이드미러 부착) 되살리기 → 앱만
     const miss = await missingRuleCells(db, new Date("2026-11-09T05:00:00Z"));
     expect(miss.flatMap((c) => c.cells.map((x) => `${x.part} ${x.process}`))).toContain("사이드미러 assemble");
