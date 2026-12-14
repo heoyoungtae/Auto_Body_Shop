@@ -126,18 +126,20 @@ export const isCatStep = (s: string): s is CatStep => s in CAT_STEPS;
  * spotPct: 부분도색 = 판 도장(재료비 포함)의 몇 %, innerPct: 안쪽(내판) 도장 = 판 도장의 몇 %.
  * 세부 부위 이름에 낱말이 들어 있으면 작은 부품: moldingWords는 몰딩 공임, spoilerWords는 스포일러 공임, notSmallWords는 큰 판의 일부(먼저 봄).
  */
-export type EstimateCalc = { spotPct: number; innerPct: number; moldingWords: string[]; spoilerWords: string[]; notSmallWords: string[] };
+export type EstimateCalc = { spotPct: number; innerPct: number; moldingWords: string[]; spoilerWords: string[]; notSmallWords: string[]; /** 판 교환이 아닌 부품 낱말(대표 2026-12-15 05노5249 앞범퍼 브라켓 교환) */ bitWords: string[] };
 export const DEFAULT_CALC: EstimateCalc = {
   spotPct: 50,
   innerPct: 50,
   moldingWords: ["가니시", "가니쉬", "몰딩", "트림", "클래딩", "스커트", "스키드"],
   spoilerWords: ["스포일러"],
   notSmallWords: ["(립)", "디퓨저"],
+  bitWords: ["브라켓", "브래킷", "클립", "볼트", "너트", "리벳", "그로멧", "패스너", "스크루", "고정핀"],
 };
 export const CALC_WORDS = {
   moldingWords: "몰딩 공임으로 보는 낱말",
   spoilerWords: "스포일러 공임으로 보는 낱말",
   notSmallWords: "작은 부품이 아닌 낱말(큰 판의 일부)",
+  bitWords: "판 교환이 아닌 부품 낱말",
 } as const;
 export const WORDS_MAX = 30;
 
@@ -216,6 +218,7 @@ export function normCalc(raw: unknown): EstimateCalc {
     moldingWords: words("moldingWords"),
     spoilerWords: words("spoilerWords"),
     notSmallWords: words("notSmallWords"),
+    bitWords: words("bitWords"),
   };
 }
 

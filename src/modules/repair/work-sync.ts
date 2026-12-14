@@ -1,9 +1,11 @@
 // 견적 줄 → 진단 번호 작업 저절로 맞추기(대표 2026-12-12 "수리 방법을 자동으로 더하기 해야 헷갈리지 않는다").
 // 지금 견적(취소 안 된 가장 높은 차수)의 줄만 본다. 작업이 되는 줄이 하나도 없는 번호(기타 줄만 등)는 그대로 둔다.
 // 예전 수리 방법(method)은 견적 줄을 처음 만드는 값이라 여기서 바꾸지 않는다(다시 계산 때 줄이 겹치지 않게).
+import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { estimate, estimateLine, roDamage } from "@/db/schema";
+import { appConfig, estimate, estimateLine, roDamage } from "@/db/schema";
+import { loadBasis } from "./estimate-basis-store";
 import { tidyWorks, worksOfLines } from "./works";
 
 const same = (a: string[] | null, b: string[] | null) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -23,20 +25,41 @@ export async function syncWorksRo(db: Db, roId: string): Promise<number> {
   return cur ? syncWorksOf(db, cur.id) : 0;
 }
 
-async function syncWorksOf(db: Db, estimateId: string) {
+async function syncWorksOf(db: Db, estimateId: string, bitWords?: string[]) {
+  bitWords ??= (await loadBasis(db)).calc.bitWords;
   const lines = await db.select({ damageId: estimateLine.damageId, category: estimateLine.category, laborCode: estimateLine.laborCode, name: estimateLine.name }).from(estimateLine).where(eq(estimateLine.estimateId, estimateId));
   const by = new Map<string, typeof lines>();
   for (const l of lines) if (l.damageId) by.set(l.damageId, [...(by.get(l.damageId) ?? []), l]);
   if (!by.size) return 0;
-  const dmg = await db.select({ id: roDamage.id, works: roDamage.works }).from(roDamage).where(inArray(roDamage.id, [...by.keys()]));
+  const dmg = await db.select({ id: roDamage.id, works: roDamage.works, subPart: roDamage.subPart }).from(roDamage).where(inArray(roDamage.id, [...by.keys()]));
   let n = 0;
   for (const d of dmg) {
-    const want = worksOfLines(by.get(d.id) ?? []);
+    const want = worksOfLines(by.get(d.id) ?? [], { bitWords, panel: !d.subPart });
     if (!want) continue;
     const now = d.works ? tidyWorks(d.works) : null;
     if (same(now, want)) continue;
     await db.update(roDamage).set({ works: want }).where(eq(roDamage.id, d.id));
     n++;
   }
+  return n;
+}
+
+const SIG_KEY = "repair.works_sync_sig";
+/**
+ * 작업을 정하는 기준(판 교환 아닌 부품 낱말)이 바뀌면 모든 수리 건의 지금 견적으로 작업을 다시 맞춘다(대표 2026-12-15 05노5249).
+ * 새 버전을 올린 뒤에도 한 번 돈다. 1분 보고마다 불리지만 기준 지문이 같으면 아무것도 하지 않는다
+ */
+export async function worksResyncTick(db: Db) {
+  const bitWords = (await loadBasis(db)).calc.bitWords;
+  const sig = createHash("sha1").update(JSON.stringify(["v1", bitWords])).digest("hex").slice(0, 12);
+  const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, SIG_KEY));
+  if ((c?.data as { sig?: string } | undefined)?.sig === sig) return 0;
+  const ests = await db.select({ id: estimate.id, ro: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(ne(estimate.status, "void"));
+  const last = new Map<string, { id: string; rev: number }>();
+  for (const e of ests) if (!last.has(e.ro) || last.get(e.ro)!.rev < e.rev) last.set(e.ro, e);
+  let n = 0;
+  for (const e of last.values()) n += await syncWorksOf(db, e.id, bitWords);
+  const now = new Date();
+  await db.insert(appConfig).values({ key: SIG_KEY, data: { sig, changed: n }, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data: { sig, changed: n }, updatedAt: now } });
   return n;
 }

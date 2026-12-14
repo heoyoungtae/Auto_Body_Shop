@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CAT_RULES, ruleMatches } from "@/modules/repair/line-cat-rules";
 import { rulesFor } from "@/modules/repair/estimate-rules";
+import { DEFAULT_CALC } from "@/modules/repair/estimate-basis";
 import { wayOfWorks, DEFAULT_WORK_DEFS, mainWork, methodOfWorks, pieColors, tidyWorks, worksFromMethod, worksOfLines, worksText } from "@/modules/repair/works";
 
 describe("작업 체크 조합", () => {
@@ -64,5 +65,20 @@ describe("작업 체크 조합", () => {
     expect(wayOfWorks(["detach", "replace"])?.method).toBe("replace");
     expect(wayOfWorks(["detach", "replace"], true)?.method).toBe("detach");
     expect(wayOfWorks(null)).toBeNull();
+  });
+  it("05노5249 카니발: 앞범퍼 번호에 브라켓 부품 줄만 있으면 교환이 아니다(탈부착·부분 도장)", () => {
+    const lines = [
+      { category: "detach", laborCode: "RI-bumper", name: "앞범퍼 탈부착" },
+      { category: "spot", laborCode: "PNT-bumper", name: "앞범퍼 부분 도장" },
+      { category: "part", laborCode: null, name: "올 뉴 카니발 조수석 앞범퍼 브라켓 교환" },
+    ];
+    const bitWords = DEFAULT_CALC.bitWords;
+    expect(worksOfLines(lines, { bitWords, panel: true })).toEqual(["detach", "spot"]);
+    // 세부 부위(브래킷) 번호면 그 부품 교환이 맞다
+    expect(worksOfLines(lines, { bitWords, panel: false })).toEqual(["detach", "replace", "spot"]);
+    // 범퍼 통째 교환은 그대로 교환
+    expect(worksOfLines([{ category: "detach", laborCode: "RR-bumper", name: "앞범퍼 탈부착(교환)" }, { category: "part", laborCode: null, name: "범퍼 부품(앞범퍼)" }], { bitWords, panel: true })).toEqual(["replace"]);
+    // 낱말을 비우면 예전처럼
+    expect(worksOfLines(lines, { bitWords: [], panel: true })).toEqual(["detach", "replace", "spot"]);
   });
 });

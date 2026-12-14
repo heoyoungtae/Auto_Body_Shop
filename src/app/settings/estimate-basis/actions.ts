@@ -43,7 +43,7 @@ export async function saveCalcAction(form: FormData) {
   const s = (k: string) => String(form.get(k) ?? "");
   const back = `${BACK}?tab=calc`;
   try {
-    await saveCalc(await getDb(), user, { spotPct: s("spotPct"), innerPct: s("innerPct"), moldingWords: s("moldingWords"), spoilerWords: s("spoilerWords"), notSmallWords: s("notSmallWords") });
+    await saveCalc(await getDb(), user, { spotPct: s("spotPct"), innerPct: s("innerPct"), moldingWords: s("moldingWords"), spoilerWords: s("spoilerWords"), notSmallWords: s("notSmallWords"), bitWords: s("bitWords") });
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }

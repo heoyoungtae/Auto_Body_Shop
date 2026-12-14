@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { roDamage } from "@/db/schema";
+import { estimateLine, roDamage } from "@/db/schema";
 import { createConsultation } from "@/modules/customer/service";
 import { DIRECTION_SLOTS } from "@/modules/repair/rules";
 import { addPhoto, confirmDiagnosis, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
 import { createEstimate, getEstimate, removeLine, saveLine } from "@/modules/repair/estimate";
+import { syncWorks, worksResyncTick } from "@/modules/repair/work-sync";
 import { seedShop, testDb } from "./db";
 import { TINY_PNG, TINY_WEBP } from "../fixtures/tiny-images";
 
@@ -99,5 +100,22 @@ describe("지난 기록 옮기기(0124)", () => {
     const quarter = (await dmg(roId))[1];
     expect(quarter.works).toContain("sheet");
     expect((await dmg(roId))[2].works).toBeNull();
+  });
+  it("05노5249: 앞범퍼 번호에 브라켓 부품 줄을 넣어도 교환이 아니다, 낱말 바뀌면 지난 기록 다시 맞춤", async () => {
+    const roId = await intake();
+    await saveDamage(db, tech(), roId, { part: "f_bumper", kind: "S", sizeCm: 5, depthMm: 0, paintLayer: "clear", crease: false, broken: false, structural: false, works: ["detach", "spot"] });
+    await confirmDiagnosis(db, { id: ids.manager, roles: ["plant_manager"] }, roId, "", now);
+    const { id } = await createEstimate(db, advisor(), roId, now);
+    let [a] = await dmg(roId);
+    await db.insert(estimateLine).values({ estimateId: id, seq: 99, category: "part", name: "올 뉴 카니발 조수석 앞범퍼 브라켓 교환", partCode: "A", damageId: a.id });
+    await syncWorks(db, id);
+    [a] = await dmg(roId);
+    expect(a.works).not.toContain("replace");
+    // 예전에 교환으로 저장된 기록은 새 버전 뒤 한 번 다시 맞춘다
+    await db.update(roDamage).set({ works: ["detach", "replace", "spot"] }).where(eq(roDamage.id, a.id));
+    expect(await worksResyncTick(db)).toBeGreaterThan(0);
+    [a] = await dmg(roId);
+    expect(a.works).not.toContain("replace");
+    expect(await worksResyncTick(db)).toBe(0);
   });
 });
