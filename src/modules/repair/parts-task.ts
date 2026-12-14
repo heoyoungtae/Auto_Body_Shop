@@ -147,9 +147,12 @@ export type PartsTaskCfg = {
   rscOnlyMark: boolean;
   /**
    * 판 줄은 차체로(대표 2026-12-14 180두8049 오판): 작은 부품 낱말이 없는 판 줄(도어·펜더·후드 등)은 학습과 상관없이 이름 규칙(차체, 범퍼는 범퍼).
+   * 램프 줄(헤드램프·리어램프)도 늘 기타 부품(대표 2026-12-14 05노5249).
    * 학습은 작은 부품 줄에만 쓴다. 대표가 직접 고친 짝은 그대로 먼저
    */
   panelBody: boolean;
+  /** 학습 쓰기(대표 2026-12-14 "학습을 끄고 기준만으로"): 처음 끔. 끄면 배운 짝은 설정 화면에 제안으로만 보이고 칸 만들기엔 안 씀 */
+  useLearned: boolean;
 };
 /**
  * 견적 줄 이름에 그 작업이 직접 적혔나(대표 2026-12-14 앱만 칸 기준). 탈부착 줄 = 탈착·부착, 부품(교환) 줄 = 부품, 판금 줄 = 판금, 도장 줄 = 조색/도장.
@@ -230,22 +233,24 @@ export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rsc
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 /** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */
 export const isPanelKey = (key: string) => !key.includes(":");
+/** 배운 짝을 쓰지 않고 이름 규칙으로 정하는 열쇠: 판 줄 + 램프 줄(대표 2026-12-14 05노5249 리어램프 탈부착이 뒷범퍼로 감 → 늘 기타 부품) */
+export const ruleKey = (key: string) => isPanelKey(key) || key.endsWith(":lamp");
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {
   if (cfg.parts[key]) return { part: cfg.parts[key], from: "set" };
   const l = cfg.learned.parts[key];
-  if (l && l.n >= cfg.minSamples && !(cfg.panelBody !== false && isPanelKey(key))) return { part: l.part, from: "learned" };
+  if (cfg.useLearned && l && l.n >= cfg.minSamples && !(cfg.panelBody !== false && ruleKey(key))) return { part: l.part, from: "learned" };
   return { part: rulePart(key), from: "rule" };
 }
 export function tasksOf(part: string, kind: LineKind, cfg: PartsTaskCfg): { tasks: Process[]; from: "set" | "learned" | "rule" } {
   const k = `${part}|${kind}`;
   if (cfg.tasks[k]?.length) return { tasks: cfg.tasks[k], from: "set" };
   const l = cfg.learned.tasks[k];
-  if (l && l.n >= cfg.minSamples && l.tasks.length) return { tasks: l.tasks, from: "learned" };
+  if (cfg.useLearned && l && l.n >= cfg.minSamples && l.tasks.length) return { tasks: l.tasks, from: "learned" };
   return { tasks: DEFAULT_KIND_TASKS[kind], from: "rule" };
 }
 

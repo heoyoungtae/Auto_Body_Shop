@@ -81,24 +81,37 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
       ) : (
         <p className="mt-1 text-sm text-[var(--muted)]">없습니다.</p>
       )}
-      <h3 className="mt-4 text-sm font-semibold">지난 규칙으로 지워진 칸 (진행 중인 차 {missing.length}대)</h3>
+      <h3 className="mt-4 text-sm font-semibold">앱만 칸 다시 맞추기 (진행 중인 차 {missing.length}대)</h3>
       {missing.length ? (
         <>
           <ul className="mt-1 max-h-48 space-y-0.5 overflow-auto text-sm">
             {missing.map((c) => (
               <li key={c.woId}>
-                {c.plate ?? c.docNo}: {c.cells.map((x) => `${x.part} ${processLabel(x.process)}`).join(", ")}
+                <b>{c.plate ?? c.docNo}</b>
+                {c.cells.length > 0 && <> · 더함: {c.cells.map((x) => `${x.part} ${processLabel(x.process)}`).join(", ")}</>}
+                {c.extra.length > 0 && <> · 뺌: {c.extra.map((x) => `${x.part} ${processLabel(x.process)}`).join(", ")}</>}
+                {c.startedExtra.length > 0 && (
+                  <span className="text-[var(--muted)]"> · 규칙에 없지만 시작해서 둠: {c.startedExtra.map((x) => `${x.part} ${processLabel(x.process)}`).join(", ")}</span>
+                )}
               </li>
             ))}
           </ul>
-          {canEdit && (
+          {canEdit && (missing.some((c) => c.cells.length) || missing.some((c) => c.extra.length)) && (
             <form action={restoreCellsAction} className="mt-2">
-              <SubmitButton>앱만 칸으로 되살리기 ({missing.reduce((a, c) => a + c.cells.length, 0)}칸)</SubmitButton>
+              <SubmitButton
+                confirm={
+                  missing.some((c) => c.extra.length)
+                    ? `지금 규칙에 없는 시작 전 앱만 칸 ${missing.reduce((a, c) => a + c.extra.length, 0)}칸을 빼고, 빠진 칸 ${missing.reduce((a, c) => a + c.cells.length, 0)}칸을 앱만으로 더할까요?`
+                    : undefined
+                }
+              >
+                다시 맞추기 (더함 {missing.reduce((a, c) => a + c.cells.length, 0)} · 뺌 {missing.reduce((a, c) => a + c.extra.length, 0)})
+              </SubmitButton>
             </form>
           )}
         </>
       ) : (
-        <p className="mt-1 text-sm text-[var(--muted)]">없습니다.</p>
+        <p className="mt-1 text-sm text-[var(--muted)]">맞출 칸이 없습니다.</p>
       )}
       <h3 className="mt-4 text-sm font-semibold">관제에 없어 정리한 칸 ({d.rows.length})</h3>
       {d.rows.length ? (
