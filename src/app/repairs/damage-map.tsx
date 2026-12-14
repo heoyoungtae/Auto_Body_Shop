@@ -1,5 +1,6 @@
 // 진단 줄을 차 그림에 올리는 공통 값(진단·견적 화면이 같이 쓴다). 상태·이벤트가 없어 서버·브라우저 어디서나 부른다.
 import { TV_STATES } from "@/modules/dashboard/tv-rules";
+import type { ReactNode } from "react";
 import type { roDamage } from "@/db/schema";
 import { cellsLabel, isView, shownView } from "@/modules/repair/body-map";
 import { type BodyMark, damageSeverity, MARK_KINDS, partLabel, partName } from "@/modules/repair/rules";
@@ -140,6 +141,48 @@ export function MethodLegend({ noSeverity = false }: { noSeverity?: boolean } = 
         마름모는 부분 도장(판 단가 절반)
       </span>
       {!noSeverity && <span>· 칸이 진할수록 손상 정도가 심함(경·중·심)</span>}
+    </p>
+  );
+}
+
+
+/** 작업자용 종이(견적 항목별·작업별) 범례: 이 종이에 나온 작업 색·모양만, 검은 글씨로 크게(대표 2026-12-15 "범례 추가하라").
+ *  번호 원 = 작업 색을 나눠 칠함, 마름모 = 부분 도장, 네모 = 외주 진단·수리 안 함 */
+export function SheetLegend({ list, children }: { list: Damage[]; children?: ReactNode }) {
+  const used = new Set(list.flatMap((d) => (decisionOf(d) ? [] : damageWorks(d))));
+  const works = workDefsNow().filter((w) => used.has(w.key) && w.key !== "spot");
+  const decs = [...new Set(list.map((d) => decisionOf(d)).filter((x): x is NonNullable<typeof x> => !!x))];
+  const hasPart = list.some((d) => !decisionOf(d) && isPartPaint(d));
+  const pie = works.map((w) => w.color);
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-tight text-black">
+      {pie.length > 1 && (
+        <span className="inline-flex items-center gap-1">
+          <svg width={16} height={16} viewBox="-14 -14 28 28" aria-hidden className="shrink-0">
+            <PinPie id="sheet-legend-pie" shape="circle" colors={pie} text="" />
+          </svg>
+          번호 원 = 작업 색 나눠 칠함:
+        </span>
+      )}
+      {works.map((w) => (
+        <span key={w.key} className="inline-flex items-center gap-1">
+          <span className="inline-block size-3 rounded-sm" style={{ background: w.color }} />
+          {w.name}
+        </span>
+      ))}
+      {hasPart && (
+        <span className="inline-flex items-center gap-1">
+          <PinIcon shape="diamond" color="#6b7280" size={13} />
+          마름모 = 부분 도장
+        </span>
+      )}
+      {decs.map((k) => (
+        <span key={k} className="inline-flex items-center gap-1">
+          <PinIcon shape="square" color={methodColorOf(k)} size={13} />
+          {methodName(k)}
+        </span>
+      ))}
+      {children}
     </p>
   );
 }

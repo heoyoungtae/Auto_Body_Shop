@@ -14,7 +14,7 @@ import type { WmRow } from "@/modules/repair/work-map";
 import type { BodyMark } from "@/modules/repair/rules";
 import { paintText } from "@/modules/customer/paint-info";
 import { sideText } from "@/modules/repair/side-words";
-import { WorkMapPanel, Num } from "./work-map-panel";
+import { WorkMapPanel, SheetNum } from "./work-map-panel";
 import { FitPage } from "../_fit-page";
 import { PaperPage } from "../_fit-paper";
 import { workerLines } from "./worker-sheet";
@@ -213,8 +213,9 @@ export function PartsSheet({
                 <td className={`${cell} text-center text-[18px] font-black`}>
                   {/* 늘 첫째 줄 번호(차체는 차체 딱지)·둘째 줄 이름, 가운데 정렬. 짧은 이름만 한 줄로 붙으면 줄마다 모양이 달라 보여서(대표 2026-12-12 "?") */}
                   <span className="flex flex-col items-center gap-0.5 leading-tight">
+                    {/* 그림 번호 원과 같은 모양(작업 색 나눠 칠함, 대표 2026-12-15 "스타일을 동일하게") */}
                     {rowOf.get(p.key) && (rowOf.get(p.key)!.body || rowOf.get(p.key)!.seq != null) && (
-                      <Num r={rowOf.get(p.key)!} />
+                      <SheetNum r={rowOf.get(p.key)!} damages={damages} size={34} />
                     )}
                     <span className="break-keep">{p.name}</span>
                   </span>
