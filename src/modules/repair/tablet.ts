@@ -15,8 +15,8 @@ import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { skillOf } from "@/modules/staff/people-basis";
 import { currentLevels } from "@/modules/staff/service";
 import { boardChecks, partsBoard, type BoardCar } from "./parts-board";
-import { aheadOf, cellKey, PART_TASKS } from "./parts-task";
-import { expectedCells, loadPartsTask } from "./parts-task-store";
+import { aheadOf, PART_TASKS } from "./parts-task";
+import { loadPartsTask } from "./parts-task-store";
 import { rscPartInfo } from "./rsc-part-tags";
 import { finishCells, mustBeforePass, reopenCells, reopenWorkOrder, startCells, WorkError } from "./work";
 import { processLabel } from "./work-rules";
@@ -109,7 +109,7 @@ export async function lockTest(db: Db) {
   };
 }
 
-export type TabletCell = BoardCar["cells"][number] & { workplaceId: string | null; workplace: string | null; endedBy: string | null; endedName: string | null; rscLocal?: boolean; mark?: "app" | "rsc" | null };
+export type TabletCell = BoardCar["cells"][number] & { workplaceId: string | null; workplace: string | null; endedBy: string | null; endedName: string | null; rscLocal?: boolean; rscOnly?: boolean; mark?: "app" | "rsc" | null };
 export type TabletCar = Omit<BoardCar, "cells"> & { cells: TabletCell[] };
 
 /** 차마다 한 줄 보드(작업 보드와 같은 차·칸에 작업장·끝낸 사람을 더함) */
@@ -122,9 +122,8 @@ export async function tabletBoard(db: Db, now = new Date(), branchId?: string | 
     .from(workStep)
     .where(inArray(workStep.id, ids));
   const ex = new Map(extra.map((e) => [e.id, e]));
-  // 앱만·관제만 표시(대표 2026-12-14, 설정 › 작업·검사 기준 › 파츠×작업): 테크베이 차만
+  // 앱만·관제만 표시(대표 2026-12-14, 설정 › 작업·검사 기준 › 파츠×작업): 테크베이 차만. 관제만 = 칸 구분 rsc_only(관제 따라가기가 매김)
   const ptCfg = await loadPartsTask(db);
-  const expect = ptCfg.rscOnlyMark ? await expectedCells(db, [...new Set(cars.filter((c) => c.rsc).map((c) => c.roId))], ptCfg) : new Map<string, Set<string>>();
   const wps = await listWorkplaces(db, { branchId: branchId ?? MAIN_BRANCH_ID });
   const wpName = new Map(wps.map((w) => [w.id, w.name]));
   const enders = [...new Set(extra.map((e) => e.endedBy).filter((x): x is string => !!x))];
@@ -136,9 +135,9 @@ export async function tabletBoard(db: Db, now = new Date(), branchId?: string | 
       const e = ex.get(x.id);
       const wp = e?.workplaceId ?? null;
       const endedBy = e?.endedBy ?? null;
-      const exp = expect.get(c.roId);
-      const mark: "app" | "rsc" | null = !c.rsc || !e ? null : e.rscLocal ? "app" : ptCfg.rscOnlyMark && e.rscTaskId != null && x.part && (e.stat === "rsc_only" || (exp && !exp.has(cellKey(x.part, x.process)))) ? "rsc" : null;
-      return { ...x, workplaceId: wp, workplace: wp ? (wpName.get(wp) ?? null) : null, endedBy, endedName: endedBy ? (nm.get(endedBy) ?? null) : null, rscLocal: !!e?.rscLocal, mark };
+      const rscOnly = !!c.rsc && e?.stat === "rsc_only";
+      const mark: "app" | "rsc" | null = x.mark === "app" ? "app" : x.mark === "rsc" && ptCfg.rscOnlyMark ? "rsc" : null;
+      return { ...x, workplaceId: wp, workplace: wp ? (wpName.get(wp) ?? null) : null, endedBy, endedName: endedBy ? (nm.get(endedBy) ?? null) : null, rscLocal: !!e?.rscLocal, rscOnly, mark };
     }),
   }));
 }

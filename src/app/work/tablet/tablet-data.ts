@@ -103,6 +103,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
             tap: skill && k === "start" ? "none" : k,
             // 앱만(우리 앱에만 있음, 관제로 안 보냄)·관제만(우리 견적으론 안 생길 칸) 표시(대표 2026-12-14)
             mark: x.mark ?? null,
+            rscOnly: !!x.rscOnly,
             undo: worker && !blocked ? !lockRsc && (undoBoss || cfg.undoWorker) && canUnstart(x, worker, undoBoss, c.rsc) : false,
           };
         }),

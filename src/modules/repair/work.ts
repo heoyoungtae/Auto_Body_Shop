@@ -258,6 +258,7 @@ export async function rebaseWorkOrder(
     .orderBy(asc(workStep.seq));
   const covered = new Set<string>();
   const dropped: string[] = [];
+  const orphan: string[] = [];
   for (const st of steps) {
     const ids = st.lineIds
       .map((x) => byRoot.get(oldRoot.get(x) ?? x))
@@ -266,6 +267,10 @@ export async function rebaseWorkOrder(
     if (!ids.length && st.lineIds.length && !st.startedAt) {
       await db.delete(workStep).where(eq(workStep.id, st.id));
       dropped.push(st.process);
+    } else if (!ids.length && st.lineIds.length && !st.endedAt) {
+      // 변경 견적에서 줄이 빠졌는데 이미 시작한 칸(대표 2026-12-14 빈틈 점검): 기록을 지키려고 남기고 공장장에게 알린다
+      orphan.push(`${st.part ?? ""} ${processLabel(st.process)}`.trim());
+      await db.update(workStep).set({ lineIds: st.lineIds }).where(eq(workStep.id, st.id));
     } else if (ids.length || !st.lineIds.length)
       await db
         .update(workStep)
@@ -352,8 +357,16 @@ export async function rebaseWorkOrder(
     action: "work.rebase",
     entityType: "work_order",
     entityId: w.docNo,
-    after: { estimate: estimateId, added, dropped, extraLines: fresh.length },
+    after: { estimate: estimateId, added, dropped, extraLines: fresh.length, ...(orphan.length ? { orphan } : {}) },
   });
+  if (orphan.length)
+    await notifyRole(
+      db,
+      "plant_manager",
+      `${w.docNo}: 변경 견적에서 빠진 줄의 칸 ${orphan.length}개가 이미 시작돼 남겨 두었습니다(${orphan.join(", ").slice(0, 120)}). 하지 않을 작업이면 작업 보드에서 정리해 주세요`,
+      `rebase-orphan-${w.id}-${estimateId}`.slice(0, 180),
+      `/work/${w.id}`,
+    );
   // 더해진 공정도 처음 지시서처럼 자동 배정(대표 2026-12-05 "나중에 더해진 공정에도 자동 배정되어야"). 묶음이면 그 묶음 담당을 먼저 쓴다
   // 자동 배정이 실패해도 변경 견적 승인은 그대로 된다(대표 2026-12-05 "흐름이 막히면 안 된다")
   const auto = addedRows.length

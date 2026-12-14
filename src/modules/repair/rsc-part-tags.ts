@@ -8,7 +8,8 @@ import { portalOrder, repairOrder, rscLog } from "@/db/schema";
 import { rscShort } from "./parts-task";
 import type { LinkPayload } from "./item-link-store";
 
-export async function rscPartInfo(db: Db, steps: { rscTaskId: number | null }[], roIds: string[]) {
+type StepRef = { rscTaskId: number | null; lineIds?: string[]; part?: string | null; workOrderId?: string };
+export async function rscPartInfo(db: Db, steps: StepRef[], roIds: string[]) {
   const taskIds = [...new Set(steps.map((s) => s.rscTaskId).filter((x): x is number => x != null))];
   const partOf = new Map<number, number>();
   if (taskIds.length)
@@ -31,7 +32,18 @@ export async function rscPartInfo(db: Db, steps: { rscTaskId: number | null }[],
     const part = taskId != null ? (partOf.get(taskId) ?? null) : null;
     return { rscPart: part, rscTag: part != null ? (tagOf.get(part) ?? null) : null };
   };
-  return { partOf, tagOf, of };
+  /**
+   * 관제 작업이 없는 칸(앱만, 대표 2026-12-14)도 같은 이름 파츠 줄(#1·#2)을 요청 내용으로 정한다(대표 12-12 PR #461 기준):
+   * 같은 지시서·같은 파츠 이름의 관제 칸 가운데 같은 견적 줄(= 같은 요청)을 이은 칸의 관제 파츠를 따른다. 없으면 모름(칸 차례)
+   */
+  const ofCell = (s: StepRef) => {
+    if (s.rscTaskId != null) return of(s.rscTaskId);
+    const mine = new Set(s.lineIds ?? []);
+    if (!mine.size) return of(null);
+    const sib = steps.find((x) => x.rscTaskId != null && partOf.has(x.rscTaskId) && x.part === s.part && (s.workOrderId == null || x.workOrderId === s.workOrderId) && (x.lineIds ?? []).some((l) => mine.has(l)));
+    return of(sib?.rscTaskId ?? null);
+  };
+  return { partOf, tagOf, of, ofCell };
 }
 
 /** 업체 주문 payload → 관제 파츠 번호별 요청 글(짧게, 여럿이면 ·) */

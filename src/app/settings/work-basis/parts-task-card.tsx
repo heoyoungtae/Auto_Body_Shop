@@ -296,7 +296,7 @@ export function PartsTaskCard({
                 name="appOnly"
                 defaultValue={cfg.appOnly ? "1" : "0"}
                 options={[
-                  { value: "1", label: "견적에 적힌 칸은 앱만으로 남김" },
+                  { value: "1", label: "앱만으로 남김" },
                   { value: "0", label: "관제대로 지움" },
                 ]}
               />

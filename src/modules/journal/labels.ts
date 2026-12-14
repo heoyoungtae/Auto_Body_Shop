@@ -260,6 +260,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "work.finish_cells": "작업 칸 끝",
   "work.finish_rest": "남은 공정 모두 끝",
   "work.parts_task": "파츠×작업 짝 고침",
+  "work.restore_cells": "지워진 공정 칸 되살림(앱만)",
   "work.parts_learn": "파츠×작업 학습",
   "learn.classify": "고친 기록으로 다시 배움",
   "estimate.rule_request": "견적 자동 규칙 요청",
