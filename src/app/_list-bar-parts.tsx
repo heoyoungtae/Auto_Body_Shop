@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "@/app/_link";
 
 const DAYS = "일월화수목금토";
 const dow = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? DAYS[new Date(`${v}T00:00:00Z`).getUTCDay()] : "");

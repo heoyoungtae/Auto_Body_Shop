@@ -534,6 +534,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "setting.revert_point_auth_failed": "설정 시점 되돌리기 비밀번호 틀림",
   "security.block": "접속 주소 차단",
   "security.unblock": "접속 주소 차단 풀기",
+  "security.allow": "막지 않을 주소 더하기",
+  "security.disallow": "막지 않을 주소 빼기",
   "security.geo": "외국 접속 막기 설정",
   "domain.account_save": "도메인 계정 정보 저장",
   "domain.reveal": "도메인 계정 비밀번호 열람",

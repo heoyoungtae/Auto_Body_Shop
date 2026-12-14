@@ -1,6 +1,6 @@
 // 올릴 거래명세서(대표 2026-12-09 단톡방 올리기): 아침 알림을 누르면 여는 화면. 확정됐고 아직 업체에 안 준 거래명세서를 날짜 차례로 모아
 // 공유 아이콘 한 번에 모든 쪽을 보낸다. '보냈음'을 누르면 모두 업체에 줌.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { customer } from "@/db/schema";
 import { eq } from "drizzle-orm";

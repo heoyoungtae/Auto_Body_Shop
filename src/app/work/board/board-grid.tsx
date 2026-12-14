@@ -2,7 +2,7 @@
 // 칸: 끝 = 초록+걸린 시간+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸(+기다린 시간), 내가 시작할 수 있는 칸 = 파란 테두리, 공정 없음 = 흐린 빈 칸.
 // 열 제목: 작업 이름, 원활·주의·정체는 제목 바탕색만(입 모양 기호 없음, 대표 2026-12-12). 관제 차 칸은 점선(보기만).
 // 찾기 칸(board-find)이 tr[data-car]·[data-chip]을 보므로 차 하나 = 표 한 줄, 파츠 줄은 칸 안에서 같은 높이로 쌓는다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { partRows } from "@/modules/repair/parts-task";
 import { chipAction, type BoardCar, type BoardCell } from "@/modules/repair/parts-board";
 import { cellLevel, type JamLevel } from "@/modules/repair/board-jam";

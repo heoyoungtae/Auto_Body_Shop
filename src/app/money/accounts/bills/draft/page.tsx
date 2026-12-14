@@ -1,7 +1,7 @@
 // 발행 전 임시 청구서 화면(대표 2026-12-09 "임시 클릭하면 청구서 클릭한 것과 같이 임시 청구서 화면으로").
 // 발행한 청구서(bills/[id])와 같은 종이 양식으로 보고 인쇄한다. 번호(BL)·발행일은 발행할 때 정해지므로 '임시'·발행할 날(예정)로 적는다.
 // 발행 대기면 여기서 바로 발행(회계·대표). 차를 빼거나 업체 확인은 원장의 '청구할 것'에서.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { billDrafts } from "@/modules/money/bill-draft";

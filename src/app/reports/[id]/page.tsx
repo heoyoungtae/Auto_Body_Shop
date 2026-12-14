@@ -1,6 +1,6 @@
 // 보고서 한 장(보고서 센터에서 고른 것). 기간·비교 기준을 바꾸고, 숫자를 누르면 그 전표 목록으로 간다. 입력하는 값은 없다.
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { canReport, FAMILIES, reportById, reportSwitchedOff } from "@/modules/report/catalog";

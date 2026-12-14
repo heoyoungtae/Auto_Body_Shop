@@ -1,6 +1,6 @@
 // 작업자용 작업별 인쇄(파츠×작업, 대표 2026-12-05). 작업 지시서가 이 견적의 파츠×작업이면 그 칸(끝난 칸 ✓),
 // 아니면 승인 견적 줄을 같은 기준(설정 › 작업·검사 기준 › 파츠×작업)으로 나눈 칸을 보여 준다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { rscPartInfo } from "@/modules/repair/rsc-part-tags";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";

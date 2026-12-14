@@ -1,6 +1,6 @@
 // 홈페이지 › 수리 안내(전체): 찌그러짐·긁힘·도색·부식 네 분야를 한눈에. 분야를 누르면 자세한 화면으로.
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { servicePagesView } from "@/modules/site/service-text";
 import { ServiceIcon } from "../_icons";

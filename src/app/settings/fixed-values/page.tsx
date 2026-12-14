@@ -1,7 +1,7 @@
 // 설정 › 법정 값·시스템 한도(대표 2026-12-04 "앱 안에 들어 있는 기준을 모두 설정으로", 7묶음).
 // 법이 정한 값과 서버를 지키는 한도는 공업사가 바꾸지 않으므로 보기만 한다. 다만 앱 안에 숨어 있지 않게 한 화면에 모아 근거와 함께 보인다.
 // 값은 앱이 실제로 쓰는 상수를 그대로 불러와 보이므로, 앱이 바뀌면 이 화면도 같이 바뀐다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { LMS_MAX, SMS_MAX } from "@/modules/messaging/rules";
 import { CASH_RECEIPT_MUST, SIMPLE_RECEIPT_MAX } from "@/modules/money/rules";
 import { DILIGENT_REPORT_REVENUE } from "@/modules/money/tax-rules";

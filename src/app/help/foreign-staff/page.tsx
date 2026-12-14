@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { FOREIGN_GUIDE, FOREIGN_GUIDE_CHECKED_ON } from "@/modules/help/foreign-guide";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, PageTitle } from "../../_ui";

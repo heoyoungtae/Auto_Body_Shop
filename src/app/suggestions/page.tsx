@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { runList, type Q } from "@/modules/listq/core";
 import { suggestionsList } from "@/modules/listq/defs/quality";

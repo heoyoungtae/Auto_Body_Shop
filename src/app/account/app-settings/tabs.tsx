@@ -1,5 +1,5 @@
 // 앱 설정 탭 줄(대표 2026-12-04): 내 설정(누구나) · 회사 전체 · 로고·앱 아이콘(대표가 고침).
-import Link from "next/link";
+import Link from "@/app/_link";
 
 const TABS = [
   { k: "mine", href: "/account/app-settings", label: "내 설정" },

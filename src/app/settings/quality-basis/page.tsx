@@ -1,7 +1,7 @@
 // 설정 › 품질·안전 기준(대표 2026-12-04 "앱 안에 들어 있는 기준을 모두 설정으로", 5묶음).
 // 3정5S 구역 이름·일일 점검 항목, 고객 만족도 설문 문항, 화학물질 분류별 기본 보호구, 품질·안전 숫자 기준(정책값)을 보고 고친다.
 // 5S 월간 평가 항목·점수, 불만 분류, 보호구 목록, 공구 점검 결과는 기록·집계와 묶여 있어 보기만 한다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";

@@ -1,5 +1,5 @@
 // 내 차 수첩 홈: 할 일(견적 승인), 수리 중인 차(단계·출고 예정), 다가오는 일(검사·보증·소모품·보험), 내 차, 남은 보증. 값은 모두 공업사 전표에서 불러온다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { myHome, shopCard } from "@/modules/carbook/service";
 import { myUpcoming } from "@/modules/carbook/records";

@@ -1,6 +1,6 @@
 // 홈페이지 › 작업 사례 한 건: 수리 전·후 사진과 설명. 공개를 끄거나 손님이 동의를 거두면 '없는 사례'가 된다
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { readCase } from "@/modules/site/content";

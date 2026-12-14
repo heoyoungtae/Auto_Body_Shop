@@ -3,7 +3,7 @@
 // 오른쪽 입고·출고 예정 칸 없이 차 목록을 화면 너비 전체로 쓴다. 색은 상태가 아니라 공정 단계별(TB_STAGES).
 // 위쪽 요약은 '오늘 입고 → 각 공정 → 출고 대기 → 오늘 출고' 순서.
 import { myDeployId, reloadForNewVersion } from "../../_version-watch";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { TvCar, TvData } from "@/modules/dashboard/tv";
 import { TB_STAGE_KEYS, TB_STAGES, TV_LATE_COLOR, TV_STATES } from "@/modules/dashboard/tv-rules";

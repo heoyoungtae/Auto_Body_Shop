@@ -1,7 +1,7 @@
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { type Entry, entryState, LEARN_COLS, LEARN_KINDS, LEARN_LABEL, type LearnCfg, type LearnKind, type Replay, STATE_LABEL } from "@/modules/learn/classify-learn";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { type EstTpl, loadLearn } from "@/modules/learn/classify-learn-store";
 import { categoryOptions } from "@/modules/repair/line-recategorize";
 import { listWorkplaces } from "@/modules/platform/branch";

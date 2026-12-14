@@ -1,6 +1,6 @@
 // 보증 신청(고객): 출고한 수리에 이상이 생겼을 때. 고객 불만·보증 처리부(F-06-02)에 '앱' 경로로 접수된다.
 // 어느 수리·명세서인지는 이 수리 건에서 이어지고, 손님은 증상 한 줄과 사진만
-import Link from "next/link";
+import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { myRepair } from "@/modules/carbook/service";

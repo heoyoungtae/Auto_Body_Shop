@@ -1,6 +1,6 @@
 // 사진으로 상담·예약 요청(3단계): 이름·전화·차량은 다시 묻지 않는다. 차 그림에서 다친 곳을 누르고 사진 몇 장.
 // 보내면 공업사 상담 일지에 '고객용 화면' 경로로 들어가고 상담원이 회신 기한 안에 연락한다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { shopCard } from "@/modules/carbook/service";
 import { ShopFooter } from "../_parts";

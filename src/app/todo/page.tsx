@@ -1,5 +1,5 @@
 // 내 할 일 — 역할과 지금 기록으로 판단한 처리 목록(src/modules/dashboard/todo.ts). 현황은 대시보드에서 본다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { myTodos, WHEN_LABEL, type TodoWhen } from "@/modules/dashboard/todo";
 import { requireUser } from "../_lib/session";

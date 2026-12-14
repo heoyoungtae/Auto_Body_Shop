@@ -1,5 +1,5 @@
 import { SupplierPicker } from "../../../stock/supplier-picker";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { expenseSources, getExpense, sourceOf } from "@/modules/money/expense";

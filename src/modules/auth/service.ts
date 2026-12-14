@@ -97,22 +97,24 @@ export async function openSession(db: Db, userId: string, meta: Meta = {}, now =
   return token;
 }
 
-export async function getCurrentUser(db: Db, token: string | undefined | null, now = new Date()): Promise<CurrentUser | null> {
+/** ip: 지금 요청의 주소. 주면 세션의 마지막 주소로 적는다(요청 폭주 판정이 '직원이 쓰는 주소'를 알아보게, 대표 2026-12-14) */
+export async function getCurrentUser(db: Db, token: string | undefined | null, now = new Date(), ip?: string | null): Promise<CurrentUser | null> {
   if (!token) return null;
   const hash = sha256(token);
   const [row] = await db
-    .select({ id: appUser.id, name: appUser.name, loginId: appUser.loginId, active: appUser.active, retiredOn: appUser.retiredOn, must: appUser.mustChangePassword, seen: session.lastSeenAt, lockedAt: session.lockedAt, pin: appUser.lockPinHash, long: session.long, expiresAt: session.expiresAt })
+    .select({ id: appUser.id, name: appUser.name, loginId: appUser.loginId, active: appUser.active, retiredOn: appUser.retiredOn, must: appUser.mustChangePassword, seen: session.lastSeenAt, lockedAt: session.lockedAt, pin: appUser.lockPinHash, long: session.long, expiresAt: session.expiresAt, ip: session.ip })
     .from(session)
     .innerJoin(appUser, eq(appUser.id, session.userId))
     .where(and(eq(session.tokenHash, hash), gt(session.expiresAt, now)));
   if (!row || !row.active || row.retiredOn) return null;
   // 접속 현황용: 마지막으로 연 때(5분에 한 번만 적는다).
   // 휴대폰 오래 유지는 이때 만료도 '지금 + 설정 일수'로 다시 늘린다(잠긴 동안은 늘리지 않음). 설정이 0 이 되면 더 늘리지 않는다
+  const newIp = ip && ip !== row.ip ? { ip: ip.slice(0, 64) } : {};
   if (!row.seen || now.getTime() - row.seen.getTime() > 5 * 60_000) {
     const longMs = row.long && !row.lockedAt ? (await sessionRule(db)).longMs : 0;
     const exp = longMs ? new Date(now.getTime() + longMs) : null;
-    await db.update(session).set(exp && exp > row.expiresAt ? { lastSeenAt: now, expiresAt: exp } : { lastSeenAt: now }).where(eq(session.tokenHash, hash));
-  }
+    await db.update(session).set(exp && exp > row.expiresAt ? { lastSeenAt: now, expiresAt: exp, ...newIp } : { lastSeenAt: now, ...newIp }).where(eq(session.tokenHash, hash));
+  } else if (newIp.ip) await db.update(session).set(newIp).where(eq(session.tokenHash, hash));
   const roles = await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, row.id));
   // 지점(대표 결정 2026-11-19): 접속 장소가 아니라 사람 기준. 지점이 하나면 그대로
   const b = await branchContext(db, row.id, roles.map((r) => r.role));

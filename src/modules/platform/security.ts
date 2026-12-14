@@ -3,20 +3,21 @@
 //    그 주소를 정한 시간 동안 막는다. 앱(proxy.ts)이 403 으로 막고, 미니 PC(agent.sh)는 방화벽에서도 버린다.
 // 2) 외국 접속 막기(설정에서 켜고 끔): 국내(KR) 주소 목록에 없는 주소는 화면을 열 수 없다. 인증서 갱신(TLS)은 영향 없음.
 // 4) 차단되면 대표에게 알림(같은 주소는 하루 한 번), 서버 화면 '보안' 칸에서 보고 푼다.
-import { eq, like, or } from "drizzle-orm";
+import { and, eq, gt, like, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig } from "@/db/schema";
+import { appConfig, session } from "@/db/schema";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
 import { notifyRole } from "./notify";
+import { loadPolicy } from "./policy";
 import { ipAllowed } from "@/modules/staff/punch-rules";
 import { ipv4ToInt, isPrivateIp, isPublicIpv4, setSecState } from "./security-state";
 
 const KEY = "security";
 type Actor = { id: string; roles: readonly Role[] };
 
-/** 차단 기준. 대표 화면 도움말에도 같은 숫자 */
+/** 차단 기준의 처음 값·고정 값. 숫자 기준은 정책값(설정 › 정책값 › 보안·계정, auth.flood_* 등)이 이긴다(대표 2026-12-14) */
 export const RULES = {
   loginFails: 10, // 한 주소에서 10분 안에 로그인 실패 10번(여러 계정 합쳐)
   loginWindowMin: 10,
@@ -37,6 +38,8 @@ type Data = {
   blocks?: Block[];
   log?: Block[];
   selfIp?: string;
+  /** 막지 않을 주소(대표가 설정 › 서버 › 보안에서 넣음, 주소 또는 범위 '1.2.3.0/24') */
+  allow?: string[];
 };
 
 async function load(db: Db): Promise<Data> {
@@ -98,7 +101,7 @@ export async function noteLoginFail(db: Db, ip: string | null, now = new Date())
   list.push(now.getTime());
   fails.set(ip, list);
   if (fails.size > 5000) for (const k of [...fails.keys()].slice(0, 1000)) fails.delete(k);
-  if (list.length >= RULES.loginFails) {
+  if (list.length >= (await loadPolicy(db))["auth.ip_login_fails"]) {
     fails.delete(ip);
     await addBlock(db, ip, RULES.loginBlockMin, `로그인 실패 ${RULES.loginFails}번`, now);
   }
@@ -120,10 +123,10 @@ async function shopIpRules(db: Db) {
 }
 
 /** 폭주 사유 글: 무엇을 많이 불렀는지(대표 2026-12-03 '원인을 알 수 있는가') */
-export function floodReason(o: Record<string, unknown>, n: number, shop: boolean) {
+export function floodReason(o: Record<string, unknown>, n: number, shop: boolean, staff = false) {
   const num = (k: string) => Math.max(0, Number(o[k]) || 0);
   const parts: string[] = [];
-  if (num("pre")) parts.push(`화면 미리 불러오기 ${num("pre")}`);
+  if (num("pre")) parts.push(`화면 미리 불러오기 ${num("pre")}(세지 않음)`);
   if (num("files")) parts.push(`사진·파일 ${num("files")}`);
   if (num("static")) parts.push(`정적 파일 ${num("static")}(세지 않음)`);
   const top = Array.isArray(o.top)
@@ -134,25 +137,69 @@ export function floodReason(o: Record<string, unknown>, n: number, shop: boolean
         .map((x) => `${String(x.p).slice(0, 60)} ${Number(x.n)}`)
     : [];
   if (top.length) parts.push(`많이 부른 곳 ${top.join(", ")}`);
-  return `요청 폭주 1분 ${n}번${shop ? "(공업사 인터넷)" : ""}${parts.length ? ` · ${parts.join(" · ")}` : ""}`;
+  return `요청 폭주 1분 ${n}번${shop ? "(공업사 인터넷)" : staff ? "(직원 주소)" : ""}${parts.length ? ` · ${parts.join(" · ")}` : ""}`;
+}
+
+/** 최근 30분 안에 로그인한 직원이 이 주소로 앱을 썼나(세션의 마지막 주소). 여러 기기가 한 주소를 같이 쓰는 곳 */
+async function staffIp(db: Db, ip: string, now: Date) {
+  const [r] = await db
+    .select({ h: session.tokenHash })
+    .from(session)
+    .where(and(eq(session.ip, ip), gt(session.expiresAt, now), gt(session.lastSeenAt, new Date(now.getTime() - 30 * 60_000))))
+    .limit(1);
+  return !!r;
+}
+
+/** 폭주로 셀 수(대표 2026-12-14): 정적 파일과 화면 미리 불러오기는 뺀다. 미리 불러오기는 화면이 저절로 보내는 것이라 */
+export function floodCount(o: Record<string, unknown>) {
+  const reqs = Number(o.reqs) || 0;
+  const app = o.app == null ? reqs : Number(o.app) || 0;
+  const pre = Math.max(0, Number(o.pre) || 0);
+  return { n: Math.max(0, app - pre), pre };
 }
 
 /** 미니 PC 가 접속 기록에서 센 주소별 최근 1분(요청 수·취약점 찾기 수). 기준을 넘으면 막는다.
- *  app 은 정적 파일(그림·스크립트)을 뺀 수(2026-12-03부터). 옛 미니 PC 스크립트가 보낸 값엔 없어 reqs 를 쓴다 */
+ *  app 은 정적 파일(그림·스크립트)을 뺀 수(2026-12-03부터). 옛 미니 PC 스크립트가 보낸 값엔 없어 reqs 를 쓴다.
+ *  대표 2026-12-14: 미리 불러오기는 세지 않고(그것만 기준의 5배를 넘으면 셈), 막지 않을 주소는 건너뛰고,
+ *  공업사 인터넷·최근 로그인한 직원 주소는 넉넉한 기준까지 막지 않고 대표에게 하루 한 번 알리기만 한다 */
 export async function noteHotIps(db: Db, hot: unknown, now = new Date()) {
   if (!Array.isArray(hot)) return;
   let shop: string[] | null = null;
+  let pol: Awaited<ReturnType<typeof loadPolicy>> | null = null;
+  let allow: string[] | null = null;
   for (const x of hot.slice(0, 50)) {
     const o = (x ?? {}) as Record<string, unknown>;
     const ip = String(o.ip ?? "");
-    const reqs = Number(o.reqs) || 0;
-    const app = o.app == null ? reqs : Number(o.app) || 0;
     const scan = Number(o.scan) || 0;
-    if (scan >= RULES.scanPerMin) await addBlock(db, ip, RULES.scanBlockMin, `취약점 찾기 1분 ${scan}번`, now);
-    else if (app >= RULES.floodPerMin) {
-      shop ??= await shopIpRules(db);
-      const isShop = ipAllowed(ip, shop);
-      if (app >= (isShop ? RULES.shopFloodPerMin : RULES.floodPerMin)) await addBlock(db, ip, RULES.floodBlockMin, floodReason(o, app, isShop), now);
+    pol ??= await loadPolicy(db);
+    if (allow == null) allow = (await load(db)).allow ?? [];
+    if (allow.length && ipAllowed(ip, allow)) continue;
+    if (scan >= pol["auth.scan_per_min"]) {
+      await addBlock(db, ip, RULES.scanBlockMin, `취약점 찾기 1분 ${scan}번`, now);
+      continue;
+    }
+    const { n, pre } = floodCount(o);
+    const limit = pol["auth.flood_per_min"];
+    const trusted = Math.max(limit, pol["auth.flood_trusted_per_min"]);
+    const preHeavy = pre >= limit * 5;
+    if (n < limit && !preHeavy) continue;
+    shop ??= await shopIpRules(db);
+    const isShop = ipAllowed(ip, shop);
+    const isStaff = !isShop && (await staffIp(db, ip, now));
+    const over = Math.max(n, preHeavy ? pre : 0);
+    if (!isShop && !isStaff) {
+      await addBlock(db, ip, pol["auth.flood_block_minutes"], floodReason(o, over, false), now);
+    } else if (n >= trusted || pre >= trusted * 5) {
+      await addBlock(db, ip, pol["auth.flood_block_minutes"], floodReason(o, over, isShop, isStaff), now);
+    } else {
+      const day = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+      await notifyRole(
+        db,
+        "owner",
+        `요청이 많은 주소가 있지만 ${isShop ? "공업사 인터넷" : "직원이 쓰는 주소"}라 막지 않았습니다: ${ip} (${floodReason(o, over, isShop, isStaff)})`,
+        `sec-busy:${day}:${ip}`,
+        "/settings/server#security",
+      );
     }
   }
 }
@@ -205,6 +252,7 @@ export async function securityView(db: Db, now = Date.now()) {
     log,
     todayBlocks: log.filter((b) => new Date(Date.parse(b.at) + 9 * 3600_000).toISOString().slice(0, 10) === day).length,
     selfIp: d.selfIp ?? "",
+    allow: d.allow ?? [],
   };
 }
 export async function blockedIps(db: Db, now = Date.now()) {
@@ -226,6 +274,27 @@ export async function unblockIp(db: Db, actor: Actor, ip: string, now = new Date
   const blocks = activeBlocks(d, now.getTime()).filter((b) => b.ip !== ip);
   await save(db, { ...d, blocks }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "security.unblock", entityType: "ip", entityId: ip });
+}
+/** 대표만. 막지 않을 주소 더하기(주소 또는 '1.2.3.0/24' 범위). 지금 막혀 있으면 함께 푼다 */
+export async function allowIp(db: Db, actor: Actor, raw: string, now = new Date()) {
+  if (!actor.roles.includes("owner")) throw new UserError("막지 않을 주소는 대표만 정합니다");
+  const ip = raw.trim();
+  const base = ip.split("/")[0];
+  const bits = ip.includes("/") ? Number(ip.split("/")[1]) : 32;
+  if (!isPublicIpv4(base) || !Number.isInteger(bits) || bits < 16 || bits > 32)
+    throw new UserError("인터넷 IPv4 주소(예: 203.0.113.5)나 범위(예: 203.0.113.0/24, /16 까지)를 넣어 주세요");
+  const d = await load(db);
+  const allow = [...new Set([...(d.allow ?? []), ip])].slice(0, 50);
+  const blocks = activeBlocks(d, now.getTime()).filter((b) => !ipAllowed(b.ip, [ip]));
+  await save(db, { ...d, allow, blocks }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "security.allow", entityType: "ip", entityId: ip });
+}
+/** 대표만. 막지 않을 주소 빼기 */
+export async function disallowIp(db: Db, actor: Actor, ip: string) {
+  if (!actor.roles.includes("owner")) throw new UserError("막지 않을 주소는 대표만 정합니다");
+  const d = await load(db);
+  await save(db, { ...d, allow: (d.allow ?? []).filter((x) => x !== ip) }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "security.disallow", entityType: "ip", entityId: ip });
 }
 /** 대표만. 직접 막기(예: 오류 기록·접속 기록에서 수상한 주소) */
 export async function blockIpManually(db: Db, actor: Actor, ip: string, hours: number, now = new Date()) {

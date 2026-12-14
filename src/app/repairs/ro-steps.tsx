@@ -1,5 +1,5 @@
 // 수리 건 진행 단계 막대(UI 개선 4). 지금 어느 단계인지와 다음에 할 일 하나를 보여 준다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { RoStep } from "@/modules/repair/steps";
 import { buttonClass } from "../_ui";
 

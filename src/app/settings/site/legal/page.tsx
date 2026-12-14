@@ -1,6 +1,6 @@
 // 설정 › 홈페이지 › 약관(대표): 이용약관·개인정보 처리방침 판 관리. 시행 중인 판·시행 예정 판·지난 판, 지금 내용과 다르면 알림, 새 판 시행(시행일 7일 앞서).
 // 이용약관 문구는 화면 글 › 이용약관, 처리방침에 들어가는 값은 기본 정보(보호책임자)·사업장 정보·문자 발송에서 고친다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { seoulDate } from "@/modules/platform/time";
 import { earliestFrom, LEGAL_KINDS, legalState, legalVersions, NOTICE_DAYS, sameDoc } from "@/modules/site/legal";

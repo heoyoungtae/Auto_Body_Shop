@@ -1,6 +1,6 @@
 // 알림(내 업무 › 알림). 대표 2026-12-07 '진행': 읽음 거르기·찾기 칸(치는 대로)·분류·중요도·줄마다 ●/○·날짜 묶음·누르면 읽음.
 // 분류·중요도는 알림 표에 적지 않고 설정 › 알림 기준으로 볼 때마다 나눈다(기준을 고치면 지난 알림에도 맞음).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { classifyNotice } from "@/modules/platform/notify-basis";
 import { loadNotifyBasis } from "@/modules/platform/notify-basis-store";

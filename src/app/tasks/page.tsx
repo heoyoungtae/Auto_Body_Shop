@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { canInstruct, TASK_STATUS, TASK_TONE, type TaskStatus, type TaskTab } from "@/modules/task/service";
 import { seoulDate } from "@/modules/platform/time";

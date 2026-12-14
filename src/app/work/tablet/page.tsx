@@ -2,7 +2,7 @@
 // 화면 전체를 덮는다(전체 화면이 기본). 맨 위 이름 줄에서 작업자를 고르고, 차마다 한 줄의 파츠×작업 칸을 누른다.
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { loadTablet, tabletAllowed } from "@/modules/repair/tablet";

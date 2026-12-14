@@ -1,6 +1,6 @@
 // 설정 › 테크베이(대표 결정 2026-12-03 "전부 한 화면에 모으기", "업체 단가표는 그대로 두라").
 // 탭: 연결 · 상품화 접수 감시 · 기억한 말 · TV 현황판 · 단가(업체 단가표로 가는 바로가기) · 단톡방 올리기(거래명세서·청구서 알림, 대표 2026-12-09)
-import Link from "next/link";
+import Link from "@/app/_link";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { customer } from "@/db/schema";

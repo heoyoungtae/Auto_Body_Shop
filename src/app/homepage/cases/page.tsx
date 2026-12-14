@@ -1,5 +1,5 @@
 // 홈페이지 › 작업 사례 관리: 만든 사례 목록, 사례로 쓸 수 있는 출고 건(사진 홍보 사용에 동의한 손님만)에서 새로 만들기.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
 import { caseCandidates, listCases } from "@/modules/site/content";

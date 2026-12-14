@@ -1,5 +1,5 @@
 import { can } from "@/modules/auth/permissions";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { intakePanel } from "@/modules/dashboard/service";
 import { listConsultations } from "@/modules/customer/service";

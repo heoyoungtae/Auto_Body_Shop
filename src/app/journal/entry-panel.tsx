@@ -1,5 +1,5 @@
 // 업무일지 '내가 적는 칸'(특이사항·내일 할 일·앱 밖에서 한 일·건의·안전 확인)과 마감·덧붙이기·확인
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { dailyJournal } from "@/db/schema";
 import { JOURNAL_STATUS, OFF_APP_KINDS, type JournalStatus } from "@/modules/journal/entry";
 import { AssistForm } from "../_assist";

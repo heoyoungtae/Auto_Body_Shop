@@ -1,5 +1,5 @@
 // 서류 보관함: 견적서·정비명세서(최근 것부터). 누르면 법정 서식 그대로 열린다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { myDocs } from "@/modules/carbook/service";
 import { Empty, PageTitle } from "../../_ui";

@@ -1,5 +1,5 @@
 // 재고 품목 칸(새로 등록·고치기 같이 씀)
-import Link from "next/link";
+import Link from "@/app/_link";
 import { EXP_CATEGORIES } from "@/modules/money/rules";
 import { FIT_SCOPE_HINT, FIT_SCOPES, PART_SOURCES, type FitScope } from "@/modules/purchase/car-part";
 import { itemExpCategory, PACK_UNITS, shownUnitWon, STOCK_KINDS, STOCK_UNITS, TRACK_HINT, TRACK_MODES, VAT_MODES, isVatMode, type TrackMode, type VatMode } from "@/modules/purchase/rules";

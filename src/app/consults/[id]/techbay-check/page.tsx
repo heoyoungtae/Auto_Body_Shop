@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";

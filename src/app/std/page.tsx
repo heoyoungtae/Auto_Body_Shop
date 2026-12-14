@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { recentRevisions, searchStd, sectionLabel, stdToc } from "@/modules/quality/std";
 import { stdKeyHref } from "@/modules/quality/std-ref";

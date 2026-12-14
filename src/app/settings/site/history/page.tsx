@@ -1,5 +1,5 @@
 // 설정 › 홈페이지 › 공개·이력(대표): 공개 전 고침(바뀐 곳·미리 보기·공개하기·버리기)과 지난 판 20개. 지난 판은 '공개 전 고침으로 가져오기' 뒤 공개하면 되돌아간다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";
 import { inArray } from "drizzle-orm";

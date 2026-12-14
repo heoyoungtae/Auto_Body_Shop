@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { listUsers } from "@/modules/auth/service";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";

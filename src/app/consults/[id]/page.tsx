@@ -1,6 +1,6 @@
 import { can } from "@/modules/auth/permissions";
 import { NeedsView } from "../../_needs-view";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { consultFlags, getConsultation, pendingConsent, revealPhone } from "@/modules/customer/service";
 import { formatPhone } from "@/modules/messaging/service";

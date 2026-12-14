@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { ACCOUNT_LABEL, domainView, type AccountKind } from "@/modules/platform/domain";
 import { certDays, serverOpsView } from "@/modules/platform/server-ops";

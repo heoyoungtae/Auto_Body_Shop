@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { BUDGET_ROWS, canBudget, derived, getBudget, lastYearActual, monthsOf, zeroVals } from "@/modules/acct/budget";
 import { seoulDate } from "@/modules/platform/time";

@@ -1,5 +1,5 @@
 // 통장 거래의 짝 후보 단추(통장·카드 내역과 입출금 화면이 같이 쓴다). 고르면 수납 적기·보험 입금 확인·지급 처리·급여 지급·청구서 입금·잇기
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { Cand } from "@/modules/bank/service";
 import { TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";

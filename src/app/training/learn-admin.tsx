@@ -1,5 +1,5 @@
 // 교육 한 건 화면의 '앱 학습' 카드(관리자): 진행 방식 → 자료 → 확인 문제 → 대상 배정 → 현황
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { training, trainingMaterial, trainingQuestion } from "@/db/schema";
 import { LINK_SUGGESTIONS, MATERIAL_KINDS, monthEnd, TR_MODES } from "@/modules/staff/training-rules";
 import { AssistForm } from "../_assist";

@@ -1,6 +1,6 @@
 // 목록 공통 조회줄(보고서 센터 2단계, 2026-12-08 정돈): 상태·기간 세트·기간 바로 고르기·찾기(치는 즉시), 건수·금액, 인쇄·내려받기(패널 제목 줄), 쪽 넘김.
 // 목록 화면은 표 위에 <ListBar r={…} /> 를(상태 탭도 그 안에 그린다), 목록 끝에 <ListPager r={…} /> 를 둔다. 계산은 src/modules/listq/core.ts.
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { ReactNode } from "react";
 import type { ListResult, Preset } from "@/modules/listq/core";
 import { PRESETS } from "@/modules/listq/core";

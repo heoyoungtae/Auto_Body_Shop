@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { dueState, DUE_LABEL, DUE_TONE, EQ_KINDS, EQ_STATUS, isEqKind } from "@/modules/equipment/rules";

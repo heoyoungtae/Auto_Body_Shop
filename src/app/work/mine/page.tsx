@@ -1,7 +1,7 @@
 // 휴대폰 '내 작업'(대표 2026-12-10, 시안 5번): 작업자가 자기 휴대폰에서 자기 아이디로 로그인해 쓴다(태블릿 계정 아님).
 // 이름을 고르지 않고 로그인한 본인 이름으로 칸을 누르고 결과보고서를 올린다. 설정 › 작업장 태블릿 '휴대폰 내 작업 켜기'(처음 끔).
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { getEntry } from "@/modules/journal/entry";
 import { loadPolicy } from "@/modules/platform/policy";

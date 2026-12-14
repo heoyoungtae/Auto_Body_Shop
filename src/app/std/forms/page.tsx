@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { getStdSection, stdToc } from "@/modules/quality/std";
 import { FORM_SCREEN } from "@/modules/quality/std-ref";

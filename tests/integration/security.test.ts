@@ -2,10 +2,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, notification } from "@/db/schema";
+import { appConfig, notification, session } from "@/db/schema";
 import { errorGroups } from "@/modules/platform/error-log";
 import { agentReport, serverOpsView } from "@/modules/platform/server-ops";
-import { blockIpManually, noteLoginFail, resetLoginFails, saveKrRanges, securityView, setGeoBlock, unblockIp } from "@/modules/platform/security";
+import { allowIp, blockIpManually, disallowIp, noteLoginFail, resetLoginFails, saveKrRanges, securityView, setGeoBlock, unblockIp } from "@/modules/platform/security";
 import { blockReason, getSecState, inKr, ipv4ToInt, isPrivateIp } from "@/modules/platform/security-state";
 import { seedShop, testDb } from "./db";
 
@@ -76,10 +76,38 @@ describe("공격 대책", () => {
       },
       t(1),
     );
-    expect((r as { blocked?: string[] }).blocked?.sort()).toEqual(["198.18.0.3", "203.0.113.51"]);
+    // 198.18.0.3 은 미리 불러오기 650 을 빼면 50번이라 막지 않는다(대표 2026-12-14)
+    expect((r as { blocked?: string[] }).blocked?.sort()).toEqual(["203.0.113.51"]);
     const v = await securityView(db, t(2).getTime());
-    expect(v.blocks.find((b) => b.ip === "198.18.0.3")?.reason).toBe("요청 폭주 1분 700번 · 화면 미리 불러오기 650 · 많이 부른 곳 /repairs 650");
     expect(v.blocks.find((b) => b.ip === "203.0.113.51")?.reason).toMatch(/^요청 폭주 1분 3200번$/);
+  });
+
+  it("대표 2026-12-14 '내 IP 를 왜 막았나': 미리 불러오기는 세지 않고, 로그인한 직원 주소는 넉넉한 기준까지 알리기만, 막지 않을 주소는 건너뛴다", async () => {
+    // 그날 대표 주소의 실제 내역: 1분 616번 중 미리 불러오기 579 → 37번이라 막지 않음
+    const day = { ip: "183.99.47.2", reqs: 644, app: 616, static: 28, pre: 579, top: [{ p: "/work/:id", n: 130 }, { p: "/approvals/:id", n: 63 }], scan: 0 };
+    let r = await agentReport(db, { hot: [day] }, t(1));
+    expect((r as { blocked?: string[] }).blocked ?? []).toEqual([]);
+    // 미리 불러오기만으로 기준의 5배(3,000)를 넘으면 모르는 주소는 막는다
+    r = await agentReport(db, { hot: [{ ip: "198.18.0.9", reqs: 3100, app: 3100, pre: 3050, scan: 0 }] }, t(2));
+    expect((r as { blocked?: string[] }).blocked).toEqual(["198.18.0.9"]);
+    // 최근 30분 안에 로그인한 직원이 쓴 주소: 700번이어도 막지 않고 대표에게 알림만
+    await db.insert(session).values({ tokenHash: "h-staff", userId: ids.owner, expiresAt: t(600), ip: "203.0.113.70", lastSeenAt: t(0) });
+    r = await agentReport(db, { hot: [{ ip: "203.0.113.70", reqs: 700, app: 700, scan: 0 }] }, t(3));
+    expect((r as { blocked?: string[] }).blocked).toEqual(["198.18.0.9"]);
+    expect((await notes()).some((n) => n.includes("203.0.113.70") && n.includes("막지 않았습니다"))).toBe(true);
+    // 넉넉한 기준(3,000)을 넘으면 직원 주소도 막는다
+    r = await agentReport(db, { hot: [{ ip: "203.0.113.70", reqs: 3100, app: 3100, scan: 0 }] }, t(4));
+    expect((r as { blocked?: string[] }).blocked?.sort()).toEqual(["198.18.0.9", "203.0.113.70"]);
+    expect((await securityView(db, t(5).getTime())).blocks.find((b) => b.ip === "203.0.113.70")?.reason).toMatch(/직원 주소/);
+    // 막지 않을 주소: 넣으면 지금 막힌 것도 풀리고, 다시 폭주해도 막지 않는다
+    await allowIp(db, owner(), "203.0.113.70", t(6));
+    expect((await securityView(db, t(6).getTime())).blocks.map((b) => b.ip)).toEqual(["198.18.0.9"]);
+    r = await agentReport(db, { hot: [{ ip: "203.0.113.70", reqs: 9000, app: 9000, scan: 30 }] }, t(7));
+    expect((r as { blocked?: string[] }).blocked).toEqual(["198.18.0.9"]);
+    await expect(allowIp(db, owner(), "192.168.0.1", t(8))).rejects.toThrow(/IPv4/);
+    await expect(allowIp(db, { id: ids.manager, roles: ["plant_manager"] }, "203.0.113.80", t(8))).rejects.toThrow(/대표/);
+    await disallowIp(db, owner(), "203.0.113.70");
+    expect((await securityView(db, t(9).getTime())).allow).toEqual([]);
   });
 
   it("외국 접속 막기: 국내 목록을 받아야 켤 수 있고, 켜면 국내가 아닌 주소를 막는다", async () => {

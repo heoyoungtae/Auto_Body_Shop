@@ -4,7 +4,7 @@
 // 단계 이름을 누르면 그 화면으로, ▾ 를 누르면 같은 단계의 다른 화면을 골라 간다(권한 없는·꺼 둔 메뉴는 빠짐).
 // 메뉴 단계는 그 목록에서 마지막으로 보던 기간·탭(?p=week 등)을 기억해 그대로 연다.
 // 화면에 흩어져 있던 '← 목록' 돌아가기 단추는 이 경로가 대신한다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { MENU, TOP, type MenuGroup, type MenuItem } from "./_menu";

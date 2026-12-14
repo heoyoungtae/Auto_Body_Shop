@@ -1,6 +1,6 @@
 // 설정 › 테크베이 › 관제시스템 › 관제 따라 공정 진행(대표 2026-12-05): 켜고 끄기, 읽는 간격, 백업(못 읽으면 자동 배정으로 돌아가는 시간),
 // 관제 작업 → 우리 공정 대응표, 관제 작업자 이름 → 직원 연결, 결과보고서 사진 받기.
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { rscFollowInfo } from "@/modules/partner/rsc-follow";
 import { seoulDateTime } from "@/modules/platform/time";
 import { PROCESSES } from "@/modules/repair/work-rules";

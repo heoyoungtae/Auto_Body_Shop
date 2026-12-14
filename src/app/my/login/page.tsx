@@ -1,5 +1,5 @@
 // 내 차 수첩 들어가기: 휴대폰 번호 → 문자 인증번호 6자리. 비밀번호 없음
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { shopCard } from "@/modules/carbook/service";
 import { OTP } from "@/modules/carbook/rules";

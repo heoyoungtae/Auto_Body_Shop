@@ -1,7 +1,7 @@
 // 대시보드 — 로그인하면 처음 보는 화면. 역할에 따라 패널이 달라진다(src/modules/dashboard/service.ts PANELS).
 import { PROCESSES, type Process } from "@/modules/repair/work-rules";
 import { can } from "@/modules/auth/permissions";
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { ReactNode } from "react";
 import { getDb } from "@/db/runtime";
 import { featuresOff } from "@/modules/platform/features";

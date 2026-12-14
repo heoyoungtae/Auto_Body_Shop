@@ -1,6 +1,6 @@
 "use client";
 // 일정표 달력이 브라우저 창 높이에 맞춰 화면 아래까지 채우게 한다(사용자 요청 2026-11-09).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { Children, useEffect, useRef, useState, type ReactNode } from "react";
 
 /** 자기 위치부터 창 아래까지(reserve 만큼 남김) 높이를 채운다. 창 크기가 바뀌면 따라 바뀐다 */

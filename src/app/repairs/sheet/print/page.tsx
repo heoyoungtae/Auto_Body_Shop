@@ -1,7 +1,7 @@
 // 입고 차량 현황 A4 한 장 인쇄(대표 2026-12-05 "이 포맷은 인쇄를 눌렀을 때 화면으로", "사이드 메뉴·머리줄은 정상 화면으로"):
 // 실시간 화면의 '인쇄'를 누르면 같은 탭에서 이 화면으로 온다. 사이드 메뉴·머리줄이 그대로 있는 보통 화면에 A4 종이 모양으로 보여 주고,
 // '인쇄'는 종이만 뽑는다(메뉴·머리줄은 인쇄에서 빠짐). 줄이 적으면 행 높이를 늘려 한 쪽을 채우고 많으면 줄인다(_fit-page).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { shopSheet } from "@/modules/dashboard/shop-sheet";

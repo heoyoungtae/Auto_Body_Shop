@@ -1,6 +1,6 @@
 // 수리 건 화면 '보증 재작업' 패널(대표 2026-12-07 "테크베이 재접수 처리 방법과 해결책"; RO-2612-0044 바로잡기).
 // 정하기·고치기, 견적을 보증으로 맞추기(손으로 넣은 줄 지우고 요청 줄마다 0원 보증 줄), 흠 종류, 지난 수리 건 작업자·검사(원인 찾기).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { CheckGroup, MiniSelect, TextField } from "../_input";
 import { SubmitButton } from "../_submit";
 import { Badge, Card } from "../_ui";

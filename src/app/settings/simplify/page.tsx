@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { PhoneFold } from "../../_phone-fold";
 import { getDb } from "@/db/runtime";
 import { simplifyOverview } from "@/modules/platform/simplify";

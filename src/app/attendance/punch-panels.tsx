@@ -1,6 +1,6 @@
 // 출퇴근 화면 조각(사용자 결정 2026-11-11): 오늘 출퇴근, 받은 연장 지시, 출퇴근 정정, 오늘 팀 현황, 연장 지시, 공업사 인터넷 주소.
 // 신고서·신청서는 출퇴근 기록과 근로계약서 시각으로 미리 채워 다시 입력하지 않게 한다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { ReactNode } from "react";
 import type { LeaveData } from "@/modules/staff/attendance";
 import type { DayStatus } from "@/modules/staff/punch";

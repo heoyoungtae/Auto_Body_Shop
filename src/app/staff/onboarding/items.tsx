@@ -1,5 +1,5 @@
 // 오리엔테이션 항목 목록(점검표 화면과 명부 화면이 같이 씀)
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { OnboardItem } from "@/modules/staff/onboarding";
 import { Badge } from "../../_ui";
 

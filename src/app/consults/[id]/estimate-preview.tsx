@@ -1,5 +1,5 @@
 // 입고 전 예상 견적(대표 2026-12-07): 상품화접수로 불러온 테크베이 주문을 업체 단가표로 미리 계산해 보여 준다(저장 안 함)
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { ReactNode } from "react";
 import type { TechbayPreview } from "@/modules/partner/techbay-preview";
 import { ORIGINS } from "@/modules/repair/partner-rate-rules";

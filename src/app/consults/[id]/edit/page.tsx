@@ -1,5 +1,5 @@
 import { rolesFor } from "@/modules/auth/permissions";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { freshFor } from "@/modules/platform/fresh";
 import { getConsultation, reservationCalendar } from "@/modules/customer/service";

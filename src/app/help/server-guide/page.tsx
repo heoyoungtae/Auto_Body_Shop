@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { serverGuideText, splitGuide } from "@/modules/help/server-guide";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, Notice, PageTitle } from "../../_ui";

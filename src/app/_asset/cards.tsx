@@ -1,5 +1,5 @@
 // 비품·설비 상세 화면에 같이 붙는 칸(대표 지시 2026-11-12): 들어옴 확인, 관리자 정/부, 소유 구분·감가상각·사용계약, 수리 이력
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { Db } from "@/db/client";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";

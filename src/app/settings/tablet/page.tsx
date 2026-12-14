@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser, userRole } from "@/db/schema";

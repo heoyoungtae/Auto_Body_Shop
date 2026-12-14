@@ -1,6 +1,6 @@
 // 홈페이지 › 자주 묻는 질문(손님 읽기 전용): 분야별로 보고, 낱말로 찾는다. 답이 없으면 견적 요청·전화로 잇는다.
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { FAQ_CATEGORIES } from "@/modules/site/faq-starters";
 import { publicFaqs } from "@/modules/site/content";

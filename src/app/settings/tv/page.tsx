@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { tvLinkView } from "@/modules/dashboard/tv";
 import { listBranches, listWorkplaces } from "@/modules/platform/branch";

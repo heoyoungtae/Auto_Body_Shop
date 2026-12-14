@@ -1,6 +1,6 @@
 "use client";
 // 정책값 목록: 이름·조항·설명으로 바로 찾기. 설명은 칸마다 한 줄씩 보인다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { useState } from "react";
 import type { PolicyKey } from "@/modules/platform/policy";
 import { HelpButton } from "../../_help-drawer";

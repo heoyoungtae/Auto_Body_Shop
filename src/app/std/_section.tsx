@@ -1,5 +1,5 @@
 // 표준서 절 하나: 번호·제목, 본문, 고친 표시·이전 판, 개정 요청·열람 제한
-import Link from "next/link";
+import Link from "@/app/_link";
 import { PERSON_ROLES, ROLE_LABEL } from "@/modules/auth/roles";
 import { roleText, sectionLabel, type StdRow } from "@/modules/quality/std";
 import { FORM_SCREEN } from "@/modules/quality/std-ref";

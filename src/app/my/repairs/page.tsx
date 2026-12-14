@@ -1,5 +1,5 @@
 // 수리 이력: 우리 공업사에서 고친 기록(최근 것부터)
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { myRepairs } from "@/modules/carbook/service";
 import { Badge, Empty, PageTitle } from "../../_ui";

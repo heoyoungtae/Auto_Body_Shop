@@ -1,5 +1,5 @@
 // 홈페이지 이용약관·처리방침 공용 화면: 고른 판(또는 시행 중인 판)을 그리고, 시행일·바뀔 예정·지난 판 목록을 붙인다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { ReactNode } from "react";
 import { getDb } from "@/db/runtime";
 import { LEGAL_KINDS, type LegalDoc, type LegalKind } from "@/modules/site/legal";

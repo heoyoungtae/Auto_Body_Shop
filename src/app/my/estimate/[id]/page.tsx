@@ -1,5 +1,5 @@
 // 내 차 수첩에서 견적 승인: 문자 링크 승인 화면과 같은 본문(ApprovalBody). 들어온 손님의 견적만 연다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { carbookApprovalView } from "@/modules/repair/estimate-approval";
 import { myEstimateDoc } from "@/modules/carbook/service";

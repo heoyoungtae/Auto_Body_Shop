@@ -2,7 +2,7 @@
 // 휴대폰 화면 그림은 실제 화면을 줄여 그린 것(글자·숫자는 예시). 기능이 바뀌면 이 화면과 도움말(my.*)을 함께 고친다.
 // 장 제목·설명·따라 하기·알아 두세요·자주 묻는 질문은 modules/site/carbook-guide-text.ts(처음 문구) + 설정 › 홈페이지 › 화면 글에서 고친 것.
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { ReactNode } from "react";
 import { getDb } from "@/db/runtime";
 import { loadPolicy } from "@/modules/platform/policy";

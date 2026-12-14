@@ -5,7 +5,7 @@ import { itemLinkOf } from "@/modules/repair/item-link-store";
 import { ItemLinkCard } from "../../repairs/item-link-card";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../_print-link";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { getWorkOrder } from "@/modules/repair/work";

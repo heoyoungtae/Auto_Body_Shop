@@ -1,6 +1,6 @@
 // 수리 업무 › 수리 사진 기록(대표 2026-12-09 "진행"): 수리 건 × 부위 한 줄, 단계별 사진 장수(0장 빨강), 줄을 누르면 공정 차례 사진 띠.
 // 제목 줄 ☰·▦ 로 목록 보기 / 사진 보기(진단·출고 검사 한 쌍 바둑판). 조회줄은 공용(상태 → 업체 종류 → 기간 세트 → 바로 고르기 → 찾기).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { runList, type Q } from "@/modules/listq/core";
 import { PHOTO_KINDS, photoRecordsList } from "@/modules/listq/defs/repair";

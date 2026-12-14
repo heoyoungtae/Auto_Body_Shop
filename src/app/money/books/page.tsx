@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { ACCOUNTS, acctName, FUND_KINDS, OPENING_CODES } from "@/modules/acct/accounts";
 import { canBooks, fundSeedFromTx, getOpening, listFundSlips, txNeedingFund } from "@/modules/acct/service";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { lastDay, MARK_SHORT } from "@/modules/equipment/rules";
 import { listEquipment, monthSheet } from "@/modules/equipment/service";

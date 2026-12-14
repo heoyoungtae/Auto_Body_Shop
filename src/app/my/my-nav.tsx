@@ -2,7 +2,7 @@
 // 내 차 수첩 메뉴: 머리줄 왼쪽 ☰ 를 누르면 왼쪽에서 밀려 나오는 메뉴(대표 지시 2026-11-22, 아래 탭 줄 폐기).
 // 지금 화면의 메뉴를 진하게. 화면을 옮기거나 바깥·× 를 누르거나 Esc 를 누르면 닫힌다.
 // 로그인 전 화면(/my/login, 알림톡 링크 /my/l)에서는 보이지 않는다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useBackClose } from "@/app/_back-close";

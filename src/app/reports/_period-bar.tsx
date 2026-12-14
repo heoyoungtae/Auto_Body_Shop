@@ -1,5 +1,5 @@
 // 보고서 기간 고르기: 일·주·월·분기·반기·연, ◀ 앞 / 뒤 ▶, 임의 기간(최근 7·30·90일·올해, 시작~끝), 비교 기준(앞 기간·작년 같은 기간)
-import Link from "next/link";
+import Link from "@/app/_link";
 import { COMPARE, type CompareKind, PERIOD_KINDS, type Period, type PeriodKind } from "@/modules/report/period";
 import { addDays } from "@/modules/platform/time";
 import { DateField } from "../_input";

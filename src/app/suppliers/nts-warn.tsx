@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 
 /** 국세청 휴·폐업 경고 띠(지급 결의·거래처 원장·발주서 세금계산서). 문구는 ntsWarning 이 만든다 */
 export function NtsWarn({ text, supplierId }: { text: string | null | undefined; supplierId?: string | null }) {

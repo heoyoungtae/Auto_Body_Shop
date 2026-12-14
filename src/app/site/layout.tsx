@@ -2,7 +2,7 @@
 // 이름·전화·주소·대표·사업자번호는 사업장 정보, 로고는 설정 › 로고·앱 아이콘, 문구·메뉴·바닥글은 설정 › 홈페이지에서 불러온다(다시 치지 않음).
 // 모양은 site.css(.site 안에서만): 먹색·흰색·브랜드 빨강, 프리텐다드 글꼴(public/fonts, 필요한 글자 묶음만 받음).
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { brandSize, brandUrl, loadBrand } from "@/modules/platform/brand-assets";
 import { loadAppLook } from "@/modules/platform/app-look";

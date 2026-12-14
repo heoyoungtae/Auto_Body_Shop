@@ -1,5 +1,5 @@
 // 홈페이지 › 공지사항 관리: 게시 기간(끝나면 저절로 내려감), 맨 위 고정, 첫 화면 띠, 내 차 수첩 알림, 광고 표시.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
 import { listNotices, noticeTitle } from "@/modules/site/content";

@@ -1,5 +1,5 @@
 // 설정 › 보고서 기준(대표 2026-12-09 "박힌 기준을 설정으로"): 차종·부위 분석의 처리 방법 묶음·그림 부위 수, 관제 분석의 리드타임 구간.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { methodName } from "@/modules/repair/method-reg";

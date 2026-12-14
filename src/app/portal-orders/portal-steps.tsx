@@ -1,5 +1,5 @@
 // 그쪽 앱(테크베이 등) 진행 상태 '등록함' 단추 줄 — 업체 주문 앱 화면과 수리 건 화면이 같이 쓴다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { Fragment, type ReactNode } from "react";
 import { PORTAL_STEPS, PORTAL_SYNC } from "@/modules/money/credit-rules";
 import { seoulDateTime } from "@/modules/platform/time";

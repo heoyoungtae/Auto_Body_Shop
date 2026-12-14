@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { loadPunchConfig, serverOnSite, serverPublicIp } from "@/modules/staff/punch";
 import { normalizeIp } from "@/modules/staff/punch-rules";

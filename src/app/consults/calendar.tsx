@@ -1,5 +1,5 @@
 // 날짜별 입고 예약 수와 한도(정책값 '일별 입고 한도'). 찬 날은 빨갛게.
-import Link from "next/link";
+import Link from "@/app/_link";
 
 export function Calendar({ days, today }: { days: { date: string; count: number; cap: number; full: boolean; closed: string | null }[]; today: string }) {
   return (

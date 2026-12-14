@@ -1,5 +1,5 @@
 // 누구나(차를 사는 분·중고차 딜러): 확인 번호로 수리 이력 확인서의 진위와 내용 보기. 차량번호 가운데는 가린다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { appUrl } from "@/modules/customer/service";
 import { cleanCertCode, maskPlate, verifyCert } from "@/modules/carbook/requests";

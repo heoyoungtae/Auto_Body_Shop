@@ -1,6 +1,6 @@
 // 설정 › 견적 기준 › 항목 구분 기준(대표 2026-12-08 "기존 규칙에 구분을 정하는 기준은 어디에?" → "제안대로 진행").
 // ① 진단 조건별 구분 표, ② 공임 항목별 구분, ③ 손으로 적은 줄 낱말을 한 탭에서 본다(번호 = 적용 차례, 대표 2026-12-08 "1, 2, 3 순서는?"). 위에서부터 이 차례로 정한다(부품 줄은 늘 부품).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { LINE_CATEGORIES, type LineCategory } from "@/modules/repair/estimate-rules";
 import { CAT_WORD_ORDER, DEFAULT_BASIS, type EstimateBasis } from "@/modules/repair/estimate-basis";
 import { baseCodeCat, CAT_RULES_MAX, type CatRule, catRuleText, LINE_KIND_KEYS, LINE_KINDS, PART_GROUPS, RULE_METHODS, SCOPES, SMALLS } from "@/modules/repair/line-cat-rules";

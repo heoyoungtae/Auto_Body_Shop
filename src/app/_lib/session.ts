@@ -12,7 +12,8 @@ export const SESSION_COOKIE = "abs_session";
 /** 잠긴 세션도 그대로 돌려준다(잠금 화면·머리줄·안 읽은 알림 수만 쓴다) */
 export async function sessionUser(): Promise<CurrentUser | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return getCurrentUser(await getDb(), token);
+  if (!token) return null;
+  return getCurrentUser(await getDb(), token, new Date(), (await requestMeta()).ip);
 }
 
 /** 지금 로그인한 직원. 자리 비우기로 잠긴 세션은 없는 것으로 본다(파일·내려받기·API 가 열리지 않게) */

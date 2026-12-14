@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { freshenSupplierNts, ntsWarning } from "@/modules/purchase/supplier-nts";
 import { NtsWarn } from "../../../suppliers/nts-warn";
 import { getDb } from "@/db/runtime";

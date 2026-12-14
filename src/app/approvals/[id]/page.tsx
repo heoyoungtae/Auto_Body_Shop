@@ -1,5 +1,5 @@
 import { eq, inArray } from "drizzle-orm";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { lineDiff, stdKeyHref } from "@/modules/quality/std-ref";
 import { isLeaveKind, LEAVE_KINDS } from "@/modules/staff/leave-rules";
 import { notFound } from "next/navigation";

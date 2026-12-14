@@ -1,5 +1,5 @@
 // 홈페이지 › 작업 사례 한 건: 제목·설명·분야·차종, 가린 사진(전·후), 수리 건 사진에서 골라 가리기, 공개.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";

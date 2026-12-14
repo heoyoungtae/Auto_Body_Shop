@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { can } from "@/modules/auth/permissions";
 import { BANK_GUIDE, GUIDE_CHECKED_ON } from "@/modules/help/bank-guide";
 import { requireUser } from "../../../_lib/session";

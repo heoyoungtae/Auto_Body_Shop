@@ -1,5 +1,5 @@
 // 설정 › 홈페이지 › 메뉴·바닥글(대표): 위 메뉴(이름·차례·보이기·NEW 표시)와 바닥글 'INFORMATION' 줄. 개인정보 처리방침은 법으로 늘 보여 고정.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { sitePages } from "@/modules/site/pages";
 import { FOOT_PAGES, NAV_MAX, NAV_PAGES } from "@/modules/site/page-text";

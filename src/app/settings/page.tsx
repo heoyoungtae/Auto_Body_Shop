@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { PageHelpKey } from "@/modules/help/pages";
 import { requireUser } from "../_lib/session";
 import { Card, PageTitle } from "../_ui";

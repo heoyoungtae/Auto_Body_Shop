@@ -3,7 +3,7 @@
 // 숫자(보증 기간·검사 기준·회신 기한)는 정책값에서 불러와 공업사 기준이 바뀌면 함께 바뀐다.
 // 배경 단락 다음 단락의 차례·보이기·문구는 설정 › 홈페이지 › 첫 화면에서 정한다(modules/site/page-text.ts 처음 문구 + site_pages 고친 것).
 import { Fragment, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { loadPolicy } from "@/modules/platform/policy";
 import { noticeTitle, publicCases, publicFaqs, publicNotices } from "@/modules/site/content";

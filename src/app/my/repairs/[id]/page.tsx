@@ -1,6 +1,6 @@
 // 수리 한 건: 단계·출고 예정, 부위별 작업 진행 그림, 수리 전·후 사진, 견적서·명세서, 보증·보증 신청.
 // 그림·사진·서류는 모두 공업사 전표(진단·작업 지시서·검사·명세서)에서 불러온다. 사내 메모·담당 이름은 보내지 않는다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { myRepair } from "@/modules/carbook/service";

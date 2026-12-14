@@ -1,7 +1,7 @@
 "use client";
 // 보고서 표: 열 제목을 누르면 정렬(큰 순 → 작은 순 → 원래 차례), 찾기 칸과 글 열 값 고르기(▾)로 거르기(대표 2026-12-05).
 // 거르면 합계 줄은 남은 줄로 다시 셈한다. 화면에서만 바꾸고, 인쇄·엑셀(CSV)은 원래 표 전체(page.tsx 의 인쇄용 표·csv 경로).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { useMemo, useState } from "react";
 import type { Cell, Col, Row } from "@/modules/report/kit";
 

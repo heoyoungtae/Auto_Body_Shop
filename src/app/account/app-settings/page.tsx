@@ -1,6 +1,6 @@
 // 앱 설정 › 내 설정(대표 2026-12-04 '제안대로'): 화면 모양(내 계정)·이 기기 알림·소리·앱으로 쓰기·이 기기가 기억해 둔 것.
 // 회사 전체(앱 이름·색·직원 처음 값)는 설정 › 앱 설정(/settings/app-settings), 업무 규칙은 설정 › 규칙 한눈에.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { cookies } from "next/headers";
 import { getDb } from "@/db/runtime";
 import { effectiveUi, isStartPage, loadAppLook, loadUserUi, lockLabel, parseDeviceUi, SHARED_DEVICE_COOKIE, START_COOKIE, START_PAGES, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
