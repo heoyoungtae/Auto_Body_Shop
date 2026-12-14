@@ -1,6 +1,6 @@
 // 결과보고서 교환/판금 부위 체크(대표 2026-12-14): 진단에서 채우기·누르기·상품화 앱 보내기
 import { describe, expect, it } from "vitest";
-import { accFromSp, accStart, accSuggest, accToggle, ACC_PARTS, DEFAULT_ACC_RULE } from "@/modules/repair/accident-repairs";
+import { accDiff, accDiffText, accFromSp, accStart, accSuggest, accToggle, ACC_PARTS, DEFAULT_ACC_RULE } from "@/modules/repair/accident-repairs";
 import { resultPatchBody } from "@/modules/partner/techbay";
 import { accPlan } from "@/modules/repair/work-report-send";
 
@@ -51,15 +51,23 @@ describe("누르기·보일 값", () => {
     expect(accFromSp([{ part: "hood", repair: "weld" }, { part: "x", repair: "paint" }, null, "a"])).toEqual([{ part: "hood", repair: "weld" }]);
     expect(accFromSp(undefined)).toEqual([]);
   });
-  it("저장한 값 → 상품화 앱 값 → 진단", () => {
+  it("저장한 값 → 진단, 상품화 앱 값은 보이는 값으로 안 씀(대표 2026-12-14 우리 앱에 맞춤)", () => {
     const s = [{ part: "hood", repair: "weld" as const }];
     const sp = [{ part: "roof_panel", repair: "weld" as const }];
     const sg = [{ part: "trunk_lid", repair: "exchange" as const }];
     expect(accStart(s, sp, sg).from).toBe("saved");
     expect(accStart([], sp, sg)).toEqual({ list: [], from: "saved" });
-    expect(accStart(null, sp, sg).from).toBe("sp");
-    expect(accStart(null, [], sg).from).toBe("suggest");
+    expect(accStart(null, sp, sg)).toEqual({ list: sg, from: "suggest" });
+    expect(accStart(null, sp, [])).toEqual({ list: [], from: "suggest" });
     expect(accStart(null, [], []).from).toBe("none");
+  });
+  it("상품화 앱과 다른 부위 알림(232오2175: 진단엔 뒤휀다 판금만, 상품화엔 뒤도어도 W)", () => {
+    const ours = [{ part: "bumper_front", repair: "exchange" as const }, { part: "fender_rear_driver", repair: "weld" as const }];
+    const theirs = [...ours, { part: "door_rear_driver", repair: "weld" as const }];
+    const d = accDiff(ours, theirs);
+    expect(d).toEqual([{ part: "door_rear_driver", ours: null, theirs: "weld" }]);
+    expect(accDiffText(d)).toBe("운전석 뒤 도어(상품화 W · 우리 없음)");
+    expect(accDiff(ours, ours)).toEqual([]);
   });
 });
 
@@ -73,14 +81,14 @@ describe("상품화 앱으로 보내기", () => {
       { part: "a_pillar_driver", repair: "weld" },
     ]);
   });
-  it("보낼지: 같으면 안 보냄, 처음엔 보냄, 그쪽이 그 뒤 바꿨으면 그쪽 값 유지", () => {
+  it("보낼지: 같으면 안 보냄, 다르면 그쪽이 바꾼 값이어도 우리 값으로 고침", () => {
     const hood = [{ part: "hood", repair: "weld" as const }];
     const roof = [{ part: "roof_panel", repair: "weld" as const }];
     expect(accPlan(null, null, det(roof))).toEqual({ send: null, seen: null, kept: false });
     expect(accPlan(hood, null, det(hood))).toEqual({ send: null, seen: hood, kept: false });
     expect(accPlan(hood, null, det(roof))).toEqual({ send: hood, seen: hood, kept: false });
     expect(accPlan(hood, roof, det(roof))).toEqual({ send: hood, seen: hood, kept: false });
-    expect(accPlan(hood, hood, det(roof))).toEqual({ send: null, seen: roof, kept: true });
+    expect(accPlan(hood, hood, det(roof))).toEqual({ send: hood, seen: hood, kept: false });
     // 우리가 모두 뺌 → 빈 값 보냄
     expect(accPlan([], hood, det(hood))).toEqual({ send: [], seen: [], kept: false });
   });

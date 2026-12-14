@@ -3,17 +3,20 @@
 // 처음 값은 진단 줄 작업 체크에서(교환 = X, 판금 = W, 도장만·탈부착만은 없음). 부위를 누르면 아래에 교환·판금·없음 단추.
 // 저장 단추와 같이 저장되어 상품화 앱 결과보고서의 교환/판금 칸으로 간다(선택 칸이라 비어도 막지 않음).
 import { useState } from "react";
-import { ACC_COLOR, ACC_LABEL, ACC_PARTS, ACC_REPAIRS, ACC_SIGN, accSame, accToggle, type AccMark, type AccRepair } from "@/modules/repair/accident-repairs";
+import { ACC_COLOR, ACC_LABEL, ACC_PARTS, ACC_REPAIRS, ACC_SIGN, accDiff, accDiffText, accSame, accToggle, type AccMark, type AccRepair } from "@/modules/repair/accident-repairs";
 import { AccCar } from "./acc-car";
 
-const FROM_LABEL = { saved: "저장한 값", sp: "상품화 앱 값", suggest: "진단에서 채움", none: "" } as const;
+const FROM_LABEL = { saved: "저장한 값", suggest: "진단에서 채움", none: "" } as const;
 
-export function AccRow({ list, from, suggested, locked, small, onChange }: { list: AccMark[]; from: keyof typeof FROM_LABEL; suggested: AccMark[]; locked: boolean; small?: boolean; onChange: (l: AccMark[]) => void }) {
+/** sp = 상품화 앱 지금 값, done = 상품화 완료(우리 앱에서 더 못 보냄) */
+export function AccRow({ list, from, suggested, sp, done, locked, small, onChange }: { list: AccMark[]; from: keyof typeof FROM_LABEL; suggested: AccMark[]; sp: AccMark[]; done: boolean; locked: boolean; small?: boolean; onChange: (l: AccMark[]) => void }) {
   const [pick, setPick] = useState<string | null>(null);
   const markOf = (sp: string) => list.find((m) => m.part === sp)?.repair ?? null;
   const picked = ACC_PARTS.find((p) => p.sp === pick);
   const changed = from === "suggest" ? !accSame(list, suggested) : false;
   const count = (r: AccRepair) => list.filter((m) => m.repair === r).length;
+  // 상품화 앱과 다른 부위(대표 2026-12-14 "잘못되어 있으면 확인하고 수정할 수 있게 경고")
+  const diff = accDiff(list, sp);
   return (
     <section className={`rounded-xl ${small ? "p-2.5" : "p-3"}`} style={{ border: "1px solid var(--line)" }} aria-label="교환/판금">
       <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -38,8 +41,14 @@ export function AccRow({ list, from, suggested, locked, small, onChange }: { lis
         )}
       </div>
       <div onClick={(e) => e.stopPropagation()}>
-        <AccCar marks={list} picked={pick} locked={locked} onPick={setPick} />
+        <AccCar marks={list} picked={pick} locked={locked} onPick={setPick} diff={new Set(diff.map((d) => d.part))} />
       </div>
+      {diff.length > 0 && (
+        <p className="mt-2 rounded-lg border px-3 py-2 text-sm" style={{ borderColor: "#f76b15", background: "color-mix(in srgb, #f76b15 10%, transparent)" }} role="alert">
+          ⚠ 상품화 앱과 다릅니다(점선): {accDiffText(diff)}.{" "}
+          {done ? "상품화 완료된 차라 우리 앱에서 보낼 수 없습니다. 상품화 앱에서 확인해 고쳐 주세요." : "맞는지 확인하고 저장하면 상품화 앱을 우리 값으로 고칩니다."}
+        </p>
+      )}
       {picked && !locked && (
         <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface-2)] px-3 py-2" role="radiogroup" aria-label={`${picked.label} 교환/판금`}>
           <b className="mr-1">{picked.label}</b>
