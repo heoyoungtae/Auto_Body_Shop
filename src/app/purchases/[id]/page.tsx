@@ -1,5 +1,5 @@
 import { seoulDateTime } from "@/modules/platform/time";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { ntsWarning } from "@/modules/purchase/supplier-nts";
 import { NtsWarn } from "../../suppliers/nts-warn";
 import { PAY_TERMS, payTermLabel } from "@/modules/money/rules";

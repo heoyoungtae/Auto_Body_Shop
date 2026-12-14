@@ -3,7 +3,7 @@
 // 카드형은 가독성이 안 좋아 목록형(대표 2026-12-05). 차 한 대를 부위 수만큼 줄로 펼치고 차량·출고 약속·상태는 묶어
 // 부위·위치·지금 작업·남은 순서 칸이 모든 차에서 위아래로 맞는다. 차마다 바탕을 번갈아 칠해 경계를 보인다.
 // 위 거르기 줄을 누르면 그 차만 보인다. 상태 색은 TV 현황판과 같다(색만으로 구분하지 않게 글자도 함께).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { useEffect, useMemo, useState } from "react";
 import type { ShopSheet, SheetRow } from "@/modules/dashboard/shop-sheet";
 import { TV_LATE_COLOR, TV_STATES } from "@/modules/dashboard/tv-rules";

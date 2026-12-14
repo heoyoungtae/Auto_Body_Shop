@@ -1,5 +1,5 @@
 // 공업사 소개: 인사말(설정 › 홈페이지), 수리 분야, 작업 기준(사내 표준서 요약), 보증, 오시는 길
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { Metadata } from "next";
 import { getDb } from "@/db/runtime";
 import { PHOTO_KINDS, siteTrust } from "@/modules/site/trust";

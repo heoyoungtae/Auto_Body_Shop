@@ -1,7 +1,7 @@
 "use client";
 // 화면을 열거나 저장하다 오류가 나면 기본 오류 화면 대신 이 안내를 보여 준다(대표 2026-11-20 '오류 기록').
 // 오류 번호는 설정 › 서버 › 오류 기록에서 그대로 찾을 수 있다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { useEffect, useState } from "react";
 import { reportBrowserError } from "./_error-report";
 import { reloadForNewVersion } from "./_version-watch";

@@ -1,6 +1,6 @@
 // 내 기록(손님이 적는 차계부): 차 고르기, 오늘 주행거리 짐작·연비·1년 비용, 빠른 기록 단추, 소모품 교체 때, 달마다 비용, 기록 목록(복사·지우기).
 // 이 화면의 값은 손님 것이다. 공업사는 주행거리만 참고로 본다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { myLog } from "@/modules/carbook/records";
 import { daysLeft, ENTRY_KIND_LABEL } from "@/modules/carbook/rules";

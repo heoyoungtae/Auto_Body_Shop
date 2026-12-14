@@ -4,7 +4,7 @@
 // 차 한 칸 = 차 한 대(관제는 파츠마다 칸). 테크베이 차는 부위 칩(주황 작업 중·회색 대기, '차체'는 차량번호 옆), 우리 차는 지금 공정.
 // 공장장·대표는 우리 차를 끌어(휴대폰은 ⇄ 누르고 구역 누름) 다른 구역에 놓는다. 테크베이 차는 관제가 원본이라 옮기지 않는다.
 // 휴대폰처럼 좁은 화면은 구역을 위에서 아래로 쌓는다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type CSSProperties } from "react";
 import { FLOOR_COLS, stayWord, ZONE_COLORS, type FloorTile, type FloorView, type FloorZoneView, type ZoneColor } from "@/modules/dashboard/floor-plan";

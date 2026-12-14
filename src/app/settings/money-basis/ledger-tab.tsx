@@ -1,6 +1,6 @@
 // 설정 › 돈·구매 기준 › 거래처 청구(대표 2026-12-04 "청구서는 정해진 청구 기간별로 자동", "모든 규칙은 설정에서").
 // 기본값(청구 기간·거래명세서 양식·자동 발행·발행 대기 알림)과 업체별 청구 기간·양식, 바꾼 이력.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";

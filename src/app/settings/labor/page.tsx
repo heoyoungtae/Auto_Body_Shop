@@ -1,5 +1,5 @@
 import { can } from "@/modules/auth/permissions";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { fmtMinutes, LABOR_CATS, LABOR_LOCKED, type LaborDef } from "@/modules/repair/labor";
 import { LINE_CATEGORIES } from "@/modules/repair/estimate-rules";

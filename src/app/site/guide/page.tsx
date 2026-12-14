@@ -1,6 +1,6 @@
 // 홈페이지 › 이용 안내: 맡기기 전 준비, 맡긴 동안(진행 알림·추가 견적), 찾아갈 때, 출고 뒤 관리(세차 금지 기간·보증) — 숫자는 정책값에서
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { EditFab, siteBtn, SiteTitle, viewPages } from "../_parts";
 

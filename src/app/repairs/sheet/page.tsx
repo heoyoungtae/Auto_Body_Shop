@@ -1,7 +1,7 @@
 // 입고 차량 현황(대표 2026-12-04, 12-05 "메뉴 누르면 실시간 현황, A4 양식은 인쇄를 눌렀을 때"):
 // 수리 업무 첫 메뉴. 메뉴를 누르면 실시간 현황(숫자 상자로 거르기·수리 건 바로 가기, 설정한 간격마다 저절로 새로 봄),
 // '인쇄'를 누르면 같은 탭에서 A4 한 장 양식 미리보기(print/)로 가서 거기서 뽑는다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { shopSheet } from "@/modules/dashboard/shop-sheet";

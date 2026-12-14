@@ -1,7 +1,7 @@
 "use client";
 // 오른쪽 도움말 창. 화면 제목·패널 제목·입력 칸 이름 옆의 ? 를 누르면 여기에 그 도움말이 열린다.
 // 창은 화면을 막지 않아서, 도움말을 보면서 계속 입력할 수 있다. 용어를 누르면 창 안에서 넘어가고 '뒤로'로 돌아온다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { usePathname } from "next/navigation";
 import { StdText } from "./_std-text";
 import { splitSentences } from "@/modules/help/paragraph";

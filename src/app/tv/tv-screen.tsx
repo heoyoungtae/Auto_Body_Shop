@@ -2,7 +2,7 @@
 // TV 현황판 화면(대표 결정 2026-11-18). 화면 전체를 덮고, 30초마다 새 값을 받아 온다.
 // 입고 중 차량이 한 화면을 넘으면 10초마다 쪽을 넘긴다. 화면 보호: 1분마다 몇 픽셀씩 옮기고, 밤 22시~6시에는 어둡게.
 import { myDeployId, reloadForNewVersion } from "../_version-watch";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TvCar, TvData } from "@/modules/dashboard/tv";
 import { TV_LATE_COLOR, TV_STATE_KEYS, TV_STATES, type TvState } from "@/modules/dashboard/tv-rules";

@@ -1,6 +1,6 @@
 // 통계·보고서 센터: 분류별 탭(사용자 결정 2026-11-13 "분류별 탭으로 분리"). 볼 수 있는 분류만 탭으로 나오고,
 // 탭 안에는 그 분류 보고서와 이번 달 대표 숫자 미리보기, 아직 만들지 않은 보고서는 흐리게 단계와 함께. 마지막 탭은 대장·전표 현황(목록 화면) 목차.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { can } from "@/modules/auth/permissions";
 import { cookies } from "next/headers";
 import { getDb } from "@/db/runtime";

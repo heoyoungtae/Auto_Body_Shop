@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { can } from "@/modules/auth/permissions";
 import { AssistForm } from "../../_assist";
 import { TextAreaField, TextField } from "../../_input";

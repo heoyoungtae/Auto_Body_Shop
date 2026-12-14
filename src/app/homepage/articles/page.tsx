@@ -1,6 +1,6 @@
 // 홈페이지 › 기술자료 관리: 분야별 목록(공개·초안·본 횟수), 고치기·새로 쓰기, 빠진 처음 글 다시 넣기(처음 17편은 홈페이지를 처음 열 때 저절로 공개).
 // 손님은 홈페이지 '기술자료'에서 읽기만 한다. 공개 글 앞 세 편은 홈 첫 화면에도 보인다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
 import { ARTICLE_CATEGORIES, ARTICLE_STARTERS } from "@/modules/site/article-starters";

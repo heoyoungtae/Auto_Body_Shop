@@ -1,6 +1,6 @@
 // 홈페이지 › 자주 묻는 질문 관리: 분야별 목록(공개·초안), 고치기·새로 쓰기, 빠진 처음 글 다시 넣기(처음 23개는 홈페이지를 처음 열 때 저절로 공개).
 // 손님은 홈페이지 '자주 묻는 질문'에서 읽기만 한다(묻고 답하기 없음). 상담 답변에서 '초안으로 만들기'를 누르면 여기로 온다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
 import { FAQ_CATEGORIES, FAQ_STARTERS } from "@/modules/site/faq-starters";

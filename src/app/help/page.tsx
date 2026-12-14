@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
 import { DELEGATION_HELP, GLOSSARY, POLICY_HELP } from "@/modules/help/glossary";
 import { PAGE_HELP, ROLE_START, ROUTE_HELP } from "@/modules/help/pages";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { seoulDate } from "@/modules/platform/time";
 import { loadPolicy } from "@/modules/platform/policy";

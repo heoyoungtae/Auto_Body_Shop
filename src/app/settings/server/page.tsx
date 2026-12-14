@@ -1,11 +1,12 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { HOW_LABEL, isRollback, serverOpsView, SILENT_MIN, STAGES, type Change } from "@/modules/platform/server-ops";
 import { requireUser } from "../../_lib/session";
 import { CheckGroup, NumberField, PasswordField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
-import { blockIpAction, cancelVaultAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction } from "./actions";
+import { blockIpAction, cancelVaultAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
+import { loadPolicy } from "@/modules/platform/policy";
 import { vaultView } from "@/modules/platform/server-vault";
 import { VaultReveal } from "./_vault-reveal";
 import { rebootView } from "@/modules/platform/server-reboot";
@@ -69,6 +70,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   const v = await serverOpsView(db);
   const errToday = owner ? await errorCountToday(db) : 0;
   const sec = await securityView(db);
+  const pol = await loadPolicy(db);
   const vs = owner ? await loadSweep(db) : null;
   const av = owner && clamHost() ? await clamVersion() : null;
   const cd = certDays(v.status);
@@ -474,7 +476,10 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 {sec.geoOn ? <Badge tone="ok">켜짐</Badge> : <Badge>꺼짐</Badge>}
               </p>
               <p className="text-xs text-[var(--muted)]">
-                자동으로 막는 기준: 한 주소에서 {RULES.loginWindowMin}분 안에 로그인 실패 {RULES.loginFails}번(1시간), 1분에 요청 {RULES.floodPerMin}번(그림·스크립트 파일은 세지 않음, 공업사 인터넷은 {RULES.shopFloodPerMin}번, 1시간), 1분에 취약점 찾기 {RULES.scanPerMin}번(하루). 막으면 대표에게 알림이 갑니다. 공유기 안 주소와 서버 자신의 주소는 막지 않습니다.
+                자동으로 막는 기준: 한 주소에서 {RULES.loginWindowMin}분 안에 로그인 실패 {pol["auth.ip_login_fails"]}번(1시간), 1분에 요청 {pol["auth.flood_per_min"]}번({pol["auth.flood_block_minutes"]}분, 그림·스크립트 파일과 화면 미리 불러오기는 세지 않음. 공업사 인터넷·로그인한 직원 주소는 {pol["auth.flood_trusted_per_min"]}번까지 막지 않고 알리기만), 1분에 취약점 찾기 {pol["auth.scan_per_min"]}번(하루). 막으면 대표에게 알림이 갑니다. 공유기 안 주소, 서버 자신의 주소, 아래 &lsquo;막지 않을 주소&rsquo;는 막지 않습니다.{" "}
+                <Link href="/settings/policies?g=security" className="text-[var(--accent)]">
+                  기준 고치기
+                </Link>
               </p>
               {sec.blocks.length > 0 && (
                 <ul className="divide-y divide-[var(--line)] rounded-md border border-[var(--line)]">
@@ -483,10 +488,16 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                       <span>
                         <b className="font-mono">{b.ip}</b> <span className="text-[var(--muted)]">{b.reason} · {fmtTime(b.until)}까지</span>
                       </span>
-                      <form action={unblockIpAction}>
-                        <input type="hidden" name="ip" value={b.ip} />
-                        <SubmitButton variant="secondary">풀기</SubmitButton>
-                      </form>
+                      <span className="flex flex-wrap gap-2">
+                        <form action={unblockIpAction}>
+                          <input type="hidden" name="ip" value={b.ip} />
+                          <SubmitButton variant="secondary">풀기</SubmitButton>
+                        </form>
+                        <form action={allowIpAction}>
+                          <input type="hidden" name="ip" value={b.ip} />
+                          <SubmitButton variant="secondary">풀고 앞으로 막지 않기</SubmitButton>
+                        </form>
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -501,6 +512,30 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                     {sec.kr ? `국내 주소 목록 ${sec.kr.n.toLocaleString("ko-KR")}묶음 · ${fmtTime(sec.kr.at)} 받음(한 주마다 새로 받음)` : "국내 주소 목록을 아직 받지 못했습니다. 서버가 받아 오면 켤 수 있습니다."}
                   </p>
                   <SubmitButton>저장</SubmitButton>
+                </form>
+              </details>
+              <details className="border-t border-[var(--line)] pt-3">
+                <summary className="cursor-pointer">
+                  <span className="font-medium">막지 않을 주소</span> <span className="text-[var(--muted)]">{sec.allow.length ? `${sec.allow.length}개` : "없음"} · 대표 자택·사무실처럼 믿는 주소</span>
+                </summary>
+                {sec.allow.length > 0 && (
+                  <ul className="mt-2 divide-y divide-[var(--line)] rounded-md border border-[var(--line)]">
+                    {sec.allow.map((a) => (
+                      <li key={a} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                        <b className="font-mono">{a}</b>
+                        <form action={disallowIpAction}>
+                          <input type="hidden" name="ip" value={a} />
+                          <SubmitButton variant="secondary" confirm={`${a} 를 막지 않을 주소에서 뺄까요?`}>
+                            빼기
+                          </SubmitButton>
+                        </form>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <form action={allowIpAction} className="mt-2 space-y-2">
+                  <TextField help="server.allowIp" name="ip" required />
+                  <SubmitButton>더하기</SubmitButton>
                 </form>
               </details>
               <details className="border-t border-[var(--line)] pt-3">

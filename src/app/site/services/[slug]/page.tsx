@@ -1,6 +1,6 @@
 // 홈페이지 › 수리 안내(분야 한 곳): 이런 손상이면 → 고치는 방법(언제·어떻게·기간) → 순서 → 비용 기준·알아 둘 점 → 보증 → 작업 사례·기술자료 → 견적 요청.
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { publicArticles } from "@/modules/site/articles";

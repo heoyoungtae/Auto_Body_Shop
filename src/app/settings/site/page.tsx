@@ -1,7 +1,7 @@
 // 설정 › 홈페이지(대표) › 기본 정보: 견적 요청 받기, 첫 화면 문구, 개업일, 인사말, 영업시간, 카카오 채널, 개인정보 보호책임자.
 // 다른 탭: 첫 화면(단락 차례·글), 화면 글(보험·이용 안내·소개·바닥글), 메뉴·바닥글. 질문·공지·사례·기술자료·후기는 홈페이지 글(/homepage).
 // 공업사 이름·전화·주소·대표·사업자번호는 사업장 정보, 로고는 로고·앱 아이콘에서 불러온다(여기서 다시 적지 않음).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { consultation } from "@/db/schema";

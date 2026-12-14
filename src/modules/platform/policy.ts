@@ -1135,6 +1135,12 @@ export const DEFAULT_POLICY = {
     clause: "설계 9.1",
     min: 1,
   },
+  // 주소별 자동 차단(대표 2026-12-14 '내 IP 를 왜 막았나'): 코드에 박혀 있던 기준을 정책값으로. 처음 값은 그때 값 그대로
+  "auth.flood_per_min": { value: 600, unit: "번/1분", label: "요청 폭주로 막는 기준(한 주소)", clause: "설계 9.1", min: 100, max: 100000 },
+  "auth.flood_trusted_per_min": { value: 3000, unit: "번/1분", label: "요청 폭주 기준(공업사 인터넷·로그인한 직원 주소)", clause: "설계 9.1", min: 100, max: 100000 },
+  "auth.flood_block_minutes": { value: 60, unit: "분", label: "요청 폭주로 막는 시간", clause: "설계 9.1", min: 1, max: 24 * 60 },
+  "auth.ip_login_fails": { value: 10, unit: "번/10분", label: "로그인 실패로 주소 막기(여러 계정 합쳐)", clause: "설계 9.1", min: 3, max: 1000 },
+  "auth.scan_per_min": { value: 20, unit: "번/1분", label: "취약점 찾기로 주소 막기(하루)", clause: "설계 9.1", min: 3, max: 1000 },
   "auth.temp_password_days": {
     value: 7,
     unit: "일",

@@ -1,5 +1,5 @@
 // 설정 › 홈페이지 › 화면 글(대표): 수리 안내(분야마다)·내 차 수첩 설명서(장마다)·보험 수리 안내·이용 안내·공업사 소개·바닥글의 문구와 목록을 고친다(첫 화면은 '첫 화면' 탭).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { loadPolicy } from "@/modules/platform/policy";
 import { loadEditing } from "@/modules/site/pages";

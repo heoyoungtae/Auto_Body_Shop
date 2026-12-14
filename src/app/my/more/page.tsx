@@ -1,5 +1,5 @@
 // 더보기: 공업사 안내(전화·주소·영업시간), 알림 켜기·끄기와 보험 만기일, 차를 팔았을 때 알리기, 내 기록 동의 철회·그만 쓰기, 나가기
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { myHome, shopCard } from "@/modules/carbook/service";
 import { consentState, myPrefs } from "@/modules/carbook/records";

@@ -1,6 +1,6 @@
 // 홈페이지 › 기술자료(손님 읽기 전용): 차량 관리·부식 예방·수리 방법·도장·보험 글. 분야별로 보고 낱말로 찾는다.
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { ARTICLE_CATEGORIES } from "@/modules/site/article-starters";
 import { publicArticles } from "@/modules/site/articles";

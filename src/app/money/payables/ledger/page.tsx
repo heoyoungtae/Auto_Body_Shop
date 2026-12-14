@@ -1,7 +1,7 @@
 // 매입처 원장(대표 2026-12-04: 매출처·매입처 원장은 따로, 조회·인쇄 틀은 같게. 메뉴 회계 › 거래처 원장).
 // 제목 오른쪽 매입처 고르기, 그 아래 한 줄 조건(기간·보기·상태·찾기) → 조회. 인쇄하면 조건과 표만(A4 세로). 엑셀도 같은 칸.
 // 한 업체를 고르면 이 화면이 그 업체 화면이다(대표 2026-12-04 "두 화면을 하나로"): 머리에 결제 조건·잔액, 조회 줄 아래 '지급 결의할 것'.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { supplierLedger } from "@/modules/money/payable";

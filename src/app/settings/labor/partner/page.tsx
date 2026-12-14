@@ -1,6 +1,6 @@
 // 설정 › 공임 기준표 › 업체 단가표(대표 결정 2026-12-01, 테크베이 별도 단가).
 // 업체마다 공임 기준표 항목의 고정 금액(국산·수입, 부가세 별도)을 정한다. 보기는 견적 쓰는 직원도, 바꾸기는 대표·회계.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { customer } from "@/db/schema";

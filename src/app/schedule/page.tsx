@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { AUTO_KINDS, LAYERS, monthGrid, shiftMonth, timeLabel, weekOf, WEEKDAY, type Layer } from "@/modules/schedule/rules";

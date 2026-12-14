@@ -3,7 +3,7 @@ import { Fragment } from "react";
 import { MoreRows } from "../../../_more";
 import { confirmRuleOf, confirmStatuses, CONFIRM_STATE_LABEL, isConfirmed, type ConfirmStatus } from "@/modules/money/ar-confirm";
 import { seoulDateTime } from "@/modules/platform/time";
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { Db } from "@/db/client";
 import { billDrafts } from "@/modules/money/bill-draft";
 import type { CreditLine } from "@/modules/money/credit";

@@ -1,7 +1,7 @@
 // 설정 › 인사 기준(대표 2026-12-04 "앱 안에 들어 있는 기준을 모두 설정으로", 4묶음).
 // 작업 배정(공정별 필요 역량·자동 배정 대상·차례), 신입 온보딩 항목, 인사 평가·퇴직 점검 항목 이름, 인사 숫자 기준(정책값)을 보고 고친다.
 // 휴가 종류·역량 단계는 근태 계산·법령과 묶여 있어 보기만 한다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";

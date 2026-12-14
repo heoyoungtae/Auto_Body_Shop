@@ -1,7 +1,7 @@
 // 작업 공정(대표 2026-12-11 "메뉴를 통합하여 작업공정으로"): 옛 작업·공정 목록과 작업 보드(2026-12-05)를 한 화면으로.
 // 여러 차의 파츠×작업 칸을 한 화면에. 작업자가 칸을 골라 잡고(시작) 끝낸다. 위에 작업 지시 대기·관제 못 읽음 줄, 작업장 태블릿 단추.
 // 칸 한 번 = 잡기+시작, 한 번 더 = 끝. 테크베이 차는 관제 값 보기만. 모양은 태블릿 형식(대표 2026-12-11, board-grid.tsx)
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { CAR_TASKS, PART_TASKS } from "@/modules/repair/parts-task";
 import { chipAction, partsBoard, pastBoard } from "@/modules/repair/parts-board";

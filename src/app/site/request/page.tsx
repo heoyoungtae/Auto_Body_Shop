@@ -1,7 +1,7 @@
 // 홈페이지 견적 요청: ① 휴대폰 인증(처음 오는 손님도) ② 차·다친 곳(차 그림)·사진·수리비 방법·동의 ③ 보내면 상담 일지로 들어가고 내 차 수첩에서 답을 본다.
 // 우리 고객이면 이름·차를 미리 채운다(다시 치지 않음). 이미 동의한 손님에게는 동의를 다시 묻지 않는다.
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { cookies } from "next/headers";
 import { getDb } from "@/db/runtime";
 import { INSURANCE_PICK } from "@/modules/carbook/requests";

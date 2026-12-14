@@ -1,6 +1,6 @@
 // 설정 › 테크베이 › 단톡방 올리기(대표 2026-12-09 "알림을 테크베이 설정에"): 거래명세서·청구서 알림 켬·시각, 받는 사람, 모으는 기간.
 // 영업일은 설정 › 영업일·휴무일, 청구서 발행할 날은 설정 › 거래처 청구 기준에서 읽는다(같은 기준을 두 곳에서 정하지 않음).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { CheckGroup, NumberField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Card } from "../../_ui";

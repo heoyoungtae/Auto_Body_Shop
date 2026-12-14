@@ -1,6 +1,6 @@
 // 홈페이지 › 작업 사례(손님 읽기 전용): 수리 전후 사진. 손님이 사진 홍보 사용에 동의한 건만, 번호판을 가린 사진만 보인다.
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { CASE_CATEGORIES, publicCases } from "@/modules/site/content";
 import { caseSamples, SAMPLE_LABEL, sampleImg } from "@/modules/site/case-samples";

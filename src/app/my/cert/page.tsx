@@ -1,5 +1,5 @@
 // 수리 이력 확인서(3단계): 차를 팔 때 우리 공업사에서 고친 내역을 한 장으로. 확인 번호로 사는 사람이 진위를 본다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { consultCars, fmtCertCode, myCerts } from "@/modules/carbook/requests";
 import { seoulDate } from "@/modules/platform/time";

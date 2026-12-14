@@ -1,7 +1,7 @@
 import { can } from "@/modules/auth/permissions";
 import { paintText } from "@/modules/customer/paint-info";
 import { isOrigin, ORIGINS } from "@/modules/repair/partner-rate-rules";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import { VEHICLE_OPTIONS, type VehicleOption } from "@/modules/customer/generations";

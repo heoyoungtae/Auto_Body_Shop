@@ -1,6 +1,6 @@
 // 설정 › 바꾼 이력(대표 2026-12-09 "앱의 모든 설정을 이력관리하고 롤백"): 회사 설정을 누가·언제·무엇을 바꿨는지 한 화면에서 보고,
 // 한 건씩 또는 특정 시점(보관 시점)으로 되돌린다. 되돌리기는 대표만, 되돌린 것도 기록에 남는다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { AREA_GROUPS, listMarks, listSettingChanges, pointPlan, revertPreview, trackRules, UNDO_MINUTES, type AreaGroup } from "@/modules/platform/setting-history";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { badSuppliersByBizNo, ntsLabel, ntsWarning } from "@/modules/purchase/supplier-nts";
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";

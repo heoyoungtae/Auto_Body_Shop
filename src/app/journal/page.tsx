@@ -1,5 +1,5 @@
 // 개인별 일일 업무일지 — 그날 앱 기록에서 저절로 만든다(src/modules/journal). 입력 칸은 날짜·직원 고르기뿐이다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { ROLE_LABEL } from "@/modules/auth/roles";

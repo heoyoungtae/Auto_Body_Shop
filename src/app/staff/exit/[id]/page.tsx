@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { can } from "@/modules/auth/permissions";

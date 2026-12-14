@@ -1,6 +1,6 @@
 // 홈페이지 › 기술자료 한 편: 제목·요약·본문(소제목·항목·문단), 같이 읽을 글, 견적 요청. 공개를 끄면 '없는 글'.
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { articleMeta, parseBody, readArticle } from "@/modules/site/articles";

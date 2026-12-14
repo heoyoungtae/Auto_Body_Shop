@@ -1,7 +1,7 @@
 // 입고 차량 현황 '작업별 보기'(대표 2026-12-05 작업별 보기 더하기): 남은 작업을 다음 할 작업 칸별로 모아 아침에 그날 묶어 할 일을 본다.
 // 칸 안 차례는 출고 약속 순(지연 먼저)이고, 같은 색은 ①② 표시만 붙는다(줄을 옮기지 않음). 실시간 화면(▤작업별)과 인쇄 2쪽이 같은 내용.
 // 손님 이름·연락처·금액은 싣지 않는다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { HelpButton } from "@/app/_help-drawer";
 import type { BatchItem, ShopBatch } from "@/modules/dashboard/shop-batch";
 import { circled } from "@/modules/repair/damage-text";

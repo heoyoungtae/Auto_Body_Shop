@@ -1,5 +1,5 @@
 // 홈페이지 › 후기·사진·인증: 바깥 후기 바로 가기·별점 요약, 손님 후기, 공업사 실제 사진(외관·작업장·장비·사람들), 자격·인증.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
 import { heroImage, PHOTO_KINDS, REVIEW_SOURCES, siteTrust, TRUST_LIMIT } from "@/modules/site/trust";

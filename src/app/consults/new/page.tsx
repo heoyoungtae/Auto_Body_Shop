@@ -1,5 +1,5 @@
 import { rolesFor } from "@/modules/auth/permissions";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { vehicleHints, getConsultation, getCustomer, reservationCalendar, searchCustomers } from "@/modules/customer/service";
 import { normalizePhone } from "@/modules/auth/crypto";

@@ -1,6 +1,6 @@
 // 견적 기준 탭 줄(대표 2026-12-04 "기준을 설정 한 곳에서 관리"): 흩어진 견적 기준 화면을 한 줄 탭으로 잇는다.
 // 각 화면은 제자리에 두고(업체 단가표는 그대로, 대표 2026-12-03) 맨 위에 이 탭 줄을 붙인다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { buttonClass } from "../_ui";
 
 export const BASIS_TABS = [

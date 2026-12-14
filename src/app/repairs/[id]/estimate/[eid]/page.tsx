@@ -5,7 +5,7 @@ import { techbayOrderOfRo } from "@/modules/repair/item-link-store";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../../../_print-link";
 import { branchShopInfo } from "@/modules/platform/branch";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { supplier } from "@/db/schema";
 import { inArray } from "drizzle-orm";

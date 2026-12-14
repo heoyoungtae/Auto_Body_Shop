@@ -1,5 +1,5 @@
 // 협력업체 입금 계좌 한 줄: 지급·정산 화면(발주·외주)과 업체 화면에서 같이 쓴다
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { SupplierBank } from "@/modules/purchase/supplier";
 import { Badge, fmtTime } from "../_ui";
 

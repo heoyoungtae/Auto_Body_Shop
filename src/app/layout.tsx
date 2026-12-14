@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { cookies, headers } from "next/headers";
 import { getDb } from "@/db/runtime";
 import { isTabletOnly, ROLE_LABEL } from "@/modules/auth/roles";

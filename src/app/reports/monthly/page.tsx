@@ -1,6 +1,6 @@
 // 월간 경영보고서(보고서 센터 5단계): 그 달 핵심 숫자를 한 장으로 보고, 의견을 붙여 대표 결재로 올린다.
 // 올린 뒤에는 올릴 때 숫자(결재 문서와 같은 숫자)를 보여 준다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { delta, fmtMetric } from "@/modules/report/service";
 import { canMonthly, lastYm, latestMonthly, monthlyPack, type Section } from "@/modules/report/monthly";

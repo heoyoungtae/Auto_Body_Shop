@@ -1,5 +1,5 @@
 import { can } from "@/modules/auth/permissions";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { inspectionContext, inspectionsOf, lastIndependenceNote } from "@/modules/repair/inspect";
 import { mayInspect } from "@/modules/repair/quick-inspect";

@@ -1,6 +1,6 @@
 // 설정 › 홈페이지 위 탭: 기본 정보 · 첫 화면 · 화면 글 · 메뉴·바닥글 · 이력 · 약관·처리방침 · 글·사진(홈페이지 글 화면으로)
 // 탭 아래 '공개 전 고침' 줄: 첫 화면·화면 글·메뉴에서 고친 것은 미리 보기로 확인하고 '공개하기'를 눌러야 손님에게 보인다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { draftState } from "@/modules/site/pages";
 import { SubmitButton } from "../../_submit";

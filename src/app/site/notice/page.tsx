@@ -1,6 +1,6 @@
 // 홈페이지 › 공지사항(손님 읽기 전용): 게시 기간 안의 공지만, 고정 먼저.
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { noticeTitle, publicNotices } from "@/modules/site/content";
 import { SiteTitle } from "../_parts";

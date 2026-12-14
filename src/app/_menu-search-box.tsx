@@ -3,7 +3,7 @@
 // 글자를 치면 묶음과 상관없이 맞는 메뉴만 평평하게 보이고, 비우면 원래 메뉴(children)로 돌아간다.
 // 어느 화면에서든 / 또는 Ctrl+K(맥은 ⌘K)로 바로 칸에 간다. ↑↓로 고르고 Enter로 열고, Esc로 지운다.
 // 칸을 누르기만 하면 ★자주 쓰는 메뉴(사이드 메뉴 ☆로 고른 것)를 먼저, 그 아래 최근에 연 메뉴 5개가 나온다(★는 내 계정에 저장 2026-12-05, 최근 메뉴는 이 기기에만 기억, 대표 지시 2026-11-23 자주 쓰는 메뉴를 최근 메뉴 앞에). 권한 없는 메뉴는 부르는 쪽(allowed)에서 걸러 준다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { confirmLeave } from "./_leave-guard";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";

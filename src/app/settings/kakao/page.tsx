@@ -1,5 +1,5 @@
 import { can } from "@/modules/auth/permissions";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { kakaoOverview } from "@/modules/messaging/service";
 import { AssistForm } from "../../_assist";

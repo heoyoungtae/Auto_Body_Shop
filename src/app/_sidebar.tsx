@@ -2,7 +2,7 @@
 // 왼쪽 메뉴. 넓은 화면에서는 늘 보이고, 태블릿·휴대폰에서는 ☰ 단추로 열고 닫는다.
 // 맨 위에 메뉴 찾기 칸(_menu-search-box.tsx)이 있고, 메뉴를 내려도 그 자리에 고정된다. 묶음은 기본으로 접혀 있다. 지금 화면이 든 묶음만 저절로 펼친다. 펼친 묶음과 '개발 예정 보기'는 이 기기에 기억한다.
 import { useBackClose } from "./_back-close";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { recordMenuOpen, setMenuFav } from "./_menu-fav-action";
 import { EMPTY_FAV, MENU_FAV_MAX, sortMenuFav, type MenuFav, type MenuRules, type MenuUse } from "@/modules/platform/menu-fav-rules";

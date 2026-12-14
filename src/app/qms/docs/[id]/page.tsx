@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { stdHref } from "@/modules/quality/std-ref";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";

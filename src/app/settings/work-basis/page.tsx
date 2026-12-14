@@ -1,7 +1,7 @@
 // 설정 › 작업·검사 기준(대표 2026-12-04 "모든 규칙은 설정에서", 2묶음).
 // 공정별 자주 검사·사진·기준 메모, 최종 검사 항목(F-05-01), 입고 점검 목록(차체 특이 사항·장착 단말기)을 보고 고친다. 바꾼 이력과 되돌리기.
 // 공정 이름·순서는 작업 지시서를 만드는 방식과 묶여 있어 보기만 한다. 세 묶음(공정 → 묶음, 묶음 이름)은 '공정 묶음' 탭에서 고친다(대표 2026-12-05).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";

@@ -1,6 +1,6 @@
 // 규칙 한눈에(대표 2026-12-04 "내장된 기준은 알 수 없으므로 모든 규칙은 설정에서 관리"): 앱이 따르는 규칙이 어디서 정해지는지 한 목록으로.
 // 초록=설정에서 고침, 회색=아직 앱 안에 박힘(옮길 묶음), 보라=보기만(법령·차 그림에 묶임). 견적 기준은 처음 값에서 바꿨는지도 보인다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { isDefaultBasis, loadBasis } from "@/modules/repair/estimate-basis-store";
 import { loadDetachRules } from "@/modules/repair/detach-rules";

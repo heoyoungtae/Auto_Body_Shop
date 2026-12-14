@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { and, inArray } from "drizzle-orm";
 import { fixtureEvent } from "@/db/schema";

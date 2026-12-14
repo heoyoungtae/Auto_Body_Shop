@@ -1,5 +1,5 @@
 // 입출금 › 돈 받기·돈 내기 공통 부품: 통장 거래 상자, '누구와' 고르기 단추, 분류 양식, 줄 모양
-import Link from "next/link";
+import Link from "@/app/_link";
 import type { bankTx } from "@/db/schema";
 import { TX_CLASSES } from "@/modules/bank/rules";
 import type { Cand } from "@/modules/bank/service";

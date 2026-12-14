@@ -1,6 +1,6 @@
 // 설정 › 테크베이(대표 결정 2026-12-03): 테크베이 관련 설정을 한 화면에 모은다.
 // 연결(로그인)·상품화 접수 감시·기억한 말·TV 현황판 링크. 업체 단가표는 그대로 두고 바로가기만(대표 2026-12-03)
-import Link from "next/link";
+import Link from "@/app/_link";
 import { ROLE_LABEL } from "@/modules/auth/roles";
 import type {
   techbayMissedInfo,

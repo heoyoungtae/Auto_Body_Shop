@@ -1,7 +1,7 @@
 // 설정 › 돈·구매 기준(대표 2026-12-04 "모든 규칙은 설정에서", 3묶음).
 // 통장 자동 분류 낱말, 입고 검수 항목, 협력업체 평가 항목 이름·배점을 보고 고친다. 숫자 기준(정책값)은 한눈에 보고 정책값 화면에서 고친다.
 // 지출 계정·재고 단위는 회계 장부·품목 기록과 묶여 있어 보기만 한다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { appUser } from "@/db/schema";

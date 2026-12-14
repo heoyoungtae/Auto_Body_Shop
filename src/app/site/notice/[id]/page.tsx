@@ -1,6 +1,6 @@
 // 홈페이지 › 공지 한 건. 게시 기간이 끝났거나 공개를 끄면 '없는 공지'로 보인다
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { noticeTitle, readNotice } from "@/modules/site/content";

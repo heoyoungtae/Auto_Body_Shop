@@ -1,6 +1,6 @@
 "use client";
 // 서류 화면 위 줄: 인쇄·PDF 저장. 카카오톡 안에서는 인쇄가 안 되므로 다른 브라우저로 여는 길을 알려 준다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { useEffect, useState } from "react";
 import { Button, buttonClass } from "../_ui";
 import { inAppEnv } from "./my-nav";

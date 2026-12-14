@@ -1,5 +1,5 @@
 import { can } from "@/modules/auth/permissions";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { listConsultations, reservationCalendar } from "@/modules/customer/service";
 import { runList, tabOf, type Q } from "@/modules/listq/core";

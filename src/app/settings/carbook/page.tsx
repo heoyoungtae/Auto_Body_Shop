@@ -1,5 +1,5 @@
 // 설정 › 내 차 수첩(고객용 차계부): 켜기·끄기, 영업시간·안내문, 쓰는 고객 수. 공업사 이름·전화·주소는 사업장 정보에서 불러온다
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { carbookConfig, carbookStats, shopCard } from "@/modules/carbook/service";
 import { carbookLogStats } from "@/modules/carbook/records";

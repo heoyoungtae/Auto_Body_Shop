@@ -1,6 +1,6 @@
 // 보고서 센터 분류 탭(사용자 결정 2026-11-13 "분류별 탭으로 분리"). 볼 권한 있는 분류만 탭으로 나오고,
 // 보고서 안에서는 같은 분류 보고서들이 작은 탭으로 이어진다(고른 기간·비교 기준 유지). 인쇄·PDF에서는 빠진다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { MENU } from "@/app/_menu";
 import { can } from "@/modules/auth/permissions";
 import { canReport, FAMILIES, type FamilyId, type ReportDef, REPORTS } from "@/modules/report/catalog";

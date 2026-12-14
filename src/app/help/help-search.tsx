@@ -1,6 +1,6 @@
 "use client";
 // 도움말 찾기: 화면·용어·정책값·전결 설명을 한 번에 거른다.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { useState } from "react";
 import { HelpButton } from "../_help-drawer";
 

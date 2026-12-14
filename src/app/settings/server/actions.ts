@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { MODE_LABEL, requestModeChange, requestRollback, requestUpdate, serverOpsView, setAutoUpdate } from "@/modules/platform/server-ops";
-import { blockIpManually, noteLoginFail, setGeoBlock, unblockIp } from "@/modules/platform/security";
+import { allowIp, blockIpManually, disallowIp, noteLoginFail, setGeoBlock, unblockIp } from "@/modules/platform/security";
 import { cancelVault, confirmRecovery, requestVault, revealRecovery } from "@/modules/platform/server-vault";
 import { requestReboot } from "@/modules/platform/server-reboot";
 import { UserError } from "@/modules/platform/errors";
@@ -53,6 +53,27 @@ export async function unblockIpAction(form: FormData) {
     redirect(errorUrl("/settings/server#security", userMessage(e)));
   }
   redirect(noticeUrl("/settings/server", `${ip} 차단을 풀었습니다(서버 방화벽은 1분 안에 풀림)`));
+}
+/** 막지 않을 주소(대표 2026-12-14): 더하면 지금 막힌 것도 함께 풀린다 */
+export async function allowIpAction(form: FormData) {
+  const user = await requireUser();
+  const ip = String(form.get("ip") ?? "").trim();
+  try {
+    await allowIp(await getDb(), user, ip);
+  } catch (e) {
+    redirect(errorUrl("/settings/server#security", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server", `${ip} 는 앞으로 자동으로 막지 않습니다(막혀 있었다면 1분 안에 풀림)`));
+}
+export async function disallowIpAction(form: FormData) {
+  const user = await requireUser();
+  const ip = String(form.get("ip") ?? "").trim();
+  try {
+    await disallowIp(await getDb(), user, ip);
+  } catch (e) {
+    redirect(errorUrl("/settings/server#security", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server", `${ip} 를 막지 않을 주소에서 뺐습니다`));
 }
 export async function blockIpAction(form: FormData) {
   const user = await requireUser();

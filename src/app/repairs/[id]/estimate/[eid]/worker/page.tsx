@@ -4,7 +4,7 @@ import { damageTags } from "@/modules/repair/item-link";
 import { techbayOrderOfRo } from "@/modules/repair/item-link-store";
 import { compileRules } from "@/modules/partner/techbay-rule-set";
 import { loadRules } from "@/modules/partner/techbay-check";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { workOrder } from "@/db/schema";

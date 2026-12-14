@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { CERT_PURPOSES, listCertificates } from "@/modules/staff/attendance";
 import { AssistForm } from "../_assist";

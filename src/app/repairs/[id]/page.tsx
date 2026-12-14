@@ -2,7 +2,7 @@ import { loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../_print-link";
 import { NeedsView } from "../../_needs-view";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { INSURANCE_LABEL } from "@/modules/customer/rules";
 import {

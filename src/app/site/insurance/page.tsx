@@ -1,6 +1,6 @@
 // 홈페이지 › 보험 수리 안내: 사고 직후 할 일, 자차·대물 차이, 저희가 대신 하는 일, 거래 보험사(설정 › 홈페이지), 자비와 비교. 문구는 설정 › 홈페이지 › 화면 글.
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { EditFab, siteBtn, siteData, SiteTitle, viewPages } from "../_parts";
 

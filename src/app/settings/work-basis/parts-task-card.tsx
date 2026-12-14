@@ -1,6 +1,6 @@
 // 설정 › 작업·검사 기준 › 파츠×작업(대표 2026-12-05). 견적 줄 → 관제 파츠 짝, (파츠·줄 종류) → 작업 칸, 학습 기준,
 // 지금 학습·새 기준 소급·이전 방식 되돌리기. 고친 값 > 학습 값(최소 표본 이상) > 이름 규칙.
-import Link from "next/link";
+import Link from "@/app/_link";
 import { partLabel } from "@/modules/repair/body-map";
 import {
   KIND_LABEL,

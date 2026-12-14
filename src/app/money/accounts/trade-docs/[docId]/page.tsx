@@ -1,5 +1,5 @@
 // 일자별 거래명세서(TS) 한 장 보기·인쇄(대표 2026-12-04). 양식은 업체 설정대로(머리 단추: 정비명세서 인쇄·엑셀·PDF·인쇄, 대표 2026-12-05 고침본·업체에 줌 뺌): 테크베이 = 테크베이 요구 양식(A4 가로), 나머지 = 우리 앱 양식(A4 세로).
-import Link from "next/link";
+import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { TRADE_DOC_STATES, TRADE_FORMS } from "@/modules/money/ledger-rules";
