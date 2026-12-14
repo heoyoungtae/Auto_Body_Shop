@@ -1,10 +1,9 @@
 // 진단 줄을 차 그림에 올리는 공통 값(진단·견적 화면이 같이 쓴다). 상태·이벤트가 없어 서버·브라우저 어디서나 부른다.
-import { TV_STATES } from "@/modules/dashboard/tv-rules";
 import type { ReactNode } from "react";
 import type { roDamage } from "@/db/schema";
 import { cellsLabel, isView, shownView } from "@/modules/repair/body-map";
 import { type BodyMark, damageSeverity, MARK_KINDS, partLabel, partName } from "@/modules/repair/rules";
-import { baseMethod, methodChoices, methodColorOf, methodName, workDefsNow } from "@/modules/repair/method-reg";
+import { baseMethod, type LookShape, lookNow, methodChoices, methodColorOf, methodName, workDefsNow } from "@/modules/repair/method-reg";
 import { smallPartOf } from "@/modules/repair/estimate-rules";
 import { decisionOf, mainWork, pieColors, type Work, worksOf, worksText } from "@/modules/repair/works";
 import { type MapFill, type MapPin, PinIcon, PinPie } from "./car-map";
@@ -85,9 +84,9 @@ export function DamageNo({ d, seq, size = 28 }: { d: WorkD; seq: number | string
   return (
     <svg width={size} height={size} viewBox="-14 -14 28 28" aria-hidden className="shrink-0">
       {pie ? (
-        <PinPie id={`dn-${String(seq)}-${pie.join("").replace(/#/g, "")}`} shape={isPartPaint(d) && !damageWorks(d).includes("paint") ? "diamond" : "circle"} colors={pie} text={String(seq)} />
+        <PinPie id={`dn-${String(seq)}-${pie.join("").replace(/#/g, "")}`} shape={isPartPaint(d) && !damageWorks(d).includes("paint") ? lookNow().shapes.part : lookNow().shapes.full} colors={pie} text={String(seq)} />
       ) : (
-        <PinPie id={`dn-${String(seq)}-dec`} shape="square" colors={[dec ? methodColorOf(dec) : "#8a949b"]} text={String(seq)} />
+        <PinPie id={`dn-${String(seq)}-dec`} shape={lookNow().shapes.decision} colors={[dec ? methodColorOf(dec) : "#8a949b"]} text={String(seq)} />
       )}
     </svg>
   );
@@ -104,7 +103,7 @@ export const damagePins = (list: Damage[]): MapPin[] =>
     const part = isPartPaint(d);
     const pie = damagePie(d);
     // 나눠 칠함(대표 2026-12-12): 작업 색 조각, 부분 도장은 마름모, 결정(외주·수리 안 함)은 네모
-    return [{ key: d.id, part: d.part, view, cell, color: damageColor(d), pie: pie ?? [damageColor(d)], shape: !pie ? "square" : part ? "diamond" : "circle", text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${cellsLabel(view, d.cells)} · ${damageText(d)}` }];
+    return [{ key: d.id, part: d.part, view, cell, color: damageColor(d), pie: pie ?? [damageColor(d)], shape: !pie ? lookNow().shapes.decision : part ? lookNow().shapes.part : lookNow().shapes.full, text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${cellsLabel(view, d.cells)} · ${damageText(d)}` }];
   });
 
 /** 입고 때 있던 흠(수리 대상 O 말고 D·S·C·R·W) → 회색 네모 글자. 수리 건 화면에서 차체 도면 패널을 빼면서
@@ -157,27 +156,42 @@ export function SheetLegend({ list }: { list: Damage[] }) {
   return <LegendRow items={items} />;
 }
 
+/** 범례 색 표 하나(작업 색·진행 색). 모양은 설정 › 수리 방법 › 그림 색·모양 */
+export function Swatch({ color, kind }: { color: string; kind: "work" | "progress" }) {
+  return <span className={`inline-block size-3 shrink-0 ${lookNow().legend[kind] === "circle" ? "rounded-full" : ""}`} style={{ background: color }} />;
+}
+/** 색 없이 테두리만 그린 번호 모양(범례 '(○한판 ◇부분)') */
+function ShapeLine({ shape, ink }: { shape: LookShape; ink: string }) {
+  const r = 5.4;
+  const el =
+    shape === "circle" ? <circle r={r} /> : shape === "square" ? <rect x={-r} y={-r} width={r * 2} height={r * 2} rx={1} /> : shape === "diamond" ? <polygon points={`0,${-r * 1.15} ${r * 1.15},0 0,${r * 1.15} ${-r * 1.15},0`} /> : <polygon points={[0, 1, 2, 3, 4, 5].map((i) => `${(r * 1.05 * Math.cos((Math.PI / 3) * i)).toFixed(2)},${(r * 1.05 * Math.sin((Math.PI / 3) * i)).toFixed(2)}`).join(" ")} />;
+  return (
+    <svg width={13} height={13} viewBox="-7 -7 14 14" aria-hidden className="mr-0.5 shrink-0">
+      <g fill="none" stroke={ink} strokeWidth={1.3}>
+        {el}
+      </g>
+    </svg>
+  );
+}
 /** 범례 한 줄(모든 작업 색 범례 공통): 솔리드 색 원 + 이름, 끝에 (○한판 ◇부분) 색 없이 테두리만
  *  (대표 2026-12-15 "범례는 솔리드 색상만", "원으로", "색 없이 원 한판 마름모 부분", "() 안에", "일괄 적용") */
 function LegendRow({ items, muted = false, tail }: { items: { key: string; name: string; color: string }[]; muted?: boolean; tail?: ReactNode }) {
   const ink = muted ? "currentColor" : "#000";
+  const sh = lookNow().shapes;
   return (
     <p className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 leading-tight ${muted ? "text-xs text-[var(--muted)]" : "text-[12px] text-black"}`}>
       {items.map((w) => (
         <span key={w.key} className="inline-flex items-center gap-1">
-          <span className="inline-block size-3 rounded-full" style={{ background: w.color }} />
+          <Swatch color={w.color} kind="work" />
           {w.name}
         </span>
       ))}
       <span className="-ml-2 inline-flex items-center">
         (
-        <svg width={12} height={12} viewBox="-7 -7 14 14" aria-hidden className="mr-0.5 shrink-0">
-          <circle r={5.6} fill="none" stroke={ink} strokeWidth={1.3} />
-        </svg>
+        <ShapeLine shape={sh.full} ink={ink} />
         한판
-        <svg width={13} height={13} viewBox="-7 -7 14 14" aria-hidden className="mr-0.5 ml-1.5 shrink-0">
-          <polygon points="0,-6.2 6.2,0 0,6.2 -6.2,0" fill="none" stroke={ink} strokeWidth={1.3} />
-        </svg>
+        <span className="ml-1.5" />
+        <ShapeLine shape={sh.part} ink={ink} />
         부분)
       </span>
       {tail}
@@ -193,12 +207,12 @@ export const approvalZones = (groups: { key: string }[], list: Damage[]) =>
     return d ? [{ key: g.key, seq: d.seq, part: d.part, view: viewOf(d), cells: d.cells, label: partName(d.part, d.subPart) }] : [];
   });
 
-/** 작업 진행 색(대기·작업 중·끝·안 고침). TV 현황판의 작업 대기·작업 중·출고 대기 색과 같다(색약에도 구분되는 색, 대표 결정 2026-11-18) */
+/** 작업 진행 색(대기·작업 중·끝·안 고침). 공정 칸 진행 색과 같은 값(설정 › 견적 기준 › 수리 방법 › 그림 색·모양, 대표 2026-12-15 "공정 칸의 진행 색을 따라간다") */
 export const PROGRESS = {
-  wait: { label: "작업 전", color: TV_STATES.wait.color },
-  doing: { label: "작업 중", color: TV_STATES.work.color },
-  done: { label: "끝", color: TV_STATES.ready.color },
-  skip: { label: "안 고침(승인 안 됨)", color: "#d1d5db" },
+  wait: { label: "작업 전", get color() { return lookNow().progress.wait; } },
+  doing: { label: "작업 중", get color() { return lookNow().progress.doing; } },
+  done: { label: "끝", get color() { return lookNow().progress.done; } },
+  skip: { label: "안 고침(승인 안 됨)", get color() { return lookNow().progress.skip; } },
 } as const;
 type Prog = { state: keyof typeof PROGRESS; process: string | null };
 
@@ -223,7 +237,7 @@ export function ProgressLegend({ list, prog, processName }: { list: Damage[]; pr
       <p className="flex flex-wrap gap-x-3 gap-y-1">
         {(Object.keys(PROGRESS) as (keyof typeof PROGRESS)[]).map((k) => (
           <span key={k} className="inline-flex items-center gap-1">
-            <span className="inline-block size-3" style={{ background: PROGRESS[k].color }} />
+            <Swatch color={PROGRESS[k].color} kind="progress" />
             {PROGRESS[k].label} {list.filter((d) => (prog.get(d.id)?.state ?? "wait") === k).length}
           </span>
         ))}

@@ -27,6 +27,7 @@ import {
   progressPins,
   PROGRESS,
   SheetLegend,
+  Swatch,
   worksPie,
 } from "./damage-map";
 
@@ -465,12 +466,7 @@ export function WorkMapPanel({
   const hasFollow = rows.some((r) =>
     Object.values(r.tasks).some((t) => t?.mark === "follow"),
   );
-  const sw = (c: string) => (
-    <span
-      className="inline-block size-3"
-      style={{ background: c }}
-    />
-  );
+  const sw = (c: string) => <Swatch color={c} kind="progress" />;
 
   return (
     <div className={sheet ? "space-y-1" : "mt-3 space-y-2"}>
@@ -616,10 +612,9 @@ export function WorkMapPanel({
         )}
         {!sheet && hasFollow && (
           <span className="inline-flex items-center gap-1">
-            <span
-              className="inline-block size-3"
-              style={{ background: PROGRESS.doing.color, opacity: 0.55 }}
-            />
+            <span style={{ opacity: 0.55 }} className="inline-flex">
+              {sw(PROGRESS.doing.color)}
+            </span>
             진행만
           </span>
         )}

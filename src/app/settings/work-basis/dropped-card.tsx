@@ -1,5 +1,6 @@
 // 칸 일치 기록(대표 2026-12-14 "우리 앱이 정한 칸과 관제가 정한 칸의 일치 여부를 기록 관리하여 원인 파악과 개선에"). 읽기만.
 // 일치 = 관제 작업과 짝, 앱만 = 우리 규칙 칸인데 관제에 없음(보라), 관제만 = 관제에만 있음(하늘색, 실제 작업 아님). 짝 의심·지운 칸 기록.
+import { lookNow } from "@/modules/repair/method-reg";
 import { PART_TASKS } from "@/modules/repair/parts-task";
 import type { DroppedRow, MatchCar, MissingCar } from "@/modules/repair/parts-task-store";
 import { SubmitButton } from "../../_submit";
@@ -22,7 +23,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
   return (
     <Card id="rsc-match" title={`칸 일치 기록 (최근 ${m.days}일, 테크베이 차 ${m.cars.length}대)`} help={{ kind: "panel", id: "set.wbMatch" }}>
       <p className="text-sm">
-        일치 <b>{sum.match}</b> ({pct(sum.match)}) · 파츠 어긋남 <b>{sum.moved}</b> ({pct(sum.moved)}) · <span style={{ color: "#a78bfa" }}>◥</span> 앱만 <b>{sum.app}</b> ({pct(sum.app)}) · <span style={{ color: "#22d3ee" }}>◤</span> 관제만 <b>{sum.rsc}</b> ({pct(sum.rsc)})
+        일치 <b>{sum.match}</b> ({pct(sum.match)}) · 파츠 어긋남 <b>{sum.moved}</b> ({pct(sum.moved)}) · <span style={{ color: lookNow().marks.app }}>◥</span> 앱만 <b>{sum.app}</b> ({pct(sum.app)}) · <span style={{ color: lookNow().marks.rsc }}>◥</span> 관제만 <b>{sum.rsc}</b> ({pct(sum.rsc)})
       </p>
       <p className="text-xs text-[var(--muted)]">지금 기준으로 다시 판정한 값입니다{m.restat ? ` · 칸에 저장된 구분과 다른 칸 ${m.restat}개(진행 중인 차는 '다시 맞추기'로 바로잡힘)` : ""}.</p>
       {procs.length > 0 && (

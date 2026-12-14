@@ -1,7 +1,8 @@
 // 설정 › 견적 기준 › 수리 방법(대표 2026-12-12 수리 방법 → 작업 체크 조합, "나눠 칠함이 낫다. 진행하라").
 // 작업(탈부착·판금·교환·도장·부분 도장)마다 켬·이름·색. 진단 번호의 수리 방법은 체크한 작업을 이은 것이고, 견적 줄이 기준이다.
 // 외주 진단 후 결정·수리 안 함은 작업과 섞지 않는 결정이라 따로(켬·이름·색). 예전 '새 방법 더하기'·'하는 일'은 없앴다.
-import type { MethodsCfg } from "@/modules/repair/method-reg";
+import { DEFAULT_LOOK, LOOK_SHAPES, PROGRESS_KEYS, PROGRESS_NAMES, type MethodsCfg } from "@/modules/repair/method-reg";
+import { MiniSelect } from "../../_input";
 import { DEFAULT_WORK_DEFS, WORK_DEFAULTS, WORK_LINES, WORK_MEANING } from "@/modules/repair/works";
 import type { FieldHelpKey } from "@/modules/help/fields";
 import { HelpButton } from "../../_help-drawer";
@@ -19,11 +20,17 @@ const Head = ({ id, label, right }: { id: FieldHelpKey; label: string; right?: b
     </span>
   </th>
 );
+const shapeOpts = Object.entries(LOOK_SHAPES).map(([value, label]) => ({ value, label }));
+const swatchOpts = [
+  { value: "circle", label: "원" },
+  { value: "square", label: "네모" },
+];
 const nameBox = "h-9 w-full min-w-32 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2";
 
 export function MethodsTab({ cfg, use, canEdit }: { cfg: MethodsCfg; use: Record<string, number>; canEdit: boolean }) {
   const dis = !canEdit;
   const works = cfg.works ?? DEFAULT_WORK_DEFS;
+  const look = cfg.look ?? DEFAULT_LOOK;
   const decisions = cfg.defs.filter((d) => d.key === "outsource" || d.key === "none");
   const title = `할 작업 · 켬 ${works.filter((w) => w.on).length}/${works.length}`;
   return (
@@ -82,7 +89,7 @@ export function MethodsTab({ cfg, use, canEdit }: { cfg: MethodsCfg; use: Record
                   </td>
                   <td className={cell}>
                     <span className="flex items-center gap-2">
-                      <PinIcon shape="square" color={d.color} size={14} />
+                      <PinIcon shape={look.shapes.decision} color={d.color} size={14} />
                       <input data-assist="grid" name={`name_${d.key}`} defaultValue={d.name} disabled={dis} maxLength={30} aria-label="이름" className={nameBox} />
                     </span>
                   </td>
@@ -94,6 +101,72 @@ export function MethodsTab({ cfg, use, canEdit }: { cfg: MethodsCfg; use: Record
               ))}
             </tbody>
           </table>
+        </div>
+      </Card>
+      {/* 그림 색·모양(대표 2026-12-15 "작업색, 진행색, 모양에 대해서도 설정에 두라", "작업 진행 색은 공정 칸의 진행 색을 따라간다") */}
+      <Card title="그림 색·모양" help={{ kind: "panel", id: "set.mapLook" }}>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <p className="mb-1 inline-flex items-center gap-1 text-xs text-[var(--muted)]">
+              진행 색(공정 칸·차 그림) <HelpButton topic={{ kind: "field", id: "look.progress" }} name="진행 색" />
+            </p>
+            {PROGRESS_KEYS.map((k) => (
+              <label key={k} className="flex items-center justify-between gap-2 py-0.5 text-sm">
+                {PROGRESS_NAMES[k]}
+                <input data-assist="grid" type="color" name={`look_p_${k}`} defaultValue={look.progress[k]} disabled={dis} aria-label={`${PROGRESS_NAMES[k]} 색`} className="h-8 w-12 rounded-md border border-[var(--line-strong)] bg-transparent" />
+              </label>
+            ))}
+            <p className="mt-2 mb-1 inline-flex items-center gap-1 text-xs text-[var(--muted)]">
+              공정 칸 오른쪽 위 표시 <HelpButton topic={{ kind: "field", id: "look.mark" }} name="공정 칸 표시" />
+            </p>
+            {(
+              [
+                ["app", "앱만(관제에 없는 작업)"],
+                ["rsc", "관제만(견적에 없는 작업)"],
+              ] as const
+            ).map(([k, label]) => (
+              <label key={k} className="flex items-center justify-between gap-2 py-0.5 text-sm">
+                <span className="inline-flex items-center gap-1">
+                  <span className="inline-block size-0" style={{ borderTop: `12px solid ${look.marks[k]}`, borderLeft: "12px solid transparent" }} />
+                  {label}
+                </span>
+                <input data-assist="grid" type="color" name={`look_m_${k}`} defaultValue={look.marks[k]} disabled={dis} aria-label={`${label} 색`} className="h-8 w-12 rounded-md border border-[var(--line-strong)] bg-transparent" />
+              </label>
+            ))}
+          </div>
+          <div>
+            <p className="mb-1 inline-flex items-center gap-1 text-xs text-[var(--muted)]">
+              번호 모양 <HelpButton topic={{ kind: "field", id: "look.shape" }} name="번호 모양" />
+            </p>
+            {(
+              [
+                ["full", "한판 도장"],
+                ["part", "부분 도장"],
+                ["decision", "외주 진단·수리 안 함"],
+              ] as const
+            ).map(([k, label]) => (
+              <label key={k} className="flex items-center justify-between gap-2 py-0.5 text-sm">
+                {label}
+                {canEdit ? <MiniSelect help="look.shape" name={`look_s_${k}`} defaultValue={look.shapes[k]} options={shapeOpts} /> : LOOK_SHAPES[look.shapes[k]]}
+              </label>
+            ))}
+          </div>
+          <div>
+            <p className="mb-1 inline-flex items-center gap-1 text-xs text-[var(--muted)]">
+              범례 색 모양 <HelpButton topic={{ kind: "field", id: "look.swatch" }} name="범례 색 모양" />
+            </p>
+            {(
+              [
+                ["work", "작업 색"],
+                ["progress", "진행 색"],
+              ] as const
+            ).map(([k, label]) => (
+              <label key={k} className="flex items-center justify-between gap-2 py-0.5 text-sm">
+                {label}
+                {canEdit ? <MiniSelect help="look.swatch" name={`look_l_${k}`} defaultValue={look.legend[k]} options={swatchOpts} /> : look.legend[k] === "circle" ? "원" : "네모"}
+              </label>
+            ))}
+          </div>
         </div>
       </Card>
     </form>

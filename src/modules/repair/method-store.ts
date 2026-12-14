@@ -7,7 +7,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { DEFAULT_WORK_DEFS } from "./works";
-import { DEFAULT_METHODS, isBaseMethod, methodsNow, nextMethodKey, normMethods, setMethods, type BaseMethod, type MethodsCfg } from "./method-reg";
+import { DEFAULT_LOOK, DEFAULT_METHODS, isBaseMethod, normLook, methodsNow, nextMethodKey, normMethods, setMethods, type BaseMethod, type MethodsCfg } from "./method-reg";
 
 const KEY = "repair.methods";
 type Actor = { id: string; roles: Role[] };
@@ -34,7 +34,7 @@ export async function methodUses(db: Db): Promise<Record<string, number>> {
 
 export type MethodEdit = { key: string; name: string; color: string; on: boolean };
 
-export async function saveMethods(db: Db, actor: Actor, input: { edits: MethodEdit[]; works?: MethodEdit[]; add?: { base: string; name: string; color: string } | null; remove?: string | null }, now = new Date()) {
+export async function saveMethods(db: Db, actor: Actor, input: { edits: MethodEdit[]; works?: MethodEdit[]; look?: unknown; add?: { base: string; name: string; color: string } | null; remove?: string | null }, now = new Date()) {
   if (!can(actor, "settings.edit")) throw new UserError("수리 방법은 대표가 바꿉니다(권한표 '설정 바꾸기')");
   const cur = await loadMethods(db);
   const edits = new Map(input.edits.map((e) => [e.key, e]));
@@ -73,7 +73,12 @@ export async function saveMethods(db: Db, actor: Actor, input: { edits: MethodEd
   if (!input.works && !defs.some((d) => d.on && d.key !== "none")) throw new UserError("수리하는 방법을 하나는 켜 두어야 합니다");
   const names = defs.map((d) => d.name);
   if (new Set(names).size !== names.length) throw new UserError("같은 이름의 방법이 둘 있습니다. 이름을 다르게 해 주세요");
-  const next = normMethods({ defs, works });
+  // 진행 색·모양(대표 2026-12-15): 보낸 것만 바꾼다
+  const look = input.look !== undefined ? normLook(input.look) : (cur.look ?? DEFAULT_LOOK);
+  if (new Set(Object.values(look.progress)).size !== Object.values(look.progress).length) throw new UserError("진행 색이 둘 이상 같습니다. 서로 다른 색으로 해 주세요");
+  if (look.marks.app === look.marks.rsc) throw new UserError("앱만·관제만 표시 색이 같습니다. 다르게 해 주세요");
+  if (look.shapes.full === look.shapes.part) throw new UserError("한판 도장과 부분 도장 모양이 같습니다. 다르게 해 주세요");
+  const next = normMethods({ defs, works, look });
   await db
     .insert(appConfig)
     .values({ key: KEY, data: next, updatedBy: actor.id, updatedAt: now })
