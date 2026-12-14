@@ -85,7 +85,7 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     panelBody: d.panelBody !== false,
     useLearned: d.useLearned === true,
     doorCatch: d.doorCatch !== false,
-    partNoPutty: d.partNoPutty !== false,
+    partNoPutty: d.partNoPutty === true,
     stats: { ...DEFAULT_CELL_STATS, ...Object.fromEntries(Object.entries((d.stats ?? {}) as Record<string, unknown>).filter(([k, v]) => k in DEFAULT_CELL_STATS && typeof v === "boolean")) },
   };
 }

@@ -368,13 +368,11 @@ describe("판 줄 오판 바로잡기(대표 2026-12-14 180두8049)", () => {
       const withCatch = buildCells([line("d", "운전석 뒷도어 도장", "paint", "PNT-door", 60, "l_r_door"), line("k", "운전석 뒤도어 캐치,트립 탈부착", "detach", "RI-catch", 30, lineKey({ name: "운전석 뒤도어 캐치,트립 탈부착" }, "l_r_door"))], DEFAULT_PARTS_TASK);
       expect(withCatch.find((c) => c.part === "도어캐치" && c.process === "detach")).toMatchObject({ lineIds: ["k"], stdMinutes: 15 });
     });
-    it("119조2813 교환한 앞범퍼 도장: 샌딩 칸 없음(판금 있으면 둠)", () => {
+    it("119조2813 교환한 앞범퍼 도장: 처음 값은 샌딩 칸 둠(작은 부품만 교환한 범퍼도 샌딩), '샌딩 없음'을 고르면 뺌", () => {
       const req = [line("a", "앞범퍼 탈부착(교환)", "detach", "RI-f_bumper", 40, "f_bumper"), line("b", "앞범퍼 도장", "paint", "PNT-f_bumper", 60, "f_bumper"), line("c", "더뉴 레이 범퍼 부품(앞범퍼)", "part", "", 0, "f_bumper")];
-      const cells = buildCells(req, DEFAULT_PARTS_TASK);
-      expect(cells.some((c) => c.part === "앞범퍼" && c.process === "putty")).toBe(false);
-      expect(cells.some((c) => c.part === "앞범퍼" && c.process === "paint")).toBe(true);
-      expect(buildCells(req, { ...DEFAULT_PARTS_TASK, partNoPutty: false }).some((c) => c.part === "앞범퍼" && c.process === "putty")).toBe(true);
-      expect(buildCells([...req, line("d", "앞범퍼 판금", "sheet", "SHT-f_bumper", 30, "f_bumper")], DEFAULT_PARTS_TASK).some((c) => c.part === "앞범퍼" && c.process === "putty")).toBe(true);
+      expect(buildCells(req, DEFAULT_PARTS_TASK).some((c) => c.part === "앞범퍼" && c.process === "putty")).toBe(true);
+      expect(buildCells(req, { ...DEFAULT_PARTS_TASK, partNoPutty: true }).some((c) => c.part === "앞범퍼" && c.process === "putty")).toBe(false);
+      expect(buildCells([...req, line("d", "앞범퍼 판금", "sheet", "SHT-f_bumper", 30, "f_bumper")], { ...DEFAULT_PARTS_TASK, partNoPutty: true }).some((c) => c.part === "앞범퍼" && c.process === "putty")).toBe(true);
     });
   });
 });
