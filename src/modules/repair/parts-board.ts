@@ -122,6 +122,32 @@ export async function partsBoard(
   return boardCars(db, wos, now);
 }
 
+/** 작업 지시서 하나를 보드 차 한 대로(공정 관리 화면, 대표 2026-12-15 "한 대 공정을 보드 칸으로 진행"). 상태와 관계없이 읽는다 */
+export async function boardCarOf(db: Db, woId: string, now = new Date()): Promise<BoardCar | null> {
+  const wos = await db
+    .select({
+      id: workOrder.id,
+      docNo: workOrder.docNo,
+      dueDate: workOrder.dueDate,
+      createdAt: workOrder.createdAt,
+      estimateId: workOrder.estimateId,
+      roId: repairOrder.id,
+      roNo: repairOrder.docNo,
+      plateNo: vehicle.plateNo,
+      model: vehicle.model,
+      colorCode: vehicle.colorCode,
+      woStatus: workOrder.status,
+      roStatus: repairOrder.status,
+    })
+    .from(workOrder)
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(and(eq(workOrder.id, woId), eq(workOrder.mode, "parts")))
+    .then((rows) => rows.map(({ woStatus, roStatus, ...w }) => ({ ...w, checkWait: woStatus === "done" && roStatus === "inspecting" })));
+  const [car] = await boardCars(db, wos, now);
+  return car ?? null;
+}
+
 type WoRow = { id: string; docNo: string; dueDate: string | null; createdAt: Date; estimateId: string; roId: string; roNo: string; plateNo: string; model: string | null; colorCode: string | null; completedAt?: Date | null; checkWait?: boolean };
 
 /** 작업 지시서 줄 → 보드 차(칸·작업자 이름·관제 파츠 번호) */

@@ -43,6 +43,7 @@ export function BoardGrid({
   today,
   past = false,
   find,
+  single = false,
 }: {
   cars: BoardCar[];
   tasks: string[];
@@ -63,6 +64,8 @@ export function BoardGrid({
   past?: boolean;
   /** 지금 보드 찾기 칸(대표 2026-12-13: 오늘 차량과 진행 공정 사이) */
   find?: React.ReactNode;
+  /** 공정 관리 화면의 차 한 대(대표 2026-12-15): 차량 칸·⚙ 관리 없이 파츠 줄×작업 칸만 */
+  single?: boolean;
 }) {
   const all = cars.flatMap((c) => c.cells.map((x) => ({ x, a: chipAction(user, x, c.rsc) })));
   const count = {
@@ -116,9 +119,9 @@ export function BoardGrid({
       </div>
       )}
       <div id={past ? "past-board" : "parts-board"} className="overflow-x-auto">
-        <table className="w-full min-w-[60rem] table-fixed border-separate border-spacing-0 text-sm">
+        <table className={`w-full ${single ? "min-w-[44rem]" : "min-w-[60rem]"} table-fixed border-separate border-spacing-0 text-sm`}>
           <colgroup>
-            <col className="w-44" />
+            {!single && <col className="w-44" />}
             <col className="w-[170px]" />
             {tasks.map((t) => (
               <col key={t} />
@@ -127,7 +130,7 @@ export function BoardGrid({
           </colgroup>
           <thead>
             <tr className="text-left">
-              <th className="sticky left-0 !z-20 bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">{past ? "차량 · 공정 끝 · 출고" : "차량 · 출고"}</th>
+              {!single && <th className="sticky left-0 !z-20 bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">{past ? "차량 · 공정 끝 · 출고" : "차량 · 출고"}</th>}
               <th className="bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">파츠</th>
               {tasks.map((t) => {
                 const j = jam?.byTask[t];
@@ -167,6 +170,7 @@ export function BoardGrid({
                   data-odd={i % 2 ? "1" : "0"}
                   className="group align-top"
                 >
+                  {!single && (
                   <td className="sticky left-0 z-10 border-t border-[var(--line-strong)] bg-[var(--surface)] py-1.5 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]">
                     {/* 차량번호 = 작업 지시서 종이(견적 항목별·파츠별, 대표 2026-12-11) */}
                     <Link href={c.estimateId ? `/repairs/${c.roId}/estimate/${c.estimateId}/worker` : `/repairs/${c.roId}`} title="작업 지시서(견적 항목별·파츠별)" className="block text-[17px] font-bold leading-tight text-[var(--accent)] hover:underline">
@@ -201,6 +205,7 @@ export function BoardGrid({
                       </Link>
                     )}
                   </td>
+                  )}
                   <td className="border-t border-[var(--line-strong)] py-1.5 group-data-[odd='1']:bg-[var(--surface-2)]">
                     <div className="flex flex-col gap-1">
                       {parts.map((p, pi) => (
