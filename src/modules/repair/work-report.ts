@@ -18,6 +18,7 @@ import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
 import { notePhotoInfo } from "./plate-check";
 import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho, type SpCompleteWho } from "./tablet-rules";
+import { accStart, accSuggest, type AccMark, type AccRule } from "./accident-repairs";
 import { isResult, isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
 
 type Actor = { id: string; roles: Role[] };
@@ -80,7 +81,7 @@ async function assertOpen(db: Db, roId: string) {
   if (why) throw new UserError(why);
 }
 
-export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null };
+export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null; /** 교환/판금 부위 체크(테크베이 차, 대표 2026-12-14): 보일 값·어디서 왔나·진단에서 채운 처음 값 */ acc: { list: AccMark[]; from: "saved" | "sp" | "suggest" | "none"; suggested: AccMark[] } | null };
 
 export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportView> {
   const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
@@ -110,7 +111,15 @@ export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportVi
     spOn: cfg.spSend && src.techbay,
     needResult: cfg.needResult && src.techbay,
     updatedAt: row?.updatedAt.toISOString() ?? null,
+    acc: src.techbay ? await accOf(db, roId, cfg.acc) : null,
   };
+}
+
+/** 교환/판금 처음 값: 진단 줄 작업 체크에서(시안 단계: 저장·상품화 값 읽기는 '진행' 뒤) */
+async function accOf(db: Db, roId: string, rule: AccRule) {
+  const ds = await db.select({ part: roDamage.part, subPart: roDamage.subPart, method: roDamage.method, works: roDamage.works, paintScope: roDamage.paintScope, withDetach: roDamage.withDetach }).from(roDamage).where(eq(roDamage.repairOrderId, roId));
+  const suggested = accSuggest(ds, rule);
+  return { ...accStart(null, [], suggested), suggested };
 }
 
 /** 시안 7번 부위 이름 옆 '· 탈착 끝(정민섭) · 부착 대기': 그 부위가 속한 관제 파츠(앞범퍼·차체…)의 작업 칸 진행 */

@@ -1,0 +1,78 @@
+"use client";
+// 결과보고서 '교환/판금'(대표 2026-12-14, 테크베이 요청): 상품화 앱과 같은 15곳을 우리 차 그림에 동그라미로.
+// 처음 값은 진단 줄 작업 체크에서(교환 = X, 판금 = W, 도장만·탈부착만은 없음). 부위를 누르면 아래에 교환·판금·없음 단추.
+// 저장 단추와 같이 저장되어 상품화 앱 결과보고서의 교환/판금 칸으로 간다(선택 칸이라 비어도 막지 않음).
+import { useState } from "react";
+import { shownView } from "@/modules/repair/body-map";
+import { ACC_COLOR, ACC_LABEL, ACC_PARTS, ACC_REPAIRS, ACC_SIGN, accSame, accToggle, type AccMark, type AccRepair } from "@/modules/repair/accident-repairs";
+import { CarMap, type MapPin } from "../../repairs/car-map";
+
+const EMPTY = "#cfe9d8";
+const FROM_LABEL = { saved: "저장한 값", sp: "상품화 앱 값", suggest: "진단에서 채움", none: "" } as const;
+
+export function AccRow({ list, from, suggested, locked, small, onChange }: { list: AccMark[]; from: keyof typeof FROM_LABEL; suggested: AccMark[]; locked: boolean; small?: boolean; onChange: (l: AccMark[]) => void }) {
+  const [pick, setPick] = useState<string | null>(null);
+  const markOf = (sp: string) => list.find((m) => m.part === sp)?.repair ?? null;
+  const pins: MapPin[] = ACC_PARTS.flatMap((p) => {
+    const view = shownView(p.ours, null);
+    if (!view) return [];
+    const r = markOf(p.sp);
+    return [{ key: p.sp, part: p.ours, view, cell: 4, color: r ? ACC_COLOR[r] : EMPTY, text: r ? ACC_SIGN[r] : "", title: `${p.label}${r ? ` · ${ACC_LABEL[r]}` : ""}`, onClick: locked ? undefined : () => setPick(p.sp) }];
+  });
+  const picked = ACC_PARTS.find((p) => p.sp === pick);
+  const changed = from === "suggest" ? !accSame(list, suggested) : false;
+  const count = (r: AccRepair) => list.filter((m) => m.repair === r).length;
+  return (
+    <section className={`rounded-xl ${small ? "p-2.5" : "p-3"}`} style={{ border: "1px solid var(--line)" }} aria-label="교환/판금">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <b className="text-base">교환/판금</b>
+        <span className="text-xs text-[var(--muted)]">(선택)</span>
+        {list.length > 0 ? (
+          <span className="text-sm">
+            {ACC_REPAIRS.filter(count).map((r) => (
+              <span key={r} className="mr-2 inline-flex items-center gap-1">
+                <Sign r={r} /> {ACC_LABEL[r]} {count(r)}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span className="text-sm text-[var(--muted)]">체크 없음</span>
+        )}
+        <span className="flex-1" />
+        {from !== "none" && (
+          <span className="rounded-full border border-[var(--line)] px-2 py-0.5 text-xs text-[var(--muted)]">
+            {changed ? "진단에서 채운 뒤 고침" : FROM_LABEL[from]}
+          </span>
+        )}
+      </div>
+      <div onClick={(e) => e.stopPropagation()}>
+        <CarMap label="교환/판금 부위" pins={pins} onPick={(part) => !locked && setPick(ACC_PARTS.find((p) => p.ours === part)?.sp ?? null)} canPick={(part) => ACC_PARTS.some((p) => p.ours === part)} />
+      </div>
+      {picked && !locked && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface-2)] px-3 py-2" role="radiogroup" aria-label={`${picked.label} 교환/판금`}>
+          <b className="mr-1">{picked.label}</b>
+          {ACC_REPAIRS.map((r) => (
+            <button key={r} type="button" role="radio" aria-checked={markOf(picked.sp) === r} onClick={() => onChange(accToggle(list, picked.sp, r))} className="inline-flex h-11 items-center gap-1.5 rounded-lg border px-3 text-base" style={markOf(picked.sp) === r ? { borderColor: ACC_COLOR[r], background: "var(--surface)", fontWeight: 700 } : { borderColor: "var(--line-strong)" }}>
+              <Sign r={r} /> {ACC_LABEL[r]}
+            </button>
+          ))}
+          <button type="button" role="radio" aria-checked={!markOf(picked.sp)} onClick={() => onChange(accToggle(list, picked.sp, null))} className="h-11 rounded-lg border px-3 text-base" style={!markOf(picked.sp) ? { borderColor: "var(--accent)", fontWeight: 700 } : { borderColor: "var(--line-strong)" }}>
+            없음
+          </button>
+          <span className="flex-1" />
+          <button type="button" onClick={() => setPick(null)} className="grid size-11 place-items-center rounded-lg border border-[var(--line)] text-xl" aria-label="닫기">
+            ×
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Sign({ r }: { r: AccRepair }) {
+  return (
+    <span className="inline-grid size-5 place-items-center rounded-full text-[11px] font-extrabold text-white" style={{ background: ACC_COLOR[r] }}>
+      {ACC_SIGN[r]}
+    </span>
+  );
+}

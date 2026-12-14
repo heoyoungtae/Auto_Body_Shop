@@ -15,6 +15,8 @@ import { shrink } from "../../repairs/photo-slots";
 import { tiltAngle, uprightTurn } from "@/modules/platform/upright";
 import type { PlateGroup } from "@/modules/repair/plate-check";
 import { MiniSelect } from "../../_input";
+import { AccRow } from "./acc-row";
+import { accSame, type AccMark } from "@/modules/repair/accident-repairs";
 import { plateResolveAction, reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportQcAction, reportQcInfoAction, reportRetryAction, reportSaveAction, reportSyncAction, type QcInfo } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
@@ -30,6 +32,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const [dropAsk, setDropAsk] = useState<{ key: string; path: string; far: boolean } | null>(null);
   const [draft, setDraft] = useState<Draft>({});
   const [orig, setOrig] = useState<Draft>({});
+  // 교환/판금(대표 2026-12-14): 창에서 고친 값(처음 = 저장값·상품화 값·진단에서 채운 값)
+  const [acc, setAcc] = useState<AccMark[] | null>(null);
   const origRef = useRef<Draft>({});
   useEffect(() => {
     origRef.current = orig;
@@ -90,6 +94,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     const d = Object.fromEntries(r.report.items.map((i) => [i.key, { result: i.result, memo: i.memo }]));
     setDraft(d);
     setOrig(d);
+    setAcc(r.report.acc ? r.report.acc.list : null);
   }, [roId, mode]);
   /** 상품화 앱과 맞춘 뒤 다시 읽기: 사진·동영상만 새로 받고, 그사이 고르거나 적은 결과·특이사항은 그대로 둔다 */
   const reloadKeep = async () => {
@@ -265,7 +270,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const items = rep?.items.map((i) => ({ ...i, result: draft[i.key]?.result ?? i.result, memo: draft[i.key]?.memo ?? i.memo })) ?? [];
   const suspect = new Set(plates.flatMap((g) => g.paths));
   const n = reportCounts(items);
-  const dirty = rep ? rep.items.some((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo)) : false;
+  const dirty = rep ? rep.items.some((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo)) || (!!rep.acc && !!acc && rep.acc.from !== "saved" ? acc.length > 0 : !!rep.acc && !!acc && !accSame(acc, rep.acc.list)) : false;
   dirtyRef.current = dirty;
   const uploading = Object.values(busy).some((v) => v > 0);
   const bigItem = big ? items.find((i) => i.key === big.key) : null;
@@ -385,6 +390,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               onOpen={(i) => setBig({ key: it.key, i })}
             />
           ))}
+          {rep?.acc && acc && !photo && <AccRow list={acc} from={rep.acc.from} suggested={rep.acc.suggested} locked={!!rep.locked} small={phone} onChange={setAcc} />}
         </div>
         {/* 휴대폰: 아래에 저장 단추(시안 5번), 누를 수 있는 사람이면 왼쪽에 '상품화 완료'(대표 2026-12-12) */}
         {phone && (
