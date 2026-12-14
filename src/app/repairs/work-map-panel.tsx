@@ -576,28 +576,7 @@ export function WorkMapPanel({
           </aside>
         )}
       </div>
-      {sheet && (
-        <SheetLegend list={damages}>
-          {hatchFills.length + spotFills.length > 0 && (
-            <span className="inline-flex items-center gap-1">
-              <span
-                className="inline-block size-3 rounded-sm border border-dashed border-black"
-                style={{
-                  background:
-                    "repeating-linear-gradient(45deg, transparent 0 2px, #000 2px 3px)",
-                }}
-              />
-              빗금 = 떼어 낸 자리(차체, 번호는 차체 줄)
-            </span>
-          )}
-          {detach.length > 0 && (
-            <span className="inline-flex items-center gap-1">
-              <OffIcon />
-              탈부착 = 오른쪽 떼는 부품
-            </span>
-          )}
-        </SheetLegend>
-      )}
+      {sheet && <SheetLegend list={damages} />}
       {!sheet && (
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
         {(["wait", "doing", "done"] as const).map((k) => (

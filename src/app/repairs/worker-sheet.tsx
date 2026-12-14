@@ -179,9 +179,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                 <div className="mt-2">
                   <CarMap label="작업 부위" fills={damageFills(shown)} pins={damagePins(shown)} car={car} plain />
                   {/* 범례(대표 2026-12-15 "범례 추가하라"): 작업별 종이와 같은 모양 */}
-                  <SheetLegend list={shown}>
-                    <span>번호는 아래 표의 번호입니다.</span>
-                  </SheetLegend>
+                  <SheetLegend list={shown} />
                 </div>
               )}
               <table className="mt-2 w-full border-collapse">
