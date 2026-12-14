@@ -48,7 +48,7 @@ export async function rscReady(db: Db, cfg: TabletCfg, userId: string | null) {
 /** 관제 자리 이름 맞추기(띄어쓰기·대소문자 무시) */
 export const sameLoc = (a: string, b: string) => a.replace(/\s/g, "").toLowerCase() === b.replace(/\s/g, "").toLowerCase();
 
-type Cell = { rscTaskId: number | null; process: string; part: string | null };
+type Cell = { rscTaskId: number | null; process: string; part: string | null; rscLocal?: boolean };
 
 /**
  * 테크베이 차면 관제에 먼저 보낸다. 관제를 따르지 않는 차면 아무것도 안 하고 false.
@@ -57,6 +57,8 @@ type Cell = { rscTaskId: number | null; process: string; part: string | null };
 export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, what: "start" | "finish" | "takeover" | "continue" | "unstart" | "reopen", workerId: string, placeName: string | null, f?: typeof fetch, now = new Date()) {
   const [w] = await db.select({ roId: workOrder.repairOrderId, plate: vehicle.plateNo }).from(workOrder).innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId)).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(workOrder.id, woId));
   if (!w || !(await followsRo(db, w.roId, now))) return false;
+  // 앱만 칸(관제에 없는 작업, 대표 2026-12-14)은 우리 앱에만 기록한다
+  if (cell.rscLocal) return false;
   const label = `${cell.part ?? ""} ${processLabel(cell.process)}`.trim();
   if (!(await rscReady(db, cfg, workerId))) throw new WorkError("테크베이 차는 관제가 원본입니다. 관제 보내기가 켜져 있고 내 계정에 관제 계정을 넣은 사람만 누릅니다(설정 › 작업장 태블릿, 내 계정)");
   const rsc = await workerRsc(db, workerId, f);

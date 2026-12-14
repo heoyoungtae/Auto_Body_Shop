@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { appUser, auditLog, notification, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
+import { appUser, auditLog, estimateLine, notification, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
 import { createWorkOrder, workBoard } from "@/modules/repair/work";
 import { rscSettings } from "@/modules/partner/rsc-service";
 import { rscFollowRestore, rscFollowTick } from "@/modules/partner/rsc-follow";
@@ -15,6 +15,7 @@ import { rscDetailOf } from "@/modules/partner/rsc";
 import { runReport } from "@/modules/report/run";
 import { customPeriod } from "@/modules/report/period";
 import { techbayResultMedia } from "@/modules/partner/service";
+import { droppedReport } from "@/modules/repair/parts-task-store";
 import { storeFile } from "@/modules/platform/storage";
 import { approvedRepair, PNG } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -144,6 +145,46 @@ describe("관제 따라 공정 진행", () => {
     const [w2] = await db.select().from(workOrder).where(eq(workOrder.id, wo.id));
     expect(w2.status).toBe("working");
     expect(await followActive(db, t1)).toBe(false);
+  });
+
+  it("관제에 없는 우리 칸: 견적에 이름 적힌 칸은 앱만으로 남기고, 규칙이 넣은 칸은 지운다(대표 2026-12-14)", async () => {
+    const { roId, estimateId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o1", consultationId: ro.consultationId, plateNo: v.plateNo });
+    await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
+    const [l] = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, estimateId)).limit(1);
+    await db.update(estimateLine).set({ name: "사이드미러 탈부착", category: "detach", laborCode: null, damageId: null, approved: true }).where(eq(estimateLine.id, l.id));
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    await db.delete(workStep).where(eq(workStep.workOrderId, wo.id));
+    await db.update(workOrder).set({ mode: "parts", status: "working" }).where(eq(workOrder.id, wo.id));
+    const [named, guess] = await db.insert(workStep).values([
+      { workOrderId: wo.id, seq: 1, process: "detach", part: "사이드미러", lineIds: [l.id] },
+      { workOrderId: wo.id, seq: 2, process: "putty", part: "사이드미러", lineIds: [l.id] },
+      { workOrderId: wo.id, seq: 3, process: "detach", part: "앞범퍼", lineIds: [], rscTaskId: 301 },
+    ]).returning();
+    const detail = {
+      id: 503, car_number: v.plateNo, status: "in_progress", created_at: "2026-11-08T23:00:00",
+      parts: [{ id: 41, part_type: { name: "앞범퍼" }, assigned_tasks: [{ id: 301, task_type: { name: "탈착" }, status: "대기", started_at: null, work_started_at: null, completed_at: null }] }],
+      task_events: [],
+      movement_events: [],
+    };
+    await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
+    const rsc = (async (url: string) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: 503, car_number: v.plateNo } }], next_cursor: null });
+      if (u.startsWith("/api/vehicles/503")) return json(detail);
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    await rscFollowTick(db, new Date("2026-11-09T04:00:00Z"), rsc);
+    const after = new Map((await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).map((x) => [x.id, x]));
+    expect(after.get(named.id)?.rscLocal).toBe(true);
+    expect(after.has(guess.id)).toBe(false);
+    const rep = await droppedReport(db, 30, new Date("2026-11-09T05:00:00Z"));
+    expect(rep.kept).toBe(1);
+    expect(rep.rows.find((r) => r.kept)).toMatchObject({ part: "사이드미러", process: "detach", lines: ["사이드미러 탈부착"] });
+    expect(rep.rows.find((r) => !r.kept)).toMatchObject({ part: "사이드미러", process: "putty", lines: [] });
   });
 
   it("파츠×작업: 관제 대기 칸은 작업 중·담당을 비우고, 잡은 사람이 있으면 그 사람으로 따라간다(대표 2026-12-11)", async () => {

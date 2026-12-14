@@ -15,9 +15,8 @@ import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { skillOf } from "@/modules/staff/people-basis";
 import { currentLevels } from "@/modules/staff/service";
 import { boardChecks, partsBoard, type BoardCar } from "./parts-board";
-import { followedRoIds } from "@/modules/partner/rsc-follow-state";
-import { aheadOf, PART_TASKS } from "./parts-task";
-import { loadPartsTask } from "./parts-task-store";
+import { aheadOf, cellKey, PART_TASKS } from "./parts-task";
+import { expectedCells, loadPartsTask } from "./parts-task-store";
 import { rscPartInfo } from "./rsc-part-tags";
 import { finishCells, mustBeforePass, reopenCells, reopenWorkOrder, startCells, WorkError } from "./work";
 import { processLabel } from "./work-rules";
@@ -110,7 +109,7 @@ export async function lockTest(db: Db) {
   };
 }
 
-export type TabletCell = BoardCar["cells"][number] & { workplaceId: string | null; workplace: string | null; endedBy: string | null; endedName: string | null };
+export type TabletCell = BoardCar["cells"][number] & { workplaceId: string | null; workplace: string | null; endedBy: string | null; endedName: string | null; rscLocal?: boolean; mark?: "app" | "rsc" | null };
 export type TabletCar = Omit<BoardCar, "cells"> & { cells: TabletCell[] };
 
 /** 차마다 한 줄 보드(작업 보드와 같은 차·칸에 작업장·끝낸 사람을 더함) */
@@ -119,10 +118,13 @@ export async function tabletBoard(db: Db, now = new Date(), branchId?: string | 
   const ids = cars.flatMap((c) => c.cells.map((x) => x.id));
   if (!ids.length) return [];
   const extra = await db
-    .select({ id: workStep.id, workplaceId: workStep.workplaceId, endedBy: workStep.endedBy })
+    .select({ id: workStep.id, workplaceId: workStep.workplaceId, endedBy: workStep.endedBy, rscLocal: workStep.rscLocal, rscTaskId: workStep.rscTaskId, stat: workStep.stat })
     .from(workStep)
     .where(inArray(workStep.id, ids));
   const ex = new Map(extra.map((e) => [e.id, e]));
+  // 앱만·관제만 표시(대표 2026-12-14, 설정 › 작업·검사 기준 › 파츠×작업): 테크베이 차만
+  const ptCfg = await loadPartsTask(db);
+  const expect = ptCfg.rscOnlyMark ? await expectedCells(db, [...new Set(cars.filter((c) => c.rsc).map((c) => c.roId))], ptCfg) : new Map<string, Set<string>>();
   const wps = await listWorkplaces(db, { branchId: branchId ?? MAIN_BRANCH_ID });
   const wpName = new Map(wps.map((w) => [w.id, w.name]));
   const enders = [...new Set(extra.map((e) => e.endedBy).filter((x): x is string => !!x))];
@@ -134,7 +136,9 @@ export async function tabletBoard(db: Db, now = new Date(), branchId?: string | 
       const e = ex.get(x.id);
       const wp = e?.workplaceId ?? null;
       const endedBy = e?.endedBy ?? null;
-      return { ...x, workplaceId: wp, workplace: wp ? (wpName.get(wp) ?? null) : null, endedBy, endedName: endedBy ? (nm.get(endedBy) ?? null) : null };
+      const exp = expect.get(c.roId);
+      const mark: "app" | "rsc" | null = !c.rsc || !e ? null : e.rscLocal ? "app" : ptCfg.rscOnlyMark && e.rscTaskId != null && x.part && (e.stat === "rsc_only" || (exp && !exp.has(cellKey(x.part, x.process)))) ? "rsc" : null;
+      return { ...x, workplaceId: wp, workplace: wp ? (wpName.get(wp) ?? null) : null, endedBy, endedName: endedBy ? (nm.get(endedBy) ?? null) : null, rscLocal: !!e?.rscLocal, mark };
     }),
   }));
 }
@@ -286,10 +290,9 @@ export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof
   const c = await cellOf(db, t.woId, t.cellId);
   // 부품 칸은 끝(도착)도 대기로: 도착을 취소한다(대표 2026-12-10 "대기로 되돌리면 도착 취소")
   if (c.endedAt && c.process === "parts") {
-    // 테크베이 차는 관제에서 끝난 작업을 작업자 계정으로 되돌릴 수 없다(관리자가 관제에서)
-    const [r] = await db.select({ roId: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, t.woId));
-    if (r && (await followedRoIds(db, [r.roId], now)).has(r.roId)) throw new WorkError("테크베이 차의 끝난 부품 칸은 관제에서 관리자가 되돌립니다(관제가 원본)");
     await mustBeforePass(db, t.woId);
+    // 테크베이 차는 관제에 '완료 취소'를 먼저 보내고 받아들였을 때만 우리 앱도(대표 2026-12-14 길게 누르기 고침). 관제가 거절하면 그 까닭을 보여 준다
+    await rscTap(db, await loadTablet(db), t.woId, c, "reopen", t.worker.id, null, f, now);
     await db.update(workStep).set({ startedAt: null, startedBy: null, assignee: null, endedAt: null, endedBy: null, actualMinutes: null, checks: [] }).where(eq(workStep.id, c.id));
     const undone = await unmarkArrived(db, c.lineIds);
     const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, t.woId));

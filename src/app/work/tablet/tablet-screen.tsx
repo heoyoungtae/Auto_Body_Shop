@@ -48,6 +48,8 @@ export type TCell = {
   waitMin: number | null;
   tap: "start" | "finish" | "takeover" | "none";
   undo: boolean;
+  /** app = 앱만(관제에 없음, 보라 삼각형 오른쪽 위) · rsc = 관제만(우리 견적으론 안 생김, 주황 삼각형 왼쪽 위). 대표 2026-12-14 */
+  mark?: "app" | "rsc" | null;
 };
 export type TCar = {
   id: string;
@@ -1008,9 +1010,12 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
       }}
       className={`relative flex min-w-0 flex-col items-center justify-center gap-px overflow-hidden rounded-[9px] h-12`}
       style={{ ...style, ...(c.locked ? { filter: "brightness(.42) saturate(.7)" } : {}) }}
-      title={c.locked ? "누를 수 없는 칸" : c.undo ? (c.process === "parts" && c.state === "done" ? "길게 누르면 대기로 되돌림(부품 도착 취소)" : c.state === "done" ? "길게 누르면 끝 되돌리기(작업 중으로)" : "길게 누르면 대기로 되돌림") : undefined}
+      title={c.mark === "app" ? "앱만: 관제에 없는 작업(우리 앱에만 기록, 관제로 안 보냄)" : c.mark === "rsc" ? "관제만: 견적에는 없고 관제에만 있는 작업" : c.locked ? "누를 수 없는 칸" : c.undo ? (c.process === "parts" && c.state === "done" ? "길게 누르면 대기로 되돌림(부품 도착 취소)" : c.state === "done" ? "길게 누르면 끝 되돌리기(작업 중으로)" : "길게 누르면 대기로 되돌림") : undefined}
     >
-      {c.locked && <span className={`absolute left-1 top-px ${small ? "text-xs" : "text-[10px]"}`} style={{ filter: "brightness(2.4)" }}>🔒</span>}
+      {/* 앱만(보라, 오른쪽 위)·관제만(주황, 왼쪽 위) 삼각형(대표 2026-12-14 "문구는 삭제", "앱에만처럼 관제만도") */}
+      {c.mark === "app" && <span aria-label="앱만" className="absolute right-0 top-0 size-0" style={{ borderTop: "14px solid #a78bfa", borderLeft: "14px solid transparent" }} />}
+      {c.mark === "rsc" && <span aria-label="관제만" className="absolute left-0 top-0 size-0" style={{ borderTop: "14px solid #22d3ee", borderRight: "14px solid transparent" }} />}
+      {c.locked && <span className={`absolute ${c.mark === "rsc" ? "left-3.5" : "left-1"} top-px ${small ? "text-xs" : "text-[10px]"}`} style={{ filter: "brightness(2.4)" }}>🔒</span>}
       {c.state === "wait" ? (
         c.waitMin != null && c.waitMin >= 30 && <span className={`${small ? "text-[15px]" : "text-[13px]"} font-semibold tabular-nums`} style={{ color: "#9fc3ff" }}>{clockText(c.waitMin)}</span>
       ) : small ? (

@@ -1,14 +1,14 @@
 // 파츠×작업 짝 설정·학습(app_config 'work.parts_task', 대표 2026-12-05).
 // 학습: 관제 기록(rsc_log)이 있는 테크베이 수리 건마다 승인 견적 줄(열쇠·종류)과 관제 파츠별 작업을 모아 learn() 한다.
 // 매일 새벽(미니 PC 1분 보고)과 설정 화면 '지금 학습' 단추로. 대표가 고친 짝은 학습보다 먼저 쓴다.
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, estimate, estimateLine, roDamage, rscLog, workOrder, workStep } from "@/db/schema";
+import { appConfig, auditLog, estimate, estimateLine, repairOrder, roDamage, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { DEFAULT_AHEAD, type AheadCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
+import { DEFAULT_AHEAD, type AheadCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, buildCells, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
 import { workKind, type Process } from "./work-rules";
 
 /** 탈부착으로 볼 수 있는 견적 줄 종류(설정 고르기) */
@@ -76,6 +76,8 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     jam: normJam(d.jam),
     small: cleanSmall(d.small),
     ahead: normAhead(d.ahead),
+    appOnly: d.appOnly !== false,
+    rscOnlyMark: d.rscOnlyMark !== false,
     stats: { ...DEFAULT_CELL_STATS, ...Object.fromEntries(Object.entries((d.stats ?? {}) as Record<string, unknown>).filter(([k, v]) => k in DEFAULT_CELL_STATS && typeof v === "boolean")) },
   };
 }
@@ -94,16 +96,16 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
   const tasks = Object.fromEntries(Object.entries(input.tasks).map(([k, v]) => [k, PART_TASKS.filter((p) => v.includes(p))] as const).filter(([, v]) => v.length));
   const hours = input.hours ?? cur.hours;
   if (hours.on && (hours.end <= hours.start || (hours.breakStart && hours.breakEnd && (hours.breakEnd <= hours.breakStart || hours.breakStart < hours.start || hours.breakEnd > hours.end)))) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤, 휴게는 업무 시간 안)");
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead });
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead } });
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark } });
   // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
   if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
@@ -186,4 +188,86 @@ export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg)
     n++;
   }
   return n;
+}
+
+/**
+ * 칸마다 그 작업을 이름으로 적은 견적 줄 이름(대표 2026-12-14 앱만 칸 기준). 빈 목록 = 규칙이 짐작으로 넣은 칸
+ */
+export async function namedOf(db: Db, cells: { id: string; part: string | null; process: string; lineIds: string[] }[], cfg?: PartsTaskCfg) {
+  const out = new Map<string, string[]>();
+  const ids = [...new Set(cells.flatMap((c) => c.lineIds))];
+  if (!ids.length) return out;
+  cfg ??= await loadPartsTask(db);
+  const lines = await db.select({ id: estimateLine.id, name: estimateLine.name, category: estimateLine.category, laborCode: estimateLine.laborCode, damageId: estimateLine.damageId }).from(estimateLine).where(inArray(estimateLine.id, ids));
+  const keys = await lineKeys(db, lines, cfg.small);
+  const byId = new Map(lines.map((l) => [l.id, l]));
+  for (const c of cells) {
+    const mine = c.lineIds.map((id) => byId.get(id)).filter((l): l is (typeof lines)[number] => !!l);
+    out.set(c.id, namedLines(c, mine, (l) => partOf(keys.get(l.id) ?? "-", cfg!).part).map((l) => l.name));
+  }
+  return out;
+}
+
+/** 수리 건마다 승인 견적으로 생길 칸 열쇠 '파츠|작업'(대표 2026-12-14 관제만 표시). 승인 견적이 없으면 넣지 않음(판단 안 함) */
+export async function expectedCells(db: Db, roIds: string[], cfg?: PartsTaskCfg) {
+  const out = new Map<string, Set<string>>();
+  if (!roIds.length) return out;
+  cfg ??= await loadPartsTask(db);
+  const ests = await db.select({ id: estimate.id, ro: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), inArray(estimate.status, ["accepted", "partial"])));
+  const last = new Map<string, { id: string; rev: number }>();
+  for (const e of ests) if (!last.has(e.ro) || last.get(e.ro)!.rev < e.rev) last.set(e.ro, e);
+  const estIds = [...last.values()].map((e) => e.id);
+  if (!estIds.length) return out;
+  const lines = await db.select().from(estimateLine).where(and(inArray(estimateLine.estimateId, estIds), eq(estimateLine.approved, true)));
+  const keys = await lineKeys(db, lines, cfg.small);
+  for (const [ro, e] of last) {
+    const mine = lines.filter((l) => l.estimateId === e.id);
+    out.set(ro, new Set(buildCells(mine.map((l) => ({ ...l, key: keys.get(l.id) ?? "-" })), cfg).map((c) => cellKey(c.part, c.process))));
+  }
+  return out;
+}
+
+export type DroppedRow = { at: Date; docNo: string; plate: string | null; part: string; process: string; lines: string[]; /** 앱만 칸으로 남김 */ kept: boolean };
+/**
+ * 관제가 지운 칸 보고서(읽기만, 대표 2026-12-14 "정확도·신뢰도 검증"): 관제 따라가기 기록(work.rsc)에서 지운 칸과 앱만으로 남긴 칸을 모은다.
+ * lines = 지금 승인 견적에서 그 파츠·작업을 이름으로 적은 줄(있으면 앱만 기준으로는 남겼을 칸)
+ */
+export async function droppedReport(db: Db, days = 30, now = new Date()) {
+  const since = new Date(now.getTime() - days * 86_400_000);
+  const logs = await db.select({ at: auditLog.at, doc: auditLog.entityId, after: auditLog.after }).from(auditLog).where(and(eq(auditLog.action, "work.rsc"), gte(auditLog.at, since))).orderBy(desc(auditLog.at));
+  const raw: { at: Date; doc: string; part: string; process: string; local: boolean }[] = [];
+  for (const l of logs) {
+    const a = (l.after ?? {}) as { cells?: Record<string, unknown>[] };
+    for (const c of a.cells ?? []) {
+      const t = typeof c.drop === "string" ? c.drop : typeof c.local === "string" ? c.local : null;
+      if (!t || !l.doc) continue;
+      const i = t.lastIndexOf(" ");
+      raw.push({ at: l.at, doc: l.doc, part: t.slice(0, i), process: t.slice(i + 1), local: typeof c.local === "string" });
+    }
+  }
+  const docs = [...new Set(raw.map((r) => r.doc))];
+  const wos = docs.length ? await db.select({ doc: workOrder.docNo, ro: workOrder.repairOrderId, plate: vehicle.plateNo }).from(workOrder).innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId)).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(inArray(workOrder.docNo, docs)) : [];
+  const woOf = new Map(wos.map((w) => [w.doc, w]));
+  const cfg = await loadPartsTask(db);
+  const roIds = [...new Set(wos.map((w) => w.ro))];
+  const ests = roIds.length ? await db.select({ id: estimate.id, ro: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), inArray(estimate.status, ["accepted", "partial"]))) : [];
+  const last = new Map<string, { id: string; rev: number }>();
+  for (const e of ests) if (!last.has(e.ro) || last.get(e.ro)!.rev < e.rev) last.set(e.ro, e);
+  const estIds = [...last.values()].map((e) => e.id);
+  const lines = estIds.length ? await db.select({ id: estimateLine.id, estimateId: estimateLine.estimateId, name: estimateLine.name, category: estimateLine.category, laborCode: estimateLine.laborCode, damageId: estimateLine.damageId }).from(estimateLine).where(and(inArray(estimateLine.estimateId, estIds), eq(estimateLine.approved, true))) : [];
+  const keys = await lineKeys(db, lines, cfg.small);
+  const linePart = (l: (typeof lines)[number]) => partOf(keys.get(l.id) ?? "-", cfg).part;
+  const rows: DroppedRow[] = raw.map((r) => {
+    const w = woOf.get(r.doc);
+    const e = w ? last.get(w.ro) : undefined;
+    const mine = e ? lines.filter((l) => l.estimateId === e.id && linePart(l) === r.part) : [];
+    return { at: r.at, docNo: r.doc, plate: w?.plate ?? null, part: r.part, process: r.process, lines: [...new Set(namedLines({ part: r.part, process: r.process }, mine, linePart).map((l) => l.name))], kept: r.local };
+  });
+  const byProc: Record<string, { all: number; named: number }> = {};
+  for (const r of rows.filter((x) => !x.kept)) {
+    const b = (byProc[r.process] ??= { all: 0, named: 0 });
+    b.all++;
+    if (r.lines.length) b.named++;
+  }
+  return { days, rows, byProc, kept: raw.filter((r) => r.local).length };
 }

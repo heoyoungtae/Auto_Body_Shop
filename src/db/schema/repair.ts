@@ -325,6 +325,8 @@ export const workStep = pgTable(
     appRecord: jsonb("app_record").$type<AppRecord>(),
     /** 관제가 출고 때 저절로 완료한 칸(작업자 미상, 작업 효율 평가에서 뺌) */
     rscAuto: boolean("rsc_auto").notNull().default(false),
+    /** 우리 앱만 칸(대표 2026-12-14): 테크베이 차인데 관제에 없는 작업. 견적에 그 작업 이름 줄이 있어 남겼고, 관제로는 보내지 않는다 */
+    rscLocal: boolean("rsc_local").notNull().default(false),
     /** 부품대기 출고 때 남은 공정(차가 밖에 있는 동안 관제 자동완료를 받지 않고 작업 보드에서 뺀다). 재입고 때 비운다 */
     waitParts: timestamp("wait_parts", { withTimezone: true }),
     /** 새 기준 소급 때 옛 공정 시간을 나눠 넣은 추정값(테크베이 차는 관제 실제 값이라 false) */
