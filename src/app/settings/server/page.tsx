@@ -104,22 +104,22 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
     ? [
         ["위치", `${PLACE[st.place] ?? (st.place || "-")} · ${st.host || "-"}`],
         ["접속 방식", MODE[st.mode] ?? (st.mode || "-")],
-        ["앱 버전", st.versionLabel ? `${st.versionLabel} (${st.version})` : st.version || "-"],
-        ["가동 시간", `${st.uptime || "-"}${st.bootAt ? ` (켠 때 ${st.bootAt.slice(0, 16)})` : ""}`],
-        ["CPU", [st.cpuPct >= 0 ? `${st.cpuPct}% 사용` : "", st.cpuTemp >= 0 ? `온도 ${st.cpuTemp}℃` : ""].filter(Boolean).join(" · ") || "-"],
-        ["SSD 건강", st.ssdOk === false ? "자체 진단 실패(교체 준비)" : [st.ssdLife >= 0 ? `수명 ${st.ssdLife}% 남음` : "", st.ssdTemp >= 0 ? `온도 ${st.ssdTemp}℃` : ""].filter(Boolean).join(" · ") || "-"],
-        ["다시 켜기", st.rebootNeeded ? "필요(보안 업데이트, 새벽 4시에 저절로)" : "필요 없음"],
-        ["디스크(SSD)", st.disk || "-"],
+        ["앱 버전", st.versionLabel ? `${st.versionLabel} · ${st.version}` : st.version || "-"],
+        ["가동 시간", `${st.uptime || "-"}${st.bootAt ? ` · ${st.bootAt.slice(5, 16).replace("T", " ")} 켬` : ""}`],
+        ["CPU", [st.cpuPct >= 0 ? `${st.cpuPct}% 사용` : "", st.cpuTemp >= 0 ? `${st.cpuTemp}℃` : ""].filter(Boolean).join(" · ") || "-"],
+        ["SSD 건강", st.ssdOk === false ? "자체 진단 실패(교체 준비)" : [st.ssdLife >= 0 ? `수명 ${st.ssdLife}%` : "", st.ssdTemp >= 0 ? `${st.ssdTemp}℃` : ""].filter(Boolean).join(" · ") || "-"],
+        ["다시 켜기", st.rebootNeeded ? "필요 · 새벽 4시에 저절로" : "필요 없음"],
+        ["디스크(SSD)", (st.disk || "-").replace(/\s*\((\d+%)\)$/, " · $1 사용")],
         ["백업 디스크", st.backupDisk || "연결 안 됨"],
         ["메모리", st.memory || "-"],
         [
           "응답 속도",
-          [st.appMs >= 0 ? `앱 ${fmtValue("ms", st.appMs)}` : "", st.p95Ms >= 0 ? `실제 접속(최근 1분) 평균 ${fmtValue("ms", st.avgMs)} · 느린 쪽 ${fmtValue("ms", st.p95Ms)}` : ""].filter(Boolean).join(" · ") || "-",
+          [st.appMs >= 0 ? `앱 ${fmtValue("ms", st.appMs)}` : "", st.p95Ms >= 0 ? `평균 ${fmtValue("ms", st.avgMs)} · 느린 쪽 ${fmtValue("ms", st.p95Ms)}` : ""].filter(Boolean).join(" · ") || "-",
         ],
         [
           "접속량",
           st.reqs >= 0
-            ? `최근 1분 ${st.reqs.toLocaleString("ko-KR")}건${st.errors > 0 ? `(서버 오류 ${st.errors}건)` : ""}${tr.todayReqs >= 0 ? ` · 오늘 ${tr.todayReqs.toLocaleString("ko-KR")}건${tr.todayErrors > 0 ? `(오류 ${tr.todayErrors}건)` : ""}` : ""}`
+            ? `1분 ${st.reqs.toLocaleString("ko-KR")}건${st.errors > 0 ? `(서버 오류 ${st.errors}건)` : ""}${tr.todayReqs >= 0 ? ` · 오늘 ${tr.todayReqs.toLocaleString("ko-KR")}건${tr.todayErrors > 0 ? `(오류 ${tr.todayErrors}건)` : ""}` : ""}`
             : direct
               ? "새 버전이 올라가면 셉니다"
               : "국내 직접 접속일 때만 셉니다",
@@ -127,7 +127,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
         [
           "데이터 양",
           tr.txBps >= 0 || tr.todayTx >= 0
-            ? `지금 보내기 ${fmtBps(tr.txBps)} · 받기 ${fmtBps(tr.rxBps)}${tr.todayTx >= 0 ? ` · 오늘 보낸 ${fmtBytes(tr.todayTx)} · 받은 ${fmtBytes(tr.todayRx)}` : ""}`
+            ? `보내기 ${fmtBps(tr.txBps)} · 받기 ${fmtBps(tr.rxBps)}${tr.todayTx >= 0 ? ` · 오늘 보냄 ${fmtBytes(tr.todayTx)} · 받음 ${fmtBytes(tr.todayRx)}` : ""}`
             : "-",
         ],
         ["UPS", st.ups ? upsLabel(st.ups) : "연결 안 됨"],
@@ -139,13 +139,13 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
             ? "클라우드플레어 터널로 들어옵니다(주소·인증서는 클라우드플레어가 관리)"
             : [
                 st.siteHost || "-",
-                st.dnsIp ? (st.dnsIp === st.publicIp ? `→ ${st.dnsIp}(맞음)` : `→ ${st.dnsIp}(서버 주소 ${st.publicIp || "?"}와 다름)`) : "",
-                cd != null ? `인증서 ${cd < 0 ? "만료됨" : `${cd}일 남음`}(${st.certUntil.slice(0, 10)}까지, 30일 남으면 저절로 갱신)` : "",
+                st.dnsIp ? (st.dnsIp === st.publicIp ? "주소 맞음" : `→ ${st.dnsIp}(서버 주소 ${st.publicIp || "?"}와 다름)`) : "",
+                cd != null ? (cd < 0 ? "인증서 만료됨" : `인증서 ${cd}일 남음(${st.certUntil.slice(5, 10)}까지)`) : "",
               ]
                 .filter(Boolean)
                 .join(" · "),
         ],
-        ["주소 자동 고치기", ddnsStatusLabel(st.ddnsLast, st.mode).text],
+        ["주소 고치기", ddnsStatusLabel(st.ddnsLast, st.mode).text.replace(/^마지막 확인 /, "").replace(/주소 그대로\([^)]*\)/, "주소 그대로")],
         ["프로그램", st.services ? servicesLabel(st.services) : "-"],
       ]
     : [];
@@ -436,7 +436,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
             className={`mb-3 rounded-md border px-3 py-2 text-sm ${v.health.level === "ok" ? "border-[var(--ok)] bg-[var(--ok-soft)]" : v.health.level === "warn" ? "border-[var(--warn)] bg-[var(--warn-soft)]" : "border-[var(--danger)] bg-[var(--danger-soft)]"}`}
           >
             <span className="font-semibold">{v.health.level === "ok" ? "● 정상" : v.health.level === "warn" ? "▲ 주의" : "■ 위험"}</span>
-            {v.health.reasons.length > 0 ? <span className="ml-2">{v.health.reasons.join(" · ")}</span> : <span className="ml-2 text-[var(--muted)]">온도·SSD·공간·프로그램 모두 괜찮습니다</span>}
+            {v.health.reasons.length > 0 ? <span className="ml-2">{v.health.reasons.join(" · ")}</span> : <span className="ml-2 text-[var(--muted)]">모두 괜찮음</span>}
           </div>
           {v.silent && (
             <p className="mb-3 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
@@ -447,24 +447,37 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
           )}
           {st ? (
             <>
-              <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-                {rows.map(([k, val]) => (
+              <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-sm">
+                {[
+                  ...rows,
+                  ["마지막 백업", st.lastBackup ? backupLabel(st.lastBackup).replace(/^20\d\d-/, "") : "-"] as [string, string],
+                  [
+                    "복구 연습",
+                    st.lastRestore
+                      ? `${backupLabel(st.lastRestore).replace(/^20\d\d-/, "")}${nextRestore(st.lastRestore) ? ` · 다음 ${nextRestore(st.lastRestore).slice(5)}` : ""}`
+                      : "아직 없음 · 30일마다 새벽 4시",
+                  ] as [string, string],
+                ].map(([k, val]) => (
                   <div key={k} className="contents">
                     <dt className="text-[var(--muted)]">{k}</dt>
-                    <dd className="break-words">{val}</dd>
+                    <dd className="break-words">
+                      {/* 대표 2026-12-15 '화면 정리정돈': ' · ' 마디 안에서는 꺾지 않고 마디 사이에서만 줄을 바꾼다 */}
+                      {val.split(" · ").map((part, i) => (
+                        <span key={i}>
+                          {i > 0 && " · "}
+                          <span className="inline-block max-w-full">{part}</span>
+                        </span>
+                      ))}
+                    </dd>
                   </div>
                 ))}
-                <dt className="text-[var(--muted)]">마지막 백업</dt>
-                <dd className="break-words">{st.lastBackup ? backupLabel(st.lastBackup) : "-"}</dd>
-                <dt className="text-[var(--muted)]">복구 연습</dt>
-                <dd className="break-words">{st.lastRestore ? `${backupLabel(st.lastRestore)}${nextRestore(st.lastRestore) ? ` · 다음 ${nextRestore(st.lastRestore)} 새벽 4시` : ""}` : "아직 없음(30일마다 새벽 4시에 최근 백업을 따로 되살려 봅니다)"}</dd>
               </dl>
               {st.offsite === "oracle" && (
                 <p className="mt-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
                   바깥 백업이 오라클 일본 오사카 저장소로도 올라갑니다(암호화됨). 개인정보 처리방침에는 &lsquo;국외로 옮기지 않습니다&rsquo;라고 되어 있으니, 바깥 보관을 끄거나(서버 .env 의 BACKUP_PAR_URL 비우기) 처리방침에 국외 보관을 적어 주세요.
                 </p>
               )}
-              <p className="mt-2 text-xs text-[var(--muted)]">서버가 알려 온 때 {fmtTime(st.at)} · 이 화면은 1분마다 저절로 새로 받습니다.</p>
+              <p className="mt-2 text-xs text-[var(--muted)]">알려 온 때 {fmtTime(st.at)} · 1분마다 새로 받음</p>
             </>
           ) : null}
         </Card>
