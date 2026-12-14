@@ -120,6 +120,8 @@ export async function accDiffWarn(db: Db, roId: string, rule: AccRule, det: Reco
   if (!painting) return null;
   const res = det.result && typeof det.result === "object" ? (det.result as Record<string, unknown>) : {};
   const theirs = accFromSp(res.accident_repairs);
+  // 상품화 앱에 아무 표시도 없으면 다르다고 알리지 않는다(대표 2026-12-14)
+  if (!theirs.length) return null;
   const [row] = await db.select({ acc: workReport.acc }).from(workReport).where(eq(workReport.repairOrderId, roId));
   let ours = row?.acc ?? null;
   if (!ours) {
