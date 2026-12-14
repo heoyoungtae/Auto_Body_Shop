@@ -334,7 +334,7 @@ export async function syncReportNow(db: Db, by: { roId?: string; poId?: string }
     if (!d) return { changed: false, skipped: "상품화 앱을 읽지 못했습니다" };
     const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, po.id));
     const live = ((cur?.payload ?? {}) as { live?: PortalLive }).live;
-    const report: NonNullable<PortalLive["report"]> = { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items, memo: d.report.memo, images: d.report.images, ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}), whole: true };
+    const report: NonNullable<PortalLive["report"]> = { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items, memo: d.report.memo, images: d.report.images, ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}), ...(d.report.acc ? { acc: d.report.acc } : {}), whole: true };
     // 바뀐 것만 쓴다(공통 기준 1)
     const changedReport = JSON.stringify(live?.report ?? null) !== JSON.stringify(report);
     // 아직 상태를 읽은 적이 없으면 읽은 상태도 함께 둔다(readAt 은 비워 상태 읽기가 곧 다시 읽게)

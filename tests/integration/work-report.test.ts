@@ -54,6 +54,23 @@ describe("작업장 결과보고서", () => {
     await addReportMedia(db, tech(), ids.tech1, roId, k1, WEBP, now);
   });
 
+  it("교환/판금: 상품화 앱 값으로 보이고, 저장하면 우리 값·보낼 차례, 같은 값은 안 바뀜(대표 2026-12-14)", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o1", consultationId: ro.consultationId, plateNo: v.plateNo, payload: { live: { report: { acc: [{ part: "hood", repair: "weld" }, { part: "a_pillar_driver", repair: "weld" }] } } }, checked: { at: now.toISOString(), by: ids.owner, lines: [{ no: 1, text: "본넷 - 판금" }] } });
+    await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { spSend: true });
+    const r0 = await loadWorkReport(db, roId);
+    expect(r0.acc).toMatchObject({ from: "sp", list: [{ part: "hood", repair: "weld" }] });
+    const r1 = await saveWorkReport(db, tech(), ids.tech1, roId, [], now, [{ part: "hood", repair: "exchange" }, { part: "nope", repair: "weld" }]);
+    expect(r1.accChanged).toBe(true);
+    const [row] = await db.select().from(workReport).where(eq(workReport.repairOrderId, roId));
+    expect(row.acc).toEqual([{ part: "hood", repair: "exchange" }]);
+    expect(row.spState).toBe("queued");
+    expect((await loadWorkReport(db, roId)).acc).toMatchObject({ from: "saved", list: [{ part: "hood", repair: "exchange" }] });
+    expect((await saveWorkReport(db, tech(), ids.tech1, roId, [], now, [{ part: "hood", repair: "exchange" }])).accChanged).toBe(false);
+  });
+
   it("찍는 순간 그 차에서 하던 공정을 사진에 붙인다: 올린 사람이 잡은 칸 먼저, 부품 칸은 안 봄, 하는 작업이 없으면 없음(대표 2026-12-13)", async () => {
     const { roId, estimateId } = await approvedRepair(db, ids, now);
     const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-0001", repairOrderId: roId, estimateId, status: "working" }).returning();

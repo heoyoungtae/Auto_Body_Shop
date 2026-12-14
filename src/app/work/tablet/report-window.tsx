@@ -256,7 +256,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     const edits: ReportEdit[] = rep.items
       .filter((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo))
       .map((i) => ({ key: i.key, result: draft[i.key].result, memo: draft[i.key].memo, orig: orig[i.key] ?? { result: "", memo: "" } }));
-    const r = await reportSaveAction(roId, edits, mode);
+    const r = await reportSaveAction(roId, edits, mode, accDirty ? acc : null);
     setSaving(false);
     if (!r.ok) return setMsg({ ok: false, text: r.error });
     if (thenClose) {
@@ -270,7 +270,9 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const items = rep?.items.map((i) => ({ ...i, result: draft[i.key]?.result ?? i.result, memo: draft[i.key]?.memo ?? i.memo })) ?? [];
   const suspect = new Set(plates.flatMap((g) => g.paths));
   const n = reportCounts(items);
-  const dirty = rep ? rep.items.some((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo)) || (!!rep.acc && !!acc && rep.acc.from !== "saved" ? acc.length > 0 : !!rep.acc && !!acc && !accSame(acc, rep.acc.list)) : false;
+  // 교환/판금: 진단에서 채운 것은 저장해야 우리 값이 된다(작업자 확인). 저장한 값·상품화 앱 값과 다르면 고친 것
+  const accDirty = !!rep?.acc && !!acc && (rep.acc.from === "suggest" ? acc.length > 0 : !accSame(acc, rep.acc.list));
+  const dirty = rep ? rep.items.some((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo)) || accDirty : false;
   dirtyRef.current = dirty;
   const uploading = Object.values(busy).some((v) => v > 0);
   const bigItem = big ? items.find((i) => i.key === big.key) : null;
