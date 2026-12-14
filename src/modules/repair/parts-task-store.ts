@@ -8,7 +8,7 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { DEFAULT_AHEAD, type AheadCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, buildCells, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
+import { DEFAULT_AHEAD, type AheadCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, withMoved, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, buildCells, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
 import { processLabel, workKind, type Process } from "./work-rules";
 import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 
@@ -79,6 +79,7 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     ahead: normAhead(d.ahead),
     appOnly: d.appOnly !== false,
     rscOnlyMark: d.rscOnlyMark !== false,
+    panelBody: d.panelBody !== false,
     stats: { ...DEFAULT_CELL_STATS, ...Object.fromEntries(Object.entries((d.stats ?? {}) as Record<string, unknown>).filter(([k, v]) => k in DEFAULT_CELL_STATS && typeof v === "boolean")) },
   };
 }
@@ -97,18 +98,18 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
   const tasks = Object.fromEntries(Object.entries(input.tasks).map(([k, v]) => [k, PART_TASKS.filter((p) => v.includes(p))] as const).filter(([, v]) => v.length));
   const hours = input.hours ?? cur.hours;
   if (hours.on && (hours.end <= hours.start || (hours.breakStart && hours.breakEnd && (hours.breakEnd <= hours.breakStart || hours.breakStart < hours.start || hours.breakEnd > hours.end)))) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤, 휴게는 업무 시간 안)");
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark });
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark } });
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody } });
   // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
-  if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds))
+  if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds) || cur.panelBody !== next.panelBody || JSON.stringify(cur.parts) !== JSON.stringify(next.parts))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
 }
 
@@ -186,6 +187,8 @@ export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg)
   if (steps.some((s) => s.rscTaskId != null)) {
     const [w] = await db.select({ ro: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, woId));
     if (w) exp = (await expectedCells(db, [w.ro], full)).get(w.ro) ?? null;
+    // 파츠만 어긋난 관제 칸은 실제 작업(관제만 아님)
+    if (exp) exp = withMoved(steps.filter((s) => s.rscTaskId != null).map((s) => cellKey(s.part, s.process)), exp).expected;
   }
   let n = 0;
   for (const s of steps) {
@@ -262,7 +265,7 @@ export async function droppedReport(db: Db, days = 30, now = new Date()) {
   return { days, rows, byProc, kept: raw.filter((r) => r.local).length };
 }
 
-export type MatchCar = { docNo: string; plate: string | null; match: number; app: string[]; rsc: string[] };
+export type MatchCar = { docNo: string; plate: string | null; match: number; app: string[]; rsc: string[]; /** 파츠 어긋남: '관제 파츠 작업 ← 우리 파츠' */ moved: string[] };
 /**
  * 칸 일치 기록(대표 2026-12-14 "우리 앱이 정한 칸과 관제가 정한 칸의 일치 여부를 기록 관리하여 원인 파악과 개선에"):
  * 관제를 따르는 지시서의 파츠 칸마다 일치(관제 작업과 짝)·앱만(rsc_local)·관제만(구분 rsc_only)을 센다.
@@ -271,21 +274,38 @@ export type MatchCar = { docNo: string; plate: string | null; match: number; app
 export async function matchReport(db: Db, days = 30, now = new Date()) {
   const since = new Date(now.getTime() - days * 86_400_000);
   const wos = await db
-    .select({ id: workOrder.id, docNo: workOrder.docNo, plate: vehicle.plateNo })
+    .select({ id: workOrder.id, docNo: workOrder.docNo, plate: vehicle.plateNo, ro: workOrder.repairOrderId })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
     .where(and(eq(workOrder.mode, "parts"), gte(workOrder.updatedAt, since)));
+  const exps = await expectedCells(db, [...new Set(wos.map((w) => w.ro))]);
   const steps = wos.length ? await db.select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, stat: workStep.stat }).from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id))) : [];
-  const byProc: Record<string, { match: number; app: number; rsc: number }> = {};
+  const byProc: Record<string, { match: number; app: number; rsc: number; moved: number }> = {};
   const pairs = new Map<string, { app: string; rsc: string; process: string; cars: number }>();
   const cars: MatchCar[] = [];
   for (const w of wos) {
     const mine = steps.filter((x) => x.wo === w.id && x.part && PART_TASKS.includes(x.process as Process));
     if (!mine.some((x) => x.rscTaskId != null || x.rscLocal)) continue; // 관제를 따르지 않는 차
-    const car: MatchCar = { docNo: w.docNo, plate: w.plate, match: 0, app: [], rsc: [] };
+    const car: MatchCar = { docNo: w.docNo, plate: w.plate, match: 0, app: [], rsc: [], moved: [] };
+    const exp = exps.get(w.ro);
+    const moved = exp ? withMoved(mine.filter((x) => x.rscTaskId != null).map((x) => cellKey(x.part, x.process)), exp).moved : new Map<string, string>();
+    const seenMoved = new Set<string>();
     for (const x of mine) {
-      const b = (byProc[x.process] ??= { match: 0, app: 0, rsc: 0 });
+      const b = (byProc[x.process] ??= { match: 0, app: 0, rsc: 0, moved: 0 });
+      const our = x.rscTaskId != null && !x.rscLocal && x.stat !== "rsc_only" ? moved.get(cellKey(x.part, x.process)) : undefined;
+      if (our) {
+        b.moved++;
+        const k = `${our.split("|")[0]}|${x.part}|${x.process}`;
+        car.moved.push(`${x.part} ${x.process} ← ${our.split("|")[0]}`);
+        if (!seenMoved.has(k)) {
+          seenMoved.add(k);
+          const p = pairs.get(k) ?? { app: our.split("|")[0], rsc: x.part!, process: x.process, cars: 0 };
+          p.cars++;
+          pairs.set(k, p);
+        }
+        continue;
+      }
       const name = `${x.part} ${x.process}`;
       if (x.rscLocal) { b.app++; car.app.push(name); }
       else if (x.stat === "rsc_only") { b.rsc++; car.rsc.push(name); }
@@ -324,12 +344,15 @@ export async function missingRuleCells(db: Db, now = new Date()): Promise<Missin
   const cfg = await loadPartsTask(db);
   const lines = await db.select().from(estimateLine).where(and(inArray(estimateLine.estimateId, mine.map((w) => w.est!)), eq(estimateLine.approved, true)));
   const keys = await lineKeys(db, lines, cfg.small);
-  const steps = await db.select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process }).from(workStep).where(inArray(workStep.workOrderId, mine.map((w) => w.id)));
+  const steps = await db.select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process, rscTaskId: workStep.rscTaskId }).from(workStep).where(inArray(workStep.workOrderId, mine.map((w) => w.id)));
   const out: MissingCar[] = [];
   for (const w of mine) {
-    const have = new Set(steps.filter((x) => x.wo === w.id).map((x) => cellKey(x.part, x.process)));
+    const own = steps.filter((x) => x.wo === w.id);
+    const have = new Set(own.map((x) => cellKey(x.part, x.process)));
     const drafts = buildCells(lines.filter((l) => l.estimateId === w.est).map((l) => ({ ...l, key: keys.get(l.id) ?? "-" })), cfg);
-    const cells = drafts.filter((d) => d.part && PART_TASKS.includes(d.process) && !have.has(cellKey(d.part, d.process))).map((d) => ({ part: d.part!, process: d.process, lineIds: d.lineIds, stdMinutes: d.stdMinutes }));
+    // 관제가 같은 작업을 다른 파츠로 가진 칸(파츠 어긋남)은 되살리지 않는다
+    const { covered } = withMoved(own.filter((x) => x.rscTaskId != null).map((x) => cellKey(x.part, x.process)), new Set(drafts.map((d) => cellKey(d.part, d.process))));
+    const cells = drafts.filter((d) => d.part && PART_TASKS.includes(d.process) && !have.has(cellKey(d.part, d.process)) && !covered.has(cellKey(d.part, d.process))).map((d) => ({ part: d.part!, process: d.process, lineIds: d.lineIds, stdMinutes: d.stdMinutes }));
     if (cells.length) out.push({ woId: w.id, docNo: w.docNo, plate: w.plate, cells });
   }
   return out;

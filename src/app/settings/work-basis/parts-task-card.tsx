@@ -283,6 +283,15 @@ export function PartsTaskCard({
                 ]}
               />
               <SelectField
+                help="wb.panelBody"
+                name="panelBody"
+                defaultValue={cfg.panelBody ? "1" : "0"}
+                options={[
+                  { value: "1", label: "판 줄은 차체·범퍼로(배운 짝 안 씀)" },
+                  { value: "0", label: "판 줄도 배운 짝 씀" },
+                ]}
+              />
+              <SelectField
                 help="wb.bodyDetach"
                 name="bodyDetach"
                 defaultValue={cfg.bodyDetach ? "1" : "0"}
