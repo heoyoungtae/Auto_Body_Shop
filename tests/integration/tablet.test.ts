@@ -8,7 +8,9 @@ import type { Db } from "@/db/client";
 import { policySetting, purchaseLine, purchaseOrder, workStep } from "@/db/schema";
 import { createWorkOrder, getWorkOrder } from "@/modules/repair/work";
 import { createWorkplace } from "@/modules/platform/branch";
-import { loadTablet, saveTablet, startPartsOnSend, tabletAllowed, tabletBoard, tabletContinue, tabletFinish, tabletFinishFor, tabletStart, tabletUnstart, tabletWorkers } from "@/modules/repair/tablet";
+import { loadPartsTask, savePartsTask } from "@/modules/repair/parts-task-store";
+import { aheadOf, DEFAULT_AHEAD } from "@/modules/repair/parts-task";
+import { aheadCells, loadTablet, saveTablet, startPartsOnSend, tabletAllowed, tabletBoard, tabletContinue, tabletFinish, tabletFinishFor, tabletStart, tabletUnstart, tabletWorkers } from "@/modules/repair/tablet";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -25,6 +27,11 @@ const now = new Date("2026-11-09T01:00:00Z");
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
 const boss = () => ({ id: ids.manager, roles: ["plant_manager" as const] });
 const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
+// 앞 공정 기준 끄기(앞 공정과 상관없는 시험용)
+const aheadOff = async () => {
+  const c = await loadPartsTask(db);
+  await savePartsTask(db, owner(), { parts: c.parts, tasks: c.tasks, minSamples: c.minSamples, taskShare: c.taskShare, claimAlertHours: c.claimAlertHours, ahead: { ...c.ahead, on: false } });
+};
 
 describe("작업장 태블릿", () => {
   it("처음엔 꺼져 있고, 대표가 켜면 대표·공장장·태블릿 계정만 쓴다", async () => {
@@ -46,6 +53,7 @@ describe("작업장 태블릿", () => {
     const wp = await createWorkplace(db, owner(), { name: "도장룸 #2", kind: "paint", bays: 1, managerId: null, note: "" });
     const w = await getWorkOrder(db, id);
     const cell = w.steps.find((s) => s.process === "paint")!;
+    await aheadOff();
     await tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: cell.id, workplaceId: wp }, now);
     let [c] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
     expect(c.startedAt).not.toBeNull();
@@ -88,6 +96,7 @@ describe("작업장 태블릿", () => {
     const w = await getWorkOrder(db, id);
     const [a, b] = w.steps.filter((s) => s.process !== "parts");
     expect(b).toBeTruthy();
+    await aheadOff();
     await tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: a.id, workplaceId: null }, now);
     await tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: b.id, workplaceId: null }, now);
     await db.update(workStep).set({ photos: ["report/x.jpg"] }).where(inArray(workStep.id, [a.id, b.id]));
@@ -128,5 +137,75 @@ describe("작업장 태블릿", () => {
     expect(c.startedAt).not.toBeNull();
     expect(c.assignee).toBeNull();
     await tabletUnstart(db, { tablet: boss(), worker: { id: ids.tech2, roles: ["technician"] }, woId: id, cellId: parts.id }, now);
+  });
+  it("앞 공정 기준: 시작 전이면 막고, 작업 중이면 '대신 끝내고 시작'만(대표 2026-12-14)", async () => {
+    await db.insert(policySetting).values({ key: "simple.parts_task", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
+    await db.insert(policySetting).values({ key: "simple.check_all", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
+    const { roId } = await approvedRepair(db, ids, now, (n) => n.some((x) => x.includes("범퍼")));
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const w = await getWorkOrder(db, id);
+    const paint = w.steps.find((s) => s.process === "paint" && s.part)!;
+    const [pc] = await db.select().from(workStep).where(eq(workStep.id, paint.id));
+    const before = await aheadCells(db, id, pc);
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.every((x) => !x.started && x.block)).toBe(true);
+    // 앞 공정이 시작 전 → 막음
+    await expect(tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: paint.id, workplaceId: null }, now)).rejects.toThrow(/시작 전/);
+    // 앞 공정을 tech1 이 작업 중으로
+    const ids0 = before.map((x) => x.cell.id);
+    await db.update(workStep).set({ startedAt: now, startedBy: ids.tech1, assignee: ids.tech1, photos: ["report/x.jpg"] }).where(inArray(workStep.id, ids0));
+    const tech2 = { id: ids.tech2, roles: ["technician" as const] };
+    const later = new Date(now.getTime() + 30 * 60_000);
+    // 고르지 않고 누르면 막음(확인 창을 거쳐야 함)
+    await expect(tabletStart(db, { tablet: boss(), worker: tech2, woId: id, cellId: paint.id, workplaceId: null }, later)).rejects.toThrow(/작업 중/);
+    // 대신 끝냄 허락 없음(처음 값 공장장·대표만) → 막음
+    await expect(tabletStart(db, { tablet: boss(), worker: tech2, woId: id, cellId: paint.id, workplaceId: null, before: ids0 }, later)).rejects.toThrow(/허락/);
+    await saveTablet(db, owner(), { takeover: "all" });
+    const r = await tabletStart(db, { tablet: boss(), worker: tech2, woId: id, cellId: paint.id, workplaceId: null, before: ids0 }, later);
+    expect(r.finished.length).toBe(ids0.length);
+    const rows = await db.select().from(workStep).where(inArray(workStep.id, [...ids0, paint.id]));
+    for (const c of rows.filter((x) => x.id !== paint.id)) {
+      expect(c.endedAt?.getTime()).toBe(later.getTime());
+      expect(c.assignee).toBe(ids.tech1); // 대신 끝냄 = 작업자 이름 그대로
+    }
+    const p2 = rows.find((x) => x.id === paint.id)!;
+    expect(p2.startedAt?.getTime()).toBe(later.getTime());
+    expect(p2.assignee).toBe(ids.tech2);
+  });
+
+  it("앞 공정 기준: 칸에 있는 공정만, 부품은 탈착과 함께(앞 공정 없음), 알림 기준이면 막지 않음", () => {
+    const row = [
+      { id: "d", process: "detach", state: "wait" },
+      { id: "p", process: "parts", state: "wait" },
+      { id: "s", process: "putty", state: "now" },
+      { id: "c", process: "paint", state: "wait" },
+    ];
+    expect(aheadOf(DEFAULT_AHEAD, row, row[1])).toEqual([]);
+    const a = aheadOf(DEFAULT_AHEAD, row, row[3]);
+    expect(a.map((x) => x.cell.id)).toEqual(["d", "p", "s"]);
+    expect(a.map((x) => x.block)).toEqual([true, true, false]);
+    expect(aheadOf({ ...DEFAULT_AHEAD, unstarted: "warn" }, row, row[3]).some((x) => x.block)).toBe(false);
+    expect(aheadOf({ ...DEFAULT_AHEAD, on: false }, row, row[3])).toEqual([]);
+    // 차량전체(샌딩·도장만): 도장 때 샌딩 하나만 봄
+    expect(aheadOf(DEFAULT_AHEAD, [row[2], row[3]], row[3]).map((x) => x.cell.id)).toEqual(["s"]);
+  });
+
+  it("대신 끝냄: 대표는 설정과 역량에 상관없이(대표 2026-12-14)", async () => {
+    await db.insert(policySetting).values({ key: "simple.parts_task", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
+    await db.insert(policySetting).values({ key: "simple.check_all", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
+    const { roId } = await approvedRepair(db, ids, now, (n) => n.some((x) => x.includes("범퍼")));
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const w = await getWorkOrder(db, id);
+    const cell = w.steps.find((s) => s.process === "detach") ?? w.steps.find((s) => s.process !== "parts")!;
+    await aheadOff();
+    await tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: cell.id, workplaceId: null }, now);
+    await db.update(workStep).set({ photos: ["report/x.jpg"] }).where(eq(workStep.id, cell.id));
+    await saveTablet(db, owner(), { takeover: "off" });
+    const tech2 = { id: ids.tech2, roles: ["technician" as const] };
+    await expect(tabletFinishFor(db, { tablet: boss(), worker: tech2, woId: id, cellId: cell.id }, now)).rejects.toThrow(/허락/);
+    await tabletFinishFor(db, { tablet: boss(), worker: owner(), woId: id, cellId: cell.id }, now);
+    const [c] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
+    expect(c.endedAt).not.toBeNull();
+    expect(c.assignee).toBe(ids.tech1);
   });
 });

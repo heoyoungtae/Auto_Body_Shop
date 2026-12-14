@@ -44,11 +44,12 @@ describe("작업장 태블릿 규칙", () => {
     const arrived = { startedAt: t0, endedAt: t0, assignee: A, process: "parts" };
     expect(canUnstart(arrived, B)).toBe(true);
     expect(canUnstart({ ...arrived, startedAt: null, endedAt: null }, B)).toBe(false);
-    // 끝난 칸: 끝낸 작업자 본인·공장장은 끝 되돌리기(대표 2026-12-13), 다른 사람·관제 차는 안 됨
+    // 끝난 칸: 끝낸 작업자 본인·공장장은 끝 되돌리기(대표 2026-12-13), 다른 사람은 안 됨
     expect(canUnstart({ ...now, endedAt: t0 }, A)).toBe(true);
     expect(canUnstart({ ...now, endedAt: t0 }, B)).toBe(false);
     expect(canUnstart({ ...now, endedAt: t0 }, B, true)).toBe(true);
-    expect(canUnstart({ ...now, endedAt: t0 }, A, false, true)).toBe(false);
+    // 테크베이 차 끝난 칸도 끝낸 사람은 되돌림(관제 '완료 취소'를 먼저 보냄, 대표 2026-12-14)
+    expect(canUnstart({ ...now, endedAt: t0 }, A, false, true)).toBe(true);
     expect(needsPlace("parts")).toBe(false);
     expect(clockText(72)).toBe("1:12");
   });

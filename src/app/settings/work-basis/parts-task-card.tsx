@@ -332,6 +332,77 @@ export function PartsTaskCard({
               <NumberField help="wb.jamJamCells" name="jamJamCells" unit="칸" min={0} max={99} defaultValue={cfg.jam.jamCells} />
             </div>
           </Card>
+          <Card title="앞 공정 기준" help={{ kind: "panel", id: "set.wbAhead" }}>
+            <input type="hidden" name="aheadForm" value="1" />
+            <div className="mb-2 flex flex-wrap items-end gap-3">
+              <SelectField
+                help="wb.aheadOn"
+                name="aheadOn"
+                defaultValue={cfg.ahead.on ? "1" : "0"}
+                options={[
+                  { value: "1", label: "앞 공정을 봄" },
+                  { value: "0", label: "보지 않음(아무 칸이나 시작)" },
+                ]}
+              />
+              <SelectField
+                help="wb.aheadUnstarted"
+                name="aheadUnstarted"
+                defaultValue={cfg.ahead.unstarted}
+                options={[
+                  { value: "block", label: "시작 전이면 경고하고 막음" },
+                  { value: "warn", label: "시작 전이면 알리고 시작" },
+                ]}
+              />
+              <SelectField
+                help="wb.aheadStarted"
+                name="aheadStarted"
+                defaultValue={cfg.ahead.started}
+                options={[
+                  { value: "ask", label: "작업 중이면 '대신 끝내고 시작' 물음" },
+                  { value: "block", label: "작업 중이면 막음" },
+                  { value: "warn", label: "작업 중이면 알리고 시작" },
+                ]}
+              />
+            </div>
+            <div className="overflow-x-auto">
+              <table className="text-sm">
+                <thead>
+                  <tr className="text-left text-[var(--muted)]">
+                    <th className="py-1.5 pr-3 font-medium">시작할 공정</th>
+                    {PART_TASKS.slice(0, -1).map((t) => (
+                      <th key={t} className="px-1.5 py-1.5 text-center font-medium whitespace-nowrap">
+                        {processLabel(t)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {PART_TASKS.map((p) => (
+                    <tr key={p} className="border-t border-[var(--line)]">
+                      <td className="py-0.5 pr-3 font-medium whitespace-nowrap">{processLabel(p)}</td>
+                      {PART_TASKS.slice(0, -1).map((t) => (
+                        <td key={t} className="px-1.5 py-0.5 text-center">
+                          {PART_TASKS.indexOf(t) < PART_TASKS.indexOf(p) ? (
+                            <input
+                              type="checkbox"
+                              data-assist="grid"
+                              name={`ahead_${p}`}
+                              value={t}
+                              defaultChecked={(cfg.ahead.need[p] ?? []).includes(t)}
+                              aria-label={`${processLabel(p)} 시작 전에 ${processLabel(t)} 끝`}
+                              className="h-4 w-4"
+                            />
+                          ) : (
+                            <span className="text-[var(--muted)]">·</span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
           <Card title="작은 부품 낱말" help={{ kind: "panel", id: "set.wbSmall" }}>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {Object.keys(SMALL_WORDS).map((k) => (
@@ -346,6 +417,7 @@ export function PartsTaskCard({
           바꾸는 것은 대표가 합니다. 최소 표본 {cfg.minSamples}대 · 작업 넣는
           비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간 · 떼는 파츠 있으면 차체 탈착·부착 {cfg.bodyDetach ? "만듦" : "안 만듦"} · 탈부착으로 보는 견적 줄 {cfg.detachKinds.includes("part") ? "탈부착·부품 교환" : "탈부착만"} ·
           작업 보드 정체 구간 {cfg.jam.on ? `주의 ${cfg.jam.warnMin}분·${cfg.jam.warnCells}칸, 정체 ${cfg.jam.jamMin}분·${cfg.jam.jamCells}칸` : "안 보임"} ·
+          앞 공정 기준 {cfg.ahead.on ? `${cfg.ahead.unstarted === "block" ? "시작 전이면 막음" : "시작 전이면 알림"}, ${cfg.ahead.started === "ask" ? "작업 중이면 대신 끝내고 시작 물음" : cfg.ahead.started === "block" ? "작업 중이면 막음" : "작업 중이면 알림"}` : "보지 않음"} ·
           작업 시간 {cfg.hours.on ? `작업자 출근~퇴근 안만(기록 없으면 ${cfg.hours.start}~${cfg.hours.end}${cfg.hours.breakStart ? `, 휴게 ${cfg.hours.breakStart}~${cfg.hours.breakEnd}` : ""})` : "시작~끝 그대로"}.
         </p>
       )}

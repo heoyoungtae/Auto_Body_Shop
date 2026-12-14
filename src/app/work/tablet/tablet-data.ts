@@ -7,7 +7,7 @@ import { boardJam } from "@/modules/repair/board-jam";
 import { PART_TASKS, partRows } from "@/modules/repair/parts-task";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { rscReady } from "@/modules/repair/tablet-rsc";
-import { cellState, tabletCounts, tapAction as tapKind, canUnstart, mayTakeover, type TabletCfg } from "@/modules/repair/tablet-rules";
+import { cellState, tabletCounts, tapAction as tapKind, canUnstart, clockExempt, mayFinishFor, mayTakeover, type TabletCfg } from "@/modules/repair/tablet-rules";
 import { can } from "@/modules/auth/permissions";
 import { faceReadyIds } from "@/modules/auth/face";
 import { reportSummaries } from "@/modules/repair/work-report";
@@ -41,10 +41,14 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   };
   const worker = await pickWorker(workers);
   // 출근해야 칸을 누름(설정, 대표 2026-12-10): 출근 안 했거나 퇴근한 사람은 칸이 눌리지 않는다
-  const blocked = !!worker && cfg.clockFirst && !(clockedIn ?? workers.some((w) => w.id === worker && w.inToday));
+  const roles = worker ? await rolesOfUser(db, worker) : [];
+  // 대표는 출근을 찍지 않는다(대표 2026-12-14 대신 끝냄)
+  const blocked = !!worker && cfg.clockFirst && !clockExempt(roles) && !(clockedIn ?? workers.some((w) => w.id === worker && w.inToday));
   const boss = false;
-  // 이어 받아 끝내기(설정 › 작업장 태블릿, 대표 2026-12-11): 남이 시작한 작업 중 칸을 이 사람이 끝낼 수 있나
-  const take = !!worker && mayTakeover(cfg, can({ roles: await rolesOfUser(db, worker) }, "work.assign"));
+  // 이어 받아 끝내기(설정 › 작업장 태블릿, 대표 2026-12-11): 남이 시작한 작업 중 칸을 이 사람이 이어서 하나(cont)·대신 끝내나(finishFor).
+  // 대신 끝냄은 역량표와 상관없이, 대표는 설정과도 상관없이(대표 2026-12-14)
+  const cont = !!worker && mayTakeover(cfg, can({ roles }, "work.assign"));
+  const finishFor = !!worker && mayFinishFor(cfg, roles, can({ roles }, "work.assign"));
   // 테크베이 차(관제가 원본): 관제 보내기가 켜진 작업자(관제 계정 있음)만 누름(대표 2026-12-10)
   const rscOk = await rscReady(db, cfg, worker);
   const tasks = PART_TASKS.filter((t) => cars.some((c) => c.cells.some((x) => x.process === t)));
@@ -71,13 +75,20 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
         cells: tasks.map((t) => {
           const x = p.cells.find((y) => y.process === t);
           if (!x) return null;
-          const lock = (c.rsc && !rscOk) || locked(worker, t);
+          // 잠금 두 가지: 관제(테크베이 차인데 관제 보내기가 안 됨) = 아무것도 못 누름 / 역량(역량표 혼자 맡는 단계 미만) = 시작·이어서 작업만 막음
+          const lockRsc = c.rsc && !rscOk;
+          const skill = !lockRsc && locked(worker, t);
+          const lock = lockRsc || skill;
           const st = cellState(x);
+          // 역량 밖 칸도 내가 작업 중인 칸은 끝, 남의 작업 중 칸은 대신 끝냄(대표 2026-12-14 "대신 끝내기는 역량과 상관없이"). 새로 시작만 막는다
+          const k = worker && !blocked ? tapKind(x, worker, { locked: lockRsc, boss, takeover: finishFor }) : "none";
           return {
             id: x.id,
             process: t,
             state: st,
             locked: lock,
+            lockRsc,
+            skill,
             rsc: c.rsc,
             who: st === "done" ? (x.endedName ?? x.assigneeName) : x.assigneeName,
             mine: !!worker && (st === "done" ? (x.endedBy ?? x.assignee) : x.assignee) === worker,
@@ -86,8 +97,8 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
             // 걸린 시간: 작업 중 = 시작부터 지금까지, 끝 = 시작부터 끝까지(대표 2026-12-12 "끝난 것도 걸린 시간"). 시작 없이 끝난 칸(부품 도착 등)은 없음
             mins: x.startedAt && (st === "now" || (st === "done" && x.endedAt)) ? Math.max(0, Math.floor(((st === "done" && x.endedAt ? x.endedAt : now).getTime() - x.startedAt.getTime()) / 60_000)) : null,
             waitMin: jam?.wait.get(x.id) ?? null,
-            tap: worker && !blocked ? tapKind(x, worker, { locked: lock, boss, takeover: take }) : "none",
-            undo: worker && !blocked ? !lock && canUnstart(x, worker, boss, c.rsc) : false,
+            tap: skill && k === "start" ? "none" : k,
+            undo: worker && !blocked ? !lockRsc && canUnstart(x, worker, boss, c.rsc) : false,
           };
         }),
       })),
@@ -102,6 +113,9 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
     tasks: tasks.map((t) => ({ key: t, label: SHORT[t] ?? processLabel(t), level: jam?.byTask[t]?.level ?? null })),
     links,
     blocked,
+    take: { cont, finishFor },
+    // 앞 공정 기준(설정 › 작업·검사 기준, 대표 2026-12-14)
+    ahead: ptCfg.ahead,
     workers,
     worker,
     places,

@@ -139,7 +139,34 @@ export type PartsTaskCfg = {
   jam: JamCfg;
   /** 작은 부품 낱말(대표 2026-12-09 "박힌 기준을 설정으로") */
   small: SmallWords;
+  /** 앞 공정 기준(대표 2026-12-14 "앞 공정 완료여부를 판단할 기준", "판단 방법을 설정에") */
+  ahead: AheadCfg;
 };
+/**
+ * 앞 공정 기준(대표 2026-12-14, 관제 차 80대·파츠 194개 기록으로 만든 관계도): 공정을 시작하려면 같은 파츠에서 끝나 있어야 할 공정.
+ * 그 파츠에 있는 칸만 본다(새 부품 파츠는 판금·샌딩 칸이 없으니 도장 때 탈착·부품만). 다른 파츠는 보지 않는다(파츠끼리는 정해진 차례 없음).
+ * 부품은 탈착과 함께 시작한다(관제가 입고 때 둘을 같이 시작) → 탈착·부품은 앞 공정 없음.
+ * 판단: unstarted = 앞 공정이 시작 전일 때(block 막음 · warn 알리고 시작), started = 앞 공정이 작업 중일 때(ask '대신 끝내고 시작' 묻기 · block 막음 · warn 알리고 시작)
+ */
+export type AheadCfg = { on: boolean; need: Record<string, Process[]>; unstarted: "block" | "warn"; started: "ask" | "block" | "warn" };
+export const DEFAULT_AHEAD: AheadCfg = {
+  on: true,
+  need: { detach: [], parts: [], sheet: ["detach"], putty: ["detach", "sheet"], paint: ["detach", "parts", "sheet", "putty"], assemble: ["detach", "parts", "sheet", "putty", "paint"] },
+  unstarted: "block",
+  started: "ask",
+};
+export type AheadItem<T> = { cell: T; started: boolean; block: boolean };
+/** 이 칸을 시작하기 전에 남은 앞 공정(같은 파츠 줄의 칸만 넘길 것). block = 기준이 막으라고 한 칸 */
+export function aheadOf<T extends { id: string; process: string; startedAt?: unknown; endedAt?: unknown; state?: string }>(cfg: AheadCfg, row: (T | null)[], target: T): AheadItem<T>[] {
+  if (!cfg.on) return [];
+  const need = cfg.need[target.process] ?? [];
+  const started = (c: T) => (c.state ? c.state === "now" : !!c.startedAt);
+  const done = (c: T) => (c.state ? c.state === "done" : !!c.endedAt);
+  return row
+    .filter((c): c is T => !!c && c.id !== target.id && need.includes(c.process as Process) && !done(c))
+    .sort((a, b) => PART_TASKS.indexOf(a.process as Process) - PART_TASKS.indexOf(b.process as Process))
+    .map((c) => ({ cell: c, started: started(c), block: started(c) ? cfg.started === "block" : cfg.unstarted === "block" }));
+}
 /** 대기 칸 = 앞 작업이 끝났는데 아직 시작 안 한 칸. 작업(열)마다 가장 오래 기다린 시간(업무 시간만)·대기 칸 수로 원활·주의·정체 */
 export type JamCfg = { on: boolean; warnMin: number; jamMin: number; warnCells: number; jamCells: number };
 export const DEFAULT_JAM: JamCfg = { on: true, warnMin: 120, jamMin: 240, warnCells: 3, jamCells: 5 };
@@ -148,7 +175,7 @@ export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rsc
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {

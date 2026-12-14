@@ -27,6 +27,7 @@ import { EstimateWindow } from "./estimate-window";
 import { MineMenu, type MineData, type Punch } from "../mine/mine-menu";
 import { AWAKE_EVENT, AWAKE_KEY, awakeOn } from "../../_keep-awake";
 import { circled } from "@/modules/repair/damage-text";
+import { aheadOf, type AheadCfg, type AheadItem } from "@/modules/repair/parts-task";
 import { useLiveRefresh } from "../../_live";
 
 export type TCell = {
@@ -34,6 +35,10 @@ export type TCell = {
   process: string;
   state: "done" | "now" | "wait";
   locked: boolean;
+  /** 관제 잠금(테크베이 차인데 이 사람은 관제 보내기가 안 됨): 아무것도 못 누름 */
+  lockRsc?: boolean;
+  /** 역량 잠금(역량표 혼자 맡는 단계 미만): 새로 시작·이어서 작업만 막음. 끝·대신 끝냄은 됨(대표 2026-12-14) */
+  skill?: boolean;
   rsc: boolean;
   who: string | null;
   mine: boolean;
@@ -163,13 +168,20 @@ export function TabletScreen(p: {
   live?: { on: boolean; backupSec: number };
   /** 출근해야 칸을 누름(설정): 지금 누르는 사람이 출근 전·퇴근 뒤 */
   blocked?: boolean;
+  /** 남의 작업 중 칸: 이어서 작업(cont)·대신 끝냄(finishFor) 허락. 대신 끝냄은 역량과 상관없이, 대표는 늘(대표 2026-12-14) */
+  take?: { cont: boolean; finishFor: boolean };
+  /** 앞 공정 기준(설정 › 작업·검사 기준): 시작 누를 때 같은 파츠의 남은 앞 공정 */
+  ahead?: AheadCfg;
   notice: string | null;
   error: string | null;
 }) {
   const router = useRouter();
   const clock = useClock();
   const [look, setLook] = useLook();
-  const [pick, setPick] = useState<{ car: TCar; cell: TCell; part: string } | null>(null);
+  // before = 확인 창에서 '대신 끝내고 시작'을 고른 앞 공정 칸(대표 2026-12-14)
+  const [pick, setPick] = useState<{ car: TCar; cell: TCell; part: string; before?: string[] } | null>(null);
+  // 앞 공정이 남은 칸의 시작 확인(대표 2026-12-14): 남은 공정을 보여 주고 '대신 끝내고 시작'
+  const [ahead, setAhead] = useState<{ car: TCar; cell: TCell; part: string; list: AheadItem<TCell>[] } | null>(null);
   // 이어 받아 끝내기 확인(설정 › 작업장 태블릿 '이어 받아 끝내기', 대표 2026-12-11)
   // only = 이어 받기가 허락되지 않은 사람이 남의 작업 중 칸을 누름 → 알림 창만(대표 2026-12-12 "다른 작업자 작업 중인 거 누를 때 확인 창")
   const [take, setTake] = useState<{ car: TCar; cell: TCell; part: string; only?: boolean } | null>(null);
@@ -209,7 +221,7 @@ export function TabletScreen(p: {
   const busy = useRef(false);
   const [installEvt, setInstallEvt] = useState<BIP | null>(null);
   const [standalone, setStandalone] = useState(false);
-  const open = !!(pick || pinFor || faceFor || enrolling || gear || report || est);
+  const open = !!(pick || ahead || pinFor || faceFor || enrolling || gear || report || est);
 
   // 얼굴 인식 모델은 태블릿을 켤 때 미리 불러 둔다(이름 누른 뒤 기다리지 않게)
   const faceUse = !p.phone && p.verify === "face";
@@ -296,10 +308,10 @@ export function TabletScreen(p: {
   }, [p.fullscreen, p.phone]);
 
   // 칸 누름: 화면을 새로 열지 않고 결과만 받아 그 자리에서 값만 바꾼다(스크롤 그대로, 대표 2026-12-11)
-  const submit = (intent: string, car: TCar, cell: TCell, workplaceId = "") => {
+  const submit = (intent: string, car: TCar, cell: TCell, workplaceId = "", before: string[] = []) => {
     if (busy.current) return;
     busy.current = true;
-    tapAction({ intent, woId: car.id, cellId: cell.id, workplaceId, phone: !!p.phone })
+    tapAction({ intent, woId: car.id, cellId: cell.id, workplaceId, phone: !!p.phone, ...(before.length ? { before } : {}) })
       .then((r) => {
         setMsg(r);
         router.refresh();
@@ -319,7 +331,7 @@ export function TabletScreen(p: {
       setMsg({ ok: false, text: "맨 위에서 내 이름을 먼저 누르세요" });
       return;
     }
-    if (cell.rsc && cell.locked) {
+    if (cell.lockRsc ?? (cell.rsc && cell.locked && !cell.skill)) {
       setMsg({ ok: false, text: "테크베이 차는 관제에서 누릅니다. 여기서 누르려면 내 계정에 관제 계정을 넣고, 대표가 설정 › 작업장 태블릿 '관제로 보내기'에서 이 작업자를 켜야 합니다" });
       return;
     }
@@ -328,9 +340,19 @@ export function TabletScreen(p: {
       else if (cell.state === "now" && !cell.mine) setTake({ car, cell, part, only: true });
       return;
     }
-    if (cell.tap === "start" && needsPlace(cell.process) && p.places.length) setPick({ car, cell, part });
-    else if (cell.tap === "takeover") setTake({ car, cell, part });
+    if (cell.tap === "start") {
+      // 앞 공정이 남았으면 먼저 묻는다(대표 2026-12-14): 어떤 공정이 남았는지 보여 주고 '대신 끝내고 시작'
+      const row = car.rows.find((r) => r.cells.some((x) => x?.id === cell.id));
+      const list = row && p.ahead ? aheadOf(p.ahead, row.cells, cell) : [];
+      if (list.length) return setAhead({ car, cell, part, list });
+      return startNow(car, cell, part, []);
+    }
+    if (cell.tap === "takeover") setTake({ car, cell, part });
     else submit(cell.tap, car, cell);
+  };
+  const startNow = (car: TCar, cell: TCell, part: string, before: string[]) => {
+    if (needsPlace(cell.process) && p.places.length) setPick({ car, cell, part, before });
+    else submit("start", car, cell, "", before);
   };
 
   const me = p.workers.find((w) => w.id === p.worker) ?? null;
@@ -555,9 +577,9 @@ export function TabletScreen(p: {
                     key={pl.id}
                     type="button"
                     onClick={() => {
-                      const { car, cell } = pick;
+                      const { car, cell, before } = pick;
                       setPick(null);
-                      submit("start", car, cell, pl.id);
+                      submit("start", car, cell, pl.id, before ?? []);
                     }}
                     className={`flex h-16 flex-col items-center justify-center gap-0.5 rounded-xl border-2 text-[17px] font-bold ${def ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line-strong)] bg-[var(--surface-2)]"}`}
                   >
@@ -569,6 +591,71 @@ export function TabletScreen(p: {
           </div>
         </Sheet>
       )}
+      {ahead &&
+        (() => {
+          // 앞 공정이 남은 칸 시작(대표 2026-12-14): 남은 공정을 보여 준다. 기준(설정)이 막는 칸이 있으면 경고만,
+          // 작업 중인 앞 공정은 '대신 끝내고 시작'(기준 '묻기'), 알림 기준이면 '그냥 시작'
+          const name = (k: string) => p.tasks.find((t) => t.key === k)?.label ?? k;
+          const target = `${ahead.car.plate} · ${ahead.part} ${name(ahead.cell.process)}`;
+          const blocked = ahead.list.filter((x) => x.block);
+          const ask = ahead.list.filter((x) => x.started && p.ahead?.started === "ask");
+          const forOk = p.take ? p.take.finishFor : true;
+          const title = blocked.length ? "앞 공정부터 하세요" : "앞 공정이 남았습니다";
+          const go = (finish: boolean) => {
+            const { car, cell, part } = ahead;
+            setAhead(null);
+            startNow(car, cell, part, finish ? ask.map((x) => x.cell.id) : []);
+          };
+          const why = blocked.length
+            ? blocked.some((x) => !x.cell.state || x.cell.state === "wait")
+              ? `${blocked.filter((x) => x.cell.state === "wait").map((x) => name(x.cell.process)).join("·")}이(가) 아직 시작 전이라 ${name(ahead.cell.process)}을(를) 시작할 수 없습니다.`
+              : `앞 공정이 작업 중이라 ${name(ahead.cell.process)}을(를) 시작할 수 없습니다.`
+            : ask.length
+              ? forOk
+                ? `작업 중인 앞 공정을 대신 끝내고 ${name(ahead.cell.process)}을(를) 시작할까요?`
+                : "앞 공정을 대신 끝내는 것은 대표가 설정에서 허락한 사람만 합니다. 앞 공정을 먼저 끝내 주세요."
+              : `그래도 ${name(ahead.cell.process)}을(를) 시작할까요?`;
+          const body = (
+            <>
+              <ul className="mb-3 space-y-1.5">
+                {ahead.list.map(({ cell: x, block }) => (
+                  <li key={x.id} className={`flex items-center justify-between gap-2 rounded-lg border-2 px-3 py-2 text-[17px] ${block ? "border-[var(--danger)]" : "border-[var(--line-strong)]"} bg-[var(--surface-2)]`}>
+                    <b>{name(x.process)}</b>
+                    <span className="text-[15px] text-[var(--muted)]">{x.state === "now" ? `${x.who ?? "다른 작업자"} 작업 중${x.mins != null ? ` ${clockText(x.mins)}` : ""}` : "시작 전"}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mb-3 text-[15px]">{why}</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button type="button" onClick={() => setAhead(null)} className="h-14 rounded-xl border-2 border-[var(--line-strong)] bg-[var(--surface-2)] text-lg font-bold">
+                  {blocked.length ? "확인" : "취소"}
+                </button>
+                {!blocked.length &&
+                  (ask.length ? (
+                    <button type="button" disabled={!forOk} onClick={() => go(true)} className="h-14 rounded-xl bg-[var(--accent)] text-lg font-bold text-[var(--accent-fg)] disabled:opacity-40">
+                      대신 끝내고 시작
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => go(false)} className="h-14 rounded-xl bg-[var(--accent)] text-lg font-bold text-[var(--accent-fg)]">
+                      그냥 시작
+                    </button>
+                  ))}
+              </div>
+            </>
+          );
+          return p.phone ? (
+            <Sheet onClose={() => setAhead(null)} label={title}>
+              <b className="mb-1 block text-[19px]">⚠ {title}</b>
+              <p className="mb-3 text-[var(--muted)]">{target}</p>
+              {body}
+            </Sheet>
+          ) : (
+            <Dialog title={`⚠ ${title}`} onClose={() => setAhead(null)} width="max-w-[560px]">
+              <p className="-mt-2 mb-3.5 text-[var(--muted)]">{target}</p>
+              {body}
+            </Dialog>
+          );
+        })()}
       {take &&
         (() => {
           const label = `${take.car.plate} · ${take.part} ${p.tasks.find((t) => t.key === take.cell.process)?.label ?? ""}`;
@@ -579,6 +666,9 @@ export function TabletScreen(p: {
           const title = `${who}님이 작업 중입니다`;
           const info = [take.cell.mins != null ? `걸린 시간 ${clockText(take.cell.mins)}` : "", take.cell.place ?? ""].filter(Boolean).join(" · ");
           const off = !!take.only;
+          // 이어서 작업 = 내가 그 작업을 함 → 설정 허락 + 역량. 대신 끝냄 = 역량과 상관없이, 대표는 늘(대표 2026-12-14)
+          const noCont = off || (p.take ? !p.take.cont : false) || !!take.cell.skill;
+          const noFor = off || (p.take ? !p.take.finishFor : false);
           const btn = "flex h-[72px] flex-col items-center justify-center gap-0.5 rounded-xl text-lg font-bold disabled:opacity-40";
           const body = (
             <>
@@ -586,7 +676,7 @@ export function TabletScreen(p: {
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  disabled={off}
+                  disabled={noCont}
                   onClick={() => {
                     const { car, cell } = take;
                     setTake(null);
@@ -599,7 +689,7 @@ export function TabletScreen(p: {
                 </button>
                 <button
                   type="button"
-                  disabled={off}
+                  disabled={noFor}
                   onClick={() => {
                     const { car, cell } = take;
                     setTake(null);
@@ -611,7 +701,11 @@ export function TabletScreen(p: {
                   <span className="whitespace-nowrap text-xs font-medium text-[var(--muted)]">{who} 이름 그대로</span>
                 </button>
               </div>
-              {off && <p className="mt-3 text-sm text-[var(--muted)]">두 단추는 대표가 설정에서 허락한 사람만 누릅니다.</p>}
+              {noFor ? (
+                <p className="mt-3 text-sm text-[var(--muted)]">두 단추는 대표가 설정에서 허락한 사람만 누릅니다.</p>
+              ) : noCont && take.cell.skill ? (
+                <p className="mt-3 text-sm text-[var(--muted)]">역량표에서 아직 혼자 맡지 않는 작업이라 대신 끝냄만 됩니다.</p>
+              ) : null}
             </>
           );
           return p.phone ? (
@@ -642,9 +736,9 @@ export function TabletScreen(p: {
                     key={pl.id}
                     type="button"
                     onClick={() => {
-                      const { car, cell } = pick;
+                      const { car, cell, before } = pick;
                       setPick(null);
-                      submit("start", car, cell, pl.id);
+                      submit("start", car, cell, pl.id, before ?? []);
                     }}
                     className={`flex h-24 flex-col items-center justify-center gap-1 rounded-xl border-2 text-[22px] font-bold ${def ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--line-strong)] bg-[var(--surface-2)]"}`}
                   >
