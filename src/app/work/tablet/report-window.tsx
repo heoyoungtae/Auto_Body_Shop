@@ -16,7 +16,10 @@ import { tiltAngle, uprightTurn } from "@/modules/platform/upright";
 import type { PlateGroup } from "@/modules/repair/plate-check";
 import { MiniSelect } from "../../_input";
 import { AccRow } from "./acc-row";
-import { accSame, type AccMark } from "@/modules/repair/accident-repairs";
+import { ACC_LABEL, accLabel, accSame, type AccMark } from "@/modules/repair/accident-repairs";
+
+/** 교환/판금 한 줄: '조수석 뒤 도어 교환, 앞 범퍼 교환', 없으면 '체크 없음' */
+const accMarksText = (l: readonly AccMark[]) => (l.length ? l.map((m) => `${accLabel(m.part)} ${ACC_LABEL[m.repair]}`).join(", ") : "체크 없음");
 import { plateResolveAction, reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportQcAction, reportQcInfoAction, reportRetryAction, reportSaveAction, reportSyncAction, type QcInfo } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
@@ -34,6 +37,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const [orig, setOrig] = useState<Draft>({});
   // 교환/판금(대표 2026-12-14): 창에서 고친 값(처음 = 저장값·상품화 값·진단에서 채운 값)
   const [acc, setAcc] = useState<AccMark[] | null>(null);
+  /** 교환/판금 그림을 사람이 직접 눌렀나(미리 채운 값은 '바꾼 것'이 아님, 대표 2026-12-14 "건드리지 않고 열었다 닫는데 확인 창") */
+  const [accTouched, setAccTouched] = useState(false);
   const origRef = useRef<Draft>({});
   useEffect(() => {
     origRef.current = orig;
@@ -95,6 +100,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     setDraft(d);
     setOrig(d);
     setAcc(r.report.acc ? r.report.acc.list : null);
+    setAccTouched(false);
   }, [roId, mode]);
   /** 상품화 앱과 맞춘 뒤 다시 읽기: 사진·동영상만 새로 받고, 그사이 고르거나 적은 결과·특이사항은 그대로 둔다 */
   const reloadKeep = async () => {
@@ -256,7 +262,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     const edits: ReportEdit[] = rep.items
       .filter((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo))
       .map((i) => ({ key: i.key, result: draft[i.key].result, memo: draft[i.key].memo, orig: orig[i.key] ?? { result: "", memo: "" } }));
-    const r = await reportSaveAction(roId, edits, mode, accDirty ? acc : null);
+    const r = await reportSaveAction(roId, edits, mode, accSend ? acc : null);
     setSaving(false);
     if (!r.ok) return setMsg({ ok: false, text: r.error });
     if (thenClose) {
@@ -271,8 +277,13 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const suspect = new Set(plates.flatMap((g) => g.paths));
   const n = reportCounts(items);
   // 교환/판금: 진단에서 채운 값이 상품화 앱과 다르면 저장해야 우리 값이 되어 간다(작업자 확인). 저장한 값과 다르면 고친 것. 잠긴 창은 아님
-  const accDirty = !!rep?.acc && !!acc && !rep.locked && (rep.acc.from === "suggest" ? !accSame(acc, rep.acc.sp) : !accSame(acc, rep.acc.list));
-  const dirty = rep ? rep.items.some((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo)) || accDirty : false;
+  // 교환/판금: 사람이 눌러 연 때 값과 달라졌을 때만 '바꾼 것'(닫을 때 확인 창·상품화 완료 막기). 진단에서 미리 채운 값이
+  // 상품화 앱과 다르면 다른 것을 저장할 때 함께 보낸다(상품화 앱과 같으면 안 보냄)
+  const accDirty = !!rep?.acc && !!acc && !rep.locked && accTouched && !accSame(acc, rep.acc.list);
+  const accSend = accDirty || (!!rep?.acc && !!acc && !rep.locked && rep.acc.from === "suggest" && !accSame(acc, rep.acc.sp));
+  const itemsDirty = rep ? rep.items.some((i) => draft[i.key] && (draft[i.key].result !== orig[i.key]?.result || draft[i.key].memo !== orig[i.key]?.memo)) : false;
+  // 진단에서 미리 채운 값이 아직 상품화 앱에 없으면 닫을 때 그대로 묻되 왜 묻는지 적는다(대표 2026-12-14 "확인 창은 그대로, 설명이 충분해야")
+  const dirty = itemsDirty || accSend;
   dirtyRef.current = dirty;
   const uploading = Object.values(busy).some((v) => v > 0);
   const bigItem = big ? items.find((i) => i.key === big.key) : null;
@@ -392,7 +403,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               onOpen={(i) => setBig({ key: it.key, i })}
             />
           ))}
-          {rep?.acc && acc && !photo && <AccRow list={acc} from={rep.acc.from} suggested={rep.acc.suggested} sp={rep.acc.sp} body={rep.acc.body} done={rep.spDone} locked={!!rep.locked} small={phone} onChange={setAcc} />}
+          {rep?.acc && acc && !photo && <AccRow list={acc} from={rep.acc.from} suggested={rep.acc.suggested} sp={rep.acc.sp} body={rep.acc.body} done={rep.spDone} off={rep.acc.off} locked={!!rep.locked || rep.acc.off} small={phone} onChange={(l) => (setAcc(l), setAccTouched(true))} />}
         </div>
         {/* 휴대폰: 아래에 저장 단추(시안 5번), 누를 수 있는 사람이면 왼쪽에 '상품화 완료'(대표 2026-12-12) */}
         {phone && (
@@ -402,7 +413,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
                 type="button"
                 disabled={saving || dirty || uploading}
                 onClick={() => void openComplete()}
-                title={dirty ? "고른 결과·특이사항을 먼저 저장하세요" : uploading ? "사진 올리기가 끝난 뒤 누르세요" : "상품화 앱에 상품화 완료를 보냅니다(누르기 전 검사·확인)"}
+                title={dirty ? "저장 안 한 결과·특이사항·교환/판금을 먼저 저장하세요" : uploading ? "사진 올리기가 끝난 뒤 누르세요" : "상품화 앱에 상품화 완료를 보냅니다(누르기 전 검사·확인)"}
                 className="h-14 shrink-0 rounded-xl border-2 bg-[var(--bg)] px-4 text-base font-bold shadow-lg disabled:opacity-50"
                 style={{ borderColor: "var(--ok)", color: "var(--ok)" }}
               >
@@ -439,7 +450,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               type="button"
               disabled={saving || dirty || uploading}
               onClick={() => void openComplete()}
-              title={dirty ? "고른 결과·특이사항을 먼저 저장하세요" : uploading ? "사진 올리기가 끝난 뒤 누르세요" : "상품화 앱에 상품화 완료를 보냅니다(누르기 전 검사·확인)"}
+              title={dirty ? "저장 안 한 결과·특이사항·교환/판금을 먼저 저장하세요" : uploading ? "사진 올리기가 끝난 뒤 누르세요" : "상품화 앱에 상품화 완료를 보냅니다(누르기 전 검사·확인)"}
               className="h-[60px] shrink-0 rounded-xl border-2 px-5 text-lg font-bold disabled:opacity-50"
               style={{ borderColor: "var(--ok)", color: "var(--ok)" }}
             >
@@ -467,7 +478,15 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
         <div className="fixed inset-0 z-[97] grid place-items-center bg-black/60 p-4" onClick={(e) => (e.stopPropagation(), setAsk(false))}>
           <div role="alertdialog" aria-label="저장할까요?" className="w-full max-w-sm rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
             <b className="text-lg">저장할까요?</b>
-            <p className="mb-3 mt-1 text-sm text-[var(--muted)]">고른 결과·특이사항을 아직 저장하지 않았습니다. 사진·동영상은 이미 올라가 있습니다.</p>
+            <div className="mb-3 mt-1 space-y-1.5 text-sm text-[var(--muted)]">
+              {itemsDirty && <p>고른 결과·특이사항을 아직 저장하지 않았습니다.</p>}
+              {accSend && acc && rep?.acc && (
+                <p>
+                  {accDirty ? "교환/판금 그림을 고친 것을 아직 저장하지 않았습니다" : "교환/판금은 진단에서 미리 채운 값이라 아직 저장되지 않았습니다"}: <b className="text-[var(--text)]">{accMarksText(acc)}</b>. 저장하면 상품화 앱 교환/판금 칸에 이 값이 들어갑니다. 저장하지 않으면 상품화 앱에는 지금 값({accMarksText(rep.acc.sp)})이 그대로 남습니다.
+                </p>
+              )}
+              <p>사진·동영상은 이미 올라가 있습니다.</p>
+            </div>
             <div className="grid gap-2">
               <button type="button" disabled={saving} onClick={() => (setAsk(false), void save(true))} className="h-12 rounded-xl bg-[var(--accent)] text-base font-bold text-[var(--accent-fg)]">
                 저장하고 닫기
