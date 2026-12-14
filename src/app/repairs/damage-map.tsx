@@ -160,7 +160,7 @@ export function MethodLegend({ noSeverity = false }: { noSeverity?: boolean } = 
 }
 
 
-/** 작업자용 종이(견적 항목별·작업별) 범례: 이 종이에 나온 작업 색만 솔리드 네모로(대표 2026-12-15 "범례 추가하라", "범례는 솔리드 색상만") */
+/** 작업자용 종이(견적 항목별·작업별) 범례: 이 종이에 나온 작업 색만 솔리드 원으로(대표 2026-12-15 "범례 추가하라", "범례는 솔리드 색상만", "원으로") */
 export function SheetLegend({ list }: { list: Damage[] }) {
   const used = new Set(list.flatMap((d) => (decisionOf(d) ? [] : damageWorks(d))));
   const works = workDefsNow().filter((w) => used.has(w.key) && w.key !== "spot");
@@ -171,7 +171,7 @@ export function SheetLegend({ list }: { list: Damage[] }) {
     <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-tight text-black">
       {items.map((w) => (
         <span key={w.key} className="inline-flex items-center gap-1">
-          <span className="inline-block size-3" style={{ background: w.color }} />
+          <span className="inline-block size-3 rounded-full" style={{ background: w.color }} />
           {w.name}
         </span>
       ))}
