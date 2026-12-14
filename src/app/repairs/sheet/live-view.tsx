@@ -48,38 +48,45 @@ function pass(r: SheetRow, f: Filter, today: string) {
   }
 }
 
-/** 차 한 대 = 부위 수만큼 줄(차량·출고 약속·상태 칸은 rowSpan 으로 묶음). 부위·위치·지금 작업·이후 작업 칸이 모든 차에서 위아래로 맞는다 */
+/** 상태 옆 짧은 설명: 끝난/전체는 이미 옆에 있으니 빼고, 작업 중인데 부위마다 지금 작업이 보이면 같은 말이라 뺀다 */
+function shortSub(r: SheetRow) {
+  if (r.tone === "work" && r.work.some((w) => w.steps.some((x) => x.now))) return "";
+  return r.sub.replace(/ · \d+\/\d+$/, "");
+}
+
+/** 차 한 대 = 부위 수만큼 줄(차량·출고 약속·상태 칸은 rowSpan 으로 묶음). 부위·위치·작업 순서 칸이 모든 차에서 위아래로 맞는다.
+ * PC 정리정돈(대표 2026-12-15 "화면 정리정돈"): 묶은 칸을 한 줄로(번호·차종, 출고·입고, 상태·다음 작업) 줄여
+ * 부위가 하나인 차는 한 줄 높이. 지금 작업과 남은 순서는 '작업 순서' 한 칸(지금 작업 딱지 › 남은 작업) */
 function CarRows({ r, today, mixed, odd }: { r: SheetRow; today: string; mixed: boolean; odd: boolean }) {
   const st = r.tone ? TV_STATES[r.tone] : null;
   const late = r.late > 0;
   const dueToday = r.due === today;
   const n = Math.max(1, r.work.length);
-  const bg = odd ? "bg-[color-mix(in_srgb,var(--surface-2)_45%,transparent)]" : "";
-  const td = "px-3 py-1 align-top";
+  const sub = shortSub(r);
+  const bg = odd ? "bg-[var(--zebra)]" : "";
+  const td = "px-3 py-[3px] align-top leading-[22px]";
   const head = (
     <>
-      <td rowSpan={n} className={td} style={late ? { boxShadow: `inset 3px 0 0 ${TV_LATE_COLOR}` } : undefined}>
-        <div className="flex items-center gap-1.5">
+      <td rowSpan={n} className={`${td} max-w-0`} style={late ? { boxShadow: `inset 3px 0 0 ${TV_LATE_COLOR}` } : undefined}>
+        <div className="flex items-baseline gap-1.5 whitespace-nowrap">
           {r.ro ? (
-            <Link href={`/repairs/${r.ro}`} className="text-[15px] font-bold hover:text-[var(--accent)] hover:underline">
+            <Link href={`/repairs/${r.ro}`} className="shrink-0 font-bold hover:text-[var(--accent)] hover:underline">
               {r.plate}
             </Link>
           ) : (
-            <b className="text-[15px]">{r.plate}</b>
+            <b className="shrink-0">{r.plate}</b>
           )}
           {mixed &&
             r.tags.map((t) => (
-              <span key={t} className="rounded border border-[var(--line)] px-1 text-[10px] leading-4 text-[var(--muted)]">
+              <span key={t} className="shrink-0 rounded border border-[var(--line)] px-1 text-[10px] leading-4 text-[var(--muted)]">
                 {t}
               </span>
             ))}
-        </div>
-        <div className="max-w-[12rem] truncate text-xs text-[var(--muted)]" title={r.model}>
-          {r.model || "—"}
+          <span className="min-w-0 truncate text-[13px] text-[var(--muted)]">{r.model}</span>
         </div>
       </td>
       <td rowSpan={n} className={`${td} whitespace-nowrap`}>
-        <div className="font-semibold tabular-nums" style={late ? { color: TV_LATE_COLOR } : undefined}>
+        <span className="font-semibold tabular-nums" style={late ? { color: TV_LATE_COLOR } : undefined}>
           {r.due ? md(r.due) : "—"}
           {late ? (
             <span className="ml-1 text-xs">{r.late}일 지연</span>
@@ -88,24 +95,26 @@ function CarRows({ r, today, mixed, odd }: { r: SheetRow; today: string; mixed: 
           ) : r.dueWord ? (
             <span className="ml-1 text-xs font-normal text-[var(--muted)]">{r.dueWord}</span>
           ) : null}
-        </div>
-        <div className="text-xs text-[var(--muted)]">입고 {dayOf(r.inAt)}</div>
+        </span>
+        <span className="ml-2 text-[13px] tabular-nums text-[var(--muted)]">입고 {dayOf(r.inAt)}</span>
       </td>
-      <td rowSpan={n} className={td}>
-        <div className="flex items-center gap-1.5 whitespace-nowrap font-semibold">
+      <td rowSpan={n} className={`${td} max-w-0`}>
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
           <span
             className="h-2.5 w-2.5 shrink-0 rounded-full"
             style={st ? { background: st.color } : { border: "1px dashed var(--muted)" }}
             aria-hidden
           />
-          {r.state}
+          <b className="shrink-0 font-semibold">{r.state}</b>
           {r.total > 0 && (
-            <span className="text-xs font-normal tabular-nums text-[var(--muted)]">
+            <span className="shrink-0 text-[13px] tabular-nums text-[var(--muted)]">
               {r.done}/{r.total}
             </span>
           )}
+          {sub && (
+            <span className="min-w-0 truncate text-[13px] text-[var(--muted)]">· {sub}</span>
+          )}
         </div>
-        {r.sub && <div className="pl-4 text-xs text-[var(--muted)]">{r.sub}</div>}
       </td>
     </>
   );
@@ -113,7 +122,7 @@ function CarRows({ r, today, mixed, odd }: { r: SheetRow; today: string; mixed: 
     return (
       <tr className={`border-t border-[var(--line)] ${bg}`}>
         {head}
-        <td colSpan={4} className={`${td} text-xs text-[var(--muted)]`}>
+        <td colSpan={3} className={`${td} text-[13px] text-[var(--muted)]`}>
           {r.note ?? "남은 작업 없음"}
         </td>
       </tr>
@@ -127,19 +136,15 @@ function CarRows({ r, today, mixed, odd }: { r: SheetRow; today: string; mixed: 
           <tr key={j} className={`${j === 0 ? "border-t border-[var(--line)]" : ""} ${bg}`}>
             {j === 0 && head}
             <td className={`${td} whitespace-nowrap font-medium`}>{w.part ?? <span className="font-normal text-[var(--muted)]">공정</span>}</td>
-            <td className={`${td} whitespace-nowrap text-xs leading-5 text-[var(--muted)]`}>{w.loc ?? ""}</td>
-            <td className={`${td} whitespace-nowrap`}>
-              {now ? (
-                <span className="rounded bg-[var(--accent)] px-1.5 py-0.5 text-xs font-semibold text-white">
+            <td className={`${td} whitespace-nowrap text-[13px] text-[var(--muted)]`}>{w.loc ?? ""}</td>
+            <td className={`${td} text-[13px] text-[var(--muted)]`}>
+              {now && (
+                <span className="mr-1.5 rounded bg-[var(--accent)] px-1.5 py-px text-xs font-semibold text-white">
                   {now.label}
                   {now.who ? ` · ${now.who}` : ""}
                 </span>
-              ) : (
-                <span className="text-xs text-[var(--muted)]">—</span>
               )}
-            </td>
-            <td className={`${td} text-xs leading-5 text-[var(--muted)]`}>
-              {rest.map((x) => x.label).join(" › ")}
+              {rest.length > 0 && (now ? "› " : "") + rest.map((x) => x.label).join(" › ")}
               {j === r.work.length - 1 && r.note && <span className="ml-2">{r.note}</span>}
             </td>
           </tr>
@@ -247,7 +252,9 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
   const count = (x: Filter) => s.rows.filter((r) => pass(r, x, s.today)).length;
   const rows = useMemo(() => s.rows.filter((r) => pass(r, f, s.today) && hit(r, q)), [s.rows, f, s.today, q]);
   // 모두 테크베이면 카드마다 꼬리표를 달 필요 없다
-  const mixed = s.kpi.techbay > 0 && s.kpi.techbay < s.rows.length;
+  // (관제에만 있는 차도 테크베이이므로 줄 수로 센다. 예전엔 우리 앱 입고 차만 세어 모두 테크베이여도 꼬리표가 붙었다)
+  const tb = s.rows.filter((r) => r.tags.includes("테크베이")).length;
+  const mixed = tb > 0 && tb < s.rows.length;
   const tabs: { k: Filter; label: string; color?: string }[] = [
     { k: "all", label: "전체" },
     { k: "work", label: "작업 중", color: TV_STATES.work.color },
@@ -294,7 +301,7 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
             }}
             placeholder="차량번호·차종·부위·작업자"
             title="치는 대로 거릅니다(초성 가능, 띄어 쓰면 모두 맞는 차). 숫자 단추와 함께 걸립니다. Esc 로 지움"
-            className="h-8 w-52 rounded-full [&::-webkit-search-cancel-button]:appearance-none border border-[var(--line)] bg-transparent pl-7 pr-7 text-sm outline-none focus:border-[var(--accent)] max-sm:w-full"
+            className="h-8 w-60 rounded-full [&::-webkit-search-cancel-button]:appearance-none border border-[var(--line)] bg-transparent pl-7 pr-7 text-sm outline-none focus:border-[var(--accent)] max-sm:w-full"
           />
           {q && (
             <button type="button" onClick={() => setQ("")} aria-label="찾기 지우기" className="absolute right-2 text-sm text-[var(--muted)] hover:text-[var(--fg)]">
@@ -346,22 +353,21 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
         )}
       </ul>
       <div className="overflow-x-auto rounded-lg border border-[var(--line)] max-sm:hidden">
-        <table className="w-full min-w-[900px] border-collapse text-sm">
+        <table className="w-full min-w-[900px] table-fixed border-collapse text-sm">
           <thead className="bg-[var(--surface-2)] text-xs text-[var(--muted)]">
             <tr>
-              <th className="w-48 px-3 py-2 text-left font-medium">차량</th>
-              <th className="w-32 px-3 py-2 text-left font-medium">출고 약속</th>
-              <th className="w-52 px-3 py-2 text-left font-medium">상태 · 다음 작업</th>
+              <th className="w-56 px-3 py-2 text-left font-medium">차량</th>
+              <th className="w-40 px-3 py-2 text-left font-medium">출고 약속 · 입고</th>
+              <th className="w-64 px-3 py-2 text-left font-medium">상태 · 다음 작업</th>
               <th className="w-28 px-3 py-2 text-left font-medium">부위</th>
-              <th className="w-28 px-3 py-2 text-left font-medium">위치</th>
-              <th className="w-32 px-3 py-2 text-left font-medium">지금 작업</th>
-              <th className="px-3 py-2 text-left font-medium">남은 순서</th>
+              <th className="w-32 px-3 py-2 text-left font-medium">위치</th>
+              <th className="px-3 py-2 text-left font-medium">작업 순서 (지금 작업 › 남은 작업)</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-[var(--muted)]">
+                <td colSpan={6} className="px-3 py-8 text-center text-[var(--muted)]">
                   {s.rows.length ? (q ? `'${q}'에 맞는 차가 없습니다` : "고른 조건에 맞는 차가 없습니다") : "입고 중인 차가 없습니다"}
                 </td>
               </tr>
