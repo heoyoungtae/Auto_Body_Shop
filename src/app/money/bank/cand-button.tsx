@@ -16,10 +16,10 @@ export function TxHidden({ txId, intent, back }: { txId: string; intent: string;
   );
 }
 
-export function CandButton({ txId, c, back }: { txId: string; c: Cand; back: string }) {
+export function CandButton({ txId, c, back, small }: { txId: string; c: Cand; back: string; /** 한 줄 목록용 작은 단추 */ small?: boolean }) {
   if (c.act === "receipt")
     return (
-      <Link href={`/money/ro/${c.id}?tx=${txId}#pay`} className={buttonClass("secondary")}>
+      <Link href={`/money/ro/${c.id}?tx=${txId}#pay`} className={buttonClass("secondary", small)}>
         수납 적기
       </Link>
     );
@@ -30,7 +30,7 @@ export function CandButton({ txId, c, back }: { txId: string; c: Cand; back: str
         <input type="hidden" name="roId" value={c.id} />
         {(c.cutWon ?? 0) > 0 && <TextField help="bank.cutReason" name="cutReason" required />}
         <div>
-          <SubmitButton>보험 입금 확인</SubmitButton>
+          <SubmitButton small={small}>보험 입금 확인</SubmitButton>
         </div>
       </form>
     );
@@ -41,7 +41,7 @@ export function CandButton({ txId, c, back }: { txId: string; c: Cand; back: str
       <input type="hidden" name="id" value={c.id} />
       <input type="hidden" name="no" value={c.no} />
       <input type="hidden" name="note" value={c.note ?? ""} />
-      <SubmitButton>{c.act === "pay" ? "지급 처리" : c.act === "payroll" ? "급여 지급 처리" : c.act === "bill" ? "청구서 입금 적기" : "잇기"}</SubmitButton>
+      <SubmitButton small={small}>{c.act === "pay" ? "지급 처리" : c.act === "payroll" ? "급여 지급 처리" : c.act === "bill" ? "청구서 입금 적기" : "잇기"}</SubmitButton>
     </form>
   );
 }
