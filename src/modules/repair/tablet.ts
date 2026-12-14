@@ -172,7 +172,7 @@ export async function aheadCells(db: Db, woId: string, c: Step) {
 
 /**
  * 앞 공정 대신 끝냄(대표 2026-12-14 "앞 공정이 시작되어 있으면 대신 끝내기는 할 수 있다"): 작업 중인 앞 칸을 작업 차례대로 끝낸다.
- * 역량표는 보지 않는다. 작업자 이름은 원래 사람 그대로(대신 끝냄과 같음), 관제는 누른 사람 계정으로 보냄(남이 잡은 칸은 잡고 끝).
+ * 역량표는 보지 않는다. 작업자 이름은 원래 사람 그대로(대신 끝냄과 같음), 관제는 잡지 않고 끝(누른 사람 계정 먼저, 안 되면 회사 계정).
  * 관제가 하나라도 거절하면 우리 앱은 아무것도 바꾸지 않는다(관제에서 이미 끝난 앞 칸은 다음 관제 읽기 때 맞춰짐)
  */
 async function finishBefore(db: Db, t: Tap, cells: Step[], cfg: TabletCfg, now: Date, f?: typeof fetch) {
@@ -269,7 +269,7 @@ export async function tabletContinue(db: Db, t: Tap, now = new Date(), f?: typeo
   return { label: `${c.part ?? ""} ${processLabel(c.process)}`.trim() };
 }
 
-/** 대신 끝냄: 지금 끝, 작업자(담당·끝낸 사람) 이름은 원래 사람 그대로. 누른 사람은 감사 기록에. 관제는 회사 계정으로 잡지 않고 끝, 작업자는 원래 사람(대표 2026-12-14). 설정이 '누른 사람 계정'이면 예전처럼 잡고 끝 */
+/** 대신 끝냄: 지금 끝, 작업자(담당·끝낸 사람) 이름은 원래 사람 그대로. 누른 사람은 감사 기록에. 관제는 잡지 않고 끝, 작업자는 원래 사람. 누른 사람 관제 계정 먼저, 없거나 거절되면 회사 계정(대표 2026-12-14) */
 export async function tabletFinishFor(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
   const { c, cfg, from } = await otherNow(db, t);
   // 역량표는 보지 않는다. 대표는 설정과 상관없이(대표 2026-12-14)

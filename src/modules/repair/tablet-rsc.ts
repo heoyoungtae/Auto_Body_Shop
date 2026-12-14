@@ -69,6 +69,8 @@ async function rscWorkerId(db: Db, userId: string, f?: typeof fetch) {
 }
 
 /** 관제 409(그 파츠를 다른 작업자가 잡음)를 쉬운 말로. 관제는 파츠마다 한 사람만 잡는다 */
+/** 관제가 권한 없다고 거절(401·403) */
+const denied = (e: unknown) => /\((401|403)/.test(e instanceof Error ? e.message : String(e));
 const heldMsg = (e: unknown) => /\(409/.test(e instanceof Error ? e.message : String(e));
 
 export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, what: "start" | "finish" | "takeover" | "continue" | "unstart" | "reopen", workerId: string, placeName: string | null, f?: typeof fetch, now = new Date(), opts: { credit?: string } = {}) {
@@ -77,11 +79,14 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
   // 앱만 칸(관제에 없는 작업, 대표 2026-12-14)은 우리 앱에만 기록한다
   if (cell.rscLocal) return false;
   const label = `${cell.part ?? ""} ${processLabel(cell.process)}`.trim();
-  // 대신 끝냄(대표 2026-12-14 "대신 끝내기는 허준수 계정으로"): 회사 관제 계정으로 잡지 않고 끝낸다(관제 화면의 남이 잡은 파츠 '완료'와 같음).
-  // 누른 사람의 관제 계정·관제 보내기와 상관없이 된다. 설정 '되돌리기·대신 끝냄 보내는 계정'이 본인이면 예전처럼 내 계정으로 잡고 끝
-  const company = what === "takeover" && cfg.undoBy !== "self";
-  if (!company && !(await rscReady(db, cfg, workerId))) throw new WorkError("테크베이 차는 관제가 원본입니다. 관제 보내기가 켜져 있고 내 계정에 관제 계정을 넣은 사람만 누릅니다(설정 › 작업장 태블릿, 내 계정)");
-  const rsc = company ? await rscClient(db, f) : await workerRsc(db, workerId, f);
+  // 대신 끝냄(대표 2026-12-14): 잡지 않고 끝낸다(관제 화면의 남이 잡은 파츠 '완료'와 같음, 관리자 아니어도 됨).
+  // 먼저 누른 사람 관제 계정으로, 그 계정이 없거나(관제 보내기 꺼짐 포함) 관제가 권한 없다고 거절하면 회사 관제 계정으로 다시
+  const take = what === "takeover";
+  const ready = await rscReady(db, cfg, workerId);
+  if (!take && !ready) throw new WorkError("테크베이 차는 관제가 원본입니다. 관제 보내기가 켜져 있고 내 계정에 관제 계정을 넣은 사람만 누릅니다(설정 › 작업장 태블릿, 내 계정)");
+  const own = ready ? await workerRsc(db, workerId, f) : null;
+  let company = take && !own;
+  const rsc = own ?? (take ? await rscClient(db, f) : null);
   if (!rsc) throw new WorkError("내 계정에 관제 계정을 먼저 넣어 주세요");
   // 우리 쪽 사정(아직 짝 없음·관제 차를 모름)은 관제 실패로 세지 않는다(점검 ⑨: 작업자 보내기가 엉뚱하게 멈추지 않게)
   if (cell.rscTaskId == null) throw new WorkError(`${label} 칸이 아직 관제 작업과 짝지어지지 않았습니다. 잠시 뒤(관제를 다시 읽은 뒤) 누르거나 관제에서 직접 눌러 주세요`);
@@ -89,7 +94,6 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
   const [log] = await db.select({ v: rscLog.rscVehicleId }).from(rscLog).where(and(eq(rscLog.repairOrderId, w.roId), isNotNull(rscLog.rscVehicleId))).orderBy(desc(rscLog.at)).limit(1);
   const vid = (await followCache(db)).ids?.[woId] ?? log?.v ?? null;
   if (vid == null) throw new WorkError(`관제에서 ${w.plate} 차를 아직 맞추지 못했습니다. 잠시 뒤(관제를 다시 읽은 뒤) 누르거나 관제에서 직접 눌러 주세요`);
-  let claimed = false;
   try {
     const d = await rsc.detail(vid);
     const t = d.tasks.find((x) => x.id === cell.rscTaskId);
@@ -104,16 +108,16 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
       if (loc == null) throw new RscError("관제에서 파츠의 지금 자리를 알 수 없어 시작을 보내지 못했습니다. 자리를 골라 주세요");
       await rsc.claim(t.partId, loc);
     } else if (what === "finish") await rsc.finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId ?? null);
-    else if (what === "takeover" && company) {
-      // 회사 계정으로 잡지 않고 끝. 관제 작업자 = 우리 앱에 끝낸 사람으로 남는 사람(대신 끝냄 = 원래 작업자, 이어 받아 끝 = 누른 사람)
+    else if (what === "takeover") {
+      // 잡지 않고 끝. 관제 작업자 = 우리 앱에 끝낸 사람으로 남는 사람(대신 끝냄 = 원래 작업자, 이어 받아 끝 = 누른 사람)
       const wid = await rscWorkerId(db, opts.credit ?? workerId, f);
-      await rsc.finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId ?? null, wid);
-    } else if (what === "takeover") {
-      // 이어 받기: 이 작업자 계정으로 지금 자리에서 다시 잡은 뒤 끝낸다(앞사람 잡기를 넘겨받음)
-      if (t.partLocationId == null) throw new RscError("관제에서 파츠의 지금 자리를 알 수 없어 이어 받지 못했습니다. 관제에서 직접 눌러 주세요");
-      await rsc.claim(t.partId, t.partLocationId);
-      claimed = true;
-      await rsc.finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId);
+      try {
+        await rsc.finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId ?? null, wid);
+      } catch (e) {
+        if (company || !denied(e)) throw e;
+        company = true;
+        await (await rscClient(db, f)).finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId ?? null, wid);
+      }
     }
     else if (what === "continue") {
       // 이어서 작업(대표 2026-12-12): 지금 자리에서 내 계정으로 다시 잡기만(끝은 나중에 내가)
@@ -132,9 +136,9 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
     // 완료 취소는 관제가 관리 권한 계정만 받아 준다 → 작업자 거절은 실패로 세지 않고(보내기 멈춤 없음) 공장장에게 부탁하게
     if (what === "unstart") throw new WorkError(`관제에서 시작 취소를 하지 못했습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)의 고치기 권한을 확인하거나 관제에서 직접 되돌려 주세요`);
     if (what === "reopen") throw new WorkError(`관제에서 완료 취소를 하지 못했습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)의 고치기 권한을 확인하거나 관제에서 직접 되돌려 주세요`);
-    if (company) throw new WorkError(`관제에 대신 끝냄을 보내지 못해 그대로 두었습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)을 확인하거나 관제에서 직접 '완료'를 눌러 주세요`);
+    if (take) throw new WorkError(`관제에 대신 끝냄을 보내지 못해 그대로 두었습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)을 확인하거나 관제에서 직접 '완료'를 눌러 주세요`);
     // 관제는 파츠마다 한 사람만 잡는다(409): 실패로 세지 않고 쉬운 말로
-    if (heldMsg(e) && !claimed) {
+    if (heldMsg(e)) {
       const holder = await rsc.detail(vid).then((d) => d.tasks.find((x) => x.partId === d.tasks.find((y) => y.id === cell.rscTaskId)?.partId && x.claimed)?.claimedBy ?? null).catch(() => null);
       throw new WorkError(`관제에서 이 파츠(${cell.part ?? label})를 ${holder ? `${holder} 님이` : "다른 작업자가"} 잡고 있어 ${what === "finish" ? "끝을" : "시작을"} 보내지 못했습니다. 그 사람이 끝낸 뒤 누르거나, 작업 중인 칸을 눌러 '대신 끝냄'을 쓰세요`);
     }
@@ -147,9 +151,7 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
       await notifyRole(db, "owner", `${u?.name ?? "작업자"} 님의 관제 보내기가 ${n}번 연달아 실패해 멈췄습니다: ${msg}. 본인이 내 계정에서 관제 계정을 다시 저장하면 다시 보냅니다`, `rsc-send-stop-${workerId}-${now.toISOString().slice(0, 10)}`, "/settings/tablet");
     }
     await save(db, st);
-    // 이어 받기에서 잡기만 되고 끝이 안 됐으면 관제에는 내가 잡은 채로 남는다(점검 ⑨): 그대로 알려 관제에서 마저 끝내게
-    const half = claimed ? " 관제에는 내 이름으로 잡힌 채 남았습니다. 관제에서 '완료'를 눌러 마저 끝내 주세요." : "";
-    throw new WorkError(`관제에 보내지 못해 그대로 두었습니다: ${msg}.${half}${n >= cfg.failStop ? " (연달아 실패해 관제 보내기를 멈췄습니다. 관제에서 직접 눌러 주세요)" : ""}`);
+    throw new WorkError(`관제에 보내지 못해 그대로 두었습니다: ${msg}.${n >= cfg.failStop ? " (연달아 실패해 관제 보내기를 멈췄습니다. 관제에서 직접 눌러 주세요)" : ""}`);
   }
   const st = await load(db);
   if (st.fails?.[workerId]) {

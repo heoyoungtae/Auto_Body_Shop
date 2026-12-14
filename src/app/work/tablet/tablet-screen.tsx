@@ -41,7 +41,7 @@ export type TCell = {
   skill?: boolean;
   /** 남의 작업 중 칸 두 단추가 흐린 까닭(대표 2026-12-14 "작업 중인 칸은 늘 모두에게 잠금 해제"): set = 설정 허락 없음 · skill = 역량 · rsc = 내 관제 계정 없음 */
   contWhy?: "set" | "skill" | "rsc" | null;
-  forWhy?: "set" | "rsc" | null;
+  forWhy?: "set" | null;
   rsc: boolean;
   who: string | null;
   mine: boolean;
@@ -680,9 +680,7 @@ export function TabletScreen(p: {
           const why =
             c.forWhy === "set" || (off && c.forWhy === undefined)
               ? "대신 끝냄은 대표가 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허락한 사람만 누릅니다."
-              : c.forWhy === "rsc"
-                ? "테크베이 차라 내 계정에 관제 계정을 넣어야 대신 끝냄을 보낼 수 있습니다."
-                : c.contWhy === "skill" || (noCont && c.skill)
+              : c.contWhy === "skill" || (noCont && c.skill)
                   ? "역량표에서 아직 혼자 맡지 않는 작업이라 대신 끝냄만 됩니다."
                   : c.contWhy === "rsc"
                     ? "이어서 작업은 내 계정에 관제 계정이 있어야 합니다. 대신 끝냄은 됩니다."
