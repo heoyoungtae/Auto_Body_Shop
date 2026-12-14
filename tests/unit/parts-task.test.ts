@@ -271,11 +271,15 @@ describe("칸 통계·평가 구분(대표 2026-12-07)", () => {
 describe("판 줄 오판 바로잡기(대표 2026-12-14 180두8049)", () => {
   const learned = { ...DEFAULT_PARTS_TASK.learned, parts: { r_r_door: { part: "도어캐치", n: 9, share: 80 }, "r_r_door:garnish": { part: "차체", n: 9, share: 90 } } };
   it("판 줄은 배운 짝과 상관없이 차체, 작은 부품 줄은 배운 짝", () => {
-    const cfg = { ...DEFAULT_PARTS_TASK, learned };
+    const cfg = { ...DEFAULT_PARTS_TASK, learned, useLearned: true };
     expect(partOf("r_r_door", cfg)).toEqual({ part: "차체", from: "rule" });
     expect(partOf("r_r_door:garnish", cfg).from).toBe("learned");
     expect(partOf("r_r_door", { ...cfg, panelBody: false }).part).toBe("도어캐치");
     expect(partOf("r_r_door", { ...cfg, parts: { r_r_door: "가니쉬" } }).part).toBe("가니쉬");
+    // 학습 끔(처음 값): 작은 부품 줄도 이름 규칙
+    expect(partOf("r_r_door:garnish", { ...cfg, useLearned: false })).toEqual({ part: "가니쉬", from: "rule" });
+    // 램프 줄은 늘 기타 부품(05노5249 리어램프가 뒷범퍼로 감)
+    expect(partOf("l_quarter:lamp", { ...cfg, learned: { ...learned, parts: { "l_quarter:lamp": { part: "뒷범퍼", n: 9, share: 90 } } } })).toEqual({ part: "기타 부품", from: "rule" });
   });
   it("같은 작업을 다른 파츠로 적은 관제 칸은 실제 작업(파츠 어긋남)", () => {
     const exp = new Set(["도어캐치|sheet", "도어캐치|paint", "가니쉬|parts", "차체|detach"]);

@@ -110,7 +110,7 @@ export function PartsTaskCard({
                       <th className="py-1.5 pr-3 font-medium">견적 부위</th>
                       <th className="py-1.5 pr-3 font-medium">지금</th>
                       <th className="py-1.5 pr-3 font-medium">
-                        학습(차 수·비율)
+                        {cfg.useLearned ? "학습" : "학습 제안"}(차 수·비율)
                       </th>
                       <th className="py-1.5 pr-2 font-medium">고치기</th>
                     </tr>
@@ -141,7 +141,7 @@ export function PartsTaskCard({
                               help="wb.ptPart"
                               name={`p_${k}`}
                               defaultValue={cfg.parts[k] ?? ""}
-                              placeholder="학습·규칙대로"
+                              placeholder={cfg.useLearned ? "학습·규칙대로" : "규칙대로"}
                               options={partOpts}
                             />
                           </td>
@@ -283,12 +283,21 @@ export function PartsTaskCard({
                 ]}
               />
               <SelectField
+                help="wb.useLearned"
+                name="useLearned"
+                defaultValue={cfg.useLearned ? "1" : "0"}
+                options={[
+                  { value: "0", label: "기준만 씀(배운 짝은 제안으로만)" },
+                  { value: "1", label: "배운 짝도 씀" },
+                ]}
+              />
+              <SelectField
                 help="wb.panelBody"
                 name="panelBody"
                 defaultValue={cfg.panelBody ? "1" : "0"}
                 options={[
-                  { value: "1", label: "판 줄은 차체·범퍼로(배운 짝 안 씀)" },
-                  { value: "0", label: "판 줄도 배운 짝 씀" },
+                  { value: "1", label: "판 줄 차체·범퍼, 램프 줄 기타 부품(배운 짝 안 씀)" },
+                  { value: "0", label: "판·램프 줄도 배운 짝 씀" },
                 ]}
               />
               <SelectField

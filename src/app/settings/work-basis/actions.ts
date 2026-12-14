@@ -212,6 +212,7 @@ export async function savePartsTaskAction(form: FormData) {
         appOnly: form.has("appOnly") ? s(form, "appOnly") !== "0" : cur.appOnly,
         rscOnlyMark: form.has("rscOnlyMark") ? s(form, "rscOnlyMark") !== "0" : cur.rscOnlyMark,
         panelBody: form.has("panelBody") ? s(form, "panelBody") !== "0" : cur.panelBody,
+        useLearned: form.has("useLearned") ? s(form, "useLearned") === "1" : cur.useLearned,
         detachKinds: form.has("detachKinds") ? (s(form, "detachKinds").split(",").filter((k) => k === "detach" || k === "part") as ("detach" | "part")[]) : cur.detachKinds,
         stats: form.has("stat_follow")
           ? { follow: s(form, "stat_follow") !== "0", common: s(form, "stat_common") !== "0", rscOnly: s(form, "stat_rscOnly") !== "0" }
@@ -279,7 +280,7 @@ export async function restoreCellsAction() {
     async () => {
       await restoreRuleCells(await getDb(), user);
     },
-    "지워진 칸을 앱만 칸으로 되살렸습니다",
+    "앱만 칸을 지금 규칙에 맞췄습니다",
   );
 }
 

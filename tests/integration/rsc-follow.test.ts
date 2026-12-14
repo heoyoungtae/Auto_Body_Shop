@@ -194,10 +194,21 @@ describe("관제 따라 공정 진행", () => {
     // 지난 규칙으로 없는 칸(사이드미러 부착) 되살리기 → 앱만
     const miss = await missingRuleCells(db, new Date("2026-11-09T05:00:00Z"));
     expect(miss.flatMap((c) => c.cells.map((x) => `${x.part} ${x.process}`))).toContain("사이드미러 assemble");
+    // 예전 규칙으로 잘못 생긴 앱만 칸(05노5249 뒷범퍼): 시작 전은 뺌, 시작한 칸은 둠
+    const [stale, staleStarted] = await db.insert(workStep).values([
+      { workOrderId: wo.id, seq: 20, process: "paint", part: "뒷범퍼", lineIds: [], rscLocal: true },
+      { workOrderId: wo.id, seq: 21, process: "putty", part: "뒷범퍼", lineIds: [], rscLocal: true, startedAt: new Date("2026-11-09T03:00:00Z") },
+    ]).returning();
+    const miss2 = await missingRuleCells(db, new Date("2026-11-09T05:00:00Z"));
+    expect(miss2[0].extra.map((x) => x.id)).toEqual([stale.id]);
+    expect(miss2[0].startedExtra.map((x) => x.id)).toEqual([staleStarted.id]);
     await expect(restoreRuleCells(db, { id: ids.tech1, roles: ["technician"] })).rejects.toThrow();
     await restoreRuleCells(db, owner(), new Date("2026-11-09T05:00:00Z"));
     const [asm] = (await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).filter((x) => x.part === "사이드미러" && x.process === "assemble");
     expect(asm?.rscLocal).toBe(true);
+    const left = new Set((await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).map((x) => x.id));
+    expect(left.has(stale.id)).toBe(false);
+    expect(left.has(staleStarted.id)).toBe(true);
   });
 
   it("파츠×작업: 관제 대기 칸은 작업 중·담당을 비우고, 잡은 사람이 있으면 그 사람으로 따라간다(대표 2026-12-11)", async () => {
@@ -299,7 +310,7 @@ describe("관제 따라 공정 진행", () => {
     await refreshCellStats(db, wo.id);
     expect((await db.select().from(workStep).where(eq(workStep.id, cell.id)))[0].stat).toBeNull();
     // 판 줄도 배운 짝을 쓰게 해도(설정 끔) 파츠 어긋남으로 실제 작업
-    await db.update(appConfig).set({ data: { panelBody: false, learned: { parts: { "-": { part: "도어캐치", n: 9, share: 80 } }, tasks: {}, at: null, cars: 9 } } }).where(eq(appConfig.key, "work.parts_task"));
+    await db.update(appConfig).set({ data: { panelBody: false, useLearned: true, learned: { parts: { "-": { part: "도어캐치", n: 9, share: 80 } }, tasks: {}, at: null, cars: 9 } } }).where(eq(appConfig.key, "work.parts_task"));
     await refreshCellStats(db, wo.id);
     expect((await db.select().from(workStep).where(eq(workStep.id, cell.id)))[0].stat).toBeNull();
     await db.delete(appConfig).where(eq(appConfig.key, "work.parts_task"));
