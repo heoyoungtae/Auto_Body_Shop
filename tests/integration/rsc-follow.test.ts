@@ -15,7 +15,7 @@ import { rscDetailOf } from "@/modules/partner/rsc";
 import { runReport } from "@/modules/report/run";
 import { customPeriod } from "@/modules/report/period";
 import { techbayResultMedia } from "@/modules/partner/service";
-import { droppedReport, matchReport, missingRuleCells, refreshCellStats, restoreRuleCells } from "@/modules/repair/parts-task-store";
+import { cellChecks, droppedReport, matchReport, missingRuleCells, refreshCellStats, restoreRuleCells, savePartsTask, loadPartsTask } from "@/modules/repair/parts-task-store";
 import { storeFile } from "@/modules/platform/storage";
 import { approvedRepair, PNG } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -202,6 +202,9 @@ describe("관제 따라 공정 진행", () => {
     const miss2 = await missingRuleCells(db, new Date("2026-11-09T05:00:00Z"));
     expect(miss2[0].extra.map((x) => x.id)).toEqual([stale.id]);
     expect(miss2[0].startedExtra.map((x) => x.id)).toEqual([staleStarted.id]);
+    // 스스로 점검: 빠진 칸·규칙에 없는 칸이 '확인 필요'로
+    const chk = await cellChecks(db, new Date("2026-11-09T05:00:00Z"));
+    expect(chk.find((c) => c.woId === wo.id)?.issues.join(" ")).toMatch(/빠진 칸.*사이드미러 부착|규칙에 없는 칸: 뒷범퍼/);
     await expect(restoreRuleCells(db, { id: ids.tech1, roles: ["technician"] })).rejects.toThrow();
     await restoreRuleCells(db, owner(), new Date("2026-11-09T05:00:00Z"));
     const [asm] = (await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).filter((x) => x.part === "사이드미러" && x.process === "assemble");
@@ -209,6 +212,11 @@ describe("관제 따라 공정 진행", () => {
     const left = new Set((await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).map((x) => x.id));
     expect(left.has(stale.id)).toBe(false);
     expect(left.has(staleStarted.id)).toBe(true);
+    // 규칙 저장하면 저절로 다시 맞춤: 시작 전 앱만 칸 하나 더 넣고 설정을 바꿔 저장 → 빠짐
+    const [stale2] = await db.insert(workStep).values({ workOrderId: wo.id, seq: 30, process: "paint", part: "뒷범퍼", lineIds: [], rscLocal: true }).returning();
+    const cur = await loadPartsTask(db);
+    await savePartsTask(db, owner(), { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, panelBody: !cur.panelBody }, new Date("2026-11-09T05:00:00Z"));
+    expect((await db.select().from(workStep).where(eq(workStep.id, stale2.id))).length).toBe(0);
   });
 
   it("파츠×작업: 관제 대기 칸은 작업 중·담당을 비우고, 잡은 사람이 있으면 그 사람으로 따라간다(대표 2026-12-11)", async () => {

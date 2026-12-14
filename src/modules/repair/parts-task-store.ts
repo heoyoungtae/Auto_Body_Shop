@@ -2,11 +2,13 @@
 // 학습: 관제 기록(rsc_log)이 있는 테크베이 수리 건마다 승인 견적 줄(열쇠·종류)과 관제 파츠별 작업을 모아 learn() 한다.
 // 매일 새벽(미니 PC 1분 보고)과 설정 화면 '지금 학습' 단추로. 대표가 고친 짝은 학습보다 먼저 쓴다.
 import { and, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { createHash } from "node:crypto";
 import type { Db } from "@/db/client";
 import { appConfig, auditLog, estimate, estimateLine, repairOrder, roDamage, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
+import { notifyRole } from "@/modules/platform/notify";
 import { UserError } from "@/modules/platform/errors";
 import { DEFAULT_AHEAD, type AheadCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, withMoved, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, buildCells, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
 import { processLabel, workKind, type Process } from "./work-rules";
@@ -112,6 +114,65 @@ export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record
   // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
   if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds) || cur.panelBody !== next.panelBody || cur.useLearned !== next.useLearned || JSON.stringify(cur.parts) !== JSON.stringify(next.parts))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
+  // 칸 만드는 규칙이 바뀌면 진행 중인 테크베이 차의 시작 전 칸을 저절로 다시 맞춘다(대표 2026-12-14). 시작한 칸은 그대로
+  const rulesOf = (c: PartsTaskCfg) => JSON.stringify([c.parts, c.tasks, c.panelBody, c.useLearned, c.small, c.bodyDetach, c.useLearned ? c.learned : null, c.minSamples]);
+  if (rulesOf(cur) !== rulesOf(next)) return realignCells(db, actor.id, now);
+  return null;
+}
+
+export type CellCheck = { woId: string; docNo: string; plate: string | null; issues: string[] };
+/**
+ * 칸 스스로 점검(대표 2026-12-14 "매번 수정과 업데이트를 반복할 수 없다"): 진행 중인 테크베이 차마다
+ * 지금 규칙으로 생겨야 하는데 없는 칸, 규칙에 없는 앱만 칸(견적에 없는 파츠 등), 관제만이 많은 차를 찾는다.
+ * 작업 보드 '확인 필요'와 공장장 알림(10분마다, 바뀐 때만)에 쓴다
+ */
+export async function cellChecks(db: Db, now = new Date(), rscOnlyMany = 3): Promise<CellCheck[]> {
+  const cars = await missingRuleCells(db, now);
+  const name = (x: { part: string; process: string }) => `${x.part} ${processLabel(x.process as Process)}`;
+  const out = new Map<string, CellCheck>(
+    cars.map((c) => [
+      c.woId,
+      {
+        woId: c.woId,
+        docNo: c.docNo,
+        plate: c.plate,
+        issues: [
+          ...(c.cells.length ? [`빠진 칸: ${c.cells.map(name).join(", ")}`] : []),
+          ...(c.extra.length ? [`규칙에 없는 칸: ${c.extra.map(name).join(", ")}`] : []),
+          ...(c.startedExtra.length ? [`규칙에 없는데 시작한 칸: ${c.startedExtra.map(name).join(", ")}`] : []),
+        ],
+      },
+    ]),
+  );
+  // 관제만이 많은 차(우리 규칙이 그 작업을 빠뜨렸을 수 있음)
+  const wos = await db
+    .select({ id: workOrder.id, docNo: workOrder.docNo, ro: workOrder.repairOrderId, plate: vehicle.plateNo })
+    .from(workOrder)
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(and(eq(workOrder.mode, "parts"), inArray(workOrder.status, ["planned", "working"])));
+  if (wos.length) {
+    const only = await db.select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process }).from(workStep).where(and(inArray(workStep.workOrderId, wos.map((w) => w.id)), eq(workStep.stat, "rsc_only")));
+    for (const w of wos) {
+      const mine = only.filter((x) => x.wo === w.id);
+      if (mine.length < rscOnlyMany) continue;
+      const c = out.get(w.id) ?? { woId: w.id, docNo: w.docNo, plate: w.plate, issues: [] };
+      c.issues.push(`관제만 ${mine.length}칸: ${mine.map((x) => name({ part: x.part ?? "", process: x.process })).join(", ")}`);
+      out.set(w.id, c);
+    }
+  }
+  return [...out.values()].filter((c) => c.issues.length);
+}
+
+/** 10분마다 공장장에게 알림(같은 내용은 한 번만, 작업자에게는 보내지 않음) */
+export async function cellCheckTick(db: Db, now = new Date()) {
+  if (now.getUTCMinutes() % 10 !== 5) return 0;
+  const list = await cellChecks(db, now);
+  for (const c of list) {
+    const sig = createHash("sha1").update(c.issues.join("|")).digest("hex").slice(0, 10);
+    await notifyRole(db, "plant_manager", `${c.plate ?? c.docNo} 공정 칸 확인 필요 — ${c.issues.join(" / ")}`.slice(0, 300), `cell-check-${c.woId}-${sig}`, `/work/${c.woId}`);
+  }
+  return list.length;
 }
 
 /** 승인 견적 줄의 열쇠 만들기(손상 부위 id 불러옴) */
@@ -379,6 +440,11 @@ export async function missingRuleCells(db: Db, now = new Date()): Promise<Missin
  */
 export async function restoreRuleCells(db: Db, actor: Actor, now = new Date()) {
   mustEdit(actor);
+  return realignCells(db, actor.id, now);
+}
+
+/** 앱만 칸 다시 맞추기 본체(대표 버튼·규칙 바꿀 때 저절로, 대표 2026-12-14 "매번 수정과 업데이트를 반복할 수 없다") */
+async function realignCells(db: Db, actorId: string | null, now: Date) {
   const cars = await missingRuleCells(db, now);
   let n = 0;
   let removed = 0;
@@ -386,7 +452,7 @@ export async function restoreRuleCells(db: Db, actor: Actor, now = new Date()) {
     if (c.extra.length) {
       await db.delete(workStep).where(and(inArray(workStep.id, c.extra.map((x) => x.id)), eq(workStep.rscLocal, true), isNull(workStep.startedAt), isNull(workStep.endedAt)));
       removed += c.extra.length;
-      await writeAudit(db, { actorId: actor.id, action: "work.realign_cells", entityType: "work_order", entityId: c.docNo, after: { removed: c.extra.map((x) => `${x.part} ${processLabel(x.process)}`) } });
+      await writeAudit(db, { actorId, action: "work.realign_cells", entityType: "work_order", entityId: c.docNo, after: { removed: c.extra.map((x) => `${x.part} ${processLabel(x.process)}`) } });
     }
     if (!c.cells.length) {
       if (c.extra.length) await refreshCellStats(db, c.woId);
@@ -398,7 +464,7 @@ export async function restoreRuleCells(db: Db, actor: Actor, now = new Date()) {
       await db.insert(workStep).values({ workOrderId: c.woId, seq: ++seq, process: x.process, part: x.part, lineIds: x.lineIds, stdMinutes: x.stdMinutes, rscLocal: true });
       n++;
     }
-    await writeAudit(db, { actorId: actor.id, action: "work.restore_cells", entityType: "work_order", entityId: c.docNo, after: { cells: c.cells.map((x) => `${x.part} ${processLabel(x.process)}`) } });
+    await writeAudit(db, { actorId, action: "work.restore_cells", entityType: "work_order", entityId: c.docNo, after: { cells: c.cells.map((x) => `${x.part} ${processLabel(x.process)}`) } });
     await refreshCellStats(db, c.woId);
   }
   return { cars: cars.length, cells: n, removed };
