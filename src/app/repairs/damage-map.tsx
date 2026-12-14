@@ -175,6 +175,19 @@ export function SheetLegend({ list }: { list: Damage[] }) {
           {w.name}
         </span>
       ))}
+      {/* 모양 뜻: 색 없이 테두리만(대표 2026-12-15 "색 없이 원 한판 마름모 부분으로") */}
+      <span className="inline-flex items-center gap-1">
+        <svg width={12} height={12} viewBox="-7 -7 14 14" aria-hidden className="shrink-0">
+          <circle r={5.6} fill="none" stroke="#000" strokeWidth={1.3} />
+        </svg>
+        한판
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <svg width={13} height={13} viewBox="-7 -7 14 14" aria-hidden className="shrink-0">
+          <polygon points="0,-6.2 6.2,0 0,6.2 -6.2,0" fill="none" stroke="#000" strokeWidth={1.3} />
+        </svg>
+        부분
+      </span>
     </p>
   );
 }
