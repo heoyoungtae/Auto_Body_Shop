@@ -3,22 +3,14 @@
 // 처음 값은 진단 줄 작업 체크에서(교환 = X, 판금 = W, 도장만·탈부착만은 없음). 부위를 누르면 아래에 교환·판금·없음 단추.
 // 저장 단추와 같이 저장되어 상품화 앱 결과보고서의 교환/판금 칸으로 간다(선택 칸이라 비어도 막지 않음).
 import { useState } from "react";
-import { shownView } from "@/modules/repair/body-map";
 import { ACC_COLOR, ACC_LABEL, ACC_PARTS, ACC_REPAIRS, ACC_SIGN, accSame, accToggle, type AccMark, type AccRepair } from "@/modules/repair/accident-repairs";
-import { CarMap, type MapPin } from "../../repairs/car-map";
+import { AccCar } from "./acc-car";
 
-const EMPTY = "#cfe9d8";
 const FROM_LABEL = { saved: "저장한 값", sp: "상품화 앱 값", suggest: "진단에서 채움", none: "" } as const;
 
 export function AccRow({ list, from, suggested, locked, small, onChange }: { list: AccMark[]; from: keyof typeof FROM_LABEL; suggested: AccMark[]; locked: boolean; small?: boolean; onChange: (l: AccMark[]) => void }) {
   const [pick, setPick] = useState<string | null>(null);
   const markOf = (sp: string) => list.find((m) => m.part === sp)?.repair ?? null;
-  const pins: MapPin[] = ACC_PARTS.flatMap((p) => {
-    const view = shownView(p.ours, null);
-    if (!view) return [];
-    const r = markOf(p.sp);
-    return [{ key: p.sp, part: p.ours, view, cell: 4, color: r ? ACC_COLOR[r] : EMPTY, text: r ? ACC_SIGN[r] : "", title: `${p.label}${r ? ` · ${ACC_LABEL[r]}` : ""}`, onClick: locked ? undefined : () => setPick(p.sp) }];
-  });
   const picked = ACC_PARTS.find((p) => p.sp === pick);
   const changed = from === "suggest" ? !accSame(list, suggested) : false;
   const count = (r: AccRepair) => list.filter((m) => m.repair === r).length;
@@ -46,7 +38,7 @@ export function AccRow({ list, from, suggested, locked, small, onChange }: { lis
         )}
       </div>
       <div onClick={(e) => e.stopPropagation()}>
-        <CarMap label="교환/판금 부위" pins={pins} onPick={(part) => !locked && setPick(ACC_PARTS.find((p) => p.ours === part)?.sp ?? null)} canPick={(part) => ACC_PARTS.some((p) => p.ours === part)} />
+        <AccCar marks={list} picked={pick} locked={locked} onPick={setPick} />
       </div>
       {picked && !locked && (
         <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface-2)] px-3 py-2" role="radiogroup" aria-label={`${picked.label} 교환/판금`}>
