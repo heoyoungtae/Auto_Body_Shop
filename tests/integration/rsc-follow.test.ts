@@ -15,7 +15,7 @@ import { rscDetailOf } from "@/modules/partner/rsc";
 import { runReport } from "@/modules/report/run";
 import { customPeriod } from "@/modules/report/period";
 import { techbayResultMedia } from "@/modules/partner/service";
-import { droppedReport } from "@/modules/repair/parts-task-store";
+import { droppedReport, matchReport, missingRuleCells, restoreRuleCells } from "@/modules/repair/parts-task-store";
 import { storeFile } from "@/modules/platform/storage";
 import { approvedRepair, PNG } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -161,11 +161,11 @@ describe("관제 따라 공정 진행", () => {
     const [named, guess] = await db.insert(workStep).values([
       { workOrderId: wo.id, seq: 1, process: "detach", part: "사이드미러", lineIds: [l.id] },
       { workOrderId: wo.id, seq: 2, process: "putty", part: "사이드미러", lineIds: [l.id] },
-      { workOrderId: wo.id, seq: 3, process: "detach", part: "앞범퍼", lineIds: [], rscTaskId: 301 },
+      { workOrderId: wo.id, seq: 3, process: "detach", part: "가니쉬", lineIds: [], rscTaskId: 301 },
     ]).returning();
     const detail = {
       id: 503, car_number: v.plateNo, status: "in_progress", created_at: "2026-11-08T23:00:00",
-      parts: [{ id: 41, part_type: { name: "앞범퍼" }, assigned_tasks: [{ id: 301, task_type: { name: "탈착" }, status: "대기", started_at: null, work_started_at: null, completed_at: null }] }],
+      parts: [{ id: 41, part_type: { name: "가니쉬" }, assigned_tasks: [{ id: 301, task_type: { name: "탈착" }, status: "대기", started_at: null, work_started_at: null, completed_at: null }] }],
       task_events: [],
       movement_events: [],
     };
@@ -185,6 +185,19 @@ describe("관제 따라 공정 진행", () => {
     expect(rep.kept).toBe(1);
     expect(rep.rows.find((r) => r.kept)).toMatchObject({ part: "사이드미러", process: "detach", lines: ["사이드미러 탈부착"] });
     expect(rep.rows.find((r) => !r.kept)).toMatchObject({ part: "사이드미러", process: "putty", lines: [] });
+    // 관제만: 가니쉬 탈착은 관제에만 있고 우리 규칙(사이드미러 탈부착 줄)으론 안 생김 → 실제 작업 아님(평가 제외)
+    const bumper = [...after.values()].find((x) => x.part === "가니쉬" && x.process === "detach");
+    expect(bumper?.stat).toBe("rsc_only");
+    const m = await matchReport(db, 30, new Date("2026-11-09T05:00:00Z"));
+    expect(m.byProc.detach).toMatchObject({ app: 1, rsc: 1 });
+    expect(m.pairs[0]).toMatchObject({ app: "사이드미러", rsc: "가니쉬", process: "detach", cars: 1 });
+    // 지난 규칙으로 없는 칸(사이드미러 부착) 되살리기 → 앱만
+    const miss = await missingRuleCells(db, new Date("2026-11-09T05:00:00Z"));
+    expect(miss.flatMap((c) => c.cells.map((x) => `${x.part} ${x.process}`))).toContain("사이드미러 assemble");
+    await expect(restoreRuleCells(db, { id: ids.tech1, roles: ["technician"] })).rejects.toThrow();
+    await restoreRuleCells(db, owner(), new Date("2026-11-09T05:00:00Z"));
+    const [asm] = (await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).filter((x) => x.part === "사이드미러" && x.process === "assemble");
+    expect(asm?.rscLocal).toBe(true);
   });
 
   it("파츠×작업: 관제 대기 칸은 작업 중·담당을 비우고, 잡은 사람이 있으면 그 사람으로 따라간다(대표 2026-12-11)", async () => {

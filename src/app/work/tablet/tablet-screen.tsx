@@ -50,6 +50,8 @@ export type TCell = {
   undo: boolean;
   /** app = 앱만(관제에 없음, 보라 삼각형 오른쪽 위) · rsc = 관제만(우리 견적으론 안 생김, 주황 삼각형 왼쪽 위). 대표 2026-12-14 */
   mark?: "app" | "rsc" | null;
+  /** 관제만(실제 작업 아님): 다른 칸의 앞 공정으로 세지 않음 */
+  rscOnly?: boolean;
 };
 export type TCar = {
   id: string;

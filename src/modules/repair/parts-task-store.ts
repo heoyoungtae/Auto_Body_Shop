@@ -9,7 +9,8 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { DEFAULT_AHEAD, type AheadCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, buildCells, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
-import { workKind, type Process } from "./work-rules";
+import { processLabel, workKind, type Process } from "./work-rules";
+import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 
 /** 탈부착으로 볼 수 있는 견적 줄 종류(설정 고르기) */
 export const DETACH_KIND_CHOICES = ["detach", "part"] as const satisfies readonly LineKind[];
@@ -180,9 +181,15 @@ export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg)
   const kindOf = new Map(lines.map((l) => [l.id, workKind(l)]));
   const full = cfg ?? (await loadPartsTask(db));
   const c = full.stats;
+  // 관제만 판단: 관제 칸이 있으면 우리 규칙으로 생길 칸(승인 견적)과 견준다
+  let exp: Set<string> | null = null;
+  if (steps.some((s) => s.rscTaskId != null)) {
+    const [w] = await db.select({ ro: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, woId));
+    if (w) exp = (await expectedCells(db, [w.ro], full)).get(w.ro) ?? null;
+  }
   let n = 0;
   for (const s of steps) {
-    const want = cellStat(s, s.lineIds.map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), c, full.detachKinds);
+    const want = cellStat(s, s.lineIds.map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), c, full.detachKinds, exp);
     if (want.stat === (s.stat ?? null) && want.panels === (s.panels ?? null)) continue;
     await db.update(workStep).set({ stat: want.stat, panels: want.panels }).where(eq(workStep.id, s.id));
     n++;
@@ -190,23 +197,6 @@ export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg)
   return n;
 }
 
-/**
- * 칸마다 그 작업을 이름으로 적은 견적 줄 이름(대표 2026-12-14 앱만 칸 기준). 빈 목록 = 규칙이 짐작으로 넣은 칸
- */
-export async function namedOf(db: Db, cells: { id: string; part: string | null; process: string; lineIds: string[] }[], cfg?: PartsTaskCfg) {
-  const out = new Map<string, string[]>();
-  const ids = [...new Set(cells.flatMap((c) => c.lineIds))];
-  if (!ids.length) return out;
-  cfg ??= await loadPartsTask(db);
-  const lines = await db.select({ id: estimateLine.id, name: estimateLine.name, category: estimateLine.category, laborCode: estimateLine.laborCode, damageId: estimateLine.damageId }).from(estimateLine).where(inArray(estimateLine.id, ids));
-  const keys = await lineKeys(db, lines, cfg.small);
-  const byId = new Map(lines.map((l) => [l.id, l]));
-  for (const c of cells) {
-    const mine = c.lineIds.map((id) => byId.get(id)).filter((l): l is (typeof lines)[number] => !!l);
-    out.set(c.id, namedLines(c, mine, (l) => partOf(keys.get(l.id) ?? "-", cfg!).part).map((l) => l.name));
-  }
-  return out;
-}
 
 /** 수리 건마다 승인 견적으로 생길 칸 열쇠 '파츠|작업'(대표 2026-12-14 관제만 표시). 승인 견적이 없으면 넣지 않음(판단 안 함) */
 export async function expectedCells(db: Db, roIds: string[], cfg?: PartsTaskCfg) {
@@ -270,4 +260,95 @@ export async function droppedReport(db: Db, days = 30, now = new Date()) {
     if (r.lines.length) b.named++;
   }
   return { days, rows, byProc, kept: raw.filter((r) => r.local).length };
+}
+
+export type MatchCar = { docNo: string; plate: string | null; match: number; app: string[]; rsc: string[] };
+/**
+ * 칸 일치 기록(대표 2026-12-14 "우리 앱이 정한 칸과 관제가 정한 칸의 일치 여부를 기록 관리하여 원인 파악과 개선에"):
+ * 관제를 따르는 지시서의 파츠 칸마다 일치(관제 작업과 짝)·앱만(rsc_local)·관제만(구분 rsc_only)을 센다.
+ * 짝 의심 = 같은 차에서 같은 작업이 앱만(파츠 A)·관제만(파츠 B)으로 갈린 것 → 파츠 짝(설정 › 파츠×작업)을 고칠 후보
+ */
+export async function matchReport(db: Db, days = 30, now = new Date()) {
+  const since = new Date(now.getTime() - days * 86_400_000);
+  const wos = await db
+    .select({ id: workOrder.id, docNo: workOrder.docNo, plate: vehicle.plateNo })
+    .from(workOrder)
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(and(eq(workOrder.mode, "parts"), gte(workOrder.updatedAt, since)));
+  const steps = wos.length ? await db.select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, stat: workStep.stat }).from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id))) : [];
+  const byProc: Record<string, { match: number; app: number; rsc: number }> = {};
+  const pairs = new Map<string, { app: string; rsc: string; process: string; cars: number }>();
+  const cars: MatchCar[] = [];
+  for (const w of wos) {
+    const mine = steps.filter((x) => x.wo === w.id && x.part && PART_TASKS.includes(x.process as Process));
+    if (!mine.some((x) => x.rscTaskId != null || x.rscLocal)) continue; // 관제를 따르지 않는 차
+    const car: MatchCar = { docNo: w.docNo, plate: w.plate, match: 0, app: [], rsc: [] };
+    for (const x of mine) {
+      const b = (byProc[x.process] ??= { match: 0, app: 0, rsc: 0 });
+      const name = `${x.part} ${x.process}`;
+      if (x.rscLocal) { b.app++; car.app.push(name); }
+      else if (x.stat === "rsc_only") { b.rsc++; car.rsc.push(name); }
+      else if (x.rscTaskId != null) { b.match++; car.match++; }
+    }
+    const seen = new Set<string>();
+    for (const a of mine.filter((x) => x.rscLocal))
+      for (const r of mine.filter((x) => x.stat === "rsc_only" && x.process === a.process && x.part !== a.part)) {
+        const k = `${a.part}|${r.part}|${a.process}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const p = pairs.get(k) ?? { app: a.part!, rsc: r.part!, process: a.process, cars: 0 };
+        p.cars++;
+        pairs.set(k, p);
+      }
+    cars.push(car);
+  }
+  return { days, cars, byProc, pairs: [...pairs.values()].sort((a, b) => b.cars - a.cars) };
+}
+
+export type MissingCar = { woId: string; docNo: string; plate: string | null; cells: { part: string; process: Process; lineIds: string[]; stdMinutes: number }[] };
+/**
+ * 지난 규칙으로 지워진 우리 칸 찾기(대표 2026-12-14 빈틈 점검 "이미 지워진 칸"): 진행 중인 테크베이 차만,
+ * 승인 견적에 우리 규칙을 돌려 생길 파츠 칸 가운데 지금 없는 칸. 끝난 차는 보지 않는다
+ */
+export async function missingRuleCells(db: Db, now = new Date()): Promise<MissingCar[]> {
+  const wos = await db
+    .select({ id: workOrder.id, docNo: workOrder.docNo, ro: workOrder.repairOrderId, est: workOrder.estimateId, plate: vehicle.plateNo })
+    .from(workOrder)
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(and(eq(workOrder.mode, "parts"), inArray(workOrder.status, ["planned", "working"])));
+  const tb = await followedRoIds(db, wos.map((w) => w.ro), now);
+  const mine = wos.filter((w) => tb.has(w.ro) && w.est);
+  if (!mine.length) return [];
+  const cfg = await loadPartsTask(db);
+  const lines = await db.select().from(estimateLine).where(and(inArray(estimateLine.estimateId, mine.map((w) => w.est!)), eq(estimateLine.approved, true)));
+  const keys = await lineKeys(db, lines, cfg.small);
+  const steps = await db.select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process }).from(workStep).where(inArray(workStep.workOrderId, mine.map((w) => w.id)));
+  const out: MissingCar[] = [];
+  for (const w of mine) {
+    const have = new Set(steps.filter((x) => x.wo === w.id).map((x) => cellKey(x.part, x.process)));
+    const drafts = buildCells(lines.filter((l) => l.estimateId === w.est).map((l) => ({ ...l, key: keys.get(l.id) ?? "-" })), cfg);
+    const cells = drafts.filter((d) => d.part && PART_TASKS.includes(d.process) && !have.has(cellKey(d.part, d.process))).map((d) => ({ part: d.part!, process: d.process, lineIds: d.lineIds, stdMinutes: d.stdMinutes }));
+    if (cells.length) out.push({ woId: w.id, docNo: w.docNo, plate: w.plate, cells });
+  }
+  return out;
+}
+
+/** 지워진 우리 칸 되살리기: 앱만 칸으로 더한다(관제에 같은 작업이 생기면 관제 읽을 때 이어짐). 대표만 */
+export async function restoreRuleCells(db: Db, actor: Actor, now = new Date()) {
+  mustEdit(actor);
+  const cars = await missingRuleCells(db, now);
+  let n = 0;
+  for (const c of cars) {
+    const [m] = await db.select({ seq: workStep.seq }).from(workStep).where(eq(workStep.workOrderId, c.woId)).orderBy(desc(workStep.seq)).limit(1);
+    let seq = m?.seq ?? 0;
+    for (const x of c.cells) {
+      await db.insert(workStep).values({ workOrderId: c.woId, seq: ++seq, process: x.process, part: x.part, lineIds: x.lineIds, stdMinutes: x.stdMinutes, rscLocal: true });
+      n++;
+    }
+    await writeAudit(db, { actorId: actor.id, action: "work.restore_cells", entityType: "work_order", entityId: c.docNo, after: { cells: c.cells.map((x) => `${x.part} ${processLabel(x.process)}`) } });
+    await refreshCellStats(db, c.woId);
+  }
+  return { cars: cars.length, cells: n };
 }

@@ -284,13 +284,16 @@ function Cell({
   const label = `${part} ${processLabel(c.process)} ${who ?? ""}`;
   const body = (
     <>
+      {/* 앱만(보라, 오른쪽 위)·관제만(하늘색, 왼쪽 위) 삼각형 — 태블릿·휴대폰과 같게(대표 2026-12-14) */}
+      {c.mark === "app" && <span aria-label="앱만" className="pointer-events-none absolute right-0 top-0 size-0" style={{ borderTop: "11px solid #a78bfa", borderLeft: "11px solid transparent" }} />}
+      {c.mark === "rsc" && <span aria-label="관제만" className="pointer-events-none absolute left-0 top-0 size-0" style={{ borderTop: "11px solid #22d3ee", borderRight: "11px solid transparent" }} />}
       {big && <span className="text-[17px] font-extrabold leading-none tabular-nums" style={{ color: bigColor }}>{big}</span>}
       {/* 이름은 타원 없이 글씨만(대표 2026-12-11 "타원이 가독성 떨어짐") */}
       {who && <span className="min-w-0 truncate text-sm font-semibold">{who}</span>}
     </>
   );
   const cls =
-    "flex h-9 w-full min-w-0 items-center justify-center gap-2 overflow-hidden rounded-lg px-1 data-[hit='1']:ring-2 data-[hit='1']:ring-[var(--warn)] data-[hit='0']:opacity-40";
+    "relative flex h-9 w-full min-w-0 items-center justify-center gap-2 overflow-hidden rounded-lg px-1 data-[hit='1']:ring-2 data-[hit='1']:ring-[var(--warn)] data-[hit='0']:opacity-40";
   // 공장장·대표·끝낸 작업자 본인: 끝난 칸 길게 눌러 끝 되돌리기(대표 2026-12-13). 관제 차는 관제가 원본이라 뺌
   if (reopen && c.endedAt && !car.rsc)
     return (

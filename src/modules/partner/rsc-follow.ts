@@ -18,13 +18,13 @@ import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
 import { RscError, RscLoginBlocked, RscShapeError, type RscDetail } from "./rsc";
 import { pickRscCar, planFollow, type FollowStep } from "./rsc-follow-rules";
-import { planFollowParts, rscNameOfProc, rscProc } from "@/modules/repair/parts-task";
+import { cellKey, planFollowParts, rscNameOfProc, rscProc } from "@/modules/repair/parts-task";
 import { followBackfilled, followCache, followMissing, followOpts, followState, techbayRoIds, type FollowCache, type FollowOpts, type FollowState, type MissingCar } from "./rsc-follow-state";
 import { createHash } from "node:crypto";
 import { loadSync, workNow } from "./sync-timing";
 import { isDue } from "./sync-timing-rules";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
-import { loadPartsTask, namedOf, refreshCellStats } from "@/modules/repair/parts-task-store";
+import { expectedCells, loadPartsTask, refreshCellStats } from "@/modules/repair/parts-task-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems } from "./rsc-pair";
 import { fillPhotoTimes, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
@@ -210,16 +210,29 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   }
   const before: Record<string, unknown> = {};
   let seq = Math.max(0, ...steps.map((s) => s.seq));
-  // 관제에 없는 우리 칸(시작 전): 견적 줄 이름에 그 작업이 적혀 있으면 지우지 않고 앱만 칸으로 남긴다(대표 2026-12-14, 설정 › 작업·검사 기준 › 파츠×작업)
-  const ptCfg = drops.length ? await loadPartsTask(db) : null;
-  const named = ptCfg?.appOnly ? await namedOf(db, steps.filter((x) => drops.includes(x.id)), ptCfg) : new Map<string, string[]>();
+  // 관제에 없는 우리 칸(대표 2026-12-14 "우리 앱이 네 가지로 만든 칸은 실제 작업"): 지우지 않고 앱만 칸으로 남긴다(관제로 안 보냄).
+  // 우리 규칙으로 생길 칸이 아닌 것(예전에 관제에서 들어왔던 칸)만 지운다. 설정 › 작업·검사 기준 › 파츠×작업 '관제에 없는 우리 칸'
+  const ptCfg = await loadPartsTask(db);
+  const taskIds = new Set(tasks.map((t) => t.id));
+  // 관제에서 짝지은 작업이 지워진 칸(시작·끝난 칸 포함): 짝을 풀고 우리 규칙 칸이면 앱만으로, 공장장에게 한 번 알린다
+  const dead = unknown.length || !tasks.length ? [] : steps.filter((x) => x.rscTaskId != null && !taskIds.has(x.rscTaskId));
+  const exp = drops.length || dead.length ? ((await expectedCells(db, [car.roId], ptCfg)).get(car.roId) ?? null) : null;
+  const ours = (x: { part: string | null; process: string }) => !exp || exp.has(cellKey(x.part, x.process));
+  for (const x of dead) {
+    if (drops.includes(x.id) && !(ptCfg.appOnly && ours(x))) continue; // 아래에서 지움
+    const local = ptCfg.appOnly && ours(x);
+    await db.update(workStep).set({ rscTaskId: null, rscLocal: local }).where(eq(workStep.id, x.id));
+    x.rscTaskId = null;
+    x.rscLocal = local;
+    changed.push({ unlinked: `${x.part} ${x.process}`, local });
+  }
+  if (dead.length) await notifyRole(db, "plant_manager", `관제에서 ${car.plate} 차의 작업 ${dead.length}개가 지워졌습니다(${dead.map((x) => `${x.part ?? ""} ${x.process}`).join(", ").slice(0, 120)}). 우리 규칙 칸은 앱만으로 남겼습니다`, `rsc-dead-${car.woId}-${now.toISOString().slice(0, 10)}`, `/work/${car.woId}`);
   for (const id of drops) {
     const s = steps.find((x) => x.id === id)!;
-    const names = named.get(id) ?? [];
-    if (names.length) {
+    if (ptCfg.appOnly && ours(s)) {
       if (s.rscLocal) continue;
       await db.update(workStep).set({ rscLocal: true }).where(eq(workStep.id, id));
-      changed.push({ local: `${s.part} ${s.process}`, lines: names.slice(0, 3) });
+      changed.push({ local: `${s.part} ${s.process}` });
       continue;
     }
     await db.delete(workStep).where(eq(workStep.id, id));

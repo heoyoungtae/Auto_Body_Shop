@@ -269,6 +269,19 @@ export async function convertPartsAction() {
   );
 }
 
+/** 지난 규칙으로 지워진 우리 칸 되살리기(앱만, 대표 2026-12-14) */
+export async function restoreCellsAction() {
+  const user = await requireUser();
+  const { restoreRuleCells } = await import("@/modules/repair/parts-task-store");
+  await run(
+    "parts",
+    async () => {
+      await restoreRuleCells(await getDb(), user);
+    },
+    "지워진 칸을 앱만 칸으로 되살렸습니다",
+  );
+}
+
 export async function revertPartsAction() {
   const user = await requireUser();
   await run(

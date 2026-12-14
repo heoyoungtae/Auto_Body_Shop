@@ -43,6 +43,8 @@ export type BoardCell = {
   rscPart?: number | null;
   /** 그 관제 파츠가 맡은 요청 글(짧게). 같은 이름 파츠가 여럿일 때 줄 옆에 보인다 */
   rscTag?: string | null;
+  /** app = 앱만(관제에 없는 우리 칸), rsc = 관제만(실제 작업 아님). 테크베이 차만(대표 2026-12-14) */
+  mark?: "app" | "rsc" | null;
 };
 export type BoardCar = {
   id: string;
@@ -171,7 +173,8 @@ async function boardCars(db: Db, wos: WoRow[], now: Date, keepOrder = false): Pr
         startedAt: s.startedAt,
         endedAt: s.endedAt,
         rscAuto: s.rscAuto,
-        ...rp.of(s.rscTaskId),
+        mark: !rsc.has(w.roId) ? null : s.rscLocal ? ("app" as const) : s.stat === "rsc_only" ? ("rsc" as const) : null,
+        ...rp.ofCell(s),
       })),
   }));
 }

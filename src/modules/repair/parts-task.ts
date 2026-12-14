@@ -178,13 +178,14 @@ export const DEFAULT_AHEAD: AheadCfg = {
 };
 export type AheadItem<T> = { cell: T; started: boolean; block: boolean };
 /** 이 칸을 시작하기 전에 남은 앞 공정(같은 파츠 줄의 칸만 넘길 것). block = 기준이 막으라고 한 칸 */
-export function aheadOf<T extends { id: string; process: string; startedAt?: unknown; endedAt?: unknown; state?: string }>(cfg: AheadCfg, row: (T | null)[], target: T): AheadItem<T>[] {
+export function aheadOf<T extends { id: string; process: string; startedAt?: unknown; endedAt?: unknown; state?: string; stat?: string | null; rscOnly?: boolean }>(cfg: AheadCfg, row: (T | null)[], target: T): AheadItem<T>[] {
   if (!cfg.on) return [];
   const need = cfg.need[target.process] ?? [];
   const started = (c: T) => (c.state ? c.state === "now" : !!c.startedAt);
   const done = (c: T) => (c.state ? c.state === "done" : !!c.endedAt);
   return row
-    .filter((c): c is T => !!c && c.id !== target.id && need.includes(c.process as Process) && !done(c))
+    // 관제만 칸은 실제 작업이 아니라 다른 칸의 앞 공정으로 세지 않는다(대표 2026-12-14). 관제만 칸 자신은 앞 공정을 기다린다
+    .filter((c): c is T => !!c && c.id !== target.id && need.includes(c.process as Process) && !done(c) && c.stat !== "rsc_only" && !c.rscOnly)
     .sort((a, b) => PART_TASKS.indexOf(a.process as Process) - PART_TASKS.indexOf(b.process as Process))
     .map((c) => ({ cell: c, started: started(c), block: started(c) ? cfg.started === "block" : cfg.unstarted === "block" }));
 }
@@ -386,10 +387,7 @@ export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events:
   if (allDone && lastEnd)
     for (const c of cells.filter((x) => !x.part && (x.process === "outsource" || x.process === "calibrate") && !x.endedAt))
       ups.push({ id: c.id, part: null, process: c.process as Process, rsc: "관제 작업 모두 끝", start: c.startedAt ?? new Date(lastEnd), end: new Date(lastEnd), worker: null, auto: true, minutes: 0 });
-  // 앱만 칸(대표 2026-12-14): 관제가 모두 끝났는데 남았으면 함께 끝(작업자 미상, 평가에서 뺌)
-  if (allDone && lastEnd)
-    for (const c of cells.filter((x) => x.rscLocal && !x.endedAt && !used.has(x.id)))
-      ups.push({ id: c.id, part: c.part, process: c.process as Process, rsc: "관제 작업 모두 끝(앱만 칸)", start: c.startedAt ?? new Date(lastEnd), end: new Date(lastEnd), worker: null, auto: true, minutes: 0 });
+  // 앱만 칸은 실제 작업이라 관제가 끝나도 저절로 끝내지 않는다(대표 2026-12-14). 남으면 상품화 완료 창에서 알림
   return { ups, drops, links };
 }
 
@@ -470,9 +468,12 @@ const isBody = (p: string | null) => p === BODY_PART || p === WHOLE_CAR;
  * - 차체(차량전체) 탈착·부착 = follow: 파츠 탈부착과 함께 하는 일이라 진행만 보고 평가·통계에서 뺀다
  * - 차체 샌딩·조색/도장 = common: 여러 판을 한 번에 → 판 수(도장 작업항목 수, 최소 1)로 판당 시간. 떼어낸 부품 칸은 개별 그대로
  * - 테크베이 칸(관제 번호 있음)의 파츠 탈착·부착인데 견적 줄에 탈부착이 없으면 rsc_only(공장장이 '실제로 뗌' 하면 보통)
+ * - 관제 칸인데 우리 규칙으로 생길 칸이 아니면(expected 에 없음) rsc_only(대표 2026-12-14 관제만)
  */
-export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, detachKinds: readonly LineKind[] = DEFAULT_PARTS_TASK.detachKinds): { stat: CellStat | null; panels: number | null } {
+export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, detachKinds: readonly LineKind[] = DEFAULT_PARTS_TASK.detachKinds, expected?: ReadonlySet<string> | null): { stat: CellStat | null; panels: number | null } {
   const detachLike = c.process === "detach" || c.process === "assemble";
+  // 관제만(대표 2026-12-14 "공정 칸에서 관제만을 빼면 실제 작업"): 관제에서 들어왔고 우리 규칙(견적+네 가지)으로는 생기지 않을 칸 → 평가·통계에서 뺌
+  if (c.rscTaskId != null && !c.statFixed && cfg.rscOnly && expected && !expected.has(cellKey(c.part, c.process))) return { stat: "rsc_only", panels: null };
   if (isBody(c.part)) {
     if (detachLike && cfg.follow) return { stat: "follow", panels: null };
     if ((c.process === "putty" || c.process === "paint") && cfg.common) return { stat: "common", panels: Math.max(1, kinds.filter((k) => k === "paint").length) };

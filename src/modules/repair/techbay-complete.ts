@@ -49,7 +49,8 @@ async function leftCells(db: Db, roId: string, actor: Actor, blockers: string[],
       .where(and(eq(workOrder.repairOrderId, roId), isNull(workStep.endedAt), isNull(workStep.waitParts)))
   )
     .map((r) => r.s)
-    .filter((s) => isPartTask(s.process));
+    // 관제만 칸은 실제 작업이 아니라 남은 칸으로 세지 않는다(관제가 출고 때 끝냄). 앱만 칸은 실제 작업이라 센다(대표 2026-12-14)
+    .filter((s) => isPartTask(s.process) && s.stat !== "rsc_only");
   const finish: Step[] = [];
   if (!open.length) return { finish };
   const ahead = (await loadPartsTask(db)).ahead;

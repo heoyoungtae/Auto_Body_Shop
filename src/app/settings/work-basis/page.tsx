@@ -29,10 +29,10 @@ import { eq } from "drizzle-orm";
 import { workOrder } from "@/db/schema";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
-import { droppedReport, loadPartsTask } from "@/modules/repair/parts-task-store";
+import { droppedReport, loadPartsTask, matchReport, missingRuleCells } from "@/modules/repair/parts-task-store";
 import { backupCount, convertState } from "@/modules/repair/parts-convert";
 import { PartsTaskCard } from "./parts-task-card";
-import { DroppedCard } from "./dropped-card";
+import { MatchCard } from "./dropped-card";
 import { NoRepairCard } from "./no-repair-card";
 import { loadNoRepairConfig } from "@/modules/repair/no-repair";
 import { loadPartsOutConfig } from "@/modules/repair/parts-out";
@@ -954,7 +954,7 @@ async function PartsTab({
       .where(eq(workOrder.mode, "steps"))
       .then((r) => r.length),
   ]);
-  const dropped = await droppedReport(db);
+  const [dropped, match, missing] = await Promise.all([droppedReport(db), matchReport(db), missingRuleCells(db)]);
   return (
     <div className="space-y-4">
       <PartsTaskCard
@@ -965,7 +965,7 @@ async function PartsTab({
         backups={backups}
         left={left}
       />
-      <DroppedCard r={dropped} />
+      <MatchCard m={match} d={dropped} missing={missing} canEdit={canEdit} />
     </div>
   );
 }

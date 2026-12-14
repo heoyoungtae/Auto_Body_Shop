@@ -1,58 +1,121 @@
-// 관제가 지운 칸 보고서(읽기만, 대표 2026-12-14 "정확도와 신뢰도 검증은 되었나?"). 관제 따라가기가 지운 우리 칸과 앱만으로 남긴 칸.
+// 칸 일치 기록(대표 2026-12-14 "우리 앱이 정한 칸과 관제가 정한 칸의 일치 여부를 기록 관리하여 원인 파악과 개선에"). 읽기만.
+// 일치 = 관제 작업과 짝, 앱만 = 우리 규칙 칸인데 관제에 없음(보라), 관제만 = 관제에만 있음(하늘색, 실제 작업 아님). 짝 의심·지운 칸 기록.
 import { PART_TASKS } from "@/modules/repair/parts-task";
-import type { DroppedRow } from "@/modules/repair/parts-task-store";
+import type { DroppedRow, MatchCar, MissingCar } from "@/modules/repair/parts-task-store";
+import { SubmitButton } from "../../_submit";
+import { restoreCellsAction } from "./actions";
 import { processLabel } from "@/modules/repair/work-rules";
 import { seoulDateTime } from "@/modules/platform/time";
 import { Card } from "../../_ui";
 
-export function DroppedCard({ r }: { r: { days: number; rows: DroppedRow[]; byProc: Record<string, { all: number; named: number }>; kept: number } }) {
-  const drops = r.rows.filter((x) => !x.kept);
-  const named = drops.filter((x) => x.lines.length).length;
-  const procs = PART_TASKS.filter((p) => r.byProc[p]);
+const cellName = (s: string) => {
+  const i = s.lastIndexOf(" ");
+  return `${s.slice(0, i)} ${processLabel(s.slice(i + 1))}`;
+};
+
+export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; canEdit: boolean; m: { days: number; cars: MatchCar[]; byProc: Record<string, { match: number; app: number; rsc: number }>; pairs: { app: string; rsc: string; process: string; cars: number }[] }; d: { rows: DroppedRow[] } }) {
+  const procs = PART_TASKS.filter((p) => m.byProc[p]);
+  const sum = procs.reduce((a, p) => ({ match: a.match + m.byProc[p].match, app: a.app + m.byProc[p].app, rsc: a.rsc + m.byProc[p].rsc }), { match: 0, app: 0, rsc: 0 });
+  const all = sum.match + sum.app + sum.rsc;
+  const pct = (n: number) => (all ? `${Math.round((n / all) * 100)}%` : "-");
+  const odd = m.cars.filter((c) => c.app.length || c.rsc.length);
   return (
-    <Card id="rsc-dropped" title={`관제가 지운 칸 (최근 ${r.days}일)`} help={{ kind: "panel", id: "set.wbDropped" }}>
+    <Card id="rsc-match" title={`칸 일치 기록 (최근 ${m.days}일, 테크베이 차 ${m.cars.length}대)`} help={{ kind: "panel", id: "set.wbMatch" }}>
       <p className="text-sm">
-        지운 칸 <b>{drops.length}</b> · 그중 견적에 이름이 적힌 칸 <b>{named}</b> · 앱만으로 남긴 칸 <b>{r.kept}</b>
+        일치 <b>{sum.match}</b> ({pct(sum.match)}) · <span style={{ color: "#a78bfa" }}>◥</span> 앱만 <b>{sum.app}</b> ({pct(sum.app)}) · <span style={{ color: "#22d3ee" }}>◤</span> 관제만 <b>{sum.rsc}</b> ({pct(sum.rsc)})
       </p>
       {procs.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-2 text-sm">
-          {procs.map((p) => (
-            <span key={p} className="rounded-md border border-[var(--line)] px-2 py-0.5">
-              {processLabel(p)} {r.byProc[p].all}
-              {r.byProc[p].named > 0 && <span className="text-[var(--muted)]"> (이름 {r.byProc[p].named})</span>}
-            </span>
-          ))}
-        </div>
-      )}
-      {r.rows.length > 0 ? (
-        <div className="mt-3 max-h-96 overflow-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-[var(--muted)]">
-                <th className="py-1 pr-2 font-medium">때</th>
-                <th className="py-1 pr-2 font-medium">차</th>
-                <th className="py-1 pr-2 font-medium">칸</th>
-                <th className="py-1 pr-2 font-medium">처리</th>
-                <th className="py-1 font-medium">견적에 적힌 줄</th>
+        <table className="mt-2 w-full text-sm">
+          <thead>
+            <tr className="text-left text-[var(--muted)]">
+              <th className="py-1 pr-2 font-medium">작업</th>
+              <th className="py-1 pr-2 font-medium">일치</th>
+              <th className="py-1 pr-2 font-medium">앱만</th>
+              <th className="py-1 font-medium">관제만</th>
+            </tr>
+          </thead>
+          <tbody>
+            {procs.map((p) => (
+              <tr key={p} className="border-t border-[var(--line)] even:bg-[var(--zebra)]">
+                <td className="py-1 pr-2">{processLabel(p)}</td>
+                <td className="py-1 pr-2 tabular-nums">{m.byProc[p].match}</td>
+                <td className="py-1 pr-2 tabular-nums">{m.byProc[p].app}</td>
+                <td className="py-1 tabular-nums">{m.byProc[p].rsc}</td>
               </tr>
-            </thead>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <h3 className="mt-4 text-sm font-semibold">짝 의심 (같은 작업이 앱만·관제만으로 갈림)</h3>
+      {m.pairs.length ? (
+        <ul className="mt-1 space-y-0.5 text-sm">
+          {m.pairs.slice(0, 30).map((p, i) => (
+            <li key={i}>
+              {processLabel(p.process)}: 우리 <b>{p.app}</b> ↔ 관제 <b>{p.rsc}</b> · {p.cars}대 <span className="text-[var(--muted)]">→ 위 '견적 줄 → 관제 파츠' 짝을 확인</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-[var(--muted)]">없습니다.</p>
+      )}
+      <h3 className="mt-4 text-sm font-semibold">어긋난 차 ({odd.length}대)</h3>
+      {odd.length ? (
+        <div className="mt-1 max-h-72 overflow-auto">
+          <table className="w-full text-sm">
             <tbody>
-              {r.rows.slice(0, 300).map((x, i) => (
-                <tr key={i} className="border-t border-[var(--line)] even:bg-[var(--zebra)]">
-                  <td className="whitespace-nowrap py-1 pr-2 tabular-nums">{seoulDateTime(x.at).slice(5, 16)}</td>
-                  <td className="whitespace-nowrap py-1 pr-2">{x.plate ?? x.docNo}</td>
-                  <td className="whitespace-nowrap py-1 pr-2">
-                    {x.part} {processLabel(x.process)}
-                  </td>
-                  <td className="whitespace-nowrap py-1 pr-2">{x.kept ? "앱만으로 남김" : "지움"}</td>
-                  <td className="py-1 text-[var(--muted)]">{x.lines.join(", ") || "없음(규칙이 넣은 칸)"}</td>
+              {odd.slice(0, 200).map((c) => (
+                <tr key={c.docNo} className="border-t border-[var(--line)] align-top even:bg-[var(--zebra)]">
+                  <td className="whitespace-nowrap py-1 pr-2">{c.plate ?? c.docNo}</td>
+                  <td className="py-1 pr-2 text-[var(--muted)]">일치 {c.match}</td>
+                  <td className="py-1 pr-2">{c.app.length ? `앱만: ${c.app.map(cellName).join(", ")}` : ""}</td>
+                  <td className="py-1">{c.rsc.length ? `관제만: ${c.rsc.map(cellName).join(", ")}` : ""}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : (
-        <p className="mt-2 text-sm text-[var(--muted)]">이 기간에 관제가 지운 칸이 없습니다.</p>
+        <p className="mt-1 text-sm text-[var(--muted)]">없습니다.</p>
+      )}
+      <h3 className="mt-4 text-sm font-semibold">지난 규칙으로 지워진 칸 (진행 중인 차 {missing.length}대)</h3>
+      {missing.length ? (
+        <>
+          <ul className="mt-1 max-h-48 space-y-0.5 overflow-auto text-sm">
+            {missing.map((c) => (
+              <li key={c.woId}>
+                {c.plate ?? c.docNo}: {c.cells.map((x) => `${x.part} ${processLabel(x.process)}`).join(", ")}
+              </li>
+            ))}
+          </ul>
+          {canEdit && (
+            <form action={restoreCellsAction} className="mt-2">
+              <SubmitButton>앱만 칸으로 되살리기 ({missing.reduce((a, c) => a + c.cells.length, 0)}칸)</SubmitButton>
+            </form>
+          )}
+        </>
+      ) : (
+        <p className="mt-1 text-sm text-[var(--muted)]">없습니다.</p>
+      )}
+      <h3 className="mt-4 text-sm font-semibold">관제에 없어 정리한 칸 ({d.rows.length})</h3>
+      {d.rows.length ? (
+        <div className="mt-1 max-h-72 overflow-auto">
+          <table className="w-full text-sm">
+            <tbody>
+              {d.rows.slice(0, 300).map((x, i) => (
+                <tr key={i} className="border-t border-[var(--line)] even:bg-[var(--zebra)]">
+                  <td className="whitespace-nowrap py-1 pr-2 tabular-nums">{seoulDateTime(x.at).slice(5, 16)}</td>
+                  <td className="whitespace-nowrap py-1 pr-2">{x.plate ?? x.docNo}</td>
+                  <td className="whitespace-nowrap py-1 pr-2">
+                    {x.part} {processLabel(x.process)}
+                  </td>
+                  <td className="py-1">{x.kept ? "앱만으로 남김" : "지움"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="mt-1 text-sm text-[var(--muted)]">없습니다.</p>
       )}
     </Card>
   );

@@ -223,7 +223,7 @@ describe("파츠×작업", () => {
     expect(cellKey("차량전체", "paint")).toBe(cellKey("차체", "paint"));
   });
 
-  it("앱만 칸은 관제 작업이 모두 끝나면 함께 끝(작업자 미상)", () => {
+  it("앱만 칸은 관제 작업이 모두 끝나도 저절로 끝내지 않는다(실제 작업, 대표 2026-12-14)", () => {
     const t1 = new Date("2026-12-01T02:00:00Z");
     const cells = [
       { id: "c1", process: "detach", part: "앞범퍼", startedAt: null, endedAt: null, assignee: null },
@@ -232,7 +232,7 @@ describe("파츠×작업", () => {
     const tasks = [{ id: 1, partName: "앞범퍼", name: "탈착", status: "완료", startedAt: t1, workStartedAt: t1, completedAt: t1 }];
     const { ups, drops } = planFollowParts(cells, tasks, []);
     expect(drops).toEqual(["m"]);
-    expect(ups.find((u) => u.id === "m")).toMatchObject({ auto: true, end: t1 });
+    expect(ups.find((u) => u.id === "m")).toBeUndefined();
   });
 
   it("한 줄 요약: 파츠마다 지금(없으면 다음) 작업", () => {
