@@ -26,17 +26,19 @@ const fileUrl = (p: string) => `/api/files/${p}`;
 
 /** 사진 딱지(대표 2026-12-14 "사진/동영상 썸네일 위에 공정 배지"): 공정마다 색, 휴대폰 작은 칸은 짧은 이름 */
 const TAG_TONE: Record<Stage, string> = { intake: "#475569", close: "#475569", detach: "#7c3aed", parts: "#475569", sheet: "#c2410c", putty: "#a16207", paint: "#1d4ed8", assemble: "#15803d", work: "#475569", inspect: "#0f766e" };
+/** 딱지 이름 = 작업 보드 열 제목과 같은 공정명(대표 2026-12-14 "진단, 공정명으로"), 휴대폰 작은 칸은 더 짧게 */
+const TAG_NAME: Partial<Record<Stage, string>> = { paint: "도장" };
 const TAG_SHORT: Partial<Record<Stage, string>> = { paint: "도장", inspect: "검사", work: "작업" };
 export type PhotoTag = { stage: Stage; sure: boolean };
 /** 확실한 공정(찍는 순간 하던 공정·직원이 고침·그 공정 칸에서 올림) = 색 바탕, 찍은 시각으로 맞춘 공정 = 검은 바탕 점선 테두리 */
 function TagBadge({ tag, small }: { tag: PhotoTag; small?: boolean }) {
   const tone = TAG_TONE[tag.stage];
-  const label = small ? (TAG_SHORT[tag.stage] ?? STAGES[tag.stage]) : STAGES[tag.stage];
+  const label = small ? (TAG_SHORT[tag.stage] ?? STAGES[tag.stage]) : (TAG_NAME[tag.stage] ?? STAGES[tag.stage]);
   return (
     <span
       className={`absolute left-1 top-1 rounded font-bold leading-[15px] text-white ${small ? "px-[3px] text-[10px]" : "px-1 text-[11px]"}`}
       style={tag.sure ? { background: tone } : { background: "rgba(0,0,0,.72)", outline: `1.5px dashed ${tone === "#475569" ? "#cbd5e1" : tone}`, outlineOffset: -1.5 }}
-      title={tag.sure ? `${STAGES[tag.stage]}(찍을 때 하던 공정)` : `${STAGES[tag.stage]}(찍은 시각으로 맞춘 공정)`}
+      title={tag.sure ? `${label}(찍을 때 하던 공정)` : `${label}(찍은 시각으로 맞춘 공정)`}
     >
       {label}
     </span>
@@ -661,7 +663,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
             <span className="flex-1 truncate">
               {bigItem.content} · {big!.i + 1}/{bigItem.media.length} {(() => {
                 const t = tagOf(bigMedia);
-                return t ? `· ${STAGES[t.stage]}${t.sure ? "" : "(찍은 시각으로 맞춤)"} ` : "";
+                return t ? `· ${TAG_NAME[t.stage] ?? STAGES[t.stage]}${t.sure ? "" : "(찍은 시각으로 맞춤)"} ` : "";
               })()}{bigMedia.src === "sp" ? "· 상품화 앱에서 받음" : bigMedia.by && names[bigMedia.by] ? `· ${names[bigMedia.by]}` : ""}
             </span>
             {/* 누가 빼나 = 설정 › 작업장 태블릿 '사진 빼기'. 상품화 완료·출고 차는 아무도 못 뺌 */}
