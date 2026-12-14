@@ -4,7 +4,7 @@
 // 저장 단추는 그냥 '저장'(다시 열어 이어서 넣고 또 저장). 결과를 골랐는데 사진·동영상이 없으면 노란 경고(상품화 완료가 막힘).
 // 창은 × 또는 창 밖을 누르면 닫힘(대표 2026-12-10). 사진은 닫아도 이미 올라가 있다.
 // 이름(대표 2026-12-11): 테크베이 차 = 결과 보고서 + '상품화 완료', 일반 차 = 수리 보고서 + '최종 검사'. 두 단추 모두 최종 검사자를 골라 합격 기록을 남긴다(작업 공정 화면에서만).
-import { isStage, STAGES } from "@/modules/repair/photo-stage";
+import { isStage, STAGES, type Stage } from "@/modules/repair/photo-stage";
 import { mayDropMedia, shortModel, mayCompleteSp } from "@/modules/repair/tablet-rules";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBackClose } from "@/app/_back-close";
@@ -23,6 +23,25 @@ const accMarksText = (l: readonly AccMark[]) => (l.length ? l.map((m) => `${accL
 import { plateResolveAction, reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportQcAction, reportQcInfoAction, reportRetryAction, reportSaveAction, reportSyncAction, type QcInfo } from "./actions";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
+
+/** 사진 딱지(대표 2026-12-14 "사진/동영상 썸네일 위에 공정 배지"): 공정마다 색, 휴대폰 작은 칸은 짧은 이름 */
+const TAG_TONE: Record<Stage, string> = { intake: "#475569", close: "#475569", detach: "#7c3aed", parts: "#475569", sheet: "#c2410c", putty: "#a16207", paint: "#1d4ed8", assemble: "#15803d", work: "#475569", inspect: "#0f766e" };
+const TAG_SHORT: Partial<Record<Stage, string>> = { paint: "도장", inspect: "검사", work: "작업" };
+export type PhotoTag = { stage: Stage; sure: boolean };
+/** 확실한 공정(찍는 순간 하던 공정·직원이 고침·그 공정 칸에서 올림) = 색 바탕, 찍은 시각으로 맞춘 공정 = 검은 바탕 점선 테두리 */
+function TagBadge({ tag, small }: { tag: PhotoTag; small?: boolean }) {
+  const tone = TAG_TONE[tag.stage];
+  const label = small ? (TAG_SHORT[tag.stage] ?? STAGES[tag.stage]) : STAGES[tag.stage];
+  return (
+    <span
+      className={`absolute left-1 top-1 rounded font-bold leading-[15px] text-white ${small ? "px-[3px] text-[10px]" : "px-1 text-[11px]"}`}
+      style={tag.sure ? { background: tone } : { background: "rgba(0,0,0,.72)", outline: `1.5px dashed ${tone === "#475569" ? "#cbd5e1" : tone}`, outlineOffset: -1.5 }}
+      title={tag.sure ? `${STAGES[tag.stage]}(찍을 때 하던 공정)` : `${STAGES[tag.stage]}(찍은 시각으로 맞춘 공정)`}
+    >
+      {label}
+    </span>
+  );
+}
 type Draft = Record<string, { result: string; memo: string }>;
 
 /** board = 사무실 작업 보드에서 엶(로그인한 본인 이름으로 저장, 모양은 태블릿과 같음) */
@@ -298,11 +317,17 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const nVideo = n.media - nPhoto;
   const saver = rep?.updatedBy ? names[rep.updatedBy] : null;
   const savedAt = rep?.updatedAt ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(rep.updatedAt)) : null;
-  const stageOf = (t: string | null | undefined) => {
-    if (!rep || !t) return null;
-    let label = "진단";
-    for (const s of rep.stages) if (s.at <= t) label = s.label;
-    return label;
+  /** 사진 딱지: 서버가 수리 사진 기록과 같은 계산으로 정한 공정. 없으면(방금 올린 사진) 찍는 순간 공정, 그것도 없으면 딱지 없음 */
+  const tagOf = (m: { path: string; stage?: string | null; takenAt?: string | null; at?: string }): PhotoTag | null => {
+    const t = rep?.tags[m.path];
+    if (t && t.how !== "none") return { stage: t.stage, sure: t.how !== "time" };
+    if (m.stage && isStage(m.stage)) return { stage: m.stage, sure: true };
+    // 수리 사진 기록에 없는 사진(일반 차 결과보고서): 찍은 시각에 시작해 있던 마지막 공정, 첫 공정 전이면 진단
+    const at = m.takenAt ?? m.at;
+    if (!rep || !at || !rep.stages.length) return null;
+    let stage: Stage = "close";
+    for (const x of rep.stages) if (x.at <= at) stage = x.stage;
+    return { stage, sure: false };
   };
 
   return (
@@ -391,7 +416,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               locked={!!rep?.locked}
               needResult={!!rep?.needResult && !photo}
               onNeedResult={() => setMsg({ ok: false, text: `${it.no ? `요${it.no} ` : ""}결과(부품대기·작업불가·작업완료)를 먼저 고르세요` })}
-              stageOf={stageOf}
+              tagOf={tagOf}
               onResult={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { memo: it.memo, result: "" }), result: d[it.key]?.result === v ? "" : v } }))}
               onMemo={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { result: it.result, memo: "" }), memo: v } }))}
               onCam={() => {
@@ -634,7 +659,10 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
         <div className="fixed inset-0 z-[96] flex flex-col bg-black/95" onClick={(e) => (e.stopPropagation(), setBig(null))}>
           <div className="flex items-center gap-2 p-2 text-white" onClick={(e) => e.stopPropagation()}>
             <span className="flex-1 truncate">
-              {bigItem.content} · {big!.i + 1}/{bigItem.media.length} {bigMedia.src === "sp" ? "· 상품화 앱에서 받음" : bigMedia.by && names[bigMedia.by] ? `· ${names[bigMedia.by]}` : ""}
+              {bigItem.content} · {big!.i + 1}/{bigItem.media.length} {(() => {
+                const t = tagOf(bigMedia);
+                return t ? `· ${STAGES[t.stage]}${t.sure ? "" : "(찍은 시각으로 맞춤)"} ` : "";
+              })()}{bigMedia.src === "sp" ? "· 상품화 앱에서 받음" : bigMedia.by && names[bigMedia.by] ? `· ${names[bigMedia.by]}` : ""}
             </span>
             {/* 누가 빼나 = 설정 › 작업장 태블릿 '사진 빼기'. 상품화 완료·출고 차는 아무도 못 뺌 */}
             {canDrop(bigMedia) && (
@@ -735,7 +763,7 @@ function Item({
   locked = false,
   needResult = false,
   onNeedResult,
-  stageOf,
+  tagOf,
   onResult,
   onMemo,
   onCam,
@@ -753,7 +781,7 @@ function Item({
   /** 결과 고른 뒤에만 사진·동영상·특이사항(대표 2026-12-13, 테크베이 차) */
   needResult?: boolean;
   onNeedResult?: () => void;
-  stageOf: (t: string | null | undefined) => string | null;
+  tagOf: (m: { path: string; stage?: string | null; takenAt?: string | null; at?: string }) => PhotoTag | null;
   onResult: (v: string) => void;
   onMemo: (v: string) => void;
   onCam: () => void;
@@ -804,12 +832,12 @@ function Item({
         )}
         {busy > 0 && <span className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>올리는 중 {busy}</span>}
         {it.media.map((m, i) => {
-          // 찍는 순간 저장한 공정이 있으면 그것(대표 2026-12-13), 없으면 찍은 시각으로
-          const tag = photo ? (m.stage && isStage(m.stage) ? STAGES[m.stage] : stageOf(m.takenAt ?? m.at)) : null;
+          // 공정 딱지(대표 2026-12-14): 테크베이 차·일반 차 모두, 사진·동영상 모두
+          const tag = tagOf(m);
           return (
             <button key={m.path} type="button" onClick={() => onOpen(i)} className={`relative shrink-0 overflow-hidden bg-black ${small ? "h-[50px] w-16 rounded-md" : "h-[78px] w-[104px] rounded-lg"}`} title={m.src === "sp" ? "상품화 앱에서 받음" : m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined}>
               {m.kind === "video" ? <span className="grid size-full place-items-center text-[13px] text-white">▶</span> : <img src={`/api/files/${m.path}`} alt="" className="size-full object-cover" loading="lazy" />}
-              {tag && <span className="absolute left-1 top-1 rounded bg-black/75 px-1 text-[11px] text-white">{tag}</span>}
+              {tag && <TagBadge tag={tag} small={small} />}
               {/* 상품화 완료 뒤라 상품화 앱에 못 간 사진(대표 2026-12-11) */}
               {m.late && <span className="absolute inset-x-0 bottom-0 bg-[var(--danger)] py-px text-center text-[11px] font-bold text-white">미전송</span>}
               {/* 다른 차 사진 같음(대표 2026-12-13) */}

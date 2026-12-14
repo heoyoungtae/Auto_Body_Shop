@@ -14,7 +14,8 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } fro
 import { bodyOf, partLabel, type BodyType } from "./body-map";
 import { loadBasis } from "./estimate-basis-store";
 import { photoTakenAt } from "@/modules/platform/photo-time";
-import { stageOfProcess } from "./photo-stage";
+import { stageOfProcess, type Stage } from "./photo-stage";
+import type { PhotoHow } from "./photo-records";
 import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
 import { notePhotoInfo } from "./plate-check";
@@ -82,7 +83,7 @@ async function assertOpen(db: Db, roId: string) {
   if (why) throw new UserError(why);
 }
 
-export type WorkReportView = { locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null; /** 교환/판금 부위 체크(테크베이 차, 대표 2026-12-14): 보일 값·어디서 왔나·진단에서 채운 처음 값 */ acc: { list: AccMark[]; from: "saved" | "suggest" | "none"; suggested: AccMark[]; /** 상품화 앱 지금 값(마지막으로 읽은 것) */ sp: AccMark[]; /** 그림 차형(차량 차형, 없으면 차종 이름으로, 모닝 = 해치백) */ body: BodyType; /** 판금/도색 묶음 없는 주문: 칸 비활성 */ off: boolean } | null };
+export type WorkReportView = { /** 사진 딱지(대표 2026-12-14): 사진 경로 → 공정·알아낸 방법(수리 사진 기록과 같은 계산) */ tags: Record<string, { stage: Stage; how: PhotoHow }>; locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string; stage: Stage }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null; /** 교환/판금 부위 체크(테크베이 차, 대표 2026-12-14): 보일 값·어디서 왔나·진단에서 채운 처음 값 */ acc: { list: AccMark[]; from: "saved" | "suggest" | "none"; suggested: AccMark[]; /** 상품화 앱 지금 값(마지막으로 읽은 것) */ sp: AccMark[]; /** 그림 차형(차량 차형, 없으면 차종 이름으로, 모닝 = 해치백) */ body: BodyType; /** 판금/도색 묶음 없는 주문: 칸 비활성 */ off: boolean } | null };
 
 export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportView> {
   const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model, bodyType: vehicle.bodyType }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
@@ -91,8 +92,14 @@ export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportVi
   // 사진 딱지(시안 7번 '찍은 시각으로 나눈 공정'): 작업 칸 시작 시각 차례
   const steps = await db.select({ process: workStep.process, at: workStep.startedAt }).from(workStep).innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId)).where(eq(workOrder.repairOrderId, roId));
   const progress = src.techbay ? {} : await partProgress(db, roId);
-  const stages = steps.filter((x): x is { process: string; at: Date } => !!x.at).sort((a, b) => a.at.getTime() - b.at.getTime()).map((x) => ({ label: processLabel(x.process), at: x.at.toISOString() }));
+  const stages = steps.filter((x): x is { process: string; at: Date } => !!x.at).sort((a, b) => a.at.getTime() - b.at.getTime()).map((x) => ({ label: processLabel(x.process), at: x.at.toISOString(), stage: stageOfProcess(x.process) }));
+  // 사진 딱지: 수리 사진 기록 화면과 같은 공정 나누기(설정 › 테크베이 › 관제 따라가기 기준). 서로 불러 쓰는 고리를 피해 여기서 불러온다
+  const { reportPhotoStages } = await import("./photo-records");
+  const { followOpts } = await import("@/modules/partner/rsc-follow-state");
+  const fo = await followOpts(db);
+  const tags = await reportPhotoStages(db, roId, { margin: fo.photoMargin, burst: fo.photoBurst, before: fo.photoBefore }).catch(() => ({}));
   return {
+    tags,
     locked,
     mediaDrop: cfg.mediaDrop,
     spComplete: cfg.spComplete,
