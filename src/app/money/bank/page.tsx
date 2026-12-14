@@ -6,8 +6,7 @@ import { payment } from "@/db/schema";
 import { CLS_FUND } from "@/modules/acct/accounts";
 import { canBooks } from "@/modules/acct/service";
 import { can } from "@/modules/auth/permissions";
-import { HelpButton } from "../../_help-drawer";
-import { SuggestInput } from "../../_suggest";
+import { BareSuggest, MiniSelect } from "../../_input";
 import { FIELD_HELP } from "@/modules/help/fields";
 import { TX_CLASSES, TX_KINDS, accountLabel, type TxKind } from "@/modules/bank/rules";
 import { bankFlows, listTx, loadFeed, runMatching, type Cand, type TxFilter } from "@/modules/bank/service";
@@ -20,8 +19,7 @@ import { CandButton, TxHidden } from "./cand-button";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const CLS_OPTS = Object.entries(TX_CLASSES).map(([value, c]) => ({ value, label: c.label }));
-const NOTE_EX = FIELD_HELP["bank.note"].example;
-const NOTE_OPTS = (FIELD_HELP["bank.note"].templates ?? []).map((value) => ({ value, meta: [] as string[] }));
+const NOTE_OPTS = [...(FIELD_HELP["bank.note"].templates ?? [])];
 const SOURCE: Record<string, string> = { sms: "문자", file: "엑셀", api: "자동 연동", manual: "손으로" };
 const KIND_TONE: Record<string, "ok" | "danger" | "warn" | "accent" | "neutral"> = { in: "ok", out: "danger", card: "warn", card_cancel: "neutral", tax_sale: "accent", tax_buy: "accent", cash_sale: "accent", cash_buy: "accent", card_buy: "accent" };
 
@@ -246,21 +244,11 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
                         {cands.length === 0 && <span className="text-xs text-[var(--muted)]">짝 없음</span>}
                         <form action={txAction} className="flex flex-wrap items-center gap-1.5 max-sm:order-last max-sm:w-full">
                           {hidden(t.id, "class")}
-                          <select name="cls" required defaultValue="" aria-label="분류" className="h-9 w-auto max-sm:flex-1 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2">
-                            <option value="" disabled>
-                              분류 고르기
-                            </option>
-                            {CLS_OPTS.map((o) => (
-                              <option key={o.value} value={o.value}>
-                                {o.label}
-                              </option>
-                            ))}
-                          </select>
-                          <SuggestInput name="note" aria-label="메모" placeholder={`메모(${NOTE_EX})`} options={NOTE_OPTS} className="h-9 w-56 max-sm:order-last max-sm:w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2" />
+                          <MiniSelect help="bank.cls" name="cls" required placeholder="분류 고르기" options={CLS_OPTS} />
+                          <BareSuggest help="bank.note" name="note" options={NOTE_OPTS} className="max-w-56 max-sm:max-w-none" />
                           <SubmitButton variant="secondary" small>
                             분류
                           </SubmitButton>
-                          <HelpButton topic={{ kind: "field", id: "bank.cls" }} name="분류" />
                         </form>
                         {canExpense && (
                           <Link href={`/money/expenses/new?tx=${t.id}`} className={buttonClass("secondary", true)}>
