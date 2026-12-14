@@ -11,6 +11,7 @@ function fake() {
     calls.push({ m: init?.method ?? "GET", path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (url.pathname === "/api/auth/login") return Response.json({ token: "t" });
     if (url.pathname.endsWith("/next-locations")) return Response.json({ default_location_id: 9, candidates: [{ id: 9, name: "도장룸#1" }] });
+    if (url.pathname === "/api/users/workers") return Response.json({ me: { id: 42, display_name: "김은주" }, departments: [] });
     if (url.pathname === "/api/admin/locations") return Response.json([{ id: 3, name: "샌딩룸 #12-1" }]);
     return Response.json({});
   }) as typeof fetch;
@@ -33,6 +34,19 @@ describe("관제 보내기", () => {
       { m: "POST", path: "/api/parts/11/unclaim?vendor_id=228", body: {} },
     ]);
     expect(calls.some((c) => c.path === "/api/parts/11/next-locations?completing_task_type_id=5&vendor_id=228")).toBe(true);
+  });
+  it("대신 끝냄: 잡지 않고 작업자 번호를 붙여 끝(관제 화면 남이 잡은 파츠 '완료'와 같음)", async () => {
+    const { rsc, calls } = fake();
+    expect(await rsc.myWorkerId()).toBe(42);
+    await rsc.finish(11, 77, 5, 1, 42);
+    const w = calls.filter((c) => c.m !== "GET" && !c.path.startsWith("/api/auth"));
+    expect(w).toEqual([{ m: "PATCH", path: "/api/parts/11/tasks/77?vendor_id=228", body: { status: "완료", to_location_id: 9, worker_id: 42 } }]);
+    expect(calls.some((c) => c.path.startsWith("/api/users/workers"))).toBe(true);
+  });
+  it("이어서 작업: 작업자 변경(관제 작업 보드와 같은 요청)", async () => {
+    const { rsc, calls } = fake();
+    await rsc.reassign(11, 77, 42);
+    expect(calls.filter((c) => c.m === "PATCH")).toEqual([{ m: "PATCH", path: "/api/parts/11/tasks/77?vendor_id=228", body: { edit_action: "reassign_worker", edit_worker_id: 42 } }]);
   });
   it("자리 이름은 띄어쓰기·대소문자 무시", () => {
     expect(sameLoc("샌딩룸#12-1", "샌딩룸 #12-1")).toBe(true);

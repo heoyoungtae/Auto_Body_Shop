@@ -511,7 +511,11 @@ export function createRsc(deps: RscDeps) {
   async function claim(partId: number, locationId: number) {
     await send("POST", at("movements"), { part_ids: [partId], to_location_id: locationId, move_status: "이동완료", claim: true });
   }
-  async function finish(partId: number, taskId: number, taskTypeId: number | null, fallbackLoc: number | null) {
+  /**
+   * 끝. workerId = 관제 작업자 번호: 남이 잡은 파츠를 대신 끝낼 때 관제 화면의 '완료'처럼 잡지 않고 그 작업자 이름으로 끝낸다
+   * (관제 화면 코드 2026-12-14: PATCH {status:'완료', to_location_id, worker_id}, 남이 잡은 파츠면 작업자 칸 처음 값 = 잡은 사람)
+   */
+  async function finish(partId: number, taskId: number, taskTypeId: number | null, fallbackLoc: number | null, workerId?: number | null) {
     let loc = fallbackLoc;
     if (taskTypeId != null) {
       const n = o(await send("GET", `${at("nextLoc", { id: partId })}?completing_task_type_id=${taskTypeId}`, undefined));
@@ -519,7 +523,7 @@ export function createRsc(deps: RscDeps) {
       const def = n.default_location_id ?? c0.id ?? c0.location_id;
       if (def != null && Number.isFinite(Number(def))) loc = Number(def);
     }
-    await send("PATCH", at("task", { id: partId, task: taskId }), { status: "완료", ...(loc != null ? { to_location_id: loc } : {}) });
+    await send("PATCH", at("task", { id: partId, task: taskId }), { status: "완료", ...(loc != null ? { to_location_id: loc } : {}), ...(workerId != null ? { worker_id: workerId } : {}) });
     return loc;
   }
   async function unclaim(partId: number) {
@@ -555,5 +559,18 @@ export function createRsc(deps: RscDeps) {
     return { name: s(d.display_name) || s(d.username), role: s(d.role), admin: d.is_admin === true, edit: { pc: edit("pc"), tablet: edit("tablet"), mobile: edit("mobile") } };
   }
 
-  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, cancelComplete, cancelStart, kanban, me };
+  /**
+   * 작업자 변경(대표 2026-12-14 "이어서 하기는 회사 계정으로 작업자 변경"): 관제 작업 보드의 '작업자 변경'과 같은 요청(관제 화면 코드 2026-12-14).
+   * PATCH /api/parts/{파츠}/tasks/{작업} {edit_action:'reassign_worker', edit_worker_id}. 시작 시각은 그대로. 관리 권한 계정만
+   */
+  async function reassign(partId: number, taskId: number, workerId: number) {
+    await send("PATCH", at("task", { id: partId, task: taskId }), { edit_action: "reassign_worker", edit_worker_id: workerId });
+  }
+  /** 이 계정의 관제 작업자 번호(관제 화면 코드 2026-12-14: GET /api/users/workers → {me:{id, display_name}, departments:[{team, workers}]}). 읽기만 */
+  async function myWorkerId(): Promise<number | null> {
+    const id = o(o(await get(at("workers"))).me).id;
+    return id != null && Number.isFinite(Number(id)) ? Number(id) : null;
+  }
+
+  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, cancelComplete, cancelStart, reassign, kanban, me, myWorkerId };
 }

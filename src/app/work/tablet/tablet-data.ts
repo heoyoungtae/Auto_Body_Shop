@@ -81,17 +81,23 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
           // 앱만 칸은 관제로 보내지 않으니 관제 잠금 없음
           const lockRsc = c.rsc && !rscOk && !x.rscLocal;
           const skill = !lockRsc && locked(worker, t);
-          const lock = lockRsc || skill;
           const st = cellState(x);
+          // 남의 작업 중 칸은 늘 누구에게나 열어 둔다(대표 2026-12-14 "작업 중인 칸은 늘 모두에게 잠금 해제"): 누르면 두 단추 창.
+          // 이어서 작업 = 내가 그 작업을 함 → 설정 허락·역량·내 관제 계정. 대신 끝냄 = 역량·내 관제 계정과 상관없이(내 계정이 없거나 거절되면 회사 관제 계정으로)
+          const other = st === "now" && t !== "parts" && !!x.assignee && x.assignee !== worker;
+          const lock = other ? false : lockRsc || skill;
+          const contWhy = !other ? null : !cont ? "set" : skill ? "skill" : lockRsc ? "rsc" : null;
+          const forWhy: "set" | null = !other ? null : !finishFor ? "set" : null;
           // 역량 밖 칸도 내가 작업 중인 칸은 끝, 남의 작업 중 칸은 대신 끝냄(대표 2026-12-14 "대신 끝내기는 역량과 상관없이"). 새로 시작만 막는다
-          const k = worker && !blocked ? tapKind(x, worker, { locked: lockRsc, boss, takeover: finishFor }) : "none";
+          const k = !worker || blocked ? "none" : other ? "takeover" : tapKind(x, worker, { locked: lockRsc, boss, takeover: finishFor });
           return {
             id: x.id,
             process: t,
             state: st,
             locked: lock,
-            lockRsc,
-            skill,
+            lockRsc: other ? false : lockRsc,
+            skill: other ? false : skill,
+            ...(other ? { contWhy, forWhy } : {}),
             rsc: c.rsc,
             who: st === "done" ? (x.endedName ?? x.assigneeName) : x.assigneeName,
             mine: !!worker && (st === "done" ? (x.endedBy ?? x.assignee) : x.assignee) === worker,

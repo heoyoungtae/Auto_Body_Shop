@@ -142,7 +142,7 @@ describe("주소 바뀜 자동 대처", () => {
   });
   it("관제: 로그인 경로는 POST 만 받아 GET 에 404 여도 경로가 바뀐 것으로 보지 않는다(2026-12-14 오판)", async () => {
     const RSC = "https://reconditioning-shop-control.prnd.co.kr";
-    const js = "a.post(`/auth/login`);a.get(`/vehicles/search`);a.get(`/vehicles/${t}`);a.get(`/admin/locations`);a.post(`/movements`);a.get(`/parts/${t}/next-locations`);a.patch(`/parts/${t}/tasks/${e}`);a.post(`/parts/${t}/unclaim`);a.get(`/kanban`);a.get(`/admin/auth/me`);";
+    const js = "a.post(`/auth/login`);a.get(`/vehicles/search`);a.get(`/vehicles/${t}`);a.get(`/admin/locations`);a.post(`/movements`);a.get(`/parts/${t}/next-locations`);a.patch(`/parts/${t}/tasks/${e}`);a.post(`/parts/${t}/unclaim`);a.get(`/kanban`);a.get(`/admin/auth/me`);a.get(`/users/workers`);";
     const f = (async (url: string) => {
       const u = String(url);
       if (u.startsWith("https://www.google.com")) return new Response(null, { status: 204 });
