@@ -159,6 +159,11 @@ export type PartsTaskCfg = {
   doorCatch: boolean;
   /** 교환한 파츠의 도장에는 샌딩 칸을 두지 않는다(119조2813). 처음 값 끔: 브라켓 같은 작은 부품만 교환하고 범퍼는 샌딩한 차가 많음(전수 점검 2차, 관제만 샌딩 8→16) */
   partNoPutty: boolean;
+  /**
+   * 교환한 파츠 샌딩은 관제를 따른다(대표 2026-12-15 119조2813 "부적절한 경고"): 관제를 따라가는 차에서 관제가 그 파츠를 알고(칸이 있음) 샌딩 칸은 없으면
+   * 우리도 샌딩 칸을 만들지 않고 빠진 칸으로 경고하지 않는다. 관제에 샌딩이 있으면(작은 부품만 교환하고 범퍼 샌딩, 전수 점검 2차 16대) 그대로. 관제 없는 차는 샌딩 칸 만듦
+   */
+  puttyByRsc: boolean;
 };
 /**
  * 견적 줄 이름에 그 작업이 직접 적혔나(대표 2026-12-14 앱만 칸 기준). 탈부착 줄 = 탈착·부착, 부품(교환) 줄 = 부품, 판금 줄 = 판금, 도장 줄 = 조색/도장.
@@ -201,6 +206,23 @@ export function pairMoved(rscKeys: Iterable<string>, expected: ReadonlySet<strin
   return out;
 }
 /** 관제만 판단에 쓰는 우리 열쇠: 우리 규칙 칸 + 파츠만 어긋난 관제 칸(실제 작업). covered = 관제 칸이 대신해 따로 두지 않을 우리 칸 */
+/**
+ * 관제를 따를 때 만들지 않을 샌딩 칸 열쇠(puttyByRsc): 우리 규칙으로는 교환한 파츠(부품 칸 있음·판금 없음)의 샌딩인데
+ * 관제가 그 파츠 칸은 갖고 샌딩 칸은 없는 것. expected = 우리 규칙 칸 열쇠, rscKeys = 관제와 이은 칸 열쇠
+ */
+export function rscPuttySkip(expected: Iterable<string>, rscKeys: Iterable<string>, cfg: Pick<PartsTaskCfg, "puttyByRsc">): Set<string> {
+  const out = new Set<string>();
+  if (cfg.puttyByRsc === false) return out;
+  const exp = new Set(expected);
+  const rsc = [...rscKeys];
+  for (const k of exp) {
+    if (!k.endsWith("|putty")) continue;
+    const part = k.slice(0, -"|putty".length);
+    if (!part || part === BODY_PART || !exp.has(`${part}|parts`) || exp.has(`${part}|sheet`)) continue;
+    if (rsc.some((r) => r.startsWith(`${part}|`)) && !rsc.includes(k)) out.add(k);
+  }
+  return out;
+}
 export function withMoved(rscKeys: Iterable<string>, expected: ReadonlySet<string>) {
   const moved = pairMoved(rscKeys, expected);
   return { expected: new Set([...expected, ...moved.keys()]), covered: new Set(moved.values()), moved };
@@ -240,7 +262,7 @@ export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rsc
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, paintDetach: ["앞범퍼", "뒷범퍼"], stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, doorCatch: true, partNoPutty: false };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, paintDetach: ["앞범퍼", "뒷범퍼"], stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, doorCatch: true, partNoPutty: false, puttyByRsc: true };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 /** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */

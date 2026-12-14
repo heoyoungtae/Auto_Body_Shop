@@ -328,8 +328,9 @@ export function PartsTaskCard({
               <SelectField
                 help="wb.partNoPutty"
                 name="partNoPutty"
-                defaultValue={cfg.partNoPutty ? "1" : "0"}
+                defaultValue={cfg.partNoPutty ? "1" : cfg.puttyByRsc ? "rsc" : "0"}
                 options={[
+                  { value: "rsc", label: "테크베이 차는 관제를 따름" },
                   { value: "1", label: "교환한 파츠 도장은 샌딩 없음" },
                   { value: "0", label: "샌딩 칸 만듦" },
                 ]}

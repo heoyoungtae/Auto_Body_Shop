@@ -215,7 +215,8 @@ export async function savePartsTaskAction(form: FormData) {
         panelBody: form.has("panelBody") ? s(form, "panelBody") !== "0" : cur.panelBody,
         useLearned: form.has("useLearned") ? s(form, "useLearned") === "1" : cur.useLearned,
         doorCatch: form.has("doorCatch") ? s(form, "doorCatch") !== "0" : cur.doorCatch,
-        partNoPutty: form.has("partNoPutty") ? s(form, "partNoPutty") !== "0" : cur.partNoPutty,
+        partNoPutty: form.has("partNoPutty") ? s(form, "partNoPutty") === "1" : cur.partNoPutty,
+        puttyByRsc: form.has("partNoPutty") ? s(form, "partNoPutty") === "rsc" : cur.puttyByRsc,
         detachKinds: form.has("detachKinds") ? (s(form, "detachKinds").split(",").filter((k) => k === "detach" || k === "part") as ("detach" | "part")[]) : cur.detachKinds,
         stats: form.has("stat_follow")
           ? { follow: s(form, "stat_follow") !== "0", common: s(form, "stat_common") !== "0", rscOnly: s(form, "stat_rscOnly") !== "0", byLine: s(form, "stat_byLine") !== "0" }
