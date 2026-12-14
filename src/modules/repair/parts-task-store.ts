@@ -84,6 +84,8 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     rscOnlyMark: d.rscOnlyMark !== false,
     panelBody: d.panelBody !== false,
     useLearned: d.useLearned === true,
+    doorCatch: d.doorCatch !== false,
+    partNoPutty: d.partNoPutty !== false,
     stats: { ...DEFAULT_CELL_STATS, ...Object.fromEntries(Object.entries((d.stats ?? {}) as Record<string, unknown>).filter(([k, v]) => k in DEFAULT_CELL_STATS && typeof v === "boolean")) },
   };
 }
@@ -102,21 +104,21 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; paintDetach?: string[]; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean; useLearned?: boolean }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; paintDetach?: string[]; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean; useLearned?: boolean; doorCatch?: boolean; partNoPutty?: boolean }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
   const tasks = Object.fromEntries(Object.entries(input.tasks).map(([k, v]) => [k, PART_TASKS.filter((p) => v.includes(p))] as const).filter(([, v]) => v.length));
   const hours = input.hours ?? cur.hours;
   if (hours.on && (hours.end <= hours.start || (hours.breakStart && hours.breakEnd && (hours.breakEnd <= hours.breakStart || hours.breakStart < hours.start || hours.breakEnd > hours.end)))) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤, 휴게는 업무 시간 안)");
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, paintDetach: input.paintDetach ?? cur.paintDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned });
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, paintDetach: input.paintDetach ?? cur.paintDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned, doorCatch: input.doorCatch ?? cur.doorCatch, partNoPutty: input.partNoPutty ?? cur.partNoPutty });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, paintDetach: cur.paintDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, paintDetach: next.paintDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned } });
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, paintDetach: cur.paintDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned, doorCatch: cur.doorCatch, partNoPutty: cur.partNoPutty }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, paintDetach: next.paintDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned, doorCatch: next.doorCatch, partNoPutty: next.partNoPutty } });
   // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
   if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds) || cur.panelBody !== next.panelBody || cur.useLearned !== next.useLearned || JSON.stringify(cur.parts) !== JSON.stringify(next.parts))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
   // 칸 만드는 규칙이 바뀌면 진행 중인 테크베이 차의 시작 전 칸을 저절로 다시 맞춘다(대표 2026-12-14). 시작한 칸은 그대로
-  const rulesOf = (c: PartsTaskCfg) => JSON.stringify([c.parts, c.tasks, c.panelBody, c.useLearned, c.small, c.bodyDetach, c.paintDetach, c.useLearned ? c.learned : null, c.minSamples]);
+  const rulesOf = (c: PartsTaskCfg) => JSON.stringify([c.parts, c.tasks, c.panelBody, c.useLearned, c.small, c.bodyDetach, c.paintDetach, c.doorCatch, c.partNoPutty, c.useLearned ? c.learned : null, c.minSamples]);
   if (rulesOf(cur) !== rulesOf(next)) return realignCells(db, actor.id, now);
   return null;
 }
@@ -257,9 +259,11 @@ export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg)
     // 파츠만 어긋난 관제 칸은 실제 작업(관제만 아님)
     if (exp) exp = withMoved(steps.filter((s) => s.rscTaskId != null).map((s) => cellKey(s.part, s.process)), exp).expected;
   }
+  const [wr] = await db.select({ ro: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, woId));
+  const own = wr ? await ownProcs(db, steps.map((s) => ({ ...s, wo: woId })), [{ id: woId, ro: wr.ro }], full).then((m) => new Map([...m].map(([k, v]) => [k.id, v]))) : new Map<string, Set<string>>();
   let n = 0;
   for (const s of steps) {
-    const want = cellStat(s, s.lineIds.map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), c, full.detachKinds, exp);
+    const want = cellStat(s, s.lineIds.map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), c, full.detachKinds, exp, own.get(s.id));
     if (want.stat === (s.stat ?? null) && want.panels === (s.panels ?? null)) continue;
     await db.update(workStep).set({ stat: want.stat, panels: want.panels }).where(eq(workStep.id, s.id));
     n++;
@@ -267,6 +271,28 @@ export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg)
   return n;
 }
 
+
+/** 관제 칸마다 그 관제 파츠가 맡은 요청의 승인 견적 줄로 우리 규칙이 만드는 작업들(대표 2026-12-14 전수 점검, cellStat own) */
+export async function ownProcs<T extends { rscTaskId: number | null; wo: string }>(db: Db, steps: T[], wos: { id: string; ro: string }[], cfg: PartsTaskCfg): Promise<Map<T, Set<string>>> {
+  const out = new Map<T, Set<string>>();
+  if (cfg.stats.byLine === false || !steps.some((s) => s.rscTaskId != null)) return out;
+  const { rscReqLines } = await import("./rsc-part-tags");
+  const req = await rscReqLines(db, steps, wos);
+  const ids = [...new Set([...req.values()].flat())];
+  if (!ids.length) return out;
+  const ls = await db.select().from(estimateLine).where(and(inArray(estimateLine.id, ids), eq(estimateLine.approved, true)));
+  const keys = await lineKeys(db, ls, cfg.small);
+  const byId = new Map(ls.map((l) => [l.id, { ...l, key: keys.get(l.id) ?? "-" }]));
+  const memo = new Map<string, Set<string>>();
+  for (const s of steps) {
+    const mine = s.rscTaskId != null ? req.get(s.rscTaskId) : undefined;
+    if (!mine?.length) continue;
+    const k = [...mine].sort().join(",");
+    if (!memo.has(k)) memo.set(k, new Set(buildCells(mine.map((i) => byId.get(i)).filter((x): x is NonNullable<typeof x> => !!x), cfg).map((c) => c.process)));
+    out.set(s, memo.get(k)!);
+  }
+  return out;
+}
 
 /** 수리 건마다 승인 견적으로 생길 칸 열쇠 '파츠|작업'(대표 2026-12-14 관제만 표시). 승인 견적이 없으면 넣지 않음(판단 안 함) */
 export async function expectedCells(db: Db, roIds: string[], cfg?: PartsTaskCfg) {
@@ -361,9 +387,10 @@ export async function matchReport(db: Db, days = 30, now = new Date()) {
     expOf.set(w.id, e ? withMoved(rs.map((x) => cellKey(x.part, x.process)), e).expected : null);
   }
   let restat = 0;
+  const own = await ownProcs(db, raw, wos, cfg);
   const steps = raw.map((x) => {
     if (!x.part || !woRo.has(x.wo)) return x;
-    const want = cellStat(x, (x.lineIds ?? []).map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), cfg.stats, cfg.detachKinds, expOf.get(x.wo) ?? null).stat;
+    const want = cellStat(x, (x.lineIds ?? []).map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), cfg.stats, cfg.detachKinds, expOf.get(x.wo) ?? null, own.get(x)).stat;
     if ((want ?? null) !== (x.stat ?? null)) restat++;
     return { ...x, stat: want };
   });
@@ -440,7 +467,7 @@ export async function missingRuleCells(db: Db, now = new Date()): Promise<Missin
   const cfg = await loadPartsTask(db);
   const lines = await db.select().from(estimateLine).where(and(inArray(estimateLine.estimateId, mine.map((w) => w.est!)), eq(estimateLine.approved, true)));
   const keys = await lineKeys(db, lines, cfg.small);
-  const steps = await db.select({ id: workStep.id, wo: workStep.workOrderId, part: workStep.part, process: workStep.process, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, startedAt: workStep.startedAt, endedAt: workStep.endedAt }).from(workStep).where(inArray(workStep.workOrderId, mine.map((w) => w.id)));
+  const steps = await db.select({ id: workStep.id, wo: workStep.workOrderId, part: workStep.part, process: workStep.process, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, lineIds: workStep.lineIds, startedAt: workStep.startedAt, endedAt: workStep.endedAt }).from(workStep).where(inArray(workStep.workOrderId, mine.map((w) => w.id)));
   const out: MissingCar[] = [];
   for (const w of mine) {
     const own = steps.filter((x) => x.wo === w.id);
@@ -448,6 +475,12 @@ export async function missingRuleCells(db: Db, now = new Date()): Promise<Missin
     const drafts = buildCells(lines.filter((l) => l.estimateId === w.est).map((l) => ({ ...l, key: keys.get(l.id) ?? "-" })), cfg);
     // 관제가 같은 작업을 다른 파츠로 가진 칸(파츠 어긋남)은 되살리지 않는다
     const { covered } = withMoved(own.filter((x) => x.rscTaskId != null).map((x) => cellKey(x.part, x.process)), new Set(drafts.map((d) => cellKey(d.part, d.process))));
+    // 같은 요청 줄을 다른 이름의 관제 칸이 같은 작업으로 모두 이었으면 그 관제 칸이 실제 작업(대표 2026-12-14 전수 점검)
+    if (cfg.stats.byLine !== false && own.some((y) => y.rscTaskId != null)) {
+      const { rscReqLines } = await import("./rsc-part-tags");
+      const req = await rscReqLines(db, own, [{ id: w.id, ro: w.ro }]);
+      for (const d of drafts) if (d.lineIds.length && own.some((y) => y.rscTaskId != null && y.part !== d.part && y.process === d.process && d.lineIds.every((l) => (req.get(y.rscTaskId!) ?? []).includes(l)))) covered.add(cellKey(d.part, d.process));
+    }
     const cells = drafts.filter((d) => d.part && PART_TASKS.includes(d.process) && !have.has(cellKey(d.part, d.process)) && !covered.has(cellKey(d.part, d.process))).map((d) => ({ part: d.part!, process: d.process, lineIds: d.lineIds, stdMinutes: d.stdMinutes }));
     // 앱만 칸 중 지금 규칙으로 생기지 않는 칸(규칙이 바뀌기 전에 만든 칸)
     const want = new Set(drafts.filter((d) => !covered.has(cellKey(d.part, d.process))).map((d) => cellKey(d.part, d.process)));

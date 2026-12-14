@@ -155,6 +155,10 @@ export type PartsTaskCfg = {
   panelBody: boolean;
   /** 학습 쓰기(대표 2026-12-14 "학습을 끄고 기준만으로"): 처음 끔. 끄면 배운 짝은 설정 화면에 제안으로만 보이고 칸 만들기엔 안 씀 */
   useLearned: boolean;
+  /** 도어 한판 도장이면 견적에 캐치 줄이 없어도 도어캐치 탈착·부착 칸(대표 2026-12-14 전수 점검: 도어 도장 견적은 늘 캐치를 뗌) */
+  doorCatch: boolean;
+  /** 교환한 파츠의 도장에는 샌딩 칸을 두지 않는다(대표 2026-12-14 119조2813: 새 부품은 샌딩 없음) */
+  partNoPutty: boolean;
 };
 /**
  * 견적 줄 이름에 그 작업이 직접 적혔나(대표 2026-12-14 앱만 칸 기준). 탈부착 줄 = 탈착·부착, 부품(교환) 줄 = 부품, 판금 줄 = 판금, 도장 줄 = 조색/도장.
@@ -230,12 +234,13 @@ export function aheadOf<T extends { id: string; process: string; startedAt?: unk
 /** 대기 칸 = 앞 작업이 끝났는데 아직 시작 안 한 칸. 작업(열)마다 가장 오래 기다린 시간(업무 시간만)·대기 칸 수로 원활·주의·정체 */
 export type JamCfg = { on: boolean; warnMin: number; jamMin: number; warnCells: number; jamCells: number };
 export const DEFAULT_JAM: JamCfg = { on: true, warnMin: 120, jamMin: 240, warnCells: 3, jamCells: 5 };
-export type CellStatCfg = { follow: boolean; common: boolean; rscOnly: boolean };
-export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rscOnly: true };
+/** byLine = 관제 칸이 이은 견적 줄(같은 요청)로 우리 규칙이 같은 작업을 만들면 파츠 이름이 달라도 실제 작업(대표 2026-12-14 전수 점검: 사이드스커트·클래딩) */
+export type CellStatCfg = { follow: boolean; common: boolean; rscOnly: boolean; byLine: boolean };
+export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rscOnly: true, byLine: true };
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, paintDetach: ["앞범퍼", "뒷범퍼"], stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, paintDetach: ["앞범퍼", "뒷범퍼"], stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, doorCatch: true, partNoPutty: true };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 /** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */
@@ -259,6 +264,8 @@ export function tasksOf(part: string, kind: LineKind, cfg: PartsTaskCfg): { task
 export type CellLine = { id: string; category: string; laborMinutes: number; name: string; laborCode?: string | null; key: string };
 export type CellDraft = StepDraft & { part: string | null };
 
+/** 도어 바깥 판 한판 도장 줄(부분 도장·안쪽 판 제외) */
+export const isDoorPaint = (l: CellLine) => /^[lr]_[fr]_door$/.test(l.key) && l.category !== "spot" && !/^(INR-|SPOT)/.test(l.laborCode ?? "") && !/안쪽|내판|부분/.test(l.name);
 /** 승인한 견적 줄 → 파츠×작업 칸. 표준 시간은 그 줄의 일(탈부착은 탈착·부착 반씩, 판금=판금, 도장=조색/도장, 부품=부품)에 둔다 */
 export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
   const by = new Map<string, CellDraft>();
@@ -270,6 +277,7 @@ export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
     by.set(k, c);
   };
   const painted: [string, CellLine][] = [];
+  const doors: CellLine[] = [];
   for (const l of lines) {
     const kind = workKind(l);
     const m = l.laborMinutes;
@@ -289,7 +297,16 @@ export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
     // 학습한 작업에 본 일이 없으면(드묾) 그 일 칸도 둔다
     if (main && !tasks.includes(main)) add(part, main, l, m);
     if (kind === "paint" && (cfg.paintDetach ?? []).includes(part)) painted.push([part, l]);
+    if (kind === "paint" && isDoorPaint(l)) doors.push(l);
   }
+  // 도어 한판 도장(대표 2026-12-14 전수 점검): 그 도어의 캐치 줄이 없어도 도어캐치 탈착·부착 칸(표준 시간 0, 도장 줄에 이음)
+  if (cfg.doorCatch !== false) {
+    const caught = new Set(lines.filter((l) => l.key.endsWith(":catch")).map((l) => l.key.slice(0, -":catch".length)));
+    for (const l of doors) if (!caught.has(l.key)) for (const p of ["detach", "assemble"] as Process[]) add("도어캐치", p, l, 0);
+  }
+  // 교환한 파츠(부품 칸, 판금 없음)의 도장은 샌딩 없음(대표 2026-12-14 119조2813)
+  if (cfg.partNoPutty !== false)
+    for (const c of [...by.values()]) if (c.process === "parts" && c.part && c.part !== BODY_PART && !by.has(`${c.part}|sheet`)) by.delete(`${c.part}|putty`);
   // 도장할 때 떼는 파츠(설정, 대표 2026-12-14 62모6971): 탈부착 줄이 없어도 부분 도장까지 떼고 칠하므로 탈착·부착 칸(표준 시간 0, 도장 줄에 이음)
   const hadOff = new Set([...by.values()].filter((c) => c.process === "detach").map((c) => c.part));
   for (const [part, l] of painted) if (!hadOff.has(part)) for (const p of ["detach", "assemble"] as Process[]) add(part, p, l, 0);
@@ -528,17 +545,19 @@ const isBody = (p: string | null) => p === BODY_PART || p === WHOLE_CAR;
  * - 테크베이 칸(관제 번호 있음)의 파츠 탈착·부착인데 견적 줄에 탈부착이 없으면 rsc_only(공장장이 '실제로 뗌' 하면 보통)
  * - 관제 칸인데 우리 규칙으로 생길 칸이 아니면(expected 에 없음) rsc_only(대표 2026-12-14 관제만)
  */
-export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, detachKinds: readonly LineKind[] = DEFAULT_PARTS_TASK.detachKinds, expected?: ReadonlySet<string> | null): { stat: CellStat | null; panels: number | null } {
+export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, detachKinds: readonly LineKind[] = DEFAULT_PARTS_TASK.detachKinds, expected?: ReadonlySet<string> | null, own?: ReadonlySet<string> | null): { stat: CellStat | null; panels: number | null } {
   const detachLike = c.process === "detach" || c.process === "assemble";
+  // 같은 요청: 이 관제 칸이 이은 견적 줄로 우리 규칙이 같은 작업을 만들면 실제 작업(파츠 이름만 다름, 예: 사이드실=관제 기타 부품)
+  const byLine = cfg.byLine !== false && !!own?.has(c.process);
   // 관제만(대표 2026-12-14 "공정 칸에서 관제만을 빼면 실제 작업"): 관제에서 들어왔고 우리 규칙(견적+네 가지)으로는 생기지 않을 칸 → 평가·통계에서 뺌
   // 관제만 칸도 관제 공정을 끝내려면 사람이 누르므로, 눌렀다고 실제 작업으로 세지 않는다(대표 2026-12-14). 누른 관제만 칸은 칸 일치 기록 '규칙 빠짐 의심'에만 남김
-  if (c.rscTaskId != null && !c.statFixed && cfg.rscOnly && expected && !expected.has(cellKey(c.part, c.process))) return { stat: "rsc_only", panels: null };
+  if (c.rscTaskId != null && !c.statFixed && !byLine && cfg.rscOnly && expected && !expected.has(cellKey(c.part, c.process))) return { stat: "rsc_only", panels: null };
   if (isBody(c.part)) {
     if (detachLike && cfg.follow) return { stat: "follow", panels: null };
     if ((c.process === "putty" || c.process === "paint") && cfg.common) return { stat: "common", panels: Math.max(1, kinds.filter((k) => k === "paint").length) };
     return { stat: null, panels: null };
   }
-  if (c.part && detachLike && c.rscTaskId != null && !c.statFixed && cfg.rscOnly && !expected?.has(cellKey(c.part, c.process)) && !kinds.some((k) => detachKinds.includes(k))) return { stat: "rsc_only", panels: null };
+  if (c.part && detachLike && c.rscTaskId != null && !c.statFixed && !byLine && cfg.rscOnly && !expected?.has(cellKey(c.part, c.process)) && !kinds.some((k) => detachKinds.includes(k))) return { stat: "rsc_only", panels: null };
   return { stat: null, panels: null };
 }
 
