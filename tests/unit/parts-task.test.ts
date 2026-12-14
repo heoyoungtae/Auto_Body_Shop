@@ -290,9 +290,6 @@ describe("칸 통계·평가 구분(대표 2026-12-07)", () => {
     expect(cellStat({ part: "가니쉬", process: "detach", rscTaskId: 6 }, ["part"]).stat).toBeNull();
     expect(cellStat({ part: "가니쉬", process: "detach", rscTaskId: 6 }, ["part"], undefined, ["detach"]).stat).toBe("rsc_only");
     expect(cellStat({ part: "차체", process: "detach" }, [], { follow: false, common: true, rscOnly: true }).stat).toBeNull();
-    // 사람이 실제로 한 관제 칸은 규칙에 없어도 실제 작업(대표 2026-12-14 62모6971)
-    expect(cellStat({ part: "앞범퍼", process: "detach", rscTaskId: 5, worked: true }, ["paint"]).stat).toBeNull();
-    expect(cellStat({ part: "기타 부품", process: "detach", rscTaskId: 5, worked: true }, [], undefined, undefined, new Set(["차체|paint"])).stat).toBeNull();
     expect(cellStat({ part: "기타 부품", process: "detach", rscTaskId: 5 }, [], undefined, undefined, new Set(["차체|paint"])).stat).toBe("rsc_only");
     // 규칙이 만들 칸이면(도장할 때 떼는 파츠) 탈부착 줄이 없어도 관제만 아님
     expect(cellStat({ part: "뒷범퍼", process: "assemble", rscTaskId: 5 }, ["paint"], undefined, undefined, new Set(["뒷범퍼|assemble"])).stat).toBeNull();

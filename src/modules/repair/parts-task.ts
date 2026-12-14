@@ -528,17 +528,17 @@ const isBody = (p: string | null) => p === BODY_PART || p === WHOLE_CAR;
  * - 테크베이 칸(관제 번호 있음)의 파츠 탈착·부착인데 견적 줄에 탈부착이 없으면 rsc_only(공장장이 '실제로 뗌' 하면 보통)
  * - 관제 칸인데 우리 규칙으로 생길 칸이 아니면(expected 에 없음) rsc_only(대표 2026-12-14 관제만)
  */
-export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean; /** 사람이 실제로 시작하거나 끝낸 칸(관제 저절로 끝 아님) */ worked?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, detachKinds: readonly LineKind[] = DEFAULT_PARTS_TASK.detachKinds, expected?: ReadonlySet<string> | null): { stat: CellStat | null; panels: number | null } {
+export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, detachKinds: readonly LineKind[] = DEFAULT_PARTS_TASK.detachKinds, expected?: ReadonlySet<string> | null): { stat: CellStat | null; panels: number | null } {
   const detachLike = c.process === "detach" || c.process === "assemble";
   // 관제만(대표 2026-12-14 "공정 칸에서 관제만을 빼면 실제 작업"): 관제에서 들어왔고 우리 규칙(견적+네 가지)으로는 생기지 않을 칸 → 평가·통계에서 뺌
-  // 다만 사람이 실제로 시작하거나 끝낸 칸은 실제 작업(대표 2026-12-14 62모6971): 규칙 빠짐으로 칸 일치 기록에만 남긴다
-  if (c.rscTaskId != null && !c.statFixed && !c.worked && cfg.rscOnly && expected && !expected.has(cellKey(c.part, c.process))) return { stat: "rsc_only", panels: null };
+  // 관제만 칸도 관제 공정을 끝내려면 사람이 누르므로, 눌렀다고 실제 작업으로 세지 않는다(대표 2026-12-14). 누른 관제만 칸은 칸 일치 기록 '규칙 빠짐 의심'에만 남김
+  if (c.rscTaskId != null && !c.statFixed && cfg.rscOnly && expected && !expected.has(cellKey(c.part, c.process))) return { stat: "rsc_only", panels: null };
   if (isBody(c.part)) {
     if (detachLike && cfg.follow) return { stat: "follow", panels: null };
     if ((c.process === "putty" || c.process === "paint") && cfg.common) return { stat: "common", panels: Math.max(1, kinds.filter((k) => k === "paint").length) };
     return { stat: null, panels: null };
   }
-  if (c.part && detachLike && c.rscTaskId != null && !c.statFixed && !c.worked && cfg.rscOnly && !expected?.has(cellKey(c.part, c.process)) && !kinds.some((k) => detachKinds.includes(k))) return { stat: "rsc_only", panels: null };
+  if (c.part && detachLike && c.rscTaskId != null && !c.statFixed && cfg.rscOnly && !expected?.has(cellKey(c.part, c.process)) && !kinds.some((k) => detachKinds.includes(k))) return { stat: "rsc_only", panels: null };
   return { stat: null, panels: null };
 }
 
