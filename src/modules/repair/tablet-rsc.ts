@@ -16,7 +16,7 @@ import { WorkError } from "./work";
 import { processLabel } from "./work-rules";
 
 const KEY = "work.tablet.rsc";
-type State = { fails?: Record<string, number>; stopped?: Record<string, string> };
+type State = { fails?: Record<string, number>; stopped?: Record<string, string>; /** 우리 작업자 → 관제 작업자 번호(대신 끝냄 worker_id) */ wid?: Record<string, number> };
 
 async function load(db: Db): Promise<State> {
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
@@ -55,14 +55,33 @@ type Cell = { rscTaskId: number | null; process: string; part: string | null; rs
  * 테크베이 차면 관제에 먼저 보낸다. 관제를 따르지 않는 차면 아무것도 안 하고 false.
  * 보낼 수 없거나 관제가 거절하면 WorkError(우리 앱은 바꾸지 않음)
  */
-export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, what: "start" | "finish" | "takeover" | "continue" | "unstart" | "reopen", workerId: string, placeName: string | null, f?: typeof fetch, now = new Date()) {
+/**
+ * 우리 작업자의 관제 작업자 번호: 그 사람 관제 계정으로 '작업자 목록'을 읽어 내 번호(me.id). 한 번 알면 기억한다.
+ * 관제 계정이 없거나 읽지 못하면 null(관제는 보낸 계정 이름으로 끝을 남김)
+ */
+async function rscWorkerId(db: Db, userId: string, f?: typeof fetch) {
+  const st = await load(db);
+  if (st.wid?.[userId] != null) return st.wid[userId];
+  const mine = await workerRsc(db, userId, f).catch(() => null);
+  const id = mine ? await mine.myWorkerId().catch(() => null) : null;
+  if (id != null) await save(db, { ...(await load(db)), wid: { ...((await load(db)).wid ?? {}), [userId]: id } });
+  return id;
+}
+
+/** 관제 409(그 파츠를 다른 작업자가 잡음)를 쉬운 말로. 관제는 파츠마다 한 사람만 잡는다 */
+const heldMsg = (e: unknown) => /\(409/.test(e instanceof Error ? e.message : String(e));
+
+export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, what: "start" | "finish" | "takeover" | "continue" | "unstart" | "reopen", workerId: string, placeName: string | null, f?: typeof fetch, now = new Date(), opts: { credit?: string } = {}) {
   const [w] = await db.select({ roId: workOrder.repairOrderId, plate: vehicle.plateNo }).from(workOrder).innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId)).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(workOrder.id, woId));
   if (!w || !(await followsRo(db, w.roId, now))) return false;
   // 앱만 칸(관제에 없는 작업, 대표 2026-12-14)은 우리 앱에만 기록한다
   if (cell.rscLocal) return false;
   const label = `${cell.part ?? ""} ${processLabel(cell.process)}`.trim();
-  if (!(await rscReady(db, cfg, workerId))) throw new WorkError("테크베이 차는 관제가 원본입니다. 관제 보내기가 켜져 있고 내 계정에 관제 계정을 넣은 사람만 누릅니다(설정 › 작업장 태블릿, 내 계정)");
-  const rsc = await workerRsc(db, workerId, f);
+  // 대신 끝냄(대표 2026-12-14 "대신 끝내기는 허준수 계정으로"): 회사 관제 계정으로 잡지 않고 끝낸다(관제 화면의 남이 잡은 파츠 '완료'와 같음).
+  // 누른 사람의 관제 계정·관제 보내기와 상관없이 된다. 설정 '되돌리기·대신 끝냄 보내는 계정'이 본인이면 예전처럼 내 계정으로 잡고 끝
+  const company = what === "takeover" && cfg.undoBy !== "self";
+  if (!company && !(await rscReady(db, cfg, workerId))) throw new WorkError("테크베이 차는 관제가 원본입니다. 관제 보내기가 켜져 있고 내 계정에 관제 계정을 넣은 사람만 누릅니다(설정 › 작업장 태블릿, 내 계정)");
+  const rsc = company ? await rscClient(db, f) : await workerRsc(db, workerId, f);
   if (!rsc) throw new WorkError("내 계정에 관제 계정을 먼저 넣어 주세요");
   // 우리 쪽 사정(아직 짝 없음·관제 차를 모름)은 관제 실패로 세지 않는다(점검 ⑨: 작업자 보내기가 엉뚱하게 멈추지 않게)
   if (cell.rscTaskId == null) throw new WorkError(`${label} 칸이 아직 관제 작업과 짝지어지지 않았습니다. 잠시 뒤(관제를 다시 읽은 뒤) 누르거나 관제에서 직접 눌러 주세요`);
@@ -85,7 +104,11 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
       if (loc == null) throw new RscError("관제에서 파츠의 지금 자리를 알 수 없어 시작을 보내지 못했습니다. 자리를 골라 주세요");
       await rsc.claim(t.partId, loc);
     } else if (what === "finish") await rsc.finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId ?? null);
-    else if (what === "takeover") {
+    else if (what === "takeover" && company) {
+      // 회사 계정으로 잡지 않고 끝. 관제 작업자 = 우리 앱에 끝낸 사람으로 남는 사람(대신 끝냄 = 원래 작업자, 이어 받아 끝 = 누른 사람)
+      const wid = await rscWorkerId(db, opts.credit ?? workerId, f);
+      await rsc.finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId ?? null, wid);
+    } else if (what === "takeover") {
       // 이어 받기: 이 작업자 계정으로 지금 자리에서 다시 잡은 뒤 끝낸다(앞사람 잡기를 넘겨받음)
       if (t.partLocationId == null) throw new RscError("관제에서 파츠의 지금 자리를 알 수 없어 이어 받지 못했습니다. 관제에서 직접 눌러 주세요");
       await rsc.claim(t.partId, t.partLocationId);
@@ -109,6 +132,12 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
     // 완료 취소는 관제가 관리 권한 계정만 받아 준다 → 작업자 거절은 실패로 세지 않고(보내기 멈춤 없음) 공장장에게 부탁하게
     if (what === "unstart") throw new WorkError(`관제에서 시작 취소를 하지 못했습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)의 고치기 권한을 확인하거나 관제에서 직접 되돌려 주세요`);
     if (what === "reopen") throw new WorkError(`관제에서 완료 취소를 하지 못했습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)의 고치기 권한을 확인하거나 관제에서 직접 되돌려 주세요`);
+    if (company) throw new WorkError(`관제에 대신 끝냄을 보내지 못해 그대로 두었습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)을 확인하거나 관제에서 직접 '완료'를 눌러 주세요`);
+    // 관제는 파츠마다 한 사람만 잡는다(409): 실패로 세지 않고 쉬운 말로
+    if (heldMsg(e) && !claimed) {
+      const holder = await rsc.detail(vid).then((d) => d.tasks.find((x) => x.partId === d.tasks.find((y) => y.id === cell.rscTaskId)?.partId && x.claimed)?.claimedBy ?? null).catch(() => null);
+      throw new WorkError(`관제에서 이 파츠(${cell.part ?? label})를 ${holder ? `${holder} 님이` : "다른 작업자가"} 잡고 있어 ${what === "finish" ? "끝을" : "시작을"} 보내지 못했습니다. 그 사람이 끝낸 뒤 누르거나, 작업 중인 칸을 눌러 '대신 끝냄'을 쓰세요`);
+    }
     const st = await load(db);
     const n = (st.fails?.[workerId] ?? 0) + 1;
     st.fails = { ...(st.fails ?? {}), [workerId]: n };

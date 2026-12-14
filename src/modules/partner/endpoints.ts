@@ -42,6 +42,7 @@ export const RSC_PATHS = {
   unclaim: "/api/parts/{id}/unclaim",
   kanban: "/api/kanban",
   me: "/api/admin/auth/me",
+  workers: "/api/users/workers",
 } as const;
 export type RscPathKey = keyof typeof RSC_PATHS;
 
@@ -71,6 +72,7 @@ export const PATH_INFO: Record<Sys, Record<string, { label: string; read: boolea
     unclaim: { label: "대기(잡기 풀기)", read: false },
     me: { label: "내 정보(권한표)", read: true },
     kanban: { label: "작업 보드(빠른 확인)", read: true },
+    workers: { label: "작업자 목록(대신 끝냄)", read: true },
   },
 };
 export const PATHS: Record<Sys, Record<string, string>> = { tb: TB_PATHS, rsc: RSC_PATHS };

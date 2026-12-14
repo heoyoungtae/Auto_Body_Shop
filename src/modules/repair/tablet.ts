@@ -181,7 +181,7 @@ async function finishBefore(db: Db, t: Tap, cells: Step[], cfg: TabletCfg, now: 
   for (const c of cells) {
     if (c.endedAt || !c.startedAt) continue;
     const other = !!c.assignee && c.assignee !== t.worker.id && c.process !== "parts";
-    await rscTap(db, cfg, t.woId, c, other ? "takeover" : "finish", t.worker.id, null, f, now);
+    await rscTap(db, cfg, t.woId, c, other ? "takeover" : "finish", t.worker.id, null, f, now, { credit: c.assignee ?? t.worker.id });
     const who = c.assignee ?? t.worker.id;
     await finishCells(db, { id: who, roles: who === t.worker.id ? t.worker.roles : await rolesOfUser(db, who) }, t.woId, c.process, [c.id], { checks: await boardChecks(db, c.process, now), detail: {}, note: "" }, now);
     if (c.process === "parts") await markArrived(db, c.lineIds, t.worker.id, now);
@@ -269,13 +269,13 @@ export async function tabletContinue(db: Db, t: Tap, now = new Date(), f?: typeo
   return { label: `${c.part ?? ""} ${processLabel(c.process)}`.trim() };
 }
 
-/** 대신 끝냄: 지금 끝, 작업자(담당·끝낸 사람) 이름은 원래 사람 그대로. 누른 사람은 감사 기록에. 관제는 누른 사람 계정으로 잡고 끝(관제는 남의 계정으로 못 보냄) */
+/** 대신 끝냄: 지금 끝, 작업자(담당·끝낸 사람) 이름은 원래 사람 그대로. 누른 사람은 감사 기록에. 관제는 회사 계정으로 잡지 않고 끝, 작업자는 원래 사람(대표 2026-12-14). 설정이 '누른 사람 계정'이면 예전처럼 잡고 끝 */
 export async function tabletFinishFor(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
   const { c, cfg, from } = await otherNow(db, t);
   // 역량표는 보지 않는다. 대표는 설정과 상관없이(대표 2026-12-14)
   if (!mayFinishFor(cfg, t.worker.roles, can(t.worker, "work.assign"))) throw new WorkError("남의 작업 중 칸을 대신 끝내는 것은 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허락한 사람(과 대표)만 합니다");
   const checks = await boardChecks(db, c.process, now);
-  const sent = await rscTap(db, cfg, t.woId, c, "takeover", t.worker.id, null, f, now);
+  const sent = await rscTap(db, cfg, t.woId, c, "takeover", t.worker.id, null, f, now, { credit: from });
   const r = await finishCells(db, { id: from, roles: await rolesOfUser(db, from) }, t.woId, c.process, [t.cellId], { checks, detail: {}, note: "" }, now);
   await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "finish_for", worker: t.worker.id, for: from, ...(sent ? { rsc: true } : {}) } });
   return r;

@@ -39,6 +39,9 @@ export type TCell = {
   lockRsc?: boolean;
   /** 역량 잠금(역량표 혼자 맡는 단계 미만): 새로 시작·이어서 작업만 막음. 끝·대신 끝냄은 됨(대표 2026-12-14) */
   skill?: boolean;
+  /** 남의 작업 중 칸 두 단추가 흐린 까닭(대표 2026-12-14 "작업 중인 칸은 늘 모두에게 잠금 해제"): set = 설정 허락 없음 · skill = 역량 · rsc = 내 관제 계정 없음 */
+  contWhy?: "set" | "skill" | "rsc" | null;
+  forWhy?: "set" | "rsc" | null;
   rsc: boolean;
   who: string | null;
   mine: boolean;
@@ -671,8 +674,21 @@ export function TabletScreen(p: {
           const info = [take.cell.mins != null ? `걸린 시간 ${clockText(take.cell.mins)}` : "", take.cell.place ?? ""].filter(Boolean).join(" · ");
           const off = !!take.only;
           // 이어서 작업 = 내가 그 작업을 함 → 설정 허락 + 역량. 대신 끝냄 = 역량과 상관없이, 대표는 늘(대표 2026-12-14)
-          const noCont = off || (p.take ? !p.take.cont : false) || !!take.cell.skill;
-          const noFor = off || (p.take ? !p.take.finishFor : false);
+          const c = take.cell;
+          const noCont = off || (c.contWhy !== undefined ? !!c.contWhy : (p.take ? !p.take.cont : false) || !!c.skill);
+          const noFor = off || (c.forWhy !== undefined ? !!c.forWhy : p.take ? !p.take.finishFor : false);
+          const why =
+            c.forWhy === "set" || (off && c.forWhy === undefined)
+              ? "대신 끝냄은 대표가 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허락한 사람만 누릅니다."
+              : c.forWhy === "rsc"
+                ? "테크베이 차라 내 계정에 관제 계정을 넣어야 대신 끝냄을 보낼 수 있습니다."
+                : c.contWhy === "skill" || (noCont && c.skill)
+                  ? "역량표에서 아직 혼자 맡지 않는 작업이라 대신 끝냄만 됩니다."
+                  : c.contWhy === "rsc"
+                    ? "이어서 작업은 내 계정에 관제 계정이 있어야 합니다. 대신 끝냄은 됩니다."
+                    : c.contWhy === "set"
+                      ? "이어서 작업은 설정에서 허락한 사람만 합니다. 대신 끝냄은 됩니다."
+                      : null;
           const btn = "flex h-[72px] flex-col items-center justify-center gap-0.5 rounded-xl text-lg font-bold disabled:opacity-40";
           const body = (
             <>
@@ -705,11 +721,7 @@ export function TabletScreen(p: {
                   <span className="whitespace-nowrap text-xs font-medium text-[var(--muted)]">{who} 이름 그대로</span>
                 </button>
               </div>
-              {noFor ? (
-                <p className="mt-3 text-sm text-[var(--muted)]">두 단추는 대표가 설정에서 허락한 사람만 누릅니다.</p>
-              ) : noCont && take.cell.skill ? (
-                <p className="mt-3 text-sm text-[var(--muted)]">역량표에서 아직 혼자 맡지 않는 작업이라 대신 끝냄만 됩니다.</p>
-              ) : null}
+              {why && <p className="mt-3 text-sm text-[var(--muted)]">{why}</p>}
             </>
           );
           return p.phone ? (
