@@ -63,6 +63,21 @@ export function WorksText({ d, className = "" }: { d: WorkD; className?: string 
     </span>
   );
 }
+/** 여러 진단 줄의 작업 색을 모아 한 딱지에(작업자용 종이 '차체' 딱지, 대표 2026-12-15 "차체도 색을 넣어라") */
+export const worksPie = (list: WorkD[]) => {
+  const defs = workDefsNow();
+  const all = new Set(list.flatMap((d) => (decisionOf(d) ? [] : damageWorks(d))));
+  return pieColors(defs.map((w) => w.key).filter((k): k is Work => all.has(k as Work)), defs);
+};
+/** 차체 딱지(작업 색 세로 띠로 나눠 칠함). 색이 없으면 짙은 회색 */
+export function BodyTag({ colors, height = 22 }: { colors: string[]; height?: number }) {
+  const id = `bt-${colors.join("").replace(/#/g, "")}`;
+  return (
+    <svg width={Math.round((height * 44) / 28)} height={height} viewBox="-22 -14 44 28" aria-hidden className="shrink-0">
+      <PinPie id={id} shape="pill" colors={colors.length ? colors : ["#374151"]} text="차체" />
+    </svg>
+  );
+}
 /** 목록 번호(그림 기호와 같은 모양) */
 export function DamageNo({ d, seq, size = 28 }: { d: WorkD; seq: number | string; size?: number }) {
   const pie = damagePie(d);

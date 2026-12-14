@@ -48,7 +48,7 @@ export function PinBack({ shape = "circle", r = 9, color, className }: { shape?:
 export function PinPie({ id, shape = "circle", colors, text, r: rr }: { id: string; shape?: PinShape; colors: string[]; text?: string; r?: number }) {
   const n = Math.max(1, colors.length);
   // 조각이 셋 이상이면 원을 조금 키운다(대표 2026-12-12 "색이 안보이면 원을 조금 키워도")
-  const r = rr ?? (n >= 3 ? 12 : 10.5);
+  const r = rr ?? (shape === "pill" ? 10.5 : n >= 3 ? 12 : 10.5);
   const R = r * 1.3;
   const wedge = (i: number) => {
     const a0 = (i / n) * 2 * Math.PI - Math.PI / 2;
@@ -63,7 +63,8 @@ export function PinPie({ id, shape = "circle", colors, text, r: rr }: { id: stri
       <clipPath id={id}>
         <PinBack shape={shape} r={r} color="#000" />
       </clipPath>
-      <g clipPath={`url(#${id})`}>{n === 1 ? <PinBack shape={shape} r={r} color={colors[0]} /> : colors.map((c, i) => <path key={i} d={wedge(i)} fill={c} />)}</g>
+      {/* 길쭉한 딱지(차체)는 부채꼴 대신 세로 띠로 나눠 칠한다(대표 2026-12-15 "차체도 색을 넣어라") */}
+      <g clipPath={`url(#${id})`}>{n === 1 ? <PinBack shape={shape} r={r} color={colors[0]} /> : shape === "pill" ? colors.map((c, i) => <rect key={i} x={-r * 1.85 + (i * r * 3.7) / n} y={-r} width={(r * 3.7) / n + 0.3} height={r * 2} fill={c} />) : colors.map((c, i) => <path key={i} d={wedge(i)} fill={c} />)}</g>
       <PinBack shape={shape} r={r * 0.62} color="var(--surface, #fff)" />
       {text != null && (
         <text y={3.4} textAnchor="middle" fontSize={9.5} fontWeight={800} fill="var(--fg)" pointerEvents="none">

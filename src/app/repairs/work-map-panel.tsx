@@ -16,6 +16,7 @@ import { seoulDateTime } from "@/modules/platform/time";
 import { CarMap, type MapFill, type MapPin } from "./car-map";
 import { SmallPartArt, smallArtKind } from "./part-art";
 import {
+  BodyTag,
   DamageNo,
   damageColor,
   damageFills,
@@ -26,6 +27,7 @@ import {
   progressPins,
   PROGRESS,
   SheetLegend,
+  worksPie,
 } from "./damage-map";
 
 type Damage = typeof roDamage.$inferSelect;
@@ -110,6 +112,18 @@ const OffIcon = () => (
 /** 작업자용 작업별 종이의 번호 원: 견적 항목별 종이와 같은 모양(작업 색 나눠 칠함·부분 도장 마름모, 대표 2026-12-15 "스타일을 동일하게").
  *  그 파츠 줄의 첫 진단 줄로 그린다. 진단 줄을 못 찾으면 보통 번호 원 */
 export function SheetNum({ r, damages, size = 24 }: { r: WmRow; damages: Damage[]; size?: number }) {
+  // 차체 줄도 번호로(대표 2026-12-15 "차체도 번호로"): 그 줄의 진단 번호 원을 모두. 진단 줄이 없으면 차체 딱지
+  if (r.body) {
+    const ds = damages.filter((x) => r.damageIds.includes(x.id)).sort((a, b) => a.seq - b.seq);
+    if (!ds.length) return <BodyTag colors={[]} height={size} />;
+    return (
+      <span className="inline-flex flex-wrap justify-center gap-0.5">
+        {ds.map((x) => (
+          <DamageNo key={x.id} d={x} seq={x.seq} size={size} />
+        ))}
+      </span>
+    );
+  }
   const d = r.body ? null : damages.find((x) => r.damageIds.includes(x.id) && x.seq === r.seq) ?? damages.find((x) => r.damageIds.includes(x.id));
   if (!d || r.seq == null) return <Num r={r} />;
   return <DamageNo d={d} seq={r.seq} size={size} />;
@@ -415,6 +429,8 @@ export function WorkMapPanel({
     const d = sheet ? firstDamage(r) : undefined;
     return d ? damageColor(d) : PROGRESS[r.state].color;
   };
+  // 차체 딱지도 차체 줄 작업 색으로(대표 2026-12-15 "차체도 색을 넣어라")
+  const bodyPie = sheet && bodyRow ? worksPie(damages.filter((d) => bodyRow.damageIds.includes(d.id))) : [];
   const fills = [
     ...(sheet ? damageFills(onCar) : progressFills(onCar, prog)),
     ...restFills,
@@ -423,12 +439,14 @@ export function WorkMapPanel({
   ];
   // 같은 그림 같은 부위에는 '차체' 딱지 하나만
   const seenBody = new Set<string>();
-  const bodyOnce = [...bodyPins, ...spotPins].filter((p) => {
-    const k = `${p.part}|${p.view}`;
-    if (seenBody.has(k)) return false;
-    seenBody.add(k);
-    return true;
-  });
+  const bodyOnce = [...bodyPins, ...spotPins]
+    .filter((p) => {
+      const k = `${p.part}|${p.view}`;
+      if (seenBody.has(k)) return false;
+      seenBody.add(k);
+      return true;
+    })
+    .map((p) => (bodyPie.length ? { ...p, pie: bodyPie } : p));
   const pins = [
     ...(sheet ? damagePins(onCar) : progressPins(onCar, prog, processLabel)),
     ...bodyOnce,
