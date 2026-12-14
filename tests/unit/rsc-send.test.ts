@@ -43,6 +43,11 @@ describe("관제 보내기", () => {
     expect(w).toEqual([{ m: "PATCH", path: "/api/parts/11/tasks/77?vendor_id=228", body: { status: "완료", to_location_id: 9, worker_id: 42 } }]);
     expect(calls.some((c) => c.path.startsWith("/api/users/workers"))).toBe(true);
   });
+  it("이어서 작업: 작업자 변경(관제 작업 보드와 같은 요청)", async () => {
+    const { rsc, calls } = fake();
+    await rsc.reassign(11, 77, 42);
+    expect(calls.filter((c) => c.m === "PATCH")).toEqual([{ m: "PATCH", path: "/api/parts/11/tasks/77?vendor_id=228", body: { edit_action: "reassign_worker", edit_worker_id: 42 } }]);
+  });
   it("자리 이름은 띄어쓰기·대소문자 무시", () => {
     expect(sameLoc("샌딩룸#12-1", "샌딩룸 #12-1")).toBe(true);
     expect(sameLoc("A구역", "a 구역")).toBe(true);

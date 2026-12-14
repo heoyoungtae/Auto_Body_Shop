@@ -258,7 +258,7 @@ async function otherNow(db: Db, t: Tap) {
   return { c, cfg, from: c.assignee };
 }
 
-/** 이어서 작업: 작업자만 나로 바뀌고 시작 시각·작업 중은 그대로. 관제는 내 계정으로 다시 잡음 */
+/** 이어서 작업: 작업자만 나로 바뀌고 시작 시각·작업 중은 그대로. 관제는 회사 계정으로 작업자 변경(대표 2026-12-14) */
 export async function tabletContinue(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
   const { c, cfg, from } = await otherNow(db, t);
   if (!mayTakeover(cfg, can(t.worker, "work.assign"))) throw new WorkError("남의 작업 중 칸을 이어서 하는 것은 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허락한 사람만 합니다");

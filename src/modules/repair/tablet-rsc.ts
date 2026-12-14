@@ -120,9 +120,11 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
       }
     }
     else if (what === "continue") {
-      // 이어서 작업(대표 2026-12-12): 지금 자리에서 내 계정으로 다시 잡기만(끝은 나중에 내가)
-      if (t.partLocationId == null) throw new RscError("관제에서 파츠의 지금 자리를 알 수 없어 이어서 잡지 못했습니다. 관제에서 직접 눌러 주세요");
-      await rsc.claim(t.partId, t.partLocationId);
+      // 이어서 작업(대표 2026-12-14 "이어서 하기는 회사 계정으로 작업자 변경"): 관제는 파츠마다 한 사람만 잡아 내 계정 잡기는 거절된다.
+      // 회사 관제 계정으로 관제 '작업자 변경'을 보내 작업자만 나로(시작 시각 그대로)
+      const wid = await rscWorkerId(db, workerId, f);
+      if (wid == null) throw new WorkError("관제에서 내 작업자 번호를 알 수 없어 이어서 작업을 보내지 못했습니다. 내 계정의 관제 계정을 확인해 주세요");
+      await (await rscClient(db, f)).reassign(t.partId, t.id, wid);
     } else if (what === "reopen") {
       // 끝 되돌리기(대표 2026-12-14): 관제 '완료 취소'. 관제가 이미 완료가 아니면 보내지 않음.
       // 관제는 관리 권한 계정만 받아 주므로 회사 관제 계정(설정 › 테크베이 › 관제)으로 보낸다(대표 2026-12-14 "관리자로 수정하게"). 누른 사람은 우리 앱 기록에 남는다
@@ -136,6 +138,8 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
     // 완료 취소는 관제가 관리 권한 계정만 받아 준다 → 작업자 거절은 실패로 세지 않고(보내기 멈춤 없음) 공장장에게 부탁하게
     if (what === "unstart") throw new WorkError(`관제에서 시작 취소를 하지 못했습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)의 고치기 권한을 확인하거나 관제에서 직접 되돌려 주세요`);
     if (what === "reopen") throw new WorkError(`관제에서 완료 취소를 하지 못했습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)의 고치기 권한을 확인하거나 관제에서 직접 되돌려 주세요`);
+    if (e instanceof WorkError) throw e;
+    if (what === "continue") throw new WorkError(`관제에 작업자 변경을 보내지 못해 그대로 두었습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)의 고치기 권한을 확인하거나 관제 작업 보드에서 '작업자 변경'을 해 주세요`);
     if (take) throw new WorkError(`관제에 대신 끝냄을 보내지 못해 그대로 두었습니다: ${msg}. 회사 관제 계정(설정 › 테크베이 › 관제)을 확인하거나 관제에서 직접 '완료'를 눌러 주세요`);
     // 관제는 파츠마다 한 사람만 잡는다(409): 실패로 세지 않고 쉬운 말로
     if (heldMsg(e)) {

@@ -559,11 +559,18 @@ export function createRsc(deps: RscDeps) {
     return { name: s(d.display_name) || s(d.username), role: s(d.role), admin: d.is_admin === true, edit: { pc: edit("pc"), tablet: edit("tablet"), mobile: edit("mobile") } };
   }
 
+  /**
+   * 작업자 변경(대표 2026-12-14 "이어서 하기는 회사 계정으로 작업자 변경"): 관제 작업 보드의 '작업자 변경'과 같은 요청(관제 화면 코드 2026-12-14).
+   * PATCH /api/parts/{파츠}/tasks/{작업} {edit_action:'reassign_worker', edit_worker_id}. 시작 시각은 그대로. 관리 권한 계정만
+   */
+  async function reassign(partId: number, taskId: number, workerId: number) {
+    await send("PATCH", at("task", { id: partId, task: taskId }), { edit_action: "reassign_worker", edit_worker_id: workerId });
+  }
   /** 이 계정의 관제 작업자 번호(관제 화면 코드 2026-12-14: GET /api/users/workers → {me:{id, display_name}, departments:[{team, workers}]}). 읽기만 */
   async function myWorkerId(): Promise<number | null> {
     const id = o(o(await get(at("workers"))).me).id;
     return id != null && Number.isFinite(Number(id)) ? Number(id) : null;
   }
 
-  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, cancelComplete, cancelStart, kanban, me, myWorkerId };
+  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, cancelComplete, cancelStart, reassign, kanban, me, myWorkerId };
 }
