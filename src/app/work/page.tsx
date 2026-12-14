@@ -12,7 +12,7 @@ import { seoulDateTime } from "@/modules/platform/time";
 import { rscFollowNowAction } from "./actions";
 import { boardJam } from "@/modules/repair/board-jam";
 import { todayCars, todayFlow } from "@/modules/repair/board-today";
-import { loadPartsTask } from "@/modules/repair/parts-task-store";
+import { cellChecks, loadPartsTask } from "@/modules/repair/parts-task-store";
 import { workMinutes } from "@/modules/repair/work-rules";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { isBusinessDay } from "@/modules/platform/business-days";
@@ -67,6 +67,8 @@ export default async function PartsBoardPage({
   // 관제를 두 번 넘게 못 읽으면 알림 줄(옛 작업·공정 화면에서 옮김). 공장장은 여기서 '관제에서 지금 읽기'
   const rscDown = await rscFollowBanner(db);
   const boss = can(user, "work.assign");
+  // 칸 스스로 점검(대표 2026-12-14): 관리자에게만 '확인 필요' 줄
+  const checks = boss ? await cellChecks(db, now) : [];
   const activeIds = new Set((await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.active, true))).map((x) => x.id));
   const mineOnly = q.f === "mine";
   // 역량(설정 › 인사 기준 › 역량 직무·단계 '작업 보드 거르기'): 기술자는 그 작업의 직무가 혼자 맡는 단계 이상인 빈 칸만
@@ -188,6 +190,29 @@ export default async function PartsBoardPage({
                 <SubmitButton variant="secondary">관제에서 지금 읽기</SubmitButton>
               </form>
             )}
+          </div>
+        )}
+        {checks.length > 0 && (
+          <div className="rounded-md border border-[var(--warn)] px-3 py-2 text-sm">
+            <p className="flex flex-wrap items-center gap-x-3">
+              <b>공정 칸 확인 필요 {checks.length}대</b>
+              <span className="text-[var(--muted)]">견적·규칙과 칸이 어긋남 — 규칙에 없는 칸은 시작 전이면 설정 › 파츠×작업 &lsquo;다시 맞추기&rsquo;로 정리</span>
+              {can(user, "settings.edit") && (
+                <Link href="/settings/work-basis?tab=parts#rsc-match" className="ml-auto text-[var(--accent)] hover:underline">
+                  다시 맞추기
+                </Link>
+              )}
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {checks.map((c) => (
+                <li key={c.woId}>
+                  <Link href={`/work/${c.woId}`} className="font-semibold text-[var(--accent)] hover:underline">
+                    {c.plate ?? c.docNo}
+                  </Link>{" "}
+                  {c.issues.join(" · ")}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         {needOrder.length > 0 && (
