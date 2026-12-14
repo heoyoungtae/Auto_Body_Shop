@@ -26,6 +26,11 @@ import {
 export type PinShape = "circle" | "square" | "diamond" | "hexagon" | "rounded" | "pill";
 export type MapPin = { key: string; part: string; view: View; cell: number; color: string; text: string; title: string; shape?: PinShape; onClick?: () => void; /** 칸 대신 부위 상자 안 자리(비율 x,y) — 작은 부품 뗀 자리 */ at?: [number, number]; /** 작업 조각 색(수리 방법 나눠 칠함, 대표 2026-12-12): 주면 바탕 대신 조각으로 칠하고 숫자는 가운데 원에 */ pie?: string[] };
 
+/** 그림 위 번호 원 크기 배율(대표 2026-12-15 "차량 이미지 위 원은 좀 더 커도, 전체적으로") — 모든 차 그림에 함께 */
+const PIN_SCALE = 1.5;
+/** 같은 자리 번호끼리 옆으로 비키는 간격(원 크기 따라) */
+const PIN_GAP = Math.round(13 * PIN_SCALE);
+
 /** 표시 바탕(가운데가 0,0, 반지름 r) */
 export function PinBack({ shape = "circle", r = 9, color, className }: { shape?: PinShape; r?: number; color: string; className?: string }) {
   if (shape === "square") return <rect x={-r * 0.9} y={-r * 0.9} width={r * 1.8} height={r * 1.8} fill={color} className={className} />;
@@ -328,13 +333,13 @@ export function CarMap({
             const [px, py] = p.at ? [s.box[0] + s.box[2] * p.at[0], s.box[1] + s.box[3] * p.at[1]] : cellPoint(s, p.cell);
             const at0 = toMap(v, px, py);
             let n = 0;
-            while (placed.some((q) => Math.hypot(q.x - (at0.x + n * 13), q.y - at0.y) < 14)) n++;
-            placed.push({ x: at0.x + n * 13, y: at0.y });
+            while (placed.some((q) => Math.hypot(q.x - (at0.x + n * PIN_GAP), q.y - at0.y) < PIN_GAP + 1)) n++;
+            placed.push({ x: at0.x + n * PIN_GAP, y: at0.y });
             const at = at0;
             return (
               <g
                 key={p.key}
-                transform={`translate(${at.x + n * 13},${at.y})`}
+                transform={`translate(${at.x + n * PIN_GAP},${at.y}) scale(${PIN_SCALE})`}
                 className={p.onClick ? "cursor-pointer" : ""}
                 onClick={(e) => {
                   e.stopPropagation();

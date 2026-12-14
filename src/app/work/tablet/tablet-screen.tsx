@@ -168,6 +168,8 @@ export function TabletScreen(p: {
   fullscreen: boolean;
   /** 휴대폰 '내 작업'(시안 5번): 로그인한 본인이 누름. 오늘 출퇴근(머리 오른쪽 출근·퇴근 단추) */
   phone?: { punch: Punch; mine: MineData } | null;
+  /** 공정 관리 화면 안(대표 2026-12-15 "태블릿에서 하는 작업을 이 화면에서"): 차 한 대 칸만, 로그인한 본인이 누름. 이름 줄·거르기·전체 화면 없음 */
+  embed?: boolean;
   /** 휴대폰 출고 배지: 오늘 날짜(서울)·오늘 출고 끝낸 차 수 */
   /** 오늘 날짜·오늘 출고 끝낸 차·오늘 입고 수리 건(대표 2026-12-12 '태블릿에도 오늘 현황') */
   out?: { day: string; done: number; in?: number; ready?: number };
@@ -215,7 +217,7 @@ export function TabletScreen(p: {
     try {
       first = localStorage.getItem(AWAKE_KEY) == null;
     } catch {}
-    if (first && !p.phone) setAwake(true);
+    if (first && !p.phone && !p.embed) setAwake(true);
     else setAwakeState(awakeOn());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -231,7 +233,7 @@ export function TabletScreen(p: {
   const open = !!(pick || ahead || pinFor || faceFor || enrolling || gear || report || est);
 
   // 얼굴 인식 모델은 태블릿을 켤 때 미리 불러 둔다(이름 누른 뒤 기다리지 않게)
-  const faceUse = !p.phone && p.verify === "face";
+  const faceUse = !p.phone && !p.embed && p.verify === "face";
   useEffect(() => {
     if (faceUse) void preloadFace().catch(() => {});
   }, [faceUse]);
@@ -281,7 +283,7 @@ export function TabletScreen(p: {
 
   // 손 안 대면 이름 풀림(설정 분)
   useEffect(() => {
-    if (!p.worker || p.phone) return;
+    if (!p.worker || p.phone || p.embed) return;
     let t = setTimeout(() => clearRef.current?.requestSubmit(), p.idleMin * 60_000);
     const poke = () => {
       clearTimeout(t);
@@ -292,7 +294,7 @@ export function TabletScreen(p: {
       clearTimeout(t);
       window.removeEventListener("pointerdown", poke);
     };
-  }, [p.worker, p.idleMin, p.phone]);
+  }, [p.worker, p.idleMin, p.phone, p.embed]);
 
   // 전체 화면이 기본(대표 2026-12-10). 브라우저는 사람이 누를 때만 전체 화면을 허락하므로 첫 누름 때 들어간다
   useEffect(() => {
@@ -303,7 +305,7 @@ export function TabletScreen(p: {
       setInstallEvt(e as BIP);
     };
     window.addEventListener("beforeinstallprompt", onBip);
-    if (!p.fullscreen || sa || p.phone) return () => window.removeEventListener("beforeinstallprompt", onBip);
+    if (!p.fullscreen || sa || p.phone || p.embed) return () => window.removeEventListener("beforeinstallprompt", onBip);
     const go = () => {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
     };
@@ -312,13 +314,13 @@ export function TabletScreen(p: {
       window.removeEventListener("pointerdown", go);
       window.removeEventListener("beforeinstallprompt", onBip);
     };
-  }, [p.fullscreen, p.phone]);
+  }, [p.fullscreen, p.phone, p.embed]);
 
   // 칸 누름: 화면을 새로 열지 않고 결과만 받아 그 자리에서 값만 바꾼다(스크롤 그대로, 대표 2026-12-11)
   const submit = (intent: string, car: TCar, cell: TCell, workplaceId = "", before: string[] = []) => {
     if (busy.current) return;
     busy.current = true;
-    tapAction({ intent, woId: car.id, cellId: cell.id, workplaceId, phone: !!p.phone, ...(before.length ? { before } : {}) })
+    tapAction({ intent, woId: car.id, cellId: cell.id, workplaceId, phone: p.embed ? "board" : !!p.phone, ...(before.length ? { before } : {}) })
       .then((r) => {
         setMsg(r);
         router.refresh();
@@ -331,7 +333,7 @@ export function TabletScreen(p: {
 
   const onTap = (car: TCar, cell: TCell, part: string) => {
     if (p.blocked) {
-      setMsg({ ok: false, text: p.phone ? "출근을 먼저 누르세요(출근해야 칸을 누릅니다)" : "오늘 출근을 누른 사람만 칸을 누릅니다" });
+      setMsg({ ok: false, text: p.phone || p.embed ? "출근을 먼저 누르세요(출근해야 칸을 누릅니다)" : "오늘 출근을 누른 사람만 칸을 누릅니다" });
       return;
     }
     if (!p.worker) {
@@ -393,12 +395,40 @@ export function TabletScreen(p: {
   for (const c of p.cars) for (const r of c.rows) for (const x of r.cells) if (x?.state === "now" && x.placeId && !busyAt.has(x.placeId)) busyAt.set(x.placeId, c.plate);
 
   return (
-    <div className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--fg)] select-none" style={{ zoom: FONT_ZOOM[look.font], rowGap: 0 }}>
+    <div className={p.embed ? "text-[var(--fg)] select-none" : "fixed inset-0 z-[80] flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--fg)] select-none"} style={p.embed ? undefined : { zoom: FONT_ZOOM[look.font], rowGap: 0 }}>
       <form ref={clearRef} action={pickWorkerAction} className="hidden">
         <input type="hidden" name="worker" value="" />
       </form>
 
-      {p.phone ? (
+      {p.embed ? (
+        // 공정 관리 화면: 태블릿과 같은 칸·같은 누르기(시작 자리 고르기·앞 공정 확인·이어서 작업/대신 끝냄·길게 눌러 되돌리기·결과/수리 보고서)
+        <div className="overflow-x-auto">
+          <div className="min-w-[44rem] space-y-1.5">
+            <div className="flex gap-3">
+              <div className="grid min-w-0 flex-1 items-center gap-1.5" style={{ gridTemplateColumns: `150px repeat(${p.tasks.length}, minmax(0,1fr))` }}>
+                <div className="text-xs text-[var(--muted)]">파츠</div>
+                {p.tasks.map((t) => (
+                  <div key={t.key} className="rounded-lg border border-[var(--line)] py-1.5 text-center text-sm font-bold">
+                    {t.label}
+                  </div>
+                ))}
+              </div>
+              <div className="w-[108px] flex-none" />
+            </div>
+            {p.cars.map((car) => (
+              <section key={car.id} id={`car-${car.id}`} className="flex items-stretch gap-3">
+                <div className="grid min-w-0 flex-1 items-center gap-1.5" style={{ gridTemplateColumns: `150px repeat(${p.tasks.length}, minmax(0,1fr))` }}>
+                  {car.rows.map((r, ri) => (
+                    <Row key={r.part + (r.tag ?? "")} no={ri + 1} car={car} part={r.part} tag={r.tag} cells={r.cells} color={color} onTap={onTap} onUndo={(c) => submit("unstart", car, c)} />
+                  ))}
+                </div>
+                <SideButton car={car} me={!!me} onOpen={() => setReport(car)} />
+              </section>
+            ))}
+            {p.blocked && <p className="text-sm text-[var(--warn)]">출근을 먼저 누르세요(설정 › 작업장 태블릿 &apos;출근해야 칸을 누름&apos;)</p>}
+          </div>
+        </div>
+      ) : p.phone ? (
         <PhoneBody
           cars={list}
           allCars={p.cars}
@@ -567,7 +597,7 @@ export function TabletScreen(p: {
         </>
       )}
       {est && <EstimateWindow roId={est.roId} plate={est.plate} phone={!!p.phone} onClose={() => setEst(null)} />}
-      {report && <ReportWindow roId={report.roId} plate={report.plate} phone={!!p.phone} onClose={() => setReport(null)} />}
+      {report && <ReportWindow roId={report.roId} plate={report.plate} phone={!!p.phone} board={!!p.embed} onClose={() => setReport(null)} />}
       {pick && p.phone && (
         <Sheet onClose={() => setPick(null)}>
           <b className="text-[19px]">어디서 하나요?</b>

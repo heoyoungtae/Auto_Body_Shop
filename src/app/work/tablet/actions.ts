@@ -1,6 +1,7 @@
 "use server";
 // 작업장 태블릿 누름(대표 2026-12-10): 이름 고르기·칸 누르기(시작·끝·대기로 되돌리기).
 // 고른 이름은 이 기기 쿠키(tablet_who = 작업자 id.마지막 누른 때)에 두고, 설정 '이름 풀림' 분이 지나면 서버도 받지 않는다.
+import { can } from "@/modules/auth/permissions";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
@@ -126,8 +127,10 @@ export async function tabletFaceEnrollAction(worker: string, pin: string, consen
 
 // 칸 누름(시작·끝·이어 받기·대기로 되돌리기). 화면을 새로 열지 않고 결과만 돌려준다:
 // 예전엔 ?notice…#car-차 로 다시 열어 브라우저가 그 차를 맨 위로 끌어올려 스크롤이 튀었다(대표 2026-12-11). 화면은 router.refresh 로 그 자리에서 값만 바뀜
-export async function tapAction(f: { intent: string; woId: string; cellId: string; workplaceId?: string; phone?: boolean; before?: string[] }): Promise<{ ok: boolean; text: string }> {
+export async function tapAction(f: { intent: string; woId: string; cellId: string; workplaceId?: string; phone?: Mode; before?: string[] }): Promise<{ ok: boolean; text: string }> {
   const user = await requireUser();
+  // 공정 관리 화면(대표 2026-12-15 "태블릿에서 하는 작업을 이 화면에서"): 로그인한 본인으로, 휴대폰처럼 출근 안내
+  const board = f.phone === "board";
   const phone = !!f.phone;
   const intent = String(f.intent ?? "").trim();
   const woId = String(f.woId ?? "").trim();
@@ -135,7 +138,7 @@ export async function tapAction(f: { intent: string; woId: string; cellId: strin
   try {
     const root = await getDb();
     const cfg = await loadTablet(root);
-    const id = phone ? phoneId(cfg, user) : await tabletId(cfg, user);
+    const id = board ? boardId(user) : phone ? phoneId(cfg, user) : await tabletId(cfg, user);
     const worker = { id, roles: await rolesOfUser(root, id) };
     // 대표는 출근을 찍지 않는다(대표 2026-12-14 대신 끝냄)
     if (cfg.clockFirst && !clockExempt(worker.roles) && !(await clockedIn(root, id))) throw new UserError(phone ? "출근을 먼저 누르세요(출근해야 칸을 누릅니다)" : "오늘 출근을 누른 사람만 칸을 누릅니다(설정 › 작업장 태블릿)");
@@ -179,6 +182,11 @@ async function tabletId(cfg: Cfg, user: U) {
   const id = await who(cfg.idleMin);
   if (!id) throw new UserError("이름을 먼저 고르세요(손 안 대면 이름이 풀립니다)");
   return id;
+}
+/** 공정 관리 화면: 칸을 누를 수 있는 사람(작업자·공장장·대표) 본인. 태블릿·휴대폰 켜기와 상관없이 */
+function boardId(user: U) {
+  if (!can(user, "work.do") && !can(user, "work.assign")) throw new UserError("칸을 누를 권한이 없습니다");
+  return user.id;
 }
 function phoneId(cfg: Cfg, user: U) {
   if (!phoneAllowed(cfg, user)) throw new UserError("휴대폰 '내 작업'이 꺼져 있습니다(설정 › 작업장 태블릿)");

@@ -13,53 +13,36 @@ import { damageFills, damagePins, DamageNo, MethodLegend, WorksText } from "../.
 import { estimateLoadAction } from "./actions";
 
 
-export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: string; plate: string; phone?: boolean; onClose: () => void }) {
-  const [est, setEst] = useState<TabletEstimate | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+/** 그림(수리 방법 색)·견적 항목·테크베이 요청 문장. 항목을 누르면 그림의 그 부위가 깜빡임. 공정 관리 화면도 이것을 씀(대표 2026-12-15 "이미지 스타일은 이 그림처럼") */
+export function EstimateBody({ est, phone = false, layout }: { est: TabletEstimate; phone?: boolean; layout: "phone" | "window" | "inline" }) {
   const [part, setPart] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  useEffect(() => {
-    void estimateLoadAction(roId, phone).then((r) => (r.ok ? setEst(r.est) : setErr(r.error)));
-  }, [roId, phone]);
-  useBackClose(true, onClose); // 휴대폰 뒤로 단추 = 창 닫기
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
-  const known = new Set(est?.damages.map((d) => d.id) ?? []);
-  const rest = est ? est.lines.filter((l) => !l.damageId || !known.has(l.damageId)) : [];
+  const known = new Set(est.damages.map((d) => d.id));
+  const rest = est.lines.filter((l) => !l.damageId || !known.has(l.damageId));
   const flash = (p: string) => {
     setPart(p);
     setTick((t) => t + 1);
   };
-  const head = est && (
+  const map = (
     <>
-      색상 코드 <b>{est.colorCode || "없음"}</b>
-      {est.paint ? ` · ${est.paint}` : ""}
+      <CarMap
+        key={tick}
+        plain
+        car={est.car}
+        fills={damageFills(est.damages)}
+        pins={damagePins(est.damages)}
+        highlight={part ? [part] : []}
+        onPick={(p) => flash(p)}
+        canPick={(p) => est.damages.some((d) => d.part === p)}
+        label="견적 부위"
+      />
+      <MethodLegend noSeverity />
     </>
   );
-  const map = (_phone: boolean) =>
-    est && (
-      <>
-        <CarMap
-          key={tick}
-          plain
-          car={est.car}
-          fills={damageFills(est.damages)}
-          pins={damagePins(est.damages)}
-          highlight={part ? [part] : []}
-          onPick={(p) => flash(p)}
-          canPick={(p) => est.damages.some((d) => d.part === p)}
-          label="견적 부위"
-        />
-        <MethodLegend noSeverity />
-      </>
-    );
   // 요N 칸은 업체(테크베이) 요청 번호가 있는 차만(일반 고객 차는 번호 바로 옆에 부위)
-  const tags = !!est?.damages.some((d) => reqTag(d.reqNos));
+  const tags = est.damages.some((d) => reqTag(d.reqNos));
   const cols = tags ? "grid-cols-[28px_40px_1fr]" : "grid-cols-[28px_1fr]";
-  const list = est && (
+  const list = (
     <>
       <div className="text-xs text-[var(--muted)]">견적 항목 · 누르면 그림의 그 부위가 깜빡임</div>
       {est.damages.map((d) => {
@@ -114,11 +97,56 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
       )}
     </>
   );
+  const blink = <style>{`.tb-est .cm-hi{animation:tbBlink .45s ease-in-out 4 alternate}@keyframes tbBlink{from{opacity:1}to{opacity:.15}}`}</style>;
+  if (!est.lines.length) return <p className="py-8 text-center text-[var(--muted)]">견적이 아직 없습니다</p>;
+  if (layout === "phone")
+    return (
+      <>
+        {blink}
+        <div className="tb-est">{map}</div>
+        <div className="pt-1">{list}</div>
+      </>
+    );
+  // 창: 가로 화면은 그림 왼쪽·항목 오른쪽. 공정 관리 화면(inline): 넓으면 그림 왼쪽·항목 오른쪽
+  const row = layout === "window" ? "landscape:flex-row landscape:overflow-hidden" : "lg:flex-row";
+  const side = layout === "window" ? "landscape:w-auto landscape:flex-[1.7]" : "lg:w-auto lg:flex-[1.7]";
+  const right = layout === "window" ? "landscape:flex-1 landscape:overflow-auto landscape:border-l landscape:border-t-0 landscape:pl-4" : "lg:flex-1 lg:border-l lg:border-t-0 lg:pl-4";
+  return (
+    <div className={`flex min-h-0 flex-col items-start gap-4 ${layout === "window" ? "overflow-y-auto" : ""} ${row}`}>
+      {blink}
+      <div className={`tb-est flex w-full min-w-0 flex-col gap-1.5 ${side}`}>{map}</div>
+      <div className={`w-full min-w-0 self-stretch border-t border-[var(--line)] ${right}`}>{list}</div>
+    </div>
+  );
+}
+
+/** 머리 한 줄: 색상 코드·도장 정보 */
+export function EstimateHead({ est }: { est: TabletEstimate }) {
+  return (
+    <>
+      색상 코드 <b>{est.colorCode || "없음"}</b>
+      {est.paint ? ` · ${est.paint}` : ""}
+    </>
+  );
+}
+
+export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: string; plate: string; phone?: boolean; onClose: () => void }) {
+  const [est, setEst] = useState<TabletEstimate | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    void estimateLoadAction(roId, phone).then((r) => (r.ok ? setEst(r.est) : setErr(r.error)));
+  }, [roId, phone]);
+  useBackClose(true, onClose); // 휴대폰 뒤로 단추 = 창 닫기
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  const head = est && <EstimateHead est={est} />;
   // 휴대폰(시안 5번): 창 대신 화면 하나 — ‹ 견적 항목 차량번호 차종, 색상 코드 줄, 차 그림 위·항목 아래
   if (phone)
     return (
       <div className="fixed inset-0 z-[90] flex flex-col bg-[var(--bg)]" style={{ rowGap: 0 }} role="dialog" aria-label={`${plate} 견적 항목`}>
-        <style>{`.tb-est .cm-hi{animation:tbBlink .45s ease-in-out 4 alternate}@keyframes tbBlink{from{opacity:1}to{opacity:.15}}`}</style>
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--line)] px-3.5" style={{ background: "#0b0d10" }}>
           <button type="button" onClick={onClose} className="text-[22px] leading-none" aria-label="뒤로">
             ‹
@@ -129,29 +157,22 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
             {est?.model ? ` ${shortModel(est.model)}` : ""}
           </span>
         </div>
-        <div className="tb-est min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5 pb-8">
+        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5 pb-8">
           {est && <div className="text-[13px]">{head}</div>}
           {!est && <p className="py-8 text-center text-[var(--muted)]">{err ?? "불러오는 중…"}</p>}
-          {est && !est.lines.length && <p className="py-8 text-center text-[var(--muted)]">견적이 아직 없습니다</p>}
-          {est && est.lines.length > 0 && (
-            <>
-              {map(true)}
-              <div className="pt-1">{list}</div>
-            </>
-          )}
+          {est && <EstimateBody est={est} phone layout="phone" />}
         </div>
       </div>
     );
   return (
     <>
-      <div className={`fixed inset-x-0 bottom-0 z-[90] bg-black/80 ${phone ? "top-0" : "top-16"}`} onClick={onClose} />
-      <div className={`pointer-events-none fixed z-[91] flex items-center ${phone ? "inset-2" : "inset-x-3 bottom-3 top-[72px]"}`}>
+      <div className="fixed inset-x-0 bottom-0 top-16 z-[90] bg-black/80" onClick={onClose} />
+      <div className="pointer-events-none fixed inset-x-3 bottom-3 top-[72px] z-[91] flex items-center">
         <div
           className="pointer-events-auto flex max-h-full w-full flex-col gap-2 overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3"
           role="dialog"
           aria-label={`${plate} 견적 항목`}
         >
-          <style>{`.tb-est .cm-hi{animation:tbBlink .45s ease-in-out 4 alternate}@keyframes tbBlink{from{opacity:1}to{opacity:.15}}`}</style>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="text-[22px] font-extrabold">
               {plate}
@@ -163,13 +184,7 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
             </button>
           </div>
           {!est && <p className="py-8 text-center text-[var(--muted)]">{err ?? "불러오는 중…"}</p>}
-          {est && !est.lines.length && <p className="py-8 text-center text-[var(--muted)]">견적이 아직 없습니다</p>}
-          {est && est.lines.length > 0 && (
-            <div className="flex min-h-0 flex-col items-start gap-4 overflow-y-auto landscape:flex-row landscape:overflow-hidden">
-              <div className="tb-est flex w-full min-w-0 flex-col gap-1.5 landscape:w-auto landscape:flex-[1.7]">{map(false)}</div>
-              <div className="w-full min-w-0 self-stretch border-t border-[var(--line)] landscape:flex-1 landscape:overflow-auto landscape:border-l landscape:border-t-0 landscape:pl-4">{list}</div>
-            </div>
-          )}
+          {est && <EstimateBody est={est} layout="window" />}
         </div>
       </div>
     </>

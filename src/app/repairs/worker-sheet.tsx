@@ -243,8 +243,8 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                 </tbody>
               </table>
               {no === of && orderNote && (
-                <p className="mt-2 border border-black px-2 py-1.5 text-[14px]">
-                  <b>지시 사항</b> {orderNote}
+                <p className="mt-2 whitespace-pre-line border border-black px-2 py-1.5 text-[14px]">
+                  <b>특이 사항</b> {orderNote}
                 </p>
               )}
               <p className="mt-2 text-right text-[11px]">
