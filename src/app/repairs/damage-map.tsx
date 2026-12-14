@@ -1,5 +1,6 @@
 // 진단 줄을 차 그림에 올리는 공통 값(진단·견적 화면이 같이 쓴다). 상태·이벤트가 없어 서버·브라우저 어디서나 부른다.
 import { TV_STATES } from "@/modules/dashboard/tv-rules";
+import type { ReactNode } from "react";
 import type { roDamage } from "@/db/schema";
 import { cellsLabel, isView, shownView } from "@/modules/repair/body-map";
 import { type BodyMark, damageSeverity, MARK_KINDS, partLabel, partName } from "@/modules/repair/rules";
@@ -131,31 +132,17 @@ export function PriorLegend({ marks }: { marks: BodyMark[] }) {
   );
 }
 
-/** noSeverity: 정도를 감춘 인쇄(정책값 diagnosis.print_hide_detail)에서는 '진할수록 심함' 설명을 뺀다 */
+/** noSeverity: 정도를 감춘 인쇄(정책값 diagnosis.print_hide_detail)에서는 '진할수록 심함' 설명을 뺀다.
+ *  모양은 작업자용 종이 범례와 같게(대표 2026-12-15 "범례를 쓰는 곳에 일괄 적용"): 작업 색 원 + (○한판 ◇부분) */
 export function MethodLegend({ noSeverity = false }: { noSeverity?: boolean } = {}) {
-  // 작업 색(켠 것) + 결정(외주 진단·수리 안 함, 켠 것). 번호는 작업 색을 조각으로 나눠 칠함(대표 2026-12-12)
   const works = workDefsNow().filter((w) => w.on && w.key !== "spot");
   const decisions = methodChoices().filter((m) => m.key === "outsource" || m.key === "none");
   return (
-    <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
-      {works.map((w) => (
-        <span key={w.key} className="inline-flex items-center gap-1">
-          <span className="size-2.5 rounded-sm" style={{ background: w.color }} />
-          {w.name}
-        </span>
-      ))}
-      {decisions.map((m) => (
-        <span key={m.key} className="inline-flex items-center gap-1">
-          <PinIcon shape="square" color={m.color} size={11} />
-          {m.name}
-        </span>
-      ))}
-      <span className="inline-flex items-center gap-1">
-        · 번호는 작업 색을 나눠 칠함(교환은 탈부착 포함) · <PinIcon shape="diamond" color="var(--muted)" size={11} />
-        마름모는 부분 도장(판 단가 절반)
-      </span>
-      {!noSeverity && <span>· 칸이 진할수록 손상 정도가 심함(경·중·심)</span>}
-    </p>
+    <LegendRow
+      muted
+      items={[...works.map((w) => ({ key: w.key, name: w.name, color: w.color })), ...decisions.map((m) => ({ key: m.key, name: m.name, color: m.color }))]}
+      tail={!noSeverity ? <span>· 칸이 진할수록 손상 정도가 심함(경·중·심)</span> : null}
+    />
   );
 }
 
@@ -167,27 +154,33 @@ export function SheetLegend({ list }: { list: Damage[] }) {
   const decs = [...new Set(list.map((d) => decisionOf(d)).filter((x): x is NonNullable<typeof x> => !!x))];
   const items = [...works.map((w) => ({ key: w.key, name: w.name, color: w.color })), ...decs.map((k) => ({ key: k, name: methodName(k), color: methodColorOf(k) }))];
   if (!items.length) return null;
+  return <LegendRow items={items} />;
+}
+
+/** 범례 한 줄(모든 작업 색 범례 공통): 솔리드 색 원 + 이름, 끝에 (○한판 ◇부분) 색 없이 테두리만
+ *  (대표 2026-12-15 "범례는 솔리드 색상만", "원으로", "색 없이 원 한판 마름모 부분", "() 안에", "일괄 적용") */
+function LegendRow({ items, muted = false, tail }: { items: { key: string; name: string; color: string }[]; muted?: boolean; tail?: ReactNode }) {
+  const ink = muted ? "currentColor" : "#000";
   return (
-    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-tight text-black">
+    <p className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 leading-tight ${muted ? "text-xs text-[var(--muted)]" : "text-[12px] text-black"}`}>
       {items.map((w) => (
         <span key={w.key} className="inline-flex items-center gap-1">
           <span className="inline-block size-3 rounded-full" style={{ background: w.color }} />
           {w.name}
         </span>
       ))}
-      {/* 모양 뜻: 색 없이 테두리만(대표 2026-12-15 "색 없이 원 한판 마름모 부분으로") */}
-      {/* 괄호 안에(대표 2026-12-15 "한판과 부분은 () 안에") */}
       <span className="-ml-2 inline-flex items-center">
         (
         <svg width={12} height={12} viewBox="-7 -7 14 14" aria-hidden className="mr-0.5 shrink-0">
-          <circle r={5.6} fill="none" stroke="#000" strokeWidth={1.3} />
+          <circle r={5.6} fill="none" stroke={ink} strokeWidth={1.3} />
         </svg>
         한판
         <svg width={13} height={13} viewBox="-7 -7 14 14" aria-hidden className="mr-0.5 ml-1.5 shrink-0">
-          <polygon points="0,-6.2 6.2,0 0,6.2 -6.2,0" fill="none" stroke="#000" strokeWidth={1.3} />
+          <polygon points="0,-6.2 6.2,0 0,6.2 -6.2,0" fill="none" stroke={ink} strokeWidth={1.3} />
         </svg>
         부분)
       </span>
+      {tail}
     </p>
   );
 }
