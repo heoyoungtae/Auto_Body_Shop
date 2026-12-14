@@ -188,6 +188,15 @@ export async function saveMethodsAction(form: FormData) {
     await saveMethods(await getDb(), user, {
       edits: keys.map((k) => ({ key: k, name: s(`name_${k}`), color: s(`color_${k}`), on: form.get(`on_${k}`) === "on" })),
       works: wkeys.map((k) => ({ key: k, name: s(`wname_${k}`), color: s(`wcolor_${k}`), on: form.get(`won_${k}`) === "on" })),
+      // 그림 색·모양(대표 2026-12-15)
+      look: form.has("look_p_wait")
+        ? {
+            progress: { wait: s("look_p_wait"), doing: s("look_p_doing"), done: s("look_p_done"), skip: s("look_p_skip") },
+            shapes: { full: s("look_s_full"), part: s("look_s_part"), decision: s("look_s_decision") },
+            legend: { work: s("look_l_work"), progress: s("look_l_progress") },
+            marks: { app: s("look_m_app"), rsc: s("look_m_rsc") },
+          }
+        : undefined,
     });
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));

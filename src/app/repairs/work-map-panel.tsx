@@ -16,11 +16,19 @@ import { seoulDateTime } from "@/modules/platform/time";
 import { CarMap, type MapFill, type MapPin } from "./car-map";
 import { SmallPartArt, smallArtKind } from "./part-art";
 import {
+  BodyTag,
+  DamageNo,
+  damageColor,
+  damageFills,
+  damagePins,
   PriorLegend,
   priorPins,
   progressFills,
   progressPins,
   PROGRESS,
+  SheetLegend,
+  Swatch,
+  worksPie,
 } from "./damage-map";
 
 type Damage = typeof roDamage.$inferSelect;
@@ -101,6 +109,26 @@ const OffIcon = () => (
     />
   </svg>
 );
+
+/** 작업자용 작업별 종이의 번호 원: 견적 항목별 종이와 같은 모양(작업 색 나눠 칠함·부분 도장 마름모, 대표 2026-12-15 "스타일을 동일하게").
+ *  그 파츠 줄의 첫 진단 줄로 그린다. 진단 줄을 못 찾으면 보통 번호 원 */
+export function SheetNum({ r, damages, size = 24 }: { r: WmRow; damages: Damage[]; size?: number }) {
+  // 차체 줄도 번호로(대표 2026-12-15 "차체도 번호로"): 그 줄의 진단 번호 원을 모두. 진단 줄이 없으면 차체 딱지
+  if (r.body) {
+    const ds = damages.filter((x) => r.damageIds.includes(x.id)).sort((a, b) => a.seq - b.seq);
+    if (!ds.length) return <BodyTag colors={[]} height={size} />;
+    return (
+      <span className="inline-flex flex-wrap justify-center gap-0.5">
+        {ds.map((x) => (
+          <DamageNo key={x.id} d={x} seq={x.seq} size={size} />
+        ))}
+      </span>
+    );
+  }
+  const d = r.body ? null : damages.find((x) => r.damageIds.includes(x.id) && x.seq === r.seq) ?? damages.find((x) => r.damageIds.includes(x.id));
+  if (!d || r.seq == null) return <Num r={r} />;
+  return <DamageNo d={d} seq={r.seq} size={size} />;
+}
 
 export function Num({ r, size = "size-5" }: { r: WmRow; size?: string }) {
   if (r.body)
@@ -396,22 +424,39 @@ export function WorkMapPanel({
     text: "차체",
     title: `차체 · ${r.name} 떼어 낸 자리`,
   }));
+  // 작업자용 종이: 번호 원·칠은 견적 항목별 종이와 같은 작업 색(대표 2026-12-15 "스타일을 동일하게")
+  const firstDamage = (r: WmRow) => damages.find((d) => r.damageIds.includes(d.id));
+  const cutColor = (r: WmRow) => {
+    const d = sheet ? firstDamage(r) : undefined;
+    return d ? damageColor(d) : PROGRESS[r.state].color;
+  };
+  // 차체 딱지도 차체 줄 작업 색으로(대표 2026-12-15 "차체도 색을 넣어라")
+  const bodyDs = sheet && bodyRow ? damages.filter((d) => bodyRow.damageIds.includes(d.id)).sort((a, b) => a.seq - b.seq) : [];
+  const bodyPie = worksPie(bodyDs);
+  // 떼어 낸 자리(차체)에도 차체 줄 번호를 쓴다(대표 2026-12-15 "이미지 위의 차체에 그 번호를 쓴다"). 하나면 다른 번호와 같은 원, 여럿이면 '2·3' 긴 딱지
+  const bodyNo = bodyDs.map((d) => d.seq).join("·");
   const fills = [
-    ...progressFills(onCar, prog),
+    ...(sheet ? damageFills(onCar) : progressFills(onCar, prog)),
     ...restFills,
     ...hatchFills,
     ...spotFills,
   ];
   // 같은 그림 같은 부위에는 '차체' 딱지 하나만
   const seenBody = new Set<string>();
-  const bodyOnce = [...bodyPins, ...spotPins].filter((p) => {
-    const k = `${p.part}|${p.view}`;
-    if (seenBody.has(k)) return false;
-    seenBody.add(k);
-    return true;
-  });
+  const bodyOnce = [...bodyPins, ...spotPins]
+    .filter((p) => {
+      const k = `${p.part}|${p.view}`;
+      if (seenBody.has(k)) return false;
+      seenBody.add(k);
+      return true;
+    })
+    .map((p) =>
+      bodyDs.length
+        ? { ...p, pie: bodyPie, text: bodyNo, shape: bodyDs.length > 1 ? ("pill" as const) : ("circle" as const), title: `${bodyNo} 차체 · ${p.title.replace(/^차체 · /, "")}` }
+        : p,
+    );
   const pins = [
-    ...progressPins(onCar, prog, processLabel),
+    ...(sheet ? damagePins(onCar) : progressPins(onCar, prog, processLabel)),
     ...bodyOnce,
     ...priorPins(marks),
   ];
@@ -421,12 +466,7 @@ export function WorkMapPanel({
   const hasFollow = rows.some((r) =>
     Object.values(r.tasks).some((t) => t?.mark === "follow"),
   );
-  const sw = (c: string) => (
-    <span
-      className="inline-block size-2.5 rounded-sm"
-      style={{ background: c }}
-    />
-  );
+  const sw = (c: string) => <Swatch color={c} kind="progress" />;
 
   return (
     <div className={sheet ? "space-y-1" : "mt-3 space-y-2"}>
@@ -487,19 +527,19 @@ export function WorkMapPanel({
                   {/* 번호는 그림 왼쪽 옆에 둔다. 그림 위에 얹으면 사이드실처럼 납작한 부품은
                       번호가 그림 아래 글자까지 덮는다(대표 12-07 캡처) */}
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <Num r={r} />
+                    {sheet ? <SheetNum r={r} damages={damages} /> : <Num r={r} />}
                     <div className="min-w-0">
                       {r.mapPart ? (
                         <PartCut
                           part={r.mapPart}
                           car={car}
-                          color={PROGRESS[r.state].color}
+                          color={cutColor(r)}
                           id={`cut-${r.key.replace(/[^a-zA-Z0-9가-힣]/g, "")}`}
                         />
                       ) : smallArtKind(r.smallKind, r.rscPart) ? (
                         <SmallPartArt
                           kind={smallArtKind(r.smallKind, r.rscPart)!}
-                          color={PROGRESS[r.state].color}
+                          color={cutColor(r)}
                           width={120}
                         />
                       ) : (
@@ -532,6 +572,8 @@ export function WorkMapPanel({
           </aside>
         )}
       </div>
+      {sheet && <SheetLegend list={damages} />}
+      {!sheet && (
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
         {(["wait", "doing", "done"] as const).map((k) => (
           <span key={k} className="inline-flex items-center gap-1">
@@ -570,14 +612,14 @@ export function WorkMapPanel({
         )}
         {!sheet && hasFollow && (
           <span className="inline-flex items-center gap-1">
-            <span
-              className="inline-block size-2.5 rounded-sm"
-              style={{ background: PROGRESS.doing.color, opacity: 0.55 }}
-            />
+            <span style={{ opacity: 0.55 }} className="inline-flex">
+              {sw(PROGRESS.doing.color)}
+            </span>
             진행만
           </span>
         )}
       </p>
+      )}
       <PriorLegend marks={marks} />
       {!sheet && (
       <>

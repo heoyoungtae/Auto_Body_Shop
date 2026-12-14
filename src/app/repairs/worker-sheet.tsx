@@ -11,7 +11,7 @@ import { paintText } from "@/modules/customer/paint-info";
 import { FitPage } from "../_fit-page";
 import { PageNo } from "../_pages";
 import { PaperPage } from "../_fit-paper";
-import { DamageNo, damageFills, damagePins } from "./damage-map";
+import { DamageNo, damageFills, damagePins, SheetLegend } from "./damage-map";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 import { sideText } from "@/modules/repair/side-words";
 import { lineNo } from "@/modules/repair/item-link";
@@ -178,7 +178,8 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
               {shown.length > 0 && (
                 <div className="mt-2">
                   <CarMap label="작업 부위" fills={damageFills(shown)} pins={damagePins(shown)} car={car} plain />
-                  <p className="text-[11px]">동그라미 = 한판 도장, 마름모 = 부분 도장. 번호는 아래 표의 번호입니다.</p>
+                  {/* 범례(대표 2026-12-15 "범례 추가하라"): 작업별 종이와 같은 모양 */}
+                  <SheetLegend list={shown} />
                 </div>
               )}
               <table className="mt-2 w-full border-collapse">

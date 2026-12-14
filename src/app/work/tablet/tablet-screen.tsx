@@ -1,4 +1,6 @@
 "use client";
+// 공정 칸 진행 색 = 설정 › 견적 기준 › 수리 방법 › 그림 색·모양(차 그림 진행 색과 같은 값, 대표 2026-12-15)
+import { lookNow } from "@/modules/repair/method-reg";
 // 작업장 태블릿 화면 — 제안서 시안(/mnt/project-files/worker-tablet 2·6·9번, 대표 2026-12-10 "시안대로 화면을 만들라") 그대로.
 // 맨 위: 출근한 작업자 이름(칸 안 ●숫자 = 그 사람 작업 중 칸) · 상품화 앱·관제 연결 점 · 시각 · 설정(톱니바퀴).
 // 둘째 줄: 왼쪽 '내가 할 수 있는 차 N / 전체 N', 오른쪽 현황(작업 중 · 대기 중 · 작업 끝 = 본인/전체 칸 수).
@@ -51,7 +53,7 @@ export type TCell = {
   waitMin: number | null;
   tap: "start" | "finish" | "takeover" | "none";
   undo: boolean;
-  /** app = 앱만(관제에 없음, 보라 삼각형 오른쪽 위) · rsc = 관제만(우리 견적으론 안 생김, 주황 삼각형 왼쪽 위). 대표 2026-12-14 */
+  /** app = 앱만(관제에 없음) · rsc = 관제만(우리 견적으론 안 생김). 둘 다 오른쪽 위 삼각형, 색으로 가름(설정, 대표 2026-12-15) */
   mark?: "app" | "rsc" | null;
   /** 관제만(실제 작업 아님): 다른 칸의 앞 공정으로 세지 않음 */
   rscOnly?: boolean;
@@ -78,9 +80,7 @@ const LEVEL_BG: Record<JamLevel, string> = { ok: "rgb(95 207 134 / 0.10)", warn:
 /** 휴대폰 열 제목 바탕(시안 1번 값) */
 const PHONE_LEVEL_BG: Record<JamLevel, string> = { ok: "rgb(95 207 134 / 0.10)", warn: "rgb(240 180 90 / 0.16)", jam: "rgb(242 131 122 / 0.20)" };
 const LEVEL_WORD: Record<JamLevel, string> = { ok: "원활", warn: "주의", jam: "정체" };
-const DONE_BG = "#1e7a4a";
 const PERSON = ["#f0b45a", "#6aa8ff", "#5fcf86", "#c79bff", "#f2837a", "#5fd3d3", "#ff9fc8"];
-const NOW_BG = "#f0b45a";
 const MINE_BG = "#13203a";
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const dueText = (d: string | null) => {
@@ -533,7 +533,7 @@ export function TabletScreen(p: {
             <span className="font-semibold">진행 공정</span>
             <MineAll sq={<Sq bg="var(--warn)" />} label="작업 중" mine={me ? p.counts.mineNow : null} all={p.counts.now} color="var(--warn)" />
             <MineAll sq={<Sq border />} label="대기 중" mine={me ? p.counts.canStart : null} all={p.counts.wait} color="var(--accent)" />
-            <MineAll sq={<Sq bg={DONE_BG} />} label="작업 끝" mine={me ? p.counts.mineDone : null} all={p.counts.done} color="var(--ok)" />
+            <MineAll sq={<Sq bg={lookNow().progress.done} />} label="작업 끝" mine={me ? p.counts.mineDone : null} all={p.counts.done} color="var(--ok)" />
           </div>
         </div>
         {/* 열 제목 고정 줄(대표 2026-12-12 휴대폰과 같게): 차마다 두지 않고 목록 위에. 누르면 그 작업 대기 칸이 있는 차를 차례로 맨 위로. 칸 자리는 차 카드와 같은 폭 */}
@@ -575,7 +575,7 @@ export function TabletScreen(p: {
                 <div className="text-[13px] text-[var(--muted)]">{car.model}</div>
                 <div className={`text-[13px] ${car.late ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}>출고 {dueText(car.due)}</div>
                 {car.checkWait && (
-                  <div className="mt-0.5 inline-block rounded px-1.5 text-[12px] font-semibold" style={{ background: DONE_BG, color: "#fff" }}>
+                  <div className="mt-0.5 inline-block rounded px-1.5 text-[12px] font-semibold" style={{ background: lookNow().progress.done, color: "#fff" }}>
                     {car.report?.techbay ? "상품화 완료 대기" : "최종 검사 대기"}
                   </div>
                 )}
@@ -1034,9 +1034,9 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
   const dash = "solid";
   const style: React.CSSProperties =
     c.state === "done"
-      ? { background: DONE_BG, color: "#d9ffe7", border: `2px ${dash} ${DONE_BG}` }
+      ? { background: lookNow().progress.done, color: "#d9ffe7", border: `2px ${dash} ${lookNow().progress.done}` }
       : c.state === "now"
-        ? { background: "var(--warn)", color: "#2a1a00", border: "2px solid var(--warn)", ...(c.mine ? { outline: "3px solid var(--accent)", outlineOffset: 1 } : {}) }
+        ? { background: lookNow().progress.doing, color: "#2a1a00", border: `2px solid ${lookNow().progress.doing}`, ...(c.mine ? { outline: "3px solid var(--accent)", outlineOffset: 1 } : {}) }
         : { background: MINE_BG, border: `2px ${dash} var(--accent)` };
   const ink = c.state === "now" ? "#2a1a00" : "#d9ffe7";
   return (
@@ -1054,10 +1054,9 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
       style={{ ...style, ...(c.locked ? { filter: "brightness(.42) saturate(.7)" } : {}) }}
       title={c.mark === "app" ? "앱만: 관제에 없는 작업(우리 앱에만 기록, 관제로 안 보냄)" : c.mark === "rsc" ? "관제만: 견적에는 없고 관제에만 있는 작업" : c.locked ? "누를 수 없는 칸" : c.undo ? (c.process === "parts" && c.state === "done" ? "길게 누르면 대기로 되돌림(부품 도착 취소)" : c.state === "done" ? "길게 누르면 끝 되돌리기(작업 중으로)" : "길게 누르면 대기로 되돌림") : undefined}
     >
-      {/* 앱만(보라, 오른쪽 위)·관제만(주황, 왼쪽 위) 삼각형(대표 2026-12-14 "문구는 삭제", "앱에만처럼 관제만도") */}
-      {c.mark === "app" && <span aria-label="앱만" className="absolute right-0 top-0 size-0" style={{ borderTop: "14px solid #a78bfa", borderLeft: "14px solid transparent" }} />}
-      {c.mark === "rsc" && <span aria-label="관제만" className="absolute left-0 top-0 size-0" style={{ borderTop: "14px solid #22d3ee", borderRight: "14px solid transparent" }} />}
-      {c.locked && <span className={`absolute ${c.mark === "rsc" ? "left-3.5" : "left-1"} top-px ${small ? "text-xs" : "text-[10px]"}`} style={{ filter: "brightness(2.4)" }}>🔒</span>}
+      {/* 앱만·관제만 모두 오른쪽 위 모서리 삼각형, 색으로 가름(설정 › 수리 방법 › 그림 색·모양, 대표 2026-12-15) */}
+      {(c.mark === "app" || c.mark === "rsc") && <span aria-label={c.mark === "app" ? "앱만" : "관제만"} className="absolute right-0 top-0 size-0" style={{ borderTop: `18px solid ${lookNow().marks[c.mark]}`, borderLeft: "18px solid transparent" }} />}
+      {c.locked && <span className={`absolute left-1 top-px ${small ? "text-xs" : "text-[10px]"}`} style={{ filter: "brightness(2.4)" }}>🔒</span>}
       {c.state === "wait" ? (
         c.waitMin != null && c.waitMin >= 30 && <span className={`${small ? "text-[15px]" : "text-[13px]"} font-semibold tabular-nums`} style={{ color: "#9fc3ff" }}>{clockText(c.waitMin)}</span>
       ) : small ? (
@@ -1102,7 +1101,7 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 
 function Toggle({ on, onClick }: { on: boolean; onClick?: () => void }) {
   return (
-    <button type="button" onClick={onClick} disabled={!onClick} className="relative h-[30px] w-[52px] shrink-0 rounded-full transition-colors" style={{ background: on ? DONE_BG : "#3a414b" }} aria-pressed={on}>
+    <button type="button" onClick={onClick} disabled={!onClick} className="relative h-[30px] w-[52px] shrink-0 rounded-full transition-colors" style={{ background: on ? lookNow().progress.done : "#3a414b" }} aria-pressed={on}>
       <span className="absolute top-[3px] size-6 rounded-full bg-white transition-all" style={{ left: on ? 25 : 3 }} />
     </button>
   );

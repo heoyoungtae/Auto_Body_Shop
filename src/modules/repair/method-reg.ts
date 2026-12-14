@@ -27,11 +27,46 @@ export const METHOD_WORK: Record<BaseMethod, string> = {
 };
 
 export type MethodDef = { key: string; name: string; color: string; on: boolean; builtin: boolean };
-/** works = 작업(탈부착·판금·교환·도장·부분 도장) 이름·색·켬(대표 2026-12-12, works.ts) */
-export type MethodsCfg = { defs: MethodDef[]; works?: WorkDef[] };
+
+// ── 차 그림 진행 색·모양(대표 2026-12-15 "작업색, 진행색, 모양에 대해서도 설정에 두라")
+export type LookShape = "circle" | "diamond" | "square" | "hexagon";
+export const LOOK_SHAPES: Record<LookShape, string> = { circle: "원", diamond: "마름모", square: "네모", hexagon: "육각" };
+export type SwatchShape = "circle" | "square";
+export const PROGRESS_KEYS = ["wait", "doing", "done", "skip"] as const;
+export type ProgressKey = (typeof PROGRESS_KEYS)[number];
+export const PROGRESS_NAMES: Record<ProgressKey, string> = { wait: "작업 전", doing: "작업 중", done: "끝", skip: "안 고침(승인 안 됨)" };
+export type MapLook = {
+  /** 진행 색(작업 전·중·끝·안 고침). 공정 칸(작업 보드·태블릿)과 차 그림이 같이 쓴다. 처음 값은 공정 칸 작업 중·끝 색 */
+  progress: Record<ProgressKey, string>;
+  /** 번호 모양: 한판 도장(보통 번호)·부분 도장·결정(외주 진단·수리 안 함) */
+  shapes: { full: LookShape; part: LookShape; decision: LookShape };
+  /** 범례 색 표: 작업 색·진행 색 */
+  legend: { work: SwatchShape; progress: SwatchShape };
+  /** 공정 칸 오른쪽 위 모서리 표시 색: 앱만(관제에 없는 작업)·관제만(견적에 없는 작업) */
+  marks: { app: string; rsc: string };
+};
+export const DEFAULT_LOOK: MapLook = {
+  progress: { wait: "#9aa3ab", doing: "#f0b45a", done: "#1e7a4a", skip: "#d1d5db" },
+  shapes: { full: "circle", part: "diamond", decision: "square" },
+  legend: { work: "circle", progress: "square" },
+  marks: { app: "#a78bfa", rsc: "#22d3ee" },
+};
+const isShape = (x: unknown): x is LookShape => typeof x === "string" && x in LOOK_SHAPES;
+const isSwatch = (x: unknown): x is SwatchShape => x === "circle" || x === "square";
+export function normLook(raw: unknown): MapLook {
+  const r = (raw ?? {}) as { progress?: Record<string, unknown>; shapes?: Record<string, unknown>; legend?: Record<string, unknown>; marks?: Record<string, unknown> };
+  const col = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
+  const progress = Object.fromEntries(PROGRESS_KEYS.map((k) => [k, col(r.progress?.[k], DEFAULT_LOOK.progress[k])])) as MapLook["progress"];
+  const sh = (k: keyof MapLook["shapes"]) => (isShape(r.shapes?.[k]) ? (r.shapes![k] as LookShape) : DEFAULT_LOOK.shapes[k]);
+  const lg = (k: keyof MapLook["legend"]) => (isSwatch(r.legend?.[k]) ? (r.legend![k] as SwatchShape) : DEFAULT_LOOK.legend[k]);
+  return { progress, shapes: { full: sh("full"), part: sh("part"), decision: sh("decision") }, legend: { work: lg("work"), progress: lg("progress") }, marks: { app: col(r.marks?.app, DEFAULT_LOOK.marks.app), rsc: col(r.marks?.rsc, DEFAULT_LOOK.marks.rsc) } };
+}
+
+/** works = 작업(탈부착·판금·교환·도장·부분 도장) 이름·색·켬(대표 2026-12-12, works.ts), look = 진행 색·모양 */
+export type MethodsCfg = { defs: MethodDef[]; works?: WorkDef[]; look?: MapLook };
 
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
-export const DEFAULT_METHODS: MethodsCfg = { defs: BASE_METHODS.map((k) => ({ key: k, name: METHODS[k], color: METHOD_COLORS[k], on: true, builtin: true })), works: DEFAULT_WORK_DEFS };
+export const DEFAULT_METHODS: MethodsCfg = { defs: BASE_METHODS.map((k) => ({ key: k, name: METHODS[k], color: METHOD_COLORS[k], on: true, builtin: true })), works: DEFAULT_WORK_DEFS, look: DEFAULT_LOOK };
 
 /** 새 방법 키의 하는 일(기본 방법). 기본 방법은 그대로, 모르는 값은 그대로 돌려준다 */
 export function baseMethod(key: string): string {
@@ -55,7 +90,7 @@ export function normMethods(raw: unknown): MethodsCfg {
     .filter((x) => typeof x?.key === "string" && /^[a-z]+~\d+$/.test(String(x.key)) && isBaseMethod(String(x.key).split("~")[0]))
     .map((x) => pick(String(x.key), { key: String(x.key), name: String(x.key), color: METHOD_COLORS[baseMethod(String(x.key)) as BaseMethod], on: true, builtin: false }));
   const seen = new Set<string>();
-  return { defs: [...base, ...extra].filter((d) => (seen.has(d.key) ? false : (seen.add(d.key), true))), works: normWorkDefs((raw as { works?: unknown })?.works) };
+  return { defs: [...base, ...extra].filter((d) => (seen.has(d.key) ? false : (seen.add(d.key), true))), works: normWorkDefs((raw as { works?: unknown })?.works), look: normLook((raw as { look?: unknown })?.look) };
 }
 
 /** 새 방법 키(같은 하는 일 안에서 다음 번호) */
@@ -83,3 +118,6 @@ export const methodRenamed = (key: string) => isBaseMethod(key) && methodName(ke
 
 /** 작업 이름·색·켬(설정 › 견적 기준 › 수리 방법) */
 export const workDefsNow = (): WorkDef[] => current.works ?? DEFAULT_WORK_DEFS;
+
+/** 차 그림 진행 색·모양(설정 › 견적 기준 › 수리 방법 › 그림 색·모양) */
+export const lookNow = (): MapLook => current.look ?? DEFAULT_LOOK;

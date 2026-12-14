@@ -2,6 +2,7 @@
 // 칸: 끝 = 초록+걸린 시간+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸(+기다린 시간), 내가 시작할 수 있는 칸 = 파란 테두리, 공정 없음 = 흐린 빈 칸.
 // 열 제목: 작업 이름, 원활·주의·정체는 제목 바탕색만(입 모양 기호 없음, 대표 2026-12-12). 관제 차 칸은 점선(보기만).
 // 찾기 칸(board-find)이 tr[data-car]·[data-chip]을 보므로 차 하나 = 표 한 줄, 파츠 줄은 칸 안에서 같은 높이로 쌓는다.
+import { lookNow } from "@/modules/repair/method-reg";
 import Link from "@/app/_link";
 import { partRows } from "@/modules/repair/parts-task";
 import { chipAction, type BoardCar, type BoardCell } from "@/modules/repair/parts-board";
@@ -17,10 +18,11 @@ import { SideButton } from "./board-report";
 
 type Actor = Parameters<typeof chipAction>[0] & { id: string };
 
+/** 공정 칸 진행 색 = 설정 › 견적 기준 › 수리 방법 › 그림 색·모양(차 그림 진행 색과 같은 값, 대표 2026-12-15). 끝 칸 바탕은 끝 색을 옅게 */
+const doneSoft = () => `color-mix(in srgb, ${lookNow().progress.done} 16%, var(--surface))`;
 const LEVEL_COLOR: Record<JamLevel, string> = { ok: "#22a05a", warn: "#d99a1e", jam: "#e0534a" };
 const LEVEL_BG: Record<JamLevel, string> = { ok: "rgb(22 163 74 / 0.10)", warn: "rgb(234 179 8 / 0.18)", jam: "rgb(220 38 38 / 0.13)" };
 const LEVEL_WORD: Record<JamLevel, string> = { ok: "원활", warn: "주의", jam: "정체" };
-const NOW_BG = "#f0b45a";
 const SHORT: Record<string, string> = { sheet: "판금", paint: "도장" };
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const dueText = (d: string | null) => {
@@ -83,7 +85,7 @@ export function BoardGrid({
         // 출고 대기/완료(대표 2026-12-13): 합격하고 아직 안 나간 차 / 오늘 출고 끝낸 차
         { label: "출고", n: (today.ready ?? 0) + today.out, show: `${today.ready ?? 0}+${today.out}`, bg: "#1e7a4a", fg: "#fff", say: `출고 대기 ${today.ready ?? 0}대 · 오늘 출고 완료` },
         { label: "지연", n: today.late, bg: "#c8372d", fg: "#fff", say: "출고일 지난 진행 중 차" },
-        { label: "작업 중", n: today.working, bg: NOW_BG, fg: "#2a1a00", say: "공정이 아직 안 끝난 차 전체" },
+        { label: "작업 중", n: today.working, bg: lookNow().progress.doing, fg: "#2a1a00", say: "공정이 아직 안 끝난 차 전체" },
       ]
     : [];
   return (
@@ -112,9 +114,9 @@ export function BoardGrid({
         {/* 칸 현황(대표 2026-12-13): 작업 중·대기 중·작업 끝 = 본인/전체 칸 수. 대기 중 본인 = 내가 시작할 수 있는 칸 */}
         <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]" title="본인/전체 칸 수">
           <span className="font-semibold">진행 공정</span>
-          <MineAll sq={<Sq bg={NOW_BG} />} label="작업 중" mine={count.mineNow} all={count.now} color={LEVEL_COLOR.warn} />
+          <MineAll sq={<Sq bg={lookNow().progress.doing} />} label="작업 중" mine={count.mineNow} all={count.now} color={LEVEL_COLOR.warn} />
           <MineAll sq={<Sq border="var(--line-strong)" />} label="대기 중" mine={count.mineWait} all={count.wait} color="var(--accent)" />
-          <MineAll sq={<Sq bg="var(--ok-soft)" border="var(--ok)" />} label="작업 끝" mine={count.mineDone} all={count.done} color="var(--ok)" />
+          <MineAll sq={<Sq bg={doneSoft()} border={lookNow().progress.done} />} label="작업 끝" mine={count.mineDone} all={count.done} color="var(--ok)" />
         </div>
       </div>
       )}
@@ -271,9 +273,9 @@ function Cell({
   const who = c.endedAt && c.rscAuto ? "관제 완료" : c.assigneeName;
   const dash = car.rsc ? "dashed" : "solid";
   const style: React.CSSProperties = c.endedAt
-    ? { background: "var(--ok-soft)", border: `1.5px ${dash} var(--ok)` }
+    ? { background: doneSoft(), border: `1.5px ${dash} ${lookNow().progress.done}` }
     : c.startedAt
-      ? { background: NOW_BG, color: "#2a1a00", border: `1.5px ${dash} ${NOW_BG}` }
+      ? { background: lookNow().progress.doing, color: "#2a1a00", border: `1.5px ${dash} ${lookNow().progress.doing}` }
       : act === "start"
         ? { background: "var(--accent-soft)", border: `2px ${dash} var(--accent)` }
         : { background: "var(--surface)", border: `1.5px ${dash} var(--line-strong)` };
@@ -283,9 +285,8 @@ function Cell({
   const label = `${part} ${processLabel(c.process)} ${who ?? ""}`;
   const body = (
     <>
-      {/* 앱만(보라, 오른쪽 위)·관제만(하늘색, 왼쪽 위) 삼각형 — 태블릿·휴대폰과 같게(대표 2026-12-14) */}
-      {c.mark === "app" && <span aria-label="앱만" className="pointer-events-none absolute right-0 top-0 size-0" style={{ borderTop: "11px solid #a78bfa", borderLeft: "11px solid transparent" }} />}
-      {c.mark === "rsc" && <span aria-label="관제만" className="pointer-events-none absolute left-0 top-0 size-0" style={{ borderTop: "11px solid #22d3ee", borderRight: "11px solid transparent" }} />}
+      {/* 앱만·관제만 모두 오른쪽 위 모서리 삼각형, 색으로 가름(설정 › 수리 방법 › 그림 색·모양, 대표 2026-12-15) */}
+      {(c.mark === "app" || c.mark === "rsc") && <span aria-label={c.mark === "app" ? "앱만" : "관제만"} className="pointer-events-none absolute right-0 top-0 size-0" style={{ borderTop: `14px solid ${lookNow().marks[c.mark]}`, borderLeft: "14px solid transparent" }} />}
       {big && <span className="text-[17px] font-extrabold leading-none tabular-nums" style={{ color: bigColor }}>{big}</span>}
       {/* 이름은 타원 없이 글씨만(대표 2026-12-11 "타원이 가독성 떨어짐") */}
       {who && <span className="min-w-0 truncate text-sm font-semibold">{who}</span>}
