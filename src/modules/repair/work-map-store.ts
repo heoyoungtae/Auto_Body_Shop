@@ -36,7 +36,7 @@ export async function roWorkMap(db: Db, roId: string, damages: WmDamage[]) {
     .filter((s) => s.process !== "rework")
     .map((s) => {
       const id = s.endedAt ? (s.endedBy ?? s.startedBy ?? s.assignee) : s.startedAt ? (s.startedBy ?? s.assignee) : s.assignee;
-      return { id: s.id, part: s.part, process: s.process, lineIds: s.lineIds, startedAt: s.startedAt, endedAt: s.endedAt, who: id ? (nm.get(id) ?? null) : null, place: s.workplaceId ? (wpName.get(s.workplaceId) ?? null) : null, stat: s.stat, ...rp.of(s.rscTaskId) };
+      return { id: s.id, part: s.part, process: s.process, lineIds: s.lineIds, startedAt: s.startedAt, endedAt: s.endedAt, who: id ? (nm.get(id) ?? null) : null, place: s.workplaceId ? (wpName.get(s.workplaceId) ?? null) : null, stat: s.stat, ...rp.ofCell(s) };
     });
   const noOf = lineLabeler(damages);
   const rows = workMapRows(cells, lines, damages, { detachKinds: cfg.detachKinds }, { rscPlace, small: cfg.small, label: (l) => `${noOf(l)} ${sideText(l.name)}` });

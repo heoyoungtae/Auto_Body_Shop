@@ -466,11 +466,22 @@ export function partRows<T extends { part: string | null; process: string; rscPa
       part: name,
       name: many ? `${name} #${i + 1}` : name,
       key: many ? `${name}#${i}` : name,
-      /** 같은 이름이 여럿일 때만: 그 파츠가 맡은 요청 글(짧게) */
-      tag: many ? (r.cells.find((c) => c.rscTag)?.rscTag ?? null) : null,
+      /** 같은 이름이 여럿일 때, 또는 이름만으론 모르는 파츠(기타 부품): 맡은 요청 글(짧게)·앱만이면 견적 줄 이름 */
+      tag: many || NAMED_BY_LINE.includes(name) ? (r.cells.find((c) => c.rscTag)?.rscTag ?? null) : null,
       cells: r.cells,
     }));
   });
+}
+
+/** 이름만으로는 무엇인지 모르는 파츠(대표 2026-12-14 358오7838): 늘 맡은 요청·견적 줄 이름을 붙여 보인다 */
+export const NAMED_BY_LINE = ["기타 부품"];
+
+/** 견적 줄 이름 → 부품 이름 딱지: 작업 낱말을 뗀다. "리어램프(양쪽) 탈부착" → "리어램프(양쪽)" */
+export function lineTag(name: string) {
+  return name
+    .replace(/(탈부착|탈착|부착|교환|교체|한판\s*도색|부분\s*도색|부분\s*도장|도색|도장|판금|수리|오버홀)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** 관제 요청 글 짧게: "뒤 범퍼 하단 일체형 클래딩(도색) - 한판도색" → "뒤 범퍼 하단 일체형 클래딩" */

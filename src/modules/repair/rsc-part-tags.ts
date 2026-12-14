@@ -4,8 +4,8 @@
 // 관제 응답 확인(2026-12-12): parts[].order_item_ids = 그 파츠가 맡은 요청, 글은 order_links[].order_items[].content
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { portalOrder, repairOrder, rscLog } from "@/db/schema";
-import { rscShort } from "./parts-task";
+import { estimateLine, portalOrder, repairOrder, rscLog } from "@/db/schema";
+import { lineTag, NAMED_BY_LINE, rscShort } from "./parts-task";
 import type { LinkPayload } from "./item-link-store";
 
 type StepRef = { rscTaskId: number | null; lineIds?: string[]; part?: string | null; workOrderId?: string };
@@ -28,6 +28,14 @@ export async function rscPartInfo(db: Db, steps: StepRef[], roIds: string[]) {
       .where(inArray(repairOrder.id, ros));
     for (const r of rows) for (const [k, v] of rscTagsOf(r.payload as LinkPayload | null)) tagOf.set(k, v);
   }
+  // 앱만 칸(관제 작업 없음)의 이름 딱지(대표 2026-12-14 358오7838 "기타 부품만으론 헷갈림, 매칭"): 이은 견적 줄 이름(예: 리어램프(양쪽))
+  const lineIds = [...new Set(steps.filter((s) => s.rscTaskId == null && NAMED_BY_LINE.includes(s.part ?? "")).flatMap((s) => s.lineIds ?? []))];
+  const lineName = new Map<string, string>();
+  if (lineIds.length) for (const l of await db.select({ id: estimateLine.id, name: estimateLine.name }).from(estimateLine).where(inArray(estimateLine.id, lineIds))) lineName.set(l.id, l.name);
+  const fromLines = (s: StepRef) => {
+    const t = [...new Set((s.lineIds ?? []).map((i) => lineName.get(i)).filter((x): x is string => !!x).map(lineTag).filter(Boolean))];
+    return t.length ? t.join(" · ") : null;
+  };
   const of = (taskId: number | null) => {
     const part = taskId != null ? (partOf.get(taskId) ?? null) : null;
     return { rscPart: part, rscTag: part != null ? (tagOf.get(part) ?? null) : null };
@@ -41,7 +49,9 @@ export async function rscPartInfo(db: Db, steps: StepRef[], roIds: string[]) {
     const mine = new Set(s.lineIds ?? []);
     if (!mine.size) return of(null);
     const sib = steps.find((x) => x.rscTaskId != null && partOf.has(x.rscTaskId) && x.part === s.part && (s.workOrderId == null || x.workOrderId === s.workOrderId) && (x.lineIds ?? []).some((l) => mine.has(l)));
-    return of(sib?.rscTaskId ?? null);
+    if (sib) return of(sib.rscTaskId);
+    // 관제 짝이 없는 앱만 칸: 견적 줄 이름으로
+    return { rscPart: null, rscTag: fromLines(s) };
   };
   return { partOf, tagOf, of, ofCell };
 }

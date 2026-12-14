@@ -129,7 +129,7 @@ export default async function WorkOrderPage({
   const pname = new Map<string, string>();
   if (parts) {
     const rp = await rscPartInfo(db, w.steps, [w.ro.id]);
-    for (const r of partRows(w.steps.filter((s) => s.part).map((s) => ({ ...s, ...rp.of(s.rscTaskId) }))))
+    for (const r of partRows(w.steps.filter((s) => s.part).map((s) => ({ ...s, ...rp.ofCell(s) }))))
       for (const c of r.cells) pname.set(c.id, r.tag ? `${r.name} · ${r.tag}` : r.name);
   }
   const eqWarn = new Map(

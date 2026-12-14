@@ -15,6 +15,8 @@ import {
   partOf,
   pairMoved,
   withMoved,
+  lineTag,
+  partRows,
   type LearnSample,
 } from "@/modules/repair/parts-task";
 
@@ -258,6 +260,19 @@ describe("파츠×작업", () => {
         { part: "차체", process: "putty", startedAt: d, endedAt: null },
       ]),
     ).toBe("앞범퍼 부착·차체 샌딩");
+  });
+});
+
+describe("기타 부품 이름 딱지(대표 2026-12-14 358오7838)", () => {
+  it("견적 줄 이름에서 작업 낱말을 떼고, 기타 부품은 한 줄이어도 딱지를 보인다", () => {
+    expect(lineTag("리어램프(양쪽) 탈부착")).toBe("리어램프(양쪽)");
+    expect(lineTag("앞범퍼 브라켓 교환")).toBe("앞범퍼 브라켓");
+    const rows = partRows([
+      { part: "기타 부품", process: "detach", rscPart: null, rscTag: "리어램프(양쪽)" },
+      { part: "앞범퍼", process: "paint", rscPart: null, rscTag: "앞범퍼" },
+    ]);
+    expect(rows.find((r) => r.part === "기타 부품")?.tag).toBe("리어램프(양쪽)");
+    expect(rows.find((r) => r.part === "앞범퍼")?.tag).toBeNull();
   });
 });
 
