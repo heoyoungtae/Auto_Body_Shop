@@ -60,6 +60,10 @@ describe("작업장 태블릿", () => {
     expect(c.workplaceId).toBe(wp);
     const board = await tabletBoard(db, now);
     expect(board.flatMap((b) => b.cells).find((x) => x.id === cell.id)?.workplace).toBe("도장룸 #2");
+    // 작업자 되돌리기를 끄면 작업자는 막히고 공장장은 됨(대표 2026-12-14 "허용 여부 설정에")
+    await saveTablet(db, owner(), { undoWorker: false });
+    await expect(tabletUnstart(db, { tablet: boss(), worker: tech(), woId: id, cellId: cell.id }, now)).rejects.toThrow(/공장장·대표만/);
+    await saveTablet(db, owner(), { undoWorker: true });
     await tabletUnstart(db, { tablet: boss(), worker: tech(), woId: id, cellId: cell.id }, now);
     [c] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
     expect(c.startedAt).toBeNull();

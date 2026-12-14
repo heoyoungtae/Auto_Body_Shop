@@ -49,6 +49,10 @@ export type TabletCfg = {
   failStop: number;
   /** 이어 받아 끝내기: 누가 남이 시작한 칸을 끝낼 수 있나(처음 공장장·대표만) */
   takeover: TakeoverMode;
+  /** 길게 눌러 되돌리기(끝→작업 중, 작업 중→대기)를 관제에 어느 계정으로 보내나(대표 2026-12-14 "관리자 계정으로 관제 전송, 우리 앱엔 작업자 기록", "설정에 두라"). company = 회사 관제 계정, self = 누른 사람 관제 계정 */
+  undoBy: "company" | "self";
+  /** 작업자가 자기 칸을 길게 눌러 이전 단계로 되돌리기 허용(대표 2026-12-14 "허용 여부 설정에"). 공장장·대표는 늘 됨 */
+  undoWorker: boolean;
   /** 결과보고서·수리 사진에서 사진을 뺄 수 있는 사람(대표 2026-12-11, 여러 개 고름). 상품화 앱에서 받은 사진도 같음 */
   mediaDrop: MediaDropWho[];
   /** 결과보고서 창(작업 보드·태블릿·휴대폰)에서 '상품화 완료'를 누를 수 있는 역할(대표 2026-12-11 처음 공장장·대표, 12-12 '+'로 역할 더하기). 비우고 직원도 없으면 단추 없음(상품화 앱에서 직접) */
@@ -103,6 +107,8 @@ export const TABLET_DEFAULTS: TabletCfg = {
   partsOnSend: true,
   failStop: 2,
   takeover: "boss",
+  undoBy: "company",
+  undoWorker: true,
   mediaDrop: ["own", "plant_manager", "owner"],
   spComplete: ["plant_manager", "owner"],
   spCompleteUsers: [],
@@ -137,6 +143,8 @@ export function normTablet(raw: unknown): TabletCfg {
     partsOnSend: d.partsOnSend !== false,
     failStop: num(d.failStop, TABLET_DEFAULTS.failStop, 1, 10),
     takeover: d.takeover === "off" || d.takeover === "all" ? d.takeover : "boss",
+    undoBy: d.undoBy === "self" ? "self" : "company",
+    undoWorker: d.undoWorker !== false,
     mediaDrop: Array.isArray(d.mediaDrop) ? MEDIA_DROP_WHO.filter((k) => (d.mediaDrop as unknown[]).includes(k)) : TABLET_DEFAULTS.mediaDrop,
     spComplete: Array.isArray(d.spComplete) ? SP_COMPLETE_WHO.filter((k) => (d.spComplete as unknown[]).includes(k)) : TABLET_DEFAULTS.spComplete,
     spCompleteUsers: ids(d.spCompleteUsers),

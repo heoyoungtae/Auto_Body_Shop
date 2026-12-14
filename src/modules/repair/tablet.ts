@@ -288,6 +288,8 @@ export async function tabletFinishFor(db: Db, t: Tap, now = new Date(), f?: type
  */
 export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
   const c = await cellOf(db, t.woId, t.cellId);
+  // 작업자 되돌리기 허용(설정 › 작업장 태블릿, 대표 2026-12-14). 공장장·대표는 늘
+  if (!can(t.worker, "work.assign") && !(await loadTablet(db)).undoWorker) throw new WorkError("길게 눌러 되돌리기는 공장장·대표만 합니다(설정 › 작업장 태블릿). 공장장에게 부탁하세요");
   // 부품 칸은 끝(도착)도 대기로: 도착을 취소한다(대표 2026-12-10 "대기로 되돌리면 도착 취소")
   if (c.endedAt && c.process === "parts") {
     await mustBeforePass(db, t.woId);

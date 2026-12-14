@@ -86,6 +86,8 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
               <CheckGroup help="tablet.switches" name="sw" options={sw} defaultChecked={swOn} />
               <div className="flex flex-wrap items-start gap-3">
                 <RadioRow help="tablet.takeover" name="takeover" defaultValue={cfg.takeover} options={(["off", "boss", "all"] as const).map((k) => ({ value: k, label: TAKEOVER_LABEL[k] }))} />
+                <RadioRow help="tablet.undoWorker" name="undoWorker" defaultValue={cfg.undoWorker ? "1" : "0"} options={[{ value: "1", label: "작업자도 됨" }, { value: "0", label: "공장장·대표만" }]} />
+                <RadioRow help="tablet.undoBy" name="undoBy" defaultValue={cfg.undoBy} options={[{ value: "company", label: "회사 관제 계정(관리자)" }, { value: "self", label: "누른 사람 관제 계정" }]} />
                 <NumberField help="tablet.idleMin" name="idleMin" unit="분" min={1} max={60} defaultValue={cfg.idleMin} />
                 <CheckGroup help="tablet.mediaDrop" name="mediaDrop" options={MEDIA_DROP_WHO.map((k) => ({ value: k, label: MEDIA_DROP_LABEL[k] }))} defaultChecked={cfg.mediaDrop} />
                 <SpCompletePick roles={cfg.spComplete} users={cfg.spCompleteUsers} people={staff} />

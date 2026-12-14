@@ -41,6 +41,8 @@ export async function saveTabletAction(form: FormData) {
       failStop: Number(s(form, "failStop")) || 2,
       rscSend: mode === "pilot" || mode === "all" ? mode : "off",
       takeover: take === "off" || take === "all" ? take : "boss",
+      undoBy: s(form, "undoBy") === "self" ? "self" : "company",
+      undoWorker: s(form, "undoWorker") !== "0",
       mediaDrop: form.getAll("mediaDrop").map(String) as TabletCfg["mediaDrop"],
       spComplete: form.getAll("spComplete").map(String) as TabletCfg["spComplete"],
       spCompleteUsers: form.getAll("spCompleteUsers").map(String),
