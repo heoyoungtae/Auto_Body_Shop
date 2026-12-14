@@ -24,7 +24,7 @@ import { kpiPanel } from "@/modules/report/service";
 import { workBoard, workTodos } from "@/modules/repair/work";
 import { INC_KIND } from "@/modules/safety/rules";
 import { WASTE_ITEMS } from "@/modules/safety/env-rules";
-import { listNotifications } from "@/modules/platform/notify";
+import { listUnreadNotifications } from "@/modules/platform/notify";
 import { todayBoard } from "@/modules/equipment/service";
 import { listNc } from "@/modules/quality/nc";
 import { fiveSBoard } from "@/modules/quality/five-s";
@@ -137,7 +137,7 @@ export default async function HomePage({
       todayInfo(db),
       inbox(db, user.id),
       myDrafts(db, user.id),
-      listNotifications(db, user.id),
+      listUnreadNotifications(db, user.id),
       has("intake") ? intakePanel(db) : null,
       has("due") ? duePanel(db) : null,
       has("consent") ? consentPanel(db) : null,
@@ -743,23 +743,14 @@ export default async function HomePage({
                 key={n.id}
                 className="flex items-baseline justify-between gap-x-4 py-2"
               >
-                {/* 글은 한 줄 말줄임(전체는 마우스를 올리면), 시각은 늘 오른쪽 끝(줄 높이를 고르게, 2026-12-01 정돈) */}
-                {n.link ? (
-                  <Link
-                    href={n.link}
-                    title={n.title}
-                    className={`min-w-0 flex-1 truncate hover:underline ${n.readAt ? "text-[var(--muted)]" : "font-medium"}`}
-                  >
-                    {n.title}
-                  </Link>
-                ) : (
-                  <span
-                    title={n.title}
-                    className="min-w-0 flex-1 truncate"
-                  >
-                    {n.title}
-                  </span>
-                )}
+                {/* 안 읽은 것만 보인다. 누르면 읽음으로 하고 그 화면으로 간다(다음에 오면 이 줄은 빠짐) */}
+                <a
+                  href={`/notifications/go/${n.id}`}
+                  title={n.title}
+                  className="min-w-0 flex-1 truncate font-medium hover:underline"
+                >
+                  {n.title}
+                </a>
                 <time
                   dateTime={new Date(n.createdAt).toISOString()}
                   title={fmtTime(n.createdAt)}

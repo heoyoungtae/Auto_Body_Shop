@@ -54,6 +54,16 @@ export async function listNotifications(db: Db, userId: string, limit = NOTICE_L
   return db.select().from(notification).where(eq(notification.userId, userId)).orderBy(desc(notification.createdAt)).limit(limit);
 }
 
+/** 안 읽은 알림만(대시보드 '최근 알림'). 읽은 것은 알림 화면에서 본다 */
+export async function listUnreadNotifications(db: Db, userId: string, limit = 18) {
+  return db
+    .select()
+    .from(notification)
+    .where(and(eq(notification.userId, userId), isNull(notification.readAt)))
+    .orderBy(desc(notification.createdAt))
+    .limit(limit);
+}
+
 export async function markAllRead(db: Db, userId: string) {
   await db.update(notification).set({ readAt: new Date() }).where(and(eq(notification.userId, userId), isNull(notification.readAt)));
 }
