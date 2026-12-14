@@ -158,6 +158,7 @@ function CalcCard({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }
           <TextField help="basis.moldingWords" name="moldingWords" defaultValue={basis.calc.moldingWords.join(", ")} />
           <TextField help="basis.spoilerWords" name="spoilerWords" defaultValue={basis.calc.spoilerWords.join(", ")} />
           <TextField help="basis.notSmallWords" name="notSmallWords" defaultValue={basis.calc.notSmallWords.join(", ")} />
+          <TextField help="basis.bitWords" name="bitWords" defaultValue={basis.calc.bitWords.join(", ")} />
           <SubmitButton>계산 비율 저장</SubmitButton>
         </AssistForm>
       ) : (
@@ -172,6 +173,8 @@ function CalcCard({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }
           <dd>{basis.calc.spoilerWords.join(", ") || "—"}</dd>
           <dt className="text-[var(--muted)]">작은 부품 아님</dt>
           <dd>{basis.calc.notSmallWords.join(", ") || "—"}</dd>
+          <dt className="text-[var(--muted)]">판 교환 아닌 부품</dt>
+          <dd>{basis.calc.bitWords.join(", ") || "—"}</dd>
         </dl>
       )}
       <p className="mt-2 text-xs text-[var(--muted)]">업체 단가표를 쓰는 견적의 부분도색은 그 업체의 부분도색 단가(SPOT)를 씁니다. 이미 만든 견적 줄은 바뀌지 않습니다.</p>

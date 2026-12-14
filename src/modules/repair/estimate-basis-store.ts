@@ -94,10 +94,10 @@ export async function saveCalc(db: Db, actor: Actor, raw: Partial<Record<keyof E
   const what: string[] = [];
   if (calc.spotPct !== cur.calc.spotPct) what.push(`부분도색 ${cur.calc.spotPct}% → ${calc.spotPct}%`);
   if (calc.innerPct !== cur.calc.innerPct) what.push(`내판 ${cur.calc.innerPct}% → ${calc.innerPct}%`);
-  for (const k of ["moldingWords", "spoilerWords", "notSmallWords"] as const) {
+  for (const k of ["moldingWords", "spoilerWords", "notSmallWords", "bitWords"] as const) {
     const add = calc[k].filter((w) => !cur.calc[k].includes(w));
     const del = cur.calc[k].filter((w) => !calc[k].includes(w));
-    if (add.length || del.length) what.push(`${k === "moldingWords" ? "몰딩" : k === "spoilerWords" ? "스포일러" : "작은 부품 아님"} 낱말${add.length ? ` +${add.join("·")}` : ""}${del.length ? ` −${del.join("·")}` : ""}`);
+    if (add.length || del.length) what.push(`${k === "moldingWords" ? "몰딩" : k === "spoilerWords" ? "스포일러" : k === "bitWords" ? "판 교환 아닌 부품" : "작은 부품 아님"} 낱말${add.length ? ` +${add.join("·")}` : ""}${del.length ? ` −${del.join("·")}` : ""}`);
   }
   return put(db, actor, { ...cur, calc }, `계산 비율: ${what.join(", ") || "바꿈"}`, now);
 }

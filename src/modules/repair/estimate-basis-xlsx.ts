@@ -32,6 +32,7 @@ const CALC_ROWS: { k: keyof EstimateCalc; label: string; note: string }[] = [
   { k: "moldingWords", label: CALC_WORDS.moldingWords, note: "세부 부위 이름에 들어 있으면 몰딩 공임(쉼표로 나눔)" },
   { k: "spoilerWords", label: CALC_WORDS.spoilerWords, note: "세부 부위 이름에 들어 있으면 스포일러 공임(쉼표로 나눔)" },
   { k: "notSmallWords", label: CALC_WORDS.notSmallWords, note: "들어 있으면 작은 부품으로 보지 않음(쉼표로 나눔)" },
+  { k: "bitWords", label: CALC_WORDS.bitWords, note: "판 번호의 부품 줄 이름에 들어 있으면 판 교환으로 보지 않음(쉼표로 나눔)" },
 ];
 const calcText = (k: keyof EstimateCalc, c: EstimateCalc) => (k === "spotPct" || k === "innerPct" ? `${c[k]}%` : c[k].join(", ") || "(없음)");
 
