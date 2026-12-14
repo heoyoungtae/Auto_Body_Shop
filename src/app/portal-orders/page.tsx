@@ -126,6 +126,15 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
     const v = (payload ?? {}) as { make?: string; model?: string };
     return [v.make, v.model].filter(Boolean).join(" ");
   };
+  /** 테크베이 요구의 메모(재접수 '불량N·사유N', 반납일 등). 입고 전에도 보이게(대표 2026-12-14 "요구의 메모도 읽어오게") */
+  const memoOf = (payload: unknown) => String((payload as { memo?: unknown } | null)?.memo ?? "").trim();
+  const memoLine = (memo: string) =>
+    memo ? (
+      <p className="mt-1 whitespace-pre-wrap rounded bg-[var(--surface-2)] px-2 py-1 text-[13px] text-[var(--fg)]">
+        <span className="mr-1 text-xs text-[var(--muted)]">메모</span>
+        {memo}
+      </p>
+    ) : null;
   const itemsOf = (payload: unknown) => {
     const it = (payload as { items?: unknown } | null)?.items;
     return Array.isArray(it) ? (it as { content?: string }[]).map((i) => ({ content: String(i?.content ?? "") })) : [];
@@ -302,7 +311,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 const no = r.hashId.slice(0, 10);
                                 const car = [r.make, r.model, r.year && `${r.year}년`].filter(Boolean).join(" ");
                                 return (
-                                  <tr key={r.hashId} data-q={[no, r.plateNo, car, reqText(r.items)].join(" ")} className="align-top">
+                                  <tr key={r.hashId} data-q={[no, r.plateNo, car, reqText(r.items), r.memo].join(" ")} className="align-top">
                                     <td className={`${td} whitespace-nowrap text-[13px] tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTimeLocal(r.requestedAt).slice(5) : "-"}</td>
                                     <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId)?.text)}{reMark(backMark.get(r.hashId))}{nrTag(nrMark.get(r.hashId))}</td>
                                     <td className={`${td} whitespace-nowrap text-[13px]`}>{car || "-"}</td>
@@ -310,6 +319,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                       {p ? (
                                         <PreviewDialog trigger={no} title={`${r.plateNo || "번호 없음"} ${car}`} hint="테크베이 주문 번호. 누르면 예상 견적">
                                           <PreviewBody p={p} />
+                                          {memoLine(r.memo.trim())}
                                         </PreviewDialog>
                                       ) : (
                                         <span className="text-[var(--muted)]">{no}</span>
@@ -317,6 +327,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                     </td>
                                     <td className={`${td} w-[30%] text-[var(--muted)]`} title={r.items.map((i) => i.content).join("\n")}>
                                       <span>{reqText(r.items) || "항목 없음"}</span>
+                                      {memoLine(r.memo.trim())}
                                     </td>
                                     <td className={`${td} w-[30%]`}>{estItems(p)}</td>
                                     <td className={td}>{money(p, freshRw.get(r.hashId), backMark.has(r.hashId))}</td>
@@ -347,6 +358,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                       {w?.p ? (
                                         <PreviewDialog trigger={no} title={o.o.plateNo ?? ""} hint="테크베이 주문 번호. 누르면 예상 견적">
                                           <PreviewBody p={w.p} />
+                                          {memoLine(memoOf(o.o.payload))}
                                         </PreviewDialog>
                                       ) : (
                                         <span className="text-[var(--muted)]">{no}</span>
@@ -354,6 +366,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                     </td>
                                     <td className={`${td} w-[30%] text-[var(--muted)]`} title={itemsOf(o.o.payload).map((i) => i.content).join("\n")}>
                                       <span>{reqText(itemsOf(o.o.payload)) || "항목 없음"}</span>
+                                      {memoLine(memoOf(o.o.payload))}
                                     </td>
                                     <td className={`${td} w-[30%]`}>{estItems(w?.p)}</td>
                                     <td className={td}>{money(w?.p, w?.rw, backMark.has(o.o.id))}</td>
