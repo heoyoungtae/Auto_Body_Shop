@@ -16,10 +16,12 @@ import { skillOf } from "@/modules/staff/people-basis";
 import { currentLevels } from "@/modules/staff/service";
 import { boardChecks, partsBoard, type BoardCar } from "./parts-board";
 import { followedRoIds } from "@/modules/partner/rsc-follow-state";
-import { PART_TASKS } from "./parts-task";
+import { aheadOf, PART_TASKS } from "./parts-task";
+import { loadPartsTask } from "./parts-task-store";
+import { rscPartInfo } from "./rsc-part-tags";
 import { finishCells, mustBeforePass, reopenCells, reopenWorkOrder, startCells, WorkError } from "./work";
 import { processLabel } from "./work-rules";
-import { mayTakeover, normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
+import { mayFinishFor, mayTakeover, normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
 import { rscTap } from "./tablet-rsc";
 
 const KEY = "work.tablet";
@@ -152,9 +154,59 @@ async function cellOf(db: Db, woId: string, cellId: string) {
   return c;
 }
 
-/** 시작: 고른 장소를 칸에 넣고 시작(부품 칸은 장소 없이) */
-export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null }, now = new Date(), f?: typeof fetch) {
+type Step = typeof workStep.$inferSelect;
+
+/** 이 칸의 남은 앞 공정(설정 › 작업·검사 기준 › 앞 공정 기준). 같은 파츠 줄만: 같은 이름 파츠가 여럿(기타 부품 #1·#2)이면 관제 파츠 번호로 나눈다 */
+export async function aheadCells(db: Db, woId: string, c: Step) {
+  const cfg = (await loadPartsTask(db)).ahead;
+  if (!cfg.on || !c.part) return [];
+  const same = await db.select().from(workStep).where(and(eq(workStep.workOrderId, woId), eq(workStep.part, c.part)));
+  const rp = await rscPartInfo(db, same, []);
+  const key = rp.of(c.rscTaskId).rscPart;
+  const row = key == null ? same : same.filter((x) => { const k = rp.of(x.rscTaskId).rscPart; return k == null || k === key; });
+  return aheadOf(cfg, row, c);
+}
+
+/**
+ * 앞 공정 대신 끝냄(대표 2026-12-14 "앞 공정이 시작되어 있으면 대신 끝내기는 할 수 있다"): 작업 중인 앞 칸을 작업 차례대로 끝낸다.
+ * 역량표는 보지 않는다. 작업자 이름은 원래 사람 그대로(대신 끝냄과 같음), 관제는 누른 사람 계정으로 보냄(남이 잡은 칸은 잡고 끝).
+ * 관제가 하나라도 거절하면 우리 앱은 아무것도 바꾸지 않는다(관제에서 이미 끝난 앞 칸은 다음 관제 읽기 때 맞춰짐)
+ */
+async function finishBefore(db: Db, t: Tap, cells: Step[], cfg: TabletCfg, now: Date, f?: typeof fetch) {
+  if (!mayFinishFor(cfg, t.worker.roles, can(t.worker, "work.assign"))) throw new WorkError("앞 공정을 대신 끝내는 것은 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허락한 사람(과 대표)만 합니다. 앞 공정을 먼저 끝내 주세요");
+  const done: string[] = [];
+  for (const c of cells) {
+    if (c.endedAt || !c.startedAt) continue;
+    const other = !!c.assignee && c.assignee !== t.worker.id && c.process !== "parts";
+    await rscTap(db, cfg, t.woId, c, other ? "takeover" : "finish", t.worker.id, null, f, now);
+    const who = c.assignee ?? t.worker.id;
+    await finishCells(db, { id: who, roles: who === t.worker.id ? t.worker.roles : await rolesOfUser(db, who) }, t.woId, c.process, [c.id], { checks: await boardChecks(db, c.process, now), detail: {}, note: "" }, now);
+    if (c.process === "parts") await markArrived(db, c.lineIds, t.worker.id, now);
+    done.push(processLabel(c.process));
+  }
+  return done;
+}
+
+/** 시작: 고른 장소를 칸에 넣고 시작(부품 칸은 장소 없이). before = 확인 창에서 '대신 끝내고 시작'을 고른 앞 칸 */
+export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null; before?: string[] }, now = new Date(), f?: typeof fetch) {
   const c = await cellOf(db, t.woId, t.cellId);
+  // 앞 공정 기준(대표 2026-12-14): 시작 전인 앞 공정이 있으면 막고, 작업 중이면 확인 창에서 '대신 끝내고 시작'을 고른 때만
+  let finished: string[] = [];
+  if (!c.startedAt && !c.endedAt) {
+    const items = await aheadCells(db, t.woId, c);
+    const blocked = items.filter((x) => x.block);
+    if (blocked.length) {
+      const wait = blocked.filter((x) => !x.started).map((x) => processLabel(x.cell.process));
+      const busy = blocked.filter((x) => x.started).map((x) => processLabel(x.cell.process));
+      throw new WorkError(`${wait.length ? `앞 공정 ${wait.join("·")}이(가) 아직 시작 전` : `앞 공정 ${busy.join("·")}이(가) 작업 중`}이라 ${processLabel(c.process)}을(를) 시작할 수 없습니다(설정 › 작업·검사 기준 › 앞 공정 기준)`);
+    }
+    const ask = (await loadPartsTask(db)).ahead.started === "ask" ? items.filter((x) => x.started) : [];
+    if (ask.length) {
+      const want = new Set(t.before ?? []);
+      if (ask.some((x) => !want.has(x.cell.id))) throw new WorkError(`앞 공정 ${ask.map((x) => processLabel(x.cell.process)).join("·")}이(가) 작업 중입니다. 화면을 새로 보고 다시 눌러 '대신 끝내고 시작'을 골라 주세요`);
+      finished = await finishBefore(db, t, ask.map((x) => x.cell), await loadTablet(db), now, f);
+    }
+  }
   let place: { id: string; name: string } | undefined;
   if (t.workplaceId && c.process !== "parts" && !c.startedAt) {
     place = (await tabletPlaces(db)).find((p) => p.id === t.workplaceId);
@@ -164,8 +216,8 @@ export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null 
   const sent = c.startedAt ? false : await rscTap(db, await loadTablet(db), t.woId, c, "start", t.worker.id, place?.name ?? null, f, now);
   if (place) await db.update(workStep).set({ workplaceId: place.id }).where(eq(workStep.id, c.id));
   const r = await startCells(db, t.worker, t.woId, [t.cellId], now);
-  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "start", worker: t.worker.id, workplaceId: t.workplaceId, ...(sent ? { rsc: true } : {}) } });
-  return r;
+  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "start", worker: t.worker.id, workplaceId: t.workplaceId, ...(finished.length ? { finishedBefore: finished } : {}), ...(sent ? { rsc: true } : {}) } });
+  return { ...r, finished };
 }
 
 /** 끝: 자주 검사는 하나씩 체크하지 않고 모두 이상 없음으로 적는다(대표 2026-12-11) */
@@ -191,13 +243,13 @@ async function otherNow(db: Db, t: Tap) {
   const c = await cellOf(db, t.woId, t.cellId);
   if (c.process === "parts" || !c.startedAt || c.endedAt || !c.assignee || c.assignee === t.worker.id) throw new WorkError("다른 작업자가 작업 중인 칸이 아닙니다(화면을 새로 보세요)");
   const cfg = await loadTablet(db);
-  if (!mayTakeover(cfg, can(t.worker, "work.assign"))) throw new WorkError("남의 작업 중 칸을 이어서 하거나 대신 끝내는 것은 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허락한 사람만 합니다");
   return { c, cfg, from: c.assignee };
 }
 
 /** 이어서 작업: 작업자만 나로 바뀌고 시작 시각·작업 중은 그대로. 관제는 내 계정으로 다시 잡음 */
 export async function tabletContinue(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
   const { c, cfg, from } = await otherNow(db, t);
+  if (!mayTakeover(cfg, can(t.worker, "work.assign"))) throw new WorkError("남의 작업 중 칸을 이어서 하는 것은 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허락한 사람만 합니다");
   const sent = await rscTap(db, cfg, t.woId, c, "continue", t.worker.id, null, f, now);
   await db.update(workStep).set({ assignee: t.worker.id }).where(eq(workStep.id, c.id));
   await db.update(workOrder).set({ updatedAt: now }).where(eq(workOrder.id, t.woId));
@@ -208,6 +260,8 @@ export async function tabletContinue(db: Db, t: Tap, now = new Date(), f?: typeo
 /** 대신 끝냄: 지금 끝, 작업자(담당·끝낸 사람) 이름은 원래 사람 그대로. 누른 사람은 감사 기록에. 관제는 누른 사람 계정으로 잡고 끝(관제는 남의 계정으로 못 보냄) */
 export async function tabletFinishFor(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
   const { c, cfg, from } = await otherNow(db, t);
+  // 역량표는 보지 않는다. 대표는 설정과 상관없이(대표 2026-12-14)
+  if (!mayFinishFor(cfg, t.worker.roles, can(t.worker, "work.assign"))) throw new WorkError("남의 작업 중 칸을 대신 끝내는 것은 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허락한 사람(과 대표)만 합니다");
   const checks = await boardChecks(db, c.process, now);
   const sent = await rscTap(db, cfg, t.woId, c, "takeover", t.worker.id, null, f, now);
   const r = await finishCells(db, { id: from, roles: await rolesOfUser(db, from) }, t.woId, c.process, [t.cellId], { checks, detail: {}, note: "" }, now);
@@ -242,9 +296,9 @@ export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof
     return { label: `${c.part ?? ""} ${processLabel(c.process)}`.trim() };
   }
   // 끝난 칸(부품 아님): 끝낸 작업자 본인·공장장·대표가 길게 눌러 끝 되돌리기 → 작업 중으로(대표 2026-12-13). 관제 차는 관제가 원본
+  // 테크베이 차는 관제에 '완료 취소'를 먼저 보내고 받아들였을 때만 우리 앱도(대표 2026-12-14 "길게 눌러 취소가 안된다")
   if (c.endedAt) {
-    const [r] = await db.select({ roId: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, t.woId));
-    if (r && (await followedRoIds(db, [r.roId], now)).has(r.roId)) throw new WorkError("테크베이 차의 끝난 칸은 관제에서 되돌립니다(관제가 원본)");
+    await rscTap(db, await loadTablet(db), t.woId, c, "reopen", t.worker.id, null, f, now);
     const labels = await reopenCells(db, t.worker, t.woId, [c.id], now);
     return { label: labels.join(", ") };
   }

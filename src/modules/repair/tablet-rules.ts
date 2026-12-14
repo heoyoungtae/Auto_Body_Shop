@@ -153,6 +153,13 @@ export const cellState = (c: CellLike): TabletCellState => (c.endedAt ? "done" :
 /** 이 작업자가 남이 시작한 칸을 이어 받아 끝낼 수 있나(boss = 공장장·대표 권한) */
 export const mayTakeover = (cfg: Pick<TabletCfg, "takeover">, boss: boolean) => cfg.takeover === "all" || (cfg.takeover === "boss" && boss);
 
+/** 대신 끝냄 허락(대표 2026-12-14): 대표는 설정·역량과 상관없이 늘, 나머지는 설정 '이어 받아 끝내기'. 역량표는 보지 않는다 */
+export const mayFinishFor = (cfg: Pick<TabletCfg, "takeover">, roles: readonly string[], boss: boolean) => roles.includes("owner") || mayTakeover(cfg, boss);
+
+/** 출근 안 해도 칸을 누르는 사람: 대표(작업자가 아니라 출퇴근을 찍지 않음, 대표 2026-12-14 대신 끝냄) */
+export const clockExempt = (roles: readonly string[]) => roles.includes("owner");
+
+
 /** 칸을 눌렀을 때 할 일: start(장소 고르기 → 시작) · finish(끝) · takeover(남이 시작한 칸 이어 받아 끝) · none */
 export function tapAction(c: CellLike & { assignee: string | null; process?: string }, worker: string, opts: { locked: boolean; boss?: boolean; takeover?: boolean }): "start" | "finish" | "takeover" | "none" {
   if (opts.locked || c.endedAt) return "none";
@@ -165,12 +172,12 @@ export function tapAction(c: CellLike & { assignee: string | null; process?: str
 
 /** 길게 눌러 대기로 되돌릴 수 있나(시작했고 안 끝난 내 칸) */
 /** 대기로 되돌릴 수 있나: 작업 중 칸(본인·공장장, 부품 칸은 누구나). 부품 칸은 끝(도착)도 대기로 되돌려 도착을 취소한다(대표 2026-12-10) */
-/** 끝난 칸(부품 아님)은 끝낸 작업자 본인·공장장이 끝 되돌리기(작업 중으로, 대표 2026-12-13 "끝낸 작업자도"). 관제 차 끝난 칸은 rsc 로 막음 */
-export const canUnstart = (c: CellLike & { assignee: string | null; process?: string; endedBy?: string | null }, worker: string, boss = false, rsc = false) =>
+/** 끝난 칸(부품 아님)은 끝낸 작업자 본인·공장장이 끝 되돌리기(작업 중으로, 대표 2026-12-13 "끝낸 작업자도"). 테크베이 차도 됨: 관제에 '완료 취소'를 먼저 보냄(대표 2026-12-14) */
+export const canUnstart = (c: CellLike & { assignee: string | null; process?: string; endedBy?: string | null }, worker: string, boss = false, _rsc = false) =>
   c.process === "parts"
     ? !!c.startedAt || !!c.endedAt
     : c.endedAt
-      ? !rsc && ((c.endedBy ?? c.assignee) === worker || boss)
+      ? (c.endedBy ?? c.assignee) === worker || boss
       : !!c.startedAt && (c.assignee === worker || boss);
 
 /** 부품 칸은 장소를 고르지 않는다(끝 = 부품 도착 기록, 대표 2026-12-10) */

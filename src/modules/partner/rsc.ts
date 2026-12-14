@@ -522,11 +522,18 @@ export function createRsc(deps: RscDeps) {
   async function unclaim(partId: number) {
     await send("POST", at("unclaim", { id: partId }), {});
   }
+  /**
+   * 완료 취소(대표 2026-12-14 "길게 눌러 취소"): 관제 작업 보드의 '완료 취소'와 같은 요청(2026-12-14 관제 화면 코드에서 읽음).
+   * PATCH /api/parts/{파츠}/tasks/{작업} {edit_action:'cancel_complete'} → 그 작업이 '진행 중'으로. 관리 권한(workBoard can_edit) 있는 계정만 받아 줌
+   */
+  async function cancelComplete(partId: number, taskId: number) {
+    await send("PATCH", at("task", { id: partId, task: taskId }), { edit_action: "cancel_complete" });
+  }
 
   /** 관제 작업 보드 한 번(관제 화면이 10초마다 읽는 것과 같은 주소). 모양은 읽는 쪽(fast-sync-rules kanbanPrints)이 본다 */
   async function kanban(): Promise<unknown> {
     return get(at("kanban"));
   }
 
-  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, kanban };
+  return { login, shopCars, findCars, allCars, detail, locations, claim, finish, unclaim, cancelComplete, kanban };
 }

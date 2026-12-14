@@ -20,7 +20,7 @@ import {
   learnNow,
   savePartsTask,
 } from "@/modules/repair/parts-task-store";
-import { RSC_PARTS, SMALL_WORDS, tasksOf } from "@/modules/repair/parts-task";
+import { PART_TASKS, RSC_PARTS, SMALL_WORDS, tasksOf } from "@/modules/repair/parts-task";
 import { convertAll, revertAll } from "@/modules/repair/parts-convert";
 import {
   errorUrl,
@@ -222,6 +222,15 @@ export async function savePartsTaskAction(form: FormData) {
               jamCells: n("jamJamCells", cur.jam.jamCells),
             }
           : cur.jam,
+        // 앞 공정 기준(대표 2026-12-14): 칸마다 체크 = 그 공정을 시작하려면 끝나 있어야 할 앞 공정
+        ahead: form.has("aheadForm")
+          ? {
+              on: s(form, "aheadOn") !== "0",
+              need: Object.fromEntries(PART_TASKS.map((p) => [p, PART_TASKS.filter((x) => form.getAll(`ahead_${p}`).map(String).includes(x))])),
+              unstarted: s(form, "aheadUnstarted") === "warn" ? "warn" : "block",
+              started: s(form, "aheadStarted") === "block" ? "block" : s(form, "aheadStarted") === "warn" ? "warn" : "ask",
+            }
+          : cur.ahead,
         small: form.has("small_catch")
           ? Object.fromEntries(Object.keys(SMALL_WORDS).map((k) => [k, s(form, `small_${k}`).split(/[,·\n]/).map((w) => w.trim()).filter(Boolean)]))
           : cur.small,

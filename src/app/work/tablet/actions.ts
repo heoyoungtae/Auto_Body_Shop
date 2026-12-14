@@ -18,6 +18,7 @@ import { withLock } from "@/modules/platform/fresh";
 import { enrollOnTablet, faceCheck, notePinAfterFace } from "@/modules/auth/face";
 import { parseDesc, parseDescs } from "@/modules/auth/face-rules";
 import { UserError } from "@/modules/platform/errors";
+import { clockExempt } from "@/modules/repair/tablet-rules";
 import { clockedIn, loadTablet, phoneAllowed, rolesOfUser, tabletAllowed, tabletContinue, tabletFinish, tabletFinishFor, tabletStart, tabletUnstart, tabletWorkers, workerPinOk } from "@/modules/repair/tablet";
 import { errorUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -124,7 +125,7 @@ export async function tabletFaceEnrollAction(worker: string, pin: string, consen
 
 // 칸 누름(시작·끝·이어 받기·대기로 되돌리기). 화면을 새로 열지 않고 결과만 돌려준다:
 // 예전엔 ?notice…#car-차 로 다시 열어 브라우저가 그 차를 맨 위로 끌어올려 스크롤이 튀었다(대표 2026-12-11). 화면은 router.refresh 로 그 자리에서 값만 바뀜
-export async function tapAction(f: { intent: string; woId: string; cellId: string; workplaceId?: string; phone?: boolean }): Promise<{ ok: boolean; text: string }> {
+export async function tapAction(f: { intent: string; woId: string; cellId: string; workplaceId?: string; phone?: boolean; before?: string[] }): Promise<{ ok: boolean; text: string }> {
   const user = await requireUser();
   const phone = !!f.phone;
   const intent = String(f.intent ?? "").trim();
@@ -134,13 +135,15 @@ export async function tapAction(f: { intent: string; woId: string; cellId: strin
     const root = await getDb();
     const cfg = await loadTablet(root);
     const id = phone ? phoneId(cfg, user) : await tabletId(cfg, user);
-    if (cfg.clockFirst && !(await clockedIn(root, id))) throw new UserError(phone ? "출근을 먼저 누르세요(출근해야 칸을 누릅니다)" : "오늘 출근을 누른 사람만 칸을 누릅니다(설정 › 작업장 태블릿)");
     const worker = { id, roles: await rolesOfUser(root, id) };
+    // 대표는 출근을 찍지 않는다(대표 2026-12-14 대신 끝냄)
+    if (cfg.clockFirst && !clockExempt(worker.roles) && !(await clockedIn(root, id))) throw new UserError(phone ? "출근을 먼저 누르세요(출근해야 칸을 누릅니다)" : "오늘 출근을 누른 사람만 칸을 누릅니다(설정 › 작업장 태블릿)");
     const t = { tablet: user, worker, woId, cellId };
     let msg: string;
     if (intent === "start") {
-      const r = await withLock(root, workOrder, woId, (db) => tabletStart(db, { ...t, workplaceId: String(f.workplaceId ?? "").trim() || null }));
-      msg = `시작${r.before.length ? ` · 차례 알림: ${r.before.join(", ")} 남음` : ""}`;
+      const before = Array.isArray(f.before) ? f.before.map((x) => String(x).trim()).filter(Boolean).slice(0, 10) : [];
+      const r = await withLock(root, workOrder, woId, (db) => tabletStart(db, { ...t, workplaceId: String(f.workplaceId ?? "").trim() || null, before }));
+      msg = `${r.finished.length ? `${r.finished.join("·")} 대신 끝냄 · ` : ""}시작${r.before.length ? ` · 차례 알림: ${r.before.join(", ")} 남음` : ""}`;
     } else if (intent === "finish") {
       await withLock(root, workOrder, woId, (db) => tabletFinish(db, t));
       msg = "끝";
