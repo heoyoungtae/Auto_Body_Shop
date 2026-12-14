@@ -223,7 +223,7 @@ export function ProgressLegend({ list, prog, processName }: { list: Damage[]; pr
       <p className="flex flex-wrap gap-x-3 gap-y-1">
         {(Object.keys(PROGRESS) as (keyof typeof PROGRESS)[]).map((k) => (
           <span key={k} className="inline-flex items-center gap-1">
-            <span className="size-2.5 rounded-sm" style={{ background: PROGRESS[k].color }} />
+            <span className="inline-block size-3" style={{ background: PROGRESS[k].color }} />
             {PROGRESS[k].label} {list.filter((d) => (prog.get(d.id)?.state ?? "wait") === k).length}
           </span>
         ))}

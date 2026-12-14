@@ -467,7 +467,7 @@ export function WorkMapPanel({
   );
   const sw = (c: string) => (
     <span
-      className="inline-block size-2.5 rounded-sm"
+      className="inline-block size-3"
       style={{ background: c }}
     />
   );
@@ -617,7 +617,7 @@ export function WorkMapPanel({
         {!sheet && hasFollow && (
           <span className="inline-flex items-center gap-1">
             <span
-              className="inline-block size-2.5 rounded-sm"
+              className="inline-block size-3"
               style={{ background: PROGRESS.doing.color, opacity: 0.55 }}
             />
             진행만
