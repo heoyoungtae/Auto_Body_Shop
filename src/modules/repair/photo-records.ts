@@ -33,7 +33,12 @@ export type RecPhoto = {
   wait: boolean;
   /** 작업 공정 칸에 붙은 사진(공정을 고칠 수 있음) */
   step: boolean;
+  /** 공정을 어떻게 알았나(사진 딱지 모양): fixed 직원이 고침, shot 찍는 순간 하던 공정(태블릿), step 그 공정 칸에서 올림, slot 입고·진단·검사 사진 자리, time 찍은 시각으로 맞춤, none 시각을 몰라 정하지 못함 */
+  how: PhotoHow;
 };
+export type PhotoHow = "fixed" | "shot" | "step" | "slot" | "time" | "none";
+/** 확실한 공정(딱지를 진하게). time 은 찍은 시각으로 맞춘 값이라 옅게, none 은 딱지 없음 */
+export const SURE_HOW: readonly PhotoHow[] = ["fixed", "shot", "step", "slot"];
 export type RecKind = "techbay" | "ins" | "gen";
 export type RecRow = {
   key: string;
@@ -72,8 +77,9 @@ const CIRCLED = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 +
 const ORDER: Stage[] = ["intake", ...FIX_STAGES];
 
 /** 사진 기록 줄 전부(최근 입고 limit 대). filter: open=출고 안 함, out=출고됨, all */
-export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: RecOpts, limit = 300): Promise<RecRow[]> {
-  const where = filter === "open" ? and(ne(repairOrder.status, "delivered"), ne(repairOrder.status, "cancelled")) : filter === "out" ? eq(repairOrder.status, "delivered") : ne(repairOrder.status, "cancelled");
+export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: RecOpts, limit = 300, only?: readonly string[]): Promise<RecRow[]> {
+  const base0 = filter === "open" ? and(ne(repairOrder.status, "delivered"), ne(repairOrder.status, "cancelled")) : filter === "out" ? eq(repairOrder.status, "delivered") : ne(repairOrder.status, "cancelled");
+  const where = only ? and(base0, inArray(repairOrder.id, [...only])) : base0;
   const ros = await db
     .select({
       id: repairOrder.id,
@@ -167,15 +173,16 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
       const at = m?.takenAt ?? (techbay ? null : (m?.gotAt ?? fallbackAt));
       let stage = base;
       let stepId: string | null = null;
+      let how: PhotoHow = "slot";
       const fixed = stageOf(m?.stage);
-      if (fixed) stage = fixed;
+      if (fixed) [stage, how] = [fixed, "fixed"];
       // 작업 사진: 우리 앱에서 그 공정 칸에 올린 것은 그 공정, 결과보고서 사진(기록 없는 옛 사진 포함)은 찍은 시각으로
-      else if (step && m?.src === "app") [stage, stepId] = [stageOfProcess(step.process), step.id];
+      else if (step && m?.src === "app") [stage, stepId, how] = [stageOfProcess(step.process), step.id, "step"];
       else if (step && m?.takenAt) {
         const g = stageAt(m.takenAt, trust.spans, o.margin, prefer?.length ? prefer : step.part, so);
-        [stage, stepId] = [g.stage, g.stepId];
-      } else if (step) stage = "work";
-      return { path, stage, fixed: !!fixed, at, taken: !!m?.takenAt, ...whereOf(at, stepId, pids, part), part, techbay, wait: techbay && !m, step: !!step };
+        [stage, stepId, how] = [g.stage, g.stepId, "time"];
+      } else if (step) [stage, how] = ["work", "none"];
+      return { path, stage, fixed: !!fixed, at, taken: !!m?.takenAt, ...whereOf(at, stepId, pids, part), part, techbay, wait: techbay && !m, step: !!step, how };
     };
     const dmgs = damages.filter((d) => d.repairOrderId === r.id).sort((a, b) => a.seq - b.seq);
     const po = r.consultId ? tbConsult.get(r.consultId) : undefined;
@@ -200,13 +207,14 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
             const at = p.takenAt ?? photo.at;
             // 태블릿에서 찍는 순간 그 작업자가 하던 공정·칸(대표 2026-12-13 ②): 짐작 없이 그대로, 장소·작업자도 그 칸에서
             const shot = stageOf(p.stage);
-            if (shot) return { ...photo, ...(p.takenAt ? { at: p.takenAt, taken: true } : {}), stage: shot, ...whereOf(at, p.step ?? null, pids, null) };
+            if (shot) return { ...photo, ...(p.takenAt ? { at: p.takenAt, taken: true } : {}), stage: shot, how: "shot" as const, ...whereOf(at, p.step ?? null, pids, null) };
             // 결과보고서에만 있는 사진(태블릿에서 찍음): 찍은 시각으로 공정을 가린다
             if (!s && p.takenAt) {
               const g = stageAt(p.takenAt, trust.spans, o.margin, prefer, { ...so, inspector: !!p.by && inspectors.has(p.by) });
-              return { ...photo, at: p.takenAt, taken: true, stage: g.stage, ...whereOf(p.takenAt, g.stepId, pids, null) };
+              return { ...photo, at: p.takenAt, taken: true, stage: g.stage, how: "time" as const, ...whereOf(p.takenAt, g.stepId, pids, null) };
             }
-            return photo;
+            // 공정 칸도 찍은 시각도 없는 결과보고서 사진: 정하지 못함
+            return s ? photo : { ...photo, how: "none" as const };
           })
           .sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
         const counts = Object.fromEntries((Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => [g, ph.filter((p) => (GROUPS[g] as readonly Stage[]).includes(p.stage)).length])) as RecRow["counts"];
@@ -259,6 +267,14 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
       });
     }
   }
+  return out;
+}
+
+/** 결과보고서 창 사진 딱지(대표 2026-12-14): 그 차 사진마다 수리 사진 기록과 같은 공정·알아낸 방법 */
+export async function reportPhotoStages(db: Db, roId: string, o: RecOpts): Promise<Record<string, { stage: Stage; how: PhotoHow }>> {
+  const rows = await photoRecords(db, "all", o, 1, [roId]);
+  const out: Record<string, { stage: Stage; how: PhotoHow }> = {};
+  for (const r of rows) for (const p of r.photos) out[p.path] ??= { stage: p.stage, how: p.how };
   return out;
 }
 
