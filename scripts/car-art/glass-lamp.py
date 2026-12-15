@@ -90,6 +90,31 @@ def outline(g):
     return keep
 
 
+def tires(body):
+    """앞·뒷모습 타이어: 차 모양 아래쪽에서 좌우로 갈라져 내려온 다리(폭이 좁은 덩어리) — 차 색으로 칠하지 않는다(대표 2026-12-16)"""
+    H, W = body.shape
+    t = np.zeros_like(body)
+    for y in range(H - 1, int(H * 0.6), -1):
+        xs = np.flatnonzero(np.diff(np.concatenate([[0], body[y], [0]])))
+        runs = [(a, b) for a, b in zip(xs[::2], xs[1::2]) if b - a < W * 0.2]
+        if len(runs) < 2:
+            break
+        for a, b in (runs[0], runs[-1]):
+            t[y, a:b] = 1
+    return cv2.morphologyEx(t, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+
+
+def both(m, c2):
+    """좌우 한쪽만 잡힌 타이어를 맞은편에도(앞·뒷모습은 좌우 대칭)"""
+    H, W = m.shape
+    f = np.zeros_like(m)
+    for x in range(W):
+        xx = c2 - x
+        if 0 <= xx < W:
+            f[:, xx] = m[:, x]
+    return m | f
+
+
 def path(m):
     cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     ds = []
@@ -126,14 +151,15 @@ def main():
         _, lab, _, _ = labels(g)
         c2 = mirror_c(g) if s.get("mirror") else None
         H, W = g.shape
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(outline(g)), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail")}}
+        body = outline(g)
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(both(tires(body), mirror_c(g)) & body) if not name.endswith("-side") else "", **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail")}}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
             "// 만든 파일: scripts/car-art/glass-lamp.py (glass-lamp.json). 손으로 고치지 말 것.\n"
             "// 차 그림을 차 색으로 칠할 때 유리·전조등·후미등 자리는 차 색을 빼고 원래 옅은 색으로 덮는다(대표 2026-12-16).\n"
             "// body=차 전체 모양(선화 바깥을 뺀 곳). 좌표는 선화 그림(public/car/*.svg) viewBox 기준.\n"
-            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; glass: string; lamp: string; tail: string };\n\n"
+            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 앞·뒷모습 타이어(차 색 빼고 타이어 색) */ tire: string; glass: string; lamp: string; tail: string };\n\n"
             f"export const ART_MASK: Record<string, ArtMask> = {{\n{body},\n}};\n"
         )
 

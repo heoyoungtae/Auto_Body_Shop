@@ -44,22 +44,28 @@ export type MapLook = {
   legend: { work: SwatchShape; progress: SwatchShape };
   /** 공정 칸 오른쪽 위 모서리 표시 색: 앱만(관제에 없는 작업)·관제만(견적에 없는 작업) */
   marks: { app: string; rsc: string };
+  /** 차 색으로 칠한 차 그림의 선 색: 차 밝기 3단계(밝은·중간·어두운 차, 대표 2026-12-16 "선화색 설정에 저장 3종류") */
+  ink: Record<InkBand, string>;
 };
+export const INK_BANDS = ["light", "mid", "dark"] as const;
+export type InkBand = (typeof INK_BANDS)[number];
+export const INK_BAND_NAMES: Record<InkBand, string> = { light: "밝은 색 차(흰색·은색 등)", mid: "중간 색 차(회색 등)", dark: "어두운 색 차(검정·짙은 색)" };
 export const DEFAULT_LOOK: MapLook = {
   progress: { wait: "#9aa3ab", doing: "#f0b45a", done: "#1e7a4a", skip: "#d1d5db" },
   shapes: { full: "circle", part: "diamond", decision: "square" },
   legend: { work: "circle", progress: "square" },
   marks: { app: "#a78bfa", rsc: "#22d3ee" },
+  ink: { light: "#262626", mid: "#141414", dark: "#e5e7eb" },
 };
 const isShape = (x: unknown): x is LookShape => typeof x === "string" && x in LOOK_SHAPES;
 const isSwatch = (x: unknown): x is SwatchShape => x === "circle" || x === "square";
 export function normLook(raw: unknown): MapLook {
-  const r = (raw ?? {}) as { progress?: Record<string, unknown>; shapes?: Record<string, unknown>; legend?: Record<string, unknown>; marks?: Record<string, unknown> };
+  const r = (raw ?? {}) as { progress?: Record<string, unknown>; shapes?: Record<string, unknown>; legend?: Record<string, unknown>; marks?: Record<string, unknown>; ink?: Record<string, unknown> };
   const col = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
   const progress = Object.fromEntries(PROGRESS_KEYS.map((k) => [k, col(r.progress?.[k], DEFAULT_LOOK.progress[k])])) as MapLook["progress"];
   const sh = (k: keyof MapLook["shapes"]) => (isShape(r.shapes?.[k]) ? (r.shapes![k] as LookShape) : DEFAULT_LOOK.shapes[k]);
   const lg = (k: keyof MapLook["legend"]) => (isSwatch(r.legend?.[k]) ? (r.legend![k] as SwatchShape) : DEFAULT_LOOK.legend[k]);
-  return { progress, shapes: { full: sh("full"), part: sh("part"), decision: sh("decision") }, legend: { work: lg("work"), progress: lg("progress") }, marks: { app: col(r.marks?.app, DEFAULT_LOOK.marks.app), rsc: col(r.marks?.rsc, DEFAULT_LOOK.marks.rsc) } };
+  return { progress, shapes: { full: sh("full"), part: sh("part"), decision: sh("decision") }, legend: { work: lg("work"), progress: lg("progress") }, marks: { app: col(r.marks?.app, DEFAULT_LOOK.marks.app), rsc: col(r.marks?.rsc, DEFAULT_LOOK.marks.rsc) }, ink: Object.fromEntries(INK_BANDS.map((k) => [k, col(r.ink?.[k], DEFAULT_LOOK.ink[k])])) as MapLook["ink"] };
 }
 
 /** works = 작업(탈부착·판금·교환·도장·부분 도장) 이름·색·켬(대표 2026-12-12, works.ts), look = 진행 색·모양 */

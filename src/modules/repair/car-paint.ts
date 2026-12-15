@@ -1,14 +1,9 @@
-// 차 그림을 차 색으로 칠할 때 선화 색(대표 2026-12-16 "차색에 따라 선화색도 변화").
-// 밝은 차는 차 색을 어둡게(35%), 어두운 차는 차 색을 밝게(흰색 쪽 75%) — 바탕과 같은 계열이면서 선이 보이게.
+// 차 그림을 차 색으로 칠할 때 선·바퀴 색(대표 2026-12-16 "차색에 따라 선화색도 변화", "선화색 설정에 저장 3종류 정도 차량 밝은 색, 중간 색, 어두운 색에 따라").
+// 선 색은 설정 › 견적 기준 › 수리 방법 › 그림 색·모양(MapLook.ink)에서 밝은·중간·어두운 차마다 고친다.
+import { DEFAULT_LOOK, type InkBand, type MapLook } from "./method-reg";
 
 const rgb = (hex: string) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const hexOf = (c: number[]) =>
-  "#" +
-  c
-    .map((v) => Math.round(v).toString(16).padStart(2, "0"))
-    .join("")
-    .toUpperCase();
 
 /** 상대 밝기(WCAG) 0~1 */
 export function luminance(hex: string) {
@@ -19,10 +14,18 @@ export function luminance(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** 차 색 → 선화 색 */
-export function inkOf(hex: string) {
-  const c = rgb(hex);
-  return luminance(hex) > 0.18
-    ? hexOf(c.map((v) => v * 0.35))
-    : hexOf(c.map((v) => v * 0.25 + 255 * 0.75));
+/** 차 밝기 단계: 밝은 차(0.5 넘음, 흰색·은색), 어두운 차(0.18 아래, 검정·빨강·남색), 그 사이 중간(회색 등) */
+export function bandOf(hex: string): InkBand {
+  const l = luminance(hex);
+  return l > 0.5 ? "light" : l < 0.18 ? "dark" : "mid";
+}
+
+/** 차 색 → 선 색(설정 값) */
+export function inkOf(hex: string, ink: MapLook["ink"] = DEFAULT_LOOK.ink) {
+  return ink[bandOf(hex)];
+}
+
+/** 칠한 차의 바퀴(타이어) 색: 선과 반대 밝기라야 휠 선이 보인다(대표 2026-12-16 "바퀴 색?"). 어두운 차=짙은 회색, 그 밖=옅은 회색 */
+export function tireOf(hex: string) {
+  return bandOf(hex) === "dark" ? "#2B2E33" : "#C9CDD2";
 }
