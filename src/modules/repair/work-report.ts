@@ -26,7 +26,7 @@ import { isResult, isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type 
 
 type Actor = { id: string; roles: Role[] };
 type LiveItem = { hashId?: string; type?: string; content: string; result?: string; memo?: string };
-type ReqLine = { no: number; text: string; skip?: boolean; ext?: string };
+type ReqLine = { no: number; text: string; skip?: boolean; ext?: string; /** 상품화 앱에서 빠진 요청(요N−) */ gone?: string; /** 입고 뒤 새 요청(요N+) */ late?: string };
 
 const toResult = (r: string | undefined) => (!r ? "" : /부품|pending/i.test(r) ? "pending" : /불가|impossib|unable|fail/i.test(r) ? "fail" : /완료|complet|done|finish/i.test(r) ? "done" : "");
 
@@ -34,18 +34,18 @@ export const mayReport = (a: Actor) => can(a, "work.do") || can(a, "work.assign"
 
 /** 테크베이 차 항목: 확인한 요청 줄(상품화 앱 결과 미리 채움), 확인한 줄이 없으면 상품화 앱 항목 그대로 */
 export function techbayItems(o: { checked: unknown; payload: unknown }): WorkReportItem[] {
-  const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip);
+  const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip && !l.gone);
   const live = ((o.payload as { live?: { report?: { items?: LiveItem[] } } } | null)?.live?.report?.items ?? []) as LiveItem[];
   const fromLines = lines.map((l) => {
     const m = live.find((x) => (l.ext && x.hashId === l.ext) || x.content.trim() === l.text.trim());
-    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [], ...(m ? { sp: { result: toResult(m.result), memo: m.memo ?? "" } } : {}) };
+    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [], ...(l.late ? { late: true } : {}), ...(m ? { sp: { result: toResult(m.result), memo: m.memo ?? "" } } : {}) };
   });
   return fromLines.length ? fromLines : live.map((x, i) => ({ key: `sp:${x.hashId ?? i}`, no: i + 1, type: x.type ?? "", content: x.content, result: toResult(x.result), memo: x.memo ?? "", media: [], sp: { result: toResult(x.result), memo: x.memo ?? "" } }));
 }
 
 /** 상품화 앱 항목(hash_id·글) → 우리 결과보고서 항목 열쇠 */
 export function itemKeyOf(o: { checked: unknown }, it: { hashId?: string; content: string }, items: readonly WorkReportItem[]): string | null {
-  const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip);
+  const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip && !l.gone);
   const l = lines.find((x) => !!it.hashId && x.ext === it.hashId) ?? lines.find((x) => x.text.trim() === it.content.trim());
   const key = l ? `req:${l.no}` : it.hashId ? `sp:${it.hashId}` : null;
   return key && items.some((i) => i.key === key) ? key : null;

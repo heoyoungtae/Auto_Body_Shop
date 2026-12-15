@@ -65,7 +65,24 @@ export type TabletCfg = {
   plate: PlateCfg;
   /** 결과보고서 교환/판금 자동 체크 기준(대표 2026-12-14: 교환 X·판금 W·도장만 없음) */
   acc: AccRule;
+  /** 상품화 완료 조건(대표 2026-12-15 "상품화 앱과 똑같이"): 결과 안 고른 항목·사진 없는 작업완료 항목을 막을지, 거절 알림 받을 역할 */
+  spGate: SpGate;
 };
+
+/** block = 단추 끔+경고, warn = 알림만, off = 안 봄 */
+export type GateMode = "block" | "warn" | "off";
+export const GATE_LABEL: Record<GateMode, string> = { block: "막음(단추 끔)", warn: "알림만", off: "안 봄" };
+export type SpGate = { none: GateMode; noMedia: GateMode; rejectTo: SpCompleteWho[] };
+export const SP_GATE_DEFAULTS: SpGate = { none: "block", noMedia: "block", rejectTo: ["plant_manager"] };
+const gate = (v: unknown, def: GateMode): GateMode => (v === "block" || v === "warn" || v === "off" ? v : def);
+export function normSpGate(raw: unknown): SpGate {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return {
+    none: gate(d.none, SP_GATE_DEFAULTS.none),
+    noMedia: gate(d.noMedia, SP_GATE_DEFAULTS.noMedia),
+    rejectTo: Array.isArray(d.rejectTo) ? SP_COMPLETE_WHO.filter((k) => (d.rejectTo as unknown[]).includes(k)) : SP_GATE_DEFAULTS.rejectTo,
+  };
+}
 
 /** 상품화 완료를 누를 수 있게 고를 수 있는 역할(사람 역할 전부). 앞 둘(공장장·대표)은 설정에 늘 보이고, 나머지는 '+'로 더한다 */
 export const SP_COMPLETE_WHO = ["plant_manager", "owner", "quality", "technician", "advisor", "safety", "accounting"] as const;
@@ -115,6 +132,7 @@ export const TABLET_DEFAULTS: TabletCfg = {
   needResult: true,
   plate: { ...PLATE_DEFAULTS },
   acc: { ...DEFAULT_ACC_RULE },
+  spGate: { ...SP_GATE_DEFAULTS },
 };
 
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def);
@@ -151,6 +169,7 @@ export function normTablet(raw: unknown): TabletCfg {
     needResult: d.needResult !== false,
     plate: normPlate(d.plate),
     acc: normAcc(d.acc),
+    spGate: normSpGate(d.spGate),
   };
 }
 

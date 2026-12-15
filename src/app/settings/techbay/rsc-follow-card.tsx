@@ -18,6 +18,10 @@ const ONOFF = [
 const PROCS = Object.entries(PROCESSES)
   .filter(([k]) => k !== "rework")
   .map(([k, v]) => ({ value: k, label: v.label }));
+const FIX_TO = [
+  { value: "plant_manager", label: "공장장" },
+  { value: "owner", label: "대표" },
+];
 const label = (k: string) => PROCESSES[k as keyof typeof PROCESSES]?.label ?? k;
 
 export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean }) {
@@ -34,7 +38,7 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
       </p>
       {failing && st.lastError && <p className="mb-2 text-xs text-[var(--danger)]">{st.lastError.slice(25)}</p>}
       <p className="mb-2 text-xs text-[var(--muted)]">
-        테크베이 차는 담당을 미리 정하지 않고, 관제 기록(누가 언제 끝냈는지)으로 우리 공정을 끝냅니다. 관제는 읽기만 합니다. 대응하는 관제 작업이 없는 공정({unmapped.join("·") || "없음"})은 차례상 다음 관제 작업이 끝날 때 함께 끝납니다.
+        관제의 파츠·작업(칸이 있고 없음)은 관제를 따르고, 시작·끝·작업자는 우리 앱이 기준입니다(아래 '우리 앱 기준'). 대응하는 관제 작업이 없는 공정({unmapped.join("·") || "없음"})은 차례상 다음 관제 작업이 끝날 때 함께 끝납니다.
       </p>
       <p className="mb-2 text-xs text-[var(--muted)]">
         읽는 간격은{" "}
@@ -49,6 +53,13 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
           <RadioRow help="rsc.followOn" name="on" options={ONOFF} defaultValue={o.on ? "1" : "0"} />
           <div className="flex flex-wrap gap-3">
             <NumberField help="rsc.followFallback" name="fallbackHours" unit="시간" min={1} max={24} required defaultValue={o.fallbackHours} />
+          </div>
+          <div className="rounded-md border border-[var(--line)] p-2">
+            <p className="mb-1 text-xs font-semibold">우리 앱 기준</p>
+            <RadioRow help="rsc.appBasis" name="appBasis" options={ONOFF} defaultValue={o.appBasis ? "1" : "0"} />
+            <RadioRow help="rsc.fillDone" name="fillDone" options={ONOFF} defaultValue={o.fillDone ? "1" : "0"} />
+            <RadioRow help="rsc.skipAuto" name="skipAuto" options={ONOFF} defaultValue={o.skipAuto ? "1" : "0"} />
+            <CheckGroup help="rsc.fixTo" name="fixTo" options={FIX_TO} defaultChecked={o.fixTo} />
           </div>
           <RadioRow help="rsc.followPhotos" name="photos" options={ONOFF} defaultValue={o.photos ? "1" : "0"} />
           <div className="flex flex-wrap gap-3">
@@ -99,6 +110,9 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
       )}
       {!canEdit && (
         <ul className="text-sm">
+          <li>
+            우리 앱 기준: {o.appBasis ? "켬(진행 중인 차는 회사 관제 계정으로 관제를 우리 칸에 맞춤)" : "끔(관제를 따라감)"} · 상품화 먼저 완료된 주문 빈 칸 관제 값으로 채우기 {o.fillDone ? "켬" : "끔"} · 출고 자동 완료 칸 {o.skipAuto ? "안 채움" : "채움"} · 알림 {o.fixTo.map((r) => FIX_TO.find((x) => x.value === r)?.label ?? r).join("·") || "없음"}
+          </li>
           <li>따라가기: {o.on ? "켬" : "끔"} · 읽는 간격은 동기화 시간 탭 · {o.fallbackHours}시간 못 읽으면 자동 배정으로</li>
           <li>
             결과보고서 사진 받기: {o.photos ? "켬 · 주문 상태 읽기가 바뀐 것을 찾을 때만" : "끔"} · 원본 {o.photoKeepMonths ? `출고 뒤 ${o.photoKeepMonths}개월 보관 후` : "받을 때 바로"} 긴 쪽 {o.photoEdge}칸으로 줄임 · 첫 작업 시작 뒤 {o.photoBefore}분 안(판금·샌딩·도장 전) 사진은 작업 전 · 작업 끝난 뒤 {o.photoMargin}분까지 찍은 사진은 그 작업 사진 · 시작~끝 {o.photoBurst}분 안인 관제 시각은 안 씀

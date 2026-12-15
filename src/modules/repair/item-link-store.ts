@@ -75,8 +75,9 @@ export async function itemLinkOf(db: Db, roId: string) {
 
 // ── 설정(대표 원칙: 규칙은 설정에서) ─────────────────────────────────
 export const LINK_KEY = "techbay.link";
-export type LinkOpts = { diag: boolean; estimate: boolean; release: boolean };
-export const LINK_DEFAULTS: LinkOpts = { diag: true, estimate: true, release: true };
+/** rematch = 견적 승인 뒤 상품화 요청이 바뀌면 저절로 다시 맞추기(대표 2026-12-15, 처음 켬) */
+export type LinkOpts = { diag: boolean; estimate: boolean; release: boolean; rematch: boolean };
+export const LINK_DEFAULTS: LinkOpts = { diag: true, estimate: true, release: true, rematch: true };
 export async function linkOpts(db: Db): Promise<LinkOpts> {
   const [c] = await db.select().from(appConfig).where(eq(appConfig.key, LINK_KEY));
   return { ...LINK_DEFAULTS, ...((c?.data ?? {}) as Partial<LinkOpts>) };

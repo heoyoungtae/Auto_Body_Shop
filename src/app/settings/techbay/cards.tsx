@@ -589,7 +589,7 @@ export function CarInfoCard({ on, left, canEdit }: { on: boolean; left: number; 
 }
 
 /** 요청 항목 번호 잇기(대표 2026-12-06): 번호 규칙 설명과 점검 알림 켬·끔 */
-export function LinkCard({ o, canEdit }: { o: { diag: boolean; estimate: boolean; release: boolean }; canEdit: boolean }) {
+export function LinkCard({ o, canEdit, late }: { o: { diag: boolean; estimate: boolean; release: boolean; rematch: boolean }; canEdit: boolean; late?: { cars: number; requests: number; recent: { plate: string | null; n: number; at: string }[] } }) {
   const rows = [
     { v: "diag", label: "진단 확인 때", what: "요청이 진단에 없음(입고 뒤 상품화 앱에 새로 생긴 요청은 뒤 번호로 더해져 여기 나옴)" },
     { v: "estimate", label: "견적 검토 요청 때", what: "위 + 부위 번호에 견적 작업항목 없음" },
@@ -603,15 +603,23 @@ export function LinkCard({ o, canEdit }: { o: { diag: boolean; estimate: boolean
         <li>고객에게 견적을 보낸 뒤에는 번호를 다시 매기지 않고 새 줄만 뒤 번호</li>
         <li>상품화 항목 번호와 관제 요청 항목 번호는 같은 차 안에서 같은 글끼리 처음 한 번 짝지어 저장</li>
       </ul>
+      {late && (
+        <p className="mb-3 text-xs text-[var(--muted)]">
+          지금까지 입고 뒤 상품화 요청이 더해진 차 {late.cars}대(요청 {late.requests}건)
+          {late.recent.length > 0 && ` · 최근 ${late.recent.map((r) => `${r.plate ?? "번호 없음"} ${r.n}건${r.at ? `(${seoulDateTime(r.at)})` : ""}`).join(", ")}`}
+        </p>
+      )}
       {canEdit ? (
         <form action={techbayLinkAction} className="space-y-2">
           <p className="text-sm font-semibold">빠진 고리가 있으면 공장장에게 알림(막지 않음)</p>
           <CheckGroup help="set.tbLinkOn" name="on" options={rows.map((r) => ({ value: r.v, label: `${r.label}: ${r.what}` }))} defaultChecked={rows.filter((r) => o[r.v]).map((r) => r.v)} />
+          <p className="text-sm font-semibold">견적 승인 뒤 상품화 요청이 바뀌면</p>
+          <CheckGroup help="set.tbRematch" name="on" options={[{ value: "rematch", label: "요청 목록 전체를 입고 때 규칙으로 견적 줄에 다시 맞추고(요N 번호만 바뀜) 그 차 관제를 바로 읽음, 빠진 요청은 결과보고서에서 내림. 맞는 진단 줄이 둘 이상이면 세부 부위(가니쉬 등)까지 맞는 줄 → 작업(교환·도장·판금)까지 맞는 줄 → 요청이 안 붙은 줄 → 부위 차례로 고름. 맞는 줄이 없으면 요청만 결과보고서에 두고 공장장 알림" }]} defaultChecked={o.rematch ? ["rematch"] : []} />
           <SubmitButton variant="secondary">저장</SubmitButton>
         </form>
       ) : (
         <p className="text-xs text-[var(--muted)]">
-          알림: {rows.filter((r) => o[r.v]).map((r) => r.label).join(", ") || "모두 끔"} · 켜고 끄기는 대표가 합니다.
+          알림: {rows.filter((r) => o[r.v]).map((r) => r.label).join(", ") || "모두 끔"} · 요청 바뀌면 다시 맞추기 {o.rematch ? "켬" : "끔"} · 켜고 끄기는 대표가 합니다.
         </p>
       )}
     </Card>

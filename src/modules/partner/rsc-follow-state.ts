@@ -38,8 +38,16 @@ export type FollowOpts = {
   map: Record<string, string[]>;
   /** 관제 작업자 이름 → 우리 직원 id(이름이 같으면 따로 안 적어도 됨) */
   names: Record<string, string>;
+  /** 우리 앱 기준(대표 2026-12-15): 진행 중인 차는 관제 값을 받지 않고 회사 관제 계정으로 관제를 우리 칸에 맞춤 */
+  appBasis: boolean;
+  /** 상품화가 먼저 완료된 주문만 우리 빈 칸을 관제 값으로 채움(관제에는 안 보냄) */
+  fillDone: boolean;
+  /** 관제가 출고 때 저절로 끝낸 칸(작업자 없음)은 채우지 않음 */
+  skipAuto: boolean;
+  /** 관제를 맞췄거나 맞추지 못했을 때 알림 받는 역할 */
+  fixTo: string[];
 };
-export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, photoEdge: 2400, photoKeepMonths: 3, photoMargin: 15, photoBurst: 3, photoBefore: 10, map: FOLLOW_MAP_DEFAULT, names: {} };
+export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, photoEdge: 2400, photoKeepMonths: 3, photoMargin: 15, photoBurst: 3, photoBefore: 10, map: FOLLOW_MAP_DEFAULT, names: {}, appBasis: true, fillDone: true, skipAuto: true, fixTo: ["plant_manager"] };
 
 /** shape: 관제 모양이 바뀌었거나 로그인을 멈춰 둔 까닭(대표 2026-12-07). 있으면 기다리지 않고 바로 우리 앱 방식으로 */
 export type FollowState = { lastTry?: string | null; lastOk?: string | null; fails?: number; lastError?: string | null; alertedAt?: string | null; shape?: string | null };

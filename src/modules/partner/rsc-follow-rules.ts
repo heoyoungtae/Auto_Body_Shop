@@ -107,3 +107,59 @@ export function pickRscCar<T extends { createdAt: Date | null }>(newestFirst: re
   }
   return null;
 }
+
+/**
+ * 우리 앱 기준(대표 2026-12-15 "우리 앱을 기준으로 한다는 원칙"): 관제 값을 우리 칸에 어떻게 받나.
+ * - follow: 예전처럼 관제를 따라감(설정에서 '우리 앱 기준'을 끔)
+ * - fill: 상품화가 먼저 완료된 주문 — 우리 칸이 빈 곳만 관제 값으로 채움, 관제에는 아무것도 안 보냄
+ * - fix: 진행 중인 차 — 관제 값을 받지 않고 회사 관제 계정으로 관제를 우리 칸에 맞춤
+ * - keep: 우리 공정은 끝났고 상품화는 아직 — 받지도 보내지도 않음
+ */
+export type BasisMode = "follow" | "fill" | "fix" | "keep";
+export function basisMode(o: { appBasis: boolean; fillDone: boolean }, c: { spDone: boolean; woDone: boolean }): BasisMode {
+  if (!o.appBasis) return "follow";
+  if (c.spDone) return o.fillDone ? "fill" : "keep";
+  if (c.woDone) return "keep";
+  return "fix";
+}
+
+/** 관제 값으로 우리 빈 칸만 채우기(fill): 이미 적힌 값은 그대로 */
+export function fillOnly(s: { startedAt: Date | null; endedAt: Date | null; assignee: string | null }, u: { start?: Date; end?: Date }, uid: string | null) {
+  const set: { startedAt?: Date; endedAt?: Date; assignee?: string; startedBy?: string | null; endedBy?: string } = {};
+  if (!s.startedAt && (u.start ?? u.end)) {
+    set.startedAt = (u.start ?? u.end) as Date;
+    set.startedBy = uid;
+  }
+  if (!s.endedAt && u.end) {
+    set.endedAt = u.end;
+    if (uid) set.endedBy = uid;
+  }
+  if (!s.assignee && uid) set.assignee = uid;
+  return set;
+}
+
+/**
+ * 진행 중인 차(fix): 관제가 우리 칸과 다르면 회사 관제 계정으로 무엇을 보내나(순수 함수).
+ * - 관제는 끝, 우리는 안 끝남 → 완료 취소(우리가 시작도 안 했으면 시작 취소도)
+ * - 관제는 시작, 우리는 시작 전 → 시작 취소
+ * - 관제는 다른 사람이 잡음, 우리 담당 있음 → 작업자를 우리 담당으로
+ * - 관제는 대기, 우리는 작업 중 → 보내지 않음(우리 칸 그대로, 관제 잡기는 작업자 계정 몫)
+ * 관제 시각이 grace 안이면(방금 우리 앱에서 보낸 것일 수 있음) 이번엔 기다린다
+ */
+export type FixAct = { kind: "none" | "wait" | "cancelComplete" | "reassign"; alsoStart?: boolean } | { kind: "cancelStart" };
+export function fixPlan(s: { startedAt: Date | null; endedAt: Date | null; assignee: string | null }, u: { start?: Date; end?: Date; auto: boolean; follow?: boolean; reset?: boolean }, uid: string | null, now: Date, graceMs: number): FixAct {
+  if (u.auto) return { kind: "none" };
+  const t = u.end ?? u.start;
+  if (u.end) {
+    if (s.endedAt) return { kind: "none" };
+    if (t && now.getTime() - t.getTime() < graceMs) return { kind: "wait" };
+    return { kind: "cancelComplete", alsoStart: !s.startedAt };
+  }
+  if (u.reset) return { kind: "none" };
+  if (u.start && !s.startedAt) {
+    if (now.getTime() - u.start.getTime() < graceMs) return { kind: "wait" };
+    return { kind: "cancelStart" };
+  }
+  if (u.follow && s.assignee && uid !== s.assignee) return { kind: "reassign" };
+  return { kind: "none" };
+}

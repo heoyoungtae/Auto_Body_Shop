@@ -68,6 +68,9 @@ async function rscWorkerId(db: Db, userId: string, f?: typeof fetch) {
   return id;
 }
 
+/** 우리 직원의 관제 작업자 번호(관제 따라가기가 작업자를 우리 담당으로 되돌릴 때) */
+export const rscWorkerIdOf = (db: Db, userId: string, f?: typeof fetch) => rscWorkerId(db, userId, f);
+
 /** 관제 409(그 파츠를 다른 작업자가 잡음)를 쉬운 말로. 관제는 파츠마다 한 사람만 잡는다 */
 /** 관제가 권한 없다고 거절(401·403) */
 const denied = (e: unknown) => /\((401|403)/.test(e instanceof Error ? e.message : String(e));
@@ -98,6 +101,18 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
     const d = await rsc.detail(vid);
     const t = d.tasks.find((x) => x.id === cell.rscTaskId);
     if (!t) throw new RscError(`관제에서 ${label} 작업을 찾지 못했습니다(관제에서 작업이 바뀌었을 수 있음)`);
+    // 보내기 전 관제와 맞추기(대표 2026-12-15 "우리 앱을 기준으로"): 관제에서 이미 다른 상태면 회사 관제 계정으로 먼저 바꾼다(변경은 회사 계정, 동작은 작업자 계정)
+    if (what === "start" && (t.completedAt || t.claimed)) {
+      const wid = await rscWorkerId(db, workerId, f);
+      const co = await rscClient(db, f);
+      // 관제에서 이미 끝남 → 완료 취소(진행 중으로) 뒤 작업자를 나로. 관제에서 이미 시작됨 → 작업자만 나로(시작 시각 그대로)
+      if (t.completedAt) await co.cancelComplete(t.partId, t.id);
+      if (wid != null) await co.reassign(t.partId, t.id, wid);
+      await verifyAfter(db, rsc, vid, t.id, "start", label, w.roId, now);
+      return true;
+    }
+    // 관제에서 이미 끝난 칸을 끝냄: 보낼 것 없음(이미 맞음)
+    if ((what === "finish" || what === "takeover") && t.completedAt) return true;
     if (what === "start") {
       let loc = t.partLocationId ?? null;
       if (placeName) {
@@ -157,10 +172,31 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
     await save(db, st);
     throw new WorkError(`관제에 보내지 못해 그대로 두었습니다: ${msg}.${n >= cfg.failStop ? " (연달아 실패해 관제 보내기를 멈췄습니다. 관제에서 직접 눌러 주세요)" : ""}`);
   }
+  // 보낸 뒤 다시 읽어 확인(대표 2026-12-15): 관제가 우리 앱과 다르면 공장장에게 알림(막지 않음)
+  if (what !== "continue") await verifyAfter(db, rsc, vid, cell.rscTaskId, what, label, w.roId, now);
   const st = await load(db);
   if (st.fails?.[workerId]) {
     delete st.fails[workerId];
     await save(db, st);
   }
   return true;
+}
+
+/** 관제 작업이 우리가 보낸 대로 바뀌었나(순수 함수). 모르면 true */
+export function rscLooksDone(t: { claimed?: boolean; workStartedAt: Date | null; completedAt: Date | null } | undefined, what: string): boolean {
+  if (!t) return false;
+  if (what === "start") return !t.completedAt && (!!t.claimed || !!t.workStartedAt);
+  if (what === "finish" || what === "takeover") return !!t.completedAt;
+  if (what === "reopen") return !t.completedAt;
+  if (what === "unstart") return !t.completedAt && !t.claimed && !t.workStartedAt;
+  return true;
+}
+
+async function verifyAfter(db: Db, rsc: { detail: (vid: number) => Promise<{ tasks: { id: number; claimed?: boolean; workStartedAt: Date | null; completedAt: Date | null }[] }> }, vid: number, taskId: number, what: string, label: string, roId: string, now: Date) {
+  const d = await rsc.detail(vid).catch(() => null);
+  if (!d) return;
+  const t = d.tasks.find((x) => x.id === taskId);
+  if (rscLooksDone(t, what)) return;
+  const word = what === "start" ? "시작" : what === "finish" || what === "takeover" ? "끝" : what === "reopen" ? "완료 취소" : "시작 취소";
+  await notifyRole(db, "plant_manager", `${label}: 관제에 ${word}을 보냈는데 다시 읽어 보니 관제가 우리 앱과 다릅니다. 관제 작업 보드에서 확인해 주세요`, `rsc-verify-${roId}-${taskId}-${now.toISOString().slice(0, 13)}`, `/repairs/${roId}`);
 }

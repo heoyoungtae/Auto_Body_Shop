@@ -143,7 +143,7 @@ export async function rscAction(form: FormData) {
         const v = str(form, `name:${w}`);
         if (v) names[w] = v;
       }
-      await rscFollowSettings(db, user, { on: str(form, "on") !== "0", photos: str(form, "photos") !== "0", photoEdge: Number(str(form, "photoEdge")), photoKeepMonths: Number(str(form, "photoKeepMonths")), photoMargin: Number(str(form, "photoMargin") || 15), photoBurst: Number(str(form, "photoBurst") || 3), photoBefore: Number(str(form, "photoBefore") || 0), fallbackHours: Number(str(form, "fallbackHours")), map, names });
+      await rscFollowSettings(db, user, { on: str(form, "on") !== "0", photos: str(form, "photos") !== "0", photoEdge: Number(str(form, "photoEdge")), photoKeepMonths: Number(str(form, "photoKeepMonths")), photoMargin: Number(str(form, "photoMargin") || 15), photoBurst: Number(str(form, "photoBurst") || 3), photoBefore: Number(str(form, "photoBefore") || 0), fallbackHours: Number(str(form, "fallbackHours")), map, names, appBasis: str(form, "appBasis") !== "0", fillDone: str(form, "fillDone") !== "0", skipAuto: str(form, "skipAuto") !== "0", fixTo: form.getAll("fixTo").map(String) });
       msg = "관제 따라 공정 진행 기준을 저장했습니다. 다음 읽기부터 이 기준을 씁니다(이미 끝낸 공정은 그대로)";
     } else if (intent === "sheet") {
       await rscSheetSettings(db, user, { rsc: str(form, "rsc") !== "0", rscOnly: str(form, "rscOnly") !== "0", memo: str(form, "memo") !== "0", live: Number(str(form, "live")), batch: str(form, "batch") !== "0", paintMin: Number(str(form, "paintMin")), catchAll: str(form, "catchAll"), partWords: str(form, "partWords") });
@@ -165,7 +165,7 @@ export async function techbayLinkAction(form: FormData) {
   try {
     const db = await getDb();
     const on = form.getAll("on").map(String);
-    const o = { diag: on.includes("diag"), estimate: on.includes("estimate"), release: on.includes("release") };
+    const o = { diag: on.includes("diag"), estimate: on.includes("estimate"), release: on.includes("release"), rematch: on.includes("rematch") };
     await saveLinkOpts(db, user.id, o);
     await writeAudit(db, { actorId: user.id, action: "techbay.link", entityType: "app_config", entityId: LINK_KEY, after: o });
   } catch (e) {
@@ -296,4 +296,25 @@ export async function endpointAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, msg));
+}
+
+/** 로그인 만료 대비(대표 2026-12-15) */
+export async function loginExpiryAction(form: FormData) {
+  const user = await requireUser();
+  const back = "/settings/techbay?tab=connect";
+  try {
+    const { saveLoginExpiry } = await import("@/modules/partner/login-expiry");
+    await saveLoginExpiry(await getDb(), user, {
+      spDays: Number(str(form, "spDays")),
+      spAt: str(form, "spAt"),
+      spTo: form.getAll("spTo").map(String) as ("owner" | "plant_manager" | "advisor")[],
+      rscOn: form.get("rscOn") === "1",
+      rscDays: Number(str(form, "rscDays")),
+      rscAt: str(form, "rscAt"),
+      rscTokenDays: Number(str(form, "rscTokenDays")),
+    });
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, "로그인 만료 대비를 저장했습니다"));
 }

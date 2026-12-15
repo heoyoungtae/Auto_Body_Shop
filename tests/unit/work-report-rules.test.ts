@@ -9,6 +9,9 @@ describe("작업장 결과보고서 규칙", () => {
     expect(itemWarn(item("a"))).toBe(false);
     expect(itemWarn(item("a", { result: "done" }))).toBe(true);
     expect(itemWarn(item("a", { result: "done", media: [{ path: "x", kind: "photo", at: "", by: "" }] }))).toBe(false);
+    // 상품화 앱과 같이 사진은 작업완료만(대표 2026-12-15)
+    expect(itemWarn(item("a", { result: "pending" }))).toBe(false);
+    expect(itemWarn(item("a", { result: "fail" }))).toBe(false);
     expect(reportCounts([item("a", { result: "done" }), item("b")])).toMatchObject({ done: 1, none: 1, warn: 1 });
   });
   it("내가 바꾼 칸만, 그사이 남이 바꾼 칸은 겹침", () => {
@@ -27,10 +30,13 @@ describe("작업장 결과보고서 규칙", () => {
     expect(r.items[1]).toMatchObject({ result: "fail", memo: "부품 없음", by: "u" });
     expect(r.changed).toBe(1);
   });
-  it("원본 합치기: 저장 값 유지, 새 항목 더함, 빠진 항목도 남김", () => {
-    const out = mergeSource([item("a", { result: "done" }), item("old")], [item("a", { content: "새 글" }), item("b")]);
+  it("원본 합치기: 저장 값 유지, 새 항목 더함, 빠진 항목은 적은 게 있을 때만 남김", () => {
+    const out = mergeSource([item("a", { result: "done" }), item("old", { memo: "적음" }), item("empty")], [item("a", { content: "새 글" }), item("b", { late: true })]);
     expect(out.map((x) => x.key)).toEqual(["a", "b", "old"]);
     expect(out[0]).toMatchObject({ result: "done", content: "새 글" });
+    expect(out[1].late).toBe(true);
+    // 새 요청 딱지는 원본을 따라감
+    expect(mergeSource([item("a", { late: true })], [item("a")])[0].late).toBeUndefined();
   });
   it("상품화 앱에서 바뀐 결과·특이사항은 우리 값도 바꾼다(대표 2026-12-11)", () => {
     const sp = (result: string, memo = "") => ({ result, memo });

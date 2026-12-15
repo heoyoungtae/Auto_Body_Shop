@@ -47,6 +47,11 @@ export async function saveTabletAction(form: FormData) {
       spComplete: form.getAll("spComplete").map(String) as TabletCfg["spComplete"],
       spCompleteUsers: form.getAll("spCompleteUsers").map(String),
       zones,
+      spGate: {
+        none: (["block", "warn", "off"] as const).find((k) => k === s(form, "spGateNone")) ?? "block",
+        noMedia: (["block", "warn", "off"] as const).find((k) => k === s(form, "spGateNoMedia")) ?? "block",
+        rejectTo: form.getAll("spRejectTo").map(String) as TabletCfg["spGate"]["rejectTo"],
+      },
       acc: { on: sw.has("acc"), exchange: form.getAll("accWhat").includes("exchange"), weld: form.getAll("accWhat").includes("weld"), smallParts: form.getAll("accWhat").includes("small") },
       plate: {
         on: sw.has("plate"),

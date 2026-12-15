@@ -203,9 +203,10 @@ export function mediaUrls(media: unknown, max = 40): string[] {
 }
 /** 사진 칸 모양(값은 빼고 이름·종류만): 주소를 못 찾았을 때 감사 로그로 남겨 다음에 맞춘다 */
 export const mediaShape = (m: unknown): string => (m && typeof m === "object" ? Object.entries(m as Record<string, unknown>).map(([k, v]) => `${k}:${Array.isArray(v) ? "array" : typeof v}`).join(",") : typeof m);
-export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[]; memo?: string; images?: string[]; /** 결과보고서 전체 사진의 파일 번호 */ wholeMedia?: ResultMedia[]; /** 교환/판금 부위 체크(result.accident_repairs, 대표 2026-12-14) */ acc?: { part: string; repair: "exchange" | "weld" }[]; /** 판금/도색 묶음(type painting)이 있나: 상품화 앱은 이때만 교환/판금 칸을 보인다 */ painting?: boolean };
+export type ResultCounts = { pending: number; fail: number; done: number; unknown: string[]; items: ResultItem[]; mediaShapes?: string[]; memo?: string; images?: string[]; /** 결과보고서 전체 사진의 파일 번호 */ wholeMedia?: ResultMedia[]; /** 교환/판금 부위 체크(result.accident_repairs, 대표 2026-12-14) */ acc?: { part: string; repair: "exchange" | "weld" }[]; /** 판금/도색 묶음(type painting)이 있나: 상품화 앱은 이때만 교환/판금 칸을 보인다 */ painting?: boolean; /** 담당자 메모(주문 상세 memo, 대표 2026-12-15 "바뀌면 다시 읽고 공장장 알림") */ orderMemo?: string };
 export function resultCounts(det: Record<string, unknown>): ResultCounts {
   const out: ResultCounts = { pending: 0, fail: 0, done: 0, unknown: [], items: [] };
+  if (typeof det.memo === "string") out.orderMemo = det.memo;
   const groups = Array.isArray(det.groups) ? (det.groups as unknown[]) : [];
   if (groups.length) out.painting = groups.some((g) => !!g && typeof g === "object" && (g as Record<string, unknown>).type === "painting");
   for (const g of groups) {
@@ -366,7 +367,10 @@ export function completeBody(det: Record<string, unknown>) {
   return { revision: det.revision, groups: resultPatchBody(det, new Map()).groups };
 }
 
-/** 상품화 완료 전에 막을 것(상품화 앱 지금 값 기준): 결과를 안 고른 항목, 결과는 골랐는데 사진·동영상이 없는 항목 */
+/**
+ * 상품화 완료 전에 볼 것(상품화 앱 지금 값 기준). 상품화 앱 화면과 같은 기준(대표 2026-12-15, 상품화 화면 코드 pZ 로 확인):
+ * none = 결과를 안 고른 항목, noMedia = '작업완료' 항목인데 사진·동영상이 없는 것(부품대기·작업불가는 사진 없어도 됨)
+ */
 export function completeGaps(det: Record<string, unknown>) {
   const none: string[] = [];
   const noMedia: string[] = [];
@@ -374,7 +378,7 @@ export function completeGaps(det: Record<string, unknown>) {
     for (const it of Array.isArray((g as Record<string, unknown>)?.items) ? ((g as Record<string, unknown>).items as Record<string, unknown>[]) : []) {
       const name = String(it.content ?? "").trim().split("\n")[0].slice(0, 40) || "이름 없는 항목";
       if (!it.result) none.push(name);
-      else if (!(Array.isArray(it.result_media_files) && it.result_media_files.length)) noMedia.push(name);
+      else if (it.result === "completed" && !(Array.isArray(it.result_media_files) && it.result_media_files.length)) noMedia.push(name);
     }
   return { none, noMedia };
 }
