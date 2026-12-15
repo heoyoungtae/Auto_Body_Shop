@@ -599,6 +599,18 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
 
 const OUTSIDE_EVERY_MS = 10 * 60_000;
 const OUTSIDE_KEY = "techbay.outside";
+/** 시간대 없는 상품화 앱 시각(한국 시각) → Date */
+function kstAt(v: string | null | undefined) {
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(:\d{2})?)/.exec(String(v ?? ""));
+  if (!m) return null;
+  const d = new Date(`${m[1]}T${m[2].length === 5 ? `${m[2]}:00` : m[2]}+09:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+async function ownerId(db: Db) {
+  const { userRole } = await import("@/db/schema");
+  const [u] = await db.select({ id: userRole.userId }).from(userRole).where(eq(userRole.role, "owner")).limit(1);
+  return u?.id ?? null;
+}
 /** 같은 차의 수리 건이 주문 요청 3일 전부터 완료 다음 날 사이에 생겼나 */
 async function roNear(db: Db, plate: string, requestedAt: string, completedAt: string) {
   const key = normalizePlate(plate);
@@ -615,8 +627,8 @@ async function roNear(db: Db, plate: string, requestedAt: string, completedAt: s
 let lastOutside = 0;
 /**
  * 우리 앱을 거치지 않고 상품화 앱에서 '상품화 완료'된 주문(작업불가로 바로 끝낸 차 등)을 주문 기록으로 남긴다.
- * 상담·수리 건은 만들지 않고(입고 기록이 없으니 지어내지 않음) 주문 한 줄만: 상품화 완료 탭에 '상품화 앱에서만 완료'로 보이고
- * 숫자가 상품화 앱과 같아진다. 공장장·대표에게 한 번 알린다. 넣은 수를 돌려준다
+ * 접수 건은 모두 통계에 잡히게(대표 2026-12-15) 상담·수리 건을 그 주문 날짜로 만들고 '수리 없이 출고'로 닫는다(청구 없음).
+ * 공장장(수리 없이 출고 알림)·대표에게 한 번 알린다. 넣은 수를 돌려준다
  */
 export async function techbayDoneOutside(db: Db, c: { doneOutside: ReturnType<typeof createTechbay>["doneOutside"] }, actorId: string | null, now = new Date()) {
   const [cust] = await db.select({ id: customer.id }).from(customer).where(and(eq(customer.kind, "business"), eq(customer.portal, "techbay"))).orderBy(customer.createdAt).limit(1);
@@ -630,31 +642,41 @@ export async function techbayDoneOutside(db: Db, c: { doneOutside: ReturnType<ty
   const at = now.toISOString();
   if (full) await db.insert(appConfig).values({ key: OUTSIDE_KEY, data: { scanned: at } }).onConflictDoUpdate({ target: appConfig.key, set: { data: { scanned: at }, updatedAt: now } });
   let n = 0;
+  // 접수 건은 모두 통계에 잡혀야 한다(대표 2026-12-15): 상담 → 수리 건 → '수리 없이 출고'로 남긴다(그 주문 날짜로)
+  const sysId = await ownerId(db);
+  if (!sysId) return 0;
+  const actor: Actor = { id: sysId, roles: ["owner"] };
   for (const { order: o, det, completedAt } of found) {
     // 손으로 이은 주문(주문 번호를 따로 적은 것)일 수 있으면 넣지 않는다: 같은 차의 수리 건이 그 주문 기간에 있음
-    if (o.plateNo && (await roNear(db, o.plateNo, o.requestedAt, completedAt))) continue;
-    const reason = outsideReason(det) || "상품화 앱에서 상품화 완료";
-    const plate = o.plateNo || null;
-    const rows = await db
-      .insert(portalOrder)
-      .values({
-        customerId: cust.id,
-        platform: "techbay",
-        extId: o.hashId,
-        extNo: o.hashId.slice(0, 10),
-        requestedAt: o.requestedAt || null,
-        plateNo: plate,
-        payload: { ...o, source: "completed", outside: { at, reason, completedAt }, live: { status: "completed", label: "상품화 완료", at, readAt: at, doneRead: true } } as unknown as Record<string, unknown>,
-        consultationId: null,
-        createdBy: actorId,
-      })
-      .onConflictDoNothing()
-      .returning({ id: portalOrder.id });
-    if (!rows.length) continue;
-    n++;
-    await writeAudit(db, { actorId, action: "portal.outside", entityType: "portal_order", entityId: o.hashId, after: { plate, reason, completedAt } });
-    const title = `상품화 앱에서만 완료된 주문: ${plate ?? o.hashId} ${o.carName ?? ""} — ${reason}. 우리 앱에 상담·수리 건이 없어 청구하지 않습니다`.replace(/\s+/g, " ");
-    for (const role of ["plant_manager", "owner"] as const) await notifyRole(db, role, title.slice(0, 300), `tb-outside-${o.hashId}`, "/portal-orders?tab=done");
+    if (!o.plateNo || (await roNear(db, o.plateNo, o.requestedAt, completedAt))) continue;
+    if (importing.has(o.hashId)) continue;
+    importing.add(o.hashId);
+    try {
+      const [already] = await db.select({ id: portalOrder.id }).from(portalOrder).where(and(eq(portalOrder.platform, "techbay"), eq(portalOrder.extId, o.hashId))).limit(1);
+      if (already) continue;
+      const reason = outsideReason(det) || "상품화 앱에서 상품화 완료";
+      const reqAt = kstAt(o.requestedAt) ?? now;
+      const doneAt = kstAt(completedAt) ?? reqAt;
+      const made = await importOne(db, actor, cust.id, o, false, "reception_completed", reqAt);
+      const [po] = await db.select({ id: portalOrder.id }).from(portalOrder).where(and(eq(portalOrder.platform, "techbay"), eq(portalOrder.extId, o.hashId)));
+      await db.update(portalOrder).set({ checked: { at, by: sysId, lines: [] } }).where(eq(portalOrder.id, po.id));
+      await mergePayload(db, po.id, { outside: { at, reason, completedAt }, live: { status: "completed", label: "상품화 완료", at, readAt: at, doneRead: true } });
+      const { startRepair } = await import("@/modules/repair/service");
+      const ro = await startRepair(db, sysId, made.consultId, reqAt);
+      // 통계·목록이 접수한 날로 세도록 만든 시각도 그 주문 날짜로
+      await db.update(consultation).set({ createdAt: reqAt }).where(eq(consultation.id, made.consultId));
+      await db.update(repairOrder).set({ createdAt: reqAt }).where(eq(repairOrder.id, ro.id));
+      const { sendOutNoRepair } = await import("@/modules/repair/no-repair");
+      await sendOutNoRepair(db, actor, ro.id, { reason: "상품화 앱에서만 완료(작업불가 등)", confirmName: "", confirmVia: "" }, doneAt);
+      n++;
+      await writeAudit(db, { actorId: null, action: "portal.outside", entityType: "portal_order", entityId: o.hashId, after: { plate: o.plateNo, reason, completedAt, consult: made.docNo } });
+      const title = `상품화 앱에서만 완료된 주문을 수리 건으로 남김: ${o.plateNo} ${o.carName ?? ""} — ${reason}. 수리 없이 출고(청구 없음)`.replace(/\s+/g, " ");
+      await notifyRole(db, "owner", title.slice(0, 300), `tb-outside-${o.hashId}`, `/repairs/${ro.id}`);
+    } catch (e) {
+      await writeAudit(db, { actorId: null, action: "portal.outside", entityType: "portal_order", entityId: o.hashId, after: { error: e instanceof Error ? e.message.slice(0, 200) : "실패" } });
+    } finally {
+      importing.delete(o.hashId);
+    }
   }
   return n;
 }

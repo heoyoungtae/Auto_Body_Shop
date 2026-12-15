@@ -529,12 +529,19 @@ describe("업체 주문 앱(테크베이)", () => {
     await techbayRefreshStates(db, advisor(), f, now, true);
     const rows = await db.select().from(portalOrder).where(eq(portalOrder.extId, "out1"));
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ customerId: cid, plateNo: "366머9629", consultationId: null });
+    expect(rows[0]).toMatchObject({ customerId: cid, plateNo: "366머9629" });
     const pl = rows[0].payload as { outside?: { reason: string }; live?: { status: string } };
     expect(pl.outside?.reason).toBe("상단 라디에이터그릴 플라스틱 깨짐 → 작업불가(부품 수급불가)");
     expect(pl.live?.status).toBe("completed");
+    // 접수 건은 모두 기록·통계에(대표 2026-12-15): 상담·수리 건을 주문 날짜로 만들고 수리 없이 출고
+    expect(rows[0].consultationId).not.toBeNull();
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.consultationId, rows[0].consultationId!));
+    expect(ro.status).toBe("cancelled");
+    expect(ro.noRepair?.reason).toBe("상품화 앱에서만 완료(작업불가 등)");
+    expect(ro.createdAt.toISOString()).toBe("2026-11-03T04:38:19.000Z");
+    expect(ro.docNo).toMatch(/^RO-2611-/);
     const titles = (await db.select().from(notification).where(eq(notification.userId, ids.owner))).map((n) => n.title);
-    expect(titles.some((t) => t.startsWith("상품화 앱에서만 완료된 주문: 366머9629"))).toBe(true);
+    expect(titles.some((t) => t.startsWith("상품화 앱에서만 완료된 주문을 수리 건으로 남김: 366머9629"))).toBe(true);
     // 다시 읽어도 두 번 넣지 않음
     await techbayRefreshStates(db, advisor(), f, now, true);
     expect(await db.select().from(portalOrder).where(eq(portalOrder.extId, "out1"))).toHaveLength(1);
@@ -542,7 +549,8 @@ describe("업체 주문 앱(테크베이)", () => {
     const { portalOrders } = await import("@/modules/partner/service");
     const list = await portalOrders(db);
     expect(list.map((v) => v.o.extId).sort()).toEqual(["in1", "out1"]);
-    expect(list.every((v) => v.customerName === "피알앤디" && v.ro === null)).toBe(true);
+    expect(list.every((v) => v.customerName === "피알앤디")).toBe(true);
+    expect(list.find((v) => v.o.extId === "out1")?.ro?.docNo).toBe(ro.docNo);
     expect((await portalOrders(db, 1)).length).toBe(1);
   });
 
