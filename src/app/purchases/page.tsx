@@ -43,9 +43,16 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         sub="수리 건 부품은 고객이 견적을 승인하면 발주서가 저절로 만들어지고, 도료·소모품은 재고 화면에서 안전 재고 미달 품목으로 만듭니다. 승인(전결) 전에는 발주서를 보낼 수 없습니다."
         actions={
           can(user, "purchase.order") && (
-            <Link href="/purchases/new" className={buttonClass()}>
-              발주서 만들기
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              {user.roles.includes("owner") && (
+                <Link href="/purchases/trade-report" className={buttonClass("secondary")}>
+                  거래보고로 지난 매입 넣기
+                </Link>
+              )}
+              <Link href="/purchases/new" className={buttonClass()}>
+                발주서 만들기
+              </Link>
+            </div>
           )
         }
       >

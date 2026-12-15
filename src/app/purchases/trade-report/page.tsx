@@ -1,0 +1,212 @@
+import Link from "@/app/_link";
+import { getDb } from "@/db/runtime";
+import { can } from "@/modules/auth/permissions";
+import type { FieldHelpKey } from "@/modules/help/fields";
+import { STOCK_KINDS, STOCK_UNITS, TRACK_MODES } from "@/modules/purchase/rules";
+import { supplierOptions } from "@/modules/purchase/supplier";
+import { previewTradeReport, TRADE_EXP_OPTIONS } from "@/modules/purchase/trade-report";
+import { AssistForm } from "../../_assist";
+import { HelpButton } from "../../_help-drawer";
+import { requireUser, userMessage } from "../../_lib/session";
+import { SubmitButton } from "../../_submit";
+import { Badge, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
+import { QuoteFile } from "../../stock/import/quote-file";
+import { SupplierPicker } from "../../stock/supplier-picker";
+import { commitTradeAction, readTradeAction } from "./actions";
+
+const won = (n: number) => n.toLocaleString("ko-KR");
+const box = "h-9 w-full min-w-24 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm outline-none focus:border-[var(--accent)]";
+/** 지난 매입에 넣을 수 있는 구분(도료는 유효기간과 함께 입고 화면에서) */
+const KINDS = (["consumable", "part"] as const).map((k) => [k, STOCK_KINDS[k]] as const);
+
+/** 업체 거래보고(거래 장부) 엑셀로 지난 매입 넣기: 품목 등록 + 날짜별 발주서 + 그 날짜 입고 */
+export default async function TradeReportPage({ searchParams }: { searchParams: Promise<{ f?: string; s?: string; error?: string; notice?: string }> }) {
+  const q = await searchParams;
+  const user = await requireUser();
+  const db = await getDb();
+  const owner = user.roles.includes("owner");
+  const sups = await supplierOptions(db);
+  let pv: Awaited<ReturnType<typeof previewTradeReport>> | null = null;
+  let readError: string | undefined;
+  if (q.f && owner) {
+    try {
+      pv = await previewTradeReport(db, q.f, q.s || null);
+    } catch (e) {
+      readError = userMessage(e);
+    }
+  }
+  const head = (id: FieldHelpKey, label: string) => (
+    <th className="py-1.5 pr-2 font-medium">
+      <span className="inline-flex items-center gap-1">
+        {label}
+        <HelpButton topic={{ kind: "field", id }} name={label} />
+      </span>
+    </th>
+  );
+  const todoDays = pv?.days.filter((d) => !d.doneNo) ?? [];
+  const sum = todoDays.reduce((a, d) => ({ supply: a.supply + d.supply, vat: a.vat + d.vat, total: a.total + d.total }), { supply: 0, vat: 0, total: 0 });
+  const allSupply = pv?.days.reduce((a, d) => a + d.supply, 0) ?? 0;
+  return (
+    <>
+      <PageTitle help="purchase.tradeReport" sub="업체가 보낸 기간별 거래보고(거래 장부) 엑셀로, 앱에 없던 지난 매입을 그 날짜의 발주서·입고로 넣습니다. 처음 보는 품명은 재고 품목으로 등록합니다.">
+        거래보고로 지난 매입 넣기
+      </PageTitle>
+      <ErrorBox message={q.error ?? readError} />
+      {q.notice && <Notice>{q.notice}</Notice>}
+      {!owner ? (
+        <p className="text-sm text-[var(--muted)]">지난 날짜로 승인·입고까지 한꺼번에 적는 일이라 대표만 합니다.</p>
+      ) : !pv ? (
+        <Card title="거래보고 올리기" help={{ kind: "panel", id: "purchase.tradeUpload" }}>
+          <AssistForm id="trade-report-read" action={readTradeAction} className="grid gap-3" guard={false}>
+            <SupplierPicker suppliers={sups} canCreate={can(user, "supplier.manage")} helpKey="trd.supplierId" />
+            <QuoteFile helpKey="trd.file" />
+            <div>
+              <SubmitButton>읽기(다음: 확인)</SubmitButton>
+            </div>
+          </AssistForm>
+        </Card>
+      ) : (
+        <AssistForm id="trade-report-commit" action={commitTradeAction} className="space-y-4" guard={false}>
+          <input type="hidden" name="path" value={q.f} />
+          <input type="hidden" name="n" value={pv.items.length} />
+          <Card title="업체와 날짜별 합계" help={{ kind: "panel", id: "purchase.tradeDays" }}>
+            <div className="mb-3">
+              <SupplierPicker suppliers={sups} defaultValue={pv.supplier?.id ?? null} canCreate={can(user, "supplier.manage")} helpKey="trd.supplierId" required newName={pv.read.supplierName} />
+              {!pv.supplier && pv.read.supplierName && <p className="mt-1 text-xs text-[var(--warn)]">파일의 업체 이름 &apos;{pv.read.supplierName}&apos;과 같은 협력업체가 없습니다. 골라 주세요.</p>}
+            </div>
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-[var(--muted)]">
+                <tr>
+                  <th className="py-1.5 pr-2 font-medium">날짜</th>
+                  <th className="py-1.5 pr-2 text-right font-medium">줄</th>
+                  <th className="py-1.5 pr-2 text-right font-medium">공급가</th>
+                  <th className="py-1.5 pr-2 text-right font-medium">부가세</th>
+                  <th className="py-1.5 pr-2 text-right font-medium">합계</th>
+                  <th className="py-1.5 pr-2 font-medium">업체 장부와</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pv.days.map((d) => (
+                  <tr key={d.date} className="border-t border-[var(--line)]">
+                    <td className="py-1.5 pr-2">{d.date}</td>
+                    <td className="py-1.5 pr-2 text-right">{d.lines}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{won(d.supply)}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{won(d.vat)}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{won(d.total)}</td>
+                    <td className="py-1.5 pr-2">
+                      {d.doneNo ? (
+                        <Badge>이미 넣음 {d.doneNo}</Badge>
+                      ) : d.readTotalWon == null ? (
+                        <span className="text-xs text-[var(--muted)]">합계 없음</span>
+                      ) : Math.abs(d.readTotalWon - d.total) <= 10 ? (
+                        <Badge tone="ok">맞음</Badge>
+                      ) : (
+                        <Badge tone="warn">장부 {won(d.readTotalWon)}원</Badge>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="border-t border-[var(--line-strong)] font-medium">
+                  <td className="py-1.5 pr-2">넣을 것</td>
+                  <td className="py-1.5 pr-2 text-right">{todoDays.reduce((a, d) => a + d.lines, 0)}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.supply)}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.vat)}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.total)}</td>
+                  <td className="py-1.5 pr-2">
+                    {pv.read.readSupplyWon != null && (pv.read.readSupplyWon === allSupply ? <Badge tone="ok">출고금액계 맞음</Badge> : <Badge tone="warn">출고금액계 {won(pv.read.readSupplyWon)}원</Badge>)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            {pv.read.skipped > 0 && <p className="mt-2 text-xs text-[var(--warn)]">반품·수량 없는 줄 {pv.read.skipped}개는 읽지 않았습니다.</p>}
+          </Card>
+          <Card title={`품명 ${pv.items.length}개`} help={{ kind: "panel", id: "purchase.tradeItems" }} wide>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-[var(--muted)]">
+                  <tr>
+                    <th className="py-1.5 pr-2 font-medium">업체 품명</th>
+                    {head("trd.item", "우리 품목")}
+                    {head("trd.name", "새 품명")}
+                    {head("trd.kind", "구분")}
+                    {head("trd.expCategory", "지출 계정")}
+                    {head("trd.trackMode", "관리 방식")}
+                    {head("trd.unit", "단위")}
+                  </tr>
+                </thead>
+                <tbody>
+                  {pv.items.map((r, i) => (
+                    <tr key={r.key} className="border-t border-[var(--line)] align-top">
+                      <td className="py-1.5 pr-2">
+                        <input type="hidden" name={`k${i}`} value={r.key} />
+                        <div className="font-medium">{r.name}</div>
+                        <div className="text-xs text-[var(--muted)]">
+                          {won(r.lastUnitWon)}원{r.times > 1 ? ` · ${r.times}번` : ""} {r.match === "same" ? <Badge tone="ok">같은 품목</Badge> : r.match === "similar" ? <Badge tone="warn">비슷한 품목 있음</Badge> : null}
+                        </div>
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <select data-assist="grid" name={`item${i}`} aria-label={`${r.name} 우리 품목`} defaultValue={r.match === "same" ? (r.itemId ?? "new") : "new"} className={box}>
+                          <option value="new">새 품목으로 등록</option>
+                          {r.candidates.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <input data-assist="grid" name={`name${i}`} aria-label={`${r.name} 새 품명`} defaultValue={r.name} className={box} />
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <select data-assist="grid" name={`kind${i}`} aria-label={`${r.name} 구분`} defaultValue={r.kind} className={box}>
+                          {KINDS.map(([v, l]) => (
+                            <option key={v} value={v}>
+                              {l}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <select data-assist="grid" name={`exp${i}`} aria-label={`${r.name} 지출 계정`} defaultValue={r.expCategory} className={box}>
+                          {TRADE_EXP_OPTIONS.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <select data-assist="grid" name={`track${i}`} aria-label={`${r.name} 관리 방식`} defaultValue={r.trackMode} className={box}>
+                          {Object.entries(TRACK_MODES).map(([v, l]) => (
+                            <option key={v} value={v}>
+                              {l}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        <select data-assist="grid" name={`unit${i}`} aria-label={`${r.name} 단위`} defaultValue={r.unit} className={box}>
+                          {STOCK_UNITS.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+          <div className="flex flex-wrap items-center gap-3">
+            <SubmitButton>{todoDays.length ? `넣기: 발주서 ${todoDays.length}장 · 입고까지` : "넣을 날짜 없음"}</SubmitButton>
+            <Link href="/purchases/trade-report" className="text-sm text-[var(--accent)]">
+              다른 파일 올리기
+            </Link>
+          </div>
+        </AssistForm>
+      )}
+    </>
+  );
+}
