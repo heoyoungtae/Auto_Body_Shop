@@ -503,6 +503,8 @@ export async function agentReport(
   void import("@/modules/partner/service").then((m) => m.techbayWatchTick(db, now)).catch(() => {});
   // 입고완료 뒤 관제에서 차량 정보 채우기(대표 2026-12-04): 설정 간격마다, 대상 차가 있을 때만 읽는다
   void import("@/modules/partner/rsc-service").then((m) => m.rscFillTick(db, now)).catch(() => {});
+  // 상품화 차량 정보로 지난 테크베이 차 빈 칸 채우기(대표 2026-12-15): 켜져 있고 남은 차가 있을 때만, 상품화 상태 읽기 간격마다 몇 대씩
+  void import("@/modules/partner/techbay-car").then((m) => m.carFillTick(db, now)).catch(() => {});
   // 작업장 결과보고서 → 상품화 앱 보내기(대표 2026-12-10): 설정이 켜져 있고 보낼 차례가 있을 때만
   void import("@/modules/repair/work-report-send").then((m) => m.workReportSendTick(db, now)).catch(() => {});
   // 다른 차 사진 찾기(번호판 판독, 대표 2026-12-13): 한 번에 한 장씩, 1분에 20초 안에서만

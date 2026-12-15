@@ -925,6 +925,13 @@
       "when": 1796800300000,
       "tag": "0131_po_paid_by_expense",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1796800400000,
+      "tag": "0132_vehicle_fuel_hex",
+      "breakpoints": true
     }
   ]
 }

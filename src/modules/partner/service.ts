@@ -12,6 +12,7 @@ import { loadSync, workNow } from "./sync-timing";
 import { isDue, paceNow } from "./sync-timing-rules";
 import { notifyRole } from "@/modules/platform/notify";
 import { colorCodeOf, dueFromMemo } from "./techbay-needs";
+import { carInfoOn, fillCarFromTechbay } from "./techbay-car";
 import { loadPolicy } from "@/modules/platform/policy";
 import { and, desc, eq, gte, inArray, isNotNull, like, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -389,6 +390,7 @@ async function importOne(db: Db, actor: Actor, customerId: string, o: TechbayOrd
       },
       now,
     );
+    const carOn = await carInfoOn(db, now);
     await db.insert(portalOrder).values({
       customerId,
       platform: "techbay",
@@ -396,10 +398,13 @@ async function importOne(db: Db, actor: Actor, customerId: string, o: TechbayOrd
       extNo: o.hashId.slice(0, 10),
       requestedAt: o.requestedAt || null,
       plateNo: plate,
-      payload: { ...o, source: listStatus } as unknown as Record<string, unknown>,
+      // carFill: 차량 정보를 이미 채운 주문(지난 차 채우기가 다시 읽지 않게)
+      payload: { ...o, source: listStatus, ...(carOn ? { carFill: now.toISOString() } : {}) } as unknown as Record<string, unknown>,
       consultationId: row.id,
       createdBy: actor.id,
     });
+    // 상품화 차량 정보(최초 등록일·연료·색 이름·색 값·차대번호·연식·주행거리) 빈 칸 채우기(대표 2026-12-15, 설정 › 테크베이 › 연결에서 끔)
+    if (row.vehicleId && carOn) await fillCarFromTechbay(db, actor.id, row.vehicleId, o, { mileage: "up", now, why: "상품화 주문 불러오기" });
     await writeAudit(db, { actorId: actor.id, action: "portal.import", entityType: "consultation", entityId: row.docNo, after: { platform: "techbay", ext: o.hashId, plate, source: listStatus } });
     // 재접수(보증 재작업)일 수 있으면 공장장에게 알린다(대표 2026-12-07, 막지 않음)
     await (await import("@/modules/repair/rework-store")).notifyReworkHint(db, row.id, row.docNo, plate, now);
@@ -864,6 +869,9 @@ export async function refreshTechbayOrder(db: Db, actor: { id: string }, consult
     return { error: e instanceof Error ? e.message.slice(0, 160) : "테크베이에서 읽지 못함" };
   }
   if (!fresh) return { error: "테크베이 연결이 끝나 요청 항목이 바뀌었는지 확인하지 못했습니다" };
+  // 입고 때 다시 읽은 차량 정보로 빈 칸 채우기·주행거리 새 값(대표 2026-12-15)
+  const [cv] = await db.select({ vehicleId: consultation.vehicleId }).from(consultation).where(eq(consultation.id, consultationId));
+  if (cv?.vehicleId && (await carInfoOn(db, now))) await fillCarFromTechbay(db, actor.id, cv.vehicleId, fresh, { mileage: "up", now, why: "입고 때 상품화 다시 읽기" });
   const old = (po.payload ?? {}) as Partial<TechbayOrder> & { source?: string };
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const what: string[] = [];

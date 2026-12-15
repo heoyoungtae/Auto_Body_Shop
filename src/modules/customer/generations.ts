@@ -144,3 +144,15 @@ export const COMMON_TRIMS: Record<string, string[]> = {
   르노코리아: ["SE", "LE", "RE", "테크노", "아이코닉", "에스프리 알핀"],
   쉐보레: ["LS", "LT", "프리미어", "RS", "ACTIV"],
 };
+
+/** 차종 글에 세대를 붙여 보인다. 차종 이름에 세대가 이미 들어 있으면(예: 테크베이 "싼타페 TM", "S클래스 (W223)") 다시 붙이지 않는다(대표 2026-12-15 '싼타페 TM TM') */
+export function modelText(model?: string | null, generation?: string | null): string {
+  const m = (model ?? "").trim();
+  const gen = (generation ?? "").trim();
+  if (!gen) return m;
+  if (!m) return gen;
+  const esc = gen.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[\\s(])${esc}($|[\\s)])`, "i").test(m) ? m : `${m} ${gen}`;
+}
+/** 제조사 + 차종(세대 겹침 없이) */
+export const carText = (v: { maker?: string | null; model?: string | null; generation?: string | null }) => [v.maker, modelText(v.model, v.generation)].filter(Boolean).join(" ");

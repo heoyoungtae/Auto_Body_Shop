@@ -1,3 +1,4 @@
+import { carText } from "@/modules/customer/generations";
 import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
@@ -327,7 +328,7 @@ export default async function StockItemPage({ params, searchParams }: { params: 
                 {fits.map((f) => (
                   <li key={f.id} className="flex flex-wrap items-center gap-2">
                     <span>
-                      {[f.maker, f.model, f.generation].filter(Boolean).join(" ") || "-"}
+                      {carText(f) || "-"}
                       {(f.yearFrom || f.yearTo) && ` · ${f.yearFrom ?? ""}~${f.yearTo ?? ""}년`}
                       {f.position && ` · ${f.position}`}
                     </span>

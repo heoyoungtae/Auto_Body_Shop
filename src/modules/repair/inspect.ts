@@ -1,6 +1,7 @@
 // 최종 검사(F-05-01)와 출고(점검·정비명세서 별지 제89호의2, 인수 확인 F-05-02) — STD-05.
 // 검사자는 주 작업자가 아니어야 하고(공장장만 예외, 사유 기록), 불합격이면 재작업 공정이 생겨 다시 검사한다.
 // 합격하면 출고 대기. 정비명세서는 승인한 견적 줄로 만들고, 고객 인수 서명을 받으면 출고된다.
+import { carText } from "@/modules/customer/generations";
 import { notifyLinkIssues } from "./item-link-store";
 import { makeLink } from "@/modules/carbook/link";
 import { branchShopInfo } from "@/modules/platform/branch";
@@ -231,7 +232,7 @@ async function draftStatement(db: Db, actor: Actor, r: typeof repairOrder.$infer
   const snapshot: Record<string, unknown> = {
     owner: c?.name ?? "",
     plateNo: v.plateNo,
-    carName: [v.maker, v.model, v.generation].filter(Boolean).join(" "),
+    carName: carText(v),
     mileage: mileageOut,
     registeredOn: v.registeredOn,
     requestedOn: seoulDate(r.inAt),

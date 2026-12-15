@@ -36,7 +36,8 @@ import { loadSync, punchedNow, workNow } from "@/modules/partner/sync-timing";
 import { fastSyncState } from "@/modules/partner/fast-sync";
 import { techbaySyncState } from "@/modules/partner/service";
 import { followOpts, followState } from "@/modules/partner/rsc-follow-state";
-import { BaseRulesCard, ColorCard, ConnectCard, HealthCard, LinkCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
+import { BaseRulesCard, CarInfoCard, ColorCard, ConnectCard, HealthCard, LinkCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
+import { carFillLeft } from "@/modules/partner/techbay-car";
 
 const TECHBAY_TABS = [
   { v: "connect", label: "연결" },
@@ -82,6 +83,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "connect" && (portal || can(user, "settings.edit")) && <AddrCard info={await endpointInfo(db)} canEdit={can(user, "settings.edit")} canRun={portal || can(user, "settings.edit")} />}
         {tab === "connect" && (portal || can(user, "settings.edit")) && <HealthCard info={await healthInfo(db)} canRun={portal || can(user, "settings.edit")} canEdit={can(user, "settings.edit")} />}
         {tab === "connect" && <ColorCard on={(await loadPolicy(db))["intake.techbay_color"] === 1} canEdit={user.roles.includes("owner")} />}
+        {tab === "connect" && <CarInfoCard on={(await loadPolicy(db))["intake.techbay_carinfo"] === 1} left={(await carFillLeft(db)).left} canEdit={user.roles.includes("owner")} />}
         {tab === "watch" && portal && <WatchCard watch={await techbayWatchInfo(db)} back={back} />}
         {tab === "watch" && portal && <MissedCard missed={await techbayMissedInfo(db)} back={back} />}
         {tab === "words" && <WordsCard words={await loadWords(db)} canEdit={can(user, "diag.confirm")} back={back} />}

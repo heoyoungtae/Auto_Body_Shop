@@ -19,7 +19,7 @@ import { techbayAction } from "../../portal-orders/actions";
 import { removeTbWordAction } from "../body-parts/actions";
 import { tvLinkAction } from "../tv/actions";
 import type { RuleGroup } from "@/modules/partner/techbay-rules";
-import { healthAction, ruleRowAction, rulesResetAction, ruleTryAction, techbayColorAction, techbayLinkAction } from "./actions";
+import { healthAction, ruleRowAction, rulesResetAction, ruleTryAction, techbayCarInfoAction, techbayColorAction, techbayLinkAction } from "./actions";
 
 type St = Awaited<ReturnType<typeof techbayStatus>>;
 type Watch = Awaited<ReturnType<typeof techbayWatchInfo>>;
@@ -558,6 +558,26 @@ export function ColorCard({ on, canEdit }: { on: boolean; canEdit: boolean }) {
       </p>
       {canEdit ? (
         <form action={techbayColorAction}>
+          <input type="hidden" name="on" value={on ? "0" : "1"} />
+          <SubmitButton variant="secondary">{on ? "끄기" : "켜기"}</SubmitButton>
+        </form>
+      ) : (
+        <p className="text-xs text-[var(--muted)]">켜고 끄기는 대표가 합니다.</p>
+      )}
+    </Card>
+  );
+}
+
+/** 상품화 차량 정보 → 차량 정보 빈 칸(대표 2026-12-15). left: 아직 다시 읽지 않은 지난 차 수 */
+export function CarInfoCard({ on, left, canEdit }: { on: boolean; left: number; canEdit: boolean }) {
+  return (
+    <Card title="상품화 차량 정보 → 차량 정보" help={{ kind: "panel", id: "set.tbCar" }}>
+      <p className="mb-2 text-sm text-[var(--muted)]">
+        최초 등록일·연료·색 이름·색 값·차대번호·연식을 빈 칸에 넣고, 주행거리는 더 크면 바꿉니다. <Badge tone={on ? "ok" : "neutral"}>{on ? "켜짐" : "꺼짐"}</Badge>{" "}
+        {on && <Badge tone={left ? "warn" : "ok"}>{left ? `지난 차 ${left}대 채우는 중` : "지난 차 모두 채움"}</Badge>}
+      </p>
+      {canEdit ? (
+        <form action={techbayCarInfoAction}>
           <input type="hidden" name="on" value={on ? "0" : "1"} />
           <SubmitButton variant="secondary">{on ? "끄기" : "켜기"}</SubmitButton>
         </form>
