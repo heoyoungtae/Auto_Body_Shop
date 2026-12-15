@@ -11,7 +11,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } from "@/modules/platform/storage";
-import { bodyOf, partLabel, type BodyType } from "./body-map";
+import { bodyOf, carOf, partLabel, type BodyType } from "./body-map";
 import { loadBasis } from "./estimate-basis-store";
 import { photoTakenAt } from "@/modules/platform/photo-time";
 import { stageOfProcess, type Stage } from "./photo-stage";
@@ -84,10 +84,10 @@ async function assertOpen(db: Db, roId: string) {
   if (why) throw new UserError(why);
 }
 
-export type WorkReportView = { /** 사진 딱지(대표 2026-12-14): 사진 경로 → 공정·알아낸 방법(수리 사진 기록과 같은 계산) */ tags: Record<string, { stage: Stage; how: PhotoHow }>; locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string; stage: Stage }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null; /** 교환/판금 부위 체크(테크베이 차, 대표 2026-12-14): 보일 값·어디서 왔나·진단에서 채운 처음 값 */ acc: { list: AccMark[]; from: "saved" | "suggest" | "none"; suggested: AccMark[]; /** 상품화 앱 지금 값(마지막으로 읽은 것) */ sp: AccMark[]; /** 그림 차형(차량 차형, 없으면 차종 이름으로, 모닝 = 해치백) */ body: BodyType; /** 판금/도색 묶음 없는 주문: 칸 비활성 */ off: boolean } | null };
+export type WorkReportView = { /** 사진 딱지(대표 2026-12-14): 사진 경로 → 공정·알아낸 방법(수리 사진 기록과 같은 계산) */ tags: Record<string, { stage: Stage; how: PhotoHow }>; locked: string | null; mediaDrop: MediaDropWho[]; spComplete: SpCompleteWho[]; spCompleteUsers: string[]; spDone: boolean; stages: { label: string; at: string; stage: Stage }[]; roId: string; plate: string; model: string | null; techbay: boolean; updatedBy: string | null; version: number; items: WorkReportItem[]; progress: Record<string, string>; spState: string | null; spNote: string | null; spOn: boolean; /** 결과 고른 뒤에만 사진·동영상·특이사항(테크베이 차, 설정) */ needResult: boolean; updatedAt: string | null; /** 교환/판금 부위 체크(테크베이 차, 대표 2026-12-14): 보일 값·어디서 왔나·진단에서 채운 처음 값 */ acc: { list: AccMark[]; from: "saved" | "suggest" | "none"; suggested: AccMark[]; /** 상품화 앱 지금 값(마지막으로 읽은 것) */ sp: AccMark[]; /** 그림 차형(차량 차형, 없으면 차종 이름으로, 모닝 = 해치백) */ body: BodyType; /** 판금/도색 묶음 없는 주문: 칸 비활성 */ off: boolean; /** 차 색(차량 색 값, 그림 칠하기) */ color?: string } | null };
 
 export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportView> {
-  const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model, maker: vehicle.maker, bodyType: vehicle.bodyType }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
+  const [ro] = await db.select({ id: repairOrder.id, plate: vehicle.plateNo, model: vehicle.model, maker: vehicle.maker, bodyType: vehicle.bodyType, colorHex: vehicle.colorHex }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, roId));
   if (!ro) throw new UserError("수리 건을 찾지 못했습니다");
   const [[row], src, cfg, locked] = await Promise.all([db.select().from(workReport).where(eq(workReport.repairOrderId, roId)), sourceItems(db, roId), loadTablet(db), reportLock(db, roId)]);
   // 사진 딱지(시안 7번 '찍은 시각으로 나눈 공정'): 작업 칸 시작 시각 차례
@@ -120,7 +120,7 @@ export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportVi
     spOn: cfg.spSend && src.techbay,
     needResult: cfg.needResult && src.techbay,
     updatedAt: row?.updatedAt.toISOString() ?? null,
-    acc: src.techbay ? await accView(db, roId, cfg.acc, row?.acc ?? null, bodyOf(ro, (await loadBasis(db)).bodyWords)) : null,
+    acc: src.techbay ? { ...(await accView(db, roId, cfg.acc, row?.acc ?? null, bodyOf(ro, (await loadBasis(db)).bodyWords))), ...(carOf(ro).color ? { color: carOf(ro).color } : {}) } : null,
   };
 }
 

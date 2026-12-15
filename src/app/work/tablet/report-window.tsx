@@ -438,7 +438,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               canDrop={canDrop}
             />
           ))}
-          {rep?.acc && acc && !photo && <AccRow list={acc} from={rep.acc.from} suggested={rep.acc.suggested} sp={rep.acc.sp} body={rep.acc.body} done={rep.spDone} off={rep.acc.off} locked={!!rep.locked || rep.acc.off} small={phone} onChange={(l) => (setAcc(l), setAccTouched(true))} />}
+          {rep?.acc && acc && !photo && <AccRow list={acc} from={rep.acc.from} suggested={rep.acc.suggested} sp={rep.acc.sp} body={rep.acc.body} color={rep.acc.color} done={rep.spDone} off={rep.acc.off} locked={!!rep.locked || rep.acc.off} small={phone} onChange={(l) => (setAcc(l), setAccTouched(true))} />}
         </div>
         {/* 휴대폰: 아래에 저장 단추(시안 5번), 누를 수 있는 사람이면 왼쪽에 '상품화 완료'(대표 2026-12-12) */}
         {phone && (
