@@ -18,7 +18,7 @@ import { boardChecks, partsBoard, type BoardCar } from "./parts-board";
 import { aheadOf, PART_TASKS } from "./parts-task";
 import { loadPartsTask } from "./parts-task-store";
 import { rscPartInfo } from "./rsc-part-tags";
-import { finishCells, mustBeforePass, reopenCells, reopenWorkOrder, startCells, WorkError } from "./work";
+import { finishCells, mustBeforePass, mustFinishable, reopenCells, reopenWorkOrder, startCells, WorkError } from "./work";
 import { processLabel } from "./work-rules";
 import { mayFinishFor, mayTakeover, normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
 import { rscTap } from "./tablet-rsc";
@@ -181,9 +181,11 @@ async function finishBefore(db: Db, t: Tap, cells: Step[], cfg: TabletCfg, now: 
   for (const c of cells) {
     if (c.endedAt || !c.startedAt) continue;
     const other = !!c.assignee && c.assignee !== t.worker.id && c.process !== "parts";
+    const checks = await boardChecks(db, c.process, now);
+    await mustFinishable(db, t.woId, c.process, checks, now);
     await rscTap(db, cfg, t.woId, c, other ? "takeover" : "finish", t.worker.id, null, f, now, { credit: c.assignee ?? t.worker.id });
     const who = c.assignee ?? t.worker.id;
-    await finishCells(db, { id: who, roles: who === t.worker.id ? t.worker.roles : await rolesOfUser(db, who) }, t.woId, c.process, [c.id], { checks: await boardChecks(db, c.process, now), detail: {}, note: "" }, now);
+    await finishCells(db, { id: who, roles: who === t.worker.id ? t.worker.roles : await rolesOfUser(db, who) }, t.woId, c.process, [c.id], { checks, detail: {}, note: "" }, now);
     if (c.process === "parts") await markArrived(db, c.lineIds, t.worker.id, now);
     done.push(processLabel(c.process));
   }
@@ -241,6 +243,8 @@ export async function tabletFinish(db: Db, t: Tap & { takeover?: boolean }, now 
   const from = t.takeover && c.process !== "parts" && c.startedAt && !c.endedAt && c.assignee && c.assignee !== t.worker.id ? c.assignee : null;
   if (t.takeover && !from) throw new WorkError("이어 받을 칸이 아닙니다(화면을 새로 보세요)");
   if (from && !mayTakeover(cfg, can(t.worker, "work.assign"))) throw new WorkError("남이 시작한 칸을 이어 받아 끝내는 것은 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허용한 사람만 합니다");
+  // 우리 검사에 걸리면 관제에 보내기 전에 멈춤(관제만 끝나고 우리는 작업 중으로 어긋나지 않게)
+  if (!c.endedAt) await mustFinishable(db, t.woId, c.process, checks, now);
   const sent = c.endedAt ? false : await rscTap(db, cfg, t.woId, c, from ? "takeover" : "finish", t.worker.id, null, f, now);
   if (from) await db.update(workStep).set({ assignee: t.worker.id }).where(eq(workStep.id, c.id));
   const r = await finishCells(db, t.worker, t.woId, c.process, [t.cellId], { checks, detail: {}, note: "" }, now);
@@ -275,6 +279,7 @@ export async function tabletFinishFor(db: Db, t: Tap, now = new Date(), f?: type
   // 역량표는 보지 않는다. 대표는 설정과 상관없이(대표 2026-12-14)
   if (!mayFinishFor(cfg, t.worker.roles, can(t.worker, "work.assign"))) throw new WorkError("남의 작업 중 칸을 대신 끝내는 것은 설정 › 작업장 태블릿 '이어 받아 끝내기'에서 허락한 사람(과 대표)만 합니다");
   const checks = await boardChecks(db, c.process, now);
+  await mustFinishable(db, t.woId, c.process, checks, now);
   const sent = await rscTap(db, cfg, t.woId, c, "takeover", t.worker.id, null, f, now, { credit: from });
   const r = await finishCells(db, { id: from, roles: await rolesOfUser(db, from) }, t.woId, c.process, [t.cellId], { checks, detail: {}, note: "" }, now);
   await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "finish_for", worker: t.worker.id, for: from, ...(sent ? { rsc: true } : {}) } });
