@@ -153,6 +153,8 @@ export const purchaseOrder = pgTable(
     invoiceOn: text("invoice_on"),
     invoiceBy: uuid("invoice_by").references(() => appUser.id),
     cancelReason: text("cancel_reason"),
+    /** 이미 지출 결의로 낸 돈(거래보고로 넣은 지난 매입): 이 발주서로는 낼 돈(채무)을 만들지 않는다. 지출 결의 표와 서로 잇지 않으려 uuid 만 둔다 */
+    paidByExpenseId: uuid("paid_by_expense_id"),
     createdBy: uuid("created_by").references(() => appUser.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

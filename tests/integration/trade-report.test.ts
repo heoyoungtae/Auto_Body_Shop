@@ -97,13 +97,41 @@ describe("거래보고로 지난 매입 넣기", () => {
     // 같은 파일을 다시 넣으면 막고, 겹친 날짜가 있는 다음 파일은 새 날짜만
     const pv2 = await previewTradeReport(db, path, supId);
     expect(pv2.days.every((d) => d.doneNo)).toBe(true);
-    await expect(commitTradeReport(db, owner(), { path, supplierId: supId, choices: pick(pv2) })).rejects.toThrow("이미 넣었습니다");
+    await expect(commitTradeReport(db, owner(), { path, supplierId: supId, choices: pick(pv2) })).rejects.toThrow("이미 넣은 날짜");
     const next: typeof DAYS = [DAYS[1], ["2026-12-01", [["공구다이", 2, 42000]]]];
     const path3 = await storeTradeReport(owner(), { name: "b.xlsx", bytes: report(next) });
     const pv3 = await previewTradeReport(db, path3, supId);
     expect(pv3.items.find((r) => r.name === "공구다이")?.match).toBe("same");
     const r3 = await commitTradeReport(db, owner(), { path: path3, supplierId: supId, choices: pick(pv3) });
-    expect(r3).toMatchObject({ added: 0, skippedDays: ["2026-11-24"] });
+    expect(r3).toMatchObject({ added: 0, doneDays: ["2026-11-24"] });
     expect(r3.made[0].slice(0, 7)).toBe("PO-2612");
+  });
+});
+
+describe("이미 지출 결의로 낸 날짜", () => {
+  it("금액·날짜가 맞는 결의를 미리 고르고, 그 날짜는 품목·입고만(낼 돈 없음), 건너뜀은 넣지 않음", async () => {
+    const { createExpense } = await import("@/modules/money/expense");
+    const supId = await createSupplier(db, manager(), { name: "진성", bizNo: "", kinds: ["consumable"], items: "", contactName: "", phone: "", email: "", leadDays: null, returnTerms: "", docs: [], note: "", payTerm: "month_end" }, new Date("2026-11-01T01:00:00Z"));
+    // 11-17분 106,700원을 업체 이음 없이 받는 이 이름만 적어 결의(현금)
+    const ex = await createExpense(db, { id: ids.owner, roles: ["owner"] }, { category: "equipment", supplierId: "", payeeName: "진성 공구", sourceKind: "none", sourceId: "", purpose: "공구 구입", supplyWon: 97_000, vatWon: 9_700, evidenceKind: "receipt", evidenceNo: "", evidenceOn: "2026-11-18", dueOn: "", payMethod: "cash", files: [] }, new Date("2026-11-18T01:00:00Z"));
+    const next: typeof DAYS = [...DAYS, ["2026-12-01", [["공구다이", 2, 42000]]]];
+    const path = await storeTradeReport(owner(), { name: "a.xlsx", bytes: report(next) });
+    const pv = await previewTradeReport(db, path, supId);
+    expect(pv.expenses.map((e) => e.amountWon)).toEqual([106700]);
+    expect(pv.days.map((d) => d.action)).toEqual([pv.expenses[0].id, "add", "add"]);
+    expect(ex.approvalDocId).toBeTruthy();
+    const r = await commitTradeReport(db, owner(), { path, supplierId: supId, choices: pick(pv), dayActions: { "2026-11-17": pv.expenses[0].id, "2026-11-24": "add", "2026-12-01": "skip" } });
+    expect(r.made).toHaveLength(2);
+    expect(r.skippedDays).toEqual(["2026-12-01"]);
+    expect(r.paidNos[0]).toContain(pv.expenses[0].docNo);
+    // 낼 돈은 11-24분만
+    const pays = await listPayables(db, supId);
+    expect(pays.map((p) => [p.accruedOn, p.amountWon])).toEqual([["2026-11-24", 111100]]);
+    // 건너뛴 날에만 나온 품명은 등록하지 않는다(공구다이는 다른 날에도 있어 등록됨)
+    const pos = await db.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.supplierId, supId));
+    expect(pos.find((o) => o.paidByExpenseId)?.note).toContain("이미 냄");
+    // 건너뛴 날짜는 다음에 다시 넣을 수 있다
+    const pv2 = await previewTradeReport(db, path, supId);
+    expect(pv2.days.map((d) => !!d.doneNo)).toEqual([true, true, false]);
   });
 });

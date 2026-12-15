@@ -100,6 +100,8 @@ export async function syncPayables(db: Db, now = new Date()) {
 
     for (const { o, s } of pos) {
       if (o.status === "cancelled") continue;
+      // 이미 지출 결의로 낸 지난 매입(거래보고로 넣은 것): 비용은 그 결의로 잡혀 있으므로 낼 돈을 또 만들지 않는다
+      if (o.paidByExpenseId) continue;
       const ls = lines.filter((l) => l.orderId === o.id);
       const { term, day } = poTerm(o, s);
       const baseCat0 = PO_KIND_CATEGORY[o.kind] ?? "parts";
