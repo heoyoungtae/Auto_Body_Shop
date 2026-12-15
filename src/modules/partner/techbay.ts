@@ -21,7 +21,20 @@ export function splitCar(name: unknown) {
 export const phoneDigits = (v: unknown) => String(v ?? "").replace(/\D/g, "");
 export const fmtPhone = (p: string) => p.replace(/^(01\d)(\d{3,4})(\d{4})$/, "$1-$2-$3");
 
-export type TechbaySession = { cookies: Record<string, string>; shop: string; phone: string; at: string };
+/** exp: 로그인 쿠키(sessionid)가 끝나는 때(ISO). 상품화가 Set-Cookie 에 Expires·Max-Age 를 실어 보낸 경우만(대표 2026-12-15 "만료 값을 저장하라") */
+export type TechbaySession = { cookies: Record<string, string>; shop: string; phone: string; at: string; exp?: string | null };
+
+/** Set-Cookie 한 줄의 끝나는 때(ISO). Max-Age 가 Expires 보다 앞선다(쿠키 규격). 없으면 null(브라우저를 닫을 때까지인 쿠키) */
+export function cookieExpiry(line: string, now = Date.now()): string | null {
+  const ma = String(line).match(/;\s*max-age=(-?\d+)/i);
+  if (ma) return new Date(now + Number(ma[1]) * 1000).toISOString();
+  const ex = String(line).match(/;\s*expires=([^;]+)/i);
+  if (ex) {
+    const t = Date.parse(ex[1].trim());
+    if (Number.isFinite(t)) return new Date(t).toISOString();
+  }
+  return null;
+}
 export type TechbayPending = { hashId: string; phone: string; at: number };
 export type TechbayOrder = {
   hashId: string;
@@ -36,11 +49,24 @@ export type TechbayOrder = {
   mileage: number;
   vin: string;
   color: string;
+  /** 색 원 값(car.exterior_color_codes, 예: ["#BCBAB9"]). 상세에만 있음(대표 2026-12-15) */
+  colorHex?: string[];
+  /** 최초 등록일(car.initial_registration_date, 날짜까지 옴. 상품화 화면은 '2020.10'처럼 연월만 보임) = 법정 등록년월일 */
   regDate: string;
   /** 요청 항목. hashId = 상품화 앱의 항목 번호(결과보고서·관제 짝짓기 열쇠, 대표 2026-12-06) */
-  items: { type: string; content: string; hashId?: string }[];
+  items: { type: string; content: string; hashId?: string; /** 요청 사진·동영상(항목 files, 대표 2026-12-16 "작업 요청서에 사진도 있는데?") */ files?: ReqFile[] }[];
   memo: string;
 };
+
+/** 상품화 요청 사진 하나: id = 상품화 파일 번호(같은 파일을 두 번 받지 않는 열쇠) */
+export type ReqFile = { id: string; url: string; video: boolean };
+const reqFiles = (xs: unknown): ReqFile[] =>
+  (Array.isArray(xs) ? xs : []).flatMap((x) => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    const video = o.type === "video";
+    const url = String((video ? o.video_url : o.image_url) ?? "");
+    return o.id != null && /^https:\/\//.test(url) ? [{ id: String(o.id), url, video }] : [];
+  });
 
 export class TechbayError extends Error {}
 /** 상품화 앱 응답 모양이 바뀜(예고 없는 업데이트, 대표 2026-12-07): 이때는 불러오기·입고완료 보내기를 하지 않고 멈춘다 */
@@ -248,8 +274,12 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
   const car = ((det.car ?? o.car ?? {}) as Record<string, unknown>) ?? {};
   const cm = splitCar(car.model_part_name);
   const items: TechbayOrder["items"] = [];
-  for (const g of (det.groups as { type_display?: string; type?: string; items?: { content?: string; hash_id?: string }[] }[] | undefined) ?? [])
-    for (const it of g.items ?? []) if (it?.content) items.push({ type: g.type_display ?? g.type ?? "", content: String(it.content).trim(), ...(it.hash_id ? { hashId: String(it.hash_id) } : {}) });
+  for (const g of (det.groups as { type_display?: string; type?: string; items?: { content?: string; hash_id?: string; files?: unknown }[] }[] | undefined) ?? [])
+    for (const it of g.items ?? []) {
+      if (!it?.content) continue;
+      const files = reqFiles(it.files);
+      items.push({ type: g.type_display ?? g.type ?? "", content: String(it.content).trim(), ...(it.hash_id ? { hashId: String(it.hash_id) } : {}), ...(files.length ? { files } : {}) });
+    }
   return {
     hashId,
     requestedAt: String(o.requested_at ?? det.requested_at ?? ""),
@@ -262,6 +292,7 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
     mileage: Number(car.mileage) || 0,
     vin: String(car.vin ?? "").toUpperCase(),
     color: String(car.exterior_description ?? ""),
+    colorHex: Array.isArray(car.exterior_color_codes) ? car.exterior_color_codes.map((x) => String(x ?? "").trim().toUpperCase()).filter((x) => /^#[0-9A-F]{6}$/.test(x)) : [],
     regDate: String(car.initial_registration_date ?? "").slice(0, 10),
     items,
     memo: String(det.memo ?? ""),
@@ -386,7 +417,10 @@ export function createTechbay(deps: TechbayDeps) {
       const m = String(c).match(/^([^=;\s]+)=([^;]*)/);
       if (!m) continue;
       if (/expires=Thu, 01 Jan 1970|max-age=0/i.test(c) || !m[2]) delete s.cookies[m[1]];
-      else s.cookies[m[1]] = m[2];
+      else {
+        s.cookies[m[1]] = m[2];
+        if (m[1] === "sessionid") s.exp = cookieExpiry(c);
+      }
     }
     return s;
   };
@@ -416,7 +450,7 @@ export function createTechbay(deps: TechbayDeps) {
   async function status() {
     const s = await deps.getSession();
     const p = await deps.getPending();
-    return { url: deps.url, connected: !!s?.cookies.sessionid, shop: s?.shop ?? "", phone: s?.phone ?? "", at: s?.at ?? "", waitingCode: !!p && Date.now() - p.at < 5 * 60_000 };
+    return { url: deps.url, connected: !!s?.cookies.sessionid, shop: s?.shop ?? "", phone: s?.phone ?? "", at: s?.at ?? "", exp: s?.exp ?? null, waitingCode: !!p && Date.now() - p.at < 5 * 60_000 };
   }
 
   async function requestCode(phone: string) {
@@ -464,9 +498,9 @@ export function createTechbay(deps: TechbayDeps) {
       throw new TechbayError(msgOf(data, `테크베이가 이 요청을 거절했습니다(403). 로그인은 그대로입니다`));
     }
     if (!res.ok) throw new TechbayError(msgOf(data, method === "GET" ? `테크베이에서 주문을 가져오지 못했습니다(${res.status})` : `테크베이에 보내지 못했습니다(${res.status})`));
-    const before = JSON.stringify(s.cookies);
+    const before = JSON.stringify([s.cookies, s.exp ?? null]);
     mergeCookies(s, res);
-    if (JSON.stringify(s.cookies) !== before) await deps.putSession(s);
+    if (JSON.stringify([s.cookies, s.exp ?? null]) !== before) await deps.putSession(s);
     return { data: data as unknown };
   }
 

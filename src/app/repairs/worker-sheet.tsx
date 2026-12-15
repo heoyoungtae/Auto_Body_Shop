@@ -1,5 +1,6 @@
 // 작업자용 견적표(대표 2026-12-02): 차에 붙여 두는 한 장. 금액은 하나도 싣지 않는다.
 // 차량·수리 건·출고 약속, 차 그림(번호), 번호별 부위·위치·작업(한판·부분 도장 구분), 부품, 지시 사항만 크게.
+import { carText } from "@/modules/customer/generations";
 import type { getEstimate } from "@/modules/repair/estimate";
 import type { roDamage } from "@/db/schema";
 import type { CarLook } from "@/modules/repair/body-map";
@@ -103,7 +104,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
   const loose = lines.filter((l) => !l.damageId || !shown.some((d) => d.id === l.damageId));
   // 인쇄 전 검사(대표 2026-12-03): 번호와 작업이 어긋난 줄이 있으면 크게 알린다
   const wrong = lineMismatches(lines, damages, words);
-  const carName = [v.maker, v.model, v.generation].filter(Boolean).join(" ");
+  const carName = carText(v);
   const grade = PAINT_GRADES[e.paintGrade as keyof typeof PAINT_GRADES];
   const answered = e.status === "accepted" || e.status === "partial";
   const cell = "border border-black px-2 py-1.5 align-top";

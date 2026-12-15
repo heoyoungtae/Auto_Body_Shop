@@ -1,6 +1,7 @@
 // 내 차 수첩 3단계: 사진으로 상담·예약 요청, 수리 이력 확인서.
 // 상담 요청은 이름·전화·차량을 다시 묻지 않고 공업사 '상담 일지'(F-01-01)에 '고객용 화면' 경로로 바로 들어간다(회신 기한은 정책값).
 // 수리 이력 확인서는 출고한 우리 공업사 수리만 모아 한 장으로 만들고, 확인 번호로 누구나 진위를 볼 수 있다(발급 때 내용 그대로).
+import { carText } from "@/modules/customer/generations";
 import { randomInt } from "node:crypto";
 import { and, desc, eq, gte, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -19,7 +20,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { cleanMarks } from "@/modules/repair/rules";
 import { CarbookError, type MySession } from "./service";
 
-const carName = (v: { maker: string | null; model: string | null; generation: string | null }) => [v.maker, v.model, v.generation].filter(Boolean).join(" ");
+const carName = (v: { maker: string | null; model: string | null; generation: string | null }) => carText(v);
 
 async function myCarsFull(db: Db, s: MySession) {
   if (s.scope !== "full") throw new CarbookError("휴대폰 문자 인증으로 들어와야 합니다");

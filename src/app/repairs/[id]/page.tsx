@@ -3,11 +3,13 @@ import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../_print-link";
 import { NeedsView } from "../../_needs-view";
 import Link from "@/app/_link";
+import { ColorDot } from "@/app/_color-dot";
 import { getDb } from "@/db/runtime";
 import { INSURANCE_LABEL } from "@/modules/customer/rules";
 import {
   VEHICLE_OPTIONS,
   type VehicleOption,
+  modelText,
 } from "@/modules/customer/generations";
 import { getRepair, techbayGapsOf } from "@/modules/repair/service";
 import { statementOf } from "@/modules/repair/inspect";
@@ -98,6 +100,8 @@ import {
 } from "@/modules/purchase/rules";
 import { CP_STATUS } from "@/modules/cs/rules";
 import { portalLinkStatus, portalOrderView } from "@/modules/partner/service";
+import { reqPhotosOf } from "@/modules/partner/techbay-req-photos";
+import { RequestPhotos } from "../../request-photos";
 import { PortalLinkLine, PortalSteps } from "../../portal-orders/portal-steps";
 
 const opts = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
@@ -502,7 +506,7 @@ export default async function RepairDetail({
         · <b>{v.plateNo}</b>{" "}
         {[
           v.maker,
-          [v.model, v.generation].filter(Boolean).join(" "),
+          modelText(v.model, v.generation),
           v.trim,
           v.year && `${v.year}년식`,
         ]
@@ -775,6 +779,12 @@ export default async function RepairDetail({
                       })()}
                     </p>
                     {portal.note && <p className="whitespace-pre-line text-xs text-[var(--muted)]">{portal.note}</p>}
+                    {portal.o.platform === "techbay" && reqPhotosOf(portal.o.payload).length > 0 && (
+                      <div>
+                        <p className="mb-1 text-xs font-semibold">요청 사진</p>
+                        <RequestPhotos groups={reqPhotosOf(portal.o.payload)} />
+                      </div>
+                    )}
                     {can(user, "portal.order") ? <PortalSteps v={portal} back={`/repairs/${r.id}#portal`} /> : null}
                   </div>
                 </Card>
@@ -1044,7 +1054,7 @@ export default async function RepairDetail({
                 {r.fuelPct != null && <Row k="연료량">{fuelLabel(r.fuelPct)}</Row>}
                 <Row k="경고등">{r.warningLights}</Row>
                 <Row k="차대번호·색상">
-                  {[v.vin, v.colorCode].filter(Boolean).join(" · ")}
+                  <ColorDot hex={v.colorHex} title={v.colorName ?? undefined} /> {[v.vin, v.colorCode].filter(Boolean).join(" · ")}
                 </Row>
                 <Row k="특이 사항">{r.bodyNotes.join(", ")}</Row>
                 <Row k="남긴 물품">

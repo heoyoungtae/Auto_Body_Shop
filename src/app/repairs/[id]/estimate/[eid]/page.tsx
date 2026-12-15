@@ -1,3 +1,4 @@
+import { carText } from "@/modules/customer/generations";
 import { damageTags, lineLabeler } from "@/modules/repair/item-link";
 import { REWORK_MODES, warrantyLoss, type Rework } from "@/modules/repair/rework-rules";
 import { lineWarrantyAction } from "../../../rework-actions";
@@ -6,6 +7,7 @@ import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../../../_print-link";
 import { branchShopInfo } from "@/modules/platform/branch";
 import Link from "@/app/_link";
+import { ColorDot } from "@/app/_color-dot";
 import { getDb } from "@/db/runtime";
 import { supplier } from "@/db/schema";
 import { inArray } from "drizzle-orm";
@@ -1281,7 +1283,7 @@ export default async function EstimatePage({
       )}
       <p className="mt-3 text-sm">
         {e.customer.name} · <b>{v.plateNo}</b>{" "}
-        {[v.maker, v.model, v.generation].filter(Boolean).join(" ")} · 주행{" "}
+        {carText(v)} · 주행{" "}
         {e.ro.mileage != null ? `${won(e.ro.mileage)}km` : "—"} · 차대번호{" "}
         {v.vin ?? "—"}
       </p>
@@ -1358,7 +1360,7 @@ export default async function EstimatePage({
                         title={head.colorSrc?.title ?? "차량 색 정보가 아직 없습니다(테크베이 차는 관제에서 채워짐)"}
                         className={head.color ? "font-medium" : "text-[var(--muted)]"}
                       >
-                        {head.color ?? "색 정보 없음"}
+                        <ColorDot hex={v.colorHex} /> {head.color ?? "색 정보 없음"}
                       </span>
                     }
                   />

@@ -53,8 +53,19 @@ export const DEFAULT_POLICY = {
     min: 0,
     max: 1,
   },
+  // 상품화 앱 차량 정보 → 차량 정보 빈 칸(대표 2026-12-15): 최초 등록일·연료·색 이름·색 값·차대번호·연식, 주행거리는 새 값이 크면
+  "intake.techbay_carinfo": {
+    value: 1,
+    unit: "(1=켬, 0=끔)",
+    label: "상품화 앱 차량 정보를 차량 정보 빈 칸에 넣기",
+    clause: "1.1",
+    min: 0,
+    max: 1,
+  },
   // 시험 입력 지우기 단추(PR #165): 시험 수리 건을 다 지운 뒤 대표 지시로 감춤(2026-12-05 "시험입력 지우기 버튼 감춰라"). 다시 쓸 때 1
   "repair.erase_test_button": { value: 0, unit: "(1=보임, 0=감춤)", label: "수리 건·상담 '시험 입력 지우기' 단추 보이기", clause: "STD-Q 8절", min: 0, max: 1 },
+  // 차 그림을 차 색으로(대표 2026-12-16 '원래 색 그대로'): 차량 정보의 색 값(상품화 앱 색 동그라미)으로 차체를 칠하고 유리·라이트는 빼고, 선화는 차 색 계열
+  "repair.map_car_color": { value: 1, unit: "(1=켬, 0=끔)", label: "차 그림을 차 색으로 칠하기", clause: "3.1", min: 0, max: 1 },
   "intake.sign_skip": {
     value: 1,
     unit: "(1=생략, 0=서명 받음)",

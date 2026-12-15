@@ -85,6 +85,8 @@ export const vehicle = pgTable(
     colorCode: text("color_code"),
     /** 색상 이름(예: 스노우 화이트 펄). 테크베이 관제 차량 정보에서 채움(대표 2026-12-04) */
     colorName: text("color_name"),
+    /** 색 값(예: #BCBAB9). 상품화 앱 차량 정보의 색 원 값, 두 톤이면 여럿(대표 2026-12-15). 색상 코드 옆 원·차 그림 칠에 쓴다 */
+    colorHex: jsonb("color_hex").$type<string[]>(),
     /** 도장 코트 수 1·2·3 */
     coat: integer("coat"),
     /** 광: glossy 유광 · matte 무광 */
@@ -102,6 +104,8 @@ export const vehicle = pgTable(
     mileageOn: date("mileage_on"),
     /** 자동차등록증의 최초 등록일(법정 견적서·정비명세서의 등록년월일 칸). 처음 견적 때 한 번 받는다 */
     registeredOn: date("registered_on"),
+    /** 연료(가솔린·디젤·LPG·하이브리드·전기 등). 상품화 앱 차량 정보에서 채움(대표 2026-12-15) */
+    fuel: text("fuel"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
