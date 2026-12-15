@@ -497,6 +497,55 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(await techbayWatchBadge(db)).toBe(1);
   });
 
+  it("상품화 앱에서만 끝난 주문은 주문 기록으로 남기고 알림, 탭 숫자는 한도 없이(대표 2026-12-15 \"수량을 맞출 것\")", async () => {
+    const completed = [
+      { hash_id: "in1", requested_at: "2026-11-08 10:00:00", completed_at: "2026-11-09 10:00:00", car: { car_number: "12가3456" } },
+      { hash_id: "out1", requested_at: "2026-11-03 13:38:19", completed_at: "2026-11-03 14:05:40", car: { car_number: "366머9629" } },
+    ];
+    const f = (async (url: string) => {
+      const u = String(url).replace("https://car-purchase-api.prnd.co.kr/reconditioning", "");
+      const json = (body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json", ...headers } });
+      if (u.endsWith("/phone_number_verifications/request/")) return json({ hash_id: "h1" });
+      if (u.endsWith("/login/")) return json({ reconditioning_shop_name: "외관수리" }, { "Set-Cookie": ["sessionid=abc; Path=/", "csrftoken=tok; Path=/"].join(", ") });
+      if (u.startsWith("/reconditioning_orders/?status=completed")) return json(u.includes("page=1") ? completed : []);
+      if (u.startsWith("/reconditioning_orders/?status=")) return json({ results: [], next: null });
+      const m = /^\/reconditioning_orders\/(\w+)\/$/.exec(u);
+      if (m)
+        return json({
+          status: "completed",
+          revision: 3,
+          requested_at: "2026-11-03 13:38:19",
+          car: { car_number: m[1] === "out1" ? "366머9629" : "12가3456", model_part_name: "르노코리아(삼성) 더 뉴 QM6 (19년~현재)" },
+          groups: [{ type: "repair", items: [{ hash_id: "it1", content: "상단 라디에이터그릴 플라스틱 깨짐", result: "impossible", result_memo: "부품 수급불가" }] }],
+          memo: "",
+        });
+      return json({ results: [], next: null });
+    }) as unknown as typeof fetch;
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
+    // 우리 앱에 이미 있는 주문 하나
+    await db.insert(portalOrder).values({ customerId: cid, platform: "techbay", extId: "in1", extNo: "in1", plateNo: "12가3456", payload: { live: { status: "completed", label: "상품화 완료", at: now.toISOString() } } });
+    await techbayRefreshStates(db, advisor(), f, now, true);
+    const rows = await db.select().from(portalOrder).where(eq(portalOrder.extId, "out1"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ customerId: cid, plateNo: "366머9629", consultationId: null });
+    const pl = rows[0].payload as { outside?: { reason: string }; live?: { status: string } };
+    expect(pl.outside?.reason).toBe("상단 라디에이터그릴 플라스틱 깨짐 → 작업불가(부품 수급불가)");
+    expect(pl.live?.status).toBe("completed");
+    const titles = (await db.select().from(notification).where(eq(notification.userId, ids.owner))).map((n) => n.title);
+    expect(titles.some((t) => t.startsWith("상품화 앱에서만 완료된 주문: 366머9629"))).toBe(true);
+    // 다시 읽어도 두 번 넣지 않음
+    await techbayRefreshStates(db, advisor(), f, now, true);
+    expect(await db.select().from(portalOrder).where(eq(portalOrder.extId, "out1"))).toHaveLength(1);
+    // 목록은 한도 없이, 줄마다 업체 이름
+    const { portalOrders } = await import("@/modules/partner/service");
+    const list = await portalOrders(db);
+    expect(list.map((v) => v.o.extId).sort()).toEqual(["in1", "out1"]);
+    expect(list.every((v) => v.customerName === "피알앤디" && v.ro === null)).toBe(true);
+    expect((await portalOrders(db, 1)).length).toBe(1);
+  });
+
   it("상품화 접수 감시: 감시 시간에만 읽고, 새 주문을 묶어 알리고, 메뉴 숫자·로그인 끊김 '!'(대표 2026-12-03)", async () => {
     let list = [{ hash_id: "rq1", car: { car_number: "12가 3456" } }, { hash_id: "rq2", car: { car_number: "34나5678" } }];
     let out = false;

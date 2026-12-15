@@ -13,7 +13,7 @@ import { isDue, paceNow } from "./sync-timing-rules";
 import { notifyRole } from "@/modules/platform/notify";
 import { colorCodeOf, dueFromMemo } from "./techbay-needs";
 import { loadPolicy } from "@/modules/platform/policy";
-import { and, desc, eq, inArray, isNotNull, like, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, like, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, consultation, customer, portalOrder, repairOrder, vehicle, workReport } from "@/db/schema";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
@@ -29,7 +29,7 @@ import type { PortalPosted } from "@/db/schema/customer";
 import { syncReqIds } from "@/modules/repair/item-link";
 import type { CheckedLine } from "./techbay-items";
 import { loadEp } from "./endpoint-conf";
-import { createTechbay, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TB_KNOWN_STATUS, TechbayError, TechbayShapeError, type ResultItem, type ResultMedia, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
+import { createTechbay, outsideReason, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TB_KNOWN_STATUS, TechbayError, TechbayShapeError, type ResultItem, type ResultMedia, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
 
 export class PortalError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -589,7 +589,74 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
         mediaShapes: [...shapes],
       },
     });
+  // 상품화 앱에서만 끝난 주문(대표 2026-12-15 "제안대로 수량을 맞출 것"): 10분에 한 번(↻는 바로) 상품화완료 목록 앞쪽만 본다
+  if (force || Date.now() - lastOutside >= OUTSIDE_EVERY_MS) {
+    lastOutside = Date.now();
+    changed += await techbayDoneOutside(db, c, actorId, now).catch(() => 0);
+  }
   return { at, changed, read: detailReads };
+}
+
+const OUTSIDE_EVERY_MS = 10 * 60_000;
+const OUTSIDE_KEY = "techbay.outside";
+/** 같은 차의 수리 건이 주문 요청 3일 전부터 완료 다음 날 사이에 생겼나 */
+async function roNear(db: Db, plate: string, requestedAt: string, completedAt: string) {
+  const key = normalizePlate(plate);
+  const from = new Date(Date.parse(`${(requestedAt || completedAt).slice(0, 10)}T00:00:00+09:00`) - 3 * 86400_000);
+  const to = new Date(Date.parse(`${(completedAt || requestedAt).slice(0, 10)}T00:00:00+09:00`) + 2 * 86400_000);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return false;
+  const rows = await db
+    .select({ plate: vehicle.plateNo, at: repairOrder.createdAt })
+    .from(repairOrder)
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .where(and(gte(repairOrder.createdAt, from), lt(repairOrder.createdAt, to)));
+  return rows.some((r) => normalizePlate(r.plate) === key);
+}
+let lastOutside = 0;
+/**
+ * 우리 앱을 거치지 않고 상품화 앱에서 '상품화 완료'된 주문(작업불가로 바로 끝낸 차 등)을 주문 기록으로 남긴다.
+ * 상담·수리 건은 만들지 않고(입고 기록이 없으니 지어내지 않음) 주문 한 줄만: 상품화 완료 탭에 '상품화 앱에서만 완료'로 보이고
+ * 숫자가 상품화 앱과 같아진다. 공장장·대표에게 한 번 알린다. 넣은 수를 돌려준다
+ */
+export async function techbayDoneOutside(db: Db, c: { doneOutside: ReturnType<typeof createTechbay>["doneOutside"] }, actorId: string | null, now = new Date()) {
+  const [cust] = await db.select({ id: customer.id }).from(customer).where(and(eq(customer.kind, "business"), eq(customer.portal, "techbay"))).orderBy(customer.createdAt).limit(1);
+  if (!cust) return 0;
+  const known = new Set((await db.select({ e: portalOrder.extId }).from(portalOrder).where(eq(portalOrder.platform, "techbay"))).map((r) => r.e));
+  // 처음 한 번은 상품화완료 목록 끝까지 본다(지난 주문 가운데 빠진 것), 그 뒤로는 앞쪽만
+  const [mark] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, OUTSIDE_KEY));
+  const full = !(mark?.data as { scanned?: string } | undefined)?.scanned;
+  const found = await c.doneOutside((h) => known.has(h), { full });
+  if (!found) return 0;
+  const at = now.toISOString();
+  if (full) await db.insert(appConfig).values({ key: OUTSIDE_KEY, data: { scanned: at } }).onConflictDoUpdate({ target: appConfig.key, set: { data: { scanned: at }, updatedAt: now } });
+  let n = 0;
+  for (const { order: o, det, completedAt } of found) {
+    // 손으로 이은 주문(주문 번호를 따로 적은 것)일 수 있으면 넣지 않는다: 같은 차의 수리 건이 그 주문 기간에 있음
+    if (o.plateNo && (await roNear(db, o.plateNo, o.requestedAt, completedAt))) continue;
+    const reason = outsideReason(det) || "상품화 앱에서 상품화 완료";
+    const plate = o.plateNo || null;
+    const rows = await db
+      .insert(portalOrder)
+      .values({
+        customerId: cust.id,
+        platform: "techbay",
+        extId: o.hashId,
+        extNo: o.hashId.slice(0, 10),
+        requestedAt: o.requestedAt || null,
+        plateNo: plate,
+        payload: { ...o, source: "completed", outside: { at, reason, completedAt }, live: { status: "completed", label: "상품화 완료", at, readAt: at, doneRead: true } } as unknown as Record<string, unknown>,
+        consultationId: null,
+        createdBy: actorId,
+      })
+      .onConflictDoNothing()
+      .returning({ id: portalOrder.id });
+    if (!rows.length) continue;
+    n++;
+    await writeAudit(db, { actorId, action: "portal.outside", entityType: "portal_order", entityId: o.hashId, after: { plate, reason, completedAt } });
+    const title = `상품화 앱에서만 완료된 주문: ${plate ?? o.hashId} ${o.carName ?? ""} — ${reason}. 우리 앱에 상담·수리 건이 없어 청구하지 않습니다`.replace(/\s+/g, " ");
+    for (const role of ["plant_manager", "owner"] as const) await notifyRole(db, role, title.slice(0, 300), `tb-outside-${o.hashId}`, "/portal-orders?tab=done");
+  }
+  return n;
 }
 
 /**
@@ -909,24 +976,54 @@ export async function portalOrderView(db: Db, by: { consultationId?: string; ord
     : r.o.consultationId
       ? await db.select({ id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.consultationId, r.o.consultationId)).orderBy(desc(repairOrder.createdAt)).limit(1)
       : [];
+  return viewOf(r.o, r.c, ro ?? null);
+}
+
+type RoBrief = { id: string; docNo: string; status: (typeof repairOrder.$inferSelect)["status"] };
+function viewOf(o: typeof portalOrder.$inferSelect, c: typeof customer.$inferSelect, ro: RoBrief | null) {
   const reached = reachedSteps(ro?.status ?? null);
-  const posted = r.o.posted ?? [];
+  const posted = o.posted ?? [];
   return {
-    o: r.o,
-    customerName: r.c.name,
-    platformLabel: PORTALS[r.o.platform as keyof typeof PORTALS] ?? r.o.platform,
-    url: r.c.portalUrl || (r.o.platform === "techbay" ? TECHBAY_DEFAULT_URL : null),
-    note: r.c.portalNote,
-    ro: ro ?? null,
+    o,
+    customerName: c.name,
+    platformLabel: PORTALS[o.platform as keyof typeof PORTALS] ?? o.platform,
+    url: c.portalUrl || (o.platform === "techbay" ? TECHBAY_DEFAULT_URL : null),
+    note: c.portalNote,
+    ro,
     reached,
     posted,
     // 테크베이(대표 결정 2026-12-03 '단추 없애고 상태만'): 그쪽 앱 단계는 상품화접수 → 입고완료 → 상품화 완료뿐이라
     // 작업 시작·수리 완료·출고 '등록함'은 두지 않는다. 남는 일은 상품화접수에서 불러온 건의 입고완료를 보내지 못했을 때뿐
-    todo: r.o.platform === "techbay" ? (isFromRequested(r.o) && reached.includes("intake") && !posted.some((p) => p.step === "intake") ? (["intake"] as PortalStep[]) : []) : reached.filter((s) => !posted.some((p) => p.step === s)),
+    todo: o.platform === "techbay" ? (isFromRequested(o) && reached.includes("intake") && !posted.some((p) => p.step === "intake") ? (["intake"] as PortalStep[]) : []) : reached.filter((s) => !posted.some((p) => p.step === s)),
     /** 상품화접수에서 불러와 입고완료를 이 앱이 보내는 건 */
-    autoIntake: isFromRequested(r.o),
+    autoIntake: isFromRequested(o),
   };
 }
+
+/**
+ * 불러온 주문 목록(최근 먼저). limit 없으면 전부(대표 2026-12-15 "수량을 맞출 것": 상품화 앱 숫자와 같게 100건 한도 없앰).
+ * 줄마다 따로 읽지 않고 업체·수리 건을 한 번에 읽는다
+ */
+export async function portalOrders(db: Db, limit?: number) {
+  const base = db.select({ o: portalOrder, c: customer }).from(portalOrder).innerJoin(customer, eq(customer.id, portalOrder.customerId)).orderBy(desc(portalOrder.createdAt));
+  const rows = limit ? await base.limit(limit) : await base;
+  if (!rows.length) return [];
+  const roIds = [...new Set(rows.map((r) => r.o.repairOrderId).filter((x): x is string => !!x))];
+  const csIds = [...new Set(rows.filter((r) => !r.o.repairOrderId).map((r) => r.o.consultationId).filter((x): x is string => !!x))];
+  const pick = { id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status, consultationId: repairOrder.consultationId, createdAt: repairOrder.createdAt };
+  const byId = new Map((roIds.length ? await db.select(pick).from(repairOrder).where(inArray(repairOrder.id, roIds)) : []).map((r) => [r.id, r]));
+  // 상담마다 가장 늦게 연 수리 건(portalOrderView와 같음)
+  const byCs = new Map<string, (typeof byId extends Map<string, infer V> ? V : never)>();
+  for (const r of csIds.length ? await db.select(pick).from(repairOrder).where(inArray(repairOrder.consultationId, csIds)) : []) {
+    const had = byCs.get(r.consultationId!);
+    if (!had || r.createdAt > had.createdAt) byCs.set(r.consultationId!, r);
+  }
+  return rows.map(({ o, c }) => {
+    const ro = o.repairOrderId ? byId.get(o.repairOrderId) : o.consultationId ? byCs.get(o.consultationId) : undefined;
+    return viewOf(o, c, ro ? { id: ro.id, docNo: ro.docNo, status: ro.status } : null);
+  });
+}
+
 
 /** 수리 건·상담 카드 머리에 보일 그쪽 앱과의 연결 상태 */
 export async function portalLinkStatus(db: Db, platform: string) {
@@ -938,15 +1035,6 @@ export async function portalLinkStatus(db: Db, platform: string) {
 export type PortalLink = Awaited<ReturnType<typeof portalLinkStatus>>;
 
 /** 주문 앱 목록(최근): 불러온·이은 주문과 남은 등록 */
-export async function portalOrders(db: Db, limit = 100) {
-  const rows = await db.select({ id: portalOrder.id }).from(portalOrder).orderBy(desc(portalOrder.createdAt)).limit(limit);
-  const out = [];
-  for (const r of rows) {
-    const v = await portalOrderView(db, { orderId: r.id });
-    if (v) out.push(v);
-  }
-  return out;
-}
 
 /** 내 할 일: 그쪽 앱에 등록할 진행 상태 */
 export async function portalTodos(db: Db, actor: Actor) {

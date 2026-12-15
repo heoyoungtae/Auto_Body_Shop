@@ -29,6 +29,9 @@ import { RefreshStates } from "./refresh-states";
 type Q = { customer?: string; tab?: string; load?: string; src?: string; error?: string; notice?: string };
 
 /** 단계별 목록(대표 2026-12-07 "상품화 접수된/입고완료된/상품화 완료된 주문으로 나누기") */
+/** 상품화 앱에서만 끝난 주문 표시(payload.outside) */
+const outsideOf = (o: { payload: unknown }) => ((o.payload as { outside?: { reason: string } } | null)?.outside ?? null);
+
 const TABS = { wait: "상품화접수", in: "입고완료", done: "상품화 완료" } as const;
 type Tab = keyof typeof TABS;
 const isTab = (s: string | undefined): s is Tab => !!s && s in TABS;
@@ -112,7 +115,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   const nrTag = (t: string | undefined) => (t ? <span title={`최근 수리 없이 출고한 차: ${t}`} className="ml-1 rounded bg-[var(--surface-2)] px-1 text-xs font-normal text-[var(--muted)]">수리 안 함</span> : null);
   const reMark = (t: string | undefined) => (t ? <span title={`부품대기 재입고일 수 있음: ${t}. 작업 내용 확인 화면에서 '이어 받기'`} className="ml-1 rounded bg-[var(--accent-soft)] px-1 text-xs font-normal text-[var(--accent)]">재입고?</span> : null);
   const rwMark = (t: string | null | undefined) => (t ? <span title={`재접수(보증 재작업)일 수 있음: ${t}`} className="ml-1 rounded bg-[var(--warn-soft)] px-1 text-xs font-normal text-[var(--warn)]">재접수?</span> : null);
-  const counts: Record<Tab, number> = { wait: fresh.length + byTab.wait.length, in: byTab.in.length, done: byTab.done.length };
+  // 숫자는 상품화 앱 탭과 같은 범위(대표 2026-12-15 "수량을 맞출 것"): 입고완료에는 아직 안 불러온 놓친 건도 센다
+  const counts: Record<Tab, number> = { wait: fresh.length + byTab.wait.length, in: byTab.in.length + missed.length, done: byTab.done.length };
   // 처음 여는 목록: 입고할 접수 건이 있으면 상품화접수, 없으면 입고완료
   const tab: Tab = isTab(q.tab) ? q.tab : counts.wait ? "wait" : "in";
   // 입고완료 목록은 RO 번호 큰 것부터, 상품화 완료도 같다
@@ -236,7 +240,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     className={`-mb-px border-b-2 px-3 py-1.5 ${t === tab ? "border-[var(--accent)] font-semibold text-[var(--text)]" : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"}`}
                   >
                     {TABS[t]} {counts[t]}
-                    {t === "in" && missed.length > 0 && <span className="ml-1 text-xs text-[var(--warn)]">+놓친 {missed.length}</span>}
+                    {t === "in" && missed.length > 0 && <span className="ml-1 text-xs text-[var(--warn)]">(놓친 {missed.length} 포함)</span>}
                   </Link>
                 ))}
                 {techbayCusts.length > 1 && (
@@ -423,7 +427,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                         <tbody className="divide-y divide-[var(--line)]">
                           {rows.map((o) => {
                             const live = liveOf(o.o);
-                            const q = [seoulDateTime(o.o.createdAt.toISOString()).slice(5), o.o.plateNo, carOf(o.o.payload), o.customerName, o.o.extNo ?? o.o.extId, o.ro?.docNo ?? "상담 입고 전", live?.label].filter(Boolean).join(" ");
+                            const q = [seoulDateTime(o.o.createdAt.toISOString()).slice(5), o.o.plateNo, carOf(o.o.payload), o.customerName, o.o.extNo ?? o.o.extId, o.ro?.docNo ?? (outsideOf(o.o) ? `상품화 앱에서만 완료 ${outsideOf(o.o)!.reason}` : "상담 입고 전"), live?.label].filter(Boolean).join(" ");
                             return (
                               <tr key={o.o.id} data-q={q}>
                                 {/* 대표 2026-12-05 "불러온 일시를 앞에" */}
@@ -439,11 +443,16 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                     <Link href={`/repairs/${o.ro.id}#portal`} className="text-[var(--accent)] hover:underline">
                                       {o.ro.docNo}
                                     </Link>
+                                  ) : o.o.consultationId ? (
+                                    <Link href={`/consults/${o.o.consultationId}`} className="text-[var(--accent)] hover:underline">
+                                      상담(입고 전)
+                                    </Link>
                                   ) : (
-                                    o.o.consultationId && (
-                                      <Link href={`/consults/${o.o.consultationId}`} className="text-[var(--accent)] hover:underline">
-                                        상담(입고 전)
-                                      </Link>
+                                    outsideOf(o.o) && (
+                                      // 우리 앱을 거치지 않고 상품화 앱에서만 끝난 주문(대표 2026-12-15): 입고 기록이 없어 청구하지 않음
+                                      <span className="text-[13px] text-[var(--warn)]" title={`${outsideOf(o.o)!.reason} · 우리 앱에 상담·수리 건이 없어 청구하지 않습니다`}>
+                                        상품화 앱에서만 완료
+                                      </span>
                                     )
                                   )}
                                 </td>
