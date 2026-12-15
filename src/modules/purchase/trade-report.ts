@@ -3,19 +3,21 @@
 // 2) 확인: 날짜별 합계가 업체 장부와 맞는지, 품명마다 우리 품목(같은 품목·새 품목)과 구분·계정·관리 방식을 고른다
 // 3) 넣기: 새 품목 등록 → 날짜마다 발주서 한 장(그 날짜 번호) → 그 날짜로 승인·발주·입고 검수까지 끝낸 것으로 → 채무(외상매입금 등)는 입고일 기준
 // 지난 일을 적는 것이라 승인 요청·발주 알림·입고 알림은 보내지 않는다. 같은 업체·같은 날짜를 이미 넣었으면 그날은 건너뛴다(다시 올려도 두 번 안 생김).
+// 이미 지출 결의로 낸 날짜(대표 2026-12-15 "이미 지출결의가 있었던 것을 걸러내야"): 같은 업체(또는 받는 이 이름)의 결의를 찾아
+// 날짜마다 '넣기(낼 돈 생김) / 품목·입고만(그 결의로 냄, 낼 돈 안 만듦) / 건너뜀'을 고른다. 금액·날짜가 맞는 결의는 미리 골라 둔다.
 import { and, eq, inArray, like, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { purchaseLine, purchaseOrder, stockItem, supplier, supplierPrice } from "@/db/schema";
+import { approvalDoc, expense, purchaseLine, purchaseOrder, stockItem, supplier, supplierPrice } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { readSheet, SheetError, sheetFormat, sheetHasMacro } from "@/modules/bank/sheet-read";
-import { EXP_CATEGORIES, isExpCategory } from "@/modules/money/rules";
+import { EXP_CATEGORIES, expStatus, isExpCategory } from "@/modules/money/rules";
 import { syncPayables } from "@/modules/money/payable";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { loadPolicy } from "@/modules/platform/policy";
 import { readStored, storeFile } from "@/modules/platform/storage";
-import { seoulDate } from "@/modules/platform/time";
+import { addDays, seoulDate } from "@/modules/platform/time";
 import { loadMoneyBasis } from "./money-basis-store";
 import { createOrder, receiveOrder } from "./order";
 import { matchLines, normName } from "./quote-rules";
@@ -85,7 +87,8 @@ export type TradeItemRow = {
   unit: string;
 };
 
-export type TradeDayRow = { date: string; lines: number; supply: number; vat: number; total: number; readTotalWon: number | null; doneNo: string | null };
+/** action: add 넣기(낼 돈 생김) · skip 건너뜀 · 그 밖은 이미 낸 지출 결의 id(품목·입고만) */
+export type TradeDayRow = { date: string; lines: number; supply: number; vat: number; total: number; readTotalWon: number | null; doneNo: string | null; action: string };
 
 /** 확인 화면 */
 export async function previewTradeReport(db: Db, path: string, supplierId: string | null, now = new Date()) {
@@ -131,8 +134,45 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
   const sameName = new Map(items.map((i) => [i.id, i.name]));
   for (const r of rows) if (r.itemId) r.candidates = [{ id: r.itemId, name: sameName.get(r.itemId) ?? r.name }, ...r.candidates.filter((c) => c.id !== r.itemId)];
   const done = sup ? await doneDays(db, sup.id) : new Map<string, string>();
-  const days: TradeDayRow[] = read.days.map((d) => ({ date: d.date, lines: d.lines.length, ...dayTotals(d), readTotalWon: d.readTotalWon, doneNo: done.get(d.date) ?? null }));
-  return { read, supplier: sup, items: rows, days };
+  const days: TradeDayRow[] = read.days.map((d) => ({ date: d.date, lines: d.lines.length, ...dayTotals(d), readTotalWon: d.readTotalWon, doneNo: done.get(d.date) ?? null, action: "add" }));
+  const expenses = sup && read.days.length ? await paidExpenses(db, sup, read.days[0].date, read.days[read.days.length - 1].date) : [];
+  // 금액이 같고(10원 안) 날짜가 가까운(15일 안) 결의는 그 날짜에 미리 골라 둔다. 한 결의는 한 날짜에만
+  const used = new Set<string>();
+  for (const d of days) {
+    if (d.doneNo) continue;
+    const hit = expenses
+      .filter((e) => !used.has(e.id) && Math.abs(e.amountWon - d.total) <= 10 && Math.abs(dayDiff(e.on, d.date)) <= 15)
+      .sort((a, b) => Math.abs(dayDiff(a.on, d.date)) - Math.abs(dayDiff(b.on, d.date)))[0];
+    if (hit) {
+      d.action = hit.id;
+      used.add(hit.id);
+    }
+  }
+  return { read, supplier: sup, items: rows, days, expenses };
+}
+
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000);
+
+export type PaidExpense = { id: string; docNo: string; on: string; amountWon: number; purpose: string; payeeName: string; status: string };
+
+/**
+ * 이 업체로 이미 쓴 지출 결의(발주서·지급 결의가 아닌 결의서 자체가 근거인 것). 업체가 이어져 있거나 받는 이 이름이 같은 것.
+ * 기간: 첫 날짜 15일 전 ~ 끝 날짜 45일 뒤(증빙 날짜, 없으면 결의한 날). 취소·반려는 뺀다
+ */
+async function paidExpenses(db: Db, sup: { id: string; name: string }, from: string, to: string): Promise<PaidExpense[]> {
+  const rows = await db
+    .select({ e: expense, docStatus: approvalDoc.status })
+    .from(expense)
+    .innerJoin(approvalDoc, eq(approvalDoc.id, expense.approvalDocId))
+    .where(eq(expense.sourceKind, "none"));
+  const name = normName(sup.name);
+  const lo = addDays(from, -15);
+  const hi = addDays(to, 45);
+  return rows
+    .map(({ e, docStatus }) => ({ e, st: expStatus(docStatus, e.paidAt, e.cancelledAt), on: e.evidenceOn ?? seoulDate(e.createdAt) }))
+    .filter(({ e, st, on }) => st !== "cancelled" && st !== "rejected" && (e.supplierId === sup.id || (!!name && normName(e.payeeName).includes(name))) && on >= lo && on <= hi)
+    .sort((a, b) => a.on.localeCompare(b.on))
+    .map(({ e, st, on }) => ({ id: e.id, docNo: e.docNo, on, amountWon: e.amountWon, purpose: e.purpose, payeeName: e.payeeName, status: st }));
 }
 
 /** 이 업체로 이미 넣은 날짜 → 발주서 번호 */
@@ -152,15 +192,31 @@ async function doneDays(db: Db, supplierId: string) {
 export type TradeChoice = { key: string; itemId: string; name: string; kind: string; expCategory: string; trackMode: string; unit: string };
 
 /** 넣기. 돌려주는 값: 새 품목 수·만든 발주서 번호·건너뛴 날짜 */
-export async function commitTradeReport(db: Db, actor: Actor, input: { path: string; supplierId: string; choices: TradeChoice[] }, now = new Date()) {
+export async function commitTradeReport(db: Db, actor: Actor, input: { path: string; supplierId: string; choices: TradeChoice[]; dayActions?: Record<string, string> }, now = new Date()) {
   mustOwner(actor);
   const read = await readKept(input.path);
   const [sup] = input.supplierId ? await db.select().from(supplier).where(eq(supplier.id, input.supplierId)) : [];
   if (!sup) throw new TradeError("매입 업체를 골라 주세요. 없으면 협력업체에서 먼저 등록합니다");
   if (sup.status === "stopped" || sup.status === "rejected") throw new TradeError(`${sup.name}은(는) 거래하지 않는 업체입니다`);
   const byKey = new Map(input.choices.map((c) => [c.key, c]));
+  const done = await doneDays(db, sup.id);
+  // 날짜마다 처리: 넣기 · 건너뜀 · 이미 낸 지출 결의(품목·입고만)
+  const actOf = (date: string) => input.dayActions?.[date] || "add";
+  const expIds = [...new Set(read.days.map((d) => actOf(d.date)).filter((a) => a !== "add" && a !== "skip"))];
+  const exps = new Map<string, PaidExpense>();
+  if (expIds.length) {
+    const cands = read.days.length ? await paidExpenses(db, sup, read.days[0].date, read.days[read.days.length - 1].date) : [];
+    for (const id of expIds) {
+      const e = cands.find((c) => c.id === id);
+      if (!e) throw new TradeError("고른 지출 결의를 찾을 수 없습니다(취소·반려했거나 다른 업체 결의). 화면을 새로 열어 다시 골라 주세요");
+      exps.set(id, e);
+    }
+  }
+  const todo = read.days.filter((d) => !done.has(d.date) && actOf(d.date) !== "skip");
+  if (!todo.length) throw new TradeError(done.size ? `넣을 날짜가 없습니다. 이미 넣은 날짜: ${[...done.values()].join(", ")}` : "넣을 날짜가 없습니다. 모두 '건너뜀'입니다");
+  // 품목은 넣을 날짜에 나온 품명만
   const firstDate = new Map<string, { date: string; unitWon: number }>();
-  for (const d of read.days) for (const l of d.lines) if (!firstDate.has(normName(l.name))) firstDate.set(normName(l.name), { date: d.date, unitWon: l.unitWon });
+  for (const d of todo) for (const l of d.lines) if (!firstDate.has(normName(l.name))) firstDate.set(normName(l.name), { date: d.date, unitWon: l.unitWon });
 
   // 줄 검사(아무것도 만들기 전에)
   const pickIds = input.choices.filter((c) => c.itemId && c.itemId !== "new").map((c) => c.itemId);
@@ -182,10 +238,6 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
       if (!(STOCK_UNITS as readonly string[]).includes(c.unit)) throw new TradeError(`${at}: 단위를 골라 주세요`);
     }
   }
-
-  const done = await doneDays(db, sup.id);
-  const todo = read.days.filter((d) => !done.has(d.date));
-  if (!todo.length) throw new TradeError(`이 파일의 날짜는 모두 이미 넣었습니다(${[...done.values()].join(", ")})`);
 
   // 1) 새 품목: 처음 산 날짜로 등록(단가는 그날 단가, 부가세 별도)
   const itemOf = new Map<string, string>();
@@ -216,27 +268,30 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
   // 2) 날짜마다 발주서 한 장 → 그 날짜로 승인·발주·입고(알림 없이)
   const checks = (await loadMoneyBasis(db)).receipt.map((r) => r.key);
   const made: string[] = [];
+  const paidNos: string[] = [];
   for (const d of todo) {
     const at = dayAt(d.date);
+    const paid = exps.get(actOf(d.date)) ?? null;
     const id = await createOrder(
       db,
       actor,
-      { kind: "stock", supplierId: sup.id, dueOn: d.date, note: noteOf(d.date), lines: d.lines.map((l) => ({ name: l.name, qty: l.qty, unitWon: l.unitWon, stockItemId: itemOf.get(normName(l.name))!, note: l.free ? "서비스(무상)" : undefined })) },
+      { kind: "stock", supplierId: sup.id, dueOn: d.date, note: noteOf(d.date) + (paid ? `\n지출 결의 ${paid.docNo}(${paid.on} ${paid.amountWon.toLocaleString("ko-KR")}원)로 이미 냄 — 낼 돈 안 만듦` : ""), lines: d.lines.map((l) => ({ name: l.name, qty: l.qty, unitWon: l.unitWon, stockItemId: itemOf.get(normName(l.name))!, note: l.free ? "서비스(무상)" : undefined })) },
       at,
     );
     await db
       .update(purchaseOrder)
-      .set({ status: "sent", approverRole: "owner", submittedAt: at, approvedBy: actor.id, approvedAt: at, sentAt: at, sentBy: actor.id, sentVia: "visit", updatedAt: at })
+      .set({ status: "sent", approverRole: "owner", submittedAt: at, approvedBy: actor.id, approvedAt: at, sentAt: at, sentBy: actor.id, sentVia: "visit", paidByExpenseId: paid?.id ?? null, updatedAt: at })
       .where(eq(purchaseOrder.id, id));
     const lines = await db.select({ id: purchaseLine.id, qty: purchaseLine.qty }).from(purchaseLine).where(eq(purchaseLine.orderId, id));
     await receiveOrder(db, actor, id, { lines: lines.map((l) => ({ lineId: l.id, ok: l.qty, bad: 0 })), checks, badNote: "", needNc: false }, at);
     const [o] = await db.select({ docNo: purchaseOrder.docNo }).from(purchaseOrder).where(eq(purchaseOrder.id, id));
     made.push(o.docNo);
+    if (paid) paidNos.push(`${o.docNo}→${paid.docNo}`);
   }
   // 3) 채무: 입고일 기준(마감한 달이면 오늘), 업체 결제 조건대로 지급 예정일
   await syncPayables(db, now);
-  await writeAudit(db, { actorId: actor.id, action: "purchase.trade_import", entityType: "purchase_order", entityId: made.join(", "), after: { supplier: sup.name, days: todo.map((d) => d.date), added, skipped: [...done.keys()] } });
-  return { added, made, skippedDays: read.days.filter((d) => done.has(d.date)).map((d) => d.date) };
+  await writeAudit(db, { actorId: actor.id, action: "purchase.trade_import", entityType: "purchase_order", entityId: made.join(", "), after: { supplier: sup.name, days: todo.map((d) => d.date), added, skipped: [...done.keys()], paidByExpense: paidNos } });
+  return { added, made, paidNos, doneDays: read.days.filter((d) => done.has(d.date)).map((d) => d.date), skippedDays: read.days.filter((d) => !done.has(d.date) && actOf(d.date) === "skip").map((d) => d.date) };
 }
 
 /** 계정 고르기 칸 */

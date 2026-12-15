@@ -39,8 +39,17 @@ export async function commitTradeAction(form: FormData) {
   }));
   let msg = "";
   try {
-    const r = await commitTradeReport(await getDb(), user, { path, supplierId: s("supplierId"), choices });
-    msg = `새 품목 ${r.added}개 등록, 발주서 ${r.made.length}장(${r.made.join(", ")})을 그 날짜로 입고까지 넣었습니다${r.skippedDays.length ? ` · 이미 넣은 ${r.skippedDays.join(", ")}은 건너뜀` : ""}`;
+    const dayActions: Record<string, string> = {};
+    for (const [k, v] of form.entries()) if (k.startsWith("act_") && typeof v === "string") dayActions[k.slice(4)] = v;
+    const r = await commitTradeReport(await getDb(), user, { path, supplierId: s("supplierId"), choices, dayActions });
+    msg = [
+      `새 품목 ${r.added}개 등록, 발주서 ${r.made.length}장(${r.made.join(", ")})을 그 날짜로 입고까지 넣었습니다`,
+      r.paidNos.length ? `이미 지출 결의로 낸 ${r.paidNos.length}장은 낼 돈을 만들지 않았습니다(${r.paidNos.join(", ")})` : "",
+      r.skippedDays.length ? `건너뛴 날짜 ${r.skippedDays.join(", ")}` : "",
+      r.doneDays.length ? `이미 넣은 날짜 ${r.doneDays.join(", ")}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
   } catch (e) {
     redirect(errorUrl(back(path, s("supplierId")), userMessage(e)));
   }

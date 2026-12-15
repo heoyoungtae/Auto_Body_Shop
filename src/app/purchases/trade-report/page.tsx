@@ -43,7 +43,8 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
       </span>
     </th>
   );
-  const todoDays = pv?.days.filter((d) => !d.doneNo) ?? [];
+  const todoDays = pv?.days.filter((d) => !d.doneNo && d.action !== "skip") ?? [];
+  const paidDays = todoDays.filter((d) => d.action !== "add").length;
   const sum = todoDays.reduce((a, d) => ({ supply: a.supply + d.supply, vat: a.vat + d.vat, total: a.total + d.total }), { supply: 0, vat: 0, total: 0 });
   const allSupply = pv?.days.reduce((a, d) => a + d.supply, 0) ?? 0;
   return (
@@ -83,6 +84,7 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                   <th className="py-1.5 pr-2 text-right font-medium">부가세</th>
                   <th className="py-1.5 pr-2 text-right font-medium">합계</th>
                   <th className="py-1.5 pr-2 font-medium">업체 장부와</th>
+                  {head("trd.dayAction", "처리")}
                 </tr>
               </thead>
               <tbody>
@@ -104,6 +106,19 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                         <Badge tone="warn">장부 {won(d.readTotalWon)}원</Badge>
                       )}
                     </td>
+                    <td className="py-1.5 pr-2">
+                      {!d.doneNo && (
+                        <select data-assist="grid" name={`act_${d.date}`} aria-label={`${d.date} 처리`} defaultValue={d.action} className={box}>
+                          <option value="add">넣기(낼 돈 생김)</option>
+                          {pv.expenses.map((e) => (
+                            <option key={e.id} value={e.id}>
+                              품목·입고만 — {e.docNo} {e.on.slice(5)} {won(e.amountWon)}원로 이미 냄
+                            </option>
+                          ))}
+                          <option value="skip">건너뜀(넣지 않음)</option>
+                        </select>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 <tr className="border-t border-[var(--line-strong)] font-medium">
@@ -112,7 +127,7 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                   <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.supply)}</td>
                   <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.vat)}</td>
                   <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.total)}</td>
-                  <td className="py-1.5 pr-2">
+                  <td className="py-1.5 pr-2" colSpan={2}>
                     {pv.read.readSupplyWon != null && (pv.read.readSupplyWon === allSupply ? <Badge tone="ok">출고금액계 맞음</Badge> : <Badge tone="warn">출고금액계 {won(pv.read.readSupplyWon)}원</Badge>)}
                   </td>
                 </tr>
@@ -120,6 +135,47 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
             </table>
             {pv.read.skipped > 0 && <p className="mt-2 text-xs text-[var(--warn)]">반품·수량 없는 줄 {pv.read.skipped}개는 읽지 않았습니다.</p>}
           </Card>
+          {pv.supplier && (
+            <Card title={`이미 쓴 지출 결의 ${pv.expenses.length}건`} help={{ kind: "panel", id: "purchase.tradeExpenses" }}>
+              {pv.expenses.length ? (
+                <table className="w-full text-sm">
+                  <thead className="text-left text-xs text-[var(--muted)]">
+                    <tr>
+                      <th className="py-1.5 pr-2 font-medium">결의</th>
+                      <th className="py-1.5 pr-2 font-medium">날짜</th>
+                      <th className="py-1.5 pr-2 text-right font-medium">금액</th>
+                      <th className="py-1.5 pr-2 font-medium">내용</th>
+                      <th className="py-1.5 pr-2 font-medium">고른 날짜</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pv.expenses.map((e) => {
+                      const on = pv.days.filter((d) => d.action === e.id);
+                      return (
+                        <tr key={e.id} className="border-t border-[var(--line)]">
+                          <td className="py-1.5 pr-2">
+                            <Link href={`/money/expenses/${e.id}`} className="text-[var(--accent)]">
+                              {e.docNo}
+                            </Link>
+                          </td>
+                          <td className="py-1.5 pr-2">{e.on}</td>
+                          <td className="py-1.5 pr-2 text-right tabular-nums">{won(e.amountWon)}</td>
+                          <td className="py-1.5 pr-2">
+                            {e.payeeName} · {e.purpose}
+                          </td>
+                          <td className="py-1.5 pr-2">{on.length ? on.map((d) => d.date.slice(5)).join(", ") : <span className="text-xs text-[var(--warn)]">맞는 날짜 없음 · 처리 칸에서 고르세요</span>}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-sm text-[var(--muted)]">
+                  이 업체({pv.supplier.name})로 이 기간에 쓴 지출 결의가 없습니다. 모든 날짜를 넣으면 낼 돈이 생깁니다.
+                </p>
+              )}
+            </Card>
+          )}
           <Card title={`품명 ${pv.items.length}개`} help={{ kind: "panel", id: "purchase.tradeItems" }} wide>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -200,7 +256,7 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
             </div>
           </Card>
           <div className="flex flex-wrap items-center gap-3">
-            <SubmitButton>{todoDays.length ? `넣기: 발주서 ${todoDays.length}장 · 입고까지` : "넣을 날짜 없음"}</SubmitButton>
+            <SubmitButton>{todoDays.length ? `넣기: 발주서 ${todoDays.length}장 · 입고까지${paidDays ? ` (그중 ${paidDays}장은 낼 돈 없이)` : ""}` : "넣을 날짜 없음"}</SubmitButton>
             <Link href="/purchases/trade-report" className="text-sm text-[var(--accent)]">
               다른 파일 올리기
             </Link>
