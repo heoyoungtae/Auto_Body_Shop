@@ -668,6 +668,12 @@ table,
 .car-map .cm-hi { fill: var(--car-hover); }
 .car-map .cm-art { opacity: var(--car-line-op); pointer-events: none; }
 .car-map .cm-ink { flood-color: var(--car-ink); }
+/* 차 색 칠하기(대표 2026-12-16, 설정 repair.map_car_color → <html data-car-paint>). 차체 밑그림·유리/라이트 덮개는 칠할 때만 */
+.car-map .cm-under, .car-map .cm-mask { display: none; }
+html[data-car-paint] .car-map[data-paint] .cm-paint { --car-body: var(--paint-body); --car-ink: var(--paint-ink); --car-line-op: 1; }
+html[data-car-paint] .car-map[data-paint] .cm-under, html[data-car-paint] .car-map[data-paint] .cm-mask { display: inline; }
+html[data-car-paint] .print-light .car-map[data-paint] .cm-paint { --car-body: #ffffff; --car-ink: #000000; --car-line-op: 0.9; }
+html[data-car-paint] .print-light .car-map[data-paint] .cm-under, html[data-car-paint] .print-light .car-map[data-paint] .cm-mask { display: none; }
 /* 인쇄 쪽(손상 부위도): 어두운 화면에서도 흰 종이 색으로 */
 .print-light { --car-body: #ffffff; --car-glass: #e4eef7; --car-lamp: #fdf6e3; --car-tail: #fbe1dd; --car-grille: #eceff2; --car-tire: #e6e9ec; --car-ink: #000000; --car-line-op: 0.9; --fg: #000; --muted: #444; --surface: #ffffff; --bg: #ffffff; --line: #e3e6ea; --line-strong: #c9ced5; }
 @media print { .print-page { break-before: page; } }

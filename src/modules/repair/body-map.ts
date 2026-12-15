@@ -249,11 +249,15 @@ export const ATTACH_OPTIONS = ["spoiler", "side_step", "roof_rack", "sunroof"];
 /** 그림에 그리지 않는 부착물은 그림 위에 이름표로 알린다 */
 export const ATTACH_LABEL: Record<string, string> = { spoiler: "스포일러", side_step: "사이드 스텝", roof_rack: "루프랙", sunroof: "선루프" };
 /** 차 그림에 넘기는 차량 모양: 차형 + 부착물 */
-export type CarLook = { body: BodyType; attach: string[] };
-export const carOf = (v: { bodyType?: string | null; model?: string | null; maker?: string | null; options?: string[] | null } | null | undefined): CarLook => ({
-  body: bodyOf(v),
-  attach: (v?.options ?? []).filter((o) => ATTACH_OPTIONS.includes(o)),
-});
+export type CarLook = { body: BodyType; attach: string[]; /** 차 색(#RRGGBB, 차량 정보 색 값의 첫 색). 설정 repair.map_car_color 가 켜져 있으면 차체를 이 색으로 */ color?: string };
+export const carOf = (v: { bodyType?: string | null; model?: string | null; maker?: string | null; options?: string[] | null; colorHex?: unknown } | null | undefined): CarLook => {
+  const hex = Array.isArray(v?.colorHex) ? v.colorHex[0] : null;
+  return {
+    body: bodyOf(v),
+    attach: (v?.options ?? []).filter((o) => ATTACH_OPTIONS.includes(o)),
+    ...(typeof hex === "string" && /^#[0-9A-Fa-f]{6}$/.test(hex) ? { color: hex.toUpperCase() } : {}),
+  };
+};
 
 /** 부위 구역 하나. d=경계(실루엣으로 잘림), box=3×3 칸을 나누는 사각형[x,y,w,h], clip=false 면 실루엣 밖으로 나오는 것(미러·바퀴), look=칠 모양(유리·램프·그릴) */
 export type Shape = { part: string; d: string; box: [number, number, number, number]; clip?: boolean; look?: "glass" | "lamp" | "tail" | "grille"; /** 번호 기호 자리(면 좌표). 필러는 도어 선 위(대표 2026-12-03), 없으면 칸 가운데 */ pin?: [number, number]; /** 칸 가운데가 바퀴 위·부위 밖인 칸의 번호 자리(칸 번호 → [x,y], 대표 2026-12-04) */ anchor?: Record<string, [number, number]>; /** 탈부착 부품을 오려 낸 정확한 모양(앞·뒷모습 범퍼·그릴·램프·트렁크, car-art-cuts.ts) */ cut?: string };
