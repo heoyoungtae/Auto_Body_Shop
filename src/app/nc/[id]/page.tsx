@@ -15,6 +15,8 @@ import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { PhotoStrip } from "../../photo-strip";
+import { reworkNcFacts } from "@/modules/quality/nc-rework";
+import { ReworkFacts } from "./rework-facts";
 import { ncAction, removeNcPhotoAction, uploadNcPhotoAction } from "../actions";
 
 const STEPS: NcStatus[] = ["open", "planned", "done", "closed"];
@@ -50,6 +52,8 @@ export default async function NcPage({ params, searchParams }: { params: Promise
   const pol = await loadPolicy(await getDb());
   const users = handler ? await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true)).orderBy(appUser.name) : [];
   const href = refHref(n.refType, n.refId);
+  // 업체 재접수 불량: 실제 기록으로 모은 근거(대표 2026-12-15)
+  const facts = n.source === "rework" && n.refType === "repair_order" && n.refId ? await reworkNcFacts(db, n.refId).catch(() => null) : null;
   const effectOk = n.status === "done" && n.effectOn && n.recurred === false;
   const row = (k: string, v: React.ReactNode) => (
     <div className="flex gap-2 py-1">
@@ -82,6 +86,7 @@ export default async function NcPage({ params, searchParams }: { params: Promise
         ))}
       </ol>
       <div className="grid gap-4 xl:grid-cols-2">
+        {facts && <ReworkFacts f={facts} />}
         <Card title="발생 내용" help={{ kind: "panel", id: "nc.issue" }}>
           <dl className="text-sm">
             {row("관련 건", href ? <Link href={href} className="text-[var(--accent)]">{n.refLabel}</Link> : n.refLabel)}

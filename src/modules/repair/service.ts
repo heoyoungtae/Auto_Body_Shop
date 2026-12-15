@@ -89,6 +89,11 @@ export async function startRepair(db: Db, actorId: string, consultationId: strin
       if (!(e instanceof UserError)) throw e;
     });
   }
+  // 업체 재접수 불량(메모 '불량N')이면 부적합 대책 보고서를 만든다(대표 2026-12-15). 보증 재작업이면 setRework 에서 이미 만듦
+  const { ensureReworkNc } = await import("@/modules/quality/nc-rework");
+  await ensureReworkNc(db, made.id, { actorId, now }).catch((e) => {
+    if (!(e instanceof UserError)) throw e;
+  });
   return made;
 }
 

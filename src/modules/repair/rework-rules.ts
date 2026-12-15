@@ -47,6 +47,12 @@ export type ReworkConfig = {
   defects: string[];
   /** 흠 종류마다 그 흠으로 볼 낱말(메모 '사유N' 글에서 흠 종류를 짐작, 대표 2026-12-10) */
   defectWords: Record<string, string[]>;
+  /** 부적합 대책 보고서(F-Q-10) 자동 만들기(대표 2026-12-15) */
+  nc: boolean;
+  /** 보증 재작업으로 정하기 전이라도 주문 메모에 '불량N'이 있으면 만든다 */
+  ncMemo: boolean;
+  /** 자동으로 만든 보고서의 처리 기한(일) */
+  ncDueDays: number;
 };
 
 export const DEFAULT_REWORK_CONFIG: ReworkConfig = {
@@ -64,6 +70,9 @@ export const DEFAULT_REWORK_CONFIG: ReworkConfig = {
     "샌딩·퍼티 자국": ["샌딩", "퍼티", "연마"],
     "들뜸·벗겨짐": ["들뜸", "들떠", "벗겨", "박리", "기포"],
   },
+  nc: true,
+  ncMemo: true,
+  ncDueDays: 7,
 };
 
 const words = (x: unknown, max: number) =>
@@ -77,6 +86,9 @@ export function cleanReworkConfig(x: unknown): ReworkConfig {
     words: words(o.words, 40) ?? DEFAULT_REWORK_CONFIG.words,
     defects: words(o.defects, 30) ?? DEFAULT_REWORK_CONFIG.defects,
     defectWords: defectWordsOf(o.defectWords) ?? DEFAULT_REWORK_CONFIG.defectWords,
+    nc: typeof o.nc === "boolean" ? o.nc : DEFAULT_REWORK_CONFIG.nc,
+    ncMemo: typeof o.ncMemo === "boolean" ? o.ncMemo : DEFAULT_REWORK_CONFIG.ncMemo,
+    ncDueDays: Number.isInteger(o.ncDueDays) && (o.ncDueDays as number) >= 1 && (o.ncDueDays as number) <= 60 ? (o.ncDueDays as number) : DEFAULT_REWORK_CONFIG.ncDueDays,
   };
 }
 

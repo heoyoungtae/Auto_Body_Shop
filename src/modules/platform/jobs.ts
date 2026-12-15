@@ -53,6 +53,7 @@ export const JOBS: Record<string, JobFn> = {
     const due = await notifyDueConsults(db, now);
     const purged = await purgeUnconsented(db, now);
     const equip = await equipmentDailyAlerts(db, now);
+    const ncRw = await (await import("@/modules/quality/nc-rework")).reworkNcSweep(db, now);
     const nc = await ncDailyAlerts(db, now);
     const cs = await csDailyAlerts(db, now);
     const wage = await syncNextMinWage(db, now);
@@ -74,7 +75,7 @@ export const JOBS: Record<string, JobFn> = {
     const redTag = await redTagDailyAlerts(db, now);
     const bills = await billDailyJob(db, now);
     const comp = await competencyRscDaily(db, now);
-    return `만료 세션 ${removed.length}건 정리 · ${due} · ${purged} · ${equip} · ${nc} · ${cs} · ${wage.message} · ${wi} · ${stock} · ${sch} · ${hol.message} · ${legal} · ${env} · ${goal} · ${tr} · ${law.message} · ${nts} · ${supNts} · ${cbIdle} · ${corr} · ${dayClose} · ${lp} · ${redTag} · ${bills} · ${comp}`;
+    return `만료 세션 ${removed.length}건 정리 · ${due} · ${purged} · ${equip} · 재접수 부적합 소급 ${ncRw.made}장 · ${nc} · ${cs} · ${wage.message} · ${wi} · ${stock} · ${sch} · ${hol.message} · ${legal} · ${env} · ${goal} · ${tr} · ${law.message} · ${nts} · ${supNts} · ${cbIdle} · ${corr} · ${dayClose} · ${lp} · ${redTag} · ${bills} · ${comp}`;
   },
   /** 매일 16:00: 내일 입고 예약 전날 안내(STD-01 7단계), 내 차 수첩 알림(정기검사·보증·소모품·보험), 오늘부터 게시하는 홈페이지 공지 알림 */
   /** 12:00·17:00: 급하지 않은 알림 묶음(간소화 simple.notice_digest, 꺼져 있으면 아무것도 안 함) */

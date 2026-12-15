@@ -26,7 +26,7 @@ async function ncRow(db: Db, id: string) {
 }
 const handler = (a: Actor) => can(a, "nc.handle");
 
-export type NcOpenInput = { source: string; refType?: string; refId?: string; refLabel?: string; content: string; immediate?: string; major?: boolean; occurredAt?: Date };
+export type NcOpenInput = { source: string; refType?: string; refId?: string; refLabel?: string; content: string; immediate?: string; major?: boolean; occurredAt?: Date; /** 처리 기한(일). 없으면 출처별 정책값 */ dueDays?: number; /** 알림 안 보냄(지난 건 소급) */ quiet?: boolean };
 
 /** 발행. 누구나 */
 export async function openNc(db: Db, actor: Actor, input: NcOpenInput, now = new Date()) {
@@ -36,12 +36,12 @@ export async function openNc(db: Db, actor: Actor, input: NcOpenInput, now = new
   return insertNc(db, actor.id, { ...input, source: input.source, content }, now);
 }
 
-async function insertNc(db: Db, actorId: string, input: NcOpenInput & { source: NcSource; content: string }, now: Date) {
+export async function insertNc(db: Db, actorId: string, input: NcOpenInput & { source: NcSource; content: string }, now: Date) {
   const docNo = await nextDocNo(db, "NC", now);
   // 출처별 처리 기한은 정책값(처음 값: 5S 14일·검사 7일·설비 14일)
   const dp = await loadPolicy(db, seoulDate(now));
   const dueKey = DUE_POLICY[input.source];
-  const days = dueKey ? dp[dueKey] : undefined;
+  const days = input.dueDays ?? (dueKey ? dp[dueKey] : undefined);
   const [n] = await db
     .insert(nonconformance)
     .values({
@@ -60,6 +60,10 @@ async function insertNc(db: Db, actorId: string, input: NcOpenInput & { source: 
       updatedAt: now,
     })
     .returning({ id: nonconformance.id });
+  if (input.quiet) {
+    await writeAudit(db, { actorId, action: "nc.open", entityType: "nonconformance", entityId: docNo, after: { source: input.source, ref: input.refLabel } });
+    return { id: n.id, docNo };
+  }
   const pol = await loadPolicy(db);
   const title = `부적합 발행 ${docNo}(${NC_SOURCES[input.source]}): ${input.content.slice(0, 50)} — ${pol["nc.decision_hours"]}시간 안에 처리 결정`;
   await notifyRole(db, "quality", title, `nc-${docNo}`, `/nc/${n.id}`);
@@ -151,7 +155,7 @@ export async function closeNc(db: Db, actor: Actor, id: string, now = new Date()
 }
 
 /** 간소화 '수정으로 끝'에 쓸 수 없는 출처(고객 불만·사고·개인정보·내부심사·법규는 늘 정식 절차) */
-const QUICK_NO: NcSource[] = ["complaint", "accident", "privacy", "audit", "legal"];
+const QUICK_NO: NcSource[] = ["complaint", "rework", "accident", "privacy", "audit", "legal"];
 // 같은 출처가 정해 둔 날수 안에 정해 둔 건수만큼 있으면 정식 절차(원인 분석·효과 확인): 정책값 nc.quick_repeat·nc.quick_repeat_days
 
 /** 이 부적합을 '수정으로 끝'으로 닫을 수 없는 까닭(없으면 null) */
