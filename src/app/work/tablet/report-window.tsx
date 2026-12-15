@@ -69,6 +69,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const [saving, setSaving] = useState(false);
   const [cam, setCam] = useState<string | null>(null);
   const [big, setBig] = useState<{ key: string; i: number } | null>(null);
+  // 사진 메뉴(대표 2026-12-15): 썸네일을 길게 누르면 저장·빼기(빼기는 권한 있는 사람만, 누르면 확인 창 한 번 더)
+  const [menu, setMenu] = useState<{ key: string; i: number } | null>(null);
   // 고른 결과·특이사항을 저장하지 않고 닫으려 하면 '저장할까요?'(대표 2026-12-11)
   const [ask, setAsk] = useState(false);
   const dirtyRef = useRef(false);
@@ -101,6 +103,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   useBackClose(!!dropAsk, () => setDropAsk(null));
   useBackClose(plateAsk, () => !plateBusy && setPlateAsk(false));
   useBackClose(!!big, () => setBig(null));
+  useBackClose(!!menu, () => setMenu(null));
   useBackClose(!!cam, () => setCam(null));
   const loadQc = async () => {
     setQc(null);
@@ -145,10 +148,10 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && !cam && !big && !doneAsk && close();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !cam && !big && !menu && !doneAsk && close();
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [close, cam, big, doneAsk]);
+  }, [close, cam, big, menu, doneAsk]);
 
   /**
    * 다른 차 사진 찾기: 올린 사진을 모아 따로 판독(작업을 기다리게 하지 않음). 서버 액션이 아니라 따로 여는 요청이라 저장·올리기와 겹쳐도 막지 않는다.
@@ -309,6 +312,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const uploading = Object.values(busy).some((v) => v > 0);
   const bigItem = big ? items.find((i) => i.key === big.key) : null;
   const bigMedia = bigItem?.media[big!.i];
+  const menuItem = menu ? items.find((i) => i.key === menu.key) : null;
+  const menuMedia = menuItem?.media[menu!.i];
 
   const photo = rep ? !rep.techbay : false;
   /** 상품화 완료 단추: 테크베이 차, 설정에 체크된 사람(태블릿 = 이름 고른 사람, 휴대폰·작업 보드 = 로그인 본인), 아직 상품화 완료 전. 대표 2026-12-12 태블릿·휴대폰에도 */
@@ -428,6 +433,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               onFiles={(f) => void upload(it.key, f, "gallery")}
               suspect={suspect}
               onOpen={(i) => setBig({ key: it.key, i })}
+              onMenu={(i) => setMenu({ key: it.key, i })}
+              canDrop={canDrop}
             />
           ))}
           {rep?.acc && acc && !photo && <AccRow list={acc} from={rep.acc.from} suggested={rep.acc.suggested} sp={rep.acc.sp} body={rep.acc.body} done={rep.spDone} off={rep.acc.off} locked={!!rep.locked || rep.acc.off} small={phone} onChange={(l) => (setAcc(l), setAccTouched(true))} />}
@@ -657,6 +664,21 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
       {plateAsk && plates.length > 0 && (
         <PlateDialog groups={plates} busy={plateBusy} err={plateErr} plate={plate} locked={!!rep?.locked} to={plateTo} setTo={(ro, k) => setPlateTo((t) => ({ ...t, [ro]: k }))} onDo={(g, a) => void resolvePlates(g, a)} onClose={() => !plateBusy && setPlateAsk(false)} />
       )}
+      {menuItem && menuMedia && (
+        <PhotoMenu
+          m={menuMedia}
+          head={`${menuItem.no != null ? (photo ? `${CIRCLED[menuItem.no - 1] ?? menuItem.no} ` : `요${menuItem.no} `) : ""}${menuItem.content} · ${menu!.i + 1}/${menuItem.media.length}`}
+          sub={(() => {
+            const t = tagOf(menuMedia);
+            const who = menuMedia.src === "sp" ? "상품화 앱에서 받음" : menuMedia.by && names[menuMedia.by] ? names[menuMedia.by] : "";
+            return [t ? `${TAG_NAME[t.stage] ?? STAGES[t.stage]}${t.sure ? "" : "(찍은 시각으로 맞춤)"}` : "", who].filter(Boolean).join(" · ");
+          })()}
+          name={`${plate}_${menuItem.no != null ? `${photo ? "" : "요"}${menuItem.no}_` : ""}${menu!.i + 1}`}
+          drop={canDrop(menuMedia)}
+          onDrop={() => (setMenu(null), setDropAsk({ key: menuItem.key, path: menuMedia.path, far: menuMedia.spId !== undefined }))}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {bigItem && bigMedia && (
         <div className="fixed inset-0 z-[96] flex flex-col bg-black/95" onClick={(e) => (e.stopPropagation(), setBig(null))}>
           <div className="flex items-center gap-2 p-2 text-white" onClick={(e) => e.stopPropagation()}>
@@ -771,6 +793,8 @@ function Item({
   onCam,
   onFiles,
   onOpen,
+  onMenu,
+  canDrop,
   suspect,
 }: {
   it: WorkReportItem;
@@ -789,6 +813,10 @@ function Item({
   onCam: () => void;
   onFiles: (f: File[]) => void;
   onOpen: (i: number) => void;
+  /** 썸네일 길게 누르기·오른쪽 단추·모서리 ✕ = 사진 메뉴(저장·빼기) */
+  onMenu: (i: number) => void;
+  /** 이 사진을 뺄 수 있나(설정 › 작업장 태블릿 '사진 빼기', 잠긴 차는 아무도) */
+  canDrop: (m: WorkReportItem["media"][number]) => boolean;
   suspect?: ReadonlySet<string>;
 }) {
   const pick = useRef<HTMLInputElement>(null);
@@ -833,20 +861,9 @@ function Item({
           </>
         )}
         {busy > 0 && <span className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>올리는 중 {busy}</span>}
-        {it.media.map((m, i) => {
-          // 공정 딱지(대표 2026-12-14): 테크베이 차·일반 차 모두, 사진·동영상 모두
-          const tag = tagOf(m);
-          return (
-            <button key={m.path} type="button" onClick={() => onOpen(i)} className={`relative shrink-0 overflow-hidden bg-black ${small ? "h-[50px] w-16 rounded-md" : "h-[78px] w-[104px] rounded-lg"}`} title={m.src === "sp" ? "상품화 앱에서 받음" : m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined}>
-              {m.kind === "video" ? <span className="grid size-full place-items-center text-[13px] text-white">▶</span> : <img src={`/api/files/${m.path}`} alt="" className="size-full object-cover" loading="lazy" />}
-              {tag && <TagBadge tag={tag} small={small} />}
-              {/* 상품화 완료 뒤라 상품화 앱에 못 간 사진(대표 2026-12-11) */}
-              {m.late && <span className="absolute inset-x-0 bottom-0 bg-[var(--danger)] py-px text-center text-[11px] font-bold text-white">미전송</span>}
-              {/* 다른 차 사진 같음(대표 2026-12-13) */}
-              {suspect?.has(m.path) && <span className="absolute right-1 top-1 rounded px-1 text-[11px] font-bold text-black" style={{ background: "var(--warn)" }} title="다른 차 사진 같음">⚠</span>}
-            </button>
-          );
-        })}
+        {it.media.map((m, i) => (
+          <Thumb key={m.path} m={m} tag={tagOf(m)} small={small} who={m.src === "sp" ? "상품화 앱에서 받음" : m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined} suspect={!!suspect?.has(m.path)} drop={canDrop(m)} onOpen={() => onOpen(i)} onMenu={() => onMenu(i)} />
+        ))}
         {small && warn && <span className="ml-1 shrink-0 text-xs text-[var(--warn)]">{photo ? "⚠ 아직 사진 없음" : "⚠ 골랐는데 사진 없음"}</span>}
         <input ref={pick} type="file" data-assist="upload" accept="image/*,video/*" multiple className="hidden" onChange={(e) => take(e.currentTarget)} />
       </div>
@@ -867,6 +884,117 @@ function Item({
       />
       )}
     </section>
+  );
+}
+
+type Media = WorkReportItem["media"][number];
+/** 길게 누르기로 보는 시간·손가락이 이만큼 움직이면(옆으로 밀기) 취소 */
+const HOLD_MS = 600;
+const HOLD_SLOP = 10;
+
+/**
+ * 사진 줄 썸네일(대표 2026-12-15): 누르면 크게 보기, 길게 누르면(0.6초) 사진 메뉴(저장·빼기).
+ * 누르는 동안 테두리가 차오르고, 옆으로 밀면(사진 줄 넘기기) 취소된다. 브라우저 기본 길게 누르기 메뉴(이미지 저장 등)는 막는다.
+ * PC: 마우스 오른쪽 단추 = 사진 메뉴, 빼기 권한이 있으면 마우스를 올렸을 때 모서리에 작은 ✕(누르면 같은 메뉴).
+ */
+function Thumb({ m, tag, small, who, suspect, drop, onOpen, onMenu }: { m: Media; tag: PhotoTag | null; small: boolean; who?: string; suspect: boolean; drop: boolean; onOpen: () => void; onMenu: () => void }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const long = useRef(false);
+  const [hold, setHold] = useState(false);
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    start.current = null;
+    setHold(false);
+  };
+  useEffect(() => stop, []);
+  const fire = () => {
+    stop();
+    long.current = true;
+    navigator.vibrate?.(15);
+    onMenu();
+  };
+  return (
+    <button
+      type="button"
+      data-photo-thumb
+      onPointerDown={(e) => {
+        long.current = false;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        start.current = { x: e.clientX, y: e.clientY };
+        setHold(true);
+        timer.current = setTimeout(fire, HOLD_MS);
+      }}
+      onPointerMove={(e) => {
+        const s0 = start.current;
+        if (s0 && Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > HOLD_SLOP) stop();
+      }}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+      onPointerLeave={stop}
+      onContextMenu={(e) => {
+        // 휴대폰 기본 길게 누르기 메뉴 대신, PC 오른쪽 단추도 같은 사진 메뉴
+        e.preventDefault();
+        if (!long.current) fire();
+      }}
+      onClick={() => {
+        if (long.current) return void (long.current = false);
+        onOpen();
+      }}
+      className={`group relative shrink-0 select-none overflow-hidden bg-black ${small ? "h-[50px] w-16 rounded-md" : "h-[78px] w-[104px] rounded-lg"}`}
+      style={{ WebkitTouchCallout: "none", outline: hold ? "3px solid var(--accent)" : "3px solid transparent", outlineOffset: -3, transition: hold ? `outline-color ${HOLD_MS}ms ease-in` : undefined }}
+      title={who ? `${who} · 길게 누르면 저장${drop ? "·빼기" : ""}` : `길게 누르면 저장${drop ? "·빼기" : ""}`}
+    >
+      {m.kind === "video" ? <span className="grid size-full place-items-center text-[13px] text-white">▶</span> : <img src={`/api/files/${m.path}`} alt="" draggable={false} className="pointer-events-none size-full object-cover" loading="lazy" />}
+      {tag && <TagBadge tag={tag} small={small} />}
+      {/* 상품화 완료 뒤라 상품화 앱에 못 간 사진(대표 2026-12-11) */}
+      {m.late && <span className="absolute inset-x-0 bottom-0 bg-[var(--danger)] py-px text-center text-[11px] font-bold text-white">미전송</span>}
+      {/* 다른 차 사진 같음(대표 2026-12-13) */}
+      {suspect && <span className="absolute right-1 top-1 rounded px-1 text-[11px] font-bold text-black" style={{ background: "var(--warn)" }} title="다른 차 사진 같음">⚠</span>}
+      {/* PC: 빼기 권한이 있으면 마우스를 올렸을 때 모서리 ✕ → 사진 메뉴(바로 빼지 않음) */}
+      {drop && (
+        <span
+          role="button"
+          tabIndex={-1}
+          aria-label="사진 메뉴(저장·빼기)"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => (e.stopPropagation(), onMenu())}
+          className="absolute right-0.5 top-0.5 hidden size-6 place-items-center rounded-full bg-black/70 text-sm leading-none text-white [@media(hover:hover)]:group-hover:grid"
+        >
+          ✕
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** 사진 메뉴(대표 2026-12-15): 작은 미리보기 + 저장(누구나, 원래 파일 그대로) + 빼기(권한 있는 사람만, 누르면 확인 창 한 번 더) */
+function PhotoMenu({ m, head, sub, name, drop, onDrop, onClose }: { m: Media; head: string; sub: string; name: string; drop: boolean; onDrop: () => void; onClose: () => void }) {
+  const ext = m.path.match(/\.([a-z0-9]+)$/i)?.[1] ?? (m.kind === "video" ? "mp4" : "jpg");
+  return (
+    <div className="fixed inset-0 z-[97] grid place-items-center bg-black/60 p-4" onClick={(e) => (e.stopPropagation(), onClose())}>
+      <div role="dialog" aria-label="사진 메뉴" className="w-full max-w-sm rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 grid h-48 place-items-center overflow-hidden rounded-xl bg-black">
+          {m.kind === "video" ? <video src={`/api/files/${m.path}`} preload="metadata" muted playsInline className="max-h-full max-w-full" /> : <img src={`/api/files/${m.path}`} alt="" className="max-h-full max-w-full object-contain" />}
+        </div>
+        <b className="block truncate text-base">{head}</b>
+        {sub && <p className="truncate text-sm text-[var(--muted)]">{sub}</p>}
+        <div className="mt-3 grid gap-2">
+          <a href={`/api/files/${m.path}`} download={`${name}.${ext}`} onClick={() => setTimeout(onClose, 300)} className="grid h-12 place-items-center rounded-xl bg-[var(--accent)] text-base font-bold text-[var(--accent-fg)]">
+            {m.kind === "video" ? "동영상 저장" : "사진 저장"}
+          </a>
+          {drop && (
+            <button type="button" onClick={onDrop} className="h-12 rounded-xl border-2 border-[var(--danger)] text-base font-bold text-[var(--danger)]">
+              빼기
+            </button>
+          )}
+          <button type="button" onClick={onClose} className="h-11 rounded-xl border border-[var(--line)] text-sm">
+            닫기
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
