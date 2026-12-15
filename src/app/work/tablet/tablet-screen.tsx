@@ -959,7 +959,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 function Sq({ bg, border }: { bg?: string; border?: boolean }) {
-  return <span className="inline-block size-3.5 rounded-[3px]" style={border ? { border: "2px solid var(--line-strong)" } : { background: bg }} />;
+  return <span className="inline-block size-3.5 rounded-[3px]" style={border ? { border: "2px solid var(--accent)" } : { background: bg }} />;
 }
 
 /** 차 줄 오른쪽: 테크베이 차 = 결과보고서(요 N건 · 미입력 N), 일반 고객 차 = 사진 */

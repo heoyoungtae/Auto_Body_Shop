@@ -1,6 +1,6 @@
 // 작업 보드 태블릿 모양(대표 2026-12-11 "태블릿 형식으로 정돈"): 차마다 파츠를 한 줄씩, 작업은 칸으로 나눈 격자.
-// 칸: 끝 = 초록+걸린 시간+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸(+기다린 시간), 내가 시작할 수 있는 칸 = 파란 테두리, 공정 없음 = 흐린 빈 칸.
-// 열 제목: 작업 이름, 원활·주의·정체는 제목 바탕색만(입 모양 기호 없음, 대표 2026-12-12). 관제 차 칸은 점선(보기만).
+// 칸: 끝 = 초록+걸린 시간+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸+파란 점선(+기다린 시간, 대표 2026-12-15 태블릿 대기 파란 테두리와 같은 뜻), 내가 시작할 수 있는 칸 = 옅은 파랑+굵은 파란 점선, 공정 없음 = 흐린 빈 칸.
+// 열 제목: 작업 이름, 원활·주의·정체는 제목 바탕색만(입 모양 기호 없음, 대표 2026-12-12). 관제 차의 끝·작업 중 칸은 점선(보기만), 대기 칸은 모든 차 파란 점선.
 // 찾기 칸(board-find)이 tr[data-car]·[data-chip]을 보므로 차 하나 = 표 한 줄, 파츠 줄은 칸 안에서 같은 높이로 쌓는다.
 import { lookNow } from "@/modules/repair/method-reg";
 import Link from "@/app/_link";
@@ -115,7 +115,7 @@ export function BoardGrid({
         <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]" title="본인/전체 칸 수">
           <span className="font-semibold">진행 공정</span>
           <MineAll sq={<Sq bg={lookNow().progress.doing} />} label="작업 중" mine={count.mineNow} all={count.now} color={LEVEL_COLOR.warn} />
-          <MineAll sq={<Sq border="var(--line-strong)" />} label="대기 중" mine={count.mineWait} all={count.wait} color="var(--accent)" />
+          <MineAll sq={<Sq border="var(--accent)" dashed />} label="대기 중" mine={count.mineWait} all={count.wait} color="var(--accent)" />
           <MineAll sq={<Sq bg={doneSoft()} border={lookNow().progress.done} />} label="작업 끝" mine={count.mineDone} all={count.done} color="var(--ok)" />
         </div>
       </div>
@@ -244,8 +244,8 @@ export function BoardGrid({
   );
 }
 
-function Sq({ bg, border }: { bg?: string; border?: string }) {
-  return <span className="inline-block size-3.5 rounded-[3px]" style={{ background: bg ?? "var(--surface)", border: `1.5px solid ${border ?? bg}` }} />;
+function Sq({ bg, border, dashed = false }: { bg?: string; border?: string; dashed?: boolean }) {
+  return <span className="inline-block size-3.5 rounded-[3px]" style={{ background: bg ?? "var(--surface)", border: `1.5px ${dashed ? "dashed" : "solid"} ${border ?? bg}` }} />;
 }
 
 function Cell({
@@ -277,8 +277,8 @@ function Cell({
     : c.startedAt
       ? { background: lookNow().progress.doing, color: "#2a1a00", border: `1.5px ${dash} ${lookNow().progress.doing}` }
       : act === "start"
-        ? { background: "var(--accent-soft)", border: `2px ${dash} var(--accent)` }
-        : { background: "var(--surface)", border: `1.5px ${dash} var(--line-strong)` };
+        ? { background: "var(--accent-soft)", border: "2px dashed var(--accent)" }
+        : { background: "var(--surface)", border: "1.5px dashed var(--accent)" };
   // 끝난 칸도 걸린 시간(시작→끝, 태블릿과 같게, 대표 2026-12-12 "체크가 아니라 작업시간"). 시작 없이 끝난 칸(부품 도착 등)은 ✓
   const big = c.endedAt ? (c.startedAt ? clockText(Math.max(0, (c.endedAt.getTime() - c.startedAt.getTime()) / 60_000)) : "✓") : c.startedAt ? clockText((now.getTime() - c.startedAt.getTime()) / 60_000) : wait != null && wait >= 30 ? clockText(wait) : "";
   const bigColor = c.endedAt ? "var(--ok)" : c.startedAt ? "#2a1a00" : wait != null ? LEVEL_COLOR[cellLevel(wait, jamCfg)] : undefined;
