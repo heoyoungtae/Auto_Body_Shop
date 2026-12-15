@@ -1,0 +1,109 @@
+// 업체 거래보고(거래 장부) 엑셀로 지난 매입 넣기(대표 2026-12-15): 품목 등록 + 날짜별 발주서 + 그 날짜 입고, 두 번 넣지 않음
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Db } from "@/db/client";
+import * as schema from "@/db/schema";
+import { listPayables } from "@/modules/money/payable";
+import { writeXlsx } from "@/modules/platform/xlsx-write";
+import { saveItem } from "@/modules/purchase/stock";
+import { createSupplier } from "@/modules/purchase/supplier";
+import { commitTradeReport, previewTradeReport, storeTradeReport, type TradeChoice } from "@/modules/purchase/trade-report";
+import { readTradeGrid } from "@/modules/purchase/trade-rules";
+import { seedShop, testDb } from "./db";
+
+beforeAll(() => {
+  process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), "abs-files-"));
+});
+let db: Db;
+let ids: Awaited<ReturnType<typeof seedShop>>;
+beforeEach(async () => {
+  db = await testDb();
+  ids = await seedShop(db);
+});
+const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
+const manager = () => ({ id: ids.manager, roles: ["plant_manager" as const] });
+
+type Row = (string | number | null)[];
+/** 업체 장부 프로그램이 내보낸 모양(제목·업체·장부명·머리줄·날짜는 첫 줄만·합계 줄) */
+function report(days: [string, [string, number, number | string][]][]) {
+  const rows: Row[] = [["기간별 거래보고"], ["진성"], ["장부명: 제이 모터스", null, null, null, null, null, null, "보고 기간: 2026년 11월 17일부터 2026년 12월 15일까지"], ["날짜", "구분", "계정과목", "적요", "수량", "단가", "금액", "세액", "거래금액", "결제액", "잔액"]];
+  let all = 0;
+  for (const [date, lines] of days) {
+    const supply = lines.reduce((a, [, q, p]) => a + (typeof p === "number" ? q * p : 0), 0);
+    all += supply;
+    lines.forEach(([n, q, p], i) => {
+      const amt = typeof p === "number" ? q * p : null;
+      rows.push(i === 0 ? [date, "출고", "매출", n, q, p, amt, amt == null ? null : amt / 10, Math.round(supply * 1.1), null, null] : [null, null, null, n, q, p, amt, amt == null ? null : amt / 10, null, null, null]);
+    });
+  }
+  rows.push(["입고금액계", null, 0, "입고세액계", 0, "반입금액계", 0, "반입세액계", 0, "입금합계", 0]);
+  rows.push(["출고금액계", null, all, "출고세액계", all / 10, "반출금액계", 0, "반출세액계", 0, "출금합계", 0]);
+  return new Uint8Array(writeXlsx([{ name: "기간별 거래보고", rows }]));
+}
+const DAYS: [string, [string, number, number | string][]][] = [
+  ["2026-11-17", [["공구다이", 1, 42000], ["우찌핀", 5, 10000], ["자석막대", 1, 5000]]],
+  ["2026-11-24", [["공구다이", 1, 42000], ["전동임팩(중고)", 1, "서비스"], ["WD 1박스", 1, 59000]]],
+];
+const pick = (pv: Awaited<ReturnType<typeof previewTradeReport>>): TradeChoice[] =>
+  pv.items.map((r) => ({ key: r.key, itemId: r.match === "same" ? r.itemId! : "new", name: r.name, kind: r.kind, expCategory: r.expCategory, trackMode: r.trackMode, unit: r.unit }));
+
+describe("거래보고 읽기", () => {
+  it("날짜를 이어 읽고, 서비스 줄은 0원, 합계 줄은 출고금액계로", async () => {
+    const { readSheet } = await import("@/modules/bank/sheet-read");
+    const r = readTradeGrid(readSheet(report(DAYS), "a.xlsx"));
+    expect(r.supplierName).toBe("진성");
+    expect(r.days.map((d) => [d.date, d.lines.length])).toEqual([["2026-11-17", 3], ["2026-11-24", 3]]);
+    expect(r.days[1].lines[1]).toMatchObject({ name: "전동임팩(중고)", unitWon: 0, free: true });
+    expect(r.readSupplyWon).toBe(42000 + 50000 + 5000 + 42000 + 59000);
+  });
+});
+
+describe("거래보고로 지난 매입 넣기", () => {
+  it("품목 등록 → 날짜별 발주서 → 그 날짜 입고, 채무는 입고일, 다시 올리면 건너뜀", async () => {
+    const supId = await createSupplier(db, manager(), { name: "진성", bizNo: "", kinds: ["consumable"], items: "", contactName: "", phone: "", email: "", leadDays: null, returnTerms: "", docs: [], note: "", payTerm: "month_end" }, new Date("2026-11-01T01:00:00Z"));
+    // 이미 있는 품목은 그대로 쓴다
+    const pinId = await saveItem(db, owner(), null, { name: "우찌핀", kind: "consumable", spec: "", unit: "개", location: "", safetyQty: 0, unitWon: 10000, expiryTracked: false, supplierId: supId, openingQty: 0 }, new Date("2026-11-01T01:00:00Z"));
+    await expect(storeTradeReport(manager(), { name: "a.xlsx", bytes: report(DAYS) })).rejects.toThrow("대표");
+    const path = await storeTradeReport(owner(), { name: "a.xlsx", bytes: report(DAYS) });
+    const pv = await previewTradeReport(db, path, null);
+    expect(pv.supplier?.id).toBe(supId);
+    expect(pv.items.length).toBe(5);
+    expect(pv.items.find((r) => r.name === "우찌핀")).toMatchObject({ match: "same", itemId: pinId, expCategory: "consumable" });
+    expect(pv.items.find((r) => r.name === "공구다이")).toMatchObject({ match: "new", expCategory: "equipment", trackMode: "none" });
+    expect(pv.items.find((r) => r.name === "WD 1박스")?.unit).toBe("박스");
+    expect(pv.days.map((d) => [d.date, d.total, d.readTotalWon])).toEqual([["2026-11-17", 106700, 106700], ["2026-11-24", 111100, 111100]]);
+
+    const r = await commitTradeReport(db, owner(), { path, supplierId: supId, choices: pick(pv) });
+    expect(r.added).toBe(4);
+    expect(r.made).toHaveLength(2);
+    const pos = await db.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.supplierId, supId)).orderBy(schema.purchaseOrder.docNo);
+    expect(pos.map((o) => [o.docNo.slice(0, 7), o.status, o.totalWon])).toEqual([["PO-2611", "received", 106700], ["PO-2611", "received", 111100]]);
+    expect(pos[0].receivedAt?.toISOString()).toBe("2026-11-17T03:00:00.000Z");
+    expect(pos[1].approvedAt?.toISOString()).toBe("2026-11-24T03:00:00.000Z");
+    // 같은 품명(공구다이)은 한 품목, 우찌핀은 기존 품목에 5개 들어옴
+    const items = await db.select().from(schema.stockItem);
+    expect(items.filter((i) => i.name === "공구다이")).toHaveLength(1);
+    expect(items.find((i) => i.id === pinId)?.qty).toBe(5);
+    expect(items.find((i) => i.name === "공구다이")).toMatchObject({ trackMode: "none", expCategory: "equipment", supplierId: supId });
+    // 채무: 입고일에 생기고 말일 결제
+    const pays = (await listPayables(db, supId)).sort((a, b) => a.accruedOn.localeCompare(b.accruedOn));
+    expect(pays.map((p) => [p.accruedOn, p.amountWon, p.dueOn])).toEqual([["2026-11-17", 106700, "2026-11-30"], ["2026-11-24", 111100, "2026-11-30"]]);
+    // 알림은 보내지 않는다
+    expect(await db.select().from(schema.notification)).toHaveLength(0);
+
+    // 같은 파일을 다시 넣으면 막고, 겹친 날짜가 있는 다음 파일은 새 날짜만
+    const pv2 = await previewTradeReport(db, path, supId);
+    expect(pv2.days.every((d) => d.doneNo)).toBe(true);
+    await expect(commitTradeReport(db, owner(), { path, supplierId: supId, choices: pick(pv2) })).rejects.toThrow("이미 넣었습니다");
+    const next: typeof DAYS = [DAYS[1], ["2026-12-01", [["공구다이", 2, 42000]]]];
+    const path3 = await storeTradeReport(owner(), { name: "b.xlsx", bytes: report(next) });
+    const pv3 = await previewTradeReport(db, path3, supId);
+    expect(pv3.items.find((r) => r.name === "공구다이")?.match).toBe("same");
+    const r3 = await commitTradeReport(db, owner(), { path: path3, supplierId: supId, choices: pick(pv3) });
+    expect(r3).toMatchObject({ added: 0, skippedDays: ["2026-11-24"] });
+    expect(r3.made[0].slice(0, 7)).toBe("PO-2612");
+  });
+});

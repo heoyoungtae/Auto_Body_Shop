@@ -1,14 +1,15 @@
 "use client";
 // 견적서 파일 고르기 칸(엑셀·CSV). 사진·PDF는 아직 읽지 못한다고 바로 알려 준다
 import { useId, useState } from "react";
+import type { FieldHelpKey } from "@/modules/help/fields";
 import { Shell } from "../../_input";
 
-export function QuoteFile() {
+export function QuoteFile({ helpKey = "qt.file" }: { helpKey?: FieldHelpKey } = {}) {
   const id = useId();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   return (
-    <Shell id={id} helpKey="qt.file" error={error}>
+    <Shell id={id} helpKey={helpKey} error={error}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <input
           id={id}

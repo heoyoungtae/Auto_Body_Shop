@@ -401,6 +401,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "purchase.send": "발주서 보냄",
   "purchase.reply": "업체 회신 기록",
   "purchase.receive": "입고 검수",
+  "purchase.trade_import": "거래보고로 지난 매입 넣기",
   "purchase.invoice": "거래명세서 확인",
   "purchase.cancel": "발주 취소",
   "purchase.return_done": "반품 처리 끝",
