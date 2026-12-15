@@ -21,7 +21,20 @@ export function splitCar(name: unknown) {
 export const phoneDigits = (v: unknown) => String(v ?? "").replace(/\D/g, "");
 export const fmtPhone = (p: string) => p.replace(/^(01\d)(\d{3,4})(\d{4})$/, "$1-$2-$3");
 
-export type TechbaySession = { cookies: Record<string, string>; shop: string; phone: string; at: string };
+/** exp: 로그인 쿠키(sessionid)가 끝나는 때(ISO). 상품화가 Set-Cookie 에 Expires·Max-Age 를 실어 보낸 경우만(대표 2026-12-15 "만료 값을 저장하라") */
+export type TechbaySession = { cookies: Record<string, string>; shop: string; phone: string; at: string; exp?: string | null };
+
+/** Set-Cookie 한 줄의 끝나는 때(ISO). Max-Age 가 Expires 보다 앞선다(쿠키 규격). 없으면 null(브라우저를 닫을 때까지인 쿠키) */
+export function cookieExpiry(line: string, now = Date.now()): string | null {
+  const ma = String(line).match(/;\s*max-age=(-?\d+)/i);
+  if (ma) return new Date(now + Number(ma[1]) * 1000).toISOString();
+  const ex = String(line).match(/;\s*expires=([^;]+)/i);
+  if (ex) {
+    const t = Date.parse(ex[1].trim());
+    if (Number.isFinite(t)) return new Date(t).toISOString();
+  }
+  return null;
+}
 export type TechbayPending = { hashId: string; phone: string; at: number };
 export type TechbayOrder = {
   hashId: string;
@@ -386,7 +399,10 @@ export function createTechbay(deps: TechbayDeps) {
       const m = String(c).match(/^([^=;\s]+)=([^;]*)/);
       if (!m) continue;
       if (/expires=Thu, 01 Jan 1970|max-age=0/i.test(c) || !m[2]) delete s.cookies[m[1]];
-      else s.cookies[m[1]] = m[2];
+      else {
+        s.cookies[m[1]] = m[2];
+        if (m[1] === "sessionid") s.exp = cookieExpiry(c);
+      }
     }
     return s;
   };
@@ -416,7 +432,7 @@ export function createTechbay(deps: TechbayDeps) {
   async function status() {
     const s = await deps.getSession();
     const p = await deps.getPending();
-    return { url: deps.url, connected: !!s?.cookies.sessionid, shop: s?.shop ?? "", phone: s?.phone ?? "", at: s?.at ?? "", waitingCode: !!p && Date.now() - p.at < 5 * 60_000 };
+    return { url: deps.url, connected: !!s?.cookies.sessionid, shop: s?.shop ?? "", phone: s?.phone ?? "", at: s?.at ?? "", exp: s?.exp ?? null, waitingCode: !!p && Date.now() - p.at < 5 * 60_000 };
   }
 
   async function requestCode(phone: string) {
@@ -464,9 +480,9 @@ export function createTechbay(deps: TechbayDeps) {
       throw new TechbayError(msgOf(data, `테크베이가 이 요청을 거절했습니다(403). 로그인은 그대로입니다`));
     }
     if (!res.ok) throw new TechbayError(msgOf(data, method === "GET" ? `테크베이에서 주문을 가져오지 못했습니다(${res.status})` : `테크베이에 보내지 못했습니다(${res.status})`));
-    const before = JSON.stringify(s.cookies);
+    const before = JSON.stringify([s.cookies, s.exp ?? null]);
     mergeCookies(s, res);
-    if (JSON.stringify(s.cookies) !== before) await deps.putSession(s);
+    if (JSON.stringify([s.cookies, s.exp ?? null]) !== before) await deps.putSession(s);
     return { data: data as unknown };
   }
 
