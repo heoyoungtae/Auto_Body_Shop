@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { billPeriodLabel, billPeriodOf, customerLedgerRule, DEFAULT_LEDGER_BASIS, normLedgerBasis, parseBillPeriod } from "@/modules/money/ledger-rules";
 import { wonWords } from "@/app/money/accounts/app-trade-sheet";
+import { ledgerCarCount, ledgerCarText } from "@/modules/money/ar-ledger";
 
 describe("청구 기간", () => {
   it("글 읽기", () => {
@@ -33,5 +34,15 @@ describe("청구 기간", () => {
     expect(wonWords(473_000)).toBe("사십칠만삼천");
     expect(wonWords(10_000)).toBe("일만");
     expect(wonWords(1_230_000_000)).toBe("십이억삼천만");
+  });
+});
+
+describe("원장 기간 합계 대수(대표 2026-12-15)", () => {
+  it("0원은 무상보증으로 따로", () => {
+    const n = ledgerCarCount([{ totalWon: 198_000 }, { totalWon: 0 }, { totalWon: 55_000 }]);
+    expect(n).toEqual({ cars: 3, freeCars: 1 });
+    expect(ledgerCarText(n)).toBe("3대 (무상보증 1대)");
+    expect(ledgerCarText({ cars: 2, freeCars: 0 })).toBe("2대");
+    expect(ledgerCarText({ cars: 0, freeCars: 0 })).toBe("");
   });
 });

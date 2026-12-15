@@ -1,7 +1,7 @@
 // 매출처 원장 엑셀 받기(화면과 같은 조건·같은 칸)
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { arLedger, DRAFT_STATE_LABEL, KIND_LABEL, LEDGER_VIEWS, normLedgerQuery } from "@/modules/money/ar-ledger";
+import { arLedger, DRAFT_STATE_LABEL, KIND_LABEL, LEDGER_VIEWS, ledgerCarText, normLedgerQuery } from "@/modules/money/ar-ledger";
 import { seoulDate } from "@/modules/platform/time";
 import { writeXlsx, type XCell } from "@/modules/platform/xlsx-write";
 import { currentUser } from "../../_lib/session";
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     rows = [["업체", "날짜", "구분", "번호", "적요", "공급가액", "부가세", "합계", "입금", "잔액"]];
     for (const b of r.blocks) {
       for (const e of b.entries) rows.push([b.name, e.on, KIND_LABEL[e.kind], e.no ?? "", e.memo, e.supply || null, e.vat || null, e.sale || null, e.pay || null, e.kind === "bill" ? null : e.balance]);
-      rows.push([b.name, "", "합계", "", "", b.supply, b.vat, b.sale, b.pay, b.balance]);
+      rows.push([b.name, "", "합계", "", ledgerCarText(b), b.supply, b.vat, b.sale, b.pay, b.balance]);
     }
     widths = [18, 12, 6, 16, 32, 13, 12, 13, 13, 13];
   } else if (q.view === "cars") {
