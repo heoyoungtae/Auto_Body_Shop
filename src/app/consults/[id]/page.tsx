@@ -25,6 +25,7 @@ import { ConsultZonesView } from "../consult-zones";
 import { BODY_TYPES, bodyOf, carOf } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { techbayPreview } from "@/modules/partner/techbay-preview";
+import { loadPolicy } from "@/modules/platform/policy";
 import { EstimatePreview } from "./estimate-preview";
 
 function Row({ k, children }: { k: string; children: React.ReactNode }) {
@@ -72,6 +73,8 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
   const preview = !ro && portal?.o.platform === "techbay" ? await techbayPreview(db, c.id) : null;
   // 전체 번호는 누를 때만, 본 기록이 남는다(설계서 9.2). 고객 화면과 같은 권한(대표·공장장·상담원)
   const canPhone = can(user, "customer.write");
+  // 시험 상담 지우기: 대표·입고 전·업체 주문 없음·정책값 '시험 입력 지우기 단추 보이기' 1일 때만 보임
+  const canErase = !ro && !portal && can(user, "repair.erase_test") && (await loadPolicy(db, today))["repair.erase_test_button"] === 1;
   const full = show === "phone" && canPhone && c.customer.hasPhone ? await revealPhone(db, user.id, c.customer.id) : null;
 
   return (
@@ -109,6 +112,11 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
               <Link href={`/consults/new?from=${c.id}`} className={buttonClass("secondary")} title="이 상담의 고객·차량·손상·보험을 불러와 새 상담을 씁니다">
                 이 값으로 새 상담
               </Link>
+              {canErase && (
+                <Link href={`/consults/${c.id}/erase`} className="self-center text-sm text-[var(--muted)]" title="시험 삼아 넣은 상담을 사진까지 지웁니다(대표만)">
+                  시험 입력 지우기
+                </Link>
+              )}
             </>
           )
         }
