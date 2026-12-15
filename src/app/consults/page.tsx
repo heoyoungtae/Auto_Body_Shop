@@ -8,7 +8,8 @@ import { CHANNEL_LABEL, INSURANCE_LABEL, RESULT_LABEL, seoulParts } from "@/modu
 import { seoulDate } from "@/modules/platform/time";
 import { dayLabel } from "../_format";
 import { requireUser } from "../_lib/session";
-import { Badge, buttonClass, Card, Empty, PageTitle } from "../_ui";
+import { Badge, buttonClass, Empty, PageTitle } from "../_ui";
+import { HelpButton } from "../_help-drawer";
 import { Calendar } from "./calendar";
 import { ListBar, ListPager } from "../_list-bar";
 
@@ -47,10 +48,18 @@ export default async function ConsultsPage({ searchParams }: { searchParams: Pro
       >
         상담·예약
       </PageTitle>
-      <div className="grid gap-4 xl:grid-cols-4 xl:items-start">
-        <div className="space-y-3 xl:col-span-3">
-          {/* 상태 탭은 조회줄(ListBar)이 그린다. 따로 두면 같은 탭이 두 줄로 겹친다(공간 정돈 2026-12-01) */}
-          <ListBar r={r} badges={due?.length ? { due: due.length } : undefined} />
+      <div className="space-y-3">
+          {/* 상태 탭은 조회줄(ListBar)이 그린다. 입고 예약 2주 달력도 거르기 상자 안 맨 아래 줄(대표 2026-12-15): 날짜를 누르면 그날 예약만 거른다 */}
+          <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2 shadow-[var(--shadow)]">
+            <ListBar r={r} bare badges={due?.length ? { due: due.length } : undefined} />
+            <div className="no-print -mt-1 flex items-center gap-2.5 max-md:flex-wrap">
+              <span className="flex shrink-0 items-center gap-1 text-sm font-medium whitespace-nowrap">
+                입고 예약{cal[0]?.cap ? <span className="font-normal text-[var(--muted)]">하루 {cal[0].cap}대</span> : null}
+                <HelpButton topic={{ kind: "panel", id: "consult.calendar" }} name="입고 예약" />
+              </span>
+              <Calendar days={cal} today={today} picked={q.d} />
+            </div>
+          </div>
           {q.d && (
             <p className="text-sm">
               <b>{dayLabel(q.d, today)}</b> 입고 예약만 보는 중 · <Link href={href({ d: null, f: null })} className="text-[var(--accent)]">모두 보기</Link>
@@ -120,10 +129,6 @@ export default async function ConsultsPage({ searchParams }: { searchParams: Pro
             </Empty>
           )}
           <ListPager r={r} />
-        </div>
-        <Card title={`입고 예약(2주${cal[0]?.cap ? ` · 하루 ${cal[0].cap}대` : ""})`} help={{ kind: "panel", id: "consult.calendar" }}>
-          <Calendar days={cal} today={today} />
-        </Card>
       </div>
     </>
   );
