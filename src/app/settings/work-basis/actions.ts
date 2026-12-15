@@ -221,6 +221,16 @@ export async function savePartsTaskAction(form: FormData) {
         stats: form.has("stat_follow")
           ? { follow: s(form, "stat_follow") !== "0", common: s(form, "stat_common") !== "0", rscOnly: s(form, "stat_rscOnly") !== "0", byLine: s(form, "stat_byLine") !== "0" }
           : cur.stats,
+        cellCheck: form.has("ccForm")
+          ? {
+              band: s(form, "ccBand") !== "0",
+              notify: form.getAll("ccNotify").map(String),
+              everyMin: n("ccEvery", cur.cellCheck.everyMin),
+              missing: form.getAll("ccItems").map(String).includes("missing"),
+              extra: form.getAll("ccItems").map(String).includes("extra"),
+              startedExtra: form.getAll("ccItems").map(String).includes("startedExtra"),
+            }
+          : cur.cellCheck,
         jam: form.has("jamOn")
           ? {
               on: s(form, "jamOn") !== "0",

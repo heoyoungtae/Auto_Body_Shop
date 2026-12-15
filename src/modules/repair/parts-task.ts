@@ -164,6 +164,8 @@ export type PartsTaskCfg = {
    * 우리도 샌딩 칸을 만들지 않고 빠진 칸으로 경고하지 않는다. 관제에 샌딩이 있으면(작은 부품만 교환하고 범퍼 샌딩, 전수 점검 2차 16대) 그대로. 관제 없는 차는 샌딩 칸 만듦
    */
   puttyByRsc: boolean;
+  /** 공정 칸 확인(작업 공정 띠·알림) 기준(대표 2026-12-15 "박힌 기준은 설정으로") */
+  cellCheck: CellCheckCfg;
 };
 /**
  * 견적 줄 이름에 그 작업이 직접 적혔나(대표 2026-12-14 앱만 칸 기준). 탈부착 줄 = 탈착·부착, 부품(교환) 줄 = 부품, 판금 줄 = 판금, 도장 줄 = 조색/도장.
@@ -262,7 +264,27 @@ export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rsc
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
 export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, paintDetach: ["앞범퍼", "뒷범퍼"], stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, doorCatch: true, partNoPutty: false, puttyByRsc: true };
+/**
+ * 공정 칸 확인(대표 2026-12-15): 진행 중인 테크베이 차의 칸이 견적·규칙과 어긋나면 작업 공정 화면 위 띠와 알림으로.
+ * '관제만 몇 칸 이상' 기준은 대표 지시로 없앰(관제만은 규칙대로 맞게 나뉜 칸이라 확인할 것이 아님)
+ */
+export type CellCheckCfg = {
+  /** 작업 공정 화면 위 띠(권한표 '작업 배정'이 있는 사람에게) */
+  band: boolean;
+  /** 알림 받을 역할(비우면 알림 없음) */
+  notify: string[];
+  /** 점검·알림 간격(분) */
+  everyMin: number;
+  /** 지금 규칙으로 생겨야 하는데 없는 칸 */
+  missing: boolean;
+  /** 규칙에 없는 앱만 칸(시작 전) */
+  extra: boolean;
+  /** 규칙에 없는데 시작한 앱만 칸 */
+  startedExtra: boolean;
+};
+export const CELL_CHECK_EVERY = [10, 15, 20, 30, 60, 120] as const;
+export const DEFAULT_CELL_CHECK: CellCheckCfg = { band: true, notify: ["plant_manager"], everyMin: 10, missing: true, extra: true, startedExtra: true };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, paintDetach: ["앞범퍼", "뒷범퍼"], stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, doorCatch: true, partNoPutty: false, puttyByRsc: true, cellCheck: DEFAULT_CELL_CHECK };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 /** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */

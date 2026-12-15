@@ -211,6 +211,11 @@ describe("관제 따라 공정 진행", () => {
     // 스스로 점검: 빠진 칸·규칙에 없는 칸이 '확인 필요'로
     const chk = await cellChecks(db, new Date("2026-11-09T05:00:00Z"));
     expect(chk.find((c) => c.woId === wo.id)?.issues.join(" ")).toMatch(/빠진 칸.*사이드미러 부착|규칙에 없는 칸: 뒷범퍼/);
+    // 확인할 것은 설정에서(대표 2026-12-15): 모두 끄면 띠·알림 없음, 관제만 칸 수로는 띄우지 않음
+    const cc = (await loadPartsTask(db)).cellCheck;
+    expect(cc).toMatchObject({ band: true, notify: ["plant_manager"], everyMin: 10 });
+    expect(await cellChecks(db, new Date("2026-11-09T05:00:00Z"), { ...cc, missing: false, extra: false, startedExtra: false })).toEqual([]);
+    expect(chk.every((c) => c.issues.every((i) => !i.startsWith("관제만")))).toBe(true);
     await expect(restoreRuleCells(db, { id: ids.tech1, roles: ["technician"] })).rejects.toThrow();
     await restoreRuleCells(db, owner(), new Date("2026-11-09T05:00:00Z"));
     const [asm] = (await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).filter((x) => x.part === "사이드미러" && x.process === "assemble");

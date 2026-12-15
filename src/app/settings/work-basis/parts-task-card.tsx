@@ -3,6 +3,7 @@
 import Link from "@/app/_link";
 import { partLabel } from "@/modules/repair/body-map";
 import {
+  CELL_CHECK_EVERY,
   KIND_LABEL,
   PART_TASKS,
   RSC_PARTS,
@@ -14,6 +15,7 @@ import {
   type PartsTaskCfg,
 } from "@/modules/repair/parts-task";
 import { processLabel } from "@/modules/repair/work-rules";
+import { PERSON_ROLES, ROLE_LABEL } from "@/modules/auth/roles";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, MiniSelect, NumberField, SelectField, TextField } from "../../_input";
@@ -393,6 +395,42 @@ export function PartsTaskCard({
               <NumberField help="wb.jamJamH" name="jamJamMin" unit="분" min={10} max={4320} defaultValue={cfg.jam.jamMin} />
               <NumberField help="wb.jamWarnCells" name="jamWarnCells" unit="칸" min={0} max={99} defaultValue={cfg.jam.warnCells} />
               <NumberField help="wb.jamJamCells" name="jamJamCells" unit="칸" min={0} max={99} defaultValue={cfg.jam.jamCells} />
+            </div>
+          </Card>
+          <Card title="공정 칸 확인" help={{ kind: "panel", id: "set.wbCellCheck" }}>
+            <input type="hidden" name="ccForm" value="1" />
+            <div className="flex flex-wrap items-end gap-3">
+              <SelectField
+                help="wb.ccBand"
+                name="ccBand"
+                defaultValue={cfg.cellCheck.band ? "1" : "0"}
+                options={[
+                  { value: "1", label: "작업 공정 화면 위 띠 보임" },
+                  { value: "0", label: "띠 보이지 않음" },
+                ]}
+              />
+              <SelectField
+                help="wb.ccEvery"
+                name="ccEvery"
+                defaultValue={String(cfg.cellCheck.everyMin)}
+                options={CELL_CHECK_EVERY.map((m) => ({ value: String(m), label: m < 60 ? `${m}분마다` : `${m / 60}시간마다` }))}
+              />
+              <CheckGroup
+                help="wb.ccItems"
+                name="ccItems"
+                options={[
+                  { value: "missing", label: "빠진 칸" },
+                  { value: "extra", label: "규칙에 없는 칸" },
+                  { value: "startedExtra", label: "규칙에 없는데 시작한 칸" },
+                ]}
+                defaultChecked={[...(cfg.cellCheck.missing ? ["missing"] : []), ...(cfg.cellCheck.extra ? ["extra"] : []), ...(cfg.cellCheck.startedExtra ? ["startedExtra"] : [])]}
+              />
+              <CheckGroup
+                help="wb.ccNotify"
+                name="ccNotify"
+                options={PERSON_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
+                defaultChecked={cfg.cellCheck.notify}
+              />
             </div>
           </Card>
           <Card title="앞 공정 기준" help={{ kind: "panel", id: "set.wbAhead" }}>
