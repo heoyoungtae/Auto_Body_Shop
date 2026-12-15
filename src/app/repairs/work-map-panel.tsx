@@ -18,6 +18,8 @@ import { SmallPartArt, smallArtKind } from "./part-art";
 import {
   BodyTag,
   DamageNo,
+  DetachNo,
+  detachPie,
   damageColor,
   damageFills,
   damagePins,
@@ -113,10 +115,21 @@ const OffIcon = () => (
 /** 작업자용 작업별 종이의 번호 원: 견적 항목별 종이와 같은 모양(작업 색 나눠 칠함·부분 도장 마름모, 대표 2026-12-15 "스타일을 동일하게").
  *  그 파츠 줄의 첫 진단 줄로 그린다. 진단 줄을 못 찾으면 보통 번호 원 */
 export function SheetNum({ r, damages, size = 24 }: { r: WmRow; damages: Damage[]; size?: number }) {
-  // 차체 줄도 번호로(대표 2026-12-15 "차체도 번호로"): 그 줄의 진단 번호 원을 모두. 진단 줄이 없으면 차체 딱지
+  // 차체 줄도 번호로(대표 2026-12-15 "차체도 번호로"): 그 줄의 진단 번호 원을 모두.
+  // 제 일 없이 탈착·부착만이면 그 탈착·부착을 낳은 진단 번호(탈부착 색). 그것도 없을 때만 차체 딱지
   if (r.body) {
     const ds = damages.filter((x) => r.damageIds.includes(x.id)).sort((a, b) => a.seq - b.seq);
-    if (!ds.length) return <BodyTag colors={[]} height={size} />;
+    if (!ds.length) {
+      const via = damages.filter((x) => r.viaIds?.includes(x.id)).sort((a, b) => a.seq - b.seq);
+      if (!via.length) return <BodyTag colors={[]} height={size} />;
+      return (
+        <span className="inline-flex flex-wrap justify-center gap-0.5">
+          {via.map((x) => (
+            <DetachNo key={x.id} seq={x.seq} size={size} />
+          ))}
+        </span>
+      );
+    }
     return (
       <span className="inline-flex flex-wrap justify-center gap-0.5">
         {ds.map((x) => (
@@ -431,8 +444,10 @@ export function WorkMapPanel({
     return d ? damageColor(d) : PROGRESS[r.state].color;
   };
   // 차체 딱지도 차체 줄 작업 색으로(대표 2026-12-15 "차체도 색을 넣어라")
-  const bodyDs = sheet && bodyRow ? damages.filter((d) => bodyRow.damageIds.includes(d.id)).sort((a, b) => a.seq - b.seq) : [];
-  const bodyPie = worksPie(bodyDs);
+  const bodyOwn = sheet && bodyRow ? damages.filter((d) => bodyRow.damageIds.includes(d.id)).sort((a, b) => a.seq - b.seq) : [];
+  // 제 일 없이 탈착·부착만이면 그 탈착·부착을 낳은 진단 번호를 탈부착 색으로(대표 2026-12-15 "차체 배지는 번호로")
+  const bodyDs = bodyOwn.length || !sheet || !bodyRow ? bodyOwn : damages.filter((d) => bodyRow.viaIds?.includes(d.id)).sort((a, b) => a.seq - b.seq);
+  const bodyPie = bodyOwn.length ? worksPie(bodyOwn) : bodyDs.length ? detachPie() : [];
   // 떼어 낸 자리(차체)에도 차체 줄 번호를 쓴다(대표 2026-12-15 "이미지 위의 차체에 그 번호를 쓴다"). 하나면 다른 번호와 같은 원, 여럿이면 '2·3' 긴 딱지
   const bodyNo = bodyDs.map((d) => d.seq).join("·");
   const fills = [

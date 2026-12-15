@@ -41,6 +41,8 @@ export type WmRow = {
   /** 줄 번호(진단 번호). 차체는 null */
   seq: number | null;
   damageIds: string[];
+  /** 차체 줄에 제 일(판금·도장 …)이 없고 떼는 파츠 때문에 탈착·부착만 있을 때, 그 탈착·부착 줄의 진단 줄(차체 번호로 쓴다, 대표 2026-12-15 "차체 배지는 번호로") */
+  viaIds?: string[];
   body: boolean;
   /** 견적 기준 탈부착 파츠 */
   detach: boolean;
@@ -170,6 +172,7 @@ export function workMapRows(
       sub: subLines.map(label).join(" · "),
       seq: body ? null : (d0?.seq ?? null),
       damageIds: dms.map((d) => d.id),
+      ...(body && !dms.length ? { viaIds: [...new Set(ls.map((l) => l.damageId).filter((x): x is string => !!x && dmOf.has(x)))] } : {}),
       body,
       detach,
       off,

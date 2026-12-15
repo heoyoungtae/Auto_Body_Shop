@@ -105,7 +105,7 @@ function useClock() {
 type Look = { theme: "light" | "dark" | "system"; font: "s" | "m" | "l"; sound: boolean };
 const LOOK_KEY = "tablet.look";
 const FONT_ZOOM = { s: 0.9, m: 1, l: 1.12 } as const;
-function useLook(): [Look, (l: Look) => void] {
+function useLook(embed = false): [Look, (l: Look) => void] {
   const [look, setLook] = useState<Look>({ theme: "dark", font: "m", sound: true });
   useEffect(() => {
     try {
@@ -113,8 +113,10 @@ function useLook(): [Look, (l: Look) => void] {
       if (v) setLook((l) => ({ ...l, ...v }));
     } catch {}
   }, []);
-  // 어두운 화면이 기본: 이 화면에 있는 동안만 html data-theme 를 바꾸고 나가면 되돌린다
+  // 어두운 화면이 기본: 이 화면에 있는 동안만 html data-theme 를 바꾸고 나가면 되돌린다.
+  // 다른 화면 안에 넣어 쓸 때(공정 관리 embed)는 바꾸지 않고 그 사람의 앱 설정을 따른다(대표 2026-12-15)
   useEffect(() => {
+    if (embed) return;
     const h = document.documentElement;
     const before = h.getAttribute("data-theme");
     if (look.theme === "system") h.removeAttribute("data-theme");
@@ -123,7 +125,7 @@ function useLook(): [Look, (l: Look) => void] {
       if (before) h.setAttribute("data-theme", before);
       else h.removeAttribute("data-theme");
     };
-  }, [look.theme]);
+  }, [look.theme, embed]);
   const save = (l: Look) => {
     setLook(l);
     try {
@@ -186,7 +188,7 @@ export function TabletScreen(p: {
 }) {
   const router = useRouter();
   const clock = useClock();
-  const [look, setLook] = useLook();
+  const [look, setLook] = useLook(p.embed);
   // before = 확인 창에서 '대신 끝내고 시작'을 고른 앞 공정 칸(대표 2026-12-14)
   const [pick, setPick] = useState<{ car: TCar; cell: TCell; part: string; before?: string[] } | null>(null);
   // 앞 공정이 남은 칸의 시작 확인(대표 2026-12-14): 남은 공정을 보여 주고 '대신 끝내고 시작'
