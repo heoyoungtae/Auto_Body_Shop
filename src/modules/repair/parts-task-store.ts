@@ -160,12 +160,9 @@ export async function cellChecks(db: Db, now = new Date(), rscOnlyMany = 3): Pro
     for (const w of wos) {
       const all = rows.filter((x) => x.wo === w.id && x.part && PART_TASKS.includes(x.process as Process));
       const mine = all.filter((x) => x.stat === "rsc_only");
-      // 규칙 빠짐 의심: 관제만 칸 중 사람이 시작하거나 끝낸 칸(관제 공정을 끝내려 누른 것일 수도 있어 관제만으로 셈, 대표 2026-12-14)
-      const gap = mine.filter(workedCell);
       if (mine.length < rscOnlyMany) continue;
       const c = out.get(w.id) ?? { woId: w.id, docNo: w.docNo, plate: w.plate, issues: [] };
       c.issues.push(`관제만 ${mine.length}칸: ${mine.map((x) => name({ part: x.part ?? "", process: x.process })).join(", ")}`);
-      if (gap.length) c.issues.push(`그중 사람이 누른 칸(규칙 빠짐 의심) ${gap.length}칸: ${gap.map((x) => name({ part: x.part ?? "", process: x.process })).join(", ")}`);
       out.set(w.id, c);
     }
   }
@@ -359,7 +356,7 @@ export async function droppedReport(db: Db, days = 30, now = new Date()) {
   return { days, rows, byProc, kept: raw.filter((r) => r.local).length };
 }
 
-export type MatchCar = { docNo: string; plate: string | null; match: number; app: string[]; rsc: string[]; /** 파츠 어긋남: '관제 파츠 작업 ← 우리 파츠' */ moved: string[]; /** 규칙 빠짐 의심: 관제만 칸 중 사람이 시작하거나 끝낸 칸(대표 2026-12-14) */ gap?: string[] };
+export type MatchCar = { docNo: string; plate: string | null; match: number; app: string[]; rsc: string[]; /** 파츠 어긋남: '관제 파츠 작업 ← 우리 파츠' */ moved: string[] };
 /**
  * 칸 일치 기록(대표 2026-12-14 "우리 앱이 정한 칸과 관제가 정한 칸의 일치 여부를 기록 관리하여 원인 파악과 개선에"):
  * 관제를 따르는 지시서의 파츠 칸마다 일치(관제 작업과 짝)·앱만(rsc_local)·관제만(구분 rsc_only)을 센다.
@@ -401,7 +398,7 @@ export async function matchReport(db: Db, days = 30, now = new Date()) {
   for (const w of wos) {
     const mine = steps.filter((x) => x.wo === w.id && x.part && PART_TASKS.includes(x.process as Process));
     if (!mine.some((x) => x.rscTaskId != null || x.rscLocal)) continue; // 관제를 따르지 않는 차
-    const car: MatchCar = { docNo: w.docNo, plate: w.plate, match: 0, app: [], rsc: [], moved: [], gap: [] };
+    const car: MatchCar = { docNo: w.docNo, plate: w.plate, match: 0, app: [], rsc: [], moved: [] };
     const exp = exps.get(w.ro);
     const wm = exp ? withMoved(mine.filter((x) => x.rscTaskId != null).map((x) => cellKey(x.part, x.process)), exp) : null;
     const moved = wm?.moved ?? new Map<string, string>();
@@ -423,7 +420,7 @@ export async function matchReport(db: Db, days = 30, now = new Date()) {
       }
       const name = `${x.part} ${x.process}`;
       if (x.rscLocal) { b.app++; car.app.push(name); }
-      else if (x.stat === "rsc_only") { b.rsc++; (workedCell(x) ? car.gap! : car.rsc).push(name); }
+      else if (x.stat === "rsc_only") { b.rsc++; car.rsc.push(name); }
       else if (x.rscTaskId != null) { b.match++; car.match++; }
     }
     const seen = new Set<string>();
@@ -533,5 +530,3 @@ async function realignCells(db: Db, actorId: string | null, now: Date) {
   return { cars: cars.length, cells: n, removed };
 }
 
-/** 사람이 실제로 한 칸(대표 2026-12-14 62모6971): 시작했거나 끝냈고, 관제가 앞 작업 끝에 저절로 붙인 끝이 아님 */
-export const workedCell = (s: { startedAt: Date | null; endedAt: Date | null; rscAuto?: boolean | null }) => !!(s.startedAt || s.endedAt) && !s.rscAuto;

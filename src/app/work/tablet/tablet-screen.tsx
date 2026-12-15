@@ -1053,12 +1053,14 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
         onTap(car, c, part);
       }}
       className={`relative flex min-w-0 flex-col items-center justify-center gap-px overflow-hidden rounded-[9px] h-12`}
-      style={{ ...style, ...(c.locked ? { filter: "brightness(.42) saturate(.7)" } : {}) }}
+      style={style}
       title={c.mark === "app" ? "앱만: 관제에 없는 작업(우리 앱에만 기록, 관제로 안 보냄)" : c.mark === "rsc" ? "관제만: 견적에는 없고 관제에만 있는 작업" : c.locked ? "누를 수 없는 칸" : c.undo ? (c.process === "parts" && c.state === "done" ? "길게 누르면 대기로 되돌림(부품 도착 취소)" : c.state === "done" ? "길게 누르면 끝 되돌리기(작업 중으로)" : "길게 누르면 대기로 되돌림") : undefined}
     >
+      {/* 누를 수 없는 칸은 어둡게 덮되, 앱만·관제만 삼각형과 자물쇠는 덮개 위에 그대로 밝게(대표 2026-12-15 "흐린 칸에서 색 표시가 잘 안 보인다") */}
+      {c.locked && <span aria-hidden className="pointer-events-none absolute inset-0 z-[1]" style={{ background: "rgba(0,0,0,.58)" }} />}
       {/* 앱만·관제만 모두 오른쪽 위 모서리 삼각형, 색으로 가름(설정 › 수리 방법 › 그림 색·모양, 대표 2026-12-15) */}
-      {(c.mark === "app" || c.mark === "rsc") && <span aria-label={c.mark === "app" ? "앱만" : "관제만"} className="absolute right-0 top-0 size-0" style={{ borderTop: `18px solid ${lookNow().marks[c.mark]}`, borderLeft: "18px solid transparent" }} />}
-      {c.locked && <span className={`absolute left-1 top-px ${small ? "text-xs" : "text-[10px]"}`} style={{ filter: "brightness(2.4)" }}>🔒</span>}
+      {(c.mark === "app" || c.mark === "rsc") && <span aria-label={c.mark === "app" ? "앱만" : "관제만"} className="absolute right-0 top-0 z-[2] size-0" style={{ borderTop: `18px solid ${lookNow().marks[c.mark]}`, borderLeft: "18px solid transparent" }} />}
+      {c.locked && <span className={`absolute left-1 top-px z-[2] ${small ? "text-xs" : "text-[10px]"}`}>🔒</span>}
       {c.state === "wait" ? (
         c.waitMin != null && c.waitMin >= 30 && <span className={`${small ? "text-[15px]" : "text-[13px]"} font-semibold tabular-nums`} style={{ color: "#9fc3ff" }}>{clockText(c.waitMin)}</span>
       ) : small ? (
