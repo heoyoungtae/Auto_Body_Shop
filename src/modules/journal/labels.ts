@@ -605,6 +605,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "techbay.word_remove": "테크베이 기억한 말 지움",
   "techbay.rules": "테크베이 기본 규칙 바꿈(낱말 더하기·빼기·원래대로)",
   "portal.import": "테크베이 주문 불러옴",
+  "portal.outside": "상품화 앱에서만 완료된 주문 기록",
   "portal.attach": "손으로 받은 상담을 테크베이 주문과 이음",
   "techbay.health_settings": "테크베이 매일 연결 점검 시각 바꿈",
   "partner.endpoint_settings": "상품화 앱·관제 주소 설정 바꿈",

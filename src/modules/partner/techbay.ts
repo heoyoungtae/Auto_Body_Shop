@@ -269,6 +269,20 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
 }
 
 /** 우리 결과(pending·fail·done·"") → 상품화 앱 결과 값(대표 2026-12-10, 상품화 앱 화면 코드에서 읽음) */
+/** 상품화 앱에서만 끝난 주문의 까닭 글: 작업불가·부품대기 항목과 메모(예: "상단 라디에이터그릴 깨짐 → 작업불가(부품 수급불가)") */
+export function outsideReason(det: Record<string, unknown>): string {
+  const words: Record<string, string> = { impossible: "작업불가", parts_pending: "부품대기", completed: "작업완료" };
+  const lines: string[] = [];
+  for (const g of (det.groups as { items?: { content?: unknown; result?: unknown; result_memo?: unknown }[] }[] | undefined) ?? [])
+    for (const it of g.items ?? []) {
+      const r = String(it?.result ?? "");
+      if (!r || r === "completed") continue;
+      const memo = String(it?.result_memo ?? "").replace(/\s+/g, " ").trim();
+      lines.push(`${String(it?.content ?? "").replace(/\s+/g, " ").trim()} → ${words[r] ?? r}${memo ? `(${memo})` : ""}`);
+    }
+  return lines.join(" / ").slice(0, 300);
+}
+
 export const SP_RESULT: Record<string, "parts_pending" | "impossible" | "completed" | null> = { pending: "parts_pending", fail: "impossible", done: "completed", "": null };
 export type SpItemEdit = { result: string; memo: string; /** 우리가 일부러 비운 칸(점검 ③): 그쪽 값도 비운다 */ clearResult?: boolean; clearMemo?: boolean; addIds: (string | number)[]; /** 우리 앱에서 뺀 사진 번호(우리가 보낸 것·상품화 앱에서 받은 것, 대표 2026-12-11) */ dropIds?: (string | number)[] };
 /**
@@ -508,6 +522,42 @@ export function createTechbay(deps: TechbayDeps) {
     }
     return out;
   }
+  /**
+   * '상품화완료' 목록에서 우리 앱에 없는 주문(상품화 앱에서만 끝난 것, 대표 2026-12-15 "제안대로 수량을 맞출 것").
+   * 목록은 끝난 차례(최근 먼저)라, 한 쪽이 모두 아는 주문이면 거기서 멈춘다(바뀐 것만 읽기, full이면 끝까지). 모르는 주문만 상세를 읽는다.
+   * 로그인 없으면 null
+   */
+  async function doneOutside(known: (hashId: string) => boolean, opt: { full?: boolean; maxPages?: number } = {}): Promise<{ order: TechbayOrder; det: Record<string, unknown>; completedAt: string }[] | null> {
+    const fresh: Record<string, unknown>[] = [];
+    const seen = new Set<string>();
+    for (let page = 1; page <= (opt.maxPages ?? 50); page++) {
+      const r = await authed(`${at("list")}?status=completed&page=${page}`);
+      if (!r) return null;
+      const bad = techbayListShape(r.data);
+      if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 목록 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
+      const d = r.data as { results?: Record<string, unknown>[]; next?: unknown } | Record<string, unknown>[] | null;
+      const rows = (Array.isArray(d) ? d : (d?.results ?? [])).filter((x) => x?.hash_id && !seen.has(String(x.hash_id)));
+      if (!rows.length) break;
+      rows.forEach((x) => seen.add(String(x.hash_id)));
+      const unknown = rows.filter((x) => !known(String(x.hash_id)));
+      fresh.push(...unknown);
+      // 처음 한 번(full)은 끝까지, 그 뒤로는 모두 아는 쪽에서 멈춘다
+      if (!opt.full && !unknown.length) break;
+      if (rows.length < 20 && !(!Array.isArray(d) && d?.next)) break;
+    }
+    const out: { order: TechbayOrder; det: Record<string, unknown>; completedAt: string }[] = [];
+    for (const o of fresh) {
+      const hashId = String(o.hash_id);
+      const d = await authed(at("order", { id: hashId }));
+      if (!d) return null;
+      const det = (d.data ?? {}) as Record<string, unknown>;
+      const bad = techbayDetailShape(det);
+      if (bad.length) throw new TechbayShapeError(`상품화 앱 주문 상세 모양이 바뀌었습니다(${bad.join(", ")} 없음)`);
+      if (pickTechbayState(det).status !== "completed") continue;
+      out.push({ order: toOrder(hashId, o, det), det, completedAt: String(o.completed_at ?? det.completed_at ?? "") });
+    }
+    return out;
+  }
   async function listIds(listStatus: TechbayListStatus): Promise<string[] | null> {
     const r = await listBrief(listStatus);
     return r ? r.map((x) => x.id) : null;
@@ -639,5 +689,5 @@ export function createTechbay(deps: TechbayDeps) {
     return authed(at("counts"));
   }
 
-  return { counts, status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, completeOrder, listIds, listBrief, orderRaw, uploadResultMedia, saveResult };
+  return { counts, status, requestCode, login, logout, orders, order, orderState, orderReport, media, completeReception, completeOrder, listIds, listBrief, doneOutside, orderRaw, uploadResultMedia, saveResult };
 }
