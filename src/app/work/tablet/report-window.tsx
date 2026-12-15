@@ -15,6 +15,7 @@ import { shrink } from "../../repairs/photo-slots";
 import { tiltAngle, uprightTurn } from "@/modules/platform/upright";
 import type { PlateGroup } from "@/modules/repair/plate-check";
 import { MiniSelect } from "../../_input";
+import { PhotoViewer } from "../../_photo-viewer";
 import { AccRow } from "./acc-row";
 import { ACC_LABEL, accLabel, accSame, type AccMark } from "@/modules/repair/accident-repairs";
 
@@ -698,18 +699,14 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               ×
             </button>
           </div>
-          <div className="relative flex min-h-0 flex-1 items-center justify-center" onClick={(e) => e.stopPropagation()}>
-            {bigMedia.kind === "video" ? <video src={fileUrl(bigMedia.path)} controls playsInline className="max-h-full max-w-full" /> : <img src={fileUrl(bigMedia.path)} alt="" className="max-h-full max-w-full object-contain" />}
-            {bigItem.media.length > 1 && (
-              <>
-                <button type="button" onClick={() => setBig({ key: bigItem.key, i: (big!.i - 1 + bigItem.media.length) % bigItem.media.length })} className="absolute left-2 grid size-14 place-items-center rounded-full bg-white/20 text-3xl text-white" aria-label="앞 사진">
-                  ◀
-                </button>
-                <button type="button" onClick={() => setBig({ key: bigItem.key, i: (big!.i + 1) % bigItem.media.length })} className="absolute right-2 grid size-14 place-items-center rounded-full bg-white/20 text-3xl text-white" aria-label="다음 사진">
-                  ▶
-                </button>
-              </>
-            )}
+          {/* 확대·축소(대표 2026-12-15 "확대/축소가 안되나?"): 업체 주문 결과보고서와 같은 사진 보기 */}
+          <div className="flex min-h-0 flex-1 flex-col" onClick={(e) => e.stopPropagation()}>
+            <PhotoViewer
+              large
+              shots={bigItem.media.map((m, i) => ({ src: fileUrl(m.path), video: m.kind === "video", label: `${bigItem.content} ${i + 1}/${bigItem.media.length}` }))}
+              at={big!.i}
+              go={(i) => setBig({ key: bigItem.key, i })}
+            />
           </div>
         </div>
       )}
