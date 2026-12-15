@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { inkOf, luminance } from "@/modules/repair/car-paint";
+import { inkOf, luminance, tireOf } from "@/modules/repair/car-paint";
 import { carOf, viewDefsOf, BODY_TYPES } from "@/modules/repair/body-map";
 import { ART_MASK } from "@/modules/repair/car-art-mask";
 
 describe("차 그림 차 색 칠하기", () => {
   it("밝은 차는 차 색을 어둡게, 어두운 차는 밝게 한 선", () => {
-    expect(inkOf("#FFFFFF")).toBe("#595959");
-    expect(inkOf("#BCBAB9")).toBe("#424141");
+    expect(inkOf("#FFFFFF")).toBe("#262626");
+    expect(tireOf("#FFFFFF")).toBe("#C9CDD2");
+    expect(tireOf("#1B1C1E")).toBe("#2B2E33");
+    expect(inkOf("#BCBAB9")).toBe("#1C1C1C");
     expect(luminance(inkOf("#1B1C1E"))).toBeGreaterThan(0.5);
     expect(luminance(inkOf("#B3202A"))).toBeGreaterThan(luminance("#B3202A"));
   });
