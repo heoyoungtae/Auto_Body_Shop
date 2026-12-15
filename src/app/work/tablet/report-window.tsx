@@ -893,6 +893,28 @@ const HOLD_MS = 600;
 const HOLD_SLOP = 10;
 
 /**
+ * 길게 눌러 메뉴를 연 뒤 손(마우스)을 뗄 때 생기는 클릭 하나를 버린다.
+ * 누른 곳(썸네일)과 뗀 곳(새로 뜬 메뉴 바탕)이 다르면 브라우저가 둘을 함께 감싼 결과보고서 창 바탕에 클릭을 보내
+ * 창이 닫혔다(대표 2026-12-15 "오래 누르고 있으면 결과보고서 창이 닫힌다").
+ */
+function swallowNextClick() {
+  const eat = (e: Event) => {
+    e.stopPropagation();
+    e.preventDefault();
+    done();
+  };
+  const up = () => setTimeout(done, 80);
+  const done = () => {
+    window.removeEventListener("click", eat, true);
+    window.removeEventListener("pointerup", up, true);
+    clearTimeout(safety);
+  };
+  const safety = setTimeout(done, 15_000);
+  window.addEventListener("click", eat, true);
+  window.addEventListener("pointerup", up, true);
+}
+
+/**
  * 사진 줄 썸네일(대표 2026-12-15): 누르면 크게 보기, 길게 누르면(0.6초) 사진 메뉴(저장·빼기).
  * 누르는 동안 테두리가 차오르고, 옆으로 밀면(사진 줄 넘기기) 취소된다. 브라우저 기본 길게 누르기 메뉴(이미지 저장 등)는 막는다.
  * PC: 마우스 오른쪽 단추 = 사진 메뉴, 빼기 권한이 있으면 마우스를 올렸을 때 모서리에 작은 ✕(누르면 같은 메뉴).
@@ -912,6 +934,7 @@ function Thumb({ m, tag, small, who, suspect, drop, onOpen, onMenu }: { m: Media
   const fire = () => {
     stop();
     long.current = true;
+    swallowNextClick();
     navigator.vibrate?.(15);
     onMenu();
   };
@@ -975,8 +998,9 @@ function PhotoMenu({ m, head, sub, name, drop, onDrop, onClose }: { m: Media; he
   return (
     <div className="fixed inset-0 z-[97] grid place-items-center bg-black/60 p-4" onClick={(e) => (e.stopPropagation(), onClose())}>
       <div role="dialog" aria-label="사진 메뉴" className="w-full max-w-sm rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 grid h-48 place-items-center overflow-hidden rounded-xl bg-black">
-          {m.kind === "video" ? <video src={`/api/files/${m.path}`} preload="metadata" muted playsInline className="max-h-full max-w-full" /> : <img src={`/api/files/${m.path}`} alt="" className="max-h-full max-w-full object-contain" />}
+        {/* 사진 전체가 보이게(잘리지 않게): 틀 안에 꽉 채우되 비율 그대로(대표 2026-12-15 "사진이 잘린다") */}
+        <div className="relative mb-3 h-56 max-h-[40vh] overflow-hidden rounded-xl bg-black">
+          {m.kind === "video" ? <video src={`/api/files/${m.path}`} preload="metadata" muted playsInline className="absolute inset-0 size-full object-contain" /> : <img src={`/api/files/${m.path}`} alt="" className="absolute inset-0 size-full object-contain" />}
         </div>
         <b className="block truncate text-base">{head}</b>
         {sub && <p className="truncate text-sm text-[var(--muted)]">{sub}</p>}
