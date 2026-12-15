@@ -540,7 +540,8 @@ export function TabletScreen(p: {
         </div>
         {/* 열 제목 고정 줄(대표 2026-12-12 휴대폰과 같게): 차마다 두지 않고 목록 위에. 누르면 그 작업 대기 칸이 있는 차를 차례로 맨 위로. 칸 자리는 차 카드와 같은 폭 */}
         {list.length > 0 && (
-          <div className="flex shrink-0 gap-3.5 border-x border-transparent px-3">
+          // 목록 세로 스크롤 막대 폭만큼 열 제목 줄도 비워 둔다(대표 2026-12-15 "열 제목과 공정 칸 정렬이 안 됨": PC는 스크롤 막대만큼 칸이 좁아짐)
+          <div className="flex shrink-0 gap-3.5 overflow-y-hidden border-x border-transparent px-3 [scrollbar-gutter:stable]">
             {/* 오늘 현황(대표 2026-12-12, 작업 공정 화면과 같음): 열 제목 줄 왼쪽 빈 자리(차·파츠 칸 위)에 입고·출고·지연·작업 중 차 대수. 줄을 늘리지 않음 */}
             <div className="relative w-[150px] flex-none">
               {p.out && <TodayBadges flow={todayBadges(p.out, p.cars)} />}
@@ -562,10 +563,19 @@ export function TabletScreen(p: {
               ))}
             </div>
             {/* 결과보고서 단추 폭(대표 2026-12-12 "결과보고서 칸을 줄이고 파츠 이름 열을 늘리면") */}
-            <div className="w-[108px] flex-none" />
+            {/* 부착 오른쪽 '상품화 대기(n)'(대표 2026-12-15): 칸은 다 끝나고 상품화 완료를 기다리는 테크베이 차 수, 누를 때마다 다음 차를 맨 위로 */}
+            <button
+              type="button"
+              onClick={jump.goCheck}
+              className="w-[108px] flex-none self-center whitespace-nowrap rounded-lg border px-0.5 py-1.5 text-center text-sm font-bold"
+              style={jump.checkCars.length ? { background: `color-mix(in srgb, ${lookNow().progress.done} 22%, transparent)`, borderColor: lookNow().progress.done } : { borderColor: "var(--line)", color: "var(--muted)" }}
+              aria-label={`상품화 대기 ${jump.checkCars.length}대 · 누르면 상품화 완료를 기다리는 차로`}
+            >
+              상품화 대기({jump.checkCars.length})
+            </button>
           </div>
         )}
-        <div ref={jump.listRef} onScroll={jump.onScroll} className="min-h-0 flex-1 space-y-2 overflow-y-auto pb-6">
+        <div ref={jump.listRef} onScroll={jump.onScroll} className="min-h-0 flex-1 space-y-2 overflow-y-auto pb-6 [scrollbar-gutter:stable]">
           {list.length === 0 && <p className="py-12 text-center text-[var(--muted)]">{words.length ? `'${q.trim()}'에 맞는 차가 없습니다` : p.cars.length ? "지금 내가 할 수 있는 차가 없습니다('전체'를 누르면 모두 봅니다)" : "진행 중인 파츠×작업 지시서가 없습니다"}</p>}
           {list.map((car) => (
             <section key={car.id} id={`car-${car.id}`} className="scroll-mt-0 flex items-stretch gap-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
@@ -1197,6 +1207,15 @@ function useJump(cars: TCar[], tasks: { key: string; label: string }[], say: (te
     waitAt.current = { key: t.key, i: i + 1 };
     toTop(hit[i].id);
   };
+  // 상품화 대기(대표 2026-12-15 "부착 오른쪽에 상품화 대기(n), 누르면 순서대로 순환"): 칸은 다 끝나고 상품화 완료를 기다리는 테크베이 차
+  const checkCars = cars.filter((car) => car.checkWait && (car.report?.techbay ?? car.rsc));
+  const checkAt = useRef(0);
+  const goCheck = () => {
+    if (!checkCars.length) return say("상품화 대기 중인 차가 없습니다");
+    const car = checkCars[checkAt.current % checkCars.length];
+    checkAt.current++;
+    toTop(car.id);
+  };
   // 빈 자리는 손으로 맨 위까지 다시 올리면 없앤다(옮기는 중 처음 몇 px는 무시)
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const y = e.currentTarget.scrollTop;
@@ -1206,7 +1225,7 @@ function useJump(cars: TCar[], tasks: { key: string; label: string }[], say: (te
       setTail(0);
     }
   };
-  return { nowCells, goNow, goWait, toTop, listRef, tail, onScroll };
+  return { nowCells, goNow, goWait, checkCars, goCheck, toTop, listRef, tail, onScroll };
 }
 
 /** 휴대폰 '내 작업'(시안 5번, 대표 2026-12-10 고침): 맨 위 줄(대표 2026-12-12: ☰ 메뉴 · 이름 · ●내 작업 중 수 · 🔍 · 알림 · ⚙), 출근해야 칸이 켜짐,
