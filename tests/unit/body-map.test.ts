@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BODY_PARTS, BODY_TYPES, bodyGuess, bodyOf, carOf, cellPoint, partsOf, viewDefsOf, type BodyType, cellAt, cellLabel, cellsLabel, fromLegacy, isPart, sideCell, parseCells, partName, shapeOf, SUB_PARTS, VIEW_DEFS, viewsOf } from "@/modules/repair/body-map";
 import { cleanMarks, damageSeverity } from "@/modules/repair/rules";
 import { partGroup } from "@/modules/repair/labor";
+import { normBodyWords } from "@/modules/repair/estimate-basis";
 
 describe("차량 전개도", () => {
   it("모든 부위가 그림 어딘가에 있고, 그림의 부위는 모두 부위 목록에 있다", () => {
@@ -209,6 +210,26 @@ describe("쿠페 차형(2026-12-10)", () => {
     expect(bodyGuess("현대 투스카니")).toBe("coupe");
     expect(bodyGuess("제네시스 쿠페")).toBe("coupe");
     expect(bodyGuess("아반떼")).toBe(null);
+  });
+});
+
+describe("3도어 해치백 차형(대표 2026-12-15)", () => {
+  it("앞도어만 있고 뒷문(해치)·뒷유리·A·B·C필러가 있다", () => {
+    const ids = partsOf("hatch3").map((p) => p.id);
+    for (const p of ["l_f_door", "r_f_door", "l_quarter", "r_quarter", "l_a_pillar", "l_b_pillar", "l_c_pillar", "trunk", "rear_glass", "hood", "roof", "r_bumper", "l_taillamp"]) expect(ids, p).toContain(p);
+    for (const p of ["l_r_door", "r_r_door", "l_d_pillar", "l_bed", "package_tray"]) expect(ids, p).not.toContain(p);
+  });
+  it("제조사 칸 '미니'와 모델 칸 '쿠퍼'를 함께 보고, 문이 넷인 미니는 해치백", () => {
+    expect(bodyOf({ maker: "미니", model: "쿠퍼 3세대(F56)" })).toBe("hatch3");
+    expect(bodyOf({ model: "쿠퍼 3세대(F56)" })).toBe("hatch3");
+    expect(bodyOf({ maker: "미니", model: "쿠퍼 5도어" })).toBe("hatch");
+    expect(bodyOf({ maker: "미니", model: "클럽맨" })).toBe("hatch");
+    expect(bodyOf({ maker: "미니", model: "쿠퍼 3세대(F56)", bodyType: "sedan" })).toBe("sedan");
+    expect(bodyOf({ maker: "현대", model: "아반떼" })).toBe("sedan");
+    // 3도어 차형 전에 저장한 낱말: 해치백의 '미니'는 빠진다
+    const w = normBodyWords({ hatch: ["i30", "미니"] });
+    expect(w.hatch).toEqual(["i30"]);
+    expect(bodyGuess("미니 쿠퍼", w)).toBe("hatch3");
   });
 });
 

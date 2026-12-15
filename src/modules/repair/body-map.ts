@@ -1,9 +1,10 @@
-// 차량 전개도(차형 7종): 앞·뒤·위·왼쪽·오른쪽 다섯 면을 펼친 그림 + 안쪽 골격 그림과 부위 구역, 부위 안 3×3 칸.
+// 차량 전개도(차형 8종): 앞·뒤·위·왼쪽·오른쪽 다섯 면을 펼친 그림 + 안쪽 골격 그림과 부위 구역, 부위 안 3×3 칸.
 // 화면(car-map.tsx)과 서버(입고 도면·진단 줄 검사)가 같이 쓰므로 DB·브라우저를 부르지 않는다.
 // 그림은 실제 차 도면(GetOutlines 무료 도면, CC BY 4.0)을 선화로 바꾼 것이다(엠블럼은 지움). 부위 경계는 거칠게 잡고 실루엣으로 잘라 곡선이 되게 한다.
 import { type ArtBody, type ArtView, CAR_ART } from "./car-art-data";
 import { PICKUP_ART } from "./car-art-pickup";
 import { COUPE_ART } from "./car-art-coupe";
+import { HATCH3_ART } from "./car-art-hatch3";
 import { PILLAR_ART } from "./car-art-pillars";
 import { CAR_CUTS } from "./car-art-cuts";
 import { type CutZone, CUT_ZONES } from "./car-art-cut-zones";
@@ -197,7 +198,7 @@ export const partName = (part: string, sub?: string | null) => (sub ? `${partLab
 // ── 그림 ─────────────────────────────────────────────
 
 /** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차·픽업만 적재함 부위가 있음) */
-export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", suv: "SUV", van: "승합·미니밴", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
+export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", suv: "SUV", van: "승합·미니밴", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
@@ -206,7 +207,7 @@ export const isBodyType = (s: string | null | undefined): s is BodyType => !!s &
  * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 승합 → SUV → 해치백.
  * 낱말은 띄어쓰기 없이 적고(이름의 띄어쓰기는 무시), 영문·숫자 두 글자 이하(X5·Q7)는 뒤에 다른 글자가 붙으면 안 걸린다. 모르면 null(세단으로 그림)
  */
-export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "van", "coupe", "suv", "hatch"] as const satisfies readonly BodyType[];
+export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "van", "coupe", "suv", "hatch", "hatch3"] as const satisfies readonly BodyType[];
 export type BodyWords = Record<(typeof BODY_WORD_ORDER)[number], string[]>;
 const range = (pre: string, from: number, to: number, post = "") => Array.from({ length: to - from + 1 }, (_, i) => `${pre}${from + i}${post}`);
 export const DEFAULT_BODY_WORDS: BodyWords = {
@@ -218,7 +219,10 @@ export const DEFAULT_BODY_WORDS: BodyWords = {
   suv: ["싼타페", "투싼", "팰리세이드", "코나", "베뉴", "넥쏘", "아이오닉5", "아이오닉9", "캐스퍼", "쏘렌토", "스포티지", "모하비", "셀토스", "니로", "EV3", "EV5", "EV6", "EV9", "쏘울", "토레스", "렉스턴", "코란도", "티볼리", "액티언", "QM6", "그랑콜레오스", "XM3", "아르카나", "트레일블레이저", "트랙스", "이쿼녹스", "트래버스", "타호", "GV60", "GV70", "GV80", ...range("X", 1, 7), "GLA", "GLB", "GLC", "GLE", "GLS", ...range("Q", 2, 8), ...range("XC", 4, 9, "0"), "RAV4", "CR-V", "CRV", "티구안", "투아렉", "레인지로버", "디스커버리", "랭글러", "체로키", "모델Y", "모델X"],
   // 쿠페(2도어, 2026-12-10): 뒷도어가 없는 차
   coupe: ["쿠페", "투스카니", "티뷰론", "제네시스쿠페", "포르테쿱", "쿱", "머스탱", "카마로", "콜벳", "BRZ", "GR86", "MX-5", "Z4", "TT"],
-  hatch: ["i30", "i40", "벨로스터", "프라이드", "모닝", "레이", "스파크", "클리오", "골프", "폴로", "미니", "프리우스", "모델3P", "아이오닉", "왜건", "투어링", "에스테이트", "슈팅브레이크"],
+  // 미니 5도어(F55)·클럽맨(F54·R55)은 문이 넷이라 해치백(3도어보다 먼저 본다)
+  hatch: ["i30", "i40", "벨로스터", "프라이드", "모닝", "레이", "스파크", "클리오", "골프", "폴로", "프리우스", "모델3P", "아이오닉", "왜건", "투어링", "에스테이트", "슈팅브레이크", "5도어", "클럽맨", "F55", "F54", "R55"],
+  // 3도어 해치백(2026-12-15): 앞문만 있는 해치백. 미니 쿠퍼 3도어(R50·R53·R56·F56)가 대표(제조사 칸 '미니'도 함께 본다)
+  hatch3: ["3도어", "미니", "MINI", "쿠퍼", "R50", "R53", "R56", "F56"],
 };
 const esc = (c: string) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** 낱말 → 찾는 식(글자 사이 띄어쓰기 무시, 짧은 영문·숫자는 뒤 경계) */
@@ -230,20 +234,23 @@ function wordRe(w: string) {
 const reCache = new Map<string, RegExp>();
 const re = (w: string) => reCache.get(w) ?? (reCache.set(w, wordRe(w)), reCache.get(w)!);
 export function bodyGuess(model: string | null | undefined, words: BodyWords = DEFAULT_BODY_WORDS): BodyType | null {
+  // 저장된 낱말(설정)에 새 차형이 없으면 처음 낱말로 본다
   const m = (model ?? "").trim();
   if (!m) return null;
-  for (const t of BODY_WORD_ORDER) if ((words[t] ?? []).some((w) => w && re(w).test(m))) return t === "sedan" ? null : t;
+  for (const t of BODY_WORD_ORDER) if ((words[t] ?? DEFAULT_BODY_WORDS[t]).some((w) => w && re(w).test(m))) return t === "sedan" ? null : t;
   return null;
 }
-/** 차량 기록 → 그릴 차형: 직접 고른 것, 없으면 차종 이름으로 짐작, 그래도 모르면 세단 */
-export const bodyOf = (v: { bodyType?: string | null; model?: string | null } | null | undefined, words?: BodyWords): BodyType => (isBodyType(v?.bodyType) ? v.bodyType : bodyGuess(v?.model, words)) ?? "sedan";
+/** 짐작에 쓰는 이름: 제조사 + 차종(대표 2026-12-15 미니 쿠퍼가 세단으로 그려짐 — 제조사 칸 '미니'를 안 봤다) */
+export const bodyName = (v: { model?: string | null; maker?: string | null } | null | undefined) => [v?.maker, v?.model].filter((x) => x && x.trim()).join(" ");
+/** 차량 기록 → 그릴 차형: 직접 고른 것, 없으면 제조사·차종 이름으로 짐작, 그래도 모르면 세단 */
+export const bodyOf = (v: { bodyType?: string | null; model?: string | null; maker?: string | null } | null | undefined, words?: BodyWords): BodyType => (isBodyType(v?.bodyType) ? v.bodyType : bodyGuess(bodyName(v), words)) ?? "sedan";
 /** 그림에 그리는 부착물(차량 수리 사양 키) */
 export const ATTACH_OPTIONS = ["spoiler", "side_step", "roof_rack", "sunroof"];
 /** 그림에 그리지 않는 부착물은 그림 위에 이름표로 알린다 */
 export const ATTACH_LABEL: Record<string, string> = { spoiler: "스포일러", side_step: "사이드 스텝", roof_rack: "루프랙", sunroof: "선루프" };
 /** 차 그림에 넘기는 차량 모양: 차형 + 부착물 */
 export type CarLook = { body: BodyType; attach: string[] };
-export const carOf = (v: { bodyType?: string | null; model?: string | null; options?: string[] | null } | null | undefined): CarLook => ({
+export const carOf = (v: { bodyType?: string | null; model?: string | null; maker?: string | null; options?: string[] | null } | null | undefined): CarLook => ({
   body: bodyOf(v),
   attach: (v?.options ?? []).filter((o) => ATTACH_OPTIONS.includes(o)),
 });
@@ -312,7 +319,7 @@ function coupeTop(top: ArtView): ArtView {
     });
   return { ...top, shapes: merged };
 }
-const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) } };
+const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART };
 const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);

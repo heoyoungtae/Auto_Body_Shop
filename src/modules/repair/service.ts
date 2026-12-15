@@ -488,7 +488,7 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
 /** 진단에 들어가지 않은 테크베이 판금·도장·교환 요청 줄(기타 요구로 두었거나 부위를 못 알아본 줄) */
 export async function techbayGapsOf(db: Db, roId: string) {
   const r = await roRow(db, roId);
-  const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
+  const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model, maker: vehicle.maker }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
   return techbayGaps(db, r.consultationId, bodyOf(v, (await loadBasis(db)).bodyWords), await coveredReqs(db, roId));
 }
 
@@ -507,7 +507,7 @@ export async function settleTechbayGap(db: Db, actor: { id: string; roles: Role[
   if (!actor.roles.some((x) => DIAG_ROLES.includes(x))) throw new RepairError("손상 진단은 기술자·공장장·대표가 합니다");
   const r = await roRow(db, roId);
   mustDiagnose(r);
-  const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
+  const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model, maker: vehicle.maker }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
   const g = (await techbayGaps(db, r.consultationId, bodyOf(v, (await loadBasis(db)).bodyWords), await coveredReqs(db, roId))).find((x) => x.no === no);
   if (!g) throw new RepairError(`테크베이 요청 ${no}번 줄은 이미 정리했습니다`);
   if (mode === "keep") {
@@ -535,7 +535,7 @@ export async function seedDiagnosis(db: Db, actorId: string, id: string) {
   let seq = 0;
   const done = new Set<string>();
   if (tb?.length) {
-    const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
+    const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, model: vehicle.model, maker: vehicle.maker }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
     for (const l of tb) {
       if (l.skip) continue;
       l.items.forEach((it) => done.add(it.part));
