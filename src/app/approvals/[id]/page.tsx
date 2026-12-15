@@ -29,6 +29,12 @@ import {
   StatusBadge,
 } from "../../_ui";
 import { ActForm } from "./act-form";
+import { CertSheet } from "../../certificates/cert-sheet";
+import { FitPaper } from "../../_fit-paper";
+import { can } from "@/modules/auth/permissions";
+import { loadShopInfo } from "@/modules/platform/shop";
+import { getProfile } from "@/modules/staff/service";
+import { seoulDate } from "@/modules/platform/time";
 import { actAction, cancelAction, discardDraftAction, resubmitAction, submitDraftAction } from "../actions";
 
 const FIELD_LABEL: Record<string, string> = {
@@ -164,6 +170,7 @@ export default async function ApprovalDetail({
   const log = await events(db, id);
   const userIds = [
     ...new Set([
+      ...(doc.drafterId ? [doc.drafterId] : []),
       ...steps.flatMap((s) => [...s.candidates, ...s.doneBy]),
       ...log
         .flatMap((e) => [e.actorId, e.onBehalfOf])
@@ -193,6 +200,13 @@ export default async function ApprovalDetail({
   const data = doc.data as Record<string, unknown>;
   // 쓴 사람이 아직 올리지 않은 문서(연장근무 지시는 직원이 출퇴근 화면에서 답한다)
   const stuck = doc.status === "draft" && doc.drafterId === user.id && !data.orderedBy;
+  // 재직증명서: 결재 문서에서 직인 찍힐 증명서를 그대로 미리 본다(본인·대표·회계·결재선만 — 생년월일·주소가 들어 있음)
+  const isCert = doc.formCode === "HR-CERT" && !doc.cancelsId && !!doc.drafterId;
+  const certDone = (doc.status === "confirmed" || doc.status === "checked") && !!doc.confirmedAt;
+  const certSee = isCert && (doc.drafterId === user.id || can(user, "cert.all") || steps.some((s) => s.candidates.includes(user.id) || s.doneBy.includes(user.id)));
+  const cert = certSee
+    ? await Promise.all([getProfile(db, { id: doc.drafterId!, roles: ["owner"] }, doc.drafterId!), loadShopInfo(db)]).then(([p, shop]) => ({ p, shop, name: nm(doc.drafterId!), issuedOn: seoulDate(certDone ? doc.confirmedAt! : new Date()) }))
+    : null;
   const expenseId =
     doc.formCode === "F-12-01"
       ? ((
@@ -247,6 +261,9 @@ export default async function ApprovalDetail({
         </div>
       )}
 
+      <div className={cert ? "grid items-start gap-4 lg:grid-cols-2" : "space-y-4"}>
+      {/* 휴대폰: 결재 → 증명서 미리보기 → 승인 처리 차례로(승인 전에 증명서를 먼저 보게) */}
+      <div className={cert ? "contents lg:block lg:min-w-0 lg:space-y-4" : "min-w-0 space-y-4"}>
       <Card title="결재" help={{ kind: "panel", id: "doc.line" }}>
         {/* 결재란과 처리 이력을 한 패널로: 단계마다 누가·언제, 전체 이력은 접어 둠 */}
         <ol className="flex flex-wrap items-stretch gap-1.5 text-sm">
@@ -304,9 +321,9 @@ export default async function ApprovalDetail({
         )}
       </Card>
 
-      <div className="space-y-4">
+      <div className={cert ? "order-3 space-y-4 lg:order-none" : "space-y-4"}>
         <div className="min-w-0 space-y-4">
-          <Card title="내용" help={{ kind: "panel", id: "doc.content" }}>
+          {!cert && <Card title="내용" help={{ kind: "panel", id: "doc.content" }}>
             <dl className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-6 gap-y-2 text-sm">
               {contentRows(data, (k) => k === "corrId" || k === "purge" || (!!secKey && (k === "current" || k === "proposed"))).map((r) => (
                 <div key={r.label} className={r.wide ? "col-span-full" : ""}>
@@ -331,7 +348,7 @@ export default async function ApprovalDetail({
                 확정 {fmtTime(doc.confirmedAt)} · 내용 해시 {doc.contentHash}
               </p>
             )}
-          </Card>
+          </Card>}
 
           {secKey && (
             <Card title="바뀌는 곳" help={{ kind: "panel", id: "doc.stdDiff" }}>
@@ -410,7 +427,7 @@ export default async function ApprovalDetail({
             </Link>
           )}
 
-          {doc.formCode === "HR-CERT" &&
+          {!cert && doc.formCode === "HR-CERT" &&
             (doc.status === "confirmed" || doc.status === "checked") &&
             !doc.cancelsId && (
               <Link
@@ -459,6 +476,25 @@ export default async function ApprovalDetail({
               </Card>
             )}
         </div>
+      </div>
+      </div>
+      {cert && (
+        <div className="order-2 min-w-0 lg:order-none">
+        <Card
+          title={`재직증명서 ${certDone ? "" : "미리보기"}`}
+          help={{ kind: "panel", id: "doc.certPreview" }}
+          afterHelp={<span className="text-xs font-normal text-[var(--muted)]">{(data.copies as number) ?? 1}부</span>}
+          actions={certDone ? <Link href={`/certificates/${doc.id}/print`} className={buttonClass()}>인쇄</Link> : <span className="text-xs text-[var(--muted)]">승인하면 이 모양 그대로 직인이 찍힙니다</span>}
+        >
+          {/* 종이 폭(180mm) 그대로 두고 패널 폭에 맞춰 줄여 보인다(휴대폰에서 표가 찌그러지지 않게) */}
+          <FitPaper max={1}>
+            <div className="w-[180mm] rounded border border-[var(--line)]">
+            <CertSheet docNo={doc.docNo} name={cert.name} p={cert.p} shop={cert.shop} purpose={String(data.purpose ?? "")} submitTo={String(data.submitTo ?? "")} issuedOn={cert.issuedOn} draft={!certDone} />
+            </div>
+          </FitPaper>
+        </Card>
+        </div>
+      )}
       </div>
     </div>
   );
