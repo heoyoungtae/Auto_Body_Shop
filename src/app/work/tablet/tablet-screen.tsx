@@ -563,15 +563,15 @@ export function TabletScreen(p: {
               ))}
             </div>
             {/* 결과보고서 단추 폭(대표 2026-12-12 "결과보고서 칸을 줄이고 파츠 이름 열을 늘리면") */}
-            {/* 부착 오른쪽 '상품화 대기(n)'(대표 2026-12-15): 칸은 다 끝나고 상품화 완료를 기다리는 테크베이 차 수, 누를 때마다 다음 차를 맨 위로 */}
+            {/* 부착 오른쪽 '검사 대기(n)'(대표 2026-12-15·16): 칸은 다 끝나고 합격(테크베이 차 = 상품화 완료, 일반 차 = 최종 검사)을 기다리는 차 수, 누를 때마다 다음 차를 맨 위로 */}
             <button
               type="button"
               onClick={jump.goCheck}
               className="w-[108px] flex-none self-center whitespace-nowrap rounded-lg border px-0.5 py-1.5 text-center text-sm font-bold"
               style={jump.checkCars.length ? { background: `color-mix(in srgb, ${lookNow().progress.done} 22%, transparent)`, borderColor: lookNow().progress.done } : { borderColor: "var(--line)", color: "var(--muted)" }}
-              aria-label={`상품화 대기 ${jump.checkCars.length}대 · 누르면 상품화 완료를 기다리는 차로`}
+              aria-label={`검사 대기 ${jump.checkCars.length}대 · 누르면 상품화 완료·최종 검사를 기다리는 차로`}
             >
-              상품화 대기({jump.checkCars.length})
+              검사 대기({jump.checkCars.length})
             </button>
           </div>
         )}
@@ -1207,11 +1207,11 @@ function useJump(cars: TCar[], tasks: { key: string; label: string }[], say: (te
     waitAt.current = { key: t.key, i: i + 1 };
     toTop(hit[i].id);
   };
-  // 상품화 대기(대표 2026-12-15 "부착 오른쪽에 상품화 대기(n), 누르면 순서대로 순환"): 칸은 다 끝나고 상품화 완료를 기다리는 테크베이 차
-  const checkCars = cars.filter((car) => car.checkWait && (car.report?.techbay ?? car.rsc));
+  // 검사 대기(대표 2026-12-15 "부착 오른쪽에 대기(n), 누르면 순서대로 순환", 12-16 "검사 대기로 변경"): 칸은 다 끝나고 상품화 완료·최종 검사를 기다리는 차
+  const checkCars = cars.filter((car) => car.checkWait);
   const checkAt = useRef(0);
   const goCheck = () => {
-    if (!checkCars.length) return say("상품화 대기 중인 차가 없습니다");
+    if (!checkCars.length) return say("검사 대기 중인 차가 없습니다");
     const car = checkCars[checkAt.current % checkCars.length];
     checkAt.current++;
     toTop(car.id);
