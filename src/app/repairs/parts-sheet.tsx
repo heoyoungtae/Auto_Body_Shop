@@ -2,6 +2,7 @@
 // 견적서 바탕 작업자용 견적표(worker-sheet.tsx)는 그대로 두고 따로 둔다. 금액 없음.
 // 줄 = 관제 파츠(앞범퍼·차체·뒷범퍼…), 칸 = 작업(탈착·부품·판금·샌딩·조색/도장·부착). 할 칸은 □, 끝난 칸은 ✓와 끝낸 사람, 없는 칸은 회색.
 // 차 단위 작업(외주·보정·재작업)은 아래 한 줄씩.
+import { carText } from "@/modules/customer/generations";
 import { lineLabeler } from "@/modules/repair/item-link";
 import { Fragment } from "react";
 import type { getEstimate } from "@/modules/repair/estimate";
@@ -80,7 +81,7 @@ export function PartsSheet({
   };
   const cells = rawCells.map((c) => ({ ...c, lineIds: fitLineIds(c.process, c.lineIds, kindOf) }));
   const shown = damages.filter((d) => lines.some((l) => l.damageId === d.id));
-  const carName = [v.maker, v.model, v.generation].filter(Boolean).join(" ");
+  const carName = carText(v);
   const grade = PAINT_GRADES[e.paintGrade as keyof typeof PAINT_GRADES];
   const answered = e.status === "accepted" || e.status === "partial";
   // 작업 칸은 늘 여섯 가지 모두(대표 2026-12-12 "판금 칸이 없음"): 없는 작업은 회색

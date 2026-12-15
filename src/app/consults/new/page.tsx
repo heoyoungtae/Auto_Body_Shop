@@ -1,3 +1,4 @@
+import { modelText } from "@/modules/customer/generations";
 import { rolesFor } from "@/modules/auth/permissions";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
@@ -181,7 +182,7 @@ function VehiclePick({ vehicles, selected, from, hints }: { vehicles: { id: stri
         required
         defaultValue={def}
         from={def !== "new" ? from : undefined}
-        options={[...vehicles.map((v) => ({ value: v.id, label: [v.plateNo, [v.model, v.generation].filter(Boolean).join(" "), v.year, v.colorCode].filter(Boolean).join(" · ") })), { value: "new", label: "새 차량 적기" }]}
+        options={[...vehicles.map((v) => ({ value: v.id, label: [v.plateNo, modelText(v.model, v.generation), v.year, v.colorCode].filter(Boolean).join(" · ") })), { value: "new", label: "새 차량 적기" }]}
       />
     </ShowWhen>
   );

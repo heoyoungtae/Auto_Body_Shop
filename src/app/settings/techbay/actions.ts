@@ -92,6 +92,26 @@ export async function techbayColorAction(form: FormData) {
   redirect(noticeUrl(back, msg));
 }
 
+/** 상품화 차량 정보 → 차량 정보 빈 칸 켜고 끄기(정책값 intake.techbay_carinfo, 대표 2026-12-15) */
+export async function techbayCarInfoAction(form: FormData) {
+  const user = await requireOwner();
+  const on = str(form, "on") === "1";
+  const back = "/settings/techbay";
+  let msg = "";
+  try {
+    const db = await getDb();
+    const today = seoulDate();
+    if ((await loadPolicy(db, today))["intake.techbay_carinfo"] === (on ? 1 : 0)) msg = "이미 그 값입니다";
+    else {
+      await changePolicy(db, user.id, { key: "intake.techbay_carinfo", value: on ? 1 : 0, effectiveFrom: today, reason: `설정 › 테크베이에서 ${on ? "켬" : "끔"}: 상품화 차량 정보를 차량 정보 빈 칸에 넣기` }, today);
+      msg = on ? "켰습니다. 상품화 차량 정보를 차량 정보 빈 칸에 넣고, 지난 차도 조금씩 채웁니다" : "껐습니다. 상품화 차량 정보를 더 넣지 않습니다";
+    }
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
+}
+
 /** 관제시스템 로그인 정보 저장·지우기·연결 시험, 현황표에 싣는 기준(대표만, 2026-12-04) */
 export async function rscAction(form: FormData) {
   const user = await requireOwner();

@@ -1,6 +1,7 @@
 // 견적서(F-03-02, 법정 서식 별지 제89호의3) — STD-03 4·5절.
 // 견적은 진단 확인이 끝난 수리 건에서만 만들고, 항목은 진단 줄과 공임 기준표로 채운다(다시 적지 않음).
 // 작성(상담원) → 검토 요청 → 검토(전결: 200만 원 이하 공장장, 초과 대표) → 발급(법정 서식) → 고객 승인(다음 단계).
+import { carText } from "@/modules/customer/generations";
 import { gradeOf } from "@/modules/customer/paint-info";
 import { branchShopInfo } from "@/modules/platform/branch";
 import { rolesFor } from "@/modules/auth/permissions";
@@ -592,7 +593,7 @@ export async function issueEstimate(db: Db, actor: Actor, id: string, now = new 
   const snapshot = {
     owner: g.customer.name,
     plateNo: g.vehicle.plateNo,
-    carName: [g.vehicle.maker, g.vehicle.model, g.vehicle.generation].filter(Boolean).join(" "),
+    carName: carText(g.vehicle),
     mileage: g.ro.mileage,
     registeredOn: g.vehicle.registeredOn,
     vin: g.vehicle.vin,

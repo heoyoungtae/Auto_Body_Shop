@@ -17,6 +17,7 @@ import { billDueDate, creditWarnings, monthlyInvoiceDeadline, reachedSteps } fro
 import { customerReceivables } from "@/modules/money/receipts";
 import { techbayIntakeOrders, techbayMissedInfo, techbayMissedSettings, techbaySkipMissed, techbayWaitingCount, importTechbayOrders, markPortalStep, portalOrderView, refreshTechbayOrder, syncTechbayReception, techbayLogin, techbayOrders, techbayRequestCode, techbayStatus, techbayWatchBadge, techbayWatchSettings, techbayWatchTick, techbayRefreshStates, liveOf } from "@/modules/partner/service";
 import { deliver } from "@/modules/repair/inspect";
+import { carFillTargets, carFillTick } from "@/modules/partner/techbay-car";
 import { DELIVERY_NOTICES } from "@/modules/repair/inspect-rules";
 import { approvedRepair, PNG } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -217,7 +218,7 @@ describe("업체 주문 앱(테크베이)", () => {
       if (u.includes("/reconditioning_orders/ord3/"))
         return json({ car: { car_number: "26허7952", model_part_name: "현대 싼타페 (MX5) (23년~현재)", year: 2024, mileage: 9000, exterior_description: "회색" }, groups: [{ type_display: "판금/도색", items: [{ content: "조 앞 범퍼 측면 긁힘 - 부분도색" }, { content: "조 앞 휀다 가니시 긁힘 다수 - 도색" }, { content: "운 뒤 도어 찍힘 - 판금" }] }], memo: "12/02 (수) 까지 필히 반납 부탁드립니다. <휴일 반납 시> 빈 구역에 주차해주세요. 1. 결과보고서 > 반납 위치 변경 2. 구역 선택 (예: [M2] A구역)" });
       if (u.includes("/reconditioning_orders/ord1/"))
-        return json({ status: "reception_completed", requested_at: "2026-11-09T10:00:00+09:00", reception_completed_at: "2026-11-10T09:30:00+09:00", car: { car_number: "34나 5678", model_part_name: "현대 디 올 뉴 그랜저 (GN7) (22년~현재)", year: 2023, mileage: 21000, vin: "KMHL141CBPA123456", fuel: "gasoline", exterior_description: "크리미 화이트 펄(WC9)" }, groups: [{ type_display: "외판", items: [{ content: "앞범퍼 도색" }, { content: "운전석 문 덴트" }] }], memo: "광택 포함" });
+        return json({ status: "reception_completed", requested_at: "2026-11-09T10:00:00+09:00", reception_completed_at: "2026-11-10T09:30:00+09:00", car: { car_number: "34나 5678", model_part_name: "현대 디 올 뉴 그랜저 (GN7) (22년~현재)", year: 2023, mileage: 21000, vin: "KMHL141CBPA123456", fuel: "gasoline", initial_registration_date: "2022-12-20 00:00:00", exterior_description: "크리미 화이트 펄(WC9)", exterior_color_codes: ["#f1efe6"] }, groups: [{ type_display: "외판", items: [{ content: "앞범퍼 도색" }, { content: "운전석 문 덴트" }] }], memo: "광택 포함" });
       if (u.includes("/reconditioning_orders/ord2/")) return json({ car: { car_number: "" }, groups: [] });
       return json({}, {}, 404);
     }) as unknown as typeof fetch;
@@ -251,6 +252,17 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(cs.needs).toMatch(/외장: 크리미 화이트 펄\(WC9\)/);
     expect(made[0].color).toEqual({ kind: "filled", code: "WC9" });
     expect((await db.select({ c: vehicle.colorCode }).from(vehicle).where(eq(vehicle.id, cs.vehicleId!)))[0].c).toBe("WC9");
+    // 상품화 차량 정보 → 차량 정보 빈 칸(대표 2026-12-15): 최초 등록일·연료·색 이름·색 값
+    expect((await db.select().from(vehicle).where(eq(vehicle.id, cs.vehicleId!)))[0]).toMatchObject({ registeredOn: "2022-12-20", fuel: "가솔린", colorName: "크리미 화이트 펄", colorHex: ["#F1EFE6"], vin: "KMHL141CBPA123456", mileage: 21000 });
+    // 지난 차 채우기: 이미 채운 주문은 다시 읽지 않고, 예전 주문(carFill 없음)은 상품화를 다시 읽어 빈 칸만 채움
+    expect(await carFillTargets(db)).toHaveLength(0);
+    const [po0] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, cs.id));
+    await db.update(portalOrder).set({ payload: { ...(po0.payload as object), carFill: undefined } }).where(eq(portalOrder.id, po0.id));
+    await db.update(vehicle).set({ registeredOn: null, colorHex: null, fuel: "디젤", mileage: 30000 }).where(eq(vehicle.id, cs.vehicleId!));
+    expect(await carFillTargets(db)).toHaveLength(1);
+    await carFillTick(db, new Date(now.getTime() + 60 * 60_000), tb.f);
+    expect((await db.select().from(vehicle).where(eq(vehicle.id, cs.vehicleId!)))[0]).toMatchObject({ registeredOn: "2022-12-20", colorHex: ["#F1EFE6"], fuel: "디젤", mileage: 30000 });
+    expect(await carFillTargets(db)).toHaveLength(0);
     // 이미 불러온 주문은 다시 안 보임
     expect((await techbayOrders(db, advisor(), tb.f)).rows.map((r) => r.hashId)).toEqual(["ord2"]);
     await expect(importTechbayOrders(db, advisor(), cid, ["ord1"], tb.f, now)).resolves.toHaveLength(0);

@@ -1,6 +1,7 @@
 // 내 차 수첩(고객용 차계부) 1단계: 로그인(문자 인증·알림톡 링크), 내 차·진행 중 수리·수리 이력·서류 보관함·보증 신청·차 판 기록.
 // 수리 기록은 공업사가 이미 넣은 전표(수리 건·진단·견적·작업 지시서·검사·정비명세서)를 그대로 보여 준다. 손님은 새로 치지 않는다.
 // 사내 메모·원가·담당 기술자 이름은 내보내지 않는다.
+import { carText } from "@/modules/customer/generations";
 import { randomInt } from "node:crypto";
 import { and, desc, eq, gt, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -178,7 +179,7 @@ async function mustOwnRo(db: Db, s: MySession, roId: string) {
   if (!(await myRoIds(db, s)).includes(roId)) throw new CarbookError("볼 수 없는 수리 기록입니다. 문자 인증으로 다시 들어와 주세요");
 }
 
-const carName = (v: { maker: string | null; model: string | null; generation: string | null }) => [v.maker, v.model, v.generation].filter(Boolean).join(" ");
+const carName = (v: { maker: string | null; model: string | null; generation: string | null }) => carText(v);
 
 type RoRow = { id: string; docNo: string; status: (typeof repairOrder.$inferSelect)["status"]; inAt: Date; vehicleId: string; insurance: string; plateNo: string; maker: string | null; model: string | null; generation: string | null };
 

@@ -13,7 +13,7 @@ import { AssistForm } from "../../_assist";
 import { CheckGroup, TextAreaField, TextField } from "../../_input";
 import { CHANNEL_LABEL, INSURANCE_LABEL, RESULT_LABEL, seoulParts } from "@/modules/customer/rules";
 import { seoulDate } from "@/modules/platform/time";
-import { VEHICLE_OPTIONS, type VehicleOption } from "@/modules/customer/generations";
+import { VEHICLE_OPTIONS, type VehicleOption, modelText } from "@/modules/customer/generations";
 import { dayLabel, koMoney } from "../../_format";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
@@ -153,7 +153,7 @@ export default async function ConsultDetail({ params, searchParams }: { params: 
               <Row k="개인정보 동의">
                 {c.consent.required ? <Badge tone="ok">필수 동의</Badge> : pending ? <Badge tone="warn">링크 동의 대기 · {fmtTime(pending.expiresAt)}까지</Badge> : <Badge tone="danger">필수 동의 없음</Badge>} {c.consent.marketing && <Badge>광고 문자 동의</Badge>} {c.consent.photo && <Badge>사진 홍보 동의</Badge>}
               </Row>
-              <Row k="차량">{v && [v.plateNo, v.maker, [v.model, v.generation].filter(Boolean).join(" "), v.trim, v.year && `${v.year}년식`].filter(Boolean).join(" · ")}</Row>
+              <Row k="차량">{v && [v.plateNo, v.maker, modelText(v.model, v.generation), v.trim, v.year && `${v.year}년식`].filter(Boolean).join(" · ")}</Row>
               <Row k="차형">{v && `${BODY_TYPES[bodyOf(v, bodyWords)]}${v.bodyType ? "" : " (차종 이름으로 짐작)"}`}</Row>
               <Row k="수리 사양">{v?.options?.length ? v.options.map((o) => VEHICLE_OPTIONS[o as VehicleOption] ?? o).join(", ") : null}</Row>
               <Row k="색상 코드">{v?.colorCode}</Row>

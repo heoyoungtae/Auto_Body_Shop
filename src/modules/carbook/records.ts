@@ -1,6 +1,7 @@
 // 내 차 수첩 2단계: 이용 동의, 손님 기록(주유·소모품·비용), 주행거리 도우미, 다가오는 일·알림, 오래 안 쓴 기록 지우기.
 // 손님 기록은 손님 것이다. 공업사는 주행거리만 참고로 본다(carbookMileage). 금액·장소는 사내 화면에 나가지 않는다.
 // 앞선 값 불러오기: 차·연료·주유소는 지난 기록, 주행거리는 공업사 확인 값과 손님 기록으로 짐작한 오늘 값을 미리 채운다.
+import { carText } from "@/modules/customer/generations";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { loadPolicy } from "@/modules/platform/policy";
@@ -74,7 +75,7 @@ export async function leaveCarbook(db: Db, s: MySession, meta: Meta = {}, now = 
 
 // ── 내 차·주행거리 ──
 type Car = { id: string; plateNo: string; name: string; bodyType: string | null; registeredOn: string | null; mileage: number | null; mileageOn: string | null };
-const carName = (v: { maker: string | null; model: string | null; generation: string | null }) => [v.maker, v.model, v.generation].filter(Boolean).join(" ");
+const carName = (v: { maker: string | null; model: string | null; generation: string | null }) => carText(v);
 
 async function myCars(db: Db, customerId: string): Promise<Car[]> {
   const sold = new Set((await db.select({ v: carbookSold.vehicleId }).from(carbookSold).where(eq(carbookSold.customerId, customerId))).map((r) => r.v));

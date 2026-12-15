@@ -49,6 +49,9 @@ export type TechbayOrder = {
   mileage: number;
   vin: string;
   color: string;
+  /** 색 원 값(car.exterior_color_codes, 예: ["#BCBAB9"]). 상세에만 있음(대표 2026-12-15) */
+  colorHex?: string[];
+  /** 최초 등록일(car.initial_registration_date, 날짜까지 옴. 상품화 화면은 '2020.10'처럼 연월만 보임) = 법정 등록년월일 */
   regDate: string;
   /** 요청 항목. hashId = 상품화 앱의 항목 번호(결과보고서·관제 짝짓기 열쇠, 대표 2026-12-06) */
   items: { type: string; content: string; hashId?: string }[];
@@ -275,6 +278,7 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
     mileage: Number(car.mileage) || 0,
     vin: String(car.vin ?? "").toUpperCase(),
     color: String(car.exterior_description ?? ""),
+    colorHex: Array.isArray(car.exterior_color_codes) ? car.exterior_color_codes.map((x) => String(x ?? "").trim().toUpperCase()).filter((x) => /^#[0-9A-F]{6}$/.test(x)) : [],
     regDate: String(car.initial_registration_date ?? "").slice(0, 10),
     items,
     memo: String(det.memo ?? ""),
