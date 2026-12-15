@@ -3,8 +3,9 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
 import { seoulDateTime, seoulDateTimeLocal } from "@/modules/platform/time";
-import { liveOf, portalCustomers, portalOrders, techbayAttachCandidates, techbayIntakeOrders, techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
+import { liveOf, portalCustomers, portalDoneKinds, portalOrders, techbayAttachCandidates, techbayIntakeOrders, techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
+import { countKinds, DONE_KINDS, isDoneKind, type DoneInfo, type DoneKind } from "@/modules/partner/done-kind";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
 import { reworkHintForOrder, reworkHintOf } from "@/modules/repair/rework-store";
 import { resumeHintForOrder, resumeHintOf } from "@/modules/repair/parts-out";
@@ -26,7 +27,7 @@ import { PreviewDialog } from "./preview-dialog";
 import { memoWithoutHolidayNote } from "@/modules/partner/techbay-needs";
 import { RefreshStates } from "./refresh-states";
 
-type Q = { customer?: string; tab?: string; load?: string; src?: string; error?: string; notice?: string };
+type Q = { customer?: string; tab?: string; kind?: string; load?: string; src?: string; error?: string; notice?: string };
 
 /** 단계별 목록(대표 2026-12-07 "상품화 접수된/입고완료된/상품화 완료된 주문으로 나누기") */
 /** 상품화 앱에서만 끝난 주문 표시(payload.outside) */
@@ -120,9 +121,13 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   // 처음 여는 목록: 입고할 접수 건이 있으면 상품화접수, 없으면 입고완료
   const tab: Tab = isTab(q.tab) ? q.tab : counts.wait ? "wait" : "in";
   // 입고완료 목록은 RO 번호 큰 것부터, 상품화 완료도 같다
-  const rows = [...byTab[tab]].sort((a, b) => (b.ro?.docNo ?? "").localeCompare(a.ro?.docNo ?? ""));
-  const qs = (t: Tab) => `/portal-orders?${new URLSearchParams({ ...(custId && techbayCusts.length > 1 ? { customer: custId } : {}), tab: t })}`;
-  const back = qs(tab);
+  // 상품화 완료 구분(대표 2026-12-15 "수리없이 출고나 보증 건도 목록화"): 청구·수리 없이 출고·보증·출고 전
+  const kinds = tab === "done" ? await portalDoneKinds(db, byTab.done) : new Map<string, DoneInfo>();
+  const kindCounts = countKinds([...kinds.values()]);
+  const kind: DoneKind | null = tab === "done" && isDoneKind(q.kind) ? q.kind : null;
+  const rows = [...byTab[tab]].filter((o) => !kind || kinds.get(o.o.id)?.kind === kind).sort((a, b) => (b.ro?.docNo ?? "").localeCompare(a.ro?.docNo ?? ""));
+  const qs = (t: Tab, k?: DoneKind | null) => `/portal-orders?${new URLSearchParams({ ...(custId && techbayCusts.length > 1 ? { customer: custId } : {}), tab: t, ...(k ? { kind: k } : {}) })}`;
+  const back = qs(tab, kind);
   const label = (r: TechbayOrder) =>
     `${r.plateNo || "번호 없음"} ${[r.make, r.model, r.year && `${r.year}년`, r.mileage && `${r.mileage.toLocaleString("ko-KR")}km`].filter(Boolean).join(" ")} · ${r.items.length ? r.items.map((i) => i.content).join(", ").slice(0, 80) : "항목 없음"}${r.requestedAt ? ` · 요청 ${r.requestedAt.slice(0, 10)}` : ""}`;
   const reqText = (items: { content: string }[]) => items.map((i) => i.content).join(", ");
@@ -253,6 +258,23 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                   </form>
                 )}
               </nav>
+              {tab === "done" && byTab.done.length > 0 && (
+                // 구분 고르기(대표 2026-12-15 시안 '진행'): 누르면 그 구분만
+                <nav className="flex flex-wrap items-center gap-1.5 text-[13px]" aria-label="구분 고르기">
+                  {([null, ...(Object.keys(DONE_KINDS) as DoneKind[])] as (DoneKind | null)[])
+                    .filter((k) => !k || k !== "wait" || kindCounts.wait > 0)
+                    .map((k) => (
+                      <Link
+                        key={k ?? "all"}
+                        href={qs("done", k)}
+                        aria-current={k === kind ? "page" : undefined}
+                        className={`rounded-full border px-3 py-0.5 ${k === kind ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--line)] text-[var(--text)] hover:border-[var(--accent)]"}`}
+                      >
+                        {k ? DONE_KINDS[k] : "전체"} <b className="font-semibold">{k ? kindCounts[k] : byTab.done.length}</b>
+                      </Link>
+                    ))}
+                </nav>
+              )}
               {!techbayCusts.length ? (
                 <Empty action={<Link href="/customers/new" className={buttonClass()}>업체 고객 등록</Link>}>테크베이로 주문하는 업체 고객이 없습니다. 업체 고객을 등록하고 '주문 앱'을 테크베이로 고르세요.</Empty>
               ) : (
@@ -406,13 +428,13 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                         {/* 열 제목(대표 2026-12-06 "열 제목도 추가") */}
                         <thead>
                           <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
-                            {["불러온 일시", "번호판", "차종", "주문 번호", "수리 건"].map((h) => (
+                            {["불러온 일시", "번호판", "차종", "주문 번호", "수리 건", ...(tab === "done" ? ["구분", "청구 금액·까닭"] : [])].map((h) => (
                               <th key={h} scope="col" className={th}>
                                 {h}
                               </th>
                             ))}
                             {rows.every((o) => o.o.platform === "techbay") ? (
-                              ["상품화접수", "입고완료", "결과보고서", "상품화 완료"].map((h) => (
+                              (tab === "done" ? ["결과보고서", "상품화 완료"] : ["상품화접수", "입고완료", "결과보고서", "상품화 완료"]).map((h) => (
                                 <th key={h} scope="col" className="pb-1.5 pr-2 font-medium">
                                   {h}
                                 </th>
@@ -427,7 +449,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                         <tbody className="divide-y divide-[var(--line)]">
                           {rows.map((o) => {
                             const live = liveOf(o.o);
-                            const q = [seoulDateTime(o.o.createdAt.toISOString()).slice(5), o.o.plateNo, carOf(o.o.payload), o.customerName, o.o.extNo ?? o.o.extId, o.ro?.docNo ?? (outsideOf(o.o) ? `상품화 앱에서만 완료 ${outsideOf(o.o)!.reason}` : "상담 입고 전"), live?.label].filter(Boolean).join(" ");
+                            const dk = kinds.get(o.o.id);
+                            const q = [dk ? DONE_KINDS[dk.kind] : "", dk?.why, seoulDateTime(o.o.createdAt.toISOString()).slice(5), o.o.plateNo, carOf(o.o.payload), o.customerName, o.o.extNo ?? o.o.extId, o.ro?.docNo ?? (outsideOf(o.o) ? `상품화 앱에서만 완료 ${outsideOf(o.o)!.reason}` : "상담 입고 전"), live?.label].filter(Boolean).join(" ");
                             return (
                               <tr key={o.o.id} data-q={q}>
                                 {/* 대표 2026-12-05 "불러온 일시를 앞에" */}
@@ -456,8 +479,34 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                     )
                                   )}
                                 </td>
+                                {dk && (
+                                  <>
+                                    <td className="whitespace-nowrap py-1.5 pr-3">
+                                      <Badge tone={dk.kind === "bill" ? "ok" : dk.kind === "norepair" ? "warn" : dk.kind === "warranty" ? "accent" : "neutral"}>{DONE_KINDS[dk.kind]}</Badge>
+                                    </td>
+                                    <td className="py-1.5 pr-3 text-[13px]">
+                                      {dk.kind === "bill" ? (
+                                        <span className="tabular-nums">{(dk.won ?? 0).toLocaleString("ko-KR")}원</span>
+                                      ) : dk.kind === "warranty" ? (
+                                        <span>
+                                          0원{dk.why ? ` · ${dk.why}` : ""}
+                                          {dk.priorRo && (
+                                            <>
+                                              {" · 앞 수리 "}
+                                              <Link href={`/repairs/${dk.priorRo.id}`} className="text-[var(--accent)] hover:underline">
+                                                {dk.priorRo.docNo}
+                                              </Link>
+                                            </>
+                                          )}
+                                        </span>
+                                      ) : (
+                                        <span className="text-[var(--muted)]">{dk.why || (dk.kind === "wait" ? "정비명세서 발급 전" : "")}</span>
+                                      )}
+                                    </td>
+                                  </>
+                                )}
                                 {o.o.platform === "techbay" ? (
-                                  <TechbayCells v={o} back={back} />
+                                  <TechbayCells v={o} back={back} skip={tab === "done" ? 2 : 0} />
                                 ) : (
                                   <td colSpan={4} className="py-1.5">
                                     <span className="flex flex-wrap items-center gap-2">
