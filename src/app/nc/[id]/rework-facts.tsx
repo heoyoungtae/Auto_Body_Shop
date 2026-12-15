@@ -8,7 +8,7 @@ const src = (p: string) => `/api/files/${p}`;
 const Empty = ({ what }: { what: string }) => <span className="text-[var(--muted)]">비어 있음{what ? ` — ${what}` : ""}</span>;
 const RESULT: Record<string, string> = { pass: "합격", fail: "불합격" };
 
-export function ReworkFacts({ f }: { f: NonNullable<ReworkNcFacts> }) {
+export function ReworkFacts({ f, immediate, photos: issuePhotos }: { f: NonNullable<ReworkNcFacts>; /** 아래 원인 분석 칸에서 고치는 동안은 주지 않는다(같은 값 두 번 안 보임) */ immediate?: string | null; photos: React.ReactNode }) {
   const row = (k: string, v: React.ReactNode) => (
     <div className="flex gap-2 py-0.5">
       <dt className="w-24 shrink-0 text-[var(--muted)]">{k}</dt>
@@ -79,8 +79,7 @@ export function ReworkFacts({ f }: { f: NonNullable<ReworkNcFacts> }) {
             <>
               <Link href={`/repairs/${f.ro.id}`} className="text-[var(--accent)]">
                 {f.ro.docNo}
-              </Link>{" "}
-              (다시 고침{f.rework ? `, 보증 재작업 ${f.rework.mode}` : ""})
+              </Link>
               {f.complaint && (
                 <>
                   {" · 불만 처리부 "}
@@ -91,6 +90,7 @@ export function ReworkFacts({ f }: { f: NonNullable<ReworkNcFacts> }) {
               )}
             </>,
           )}
+          {immediate !== undefined && row("즉시 조치", immediate || <Empty what="" />)}
           {row(
             "지난 수리 건",
             f.prior ? (
@@ -153,6 +153,7 @@ export function ReworkFacts({ f }: { f: NonNullable<ReworkNcFacts> }) {
         <div className="min-w-0">
           <p className="mb-1 font-semibold">이번(불량 입고) 사진</p>
           {photos(f.photosNow, "아직 사진 없음")}
+          <div className="mt-1.5">{issuePhotos}</div>
         </div>
       </div>
     </Card>

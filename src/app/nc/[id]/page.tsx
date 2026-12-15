@@ -86,7 +86,14 @@ export default async function NcPage({ params, searchParams }: { params: Promise
         ))}
       </ol>
       <div className="grid gap-4 xl:grid-cols-2">
-        {facts && <ReworkFacts f={facts} />}
+        {facts && (
+          <ReworkFacts
+            f={facts}
+            immediate={handler && (n.status === "open" || n.status === "planned") ? undefined : n.immediate}
+            photos={<PhotoStrip fields={{ id, kind: "issue" }} upload={uploadNcPhotoAction} remove={removeNcPhotoAction} photos={n.photos} editable={!closed && (handler || isAssignee || n.foundBy === user.id)} label="발생" />}
+          />
+        )}
+        {!facts && (
         <Card title="발생 내용" help={{ kind: "panel", id: "nc.issue" }}>
           <dl className="text-sm">
             {row("관련 건", href ? <Link href={href} className="text-[var(--accent)]">{n.refLabel}</Link> : n.refLabel)}
@@ -97,6 +104,7 @@ export default async function NcPage({ params, searchParams }: { params: Promise
             <PhotoStrip fields={{ id, kind: "issue" }} upload={uploadNcPhotoAction} remove={removeNcPhotoAction} photos={n.photos} editable={!closed && (handler || isAssignee || n.foundBy === user.id)} label="발생" />
           </div>
         </Card>
+        )}
 
         {quickOk && (
           <Card title="가벼운 건: 수정으로 끝" help={{ kind: "panel", id: "nc.quick" }}>
@@ -111,13 +119,14 @@ export default async function NcPage({ params, searchParams }: { params: Promise
           </Card>
         )}
 
+        <div className={facts ? "xl:col-span-2" : undefined}>
         <Card title="원인 분석·시정 조치" help={{ kind: "panel", id: "nc.plan" }}>
           {handler && (n.status === "open" || n.status === "planned") ? (
             <AssistForm id={`nc-plan-${id}`} action={ncAction} className="space-y-3">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="intent" value="plan" />
               <TextAreaField help="nc.immediate" name="immediate" rows={2} defaultValue={n.immediate ?? ""} />
-              <div className="space-y-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {[1, 2, 3, 4, 5].map((i) => (
                   <TextField key={i} help="nc.why" label={`왜 ${i}`} name={`why${i}`} required={i <= 2} defaultValue={n.whys[i - 1] ?? ""} />
                 ))}
@@ -161,7 +170,9 @@ export default async function NcPage({ params, searchParams }: { params: Promise
             <p className="text-sm text-[var(--muted)]">품질 담당·공장장이 원인 분석과 시정 조치를 정합니다.</p>
           )}
         </Card>
+        </div>
 
+        {(n.status !== "open" || n.actionDone) && (
         <Card title="조치" help={{ kind: "panel", id: "nc.action" }}>
           {n.status === "planned" && (isAssignee || handler) ? (
             <div className="space-y-3">
@@ -188,7 +199,9 @@ export default async function NcPage({ params, searchParams }: { params: Promise
             <p className="text-sm text-[var(--muted)]">시정 조치를 정하면 조치 담당이 여기에 한 일을 적습니다.</p>
           )}
         </Card>
+        )}
 
+        {(n.status === "done" || n.status === "closed" || n.effectOn) && (
         <Card title="효과 확인·종결" help={{ kind: "panel", id: "nc.effect" }}>
           {n.effectOn && (
             <dl className="mb-3 text-sm">
@@ -224,6 +237,7 @@ export default async function NcPage({ params, searchParams }: { params: Promise
           )}
           {!handler && !closed && !n.effectOn && <p className="text-sm text-[var(--muted)]">조치가 끝나면 품질 담당·공장장이 효과를 확인하고 종결합니다.</p>}
         </Card>
+        )}
       </div>
     </>
   );
