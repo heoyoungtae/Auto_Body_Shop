@@ -15,12 +15,21 @@ import { SupplierPicker } from "../../stock/supplier-picker";
 import { commitTradeAction, readTradeAction } from "./actions";
 
 const won = (n: number) => n.toLocaleString("ko-KR");
-const box = "h-9 w-full min-w-24 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm outline-none focus:border-[var(--accent)]";
+const box = "h-8 w-full min-w-24 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm outline-none focus:border-[var(--accent)]";
 /** 지난 매입에 넣을 수 있는 구분(도료는 유효기간과 함께 입고 화면에서) */
 const KINDS = (["consumable", "part"] as const).map((k) => [k, STOCK_KINDS[k]] as const);
 
 /** 업체 거래보고(거래 장부) 엑셀로 지난 매입 넣기: 품목 등록 + 날짜별 발주서 + 그 날짜 입고 */
-export default async function TradeReportPage({ searchParams }: { searchParams: Promise<{ f?: string; s?: string; error?: string; notice?: string }> }) {
+export default async function TradeReportPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    f?: string;
+    s?: string;
+    error?: string;
+    notice?: string;
+  }>;
+}) {
   const q = await searchParams;
   const user = await requireUser();
   const db = await getDb();
@@ -45,36 +54,48 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
   );
   const todoDays = pv?.days.filter((d) => !d.doneNo && d.action !== "skip") ?? [];
   const paidDays = todoDays.filter((d) => d.action !== "add").length;
-  const sum = todoDays.reduce((a, d) => ({ supply: a.supply + d.supply, vat: a.vat + d.vat, total: a.total + d.total }), { supply: 0, vat: 0, total: 0 });
+  const sum = todoDays.reduce(
+    (a, d) => ({
+      supply: a.supply + d.supply,
+      vat: a.vat + d.vat,
+      total: a.total + d.total,
+    }),
+    { supply: 0, vat: 0, total: 0 },
+  );
   const allSupply = pv?.days.reduce((a, d) => a + d.supply, 0) ?? 0;
   return (
     <>
-      <PageTitle help="purchase.tradeReport" sub="업체가 보낸 기간별 거래보고(거래 장부) 엑셀로, 앱에 없던 지난 매입을 그 날짜의 발주서·입고로 넣습니다. 처음 보는 품명은 재고 품목으로 등록합니다.">
-        거래보고로 지난 매입 넣기
-      </PageTitle>
+      <PageTitle help="purchase.tradeReport">거래보고로 지난 매입 넣기</PageTitle>
       <ErrorBox message={q.error ?? readError} />
       {q.notice && <Notice>{q.notice}</Notice>}
       {!owner ? (
         <p className="text-sm text-[var(--muted)]">지난 날짜로 승인·입고까지 한꺼번에 적는 일이라 대표만 합니다.</p>
       ) : !pv ? (
         <Card title="거래보고 올리기" help={{ kind: "panel", id: "purchase.tradeUpload" }}>
-          <AssistForm id="trade-report-read" action={readTradeAction} className="grid gap-3" guard={false}>
-            <SupplierPicker suppliers={sups} canCreate={can(user, "supplier.manage")} helpKey="trd.supplierId" />
-            <QuoteFile helpKey="trd.file" />
-            <div>
-              <SubmitButton>읽기(다음: 확인)</SubmitButton>
+          <AssistForm id="trade-report-read" action={readTradeAction} className="flex flex-wrap items-start gap-3" guard={false}>
+            <div className="min-w-72 flex-[1_1_22rem]">
+              <SupplierPicker suppliers={sups} canCreate={can(user, "supplier.manage")} helpKey="trd.supplierId" />
             </div>
+            <div className="min-w-72 flex-[1_1_22rem]">
+              <QuoteFile helpKey="trd.file" />
+            </div>
+            <SubmitButton>읽기</SubmitButton>
           </AssistForm>
         </Card>
       ) : (
         <AssistForm id="trade-report-commit" action={commitTradeAction} className="space-y-4" guard={false}>
           <input type="hidden" name="path" value={q.f} />
           <input type="hidden" name="n" value={pv.items.length} />
-          <Card title="업체와 날짜별 합계" help={{ kind: "panel", id: "purchase.tradeDays" }}>
-            <div className="mb-3">
-              <SupplierPicker suppliers={sups} defaultValue={pv.supplier?.id ?? null} canCreate={can(user, "supplier.manage")} helpKey="trd.supplierId" required newName={pv.read.supplierName} />
-              {!pv.supplier && pv.read.supplierName && <p className="mt-1 text-xs text-[var(--warn)]">파일의 업체 이름 &apos;{pv.read.supplierName}&apos;과 같은 협력업체가 없습니다. 골라 주세요.</p>}
-            </div>
+          <Card
+            title="업체와 날짜별 합계"
+            help={{ kind: "panel", id: "purchase.tradeDays" }}
+            actions={
+              <div className="w-full max-w-md">
+                <SupplierPicker suppliers={sups} defaultValue={pv.supplier?.id ?? null} canCreate={can(user, "supplier.manage")} helpKey="trd.supplierId" required newName={pv.read.supplierName} />
+                {!pv.supplier && pv.read.supplierName && <p className="mt-1 text-xs text-[var(--warn)]">파일의 업체 이름 &apos;{pv.read.supplierName}&apos;과 같은 협력업체가 없습니다. 골라 주세요.</p>}
+              </div>
+            }
+          >
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-[var(--muted)]">
                 <tr>
@@ -90,7 +111,7 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
               <tbody>
                 {pv.days.map((d) => (
                   <tr key={d.date} className="border-t border-[var(--line)]">
-                    <td className="py-1.5 pr-2">{d.date}</td>
+                    <td className="py-1.5 pr-2 whitespace-nowrap">{d.date}</td>
                     <td className="py-1.5 pr-2 text-right">{d.lines}</td>
                     <td className="py-1.5 pr-2 text-right tabular-nums">{won(d.supply)}</td>
                     <td className="py-1.5 pr-2 text-right tabular-nums">{won(d.vat)}</td>
@@ -108,7 +129,7 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                     </td>
                     <td className="py-1.5 pr-2">
                       {!d.doneNo && (
-                        <select data-assist="grid" name={`act_${d.date}`} aria-label={`${d.date} 처리`} defaultValue={d.action} className={box}>
+                        <select data-assist="grid" name={`act_${d.date}`} aria-label={`${d.date} 처리`} defaultValue={d.action} className={`${box} max-w-xs`}>
                           <option value="add">넣기(낼 돈 생김)</option>
                           {pv.expenses.map((e) => (
                             <option key={e.id} value={e.id}>
@@ -133,9 +154,10 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                 </tr>
               </tbody>
             </table>
+            {pv.supplier && !pv.expenses.length && <p className="mt-2 text-xs text-[var(--muted)]">이 기간 {pv.supplier.name} 지출 결의 없음 · 모든 날짜에 낼 돈이 생깁니다.</p>}
             {pv.read.skipped > 0 && <p className="mt-2 text-xs text-[var(--warn)]">반품·수량 없는 줄 {pv.read.skipped}개는 읽지 않았습니다.</p>}
           </Card>
-          {pv.supplier && (
+          {pv.supplier && pv.expenses.length > 0 && (
             <Card title={`이미 쓴 지출 결의 ${pv.expenses.length}건`} help={{ kind: "panel", id: "purchase.tradeExpenses" }}>
               {pv.expenses.length ? (
                 <table className="w-full text-sm">
@@ -170,9 +192,7 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                   </tbody>
                 </table>
               ) : (
-                <p className="text-sm text-[var(--muted)]">
-                  이 업체({pv.supplier.name})로 이 기간에 쓴 지출 결의가 없습니다. 모든 날짜를 넣으면 낼 돈이 생깁니다.
-                </p>
+                <p className="text-sm text-[var(--muted)]">이 업체({pv.supplier.name})로 이 기간에 쓴 지출 결의가 없습니다. 모든 날짜를 넣으면 낼 돈이 생깁니다.</p>
               )}
             </Card>
           )}
@@ -181,7 +201,7 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-[var(--muted)]">
                   <tr>
-                    <th className="py-1.5 pr-2 font-medium">업체 품명</th>
+                    <th className="py-1 pr-2 font-medium">업체 품명</th>
                     {head("trd.item", "우리 품목")}
                     {head("trd.name", "새 품명")}
                     {head("trd.kind", "구분")}
@@ -192,16 +212,19 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                 </thead>
                 <tbody>
                   {pv.items.map((r, i) => (
-                    <tr key={r.key} className="border-t border-[var(--line)] align-top">
-                      <td className="py-1.5 pr-2">
+                    <tr key={r.key} className="border-t border-[var(--line)] align-middle">
+                      <td className="py-1 pr-2">
                         <input type="hidden" name={`k${i}`} value={r.key} />
-                        <div className="font-medium">{r.name}</div>
-                        <div className="text-xs text-[var(--muted)]">
-                          {won(r.lastUnitWon)}원{r.times > 1 ? ` · ${r.times}번` : ""} {r.match === "same" ? <Badge tone="ok">같은 품목</Badge> : r.match === "similar" ? <Badge tone="warn">비슷한 품목 있음</Badge> : null}
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="font-medium">{r.name}</span>
+                          <span className="text-xs text-[var(--muted)] tabular-nums">
+                            {won(r.lastUnitWon)}원{r.times > 1 ? ` · ${r.times}번` : ""}
+                          </span>
+                          {r.match === "same" ? <Badge tone="ok">같은 품목</Badge> : r.match === "similar" ? <Badge tone="warn">비슷한 품목</Badge> : null}
                         </div>
                       </td>
-                      <td className="py-1.5 pr-2">
-                        <select data-assist="grid" name={`item${i}`} aria-label={`${r.name} 우리 품목`} defaultValue={r.match === "same" ? (r.itemId ?? "new") : "new"} className={box}>
+                      <td className="py-1 pr-2">
+                        <select data-assist="grid" name={`item${i}`} aria-label={`${r.name} 우리 품목`} defaultValue={r.match === "same" ? (r.itemId ?? "new") : "new"} className={`${box} min-w-40`}>
                           <option value="new">새 품목으로 등록</option>
                           {r.candidates.map((c) => (
                             <option key={c.id} value={c.id}>
@@ -210,10 +233,10 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                           ))}
                         </select>
                       </td>
-                      <td className="py-1.5 pr-2">
+                      <td className="py-1 pr-2">
                         <input data-assist="grid" name={`name${i}`} aria-label={`${r.name} 새 품명`} defaultValue={r.name} className={box} />
                       </td>
-                      <td className="py-1.5 pr-2">
+                      <td className="py-1 pr-2">
                         <select data-assist="grid" name={`kind${i}`} aria-label={`${r.name} 구분`} defaultValue={r.kind} className={box}>
                           {KINDS.map(([v, l]) => (
                             <option key={v} value={v}>
@@ -222,7 +245,7 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                           ))}
                         </select>
                       </td>
-                      <td className="py-1.5 pr-2">
+                      <td className="py-1 pr-2">
                         <select data-assist="grid" name={`exp${i}`} aria-label={`${r.name} 지출 계정`} defaultValue={r.expCategory} className={box}>
                           {TRADE_EXP_OPTIONS.map((o) => (
                             <option key={o.value} value={o.value}>
@@ -231,7 +254,7 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                           ))}
                         </select>
                       </td>
-                      <td className="py-1.5 pr-2">
+                      <td className="py-1 pr-2">
                         <select data-assist="grid" name={`track${i}`} aria-label={`${r.name} 관리 방식`} defaultValue={r.trackMode} className={box}>
                           {Object.entries(TRACK_MODES).map(([v, l]) => (
                             <option key={v} value={v}>
@@ -240,7 +263,7 @@ export default async function TradeReportPage({ searchParams }: { searchParams: 
                           ))}
                         </select>
                       </td>
-                      <td className="py-1.5 pr-2">
+                      <td className="py-1 pr-2">
                         <select data-assist="grid" name={`unit${i}`} aria-label={`${r.name} 단위`} defaultValue={r.unit} className={box}>
                           {STOCK_UNITS.map((u) => (
                             <option key={u} value={u}>
