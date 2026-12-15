@@ -572,7 +572,7 @@ export function cellStat(c: { part: string | null; process: string; rscTaskId?: 
   // 같은 요청: 이 관제 칸이 이은 견적 줄로 우리 규칙이 같은 작업을 만들면 실제 작업(파츠 이름만 다름, 예: 사이드실=관제 기타 부품)
   const byLine = cfg.byLine !== false && !!own?.has(c.process);
   // 관제만(대표 2026-12-14 "공정 칸에서 관제만을 빼면 실제 작업"): 관제에서 들어왔고 우리 규칙(견적+네 가지)으로는 생기지 않을 칸 → 평가·통계에서 뺌
-  // 관제만 칸도 관제 공정을 끝내려면 사람이 누르므로, 눌렀다고 실제 작업으로 세지 않는다(대표 2026-12-14). 누른 관제만 칸은 칸 일치 기록 '규칙 빠짐 의심'에만 남김
+  // 관제만 칸도 관제 공정을 끝내려면 사람이 누르므로, 눌렀다고 실제 작업으로 세지도, 의심으로 띄우지도 않는다(대표 2026-12-14·12-15)
   if (c.rscTaskId != null && !c.statFixed && !byLine && cfg.rscOnly && expected && !expected.has(cellKey(c.part, c.process))) return { stat: "rsc_only", panels: null };
   if (isBody(c.part)) {
     if (detachLike && cfg.follow) return { stat: "follow", panels: null };

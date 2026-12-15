@@ -19,7 +19,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
   const sum = procs.reduce((a, p) => ({ match: a.match + m.byProc[p].match, app: a.app + m.byProc[p].app, rsc: a.rsc + m.byProc[p].rsc, moved: a.moved + (m.byProc[p].moved ?? 0) }), { match: 0, app: 0, rsc: 0, moved: 0 });
   const all = sum.match + sum.app + sum.rsc + sum.moved;
   const pct = (n: number) => (all ? `${Math.round((n / all) * 100)}%` : "-");
-  const odd = m.cars.filter((c) => c.app.length || c.rsc.length || c.moved?.length || c.gap?.length);
+  const odd = m.cars.filter((c) => c.app.length || c.rsc.length || c.moved?.length);
   return (
     <Card id="rsc-match" title={`칸 일치 기록 (최근 ${m.days}일, 테크베이 차 ${m.cars.length}대)`} help={{ kind: "panel", id: "set.wbMatch" }}>
       <p className="text-sm">
@@ -73,7 +73,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
                   <td className="py-1 pr-2 text-[var(--muted)]">일치 {c.match}</td>
                   <td className="py-1 pr-2">{c.app.length ? `앱만: ${c.app.map(cellName).join(", ")}` : ""}</td>
                   <td className="py-1">
-                    {[c.rsc.length ? `관제만: ${c.rsc.map(cellName).join(", ")}` : "", c.gap?.length ? `관제만·사람이 누름(규칙 빠짐 의심): ${c.gap.map(cellName).join(", ")}` : "", c.moved?.length ? `파츠 어긋남: ${c.moved.map((x) => { const [a, b] = x.split(" ← "); return `${cellName(a)} (우리 ${b})`; }).join(", ")}` : ""].filter(Boolean).join(" · ")}
+                    {[c.rsc.length ? `관제만: ${c.rsc.map(cellName).join(", ")}` : "", c.moved?.length ? `파츠 어긋남: ${c.moved.map((x) => { const [a, b] = x.split(" ← "); return `${cellName(a)} (우리 ${b})`; }).join(", ")}` : ""].filter(Boolean).join(" · ")}
                   </td>
                 </tr>
               ))}
