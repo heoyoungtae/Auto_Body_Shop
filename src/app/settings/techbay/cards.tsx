@@ -36,7 +36,8 @@ export function ConnectCard({ st, back }: { st: St; back: string }) {
           {st.connected && (
             <span className="text-xs text-[var(--muted)]">
               {st.shop} · {st.phone} · {st.at ? seoulDateTime(st.at) : ""}{" "}
-              로그인
+              로그인 ·{" "}
+              {st.exp ? `${seoulDateTime(st.exp)} 만료` : "만료 시각 모름(다음 로그인 때 받음)"}
             </span>
           )}
         </p>
