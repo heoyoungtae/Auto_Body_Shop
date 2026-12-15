@@ -21,7 +21,7 @@ const segItem = (on: boolean) =>
  * ⑥ 인쇄·내려받기 아이콘은 패널 제목 줄 오른쪽 끝으로 옮겨 그린다(패널 밖이면 화면 오른쪽 위 단추 밑, 대표 2026-12-09). 자리가 모자라면 다음 줄로 흐르고, 찾기 칸이 남은 폭을 채운다.
  * 상태 탭(def.tabs)도 여기서 그리므로 화면에서 ListTabs 를 따로 두지 않는다.
  */
-export function ListBar<R>({ r, unitLabel = "건", bare = false, badges, extra }: { r: ListResult<R>; unitLabel?: string; /** 이미 있는 패널 안에 넣을 때(테두리 없이) */ bare?: boolean; /** 상태 탭 옆 빨간 숫자(탭 값 → 건수) */ badges?: Record<string, number>; /** 상태 묶음 바로 뒤에 둘 관련 거르기(업체 종류 등) */ extra?: ReactNode }) {
+export function ListBar<R>({ r, unitLabel = "건", bare = false, badges, extra, tail }: { r: ListResult<R>; unitLabel?: string; /** 이미 있는 패널 안에 넣을 때(테두리 없이) */ bare?: boolean; /** 상태 탭 옆 빨간 숫자(탭 값 → 건수) */ badges?: Record<string, number>; /** 상태 묶음 바로 뒤에 둘 관련 거르기(업체 종류 등) */ extra?: ReactNode; /** 조회줄 아래 한 줄 더(상담·예약의 입고 예약 달력 등) */ tail?: ReactNode }) {
   const { def, lq } = r;
   const base = def.href.split("?")[0];
   const dt = def.dates.find((d) => d.key === lq.dateKey);
@@ -70,6 +70,7 @@ export function ListBar<R>({ r, unitLabel = "건", bare = false, badges, extra }
         </span>
         <ListTools csv={csv} />
       </div>
+      {tail && <div className="no-print mt-2">{tail}</div>}
       {/* 인쇄할 때는 조건만 한 줄로 */}
       <p className="hidden text-sm print:block">
         {r.count.toLocaleString("ko-KR")}
