@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { asc, eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { complaint, estimate, estimateLine, notification, portalOrder, repairOrder, roDamage } from "@/db/schema";
+import { complaint, estimate, nonconformance, estimateLine, notification, portalOrder, repairOrder, roDamage } from "@/db/schema";
 import { createBusinessCustomer } from "@/modules/customer/service";
 import { importTechbayOrders, techbayLogin, techbayRequestCode } from "@/modules/partner/service";
 import { confirmTechbayCheck, techbayCheckView } from "@/modules/partner/techbay-check";
@@ -15,6 +15,7 @@ import { getEstimate, reworkEstimate, setLineWarranty, submitEstimate } from "@/
 import { reworkHintOf, reworkTodos, setRework } from "@/modules/repair/rework-store";
 import type { Rework } from "@/modules/repair/rework-rules";
 import { policySetting } from "@/db/schema";
+import { reworkNcFacts, reworkNcSweep } from "@/modules/quality/nc-rework";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -158,5 +159,48 @@ describe("보증 재작업", () => {
       expect(byReq(n).length).toBeGreaterThan(0);
       expect(byReq(n).every((l) => l.warrantyWon != null && l.laborWon === 0)).toBe(true);
     }
+  });
+
+  it("재접수 불량이면 부적합 대책 보고서(F-Q-10)를 한 장 만들고 메모 원문만 채운다, 소급은 겹치지 않는다(대표 2026-12-15)", async () => {
+    const memo = "불량1 : 조수석 뒤 도어 - 판금 사유1 : 조 뒤 휀다 오렌지필, 마스킹 비닐 자국 있음";
+    const f = fakeTechbay(memo);
+    await techbayRequestCode(db, advisor(), "010-1234-5678", f);
+    await techbayLogin(db, advisor(), "123456", f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", bizNo: "220-81-62517", contactName: "김과장", taxEmail: "tax@example.com", payTerm: "next_day", payDay: 10, creditLimitWon: 1_000_000, invoiceMode: "monthly", portal: "techbay", portalUrl: "", portalNote: "" });
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["ord9"], f, now);
+    await confirmTechbayCheck(db, advisor(), made.consultId, {}, [], now, { mode: "part", priorRoId: "", reason: "", via: "", from: "" });
+    const { id: roId } = await startRepair(db, ids.advisor, made.consultId, now);
+    const ncs = await db.select().from(nonconformance).where(eq(nonconformance.refId, roId));
+    expect(ncs.length).toBe(1);
+    const n = ncs[0];
+    expect(n.source).toBe("rework");
+    expect(n.content).toContain("불량1: 조수석 뒤 도어 - 판금");
+    expect(n.content).toContain("사유1: 조 뒤 휀다 오렌지필");
+    expect(n.content).toContain("지난 수리 건: 아직 안 고름");
+    // 원인·시정 조치는 사람이 적는다
+    expect(n.whys).toEqual([]);
+    expect(n.rootCause).toBeNull();
+    expect(n.corrective).toBeNull();
+    // 같은 재접수 불만 처리부와 이어져 판정 때 또 만들지 않는다
+    const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [cp] = await db.select().from(complaint).where(eq(complaint.id, (r.rework as Rework).complaintId!));
+    expect(cp.ncId).toBe(n.id);
+    // 소급은 이미 있는 건을 건너뛴다
+    expect((await reworkNcSweep(db, now)).made).toBe(0);
+    expect((await db.select().from(nonconformance).where(eq(nonconformance.refId, roId))).length).toBe(1);
+    const facts = await reworkNcFacts(db, roId);
+    expect(facts!.memo.bad[0].text).toBe("조수석 뒤 도어 - 판금");
+    expect(facts!.prior).toBeNull();
+    expect(facts!.work).toEqual([]);
+  });
+
+  it("지난 건 소급: 보증 재작업 수리 건에 보고서가 없으면 만든다", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    await db.update(repairOrder).set({ rework: { mode: "all", priorRoId: null, priorDocNo: null, reason: "본넷 먼지", via: "phone", from: null, at: now.toISOString(), by: ids.owner } }).where(eq(repairOrder.id, roId));
+    const r1 = await reworkNcSweep(db, now);
+    expect(r1.made).toBe(1);
+    const [n] = await db.select().from(nonconformance).where(eq(nonconformance.refId, roId));
+    expect(n.content).toContain("재접수 까닭(들은 내용): 본넷 먼지");
+    expect((await reworkNcSweep(db, now)).made).toBe(0);
   });
 });

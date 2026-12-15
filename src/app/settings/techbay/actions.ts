@@ -9,6 +9,7 @@ import { rscFillSettings, rscSettings, rscSheetSettings, rscTest } from "@/modul
 import { seoulDate } from "@/modules/platform/time";
 import { LINK_KEY, saveLinkOpts } from "@/modules/repair/item-link-store";
 import { writeAudit } from "@/modules/platform/audit";
+import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireOwner, requireUser, userMessage } from "../../_lib/session";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -160,11 +161,28 @@ export async function reworkConfigAction(form: FormData) {
   try {
     const { saveReworkConfig } = await import("@/modules/repair/rework-store");
     const { defectWordsFrom, wordsFrom } = await import("@/modules/repair/rework-rules");
-    await saveReworkConfig(await getDb(), user, { on: form.getAll("on").map(String).includes("on"), words: wordsFrom(str(form, "words")), defects: wordsFrom(str(form, "defects")), defectWords: defectWordsFrom(str(form, "defectWords")) });
+    await saveReworkConfig(await getDb(), user, { on: form.getAll("on").map(String).includes("on"), words: wordsFrom(str(form, "words")), defects: wordsFrom(str(form, "defects")), defectWords: defectWordsFrom(str(form, "defectWords")), nc: form.getAll("nc").map(String).includes("nc"), ncMemo: form.getAll("nc").map(String).includes("ncMemo"), ncDueDays: Number(str(form, "ncDueDays")) });
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, "재접수·보증 기준을 저장했습니다"));
+}
+
+/** 지난 재접수 불량 건에 부적합 대책 보고서 소급 만들기(공장장·대표, 대표 2026-12-15 "기존 건도 소급해서") */
+export async function reworkNcSweepAction() {
+  const user = await requireUser();
+  const back = "/settings/techbay?tab=rework";
+  let msg = "";
+  try {
+    const { can } = await import("@/modules/auth/permissions");
+    if (!can(user, "diag.confirm")) throw new UserError("공장장·대표가 합니다");
+    const { reworkNcSweep } = await import("@/modules/quality/nc-rework");
+    const r = await reworkNcSweep(await getDb());
+    msg = r.made ? `부적합 대책 보고서 ${r.made}장을 만들었습니다: ${r.docNos.join(", ")}` : "새로 만들 보고서가 없습니다(모두 이미 있음)";
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
 }
 
 /** 테크베이 연결 점검: 지금 점검(대표·공장장·상담원)·매일 점검 시각(대표) — 대표 2026-12-07 */

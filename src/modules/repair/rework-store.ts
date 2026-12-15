@@ -165,6 +165,11 @@ export async function setRework(db: Db, actor: Actor, roId: string, input: Rewor
   await db.update(repairOrder).set({ rework: next, updatedAt: now }).where(eq(repairOrder.id, roId));
   await writeAudit(db, { actorId: actor.id, action: old ? "rework.update" : "rework.set", entityType: "repair_order", entityId: r.docNo, before: old ?? undefined, after: { mode: next.mode, prior: next.priorDocNo, reason: next.reason, via: next.via, from: next.from } });
   if (!old) await notifyRole(db, "plant_manager", `보증 재작업: ${r.docNo}${prior ? ` (지난 수리 ${prior.docNo})` : ""} — ${REWORK_MODES[next.mode]}`, `rework-set-${roId}`, `/repairs/${roId}#rework`);
+  // 부적합 대책 보고서(F-Q-10) 자동 발행(대표 2026-12-15). 있으면 그대로, 실패해도 재작업은 막지 않는다
+  const { ensureReworkNc } = await import("@/modules/quality/nc-rework");
+  await ensureReworkNc(db, roId, { actorId: actor.id, now }).catch((e) => {
+    if (!(e instanceof UserError)) throw e;
+  });
   if (!reason && !old) await notifyRole(db, "advisor", `재접수 까닭 확인 안 됨: ${r.docNo}. 업체 담당자에게 전화·카톡으로 묻고 수리 건 화면에 적어 주세요`, `rework-reason-${roId}`, `/repairs/${roId}#rework`);
   return next;
 }

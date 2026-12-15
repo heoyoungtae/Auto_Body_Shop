@@ -3,6 +3,7 @@
 export const NC_SOURCES = {
   inspect: "검사 불합격",
   complaint: "고객 불만",
+  rework: "업체 재접수 불량",
   receipt: "입고 불량",
   stock: "재고 차이",
   audit: "내부심사",
