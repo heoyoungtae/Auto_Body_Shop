@@ -5,6 +5,8 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { auditLog, consultation, customer, estimate, estimateLine, instruction, repairOrder, roPhoto, vehicle } from "@/db/schema";
 import { erasePlan, eraseTestRepair } from "@/modules/repair/erase-test";
+import { consultErasePlan, eraseTestConsult } from "@/modules/customer/erase-consult";
+import { createConsultation } from "@/modules/customer/service";
 import { resolveStored } from "@/modules/platform/storage";
 import { seedShop, testDb } from "./db";
 import { approvedRepair, estimating } from "./flow";
@@ -66,5 +68,35 @@ describe("시험 입력 수리 건 지우기", () => {
     expect(plan.blockers.join()).toMatch(/출고/);
     await expect(eraseTestRepair(db, owner(), roId, { confirmNo: plan.ro.docNo, reason: "시험" })).rejects.toThrow(/지울 수 없습니다/);
     expect((await db.select().from(repairOrder).where(eq(repairOrder.id, roId))).length).toBe(1);
+  });
+});
+
+describe("시험 입력 상담 지우기", () => {
+  const input = (name: string) => ({ newCustomer: { name, phone: "010-2222-7262" }, consent: { required: true, photo: false, marketing: false, method: "phone" as const }, newVehicle: { plateNo: "233하8141", model: "쏘렌토", year: 2021, options: [] }, channel: "phone" as const, damageTypes: ["긁힘"], damageParts: "후드", methods: [], insurance: "self" as const, result: "open" as const });
+
+  it("입고 전 상담은 대표가 번호를 적어 확인하면 지우고 고객·차량은 남긴다", async () => {
+    const c = await createConsultation(db, ids.advisor, input("시험고객"), now);
+    const [row] = await db.select().from(consultation).where(eq(consultation.id, c.id));
+    const plan = await consultErasePlan(db, c.id);
+    expect(plan.blockers).toEqual([]);
+    expect(plan.del[0].label).toBe("상담 일지");
+
+    await expect(eraseTestConsult(db, { id: ids.manager, roles: ["plant_manager"] }, c.id, { confirmNo: row.docNo, reason: "시험" })).rejects.toThrow(/대표만/);
+    await expect(eraseTestConsult(db, owner(), c.id, { confirmNo: "CS-0000-0000", reason: "시험" })).rejects.toThrow(/그대로/);
+
+    await eraseTestConsult(db, owner(), c.id, { confirmNo: row.docNo.toLowerCase(), reason: "시험 입력" });
+    expect(await db.select().from(consultation).where(eq(consultation.id, c.id))).toEqual([]);
+    expect((await db.select().from(customer).where(eq(customer.id, row.customerId))).length).toBe(1);
+    expect((await db.select().from(vehicle).where(eq(vehicle.id, row.vehicleId!))).length).toBe(1);
+    const [log] = await db.select().from(auditLog).where(and(eq(auditLog.action, "consult.erase_test"), eq(auditLog.entityId, row.docNo)));
+    expect(log.after).toEqual({ reason: "시험 입력" });
+  });
+
+  it("입고한 상담은 수리 건 지우기로 보낸다", async () => {
+    const roId = await estimating(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const plan = await consultErasePlan(db, ro.consultationId);
+    expect(plan.blockers.join()).toMatch(/수리 건/);
+    await expect(eraseTestConsult(db, owner(), ro.consultationId, { confirmNo: plan.cs.docNo, reason: "시험" })).rejects.toThrow(/지울 수 없습니다/);
   });
 });

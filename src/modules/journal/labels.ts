@@ -313,6 +313,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "consult.update": "상담 고침",
   "consult.update_after_intake": "입고된 상담 고침",
   "consult.replied": "상담 회신함",
+  "consult.erase_test": "시험 상담 지움",
   "complaint.receive": "고객 불만 접수",
   "complaint.judge": "고객 불만 판정",
   "complaint.agree": "고객 불만 처리 합의",

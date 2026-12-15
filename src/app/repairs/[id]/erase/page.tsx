@@ -30,7 +30,7 @@ export default async function EraseTestPage({ params, searchParams }: { params: 
     return (
       <>
         {title("시험 삼아 넣은 수리 건을 지웁니다.")}
-        <ErrorBox message="시험 입력 지우기는 대표만 할 수 있습니다(권한표 '시험 입력 수리 건 지우기')" />
+        <ErrorBox message="시험 입력 지우기는 대표만 할 수 있습니다(권한표 '시험 입력 지우기')" />
       </>
     );
   const db = await getDb();

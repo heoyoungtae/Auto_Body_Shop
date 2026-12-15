@@ -4233,6 +4233,17 @@ export const PAGE_HELP = {
     who: "대표·품질 담당",
     steps: ["기록 보관함에서 기록 옆 '이력'을 누르면 열립니다.", "바뀐 칸은 '전 → 후'로 보입니다."],
   },
+  "consults.erase": {
+    title: "시험 상담 지우기",
+    purpose: "입고 전 상담을 시험 삼아 넣었을 때 사진·알림까지 지웁니다. 고객·차량은 그대로 둡니다.",
+    who: "대표",
+    steps: [
+      "설정 › 정책값 › 고객·수리 업무에서 '시험 입력 지우기 단추 보이기'를 1로 켭니다(처음 값 0=감춤).",
+      "상담 화면 위쪽 '시험 입력 지우기'를 누릅니다(대표에게만, 입고 전 상담에만 보입니다).",
+      "'지울 것' 목록을 확인하고, 확인 칸에 상담 번호(예: CS-2611-0003)를 그대로 적고 지우기를 누릅니다.",
+      "다 지웠으면 정책값을 다시 0으로 돌려 단추를 감춥니다.",
+    ],
+  },
   "repairs.erase": {
     title: "시험 입력 지우기",
     purpose: "운영 전에 시험 삼아 넣은 수리 건을 상담·견적·사진·서명까지 한꺼번에 지웁니다. 고객·차량과 회계 기록은 그대로 둡니다.",
@@ -4452,6 +4463,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/consults": "consults",
   "/consults/new": "consults.new",
   "/consults/[id]": "consults.detail",
+  "/consults/[id]/erase": "consults.erase",
   "/consults/[id]/techbay-check": "consults.techbayCheck",
   "/consults/[id]/edit": "consults.edit",
   "/settings/shop": "settings.shop",

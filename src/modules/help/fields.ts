@@ -7928,6 +7928,11 @@ export const FIELD_HELP = {
     hint: "바꿀 것이 없으면 '바꿀 것 없음'. 바꿀 것이 있으면 위 '개정 요청'을 함께 누릅니다.",
     example: "바꿀 것 없음",
   },
+  "consults.eraseConfirm": {
+    label: "상담 번호 확인",
+    hint: "잘못 지우지 않도록 이 상담 번호를 그대로 적습니다.",
+    example: "CS-2611-0003",
+  },
   "repairs.eraseConfirm": {
     label: "수리 건 번호 확인",
     hint: "잘못 지우지 않도록 이 수리 건 번호를 그대로 적습니다.",
