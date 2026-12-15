@@ -149,8 +149,11 @@ async function saveState(db: Db, s: FillState, now: Date) {
     });
 }
 
-/** 아직 다시 읽지 않은 차마다 가장 최근 테크베이 주문 하나 */
-export async function carFillTargets(db: Db) {
+/**
+ * 다시 읽을 지난 테크베이 주문(새것 먼저).
+ * car: 차마다 가장 최근 주문이고 아직 차량 정보를 안 채움(켜져 있을 때만). photo: 요청 사진을 아직 다 받지 않음(대표 2026-12-16)
+ */
+export async function carFillTargets(db: Db, carOn = true) {
   const rows = await db
     .select({
       id: portalOrder.id,
@@ -173,22 +176,34 @@ export async function carFillTargets(db: Db) {
     const was = latest.get(k);
     if (!was || was.at < r.at) latest.set(k, r);
   }
-  return [...latest.values()].filter(
-    (r) => !(r.payload as { carFill?: string } | null)?.carFill,
-  );
+  const latestIds = new Set([...latest.values()].map((r) => r.id));
+  return rows
+    .map((r) => {
+      const p = (r.payload ?? {}) as { carFill?: string; reqMediaAt?: string };
+      return {
+        ...r,
+        car: carOn && latestIds.has(r.id) && !p.carFill,
+        photo: !p.reqMediaAt,
+      };
+    })
+    .filter((r) => r.car || r.photo)
+    .sort((a, b) => b.at.getTime() - a.at.getTime());
 }
 
-/** 남은 차 수(설정 카드에 보임) */
+/** 남은 주문 수(설정 카드에 보임) */
 export async function carFillLeft(db: Db) {
-  return { left: (await carFillTargets(db)).length, ...(await state(db)) };
+  return {
+    left: (await carFillTargets(db, await carInfoOn(db))).length,
+    ...(await state(db)),
+  };
 }
 
 /**
- * 1분 보고마다 불림. 켜져 있고, 상품화 주문 상태 읽기 간격(설정 › 테크베이 › 동기화 시간)이 됐고, 남은 차가 있을 때만
- * 주문 몇 개를 다시 읽어 빈 칸을 채운다. 다 끝나면 아무것도 읽지 않는다
+ * 1분 보고마다 불림. 상품화 주문 상태 읽기 간격(설정 › 테크베이 › 동기화 시간)이 됐고, 남은 주문이 있을 때만
+ * 주문 몇 개를 다시 읽어 차량 정보 빈 칸(켜져 있을 때)을 채우고 요청 사진을 받는다. 다 끝나면 아무것도 읽지 않는다
  */
 export async function carFillTick(db: Db, now = new Date(), f?: typeof fetch) {
-  if (!(await carInfoOn(db, now))) return;
+  const carOn = await carInfoOn(db, now);
   const s = await state(db);
   const { loadSync, workNow } = await import("./sync-timing");
   const { isDue } = await import("./sync-timing-rules");
@@ -204,59 +219,58 @@ export async function carFillTick(db: Db, now = new Date(), f?: typeof fetch) {
     )
   )
     return;
-  const want = await carFillTargets(db);
+  const want = await carFillTargets(db, carOn);
   if (!want.length) {
     if (s.left !== 0) await saveState(db, { ...s, left: 0 }, now);
     return;
   }
   const { techbayClient } = await import("./service");
+  const { saveReqPhotos } = await import("./techbay-req-photos");
   let done = 0;
+  let fail = false;
   try {
     const c = await techbayClient(db, null, f);
     for (const r of want.slice(0, PER_TICK)) {
       const fresh = await c.order(r.extId);
       if (!fresh) throw new Error("상품화 로그인 끊김");
-      const old = (r.payload ?? {}) as Record<string, unknown>;
-      // 지난 주문의 주행거리는 그때 값이라 빈 칸일 때만 넣는다
-      await fillCarFromTechbay(db, null, r.vehicleId!, fresh, {
-        mileage: "empty",
-        now,
-        why: "지난 차 빈 칸 채우기",
-      });
-      await db
-        .update(portalOrder)
-        .set({
-          payload: {
-            ...old,
-            colorHex: fresh.colorHex ?? [],
-            regDate: fresh.regDate,
-            fuel: fresh.fuel,
-            carFill: now.toISOString(),
-          },
-        })
-        .where(eq(portalOrder.id, r.id));
+      if (r.car) {
+        // 지난 주문의 주행거리는 그때 값이라 빈 칸일 때만 넣는다
+        await fillCarFromTechbay(db, null, r.vehicleId!, fresh, {
+          mileage: "empty",
+          now,
+          why: "지난 차 빈 칸 채우기",
+        });
+        const [po] = await db
+          .select({ payload: portalOrder.payload })
+          .from(portalOrder)
+          .where(eq(portalOrder.id, r.id));
+        await db
+          .update(portalOrder)
+          .set({
+            payload: {
+              ...((po?.payload ?? {}) as Record<string, unknown>),
+              colorHex: fresh.colorHex ?? [],
+              regDate: fresh.regDate,
+              fuel: fresh.fuel,
+              carFill: now.toISOString(),
+            },
+          })
+          .where(eq(portalOrder.id, r.id));
+      }
+      if (r.photo) await saveReqPhotos(db, r.id, fresh, c.media, now);
       done++;
     }
-    await saveState(
-      db,
-      {
-        lastTry: now.toISOString(),
-        done: (s.done ?? 0) + done,
-        left: want.length - done,
-        fails: 0,
-      },
-      now,
-    );
   } catch {
-    await saveState(
-      db,
-      {
-        lastTry: now.toISOString(),
-        done: (s.done ?? 0) + done,
-        left: want.length - done,
-        fails: Math.min(10, (s.fails ?? 0) + 1),
-      },
-      now,
-    );
+    fail = true;
   }
+  await saveState(
+    db,
+    {
+      lastTry: now.toISOString(),
+      done: (s.done ?? 0) + done,
+      left: want.length - done,
+      fails: fail ? Math.min(10, (s.fails ?? 0) + 1) : 0,
+    },
+    now,
+  );
 }

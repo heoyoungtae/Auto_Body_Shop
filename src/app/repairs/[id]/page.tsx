@@ -100,6 +100,8 @@ import {
 } from "@/modules/purchase/rules";
 import { CP_STATUS } from "@/modules/cs/rules";
 import { portalLinkStatus, portalOrderView } from "@/modules/partner/service";
+import { reqPhotosOf } from "@/modules/partner/techbay-req-photos";
+import { RequestPhotos } from "../../request-photos";
 import { PortalLinkLine, PortalSteps } from "../../portal-orders/portal-steps";
 
 const opts = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
@@ -777,6 +779,12 @@ export default async function RepairDetail({
                       })()}
                     </p>
                     {portal.note && <p className="whitespace-pre-line text-xs text-[var(--muted)]">{portal.note}</p>}
+                    {portal.o.platform === "techbay" && reqPhotosOf(portal.o.payload).length > 0 && (
+                      <div>
+                        <p className="mb-1 text-xs font-semibold">요청 사진</p>
+                        <RequestPhotos groups={reqPhotosOf(portal.o.payload)} />
+                      </div>
+                    )}
                     {can(user, "portal.order") ? <PortalSteps v={portal} back={`/repairs/${r.id}#portal`} /> : null}
                   </div>
                 </Card>

@@ -13,6 +13,7 @@ import { isDue, paceNow } from "./sync-timing-rules";
 import { notifyRole } from "@/modules/platform/notify";
 import { colorCodeOf, dueFromMemo } from "./techbay-needs";
 import { carInfoOn, fillCarFromTechbay } from "./techbay-car";
+import { saveReqPhotos } from "./techbay-req-photos";
 import { loadPolicy } from "@/modules/platform/policy";
 import { and, desc, eq, gte, inArray, isNotNull, like, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -344,7 +345,7 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
         .where(and(eq(portalOrder.platform, "techbay"), eq(portalOrder.extId, o.hashId)))
         .limit(1);
       if (already) continue;
-      made.push(await importOne(db, actor, customerId, o, colorOn, listStatus, now));
+      made.push(await importOne(db, actor, customerId, o, colorOn, listStatus, now, f));
     } finally {
       importing.delete(o.hashId);
     }
@@ -355,7 +356,7 @@ export async function importTechbayOrders(db: Db, actor: Actor, customerId: stri
 /** 지금 불러오는 중인 주문(같은 서버 안 동시 누름 막기) */
 const importing = new Set<string>();
 
-async function importOne(db: Db, actor: Actor, customerId: string, o: TechbayOrder, colorOn: boolean, listStatus: TechbayListStatus, now: Date) {
+async function importOne(db: Db, actor: Actor, customerId: string, o: TechbayOrder, colorOn: boolean, listStatus: TechbayListStatus, now: Date, f?: typeof fetch) {
   {
     const plate = normalizePlate(o.plateNo);
     // 이미 다른 고객의 차로 있으면(예: 전 차주) 이 업체로 옮긴다. 지난 상담·수리 기록은 전 고객에게 남는다
@@ -391,7 +392,7 @@ async function importOne(db: Db, actor: Actor, customerId: string, o: TechbayOrd
       now,
     );
     const carOn = await carInfoOn(db, now);
-    await db.insert(portalOrder).values({
+    const [po] = await db.insert(portalOrder).values({
       customerId,
       platform: "techbay",
       extId: o.hashId,
@@ -402,7 +403,9 @@ async function importOne(db: Db, actor: Actor, customerId: string, o: TechbayOrd
       payload: { ...o, source: listStatus, ...(carOn ? { carFill: now.toISOString() } : {}) } as unknown as Record<string, unknown>,
       consultationId: row.id,
       createdBy: actor.id,
-    });
+    }).returning({ id: portalOrder.id });
+    // 요청 항목 사진 받아 두기(대표 2026-12-16). 못 받아도 불러오기는 그대로(지난 주문 채우기가 다시)
+    await saveReqPhotos(db, po.id, o, async (u, t) => (await techbayClient(db, actor.id, f)).media(u, t), now).catch(() => 0);
     // 상품화 차량 정보(최초 등록일·연료·색 이름·색 값·차대번호·연식·주행거리) 빈 칸 채우기(대표 2026-12-15, 설정 › 테크베이 › 연결에서 끔)
     if (row.vehicleId && carOn) await fillCarFromTechbay(db, actor.id, row.vehicleId, o, { mileage: "up", now, why: "상품화 주문 불러오기" });
     await writeAudit(db, { actorId: actor.id, action: "portal.import", entityType: "consultation", entityId: row.docNo, after: { platform: "techbay", ext: o.hashId, plate, source: listStatus } });
@@ -863,8 +866,10 @@ export async function refreshTechbayOrder(db: Db, actor: { id: string }, consult
   const [ro] = await db.select({ id: repairOrder.id }).from(repairOrder).where(eq(repairOrder.consultationId, consultationId)).limit(1);
   if (ro) return null;
   let fresh: TechbayOrder | null;
+  let tb: Awaited<ReturnType<typeof techbayClient>>;
   try {
-    fresh = await (await techbayClient(db, actor.id, f)).order(po.extId);
+    tb = await techbayClient(db, actor.id, f);
+    fresh = await tb.order(po.extId);
   } catch (e) {
     return { error: e instanceof Error ? e.message.slice(0, 160) : "테크베이에서 읽지 못함" };
   }
@@ -872,7 +877,11 @@ export async function refreshTechbayOrder(db: Db, actor: { id: string }, consult
   // 입고 때 다시 읽은 차량 정보로 빈 칸 채우기·주행거리 새 값(대표 2026-12-15)
   const [cv] = await db.select({ vehicleId: consultation.vehicleId }).from(consultation).where(eq(consultation.id, consultationId));
   if (cv?.vehicleId && (await carInfoOn(db, now))) await fillCarFromTechbay(db, actor.id, cv.vehicleId, fresh, { mileage: "up", now, why: "입고 때 상품화 다시 읽기" });
-  const old = (po.payload ?? {}) as Partial<TechbayOrder> & { source?: string };
+  // 요청 사진: 입고 전에 새로 붙은 사진만 받는다(대표 2026-12-16)
+  await saveReqPhotos(db, po.id, fresh, tb.media, now).catch(() => 0);
+  // 요청 사진을 받으며 payload 가 바뀌었을 수 있어 다시 읽는다
+  const [poNow] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, po.id));
+  const old = (poNow?.payload ?? po.payload ?? {}) as Partial<TechbayOrder> & { source?: string };
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   const what: string[] = [];
   // 상품화 항목 번호(hashId)만 새로 붙은 것은 바뀐 것이 아니다(대표 2026-12-06 번호 사슬)

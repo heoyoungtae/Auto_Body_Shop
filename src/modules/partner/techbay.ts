@@ -54,9 +54,19 @@ export type TechbayOrder = {
   /** 최초 등록일(car.initial_registration_date, 날짜까지 옴. 상품화 화면은 '2020.10'처럼 연월만 보임) = 법정 등록년월일 */
   regDate: string;
   /** 요청 항목. hashId = 상품화 앱의 항목 번호(결과보고서·관제 짝짓기 열쇠, 대표 2026-12-06) */
-  items: { type: string; content: string; hashId?: string }[];
+  items: { type: string; content: string; hashId?: string; /** 요청 사진·동영상(항목 files, 대표 2026-12-16 "작업 요청서에 사진도 있는데?") */ files?: ReqFile[] }[];
   memo: string;
 };
+
+/** 상품화 요청 사진 하나: id = 상품화 파일 번호(같은 파일을 두 번 받지 않는 열쇠) */
+export type ReqFile = { id: string; url: string; video: boolean };
+const reqFiles = (xs: unknown): ReqFile[] =>
+  (Array.isArray(xs) ? xs : []).flatMap((x) => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    const video = o.type === "video";
+    const url = String((video ? o.video_url : o.image_url) ?? "");
+    return o.id != null && /^https:\/\//.test(url) ? [{ id: String(o.id), url, video }] : [];
+  });
 
 export class TechbayError extends Error {}
 /** 상품화 앱 응답 모양이 바뀜(예고 없는 업데이트, 대표 2026-12-07): 이때는 불러오기·입고완료 보내기를 하지 않고 멈춘다 */
@@ -264,8 +274,12 @@ export function toOrder(hashId: string, o: Record<string, unknown>, det: Record<
   const car = ((det.car ?? o.car ?? {}) as Record<string, unknown>) ?? {};
   const cm = splitCar(car.model_part_name);
   const items: TechbayOrder["items"] = [];
-  for (const g of (det.groups as { type_display?: string; type?: string; items?: { content?: string; hash_id?: string }[] }[] | undefined) ?? [])
-    for (const it of g.items ?? []) if (it?.content) items.push({ type: g.type_display ?? g.type ?? "", content: String(it.content).trim(), ...(it.hash_id ? { hashId: String(it.hash_id) } : {}) });
+  for (const g of (det.groups as { type_display?: string; type?: string; items?: { content?: string; hash_id?: string; files?: unknown }[] }[] | undefined) ?? [])
+    for (const it of g.items ?? []) {
+      if (!it?.content) continue;
+      const files = reqFiles(it.files);
+      items.push({ type: g.type_display ?? g.type ?? "", content: String(it.content).trim(), ...(it.hash_id ? { hashId: String(it.hash_id) } : {}), ...(files.length ? { files } : {}) });
+    }
   return {
     hashId,
     requestedAt: String(o.requested_at ?? det.requested_at ?? ""),

@@ -1,4 +1,6 @@
 import Link from "@/app/_link";
+import { reqPhotosOf } from "@/modules/partner/techbay-req-photos";
+import { RequestPhotos } from "../../../request-photos";
 import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { rolesFor } from "@/modules/auth/permissions";
@@ -86,6 +88,13 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
             <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
               ⚠ {nr.days}일 전 <Link href={`/repairs/${nr.roId}#no-repair`} className="font-semibold text-[var(--accent)] hover:underline">{nr.docNo}</Link>로 수리 없이 출고한 차입니다({nr.reason}). 이번에 고칠지 업체와 맞춘 뒤 입고하세요.
             </p>
+          </Card>
+        </div>
+      )}
+      {reqPhotosOf(v.order.payload).length > 0 && (
+        <div className="mb-4">
+          <Card title="요청 사진" help={{ kind: "panel", id: "tb.reqPhotos" }}>
+            <RequestPhotos groups={reqPhotosOf(v.order.payload)} />
           </Card>
         </div>
       )}
