@@ -35,7 +35,7 @@ export function normLedgerQuery(p: Record<string, string | undefined>, today: st
 
 /** sale = 합계(공급가액 + 부가세). supply·vat 는 매출 줄만(사용자 2026-12-09 "공급가액 부가세 열 추가") */
 export type LedgerEntry = { on: string; kind: "carry" | "sale" | "bill" | "pay"; no: string | null; href: string | null; memo: string; supply: number; vat: number; sale: number; pay: number; balance: number };
-export type LedgerBlock = { customerId: string; name: string; bizNo: string | null; carry: number; entries: LedgerEntry[]; supply: number; vat: number; sale: number; pay: number; balance: number };
+export type LedgerBlock = { customerId: string; name: string; bizNo: string | null; carry: number; entries: LedgerEntry[]; supply: number; vat: number; sale: number; pay: number; balance: number; /** 기간 안 거래명세서 대수(0원 포함) */ cars: number; /** 그중 0원(무상 보증) 대수 */ freeCars: number };
 
 const noSpace = (s: string) => s.replace(/\s/g, "").toLowerCase();
 function matchLine(l: CreditLine, q: string, tradeNo: string | null) {
@@ -110,7 +110,7 @@ export async function arLedger(db: Db, q: LedgerQuery, now = new Date()) {
     const sale = ev.reduce((s, e) => s + e.sale, 0);
     const pay = ev.reduce((s, e) => s + e.pay, 0);
     if (!q.customerId && !carry && !ev.length) continue;
-    blocks.push({ customerId: c.id, name: c.name, bizNo: c.bizNo, carry, entries: q.q ? entries.filter((e) => e.kind === "carry" || noSpace(`${e.no ?? ""}${e.memo}`).includes(noSpace(q.q))) : entries, supply, vat, sale, pay, balance: bal });
+    blocks.push({ customerId: c.id, name: c.name, bizNo: c.bizNo, carry, entries: q.q ? entries.filter((e) => e.kind === "carry" || noSpace(`${e.no ?? ""}${e.memo}`).includes(noSpace(q.q))) : entries, supply, vat, sale, pay, balance: bal, ...ledgerCarCount(inRange) });
   }
 
   const cars = all
@@ -165,6 +165,12 @@ export async function arLedger(db: Db, q: LedgerQuery, now = new Date()) {
   return { today, customers: cs, blocks, cars, docs: docRows, bills: billRows, drafts: draftRows, total: { carry: blocks.reduce((s, b) => s + b.carry, 0), supply: blocks.reduce((s, b) => s + b.supply, 0), vat: blocks.reduce((s, b) => s + b.vat, 0), sale: blocks.reduce((s, b) => s + b.sale, 0), pay: blocks.reduce((s, b) => s + b.pay, 0), balance: blocks.reduce((s, b) => s + b.balance, 0) } };
 }
 /** 청구서별 보기의 발행 전 임시 청구서 한 줄(번호 없음) */
+/** 원장 기간 합계 대수: 거래명세서에 오른 차 모두, 그중 0원(무상 보증) 따로(대표 2026-12-15 "원장 기간합계에 117대 (무상보증 6대)") */
+export function ledgerCarCount(ls: { totalWon: number }[]) {
+  return { cars: ls.length, freeCars: ls.filter((l) => l.totalWon === 0).length };
+}
+export const ledgerCarText = (b: { cars: number; freeCars: number }) => (b.cars ? `${b.cars}대${b.freeCars ? ` (무상보증 ${b.freeCars}대)` : ""}` : "");
+
 export type DraftRow = { customerId: string; customerName: string; from: string; to: string; state: "open" | "ready"; /** 발행 예정일: 기간 끝 다음 첫 영업일 */ issueOn: string; waitDays: number; count: number; supplyWon: number; vatWon: number; totalWon: number; dueOn: string };
 export const DRAFT_STATE_LABEL = { open: "임시", ready: "발행 대기" } as const;
 export type ArLedger = Awaited<ReturnType<typeof arLedger>>;

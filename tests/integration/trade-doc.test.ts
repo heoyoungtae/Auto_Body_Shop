@@ -187,6 +187,8 @@ describe("매출처 원장 조회", () => {
     // 공급가액·부가세 열(사용자 2026-12-09): 매출 줄만, 합 = 매출
     expect([blk.entries[2].supply, blk.entries[2].vat]).toEqual([250_000, 25_000]);
     expect(blk.supply + blk.vat).toBe(blk.sale);
+    // 기간 합계 대수(대표 2026-12-15): 기간 안 거래명세서 차 1대, 0원 없음
+    expect([blk.cars, blk.freeCars]).toEqual([1, 0]);
     const cars = await arLedger(db, { ...q, from: "2026-11-01", view: "cars", state: "unbilled" }, now);
     expect(cars.cars.map((l) => l.totalWon)).toEqual([275_000]);
     const late = await arLedger(db, { ...q, from: "2026-11-01", view: "cars", q: "IV-" + a.roId.slice(0, 3) }, now);

@@ -6,7 +6,7 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { counterpartOf } from "@/modules/money/ap-ledger";
 import { creditLedger } from "@/modules/money/credit";
-import { arLedger, DRAFT_STATE_LABEL, KIND_LABEL, LEDGER_STATES, LEDGER_VIEWS, normLedgerQuery, type LedgerQuery } from "@/modules/money/ar-ledger";
+import { arLedger, DRAFT_STATE_LABEL, KIND_LABEL, LEDGER_STATES, LEDGER_VIEWS, ledgerCarText, normLedgerQuery, type LedgerQuery } from "@/modules/money/ar-ledger";
 import { ledgerCustomers } from "@/modules/money/ledger-basis-store";
 import { invoiceTodos } from "@/modules/money/tax-invoice";
 import { seoulDate } from "@/modules/platform/time";
@@ -215,9 +215,10 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
                   </tr>
                 ))}
                 <tr className="font-semibold">
-                  <td colSpan={4} className="py-1.5 pr-2">
+                  <td colSpan={3} className="py-1.5 pr-2">
                     기간 합계
                   </td>
+                  <td className="pr-2">{ledgerCarText(b)}</td>
                   <td className={num}>{won(b.supply)}</td>
                   <td className={num}>{won(b.vat)}</td>
                   <td className={num}>{won(b.sale)}</td>
