@@ -195,6 +195,7 @@ export async function saveMethodsAction(form: FormData) {
             shapes: { full: s("look_s_full"), part: s("look_s_part"), decision: s("look_s_decision") },
             legend: { work: s("look_l_work"), progress: s("look_l_progress") },
             marks: { app: s("look_m_app"), rsc: s("look_m_rsc") },
+            ink: { light: s("look_i_light"), mid: s("look_i_mid"), dark: s("look_i_dark") },
           }
         : undefined,
     });

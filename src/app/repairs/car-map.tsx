@@ -23,6 +23,7 @@ import {
 } from "@/modules/repair/body-map";
 import { ART_MASK } from "@/modules/repair/car-art-mask";
 import { inkOf, tireOf } from "@/modules/repair/car-paint";
+import { lookNow } from "@/modules/repair/method-reg";
 
 /** 표시 모양: 색을 못 구분해도 손상 종류를 알 수 있게(상담 그림, 대표 결정 2026-11-19) */
 export type PinShape = "circle" | "square" | "diamond" | "hexagon" | "rounded" | "pill";
@@ -190,7 +191,7 @@ export function CarMap({
         role="img"
         aria-label={label}
         data-paint={car?.color ? "" : undefined}
-        style={car?.color ? ({ "--paint-body": car.color, "--paint-ink": inkOf(car.color), "--paint-tire": tireOf(car.color) } as React.CSSProperties) : undefined}
+        style={car?.color ? ({ "--paint-body": car.color, "--paint-ink": inkOf(car.color, lookNow().ink), "--paint-tire": tireOf(car.color) } as React.CSSProperties) : undefined}
       >
         <defs>
           {/* 선화 색 바꾸기: 아이폰 사파리는 SVG 요소에 CSS filter(invert 등)를 적용하지 않아 어두운 화면에서 검은 선이 사라졌다.
@@ -292,6 +293,7 @@ export function CarMap({
                 {/* 칠할 때만: 유리·전조등·후미등은 차 색을 빼고 원래 옅은 색(scripts/car-art/glass-lamp.py) */}
                 {mask && (
                   <svg x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} viewBox={`0 0 ${mask.w} ${mask.h}`} preserveAspectRatio="none" className="cm-mask" pointerEvents="none" aria-hidden="true">
+                    <path d={mask.tire} fill="var(--car-tire)" />
                     <path d={mask.glass} fill="var(--car-glass)" />
                     <path d={mask.lamp} fill="var(--car-lamp)" />
                     <path d={mask.tail} fill="var(--car-tail)" />
@@ -316,7 +318,7 @@ export function CarMap({
                   })}
                 </g>
                 {/* 실제 차 선화: 누르기는 아래 부위로 통과 */}
-                <image href={v.art.img} x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} preserveAspectRatio="none" className="cm-art" filter={`url(#${uid}-${car?.color && mask ? "pink" : "ink"})`} aria-hidden="true" />
+                <image href={v.art.img} x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} preserveAspectRatio="none" className="cm-art" filter={`url(#${uid}-${car?.color && v.view !== "frame" ? "pink" : "ink"})`} aria-hidden="true" />
                 {/* 떼어 낸 자리(차체): 선화 위에 빗금·점선 */}
                 {myHatch.map((f, i) => {
                   const s = v.shapes.find((x) => x.part === f.part)!;

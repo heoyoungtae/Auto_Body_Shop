@@ -1,7 +1,7 @@
 // 설정 › 견적 기준 › 수리 방법(대표 2026-12-12 수리 방법 → 작업 체크 조합, "나눠 칠함이 낫다. 진행하라").
 // 작업(탈부착·판금·교환·도장·부분 도장)마다 켬·이름·색. 진단 번호의 수리 방법은 체크한 작업을 이은 것이고, 견적 줄이 기준이다.
 // 외주 진단 후 결정·수리 안 함은 작업과 섞지 않는 결정이라 따로(켬·이름·색). 예전 '새 방법 더하기'·'하는 일'은 없앴다.
-import { DEFAULT_LOOK, LOOK_SHAPES, PROGRESS_KEYS, PROGRESS_NAMES, type MethodsCfg } from "@/modules/repair/method-reg";
+import { DEFAULT_LOOK, INK_BAND_NAMES, INK_BANDS, LOOK_SHAPES, PROGRESS_KEYS, PROGRESS_NAMES, type MethodsCfg } from "@/modules/repair/method-reg";
 import { MiniSelect } from "../../_input";
 import { DEFAULT_WORK_DEFS, WORK_DEFAULTS, WORK_LINES, WORK_MEANING } from "@/modules/repair/works";
 import type { FieldHelpKey } from "@/modules/help/fields";
@@ -164,6 +164,15 @@ export function MethodsTab({ cfg, use, canEdit }: { cfg: MethodsCfg; use: Record
               <label key={k} className="flex items-center justify-between gap-2 py-0.5 text-sm">
                 {label}
                 {canEdit ? <MiniSelect help="look.swatch" name={`look_l_${k}`} defaultValue={look.legend[k]} options={swatchOpts} /> : look.legend[k] === "circle" ? "원" : "네모"}
+              </label>
+            ))}
+            <p className="mt-2 mb-1 inline-flex items-center gap-1 text-xs text-[var(--muted)]">
+              차 색 칠한 그림 선 색 <HelpButton topic={{ kind: "field", id: "look.ink" }} name="차 색 칠한 그림 선 색" />
+            </p>
+            {INK_BANDS.map((k) => (
+              <label key={k} className="flex items-center justify-between gap-2 py-0.5 text-sm">
+                {INK_BAND_NAMES[k]}
+                <input data-assist="grid" type="color" name={`look_i_${k}`} defaultValue={look.ink[k]} disabled={dis} aria-label={`${INK_BAND_NAMES[k]} 선 색`} className="h-8 w-12 rounded-md border border-[var(--line-strong)] bg-transparent" />
               </label>
             ))}
           </div>
