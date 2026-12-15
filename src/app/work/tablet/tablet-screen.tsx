@@ -1071,14 +1071,15 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
           )}
         </span>
       ) : (
-        <span className="flex items-center gap-2">
-          <span className="text-2xl font-extrabold leading-none tabular-nums">{c.mins != null ? clockText(c.mins) : ""}</span>
+        // 시간은 늘 다 보이게: 긴 장소(샌딩룸#12…)는 장소만 …로 줄인다(대표 2026-12-15 "시간 잘리는 건 왜?")
+        <span className="flex min-w-0 max-w-full items-center gap-2 px-1">
+          <span className="shrink-0 text-2xl font-extrabold leading-none tabular-nums">{c.mins != null ? clockText(c.mins) : ""}</span>
           {c.who && (
             <span className="flex min-w-0 flex-col items-start gap-0.5">
-              <span className="inline-block h-[18px] whitespace-nowrap rounded-full px-1.5 text-xs font-bold leading-[18px] text-white" style={{ background: "#0f1115" }}>
+              <span className="inline-block h-[18px] max-w-full truncate rounded-full px-1.5 text-xs font-bold leading-[18px] text-white" style={{ background: "#0f1115" }}>
                 {c.who}
               </span>
-              {c.place && <span className="whitespace-nowrap text-[11px] font-medium leading-none" style={{ color: ink }}>{c.place}</span>}
+              {c.place && <span className="max-w-full truncate text-[11px] font-medium leading-none" style={{ color: ink }} title={c.place}>{c.place}</span>}
             </span>
           )}
         </span>
