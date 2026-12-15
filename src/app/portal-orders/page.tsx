@@ -460,7 +460,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 <td className="whitespace-nowrap py-1.5 pr-3 font-semibold">{o.o.plateNo ?? "-"}</td>
                                 {/* 대표 2026-12-09: 업체 열 빼고 번호판 옆에 차종. 업체는 마우스를 올리면 */}
                                 <td className="whitespace-nowrap py-1.5 pr-3" title={o.customerName}>{carOf(o.o.payload) || "-"}</td>
-                                <td className="break-all py-1.5 pr-3 text-[13px] text-[var(--muted)]">{o.o.extNo ?? o.o.extId}</td>
+                                <td className={`${tab === "done" ? "whitespace-nowrap" : "break-all"} py-1.5 pr-3 text-[13px] text-[var(--muted)]`}>{o.o.extNo ?? o.o.extId}</td>
                                 <td className="whitespace-nowrap py-1.5 pr-3">
                                   {o.ro ? (
                                     <Link href={`/repairs/${o.ro.id}#portal`} className="text-[var(--accent)] hover:underline">
@@ -484,7 +484,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                     <td className="whitespace-nowrap py-1.5 pr-3">
                                       <Badge tone={dk.kind === "bill" ? "ok" : dk.kind === "norepair" ? "warn" : dk.kind === "warranty" ? "accent" : "neutral"}>{DONE_KINDS[dk.kind]}</Badge>
                                     </td>
-                                    <td className="py-1.5 pr-3 text-[13px]">
+                                    <td className="max-w-[22rem] py-1.5 pr-3 text-[13px]">
                                       {dk.kind === "bill" ? (
                                         <span className="tabular-nums">{(dk.won ?? 0).toLocaleString("ko-KR")}원</span>
                                       ) : dk.kind === "warranty" ? (
