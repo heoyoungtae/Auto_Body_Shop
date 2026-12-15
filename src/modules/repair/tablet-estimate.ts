@@ -62,7 +62,7 @@ export type TabletEstimate = {
 
 export async function tabletEstimate(db: Db, roId: string): Promise<TabletEstimate> {
   const [r] = await db
-    .select({ plate: vehicle.plateNo, model: vehicle.model, maker: vehicle.maker, bodyType: vehicle.bodyType, options: vehicle.options, colorCode: vehicle.colorCode, colorName: vehicle.colorName, coat: vehicle.coat, gloss: vehicle.gloss, colorKind: vehicle.colorKind })
+    .select({ plate: vehicle.plateNo, model: vehicle.model, maker: vehicle.maker, bodyType: vehicle.bodyType, options: vehicle.options, colorCode: vehicle.colorCode, colorName: vehicle.colorName, colorHex: vehicle.colorHex, coat: vehicle.coat, gloss: vehicle.gloss, colorKind: vehicle.colorKind })
     .from(repairOrder)
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
     .where(eq(repairOrder.id, roId));

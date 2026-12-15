@@ -90,3 +90,14 @@ python3 -I hatch3.py OUT ../../src/modules/repair/car-art-hatch3.ts
 cp OUT/hatch3-*.svg ../../public/car/
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 ```
+
+## 유리·전조등·후미등 자리(차 색 칠하기)
+
+차 그림을 차 색으로 칠할 때(설정 정책값 `repair.map_car_color`) 유리·라이트는 칠하지 않고, 부위 구역 사이 빈틈은 차 모양대로 메웁니다.
+자리는 `glass-lamp.json`(선화 안 흰 구역 번호 또는 다각형)에 적혀 있고, 아래처럼 `src/modules/repair/car-art-mask.ts` 를 만듭니다.
+
+```
+node scripts/car-art/rast.cjs /tmp/car-png
+python3 -I scripts/car-art/glass-lamp.py /tmp/car-png --label /tmp/car-lab    # 구역 번호 그림(고를 때)
+python3 -I scripts/car-art/glass-lamp.py /tmp/car-png src/modules/repair/car-art-mask.ts
+```

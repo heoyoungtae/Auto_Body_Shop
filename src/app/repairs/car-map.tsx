@@ -21,6 +21,8 @@ import {
   type View,
   type ViewDef,
 } from "@/modules/repair/body-map";
+import { ART_MASK } from "@/modules/repair/car-art-mask";
+import { inkOf } from "@/modules/repair/car-paint";
 
 /** 표시 모양: 색을 못 구분해도 손상 종류를 알 수 있게(상담 그림, 대표 결정 2026-11-19) */
 export type PinShape = "circle" | "square" | "diamond" | "hexagon" | "rounded" | "pill";
@@ -181,7 +183,15 @@ export function CarMap({
           </span>
         )}
       </div>
-      <svg viewBox={vb} className="car-map block h-auto w-full select-none" role="img" aria-label={label}>
+      {/* 차 색 칠하기(대표 2026-12-16): 색 값이 있으면 차체=차 색, 선화=차 색 계열. 켜고 끄기는 설정 repair.map_car_color(<html data-car-paint>), 인쇄 쪽(.print-light)은 흰 바탕 그대로 */}
+      <svg
+        viewBox={vb}
+        className="car-map block h-auto w-full select-none"
+        role="img"
+        aria-label={label}
+        data-paint={car?.color ? "" : undefined}
+        style={car?.color ? ({ "--paint-body": car.color, "--paint-ink": inkOf(car.color) } as React.CSSProperties) : undefined}
+      >
         <defs>
           {/* 선화 색 바꾸기: 아이폰 사파리는 SVG 요소에 CSS filter(invert 등)를 적용하지 않아 어두운 화면에서 검은 선이 사라졌다.
               SVG 필터(flood + SourceAlpha)는 모든 브라우저에서 되므로 선 색을 --car-ink 로 칠한다. */}
@@ -198,6 +208,16 @@ export function CarMap({
               <path d={v.silhouette} />
             </clipPath>
           ))}
+          {/* 차 색을 칠할 때 부위 구역을 실제 차 모양 안으로만(거친 실루엣이 짐칸 위 허공·바퀴 아래로 나와 칠해졌다) */}
+          {car?.color &&
+            VIEW_DEFS.map((v) => {
+              const m = v.view === "frame" ? null : ART_MASK[v.art.img];
+              return m ? (
+                <clipPath key={`b-${v.view}`} id={`${uid}-body-${v.view}`}>
+                  <path d={m.body} transform={`translate(${v.art.x},${v.art.y}) scale(${v.art.w / m.w},${v.art.h / m.h})`} />
+                </clipPath>
+              ) : null;
+            })}
           {VIEW_DEFS.flatMap((v) =>
             v.shapes.map((s) => (
               <clipPath key={`${v.view}-${s.part}`} id={`${uid}-p-${v.view}-${s.part}`}>
@@ -245,14 +265,31 @@ export function CarMap({
           const myHatch = fills.filter((f) => f.hatch && (!f.view || f.view === v.view) && v.shapes.some((s) => s.part === f.part));
           const sel = selected && selected.view === v.view ? v.shapes.find((s) => s.part === selected.part) : null;
           const idle = anyMarked && !marked(v);
+          const mask = v.view === "frame" ? null : ART_MASK[v.art.img];
           return (
-            <g key={v.view} opacity={idle ? 0.32 : undefined}>
+            <g key={v.view} opacity={idle ? 0.32 : undefined} className={v.view === "frame" ? undefined : "cm-paint"}>
               <text x={v.x} y={v.y - 12} className="cm-label">
                 {VIEW_LABEL[v.view]} <tspan className="cm-hint">· {VIEW_HINT[v.view]}</tspan>
               </text>
               <g transform={tf}>
-                <g clipPath={`url(#${uid}-sil-${v.view})`}>{clipped.map(shapeEl)}</g>
-                {free.map(shapeEl)}
+                {/* 칠할 때만: 부위 구역 사이 빈틈(트렁크 위 등)도 차 색으로 */}
+                {mask && (
+                  <svg x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} viewBox={`0 0 ${mask.w} ${mask.h}`} preserveAspectRatio="none" className="cm-under" pointerEvents="none" aria-hidden="true">
+                    <path d={mask.body} fill="var(--car-body)" />
+                  </svg>
+                )}
+                <g clipPath={car?.color && mask ? `url(#${uid}-body-${v.view})` : undefined}>
+                  <g clipPath={`url(#${uid}-sil-${v.view})`}>{clipped.map(shapeEl)}</g>
+                  {free.map(shapeEl)}
+                </g>
+                {/* 칠할 때만: 유리·전조등·후미등은 차 색을 빼고 원래 옅은 색(scripts/car-art/glass-lamp.py) */}
+                {mask && (
+                  <svg x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} viewBox={`0 0 ${mask.w} ${mask.h}`} preserveAspectRatio="none" className="cm-mask" pointerEvents="none" aria-hidden="true">
+                    <path d={mask.glass} fill="var(--car-glass)" />
+                    <path d={mask.lamp} fill="var(--car-lamp)" />
+                    <path d={mask.tail} fill="var(--car-tail)" />
+                  </svg>
+                )}
                 {/* 칠: 칸을 둥글게, 정도가 셀수록 진하게 */}
                 <g pointerEvents="none">
                   {myFills.map((f, i) => {
