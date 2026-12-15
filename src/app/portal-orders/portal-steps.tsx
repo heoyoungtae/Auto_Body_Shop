@@ -8,6 +8,7 @@ import { Badge } from "../_ui";
 import { SubmitButton } from "../_submit";
 import { portalStepAction } from "./actions";
 import { ReportDialog } from "./report-dialog";
+import { RoReport } from "./ro-report";
 import { reportTodo } from "@/modules/partner/report-todo";
 
 type V = NonNullable<Awaited<ReturnType<typeof portalOrderView>>>;
@@ -130,6 +131,8 @@ function techbayChips(v: V, back: string): ReactNode[] {
           </span>
         );
         // 대표 2026-12-05 "결과보고서 클릭 시 내용을 볼 수 있을까" → "팝업창": 누르면 요청 항목별 결과·메모·사진 수 창
+        // 대표 2026-12-15 "작업공정의 결과보고서와 동일하게": 수리 건이 있으면 작업 공정과 같은 결과보고서 창
+        if (v.ro) return <RoReport chip={chip} roId={v.ro.id} plate={v.o.plateNo ?? v.o.extNo ?? ""} />;
         if (!rp?.items?.length) return <span title="상품화 앱 결과보고서의 요청 항목별 결과(다음 갱신 때 내용도 읽음)">{chip}</span>;
         // 요구 항목 앞 요청 번호 '요N'(대표 2026-12-10): 확인한 줄(checked.lines)과 상품화 항목 번호(hash_id), 없으면 같은 글로 맞춘다
         const lines = ((v.o.checked as { lines?: { no: number; text: string; ext?: string }[] } | null)?.lines ?? []);
