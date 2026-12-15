@@ -12,6 +12,12 @@ import { Badge, buttonClass, Card, Empty, PageTitle } from "../_ui";
 import { Calendar } from "./calendar";
 import { ListBar, ListPager } from "../_list-bar";
 
+/** 손상 글: 부위 글에 이미 들어 있는 손상 유형은 다시 붙이지 않는다('본네트가 찌그러짐 찌그러짐' 막기) */
+function damageText(parts: string | null, types: string[]) {
+  const p = parts ?? "";
+  return [p, types.filter((t) => !p.includes(t)).join("·")].filter(Boolean).join(" ");
+}
+
 const RESULT_TONE = { open: "neutral", reserved: "accent", recontact: "warn", declined: "neutral", converted: "ok" } as const;
 
 export default async function ConsultsPage({ searchParams }: { searchParams: Promise<Q> }) {
@@ -56,17 +62,15 @@ export default async function ConsultsPage({ searchParams }: { searchParams: Pro
                 <thead className="bg-[var(--surface-2)] text-left text-xs text-[var(--muted)]">
                   <tr>
                     <th className="px-3 py-2">번호·일시</th>
-                    <th className="px-3 py-2">고객</th>
-                    <th className="px-3 py-2">차량</th>
+                    <th className="px-3 py-2">고객·차량</th>
                     <th className="px-3 py-2">손상</th>
-                    <th className="px-3 py-2">결과</th>
-                    <th className="px-3 py-2">챙길 것</th>
+                    <th className="px-3 py-2">결과·챙길 것</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
                   {rows.map((r) => (
                     <tr key={r.id} className="hover:bg-[var(--surface-2)]">
-                      <td className="px-3 py-2">
+                      <td className="whitespace-nowrap px-3 py-1.5">
                         <Link href={`/consults/${r.id}`} className="font-medium text-[var(--accent)] hover:underline">
                           {r.docNo}
                         </Link>
@@ -75,38 +79,35 @@ export default async function ConsultsPage({ searchParams }: { searchParams: Pro
                           {r.channel === "online" && !r.webReplyAt && <span className="ml-1 text-[var(--warn)]">· 답 안 씀</span>}
                         </div>
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="whitespace-nowrap px-3 py-1.5">
                         <Link href={`/customers/${r.customerId}`} className="hover:underline">
                           {r.customerName}
                         </Link>
-                        <div className="text-xs text-[var(--muted)]">{r.phone ?? "연락처 없음"}</div>
+                        {r.plateNo && <span className="ml-1.5 tabular-nums">{r.plateNo}</span>}
+                        <div className="text-xs text-[var(--muted)]">
+                          {[r.phone ?? "연락처 없음", r.model].filter(Boolean).join(" · ")}
+                        </div>
                       </td>
-                      <td className="px-3 py-2">
-                        {r.plateNo ?? "—"}
-                        <div className="text-xs text-[var(--muted)]">{r.model}</div>
-                      </td>
-                      <td className="px-3 py-2">
-                        {[r.damageParts, r.damageTypes.join("·")].filter(Boolean).join(" ")}
+                      <td className="px-3 py-1.5">
+                        <span className="line-clamp-2">{damageText(r.damageParts, r.damageTypes)}</span>
                         {r.insurance !== "self" && <div className="text-xs text-[var(--muted)]">{INSURANCE_LABEL[r.insurance]}</div>}
                       </td>
-                      <td className="px-3 py-2">
-                        <Badge tone={RESULT_TONE[r.result]}>{RESULT_LABEL[r.result]}</Badge>
-                        {r.result === "reserved" && r.reservedAt && (
-                          <div className="text-xs">
-                            {dayLabel(seoulParts(r.reservedAt).date, today).split(" · ")[0]} {seoulParts(r.reservedAt).time}
-                            {!r.confirmSentAt && <span className="text-[var(--warn)]"> · 확인 안내 전</span>}
-                          </div>
-                        )}
-                        {r.result === "recontact" && r.recontactOn && <div className="text-xs">{r.recontactOn.slice(5)} 재연락</div>}
-                      </td>
-                      <td className="px-3 py-2">
-                        <span className="flex flex-wrap gap-1">
+                      <td className="px-3 py-1.5">
+                        <span className="flex flex-wrap gap-1 [&>span]:whitespace-nowrap">
+                          <Badge tone={RESULT_TONE[r.result]}>{RESULT_LABEL[r.result]}</Badge>
                           {r.flags.map((x) => (
                             <Badge key={x.label} tone={x.tone}>
                               {x.label}
                             </Badge>
                           ))}
                         </span>
+                        {r.result === "reserved" && r.reservedAt && (
+                          <div className="whitespace-nowrap text-xs">
+                            {dayLabel(seoulParts(r.reservedAt).date, today).split(" · ")[0]} {seoulParts(r.reservedAt).time}
+                            {!r.confirmSentAt && <span className="text-[var(--warn)]"> · 확인 안내 전</span>}
+                          </div>
+                        )}
+                        {r.result === "recontact" && r.recontactOn && <div className="whitespace-nowrap text-xs">{r.recontactOn.slice(5)} 재연락</div>}
                       </td>
                     </tr>
                   ))}
@@ -120,7 +121,7 @@ export default async function ConsultsPage({ searchParams }: { searchParams: Pro
           )}
           <ListPager r={r} />
         </div>
-        <Card title="입고 예약 현황(2주)" help={{ kind: "panel", id: "consult.calendar" }}>
+        <Card title={`입고 예약(2주${cal[0]?.cap ? ` · 하루 ${cal[0].cap}대` : ""})`} help={{ kind: "panel", id: "consult.calendar" }}>
           <Calendar days={cal} today={today} />
         </Card>
       </div>
