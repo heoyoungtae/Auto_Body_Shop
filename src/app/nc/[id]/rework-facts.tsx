@@ -38,7 +38,7 @@ export function ReworkFacts({ f, immediate, photos: issuePhotos }: { f: NonNulla
     );
   return (
     <div className="xl:col-span-2">
-    <Card title="불량 근거(자동)" help={{ kind: "panel", id: "nc.reworkFacts" }}>
+    <Card title="불량 근거" help={{ kind: "panel", id: "nc.reworkFacts" }}>
       <div className="grid gap-x-6 gap-y-3 text-sm lg:grid-cols-2">
         <dl>
           {row("차량", <>{f.car.plate}{f.car.model ? ` · ${f.car.model}` : ""}{f.car.color ? ` · ${f.car.color}` : ""}</>)}

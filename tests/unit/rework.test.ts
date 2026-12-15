@@ -29,7 +29,8 @@ describe("재접수 알아보기", () => {
 
   it("설정값 정리", () => {
     expect(cleanReworkConfig(null)).toEqual(DEFAULT_REWORK_CONFIG);
-    expect(cleanReworkConfig({ on: false, words: [" 재접수 ", "재접수", ""], defects: ["색 차이"] })).toEqual({ on: false, words: ["재접수"], defects: ["색 차이"], defectWords: DEFAULT_REWORK_CONFIG.defectWords });
+    expect(cleanReworkConfig({ on: false, words: [" 재접수 ", "재접수", ""], defects: ["색 차이"] })).toEqual({ on: false, words: ["재접수"], defects: ["색 차이"], defectWords: DEFAULT_REWORK_CONFIG.defectWords, nc: true, ncMemo: true, ncDueDays: 7 });
+    expect(cleanReworkConfig({ nc: false, ncMemo: false, ncDueDays: 99 })).toMatchObject({ nc: false, ncMemo: false, ncDueDays: 7 });
   });
 
   it("입력 검사·폼 값", () => {
