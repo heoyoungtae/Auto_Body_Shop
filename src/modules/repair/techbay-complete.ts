@@ -2,19 +2,21 @@
 // 대표 2026-12-12: 태블릿·휴대폰 결과보고서 창에도 둔다. 태블릿은 이름 고르기(PIN·얼굴 확인)로 고른 사람, 휴대폰·작업 보드는 로그인한 본인으로 권한을 본다.
 // 누를 수 있는 사람은 설정 › 작업장 태블릿 '상품화 완료 누르기'(처음 공장장·대표, '+'로 역할·직원 더함).
 // 상품화 앱의 '상품화 완료' 단추와 같은 요청을 우리 서버의 상품화 앱 로그인으로 보낸다(techbay.ts completeOrder).
-// 막는 것(상품화 앱을 새로 읽어 봄): 결과를 안 고른 항목, 결과는 골랐는데 사진·동영상 없는 항목, 아직 상품화 앱에 다 안 간 우리 결과보고서.
+// 막는 것(상품화 앱을 새로 읽어 봄): 결과를 안 고른 항목, 사진·동영상 없는 작업완료 항목(상품화 앱과 같은 기준, 설정으로 막음·알림·안 봄), 아직 상품화 앱에 다 안 간 우리 결과보고서.
 // 안 끝난 작업 칸은 앞 공정 기준(설정 › 작업·검사 기준, 대표 2026-12-14 "상품화 완료에도 기존 조건에 더해 앞 공정 기준을")을 따른다:
 // 시작도 안 한 칸 = '시작 전이면'(막음/알림), 작업 중인 칸 = '작업 중이면'(대신 끝내고 완료 물음/막음/알림). 기준을 끄면 예전처럼 알리기만.
 // 그대로 두면 상품화 완료 뒤 관제가 남은 작업을 작업자 없이 끝내 작업 시간·평가가 틀어진다.
 import { plateBlocker } from "./plate-check";
 import { accDiff, accDiffText, accFromSp, accSuggest, type AccRule } from "./accident-repairs";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, like } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { portalOrder, repairOrder, vehicle, workOrder, workReport, workStep } from "@/db/schema";
+import { notification, portalOrder, repairOrder, vehicle, workOrder, workReport, workStep } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { mergePayload, techbayClient } from "@/modules/partner/service";
-import { completeGaps } from "@/modules/partner/techbay";
+import { completeGaps, TechbayError } from "@/modules/partner/techbay";
+import { rscSyncRo } from "@/modules/partner/rsc-follow";
+import { notifyRole, notifyUser } from "@/modules/platform/notify";
 import type { Role } from "@/modules/auth/roles";
 import { techbayOrderOfRo } from "./item-link-store";
 import { accDamages } from "./accident-damages";
@@ -90,6 +92,9 @@ export async function spCompleteCheck(db: Db, actor: Actor, roId: string, f?: ty
   if (ro.status === "cancelled") blockers.push("취소된 수리 건입니다");
   const o = await techbayOrderOfRo(db, roId);
   if (!o) throw new UserError("테크베이 상품화 주문이 이어진 차가 아닙니다");
+  // 상품화 읽기 → 요청 다시 맞추기 → 관제 읽기 → 칸 맞추기 → 검사(대표 2026-12-15). 바뀐 요청은 여기서 먼저 반영한다
+  const { syncReportNow } = await import("@/modules/partner/result-photos");
+  await syncReportNow(db, { roId }, f).catch(() => null);
   const tb = await techbayClient(db, null, f);
   const det = await tb.orderRaw(o.extId);
   if (!det) throw new UserError("상품화 앱 로그인이 끝났습니다(설정 › 테크베이에서 인증번호로 다시 로그인)");
@@ -102,9 +107,14 @@ export async function spCompleteCheck(db: Db, actor: Actor, roId: string, f?: ty
   // 다른 차 사진 같은 것을 확인하지 않았으면 막는다(대표 2026-12-13 "상품화 완료 버튼을 누를 때 확인받으면")
   const plateWhy = await plateBlocker(db, roId);
   if (plateWhy) blockers.push(plateWhy);
+  // 상품화 앱과 같은 기준(대표 2026-12-15 "상품화 앱과 똑같이"), 막을지·알릴지는 설정 › 작업장 태블릿 › 상품화 완료 조건
   const gaps = completeGaps(det);
-  if (gaps.none.length) blockers.push(`결과를 안 고른 항목 ${gaps.none.length}개: ${short(gaps.none)}`);
-  if (gaps.noMedia.length) blockers.push(`결과는 골랐는데 사진·동영상이 없는 항목 ${gaps.noMedia.length}개: ${short(gaps.noMedia)}`);
+  const put = (mode: string, t: string) => (mode === "block" ? blockers.push(t) : mode === "warn" ? warns.push(t) : 0);
+  if (gaps.none.length) put(cfg.spGate.none, `결과를 안 고른 항목 ${gaps.none.length}개: ${short(gaps.none)}`);
+  if (gaps.noMedia.length) put(cfg.spGate.noMedia, `작업완료인데 사진·동영상이 없는 항목 ${gaps.noMedia.length}개: ${short(gaps.noMedia)}`);
+  // 관제에서 이미 끝난 칸이 있을 수 있으니 이 차 관제를 바로 읽어 칸을 맞춘 뒤 남은 칸을 센다(대표 2026-12-15). 못 읽으면 막지 않고 알림
+  const rs = await rscSyncRo(db, roId, new Date(), f).catch(() => ({ ok: false, error: "관제를 읽지 못했습니다" }));
+  if (rs && !rs.ok) warns.push(`관제를 읽지 못해 우리 칸 기준으로 셉니다(${rs.error ?? "까닭 모름"})`);
   const accWarn = await accDiffWarn(db, roId, cfg.acc, det);
   if (accWarn) warns.push(accWarn);
   const { finish } = await leftCells(db, roId, actor, blockers, warns);
@@ -134,6 +144,29 @@ export async function accDiffWarn(db: Db, roId: string, rule: AccRule, det: Reco
   return `교환/판금이 상품화 앱과 다릅니다: ${accDiffText(d)}. 결과보고서 아래 차 그림에서 확인하고 저장하면 우리 값으로 고쳐 보냅니다`;
 }
 
+/**
+ * 상품화 앱이 상품화 완료를 거절했을 때(대표 2026-12-15): 원문을 기록하고, 누른 사람과 설정한 역할에게 그 문구를 알린다(같은 차·같은 문구 한 번).
+ * 문구로 까닭을 알기 어려우면 다시 읽어 우리 검사로 까닭을 찾아 함께 적고, 그래도 없으면 상품화 앱에서 직접 확인하라고 한다. 창에 띄울 글을 돌려준다
+ */
+async function rejected(db: Db, actor: Actor, roId: string, plate: string, extId: string, raw: string, f?: typeof fetch): Promise<string> {
+  let why: string[] = [];
+  try {
+    why = (await spCompleteCheck(db, actor, roId, f)).blockers;
+  } catch {
+    why = [];
+  }
+  const tail = why.length ? ` 찾은 까닭: ${why.slice(0, 2).join(" / ")}` : /변경되었습니다|새로고침/.test(raw) ? " 그사이 상품화 앱 주문이 바뀌었습니다. 창을 닫고 다시 열어 눌러 주세요" : " 우리 검사로는 까닭을 못 찾았습니다. 상품화 앱에서 이 주문을 직접 확인해 주세요";
+  const text = `상품화 앱이 상품화 완료를 거절했습니다: ${raw}.${tail}`;
+  await writeAudit(db, { actorId: actor.id, action: "portal.complete.reject", entityType: "repair_order", entityId: roId, after: { order: extId, plate, raw, why } });
+  const title = `${plate} ${text}`.slice(0, 300);
+  const key = `sp-reject-${roId}-${raw}`.slice(0, 180);
+  const link = `/repairs/${roId}`;
+  await notifyUser(db, actor.id, title, key, link);
+  const cfg = await loadTablet(db);
+  for (const role of cfg.spGate.rejectTo) await notifyRole(db, role as Role, title, key, link);
+  return text;
+}
+
 const busy = new Set<string>();
 
 /** 상품화 완료 보내기. 보낸 뒤 상품화 앱을 다시 읽어 완료됐는지 확인하고, 우리 앱에도 바로 '상품화 완료'로 적어 결과보고서를 잠근다 */
@@ -154,8 +187,16 @@ export async function spComplete(db: Db, actor: Actor, roId: string, f?: typeof 
     }
     const o = await techbayOrderOfRo(db, roId);
     if (!o) throw new UserError("테크베이 상품화 주문이 이어진 차가 아닙니다");
-    const r = await (await techbayClient(db, null, f)).completeOrder(o.extId);
+    let r: Awaited<ReturnType<Awaited<ReturnType<typeof techbayClient>>["completeOrder"]>>;
+    try {
+      r = await (await techbayClient(db, null, f)).completeOrder(o.extId);
+    } catch (e) {
+      if (!(e instanceof TechbayError)) throw e;
+      throw new UserError(await rejected(db, actor, roId, chk.plate, o.extId, e.message, f));
+    }
     if (!r) throw new UserError("상품화 앱 로그인이 끝났습니다(설정 › 테크베이에서 인증번호로 다시 로그인)");
+    // 전에 받은 거절 알림은 처리됨(읽음)으로 닫는다
+    await db.update(notification).set({ readAt: now }).where(and(like(notification.dedupeKey, `sp-reject-${roId}%`), isNull(notification.readAt)));
     // 그사이 상태 읽기가 고친 값 위에 얹는다(방금 읽은 것)
     const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, o.id));
     const live = ((cur?.payload ?? {}) as { live?: Record<string, unknown> }).live ?? {};

@@ -18,7 +18,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
 import { RscError, RscLoginBlocked, RscShapeError, type RscDetail } from "./rsc";
-import { pickRscCar, planFollow, type FollowStep } from "./rsc-follow-rules";
+import { basisMode, fillOnly, fixPlan, pickRscCar, planFollow, type FixAct, type FollowStep } from "./rsc-follow-rules";
 import { cellKey, planFollowParts, RSC_TASK_KEY, rscNameOfProc, rscProc, rscPuttySkip, withMoved } from "@/modules/repair/parts-task";
 import { followBackfilled, followCache, followMissing, followOpts, followState, techbayRoIds, type FollowCache, type FollowOpts, type FollowState, type MissingCar } from "./rsc-follow-state";
 import { createHash } from "node:crypto";
@@ -128,8 +128,8 @@ const same = (x: Date | null, y: Date | null | undefined) => (!x && !y) || (!!x 
  * 이미 끝낸 공정·끝난 지시서도 관제 값으로 소급하고(대표 2026-12-05), 공정마다 바뀌기 전·후를 변경 기록(감사 로그 work.rsc)에 남긴다.
  * 수리 건 단계·최종 검사는 건드리지 않는다. 끝난 지시서는 다시 '작업 중'으로 돌리지 않는다
  */
-async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (n: string | null) => string | null, now: Date) {
-  if (car.mode === "parts") return applyCarParts(db, car, d, userOf, now, o);
+async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (n: string | null) => string | null, now: Date, f?: typeof fetch) {
+  if (car.mode === "parts") return applyCarParts(db, car, d, userOf, now, o, f);
   const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, car.woId));
   const fs: FollowStep[] = steps.map((s) => ({ id: s.id, process: s.process, seq: s.seq, stdMinutes: s.stdMinutes, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee }));
   const ups = planFollow(fs, d, o.map);
@@ -187,7 +187,7 @@ export function canonTasks<T extends { name: string }>(tasks: T[], map: Record<s
  * 파츠×작업 지시서(대표 2026-12-05): 관제 칸과 1:1. 관제에만 있는 칸은 더하고, 관제에 없는 우리 파츠 칸(시작 전)은 뺀다.
  * 관제가 출고 때 저절로 완료한 칸은 작업자 미상(rscAuto, 평가에서 뺌). 공장장이 일괄로 끝낸 칸도 관제 값으로 다시 채운다
  */
-async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string | null) => string | null, now: Date, o: FollowOpts) {
+async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string | null) => string | null, now: Date, o: FollowOpts, f?: typeof fetch) {
   const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, car.woId));
   // 관제 작업 이름이 바뀌어도 설정 › 테크베이 › 관제 따라가기 대응표에 새 이름을 적으면 따라간다(대표 2026-12-07 "예고 없는 업데이트")
   const { tasks, unknown } = canonTasks(d.tasks, o.map);
@@ -248,6 +248,8 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     await db.delete(workStep).where(eq(workStep.id, id));
     changed.push({ drop: `${s.part} ${s.process}` });
   }
+  const mode = basisMode(o, { spDone: await spDoneOf(db, car.roId), woDone: car.status === "done" });
+  const fixes: { cell: { id: string; part: string | null; process: string; assignee: string | null }; u: (typeof ups)[number]; act: FixAct }[] = [];
   for (const u of ups) {
     let s = u.id ? steps.find((x) => x.id === u.id) : undefined;
     if (!s) {
@@ -264,6 +266,24 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
       }
     }
     const uid = u.auto ? null : userOf(u.worker);
+    // 우리 앱 기준(대표 2026-12-15): 진행 중인 차는 관제 값을 받지 않고 관제를 맞추고, 상품화 먼저 완료된 주문은 빈 칸만 채운다
+    if (mode === "keep") continue;
+    if (mode === "fix" && !u.auto) {
+      const act = fixPlan(s, u, uid, now, RESET_GRACE_MS);
+      if (act.kind !== "none" && act.kind !== "wait" && u.taskId != null) fixes.push({ cell: s, u, act });
+      continue;
+    }
+    if (mode === "fill") {
+      if (u.auto && o.skipAuto) continue;
+      const fset: Partial<typeof workStep.$inferInsert> = fillOnly(s, u, uid);
+      if (fset.endedAt && u.auto) fset.rscAuto = true;
+      if (!Object.keys(fset).length) continue;
+      before[s.id] = Object.fromEntries(Object.keys(fset).map((k) => [k, (s as Record<string, unknown>)[k] ?? null]));
+      if (!(s.note ?? "").includes(RSC_NOTE)) fset.note = [s.note, `${RSC_NOTE} · 상품화 먼저 완료, 빈 칸만 관제 값${u.worker ? ` · 관제 작업자 ${u.worker}` : ""}`].filter(Boolean).join(" / ");
+      await db.update(workStep).set(fset).where(eq(workStep.id, s.id));
+      changed.push({ cell: u.rsc, worker: u.worker, auto: u.auto, end: !!fset.endedAt, fill: true });
+      continue;
+    }
     const set: Partial<typeof workStep.$inferInsert> = {};
     if (u.end) {
       const start = u.start ?? u.end;
@@ -301,6 +321,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     await db.update(workStep).set(set).where(eq(workStep.id, s.id));
     changed.push({ cell: u.rsc, worker: u.worker, auto: u.auto, end: !!u.end, ...(u.reset ? { reset: true } : {}) });
   }
+  if (fixes.length) for (const r of await fixRsc(db, car, d, fixes, o, now, f)) changed.push(r);
   // 줄 없는 칸(관제 파츠 이름이 우리와 다를 때 생김) → 요청 짝 또는 어느 칸에도 없는 승인 줄(예전 칸도 고침)
   for (const f of await fillEmptyCells(db, car.woId, car.roId, d, byItem)) changed.push({ lines: f.id, n: f.lineIds.length });
   // 통계·평가 구분(진행만·공통·관제만, 대표 2026-12-07). 구분만 바뀐 것은 기록하지 않는다
@@ -310,6 +331,54 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   await writeAudit(db, { actorId: null, action: "work.rsc", entityType: "work_order", entityId: car.docNo, before, after: { rscVehicle: d.id, parts: true, backfill: car.status === "done", cells: changed } });
   if (car.status !== "done" && changed.some((c) => c.end || c.drop)) await completeWorkIfDone(db, { id: car.woId, docNo: car.docNo, repairOrderId: car.roId }, now);
   return changed.length;
+}
+
+/** 이 수리 건의 상품화 주문이 이미 상품화 완료인가(상태 읽기가 적어 둔 값) */
+async function spDoneOf(db: Db, roId: string) {
+  const [r] = await db.select({ payload: portalOrder.payload }).from(portalOrder).innerJoin(repairOrder, eq(repairOrder.consultationId, portalOrder.consultationId)).where(and(eq(repairOrder.id, roId), eq(portalOrder.platform, "techbay"))).limit(1);
+  return (r?.payload as { live?: { status?: string } } | null)?.live?.status === "completed";
+}
+
+/**
+ * 진행 중인 차: 관제를 우리 칸에 맞춘다(대표 2026-12-15). 변경(시작 취소·완료 취소·작업자 바꾸기)은 회사 관제 계정으로.
+ * 실패해도 우리 칸은 그대로 두고 알림만. 같은 칸 알림은 하루 한 번
+ */
+async function fixRsc(db: Db, car: Car, d: RscDetail, fixes: { cell: { id: string; part: string | null; process: string; assignee: string | null }; u: { taskId?: number; rsc: string }; act: FixAct }[], o: FollowOpts, now: Date, f?: typeof fetch) {
+  const out: Record<string, unknown>[] = [];
+  const co = await rscClient(db, f).catch(() => null);
+  const { rscWorkerIdOf } = await import("@/modules/repair/tablet-rsc");
+  for (const x of fixes) {
+    const t = d.tasks.find((y) => y.id === x.u.taskId);
+    if (!t) continue;
+    let did = "";
+    let err = "";
+    try {
+      if (!co) throw new Error("회사 관제 계정이 없습니다");
+      if (x.act.kind === "cancelComplete") {
+        await co.cancelComplete(t.partId, t.id);
+        if ("alsoStart" in x.act && x.act.alsoStart) await co.cancelStart(t.partId, t.id);
+        did = "alsoStart" in x.act && x.act.alsoStart ? "관제 완료·시작 취소" : "관제 완료 취소";
+      } else if (x.act.kind === "cancelStart") {
+        await co.cancelStart(t.partId, t.id);
+        did = "관제 시작 취소";
+      } else if (x.act.kind === "reassign" && x.cell.assignee) {
+        const wid = await rscWorkerIdOf(db, x.cell.assignee, f);
+        if (wid == null) throw new Error("우리 담당의 관제 작업자 번호를 모릅니다");
+        await co.reassign(t.partId, t.id, wid);
+        did = "관제 작업자를 우리 담당으로";
+      }
+    } catch (e) {
+      err = e instanceof Error ? e.message.slice(0, 120) : String(e);
+    }
+    if (!did && !err) continue;
+    out.push({ fix: x.u.rsc, ...(did ? { did } : {}), ...(err ? { error: err } : {}) });
+    const label = `${car.plate} ${x.cell.part ?? ""} ${x.u.rsc}`.replace(/\s+/g, " ").trim();
+    const text = did
+      ? `${label}: 관제에서만 바뀐 값이라 우리 앱 기준으로 ${did}을(를) 보냈습니다. 실제로 한 작업이면 작업자가 우리 앱에서 다시 누르게 해 주세요`
+      : `${label}: 관제가 우리 앱과 달라 맞추려 했지만 못 했습니다(${err}). 관제 작업 보드에서 확인해 주세요`;
+    for (const r of o.fixTo) await notifyRole(db, r as Role, text, `rsc-fix-${x.cell.id}-${now.toISOString().slice(0, 10)}`, `/work/${car.woId}`);
+  }
+  return out;
 }
 
 /** 차 목록을 다시 읽는 간격·같은 상세라도 다시 맞추는 간격(우리 쪽 공정이 바뀐 경우를 놓치지 않게) */
@@ -377,7 +446,7 @@ async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeo
         logs += await saveLogs(db, d, car.roId);
         // 예전 공정 방식 지시서도 요청 항목 짝은 남긴다(파츠×작업은 applyCarParts 안에서)
         if (car.mode !== "parts") await pairRscItems(db, car.roId, d);
-        steps += await applyCar(db, car, d, o, userOf, now);
+        steps += await applyCar(db, car, d, o, userOf, now, f);
         return d;
       });
       if (!d) {
@@ -526,6 +595,25 @@ export async function rscFollowCars(db: Db, rscIds: number[], plates: string[], 
   return { read: cars.length, steps: r.steps, ro: [...new Set(cars.map((c) => c.roId))] };
 }
 
+/**
+ * 차 한 대만 관제를 바로 읽어 공정 칸을 맞춘다(대표 2026-12-15 상품화 완료 창 열 때·보내기 직전, 공정 칸에서 관제로 보내기 전).
+ * 관제 따라가기가 꺼졌거나 회사 계정이 없거나 진행 중인 테크베이 차가 아니면 null. 못 읽으면 error
+ */
+export async function rscSyncRo(db: Db, roId: string, now = new Date(), f?: typeof fetch): Promise<{ ok: boolean; found?: boolean; error?: string } | null> {
+  const o = await followOpts(db);
+  if (!o.on) return null;
+  const info = await rscInfo(db);
+  if (!info.username || !info.hasPassword) return null;
+  const cars = (await openCars(db)).filter((c) => c.roId === roId);
+  if (!cars.length) return null;
+  try {
+    const r = await readCars(db, cars, o, now, f, false, false, true);
+    return { ok: true, found: !!r.found };
+  } catch (e) {
+    return { ok: false, error: e instanceof RscError ? e.message : "관제를 읽지 못했습니다" };
+  }
+}
+
 /** 공정이 남은 테크베이 차가 있나(빠른 확인은 진행 중인 차가 있을 때만) */
 export async function rscHasOpen(db: Db) {
   return (await openCars(db)).length > 0;
@@ -577,7 +665,7 @@ export async function rscFollowInfo(db: Db) {
 }
 
 /** 설정 저장(대표). 대응표: 관제 작업 이름 → 우리 공정(재작업 빼고), 이름 연결: 관제 이름 → 직원 */
-export async function rscFollowSettings(db: Db, actor: Actor, input: Omit<FollowOpts, "every">) {
+export async function rscFollowSettings(db: Db, actor: Actor, input: Omit<FollowOpts, "every" | "appBasis" | "fillDone" | "skipAuto" | "fixTo"> & Partial<Pick<FollowOpts, "appBasis" | "fillDone" | "skipAuto" | "fixTo">>) {
   if (!can(actor, "settings.edit")) throw new UserError("관제 따라가기 기준은 대표가 정합니다");
   if (!Number.isInteger(input.fallbackHours) || input.fallbackHours < 1 || input.fallbackHours > 24) throw new UserError("자동 배정으로 돌아가는 시간은 1~24시간입니다");
   if (!Number.isInteger(input.photoEdge) || input.photoEdge < 1200 || input.photoEdge > 4000) throw new UserError("사진 줄이는 크기는 1200~4000칸입니다");
@@ -595,7 +683,7 @@ export async function rscFollowSettings(db: Db, actor: Actor, input: Omit<Follow
   const users = new Set((await db.select({ id: appUser.id }).from(appUser)).map((u) => u.id));
   const names = Object.fromEntries(Object.entries(input.names).filter(([k, v]) => k.trim() && users.has(v)));
   const before = await followOpts(db);
-  const next: FollowOpts = { on: input.on, every: (await followOpts(db)).every, fallbackHours: input.fallbackHours, photos: input.photos, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, photoMargin: input.photoMargin, photoBurst: input.photoBurst, photoBefore: input.photoBefore, map, names };
+  const next: FollowOpts = { on: input.on, every: (await followOpts(db)).every, fallbackHours: input.fallbackHours, photos: input.photos, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, photoMargin: input.photoMargin, photoBurst: input.photoBurst, photoBefore: input.photoBefore, map, names, appBasis: input.appBasis ?? true, fillDone: input.fillDone ?? true, skipAuto: input.skipAuto ?? true, fixTo: (input.fixTo ?? ["plant_manager"]).filter((r) => ["owner", "plant_manager"].includes(r)) };
   await rscPatch(db, { follow: next }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "rsc.follow_settings", entityType: "app_config", entityId: "techbay-rsc", before, after: next });
 }

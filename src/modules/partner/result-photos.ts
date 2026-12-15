@@ -328,20 +328,21 @@ export async function syncReportNow(db: Db, by: { roId?: string; poId?: string }
   busyPo.add(po.id);
   lastNow.set(po.id, now.getTime());
   try {
-    const { techbayClient, mergePayload } = await import("./service");
+    const { techbayClient, mergePayload, applyLive } = await import("./service");
     const tb = await techbayClient(db, null, f);
     const d = await tb.orderReport(po.extId).catch(() => null);
     if (!d) return { changed: false, skipped: "상품화 앱을 읽지 못했습니다" };
     const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, po.id));
     const live = ((cur?.payload ?? {}) as { live?: PortalLive }).live;
-    const report: NonNullable<PortalLive["report"]> = { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items, memo: d.report.memo, images: d.report.images, ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}), ...(d.report.acc ? { acc: d.report.acc } : {}), ...(d.report.painting !== undefined ? { painting: d.report.painting } : {}), whole: true };
+    const report: NonNullable<PortalLive["report"]> = { pending: d.report.pending, fail: d.report.fail, done: d.report.done, items: d.report.items, memo: d.report.memo, images: d.report.images, ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}), ...(d.report.acc ? { acc: d.report.acc } : {}), ...(d.report.painting !== undefined ? { painting: d.report.painting } : {}), ...(d.report.orderMemo !== undefined ? { orderMemo: d.report.orderMemo } : {}), whole: true };
     // 바뀐 것만 쓴다(공통 기준 1)
     const changedReport = JSON.stringify(live?.report ?? null) !== JSON.stringify(report);
     // 아직 상태를 읽은 적이 없으면 읽은 상태도 함께 둔다(readAt 은 비워 상태 읽기가 곧 다시 읽게)
     // 그사이 상품화 완료됐으면 상태도 함께 적어 결과보고서를 바로 잠근다(점검 ⑬). 다른 상태 바뀜(취소·되돌림)은 알림이 있는 상태 읽기에 맡긴다
     const doneNow = d.state.status === "completed" && live?.status !== "completed";
+    // 요청이 더해지거나 빠졌으면 요청 번호·견적 줄 다시 맞추기·메모 바뀜까지 함께(대표 2026-12-15 "결과보고서 열 때 먼저 반영")
     if (changedReport || doneNow)
-      await mergePayload(db, po.id, { live: live ? { ...live, report, ...(doneNow ? { status: d.state.status, label: d.state.label, at: now.toISOString() } : {}) } : { status: d.state.status, label: d.state.label, at: now.toISOString(), report } });
+      await applyLive(db, { id: po.id, payload: cur?.payload ?? null, consultationId: po.consultationId }, live ? { ...live, report, ...(doneNow ? { status: d.state.status, label: d.state.label, at: now.toISOString() } : {}) } : { status: d.state.status, label: d.state.label, at: now.toISOString(), report }, f, now);
     if (!o.photos) return { changed: changedReport };
     const rows = (await candidates(db, now, true)).filter((x) => x.poId === po.id);
     if (!rows.length) return { changed: changedReport };

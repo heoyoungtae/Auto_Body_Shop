@@ -61,6 +61,8 @@ type Conf = {
   username?: string;
   passwordEnc?: string | null;
   tokenEnc?: string | null;
+  /** 토큰을 받은 때(대표 2026-12-15 관제 토큰 만료 전 새벽 다시 로그인) */
+  tokenAt?: string | null;
   lastOk?: string | null;
   lastError?: string | null;
   sheet?: Partial<ShopSheetOpts>;
@@ -246,8 +248,32 @@ async function client(db: Db, f?: typeof fetch, manual = false, over?: { url?: s
     password: dec(c.passwordEnc),
     getToken: async () => dec((await loadConf(db)).tokenEnc) || null,
     putToken: async (t) =>
-      saveConf(db, { tokenEnc: t ? encrypt(t, "sensitive") : null }, null),
+      saveConf(db, { tokenEnc: t ? encrypt(t, "sensitive") : null, tokenAt: t ? new Date().toISOString() : null }, null),
   });
+}
+
+/** 관제 토큰이 끝나는 때. 토큰이 JWT 면 그 안의 exp, 아니면 받은 때 + days(관제 토큰 약 30일, 2026-12-02 확인). 토큰이 없으면 null */
+export async function rscTokenExpiry(db: Db, days: number): Promise<{ exp: string | null; at: string | null }> {
+  const c = await loadConf(db);
+  const t = dec(c.tokenEnc);
+  if (!t) return { exp: null, at: null };
+  const parts = t.split(".");
+  if (parts.length === 3) {
+    try {
+      const p = JSON.parse(Buffer.from(parts[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")) as { exp?: number };
+      if (typeof p.exp === "number") return { exp: new Date(p.exp * 1000).toISOString(), at: c.tokenAt ?? null };
+    } catch {
+      /* JWT 가 아니면 아래 */
+    }
+  }
+  if (!c.tokenAt) return { exp: null, at: null };
+  return { exp: new Date(Date.parse(c.tokenAt) + days * 86400_000).toISOString(), at: c.tokenAt };
+}
+
+/** 회사 계정으로 관제에 다시 로그인(새 토큰). 실패하면 던진다(아이디·비밀번호 거절이면 자동 로그인 멈춤·대표 알림은 client 가 함) */
+export async function rscRelogin(db: Db, f?: typeof fetch) {
+  const c = await client(db, f);
+  await c.login();
 }
 
 export type RscRead =

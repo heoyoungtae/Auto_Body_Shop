@@ -246,7 +246,7 @@ export async function techbayGaps(db: Db, consultationId: string, body?: CarLook
   const [words, rules] = await Promise.all([loadWords(db), loadRules(db)]);
   const out: TechbayGap[] = [];
   for (const l of lines) {
-    if (l.kept || (covered ? covered.has(l.no) : !l.skip && l.items.length)) continue;
+    if (l.kept || (l as { gone?: string }).gone || (covered ? covered.has(l.no) : !l.skip && l.items.length)) continue;
     if (!isWorkRequest(l.read || l.text, rules)) continue;
     // 직원이 고쳐 적은 글이 있으면 그것, 못 알아보면 원문으로도 풀어 본다
     let p = parseLine(l.no, l.type, l.text, { read: l.read, words, body, rules });

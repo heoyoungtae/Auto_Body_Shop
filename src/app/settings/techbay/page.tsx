@@ -30,12 +30,15 @@ import { loadShareConfig } from "@/modules/money/share";
 import { healthInfo } from "@/modules/partner/sync-health";
 import { endpointInfo } from "@/modules/partner/endpoint-guard";
 import { AddrCard } from "./addr-card";
+import { ExpiryCard } from "./expiry-card";
+import { loginExpiryInfo } from "@/modules/partner/login-expiry";
 import { SyncCard, type SyncInfo } from "./sync-card";
 import { floorSyncState } from "@/modules/dashboard/floor-store";
 import { loadSync, punchedNow, workNow } from "@/modules/partner/sync-timing";
 import { fastSyncState } from "@/modules/partner/fast-sync";
 import { techbaySyncState } from "@/modules/partner/service";
 import { followOpts, followState } from "@/modules/partner/rsc-follow-state";
+import { lateRequestStats } from "@/modules/repair/req-rematch";
 import { BaseRulesCard, CarInfoCard, ColorCard, ConnectCard, HealthCard, LinkCard, MissedCard, TvCard, type TryResult, WatchCard, WordsCard } from "./cards";
 import { carFillLeft } from "@/modules/partner/techbay-car";
 
@@ -80,6 +83,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
       <Panels>
         {(tab === "connect" || tab === "watch") && !portal && <p data-wide="" className="text-sm text-[var(--muted)]">테크베이 연결과 감시는 대표·공장장·상담원이 정합니다.</p>}
         {tab === "connect" && portal && <ConnectCard st={await techbayStatus(db)} back={back} />}
+        {tab === "connect" && (portal || can(user, "settings.edit")) && <ExpiryCard info={await loginExpiryInfo(db)} spExp={(await techbayStatus(db)).exp ?? null} canEdit={can(user, "settings.edit")} />}
         {tab === "connect" && (portal || can(user, "settings.edit")) && <AddrCard info={await endpointInfo(db)} canEdit={can(user, "settings.edit")} canRun={portal || can(user, "settings.edit")} />}
         {tab === "connect" && (portal || can(user, "settings.edit")) && <HealthCard info={await healthInfo(db)} canRun={portal || can(user, "settings.edit")} canEdit={can(user, "settings.edit")} />}
         {tab === "connect" && <ColorCard on={(await loadPolicy(db))["intake.techbay_color"] === 1} canEdit={user.roles.includes("owner")} />}
@@ -93,7 +97,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "rsc" && <RscFollowCard info={await rscFollowInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "rsc" && <RscFillCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "sync" && <SyncCard info={await syncInfo(db)} canEdit={user.roles.includes("owner")} />}
-        {tab === "link" && <LinkCard o={await linkOpts(db)} canEdit={user.roles.includes("owner")} />}
+        {tab === "link" && <LinkCard o={await linkOpts(db)} canEdit={user.roles.includes("owner")} late={await lateRequestStats(db)} />}
         {tab === "rework" && <ReworkConfigCard cfg={await loadReworkConfig(db)} canEdit={can(user, "diag.confirm")} warrantyMonths={(await loadPolicy(db))["warranty.paint_months"]} />}
         {tab === "tv" && (await tvCard(db, user, back))}
         {tab === "price" && (await priceCard(db))}

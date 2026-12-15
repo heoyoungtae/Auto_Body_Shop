@@ -7,9 +7,9 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { appConfig, appUser, auditLog, estimateLine, notification, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
 import { createWorkOrder, workBoard } from "@/modules/repair/work";
-import { rscSettings } from "@/modules/partner/rsc-service";
+import { rscPatch, rscSettings } from "@/modules/partner/rsc-service";
 import { rscFollowRestore, rscFollowTick } from "@/modules/partner/rsc-follow";
-import { followActive, FOLLOW_MAP_DEFAULT } from "@/modules/partner/rsc-follow-state";
+import { followActive, FOLLOW_DEFAULTS, FOLLOW_MAP_DEFAULT } from "@/modules/partner/rsc-follow-state";
 import { planFollow } from "@/modules/partner/rsc-follow-rules";
 import { rscDetailOf } from "@/modules/partner/rsc";
 import { runReport } from "@/modules/report/run";
@@ -230,7 +230,7 @@ describe("관제 따라 공정 진행", () => {
     expect((await db.select().from(workStep).where(eq(workStep.id, stale2.id))).length).toBe(0);
   });
 
-  it("파츠×작업: 관제 대기 칸은 작업 중·담당을 비우고, 잡은 사람이 있으면 그 사람으로 따라간다(대표 2026-12-11)", async () => {
+  it("파츠×작업(우리 앱 기준 끔): 관제 대기 칸은 작업 중·담당을 비우고, 잡은 사람이 있으면 그 사람으로 따라간다(대표 2026-12-11)", async () => {
     const { roId } = await approvedRepair(db, ids, now);
     const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
     const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
@@ -272,11 +272,59 @@ describe("관제 따라 공정 진행", () => {
       if (u.startsWith("/api/vehicles/502")) return json(detail);
       return json({}, 404);
     }) as unknown as typeof fetch;
+    await rscPatch(db, { follow: { ...FOLLOW_DEFAULTS, appBasis: false } }, null);
     await rscFollowTick(db, new Date("2026-11-09T04:00:00Z"), rsc);
     const after = new Map((await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).map((x) => [x.id, x]));
     expect(after.get(bumper.id)).toMatchObject({ startedAt: null, startedBy: null, assignee: null, endedAt: null });
     expect(after.get(body.id)).toMatchObject({ assignee: ids.tech1, startedBy: ids.tech1, endedAt: null });
     expect(after.get(body.id)!.startedAt?.toISOString()).toBe("2026-11-09T03:00:00.020Z");
+  });
+
+  it("우리 앱 기준(대표 2026-12-15): 진행 중인 차에서 관제에서만 시작한 칸은 받지 않고 회사 계정으로 시작 취소, 상품화 먼저 완료된 주문은 빈 칸만 채움", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    const [po] = await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o1", consultationId: ro.consultationId, plateNo: v.plateNo }).returning();
+    await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    await db.delete(workStep).where(eq(workStep.workOrderId, wo.id));
+    await db.update(workOrder).set({ mode: "parts", status: "working" }).where(eq(workOrder.id, wo.id));
+    const [cell] = await db.insert(workStep).values([{ workOrderId: wo.id, seq: 1, process: "assemble", part: "앞범퍼", lineIds: [], rscTaskId: 201 }]).returning();
+    const [tech] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, ids.tech1));
+    const detail = {
+      id: 502, car_number: v.plateNo, status: "in_progress", created_at: "2026-11-08T23:00:00",
+      parts: [{ id: 31, part_type: { name: "앞범퍼" }, assigned_tasks: [{ id: 201, task_type: { name: "부착" }, status: "진행중", started_at: "2026-11-09T02:00:00", work_started_at: "2026-11-09T02:00:00", completed_at: null, claimed_at: null, claimed_by_display_name: null, claimed_by_user_id: null }] }],
+      task_events: [{ id: 1, assigned_task_id: 201, task_name: "부착", event_type: "started", recorded_by: tech.name, effective_worker_display_name: tech.name, recorded_at: "2026-11-09T02:00:00" }],
+      movement_events: [{ id: 71, part_id: 31, from_location_name: "A구역", to_location_name: "A구역", move_status: "이동완료", recorded_by: tech.name, recorded_at: "2026-11-09T02:00:00" }],
+    };
+    await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
+    const sent: { method: string; url: string; body: unknown }[] = [];
+    const rsc = (async (url: string, init?: RequestInit) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: 502, car_number: v.plateNo } }], next_cursor: null });
+      if (u.startsWith("/api/vehicles/502")) return json(detail);
+      if (init?.method === "PATCH") {
+        sent.push({ method: "PATCH", url: u, body: JSON.parse(String(init.body)) });
+        return json({});
+      }
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    await rscFollowTick(db, new Date("2026-11-09T04:00:00Z"), rsc);
+    // 우리 칸은 그대로(관제 값 안 받음), 회사 계정으로 시작 취소를 보냄, 공장장 알림
+    const [a] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
+    expect(a).toMatchObject({ startedAt: null, assignee: null });
+    expect(sent.map((x) => x.body)).toContainEqual({ edit_action: "cancel_start" });
+    expect((await db.select().from(notification)).some((n) => n.title.includes("관제 시작 취소"))).toBe(true);
+
+    // 상품화가 먼저 완료된 주문: 관제에 아무것도 안 보내고 빈 칸만 관제 값으로
+    sent.length = 0;
+    await db.update(portalOrder).set({ payload: { live: { status: "completed", label: "상품화완료", at: now.toISOString() } } }).where(eq(portalOrder.id, po.id));
+    await rscFollowTick(db, new Date("2026-11-09T05:30:00Z"), rsc);
+    const [b] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
+    expect(sent).toEqual([]);
+    expect(b.assignee).toBe(ids.tech1);
+    expect(b.startedAt?.toISOString()).toBe("2026-11-09T02:00:00.000Z");
   });
 
   it("두 번 잇달아 못 읽으면 알리고, 정한 시간 넘게 못 읽으면 자동 배정으로 돌아간다", async () => {

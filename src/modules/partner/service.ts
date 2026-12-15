@@ -561,8 +561,8 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
             images: d.report.images,
             ...(d.report.wholeMedia ? { wholeMedia: d.report.wholeMedia } : {}),
             ...(d.report.acc ? { acc: d.report.acc } : {}),
-        ...(d.report.painting !== undefined ? { painting: d.report.painting } : {}),
             ...(d.report.painting !== undefined ? { painting: d.report.painting } : {}),
+            ...(d.report.orderMemo !== undefined ? { orderMemo: d.report.orderMemo } : {}),
             whole: true,
           },
         };
@@ -579,11 +579,7 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
     // 번호 사슬(대표 2026-12-06): 요청 항목에 상품화 항목 번호를 채우고, 입고 뒤 새로 생긴 요청은 알린다
     // 바뀐 것이 없으면(상태·결과·읽은 때·바뀐 표시 그대로) 쓰지 않는다(대표 2026-12-11 자원 낭비 없이)
     if (!differs && old && old.readAt === live.readAt && old.mark === live.mark && old.inSeen === live.inSeen && old.inAt === live.inAt) continue;
-    const ids = live.report?.items?.length ? await syncRequestIds(db, r, live.report.items, now) : null;
-    await mergePayload(db, r.id, {
-      live,
-      ...(ids ? { items: ids.items, ...(ids.added ? { added: ids.added } : {}) } : {}),
-    });
+    await applyLive(db, r, live, f, now, differs);
   }
   // 결과 값 이름을 아직 다 모른다: 처음 보는 값은 감사 로그에 남겨 다음에 이름을 맞춘다
   if (unknown.size || shapes.size)
@@ -786,6 +782,45 @@ export async function techbayResultMedia(db: Db, actor: Actor, orderId: string, 
   if (bytes.length > 25 * 1024 * 1024) throw new PortalError("사진이 너무 큽니다");
   return { bytes, type };
 }
+/**
+ * 새로 읽은 상품화 상태(live)를 주문에 적는다: 요청 항목 번호 채우기·입고 뒤 새 요청 → 저장 → (수리 건이 있으면) 메모 바뀜·요청 다시 맞추기.
+ * 상태 읽기(refreshCore)와 결과보고서 열 때 한 대 맞추기(syncReportNow)가 같이 쓴다
+ */
+export async function applyLive(db: Db, r: { id: string; payload: unknown; consultationId: string | null }, live: PortalLive, f: typeof fetch | undefined, now: Date, differs = true) {
+  const ids = live.report?.items?.length ? await syncRequestIds(db, r, live.report.items, now) : null;
+  await mergePayload(db, r.id, {
+    live,
+    ...(ids ? { items: ids.items, ...(ids.added ? { added: ids.added } : {}) } : {}),
+  });
+  // 수리 건이 있는 주문(입고 뒤): 담당자 메모 바뀜 알림·요청 바뀜 다시 맞추기(대표 2026-12-15)
+  if (r.consultationId && (differs || ids)) await afterLiveChange(db, r.id, r.consultationId, live, f, now).catch(() => null);
+}
+
+/**
+ * 입고 뒤 상품화 앱이 바뀌었을 때(대표 2026-12-15 "우리 앱을 기준으로"):
+ * - 담당자 메모가 입고 때와 다르면 메모·희망 납기를 새 값으로 고치고 공장장에게 알림
+ * - 요청이 더해지거나 빠졌으면 요청 목록 전체를 견적 줄에 다시 맞춤(설정 › 테크베이 › 번호 잇기)
+ */
+async function afterLiveChange(db: Db, poId: string, consultationId: string, live: PortalLive, f: typeof fetch | undefined, now: Date) {
+  const [ro] = await db.select({ id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.consultationId, consultationId)).orderBy(desc(repairOrder.createdAt)).limit(1);
+  // 출고했거나 취소한 수리 건은 건드리지 않는다
+  if (!ro || ro.status === "cancelled" || ro.status === "delivered") return;
+  const memo = live.report?.orderMemo;
+  if (memo !== undefined) {
+    const [po] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, poId));
+    const pl = (po?.payload ?? {}) as Partial<TechbayOrder>;
+    if ((pl.memo ?? "").trim() !== memo.trim()) {
+      await mergePayload(db, poId, { memo, memoChangedAt: now.toISOString(), memoBefore: pl.memo ?? "" });
+      const due = dueFromMemo(memo, pl.requestedAt || seoulDate(now));
+      if (due) await db.update(consultation).set({ wantDate: due }).where(eq(consultation.id, consultationId));
+      await writeAudit(db, { actorId: null, action: "portal.memo", entityType: "repair_order", entityId: ro.docNo, before: { memo: pl.memo ?? "" }, after: { memo, ...(due ? { wantDate: due } : {}) } });
+      await notifyRole(db, "plant_manager", `${ro.docNo} 상품화 담당자 메모가 바뀌었습니다: ${memo.replace(/\s+/g, " ").slice(0, 120) || "(비움)"}${due ? ` · 희망 납기 ${due}` : ""}`, `tb-memo-${ro.id}-${now.toISOString().slice(0, 16)}`, `/repairs/${ro.id}`);
+    }
+  }
+  const { rematchRequests } = await import("@/modules/repair/req-rematch");
+  await rematchRequests(db, ro.id, now, f);
+}
+
 /** 상품화 앱에서 다시 읽은 요청 항목으로 우리 주문의 항목 번호를 채우고 입고 뒤 새 요청을 남긴다. 바뀐 payload(없으면 null) */
 async function syncRequestIds(db: Db, r: { id: string; payload: unknown }, fresh: ResultItem[], now: Date): Promise<Record<string, unknown> | null> {
   const [po] = await db.select({ checked: portalOrder.checked, consultationId: portalOrder.consultationId }).from(portalOrder).where(eq(portalOrder.id, r.id));
@@ -836,6 +871,8 @@ export type PortalLive = {
     acc?: { part: string; repair: "exchange" | "weld" }[];
     /** 판금/도색 묶음이 있나(없으면 교환/판금 칸 숨김) */
     painting?: boolean;
+    /** 담당자 메모(주문 상세 memo): 입고 때 받은 메모(payload.memo)와 다르면 고치고 공장장 알림 */
+    orderMemo?: string;
     whole?: boolean;
   };
   /** 상품화 완료된 뒤 결과보고서를 한 번 읽었음(점검 ⑩): 완료 직전에 바뀐 것까지 받은 뒤에만 다시 읽지 않는다 */

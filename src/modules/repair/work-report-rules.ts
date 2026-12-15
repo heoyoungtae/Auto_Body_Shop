@@ -13,7 +13,8 @@ export const isResult = (v: string): v is ReportResult => v === "" || REPORT_RES
 export const resultLabel = (v: string) => REPORT_RESULTS.find((r) => r.key === v)?.label ?? "미입력";
 
 /** 노란 경고: 결과를 골랐는데 사진·동영상이 없음 */
-export const itemWarn = (it: Pick<WorkReportItem, "result" | "media">) => !!it.result && it.media.length === 0;
+/** 사진·동영상이 있어야 하는 항목: 상품화 앱과 같이 작업완료만(대표 2026-12-15 "상품화 앱과 똑같이", 부품대기·작업불가는 사진 없어도 됨) */
+export const itemWarn = (it: Pick<WorkReportItem, "result" | "media">) => it.result === "done" && it.media.length === 0;
 
 export function reportCounts(items: Pick<WorkReportItem, "result" | "media">[]) {
   const n = (k: string) => items.filter((i) => i.result === k).length;
@@ -63,11 +64,13 @@ export function mergeSource(saved: WorkReportItem[], source: WorkReportItem[]): 
     const old = saved.find((x) => x.key === s.key);
     if (!old) return sp ? { ...src, spSeen: sp } : src;
     const { sp: _drop, ...keep } = old;
-    const it: WorkReportItem = { ...keep, no: s.no, type: s.type || old.type, content: s.content };
+    const { late: _late, ...kept } = keep;
+    const it: WorkReportItem = { ...kept, no: s.no, type: s.type || old.type, content: s.content, ...(s.late ? { late: true } : {}) };
     if (!sp) return it;
     return { ...it, ...followSp(old, sp), spSeen: sp };
   });
-  for (const o of saved) if (!out.some((x) => x.key === o.key)) out.push(o);
+  // 원본에서 빠진 항목(상품화 앱에서 빠진 요청 등): 결과·사진·특이사항이 하나라도 있으면 지우지 않고(사진 보호), 빈 것은 내린다
+  for (const o of saved) if (!out.some((x) => x.key === o.key) && (o.result || o.memo || o.media.length)) out.push(o);
   return out;
 }
 

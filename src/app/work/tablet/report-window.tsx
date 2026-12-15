@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useBackClose } from "@/app/_back-close";
 import type { WorkReportItem } from "@/db/schema";
 import type { WorkReportView } from "@/modules/repair/work-report";
-import { itemWarn, lateMemoSplit, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, resultLabel, type ReportEdit } from "@/modules/repair/work-report-rules";
+import { itemWarn, lateMemoSplit, MAX_VIDEO_BYTES, REPORT_RESULTS, reportCounts, type ReportEdit } from "@/modules/repair/work-report-rules";
 import { shrink } from "../../repairs/photo-slots";
 import { tiltAngle, uprightTurn } from "@/modules/platform/upright";
 import type { PlateGroup } from "@/modules/repair/plate-check";
@@ -830,9 +830,14 @@ function Item({
     <section className={`rounded-xl ${small ? "p-2.5" : "p-3"}`} style={{ border: warn ? "2px solid var(--warn)" : "1px solid var(--line)" }}>
       <div className={`flex flex-wrap items-center ${small ? "mb-2 gap-2" : "mb-2.5 gap-2.5"}`}>
         {it.no != null && <span className="rounded-full border border-[var(--line)] px-2 py-0.5 text-sm">{photo ? (CIRCLED[it.no - 1] ?? it.no) : `요${it.no}`}</span>}
+        {it.late && !photo && (
+          <span className="rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: "var(--warn-soft, var(--surface-2))", color: "var(--warn)" }} title="견적 승인 뒤 상품화 앱에 새로 생긴 요청입니다. 견적 줄에는 저절로 맞춰 두었습니다">
+            새 요청
+          </span>
+        )}
         <b className={small ? "text-base" : "text-[19px]"}>{it.content}</b>
         {progress && <span className="text-sm text-[var(--muted)]">· {progress}</span>}
-        {warn && !small && <span className="text-[13px] text-[var(--warn)]">{photo ? "⚠ 아직 사진 없음" : `⚠ ${resultLabel(it.result)}를 골랐는데 사진·동영상 없음 · 상품화 완료가 막힙니다`}</span>}
+        {warn && !small && <span className="text-[13px] text-[var(--warn)]">{photo ? "⚠ 아직 사진 없음" : "⚠ 작업완료인데 사진·동영상 없음 · 상품화 완료가 막힙니다"}</span>}
       </div>
       {!photo && (
         <div className={`grid grid-cols-3 ${small ? "mb-2 gap-1.5" : "mb-2.5 gap-2"}`}>

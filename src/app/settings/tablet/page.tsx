@@ -5,7 +5,7 @@ import { appUser, userRole } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { PART_TASKS } from "@/modules/repair/parts-task";
 import { loadTablet, tabletPlaces } from "@/modules/repair/tablet";
-import { MEDIA_DROP_LABEL, MEDIA_DROP_WHO, SEND_MODE_LABEL, SP_COMPLETE_LABEL, TAKEOVER_LABEL } from "@/modules/repair/tablet-rules";
+import { GATE_LABEL, MEDIA_DROP_LABEL, MEDIA_DROP_WHO, SEND_MODE_LABEL, SP_COMPLETE_LABEL, SP_COMPLETE_WHO, TAKEOVER_LABEL, type GateMode } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, MiniSelect, NumberField, RadioRow, SelectField, TextField } from "../../_input";
@@ -143,6 +143,13 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
                 ]}
                 defaultChecked={[cfg.acc.exchange && "exchange", cfg.acc.weld && "weld", cfg.acc.smallParts && "small"].filter((x): x is string => !!x)}
               />
+            </div>
+          </Card>
+          <Card title="상품화 완료 조건" help={{ kind: "panel", id: "set.tabletSpGate" }}>
+            <div className="flex flex-wrap items-start gap-3">
+              <RadioRow help="tablet.spGateNone" name="spGateNone" defaultValue={cfg.spGate.none} options={(["block", "warn", "off"] as GateMode[]).map((k) => ({ value: k, label: GATE_LABEL[k] }))} />
+              <RadioRow help="tablet.spGateNoMedia" name="spGateNoMedia" defaultValue={cfg.spGate.noMedia} options={(["block", "warn", "off"] as GateMode[]).map((k) => ({ value: k, label: GATE_LABEL[k] }))} />
+              <CheckGroup help="tablet.spRejectTo" name="spRejectTo" options={SP_COMPLETE_WHO.map((k) => ({ value: k, label: SP_COMPLETE_LABEL[k] }))} defaultChecked={cfg.spGate.rejectTo} />
             </div>
           </Card>
           <SubmitButton>저장</SubmitButton>
