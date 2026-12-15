@@ -16,7 +16,8 @@ describe("공정 끝 기록 칸", () => {
     expect(finishIssues("dry", { checks: dry, photos: 0, detail: { tempC: "200", minutes: "0" } })).toEqual(["건조: 온도는 0~150℃로 적어 주세요", "건조: 시간은 1~1,440분으로 적어 주세요"]);
     expect(finishIssues("dry", { checks: dry, photos: 0, detail: { tempC: "abc" } })).toHaveLength(1);
   });
-  it("판금 용접 방식은 그대로 필수", () => {
-    expect(finishIssues("sheet", { checks: [...PROCESSES.sheet.checks], photos: 1, detail: {} })).toEqual([expect.stringContaining("용접 방식")]);
+  // 판금 용접 방식도 선택(대표 2026-12-15): 태블릿·휴대폰·작업 보드엔 적을 칸이 없다
+  it("판금은 용접 방식 없이도 끝난다", () => {
+    expect(finishIssues("sheet", { checks: [...PROCESSES.sheet.checks], photos: 1, detail: {} })).toEqual([]);
   });
 });

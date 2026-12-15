@@ -1941,6 +1941,39 @@ export async function startCells(
   return { started: todo.length, before, warnings };
 }
 
+/** 칸을 끝낼 때 빠진 것(자주 검사·사진). finishCells 와 같은 검사 */
+async function cellIssues(
+  db: Db,
+  roId: string,
+  all: { process: string; photos: string[] }[],
+  process: string,
+  input: { checks: string[]; detail: Record<string, string> },
+  now: Date,
+) {
+  const per = await photoPerGroup(db, roId, now);
+  const { procs } = await loadWorkBasis(db);
+  const photos = all
+    .filter((c) => c.process === process)
+    .reduce((a, c) => a + c.photos.length, 0);
+  return groupIssues(
+    subProcs(process).map((p) => ({ process: p, photos })),
+    input,
+    per,
+    procs,
+  );
+}
+
+/**
+ * 끝내기 전에 먼저 본다: 태블릿·휴대폰은 관제에 '끝'을 보낸 뒤 우리 칸을 끝내므로,
+ * 우리 검사(자주 검사·사진)에 걸릴 칸이면 관제에 보내기 전에 멈춘다(관제는 끝, 우리는 작업 중으로 어긋나지 않게)
+ */
+export async function mustFinishable(db: Db, woId: string, process: string, checks: string[], now = new Date()) {
+  const w = await woRow(db, woId);
+  const all = await db.select().from(workStep).where(eq(workStep.workOrderId, woId));
+  const issues = await cellIssues(db, w.repairOrderId, all, process, { checks, detail: {} }, now);
+  if (issues.length) throw new WorkError(issues.join(" / "));
+}
+
 /**
  * 작업 끝(파츠×작업): 한 작업의 고른 칸을 한 번에 끝낸다(여러 판 함께 도장 등).
  * 자주 검사는 작업 단위로 한 번(조색/도장은 조색·마스킹·도장·건조 기준을 함께). 사진은 그 작업 칸들에 올린 것을 함께 센다.
@@ -1973,18 +2006,9 @@ export async function finishCells(
       .map(([k, v]) => [k, v.trim()])
       .filter(([, v]) => v),
   );
-  const per = await photoPerGroup(db, w.repairOrderId, now);
+  const issues = await cellIssues(db, w.repairOrderId, all, process, { checks: input.checks, detail }, now);
   const { procs } = await loadWorkBasis(db);
-  const photos = all
-    .filter((c) => c.process === process)
-    .reduce((a, c) => a + c.photos.length, 0);
   const subs = subProcs(process);
-  const issues = groupIssues(
-    subs.map((p) => ({ process: p, photos })),
-    { checks: input.checks, detail },
-    per,
-    procs,
-  );
   if (issues.length) throw new WorkError(issues.join(" / "));
   const startOf = (c: (typeof all)[number]) => {
     if (c.startedAt) return c.startedAt;
