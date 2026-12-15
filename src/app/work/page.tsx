@@ -67,8 +67,8 @@ export default async function PartsBoardPage({
   // 관제를 두 번 넘게 못 읽으면 알림 줄(옛 작업·공정 화면에서 옮김). 공장장은 여기서 '관제에서 지금 읽기'
   const rscDown = await rscFollowBanner(db);
   const boss = can(user, "work.assign");
-  // 칸 스스로 점검(대표 2026-12-14): 관리자에게만 '확인 필요' 줄
-  const checks = boss ? await cellChecks(db, now) : [];
+  // 칸 스스로 점검(대표 2026-12-14): 관리자에게만 '확인 필요' 줄. 띠를 켤지·무엇을 볼지는 설정 › 파츠×작업 '공정 칸 확인'
+  const checks = boss && ptCfg.cellCheck.band ? await cellChecks(db, now, ptCfg.cellCheck) : [];
   const activeIds = new Set((await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.active, true))).map((x) => x.id));
   const mineOnly = q.f === "mine";
   // 역량(설정 › 인사 기준 › 역량 직무·단계 '작업 보드 거르기'): 기술자는 그 작업의 직무가 혼자 맡는 단계 이상인 빈 칸만

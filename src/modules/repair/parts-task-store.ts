@@ -6,11 +6,11 @@ import { createHash } from "node:crypto";
 import type { Db } from "@/db/client";
 import { appConfig, auditLog, estimate, estimateLine, repairOrder, roDamage, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
-import type { Role } from "@/modules/auth/roles";
+import { ROLES, type Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { notifyRole } from "@/modules/platform/notify";
 import { UserError } from "@/modules/platform/errors";
-import { DEFAULT_AHEAD, type AheadCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, withMoved, rscPuttySkip, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, buildCells, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
+import { DEFAULT_AHEAD, type AheadCfg, CELL_CHECK_EVERY, DEFAULT_CELL_CHECK, type CellCheckCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, withMoved, rscPuttySkip, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, buildCells, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
 import { processLabel, workKind, type Process } from "./work-rules";
 import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 
@@ -28,6 +28,19 @@ function normHours(raw: unknown): WorkHours {
   const t = (v: unknown, def: string) => (typeof v === "string" && TIME.test(v) ? v : def);
   const out = { on: d.on === undefined ? DEFAULT_WORK_HOURS.on : d.on !== false, start: t(d.start, DEFAULT_WORK_HOURS.start), end: t(d.end, DEFAULT_WORK_HOURS.end), breakStart: typeof d.breakStart === "string" && (d.breakStart === "" || TIME.test(d.breakStart)) ? d.breakStart : DEFAULT_WORK_HOURS.breakStart, breakEnd: typeof d.breakEnd === "string" && (d.breakEnd === "" || TIME.test(d.breakEnd)) ? d.breakEnd : DEFAULT_WORK_HOURS.breakEnd };
   return out;
+}
+
+export function normCellCheck(raw: unknown): CellCheckCfg {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const every = Number(d.everyMin);
+  return {
+    band: d.band !== false,
+    notify: Array.isArray(d.notify) ? (ROLES as readonly string[]).filter((r) => r !== "tablet" && (d.notify as unknown[]).includes(r)) : [...DEFAULT_CELL_CHECK.notify],
+    everyMin: (CELL_CHECK_EVERY as readonly number[]).includes(every) ? every : DEFAULT_CELL_CHECK.everyMin,
+    missing: d.missing !== false,
+    extra: d.extra !== false,
+    startedExtra: d.startedExtra !== false,
+  };
 }
 
 function normJam(raw: unknown): JamCfg {
@@ -87,6 +100,7 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     doorCatch: d.doorCatch !== false,
     partNoPutty: d.partNoPutty === true,
     puttyByRsc: d.puttyByRsc !== false,
+    cellCheck: normCellCheck(d.cellCheck),
     stats: { ...DEFAULT_CELL_STATS, ...Object.fromEntries(Object.entries((d.stats ?? {}) as Record<string, unknown>).filter(([k, v]) => k in DEFAULT_CELL_STATS && typeof v === "boolean")) },
   };
 }
@@ -105,16 +119,16 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; paintDetach?: string[]; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean; useLearned?: boolean; doorCatch?: boolean; partNoPutty?: boolean; puttyByRsc?: boolean }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; paintDetach?: string[]; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean; useLearned?: boolean; doorCatch?: boolean; partNoPutty?: boolean; puttyByRsc?: boolean; cellCheck?: CellCheckCfg }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
   const tasks = Object.fromEntries(Object.entries(input.tasks).map(([k, v]) => [k, PART_TASKS.filter((p) => v.includes(p))] as const).filter(([, v]) => v.length));
   const hours = input.hours ?? cur.hours;
   if (hours.on && (hours.end <= hours.start || (hours.breakStart && hours.breakEnd && (hours.breakEnd <= hours.breakStart || hours.breakStart < hours.start || hours.breakEnd > hours.end)))) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤, 휴게는 업무 시간 안)");
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, paintDetach: input.paintDetach ?? cur.paintDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned, doorCatch: input.doorCatch ?? cur.doorCatch, partNoPutty: input.partNoPutty ?? cur.partNoPutty, puttyByRsc: input.puttyByRsc ?? cur.puttyByRsc });
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, paintDetach: input.paintDetach ?? cur.paintDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned, doorCatch: input.doorCatch ?? cur.doorCatch, partNoPutty: input.partNoPutty ?? cur.partNoPutty, puttyByRsc: input.puttyByRsc ?? cur.puttyByRsc, cellCheck: input.cellCheck ?? cur.cellCheck });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, paintDetach: cur.paintDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned, doorCatch: cur.doorCatch, partNoPutty: cur.partNoPutty, puttyByRsc: cur.puttyByRsc }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, paintDetach: next.paintDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned, doorCatch: next.doorCatch, partNoPutty: next.partNoPutty, puttyByRsc: next.puttyByRsc } });
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, paintDetach: cur.paintDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned, doorCatch: cur.doorCatch, partNoPutty: cur.partNoPutty, puttyByRsc: cur.puttyByRsc, cellCheck: cur.cellCheck }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, paintDetach: next.paintDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned, doorCatch: next.doorCatch, partNoPutty: next.partNoPutty, puttyByRsc: next.puttyByRsc, cellCheck: next.cellCheck } });
   // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
   if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds) || cur.panelBody !== next.panelBody || cur.useLearned !== next.useLearned || JSON.stringify(cur.parts) !== JSON.stringify(next.parts))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
@@ -127,55 +141,37 @@ export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record
 export type CellCheck = { woId: string; docNo: string; plate: string | null; issues: string[] };
 /**
  * 칸 스스로 점검(대표 2026-12-14 "매번 수정과 업데이트를 반복할 수 없다"): 진행 중인 테크베이 차마다
- * 지금 규칙으로 생겨야 하는데 없는 칸, 규칙에 없는 앱만 칸(견적에 없는 파츠 등), 관제만이 많은 차를 찾는다.
- * 작업 보드 '확인 필요'와 공장장 알림(10분마다, 바뀐 때만)에 쓴다
+ * 지금 규칙으로 생겨야 하는데 없는 칸, 규칙에 없는 앱만 칸(견적에 없는 파츠 등)을 찾는다. 무엇을 볼지는 설정 › 파츠×작업 '공정 칸 확인'.
+ * 관제만 칸은 보지 않는다(대표 2026-12-15: 관제만은 규칙대로 나뉜 칸이라 확인할 것이 아님)
  */
-export async function cellChecks(db: Db, now = new Date(), rscOnlyMany = 3): Promise<CellCheck[]> {
+export async function cellChecks(db: Db, now = new Date(), cfg?: CellCheckCfg): Promise<CellCheck[]> {
+  cfg ??= (await loadPartsTask(db)).cellCheck;
+  if (!cfg.missing && !cfg.extra && !cfg.startedExtra) return [];
   const cars = await missingRuleCells(db, now);
   const name = (x: { part: string; process: string }) => `${x.part} ${processLabel(x.process as Process)}`;
-  const out = new Map<string, CellCheck>(
-    cars.map((c) => [
-      c.woId,
-      {
-        woId: c.woId,
-        docNo: c.docNo,
-        plate: c.plate,
-        issues: [
-          ...(c.cells.length ? [`빠진 칸: ${c.cells.map(name).join(", ")}`] : []),
-          ...(c.extra.length ? [`규칙에 없는 칸: ${c.extra.map(name).join(", ")}`] : []),
-          ...(c.startedExtra.length ? [`규칙에 없는데 시작한 칸: ${c.startedExtra.map(name).join(", ")}`] : []),
-        ],
-      },
-    ]),
-  );
-  // 관제만이 많은 차(우리 규칙이 그 작업을 빠뜨렸을 수 있음)
-  const wos = await db
-    .select({ id: workOrder.id, docNo: workOrder.docNo, ro: workOrder.repairOrderId, plate: vehicle.plateNo })
-    .from(workOrder)
-    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
-    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
-    .where(and(eq(workOrder.mode, "parts"), inArray(workOrder.status, ["planned", "working"])));
-  if (wos.length) {
-    const rows = await db.select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process, stat: workStep.stat, statFixed: workStep.statFixed, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, startedAt: workStep.startedAt, endedAt: workStep.endedAt, rscAuto: workStep.rscAuto }).from(workStep).where(and(inArray(workStep.workOrderId, wos.map((w) => w.id)), isNotNull(workStep.rscTaskId)));
-    for (const w of wos) {
-      const all = rows.filter((x) => x.wo === w.id && x.part && PART_TASKS.includes(x.process as Process));
-      const mine = all.filter((x) => x.stat === "rsc_only");
-      if (mine.length < rscOnlyMany) continue;
-      const c = out.get(w.id) ?? { woId: w.id, docNo: w.docNo, plate: w.plate, issues: [] };
-      c.issues.push(`관제만 ${mine.length}칸: ${mine.map((x) => name({ part: x.part ?? "", process: x.process })).join(", ")}`);
-      out.set(w.id, c);
-    }
-  }
-  return [...out.values()].filter((c) => c.issues.length);
+  return cars
+    .map((c) => ({
+      woId: c.woId,
+      docNo: c.docNo,
+      plate: c.plate,
+      issues: [
+        ...(cfg.missing && c.cells.length ? [`빠진 칸: ${c.cells.map(name).join(", ")}`] : []),
+        ...(cfg.extra && c.extra.length ? [`규칙에 없는 칸: ${c.extra.map(name).join(", ")}`] : []),
+        ...(cfg.startedExtra && c.startedExtra.length ? [`규칙에 없는데 시작한 칸: ${c.startedExtra.map(name).join(", ")}`] : []),
+      ],
+    }))
+    .filter((c) => c.issues.length);
 }
 
-/** 10분마다 공장장에게 알림(같은 내용은 한 번만, 작업자에게는 보내지 않음) */
+/** 정한 간격마다 정한 역할에게 알림(같은 내용은 한 번만, 설정 › 파츠×작업 '공정 칸 확인') */
 export async function cellCheckTick(db: Db, now = new Date()) {
-  if (now.getUTCMinutes() % 10 !== 5) return 0;
-  const list = await cellChecks(db, now);
+  const cfg = (await loadPartsTask(db)).cellCheck;
+  if (!cfg.notify.length) return 0;
+  if ((now.getUTCHours() * 60 + now.getUTCMinutes()) % cfg.everyMin !== 5 % cfg.everyMin) return 0;
+  const list = await cellChecks(db, now, cfg);
   for (const c of list) {
     const sig = createHash("sha1").update(c.issues.join("|")).digest("hex").slice(0, 10);
-    await notifyRole(db, "plant_manager", `${c.plate ?? c.docNo} 공정 칸 확인 필요 — ${c.issues.join(" / ")}`.slice(0, 300), `cell-check-${c.woId}-${sig}`, `/work/${c.woId}`);
+    for (const role of cfg.notify) await notifyRole(db, role as Role, `${c.plate ?? c.docNo} 공정 칸 확인 필요 — ${c.issues.join(" / ")}`.slice(0, 300), `cell-check-${c.woId}-${sig}`, `/work/${c.woId}`);
   }
   return list.length;
 }
