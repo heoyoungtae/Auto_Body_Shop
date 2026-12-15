@@ -26,6 +26,7 @@ import { LiveAll } from "./_live";
 import { Crumbs } from "./_crumbs";
 import { LeaveGuard } from "./_leave-guard";
 import { DeleteGuard } from "./_delete-guard";
+import { DropFiles } from "./_drop-files";
 import { effectiveUi, htmlAttrs, loadAppLook, loadUserUi, parseDeviceUi, SHARED_DEVICE_COOKIE, UI_DEVICE_COOKIE } from "@/modules/platform/app-look";
 import { QuickLook } from "./_look";
 import { IdleLock, LockButton } from "./_lock";
@@ -84,6 +85,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <HelpProvider>{children}</HelpProvider>
           {/* 지우기·빼기·취소는 확인 창을 거친다(대표 원칙 2026-12-11) */}
           <DeleteGuard />
+          {/* 파일 칸은 어디서나 끌어 놓기(대표 원칙 2026-12-15) */}
+          <DropFiles />
           <VersionWatch />
         </body>
       </html>
@@ -232,6 +235,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {user && !tabletOnly && <LiveAll on={look.live.on} backupSec={look.live.backupSec} />}
             {/* 지우기·빼기·취소는 앱 전체에서 확인 창을 거친다(대표 원칙 2026-12-11). 손님(내 차 수첩) 화면도 */}
             <DeleteGuard />
+            {/* 파일 칸은 어디서나 끌어 놓기(대표 원칙 2026-12-15) */}
+            <DropFiles />
             <TableCards />
             <TipPlace />
             {/* 고르기 칸 목록·날짜 달력·시각 목록을 앱 모양으로(대표 2026-12-10) */}
