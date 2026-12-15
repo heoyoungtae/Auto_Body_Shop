@@ -15,7 +15,8 @@ import { colorCodeOf, dueFromMemo } from "./techbay-needs";
 import { loadPolicy } from "@/modules/platform/policy";
 import { and, desc, eq, gte, inArray, isNotNull, like, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, consultation, customer, portalOrder, repairOrder, vehicle, workReport } from "@/db/schema";
+import { appConfig, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle, workReport } from "@/db/schema";
+import { doneKindOf, type DoneInfo } from "./done-kind";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
@@ -1046,6 +1047,40 @@ export async function portalOrders(db: Db, limit?: number) {
   });
 }
 
+
+/**
+ * 상품화 완료 주문의 구분(청구·수리 없이 출고·보증·출고 전, 대표 2026-12-15 '진행').
+ * 수리 건의 '수리 없이 출고'·보증 재작업 기록과 마지막 정비명세서 금액을 한 번에 읽는다. 열쇠 = portal_order id
+ */
+export async function portalDoneKinds(db: Db, rows: { o: typeof portalOrder.$inferSelect; ro: { id: string } | null }[]) {
+  const roIds = [...new Set(rows.map((r) => r.ro?.id).filter((x): x is string => !!x))];
+  const ros = new Map(
+    (roIds.length ? await db.select({ id: repairOrder.id, noRepair: repairOrder.noRepair, rework: repairOrder.rework }).from(repairOrder).where(inArray(repairOrder.id, roIds)) : []).map((r) => [r.id, r]),
+  );
+  // 수리 건마다 가장 늦게 만든 정비명세서
+  const won = new Map<string, { won: number; at: Date }>();
+  for (const st of roIds.length ? await db.select({ ro: repairStatement.repairOrderId, won: repairStatement.totalWon, at: repairStatement.createdAt }).from(repairStatement).where(inArray(repairStatement.repairOrderId, roIds)) : []) {
+    const had = won.get(st.ro);
+    if (!had || st.at > had.at) won.set(st.ro, { won: st.won, at: st.at });
+  }
+  const out = new Map<string, DoneInfo>();
+  for (const { o, ro } of rows) {
+    const r = ro ? ros.get(ro.id) : undefined;
+    const outside = (o.payload as { outside?: { reason?: string } } | null)?.outside;
+    const rw = r?.rework ?? null;
+    out.set(
+      o.id,
+      doneKindOf({
+        noRepairReason: r?.noRepair ? r.noRepair.reason || "" : null,
+        outsideReason: !ro && outside ? outside.reason || "" : null,
+        statementWon: ro ? (won.get(ro.id)?.won ?? null) : null,
+        priorRo: rw?.priorRoId && rw.priorDocNo ? { id: rw.priorRoId, docNo: rw.priorDocNo } : null,
+        reworkReason: rw?.reason ?? null,
+      }),
+    );
+  }
+  return out;
+}
 
 /** 수리 건·상담 카드 머리에 보일 그쪽 앱과의 연결 상태 */
 export async function portalLinkStatus(db: Db, platform: string) {

@@ -150,11 +150,12 @@ function TechbaySteps({ v, back }: { v: V; back: string }) {
 }
 
 /** 상품화 접수 목록 표(대표 2026-12-04 "정렬"): 단계마다 칸 하나씩, 줄마다 같은 자리에 선다 */
-export function TechbayCells({ v, back }: { v: V; back: string }) {
+/** skip: 앞 칸을 몇 개 뺄지(상품화 완료 목록은 결과보고서·상품화 완료만, 대표 2026-12-15 시안) */
+export function TechbayCells({ v, back, skip = 0 }: { v: V; back: string; skip?: number }) {
   return (
     <>
-      {techbayChips(v, back).map((c, i) => (
-        <td key={i} className="py-1.5 pr-2 align-middle">
+      {techbayChips(v, back).map((c, i) => i < skip ? null : (
+        <td key={i} className={`py-1.5 pr-2 align-middle ${skip ? "whitespace-nowrap" : ""}`}>
           {i === 1 ? <span className="flex flex-wrap items-center gap-2">{c}</span> : c}
         </td>
       ))}
