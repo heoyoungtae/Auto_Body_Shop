@@ -5,13 +5,13 @@
 //  → 항목 카드마다 세 칸(고른 칸만 색)·메모·사진, 구분(판금/도색 등)별 묶음, 항목 앞 요청 번호 '요N', 맨 위 개수 줄(부품대기·작업불가·작업완료·미입력 차례).
 //  사진 크게 보기는 휠·두 손가락 확대, 끌어 옮기기, 더블클릭 2배↔맞춤, 원본 크기, 새 탭, 아래 작은 사진 줄(서류 사진이 작아 못 읽던 것)
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { PhotoViewer as Viewer, type Shot } from "../_photo-viewer";
 import { useRouter } from "next/navigation";
 import { syncReportAction } from "./actions";
 import type { ResultItem } from "@/modules/partner/techbay";
 import { itemTodo, reportTodo, resultKind, workCounts, type ResultKind } from "@/modules/partner/report-todo";
 
 type Report = { items: ResultItem[]; memo?: string; images?: string[] };
-type Shot = { src: string; video: boolean; label: string };
 const isVideo = (u: string) => /video_url|\.(mp4|mov|m4v|webm)(\?|$)/i.test(u);
 
 /** 결과 글 → 세 칸 중 어느 것(상품화 앱 차례: 부품대기·작업불가·작업완료). 빈 값은 미입력, 모르는 값은 other */
@@ -233,158 +233,6 @@ function PhotoRow({ count, isVid, src, open }: { count: number; isVid: (p: numbe
           {more > 0 && p === shown - 1 && <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-lg font-bold text-white">+{more}</span>}
         </button>
       ))}
-    </div>
-  );
-}
-
-const MIN = 1;
-const MAX = 8;
-const clamp = (s: number) => Math.min(MAX, Math.max(MIN, s));
-
-/** 사진 크게 보기: 휠·두 손가락 확대, 끌어 옮기기, 더블클릭 2배↔맞춤, 원본 크기, 새 탭, 아래 작은 사진 줄 */
-function Viewer({ shots, at, go }: { shots: Shot[]; at: number; go: (i: number) => void }) {
-  const shot = shots[at];
-  const box = useRef<HTMLDivElement>(null);
-  const img = useRef<HTMLImageElement>(null);
-  const strip = useRef<HTMLDivElement>(null);
-  const [z, setZ] = useState({ s: 1, x: 0, y: 0 });
-  const pts = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ d: number; s: number } | null>(null);
-  const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
-  // 다른 사진으로 넘기면 맞춤으로
-  useEffect(() => {
-    setZ({ s: 1, x: 0, y: 0 });
-    strip.current?.querySelector<HTMLElement>(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [at]);
-  // 휠 확대(브라우저 화면 스크롤을 막아야 해서 passive:false)
-  useEffect(() => {
-    const el = box.current;
-    if (!el || shot.video) return;
-    const w = (e: WheelEvent) => {
-      e.preventDefault();
-      setZ((o) => {
-        const s = clamp(o.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2));
-        return s === 1 ? { s, x: 0, y: 0 } : { s, x: (o.x * s) / o.s, y: (o.y * s) / o.s };
-      });
-    };
-    el.addEventListener("wheel", w, { passive: false });
-    return () => el.removeEventListener("wheel", w);
-  }, [shot.video]);
-  const zoomBy = (f: number) => setZ((o) => {
-    const s = clamp(o.s * f);
-    return s === 1 ? { s, x: 0, y: 0 } : { s, x: (o.x * s) / o.s, y: (o.y * s) / o.s };
-  });
-  // 원본 크기 = 사진 실제 화소 1:1(창에 맞춘 크기 대비 배율)
-  const natural = () => {
-    const el = img.current;
-    if (!el || !el.clientWidth) return;
-    setZ({ s: clamp(el.naturalWidth / el.clientWidth), x: 0, y: 0 });
-  };
-  const dist = () => {
-    const [a, b] = [...pts.current.values()];
-    return Math.hypot(a.x - b.x, a.y - b.y);
-  };
-  const btn = "h-7 whitespace-nowrap rounded-full bg-white/15 px-2.5 text-xs text-white hover:bg-white/30 disabled:opacity-40";
-  return (
-    <div className="flex min-h-0 flex-1 flex-col bg-black">
-      <div
-        ref={box}
-        className="relative flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden select-none"
-        onPointerDown={(e) => {
-          if (shot.video || (e.target as HTMLElement).closest("button,a")) return;
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-          pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          if (pts.current.size === 2) {
-            pinch.current = { d: dist(), s: z.s };
-            drag.current = null;
-          } else if (pts.current.size === 1) drag.current = { x: e.clientX, y: e.clientY, ox: z.x, oy: z.y };
-        }}
-        onPointerMove={(e) => {
-          if (!pts.current.has(e.pointerId)) return;
-          pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          const p = pinch.current;
-          if (p && pts.current.size === 2) {
-            const s = clamp((p.s * dist()) / (p.d || 1));
-            setZ((o) => (s === 1 ? { s, x: 0, y: 0 } : { s, x: (o.x * s) / o.s, y: (o.y * s) / o.s }));
-          } else if (drag.current && z.s > 1) {
-            const d = drag.current;
-            setZ((o) => ({ ...o, x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y }));
-          }
-        }}
-        onPointerUp={(e) => {
-          pts.current.delete(e.pointerId);
-          if (pts.current.size < 2) pinch.current = null;
-          if (pts.current.size === 0) drag.current = null;
-        }}
-        onPointerCancel={(e) => {
-          pts.current.delete(e.pointerId);
-          pinch.current = null;
-          drag.current = null;
-        }}
-        onDoubleClick={(e) => {
-          if (shot.video || (e.target as HTMLElement).closest("button,a")) return;
-          setZ((o) => (o.s > 1 ? { s: 1, x: 0, y: 0 } : { s: 2, x: 0, y: 0 }));
-        }}
-      >
-        {shot.video ? (
-          <video key={shot.src} src={shot.src} controls autoPlay className="max-h-full max-w-full" />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            ref={img}
-            key={shot.src}
-            src={shot.src}
-            alt={shot.label}
-            draggable={false}
-            style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, cursor: z.s > 1 ? "grab" : "zoom-in" }}
-            className="max-h-full max-w-full object-contain"
-          />
-        )}
-        {shots.length > 1 && (
-          <>
-            <button type="button" aria-label="앞 사진" onClick={() => go((at - 1 + shots.length) % shots.length)} className="absolute left-2 top-1/2 h-12 w-10 -translate-y-1/2 rounded-md bg-black/50 text-2xl text-white hover:bg-black/70">
-              ‹
-            </button>
-            <button type="button" aria-label="다음 사진" onClick={() => go((at + 1) % shots.length)} className="absolute right-2 top-1/2 h-12 w-10 -translate-y-1/2 rounded-md bg-black/50 text-2xl text-white hover:bg-black/70">
-              ›
-            </button>
-          </>
-        )}
-        {!shot.video && (
-          <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/70 px-2 py-1" title="휠·두 손가락으로 확대, 끌어서 옮기기, 더블클릭 = 2배 ↔ 맞춤">
-            <button type="button" aria-label="작게" onClick={() => zoomBy(1 / 1.25)} disabled={z.s <= MIN} className={btn}>
-              −
-            </button>
-            <span className="w-12 text-center text-xs text-white tabular-nums">{Math.round(z.s * 100)}%</span>
-            <button type="button" aria-label="크게" onClick={() => zoomBy(1.25)} disabled={z.s >= MAX} className={btn}>
-              +
-            </button>
-            <button type="button" onClick={() => setZ({ s: 1, x: 0, y: 0 })} className={btn}>
-              창에 맞춤
-            </button>
-            <button type="button" onClick={natural} className={btn}>
-              원본 크기
-            </button>
-            <a href={shot.src} target="_blank" rel="noopener" className={`${btn} inline-flex items-center`}>
-              새 탭
-            </a>
-          </div>
-        )}
-      </div>
-      {shots.length > 1 && (
-        <div ref={strip} className="flex shrink-0 gap-1 overflow-x-auto bg-black p-1.5">
-          {shots.map((s, i) => (
-            <button key={i} type="button" data-i={i} onClick={() => go(i)} title={s.label} className={`h-12 w-12 shrink-0 overflow-hidden rounded ${i === at ? "outline-2 outline-white" : "opacity-50 hover:opacity-90"}`}>
-              {s.video ? (
-                <span className="flex h-full w-full items-center justify-center bg-neutral-800 text-white">▶</span>
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={s.src} alt="" loading="lazy" className="h-full w-full object-cover" />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
