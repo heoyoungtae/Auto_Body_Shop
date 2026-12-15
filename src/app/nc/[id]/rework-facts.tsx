@@ -15,17 +15,19 @@ export function ReworkFacts({ f, immediate, photos: issuePhotos }: { f: NonNulla
       <dd className="min-w-0 whitespace-pre-wrap">{v}</dd>
     </div>
   );
+  // 사진: 요청 항목(묶음)마다 이름표 + 썸네일, 묶음끼리 옆으로 이어 붙여 빈 줄이 생기지 않게(대표 2026-12-15 '화면 정리정돈')
   const photos = (rows: typeof f.photosNow, none: string) =>
     rows.length ? (
-      <ul className="space-y-1.5">
+      <ul className="flex flex-wrap gap-x-2 gap-y-2">
         {rows.map((r) => (
-          <li key={r.key}>
-            <p className="text-xs">
-              {r.hit && <Badge tone="danger">불량 부위</Badge>} {r.label} <span className="text-[var(--muted)]">{r.photos.length}장</span>
+          <li key={r.key} className="w-min min-w-[4rem] max-w-full">
+            <p className="line-clamp-2 text-xs leading-tight" title={r.label}>
+              {r.hit && <Badge tone="danger">불량 부위</Badge>} {r.label}
+              {r.photos.length > 1 && <span className="text-[var(--muted)]"> {r.photos.length}장</span>}
             </p>
-            <div className="mt-0.5 flex flex-wrap gap-1">
+            <div className="mt-0.5 flex w-max max-w-[calc(100vw-3rem)] flex-wrap gap-1 sm:max-w-[34rem]">
               {r.photos.slice(0, 12).map((p) => (
-                <a key={p.path} href={src(p.path)} target="_blank" rel="noreferrer" title={[STAGES[p.stage as keyof typeof STAGES], p.who, p.at ? fmtTime(new Date(p.at)) : ""].filter(Boolean).join(" · ")}>
+                <a key={p.path} href={src(p.path)} target="_blank" rel="noreferrer" title={[r.label, STAGES[p.stage as keyof typeof STAGES], p.who, p.at ? fmtTime(new Date(p.at)) : ""].filter(Boolean).join(" · ")}>
                   <img src={src(p.path)} alt={STAGES[p.stage as keyof typeof STAGES] ?? "사진"} loading="lazy" className="h-12 w-16 rounded object-cover" />
                 </a>
               ))}
@@ -36,10 +38,13 @@ export function ReworkFacts({ f, immediate, photos: issuePhotos }: { f: NonNulla
     ) : (
       <Empty what={none} />
     );
+  // 직원이 적은 까닭: 들은 곳·사람이 까닭과 같은 글이면 한 번만
+  const heard = f.rework ? [f.rework.via, f.rework.from].filter((x): x is string => !!x && x.trim() !== (f.rework?.reason ?? "").trim()) : [];
   return (
     <div className="xl:col-span-2">
     <Card title="불량 근거" help={{ kind: "panel", id: "nc.reworkFacts" }}>
       <div className="grid gap-x-6 gap-y-3 text-sm lg:grid-cols-2">
+        <div className="min-w-0 space-y-3">
         <dl>
           {row("차량", <>{f.car.plate}{f.car.model ? ` · ${f.car.model}` : ""}{f.car.color ? ` · ${f.car.color}` : ""}</>)}
           {row("주문", f.order ? `${f.order.platform === "techbay" ? "테크베이" : f.order.platform}${f.order.extNo ? ` ${f.order.extNo}` : ""}${f.order.requestedAt ? ` · 요청 ${f.order.requestedAt.slice(0, 10)}` : ""}` : <Empty what="업체 주문 없음" />)}
@@ -58,7 +63,7 @@ export function ReworkFacts({ f, immediate, photos: issuePhotos }: { f: NonNulla
             ),
           )}
           {row(
-            "사유 원문",
+            f.memo.why.length || !f.rework?.reason ? "사유 원문" : "재접수 까닭",
             f.memo.why.length ? (
               <ul>
                 {f.memo.why.map((w) => (
@@ -68,7 +73,7 @@ export function ReworkFacts({ f, immediate, photos: issuePhotos }: { f: NonNulla
                 ))}
               </ul>
             ) : f.rework?.reason ? (
-              `${f.rework.reason}${f.rework.via || f.rework.from ? ` (${[f.rework.via, f.rework.from].filter(Boolean).join(" · ")})` : ""}`
+              `${f.rework.reason}${heard.length ? ` (${heard.join(" · ")})` : ""}`
             ) : (
               <Empty what="업체에 묻고 수리 건 화면에 적기" />
             ),
@@ -110,6 +115,11 @@ export function ReworkFacts({ f, immediate, photos: issuePhotos }: { f: NonNulla
             ),
           )}
         </dl>
+          <div className="min-w-0">
+            <p className="mb-1 font-semibold">지난 수리 사진</p>
+            {photos(f.photosPrior, f.prior ? "사진 없음" : "지난 수리 건을 고르면 보임")}
+          </div>
+        </div>
         <div className="min-w-0 space-y-3">
           <div>
             <p className="mb-1 font-semibold">지난 수리 공정·작업자 {f.prior && <span className="text-xs font-normal text-[var(--muted)]">({f.fromRsc ? "관제 작업 기록" : "우리 작업 칸"})</span>}</p>
@@ -146,11 +156,7 @@ export function ReworkFacts({ f, immediate, photos: issuePhotos }: { f: NonNulla
             )}
           </div>
         </div>
-        <div className="min-w-0">
-          <p className="mb-1 font-semibold">지난 수리 사진</p>
-          {photos(f.photosPrior, f.prior ? "사진 없음" : "지난 수리 건을 고르면 보임")}
-        </div>
-        <div className="min-w-0">
+        <div className="min-w-0 lg:col-span-2">
           <p className="mb-1 font-semibold">이번(불량 입고) 사진</p>
           {photos(f.photosNow, "아직 사진 없음")}
           <div className="mt-1.5">{issuePhotos}</div>
