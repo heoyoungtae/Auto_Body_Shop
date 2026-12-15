@@ -6,6 +6,7 @@
   - 세단: hyundai-elantra-2017 / 해치백: hyundai-i30-2008(위 모습은 세단 것을 늘여 씀)
   - SUV: hyundai-santa-fe-2018 / 승합: hyundai-h-1-2008 / 소형 화물: kia-bongo-iii-2010(위 모습은 직접 그림)
   - 픽업트럭: chevrolet-colorado-zr2-2019 — `pickup.py` 로 따로 만듭니다(아래)
+  - 3도어 해치백: mini-cooper-s-2007-2008 — `hatch3.py` 로 따로 만듭니다(아래)
 - 원본 그림은 저장소에 넣지 않습니다. 위 이름의 무료 PNG/GIF 를 받아 스크립트와 같은 폴더에 두고 돌립니다.
 
 ```
@@ -77,4 +78,15 @@ python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts   # 쿠페 필
 
 ```
 python3 -I frame.py   # public/car/frame*.svg 와 src/modules/repair/car-art-frame.ts
+```
+
+## 3도어 해치백
+
+원본: mini-cooper-s-2007-2008.gif(getoutlines.com 2007 Mini Cooper S Hatchback, R56 3도어, CC BY 4.0). 네 면(옆·위·앞·뒤) 모두 원본에서 만듭니다.
+옆모습은 도어가 하나(뒷도어 없음)이고 해치백처럼 맨 뒤 위가 뒷문(trunk). 경계는 `hatch3-zones.json`, 필러(A·B·C)는 `pillar-zones.json` 의 hatch3.
+
+```
+python3 -I hatch3.py OUT ../../src/modules/repair/car-art-hatch3.ts
+cp OUT/hatch3-*.svg ../../public/car/
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 ```

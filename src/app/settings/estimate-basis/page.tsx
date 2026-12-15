@@ -31,6 +31,7 @@ const BODIES = Object.keys(BODY_TYPES) as BodyType[];
 const SHORT: Record<BodyType, string> = {
   sedan: "세단",
   hatch: "해치백",
+  hatch3: "3도어",
   suv: "SUV",
   van: "승합",
   pickup: "픽업",

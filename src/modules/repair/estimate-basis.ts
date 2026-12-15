@@ -177,7 +177,13 @@ function normWordSets<K extends string>(raw: unknown, keys: readonly K[], def: R
   return Object.fromEntries(keys.map((k) => [k, Array.isArray(d[k]) || typeof d[k] === "string" ? normLongWords(d[k]).slice(0, max) : [...def[k]]])) as Record<K, string[]>;
 }
 export const normCatWords = (raw: unknown) => normWordSets(raw, CAT_WORD_ORDER, DEFAULT_CAT_WORDS);
-export const normBodyWords = (raw: unknown): BodyWords => normWordSets(raw, BODY_WORD_ORDER, DEFAULT_BODY_WORDS);
+export const normBodyWords = (raw: unknown): BodyWords => {
+  const w = normWordSets(raw, BODY_WORD_ORDER, DEFAULT_BODY_WORDS);
+  // 3도어 해치백 차형이 생기기 전(2026-12-15)에 저장한 낱말: 해치백의 '미니'는 3도어로 옮긴다(해치백을 먼저 보므로 남기면 미니가 모두 해치백)
+  const d = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  if (d && !("hatch3" in d) && w.hatch.includes("미니")) w.hatch = w.hatch.filter((x) => x !== "미니");
+  return w;
+};
 /** 줄 이름(띄어쓰기 뺀 것)에 그 구분의 낱말이 들었는가 */
 export const nameHas = (name: string, words: readonly string[]) => words.some((w) => w && name.includes(w));
 
