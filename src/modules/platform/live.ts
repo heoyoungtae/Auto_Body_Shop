@@ -81,6 +81,16 @@ export async function liveNotify(db: Db, ro: string | readonly string[], topic =
   } catch {}
 }
 
+/**
+ * 업무 표가 아닌 곳(설정 저장소 등 0127 트리거가 없는 곳)에 둔 화면 값이 바뀌었을 때 열린 화면에 알린다.
+ * 받는 화면은 '무엇이 바뀜'(data)으로 보고 조용히 다시 그린다. 실패해도 일은 막지 않는다
+ */
+export async function liveData(db: Db, table: string, ids: readonly string[] = []) {
+  try {
+    await db.execute(sql`select pg_notify('live', ${JSON.stringify({ t: table, ids })})`);
+  } catch {}
+}
+
 /** 시험용: DB 알림 없이 바로 알림 넣기 */
 export function _push(payload: string) {
   onNotify(payload);

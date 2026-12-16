@@ -619,8 +619,18 @@ describe("업체 주문 앱(테크베이)", () => {
     const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
     await importTechbayOrders(db, advisor(), cid, ["rq1"], f, now, "requested");
     expect(await techbayWatchBadge(db)).toBe(1);
+    // 화면 목록 재사용(대표 2026-12-16 "알림과 동시에"): 감시가 본 주문이 화면 목록과 다르면 재사용을 버린다
+    const box = (globalThis as unknown as { __tbIntake: { c: unknown } }).__tbIntake;
+    const fake = (hs: string[]) => ({ t: Date.now(), at: now.toISOString(), v: { connected: true, requested: hs.map((h) => ({ hashId: h })), missed: [], since: null } });
+    box.c = fake(["rq2"]);
     list = [...list, { hash_id: "rq3", car: { car_number: "56다7890" } }];
     expect(await techbayWatchTick(db, new Date(now.getTime() + 6 * 60_000), f)).toMatchObject({ ran: true, neu: 1 });
+    expect(box.c).toBeNull();
+    // 같은 주문이면 재사용 그대로
+    box.c = fake(["rq3", "rq2"]);
+    expect(await techbayWatchTick(db, new Date(now.getTime() + 6 * 60_000), f, true)).toMatchObject({ ran: true, neu: 0 });
+    expect(box.c).not.toBeNull();
+    box.c = null;
     expect(await titles(ids.advisor)).toContain("테크베이 상품화 접수 1건 새로 들어옴: 56다7890");
     expect(await techbayWatchBadge(db)).toBe(2);
     // 로그인이 끊기면 '!' 와 대표에게 알림(하루 한 번)
