@@ -66,6 +66,8 @@ export const DEFAULT_POLICY = {
   "repair.erase_test_button": { value: 0, unit: "(1=보임, 0=감춤)", label: "수리 건·상담 '시험 입력 지우기' 단추 보이기", clause: "STD-Q 8절", min: 0, max: 1 },
   // 차 그림을 차 색으로(대표 2026-12-16 '원래 색 그대로'): 차량 정보의 색 값(상품화 앱 색 동그라미)으로 차체를 칠하고 유리·라이트는 빼고, 선화는 차 색 계열
   "repair.map_car_color": { value: 1, unit: "(1=켬, 0=끔)", label: "차 그림을 차 색으로 칠하기", clause: "3.1", min: 0, max: 1 },
+  // 인쇄(작업자용 종이·손상 부위도)에도 차 색(대표 2026-12-16 "설정에 '인쇄에도 차량 색 적용'", "처음 값은 켜고")
+  "repair.map_car_color_print": { value: 1, unit: "(1=켬, 0=끔)", label: "인쇄에도 차량 색 적용", clause: "3.1", min: 0, max: 1 },
   "intake.sign_skip": {
     value: 1,
     unit: "(1=생략, 0=서명 받음)",

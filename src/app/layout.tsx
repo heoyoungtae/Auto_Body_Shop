@@ -116,7 +116,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // 쓰는 수리 방법(설정 › 견적 기준 › 수리 방법): 서버 값도 이때 새로 채운다
   const methods = await loadMethods(db).catch(() => DEFAULT_METHODS);
   // 차 그림을 차 색으로(설정 정책값 repair.map_car_color, 대표 2026-12-16). 실패하면 흰 바탕 그대로
-  const carPaint = await loadPolicy(db).then((p) => p["repair.map_car_color"] === 1).catch(() => false);
+  const carPol = await loadPolicy(db).catch(() => null);
+  const carPaint = carPol?.["repair.map_car_color"] === 1;
+  // 인쇄에도 차 색(설정 repair.map_car_color_print, 대표 2026-12-16)
+  const carPaintPrint = carPaint && carPol?.["repair.map_car_color_print"] === 1;
   const counts: Record<string, number | "!"> = tbBadge != null ? { "/portal-orders?src=requested": tbBadge } : {};
   const [logoW, logoH] = brandSize(brand, "logo-light");
   // PC 사이드 메뉴 접음(로고 왼쪽 단추). 서버가 처음부터 접힌 채로 그려 깜빡이지 않게 쿠키로 기억
@@ -127,7 +130,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { style: accStyle, ...uiAttrs } = htmlAttrs(ui, look.accent);
   const APP_NAME = look.name;
   return (
-    <html lang="ko" {...uiAttrs} data-car-paint={carPaint ? "" : undefined} style={accStyle as React.CSSProperties | undefined}>
+    <html lang="ko" {...uiAttrs} data-car-paint={carPaint ? "" : undefined} data-car-paint-print={carPaintPrint ? "" : undefined} style={accStyle as React.CSSProperties | undefined}>
       <body className="min-h-screen">
         <MethodsInit cfg={methods} />
         <HelpProvider>

@@ -156,6 +156,7 @@ export function AccCar({
               >
                 <path d={m.body} fill="var(--car-body)" />
                 <path d={m.tire} fill="var(--car-tire)" />
+                <path d={m.rim} fill="var(--car-rim)" />
                 <path d={m.glass} fill="var(--car-glass)" />
                 <path d={m.lamp} fill="var(--car-lamp)" />
                 <path d={m.tail} fill="var(--car-tail)" />
@@ -172,6 +173,7 @@ export function AccCar({
               </g>
             )}
             {color &&
+              !m &&
               v.shapes
                 .filter((x) => x.part.endsWith("wheel"))
                 .map((x) => (
