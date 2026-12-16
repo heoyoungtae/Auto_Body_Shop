@@ -475,6 +475,10 @@ describe("업체 주문 앱(테크베이)", () => {
     // 우리 앱에도 바로 상품화 완료 → 결과보고서 잠김, 작업 보드 표시
     expect(await reportLock(db, ro.id)).toMatch(/상품화 완료/);
     expect((await loadWorkReport(db, ro.id)).spDone).toBe(true);
+    // 상품화 완료된 차는 공정 칸을 누르지 못함(대표 2026-12-16 "기능 비활성")
+    const { mustNotSpDone, reopenCells } = await import("@/modules/repair/work");
+    await expect(mustNotSpDone(db, wo.id)).rejects.toThrow(/상품화 완료된 차라 공정 칸을 바꿀 수 없습니다/);
+    await expect(reopenCells(db, owner(), wo.id, [busy.id], now)).rejects.toThrow(/상품화 완료/);
     // 다시 눌러도 보내지 않음
     expect(await spComplete(db, owner(), ro.id, f, now)).toEqual({ sent: false, finished: [] });
     expect(calls.filter((x) => x.startsWith("POST /reconditioning_orders/rq1/complete/"))).toHaveLength(1);

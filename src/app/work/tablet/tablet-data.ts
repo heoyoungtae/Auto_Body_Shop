@@ -65,6 +65,8 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   const data: TCar[] = cars.map((c) => {
     // 같은 이름 파츠가 여럿이면 관제처럼 '기타 부품 #1·#2'로 줄을 나누고 맡은 요청 글을 붙인다(대표 2026-12-11·12)
     const parts = partRows(c.cells.filter((x) => (x.part || opts.carTasks) && set.includes(x.process)));
+    // 상품화 완료된 차는 칸을 누르지 못한다(대표 2026-12-16 "기능 비활성"): 누르기·길게 누르기 모두 없음
+    const spDone = !!sums.get(c.roId)?.done;
     return {
       id: c.id,
       roId: c.roId,
@@ -111,11 +113,11 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
             // 걸린 시간: 작업 중 = 시작부터 지금까지, 끝 = 시작부터 끝까지(대표 2026-12-12 "끝난 것도 걸린 시간"). 시작 없이 끝난 칸(부품 도착 등)은 없음
             mins: x.startedAt && (st === "now" || (st === "done" && x.endedAt)) ? Math.max(0, Math.floor(((st === "done" && x.endedAt ? x.endedAt : now).getTime() - x.startedAt.getTime()) / 60_000)) : null,
             waitMin: jam?.wait.get(x.id) ?? null,
-            tap: skill && k === "start" ? "none" : k,
+            tap: spDone || (skill && k === "start") ? "none" : k,
             // 앱만(우리 앱에만 있음, 관제로 안 보냄)·관제만(우리 견적으론 안 생길 칸) 표시(대표 2026-12-14)
             mark: x.mark ?? null,
             rscOnly: !!x.rscOnly,
-            undo: worker && !blocked ? !lockRsc && (undoBoss || cfg.undoWorker) && canUnstart(x, worker, undoBoss, c.rsc) : false,
+            undo: worker && !blocked && !spDone ? !lockRsc && (undoBoss || cfg.undoWorker) && canUnstart(x, worker, undoBoss, c.rsc) : false,
           };
         }),
       })),
