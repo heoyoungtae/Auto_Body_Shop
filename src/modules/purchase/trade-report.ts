@@ -22,7 +22,7 @@ import { loadMoneyBasis } from "./money-basis-store";
 import { createOrder, receiveOrder } from "./order";
 import { matchLines, normName } from "./quote-rules";
 import { isStockKind, isTrackMode, recommendTrack, STOCK_UNITS } from "./rules";
-import { saveItem } from "./stock";
+import { saveItem, trackOpts } from "./stock";
 import { dayTotals, guessTradeUnit, guessTradeUse, readTradeGrid, type TradeIssue, type TradeRead } from "./trade-rules";
 import { josa } from "@/modules/platform/josa";
 
@@ -122,9 +122,10 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
   const list = [...byKey.entries()];
   const m = matchLines(list.map(([, x]) => ({ supName: x.name, spec: null, unitWon: x.lastUnitWon })), items, prices);
   const p = await loadPolicy(db, seoulDate(now));
+  const tw = (await loadMoneyBasis(db)).tradeWords;
   const rows: TradeItemRow[] = list.map(([key, x], i) => {
-    const use = guessTradeUse(x.name);
-    const rec = recommendTrack({ kind: "consumable", unitWon: x.lastUnitWon }, { low: p["stock.track_low"], high: p["stock.track_high"] }).mode;
+    const use = guessTradeUse(x.name, tw);
+    const rec = recommendTrack({ kind: "consumable", unitWon: x.lastUnitWon }, trackOpts(p)).mode;
     const match = m[i].match === "dup" ? "new" : m[i].match;
     return {
       key,

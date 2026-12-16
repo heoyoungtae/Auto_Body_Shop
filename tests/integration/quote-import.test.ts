@@ -1,3 +1,4 @@
+import { policySetting } from "@/db/schema";
 // 견적서(단가표)로 품목 일괄 등록 + 업체별 단가표·단가 이력(대표 요청 2026-11-20)
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,8 @@ let ids: Awaited<ReturnType<typeof seedShop>>;
 beforeEach(async () => {
   db = await testDb();
   ids = await seedShop(db);
+  // 이 시험은 수량 관리 흐름을 본다: 도료·소모품 '새 입고 때 다 씀'(설정) 처음 값은 끄고 본다 — 그 방식은 stock-restock.test.ts
+  await db.insert(policySetting).values(["stock.restock_paint", "stock.restock_consumable"].map((key) => ({ key, value: 0, effectiveFrom: "2020-01-01", reason: "시험", changedBy: ids.owner })));
 });
 const at = (d: string) => new Date(`${d}T01:00:00Z`);
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });

@@ -40,7 +40,7 @@ export function ItemFields({
   track,
 }: {
   /** 관리 방식 추천 기준(정책값) */
-  track: { low: number; high: number };
+  track: { low: number; high: number; restockPaint?: boolean; restockConsumable?: boolean };
   i?: I;
   suppliers: SupOpt[];
   chemicals: { id: string; name: string; maker: string | null; hasMsds: string | null }[];
@@ -81,7 +81,7 @@ export function ItemFields({
       />
       <KindLinksCategory />
       <RadioRow help="st.trackMode" name="trackMode" defaultValue={i?.trackMode} options={Object.entries(TRACK_MODES).map(([value, label]) => ({ value, label: `${label}(${TRACK_HINT[value as TrackMode]})` }))} />
-      <TrackHint low={track.low} high={track.high} />
+      <TrackHint low={track.low} high={track.high} restockPaint={track.restockPaint} restockConsumable={track.restockConsumable} />
       <RadioRow help="st.expiryTracked" name="expiryTracked" required defaultValue={i ? (i.expiryTracked ? "1" : "0") : undefined} options={[
         { value: "1", label: "관리함(도료·퍼티·경화제)" },
         { value: "0", label: "안 함" },

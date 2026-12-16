@@ -1,3 +1,4 @@
+import { policySetting } from "@/db/schema";
 // 재고 품목 등록 개선(2026-11-11 대표 지시): 단가 부가세 방식, 용량·중량, 지출 계정, 사용 중지·소진 후 중지,
 // 성적서·인증서 문서와 기한 알림, 화학물질(MSDS) 연결, 발주 지출의 계정별 나누기
 import { mkdtempSync } from "node:fs";
@@ -26,6 +27,8 @@ let ids: Awaited<ReturnType<typeof seedShop>>;
 beforeEach(async () => {
   db = await testDb();
   ids = await seedShop(db);
+  // 이 시험은 수량 관리 흐름을 본다: 도료·소모품 '새 입고 때 다 씀'(설정) 처음 값은 끄고 본다 — 그 방식은 stock-restock.test.ts
+  await db.insert(policySetting).values(["stock.restock_paint", "stock.restock_consumable"].map((key) => ({ key, value: 0, effectiveFrom: "2020-01-01", reason: "시험", changedBy: ids.owner })));
   // 이 시험은 지급 결의 자체를 본다: 매입처 청구서 대조(설정)는 끄고 본다 — 대조는 payable.test.ts
   await db.insert(schema.appConfig).values({ key: "ledger.basis", data: { apCheck: [] } });
 });

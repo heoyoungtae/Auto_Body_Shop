@@ -7,6 +7,7 @@ import type { Db } from "@/db/client";
 import { isPayTerm } from "@/modules/money/rules";
 import { postMove } from "./cost";
 import { recordPrice } from "./price";
+import { branchStock } from "./transfer";
 import { buyUnitOf, isStockKind, packOf, poDueDefault } from "./rules";
 import { appUser, customer, estimate, estimateLine, purchaseLine, purchaseOrder, purchaseReceipt, repairOrder, stockItem, stockLot, supplier, supplierPrice, vehicle, workOrder } from "@/db/schema";
 import { carOfRo, linkOrderLines, positionsOf, quickPart, resolveItem } from "./car-part";
@@ -457,6 +458,10 @@ export async function receiveOrder(db: Db, actor: Actor, id: string, input: Rece
   const risePct = (await loadPolicy(db, seoulDate(now)))["stock.price_rise_pct"];
   const [roRow] = o.repairOrderId ? await db.select({ docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.id, o.repairOrderId)) : [];
   const roDoc = roRow?.docNo ?? null;
+  // '새 입고 때 다 씀' 품목(설정: 도료·소모품): 이 지점에 앞서 남은 양을 새 입고 직전에 다 쓴 것으로 뺀다(대표 2026-12-16)
+  const restockIds = [...new Set(got.filter((g) => g.ok > 0).map((g) => byId.get(g.lineId)!.stockItemId).filter((x): x is string => !!x && items.get(x)?.trackMode === "restock"))];
+  const restockHave = (await branchStock(db, restockIds)).by;
+  const emptied = new Set<string>();
   const done = await db.transaction(async (tx) => {
     const [r] = await tx
       .insert(purchaseReceipt)
@@ -485,6 +490,18 @@ export async function receiveOrder(db: Db, actor: Actor, id: string, input: Rece
         // 관리 안 함: 수량은 세지 않고 단가만 남긴다(산 날 비용)
         await tx.update(stockItem).set({ unitWon: l.unitWon || it.unitWon, updatedAt: now }).where(eq(stockItem.id, it.id));
       } else if (it && g.ok > 0) {
+        if (it.trackMode === "restock" && !emptied.has(it.id)) {
+          emptied.add(it.id);
+          const left = Math.min(it.qty, restockHave.get(it.id)?.get(o.branchId)?.qty ?? 0);
+          if (left > 0) {
+            const u = await postMove(tx, it, { branchId: o.branchId, qty: -left, reason: "use", ref: o.docNo, note: "새 입고 — 앞서 남은 양은 다 쓴 것으로 봄", by: actor.id, at: now });
+            it.qty -= left;
+            it.valueWon = u.balWon;
+            await tx.update(stockItem).set({ qty: it.qty, updatedAt: now }).where(eq(stockItem.id, it.id));
+          }
+          // 유효기간 로트도 앞서 받은 것은 비운다(알림은 새 입고분으로 이어짐)
+          if (it.expiryTracked) await tx.update(stockLot).set({ qty: 0 }).where(eq(stockLot.itemId, it.id));
+        }
         // 묶음 품목: 발주·입고는 사는 단위(박스), 재고는 낱개(박스 × 입수). 낱개 원가 = 발주 단가 ÷ 입수
         const n = packOf(it);
         const base = g.ok * n;

@@ -1,3 +1,4 @@
+import { policySetting } from "@/db/schema";
 // 보고서 센터 3단계(2026-11-13): 재고 원가 이동평균법, 재고현황·수불부·회전율 보고서
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
@@ -15,6 +16,8 @@ let ids: Awaited<ReturnType<typeof seedShop>>;
 beforeEach(async () => {
   db = await testDb();
   ids = await seedShop(db);
+  // 이 시험은 수량 관리 흐름을 본다: 도료·소모품 '새 입고 때 다 씀'(설정) 처음 값은 끄고 본다 — 그 방식은 stock-restock.test.ts
+  await db.insert(policySetting).values(["stock.restock_paint", "stock.restock_consumable"].map((key) => ({ key, value: 0, effectiveFrom: "2020-01-01", reason: "시험", changedBy: ids.owner })));
 });
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
 const manager = () => ({ id: ids.manager, roles: ["plant_manager" as const] });

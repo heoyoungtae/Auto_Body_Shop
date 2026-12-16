@@ -19,12 +19,13 @@ import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { canEditLedgerBasis } from "@/modules/money/ledger-basis-store";
 import { LedgerTab } from "./ledger-tab";
-import { receiptRowAction, resetMoneyAction, revertMoneyAction, saveBankWordsAction, saveEvalAction, saveReceiptAction, saveSmsWordsAction } from "./actions";
+import { receiptRowAction, resetMoneyAction, revertMoneyAction, saveBankWordsAction, saveEvalAction, saveReceiptAction, saveSmsWordsAction, saveTradeWordsAction } from "./actions";
 
 const TABS = [
   { k: "", label: "통장 문자·자동 분류" },
   { k: "receipt", label: "입고 검수" },
   { k: "eval", label: "업체 평가" },
+  { k: "kinds", label: "품목 구분 낱말" },
   { k: "ledger", label: "거래처 청구" },
   { k: "numbers", label: "숫자 기준" },
   { k: "view", label: "보기만" },
@@ -32,7 +33,7 @@ const TABS = [
 ] as const;
 
 /** 앱 안에 박혀 있다가 정책값으로 옮긴 돈·구매 숫자와, 원래 정책값이던 협력업체 기준 */
-const NUMBER_KEYS: PolicyKey[] = ["supplier.register_min", "supplier.emergency_days", "supplier.improve_below", "supplier.stop_below", "stock.expiry_alert_days", "stock.price_rise_pct", "money.ar_dun_days", "money.recur_diff_pct"];
+const NUMBER_KEYS: PolicyKey[] = ["supplier.register_min", "supplier.emergency_days", "supplier.improve_below", "supplier.stop_below", "stock.restock_paint", "stock.restock_consumable", "stock.expiry_alert_days", "stock.price_rise_pct", "money.ar_dun_days", "money.recur_diff_pct"];
 const KIND_LABEL: Record<string, string> = { in: "입금", out: "출금" };
 
 export default async function MoneyBasisPage({ searchParams }: { searchParams: Promise<{ tab?: string; k?: string; error?: string; notice?: string }> }) {
@@ -62,6 +63,7 @@ export default async function MoneyBasisPage({ searchParams }: { searchParams: P
       {tab === "" && <BankCards words={mb.bankWords} canEdit={canEdit} changed={!isDefaultMoney(mb, "bankWords")} />}
       {tab === "receipt" && <ReceiptCards items={mb.receipt} canEdit={canEdit} edit={q.k} changed={!isDefaultMoney(mb, "receipt")} />}
       {tab === "eval" && <EvalCard items={mb.evalItems} canEdit={canEdit} changed={!isDefaultMoney(mb, "evalItems")} />}
+      {tab === "kinds" && <TradeWordsCards words={mb.tradeWords} canEdit={canEdit} changed={!isDefaultMoney(mb, "tradeWords")} />}
       {tab === "ledger" && <LedgerTab canEdit={canEditLedgerBasis(user)} />}
       {tab === "numbers" && <NumbersCard canEdit={canEdit} />}
       {tab === "view" && <ViewCard />}
@@ -106,6 +108,34 @@ function SmsWordsCards({ words, canEdit, changed }: { words: { in: string[]; out
         })}
       </div>
       {canEdit && changed && <ResetForm which="smsWords" label="문자 읽기 낱말을 처음 값으로" />}
+    </div>
+  );
+}
+
+function TradeWordsCards({ words, canEdit, changed }: { words: { consumable: string[]; paint: string[] }; canEdit: boolean; changed: boolean }) {
+  const label = { consumable: "소모품", paint: "도료" } as const;
+  return (
+    <div className="mb-5">
+      <div className="grid items-start gap-4 md:grid-cols-2">
+        {(["consumable", "paint"] as const).map((side) => {
+          const w = words[side];
+          const diff = JSON.stringify(w) !== JSON.stringify(DEFAULT_MONEY_BASIS.tradeWords[side]);
+          return (
+            <Card key={side} title={`품명 낱말: ${label[side]}`} help={{ kind: "panel", id: "set.mbTrade" }} actions={diff ? <span className="text-xs text-[var(--muted)]">처음 값에서 바꿈</span> : undefined}>
+              {canEdit ? (
+                <AssistForm id={`mb-trade-${side}`} action={saveTradeWordsAction} className="space-y-2">
+                  <input type="hidden" name="side" value={side} />
+                  <TextAreaField help="mb.words" name="words" rows={Math.max(2, Math.ceil(w.join(", ").length / 40))} defaultValue={w.join(", ")} />
+                  <SubmitButton>저장</SubmitButton>
+                </AssistForm>
+              ) : (
+                <p className="text-sm">{w.join(", ")}</p>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+      {canEdit && changed && <ResetForm which="tradeWords" label="품목 구분 낱말을 처음 값으로" />}
     </div>
   );
 }

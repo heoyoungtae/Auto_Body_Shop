@@ -266,14 +266,17 @@ export function nextFxNo(existing: string[]) {
 // ── 재고 관리 방식·묶음 입수(대표 결정 2026-11-20) ──
 
 /**
- * 관리 방식. qty 수량 관리(입고 +, 쓸 때마다 사용 기록 −, 안전 재고 알림) /
+ * 관리 방식. restock 새 입고 때 다 씀(대표 2026-12-16: 도료·소모품은 새로 들어오는 날 앞서 남은 양을 다 쓴 것으로 본다.
+ * 사용 기록·실사 없음, 입고 금액만으로 사용 금액·재고회전율이 나온다) /
+ * qty 수량 관리(입고 +, 쓸 때마다 사용 기록 −, 안전 재고 알림) /
  * count 실사로 관리(사용 기록 없이 월말 실사로 남은 양만 셈. 사용량 = 기초 + 입고 − 기말) /
  * none 관리 안 함(산 날 비용, 수량을 세지 않음. 발주·단가표에는 나옴)
  */
-export const TRACK_MODES = { qty: "수량 관리", count: "실사로 관리", none: "관리 안 함" } as const;
+export const TRACK_MODES = { restock: "새 입고 때 다 씀", qty: "수량 관리", count: "실사로 관리", none: "관리 안 함" } as const;
 export type TrackMode = keyof typeof TRACK_MODES;
 export const isTrackMode = (s: string): s is TrackMode => s in TRACK_MODES;
 export const TRACK_HINT: Record<TrackMode, string> = {
+  restock: "새로 입고되는 날 앞서 남은 양은 다 쓴 것으로 봅니다. 쓸 때·실사 때 적지 않습니다",
   qty: "입고하면 늘고, 쓸 때마다 사용 기록으로 뺍니다",
   count: "쓸 때 적지 않고 월말 실사로 남은 양만 셉니다",
   none: "산 날 비용으로 끝. 수량을 세지 않습니다",
@@ -282,9 +285,12 @@ export const TRACK_HINT: Record<TrackMode, string> = {
 /** 관리 방식 추천과 이유. unitWon = 사는 단위(박스·캔) 공급가 */
 export function recommendTrack(
   i: { kind: string; unitWon: number; buyQty?: number | null; expiryTracked?: boolean; chemicalId?: string | null; safetyQty?: number },
-  p: { low: number; high: number },
+  p: { low: number; high: number; restockPaint?: boolean; restockConsumable?: boolean },
 ): { mode: TrackMode; reason: string } {
   const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+  // 설정 › 돈·구매 기준 › 숫자 기준(stock.restock_paint·stock.restock_consumable)이 켜져 있으면 금액과 상관없이 '새 입고 때 다 씀'
+  if (i.kind === "paint" && p.restockPaint) return { mode: "restock", reason: "도료는 새로 입고되는 날 앞서 남은 양을 다 쓴 것으로 봅니다(설정)" };
+  if (i.kind === "consumable" && p.restockConsumable) return { mode: "restock", reason: "소모품은 새로 입고되는 날 앞서 남은 양을 다 쓴 것으로 봅니다(설정)" };
   if (i.kind === "paint") return { mode: "qty", reason: "도료·퍼티·경화제·신나는 유효기간·로트·MSDS 때문에 수량 관리" };
   if (i.expiryTracked || i.chemicalId) return { mode: "qty", reason: "유효기간·화학물질 품목은 수량 관리" };
   if (i.kind === "part") return { mode: "qty", reason: "상비 부품은 수리 건에 바로 쓰므로 수량 관리" };

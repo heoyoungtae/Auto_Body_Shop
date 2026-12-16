@@ -108,7 +108,7 @@ export async function saveItem(db: Db, actor: Actor, id: string | null, input: I
     trackMode = input.trackMode;
   } else {
     const p = await loadPolicy(db, seoulDate(now));
-    trackMode = recommendTrack({ kind: input.kind, unitWon: splitVat(input.unitWon, vatMode).supply, buyQty, expiryTracked: input.expiryTracked, chemicalId: input.chemicalId || null, safetyQty: input.safetyQty }, { low: p["stock.track_low"], high: p["stock.track_high"] }).mode;
+    trackMode = recommendTrack({ kind: input.kind, unitWon: splitVat(input.unitWon, vatMode).supply, buyQty, expiryTracked: input.expiryTracked, chemicalId: input.chemicalId || null, safetyQty: input.safetyQty }, trackOpts(p)).mode;
   }
   if (trackMode === "none" && (input.expiryTracked || input.kind === "paint")) throw new StockError("도료·유효기간 관리 품목은 '관리 안 함'으로 둘 수 없습니다");
   if (trackMode === "none" && (input.openingQty ?? 0) > 0) throw new StockError("'관리 안 함' 품목은 수량을 세지 않습니다. 지금 수량을 비우거나 관리 방식을 바꾸세요");
@@ -217,9 +217,9 @@ async function finishWindDown(db: Db, id: string, qty: number, now: Date) {
 }
 
 /** 안전 재고 아래로 떨어지면(5.2) 공장장에게 알린다(하루 한 번) */
-async function safetyAlert(db: Db, i: { id: string; name: string; qty: number; safetyQty: number; unit: string; windDown?: boolean; active?: boolean }, now: Date) {
-  // 소진 후 중지·중지 품목은 다시 사지 않으므로 알리지 않는다
-  if (i.windDown || i.active === false || !belowSafety(i)) return false;
+async function safetyAlert(db: Db, i: { id: string; name: string; qty: number; safetyQty: number; unit: string; windDown?: boolean; active?: boolean; trackMode?: string }, now: Date) {
+  // 소진 후 중지·중지 품목은 다시 사지 않으므로 알리지 않는다. '새 입고 때 다 씀'은 수량이 쓸 때 줄지 않으므로 알리지 않는다
+  if (i.windDown || i.active === false || i.trackMode === "restock" || !belowSafety(i)) return false;
   await notifyRole(db, "plant_manager", `안전 재고 미달: ${i.name} ${i.qty}${i.unit}(안전 ${i.safetyQty}${i.unit}) — 발주 요청을 만드세요`, `stock-low-${i.id}-${seoulDate(now)}`, `/stock?f=low`);
   return true;
 }
@@ -230,6 +230,7 @@ export async function useStock(db: Db, actor: Actor, input: { itemId: string; qt
   const i = await itemRow(db, input.itemId);
   if (!i.active) throw new StockError("쓰지 않는 품목입니다");
   if (i.trackMode === "none") throw new StockError(`${i.name}${josa(i.name, "은")} '관리 안 함' 품목이라 사용 기록을 적지 않습니다`);
+  if (i.trackMode === "restock") throw new StockError(`${i.name}${josa(i.name, "은")} '새 입고 때 다 씀' 품목이라 사용 기록을 적지 않습니다. 새로 입고되는 날 앞서 남은 양이 저절로 사용으로 잡힙니다`);
   if (!Number.isInteger(input.qty) || input.qty < 1) throw new StockError("쓴 양을 적어 주세요");
   const today = seoulDate(now);
   let takes: { id: string; take: number }[] = [];
@@ -293,7 +294,7 @@ export async function recordCount(db: Db, actor: Actor, input: { kind: string; l
   if (!(input.kind in COUNT_KINDS)) throw new StockError("실사 구분을 골라 주세요");
   const given = input.lines.filter((l) => Number.isInteger(l.actual) && l.actual >= 0);
   if (!given.length) throw new StockError("실물 수량을 하나 이상 적어 주세요");
-  const items = (await db.select().from(stockItem).where(inArray(stockItem.id, given.map((g) => g.itemId)))).filter((i) => i.trackMode !== "none");
+  const items = (await db.select().from(stockItem).where(inArray(stockItem.id, given.map((g) => g.itemId)))).filter((i) => i.trackMode !== "none" && i.trackMode !== "restock");
   const byId = new Map(items.map((i) => [i.id, i]));
   // 지점이 여럿이면 지금 지점의 장부 수량과 맞춘다(지점이 하나면 회사 전체 = 본점)
   const at = actorBranch(actor);
@@ -400,7 +401,7 @@ export async function listStock(db: Db, filter: StockFilter = "all", now = new D
       expired: ls.filter((l) => l.expiresOn < today),
       expiring: ls.filter((l) => l.expiresOn >= today && l.expiresOn <= soon),
       // 소진 후 중지 품목은 다시 사지 않으므로 미달로 보지 않는다
-      low: !i.windDown && i.trackMode !== "none" && belowSafety(i),
+      low: !i.windDown && i.trackMode !== "none" && i.trackMode !== "restock" && belowSafety(i),
       docState: docState.get(i.id) ?? null,
     };
   });
@@ -499,8 +500,10 @@ export async function replacementOptions(db: Db, exceptId: string) {
 /** 관리 방식 추천 기준(정책값) */
 export async function trackPolicy(db: Db, now = new Date()) {
   const p = await loadPolicy(db, seoulDate(now));
-  return { low: p["stock.track_low"], high: p["stock.track_high"] };
+  return trackOpts(p);
 }
+/** 관리 방식 추천 기준(설정 › 돈·구매 기준 › 숫자 기준) */
+export const trackOpts = (p: Awaited<ReturnType<typeof loadPolicy>>) => ({ low: p["stock.track_low"], high: p["stock.track_high"], restockPaint: p["stock.restock_paint"] === 1, restockConsumable: p["stock.restock_consumable"] === 1 });
 
 export async function lastVatMode(db: Db): Promise<VatMode> {
   const [r] = await db.select({ m: stockItem.vatMode }).from(stockItem).orderBy(desc(stockItem.createdAt)).limit(1);
@@ -568,11 +571,14 @@ export async function stockTodos(db: Db, actor: Actor, today: string, now = new 
   // 월말 실사: 그 달 마지막 3일부터, 이번 달에 실사 기록이 없으면
   const month = today.slice(0, 7);
   const lastDay = addDays(`${addDays(`${month}-28`, 4).slice(0, 7)}-01`, -1);
-  if (today >= addDays(lastDay, -2)) {
+  // '새 입고 때 다 씀'·'관리 안 함'만 있으면 셀 것이 없다(대표 2026-12-16: 도료·소모품은 실사하지 않음)
+  const quarterEnd = ["03", "06", "09", "12"].includes(month.slice(5));
+  const countable = rows.filter((r) => r.trackMode !== "none" && r.trackMode !== "restock" && (quarterEnd || r.kind === "paint" || r.unitWon >= 30_000 || r.trackMode === "count"));
+  if (countable.length && today >= addDays(lastDay, -2)) {
     const [c] = await db.select({ at: stockCount.countedAt }).from(stockCount).orderBy(desc(stockCount.countedAt)).limit(1);
     if (!c || seoulDate(c.at).slice(0, 7) !== month) {
       const quarter = ["03", "06", "09", "12"].includes(month.slice(5));
-      out.push({ key: `stock-count-${month}`, when: today >= lastDay ? "today" : "soon", what: quarter ? "분기 말 전체 재고 실사" : "월말 재고 실사(도료·고가 소모품)", detail: `${lastDay}까지`, href: `/stock/count?kind=${quarter ? "quarterly" : "monthly"}`, action: "실사하기" });
+      out.push({ key: `stock-count-${month}`, when: today >= lastDay ? "today" : "soon", what: quarter ? "분기 말 전체 재고 실사" : "월말 재고 실사(고가 품목)", detail: `${lastDay}까지`, href: `/stock/count?kind=${quarter ? "quarterly" : "monthly"}`, action: "실사하기" });
     }
   }
   // 분기 첫 2주: 관리 방식 다시 추천(최근 90일 매입 금액 순)
@@ -599,9 +605,13 @@ export async function trackReview(db: Db, now = new Date()) {
     .groupBy(purchaseLine.stockItemId);
   const won = new Map(spend.map((r) => [r.itemId!, r.won]));
   const out: { id: string; name: string; current: TrackMode; suggest: TrackMode; reason: string; won: number }[] = [];
-  const must = (i: typeof stockItem.$inferSelect) => i.kind === "paint" || i.kind === "part" || i.expiryTracked || !!i.chemicalId;
+  // 설정에서 '새 입고 때 다 씀'을 켠 구분(도료·소모품)은 금액 순 추천 없이 그 방식으로(공구로 넣은 품목=설비·공구 계정은 뺌)
+  const o = trackOpts(await loadPolicy(db, seoulDate(now)));
+  const restock = (i: typeof stockItem.$inferSelect) => ((i.kind === "paint" && o.restockPaint) || (i.kind === "consumable" && o.restockConsumable)) && i.expCategory !== "equipment";
+  for (const i of items) if (restock(i) && i.trackMode !== "restock") out.push({ id: i.id, name: i.name, current: i.trackMode as TrackMode, suggest: "restock", reason: "설정: 새 입고 때 앞서 남은 양을 다 쓴 것으로 봄", won: won.get(i.id) ?? 0 });
+  const must = (i: typeof stockItem.$inferSelect) => !restock(i) && (i.kind === "paint" || i.kind === "part" || i.expiryTracked || !!i.chemicalId);
   for (const i of items) if (must(i) && i.trackMode !== "qty") out.push({ id: i.id, name: i.name, current: i.trackMode as TrackMode, suggest: "qty", reason: "도료·유효기간·화학물질·상비 부품은 수량 관리", won: won.get(i.id) ?? 0 });
-  const ranked = items.filter((i) => !must(i) && (won.get(i.id) ?? 0) > 0).sort((a, b) => won.get(b.id)! - won.get(a.id)!);
+  const ranked = items.filter((i) => !must(i) && !restock(i) && (won.get(i.id) ?? 0) > 0).sort((a, b) => won.get(b.id)! - won.get(a.id)!);
   if (ranked.length >= 5) {
     const total = ranked.reduce((a, i) => a + won.get(i.id)!, 0);
     let cum = 0;

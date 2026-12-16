@@ -393,6 +393,9 @@ export const DEFAULT_POLICY = {
     min: 1,
     max: 180,
   },
+  // 대표 2026-12-16: 견적으로 이어져 빠지는 부품이 아닌 도료·소모품은 새 입고 때 앞서 남은 양을 다 쓴 것으로 본다
+  "stock.restock_paint": { value: 1, unit: "(1=켬, 0=끔)", label: "도료: 새 입고 때 앞서 남은 양을 다 쓴 것으로 봄", clause: "7.1", min: 0, max: 1 },
+  "stock.restock_consumable": { value: 1, unit: "(1=켬, 0=끔)", label: "소모품: 새 입고 때 앞서 남은 양을 다 쓴 것으로 봄", clause: "7.1", min: 0, max: 1 },
   "stock.track_low": {
     value: 10_000,
     unit: "원",
