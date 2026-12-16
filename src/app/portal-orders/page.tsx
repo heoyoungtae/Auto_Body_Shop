@@ -269,7 +269,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     aria-current={t === tab ? "page" : undefined}
                     className={`-mb-px border-b-2 px-3 py-1.5 max-sm:px-2 ${t === tab ? "border-[var(--accent)] font-semibold text-[var(--text)]" : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"}`}
                   >
-                    {TABS[t]} {counts[t]}
+                    {/* 상품화 완료 대수도 고른 기간에 맞춘다(대표 2026-12-17 "기간에 맞춰 숫자 바꿔야지") */}
+                    {TABS[t]} {t === "done" ? inPeriod.length : counts[t]}
                     {t === "in" && missed.length > 0 && <span className="ml-1 text-xs text-[var(--warn)]">(놓친 {missed.length} 포함)</span>}
                   </Link>
                 ))}
