@@ -32,20 +32,31 @@ const toResult = (r: string | undefined) => (!r ? "" : /부품|pending/i.test(r)
 
 export const mayReport = (a: Actor) => can(a, "work.do") || can(a, "work.assign");
 
+/**
+ * 결과보고서에 올리는 요청 줄: 상품화 앱에서 빠진 요청은 내리고, 기타 요구(skip)는 빼되
+ * 입고 뒤 상품화 앱에 새로 생긴 요청은 기타 요구로 남아 있어도 올린다(대표 2026-12-16 "결과보고서에 요3이 없는가?" → 진행).
+ * 상품화 항목은 빠짐없이 결과보고서에 있어야 상품화 완료와 숫자가 맞는다. 출고된 차도 보기만 바뀌고 저장 값은 그대로
+ */
+export function reportLines(o: { checked: unknown; payload?: unknown }): (ReqLine & { lateShow?: boolean })[] {
+  const added = (((o.payload ?? null) as { added?: { content: string; hashId?: string }[] } | null)?.added ?? []);
+  const isLate = (l: ReqLine) => !!l.late || added.some((a) => (a.hashId && l.ext ? a.hashId === l.ext : a.content.trim() === l.text.trim()));
+  return ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.gone && (!l.skip || isLate(l))).map((l) => (isLate(l) ? { ...l, lateShow: true } : l));
+}
+
 /** 테크베이 차 항목: 확인한 요청 줄(상품화 앱 결과 미리 채움), 확인한 줄이 없으면 상품화 앱 항목 그대로 */
 export function techbayItems(o: { checked: unknown; payload: unknown }): WorkReportItem[] {
-  const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip && !l.gone);
+  const lines = reportLines(o);
   const live = ((o.payload as { live?: { report?: { items?: LiveItem[] } } } | null)?.live?.report?.items ?? []) as LiveItem[];
   const fromLines = lines.map((l) => {
     const m = live.find((x) => (l.ext && x.hashId === l.ext) || x.content.trim() === l.text.trim());
-    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [], ...(l.late ? { late: true } : {}), ...(m ? { sp: { result: toResult(m.result), memo: m.memo ?? "" } } : {}) };
+    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [], ...(l.lateShow ? { late: true } : {}), ...(m ? { sp: { result: toResult(m.result), memo: m.memo ?? "" } } : {}) };
   });
   return fromLines.length ? fromLines : live.map((x, i) => ({ key: `sp:${x.hashId ?? i}`, no: i + 1, type: x.type ?? "", content: x.content, result: toResult(x.result), memo: x.memo ?? "", media: [], sp: { result: toResult(x.result), memo: x.memo ?? "" } }));
 }
 
 /** 상품화 앱 항목(hash_id·글) → 우리 결과보고서 항목 열쇠 */
-export function itemKeyOf(o: { checked: unknown }, it: { hashId?: string; content: string }, items: readonly WorkReportItem[]): string | null {
-  const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip && !l.gone);
+export function itemKeyOf(o: { checked: unknown; payload?: unknown }, it: { hashId?: string; content: string }, items: readonly WorkReportItem[]): string | null {
+  const lines = reportLines(o);
   const l = lines.find((x) => !!it.hashId && x.ext === it.hashId) ?? lines.find((x) => x.text.trim() === it.content.trim());
   const key = l ? `req:${l.no}` : it.hashId ? `sp:${it.hashId}` : null;
   return key && items.some((i) => i.key === key) ? key : null;

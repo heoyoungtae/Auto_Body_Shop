@@ -255,7 +255,7 @@ async function syncOne(db: Db, r: Row, o: FollowOpts, now: Date, tb: TbClient | 
       }
       // 결과보고서 항목 한곳에도(태블릿 결과보고서·사진 기록이 함께 본다). 전체 사진(item -1)은 항목이 없어 공정 칸에만
       const it = x.item >= 0 ? d.report.items[x.item] : undefined;
-      const key = it && view ? itemKeyOf({ checked: r.checked }, it, view.items) : null;
+      const key = it && view ? itemKeyOf({ checked: r.checked, payload: r.payload }, it, view.items) : null;
       if (key && x.id) toReport.push({ key, path, kind: img ? "photo" : "video", spId: x.id, takenAt });
       saved++;
     } catch {
@@ -267,7 +267,7 @@ async function syncOne(db: Db, r: Row, o: FollowOpts, now: Date, tb: TbClient | 
   for (const [, x] of plan.rename) {
     const path = files[x.key];
     const it = x.item >= 0 ? d.report.items[x.item] : undefined;
-    const key = path && it && view ? itemKeyOf({ checked: r.checked }, it, view.items) : null;
+    const key = path && it && view ? itemKeyOf({ checked: r.checked, payload: r.payload }, it, view.items) : null;
     if (key && x.id) toReport.push({ key, path, kind: /\.(mp4|mov)$/i.test(path) ? "video" : "photo", spId: x.id, takenAt: null });
   }
   await addSpMedia(db, r.roId, toReport, now);
