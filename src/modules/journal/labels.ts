@@ -262,6 +262,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "work.parts_task": "파츠×작업 짝 고침",
   "work.restore_cells": "지워진 공정 칸 되살림(앱만)",
   "work.realign_cells": "규칙에 없는 앱만 칸 뺌(다시 맞추기)",
+  "work.drop_started_extra": "규칙에 없는데 시작한 칸 지움(실제로 안 함)",
   "work.parts_learn": "파츠×작업 학습",
   "learn.classify": "고친 기록으로 다시 배움",
   "estimate.rule_request": "견적 자동 규칙 요청",
