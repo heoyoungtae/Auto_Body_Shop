@@ -172,6 +172,8 @@ export function learnedCategory(cfg: LearnCfg, l: { laborCode: string | null; na
 export const placeKey = (process: string, part: string | null | undefined) => `${process}|${part ?? ""}`;
 /** 예전 감사 기록(칸 이름만 남음)에서 작업·파츠 읽기: '앞범퍼 조색/도장' → (paint, 앞범퍼) */
 export function cellOfLabel(label: string): { process: string; part: string | null } | null {
+  // 지난 기록의 옛 이름 '판금·용접'(2026-12-16 전)도 판금으로 읽는다
+  label = label.replace(/판금·용접$/, "판금");
   const procs = Object.keys(PROCESSES).sort((a, b) => processLabel(b).length - processLabel(a).length);
   for (const p of procs) {
     const pl = processLabel(p);
