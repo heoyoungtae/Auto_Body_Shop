@@ -212,3 +212,24 @@ describe("금액·합계 오류 알림", () => {
     expect(pv.issues[3].msg).toContain("업체 전체 합계 300,000원");
   });
 });
+
+describe("고른 품명만 넣기", () => {
+  it("체크를 뺀 품명은 줄·품목 등록에서 빠지고, 줄이 다 빠진 날짜는 발주서를 만들지 않음", async () => {
+    const supId = await createSupplier(db, manager(), { name: "진성", bizNo: "", kinds: ["consumable"], items: "", contactName: "", phone: "", email: "", leadDays: null, returnTerms: "", docs: [], note: "", payTerm: "month_end" }, new Date("2026-11-01T01:00:00Z"));
+    const path = await storeTradeReport(owner(), { name: "a.xlsx", bytes: report(DAYS) });
+    const pv = await previewTradeReport(db, path, supId);
+    expect(pv.days[0].byItem[pv.items.find((x) => x.name === "우찌핀")!.key]).toEqual({ supply: 50000, lines: 1 });
+    // 11-17에만 나온 우찌핀·자석막대와, 두 날 다 나온 공구다이를 빼면 11-17은 줄이 없어 발주서 없음
+    const offs = new Set(["우찌핀", "자석막대", "공구다이"]);
+    const choices = pick(pv).map((c, i) => ({ ...c, on: !offs.has(pv.items[i].name) }));
+    const r = await commitTradeReport(db, owner(), { path, supplierId: supId, choices });
+    expect(r.made).toHaveLength(1);
+    expect(r.added).toBe(2);
+    const [po] = await db.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.supplierId, supId));
+    expect(po.totalWon).toBe(64900);
+    expect(po.note).toContain("넣지 않은 품명: 공구다이");
+    const names = (await db.select().from(schema.stockItem)).map((i) => i.name);
+    expect(names).not.toContain("공구다이");
+    await expect(commitTradeReport(db, owner(), { path, supplierId: supId, choices: choices.map((c) => ({ ...c, on: false })) })).rejects.toThrow();
+  });
+});
