@@ -511,7 +511,8 @@ export function partRows<T extends { part: string | null; process: string; rscPa
     const mine = cells.filter((c) => nameOf(c.part) === name);
     const rows: { key: number | null; cells: T[] }[] = [];
     for (const c of mine.filter((x) => x.rscPart != null)) {
-      let r = rows.find((x) => x.key === c.rscPart);
+      // 같은 관제 파츠에 같은 작업 칸이 둘이면 숨기지 않고 줄을 나눈다(대표 2026-12-16 252오7071: 숨은 탈착 칸이 샌딩을 막음)
+      let r = rows.find((x) => x.key === c.rscPart && !x.cells.some((y) => y.process === c.process));
       if (!r) rows.push((r = { key: c.rscPart!, cells: [] }));
       r.cells.push(c);
     }
