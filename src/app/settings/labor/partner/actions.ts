@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { PERMS } from "@/modules/auth/permissions";
-import { addPartnerItem, createPartnerTable, importPartnerSheet, setPartnerRate, setSpotPct } from "@/modules/repair/partner-rate";
+import { addPartnerItem, createPartnerTable, removePartnerItem, importPartnerSheet, setPartnerRate, setSpotPct } from "@/modules/repair/partner-rate";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../../_lib/session";
 
@@ -49,6 +49,18 @@ export async function addPartnerItemAction(form: FormData) {
     redirect(errorUrl(page(c), userMessage(e)));
   }
   redirect(noticeUrl(page(c, `&code=${code}`), "업체 전용 항목을 더했습니다. 이 업체 견적의 '기준표에서 고르기'에 나옵니다"));
+}
+
+export async function removePartnerItemAction(form: FormData) {
+  const user = await editor();
+  const c = s(form, "customerId");
+  let name = "";
+  try {
+    name = await removePartnerItem(await getDb(), user, c, s(form, "code"));
+  } catch (e) {
+    redirect(errorUrl(page(c), userMessage(e)));
+  }
+  redirect(noticeUrl(page(c), `업체 전용 항목 '${name}'을(를) 뺐습니다. 이미 쓴 견적 줄은 그대로입니다`));
 }
 
 export async function setSpotPctAction(form: FormData) {
