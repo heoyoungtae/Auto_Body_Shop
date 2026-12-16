@@ -277,13 +277,13 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
               </nav>
               {tab === "done" && byTab.done.length > 0 && (
                 // 기간 조회(대표 2026-12-16): 탭 바로 옆, 출고 일시 기준. 두 칸을 비우고 거르면 전체
-                // 기간 오른쪽 '오늘'(대표 2026-12-17): 누르면 오늘 출고한 것만. 지금 오늘만 보고 있으면 단추가 켜져 보인다
+                // 기간 오른쪽 '오늘'(대표 2026-12-17): 누르면 오늘 출고한 것만, 켜진 채 다시 누르면 전체 기간으로
                 <span className="mb-1.5 flex items-stretch gap-1.5 max-sm:basis-full">
                   <PeriodSet key={`${from}|${to}`} action="/portal-orders" hidden={Object.entries({ ...custQ, tab: "done", ...(kind ? { kind } : {}) })} dates={[{ key: "out", label: "출고 일시" }]} dateKey="out" from={from} to={to} custom={!!(from || to) && !onlyToday} />
                   <Link
-                    href={`/portal-orders?${new URLSearchParams({ ...custQ, tab: "done", ...(kind ? { kind } : {}), from: today, to: today })}`}
+                    href={`/portal-orders?${new URLSearchParams({ ...custQ, tab: "done", ...(kind ? { kind } : {}), ...(onlyToday ? {} : { from: today, to: today }) })}`}
                     aria-current={onlyToday ? "true" : undefined}
-                    title="오늘 출고한 것만 보기"
+                    title={onlyToday ? "다시 누르면 전체 기간" : "오늘 출고한 것만 보기"}
                     className={`inline-flex h-11 shrink-0 items-center rounded-md border px-3 text-sm whitespace-nowrap shadow-[var(--shadow)] ${onlyToday ? "border-[var(--accent)] bg-[var(--accent)] font-semibold text-[var(--accent-fg)]" : "border-[var(--line-strong)] bg-[var(--surface)] hover:bg-[var(--surface-2)]"}`}
                   >
                     오늘
