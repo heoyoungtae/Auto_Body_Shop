@@ -3,19 +3,41 @@
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import type { FieldHelpKey } from "@/modules/help/fields";
-import { classifyNotice, DEFAULT_NOTIFY_BASIS, KINDS_MAX, NOTICE_LEVELS, type NoticeLevel } from "@/modules/platform/notify-basis";
+import { classifyNotice, DEFAULT_NOTIFY_BASIS, ETC_KIND, KINDS_MAX, NOTICE_LEVELS, type NoticeLevel, type NotifyBasis } from "@/modules/platform/notify-basis";
 import { isDefaultNotify, loadNotifyBasis } from "@/modules/platform/notify-basis-store";
-import { listNotifications } from "@/modules/platform/notify";
+import { listNotifications, noticesSince } from "@/modules/platform/notify";
+import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import { HelpButton } from "../../_help-drawer";
-import { RadioRow, SelectField, TextAreaField } from "../../_input";
+import { NumberField, RadioRow, SelectField, TextAreaField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { resetNotifyAction, saveKindsAction, saveLevelsAction, saveWorkerAction } from "./actions";
+import { resetNotifyAction, saveKindsAction, saveLevelsAction, saveTrimAction, saveWorkerAction } from "./actions";
 
 const LEVEL_OPTS = (Object.keys(NOTICE_LEVELS) as NoticeLevel[]).map((v) => ({ value: v, label: NOTICE_LEVELS[v] }));
 const LEVEL_TONE: Record<NoticeLevel, string> = { urgent: "text-[var(--danger)] font-bold", normal: "", info: "text-[var(--muted)]" };
+/** '받은 알림 수'를 세는 날수 */
+const COUNT_DAYS = 7;
+
+/** 직원마다 오늘 수·지난 COUNT_DAYS일 합·분류별 수(지금 기준으로 나눔). 많이 받는 사람부터 */
+function countBy(rows: { userId: string; name: string; title: string; link: string | null; at: Date }[], b: NotifyBasis) {
+  const today = seoulDate(new Date());
+  const map = new Map<string, { userId: string; name: string; today: number; total: number; by: Record<string, number> }>();
+  const used = new Set<string>();
+  for (const n of rows) {
+    const c = classifyNotice(n, b);
+    const p = map.get(n.userId) ?? { userId: n.userId, name: n.name, today: 0, total: 0, by: {} };
+    p.total++;
+    if (seoulDate(n.at) === today) p.today++;
+    p.by[c.kind] = (p.by[c.kind] ?? 0) + 1;
+    used.add(c.kind);
+    map.set(n.userId, p);
+  }
+  const kinds = [...b.kinds, ETC_KIND].filter((k) => used.has(k.key)).map((k) => ({ key: k.key, label: k.label }));
+  return { kinds, people: [...map.values()].sort((x, y) => y.total - x.total) };
+}
+
 const box = "h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm";
 
 export default async function NotifyBasisPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -23,7 +45,8 @@ export default async function NotifyBasisPage({ searchParams }: { searchParams: 
   const user = await requireUser();
   const canEdit = can(user, "settings.edit");
   const db = await getDb();
-  const [b, recent] = await Promise.all([loadNotifyBasis(db), listNotifications(db, user.id, 30)]);
+  const [b, recent, week] = await Promise.all([loadNotifyBasis(db), listNotifications(db, user.id, 30), noticesSince(db, COUNT_DAYS)]);
+  const counts = countBy(week, b);
   const rows = [...b.kinds.map((k) => ({ ...k, isNew: false })), ...(b.kinds.length < KINDS_MAX ? [{ key: "", label: "", paths: [], words: [], level: "normal" as NoticeLevel, isNew: true }] : [])];
   const head = (id: FieldHelpKey, label: string, cls = "") => (
     <th className={`py-1.5 pr-2 font-medium ${cls}`}>
@@ -41,6 +64,68 @@ export default async function NotifyBasisPage({ searchParams }: { searchParams: 
       <div className="mb-3 space-y-2">
         <ErrorBox message={q.error} />
         {q.notice && <Notice>{q.notice}</Notice>}
+      </div>
+      <div className="mb-4 space-y-4">
+        <Card title="알림 줄이기" help={{ kind: "panel", id: "set.nbTrim" }}>
+          {canEdit ? (
+            <AssistForm id="nb-trim" action={saveTrimAction} className="space-y-2">
+              <div className="fld-row">
+                <RadioRow help="nb.onePerPerson" name="onePerPerson" required defaultValue={b.onePerPerson ? "on" : "off"} options={[{ value: "on", label: "한 번만", tone: "ok" }, { value: "off", label: "역할마다" }]} />
+                <NumberField help="nb.sameMin" name="sameMin" required defaultValue={b.sameMin} unit="분" min={1} max={1440} />
+                <RadioRow help="nb.skipSelf" name="skipSelf" required defaultValue={b.skipSelf ? "on" : "off"} options={[{ value: "on", label: "안 보냄", tone: "ok" }, { value: "off", label: "보냄" }]} />
+                <RadioRow help="nb.quietRscOutsider" name="quietRscOutsider" required defaultValue={b.quietRscOutsider ? "on" : "off"} options={[{ value: "on", label: "알리지 않음", tone: "ok" }, { value: "off", label: "알림" }]} />
+              </div>
+              <div className="fld-half">
+                <TextAreaField help="nb.offWords" name="offWords" rows={5} defaultValue={b.offWords.join("\n")} />
+                <TextAreaField help="nb.onceWords" name="onceWords" rows={5} defaultValue={b.onceWords.join("\n")} />
+              </div>
+              <SubmitButton>저장</SubmitButton>
+            </AssistForm>
+          ) : (
+            <dl className="space-y-1 text-sm">
+              <div><dt className="inline font-semibold">한 사람에게: </dt><dd className="inline">{b.onePerPerson ? `한 번만(${b.sameMin}분)` : "역할마다"}</dd></div>
+              <div><dt className="inline font-semibold">본인이 누른 일: </dt><dd className="inline">{b.skipSelf ? "안 보냄" : "보냄"}</dd></div>
+              <div><dt className="inline font-semibold">만들지 않을 알림: </dt><dd className="inline">{b.offWords.join(", ") || "없음"}</dd></div>
+              <div><dt className="inline font-semibold">처음 한 번만: </dt><dd className="inline">{b.onceWords.join(", ") || "없음"}</dd></div>
+            </dl>
+          )}
+        </Card>
+        <Card title={`받은 알림 수(지난 ${COUNT_DAYS}일)`} help={{ kind: "panel", id: "set.nbCount" }}>
+          {counts.people.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">지난 {COUNT_DAYS}일 동안 받은 알림이 없습니다.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-[var(--muted)]">
+                  <tr>
+                    <th className="py-1.5 pr-2 font-medium whitespace-nowrap">직원</th>
+                    <th className="py-1.5 pr-2 text-right font-medium whitespace-nowrap">오늘</th>
+                    <th className="py-1.5 pr-2 text-right font-medium whitespace-nowrap">하루 평균</th>
+                    {counts.kinds.map((k) => (
+                      <th key={k.key} className="py-1.5 pr-2 text-right font-medium whitespace-nowrap">
+                        {k.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {counts.people.map((r) => (
+                    <tr key={r.userId}>
+                      <td className="py-1 pr-2 whitespace-nowrap">{r.name}</td>
+                      <td className="py-1 pr-2 text-right font-semibold tabular-nums">{r.today}</td>
+                      <td className="py-1 pr-2 text-right tabular-nums">{Math.round(r.total / COUNT_DAYS)}</td>
+                      {counts.kinds.map((k) => (
+                        <td key={k.key} className="py-1 pr-2 text-right tabular-nums text-[var(--muted)]">
+                          {r.by[k.key] || ""}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
       </div>
       <div className="mb-4">
         <Card title="분류" help={{ kind: "panel", id: "set.nbKinds" }}>

@@ -161,7 +161,7 @@ export async function draftFromEstimate(db: Db, estimateId: string, actorId: str
   for (const o of made) {
     await recalc(db, o.id);
     await writeAudit(db, { actorId, action: "purchase.auto", entityType: "purchase_order", entityId: o.docNo, after: { estimate: e.docNo, lines: o.n, supplier: o.supplierId } });
-    await notifyRole(db, "plant_manager", `부품 발주 준비: ${o.docNo}(${ro?.docNo ?? ""}) ${o.n}개 품목 — ${o.supplierId ? "업체·단가를 확인해" : "업체를 고르고"} 승인 요청하세요`, `po-auto-${o.id}`, `/purchases/${o.id}`);
+    await notifyRole(db, "plant_manager", `부품 발주 준비: ${o.docNo}(${ro?.docNo ?? ""}) ${o.n}개 품목 — ${o.supplierId ? "업체·단가를 확인해" : "업체를 고르고"} 승인 요청하세요`, `po-auto-${o.id}`, `/purchases/${o.id}`, { actorId });
   }
   return made[0]?.id ?? null;
 }
@@ -380,7 +380,7 @@ export async function approveOrder(db: Db, actor: Actor, id: string, ok: boolean
     .set(ok ? { status: "approved", approvedBy: actor.id, approvedAt: now, updatedAt: now } : { status: "draft", returnNote: note.trim(), updatedAt: now })
     .where(eq(purchaseOrder.id, id));
   await writeAudit(db, { actorId: actor.id, action: ok ? "purchase.approve" : "purchase.return", entityType: "purchase_order", entityId: o.docNo, after: { note: clean(note) } });
-  await notifyRole(db, "plant_manager", ok ? `발주 승인: ${o.docNo} — 발주서를 보내세요` : `발주 되돌림: ${o.docNo} — ${note.trim()}`, `po-decide-${id}-${now.getTime()}`, `/purchases/${id}`);
+  await notifyRole(db, "plant_manager", ok ? `발주 승인: ${o.docNo} — 발주서를 보내세요` : `발주 되돌림: ${o.docNo} — ${note.trim()}`, `po-decide-${id}-${now.getTime()}`, `/purchases/${id}`, { actorId: actor.id });
 }
 
 /** 발주서 보내기(5.5). 승인 전에는 못 보낸다. 미등록 업체 긴급 사용이면 그 업체의 1회를 쓴다 */
@@ -517,7 +517,7 @@ export async function receiveOrder(db: Db, actor: Actor, id: string, input: Rece
     }
     await notifyRole(db, "plant_manager", `입고 불합격(반품 대기): ${o.docNo} ${bad.length}개 품목 — 업체에 반품·교환을 요청하세요`, `po-bad-${done.receiptId}`, `/purchases/${id}`);
   }
-  if (o.repairOrderId && done.all) await notifyRole(db, "plant_manager", `부품 입고 끝: ${o.docNo} — 작업을 배정하세요`, `po-in-${id}`, `/repairs/${o.repairOrderId}`);
+  if (o.repairOrderId && done.all) await notifyRole(db, "plant_manager", `부품 입고 끝: ${o.docNo} — 작업을 배정하세요`, `po-in-${id}`, `/repairs/${o.repairOrderId}`, { actorId: actor.id });
   return done;
 }
 

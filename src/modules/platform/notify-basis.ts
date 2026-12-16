@@ -34,7 +34,20 @@ export type NotifyBasis = {
    *  끄면(workerOnly false) 다른 직원과 같이 모두 보낸다 */
   workerOnly: boolean;
   workerWords: string[];
+  /** 알림 줄이기(대표 2026-12-16 "알림이 너무 많다", "40건도 많은데?") */
+  /** 한 사람이 역할이 여러 개라 같은 글을 잇달아 받으면 한 번만(같은 글이 sameMin 분 안에 또 오면 버림) */
+  onePerPerson: boolean;
+  sameMin: number;
+  /** 본인이 누른 일로 생긴 알림은 본인에게 보내지 않는다(급함은 그대로) */
+  skipSelf: boolean;
+  /** 이 낱말이 든 알림은 만들지 않는다(보드·목록·메뉴 숫자로 본다). * 는 아무 글자 */
+  offWords: string[];
+  /** 이 낱말이 든 알림은 같은 글을 사람마다 처음 한 번만(날마다 되풀이 금지) */
+  onceWords: string[];
+  /** 관제에서 우리 직원이 아닌 계정(테크베이 쪽 등)이 시작한 칸을 우리 앱 기준으로 되돌릴 때는 알리지 않는다(작업 기록에는 남김) */
+  quietRscOutsider: boolean;
 };
+
 
 /** 어느 종류에도 들지 않는 알림 */
 export const ETC_KIND = { key: "etc", label: "기타" } as const;
@@ -57,8 +70,19 @@ export const DEFAULT_NOTIFY_BASIS: NotifyBasis = {
   workerOnly: true,
   // 작업자 본인이 해야 하거나 꼭 알아야 하는 것만: 받은 지시·보완 요청, 나에게 맡긴 작업, 연장근무 동의, 서명·결재 결과, 법정 연차 촉진,
   // 교육 배정·시한, 지급품 수령 확인, 내가 맡은 시정 조치·구역·윤활, 공용 일정 취소, 긴급. 손상 진단 대기·새 작업(칸 골라 잡기)·새 일정 등 '모두에게' 가는 것은 뺌
-  workerWords: ["업무지시", "보완 요청", "작업 배정", "연장근무 지시", "서명 요청", "반려됨", "확정됨", "연차", "교육 배정", "교육 시한", "지급", "시정 조치", "구역 담당", "개선하고", "윤활", "공용 일정 취소", "[긴급]"],
+  // 2026-12-16 대표 "작업자 알림도 꼭 필요한 것으로만": 작업 배정(내 작업 화면에 보임)·결재 확정(휴가 신청 화면에 보임) 뺌
+  workerWords: ["업무지시", "보완 요청", "연장근무 지시", "서명 요청", "반려됨", "연차", "교육 배정", "교육 시한", "지급", "시정 조치", "구역 담당", "개선하고", "윤활", "공용 일정 취소", "[긴급]"],
+  onePerPerson: true,
+  sameMin: 10,
+  skipSelf: true,
+  // 차 한 대가 단계를 넘을 때마다 오던 소식·보드에 이미 보이는 것(대표 2026-12-16): 작업 보드·입고 차량 현황·메뉴 숫자·배치도로 본다
+  offWords: ["작업 지시서 자동 생성", "손상 진단 대기", "상품화 접수*새로 들어옴", "째 머묾(기준", "공정 칸 확인 필요"],
+  onceWords: ["기한 지남"],
+  quietRscOutsider: true,
 };
+
+/** 만들지 않을 알림인가(설정 '만들지 않을 알림'). 급함 낱말이 든 것은 늘 만든다 */
+export const noticeOff = (b: Pick<NotifyBasis, "offWords" | "urgentWords">, title: string) => b.offWords.some((w) => wordHit(title, w)) && !b.urgentWords.some((w) => wordHit(title, w));
 
 /** 이 알림을 작업자에게 보내나 */
 export function workerPass(b: Pick<NotifyBasis, "workerOnly" | "workerWords">, title: string) {
@@ -96,6 +120,12 @@ export function normNotifyBasis(raw: unknown): NotifyBasis {
     push: isLevel(d.push) ? d.push : DEFAULT_NOTIFY_BASIS.push,
     workerOnly: typeof d.workerOnly === "boolean" ? d.workerOnly : DEFAULT_NOTIFY_BASIS.workerOnly,
     workerWords: Array.isArray(d.workerWords) ? cleanList(d.workerWords, WORDS_MAX) : DEFAULT_NOTIFY_BASIS.workerWords,
+    onePerPerson: typeof d.onePerPerson === "boolean" ? d.onePerPerson : DEFAULT_NOTIFY_BASIS.onePerPerson,
+    sameMin: Number.isFinite(Number(d.sameMin)) && d.sameMin !== null && d.sameMin !== "" ? Math.min(1440, Math.max(1, Math.round(Number(d.sameMin)))) : DEFAULT_NOTIFY_BASIS.sameMin,
+    skipSelf: typeof d.skipSelf === "boolean" ? d.skipSelf : DEFAULT_NOTIFY_BASIS.skipSelf,
+    offWords: Array.isArray(d.offWords) ? cleanList(d.offWords, WORDS_MAX) : DEFAULT_NOTIFY_BASIS.offWords,
+    onceWords: Array.isArray(d.onceWords) ? cleanList(d.onceWords, WORDS_MAX) : DEFAULT_NOTIFY_BASIS.onceWords,
+    quietRscOutsider: typeof d.quietRscOutsider === "boolean" ? d.quietRscOutsider : DEFAULT_NOTIFY_BASIS.quietRscOutsider,
   };
 }
 

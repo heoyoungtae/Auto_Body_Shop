@@ -152,7 +152,7 @@ export async function judgeInspection(db: Db, actor: Actor, inspectionId: string
     }
   });
   await writeAudit(db, { actorId: actor.id, action: res.pass ? "inspect.pass" : "inspect.fail", entityType: "repair_order", entityId: r.docNo, after: { round: i.round, fails: res.fails } });
-  if (res.pass) await notifyRole(db, "advisor", `최종 검사 합격: ${r.docNo} — 고객에게 완료 안내를 보내고 인도 일시를 정하세요`, `qc-pass-${r.docNo}-${i.round}`, `/repairs/${r.id}/delivery`);
+  if (res.pass) await notifyRole(db, "advisor", `최종 검사 합격: ${r.docNo} — 고객에게 완료 안내를 보내고 인도 일시를 정하세요`, `qc-pass-${r.docNo}-${i.round}`, `/repairs/${r.id}/delivery`, { actorId: actor.id });
   else {
     await notifyRole(db, "plant_manager", `최종 검사 불합격(${i.round}차): ${r.docNo} — 재작업 담당을 정하세요`, `qc-fail-${r.docNo}-${i.round}`, `/work/${i.workOrderId}`);
     // 최종 검사 불합격은 부적합 자동 발행(설계 6.3). 같은 차의 안 끝난 보고서가 있으면 그것을 쓴다

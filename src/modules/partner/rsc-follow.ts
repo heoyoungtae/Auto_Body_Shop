@@ -13,7 +13,8 @@ import { normalizePlate } from "@/modules/customer/rules";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
-import { seoulDateTime } from "@/modules/platform/time";
+import { loadNotifyBasis } from "@/modules/platform/notify-basis-store";
+import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { loadPolicy } from "@/modules/platform/policy";
 import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
@@ -250,7 +251,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     changed.push({ drop: `${s.part} ${s.process}` });
   }
   const mode = basisMode(o, { spDone: await spDoneOf(db, car.roId), woDone: car.status === "done" });
-  const fixes: { cell: { id: string; part: string | null; process: string; assignee: string | null }; u: (typeof ups)[number]; act: FixAct }[] = [];
+  const fixes: { cell: { id: string; part: string | null; process: string; assignee: string | null }; u: (typeof ups)[number]; act: FixAct; ours: boolean }[] = [];
   for (const u of ups) {
     let s = u.id ? steps.find((x) => x.id === u.id) : undefined;
     if (!s) {
@@ -271,7 +272,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     if (mode === "keep") continue;
     if (mode === "fix" && !u.auto) {
       const act = fixPlan(s, u, uid, now, RESET_GRACE_MS);
-      if (act.kind !== "none" && act.kind !== "wait" && u.taskId != null) fixes.push({ cell: s, u, act });
+      if (act.kind !== "none" && act.kind !== "wait" && u.taskId != null) fixes.push({ cell: s, u, act, ours: !!uid });
       continue;
     }
     if (mode === "fill") {
@@ -344,8 +345,11 @@ async function spDoneOf(db: Db, roId: string) {
  * 진행 중인 차: 관제를 우리 칸에 맞춘다(대표 2026-12-15). 변경(시작 취소·완료 취소·작업자 바꾸기)은 회사 관제 계정으로.
  * 실패해도 우리 칸은 그대로 두고 알림만. 같은 칸 알림은 하루 한 번
  */
-async function fixRsc(db: Db, car: Car, d: RscDetail, fixes: { cell: { id: string; part: string | null; process: string; assignee: string | null }; u: { taskId?: number; rsc: string }; act: FixAct }[], o: FollowOpts, now: Date, f?: typeof fetch) {
+async function fixRsc(db: Db, car: Car, d: RscDetail, fixes: { cell: { id: string; part: string | null; process: string; assignee: string | null }; u: { taskId?: number; rsc: string }; act: FixAct; ours?: boolean }[], o: FollowOpts, now: Date, f?: typeof fetch) {
   const out: Record<string, unknown>[] = [];
+  const nb = await loadNotifyBasis(db);
+  const dones: string[] = [];
+  const errs: string[] = [];
   const co = await rscClient(db, f).catch(() => null);
   const { rscWorkerIdOf } = await import("@/modules/repair/tablet-rsc");
   for (const x of fixes) {
@@ -373,11 +377,22 @@ async function fixRsc(db: Db, car: Car, d: RscDetail, fixes: { cell: { id: strin
     }
     if (!did && !err) continue;
     out.push({ fix: x.u.rsc, ...(did ? { did } : {}), ...(err ? { error: err } : {}) });
-    const label = `${car.plate} ${x.cell.part ?? ""} ${x.u.rsc}`.replace(/\s+/g, " ").trim();
-    const text = did
-      ? `${label}: 관제에서만 바뀐 값이라 우리 앱 기준으로 ${did}${josa(did, "을")} 보냈습니다. 실제로 한 작업이면 작업자가 우리 앱에서 다시 누르게 해 주세요`
-      : `${label}: 관제가 우리 앱과 달라 맞추려 했지만 못 했습니다(${err}). 관제 작업 보드에서 확인해 주세요`;
-    for (const r of o.fixTo) await notifyRole(db, r as Role, text, `rsc-fix-${x.cell.id}-${now.toISOString().slice(0, 10)}`, `/work/${car.woId}`);
+    // 칸 이름: 관제 작업 이름이 파츠 이름으로 시작하면 파츠 이름을 거듭 쓰지 않는다('앞범퍼 앞범퍼 부품' → '앞범퍼 부품')
+    const part = x.cell.part ?? "";
+    const label = (part && !x.u.rsc.startsWith(part) ? `${part} ${x.u.rsc}` : x.u.rsc).replace(/\s+/g, " ").trim();
+    if (err) errs.push(`${label}(${err})`);
+    // 우리 직원이 아닌 관제 계정(테크베이 쪽 입고 이동 등)이 바꾼 것을 되돌린 것은 알리지 않는다(설정 › 알림 기준, 작업 기록에는 남음)
+    else if (!(nb.quietRscOutsider && !x.ours)) dones.push(`${label} ${did}`);
+  }
+  // 알림은 차 한 대에 하루 한 건(대표 2026-12-16 "알림이 너무 많다"): 그 차에서 되돌린 칸을 한 줄로 모은다
+  const day = seoulDate(now);
+  if (dones.length) {
+    const text = `${car.plate} ${dones.join(", ")}: 관제에서만 바뀐 값이라 우리 앱 기준으로 되돌렸습니다. 실제로 한 작업이면 작업자가 우리 앱에서 다시 누르게 해 주세요`;
+    for (const r of o.fixTo) await notifyRole(db, r as Role, text, `rsc-fix-${car.woId}-${day}`, `/work/${car.woId}`);
+  }
+  if (errs.length) {
+    const text = `${car.plate} ${errs.join(", ")}: 관제가 우리 앱과 달라 맞추려 했지만 못 했습니다. 관제 작업 보드에서 확인해 주세요`;
+    for (const r of o.fixTo) await notifyRole(db, r as Role, text, `rsc-fixerr-${car.woId}-${day}`, `/work/${car.woId}`);
   }
   return out;
 }

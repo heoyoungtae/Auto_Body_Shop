@@ -60,3 +60,25 @@ export async function saveWorkerAction(form: FormData) {
     "저장했습니다. 앞으로 오는 알림부터 맞습니다",
   );
 }
+
+/** 알림 줄이기(대표 2026-12-16 "알림이 너무 많다", "40건도 많은데?") */
+export async function saveTrimAction(form: FormData) {
+  const user = await requireUser();
+  await run(
+    async () =>
+      saveNotifyBasis(
+        await getDb(),
+        user,
+        {
+          onePerPerson: s(form, "onePerPerson") !== "off",
+          sameMin: Number(s(form, "sameMin")) || 10,
+          skipSelf: s(form, "skipSelf") !== "off",
+          offWords: linesOf(s(form, "offWords")),
+          onceWords: linesOf(s(form, "onceWords")),
+          quietRscOutsider: s(form, "quietRscOutsider") !== "off",
+        },
+        "알림 줄이기",
+      ),
+    "저장했습니다. 앞으로 오는 알림부터 맞습니다",
+  );
+}
