@@ -54,7 +54,7 @@ export type TechbayPreview = {
 export function previewOf(
   lines: CheckedLine[],
   open: ReadonlyMap<number, string>,
-  opts: { options: string[]; grade?: PaintGrade; kind: EstimateKind; partner: Parameters<typeof buildLines>[5]; t: Parameters<typeof buildLines>[1]; rules?: Parameters<typeof buildLines>[6]; calc?: Parameters<typeof buildLines>[7]; pairOnce?: boolean; cats?: Parameters<typeof buildLines>[9]; model?: string | null },
+  opts: { options: string[]; grade?: PaintGrade; kind: EstimateKind; partner: Parameters<typeof buildLines>[5]; t: Parameters<typeof buildLines>[1]; rules?: Parameters<typeof buildLines>[6]; calc?: Parameters<typeof buildLines>[7]; pairOnce?: boolean; cats?: Parameters<typeof buildLines>[9]; model?: string | null; builtin?: Parameters<typeof buildLines>[11] },
 ) {
   type D = Parameters<typeof buildLines>[0][number];
   const damages: D[] = [];
@@ -79,7 +79,7 @@ export function previewOf(
       });
     });
   }
-  const drafts = buildLines(damages, opts.t, opts.grade ?? "metallic", opts.kind, null, opts.partner, opts.rules, opts.calc, opts.pairOnce, opts.cats, opts.model ?? null);
+  const drafts = buildLines(damages, opts.t, opts.grade ?? "metallic", opts.kind, null, opts.partner, opts.rules, opts.calc, opts.pairOnce, opts.cats, opts.model ?? null, opts.builtin);
   const byReq = new Map<number, PreviewLine[]>();
   const extra: PreviewLine[] = [];
   for (const d of drafts) {
@@ -117,7 +117,7 @@ async function previewWith(db: Db, r: { lines: CheckedLine[]; open: { no: number
   const onDate = seoulDate(now);
   const [t, partner, detach, basis] = await Promise.all([loadLabor(db, onDate), loadPartnerRates(db, customerId, onDate, origin), loadDetachRules(db), loadBasis(db)]);
   const kind: EstimateKind = insurance === "self" ? "general" : "insurance";
-  const p = previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: v?.options ?? [], grade: v ? gradeOf(v as Parameters<typeof gradeOf>[0]) : undefined, kind, partner, t, rules: detach.rules, calc: basis.calc, pairOnce: detach.pairOnce, cats: basis, model: v?.model ?? null });
+  const p = previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: v?.options ?? [], grade: v ? gradeOf(v as Parameters<typeof gradeOf>[0]) : undefined, kind, partner, t, rules: detach.rules, calc: basis.calc, pairOnce: detach.pairOnce, cats: basis, model: v?.model ?? null, builtin: detach.builtin });
   return { ...p, rateLabel: partner ? partnerLabel(partner).replace(" 입고 기준", " 기준") : "기본 공임 기준표", origin, originGuessed, checked, onDate };
 }
 

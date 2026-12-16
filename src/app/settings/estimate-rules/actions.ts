@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { laborCatalog } from "@/modules/repair/labor-store";
 import { lineNameOf } from "@/modules/repair/labor";
-import { decideRuleRequest, PICK_ITEM_CODES, removeDetachRule, resetDetachRules, ruleText, saveDetachRule, savePairOnce, toggleDetachRule } from "@/modules/repair/detach-rules";
+import { BUILTIN_RULES } from "@/modules/repair/estimate-rules";
+import { decideRuleRequest, PICK_ITEM_CODES, resetOneRule, toggleBuiltin, removeDetachRule, resetDetachRules, ruleText, saveDetachRule, savePairOnce, toggleDetachRule } from "@/modules/repair/detach-rules";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/estimate-rules";
@@ -47,12 +48,29 @@ export async function detachRuleOpAction(form: FormData) {
       msg = `지웠습니다: ${ruleText(r)}`;
     } else if (op === "reset") {
       await resetDetachRules(db, user);
-      msg = "처음 규칙(앞펜더·뒤펜더·뒷범퍼·도어 세트·포터 앞범퍼 10개)으로 되돌렸습니다";
+      msg = "처음 규칙(앞펜더·뒤펜더·뒷범퍼·도어 세트·포터 앞범퍼 10개, 앱 기본 모두 켬)으로 되돌렸습니다";
+    } else if (op === "reset1") {
+      const r = await resetOneRule(db, user, id);
+      msg = `처음 값으로 되돌렸습니다: ${ruleText(r)}`;
     } else throw new Error("알 수 없는 요청입니다");
   } catch (e) {
     redirect(errorUrl(BACK, userMessage(e)));
   }
   redirect(noticeUrl(BACK, msg));
+}
+
+/** 앱 기본 규칙 켜고 끄기(대표 2026-12-16) */
+export async function builtinAction(form: FormData) {
+  const user = await requireUser();
+  const key = String(form.get("key") ?? "");
+  let on = false;
+  try {
+    on = await toggleBuiltin(await getDb(), user, key);
+  } catch (e) {
+    redirect(errorUrl(BACK, userMessage(e)));
+  }
+  const b = BUILTIN_RULES.find((x) => x.key === key);
+  redirect(noticeUrl(BACK, `${on ? "켰습니다" : "껐습니다"}: 앱 기본 ${b?.paint ?? ""} ${b?.when ?? ""} → ${b?.adds ?? ""}. 다음에 만드는 견적부터 씁니다`));
 }
 
 /** 좌우 램프 한 줄·한 값 켜고 끄기 */

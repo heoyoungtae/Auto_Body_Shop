@@ -110,7 +110,7 @@ const pctOf = (won: number, pct: number) => Math.round((won * pct) / 100 / 10) *
  * 부분도색은 판 단가의 50%(업체 단가표는 SPOT-부위), 안쪽(내판)은 판 도장의 50%, 작은 부품은 그 부품 공임(대표 2026-12-01).
  * 비율과 작은 부품 낱말은 설정 › 견적 기준 › 계산 비율(calc)에서 고친다.
  */
-export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, pairOnce = true, cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS, model: string | null = null): LineDraft[] {
+export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, pairOnce = true, cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS, model: string | null = null, builtin: BuiltinRules = DEFAULT_BUILTIN): LineDraft[] {
   const smallPartOf = (sub: string | null | undefined) => smallOf(sub, calc);
   // 설정에서 더한 방법은 하는 일(기본 방법)과 같게 견적 줄을 만든다(대표 2026-12-10)
   const damages = damages0.map((d) => ({ ...d, method: baseMethod(d.method) }));
@@ -166,7 +166,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     const won = paintWon(g, grade, t)!;
     const lines: LineDraft[] = [{ ...base, damageId: d.id, category: c, laborCode: `PNT-${g}`, name: nm, laborWon: part ? pctOf(won, calc.spotPct) : won }];
     // 도장 재료비(도료·부자재)는 공임과 따로 적는다(보험 견적 관행). 부분도색은 부분도색 비율
-    if (t[`MAT-${g}`] != null) {
+    if (builtin.material && t[`MAT-${g}`] != null) {
       const mat = gradeWon(t[`MAT-${g}`], grade, t);
       lines.push({ ...base, damageId: d.id, category: c, laborCode: `MAT-${g}`, name: `${name} 도장 재료비`, laborWon: part ? pctOf(mat, calc.spotPct) : mat });
     }
@@ -191,7 +191,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     if (small && (d.method === "partial" || d.method === "paint")) {
       // 작은 부품 도장: 그 부품 도장 + 떼었다 붙이기(가니시·몰딩류). 스포일러는 떼라고 했을 때만
       push(paint(d));
-      if (small === "molding" || d.withDetach) push(detach(d));
+      if ((small === "molding" && builtin.smallDetach) || d.withDetach) push(detach(d));
     } else if (small && d.method === "replace") {
       // 작은 부품 교체(트림·스키드플레이트 등): 부품 + 탈부착만, 큰 판 교환·도장은 하지 않는다
       push(detach(d));
@@ -207,7 +207,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
       if (!NO_PAINT.has(g)) push(paint(d));
       if (d.withDetach) push(detach(d));
     } else if (d.method === "replace") {
-      push(labor(d, "detach", `RR-${g}`, `${name} 탈부착(교환)`));
+      if (builtin.replaceDetach) push(labor(d, "detach", `RR-${g}`, `${name} 탈부착(교환)`));
       out.push({ ...base, damageId: d.id, category: "part", laborCode: null, name: `${GROUP_LABEL[g]} 부품(${name})`, partCode: partCodeFromPref(partsPref) });
       if (!NO_PAINT.has(g) && !noPaint(d)) push(paint(d));
     } else if (d.method === "detach") push(detach(d));
@@ -293,6 +293,23 @@ function itemDetachesPart(it: RuleItem, part: string) {
 }
 /** 좌우 부위의 쪽(l·r). 가운데 부위는 없음 */
 const sideOf = (part: string) => (/^[lr]_/.test(part) ? [part[0]] : []);
+/**
+ * 앱 기본 규칙(대표 2026-12-16 "앱에 박힌 것도 기본 항목으로"): 견적 자동 규칙 표에 '앱 기본' 줄로 보이고 켜고 끈다.
+ * smallDetach: 작은 부품(가니시·몰딩) 도장 → 그 부품 탈부착, replaceDetach: 판 교환 → 탈부착(교환), material: 일반 견적 도장 → 도장 재료비 줄
+ */
+export type BuiltinRules = { smallDetach: boolean; replaceDetach: boolean; material: boolean };
+export const DEFAULT_BUILTIN: BuiltinRules = { smallDetach: true, replaceDetach: true, material: true };
+export const BUILTIN_RULES: { key: keyof BuiltinRules; paint: string; when: string; adds: string }[] = [
+  { key: "smallDetach", paint: "작은 부품(가니시·몰딩)", when: "도장", adds: "그 부품 탈부착" },
+  { key: "replaceDetach", paint: "판(범퍼·도어·후드 등)", when: "교환", adds: "그 판 탈부착(교환)" },
+  { key: "material", paint: "판", when: "도장(일반 견적, 업체 단가표 견적은 재료비 포함이라 없음)", adds: "도장 재료비 줄 따로" },
+];
+/** 진단에서 직접 고르는 것(끄는 단추 없이 보기만) */
+export const BUILTIN_FIXED: { paint: string; when: string; adds: string }[] = [
+  { paint: "진단 줄", when: "'탈부착 함께' 체크", adds: "그 부위 탈부착·재조립" },
+  { paint: "진단 줄", when: "'보정' 체크", adds: "센서·카메라 보정" },
+  { paint: "진단 줄", when: "'안쪽(내판)' 체크", adds: "안쪽(내판) 도장" },
+];
 /** 탈부착 세트 공임 코드(공임 기준표 '탈부착(세트)', 대표 2026-12-16): 고정 금액 */
 export const isSetCode = (code: string) => code.startsWith("SET-");
 /** 차종 이름에 낱말이 들어 있나(띄어쓰기·대소문자 무시) */

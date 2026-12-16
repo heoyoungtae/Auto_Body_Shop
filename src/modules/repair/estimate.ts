@@ -33,7 +33,7 @@ import { loadDetachRules } from "./detach-rules";
 /** 견적 자동 규칙 인자. model = 그 차 차종 이름(규칙의 차종 낱말 조건, 대표 2026-12-16 "포터만") */
 async function autoArgs(db: Db, model: string | null = null) {
   const [d, b] = await Promise.all([loadDetachRules(db), loadBasis(db)]);
-  return [d.rules, b.calc, d.pairOnce, b, model] as const;
+  return [d.rules, b.calc, d.pairOnce, b, model, d.builtin] as const;
 }
 async function modelOfRo(db: Db, vehicleId: string) {
   const [v] = await db.select({ model: vehicle.model }).from(vehicle).where(eq(vehicle.id, vehicleId));
@@ -871,8 +871,8 @@ export async function autoLineDiff(db: Db, e: { id: string; repairOrderId: strin
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, r.id)).orderBy(asc(roDamage.seq));
   const rc = await rateContext(db, r.id, now, e.origin);
-  const [rules, calc, pairOnce, cats, model] = await autoArgs(db, await modelOfRo(db, r.vehicleId));
-  const build = (rs: DetachRule[]) => buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, rs, calc, pairOnce, cats, model).filter((l) => l.category !== "part");
+  const [rules, calc, pairOnce, cats, model, builtin] = await autoArgs(db, await modelOfRo(db, r.vehicleId));
+  const build = (rs: DetachRule[]) => buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, rs, calc, pairOnce, cats, model, builtin).filter((l) => l.category !== "part");
   const key = (l: { damageId: string | null; laborCode: string | null; name: string }) => `${l.damageId}|${lineKeyOf(l)}`;
   // 같은 번호에 같은 이름 줄이면 공임 항목(코드)이 달라도 같은 줄로 본다(대표 2026-12-09: 규칙이 넣은 '앞범퍼 탈부착·재조립'을
   // ✎로 고치며 공임 항목이 바뀌자 '없음'과 '＋규칙으로'가 함께 떴다)

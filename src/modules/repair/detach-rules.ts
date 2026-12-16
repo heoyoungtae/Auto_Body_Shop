@@ -9,7 +9,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { isPart, partLabel } from "./body-map";
-import { DEFAULT_DETACH_RULES, isLineCategory, isRuleWhen, lineKeyOf, RULE_WHEN, whenOf, type DetachRule, type RuleItem, type RuleWhen } from "./estimate-rules";
+import { DEFAULT_BUILTIN, DEFAULT_DETACH_RULES, isLineCategory, isRuleWhen, lineKeyOf, RULE_WHEN, whenOf, type BuiltinRules, type DetachRule, type RuleItem, type RuleWhen } from "./estimate-rules";
 
 export const DETACH_RULES_KEY = "estimate.also_detach";
 export const DETACH_RULE_MAX = 60;
@@ -63,12 +63,32 @@ export function cleanItems(raw: unknown): RuleItem[] {
   return out.slice(0, 10);
 }
 
-export async function loadDetachRules(db: Db): Promise<{ rules: DetachRule[]; saved: boolean; pairOnce: boolean }> {
+export async function loadDetachRules(db: Db): Promise<{ rules: DetachRule[]; saved: boolean; pairOnce: boolean; builtin: BuiltinRules }> {
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, DETACH_RULES_KEY));
   const [po] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, PAIR_ONCE_KEY));
+  const [bi] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, BUILTIN_KEY));
   const pairOnce = (po?.data as { on?: unknown } | undefined)?.on !== false;
+  const builtin = cleanBuiltin(bi?.data);
   const rules = cleanRules(c?.data);
-  return rules ? { rules, saved: true, pairOnce } : { rules: DEFAULT_DETACH_RULES, saved: false, pairOnce };
+  return rules ? { rules, saved: true, pairOnce, builtin } : { rules: DEFAULT_DETACH_RULES, saved: false, pairOnce, builtin };
+}
+
+/** 앱 기본 규칙 켜고 끄기(대표 2026-12-16 "앱에 박힌 것도 기본 항목으로"). 처음 값은 모두 켬 */
+export const BUILTIN_KEY = "estimate.builtin_rules";
+export function cleanBuiltin(raw: unknown): BuiltinRules {
+  const d = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return { smallDetach: d.smallDetach !== false, replaceDetach: d.replaceDetach !== false, material: d.material !== false };
+}
+export async function toggleBuiltin(db: Db, actor: Actor, key: string) {
+  mustEdit(actor);
+  if (!(key in DEFAULT_BUILTIN)) throw new UserError("없는 앱 기본 규칙입니다");
+  const { builtin: before } = await loadDetachRules(db);
+  const k = key as keyof BuiltinRules;
+  const data = { ...before, [k]: !before[k] };
+  const now = new Date();
+  await db.insert(appConfig).values({ key: BUILTIN_KEY, data, updatedBy: actor.id, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: actor.id, updatedAt: now } });
+  await writeAudit(db, { actorId: actor.id, action: "estimate.detach_rules", entityType: "app_config", entityId: BUILTIN_KEY, before, after: data });
+  return data[k];
 }
 
 /** 좌우 램프(헤드램프·리어램프) 탈부착은 한쪽이든 양쪽이든 한 줄·한 값(대표 2026-12-04, 처음 값 켜짐) */
@@ -170,8 +190,55 @@ export async function removeDetachRule(db: Db, actor: Actor, id: string) {
 
 export async function resetDetachRules(db: Db, actor: Actor) {
   mustEdit(actor);
-  const { rules: before } = await loadDetachRules(db);
+  const { rules: before, builtin } = await loadDetachRules(db);
   await put(db, actor, before, DEFAULT_DETACH_RULES, "처음 규칙으로 되돌림");
+  if (JSON.stringify(builtin) !== JSON.stringify(DEFAULT_BUILTIN)) {
+    const now = new Date();
+    await db.insert(appConfig).values({ key: BUILTIN_KEY, data: DEFAULT_BUILTIN, updatedBy: actor.id, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data: DEFAULT_BUILTIN, updatedBy: actor.id, updatedAt: now } });
+    await writeAudit(db, { actorId: actor.id, action: "estimate.detach_rules", entityType: "app_config", entityId: BUILTIN_KEY, before: builtin, after: DEFAULT_BUILTIN });
+  }
+}
+
+// ── 처음 값과 견주기(대표 2026-12-16 "처음 규칙으로 되돌리기도 각 규칙에, 현재 설정과 기본설정을 보여주고 확인받아야") ──
+/** 규칙 하나의 뜻(켬·부분 도장 포함)을 견줄 글 */
+export const ruleFull = (r: DetachRule) => `${r.on ? "" : "(꺼짐) "}${ruleText(r)}${r.spot ? "" : " · 부분 도장 땐 안 넣음"}${r.rate ? " · 업체 견적만" : ""}`;
+const sameRule = (a: DetachRule, b: DetachRule) => ruleFull(a) === ruleFull(b) && JSON.stringify((a.items ?? []).map((i) => [i.code, i.name, i.won])) === JSON.stringify((b.items ?? []).map((i) => [i.code, i.name, i.won]));
+/** 처음 규칙 하나: 지금과 다른가(지웠으면 missing) */
+export function defaultState(rules: DetachRule[], id: string): "same" | "changed" | "missing" | null {
+  const d = DEFAULT_DETACH_RULES.find((x) => x.id === id);
+  if (!d) return null;
+  const c = rules.find((x) => x.id === id);
+  return !c ? "missing" : sameRule(c, d) ? "same" : "changed";
+}
+export type ResetRow = { what: string; now: string; first: string; kind: "same" | "changed" | "add" | "drop" };
+/** 되돌리면 무엇이 바뀌나(id 하나 또는 'all') */
+export function resetPreview(rules: DetachRule[], builtin: BuiltinRules, id: string, builtinNames: Record<keyof BuiltinRules, string>): ResetRow[] {
+  const rows: ResetRow[] = [];
+  const one = (d: DetachRule) => {
+    const c = rules.find((x) => x.id === d.id);
+    rows.push({ what: partLabel(d.paint), now: c ? ruleFull(c) : "(없음 — 지웠음)", first: ruleFull(d), kind: !c ? "add" : sameRule(c, d) ? "same" : "changed" });
+  };
+  if (id !== "all") {
+    const d = DEFAULT_DETACH_RULES.find((x) => x.id === id);
+    if (d) one(d);
+    return rows;
+  }
+  for (const d of DEFAULT_DETACH_RULES) one(d);
+  for (const c of rules) if (!DEFAULT_DETACH_RULES.some((d) => d.id === c.id)) rows.push({ what: partLabel(c.paint), now: ruleFull(c), first: "(없음 — 빠짐)", kind: "drop" });
+  for (const k of Object.keys(DEFAULT_BUILTIN) as (keyof BuiltinRules)[]) rows.push({ what: `앱 기본: ${builtinNames[k]}`, now: builtin[k] ? "켬" : "끔", first: DEFAULT_BUILTIN[k] ? "켬" : "끔", kind: builtin[k] === DEFAULT_BUILTIN[k] ? "same" : "changed" });
+  return rows;
+}
+/** 처음 규칙 하나만 처음 값으로(지웠으면 다시 넣음) */
+export async function resetOneRule(db: Db, actor: Actor, id: string) {
+  mustEdit(actor);
+  const d = DEFAULT_DETACH_RULES.find((x) => x.id === id);
+  if (!d) throw new UserError("처음 규칙이 아닙니다(직접 더한 규칙은 처음 값이 없습니다)");
+  const { rules: before } = await loadDetachRules(db);
+  const has = before.some((x) => x.id === id);
+  if (!has && before.length >= DETACH_RULE_MAX) throw new UserError(`규칙은 ${DETACH_RULE_MAX}개까지 둡니다`);
+  const next = has ? before.map((x) => (x.id === id ? d : x)) : [...before, d];
+  await put(db, actor, before, next, `처음 값으로: ${ruleText(d)}`);
+  return d;
 }
 
 /** 한꺼번에 바꾸기(설정 › 견적 기준 엑셀 올리기). 줄마다 검사한다 */

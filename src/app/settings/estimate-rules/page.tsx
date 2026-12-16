@@ -4,25 +4,25 @@ import { can } from "@/modules/auth/permissions";
 import { BODY_PARTS, partLabel } from "@/modules/repair/body-map";
 import { inArray } from "drizzle-orm";
 import { appUser, customer } from "@/db/schema";
-import { DETACH_RULE_MAX, loadDetachRules, loadRuleRequests, PICK_ITEM_CODES, whenText } from "@/modules/repair/detach-rules";
+import { defaultState, DETACH_RULE_MAX, loadDetachRules, loadRuleRequests, PICK_ITEM_CODES, resetPreview, whenText } from "@/modules/repair/detach-rules";
 import { laborCatalog } from "@/modules/repair/labor-store";
 import { lineNameOf } from "@/modules/repair/labor";
 import { seoulDateTime } from "@/modules/platform/time";
-import { RULE_WHEN, whenOf } from "@/modules/repair/estimate-rules";
+import { BUILTIN_FIXED, BUILTIN_RULES, DEFAULT_DETACH_RULES, RULE_WHEN, whenOf } from "@/modules/repair/estimate-rules";
 import { CheckGroup, PartPairPick, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
-import { decideRuleAction, detachRuleOpAction, pairOnceAction, saveDetachRuleAction } from "./actions";
+import { builtinAction, decideRuleAction, detachRuleOpAction, pairOnceAction, saveDetachRuleAction } from "./actions";
 
 /** 견적 자동 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"): 진단 → 견적 줄을 만들 때 쓰는 규칙을 보고 고친다. 지금은 '작업할 때 함께 떼는 부품'(규칙마다 판금+도장·도장만·교환·탈부착만 중 고름) */
-export default async function EstimateRulesPage({ searchParams }: { searchParams: Promise<{ edit?: string; error?: string; notice?: string }> }) {
-  const { edit, error, notice } = await searchParams;
+export default async function EstimateRulesPage({ searchParams }: { searchParams: Promise<{ edit?: string; reset?: string; error?: string; notice?: string }> }) {
+  const { edit, reset, error, notice } = await searchParams;
   const user = await requireUser();
   const canEdit = can(user, "settings.edit");
   const db = await getDb();
-  const [{ rules, saved, pairOnce }, reqs, catalog] = await Promise.all([loadDetachRules(db), loadRuleRequests(db), laborCatalog(db)]);
+  const [{ rules, saved, pairOnce, builtin }, reqs, catalog] = await Promise.all([loadDetachRules(db), loadRuleRequests(db), laborCatalog(db)]);
   // 함께 넣는 세트·작은 부품(공임 기준표 항목, 대표 2026-12-16 "세트로 설정에")
   const pickOpts = PICK_ITEM_CODES.map((code) => catalog.find((d) => d.code === code)).filter((d): d is NonNullable<typeof d> => !!d).map((d) => ({ value: d.code, label: `${lineNameOf(d)}${d.kind === "price" ? ` ${d.value.toLocaleString("ko-KR")}원` : ""}` }));
   // 업체 규칙·요청한 사람 이름
@@ -40,6 +40,12 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
     .map((b) => ({ key: b.id.slice(2), label: b.label.replace(/^왼쪽\s*/, ""), l: b.id, r: `r_${b.id.slice(2)}` }))
     .sort((a, b) => (PAIR_FIRST.indexOf(a.key) + 1 || 99) - (PAIR_FIRST.indexOf(b.key) + 1 || 99));
   const ICON = "inline-flex size-8 items-center justify-center rounded-md hover:bg-[var(--accent-soft)]";
+  // 처음 값으로 되돌리기(대표 2026-12-16 "각 규칙에, 현재 설정과 기본설정을 보여주고 확인받아야"): 바로 바꾸지 않고 견준 표를 보인 뒤 한 번 더 누름
+  const builtinNames = Object.fromEntries(BUILTIN_RULES.map((b) => [b.key, `${b.paint} ${b.when} → ${b.adds}`])) as Record<(typeof BUILTIN_RULES)[number]["key"], string>;
+  const resetId = canEdit && reset && (reset === "all" || DEFAULT_DETACH_RULES.some((d) => d.id === reset)) ? reset : null;
+  const resetRows = resetId ? resetPreview(rules, builtin, resetId, builtinNames) : [];
+  const missingDefaults = saved ? DEFAULT_DETACH_RULES.filter((d) => defaultState(rules, d.id) === "missing") : [];
+  const KIND = { same: "그대로", changed: "바뀜", add: "다시 넣음", drop: "빠짐" } as const;
   const listTitle = `작업할 때 함께 떼는 부품 ${rules.filter((r) => r.on).length}/${rules.length}`;
   return (
     <>
@@ -89,6 +95,11 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                             <Link href={`/settings/estimate-rules?edit=${r.id}#edit`} aria-label="고치기" data-tip="고치기" className={ICON}>
                               ✎
                             </Link>
+                            {saved && defaultState(rules, r.id) === "changed" && (
+                              <Link href={`/settings/estimate-rules?reset=${r.id}#reset`} aria-label="처음 값으로" data-tip="처음 값으로(지금과 견줘 보고 되돌림)" className={ICON}>
+                                ↺
+                              </Link>
+                            )}
                             <button type="submit" name="op" value="toggle" aria-label={r.on ? "끄기" : "켜기"} data-tip={r.on ? "끄기(지우지 않고 잠시 쓰지 않음)" : "다시 켜기"} className={`${ICON} ${r.on ? "text-[var(--ok)]" : "text-[var(--muted)]"}`}>
                               {r.on ? "●" : "○"}
                             </button>
@@ -100,11 +111,60 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                       )}
                     </tr>
                   ))}
+                  {/* 앱 기본(대표 2026-12-16 "앱에 박혀 있으면 무엇이 작동하는지 모르고 또 중복될 수 있다"): 견적에 저절로 들어가는 것은 모두 이 표에 보인다 */}
+                  {BUILTIN_RULES.map((b) => (
+                    <tr key={b.key} className={builtin[b.key] ? "" : "text-[var(--muted)]"}>
+                      <td className="py-1.5 pr-3 font-medium whitespace-nowrap">
+                        <span className="mr-1 rounded border border-[var(--line)] px-1 text-xs font-normal text-[var(--muted)]">앱 기본</span>
+                        {b.paint}
+                        {!builtin[b.key] && <span className="ml-1 rounded border border-[var(--line)] px-1 text-xs font-normal">꺼짐</span>}
+                      </td>
+                      <td className="py-1.5 pr-3">{b.when}</td>
+                      <td className="py-1.5 pr-3">{b.adds}</td>
+                      {canEdit && (
+                        <td className="py-1.5 text-right whitespace-nowrap">
+                          <form action={builtinAction} className="inline-flex items-center justify-end gap-0.5">
+                            <input type="hidden" name="key" value={b.key} />
+                            <button type="submit" aria-label={builtin[b.key] ? "끄기" : "켜기"} data-tip={builtin[b.key] ? "끄기" : "다시 켜기"} className={`${ICON} ${builtin[b.key] ? "text-[var(--ok)]" : "text-[var(--muted)]"}`}>
+                              {builtin[b.key] ? "●" : "○"}
+                            </button>
+                          </form>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                  {BUILTIN_FIXED.map((b) => (
+                    <tr key={b.when}>
+                      <td className="py-1.5 pr-3 font-medium whitespace-nowrap">
+                        <span className="mr-1 rounded border border-[var(--line)] px-1 text-xs font-normal text-[var(--muted)]">앱 기본</span>
+                        {b.paint}
+                      </td>
+                      <td className="py-1.5 pr-3">{b.when}</td>
+                      <td className="py-1.5 pr-3">
+                        {b.adds}
+                        <span className="ml-1 text-xs text-[var(--muted)]">(진단에서 고름)</span>
+                      </td>
+                      {canEdit && <td />}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
           ) : (
             <p className="text-sm text-[var(--muted)]">규칙이 없습니다. 도장할 때 탈부착 줄이 저절로 들어가지 않습니다.</p>
+          )}
+          {canEdit && missingDefaults.length > 0 && (
+            <div className="mt-3 border-t border-[var(--line)] pt-2 text-sm">
+              <span className="text-[var(--muted)]">지운 처음 규칙: </span>
+              {missingDefaults.map((d, i) => (
+                <span key={d.id}>
+                  {i > 0 && ", "}
+                  <Link href={`/settings/estimate-rules?reset=${d.id}#reset`} className="text-[var(--accent)] hover:underline">
+                    {partLabel(d.paint)}
+                  </Link>
+                </span>
+              ))}
+            </div>
           )}
           {canEdit && (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -114,11 +174,9 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                 </Link>
               )}
               {saved && (
-                <form action={detachRuleOpAction}>
-                  <SubmitButton variant="secondary" name="op" value="reset">
-                    처음 규칙으로 되돌리기
-                  </SubmitButton>
-                </form>
+                <Link href="/settings/estimate-rules?reset=all#reset" className={buttonClass("secondary")}>
+                  처음 규칙으로 되돌리기
+                </Link>
               )}
             </div>
           )}
@@ -166,6 +224,44 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
             </Card>
           </div>
         )}
+        {resetId && (
+          <div id="reset" className="scroll-mt-20 xl:col-span-2">
+            <Card title={resetId === "all" ? "처음 규칙으로 되돌리기: 지금과 견주기" : "처음 값으로 되돌리기: 지금과 견주기"} help={{ kind: "panel", id: "set.detachRules" }}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
+                      <th className="py-1.5 pr-3 font-medium">규칙</th>
+                      <th className="py-1.5 pr-3 font-medium">지금 설정</th>
+                      <th className="py-1.5 pr-3 font-medium">처음 값</th>
+                      <th className="py-1.5 font-medium">되돌리면</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--line)]">
+                    {resetRows.map((x, i) => (
+                      <tr key={i} className={x.kind === "same" ? "text-[var(--muted)]" : ""}>
+                        <td className="py-1.5 pr-3 font-medium whitespace-nowrap">{x.what}</td>
+                        <td className="py-1.5 pr-3">{x.now}</td>
+                        <td className="py-1.5 pr-3">{x.first}</td>
+                        <td className={`py-1.5 whitespace-nowrap ${x.kind === "drop" ? "text-[var(--danger)]" : x.kind === "same" ? "" : "font-medium text-[var(--accent)]"}`}>{KIND[x.kind]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <form action={detachRuleOpAction} className="mt-3 flex flex-wrap items-center gap-2">
+                <input type="hidden" name="id" value={resetId} />
+                <SubmitButton name="op" value={resetId === "all" ? "reset" : "reset1"}>
+                  {resetId === "all" ? "모두 처음 값으로 되돌리기" : "이 규칙 처음 값으로 되돌리기"}
+                </SubmitButton>
+                <Link href="/settings/estimate-rules" className={buttonClass("secondary")}>
+                  닫기
+                </Link>
+                {resetId === "all" && resetRows.some((x) => x.kind === "drop") && <span className="text-xs text-[var(--danger)]">&lsquo;빠짐&rsquo; 줄은 직접 더한 규칙이라 처음 값에 없어 지워집니다.</span>}
+              </form>
+            </Card>
+          </div>
+        )}
         <div id="edit" className={editing ? "xl:col-span-2" : undefined}>
           {editing ? (
             <Card title={cur ? "규칙 고치기" : "규칙 더하기"} help={{ kind: "panel", id: "set.detachRules" }}>
@@ -201,6 +297,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
               <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--muted)]">
                 <li>진단에서 그 부위의 수리 방법이 규칙에서 고른 작업(판금+도장·도장만·교환·탈부착만)이면, 견적을 만들 때 함께 떼는 부위의 &lsquo;탈부착·재조립&rsquo; 줄이 저절로 들어갑니다.</li>
                 <li>이미 그 부위를 떼는 줄이 있으면(탈부착 함께·탈부착 번호·교환) 한 번만 넣습니다.</li>
+                <li>&lsquo;앱 기본&rsquo; 줄도 이 표에 있습니다. 견적에 저절로 들어가는 것은 이 표가 전부입니다.</li>
                 <li>세트(캐치+트림 등)를 고르면 그 번호에 세트 한 줄이 들어갑니다. 차종을 적은 규칙은 그 차종에만 씁니다.</li>
                 <li>금액은 공임 기준표(업체 고객은 업체 단가표)의 &lsquo;탈부착(도장할 때)&rsquo; 단가입니다.</li>
                 <li>필요 없는 차는 견적에서 그 줄을 지우면 됩니다. 규칙을 바꾸면 다음에 만드는 견적부터 씁니다.</li>

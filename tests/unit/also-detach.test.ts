@@ -1,8 +1,8 @@
 // 도장할 때 함께 떼는 부품 자동 줄(대표 2026-12-04)
 import { describe, expect, it } from "vitest";
 import { defaultLaborTable } from "@/modules/repair/labor";
-import { alsoDetach, buildLines, DEFAULT_DETACH_RULES } from "@/modules/repair/estimate-rules";
-import { cleanRules, checkRule, checkWhen, ruleText } from "@/modules/repair/detach-rules";
+import { alsoDetach, buildLines, DEFAULT_BUILTIN, DEFAULT_DETACH_RULES } from "@/modules/repair/estimate-rules";
+import { cleanRules, checkRule, checkWhen, defaultState, resetPreview, ruleText } from "@/modules/repair/detach-rules";
 import { lineDamageNotices, lineDamageIssues } from "@/modules/repair/line-damage";
 import { NO_RATE_NOTE, techbaySeed } from "@/modules/repair/partner-rate-rules";
 
@@ -139,5 +139,38 @@ describe("탈부착 세트·차종 규칙·교환 중복", () => {
     const r = cleanRules({ rules: [{ id: "a", paint: "f_bumper", detach: ["l_headlamp"], models: [" 포터 ", "", "포터"] }] })!;
     expect(r[0].models).toEqual(["포터"]);
     expect(ruleText(r[0])).toBe("[포터만] 앞범퍼 판금 있음·도장만·교환+도장 → 운전석 헤드램프 탈부착");
+  });
+});
+
+describe("앱 기본 규칙 켜고 끄기(대표 2026-12-16)", () => {
+  const b = (x: Partial<typeof DEFAULT_BUILTIN>) => ({ ...DEFAULT_BUILTIN, ...x });
+  const codes = (ds: ReturnType<typeof dm>[], x: Partial<typeof DEFAULT_BUILTIN>) => buildLines(ds, t, "solid", "general", null, null, [], undefined, true, undefined, null, b(x)).map((l) => l.laborCode ?? "부품");
+  it("처음 값은 모두 켬(예전과 같음)", () => {
+    expect(codes([dm("1", "hood", "replace")], {})).toEqual(["RR-hood", "부품", "PNT-hood", "MAT-hood"]);
+    expect(codes([dm("1", "trunk", "paint", { subPart: "트렁크 가니시" })], {})).toEqual(["PNT-molding", "RI-molding"]);
+  });
+  it("끄면 그 줄만 빠진다", () => {
+    expect(codes([dm("1", "hood", "replace")], { replaceDetach: false, material: false })).toEqual(["부품", "PNT-hood"]);
+    expect(codes([dm("1", "trunk", "paint", { subPart: "트렁크 가니시" })], { smallDetach: false })).toEqual(["PNT-molding"]);
+  });
+});
+
+describe("처음 값과 견주기(대표 2026-12-16)", () => {
+  const names = { smallDetach: "작은 부품", replaceDetach: "교환", material: "재료비" };
+  it("바꾼 규칙·지운 규칙·직접 더한 규칙·앱 기본을 보인다", () => {
+    const d4 = DEFAULT_DETACH_RULES.find((r) => r.id === "d4")!;
+    const rules = [...DEFAULT_DETACH_RULES.filter((r) => r.id !== "d4" && r.id !== "d6"), { ...d4, detach: ["r_taillamp"] }, { id: "rx", paint: "f_bumper", detach: [], spot: true, on: true, items: [{ code: null, name: "앞범퍼 탈부착", cat: "detach" as const, won: 0 }] }];
+    expect(defaultState(rules, "d4")).toBe("changed");
+    expect(defaultState(rules, "d6")).toBe("missing");
+    expect(defaultState(rules, "d1")).toBe("same");
+    expect(defaultState(rules, "rx")).toBe(null);
+    const rows = resetPreview(rules, { ...DEFAULT_BUILTIN, material: false }, "all", names);
+    expect(rows.filter((r) => r.kind !== "same").map((r) => [r.what, r.kind])).toEqual([
+      ["조수석 뒤펜더(쿼터)", "changed"],
+      ["운전석 앞도어", "add"],
+      ["앞범퍼", "drop"],
+      ["앱 기본: 재료비", "changed"],
+    ]);
+    expect(resetPreview(rules, DEFAULT_BUILTIN, "d4", names)).toHaveLength(1);
   });
 });
