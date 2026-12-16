@@ -223,7 +223,7 @@ export default async function TradeReportPage({
                 <thead className="text-left text-xs text-[var(--muted)]">
                   <tr>
                     <th className="w-8 py-1 pr-1">
-                      <input type="checkbox" data-trade-all="" defaultChecked aria-label="품명 모두 고르기" className="size-4 accent-[var(--accent)]" />
+                      <input type="checkbox" data-assist="grid" data-trade-all="" defaultChecked aria-label="품명 모두 고르기" className="size-4 accent-[var(--accent)]" />
                     </th>
                     <th className="py-1 pr-2 font-medium">업체 품명</th>
                     {head("trd.item", "우리 품목")}
@@ -238,7 +238,7 @@ export default async function TradeReportPage({
                   {pv.items.map((r, i) => (
                     <tr key={r.key} className="border-t border-[var(--line)] align-middle has-[input[data-trade-item]:not(:checked)]:opacity-50">
                       <td className="py-1 pr-1">
-                        <input type="checkbox" name={`on${i}`} value="1" data-trade-item={r.key} defaultChecked aria-label={`${r.name} 넣기`} className="size-4 accent-[var(--accent)]" />
+                        <input type="checkbox" data-assist="grid" name={`on${i}`} value="1" data-trade-item={r.key} defaultChecked aria-label={`${r.name} 넣기`} className="size-4 accent-[var(--accent)]" />
                       </td>
                       <td className="py-1 pr-2">
                         <input type="hidden" name={`k${i}`} value={r.key} />
