@@ -69,8 +69,11 @@ export async function loadDetachRules(db: Db): Promise<{ rules: DetachRule[]; sa
   const [bi] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, BUILTIN_KEY));
   const pairOnce = (po?.data as { on?: unknown } | undefined)?.on !== false;
   const builtin = cleanBuiltin(bi?.data);
-  const rules = cleanRules(c?.data);
-  return rules ? { rules, saved: true, pairOnce, builtin } : { rules: DEFAULT_DETACH_RULES, saved: false, pairOnce, builtin };
+  const saved = cleanRules(c?.data);
+  if (!saved) return { rules: DEFAULT_DETACH_RULES, saved: false, pairOnce, builtin };
+  // 처음 규칙은 지우지 않는다(대표 2026-12-16 "기본 항목은 삭제가 없어야"): 예전에 지운 것은 꺼진 채로 다시 보인다
+  const rules = [...saved, ...DEFAULT_DETACH_RULES.filter((d) => !saved.some((x) => x.id === d.id)).map((d) => ({ ...d, on: false }))];
+  return { rules, saved: true, pairOnce, builtin };
 }
 
 /** 앱 기본 규칙 켜고 끄기(대표 2026-12-16 "앱에 박힌 것도 기본 항목으로"). 처음 값은 모두 켬 */
@@ -179,11 +182,15 @@ export async function toggleDetachRule(db: Db, actor: Actor, id: string) {
   return { ...r, on: !r.on };
 }
 
+/** 앱이 처음 넣어 둔 규칙인가(지우기 없음, 끄기·처음 값으로만) */
+export const isDefaultRule = (id: string) => DEFAULT_DETACH_RULES.some((d) => d.id === id);
+
 export async function removeDetachRule(db: Db, actor: Actor, id: string) {
   mustEdit(actor);
   const { rules: before } = await loadDetachRules(db);
   const r = before.find((x) => x.id === id);
   if (!r) throw new UserError("없는 규칙입니다");
+  if (isDefaultRule(id)) throw new UserError("처음 규칙은 지우지 않습니다. 쓰지 않으려면 끄세요(●)");
   await put(db, actor, before, before.filter((x) => x.id !== id), `지움: ${ruleText(r)}`);
   return r;
 }

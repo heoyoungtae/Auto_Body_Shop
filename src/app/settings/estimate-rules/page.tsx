@@ -4,7 +4,7 @@ import { can } from "@/modules/auth/permissions";
 import { BODY_PARTS, partLabel } from "@/modules/repair/body-map";
 import { inArray } from "drizzle-orm";
 import { appUser, customer } from "@/db/schema";
-import { defaultState, DETACH_RULE_MAX, loadDetachRules, loadRuleRequests, PICK_ITEM_CODES, resetPreview, whenText } from "@/modules/repair/detach-rules";
+import { defaultState, DETACH_RULE_MAX, isDefaultRule, loadDetachRules, loadRuleRequests, PICK_ITEM_CODES, resetPreview, whenText } from "@/modules/repair/detach-rules";
 import { laborCatalog } from "@/modules/repair/labor-store";
 import { lineNameOf } from "@/modules/repair/labor";
 import { seoulDateTime } from "@/modules/platform/time";
@@ -44,7 +44,6 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
   const builtinNames = Object.fromEntries(BUILTIN_RULES.map((b) => [b.key, `${b.paint} ${b.when} → ${b.adds}`])) as Record<(typeof BUILTIN_RULES)[number]["key"], string>;
   const resetId = canEdit && reset && (reset === "all" || DEFAULT_DETACH_RULES.some((d) => d.id === reset)) ? reset : null;
   const resetRows = resetId ? resetPreview(rules, builtin, resetId, builtinNames) : [];
-  const missingDefaults = saved ? DEFAULT_DETACH_RULES.filter((d) => defaultState(rules, d.id) === "missing") : [];
   const KIND = { same: "그대로", changed: "바뀜", add: "다시 넣음", drop: "빠짐" } as const;
   const listTitle = `작업할 때 함께 떼는 부품 ${rules.filter((r) => r.on).length}/${rules.length}`;
   return (
@@ -103,9 +102,14 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                             <button type="submit" name="op" value="toggle" aria-label={r.on ? "끄기" : "켜기"} data-tip={r.on ? "끄기(지우지 않고 잠시 쓰지 않음)" : "다시 켜기"} className={`${ICON} ${r.on ? "text-[var(--ok)]" : "text-[var(--muted)]"}`}>
                               {r.on ? "●" : "○"}
                             </button>
-                            <button type="submit" name="op" value="remove" aria-label="지우기" data-tip="지우기" className={`${ICON} text-[var(--danger)]`}>
-                              ✕
-                            </button>
+                            {/* 처음 규칙은 지우기 없음(대표 2026-12-16 "기본 항목은 삭제가 없어야"), 끄기·처음 값으로만 */}
+                            {isDefaultRule(r.id) ? (
+                              <span aria-hidden className={ICON} />
+                            ) : (
+                              <button type="submit" name="op" value="remove" aria-label="지우기" data-tip="지우기" className={`${ICON} text-[var(--danger)]`}>
+                                ✕
+                              </button>
+                            )}
                           </form>
                         </td>
                       )}
@@ -152,19 +156,6 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
             </div>
           ) : (
             <p className="text-sm text-[var(--muted)]">규칙이 없습니다. 도장할 때 탈부착 줄이 저절로 들어가지 않습니다.</p>
-          )}
-          {canEdit && missingDefaults.length > 0 && (
-            <div className="mt-3 border-t border-[var(--line)] pt-2 text-sm">
-              <span className="text-[var(--muted)]">지운 처음 규칙: </span>
-              {missingDefaults.map((d, i) => (
-                <span key={d.id}>
-                  {i > 0 && ", "}
-                  <Link href={`/settings/estimate-rules?reset=${d.id}#reset`} className="text-[var(--accent)] hover:underline">
-                    {partLabel(d.paint)}
-                  </Link>
-                </span>
-              ))}
-            </div>
           )}
           {canEdit && (
             <div className="mt-3 flex flex-wrap gap-2">

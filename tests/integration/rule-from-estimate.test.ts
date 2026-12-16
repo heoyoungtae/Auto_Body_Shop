@@ -10,8 +10,8 @@ import { createConsultation } from "@/modules/customer/service";
 import { DIRECTION_SLOTS } from "@/modules/repair/rules";
 import { addPhoto, confirmDiagnosis, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
 import { autoLineDiff, createEstimate, removeLine, ruleHistory, saveLine } from "@/modules/repair/estimate";
-import { addDraftRules, decideRuleRequest, dropRuleTarget, loadDetachRules, loadRuleRequests, requestRule } from "@/modules/repair/detach-rules";
-import { lineKeyOf } from "@/modules/repair/estimate-rules";
+import { addDraftRules, decideRuleRequest, dropRuleTarget, loadDetachRules, removeDetachRule, replaceDetachRules, toggleDetachRule, loadRuleRequests, requestRule } from "@/modules/repair/detach-rules";
+import { DEFAULT_DETACH_RULES, lineKeyOf } from "@/modules/repair/estimate-rules";
 import { TINY_PNG, TINY_WEBP } from "../fixtures/tiny-images";
 import { seedShop, testDb } from "./db";
 
@@ -86,5 +86,14 @@ describe("견적에서 바로 규칙으로", () => {
     expect(await decideRuleRequest(db, owner(), reqs[0].id, true)).toContain("더했습니다");
     expect(await loadRuleRequests(db)).toHaveLength(0);
     expect((await loadDetachRules(db)).rules.some((r) => r.items?.some((i) => i.name === NAME))).toBe(true);
+  });
+
+  it("처음 규칙은 지울 수 없고(끄기만), 예전에 지운 처음 규칙은 꺼진 채 다시 보인다(대표 2026-12-16)", async () => {
+    await toggleDetachRule(db, owner(), "d1"); // 저장된 규칙으로 바꿈
+    await expect(removeDetachRule(db, owner(), "d1")).rejects.toThrow(/지우지 않습니다/);
+    await replaceDetachRules(db, owner(), DEFAULT_DETACH_RULES.filter((r) => r.id !== "d2"), "예전에 지운 경우");
+    const { rules } = await loadDetachRules(db);
+    expect(rules.map((r) => r.id).sort()).toEqual(DEFAULT_DETACH_RULES.map((r) => r.id).sort());
+    expect(rules.find((r) => r.id === "d2")?.on).toBe(false);
   });
 });
