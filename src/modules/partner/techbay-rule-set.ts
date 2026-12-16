@@ -1,7 +1,7 @@
 // 테크베이 요청 줄을 읽는 기본 낱말표와, 설정 › 테크베이에서 고친 것(더한 낱말·뺀 낱말)을 합치는 곳.
 // 대표 결정(2026-12-03): 기본 규칙도 고칠 수 있게(낱말 더하기·빼기), 줄·묶음·전체를 원래대로 되돌릴 수 있게.
 // 앱 원본 낱말표는 그대로 두고 고친 것만 따로 저장한다(app_config techbay.rules). 화면과 서버가 같이 쓴다(DB 없음).
-import { DEFAULT_TEXT_RULES, FR_WORDS, KIND_WORDS, PART_WORDS, plainWords, SIDE_WORDS, type TextRules } from "@/modules/repair/damage-text";
+import { ALL_WORDS, DEFAULT_TEXT_RULES, FR_WORDS, KIND_WORDS, PART_WORDS, plainWords, SIDE_WORDS, type TextRules } from "@/modules/repair/damage-text";
 import type { ZoneKind } from "@/modules/repair/damage-text";
 
 export type ReqMethod = "partial" | "paint" | "replace" | "detach" | "pdr" | "polish";
@@ -49,6 +49,7 @@ export const RULE_ROWS: RuleRowDef[] = [
   { key: "fr:f", group: "좌우·앞뒤", defaults: FR_WORDS.f },
   { key: "fr:r", group: "좌우·앞뒤", defaults: FR_WORDS.r },
   { key: "fr:both", group: "좌우·앞뒤", defaults: FR_WORDS.both },
+  { key: "pos:all", group: "좌우·앞뒤", defaults: ALL_WORDS },
   ...PART_WORDS.map((p) => ({ key: `part:${p.part}`, group: "부위 이름", defaults: p.words.length ? DEFAULT_TEXT_RULES.parts.find(([, g]) => g === p.part)![0] : "" })),
   ...SUB_WORDS.map(([w, name]) => ({ key: `sub:${name}`, group: "작은 부품", defaults: w })),
   ...(["C", "R", "W", "D", "S"] as ZoneKind[]).map((k) => ({ key: `kind:${k}`, group: "손상 종류", defaults: KIND_WORDS[k] })),
@@ -93,6 +94,7 @@ export function compileRules(ov?: RuleOverrides | null): CompiledRules {
       parts: DEFAULT_TEXT_RULES.parts.map(([, g]) => [src(`part:${g}`), g]),
       side: { both: src("side:both"), l: src("side:l", "운"), r: src("side:r", "조") },
       fr: { both: src("fr:both"), f: src("fr:f"), r: src("fr:r") },
+      all: src("pos:all"),
       kind: { C: src("kind:C"), R: src("kind:R"), W: src("kind:W"), D: src("kind:D"), S: src("kind:S") },
       abbr: { l: has("side:l", "운"), r: has("side:r", "조") },
     },
