@@ -18,13 +18,21 @@ export type MoneyBasis = {
   smsWords: SmsWords;
   receipt: ReceiptCfg[];
   evalItems: EvalItem[];
+  /** 품명으로 소모품·도료를 가리는 낱말(거래보고 엑셀 새 품목). 둘 다 아니면 공구(대표 2026-12-16 "닳아서 교체하는 것은 다 소모품") */
+  tradeWords: TradeWords;
 };
+export type TradeWords = { consumable: string[]; paint: string[] };
+
+/** 처음 값: 닳아서 갈아 끼우는 것(비트·날·사포·패드·필터…)과 붙이고 바르는 것은 소모품 */
+export const TRADE_CONSUMABLE_WORDS = ["비트", "날", "연마", "샌딩", "디스크", "패드", "사포", "페파", "페이퍼", "숫돌", "휠", "브러시", "솔", "필터", "스펀지", "걸레", "장갑", "마스킹", "테이프", "테잎", "비닐", "본드", "접착", "실리콘", "언더코팅", "스프레이", "WD", "그립", "핀", "피스", "볼트", "너트", "와샤", "와셔", "케이블타이", "리벳", "클립"];
+export const TRADE_PAINT_WORDS = ["신나", "시너", "서페이서", "프라이마", "프라이머", "크리어", "클리어", "경화제", "탈지제", "희석제", "워터큐", "도료", "페인트", "락카", "에나멜", "하이탄", "유니탄", "마스타", "시편", "바탕", "펄"];
 
 export const DEFAULT_MONEY_BASIS: MoneyBasis = {
   bankWords: Object.fromEntries(AUTO_CLASS.map((r) => [r.cls, [...r.words]])),
   smsWords: { in: [...IN_WORDS], out: [...OUT_WORDS] },
   receipt: Object.entries(RECEIPT_CHECKS).map(([key, c]) => ({ key, label: c.label, on: true, paint: "paint" in c, builtin: true })),
   evalItems: EVAL_ITEMS.map((i) => ({ key: i.key, label: i.label, max: i.max })),
+  tradeWords: { consumable: [...TRADE_CONSUMABLE_WORDS], paint: [...TRADE_PAINT_WORDS] },
 };
 
 export const WORDS_MAX = 40;
@@ -32,15 +40,16 @@ export const RECEIPT_MAX = 15;
 const txt = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
 
 /** 쉼표나 줄바꿈으로 나눈 낱말. 빈 것·겹친 것은 뺀다 */
-export function normWords(raw: unknown): string[] {
+export function normWords(raw: unknown, max = WORDS_MAX): string[] {
   const list = typeof raw === "string" ? raw.split(/[,\n\r]+/) : Array.isArray(raw) ? raw : [];
   const out: string[] = [];
   for (const x of list) {
     const s = txt(x, 30);
     if (s && !out.includes(s)) out.push(s);
   }
-  return out.slice(0, WORDS_MAX);
+  return out.slice(0, max);
 }
+export const TRADE_WORDS_MAX = 80;
 
 /** 저장된 값이 어긋나도 쓸 수 있게 다듬는다(모르는 키는 버리고, 빠진 것은 처음 값) */
 export function normMoneyBasis(d: Record<string, unknown>): MoneyBasis {
@@ -83,5 +92,8 @@ export function normMoneyBasis(d: Record<string, unknown>): MoneyBasis {
     // 배점 합이 100이 아니면(손상) 처음 값
     evalItems = items.reduce((s, i) => s + i.max, 0) === 100 ? items : def.evalItems;
   }
-  return { bankWords, smsWords, receipt, evalItems };
+  const tw = (d.tradeWords ?? {}) as Record<string, unknown>;
+  const tside = (k: "consumable" | "paint") => (Array.isArray(tw[k]) ? normWords(tw[k], TRADE_WORDS_MAX) : def.tradeWords[k]);
+  const tradeWords = { consumable: tside("consumable"), paint: tside("paint") };
+  return { bankWords, smsWords, receipt, evalItems, tradeWords };
 }

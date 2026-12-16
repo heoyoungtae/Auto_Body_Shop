@@ -1,3 +1,4 @@
+import { policySetting } from "@/db/schema";
 // 본점·지점 1단계(대표 결정 2026-11-19): 본점 하나, 지점 칸은 모두 본점으로 자동, 작업장 목록
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
@@ -11,6 +12,8 @@ let ids: Awaited<ReturnType<typeof seedShop>>;
 beforeEach(async () => {
   db = await testDb();
   ids = await seedShop(db);
+  // 이 시험은 수량 관리 흐름을 본다: 도료·소모품 '새 입고 때 다 씀'(설정) 처음 값은 끄고 본다 — 그 방식은 stock-restock.test.ts
+  await db.insert(policySetting).values(["stock.restock_paint", "stock.restock_consumable"].map((key) => ({ key, value: 0, effectiveFrom: "2020-01-01", reason: "시험", changedBy: ids.owner })));
 });
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
 const manager = () => ({ id: ids.manager, roles: ["plant_manager" as const] });

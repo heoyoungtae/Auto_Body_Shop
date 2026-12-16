@@ -215,15 +215,20 @@ export function dayTotals(day: TradeDay) {
 
 // ── 새 품목 추천값(확인 화면에서 고칠 수 있음) ──
 
-const CONSUMABLE = /핀|피스|볼트|너트|와샤|와셔|테이프|본드|페파|페이퍼|사포|그립|칼날|언더코팅|스프레이|WD|돌$|돌\s|장갑|마스킹|케이블타이|리벳|클립|실리콘|접착/i;
+/** 도료 색 코드 품명(HM-·KS-·'노루)'·'프라임)')은 낱말과 상관없이 도료 */
+const PAINT_CODE = /\b[HK][MS]-\d|^노루\)|^프라임\)/i;
+const has = (name: string, words: string[]) => {
+  const n = name.replace(/\s+/g, "").toLowerCase();
+  return words.some((w) => w && n.includes(w.replace(/\s+/g, "").toLowerCase()));
+};
 
-/** 도료·도장 재료(신나·서페이서·프라이머·클리어·경화제·조색 원색·색 코드 품명) */
-const PAINT = /신나|시너|서페이서|프라이마|프라이머|크리어|클리어|경화제|탈지제|희석제|워터큐|도료|페인트|락카|에나멜|하이탄|유니탄|마스타|시편|바탕|펄|\b[HK][MS]-\d|^노루\)|^프라임\)/i;
-
-/** 공구(설비·공구 계정, 산 날 비용) / 소모품(작업 소모품 계정) / 도료(도료 계정) */
-export function guessTradeUse(name: string): "tool" | "consumable" | "paint" {
-  if (CONSUMABLE.test(name)) return "consumable";
-  return PAINT.test(name) ? "paint" : "tool";
+/**
+ * 공구(설비·공구 계정, 산 날 비용) / 소모품(작업 소모품 계정) / 도료(도료 계정).
+ * 낱말은 설정 › 돈·구매 기준 › 품목 구분 낱말(대표 2026-12-16 "닳아서 교체하는 것은 다 소모품"). 소모품 낱말을 먼저 본다
+ */
+export function guessTradeUse(name: string, words: { consumable: string[]; paint: string[] }): "tool" | "consumable" | "paint" {
+  if (has(name, words.consumable)) return "consumable";
+  return PAINT_CODE.test(name) || has(name, words.paint) ? "paint" : "tool";
 }
 
 /** 품명 안의 단위 낱말: '1박스' → 박스, '셋트·세트' → 세트 */

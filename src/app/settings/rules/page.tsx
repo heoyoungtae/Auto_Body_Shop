@@ -30,6 +30,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
     smsWords: !isDefaultMoney(mb, "smsWords"),
     receipt: !isDefaultMoney(mb, "receipt"),
     evalItems: !isDefaultMoney(mb, "evalItems"),
+    tradeWords: !isDefaultMoney(mb, "tradeWords"),
     assign: !isDefaultPeople(pb, "processSkill") || !isDefaultPeople(pb, "assignPool") || !isDefaultPeople(pb, "assignOrder"),
     onboard: !isDefaultPeople(pb, "onboard"),
     reviewItems: !isDefaultPeople(pb, "review") || !isDefaultPeople(pb, "exit"),

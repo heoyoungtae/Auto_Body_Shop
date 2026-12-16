@@ -66,7 +66,7 @@ export function KindLinksCategory() {
 }
 
 /** 관리 방식 추천: 구분·단가·입수·유효기간·화학물질·안전 재고를 보고 추천과 이유를 보여 준다. 고르지 않으면 추천대로 저장 */
-export function TrackHint({ low, high }: { low: number; high: number }) {
+export function TrackHint({ low, high, restockPaint, restockConsumable }: { low: number; high: number; restockPaint?: boolean; restockConsumable?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [rec, setRec] = useState<{ mode: TrackMode; reason: string } | null>(null);
   const [picked, setPicked] = useState("");
@@ -84,7 +84,7 @@ export function TrackHint({ low, high }: { low: number; high: number }) {
         setRec(
           recommendTrack(
             { kind, unitWon: isVatMode(m) ? splitVat(num("unitWon"), m).supply : num("unitWon"), buyQty: fd.get("buyUnit") ? num("buyQty") : null, expiryTracked: fd.get("expiryTracked") === "1", chemicalId: String(fd.get("chemicalId") ?? "") || null, safetyQty: num("safetyQty") },
-            { low, high },
+            { low, high, restockPaint, restockConsumable },
           ),
         );
       });
@@ -97,7 +97,7 @@ export function TrackHint({ low, high }: { low: number; high: number }) {
       form.removeEventListener("change", calc);
       form.removeEventListener("assist:restored", calc);
     };
-  }, [low, high]);
+  }, [low, high, restockPaint, restockConsumable]);
   const pick = () => {
     const el = ref.current?.closest("form")?.querySelector<HTMLInputElement>(`input[name="trackMode"][value="${rec?.mode}"]`);
     if (el) {

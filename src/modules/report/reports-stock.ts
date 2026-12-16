@@ -93,7 +93,7 @@ export const stock: Builder = async (c) => {
   const lots = await c.db.select().from(stockLot).where(gt(stockLot.qty, 0));
   const byId = new Map(items.map((i) => [i.id, i]));
   const lotRows = lots.filter((l) => l.expiresOn <= soon && byId.has(l.itemId)).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
-  const low = items.filter((i) => i.active && !i.windDown && belowSafety(i));
+  const low = items.filter((i) => i.active && !i.windDown && i.trackMode !== "none" && i.trackMode !== "restock" && belowSafety(i));
   const won = totalWon(bal);
   const kinds = new Map<string, { n: number; won: number }>();
   for (const i of held) {

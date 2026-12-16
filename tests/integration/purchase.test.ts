@@ -1,3 +1,4 @@
+import { policySetting } from "@/db/schema";
 // 구매·자재·외주(STD-07): 협력업체 등록·평가, 견적 승인 → 발주 자동 작성 → 전결 승인 → 발주서 → 입고 검수, 재고 사용·실사, 외주 의뢰
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
@@ -17,6 +18,8 @@ let ids: Awaited<ReturnType<typeof seedShop>>;
 beforeEach(async () => {
   db = await testDb();
   ids = await seedShop(db);
+  // 이 시험은 수량 관리 흐름을 본다: 도료·소모품 '새 입고 때 다 씀'(설정) 처음 값은 끄고 본다 — 그 방식은 stock-restock.test.ts
+  await db.insert(policySetting).values(["stock.restock_paint", "stock.restock_consumable"].map((key) => ({ key, value: 0, effectiveFrom: "2020-01-01", reason: "시험", changedBy: ids.owner })));
 });
 const now = new Date("2026-11-09T01:00:00Z");
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });

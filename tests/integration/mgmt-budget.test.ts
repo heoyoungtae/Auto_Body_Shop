@@ -1,3 +1,4 @@
+import { policySetting } from "@/db/schema";
 // 보고서 센터 5단계(2026-11-13): 연간 예산 → 5번 손익분기·예산 대비, 월간 경영보고서 결재, 월 마감 승인 때 보고서 저장
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +29,8 @@ let ids: Awaited<ReturnType<typeof seedShop>>;
 beforeEach(async () => {
   db = await testDb();
   ids = await seedShop(db);
+  // 이 시험은 수량 관리 흐름을 본다: 도료·소모품 '새 입고 때 다 씀'(설정) 처음 값은 끄고 본다 — 그 방식은 stock-restock.test.ts
+  await db.insert(policySetting).values(["stock.restock_paint", "stock.restock_consumable"].map((key) => ({ key, value: 0, effectiveFrom: "2020-01-01", reason: "시험", changedBy: ids.owner })));
 });
 const now = new Date("2026-12-02T01:00:00Z");
 const at = (d: string) => new Date(`${d}T01:00:00Z`);

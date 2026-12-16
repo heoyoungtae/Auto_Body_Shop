@@ -135,6 +135,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                         {r.spec && <span className="ml-1 text-xs text-[var(--muted)]">{r.spec}</span>}
                         {r.windDown && <Badge tone="warn">소진 후 중지</Badge>}
                         {r.trackMode === "count" && <Badge>실사로 관리</Badge>}
+                        {r.trackMode === "restock" && <Badge>새 입고 때 다 씀</Badge>}
                         {packLabel(r) && <span className="ml-1 text-xs text-[var(--muted)]">{packLabel(r)}</span>}
                         {r.docState && <Badge tone={r.docState === "expired" ? "danger" : "warn"}>{r.docState === "expired" ? "문서 기한 지남" : "문서 기한 임박"}</Badge>}
                         {(r.windDown || !r.active) && r.stopReason && (
