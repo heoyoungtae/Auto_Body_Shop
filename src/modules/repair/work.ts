@@ -2358,13 +2358,16 @@ export function partStillOff<T extends CellRow>(cells: T[], part: string): T | u
   if (mine.some((x) => x.process === "assemble" && x.endedAt)) return undefined;
   return mine.find((x) => x.process === "detach" && x.endedAt);
 }
-/** 같은 파츠에 끝난 탈착과 시작 전 탈착이 함께 있으면(떼어 놓은 채) 시작 전 칸을 끝난 칸에 합친다. 합친 칸 이름 */
+/** 같은 파츠에 끝난 탈착과 시작 전 탈착이 함께 있으면 시작 전 칸을 끝난 칸에 합친다(다시 떼는 경우만 빼고) */
 export function dupDetach<T extends CellRow>(cells: T[]): { keep: T; drop: T[] }[] {
   const parts = [...new Set(cells.filter((x) => x.part && x.process === "detach").map((x) => x.part!))];
   return parts.flatMap((part) => {
-    const keep = partStillOff(cells, part);
-    const drop = cells.filter((x) => x.part === part && x.process === "detach" && !x.startedAt && !x.endedAt);
-    return keep && drop.length ? [{ keep, drop }] : [];
+    const mine = cells.filter((x) => x.part === part);
+    const keep = mine.find((x) => x.process === "detach" && x.endedAt);
+    // 다시 떼는 경우만 남김: 부착을 한 번 끝냈고 새 부착 칸이 또 남아 있을 때. 부착까지 다 끝났거나 아직 떼어 놓은 채면 숨은 칸이다
+    const again = mine.some((x) => x.process === "assemble" && x.endedAt) && mine.some((x) => x.process === "assemble" && !x.endedAt);
+    const drop = mine.filter((x) => x.process === "detach" && !x.startedAt && !x.endedAt);
+    return keep && !again && drop.length ? [{ keep, drop }] : [];
   });
 }
 /** 숨은 두 번째 탈착 칸 정리(대표 2026-12-16 252오7071): 견적 줄은 끝난 탈착 칸으로 옮기고 시작 전 칸은 지운다 */
@@ -2388,16 +2391,18 @@ const DUP_KEY = "repair.dup_detach_v1";
 export async function dupDetachTick(db: Db) {
   const [c] = await db.select({ key: appConfig.key }).from(appConfig).where(eq(appConfig.key, DUP_KEY));
   if (c) return 0;
-  const wos = await db.select({ id: workOrder.id }).from(workOrder).where(and(eq(workOrder.mode, "parts"), inArray(workOrder.status, ["planned", "working"])));
+  const wos = await db.select({ id: workOrder.id, docNo: workOrder.docNo, repairOrderId: workOrder.repairOrderId }).from(workOrder).where(and(eq(workOrder.mode, "parts"), inArray(workOrder.status, ["planned", "working"])));
   let n = 0;
+  const now = new Date();
   for (const w of wos) {
     const k = await mergeDupDetach(db, w.id, null);
     if (k) {
       n += k;
       await refreshCellStats(db, w.id);
+      // 숨은 칸 하나만 남아 못 끝났던 작업 지시서는 여기서 끝(검사 대기로)
+      await completeIfDone(db, w, now);
     }
   }
-  const now = new Date();
   await db.insert(appConfig).values({ key: DUP_KEY, data: { merged: n }, updatedAt: now }).onConflictDoNothing();
   return n;
 }

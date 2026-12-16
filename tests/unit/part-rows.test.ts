@@ -77,10 +77,14 @@ describe("떼어 놓은 파츠의 두 번째 탈착(대표 2026-12-16 252오7071
     expect(partStillOff(cells, "앞범퍼")?.id).toBe("d1");
     expect(dupDetach(cells).map((x) => [x.keep.id, x.drop.map((y) => y.id)])).toEqual([["d1", ["d2"]]]);
   });
-  it("부착까지 끝났으면(다시 단 뒤) 새 탈착은 따로 둔다", () => {
-    const cells = [cell("d1", "detach", true), cell("a1", "assemble", true), cell("d2", "detach", false)];
+  it("다시 단 뒤 새 부착 칸까지 있으면(다시 떼는 작업) 새 탈착은 따로 둔다", () => {
+    const cells = [cell("d1", "detach", true), cell("a1", "assemble", true), cell("d2", "detach", false), cell("a2", "assemble", false)];
     expect(partStillOff(cells, "앞범퍼")).toBeUndefined();
     expect(dupDetach(cells)).toEqual([]);
+  });
+  it("부착까지 다 끝났는데 시작 전 탈착만 남았으면 숨은 칸 → 합침(관제에서 다 끝낸 252오7071)", () => {
+    const cells = [cell("d1", "detach", true), cell("a1", "assemble", true), cell("d2", "detach", false)];
+    expect(dupDetach(cells).map((x) => [x.keep.id, x.drop.map((y) => y.id)])).toEqual([["d1", ["d2"]]]);
   });
   it("두 번째 탈착을 이미 시작했으면 건드리지 않음", () => {
     expect(dupDetach([cell("d1", "detach", true), cell("d2", "detach", false, true)])).toEqual([]);
