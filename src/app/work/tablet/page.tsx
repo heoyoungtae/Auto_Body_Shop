@@ -47,6 +47,6 @@ export default async function TabletPage({ searchParams }: { searchParams: Promi
     // 고른 이름(이 기기 쿠키, 설정 '이름 풀림' 분이 지나면 풀림)
     const [wid, wat] = ((await cookies()).get("tablet_who")?.value ?? "").split(".");
     return wid && wat && Date.now() - Number(wat) <= cfg.idleMin * 60_000 && workers.some((w) => w.id === wid) ? wid : null;
-  });
+  }, undefined, { carTasks: "row" });
   return <TabletScreen help="work.tablet" {...b} notice={q.notice ?? null} error={q.error ?? null} />;
 }

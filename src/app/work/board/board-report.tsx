@@ -10,11 +10,14 @@ export function SideButton({
   plate,
   rsc,
   r,
+  compact = false,
 }: {
   roId: string;
   plate: string;
   rsc: boolean;
   r: { techbay: boolean; items: number; none: number; media: number; done?: boolean } | null;
+  /** 휴대폰 차 카드 머리 줄: 한 줄 낮은 단추 */
+  compact?: boolean;
 }) {
   const techbay = r?.techbay ?? rsc;
   const [open, setOpen] = useState(false);
@@ -24,7 +27,7 @@ export function SideButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-[60px] w-full flex-col items-center justify-center gap-0.5 rounded-xl border font-bold hover:brightness-95"
+        className={compact ? "flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 font-bold hover:brightness-95 !text-[13px]" : "flex h-[60px] w-full flex-col items-center justify-center gap-0.5 rounded-xl border font-bold hover:brightness-95"}
         style={
           techbay
             ? {
