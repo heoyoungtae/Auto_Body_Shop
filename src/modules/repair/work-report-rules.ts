@@ -64,8 +64,8 @@ export function mergeSource(saved: WorkReportItem[], source: WorkReportItem[]): 
     const old = saved.find((x) => x.key === s.key);
     if (!old) return sp ? { ...src, spSeen: sp } : src;
     const { sp: _drop, ...keep } = old;
-    const { late: _late, ...kept } = keep;
-    const it: WorkReportItem = { ...kept, no: s.no, type: s.type || old.type, content: s.content, ...(s.late ? { late: true } : {}) };
+    const { late: _late, spMedia: _spm, ...kept } = keep;
+    const it: WorkReportItem = { ...kept, no: s.no, type: s.type || old.type, content: s.content, ...(s.late ? { late: true } : {}), ...(s.spMedia ? { spMedia: s.spMedia } : {}) };
     if (!sp) return it;
     return { ...it, ...followSp(old, sp), spSeen: sp };
   });

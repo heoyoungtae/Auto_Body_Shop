@@ -23,6 +23,8 @@ import { followOpts, type FollowOpts } from "./rsc-follow-state";
 
 /** 받은 사진 기록(portal_order.payload 안) */
 export type MediaPayload = {
+  /** 입고 뒤 새 요청 줄 사진을 결과보고서에 넣어 봄(한 번, 대표 2026-12-16) */
+  lateMediaAt?: string;
   /** 상품화 완료 뒤 사진을 모두 받음(더 읽지 않음) */
   mediaSaved?: string;
   /** 놓을 공정 칸이 없어 받기를 멈춘 때(점검 ⑤) */
@@ -355,9 +357,50 @@ export async function syncReportNow(db: Db, by: { roId?: string; poId?: string }
   }
 }
 
+/**
+ * 입고 뒤 새 요청 줄(요N+)이 결과보고서에 보이게 된 뒤(대표 2026-12-16 180조6020 요3), 그 줄 사진을 한 번 결과보고서 항목에 넣는다.
+ * 예전엔 줄이 없어 받아도 공정 칸에만 두었다. 이미 받아 둔 파일은 그대로 넣고(상품화 앱을 읽지 않음),
+ * 아직 못 받은 파일이 있으면 '다 받음' 표시를 풀어 사진 받기가 다시 보게 한다. 상품화 완료·출고된 주문도 함께. 한 번에 5건
+ */
+export async function placeLateMedia(db: Db, now = new Date()): Promise<number> {
+  const rows = await db
+    .select({ poId: portalOrder.id, payload: portalOrder.payload, checked: portalOrder.checked, roId: repairOrder.id })
+    .from(portalOrder)
+    .innerJoin(repairOrder, eq(repairOrder.consultationId, portalOrder.consultationId))
+    .where(and(eq(portalOrder.platform, "techbay"), ne(repairOrder.status, "cancelled")));
+  const todo = rows.filter((r) => {
+    const p = (r.payload ?? {}) as MediaPayload & { added?: unknown[] };
+    return !!p.added?.length && !p.lateMediaAt;
+  });
+  let put = 0;
+  for (const r of todo.slice(0, 5)) {
+    const p = (r.payload ?? {}) as MediaPayload & { live?: PortalLive };
+    const files = p.mediaFiles ?? {};
+    const view = await loadWorkReport(db, r.roId).catch(() => null);
+    const toReport: SpMediaIn[] = [];
+    let missing = false;
+    for (const it of view ? (p.live?.report?.items ?? []) : []) {
+      const key = itemKeyOf({ checked: r.checked, payload: r.payload }, it, view!.items);
+      const target = key ? view!.items.find((x) => x.key === key) : undefined;
+      if (!key || !target?.late) continue;
+      for (const m of it.media ?? []) {
+        const path = files[`m:${m.id}`];
+        if (path === undefined) missing = true;
+        else if (path && !target.media.some((x) => String(x.spId) === String(m.id))) toReport.push({ key, path, kind: m.kind, spId: String(m.id), takenAt: null });
+      }
+    }
+    if (toReport.length) await addSpMedia(db, r.roId, toReport, now);
+    put += toReport.length;
+    await patchPayload(db, r.poId, { lateMediaAt: now.toISOString(), ...(missing ? { mediaSaved: undefined, mediaTry: undefined } : {}) });
+    if (toReport.length || missing) await writeAudit(db, { actorId: null, action: "work.rsc_photos", entityType: "repair_order", entityId: r.roId, after: { late: true, toReport: toReport.length, again: missing } });
+  }
+  return put;
+}
+
 export async function importResultPhotos(db: Db, now = new Date(), f?: typeof fetch, opts?: FollowOpts): Promise<number> {
   const o = opts ?? (await followOpts(db));
   if (!o.photos) return 0;
+  await placeLateMedia(db, now).catch(() => 0);
   // 따로 정한 간격 없음(두 스레드 공통 기준 3, 대표 2026-12-11): 주문 상태 읽기가 그 주문을 새로 읽은 뒤에만 본다
   const todo = (await candidates(db, now))
     .filter((r) => {

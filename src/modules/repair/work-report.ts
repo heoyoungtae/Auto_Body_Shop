@@ -25,7 +25,7 @@ import { accFromSp, accOurs, accSame, accStart, accSuggest, type AccMark, type A
 import { isResult, isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
 
 type Actor = { id: string; roles: Role[] };
-type LiveItem = { hashId?: string; type?: string; content: string; result?: string; memo?: string };
+type LiveItem = { hashId?: string; type?: string; content: string; result?: string; memo?: string; photos?: number; media?: unknown[] };
 type ReqLine = { no: number; text: string; skip?: boolean; ext?: string; /** 상품화 앱에서 빠진 요청(요N−) */ gone?: string; /** 입고 뒤 새 요청(요N+) */ late?: string };
 
 const toResult = (r: string | undefined) => (!r ? "" : /부품|pending/i.test(r) ? "pending" : /불가|impossib|unable|fail/i.test(r) ? "fail" : /완료|complet|done|finish/i.test(r) ? "done" : "");
@@ -49,7 +49,7 @@ export function techbayItems(o: { checked: unknown; payload: unknown }): WorkRep
   const live = ((o.payload as { live?: { report?: { items?: LiveItem[] } } } | null)?.live?.report?.items ?? []) as LiveItem[];
   const fromLines = lines.map((l) => {
     const m = live.find((x) => (l.ext && x.hashId === l.ext) || x.content.trim() === l.text.trim());
-    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [], ...(l.lateShow ? { late: true } : {}), ...(m ? { sp: { result: toResult(m.result), memo: m.memo ?? "" } } : {}) };
+    return { key: `req:${l.no}`, no: l.no, type: m?.type ?? "", content: l.text, result: toResult(m?.result), memo: m?.memo ?? "", media: [], ...(l.lateShow ? { late: true } : {}), ...((m?.media?.length ?? m?.photos ?? 0) > 0 ? { spMedia: m?.media?.length ?? m?.photos } : {}), ...(m ? { sp: { result: toResult(m.result), memo: m.memo ?? "" } } : {}) };
   });
   return fromLines.length ? fromLines : live.map((x, i) => ({ key: `sp:${x.hashId ?? i}`, no: i + 1, type: x.type ?? "", content: x.content, result: toResult(x.result), memo: x.memo ?? "", media: [], sp: { result: toResult(x.result), memo: x.memo ?? "" } }));
 }
@@ -383,11 +383,15 @@ export type SpMediaIn = { key: string; path: string; kind: "photo" | "video"; sp
 export async function addSpMedia(db: Db, roId: string, add: readonly SpMediaIn[], now = new Date()) {
   if (!add.length) return 0;
   await ensureRow(db, roId);
+  // 저장본에 아직 없는 항목(입고 뒤 새 요청 줄 등, 대표 2026-12-16)은 지금 원본에서 가져와 함께 둔다
+  const missing = new Set(add.map((a) => a.key));
+  const view = await loadWorkReport(db, roId).catch(() => null);
   let n = 0;
   await patchReport(db, roId, (fresh) => {
     const have = new Set(fresh.items.flatMap((i) => i.media.map((m) => String(m.spId ?? ""))));
     n = 0;
-    const items = fresh.items.map((i) => {
+    const extra = (view?.items ?? []).filter((v) => missing.has(v.key) && !fresh.items.some((i) => i.key === v.key)).map(({ sp: _sp, ...v }) => v);
+    const items = [...fresh.items, ...extra].map((i) => {
       const mine = add.filter((a) => a.key === i.key && !have.has(a.spId));
       if (!mine.length) return i;
       n += mine.length;

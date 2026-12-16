@@ -301,6 +301,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
   const items = rep?.items.map((i) => ({ ...i, result: draft[i.key]?.result ?? i.result, memo: draft[i.key]?.memo ?? i.memo })) ?? [];
   const suspect = new Set(plates.flatMap((g) => g.paths));
   const n = reportCounts(items);
+  // 이미 상품화 완료된 차: 사진 규칙은 상품화 앱이 이미 확인했다 → '사진 없음'·'막힙니다'를 띄우지 않는다(대표 2026-12-16)
+  if (rep?.spDone) n.warn = 0;
   // 교환/판금: 진단에서 채운 값이 상품화 앱과 다르면 저장해야 우리 값이 되어 간다(작업자 확인). 저장한 값과 다르면 고친 것. 잠긴 창은 아님
   // 교환/판금: 사람이 눌러 연 때 값과 달라졌을 때만 '바꾼 것'(닫을 때 확인 창·상품화 완료 막기). 진단에서 미리 채운 값이
   // 상품화 앱과 다르면 다른 것을 저장할 때 함께 보낸다(상품화 앱과 같으면 안 보냄)
@@ -422,6 +424,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               busy={busy[it.key] ?? 0}
               names={names}
               locked={!!rep?.locked}
+              spDone={!!rep?.spDone}
               needResult={!!rep?.needResult && !photo}
               onNeedResult={() => setMsg({ ok: false, text: `${it.no ? `요${it.no} ` : ""}결과(부품대기·작업불가·작업완료)를 먼저 고르세요` })}
               tagOf={tagOf}
@@ -782,6 +785,7 @@ function Item({
   busy,
   names,
   locked = false,
+  spDone = false,
   needResult = false,
   onNeedResult,
   tagOf,
@@ -801,6 +805,8 @@ function Item({
   busy: number;
   names: Record<string, string>;
   locked?: boolean;
+  /** 이미 상품화 완료된 차(사진 경고 없음, 상품화 앱 사진 수만 보임) */
+  spDone?: boolean;
   /** 결과 고른 뒤에만 사진·동영상·특이사항(대표 2026-12-13, 테크베이 차) */
   needResult?: boolean;
   onNeedResult?: () => void;
@@ -817,7 +823,9 @@ function Item({
   suspect?: ReadonlySet<string>;
 }) {
   const pick = useRef<HTMLInputElement>(null);
-  const warn = photo ? it.media.length === 0 : itemWarn(it);
+  const warn = photo ? it.media.length === 0 : itemWarn(it) && !spDone;
+  // 상품화 완료된 차인데 우리 앱에 사진이 없음: 상품화 앱 쪽 사진 수를 알려 준다
+  const spOnly = !photo && spDone && it.media.length === 0 && (it.spMedia ?? 0) > 0;
   // 결과를 안 골랐으면 사진·동영상·특이사항을 막는다(누르면 '결과를 먼저 고르세요')
   const shut = needResult && !it.result;
   const take = (el: HTMLInputElement) => {
@@ -837,6 +845,7 @@ function Item({
         )}
         <b className={small ? "text-base" : "text-[19px]"}>{it.content}</b>
         {progress && <span className="text-sm text-[var(--muted)]">· {progress}</span>}
+        {spOnly && <span className="text-[13px] text-[var(--muted)]">상품화 앱 사진 {it.spMedia}장</span>}
         {warn && !small && <span className="text-[13px] text-[var(--warn)]">{photo ? "⚠ 아직 사진 없음" : "⚠ 작업완료인데 사진·동영상 없음 · 상품화 완료가 막힙니다"}</span>}
       </div>
       {!photo && (
