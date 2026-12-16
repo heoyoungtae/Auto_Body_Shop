@@ -98,7 +98,10 @@ def tires(body):
         xs = np.flatnonzero(np.diff(np.concatenate([[0], body[y], [0]])))
         runs = [(a, b) for a, b in zip(xs[::2], xs[1::2]) if b - a < W * 0.2]
         if len(runs) < 2:
-            break
+            # 맨 아래 몇 줄은 한쪽 타이어만 닿을 수 있다(그림 끝이 기울어짐) → 다리를 찾기 전에는 건너뜀
+            if t[y + 1 :].any():
+                break
+            continue
         for a, b in (runs[0], runs[-1]):
             t[y, a:b] = 1
     return cv2.morphologyEx(t, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
