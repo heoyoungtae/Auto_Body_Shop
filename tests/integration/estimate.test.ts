@@ -7,7 +7,7 @@ import type { Db } from "@/db/client";
 import { createConsultation } from "@/modules/customer/service";
 import { DIRECTION_SLOTS } from "@/modules/repair/rules";
 import { addPhoto, confirmDiagnosis, listDamage, reopenDiagnosis, saveDamage, signIntake, startRepair } from "@/modules/repair/service";
-import { createEstimate, discardRevision, dropUnchangedRevisions, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, moveLineDamage, addDamageForLine, addNewPartLine, moveLineOrder, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
+import { createEstimate, discardRevision, dropUnchangedRevisions, estimateGone, getEstimate, issueEstimate, listEstimates, revisionState, reviewEstimate, reviseEstimate, saveEstimateHeader, saveLine, moveLineDamage, addDamageForLine, addNewPartLine, moveLineOrder, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { createWorkOrder } from "@/modules/repair/work";
 import { buildLines, totals } from "@/modules/repair/estimate-rules";
 import { defaultLaborTable } from "@/modules/repair/labor";
@@ -387,11 +387,16 @@ describe("견적(STD-03)", () => {
     await expect(submitEstimate(db, advisor(), r2.id, now)).rejects.toThrow(/달라진 것이 없습니다/);
     expect(await dropUnchangedRevisions(db, ids.advisor, roId, { keep: r2.id, now })).toEqual([]); // 지금 그 견적을 보는 중이면 그대로
     expect(await dropUnchangedRevisions(db, ids.manager, roId, { now })).toEqual([]); // 다른 사람: 10분 안에는 안 지움(고치는 중일 수 있음)
-    const d = await dropUnchangedRevisions(db, ids.advisor, roId, { now });
+    expect(await dropUnchangedRevisions(db, ids.advisor, roId, { now })).toEqual([]); // 만든 사람도 2분 안에는 안 지움(다른 탭·휴대폰의 수리 건 화면이 방금 만든 견적을 지우지 않게)
+    expect(await dropUnchangedRevisions(db, ids.manager, roId, { now: new Date(Date.now() + 3 * 60_000) })).toEqual([]); // 고친 시각은 합계 다시 셈 때 실제 시각
+    const d = await dropUnchangedRevisions(db, ids.advisor, roId, { now: new Date(Date.now() + 2 * 60_000 + 1000) });
     expect(d.map((x) => [x.docNo, x.resumed])).toEqual([[r2.docNo, "working"]]);
     expect(await roStatus()).toBe("working");
     expect((await getEstimate(db, e1)).status).toBe("accepted");
     expect((await db.select().from(estimateT).where(eq(estimateT.repairOrderId, roId))).length).toBe(1);
+    // 지워진 견적 주소는 지금 견적으로 넘긴다(대표 2026-12-16 '없는 견적입니다')
+    expect(await estimateGone(db, roId, r2.id)).toEqual({ to: { id: e1, docNo: e.docNo } });
+    expect(await estimateGone(db, roId, e1)).toBeNull();
 
     // 고친 변경 견적은 저절로 지우지 않고, '고치기 취소'로만 버린다
     const r3 = await reviseEstimate(db, advisor(), e1, now);

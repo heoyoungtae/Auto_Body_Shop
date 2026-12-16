@@ -637,7 +637,7 @@ async function reopenOrCopy(db: Db, actorId: string, e: typeof estimate.$inferSe
     const docNo = await branchDocNo(tx, "ES", now, r?.branchId);
     const [n] = await tx
       .insert(estimate)
-      .values({ docNo, repairOrderId: e.repairOrderId, rev: (prev[0]?.rev ?? e.rev) + 1, kind: e.kind, paintGrade: e.paintGrade, dueDate: e.dueDate, note: e.note, createdBy: actorId, rateLabel: e.rateLabel, rateCustomerId: e.rateCustomerId, rateOn: e.rateOn, origin: e.origin })
+      .values({ docNo, repairOrderId: e.repairOrderId, rev: (prev[0]?.rev ?? e.rev) + 1, kind: e.kind, paintGrade: e.paintGrade, dueDate: e.dueDate, note: e.note, createdBy: actorId, rateLabel: e.rateLabel, rateCustomerId: e.rateCustomerId, rateOn: e.rateOn, origin: e.origin, createdAt: now, updatedAt: now })
       .returning({ id: estimate.id });
     if (lines.length)
       await tx.insert(estimateLine).values(
@@ -759,15 +759,20 @@ export async function discardRevision(db: Db, actor: Actor, id: string, now = ne
 
 /**
  * 수리 건·견적 화면을 열 때: 바꾼 것 없는 변경 견적(앞 차수 고객 승인)을 지우고 앞 승인대로 돌아간다.
- * 다른 사람이 막 '견적 고치기'를 눌러 고치려는 중일 수 있어, 만든 사람 본인이 아니면 10분이 지난 것만 지운다.
+ * 다른 사람이 막 '견적 고치기'를 눌러 고치려는 중일 수 있어, 만든 지(마지막으로 고친 지) 정책값만큼 지난 것만 지운다:
+ * 만든 사람 본인 estimate.unchanged_keep_own_min(처음 2분), 다른 사람 estimate.unchanged_keep_min(처음 10분).
+ * 본인도 기다리는 까닭(대표 2026-12-16 '없는 견적입니다'): 다른 탭·휴대폰의 수리 건 화면이 방금 만든 견적을 지워 열린 견적 화면이 오류가 났다
  */
 export async function dropUnchangedRevisions(db: Db, viewerId: string, roId: string, opt: { keep?: string; now?: Date } = {}) {
   const now = opt.now ?? new Date();
   const drafts = await db.select().from(estimate).where(and(eq(estimate.repairOrderId, roId), eq(estimate.status, "draft")));
   const out: Awaited<ReturnType<typeof dropRevision>>[] = [];
+  if (!drafts.some((e) => e.id !== opt.keep)) return out;
+  const policy = await loadPolicy(db, seoulDate(now));
   for (const e of drafts) {
     if (e.id === opt.keep) continue;
-    if (e.createdBy !== viewerId && now.getTime() - e.updatedAt.getTime() < 10 * 60_000) continue;
+    const waitMin = e.createdBy === viewerId ? policy["estimate.unchanged_keep_own_min"] : policy["estimate.unchanged_keep_min"];
+    if (now.getTime() - e.updatedAt.getTime() < waitMin * 60_000) continue;
     const b = await revisionBase(db, e);
     if (!b || (b.status !== "accepted" && b.status !== "partial")) continue;
     if (!(await sameAsBase(db, e, b))) continue;
@@ -915,6 +920,13 @@ export async function getEstimate(db: Db, id: string) {
 export const listAllEstimates = (db: Db, roId: string) => db.select().from(estimate).where(eq(estimate.repairOrderId, roId)).orderBy(desc(estimate.rev));
 
 export const listEstimates = (db: Db, roId: string) => db.select().from(estimate).where(and(eq(estimate.repairOrderId, roId), ne(estimate.status, "void"))).orderBy(desc(estimate.rev));
+/** 견적이 지워졌는지(주소의 견적 번호가 없음). 지워졌으면 그 수리 건의 지금 견적(없으면 null)을 돌려준다 */
+export async function estimateGone(db: Db, roId: string, id: string) {
+  const [e] = await db.select({ id: estimate.id }).from(estimate).where(eq(estimate.id, id));
+  if (e) return null;
+  const [to] = await listEstimates(db, roId);
+  return { to: to ? { id: to.id, docNo: to.docNo } : null };
+}
 
 /** 내 할 일용: 견적이 없는 견적 대기 수리 건, 검토 요청, 작성 중 */
 export async function estimateTodos(db: Db) {

@@ -1,4 +1,5 @@
 // 견적 줄 항목 구분 고치기(대표 2026-12-03): 발급·승인·출고한 견적도 금액은 그대로 두고 구분만 고친다.
+import { redirectIfGone } from "../_gone";
 import { getDb } from "@/db/runtime";
 import { getEstimate } from "@/modules/repair/estimate";
 import { LINE_CATEGORIES } from "@/modules/repair/estimate-rules";
@@ -14,6 +15,7 @@ export default async function EstimateCategoryPage({ params, searchParams }: { p
   const [{ id: roId, eid }, q] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
+  await redirectIfGone(db, roId, eid, "/category");
   let e;
   try {
     e = await getEstimate(db, eid);

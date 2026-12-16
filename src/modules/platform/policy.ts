@@ -127,6 +127,22 @@ export const DEFAULT_POLICY = {
     label: "견적 승인 재연락",
     clause: "3.2",
   },
+  "estimate.unchanged_keep_own_min": {
+    value: 2,
+    unit: "분",
+    label: "바꾼 것 없는 변경 견적 지우기 전 기다림(만든 사람)",
+    clause: "5.3",
+    min: 0,
+    max: 60,
+  },
+  "estimate.unchanged_keep_min": {
+    value: 10,
+    unit: "분",
+    label: "바꾼 것 없는 변경 견적 지우기 전 기다림(다른 사람)",
+    clause: "5.3",
+    min: 0,
+    max: 120,
+  },
   "estimate.overrun_pct": {
     value: 0,
     unit: "%",
