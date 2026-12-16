@@ -4,7 +4,7 @@ import type { Db } from "@/db/client";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { isBusinessDay } from "@/modules/platform/business-days";
 import { boardJam } from "@/modules/repair/board-jam";
-import { PART_TASKS, partRows } from "@/modules/repair/parts-task";
+import { CAR_TASKS, PART_TASKS, partRows } from "@/modules/repair/parts-task";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { rscReady } from "@/modules/repair/tablet-rsc";
 import { cellState, tabletCounts, tapAction as tapKind, canUnstart, clockExempt, mayFinishFor, mayTakeover, type TabletCfg } from "@/modules/repair/tablet-rules";
@@ -22,7 +22,7 @@ import type { TCar } from "./tablet-screen";
 // 시안 열 제목(대표 2026-12-10 시안): 짧게
 const SHORT: Record<string, string> = { sheet: "판금", paint: "도장" };
 
-export async function tabletData(db: Db, branchId: string | null | undefined, cfg: TabletCfg, pickWorker: (workers: TabletWorker[]) => Promise<string | null> | string | null, clockedIn?: boolean) {
+export async function tabletData(db: Db, branchId: string | null | undefined, cfg: TabletCfg, pickWorker: (workers: TabletWorker[]) => Promise<string | null> | string | null, clockedIn?: boolean, opts: { carTasks?: boolean } = {}) {
   const now = new Date();
   const [cars, workers, places, ptCfg, cal, locked] = await Promise.all([
     tabletBoard(db, now, branchId),
@@ -53,13 +53,15 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   const finishFor = !!worker && mayFinishFor(cfg, roles, can({ roles }, "work.assign"));
   // 테크베이 차(관제가 원본): 관제 보내기가 켜진 작업자(관제 계정 있음)만 누름(대표 2026-12-10)
   const rscOk = await rscReady(db, cfg, worker);
-  const tasks = PART_TASKS.filter((t) => cars.some((c) => c.cells.some((x) => x.process === t)));
+  // 사무실 작업 공정 보드(대표 2026-12-16 "규칙은 태블릿과 동일"): 차 단위 작업(외주·보정·재작업)도 '차 전체' 줄로 함께
+  const set: string[] = opts.carTasks ? [...PART_TASKS, ...CAR_TASKS] : PART_TASKS;
+  const tasks = (set as typeof PART_TASKS).filter((t) => cars.some((c) => c.cells.some((x) => x.process === t)));
   const jam = ptCfg.jam.on ? boardJam(cars, tasks, ptCfg.jam, now, (a, b) => workMinutes(a, b, ptCfg.hours, (iso) => isBusinessDay(cal, iso))) : null;
-  const flat = cars.flatMap((c) => c.cells.filter((x) => (PART_TASKS as string[]).includes(x.process)).map((x) => ({ ...x, locked: (c.rsc && !rscOk) || locked(worker, x.process) })));
+  const flat = cars.flatMap((c) => c.cells.filter((x) => set.includes(x.process)).map((x) => ({ ...x, locked: (c.rsc && !rscOk) || locked(worker, x.process) })));
   const counts = tabletCounts(flat, worker, todayStart(now));
   const data: TCar[] = cars.map((c) => {
     // 같은 이름 파츠가 여럿이면 관제처럼 '기타 부품 #1·#2'로 줄을 나누고 맡은 요청 글을 붙인다(대표 2026-12-11·12)
-    const parts = partRows(c.cells.filter((x) => x.part && (PART_TASKS as string[]).includes(x.process)));
+    const parts = partRows(c.cells.filter((x) => (x.part || opts.carTasks) && set.includes(x.process)));
     return {
       id: c.id,
       roId: c.roId,
