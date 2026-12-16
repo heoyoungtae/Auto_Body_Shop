@@ -1,4 +1,5 @@
 // 작업 지시서 · 견적 항목별(대표 2026-12-02 작업자용 견적표 → 12-11 이름 바꿈): 차에 붙여 둘 한 장, 금액 없음. 승인된 최신 차수 기준(아니면 알림).
+import { redirectIfGone } from "../_gone";
 // 관제 공정 열은 뺌(대표 2026-12-11, 파츠별에서 봄)
 import { damageTags } from "@/modules/repair/item-link";
 import { techbayOrderOfRo } from "@/modules/repair/item-link-store";
@@ -23,6 +24,7 @@ export default async function WorkerPrint({ params }: { params: Promise<{ id: st
   const { id: roId, eid } = await params;
   await requireUser();
   const db = await getDb();
+  await redirectIfGone(db, roId, eid, "/worker");
   const e = await getEstimate(db, eid);
   const [damages, list, [wo]] = await Promise.all([
     listDamage(db, e.repairOrderId),
