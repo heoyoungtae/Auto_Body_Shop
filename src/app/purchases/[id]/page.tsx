@@ -75,6 +75,11 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const receiptList = (await loadMoneyBasis(db)).receipt;
   const anyPaint = lines.some((l) => l.stockItemId && items.get(l.stockItemId)?.expiryTracked);
   const left = lines.filter((l) => l.qty > l.receivedQty);
+  // 정리정돈(대표 2026-12-16): 모두 비어 있는 품번·규격 열은 빼고, 모두 들어온 발주서는 입고 열 대신 제목에 '모두 입고'
+  const hasPartNo = lines.some((l) => l.partNo || l.spec);
+  const allIn = lines.length > 0 && lines.every((l) => l.receivedQty >= l.qty && !l.rejectedQty);
+  const showIn = !allIn && ["sent", "partial", "received"].includes(status);
+  const lineQty = new Map(lines.map((l) => [l.id, l.qty]));
   const late = lateForRepair(o.replyDueOn, roDue);
   // 띠에 승인·발주 할 일(승인 요청·승인·보내기)이 있을 때. 끝난 기록(승인·보냄)은 머리 패널에 함께
   const actionable = status === "draft" || status === "review" || status === "approved";
@@ -263,7 +268,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
         </Card>
 
         <div>
-          <Card title={`품목 ${lines.length}줄`} help={{ kind: "panel", id: "po.lines" }}>
+          <Card title={`품목 ${lines.length}줄${allIn ? " · 모두 입고" : ""}`} help={{ kind: "panel", id: "po.lines" }}>
             {unlinked > 0 && (
               <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-3 py-2 text-sm">
                 <span>
@@ -284,14 +289,14 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                   <tr>
                     <th className="py-1.5 pr-3">#</th>
                     <th className="w-full min-w-[12rem] pr-3">품명</th>
-                    <th className="whitespace-nowrap pr-4">품번·규격</th>
+                    {hasPartNo && <th className="whitespace-nowrap pr-4">품번·규격</th>}
                     {o.kind === "repair" && <th className="whitespace-nowrap pr-4">부품 코드</th>}
                     <th className="whitespace-nowrap pr-4 text-right">수량</th>
                     <th className="whitespace-nowrap pr-4 text-right">단가</th>
                     <th className="whitespace-nowrap pr-4 text-right">공급가액</th>
                     <th className="whitespace-nowrap pr-4 text-right">부가세</th>
                     <th className="whitespace-nowrap pr-4 text-right">합계</th>
-                    <th className="whitespace-nowrap text-right">입고</th>
+                    {showIn && <th className="whitespace-nowrap text-right">입고</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
@@ -299,12 +304,21 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                     <tr key={l.id}>
                       <td className="py-2 pr-2 text-xs">{l.seq}</td>
                       <td className="pr-2">
-                        {l.name}
+                        {/* 품명을 누르면 재고 품목으로('(품목)' 꼬리표 대신, 대표 2026-12-16 정리정돈) */}
+                        {l.stockItemId ? (
+                          <Link href={`/stock/${l.stockItemId}`} className="hover:text-[var(--accent)] hover:underline" title="재고 품목 보기">
+                            {l.name}
+                          </Link>
+                        ) : (
+                          l.name
+                        )}
                         {l.estimateLineId && <span className="ml-1 text-xs text-[var(--muted)]">(견적)</span>}
                         {l.stockItemId ? (
-                          <Link href={`/stock/${l.stockItemId}`} className="ml-1 text-xs text-[var(--accent)]">
-                            (품목{items.get(l.stockItemId)?.needsReview ? " · 보완 필요" : ""})
-                          </Link>
+                          items.get(l.stockItemId)?.needsReview && (
+                            <span className="ml-1">
+                              <Badge tone="warn">보완 필요</Badge>
+                            </span>
+                          )
                         ) : (
                           <span className="ml-1">
                             <Badge tone="warn">품목 없음</Badge>
@@ -351,7 +365,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                           </details>
                         )}
                       </td>
-                      <td className="whitespace-nowrap pr-4 text-xs">{[l.partNo, l.spec].filter(Boolean).join(" · ") || "-"}</td>
+                      {hasPartNo && <td className="whitespace-nowrap pr-4 text-xs">{[l.partNo, l.spec].filter(Boolean).join(" · ") || "-"}</td>}
                       {o.kind === "repair" && <td className="pr-4 text-xs">{l.partCode ?? "-"}</td>}
                       <td className="pr-4 text-right tabular-nums">{l.qty}</td>
                       <td className="pr-4 text-right tabular-nums">{l.unitWon.toLocaleString("ko-KR")}</td>
@@ -366,7 +380,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                           </>
                         );
                       })()}
-                      <td className={`whitespace-nowrap text-right text-xs ${l.receivedQty >= l.qty ? "text-[var(--ok)]" : ""}`}>
+                      {showIn && <td className={`whitespace-nowrap text-right text-xs ${l.receivedQty >= l.qty ? "text-[var(--ok)]" : ""}`}>
                         {l.receivedQty}/{l.qty}
                         {l.rejectedQty > 0 && <span className="text-[var(--danger)]"> ({l.rejectedQty})</span>}
                         {/* 작업자가 부품 칸 '끝'을 누른 도착(대표 2026-12-10). 입고 검수는 아래 '입고 검수'에서 따로 */}
@@ -376,19 +390,19 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                             {l.arrivedBy && r.names.get(l.arrivedBy) ? ` ${r.names.get(l.arrivedBy)}` : ""}
                           </div>
                         )}
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                 </tbody>
                 {lines.length > 0 && (
                   <tfoot className="border-t-2 border-[var(--line)] font-semibold">
                     <tr>
-                      <td colSpan={o.kind === "repair" ? 6 : 5} className="py-2 pr-4 text-right">합계</td>
+                      <td colSpan={4 + (hasPartNo ? 1 : 0) + (o.kind === "repair" ? 1 : 0)} className="py-2 pr-4 text-right">합계</td>
                       {/* 휴대폰 카드에서는 이름표를 붙여 '공급가액 … 부가세 … 합계 …' 한 줄로 */}
                       <td data-label="공급가액" className="pr-4 text-right tabular-nums">{o.supplyWon.toLocaleString("ko-KR")}</td>
                       <td data-label="부가세" className="pr-4 text-right tabular-nums">{(o.totalWon - o.supplyWon).toLocaleString("ko-KR")}</td>
                       <td data-label="합계" className="pr-4 text-right tabular-nums">{o.totalWon.toLocaleString("ko-KR")}</td>
-                      <td />
+                      {showIn && <td />}
                     </tr>
                   </tfoot>
                 )}
@@ -464,9 +478,35 @@ export default async function PurchasePage({ params, searchParams }: { params: P
             <ul className="divide-y divide-[var(--line)] text-sm">
               {receipts.map((rc) => (
                 <li key={rc.id} className="space-y-1 py-2">
-                  <p>
-                    {fmtTime(rc.receivedAt)} · {nm(rc.receivedBy)} · {rc.lines.map((x) => `${lineName.get(x.lineId) ?? "?"} 합격 ${x.ok}${x.bad ? `·불합격 ${x.bad}` : ""}${x.lot ? `(로트 ${x.lot}, ~${x.expiresOn})` : ""}`).join(" / ")}
-                  </p>
+                  {(() => {
+                    // 한 번에 모든 줄이 주문 수량대로 합격이면 '10줄 모두 합격' 한마디. 아니면 줄마다 한 줄(품목 표를 되풀이하지 않음, 대표 2026-12-16)
+                    const whole = rc.lines.length === lines.length && rc.lines.every((x) => !x.bad && !x.lot && x.ok === lineQty.get(x.lineId));
+                    return (
+                      <>
+                        <p className="flex flex-wrap items-center gap-x-2">
+                          <span className="tabular-nums">{fmtTime(rc.receivedAt)}</span>
+                          <span className="text-[var(--muted)]">·</span>
+                          <span>{nm(rc.receivedBy)}</span>
+                          <span className="text-[var(--muted)]">·</span>
+                          {whole ? <span className="text-[var(--ok)]">{rc.lines.length}줄 모두 합격</span> : <span>{rc.lines.length}줄 검수</span>}
+                        </p>
+                        {!whole && (
+                          <ul className="text-xs">
+                            {rc.lines.map((x) => (
+                              <li key={x.lineId} className="flex gap-2 py-0.5">
+                                <span className="min-w-0 flex-1 truncate">{lineName.get(x.lineId) ?? "?"}</span>
+                                <span className="shrink-0 tabular-nums">
+                                  합격 {x.ok}
+                                  {x.bad ? <span className="text-[var(--danger)]"> · 불합격 {x.bad}</span> : null}
+                                  {x.lot ? ` · 로트 ${x.lot}${x.expiresOn ? ` ~${x.expiresOn}` : ""}` : ""}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </>
+                    );
+                  })()}
                   {rc.badNote && (
                     <p className="text-[var(--danger)]">
                       불합격: {rc.badNote}
@@ -506,9 +546,11 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           <Card title="세금계산서·거래명세서" help={{ kind: "panel", id: "po.invoice" }}>
             {sup && <NtsWarn text={ntsWarning(sup.name, sup.nts, o.invoiceOn)} supplierId={sup.id} />}
             {bank !== undefined && sup && (
-              <div className="mb-3 rounded-md bg-[var(--surface-2)] p-2">
-                <p className="mb-1 text-xs text-[var(--muted)]">대금 입금 계좌(협력업체 대장에서 불러옴)</p>
-                <BankLine bank={bank} supplierId={sup.id} />
+              <div className="mb-2 flex gap-2 text-sm">
+                <span className="w-20 shrink-0 py-0.5 text-[var(--muted)]">입금 계좌</span>
+                <div className="min-w-0">
+                  <BankLine bank={bank} supplierId={sup.id} />
+                </div>
               </div>
             )}
             {o.invoiceNo ? (
@@ -518,17 +560,20 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                 {row("연결", nm(o.invoiceBy))}
               </dl>
             ) : can(user, "purchase.invoice") ? (
-              <AssistForm id={`po-iv-${id}`} action={orderAction} className="grid gap-3 md:grid-cols-2">
+              <AssistForm id={`po-iv-${id}`} action={orderAction}>
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="intent" value="invoice" />
-                <p className="text-sm md:col-span-2">발주 금액 {won(o.totalWon)}{josa(won(o.totalWon), "과")} 세금계산서 금액이 같은지 확인하세요.</p>
-                <section className="fld-row md:col-span-2">
+                {/* 번호·발행일·연결을 한 흐름에(자리 되면 한 줄), 금액 확인은 단추 옆 짧게(대표 2026-12-16 정리정돈) */}
+                <section className="fld-row items-center">
                   <TextField help="po.invoiceNo" name="invoiceNo" required />
                   <DateField help="po.invoiceOn" name="invoiceOn" required defaultValue={today} inlineDay />
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <SubmitButton>연결</SubmitButton>
+                    <span className="text-sm text-[var(--muted)]">
+                      발주 금액 <b className="text-[var(--fg)] tabular-nums">{won(o.totalWon)}</b>{josa(won(o.totalWon), "과")} 같은지 확인
+                    </span>
+                  </div>
                 </section>
-                <div className="md:col-span-2">
-                  <SubmitButton>연결</SubmitButton>
-                </div>
               </AssistForm>
             ) : (
               <p className="text-sm text-[var(--muted)]">회계 담당이 세금계산서를 받으면 연결합니다.</p>
