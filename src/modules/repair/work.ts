@@ -2272,6 +2272,20 @@ export async function moveCell(
 export async function mustBeforePass(db: Db, woId: string) {
   const [r] = await db.select({ ro: repairOrder.status }).from(workOrder).innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId)).where(eq(workOrder.id, woId));
   if (r && !["working", "inspecting"].includes(r.ro)) throw new WorkError("최종 검사(상품화 완료)에 합격한 차는 끝을 되돌릴 수 없습니다. 고칠 것이 있으면 재작업으로 다시 엽니다");
+  await mustNotSpDone(db, woId);
+}
+
+/** 상품화 앱 주문이 상품화 완료인 테크베이 차인가(우리가 마지막으로 읽은 값) */
+export async function spDoneOfWo(db: Db, woId: string) {
+  const [w] = await db.select({ roId: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, woId));
+  if (!w) return false;
+  const { techbayOrderOfRo } = await import("./item-link-store");
+  const o = await techbayOrderOfRo(db, w.roId);
+  return (o?.payload as { live?: { status?: string } } | null)?.live?.status === "completed";
+}
+/** 상품화 완료된 차는 공정 칸을 누르지 못한다(대표 2026-12-16 "상품화 완료된 것인데? 기능 비활성 시켜야지") */
+export async function mustNotSpDone(db: Db, woId: string) {
+  if (await spDoneOfWo(db, woId)) throw new WorkError("상품화 완료된 차라 공정 칸을 바꿀 수 없습니다. 고칠 것이 있으면 재작업으로 다시 엽니다");
 }
 
 /** 끝을 되돌려 칸이 다시 남으면: 지시서는 진행 중으로, 검사 대기였던 수리 건은 작업 중으로(대표 2026-12-13 "최종 검사 전까지 남아 있어야") */
