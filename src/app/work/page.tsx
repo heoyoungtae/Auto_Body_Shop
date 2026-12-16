@@ -113,7 +113,7 @@ export default async function PartsBoardPage({
   const tab = await (async () => {
     const cfg = await loadTablet(db);
     const st = await dayStatus(db, user.id, seoulDate(now), now);
-    const b = await tabletData(db, user.viewBranchId, cfg, () => user.id, st.open, { carTasks: true });
+    const b = await tabletData(db, user.viewBranchId, cfg, () => user.id, st.open, { carTasks: "row" });
     const order = new Map(cars.map((c, i) => [c.id, i]));
     const keep = b.tasks.map((t, i) => [t, i] as const).filter(([t]) => (tasks as string[]).includes(t.key));
     const tcars = b.cars

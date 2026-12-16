@@ -16,7 +16,7 @@ export function BoardFind({ target, suggest }: { target: string; suggest: string
     if (!root) return;
     const words = findWords(qRef.current);
     let n = 0;
-    root.querySelectorAll<HTMLElement>("tr[data-car]").forEach((tr) => {
+    root.querySelectorAll<HTMLElement>("[data-car]").forEach((tr) => {
       const chips = [...tr.querySelectorAll<HTMLElement>("[data-chip]")];
       const r = findInCar(words, tr.dataset.car ?? "", chips.map((c) => c.dataset.chip ?? ""));
       if (tr.hidden !== !r.show) tr.hidden = !r.show;

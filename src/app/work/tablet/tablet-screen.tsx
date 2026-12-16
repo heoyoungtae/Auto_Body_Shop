@@ -59,6 +59,8 @@ export type TCell = {
   mark?: "app" | "rsc" | null;
   /** 관제만(실제 작업 아님): 다른 칸의 앞 공정으로 세지 않음 */
   rscOnly?: boolean;
+  /** 차 전체 줄의 차 단위 작업(외주·보정·재작업): 열 제목 대신 칸 안에 작업 이름 */
+  label?: string;
 };
 export type TCar = {
   id: string;
@@ -1080,13 +1082,23 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
       {/* 앱만·관제만 모두 오른쪽 위 모서리 삼각형, 색으로 가름(설정 › 수리 방법 › 그림 색·모양, 대표 2026-12-15) */}
       {(c.mark === "app" || c.mark === "rsc") && <span aria-label={c.mark === "app" ? "앱만" : "관제만"} className="absolute right-0 top-0 z-[2] size-0" style={{ borderTop: `18px solid ${lookNow().marks[c.mark]}`, borderLeft: "18px solid transparent" }} />}
       {c.locked && <span className={`absolute left-1 top-px z-[2] ${small ? "text-xs" : "text-[10px]"}`}>🔒</span>}
+      {/* 차 전체 줄의 차 단위 작업 이름(외주·보정·재작업) */}
+      {/* 차 전체 줄의 차 단위 작업 이름(외주·보정·재작업): 시간과 겹치지 않게 글 흐름 안에 */}
       {c.state === "wait" ? (
-        c.waitMin != null && c.waitMin >= 30 && <span className={`${small ? "text-[15px]" : "text-[13px]"} font-semibold tabular-nums`} style={{ color: "#9fc3ff" }}>{clockText(c.waitMin)}</span>
+        <>
+          {c.label && <span className="text-[13px] font-bold leading-tight" style={{ color: "#9fc3ff" }}>{c.label}</span>}
+          {c.waitMin != null && c.waitMin >= 30 && <span className={`${small ? "text-[15px]" : "text-[13px]"} font-semibold tabular-nums`} style={{ color: "#9fc3ff" }}>{clockText(c.waitMin)}</span>}
+        </>
       ) : small ? (
         // 휴대폰(시안 5번): 걸린 시간 위·이름 아래, 자리 없음. 글씨 12px 이상(휴대폰 점검 2026-12-11)
         <span className="flex w-full flex-col items-center gap-1 px-0.5">
           {/* ✓ 없이 끝난 칸도 걸린 시간(대표 2026-12-12) — 끝은 초록 바탕으로 구별 */}
-          {c.mins != null && <span className="text-[15px] font-extrabold leading-none tabular-nums">{clockText(c.mins)}</span>}
+          {(c.mins != null || c.label) && (
+            <span className="flex items-baseline gap-px whitespace-nowrap leading-none tracking-tighter">
+              {c.label && <span className="text-[11px] font-bold">{c.label}</span>}
+              {c.mins != null && <span className={`${c.label ? "text-[13px]" : "text-[15px]"} font-extrabold tabular-nums`}>{clockText(c.mins)}</span>}
+            </span>
+          )}
           {c.who && (
             <span className="inline-block h-[18px] max-w-full truncate whitespace-nowrap rounded-full px-1 text-xs font-bold leading-[18px] tracking-tighter text-white" style={{ background: "#0f1115" }}>
               {c.who}
@@ -1096,6 +1108,7 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
       ) : (
         // 시간은 늘 다 보이게: 긴 장소(샌딩룸#12…)는 장소만 …로 줄인다(대표 2026-12-15 "시간 잘리는 건 왜?")
         <span className="flex min-w-0 max-w-full items-center gap-2 px-1">
+          {c.label && <span className="shrink-0 text-[13px] font-bold leading-none">{c.label}</span>}
           <span className="shrink-0 text-2xl font-extrabold leading-none tabular-nums">{c.mins != null ? clockText(c.mins) : ""}</span>
           {c.who && (
             <span className="flex min-w-0 flex-col items-start gap-0.5">
@@ -1533,6 +1546,15 @@ function PcBoard(p: {
     return `${String(m).padStart(2, "0")}-${String(dd).padStart(2, "0")}(${WEEKDAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]})`;
   };
   const checkN = p.jump.checkCars.length;
+  const narrow = useNarrow();
+  // 휴대폰(대표 2026-12-16 "휴대폰에서 작업을 할 수가 없다"): 넓은 표 대신 '내 작업'과 같은 차 카드 — 파츠 이름 위, 공정 칸 아래 한 줄, 열 제목은 위에 고정
+  // 같은 div#parts-board 를 그대로 두어 찾기 칸이 보는 자리가 바뀌지 않게
+  if (narrow)
+    return (
+      <div id="parts-board">
+        <PcPhone {...p} due={due} checkN={checkN} />
+      </div>
+    );
   return (
     <div id="parts-board" className="overflow-x-auto">
       <table className="w-full min-w-[60rem] table-fixed border-separate border-spacing-0 text-sm">
@@ -1646,8 +1668,89 @@ function PcBoard(p: {
   );
 }
 
+/** 휴대폰 폭(640px 미만)인지. 처음 그릴 때(서버)는 넓은 표 */
+function useNarrow() {
+  const [n, setN] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(max-width: 639px)");
+    const on = () => setN(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return n;
+}
+
+/** 작업 공정 보드 휴대폰 모양: 차 카드마다 파츠 줄(이름 위·칸 아래), 열 제목은 화면 위에 붙어 따라옴 */
+function PcPhone(p: Parameters<typeof PcBoard>[0] & { due: (d: string | null) => string; checkN: number }) {
+  const cols = `repeat(${p.tasks.length}, minmax(0,1fr))`;
+  return (
+    <div>
+      <div className="sticky top-14 z-20 -mx-1 grid items-center gap-1 border-b border-[var(--line)] bg-[var(--surface)] px-1 py-1.5" style={{ gridTemplateColumns: cols }}>
+        {p.tasks.map((t) => (
+          <button key={t.key} type="button" onClick={() => p.jump.goWait(t)} className="rounded-md border py-1 text-center text-[13px] font-bold" style={t.level ? { background: PC_LEVEL_BG[t.level], borderColor: `${PC_LEVEL_COLOR[t.level]}66` } : { borderColor: "var(--line)" }} aria-label={`${t.label} · 누르면 ${t.label} 대기 중인 차로`}>
+            {t.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={p.jump.goCheck}
+          className="col-span-full mt-1 rounded-md border py-1 text-center text-[13px] font-bold"
+          style={p.checkN ? { background: `color-mix(in srgb, ${lookNow().progress.done} 22%, transparent)`, borderColor: lookNow().progress.done } : { borderColor: "var(--line)", color: "var(--muted)" }}
+          aria-label={`검사 대기 ${p.checkN}대 · 누르면 상품화 완료·최종 검사를 기다리는 차로`}
+        >
+          검사 대기({p.checkN})
+        </button>
+      </div>
+      <div className="mt-2 space-y-2">
+        {p.cars.map((c) => (
+          <section key={c.id} id={`car-${c.id}`} data-car={`${c.plate} ${c.model ?? ""} ${c.colorCode ?? ""} ${c.due ?? ""}`} className="scroll-mt-32 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-2">
+            <div className="mb-1 flex items-center gap-1.5">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-baseline gap-1.5 whitespace-nowrap">
+                  <a href={`/work/${c.id}`} className="shrink-0 text-[17px] font-bold text-[var(--accent)]">
+                    {c.plate}
+                  </a>
+                  {c.model && <span className="min-w-0 truncate text-xs text-[var(--muted)]">{shortModel(c.model)}</span>}
+                </p>
+                <p className={`text-xs ${c.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}>
+                  출고 {p.due(c.due)}
+                  {c.late ? " 지남" : ""}
+                  {c.rsc && <span className="ml-1 rounded border border-[var(--line-strong)] px-1 text-[11px]">관제</span>}
+                  {c.checkWait && (
+                    <span className="ml-1 rounded px-1 text-[11px] font-semibold" style={{ background: "var(--ok-soft)", color: "var(--ok)" }}>
+                      {c.report?.techbay ? "상품화 완료 대기" : "최종 검사 대기"}
+                    </span>
+                  )}
+                </p>
+              </div>
+              <BoardSide roId={c.roId} plate={c.plate} rsc={c.rsc} r={c.report} compact />
+            </div>
+            <div className="grid gap-1" style={{ gridTemplateColumns: cols }}>
+              {c.rows.map((r, ri) => {
+                const full = r.tag ? `${r.part} · ${r.tag}` : r.part;
+                return [
+                  <b key={`n${ri}`} className="col-span-full truncate pt-0.5 text-sm leading-5">
+                    <span className="text-[11px] font-semibold">{circled(ri + 1)}</span> {r.part}
+                    {r.tag && <span className="ml-1 text-xs font-normal text-[var(--muted)]">{r.tag}</span>}
+                  </b>,
+                  ...r.cells.map((x, ti) => (x ? <PcCell key={`${ri}-${ti}`} car={c} part={full} c={x} jamCfg={p.pc.jamCfg} onTap={p.onTap} onUndo={(y) => p.onUndo(c, y)} small /> : <div key={`${ri}-${ti}`} className="h-12 rounded-lg border border-[var(--line-strong)] opacity-80" aria-hidden />)),
+                ];
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+      <p data-find-none hidden className="py-6 text-center text-sm text-[var(--muted)]">
+        찾는 말에 맞는 차가 없습니다.
+      </p>
+      {p.blocked && <p className="mt-2 text-sm text-[var(--warn)]">출근을 먼저 누르세요(설정 › 작업장 태블릿 &apos;출근해야 칸을 누름&apos;)</p>}
+    </div>
+  );
+}
+
 /** 사무실 보드 칸: 누르기·길게 누르기는 태블릿 칸과 같고, 모양은 작업 공정 보드(끝 = 옅은 초록, 작업 중 = 노랑, 대기 = 옅은 파랑+파란 테두리) */
-function PcCell({ car, part, c, jamCfg, onTap, onUndo }: { car: TCar; part: string; c: TCell; jamCfg: JamCfg; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
+function PcCell({ car, part, c, jamCfg, onTap, onUndo, small = false }: { car: TCar; part: string; c: TCell; jamCfg: JamCfg; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void; small?: boolean }) {
   const hold = useHold(c, part, onUndo);
   const look = lookNow();
   // 테두리는 모든 칸 같은 두께·실선(대표 2026-12-16 "외곽선은 다른 공정 칸과 같게"), 대기 칸은 바탕만 파랑
@@ -1667,8 +1770,8 @@ function PcCell({ car, part, c, jamCfg, onTap, onUndo }: { car: TCar; part: stri
         if (hold.long.current) return;
         onTap(car, c, part);
       }}
-      data-chip={`${part} ${processLabel(c.process)} ${c.who ?? ""}`}
-      className="relative flex h-9 w-full min-w-0 items-center justify-center gap-2 overflow-hidden rounded-lg px-1 hover:brightness-95 data-[hit='1']:ring-2 data-[hit='1']:ring-[var(--warn)] data-[hit='0']:opacity-40"
+      data-chip={`${part} ${c.label ?? ""} ${processLabel(c.process)} ${c.who ?? ""}`}
+      className={`relative flex w-full min-w-0 items-center justify-center overflow-hidden rounded-lg px-1 hover:brightness-95 data-[hit='1']:ring-2 data-[hit='1']:ring-[var(--warn)] data-[hit='0']:opacity-40 ${small ? "h-12 flex-col gap-0.5" : "h-9 gap-2"}`}
       style={style}
       title={c.mark === "app" ? "앱만: 관제에 없는 작업(우리 앱에만 기록, 관제로 안 보냄)" : c.mark === "rsc" ? "관제만: 견적에는 없고 관제에만 있는 작업" : c.locked ? "누를 수 없는 칸" : c.undo ? (c.process === "parts" && c.state === "done" ? "길게 누르면 대기로 되돌림(부품 도착 취소)" : c.state === "done" ? "길게 누르면 끝 되돌리기(작업 중으로)" : "길게 누르면 대기로 되돌림") : undefined}
     >
@@ -1676,8 +1779,25 @@ function PcCell({ car, part, c, jamCfg, onTap, onUndo }: { car: TCar; part: stri
       {c.locked && <span aria-hidden className="pointer-events-none absolute inset-0 z-[1]" style={{ background: "color-mix(in srgb, var(--surface) 55%, transparent)" }} />}
       {(c.mark === "app" || c.mark === "rsc") && <span aria-label={c.mark === "app" ? "앱만" : "관제만"} className="pointer-events-none absolute right-0 top-0 z-[2] size-0" style={{ borderTop: `14px solid ${look.marks[c.mark]}`, borderLeft: "14px solid transparent" }} />}
       {c.locked && <span className="absolute left-0.5 top-0 z-[2] text-[10px]">🔒</span>}
-      {big && <span className="text-[17px] font-extrabold leading-none tabular-nums" style={{ color: bigColor }}>{big}</span>}
-      {c.who && c.state !== "wait" && <span className="min-w-0 truncate text-sm font-semibold">{c.who}</span>}
+      {/* 차 전체 줄의 차 단위 작업 이름(외주·보정·재작업) */}
+      {small ? (
+        // 휴대폰: 작업 이름·시간 위, 사람 아래(좁은 칸에서 겹치지 않게)
+        <>
+          {(c.label || big) && (
+            <span className="flex items-baseline gap-px whitespace-nowrap leading-none tracking-tighter">
+              {c.label && <span className={`${big ? "text-[11px]" : "text-[13px]"} font-bold`} style={{ color: c.state === "wait" ? "var(--accent)" : undefined }}>{c.label}</span>}
+              {big && <span className={`${c.label ? "text-[13px]" : "text-[15px]"} font-extrabold tabular-nums`} style={{ color: bigColor }}>{big}</span>}
+            </span>
+          )}
+          {c.who && c.state !== "wait" && <span className="max-w-full truncate text-xs font-semibold leading-tight tracking-tighter">{c.who}</span>}
+        </>
+      ) : (
+        <>
+          {c.label && <span className="shrink-0 text-xs font-bold" style={{ color: c.state === "wait" ? "var(--accent)" : undefined }}>{c.label}</span>}
+          {big && <span className="text-[17px] font-extrabold leading-none tabular-nums" style={{ color: bigColor }}>{big}</span>}
+          {c.who && c.state !== "wait" && <span className="min-w-0 truncate text-sm font-semibold">{c.who}</span>}
+        </>
+      )}
     </button>
   );
 }

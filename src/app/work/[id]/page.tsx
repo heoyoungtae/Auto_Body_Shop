@@ -65,7 +65,7 @@ export default async function WorkOrderPage({
     ? await (async () => {
         const cfg = await loadTablet(db);
         const st = await dayStatus(db, user.id, seoulDate(now), now);
-        const b = await tabletData(db, user.viewBranchId, cfg, () => user.id, st.open);
+        const b = await tabletData(db, user.viewBranchId, cfg, () => user.id, st.open, { carTasks: "row" });
         const one = b.cars.filter((c) => c.id === w.id);
         if (!one.length) return null;
         const used = new Set(one.flatMap((c) => c.rows.flatMap((r) => r.cells.flatMap((x) => (x ? [x.process] : [])))));
