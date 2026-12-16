@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { saveNotifyBasis } from "@/modules/platform/notify-basis-store";
-import { appConfig, bankTx, estimate, notification, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle, workOrder, workStep } from "@/db/schema";
+import { appConfig, bankTx, estimate, policySetting, notification, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle, workOrder, workStep } from "@/db/schema";
 import { billPayFromTx, candidatesFor, linkTx, runMatching, unlinkTx } from "@/modules/bank/service";
 import { readSheet } from "@/modules/bank/sheet-read";
 import { hometaxFile, invoiceTodos } from "@/modules/money/tax-invoice";
@@ -113,6 +113,31 @@ describe("외상 출고 → 청구서 → 입금", () => {
 
     const [ro1] = await db.select().from(repairOrder).where(eq(repairOrder.id, a.roId));
     expect(ro1.status).toBe("delivered");
+  });
+
+  it("상품화 완료된 테크베이 차는 앱이 합격·출고까지(대표 2026-12-16 \"상품화 완료된 것은 출고된 것\")", async () => {
+    const a = await readyBiz(330_000);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, a.roId));
+    const [est] = await db.select({ id: estimate.id }).from(estimate).where(eq(estimate.repairOrderId, a.roId));
+    // 상품화가 바깥에서 끝나 우리 앱은 검사 대기에 머문 차
+    await db.update(repairOrder).set({ status: "inspecting" }).where(eq(repairOrder.id, a.roId));
+    await db.insert(workOrder).values({ docNo: "WO-AUTO-1", repairOrderId: a.roId, estimateId: est.id, status: "done", mode: "parts" });
+    const [po] = await db.insert(portalOrder).values({ customerId: a.customerId, platform: "techbay", extId: "auto1", consultationId: ro.consultationId, payload: { live: { status: "reception_completed" } } }).returning({ id: portalOrder.id });
+    const { techbayAutoOutTick } = await import("@/modules/repair/techbay-auto-out");
+    // 상품화 완료 전이면 그대로
+    expect(await techbayAutoOutTick(db, now)).toBe(0);
+    await db.update(portalOrder).set({ payload: { live: { status: "completed" } } }).where(eq(portalOrder.id, po.id));
+    // 설정에서 끈 동안은 하지 않음(시험 DB는 간소화가 모두 꺼진 채)
+    expect(await techbayAutoOutTick(db, now)).toBe(0);
+    await db.insert(policySetting).values({ key: "simple.techbay_auto_out", value: 1, effectiveFrom: "2026-01-01", reason: "시험" });
+    expect(await techbayAutoOutTick(db, now)).toBe(1);
+    const [done] = await db.select().from(repairOrder).where(eq(repairOrder.id, a.roId));
+    expect(done.status).toBe("delivered");
+    const [st] = await db.select().from(repairStatement).where(eq(repairStatement.repairOrderId, a.roId));
+    expect(st.payMethod).toBe("credit");
+    expect(st.receiverName).toBe("테크베이(상품화 완료)");
+    // 다시 돌려도 아무것도 안 함
+    expect(await techbayAutoOutTick(db, now)).toBe(0);
   });
 
   it("청구서: 묶기·받을 날·세금계산서·입금 나눠 적기·통장 맞추기", async () => {

@@ -296,12 +296,23 @@ export default async function ApprovalDetail({
               <input type="hidden" name="id" value={doc.id} />
               <SubmitButton small>올리기</SubmitButton>
             </form>
-            {doc.formCode !== "F-12-01" && doc.formCode !== "F-Q-12" && (
-              <form action={discardDraftAction}>
-                <input type="hidden" name="id" value={doc.id} />
-                <SubmitButton small variant="danger" confirm="이 문서를 버릴까요? 결재에 올라가지 않고 '폐기'로 남습니다">버리기</SubmitButton>
-              </form>
-            )}
+            {/* 지출 결의는 결의서 취소, 공문은 공문 버리기까지 함께(대표 2026-12-16) */}
+            <form action={discardDraftAction}>
+              <input type="hidden" name="id" value={doc.id} />
+              <SubmitButton
+                small
+                variant="danger"
+                confirm={
+                  doc.formCode === "F-12-01"
+                    ? "이 문서를 버릴까요? 결재에 올라가지 않고 '폐기'로 남고, 지출 결의서도 함께 '취소'됩니다"
+                    : doc.formCode === "F-Q-12"
+                      ? "이 문서를 버릴까요? 결재에 올라가지 않고 '폐기'로 남고, 공문도 함께 '버림'으로 남습니다"
+                      : "이 문서를 버릴까요? 결재에 올라가지 않고 '폐기'로 남습니다"
+                }
+              >
+                버리기
+              </SubmitButton>
+            </form>
           </div>
         )}
         {log.length > 0 && (
