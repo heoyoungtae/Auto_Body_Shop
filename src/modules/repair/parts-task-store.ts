@@ -138,7 +138,17 @@ export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record
   return null;
 }
 
-export type CellCheck = { woId: string; docNo: string; plate: string | null; issues: string[] };
+export type CellCheck = {
+  woId: string;
+  docNo: string;
+  plate: string | null;
+  roId: string;
+  issues: string[];
+  /** '다시 맞추기'로 정리되는 것이 있는 차(빠진 칸·시작 전 규칙에 없는 칸). 시작한 칸만 걸린 차는 false(대표 2026-12-16 "다시 맞춰지지도 않는데 다시 맞추기 나오면 잘못") */
+  fixable: boolean;
+  /** 규칙에 없는데 시작한 칸: 띠의 차 줄에서 '실제로 함(견적에 줄)·안 함(칸 지움)'으로 정리 */
+  started: { id: string; label: string }[];
+};
 /**
  * 칸 스스로 점검(대표 2026-12-14 "매번 수정과 업데이트를 반복할 수 없다"): 진행 중인 테크베이 차마다
  * 지금 규칙으로 생겨야 하는데 없는 칸, 규칙에 없는 앱만 칸(견적에 없는 파츠 등)을 찾는다. 무엇을 볼지는 설정 › 파츠×작업 '공정 칸 확인'.
@@ -154,6 +164,9 @@ export async function cellChecks(db: Db, now = new Date(), cfg?: CellCheckCfg): 
       woId: c.woId,
       docNo: c.docNo,
       plate: c.plate,
+      roId: c.roId,
+      fixable: (cfg.missing && c.cells.length > 0) || (cfg.extra && c.extra.length > 0),
+      started: cfg.startedExtra ? c.startedExtra.map((x) => ({ id: x.id, label: name(x) })) : [],
       issues: [
         ...(cfg.missing && c.cells.length ? [`빠진 칸: ${c.cells.map(name).join(", ")}`] : []),
         ...(cfg.extra && c.extra.length ? [`규칙에 없는 칸: ${c.extra.map(name).join(", ")}`] : []),
@@ -438,6 +451,7 @@ export type MissingCar = {
   woId: string;
   docNo: string;
   plate: string | null;
+  roId: string;
   cells: { part: string; process: Process; lineIds: string[]; stdMinutes: number }[];
   /** 지금 규칙으로는 생기지 않는 앱만 칸(시작 전) → 다시 맞출 때 뺀다(대표 2026-12-14 05노5249 뒷범퍼) */
   extra: { id: string; part: string; process: string }[];
@@ -485,7 +499,7 @@ export async function missingRuleCells(db: Db, now = new Date()): Promise<Missin
     const stale = own.filter((x) => x.rscLocal && x.part && !want.has(cellKey(x.part, x.process)));
     const extra = stale.filter((x) => !x.startedAt && !x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process }));
     const startedExtra = stale.filter((x) => x.startedAt || x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process }));
-    if (cells.length || extra.length || startedExtra.length) out.push({ woId: w.id, docNo: w.docNo, plate: w.plate, cells, extra, startedExtra });
+    if (cells.length || extra.length || startedExtra.length) out.push({ woId: w.id, docNo: w.docNo, plate: w.plate, roId: w.ro, cells, extra, startedExtra });
   }
   return out;
 }
@@ -497,6 +511,32 @@ export async function missingRuleCells(db: Db, now = new Date()): Promise<Missin
 export async function restoreRuleCells(db: Db, actor: Actor, now = new Date()) {
   mustEdit(actor);
   return realignCells(db, actor.id, now);
+}
+
+/**
+ * 규칙에 없는데 시작한 칸 지우기(대표 2026-12-16 252오7071 앞범퍼 판금): 견적이 바뀌어 지금 규칙엔 없는 앱만 칸을
+ * 실제로 하지 않았을 때 공장장·대표가 작업 공정 띠에서 지운다(확인 창). 관제로 보낸 적 없는 앱만 칸만. 사진이 붙은 칸은 지우지 않는다
+ */
+export async function dropStartedExtra(db: Db, actor: Actor, woId: string, cellId: string, now = new Date()) {
+  if (!can(actor, "work.assign")) throw new UserError("시작한 칸 지우기는 공장장·대표가 합니다(권한표 '작업 배정')");
+  const car = (await missingRuleCells(db, now)).find((c) => c.woId === woId);
+  const x = car?.startedExtra.find((s) => s.id === cellId);
+  if (!car || !x) throw new UserError("이미 정리됐거나 지금 규칙에 있는 칸입니다. 화면을 새로 보세요");
+  const [s] = await db.select().from(workStep).where(and(eq(workStep.id, cellId), eq(workStep.workOrderId, woId), eq(workStep.rscLocal, true)));
+  if (!s) throw new UserError("지울 수 있는 칸이 아닙니다(관제에 있는 칸)");
+  if (s.photos.length) throw new UserError("사진이 붙은 칸은 지우지 않습니다. 사진을 먼저 빼 주세요");
+  await db.delete(workStep).where(eq(workStep.id, cellId));
+  const label = `${x.part} ${processLabel(x.process as Process)}`;
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "work.drop_started_extra",
+    entityType: "work_order",
+    entityId: car.docNo,
+    before: { cell: label, startedAt: s.startedAt?.toISOString() ?? null, startedBy: s.startedBy, endedAt: s.endedAt?.toISOString() ?? null, endedBy: s.endedBy, actualMinutes: s.actualMinutes },
+    after: { reason: "견적·규칙에 없고 실제로 하지 않음" },
+  });
+  await refreshCellStats(db, woId);
+  return label;
 }
 
 /** 앱만 칸 다시 맞추기 본체(대표 버튼·규칙 바꿀 때 저절로, 대표 2026-12-14 "매번 수정과 업데이트를 반복할 수 없다") */

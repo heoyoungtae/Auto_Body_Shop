@@ -13,7 +13,7 @@ import { dayStatus } from "@/modules/staff/punch";
 import { loadTablet } from "@/modules/repair/tablet";
 import { tabletData } from "./tablet/tablet-data";
 import { TabletScreen, type TCell } from "./tablet/tablet-screen";
-import { rscFollowNowAction } from "./actions";
+import { dropStartedExtraAction, rscFollowNowAction } from "./actions";
 import { boardJam } from "@/modules/repair/board-jam";
 import { todayCars, todayFlow } from "@/modules/repair/board-today";
 import { cellChecks, loadPartsTask } from "@/modules/repair/parts-task-store";
@@ -223,20 +223,41 @@ export default async function PartsBoardPage({
           <div className="rounded-md border border-[var(--warn)] px-3 py-2 text-sm">
             <p className="flex flex-wrap items-center gap-x-3">
               <b>공정 칸 확인 필요 {checks.length}대</b>
-              <span className="text-[var(--muted)]">견적·규칙과 칸이 어긋남 — 규칙에 없는 칸은 시작 전이면 설정 › 파츠×작업 &lsquo;다시 맞추기&rsquo;로 정리</span>
-              {can(user, "settings.edit") && (
+              <span className="text-[var(--muted)]">견적·규칙과 칸이 어긋남</span>
+              {/* 다시 맞추기로 정리될 것이 있을 때만(대표 2026-12-16): 시작한 칸은 아래 차 줄에서 정리 */}
+              {can(user, "settings.edit") && checks.some((c) => c.fixable) && (
                 <Link href="/settings/work-basis?tab=parts#rsc-match" className="ml-auto text-[var(--accent)] hover:underline">
                   다시 맞추기
                 </Link>
               )}
             </p>
-            <ul className="mt-1 space-y-0.5">
+            <ul className="mt-1 space-y-1">
               {checks.map((c) => (
                 <li key={c.woId}>
                   <Link href={`/work/${c.woId}`} className="font-semibold text-[var(--accent)] hover:underline">
                     {c.plate ?? c.docNo}
                   </Link>{" "}
                   {c.issues.join(" · ")}
+                  {c.started.map((x) => (
+                    <span key={x.id} className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle">
+                      <span className="text-[var(--muted)]">{x.label}:</span>
+                      <Link href={`/repairs/${c.roId}#estimates`} className={buttonClass("secondary", true)} title="실제로 했으면 변경 견적에 그 작업 줄을 넣습니다. 줄이 들어가면 경고가 없어집니다">
+                        실제로 함 · 견적에 넣기
+                      </Link>
+                      <form action={dropStartedExtraAction}>
+                        <input type="hidden" name="woId" value={c.woId} />
+                        <input type="hidden" name="cellId" value={x.id} />
+                        <input type="hidden" name="back" value={back} />
+                        <SubmitButton
+                          variant="secondary"
+                          small
+                          confirm={`${c.plate ?? c.docNo} ${x.label} 칸을 지울까요? 실제로 하지 않은 작업일 때만 지웁니다. 시작·끝 기록은 변경 이력에 남고, 칸은 되살릴 수 없습니다.`}
+                        >
+                          안 함 · 칸 지우기
+                        </SubmitButton>
+                      </form>
+                    </span>
+                  ))}
                 </li>
               ))}
             </ul>

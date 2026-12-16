@@ -15,7 +15,7 @@ import { rscDetailOf } from "@/modules/partner/rsc";
 import { runReport } from "@/modules/report/run";
 import { customPeriod } from "@/modules/report/period";
 import { techbayResultMedia } from "@/modules/partner/service";
-import { cellChecks, droppedReport, matchReport, missingRuleCells, refreshCellStats, restoreRuleCells, savePartsTask, loadPartsTask } from "@/modules/repair/parts-task-store";
+import { cellChecks, dropStartedExtra, droppedReport, matchReport, missingRuleCells, refreshCellStats, restoreRuleCells, savePartsTask, loadPartsTask } from "@/modules/repair/parts-task-store";
 import { storeFile } from "@/modules/platform/storage";
 import { approvedRepair, PNG } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -223,6 +223,17 @@ describe("관제 따라 공정 진행", () => {
     const left = new Set((await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).map((x) => x.id));
     expect(left.has(stale.id)).toBe(false);
     expect(left.has(staleStarted.id)).toBe(true);
+    // 시작한 칸만 남은 차: '다시 맞추기'로 정리될 것 없음(fixable false), 띠 차 줄에 정리 단추(대표 2026-12-16 252오7071)
+    const chk2 = (await cellChecks(db, new Date("2026-11-09T05:00:00Z"))).find((c) => c.woId === wo.id);
+    expect(chk2?.started.map((x) => x.id)).toEqual([staleStarted.id]);
+    expect(chk2?.roId).toBe(roId);
+    if (!chk2?.issues.some((i) => i.startsWith("빠진 칸") || i.startsWith("규칙에 없는 칸:"))) expect(chk2?.fixable).toBe(false);
+    // '안 함 · 칸 지우기': 기술자는 못 함, 공장장은 지움(기록 남김), 규칙에 있는 칸·관제 칸은 못 지움
+    await expect(dropStartedExtra(db, { id: ids.tech1, roles: ["technician"] }, wo.id, staleStarted.id)).rejects.toThrow();
+    await expect(dropStartedExtra(db, boss(), wo.id, asm!.id, new Date("2026-11-09T05:00:00Z"))).rejects.toThrow();
+    expect(await dropStartedExtra(db, boss(), wo.id, staleStarted.id, new Date("2026-11-09T05:00:00Z"))).toBe("뒷범퍼 샌딩");
+    expect((await db.select().from(workStep).where(eq(workStep.id, staleStarted.id))).length).toBe(0);
+    expect((await cellChecks(db, new Date("2026-11-09T05:00:00Z"))).find((c) => c.woId === wo.id)?.started ?? []).toEqual([]);
     // 규칙 저장하면 저절로 다시 맞춤: 시작 전 앱만 칸 하나 더 넣고 설정을 바꿔 저장 → 빠짐
     const [stale2] = await db.insert(workStep).values({ workOrderId: wo.id, seq: 30, process: "paint", part: "뒷범퍼", lineIds: [], rscLocal: true }).returning();
     const cur = await loadPartsTask(db);
