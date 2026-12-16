@@ -1,11 +1,11 @@
 // 매입처 원장(한 업체)의 '받은 청구서 대조': 입고월별로 모인 채무에 업체 청구서 증빙을 붙이고 금액을 맞춰 확인한다(대표 2026-12-04)
 import type { ApBillBoard } from "@/modules/money/ap-bill";
 import { AP_KIND } from "@/modules/money/ap-ledger";
-import { CheckGroup, DateField, NumberField, TextField } from "../../../_input";
+import { TextField } from "../../../_input";
 import { SubmitButton } from "../../../_submit";
 import { Badge, Card } from "../../../_ui";
-import { EvidenceFiles } from "../../evidence-files";
-import { cancelApBillAction, checkApBillAction } from "../actions";
+import { cancelApBillAction } from "../actions";
+import { ApBillForm } from "./ap-bill-form";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
@@ -23,23 +23,11 @@ export function ApBillCard({ b, supplierId, draft, today }: { b: ApBillBoard; su
               <b className="ml-auto tabular-nums">{won(g.sum)}</b>
             </summary>
             {draft ? (
-              <form action={checkApBillAction} className="mt-2 space-y-2">
-                <input type="hidden" name="supplierId" value={supplierId} />
-                <CheckGroup
-                  help="apbill.items"
-                  name="p"
-                  defaultChecked={g.items.map((x) => x.id)}
-                  options={g.items.map((x) => ({ value: x.id, label: `${x.accruedOn.slice(5)} ${x.sourceNo} ${won(x.amountWon)} · ${AP_KIND[x.kind] ?? x.kind}${x.invoiceNo ? ` · 계산서 ${x.invoiceNo}` : ""}` }))}
-                />
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <TextField help="apbill.no" name="billNo" />
-                  <DateField help="apbill.on" name="billedOn" required defaultValue={today} quick={["today"]} />
-                  <NumberField help="apbill.amount" name="amountWon" required unit="원" suggested={g.sum} />
-                </div>
-                <TextField help="apbill.note" name="diffNote" />
-                <EvidenceFiles help="apbill.files" pickLabel="+ 업체 청구서 사진·PDF 붙이기" />
-                <SubmitButton>대조 확인</SubmitButton>
-              </form>
+              <ApBillForm
+                supplierId={supplierId}
+                today={today}
+                items={g.items.map((x) => ({ id: x.id, on: x.accruedOn, no: x.sourceNo, kind: AP_KIND[x.kind] ?? x.kind, invoiceNo: x.invoiceNo, amount: x.amountWon }))}
+              />
             ) : (
               <p className="mt-1 text-xs text-[var(--muted)]">대조 확인은 공장장·회계 담당·대표가 합니다.</p>
             )}

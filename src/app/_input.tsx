@@ -1188,12 +1188,13 @@ export function SrcTag({ src }: { src?: InlineSrc | null }) {
 
 const inlineBox = "rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15";
 
-function InlineShell({ id, help, label, src, grow, children }: { id: string; help: FieldHelpKey; label?: string; src?: InlineSrc | null; grow?: boolean; children: ReactNode }) {
+function InlineShell({ id, help, label, src, grow, required, labelClass = "", children }: { id: string; help: FieldHelpKey; label?: string; src?: InlineSrc | null; grow?: boolean; required?: boolean; /** 이름 폭 맞추기 등(예: 휴대폰에서 여러 줄 칸 가지런히) */ labelClass?: string; children: ReactNode }) {
   const h = FIELD_HELP[help];
   return (
     <div data-help={help} className={`flex min-w-0 items-center gap-1.5 text-sm ${grow ? "min-w-[16rem] flex-1" : "flex-wrap"}`}>
-      <label htmlFor={id} className="shrink-0 whitespace-nowrap text-[var(--muted)]" title={"hint" in h ? h.hint : undefined}>
+      <label htmlFor={id} className={`shrink-0 whitespace-nowrap text-[var(--muted)] ${labelClass}`} title={"hint" in h ? h.hint : undefined}>
         {label ?? h.label}
+        {required && <span aria-label="필수" className="text-[var(--danger)]">*</span>}
       </label>
       {children}
       <SrcTag src={src} />
@@ -1220,7 +1221,7 @@ export function InlineSelect({ help, name, label, defaultValue, options, src, be
 }
 
 /** 한 줄 날짜 칸: 요일을 칸 안에(빠른 단추 없음, 대표 2026-12-10 "출고예정 요일 날짜칸으로 내일/1주는 없애고") */
-export function InlineDate({ help, name, label, defaultValue, max, src }: { help: FieldHelpKey; name: string; label?: string; defaultValue?: string; max?: string; src?: InlineSrc | null }) {
+export function InlineDate({ help, name, label, defaultValue, max, src, required, labelClass }: { help: FieldHelpKey; name: string; label?: string; defaultValue?: string; max?: string; src?: InlineSrc | null; required?: boolean; labelClass?: string }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const ref = useRef<HTMLInputElement>(null);
@@ -1228,13 +1229,14 @@ export function InlineDate({ help, name, label, defaultValue, max, src }: { help
   useResync(ref, () => setVal(ref.current?.value ?? ""));
   const day = /^\d{4}-\d{2}-\d{2}$/.test(val) ? "일월화수목금토"[new Date(`${val}T00:00:00Z`).getUTCDay()] : null;
   return (
-    <InlineShell id={id} help={help} label={label} src={src}>
+    <InlineShell id={id} help={help} label={label} src={src} required={required} labelClass={labelClass}>
       <span className="relative inline-block">
         <input
           ref={ref}
           id={id}
           type="date"
           name={name}
+          required={required}
           defaultValue={defaultValue}
           max={max}
           title={"hint" in h ? h.hint : undefined}
@@ -1249,6 +1251,41 @@ export function InlineDate({ help, name, label, defaultValue, max, src }: { help
           </span>
         )}
       </span>
+    </InlineShell>
+  );
+}
+
+/** 한 줄 글자 칸(이름은 칸 앞 흐린 글). width: 칸 폭 클래스, grow 면 남은 폭을 다 쓴다 */
+export function InlineText({ help, name, label, required, placeholder, width = "w-36", grow, labelClass }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; width?: string; grow?: boolean; labelClass?: string }) {
+  const id = useId();
+  const h = FIELD_HELP[help];
+  const max = "maxLength" in h ? h.maxLength : undefined;
+  return (
+    <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass} grow={grow}>
+      <input id={id} name={name} required={required} maxLength={max} autoComplete="off" placeholder={placeholder} title={"hint" in h ? h.hint : undefined} className={`h-9 ${grow ? "min-w-0 flex-1" : width} ${inlineBox}`} />
+    </InlineShell>
+  );
+}
+
+/** 한 줄 금액 칸: 치는 대로 천 단위 쉼표. compare 를 주면 칸 옆에 그 금액과 같음·차이를 바로 보인다(받은 청구서 대조) */
+export function InlineAmount({ help, name, label, required, placeholder, compare, onValue, labelClass }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; compare?: number; onValue?: (n: number | null) => void; labelClass?: string }) {
+  const id = useId();
+  const h = FIELD_HELP[help];
+  const ref = useRef<HTMLInputElement>(null);
+  const [val, setVal] = useState("");
+  const set = (raw: string) => {
+    const d = raw.replace(/[^\d]/g, "");
+    setVal(d ? Number(d).toLocaleString("ko-KR") : "");
+    onValue?.(d ? Number(d) : null);
+  };
+  useResync(ref, () => set(ref.current?.value ?? ""));
+  const n = val ? Number(val.replace(/[^\d]/g, "")) : null;
+  const diff = n != null && compare != null ? n - compare : 0;
+  return (
+    <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass}>
+      <input ref={ref} id={id} name={name} required={required} inputMode="numeric" autoComplete="off" value={val} onChange={(e) => set(e.target.value)} placeholder={placeholder} title={"hint" in h ? h.hint : undefined} className={`h-9 w-28 text-right tabular-nums sm:w-36 ${inlineBox}`} />
+      원
+      {n != null && compare != null && (diff === 0 ? <span className="text-xs text-[var(--ok)]">✓ 고른 금액과 같음</span> : <span className="text-xs font-medium text-[var(--warn)]">차이 {diff > 0 ? "+" : "−"}{Math.abs(diff).toLocaleString("ko-KR")}원</span>)}
     </InlineShell>
   );
 }
