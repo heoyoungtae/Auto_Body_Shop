@@ -164,3 +164,27 @@ describe("전면 하단 그릴 = 앞범퍼(대표 2026-12-04)", () => {
     expect(techbaySeed()["RR-grille"]).toEqual({ dom: 30_000, imp: null });
   });
 });
+
+describe("'전체' + 휠하우스 가니쉬(813루3354, 대표 2026-12-16)", () => {
+  it("'전체 휠 하우스 가니쉬 도색 필요'는 겉 가니쉬 네 곳(앞펜더·뒤펜더 양쪽)으로 읽는다", () => {
+    const p = parseLine(1, "판금/도색", "전체 휠 하우스 가니쉬 도색 필요");
+    expect(p.status).toBe("ok");
+    expect(p.issues).toEqual([]);
+    expect(p.method).toBe("paint");
+    expect(p.items.map((i) => `${i.part}/${i.sub}`).sort()).toEqual(["l_f_fender/가니시", "l_quarter/가니시", "r_f_fender/가니시", "r_quarter/가니시"]);
+    expect(estimate(["전체 휠 하우스 가니쉬 도색 필요"]).filter((x) => x.startsWith("PNT-")).length).toBe(4);
+  });
+  it("자리를 적었으면 그 자리만, '전체'가 부위 뒤면 한 판 전체(자리는 묻는 그대로)", () => {
+    expect(parseLine(1, "판금/도색", "운 앞 휠하우스 가니쉬 - 도색").items.map((i) => i.part)).toEqual(["l_f_fender"]);
+    expect(parseLine(1, "판금/도색", "본넷 전체 도색").items.map((i) => i.part)).toEqual(["hood"]);
+    expect(parseLine(1, "판금/도색", "앞범퍼 전체 도색").items.map((i) => i.part)).toEqual(["f_bumper"]);
+    expect(parseLine(1, "판금/도색", "범퍼 전체 도색").ask.fr).toBe(true);
+  });
+  it("휠하우스만 있으면 그대로 안쪽 골격", () => {
+    expect(parseLine(1, "판금/도색", "운 앞 휠하우스 - 판금").items.map((i) => i.part)).toEqual(["l_f_wheelhouse"]);
+  });
+  it("설정 › 테크베이에서 모든 자리 낱말을 빼면 예전처럼 묻는다", () => {
+    const p = parseLine(1, "판금/도색", "전체 휠 하우스 가니쉬 도색 필요", { rules: { "pos:all": { remove: ["전체"] } } });
+    expect(p.status).toBe("check");
+  });
+});

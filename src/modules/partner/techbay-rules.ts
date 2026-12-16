@@ -56,7 +56,7 @@ const GROUP_LABEL: Record<string, string> = {
   rear_panel: "리어 패널",
   package_tray: "패키지 트레이",
 };
-const SIDE_MEANS: Record<string, string> = { "side:l": "왼쪽(운전석)", "side:r": "오른쪽(조수석)", "side:both": "양쪽", "fr:f": "앞", "fr:r": "뒤", "fr:both": "앞뒤 둘 다" };
+const SIDE_MEANS: Record<string, string> = { "side:l": "왼쪽(운전석)", "side:r": "오른쪽(조수석)", "side:both": "양쪽", "fr:f": "앞", "fr:r": "뒤", "fr:both": "앞뒤 둘 다", "pos:all": "모든 자리: 부위 앞에 오고 좌우·앞뒤가 없으면 좌우 양쪽·앞뒤 둘 다('전체 휠하우스 가니쉬' → 네 곳). 부위 뒤('본넷 전체')는 한 판 전체" };
 
 function meansOf(key: string): string {
   const [kind, id] = key.split(":");
@@ -66,7 +66,7 @@ function meansOf(key: string): string {
   }
   if (key === "scope:part") return "부분 도색(판 단가의 절반). 이 말이 없으면 한판 도색";
   if (key === "scope:inner") return "내판(안쪽 면) 작업";
-  if (kind === "side" || kind === "fr") return SIDE_MEANS[key];
+  if (kind === "side" || kind === "fr" || kind === "pos") return SIDE_MEANS[key];
   if (kind === "part") return GROUP_LABEL[id] ?? id;
   if (kind === "sub") return SUB_HOME[id] ? `${id} (부위 없으면 ${SUB_HOME[id]})` : id;
   if (kind === "kind") return ZONE_KIND_LABEL[id as keyof typeof ZONE_KIND_LABEL];
