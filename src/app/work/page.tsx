@@ -1,6 +1,6 @@
 // 작업 공정(대표 2026-12-11 "메뉴를 통합하여 작업공정으로"): 옛 작업·공정 목록과 작업 보드(2026-12-05)를 한 화면으로.
 // 여러 차의 파츠×작업 칸을 한 화면에. 작업자가 칸을 골라 잡고(시작) 끝낸다. 위에 작업 지시 대기·관제 못 읽음 줄, 작업장 태블릿 단추.
-// 칸 한 번 = 잡기+시작, 한 번 더 = 끝. 테크베이 차는 관제 값 보기만. 모양은 태블릿 형식(대표 2026-12-11, board-grid.tsx)
+// 모양은 태블릿 형식(대표 2026-12-11, board-grid.tsx 현황 줄 + tablet-screen PcBoard 표), 칸 누르기는 작업장 태블릿과 같은 규칙(대표 2026-12-16)
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { CAR_TASKS, PART_TASKS } from "@/modules/repair/parts-task";
@@ -8,7 +8,11 @@ import { chipAction, partsBoard, pastBoard } from "@/modules/repair/parts-board"
 import { workBoard } from "@/modules/repair/work";
 import { rscFollowBanner } from "@/modules/partner/rsc-follow";
 import { can } from "@/modules/auth/permissions";
-import { seoulDateTime } from "@/modules/platform/time";
+import { seoulDate, seoulDateTime } from "@/modules/platform/time";
+import { dayStatus } from "@/modules/staff/punch";
+import { loadTablet } from "@/modules/repair/tablet";
+import { tabletData } from "./tablet/tablet-data";
+import { TabletScreen, type TCell } from "./tablet/tablet-screen";
 import { rscFollowNowAction } from "./actions";
 import { boardJam } from "@/modules/repair/board-jam";
 import { todayCars, todayFlow } from "@/modules/repair/board-today";
@@ -104,6 +108,30 @@ export default async function PartsBoardPage({
         workMinutes(a, b, ptCfg.hours, (iso) => isBusinessDay(cal, iso)),
       )
     : null;
+  // 칸 누르기는 작업장 태블릿과 같은 규칙(대표 2026-12-16 "규칙은 태블릿과 동일하게"): 누르는 사람 = 로그인한 본인.
+  // 시작 자리 고르기·앞 공정 확인·이어서 작업/대신 끝냄·길게 눌러 되돌리기·관제 보내기·역량 잠금·출근해야 누름 모두 태블릿 그대로
+  const tab = await (async () => {
+    const cfg = await loadTablet(db);
+    const st = await dayStatus(db, user.id, seoulDate(now), now);
+    const b = await tabletData(db, user.viewBranchId, cfg, () => user.id, st.open, { carTasks: true });
+    const order = new Map(cars.map((c, i) => [c.id, i]));
+    const keep = b.tasks.map((t, i) => [t, i] as const).filter(([t]) => (tasks as string[]).includes(t.key));
+    const tcars = b.cars
+      .filter((c) => order.has(c.id))
+      .sort((x, y) => order.get(x.id)! - order.get(y.id)!)
+      .map((c) => ({ ...c, rows: c.rows.map((r) => ({ ...r, cells: keep.map(([, i]) => r.cells[i]) })).filter((r) => r.cells.some(Boolean)) }));
+    const workers = b.workers.some((x) => x.id === user.id) ? b.workers : [...b.workers, { id: user.id, name: user.name, skills: [], inToday: st.open }];
+    const flat = tcars.flatMap((c) => c.rows.flatMap((r) => r.cells.filter((x): x is TCell => !!x)));
+    const counts = {
+      now: flat.filter((x) => x.state === "now").length,
+      wait: flat.filter((x) => x.state === "wait").length,
+      done: flat.filter((x) => x.state === "done").length,
+      mineNow: flat.filter((x) => x.state === "now" && x.mine).length,
+      mineWait: flat.filter((x) => x.state === "wait" && x.tap === "start").length,
+      mineDone: flat.filter((x) => x.state === "done" && x.mine).length,
+    };
+    return { data: { ...b, cars: tcars, tasks: keep.map(([t]) => t), workers, worker: user.id }, counts };
+  })();
   // 찾기 칸 고르기 목록: 작업자 이름(관제 작업자는 맞춘 직원 이름)·차량번호·파츠
   const suggest = [
     ...new Set([
@@ -124,8 +152,7 @@ export default async function PartsBoardPage({
         std="STD-04"
         sub={
           <>
-            칸을 누르면 잡고 시작, 한 번 더 누르면 끝입니다. 차례는 막지
-            않습니다. <LiveRefresh on={look.live.on} backupSec={look.live.backupSec} />
+            칸 누르기는 작업장 태블릿과 같습니다. <LiveRefresh on={look.live.on} backupSec={look.live.backupSec} />
           </>
         }
         actions={
@@ -272,7 +299,9 @@ export default async function PartsBoardPage({
             boss={boss}
             today={{ in: flow.in, out: flow.out, ready: flow.ready, ...todayCars(all) }}
             find={<BoardFind target="parts-board" suggest={suggest} />}
-            reports={await reportSummaries(db, [...new Set(cars.map((c) => c.roId))])}
+            reports={new Map()}
+            counts={tab.counts}
+            body={<TabletScreen help="work" embed pc={{ jamCfg, jamInfo: jam?.byTask ?? {}, nobody: tasks.filter(nobody) }} {...tab.data} notice={null} error={null} />}
           />
         ) : (
           <Empty>

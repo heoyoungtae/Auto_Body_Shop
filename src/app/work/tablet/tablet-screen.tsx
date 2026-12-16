@@ -12,7 +12,8 @@ import { askConfirm } from "@/app/_confirm";
 import { useBackClose } from "@/app/_back-close";
 import { Gear } from "./gear-icon";
 import { useRouter } from "next/navigation";
-import type { JamLevel } from "@/modules/repair/board-jam";
+import { cellLevel, type JamLevel } from "@/modules/repair/board-jam";
+import type { JamCfg } from "@/modules/repair/parts-task";
 import { findInCar, findWords } from "@/modules/repair/board-find";
 import { clockText, wallClock, needsPlace, shortModel, type TabletCount } from "@/modules/repair/tablet-rules";
 import { processLabel } from "@/modules/repair/work-rules";
@@ -24,6 +25,7 @@ import { FaceCheck } from "./face-check";
 import { openCam, preloadFace, stopCam } from "../../_face";
 import { VERIFY_LABEL, type VerifyMode } from "@/modules/auth/face-rules";
 import { ReportWindow } from "./report-window";
+import { SideButton as BoardSide } from "../board/board-report";
 import { punchInAction } from "../../attendance/actions";
 import { EstimateWindow } from "./estimate-window";
 import { MineMenu, type MineData, type Punch } from "../mine/mine-menu";
@@ -172,6 +174,8 @@ export function TabletScreen(p: {
   phone?: { punch: Punch; mine: MineData } | null;
   /** 공정 관리 화면 안(대표 2026-12-15 "태블릿에서 하는 작업을 이 화면에서"): 차 한 대 칸만, 로그인한 본인이 누름. 이름 줄·거르기·전체 화면 없음 */
   embed?: boolean;
+  /** 사무실 작업 공정 보드(대표 2026-12-16 "규칙은 태블릿과 동일하게"): embed 와 함께. 칸 모양은 작업 공정 보드 그대로, 누르기는 태블릿 규칙 */
+  pc?: { jamCfg: JamCfg; jamInfo: Record<string, { cells: number; maxMin: number }>; nobody: string[] };
   /** 휴대폰 출고 배지: 오늘 날짜(서울)·오늘 출고 끝낸 차 수 */
   /** 오늘 날짜·오늘 출고 끝낸 차·오늘 입고 수리 건(대표 2026-12-12 '태블릿에도 오늘 현황') */
   out?: { day: string; done: number; in?: number; ready?: number };
@@ -375,7 +379,7 @@ export function TabletScreen(p: {
   const words = findWords(q);
   const label = new Map(p.tasks.map((t) => [t.key, t.label]));
   const found = (c: TCar) => findInCar(words, [c.plate, c.model, c.colorCode].filter(Boolean).join(" "), c.rows.flatMap((r) => r.cells.filter((x): x is TCell => !!x).map((x) => [r.part, r.tag, label.get(x.process) ?? x.process, x.who].filter(Boolean).join(" ")))).show;
-  const list = (me && !all ? myCars : p.cars).filter(found);
+  const list = p.pc ? p.cars : (me && !all ? myCars : p.cars).filter(found);
   const jump = useJump(list, p.tasks, (text) => setMsg({ ok: true, text }));
   // 이름마다 ●숫자(대표 2026-12-12 "다른 작업자도 이름 옆에 같이 표시"): 그 사람이 지금 작업 중인 칸 수.
   // 누를 때마다 그 칸이 있는 다음 차를 맨 위로. 그 차가 지금 거르기로 숨어 있으면 '전체'로 바꾸고 옮긴다
@@ -402,7 +406,9 @@ export function TabletScreen(p: {
         <input type="hidden" name="worker" value="" />
       </form>
 
-      {p.embed ? (
+      {p.embed && p.pc ? (
+        <PcBoard cars={p.cars} tasks={p.tasks} pc={p.pc} jump={jump} blocked={!!p.blocked} onTap={onTap} onUndo={(car, c) => submit("unstart", car, c)} />
+      ) : p.embed ? (
         // 공정 관리 화면: 태블릿과 같은 칸·같은 누르기(시작 자리 고르기·앞 공정 확인·이어서 작업/대신 끝냄·길게 눌러 되돌리기·결과/수리 보고서)
         <div className="overflow-x-auto">
           <div className="min-w-[44rem] space-y-1.5">
@@ -1019,8 +1025,8 @@ function Row({ no, car, part, tag, cells, color, onTap, onUndo }: { no: number; 
   );
 }
 
-/** 칸(시안 2번 그대로): 끝 = 초록+✓, 작업 중 = 노랑+걸린 시간, 대기 = 파란 테두리(+기다린 시간), 역량 밖 = 어둡게+🔒. 테크베이·일반 구분 없음 */
-function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar; part: string; c: TCell; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void; small?: boolean }) {
+/** 길게 누르기 = 되돌리기(확인 창을 거침, 대표 2026-12-13). 태블릿 칸·사무실 보드 칸 같음 */
+function useHold(c: TCell, part: string, onUndo: (c: TCell) => void) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const long = useRef(false);
   const down = () => {
@@ -1042,6 +1048,12 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
   const up = () => {
     if (timer.current) clearTimeout(timer.current);
   };
+  return { long, props: { onPointerDown: down, onPointerUp: up, onPointerLeave: up, onContextMenu: (e: React.MouseEvent) => e.preventDefault() } };
+}
+
+/** 칸(시안 2번 그대로): 끝 = 초록+✓, 작업 중 = 노랑+걸린 시간, 대기 = 파란 테두리(+기다린 시간), 역량 밖 = 어둡게+🔒. 테크베이·일반 구분 없음 */
+function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar; part: string; c: TCell; color: (n: string | null) => string; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void; small?: boolean }) {
+  const { long, props: holdProps } = useHold(c, part, onUndo);
   // 테크베이 차와 일반 차 칸을 구분하지 않는다(대표 2026-12-12 "구분 두지 마라"): 점선 없이 모두 실선
   const dash = "solid";
   const style: React.CSSProperties =
@@ -1054,10 +1066,7 @@ function Cell({ car, part, c, color, onTap, onUndo, small = false }: { car: TCar
   return (
     <button
       type="button"
-      onPointerDown={down}
-      onPointerUp={up}
-      onPointerLeave={up}
-      onContextMenu={(e) => e.preventDefault()}
+      {...holdProps}
       onClick={() => {
         if (long.current) return;
         onTap(car, c, part);
@@ -1184,7 +1193,9 @@ function useJump(cars: TCar[], tasks: { key: string; label: string }[], say: (te
   const toTop = (id: string) => {
     const box = listRef.current;
     const el = document.getElementById(`car-${id}`);
-    if (!box || !el) return;
+    if (!el) return;
+    // 사무실 보드(PC): 목록 상자 없이 화면이 스크롤 → 그 차를 화면 가운데로
+    if (!box) return el.scrollIntoView({ behavior: "smooth", block: "center" });
     // 뒤쪽 차: 그 차 아래 남은 높이가 화면보다 작으면 모자란 만큼 빈 자리
     const below = box.scrollHeight - tail - (el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop);
     setTail(Math.max(0, box.clientHeight - below));
@@ -1493,5 +1504,180 @@ function MineAll({ sq, label, mine, all, color }: { sq: React.ReactNode; label: 
       {mine !== null && <b className="text-[17px]" style={{ color }}>{mine}</b>}
       <span className="text-[var(--fg)]">{mine !== null && "/ "}<b className="text-[17px]">{all}</b></span>
     </span>
+  );
+}
+
+// ── 사무실 작업 공정 보드(대표 2026-12-16 "규칙은 태블릿과 동일하게 하고 부착 열 제목 오른쪽에 검사 대기") ──
+// 누르기는 태블릿과 같은 규칙·같은 창(시작 자리 고르기·앞 공정 확인·이어서 작업/대신 끝냄·길게 눌러 되돌리기·관제 보내기·역량 잠금·출근해야 누름),
+// 모양은 작업 공정 보드 그대로(표, 차 칸·파츠 칸·작업 칸·결과보고서). 테크베이 차와 일반 차 칸 구분 없음(태블릿과 같게 모두 실선).
+// 찾기 칸(board-find)이 tr[data-car]·[data-chip]을 보므로 차 하나 = 표 한 줄.
+const PC_LEVEL_COLOR: Record<JamLevel, string> = { ok: "#22a05a", warn: "#d99a1e", jam: "#e0534a" };
+const PC_LEVEL_BG: Record<JamLevel, string> = { ok: "rgb(22 163 74 / 0.10)", warn: "rgb(234 179 8 / 0.18)", jam: "rgb(220 38 38 / 0.13)" };
+/** 끝 칸 바탕 = 끝 색을 옅게, 대기 칸 바탕 = 파랑을 옅게(대표 2026-12-16 "배경색을 파란색으로") */
+const pcDoneSoft = () => `color-mix(in srgb, ${lookNow().progress.done} 16%, var(--surface))`;
+const pcWaitSoft = () => "color-mix(in srgb, var(--accent) 14%, var(--surface))";
+
+function PcBoard(p: {
+  cars: TCar[];
+  tasks: { key: string; label: string; level: JamLevel | null }[];
+  pc: NonNullable<Parameters<typeof TabletScreen>[0]["pc"]>;
+  jump: ReturnType<typeof useJump>;
+  blocked: boolean;
+  onTap: (car: TCar, c: TCell, part: string) => void;
+  onUndo: (car: TCar, c: TCell) => void;
+}) {
+  const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+  const due = (d: string | null) => {
+    if (!d) return "약속 없음";
+    const [y, m, dd] = d.split("-").map(Number);
+    return `${String(m).padStart(2, "0")}-${String(dd).padStart(2, "0")}(${WEEKDAY[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]})`;
+  };
+  const checkN = p.jump.checkCars.length;
+  return (
+    <div id="parts-board" className="overflow-x-auto">
+      <table className="w-full min-w-[60rem] table-fixed border-separate border-spacing-0 text-sm">
+        <colgroup>
+          <col className="w-44" />
+          <col className="w-[170px]" />
+          {p.tasks.map((t) => (
+            <col key={t.key} />
+          ))}
+          <col className="w-36" />
+        </colgroup>
+        <thead>
+          <tr className="text-left">
+            <th className="sticky left-0 !z-20 bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">차량 · 출고</th>
+            <th className="bg-[var(--surface)] pb-1.5 text-xs font-medium text-[var(--muted)]">파츠</th>
+            {p.tasks.map((t) => {
+              const j = p.pc.jamInfo[t.key];
+              return (
+                <th key={t.key} className="bg-[var(--surface)] px-[3px] pb-1.5">
+                  {/* 열 제목 누르기 = 그 작업 대기 칸이 있는 차로 차례로(태블릿과 같음) */}
+                  <button
+                    type="button"
+                    onClick={() => p.jump.goWait(t)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border px-1 py-1.5 hover:brightness-95"
+                    style={t.level ? { background: PC_LEVEL_BG[t.level], borderColor: `${PC_LEVEL_COLOR[t.level]}66` } : { borderColor: "var(--line)" }}
+                    title={`${t.level && j ? `${LEVEL_WORD[t.level]} · 기다리는 칸 ${j.cells} · 가장 오래 ${clockText(j.maxMin)}(업무 시간만) · ` : ""}누르면 ${t.label} 대기 중인 차로`}
+                  >
+                    <span className="text-sm font-bold">{t.label}</span>
+                  </button>
+                  {p.pc.nobody.includes(t.key) && (
+                    <a href="/staff/competency" className="mt-0.5 block text-center text-[10px] font-normal text-[var(--danger)] hover:underline" title="역량표에서 이 작업을 혼자 맡을 수 있는 사람이 없습니다. 잡으면 공장장에게 알림이 갑니다">
+                      맡을 사람 없음
+                    </a>
+                  )}
+                </th>
+              );
+            })}
+            {/* 부착 오른쪽 '검사 대기(n)'(대표 2026-12-16, 태블릿과 같음): 칸은 다 끝나고 합격(테크베이 = 상품화 완료, 일반 = 최종 검사)을 기다리는 차, 누를 때마다 다음 차로 */}
+            <th className="bg-[var(--surface)] pb-1.5 pl-2">
+              <button
+                type="button"
+                onClick={p.jump.goCheck}
+                className="w-full whitespace-nowrap rounded-lg border px-1 py-1.5 text-center text-sm font-bold hover:brightness-95"
+                style={checkN ? { background: `color-mix(in srgb, ${lookNow().progress.done} 22%, transparent)`, borderColor: lookNow().progress.done } : { borderColor: "var(--line)", color: "var(--muted)" }}
+                aria-label={`검사 대기 ${checkN}대 · 누르면 상품화 완료·최종 검사를 기다리는 차로`}
+              >
+                검사 대기({checkN})
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {p.cars.map((c, i) => (
+            <tr key={c.id} id={`car-${c.id}`} data-car={`${c.plate} ${c.model ?? ""} ${c.colorCode ?? ""} ${c.due ?? ""}`} data-odd={i % 2 ? "1" : "0"} className="group align-top">
+              <td className="sticky left-0 z-10 border-t border-[var(--line-strong)] bg-[var(--surface)] py-1.5 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]">
+                {/* 차량번호 = 그 차 공정 관리(차 그림·공정 진행·특이 사항, 대표 2026-12-15) */}
+                <a href={`/work/${c.id}`} title="이 차 공정 관리(차 그림·공정 진행·특이 사항)" className="block text-[17px] font-bold leading-tight text-[var(--accent)] hover:underline">
+                  {c.plate}
+                </a>
+                {c.model && <p className="truncate text-xs text-[var(--muted)]" title={c.model}>{c.model}</p>}
+                <p className={`text-xs ${c.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}>
+                  출고 {due(c.due)}
+                  {c.late ? " 지남" : ""}
+                  {c.rsc && <span className="ml-1 rounded border border-[var(--line-strong)] px-1 text-[11px]">관제</span>}
+                </p>
+                {c.checkWait && (
+                  <p className="mt-0.5 inline-block rounded px-1.5 text-[11px] font-semibold" style={{ background: "var(--ok-soft)", color: "var(--ok)" }}>
+                    {c.report?.techbay ? "상품화 완료 대기" : "최종 검사 대기"}
+                  </p>
+                )}
+              </td>
+              <td className="border-t border-[var(--line-strong)] py-1.5 group-data-[odd='1']:bg-[var(--surface-2)]">
+                <div className="flex flex-col gap-1">
+                  {c.rows.map((r, ri) => (
+                    <b key={r.part + (r.tag ?? "")} className="flex h-9 min-w-0 flex-col justify-center text-[15px] leading-tight">
+                      <span className="truncate">
+                        <span className="text-xs font-semibold">{circled(ri + 1)}</span> {r.part}
+                      </span>
+                      {r.tag && <span className="truncate text-[11px] font-normal text-[var(--muted)]">{r.tag}</span>}
+                    </b>
+                  ))}
+                </div>
+              </td>
+              {p.tasks.map((t, ti) => (
+                <td key={t.key} className="border-t border-[var(--line-strong)] px-[3px] py-1.5 group-data-[odd='1']:bg-[var(--surface-2)]">
+                  <div className="flex flex-col gap-1">
+                    {c.rows.map((r) => {
+                      const x = r.cells[ti];
+                      const full = r.tag ? `${r.part} · ${r.tag}` : r.part;
+                      return x ? (
+                        <PcCell key={r.part + (r.tag ?? "")} car={c} part={full} c={x} jamCfg={p.pc.jamCfg} onTap={p.onTap} onUndo={(y) => p.onUndo(c, y)} />
+                      ) : (
+                        <div key={r.part + (r.tag ?? "")} className="h-9 rounded-lg border border-[var(--line-strong)] opacity-80" aria-hidden />
+                      );
+                    })}
+                  </div>
+                </td>
+              ))}
+              <td className="border-t border-[var(--line-strong)] py-1.5 pl-2 align-middle group-data-[odd='1']:bg-[var(--surface-2)]">
+                <BoardSide roId={c.roId} plate={c.plate} rsc={c.rsc} r={c.report} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p data-find-none hidden className="py-6 text-center text-sm text-[var(--muted)]">
+        찾는 말에 맞는 차가 없습니다.
+      </p>
+      {p.blocked && <p className="mt-2 text-sm text-[var(--warn)]">출근을 먼저 누르세요(설정 › 작업장 태블릿 &apos;출근해야 칸을 누름&apos;)</p>}
+    </div>
+  );
+}
+
+/** 사무실 보드 칸: 누르기·길게 누르기는 태블릿 칸과 같고, 모양은 작업 공정 보드(끝 = 옅은 초록, 작업 중 = 노랑, 대기 = 옅은 파랑+파란 테두리) */
+function PcCell({ car, part, c, jamCfg, onTap, onUndo }: { car: TCar; part: string; c: TCell; jamCfg: JamCfg; onTap: (car: TCar, c: TCell, part: string) => void; onUndo: (c: TCell) => void }) {
+  const hold = useHold(c, part, onUndo);
+  const look = lookNow();
+  // 테두리는 모든 칸 같은 두께·실선(대표 2026-12-16 "외곽선은 다른 공정 칸과 같게"), 대기 칸은 바탕만 파랑
+  const style: React.CSSProperties =
+    c.state === "done"
+      ? { background: pcDoneSoft(), border: `1.5px solid ${look.progress.done}` }
+      : c.state === "now"
+        ? { background: look.progress.doing, color: "#2a1a00", border: `1.5px solid ${look.progress.doing}`, ...(c.mine ? { outline: "2px solid var(--accent)", outlineOffset: 1 } : {}) }
+        : { background: pcWaitSoft(), border: "1.5px solid var(--accent)" };
+  const big = c.state === "wait" ? (c.waitMin != null && c.waitMin >= 30 ? clockText(c.waitMin) : "") : c.mins != null ? clockText(c.mins) : c.state === "done" ? "✓" : "";
+  const bigColor = c.state === "done" ? "var(--ok)" : c.state === "now" ? "#2a1a00" : c.waitMin != null ? PC_LEVEL_COLOR[cellLevel(c.waitMin, jamCfg)] : undefined;
+  return (
+    <button
+      type="button"
+      {...hold.props}
+      onClick={() => {
+        if (hold.long.current) return;
+        onTap(car, c, part);
+      }}
+      data-chip={`${part} ${processLabel(c.process)} ${c.who ?? ""}`}
+      className="relative flex h-9 w-full min-w-0 items-center justify-center gap-2 overflow-hidden rounded-lg px-1 hover:brightness-95 data-[hit='1']:ring-2 data-[hit='1']:ring-[var(--warn)] data-[hit='0']:opacity-40"
+      style={style}
+      title={c.mark === "app" ? "앱만: 관제에 없는 작업(우리 앱에만 기록, 관제로 안 보냄)" : c.mark === "rsc" ? "관제만: 견적에는 없고 관제에만 있는 작업" : c.locked ? "누를 수 없는 칸" : c.undo ? (c.process === "parts" && c.state === "done" ? "길게 누르면 대기로 되돌림(부품 도착 취소)" : c.state === "done" ? "길게 누르면 끝 되돌리기(작업 중으로)" : "길게 누르면 대기로 되돌림") : undefined}
+    >
+      {/* 누를 수 없는 칸은 흐리게 덮되 삼각형·자물쇠는 위에 그대로 */}
+      {c.locked && <span aria-hidden className="pointer-events-none absolute inset-0 z-[1]" style={{ background: "color-mix(in srgb, var(--surface) 55%, transparent)" }} />}
+      {(c.mark === "app" || c.mark === "rsc") && <span aria-label={c.mark === "app" ? "앱만" : "관제만"} className="pointer-events-none absolute right-0 top-0 z-[2] size-0" style={{ borderTop: `14px solid ${look.marks[c.mark]}`, borderLeft: "14px solid transparent" }} />}
+      {c.locked && <span className="absolute left-0.5 top-0 z-[2] text-[10px]">🔒</span>}
+      {big && <span className="text-[17px] font-extrabold leading-none tabular-nums" style={{ color: bigColor }}>{big}</span>}
+      {c.who && c.state !== "wait" && <span className="min-w-0 truncate text-sm font-semibold">{c.who}</span>}
+    </button>
   );
 }

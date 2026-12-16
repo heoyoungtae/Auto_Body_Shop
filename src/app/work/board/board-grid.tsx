@@ -1,6 +1,7 @@
 // 작업 보드 태블릿 모양(대표 2026-12-11 "태블릿 형식으로 정돈"): 차마다 파츠를 한 줄씩, 작업은 칸으로 나눈 격자.
-// 칸: 끝 = 초록+걸린 시간+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 흰 칸+파란 점선(+기다린 시간, 대표 2026-12-15 태블릿 대기 파란 테두리와 같은 뜻), 내가 시작할 수 있는 칸 = 옅은 파랑+굵은 파란 점선, 공정 없음 = 흐린 빈 칸.
-// 열 제목: 작업 이름, 원활·주의·정체는 제목 바탕색만(입 모양 기호 없음, 대표 2026-12-12). 관제 차의 끝·작업 중 칸은 점선(보기만), 대기 칸은 모든 차 파란 점선.
+// 칸: 끝 = 초록+걸린 시간+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 옅은 파랑 바탕+파란 테두리(+기다린 시간, 대표 2026-12-16), 내가 시작할 수 있는 칸 = 조금 진한 파랑+굵은 테두리, 공정 없음 = 흐린 빈 칸.
+// 열 제목: 작업 이름, 원활·주의·정체는 제목 바탕색만(입 모양 기호 없음, 대표 2026-12-12). 테크베이·일반 칸 구분 없음(모두 실선).
+// 지금 진행 중인 보드는 body 로 받은 태블릿 규칙 표(tablet-screen PcBoard, 대표 2026-12-16)를 쓰고, 이 표는 공정 이력·합격한 차 보기만에 쓴다.
 // 찾기 칸(board-find)이 tr[data-car]·[data-chip]을 보므로 차 하나 = 표 한 줄, 파츠 줄은 칸 안에서 같은 높이로 쌓는다.
 import { lookNow } from "@/modules/repair/method-reg";
 import Link from "@/app/_link";
@@ -20,6 +21,8 @@ type Actor = Parameters<typeof chipAction>[0] & { id: string };
 
 /** 공정 칸 진행 색 = 설정 › 견적 기준 › 수리 방법 › 그림 색·모양(차 그림 진행 색과 같은 값, 대표 2026-12-15). 끝 칸 바탕은 끝 색을 옅게 */
 const doneSoft = () => `color-mix(in srgb, ${lookNow().progress.done} 16%, var(--surface))`;
+/** 대기 칸 바탕 = 파랑을 옅게(대표 2026-12-16 "배경색을 파란색으로"). 내가 시작할 수 있는 칸은 조금 더 진하게 */
+const waitSoft = (pct = 14) => `color-mix(in srgb, var(--accent) ${pct}%, var(--surface))`;
 const LEVEL_COLOR: Record<JamLevel, string> = { ok: "#22a05a", warn: "#d99a1e", jam: "#e0534a" };
 const LEVEL_BG: Record<JamLevel, string> = { ok: "rgb(22 163 74 / 0.10)", warn: "rgb(234 179 8 / 0.18)", jam: "rgb(220 38 38 / 0.13)" };
 const LEVEL_WORD: Record<JamLevel, string> = { ok: "원활", warn: "주의", jam: "정체" };
@@ -46,6 +49,8 @@ export function BoardGrid({
   past = false,
   find,
   single = false,
+  body,
+  counts,
 }: {
   cars: BoardCar[];
   tasks: string[];
@@ -68,9 +73,13 @@ export function BoardGrid({
   find?: React.ReactNode;
   /** 공정 관리 화면의 차 한 대(대표 2026-12-15): 차량 칸 없이 파츠 줄×작업 칸만 */
   single?: boolean;
+  /** 현황 줄 아래 표 대신 넣을 것(태블릿 규칙 표, 대표 2026-12-16) */
+  body?: React.ReactNode;
+  /** 칸 현황을 태블릿 규칙으로 센 값(대기 중 본인 = 내가 시작할 수 있는 칸) */
+  counts?: { now: number; wait: number; done: number; mineNow: number; mineWait: number; mineDone: number };
 }) {
   const all = cars.flatMap((c) => c.cells.map((x) => ({ x, a: chipAction(user, x, c.rsc) })));
-  const count = {
+  const count = counts ?? {
     now: all.filter(({ x }) => x.startedAt && !x.endedAt).length,
     wait: all.filter(({ x }) => !x.startedAt && !x.endedAt).length,
     done: all.filter(({ x }) => x.endedAt).length,
@@ -115,11 +124,12 @@ export function BoardGrid({
         <div className="flex flex-wrap items-center gap-x-[18px] text-sm text-[var(--muted)]" title="본인/전체 칸 수">
           <span className="font-semibold">진행 공정</span>
           <MineAll sq={<Sq bg={lookNow().progress.doing} />} label="작업 중" mine={count.mineNow} all={count.now} color={LEVEL_COLOR.warn} />
-          <MineAll sq={<Sq border="var(--accent)" dashed />} label="대기 중" mine={count.mineWait} all={count.wait} color="var(--accent)" />
+          <MineAll sq={<Sq bg={waitSoft()} border="var(--accent)" />} label="대기 중" mine={count.mineWait} all={count.wait} color="var(--accent)" />
           <MineAll sq={<Sq bg={doneSoft()} border={lookNow().progress.done} />} label="작업 끝" mine={count.mineDone} all={count.done} color="var(--ok)" />
         </div>
       </div>
       )}
+      {body ?? (
       <div id={past ? "past-board" : "parts-board"} className="overflow-x-auto">
         <table className={`w-full ${single ? "min-w-[44rem]" : "min-w-[60rem]"} table-fixed border-separate border-spacing-0 text-sm`}>
           <colgroup>
@@ -240,12 +250,13 @@ export function BoardGrid({
           찾는 말에 맞는 차가 없습니다.
         </p>
       </div>
+      )}
     </>
   );
 }
 
-function Sq({ bg, border, dashed = false }: { bg?: string; border?: string; dashed?: boolean }) {
-  return <span className="inline-block size-3.5 rounded-[3px]" style={{ background: bg ?? "var(--surface)", border: `1.5px ${dashed ? "dashed" : "solid"} ${border ?? bg}` }} />;
+function Sq({ bg, border }: { bg?: string; border?: string }) {
+  return <span className="inline-block size-3.5 rounded-[3px]" style={{ background: bg ?? "var(--surface)", border: `1.5px solid ${border ?? bg}` }} />;
 }
 
 function Cell({
@@ -271,14 +282,15 @@ function Cell({
   reopen?: boolean;
 }) {
   const who = c.endedAt && c.rscAuto ? "관제 완료" : c.assigneeName;
-  const dash = car.rsc ? "dashed" : "solid";
+  // 테크베이 차와 일반 차 칸 구분 없음(태블릿과 같게, 대표 2026-12-16): 모두 실선
+  const dash = "solid";
   const style: React.CSSProperties = c.endedAt
     ? { background: doneSoft(), border: `1.5px ${dash} ${lookNow().progress.done}` }
     : c.startedAt
       ? { background: lookNow().progress.doing, color: "#2a1a00", border: `1.5px ${dash} ${lookNow().progress.doing}` }
       : act === "start"
-        ? { background: "var(--accent-soft)", border: "2px dashed var(--accent)" }
-        : { background: "var(--surface)", border: "1.5px dashed var(--accent)" };
+        ? { background: waitSoft(26), border: `2px ${dash} var(--accent)` }
+        : { background: waitSoft(), border: `1.5px ${dash} var(--accent)` };
   // 끝난 칸도 걸린 시간(시작→끝, 태블릿과 같게, 대표 2026-12-12 "체크가 아니라 작업시간"). 시작 없이 끝난 칸(부품 도착 등)은 ✓
   const big = c.endedAt ? (c.startedAt ? clockText(Math.max(0, (c.endedAt.getTime() - c.startedAt.getTime()) / 60_000)) : "✓") : c.startedAt ? clockText((now.getTime() - c.startedAt.getTime()) / 60_000) : wait != null && wait >= 30 ? clockText(wait) : "";
   const bigColor = c.endedAt ? "var(--ok)" : c.startedAt ? "#2a1a00" : wait != null ? LEVEL_COLOR[cellLevel(wait, jamCfg)] : undefined;
