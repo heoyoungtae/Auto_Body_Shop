@@ -419,9 +419,9 @@ export function PartsTaskCard({
                 help="wb.ccItems"
                 name="ccItems"
                 options={[
-                  { value: "missing", label: "빠진 칸" },
-                  { value: "extra", label: "규칙에 없는 칸" },
-                  { value: "startedExtra", label: "규칙에 없는데 시작한 칸" },
+                  { value: "missing", label: "견적엔 있는데 칸이 없음" },
+                  { value: "extra", label: "견적·설정 기준 변경으로 빠진 작업(시작 전)" },
+                  { value: "startedExtra", label: "견적·설정 기준 변경으로 빠진 작업인데 시작한 칸" },
                 ]}
                 defaultChecked={[...(cfg.cellCheck.missing ? ["missing"] : []), ...(cfg.cellCheck.extra ? ["extra"] : []), ...(cfg.cellCheck.startedExtra ? ["startedExtra"] : [])]}
               />

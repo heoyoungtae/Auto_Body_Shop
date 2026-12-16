@@ -223,7 +223,7 @@ export default async function PartsBoardPage({
           <div className="rounded-md border border-[var(--warn)] px-3 py-2 text-sm">
             <p className="flex flex-wrap items-center gap-x-3">
               <b>공정 칸 확인 필요 {checks.length}대</b>
-              <span className="text-[var(--muted)]">견적·규칙과 칸이 어긋남</span>
+              <span className="text-[var(--muted)]">견적·설정 기준과 칸이 어긋남</span>
               {/* 다시 맞추기로 정리될 것이 있을 때만(대표 2026-12-16): 시작한 칸은 아래 차 줄에서 정리 */}
               {can(user, "settings.edit") && checks.some((c) => c.fixable) && (
                 <Link href="/settings/work-basis?tab=parts#rsc-match" className="ml-auto text-[var(--accent)] hover:underline">
