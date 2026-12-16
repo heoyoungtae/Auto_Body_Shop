@@ -16,7 +16,11 @@ export type TradeRead = {
   readVatWon: number | null;
   /** 반품·수량 없음 등 읽지 않은 줄 수 */
   skipped: number;
+  /** 줄마다 금액·세액이 맞지 않는 곳(넣기는 막지 않고 확인 화면에 알린다) */
+  issues: TradeIssue[];
 };
+export type TradeIssue = { date: string; name: string | null; msg: string };
+const wonTxt = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
 const squash = (c: Cell) => String(c ?? "").replace(/\s+/g, "");
 const text = (c: Cell) => String(c ?? "").replace(/\s+/g, " ").trim();
@@ -81,8 +85,9 @@ function findSupplier(grid: Grid, headRow: number): string | null {
 /** 업체 거래보고 표 → 날짜별 매입 줄 */
 export function readTradeGrid(grid: Grid): TradeRead {
   const h = findHeader(grid);
-  if (!h) return { supplierName: null, days: [], readSupplyWon: null, readVatWon: null, skipped: 0 };
+  if (!h) return { supplierName: null, days: [], readSupplyWon: null, readVatWon: null, skipped: 0, issues: [] };
   const days: TradeDay[] = [];
+  const issues: TradeIssue[] = [];
   let skipped = 0;
   let readSupplyWon: number | null = null;
   let readVatWon: number | null = null;
@@ -145,13 +150,17 @@ export function readTradeGrid(grid: Grid): TradeRead {
       skipped++;
       continue;
     }
+    // 금액·세액 검사: 금액 ≠ 수량×단가(1원 넘게), 세액 ≠ 금액의 10%(10원 넘게)
+    const vatRead = h.vat >= 0 ? toNumber(row[h.vat] ?? null) : null;
+    if (!free && amount != null && price != null && Math.abs(amount - qty * price) > 1) issues.push({ date, name, msg: `금액 ${wonTxt(amount)}이 수량×단가 ${wonTxt(qty * price)}와 다릅니다(수량×단가로 넣음)` });
+    if (!free && amount != null && vatRead != null && Math.abs(vatRead - Math.round(amount * 0.1)) > 10) issues.push({ date, name, msg: `세액 ${wonTxt(vatRead)}이 금액의 10% ${wonTxt(Math.round(amount * 0.1))}와 다릅니다` });
     let day = days.find((x) => x.date === date);
     if (!day) days.push((day = { date, lines: [], readTotalWon: null }));
     if (d && h.total >= 0) day.readTotalWon = toNumber(row[h.total] ?? null);
     day.lines.push({ name, qty, unitWon: Math.round(unitWon), listWon: Math.round(price ?? unitWon), amountWon: amount != null ? Math.round(amount) : Math.round(unitWon) * qty, vatWon: h.vat >= 0 ? toNumber(row[h.vat] ?? null) : null, free });
   }
   days.sort((a, b) => a.date.localeCompare(b.date));
-  return { supplierName: findSupplier(grid, h.row), days, readSupplyWon, readVatWon, skipped };
+  return { supplierName: findSupplier(grid, h.row), days, readSupplyWon, readVatWon, skipped, issues };
 }
 
 /** 날짜별 합계(공급가·부가세는 공급가의 10%, 발주서 계산과 같게) */

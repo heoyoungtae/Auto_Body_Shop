@@ -85,6 +85,25 @@ export default async function TradeReportPage({
       ) : (
         <AssistForm id="trade-report-commit" action={commitTradeAction} className="space-y-4" guard={false}>
           <input type="hidden" name="path" value={q.f} />
+          {(pv.issues.length > 0 || pv.freeLines.length > 0) && (
+            <Card title={`확인할 것 ${pv.issues.length + (pv.freeLines.length ? 1 : 0)}건`} help={{ kind: "panel", id: "purchase.tradeIssues" }}>
+              <ul className="space-y-1 text-sm">
+                {pv.issues.map((x, i) => (
+                  <li key={i} className="flex flex-wrap gap-x-2">
+                    <span className="font-medium text-[var(--warn)]">⚠ {x.date === "전체" ? "전체" : x.date.slice(5)}</span>
+                    {x.name && <span className="font-medium">{x.name}</span>}
+                    <span>{x.msg}</span>
+                  </li>
+                ))}
+                {pv.freeLines.length > 0 && (
+                  <li className="flex flex-wrap gap-x-2">
+                    <span className="font-medium text-[var(--muted)]">무상 {pv.freeLines.length}줄</span>
+                    <span>금액 0원이라 0원으로 넣습니다: {pv.freeLines.join(", ")}</span>
+                  </li>
+                )}
+              </ul>
+            </Card>
+          )}
           <input type="hidden" name="n" value={pv.items.length} />
           <Card
             title="업체와 날짜별 합계"

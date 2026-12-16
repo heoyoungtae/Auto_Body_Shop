@@ -23,7 +23,7 @@ import { createOrder, receiveOrder } from "./order";
 import { matchLines, normName } from "./quote-rules";
 import { isStockKind, isTrackMode, recommendTrack, STOCK_UNITS } from "./rules";
 import { saveItem } from "./stock";
-import { dayTotals, guessTradeUnit, guessTradeUse, readTradeGrid, type TradeRead } from "./trade-rules";
+import { dayTotals, guessTradeUnit, guessTradeUse, readTradeGrid, type TradeIssue, type TradeRead } from "./trade-rules";
 
 export class TradeError extends UserError {}
 type Actor = { id: string; roles: Role[]; branchId?: string };
@@ -161,9 +161,16 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
       used.add(hit.id);
     }
   }
-  return { read, supplier: sup, items: rows, days, expenses };
+  // 확인할 것: 줄 금액·세액 + 날짜별 합계 · 전체 합계가 업체 장부와 다른 곳
+  const issues: TradeIssue[] = [...read.issues];
+  for (const d of days) if (d.readTotalWon != null && Math.abs(d.readTotalWon - d.total) > 10) issues.push({ date: d.date, name: null, msg: `그날 합계 ${won(d.total)}이 업체 장부 ${won(d.readTotalWon)}와 ${won(Math.abs(d.readTotalWon - d.total))} 다릅니다` });
+  const allSupply = days.reduce((a, d) => a + d.supply, 0);
+  if (read.readSupplyWon != null && read.readSupplyWon !== allSupply) issues.push({ date: "전체", name: null, msg: `줄을 모두 더한 공급가 ${won(allSupply)}이 업체 전체 합계 ${won(read.readSupplyWon)}와 ${won(Math.abs(read.readSupplyWon - allSupply))} 다릅니다. 이 파일에 없는 거래가 업체 장부에 있는지 업체에 확인하세요` });
+  const freeLines = read.days.flatMap((d) => d.lines.filter((l) => l.free).map((l) => l.name));
+  return { read, supplier: sup, items: rows, days, expenses, issues, freeLines };
 }
 
+const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000);
 
 export type PaidExpense = { id: string; docNo: string; on: string; amountWon: number; purpose: string; payeeName: string; status: string };
