@@ -84,7 +84,7 @@ async function writePass(db: Db, roId: string, inspector: string, by: string, vi
     await tx.delete(appConfig).where(eq(appConfig.key, pendKey(roId)));
   });
   await writeAudit(db, { actorId: by, action: "inspect.quick", entityType: "repair_order", entityId: ro.docNo, after: { round, inspector, via, worked } });
-  await notifyRole(db, "advisor", `최종 검사 합격: ${ro.docNo} — 고객에게 완료 안내를 보내고 인도 일시를 정하세요`, `qc-pass-${ro.docNo}-${round}`, `/repairs/${roId}/delivery`);
+  await notifyRole(db, "advisor", `최종 검사 합격: ${ro.docNo} — 고객에게 완료 안내를 보내고 인도 일시를 정하세요`, `qc-pass-${ro.docNo}-${round}`, `/repairs/${roId}/delivery`, { actorId: inspector });
   return true;
 }
 

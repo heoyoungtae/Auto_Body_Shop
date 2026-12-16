@@ -3,6 +3,7 @@
 // 관제가 원본이라 관제가 거절하면 우리 앱도 그대로 둔다(작업자에게 까닭을 보여 줌).
 // 설정 › 작업장 태블릿 '관제로 보내기'(끔·시범·모두)가 그 작업자에게 켜져 있고, 내 계정에 관제 계정을 넣은 사람만 테크베이 차 칸을 누른다.
 // 연달아 정한 횟수(처음 2번) 실패하면 그 작업자 보내기를 멈추고 대표에게 알린다. 내 계정에서 관제 계정을 다시 저장하면 풀린다.
+import { seoulDate } from "@/modules/platform/time";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, appUser, repairOrder, rscLog, vehicle, workOrder } from "@/db/schema";
@@ -198,6 +199,7 @@ async function verifyAfter(db: Db, rsc: { detail: (vid: number) => Promise<{ tas
   if (!d) return;
   const t = d.tasks.find((x) => x.id === taskId);
   if (rscLooksDone(t, what)) return;
+  // 차 한 대에 하루 한 건(대표 2026-12-16 "알림이 너무 많다")
   const word = what === "start" ? "시작" : what === "finish" || what === "takeover" ? "끝" : what === "reopen" ? "완료 취소" : "시작 취소";
-  await notifyRole(db, "plant_manager", `${label}: 관제에 ${word}${josa(word, "을")} 보냈는데 다시 읽어 보니 관제가 우리 앱과 다릅니다. 관제 작업 보드에서 확인해 주세요`, `rsc-verify-${roId}-${taskId}-${now.toISOString().slice(0, 13)}`, `/repairs/${roId}`);
+  await notifyRole(db, "plant_manager", `${label}: 관제에 ${word}${josa(word, "을")} 보냈는데 다시 읽어 보니 관제가 우리 앱과 다릅니다. 관제 작업 보드에서 확인해 주세요`, `rsc-verify-${roId}-${seoulDate(now)}`, `/repairs/${roId}`);
 }

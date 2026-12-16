@@ -147,6 +147,11 @@ export default async function TradeReportPage({
                       ) : (
                         <Badge tone="warn">장부 {won(d.readTotalWon)}원</Badge>
                       )}
+                      {d.dupLines > 0 && (
+                        <Badge tone="warn">
+                          기입력 {d.dupLines}줄 {d.dupNos.join(", ")}
+                        </Badge>
+                      )}
                     </td>
                     <td className="py-1.5 pr-2">
                       {!d.doneNo && (

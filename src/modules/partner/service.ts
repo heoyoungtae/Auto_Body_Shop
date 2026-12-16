@@ -1135,10 +1135,10 @@ export async function portalDoneKinds(db: Db, rows: { o: typeof portalOrder.$inf
     (roIds.length ? await db.select({ id: repairOrder.id, noRepair: repairOrder.noRepair, rework: repairOrder.rework }).from(repairOrder).where(inArray(repairOrder.id, roIds)) : []).map((r) => [r.id, r]),
   );
   // 수리 건마다 가장 늦게 만든 정비명세서
-  const won = new Map<string, { won: number; at: Date }>();
-  for (const st of roIds.length ? await db.select({ ro: repairStatement.repairOrderId, won: repairStatement.totalWon, at: repairStatement.createdAt }).from(repairStatement).where(inArray(repairStatement.repairOrderId, roIds)) : []) {
+  const won = new Map<string, { won: number; at: Date; out: Date | null }>();
+  for (const st of roIds.length ? await db.select({ ro: repairStatement.repairOrderId, won: repairStatement.totalWon, at: repairStatement.createdAt, out: repairStatement.deliveredAt }).from(repairStatement).where(inArray(repairStatement.repairOrderId, roIds)) : []) {
     const had = won.get(st.ro);
-    if (!had || st.at > had.at) won.set(st.ro, { won: st.won, at: st.at });
+    if (!had || st.at > had.at) won.set(st.ro, { won: st.won, at: st.at, out: st.out });
   }
   const out = new Map<string, DoneInfo>();
   for (const { o, ro } of rows) {
@@ -1153,6 +1153,8 @@ export async function portalDoneKinds(db: Db, rows: { o: typeof portalOrder.$inf
         statementWon: ro ? (won.get(ro.id)?.won ?? null) : null,
         priorRo: rw?.priorRoId && rw.priorDocNo ? { id: rw.priorRoId, docNo: rw.priorDocNo } : null,
         reworkReason: rw?.reason ?? null,
+        // 출고 일시: 수리 없이 출고는 그 처리 시각, 그 밖은 마지막 정비명세서 인도 시각
+        outAt: r?.noRepair?.at ?? (ro ? (won.get(ro.id)?.out?.toISOString() ?? null) : null),
       }),
     );
   }

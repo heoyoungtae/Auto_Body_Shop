@@ -20,7 +20,8 @@ describe("작업자 알림 줄이기", () => {
     expect(await titles(db, ids.tech1)).toEqual(["업무지시 WI-1: 필터 교체 (기한 2026-12-12)"]);
     expect(await titles(db, ids.manager)).toHaveLength(1);
     await saveNotifyBasis(db, { id: ids.owner, roles: ["owner"] }, { workerOnly: false }, "시험");
-    await notifyRole(db, "technician", "손상 진단 대기: RO-2", "d2", "/repairs/y");
-    expect(await titles(db, ids.tech1)).toContain("손상 진단 대기: RO-2");
+    // 손상 진단 대기는 이제 '만들지 않을 알림'(대표 2026-12-16)이라 다른 모두에게 가는 알림으로 본다
+    await notifyRole(db, "technician", "새 작업: RO-2", "d2", "/repairs/y");
+    expect(await titles(db, ids.tech1)).toContain("새 작업: RO-2");
   });
 });

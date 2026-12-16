@@ -624,6 +624,13 @@ table,
     display: inline !important;
     margin-right: 0.25rem;
   }
+  /* 상품화 완료는 출고 일시(대표 2026-12-16). 출고 전은 글자만 */
+  table.table-cards.tb-in td.tb-out::before {
+    content: "출고";
+  }
+  table.table-cards.tb-in td.tb-out-none::before {
+    content: none;
+  }
   table.table-cards.tb-in td.tb-no::before {
     content: "주문";
     display: inline !important;

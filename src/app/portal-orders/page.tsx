@@ -2,10 +2,11 @@ import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { PORTAL_STEPS } from "@/modules/money/credit-rules";
-import { seoulDateTime, seoulDateTimeLocal } from "@/modules/platform/time";
+import { seoulDate, seoulDateTime, seoulDateTimeLocal } from "@/modules/platform/time";
 import { liveOf, portalCustomers, portalDoneKinds, portalOrders, techbayAttachCandidates, techbayIntakeOrders, techbayStatus, techbayWatchInfo } from "@/modules/partner/service";
 import type { TechbayOrder } from "@/modules/partner/techbay";
-import { countKinds, DONE_KINDS, isDoneKind, type DoneInfo, type DoneKind } from "@/modules/partner/done-kind";
+import { countKinds, DONE_KINDS, isDoneKind, outInPeriod, type DoneInfo, type DoneKind } from "@/modules/partner/done-kind";
+import { PeriodSet } from "../_list-bar-parts";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
 import { reworkHintForOrder, reworkHintOf } from "@/modules/repair/rework-store";
 import { resumeHintForOrder, resumeHintOf } from "@/modules/repair/parts-out";
@@ -29,7 +30,8 @@ import { RefreshStates } from "./refresh-states";
 import { MenuCount } from "../_menu-count";
 import { josa } from "@/modules/platform/josa";
 
-type Q = { customer?: string; tab?: string; kind?: string; load?: string; src?: string; error?: string; notice?: string };
+type Q = { customer?: string; tab?: string; kind?: string; from?: string; to?: string; load?: string; src?: string; error?: string; notice?: string };
+const isDay = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 /** 단계별 목록(대표 2026-12-07 "상품화 접수된/입고완료된/상품화 완료된 주문으로 나누기") */
 /** 상품화 앱에서만 끝난 주문 표시(payload.outside) */
@@ -125,10 +127,25 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   // 입고완료 목록은 RO 번호 큰 것부터, 상품화 완료도 같다
   // 상품화 완료 구분(대표 2026-12-15 "수리없이 출고나 보증 건도 목록화"): 청구·수리 없이 출고·보증·출고 전
   const kinds = tab === "done" ? await portalDoneKinds(db, byTab.done) : new Map<string, DoneInfo>();
-  const kindCounts = countKinds([...kinds.values()]);
+  // 상품화 완료 기간 조회(대표 2026-12-16 "탭 옆에 기간 조회 칸"): 출고 일시로 거른다. 기간을 고르면 출고 전 주문은 빠진다
+  const [pa, pb] = tab === "done" ? [isDay(q.from) ? q.from : null, isDay(q.to) ? q.to : null] : [null, null];
+  const [from, to] = pa && pb && pa > pb ? [pb, pa] : [pa, pb];
+  const outOf = (id: string) => kinds.get(id)?.outAt ?? null;
+  const inPeriod = byTab.done.filter((o) => outInPeriod(outOf(o.o.id), from, to, (iso) => seoulDate(new Date(iso))));
+  const kindCounts = countKinds(inPeriod.map((o) => kinds.get(o.o.id)).filter((x): x is DoneInfo => !!x));
   const kind: DoneKind | null = tab === "done" && isDoneKind(q.kind) ? q.kind : null;
-  const rows = [...byTab[tab]].filter((o) => !kind || kinds.get(o.o.id)?.kind === kind).sort((a, b) => (b.ro?.docNo ?? "").localeCompare(a.ro?.docNo ?? ""));
-  const qs = (t: Tab, k?: DoneKind | null) => `/portal-orders?${new URLSearchParams({ ...(custId && techbayCusts.length > 1 ? { customer: custId } : {}), tab: t, ...(k ? { kind: k } : {}) })}`;
+  // 입고완료는 RO 번호 큰 것부터, 상품화 완료는 출고 일시 늦은 것부터(출고 전은 맨 위)
+  const rows =
+    tab === "done"
+      ? inPeriod.filter((o) => !kind || kinds.get(o.o.id)?.kind === kind).sort((a, b) => (outOf(b.o.id) ?? "9").localeCompare(outOf(a.o.id) ?? "9") || (b.ro?.docNo ?? "").localeCompare(a.ro?.docNo ?? ""))
+      : [...byTab[tab]].sort((a, b) => (b.ro?.docNo ?? "").localeCompare(a.ro?.docNo ?? ""));
+  const custQ: Record<string, string> = custId && techbayCusts.length > 1 ? { customer: custId } : {};
+  const qs = (t: Tab, k?: DoneKind | null) => `/portal-orders?${new URLSearchParams({ ...custQ, tab: t, ...(k ? { kind: k } : {}), ...(t === "done" && from ? { from } : {}), ...(t === "done" && to ? { to } : {}) })}`;
+  /** 상품화 완료 줄의 출고 일시(월-일 시:분) */
+  const outText = (id: string) => {
+    const at = outOf(id);
+    return at ? seoulDateTime(at).slice(5) : "";
+  };
   const back = qs(tab, kind);
   const label = (r: TechbayOrder) =>
     `${r.plateNo || "번호 없음"} ${[r.make, r.model, r.year && `${r.year}년`, r.mileage && `${r.mileage.toLocaleString("ko-KR")}km`].filter(Boolean).join(" ")} · ${r.items.length ? r.items.map((i) => i.content).join(", ").slice(0, 80) : "항목 없음"}${r.requestedAt ? ` · 요청 ${r.requestedAt.slice(0, 10)}` : ""}`;
@@ -241,7 +258,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
           >
             <div className="space-y-3">
               {/* 단계별 목록 고르기(건수는 제목에) */}
-              <nav className="flex flex-wrap items-center gap-1 border-b border-[var(--line)] text-sm max-sm:flex-nowrap max-sm:gap-0 max-sm:overflow-x-auto max-sm:whitespace-nowrap" aria-label="단계별 목록">
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-[var(--line)]">
+              <nav className="flex min-w-0 flex-wrap items-center gap-1 self-stretch text-sm max-sm:basis-full max-sm:flex-nowrap max-sm:gap-0 max-sm:overflow-x-auto max-sm:whitespace-nowrap" aria-label="단계별 목록">
                 {(Object.keys(TABS) as Tab[]).map((t) => (
                   <Link
                     key={t}
@@ -253,6 +271,13 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     {t === "in" && missed.length > 0 && <span className="ml-1 text-xs text-[var(--warn)]">(놓친 {missed.length} 포함)</span>}
                   </Link>
                 ))}
+              </nav>
+              {tab === "done" && byTab.done.length > 0 && (
+                // 기간 조회(대표 2026-12-16): 탭 바로 옆, 출고 일시 기준. 두 칸을 비우고 거르면 전체
+                <span className="mb-1.5">
+                  <PeriodSet key={`${from}|${to}`} action="/portal-orders" hidden={Object.entries({ ...custQ, tab: "done", ...(kind ? { kind } : {}) })} dates={[{ key: "out", label: "출고 일시" }]} dateKey="out" from={from} to={to} custom={!!(from || to)} />
+                </span>
+              )}
                 {techbayCusts.length > 1 && (
                   <form method="get" className="ml-auto flex items-end gap-2 pb-1">
                     <input type="hidden" name="tab" value={tab} />
@@ -262,7 +287,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     <button className={buttonClass("secondary")}>보기</button>
                   </form>
                 )}
-              </nav>
+              </div>
               {tab === "done" && byTab.done.length > 0 && (
                 // 구분 고르기(대표 2026-12-15 시안 '진행'): 누르면 그 구분만
                 <nav className="flex flex-wrap items-center gap-1.5 text-[13px] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:whitespace-nowrap" aria-label="구분 고르기">
@@ -275,7 +300,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                         aria-current={k === kind ? "page" : undefined}
                         className={`shrink-0 rounded-full border px-3 py-0.5 max-sm:px-2.5 ${k === kind ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--line)] text-[var(--text)] hover:border-[var(--accent)]"}`}
                       >
-                        {k ? DONE_KINDS[k] : "전체"} <b className="font-semibold">{k ? kindCounts[k] : byTab.done.length}</b>
+                        {k ? DONE_KINDS[k] : "전체"} <b className="font-semibold">{k ? kindCounts[k] : inPeriod.length}</b>
                       </Link>
                     ))}
                 </nav>
@@ -431,7 +456,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                         {/* 열 제목(대표 2026-12-06 "열 제목도 추가") */}
                         <thead>
                           <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
-                            {["불러온 일시", "번호판", "차종", "주문 번호", "수리 건", ...(tab === "done" ? ["구분", "청구 금액·까닭"] : [])].map((h) => (
+                            {[tab === "done" ? "출고 일시" : "불러온 일시", "번호판", "차종", "주문 번호", "수리 건", ...(tab === "done" ? ["구분", "청구 금액·까닭"] : [])].map((h) => (
                               <th key={h} scope="col" className={th}>
                                 {h}
                               </th>
@@ -453,13 +478,19 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                           {rows.map((o) => {
                             const live = liveOf(o.o);
                             const dk = kinds.get(o.o.id);
-                            const q = [dk ? DONE_KINDS[dk.kind] : "", dk?.why, seoulDateTime(o.o.createdAt.toISOString()).slice(5), o.o.plateNo, carOf(o.o.payload), o.customerName, o.o.extNo ?? o.o.extId, o.ro?.docNo ?? (outsideOf(o.o) ? `상품화 앱에서만 완료 ${outsideOf(o.o)!.reason}` : "상담 입고 전"), live?.label].filter(Boolean).join(" ");
+                            const q = [dk ? DONE_KINDS[dk.kind] : "", dk?.why, tab === "done" ? outText(o.o.id) : seoulDateTime(o.o.createdAt.toISOString()).slice(5), o.o.plateNo, carOf(o.o.payload), o.customerName, o.o.extNo ?? o.o.extId, o.ro?.docNo ?? (outsideOf(o.o) ? `상품화 앱에서만 완료 ${outsideOf(o.o)!.reason}` : "상담 입고 전"), live?.label].filter(Boolean).join(" ");
                             return (
                               <tr key={o.o.id} data-q={q}>
-                                {/* 대표 2026-12-05 "불러온 일시를 앞에" */}
-                                <td className="tb-at whitespace-nowrap py-1.5 pr-3 text-[13px] tabular-nums text-[var(--muted)]" title="이 앱으로 불러온 일시">
-                                  {seoulDateTime(o.o.createdAt.toISOString()).slice(5)}
-                                </td>
+                                {/* 대표 2026-12-05 "불러온 일시를 앞에", 상품화 완료는 출고 일시(대표 2026-12-16) */}
+                                {tab === "done" ? (
+                                  <td className={`tb-at ${outOf(o.o.id) ? "tb-out" : "tb-out-none"} whitespace-nowrap py-1.5 pr-3 text-[13px] tabular-nums text-[var(--muted)]`} title={outOf(o.o.id) ? "우리 앱에서 출고한 일시(수리 없이 출고는 그 처리 일시)" : "아직 출고 전"}>
+                                    {outText(o.o.id) || "출고 전"}
+                                  </td>
+                                ) : (
+                                  <td className="tb-at whitespace-nowrap py-1.5 pr-3 text-[13px] tabular-nums text-[var(--muted)]" title="이 앱으로 불러온 일시">
+                                    {seoulDateTime(o.o.createdAt.toISOString()).slice(5)}
+                                  </td>
+                                )}
                                 <td className="tb-plate whitespace-nowrap py-1.5 pr-3 font-semibold">{o.o.plateNo ?? "-"}</td>
                                 {/* 대표 2026-12-09: 업체 열 빼고 번호판 옆에 차종. 업체는 마우스를 올리면 */}
                                 <td className="tb-car whitespace-nowrap py-1.5 pr-3" title={o.customerName}>{carOf(o.o.payload) || "-"}</td>
@@ -525,7 +556,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                       </table>
                     </div>
                   ) : (
-                    <Empty>{tab === "in" ? "입고완료된 주문이 없습니다." : "상품화 완료된 주문이 없습니다."}</Empty>
+                    <Empty>{tab === "in" ? "입고완료된 주문이 없습니다." : from || to ? "이 기간에 출고한 상품화 완료 주문이 없습니다." : "상품화 완료된 주문이 없습니다."}</Empty>
                   )}
                 </>
               )}

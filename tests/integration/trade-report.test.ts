@@ -233,3 +233,47 @@ describe("고른 품명만 넣기", () => {
     await expect(commitTradeReport(db, owner(), { path, supplierId: supId, choices: choices.map((c) => ({ ...c, on: false })) })).rejects.toThrow();
   });
 });
+
+/** 페인트코리아 거래내역 모양(대표 2026-12-16): '적요/품목명'·단위(용량) 칸·한 날짜에 전표 여럿(거래금액은 전표 첫 줄)·0원 시편·반입 */
+function paintReport() {
+  const rows: Row[] = [
+    ["제이모터스 헤이딜러 거래내역"],
+    ["날 짜", "구분", "적요/품목명", "단 위", "수 량", "단 가", "금 액", "세 액", "거래금액", "결 제 액", "잔 액"],
+    [null, null, null, null, 0, 0, 0, 0, 0, 0, 0],
+    ["2026-12-09", "매출", "프라임)SAW(3) 아반떼외", "Q", 1, 50000, 50000, 5000, 55000, 0, 55000],
+    [null, null, "K23 수용성 시편 닛산", "EA", 1, 0, 0, 0, 0, 0, 0],
+    ["2026-12-09", "매출", "하이탄-MS 크리어 속건", "4L", 2, 38000, 76000, 7600, 83600, 0, 138600],
+    ["2026-12-09", "반입", "하이탄-MS 크리어 속건", "4L", -2, 38000, -76000, -7600, -83600, 0, 55000],
+    ["2026-12-10", "매출", "Q-0130 워터큐", "0.5L", 1, 20000, 20000, 2000, 33000, 0, 88000],
+    [null, null, "Q-0130 워터큐", "0.9L", 1, 10000, 10000, 1000, 0, 0, 0],
+  ];
+  return new Uint8Array(writeXlsx([{ name: "Sheet", rows }]));
+}
+
+describe("페인트코리아 양식·기입력 중복", () => {
+  it("단위 용량을 품명에, 한 날 전표 합계를 더하고, 반입은 산 줄에서 빼며, 앱에 이미 적은 발주와 같은 줄을 알림", async () => {
+    const { readSheet } = await import("@/modules/bank/sheet-read");
+    const r = readTradeGrid(readSheet(paintReport(), "a.xlsx"));
+    expect(r.supplierName).toBeNull();
+    expect(r.days.map((d) => [d.date, d.lines.map((l) => l.name), d.readTotalWon])).toEqual([
+      ["2026-12-09", ["프라임)SAW(3) 아반떼외", "K23 수용성 시편 닛산"], 55000],
+      ["2026-12-10", ["Q-0130 워터큐 0.5L", "Q-0130 워터큐 0.9L"], 33000],
+    ]);
+    expect(r.days[0].lines[1]).toMatchObject({ free: true, unitWon: 0 });
+    expect(r.issues.map((x) => x.msg)).toEqual(["반품 2개를 같은 날 산 줄에서 뺐습니다"]);
+
+    const supId = await createSupplier(db, manager(), { name: "페인트코리아", bizNo: "", kinds: ["paint"], items: "", contactName: "", phone: "", email: "", leadDays: null, returnTerms: "", docs: [], note: "", payTerm: "month_end" }, new Date("2026-11-01T01:00:00Z"));
+    // 12-10 워터큐 0.5L 한 통은 앱에서 이미 발주해 둠(이 화면 밖)
+    const { createOrder } = await import("@/modules/purchase/order");
+    const wq = await saveItem(db, owner(), null, { name: "Q-0130 워터큐", kind: "consumable", spec: "", unit: "개", location: "", safetyQty: 0, unitWon: 20000, expiryTracked: false, supplierId: supId, openingQty: 0 }, new Date("2026-11-01T01:00:00Z"));
+    await createOrder(db, owner(), { kind: "stock", supplierId: supId, lines: [{ name: "Q-0130 워터큐", qty: 1, unitWon: 20000, stockItemId: wq }] }, new Date("2026-12-10T02:00:00Z"));
+    const path = await storeTradeReport(owner(), { name: "a.xlsx", bytes: paintReport() });
+    const pv = await previewTradeReport(db, path, supId);
+    expect(pv.days.map((d) => [d.total, d.readTotalWon, d.dupLines, d.action])).toEqual([
+      [55000, 55000, 0, "add"],
+      [33000, 33000, 1, "add"],
+    ]);
+    expect(pv.issues[0].msg).toContain("1줄이 이미 입력된 발주 PO-2612");
+    expect(pv.items.find((x) => x.name.startsWith("프라임)"))?.expCategory).toBe("paint");
+  });
+});

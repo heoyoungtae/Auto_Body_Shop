@@ -18,7 +18,7 @@ import { boardChecks, partsBoard, type BoardCar } from "./parts-board";
 import { aheadOf, PART_TASKS } from "./parts-task";
 import { loadPartsTask } from "./parts-task-store";
 import { rscPartInfo } from "./rsc-part-tags";
-import { finishCells, mustBeforePass, mustFinishable, reopenCells, reopenWorkOrder, startCells, WorkError } from "./work";
+import { finishCells, mustBeforePass, mustFinishable, mustNotSpDone, reopenCells, reopenWorkOrder, startCells, WorkError } from "./work";
 import { processLabel } from "./work-rules";
 import { mayFinishFor, mayTakeover, normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
 import { rscTap } from "./tablet-rsc";
@@ -204,6 +204,7 @@ export async function finishForComplete(db: Db, actor: Actor, cells: Step[], now
 
 /** 시작: 고른 장소를 칸에 넣고 시작(부품 칸은 장소 없이). before = 확인 창에서 '대신 끝내고 시작'을 고른 앞 칸 */
 export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null; before?: string[] }, now = new Date(), f?: typeof fetch) {
+  await mustNotSpDone(db, t.woId);
   const c = await cellOf(db, t.woId, t.cellId);
   // 앞 공정 기준(대표 2026-12-14): 시작 전인 앞 공정이 있으면 막고, 작업 중이면 확인 창에서 '대신 끝내고 시작'을 고른 때만
   let finished: string[] = [];
@@ -237,6 +238,7 @@ export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null;
 
 /** 끝: 자주 검사는 하나씩 체크하지 않고 모두 이상 없음으로 적는다(대표 2026-12-11) */
 export async function tabletFinish(db: Db, t: Tap & { takeover?: boolean }, now = new Date(), f?: typeof fetch) {
+  await mustNotSpDone(db, t.woId);
   const c = await cellOf(db, t.woId, t.cellId);
   const checks = await boardChecks(db, c.process, now);
   const cfg = await loadTablet(db);
@@ -257,6 +259,7 @@ export async function tabletFinish(db: Db, t: Tap & { takeover?: boolean }, now 
 
 /** 남의 작업 중 칸(대표 2026-12-12, 휴대폰 확인 창 두 단추). 설정 '이어 받아 끝내기'에서 허락된 사람만 */
 async function otherNow(db: Db, t: Tap) {
+  await mustNotSpDone(db, t.woId);
   const c = await cellOf(db, t.woId, t.cellId);
   if (c.process === "parts" || !c.startedAt || c.endedAt || !c.assignee || c.assignee === t.worker.id) throw new WorkError("다른 작업자가 작업 중인 칸이 아닙니다(화면을 새로 보세요)");
   const cfg = await loadTablet(db);
@@ -292,6 +295,7 @@ export async function tabletFinishFor(db: Db, t: Tap, now = new Date(), f?: type
  * 그 시작은 작업 시간에서 빠진다. 끝난 칸은 공장장이 작업 공정 화면에서 '끝 되돌리기'로
  */
 export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
+  await mustNotSpDone(db, t.woId);
   const c = await cellOf(db, t.woId, t.cellId);
   // 작업자 되돌리기 허용(설정 › 작업장 태블릿, 대표 2026-12-14). 공장장·대표는 늘
   if (!can(t.worker, "work.assign") && !(await loadTablet(db)).undoWorker) throw new WorkError("길게 눌러 되돌리기는 공장장·대표만 합니다(설정 › 작업장 태블릿). 공장장에게 부탁하세요");
