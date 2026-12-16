@@ -15,8 +15,8 @@ describe("차 그림 차 색 칠하기", () => {
       inkOf("#1B1C1E", { light: "#000000", mid: "#111111", dark: "#ffffff" }),
     ).toBe("#ffffff");
     expect(luminance(inkOf("#1B1C1E"))).toBeGreaterThan(0.5);
-    expect(tireOf("#FFFFFF")).toBe("#C9CDD2");
-    expect(tireOf("#1B1C1E")).toBe("#2B2E33");
+    expect(tireOf("#FFFFFF")).toBe("#8E949B");
+    expect(tireOf("#1B1C1E")).toBe("#8E949B");
   });
   it("차량 색 값의 첫 색만, 모양이 틀리면 없음", () => {
     expect(

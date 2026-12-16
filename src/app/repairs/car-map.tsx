@@ -239,6 +239,8 @@ export function CarMap({
           const side = v.view === "left" || v.view === "right";
           const end = v.view === "front" || v.view === "rear";
           const tf = `translate(${v.x},${v.y})${v.flip ? ` translate(${v.w},0) scale(-1,1)` : ""}`;
+          // 차 색 칠할 때 앞·옆·뒷모습은 거친 네모 구역(라이트·그릴·유리 look) 대신 정확한 덮개(ART_MASK)를 쓴다 → 구역은 차체 색(검은 차에 흰 네모가 떴다)
+          const painted = !!car?.color && v.view !== "frame" && !!ART_MASK[v.art.img];
           const shapeEl = (s: Shape) => {
             const isSel = selected?.part === s.part && (!selected.view || selected.view === v.view);
             const isHi = highlight.includes(s.part);
@@ -250,7 +252,7 @@ export function CarMap({
                 d={s.d}
                 data-part={s.part}
                 className={`cm-part ${wheel ? "cm-wheel" : ""} ${s.look ? `cm-${s.look}` : ""} ${onPick && !off ? "cm-pick" : ""} ${off ? "cm-off" : ""} ${isSel ? "cm-sel" : ""} ${isHi ? "cm-hi" : ""}`}
-                fill={wheel ? "var(--car-tire)" : s.clip === false ? "transparent" : s.look ? `var(--car-${s.look})` : "var(--car-body)"}
+                fill={wheel ? "var(--car-tire)" : s.clip === false ? "transparent" : s.look && !painted ? `var(--car-${s.look})` : "var(--car-body)"}
                 tabIndex={onPick && !off ? 0 : undefined}
                 role={onPick ? "button" : undefined}
                 aria-disabled={off || undefined}

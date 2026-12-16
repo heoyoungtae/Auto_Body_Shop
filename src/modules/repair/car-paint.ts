@@ -25,7 +25,7 @@ export function inkOf(hex: string, ink: MapLook["ink"] = DEFAULT_LOOK.ink) {
   return ink[bandOf(hex)];
 }
 
-/** 칠한 차의 바퀴(타이어) 색: 선과 반대 밝기라야 휠 선이 보인다(대표 2026-12-16 "바퀴 색?"). 어두운 차=짙은 회색, 그 밖=옅은 회색 */
-export function tireOf(hex: string) {
-  return bandOf(hex) === "dark" ? "#2B2E33" : "#C9CDD2";
+/** 칠한 차의 바퀴(타이어) 색: 차 색이 무엇이든 차체와 갈리는 중간 회색 한 가지(대표 2026-12-16 "타이어는 차량 색 안 칠해 지게", "아직도 타이어 칠해지는 것이 있네" — 검은 차에 짙은 회색 타이어가 차 색처럼 보였다) */
+export function tireOf(_hex?: string) {
+  return "#8E949B";
 }
