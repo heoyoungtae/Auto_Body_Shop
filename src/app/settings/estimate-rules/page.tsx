@@ -175,6 +175,17 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                 <CheckGroup help="set.detachWhen" name="when" options={Object.entries(RULE_WHEN).map(([value, label]) => ({ value, label }))} defaultChecked={whenOf(cur ?? {})} />
                 <PartPairPick help="set.detachParts" name="detach" center={center} pairs={pairs} defaultChecked={cur?.detach ?? []} />
                 <CheckGroup help="set.detachItems" name="pick" options={pickOpts} defaultChecked={(cur?.items ?? []).map((i) => i.code ?? "").filter(Boolean)} />
+                {/* 견적에서 '＋규칙으로' 저장한 다른 줄(대표 2026-12-16: 고치기 화면에 안 보여 헷갈림) — 보기만, 빼려면 견적의 '다음부터 안 넣기' 또는 규칙 지우기 */}
+                {(() => {
+                  const other = (cur?.items ?? []).filter((i) => !(i.code && (PICK_ITEM_CODES as readonly string[]).includes(i.code)));
+                  return other.length ? (
+                    <p className="rounded-md border border-[var(--line)] px-3 py-2 text-sm">
+                      <span className="text-[var(--muted)]">견적에서 저장해 이 규칙이 함께 넣는 줄: </span>
+                      {other.map((i) => `'${i.name}'`).join(", ")}
+                      <span className="block text-xs text-[var(--muted)]">저장해도 그대로 남습니다. 같은 번호에 그 부위를 떼는 줄(교환 탈부착 등)이 이미 있으면 넣지 않습니다.</span>
+                    </p>
+                  ) : null;
+                })()}
                 <TextField help="set.detachModels" name="models" defaultValue={(cur?.models ?? []).join(", ")} maxLength={120} placeholder="예: 포터" />
                 <CheckGroup help="set.detachSpot" name="spot" options={[{ value: "on", label: "부분 도장일 때도 넣기(도장 작업만)" }]} defaultChecked={!cur || cur.spot ? ["on"] : []} />
                 <div className="flex flex-wrap gap-2">
