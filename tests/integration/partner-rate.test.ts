@@ -76,6 +76,9 @@ describe("업체 단가표 규칙", () => {
       ["PNT-door", 120_000],
       ["SHT-door:rust", 0],
       ["PNT-door", 120_000],
+      // 앞도어 판금·도장 → 캐치+트림+미러 세트(대표 2026-12-16): 업체 단가표에 없으면 기본 공임 기준표 금액
+      ["SET-catch-trim-mirror", 50_000],
+      ["SET-catch-trim-mirror", 50_000],
     ]);
     expect(lines[5].note).toBe(NO_RATE_NOTE);
     expect(lines.every((l) => l.laborMinutes === 0)).toBe(true);

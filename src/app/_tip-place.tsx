@@ -33,7 +33,8 @@ export function place(el: HTMLElement) {
   if (!tip) return;
   const w = textWidth(tip, el);
   const r = el.getBoundingClientRect();
-  const box = el.closest("dialog")?.getBoundingClientRect();
+  // 대화 창이나 가로 스크롤 칸(표) 안이면 그 칸 밖은 잘려 보이지 않으므로 그 칸을 끝으로 본다(대표 2026-12-16 "리본도 화면을 벗어난다")
+  const box = (el.closest("dialog") ?? clipParent(el))?.getBoundingClientRect();
   const left = (box?.left ?? 0) + EDGE;
   const right = (box?.right ?? window.innerWidth) - EDGE;
   let side = "";
@@ -43,6 +44,15 @@ export function place(el: HTMLElement) {
   }
   if (side) el.dataset.tipSide = side;
   else delete el.dataset.tipSide;
+}
+
+/** 넘치는 것을 잘라 내는 가장 가까운 윗칸(overflow 가 visible 이 아님) */
+function clipParent(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (s.overflowX !== "visible" || s.overflowY !== "visible") return p;
+  }
+  return null;
 }
 
 /** 글을 자르는 칸인가(한 줄 … 또는 몇 줄 자르기) */

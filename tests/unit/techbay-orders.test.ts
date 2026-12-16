@@ -93,8 +93,8 @@ describe("테크베이 실제 주문 견적 줄", () => {
   it("A: 범퍼·펜더 부분도색은 절반, 가니시는 그 부품 도장+탈부착(펜더 판 전체로 잡지 않음)", () => {
     expect(estimate(ORDERS.A)).toEqual(["PNT-bumper(절반)", "MAT-bumper", "PNT-molding", "RI-molding", "PNT-fender(절반)", "MAT-fender", "RI-headlamp", "RI-bumper"]);
   });
-  it("C: 판금 두 판 + 뒤범퍼 (도색) 재조립 = 범퍼 도장+탈부착", () => {
-    expect(estimate(ORDERS.C)).toEqual(["SHT-door", "PNT-door", "MAT-door", "SHT-quarter", "PNT-quarter", "MAT-quarter", "PNT-bumper", "MAT-bumper", "RI-bumper", "RI-taillamp"]);
+  it("C: 판금 두 판 + 뒤범퍼 (도색) 재조립 = 범퍼 도장+탈부착, 뒷도어 판금·도장은 캐치+트림 세트(대표 2026-12-16)", () => {
+    expect(estimate(ORDERS.C)).toEqual(["SHT-door", "PNT-door", "MAT-door", "SHT-quarter", "PNT-quarter", "MAT-quarter", "PNT-bumper", "MAT-bumper", "RI-bumper", "RI-taillamp", "SET-catch-trim"]);
   });
   it("D: 트렁크 안쪽(내판) 도장을 더하고, 트림 교체는 범퍼 교환·도장이 아니라 트림 부품+탈부착", () => {
     expect(estimate(ORDERS.D)).toEqual(["SHT-trunk", "PNT-trunk", "MAT-trunk", "INR-trunk", "RI-molding", "부품"]);

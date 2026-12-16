@@ -272,7 +272,7 @@ describe("견적(STD-03)", () => {
     await saveLine(db, advisor(), r2.id, { payer: "general", category: "etc", name: "실내 청소", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: 20_000, note: "" }, now);
     await reopenDiagnosis(db, boss(), roId, now);
     const door = (await listDamage(db, roId)).find((d) => d.part === "l_f_door")!;
-    await saveDamage(db, { id: ids.tech1, roles: ["technician"] }, roId, { id: door.id, part: "l_f_door", kind: "D", sizeCm: 8, depthMm: 2, paintLayer: "none", crease: false, broken: false, structural: false, method: "replace", methodReason: "고객 요청 교환" });
+    await saveDamage(db, { id: ids.tech1, roles: ["technician"] }, roId, { id: door.id, part: "l_f_door", kind: "D", sizeCm: 8, depthMm: 2, paintLayer: "none", crease: false, broken: false, structural: false, method: "replace", methodReason: "고객 요청 교환", works: ["replace", "paint"] });
     await confirmDiagnosis(db, boss(), roId, "", now);
     const sy = await syncEstimateWithDiagnosis(db, ids.manager, roId, now);
     expect(sy && !sy.resumed && sy.mode).toBe("draft");

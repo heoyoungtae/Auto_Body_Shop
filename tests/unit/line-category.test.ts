@@ -35,9 +35,9 @@ describe("항목 구분 8가지", () => {
   it("진단 → 견적 줄: 한판 도색·부분도색·작은 부품·범퍼 오버홀·휠 복원·외주는 기타", () => {
     const base = { sizeCm: 10, calibrate: false };
     // 도어 판금 + 한판 도장 → 판금·도색
-    expect(cats(buildLines([{ id: "d", part: "l_f_door", method: "partial", ...base }], t, "solid", "general"))).toEqual({ "SHT-door": "sheet", "PNT-door": "paint", "MAT-door": "paint" });
+    expect(cats(buildLines([{ id: "d", part: "l_f_door", method: "partial", ...base }], t, "solid", "general"))).toEqual({ "SHT-door": "sheet", "PNT-door": "paint", "MAT-door": "paint", "SET-catch-trim-mirror": "detach" });
     // 도어 부분 도장 → 판금·부분도색
-    expect(cats(buildLines([{ id: "d", part: "l_f_door", method: "partial", paintScope: "part", ...base }], t, "solid", "general"))).toEqual({ "SHT-door": "sheet", "PNT-door": "spot", "MAT-door": "spot" });
+    expect(cats(buildLines([{ id: "d", part: "l_f_door", method: "partial", paintScope: "part", ...base }], t, "solid", "general"))).toEqual({ "SHT-door": "sheet", "PNT-door": "spot", "MAT-door": "spot", "SET-catch-trim-mirror": "detach" });
     // 범퍼 판금 + 한판 도장(+탈부착) → 모두 범퍼 오버홀
     expect(cats(buildLines([{ id: "b", part: "f_bumper", method: "partial", withDetach: true, ...base }], t, "solid", "general"))).toEqual({ "SHT-bumper": "bumper", "PNT-bumper": "bumper", "MAT-bumper": "bumper", "RI-bumper": "bumper" });
     // 범퍼 부분 도장은 오버홀 아님

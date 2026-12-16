@@ -932,6 +932,13 @@
       "when": 1796800400000,
       "tag": "0132_vehicle_fuel_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1796800500000,
+      "tag": "0133_detach_sets",
+      "breakpoints": true
     }
   ]
 }

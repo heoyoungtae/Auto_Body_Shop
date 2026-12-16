@@ -136,6 +136,9 @@ const BASE: LaborDef[] = [
   hours("RI-emblem", "탈부착(도장할 때)", "엠블럼·레터링", 15),
   hours("RI-mirror", "탈부착(도장할 때)", "사이드미러", 20),
   hours("RI-trim", "탈부착(도장할 때)", "도어 내장 트림(1짝)", 30, "도어 안쪽 판금 접근용"),
+  // 탈부착 세트: 여러 작은 부품을 함께 떼었다 붙이는 일을 한 줄·고정 금액으로(대표 2026-12-16 "기본 항목으로 세트"). 견적 자동 규칙에서 도어 도장 때 넣는다
+  price("SET-catch-trim", "탈부착(세트)", "캐치+트림", 30_000, "도어 바깥 손잡이(캐치)와 트림을 함께 떼었다 붙임(한 짝)"),
+  price("SET-catch-trim-mirror", "탈부착(세트)", "캐치+트림+미러", 50_000, "도어 캐치·트림과 사이드미러를 함께 떼었다 붙임(한 짝)"),
   // 기타
   price("CAL", "기타", "센서·카메라 보정(1곳)", 120_000, "보정 장비가 없으면 외주 단가"),
   price("OUT-DIAG", "기타", "외주 진단(프레임 계측)", 150_000),
@@ -152,7 +155,7 @@ export function catOf(code: string, kind: LaborKind): LaborCat | undefined {
   if (/^(SPOT|TOUCH|PNT-molding|PNT-spoiler)/.test(code)) return "spot";
   if (/^(PNT-|MAT-|INR-)/.test(code)) return "paint";
   if (code.startsWith("SHT-")) return "sheet";
-  if (/^(RR-|RI-)/.test(code)) return "detach";
+  if (/^(RR-|RI-|SET-)/.test(code)) return "detach";
   return "etc";
 }
 
