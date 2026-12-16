@@ -139,9 +139,14 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
         <Card title={`다른 말 → 표준 말 ${aliases.names.length + aliases.words.length}줄`} help={{ kind: "panel", id: "set.subAliases" }}>
           {canEdit ? (
             <AssistForm id="sub-aliases" action={saveAliasesAction} className="space-y-3">
-              <div className="grid gap-4 lg:grid-cols-2">
-              <TextAreaField help="set.aliasNames" name="names" rows={8} defaultValue={namesText(aliases.names)} />
-              <TextAreaField help="set.aliasWords" name="words" rows={8} defaultValue={wordsText(aliases.words)} />
+              {/* 칸마다 감싼 상자: 칸만 든 상자는 globals.css가 풀어 버려 두 칸이 나란히 서지 않는다 */}
+              <div className="grid items-start gap-4 lg:grid-cols-2">
+                <div className="min-w-0">
+                  <TextAreaField help="set.aliasNames" name="names" rows={8} defaultValue={namesText(aliases.names)} />
+                </div>
+                <div className="min-w-0">
+                  <TextAreaField help="set.aliasWords" name="words" rows={8} defaultValue={wordsText(aliases.words)} />
+                </div>
               </div>
               <SubmitButton>저장</SubmitButton>
             </AssistForm>
