@@ -8,6 +8,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, normPeopleBasis, type PeopleBasis, type SkillDef } from "./people-basis";
 import { isSkill } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "people.basis";
 const HISTORY_MAX = 50;
@@ -90,7 +91,7 @@ export async function saveSkillBook(
   for (const c of cur.skills) if (!skills.some((x) => x.key === c.key)) skills.push(c);
   let n = Math.max(0, ...skills.map((x) => (/^x(\d+)$/.exec(x.key) ? Number(/^x(\d+)$/.exec(x.key)![1]) : 0)));
   for (const a of input.added.map((x) => x.trim()).filter(Boolean)) {
-    if (skills.some((x) => x.label === a)) throw new UserError(`'${a}'는 이미 있는 직무입니다`);
+    if (skills.some((x) => x.label === a)) throw new UserError(`'${a}'${josa(a, "은")} 이미 있는 직무입니다`);
     skills.push({ key: `x${++n}`, label: a, on: true });
   }
   const labels = skills.map((x) => x.label);

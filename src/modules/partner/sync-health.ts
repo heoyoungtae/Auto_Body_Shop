@@ -17,6 +17,7 @@ import { RscLoginBlocked, RscShapeError } from "./rsc";
 import { followMissing, followOpts, followState } from "./rsc-follow-state";
 import { rscClient, rscInfo } from "./rsc-service";
 import { TechbayShapeError } from "./techbay";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "techbay-health";
 type Actor = { id: string; roles: Role[] };
@@ -156,6 +157,6 @@ export async function healthTick(db: Db, now = new Date(), f?: typeof fetch) {
   if (lv !== "ok") {
     const bad = h.rows.filter((r) => r.level !== "ok");
     await notifyRole(db, "owner", `테크베이 연결 점검 ${lv === "stop" ? "빨강(멈춤)" : "노랑(살펴볼 것)"}: ${bad.map((r) => `${r.name} ${r.msg}`).join(" / ").slice(0, 220)}`, `tb-health-${day}`, "/settings/techbay");
-    if (lv === "stop") await notifyRole(db, "plant_manager", `테크베이 연결 점검 빨강: ${bad.map((r) => r.name).join("·")}이(가) 멈췄습니다. ? 도움말 '막혔을 때' 순서로 처리하세요`, `tb-health-pm-${day}`, "/settings/techbay");
+    if (lv === "stop") await notifyRole(db, "plant_manager", `테크베이 연결 점검 빨강: ${bad.map((r) => r.name).join("·")}${josa(bad.map((r) => r.name).join("·"), "이")} 멈췄습니다. ? 도움말 '막혔을 때' 순서로 처리하세요`, `tb-health-pm-${day}`, "/settings/techbay");
   }
 }

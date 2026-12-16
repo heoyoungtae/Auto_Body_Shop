@@ -34,6 +34,7 @@ import {
   PREVENTIONS,
   type CheckKind,
 } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class EquipError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -420,7 +421,7 @@ export async function addRunLog(db: Db, actor: Actor, equipmentId: string, input
   const data: Record<string, string> = {};
   for (const f of EQ_KINDS[e.kind].log) {
     const v = (input.data[f.key] ?? "").trim();
-    if (f.num && v && !/^-?\d+(\.\d+)?$/.test(v)) throw new EquipError(`${f.label}은(는) 숫자로 적어 주세요`);
+    if (f.num && v && !/^-?\d+(\.\d+)?$/.test(v)) throw new EquipError(`${f.label}${josa(f.label, "은")} 숫자로 적어 주세요`);
     if (v) data[f.key] = v;
   }
   if (!Object.keys(data).length) throw new EquipError("운전 기록을 한 칸 이상 적어 주세요");

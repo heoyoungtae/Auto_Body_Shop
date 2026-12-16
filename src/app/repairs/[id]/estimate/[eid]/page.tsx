@@ -147,6 +147,7 @@ import { autoLineDiff } from "@/modules/repair/estimate";
 import { dropFromEstimateAction } from "../../../../settings/estimate-rules/new/actions";
 import { ruleCategory } from "@/modules/repair/line-recategorize";
 import { normCategory } from "@/modules/repair/estimate-rules";
+import { josa } from "@/modules/platform/josa";
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Dmg = Awaited<ReturnType<typeof listDamage>>[number];
@@ -440,7 +441,7 @@ function LineDamage({
           ) : m.absent?.length ? (
             <>
               이름에 적힌{" "}
-              <b>{m.absent.map((p) => partName(p, null)).join(", ")}</b>이(가)
+              <b>{m.absent.map((p) => partName(p, null)).join(", ")}</b>{josa(m.absent.map((p) => partName(p, null)).join(", "), "이")}
               진단 번호에 없습니다.
               <span className="est-long">
                 {" "}
@@ -1082,7 +1083,7 @@ export default async function EstimatePage({
           );
           return lr && lr.cat !== normCategory(l.category)
             ? [
-                `'${l.name}' 줄은 ${lr.fixed ? "설정에서" : `지난 ${lr.n}번 중 ${lr.hit}번`} '${LINE_CATEGORIES[lr.cat]}'(으)로 고쳤습니다(배운 답). 맞으면 줄의 항목 구분을 바꾸세요`,
+                `'${l.name}' 줄은 ${lr.fixed ? "설정에서" : `지난 ${lr.n}번 중 ${lr.hit}번`} '${LINE_CATEGORIES[lr.cat]}'${josa(LINE_CATEGORIES[lr.cat], "으로")} 고쳤습니다(배운 답). 맞으면 줄의 항목 구분을 바꾸세요`,
               ]
             : [];
         })
@@ -1213,7 +1214,7 @@ export default async function EstimatePage({
       {notice && <Notice>{notice}</Notice>}
       {dropped.map((d) => (
         <Notice key={d.docNo}>
-          바꾼 것 없이 남아 있던 변경 견적 {d.docNo}를 지웠습니다.{" "}
+          바꾼 것 없이 남아 있던 변경 견적 {d.docNo}{josa(d.docNo, "을")} 지웠습니다.{" "}
           {d.base.docNo}({d.base.rev}차) 승인대로 작업합니다.
         </Notice>
       ))}
@@ -1456,7 +1457,7 @@ export default async function EstimatePage({
                         <Badge tone="ok">AOS 소계와 같음</Badge>
                       ) : (
                         <Badge tone="warn">
-                          AOS 소계 {wonT(aosUp.head.subtotal)}와 다름
+                          AOS 소계 {wonT(aosUp.head.subtotal)}{josa(wonT(aosUp.head.subtotal), "과")} 다름
                         </Badge>
                       ))}
                   </p>
@@ -2225,7 +2226,7 @@ export default async function EstimatePage({
                       <Link href="/settings/shop" className="underline">
                         사업장 정보
                       </Link>
-                      에 {missingShop.join("·")}이(가) 비어 있어 발급할 수
+                      에 {missingShop.join("·")}{josa(missingShop.join("·"), "이")} 비어 있어 발급할 수
                       없습니다.
                     </p>
                   )}

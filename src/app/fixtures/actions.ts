@@ -5,6 +5,7 @@ import { getDb } from "@/db/runtime";
 import { checkFixture, confirmReceipt, disposeFixture, markLabeled, moveFixture, registerFixture, updateFixture, type FixtureInput } from "@/modules/purchase/fixture";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 
@@ -22,7 +23,7 @@ export async function registerFixtureAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl(`/fixtures/new${str(form)("expenseId") ? `?exp=${str(form)("expenseId")}` : ""}`, userMessage(e)));
   }
-  redirect(noticeUrl(`/fixtures/${r.id}`, `${r.no}로 등록했습니다. 라벨을 인쇄해 붙이세요`));
+  redirect(noticeUrl(`/fixtures/${r.id}`, `${r.no}${josa(r.no, "으로")} 등록했습니다. 라벨을 인쇄해 붙이세요`));
 }
 
 export async function fixtureAction(form: FormData) {

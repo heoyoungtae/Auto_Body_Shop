@@ -37,6 +37,7 @@ import {
   type PartnerRates,
   type RatePair,
 } from "./partner-rate-rules";
+import { josa } from "@/modules/platform/josa";
 
 export class PartnerRateError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -234,7 +235,7 @@ export async function addPartnerItem(db: Db, actor: Actor, input: { customerId: 
   const name = input.name.trim();
   if (!name) throw new PartnerRateError("항목 이름을 적어 주세요");
   if (!isPartnerCat(input.cat)) throw new PartnerRateError("견적 줄 구분을 골라 주세요");
-  if (cfg.items.some((i) => i.name === name)) throw new PartnerRateError(`'${name}'은(는) 이미 있습니다. 단가를 바꾸려면 그 항목의 '바꾸기'를 쓰세요`);
+  if (cfg.items.some((i) => i.name === name)) throw new PartnerRateError(`'${name}'${josa(name, "은")} 이미 있습니다. 단가를 바꾸려면 그 항목의 '바꾸기'를 쓰세요`);
   checkWon(input.dom, "국산");
   checkWon(input.imp, "수입");
   if (!input.dom) throw new PartnerRateError("국산 단가를 적어 주세요");

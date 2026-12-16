@@ -17,6 +17,7 @@ import {
   unlinkTx,
 } from "@/modules/bank/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 /** 돌아갈 곳: 목록 화면에서 보낸 back(같은 앱 안 주소만) */
@@ -36,7 +37,7 @@ export async function txAction(form: FormData) {
     switch (s("intent")) {
       case "link":
         await linkTx(db, user, txId, s("kind"), s("id"), s("note"));
-        msg = `${s("no")}와 이었습니다`;
+        msg = `${s("no")}${josa(s("no"), "과")} 이었습니다`;
         break;
       case "class":
         await classifyTx(db, user, txId, s("cls"), s("note"));
@@ -47,10 +48,10 @@ export async function txAction(form: FormData) {
         msg = "연결을 풀었습니다. 다시 맞춰 주세요";
         break;
       case "claim":
-        msg = `보험 입금을 확인하고 입금 전표 ${await confirmClaimFromTx(db, user, txId, s("roId"), s("cutReason"))}를 적었습니다`;
+        msg = `보험 입금을 확인하고 입금 전표 ${((no) => no + josa(no, "을"))(await confirmClaimFromTx(db, user, txId, s("roId"), s("cutReason")))} 적었습니다`;
         break;
       case "pay":
-        msg = `${await payFromTx(db, user, txId, s("id"))}을(를) 이 출금 날짜로 지급 처리했습니다`;
+        msg = `${((n) => n + josa(n, "을"))(await payFromTx(db, user, txId, s("id")))} 이 출금 날짜로 지급 처리했습니다`;
         break;
       case "bill": {
         const r = await billPayFromTx(db, user, txId, s("id"));
@@ -108,7 +109,7 @@ export async function feedAction(form: FormData) {
     switch (s("intent")) {
       case "account": {
         const a = await saveAccount(db, user, { id: s("id") || undefined, kind: s("kind"), company: s("kind") === "card" ? s("cardCo") : s("bankCo"), name: s("name"), digits: s("digits"), payDay: s("payDay") ? Number(s("payDay")) : null, sms: s("sms") === "1" });
-        msg = `${a.name}을(를) ${s("id") ? "고쳤습니다" : "등록했습니다"}`;
+        msg = `${a.name}${josa(a.name, "을")} ${s("id") ? "고쳤습니다" : "등록했습니다"}`;
         break;
       }
       case "remove":

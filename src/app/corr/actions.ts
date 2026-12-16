@@ -19,6 +19,7 @@ import {
 } from "@/modules/quality/corr";
 import { CORR_VIA } from "@/modules/quality/corr-rules";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const getter = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 const receiveInput = (form: FormData): ReceiveInput => {
@@ -58,7 +59,7 @@ export async function receiveCorrAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl("/corr/receive", userMessage(e)));
   }
-  redirect(noticeUrl(`/corr/${r.id}`, `${r.no}로 접수했습니다`));
+  redirect(noticeUrl(`/corr/${r.id}`, `${r.no}${josa(r.no, "으로")} 접수했습니다`));
 }
 
 export async function draftLetterAction(form: FormData) {
@@ -111,7 +112,7 @@ export async function corrAction(form: FormData) {
         break;
       case "send":
         await recordSent(db, user, id, { sentOn: s("sentOn"), via: s("via"), note: s("note") });
-        msg = `${CORR_VIA[s("via") as keyof typeof CORR_VIA] ?? ""}(으)로 보낸 것을 기록했습니다`;
+        msg = `${CORR_VIA[s("via") as keyof typeof CORR_VIA] ?? ""}${josa(CORR_VIA[s("via") as keyof typeof CORR_VIA] ?? "", "으로")} 보낸 것을 기록했습니다`;
         break;
       case "discard":
         await discardLetter(db, user, id);

@@ -5,6 +5,7 @@ import { getDb } from "@/db/runtime";
 import { OPENING_CODES } from "@/modules/acct/accounts";
 import { cancelFundSlip, createFundSlip, saveOpening } from "@/modules/acct/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 const num = (v: string) => (v === "" ? 0 : Number(v.replace(/[^\d-]/g, "")));
@@ -27,10 +28,10 @@ export async function fundAction(form: FormData) {
   let msg = "";
   try {
     const db = await getDb();
-    if (s("intent") === "cancel") msg = `취소 전표 ${await cancelFundSlip(db, user, s("id"), s("reason"))}를 적었습니다`;
+    if (s("intent") === "cancel") msg = `취소 전표 ${((no) => no + josa(no, "을"))(await cancelFundSlip(db, user, s("id"), s("reason")))} 적었습니다`;
     else {
       const r = await createFundSlip(db, user, { on: s("on"), kind: s("kind"), amountWon: num(s("amountWon")), memo: s("memo"), drCode: s("drCode"), crCode: s("crCode"), bankTxId: s("tx") || null });
-      msg = `자금 전표 ${r.docNo}를 적었습니다${s("tx") ? ". 통장 거래와 이었습니다" : ""}`;
+      msg = `자금 전표 ${r.docNo}${josa(r.docNo, "을")} 적었습니다${s("tx") ? ". 통장 거래와 이었습니다" : ""}`;
     }
   } catch (e) {
     redirect(errorUrl(s("tx") ? `${BACK}?tx=${encodeURIComponent(s("tx"))}` : BACK, userMessage(e)));

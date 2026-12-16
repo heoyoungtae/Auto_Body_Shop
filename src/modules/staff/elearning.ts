@@ -28,6 +28,7 @@ import {
   TR_KINDS,
   type TrKind,
 } from "./training-rules";
+import { josa } from "@/modules/platform/josa";
 
 export class LearnError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -85,7 +86,7 @@ export async function addMaterial(db: Db, actor: Actor, id: string, input: Mater
   } else if (input.kind === "manual") {
     const [m] = await db.select().from(trainingManual).where(eq(trainingManual.id, input.manualId));
     if (!m) throw new LearnError("사내 교재를 골라 주세요");
-    if (m.status !== "approved") throw new LearnError(`${m.no}은(는) 아직 대표 승인 전입니다. 승인된 교재만 교육에 씁니다`);
+    if (m.status !== "approved") throw new LearnError(`${m.no}${josa(m.no, "은")} 아직 대표 승인 전입니다. 승인된 교재만 교육에 씁니다`);
     v.manualId = m.id;
     v.title = v.title || `${m.no} ${m.title}`;
   } else if (input.kind === "std") {

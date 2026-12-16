@@ -17,6 +17,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { UserError } from "@/modules/platform/errors";
 import { assertRevisionRequestNo } from "@/modules/approval/service";
 import { errorUrl, noticeUrl, requireOwner, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -53,7 +54,7 @@ export async function simplifyAction(form: FormData) {
       const n = await applySimplifyMode(db, user.id, intent);
       // 안 쓰는 기능 끄기의 나묶음(간편 모드 권장 6가지)도 함께(대표 결정 2026-11-25)
       const f = await applyFeatureMode(db, user.id, intent);
-      msg = n || f ? `${intent === "simple" ? "간편 모드로" : "표준(전부 기록)으로"} ${n}개 항목${f ? `과 기능 ${f}가지` : ""}를 바꿨습니다` : "이미 그 모드입니다";
+      msg = n || f ? `${intent === "simple" ? "간편 모드로" : "표준(전부 기록)으로"} ${n}개 항목${f ? `과 기능 ${f}가지` : ""}${josa(f ? "가지" : "항목", "을")} 바꿨습니다` : "이미 그 모드입니다";
     } else if (intent === "feature") {
       const on = s(form, "on") === "1";
       const changed = await setFeature(db, user.id, s(form, "key"), on);

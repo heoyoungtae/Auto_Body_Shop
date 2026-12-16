@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { draftRecurring, removeRecurring, saveRecurring } from "@/modules/money/recurring";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const BACK = "/money/expenses/recurring";
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
@@ -40,7 +41,7 @@ export async function recurringAction(form: FormData) {
     } else if (intent === "draft") {
       const r = await draftRecurring(db, user, s("id"), { supplyWon: won(s("supplyWon")), vatWon: won(s("vatWon")), evidenceOn: s("evidenceOn") });
       to = `/money/expenses/${r.id}`;
-      msg = r.auto ? `지출 결의서 ${r.docNo}를 올렸습니다. 대표 결재는 등록 승인으로 갈음했습니다` : `지출 결의서 ${r.docNo}를 올렸습니다${r.why ? `. ${r.why}` : ""}`;
+      msg = r.auto ? `지출 결의서 ${r.docNo}${josa(r.docNo, "을")} 올렸습니다. 대표 결재는 등록 승인으로 갈음했습니다` : `지출 결의서 ${r.docNo}${josa(r.docNo, "을")} 올렸습니다${r.why ? `. ${r.why}` : ""}`;
     }
   } catch (e) {
     redirect(errorUrl(BACK, userMessage(e)));

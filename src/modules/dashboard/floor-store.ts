@@ -21,6 +21,7 @@ import type { RscDetail } from "@/modules/partner/rsc";
 import { learnRooms, zoneLearn, LEARN_MIN, LEARN_SHARE, TASK_KIND, type FloorLearn, type LearnOpts } from "./floor-learn";
 import { loadPolicy } from "@/modules/platform/policy";
 import { WORKPLACE_KINDS, type WorkplaceKind } from "@/db/schema/branch";
+import { josa } from "@/modules/platform/josa";
 
 const PLAN = "floor-plan";
 const PLACE = "floor-place";
@@ -136,7 +137,7 @@ export async function moveCar(db: Db, actor: Actor, roId: string, zoneId: string
   else next[roId] = { zone: zone.id, at: now.toISOString() };
   await save(db, PLACE, next, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "floor.move", entityType: "repair_order", entityId: roId, before: cur[roId] ?? undefined, after: { zone: zone.name } });
-  return zone.role === "unplaced" ? `${ro.plate}의 자리를 뺐습니다` : `${ro.plate}을(를) '${zone.name}'에 놓았습니다`;
+  return zone.role === "unplaced" ? `${ro.plate}의 자리를 뺐습니다` : `${ro.plate}${josa(ro.plate, "을")} '${zone.name}'에 놓았습니다`;
 }
 
 /** 현황 화면에 실을 배치도(머문 때·빈 때를 고쳐 저장). rows 는 입고 차량 현황의 줄 */
@@ -168,7 +169,7 @@ async function autoOurs(db: Db, plan: FloorPlan, view: FloorView, now: Date) {
   await save(db, PLAN, next, null);
   for (const h of hits) {
     await writeAudit(db, { actorId: null, action: "floor.auto_ours", entityType: "app_config", entityId: PLAN, before: { zone: h.name, ours: false }, after: { zone: h.name, ours: true, plate: h.plate, at: now.toISOString() } });
-    const title = `관제에서 우리 차 ${h.plate}이(가) '${h.name}'에 있어 이 구역을 우리 자리로 체크했습니다(설정 › 작업장 › 배치도)`;
+    const title = `관제에서 우리 차 ${h.plate}${josa(h.plate, "이")} '${h.name}'에 있어 이 구역을 우리 자리로 체크했습니다(설정 › 작업장 › 배치도)`;
     for (const r of ["owner", "plant_manager"] as const) await notifyRole(db, r, title, `floor-ours:${h.zoneId}`, "/settings/floor-plan");
   }
   // 이번 화면에도 바로 반영

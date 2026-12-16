@@ -4,6 +4,7 @@
 // 업체 쪽 '출고'가 우리 쪽 매입이다. 반입·반출(반품)은 읽지 않고 건너뛴 줄로 센다.
 import type { Cell, Grid } from "@/modules/bank/sheet-read";
 import { toNumber } from "./quote-rules";
+import { josa } from "@/modules/platform/josa";
 
 /** free: 업체가 값 없이 준 줄(금액 0원·'서비스'). unitWon 0, listWon 은 표에 적힌 단가(새 품목 단가로만 씀) */
 export type TradeLine = { name: string; qty: number; unitWon: number; listWon: number; amountWon: number; vatWon: number | null; free: boolean };
@@ -152,8 +153,8 @@ export function readTradeGrid(grid: Grid): TradeRead {
     }
     // 금액·세액 검사: 금액 ≠ 수량×단가(1원 넘게), 세액 ≠ 금액의 10%(10원 넘게)
     const vatRead = h.vat >= 0 ? toNumber(row[h.vat] ?? null) : null;
-    if (!free && amount != null && price != null && Math.abs(amount - qty * price) > 1) issues.push({ date, name, msg: `금액 ${wonTxt(amount)}이 수량×단가 ${wonTxt(qty * price)}와 다릅니다(수량×단가로 넣음)` });
-    if (!free && amount != null && vatRead != null && Math.abs(vatRead - Math.round(amount * 0.1)) > 10) issues.push({ date, name, msg: `세액 ${wonTxt(vatRead)}이 금액의 10% ${wonTxt(Math.round(amount * 0.1))}와 다릅니다` });
+    if (!free && amount != null && price != null && Math.abs(amount - qty * price) > 1) issues.push({ date, name, msg: `금액 ${wonTxt(amount)}${josa(wonTxt(amount), "이")} 수량×단가 ${wonTxt(qty * price)}${josa(wonTxt(qty * price), "과")} 다릅니다(수량×단가로 넣음)` });
+    if (!free && amount != null && vatRead != null && Math.abs(vatRead - Math.round(amount * 0.1)) > 10) issues.push({ date, name, msg: `세액 ${wonTxt(vatRead)}${josa(wonTxt(vatRead), "이")} 금액의 10% ${wonTxt(Math.round(amount * 0.1))}${josa(wonTxt(Math.round(amount * 0.1)), "과")} 다릅니다` });
     let day = days.find((x) => x.date === date);
     if (!day) days.push((day = { date, lines: [], readTotalWon: null }));
     if (d && h.total >= 0) day.readTotalWon = toNumber(row[h.total] ?? null);

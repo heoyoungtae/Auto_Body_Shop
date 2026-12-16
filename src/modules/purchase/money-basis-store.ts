@@ -8,6 +8,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { AUTO_CLASSES, autoClassLabel, DEFAULT_MONEY_BASIS, normMoneyBasis, normWords, RECEIPT_MAX, type MoneyBasis } from "./money-basis";
 import type { TxClass } from "@/modules/bank/rules";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "money.basis";
 const HISTORY_MAX = 50;
@@ -74,7 +75,7 @@ export async function saveSmsWords(db: Db, actor: Actor, side: string, raw: stri
   mustEdit(actor);
   if (side !== "in" && side !== "out") throw new UserError("입금·출금 중 하나를 골라 주세요");
   const words = normWords(raw);
-  if (!words.length) throw new UserError(`${side === "in" ? "입금" : "출금"}으로 읽는 낱말을 하나 이상 적어 주세요`);
+  if (!words.length) throw new UserError(`${side === "in" ? "입금" : "출금"}${josa(side === "in" ? "입금" : "출금", "으로")} 읽는 낱말을 하나 이상 적어 주세요`);
   const cur = await loadMoneyBasis(db);
   const old = cur.smsWords[side];
   const add = words.filter((w) => !old.includes(w));

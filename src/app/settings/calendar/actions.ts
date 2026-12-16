@@ -5,6 +5,7 @@ import { getDb } from "@/db/runtime";
 import { addShopDay, removeShopDay, saveCalendarRules } from "@/modules/platform/calendar";
 import { saveHolidayKey, syncHolidays } from "@/modules/platform/holidays";
 import { errorUrl, noticeUrl, requireOwner, userMessage } from "../../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const PATH = "/settings/calendar";
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -26,7 +27,7 @@ export async function addShopDayAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl(PATH, userMessage(e)));
   }
-  redirect(noticeUrl(PATH, `${s(form, "date")}을(를) 넣었습니다`));
+  redirect(noticeUrl(PATH, `${s(form, "date")}${josa(s(form, "date"), "을")} 넣었습니다`));
 }
 
 export async function removeShopDayAction(form: FormData) {

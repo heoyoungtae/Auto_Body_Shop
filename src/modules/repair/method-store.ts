@@ -8,6 +8,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { DEFAULT_WORK_DEFS } from "./works";
 import { DEFAULT_LOOK, DEFAULT_METHODS, isBaseMethod, normLook, methodsNow, nextMethodKey, normMethods, setMethods, type BaseMethod, type MethodsCfg } from "./method-reg";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "repair.methods";
 type Actor = { id: string; roles: Role[] };
@@ -47,14 +48,14 @@ export async function saveMethods(db: Db, actor: Actor, input: { edits: MethodEd
     if (!d) throw new UserError("지울 방법을 찾지 못했습니다");
     if (d.builtin) throw new UserError("기본 방법은 지우지 못합니다. 쓰지 않으면 끄세요");
     const n = await methodUse(db, d.key);
-    if (n) throw new UserError(`'${d.name}'으로 넣은 진단 줄이 ${n}개 있어 지우지 못합니다. 끄면 고르는 목록에서만 빠집니다`);
+    if (n) throw new UserError(`'${d.name}'${josa(d.name, "으로")} 넣은 진단 줄이 ${n}개 있어 지우지 못합니다. 끄면 고르는 목록에서만 빠집니다`);
     defs = defs.filter((x) => x.key !== d.key);
   }
   if (input.add) {
     const name = input.add.name.trim();
     if (!name) throw new UserError("새 방법 이름을 적어 주세요");
     if (!isBaseMethod(input.add.base)) throw new UserError("새 방법이 하는 일을 골라 주세요");
-    if (defs.some((d) => d.name === name)) throw new UserError(`'${name}'은 이미 있는 이름입니다`);
+    if (defs.some((d) => d.name === name)) throw new UserError(`'${name}'${josa(name, "은")} 이미 있는 이름입니다`);
     const key = nextMethodKey({ defs }, input.add.base as BaseMethod);
     defs = [...defs, { key, name, color: input.add.color, on: true, builtin: false }];
   }

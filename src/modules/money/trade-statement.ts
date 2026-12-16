@@ -20,6 +20,7 @@ import { techbayStatus } from "@/modules/partner/service";
 import { normCategory, type LineCategory } from "@/modules/repair/estimate-rules";
 import { creditLines } from "./credit";
 import { sideText } from "@/modules/repair/side-words";
+import { josa } from "@/modules/platform/josa";
 
 export class TradeError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -299,7 +300,7 @@ export async function saveTradeWork(db: Db, actor: Actor, customerId: string, wo
     const frozen = !!confirmedDoc(w.statementId);
     const want = lines.length ? lines.join("\n") : auto;
     if (want === shown) continue;
-    if (frozen && l.billId) throw new TradeError(`${l.plateNo}: 청구서 ${l.billNo}가 발행된 거래명세서라 고칠 수 없습니다. 청구서를 취소한 뒤 고치세요`);
+    if (frozen && l.billId) throw new TradeError(`${l.plateNo}: 청구서 ${l.billNo}${josa(l.billNo, "이")} 발행된 거래명세서라 고칠 수 없습니다. 청구서를 취소한 뒤 고치세요`);
     const value = !frozen && want === auto ? null : want;
     plan.push({ w, l, value, before: row?.edited ? shown : null });
   }

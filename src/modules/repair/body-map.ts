@@ -10,6 +10,7 @@ import { CAR_CUTS } from "./car-art-cuts";
 import { type CutZone, CUT_ZONES } from "./car-art-cut-zones";
 import { frameArt, FRAME_SHAPES, FRAME_SIL } from "./car-art-frame";
 import { sideText } from "./side-words";
+import { josa } from "@/modules/platform/josa";
 
 /** frame = 안쪽 골격(위에서 본 골격도, 대표 2026-12-10). 겉 그림 다섯 면 뒤에 따로 */
 export const VIEWS = ["right", "top", "left", "front", "rear", "frame"] as const;
@@ -188,7 +189,7 @@ export function kindFit<K extends string>(part: string, kind: K): K | "W" | null
 /** 기호를 찍을 수 없는 까닭(화면 안내) */
 export function kindWhy(kind: string): string {
   if (kind === "W") return "휠 긁힘은 바퀴(휠)에만 찍을 수 있습니다";
-  if (kind === "D" || kind === "R") return `${kind === "D" ? "찌그러짐" : "부식"}은 유리·램프에 찍을 수 없습니다(깨짐·크랙이나 긁힘을 고르세요)`;
+  if (kind === "D" || kind === "R") return `${kind === "D" ? "찌그러짐" : "부식"}${josa(kind === "D" ? "찌그러짐" : "부식", "은")} 유리·램프에 찍을 수 없습니다(깨짐·크랙이나 긁힘을 고르세요)`;
   return "이 부위에는 찍을 수 없는 손상입니다";
 }
 

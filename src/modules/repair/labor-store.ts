@@ -7,6 +7,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { seoulDate } from "@/modules/platform/time";
 import { LABOR_CATS, LABOR_DEFAULTS, LABOR_LOCKED, normLaborCat, type LaborCat, type LaborDef, type LaborTable } from "./labor";
+import { josa } from "@/modules/platform/josa";
 
 const K = (code: string) => `labor:${code}`;
 
@@ -90,7 +91,7 @@ export async function addLaborItem(db: Db, actorId: string, input: NewLaborItem)
   if (!Number.isInteger(input.value) || input.value <= 0) throw new UserError("값은 1 이상의 정수로 적어 주세요");
   if (input.kind === "hours" && input.value > 6000) throw new UserError("표준 시간을 확인해 주세요(분 단위)");
   const all = await laborCatalog(db);
-  if (all.some((d) => d.section === section && d.name === name)) throw new UserError(`'${section} › ${name}'은(는) 이미 있습니다. 값을 바꾸려면 그 항목의 '바꾸기'를 쓰세요`);
+  if (all.some((d) => d.section === section && d.name === name)) throw new UserError(`'${section} › ${name}'${josa(name, "은")} 이미 있습니다. 값을 바꾸려면 그 항목의 '바꾸기'를 쓰세요`);
   const custom = await customItems(db);
   const n = custom.reduce((m, d) => Math.max(m, Number(d.code.slice(2)) || 0), 0) + 1;
   const item: LaborDef = { code: `U-${String(n).padStart(3, "0")}`, section, name, kind: input.kind, value: input.value, cat: input.cat as LaborCat, hint: input.hint?.trim() || undefined };
@@ -103,7 +104,7 @@ export async function addLaborItem(db: Db, actorId: string, input: NewLaborItem)
 export async function setLaborHidden(db: Db, actorId: string, code: string, hidden: boolean) {
   const def = await findLaborDef(db, code);
   if (!def) throw new UserError("없는 기준표 항목입니다");
-  if (hidden && LABOR_LOCKED.has(code)) throw new UserError(`${def.name}은(는) 모든 견적 계산의 바탕이라 숨길 수 없습니다`);
+  if (hidden && LABOR_LOCKED.has(code)) throw new UserError(`${def.name}${josa(def.name, "은")} 모든 견적 계산의 바탕이라 숨길 수 없습니다`);
   const list = await cfg<string[]>(db, HIDDEN, []);
   const next = hidden ? [...new Set([...list, code])] : list.filter((c) => c !== code);
   await putCfg(db, HIDDEN, next, actorId);

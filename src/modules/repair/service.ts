@@ -46,6 +46,7 @@ import type { LineItem, OurMethod } from "@/modules/partner/techbay-items";
 import { noteAppPhoto } from "./photo-meta";
 import { methodOfWorks, tidyWorks, worksFromMethod } from "./works";
 import { smallPartOf } from "./estimate-rules";
+import { josa } from "@/modules/platform/josa";
 
 export class RepairError extends UserError {}
 /** 입고 전에 테크베이 작업 내용 확인 화면으로 보낸다 */
@@ -112,7 +113,7 @@ async function roRow(db: Db, id: string) {
 }
 
 function mustBeOpen(r: { status: string; docNo: string }) {
-  if (r.status !== "intake") throw new RepairError(`${r.docNo}는 서명을 받아 입고 점검이 끝났습니다. 고치려면 '다시 점검'을 누르세요`);
+  if (r.status !== "intake") throw new RepairError(`${r.docNo}${josa(r.docNo, "은")} 서명을 받아 입고 점검이 끝났습니다. 고치려면 '다시 점검'을 누르세요`);
 }
 
 export type IntakeInput = {
@@ -278,7 +279,7 @@ const DAMAGE_PHOTO_STATUSES = ["checked", "estimating", "working", "inspecting"]
 export async function addDamagePhoto(db: Db, actor: { id: string; roles: Role[] }, roId: string, damageId: string, bytes: Uint8Array, meta: { width?: number; height?: number } = {}) {
   if (!actor.roles.some((x) => DIAG_ROLES.includes(x) || x === "advisor")) throw new RepairError("손상 부위 사진은 기술자·공장장·상담원·대표가 붙입니다");
   const r = await roRow(db, roId);
-  if (!DAMAGE_PHOTO_STATUSES.includes(r.status)) throw new RepairError(r.status === "intake" ? "입고 점검 중에는 '입고 사진'의 손상 부위 근접 자리에 올립니다" : `${r.docNo}는 출고 단계라 사진을 더 붙이지 않습니다`);
+  if (!DAMAGE_PHOTO_STATUSES.includes(r.status)) throw new RepairError(r.status === "intake" ? "입고 점검 중에는 '입고 사진'의 손상 부위 근접 자리에 올립니다" : `${r.docNo}${josa(r.docNo, "은")} 출고 단계라 사진을 더 붙이지 않습니다`);
   const [d] = await db.select().from(roDamage).where(and(eq(roDamage.id, damageId), eq(roDamage.repairOrderId, roId)));
   if (!d) throw new RepairError("없는 진단 줄입니다");
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(roPhoto).where(eq(roPhoto.damageId, damageId));
@@ -299,7 +300,7 @@ export async function removeDamagePhoto(db: Db, actor: { id: string; roles: Role
   const [p] = await db.select().from(roPhoto).where(and(eq(roPhoto.repairOrderId, roId), eq(roPhoto.path, path)));
   if (!p?.damageId) return;
   const r = await roRow(db, p.repairOrderId);
-  if (!DAMAGE_PHOTO_STATUSES.includes(r.status)) throw new RepairError(`${r.docNo}는 출고 단계라 사진을 지우지 않습니다`);
+  if (!DAMAGE_PHOTO_STATUSES.includes(r.status)) throw new RepairError(`${r.docNo}${josa(r.docNo, "은")} 출고 단계라 사진을 지우지 않습니다`);
   await db.delete(roPhoto).where(eq(roPhoto.id, p.id));
   await removeStored(p.path);
   await writeAudit(db, { actorId: actor.id, action: "repair.damage_photo_remove", entityType: "repair_order", entityId: r.docNo });
@@ -411,7 +412,7 @@ export type DamageInput = {
 };
 
 function mustDiagnose(r: { status: string; docNo: string }) {
-  if (r.status !== "checked") throw new RepairError(r.status === "intake" ? "입고 점검(고객 서명)을 마친 뒤에 진단합니다" : `${r.docNo}는 진단을 확인해 견적으로 넘겼습니다. 고치려면 공장장이 '진단 다시 열기'를 누릅니다`);
+  if (r.status !== "checked") throw new RepairError(r.status === "intake" ? "입고 점검(고객 서명)을 마친 뒤에 진단합니다" : `${r.docNo}${josa(r.docNo, "은")} 진단을 확인해 견적으로 넘겼습니다. 고치려면 공장장이 '진단 다시 열기'를 누릅니다`);
 }
 
 /** 입고 도면 O 표시를 부위별로 묶는다: 부위 → 처음 찍은 면과 그 면의 칸들 */

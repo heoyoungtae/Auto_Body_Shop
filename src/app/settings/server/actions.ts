@@ -8,6 +8,7 @@ import { cancelVault, confirmRecovery, requestVault, revealRecovery } from "@/mo
 import { requestReboot } from "@/modules/platform/server-reboot";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requestMeta, requireUser, userMessage } from "../../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 export async function requestUpdateAction() {
   const user = await requireUser();
@@ -95,7 +96,7 @@ export async function requestModeAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl("/settings/server#mode", userMessage(e)));
   }
-  redirect(noticeUrl("/settings/server", `${MODE_LABEL[to as "direct" | "tunnel"]}(으)로 바꾸기를 요청했습니다. 1~5분 걸리고, 그동안 앱이 잠시 안 열릴 수 있습니다. 결과는 알림으로도 옵니다`));
+  redirect(noticeUrl("/settings/server", `${MODE_LABEL[to as "direct" | "tunnel"]}${josa(MODE_LABEL[to as "direct" | "tunnel"], "으로")} 바꾸기를 요청했습니다. 1~5분 걸리고, 그동안 앱이 잠시 안 열릴 수 있습니다. 결과는 알림으로도 옵니다`));
 }
 
 /** 이전 버전으로 되돌리기(대표 2026-12-02). 앱 비밀번호를 다시 넣는다. 서버가 몇 초 안에 받아 1분 안에 바꿔 끼운다 */

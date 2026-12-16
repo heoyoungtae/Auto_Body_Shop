@@ -9,6 +9,7 @@ import { SubmitButton } from "../_submit";
 import { Badge, buttonClass } from "../_ui";
 import { StdMd } from "./_md";
 import { stdRolesAction } from "./actions";
+import { josa } from "@/modules/platform/josa";
 
 export type ShownRow = StdRow & { hidden: boolean };
 
@@ -63,7 +64,7 @@ export function StdSection({ s, mgr, heading = "h3" }: { s: ShownRow; mgr: boole
             {[...s.history].reverse().map((h, i) => (
               <div key={i} className="opacity-80">
                 <p className="mb-1 text-xs text-[var(--muted)]">
-                  <Badge tone="neutral">폐기</Badge> {h.rev ?? "처음 판"} · {h.until}까지{h.ref ? ` · ${h.ref}로 고침` : ""}
+                  <Badge tone="neutral">폐기</Badge> {h.rev ?? "처음 판"} · {h.until}까지{h.ref ? ` · ${h.ref}${josa(h.ref, "으로")} 고침` : ""}
                 </p>
                 <StdMd body={h.body} id={`${s.key}-h${i}`} />
               </div>

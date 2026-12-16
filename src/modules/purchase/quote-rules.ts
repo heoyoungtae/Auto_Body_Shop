@@ -3,6 +3,7 @@
 // 사업자번호·견적일·합계·유효기간을 찾고, 우리 품목과 같은지(중복) 판정한다.
 import type { Cell, Grid } from "@/modules/bank/sheet-read";
 import { STOCK_KINDS, type StockKind, type TrackMode } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export type RawQuoteLine = { supName: string; spec: string | null; supUnit: string | null; qty: number; unitWon: number; amountWon: number | null; kind: string | null; packAmount: number | null; packUnit: string | null; buyQty: number | null; baseUnit: string | null; track: TrackMode | null; note: string | null };
 
@@ -367,7 +368,7 @@ export function suggestUnit(sup: string | null): { unit: string; packAmount: num
   }
   if (/^(l|리터)$/.test(u)) return { unit: "L", packAmount: null, packUnit: null, note: null };
   if (/^(kg|k|키로)$/.test(u)) return { unit: "kg", packAmount: null, packUnit: null, note: null };
-  return { unit: "개", packAmount: null, packUnit: null, note: `업체 단위 '${sup}'를 알아보지 못해 '개'로 넣었습니다` };
+  return { unit: "개", packAmount: null, packUnit: null, note: `업체 단위 '${sup}'${josa(sup, "을")} 알아보지 못해 '개'로 넣었습니다` };
 }
 
 /** 단가 변동률(%). 전 값이 없거나 0이면 null */

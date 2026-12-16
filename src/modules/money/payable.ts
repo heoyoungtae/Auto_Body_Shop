@@ -18,6 +18,7 @@ import { monthLocked } from "./lock";
 import { loadLedgerBasis } from "./ledger-basis-store";
 import { needsApBill } from "./ledger-rules";
 import { backToBusinessDay, cardDueOn, expStatus, isPayTerm, PO_KIND_CATEGORY, payableKind, splitByShare, termDate, type ExpStatus, type PayTerm } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: Role[] };
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -315,7 +316,7 @@ export async function settleTargets(db: Db, supplierId: string, ids: string[]) {
   const picked = ids.length ? open.filter((x) => ids.includes(x.id)) : [];
   if (ids.length && picked.length !== ids.length) {
     const wait = all.filter((x) => ids.includes(x.id) && !open.includes(x));
-    if (wait.length) return { error: `${wait.map((x) => x.sourceNo).join(", ")}은(는) 매입처 청구서를 대조해 확인한 뒤에 지급 결의합니다. 매입처 원장의 '받은 청구서 대조'에서 먼저 확인하세요`, picked: [], open };
+    if (wait.length) return { error: `${wait.map((x) => x.sourceNo).join(", ")}${josa(wait.map((x) => x.sourceNo).join(", "), "은")} 매입처 청구서를 대조해 확인한 뒤에 지급 결의합니다. 매입처 원장의 '받은 청구서 대조'에서 먼저 확인하세요`, picked: [], open };
     return { error: "고른 채무 중 이미 지급 결의했거나 없는 것이 있습니다. 목록을 새로 열어 다시 고르세요", picked: [], open };
   }
   return { error: null, picked, open };

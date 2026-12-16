@@ -16,6 +16,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { createExpense } from "./expense";
 import { isEvidenceKind, isExpCategory, isExpPayMethod } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class RecurringError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -135,7 +136,7 @@ export async function draftRecurring(db: Db, actor: Actor, id: string, input: { 
   if (!x) throw new RecurringError("없는 정기 결의입니다");
   const today = seoulDate(now);
   const ym = today.slice(0, 7);
-  if (x.lastYm === ym) throw new RecurringError(`${x.purpose}은(는) 이번 달(${ym}) 결의를 이미 올렸습니다`);
+  if (x.lastYm === ym) throw new RecurringError(`${x.purpose}${josa(x.purpose, "은")} 이번 달(${ym}) 결의를 이미 올렸습니다`);
   const supply = input.supplyWon ?? x.supplyWon;
   const vat = input.vatWon ?? x.vatWon;
   const dueOn = `${ym}-${String(x.day).padStart(2, "0")}`;

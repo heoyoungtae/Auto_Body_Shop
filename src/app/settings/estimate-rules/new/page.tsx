@@ -13,6 +13,7 @@ import { requireUser } from "../../../_lib/session";
 import { SubmitButton } from "../../../_submit";
 import { buttonClass, Card, ErrorBox, PageTitle } from "../../../_ui";
 import { saveFromEstimateAction } from "./actions";
+import { josa } from "@/modules/platform/josa";
 
 type Q = { line?: string; back?: string; paint?: string; when?: string; code?: string; name?: string; cat?: string; won?: string; rate?: string; error?: string };
 
@@ -66,7 +67,7 @@ export default async function RuleFromEstimatePage({ searchParams }: { searchPar
             <input type="hidden" name="rateId" value={rate ?? ""} />
             <input type="hidden" name="back" value={back} />
             <p className="text-sm">
-              <b>{partLabel(paint)}</b>을(를) 아래 작업으로 고칠 때 → <b>{LINE_CATEGORIES[item.cat as keyof typeof LINE_CATEGORIES]}</b> 줄을 넣습니다
+              <b>{partLabel(paint)}</b>{josa(partLabel(paint), "을")} 아래 작업으로 고칠 때 → <b>{LINE_CATEGORIES[item.cat as keyof typeof LINE_CATEGORIES]}</b> 줄을 넣습니다
               {item.code ? <span className="text-[var(--muted)]"> (단가표 코드 {item.code}, 금액은 그 견적의 단가표대로)</span> : <span className="text-[var(--muted)]"> (단가표에 없는 줄이라 {item.won.toLocaleString("ko-KR")}원으로 넣음)</span>}.
             </p>
             <TextField help="set.ruleItemName" name="name" required defaultValue={item.name} maxLength={80} />

@@ -20,6 +20,7 @@ import {
 } from "@/modules/money/receipts";
 import { linkCreated } from "@/modules/bank/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 const num = (v: string) => (v === "" ? null : Number(v.replace(/[^\d-]/g, "")));
@@ -78,7 +79,7 @@ export async function paymentAction(form: FormData) {
           msg += ". 통장 입금과 이었습니다";
         }
       } else if (intent === "reverse") {
-        msg = `취소 전표 ${await reversePayment(db, user, s("paymentId"), s("reason"))}를 적었습니다`;
+        msg = `취소 전표 ${((no) => no + josa(no, "을"))(await reversePayment(db, user, s("paymentId"), s("reason")))} 적었습니다`;
       } else if (intent === "follow") {
         await recordFollow(db, user, roId, {
           note: s("note"),
@@ -141,7 +142,7 @@ export async function createExpenseAction(form: FormData) {
   redirect(
     noticeUrl(
       `/money/expenses/${id}`,
-      `${docNo}을(를) 결재에 올렸습니다. 승인되면 회계 담당이 지급합니다`,
+      `${docNo}${josa(docNo, "을")} 결재에 올렸습니다. 승인되면 회계 담당이 지급합니다`,
     ),
   );
 }

@@ -2,6 +2,7 @@
 // 업체 고객(렌터카·중고차 상품화·법인 등)은 결제 없이 출고하고(외상), 정비명세서를 발급·출고한 날 매출과 외상매출금이 생긴다.
 // 달이 끝나면 업체별 청구서 한 장으로 모아 청구하고, 받을 날은 업체 결제 조건으로 계산한다. 협력업체 외상매입금(payable.ts)과 같은 방식.
 import { isPayTerm, termDate, type PayTerm } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export const CUSTOMER_KINDS = { person: "개인", business: "업체" } as const;
 export type CustomerKind = keyof typeof CUSTOMER_KINDS;
@@ -84,7 +85,7 @@ export function monthlyInvoiceDeadline(ym: string) {
 export function creditWarnings(s: { limit: number | null; balance: number; overdue: number; overdueDays: number }, addWon: number): string[] {
   const out: string[] = [];
   const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
-  if (s.overdue > 0) out.push(`받을 날이 지난 외상 ${won(s.overdue)}이 있습니다(가장 오래된 것 ${s.overdueDays}일 지남)`);
-  if (s.limit != null && s.balance + addWon > s.limit) out.push(`외상 한도 ${won(s.limit)}를 넘습니다(지금 잔액 ${won(s.balance)} + 이번 ${won(addWon)} = ${won(s.balance + addWon)})`);
+  if (s.overdue > 0) out.push(`받을 날이 지난 외상 ${won(s.overdue)}${josa(won(s.overdue), "이")} 있습니다(가장 오래된 것 ${s.overdueDays}일 지남)`);
+  if (s.limit != null && s.balance + addWon > s.limit) out.push(`외상 한도 ${won(s.limit)}${josa(won(s.limit), "을")} 넘습니다(지금 잔액 ${won(s.balance)} + 이번 ${won(addWon)} = ${won(s.balance + addWon)})`);
   return out;
 }

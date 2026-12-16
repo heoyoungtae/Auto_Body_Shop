@@ -6,6 +6,7 @@ import { getDb } from "@/db/runtime";
 import { UserError } from "@/modules/platform/errors";
 import { addReportPhoto, confirmTask, forwardTask, issueInstruction, removeReportPhoto, reportTask, returnTask, saveAssignRoles } from "@/modules/task/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 
@@ -20,7 +21,7 @@ export async function issueAction(form: FormData) {
     const qs = new URLSearchParams({ refType: s("refType"), refId: s("refId"), refLabel: s("refLabel") }).toString();
     redirect(errorUrl(`/tasks/new?${qs}`, userMessage(e)));
   }
-  redirect(noticeUrl(`/tasks/${id}`, `${docNo}로 지시했습니다. 받은 사람의 내 할 일에 올라갑니다`));
+  redirect(noticeUrl(`/tasks/${id}`, `${docNo}${josa(docNo, "으로")} 지시했습니다. 받은 사람의 내 할 일에 올라갑니다`));
 }
 
 export async function taskAction(form: FormData) {

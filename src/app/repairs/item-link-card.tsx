@@ -2,6 +2,7 @@
 // 빠진 고리는 노란 줄로 보여 주기만 한다(막지 않음)
 import type { LinkIssue, LinkRow } from "@/modules/repair/item-link";
 import { Badge, Card } from "../_ui";
+import { josa } from "@/modules/platform/josa";
 
 const TONE: Record<string, "ok" | "warn" | "neutral" | "danger"> = {
   "작업 끝": "ok",
@@ -70,7 +71,7 @@ export function ItemLinkCard({ rows, issues, fold }: { rows: LinkRow[]; issues: 
                   ))}
                   {r.sameAs?.length ? (
                     <span className="block text-xs text-[var(--muted)]" title="여러 요청에 걸린 칸(차체 탈착·부착 등)은 처음 줄에만 보입니다">
-                      {r.sameAs.join("·")}과 같은 칸 함께
+                      {r.sameAs.join("·")}{josa(r.sameAs.join("·"), "과")} 같은 칸 함께
                     </span>
                   ) : null}
                   {!r.cells.length && !r.sameAs?.length && "—"}

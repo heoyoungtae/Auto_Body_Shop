@@ -45,6 +45,7 @@ import {
   type ProviderId,
 } from "./providers";
 import { digits, MOBILE_RE, SENDER_RE, smsKind } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class MessagingError extends UserError {}
 
@@ -319,7 +320,7 @@ export async function saveSms(
   );
   if (missing.length)
     throw new MessagingError(
-      `${PROVIDERS[input.provider].label}: ${missing.map((f) => f.label).join(", ")}을(를) 적어 주세요`,
+      `${PROVIDERS[input.provider].label}: ${missing.map((f) => f.label).join(", ")}${josa(missing.map((f) => f.label).join(", "), "을")} 적어 주세요`,
     );
   const data: SmsData = {
     provider: input.provider,
@@ -383,7 +384,7 @@ export async function smsBalance(db: Db, f: typeof fetch = fetch) {
   const b = ADAPTERS[p.id].balance;
   if (!b)
     throw new MessagingError(
-      `${PROVIDERS[p.id].label}는 잔액 조회를 지원하지 않습니다. 대행사 콘솔에서 확인하세요`,
+      `${PROVIDERS[p.id].label}${josa(PROVIDERS[p.id].label, "은")} 잔액 조회를 지원하지 않습니다. 대행사 콘솔에서 확인하세요`,
     );
   try {
     return await b(p.cfg, f);
@@ -446,7 +447,7 @@ export async function saveKakao(
     const sms = await load(db, "sms");
     if (sms.data.provider !== "demo" && !PROVIDERS[sms.data.provider].kakao)
       throw new MessagingError(
-        `${PROVIDERS[sms.data.provider].label}는 알림톡을 지원하지 않습니다. 문자 발송 서비스를 솔라피로 바꾼 뒤 켜 주세요`,
+        `${PROVIDERS[sms.data.provider].label}${josa(PROVIDERS[sms.data.provider].label, "은")} 알림톡을 지원하지 않습니다. 문자 발송 서비스를 솔라피로 바꾼 뒤 켜 주세요`,
       );
     if (sms.data.provider !== "demo" && !data.pfId)
       throw new MessagingError("알림톡을 켜려면 발신 프로필 ID 가 필요합니다");
@@ -470,7 +471,7 @@ export async function kakaoTest(
   const send = ADAPTERS[p.id].sendKakao;
   if (!send)
     throw new MessagingError(
-      `${PROVIDERS[p.id].label}는 알림톡을 지원하지 않습니다`,
+      `${PROVIDERS[p.id].label}${josa(PROVIDERS[p.id].label, "은")} 알림톡을 지원하지 않습니다`,
     );
   if (p.id !== "demo" && !(data.pfId && data.codes[k]))
     throw new MessagingError(
@@ -584,7 +585,7 @@ export async function saveGift(
   ] as const)
     if (v && !GIFT_ID_RE.test(v))
       throw new MessagingError(
-        `${label}는 기프티쇼 비즈 [오픈API > 서비스 관리]에 나온 번호를 그대로 적어 주세요(예: 202006010058067)`,
+        `${label}${josa(label, "은")} 기프티쇼 비즈 [오픈API > 서비스 관리]에 나온 번호를 그대로 적어 주세요(예: 202006010058067)`,
       );
   for (const [v, label, max] of [
     [input.monthLimit, "월 예산 한도", 1e9],
@@ -592,7 +593,7 @@ export async function saveGift(
     [input.dupDays, "중복 확인 기간", 3650],
   ] as const) {
     if (!Number.isInteger(v) || v < 0 || v > max)
-      throw new MessagingError(`${label}을(를) 확인해 주세요`);
+      throw new MessagingError(`${label}${josa(label, "을")} 확인해 주세요`);
   }
   if (input.monthLimit && input.unitLimit > input.monthLimit)
     throw new MessagingError("건당 상한이 월 예산보다 큽니다");
@@ -609,7 +610,7 @@ export async function saveGift(
   );
   if (missing.length)
     throw new MessagingError(
-      `${GIFT_PROVIDERS[input.provider].label}: ${missing.map((f) => f.label).join(", ")}을(를) 적어 주세요`,
+      `${GIFT_PROVIDERS[input.provider].label}: ${missing.map((f) => f.label).join(", ")}${josa(missing.map((f) => f.label).join(", "), "을")} 적어 주세요`,
     );
   const data: GiftData = {
     ...prev.data,

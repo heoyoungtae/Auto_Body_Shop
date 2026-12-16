@@ -18,6 +18,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { receptionSyncText, refreshTechbayOrder, refreshText, syncTechbayReception } from "@/modules/partner/service";
 import { seoulDate } from "@/modules/platform/time";
 import { continueTechbayFast, fastText } from "@/modules/repair/techbay-fast";
+import { josa } from "@/modules/platform/josa";
 
 const STAFF = rolesFor("repair.write");
 
@@ -327,7 +328,7 @@ export async function estimateAction(form: FormData) {
         to.mode === "reopen"
           ? "작성 중으로 되돌렸습니다. 고친 뒤 다시 검토 요청 → 발급합니다"
           : to.mode === "newRev"
-            ? `새 차수 ${to.docNo}로 베꼈습니다. 고친 뒤 검토 요청 → 발급 → 고객 승인을 다시 받습니다. 고칠 것이 없으면 '고치기 취소'를 누르세요(바꾸지 않고 나가면 변경 견적은 저절로 지워집니다)`
+            ? `새 차수 ${to.docNo}${josa(to.docNo, "으로")} 베꼈습니다. 고친 뒤 검토 요청 → 발급 → 고객 승인을 다시 받습니다. 고칠 것이 없으면 '고치기 취소'를 누르세요(바꾸지 않고 나가면 변경 견적은 저절로 지워집니다)`
             : "작성 중인 견적입니다. 바로 고치세요",
       ),
     );
@@ -343,7 +344,7 @@ export async function estimateAction(form: FormData) {
     redirect(
       noticeUrl(
         `/repairs/${roId}/estimate/${d.base.id}`,
-        `${d.docNo}를 지우고 ${d.base.docNo}(${d.base.rev}차)로 돌아갔습니다.` +
+        `${d.docNo}${josa(d.docNo, "을")} 지우고 ${d.base.docNo}(${d.base.rev}차)로 돌아갔습니다.` +
           (d.resumed ? ` 수리 건은 ${d.resumed === "working" ? "작업" : "검사"} 단계로 돌아갔습니다.` : "") +
           (d.revived ? " 고객에게 보낸 견적을 다시 살려 승인 링크가 다시 열렸습니다." : ""),
       ),
@@ -355,7 +356,7 @@ export async function estimateAction(form: FormData) {
     if (intent === "header") await saveEstimateHeader(db, user, id, { kind: s("kind"), paintGrade: s("paintGrade"), dueDate: s("dueDate"), note: s("note"), registeredOn: s("registeredOn"), origin: s("origin") || undefined });
     else if (intent === "rerate") {
       const r = await rerateEstimate(db, user, id);
-      msg = `${r.label}(으)로 다시 계산했습니다. 합계 ${r.total.toLocaleString("ko-KR")}원(부가세 포함). 부품 단가와 손으로 넣은 줄은 그대로입니다`;
+      msg = `${r.label}${josa(r.label, "으로")} 다시 계산했습니다. 합계 ${r.total.toLocaleString("ko-KR")}원(부가세 포함). 부품 단가와 손으로 넣은 줄은 그대로입니다`;
     } else if (intent === "line")
       await saveLine(db, user, id, { id: s("lineId") || undefined, payer: s("payer"), category: s("category"), name: s("name"), partCode: s("partCode"), partNo: s("partNo"), qty: n("qty") ?? 1, unitWon: n("unitWon") ?? 0, laborMinutes: n("laborMinutes"), laborWon: n("laborWon"), note: s("lineNote"), laborCode: form.has("laborCode") ? s("laborCode") : undefined, stockItemId: s("stockItemId") || null, supplierId: form.has("orderSupplierId") ? s("orderSupplierId") || null : undefined, unitVat: s("unitVat"), damageId: form.has("damageId") ? s("damageId") || null : undefined, newItem: s("newItem") === "1" ? { supplierId: s("supplierId"), unitWon: n("newUnitWon") ?? 0, vatMode: s("newVatMode"), source: s("newSource"), kind: s("newKind") || undefined } : null });
     else if (intent === "aosUpload") {
@@ -371,7 +372,7 @@ export async function estimateAction(form: FormData) {
       msg = "올린 AOS 견적서를 지웠습니다";
     } else if (intent === "moveLine") {
       const r = await moveLineDamage(db, user, id, s("lineId"), s("damageId") && s("damageId") !== "none" ? s("damageId") : null);
-      const gone = r?.removed.length ? ` 이제 쓰는 줄이 없는 ${r.removed.map((n) => `${n}번`).join("·")}은 차 그림에서 지웠습니다.` : "";
+      const gone = r?.removed.length ? ` 이제 쓰는 줄이 없는 ${r.removed.map((n) => `${n}번`).join("·")}${josa(r.removed.map((n) => `${n}번`).join("·"), "은")} 차 그림에서 지웠습니다.` : "";
       msg = `항목의 번호를 옮겼습니다(금액·승인은 그대로).${gone} 작업자용 견적표를 다시 뽑아 붙이세요`;
     } else if (intent === "lineOrder") {
       const dir = s("dir") === "up" ? "up" : s("dir") === "down" ? "down" : "sort";
@@ -386,7 +387,7 @@ export async function estimateAction(form: FormData) {
               : "번호순으로 정렬했습니다(번호·같은 번호 안 차례는 설정 › 견적 기준). 견적서·작업자용 견적표가 이 순서로 나옵니다";
     } else if (intent === "newPart") {
       const r = await addNewPartLine(db, user, id, { name: s("newName"), part: s("part"), view: s("view"), cells: parseCells(s("cells")), force: form.getAll("force").includes("1") }, { payer: s("payer"), category: s("category"), name: s("name"), partCode: s("partCode"), partNo: s("partNo"), qty: n("qty") ?? 1, unitWon: n("unitWon") ?? 0, laborMinutes: n("laborMinutes"), laborWon: n("laborWon"), note: s("lineNote"), laborCode: s("laborCode"), unitVat: s("unitVat") });
-      msg = `${r.seq}번 ${r.label}을(를) 임시 부위로 더하고 견적 줄을 넣었습니다.${r.first ? " 처음 쓰는 이름이라 대표·공장장에게 알렸습니다(설정 › 차 부위에서 정리)" : ""}`;
+      msg = `${r.seq}번 ${r.label}${josa(r.label, "을")} 임시 부위로 더하고 견적 줄을 넣었습니다.${r.first ? " 처음 쓰는 이름이라 대표·공장장에게 알렸습니다(설정 › 차 부위에서 정리)" : ""}`;
     } else if (intent === "addDamage") {
       const r = await addDamageForLine(db, user, id, s("lineId"), s("part"));
       msg = `${r.seq}번 부위를 더하고 그 줄을 옮겼습니다(금액·승인은 그대로). 작업자용 견적표를 다시 뽑아 붙이세요`;

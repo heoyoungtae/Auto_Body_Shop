@@ -12,6 +12,7 @@ import { DOC_TYPES, MAX_DOC_BYTES, sniffDoc, storeFile } from "@/modules/platfor
 import { loadLedgerBasis } from "./ledger-basis-store";
 import { needsApBill } from "./ledger-rules";
 import { listPayables, syncPayables, type PayableRow } from "./payable";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: readonly Role[] };
 export type ApBillUpload = { name: string; bytes: Uint8Array };
@@ -77,7 +78,7 @@ export async function checkApBill(
   const ourWon = picked.reduce((a, x) => a + x.amountWon, 0);
   const diff = input.amountWon - ourWon;
   const note = input.diffNote.trim();
-  if (diff !== 0 && !note) throw new UserError(`업체 청구 ${won(input.amountWon)}와 우리 매입 합계 ${won(ourWon)}가 ${won(Math.abs(diff))} 다릅니다. 업체에 확인하고 까닭을 적어야 확인됩니다`);
+  if (diff !== 0 && !note) throw new UserError(`업체 청구 ${won(input.amountWon)}${josa(won(input.amountWon), "과")} 우리 매입 합계 ${won(ourWon)}${josa(won(ourWon), "이")} ${won(Math.abs(diff))} 다릅니다. 업체에 확인하고 까닭을 적어야 확인됩니다`);
   const on = picked.map((x) => x.accruedOn).sort();
   const id = await db.transaction(async (tx) => {
     const [row] = await tx

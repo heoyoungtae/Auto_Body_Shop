@@ -13,6 +13,7 @@ import { SignMark } from "../../../repairs/sign-mark";
 import { SignaturePad } from "../../../repairs/signature-pad";
 import { PrintButton } from "../../../repairs/[id]/estimate/[eid]/print/print-button";
 import { docAction } from "../actions";
+import { josa } from "@/modules/platform/josa";
 
 const ko = (iso: string) => {
   const [y, m, d] = iso.split("-");
@@ -113,7 +114,7 @@ export default async function StaffDocPage({ params, searchParams }: { params: P
               )}
               {kind === "contract" && (!party.phone || !party.address) && (
                 <p className="mb-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
-                  근로자 명부에 {[!party.phone && "휴대폰", !party.address && "주소"].filter(Boolean).join("·")}이(가) 없습니다. 계약서 근로자 칸에 들어가므로{" "}
+                  근로자 명부에 {[!party.phone && "휴대폰", !party.address && "주소"].filter(Boolean).join("·")}{josa([!party.phone && "휴대폰", !party.address && "주소"].filter(Boolean).join("·"), "이")} 없습니다. 계약서 근로자 칸에 들어가므로{" "}
                   {staff ? (
                     <Link href={`/staff/${d.userId}`} className="font-semibold text-[var(--accent)]">
                       명부에서 먼저 채우세요
@@ -214,7 +215,7 @@ function ContractBody({ t, party, shop, date, signPath, seal }: { t: ContractTer
     <>
       <h1 className="my-6 text-center text-2xl font-bold tracking-[0.3em]">{title}</h1>
       <p>
-        {shop.name || "(사업주)"}(이하 &ldquo;사업주&rdquo;라 함)과(와) {party.name}(이하 &ldquo;근로자&rdquo;라 함)은 다음과 같이 근로계약을 체결한다.
+        {shop.name || "(사업주)"}(이하 &ldquo;사업주&rdquo;라 함)와 {party.name}(이하 &ldquo;근로자&rdquo;라 함)은 다음과 같이 근로계약을 체결한다.
       </p>
       <ol className="mt-3">
         <li className={li}>

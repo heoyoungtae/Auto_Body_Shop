@@ -6,6 +6,7 @@ import { checkoutTool, confirmToolArrival, disposeTool, inspectTool, markToolLab
 import { TOOL_CHECK, TOOL_DECISION, type ToolCheck, type ToolDecision } from "@/modules/equipment/rules";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 
@@ -22,7 +23,7 @@ export async function registerToolAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl("/tools/new", userMessage(e)));
   }
-  redirect(noticeUrl(`/tools/${r.id}`, `${r.no}로 등록했습니다. 라벨을 인쇄해 붙이세요`));
+  redirect(noticeUrl(`/tools/${r.id}`, `${r.no}${josa(r.no, "으로")} 등록했습니다. 라벨을 인쇄해 붙이세요`));
 }
 
 export async function toolAction(form: FormData) {

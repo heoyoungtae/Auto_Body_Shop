@@ -34,6 +34,7 @@ import {
   seoulDateTime,
   seoulParts,
 } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class CustomerError extends UserError {}
 
@@ -203,7 +204,7 @@ export async function saveVehicle(db: Db, actorId: string | null, customerId: st
   const year = input.year ?? decoded?.year ?? null;
   if (year != null && (year < 1980 || year > new Date().getFullYear() + 1)) throw new CustomerError("연식을 확인해 주세요(예: 2021)");
   const same = await findByPlate(db, plateNo);
-  if (same && same.id !== input.id && same.customerId !== customerId) throw new CustomerError(`${plateNo}는 다른 고객의 차량으로 등록되어 있습니다. 소유자가 바뀌었으면 그 고객 화면에서 옮겨 주세요`);
+  if (same && same.id !== input.id && same.customerId !== customerId) throw new CustomerError(`${plateNo}${josa(plateNo, "은")} 다른 고객의 차량으로 등록되어 있습니다. 소유자가 바뀌었으면 그 고객 화면에서 옮겨 주세요`);
   if (vin) {
     const [byVin] = await db.select().from(vehicle).where(eq(vehicle.vin, vin));
     if (byVin && byVin.id !== (input.id ?? same?.id)) throw new CustomerError(`같은 차대번호의 차량(${byVin.plateNo})이 이미 있습니다. 번호판이 바뀌었으면 그 차량의 차량번호를 고쳐 주세요`);
@@ -406,7 +407,7 @@ async function resultFields(db: Db, r: ResultInput, insurance: string, claimNo: 
     if (r.reservedDate < today) throw new CustomerError("지난 날짜로는 예약할 수 없습니다");
     const cal = await loadShopCalendar(db);
     const off = closedReason(cal, r.reservedDate);
-    if (off) throw new CustomerError(`${r.reservedDate}은(는) 쉬는 날입니다(${off}). 다른 날을 고르거나, 그날 문을 열면 설정 › 영업일·휴무일에서 특별 영업일로 넣어 주세요`);
+    if (off) throw new CustomerError(`${r.reservedDate}${josa(r.reservedDate, "은")} 쉬는 날입니다(${off}). 다른 날을 고르거나, 그날 문을 열면 설정 › 영업일·휴무일에서 특별 영업일로 넣어 주세요`);
     if (insurance !== "self" && !claimNo) throw new CustomerError("보험 건은 예약 전에 사고접수번호를 받아 적어 주세요(STD-01 6단계)");
     const cap = await capacity(db, r.reservedDate, exceptId);
     if (cap.full && !r.overCapacityOk) throw new CustomerError(`${r.reservedDate} 입고 예약이 한도(${cap.cap}대)에 찼습니다. 공장장 동의를 받았으면 '한도 넘김 동의'에 체크하세요`);
@@ -533,7 +534,7 @@ export async function updateConsultation(db: Db, actorId: string, id: string, in
   const [ro] = converted ? await db.select().from(repairOrder).where(eq(repairOrder.consultationId, id)) : [];
   const insChanged = !!ro && (ro.insurance !== input.insurance || (ro.insurer ?? null) !== insurer || (ro.claimNo ?? null) !== claimNo);
   if (ro && insChanged && !["intake", "checked", "estimating"].includes(ro.status))
-    throw new CustomerError(`수리 건 ${ro.docNo}이(가) 고객 승인 뒤 단계라 보험 칸은 여기서 바꿀 수 없습니다. 보험 청구 화면에서 고쳐 주세요`);
+    throw new CustomerError(`수리 건 ${ro.docNo}${josa(ro.docNo, "이")} 고객 승인 뒤 단계라 보험 칸은 여기서 바꿀 수 없습니다. 보험 청구 화면에서 고쳐 주세요`);
   if (input.estMin != null && input.estMax != null && input.estMin > input.estMax) throw new CustomerError("예상 금액의 최소가 최대보다 큽니다");
   if ((input.estMin != null || input.estMax != null) && !input.estNoticed) throw new CustomerError("예상 금액을 안내했으면 '실차 진단 후 확정됨을 안내함'에 체크해 주세요(STD-01 4단계)");
   const res = converted

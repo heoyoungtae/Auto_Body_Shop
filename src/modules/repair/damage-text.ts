@@ -5,6 +5,7 @@
 // - 그림 → 글: 바뀐 부위의 조각만 고치고 나머지(직접 적은 말, 알아보지 못한 글)는 그대로 둔다.
 import { type BodyType, cellLabel, cellsLabel, kindFit, partLabel, VIEWS, type View, viewsOf } from "./body-map";
 import { sideText } from "./side-words";
+import { josa } from "@/modules/platform/josa";
 
 export type ZoneKind = "D" | "S" | "C" | "R" | "W";
 export type Zone = { part: string; view: View; cell: number; kind: ZoneKind };
@@ -254,7 +255,7 @@ export function parseDamageText(text: string, body?: BodyType): Segment[] {
       }
       const k = kindIn(bare, p.endsWith("_wheel"));
       const fit = k ? kindFit(p, k) : null;
-      if (k && !fit) issues.push(`${partLabel(p)}: ${ZONE_KIND_LABEL[k]}은(는) 이 부위에 찍을 수 없어 기호는 그림에서 고른 것으로 둡니다`);
+      if (k && !fit) issues.push(`${partLabel(p)}: ${ZONE_KIND_LABEL[k]}${josa(ZONE_KIND_LABEL[k], "은")} 이 부위에 찍을 수 없어 기호는 그림에서 고른 것으로 둡니다`);
       const at = cellsText ? cellsIn(cellsText, p, body) : null;
       if (cellsText && !at) issues.push(`${partLabel(p)}: 괄호 속 자리를 알아보지 못해 가운데에 찍습니다`);
       items.push({ part: p, kind: fit as ZoneKind | null, at });

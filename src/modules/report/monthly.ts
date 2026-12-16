@@ -13,6 +13,7 @@ import { reportById } from "./catalog";
 import { comparePeriod, periodOf } from "./period";
 import { BUILDERS } from "./run";
 import { fmtMetric, type Metric } from "./service";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: Role[] };
 /** 경영보고서에 넣는 보고서(순서대로) */
@@ -77,7 +78,7 @@ export async function submitMonthly(db: Db, actor: Actor, ym: string, comment: s
   if (!YM.test(ym)) throw new AcctError("달을 골라 주세요");
   if (ymEnd(ym) >= seoulDate(now)) throw new AcctError("끝난 달만 올립니다(그 달 말일 다음 날부터)");
   const cur = await latestMonthly(db, ym);
-  if (cur && cur.status !== "rejected" && cur.status !== "cancelled" && cur.status !== "discarded") throw new AcctError(`${ym} 경영보고서는 이미 ${cur.docNo}로 올렸습니다`);
+  if (cur && cur.status !== "rejected" && cur.status !== "cancelled" && cur.status !== "discarded") throw new AcctError(`${ym} 경영보고서는 이미 ${cur.docNo}${josa(cur.docNo, "으로")} 올렸습니다`);
   const sections = await monthlyPack(db, actor.id, ym, now);
   const doc = await createDraft(db, { formCode: "MGMT-M", title: `${ym.replace("-", "년 ")}월 경영보고서`, data: { ym, comment: comment.trim() || "(의견 없음)", report: packText(sections) }, drafterId: actor.id }, now);
   await submit(db, doc.id, actor.id, now);

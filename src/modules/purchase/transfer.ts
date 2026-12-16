@@ -13,6 +13,7 @@ import { actorBranch, branchDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { avgUnit } from "./cost";
+import { josa } from "@/modules/platform/josa";
 
 export class TransferError extends UserError {}
 type Actor = { id: string; roles: Role[]; branchId?: string };
@@ -102,11 +103,11 @@ export async function sendTransfer(db: Db, actor: Actor, input: TransferInput, n
     const [r] = await tx.insert(stockTransfer).values({ docNo, fromBranchId: from, toBranchId: to.id, lines, amountWon, note: input.note.trim() || null, sentBy: actor.id, sentAt: now }).returning({ id: stockTransfer.id, docNo: stockTransfer.docNo });
     // 본점은 '회사 전체 − 다른 지점 − 이동 중'으로 계산하므로 본점에서 보낼 때는 움직임을 남기지 않는다
     if (from !== MAIN_BRANCH_ID)
-      await tx.insert(stockMove).values(lines.map((l) => ({ branchId: from, itemId: l.itemId, qty: -l.qty, reason: "transfer", ref: docNo, note: `${to.name}(으)로 보냄`, unitWon: l.unitWon, amountWon: -l.qty * l.unitWon, by: actor.id, at: now })));
+      await tx.insert(stockMove).values(lines.map((l) => ({ branchId: from, itemId: l.itemId, qty: -l.qty, reason: "transfer", ref: docNo, note: `${to.name}${josa(to.name, "으로")} 보냄`, unitWon: l.unitWon, amountWon: -l.qty * l.unitWon, by: actor.id, at: now })));
     return r;
   });
   await writeAudit(db, { actorId: actor.id, action: "transfer.send", entityType: "stock_transfer", entityId: t.docNo, after: { to: to.name, lines: lines.map((l) => `${l.name} ${l.qty}${l.unit}`), amountWon } });
-  await notifyRole(db, "plant_manager", `재고 이동: ${t.docNo} ${to.name}(으)로 ${lines.length}개 품목 — 받으면 '받음 확인'을 누르세요`, `st-${t.id}`, `/stock/transfers/${t.id}`);
+  await notifyRole(db, "plant_manager", `재고 이동: ${t.docNo} ${to.name}${josa(to.name, "으로")} ${lines.length}개 품목 — 받으면 '받음 확인'을 누르세요`, `st-${t.id}`, `/stock/transfers/${t.id}`);
   return t;
 }
 

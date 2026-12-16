@@ -15,6 +15,7 @@ import {
 } from "@/modules/quality/risk";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 function input(form: FormData): RiskInput {
@@ -37,7 +38,7 @@ export async function createRiskAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl("/risks/new", userMessage(e)));
   }
-  redirect(noticeUrl(`/risks/${r.id}`, `${r.docNo}로 올렸습니다`));
+  redirect(noticeUrl(`/risks/${r.id}`, `${r.docNo}${josa(r.docNo, "으로")} 올렸습니다`));
 }
 
 export async function riskListAction(form: FormData) {

@@ -11,6 +11,7 @@ import { MENU, TOP, type MenuGroup, type MenuItem } from "./_menu";
 import { pickActive } from "./_menu-active";
 import { menuAllowed, useNav } from "./_sidebar";
 import { keepScroll, loadTrail, nextTrail, saveTrail, scrollOf, shortSteps, touchTrail, trailFits, trailSteps, type CrumbStep, type How, type Snapshot, type Trail } from "./_trail";
+import { josa } from "@/modules/platform/josa";
 
 const ALL = [...TOP, ...MENU.flatMap((g) => g.items)];
 const HREFS = ALL.map((i) => i.href).filter((h): h is string => !!h);
@@ -291,7 +292,7 @@ export function Crumbs({ inline = false, className = "" }: { inline?: boolean; c
                   type="button"
                   onClick={() => setDrop(drop === i ? null : i)}
                   aria-expanded={drop === i}
-                  aria-label={`${s.label}과 같은 묶음의 다른 화면 고르기`}
+                  aria-label={`${s.label}${josa(s.label, "과")} 같은 묶음의 다른 화면 고르기`}
                   title="같은 묶음의 다른 화면"
                   className={`-ml-1 inline-flex ${inline ? "min-h-7 w-5" : "min-h-9 w-6"} shrink-0 items-center justify-center rounded-md text-[10px] text-[var(--muted)] hover:bg-[var(--surface-2)] ${drop === i ? "bg-[var(--surface-2)]" : ""}`}
                 >

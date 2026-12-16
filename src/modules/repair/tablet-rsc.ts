@@ -14,6 +14,7 @@ import { followCache, followsRo } from "@/modules/partner/rsc-follow-state";
 import { rscSendsFor, type TabletCfg } from "./tablet-rules";
 import { WorkError } from "./work";
 import { processLabel } from "./work-rules";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "work.tablet.rsc";
 type State = { fails?: Record<string, number>; stopped?: Record<string, string>; /** 우리 작업자 → 관제 작업자 번호(대신 끝냄 worker_id) */ wid?: Record<string, number> };
@@ -198,5 +199,5 @@ async function verifyAfter(db: Db, rsc: { detail: (vid: number) => Promise<{ tas
   const t = d.tasks.find((x) => x.id === taskId);
   if (rscLooksDone(t, what)) return;
   const word = what === "start" ? "시작" : what === "finish" || what === "takeover" ? "끝" : what === "reopen" ? "완료 취소" : "시작 취소";
-  await notifyRole(db, "plant_manager", `${label}: 관제에 ${word}을 보냈는데 다시 읽어 보니 관제가 우리 앱과 다릅니다. 관제 작업 보드에서 확인해 주세요`, `rsc-verify-${roId}-${taskId}-${now.toISOString().slice(0, 13)}`, `/repairs/${roId}`);
+  await notifyRole(db, "plant_manager", `${label}: 관제에 ${word}${josa(word, "을")} 보냈는데 다시 읽어 보니 관제가 우리 앱과 다릅니다. 관제 작업 보드에서 확인해 주세요`, `rsc-verify-${roId}-${taskId}-${now.toISOString().slice(0, 13)}`, `/repairs/${roId}`);
 }

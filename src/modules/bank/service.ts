@@ -43,6 +43,7 @@ import { mapSheet, MapError, type FileKind } from "./sheet-map";
 import { readSheet, SheetError } from "./sheet-read";
 import { parseBankSms, SENDER_BANK, splitSender } from "./sms-parse";
 import { loadMoneyBasis } from "@/modules/purchase/money-basis-store";
+import { josa } from "@/modules/platform/josa";
 
 export class BankError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -365,7 +366,7 @@ export async function importFile(db: Db, actor: Actor, i: { bytes: Uint8Array; f
       throw new BankError(
         pool.length
           ? `어느 ${res.kind === "bank" ? "통장" : "카드"} 내역인지 골라 주세요(파일에서 번호를 찾지 못함)`
-          : `먼저 설정에서 ${res.kind === "bank" ? "통장" : "카드"}을 등록해 주세요(통장·카드 연동 › 내 통장·카드)`,
+          : `먼저 설정에서 ${res.kind === "bank" ? "통장" : "카드"}${josa(res.kind === "bank" ? "통장" : "카드", "을")} 등록해 주세요(통장·카드 연동 › 내 통장·카드)`,
       );
   }
   const rows: NewTx[] = res.rows.map((r) => ({
@@ -682,7 +683,7 @@ export async function classifyTx(db: Db, actor: Actor, txId: string, cls: string
   const t = await getTx(db, txId);
   if (!isTxClass(cls)) throw new BankError("분류를 골라 주세요");
   if (t.matchKind && t.matchKind !== "class") throw new BankError("이미 전표와 맞춘 거래입니다. 먼저 연결을 풀어 주세요");
-  if ((cls === "other" || cls === "personal" || cls === "owner") && !note.trim()) throw new BankError(`'${TX_CLASSES[cls].label}'은(는) 메모에 사유를 적어 주세요`);
+  if ((cls === "other" || cls === "personal" || cls === "owner") && !note.trim()) throw new BankError(`'${TX_CLASSES[cls].label}'${josa(TX_CLASSES[cls].label, "은")} 메모에 사유를 적어 주세요`);
   await db.update(bankTx).set({ matchKind: "class", matchId: null, matchNo: null, cls, matchNote: note.trim() || null, matchedAuto: false, matchedBy: actor.id, matchedAt: now }).where(eq(bankTx.id, txId));
   await writeAudit(db, { actorId: actor.id, action: "bank.classify", entityType: "bank_tx", entityId: txId, after: { cls, note } });
 }
@@ -691,7 +692,7 @@ export async function unlinkTx(db: Db, actor: Actor, txId: string) {
   mustView(actor);
   const t = await getTx(db, txId);
   if (!t.matchKind) return;
-  if (t.matchKind === "fund") throw new BankError(`자금 전표 ${t.matchNo}로 적은 거래입니다. 회계 장부에서 그 전표를 취소하면 풀립니다`);
+  if (t.matchKind === "fund") throw new BankError(`자금 전표 ${t.matchNo}${josa(t.matchNo, "으로")} 적은 거래입니다. 회계 장부에서 그 전표를 취소하면 풀립니다`);
   // matchedBy 를 남겨 두면 자동 맞추기가 같은 짝을 다시 잇지 않는다(사람이 푼 것)
   await db.update(bankTx).set({ matchKind: null, matchId: null, matchNo: null, matchNote: null, cls: null, matchedAuto: false, matchedBy: actor.id, matchedAt: null }).where(eq(bankTx.id, txId));
   if (t.matchKind === "tx" && t.matchId) await db.update(bankTx).set({ matchKind: null, matchId: null, matchNo: null, matchNote: null, matchedAuto: false, matchedAt: null }).where(and(eq(bankTx.id, t.matchId), eq(bankTx.matchKind, "tx")));

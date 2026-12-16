@@ -20,6 +20,7 @@ import { actorBranch } from "@/modules/platform/docno";
 import { recordPrice, type PriceInput } from "./price";
 import { findPart, isFitScope, isPartSource } from "./car-part";
 import { belowSafety, COUNT_KINDS, countDiff, docExpiry, fifoTake, isItemDocKind, isPackUnit, isStockKind, isStopReason, isVatMode, isTrackMode, recommendTrack, TRACK_MODES, type TrackMode, ITEM_DOC_KINDS, KIND_EXP_CATEGORY, splitVat, STOP_REASONS, suggestOrderQty, suggestBuyQty, type CountKind, type StockKind, type VatMode } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class StockError extends UserError {}
 type Actor = { id: string; roles: Role[]; branchId?: string };
@@ -86,7 +87,7 @@ export async function saveItem(db: Db, actor: Actor, id: string | null, input: I
   if (input.supplierId) {
     const [sp] = await db.select({ status: supplier.status, name: supplier.name }).from(supplier).where(eq(supplier.id, input.supplierId));
     if (!sp) throw new StockError("주 거래 업체를 찾을 수 없습니다");
-    if (sp.status === "stopped" || sp.status === "rejected") throw new StockError(`${sp.name}은(는) 거래하지 않는 업체입니다. 다른 업체를 고르세요`);
+    if (sp.status === "stopped" || sp.status === "rejected") throw new StockError(`${sp.name}${josa(sp.name, "은")} 거래하지 않는 업체입니다. 다른 업체를 고르세요`);
   }
   // 새 품목은 견적·발주의 새 품목 등록과 같은 확인: 같은 품번(4자 이상)이나 같은 이름의 품목이 이미 있으면 만들지 않는다(대표 2026-12-08)
   if (!id) {
@@ -143,7 +144,7 @@ export async function saveItem(db: Db, actor: Actor, id: string | null, input: I
   if (id) {
     const before = await itemRow(db, id);
     if (before.expiryTracked && !v.expiryTracked && before.qty > 0) throw new StockError("남은 재고가 있는 동안에는 유효기간 관리를 끌 수 없습니다");
-    if (v.trackMode === "none" && before.trackMode !== "none" && before.qty > 0) throw new StockError(`남은 수량 ${before.qty}${before.unit}이 있습니다. 다 쓰거나 실사로 0을 맞춘 뒤 '관리 안 함'으로 바꾸세요`);
+    if (v.trackMode === "none" && before.trackMode !== "none" && before.qty > 0) throw new StockError(`남은 수량 ${before.qty}${before.unit}${josa(before.unit, "이")} 있습니다. 다 쓰거나 실사로 0을 맞춘 뒤 '관리 안 함'으로 바꾸세요`);
     await db.update(stockItem).set(v).where(eq(stockItem.id, id));
     // 단가나 업체가 바뀌면 업체 단가표·단가 이력에 남긴다
     if (v.unitWon !== before.unitWon || (v.supplierId && v.supplierId !== before.supplierId))
@@ -226,7 +227,7 @@ export async function useStock(db: Db, actor: Actor, input: { itemId: string; qt
   if (!can(actor, "stock.use")) throw new StockError("자재 사용은 기술자·공장장이 적습니다");
   const i = await itemRow(db, input.itemId);
   if (!i.active) throw new StockError("쓰지 않는 품목입니다");
-  if (i.trackMode === "none") throw new StockError(`${i.name}은(는) '관리 안 함' 품목이라 사용 기록을 적지 않습니다`);
+  if (i.trackMode === "none") throw new StockError(`${i.name}${josa(i.name, "은")} '관리 안 함' 품목이라 사용 기록을 적지 않습니다`);
   if (!Number.isInteger(input.qty) || input.qty < 1) throw new StockError("쓴 양을 적어 주세요");
   const today = seoulDate(now);
   let takes: { id: string; take: number }[] = [];
@@ -621,7 +622,7 @@ export async function setTrackMode(db: Db, actor: Actor, id: string, mode: strin
   if (!isTrackMode(mode)) throw new StockError("관리 방식을 골라 주세요");
   const i = await itemRow(db, id);
   if (mode === "none" && (i.kind === "paint" || i.expiryTracked)) throw new StockError("도료·유효기간 관리 품목은 '관리 안 함'으로 둘 수 없습니다");
-  if (mode === "none" && i.qty > 0) throw new StockError(`${i.name}: 남은 수량 ${i.qty}${i.unit}이 있습니다. 다 쓰거나 실사로 0을 맞춘 뒤 '관리 안 함'으로 바꾸세요`);
+  if (mode === "none" && i.qty > 0) throw new StockError(`${i.name}: 남은 수량 ${i.qty}${i.unit}${josa(i.unit, "이")} 있습니다. 다 쓰거나 실사로 0을 맞춘 뒤 '관리 안 함'으로 바꾸세요`);
   await db.update(stockItem).set({ trackMode: mode, safetyQty: mode === "none" ? 0 : i.safetyQty, updatedAt: now }).where(eq(stockItem.id, id));
   await writeAudit(db, { actorId: actor.id, action: "stock.item", entityType: "stock_item", entityId: id, before: { trackMode: i.trackMode }, after: { trackMode: mode } });
 }

@@ -11,6 +11,7 @@ import { decrypt, encrypt, verifySecret } from "@/modules/auth/crypto";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
 import { notifyRole } from "./notify";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "domain";
 type Actor = { id: string; roles: readonly Role[] };
@@ -208,7 +209,7 @@ export async function domainReminders(db: Db, now = new Date()) {
       await notifyRole(
         db,
         "owner",
-        left < 0 ? `도메인 ${v.info.apex || ""}이 만료되었습니다(${v.expiry}). 바로 등록 업체에서 연장하세요` : `도메인 ${v.info.apex || ""}이 ${left}일 뒤(${v.expiry}) 만료됩니다${v.accounts.registrar?.autoRenew ? "(자동 연장 켜짐: 결제 수단 확인)" : ". 등록 업체에서 연장하세요"}`,
+        left < 0 ? `도메인 ${v.info.apex || ""}${josa(v.info.apex || "", "이")} 만료되었습니다(${v.expiry}). 바로 등록 업체에서 연장하세요` : `도메인 ${v.info.apex || ""}${josa(v.info.apex || "", "이")} ${left}일 뒤(${v.expiry}) 만료됩니다${v.accounts.registrar?.autoRenew ? "(자동 연장 켜짐: 결제 수단 확인)" : ". 등록 업체에서 연장하세요"}`,
         `domain-expiry:${v.expiry}:${left < 0 ? "over" : step}`,
         "/settings/domain",
       );

@@ -16,6 +16,7 @@ import { BODY_PARTS, isPart, partLabel, partName } from "./body-map";
 import { partsIn } from "./damage-text";
 import { partsInLine } from "./line-damage";
 import { loadSubParts, saveSubParts, subPartsOf, SUB_PART_MAX, type SubPartExtras } from "./sub-parts";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "body.new_parts";
 export const NEW_PART_MAX = 40;
@@ -38,7 +39,7 @@ export function newPartProblem(part: string, name: string): { msg: string; soft:
   const n = squash(name).toLowerCase();
   const same = (id: string) => [BODY_PARTS.find((b) => b.id === id)!.label, partLabel(id)].map((x) => squash(x).toLowerCase());
   const self = BODY_PARTS.find((b) => same(b.id).includes(n)) ?? (same(part).some((x) => x.includes(n)) ? { id: part } : null);
-  if (self) return { msg: `'${name}'은(는) 이미 있는 부위입니다. 차 그림에서 ${partLabel(self.id)}을(를) 고른 뒤 '공임·외주·기타 항목 넣기'로 줄을 넣으세요`, soft: false };
+  if (self) return { msg: `'${name}'${josa(name, "은")} 이미 있는 부위입니다. 차 그림에서 ${partLabel(self.id)}${josa(partLabel(self.id), "을")} 고른 뒤 '공임·외주·기타 항목 넣기'로 줄을 넣으세요`, soft: false };
   const tail = " 다른 부품이면 '그대로 넣기'를 체크하고 다시 누르세요";
   const said = partsInLine(name);
   if (said.length && !said.includes(part)) return { msg: `'${name}'에 이미 있는 부위(${said.map(partLabel).join(", ")}) 이름이 들어 있습니다. 그 부위면 차 그림에서 그 부위를 고르세요.${tail}`, soft: true };
@@ -144,7 +145,7 @@ export async function settleNewPart(db: Db, actor: { id: string; roles: readonly
     if (now.length >= SUB_PART_MAX) throw new UserError(`${partLabel(part)}에는 세부 부위를 ${SUB_PART_MAX}개까지 더합니다. 설정에서 안 쓰는 이름을 먼저 빼세요`);
     await saveSubParts(db, actor, part, [...now, name].join("\n"));
     await saveState(db, actor.id, { requested: st.requested.filter((x) => x !== k), kept: st.kept });
-    return `${label}을(를) ${partLabel(part)} 세부 부위 목록에 올렸습니다. 다음부터 진단 '세부 부위' 목록에 나옵니다`;
+    return `${label}${josa(label, "을")} ${partLabel(part)} 세부 부위 목록에 올렸습니다. 다음부터 진단 '세부 부위' 목록에 나옵니다`;
   }
   if (input.action === "merge") {
     const target = (input.target ?? "").trim();
@@ -155,14 +156,14 @@ export async function settleNewPart(db: Db, actor: { id: string; roles: readonly
     for (const r of hit) await db.update(roDamage).set({ subPart: target, updatedAt: new Date() }).where(eq(roDamage.id, r.id));
     await saveState(db, actor.id, { requested: st.requested.filter((x) => x !== k), kept: st.kept });
     await writeAudit(db, { actorId: actor.id, action: "repair.new_part_merge", entityType: "app_config", entityId: KEY, before: { name, count: hit.length }, after: { name: target } });
-    return `${label} ${hit.length}건을 ${partName(part, target)}(으)로 합쳤습니다. 견적 줄 이름·금액은 그대로입니다`;
+    return `${label} ${hit.length}건을 ${partName(part, target)}${josa(partName(part, target), "으로")} 합쳤습니다. 견적 줄 이름·금액은 그대로입니다`;
   }
   if (input.action === "restore") {
     if (st.kept.includes(k)) await saveState(db, actor.id, { requested: st.requested, kept: st.kept.filter((x) => x !== k) });
     await writeAudit(db, { actorId: actor.id, action: "repair.new_part_restore", entityType: "app_config", entityId: KEY, after: { part, name } });
-    return `${label}을(를) 되살렸습니다. 다시 '새로 적은 부위' 목록에서 정리합니다`;
+    return `${label}${josa(label, "을")} 되살렸습니다. 다시 '새로 적은 부위' 목록에서 정리합니다`;
   }
   await saveState(db, actor.id, { requested: st.requested.filter((x) => x !== k), kept: st.kept.includes(k) ? st.kept : [...st.kept, k] });
   await writeAudit(db, { actorId: actor.id, action: "repair.new_part_keep", entityType: "app_config", entityId: KEY, after: { part, name } });
-  return `${label}을(를) 적용 그만했습니다. 정리 목록에서만 빠지고 진단·견적 기록은 그대로입니다. 아래 '적용 그만한 이름'에서 되살릴 수 있습니다`;
+  return `${label}${josa(label, "을")} 적용 그만했습니다. 정리 목록에서만 빠지고 진단·견적 기록은 그대로입니다. 아래 '적용 그만한 이름'에서 되살릴 수 있습니다`;
 }

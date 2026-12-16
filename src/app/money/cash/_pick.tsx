@@ -8,6 +8,7 @@ import { SubmitButton } from "../../_submit";
 import { Badge, Card, Empty } from "../../_ui";
 import { txAction } from "../bank/actions";
 import { CandButton, TxHidden } from "../bank/cand-button";
+import { josa } from "@/modules/platform/josa";
 
 export const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 type Tx = typeof bankTx.$inferSelect;
@@ -28,7 +29,7 @@ export function TxBox({ t, cands, back }: { t: Tx; cands: Cand[]; back: string }
         <span className="text-xs text-[var(--muted)]">{t.accountLabel ?? ""}</span>
       </p>
       {t.matchKind ? (
-        <p className="mt-2 text-sm text-[var(--ok)]">이미 {t.matchKind === "class" ? "분류한" : `${t.matchNo ?? ""}와 이은`} 거래입니다. 더 할 일이 없습니다.</p>
+        <p className="mt-2 text-sm text-[var(--ok)]">이미 {t.matchKind === "class" ? "분류한" : `${t.matchNo ?? ""}${josa(t.matchNo ?? "", "과")} 이은`} 거래입니다. 더 할 일이 없습니다.</p>
       ) : cands.length ? (
         <div className="mt-3">
           <p className="mb-1 text-sm font-semibold">앱이 찾은 짝</p>

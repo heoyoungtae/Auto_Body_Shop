@@ -7,6 +7,7 @@ import { auditLog } from "@/db/schema";
 import { COATS, COLOR_KINDS, gradeOf, isColorKind } from "@/modules/customer/paint-info";
 import { PAINT_GRADES, type PaintGrade } from "./labor";
 import { ORIGINS, isOrigin, originOf, type Origin } from "./partner-rate-rules";
+import { josa } from "@/modules/platform/josa";
 
 export type SrcKind = "rsc" | "vehicle" | "ro" | "guess" | "manual";
 export type Src = { kind: SrcKind; title: string };
@@ -71,13 +72,13 @@ export function headInfoOf(e: Est, v: Veh, fills: RscFill[]): HeadInfo {
   if (e.rateCustomerId) {
     const guess = originOf(v.maker);
     originSrc = stale.origin
-      ? { kind: "guess", title: guess ? `견적을 만들 때 제조사 ${v.maker}로 짐작` : "견적을 만들 때 국산으로 짐작" }
+      ? { kind: "guess", title: guess ? `견적을 만들 때 제조사 ${v.maker}${josa(v.maker, "으로")} 짐작` : "견적을 만들 때 국산으로 짐작" }
       : isOrigin(v.origin) && v.origin === e.origin
         ? fromRsc(["origin"])
           ? { kind: "rsc", title: "관제 차량정보에서 채움" }
           : { kind: "vehicle", title: "차량 정보에서 불러옴" }
         : !isOrigin(v.origin) && (guess ?? "dom") === e.origin
-          ? { kind: "guess", title: guess ? `제조사 ${v.maker}로 짐작` : "제조사를 몰라 국산으로 짐작. 확인해 주세요" }
+          ? { kind: "guess", title: guess ? `제조사 ${v.maker}${josa(v.maker, "으로")} 짐작` : "제조사를 몰라 국산으로 짐작. 확인해 주세요" }
           : { kind: "manual", title: "사람이 고른 값" };
   }
   return { color: color || null, colorSrc, gradeSrc, originSrc, stale };

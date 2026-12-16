@@ -21,6 +21,7 @@ import { StaffFilesCard } from "../staff-files";
 import { jobByTitle } from "@/modules/staff/job-rules";
 import { canSeeOnboarding, onboardingOf } from "@/modules/staff/onboarding";
 import { OnboardingItems } from "../onboarding/items";
+import { josa } from "@/modules/platform/josa";
 
 
 /** 근로자 명부 한 사람(F-11-01): 대표·회계가 적고, 본인은 본다 */
@@ -120,7 +121,7 @@ export default async function StaffProfilePage({ params, searchParams }: { param
           )}
           {full && (
             <>
-              {(!has("contract") || !has("pledge_join")) && <p className="mt-2 text-sm text-[var(--warn)]">{[!has("contract") && "근로계약서", !has("pledge_join") && "정보보호 서약서"].filter(Boolean).join("·")}를 아직 받지 않았습니다.</p>}
+              {(!has("contract") || !has("pledge_join")) && <p className="mt-2 text-sm text-[var(--warn)]">{[!has("contract") && "근로계약서", !has("pledge_join") && "정보보호 서약서"].filter(Boolean).join("·")}{josa([!has("contract") && "근로계약서", !has("pledge_join") && "정보보호 서약서"].filter(Boolean).join("·"), "을")} 아직 받지 않았습니다.</p>}
               <div className="mt-3 flex flex-wrap gap-2">
                 <Link href={`/staff/${id}/docs/new?kind=contract`} className={buttonClass("secondary")}>
                   근로계약서 쓰기

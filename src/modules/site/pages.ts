@@ -29,6 +29,7 @@ import {
   type TextKey,
 } from "./page-text";
 import { SiteError } from "./service";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "site_pages";
 const DRAFT = "site_pages_draft";
@@ -148,7 +149,7 @@ export async function saveTexts(db: Db, actor: Actor, input: TextsInput, now = n
     if (d?.kind !== "text") throw new SiteError("없는 칸입니다");
     const max = d.max ?? 300;
     const s = String(v ?? "").replace(/\r/g, "").trim();
-    if (s.length > max) throw new SiteError(`'${d.label}'은 ${max}자까지입니다(지금 ${s.length}자)`);
+    if (s.length > max) throw new SiteError(`'${d.label}'${josa(d.label, "은")} ${max}자까지입니다(지금 ${s.length}자)`);
     const one = d.multi ? s.replace(/\n{3,}/g, "\n\n") : s.replace(/\s*\n\s*/g, " ");
     checkTokens(d.label, one);
     if (!one || one === d.def) delete text[k];
@@ -161,10 +162,10 @@ export async function saveTexts(db: Db, actor: Actor, input: TextsInput, now = n
     const rows = v.map((x) => ({ t: String(x.t ?? "").trim().slice(0, 40), d: String(x.d ?? "").replace(/\s*\n\s*/g, " ").trim().slice(0, 300) })).filter((x) => x.t || x.d);
     const noTitle = rows.findIndex((x) => !x.t);
     if (noTitle >= 0) throw new SiteError(`'${d.label}' ${noTitle + 1}번째 줄에 제목을 적어 주세요`);
-    if (rows.length > d.max) throw new SiteError(`'${d.label}'은 ${d.max}개까지입니다`);
+    if (rows.length > d.max) throw new SiteError(`'${d.label}'${josa(d.label, "은")} ${d.max}개까지입니다`);
     for (const r of rows) checkTokens(d.label, `${r.t} ${r.d}`);
     if (!rows.length || same(rows, d.def)) delete pairs[k];
-    else if (rows.length < (d.min ?? 1)) throw new SiteError(`'${d.label}'은 ${d.min}개 이상 적어 주세요`);
+    else if (rows.length < (d.min ?? 1)) throw new SiteError(`'${d.label}'${josa(d.label, "은")} ${d.min}개 이상 적어 주세요`);
     else pairs[k] = rows;
     if (!same(pairs[k], raw.pairs?.[k])) changed.push(k);
   }
@@ -172,10 +173,10 @@ export async function saveTexts(db: Db, actor: Actor, input: TextsInput, now = n
     const d = pageTextDef(k);
     if (d?.kind !== "lines") throw new SiteError("없는 칸입니다");
     const rows = v.map((x) => String(x ?? "").trim().slice(0, 300)).filter(Boolean);
-    if (rows.length > d.max) throw new SiteError(`'${d.label}'은 ${d.max}줄까지입니다(지금 ${rows.length}줄)`);
+    if (rows.length > d.max) throw new SiteError(`'${d.label}'${josa(d.label, "은")} ${d.max}줄까지입니다(지금 ${rows.length}줄)`);
     for (const r of rows) checkTokens(d.label, r);
     if (!rows.length || same(rows, d.def)) delete lines[k];
-    else if (rows.length < (d.min ?? 1)) throw new SiteError(`'${d.label}'은 ${d.min}줄 이상 적어 주세요`);
+    else if (rows.length < (d.min ?? 1)) throw new SiteError(`'${d.label}'${josa(d.label, "은")} ${d.min}줄 이상 적어 주세요`);
     else lines[k] = rows;
     if (!same(lines[k], raw.lines?.[k])) changed.push(k);
   }
@@ -187,11 +188,11 @@ export async function saveTexts(db: Db, actor: Actor, input: TextsInput, now = n
       .filter((x) => Object.values(x).some(Boolean));
     const first = d.fields[0];
     const noName = rows.findIndex((x) => !x[first.k]);
-    if (noName >= 0) throw new SiteError(`'${d.label}' ${noName + 1}번째 줄에 ${first.label}을 적어 주세요`);
-    if (rows.length > d.max) throw new SiteError(`'${d.label}'은 ${d.max}개까지입니다`);
+    if (noName >= 0) throw new SiteError(`'${d.label}' ${noName + 1}번째 줄에 ${first.label}${josa(first.label, "을")} 적어 주세요`);
+    if (rows.length > d.max) throw new SiteError(`'${d.label}'${josa(d.label, "은")} ${d.max}개까지입니다`);
     for (const r of rows) checkTokens(d.label, Object.values(r).join(" "));
     if (!rows.length || same(rows, d.def)) delete rowsAll[k];
-    else if (rows.length < (d.min ?? 1)) throw new SiteError(`'${d.label}'은 ${d.min}개 이상 적어 주세요`);
+    else if (rows.length < (d.min ?? 1)) throw new SiteError(`'${d.label}'${josa(d.label, "은")} ${d.min}개 이상 적어 주세요`);
     else rowsAll[k] = rows;
     if (!same(rowsAll[k], raw.rows?.[k])) changed.push(k);
   }

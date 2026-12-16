@@ -7,6 +7,7 @@ import { appConfig } from "@/db/schema";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
 import { removeStored, sniffImage, storeFile } from "./storage";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "brand";
 
@@ -110,10 +111,10 @@ export function checkBrandFile(k: BrandKind, bytes: Uint8Array): [number, number
   const size = pngSize(bytes);
   if (!size) throw new UserError("PNG 파일만 받습니다. 그림을 PNG로 저장해 다시 골라 주세요(JPG는 투명 바탕이 없어 로고에 맞지 않습니다)");
   const [w, h] = size;
-  if (Math.min(w, h) < r.minSide) throw new UserError(`${r.label}은(는) 짧은 변이 ${r.minSide}px 이상이어야 합니다(올린 그림 ${w}×${h}). 권장: ${r.advice}`);
+  if (Math.min(w, h) < r.minSide) throw new UserError(`${r.label}${josa(r.label, "은")} 짧은 변이 ${r.minSide}px 이상이어야 합니다(올린 그림 ${w}×${h}). 권장: ${r.advice}`);
   if (r.shape === "square" && Math.abs(w - h) > Math.max(2, Math.round(Math.max(w, h) * 0.02)))
-    throw new UserError(`${r.label}은(는) 정사각형이어야 합니다(올린 그림 ${w}×${h}). 권장: ${r.advice}`);
-  if (r.shape === "wide" && w < h * 2) throw new UserError(`${r.label}은(는) 가로로 긴 그림이어야 합니다(가로가 세로의 2배 이상, 올린 그림 ${w}×${h}). 권장: ${r.advice}`);
+    throw new UserError(`${r.label}${josa(r.label, "은")} 정사각형이어야 합니다(올린 그림 ${w}×${h}). 권장: ${r.advice}`);
+  if (r.shape === "wide" && w < h * 2) throw new UserError(`${r.label}${josa(r.label, "은")} 가로로 긴 그림이어야 합니다(가로가 세로의 2배 이상, 올린 그림 ${w}×${h}). 권장: ${r.advice}`);
   return size;
 }
 

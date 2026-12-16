@@ -17,6 +17,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { isFxCategory, nextFxNo } from "@/modules/purchase/rules";
 import { LEAVE_FORM } from "@/modules/staff/attendance";
 import { daysLeft, depNow, depOfMonth, isDepMethod, isOwnership, OWNERSHIP, type DepInput } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class AssetError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -126,7 +127,7 @@ export function checkPlans(plans: AssetPlan[], supplyWon: number) {
     if (p.kind === "equipment" && p.qty > 1) throw new AssetError(`${at}: 설비는 한 줄에 한 대씩 적습니다(점검표가 설비마다 따로)`);
   }
   const total = rows.reduce((t, p) => t + p.qty * p.unitWon, 0);
-  if (rows.length && total > supplyWon + 10) throw new AssetError(`대장 등록 금액 합계 ${won(total)}이 결의 공급가 ${won(supplyWon)}보다 큽니다`);
+  if (rows.length && total > supplyWon + 10) throw new AssetError(`대장 등록 금액 합계 ${won(total)}${josa(won(total), "이")} 결의 공급가 ${won(supplyWon)}보다 큽니다`);
   return rows;
 }
 

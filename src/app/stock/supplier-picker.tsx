@@ -13,6 +13,7 @@ import { ShowWhen } from "../consults/show-when";
 import { CheckGroup, NumberField, RadioRow, Shell, TextField } from "../_input";
 import { buttonClass, Card } from "../_ui";
 import { quickSupplierAction } from "./actions";
+import { josa } from "@/modules/platform/josa";
 
 export type SupOpt = { id: string; name: string; status: string; /** 목록 오른쪽 작은 글씨(예: 보통 납기) */ tail?: string };
 
@@ -265,7 +266,7 @@ export function SupplierPicker({
             setList((l) => [...l, opt].sort((a, b) => a.name.localeCompare(b.name, "ko")));
             pick(opt);
             setAdding(false);
-            setNotice(`${s.name}을(를) 후보 매입처로 등록하고 골랐습니다. 정식 발주 전에 협력업체 화면에서 등록 평가를 하세요.`);
+            setNotice(`${s.name}${josa(s.name, "을")} 후보 매입처로 등록하고 골랐습니다. 정식 발주 전에 협력업체 화면에서 등록 평가를 하세요.`);
           }}
         />
       )}

@@ -15,6 +15,7 @@ import { seoulDate } from "@/modules/platform/time";
 import { loadPolicy } from "@/modules/platform/policy";
 import { addDaysIso, smallShopEntitlement, annualEntitlement, businessDaysBetween, hoursBetween, isLeaveKind, LEAVE_KINDS, leaveSummary, weekStart, WEEKLY_OVERTIME_MAX } from "./leave-rules";
 import { isBusinessDay } from "@/modules/platform/business-days";
+import { josa } from "@/modules/platform/josa";
 
 export class LeaveError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -79,10 +80,10 @@ async function prepareLeave(
   if (ot) {
     if (input.fromDate < addDaysIso(today, -lp["leave.overtime_after_days"])) throw new LeaveError(`연장근무는 미리 신청합니다. 급하게 한 연장은 ${lp["leave.overtime_after_days"]}일 안에만 사후 신청할 수 있습니다`);
     after = input.fromDate < today || (input.fromDate === today && input.fromTime !== "" && input.fromTime < seoulHM(now));
-  } else if (k.ahead && input.fromDate < today) throw new LeaveError(`${k.label}는 미리 신청합니다. 지난 날짜는 공장장에게 말하고 '결근'이나 '병가'로 사후 신고하세요`);
+  } else if (k.ahead && input.fromDate < today) throw new LeaveError(`${k.label}${josa(k.label, "은")} 미리 신청합니다. 지난 날짜는 공장장에게 말하고 '결근'이나 '병가'로 사후 신고하세요`);
   if (!k.ahead && input.fromDate < addDaysIso(today, -lp["leave.late_report_days"])) throw new LeaveError(`사후 신고는 ${lp["leave.late_report_days"]}일 안에 합니다`);
   if (input.leaveKind === "late" || input.leaveKind === "absent" || input.leaveKind === "punch_fix") {
-    if (input.fromDate > today) throw new LeaveError(`${k.label}는 일이 생긴 뒤에 신고합니다`);
+    if (input.fromDate > today) throw new LeaveError(`${k.label}${josa(k.label, "은")} 일이 생긴 뒤에 신고합니다`);
   }
   if (toDate > addDaysIso(today, 366)) throw new LeaveError("1년 안의 날짜만 신청할 수 있습니다");
   if (!input.reason.trim()) throw new LeaveError("사유를 적어 주세요");

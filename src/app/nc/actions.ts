@@ -6,6 +6,7 @@ import { getDb } from "@/db/runtime";
 import { UserError } from "@/modules/platform/errors";
 import { addNcPhoto, closeNc, openNc, planNc, recordNcAction, removeNcPhoto, verifyNc, quickCloseNc } from "@/modules/quality/nc";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 
@@ -19,7 +20,7 @@ export async function openNcAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl("/nc/new", userMessage(e)));
   }
-  redirect(noticeUrl(`/nc/${id}`, `${docNo}를 발행했습니다. 품질 담당·공장장에게 알렸습니다. 사진이 있으면 아래에 올리세요`));
+  redirect(noticeUrl(`/nc/${id}`, `${docNo}${josa(docNo, "을")} 발행했습니다. 품질 담당·공장장에게 알렸습니다. 사진이 있으면 아래에 올리세요`));
 }
 
 export async function ncAction(form: FormData) {

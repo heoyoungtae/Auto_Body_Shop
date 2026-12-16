@@ -17,6 +17,7 @@ import {
 } from "@/modules/safety/env-rules";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 
@@ -40,7 +41,7 @@ export async function envAction(form: FormData) {
         result: s("result"),
         wasteKg: s("wasteKg"),
       });
-      msg = `${ENV_EVENTS[s("kind") as EnvEventKind]}을(를) 기록했습니다${r.nextDue ? `. 다음 교체일 ${r.nextDue}` : ""}${r.wasteLogId ? ". 폐기물 관리대장에 발생으로 넣었습니다" : ""}`;
+      msg = `${ENV_EVENTS[s("kind") as EnvEventKind]}${josa(ENV_EVENTS[s("kind") as EnvEventKind], "을")} 기록했습니다${r.nextDue ? `. 다음 교체일 ${r.nextDue}` : ""}${r.wasteLogId ? ". 폐기물 관리대장에 발생으로 넣었습니다" : ""}`;
     } else if (intent === "sign") {
       msg = `확인 서명했습니다: ${await signEnvMonth(db, user, s("signYm"), s("signNote"))}`;
     } else if (intent === "gen") {

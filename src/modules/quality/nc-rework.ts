@@ -11,6 +11,7 @@ import { reworkMemo, type ReworkMemo } from "@/modules/partner/rework-memo";
 import { partsIn } from "@/modules/repair/damage-text";
 import { REWORK_MODES, REWORK_VIA, type Rework } from "@/modules/repair/rework-rules";
 import { insertNc } from "./nc";
+import { josa } from "@/modules/platform/josa";
 
 export const REWORK_NC_SOURCE = "rework";
 
@@ -87,7 +88,7 @@ export async function ensureReworkNc(db: Db, roId: string, opts: { actorId?: str
       refLabel: `${r.plate} ${r.docNo}`,
       content,
       // 즉시 조치: 실제로 한 것만(보증 재작업 수리 건으로 다시 고침)
-      immediate: w ? `보증 재작업 수리 건 ${r.docNo}로 다시 고침(${REWORK_MODES[w.mode]})` : undefined,
+      immediate: w ? `보증 재작업 수리 건 ${r.docNo}${josa(r.docNo, "으로")} 다시 고침(${REWORK_MODES[w.mode]})` : undefined,
       occurredAt: order?.createdAt ?? r.inAt,
       dueDays: cfg.ncDueDays,
       quiet: opts.quiet,

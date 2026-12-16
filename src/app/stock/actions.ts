@@ -13,6 +13,7 @@ import { can } from "@/modules/auth/permissions";
 import { eq } from "drizzle-orm";
 import { commitQuote, discardQuote, readQuote, setQuoteSupplier, type CommitRow } from "@/modules/purchase/quote-import";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 const num = (v: string) => {
@@ -137,7 +138,7 @@ export async function countAction(form: FormData) {
       lines: ids.filter((i) => s(`actual_${i}`) !== "").map((itemId) => ({ itemId, actual: num(s(`actual_${itemId}`)) })),
       note: s("countNote"),
     });
-    msg = r.over ? `차이 ${r.pct}%로 기준을 넘어 부적합 ${r.nc?.docNo}을(를) 발행했습니다. 장부를 실물에 맞췄습니다` : `실사를 저장하고 장부를 실물에 맞췄습니다(차이 ${r.pct}%)`;
+    msg = r.over ? `차이 ${r.pct}%로 기준을 넘어 부적합 ${r.nc?.docNo}${josa(r.nc?.docNo, "을")} 발행했습니다. 장부를 실물에 맞췄습니다` : `실사를 저장하고 장부를 실물에 맞췄습니다(차이 ${r.pct}%)`;
   } catch (e) {
     redirect(errorUrl(`/stock/count?kind=${s("kind")}`, userMessage(e)));
   }

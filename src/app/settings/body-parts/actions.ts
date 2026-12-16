@@ -5,6 +5,7 @@ import { saveSubParts } from "@/modules/repair/sub-parts";
 import { settleNewPart } from "@/modules/repair/new-parts";
 import { removeWord } from "@/modules/partner/techbay-check";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 export async function saveSubPartsAction(form: FormData) {
   const user = await requireUser();
@@ -30,7 +31,7 @@ export async function removeTbWordAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl(back, `'${word}'을(를) 지웠습니다. 다음 주문부터는 이 말을 따로 알아듣지 않습니다`));
+  redirect(noticeUrl(back, `'${word}'${josa(word, "을")} 지웠습니다. 다음 주문부터는 이 말을 따로 알아듣지 않습니다`));
 }
 
 /** 새로 적은 부위 정리(세부 부위로 올리기·합치기·적용 그만하기·되살리기) */

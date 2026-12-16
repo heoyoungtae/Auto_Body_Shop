@@ -18,6 +18,7 @@ import { LEAVE_FORM, pendingOrders, type LeaveData } from "./attendance";
 import type { ContractTerms } from "./contract-rules";
 import { LEAVE_KINDS, weekStart } from "./leave-rules";
 import { durText, hm, hmText, ipAllowed, lateEarly, normalizeIp, recognizedMinutes, seoulHM, unapprovedMinutes, v6Prefix64, validIpRule, type Span } from "./punch-rules";
+import { josa } from "@/modules/platform/josa";
 
 export class PunchError extends UserError {}
 type Actor = { id: string; roles: readonly Role[] };
@@ -166,7 +167,7 @@ export async function savePunchConfig(db: Db, actor: Actor, raw: string, sameAsS
   if (!actor.roles.includes("owner")) throw new PunchError("공업사 인터넷 주소는 대표가 넣습니다");
   const ips = [...new Set(raw.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean))];
   const bad = ips.find((x) => !validIpRule(x));
-  if (bad) throw new PunchError(`'${bad}' 은(는) 인터넷 주소 형식이 아닙니다. 예: 211.234.10.5 또는 211.234.10.0/24`);
+  if (bad) throw new PunchError(`'${bad}'${josa(bad, "은")} 인터넷 주소 형식이 아닙니다. 예: 211.234.10.5 또는 211.234.10.0/24`);
   if (ips.length > 10) throw new PunchError("주소는 10개까지 넣습니다");
   const before = await loadPunchConfig(db, branchId);
   const data = { ips, sameAsServer, sameAsTv, tv: before.tv };

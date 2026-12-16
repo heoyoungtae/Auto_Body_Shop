@@ -16,6 +16,7 @@ import { PhotoStrip } from "../../photo-strip";
 import { outsourceAction, removeOsPhotoAction, uploadOsPhotoAction } from "../actions";
 import { BankLine } from "../../suppliers/bank-line";
 import { OutsourceFields } from "../_fields";
+import { josa } from "@/modules/platform/josa";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const STEP_LABEL: Record<string, string> = { draft: "작성", review: "승인", approved: "의뢰", requested: "고객 알림·반출", out: "결과·반입", returned: "확인", accepted: "끝" };
@@ -189,7 +190,7 @@ export default async function OutsourcePage({ params, searchParams }: { params: 
             ) : (
               <p className="mt-2 text-sm text-[var(--muted)]">공장장이 결과를 확인합니다.</p>
             ))}
-          {status === "accepted" && <p className="text-sm">{nm(j.acceptedBy)}이(가) {fmtTime(j.acceptedAt)} 수용했습니다. 최종 검사(F-05-01)에서 함께 확인합니다.</p>}
+          {status === "accepted" && <p className="text-sm">{nm(j.acceptedBy)}{josa(nm(j.acceptedBy), "이")} {fmtTime(j.acceptedAt)} 수용했습니다. 최종 검사(F-05-01)에서 함께 확인합니다.</p>}
           {status === "requested" && j.dueOn < today && <p className="mt-2 text-sm font-semibold text-[var(--danger)]">납기({j.dueOn})가 지났습니다. 업체에 확인하세요.</p>}
         </Card>
 

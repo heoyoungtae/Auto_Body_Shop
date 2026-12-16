@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { dailyClose, MAIN_BRANCH_ID, monthClose } from "@/db/schema";
 import { UserError } from "@/modules/platform/errors";
+import { josa } from "@/modules/platform/josa";
 
 export class LockedError extends UserError {}
 
@@ -23,7 +24,7 @@ export async function assertOpenDay(db: Db, day: string, branchId: string = MAIN
     .where(and(eq(dailyClose.day, day), eq(dailyClose.branchId, branchId)));
   if (d)
     throw new LockedError(
-      `${day}은(는) 일일 마감을 했습니다. 그날 것을 고치려면 오늘 날짜로 취소 전표를 적으세요`,
+      `${day}${josa(day, "은")} 일일 마감을 했습니다. 그날 것을 고치려면 오늘 날짜로 취소 전표를 적으세요`,
     );
   await assertOpenMonth(db, day);
 }
@@ -34,6 +35,6 @@ export async function assertOpenMonth(db: Db, day: string) {
   const st = await monthLocked(db, ym);
   if (st)
     throw new LockedError(
-      `${ym}은(는) 월 마감을 ${st === "approved" ? "승인했습니다" : "올렸습니다(승인 대기)"}. 그 달 날짜로는 적을 수 없습니다${st === "submitted" ? ". 고쳐야 하면 대표가 마감을 돌려보내야 합니다" : ""}`,
+      `${ym}${josa(ym, "은")} 월 마감을 ${st === "approved" ? "승인했습니다" : "올렸습니다(승인 대기)"}. 그 달 날짜로는 적을 수 없습니다${st === "submitted" ? ". 고쳐야 하면 대표가 마감을 돌려보내야 합니다" : ""}`,
     );
 }

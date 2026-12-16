@@ -3,6 +3,7 @@
 // 직원이 읽고 맞지 않는 것은 고치거나 내린다. 본문 꾸밈: '## 소제목', '- 항목', 빈 줄로 문단.
 import type { Policy } from "@/modules/platform/policy";
 import { filmAll, filmRange } from "./claims";
+import { josa } from "@/modules/platform/josa";
 
 export const ARTICLE_CATEGORIES = ["차량 관리", "부식 예방", "수리 방법", "도장·색", "보험·비용"] as const;
 export type ArticleCategory = (typeof ARTICLE_CATEGORIES)[number];
@@ -233,7 +234,7 @@ export const ARTICLE_STARTERS: Starter[] = [
 - 작동: 문 여닫힘, 램프, 센서, 와이퍼처럼 떼었다 붙인 부품이 제대로 움직이는지 확인합니다.
 
 ## 기록
-검사 결과와 작업 후 사진${p["inspect.after_photos"] > 0 ? `(${p["inspect.after_photos"]}장 이상)` : ""}은 내 차 수첩에 남습니다. 나중에 보증을 신청하실 때 이 기록을 함께 봅니다.
+검사 결과와 작업 후 사진${p["inspect.after_photos"] > 0 ? `(${p["inspect.after_photos"]}장 이상)` : ""}${josa(p["inspect.after_photos"] > 0 ? `(${p["inspect.after_photos"]}장 이상)` : "", "은")} 내 차 수첩에 남습니다. 나중에 보증을 신청하실 때 이 기록을 함께 봅니다.
 
 ## 기준에 못 미치면
 다시 작업하고 다시 검사합니다. 재작업 기록도 남겨, 같은 문제가 되풀이되지 않게 공정을 고칩니다.`,

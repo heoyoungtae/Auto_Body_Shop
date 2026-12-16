@@ -1,3 +1,4 @@
+import { josa } from "@/modules/platform/josa";
 // 일정표 규칙 — 화면과 서버가 같이 쓰는 순수 함수(사용자 지시 2026-11-09: 사내 공용 일정과 개인 일정을 나눠 관리).
 export const SCOPES = { shop: "사내 공용", personal: "개인" } as const;
 export type Scope = keyof typeof SCOPES;
@@ -77,7 +78,7 @@ export function eventIssues(i: EventInput): string[] {
   const out: string[] = [];
   if (!(i.scope in SCOPES)) out.push("공용·개인을 골라 주세요");
   if (!(i.kind in KINDS)) out.push("일정 종류를 골라 주세요");
-  else if (i.scope === "personal" && !PERSONAL_KINDS.includes(i.kind as Kind)) out.push(`개인 일정에는 '${KINDS[i.kind as Kind]}'를 쓰지 않습니다`);
+  else if (i.scope === "personal" && !PERSONAL_KINDS.includes(i.kind as Kind)) out.push(`개인 일정에는 '${KINDS[i.kind as Kind]}'${josa(KINDS[i.kind as Kind], "을")} 쓰지 않습니다`);
   if (!i.title.trim()) out.push("일정 이름을 적어 주세요");
   if (!ISO.test(i.startOn)) out.push("시작일을 골라 주세요");
   const end = i.endOn || i.startOn;

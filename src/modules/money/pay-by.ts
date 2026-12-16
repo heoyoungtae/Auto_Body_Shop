@@ -6,6 +6,7 @@ import type { Db } from "@/db/client";
 import { arBill, customer, repairOrder, repairStatement } from "@/db/schema";
 import { loadLedgerBasis } from "./ledger-basis-store";
 import { customerLedgerRule } from "./ledger-rules";
+import { josa } from "@/modules/platform/josa";
 
 /** 이 수리 건이 청구서로만 받는 외상 건이면 업체·청구서, 아니면 null */
 export async function billOnlyOf(db: Db, roId: string) {
@@ -23,4 +24,4 @@ export async function billOnlyOf(db: Db, roId: string) {
 
 /** 수리 건 수납을 막을 때의 안내 글 */
 export const billOnlyMessage = (b: NonNullable<Awaited<ReturnType<typeof billOnlyOf>>>) =>
-  b.billNo ? `${b.customerName}은(는) 청구서별로 받습니다. 청구서 ${b.billNo} 화면에서 입금을 적어 주세요` : `${b.customerName}은(는) 청구서별로 받습니다. 청구서를 발행한 뒤 청구서 화면에서 입금을 적어 주세요`;
+  b.billNo ? `${b.customerName}${josa(b.customerName, "은")} 청구서별로 받습니다. 청구서 ${b.billNo} 화면에서 입금을 적어 주세요` : `${b.customerName}${josa(b.customerName, "은")} 청구서별로 받습니다. 청구서를 발행한 뒤 청구서 화면에서 입금을 적어 주세요`;

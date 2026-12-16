@@ -26,6 +26,7 @@ import { loadPartsTask } from "./parts-task-store";
 import { mayCompleteSp, mayFinishFor } from "./tablet-rules";
 import { can } from "@/modules/auth/permissions";
 import { processLabel } from "./work-rules";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: readonly Role[] | readonly string[] };
 /** finish = 상품화 완료 때 원래 작업자 이름으로 대신 끝낼 작업 중 칸(앞 공정 기준 '작업 중이면 대신 끝내고 시작 물음') */
@@ -75,7 +76,7 @@ async function leftCells(db: Db, roId: string, actor: Actor, blockers: string[],
     else if (!mayFinishFor(await loadTablet(db), actor.roles as string[], can({ roles: actor.roles as Role[] }, "work.assign")))
       blockers.push(`${t}. 대신 끝낼 수 있는 사람(설정 › 작업장 태블릿 '이어 받아 끝내기')이 아니라 상품화 완료를 할 수 없습니다. 작업자가 먼저 끝내 주세요`);
     else {
-      warns.push(`${t}는 상품화 완료 때 원래 작업자 이름으로 대신 끝냅니다`);
+      warns.push(`${t}${josa(t, "은")} 상품화 완료 때 원래 작업자 이름으로 대신 끝냅니다`);
       finish.push(...busy);
     }
   }

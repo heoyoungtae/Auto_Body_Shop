@@ -21,6 +21,7 @@ import { Spark, type SparkPoint } from "./_spark";
 import { fmtBps, fmtBytes, fmtValue } from "./_fmt";
 import type { Sample } from "@/modules/platform/server-ops";
 import { errorCountToday } from "@/modules/platform/error-log";
+import { josa } from "@/modules/platform/josa";
 
 const PLACE: Record<string, string> = { home: "대표 자택", shop: "공업사", cloud: "클라우드" };
 /** 업데이트 이력 처음 보이는 줄 수(휴대폰 1열). PC 에서는 옆 패널 바닥까지 늘어난 만큼 더 보인다 */
@@ -139,7 +140,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
             ? "클라우드플레어 터널로 들어옵니다(주소·인증서는 클라우드플레어가 관리)"
             : [
                 st.siteHost || "-",
-                st.dnsIp ? (st.dnsIp === st.publicIp ? "주소 맞음" : `→ ${st.dnsIp}(서버 주소 ${st.publicIp || "?"}와 다름)`) : "",
+                st.dnsIp ? (st.dnsIp === st.publicIp ? "주소 맞음" : `→ ${st.dnsIp}(서버 주소 ${st.publicIp || "?"}${josa(st.publicIp || "?", "과")} 다름)`) : "",
                 cd != null ? (cd < 0 ? "인증서 만료됨" : `인증서 ${cd}일 남음(${st.certUntil.slice(5, 10)}까지)`) : "",
               ]
                 .filter(Boolean)
@@ -641,13 +642,13 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                   </p>
                   {busy ? (
                     <Notice>
-                      {MODE[v.mode.req?.to ?? ""] ?? ""}(으)로 {v.mode.running ? "바꾸는 중입니다(1~5분)" : "바꾸기를 요청했습니다. 서버가 몇 초 안에 받아 갑니다"}. 그동안 앱이 잠시 안 열릴 수 있습니다. 안 되면 원래 방식으로 저절로 되돌아갑니다.
+                      {MODE[v.mode.req?.to ?? ""] ?? ""}{josa(MODE[v.mode.req?.to ?? ""] ?? "", "으로")} {v.mode.running ? "바꾸는 중입니다(1~5분)" : "바꾸기를 요청했습니다. 서버가 몇 초 안에 받아 갑니다"}. 그동안 앱이 잠시 안 열릴 수 있습니다. 안 되면 원래 방식으로 저절로 되돌아갑니다.
                     </Notice>
                   ) : (
                     <form action={requestModeAction} className="space-y-1">
                       <input type="hidden" name="to" value={other} />
                       <SubmitButton variant="secondary" disabled={!!why}>
-                        {MODE[other]}(으)로 바꾸기
+                        {MODE[other]}{josa(MODE[other], "으로")} 바꾸기
                       </SubmitButton>
                       <p className="text-xs text-[var(--muted)]">
                         {why ||

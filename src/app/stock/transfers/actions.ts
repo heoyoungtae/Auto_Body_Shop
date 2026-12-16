@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { cancelTransfer, receiveTransfer, sendTransfer } from "@/modules/purchase/transfer";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 const num = (v: string) => {
@@ -27,7 +28,7 @@ export async function sendTransferAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl("/stock/transfers", userMessage(e)));
   }
-  redirect(noticeUrl(`/stock/transfers/${r.id}`, `${r.docNo}로 보냈습니다. 받는 지점이 '받음 확인'을 누르면 그 지점 재고에 들어갑니다`));
+  redirect(noticeUrl(`/stock/transfers/${r.id}`, `${r.docNo}${josa(r.docNo, "으로")} 보냈습니다. 받는 지점이 '받음 확인'을 누르면 그 지점 재고에 들어갑니다`));
 }
 
 export async function receiveTransferAction(form: FormData) {

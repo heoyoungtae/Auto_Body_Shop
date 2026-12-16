@@ -1,3 +1,4 @@
+import { josa } from "@/modules/platform/josa";
 // 수리 없이 출고(대표 2026-12-10 "부품비가 너무 높아 수리하지 않고 출고"). 화면과 서버가 같이 쓴다(DB 없음).
 // 수리 건 상태는 '취소'로 두고(통계·외상·수첩에서 이미 빠짐) 화면에는 '수리 없이 출고'로 보인다.
 // 거래명세서·청구서에 올라가지 않는다(정비명세서를 만들지 않음). 견적 줄은 기록으로 남는다.
@@ -53,7 +54,7 @@ export function noRepairBlock(status: string, noRepair: unknown): string | null 
 }
 
 /** 상품화 앱 결과보고서 특이사항에 적을 글(직원이 붙여 넣음) */
-export const resultMemo = (reason: string) => `${reason.trim() || "수리 안 함"}(으)로 업체와 협의, 작업 없이 출고`;
+export const resultMemo = (reason: string) => `${reason.trim() || "수리 안 함"}${josa(reason.trim() || "수리 안 함", "으로")} 업체와 협의, 작업 없이 출고`;
 
 /** 화면에 보일 수리 건 상태 이름 */
 export function roStatusText(status: string, noRepair: unknown, label: Record<string, string>): string {

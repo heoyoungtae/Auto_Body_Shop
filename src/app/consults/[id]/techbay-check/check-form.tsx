@@ -13,6 +13,7 @@ import { SubmitButton } from "../../../_submit";
 import { NumberField } from "../../../_input";
 import { Badge, Button, Card } from "../../../_ui";
 import { ReworkFields } from "../../../repairs/rework-fields";
+import { josa } from "@/modules/platform/josa";
 
 /** 재접수(보증 재작업) 고르기 값(대표 2026-12-07) */
 export type CheckRework = {
@@ -225,7 +226,7 @@ export function TechbayCheckForm({ consultId, items, words, rules, car, suggest 
                 {word && (
                   <label className="inline-flex items-center gap-1.5 text-sm">
                     <input data-assist="grid" type="checkbox" checked={!!d.remember} onChange={(e) => set(no, { remember: e.target.checked })} />
-                    다음부터 &lsquo;{word.word}&rsquo;을(를) &lsquo;{word.means}&rsquo;(으)로 알아듣기
+                    다음부터 &lsquo;{word.word}&rsquo;{josa(word.word, "을")} &lsquo;{word.means}&rsquo;{josa(word.means, "으로")} 알아듣기
                   </label>
                 )}
                 <input type="hidden" name={`d${no}_read`} value={changed ? d.read!.trim() : ""} />

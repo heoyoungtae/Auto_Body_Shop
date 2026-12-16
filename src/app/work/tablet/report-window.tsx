@@ -22,6 +22,7 @@ import { ACC_LABEL, accLabel, accSame, type AccMark } from "@/modules/repair/acc
 /** 교환/판금 한 줄: '조수석 뒤 도어 교환, 앞 범퍼 교환', 없으면 '체크 없음' */
 const accMarksText = (l: readonly AccMark[]) => (l.length ? l.map((m) => `${accLabel(m.part)} ${ACC_LABEL[m.repair]}`).join(", ") : "체크 없음");
 import { plateResolveAction, reportCompleteAction, reportCompleteCheckAction, reportLoadAction, reportMediaAction, reportMediaRemoveAction, reportQcAction, reportQcInfoAction, reportRetryAction, reportSaveAction, reportSyncAction, type QcInfo } from "./actions";
+import { josa } from "@/modules/platform/josa";
 
 const fileUrl = (p: string) => `/api/files/${p}`;
 
@@ -1213,7 +1214,7 @@ function PlateDialog({ groups, busy, err, plate, locked, to, setTo, onDo, onClos
         <b className="block text-lg" style={{ color: "var(--warn)" }}>
           ⚠ 다른 차 사진 같습니다
         </b>
-        <p className="mt-1 text-sm text-[var(--muted)]">사진 속 번호판이 {plate}이 아니라 공장 안 다른 차 번호로 읽혔습니다.</p>
+        <p className="mt-1 text-sm text-[var(--muted)]">사진 속 번호판이 {plate}{josa(plate, "이")} 아니라 공장 안 다른 차 번호로 읽혔습니다.</p>
         {err && <p className="mt-2 text-sm text-[var(--danger)]">✕ {err}</p>}
         {groups.map((g) => (
           <section key={g.roId} className="mt-3 rounded-xl border border-[var(--line)] p-3">
@@ -1242,7 +1243,7 @@ function PlateDialog({ groups, busy, err, plate, locked, to, setTo, onDo, onClos
               {!g.sp && !locked && (
                 <>
                   <button type="button" disabled={busy || !g.targetItems.length} onClick={() => onDo(g, "move")} title={g.targetItems.length ? undefined : "그 차 결과보고서를 고칠 수 없습니다(출고·상품화 완료)"} className="min-h-12 rounded-xl text-sm font-bold text-white disabled:opacity-50" style={{ background: "var(--accent)" }}>
-                    {g.plate}로 옮기기
+                    {g.plate}{josa(g.plate, "으로")} 옮기기
                   </button>
                   <button type="button" disabled={busy} data-confirm={`사진 ${g.paths.length}장을 이 결과보고서에서 뺄까요?\n상품화 앱에 이미 갔으면 그쪽에서도 빠집니다. 되돌릴 수 없습니다.`} onClick={() => onDo(g, "drop")} className="min-h-12 rounded-xl border border-[var(--danger)] text-sm font-bold text-[var(--danger)] disabled:opacity-50">
                     빼기

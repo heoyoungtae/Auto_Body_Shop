@@ -18,6 +18,7 @@ import { billView, creditLines } from "./credit";
 import { loadLedgerBasis } from "./ledger-basis-store";
 import { customerLedgerRule, periodText, type LedgerBasis } from "./ledger-rules";
 import { hometaxXlsx, invoiceMarkOf, invoiceNos, invoiceParts, MARK_LABEL, missingParty, type HometaxInvoice, type InvoicePart, type TaxParty } from "./tax-invoice-rules";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: Role[] };
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -112,7 +113,7 @@ export async function invoiceTodos(db: Db, actor: Actor, today: string, now = ne
       key: `bill-tax-${b.id}`,
       when,
       what: `세금계산서 발행(${MARK_LABEL[inv.mark]}): ${c.name} ${b.docNo} ${won(open.reduce((s, p) => s + p.totalWon, 0))}${open.length > 1 ? ` · ${open.length}장` : ""}`,
-      detail: when === "late" ? `법정 기한 ${first.legalDue}이 지났습니다(지연발급 가산세 1%). 바로 발행하세요` : `${inv.why} · 작성일자 ${first.writeDate} · 늦어도 ${first.ownDue}(법정 ${first.legalDue})`,
+      detail: when === "late" ? `법정 기한 ${first.legalDue}${josa(first.legalDue, "이")} 지났습니다(지연발급 가산세 1%). 바로 발행하세요` : `${inv.why} · 작성일자 ${first.writeDate} · 늦어도 ${first.ownDue}(법정 ${first.legalDue})`,
       href: `/money/accounts/bills/${b.id}`,
       action: "홈택스 엑셀",
     };

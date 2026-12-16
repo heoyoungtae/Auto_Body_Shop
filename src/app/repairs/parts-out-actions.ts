@@ -6,6 +6,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { receptionSyncText, syncTechbayReception } from "@/modules/partner/service";
 import { backFromParts, resumeFromOrder, sendOutForParts } from "@/modules/repair/parts-out";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const STAFF = rolesFor("repair.write");
 const at = (roId: string) => `/repairs/${roId}`;
@@ -25,7 +26,7 @@ export async function sendOutAction(form: FormData) {
     });
     const p = r.prepaid;
     msg = p
-      ? `부품대기로 먼저 내보냈습니다. 정비명세서 ${p.statementNo}를 선납 문구와 함께 발행했습니다${p.amountWon ? ` · ${p.amountWon.toLocaleString("ko-KR")}원 받음` : p.method === "receivable" ? " · 미수(회계에 알림)" : ""}. '정비명세서 인쇄'로 1부를 고객에게 드리세요. 남은 공정 ${r.steps}개는 재입고 때 이어 합니다`
+      ? `부품대기로 먼저 내보냈습니다. 정비명세서 ${p.statementNo}${josa(p.statementNo, "을")} 선납 문구와 함께 발행했습니다${p.amountWon ? ` · ${p.amountWon.toLocaleString("ko-KR")}원 받음` : p.method === "receivable" ? " · 미수(회계에 알림)" : ""}. '정비명세서 인쇄'로 1부를 고객에게 드리세요. 남은 공정 ${r.steps}개는 재입고 때 이어 합니다`
       : `부품대기로 먼저 내보냈습니다(정비명세서·청구는 끝난 뒤 한 번). 남은 공정 ${r.steps}개는 재입고 때 이어 합니다`;
   } catch (e) {
     redirect(errorUrl(`${at(roId)}#parts-out`, userMessage(e)));

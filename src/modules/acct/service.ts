@@ -10,6 +10,7 @@ import { nextDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { seoulDate } from "@/modules/platform/time";
 import { ACCT, CLS_FUND, FUND_KINDS, isFundKind, OPENING_CODES } from "./accounts";
+import { josa } from "@/modules/platform/josa";
 
 export class AcctError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -61,7 +62,7 @@ export async function createFundSlip(db: Db, actor: Actor, input: FundInput, now
   if (input.bankTxId) {
     [tx] = await db.select().from(bankTx).where(eq(bankTx.id, input.bankTxId));
     if (!tx) throw new AcctError("통장 거래를 찾을 수 없습니다");
-    if (tx.matchKind === "fund") throw new AcctError(`이 통장 거래는 이미 자금 전표 ${tx.matchNo}로 적었습니다`);
+    if (tx.matchKind === "fund") throw new AcctError(`이 통장 거래는 이미 자금 전표 ${tx.matchNo}${josa(tx.matchNo, "으로")} 적었습니다`);
   }
   const docNo = await nextDocNo(db, "FS", now);
   const [r] = await db

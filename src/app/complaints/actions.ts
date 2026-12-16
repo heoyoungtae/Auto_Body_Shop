@@ -6,6 +6,7 @@ import { getDb } from "@/db/runtime";
 import { ackComplaint, addComplaintPhoto, agreeComplaint, approveCompensation, closeComplaint, judgeComplaint, receiveComplaint, removeComplaintPhoto } from "@/modules/cs/service";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 
@@ -20,7 +21,7 @@ export async function receiveAction(form: FormData) {
     const ro = s("repairOrderId");
     redirect(errorUrl(`/complaints/new${ro ? `?ro=${ro}` : ""}`, userMessage(e)));
   }
-  redirect(noticeUrl(`/complaints/${id}`, `${docNo}로 접수했습니다. 상담원에게 알렸습니다. 사진이 있으면 아래에 올리세요`));
+  redirect(noticeUrl(`/complaints/${id}`, `${docNo}${josa(docNo, "으로")} 접수했습니다. 상담원에게 알렸습니다. 사진이 있으면 아래에 올리세요`));
 }
 
 export async function complaintAction(form: FormData) {

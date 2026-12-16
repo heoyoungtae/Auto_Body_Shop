@@ -34,6 +34,7 @@ import { receiptView, recordPayment } from "@/modules/money/receipts";
 import { isPayInMethod, isReceiptKind, receiptProblem, type PayInMethod } from "@/modules/money/rules";
 import { assertOpenDay } from "@/modules/money/lock";
 import { noteAppPhoto } from "./photo-meta";
+import { josa } from "@/modules/platform/josa";
 
 export class InspectError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -214,7 +215,7 @@ export const PENDING_MARK = " (부품 입고 후 작업)";
 async function draftStatement(db: Db, actor: Actor, r: typeof repairOrder.$inferSelect, mileageOut: number | null, now: Date, pendingIds: readonly string[] = []) {
   const shop = await branchShopInfo(db, r.branchId);
   const missing = shopMissing(shop);
-  if (missing.length) throw new InspectError(`설정 › 사업장 정보에 ${missing.join("·")}이(가) 비어 있어 발급할 수 없습니다`);
+  if (missing.length) throw new InspectError(`설정 › 사업장 정보에 ${missing.join("·")}${josa(missing.join("·"), "이")} 비어 있어 발급할 수 없습니다`);
   const e = await approvedEstimateOf(db, r.id);
   const lines = await db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, e.id), eq(estimateLine.approved, true))).orderBy(asc(estimateLine.seq));
   const t = totals(lines);

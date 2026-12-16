@@ -43,6 +43,7 @@ import {
 } from "./qms-rules";
 import { goalYear } from "./goals";
 import { createRisk, riskStats } from "./risk";
+import { josa } from "@/modules/platform/josa";
 
 export class QmsError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -169,7 +170,7 @@ export async function saveContext(
     const noImpact = issues.find((i) => !i.impact);
     if (noImpact)
       throw new QmsError(
-        `'${noImpact.issue}'이(가) 우리에게 주는 영향을 적어 주세요`,
+        `'${noImpact.issue}'${josa(noImpact.issue, "이")} 우리에게 주는 영향을 적어 주세요`,
       );
     const noNeeds = parties.find((p) => !p.needs);
     if (noNeeds)
@@ -377,7 +378,7 @@ export async function saveDoc(
     .from(docRegister)
     .where(eq(docRegister.no, no));
   if (dup && dup.id !== id)
-    throw new QmsError(`${no}은(는) 이미 목록에 있습니다`);
+    throw new QmsError(`${no}${josa(no, "은")} 이미 목록에 있습니다`);
   if (id) {
     const [old] = await db
       .select()

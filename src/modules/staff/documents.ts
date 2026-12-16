@@ -22,6 +22,7 @@ import { RULES_VERSION } from "./work-rules-text";
 import { concurrentJobs, contractDuties, JD_VERSION, jobByTitle, JOBS } from "./job-rules";
 import { rolesOf } from "@/modules/approval/line";
 import { getProfile } from "./service";
+import { josa } from "@/modules/platform/josa";
 
 export class DocError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -144,7 +145,7 @@ export async function createPledge(db: Db, actor: Actor, userId: string, kind: "
     .select({ id: staffDocument.id })
     .from(staffDocument)
     .where(and(eq(staffDocument.userId, userId), eq(staffDocument.kind, kind), inArray(staffDocument.status, ["draft", "ready"])));
-  if (open.length) throw new DocError(`서명을 기다리는 ${DOC_KINDS[kind].label}가 이미 있습니다`);
+  if (open.length) throw new DocError(`서명을 기다리는 ${DOC_KINDS[kind].label}${josa(DOC_KINDS[kind].label, "이")} 이미 있습니다`);
   const terms: PledgeTerms = { version: kind === "rules_ack" ? RULES_VERSION : PLEDGE_VERSION };
   if (kind === "pledge_leave") {
     const [p] = await db.select({ leftOn: staffProfile.leftOn }).from(staffProfile).where(eq(staffProfile.userId, userId));

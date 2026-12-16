@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { normalizePlate, PHONE_RE, PLATE_RE } from "@/modules/customer/rules";
 import { normalizeVin, VIN_RE } from "@/modules/customer/vehicles";
+import { josa } from "@/modules/platform/josa";
 
 type Issue = { field: string; msg: string };
 
@@ -32,8 +33,8 @@ function check(form: HTMLFormElement, fullDates: string[], closed: Record<string
   const r = v("result");
   if (r === "reserved") {
     if (!v("reservedDate")) out.push({ field: "reservedDate", msg: "입고 예약일을 골라야 합니다" });
-    else if (closed[v("reservedDate")]) out.push({ field: "reservedDate", msg: `${v("reservedDate")}은(는) 쉬는 날입니다(${closed[v("reservedDate")]}). 다른 날을 고르세요` });
-    else if (fullDates.includes(v("reservedDate")) && !all("overCapacityOk").includes("1")) out.push({ field: "overCapacityOk", msg: `${v("reservedDate")}은(는) 입고 한도가 찼습니다. 공장장 동의를 받고 체크하거나 다른 날을 고르세요` });
+    else if (closed[v("reservedDate")]) out.push({ field: "reservedDate", msg: `${v("reservedDate")}${josa(v("reservedDate"), "은")} 쉬는 날입니다(${closed[v("reservedDate")]}). 다른 날을 고르세요` });
+    else if (fullDates.includes(v("reservedDate")) && !all("overCapacityOk").includes("1")) out.push({ field: "overCapacityOk", msg: `${v("reservedDate")}${josa(v("reservedDate"), "은")} 입고 한도가 찼습니다. 공장장 동의를 받고 체크하거나 다른 날을 고르세요` });
     if (ins && ins !== "self" && !v("claimNo")) out.push({ field: "claimNo", msg: "보험 건은 예약 전에 사고접수번호를 받아 적어야 합니다" });
   }
   if (r === "declined" && !v("closeReason")) out.push({ field: "closeReason", msg: "거절·보류 사유를 적어야 합니다" });
