@@ -1,6 +1,7 @@
 "use client";
 // 왼쪽 메뉴. 넓은 화면에서는 늘 보이고, 태블릿·휴대폰에서는 ☰ 단추로 열고 닫는다.
 // 맨 위에 메뉴 찾기 칸(_menu-search-box.tsx)이 있고, 메뉴를 내려도 그 자리에 고정된다. 묶음은 기본으로 접혀 있다. 지금 화면이 든 묶음만 저절로 펼친다. 펼친 묶음과 '개발 예정 보기'는 이 기기에 기억한다.
+import { useMenuCounts } from "./_menu-count";
 import { useBackClose } from "./_back-close";
 import Link from "@/app/_link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -169,6 +170,8 @@ export function Sidebar({
   /** 회사 처음 차례·요즘 점수 줄이기(설정 › 앱 설정) */
   menuRules: MenuRules;
 }) {
+  // 목록 화면이 떠 있으면 그 화면이 보인 건수를 메뉴 숫자로(대표 2026-12-16)
+  const shown = useMenuCounts(counts);
   const path = usePathname();
   // ?f=warranty 같은 조건도 봐야 '보증 수리'와 '만족도·불만'을 가른다
   const search = useSearchParams().toString();
@@ -384,12 +387,12 @@ export function Sidebar({
                             </span>
                           )}
                           {/* 메뉴 옆 숫자(테크베이 상품화 접수 감시 등). 0이면 숨김, '!'는 로그인 끊김 */}
-                          {counts[i.href] != null && (
+                          {shown[i.href] != null && (
                             <span
                               className="rounded-full bg-[var(--danger)] px-1.5 text-xs text-white"
-                              title={counts[i.href] === "!" ? "로그인이 끊겨 감시하지 못합니다" : "새로 들어온 건수"}
+                              title={shown[i.href] === "!" ? "로그인이 끊겨 감시하지 못합니다" : "새로 들어온 건수"}
                             >
-                              {counts[i.href]}
+                              {shown[i.href]}
                             </span>
                           )}
                         </Link>
