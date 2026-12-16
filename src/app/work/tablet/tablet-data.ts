@@ -14,15 +14,18 @@ import { reportSummaries } from "@/modules/repair/work-report";
 import { rscInfo } from "@/modules/partner/rsc-service";
 import { techbayStatus } from "@/modules/partner/service";
 import { lockTest, rolesOfUser, tabletBoard, tabletPlaces, tabletWorkers, todayStart, type TabletWorker } from "@/modules/repair/tablet";
-import { processLabel, workMinutes } from "@/modules/repair/work-rules";
+import { processLabel, workMinutes, type Process } from "@/modules/repair/work-rules";
 import { todayFlow } from "@/modules/repair/board-today";
 import { loadAppLook } from "@/modules/platform/app-look";
 import type { TCar } from "./tablet-screen";
 
-// 시안 열 제목(대표 2026-12-10 시안): 짧게
-const SHORT: Record<string, string> = { sheet: "판금", paint: "도장" };
+/** 차 단위 작업을 둘 열(그 작업을 하는 때): 외주 = 판금(밖에 맡기는 판금·도장), 보정·재작업 = 부착(마지막) */
+const CAR_TASK_COL: Record<string, Process> = { outsource: "sheet", calibrate: "assemble", rework: "assemble" };
 
-export async function tabletData(db: Db, branchId: string | null | undefined, cfg: TabletCfg, pickWorker: (workers: TabletWorker[]) => Promise<string | null> | string | null, clockedIn?: boolean, opts: { carTasks?: boolean } = {}) {
+// 시안 열 제목(대표 2026-12-10 시안): 짧게
+const SHORT: Record<string, string> = { sheet: "판금", paint: "도장", outsource: "외주", calibrate: "보정", rework: "재작업" };
+
+export async function tabletData(db: Db, branchId: string | null | undefined, cfg: TabletCfg, pickWorker: (workers: TabletWorker[]) => Promise<string | null> | string | null, clockedIn?: boolean, opts: { carTasks?: boolean | "row" } = {}) {
   const now = new Date();
   const [cars, workers, places, ptCfg, cal, locked] = await Promise.all([
     tabletBoard(db, now, branchId),
@@ -118,13 +121,39 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
       })),
     };
   });
+  // 차 단위 작업을 열로 늘리지 않고 '차 전체' 줄 안에(칸에 작업 이름, 시안 B 2026-12-16)
+  let cols: Process[] = tasks;
+  if (opts.carTasks === "row") {
+    const carIdx = tasks.flatMap((t, i) => ((CAR_TASKS as string[]).includes(t) ? [i] : []));
+    if (carIdx.length) {
+      const keepIdx = tasks.flatMap((t, i) => (carIdx.includes(i) ? [] : [i]));
+      for (const car of data)
+        car.rows = car.rows
+          .map((r) => {
+            const extra = carIdx.flatMap((i) => (r.cells[i] ? [{ ...r.cells[i]!, label: SHORT[r.cells[i]!.process] ?? processLabel(r.cells[i]!.process) }] : []));
+            const base = keepIdx.map((i) => r.cells[i]);
+            if (!extra.length) return { ...r, cells: base };
+            // 하는 때에 맞는 열에(대표 2026-12-16 '진행'): 외주 = 판금 열, 보정·재작업 = 부착 열. 자리가 차 있으면 가까운 빈 칸(오른쪽 먼저)
+            const out = base.slice();
+            for (const x of extra) {
+              const want = Math.max(0, keepIdx.findIndex((i) => tasks[i] === CAR_TASK_COL[x.process]));
+              const order = [want, ...out.flatMap((_, d) => (d ? [want + d, want - d] : []))].filter((i) => i >= 0 && i < out.length);
+              const at = order.find((i) => !out[i]);
+              if (at != null) out[at] = x;
+            }
+            return { ...r, cells: out };
+          })
+          .filter((r) => r.cells.some(Boolean));
+      cols = keepIdx.map((i) => tasks[i]);
+    }
+  }
   // 휴대폰 맨 위 출고 배지(대표 2026-12-12 "당일 출고완료 대수로 바탕색 녹색"): 오늘 날짜·오늘 출고 끝낸 차 수
   const [flow, look] = await Promise.all([todayFlow(db, now, branchId), loadAppLook(db)]);
   return {
     cars: data,
     out: { day: flow.day, done: flow.out, in: flow.in, ready: flow.ready },
     live: look.live,
-    tasks: tasks.map((t) => ({ key: t, label: SHORT[t] ?? processLabel(t), level: jam?.byTask[t]?.level ?? null })),
+    tasks: cols.map((t) => ({ key: t, label: SHORT[t] ?? processLabel(t), level: jam?.byTask[t]?.level ?? null })),
     links,
     blocked,
     take: { cont, finishFor },
