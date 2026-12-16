@@ -1,4 +1,5 @@
 // 법정 서식 [별지 제89호의3 서식] 자동차점검ㆍ정비견적서(자동차관리법 시행규칙, 2023.6.9. 개정) 그대로 인쇄한다.
+import { redirectIfGone } from "../_gone";
 // 차량·사업자 칸은 발급할 때 고정한 값(snapshot)을 쓴다. 하단 안내 문구는 서식 원문이다.
 import { getDb } from "@/db/runtime";
 import { getEstimate } from "@/modules/repair/estimate";
@@ -19,6 +20,7 @@ export default async function EstimatePrint({ params }: { params: Promise<{ id: 
   const { id: roId, eid } = await params;
   await requireUser();
   const db = await getDb();
+  await redirectIfGone(db, roId, eid, "/print");
   const e = await getEstimate(db, eid);
   const used = new Set(e.lines.map((l) => l.damageId).filter(Boolean));
   const damages = (await listDamage(db, e.repairOrderId)).filter((d) => used.has(d.id));

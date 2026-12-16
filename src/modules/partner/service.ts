@@ -11,6 +11,7 @@ import { isBusinessDay } from "@/modules/platform/business-days";
 import { loadSync, workNow } from "./sync-timing";
 import { isDue, paceNow } from "./sync-timing-rules";
 import { notifyRole } from "@/modules/platform/notify";
+import { liveData } from "@/modules/platform/live";
 import { colorCodeOf, dueFromMemo } from "./techbay-needs";
 import { carInfoOn, fillCarFromTechbay } from "./techbay-car";
 import { saveReqPhotos } from "./techbay-req-photos";
@@ -240,44 +241,65 @@ export async function techbaySkipMissed(db: Db, actor: Actor, ids: string[]) {
  * 짧은 시간(INTAKE_REUSE_MS) 안에 읽은 것은 다시 쓴다. 불러오기('입고')를 하면 비운다
  */
 const INTAKE_REUSE_MS = 60_000;
-let intakeCache: {
-  t: number;
-  v: Awaited<ReturnType<typeof readIntake>>;
-} | null = null;
+type IntakeCache = { t: number; at: string; v: Awaited<ReturnType<typeof readIntake>> } | null;
+// 백그라운드 감시(instrumentation)와 화면이 서로 다른 묶음으로 이 파일을 불러도 같은 값을 보게 프로세스 전역에 둔다
+const intakeG = globalThis as unknown as { __tbIntake?: { c: IntakeCache } };
+const intakeBox = (intakeG.__tbIntake ??= { c: null });
+/** 주문 번호 묶음 열쇠(차례 무관): 새 주문 감시와 화면 목록이 같은 주문들을 보는지 견줄 때 */
+export const intakeKey = (xs: readonly { id: string }[]) =>
+  xs
+    .map((x) => x.id)
+    .sort()
+    .join(",");
+/**
+ * 새 주문 감시가 본 '아직 안 불러온 주문'이 화면 목록(재사용 중)과 다르면 재사용을 버리고 열린 화면에 바로 알린다
+ * (대표 2026-12-16 "알림과 동시에 업데이트 되어야"). 화면을 연 기기가 없으면 상품화 앱을 더 읽지 않는다.
+ */
+async function intakeChanged(db: Db, fresh: readonly { id: string }[]) {
+  const v = intakeBox.c?.v;
+  if (v && intakeKey([...v.requested, ...v.missed].map((o) => ({ id: o.hashId }))) === intakeKey(fresh)) return;
+  intakeBox.c = null;
+  await liveData(db, "techbay_intake");
+}
 export const clearIntakeCache = () => {
-  intakeCache = null;
+  intakeBox.c = null;
   briefCache.clear();
 };
 export async function techbayIntakeOrders(db: Db, actor: Actor, f?: typeof fetch) {
   must(actor);
+  const intakeCache = intakeBox.c;
   if (!f && intakeCache && Date.now() - intakeCache.t < INTAKE_REUSE_MS) {
     // 그 사이 불러온 주문은 뺀다
     const done = await importedIds(db);
     const v = intakeCache.v;
     return {
       ...v,
+      readAt: intakeCache.at,
       requested: v.requested.filter((o) => !done.has(o.hashId)),
       missed: v.missed.filter((o) => !done.has(o.hashId)),
     };
   }
-  const v = await readIntake(db, actor, f);
-  if (!f && v.connected) intakeCache = { t: Date.now(), v };
+  const v = await readIntake(db, actor.id, f);
+  const readAt = new Date().toISOString();
+  if (!f && v.connected) intakeBox.c = { t: Date.now(), at: readAt, v };
   if (v.connected) await syncWatchFresh(db, v).catch(() => {});
-  return v;
+  return { ...v, readAt };
 }
 /** 상품화 접수 화면에서 바로 읽은 목록으로 메뉴 숫자도 맞춘다(대표 2026-12-09 "메뉴 2·목록 3"): 감시가 쉬는 동안 들어온 주문도 숫자에 든다. 알림 보낸 기록(seen)은 건드리지 않는다 */
 async function syncWatchFresh(db: Db, v: { requested: TechbayOrder[]; missed: TechbayOrder[] }) {
   const w = (await loadConf(db)).watch;
   if (!w?.on || w.error === "shape") return;
   const fresh = [...v.requested.map((o) => ({ id: o.hashId, plate: o.plateNo })), ...v.missed.map((o) => ({ id: o.hashId, plate: o.plateNo, late: true }))];
-  const key = (xs: { id: string }[]) => xs.map((x) => x.id).sort().join(",");
-  if (key(fresh) !== key(w.fresh ?? [])) await saveWatch(db, { fresh }, null);
+  if (intakeKey(fresh) === intakeKey(w.fresh ?? [])) return;
+  await saveWatch(db, { fresh }, null);
+  // 다른 기기의 메뉴 숫자도 바로 맞게
+  await liveData(db, "techbay_intake");
 }
-async function readIntake(db: Db, actor: Actor, f?: typeof fetch) {
+async function readIntake(db: Db, actorId: string | null, f?: typeof fetch) {
   const done = await importedIds(db);
   const { since, isMissed } = await missedRule(db);
   return wrap(async () => {
-    const c = await techbayClient(db, actor.id, f);
+    const c = await techbayClient(db, actorId, f);
     const requested = await c.orders((h) => done.has(h), "requested");
     if (!requested.connected) return { connected: false, requested: [] as TechbayOrder[], missed: [] as TechbayOrder[], since };
     const missed = since ? await c.orders((h, row) => !isMissed(h, requestedOf(row)), "reception_completed") : { connected: true, rows: [] as TechbayOrder[] };
@@ -1373,6 +1395,8 @@ export async function techbayWatchTick(db: Db, now = new Date(), f?: typeof fetc
     },
     null,
   );
+  // 메뉴 숫자(watch.fresh)가 바뀐 그 순간 화면 목록도 같이(재사용 버리고 열린 화면 다시 그림)
+  if (intakeKey(fresh) !== intakeKey(w?.fresh ?? []) || intakeBox.c) await intakeChanged(db, fresh).catch(() => {});
   return {
     ran: true as const,
     why: "ok",

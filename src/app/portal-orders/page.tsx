@@ -26,6 +26,7 @@ import { ListSearch } from "./list-search";
 import { PreviewDialog } from "./preview-dialog";
 import { memoWithoutHolidayNote } from "@/modules/partner/techbay-needs";
 import { RefreshStates } from "./refresh-states";
+import { MenuCount } from "../_menu-count";
 
 type Q = { customer?: string; tab?: string; kind?: string; load?: string; src?: string; error?: string; notice?: string };
 
@@ -213,6 +214,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                 {st.shop} · {st.at ? seoulDateTime(st.at) : ""} 로그인
               </span>
             )}
+            {/* 메뉴 숫자 = 이 화면이 방금 읽은 상품화접수·놓친 건 수(대표 2026-12-16 "같은 값으로") */}
+            {watch.on && loaded?.connected && <MenuCount href="/portal-orders?src=requested" n={fresh.length + missed.length} />}
             {watch.on && <Badge tone={watch.error ? "danger" : "ok"}>{watch.error === "login" ? "감시: 로그인 끊김" : watch.error ? "감시: 읽기 실패" : `감시 켜짐 ${watch.from}~${watch.to}`}</Badge>}
           </span>
         }
@@ -230,7 +233,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
             actions={
               <span className="flex flex-wrap items-center gap-2">
                 {hasRows && <ListSearch target="portal-list" total={tab === "wait" ? counts.wait : rows.length} />}
-                {st.connected && list.some((o) => o.o.platform === "techbay") && <RefreshStates last={lastLive} />}
+                {st.connected && list.some((o) => o.o.platform === "techbay") && <RefreshStates last={lastLive} listAt={loaded?.connected ? loaded.readAt : null} />}
               </span>
             }
           >

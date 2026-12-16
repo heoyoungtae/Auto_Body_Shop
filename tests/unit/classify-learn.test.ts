@@ -71,6 +71,7 @@ describe("④ 작업 자리", () => {
   it("예전 감사 기록의 칸 이름에서 작업·파츠를 읽는다", () => {
     expect(cellOfLabel("앞범퍼 판금·용접")).toEqual({ process: "sheet", part: "앞범퍼" });
     expect(cellOfLabel("판금·용접")).toEqual({ process: "sheet", part: null });
+    expect(cellOfLabel("앞범퍼 판금")).toEqual({ process: "sheet", part: "앞범퍼" });
     expect(cellOfLabel("없는 칸")).toBeNull();
   });
   it("배운 자리가 비어 있으면 앞 공정 자리보다 먼저, 꽉 찼으면 원래대로", () => {

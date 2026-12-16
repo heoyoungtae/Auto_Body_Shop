@@ -1,4 +1,5 @@
 import { carText } from "@/modules/customer/generations";
+import { redirectIfGone } from "./_gone";
 import { damageTags, lineLabeler } from "@/modules/repair/item-link";
 import { REWORK_MODES, warrantyLoss, type Rework } from "@/modules/repair/rework-rules";
 import { lineWarrantyAction } from "../../../rework-actions";
@@ -929,6 +930,7 @@ export default async function EstimatePage({
     await Promise.all([params, searchParams]);
   const user = await requireUser();
   const db = await getDb();
+  await redirectIfGone(db, roId, eid);
   // 바꾼 것 없이 남은 변경 견적은 지운다(대표 2026-12-02). 지금 보는 견적이 그 작성 중 견적이면 건드리지 않는다
   const dropped = can(user, "estimate.write")
     ? await dropUnchangedRevisions(db, user.id, roId, { keep: eid })

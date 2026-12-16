@@ -58,7 +58,7 @@ describe("견적 기준 엑셀", () => {
     expect(by("calc-spotPct")).toMatchObject({ before: "50%", after: "60%" });
     expect(by("calc-moldingWords")?.after).toMatch(/엠블럼$/);
     expect(by("calc-innerPct")).toBeUndefined();
-    expect(ch.filter((c) => c.id.startsWith("det-del-")).length).toBe(1);
+    expect(ch.filter((c) => c.id.startsWith("det-del-")).length).toBe(0); // 처음 규칙은 엑셀에서 빼도 지우기로 보이지 않는다(대표 2026-12-16)
     expect(ch.some((c) => c.skip && /모르는 부위 코드/.test(c.skip))).toBe(true);
     expect((await loadBasis(db)).partOrder[0]).toBe("f_bumper"); // 아직 그대로
 
@@ -71,7 +71,7 @@ describe("견적 기준 엑셀", () => {
     expect(b.calc.moldingWords).toContain("엠블럼");
     expect((await loadSubParts(db)).f_bumper).toEqual(["범퍼 스커트"]);
     const { rules } = await loadDetachRules(db);
-    expect(rules.length).toBe(6); // 5개 중 지우기 안 고름 + 새 규칙 1
+    expect(rules.length).toBe(11); // 처음 10개(엑셀에 안 싣는 도어 세트·포터 5개 포함) (처음 규칙은 지우지 않음) + 새 규칙 1
     expect(rules[0].on).toBe(false);
     expect(rules.some((r) => r.paint === "l_f_door" && r.detach.join() === "l_mirror")).toBe(true);
     expect(await pendingBasisImport(db)).toBeNull();

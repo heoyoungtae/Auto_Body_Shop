@@ -46,6 +46,8 @@ export default async function WorkOrderPage({
 }) {
   const [{ id }, { error, notice }] = await Promise.all([params, searchParams]);
   const user = await requireUser();
+  // 작업 지시서 번호(uuid)가 아닌 주소(/work/list 등 직접 친 주소)는 DB 오류 대신 작업 목록으로
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) redirect("/work");
   const db = await getDb();
   const w = await getWorkOrder(db, id);
   const parts = w.mode === "parts";

@@ -33,6 +33,7 @@ const CFG_LABEL: [string, string, string?][] = [
   ["estimate.basis", "견적 기준", "/settings/estimate-basis"],
   ["estimate.also_detach", "같이 넣는 작업(도장 때 탈부착)", "/settings/estimate-rules"],
   ["estimate.detach_pair_once", "좌우 램프 탈부착 한 줄", "/settings/estimate-rules"],
+  ["estimate.builtin_rules", "같이 넣는 작업(앱 기본)", "/settings/estimate-rules"],
   ["work.basis", "작업·검사 기준", "/settings/work-basis"],
   ["work.parts_task", "파츠×작업 설정", "/settings/work-basis"],
   ["money.basis", "돈·구매 기준", "/settings/money-basis"],

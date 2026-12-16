@@ -93,7 +93,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
                 {c.cells.length > 0 && <> · 더함: {c.cells.map((x) => `${x.part} ${processLabel(x.process)}`).join(", ")}</>}
                 {c.extra.length > 0 && <> · 뺌: {c.extra.map((x) => `${x.part} ${processLabel(x.process)}`).join(", ")}</>}
                 {c.startedExtra.length > 0 && (
-                  <span className="text-[var(--muted)]"> · 규칙에 없지만 시작해서 둠: {c.startedExtra.map((x) => `${x.part} ${processLabel(x.process)}`).join(", ")}</span>
+                  <span className="text-[var(--muted)]"> · 빠진 작업인데 시작해서 둠: {c.startedExtra.map((x) => `${x.part} ${processLabel(x.process)}(${x.why === "estimate" ? "견적 변경" : "설정 기준 변경"})`).join(", ")}</span>
                 )}
               </li>
             ))}
@@ -103,7 +103,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
               <SubmitButton
                 confirm={
                   missing.some((c) => c.extra.length)
-                    ? `지금 규칙에 없는 시작 전 앱만 칸 ${missing.reduce((a, c) => a + c.extra.length, 0)}칸을 빼고, 빠진 칸 ${missing.reduce((a, c) => a + c.cells.length, 0)}칸을 앱만으로 더할까요?`
+                    ? `견적·설정 기준 변경으로 빠진 시작 전 앱만 칸 ${missing.reduce((a, c) => a + c.extra.length, 0)}칸을 빼고, 빠진 칸 ${missing.reduce((a, c) => a + c.cells.length, 0)}칸을 앱만으로 더할까요?`
                     : undefined
                 }
               >

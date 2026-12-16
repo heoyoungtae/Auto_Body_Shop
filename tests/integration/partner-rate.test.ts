@@ -76,6 +76,9 @@ describe("업체 단가표 규칙", () => {
       ["PNT-door", 120_000],
       ["SHT-door:rust", 0],
       ["PNT-door", 120_000],
+      // 앞도어 판금·도장 → 캐치+트림+미러 세트(대표 2026-12-16): 업체 단가표에 없으면 기본 공임 기준표 금액
+      ["SET-catch-trim-mirror", 50_000],
+      ["SET-catch-trim-mirror", 50_000],
     ]);
     expect(lines[5].note).toBe(NO_RATE_NOTE);
     expect(lines.every((l) => l.laborMinutes === 0)).toBe(true);
@@ -91,10 +94,12 @@ describe("업체 단가표(DB)", () => {
     const pairs = await ratePairs(db, customerId, "2026-12-01");
     expect(pairs["PNT-door"]).toEqual({ dom: 100_000, imp: 120_000 });
     expect(pairs["RI-handle"]).toEqual({ dom: 20_000, imp: 30_000 });
-    expect(pairs["P-001"]).toEqual({ dom: 30_000, imp: 30_000 });
+    expect(pairs["P-001"]).toBeUndefined(); // 외캐치·트림은 기본 세트로 합침(대표 2026-12-16)
+    expect(pairs["SET-catch-trim"]).toEqual({ dom: 30_000, imp: 30_000 });
     expect(pairs["SHT-door:dent"]).toEqual({ dom: 30_000, imp: 30_000 });
     const defs = await partnerDefs(db, customerId);
-    expect(defs.find((d) => d.code === "P-001")?.name).toBe("외캐치·트림 같이 탈부착");
+    expect(defs.some((d) => d.section === "업체 전용 항목")).toBe(false);
+    expect(defs.find((d) => d.code === "SET-catch-trim")?.name).toBe("캐치+트림");
     expect(defs.some((d) => d.code.startsWith("MAT-") || d.code === "RATE")).toBe(false);
 
     const { id } = await createEstimate(db, advisor(), roId, now);
@@ -119,9 +124,10 @@ describe("업체 단가표(DB)", () => {
     expect(by2["PNT-door"]).toBe(100_000); // 펄로 바꿔도 등급 계수 없음
 
     // 업체 전용 항목을 고르면 업체 단가로 들어간다
-    await saveLine(db, advisor(), id, { payer: "general", category: "detach", name: "외캐치·트림 같이 탈부착", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: null, note: "", laborCode: "P-001" }, now);
+    const own = await addPartnerItem(db, owner(), { customerId, section: "", name: "번호판 브래킷 탈부착", cat: "detach", dom: 15_000, imp: null }, now);
+    await saveLine(db, advisor(), id, { payer: "general", category: "detach", name: "번호판 브래킷 탈부착", partCode: "", partNo: "", qty: 1, unitWon: 0, laborMinutes: null, laborWon: null, note: "", laborCode: own }, now);
     const e3 = await getEstimate(db, id);
-    expect(e3.lines.find((l) => l.laborCode === "P-001")?.laborWon).toBe(30_000);
+    expect(e3.lines.find((l) => l.laborCode === own)?.laborWon).toBe(15_000);
   });
 
   it("테크베이 판금 줄: 처음 경 3만, 중·심을 고르면 금액이 바뀌고 다시 계산해도 남는다(대표 2026-12-09)", async () => {
@@ -166,7 +172,7 @@ describe("업체 단가표(DB)", () => {
     // 부분 도장 비율·업체 전용 항목
     await setSpotPct(db, owner(), customerId, 60, now);
     const code = await addPartnerItem(db, owner(), { customerId, section: "", name: "번호판 탈부착", cat: "detach", dom: 10_000, imp: null }, now);
-    expect(code).toBe("P-002");
+    expect(code).toBe("P-001");
   });
 
   it("보험 건은 업체 단가표를 쓰지 않고, 단가표가 나중에 생기면 다시 계산 단추로 맞춘다", async () => {

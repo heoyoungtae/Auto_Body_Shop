@@ -161,3 +161,20 @@ export async function rscFollowNowAction(form: FormData) {
   revalidatePath(back);
   redirect(noticeUrl(back, msg));
 }
+
+/** 규칙에 없는데 시작한 칸 지우기(대표 2026-12-16): 작업 공정 띠의 차 줄 '안 함 · 칸 지우기' */
+export async function dropStartedExtraAction(form: FormData) {
+  const user = await requireUser(rolesFor("work.assign"));
+  const woId = String(form.get("woId") ?? "");
+  const cellId = String(form.get("cellId") ?? "");
+  const back = backOf(form, "/work");
+  let label = "";
+  try {
+    const { dropStartedExtra } = await import("@/modules/repair/parts-task-store");
+    label = await dropStartedExtra(await getDb(), user, woId, cellId);
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  revalidatePath(back);
+  redirect(noticeUrl(back, `${label} 칸을 지웠습니다`));
+}

@@ -38,8 +38,9 @@ const WORDS: [string, string][] = [
   ["인사이드패널|인사이드|에이프런|에이프론|엔진룸옆판", "inside"],
   ["사이드멤버|프론트멤버|프런트멤버|리어멤버|멤버", "member"],
   // 휠아치(몰딩)는 바퀴가 아니라 펜더 쪽(뒤면 쿼터). 휠하우스 몰딩·커버(라이너)도 겉 펜더 쪽 부품(테크베이 "운 앞 휠하우스 몰딩 긁힘").
+  // 휠하우스 가니쉬(테크베이 813루3354 "전체 휠 하우스 가니쉬 도색 필요", 대표 2026-12-16)도 겉 부품.
   // 휠하우스만 있으면 안쪽 골격(아래 줄). 그래서 펜더 줄을 골격 휠하우스보다 먼저 둔다
-  ["펜더|휀더|휀다|펜다|훼다|휠아치|휠하우스몰딩|휠하우스커버|휠하우스라이너", "fender"],
+  ["펜더|휀더|휀다|펜다|훼다|휠아치|휠하우스몰딩|휠하우스커버|휠하우스라이너|휠하우스가니쉬|휠하우스가니시|휠하우스트림", "fender"],
   ["휠하우스", "wheelhouse"],
   ["대시패널|대쉬패널", "dash_panel"],
   ["플로어패널|플로워패널|실내바닥", "floor_panel"],
@@ -83,11 +84,18 @@ const ABBR = (c: string) => new RegExp(`(^|[^가-힣])${c}(?=$|앞|뒤|뒷|측|�
 export const SIDE_WORDS = { both: "양쪽|양측|좌우|양옆|양면", l: "좌측|좌|왼쪽|왼|운전석|lh", r: "우측|우(?!레탄)|오른쪽|오른|조수석|동승석|rh" };
 /** 앞뒤 낱말 */
 export const FR_WORDS = { both: "앞뒤|앞·뒤|전후|전·후", f: "앞|전면|전방|프론트|프런트|front", r: "뒷|뒤|후면|후방|리어|rear" };
+/**
+ * 모든 자리 낱말: 부위 이름 앞에 오고 좌우·앞뒤를 적지 않았으면 그 부위가 있는 자리 모두(좌우 양쪽, 앞뒤 둘 다).
+ * "전체 휠 하우스 가니쉬" = 운전석·조수석 앞·뒤 네 곳(대표 2026-12-16). 부위 뒤에 오면('본넷 전체') 한 판 전체라 자리는 그대로
+ */
+export const ALL_WORDS = "전체|전부|모두|사방";
 /** 읽기 낱말표 묶음. 테크베이 요청 줄은 설정 › 테크베이에서 고친 표로 읽는다(대표 결정 2026-12-03), 그 밖은 기본표 */
 export type TextRules = {
   parts: [string, string][];
   side: { both: string; l: string; r: string };
   fr: { both: string; f: string; r: string };
+  /** 모든 자리 낱말(설정 › 테크베이 › 좌우·앞뒤 '모든 자리') */
+  all?: string;
   kind: Record<ZoneKind, string>;
   abbr: { l: boolean; r: boolean };
 };
@@ -133,14 +141,15 @@ export function kindIn(s: string, wheel: boolean, w: TextRules = DEFAULT_TEXT_RU
 }
 
 /** 조각 글에서 부위 찾기. 좌우·앞뒤는 낱말 앞의 글에서 읽고, 같은 조각 안의 뒤 낱말로 이어진다 */
-export const DEFAULT_TEXT_RULES: TextRules = { parts: WORDS, side: SIDE_WORDS, fr: FR_WORDS, kind: KIND_WORDS, abbr: { l: true, r: true } };
+export const DEFAULT_TEXT_RULES: TextRules = { parts: WORDS, side: SIDE_WORDS, fr: FR_WORDS, all: ALL_WORDS, kind: KIND_WORDS, abbr: { l: true, r: true } };
 export function partsIn(raw: string, w: TextRules = DEFAULT_TEXT_RULES): { parts: string[]; issues: string[] } {
   const list = w.parts === WORDS ? WORDS : w.parts.filter(([x]) => x);
   const all = list === WORDS ? ALL : ruleRe(list.map(([x]) => `(${x})`).join("|"), "g");
   const parts: string[] = [];
   const issues: string[] = [];
   const add = (p: string) => !parts.includes(p) && parts.push(p);
-  const s = raw.toLowerCase().replace(/\s+/g, "").replace(/전체|전부|모두/g, "");
+  // 모든 자리 낱말은 자리표(\u0001)로 바꿔 둔다: 부위 낱말에 걸리지 않고, 부위 앞에 있었는지만 본다
+  const s = raw.toLowerCase().replace(/\s+/g, "").replace(ruleRe(w.all ?? "", "g"), "\u0001");
   let side: Side = null;
   let fr: FR = null;
   let at = 0;
@@ -151,8 +160,9 @@ export function partsIn(raw: string, w: TextRules = DEFAULT_TEXT_RULES): { parts
     const name = m[0];
     const pre = s.slice(at, m.index) + (/^(앞문|뒷문|뒤문|앞유리|뒷유리|뒤유리)$/.test(name) ? name : "");
     at = (m.index ?? 0) + name.length;
-    side = sideOf(pre, w) ?? side;
-    fr = frOf(pre, w) ?? (/^(쿼터|쿼터패널)$/.test(name) ? "r" : fr);
+    const everywhere = pre.includes("\u0001");
+    side = sideOf(pre, w) ?? (everywhere ? "both" : side);
+    fr = frOf(pre, w) ?? (/^(쿼터|쿼터패널)$/.test(name) ? "r" : everywhere ? "both" : fr);
     const needSide = (what: string, make: (x: "l" | "r") => string[]) => {
       if (!side) issues.push(`${what}: 운전석·조수석을 알 수 없습니다`);
       for (const x of sides(side)) make(x).forEach(add);

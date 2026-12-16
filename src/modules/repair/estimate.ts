@@ -30,9 +30,14 @@ import { rateContext, ratesForEstimate } from "./partner-rate";
 import { loadDetachRules } from "./detach-rules";
 
 /** 견적 자동 줄 설정값(같이 넣는 작업 규칙·좌우 램프 한 값·계산 비율) */
-async function autoArgs(db: Db) {
+/** 견적 자동 규칙 인자. model = 그 차 차종 이름(규칙의 차종 낱말 조건, 대표 2026-12-16 "포터만") */
+async function autoArgs(db: Db, model: string | null = null) {
   const [d, b] = await Promise.all([loadDetachRules(db), loadBasis(db)]);
-  return [d.rules, b.calc, d.pairOnce, b] as const;
+  return [d.rules, b.calc, d.pairOnce, b, model, d.builtin] as const;
+}
+async function modelOfRo(db: Db, vehicleId: string) {
+  const [v] = await db.select({ model: vehicle.model }).from(vehicle).where(eq(vehicle.id, vehicleId));
+  return v?.model ?? null;
 }
 import { damageForName, lineDamageIssues, methodForLine, needsDamage, neighborInGroup, orderedLines } from "./line-damage";
 import { BODY_PARTS, cleanCells, isView, partName, viewsOf } from "./body-map";
@@ -184,7 +189,7 @@ export async function createEstimate(db: Db, actor: Actor, roId: string, now = n
   const grade: PaintGrade = gradeOf(v);
   // 단가는 저절로 고른다(대표 결정 2026-12-01): 보험 건은 보험사 계약 단가, 업체 단가표가 있는 업체는 입고일의 업체 단가, 그 밖은 기본 공임 기준표
   const rc = await rateContext(db, roId, now);
-  const lines = byMode(buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner, ...(await autoArgs(db))), await warrantyPick(db, roId));
+  const lines = byMode(buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner, ...(await autoArgs(db, v?.model ?? null))), await warrantyPick(db, roId));
   const rate = rateFields(rc);
   return db.transaction(async (tx) => {
     const docNo = await branchDocNo(tx, "ES", now, r.branchId);
@@ -637,7 +642,7 @@ async function reopenOrCopy(db: Db, actorId: string, e: typeof estimate.$inferSe
     const docNo = await branchDocNo(tx, "ES", now, r?.branchId);
     const [n] = await tx
       .insert(estimate)
-      .values({ docNo, repairOrderId: e.repairOrderId, rev: (prev[0]?.rev ?? e.rev) + 1, kind: e.kind, paintGrade: e.paintGrade, dueDate: e.dueDate, note: e.note, createdBy: actorId, rateLabel: e.rateLabel, rateCustomerId: e.rateCustomerId, rateOn: e.rateOn, origin: e.origin })
+      .values({ docNo, repairOrderId: e.repairOrderId, rev: (prev[0]?.rev ?? e.rev) + 1, kind: e.kind, paintGrade: e.paintGrade, dueDate: e.dueDate, note: e.note, createdBy: actorId, rateLabel: e.rateLabel, rateCustomerId: e.rateCustomerId, rateOn: e.rateOn, origin: e.origin, createdAt: now, updatedAt: now })
       .returning({ id: estimate.id });
     if (lines.length)
       await tx.insert(estimateLine).values(
@@ -759,15 +764,20 @@ export async function discardRevision(db: Db, actor: Actor, id: string, now = ne
 
 /**
  * 수리 건·견적 화면을 열 때: 바꾼 것 없는 변경 견적(앞 차수 고객 승인)을 지우고 앞 승인대로 돌아간다.
- * 다른 사람이 막 '견적 고치기'를 눌러 고치려는 중일 수 있어, 만든 사람 본인이 아니면 10분이 지난 것만 지운다.
+ * 다른 사람이 막 '견적 고치기'를 눌러 고치려는 중일 수 있어, 만든 지(마지막으로 고친 지) 정책값만큼 지난 것만 지운다:
+ * 만든 사람 본인 estimate.unchanged_keep_own_min(처음 2분), 다른 사람 estimate.unchanged_keep_min(처음 10분).
+ * 본인도 기다리는 까닭(대표 2026-12-16 '없는 견적입니다'): 다른 탭·휴대폰의 수리 건 화면이 방금 만든 견적을 지워 열린 견적 화면이 오류가 났다
  */
 export async function dropUnchangedRevisions(db: Db, viewerId: string, roId: string, opt: { keep?: string; now?: Date } = {}) {
   const now = opt.now ?? new Date();
   const drafts = await db.select().from(estimate).where(and(eq(estimate.repairOrderId, roId), eq(estimate.status, "draft")));
   const out: Awaited<ReturnType<typeof dropRevision>>[] = [];
+  if (!drafts.some((e) => e.id !== opt.keep)) return out;
+  const policy = await loadPolicy(db, seoulDate(now));
   for (const e of drafts) {
     if (e.id === opt.keep) continue;
-    if (e.createdBy !== viewerId && now.getTime() - e.updatedAt.getTime() < 10 * 60_000) continue;
+    const waitMin = e.createdBy === viewerId ? policy["estimate.unchanged_keep_own_min"] : policy["estimate.unchanged_keep_min"];
+    if (now.getTime() - e.updatedAt.getTime() < waitMin * 60_000) continue;
     const b = await revisionBase(db, e);
     if (!b || (b.status !== "accepted" && b.status !== "partial")) continue;
     if (!(await sameAsBase(db, e, b))) continue;
@@ -788,7 +798,7 @@ export async function syncEstimateWithDiagnosis(db: Db, actorId: string, roId: s
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
   const rc = await ratesForEstimate(db, latest, now);
-  const want = buildLines(damages, rc.t, latest.paintGrade as PaintGrade, latest.kind as EstimateKind, c?.partsPref, rc.partner, ...(await autoArgs(db)));
+  const want = buildLines(damages, rc.t, latest.paintGrade as PaintGrade, latest.kind as EstimateKind, c?.partsPref, rc.partner, ...(await autoArgs(db, v?.model ?? null)));
   const ids = new Set(damages.map((d) => d.id));
   const before = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, latest.id));
   if (!Object.values(diagnosisDiff(before, want, ids)).some((x) => x.length)) {
@@ -827,7 +837,7 @@ export async function rerateEstimate(db: Db, actor: Actor, id: string, now = new
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, r.id)).orderBy(asc(roDamage.seq));
   const rc = await rateContext(db, r.id, now, origin ?? e.origin);
-  const want = buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, ...(await autoArgs(db))).filter((l) => l.category !== "part");
+  const want = buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, ...(await autoArgs(db, await modelOfRo(db, r.vehicleId)))).filter((l) => l.category !== "part");
   const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, id)).orderBy(asc(estimateLine.seq));
   const auto = lines.filter((l) => l.damageId && l.category !== "part" && l.laborCode);
   if (auto.length) await db.delete(estimateLine).where(inArray(estimateLine.id, auto.map((l) => l.id)));
@@ -861,8 +871,8 @@ export async function autoLineDiff(db: Db, e: { id: string; repairOrderId: strin
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, r.id)).orderBy(asc(roDamage.seq));
   const rc = await rateContext(db, r.id, now, e.origin);
-  const [rules, calc, pairOnce, cats] = await autoArgs(db);
-  const build = (rs: DetachRule[]) => buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, rs, calc, pairOnce, cats).filter((l) => l.category !== "part");
+  const [rules, calc, pairOnce, cats, model, builtin] = await autoArgs(db, await modelOfRo(db, r.vehicleId));
+  const build = (rs: DetachRule[]) => buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, rs, calc, pairOnce, cats, model, builtin).filter((l) => l.category !== "part");
   const key = (l: { damageId: string | null; laborCode: string | null; name: string }) => `${l.damageId}|${lineKeyOf(l)}`;
   // 같은 번호에 같은 이름 줄이면 공임 항목(코드)이 달라도 같은 줄로 본다(대표 2026-12-09: 규칙이 넣은 '앞범퍼 탈부착·재조립'을
   // ✎로 고치며 공임 항목이 바뀌자 '없음'과 '＋규칙으로'가 함께 떴다)
@@ -915,6 +925,13 @@ export async function getEstimate(db: Db, id: string) {
 export const listAllEstimates = (db: Db, roId: string) => db.select().from(estimate).where(eq(estimate.repairOrderId, roId)).orderBy(desc(estimate.rev));
 
 export const listEstimates = (db: Db, roId: string) => db.select().from(estimate).where(and(eq(estimate.repairOrderId, roId), ne(estimate.status, "void"))).orderBy(desc(estimate.rev));
+/** 견적이 지워졌는지(주소의 견적 번호가 없음). 지워졌으면 그 수리 건의 지금 견적(없으면 null)을 돌려준다 */
+export async function estimateGone(db: Db, roId: string, id: string) {
+  const [e] = await db.select({ id: estimate.id }).from(estimate).where(eq(estimate.id, id));
+  if (e) return null;
+  const [to] = await listEstimates(db, roId);
+  return { to: to ? { id: to.id, docNo: to.docNo } : null };
+}
 
 /** 내 할 일용: 견적이 없는 견적 대기 수리 건, 검토 요청, 작성 중 */
 export async function estimateTodos(db: Db) {
@@ -975,7 +992,7 @@ export async function reworkEstimate(db: Db, actor: Actor, roId: string, drop: s
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
   const rc = await ratesForEstimate(db, t, now);
-  const want = buildLines(damages, rc.t, t.paintGrade as PaintGrade, t.kind as EstimateKind, c?.partsPref, rc.partner, ...(await autoArgs(db)));
+  const want = buildLines(damages, rc.t, t.paintGrade as PaintGrade, t.kind as EstimateKind, c?.partsPref, rc.partner, ...(await autoArgs(db, await modelOfRo(db, r.vehicleId))));
   const keep = lines.filter((l) => !gone.includes(l));
   const { add } = diagnosisDiff(keep, want, new Set(damages.map((d) => d.id)));
   let seq = Math.max(0, ...keep.map((l) => l.seq));
