@@ -224,7 +224,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     const d = l.damageId ? byId.get(l.damageId) : undefined;
     if (d && !smallPartOf(d.subPart) && l.laborCode && /^(RI|RR)-/.test(l.laborCode) && !SMALL_DETACH.test(l.laborCode)) detached.add(d.part);
   }
-  // 미러가 든 세트(예: 캐치+트림+미러)를 넣는 쪽은 미러 탈부착 줄을 따로 넣지 않는다(세트가 대신, 대표 2026-12-16)
+  // 미러가 든 세트(예: 캐치/트림/미러)를 넣는 쪽은 미러 탈부착 줄을 따로 넣지 않는다(세트가 대신, 대표 2026-12-16)
   const setCovers = new Set<string>();
   for (const d of damages)
     for (const r of rulesFor(d, rules, calc, p?.customerId, model))
@@ -260,7 +260,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
   }
   // 규칙이 넣는 작업 항목(대표 2026-12-07): 같은 번호에 같은 작업 줄이 이미 있으면 넣지 않는다
   // 같은 부위를 이미 떼는 줄(교환 탈부착 등)이 있으면 그 부위 탈부착 항목은 넣지 않는다(대표 2026-12-16 앞범퍼 교환 때 '탈부착(교환)'과 '탈부착' 두 줄)
-  // 세트(공임 기준표 '탈부착(세트)', 고정 금액)는 그 부위 이름을 붙여 한 줄로 넣는다(예: 운전석 앞도어 캐치+트림+미러 탈부착)
+  // 세트(공임 기준표 '탈부착(세트)', 고정 금액)는 그 부위 이름을 붙여 한 줄로 넣는다(예: 운전석 앞도어 캐치/트림/미러 탈부착)
   for (const d of damages) {
     for (const r of rulesFor(d, rules, calc, p?.customerId, model)) {
       for (const it of r.items ?? []) {
@@ -335,7 +335,7 @@ export type DetachRule = {
   on: boolean;
   /** 적용할 수리 방법(진단 줄 method). 없으면 도장이 들어가는 작업(판금+도장·도장만·교환+도장) */
   when?: RuleWhen[];
-  /** 함께 넣는 작업 항목(대표 2026-12-07 "자동 견적과 다르게 추가되는 것을 바로 규칙으로"): 예 도어 도장 → 캐치+트림 탈부착 */
+  /** 함께 넣는 작업 항목(대표 2026-12-07 "자동 견적과 다르게 추가되는 것을 바로 규칙으로"): 예 도어 도장 → 캐치/트림 탈부착 */
   items?: RuleItem[];
   /** 이 업체 단가표로 계산한 견적에서만(업체 고객 id). 없으면 모든 견적 */
   rate?: string;
@@ -351,11 +351,11 @@ export const isRuleWhen = (s: string): s is RuleWhen => s in RULE_WHEN;
 export const DEFAULT_WHEN: RuleWhen[] = ["partial", "paint", "replace"];
 export const whenOf = (r: { when?: RuleWhen[] }) => (r.when?.length ? r.when : DEFAULT_WHEN);
 /**
- * 대표 2026-12-16: 앞도어 도장 → 캐치+트림+미러 세트, 뒷도어 도장 → 캐치+트림 세트(도어 교환 때는 교환 공임에 옮겨 다는 일이 들어 있어 넣지 않음).
+ * 대표 2026-12-16: 앞도어 도장 → 캐치/트림/미러 세트, 뒷도어 도장 → 캐치/트림 세트(도어 교환 때는 교환 공임에 옮겨 다는 일이 들어 있어 넣지 않음).
  * 포터만 앞범퍼 도장 → 헤드램프 탈부착(양쪽이어도 한 줄·한 값). 운영 설정에는 마이그레이션 0133이 같은 규칙을 더한다
  */
-const SET_FRONT: RuleItem = { code: "SET-catch-trim-mirror", name: "캐치+트림+미러 탈부착", cat: "detach", won: 0 };
-const SET_REAR: RuleItem = { code: "SET-catch-trim", name: "캐치+트림 탈부착", cat: "detach", won: 0 };
+const SET_FRONT: RuleItem = { code: "SET-catch-trim-mirror", name: "캐치/트림/미러 탈부착", cat: "detach", won: 0 };
+const SET_REAR: RuleItem = { code: "SET-catch-trim", name: "캐치/트림 탈부착", cat: "detach", won: 0 };
 export const DOOR_AND_PORTER_RULES: DetachRule[] = [
   { id: "d6", paint: "l_f_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_FRONT] },
   { id: "d7", paint: "r_f_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_FRONT] },

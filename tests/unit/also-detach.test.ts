@@ -102,11 +102,11 @@ describe("도장할 때 함께 떼는 부품", () => {
 // 대표 2026-12-16: 탈부착 세트(기본 공임 기준표, 국산·수입 같은 값)·도어 도장 규칙·포터만 앞범퍼·앞범퍼 교환 두 줄 막기
 describe("탈부착 세트·차종 규칙·교환 중복", () => {
   const all = (ds: ReturnType<typeof dm>[], model: string | null = null, rules = DEFAULT_DETACH_RULES) => buildLines(ds, t, "solid", "general", null, null, rules, undefined, true, undefined, model);
-  it("앞도어 도장 → 캐치+트림+미러 5만 한 줄, 뒷도어 → 캐치+트림 3만", () => {
+  it("앞도어 도장 → 캐치/트림/미러 5만 한 줄, 뒷도어 → 캐치/트림 3만", () => {
     const ls = all([dm("1", "l_f_door"), dm("2", "r_r_door", "partial")]).filter((l) => l.laborCode?.startsWith("SET-"));
     expect(ls.map((l) => [l.damageId, l.name, l.laborWon, l.category])).toEqual([
-      ["1", "운전석 앞도어 캐치+트림+미러 탈부착", 50_000, "detach"],
-      ["2", "조수석 뒷도어 캐치+트림 탈부착", 30_000, "detach"],
+      ["1", "운전석 앞도어 캐치/트림/미러 탈부착", 50_000, "detach"],
+      ["2", "조수석 뒷도어 캐치/트림 탈부착", 30_000, "detach"],
     ]);
   });
   it("도어 교환 때는 세트를 넣지 않는다", () => {

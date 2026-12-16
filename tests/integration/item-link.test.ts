@@ -222,7 +222,7 @@ describe("요청 항목 번호 사슬", () => {
     const m = await pairRscItems(db, roId, d);
     await fillEmptyCells(db, wo.id, roId, d, m);
     const after = new Map((await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).map((x) => [x.id, x.lineIds]));
-    // 뒷도어 판금 → 캐치+트림 세트 줄(대표 2026-12-16)도 탈부착 줄이라 차체 탈부착 칸이 함께 따른다
+    // 뒷도어 판금 → 캐치/트림 세트 줄(대표 2026-12-16)도 탈부착 줄이라 차체 탈부착 칸이 함께 따른다
     const sets = ls.filter((l) => l.laborCode?.startsWith("SET-")).map((l) => l.id);
     expect(sets).toHaveLength(1);
     expect([...after.get(body.id)!].sort()).toEqual([first[0], ...sets].sort());
