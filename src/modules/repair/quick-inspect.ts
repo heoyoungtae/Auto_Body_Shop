@@ -15,7 +15,7 @@ import { mayCompleteSp, normTablet, TABLET_DEFAULTS } from "./tablet-rules";
 type Actor = { id: string; roles: Role[] };
 const INSPECTORS: Role[] = rolesFor("inspect.do");
 const pendKey = (roId: string) => `qc.pending:${roId}`;
-type Pending = { inspector: string; by: string; at: string; via: "report" | "sp" };
+type Pending = { inspector: string; by: string; at: string; via: "report" | "sp" | "outside" };
 
 // 설정 › 작업장 태블릿 '상품화 완료 누르기'에 든 사람(역할·＋로 더한 직원)도 최종 검사자로 같이 쓴다(대표 2026-12-12 "상품화 완료 누르기 허용된 작업자가 최종검사자로 같이")
 async function spPeople(db: Db) {
@@ -75,7 +75,7 @@ async function writePass(db: Db, roId: string, inspector: string, by: string, vi
   const worked = steps.some((s) => s.a === inspector || s.e === inspector);
   const prev = await db.select({ round: inspection.round }).from(inspection).where(eq(inspection.repairOrderId, roId)).orderBy(desc(inspection.round)).limit(1);
   const round = (prev[0]?.round ?? 0) + 1;
-  const how = via === "sp" ? "상품화 완료로 검사" : "수리 보고서 검토로 검사";
+  const how = via === "sp" ? "상품화 완료로 검사" : via === "outside" ? "상품화 앱에서 완료(앱이 자동 합격, 검사자 확인 없음)" : "수리 보고서 검토로 검사";
   await db.transaction(async (tx) => {
     // 진행 중이던 정식 검사 회차가 있으면 그대로 두지 않고 이 합격으로 닫는다
     await tx.delete(inspection).where(and(eq(inspection.repairOrderId, roId), isNull(inspection.result)));
@@ -105,6 +105,16 @@ export async function quickInspect(db: Db, actor: Actor, roId: string, inspector
   await db.insert(appConfig).values({ key: pendKey(roId), data: p, updatedBy: actor.id, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data: p, updatedBy: actor.id, updatedAt: now } });
   await writeAudit(db, { actorId: actor.id, action: "inspect.quick_pending", entityType: "repair_order", entityId: roId, after: { inspector, via, left: info.left } });
   return "pending";
+}
+
+/**
+ * 상품화 앱 주문이 이미 상품화 완료인 테크베이 차(대표 2026-12-16 "상품화 완료된 것은 출고된 것"): 검사 대기면 합격으로 적는다.
+ * 맡겨 둔 검사자가 있으면 그 사람, 없으면 대표 이름으로(메모에 '상품화 앱에서 완료')
+ */
+export async function passSpDone(db: Db, roId: string, ownerId: string, now = new Date()) {
+  const [p] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, pendKey(roId)));
+  const d = p?.data as Pending | undefined;
+  return d ? writePass(db, roId, d.inspector, d.by, "sp", now) : writePass(db, roId, ownerId, ownerId, "outside", now);
 }
 
 /**
