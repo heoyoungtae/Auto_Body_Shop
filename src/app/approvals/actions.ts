@@ -3,6 +3,7 @@
 import "@/modules/quality/qms";
 import "@/modules/quality/corr";
 import { redirect } from "next/navigation";
+import { discardMyDraft } from "@/modules/approval/discard-draft";
 import { getDb } from "@/db/runtime";
 import {
   act,
@@ -10,7 +11,6 @@ import {
   createDraft,
   requestCancel,
   submit,
-  withdrawAndDiscard,
   type ActType,
 } from "@/modules/approval/service";
 import { isDelegationTask } from "@/modules/platform/delegation";
@@ -155,12 +155,12 @@ export async function submitDraftAction(form: FormData) {
   redirect(noticeUrl(`/approvals/${id}`, "결재에 올렸습니다"));
 }
 
-/** 작성 중(임시저장) 문서를 쓴 사람이 버린다. 기록은 '버림'으로 남는다 */
+/** 작성 중(임시저장) 문서를 쓴 사람이 버린다. 기록은 '버림'으로 남는다. 지출 결의는 결의서 취소, 공문은 공문 버리기까지 함께 */
 export async function discardDraftAction(form: FormData) {
   const user = await requireUser();
   const id = String(form.get("id"));
   try {
-    await withdrawAndDiscard(await getDb(), id, user.id);
+    await discardMyDraft(await getDb(), user, id);
   } catch (e) {
     redirect(errorUrl(`/approvals/${id}`, userMessage(e)));
   }
