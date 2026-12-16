@@ -93,7 +93,7 @@ export type TradeItemRow = {
 };
 
 /** action: add 넣기(낼 돈 생김) · skip 건너뜀 · 그 밖은 이미 낸 지출 결의 id(품목·입고만) */
-export type TradeDayRow = { date: string; lines: number; supply: number; vat: number; total: number; readTotalWon: number | null; doneNo: string | null; action: string; /** 품명(key)마다 그날 공급가·줄 수(체크를 바꿀 때 합계 다시 셈) */ byItem: Record<string, { supply: number; lines: number }> };
+export type TradeDayRow = { /** 앱에 이미 입력된 이 업체 발주(이 화면 밖)와 품명·수량이 같은 줄 수와 그 발주 번호 */ dupLines: number; dupNos: string[]; date: string; lines: number; supply: number; vat: number; total: number; readTotalWon: number | null; doneNo: string | null; action: string; /** 품명(key)마다 그날 공급가·줄 수(체크를 바꿀 때 합계 다시 셈) */ byItem: Record<string, { supply: number; lines: number }> };
 
 /** 확인 화면 */
 export async function previewTradeReport(db: Db, path: string, supplierId: string | null, now = new Date()) {
@@ -137,8 +137,8 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
       itemId: m[i].itemId,
       candidates: m[i].candidates.map((c) => ({ id: c.id, name: c.name + (c.spec ? ` ${c.spec}` : "") })),
       kind: "consumable",
-      // 공구는 설비·공구 계정·산 날 비용, 핀·피스·테이프 같은 소모품은 작업 소모품 계정·추천 관리 방식
-      expCategory: use === "tool" ? "equipment" : "consumable",
+      // 공구는 설비·공구 계정·산 날 비용, 핀·피스·테이프 같은 소모품은 작업 소모품 계정, 신나·서페이서·조색 원색 같은 도장 재료는 도료 계정(구분은 소모품)
+      expCategory: use === "tool" ? "equipment" : use === "paint" ? "paint" : "consumable",
       trackMode: use === "tool" ? "none" : rec,
       unit: guessTradeUnit(x.name),
     };
@@ -156,8 +156,31 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
       byItem[k].supply += l.qty * l.unitWon;
       byItem[k].lines++;
     }
-    return { date: d.date, lines: d.lines.length, ...dayTotals(d), readTotalWon: d.readTotalWon, doneNo: done.get(d.date) ?? null, action: "add", byItem };
+    return { date: d.date, lines: d.lines.length, ...dayTotals(d), readTotalWon: d.readTotalWon, doneNo: done.get(d.date) ?? null, action: "add", byItem, dupLines: 0, dupNos: [] };
   });
+  // 기입력 중복: 이 업체로 앱에 이미 적은 발주서(이 화면으로 넣은 것 빼고, 취소 빼고)의 줄과 날짜(3일 안)·품명·수량이 같은 줄
+  const dupIssues: TradeIssue[] = [];
+  if (sup && read.days.length) {
+    const pos = await enteredOrders(db, sup.id, addDays(read.days[0].date, -3), addDays(read.days[read.days.length - 1].date, 3));
+    const used = new Set<string>();
+    for (const [i, d] of read.days.entries()) {
+      const row = days[i];
+      if (row.doneNo) continue;
+      const names: string[] = [];
+      for (const l of d.lines) {
+        const hit = pos.find((x) => !used.has(x.lineId) && Math.abs(dayDiff(x.on, d.date)) <= 3 && x.qty === l.qty && (alike(x.key, normName(l.name)) || (!!x.itemKey && alike(x.itemKey, normName(l.name)))));
+        if (!hit) continue;
+        used.add(hit.lineId);
+        row.dupLines++;
+        if (!row.dupNos.includes(hit.docNo)) row.dupNos.push(hit.docNo);
+        names.push(l.name);
+      }
+      if (!row.dupLines) continue;
+      // 그날 줄이 모두 이미 입력돼 있으면 처음부터 '건너뜀'
+      if (row.dupLines === d.lines.length) row.action = "skip";
+      dupIssues.push({ date: d.date, name: null, msg: `${row.dupLines}줄이 이미 입력된 발주 ${row.dupNos.join(", ")}${josa(row.dupNos[row.dupNos.length - 1], "과")} 품명·수량이 같습니다${row.dupLines === d.lines.length ? "(모두 같아 '건너뜀'으로 둠)" : ""}: ${names.join(", ")}` });
+    }
+  }
   const expenses = sup && read.days.length ? await paidExpenses(db, sup, read.days[0].date, read.days[read.days.length - 1].date) : [];
   // 금액이 같고(10원 안) 날짜가 가까운(15일 안) 결의는 그 날짜에 미리 골라 둔다. 한 결의는 한 날짜에만
   const used = new Set<string>();
@@ -172,7 +195,7 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
     }
   }
   // 확인할 것: 줄 금액·세액 + 날짜별 합계 · 전체 합계가 업체 장부와 다른 곳
-  const issues: TradeIssue[] = [...read.issues];
+  const issues: TradeIssue[] = [...dupIssues, ...read.issues];
   for (const d of days) if (d.readTotalWon != null && Math.abs(d.readTotalWon - d.total) > 10) issues.push({ date: d.date, name: null, msg: `그날 합계 ${won(d.total)}${josa(won(d.total), "이")} 업체 장부 ${won(d.readTotalWon)}${josa(won(d.readTotalWon), "과")} ${won(Math.abs(d.readTotalWon - d.total))} 다릅니다` });
   const allSupply = days.reduce((a, d) => a + d.supply, 0);
   if (read.readSupplyWon != null && read.readSupplyWon !== allSupply) issues.push({ date: "전체", name: null, msg: `줄을 모두 더한 공급가 ${won(allSupply)}${josa(won(allSupply), "이")} 업체 전체 합계 ${won(read.readSupplyWon)}${josa(won(read.readSupplyWon), "과")} ${won(Math.abs(read.readSupplyWon - allSupply))} 다릅니다. 이 파일에 없는 거래가 업체 장부에 있는지 업체에 확인하세요` });
@@ -203,6 +226,23 @@ async function paidExpenses(db: Db, sup: { id: string; name: string }, from: str
     .filter(({ e, st, on }) => st !== "cancelled" && st !== "rejected" && (e.supplierId === sup.id || (!!name && normName(e.payeeName).includes(name))) && on >= lo && on <= hi)
     .sort((a, b) => a.on.localeCompare(b.on))
     .map(({ e, st, on }) => ({ id: e.id, docNo: e.docNo, on, amountWon: e.amountWon, purpose: e.purpose, payeeName: e.payeeName, status: st }));
+}
+
+/** 품명이 같거나 한쪽이 다른 쪽 앞부분(용량·규격을 붙인 것)이면 같은 물건으로 본다 */
+const alike = (a: string, b: string) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));
+
+/** 이 업체로 앱에 이미 적은 발주서 줄(이 화면으로 넣은 것·취소 빼고). on = 입고일(없으면 발주일·작성일) */
+async function enteredOrders(db: Db, supplierId: string, from: string, to: string) {
+  const rows = await db
+    .select({ id: purchaseLine.id, docNo: purchaseOrder.docNo, note: purchaseOrder.note, receivedAt: purchaseOrder.receivedAt, sentAt: purchaseOrder.sentAt, createdAt: purchaseOrder.createdAt, name: purchaseLine.name, qty: purchaseLine.qty, itemName: stockItem.name })
+    .from(purchaseLine)
+    .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+    .leftJoin(stockItem, eq(stockItem.id, purchaseLine.stockItemId))
+    .where(and(eq(purchaseOrder.supplierId, supplierId), ne(purchaseOrder.status, "cancelled")));
+  return rows
+    .filter((r) => !r.note?.startsWith(TRADE_NOTE))
+    .map((r) => ({ lineId: r.id, docNo: r.docNo, on: seoulDate(r.receivedAt ?? r.sentAt ?? r.createdAt), qty: r.qty, key: normName(r.name), itemKey: r.itemName ? normName(r.itemName) : null }))
+    .filter((r) => r.on >= from && r.on <= to);
 }
 
 /** 이 업체로 이미 넣은 날짜 → 발주서 번호 */
