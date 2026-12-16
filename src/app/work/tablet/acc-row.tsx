@@ -10,7 +10,7 @@ import type { BodyType } from "@/modules/repair/body-map";
 const FROM_LABEL = { saved: "저장한 값", suggest: "진단에서 채움", none: "" } as const;
 
 /** sp = 상품화 앱 지금 값, done = 상품화 완료(우리 앱에서 더 못 보냄) */
-export function AccRow({ list, from, suggested, sp, done, off, locked, small, body, onChange }: { list: AccMark[]; from: keyof typeof FROM_LABEL; suggested: AccMark[]; sp: AccMark[]; done: boolean; off?: boolean; locked: boolean; small?: boolean; body?: BodyType; onChange: (l: AccMark[]) => void }) {
+export function AccRow({ list, from, suggested, sp, done, off, locked, small, body, color, onChange }: { list: AccMark[]; from: keyof typeof FROM_LABEL; suggested: AccMark[]; sp: AccMark[]; done: boolean; off?: boolean; locked: boolean; small?: boolean; body?: BodyType; color?: string; onChange: (l: AccMark[]) => void }) {
   const [pick, setPick] = useState<string | null>(null);
   const markOf = (sp: string) => list.find((m) => m.part === sp)?.repair ?? null;
   const picked = ACC_PARTS.find((p) => p.sp === pick);
@@ -45,7 +45,7 @@ export function AccRow({ list, from, suggested, sp, done, off, locked, small, bo
         )}
       </div>
       <div onClick={(e) => e.stopPropagation()}>
-        <AccCar marks={list} picked={pick} locked={locked} onPick={setPick} body={body} diff={new Set(diff.map((d) => d.part))} />
+        <AccCar marks={list} picked={pick} locked={locked} onPick={setPick} body={body} color={color} diff={new Set(diff.map((d) => d.part))} />
       </div>
       {diff.length > 0 && (
         <p className="mt-2 rounded-lg border px-3 py-2 text-sm" style={{ borderColor: "#f76b15", background: "color-mix(in srgb, #f76b15 10%, transparent)" }} role="alert">
