@@ -23,6 +23,7 @@ import {
 import { loadPolicy } from "@/modules/platform/policy";
 import { loadAppLook } from "@/modules/platform/app-look";
 import { loadSubParts } from "@/modules/repair/sub-parts";
+import { loadAliases } from "@/modules/repair/sub-names";
 import { carOf, partLabel } from "@/modules/repair/body-map";
 import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
@@ -1027,6 +1028,7 @@ export default async function RepairDetail({
                 photos={r.damagePhotos}
                 canPhoto={canDiagnose || user.roles.includes("advisor")}
                 subExtras={subExtras}
+                aliases={await loadAliases(db)}
                 car={carOf(v)}
                 marks={r.marks}
                 // 작업이 시작되면(작업 지시서·진행 그림이 있으면) 진단은 끝난 일이라 접어 둔다(대표 2026-12-06, 설정 › 앱 설정에서 끔). 단계 화면에서는 펼침

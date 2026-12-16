@@ -258,6 +258,7 @@ export const BASIS_AUDIT: Record<string, string> = {
   "partner_rate.import": "업체 단가표 엑셀",
   "partner_rate.spot": "업체 부분도색 비율",
   "repair.sub_parts": "세부 부위",
+  "repair.sub_aliases": "세부 부위 다른 말 표",
   "repair.new_part_merge": "새로 적은 부위 합침",
   "repair.new_part_keep": "새로 적은 부위 그대로 둠",
   "repair.new_part_request": "정식 부위 요청",

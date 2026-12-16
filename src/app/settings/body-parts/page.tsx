@@ -8,7 +8,8 @@ import { TextAreaField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { saveSubPartsAction, settleNewPartAction } from "./actions";
+import { saveAliasesAction, saveSubPartsAction, settleNewPartAction } from "./actions";
+import { loadAliases, namesText, wordsText } from "@/modules/repair/sub-names";
 import { listNewParts, listStoppedParts } from "@/modules/repair/new-parts";
 import { HelpButton } from "../../_help-drawer";
 import { AutoSubmit } from "../../money/accounts/ledger/auto-submit";
@@ -25,7 +26,7 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   const canEdit = can(user, "diag.confirm");
   const db = await getDb();
-  const [extras, words, fresh, stopped] = await Promise.all([loadSubParts(db), loadWords(db), listNewParts(db), listStoppedParts(db)]);
+  const [extras, words, fresh, stopped, aliases] = await Promise.all([loadSubParts(db), loadWords(db), listNewParts(db), listStoppedParts(db), loadAliases(db)]);
   const pick = canEdit && part && isPart(part) ? part : null;
   return (
     <>
@@ -134,6 +135,25 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
           )}
         </Card>
       </div>
+      <div id="aliases" className="mb-4">
+        <Card title={`다른 말 → 표준 말 ${aliases.names.length + aliases.words.length}줄`} help={{ kind: "panel", id: "set.subAliases" }}>
+          {canEdit ? (
+            <AssistForm id="sub-aliases" action={saveAliasesAction} className="space-y-3">
+              <div className="grid gap-4 lg:grid-cols-2">
+              <TextAreaField help="set.aliasNames" name="names" rows={8} defaultValue={namesText(aliases.names)} />
+              <TextAreaField help="set.aliasWords" name="words" rows={8} defaultValue={wordsText(aliases.words)} />
+              </div>
+              <SubmitButton>저장</SubmitButton>
+            </AssistForm>
+          ) : (
+            <div className="grid gap-2 text-sm lg:grid-cols-2">
+              <p className="whitespace-pre-line">{namesText(aliases.names) || "—"}</p>
+              <p className="whitespace-pre-line">{wordsText(aliases.words) || "—"}</p>
+              <p>바꾸는 것은 공장장·대표가 합니다.</p>
+            </div>
+          )}
+        </Card>
+      </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
         <Card title="부위별 세부 부위" help={{ kind: "panel", id: "set.bodyParts" }}>
           <div className="overflow-x-auto">
@@ -192,7 +212,7 @@ export default async function BodyPartsPage({ searchParams }: { searchParams: Pr
           ) : (
             <Card title="쓰는 법" help={{ kind: "panel", id: "set.bodyParts" }}>
               <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--muted)]">
-                <li>차종에 따라 목록에 없는 부품(예: 사이드 가니시, 범퍼 레일)이 자주 나오면 그 부위 줄의 &lsquo;더하기·고치기&rsquo;를 누릅니다.</li>
+                <li>차종에 따라 목록에 없는 부품(예: 가니시, 레일)이 자주 나오면 그 부위 줄의 &lsquo;더하기·고치기&rsquo;를 누릅니다.</li>
                 <li>한 줄에 하나씩 적고 저장합니다. 한 부위에 {SUB_PART_MAX}개까지 됩니다.</li>
                 <li>진단 화면의 &lsquo;세부 부위&rsquo; 칸 목록에 기본 목록 뒤로 바로 나옵니다.</li>
               </ol>

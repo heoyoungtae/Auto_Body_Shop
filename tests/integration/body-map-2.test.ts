@@ -131,7 +131,7 @@ describe("세부 부위 더하기", () => {
     const boss = { id: ids.manager, roles: ["plant_manager" as const] };
     await expect(saveSubParts(db, tech, "f_bumper", "범퍼 레일")).rejects.toThrow(/공장장/);
     await expect(saveSubParts(db, boss, "nope", "x")).rejects.toThrow(/부위/);
-    const r = await saveSubParts(db, boss, "f_bumper", "사이드 가니시\n범퍼 커버, 사이드  가니시\n토우 후크 커버");
+    const r = await saveSubParts(db, boss, "f_bumper", "사이드 가니시\n커버, 사이드  가니시\n토우 후크 커버");
     expect(r.list).toEqual(["사이드 가니시", "토우 후크 커버"]);
     await saveSubParts(db, boss, "hood", "후드 인슐레이터");
     expect(await loadSubParts(db)).toEqual({ f_bumper: ["사이드 가니시", "토우 후크 커버"], hood: ["후드 인슐레이터"] });

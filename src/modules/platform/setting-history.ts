@@ -50,6 +50,7 @@ const CFG_LABEL: [string, string, string?][] = [
   ["partner_rates", "업체 단가표: 전용 항목·부분 도장 비율", "/settings/labor/partner"],
   ["body.sub_parts", "세부 부위", "/settings/body-parts"],
   ["body.new_parts", "목록에 없는 부위", "/settings/body-parts"],
+  ["body.aliases", "세부 부위 다른 말 표", "/settings/body-parts"],
   ["sheet.grade", "판금 단계표", "/settings/sheet-grade"],
   ["sheet.lab", "판금 판정 시험 설정", "/settings/sheet-grade"],
   ["aos", "보험사·AOS 사용", "/settings/insurers"],

@@ -3,9 +3,11 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { saveSubParts } from "@/modules/repair/sub-parts";
 import { settleNewPart } from "@/modules/repair/new-parts";
+import { parseAliases, saveAliases, type NameAlias, type WordAlias } from "@/modules/repair/sub-names";
 import { removeWord } from "@/modules/partner/techbay-check";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 import { josa } from "@/modules/platform/josa";
+import { UserError } from "@/modules/platform/errors";
 
 export async function saveSubPartsAction(form: FormData) {
   const user = await requireUser();
@@ -45,4 +47,21 @@ export async function settleNewPartAction(form: FormData) {
     redirect(errorUrl("/settings/body-parts#new-parts", userMessage(e)));
   }
   redirect(noticeUrl("/settings/body-parts#new-parts", msg));
+}
+
+/** 다른 말 → 표준 말 표 저장(세부 부위 이름·낱말) */
+export async function saveAliasesAction(form: FormData) {
+  const user = await requireUser();
+  let msg = "";
+  try {
+    const n = parseAliases("names", String(form.get("names") ?? ""));
+    const w = parseAliases("words", String(form.get("words") ?? ""));
+    const problems = [...n.problems.map((p) => `세부 부위 이름 ${p}`), ...w.problems.map((p) => `낱말 ${p}`)];
+    if (problems.length) throw new UserError(problems.slice(0, 3).join(" · "));
+    await saveAliases(await getDb(), user, { names: n.rows as NameAlias[], words: w.rows as WordAlias[] });
+    msg = `다른 말 표를 저장했습니다(세부 부위 이름 ${n.rows.length}줄 · 낱말 ${w.rows.length}줄). 다음에 적는 글부터 씁니다`;
+  } catch (e) {
+    redirect(errorUrl("/settings/body-parts#aliases", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/body-parts#aliases", msg));
 }
