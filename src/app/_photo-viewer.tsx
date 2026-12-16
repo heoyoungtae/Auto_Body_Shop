@@ -1,5 +1,5 @@
 "use client";
-// 사진 크게 보기(공용): 휠·두 손가락 확대, 끌어 옮기기, 더블클릭 2배↔맞춤, 원본 크기, 새 탭, 아래 작은 사진 줄.
+// 사진 크게 보기(공용): 휠·두 손가락 확대, 끌어 옮기기, 더블클릭 2배↔맞춤, 원본 크기, 새 탭, 아래 작은 사진 줄(확대 도구는 그 줄 오른쪽).
 // 업체 주문 결과보고서 창(대표 2026-12-10)과 작업 보드·태블릿·휴대폰 결과보고서 창(대표 2026-12-15 "확대/축소가 안되나?")이 함께 쓴다.
 import { useEffect, useRef, useState } from "react";
 
@@ -53,7 +53,7 @@ export function PhotoViewer({ shots, at, go, large = false }: { shots: Shot[]; a
     return Math.hypot(a.x - b.x, a.y - b.y);
   };
   const nav = large ? "grid size-14 place-items-center rounded-full text-3xl" : "h-12 w-10 rounded-md text-2xl";
-  const btn = "h-7 whitespace-nowrap rounded-full bg-white/15 px-2.5 text-xs text-white hover:bg-white/30 disabled:opacity-40";
+  const ib = "grid h-8 min-w-8 place-items-center rounded-full bg-white/15 px-1.5 text-sm text-white hover:bg-white/30 disabled:opacity-40";
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-black">
       <div
@@ -119,39 +119,50 @@ export function PhotoViewer({ shots, at, go, large = false }: { shots: Shot[]; a
             </button>
           </>
         )}
-        {!shot.video && (
-          <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/70 px-2 py-1" title="휠·두 손가락으로 확대, 끌어서 옮기기, 더블클릭 = 2배 ↔ 맞춤">
-            <button type="button" aria-label="작게" onClick={() => zoomBy(1 / 1.25)} disabled={z.s <= MIN} className={btn}>
-              −
-            </button>
-            <span className="w-12 text-center text-xs text-white tabular-nums">{Math.round(z.s * 100)}%</span>
-            <button type="button" aria-label="크게" onClick={() => zoomBy(1.25)} disabled={z.s >= MAX} className={btn}>
-              +
-            </button>
-            <button type="button" onClick={() => setZ({ s: 1, x: 0, y: 0 })} className={btn}>
-              창에 맞춤
-            </button>
-            <button type="button" onClick={natural} className={btn}>
-              원본 크기
-            </button>
-            <a href={shot.src} target="_blank" rel="noopener" className={`${btn} inline-flex items-center`}>
-              새 탭
-            </a>
-          </div>
-        )}
       </div>
-      {shots.length > 1 && (
-        <div ref={strip} className="flex shrink-0 gap-1 overflow-x-auto bg-black p-1.5">
-          {shots.map((s, i) => (
-            <button key={i} type="button" data-i={i} onClick={() => go(i)} title={s.label} className={`h-12 w-12 shrink-0 overflow-hidden rounded ${i === at ? "outline-2 outline-white" : "opacity-50 hover:opacity-90"}`}>
-              {s.video ? (
-                <span className="flex h-full w-full items-center justify-center bg-neutral-800 text-white">▶</span>
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={s.src} alt="" loading="lazy" className="h-full w-full object-cover" />
-              )}
-            </button>
-          ))}
+      {/* 아래 줄: 왼쪽 작은 사진(많으면 옆으로 밀림), 오른쪽 확대 도구. 도구를 사진 위에 띄우면 상품화가 사진 아래 박아 보낸 글씨를 가려서 사진 밖으로 뺌(대표 2026-12-16) */}
+      {(shots.length > 1 || !shot.video) && (
+        <div className="flex shrink-0 items-center gap-1 bg-black p-1.5">
+          <div ref={strip} className="flex min-w-0 flex-1 gap-1 overflow-x-auto p-0.5">
+            {shots.length > 1 &&
+              shots.map((s, i) => (
+                <button key={i} type="button" data-i={i} onClick={() => go(i)} title={s.label} className={`h-12 w-12 shrink-0 overflow-hidden rounded ${i === at ? "outline-2 outline-white" : "opacity-50 hover:opacity-90"}`}>
+                  {s.video ? (
+                    <span className="flex h-full w-full items-center justify-center bg-neutral-800 text-white">▶</span>
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={s.src} alt="" loading="lazy" className="h-full w-full object-cover" />
+                  )}
+                </button>
+              ))}
+          </div>
+          {!shot.video && (
+            <div className="flex shrink-0 items-center gap-1 border-l border-white/20 pl-1.5" title="휠·두 손가락으로 확대, 끌어서 옮기기, 더블클릭 = 2배 ↔ 맞춤">
+              {/* 휴대폰(좁은 화면)은 두 손가락 확대가 되니 −·배율·+ 를 빼고 작은 사진 자리를 넓힘 */}
+              <span className="hidden items-center gap-1 sm:flex">
+                <button type="button" aria-label="작게" title="작게" onClick={() => zoomBy(1 / 1.25)} disabled={z.s <= MIN} className={ib}>
+                  −
+                </button>
+                <span className="w-11 text-center text-xs text-white tabular-nums">{Math.round(z.s * 100)}%</span>
+                <button type="button" aria-label="크게" title="크게" onClick={() => zoomBy(1.25)} disabled={z.s >= MAX} className={ib}>
+                  +
+                </button>
+              </span>
+              <button type="button" aria-label="창에 맞춤" title="창에 맞춤" onClick={() => setZ({ s: 1, x: 0, y: 0 })} className={ib}>
+                <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+                  <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+                </svg>
+              </button>
+              <button type="button" aria-label="원본 크기" title="원본 크기(1:1)" onClick={natural} className={`${ib} text-[11px] font-semibold`}>
+                1:1
+              </button>
+              <a href={shot.src} target="_blank" rel="noopener" aria-label="새 탭" title="새 탭에서 열기" className={`${ib} inline-flex items-center justify-center`}>
+                <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+                  <path d="M9 2h5v5M14 2 7 9M12 10v4H2V4h4" />
+                </svg>
+              </a>
+            </div>
+          )}
         </div>
       )}
     </div>
