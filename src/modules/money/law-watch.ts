@@ -14,6 +14,7 @@ import { notifyRole } from "@/modules/platform/notify";
 import { seoulDate } from "@/modules/platform/time";
 import { LEGAL_BASIS, pickValue } from "@/modules/platform/policy-meta";
 import { changePolicy, DEFAULT_POLICY, isPolicyKey, loadPolicy, type PolicyKey } from "@/modules/platform/policy";
+import { josa } from "@/modules/platform/josa";
 
 export const LAW_API = "https://www.law.go.kr/DRF/lawSearch.do";
 /** 법령 본문(조문) 조회 */
@@ -160,7 +161,7 @@ export async function checkLaws(
       return finish({ status: "failed", message: `국가법령정보 접속 안 됨(${law.name}: ${e instanceof Error ? e.message : String(e)})` });
     }
     const s = parseLawSearch(body, law.name);
-    if (!s) return finish({ status: "failed", message: `${law.name}을 찾지 못함(OC 값·신청 승인 확인)` });
+    if (!s) return finish({ status: "failed", message: `${law.name}${josa(law.name, "을")} 찾지 못함(OC 값·신청 승인 확인)` });
     found[law.name] = s;
   }
   // 법규 대장(F-Q-06) 법령도 같이 본다. 못 찾은 이름(줄임말 등)은 건너뛰고, 처음 본 법령은 기준만 저장한다

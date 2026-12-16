@@ -20,6 +20,7 @@ import { SpCompletePick } from "./sp-complete-pick";
 import { plateStats, type PlateStats } from "@/modules/repair/plate-check";
 import { checkRscRightsAction, clearFaceAction, createTabletAccountAction, registerDeviceAction, removeDeviceAction, saveTabletAction } from "./actions";
 import { loadRscRights, type RscRights } from "@/modules/partner/rsc-service";
+import { josa } from "@/modules/platform/josa";
 
 export const metadata = { title: "작업장 태블릿 설정" };
 
@@ -226,7 +227,7 @@ export default async function TabletSettingsPage({ searchParams }: { searchParam
               </ul>
             )}
             {here ? (
-              <p>이 기기는 '{here.name}'(으)로 등록되어 있습니다.</p>
+              <p>이 기기는 '{here.name}'{josa(here.name, "으로")} 등록되어 있습니다.</p>
             ) : !tabAccts.length ? (
               <AssistForm id="tablet-acct" action={createTabletAccountAction} className="flex flex-wrap items-end gap-3">
                 <TextField help="tablet.acctName" name="acctName" defaultValue="작업장 태블릿" required />

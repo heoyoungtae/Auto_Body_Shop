@@ -6,6 +6,7 @@ import { LEGAL_KINDS, type LegalDoc, type LegalKind } from "@/modules/site/legal
 import { legalPage } from "@/modules/site/legal-live";
 import { EditFab, SiteTitle } from "./_parts";
 import type { PageHelpKey } from "@/modules/help/pages";
+import { josa } from "@/modules/platform/josa";
 
 const ko = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${Number(d.slice(0, 4))}년 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : d);
 
@@ -84,7 +85,7 @@ export async function LegalScreen({ kind, v, help, eyebrow, after }: { kind: Leg
       )}
       {!other && state.next && (
         <p role="note" className="mb-6 rounded-lg border border-[var(--warn)] bg-[var(--warn-soft)] px-4 py-3 text-sm">
-          {ko(state.next.from)}부터 {meta.title}이 바뀝니다.{" "}
+          {ko(state.next.from)}부터 {meta.title}{josa(meta.title, "이")} 바뀝니다.{" "}
           <Link href={`${meta.path}?v=${state.next.id}`} className="font-medium underline">
             바뀌는 내용 보기
           </Link>

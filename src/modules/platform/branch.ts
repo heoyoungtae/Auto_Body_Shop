@@ -10,6 +10,7 @@ import { loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
 import { formatBizNo, loadShopInfo, validBizNo, type ShopInfo } from "./shop";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: readonly Role[] };
 
@@ -323,7 +324,7 @@ async function checkBranchUnique(db: Db, v: { name: string; code: string }, exce
   for (const r of rows) {
     if (r.id === exceptId) continue;
     if (r.name === v.name) throw new UserError(`'${v.name}' 지점이 이미 있습니다`);
-    if (v.code && r.code === v.code) throw new UserError(`지점 코드 '${v.code}'는 ${r.name}이(가) 씁니다. 다른 글자를 고르세요`);
+    if (v.code && r.code === v.code) throw new UserError(`지점 코드 '${v.code}'${josa(v.code, "은")} ${r.name}${josa(r.name, "이")} 씁니다. 다른 글자를 고르세요`);
   }
 }
 

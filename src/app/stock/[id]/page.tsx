@@ -22,6 +22,7 @@ import { Badge, buttonClass, Card, ErrorBox, fmtTime, Notice, PageTitle } from "
 import { saveItemAction, stockAction } from "../actions";
 import { ItemFields } from "../_form";
 import { DocFileInput } from "../doc-file-input";
+import { josa } from "@/modules/platform/josa";
 
 /** 재고 품목 한 개: 로트(유효기간)·움직임 기록·폐기·품목 고치기 */
 export default async function StockItemPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -47,7 +48,7 @@ export default async function StockItemPage({ params, searchParams }: { params: 
     <>
       <PageTitle
         help="stock.detail"
-        sub={`${STOCK_KINDS[i.kind as StockKind]}${i.spec ? ` · ${i.spec}` : ""}${i.packAmount ? ` · 1${i.unit}=${i.packAmount.toLocaleString("ko-KR")}${i.packUnit ?? ""}` : ""} · ${i.location ?? "위치 미정"} · 안전 재고 ${i.safetyQty}${i.unit} · 최근 매입 단가 ${won(i.unitWon)}(공급가, ${VAT_MODES[i.vatMode as VatMode] ?? "부가세 별도"}로 적음) · 재고 금액 ${won(i.valueWon)}${i.qty > 0 ? `(평균 단가 ${won(Math.round(i.valueWon / i.qty))})` : ""} · 계정 ${EXP_CATEGORIES[itemExpCategory(i) as keyof typeof EXP_CATEGORIES] ?? "-"}`}
+        sub={`${STOCK_KINDS[i.kind as StockKind]}${i.spec ? ` · ${i.spec}` : ""}${i.packAmount ? ` · 1${i.unit}=${i.packAmount.toLocaleString("ko-KR")}${i.packUnit ?? ""}` : ""} · ${i.location ?? "위치 미정"} · 안전 재고 ${i.safetyQty}${i.unit} · 최근 매입 단가 ${won(i.unitWon)}(공급가, ${VAT_MODES[i.vatMode as VatMode] ?? "부가세 별도"}${josa(VAT_MODES[i.vatMode as VatMode] ?? "부가세 별도", "으로")} 적음) · 재고 금액 ${won(i.valueWon)}${i.qty > 0 ? `(평균 단가 ${won(Math.round(i.valueWon / i.qty))})` : ""} · 계정 ${EXP_CATEGORIES[itemExpCategory(i) as keyof typeof EXP_CATEGORIES] ?? "-"}`}
         actions={
           <div className="flex flex-wrap gap-2">
             {can(user, "stock.use") && i.active && (
@@ -394,7 +395,7 @@ export default async function StockItemPage({ params, searchParams }: { params: 
                 <SelectField help="st.replacedById" name="replacedById" placeholder="없음" options={reps.map((x) => ({ value: x.id, label: `${x.name}${x.spec ? ` ${x.spec}` : ""}` }))} />
                 <TextField help="st.stopNote" name="stopNote" />
                 <p className="text-xs text-[var(--muted)] md:col-span-2">
-                  {i.qty > 0 ? `남은 ${i.qty}${i.unit}이 있어 '소진 후 중지'가 됩니다. 새 발주는 막고 남은 것은 씁니다.` : "남은 수량이 없어 바로 사용 중지됩니다."}
+                  {i.qty > 0 ? `남은 ${i.qty}${i.unit}${josa(i.unit, "이")} 있어 '소진 후 중지'가 됩니다. 새 발주는 막고 남은 것은 씁니다.` : "남은 수량이 없어 바로 사용 중지됩니다."}
                 </p>
                 <div className="md:col-span-2">
                   <SubmitButton variant="danger">{i.qty > 0 ? "소진 후 중지" : "사용 중지"}</SubmitButton>

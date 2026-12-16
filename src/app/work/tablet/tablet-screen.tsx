@@ -33,6 +33,7 @@ import { AWAKE_EVENT, AWAKE_KEY, awakeOn } from "../../_keep-awake";
 import { circled } from "@/modules/repair/damage-text";
 import { aheadOf, type AheadCfg, type AheadItem } from "@/modules/repair/parts-task";
 import { useLiveRefresh } from "../../_live";
+import { josa } from "@/modules/platform/josa";
 
 export type TCell = {
   id: string;
@@ -665,13 +666,13 @@ export function TabletScreen(p: {
           };
           const why = blocked.length
             ? blocked.some((x) => !x.cell.state || x.cell.state === "wait")
-              ? `${blocked.filter((x) => x.cell.state === "wait").map((x) => name(x.cell.process)).join("·")}이(가) 아직 시작 전이라 ${name(ahead.cell.process)}을(를) 시작할 수 없습니다.`
-              : `앞 공정이 작업 중이라 ${name(ahead.cell.process)}을(를) 시작할 수 없습니다.`
+              ? `${blocked.filter((x) => x.cell.state === "wait").map((x) => name(x.cell.process)).join("·")}${josa(blocked.filter((x) => x.cell.state === "wait").map((x) => name(x.cell.process)).join("·"), "이")} 아직 시작 전이라 ${name(ahead.cell.process)}${josa(name(ahead.cell.process), "을")} 시작할 수 없습니다.`
+              : `앞 공정이 작업 중이라 ${name(ahead.cell.process)}${josa(name(ahead.cell.process), "을")} 시작할 수 없습니다.`
             : ask.length
               ? forOk
-                ? `작업 중인 앞 공정을 대신 끝내고 ${name(ahead.cell.process)}을(를) 시작할까요?`
+                ? `작업 중인 앞 공정을 대신 끝내고 ${name(ahead.cell.process)}${josa(name(ahead.cell.process), "을")} 시작할까요?`
                 : "앞 공정을 대신 끝내는 것은 대표가 설정에서 허락한 사람만 합니다. 앞 공정을 먼저 끝내 주세요."
-              : `그래도 ${name(ahead.cell.process)}을(를) 시작할까요?`;
+              : `그래도 ${name(ahead.cell.process)}${josa(name(ahead.cell.process), "을")} 시작할까요?`;
           const body = (
             <>
               <ul className="mb-3 space-y-1.5">
@@ -753,7 +754,7 @@ export function TabletScreen(p: {
                   className={`${btn} bg-[var(--accent)] text-[var(--accent-fg)]`}
                 >
                   이어서 작업
-                  <span className="whitespace-nowrap text-xs font-medium opacity-85">{me?.name ?? "나"}로 · 시간 그대로</span>
+                  <span className="whitespace-nowrap text-xs font-medium opacity-85">{me?.name ?? "나"}{josa(me?.name ?? "나", "으로")} · 시간 그대로</span>
                 </button>
                 <button
                   type="button"
@@ -1041,9 +1042,9 @@ function useHold(c: TCell, part: string, onUndo: (c: TCell) => void) {
       const msg =
         c.state === "done"
           ? c.process === "parts"
-            ? `${what}을(를) 대기로 되돌릴까요?\n부품 도착 기록이 취소됩니다.`
+            ? `${what}${josa(what, "을")} 대기로 되돌릴까요?\n부품 도착 기록이 취소됩니다.`
             : `${what} 끝을 되돌릴까요?\n작업 중으로 돌아갑니다(시작 시각·작업자는 그대로, 끝 시각·걸린 시간만 지움). 기록이 남습니다.`
-          : `${what}을(를) 대기로 되돌릴까요?\n시작이 취소되고, 그 시작 시각은 작업 시간에서 빠집니다.`;
+          : `${what}${josa(what, "을")} 대기로 되돌릴까요?\n시작이 취소되고, 그 시작 시각은 작업 시간에서 빠집니다.`;
       if (await askConfirm(msg, { ok: c.state === "done" && c.process !== "parts" ? "끝 되돌리기" : "대기로 되돌리기" })) onUndo(c);
     }, 700);
   };
@@ -1390,7 +1391,7 @@ function PhoneBody(p: {
             )}
           </div>
         )}
-        {cars.length === 0 && <p className="py-12 text-center text-[var(--muted)]">{digits ? `'${digits}'이 들어간 차가 없습니다` : p.total ? "지금 내가 할 수 있는 차가 없습니다" : "진행 중인 파츠×작업 지시서가 없습니다"}</p>}
+        {cars.length === 0 && <p className="py-12 text-center text-[var(--muted)]">{digits ? `'${digits}'${josa(digits, "이")} 들어간 차가 없습니다` : p.total ? "지금 내가 할 수 있는 차가 없습니다" : "진행 중인 파츠×작업 지시서가 없습니다"}</p>}
         {cars.map((car) => {
           const r = car.report;
           const techbay = r?.techbay ?? car.rsc;

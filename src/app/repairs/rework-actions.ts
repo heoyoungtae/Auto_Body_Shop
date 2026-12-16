@@ -7,6 +7,7 @@ import { reworkEstimate, setLineWarranty } from "@/modules/repair/estimate";
 import { reworkFromForm, REWORK_MODES, isReworkMode } from "@/modules/repair/rework-rules";
 import { clearRework, saveReworkDefects, setRework } from "@/modules/repair/rework-store";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const STAFF = [...new Set([...rolesFor("repair.write"), ...rolesFor("consult.write")])];
 const at = (roId: string) => `/repairs/${roId}`;
@@ -34,7 +35,7 @@ export async function reworkEstimateAction(form: FormData) {
   try {
     const r = await reworkEstimate(await getDb(), user, roId, drop);
     to = `/repairs/${roId}/estimate/${r.id}`;
-    msg = `${r.docNo}을(를) 보증에 맞췄습니다(손으로 넣은 줄 ${r.dropped}개 지움, 요청 줄 ${r.added}개 더함). 확인한 뒤 검토 요청·발급하고 업체 승인을 기록하세요`;
+    msg = `${r.docNo}${josa(r.docNo, "을")} 보증에 맞췄습니다(손으로 넣은 줄 ${r.dropped}개 지움, 요청 줄 ${r.added}개 더함). 확인한 뒤 검토 요청·발급하고 업체 승인을 기록하세요`;
   } catch (e) {
     redirect(errorUrl(`${at(roId)}#rework`, userMessage(e)));
   }

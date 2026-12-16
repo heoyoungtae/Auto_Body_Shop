@@ -17,6 +17,7 @@ import { noRepairHintOf } from "@/modules/repair/no-repair";
 import { SubmitButton } from "../../../_submit";
 import { TechbayCheckForm } from "./check-form";
 import { techbayFastOn } from "@/modules/repair/techbay-fast";
+import { josa } from "@/modules/platform/josa";
 
 const STAFF = rolesFor("repair.write");
 
@@ -75,7 +76,7 @@ export default async function TechbayCheckPage({ params, searchParams }: { param
               <input type="hidden" name="consultId" value={id} />
               <input type="hidden" name="roId" value={resume.roId} />
               <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2">
-                ⚠ 이 차는 {resume.docNo}로 부품대기 출고 중입니다({resume.days}일째 · 기다리는 부품: {resume.note}). 부품이 와서 다시 들어온 차면 이어 받으세요. 새 견적은 넣지 않습니다.
+                ⚠ 이 차는 {resume.docNo}{josa(resume.docNo, "으로")} 부품대기 출고 중입니다({resume.days}일째 · 기다리는 부품: {resume.note}). 부품이 와서 다시 들어온 차면 이어 받으세요. 새 견적은 넣지 않습니다.
               </p>
               <SubmitButton>{resume.docNo}에 이어 받기</SubmitButton>
             </form>

@@ -19,6 +19,7 @@ import { ConsultZones } from "../../consults/consult-zones";
 import { ClaimPhotos } from "../../my/warranty/[id]/claim-photos";
 import { siteBtn, siteData, SiteTitle } from "../_parts";
 import { webCodeAction, webResetAction, webSubmitAction, webVerifyAction } from "./actions";
+import { josa } from "@/modules/platform/josa";
 
 export const metadata: Metadata = { title: "견적 요청" };
 
@@ -53,7 +54,7 @@ export default async function RequestPage({ searchParams }: { searchParams: Prom
         </Notice>
       )}
       {!cfg.requests ? (
-        <Notice>지금은 홈페이지 견적 요청을 받지 않습니다. 전화 {call}로 연락해 주세요.</Notice>
+        <Notice>지금은 홈페이지 견적 요청을 받지 않습니다. 전화 {call}{josa(call, "으로")} 연락해 주세요.</Notice>
       ) : !who ? (
         <Card title={q.step === "code" ? "② 인증번호 넣기" : "① 휴대폰 번호 확인"} help={{ kind: "panel", id: "site.verify" }}>
           {q.step !== "code" ? (
@@ -83,7 +84,7 @@ export default async function RequestPage({ searchParams }: { searchParams: Prom
           )}
           <ul className="mt-5 space-y-1 border-t border-[var(--line)] pt-4 text-sm text-[var(--muted)]">
             <li>· 사진은 이렇게 찍어 주세요: {TIPS.join(" · ")}</li>
-            <li>· 급하시면 전화 {call}가 빠릅니다.</li>
+            <li>· 급하시면 전화 {call}{josa(call, "이")} 빠릅니다.</li>
           </ul>
         </Card>
       ) : (

@@ -11,6 +11,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import type { Pair } from "./page-text";
 import { SiteError } from "./service";
+import { josa } from "@/modules/platform/josa";
 
 export type LegalKind = "terms" | "privacy";
 export const LEGAL_KINDS: { kind: LegalKind; title: string; path: string }[] = [
@@ -38,7 +39,7 @@ export type PrivacyCtx = { name: string; ceo: string; officer: string; contact: 
 export function privacyDoc(c: PrivacyCtx): LegalDoc {
   const who = [c.officer || c.ceo || "대표", c.contact || (c.phone ? `전화 ${c.phone}` : "")].filter(Boolean).join(" · ");
   return {
-    intro: `${c.name}은(는) 고객의 개인정보를 소중히 다루며 개인정보 보호법에 따라 아래와 같이 처리합니다.`,
+    intro: `${c.name}${josa(c.name, "은")} 고객의 개인정보를 소중히 다루며 개인정보 보호법에 따라 아래와 같이 처리합니다.`,
     sections: [
       {
         t: "처리 목적",
@@ -87,7 +88,7 @@ export function privacyDoc(c: PrivacyCtx): LegalDoc {
         t: "처리 위탁",
         blocks: [
           { table: { head: ["받는 곳", "맡기는 일"], rows: [[c.smsName, "인증번호·예약·견적·출고 안내 문자와 카카오 알림톡 발송"]] } },
-          { note: `고객 정보는 ${c.name}이(가) 직접 관리하는 국내 서버에 보관하며, 국외로 옮기지 않습니다.` },
+          { note: `고객 정보는 ${c.name}${josa(c.name, "이")} 직접 관리하는 국내 서버에 보관하며, 국외로 옮기지 않습니다.` },
         ],
       },
       {
@@ -180,8 +181,8 @@ export async function issueLegal(db: Db, actor: Actor, kind: LegalKind, from: st
   const mine = all.filter((v) => v.kind === kind);
   const st = legalState(mine, today);
   const min = earliestFrom(st, today);
-  if (from < min) throw new SiteError(st.now ? `바뀐 ${title(kind)}은 손님에게 ${NOTICE_DAYS}일 앞서 알려야 해서 시행일은 ${min} 이후로 잡아 주세요` : "시행일은 오늘 이후로 잡아 주세요");
-  if (st.now && sameDoc(st.now.doc, doc)) throw new SiteError(`시행 중인 ${title(kind)}과 바뀐 것이 없습니다. 문구를 먼저 고쳐 공개해 주세요`);
+  if (from < min) throw new SiteError(st.now ? `바뀐 ${title(kind)}${josa(title(kind), "은")} 손님에게 ${NOTICE_DAYS}일 앞서 알려야 해서 시행일은 ${min} 이후로 잡아 주세요` : "시행일은 오늘 이후로 잡아 주세요");
+  if (st.now && sameDoc(st.now.doc, doc)) throw new SiteError(`시행 중인 ${title(kind)}${josa(title(kind), "과")} 바뀐 것이 없습니다. 문구를 먼저 고쳐 공개해 주세요`);
   const v: LegalVersion = { id: `${kind}-${now.getTime()}`, kind, from, at: now.toISOString(), by: actor.id, doc };
   const keep = all.filter((x) => !(x.kind === kind && x.from > today));
   await save(db, [v, ...keep], actor.id, now);

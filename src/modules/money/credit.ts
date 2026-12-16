@@ -21,6 +21,7 @@ import { APPROVAL_NO, invoiceNos } from "./tax-invoice-rules";
 import { assignTradeDoc } from "./trade-doc";
 import { bankCalendar } from "./payable";
 import { daysBetween, isPayInMethod, payTermLabel } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class CreditError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -215,7 +216,7 @@ export async function createBill(db: Db, actor: Actor | null, customerId: string
   const lines = (await creditLines(db, customerId)).filter((l) => ids.includes(l.statementId));
   if (lines.length !== ids.length) throw new CreditError("고른 건 가운데 이 업체의 외상 출고가 아닌 것이 있습니다");
   const billed = lines.find((l) => l.billId);
-  if (billed) throw new CreditError(`${billed.roNo}은(는) 이미 청구서 ${billed.billNo}에 들어 있습니다`);
+  if (billed) throw new CreditError(`${billed.roNo}${josa(billed.roNo, "은")} 이미 청구서 ${billed.billNo}에 들어 있습니다`);
   const today = seoulDate(now);
   const ym = period ? period.to.slice(0, 7) : lines.map((l) => l.deliveredOn.slice(0, 7)).sort().at(-1)!;
   const cal = await bankCalendar(db);

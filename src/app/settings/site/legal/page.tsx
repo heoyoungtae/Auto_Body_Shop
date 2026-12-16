@@ -14,6 +14,7 @@ import { SubmitButton } from "../../../_submit";
 import { Card, ErrorBox, Notice, PageTitle } from "../../../_ui";
 import { SiteSettingsTabs } from "../_tabs";
 import { cancelLegalAction, issueLegalAction } from "../actions";
+import { josa } from "@/modules/platform/josa";
 
 export default async function SiteLegalPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { error, notice } = await searchParams;
@@ -84,7 +85,7 @@ export default async function SiteLegalPage({ searchParams }: { searchParams: Pr
                   {k.st.now || k.st.next ? "과 다릅니다." : "."} 아래에서 새 판으로 시행하세요.
                 </>
               ) : (
-                <>지금 내용이 {k.st.next ? "시행 예정 판" : "시행 중인 판"}과 같습니다.</>
+                <>지금 내용이 {k.st.next ? "시행 예정 판" : "시행 중인 판"}{josa(k.st.next ? "시행 예정 판" : "시행 중인 판", "과")} 같습니다.</>
               )}{" "}
               {k.kind === "terms" ? (
                 <>

@@ -25,6 +25,7 @@ import {
   updateFailure,
 } from "@/modules/equipment/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 const numOrNull = (v: string) => {
@@ -177,7 +178,7 @@ export async function addLubePointAction(form: FormData) {
   const id = s("id");
   await run(`/equipment/${id}#lube`, async () => {
     const code = await addLubePoint(await getDb(), user, id, { spot: s("spot"), oil: s("oil"), color: s("color"), amount: s("amount"), cycleDays: numOrNull(s("cycleDays")) ?? 0, method: s("method"), ownerId: s("ownerId"), firstDue: s("firstDue") });
-    return [`/equipment/${id}#lube`, `윤활 개소 ${code}를 더했습니다`];
+    return [`/equipment/${id}#lube`, `윤활 개소 ${code}${josa(code, "을")} 더했습니다`];
   });
 }
 

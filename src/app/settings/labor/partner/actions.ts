@@ -6,6 +6,7 @@ import { PERMS } from "@/modules/auth/permissions";
 import { addPartnerItem, createPartnerTable, removePartnerItem, importPartnerSheet, setPartnerRate, setSpotPct } from "@/modules/repair/partner-rate";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const won = (f: FormData, k: string) => {
@@ -60,7 +61,7 @@ export async function removePartnerItemAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl(page(c), userMessage(e)));
   }
-  redirect(noticeUrl(page(c), `업체 전용 항목 '${name}'을(를) 뺐습니다. 이미 쓴 견적 줄은 그대로입니다`));
+  redirect(noticeUrl(page(c), `업체 전용 항목 '${name}'${josa(name, "을")} 뺐습니다. 이미 쓴 견적 줄은 그대로입니다`));
 }
 
 export async function setSpotPctAction(form: FormData) {

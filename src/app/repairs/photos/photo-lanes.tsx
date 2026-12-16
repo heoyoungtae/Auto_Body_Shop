@@ -3,6 +3,7 @@
 // 사진을 누르면 화면 가운데 창(◀ ▶·방향키·Esc), 창 아래에서 공정을 고친다. ⇆ 는 진단·출고 검사 한 쌍을 나란히 본다.
 import { useEffect, useRef, useState, useTransition } from "react";
 import { setStageAction } from "./actions";
+import { josa } from "@/modules/platform/josa";
 
 export type LaneShot = { path: string; stage: string; fixed: boolean; at: string | null; taken: boolean; wait: boolean; place: string | null; who?: string | null; work: boolean };
 type Props = { shots: LaneShot[]; stages: Record<string, string>; order: string[]; workStages: string[]; canFix: boolean; pair: { before: string | null; after: string | null } };
@@ -42,7 +43,7 @@ export function PhotoLanes({ shots, stages, order, workStages, canFix, pair }: P
       const r = await setStageAction(one.path, stage);
       if (!r.ok) return setMsg(r.error);
       setList((xs) => xs.map((x) => (x.path === one.path ? { ...x, stage: stage || x.stage, fixed: !!stage } : x)));
-      setMsg(stage ? `'${stages[stage]}'(으)로 고쳤습니다` : "찍은 시각대로 다시 나눕니다(목록을 새로 열면 보입니다)");
+      setMsg(stage ? `'${stages[stage]}'${josa(stages[stage], "으로")} 고쳤습니다` : "찍은 시각대로 다시 나눕니다(목록을 새로 열면 보입니다)");
     });
   };
   return (

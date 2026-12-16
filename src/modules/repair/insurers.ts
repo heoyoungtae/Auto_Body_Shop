@@ -11,6 +11,7 @@ import { UserError } from "@/modules/platform/errors";
 import { seoulDate } from "@/modules/platform/time";
 import { loadLabor } from "./labor-store";
 import type { LaborTable } from "./labor";
+import { josa } from "@/modules/platform/josa";
 
 export class InsurerError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -62,7 +63,7 @@ export async function saveInsurer(db: Db, actor: Actor, input: InsurerInput, now
   const old = input.id ? (await db.select().from(insurer).where(eq(insurer.id, input.id)))[0] : null;
   if (input.id && !old) throw new InsurerError("없는 보험사입니다");
   const dup = await insurerByName(db, name);
-  if (dup && dup.id !== old?.id) throw new InsurerError(`'${dup.name}'은 이미 목록에 있습니다`);
+  if (dup && dup.id !== old?.id) throw new InsurerError(`'${dup.name}'${josa(dup.name, "은")} 이미 목록에 있습니다`);
   const moneyChanged = old ? old.rateWon !== input.rateWon || old.partsDiscountX10 !== pct : input.rateWon != null || pct != null;
   if (moneyChanged && !boss) throw new InsurerError("시간당 공임·부품 할인율은 대표만 바꿉니다. 나머지 칸만 고쳐 저장해 주세요");
   const values = { name, kind: input.kind, rateWon: input.rateWon, partsDiscountX10: pct, contacts, note: input.note.trim() || null, active: input.active, updatedAt: now };

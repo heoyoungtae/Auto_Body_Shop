@@ -1,3 +1,4 @@
+import { josa } from "@/modules/platform/josa";
 // 구매·자재·외주 규칙(STD-07) — 화면과 서버가 같이 쓰는 표와 계산(데이터베이스 없음)
 
 export const SUPPLIER_KINDS = { parts: "부품", paint: "도료", consumable: "소모품", outsource: "외주 가공", waste: "폐기물 위탁" } as const;
@@ -75,7 +76,7 @@ export function evalIssues(scores: Record<string, number>, items: readonly EvalI
   for (const i of items) {
     const v = scores[i.key];
     if (v == null || !Number.isFinite(v)) out.push(`${i.label} 점수를 적어 주세요`);
-    else if (v < 0 || v > i.max) out.push(`${i.label}은(는) 0~${i.max}점입니다`);
+    else if (v < 0 || v > i.max) out.push(`${i.label}${josa(i.label, "은")} 0~${i.max}점입니다`);
   }
   return out;
 }
@@ -288,11 +289,11 @@ export function recommendTrack(
   if (i.expiryTracked || i.chemicalId) return { mode: "qty", reason: "유효기간·화학물질 품목은 수량 관리" };
   if (i.kind === "part") return { mode: "qty", reason: "상비 부품은 수리 건에 바로 쓰므로 수량 관리" };
   if (i.kind === "car_part") return { mode: "qty", reason: "차량 부품은 들어오면 그 수리 건에 바로 쓰고, 남는 것(취소·반품 대기)만 재고에 남습니다" };
-  if (i.unitWon >= p.high) return { mode: "qty", reason: `단가 ${won(i.unitWon)}로 ${won(p.high)} 이상` };
+  if (i.unitWon >= p.high) return { mode: "qty", reason: `단가 ${won(i.unitWon)}${josa(won(i.unitWon), "으로")} ${won(p.high)} 이상` };
   if ((i.buyQty ?? 1) >= 10) return { mode: "count", reason: `묶음(입수 ${i.buyQty})으로 사서 조금씩 쓰는 소모품` };
-  if (i.unitWon >= p.low) return { mode: "count", reason: `단가 ${won(i.unitWon)}로 ${won(p.low)}~${won(p.high)} 사이 소모품` };
+  if (i.unitWon >= p.low) return { mode: "count", reason: `단가 ${won(i.unitWon)}${josa(won(i.unitWon), "으로")} ${won(p.low)}~${won(p.high)} 사이 소모품` };
   if ((i.safetyQty ?? 0) > 0) return { mode: "count", reason: "안전 재고를 두었으므로 실사로 관리" };
-  return { mode: "none", reason: `단가 ${won(i.unitWon)}로 ${won(p.low)} 미만 소모품` };
+  return { mode: "none", reason: `단가 ${won(i.unitWon)}${josa(won(i.unitWon), "으로")} ${won(p.low)} 미만 소모품` };
 }
 
 /** 사는 단위 1개에 든 낱개 수(입수). 묶음이 아니면 1 */

@@ -33,6 +33,7 @@ import {
   receiptProblem,
   RECEIPT_KINDS,
 } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class MoneyError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -546,7 +547,7 @@ export async function receiptTodos(db: Db, actor: Actor, today: string) {
         key: `pm-rec-${r.roId}`,
         when: on < today ? "late" : "today",
         what: `수납 기록: ${r.docNo} ${r.plateNo}`,
-        detail: `출고 때 '${PAY_IN_METHODS[r.method as keyof typeof PAY_IN_METHODS]}'로 받았다고 했는데 입금 전표가 없습니다`,
+        detail: `출고 때 '${PAY_IN_METHODS[r.method as keyof typeof PAY_IN_METHODS]}'${josa(PAY_IN_METHODS[r.method as keyof typeof PAY_IN_METHODS], "으로")} 받았다고 했는데 입금 전표가 없습니다`,
         href: `/money/ro/${r.roId}`,
         action: "수납 적기",
       });

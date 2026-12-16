@@ -16,6 +16,7 @@ import { requireUser } from "../../../_lib/session";
 import { Badge, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../../_ui";
 import { claimAction } from "../../claim-actions";
 import { sideText } from "@/modules/repair/side-words";
+import { josa } from "@/modules/platform/josa";
 
 const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 const won = (n: number | null | undefined) => (n == null ? "—" : `${n.toLocaleString("ko-KR")}원`);
@@ -393,7 +394,7 @@ export default async function ClaimPage({ params, searchParams }: { params: Prom
                 <Row k="손해사정 금액" v={c?.adjustedWon != null ? won(c.adjustedWon) : <span className="text-[var(--muted)]">회신 전(보험 항목으로 봄)</span>} />
               )}
               {v.claims.length > 1 ? (
-                v.claims.map((x, i) => <Row key={`d${x.seq}`} strong={i === 0} k={`${x.insurer}가 낼 금액`} v={won(x.insurerDue)} />)
+                v.claims.map((x, i) => <Row key={`d${x.seq}`} strong={i === 0} k={`${x.insurer}${josa(x.insurer, "이")} 낼 금액`} v={won(x.insurerDue)} />)
               ) : (
                 <Row strong k="보험사가 낼 금액" v={won(a.insurerDueTotal)} />
               )}
@@ -404,8 +405,8 @@ export default async function ClaimPage({ params, searchParams }: { params: Prom
                 {a.extraTotal > 0 && ` + 미승인분 합의 ${won(a.extraTotal)}`}
                 {a.customerDue > 0 && ` (${koMoney(a.customerDue)})`}
               </p>
-              {a.shopDeduct > 0 && <p className="rounded-md bg-[var(--surface-2)] px-2 py-1 text-xs">부품 할인·잔존물 등 {won(a.shopDeduct)}은 공업사가 떠안는 공제입니다.</p>}
-              {a.shopLoss > 0 && <p className="rounded-md bg-[var(--warn-soft)] px-2 py-1 text-xs">보험사가 인정하지 않고 고객도 내지 않는 {won(a.shopLoss)}은 공업사 손실(감액)입니다. 연말 공임 기준표 개정 때 봅니다.</p>}
+              {a.shopDeduct > 0 && <p className="rounded-md bg-[var(--surface-2)] px-2 py-1 text-xs">부품 할인·잔존물 등 {won(a.shopDeduct)}{josa(won(a.shopDeduct), "은")} 공업사가 떠안는 공제입니다.</p>}
+              {a.shopLoss > 0 && <p className="rounded-md bg-[var(--warn-soft)] px-2 py-1 text-xs">보험사가 인정하지 않고 고객도 내지 않는 {won(a.shopLoss)}{josa(won(a.shopLoss), "은")} 공업사 손실(감액)입니다. 연말 공임 기준표 개정 때 봅니다.</p>}
               <p className="text-xs text-[var(--muted)]">금액 출처: {a.from ?? "견적 없음"}. 자기부담금·감가상각·미승인분은 출고 때 고객에게 받습니다(STD-12). 자기부담금 면제 약속은 금지입니다.</p>
             </dl>
           </Card>

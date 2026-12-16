@@ -8,6 +8,7 @@ import { addDailyPhoto, rateMonthly, recordDaily, removeDailyPhoto, setZone, set
 import { FIVE_S } from "@/modules/quality/rules";
 import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 
@@ -45,7 +46,7 @@ export async function monthlyAction(form: FormData) {
   let msg = "";
   try {
     const r = await rateMonthly(await getDb(), user, { ym: s("ym"), zone, scores: FIVE_S.map((f) => (s(f.key) === "" ? NaN : Number(s(f.key)))), remarks: s("remarks") });
-    msg = r.nc ? `${r.total}점 — 기준 미만이라 부적합 ${r.nc.docNo}를 발행했습니다. 구역 담당이 14일 안에 개선합니다` : `${r.total}점으로 평가했습니다`;
+    msg = r.nc ? `${r.total}점 — 기준 미만이라 부적합 ${r.nc.docNo}${josa(r.nc.docNo, "을")} 발행했습니다. 구역 담당이 14일 안에 개선합니다` : `${r.total}점으로 평가했습니다`;
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }

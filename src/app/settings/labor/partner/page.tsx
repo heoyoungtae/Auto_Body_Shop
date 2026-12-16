@@ -20,6 +20,7 @@ import { requireUser } from "../../../_lib/session";
 import { Badge, buttonClass, Card, Empty, ErrorBox, fmtTime, Notice, PageTitle } from "../../../_ui";
 import { addPartnerItemAction, createPartnerTableAction, removePartnerItemAction, importPartnerSheetAction, setPartnerRateAction, setSpotPctAction } from "./actions";
 import { BasisTabs } from "../../_basis-tabs";
+import { josa } from "@/modules/platform/josa";
 
 const w = (n: number | null | undefined) => (n == null ? "—" : `${n.toLocaleString("ko-KR")}원`);
 
@@ -164,7 +165,7 @@ export default async function PartnerRatePage({ searchParams }: { searchParams: 
                                 <form action={removePartnerItemAction} className="ml-2 inline">
                                   <input type="hidden" name="customerId" value={cid} />
                                   <input type="hidden" name="code" value={d.code} />
-                                  <button type="submit" aria-label="빼기" data-tip="빼기" data-confirm={`업체 전용 항목 '${d.name}'을(를) 뺄까요?\n견적의 '기준표에서 고르기'에서 빠집니다. 이미 쓴 견적 줄은 그대로이고, 다시 쓰려면 새로 더해야 합니다.`} className="text-xs text-[var(--danger)]">
+                                  <button type="submit" aria-label="빼기" data-tip="빼기" data-confirm={`업체 전용 항목 '${d.name}'${josa(d.name, "을")} 뺄까요?\n견적의 '기준표에서 고르기'에서 빠집니다. 이미 쓴 견적 줄은 그대로이고, 다시 쓰려면 새로 더해야 합니다.`} className="text-xs text-[var(--danger)]">
                                     ✕
                                   </button>
                                 </form>

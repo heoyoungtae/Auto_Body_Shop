@@ -13,6 +13,7 @@ import { hiddenHrefs, linkHidden } from "@/modules/platform/features";
 import { jdAckStatus, myJobTitles, rulesAckStatus } from "./documents";
 import { JOBS, jobByTitle } from "./job-rules";
 import { SKILLS } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: Role[] };
 
@@ -67,7 +68,7 @@ export async function onboardingOf(db: Db, userId: string): Promise<Onboarding |
   const it = (k: OnboardKey, done: boolean, href: string, detail?: string): OnboardItem => ({ key: k, label: ob[k].label, who: ob[k].who, due: due(k), done, href, detail });
 
   const items: OnboardItem[] = [
-    it("job", !!job, `/staff/${userId}`, job ? job.title : u.job ? `'${u.job}'는 직무기술서에 없는 이름입니다` : undefined),
+    it("job", !!job, `/staff/${userId}`, job ? job.title : u.job ? `'${u.job}'${josa(u.job, "은")} 직무기술서에 없는 이름입니다` : undefined),
     it("role", !!job && roleList.includes(job.role), "/settings/users", job && !roleList.includes(job.role) ? `'${job.title}' 역할이 계정에 없습니다` : undefined),
     it("contract", signed("contract"), `/staff/${userId}/docs/new?kind=contract`),
     it("pledge", signed("pledge_join"), `/staff/${userId}/docs/new?kind=pledge_join`),

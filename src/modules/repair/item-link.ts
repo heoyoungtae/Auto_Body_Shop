@@ -5,6 +5,7 @@
 import { partName } from "./body-map";
 import { circled } from "./damage-text";
 import { PROCESSES, type Process } from "./work-rules";
+import { josa } from "@/modules/platform/josa";
 
 /** 요청 번호 꼬리표: [3] → 요3, [3,5] → 요3·5 */
 export const reqTag = (nos: readonly number[] | null | undefined) => (nos?.length ? `요${[...nos].sort((a, b) => a - b).join("·")}` : "");
@@ -223,11 +224,11 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
     const rootsIn = new Set(x.steps.flatMap((s) => s.lineRoots));
     const dmgIn = new Set(x.lines.filter((l) => rootsIn.has(l.root)).map((l) => l.damageId));
     for (const l of x.lines.filter((y) => y.approved === true && y.damageId))
-      if (!rootsIn.has(l.root) && !dmgIn.has(l.damageId)) issues.push({ at: "work", key: lineView(l).no, msg: `${lineView(l).no} ${l.name}이(가) 공정 칸에 없습니다` });
+      if (!rootsIn.has(l.root) && !dmgIn.has(l.damageId)) issues.push({ at: "work", key: lineView(l).no, msg: `${lineView(l).no} ${l.name}${josa(l.name, "이")} 공정 칸에 없습니다` });
   }
   // 관제 요청 항목은 우리 요청과 짝(대표 2026-12-06)
   const paired = new Set(x.reqs.map((r) => r.rsc).filter(Boolean));
-  for (const it of x.rscItems) if (!paired.has(it.id)) issues.push({ at: "work", key: `관제 ${it.id}`, msg: `관제 요청 항목 '${it.content}'이(가) 우리 요청과 짝이 없습니다` });
+  for (const it of x.rscItems) if (!paired.has(it.id)) issues.push({ at: "work", key: `관제 ${it.id}`, msg: `관제 요청 항목 '${it.content}'${josa(it.content, "이")} 우리 요청과 짝이 없습니다` });
   return { rows, issues };
 }
 

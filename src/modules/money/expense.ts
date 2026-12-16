@@ -59,6 +59,7 @@ import {
   vatProblem,
   type ExpStatus,
 } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class ExpenseError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -416,7 +417,7 @@ export async function createExpense(
       .where(eq(supplier.id, supplierId));
     if (!s) throw new ExpenseError("없는 협력업체입니다");
     if (s.status === "stopped" && !src)
-      throw new ExpenseError(`${s.name}은(는) 거래 중지 업체입니다`);
+      throw new ExpenseError(`${s.name}${josa(s.name, "은")} 거래 중지 업체입니다`);
     payeeName = s.name;
   }
   if (!payeeName)
@@ -445,7 +446,7 @@ export async function createExpense(
     if (prob) throw new ExpenseError(prob);
     const t = ev.target as keyof typeof EVENT_TARGETS;
     if (category !== EVENT_CATEGORY[t])
-      throw new ExpenseError(`${EVENT_TARGETS[t]} 경조사비는 지출 계정 '${EXP_CATEGORIES[EVENT_CATEGORY[t]]}'로 넣습니다`);
+      throw new ExpenseError(`${EVENT_TARGETS[t]} 경조사비는 지출 계정 '${EXP_CATEGORIES[EVENT_CATEGORY[t]]}'${josa(EXP_CATEGORIES[EVENT_CATEGORY[t]], "으로")} 넣습니다`);
     event = { target: t, kind: ev.kind, name: ev.name.trim().slice(0, 60), relation: ev.relation.trim().slice(0, 60), on: ev.on, ...(t === "staff" ? { userId: ev.userId } : {}) };
   }
   if (input.evidenceKind === "event_card") {

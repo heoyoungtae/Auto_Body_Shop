@@ -8,6 +8,7 @@ import { getDb } from "@/db/runtime";
 import { addStepPhoto, assignRest, assignStep, createWorkOrder, finishStep, removeStepPhoto, saveWorkHeader, setManualWorkOrder, startStep, assignGroup, finishGroup, assignCells, claimCells, finishCells, finishRest, startCells, unclaimCells, moveCell, reopenCells, fixDetachCells } from "@/modules/repair/work";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 /** 수리 건에서: 승인 항목으로 작업 지시서 만들기 */
 export async function createWorkOrderAction(form: FormData) {
@@ -64,7 +65,7 @@ export async function workAction(form: FormData) {
       } else if (intent === "start") {
         const r = await startStep(db, user, stepId);
         msg = "공정을 시작했습니다. 끝나면 자주 검사를 확인하고 '공정 끝'을 누르세요";
-        if (r.before.length) msg += ` · 차례 알림: 앞 공정 ${r.before.join(", ")}이(가) 아직 남아 있습니다`;
+        if (r.before.length) msg += ` · 차례 알림: 앞 공정 ${r.before.join(", ")}${josa(r.before.join(", "), "이")} 아직 남아 있습니다`;
         if (r.warnings.length) msg += ` · 설비 확인(공장장에게 알림): ${r.warnings.join(" / ")}`;
       } else if (intent === "claim") {
         const r = await claimCells(db, user, id, form.getAll("cells").map(String));
@@ -80,7 +81,7 @@ export async function workAction(form: FormData) {
       } else if (intent === "startCells") {
         const r = await startCells(db, user, id, form.getAll("cells").map(String));
         msg = `칸 ${r.started}개를 시작했습니다`;
-        if (r.before.length) msg += ` · 차례 알림: ${r.before.join(", ")}이(가) 아직 남아 있습니다(막지 않음)`;
+        if (r.before.length) msg += ` · 차례 알림: ${r.before.join(", ")}${josa(r.before.join(", "), "이")} 아직 남아 있습니다(막지 않음)`;
         if (r.warnings.length) msg += ` · 설비 확인(공장장에게 알림): ${r.warnings.join(" / ")}`;
       } else if (intent === "finishCells") {
         const detail: Record<string, string> = {};

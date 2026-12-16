@@ -1,3 +1,4 @@
+import { josa } from "@/modules/platform/josa";
 // 차종별 세대(코드·생산 연도)와 수리에 영향이 큰 사양. 화면(고르기·연식 점검)과 서버(자동 채움)가 같이 쓴다.
 // 사용자 지시(2026-11-08): 세대는 목록화, 트림은 고정 목록 대신 이 공업사 기록·유료 조회로 추천.
 // 연도는 국내 출시 기준의 대략값이다(연식·등록 시기에 따라 앞뒤 1년 차이가 날 수 있음). 부분변경은 같은 세대로 본다.
@@ -115,7 +116,7 @@ export function yearMismatch(model: string | null | undefined, gen: string | nul
   if (!gen || !year) return null;
   const x = generationsOf(model).find((y) => y.code === gen);
   if (!x) return null;
-  if (year < x.from - 1 || year > (x.to ?? 9999) + 1) return `${gen}은(는) ${x.to ? `${x.from}~${x.to}년` : `${x.from}년 이후`} 차입니다. 연식 ${year}이(가) 맞는지 확인하세요`;
+  if (year < x.from - 1 || year > (x.to ?? 9999) + 1) return `${gen}${josa(gen, "은")} ${x.to ? `${x.from}~${x.to}년` : `${x.from}년 이후`} 차입니다. 연식 ${year}${josa(year, "이")} 맞는지 확인하세요`;
   return null;
 }
 

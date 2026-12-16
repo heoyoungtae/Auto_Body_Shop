@@ -10,6 +10,7 @@ import { Shell } from "../_input";
 import { carOf, type CarLook, isView, kindFit, kindWhy, partLabel } from "@/modules/repair/body-map";
 import { circled, parseDamageText, renumberText, textFromZones, type Zone, type ZoneKind, zoneNumbers, zonesFromText } from "@/modules/repair/damage-text";
 import { CarMap, PinIcon, type PinShape } from "../repairs/car-map";
+import { josa } from "@/modules/platform/josa";
 
 /** 기호 → 상담의 손상 유형 이름(DAMAGE_TYPES) */
 // 표시: 글 줄과 같은 번호(①②), 색과 모양은 손상 종류(색을 못 구분해도 모양으로)
@@ -162,7 +163,7 @@ export function ConsultZones({ initial, cars = {}, car: car0 }: { initial: { par
         const k = TYPE_KIND[box.value];
         if (k) {
           setKind(k);
-          setNote(`그림에서 누르면 '${KINDS[k].label}'으로 찍힙니다`);
+          setNote(`그림에서 누르면 '${KINDS[k].label}'${josa(KINDS[k].label, "으로")} 찍힙니다`);
         }
         return;
       }
@@ -218,7 +219,7 @@ export function ConsultZones({ initial, cars = {}, car: car0 }: { initial: { par
       setNote(kindWhy(kind));
       return;
     }
-    setNote(k !== kind ? `${partLabel(part)}은(는) 바퀴라서 '${KINDS[k].label}'으로 찍었습니다` : "");
+    setNote(k !== kind ? `${partLabel(part)}${josa(partLabel(part), "은")} 바퀴라서 '${KINDS[k].label}'${josa(KINDS[k].label, "으로")} 찍었습니다` : "");
     apply([...zones, { part, view, cell, kind: k }]);
   };
 
@@ -241,7 +242,7 @@ export function ConsultZones({ initial, cars = {}, car: car0 }: { initial: { par
             aria-checked={kind === k}
             onClick={() => {
               setKind(k);
-              setNote(k === "W" ? "휠 긁힘은 바퀴(휠)에만 찍을 수 있어 다른 곳은 흐리게 보입니다" : k === "D" || k === "R" ? `${KINDS[k].label}은 유리·램프에는 찍을 수 없습니다` : "");
+              setNote(k === "W" ? "휠 긁힘은 바퀴(휠)에만 찍을 수 있어 다른 곳은 흐리게 보입니다" : k === "D" || k === "R" ? `${KINDS[k].label}${josa(KINDS[k].label, "은")} 유리·램프에는 찍을 수 없습니다` : "");
             }}
             className={`flex min-h-9 items-center gap-1 rounded-md border px-2 text-sm ${kind === k ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold" : "border-[var(--line)]"}`}
           >

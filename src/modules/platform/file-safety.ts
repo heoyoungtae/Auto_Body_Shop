@@ -6,6 +6,7 @@
 // 외부 라이브러리 없이 파일 구조만 읽는다.
 import { inflateSync } from "node:zlib";
 import { UserError } from "./errors";
+import { josa } from "@/modules/platform/josa";
 
 export const MAX_PIXELS = 50_000_000;
 
@@ -248,7 +249,7 @@ export function checkPdf(b: Uint8Array) {
   const r = pdfRisk(b);
   if (r)
     throw new FileSafetyError(
-      `이 PDF 안에 ${r}이(가) 들어 있어 받지 않습니다. PDF를 열어 '인쇄 › PDF로 저장'으로 새로 만들어 올려 주세요`,
+      `이 PDF 안에 ${r}${josa(r, "이")} 들어 있어 받지 않습니다. PDF를 열어 '인쇄 › PDF로 저장'으로 새로 만들어 올려 주세요`,
     );
 }
 

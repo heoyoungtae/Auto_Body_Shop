@@ -30,6 +30,7 @@ import {
   suggestScores,
   type SupplierDoc,
 } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class SupplierError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -182,10 +183,10 @@ export async function stopSupplier(db: Db, actor: Actor, id: string, stop: boole
 export async function usableSupplier(db: Db, id: string, emergency: boolean, today: string) {
   const s = await supRow(db, id);
   if (s.status === "registered") return s;
-  if (s.status === "stopped") throw new SupplierError(`${s.name}은(는) 거래 중지된 업체입니다`);
-  if (s.status === "rejected") throw new SupplierError(`${s.name}은(는) 등록하지 않기로 한 업체입니다`);
-  if (s.emergencyOn) throw new SupplierError(`${s.name}은(는) 미등록 업체로 이미 한 번 긴급 사용했습니다(${s.emergencyOn}). 등록 평가를 마쳐야 다시 씁니다`);
-  if (!emergency) throw new SupplierError(`${s.name}은(는) 아직 등록 전입니다. 급하면 '긴급 사용(1회)'을 고르세요`);
+  if (s.status === "stopped") throw new SupplierError(`${s.name}${josa(s.name, "은")} 거래 중지된 업체입니다`);
+  if (s.status === "rejected") throw new SupplierError(`${s.name}${josa(s.name, "은")} 등록하지 않기로 한 업체입니다`);
+  if (s.emergencyOn) throw new SupplierError(`${s.name}${josa(s.name, "은")} 미등록 업체로 이미 한 번 긴급 사용했습니다(${s.emergencyOn}). 등록 평가를 마쳐야 다시 씁니다`);
+  if (!emergency) throw new SupplierError(`${s.name}${josa(s.name, "은")} 아직 등록 전입니다. 급하면 '긴급 사용(1회)'을 고르세요`);
   return s;
 }
 

@@ -7,6 +7,7 @@ import { cancelBill, createBill, recordBillPayment, setBillInvoice, setBillSent 
 import { seoulDate } from "@/modules/platform/time";
 import { saveTradeHead, saveTradeWork } from "@/modules/money/trade-statement";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -146,7 +147,7 @@ export async function deferLineAction(form: FormData) {
       msg = "넘긴 차를 출고일 청구 기간으로 되돌렸습니다";
     } else {
       const r = await deferBillLine(db, user, customerId, str(form, "st"), str(form, "reason"));
-      msg = `${r.plateNo}을(를) 다음 청구 기간(${r.on}부터)으로 넘겼습니다`;
+      msg = `${r.plateNo}${josa(r.plateNo, "을")} 다음 청구 기간(${r.on}부터)으로 넘겼습니다`;
     }
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
@@ -163,7 +164,7 @@ export async function tradeDocSentAction(form: FormData) {
   try {
     const { markTradeDocSent } = await import("@/modules/money/trade-doc-confirm");
     const r = await markTradeDocSent(await getDb(), user, docId);
-    msg = `${r.no}를 ${r.on}에 업체에 준 것으로 적었습니다`;
+    msg = `${r.no}${josa(r.no, "을")} ${r.on}에 업체에 준 것으로 적었습니다`;
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
@@ -182,7 +183,7 @@ export async function confirmRequestAction(form: FormData) {
     const db = await getDb();
     if (str(form, "via") === "sms") {
       const r = await sendConfirmRequest(db, user, kind, docId, str(form, "to"), Number(str(form, "total")) || 0);
-      to = noticeUrl(back, `${r.no} 확인 요청을 ${r.channel}로 보냈습니다`);
+      to = noticeUrl(back, `${r.no} 확인 요청을 ${r.channel}${josa(r.channel, "으로")} 보냈습니다`);
     } else {
       const r = await makeConfirmLink(db, user, kind, docId);
       // 링크는 이 화면에 한 번만 보여 준다(주소에 담아 넘김). 카카오톡 등에 붙여 보내면 된다

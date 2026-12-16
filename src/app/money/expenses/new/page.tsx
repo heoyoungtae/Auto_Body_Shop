@@ -39,6 +39,7 @@ import { FX_CATEGORIES } from "@/modules/purchase/rules";
 import { freshenSupplierNts, ntsBad, ntsLabel, ntsOfSuppliers, ntsWarning } from "@/modules/purchase/supplier-nts";
 import { NtsWarn } from "../../../suppliers/nts-warn";
 import { EQ_KINDS } from "@/modules/equipment/rules";
+import { josa } from "@/modules/platform/josa";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const opts = (o: Record<string, string>) =>
@@ -315,7 +316,7 @@ export default async function NewExpensePage({
           {src && (
             <p className="text-xs text-[var(--muted)] md:col-span-2">
               {src.kind === "settle"
-                ? `공급가 + 부가세는 고른 외상 합계 ${won(src.totalWon)}와 같아야 합니다(세금계산서 금액과 대조).`
+                ? `공급가 + 부가세는 고른 외상 합계 ${won(src.totalWon)}${josa(won(src.totalWon), "과")} 같아야 합니다(세금계산서 금액과 대조).`
                 : `이 전표의 남은 금액 ${won(remain)}(근거 ${won(src.totalWon)}, 이미 결의 ${won(src.usedWon)})을 넘을 수 없습니다.`}
             </p>
           )}
@@ -364,7 +365,7 @@ export default async function NewExpensePage({
             <EvidenceFiles />
           </div>
           <p className="text-xs text-[var(--muted)] md:col-span-2">
-            {won(pol["tax.simple_receipt_max"])}이 넘는데 간이영수증만 있으면 적격 증빙이
+            {won(pol["tax.simple_receipt_max"])}{josa(won(pol["tax.simple_receipt_max"]), "이")} 넘는데 간이영수증만 있으면 적격 증빙이
             아니어서 가산세(2%) 대상입니다. 증빙을 아직 못 받았으면 &apos;아직
             못 받음&apos;으로 올리고, 받으면 붙여야 지급됩니다. 업체 계좌 이체는
             전화로 확인한 계좌로만 보냅니다.

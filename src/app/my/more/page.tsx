@@ -13,6 +13,7 @@ import { requireMy } from "../_session";
 import { KakaoHint } from "./kakao-hint";
 import { AppCard } from "./app-card";
 import { vapidKeys } from "@/modules/carbook/push";
+import { josa } from "@/modules/platform/josa";
 
 export default async function MyMorePage({ searchParams }: { searchParams: Promise<{ error?: string; sold?: string; prefs?: string; withdrawn?: string }> }) {
   const q = await searchParams;
@@ -21,7 +22,7 @@ export default async function MyMorePage({ searchParams }: { searchParams: Promi
   const [shop, h, prefs, consent, vapid] = await Promise.all([shopCard(db), myHome(db, s), myPrefs(db, s), consentState(db, s.customerId), vapidKeys(db)]);
   return (
     <div className="space-y-4 pt-2">
-      <PageTitle help="my.more" sub={s.phoneMasked ? `${s.phoneMasked}로 들어옴` : undefined}>
+      <PageTitle help="my.more" sub={s.phoneMasked ? `${s.phoneMasked}${josa(s.phoneMasked, "으로")} 들어옴` : undefined}>
         더보기
       </PageTitle>
       <ErrorBox message={q.error} />

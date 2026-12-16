@@ -20,6 +20,7 @@ import { isPackUnit, isStockKind, type SupplierKind, isTrackMode, isVatMode, rec
 import { loadPolicy } from "@/modules/platform/policy";
 import { lastVatMode, saveItem } from "./stock";
 import { createSupplier } from "./supplier";
+import { josa } from "@/modules/platform/josa";
 
 export class QuoteError extends UserError {}
 type Actor = { id: string; roles: Role[]; branchId?: string };
@@ -88,7 +89,7 @@ export async function readQuote(db: Db, actor: Actor, input: ReadInput, now = ne
       const k = l.kind ?? guessKind(l.supName);
       return k === "paint" ? "paint" : k === "part" ? "parts" : "consumable";
     }))];
-    const memo = [r.ceo && `대표자 ${r.ceo}`, r.address && `주소 ${r.address}`, `견적서 ${docNo}을(를) 올릴 때 후보로 자동 등록`].filter(Boolean).join(" · ");
+    const memo = [r.ceo && `대표자 ${r.ceo}`, r.address && `주소 ${r.address}`, `견적서 ${docNo}${josa(docNo, "을")} 올릴 때 후보로 자동 등록`].filter(Boolean).join(" · ");
     try {
       supplierId = await createSupplier(db, actor, { name: r.supplierName, bizNo: r.bizNos[0], kinds, items: r.lines.slice(0, 5).map((l) => l.supName).join(", ") + (r.lines.length > 5 ? ` 외 ${r.lines.length - 5}개` : ""), contactName: r.contactName ?? "", phone: r.phone ?? "", email: "", leadDays: null, returnTerms: "", docs: [], note: memo }, now);
       newSupplier = true;
@@ -239,7 +240,7 @@ export async function commitQuote(db: Db, actor: Actor, id: string, input: Commi
   if (!input.supplierId) throw new QuoteError("견적 업체를 골라 주세요. 찾아도 없으면 '새 매입처 등록'으로 등록합니다");
   const [sup] = await db.select({ id: supplier.id, name: supplier.name, status: supplier.status }).from(supplier).where(eq(supplier.id, input.supplierId));
   if (!sup) throw new QuoteError("업체를 찾을 수 없습니다");
-  if (sup.status === "stopped" || sup.status === "rejected") throw new QuoteError(`${sup.name}은(는) 거래하지 않는 업체입니다`);
+  if (sup.status === "stopped" || sup.status === "rejected") throw new QuoteError(`${sup.name}${josa(sup.name, "은")} 거래하지 않는 업체입니다`);
   if (!DATE.test(input.quotedOn)) throw new QuoteError("견적일을 적어 주세요");
   if (input.validUntil && (!DATE.test(input.validUntil) || input.validUntil < input.quotedOn)) throw new QuoteError("유효기간은 견적일 뒤 날짜입니다");
   const vatMode: VatMode = isVatMode(input.vatMode) ? input.vatMode : "excluded";
@@ -258,7 +259,7 @@ export async function commitQuote(db: Db, actor: Actor, id: string, input: Commi
     if (r.action === "update") {
       const it = existing.get(r.itemId ?? "");
       if (!it) throw new QuoteError(`${at}: 단가를 갱신할 우리 품목을 골라 주세요`);
-      if (!it.active) throw new QuoteError(`${at}: ${it.name}은(는) 사용 중지 품목입니다`);
+      if (!it.active) throw new QuoteError(`${at}: ${it.name}${josa(it.name, "은")} 사용 중지 품목입니다`);
       if (used.has(it.id)) throw new QuoteError(`${at}: ${used.get(it.id)! + 1}번째 줄과 같은 품목(${it.name})을 골랐습니다. 하나는 건너뛰세요`);
       used.set(it.id, r.idx);
     } else {

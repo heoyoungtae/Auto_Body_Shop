@@ -7,6 +7,7 @@
 // 이 파일은 계산만 한다(저장은 floor-store.ts).
 import type { Role } from "@/modules/auth/roles";
 import type { SheetRow } from "./shop-sheet";
+import { josa } from "@/modules/platform/josa";
 
 export const FLOOR_COLS = 64;
 export const FLOOR_ROWS_MAX = 40;
@@ -157,7 +158,7 @@ export function cleanPlan(raw: unknown): FloorPlan {
     const x = (q ?? {}) as Partial<Zone>;
     const name = String(x.name ?? "").trim().slice(0, 30);
     if (!name) throw new Error(`${i + 1}번째 구역 이름을 적어 주세요`);
-    if (names.has(name)) throw new Error(`구역 이름 '${name}'이 두 번 있습니다`);
+    if (names.has(name)) throw new Error(`구역 이름 '${name}'${josa(name, "이")} 두 번 있습니다`);
     names.add(name);
     let id = String(x.id ?? "").replace(/[^\w-]/g, "").slice(0, 30) || `z${i + 1}`;
     while (seen.has(id)) id = `${id}x`;
@@ -209,7 +210,7 @@ export function cleanPlan(raw: unknown): FloorPlan {
 export function topic(w: string) {
   const c = w.charCodeAt(w.length - 1);
   if (c >= 0xac00 && c <= 0xd7a3) return `${w}${(c - 0xac00) % 28 ? "은" : "는"}`;
-  return `${w}는`;
+  return `${w}${josa(w, "은")}`;
 }
 
 const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();

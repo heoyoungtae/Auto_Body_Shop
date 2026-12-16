@@ -21,6 +21,7 @@ import { draftFromEstimate } from "@/modules/purchase/order";
 import { EstimateError, getEstimate } from "./estimate";
 import { autoWorkOrder, rebaseWorkOrder } from "./work";
 import { APPROVAL_METHOD, approvalGroups, approvalOutcome, isPartnerChannel, PARTNER_CHANNELS, totals, type ApprovalMethod } from "./estimate-rules";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: Role[] };
 const WRITERS: Role[] = rolesFor("estimate.write");
@@ -32,7 +33,7 @@ function mustWrite(actor: Actor) {
 
 /** 승인을 받을 수 있는 견적인지: 발급했고, 아직 답이 없고, 유효기간 안 */
 function mustAwait(e: { status: string; docNo: string; validUntil: string | null }, today: string) {
-  if (e.status === "accepted" || e.status === "partial" || e.status === "declined") throw new EstimateError(`${e.docNo}는 이미 고객 답을 받았습니다`);
+  if (e.status === "accepted" || e.status === "partial" || e.status === "declined") throw new EstimateError(`${e.docNo}${josa(e.docNo, "은")} 이미 고객 답을 받았습니다`);
   if (e.status !== "sent") throw new EstimateError("법정 견적서를 발급한 뒤에 고객 승인을 받습니다");
   if (e.validUntil && e.validUntil < today) throw new EstimateError(`유효기간(${e.validUntil})이 지난 견적입니다. 새 차수로 다시 견적해 발급하세요`);
 }
@@ -162,7 +163,7 @@ export async function approveByLink(db: Db, token: string, input: { groups: stri
   if (!input.agree) throw new EstimateError("내용을 확인했다는 칸에 체크해 주세요");
   const [c] = await db.select({ masked: customer.phoneMasked }).from(customer).where(eq(customer.id, e.customer.id));
   const sig = await storeSignature(e.docNo, input.signaturePng);
-  const ref = [`문자 링크(${c?.masked ?? "등록된 휴대폰"}로 보냄)`, e.approvalSentAt ? `보낸 때 ${koDateTime(e.approvalSentAt)}` : null, meta.ip ? `IP ${meta.ip}` : null].filter(Boolean).join(" · ");
+  const ref = [`문자 링크(${c?.masked ?? "등록된 휴대폰"}${josa(c?.masked ?? "등록된 휴대폰", "으로")} 보냄)`, e.approvalSentAt ? `보낸 때 ${koDateTime(e.approvalSentAt)}` : null, meta.ip ? `IP ${meta.ip}` : null].filter(Boolean).join(" · ");
   return apply(db, e.id, input.groups, { method: "link", approverName: input.name, ref, signature: sig, recordedBy: null }, now);
 }
 
@@ -208,11 +209,11 @@ export type PartnerInput = { name: string; channel: string; note: string };
 async function partnerRecord(db: Db, actor: Actor, e: Awaited<ReturnType<typeof getEstimate>>, input: PartnerInput, now: Date): Promise<Record_> {
   mustWrite(actor);
   if (!(await partnerApproveOn(db, now))) throw new EstimateError("설정 › 간소화 '업체 고객 담당자 승인 기록'이 꺼져 있습니다");
-  if (e.customer.kind !== "business") throw new EstimateError(`${e.docNo}는 업체 고객 견적이 아닙니다. 개인 고객은 링크나 매장 서명으로 승인받습니다`);
+  if (e.customer.kind !== "business") throw new EstimateError(`${e.docNo}${josa(e.docNo, "은")} 업체 고객 견적이 아닙니다. 개인 고객은 링크나 매장 서명으로 승인받습니다`);
   if (!isPartnerChannel(input.channel)) throw new EstimateError("승인을 받은 곳(그쪽 앱·전화·카톡)을 골라 주세요");
   const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
   const note = input.note.trim().slice(0, 200);
-  const ref = [`${PARTNER_CHANNELS[input.channel]}로 받음`, `기록한 직원 ${u?.name ?? ""}`, note || null].filter(Boolean).join(" · ");
+  const ref = [`${PARTNER_CHANNELS[input.channel]}${josa(PARTNER_CHANNELS[input.channel], "으로")} 받음`, `기록한 직원 ${u?.name ?? ""}`, note || null].filter(Boolean).join(" · ");
   return { method: "partner", approverName: input.name, ref, signature: null, recordedBy: actor.id };
 }
 

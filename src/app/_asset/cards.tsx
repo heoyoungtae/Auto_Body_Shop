@@ -14,6 +14,7 @@ import { Badge, buttonClass, Card } from "../_ui";
 import { ShowWhen } from "../consults/show-when";
 import { EvidenceFiles } from "../money/evidence-files";
 import { assetAction } from "./actions";
+import { josa } from "@/modules/platform/josa";
 
 type User = { id: string; roles: Role[] };
 type Opt = { id: string; name: string };
@@ -239,7 +240,7 @@ export async function RepairsCard({ db, a, user, failureId }: { db: Db; a: Asset
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-[var(--muted)]">수리 기록이 없습니다. 설비 수리·유지 지출 결의에서 이 {a.kind === "fixture" ? "비품" : "설비"}를 고르면 자동으로 남습니다.</p>
+          <p className="text-sm text-[var(--muted)]">수리 기록이 없습니다. 설비 수리·유지 지출 결의에서 이 {a.kind === "fixture" ? "비품" : "설비"}{josa(a.kind === "fixture" ? "비품" : "설비", "을")} 고르면 자동으로 남습니다.</p>
         )}
       </div>
       {may && a.status !== "disposed" && (

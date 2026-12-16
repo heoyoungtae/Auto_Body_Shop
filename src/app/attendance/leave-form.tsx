@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import type { ShopCalendar } from "@/modules/platform/business-days";
 import { businessDaysBetween, hoursBetween, isLeaveKind, LEAVE_KINDS, TIME_OPTIONS, WEEKLY_OVERTIME_MAX } from "@/modules/staff/leave-rules";
 import { DateField, SelectField, TextAreaField } from "../_input";
+import { josa } from "@/modules/platform/josa";
 
 const KIND_OPTIONS = Object.entries(LEAVE_KINDS).map(([value, k]) => ({ value, label: `${k.label} — ${k.hint}` }));
 
@@ -30,7 +31,7 @@ export function LeaveFields({ cal, today, remain, overtimeCap }: { cal: ShopCale
       const h = hoursBetween(vals.fromTime, vals.toTime);
       preview = { text: h ? `${h}시간` : "", warn: h == null ? "끝 시각이 시작보다 뒤여야 합니다" : kind === "overtime" && overtimeCap && h > WEEKLY_OVERTIME_MAX ? `주 ${WEEKLY_OVERTIME_MAX}시간을 넘습니다` : undefined };
     }
-    if (k.ahead && vals.fromDate < today) preview = { text: preview?.text ?? "", warn: `${k.label}는 미리 신청합니다. 지난 날짜는 저장되지 않습니다` };
+    if (k.ahead && vals.fromDate < today) preview = { text: preview?.text ?? "", warn: `${k.label}${josa(k.label, "은")} 미리 신청합니다. 지난 날짜는 저장되지 않습니다` };
   }
 
   return (

@@ -12,6 +12,7 @@ import { partLabel } from "@/modules/repair/body-map";
 import { isPartCode, type PartCode } from "@/modules/repair/estimate-rules";
 import { recordPrice } from "./price";
 import { isVatMode, splitVat, type VatMode } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class CarPartError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -179,7 +180,7 @@ export async function quickPart(db: Db | Tx, actorId: string | null, input: Quic
   if (input.supplierId) {
     const [sp] = await db.select({ status: supplier.status, name: supplier.name }).from(supplier).where(eq(supplier.id, input.supplierId));
     if (!sp) throw new CarPartError("거래처를 찾을 수 없습니다");
-    if (sp.status === "stopped" || sp.status === "rejected") throw new CarPartError(`${sp.name}은(는) 거래하지 않는 업체입니다. 다른 거래처를 고르세요`);
+    if (sp.status === "stopped" || sp.status === "rejected") throw new CarPartError(`${sp.name}${josa(sp.name, "은")} 거래하지 않는 업체입니다. 다른 거래처를 고르세요`);
   }
   const stockKind = input.kind ?? null;
   const scope: FitScope = stockKind || input.universal || !input.car || (!input.car.model && !input.car.maker) ? "universal" : "dedicated";

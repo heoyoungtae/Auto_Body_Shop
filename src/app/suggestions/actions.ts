@@ -8,6 +8,7 @@ import { addSuggestionPhoto, completeSuggestion, decideSuggestion, removeSuggest
 import { SG_DECISIONS, type SgDecision } from "@/modules/equipment/rules";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 const input = (form: FormData): SuggestionInput => {
@@ -26,7 +27,7 @@ export async function submitSuggestionAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl("/suggestions/new", userMessage(e)));
   }
-  redirect(noticeUrl(`/suggestions/${r.id}`, r.redTag ? `${r.docNo}로 올렸습니다. 물건에 빨간 딱지를 붙이고 사진을 아래에 올리세요. ${r.replyDue}까지 보류한 뒤 공장장이 처분을 정합니다` : `${r.docNo}로 제안했습니다. 사진이 있으면 아래에 올리세요. 공장장이 ${r.replyDue}까지 회신합니다`));
+  redirect(noticeUrl(`/suggestions/${r.id}`, r.redTag ? `${r.docNo}${josa(r.docNo, "으로")} 올렸습니다. 물건에 빨간 딱지를 붙이고 사진을 아래에 올리세요. ${r.replyDue}까지 보류한 뒤 공장장이 처분을 정합니다` : `${r.docNo}${josa(r.docNo, "으로")} 제안했습니다. 사진이 있으면 아래에 올리세요. 공장장이 ${r.replyDue}까지 회신합니다`));
 }
 
 export async function suggestionAction(form: FormData) {
@@ -41,7 +42,7 @@ export async function suggestionAction(form: FormData) {
     if (intent === "update") await updateSuggestion(db, user, id, input(form));
     else if (intent === "decide") {
       await decideSuggestion(db, user, id, { decision: s("decision"), reply: s("reply") });
-      msg = `${SG_DECISIONS[s("decision") as SgDecision]}으로 회신했습니다. 제안자에게 알림이 갑니다`;
+      msg = `${SG_DECISIONS[s("decision") as SgDecision]}${josa(SG_DECISIONS[s("decision") as SgDecision], "으로")} 회신했습니다. 제안자에게 알림이 갑니다`;
     } else if (intent === "done") {
       await completeSuggestion(db, user, id, { doneNote: s("doneNote"), effectNote: s("effectNote"), revisionRef: s("revisionRef") });
       msg = "실행·효과 확인을 기록했습니다";

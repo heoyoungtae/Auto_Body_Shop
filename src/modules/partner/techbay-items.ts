@@ -8,6 +8,7 @@
 import { type BodyType, kindFit, partLabel, sideCell, viewsOf, type View } from "@/modules/repair/body-map";
 import { circled, kindIn, partsIn, ruleRe, sideOf, ZONE_KIND_LABEL, type Zone, type ZoneKind } from "@/modules/repair/damage-text";
 import { compileRules, type CompiledRules, DEFAULT_RULES, type ReqMethod, type RuleOverrides, SUB_HOME } from "./techbay-rule-set";
+import { josa } from "@/modules/platform/josa";
 export { METHOD_WORDS, SUB_WORDS, type ReqMethod, type RuleOverrides } from "./techbay-rule-set";
 export { SUB_HOME };
 
@@ -157,7 +158,7 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
   }
   // 방법을 못 읽으면 진단 기준표 제안(손상 종류 → 판금·도장 등)으로 채우지 않고 직원이 고르게 한다
   if (!method && items.length) issues.push(noMethodWhy(req.tail));
-  if (method && NOT_OURS.includes(method)) issues.push(`${REQ_METHOD_LABEL[method]}은(는) 우리가 하지 않는 작업입니다. 판금·도장으로 받을지, 하지 않고 기타 요구로 둘지 골라 주세요`);
+  if (method && NOT_OURS.includes(method)) issues.push(`${REQ_METHOD_LABEL[method]}${josa(REQ_METHOD_LABEL[method], "은")} 우리가 하지 않는 작업입니다. 판금·도장으로 받을지, 하지 않고 기타 요구로 둘지 골라 주세요`);
   const uniq = [...new Set(issues)];
   const status: LineStatus = !items.length && !ask.side && !ask.fr ? "none" : uniq.length ? "check" : "ok";
   if (status === "none" && !uniq.length) uniq.push("부위 이름을 찾지 못했습니다");
@@ -222,7 +223,7 @@ export function resolveCheck(items: { type: string; content: string }[], decisio
     const rest = p.issues.filter((x) => !/우리가 하지 않는 작업/.test(x) && !(picked && x.startsWith(NO_METHOD)));
     if (!p.items.length) open.push({ no, why: rest[0] ?? "부위 이름을 찾지 못했습니다" });
     else if (rest.length) open.push({ no, why: rest[0] });
-    else if (notOurs && !d.asPartial) open.push({ no, why: `${REQ_METHOD_LABEL[p.method!]}은(는) 하지 않는 작업입니다. 판금·도장으로 받거나 기타 요구로 두세요` });
+    else if (notOurs && !d.asPartial) open.push({ no, why: `${REQ_METHOD_LABEL[p.method!]}${josa(REQ_METHOD_LABEL[p.method!], "은")} 하지 않는 작업입니다. 판금·도장으로 받거나 기타 요구로 두세요` });
     const method = notOurs ? (d.asPartial ? "partial" : null) : picked ?? (p.method as OurMethod | null);
     lines.push({ no, type: p.type, text: p.text, read: p.read, skip: false, method, items: p.items });
   });

@@ -28,6 +28,7 @@ import { carOfRo, estimatePart, freeStock, isPartSource, positionsOf, quickPart,
 import { isVatMode, splitVat } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
 import { loadDetachRules } from "./detach-rules";
+import { josa } from "@/modules/platform/josa";
 
 /** 견적 자동 줄 설정값(같이 넣는 작업 규칙·좌우 램프 한 값·계산 비율) */
 /** 견적 자동 규칙 인자. model = 그 차 차종 이름(규칙의 차종 낱말 조건, 대표 2026-12-16 "포터만") */
@@ -169,7 +170,7 @@ function mustWrite(actor: Actor) {
 }
 
 function mustDraft(e: { status: string; docNo: string }) {
-  if (e.status !== "draft") throw new EstimateError(`${e.docNo}는 ${e.status === "review" ? "검토 중" : "검토가 끝난"} 견적이라 바로 고칠 수 없습니다. 견적 화면의 '견적 고치기'를 누르세요`);
+  if (e.status !== "draft") throw new EstimateError(`${e.docNo}${josa(e.docNo, "은")} ${e.status === "review" ? "검토 중" : "검토가 끝난"} 견적이라 바로 고칠 수 없습니다. 견적 화면의 '견적 고치기'를 누르세요`);
 }
 
 /** 진단에서 견적 만들기. 이미 쓰는 중인 견적이 있으면 그것을 돌려준다 */
@@ -305,7 +306,7 @@ export async function saveLine(db: Db, actor: Actor, estimateId: string, input: 
   if (supplierId) {
     const [sp] = await db.select({ name: supplier.name, status: supplier.status }).from(supplier).where(eq(supplier.id, supplierId));
     if (!sp) throw new EstimateError("주문 업체를 찾을 수 없습니다");
-    if (sp.status === "stopped" || sp.status === "rejected") throw new EstimateError(`${sp.name}은(는) 거래할 수 없는 업체입니다. 다른 업체를 고르세요`);
+    if (sp.status === "stopped" || sp.status === "rejected") throw new EstimateError(`${sp.name}${josa(sp.name, "은")} 거래할 수 없는 업체입니다. 다른 업체를 고르세요`);
   }
   // 재고가 모자라 자동 발주가 들어갈 줄은 주문 업체 필수(대표 2026-12-08, 정책값 estimate.order_supplier_required). 화면에서 업체 칸을 보낸 경우만 본다(AOS·부품 줄로 바꾸기 등은 발주 때 공장장이 고름)
   if (isPart && item && supplierId !== undefined && !supplierId && (await loadPolicy(db, seoulDate(now)))["estimate.order_supplier_required"] === 1) {
@@ -469,7 +470,7 @@ export async function addNewPartLine(db: Db, actor: Actor, estimateId: string, p
 }
 
 async function notifyNewPart(db: Db, label: string, docNo: string) {
-  const title = `새 부위 '${label}'가 견적 ${docNo}에 쓰였습니다. 설정 › 차 부위에서 세부 부위로 올리거나 합쳐 주세요`;
+  const title = `새 부위 '${label}'${josa(label, "이")} 견적 ${docNo}에 쓰였습니다. 설정 › 차 부위에서 세부 부위로 올리거나 합쳐 주세요`;
   const key = `new-part-${label}`;
   for (const role of ["owner", "plant_manager"] as const) await notifyRole(db, role, title, key, "/settings/body-parts#new-parts");
 }
@@ -504,7 +505,7 @@ export async function setSheetGrade(db: Db, actor: Actor, estimateId: string, li
   if (!g) throw new EstimateError("판금 단계는 테크베이 견적에서만 씁니다");
   if (!isGradeKey(grade)) throw new EstimateError("판금 단계를 골라 주세요");
   const tier = tierOf(g, grade)!;
-  if (tier.maxWon != null && won != null && (won < tier.won || won > tier.maxWon)) throw new EstimateError(`${tier.name}은(는) ${tier.won.toLocaleString("ko-KR")}~${tier.maxWon.toLocaleString("ko-KR")}원 사이로 적어 주세요`);
+  if (tier.maxWon != null && won != null && (won < tier.won || won > tier.maxWon)) throw new EstimateError(`${tier.name}${josa(tier.name, "은")} ${tier.won.toLocaleString("ko-KR")}~${tier.maxWon.toLocaleString("ko-KR")}원 사이로 적어 주세요`);
   const [d] = await db.select().from(roDamage).where(eq(roDamage.id, l.damageId));
   if (!d) throw new EstimateError("판금 줄의 진단 번호를 찾을 수 없습니다");
   const sheetWon = tier.maxWon != null ? won : null;
@@ -535,7 +536,7 @@ export async function submitEstimate(db: Db, actor: Actor, id: string, now = new
   mustDraft(e);
   const b = await revisionBase(db, e);
   if (b && (b.status === "accepted" || b.status === "partial") && (await sameAsBase(db, e, b)))
-    throw new EstimateError(`${e.docNo}는 고객이 승인한 ${b.docNo}(${b.rev}차)와 달라진 것이 없습니다. 고칠 것이 없으면 '고치기 취소'를 누르세요(${b.rev}차대로 작업)`);
+    throw new EstimateError(`${e.docNo}${josa(e.docNo, "은")} 고객이 승인한 ${b.docNo}(${b.rev}차)와 달라진 것이 없습니다. 고칠 것이 없으면 '고치기 취소'를 누르세요(${b.rev}차대로 작업)`);
   const g = await getEstimate(db, id);
   const dmg = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, e.repairOrderId));
   // 부품 같은 공임 줄(line-kind)은 알림만 하고 막지 않는다(대표 2026-12-04 "입력 도움은 도움이지 작업진행을 막아서는 안된다")
@@ -575,7 +576,7 @@ export async function reviewEstimate(db: Db, actor: Actor, id: string, ok: boole
   const e = await estRow(db, id);
   if (e.status !== "review") throw new EstimateError("검토 요청된 견적이 아닙니다");
   const role = await resolveApprover(db, "estimate", e.totalWon, e.createdBy ? await rolesOf(db, e.createdBy) : [], seoulDate(now));
-  if (!actor.roles.includes(role) && !actor.roles.includes("owner")) throw new EstimateError(`이 견적(${e.totalWon.toLocaleString("ko-KR")}원)은 ${ROLE_LABEL[role]}이(가) 검토합니다(전결 규정)`);
+  if (!actor.roles.includes(role) && !actor.roles.includes("owner")) throw new EstimateError(`이 견적(${e.totalWon.toLocaleString("ko-KR")}원)은 ${ROLE_LABEL[role]}${josa(ROLE_LABEL[role], "이")} 검토합니다(전결 규정)`);
   if (!ok && !note.trim()) throw new EstimateError("되돌리는 이유를 적어 주세요");
   await db.update(estimate).set({ status: ok ? "approved" : "draft", reviewedBy: ok ? actor.id : null, reviewedAt: ok ? now : null, note: ok ? e.note : [e.note, `검토 의견: ${note.trim()}`].filter(Boolean).join("\n"), updatedAt: now }).where(eq(estimate.id, id));
   await writeAudit(db, { actorId: actor.id, action: ok ? "estimate.approve" : "estimate.return", entityType: "estimate", entityId: e.docNo, after: { note: note.trim() || null } });
@@ -591,7 +592,7 @@ export async function issueEstimate(db: Db, actor: Actor, id: string, now = new 
   const [ro] = await db.select({ b: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
   const shop = await branchShopInfo(db, ro?.b);
   const missing = shopMissing(shop);
-  if (missing.length) throw new EstimateError(`설정 › 사업장 정보에 ${missing.join("·")}이(가) 비어 있어 법정 견적서를 발급할 수 없습니다`);
+  if (missing.length) throw new EstimateError(`설정 › 사업장 정보에 ${missing.join("·")}${josa(missing.join("·"), "이")} 비어 있어 법정 견적서를 발급할 수 없습니다`);
   const g = await getEstimate(db, id);
   const today = seoulDate(now);
   const policy = await loadPolicy(db, today);
@@ -666,8 +667,8 @@ export async function reviseEstimate(db: Db, actor: Actor, id: string, now = new
   if (r?.status !== "estimating" && r?.status !== "working")
     throw new EstimateError(
       r?.status === "checked" || r?.status === "intake"
-        ? `수리 건 ${r.docNo}이(가) ${r.status === "checked" ? "진단" : "입고 점검"}을 고치는 중이라, 마치고 진단을 다시 확인하면 견적이 그에 맞춰집니다`
-        : `수리 건 ${r?.docNo ?? ""}이(가) 검사를 시작한 뒤라 견적을 고칠 수 없습니다. 고칠 곳은 최종 검사에서 재작업으로 돌립니다`,
+        ? `수리 건 ${r.docNo}${josa(r.docNo, "이")} ${r.status === "checked" ? "진단" : "입고 점검"}${josa(r.status === "checked" ? "진단" : "입고 점검", "을")} 고치는 중이라, 마치고 진단을 다시 확인하면 견적이 그에 맞춰집니다`
+        : `수리 건 ${r?.docNo ?? ""}${josa(r?.docNo ?? "", "이")} 검사를 시작한 뒤라 견적을 고칠 수 없습니다. 고칠 곳은 최종 검사에서 재작업으로 돌립니다`,
     );
   // 작업 단계에서는 승인한 견적(가장 최근)만 고친다(변경 견적)
   if (r.status === "working" && e.status !== "accepted" && e.status !== "partial") {
@@ -756,9 +757,9 @@ async function dropRevision(db: Db, actorId: string, e: typeof estimate.$inferSe
 export async function discardRevision(db: Db, actor: Actor, id: string, now = new Date()) {
   mustWrite(actor);
   const e = await estRow(db, id);
-  if (e.status !== "draft") throw new EstimateError(`${e.docNo}는 작성 중이 아니라 고치기를 취소할 수 없습니다`);
+  if (e.status !== "draft") throw new EstimateError(`${e.docNo}${josa(e.docNo, "은")} 작성 중이 아니라 고치기를 취소할 수 없습니다`);
   const b = await revisionBase(db, e);
-  if (!b) throw new EstimateError(`${e.docNo}는 첫 견적이라 고치기 취소가 없습니다`);
+  if (!b) throw new EstimateError(`${e.docNo}${josa(e.docNo, "은")} 첫 견적이라 고치기 취소가 없습니다`);
   return dropRevision(db, actor.id, e, b, "cancel", now);
 }
 

@@ -19,6 +19,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { AOS_STEPS, CLAIM_DOCS, adjustedFromLines, claimDaysOf, claimDeadlines, isAosStep, isCoverage, splitClaims, type ClaimStatusKey } from "./claim-rules";
 import { totals } from "./estimate-rules";
 import { aosEnabled, insurerByName } from "./insurers";
+import { josa } from "@/modules/platform/josa";
 
 export class ClaimError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -220,7 +221,7 @@ export async function saveScope(db: Db, actor: Actor, roId: string, input: Scope
   if (adjusted == null || adjusted < 0) throw new ClaimError("보험사가 정한 손해사정 금액(부가세 포함)을 적어 주세요");
   const nz = (n: number | null | undefined, what: string) => {
     const v = n ?? 0;
-    if (v < 0) throw new ClaimError(`${what}은 0 이상입니다`);
+    if (v < 0) throw new ClaimError(`${what}${josa(what, "은")} 0 이상입니다`);
     return v;
   };
   const dep = nz(input.depreciationWon, "감가상각");

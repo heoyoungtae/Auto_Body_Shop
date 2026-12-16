@@ -20,6 +20,7 @@ import { scanUpload } from "./virus-scan";
 import { makeSafe } from "./file-safety";
 import { DOC_TYPES, MAX_DOC_BYTES, readStored, sniffDoc, storeFile } from "./storage";
 import { seoulDate } from "./time";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "bizreg";
 const TAX_KEY = "tax";
@@ -132,7 +133,7 @@ export async function saveBizReg(db: Db, actor: Actor, i: BizRegInput, now = new
   const kind = i.kind.trim();
   if (kind && !isRegKind(kind)) throw new UserError("등록증 종류를 골라 주세요");
   for (const [k, v] of [["개업일", i.openedOn], ["생년월일", i.birth], ["발급일", i.issuedOn]] as const)
-    if (v.trim() && !DATE.test(v.trim())) throw new UserError(`${k}은 날짜로 넣어 주세요`);
+    if (v.trim() && !DATE.test(v.trim())) throw new UserError(`${k}${josa(k, "은")} 날짜로 넣어 주세요`);
   const corp = kind === "corporate";
   const birth = corp ? "" : i.birth.trim();
   if (birth) {
@@ -316,7 +317,7 @@ export async function checkNts(db: Db, opts: { actorId?: string | null; now?: Da
     await notifyRole(db, "owner", `국세청 사업자 정보가 바뀌었습니다: ${prev.taxType || "-"} → ${parsed.taxType || "-"}, ${prev.status || "-"} → ${parsed.status || "-"}. 설정 › 사업장 정보에서 확인하세요`, `nts-${seoulDate(now)}`, "/settings/shop#reg");
   if (opts.notifyChange && !parsed.valid && prev?.valid)
     await notifyRole(db, "owner", "국세청 확인에서 사업자등록 정보가 맞지 않게 나왔습니다. 설정 › 사업장 정보에서 확인하세요", `nts-bad-${seoulDate(now)}`, "/settings/shop#reg");
-  return { ok: parsed.valid === true, message: parsed.message + (changedKind ? ` · 등록증 종류를 '${REG_KINDS[changedKind.to]}'(으)로 맞췄습니다` : ""), changedKind };
+  return { ok: parsed.valid === true, message: parsed.message + (changedKind ? ` · 등록증 종류를 '${REG_KINDS[changedKind.to]}'${josa(REG_KINDS[changedKind.to], "으로")} 맞췄습니다` : ""), changedKind };
 }
 
 /** 매일 작업에서 부름: 매달 1일, 한 번 확인된 적이 있을 때만 다시 확인 */

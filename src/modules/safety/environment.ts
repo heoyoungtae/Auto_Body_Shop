@@ -29,6 +29,7 @@ import {
   type EnvEventKind,
   type WasteItem,
 } from "./env-rules";
+import { josa } from "@/modules/platform/josa";
 
 export class EnvError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -298,7 +299,7 @@ export async function recordWasteOut(
   if (!s) throw new EnvError("위탁 업체를 골라 주세요");
   if (s.status !== "registered" || !s.kinds.includes("waste"))
     throw new EnvError(
-      `${s.name}은(는) 등록된 폐기물 위탁 업체가 아닙니다. 협력업체에서 허가증을 확인해 등록하세요(STD-10 6.3)`,
+      `${s.name}${josa(s.name, "은")} 등록된 폐기물 위탁 업체가 아닙니다. 협력업체에서 허가증을 확인해 등록하세요(STD-10 6.3)`,
     );
   if (!s.docs.includes("license"))
     throw new EnvError(

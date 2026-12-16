@@ -223,7 +223,7 @@ describe("서버 상태·지금 새 버전 올리기", () => {
     expect(v.mode).toMatchObject({ running: false, pending: false, result: { ok: true, to: "tunnel" } });
     expect(v.status?.mode).toBe("tunnel");
     const notes = (await db.select().from(notification).where(eq(notification.userId, ids.owner))).map((n) => n.title);
-    expect(notes.some((n) => n.includes("터널(으)로 바꿨습니다"))).toBe(true);
+    expect(notes.some((n) => n.includes("터널로 바꿨습니다"))).toBe(true);
   });
 
   it("이전 버전 되돌리기(대표 2026-12-02): 대표만·비밀번호 확인·보관 버전만, 미니 PC 가 받아 가고 결과·이력·알림을 남긴다", async () => {

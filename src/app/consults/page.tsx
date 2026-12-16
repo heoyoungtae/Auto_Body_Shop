@@ -12,6 +12,7 @@ import { Badge, buttonClass, Empty, PageTitle } from "../_ui";
 import { HelpButton } from "../_help-drawer";
 import { Calendar } from "./calendar";
 import { ListBar, ListPager } from "../_list-bar";
+import { josa } from "@/modules/platform/josa";
 
 /** 손상 글: 부위 글에 이미 들어 있는 손상 유형은 다시 붙이지 않는다('본네트가 찌그러짐 찌그러짐' 막기) */
 function damageText(parts: string | null, types: string[]) {
@@ -128,7 +129,7 @@ export default async function ConsultsPage({ searchParams }: { searchParams: Pro
             </div>
           ) : (
             <Empty action={canWrite && <Link href="/consults/new" className={buttonClass()}>새 상담</Link>}>
-              {f === "due" ? "오늘 챙길 상담이 없습니다." : q.s ? `'${q.s}'로 찾은 상담이 없습니다.` : r.loaded ? "조건에 맞는 상담이 없습니다." : "아직 상담이 없습니다. 전화·방문·문자로 문의가 오면 '새 상담'으로 적습니다."}
+              {f === "due" ? "오늘 챙길 상담이 없습니다." : q.s ? `'${q.s}'${josa(q.s, "으로")} 찾은 상담이 없습니다.` : r.loaded ? "조건에 맞는 상담이 없습니다." : "아직 상담이 없습니다. 전화·방문·문자로 문의가 오면 '새 상담'으로 적습니다."}
             </Empty>
           )}
           <ListPager r={r} />

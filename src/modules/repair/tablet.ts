@@ -22,6 +22,7 @@ import { finishCells, mustBeforePass, mustFinishable, reopenCells, reopenWorkOrd
 import { processLabel } from "./work-rules";
 import { mayFinishFor, mayTakeover, normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
 import { rscTap } from "./tablet-rsc";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "work.tablet";
 type Actor = { id: string; roles: Role[] };
@@ -212,12 +213,12 @@ export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null;
     if (blocked.length) {
       const wait = blocked.filter((x) => !x.started).map((x) => processLabel(x.cell.process));
       const busy = blocked.filter((x) => x.started).map((x) => processLabel(x.cell.process));
-      throw new WorkError(`${wait.length ? `앞 공정 ${wait.join("·")}이(가) 아직 시작 전` : `앞 공정 ${busy.join("·")}이(가) 작업 중`}이라 ${processLabel(c.process)}을(를) 시작할 수 없습니다(설정 › 작업·검사 기준 › 앞 공정 기준)`);
+      throw new WorkError(`${wait.length ? `앞 공정 ${wait.join("·")}${josa(wait.join("·"), "이")} 아직 시작 전` : `앞 공정 ${busy.join("·")}${josa(busy.join("·"), "이")} 작업 중`}이라 ${processLabel(c.process)}${josa(processLabel(c.process), "을")} 시작할 수 없습니다(설정 › 작업·검사 기준 › 앞 공정 기준)`);
     }
     const ask = (await loadPartsTask(db)).ahead.started === "ask" ? items.filter((x) => x.started) : [];
     if (ask.length) {
       const want = new Set(t.before ?? []);
-      if (ask.some((x) => !want.has(x.cell.id))) throw new WorkError(`앞 공정 ${ask.map((x) => processLabel(x.cell.process)).join("·")}이(가) 작업 중입니다. 화면을 새로 보고 다시 눌러 '대신 끝내고 시작'을 골라 주세요`);
+      if (ask.some((x) => !want.has(x.cell.id))) throw new WorkError(`앞 공정 ${ask.map((x) => processLabel(x.cell.process)).join("·")}${josa(ask.map((x) => processLabel(x.cell.process)).join("·"), "이")} 작업 중입니다. 화면을 새로 보고 다시 눌러 '대신 끝내고 시작'을 골라 주세요`);
       finished = await finishBefore(db, t, ask.map((x) => x.cell), await loadTablet(db), now, f);
     }
   }

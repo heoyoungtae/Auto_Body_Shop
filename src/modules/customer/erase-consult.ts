@@ -9,6 +9,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { removeStored } from "@/modules/platform/storage";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: Role[] };
 
@@ -63,7 +64,7 @@ export async function consultErasePlan(db: Db, consultId: string) {
 export async function eraseTestConsult(db: Db, actor: Actor, consultId: string, input: { confirmNo: string; reason: string }) {
   if (!can(actor, "repair.erase_test")) throw new EraseConsultError("시험 입력 지우기는 대표만 할 수 있습니다");
   const plan = await consultErasePlan(db, consultId);
-  if (input.confirmNo.trim().toUpperCase() !== plan.cs.docNo.toUpperCase()) throw new EraseConsultError(`확인 칸에 상담 번호 ${plan.cs.docNo}를 그대로 적어 주세요`);
+  if (input.confirmNo.trim().toUpperCase() !== plan.cs.docNo.toUpperCase()) throw new EraseConsultError(`확인 칸에 상담 번호 ${plan.cs.docNo}${josa(plan.cs.docNo, "을")} 그대로 적어 주세요`);
   const reason = input.reason.trim();
   if (!reason) throw new EraseConsultError("지우는 까닭을 적어 주세요(예: 시험 입력)");
   if (plan.blockers.length) throw new EraseConsultError(`지울 수 없습니다: ${plan.blockers.join(" / ")}`);

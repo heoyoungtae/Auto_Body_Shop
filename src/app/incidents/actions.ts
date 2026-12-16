@@ -9,6 +9,7 @@ import {
 } from "@/modules/safety/incident";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 
@@ -40,7 +41,7 @@ export async function reportIncidentAction(form: FormData) {
   redirect(
     noticeUrl(
       `/incidents/${r.id}`,
-      `${r.docNo}로 보고했습니다. 안전환경 담당과 대표에게 알림이 갔습니다${r.ncId ? ". 부적합 보고서도 함께 열렸습니다" : ""}`,
+      `${r.docNo}${josa(r.docNo, "으로")} 보고했습니다. 안전환경 담당과 대표에게 알림이 갔습니다${r.ncId ? ". 부적합 보고서도 함께 열렸습니다" : ""}`,
     ),
   );
 }

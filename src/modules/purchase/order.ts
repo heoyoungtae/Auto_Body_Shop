@@ -25,6 +25,7 @@ import { isPartCode, PART_CODES } from "@/modules/repair/estimate-rules";
 import { isSentVia, lateForRepair, poIssues, poTotals, receiptNeed, SENT_VIA } from "./rules";
 import { loadMoneyBasis } from "./money-basis-store";
 import { markEmergency, usableSupplier } from "./supplier";
+import { josa } from "@/modules/platform/josa";
 
 export class PurchaseError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -43,7 +44,7 @@ function mustOrder(actor: Actor) {
 }
 
 function mustDraft(o: { status: string; docNo: string }) {
-  if (o.status !== "draft") throw new PurchaseError(`${o.docNo}는 작성 중이 아니라 고칠 수 없습니다${o.status === "review" ? "(승인 대기 — 승인자가 되돌리면 고칠 수 있음)" : ""}`);
+  if (o.status !== "draft") throw new PurchaseError(`${o.docNo}${josa(o.docNo, "은")} 작성 중이 아니라 고칠 수 없습니다${o.status === "review" ? "(승인 대기 — 승인자가 되돌리면 고칠 수 있음)" : ""}`);
 }
 
 async function recalc(db: Db, id: string) {
@@ -175,7 +176,7 @@ export async function saveOrderHeader(db: Db, actor: Actor, id: string, input: O
   if (input.supplierId) {
     const [s] = await db.select({ status: supplier.status, name: supplier.name }).from(supplier).where(eq(supplier.id, input.supplierId));
     if (!s) throw new PurchaseError("업체를 찾을 수 없습니다");
-    if (s.status === "stopped" || s.status === "rejected") throw new PurchaseError(`${s.name}은(는) 거래할 수 없는 업체입니다`);
+    if (s.status === "stopped" || s.status === "rejected") throw new PurchaseError(`${s.name}${josa(s.name, "은")} 거래할 수 없는 업체입니다`);
   }
   const term = input.payTerm || null;
   if (term && !isPayTerm(term)) throw new PurchaseError("결제 조건을 골라 주세요");
@@ -231,7 +232,7 @@ export async function saveOrderLine(db: Db, actor: Actor, orderId: string, lineI
     if (!it) throw new PurchaseError("재고 품목을 찾을 수 없습니다");
     if (!it.active || it.windDown) {
       const [rep] = it.replacedById ? await db.select({ name: stockItem.name }).from(stockItem).where(eq(stockItem.id, it.replacedById)) : [];
-      throw new PurchaseError(`${it.name}은(는) ${it.active ? "소진 후 중지" : "사용 중지"} 품목이라 발주하지 않습니다${rep ? `. 대신 ${rep.name}을(를) 고르세요` : ""}`);
+      throw new PurchaseError(`${it.name}${josa(it.name, "은")} ${it.active ? "소진 후 중지" : "사용 중지"} 품목이라 발주하지 않습니다${rep ? `. 대신 ${rep.name}${josa(rep.name, "을")} 고르세요` : ""}`);
     }
   }
   if (lineId) {
@@ -239,7 +240,7 @@ export async function saveOrderLine(db: Db, actor: Actor, orderId: string, lineI
     if (!l) throw new PurchaseError("줄을 찾을 수 없습니다");
     // 견적에서 온 부품은 고객이 고른 부품 코드를 바꿀 수 없다(바꾸려면 고객의 새 승인)
     if (l.estimateLineId && v.partCode !== l.partCode)
-      throw new PurchaseError(`부품 코드는 견적에서 고객이 고른 '${PART_CODES[l.partCode as keyof typeof PART_CODES] ?? l.partCode}'와 같아야 합니다. 바꾸려면 추가 견적으로 고객 승인을 새로 받으세요`);
+      throw new PurchaseError(`부품 코드는 견적에서 고객이 고른 '${PART_CODES[l.partCode as keyof typeof PART_CODES] ?? l.partCode}'${josa(PART_CODES[l.partCode as keyof typeof PART_CODES] ?? l.partCode, "과")} 같아야 합니다. 바꾸려면 추가 견적으로 고객 승인을 새로 받으세요`);
     if (l.estimateLineId && v.qty > l.qty) throw new PurchaseError("견적에서 승인한 수량보다 많이 발주할 수 없습니다");
     await db.update(purchaseLine).set(v).where(eq(purchaseLine.id, lineId));
   } else {
@@ -362,10 +363,10 @@ async function withinEstimate(db: Db, o: typeof purchaseOrder.$inferSelect, line
 
 async function mustApprover(db: Db, actor: Actor, role: Role, createdBy: string | null, what: string, total: number) {
   if (actor.roles.includes(role) || actor.roles.includes("owner")) {
-    if (createdBy === actor.id && !actor.roles.includes("owner")) throw new PurchaseError(`본인이 요청한 ${what}은(는) ${ROLE_LABEL.owner}가 승인합니다`);
+    if (createdBy === actor.id && !actor.roles.includes("owner")) throw new PurchaseError(`본인이 요청한 ${what}${josa(what, "은")} ${ROLE_LABEL.owner}${josa(ROLE_LABEL.owner, "이")} 승인합니다`);
     return;
   }
-  throw new PurchaseError(`이 ${what}(${won(total)})은(는) ${ROLE_LABEL[role]}이(가) 승인합니다(전결 규정)`);
+  throw new PurchaseError(`이 ${what}(${won(total)})${josa(what, "은")} ${ROLE_LABEL[role]}${josa(ROLE_LABEL[role], "이")} 승인합니다(전결 규정)`);
 }
 
 export async function approveOrder(db: Db, actor: Actor, id: string, ok: boolean, note: string, now = new Date()) {

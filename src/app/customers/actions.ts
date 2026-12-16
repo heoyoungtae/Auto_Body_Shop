@@ -8,6 +8,7 @@ import { createBusinessCustomer, updateBusiness, type BusinessInput } from "@/mo
 import { changeConsent, findByPhone, moveVehicle, saveVehicle, sendConsentRequest, updateCustomer, type ConsentInput } from "@/modules/customer/service";
 import { CustomerError } from "@/modules/customer/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const STAFF = rolesFor("repair.write");
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -30,7 +31,7 @@ export async function consentAction(form: FormData) {
     let m: string;
     try {
       const r = await sendConsentRequest(await getDb(), user.id, id, null);
-      m = r.ok ? `동의 링크를 ${r.channel}(으)로 보냈습니다${r.demo ? "(데모라 발송 이력에만 남음)" : ""}` : `보내지 못했습니다: ${r.error ?? "대행사 오류"}`;
+      m = r.ok ? `동의 링크를 ${r.channel}${josa(r.channel, "으로")} 보냈습니다${r.demo ? "(데모라 발송 이력에만 남음)" : ""}` : `보내지 못했습니다: ${r.error ?? "대행사 오류"}`;
     } catch (e) {
       redirect(errorUrl(`/customers/${id}`, userMessage(e)));
     }

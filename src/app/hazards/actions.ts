@@ -13,6 +13,7 @@ import {
 } from "@/modules/safety/hazard";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 function rowInput(form: FormData): HazardRowInput {
@@ -54,8 +55,8 @@ export async function startAssessmentAction(form: FormData) {
     noticeUrl(
       `/hazards/${r.id}`,
       r.rows
-        ? `${r.docNo}를 시작하고 ${r.rows}줄을 불러왔습니다. 바뀐 것만 고치세요`
-        : `${r.docNo}를 시작했습니다. 공정별로 줄을 더하세요`,
+        ? `${r.docNo}${josa(r.docNo, "을")} 시작하고 ${r.rows}줄을 불러왔습니다. 바뀐 것만 고치세요`
+        : `${r.docNo}${josa(r.docNo, "을")} 시작했습니다. 공정별로 줄을 더하세요`,
     ),
   );
 }

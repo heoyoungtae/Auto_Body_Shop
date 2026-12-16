@@ -7,6 +7,7 @@ import { giftBalance, kakaoTest, saveGift, saveGiftImage, saveKakao, saveSms, sm
 import { KAKAO_KEYS } from "@/modules/messaging/kakao";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireOwner, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 /** 시험 발송 실패: 대행사가 알려 준 사유를 그대로 보여 준다(설정을 고치는 데 필요) */
 const failMsg = (e: unknown) => (e instanceof UserError ? e.message : `시험 발송 실패: ${e instanceof Error ? e.message : String(e)}`);
@@ -118,12 +119,12 @@ export async function giftImageAction(form: FormData) {
     const rule = GIFT_IMAGE_RULES[kind];
     if (remove) {
       await saveGiftImage(await getDb(), user.id, kind, null);
-      msg = `${rule.label}을(를) 뺐습니다. 미리보기에 기본 모양이 보입니다`;
+      msg = `${rule.label}${josa(rule.label, "을")} 뺐습니다. 미리보기에 기본 모양이 보입니다`;
     } else {
       const f = form.get("file");
       if (!(f instanceof File) || f.size === 0) throw new UserError("올릴 그림 파일을 골라 주세요");
       await saveGiftImage(await getDb(), user.id, kind, { bytes: new Uint8Array(await f.arrayBuffer()), fileName: f.name });
-      msg = `${rule.label}을(를) 올렸습니다`;
+      msg = `${rule.label}${josa(rule.label, "을")} 올렸습니다`;
     }
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));

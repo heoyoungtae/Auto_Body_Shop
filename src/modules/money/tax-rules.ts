@@ -7,6 +7,7 @@ import {
   earnedCredit as earnedCreditOf,
   earnedDeduction as earnedDeductionOf,
 } from "@/modules/staff/income-tax";
+import { josa } from "@/modules/platform/josa";
 
 export const BIZ_FORMS = { individual: "개인사업자", corporate: "법인사업자" } as const;
 export type BizForm = keyof typeof BIZ_FORMS;
@@ -46,13 +47,13 @@ export function regionOf(address: string): { region: Region | null; sure: boolea
   if (!a.trim()) return { region: null, sure: false, why: "주소가 비어 있습니다" };
   if (has("서울")) return { region: "overcrowded", sure: true, why: "서울 전역은 과밀억제권역입니다" };
   const depop = CAPITAL_DEPOP.find((g) => has(g));
-  if (depop && (has("인천") || has("경기"))) return { region: "depop", sure: true, why: `${depop}은 수도권 인구감소지역입니다` };
+  if (depop && (has("인천") || has("경기"))) return { region: "depop", sure: true, why: `${depop}${josa(depop, "은")} 수도권 인구감소지역입니다` };
   if (has("인천")) {
     const fez = dong(INCHEON_FEZ);
-    if (fez) return { region: "capital", sure: true, why: `${fez}은 인천경제자유구역이라 과밀억제권역에서 빠집니다` };
+    if (fez) return { region: "capital", sure: true, why: `${fez}${josa(fez, "은")} 인천경제자유구역이라 과밀억제권역에서 빠집니다` };
     if (has("서구")) {
       const d = dong(INCHEON_SEOGU_OUT);
-      if (d) return { region: "capital", sure: true, why: `인천 서구 ${d}은 과밀억제권역에서 빠집니다` };
+      if (d) return { region: "capital", sure: true, why: `인천 서구 ${d}${josa(d, "은")} 과밀억제권역에서 빠집니다` };
       return { region: "overcrowded", sure: false, why: "인천 서구는 대곡·불로·마전·금곡·오류·왕길·당하·원당동과 청라(경제자유구역)만 과밀억제권역 밖입니다. 법정동을 확인하세요" };
     }
     if (has("남동구"))
@@ -63,7 +64,7 @@ export function regionOf(address: string): { region: Region | null; sure: boolea
   }
   if (has("경기")) {
     const city = GYEONGGI_OVER.find((c) => has(c));
-    if (city) return { region: "overcrowded", sure: true, why: `${city}는 과밀억제권역입니다` };
+    if (city) return { region: "overcrowded", sure: true, why: `${city}${josa(city, "은")} 과밀억제권역입니다` };
     if (has("남양주시")) return { region: "overcrowded", sure: false, why: "남양주는 호평·평내·금곡·일패·이패·삼패·가운·수석·지금·도농동만 과밀억제권역입니다" };
     if (has("시흥시")) return { region: "overcrowded", sure: false, why: "시흥은 반월특수지역(시화 산업단지 쪽)만 과밀억제권역 밖입니다" };
     return { region: "capital", sure: true, why: "경기도 중 과밀억제권역이 아닌 시·군입니다" };

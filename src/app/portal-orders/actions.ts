@@ -7,6 +7,7 @@ import { recordPartnerApprovals } from "@/modules/repair/estimate-approval";
 import { needsTechbayCheck } from "@/modules/partner/techbay-check";
 import { syncReportNow } from "@/modules/partner/result-photos";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 /** 돌아갈 곳(같은 앱 안 주소만) */
@@ -75,7 +76,7 @@ export async function importAction(form: FormData) {
       // 손으로 만든 상담을 상품화 주문과 잇기(대표 2026-12-07 점검 12번)
       const [consultId, hashId] = attach.split(":");
       const r = await techbayAttachOrder(db, user, consultId, hashId);
-      msg = `상담 ${r.docNo}을 상품화 주문과 이었습니다${r.ro ? (r.source === "requested" ? ". 이미 입고한 차라 입고완료 목록에서 '상품화 앱에 입고완료 보내기'를 누르세요" : "") : ". 작업 내용을 확인하고 '입고'를 누르세요"}`;
+      msg = `상담 ${r.docNo}${josa(r.docNo, "을")} 상품화 주문과 이었습니다${r.ro ? (r.source === "requested" ? ". 이미 입고한 차라 입고완료 목록에서 '상품화 앱에 입고완료 보내기'를 누르세요" : "") : ". 작업 내용을 확인하고 '입고'를 누르세요"}`;
       to = r.ro ? `/portal-orders?customer=${customerId}&tab=in` : `/consults/${consultId}`;
     } else if (one) {
       // 대표 2026-12-07 '입고할 차만 골라 읽기': 그 차만 상담으로 읽고 작업 내용 확인으로(확인을 마치면 입고·상품화 앱 입고완료)
@@ -83,7 +84,7 @@ export async function importAction(form: FormData) {
       let [m] = await importTechbayOrders(db, user, customerId, [one], undefined, new Date(), "requested");
       if (!m) [m] = await importTechbayOrders(db, user, customerId, [one], undefined, new Date(), "reception_completed");
       if (!m) throw new PortalError("그 주문을 읽지 못했습니다(이미 불러왔거나 차량번호가 없음)");
-      msg = `${m.plateNo} 주문을 상담 ${m.docNo}으로 읽었습니다${m.moved ? " · 다른 고객의 차를 이 업체로 옮김" : ""}${colorFillText([m])}. 작업 내용을 확인하고 '입고'를 누르세요`;
+      msg = `${m.plateNo} 주문을 상담 ${m.docNo}${josa(m.docNo, "으로")} 읽었습니다${m.moved ? " · 다른 고객의 차를 이 업체로 옮김" : ""}${colorFillText([m])}. 작업 내용을 확인하고 '입고'를 누르세요`;
       to = (await needsTechbayCheck(db, m.consultId)) ? `/consults/${m.consultId}/techbay-check` : `/consults/${m.consultId}`;
     } else if (str(form, "intent") === "skip") {
       const n = await techbaySkipMissed(db, user, missed);

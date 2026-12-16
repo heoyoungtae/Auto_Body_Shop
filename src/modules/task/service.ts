@@ -11,6 +11,7 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyUser } from "@/modules/platform/notify";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } from "@/modules/platform/storage";
 import { seoulDate } from "@/modules/platform/time";
+import { josa } from "@/modules/platform/josa";
 
 export class TaskError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -102,7 +103,7 @@ export async function forwardTask(db: Db, actor: Actor, taskId: string, p: { ass
   await db.insert(instructionTask).values(users.map((u) => ({ instructionId: i.id, parentTaskId: t.id, assigneeId: u.id, fromUserId: actor.id, note: clean(p.note), createdAt: now })));
   await db.update(instructionTask).set({ status: "forwarded", forwardedAt: now, readAt: t.readAt ?? now }).where(eq(instructionTask.id, t.id));
   for (const u of users) await notifyUser(db, u.id, `업무지시 ${i.docNo}(전달): ${i.title} (기한 ${i.dueOn})`, `wi-${i.docNo}-${u.id}`, `/tasks/${i.id}`);
-  await notifyUser(db, t.fromUserId, `${i.docNo}를 ${users.map((u) => u.name).join(", ")}에게 전달했습니다`, `wi-fwd-${t.id}`, `/tasks/${i.id}`);
+  await notifyUser(db, t.fromUserId, `${i.docNo}${josa(i.docNo, "을")} ${users.map((u) => u.name).join(", ")}에게 전달했습니다`, `wi-fwd-${t.id}`, `/tasks/${i.id}`);
 }
 
 /** 결과보고. 사진 필수 지시는 '완료'에 사진이 있어야 한다 */

@@ -103,6 +103,7 @@ import { portalLinkStatus, portalOrderView } from "@/modules/partner/service";
 import { reqPhotosOf } from "@/modules/partner/techbay-req-photos";
 import { RequestPhotos } from "../../request-photos";
 import { PortalLinkLine, PortalSteps } from "../../portal-orders/portal-steps";
+import { josa } from "@/modules/platform/josa";
 
 const opts = (xs: string[]) => xs.map((x) => ({ value: x, label: x }));
 const WARNING_LIGHTS = [
@@ -481,7 +482,7 @@ export default async function RepairDetail({
       {notice && <Notice>{notice}</Notice>}
       {dropped.map((d) => (
         <Notice key={d.docNo}>
-          바꾼 것 없이 남아 있던 변경 견적 {d.docNo}를 지웠습니다. {d.base.docNo}({d.base.rev}차) 승인대로 {d.resumed === "inspecting" ? "검사합니다" : "작업합니다"}.
+          바꾼 것 없이 남아 있던 변경 견적 {d.docNo}{josa(d.docNo, "을")} 지웠습니다. {d.base.docNo}({d.base.rev}차) 승인대로 {d.resumed === "inspecting" ? "검사합니다" : "작업합니다"}.
         </Notice>
       ))}
       {view && (

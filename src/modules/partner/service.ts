@@ -34,6 +34,7 @@ import { syncReqIds } from "@/modules/repair/item-link";
 import type { CheckedLine } from "./techbay-items";
 import { loadEp } from "./endpoint-conf";
 import { createTechbay, outsideReason, fmtPhone, phoneDigits, requestedOf, TECHBAY_DEFAULT_URL, TB_KNOWN_STATUS, TechbayError, TechbayShapeError, type ResultItem, type ResultMedia, type TechbayListStatus, type TechbayOrder, type TechbayPending, type TechbaySession } from "./techbay";
+import { josa } from "@/modules/platform/josa";
 
 export class PortalError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -737,7 +738,7 @@ async function noteStateChange(
   if (known && !back) return;
   const [ro] = r.consultationId ? await db.select({ id: repairOrder.id, docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.consultationId, r.consultationId)).limit(1) : [];
   const who = `${r.plateNo ?? ""}${ro ? ` ${ro.docNo}` : ""}`.trim();
-  const title = back ? `${who}: 상품화 앱에서 입고완료가 '상품화접수'로 되돌려졌습니다. 테크베이에 까닭을 확인하세요` : `${who}: 상품화 앱 주문 상태가 '${live.label || live.status}'(으)로 바뀌었습니다(취소일 수 있음). 작업을 멈출지 테크베이에 확인하세요`;
+  const title = back ? `${who}: 상품화 앱에서 입고완료가 '상품화접수'로 되돌려졌습니다. 테크베이에 까닭을 확인하세요` : `${who}: 상품화 앱 주문 상태가 '${live.label || live.status}'${josa(live.label || live.status, "으로")} 바뀌었습니다(취소일 수 있음). 작업을 멈출지 테크베이에 확인하세요`;
   await notifyRole(db, "plant_manager", title, `tb-state-${r.extId}-${live.status}`.slice(0, 180), ro ? `/repairs/${ro.id}` : "/portal-orders?tab=in");
   await writeAudit(db, {
     actorId: null,
@@ -978,7 +979,7 @@ export async function refreshTechbayOrder(db: Db, actor: { id: string }, consult
 export function refreshText(r: OrderRefresh | null) {
   if (!r) return "";
   if ("error" in r) return ` · ${r.error}`;
-  return r.changed ? ` · 테크베이 주문의 ${r.what.join("·")}이(가) 바뀌어 최종본으로 고쳤습니다` : "";
+  return r.changed ? ` · 테크베이 주문의 ${r.what.join("·")}${josa(r.what.join("·"), "이")} 바뀌어 최종본으로 고쳤습니다` : "";
 }
 
 /** 그 밖의 업체 앱: 상담에 그쪽 주문번호를 손으로 잇는다 */
@@ -1021,7 +1022,7 @@ export async function markPortalStep(db: Db, actor: Actor, orderId: string, step
   if (!isPortalStep(step)) throw new PortalError("등록한 진행 상태를 골라 주세요");
   const v = await portalOrderView(db, { orderId });
   if (!v) throw new PortalError("없는 주문입니다");
-  if (v.posted.some((p) => p.step === step)) throw new PortalError(`'${PORTAL_STEPS[step]}'은(는) 이미 등록했다고 적혀 있습니다`);
+  if (v.posted.some((p) => p.step === step)) throw new PortalError(`'${PORTAL_STEPS[step]}'${josa(PORTAL_STEPS[step], "은")} 이미 등록했다고 적혀 있습니다`);
   if (!v.reached.includes(step)) throw new PortalError(`수리 건이 아직 '${PORTAL_STEPS[step]}' 단계가 아닙니다`);
   const ext = await readPortalState(db, v.o.platform, v.o.extId, now, f);
   const posted: PortalPosted[] = [...v.posted, { step, at: now.toISOString(), by: actor.id, ...(note.trim() ? { note: note.trim() } : {}), ...(ext ? { ext } : {}) }];

@@ -30,6 +30,7 @@ import {
   type ReliefKind,
   type VatUnit,
 } from "./tax-rules";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "tax";
 type Actor = { id: string; roles: Role[] };
@@ -132,7 +133,7 @@ export async function saveTaxProfile(db: Db, actor: Actor, i: TaxInput, now = ne
   if (i.region && !isRegion(i.region)) throw new UserError("지역 구분을 골라 주세요");
   if (i.relief && !(i.relief in RELIEF_KINDS)) throw new UserError("받는 감면을 골라 주세요");
   for (const [k, v] of [["개업일", i.openedOn ?? ""], ["형태 시작일", i.formSince]] as const)
-    if (v && !DATE.test(v)) throw new UserError(`${k}은 날짜로 넣어 주세요`);
+    if (v && !DATE.test(v)) throw new UserError(`${k}${josa(k, "은")} 날짜로 넣어 주세요`);
   if (!(i.fiscalStartMonth >= 1 && i.fiscalStartMonth <= 12)) throw new UserError("사업연도 시작 달은 1~12월입니다");
   const corpRegNo = (i.corpRegNo ?? "").replace(/\D/g, "");
   if (i.form === "corporate" && corpRegNo && corpRegNo.length !== 13)

@@ -11,6 +11,7 @@ import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { fundAction, openingAction } from "./actions";
 import { FundKindPicker } from "./kind-picker";
+import { josa } from "@/modules/platform/josa";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const REPORTS = [
@@ -85,7 +86,7 @@ export default async function BooksPage({ searchParams }: { searchParams: Promis
       <div id="fund">
         <Card title={seed ? "자금 전표 쓰기(통장 거래에서 불러옴)" : "자금 전표 쓰기"} help={{ kind: "panel", id: "books.fund" }}>
           {seed?.matched ? (
-            <p className="text-sm">이 통장 거래는 이미 자금 전표 {seed.matched}로 적었습니다.</p>
+            <p className="text-sm">이 통장 거래는 이미 자금 전표 {seed.matched}{josa(seed.matched, "으로")} 적었습니다.</p>
           ) : (
             <AssistForm id="fund-new" action={fundAction} className="grid gap-3 md:grid-cols-2">
               {seed && <input type="hidden" name="tx" value={seed.txId} />}

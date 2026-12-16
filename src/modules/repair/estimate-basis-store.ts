@@ -12,6 +12,7 @@ import { BODY_TYPES, partLabel, type BodyType } from "./body-map";
 import { LINE_CATEGORIES, type LineCategory } from "./estimate-rules";
 import { CAT_STEPS, type CatStep, damagesInPartOrder, DEFAULT_BASIS, type EstimateBasis, type EstimateCalc, normBasis, normCalc } from "./estimate-basis";
 import { baseCodeCat, CAT_RULES_MAX, catRuleText, normCatRule, normCodeCats } from "./line-cat-rules";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "estimate.basis";
 const HISTORY_MAX = 50;
@@ -211,7 +212,7 @@ export async function revertBasis(db: Db, actor: Actor, at: string, now = new Da
 }
 
 /** 한 자리 옮기기 설명(이력 글) */
-export const movedWhat = (part: string, pos: number) => `${partLabel(part)}을(를) ${pos}번째로`;
+export const movedWhat = (part: string, pos: number) => `${partLabel(part)}${josa(partLabel(part), "을")} ${pos}번째로`;
 
 // ── 진단 번호 다시 매기기 ───────────────────────────────────────────
 

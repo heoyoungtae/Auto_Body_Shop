@@ -31,6 +31,7 @@ import { EXPENSE_FORM, listExpenses, payables } from "./expense";
 import { accruedIn, balancesAt } from "./payable";
 import { customerReceivables, insurerReceivables } from "./receipts";
 import { EXP_CATEGORIES, isYm, prevYm, ymRange } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class CloseError extends UserError {}
 type Actor = { id: string; roles: Role[]; branchId?: string };
@@ -529,7 +530,7 @@ export async function prepareMonth(
   const today = seoulDate(now);
   if (ymRange(ym).to >= today)
     throw new CloseError(
-      `${ym}이(가) 아직 끝나지 않았습니다. 다음 달에 올립니다`,
+      `${ym}${josa(ym, "이")} 아직 끝나지 않았습니다. 다음 달에 올립니다`,
     );
   const old = await getMonthClose(db, ym);
   if (old && old.status !== "returned")

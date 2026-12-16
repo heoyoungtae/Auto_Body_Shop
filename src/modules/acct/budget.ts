@@ -9,6 +9,7 @@ import { buildJournal, type JEntry, sumBy } from "./journal";
 import { ACCOUNTS, debitNormal } from "./accounts";
 import { AcctError, canBooks } from "./service";
 import type { Role } from "@/modules/auth/roles";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: Role[] };
 type Sums = Map<string, { dr: number; cr: number }>;
@@ -158,7 +159,7 @@ export async function saveMonthBudget(db: Db, actor: Actor, ym: string, v: Parti
     if (x == null) continue;
     if (!Number.isInteger(x) || (k !== "nonop" && x < 0)) throw new AcctError(`${BUDGET_ROWS.find((r) => r.key === k)!.label}: 금액을 확인해 주세요`);
   }
-  if (await monthLocked(db, ym)) throw new AcctError(`${ym}은 월 마감을 올린 달이라 예산을 고칠 수 없습니다`);
+  if (await monthLocked(db, ym)) throw new AcctError(`${ym}${josa(ym, "은")} 월 마감을 올린 달이라 예산을 고칠 수 없습니다`);
   await upsert(db, actor, ym, v, now);
   await writeAudit(db, { actorId: actor.id, action: "acct.budget_month", entityType: "budget", entityId: ym, after: v });
 }

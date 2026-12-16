@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { addClaimNote, markAos, markRequested, recordDun, recordPayment, saveClaimInfo, saveScope, submitClaim } from "@/modules/repair/claims";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 export async function claimAction(form: FormData) {
   const user = await requireUser();
@@ -66,7 +67,7 @@ export async function claimAction(form: FormData) {
             msg = "청구를 기록했습니다. 회계 담당에게 입금 확인을 알렸습니다";
             break;
           case "paid":
-            msg = `입금을 확인하고 입금 전표 ${await recordPayment(db, user, roId, { paidOn: s("paidOn"), paidWon: n("paidWon"), cutReason: s("cutReason") }, new Date(), seq)}를 남겼습니다. 이 청구는 끝났습니다`;
+            msg = `입금을 확인하고 입금 전표 ${((no) => no + josa(no, "을"))(await recordPayment(db, user, roId, { paidOn: s("paidOn"), paidWon: n("paidWon"), cutReason: s("cutReason") }, new Date(), seq))} 남겼습니다. 이 청구는 끝났습니다`;
             break;
           case "dun":
             await recordDun(db, user, roId, s("dunNote"), new Date(), seq);

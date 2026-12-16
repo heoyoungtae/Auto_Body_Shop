@@ -29,6 +29,7 @@ import { expectedCells, loadPartsTask, refreshCellStats } from "@/modules/repair
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems } from "./rsc-pair";
 import { fillPhotoTimes, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: Role[] };
 export const RSC_NOTE = "관제에서 가져옴 · 자주 검사 기록 없음";
@@ -199,7 +200,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   const { ups, links } = plan;
   // 모르는 작업 이름이 있으면 우리 칸을 지우지 않는다(관제가 이름을 바꿨을 수 있음). 대표에게 한 번 알린다
   const drops = unknown.length ? [] : plan.drops;
-  for (const n of unknown) await notifyRole(db, "owner", `관제에 모르는 작업 이름 '${n}'이 있습니다(관제가 바뀌었을 수 있음). 설정 › 테크베이 › 관제 따라가기 대응표에 이 이름을 우리 공정과 이어 주세요. 그때까지 이 작업은 따라가지 않습니다`, `rsc-unknown-task-${n}`.slice(0, 180), "/settings/techbay?tab=rsc");
+  for (const n of unknown) await notifyRole(db, "owner", `관제에 모르는 작업 이름 '${n}'${josa(n, "이")} 있습니다(관제가 바뀌었을 수 있음). 설정 › 테크베이 › 관제 따라가기 대응표에 이 이름을 우리 공정과 이어 주세요. 그때까지 이 작업은 따라가지 않습니다`, `rsc-unknown-task-${n}`.slice(0, 180), "/settings/techbay?tab=rsc");
   // 번호 사슬(대표 2026-12-06): 상품화 ↔ 관제 요청 항목 짝(처음 한 번 글로), 짝지은 칸에 관제 작업 번호 저장
   const byItem = await pairRscItems(db, car.roId, d);
   const changed: Record<string, unknown>[] = [];
@@ -374,7 +375,7 @@ async function fixRsc(db: Db, car: Car, d: RscDetail, fixes: { cell: { id: strin
     out.push({ fix: x.u.rsc, ...(did ? { did } : {}), ...(err ? { error: err } : {}) });
     const label = `${car.plate} ${x.cell.part ?? ""} ${x.u.rsc}`.replace(/\s+/g, " ").trim();
     const text = did
-      ? `${label}: 관제에서만 바뀐 값이라 우리 앱 기준으로 ${did}을(를) 보냈습니다. 실제로 한 작업이면 작업자가 우리 앱에서 다시 누르게 해 주세요`
+      ? `${label}: 관제에서만 바뀐 값이라 우리 앱 기준으로 ${did}${josa(did, "을")} 보냈습니다. 실제로 한 작업이면 작업자가 우리 앱에서 다시 누르게 해 주세요`
       : `${label}: 관제가 우리 앱과 달라 맞추려 했지만 못 했습니다(${err}). 관제 작업 보드에서 확인해 주세요`;
     for (const r of o.fixTo) await notifyRole(db, r as Role, text, `rsc-fix-${x.cell.id}-${now.toISOString().slice(0, 10)}`, `/work/${car.woId}`);
   }

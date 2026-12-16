@@ -15,6 +15,7 @@ import {
 } from "@/modules/quality/qms";
 import { REVIEW_INPUTS } from "@/modules/quality/qms-rules";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 const rows = (form: FormData, prefix: string, keys: string[]) => {
@@ -98,7 +99,7 @@ export async function goalAction(form: FormData) {
         throw new Error("집계 고정은 품질 담당·대표가 합니다");
       const r = await snapshotMonth(db, s("ym"));
       msg = r.fixed
-        ? `${s("ym")} 집계를 고정했습니다${r.nc.length ? `. 2개월 연속 미달로 부적합 ${r.nc.join(", ")}을(를) 발행했습니다` : ""}`
+        ? `${s("ym")} 집계를 고정했습니다${r.nc.length ? `. 2개월 연속 미달로 부적합 ${r.nc.join(", ")}${josa(r.nc.join(", "), "을")} 발행했습니다` : ""}`
         : "이미 고정한 달입니다";
     }
   } catch (e) {

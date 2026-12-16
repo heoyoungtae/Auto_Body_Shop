@@ -10,6 +10,7 @@ import { BODY_TYPES, bodyGuess, bodyName, type BodyWords } from "@/modules/repai
 import { CheckGroup, SelectField, TextField } from "../_input";
 import { COATS, COLOR_KINDS, GLOSS } from "@/modules/customer/paint-info";
 import { ORIGINS, originOf } from "@/modules/repair/partner-rate-rules";
+import { josa } from "@/modules/platform/josa";
 
 const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
@@ -105,7 +106,7 @@ export function VehicleFields({ v, from, hints = { colors: {}, trims: {} } }: { 
       }
       const g = pickGen(form);
       if (g) filled.push(`세대 ${g}`);
-      setNote(filled.length ? `차대번호에서 ${filled.join(", ")}을(를) 채웠습니다` : d.year ? `차대번호 연식: ${d.year}` : null);
+      setNote(filled.length ? `차대번호에서 ${filled.join(", ")}${josa(filled.join(", "), "을")} 채웠습니다` : d.year ? `차대번호 연식: ${d.year}` : null);
     }
   };
 

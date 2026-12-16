@@ -19,6 +19,7 @@ import { roDueDate } from "./order";
 import { isOutType, OUT_TYPES, type OsStatus } from "./rules";
 import { markEmergency, usableSupplier } from "./supplier";
 import { workKind } from "@/modules/repair/work-rules";
+import { josa } from "@/modules/platform/josa";
 
 export class OutsourceError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -35,7 +36,7 @@ function mustOrder(actor: Actor) {
   if (!can(actor, "purchase.order")) throw new OutsourceError("외주 의뢰는 공장장·대표가 합니다");
 }
 function mustStatus(j: { status: string; docNo: string }, ...ok: OsStatus[]) {
-  if (!ok.includes(j.status as OsStatus)) throw new OutsourceError(`${j.docNo}는 지금 단계에서 할 수 없는 일입니다`);
+  if (!ok.includes(j.status as OsStatus)) throw new OutsourceError(`${j.docNo}${josa(j.docNo, "은")} 지금 단계에서 할 수 없는 일입니다`);
 }
 
 export type OsInput = { supplierId: string; workType: string; scope: string; required: string; dueOn: string; amountWon: number; moveOut: boolean };
@@ -81,7 +82,7 @@ export async function createOutsource(db: Db, actor: Actor, roId: string, input:
   mustOrder(actor);
   const v = check(input);
   const s = await usableSupplier(db, v.supplierId, emergency, seoulDate(now));
-  if (!s.kinds.includes("outsource")) throw new OutsourceError(`${s.name}은(는) 외주 가공 업체로 등록되지 않았습니다`);
+  if (!s.kinds.includes("outsource")) throw new OutsourceError(`${s.name}${josa(s.name, "은")} 외주 가공 업체로 등록되지 않았습니다`);
   const [ro] = await db.select({ status: repairOrder.status, docNo: repairOrder.docNo, branchId: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, roId));
   if (!ro) throw new OutsourceError("수리 건을 찾을 수 없습니다");
   if (ro.status === "delivered" || ro.status === "cancelled") throw new OutsourceError("출고했거나 취소한 수리 건입니다");
@@ -113,7 +114,7 @@ export async function approveOutsource(db: Db, actor: Actor, id: string, ok: boo
   const j = await osRow(db, id);
   mustStatus(j, "review");
   const role = (j.approverRole as Role) ?? (await resolveApprover(db, "purchase", j.amountWon, j.createdBy ? await rolesOf(db, j.createdBy) : [], seoulDate(now)));
-  if (!actor.roles.includes(role) && !actor.roles.includes("owner")) throw new OutsourceError(`이 외주(${won(j.amountWon)})는 ${ROLE_LABEL[role]}이(가) 승인합니다(전결 규정)`);
+  if (!actor.roles.includes(role) && !actor.roles.includes("owner")) throw new OutsourceError(`이 외주(${won(j.amountWon)})는 ${ROLE_LABEL[role]}${josa(ROLE_LABEL[role], "이")} 승인합니다(전결 규정)`);
   if (j.createdBy === actor.id && !actor.roles.includes("owner")) throw new OutsourceError("본인이 요청한 외주는 대표가 승인합니다");
   if (!ok && !note.trim()) throw new OutsourceError("되돌리는 이유를 적어 주세요");
   await db.update(outsourceJob).set(ok ? { status: "approved", approvedBy: actor.id, approvedAt: now, returnNote: null, updatedAt: now } : { status: "draft", returnNote: note.trim(), updatedAt: now }).where(eq(outsourceJob.id, id));

@@ -9,6 +9,7 @@ import { addDaysIso, dayLabel, koMoney, seoulToday } from "./_format";
 import { applyShape, fieldTraits, numberWidth, selectWidth, textareaRows } from "./_field-traits";
 import { SubmitButton } from "./_submit";
 import { SuggestInput } from "./_suggest";
+import { josa } from "@/modules/platform/josa";
 
 const inputBox =
   "block w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base shadow-[var(--shadow)] outline-none transition-colors focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15 aria-[invalid=true]:border-[var(--danger)]";
@@ -18,13 +19,13 @@ type El = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 /** 브라우저 기본(영문·짧은) 검사 문구를 칸 이름을 넣은 한글 안내로 바꾼다 */
 function koMessage(el: El, label: string, formatMsg?: string): string {
   const v = el.validity;
-  if (v.valueMissing) return el instanceof HTMLSelectElement ? `'${label}'을(를) 골라 주세요` : `'${label}'을(를) 적어 주세요`;
+  if (v.valueMissing) return el instanceof HTMLSelectElement ? `'${label}'${josa(label, "을")} 골라 주세요` : `'${label}'${josa(label, "을")} 적어 주세요`;
   if (v.patternMismatch) return formatMsg ?? `'${label}' 형식을 확인해 주세요`;
   if (v.typeMismatch) return `'${label}' 형식을 확인해 주세요`;
-  if (v.tooShort) return `'${label}'은(는) ${(el as HTMLInputElement).minLength}자 이상이어야 합니다`;
-  if (v.tooLong) return `'${label}'은(는) ${(el as HTMLInputElement).maxLength}자까지입니다`;
-  if (v.rangeUnderflow) return `'${label}'은(는) ${(el as HTMLInputElement).min} 이상이어야 합니다`;
-  if (v.rangeOverflow) return `'${label}'은(는) ${(el as HTMLInputElement).max} 이하여야 합니다`;
+  if (v.tooShort) return `'${label}'${josa(label, "은")} ${(el as HTMLInputElement).minLength}자 이상이어야 합니다`;
+  if (v.tooLong) return `'${label}'${josa(label, "은")} ${(el as HTMLInputElement).maxLength}자까지입니다`;
+  if (v.rangeUnderflow) return `'${label}'${josa(label, "은")} ${(el as HTMLInputElement).min} 이상이어야 합니다`;
+  if (v.rangeOverflow) return `'${label}'${josa(label, "은")} ${(el as HTMLInputElement).max} 이하여야 합니다`;
   if (v.badInput) return `'${label}'에 올바른 값을 넣어 주세요`;
   return el.validationMessage;
 }
@@ -294,8 +295,8 @@ export function NumberField({
   const name_ = label ?? h.label;
   const rangeMsg = (n: number | null) => {
     if (n == null) return null;
-    if (min != null && n < min) return `'${name_}'은(는) ${min.toLocaleString("ko-KR")} 이상이어야 합니다`;
-    if (max != null && n > max) return `'${name_}'은(는) ${max.toLocaleString("ko-KR")} 이하여야 합니다`;
+    if (min != null && n < min) return `'${name_}'${josa(name_, "은")} ${min.toLocaleString("ko-KR")} 이상이어야 합니다`;
+    if (max != null && n > max) return `'${name_}'${josa(name_, "은")} ${max.toLocaleString("ko-KR")} 이하여야 합니다`;
     return null;
   };
   const v = useKoValidity(name_, "숫자만 적어 주세요", (el) => rangeMsg(parse(el.value)));
@@ -393,7 +394,7 @@ export function DateField({ help, name, label, required, from, defaultValue, min
   const [val, setVal] = useState(defaultValue ?? "");
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => setToday(seoulToday()), []);
-  const v = useKoValidity(label ?? h.label, undefined, (el) => (min && el.value && el.value < min ? `'${label ?? h.label}'은(는) ${min}부터 고를 수 있습니다` : null));
+  const v = useKoValidity(label ?? h.label, undefined, (el) => (min && el.value && el.value < min ? `'${label ?? h.label}'${josa(label ?? h.label, "은")} ${min}부터 고를 수 있습니다` : null));
   useResync(ref, () => setVal(ref.current?.value ?? ""));
   const set = (d: string) => {
     const el = ref.current;

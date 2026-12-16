@@ -21,6 +21,7 @@ import { assertOpenDay } from "@/modules/money/lock";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { estimate } from "@/db/schema";
+import { josa } from "@/modules/platform/josa";
 
 export class PartsOutError extends UserError {}
 type Actor = { id: string; roles: readonly Role[] };
@@ -220,7 +221,7 @@ export async function resumeFromOrder(db: Db, actor: Actor, consultationId: stri
   const [c] = await db.select().from(consultation).where(eq(consultation.id, consultationId));
   const r = await roRow(db, roId);
   if (!c || c.vehicleId !== r.vehicleId) throw new PartsOutError("같은 차의 수리 건에만 이어 붙입니다");
-  if (!currentOut(r.partsOut)) throw new PartsOutError(`${r.docNo}는 부품대기로 나가 있는 수리 건이 아닙니다`);
+  if (!currentOut(r.partsOut)) throw new PartsOutError(`${r.docNo}${josa(r.docNo, "은")} 부품대기로 나가 있는 수리 건이 아닙니다`);
   const [first] = r.consultationId ? await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.consultationId, r.consultationId)) : [];
   const added = newItems(itemTexts(first?.payload), itemTexts(o.payload));
   await db

@@ -28,6 +28,7 @@ import { notifyRole } from "@/modules/platform/notify";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import type { SlipData } from "./payroll-rules";
 import { loadPeopleBasis } from "./people-basis-store";
+import { josa } from "@/modules/platform/josa";
 
 export class ExitError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -295,7 +296,7 @@ export async function checkExitItem(
   const k = key as ExitKey;
   if (!MAY[k](actor))
     throw new ExitError(
-      `${(await loadPeopleBasis(db)).exit[k].label}은(는) ${EXIT_ITEMS[k].who}이(가) 확인합니다`,
+      `${((l) => l + josa(l, "은"))((await loadPeopleBasis(db)).exit[k].label)} ${EXIT_ITEMS[k].who}${josa(EXIT_ITEMS[k].who, "이")} 확인합니다`,
     );
   const st = await exitStatus(db, x.userId);
   if (k === "return_items" && st.holdings.length)

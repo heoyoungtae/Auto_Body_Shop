@@ -7,6 +7,7 @@
 import "./_back-close"; // 창 닫기 뒤로가기를 이 지킴이보다 먼저 받게(불러오는 순서로 먼저 붙는다)
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { josa } from "@/modules/platform/josa";
 
 export type DirtyField = { label: string; value: string };
 type Source = () => DirtyField[] | null;
@@ -186,7 +187,7 @@ export function LeaveGuard() {
       >
         <p id="leave-title" className="text-lg font-bold">저장하지 않은 내용이 있습니다</p>
         <p className="mt-1 text-sm text-[var(--muted)]">
-          이대로 {ask.label ? <b className="text-[var(--fg)]">{ask.label}</b> : "다른 화면"}(으)로 가면 아래 고친 칸이 사라집니다.
+          이대로 {ask.label ? <b className="text-[var(--fg)]">{ask.label}</b> : "다른 화면"}{josa(ask.label || "다른 화면", "으로")} 가면 아래 고친 칸이 사라집니다.
         </p>
         <ul className="mt-3 space-y-1 rounded-lg bg-[var(--surface-2)] px-3 py-2 text-sm">
           {shown.map((f, i) => (

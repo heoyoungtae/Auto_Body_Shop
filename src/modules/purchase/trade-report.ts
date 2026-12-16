@@ -24,6 +24,7 @@ import { matchLines, normName } from "./quote-rules";
 import { isStockKind, isTrackMode, recommendTrack, STOCK_UNITS } from "./rules";
 import { saveItem } from "./stock";
 import { dayTotals, guessTradeUnit, guessTradeUse, readTradeGrid, type TradeIssue, type TradeRead } from "./trade-rules";
+import { josa } from "@/modules/platform/josa";
 
 export class TradeError extends UserError {}
 type Actor = { id: string; roles: Role[]; branchId?: string };
@@ -172,9 +173,9 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
   }
   // 확인할 것: 줄 금액·세액 + 날짜별 합계 · 전체 합계가 업체 장부와 다른 곳
   const issues: TradeIssue[] = [...read.issues];
-  for (const d of days) if (d.readTotalWon != null && Math.abs(d.readTotalWon - d.total) > 10) issues.push({ date: d.date, name: null, msg: `그날 합계 ${won(d.total)}이 업체 장부 ${won(d.readTotalWon)}와 ${won(Math.abs(d.readTotalWon - d.total))} 다릅니다` });
+  for (const d of days) if (d.readTotalWon != null && Math.abs(d.readTotalWon - d.total) > 10) issues.push({ date: d.date, name: null, msg: `그날 합계 ${won(d.total)}${josa(won(d.total), "이")} 업체 장부 ${won(d.readTotalWon)}${josa(won(d.readTotalWon), "과")} ${won(Math.abs(d.readTotalWon - d.total))} 다릅니다` });
   const allSupply = days.reduce((a, d) => a + d.supply, 0);
-  if (read.readSupplyWon != null && read.readSupplyWon !== allSupply) issues.push({ date: "전체", name: null, msg: `줄을 모두 더한 공급가 ${won(allSupply)}이 업체 전체 합계 ${won(read.readSupplyWon)}와 ${won(Math.abs(read.readSupplyWon - allSupply))} 다릅니다. 이 파일에 없는 거래가 업체 장부에 있는지 업체에 확인하세요` });
+  if (read.readSupplyWon != null && read.readSupplyWon !== allSupply) issues.push({ date: "전체", name: null, msg: `줄을 모두 더한 공급가 ${won(allSupply)}${josa(won(allSupply), "이")} 업체 전체 합계 ${won(read.readSupplyWon)}${josa(won(read.readSupplyWon), "과")} ${won(Math.abs(read.readSupplyWon - allSupply))} 다릅니다. 이 파일에 없는 거래가 업체 장부에 있는지 업체에 확인하세요` });
   const freeLines = read.days.flatMap((d) => d.lines.filter((l) => l.free).map((l) => l.name));
   return { read, supplier: sup, items: rows, days, expenses, issues, freeLines };
 }
@@ -227,7 +228,7 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
   const read = await readKept(input.path);
   const [sup] = input.supplierId ? await db.select().from(supplier).where(eq(supplier.id, input.supplierId)) : [];
   if (!sup) throw new TradeError("매입 업체를 골라 주세요. 없으면 협력업체에서 먼저 등록합니다");
-  if (sup.status === "stopped" || sup.status === "rejected") throw new TradeError(`${sup.name}은(는) 거래하지 않는 업체입니다`);
+  if (sup.status === "stopped" || sup.status === "rejected") throw new TradeError(`${sup.name}${josa(sup.name, "은")} 거래하지 않는 업체입니다`);
   const byKey = new Map(input.choices.map((c) => [c.key, c]));
   const done = await doneDays(db, sup.id);
   // 날짜마다 처리: 넣기 · 건너뜀 · 이미 낸 지출 결의(품목·입고만)
@@ -269,11 +270,11 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
     if (c.itemId && c.itemId !== "new") {
       const it = picked.get(c.itemId);
       if (!it) throw new TradeError(`${at}: 고른 우리 품목을 찾을 수 없습니다`);
-      if (!it.active || it.windDown) throw new TradeError(`${at}: ${it.name}은(는) 사용 중지(예정) 품목입니다. '새 품목'으로 넣거나 품목을 다시 쓰게 바꾸세요`);
+      if (!it.active || it.windDown) throw new TradeError(`${at}: ${it.name}${josa(it.name, "은")} 사용 중지(예정) 품목입니다. '새 품목'으로 넣거나 품목을 다시 쓰게 바꾸세요`);
       // 유효기간 관리 품목은 이번에 받은 것의 유효기간을 적어야 재고(로트)에 들어간다. 받은 날보다 뒤여야 한다
       if (it.expiryTracked) {
         const e = c.expiresOn ?? "";
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) throw new TradeError(`${at}: ${it.name}은(는) 유효기간 관리 품목입니다. 그 줄의 유효기간 칸을 적어 주세요`);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) throw new TradeError(`${at}: ${it.name}${josa(it.name, "은")} 유효기간 관리 품목입니다. 그 줄의 유효기간 칸을 적어 주세요`);
         const first = firstDate.get(k)!.date;
         if (e <= first) throw new TradeError(`${at}: 유효기간(${e})이 받은 날(${first})보다 뒤여야 합니다`);
       }

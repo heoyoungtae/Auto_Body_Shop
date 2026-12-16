@@ -13,6 +13,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, removeStored, sniffImage, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { DUE_POLICY, isNcSource, NC_SOURCES, planIssues, ROOT_CAUSES, type NcSource } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 export class NcError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -164,7 +165,7 @@ export async function quickCloseBlock(db: Db, n: typeof nonconformance.$inferSel
   if (pol["simple.nc_quick"] !== 1) return "간소화 '가벼운 부적합 수정으로 끝'이 꺼져 있습니다";
   if (n.status !== "open") return "발행 단계(원인 분석 전)에서만 씁니다";
   if (n.major) return "중대 부적합은 정식 절차로 처리합니다";
-  if (QUICK_NO.includes(n.source as NcSource)) return `${NC_SOURCES[n.source as NcSource]}은(는) 정식 절차로 처리합니다`;
+  if (QUICK_NO.includes(n.source as NcSource)) return `${NC_SOURCES[n.source as NcSource]}${josa(NC_SOURCES[n.source as NcSource], "은")} 정식 절차로 처리합니다`;
   const repeatDays = pol["nc.quick_repeat_days"];
   const since = new Date(now.getTime() - repeatDays * 86_400_000);
   const [{ c }] = await db.select({ c: count() }).from(nonconformance).where(and(eq(nonconformance.source, n.source), gte(nonconformance.occurredAt, since)));

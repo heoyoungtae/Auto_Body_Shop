@@ -18,6 +18,7 @@ import { checkRule, checkWhen, isDefaultRule, loadDetachRules, replaceDetachRule
 import { isRuleWhen, RULE_WHEN, whenOf, type DetachRule, type RuleWhen } from "./estimate-rules";
 import { laborCatalog, loadLabor } from "./labor-store";
 import { loadSubParts, parseSubParts, saveSubParts, type SubPartExtras } from "./sub-parts";
+import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: readonly Role[] };
 const BODIES = Object.keys(BODY_TYPES) as BodyType[];
@@ -211,7 +212,7 @@ export function diffBasis(sheets: { name: string; grid: Grid }[], cur: { basis: 
       let list: string[];
       let when: RuleWhen[] | undefined = old?.when;
       try {
-        if (!isPart(paint)) throw new UserError(`부위 코드 '${paint}'를 모릅니다`);
+        if (!isPart(paint)) throw new UserError(`부위 코드 '${paint}'${josa(paint, "을")} 모릅니다`);
         if (cW >= 0 && str(r?.[cW])) {
           const names = str(r?.[cW]).split(/[,·]+/).map((t) => t.replace(/\s+/g, "")).filter(Boolean);
           const byName = Object.fromEntries(Object.entries(RULE_WHEN).map(([k, v]) => [v.replace(/\s+/g, ""), k]));

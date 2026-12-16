@@ -1,3 +1,4 @@
+import { josa } from "@/modules/platform/josa";
 // 근로계약서(F-11-01, 고용노동부 표준근로계약서 기준)와 정보보호 서약서(F-13-02)·퇴직 비밀유지 확인서(F-13-03) 규칙.
 // 화면과 서버가 같이 쓴다(DB 없음). 법 근거: 근로기준법 제17조(서면 명시·교부), 제50조(40시간), 제54조(휴게),
 // 제55조(주휴), 최저임금법 제6조, 기간제법 제4조(2년)·제6조(단시간 초과근로 가산).
@@ -167,7 +168,7 @@ export function checkContract(t: ContractTerms, o: { minWage: number; legal5: bo
   }
   for (const a of t.allowances) if (!a.name.trim() || !(a.amount > 0)) errors.push("수당은 이름과 금액을 둘 다 적거나 둘 다 비웁니다");
   for (const a of t.allowances)
-    if (OT_ALLOWANCE.test(a.name)) errors.push(`'${a.name}'은(는) 고정 수당 칸이 아니라 '약정 연장시간' 칸에 시간으로 적습니다. 수당 칸에 넣으면 통상시급이 부풀어 연장수당이 잘못 계산됩니다`);
+    if (OT_ALLOWANCE.test(a.name)) errors.push(`'${a.name}'${josa(a.name, "은")} 고정 수당 칸이 아니라 '약정 연장시간' 칸에 시간으로 적습니다. 수당 칸에 넣으면 통상시급이 부풀어 연장수당이 잘못 계산됩니다`);
   const ot = t.fixedOtHours ?? 0;
   if (ot) {
     const max = o.fixedOtMax ?? 52;

@@ -9,6 +9,7 @@ import { faqFromConsult } from "@/modules/site/content";
 import { createConsultation, markReplied, sendReservationConfirm, updateConsultation, type ConsentInput } from "@/modules/customer/service";
 import { MessagingError } from "@/modules/messaging/service";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
+import { josa } from "@/modules/platform/josa";
 
 const STAFF = rolesFor("repair.write");
 
@@ -82,7 +83,7 @@ export async function createConsultAction(form: FormData) {
     });
     id = row.id;
     const cs = row.consentSent;
-    if (cs) msg += cs.ok ? `. 동의 링크를 ${cs.channel}(으)로 보냈습니다${cs.demo ? "(데모라 발송 이력에만 남음)" : ""}` : `. 동의 링크를 보내지 못했습니다(${cs.error ?? "대행사 오류"}) — 고객 화면에서 다시 보내 주세요`;
+    if (cs) msg += cs.ok ? `. 동의 링크를 ${cs.channel}${josa(cs.channel, "으로")} 보냈습니다${cs.demo ? "(데모라 발송 이력에만 남음)" : ""}` : `. 동의 링크를 보내지 못했습니다(${cs.error ?? "대행사 오류"}) — 고객 화면에서 다시 보내 주세요`;
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
@@ -108,7 +109,7 @@ export async function confirmAction(form: FormData) {
   try {
     const r = await sendReservationConfirm(await getDb(), user.id, id);
     if (!r.ok) throw new MessagingError(`보내지 못했습니다: ${r.error ?? "대행사 오류"}. 전화로 안내해 주세요`);
-    msg = `예약 확인을 ${r.channel}(으)로 보냈습니다${r.demo ? " — 데모라 실제로 가지는 않았고 발송 이력에만 남았습니다" : ""}`;
+    msg = `예약 확인을 ${r.channel}${josa(r.channel, "으로")} 보냈습니다${r.demo ? " — 데모라 실제로 가지는 않았고 발송 이력에만 남았습니다" : ""}`;
   } catch (e) {
     redirect(errorUrl(`/consults/${id}`, userMessage(e)));
   }
@@ -122,7 +123,7 @@ export async function webReplyAction(form: FormData) {
   let msg: string;
   try {
     const r = await replyToRequest(await getDb(), user, id, String(form.get("reply") ?? ""), form.getAll("notify").includes("1"));
-    msg = !r.sent ? "답을 고쳤습니다. 손님이 내 차 수첩에서 바로 봅니다" : r.sent.ok ? `답을 저장하고 ${r.sent.channel}(으)로 알렸습니다${r.sent.demo ? " — 데모라 실제로 가지는 않았고 발송 이력에만 남았습니다" : ""}` : `답은 저장했지만 알림을 보내지 못했습니다(${r.sent.error ?? "대행사 오류"}). 전화로 알려 주세요`;
+    msg = !r.sent ? "답을 고쳤습니다. 손님이 내 차 수첩에서 바로 봅니다" : r.sent.ok ? `답을 저장하고 ${r.sent.channel}${josa(r.sent.channel, "으로")} 알렸습니다${r.sent.demo ? " — 데모라 실제로 가지는 않았고 발송 이력에만 남았습니다" : ""}` : `답은 저장했지만 알림을 보내지 못했습니다(${r.sent.error ?? "대행사 오류"}). 전화로 알려 주세요`;
   } catch (e) {
     redirect(errorUrl(`/consults/${id}`, userMessage(e)));
   }

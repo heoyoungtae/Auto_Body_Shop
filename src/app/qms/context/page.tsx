@@ -18,6 +18,7 @@ import {
   PageTitle,
 } from "../../_ui";
 import { contextAction } from "../actions";
+import { josa } from "@/modules/platform/josa";
 
 const LEVELS = [
   { value: "1", label: "1" },
@@ -95,7 +96,7 @@ export default async function ContextPage({
       <ErrorBox message={q.error} />
       {q.notice && <Notice>{q.notice}</Notice>}
       {!row && from && (
-        <Notice>{from}를 불러왔습니다. 바뀐 칸만 고치고 저장하세요.</Notice>
+        <Notice>{from}{josa(from, "을")} 불러왔습니다. 바뀐 칸만 고치고 저장하세요.</Notice>
       )}
 
       <AssistForm

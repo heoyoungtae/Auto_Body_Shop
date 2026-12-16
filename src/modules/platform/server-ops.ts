@@ -14,6 +14,7 @@ import { domainReminders, domainReport, pendingCfToken } from "./domain";
 import { blockedIps, needKr, noteHotIps, refreshSecurity, saveKrRanges, setSelfIp } from "./security";
 import { cleanVault, vaultAgent, vaultDue, type VaultStatus } from "./server-vault";
 import { rebootAgent, rebootDue } from "./server-reboot";
+import { josa } from "@/modules/platform/josa";
 
 const KEY = "server_ops";
 type Actor = { id: string; roles: readonly Role[] };
@@ -585,7 +586,7 @@ export async function agentReport(
           db,
           "owner",
           e.ok
-            ? `새 버전${e.fromLabel ? ` ${e.fromLabel}` : ""}이 열리지 않아 직전 버전${e.toLabel ? ` ${e.toLabel}` : ""}으로 저절로 되돌렸습니다. 앱은 그대로 쓰시면 되고, 자동 올리기는 고친 새 버전이 나올 때까지 그 버전을 건너뜁니다. 따로 하실 일은 없습니다`
+            ? `새 버전${e.fromLabel ? ` ${e.fromLabel}` : ""}${josa(e.fromLabel || "버전", "이")} 열리지 않아 직전 버전${e.toLabel ? ` ${e.toLabel}` : ""}${josa(e.toLabel || "버전", "으로")} 저절로 되돌렸습니다. 앱은 그대로 쓰시면 되고, 자동 올리기는 고친 새 버전이 나올 때까지 그 버전을 건너뜁니다. 따로 하실 일은 없습니다`
             : `새 버전이 열리지 않아 되돌리려 했지만 실패했습니다: ${e.message}. 앱이 열리면 설정 › 서버 › '이전 버전으로 되돌리기'를 누르고, 앱이 안 열리면 미니 PC 터미널에서 서버 설명서 '버그가 있으면 이전 버전으로 되돌리기'의 rollback.sh 명령을 실행하세요`,
           `server-rollback-auto:${e.at}`,
           "/settings/server",
@@ -656,7 +657,7 @@ export async function agentReport(
     next.modeResult = mres;
     if (mres.ok && next.status) next.status = { ...next.status, mode: to };
     await writeAudit(db, { actorId: null, action: mres.ok ? "server.mode_ok" : "server.mode_failed", entityType: "app_config", entityId: KEY, after: mres });
-    await notifyRole(db, "owner", mres.ok ? `접속 방식을 ${MODE_LABEL[to]}(으)로 바꿨습니다` : `접속 방식 바꾸기 실패: ${mres.message}. 원래 방식으로 되돌렸습니다`, `server-mode:${mres.at}`, "/settings/server");
+    await notifyRole(db, "owner", mres.ok ? `접속 방식을 ${MODE_LABEL[to]}${josa(MODE_LABEL[to], "으로")} 바꿨습니다` : `접속 방식 바꾸기 실패: ${mres.message}. 원래 방식으로 되돌렸습니다`, `server-mode:${mres.at}`, "/settings/server");
   }
   // 이전 버전 되돌리기 결과(대표 2026-12-02). 결과가 안 와도 돌고 있는 버전이 고른 버전이 되면 끝난 것으로 본다
   const rbTaken = d.rollbackReq?.taken ? Date.parse(d.rollbackReq.taken) : 0;
@@ -674,7 +675,7 @@ export async function agentReport(
       db,
       "owner",
       rres.ok
-        ? `이전 버전${label ? ` ${label}` : ` ${rres.to}`}으로 되돌렸습니다. DB는 그대로입니다. 자동 올리기는 고친 새 버전이 나올 때까지 떠나온 버전을 건너뜁니다`
+        ? `이전 버전${label ? ` ${label}` : ` ${rres.to}`}${josa(label ? ` ${label}` : ` ${rres.to}`, "으로")} 되돌렸습니다. DB는 그대로입니다. 자동 올리기는 고친 새 버전이 나올 때까지 떠나온 버전을 건너뜁니다`
         : `이전 버전으로 되돌리기 실패: ${rres.message}`,
       `server-rollback:${rres.at}`,
       "/settings/server",

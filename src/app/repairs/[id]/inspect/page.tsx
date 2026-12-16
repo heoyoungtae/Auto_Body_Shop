@@ -15,6 +15,7 @@ import { requireUser } from "../../../_lib/session";
 import { Badge, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../../_ui";
 import { PhotoStrip } from "../../../photo-strip";
 import { inspectAction, removeInspectionPhotoAction, uploadInspectionPhotoAction } from "../../qc-actions";
+import { josa } from "@/modules/platform/josa";
 
 /** 최종 검사(F-05-01, STD-05 5·6절) */
 export default async function InspectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -104,7 +105,7 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
                 </div>
               ) : (
                 <p className="text-sm text-[var(--muted)]">
-                  {open.inspectorName}이(가) {fmtTime(open.startedAt)}부터 검사 중입니다.
+                  {open.inspectorName}{josa(open.inspectorName, "이")} {fmtTime(open.startedAt)}부터 검사 중입니다.
                 </p>
               )}
             </Card>

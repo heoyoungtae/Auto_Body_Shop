@@ -181,7 +181,7 @@ export async function diagnose(db: Db, sys: Sys, opt: { f?: F; look?: (h: string
 
   // ② 이름 찾기 ③ 두드려 보기(옮김 안내)
   const dns = await dnsOk(cur.base, ctx.look);
-  rows.push({ step: "주소 이름", ok: dns, msg: dns ? `${new URL(cur.base).hostname} 있음` : `${new URL(cur.base).hostname} 을(를) 찾을 수 없습니다(주소가 없어짐)` });
+  rows.push({ step: "주소 이름", ok: dns, msg: dns ? `${new URL(cur.base).hostname} 있음` : `${new URL(cur.base).hostname} 주소를 찾을 수 없습니다(주소가 없어짐)` });
   // 두드려 보는 경로는 GET 으로 읽는 곳이어야 한다. 관제 로그인(/api/auth/login)은 POST 만 받아 GET 에는 늘 404 로 답하므로
   // 그것으로 보면 멀쩡한데도 '경로가 바뀜'으로 잘못 멈춘다(2026-12-14 실제 확인: GET 로그인 404, GET 차 목록 401). 관제는 차 목록으로 본다.
   const probeKey = sys === "tb" ? "list" : "search";

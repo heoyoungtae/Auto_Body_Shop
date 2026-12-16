@@ -20,6 +20,7 @@ import { claimView } from "@/modules/repair/claims";
 import { creditCheck } from "@/modules/money/credit";
 import { RECEIPT_KINDS } from "@/modules/money/rules";
 import { rscLeftOf } from "@/modules/partner/rsc-follow";
+import { josa } from "@/modules/platform/josa";
 
 const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
@@ -219,7 +220,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
                 </p>
                 {st && r.status !== "delivered" && (
                   <p className="text-xs text-[var(--muted)]">
-                    이번 출고 {won(st.totalWon)}를 외상으로 하면 받을 날은 {biz.dueOn}입니다(월말 청구서에 묶이면 청구서의 받을 날).
+                    이번 출고 {won(st.totalWon)}{josa(won(st.totalWon), "을")} 외상으로 하면 받을 날은 {biz.dueOn}입니다(월말 청구서에 묶이면 청구서의 받을 날).
                   </p>
                 )}
                 {biz.warnings.map((w) => (

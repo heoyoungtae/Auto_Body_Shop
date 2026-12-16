@@ -33,6 +33,7 @@ import { PhotoStrip } from "../../photo-strip";
 import { BankLine } from "../../suppliers/bank-line";
 import { orderAction, removeReceiptPhotoAction, uploadReceiptPhotoAction } from "../actions";
 import { LineRows } from "../line-rows";
+import { josa } from "@/modules/platform/josa";
 
 const STEPS: PoStatus[] = ["draft", "review", "approved", "sent", "received"];
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -520,7 +521,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               <AssistForm id={`po-iv-${id}`} action={orderAction} className="grid gap-3 md:grid-cols-2">
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="intent" value="invoice" />
-                <p className="text-sm md:col-span-2">발주 금액 {won(o.totalWon)}과 세금계산서 금액이 같은지 확인하세요.</p>
+                <p className="text-sm md:col-span-2">발주 금액 {won(o.totalWon)}{josa(won(o.totalWon), "과")} 세금계산서 금액이 같은지 확인하세요.</p>
                 <section className="fld-row md:col-span-2">
                   <TextField help="po.invoiceNo" name="invoiceNo" required />
                   <DateField help="po.invoiceOn" name="invoiceOn" required defaultValue={today} inlineDay />

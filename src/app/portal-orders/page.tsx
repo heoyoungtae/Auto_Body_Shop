@@ -27,6 +27,7 @@ import { PreviewDialog } from "./preview-dialog";
 import { memoWithoutHolidayNote } from "@/modules/partner/techbay-needs";
 import { RefreshStates } from "./refresh-states";
 import { MenuCount } from "../_menu-count";
+import { josa } from "@/modules/platform/josa";
 
 type Q = { customer?: string; tab?: string; kind?: string; load?: string; src?: string; error?: string; notice?: string };
 
@@ -314,7 +315,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                               <span className="font-semibold">{r.plateNo}</span>
                               <span className="text-xs text-[var(--muted)]">{label(r)}</span>
                               <SubmitButton name="attach" value={`${a.consultId}:${r.hashId}`} variant="secondary">
-                                {a.roDocNo ?? a.docNo}와 잇기
+                                {a.roDocNo ?? a.docNo}{josa(a.roDocNo ?? a.docNo, "과")} 잇기
                               </SubmitButton>
                             </div>
                           );
@@ -368,7 +369,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                     <td className="tb-go py-1">
                                       {attach.get(r.hashId) ? (
                                         <SubmitButton name="attach" value={`${attach.get(r.hashId)!.consultId}:${r.hashId}`} variant="secondary">
-                                          {attach.get(r.hashId)!.roDocNo ?? attach.get(r.hashId)!.docNo}와 잇기
+                                          {attach.get(r.hashId)!.roDocNo ?? attach.get(r.hashId)!.docNo}{josa(attach.get(r.hashId)!.roDocNo ?? attach.get(r.hashId)!.docNo, "과")} 잇기
                                         </SubmitButton>
                                       ) : (
                                         <SubmitButton name="one" value={r.hashId}>

@@ -4,6 +4,7 @@
 import { plainWords, ZONE_KIND_LABEL } from "@/modules/repair/damage-text";
 import { NOT_OURS, REQ_METHOD_LABEL } from "./techbay-items";
 import { METHOD_WORDS, RULE_ROWS, rowWords, type RuleOverrides, SUB_HOME } from "./techbay-rule-set";
+import { josa } from "@/modules/platform/josa";
 
 export type RuleRow = {
   /** 고칠 수 있는 줄이면 저장 이름 */
@@ -124,7 +125,7 @@ function rawClashes(ov: RuleOverrides): string[] {
       if (!r.key) continue;
       for (const w of r.words) {
         const at = seen.get(w);
-        if (at && at !== r.means) out.push(`'${w}'이(가) ${g.title}의 '${at}'와 '${r.means}' 두 줄에 있습니다. 위 줄('${at}')로 읽습니다`);
+        if (at && at !== r.means) out.push(`'${w}'${josa(w, "이")} ${g.title}의 '${at}'${josa(at, "과")} '${r.means}' 두 줄에 있습니다. 위 줄('${at}')로 읽습니다`);
         else seen.set(w, r.means);
       }
     }

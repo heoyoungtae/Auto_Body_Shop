@@ -34,6 +34,7 @@ import {
   type AlertKind,
   type EntryKind,
 } from "./rules";
+import { josa } from "@/modules/platform/josa";
 
 type Meta = { ip?: string | null };
 
@@ -269,7 +270,7 @@ export type EntryInput = {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const nonNeg = (n: number | null, max: number, what: string) => {
   if (n == null) return null;
-  if (!Number.isFinite(n) || n < 0 || n > max) throw new CarbookError(`${what}을(를) 확인해 주세요`);
+  if (!Number.isFinite(n) || n < 0 || n > max) throw new CarbookError(`${what}${josa(what, "을")} 확인해 주세요`);
   return n;
 };
 

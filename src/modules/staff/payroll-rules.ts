@@ -7,6 +7,7 @@ import {
 } from "@/modules/platform/business-days";
 import { contractNumbers, fixedOtPay, type ContractTerms } from "./contract-rules";
 import { simpleIncomeTax, type TaxTablePolicy } from "./income-tax";
+import { josa } from "@/modules/platform/josa";
 
 export type PayLine = {
   code: string;
@@ -360,7 +361,7 @@ export function computeSlip(input: {
         tfLeftFull[kind] -= ff;
         fixedTaxfreeFull += ff;
         taxfree = f || undefined;
-        if (f < amount) note = ` · ${ALLOWANCE_TF[kind].label} 비과세 월 ${won(tfCap[kind])} 넘는 ${won(amount - f)}은 과세`;
+        if (f < amount) note = ` · ${ALLOWANCE_TF[kind].label} 비과세 월 ${won(tfCap[kind])} 넘는 ${won(amount - f)}${josa(won(amount - f), "은")} 과세`;
       } else note = ` · ${ALLOWANCE_TF[kind].label} 비과세 조건 확인 안 함 → 과세`;
     }
     pays.push({
@@ -373,7 +374,7 @@ export function computeSlip(input: {
   }
   if (unconfirmed.size)
     warnings.push(
-      `${[...unconfirmed].map((k) => ALLOWANCE_TF[k].label).join("·")}를 이름만 보고 비과세로 계산했습니다. 이 직원 칸의 '비과세 조건 확인'을 체크해 저장하세요(조건이 안 맞으면 체크하지 않으면 과세)`,
+      `${[...unconfirmed].map((k) => ALLOWANCE_TF[k].label).join("·")}${josa([...unconfirmed].map((k) => ALLOWANCE_TF[k].label).join("·"), "을")} 이름만 보고 비과세로 계산했습니다. 이 직원 칸의 '비과세 조건 확인'을 체크해 저장하세요(조건이 안 맞으면 체크하지 않으면 과세)`,
     );
   const mult = pol.legal5 ? 1.5 : 1;
   const otLegal = Math.round(hourly * att.overtime * mult);
@@ -414,7 +415,7 @@ export function computeSlip(input: {
     if (fixedOt.underStreak >= n2)
       warnings.push(`${fixedOt.underStreak}달 연속 실제 연장이 약정 ${fixH}시간의 절반에 못 미칩니다(이달 ${att.overtime}시간). 약정을 줄이려면 직원 동의를 받아 새 계약서를 씁니다`);
     if (pol.legal5 && t.fixedOtAmount + 10 < Math.floor(hourly * fixH * 1.5))
-      warnings.push(`계약서의 고정 연장근로수당 ${won(t.fixedOtAmount)}이 지금 기준(통상시급 × ${fixH}시간 × 1.5 = ${won(Math.floor(hourly * fixH * 1.5))})보다 적습니다. 차액은 실제 시간으로 계산해 손해는 없지만, 새 계약서로 고치세요`);
+      warnings.push(`계약서의 고정 연장근로수당 ${won(t.fixedOtAmount)}${josa(won(t.fixedOtAmount), "이")} 지금 기준(통상시급 × ${fixH}시간 × 1.5 = ${won(Math.floor(hourly * fixH * 1.5))})보다 적습니다. 차액은 실제 시간으로 계산해 손해는 없지만, 새 계약서로 고치세요`);
   } else if (att.overtime)
     pays.push({
       code: "ot",
@@ -474,7 +475,7 @@ export function computeSlip(input: {
         amount: Math.round(dayPay * lp.days),
         calc: `${lp.reason} × 통상임금 일급 ${won(dayPay)}(통상시급 × ${n.daily}시간)`,
       });
-    } else warnings.push(`${lp.reason}은 연차 사용 촉진(1·2차)을 기간 안에 다 해 보상하지 않습니다(근로기준법 제61조). 촉진 기록은 '연차 촉진' 화면에 있습니다`);
+    } else warnings.push(`${lp.reason}${josa(lp.reason, "은")} 연차 사용 촉진(1·2차)을 기간 안에 다 해 보상하지 않습니다(근로기준법 제61조). 촉진 기록은 '연차 촉진' 화면에 있습니다`);
   }
   // 기타 지급 비과세: 종류별 연 한도(단체보험·직원 할인), 출산지원금 2번 확인, 현물은 공제 줄로 빼 실수령 그대로
   const tfExtra: Partial<Record<ExtraTf, number>> = {};
@@ -493,8 +494,8 @@ export function computeSlip(input: {
       tfExtra[tf] = (tfExtra[tf] ?? 0) + taxfree;
       calc += ` · ${EXTRA_TF[tf].label}`;
       if (taxfree < e.amount) {
-        calc += ` · 연 한도 ${won(yearCap ?? 0)} 넘는 ${won(e.amount - taxfree)}은 과세`;
-        warnings.push(`'${e.name}' 중 ${won(e.amount - taxfree)}은 ${EXTRA_TF[tf].label} 연 한도를 넘어 과세했습니다`);
+        calc += ` · 연 한도 ${won(yearCap ?? 0)} 넘는 ${won(e.amount - taxfree)}${josa(won(e.amount - taxfree), "은")} 과세`;
+        warnings.push(`'${e.name}' 중 ${won(e.amount - taxfree)}${josa(won(e.amount - taxfree), "은")} ${EXTRA_TF[tf].label} 연 한도를 넘어 과세했습니다`);
       }
       if (tf === "birth") {
         birthCount += 1;
@@ -502,7 +503,7 @@ export function computeSlip(input: {
           warnings.push(`출산지원금을 이 직원에게 ${birthCount}번째 줍니다. 같은 출산에 2번까지만 비과세이니, 같은 자녀라면 과세로 바꾸세요`);
       }
       if (tf === "other")
-        warnings.push(`'${e.name}'을 기타 비과세로 넣었습니다. 법에 정한 비과세가 아니면 과세입니다(세무사 확인)`);
+        warnings.push(`'${e.name}'${josa(e.name, "을")} 기타 비과세로 넣었습니다. 법에 정한 비과세가 아니면 과세입니다(세무사 확인)`);
       if ("inKind" in EXTRA_TF[tf] && EXTRA_TF[tf].inKind)
         inKind.push({ code: "inkind", name: `${e.name}(현물로 받음)`, amount: e.amount, calc: "돈으로 주지 않은 금액이라 실수령에서 뺍니다(신고용으로만 지급에 넣음)" });
       taxfree = taxfree || undefined;
@@ -523,7 +524,7 @@ export function computeSlip(input: {
     const prevOver = prevCap > 0 && input.prevYearGross != null && input.prevYearGross > prevCap;
     if (prevOver)
       warnings.push(
-        `생산직으로 표시했지만 지난해 앱 급여대장의 총급여 ${won(input.prevYearGross ?? 0)}가 ${won(prevCap)}를 넘어 연장수당을 과세했습니다(소득세법 시행령 제17조)`,
+        `생산직으로 표시했지만 지난해 앱 급여대장의 총급여 ${won(input.prevYearGross ?? 0)}${josa(won(input.prevYearGross ?? 0), "이")} ${won(prevCap)}${josa(won(prevCap), "을")} 넘어 연장수당을 과세했습니다(소득세법 시행령 제17조)`,
       );
     else if (monthlyFixed <= pol.otExemptPayCap) {
       let left = Math.max(0, pol.otExemptAnnual - (input.otTaxfreeUsed ?? 0));
@@ -533,7 +534,7 @@ export function computeSlip(input: {
         const room = p.code === "fixot" ? fixWorked : p.amount;
         const f = Math.min(room, left);
         if (p.code === "fixot" && room < p.amount)
-          p.calc += ` · 실제로 안 일한 시간분 ${won(p.amount - room)}은 연장근로 대가가 아니라 과세`;
+          p.calc += ` · 실제로 안 일한 시간분 ${won(p.amount - room)}${josa(won(p.amount - room), "은")} 연장근로 대가가 아니라 과세`;
         if (f <= 0) continue;
         p.taxfree = f;
         p.calc += ` · 생산직 비과세 ${won(f)}${prevNote}`;
@@ -545,11 +546,11 @@ export function computeSlip(input: {
         .reduce((s2, p) => s2 + (p.code === "fixot" ? fixWorked : p.amount), 0);
       if (otRoom > otTaxfree)
         warnings.push(
-          `생산직 연장수당 비과세 연 한도 ${won(pol.otExemptAnnual)}를 다 썼습니다. 넘는 금액은 과세합니다`,
+          `생산직 연장수당 비과세 연 한도 ${won(pol.otExemptAnnual)}${josa(won(pol.otExemptAnnual), "을")} 다 썼습니다. 넘는 금액은 과세합니다`,
         );
     } else
       warnings.push(
-        `생산직으로 표시했지만 월정액급여 ${won(monthlyFixed)}${fixUnworkedFull ? `(실제로 안 일한 고정 연장수당 ${won(fixUnworkedFull)} 포함)` : ""}가 ${won(pol.otExemptPayCap)}를 넘어 연장수당을 과세했습니다`,
+        `생산직으로 표시했지만 월정액급여 ${won(monthlyFixed)}${fixUnworkedFull ? `(실제로 안 일한 고정 연장수당 ${won(fixUnworkedFull)} 포함)` : ""}${josa(won(monthlyFixed), "이")} ${won(pol.otExemptPayCap)}${josa(won(pol.otExemptPayCap), "을")} 넘어 연장수당을 과세했습니다`,
       );
   }
   if (att.absentDays)
@@ -633,11 +634,11 @@ export function computeSlip(input: {
   const deductTotal = deducts.reduce((s, d) => s + d.amount, 0);
   if (typed && tax !== auto.amount)
     warnings.push(
-      `소득세를 직접 넣은 값 ${won(tax)}으로 계산했습니다(간이세액표 계산 ${won(auto.amount)}). 특별한 사정이 없으면 칸을 비워 자동 계산으로 돌리세요`,
+      `소득세를 직접 넣은 값 ${won(tax)}${josa(won(tax), "으로")} 계산했습니다(간이세액표 계산 ${won(auto.amount)}). 특별한 사정이 없으면 칸을 비워 자동 계산으로 돌리세요`,
     );
   if (hourly && hourly < pol.minWage)
     warnings.push(
-      `통상시급 ${won(hourly)}이 최저임금 ${won(pol.minWage)}보다 적습니다. 계약서를 고쳐야 합니다`,
+      `통상시급 ${won(hourly)}${josa(won(hourly), "이")} 최저임금 ${won(pol.minWage)}보다 적습니다. 계약서를 고쳐야 합니다`,
     );
   const recog = att.overtime + att.holiday + att.holidayOver8;
   if (att.otApproved != null && att.otApproved - recog > 0.01)
@@ -652,7 +653,7 @@ export function computeSlip(input: {
     const eff = n.monthHours ? fixedPay / (n.monthHours + att.unapproved) : 0;
     if (eff && eff < pol.minWage)
       warnings.push(
-        `승인 없는 시간까지 치면 시간당 ${won(eff)}로 최저임금 ${won(pol.minWage)}보다 적습니다. 실제로 일한 시간이면 수당을 주어야 합니다(최저임금법 제6조)`,
+        `승인 없는 시간까지 치면 시간당 ${won(eff)}${josa(won(eff), "으로")} 최저임금 ${won(pol.minWage)}보다 적습니다. 실제로 일한 시간이면 수당을 주어야 합니다(최저임금법 제6조)`,
       );
   }
   if (gross - deductTotal < 0)

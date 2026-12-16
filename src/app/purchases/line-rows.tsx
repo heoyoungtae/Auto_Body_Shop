@@ -16,6 +16,7 @@ import { poTotals, VAT } from "@/modules/purchase/rules";
 import { codeShort, ShortSelect } from "../_input";
 import { QuickItemDialog, type QuickItem, type QuickKind } from "../stock/quick-item";
 import type { SupOpt } from "../stock/supplier-picker";
+import { josa } from "@/modules/platform/josa";
 
 export type StockPick = {
   id: string;
@@ -144,7 +145,7 @@ export function LineRows({
   /** 지금 단가보다 싼 다른 업체 */
   const cheaper = (itemId: string, now: number) => {
     const c = (prices[itemId] ?? []).filter((p) => p.supplierId !== sup && p.unitWon < now).sort((a, b) => a.unitWon - b.unitWon)[0];
-    return c ? `${c.name}이(가) ${(now - c.unitWon).toLocaleString("ko-KR")}원 쌉니다(${c.unitWon.toLocaleString("ko-KR")}원)` : "";
+    return c ? `${c.name}${josa(c.name, "이")} ${(now - c.unitWon).toLocaleString("ko-KR")}원 쌉니다(${c.unitWon.toLocaleString("ko-KR")}원)` : "";
   };
 
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
