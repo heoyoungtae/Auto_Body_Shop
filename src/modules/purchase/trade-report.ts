@@ -314,7 +314,7 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
       // 유효기간 관리 품목은 이번에 받은 것의 유효기간을 적어야 재고(로트)에 들어간다. 받은 날보다 뒤여야 한다
       if (it.expiryTracked) {
         const e = c.expiresOn ?? "";
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) throw new TradeError(`${at}: ${it.name}${josa(it.name, "은")} 유효기간 관리 품목입니다. 그 줄의 유효기간 칸을 적어 주세요`);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) throw new TradeError(`${at}: ${it.name}${josa(it.name, "은")} 유효기간 관리 품목입니다. 넣을 날짜(${todo.filter((d) => d.lines.some((l) => normName(l.name) === k)).map((d) => d.date.slice(5)).join(", ")})에 산 것이라 품명 표 그 줄의 유효기간 칸을 적거나, 넣지 않으려면 그 줄 체크를 빼 주세요`);
         const first = firstDate.get(k)!.date;
         if (e <= first) throw new TradeError(`${at}: 유효기간(${e})이 받은 날(${first})보다 뒤여야 합니다`);
       }
