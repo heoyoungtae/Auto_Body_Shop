@@ -605,8 +605,8 @@ describe("업체 주문 앱(테크베이)", () => {
     // 상품화 완료 구분(대표 2026-12-15): 상품화 앱에서만 끝난 주문 = 수리 없이 출고, 수리 건 없는 다른 주문 = 출고 전
     const { portalDoneKinds } = await import("@/modules/partner/service");
     const kinds = await portalDoneKinds(db, list);
-    expect(kinds.get(list.find((v) => v.o.extId === "out1")!.o.id)).toMatchObject({ kind: "norepair" });
-    expect(kinds.get(list.find((v) => v.o.extId === "in1")!.o.id)).toMatchObject({ kind: "wait" });
+    expect(kinds.get(list.find((v) => v.o.extId === "out1")!.o.id)).toMatchObject({ kind: "norepair", outAt: "2026-11-03T05:05:40.000Z" });
+    expect(kinds.get(list.find((v) => v.o.extId === "in1")!.o.id)).toMatchObject({ kind: "wait", outAt: null });
   });
 
   it("상품화 접수 감시: 감시 시간에만 읽고, 새 주문을 묶어 알리고, 메뉴 숫자·로그인 끊김 '!'(대표 2026-12-03)", async () => {
