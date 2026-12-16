@@ -319,7 +319,7 @@ function addMonths(date: string, months: number) {
   return dt.toISOString().slice(0, 10);
 }
 
-export type DeliverInput = { /** 간소화 '출고 때 입금 전표 자동': 현금·이체 증빙과 승인 번호(카드는 카드 전표) */ receiptKind?: string; receiptNo?: string; payMethod: string; notices: string[]; receiverName: string; proxy: boolean; proxyNote: string; signaturePng: Uint8Array | null; /** 외상 경고(한도·연체)를 보고 출고하기로 확인함 */ creditOk?: boolean };
+export type DeliverInput = { /** 간소화 '출고 때 입금 전표 자동': 현금·이체 증빙과 승인 번호(카드는 카드 전표) */ receiptKind?: string; receiptNo?: string; payMethod: string; notices: string[]; receiverName: string; proxy: boolean; proxyNote: string; signaturePng: Uint8Array | null; /** 외상 경고(한도·연체)를 보고 출고하기로 확인함 */ creditOk?: boolean; /** 상품화 완료 자동 출고(사람 인도 없음): 인수 서명 받지 않음 */ noSign?: boolean };
 
 /** 인도: 안내 확인 4가지, 수납, 인수 서명(대리인이면 위임 확인) → 출고 */
 export async function deliver(db: Db, actor: Actor, roId: string, input: DeliverInput, now = new Date()) {
@@ -360,7 +360,7 @@ export async function deliver(db: Db, actor: Actor, roId: string, input: Deliver
   const png = input.signaturePng;
   const signNeeded = needDeliverSign(pol, r, input.proxy);
   let sig: string | null = null;
-  if (png?.length || signNeeded) {
+  if (png?.length || (signNeeded && !input.noSign)) {
     if (!png?.length || sniffImage(png) !== "image/png" || png.length > 400_000) throw new InspectError("인수 서명을 받아 주세요");
     sig = await storeFile(`ro/${r.docNo}`, png, "png");
   }

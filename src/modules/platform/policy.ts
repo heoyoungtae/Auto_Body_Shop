@@ -108,6 +108,7 @@ export const DEFAULT_POLICY = {
   "simple.survey_sample": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 만족도 설문은 같은 손님 6개월에 한 번", clause: "6.3", min: 0, max: 1 },
   "simple.std_rev_quiet": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 개업 전 표준서 개정 교육 할 일 숨김", clause: "5절", min: 0, max: 1 },
   // 테크베이 견적 빠르게(대표 2026-12-03 1묶음 선택): 처음에는 꺼 둔다(대표 지시 "예기치 못한 변화가 업무에 지장"). 대표가 켜야 바뀐다
+  "simple.techbay_auto_out": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 상품화 완료된 테크베이 차 합격·출고 자동", clause: "STD-05 8절", min: 0, max: 1 },
   "simple.techbay_fast": { value: 0, unit: "(1=켬, 0=끔)", label: "간소화: 테크베이 주문 한 번에 견적(입고 점검·진단 확인·검토 생략·발급)", clause: "STD-02 5절·STD-03 3절", min: 0, max: 1 },
   "simple.partner_approve": { value: 0, unit: "(1=켬, 0=끔)", label: "간소화: 업체 고객 담당자 승인 기록(서명 없이, 여러 대 한 번에)", clause: "STD-03 5절", min: 0, max: 1 },
   "simple.estimate_small": { value: 1, unit: "(1=켬, 0=끔)", label: "간소화: 소액 견적 내부 검토 생략", clause: "3절", min: 0, max: 1 },
