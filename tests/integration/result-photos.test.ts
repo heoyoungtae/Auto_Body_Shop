@@ -9,7 +9,7 @@ import type { Db } from "@/db/client";
 import { estimate, estimateLine, photoMeta, portalOrder, repairOrder, repairStatement, roDamage, workStep } from "@/db/schema";
 import { createWorkOrder } from "@/modules/repair/work";
 import { techbayLogin, techbayRequestCode } from "@/modules/partner/service";
-import { fillPhotoTimes, importResultPhotos, placeOf, placeOldPhotos, planMediaSync, shrinkOldPhotos, shrinkPhoto, syncReportNow } from "@/modules/partner/result-photos";
+import { fillPhotoTimes, importResultPhotos, placeLateMedia, placeOf, placeOldPhotos, planMediaSync, shrinkOldPhotos, shrinkPhoto, syncReportNow } from "@/modules/partner/result-photos";
 import { techbayResultMedia } from "@/modules/partner/service";
 import { resultCounts } from "@/modules/partner/techbay";
 import { loadWorkReport, removeReportMedia } from "@/modules/repair/work-report";
@@ -18,7 +18,7 @@ import { workReportSendTick } from "@/modules/repair/work-report-send";
 import { workReport } from "@/db/schema";
 import { photoRecords, setPhotoStage } from "@/modules/repair/photo-records";
 import { FOLLOW_DEFAULTS } from "@/modules/partner/rsc-follow-state";
-import { readStored } from "@/modules/platform/storage";
+import { readStored, storeFile } from "@/modules/platform/storage";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -162,6 +162,31 @@ describe("결과보고서 사진 받기", () => {
   }
   const photosOf = async (stepId: string) => (await db.select({ photos: workStep.photos }).from(workStep).where(eq(workStep.id, stepId)))[0].photos;
   const payloadOf = async (poId: string) => (await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, poId)))[0].payload as Record<string, unknown>;
+
+  it("입고 뒤 새 요청 줄(대표 2026-12-16 180조6020 요3): 예전에 받아 둔 그 줄 사진을 결과보고서에 한 번 넣는다(저장본에 없던 줄도)", async () => {
+    const { st, roId, poId, stateRead } = await setup("o1", undefined, true);
+    st.status = "completed";
+    await stateRead(min(1));
+    // 예전 모양: 요2(hb)는 입고 뒤 새 요청이라 기타 요구 줄, 사진은 받아 공정 칸에만 두었고 결과보고서 저장본엔 요1만
+    const [cur] = await db.select({ payload: portalOrder.payload, checked: portalOrder.checked }).from(portalOrder).where(eq(portalOrder.id, poId));
+    const ck = cur.checked as { at: string; by: string; lines: unknown[] };
+    const path = await storeFile("wo/test", new Uint8Array(await bigJpg()), "jpg");
+    await db
+      .update(portalOrder)
+      .set({
+        checked: { ...ck, lines: [...ck.lines, { no: 2, type: "외판", text: "뒤범퍼 도색", read: "", skip: true, method: null, items: [], ext: "hb" }] },
+        payload: { ...(cur.payload as object), added: [{ content: "뒤범퍼 도색", hashId: "hb", at: now.toISOString() }], mediaFiles: { "m:b1": path }, mediaSaved: now.toISOString() },
+      })
+      .where(eq(portalOrder.id, poId));
+    await db.insert(workReport).values({ repairOrderId: roId, items: [{ key: "req:1", no: 1, type: "외판", content: "앞범퍼 도색", result: "done", memo: "", media: [] }], version: 1 });
+    expect(await placeLateMedia(db, min(2))).toBe(1);
+    const v = await loadWorkReport(db, roId);
+    const it2 = v.items.find((i) => i.key === "req:2")!;
+    expect(it2).toMatchObject({ late: true });
+    expect(it2.media.map((m) => m.spId)).toEqual(["b1"]);
+    // 한 번만
+    expect(await placeLateMedia(db, min(3))).toBe(0);
+  });
 
   it("작업 중에도 받고, 요청 줄 사진은 그 부위 공정에, 나머지는 마지막 공정에. 받은 사진은 다시 받지 않는다", async () => {
     const x = await setup();
