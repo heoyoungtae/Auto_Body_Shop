@@ -15,7 +15,7 @@ import { accFromSp, accOurs, accSame, type AccMark } from "./accident-repairs";
 import { techbayOrderOfRo } from "./item-link-store";
 import { loadTablet } from "./tablet";
 import { markLate } from "./work-report-rules";
-import { patchReport } from "./work-report";
+import { patchReport, reportLines } from "./work-report";
 
 type ReqLine = { no: number; text: string; skip?: boolean; ext?: string };
 const FAIL1 = "1번 실패";
@@ -50,9 +50,9 @@ export async function sendWorkReport(db: Db, roId: string, f?: typeof fetch, now
     const det = await tb.orderRaw(o.extId);
     if (!det) throw new TechbayError("상품화 앱 로그인이 끝났습니다(설정 › 테크베이에서 다시 로그인)");
     // 상품화 앱에서 먼저 상품화 완료됨(대표 2026-12-11): 보내지 않고, 못 간 것은 지우지 않고 '미전송'으로 남긴다
-    if (String(det.status ?? "") === "completed") return await keepLate(db, row, o, det, ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip), now);
+    if (String(det.status ?? "") === "completed") return await keepLate(db, row, o, det, reportLines(o), now);
     if (det.revision === undefined || det.revision === null) throw new TechbayError("상품화 주문의 판(revision)을 읽지 못했습니다");
-    const lines = ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.skip);
+    const lines = reportLines(o);
     const spItems = spItemsOf(det);
     const edits = new Map<string, SpItemEdit>();
     let missed = 0;
