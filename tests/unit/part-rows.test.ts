@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { partRows, rscShort } from "@/modules/repair/parts-task";
+import { dupDetach, partStillOff } from "@/modules/repair/work";
 import { rscTagsOf } from "@/modules/repair/rsc-part-tags";
 
 const c = (id: string, part: string | null, process: string, rscPart?: number | null, rscTag?: string | null) => ({ id, part, process, rscPart, rscTag });
@@ -26,6 +27,11 @@ describe("파츠 줄 나누기(같은 이름 파츠)", () => {
   it("번호 없는 같은 이름 칸 둘도 두 줄", () => {
     const r = partRows([c("a", "도어캐치", "assemble"), c("b", "도어캐치", "assemble")]);
     expect(r.map((x) => x.name)).toEqual(["도어캐치 #1", "도어캐치 #2"]);
+  });
+  it("같은 관제 파츠에 같은 작업 칸이 둘이면 숨기지 않고 줄을 나눔(252오7071 앞범퍼 탈착 둘)", () => {
+    const r = partRows([c("a", "앞범퍼", "detach", 5), c("b", "앞범퍼", "putty", 5), c("x", "앞범퍼", "detach", 5)]);
+    expect(r.map((x) => x.name)).toEqual(["앞범퍼 #1", "앞범퍼 #2"]);
+    expect(r.flatMap((x) => x.cells.map((y) => y.id)).sort()).toEqual(["a", "b", "x"]);
   });
   it("파츠 없는 칸은 '차 전체'", () => {
     expect(partRows([c("a", null, "outsource")])[0].name).toBe("차 전체");
@@ -60,5 +66,27 @@ describe("파츠 줄 나누기(같은 이름 파츠)", () => {
     expect(m.get(27838)).toBe("뒤 범퍼 하단 일체형 클래딩");
     expect(m.get(27842)).toBe("조수석 뒤 도어 클래딩");
     expect(m.has(27844)).toBe(false);
+  });
+});
+
+describe("떼어 놓은 파츠의 두 번째 탈착(대표 2026-12-16 252오7071)", () => {
+  const t = new Date("2026-12-16T00:17:00Z");
+  const cell = (id: string, process: string, ended: boolean, started = ended) => ({ id, part: "앞범퍼", process, startedAt: started ? t : null, endedAt: ended ? t : null, lineIds: [id], stdMinutes: 10 });
+  it("탈착 끝·부착 전이면 끝난 탈착 칸에 붙이고, 시작 전 탈착은 합칠 대상", () => {
+    const cells = [cell("d1", "detach", true), cell("a1", "assemble", false), cell("d2", "detach", false)];
+    expect(partStillOff(cells, "앞범퍼")?.id).toBe("d1");
+    expect(dupDetach(cells).map((x) => [x.keep.id, x.drop.map((y) => y.id)])).toEqual([["d1", ["d2"]]]);
+  });
+  it("다시 단 뒤 새 부착 칸까지 있으면(다시 떼는 작업) 새 탈착은 따로 둔다", () => {
+    const cells = [cell("d1", "detach", true), cell("a1", "assemble", true), cell("d2", "detach", false), cell("a2", "assemble", false)];
+    expect(partStillOff(cells, "앞범퍼")).toBeUndefined();
+    expect(dupDetach(cells)).toEqual([]);
+  });
+  it("부착까지 다 끝났는데 시작 전 탈착만 남았으면 숨은 칸 → 합침(관제에서 다 끝낸 252오7071)", () => {
+    const cells = [cell("d1", "detach", true), cell("a1", "assemble", true), cell("d2", "detach", false)];
+    expect(dupDetach(cells).map((x) => [x.keep.id, x.drop.map((y) => y.id)])).toEqual([["d1", ["d2"]]]);
+  });
+  it("두 번째 탈착을 이미 시작했으면 건드리지 않음", () => {
+    expect(dupDetach([cell("d1", "detach", true), cell("d2", "detach", false, true)])).toEqual([]);
   });
 });

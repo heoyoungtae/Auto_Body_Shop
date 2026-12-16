@@ -9,6 +9,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
+  appConfig,
   appUser,
   customer,
   estimate,
@@ -303,12 +304,16 @@ export async function rebaseWorkOrder(
     );
     let seq = Math.max(0, ...left.map((s) => s.seq));
     for (const s of want) {
-      const same = left.find(
-        (x) =>
-          x.process === s.process &&
-          (x.part ?? null) === (s.part ?? null) &&
-          !x.endedAt,
-      );
+      const same =
+        left.find(
+          (x) =>
+            x.process === s.process &&
+            (x.part ?? null) === (s.part ?? null) &&
+            !x.endedAt,
+        ) ??
+        // 이미 떼어 놓은 파츠(탈착 끝·부착 전)에 더해진 줄은 탈착을 또 하지 않는다(대표 2026-12-16 252오7071 앞범퍼 상부 교환):
+        // 끝난 탈착 칸에 줄만 붙인다. 새 탈착 칸을 만들면 숨은 '시작 전 탈착'이 샌딩을 막았다
+        (s.process === "detach" && s.part ? partStillOff(left, s.part) : undefined);
       if (same)
         await db
           .update(workStep)
@@ -334,7 +339,10 @@ export async function rebaseWorkOrder(
       }
     }
   }
-  if (w.mode === "parts") await refreshCellStats(db, w.id);
+  if (w.mode === "parts") {
+    await mergeDupDetach(db, w.id, actorId);
+    await refreshCellStats(db, w.id);
+  }
   // 다 끝난 지시서에 공정이 더해지면 다시 작업 중
   await db
     .update(workOrder)
@@ -2341,4 +2349,60 @@ export async function fixDetachCells(
     );
   }
   return pick.map(label);
+}
+
+type CellRow = { id: string; part: string | null; process: string; startedAt: Date | null; endedAt: Date | null; lineIds: string[]; stdMinutes: number };
+/** 떼어 놓은 채인 파츠의 끝난 탈착 칸: 탈착은 끝났고 그 파츠 부착은 아직 안 끝남 */
+export function partStillOff<T extends CellRow>(cells: T[], part: string): T | undefined {
+  const mine = cells.filter((x) => x.part === part);
+  if (mine.some((x) => x.process === "assemble" && x.endedAt)) return undefined;
+  return mine.find((x) => x.process === "detach" && x.endedAt);
+}
+/** 같은 파츠에 끝난 탈착과 시작 전 탈착이 함께 있으면 시작 전 칸을 끝난 칸에 합친다(다시 떼는 경우만 빼고) */
+export function dupDetach<T extends CellRow>(cells: T[]): { keep: T; drop: T[] }[] {
+  const parts = [...new Set(cells.filter((x) => x.part && x.process === "detach").map((x) => x.part!))];
+  return parts.flatMap((part) => {
+    const mine = cells.filter((x) => x.part === part);
+    const keep = mine.find((x) => x.process === "detach" && x.endedAt);
+    // 다시 떼는 경우만 남김: 부착을 한 번 끝냈고 새 부착 칸이 또 남아 있을 때. 부착까지 다 끝났거나 아직 떼어 놓은 채면 숨은 칸이다
+    const again = mine.some((x) => x.process === "assemble" && x.endedAt) && mine.some((x) => x.process === "assemble" && !x.endedAt);
+    const drop = mine.filter((x) => x.process === "detach" && !x.startedAt && !x.endedAt);
+    return keep && !again && drop.length ? [{ keep, drop }] : [];
+  });
+}
+/** 숨은 두 번째 탈착 칸 정리(대표 2026-12-16 252오7071): 견적 줄은 끝난 탈착 칸으로 옮기고 시작 전 칸은 지운다 */
+export async function mergeDupDetach(db: Db, woId: string, actorId: string | null) {
+  const cells = await db.select().from(workStep).where(eq(workStep.workOrderId, woId));
+  const found = dupDetach(cells);
+  if (!found.length) return 0;
+  const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, woId));
+  for (const { keep, drop } of found) {
+    await db
+      .update(workStep)
+      .set({ lineIds: [...new Set([...keep.lineIds, ...drop.flatMap((x) => x.lineIds)])], stdMinutes: keep.stdMinutes + drop.reduce((a, x) => a + x.stdMinutes, 0) })
+      .where(eq(workStep.id, keep.id));
+    await db.delete(workStep).where(inArray(workStep.id, drop.map((x) => x.id)));
+    await writeAudit(db, { actorId, action: "work.merge_detach", entityType: "work_order", entityId: w?.docNo ?? woId, after: { part: keep.part, kept: keep.id, dropped: drop.map((x) => x.id) } });
+  }
+  return found.length;
+}
+const DUP_KEY = "repair.dup_detach_v1";
+/** 진행 중인 파츠×작업 지시서의 숨은 두 번째 탈착 칸을 새 버전 뒤 한 번 정리 */
+export async function dupDetachTick(db: Db) {
+  const [c] = await db.select({ key: appConfig.key }).from(appConfig).where(eq(appConfig.key, DUP_KEY));
+  if (c) return 0;
+  const wos = await db.select({ id: workOrder.id, docNo: workOrder.docNo, repairOrderId: workOrder.repairOrderId }).from(workOrder).where(and(eq(workOrder.mode, "parts"), inArray(workOrder.status, ["planned", "working"])));
+  let n = 0;
+  const now = new Date();
+  for (const w of wos) {
+    const k = await mergeDupDetach(db, w.id, null);
+    if (k) {
+      n += k;
+      await refreshCellStats(db, w.id);
+      // 숨은 칸 하나만 남아 못 끝났던 작업 지시서는 여기서 끝(검사 대기로)
+      await completeIfDone(db, w, now);
+    }
+  }
+  await db.insert(appConfig).values({ key: DUP_KEY, data: { merged: n }, updatedAt: now }).onConflictDoNothing();
+  return n;
 }
