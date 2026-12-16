@@ -1,7 +1,9 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { decideRuleRequest, removeDetachRule, resetDetachRules, ruleText, saveDetachRule, savePairOnce, toggleDetachRule } from "@/modules/repair/detach-rules";
+import { laborCatalog } from "@/modules/repair/labor-store";
+import { lineNameOf } from "@/modules/repair/labor";
+import { decideRuleRequest, PICK_ITEM_CODES, removeDetachRule, resetDetachRules, ruleText, saveDetachRule, savePairOnce, toggleDetachRule } from "@/modules/repair/detach-rules";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/estimate-rules";
@@ -12,7 +14,16 @@ export async function saveDetachRuleAction(form: FormData) {
   const id = String(form.get("id") ?? "") || undefined;
   let msg = "";
   try {
-    const r = await saveDetachRule(await getDb(), user, { id, paint: String(form.get("paint") ?? ""), detach: form.getAll("detach").map(String), spot: form.get("spot") === "on", when: form.getAll("when").map(String) });
+    const db = await getDb();
+    const catalog = await laborCatalog(db);
+    const picks = form
+      .getAll("pick")
+      .map(String)
+      .filter((c) => (PICK_ITEM_CODES as readonly string[]).includes(c))
+      .map((c) => catalog.find((d) => d.code === c))
+      .filter((d): d is NonNullable<typeof d> => !!d)
+      .map((d) => ({ code: d.code, name: lineNameOf(d), cat: "detach" as const, won: d.kind === "price" ? d.value : 0 }));
+    const r = await saveDetachRule(db, user, { id, paint: String(form.get("paint") ?? ""), detach: form.getAll("detach").map(String), spot: form.get("spot") === "on", when: form.getAll("when").map(String), picks, models: String(form.get("models") ?? "") });
     msg = `${id ? "고쳤습니다" : "더했습니다"}: ${ruleText(r)}. 다음에 만드는 견적부터 씁니다`;
   } catch (e) {
     redirect(errorUrl(`${BACK}${id ? `?edit=${encodeURIComponent(id)}` : "?edit=new"}#edit`, userMessage(e)));
@@ -36,7 +47,7 @@ export async function detachRuleOpAction(form: FormData) {
       msg = `지웠습니다: ${ruleText(r)}`;
     } else if (op === "reset") {
       await resetDetachRules(db, user);
-      msg = "처음 규칙(앞펜더·뒤펜더·뒷범퍼 5개)으로 되돌렸습니다";
+      msg = "처음 규칙(앞펜더·뒤펜더·뒷범퍼·도어 세트·포터 앞범퍼 10개)으로 되돌렸습니다";
     } else throw new Error("알 수 없는 요청입니다");
   } catch (e) {
     redirect(errorUrl(BACK, userMessage(e)));

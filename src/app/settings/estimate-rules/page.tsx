@@ -4,10 +4,12 @@ import { can } from "@/modules/auth/permissions";
 import { BODY_PARTS, partLabel } from "@/modules/repair/body-map";
 import { inArray } from "drizzle-orm";
 import { appUser, customer } from "@/db/schema";
-import { DETACH_RULE_MAX, loadDetachRules, loadRuleRequests, whenText } from "@/modules/repair/detach-rules";
+import { DETACH_RULE_MAX, loadDetachRules, loadRuleRequests, PICK_ITEM_CODES, whenText } from "@/modules/repair/detach-rules";
+import { laborCatalog } from "@/modules/repair/labor-store";
+import { lineNameOf } from "@/modules/repair/labor";
 import { seoulDateTime } from "@/modules/platform/time";
 import { RULE_WHEN, whenOf } from "@/modules/repair/estimate-rules";
-import { CheckGroup, PartPairPick, SelectField } from "../../_input";
+import { CheckGroup, PartPairPick, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
@@ -20,7 +22,9 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
   const user = await requireUser();
   const canEdit = can(user, "settings.edit");
   const db = await getDb();
-  const [{ rules, saved, pairOnce }, reqs] = await Promise.all([loadDetachRules(db), loadRuleRequests(db)]);
+  const [{ rules, saved, pairOnce }, reqs, catalog] = await Promise.all([loadDetachRules(db), loadRuleRequests(db), laborCatalog(db)]);
+  // 함께 넣는 세트·작은 부품(공임 기준표 항목, 대표 2026-12-16 "세트로 설정에")
+  const pickOpts = PICK_ITEM_CODES.map((code) => catalog.find((d) => d.code === code)).filter((d): d is NonNullable<typeof d> => !!d).map((d) => ({ value: d.code, label: `${lineNameOf(d)}${d.kind === "price" ? ` ${d.value.toLocaleString("ko-KR")}원` : ""}` }));
   // 업체 규칙·요청한 사람 이름
   const rateIds = [...new Set(rules.map((r) => r.rate).filter((x): x is string => !!x))];
   const rateName = new Map((rateIds.length ? await db.select({ id: customer.id, name: customer.name }).from(customer).where(inArray(customer.id, rateIds)) : []).map((c) => [c.id, c.name]));
@@ -65,6 +69,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                   {rules.map((r) => (
                     <tr key={r.id} className={`${cur?.id === r.id ? "bg-[var(--accent-soft)]" : ""} ${r.on ? "" : "text-[var(--muted)]"}`}>
                       <td className="py-1.5 pr-3 font-medium whitespace-nowrap">
+                        {r.models?.length ? <span className="mr-1 rounded border border-[var(--accent)] px-1 text-xs font-normal text-[var(--accent)]">{r.models.join("·")}만</span> : null}
                         {partLabel(r.paint)}
                         {!r.on && <span className="ml-1 rounded border border-[var(--line)] px-1 text-xs font-normal">꺼짐</span>}
                       </td>
@@ -169,6 +174,8 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                 <SelectField help="set.detachPaint" name="paint" required placeholder="고르기" defaultValue={cur?.paint} options={paintOpts} />
                 <CheckGroup help="set.detachWhen" name="when" options={Object.entries(RULE_WHEN).map(([value, label]) => ({ value, label }))} defaultChecked={whenOf(cur ?? {})} />
                 <PartPairPick help="set.detachParts" name="detach" center={center} pairs={pairs} defaultChecked={cur?.detach ?? []} />
+                <CheckGroup help="set.detachItems" name="pick" options={pickOpts} defaultChecked={(cur?.items ?? []).map((i) => i.code ?? "").filter(Boolean)} />
+                <TextField help="set.detachModels" name="models" defaultValue={(cur?.models ?? []).join(", ")} maxLength={120} placeholder="예: 포터" />
                 <CheckGroup help="set.detachSpot" name="spot" options={[{ value: "on", label: "부분 도장일 때도 넣기(도장 작업만)" }]} defaultChecked={!cur || cur.spot ? ["on"] : []} />
                 <div className="flex flex-wrap gap-2">
                   <SubmitButton>저장</SubmitButton>
@@ -183,6 +190,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
               <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--muted)]">
                 <li>진단에서 그 부위의 수리 방법이 규칙에서 고른 작업(판금+도장·도장만·교환·탈부착만)이면, 견적을 만들 때 함께 떼는 부위의 &lsquo;탈부착·재조립&rsquo; 줄이 저절로 들어갑니다.</li>
                 <li>이미 그 부위를 떼는 줄이 있으면(탈부착 함께·탈부착 번호·교환) 한 번만 넣습니다.</li>
+                <li>세트(캐치+트림 등)를 고르면 그 번호에 세트 한 줄이 들어갑니다. 차종을 적은 규칙은 그 차종에만 씁니다.</li>
                 <li>금액은 공임 기준표(업체 고객은 업체 단가표)의 &lsquo;탈부착(도장할 때)&rsquo; 단가입니다.</li>
                 <li>필요 없는 차는 견적에서 그 줄을 지우면 됩니다. 규칙을 바꾸면 다음에 만드는 견적부터 씁니다.</li>
                 <li>견적에서 손으로 더한 줄은 줄 옆 &lsquo;＋규칙으로&rsquo;로, 자동으로 들어간 줄을 빼고 싶으면 &lsquo;다음부터 안 넣기&rsquo;로 여기에 바로 넣습니다(대표 아닌 직원은 요청 → 위 &lsquo;직원이 요청한 규칙&rsquo;).</li>

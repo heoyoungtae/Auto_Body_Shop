@@ -110,7 +110,7 @@ const pctOf = (won: number, pct: number) => Math.round((won * pct) / 100 / 10) *
  * 부분도색은 판 단가의 50%(업체 단가표는 SPOT-부위), 안쪽(내판)은 판 도장의 50%, 작은 부품은 그 부품 공임(대표 2026-12-01).
  * 비율과 작은 부품 낱말은 설정 › 견적 기준 › 계산 비율(calc)에서 고친다.
  */
-export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, pairOnce = true, cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS): LineDraft[] {
+export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, pairOnce = true, cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS, model: string | null = null): LineDraft[] {
   const smallPartOf = (sub: string | null | undefined) => smallOf(sub, calc);
   // 설정에서 더한 방법은 하는 일(기본 방법)과 같게 견적 줄을 만든다(대표 2026-12-10)
   const damages = damages0.map((d) => ({ ...d, method: baseMethod(d.method) }));
@@ -224,9 +224,14 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     const d = l.damageId ? byId.get(l.damageId) : undefined;
     if (d && !smallPartOf(d.subPart) && l.laborCode && /^(RI|RR)-/.test(l.laborCode) && !SMALL_DETACH.test(l.laborCode)) detached.add(d.part);
   }
+  // 미러가 든 세트(예: 캐치+트림+미러)를 넣는 쪽은 미러 탈부착 줄을 따로 넣지 않는다(세트가 대신, 대표 2026-12-16)
+  const setCovers = new Set<string>();
+  for (const d of damages)
+    for (const r of rulesFor(d, rules, calc, p?.customerId, model))
+      for (const it of r.items ?? []) if (it.code && isSetCode(it.code) && /mirror/.test(it.code)) for (const side of sideOf(d.part)) setCovers.add(`${side}_mirror`);
   for (const d of damages) {
-    for (const target of alsoDetach(d, rules, calc, p?.customerId)) {
-      if (detached.has(target)) continue;
+    for (const target of alsoDetach(d, rules, calc, p?.customerId, model)) {
+      if (detached.has(target) || setCovers.has(target)) continue;
       // 좌우 램프는 한쪽이든 양쪽이든 한 줄·한 값(대표 2026-12-04 "양쪽 둘다 떼고 한쪽이든 양쪽이든 3만원", 설정에서 끌 수 있음)
       const pk = /^[lr]_(headlamp|taillamp)$/.exec(target)?.[1];
       const twin = pk && pairOnce ? pairLines.get(pk) : undefined;
@@ -254,11 +259,18 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     if (c) l.category = c;
   }
   // 규칙이 넣는 작업 항목(대표 2026-12-07): 같은 번호에 같은 작업 줄이 이미 있으면 넣지 않는다
+  // 같은 부위를 이미 떼는 줄(교환 탈부착 등)이 있으면 그 부위 탈부착 항목은 넣지 않는다(대표 2026-12-16 앞범퍼 교환 때 '탈부착(교환)'과 '탈부착' 두 줄)
+  // 세트(공임 기준표 '탈부착(세트)', 고정 금액)는 그 부위 이름을 붙여 한 줄로 넣는다(예: 운전석 앞도어 캐치+트림+미러 탈부착)
   for (const d of damages) {
-    for (const r of rulesFor(d, rules, calc, p?.customerId)) {
+    for (const r of rulesFor(d, rules, calc, p?.customerId, model)) {
       for (const it of r.items ?? []) {
         const k = lineKeyOf({ laborCode: it.code, name: it.name });
         if (out.some((l) => l.damageId === d.id && lineKeyOf(l) === k)) continue;
+        if (detached.has(d.part) && itemDetachesPart(it, d.part)) continue;
+        if (it.code && isSetCode(it.code)) {
+          if (p || t[it.code] != null) out.push({ ...base, damageId: d.id, category: it.cat, laborCode: it.code, name: `${partName(d.part, null)} ${it.name}`, ...(p ? fixed(it.code) : { laborWon: t[it.code] }) });
+          continue;
+        }
         let line: LineDraft | null = null;
         if (it.code && p && partnerWon(it.code, p) != null) line = { ...base, damageId: d.id, category: it.cat, laborCode: it.code, name: it.name, ...fixed(it.code) };
         else if (it.code && t[it.code] != null) line = labor(d, it.cat, it.code, it.name);
@@ -269,6 +281,25 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
   }
   return out;
 }
+
+/** 규칙 항목이 이 부위를 떼는 줄인가(공임 코드가 그 부위 탈부착이거나, 이름이 그 부위 이름으로 시작하고 '탈부착·탈착'이 들어 있음) */
+function itemDetachesPart(it: RuleItem, part: string) {
+  const g = partGroup(part);
+  if (it.code) return it.code === `RI-${g}` || it.code === `RR-${g}`;
+  const n = it.name.replace(/\s+/g, "");
+  const full = partName(part, null).replace(/\s+/g, "");
+  const bare = full.replace(/^(운전석|조수석|왼쪽|오른쪽)/, "");
+  return /탈부착|탈착/.test(n) && (n.startsWith(full) || n.startsWith(bare));
+}
+/** 좌우 부위의 쪽(l·r). 가운데 부위는 없음 */
+const sideOf = (part: string) => (/^[lr]_/.test(part) ? [part[0]] : []);
+/** 탈부착 세트 공임 코드(공임 기준표 '탈부착(세트)', 대표 2026-12-16): 고정 금액 */
+export const isSetCode = (code: string) => code.startsWith("SET-");
+/** 차종 이름에 낱말이 들어 있나(띄어쓰기·대소문자 무시) */
+export const modelHit = (model: string | null | undefined, words: readonly string[]) => {
+  const m = (model ?? "").replace(/\s+/g, "").toLowerCase();
+  return !!m && words.some((w) => w.trim() && m.includes(w.replace(/\s+/g, "").toLowerCase()));
+};
 
 /** 작은 부품 떼기 공임(이것만으로는 그 부위를 뗀 것이 아님) */
 const SMALL_DETACH = /^RI-(molding|handle|emblem|trim)$/;
@@ -289,6 +320,8 @@ export type DetachRule = {
   items?: RuleItem[];
   /** 이 업체 단가표로 계산한 견적에서만(업체 고객 id). 없으면 모든 견적 */
   rate?: string;
+  /** 차종 이름에 이 낱말이 든 차에서만(대표 2026-12-16 "포터만"). 없으면 모든 차 */
+  models?: string[];
 };
 /** 규칙이 넣는 작업 줄. code 가 단가표(공임 기준표·업체 단가표)에 있으면 그 금액, 없으면 won */
 export type RuleItem = { code: string | null; name: string; cat: LineCategory; won: number };
@@ -298,6 +331,19 @@ export type RuleWhen = keyof typeof RULE_WHEN;
 export const isRuleWhen = (s: string): s is RuleWhen => s in RULE_WHEN;
 export const DEFAULT_WHEN: RuleWhen[] = ["partial", "paint", "replace"];
 export const whenOf = (r: { when?: RuleWhen[] }) => (r.when?.length ? r.when : DEFAULT_WHEN);
+/**
+ * 대표 2026-12-16: 앞도어 도장 → 캐치+트림+미러 세트, 뒷도어 도장 → 캐치+트림 세트(도어 교환 때는 교환 공임에 옮겨 다는 일이 들어 있어 넣지 않음).
+ * 포터만 앞범퍼 도장 → 헤드램프 탈부착(양쪽이어도 한 줄·한 값). 운영 설정에는 마이그레이션 0133이 같은 규칙을 더한다
+ */
+const SET_FRONT: RuleItem = { code: "SET-catch-trim-mirror", name: "캐치+트림+미러 탈부착", cat: "detach", won: 0 };
+const SET_REAR: RuleItem = { code: "SET-catch-trim", name: "캐치+트림 탈부착", cat: "detach", won: 0 };
+export const DOOR_AND_PORTER_RULES: DetachRule[] = [
+  { id: "d6", paint: "l_f_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_FRONT] },
+  { id: "d7", paint: "r_f_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_FRONT] },
+  { id: "d8", paint: "l_r_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_REAR] },
+  { id: "d9", paint: "r_r_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_REAR] },
+  { id: "d10", paint: "f_bumper", detach: ["l_headlamp", "r_headlamp"], spot: true, on: true, models: ["포터"] },
+];
 /** 처음 규칙(대표 2026-12-04). 뒷범퍼는 양쪽 리어램프 아래까지 이어져 있어 두 쪽 모두 뗀다(Claude 판단, 설정에서 고칠 수 있음) */
 export const DEFAULT_DETACH_RULES: DetachRule[] = [
   { id: "d1", paint: "l_f_fender", detach: ["l_headlamp", "f_bumper"], spot: true, on: true },
@@ -305,26 +351,27 @@ export const DEFAULT_DETACH_RULES: DetachRule[] = [
   { id: "d3", paint: "l_quarter", detach: ["l_taillamp", "r_bumper"], spot: true, on: true },
   { id: "d4", paint: "r_quarter", detach: ["r_taillamp", "r_bumper"], spot: true, on: true },
   { id: "d5", paint: "r_bumper", detach: ["l_taillamp", "r_taillamp", "r_bumper"], spot: true, on: true },
+  ...DOOR_AND_PORTER_RULES,
 ];
 /** 도장할 수 있는 부위(규칙의 '도장하는 부위'로 고를 수 있는 것) */
 export const paintable = (part: string) => !NO_PAINT.has(partGroup(part));
 
 /** 이 진단 줄의 작업(규칙에서 고른 수리 방법)에 함께 떼었다 붙일 부위. 작은 부품(몰딩 등)만 고치면 없음 */
-export function alsoDetach(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null; works?: string[] | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null): string[] {
+export function alsoDetach(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null; works?: string[] | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null, model?: string | null): string[] {
   const out: string[] = [];
-  for (const r of rulesFor(d, rules, calc, rate)) for (const x of r.detach) if (!out.includes(x)) out.push(x);
+  for (const r of rulesFor(d, rules, calc, rate, model)) for (const x of r.detach) if (!out.includes(x)) out.push(x);
   return out;
 }
 
 /** 이 진단 줄에 걸리는 켜진 규칙들. rate = 이 견적의 업체 단가표(업체 고객 id), 업체 규칙은 그 업체 견적에서만 */
-export function rulesFor(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null; works?: string[] | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null): DetachRule[] {
+export function rulesFor(d: { part: string; subPart?: string | null; method: string; paintScope?: string | null; works?: string[] | null }, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, rate?: string | null, model?: string | null): DetachRule[] {
   // 할 작업 체크가 있으면 작업에서 읽는다(대표 2026-12-12): 도장이 없는 교환(도장된 새 부품)은 도장 때 떼는 규칙에 걸리지 않는다
   const way = wayOfWorks(d.works, true);
   const m = way ? way.method : baseMethod(d.method);
   const scope = way ? way.paintScope : d.paintScope;
   if (!isRuleWhen(m) || smallPartOf(d.subPart, calc)) return [];
   const paints = m !== "detach";
-  return rules.filter((r) => r.on && r.paint === d.part && whenOf(r).includes(m) && !(paints && scope === "part" && !r.spot) && (!r.rate || r.rate === rate));
+  return rules.filter((r) => r.on && r.paint === d.part && whenOf(r).includes(m) && !(paints && scope === "part" && !r.spot) && (!r.rate || r.rate === rate) && (!r.models?.length || modelHit(model, r.models)));
 }
 
 /** 견적 줄 열쇠(같은 작업인지): 코드가 있으면 코드, 없으면 띄어쓰기 뺀 이름 */
@@ -416,7 +463,7 @@ export function approvalOutcome(approved: number, all: number): "accepted" | "pa
   return approved === 0 ? "declined" : approved === all ? "accepted" : "partial";
 }
 
-const AUTO_CODE = /^(SHT-|RR-|RI-|PNT-|SPOT-|MAT-|INR-|OUT-|BLEND$|CAL$)/;
+const AUTO_CODE = /^(SHT-|RR-|RI-|PNT-|SPOT-|MAT-|INR-|OUT-|SET-|BLEND$|CAL$)/;
 const lineKey = (l: { damageId: string | null; category: string; laborCode: string | null }) => `${l.damageId}|${l.category}|${l.category === "part" ? "" : (l.laborCode ?? "")}`;
 
 /**

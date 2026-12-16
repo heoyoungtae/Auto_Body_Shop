@@ -118,6 +118,9 @@ export function techbaySeed(): Record<string, RatePair> {
   set("RI-headlamp", 30_000, 30_000);
   set("RI-molding", 20_000, 20_000);
   set("P-001", 30_000, 30_000);
+  // 탈부착 세트(대표 2026-12-16): 캐치+트림 3만, 캐치+트림+미러 5만
+  set("SET-catch-trim", 30_000, 30_000);
+  set("SET-catch-trim-mirror", 50_000, 50_000);
   // 판금: 부위·손상별로 대표가 정한다(3만~15만). 처음 값은 최저 3만
   for (const g of ["bumper", "hood", "roof", "trunk", "door", "fender", "quarter", "mirror", "wheel", "sill", "pillar"]) for (const k of Object.keys(SHEET_KINDS) as SheetKind[]) set(sheetCode(`SHT-${g}`, k), 30_000, 30_000);
   return out;

@@ -98,3 +98,46 @@ describe("도장할 때 함께 떼는 부품", () => {
     expect(cleanRules({ rules: [{ id: "a", paint: "hood", detach: ["f_bumper"], when: ["detach", "모름"] }] })![0].when).toEqual(["detach"]);
   });
 });
+
+// 대표 2026-12-16: 탈부착 세트(기본 공임 기준표, 국산·수입 같은 값)·도어 도장 규칙·포터만 앞범퍼·앞범퍼 교환 두 줄 막기
+describe("탈부착 세트·차종 규칙·교환 중복", () => {
+  const all = (ds: ReturnType<typeof dm>[], model: string | null = null, rules = DEFAULT_DETACH_RULES) => buildLines(ds, t, "solid", "general", null, null, rules, undefined, true, undefined, model);
+  it("앞도어 도장 → 캐치+트림+미러 5만 한 줄, 뒷도어 → 캐치+트림 3만", () => {
+    const ls = all([dm("1", "l_f_door"), dm("2", "r_r_door", "partial")]).filter((l) => l.laborCode?.startsWith("SET-"));
+    expect(ls.map((l) => [l.damageId, l.name, l.laborWon, l.category])).toEqual([
+      ["1", "운전석 앞도어 캐치+트림+미러 탈부착", 50_000, "detach"],
+      ["2", "조수석 뒷도어 캐치+트림 탈부착", 30_000, "detach"],
+    ]);
+  });
+  it("도어 교환 때는 세트를 넣지 않는다", () => {
+    expect(all([dm("1", "l_f_door", "replace")]).some((l) => l.laborCode?.startsWith("SET-"))).toBe(false);
+  });
+  it("테크베이 단가표: 세트는 국산·수입 같은 값", () => {
+    const seed = techbaySeed();
+    expect([seed["SET-catch-trim"], seed["SET-catch-trim-mirror"]]).toEqual([{ dom: 30_000, imp: null }, { dom: 50_000, imp: null }]);
+  });
+  it("미러 세트를 넣는 쪽은 규칙의 미러 탈부착을 따로 넣지 않는다", () => {
+    const rules = [...DEFAULT_DETACH_RULES, { id: "x", paint: "l_f_door", detach: ["l_mirror"], spot: true, on: true }];
+    expect(all([dm("1", "l_f_door")], null, rules).filter((l) => l.laborCode === "RI-mirror")).toEqual([]);
+  });
+  it("포터만: 앞범퍼 도장 → 헤드램프(양쪽) 한 줄, 다른 차는 없음", () => {
+    expect(all([dm("1", "f_bumper")], "포터 II").filter((l) => l.laborCode === "RI-headlamp").map((l) => l.name)).toEqual(["헤드램프(양쪽) 탈부착·재조립"]);
+    expect(all([dm("1", "f_bumper")], "쏘나타").some((l) => l.laborCode === "RI-headlamp")).toBe(false);
+    expect(all([dm("1", "f_bumper")]).some((l) => l.laborCode === "RI-headlamp")).toBe(false);
+  });
+  it("앞범퍼 교환 때 규칙 항목 '앞범퍼 탈부착'을 또 넣지 않는다(운영 규칙 모양)", () => {
+    const rules = [{ id: "q", paint: "f_bumper", detach: [], spot: true, on: true, when: ["paint", "replace", "detach"] as ("paint" | "replace" | "detach")[], items: [{ code: null, name: "앞범퍼 탈부착", cat: "detach" as const, won: 30_000 }] }];
+    const rep = all([dm("1", "f_bumper", "replace")], null, rules).filter((l) => l.category === "detach").map((l) => l.name);
+    expect(rep).toEqual(["앞범퍼 탈부착(교환)"]);
+    // 도장만이면 그대로 들어간다
+    expect(all([dm("1", "f_bumper", "paint")], null, rules).filter((l) => l.category === "detach").map((l) => l.name)).toEqual(["앞범퍼 탈부착"]);
+    // 코드가 있는 항목도 같다
+    const coded = [{ ...rules[0], items: [{ code: "RI-bumper", name: "앞범퍼 탈부착", cat: "detach" as const, won: 0 }] }];
+    expect(all([dm("1", "f_bumper", "replace")], null, coded).filter((l) => l.category === "detach").map((l) => l.name)).toEqual(["앞범퍼 탈부착(교환)"]);
+  });
+  it("차종 낱말은 저장 때 다듬고 규칙 글에 보인다", () => {
+    const r = cleanRules({ rules: [{ id: "a", paint: "f_bumper", detach: ["l_headlamp"], models: [" 포터 ", "", "포터"] }] })!;
+    expect(r[0].models).toEqual(["포터"]);
+    expect(ruleText(r[0])).toBe("[포터만] 앞범퍼 판금 있음·도장만·교환+도장 → 운전석 헤드램프 탈부착");
+  });
+});
