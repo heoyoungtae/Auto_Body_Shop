@@ -19,6 +19,9 @@ import { todayFlow } from "@/modules/repair/board-today";
 import { loadAppLook } from "@/modules/platform/app-look";
 import type { TCar } from "./tablet-screen";
 
+/** 차 단위 작업을 둘 열(그 작업을 하는 때): 외주 = 판금(밖에 맡기는 판금·도장), 보정·재작업 = 부착(마지막) */
+const CAR_TASK_COL: Record<string, Process> = { outsource: "sheet", calibrate: "assemble", rework: "assemble" };
+
 // 시안 열 제목(대표 2026-12-10 시안): 짧게
 const SHORT: Record<string, string> = { sheet: "판금", paint: "도장", outsource: "외주", calibrate: "보정", rework: "재작업" };
 
@@ -118,7 +121,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
       })),
     };
   });
-  // 차 단위 작업을 열로 늘리지 않고 '차 전체' 줄 안에 앞 칸부터 차례로(칸에 작업 이름, 시안 B 2026-12-16)
+  // 차 단위 작업을 열로 늘리지 않고 '차 전체' 줄 안에(칸에 작업 이름, 시안 B 2026-12-16)
   let cols: Process[] = tasks;
   if (opts.carTasks === "row") {
     const carIdx = tasks.flatMap((t, i) => ((CAR_TASKS as string[]).includes(t) ? [i] : []));
@@ -129,7 +132,16 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
           .map((r) => {
             const extra = carIdx.flatMap((i) => (r.cells[i] ? [{ ...r.cells[i]!, label: SHORT[r.cells[i]!.process] ?? processLabel(r.cells[i]!.process) }] : []));
             const base = keepIdx.map((i) => r.cells[i]);
-            return { ...r, cells: extra.length ? base.map((_, i) => extra[i] ?? null) : base };
+            if (!extra.length) return { ...r, cells: base };
+            // 하는 때에 맞는 열에(대표 2026-12-16 '진행'): 외주 = 판금 열, 보정·재작업 = 부착 열. 자리가 차 있으면 가까운 빈 칸(오른쪽 먼저)
+            const out = base.slice();
+            for (const x of extra) {
+              const want = Math.max(0, keepIdx.findIndex((i) => tasks[i] === CAR_TASK_COL[x.process]));
+              const order = [want, ...out.flatMap((_, d) => (d ? [want + d, want - d] : []))].filter((i) => i >= 0 && i < out.length);
+              const at = order.find((i) => !out[i]);
+              if (at != null) out[at] = x;
+            }
+            return { ...r, cells: out };
           })
           .filter((r) => r.cells.some(Boolean));
       cols = keepIdx.map((i) => tasks[i]);
