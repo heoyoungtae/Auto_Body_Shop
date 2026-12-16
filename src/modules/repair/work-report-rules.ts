@@ -79,10 +79,28 @@ export const isVideoBytes = (b: Uint8Array) => b.length > 12 && b[4] === 0x66 &&
 export const MAX_VIDEO_BYTES = 28 * 1024 * 1024;
 
 /** 상품화 앱 값(sp)이 지난번 맞춘 값(spSeen)과 다르면 그 칸은 상품화 값으로. 처음이면 빈 칸만 채움 */
-export function followSp(old: Pick<WorkReportItem, "result" | "memo" | "spSeen">, sp: { result: string; memo: string }) {
+export function followSp(old: Pick<WorkReportItem, "result" | "memo" | "spSeen"> & { media?: readonly unknown[] }, sp: { result: string; memo: string }) {
   const seen = old.spSeen;
   if (!seen) return { result: old.result || sp.result, memo: old.memo || sp.memo };
-  return { result: sp.result !== seen.result ? sp.result : old.result, memo: sp.memo !== seen.memo ? sp.memo : old.memo };
+  const result = sp.result !== seen.result ? sp.result : old.result;
+  // 사진·동영상이 있는 항목은 상품화 앱에서 결과가 비어도 우리 결과를 지우지 않는다(대표 2026-12-16 123나2239 "결과 없이 사진만"). 다음 보내기 때 그쪽도 다시 채움
+  return { result: !result && old.result && old.media?.length ? old.result : result, memo: sp.memo !== seen.memo ? sp.memo : old.memo };
+}
+
+/** 사진·동영상이 있는데 결과를 비우려는 항목(대표 2026-12-16): 결과는 다른 결과로 바꿀 수만 있다 */
+export function clearsWithMedia<T extends Pick<WorkReportItem, "key" | "result" | "media">>(items: readonly T[], edits: readonly ReportEdit[]) {
+  return items.filter((i) => !i.result && i.media.length > 0 && edits.some((e) => e.key === i.key && !e.result && !!e.orig.result));
+}
+
+/** 지난 기록 바로잡기(대표 2026-12-16 "작업완료로 바로 잡아라"): 사진·동영상이 있는데 결과가 빈 항목 → 작업완료 */
+export function fillDoneWithMedia(items: readonly WorkReportItem[], at: string): { items: WorkReportItem[]; fixed: string[] } {
+  const fixed: string[] = [];
+  const out = items.map((i) => {
+    if (i.result || !i.media.length) return i;
+    fixed.push(i.no ? `요${i.no}` : i.content);
+    return { ...i, result: "done", by: "", at };
+  });
+  return { items: out, fixed };
 }
 
 /**

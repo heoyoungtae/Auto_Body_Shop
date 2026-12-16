@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemWarn, mergeEdits, mergeSource, reportCounts } from "@/modules/repair/work-report-rules";
+import { clearsWithMedia, fillDoneWithMedia, followSp, itemWarn, mergeEdits, mergeSource, reportCounts } from "@/modules/repair/work-report-rules";
 import type { WorkReportItem } from "@/db/schema";
 
 const item = (key: string, over: Partial<WorkReportItem> = {}): WorkReportItem => ({ key, no: 1, type: "", content: key, result: "", memo: "", media: [], ...over });
@@ -75,5 +75,24 @@ describe("상품화 완료 뒤 못 간 것(대표 2026-12-11)", () => {
     expect(r.items[0].spDrop).toBeUndefined();
     expect(r.items[0].media.map((m) => m.late)).toEqual(["T", undefined]);
     expect(r.items[1]).toBe(items[1]);
+  });
+});
+
+describe("사진 있는 항목은 결과를 비우지 않음(대표 2026-12-16 123나2239)", () => {
+  const ph = [{ path: "report/a.webp", kind: "photo" as const, at: "2026-12-16T00:00:00Z", by: "u1" }];
+  it("상품화 앱 결과가 비어도 사진이 있으면 우리 결과 유지", () => {
+    expect(followSp({ result: "done", memo: "", spSeen: { result: "done", memo: "" }, media: ph }, { result: "", memo: "" }).result).toBe("done");
+    expect(followSp({ result: "done", memo: "", spSeen: { result: "done", memo: "" }, media: [] }, { result: "", memo: "" }).result).toBe("");
+    expect(followSp({ result: "done", memo: "", spSeen: { result: "done", memo: "" }, media: ph }, { result: "fail", memo: "" }).result).toBe("fail");
+  });
+  it("결과 비우기는 사진 있는 항목만 걸림, 다른 결과로 바꾸기는 됨", () => {
+    const items = [item("a", { media: ph }), item("b"), item("c", { result: "fail", media: ph })];
+    const e = (key: string, result: string, orig: string) => ({ key, result, memo: "", orig: { result: orig, memo: "" } });
+    expect(clearsWithMedia(items, [e("a", "", "done"), e("b", "", "done"), e("c", "fail", "done")]).map((i) => i.key)).toEqual(["a"]);
+  });
+  it("지난 기록: 사진 있는데 결과 빈 항목만 작업완료", () => {
+    const r = fillDoneWithMedia([item("a", { no: 1, media: ph }), item("b", { no: 2 }), item("c", { no: 3, result: "pending", media: ph })], "2026-12-16T15:00:00Z");
+    expect(r.fixed).toEqual(["요1"]);
+    expect(r.items.map((i) => i.result)).toEqual(["done", "", "pending"]);
   });
 });

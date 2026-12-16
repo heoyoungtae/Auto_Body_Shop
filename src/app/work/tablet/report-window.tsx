@@ -429,7 +429,14 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               needResult={!!rep?.needResult && !photo}
               onNeedResult={() => setMsg({ ok: false, text: `${it.no ? `요${it.no} ` : ""}결과(부품대기·작업불가·작업완료)를 먼저 고르세요` })}
               tagOf={tagOf}
-              onResult={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { memo: it.memo, result: "" }), result: d[it.key]?.result === v ? "" : v } }))}
+              onResult={(v) => {
+                // 사진·동영상이 있는 항목은 결과를 비우지 못함(대표 2026-12-16): 같은 단추를 다시 눌러도 그대로, 다른 결과로 바꾸기만
+                if (!!rep?.needResult && !photo && it.media.length > 0 && draft[it.key]?.result === v) {
+                  setMsg({ ok: false, text: `${it.no ? `요${it.no} ` : ""}사진·동영상이 있어 결과를 비울 수 없습니다(다른 결과로 바꾸세요)` });
+                  return;
+                }
+                setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { memo: it.memo, result: "" }), result: d[it.key]?.result === v ? "" : v } }));
+              }}
               onMemo={(v) => setDraft((d) => ({ ...d, [it.key]: { ...(d[it.key] ?? { result: it.result, memo: "" }), memo: v } }))}
               onCam={() => {
                 askTilt();
