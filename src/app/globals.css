@@ -1535,3 +1535,45 @@ section:has(> .fold-head [data-fold-state="closed"]) > .fold-head { margin-botto
   outline: 2px dashed var(--danger, #dc2626);
   outline-offset: 2px;
 }
+
+/* 휴대폰 거래처 원장 조회줄(대표 2026-12-17 "화면 정리정돈"): 기간 한 줄(날짜 칸 둘이 남은 폭을 나눔), 바로 고르기·보기 한 줄, 찾기 한 줄.
+   예전엔 기간 칸이 반 폭이라 끝 날짜가 잘렸다. 표 칸 유틸리티(!flex-1 등)를 이기도록 utilities 층에 둔다 */
+@layer utilities {
+  @media (max-width: 639px) {
+    .ledger-bar > .fld[data-help="ledger.range"],
+    .ledger-bar > .ledger-q {
+      flex: 1 1 100% !important;
+      min-width: 0 !important;
+    }
+    .ledger-bar > .fld[data-help="ledger.range"] input[type="date"] {
+      flex: 1 1 0;
+      width: auto !important;
+      min-width: 0;
+    }
+    /* 보기 고르기는 바로 고르기 단추 옆 남은 폭 */
+    .ledger-bar > .ledger-view {
+      flex: 1 1 8rem !important;
+      min-width: 0;
+    }
+    .ledger-bar > .ledger-view > span {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .ledger-bar > .ledger-view select {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+  }
+}
+/* 찾기 칸 이름은 휴대폰에서도 왼쪽 칸(이름 띠가 한 줄을 더 쓰지 않게, 기간은 날짜 칸 폭이 모자라 이름 위 그대로). 촘촘하게 규칙(.fld 이름 위)보다 뒤·더 좁게 */
+@media (max-width: 639px) {
+  :root:not([data-density="roomy"]) .ledger-bar .ledger-q .fld {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  :root:not([data-density="roomy"]) .ledger-bar .ledger-q .fld-label {
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+    padding: 0 0.5rem;
+  }
+}
