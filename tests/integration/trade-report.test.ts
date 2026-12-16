@@ -135,3 +135,80 @@ describe("이미 지출 결의로 낸 날짜", () => {
     expect(pv2.days.map((d) => !!d.doneNo)).toEqual([true, true, false]);
   });
 });
+
+/** 다른 업체 프로그램 모양(대표 2026-12-16 재승상사): 날짜 줄마다·규격 칸·금액 0원(그냥 준 것)·[일계]·[전체합계] */
+function salesReport() {
+  const rows: Row[] = [
+    ["<거래처별 매출매입현황>"],
+    [" "],
+    ["상호(성명)", "제이모터스"],
+    [" "],
+    ["거래처명", "날짜", "품목명", "규격", "수량 ", "단가 ", "금액 ", "세액 "],
+    ["제이모터스", "2026.11.27", "커버링테이프", "1500mm", 1, 55000, 55000, 5500],
+    ["제이모터스", "2026.11.27", "커버링테이프", "900mm", 1, 65000, 65000, 6500],
+    ["제이모터스", "2026.11.27", "PPS아답타", "", 4, 30000, 0, 0],
+    ["제이모터스", "2026.11.27", "에코퍼티", "", 1, 42000, 42000, 4200],
+    ["제이모터스", "2026.11.27", "1구 건걸이대", "개", 7, 8000, 56000, 5600],
+    [null, null, null, null, null, "[일계]", 218000, 21800],
+    ["제이모터스", "2026.12.03", "부품상자", "2호", 10, 2500, 25000, 2500],
+    [null, null, null, null, null, "[일계]", 25000, 2500],
+    [null, null, null, null, null, "[전체합계]", 243000, 24300],
+  ];
+  return new Uint8Array(writeXlsx([{ name: "매출매입현황", rows }]));
+}
+
+describe("다른 업체 양식(규격·무상 줄·일계)", () => {
+  it("규격은 품명에 붙이고, 금액 0원은 무상 0원, [일계]·[전체합계]를 합계로, 유효기간 품목은 유효기간을 받아 로트로", async () => {
+    const { readSheet } = await import("@/modules/bank/sheet-read");
+    const r = readTradeGrid(readSheet(salesReport(), "a.xlsx"));
+    expect(r.supplierName).toBeNull();
+    expect(r.days[0].lines.map((l) => l.name)).toEqual(["커버링테이프 1500mm", "커버링테이프 900mm", "PPS아답타", "에코퍼티", "1구 건걸이대"]);
+    expect(r.days[0].lines[2]).toMatchObject({ unitWon: 0, listWon: 30000, free: true });
+    expect(r.days.map((d) => d.readTotalWon)).toEqual([239800, 27500]);
+    expect([r.readSupplyWon, r.readVatWon]).toEqual([243000, 24300]);
+
+    const supId = await createSupplier(db, manager(), { name: "재승상사", bizNo: "", kinds: ["consumable"], items: "", contactName: "", phone: "", email: "", leadDays: null, returnTerms: "", docs: [], note: "", payTerm: "month_end" }, new Date("2026-11-01T01:00:00Z"));
+    const putty = await saveItem(db, owner(), null, { name: "에코퍼티", kind: "consumable", spec: "", unit: "개", location: "", safetyQty: 0, unitWon: 42000, expiryTracked: true, trackMode: "qty", supplierId: supId, openingQty: 0 }, new Date("2026-11-01T01:00:00Z"));
+    const path = await storeTradeReport(owner(), { name: "a.xlsx", bytes: salesReport() });
+    const pv = await previewTradeReport(db, path, supId);
+    expect(pv.days.map((d) => [d.total, d.readTotalWon])).toEqual([[239800, 239800], [27500, 27500]]);
+    const row = pv.items.find((x) => x.name === "에코퍼티")!;
+    expect(row).toMatchObject({ match: "same", itemId: putty, expiryIds: [putty] });
+    expect(pv.items.find((x) => x.name === "PPS아답타")).toMatchObject({ lastUnitWon: 30000, freeTimes: 1 });
+    const choices = pick(pv);
+    await expect(commitTradeReport(db, owner(), { path, supplierId: supId, choices })).rejects.toThrow("유효기간 칸");
+    const withExp = choices.map((c) => (c.itemId === putty ? { ...c, expiresOn: "2027-11-30" } : c));
+    const done = await commitTradeReport(db, owner(), { path, supplierId: supId, choices: withExp });
+    expect(done.made).toHaveLength(2);
+    const lots = await db.select().from(schema.stockLot).where(eq(schema.stockLot.itemId, putty));
+    expect(lots.map((l) => [l.expiresOn, l.qty])).toEqual([["2027-11-30", 1]]);
+    // 무상 줄은 낼 돈에 들어가지 않고, 새 품목 단가는 적힌 단가
+    const pays = (await listPayables(db, supId)).sort((a, b) => a.accruedOn.localeCompare(b.accruedOn));
+    expect(pays.map((p) => p.amountWon)).toEqual([239800, 27500]);
+    const items = await db.select().from(schema.stockItem);
+    expect(items.find((i) => i.name === "PPS아답타")?.unitWon).toBe(30000);
+    expect(items.filter((i) => i.name.startsWith("커버링테이프"))).toHaveLength(2);
+  });
+});
+
+describe("금액·합계 오류 알림", () => {
+  it("금액≠수량×단가, 세액≠10%, 일계·전체합계가 줄 합과 다르면 확인할 것으로", async () => {
+    const rows: Row[] = [
+      ["거래처명", "날짜", "품목명", "규격", "수량", "단가", "금액", "세액"],
+      ["제이모터스", "2026.11.27", "커버링테이프", "1500mm", 2, 55000, 100000, 10000],
+      ["제이모터스", "2026.11.27", "부품상자", "2호", 10, 2500, 25000, 3000],
+      [null, null, null, null, null, "[일계]", 125000, 13000],
+      [null, null, null, null, null, "[전체합계]", 300000, 30000],
+    ];
+    const r = readTradeGrid(rows);
+    expect(r.issues.map((x) => x.name)).toEqual(["커버링테이프 1500mm", "부품상자 2호"]);
+    expect(r.issues[0].msg).toContain("수량×단가 110,000원");
+    expect(r.issues[1].msg).toContain("세액 3,000원");
+    const supId = await createSupplier(db, manager(), { name: "재승상사", bizNo: "", kinds: ["consumable"], items: "", contactName: "", phone: "", email: "", leadDays: null, returnTerms: "", docs: [], note: "", payTerm: "month_end" }, new Date("2026-11-01T01:00:00Z"));
+    const path = await storeTradeReport(owner(), { name: "a.xlsx", bytes: new Uint8Array(writeXlsx([{ name: "s", rows }])) });
+    const pv = await previewTradeReport(db, path, supId);
+    expect(pv.issues.map((x) => x.date)).toEqual(["2026-11-27", "2026-11-27", "2026-11-27", "전체"]);
+    expect(pv.issues[2].msg).toContain("업체 장부 138,000원");
+    expect(pv.issues[3].msg).toContain("업체 전체 합계 300,000원");
+  });
+});

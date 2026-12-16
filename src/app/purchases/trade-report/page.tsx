@@ -85,6 +85,25 @@ export default async function TradeReportPage({
       ) : (
         <AssistForm id="trade-report-commit" action={commitTradeAction} className="space-y-4" guard={false}>
           <input type="hidden" name="path" value={q.f} />
+          {(pv.issues.length > 0 || pv.freeLines.length > 0) && (
+            <Card title={`확인할 것 ${pv.issues.length + (pv.freeLines.length ? 1 : 0)}건`} help={{ kind: "panel", id: "purchase.tradeIssues" }}>
+              <ul className="space-y-1 text-sm">
+                {pv.issues.map((x, i) => (
+                  <li key={i} className="flex flex-wrap gap-x-2">
+                    <span className="font-medium text-[var(--warn)]">⚠ {x.date === "전체" ? "전체" : x.date.slice(5)}</span>
+                    {x.name && <span className="font-medium">{x.name}</span>}
+                    <span>{x.msg}</span>
+                  </li>
+                ))}
+                {pv.freeLines.length > 0 && (
+                  <li className="flex flex-wrap gap-x-2">
+                    <span className="font-medium text-[var(--muted)]">무상 {pv.freeLines.length}줄</span>
+                    <span>금액 0원이라 0원으로 넣습니다: {pv.freeLines.join(", ")}</span>
+                  </li>
+                )}
+              </ul>
+            </Card>
+          )}
           <input type="hidden" name="n" value={pv.items.length} />
           <Card
             title="업체와 날짜별 합계"
@@ -149,7 +168,7 @@ export default async function TradeReportPage({
                   <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.vat)}</td>
                   <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.total)}</td>
                   <td className="py-1.5 pr-2" colSpan={2}>
-                    {pv.read.readSupplyWon != null && (pv.read.readSupplyWon === allSupply ? <Badge tone="ok">출고금액계 맞음</Badge> : <Badge tone="warn">출고금액계 {won(pv.read.readSupplyWon)}원</Badge>)}
+                    {pv.read.readSupplyWon != null && (pv.read.readSupplyWon === allSupply ? <Badge tone="ok">업체 전체 합계 맞음</Badge> : <Badge tone="warn">업체 전체 합계 {won(pv.read.readSupplyWon)}원</Badge>)}
                   </td>
                 </tr>
               </tbody>
@@ -219,6 +238,7 @@ export default async function TradeReportPage({
                           <span className="font-medium">{r.name}</span>
                           <span className="text-xs text-[var(--muted)] tabular-nums">
                             {won(r.lastUnitWon)}원{r.times > 1 ? ` · ${r.times}번` : ""}
+                            {r.freeTimes ? ` · 무상${r.times > 1 ? ` ${r.freeTimes}번` : ""}` : ""}
                           </span>
                           {r.match === "same" ? <Badge tone="ok">같은 품목</Badge> : r.match === "similar" ? <Badge tone="warn">비슷한 품목</Badge> : null}
                         </div>
@@ -229,9 +249,16 @@ export default async function TradeReportPage({
                           {r.candidates.map((c) => (
                             <option key={c.id} value={c.id}>
                               {c.name}
+                              {r.expiryIds.includes(c.id) ? " (유효기간 관리)" : ""}
                             </option>
                           ))}
                         </select>
+                        {r.expiryIds.length > 0 && (
+                          <label className="mt-1 flex items-center gap-1 text-xs text-[var(--muted)]">
+                            유효기간
+                            <input data-assist="grid" type="date" name={`expOn${i}`} aria-label={`${r.name} 유효기간`} className={`${box} w-auto min-w-0`} />
+                          </label>
+                        )}
                       </td>
                       <td className="py-1 pr-2">
                         <input data-assist="grid" name={`name${i}`} aria-label={`${r.name} 새 품명`} defaultValue={r.name} className={box} />
