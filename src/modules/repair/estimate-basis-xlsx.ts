@@ -14,7 +14,7 @@ import { writeXlsx, type XSheet } from "@/modules/platform/xlsx-write";
 import { BODY_PARTS, BODY_TYPES, type BodyType, isPart, partLabel, partsOf, SUB_PARTS, viewsOf } from "./body-map";
 import { areaOf, CALC_WORDS, CAT_STEPS, type CatStep, type EstimateBasis, type EstimateCalc, isCatStep, normCalc, PART_AREAS } from "./estimate-basis";
 import { loadBasis, saveCalc, saveCatOrder, savePartOrder } from "./estimate-basis-store";
-import { checkRule, checkWhen, loadDetachRules, replaceDetachRules, ruleText } from "./detach-rules";
+import { checkRule, checkWhen, isDefaultRule, loadDetachRules, replaceDetachRules, ruleText } from "./detach-rules";
 import { isRuleWhen, RULE_WHEN, whenOf, type DetachRule, type RuleWhen } from "./estimate-rules";
 import { laborCatalog, loadLabor } from "./labor-store";
 import { loadSubParts, parseSubParts, saveSubParts, type SubPartExtras } from "./sub-parts";
@@ -232,7 +232,7 @@ export function diffBasis(sheets: { name: string; grid: Grid }[], cur: { basis: 
       else if (old.paint !== next.paint || old.detach.join() !== next.detach.join() || old.spot !== next.spot || old.on !== next.on || whenOf(old).join() !== whenOf(next).join()) out.push({ id: `det-${old.id}`, sheet: SHEETS.detach, what: "규칙 고침", before: txt(old), after: txt(next), apply: { kind: "detach", rules: [next] } });
     });
     // 작업 항목·업체 규칙(견적에서 바로 저장, 대표 2026-12-07)은 엑셀에 싣지 않고 설정 화면에서만 고친다
-    for (const r of cur.rules) if (!seen.has(r.id) && !r.items?.length && !r.rate && !r.models?.length) out.push({ id: `det-del-${r.id}`, sheet: SHEETS.detach, what: "엑셀에 없는 규칙(지우기)", before: ruleText(r), after: "(지움)", apply: { kind: "detach", rules: [{ ...r, detach: [] }] } });
+    for (const r of cur.rules) if (!seen.has(r.id) && !r.items?.length && !r.rate && !r.models?.length && !isDefaultRule(r.id)) out.push({ id: `det-del-${r.id}`, sheet: SHEETS.detach, what: "엑셀에 없는 규칙(지우기)", before: ruleText(r), after: "(지움)", apply: { kind: "detach", rules: [{ ...r, detach: [] }] } });
   }
   return out;
 }
