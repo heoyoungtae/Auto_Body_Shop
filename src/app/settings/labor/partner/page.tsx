@@ -18,10 +18,30 @@ import { CheckGroup, DateField, NumberField, SelectField, TextField } from "../.
 import { SubmitButton } from "../../../_submit";
 import { requireUser } from "../../../_lib/session";
 import { Badge, buttonClass, Card, Empty, ErrorBox, fmtTime, Notice, PageTitle } from "../../../_ui";
-import { addPartnerItemAction, createPartnerTableAction, importPartnerSheetAction, setPartnerRateAction, setSpotPctAction } from "./actions";
+import { addPartnerItemAction, createPartnerTableAction, removePartnerItemAction, importPartnerSheetAction, setPartnerRateAction, setSpotPctAction } from "./actions";
 import { BasisTabs } from "../../_basis-tabs";
 
 const w = (n: number | null | undefined) => (n == null ? "—" : `${n.toLocaleString("ko-KR")}원`);
+
+type HistRow = { code: string; name: string; section: string; dom: number | null; imp: number | null };
+/** 바꾼 이력 한 묶음의 항목들: 이름(구분은 작게)·금액(수입이 다르면 함께) */
+function HistRows({ rows }: { rows: HistRow[] }) {
+  return (
+    <ul className="mt-0.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3">
+      {rows.map((r) => (
+        <li key={r.code} className="contents">
+          <span className="truncate" data-tip={`${r.section} › ${r.name}`}>
+            {r.name} <span className="text-xs text-[var(--muted)]">{r.section.replace(/\(.*\)/, "")}</span>
+          </span>
+          <span className="text-right tabular-nums whitespace-nowrap">
+            {r.dom == null && r.imp == null ? "단가 없음" : <b>{w(r.dom ?? r.imp)}</b>}
+            {r.imp != null && r.dom != null && r.imp !== r.dom && <span className="text-xs text-[var(--muted)]"> 수입 {w(r.imp)}</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default async function PartnerRatePage({ searchParams }: { searchParams: Promise<{ c?: string; code?: string; error?: string; notice?: string }> }) {
   const q = await searchParams;
@@ -54,6 +74,20 @@ export default async function PartnerRatePage({ searchParams }: { searchParams: 
     return pairWon(pairs[code], o);
   };
   const setCount = defs.filter((d) => !d.spot && pairs[d.code]).length;
+  // 바꾼 이력 묶음: 같은 사람·같은 분·같은 사유·같은 시행일 = 한 번에 바꾼 것. 국산·수입은 한 줄
+  const groups: { key: string; reason: string; from: string; by: string | null; at: Date; rows: HistRow[] }[] = [];
+  for (const h of history) {
+    const key = `${h.by ?? ""}|${new Date(h.at).toISOString().slice(0, 16)}|${h.reason}|${h.effectiveFrom}`;
+    let g = groups.find((x) => x.key === key);
+    if (!g) groups.push((g = { key, reason: h.reason, from: h.effectiveFrom, by: h.by, at: h.at, rows: [] }));
+    let r = g.rows.find((x) => x.code === h.code);
+    if (!r) {
+      const d = defs.find((x) => x.code === h.code);
+      g.rows.push((r = { code: h.code, name: d?.name ?? h.code, section: d?.section ?? "", dom: null, imp: null }));
+    }
+    if (h.origin === "imp") r.imp = h.value;
+    else r.dom = h.value;
+  }
 
   return (
     <>
@@ -124,6 +158,16 @@ export default async function PartnerRatePage({ searchParams }: { searchParams: 
                                 <Link href={`/settings/labor/partner?c=${cid}&code=${encodeURIComponent(d.code)}`} className="text-xs text-[var(--accent)]">
                                   바꾸기
                                 </Link>
+                              )}
+                              {/* 업체 전용 항목만 빼기(대표 2026-12-16), 늘 확인 창. 기본 항목은 빼지 않는다 */}
+                              {edit && d.custom && /^P-\d+$/.test(d.code) && (
+                                <form action={removePartnerItemAction} className="ml-2 inline">
+                                  <input type="hidden" name="customerId" value={cid} />
+                                  <input type="hidden" name="code" value={d.code} />
+                                  <button type="submit" aria-label="빼기" data-tip="빼기" data-confirm={`업체 전용 항목 '${d.name}'을(를) 뺄까요?\n견적의 '기준표에서 고르기'에서 빠집니다. 이미 쓴 견적 줄은 그대로이고, 다시 쓰려면 새로 더해야 합니다.`} className="text-xs text-[var(--danger)]">
+                                    ✕
+                                  </button>
+                                </form>
                               )}
                             </td>
                           </tr>
@@ -213,16 +257,24 @@ export default async function PartnerRatePage({ searchParams }: { searchParams: 
               </Card>
             )}
             <Card title="바꾼 이력" help={{ kind: "panel", id: "prate.history" }}>
-              {history.length ? (
-                <ul className="space-y-1.5 text-sm">
-                  {history
-                    .filter((h) => h.origin === "dom")
-                    .slice(0, 30)
-                    .map((h, i) => (
-                      <li key={i}>
-                        {nameOf(h.code)} → <b>{h.value == null ? "단가 없음" : w(h.value)}</b> ({h.effectiveFrom}부터) · {h.reason} <span className="text-xs text-[var(--muted)]">{h.by} {fmtTime(h.at)}</span>
-                      </li>
-                    ))}
+              {/* 정리정돈(대표 2026-12-16): 한 번에 같이 바꾼 것(같은 사람·시각·사유·시행일)은 한 묶음, 항목은 이름·금액 두 칸, 많으면 접음 */}
+              {groups.length ? (
+                <ul className="divide-y divide-[var(--line)] text-sm">
+                  {groups.slice(0, 20).map((g) => (
+                    <li key={g.key} className="py-1.5">
+                      <p className="text-xs text-[var(--muted)]">
+                        <b className="font-medium text-[var(--fg)]">{g.reason}</b> · {g.from.slice(5).replace("-", ".")}부터 · {g.by ?? "앱"} {fmtTime(g.at)}
+                        {g.rows.length > 1 && ` · ${g.rows.length}개`}
+                      </p>
+                      <HistRows rows={g.rows.slice(0, 4)} />
+                      {g.rows.length > 4 && (
+                        <details>
+                          <summary className="cursor-pointer text-xs text-[var(--accent)]">나머지 {g.rows.length - 4}개</summary>
+                          <HistRows rows={g.rows.slice(4)} />
+                        </details>
+                      )}
+                    </li>
+                  ))}
                 </ul>
               ) : (
                 <p className="text-sm text-[var(--muted)]">아직 바꾼 적이 없습니다.</p>

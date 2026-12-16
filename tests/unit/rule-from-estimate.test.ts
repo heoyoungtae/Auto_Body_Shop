@@ -7,7 +7,7 @@ import { techbaySeed, type PartnerRates } from "@/modules/repair/partner-rate-ru
 
 const dm = (id: string, part: string, method = "paint", x: Record<string, unknown> = {}) => ({ id, part, method, sizeCm: null, calibrate: false, paintScope: "full", ...x });
 const t = defaultLaborTable();
-const tb: PartnerRates = { customerId: "tb", name: "테크베이", onDate: "2026-12-01", origin: "dom", spotPct: 50, values: Object.fromEntries(Object.entries(techbaySeed()).flatMap(([k, v]) => (v.dom == null ? [] : [[k, v.dom]]))) };
+const tb: PartnerRates = { customerId: "tb", name: "테크베이", onDate: "2026-12-01", origin: "dom", spotPct: 50, values: { ...Object.fromEntries(Object.entries(techbaySeed()).flatMap(([k, v]) => (v.dom == null ? [] : [[k, v.dom]]))), "P-001": 30_000 } }; // P-001 = 그 업체가 더한 업체 전용 항목
 const rule: DetachRule = { id: "x", paint: "r_r_door", detach: [], spot: true, on: true, when: ["paint"], items: [{ code: "P-001", name: "조수석 뒷도어 트림,캐치 탈부착", cat: "detach", won: 30000 }], rate: "tb" };
 
 describe("규칙이 넣는 작업 항목", () => {

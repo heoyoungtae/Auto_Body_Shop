@@ -225,7 +225,7 @@ export async function setPartnerRate(db: Db, actor: Actor, input: RateInput, now
   await tellOwner(db, actor, input.customerId, `${def.section} › ${def.name} ${dom == null ? "단가 지움" : `국산 ${dom.toLocaleString("ko-KR")}원·수입 ${(imp ?? dom).toLocaleString("ko-KR")}원`} (${input.effectiveFrom}부터)`, now);
 }
 
-/** 업체 전용 항목 더하기(예: 외캐치·트림 같이 탈부착). 코드는 P-001 순서 */
+/** 업체 전용 항목 더하기(예: 번호판 브래킷 탈부착). 코드는 P-001 순서 */
 export async function addPartnerItem(db: Db, actor: Actor, input: { customerId: string; section: string; name: string; cat: string; dom: number; imp: number | null }, now = new Date()): Promise<string> {
   mustEdit(actor);
   const all = await partnerConfigs(db);
@@ -238,7 +238,9 @@ export async function addPartnerItem(db: Db, actor: Actor, input: { customerId: 
   checkWon(input.dom, "국산");
   checkWon(input.imp, "수입");
   if (!input.dom) throw new PartnerRateError("국산 단가를 적어 주세요");
-  const n = cfg.items.reduce((m, i) => Math.max(m, Number(i.code.slice(2)) || 0), 0) + 1;
+  // 뺀 항목의 코드는 다시 쓰지 않는다(지난 견적 줄·단가 이력이 그 코드를 씀, 대표 2026-12-16 빼기)
+  const used = await db.selectDistinct({ code: partnerRate.code }).from(partnerRate).where(eq(partnerRate.customerId, input.customerId));
+  const n = [...cfg.items.map((i) => i.code), ...used.map((u) => u.code)].filter((c) => /^P-\d+$/.test(c)).reduce((m, c) => Math.max(m, Number(c.slice(2)) || 0), 0) + 1;
   const code = `P-${String(n).padStart(3, "0")}`;
   cfg.items = [...cfg.items, { code, section: input.section.trim() || PARTNER_OWN_SECTION, name, cat: input.cat }];
   await putConfigs(db, all, actor.id);
@@ -250,6 +252,21 @@ export async function addPartnerItem(db: Db, actor: Actor, input: { customerId: 
   await writeAudit(db, { actorId: actor.id, action: "partner_rate.add", entityType: "customer", entityId: input.customerId, after: { code, name, dom: input.dom, imp: input.imp } });
   await tellOwner(db, actor, input.customerId, `업체 전용 항목 '${name}' 추가`, now);
   return code;
+}
+
+/** 업체 전용 항목 빼기(대표 2026-12-16 "X 단추도 넣어라", 확인 창을 거침). 고르는 목록에서만 빠지고, 이미 쓴 견적 줄·단가 이력은 그대로 */
+export async function removePartnerItem(db: Db, actor: Actor, customerId: string, code: string, now = new Date()): Promise<string> {
+  mustEdit(actor);
+  const all = await partnerConfigs(db);
+  const cfg = all[customerId];
+  if (!cfg) throw new PartnerRateError("이 업체의 단가표가 없습니다");
+  const it = cfg.items.find((i) => i.code === code);
+  if (!it) throw new PartnerRateError("업체 전용 항목만 뺄 수 있습니다(기본 항목은 빼지 않습니다)");
+  cfg.items = cfg.items.filter((i) => i.code !== code);
+  await putConfigs(db, all, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "partner_rate.remove", entityType: "customer", entityId: customerId, before: it, after: null });
+  await tellOwner(db, actor, customerId, `업체 전용 항목 '${it.name}' 뺌`, now);
+  return it.name;
 }
 
 /** 부분 도장 비율(그 판 도장 단가의 %, 처음 50%) */
