@@ -230,7 +230,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
             actions={
               <span className="flex flex-wrap items-center gap-2">
                 {hasRows && <ListSearch target="portal-list" total={tab === "wait" ? counts.wait : rows.length} />}
-                {st.connected && list.some((o) => o.o.platform === "techbay") && <RefreshStates last={lastLive} />}
+                {st.connected && list.some((o) => o.o.platform === "techbay") && <RefreshStates last={lastLive} listAt={loaded?.connected ? loaded.readAt : null} />}
               </span>
             }
           >
