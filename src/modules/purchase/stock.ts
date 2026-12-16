@@ -143,7 +143,9 @@ export async function saveItem(db: Db, actor: Actor, id: string | null, input: I
   };
   if (id) {
     const before = await itemRow(db, id);
-    if (before.expiryTracked && !v.expiryTracked && before.qty > 0) throw new StockError("남은 재고가 있는 동안에는 유효기간 관리를 끌 수 없습니다");
+    // 켤 때 남은 재고가 있으면 로트(유효기간)가 없어 쓸 수 없게 되므로 막는다. 끌 때는 남은 로트를 0으로 둬 알림에서 뺀다(품목 수량은 그대로)
+    if (!before.expiryTracked && v.expiryTracked && before.qty > 0) throw new StockError(`남은 수량 ${before.qty}${before.unit}${josa(before.unit, "이")} 있어 유효기간 관리를 켤 수 없습니다. 다 쓰거나 실사로 0을 맞춘 뒤 켜세요`);
+    if (before.expiryTracked && !v.expiryTracked) await db.update(stockLot).set({ qty: 0 }).where(and(eq(stockLot.itemId, id), gt(stockLot.qty, 0)));
     if (v.trackMode === "none" && before.trackMode !== "none" && before.qty > 0) throw new StockError(`남은 수량 ${before.qty}${before.unit}${josa(before.unit, "이")} 있습니다. 다 쓰거나 실사로 0을 맞춘 뒤 '관리 안 함'으로 바꾸세요`);
     await db.update(stockItem).set(v).where(eq(stockItem.id, id));
     // 단가나 업체가 바뀌면 업체 단가표·단가 이력에 남긴다

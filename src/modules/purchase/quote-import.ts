@@ -141,7 +141,7 @@ async function judge(db: Db, supplierId: string | null, raw: RawQuoteLine[], vat
     const packUnit = l.packUnit && isPackUnit(l.packUnit) ? l.packUnit : u.packUnit;
     const kind = l.kind ?? guessKind(l.supName);
     const baseUnit = l.buyQty && l.baseUnit && (STOCK_UNITS as readonly string[]).includes(l.baseUnit) ? l.baseUnit : null;
-    const rec = recommendTrack({ kind, unitWon: splitVat(l.unitWon, vatMode).supply, buyQty: baseUnit ? l.buyQty : null, expiryTracked: kind === "paint" }, { low: p["stock.track_low"], high: p["stock.track_high"] });
+    const rec = recommendTrack({ kind, unitWon: splitVat(l.unitWon, vatMode).supply, buyQty: baseUnit ? l.buyQty : null, expiryTracked: false }, { low: p["stock.track_low"], high: p["stock.track_high"] });
     return {
       supName: l.supName,
       spec: l.spec,
@@ -307,7 +307,7 @@ export async function commitQuote(db: Db, actor: Actor, id: string, input: Commi
           vatMode,
           packAmount: r.packAmount,
           packUnit: r.packUnit,
-          expiryTracked: kind === "paint",
+          expiryTracked: false,
           supplierId: sup.id,
           openingQty: 0,
           price,

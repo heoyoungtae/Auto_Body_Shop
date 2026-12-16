@@ -104,11 +104,11 @@ describe("견적서로 품목 일괄 등록", () => {
     expect(pr[0]).toMatchObject({ unitWon: 50_500, supName: "마스킹테이프 24MM", supUnit: "BOX", quotedOn: "2026-11-17", validUntil: "2026-12-17", main: true });
     const notes = await db.select().from(schema.notification).where(eq(schema.notification.userId, ids.owner));
     expect(notes.some((n) => n.title.includes("마스킹테이프") && n.title.includes("+12.2%"))).toBe(true);
-    // 새 품목: 도료는 유효기간 관리, 업체는 페인트코리아, 처음 단가 이력
+    // 새 품목: 도료도 유효기간 관리 꺼짐(대표 2026-12-16), 업체는 페인트코리아, 처음 단가 이력
     const items = await db.select().from(schema.stockItem);
     expect(items).toHaveLength(40);
     const thinner = items.find((i) => i.name === "TH0035신나")!;
-    expect(thinner).toMatchObject({ kind: "paint", unit: "통", packAmount: 18, packUnit: "L", expiryTracked: true, supplierId: pk, unitWon: 42_000, qty: 0 });
+    expect(thinner).toMatchObject({ kind: "paint", unit: "통", packAmount: 18, packUnit: "L", expiryTracked: false, supplierId: pk, unitWon: 42_000, qty: 0 });
     expect((await itemPriceHistory(db, thinner.id))[0].h).toMatchObject({ beforeWon: null, afterWon: 42_000, source: "quote" });
     // 끝난 견적서는 다시 등록·버리기 못 함
     await expect(commitQuote(db, manager(), qid, { supplierId: pk, quotedOn: "2026-11-17", validUntil: "", vatMode: "excluded", rows })).rejects.toThrow(/이미 등록/);
