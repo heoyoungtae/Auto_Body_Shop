@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
+import { saveNotifyBasis } from "@/modules/platform/notify-basis-store";
 import { appConfig, bankTx, estimate, notification, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle, workOrder, workStep } from "@/db/schema";
 import { billPayFromTx, candidatesFor, linkTx, runMatching, unlinkTx } from "@/modules/bank/service";
 import { readSheet } from "@/modules/bank/sheet-read";
@@ -456,6 +457,8 @@ describe("업체 주문 앱(테크베이)", () => {
   });
 
   it("놓친 건: 상품화 앱에서 먼저 입고완료된 건도 같은 단추로 함께 읽고, 기준일·빼 두기·감시 알림(대표 2026-12-03)", async () => {
+    // '상품화 접수 새로 들어옴'은 처음 값 '만들지 않을 알림'(대표 2026-12-16, 메뉴 숫자로 봄). 묶어 알리는 모양을 보려고 켠다
+    await saveNotifyBasis(db, { id: ids.owner, roles: ["owner"] }, { offWords: [] }, "시험: 새로 들어옴 알림 켬");
     const reqList = [{ hash_id: "rq1", requested_at: "2026-11-09T10:00:00", car: { car_number: "12가3456" } }];
     const doneList = [
       { hash_id: "old1", requested_at: "2026-10-01T10:00:00", car: { car_number: "11가1111" } },
@@ -578,6 +581,8 @@ describe("업체 주문 앱(테크베이)", () => {
   });
 
   it("상품화 접수 감시: 감시 시간에만 읽고, 새 주문을 묶어 알리고, 메뉴 숫자·로그인 끊김 '!'(대표 2026-12-03)", async () => {
+    // '상품화 접수 새로 들어옴'은 처음 값 '만들지 않을 알림'(대표 2026-12-16, 메뉴 숫자로 봄). 묶어 알리는 모양을 보려고 켠다
+    await saveNotifyBasis(db, { id: ids.owner, roles: ["owner"] }, { offWords: [] }, "시험: 새로 들어옴 알림 켬");
     let list = [{ hash_id: "rq1", car: { car_number: "12가 3456" } }, { hash_id: "rq2", car: { car_number: "34나5678" } }];
     let out = false;
     let reads = 0;
