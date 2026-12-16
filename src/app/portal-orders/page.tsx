@@ -30,7 +30,7 @@ import { RefreshStates } from "./refresh-states";
 import { MenuCount } from "../_menu-count";
 import { josa } from "@/modules/platform/josa";
 
-type Q = { customer?: string; tab?: string; kind?: string; from?: string; to?: string; load?: string; src?: string; error?: string; notice?: string };
+type Q = { customer?: string; tab?: string; kind?: string; from?: string; to?: string; p?: string; load?: string; src?: string; error?: string; notice?: string };
 const isDay = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 /** 단계별 목록(대표 2026-12-07 "상품화 접수된/입고완료된/상품화 완료된 주문으로 나누기") */
@@ -128,8 +128,13 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
   // 상품화 완료 구분(대표 2026-12-15 "수리없이 출고나 보증 건도 목록화"): 청구·수리 없이 출고·보증·출고 전
   const kinds = tab === "done" ? await portalDoneKinds(db, byTab.done) : new Map<string, DoneInfo>();
   // 상품화 완료 기간 조회(대표 2026-12-16 "탭 옆에 기간 조회 칸"): 출고 일시로 거른다. 기간을 고르면 출고 전 주문은 빠진다
-  const [pa, pb] = tab === "done" ? [isDay(q.from) ? q.from : null, isDay(q.to) ? q.to : null] : [null, null];
+  // 처음 열면 오늘 출고한 것만(대표 2026-12-17 "오늘 온이 기본"). 전체 기간은 p=all(두 칸 비우고 거르기·'오늘' 끄기)
+  const today = seoulDate();
+  const allDays = q.p === "all";
+  const [pa, pb] =
+    tab !== "done" ? [null, null] : isDay(q.from) || isDay(q.to) ? [isDay(q.from) ? q.from : null, isDay(q.to) ? q.to : null] : allDays ? [null, null] : [today, today];
   const [from, to] = pa && pb && pa > pb ? [pb, pa] : [pa, pb];
+  const onlyToday = from === today && to === today;
   const outOf = (id: string) => kinds.get(id)?.outAt ?? null;
   const inPeriod = byTab.done.filter((o) => outInPeriod(outOf(o.o.id), from, to, (iso) => seoulDate(new Date(iso))));
   const kindCounts = countKinds(inPeriod.map((o) => kinds.get(o.o.id)).filter((x): x is DoneInfo => !!x));
@@ -140,7 +145,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
       ? inPeriod.filter((o) => !kind || kinds.get(o.o.id)?.kind === kind).sort((a, b) => (outOf(b.o.id) ?? "9").localeCompare(outOf(a.o.id) ?? "9") || (b.ro?.docNo ?? "").localeCompare(a.ro?.docNo ?? ""))
       : [...byTab[tab]].sort((a, b) => (b.ro?.docNo ?? "").localeCompare(a.ro?.docNo ?? ""));
   const custQ: Record<string, string> = custId && techbayCusts.length > 1 ? { customer: custId } : {};
-  const qs = (t: Tab, k?: DoneKind | null) => `/portal-orders?${new URLSearchParams({ ...custQ, tab: t, ...(k ? { kind: k } : {}), ...(t === "done" && from ? { from } : {}), ...(t === "done" && to ? { to } : {}) })}`;
+  const qs = (t: Tab, k?: DoneKind | null) => `/portal-orders?${new URLSearchParams({ ...custQ, tab: t, ...(k ? { kind: k } : {}), ...(t === "done" && from ? { from } : {}), ...(t === "done" && to ? { to } : {}), ...(t === "done" && tab === "done" && !from && !to ? { p: "all" } : {}) })}`;
   /** 상품화 완료 줄의 출고 일시(월-일 시:분) */
   const outText = (id: string) => {
     const at = outOf(id);
@@ -267,15 +272,25 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     aria-current={t === tab ? "page" : undefined}
                     className={`-mb-px border-b-2 px-3 py-1.5 max-sm:px-2 ${t === tab ? "border-[var(--accent)] font-semibold text-[var(--text)]" : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"}`}
                   >
-                    {TABS[t]} {counts[t]}
+                    {/* 상품화 완료 대수도 고른 기간에 맞춘다(대표 2026-12-17 "기간에 맞춰 숫자 바꿔야지") */}
+                    {TABS[t]} {t === "done" ? inPeriod.length : counts[t]}
                     {t === "in" && missed.length > 0 && <span className="ml-1 text-xs text-[var(--warn)]">(놓친 {missed.length} 포함)</span>}
                   </Link>
                 ))}
               </nav>
               {tab === "done" && byTab.done.length > 0 && (
                 // 기간 조회(대표 2026-12-16): 탭 바로 옆, 출고 일시 기준. 두 칸을 비우고 거르면 전체
-                <span className="mb-1.5">
-                  <PeriodSet key={`${from}|${to}`} action="/portal-orders" hidden={Object.entries({ ...custQ, tab: "done", ...(kind ? { kind } : {}) })} dates={[{ key: "out", label: "출고 일시" }]} dateKey="out" from={from} to={to} custom={!!(from || to)} />
+                // 기간 오른쪽 '오늘'(대표 2026-12-17): 처음엔 켜져 있음(오늘 출고한 것만), 켜진 채 다시 누르면 전체 기간으로
+                <span className="mb-1.5 flex items-stretch gap-1.5 max-sm:basis-full">
+                  <PeriodSet key={`${from}|${to}`} action="/portal-orders" hidden={Object.entries({ ...custQ, tab: "done", ...(kind ? { kind } : {}) })} dates={[{ key: "out", label: "출고 일시" }]} dateKey="out" from={from} to={to} custom={!!(from || to) && !onlyToday} />
+                  <Link
+                    href={`/portal-orders?${new URLSearchParams({ ...custQ, tab: "done", ...(kind ? { kind } : {}), ...(onlyToday ? { p: "all" } : { from: today, to: today }) })}`}
+                    aria-current={onlyToday ? "true" : undefined}
+                    title={onlyToday ? "다시 누르면 전체 기간" : "오늘 출고한 것만 보기"}
+                    className={`inline-flex h-11 shrink-0 items-center rounded-md border px-3 text-sm whitespace-nowrap shadow-[var(--shadow)] ${onlyToday ? "border-[var(--accent)] bg-[var(--accent)] font-semibold text-[var(--accent-fg)]" : "border-[var(--line-strong)] bg-[var(--surface)] hover:bg-[var(--surface-2)]"}`}
+                  >
+                    오늘
+                  </Link>
                 </span>
               )}
                 {techbayCusts.length > 1 && (
