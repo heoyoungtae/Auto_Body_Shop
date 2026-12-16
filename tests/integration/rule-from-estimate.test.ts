@@ -61,7 +61,7 @@ describe("견적에서 바로 규칙으로", () => {
     expect(miss.map((m) => m.name)).toEqual([NAME]);
     expect(await dropRuleTarget(db, owner(), miss[0].rules[0])).toContain("껐습니다");
     expect((await autoLineDiff(db, e)).missing).toEqual([]);
-    expect((await loadDetachRules(db)).rules.filter((r) => r.items?.length && r.on)).toHaveLength(1); // 반대쪽은 그대로
+    expect((await loadDetachRules(db)).rules.filter((r) => r.items?.some((i) => !i.code) && r.on)).toHaveLength(1); // 반대쪽은 그대로(처음 규칙의 도어 세트 줄은 빼고 셈)
   });
 
   it("규칙 줄의 공임 항목을 고쳐도 같은 번호·같은 이름이면 '없음'·'＋규칙으로'를 띄우지 않는다(대표 2026-12-09)", async () => {

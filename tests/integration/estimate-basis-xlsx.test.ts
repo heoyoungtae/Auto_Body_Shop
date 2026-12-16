@@ -71,7 +71,7 @@ describe("견적 기준 엑셀", () => {
     expect(b.calc.moldingWords).toContain("엠블럼");
     expect((await loadSubParts(db)).f_bumper).toEqual(["범퍼 스커트"]);
     const { rules } = await loadDetachRules(db);
-    expect(rules.length).toBe(6); // 5개 중 지우기 안 고름 + 새 규칙 1
+    expect(rules.length).toBe(11); // 처음 10개(엑셀에 안 싣는 도어 세트·포터 5개 포함) 중 지우기 안 고름 + 새 규칙 1
     expect(rules[0].on).toBe(false);
     expect(rules.some((r) => r.paint === "l_f_door" && r.detach.join() === "l_mirror")).toBe(true);
     expect(await pendingBasisImport(db)).toBeNull();

@@ -150,7 +150,7 @@ describe("검사·출고(STD-05)", () => {
     const st = await issueStatement(db, advisor, roId, { mileageOut: 45012 }, now);
     const s = (await statementOf(db, roId))!;
     expect(s.docNo).toBe("IV-2611-0001");
-    expect(s.totalWon).toBe(491_700); // 앞문 판금·도장(메탈릭)·재료비 + 부가세
+    expect(s.totalWon).toBe(546_700); // 앞문 판금·도장(메탈릭)·재료비 + 캐치+트림+미러 세트 5만(대표 2026-12-16) + 부가세
     expect((s.snapshot as { legalFreeDays: number }).legalFreeDays).toBe(60); // 2021년 등록·4.5만km
     expect(st.created).toBe(true);
     const deliverIn = { payMethod: "card", notices: ["photos", "care", "warranty"], receiverName: "홍길동", proxy: false, proxyNote: "", signaturePng: PNG };

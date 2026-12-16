@@ -268,7 +268,9 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
         if (out.some((l) => l.damageId === d.id && lineKeyOf(l) === k)) continue;
         if (detached.has(d.part) && itemDetachesPart(it, d.part)) continue;
         if (it.code && isSetCode(it.code)) {
-          if (p || t[it.code] != null) out.push({ ...base, damageId: d.id, category: it.cat, laborCode: it.code, name: `${partName(d.part, null)} ${it.name}`, ...(p ? fixed(it.code) : { laborWon: t[it.code] }) });
+          // 세트는 기본 공임 기준표의 고정 금액(대표 "기본 항목으로"): 업체 단가표에 따로 정한 값이 있으면 그 값, 없으면 기본 금액
+          const won = p ? (partnerWon(it.code, p) ?? t[it.code]) : t[it.code];
+          if (won != null) out.push({ ...base, damageId: d.id, category: it.cat, laborCode: it.code, name: `${partName(d.part, null)} ${it.name}`, laborWon: won });
           continue;
         }
         let line: LineDraft | null = null;
