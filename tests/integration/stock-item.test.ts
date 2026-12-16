@@ -73,6 +73,16 @@ describe("품목 등록", () => {
     await db.update(schema.supplier).set({ status: "stopped" }).where(eq(schema.supplier.id, sup));
     await expect(saveItem(db, manager(), null, base({ supplierId: sup }), now)).rejects.toThrow(/거래하지 않는/);
   });
+
+  it("유효기간 관리: 남은 재고가 있어도 끌 수 있고(로트는 0, 수량은 그대로), 남은 재고가 있으면 켤 수 없다(대표 2026-12-16)", async () => {
+    const id = await saveItem(db, manager(), null, base({ name: "경화제 끄기", expiryTracked: true, openingQty: 3, openingExpiresOn: "2027-01-31" }), now);
+    expect((await db.select().from(schema.stockLot).where(eq(schema.stockLot.itemId, id))).map((l) => l.qty)).toEqual([3]);
+    await saveItem(db, manager(), id, base({ name: "경화제 끄기", expiryTracked: false }), now);
+    const { i } = await getItem(db, id);
+    expect(i).toMatchObject({ expiryTracked: false, qty: 3 });
+    expect((await db.select().from(schema.stockLot).where(eq(schema.stockLot.itemId, id))).map((l) => l.qty)).toEqual([0]);
+    await expect(saveItem(db, manager(), id, base({ name: "경화제 끄기", expiryTracked: true }), now)).rejects.toThrow(/켤 수 없습니다/);
+  });
 });
 
 describe("사용 중지", () => {
