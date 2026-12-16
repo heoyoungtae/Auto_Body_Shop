@@ -37,6 +37,7 @@ export async function commitTradeAction(form: FormData) {
     trackMode: s(`track${i}`),
     unit: s(`unit${i}`),
     expiresOn: s(`expOn${i}`) || undefined,
+    on: form.get(`on${i}`) === "1",
   }));
   let msg = "";
   try {

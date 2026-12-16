@@ -92,7 +92,7 @@ export type TradeItemRow = {
 };
 
 /** action: add 넣기(낼 돈 생김) · skip 건너뜀 · 그 밖은 이미 낸 지출 결의 id(품목·입고만) */
-export type TradeDayRow = { date: string; lines: number; supply: number; vat: number; total: number; readTotalWon: number | null; doneNo: string | null; action: string };
+export type TradeDayRow = { date: string; lines: number; supply: number; vat: number; total: number; readTotalWon: number | null; doneNo: string | null; action: string; /** 품명(key)마다 그날 공급가·줄 수(체크를 바꿀 때 합계 다시 셈) */ byItem: Record<string, { supply: number; lines: number }> };
 
 /** 확인 화면 */
 export async function previewTradeReport(db: Db, path: string, supplierId: string | null, now = new Date()) {
@@ -147,7 +147,16 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
   const expiry = new Set(items.filter((i) => i.expiryTracked).map((i) => i.id));
   for (const r of rows) r.expiryIds = r.candidates.map((c) => c.id).filter((id) => expiry.has(id));
   const done = sup ? await doneDays(db, sup.id) : new Map<string, string>();
-  const days: TradeDayRow[] = read.days.map((d) => ({ date: d.date, lines: d.lines.length, ...dayTotals(d), readTotalWon: d.readTotalWon, doneNo: done.get(d.date) ?? null, action: "add" }));
+  const days: TradeDayRow[] = read.days.map((d) => {
+    const byItem: TradeDayRow["byItem"] = {};
+    for (const l of d.lines) {
+      const k = normName(l.name);
+      byItem[k] ??= { supply: 0, lines: 0 };
+      byItem[k].supply += l.qty * l.unitWon;
+      byItem[k].lines++;
+    }
+    return { date: d.date, lines: d.lines.length, ...dayTotals(d), readTotalWon: d.readTotalWon, doneNo: done.get(d.date) ?? null, action: "add", byItem };
+  });
   const expenses = sup && read.days.length ? await paidExpenses(db, sup, read.days[0].date, read.days[read.days.length - 1].date) : [];
   // 금액이 같고(10원 안) 날짜가 가까운(15일 안) 결의는 그 날짜에 미리 골라 둔다. 한 결의는 한 날짜에만
   const used = new Set<string>();
@@ -210,7 +219,7 @@ async function doneDays(db: Db, supplierId: string) {
 }
 
 /** expiresOn: 고른 우리 품목이 유효기간 관리 품목일 때 이번에 받은 것의 유효기간(YYYY-MM-DD) */
-export type TradeChoice = { key: string; itemId: string; name: string; kind: string; expCategory: string; trackMode: string; unit: string; expiresOn?: string };
+export type TradeChoice = { key: string; itemId: string; name: string; kind: string; expCategory: string; trackMode: string; unit: string; expiresOn?: string; /** false 면 이 품명은 넣지 않음(체크 뺌). 없으면 넣음 */ on?: boolean };
 
 /** 넣기. 돌려주는 값: 새 품목 수·만든 발주서 번호·건너뛴 날짜 */
 export async function commitTradeReport(db: Db, actor: Actor, input: { path: string; supplierId: string; choices: TradeChoice[]; dayActions?: Record<string, string> }, now = new Date()) {
@@ -233,8 +242,12 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
       exps.set(id, e);
     }
   }
-  const todo = read.days.filter((d) => !done.has(d.date) && actOf(d.date) !== "skip");
-  if (!todo.length) throw new TradeError(done.size ? `넣을 날짜가 없습니다. 이미 넣은 날짜: ${[...done.values()].join(", ")}` : "넣을 날짜가 없습니다. 모두 '건너뜀'입니다");
+  // 체크를 뺀 품명은 줄에서 빼고, 남은 줄이 없는 날짜는 넣지 않는다
+  const off = new Set(input.choices.filter((c) => c.on === false).map((c) => c.key));
+  const offNames = new Map(read.days.map((d) => [d.date, [...new Set(d.lines.filter((l) => off.has(normName(l.name))).map((l) => l.name))]]));
+  for (const d of read.days) d.lines = d.lines.filter((l) => !off.has(normName(l.name)));
+  const todo = read.days.filter((d) => !done.has(d.date) && actOf(d.date) !== "skip" && d.lines.length > 0);
+  if (!todo.length) throw new TradeError(done.size ? `넣을 날짜가 없습니다. 이미 넣은 날짜: ${[...done.values()].join(", ")}` : off.size ? "넣을 것이 없습니다. 품명을 하나 이상 체크해 주세요" : "넣을 날짜가 없습니다. 모두 '건너뜀'입니다");
   // 품목은 넣을 날짜에 나온 품명만
   // 새 품목 단가: 처음 돈 내고 산 단가, 값 없이만 받았으면 표에 적힌 단가
   const firstDate = new Map<string, { date: string; unitWon: number; paid: boolean }>();
@@ -309,7 +322,7 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
     const id = await createOrder(
       db,
       actor,
-      { kind: "stock", supplierId: sup.id, dueOn: d.date, note: noteOf(d.date) + (paid ? `\n지출 결의 ${paid.docNo}(${paid.on} ${paid.amountWon.toLocaleString("ko-KR")}원)로 이미 냄 — 낼 돈 안 만듦` : ""), lines: d.lines.map((l) => ({ name: l.name, qty: l.qty, unitWon: l.unitWon, stockItemId: itemOf.get(normName(l.name))!, note: l.free ? "서비스(무상)" : undefined })) },
+      { kind: "stock", supplierId: sup.id, dueOn: d.date, note: noteOf(d.date) + (offNames.get(d.date)?.length ? `\n넣지 않은 품명: ${offNames.get(d.date)!.join(", ")}` : "") + (paid ? `\n지출 결의 ${paid.docNo}(${paid.on} ${paid.amountWon.toLocaleString("ko-KR")}원)로 이미 냄 — 낼 돈 안 만듦` : ""), lines: d.lines.map((l) => ({ name: l.name, qty: l.qty, unitWon: l.unitWon, stockItemId: itemOf.get(normName(l.name))!, note: l.free ? "서비스(무상)" : undefined })) },
       at,
     );
     await db

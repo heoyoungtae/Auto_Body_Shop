@@ -13,6 +13,7 @@ import { Badge, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { QuoteFile } from "../../stock/import/quote-file";
 import { SupplierPicker } from "../../stock/supplier-picker";
 import { commitTradeAction, readTradeAction } from "./actions";
+import { TradeLive } from "./trade-live";
 
 const won = (n: number) => n.toLocaleString("ko-KR");
 const box = "h-8 w-full min-w-24 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm outline-none focus:border-[var(--accent)]";
@@ -105,6 +106,7 @@ export default async function TradeReportPage({
             </Card>
           )}
           <input type="hidden" name="n" value={pv.items.length} />
+          <TradeLive days={pv.days.map((d) => ({ date: d.date, done: !!d.doneNo, byItem: d.byItem }))} />
           <Card
             title="업체와 날짜별 합계"
             help={{ kind: "panel", id: "purchase.tradeDays" }}
@@ -131,10 +133,10 @@ export default async function TradeReportPage({
                 {pv.days.map((d) => (
                   <tr key={d.date} className="border-t border-[var(--line)]">
                     <td className="py-1.5 pr-2 whitespace-nowrap">{d.date}</td>
-                    <td className="py-1.5 pr-2 text-right">{d.lines}</td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums">{won(d.supply)}</td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums">{won(d.vat)}</td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums">{won(d.total)}</td>
+                    <td className="py-1.5 pr-2 text-right" data-day={d.date} data-k="lines">{d.lines}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums" data-day={d.date} data-k="supply">{won(d.supply)}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums" data-day={d.date} data-k="vat">{won(d.vat)}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums" data-day={d.date} data-k="total">{won(d.total)}</td>
                     <td className="py-1.5 pr-2">
                       {d.doneNo ? (
                         <Badge>이미 넣음 {d.doneNo}</Badge>
@@ -163,10 +165,10 @@ export default async function TradeReportPage({
                 ))}
                 <tr className="border-t border-[var(--line-strong)] font-medium">
                   <td className="py-1.5 pr-2">넣을 것</td>
-                  <td className="py-1.5 pr-2 text-right">{todoDays.reduce((a, d) => a + d.lines, 0)}</td>
-                  <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.supply)}</td>
-                  <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.vat)}</td>
-                  <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.total)}</td>
+                  <td className="py-1.5 pr-2 text-right" data-day="sum" data-k="lines">{todoDays.reduce((a, d) => a + d.lines, 0)}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums" data-day="sum" data-k="supply">{won(sum.supply)}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums" data-day="sum" data-k="vat">{won(sum.vat)}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums" data-day="sum" data-k="total">{won(sum.total)}</td>
                   <td className="py-1.5 pr-2" colSpan={2}>
                     {pv.read.readSupplyWon != null && (pv.read.readSupplyWon === allSupply ? <Badge tone="ok">업체 전체 합계 맞음</Badge> : <Badge tone="warn">업체 전체 합계 {won(pv.read.readSupplyWon)}원</Badge>)}
                   </td>
@@ -220,6 +222,9 @@ export default async function TradeReportPage({
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-[var(--muted)]">
                   <tr>
+                    <th className="w-8 py-1 pr-1">
+                      <input type="checkbox" data-trade-all="" defaultChecked aria-label="품명 모두 고르기" className="size-4 accent-[var(--accent)]" />
+                    </th>
                     <th className="py-1 pr-2 font-medium">업체 품명</th>
                     {head("trd.item", "우리 품목")}
                     {head("trd.name", "새 품명")}
@@ -231,7 +236,10 @@ export default async function TradeReportPage({
                 </thead>
                 <tbody>
                   {pv.items.map((r, i) => (
-                    <tr key={r.key} className="border-t border-[var(--line)] align-middle">
+                    <tr key={r.key} className="border-t border-[var(--line)] align-middle has-[input[data-trade-item]:not(:checked)]:opacity-50">
+                      <td className="py-1 pr-1">
+                        <input type="checkbox" name={`on${i}`} value="1" data-trade-item={r.key} defaultChecked aria-label={`${r.name} 넣기`} className="size-4 accent-[var(--accent)]" />
+                      </td>
                       <td className="py-1 pr-2">
                         <input type="hidden" name={`k${i}`} value={r.key} />
                         <div className="flex flex-wrap items-baseline gap-x-2">
@@ -306,7 +314,10 @@ export default async function TradeReportPage({
             </div>
           </Card>
           <div className="flex flex-wrap items-center gap-3">
-            <SubmitButton>{todoDays.length ? `넣기: 발주서 ${todoDays.length}장 · 입고까지${paidDays ? ` (그중 ${paidDays}장은 낼 돈 없이)` : ""}` : "넣을 날짜 없음"}</SubmitButton>
+            <SubmitButton>
+              선택 항목 넣기 · <span data-trade-count="">{todoDays.length ? `발주서 ${todoDays.length}장` : "넣을 것 없음"}</span>
+              {paidDays ? ` (그중 ${paidDays}장은 낼 돈 없이)` : ""}
+            </SubmitButton>
             <Link href="/purchases/trade-report" className="text-sm text-[var(--accent)]">
               다른 파일 올리기
             </Link>
