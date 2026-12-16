@@ -198,10 +198,10 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
     <>
       <PageTitle
         help="portal"
-        sub="테크베이 상품화 앱의 '상품화접수'(입고 전) 주문이 늘 보입니다. 차가 들어오면 그 줄의 '입고'를 누르세요. 그때 주문을 최종본으로 다시 읽고, 작업 내용 확인을 마치면 입고되며 상품화 앱에도 입고완료가 갑니다."
         actions={
           // 연결 상태는 제목 줄 오른쪽(대표 2026-12-09). 연결이 끊겼으면 배지를 눌러 설정 › 테크베이 로그인으로
-          <span className="flex flex-wrap items-center justify-end gap-2 text-sm">
+          // 휴대폰 정리정돈(대표 2026-12-16): 설명 글은 ? 도움말로, 연결·로그인·감시를 한 줄로(날짜 연도 뺌, 00:00~23:59 는 '24시간')
+          <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-sm">
             {st.connected ? (
               <Badge tone="ok">연결됨</Badge>
             ) : (
@@ -211,12 +211,13 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
             )}
             {st.connected && (
               <span className="text-xs text-[var(--muted)]">
-                {st.shop} · {st.at ? seoulDateTime(st.at) : ""} 로그인
+                {st.shop}
+                {st.at ? ` · ${seoulDateTime(st.at).slice(5)} 로그인` : ""}
               </span>
             )}
             {/* 메뉴 숫자 = 이 화면이 방금 읽은 상품화접수·놓친 건 수(대표 2026-12-16 "같은 값으로") */}
             {watch.on && loaded?.connected && <MenuCount href="/portal-orders?src=requested" n={fresh.length + missed.length} />}
-            {watch.on && <Badge tone={watch.error ? "danger" : "ok"}>{watch.error === "login" ? "감시: 로그인 끊김" : watch.error ? "감시: 읽기 실패" : `감시 켜짐 ${watch.from}~${watch.to}`}</Badge>}
+            {watch.on && <Badge tone={watch.error ? "danger" : "ok"}>{watch.error === "login" ? "감시: 로그인 끊김" : watch.error ? "감시: 읽기 실패" : watch.from === "00:00" && watch.to === "23:59" ? "감시 24시간" : `감시 ${watch.from}~${watch.to}`}</Badge>}
           </span>
         }
       >
@@ -231,7 +232,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
             title="테크베이 주문"
             help={{ kind: "panel", id: "portal.todo" }}
             actions={
-              <span className="flex flex-wrap items-center gap-2">
+              <span className="flex min-w-0 items-center gap-2">
                 {hasRows && <ListSearch target="portal-list" total={tab === "wait" ? counts.wait : rows.length} />}
                 {st.connected && list.some((o) => o.o.platform === "techbay") && <RefreshStates last={lastLive} listAt={loaded?.connected ? loaded.readAt : null} />}
               </span>
@@ -239,13 +240,13 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
           >
             <div className="space-y-3">
               {/* 단계별 목록 고르기(건수는 제목에) */}
-              <nav className="flex flex-wrap items-center gap-1 border-b border-[var(--line)] text-sm" aria-label="단계별 목록">
+              <nav className="flex flex-wrap items-center gap-1 border-b border-[var(--line)] text-sm max-sm:flex-nowrap max-sm:gap-0 max-sm:overflow-x-auto max-sm:whitespace-nowrap" aria-label="단계별 목록">
                 {(Object.keys(TABS) as Tab[]).map((t) => (
                   <Link
                     key={t}
                     href={qs(t)}
                     aria-current={t === tab ? "page" : undefined}
-                    className={`-mb-px border-b-2 px-3 py-1.5 ${t === tab ? "border-[var(--accent)] font-semibold text-[var(--text)]" : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"}`}
+                    className={`-mb-px border-b-2 px-3 py-1.5 max-sm:px-2 ${t === tab ? "border-[var(--accent)] font-semibold text-[var(--text)]" : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"}`}
                   >
                     {TABS[t]} {counts[t]}
                     {t === "in" && missed.length > 0 && <span className="ml-1 text-xs text-[var(--warn)]">(놓친 {missed.length} 포함)</span>}
@@ -263,7 +264,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
               </nav>
               {tab === "done" && byTab.done.length > 0 && (
                 // 구분 고르기(대표 2026-12-15 시안 '진행'): 누르면 그 구분만
-                <nav className="flex flex-wrap items-center gap-1.5 text-[13px]" aria-label="구분 고르기">
+                <nav className="flex flex-wrap items-center gap-1.5 text-[13px] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:whitespace-nowrap" aria-label="구분 고르기">
                   {([null, ...(Object.keys(DONE_KINDS) as DoneKind[])] as (DoneKind | null)[])
                     .filter((k) => !k || k !== "wait" || kindCounts.wait > 0)
                     .map((k) => (
@@ -271,7 +272,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                         key={k ?? "all"}
                         href={qs("done", k)}
                         aria-current={k === kind ? "page" : undefined}
-                        className={`rounded-full border px-3 py-0.5 ${k === kind ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--line)] text-[var(--text)] hover:border-[var(--accent)]"}`}
+                        className={`shrink-0 rounded-full border px-3 py-0.5 max-sm:px-2.5 ${k === kind ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--line)] text-[var(--text)] hover:border-[var(--accent)]"}`}
                       >
                         {k ? DONE_KINDS[k] : "전체"} <b className="font-semibold">{k ? kindCounts[k] : byTab.done.length}</b>
                       </Link>
@@ -329,7 +330,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                         <input type="hidden" name="customerId" value={custId} />
                         <input type="hidden" name="back" value={back} />
                         <div id="portal-list" className="overflow-x-auto">
-                          <table className="w-full text-sm">
+                          <table className="tb-list tb-wait w-full text-sm">
                             <thead>
                               <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
                                 {["요청 일시", "번호판", "차종", "주문 번호", "요청", "견적 항목", "예상 견적", ""].map((h, i) => (
@@ -346,10 +347,10 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 const car = [r.make, r.model, r.year && `${r.year}년`].filter(Boolean).join(" ");
                                 return (
                                   <tr key={r.hashId} data-q={[no, r.plateNo, car, reqText(r.items)].join(" ")} className="align-top">
-                                    <td className={`${td} whitespace-nowrap text-[13px] tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTimeLocal(r.requestedAt).slice(5) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId)?.text)}{reMark(backMark.get(r.hashId))}{nrTag(nrMark.get(r.hashId))}</td>
-                                    <td className={`${td} whitespace-nowrap text-[13px]`}>{car || "-"}</td>
-                                    <td className={`${td} text-[13px]`}>
+                                    <td className={`${td} tb-at whitespace-nowrap text-[13px] tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTimeLocal(r.requestedAt).slice(5) : "-"}</td>
+                                    <td className={`${td} tb-plate whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId)?.text)}{reMark(backMark.get(r.hashId))}{nrTag(nrMark.get(r.hashId))}</td>
+                                    <td className={`${td} tb-car whitespace-nowrap text-[13px]`}>{car || "-"}</td>
+                                    <td className={`${td} tb-no text-[13px]`}>
                                       {p ? (
                                         <PreviewDialog trigger={no} title={`${r.plateNo || "번호 없음"} ${car}`} hint="테크베이 주문 번호. 누르면 예상 견적">
                                           <PreviewBody p={p} />
@@ -359,12 +360,12 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                         <span className="text-[var(--muted)]">{no}</span>
                                       )}
                                     </td>
-                                    <td className={`${td} w-[30%] text-[var(--muted)]`} title={r.items.map((i) => i.content).join("\n")}>
+                                    <td className={`${td} tb-req w-[30%] text-[var(--muted)]`} title={r.items.map((i) => i.content).join("\n")}>
                                       <span>{reqText(r.items) || "항목 없음"}</span>
                                     </td>
-                                    <td className={`${td} w-[30%]`}>{estItems(p)}</td>
-                                    <td className={td}>{money(p, freshRw.get(r.hashId), backMark.has(r.hashId))}</td>
-                                    <td className="py-1">
+                                    <td className={`${td} tb-est w-[30%]`}>{estItems(p)}</td>
+                                    <td className={`${td} tb-won`}>{money(p, freshRw.get(r.hashId), backMark.has(r.hashId))}</td>
+                                    <td className="tb-go py-1">
                                       {attach.get(r.hashId) ? (
                                         <SubmitButton name="attach" value={`${attach.get(r.hashId)!.consultId}:${r.hashId}`} variant="secondary">
                                           {attach.get(r.hashId)!.roDocNo ?? attach.get(r.hashId)!.docNo}와 잇기
@@ -384,10 +385,10 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 const go = o.o.consultationId ? (w?.check ? `/consults/${o.o.consultationId}/techbay-check` : `/consults/${o.o.consultationId}`) : null;
                                 return (
                                   <tr key={o.o.id} data-q={[no, o.o.plateNo, carOf(o.o.payload), reqText(itemsOf(o.o.payload)), o.customerName, "상담"].join(" ")} className="align-top">
-                                    <td className={`${td} whitespace-nowrap text-[13px] tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTimeLocal(o.o.requestedAt).slice(5) : "-"}</td>
-                                    <td className={`${td} whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw?.text)}{reMark(backMark.get(o.o.id))}{nrTag(nrMark.get(o.o.id))}</td>
-                                    <td className={`${td} whitespace-nowrap text-[13px]`}>{carOf(o.o.payload) || "-"}</td>
-                                    <td className={`${td} text-[13px]`}>
+                                    <td className={`${td} tb-at whitespace-nowrap text-[13px] tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTimeLocal(o.o.requestedAt).slice(5) : "-"}</td>
+                                    <td className={`${td} tb-plate whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw?.text)}{reMark(backMark.get(o.o.id))}{nrTag(nrMark.get(o.o.id))}</td>
+                                    <td className={`${td} tb-car whitespace-nowrap text-[13px]`}>{carOf(o.o.payload) || "-"}</td>
+                                    <td className={`${td} tb-no text-[13px]`}>
                                       {w?.p ? (
                                         <PreviewDialog trigger={no} title={o.o.plateNo ?? ""} hint="테크베이 주문 번호. 누르면 예상 견적">
                                           <PreviewBody p={w.p} />
@@ -397,12 +398,12 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                         <span className="text-[var(--muted)]">{no}</span>
                                       )}
                                     </td>
-                                    <td className={`${td} w-[30%] text-[var(--muted)]`} title={itemsOf(o.o.payload).map((i) => i.content).join("\n")}>
+                                    <td className={`${td} tb-req w-[30%] text-[var(--muted)]`} title={itemsOf(o.o.payload).map((i) => i.content).join("\n")}>
                                       <span>{reqText(itemsOf(o.o.payload)) || "항목 없음"}</span>
                                     </td>
-                                    <td className={`${td} w-[30%]`}>{estItems(w?.p)}</td>
-                                    <td className={td}>{money(w?.p, w?.rw, backMark.has(o.o.id))}</td>
-                                    <td className="py-1">
+                                    <td className={`${td} tb-est w-[30%]`}>{estItems(w?.p)}</td>
+                                    <td className={`${td} tb-won`}>{money(w?.p, w?.rw, backMark.has(o.o.id))}</td>
+                                    <td className="tb-go py-1">
                                       {go && (
                                         <Link href={go} className={buttonClass()}>
                                           입고
@@ -415,9 +416,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                             </tbody>
                           </table>
                         </div>
-                        <p className="mt-2 text-xs text-[var(--muted)]">
-                          예상 견적은 오늘 업체 단가표로 계산한 금액입니다(부가세 포함, 교환 부품값 별도, 저장 안 함). 정식 견적은 입고한 뒤 입고일 단가로 만듭니다.
-                        </p>
+                        {/* 예상 견적 풀이(오늘 단가·부가세 포함·부품값 별도·저장 안 함)는 패널 ? 도움말에(대표 2026-12-16 정리정돈) */}
                       </AssistForm>
                     ) : (
                       <Empty>{st.connected ? "입고를 기다리는 상품화접수 주문이 없습니다." : "불러 둔 상품화접수 주문이 없습니다."}</Empty>
@@ -427,7 +426,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                     // 폭이 좁으면(Ctrl+ 확대 등, 대표 2026-12-06) 일시·업체·단계 글이 두 줄로 접혀 패널 안에 들고, 그래도 넓으면 표만 옆으로 밀어 본다
                     <div id="portal-list" className="overflow-x-auto">
                       {/* 표 폭(대표 2026-12-10 "입고완료나 상품화 완료는 개선 안 했어?"): 상품화접수처럼 폭 끝까지, 글씨 14px(일시·주문 번호 13px) */}
-                      <table className="w-full text-sm">
+                      <table className="tb-list tb-in w-full text-sm" data-cards-wide>
                         {/* 열 제목(대표 2026-12-06 "열 제목도 추가") */}
                         <thead>
                           <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
@@ -457,14 +456,14 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                             return (
                               <tr key={o.o.id} data-q={q}>
                                 {/* 대표 2026-12-05 "불러온 일시를 앞에" */}
-                                <td className="whitespace-nowrap py-1.5 pr-3 text-[13px] tabular-nums text-[var(--muted)]" title="이 앱으로 불러온 일시">
+                                <td className="tb-at whitespace-nowrap py-1.5 pr-3 text-[13px] tabular-nums text-[var(--muted)]" title="이 앱으로 불러온 일시">
                                   {seoulDateTime(o.o.createdAt.toISOString()).slice(5)}
                                 </td>
-                                <td className="whitespace-nowrap py-1.5 pr-3 font-semibold">{o.o.plateNo ?? "-"}</td>
+                                <td className="tb-plate whitespace-nowrap py-1.5 pr-3 font-semibold">{o.o.plateNo ?? "-"}</td>
                                 {/* 대표 2026-12-09: 업체 열 빼고 번호판 옆에 차종. 업체는 마우스를 올리면 */}
-                                <td className="whitespace-nowrap py-1.5 pr-3" title={o.customerName}>{carOf(o.o.payload) || "-"}</td>
-                                <td className={`${tab === "done" ? "whitespace-nowrap" : "break-all"} py-1.5 pr-3 text-[13px] text-[var(--muted)]`}>{o.o.extNo ?? o.o.extId}</td>
-                                <td className="whitespace-nowrap py-1.5 pr-3">
+                                <td className="tb-car whitespace-nowrap py-1.5 pr-3" title={o.customerName}>{carOf(o.o.payload) || "-"}</td>
+                                <td className={`tb-no ${tab === "done" ? "whitespace-nowrap" : "break-all"} py-1.5 pr-3 text-[13px] text-[var(--muted)]`}>{o.o.extNo ?? o.o.extId}</td>
+                                <td className="tb-ro whitespace-nowrap py-1.5 pr-3">
                                   {o.ro ? (
                                     <Link href={`/repairs/${o.ro.id}#portal`} className="text-[var(--accent)] hover:underline">
                                       {o.ro.docNo}
@@ -484,10 +483,10 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 </td>
                                 {dk && (
                                   <>
-                                    <td className="whitespace-nowrap py-1.5 pr-3">
+                                    <td className="tb-kind whitespace-nowrap py-1.5 pr-3">
                                       <Badge tone={dk.kind === "bill" ? "ok" : dk.kind === "norepair" ? "warn" : dk.kind === "warranty" ? "accent" : "neutral"}>{DONE_KINDS[dk.kind]}</Badge>
                                     </td>
-                                    <td className="max-w-[22rem] py-1.5 pr-3 text-[13px]">
+                                    <td className="tb-why max-w-[22rem] py-1.5 pr-3 text-[13px]">
                                       {dk.kind === "bill" ? (
                                         <span className="tabular-nums">{(dk.won ?? 0).toLocaleString("ko-KR")}원</span>
                                       ) : dk.kind === "warranty" ? (

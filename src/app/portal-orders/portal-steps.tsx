@@ -158,7 +158,7 @@ export function TechbayCells({ v, back, skip = 0 }: { v: V; back: string; skip?:
   return (
     <>
       {techbayChips(v, back).map((c, i) => i < skip ? null : (
-        <td key={i} className={`py-1.5 pr-2 align-middle ${skip ? "whitespace-nowrap" : ""}`}>
+        <td key={i} className={`tb-step py-1.5 pr-2 align-middle ${skip ? "whitespace-nowrap" : ""}`}>
           {i === 1 ? <span className="flex flex-wrap items-center gap-2">{c}</span> : c}
         </td>
       ))}
