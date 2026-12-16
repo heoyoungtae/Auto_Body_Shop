@@ -98,7 +98,7 @@ export const RATE_MAX = 5_000_000;
 export const isPartnerCat = (s: string): s is LaborCat => (LABOR_CATS as string[]).includes(s);
 
 /** 테크베이가 준 단가(대표 2026-12-01). 업체 단가표를 처음 만들 때 '테크베이 단가로 채우기'를 고르면 이 값으로 시작한다 */
-// 예전 업체 전용 '외캐치·트림 같이 탈부착'(P-001)은 기본 항목 '탈부착(세트) 캐치+트림'으로 합침(대표 2026-12-16, 마이그레이션 0134)
+// 예전 업체 전용 '외캐치·트림 같이 탈부착'(P-001)은 기본 항목 '탈부착(세트) 캐치/트림'으로 합침(대표 2026-12-16, 마이그레이션 0134)
 export const TECHBAY_OWN: PartnerItem[] = [];
 export function techbaySeed(): Record<string, RatePair> {
   const out: Record<string, RatePair> = {};
@@ -118,7 +118,7 @@ export function techbaySeed(): Record<string, RatePair> {
   // 헤드램프 탈부착: 한쪽이든 양쪽이든 3만(대표 2026-12-04)
   set("RI-headlamp", 30_000, 30_000);
   set("RI-molding", 20_000, 20_000);
-  // 탈부착 세트(대표 2026-12-16): 캐치+트림 3만, 캐치+트림+미러 5만
+  // 탈부착 세트(대표 2026-12-16): 캐치/트림 3만, 캐치/트림/미러 5만
   set("SET-catch-trim", 30_000, 30_000);
   set("SET-catch-trim-mirror", 50_000, 50_000);
   // 판금: 부위·손상별로 대표가 정한다(3만~15만). 처음 값은 최저 3만

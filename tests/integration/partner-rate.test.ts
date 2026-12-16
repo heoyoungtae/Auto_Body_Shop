@@ -76,7 +76,7 @@ describe("업체 단가표 규칙", () => {
       ["PNT-door", 120_000],
       ["SHT-door:rust", 0],
       ["PNT-door", 120_000],
-      // 앞도어 판금·도장 → 캐치+트림+미러 세트(대표 2026-12-16): 업체 단가표에 없으면 기본 공임 기준표 금액
+      // 앞도어 판금·도장 → 캐치/트림/미러 세트(대표 2026-12-16): 업체 단가표에 없으면 기본 공임 기준표 금액
       ["SET-catch-trim-mirror", 50_000],
       ["SET-catch-trim-mirror", 50_000],
     ]);
@@ -99,7 +99,7 @@ describe("업체 단가표(DB)", () => {
     expect(pairs["SHT-door:dent"]).toEqual({ dom: 30_000, imp: 30_000 });
     const defs = await partnerDefs(db, customerId);
     expect(defs.some((d) => d.section === "업체 전용 항목")).toBe(false);
-    expect(defs.find((d) => d.code === "SET-catch-trim")?.name).toBe("캐치+트림");
+    expect(defs.find((d) => d.code === "SET-catch-trim")?.name).toBe("캐치/트림");
     expect(defs.some((d) => d.code.startsWith("MAT-") || d.code === "RATE")).toBe(false);
 
     const { id } = await createEstimate(db, advisor(), roId, now);

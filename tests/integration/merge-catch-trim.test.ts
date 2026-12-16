@@ -19,8 +19,8 @@ beforeEach(async () => {
 const now = new Date("2026-12-16T04:00:00Z");
 const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
 
-async function runMigration() {
-  const text = readFileSync("src/db/migrations/0134_merge_catch_trim.sql", "utf8");
+async function runMigration(file = "0134_merge_catch_trim.sql") {
+  const text = readFileSync(`src/db/migrations/${file}`, "utf8");
   for (const stmt of text.split("--> statement-breakpoint")) if (stmt.trim()) await db.execute(sql.raw(stmt));
 }
 
@@ -44,6 +44,24 @@ describe("외캐치·트림 → 캐치+트림 세트(0134)", () => {
     expect((await partnerConfigs(db))[cid].items).toEqual([other]);
     const r = (await loadDetachRules(db)).rules.find((x) => x.id === "u1")!;
     expect(r.items).toEqual([{ code: "SET-catch-trim", name: "캐치+트림 탈부착", cat: "detach", won: 30000 }]);
+  });
+});
+
+describe("세트 이름 '+' → '/'(0137)", () => {
+  it("규칙의 세트 항목과 작성 중 견적의 세트 줄 이름만 바꾼다", async () => {
+    const roId = await estimating(db, ids, now);
+    const { id } = await createEstimate(db, { id: ids.advisor, roles: ["advisor"] }, roId, now);
+    const [l] = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, id)).limit(1);
+    await db.update(estimateLine).set({ laborCode: "SET-catch-trim-mirror", name: "운전석 앞도어 캐치+트림+미러 탈부착" }).where(eq(estimateLine.id, l.id));
+    const rule = { id: "u1", paint: "r_r_door", detach: [], spot: true, on: true, when: ["paint"], items: [{ code: "SET-catch-trim", name: "캐치+트림 탈부착", cat: "detach", won: 30000 }, { code: "X-1", name: "A+B", cat: "detach", won: 0 }] };
+    await db.insert(appConfig).values({ key: "estimate.also_detach", data: { rules: [rule] } }).onConflictDoUpdate({ target: appConfig.key, set: { data: { rules: [rule] } } });
+
+    await runMigration("0137_set_name_slash.sql");
+
+    const [l2] = await db.select().from(estimateLine).where(eq(estimateLine.id, l.id));
+    expect(l2.name).toBe("운전석 앞도어 캐치/트림/미러 탈부착");
+    const r = (await loadDetachRules(db)).rules.find((x) => x.id === "u1")!;
+    expect(r.items?.map((i) => i.name)).toEqual(["캐치/트림 탈부착", "A+B"]);
   });
 });
 

@@ -960,6 +960,13 @@
       "when": 1796800800000,
       "tag": "0136_restock_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1796800900000,
+      "tag": "0137_set_name_slash",
+      "breakpoints": true
     }
   ]
 }
