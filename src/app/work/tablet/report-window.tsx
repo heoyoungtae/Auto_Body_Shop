@@ -439,6 +439,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
               suspect={suspect}
               onOpen={(i) => setBig({ key: it.key, i })}
               onMenu={(i) => setMenu({ key: it.key, i })}
+              onDropAsk={(m) => setDropAsk({ key: it.key, path: m.path, far: m.spId !== undefined })}
               canDrop={canDrop}
             />
           ))}
@@ -796,6 +797,7 @@ function Item({
   onFiles,
   onOpen,
   onMenu,
+  onDropAsk,
   canDrop,
   suspect,
 }: {
@@ -817,8 +819,10 @@ function Item({
   onCam: () => void;
   onFiles: (f: File[]) => void;
   onOpen: (i: number) => void;
-  /** 썸네일 길게 누르기·오른쪽 단추·모서리 ✕ = 사진 메뉴(저장·빼기) */
+  /** 썸네일 길게 누르기·오른쪽 단추 = 사진 메뉴(저장·빼기) */
   onMenu: (i: number) => void;
+  /** PC 모서리 ✕ = 빼기 전용: 바로 빼기 확인 창(대표 2026-12-16) */
+  onDropAsk: (m: WorkReportItem["media"][number]) => void;
   /** 이 사진을 뺄 수 있나(설정 › 작업장 태블릿 '사진 빼기', 잠긴 차는 아무도) */
   canDrop: (m: WorkReportItem["media"][number]) => boolean;
   suspect?: ReadonlySet<string>;
@@ -874,7 +878,7 @@ function Item({
         )}
         {busy > 0 && <span className={`${tile} border-[var(--line-strong)] text-[var(--muted)]`}>올리는 중 {busy}</span>}
         {it.media.map((m, i) => (
-          <Thumb key={m.path} m={m} tag={tagOf(m)} small={small} who={m.src === "sp" ? "상품화 앱에서 받음" : m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined} suspect={!!suspect?.has(m.path)} drop={canDrop(m)} onOpen={() => onOpen(i)} onMenu={() => onMenu(i)} />
+          <Thumb key={m.path} m={m} tag={tagOf(m)} small={small} who={m.src === "sp" ? "상품화 앱에서 받음" : m.by && names[m.by] ? `올린 사람 ${names[m.by]}` : undefined} suspect={!!suspect?.has(m.path)} drop={canDrop(m)} onOpen={() => onOpen(i)} onMenu={() => onMenu(i)} onDrop={() => onDropAsk(m)} />
         ))}
         {small && warn && <span className="ml-1 shrink-0 text-xs text-[var(--warn)]">{photo ? "⚠ 아직 사진 없음" : "⚠ 골랐는데 사진 없음"}</span>}
         <input ref={pick} type="file" data-assist="upload" accept="image/*,video/*" multiple className="hidden" onChange={(e) => take(e.currentTarget)} />
@@ -929,9 +933,9 @@ function swallowNextClick() {
 /**
  * 사진 줄 썸네일(대표 2026-12-15): 누르면 크게 보기, 길게 누르면(0.6초) 사진 메뉴(저장·빼기).
  * 누르는 동안 테두리가 차오르고, 옆으로 밀면(사진 줄 넘기기) 취소된다. 브라우저 기본 길게 누르기 메뉴(이미지 저장 등)는 막는다.
- * PC: 마우스 오른쪽 단추 = 사진 메뉴, 빼기 권한이 있으면 마우스를 올렸을 때 모서리에 작은 ✕(누르면 같은 메뉴).
+ * PC: 마우스로는 길게 누르기 없음, 오른쪽 단추 = 사진 메뉴, 빼기 권한이 있으면 마우스를 올렸을 때 모서리에 작은 ✕(빼기 전용, 누르면 빼기 확인 창만, 대표 2026-12-16).
  */
-function Thumb({ m, tag, small, who, suspect, drop, onOpen, onMenu }: { m: Media; tag: PhotoTag | null; small: boolean; who?: string; suspect: boolean; drop: boolean; onOpen: () => void; onMenu: () => void }) {
+function Thumb({ m, tag, small, who, suspect, drop, onOpen, onMenu, onDrop }: { m: Media; tag: PhotoTag | null; small: boolean; who?: string; suspect: boolean; drop: boolean; onOpen: () => void; onMenu: () => void; onDrop: () => void }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const long = useRef(false);
@@ -956,7 +960,8 @@ function Thumb({ m, tag, small, who, suspect, drop, onOpen, onMenu }: { m: Media
       data-photo-thumb
       onPointerDown={(e) => {
         long.current = false;
-        if (e.pointerType === "mouse" && e.button !== 0) return;
+        // 마우스는 길게 누르기 없음(대표 2026-12-16): 길게 누르기 메뉴는 휴대폰·태블릿 손가락만
+        if (e.pointerType === "mouse") return;
         start.current = { x: e.clientX, y: e.clientY };
         setHold(true);
         timer.current = setTimeout(fire, HOLD_MS);
@@ -987,14 +992,16 @@ function Thumb({ m, tag, small, who, suspect, drop, onOpen, onMenu }: { m: Media
       {m.late && <span className="absolute inset-x-0 bottom-0 bg-[var(--danger)] py-px text-center text-[11px] font-bold text-white">미전송</span>}
       {/* 다른 차 사진 같음(대표 2026-12-13) */}
       {suspect && <span className="absolute right-1 top-1 rounded px-1 text-[11px] font-bold text-black" style={{ background: "var(--warn)" }} title="다른 차 사진 같음">⚠</span>}
-      {/* PC: 빼기 권한이 있으면 마우스를 올렸을 때 모서리 ✕ → 사진 메뉴(바로 빼지 않음) */}
+      {/* PC: 빼기 권한이 있으면 마우스를 올렸을 때 모서리 ✕ = 빼기 전용 → 빼기 확인 창만(바로 빼지 않음) */}
       {drop && (
         <span
           role="button"
           tabIndex={-1}
-          aria-label="사진 메뉴(저장·빼기)"
+          aria-label="이 사진 빼기"
+          title="이 사진 빼기"
+          data-confirm="off"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => (e.stopPropagation(), onMenu())}
+          onClick={(e) => (e.stopPropagation(), onDrop())}
           className="absolute right-0.5 top-0.5 hidden size-6 place-items-center rounded-full bg-black/70 text-sm leading-none text-white [@media(hover:hover)]:group-hover:grid"
         >
           ✕
