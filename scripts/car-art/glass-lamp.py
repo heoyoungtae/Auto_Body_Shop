@@ -107,6 +107,39 @@ def tires(body):
     return cv2.morphologyEx(t, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
 
 
+def legs(g, body):
+    """앞·뒷모습 타이어(선화로 찾기): 범퍼 아래로 내려온 좌우 덩어리의 선을 감싼 모양.
+    타이어 속이 흰 칸으로 열려 있거나(아래가 트임) 접지면 줄무늬만 있는 그림은 차 모양(body)에 안 들어가
+    어두운 화면에서 바탕색(검게)으로 보였다(대표 2026-12-16 "아직도 타이어?") → 선으로 직접 찾는다"""
+    H, W = g.shape
+    t = np.zeros_like(body)
+    ink = (g < 160).astype(np.uint8)
+    rows = np.flatnonzero(ink.any(1))
+    if not len(rows):
+        return t
+    yb = rows[-1]
+    foot = ink[yb - max(6, H // 40) : yb + 1]  # 맨 아래 줄들: 타이어 접지면만 있다
+    _, fx = np.nonzero(foot)
+    for side in (fx[fx < W / 2], fx[fx >= W / 2]):
+        if len(side) < 4:
+            continue
+        x0, x1 = int(side.min()), int(side.max())
+        lw = x1 - x0 + 1
+        if lw > W * 0.3:
+            continue
+        # 위로 올라가며 타이어 안쪽 옆(차 가운데 쪽)이 차 모양으로 막히는 줄 = 범퍼 아래 끝
+        inner = slice(x1 + 1, min(W, x1 + 1 + lw // 2)) if x0 < W / 2 else slice(max(0, x0 - lw // 2), x0)
+        y = yb
+        while y > H * 0.5 and body[y, inner].mean() < 0.8:
+            y -= 1
+        ys, xs = np.nonzero(ink[y : yb + 1, x0 : x1 + 1])
+        if len(xs) < 4:
+            continue
+        pts = np.stack([xs + x0, ys + y], 1).astype(np.int32)
+        cv2.fillPoly(t, [cv2.convexHull(pts)], 1)
+    return t
+
+
 def both(m, c2):
     """좌우 한쪽만 잡힌 타이어를 맞은편에도(앞·뒷모습은 좌우 대칭)"""
     H, W = m.shape
@@ -155,7 +188,11 @@ def main():
         c2 = mirror_c(g) if s.get("mirror") else None
         H, W = g.shape
         body = outline(g)
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(both(tires(body), mirror_c(g)) & body) if not name.endswith("-side") else "", **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail")}}
+        tire = np.zeros_like(body)
+        if not name.endswith("-side"):
+            tire = both((tires(body) & body) | legs(g, body), mirror_c(g))
+            body = body | tire
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail")}}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(

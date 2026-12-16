@@ -20,6 +20,7 @@ import {
   type Shape,
   type View,
   type ViewDef,
+  isWheel,
 } from "@/modules/repair/body-map";
 import { ART_MASK } from "@/modules/repair/car-art-mask";
 import { inkOf, tireOf } from "@/modules/repair/car-paint";
@@ -290,8 +291,10 @@ export function CarMap({
                 )}
                 <g clipPath={car?.color && mask ? `url(#${uid}-body-${v.view})` : undefined}>
                   <g clipPath={`url(#${uid}-sil-${v.view})`}>{clipped.map(shapeEl)}</g>
-                  {free.map(shapeEl)}
+                  {free.filter((s) => !(mask && isWheel(s.part))).map(shapeEl)}
                 </g>
+                {/* 칠할 때 바퀴는 차 모양(body)으로 자르지 않는다: 화물차 뒷바퀴처럼 선화가 바퀴를 다 감싸지 않으면 바퀴가 잘려 바탕(검게)이 보였다(대표 2026-12-16 "아직도 타이어?") */}
+                {mask && free.filter((s) => isWheel(s.part)).map(shapeEl)}
                 {/* 칠할 때만: 유리·전조등·후미등은 차 색을 빼고 원래 옅은 색(scripts/car-art/glass-lamp.py) */}
                 {mask && (
                   <svg x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} viewBox={`0 0 ${mask.w} ${mask.h}`} preserveAspectRatio="none" className="cm-mask" pointerEvents="none" aria-hidden="true">
