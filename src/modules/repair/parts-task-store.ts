@@ -138,6 +138,12 @@ export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record
   return null;
 }
 
+/** 공정 칸 확인 문구(대표 2026-12-16 "'규칙'이라 하면 헷갈린다, 까닭을 정확히"). 띠·알림·설정 화면이 같이 쓴다 */
+export const CHECK_TEXT = {
+  missing: "견적엔 있는데 칸이 없음",
+  extra: { estimate: "견적 변경으로 빠진 작업(시작 전)", rule: "설정 기준 변경으로 빠진 작업(시작 전)" },
+  started: { estimate: "견적 변경으로 빠진 작업인데 시작한 칸", rule: "설정 기준 변경으로 빠진 작업인데 시작한 칸" },
+} as const;
 export type CellCheck = {
   woId: string;
   docNo: string;
@@ -159,6 +165,11 @@ export async function cellChecks(db: Db, now = new Date(), cfg?: CellCheckCfg): 
   if (!cfg.missing && !cfg.extra && !cfg.startedExtra) return [];
   const cars = await missingRuleCells(db, now);
   const name = (x: { part: string; process: string }) => `${x.part} ${processLabel(x.process as Process)}`;
+  const byWhy = (xs: StaleCell[], text: Record<StaleCell["why"], string>) =>
+    (["estimate", "rule"] as const).flatMap((w) => {
+      const ys = xs.filter((x) => x.why === w);
+      return ys.length ? [`${text[w]}: ${ys.map(name).join(", ")}`] : [];
+    });
   return cars
     .map((c) => ({
       woId: c.woId,
@@ -168,9 +179,9 @@ export async function cellChecks(db: Db, now = new Date(), cfg?: CellCheckCfg): 
       fixable: (cfg.missing && c.cells.length > 0) || (cfg.extra && c.extra.length > 0),
       started: cfg.startedExtra ? c.startedExtra.map((x) => ({ id: x.id, label: name(x) })) : [],
       issues: [
-        ...(cfg.missing && c.cells.length ? [`빠진 칸: ${c.cells.map(name).join(", ")}`] : []),
-        ...(cfg.extra && c.extra.length ? [`규칙에 없는 칸: ${c.extra.map(name).join(", ")}`] : []),
-        ...(cfg.startedExtra && c.startedExtra.length ? [`규칙에 없는데 시작한 칸: ${c.startedExtra.map(name).join(", ")}`] : []),
+        ...(cfg.missing && c.cells.length ? [`${CHECK_TEXT.missing}: ${c.cells.map(name).join(", ")}`] : []),
+        ...(cfg.extra ? byWhy(c.extra, CHECK_TEXT.extra) : []),
+        ...(cfg.startedExtra ? byWhy(c.startedExtra, CHECK_TEXT.started) : []),
       ],
     }))
     .filter((c) => c.issues.length);
@@ -447,6 +458,8 @@ export async function matchReport(db: Db, days = 30, now = new Date()) {
   return { days, cars, byProc, pairs: [...pairs.values()].sort((a, b) => b.cars - a.cars), restat };
 }
 
+/** 지금은 생기지 않는 앱만 칸. why = 까닭(대표 2026-12-16 "무슨 규칙? 정확한 설명"): estimate = 칸의 견적 줄이 지금 견적에 없음(견적 변경), rule = 견적 줄은 그대로인데 설정 기준이 바뀜 */
+export type StaleCell = { id: string; part: string; process: string; why: "estimate" | "rule" };
 export type MissingCar = {
   woId: string;
   docNo: string;
@@ -454,9 +467,9 @@ export type MissingCar = {
   roId: string;
   cells: { part: string; process: Process; lineIds: string[]; stdMinutes: number }[];
   /** 지금 규칙으로는 생기지 않는 앱만 칸(시작 전) → 다시 맞출 때 뺀다(대표 2026-12-14 05노5249 뒷범퍼) */
-  extra: { id: string; part: string; process: string }[];
+  extra: StaleCell[];
   /** 지금 규칙엔 없는데 이미 시작한 앱만 칸 → 그대로 두고 알림만 */
-  startedExtra: { id: string; part: string; process: string }[];
+  startedExtra: StaleCell[];
 };
 /**
  * 지난 규칙으로 지워진 우리 칸 찾기(대표 2026-12-14 빈틈 점검 "이미 지워진 칸"): 진행 중인 테크베이 차만,
@@ -497,8 +510,10 @@ export async function missingRuleCells(db: Db, now = new Date()): Promise<Missin
     // 앱만 칸 중 지금 규칙으로 생기지 않는 칸(규칙이 바뀌기 전에 만든 칸)
     const want = new Set(drafts.filter((d) => !covered.has(cellKey(d.part, d.process))).map((d) => cellKey(d.part, d.process)));
     const stale = own.filter((x) => x.rscLocal && x.part && !want.has(cellKey(x.part, x.process)));
-    const extra = stale.filter((x) => !x.startedAt && !x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process }));
-    const startedExtra = stale.filter((x) => x.startedAt || x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process }));
+    const nowLines = new Set(lines.filter((l) => l.estimateId === w.est).map((l) => l.id));
+    const why = (x: { lineIds: string[] }): StaleCell["why"] => (x.lineIds.length && !x.lineIds.some((id) => nowLines.has(id)) ? "estimate" : "rule");
+    const extra = stale.filter((x) => !x.startedAt && !x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process, why: why(x) }));
+    const startedExtra = stale.filter((x) => x.startedAt || x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process, why: why(x) }));
     if (cells.length || extra.length || startedExtra.length) out.push({ woId: w.id, docNo: w.docNo, plate: w.plate, roId: w.ro, cells, extra, startedExtra });
   }
   return out;
