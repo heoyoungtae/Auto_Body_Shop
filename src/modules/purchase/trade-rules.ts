@@ -27,7 +27,7 @@ const squash = (c: Cell) => String(c ?? "").replace(/\s+/g, "");
 const text = (c: Cell) => String(c ?? "").replace(/\s+/g, " ").trim();
 
 const HEAD_DATE = /^(날짜|일자|거래일|거래일자|전표일자)$/;
-const HEAD_NAME = /^(적요|품명|품목|품목명|상품명|품명및규격)$/;
+const HEAD_NAME = /^(적요|품명|품목|품목명|상품명|품명및규격|적요\/품목명|품목명\/적요|적요\/품명|품명\/규격|품목\/규격)$/;
 const HEAD_KIND = /^(구분|거래구분)$/;
 const HEAD_QTY = /^(수량)$/;
 const HEAD_PRICE = /^(단가)$/;
@@ -35,6 +35,10 @@ const HEAD_AMOUNT = /^(금액|공급가액|공급가)$/;
 const HEAD_VAT = /^(세액|부가세)$/;
 const HEAD_TOTAL = /^(거래금액|합계|합계금액)$/;
 const HEAD_SPEC = /^(규격|사양)$/;
+/** 단위 칸(17L·0.9L·1/2Q처럼 숫자 있는 용량이면 품명 뒤에 붙인다. EA·개 같은 낱말은 안 붙임) */
+const HEAD_UNIT = /^(단위)$/;
+/** 업체 쪽 반입·반품(우리가 돌려준 것): 같은 품명 산 줄에서 수량을 뺀다 */
+const RETURN_KIND = /^(반입|반품|매출반품|반출)$/;
 /** 규격 칸에 단위만 적힌 것은 품명에 붙이지 않는다 */
 const UNIT_ONLY = /^(개|ea|set|세트|셋트|박스|box|통|롤|장|매)$/i;
 /** 날마다 합계 줄('[일계]'·'일계'·'소계')과 전체 합계 줄('[전체합계]'·'총계'). 이름 칸 뒤 숫자 = 금액, 세액 */
@@ -64,7 +68,7 @@ function findHeader(grid: Grid) {
     const name = at(HEAD_NAME);
     const qty = at(HEAD_QTY);
     const price = at(HEAD_PRICE);
-    if (date >= 0 && name >= 0 && qty >= 0 && price >= 0) return { row: r, date, name, qty, price, kind: at(HEAD_KIND), amount: at(HEAD_AMOUNT), vat: at(HEAD_VAT), total: at(HEAD_TOTAL), spec: at(HEAD_SPEC) };
+    if (date >= 0 && name >= 0 && qty >= 0 && price >= 0) return { row: r, date, name, qty, price, kind: at(HEAD_KIND), amount: at(HEAD_AMOUNT), vat: at(HEAD_VAT), total: at(HEAD_TOTAL), spec: at(HEAD_SPEC), unit: at(HEAD_UNIT) };
   }
   return null;
 }
@@ -77,7 +81,7 @@ function findSupplier(grid: Grid, headRow: number): string | null {
   for (let r = 0; r < headRow; r++)
     for (const c of grid[r]) {
       const t = text(c);
-      if (!t || ours.has(t.replace(/\s+/g, "")) || /거래\s*보고|거래\s*장부|장부명|보고\s*기간|기간|현황|^<.*>$|^상호|^\d/.test(t)) continue;
+      if (!t || ours.has(t.replace(/\s+/g, "")) || /거래\s*보고|거래\s*장부|거래\s*내역|장부명|보고\s*기간|기간|현황|^<.*>$|^상호|^\d/.test(t)) continue;
       return t.replace(/^(상호|업체|거래처)\s*[:：]\s*/, "") || null;
     }
   return null;
@@ -94,6 +98,7 @@ export function readTradeGrid(grid: Grid): TradeRead {
   let readVatWon: number | null = null;
   let date: string | null = null;
   let kind = "";
+  const returns: { date: string; name: string; qty: number }[] = [];
   for (let r = h.row + 1; r < grid.length; r++) {
     const row = grid[r];
     // 합계 줄: '출고금액계 3,269,000 · 출고세액계 326,900'처럼 이름 칸 바로 뒤 숫자
@@ -130,13 +135,30 @@ export function readTradeGrid(grid: Grid): TradeRead {
     const base = text(row[h.name] ?? null);
     // 규격(1500mm·900mm처럼 같은 품명 다른 물건)은 품명 뒤에 붙여 다른 품목으로 본다
     const spec = h.spec >= 0 ? text(row[h.spec] ?? null) : "";
-    const name = base && spec && !UNIT_ONLY.test(spec) && !base.includes(spec) ? `${base} ${spec}` : base;
+    const size = h.unit >= 0 ? text(row[h.unit] ?? null) : "";
+    let name = base && spec && !UNIT_ONLY.test(spec) && !base.includes(spec) ? `${base} ${spec}` : base;
+    if (name && size && /\d/.test(size) && !name.includes(size)) name = `${name} ${size}`;
     if (!name || !date) continue;
+    const qty = toNumber(row[h.qty] ?? null);
+    // 업체 쪽 그날 전표 합계(거래금액): 한 날짜에 전표가 여럿이면 더한다(반품 전표는 빼는 값)
+    const dayOf = () => {
+      let day = days.find((x) => x.date === date);
+      if (!day) days.push((day = { date: date!, lines: [], readTotalWon: null }));
+      return day;
+    };
+    if (d && h.total >= 0) {
+      const t = toNumber(row[h.total] ?? null);
+      if (t != null && (t !== 0 || dayOf().readTotalWon != null)) dayOf().readTotalWon = (dayOf().readTotalWon ?? 0) + t;
+    }
+    if ((kind && RETURN_KIND.test(kind)) || (qty != null && qty < 0)) {
+      if (qty && Number.isInteger(Math.abs(qty))) returns.push({ date, name, qty: Math.abs(qty) });
+      else skipped++;
+      continue;
+    }
     if (kind && !BUY_KIND.test(kind)) {
       skipped++;
       continue;
     }
-    const qty = toNumber(row[h.qty] ?? null);
     if (!qty || qty <= 0 || !Number.isInteger(qty)) {
       skipped++;
       continue;
@@ -145,7 +167,7 @@ export function readTradeGrid(grid: Grid): TradeRead {
     const price = toNumber(row[h.price] ?? null);
     const amount = h.amount >= 0 ? toNumber(row[h.amount] ?? null) : null;
     // '서비스'처럼 값 없이 받은 물건, 단가는 있어도 금액이 0원인 물건(업체가 그냥 준 것)은 0원 줄로 남긴다(받은 기록은 있어야 하므로)
-    const free = (price == null && amount == null && !!priceTxt) || (amount === 0 && (price ?? 0) > 0);
+    const free = (price == null && amount == null && !!priceTxt) || amount === 0 || (amount == null && price === 0);
     const unitWon = free ? 0 : (price ?? (amount != null ? Math.round(amount / qty) : null));
     if (unitWon == null || unitWon < 0) {
       skipped++;
@@ -155,12 +177,32 @@ export function readTradeGrid(grid: Grid): TradeRead {
     const vatRead = h.vat >= 0 ? toNumber(row[h.vat] ?? null) : null;
     if (!free && amount != null && price != null && Math.abs(amount - qty * price) > 1) issues.push({ date, name, msg: `금액 ${wonTxt(amount)}${josa(wonTxt(amount), "이")} 수량×단가 ${wonTxt(qty * price)}${josa(wonTxt(qty * price), "과")} 다릅니다(수량×단가로 넣음)` });
     if (!free && amount != null && vatRead != null && Math.abs(vatRead - Math.round(amount * 0.1)) > 10) issues.push({ date, name, msg: `세액 ${wonTxt(vatRead)}${josa(wonTxt(vatRead), "이")} 금액의 10% ${wonTxt(Math.round(amount * 0.1))}${josa(wonTxt(Math.round(amount * 0.1)), "과")} 다릅니다` });
-    let day = days.find((x) => x.date === date);
-    if (!day) days.push((day = { date, lines: [], readTotalWon: null }));
-    if (d && h.total >= 0) day.readTotalWon = toNumber(row[h.total] ?? null);
+    const day = dayOf();
     day.lines.push({ name, qty, unitWon: Math.round(unitWon), listWon: Math.round(price ?? unitWon), amountWon: amount != null ? Math.round(amount) : Math.round(unitWon) * qty, vatWon: h.vat >= 0 ? toNumber(row[h.vat] ?? null) : null, free });
   }
   days.sort((a, b) => a.date.localeCompare(b.date));
+  // 반품: 같은 품명을 그날 또는 그 전에 산 줄(가까운 날 먼저)에서 수량을 뺀다. 0이 되면 줄을 지운다
+  const key = (n: string) => n.replace(/\s+/g, "").toLowerCase();
+  for (const rt of returns) {
+    let left = rt.qty;
+    for (const day of [...days].reverse()) {
+      if (day.date > rt.date || !left) continue;
+      for (const l of [...day.lines].reverse()) {
+        if (!left || key(l.name) !== key(rt.name)) continue;
+        const take = Math.min(left, l.qty);
+        l.qty -= take;
+        l.amountWon = l.qty * l.unitWon;
+        left -= take;
+        issues.push({ date: rt.date, name: rt.name, msg: `반품 ${take}개를 ${day.date === rt.date ? "같은 날" : day.date} 산 줄에서 뺐습니다` });
+      }
+      day.lines = day.lines.filter((l) => l.qty > 0);
+    }
+    if (left) {
+      skipped++;
+      issues.push({ date: rt.date, name: rt.name, msg: `반품 ${left}개에 맞는 산 줄이 없어 넣지 않았습니다` });
+    }
+  }
+  for (let i = days.length - 1; i >= 0; i--) if (!days[i].lines.length) days.splice(i, 1);
   return { supplierName: findSupplier(grid, h.row), days, readSupplyWon, readVatWon, skipped, issues };
 }
 
@@ -175,9 +217,13 @@ export function dayTotals(day: TradeDay) {
 
 const CONSUMABLE = /핀|피스|볼트|너트|와샤|와셔|테이프|본드|페파|페이퍼|사포|그립|칼날|언더코팅|스프레이|WD|돌$|돌\s|장갑|마스킹|케이블타이|리벳|클립|실리콘|접착/i;
 
-/** 공구(설비·공구 계정, 산 날 비용) / 소모품(작업 소모품 계정) */
-export function guessTradeUse(name: string): "tool" | "consumable" {
-  return CONSUMABLE.test(name) ? "consumable" : "tool";
+/** 도료·도장 재료(신나·서페이서·프라이머·클리어·경화제·조색 원색·색 코드 품명) */
+const PAINT = /신나|시너|서페이서|프라이마|프라이머|크리어|클리어|경화제|탈지제|희석제|워터큐|도료|페인트|락카|에나멜|하이탄|유니탄|마스타|시편|바탕|펄|\b[HK][MS]-\d|^노루\)|^프라임\)/i;
+
+/** 공구(설비·공구 계정, 산 날 비용) / 소모품(작업 소모품 계정) / 도료(도료 계정) */
+export function guessTradeUse(name: string): "tool" | "consumable" | "paint" {
+  if (CONSUMABLE.test(name)) return "consumable";
+  return PAINT.test(name) ? "paint" : "tool";
 }
 
 /** 품명 안의 단위 낱말: '1박스' → 박스, '셋트·세트' → 세트 */
