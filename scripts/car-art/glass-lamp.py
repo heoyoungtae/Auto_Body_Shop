@@ -189,17 +189,23 @@ def main():
         H, W = g.shape
         body = outline(g)
         tire = np.zeros_like(body)
+        rim = np.zeros_like(body)
+        for cx, cy, R, r in s.get("wheels", []):
+            # 옆모습 바퀴: 선화의 타이어 원·휠 원에 맞춘 원(부위 구역의 바퀴 원은 대략이라 타이어 밖으로 넘치거나 모자랐다, 대표 2026-12-16)
+            cv2.circle(tire, (cx, cy), R, 1, -1)
+            cv2.circle(rim, (cx, cy), r, 1, -1)
+        body = body | tire
         if not name.endswith("-side"):
             tire = both((tires(body) & body) | legs(g, body), mirror_c(g))
             body = body | tire
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail")}}
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail")}}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
             "// 만든 파일: scripts/car-art/glass-lamp.py (glass-lamp.json). 손으로 고치지 말 것.\n"
             "// 차 그림을 차 색으로 칠할 때 유리·전조등·후미등 자리는 차 색을 빼고 원래 옅은 색으로 덮는다(대표 2026-12-16).\n"
             "// body=차 전체 모양(선화 바깥을 뺀 곳). 좌표는 선화 그림(public/car/*.svg) viewBox 기준.\n"
-            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 앞·뒷모습 타이어(차 색 빼고 타이어 색) */ tire: string; glass: string; lamp: string; tail: string };\n\n"
+            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; glass: string; lamp: string; tail: string };\n\n"
             f"export const ART_MASK: Record<string, ArtMask> = {{\n{body},\n}};\n"
         )
 

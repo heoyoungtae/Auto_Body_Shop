@@ -20,7 +20,6 @@ import {
   type Shape,
   type View,
   type ViewDef,
-  isWheel,
 } from "@/modules/repair/body-map";
 import { ART_MASK } from "@/modules/repair/car-art-mask";
 import { inkOf, tireOf } from "@/modules/repair/car-paint";
@@ -185,7 +184,7 @@ export function CarMap({
           </span>
         )}
       </div>
-      {/* 차 색 칠하기(대표 2026-12-16): 색 값이 있으면 차체=차 색, 선화=차 색 계열. 켜고 끄기는 설정 repair.map_car_color(<html data-car-paint>), 인쇄 쪽(.print-light)은 흰 바탕 그대로 */}
+      {/* 차 색 칠하기(대표 2026-12-16): 색 값이 있으면 차체=차 색, 선화=차 색 계열. 켜고 끄기는 설정 repair.map_car_color(<html data-car-paint>), 인쇄 쪽(.print-light)은 설정 repair.map_car_color_print(<html data-car-paint-print>)가 꺼져 있으면 흰 바탕 */}
       <svg
         viewBox={vb}
         className="car-map block h-auto w-full select-none"
@@ -253,7 +252,7 @@ export function CarMap({
                 d={s.d}
                 data-part={s.part}
                 className={`cm-part ${wheel ? "cm-wheel" : ""} ${s.look ? `cm-${s.look}` : ""} ${onPick && !off ? "cm-pick" : ""} ${off ? "cm-off" : ""} ${isSel ? "cm-sel" : ""} ${isHi ? "cm-hi" : ""}`}
-                fill={wheel ? "var(--car-tire)" : s.clip === false ? "transparent" : s.look && !painted ? `var(--car-${s.look})` : "var(--car-body)"}
+                fill={wheel ? (painted ? "transparent" : "var(--car-tire)") : s.clip === false ? "transparent" : s.look && !painted ? `var(--car-${s.look})` : "var(--car-body)"}
                 tabIndex={onPick && !off ? 0 : undefined}
                 role={onPick ? "button" : undefined}
                 aria-disabled={off || undefined}
@@ -291,14 +290,14 @@ export function CarMap({
                 )}
                 <g clipPath={car?.color && mask ? `url(#${uid}-body-${v.view})` : undefined}>
                   <g clipPath={`url(#${uid}-sil-${v.view})`}>{clipped.map(shapeEl)}</g>
-                  {free.filter((s) => !(mask && isWheel(s.part))).map(shapeEl)}
+                  {free.map(shapeEl)}
                 </g>
-                {/* 칠할 때 바퀴는 차 모양(body)으로 자르지 않는다: 화물차 뒷바퀴처럼 선화가 바퀴를 다 감싸지 않으면 바퀴가 잘려 바탕(검게)이 보였다(대표 2026-12-16 "아직도 타이어?") */}
-                {mask && free.filter((s) => isWheel(s.part)).map(shapeEl)}
                 {/* 칠할 때만: 유리·전조등·후미등은 차 색을 빼고 원래 옅은 색(scripts/car-art/glass-lamp.py) */}
                 {mask && (
                   <svg x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} viewBox={`0 0 ${mask.w} ${mask.h}`} preserveAspectRatio="none" className="cm-mask" pointerEvents="none" aria-hidden="true">
+                    {/* 바퀴: 선화의 타이어·휠 원에 맞춘 모양(부위 구역의 바퀴 원은 대략이라 칠할 때는 안 씀, 대표 2026-12-16 "아직도 타이어?") */}
                     <path d={mask.tire} fill="var(--car-tire)" />
+                    <path d={mask.rim} fill="var(--car-rim)" />
                     <path d={mask.glass} fill="var(--car-glass)" />
                     <path d={mask.lamp} fill="var(--car-lamp)" />
                     <path d={mask.tail} fill="var(--car-tail)" />
