@@ -8,7 +8,7 @@ import { shrink } from "../repairs/photo-slots";
 const MAX = 8 * 1024 * 1024;
 
 /** 사진·PDF 여러 개 붙이기. 지출 증빙 말고도(직원 서류·수리 이력) help·name·문구를 바꿔 쓴다 */
-export function EvidenceFiles({ saved = 0, help = "exp.files", name = "files", pickLabel = "+ 증빙 사진·PDF 붙이기", multiple = true, video = false }: { saved?: number; help?: FieldHelpKey; name?: string; pickLabel?: string; multiple?: boolean; /** 짧은 MP4 영상(25MB)도 받기 — 교육 자료 */ video?: boolean }) {
+export function EvidenceFiles({ saved = 0, help = "exp.files", name = "files", pickLabel = "+ 증빙 사진·PDF 붙이기", multiple = true, video = false, bare = false }: { /** 이름 칸 없이 단추만(다른 칸·단추와 한 줄에 둘 때) */ bare?: boolean; saved?: number; help?: FieldHelpKey; name?: string; pickLabel?: string; multiple?: boolean; /** 짧은 MP4 영상(25MB)도 받기 — 교육 자료 */ video?: boolean }) {
   const id = useId();
   const input = useRef<HTMLInputElement | null>(null);
   const [names, setNames] = useState<string[]>([]);
@@ -47,9 +47,8 @@ export function EvidenceFiles({ saved = 0, help = "exp.files", name = "files", p
       setBusy(false);
     }
   };
-  return (
-    <Shell id={id} helpKey={help}>
-      <div id={id} className="flex flex-wrap items-center gap-2 text-sm">
+  const body = (
+      <div id={id} data-help={bare ? help : undefined} className="flex flex-wrap items-center gap-2 text-sm">
         <input
           ref={input}
           type="file"
@@ -86,6 +85,10 @@ export function EvidenceFiles({ saved = 0, help = "exp.files", name = "files", p
           <span className="w-full text-xs text-[var(--danger)]">{error}</span>
         )}
       </div>
+  );
+  return bare ? body : (
+    <Shell id={id} helpKey={help}>
+      {body}
     </Shell>
   );
 }
