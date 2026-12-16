@@ -16,7 +16,6 @@ import { tabletData } from "../tablet/tablet-data";
 import { listNotifications } from "@/modules/platform/notify";
 import { sessionsOf } from "@/modules/auth/service";
 import { myRsc } from "@/modules/partner/rsc-mine";
-import { mySlips } from "@/modules/staff/payroll";
 import { LEAVE_KINDS } from "@/modules/staff/leave-rules";
 import { myOpenTasks } from "@/modules/task/service";
 import { seoulDateTime } from "@/modules/platform/time";
@@ -56,7 +55,8 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
   // 이름 줄에 없는 사람(기술자 아님)도 본인으로 누른다
   const workers = b.workers.some((w) => w.id === user.id) ? b.workers : [...b.workers, { id: user.id, name: user.name, skills: [], inToday: st.open }];
   // 내 메뉴(대표 2026-12-11 "작업자는 휴대폰의 내 작업만으로 가능하게"): 알림·받은 업무지시·휴가 신청·개인 설정을 이 화면 안에서
-  const [notes, tasks, sess, rsc, slips] = await Promise.all([listNotifications(db, user.id, 40), myOpenTasks(db, user), sessionsOf(db, [user.id], user.sessionHash), myRsc(db, user.id), mySlips(db, user)]);
+  // 내 임금명세서는 내 메뉴에서 뺌(대표 2026-12-16). 사이드 메뉴 내 업무 › 내 임금명세서에서 본다
+  const [notes, tasks, sess, rsc] = await Promise.all([listNotifications(db, user.id, 40), myOpenTasks(db, user), sessionsOf(db, [user.id], user.sessionHash), myRsc(db, user.id)]);
   const mine: MineData = {
     hasPin: !!user.hasPin,
     rsc: b.links.rsc || rsc.has ? { login: rsc.login, has: rsc.has } : null,
@@ -65,7 +65,6 @@ export default async function MinePage({ searchParams }: { searchParams: Promise
     notices: notes.map((n) => ({ id: n.id, title: n.title, body: n.body, at: seoulDateTime(n.createdAt), read: !!n.readAt })),
     unread: notes.filter((n) => !n.readAt).length,
     tasks,
-    slips: slips.map((x) => ({ id: x.id, ym: x.ym, payDate: x.payDate, net: x.net, seen: !!x.viewedAt })),
     leaveKinds: Object.entries(LEAVE_KINDS).map(([key, k]) => ({ key, label: k.label, unit: k.unit, hint: k.hint })),
     today,
   };

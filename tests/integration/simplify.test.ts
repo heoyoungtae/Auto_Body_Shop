@@ -65,9 +65,9 @@ describe("고객 승인 때 작업 지시서 자동", () => {
     const assigned = steps.filter((s) => s.assignee);
     expect(assigned.length).toBeGreaterThan(0);
     for (const s of assigned) expect([ids.tech1, ids.tech2]).toContain(s.assignee);
-    // 공장장에게 알림, 공장장이 다시 눌러도 같은 지시서
+    // '작업 지시서 자동 생성' 알림은 처음 값 '만들지 않을 알림'(대표 2026-12-16 "알림이 너무 많다"), 공장장이 다시 눌러도 같은 지시서
     const n = await db.select().from(notification).where(and(eq(notification.userId, ids.manager), eq(notification.dedupeKey, `work-auto-${w.id}`)));
-    expect(n).toHaveLength(1);
+    expect(n).toHaveLength(0);
     expect((await createWorkOrder(db, { id: ids.manager, roles: ["plant_manager"] }, roId, now)).id).toBe(w.id);
   });
 

@@ -223,7 +223,7 @@ export async function signIntake(db: Db, actorId: string, id: string, input: Int
   // 다시 점검으로 도면을 고쳤으면 있던 진단 줄을 새 도면에 맞추고, 처음이면 도면에서 줄을 만든다
   await syncDiagnosis(db, actorId, id, now);
   await seedDiagnosis(db, actorId, id);
-  await notifyRole(db, "technician", `손상 진단 대기: ${r.docNo}`, `diag-${r.docNo}`, `/repairs/${id}#diagnosis`);
+  await notifyRole(db, "technician", `손상 진단 대기: ${r.docNo}`, `diag-${r.docNo}`, `/repairs/${id}#diagnosis`, { actorId });
   await writeAudit(db, { actorId, action: "repair.intake_signed", entityType: "repair_order", entityId: r.docNo, after: { signer: png ? r.signerName : null, signSkipped: !png, mileage: r.mileage, photos: photos.length, mileageNow: v?.mileage } });
 }
 
@@ -675,7 +675,7 @@ export async function confirmDiagnosis(db: Db, actor: { id: string; roles: Role[
   if (issues.length) throw new RepairError(issues.map((i) => i.msg).join(" / "));
   await db.update(repairOrder).set({ status: "estimating", diagConfirmedBy: actor.id, diagConfirmedAt: now, diagNote: clean(note), updatedAt: now }).where(eq(repairOrder.id, roId));
   await writeAudit(db, { actorId: actor.id, action: auto ? "repair.diagnosis_auto" : "repair.diagnosis_confirm", entityType: "repair_order", entityId: r.docNo, after: { lines: lines.map((l) => `${partLabel(l.part)}:${l.method}`), ...(auto ? { auto } : {}) } });
-  await notifyRole(db, "advisor", `견적 작성: ${r.docNo} 진단 확인됨`, `est-${r.docNo}`, `/repairs/${roId}`);
+  await notifyRole(db, "advisor", `견적 작성: ${r.docNo} 진단 확인됨`, `est-${r.docNo}`, `/repairs/${roId}`, { actorId: actor.id });
   // 요청 항목 번호 사슬 점검(알림만, 대표 2026-12-06)
   await notifyLinkIssues(db, roId, r.docNo, "diag", now);
 }

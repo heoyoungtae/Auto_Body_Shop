@@ -1,11 +1,11 @@
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne } from "drizzle-orm";
 import type { Role } from "../auth/roles";
 import { usersWithRole } from "../approval/line";
 import type { Db } from "@/db/client";
-import { notification, userRole } from "@/db/schema";
+import { appUser, notification, userRole } from "@/db/schema";
 import { schedulePush } from "./staff-push";
 import { hiddenHrefs, linkHidden } from "./features";
-import { classifyNotice, latestPattern, type NotifyBasis, wordHit, workerPass } from "./notify-basis";
+import { classifyNotice, latestPattern, noticeOff, type NotifyBasis, wordHit, workerPass } from "./notify-basis";
 import { loadNotifyBasis } from "./notify-basis-store";
 
 /** 꺼 둔 기능(설정 › 간소화 › 안 쓰는 기능 끄기)의 화면으로 가는 알림은 만들지 않는다 */
@@ -99,26 +99,56 @@ async function keepLatest(db: Db, b: NotifyBasis, userIds: string[], title: stri
   if (ids.length) await db.update(notification).set({ readAt: now }).where(inArray(notification.id, ids));
 }
 
+/** 알림을 부른 쪽이 알려 주는 것. actorId: 이 알림이 생기게 누른 사람(설정 '본인이 누른 일은 본인에게 안 보냄') */
+export type NotifyOpt = { actorId?: string | null };
+
+/**
+ * 알림 줄이기(대표 2026-12-16 "알림이 너무 많다", 설정 › 알림 기준 '알림 줄이기'): 받을 사람 가운데
+ * 본인이 누른 일·같은 글을 방금 받은 사람(역할이 여러 개)·'처음 한 번만' 글을 이미 받은 사람을 뺀다
+ */
+export async function trimReceivers(db: Db, b: NotifyBasis, ids: string[], title: string, opt?: NotifyOpt, now = new Date()): Promise<string[]> {
+  let out = [...new Set(ids)];
+  if (b.skipSelf && opt?.actorId && classifyNotice({ title }, b).level !== "urgent") out = out.filter((id) => id !== opt.actorId);
+  const once = b.onceWords.some((w) => wordHit(title, w));
+  if (out.length && (once || b.onePerPerson)) {
+    const since = once ? null : new Date(now.getTime() - b.sameMin * 60_000);
+    const had = await db
+      .select({ u: notification.userId })
+      .from(notification)
+      .where(and(inArray(notification.userId, out), eq(notification.title, title), ...(since ? [gte(notification.createdAt, since)] : [])));
+    const got = new Set(had.map((h) => h.u));
+    out = out.filter((id) => !got.has(id));
+  }
+  return out;
+}
+
 /** 역할 전체에게 알림. dedupeKey 가 같으면 한 번만 만든다 */
-export async function notifyRole(db: Db, role: Role, title: string, dedupeKey?: string, link?: string) {
+export async function notifyRole(db: Db, role: Role, title: string, dedupeKey?: string, link?: string, opt?: NotifyOpt) {
   if (await offLink(db, link)) return;
-  const ids = await keepWorkers(db, await usersWithRole(db, role), title);
+  const b = await loadNotifyBasis(db);
+  if (noticeOff(b, title)) return;
+  const ids = await trimReceivers(db, b, await keepWorkers(db, await usersWithRole(db, role), title, b), title, opt);
   if (!ids.length) return;
   await db
     .insert(notification)
     .values(ids.map((userId) => ({ userId, title, link: link ?? null, dedupeKey: dedupeKey ?? null })))
     .onConflictDoNothing();
-  await keepLatest(db, await loadNotifyBasis(db), ids, title);
+  await keepLatest(db, b, ids, title);
   schedulePush();
 }
 
 /** 한 사람에게 알림(작업 배정 등) */
-export async function notifyUser(db: Db, userId: string, title: string, dedupeKey?: string, link?: string, opt?: { always?: boolean }) {
+export async function notifyUser(db: Db, userId: string, title: string, dedupeKey?: string, link?: string, opt?: { always?: boolean } & NotifyOpt) {
   if (await offLink(db, link)) return;
-  // always: 본인이 해야만 풀리는 일(올리지 못한 결재 문서 등)은 작업자 알림 거르기를 건너뛴다
-  if (!opt?.always && !(await keepWorkers(db, [userId], title)).length) return;
+  const b = await loadNotifyBasis(db);
+  // always: 본인이 해야만 풀리는 일(올리지 못한 결재 문서 등)은 작업자 알림 거르기·줄이기를 건너뛴다
+  if (!opt?.always) {
+    if (noticeOff(b, title)) return;
+    if (!(await keepWorkers(db, [userId], title, b)).length) return;
+    if (!(await trimReceivers(db, b, [userId], title, opt)).length) return;
+  }
   await db.insert(notification).values({ userId, title, link: link ?? null, dedupeKey: dedupeKey ?? null }).onConflictDoNothing();
-  await keepLatest(db, await loadNotifyBasis(db), [userId], title);
+  await keepLatest(db, b, [userId], title);
   // 홈 화면에 둔 직원 앱으로 푸시(켠 사람만)
   schedulePush();
 }
@@ -133,4 +163,15 @@ export async function keepWorkers(db: Db, ids: string[], title: string, basis?: 
   const other = new Set(roles.filter((x) => x.r !== "technician").map((x) => x.u));
   const tech = new Set(roles.filter((x) => x.r === "technician").map((x) => x.u));
   return ids.filter((id) => other.has(id) || !tech.has(id));
+}
+
+/** 설정 › 알림 기준 '받은 알림 수': 지난 days 일 동안 직원마다 받은 알림(글·화면 주소·시각). 분류는 보는 쪽에서 지금 기준으로 나눈다 */
+export async function noticesSince(db: Db, days: number, now = new Date()) {
+  const since = new Date(now.getTime() - days * 86_400_000);
+  return db
+    .select({ userId: notification.userId, name: appUser.name, title: notification.title, link: notification.link, at: notification.createdAt })
+    .from(notification)
+    .innerJoin(appUser, eq(appUser.id, notification.userId))
+    .where(gte(notification.createdAt, since))
+    .limit(50_000);
 }
