@@ -78,6 +78,10 @@ export type TradeItemRow = {
   /** 이 파일에서 몇 번·얼마에 샀나 */
   times: number;
   lastUnitWon: number;
+  /** 이 파일에서 업체가 값 없이 준 횟수(금액 0원) */
+  freeTimes: number;
+  /** 유효기간 관리 품목이 후보에 있나(있으면 유효기간 칸을 보인다) */
+  expiryIds: string[];
   match: "same" | "similar" | "new";
   itemId: string | null;
   candidates: { id: string; name: string }[];
@@ -96,18 +100,23 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
   const sups = await db.select({ id: supplier.id, name: supplier.name, status: supplier.status }).from(supplier);
   // 업체: 고른 업체 > 파일 위쪽 업체 이름과 같은 이름
   const sup = (supplierId && sups.find((s) => s.id === supplierId)) || (read.supplierName ? sups.find((s) => normName(s.name) === normName(read.supplierName!)) : undefined) || null;
-  const items = await db.select({ id: stockItem.id, name: stockItem.name, spec: stockItem.spec, active: stockItem.active, kind: stockItem.kind }).from(stockItem);
+  const items = await db.select({ id: stockItem.id, name: stockItem.name, spec: stockItem.spec, active: stockItem.active, kind: stockItem.kind, expiryTracked: stockItem.expiryTracked }).from(stockItem);
   const prices = sup ? await db.select({ itemId: supplierPrice.itemId, supName: supplierPrice.supName }).from(supplierPrice).where(eq(supplierPrice.supplierId, sup.id)) : [];
   // 품명마다 한 줄(여러 날 산 같은 품명은 하나)
-  const byKey = new Map<string, { name: string; times: number; lastUnitWon: number }>();
+  // 단가: 돈 내고 산 마지막 단가, 값 없이만 받았으면 표에 적힌 단가
+  const byKey = new Map<string, { name: string; times: number; lastUnitWon: number; paid: boolean; freeTimes: number }>();
   for (const d of read.days)
     for (const l of d.lines) {
       const k = normName(l.name);
-      const x = byKey.get(k);
-      if (x) {
-        x.times++;
-        if (!l.free) x.lastUnitWon = l.unitWon;
-      } else byKey.set(k, { name: l.name, times: 1, lastUnitWon: l.unitWon });
+      const x = byKey.get(k) ?? { name: l.name, times: 0, lastUnitWon: l.listWon, paid: false, freeTimes: 0 };
+      x.times++;
+      if (l.free) x.freeTimes++;
+      else {
+        x.lastUnitWon = l.unitWon;
+        x.paid = true;
+      }
+      if (!x.paid) x.lastUnitWon = l.listWon;
+      byKey.set(k, x);
     }
   const list = [...byKey.entries()];
   const m = matchLines(list.map(([, x]) => ({ supName: x.name, spec: null, unitWon: x.lastUnitWon })), items, prices);
@@ -121,6 +130,8 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
       name: x.name,
       times: x.times,
       lastUnitWon: x.lastUnitWon,
+      freeTimes: x.freeTimes,
+      expiryIds: [],
       match,
       itemId: m[i].itemId,
       candidates: m[i].candidates.map((c) => ({ id: c.id, name: c.name + (c.spec ? ` ${c.spec}` : "") })),
@@ -133,6 +144,8 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
   });
   const sameName = new Map(items.map((i) => [i.id, i.name]));
   for (const r of rows) if (r.itemId) r.candidates = [{ id: r.itemId, name: sameName.get(r.itemId) ?? r.name }, ...r.candidates.filter((c) => c.id !== r.itemId)];
+  const expiry = new Set(items.filter((i) => i.expiryTracked).map((i) => i.id));
+  for (const r of rows) r.expiryIds = r.candidates.map((c) => c.id).filter((id) => expiry.has(id));
   const done = sup ? await doneDays(db, sup.id) : new Map<string, string>();
   const days: TradeDayRow[] = read.days.map((d) => ({ date: d.date, lines: d.lines.length, ...dayTotals(d), readTotalWon: d.readTotalWon, doneNo: done.get(d.date) ?? null, action: "add" }));
   const expenses = sup && read.days.length ? await paidExpenses(db, sup, read.days[0].date, read.days[read.days.length - 1].date) : [];
@@ -189,7 +202,8 @@ async function doneDays(db: Db, supplierId: string) {
   return out;
 }
 
-export type TradeChoice = { key: string; itemId: string; name: string; kind: string; expCategory: string; trackMode: string; unit: string };
+/** expiresOn: 고른 우리 품목이 유효기간 관리 품목일 때 이번에 받은 것의 유효기간(YYYY-MM-DD) */
+export type TradeChoice = { key: string; itemId: string; name: string; kind: string; expCategory: string; trackMode: string; unit: string; expiresOn?: string };
 
 /** 넣기. 돌려주는 값: 새 품목 수·만든 발주서 번호·건너뛴 날짜 */
 export async function commitTradeReport(db: Db, actor: Actor, input: { path: string; supplierId: string; choices: TradeChoice[]; dayActions?: Record<string, string> }, now = new Date()) {
@@ -215,8 +229,15 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
   const todo = read.days.filter((d) => !done.has(d.date) && actOf(d.date) !== "skip");
   if (!todo.length) throw new TradeError(done.size ? `넣을 날짜가 없습니다. 이미 넣은 날짜: ${[...done.values()].join(", ")}` : "넣을 날짜가 없습니다. 모두 '건너뜀'입니다");
   // 품목은 넣을 날짜에 나온 품명만
-  const firstDate = new Map<string, { date: string; unitWon: number }>();
-  for (const d of todo) for (const l of d.lines) if (!firstDate.has(normName(l.name))) firstDate.set(normName(l.name), { date: d.date, unitWon: l.unitWon });
+  // 새 품목 단가: 처음 돈 내고 산 단가, 값 없이만 받았으면 표에 적힌 단가
+  const firstDate = new Map<string, { date: string; unitWon: number; paid: boolean }>();
+  for (const d of todo)
+    for (const l of d.lines) {
+      const k = normName(l.name);
+      const f = firstDate.get(k);
+      if (!f) firstDate.set(k, { date: d.date, unitWon: l.free ? l.listWon : l.unitWon, paid: !l.free });
+      else if (!f.paid && !l.free) Object.assign(f, { unitWon: l.unitWon, paid: true });
+    }
 
   // 줄 검사(아무것도 만들기 전에)
   const pickIds = input.choices.filter((c) => c.itemId && c.itemId !== "new").map((c) => c.itemId);
@@ -229,7 +250,13 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
       const it = picked.get(c.itemId);
       if (!it) throw new TradeError(`${at}: 고른 우리 품목을 찾을 수 없습니다`);
       if (!it.active || it.windDown) throw new TradeError(`${at}: ${it.name}은(는) 사용 중지(예정) 품목입니다. '새 품목'으로 넣거나 품목을 다시 쓰게 바꾸세요`);
-      if (it.expiryTracked) throw new TradeError(`${at}: ${it.name}은(는) 유효기간 관리 품목이라 지난 입고로 넣지 않습니다. 발주·입고 화면에서 유효기간과 함께 넣으세요`);
+      // 유효기간 관리 품목은 이번에 받은 것의 유효기간을 적어야 재고(로트)에 들어간다. 받은 날보다 뒤여야 한다
+      if (it.expiryTracked) {
+        const e = c.expiresOn ?? "";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) throw new TradeError(`${at}: ${it.name}은(는) 유효기간 관리 품목입니다. 그 줄의 유효기간 칸을 적어 주세요`);
+        const first = firstDate.get(k)!.date;
+        if (e <= first) throw new TradeError(`${at}: 유효기간(${e})이 받은 날(${first})보다 뒤여야 합니다`);
+      }
     } else {
       if (!c.name.trim()) throw new TradeError(`${at}: 품명을 적어 주세요`);
       if (!isStockKind(c.kind) || c.kind === "car_part" || c.kind === "paint") throw new TradeError(`${at}: 구분은 소모품·상비 부품 중에서 고릅니다(도료는 유효기간과 함께 입고 화면에서)`);
@@ -283,7 +310,9 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
       .set({ status: "sent", approverRole: "owner", submittedAt: at, approvedBy: actor.id, approvedAt: at, sentAt: at, sentBy: actor.id, sentVia: "visit", paidByExpenseId: paid?.id ?? null, updatedAt: at })
       .where(eq(purchaseOrder.id, id));
     const lines = await db.select({ id: purchaseLine.id, qty: purchaseLine.qty }).from(purchaseLine).where(eq(purchaseLine.orderId, id));
-    await receiveOrder(db, actor, id, { lines: lines.map((l) => ({ lineId: l.id, ok: l.qty, bad: 0 })), checks, badNote: "", needNc: false }, at);
+    const lineRows = await db.select({ id: purchaseLine.id, stockItemId: purchaseLine.stockItemId }).from(purchaseLine).where(eq(purchaseLine.orderId, id));
+    const expOf = new Map(lineRows.map((r) => [r.id, r.stockItemId && picked.get(r.stockItemId)?.expiryTracked ? input.choices.find((c) => c.itemId === r.stockItemId)?.expiresOn : undefined]));
+    await receiveOrder(db, actor, id, { lines: lines.map((l) => ({ lineId: l.id, ok: l.qty, bad: 0, expiresOn: expOf.get(l.id) })), checks, badNote: "", needNc: false }, at);
     const [o] = await db.select({ docNo: purchaseOrder.docNo }).from(purchaseOrder).where(eq(purchaseOrder.id, id));
     made.push(o.docNo);
     if (paid) paidNos.push(`${o.docNo}→${paid.docNo}`);

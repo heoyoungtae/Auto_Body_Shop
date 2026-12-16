@@ -5,7 +5,8 @@
 import type { Cell, Grid } from "@/modules/bank/sheet-read";
 import { toNumber } from "./quote-rules";
 
-export type TradeLine = { name: string; qty: number; unitWon: number; amountWon: number; vatWon: number | null; free: boolean };
+/** free: 업체가 값 없이 준 줄(금액 0원·'서비스'). unitWon 0, listWon 은 표에 적힌 단가(새 품목 단가로만 씀) */
+export type TradeLine = { name: string; qty: number; unitWon: number; listWon: number; amountWon: number; vatWon: number | null; free: boolean };
 export type TradeDay = { date: string; lines: TradeLine[]; readTotalWon: number | null };
 export type TradeRead = {
   supplierName: string | null;
@@ -28,6 +29,12 @@ const HEAD_PRICE = /^(단가)$/;
 const HEAD_AMOUNT = /^(금액|공급가액|공급가)$/;
 const HEAD_VAT = /^(세액|부가세)$/;
 const HEAD_TOTAL = /^(거래금액|합계|합계금액)$/;
+const HEAD_SPEC = /^(규격|사양)$/;
+/** 규격 칸에 단위만 적힌 것은 품명에 붙이지 않는다 */
+const UNIT_ONLY = /^(개|ea|set|세트|셋트|박스|box|통|롤|장|매)$/i;
+/** 날마다 합계 줄('[일계]'·'일계'·'소계')과 전체 합계 줄('[전체합계]'·'총계'). 이름 칸 뒤 숫자 = 금액, 세액 */
+const DAY_SUM = /^\[?(일계|일합계|일소계|소계)\]?$/;
+const ALL_SUM = /^\[?(전체합계|총합계|합계|총계)\]?$/;
 /** 매입으로 읽는 구분(업체 쪽 출고·판매·매출). 비어 있으면 매입으로 본다 */
 const BUY_KIND = /^(출고|매출|판매|납품)$/;
 
@@ -52,17 +59,20 @@ function findHeader(grid: Grid) {
     const name = at(HEAD_NAME);
     const qty = at(HEAD_QTY);
     const price = at(HEAD_PRICE);
-    if (date >= 0 && name >= 0 && qty >= 0 && price >= 0) return { row: r, date, name, qty, price, kind: at(HEAD_KIND), amount: at(HEAD_AMOUNT), vat: at(HEAD_VAT), total: at(HEAD_TOTAL) };
+    if (date >= 0 && name >= 0 && qty >= 0 && price >= 0) return { row: r, date, name, qty, price, kind: at(HEAD_KIND), amount: at(HEAD_AMOUNT), vat: at(HEAD_VAT), total: at(HEAD_TOTAL), spec: at(HEAD_SPEC) };
   }
   return null;
 }
 
 /** 표 위쪽에서 업체 이름: 제목('거래보고')·우리 장부 이름('장부명')·기간 줄을 뺀 첫 글 */
 function findSupplier(grid: Grid, headRow: number): string | null {
+  // '거래처명' 칸이 있는 표(업체의 거래처별 매출 현황)는 그 칸 값이 우리 쪽 이름이라 업체 이름에서 뺀다
+  const cust = grid[headRow].map(squash).findIndex((c) => /^(거래처명|거래처|상호)$/.test(c));
+  const ours = new Set(cust >= 0 ? grid.slice(headRow + 1).map((row) => squash(row[cust] ?? null)).filter(Boolean) : []);
   for (let r = 0; r < headRow; r++)
     for (const c of grid[r]) {
       const t = text(c);
-      if (!t || /거래\s*보고|거래\s*장부|장부명|보고\s*기간|기간|^\d/.test(t)) continue;
+      if (!t || ours.has(t.replace(/\s+/g, "")) || /거래\s*보고|거래\s*장부|장부명|보고\s*기간|기간|현황|^<.*>$|^상호|^\d/.test(t)) continue;
       return t.replace(/^(상호|업체|거래처)\s*[:：]\s*/, "") || null;
     }
   return null;
@@ -82,6 +92,22 @@ export function readTradeGrid(grid: Grid): TradeRead {
     const row = grid[r];
     // 합계 줄: '출고금액계 3,269,000 · 출고세액계 326,900'처럼 이름 칸 바로 뒤 숫자
     const sums = row.map(squash);
+    // '[일계] 2,496,000 249,600' → 그날 합계(금액+세액), '[전체합계] …' → 업체 쪽 전체 합계
+    const at = sums.findIndex((c) => DAY_SUM.test(c) || ALL_SUM.test(c));
+    if (at >= 0) {
+      const [amt, vat] = row
+        .slice(at + 1)
+        .map(toNumber)
+        .filter((n): n is number => n != null);
+      if (amt != null && DAY_SUM.test(sums[at])) {
+        const last = days.find((x) => x.date === date);
+        if (last) last.readTotalWon = amt + (vat ?? Math.round(amt * 0.1));
+      } else if (amt != null) {
+        readSupplyWon = amt;
+        readVatWon = vat ?? null;
+      }
+      continue;
+    }
     if (sums.some((c) => /금액계|세액계|합계$|소계$|^합계|^총계/.test(c))) {
       sums.forEach((c, i) => {
         const v = row.slice(i + 1).map(toNumber).find((n) => n != null) ?? null;
@@ -95,7 +121,10 @@ export function readTradeGrid(grid: Grid): TradeRead {
       date = d;
       kind = h.kind >= 0 ? squash(row[h.kind] ?? null) : "";
     }
-    const name = text(row[h.name] ?? null);
+    const base = text(row[h.name] ?? null);
+    // 규격(1500mm·900mm처럼 같은 품명 다른 물건)은 품명 뒤에 붙여 다른 품목으로 본다
+    const spec = h.spec >= 0 ? text(row[h.spec] ?? null) : "";
+    const name = base && spec && !UNIT_ONLY.test(spec) && !base.includes(spec) ? `${base} ${spec}` : base;
     if (!name || !date) continue;
     if (kind && !BUY_KIND.test(kind)) {
       skipped++;
@@ -109,9 +138,9 @@ export function readTradeGrid(grid: Grid): TradeRead {
     const priceTxt = text(row[h.price] ?? null);
     const price = toNumber(row[h.price] ?? null);
     const amount = h.amount >= 0 ? toNumber(row[h.amount] ?? null) : null;
-    // '서비스'처럼 값 없이 받은 물건은 0원 줄로 남긴다(받은 기록은 있어야 하므로)
-    const free = price == null && amount == null && !!priceTxt;
-    const unitWon = price ?? (amount != null ? Math.round(amount / qty) : free ? 0 : null);
+    // '서비스'처럼 값 없이 받은 물건, 단가는 있어도 금액이 0원인 물건(업체가 그냥 준 것)은 0원 줄로 남긴다(받은 기록은 있어야 하므로)
+    const free = (price == null && amount == null && !!priceTxt) || (amount === 0 && (price ?? 0) > 0);
+    const unitWon = free ? 0 : (price ?? (amount != null ? Math.round(amount / qty) : null));
     if (unitWon == null || unitWon < 0) {
       skipped++;
       continue;
@@ -119,7 +148,7 @@ export function readTradeGrid(grid: Grid): TradeRead {
     let day = days.find((x) => x.date === date);
     if (!day) days.push((day = { date, lines: [], readTotalWon: null }));
     if (d && h.total >= 0) day.readTotalWon = toNumber(row[h.total] ?? null);
-    day.lines.push({ name, qty, unitWon: Math.round(unitWon), amountWon: amount != null ? Math.round(amount) : Math.round(unitWon) * qty, vatWon: h.vat >= 0 ? toNumber(row[h.vat] ?? null) : null, free });
+    day.lines.push({ name, qty, unitWon: Math.round(unitWon), listWon: Math.round(price ?? unitWon), amountWon: amount != null ? Math.round(amount) : Math.round(unitWon) * qty, vatWon: h.vat >= 0 ? toNumber(row[h.vat] ?? null) : null, free });
   }
   days.sort((a, b) => a.date.localeCompare(b.date));
   return { supplierName: findSupplier(grid, h.row), days, readSupplyWon, readVatWon, skipped };

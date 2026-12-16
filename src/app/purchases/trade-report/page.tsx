@@ -149,7 +149,7 @@ export default async function TradeReportPage({
                   <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.vat)}</td>
                   <td className="py-1.5 pr-2 text-right tabular-nums">{won(sum.total)}</td>
                   <td className="py-1.5 pr-2" colSpan={2}>
-                    {pv.read.readSupplyWon != null && (pv.read.readSupplyWon === allSupply ? <Badge tone="ok">출고금액계 맞음</Badge> : <Badge tone="warn">출고금액계 {won(pv.read.readSupplyWon)}원</Badge>)}
+                    {pv.read.readSupplyWon != null && (pv.read.readSupplyWon === allSupply ? <Badge tone="ok">업체 전체 합계 맞음</Badge> : <Badge tone="warn">업체 전체 합계 {won(pv.read.readSupplyWon)}원</Badge>)}
                   </td>
                 </tr>
               </tbody>
@@ -219,6 +219,7 @@ export default async function TradeReportPage({
                           <span className="font-medium">{r.name}</span>
                           <span className="text-xs text-[var(--muted)] tabular-nums">
                             {won(r.lastUnitWon)}원{r.times > 1 ? ` · ${r.times}번` : ""}
+                            {r.freeTimes ? ` · 무상${r.times > 1 ? ` ${r.freeTimes}번` : ""}` : ""}
                           </span>
                           {r.match === "same" ? <Badge tone="ok">같은 품목</Badge> : r.match === "similar" ? <Badge tone="warn">비슷한 품목</Badge> : null}
                         </div>
@@ -229,9 +230,16 @@ export default async function TradeReportPage({
                           {r.candidates.map((c) => (
                             <option key={c.id} value={c.id}>
                               {c.name}
+                              {r.expiryIds.includes(c.id) ? " (유효기간 관리)" : ""}
                             </option>
                           ))}
                         </select>
+                        {r.expiryIds.length > 0 && (
+                          <label className="mt-1 flex items-center gap-1 text-xs text-[var(--muted)]">
+                            유효기간
+                            <input data-assist="grid" type="date" name={`expOn${i}`} aria-label={`${r.name} 유효기간`} className={`${box} w-auto min-w-0`} />
+                          </label>
+                        )}
                       </td>
                       <td className="py-1 pr-2">
                         <input data-assist="grid" name={`name${i}`} aria-label={`${r.name} 새 품명`} defaultValue={r.name} className={box} />
