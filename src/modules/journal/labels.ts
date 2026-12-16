@@ -281,6 +281,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "repair.methods": "쓰는 수리 방법 설정 바꿈",
   "work.unstart": "작업 칸 대기로 되돌림",
   "work.report_save": "작업장 결과보고서 저장",
+  "work.report_fill_done": "사진 있는데 결과 빈 결과보고서 항목을 작업완료로 바로잡음",
   "work.report_media_remove": "결과보고서 사진 뺌",
   "work.plate_ok": "다른 차 사진 의심 → 이 차가 맞음",
   "work.plate_drop": "다른 차 사진 뺌",

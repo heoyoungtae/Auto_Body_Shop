@@ -10,7 +10,7 @@ import { saveTablet } from "@/modules/repair/tablet";
 import { addReportMedia, loadWorkReport, removeReportMedia, saveWorkReport, shotStage } from "@/modules/repair/work-report";
 import { tabletEstimate } from "@/modules/repair/tablet-estimate";
 import { moreToSend } from "@/modules/repair/work-report-send";
-import { patchReport } from "@/modules/repair/work-report";
+import { patchReport, reportMediaDoneTick } from "@/modules/repair/work-report";
 import { approvedRepair, WEBP } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -47,8 +47,15 @@ describe("작업장 결과보고서", () => {
     await expect(saveWorkReport(db, tech(), ids.tech1, roId, [{ key: k2, result: "", memo: "메모", orig: { result: "", memo: "" } }])).rejects.toThrow(/결과/);
     // 결과만 고르고 사진·특이사항 없이 저장됨
     expect((await saveWorkReport(db, tech(), ids.tech1, roId, [{ key: k2, result: "pending", memo: "", orig: { result: "", memo: "" } }])).changed).toBe(1);
-    // 결과 바꾸기는 자유(미입력으로 되돌리기 포함)
-    expect((await saveWorkReport(db, tech(), ids.tech1, roId, [{ key: k1, result: "", memo: "", orig: { result: "done", memo: "" } }])).changed).toBe(1);
+    // 결과 바꾸기는 자유. 단 사진·동영상이 있는 항목은 미입력으로 되돌리지 못함(대표 2026-12-16 123나2239)
+    await expect(saveWorkReport(db, tech(), ids.tech1, roId, [{ key: k1, result: "", memo: "", orig: { result: "done", memo: "" } }])).rejects.toThrow(/비울 수 없/);
+    expect((await saveWorkReport(db, tech(), ids.tech1, roId, [{ key: k1, result: "fail", memo: "", orig: { result: "done", memo: "" } }])).changed).toBe(1);
+    expect((await saveWorkReport(db, tech(), ids.tech1, roId, [{ key: k2, result: "", memo: "", orig: { result: "pending", memo: "" } }])).changed).toBe(1);
+    // 지난 기록(사진 있는데 결과 빈 항목) 바로잡기: 작업완료로, 한 번만
+    await patchReport(db, roId, (row) => ({ items: row.items.map((i) => (i.key === k1 ? { ...i, result: "" } : i)) }));
+    expect(await reportMediaDoneTick(db, now)).toBe(1);
+    expect((await loadWorkReport(db, roId)).items.map((i) => i.result)).toEqual(["done", ""]);
+    expect(await reportMediaDoneTick(db, now)).toBe(0);
     // 설정에서 끄면 예전처럼
     await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { needResult: false });
     await addReportMedia(db, tech(), ids.tech1, roId, k1, WEBP, now);

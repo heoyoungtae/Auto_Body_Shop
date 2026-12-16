@@ -3,7 +3,7 @@
 // 상품화 앱으로 보내기는 설정 › 작업장 태블릿 '상품화 앱으로 결과보고서 보내기'(처음 끔)가 켜져 있을 때 저장하면 보낼 차례(queued)로 표시한다.
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, repairOrder, roDamage, vehicle, workOrder, workReport, workStep, type WorkReportItem } from "@/db/schema";
+import { appConfig, appUser, repairOrder, roDamage, vehicle, workOrder, workReport, workStep, type WorkReportItem } from "@/db/schema";
 import { PART_TASKS, rulePart, lineKey } from "./parts-task";
 import { processLabel } from "./work-rules";
 import { can } from "@/modules/auth/permissions";
@@ -22,7 +22,7 @@ import { loadTablet } from "./tablet";
 import { notePhotoInfo } from "./plate-check";
 import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho, type SpCompleteWho } from "./tablet-rules";
 import { accFromSp, accOurs, accSame, accStart, accSuggest, type AccMark, type AccRule } from "./accident-repairs";
-import { isResult, isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
+import { clearsWithMedia, fillDoneWithMedia, isResult, isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
 
 type Actor = { id: string; roles: Role[] };
 type LiveItem = { hashId?: string; type?: string; content: string; result?: string; memo?: string; photos?: number; media?: unknown[] };
@@ -235,6 +235,9 @@ export async function saveWorkReport(db: Db, actor: Actor, by: string, roId: str
     if (cfg.needResult && src.techbay) {
       const bad = r.items.filter((i) => !i.result && i.memo.trim() && edits.some((e) => e.key === i.key && e.memo.trim() !== e.orig.memo.trim()));
       if (bad.length) throw new UserError(`결과(부품대기·작업불가·작업완료)를 먼저 골라야 특이사항을 적습니다: ${bad.map((i) => (i.no ? `요${i.no}` : i.content)).join(", ")}`);
+      // 사진·동영상이 있는 항목은 결과를 비우지 못한다(대표 2026-12-16 123나2239: 결과만 지워져 두 앱 모두 '결과 없음 + 사진'). 다른 결과로 바꾸기는 됨
+      const clear = clearsWithMedia(r.items, edits);
+      if (clear.length) throw new UserError(`사진·동영상이 있는 항목은 결과를 비울 수 없습니다(다른 결과로 바꾸세요): ${clear.map((i) => (i.no ? `요${i.no}` : i.content)).join(", ")}`);
     }
     const sp = cfg.spSend && src.techbay && (r.changed > 0 || accChanged) ? "queued" : undefined;
     return { items: r.items, set: { updatedBy: by, updatedAt: now, ...(accChanged && accIn ? { acc: accIn } : {}), ...(sp ? { spState: sp, spNote: null } : {}) } };
@@ -417,4 +420,33 @@ export async function dropSpMedia(db: Db, roId: string, gone: ReadonlySet<string
     return out.length ? { items } : null;
   });
   return out;
+}
+
+const FILL_DONE_KEY = "repair.report_media_done_v1";
+/**
+ * 사진·동영상은 있는데 결과가 빈 항목을 작업완료로 바로잡기(대표 2026-12-16 "현재 이렇게 된 차량들은 작업완료로 바로 잡아라").
+ * 새 버전 뒤 한 번. 고칠 수 있는 테크베이 차만(출고·취소·상품화 완료 차는 고치지 않음), 상품화 앱 보내기 차례에도 올린다
+ */
+export async function reportMediaDoneTick(db: Db, now = new Date()) {
+  const [c] = await db.select({ key: appConfig.key }).from(appConfig).where(eq(appConfig.key, FILL_DONE_KEY));
+  if (c) return 0;
+  const cfg = await loadTablet(db);
+  const rows = await db.select({ roId: workReport.repairOrderId, items: workReport.items }).from(workReport);
+  const done: { roId: string; items: string[] }[] = [];
+  for (const row of rows) {
+    if (!row.items.some((i) => !i.result && i.media.length)) continue;
+    const src = await sourceItems(db, row.roId);
+    if (!src.techbay || (await reportLock(db, row.roId))) continue;
+    let fixed: string[] = [];
+    await patchReport(db, row.roId, (fresh) => {
+      const r = fillDoneWithMedia(mergeSource(fresh.items, src.items), now.toISOString());
+      fixed = r.fixed;
+      return fixed.length ? { items: r.items, set: { updatedAt: now, ...(cfg.spSend ? { spState: "queued", spNote: null } : {}) } } : null;
+    });
+    if (!fixed.length) continue;
+    done.push({ roId: row.roId, items: fixed });
+    await writeAudit(db, { actorId: null, action: "work.report_fill_done", entityType: "repair_order", entityId: row.roId, after: { items: fixed } });
+  }
+  await db.insert(appConfig).values({ key: FILL_DONE_KEY, data: { fixed: done }, updatedAt: now }).onConflictDoNothing();
+  return done.length;
 }
