@@ -999,7 +999,7 @@ export default async function RepairDetail({
               <div id="diag" className="scroll-mt-20 pointer-fine:lg:scroll-mt-40 space-y-4">
               {tbGaps.length > 0 && (
                 <Card title={`테크베이 요청 확인 필요 ${tbGaps.length}줄`} help={{ kind: "panel", id: "tb.gaps" }}>
-                  <p className="mb-2 text-sm text-[var(--muted)]">판금·도색 요청인데 진단 줄이 없습니다. 넣거나, 정말 기타 요구면 닫으세요. 이 칸이 비어야 진단 확인이 됩니다.</p>
+                  <p className="mb-2 text-sm text-[var(--muted)]">판금·도장 요청인데 진단 줄이 없습니다. 넣거나, 정말 기타 요구면 닫으세요. 이 칸이 비어야 진단 확인이 됩니다.</p>
                   <ul className="divide-y divide-[var(--line)] text-sm">
                     {tbGaps.map((g) => (
                       <li key={g.no} className="flex flex-wrap items-center gap-2 py-2">

@@ -1,6 +1,6 @@
 // 견적 기준(설정 › 견적 기준, 대표 원칙 2026-12-04 "내장된 기준은 알 수 없으므로 모든 규칙은 설정에서 관리").
 // 부위 차례: 진단 번호(1번, 2번…)와 견적 줄이 이 차례로 놓인다(대표 2026-12-04 "견적항목 번호 붙일 때 우선 순위도 설정").
-// 같은 번호 안 차례: 한 번호 안의 견적 줄을 놓는 차례(처음 값은 예전 앱 차례 탈부착 → 판금 → 도장 → 부분도색 → 부품 → 기타).
+// 같은 번호 안 차례: 한 번호 안의 견적 줄을 놓는 차례(처음 값은 예전 앱 차례 탈부착 → 판금 → 도장 → 부분 도장 → 부품 → 기타).
 // 화면과 서버가 같이 쓰므로 DB를 부르지 않는다. 저장·불러오기는 estimate-basis-store.ts.
 import { BODY_PARTS, BODY_WORD_ORDER, DEFAULT_BODY_WORDS, isPart, type BodyWords } from "./body-map";
 import type { LaborCat } from "./labor";
@@ -112,8 +112,8 @@ export const CAT_STEPS = {
     label: "판금·복원·범퍼 오버홀",
     cats: ["sheet", "restore", "bumper"],
   },
-  paint: { label: "도색", cats: ["paint"] },
-  spot: { label: "부분도색", cats: ["spot"] },
+  paint: { label: "도장", cats: ["paint"] },
+  spot: { label: "부분 도장", cats: ["spot"] },
   part: { label: "부품", cats: ["part"] },
   etc: { label: "기타", cats: ["etc"] },
 } as const;
@@ -123,7 +123,7 @@ export const isCatStep = (s: string): s is CatStep => s in CAT_STEPS;
 
 /**
  * 견적 계산 비율과 작은 부품 낱말(대표 2026-12-01 정한 값이 처음 값, 2026-12-04 "모든 규칙은 설정에서").
- * spotPct: 부분도색 = 판 도장(재료비 포함)의 몇 %, innerPct: 안쪽(내판) 도장 = 판 도장의 몇 %.
+ * spotPct: 부분 도장 = 판 도장(재료비 포함)의 몇 %, innerPct: 안쪽(내판) 도장 = 판 도장의 몇 %.
  * 세부 부위 이름에 낱말이 들어 있으면 작은 부품: moldingWords는 몰딩 공임, spoilerWords는 스포일러 공임, notSmallWords는 큰 판의 일부(먼저 봄).
  */
 export type EstimateCalc = { spotPct: number; innerPct: number; moldingWords: string[]; spoilerWords: string[]; notSmallWords: string[]; /** 판 교환이 아닌 부품 낱말(대표 2026-12-15 05노5249 앞범퍼 브라켓 교환) */ bitWords: string[] };
@@ -152,7 +152,8 @@ export type CatWordKey = (typeof CAT_WORD_ORDER)[number];
 export type CatWords = Record<CatWordKey, string[]>;
 export const DEFAULT_CAT_WORDS: CatWords = {
   restore: ["복원"],
-  bumper: ["오버홀"],
+  // '오버홀'만으로는 범퍼 오버홀이 아님(사이드미러 오버홀 등). 범퍼와 함께일 때만(대표 2026-12-17 "제안대로")
+  bumper: ["범퍼오버홀"],
   spot: ["부분도장", "부분도색", "터치업", "붓펜"],
   detach: ["탈부착", "재조립", "탈착", "탈거", "떼었다"],
   sheet: ["판금"],

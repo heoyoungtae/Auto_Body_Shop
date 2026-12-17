@@ -415,7 +415,7 @@ export async function moveLineDamage(db: Db, actor: Actor, estimateId: string, l
 /**
  * 견적 화면에서 손상 부위(진단 번호)를 새로 더하고 그 줄을 옮긴다(대표 2026-12-03 "손상부위를 추가수정할 수는 없는가?").
  * 진단을 다시 열지 않고 번호만 더한다. 견적 줄·금액·승인은 그대로라 승인·발급한 견적도 새 차수 없이 된다.
- * 수리 방법은 그 줄 구분에서 정한다(탈부착 → 탈부착·재조립, 도색 → 도장만, 부분도색 → 부분 도장, 부품 → 교환, 그 밖 → 부분 판금).
+ * 수리 방법은 그 줄 구분에서 정한다(탈부착 → 탈부착·재조립, 도장 → 도장만, 부분 도장 → 부분 도장, 부품 → 교환, 그 밖 → 부분 판금).
  */
 export async function addDamageForLine(db: Db, actor: Actor, estimateId: string, lineId: string, part: string, now = new Date()) {
   mustWrite(actor);

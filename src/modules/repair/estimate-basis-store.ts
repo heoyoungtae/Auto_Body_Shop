@@ -93,7 +93,7 @@ export async function saveCalc(db: Db, actor: Actor, raw: Partial<Record<keyof E
   const cur = await loadBasis(db);
   const calc = normCalc({ ...cur.calc, ...raw });
   const what: string[] = [];
-  if (calc.spotPct !== cur.calc.spotPct) what.push(`부분도색 ${cur.calc.spotPct}% → ${calc.spotPct}%`);
+  if (calc.spotPct !== cur.calc.spotPct) what.push(`부분 도장 ${cur.calc.spotPct}% → ${calc.spotPct}%`);
   if (calc.innerPct !== cur.calc.innerPct) what.push(`내판 ${cur.calc.innerPct}% → ${calc.innerPct}%`);
   for (const k of ["moldingWords", "spoilerWords", "notSmallWords", "bitWords"] as const) {
     const add = calc[k].filter((w) => !cur.calc[k].includes(w));
@@ -256,7 +256,7 @@ export const BASIS_AUDIT: Record<string, string> = {
   "partner_rate.change": "업체 단가표",
   "partner_rate.add": "업체 단가표 항목 더함",
   "partner_rate.import": "업체 단가표 엑셀",
-  "partner_rate.spot": "업체 부분도색 비율",
+  "partner_rate.spot": "업체 부분 도장 비율",
   "repair.sub_parts": "세부 부위",
   "repair.sub_aliases": "세부 부위 다른 말 표",
   "repair.new_part_merge": "새로 적은 부위 합침",

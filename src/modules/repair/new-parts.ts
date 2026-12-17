@@ -32,7 +32,7 @@ export const cleanNewName = (raw: string) => raw.trim().replace(/\s+/g, " ").sli
  * 견적에서 새 부위를 넣을 때 걸리는 것(없으면 null).
  * - 이름이 큰 부위 그 자체면 막는다(그 부위 번호를 쓰면 된다)
  * - 이름에 다른 큰 부위 낱말이 들어 있으면(예: 앞범퍼를 골랐는데 'A필러') 같은 부위가 두 번 생기지 않게 먼저 알린다.
- *   다만 '휠 하우스 몰딩'처럼 낱말만 겹치는 다른 부품일 수 있어 soft: '그대로 넣기'를 체크하면 넣는다(견적을 멈추지 않게)
+ *   다만 '휠하우스 몰딩'처럼 낱말만 겹치는 다른 부품일 수 있어 soft: '그대로 넣기'를 체크하면 넣는다(견적을 멈추지 않게)
  */
 export function newPartProblem(part: string, name: string): { msg: string; soft: boolean } | null {
   if (!isPart(part)) return { msg: "차 그림에서 가장 가까운 부위를 눌러 주세요", soft: false };

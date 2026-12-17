@@ -142,7 +142,7 @@ describe("견적(STD-03)", () => {
     expect([d.part, d.subPart, d.view, d.cells, d.method]).toEqual(["r_quarter", "사이드 가니시", "right", [1, 2], "paint"]);
     let e = await getEstimate(db, id);
     const l = e.lines.find((x) => x.damageId === d.id)!;
-    expect(l.name).toMatch(/가니시\) 도색$/);
+    expect(l.name).toMatch(/가니시\) 도장$/);
     expect(l.laborWon).toBe(50_000);
     expect(lineMismatches(e.lines, ds).some((m) => m.lineId === l.id)).toBe(false); // 번호·부위가 맞는다
     const notes = await db.select().from(notification).where(eq(notification.userId, ids.manager));

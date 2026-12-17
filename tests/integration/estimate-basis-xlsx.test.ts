@@ -36,11 +36,11 @@ describe("견적 기준 엑셀", () => {
     const parts = grid(SHEETS.parts);
     parts.find((r) => r[1] === "l_f_door")![0] = 0;
     parts.find((r) => r[1] === "f_bumper")![6] = "범퍼 스커트";
-    // 같은 번호 안: 도색을 맨 앞
+    // 같은 번호 안: 도장을 맨 앞
     grid(SHEETS.cats).find((r) => r[1] === "paint")![0] = 0;
-    // 계산 비율: 부분도색 60%, 몰딩 낱말에 '엠블럼' 더하기
+    // 계산 비율: 부분 도장 60%, 몰딩 낱말에 '엠블럼' 더하기
     const calc = grid(SHEETS.calc);
-    calc.find((r) => String(r[0]).startsWith("부분도색"))![1] = "60%";
+    calc.find((r) => String(r[0]).startsWith("부분 도장"))![1] = "60%";
     const mw = calc.find((r) => String(r[0]).startsWith("몰딩"))!;
     mw[1] = `${mw[1]}, 엠블럼`;
     // 같이 넣는 작업: 첫 규칙 끄기, 둘째 줄 지우기(엑셀에서 뺌), 새 규칙 더하기, 모르는 코드
@@ -54,7 +54,7 @@ describe("견적 기준 엑셀", () => {
     const by = (id: string) => ch.find((c) => c.id === id);
     expect(by("partOrder")?.what).toMatch(/부위 차례/);
     expect(by("sub-f_bumper")?.after).toBe("범퍼 스커트");
-    expect(by("catOrder")?.after).toMatch(/^도색/);
+    expect(by("catOrder")?.after).toMatch(/^도장/);
     expect(by("calc-spotPct")).toMatchObject({ before: "50%", after: "60%" });
     expect(by("calc-moldingWords")?.after).toMatch(/엠블럼$/);
     expect(by("calc-innerPct")).toBeUndefined();
