@@ -43,10 +43,26 @@ describe("세부 부위 표준 이름(대표 2026-12-17)", () => {
     expect(fixWords("후데루 좌,우 탈부착", DEFAULT_ALIASES.words)).toBe("리어램프 좌,우 탈부착");
     expect(fixWords("앞범퍼 도장", DEFAULT_ALIASES.words)).toBe("앞범퍼 도장");
   });
+  it("낱말 안의 낱말을 잘못 바꾸지 않는다: 프론트립 → 프런트 립, 웨더스트립 그대로(대표 2026-12-17)", () => {
+    const w = DEFAULT_ALIASES.words;
+    expect(fixWords("앞범퍼 프론트립", w)).toBe("앞범퍼 프런트 립");
+    expect(fixWords("앞범퍼 프런트립", w)).toBe("앞범퍼 프런트 립");
+    expect(fixWords("앞범퍼 프론트 립", w)).toBe("앞범퍼 프런트 립");
+    expect(fixWords("도어 웨더스트립", w)).toBe("도어 웨더스트립");
+    expect(fixWords("몰딩 스트립", w)).toBe("몰딩 스트립");
+    expect(fixWords("캐치+트립", w)).toBe("캐치+트림");
+    expect(fixWords("도어트립", w)).toBe("도어트림");
+    expect(fixWords("프런트 범퍼 립", w)).toBe("프런트 범퍼 립");
+    // 립 띄어쓰기 줄이 없어도 이미 바뀐 '프런트'에 걸쳐 '트립'을 걸지 않는다
+    const bare = w.filter((x) => !x.from.endsWith("트립") || x.from === "트립");
+    expect(fixWords("앞범퍼 프론트립", bare)).toBe("앞범퍼 프런트립");
+    expect(fixWords("전휀더", bare)).toBe("앞펜더");
+  });
   it("설정 글 읽기: '다른 말 = 표준 말', 부위 붙이기, 틀린 줄 알림", () => {
     const r = parseAliases("names", "범퍼 가니시 = 가니시\n운전석 사이드미러 › 미러 커버 = 상부 커버\n없는부위 › 가 = 나\n틀린 줄\n가 = 가");
     expect(r.rows).toEqual([{ part: null, from: "범퍼 가니시", to: "가니시" }, { part: "l_mirror", from: "미러 커버", to: "상부 커버" }]);
     expect(r.problems.length).toBe(3);
     expect(parseAliases("words", "앞범퍼 › 가 = 나").problems.length).toBe(1);
+    expect(parseAliases("words", "스트립 = 스트립").rows).toEqual([{ from: "스트립", to: "스트립" }]);
   });
 });

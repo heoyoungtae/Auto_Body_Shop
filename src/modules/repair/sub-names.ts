@@ -48,7 +48,8 @@ export function parseAliases(kind: "names" | "words", raw: string): { rows: (Nam
     }
     from = clean(from);
     const to = clean(m[1]);
-    if (squash(from) === squash(to)) return void problems.push(`${i + 1}번째 줄: 다른 말과 표준 말이 같습니다`);
+    // 낱말 표는 같은 말 줄(스트립 = 스트립)이 '이 말 안은 바꾸지 않음' 뜻이라 받는다
+    if (kind === "names" && squash(from) === squash(to)) return void problems.push(`${i + 1}번째 줄: 다른 말과 표준 말이 같습니다`);
     const k = `${part ?? ""}:${squash(from)}`;
     if (seen.has(k)) return;
     seen.add(k);

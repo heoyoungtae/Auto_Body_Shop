@@ -94,6 +94,11 @@ export const DEFAULT_WORDS: [string, string][] = [
   ["트립", "트림"],
   ["가니쉬", "가니시"],
   ["프론트", "프런트"],
+  // 립(lip)은 띄어 쓴다. 붙여 쓰면 '트립'이 트림으로 잘못 걸린다(대표 2026-12-17 "프론트는 프런트로, 립은 띄어쓰기")
+  ["프론트립", "프런트 립"],
+  ["프런트립", "프런트 립"],
+  // 표준 말이 다른 말과 같은 줄 = 그대로 둠: 웨더스트립·몰딩 스트립 안의 '트립'을 트림으로 바꾸지 않게
+  ["스트립", "스트립"],
   // 떼었다 다시 닮 = 탈부착(법정 별표 26의2, 대표 2026-12-17 "앱도 탈부착으로"). 떼기만 = 탈거, 달기만 = 장착(공정 이름)
   ["탈착", "탈부착"],
   ["후데루", "리어램프"],
@@ -121,13 +126,39 @@ export const DEFAULT_ALIASES: Aliases = {
   words: DEFAULT_WORDS.map(([from, to]) => ({ from, to })),
 };
 
-/** 글 안의 다른 낱말을 표준 낱말로(긴 낱말부터, 바뀐 낱말이 다시 걸리면 한 번 더: 전휀더 → 전펜더 → 앞펜더) */
+/**
+ * 글 안의 다른 낱말을 표준 낱말로. 앞에서부터 읽으며 그 자리에서 가장 긴 낱말 하나만 바꾸고 그 뒤로 넘어간다.
+ * 이미 바뀐 말에 걸쳐서 다시 걸지 않는다(대표 2026-12-17 "이미 프론트가 걸렸는데 트립을 또 걸쳐서 거는 것은 잘못"):
+ * 프론트립 → 프런트립에서 '트립'은 바뀐 '프런트' 가운데에 걸치므로 바꾸지 않는다.
+ * 바뀐 말을 통째로 품는 낱말은 한 번 더 바꾼다: 전휀더 → 전펜더 → 앞펜더
+ * 다른 말 안에 든 낱말은 같은 말 줄(스트립 = 스트립)이 먼저 잡아 그대로 둔다: 웨더스트립
+ */
 export function fixWords(text: string, words: WordAlias[]): string {
   const list = [...words].filter((w) => w.from.trim()).sort((a, b) => b.from.length - a.from.length);
   let out = text;
+  // 글자마다 바뀐 말 번호(-1 = 처음 글). 바뀐 말 가운데에서 시작하거나 끝나는 낱말은 걸지 않는다
+  let ids: number[] = Array.from(out, () => -1);
+  let nextId = 0;
+  const inside = (p: number) => p > 0 && p < ids.length && ids[p] >= 0 && ids[p - 1] === ids[p];
   for (let pass = 0; pass < 3; pass++) {
     const before = out;
-    for (const w of list) out = out.split(w.from).join(w.to);
+    let next = "";
+    const nextIds: number[] = [];
+    for (let i = 0; i < out.length; ) {
+      const w = inside(i) ? undefined : list.find((x) => out.startsWith(x.from, i) && !inside(i + x.from.length));
+      if (w) {
+        const id = nextId++;
+        next += w.to;
+        for (let k = 0; k < w.to.length; k++) nextIds.push(id);
+        i += w.from.length;
+      } else {
+        next += out[i];
+        nextIds.push(ids[i]);
+        i++;
+      }
+    }
+    out = next;
+    ids = nextIds;
     if (out === before) break;
   }
   return out;
