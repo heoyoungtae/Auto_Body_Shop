@@ -59,11 +59,11 @@ async function syncWorksOf(db: Db, estimateId: string, bitWords?: string[]) {
 const SIG_KEY = "repair.works_sync_sig";
 /**
  * 작업을 정하는 기준(판 교환 아닌 부품 낱말)이 바뀌면 모든 수리 건의 지금 견적으로 작업을 다시 맞춘다(대표 2026-12-15 05노5249).
- * 새 버전을 올린 뒤에도 한 번 돈다(v2: 부품 줄 없는 '탈부착(교환)' 이름 바로잡기, 2026-12-17). 1분 보고마다 불리지만 기준 지문이 같으면 아무것도 하지 않는다
+ * 새 버전을 올린 뒤에도 한 번 돈다(v2: 부품 줄 없는 '탈부착(교환)' 이름 바로잡기, v3: 이름이 탈부착인 범퍼 오버홀·기타 줄도 탈부착, 2026-12-17). 1분 보고마다 불리지만 기준 지문이 같으면 아무것도 하지 않는다
  */
 export async function worksResyncTick(db: Db) {
   const bitWords = (await loadBasis(db)).calc.bitWords;
-  const sig = createHash("sha1").update(JSON.stringify(["v2", bitWords])).digest("hex").slice(0, 12);
+  const sig = createHash("sha1").update(JSON.stringify(["v3", bitWords])).digest("hex").slice(0, 12);
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, SIG_KEY));
   if ((c?.data as { sig?: string } | undefined)?.sig === sig) return 0;
   const ests = await db.select({ id: estimate.id, ro: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(ne(estimate.status, "void"));

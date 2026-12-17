@@ -61,7 +61,7 @@ export default async function StatementPrint({ params, searchParams }: { params:
         <div id="share-root">
           <FitPaperBar />
           <StatementSheet st={st} s={s} paper />
-          <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" hideDetail={hideDetail} paper detachSubs={subsByDamage(damages, done)} />
+          <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" hideDetail={hideDetail} paper detachSubs={subsByDamage(damages, done, [veh?.maker, veh?.model, veh?.trim, s.carName])} />
         </div>
       )}
     </div>
