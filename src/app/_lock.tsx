@@ -5,7 +5,7 @@
 // - 여러 탭: 손댄 시각을 탭끼리 나눠(localStorage) 한 탭만 쓰고 있어도 잠기지 않고, 잠그면 모든 탭이 같이 잠긴다.
 // - 공용 기기로 표시한 기기는 잠그는 대신 로그아웃. TV 현황판 화면·인쇄 미리보기([data-lock-wait])는 잠그지 않는다.
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LockWeather } from "@/modules/platform/lock-weather";
 import { dayNow, LockScene, weatherIcon } from "./_lock-scene";
 import { lockMinutesFor, PHONE_SHORT_PX } from "@/modules/platform/app-look-rules";
@@ -107,14 +107,52 @@ export function LockPanel({ hasPin, method, text, onUnlocked }: PanelProps) {
     return () => clearTimeout(t);
   }, [ask, pw, bad]);
 
+  // 잠금 화면은 브라우저 '맨 위 층'(showModal)에 띄운다(대표 2026-12-17 "잠금화면에 팝업창이 보이네?").
+  // 앱 창(예상 견적·결과보고서·사진 고르기·확인 창 …)이 모두 <dialog>.showModal() 이라 맨 위 층에 뜨는데,
+  // 예전 잠금 화면은 보통 덮개(z-index)라 그 창들 아래에 깔려 내용이 보이고 암호 칸에도 손이 안 갔다.
+  // - 잠글 때 맨 위 층에 올리고, 잠긴 동안 다른 창이 새로 열리면 잠금을 다시 맨 위로 올린다.
+  // - Esc·안드로이드 뒤로 단추로 닫히면 곧바로 다시 띄운다. 열려 있던 창은 닫지 않아 풀면 하던 그대로다.
+  const box = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const d = box.current;
+    if (!d) return;
+    let live = true;
+    const up = () => {
+      if (!live || !d.isConnected) return;
+      try {
+        if (d.open) d.close();
+        d.showModal();
+      } catch {}
+    };
+    const keep = () => {
+      if (live && d.isConnected && !d.open) up();
+    };
+    const noCancel = (e: Event) => e.preventDefault();
+    up();
+    d.addEventListener("close", keep);
+    d.addEventListener("cancel", noCancel);
+    // 잠긴 뒤 다른 창이 열리면(open 이 붙으면) 잠금을 다시 맨 위로
+    const mo = new MutationObserver((list) => {
+      if (list.some((m) => m.target !== d && m.target instanceof HTMLDialogElement && m.target.open)) up();
+    });
+    mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+    return () => {
+      live = false;
+      mo.disconnect();
+      d.removeEventListener("close", keep);
+      d.removeEventListener("cancel", noCancel);
+      if (d.open) d.close();
+    };
+  }, []);
+
   const time = now ? hhmm(now) : "";
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={box}
+      data-app-lock
       aria-label="앱 잠금"
       onPointerDown={() => setAsk(true)}
-      className="fixed inset-0 z-[200] cursor-default select-none overflow-hidden bg-[#0b1020] text-white print:hidden"
+      className="fixed inset-0 z-[200] m-0 h-full max-h-none w-full max-w-none cursor-default select-none overflow-hidden border-0 bg-[#0b1020] p-0 text-white backdrop:bg-[#0b1020] print:hidden"
     >
       <LockScene wx={wx} day={now ? dayNow(now) : true} />
       <div className="relative flex h-full flex-col items-center justify-center gap-3 p-4 [text-shadow:0_2px_12px_rgba(0,0,0,0.45)]">
@@ -160,7 +198,7 @@ export function LockPanel({ hasPin, method, text, onUnlocked }: PanelProps) {
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
