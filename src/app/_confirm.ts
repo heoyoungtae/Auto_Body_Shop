@@ -43,7 +43,7 @@ export function askConfirm(message: string, opts: { ok?: string; cancel?: string
       d.remove();
       done(answer);
     });
-    (document.querySelector("dialog[open]") ?? document.body).appendChild(d);
+    (document.querySelector("dialog[open]:not([data-app-lock])") ?? document.body).appendChild(d);
     d.showModal();
     yes.focus();
   });
