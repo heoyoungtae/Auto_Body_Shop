@@ -7,7 +7,7 @@ import { and, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import { appUser, consultation, estimateLine, repairOrder, userRole, vehicle, workOrder, workStep } from "@/db/schema";
 import { noEval } from "@/modules/repair/parts-task";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
-import { processLabel, workMinutes } from "@/modules/repair/work-rules";
+import { breaksOf, processLabel, workMinutes } from "@/modules/repair/work-rules";
 import { BODY_TYPES, bodyOf } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { loadShopCalendar } from "@/modules/platform/calendar";
@@ -133,12 +133,10 @@ async function shared(c: Ctx) {
   const [pt, cal, basis, book, levels, pol] = await Promise.all([loadPartsTask(c.db), loadShopCalendar(c.db), loadBasis(c.db), loadPeopleBasis(c.db), currentLevels(c.db), loadPolicy(c.db)]);
   const s = hmOf(pt.hours.start) ?? 9 * 60;
   const e = hmOf(pt.hours.end) ?? 18 * 60;
-  const bs = hmOf(pt.hours.breakStart);
-  const be = hmOf(pt.hours.breakEnd);
-  const brk = bs != null && be != null && be > bs ? { from: bs, to: be } : null;
-  // 하루 업무 시간(분): 업무 시작~끝에서 휴게를 뺀 값
-  const dayMin = Math.max(60, e - s - (brk ? ov(s, e, brk.from, brk.to) : 0));
-  return { hours: pt.hours, cal, bodyWords: basis.bodyWords, book, levels, minSolo: pol["competency.min_solo_level"], start: s, end: e, brk, dayMin };
+  // 휴게(점심·오전·오후·저녁, 설정 › 작업·검사 기준). 하루 업무 시간(분) = 업무 시작~끝 − 그 안의 휴게
+  const brks = breaksOf(pt.hours);
+  const dayMin = Math.max(60, e - s - brks.reduce((t, b) => t + ov(s, e, b.from, b.to), 0));
+  return { hours: pt.hours, cal, bodyWords: basis.bodyWords, book, levels, minSolo: pol["competency.min_solo_level"], start: s, end: e, brks, dayMin };
 }
 
 const dimValue = (s: Step, d: Dim) =>
@@ -393,7 +391,7 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
       const f = d.span?.from ?? null;
       const t = d.span?.to ?? (f != null ? Math.max(f, ctx.end) : null);
       if (f == null || t == null || t <= f) continue;
-      const brk = ctx.brk ? ov(f, t, ctx.brk.from, ctx.brk.to) : 0;
+      const brk = ctx.brks.reduce((x, b) => x + ov(f, t, b.from, b.to), 0);
       const att = t - f - brk;
       const over = t - f - ov(f, t, ctx.start, ctx.end);
       const o = out.get(d.userId) ?? { att: 0, over: 0, days: 0 };
@@ -463,7 +461,12 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
   procRows.sort((x, y) => (y.util ?? -1) - (x.util ?? -1));
 
   const attAll = ids.reduce((t, u) => t + attOf(u), 0);
-  const workAll = xs.reduce((t, s) => t + s.min, 0);
+  // 사람마다 출근 시간을 넘지 않게(겹쳐 저장된 예전 기록 대비)
+  const workAll = ids.reduce((t, u) => {
+    const raw = [...(workOf.get(u)?.values() ?? [])].reduce((a, v) => a + v, 0);
+    const att = attOf(u);
+    return t + (att > 0 ? Math.min(raw, att) : raw);
+  }, 0) + xs.filter((x) => !x.who).reduce((t, x) => t + x.min, 0);
   const overAll = ids.reduce((t, u) => t + overOf(u), 0);
   const utilAll = attAll > 0 ? (workAll / attAll) * 100 : null;
   const overRate = attAll > 0 && hasPunch ? (overAll / attAll) * 100 : null;
@@ -472,16 +475,33 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
   const backlogDaysAll = attAll > 0 && openDays > 0 ? backlogAll / (attAll / openDays) : null;
   const overallV = staffVerdict({ util: utilAll, waitMed: waitAll == null ? null : waitAll / 60, backlogDays: backlogDaysAll, overtime: overRate });
 
-  // 작업자별 부하
+  // 작업자별 부하. 동시 작업(대표 2026-12-17 "공정·파츠·차량 동시 작업으로 겹치는 시간 고려"): 칸 시간은 끝낼 때 겹친 동안을 나눠 저장하지만,
+  // 그 전 기록·관제 시간은 겹쳐 있을 수 있어 작업 시간이 출근 시간을 넘지 않게 자르고, 겹친 비율(시작~끝 기준)을 같이 보인다
+  const overlapOf = (u: string) => {
+    const iv = xs.filter((x) => x.who === u && x.startedAt).map((x) => [x.startedAt!.getTime(), x.endedAt.getTime()] as const).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
+    const total = iv.reduce((t, [a, b]) => t + (b - a), 0);
+    let union = 0;
+    let cur: [number, number] | null = null;
+    for (const [a, b] of iv) {
+      if (!cur || a > cur[1]) {
+        if (cur) union += cur[1] - cur[0];
+        cur = [a, b];
+      } else cur[1] = Math.max(cur[1], b);
+    }
+    if (cur) union += cur[1] - cur[0];
+    return total > 0 ? (1 - union / total) * 100 : null;
+  };
   const workerRows: Row[] = ids
     .map((u) => {
       const att = attOf(u);
       const w = workOf.get(u);
-      const work = w ? [...w.values()].reduce((t, v) => t + v, 0) : 0;
+      const raw = w ? [...w.values()].reduce((t, v) => t + v, 0) : 0;
+      const work = att > 0 ? Math.min(raw, att) : raw;
       const over = overOf(u);
       const main = w ? [...w.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2).map(([p]) => processLabel(p)).join("·") : "—";
       const util = att > 0 ? (work / att) * 100 : null;
-      return { cells: [names.get(u) ?? "—", H(att), H(work), util == null ? null : round1(util), H(over), att > 0 && hasPunch ? round1((over / att) * 100) : null, main], tone: util != null && util >= R.high ? ("warn" as const) : undefined };
+      const ol = overlapOf(u);
+      return { cells: [names.get(u) ?? "—", H(att), H(work), util == null ? null : round1(util), ol == null ? null : round1(ol), H(over), att > 0 && hasPunch ? round1((over / att) * 100) : null, main], tone: util != null && util >= R.high ? ("warn" as const) : undefined };
     })
     .sort((x, y) => ((y.cells[3] as number) ?? -1) - ((x.cells[3] as number) ?? -1));
 
@@ -667,12 +687,12 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
       key: "workers",
       title: "작업자별 부하",
       help: "rep.t.wtWorkers",
-      cols: [{ label: "작업자" }, { label: "출근", unit: "시간", num: true }, { label: "작업", unit: "시간", num: true }, { label: "가동률", unit: "%", num: true }, { label: "연장", unit: "시간", num: true }, { label: "연장 비율", unit: "%", num: true }, { label: "주로 한 공정" }],
+      cols: [{ label: "작업자" }, { label: "출근", unit: "시간", num: true }, { label: "작업", unit: "시간", num: true }, { label: "가동률", unit: "%", num: true }, { label: "동시 작업", unit: "%", num: true }, { label: "연장", unit: "시간", num: true }, { label: "연장 비율", unit: "%", num: true }, { label: "주로 한 공정" }],
       rows: workerRows,
       empty: "기술자가 없습니다.",
       total: false,
       folded: true,
-      note: "가동률이 한 사람에게만 높으면 인원 추가보다 일 나누기(다른 공정 역량 키우기)가 먼저입니다.",
+      note: "작업 = 그 사람 칸 작업 시간 합(동시에 한 칸은 겹친 동안을 나눠 저장, 출근 시간을 넘지 않게 자름). 동시 작업 = 칸 시작~끝이 서로 겹친 비율(공정·파츠·차량 상관없이). 가동률이 한 사람에게만 높으면 인원 추가보다 일 나누기(다른 공정 역량 키우기)가 먼저입니다.",
     },
   ];
   const notes = [
