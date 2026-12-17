@@ -215,6 +215,11 @@ async function settleSource(db: Db, supplierId: string, ids: string[]): Promise<
   const picked = ids.length ? t.picked : t.open;
   if (!picked.length) return null;
   const total = picked.reduce((a, x) => a + x.amountWon, 0);
+  // 반품(음수 채무)이 낼 돈보다 크면 결의할 돈이 없다(업체에서 돌려받거나 다음 매입 때 함께 뺀다)
+  if (total <= 0) {
+    if (ids.length) throw new ExpenseError("고른 것 중 반품이 더 커서 낼 돈이 없습니다. 다음 매입과 함께 결의하거나 업체에서 돌려받으세요");
+    return null;
+  }
   const supply = picked.reduce((a, x) => a + x.supplyWon, 0);
   const split = splitByShare(
     picked.flatMap((x) => (x.split.length ? x.split : [{ category: x.category, won: x.amountWon }])),

@@ -30,6 +30,7 @@ import { punchTodos } from "@/modules/staff/punch";
 import { supplierBankTodos, supplierTodos } from "@/modules/purchase/supplier";
 import { supplierNtsTodos } from "@/modules/purchase/supplier-nts";
 import { orderTodos } from "@/modules/purchase/order";
+import { returnTodos } from "@/modules/purchase/return";
 import { stockTodos } from "@/modules/purchase/stock";
 import { outsourceTodos } from "@/modules/purchase/outsource";
 import { fixtureTodos } from "@/modules/purchase/fixture";
@@ -688,6 +689,7 @@ export async function myTodos(
     ...(await supplierBankTodos(db, user)),
     ...(await supplierNtsTodos(db, user)),
     ...(await orderTodos(db, user, today)),
+    ...(await returnTodos(db, user, today)),
     ...(await stockTodos(db, user, today, now)),
     ...(await outsourceTodos(db, user, today)),
     ...(await fixtureTodos(db, user, today)),

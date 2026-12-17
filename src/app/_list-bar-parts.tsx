@@ -37,6 +37,9 @@ function DayInput({ name, label, value, onChange }: { name: string; label: strin
         title={`${label}(누르면 달력)`}
         onChange={(e) => onChange(e.currentTarget.value)}
         onClick={(e) => {
+          // 마우스 화면은 앱 달력(_pickers.tsx)이 열린다. 여기서 브라우저 달력까지 열면 달력이 두 개 겹쳐 떴다(대표 2026-12-17 "달력이 이중?").
+          // 손가락 화면(휴대폰·태블릿)은 앱 달력을 쓰지 않으므로 브라우저 달력을 연다.
+          if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
           try {
             e.currentTarget.showPicker?.();
           } catch {}

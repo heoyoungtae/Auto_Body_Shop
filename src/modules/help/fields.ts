@@ -6383,6 +6383,48 @@ export const FIELD_HELP = {
     example: "20261110-41000012-12345678",
   },
   "po.invoiceOn": { label: "발행일", hint: "세금계산서 작성일" },
+  "pr.pick": {
+    label: "돌려보낼 품목",
+    hint: "업체에 돌려보낼 품목을 누릅니다(한 개씩 받은 것)",
+  },
+  "pr.okQty": {
+    label: "돌려보낼 수량",
+    hint: "합격으로 받은 것 중 업체에 돌려보낼 수량",
+    example: "1",
+  },
+  "pr.badQty": {
+    label: "불합격분",
+    hint: "검수 때 불합격으로 적은 것 중 함께 돌려보낼 수량",
+    example: "1",
+  },
+  "pr.reason": {
+    label: "반품 이유",
+    hint: "왜 돌려보내는지(업체에도 그대로 알림)",
+    example: "품번 다름(FL 전용인데 일반형 옴)",
+  },
+  "pr.decideNote": {
+    label: "메모",
+    hint: "되돌릴 때는 이유를 꼭 적습니다",
+    example: "수량 다시 확인",
+  },
+  "pr.via": {
+    label: "돌려보낸 방법",
+    hint: "업체가 가져갔는지, 갖다줬는지, 택배로 보냈는지",
+  },
+  "pr.doneOn": {
+    label: "업체가 받은 날",
+    hint: "업체가 반품을 받았다고 확인한 날",
+  },
+  "pr.supplierRef": {
+    label: "업체 반품 번호",
+    hint: "업체 반품 전표나 마이너스 세금계산서 번호(없으면 비움)",
+    example: "20261218-41000012-00001234",
+  },
+  "pr.cancelReason": {
+    label: "취소 이유",
+    hint: "왜 반품하지 않게 됐는지",
+    example: "업체가 교환품을 보내기로 함",
+  },
   "po.cancelReason": {
     label: "취소 이유",
     hint: "왜 취소하는지",
