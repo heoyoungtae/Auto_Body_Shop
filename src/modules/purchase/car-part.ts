@@ -228,17 +228,34 @@ export async function resolveItem(
   db: Db | Tx,
   actorId: string | null,
   l: { stockItemId?: string | null; name: string; partNo: string | null; partCode: string | null; unitWon: number },
-  ctx: { car: CarInfo | null; position?: string | null; make: boolean },
+  ctx: { car: CarInfo | null; position?: string | null; make: boolean; supplierId?: string | null },
   now = new Date(),
 ): Promise<{ id: string | null; created: boolean }> {
+  const sup = await liveSupplier(db, ctx.supplierId);
   let id = l.stockItemId ? await usable(db, l.stockItemId) : null;
   if (!id) id = await findPart(db, { partNo: l.partNo, name: l.name });
   if (id) {
     if (ctx.car) await addFit(db, id, ctx.car, ctx.position);
+    await fillSupplier(db, id, sup);
     return { id, created: false };
   }
   if (!ctx.make) return { id: null, created: false };
-  return quickPart(db, actorId, { name: l.name, partNo: l.partNo, partCode: l.partCode, unitWon: l.unitWon, car: ctx.car, position: ctx.position }, now);
+  return quickPart(db, actorId, { name: l.name, partNo: l.partNo, partCode: l.partCode, unitWon: l.unitWon, car: ctx.car, position: ctx.position, supplierId: sup }, now);
+}
+
+/** 거래하는 업체면 그 번호, 없거나 거래 멈춘 업체면 null */
+async function liveSupplier(db: Db | Tx, id: string | null | undefined): Promise<string | null> {
+  if (!id) return null;
+  const [sp] = await db.select({ status: supplier.status }).from(supplier).where(eq(supplier.id, id));
+  return sp && sp.status !== "stopped" && sp.status !== "rejected" ? id : null;
+}
+
+/**
+ * 품목의 업체(주 거래 업체)가 비어 있으면 이 발주서·견적의 매입처로 채운다. 이미 있으면 그대로 둔다
+ * (대표 2026-12-17 "수리건에서 온 발주서라면 왜 매입처가 없었냐" — 품목에 잇기·자동 연결로 생긴 품목의 업체 칸이 비던 빈틈)
+ */
+async function fillSupplier(db: Db | Tx, itemId: string, supplierId: string | null) {
+  if (supplierId) await db.update(stockItem).set({ supplierId }).where(and(eq(stockItem.id, itemId), isNull(stockItem.supplierId)));
 }
 
 /** 견적 줄의 손상 부위 이름(앞범퍼 등) */
@@ -268,7 +285,7 @@ export async function linkOrderLines(db: Db | Tx, orderId: string, actorId: stri
   let created = 0;
   for (const l of lines) {
     const e = l.estimateLineId ? est.get(l.estimateLineId) : undefined;
-    const r = await resolveItem(db, actorId, { ...l, stockItemId: e?.stockItemId }, { car, position: e?.position, make: o.kind === "repair" }, now);
+    const r = await resolveItem(db, actorId, { ...l, stockItemId: e?.stockItemId }, { car, position: e?.position, make: o.kind === "repair", supplierId: o.supplierId }, now);
     if (!r.id) continue;
     if (r.created) created++;
     await db.update(purchaseLine).set({ stockItemId: r.id }).where(eq(purchaseLine.id, l.id));
@@ -338,13 +355,16 @@ export async function linkPastLines(db: Db, actor: Actor, lineIds: string[], ite
   if (!rows.length) throw new CarPartError("이미 품목에 이어진 줄입니다");
   return db.transaction(async (tx) => {
     let target = itemId;
+    // 품목의 업체는 이 줄들 가운데 가장 나중 발주서의 매입처(거래하는 업체만)
+    const sup = await liveSupplier(tx, [...rows].reverse().find((r) => r.o.supplierId)?.o.supplierId);
     if (target) {
       const [it] = await tx.select({ id: stockItem.id }).from(stockItem).where(eq(stockItem.id, target));
       if (!it) throw new CarPartError("품목을 찾을 수 없습니다");
     } else {
       const f = rows[0];
-      target = (await quickPart(tx, actor.id, { name: f.l.name, partNo: f.l.partNo, partCode: f.l.partCode, unitWon: f.l.unitWon, car: await carOfRo(tx, f.o.repairOrderId) }, now)).id;
+      target = (await quickPart(tx, actor.id, { name: f.l.name, partNo: f.l.partNo, partCode: f.l.partCode, unitWon: f.l.unitWon, car: await carOfRo(tx, f.o.repairOrderId), supplierId: sup }, now)).id;
     }
+    await fillSupplier(tx, target!, sup);
     let prices = 0;
     for (const { l, o } of rows) {
       await tx.update(purchaseLine).set({ stockItemId: target }).where(eq(purchaseLine.id, l.id));
