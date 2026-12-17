@@ -32,7 +32,7 @@ export function moveCost(before: Book, qty: number, inUnit?: number | null) {
 }
 
 /** branchId: 움직인 지점(없으면 본점). transfer = 지점 사이 이동(회사 전체 재고·장부 금액은 그대로) */
-export type MoveInput = { branchId?: string | null; qty: number; reason: "receive" | "use" | "count" | "discard"; ref?: string | null; repairOrderId?: string | null; lot?: string | null; note?: string | null; by: string; at: Date };
+export type MoveInput = { branchId?: string | null; qty: number; reason: "receive" | "use" | "count" | "discard" | "return"; ref?: string | null; repairOrderId?: string | null; lot?: string | null; note?: string | null; by: string; at: Date };
 
 /**
  * 움직임 기록 + 장부 금액 맞추기. item 은 움직이기 전 장부(수량·금액·최근 매입 단가).

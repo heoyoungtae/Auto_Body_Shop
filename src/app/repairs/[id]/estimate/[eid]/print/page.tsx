@@ -9,10 +9,12 @@ import { requireUser } from "../../../../../_lib/session";
 import { PageTitle } from "../../../../../_ui";
 import { PrintButton } from "./print-button";
 import { listDamage } from "@/modules/repair/service";
+import { subsByDamage } from "@/modules/repair/detach-subs";
 import { carOf } from "@/modules/repair/body-map";
 import { DamageSheet } from "../../../../damage-sheet";
 import { FitPaperBar } from "../../../../../_fit-paper";
 import { loadPolicy } from "@/modules/platform/policy";
+import { ShareButton } from "../../../../../money/accounts/share-paper";
 
 type Snap = { plateNo: string; carName: string; shop: unknown };
 
@@ -38,6 +40,8 @@ export default async function EstimatePrint({ params }: { params: Promise<{ id: 
           actions={
             <>
               {issued && <PrintButton />}
+              {/* 그림으로 공유·복사(휴대폰 공유 창, PC 복사 뒤 Ctrl+V) — 정비명세서와 같은 모양 */}
+              {issued && <ShareButton fileName={`견적서_${e.docNo}_${s.plateNo ?? e.vehicle.plateNo}`} title={`견적서 ${e.docNo}`} />}
             </>
           }
         >
@@ -47,11 +51,11 @@ export default async function EstimatePrint({ params }: { params: Promise<{ id: 
       </div>
       {issued && (
         // 거래명세서 화면처럼(대표 2026-12-05): 메뉴가 보이는 보통 화면에 A4 종이, 위 가운데 화면 폭·한 장 맞춤
-        <>
+        <div id="share-root">
           <FitPaperBar />
           <EstimateSheet e={e} paper nos={Object.fromEntries(e.lines.map((l) => [l.id, lineLabeler(damages)(l)]))} />
-          <DamageSheet damages={damages} car={carOf(e.vehicle)} docNo={e.docNo} plateNo={s.plateNo ?? e.vehicle.plateNo} carName={s.carName ?? ""} kind="estimate" hideDetail={hideDetail} paper />
-        </>
+          <DamageSheet damages={damages} car={carOf(e.vehicle)} docNo={e.docNo} plateNo={s.plateNo ?? e.vehicle.plateNo} carName={s.carName ?? ""} kind="estimate" hideDetail={hideDetail} paper detachSubs={subsByDamage(damages, e.lines)} />
+        </div>
       )}
     </div>
   );

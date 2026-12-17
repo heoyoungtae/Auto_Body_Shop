@@ -1,5 +1,5 @@
 "use client";
-// 사진 크게 보기(공용): 휠·두 손가락 확대, 끌어 옮기기, 더블클릭 2배↔맞춤, 원본 크기, 새 탭, 아래 작은 사진 줄(확대 도구는 그 줄 오른쪽).
+// 사진 크게 보기(공용): 키보드 ← → 앞·다음, 휠·두 손가락 확대, 끌어 옮기기, 더블클릭 2배↔맞춤, 원본 크기, 새 탭, 아래 작은 사진 줄(확대 도구는 그 줄 오른쪽).
 // 업체 주문 결과보고서 창(대표 2026-12-10)과 작업 보드·태블릿·휴대폰 결과보고서 창(대표 2026-12-15 "확대/축소가 안되나?")이 함께 쓴다.
 import { useEffect, useRef, useState } from "react";
 
@@ -10,7 +10,7 @@ const MAX = 8;
 const clamp = (s: number) => Math.min(MAX, Math.max(MIN, s));
 
 /** 사진 크게 보기: 휠·두 손가락 확대, 끌어 옮기기, 더블클릭 2배↔맞춤, 원본 크기, 새 탭, 아래 작은 사진 줄 */
-export function PhotoViewer({ shots, at, go, large = false }: { shots: Shot[]; at: number; go: (i: number) => void; /** 태블릿·휴대폰: 앞·뒤 단추를 크게 */ large?: boolean }) {
+export function PhotoViewer({ shots, at, go, large = false, keys = true }: { shots: Shot[]; at: number; go: (i: number) => void; /** 태블릿·휴대폰: 앞·뒤 단추를 크게 */ large?: boolean; /** 키보드 ← → 로 넘기기(위에 확인 창이 떠 있으면 false) */ keys?: boolean }) {
   const shot = shots[at];
   const box = useRef<HTMLDivElement>(null);
   const img = useRef<HTMLImageElement>(null);
@@ -24,6 +24,21 @@ export function PhotoViewer({ shots, at, go, large = false }: { shots: Shot[]; a
     setZ({ s: 1, x: 0, y: 0 });
     strip.current?.querySelector<HTMLElement>(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [at]);
+  // 키보드 ← → = 앞·다음 사진(대표 2026-12-17). 닫힌 창 안에 그려져 있을 때(보이지 않음)·글 입력 중·동영상 조작 중엔 그대로 둔다
+  useEffect(() => {
+    if (!keys || shots.length < 2) return;
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!box.current?.getClientRects().length) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input,textarea,select,video,[contenteditable='true']")) return;
+      e.preventDefault();
+      go(e.key === "ArrowRight" ? (at + 1) % shots.length : (at - 1 + shots.length) % shots.length);
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [keys, at, shots.length, go]);
   // 휠 확대(브라우저 화면 스크롤을 막아야 해서 passive:false)
   useEffect(() => {
     const el = box.current;

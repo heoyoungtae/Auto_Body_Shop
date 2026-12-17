@@ -107,6 +107,24 @@ export type PoKind = keyof typeof PO_KINDS;
 export const PO_STATUS = { draft: "작성 중", review: "승인 대기", approved: "승인(발주 전)", sent: "발주함", partial: "일부 입고", received: "입고 끝", cancelled: "취소" } as const;
 export type PoStatus = keyof typeof PO_STATUS;
 export const PO_TONE: Record<PoStatus, "neutral" | "ok" | "warn" | "danger" | "accent"> = { draft: "neutral", review: "warn", approved: "accent", sent: "accent", partial: "warn", received: "ok", cancelled: "neutral" };
+/** 반품 전표(대표 2026-12-17): 작성 → 승인(발주와 같은 전결) → 업체에 보냄 → 업체 확인 */
+export const RETURN_STATUS = { draft: "작성 중", review: "승인 대기", approved: "승인(보내기 전)", sent: "업체에 보냄", done: "반품 끝", cancelled: "취소" } as const;
+export type ReturnStatus = keyof typeof RETURN_STATUS;
+export const RETURN_TONE: Record<ReturnStatus, "neutral" | "ok" | "warn" | "danger" | "accent"> = { draft: "neutral", review: "warn", approved: "accent", sent: "accent", done: "ok", cancelled: "neutral" };
+export const RETURN_VIA = { pickup: "업체가 가져감", deliver: "갖다줌", courier: "택배" } as const;
+export type ReturnVia = keyof typeof RETURN_VIA;
+export const isReturnVia = (s: string): s is ReturnVia => s in RETURN_VIA;
+
+/**
+ * 발주 줄마다 아직 돌려보낼 수 있는 수량. ok = 합격으로 받은 것 중, bad = 검수 불합격분 중.
+ * 취소하지 않은 반품 전표에 이미 담은 수량은 뺀다
+ */
+export function returnable(lines: { id: string; receivedQty: number; rejectedQty: number }[], returns: { status: string; lines: { poLineId: string; qty: number; bad: boolean }[] }[]) {
+  const live = returns.filter((r) => r.status !== "cancelled");
+  const took = (id: string, bad: boolean) => live.reduce((a, r) => a + r.lines.filter((x) => x.poLineId === id && x.bad === bad).reduce((b, x) => b + x.qty, 0), 0);
+  return new Map(lines.map((l) => [l.id, { ok: Math.max(0, l.receivedQty - took(l.id, false)), bad: Math.max(0, l.rejectedQty - took(l.id, true)), okTook: took(l.id, false), badTook: took(l.id, true) }]));
+}
+
 export const SENT_VIA = { phone: "전화", message: "문자·메신저", email: "메일", fax: "팩스", visit: "방문" } as const;
 export type SentVia = keyof typeof SENT_VIA;
 export const isSentVia = (s: string): s is SentVia => s in SENT_VIA;
@@ -164,7 +182,7 @@ export const STOCK_KINDS = { paint: "도료(퍼티·경화제 포함)", consumab
 export type StockKind = keyof typeof STOCK_KINDS;
 export const isStockKind = (s: string): s is StockKind => s in STOCK_KINDS;
 export const STOCK_UNITS = ["개", "통", "캔", "L", "kg", "롤", "장", "박스", "세트", "벌"] as const;
-export const MOVE_REASON = { receive: "입고", use: "사용", count: "실사 조정", discard: "폐기(유효기간)", transfer: "지점 이동" } as const;
+export const MOVE_REASON = { receive: "입고", use: "사용", count: "실사 조정", discard: "폐기(유효기간)", transfer: "지점 이동", return: "반품" } as const;
 export const COUNT_KINDS = { monthly: "월말 실사(도료·고가 소모품)", quarterly: "분기 말 전체 실사" } as const;
 export type CountKind = keyof typeof COUNT_KINDS;
 

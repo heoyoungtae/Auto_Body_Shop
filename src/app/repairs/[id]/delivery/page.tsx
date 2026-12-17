@@ -104,6 +104,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
     <div>
       <PageTitle
         help="repairs.delivery" std="F-05-02 출고"
+        crumbs={[{ label: `수리 건 ${r.docNo}`, href: `/repairs/${id}` }]}
         sub={
           <>
             <Link href={`/repairs/${id}`} className="text-[var(--accent)]">

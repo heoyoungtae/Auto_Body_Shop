@@ -12,11 +12,11 @@
 // 월 마감(money/close)과 같은 날짜 기준을 쓴다.
 import { and, eq, lte } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { acctOpening, fundSlip, insuranceClaim, outsourceJob, payment, payrollRun, purchaseOrder, repairOrder, repairStatement, stockItem, stockMove } from "@/db/schema";
+import { acctOpening, fundSlip, insuranceClaim, outsourceJob, payment, payrollRun, purchaseOrder, purchaseReturn, repairOrder, repairStatement, stockItem, stockMove } from "@/db/schema";
 import { depreciationByMonth } from "@/modules/asset/service";
 import { listExpenses } from "@/modules/money/expense";
 import { listPayables, prepayReceipts, syncPayables } from "@/modules/money/payable";
-import { cardDueOn, noVatCredit, splitByShare } from "@/modules/money/rules";
+import { cardDueOn, noVatCredit, payableHref, payableWhat, splitByShare } from "@/modules/money/rules";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { itemExpCategory, VAT } from "@/modules/purchase/rules";
@@ -120,16 +120,17 @@ export async function buildJournal(db: Db, to: string, now = new Date()): Promis
   // 외상 매입의 지점: 발주서의 지점, 외주는 그 수리 건의 지점
   const poB = new Map((await db.select({ id: purchaseOrder.id, b: purchaseOrder.branchId }).from(purchaseOrder)).map((r) => [r.id, r.b]));
   const osB = new Map((await db.select({ id: outsourceJob.id, b: repairOrder.branchId }).from(outsourceJob).innerJoin(repairOrder, eq(repairOrder.id, outsourceJob.repairOrderId))).map((r) => [r.id, r.b]));
-  const srcB = (kind: string, id: string | null) => (id ? (kind === "po" ? poB.get(id) : osB.get(id)) : undefined);
+  const rtB = new Map((await db.select({ id: purchaseReturn.id, b: purchaseReturn.branchId }).from(purchaseReturn)).map((r) => [r.id, r.b]));
+  const srcB = (kind: string, id: string | null) => (id ? (kind === "po" ? poB.get(id) : kind === "return" ? rtB.get(id) : osB.get(id)) : undefined);
   for (const x of pays2) {
     const b = srcB(x.sourceKind, x.sourceId);
-    const href = x.sourceKind === "po" ? `/purchases/${x.sourceId}` : `/outsource/${x.sourceId}`;
+    const href = payableHref(x);
     const liab = x.kind === "trade" ? "251" : "253";
     if (x.kind === "prepay") {
       if (x.status === "paid" && x.paidOn) push({ b, on: x.paidOn, src: "prepay", no: x.settleNo ?? x.sourceNo, memo: `${x.payeeName} 선입금(${x.sourceNo})`, href, lines: [dr("131", x.amountWon), cr("103", x.amountWon)] });
       continue;
     }
-    push({ b, on: x.accruedOn, src: "payable", no: x.sourceNo, memo: `${x.payeeName} 입고${x.invoiceNo ? ` · 계산서 ${x.invoiceNo}` : ""}`, href, lines: [...costLines(x.split, x.category, x.supplyWon), dr("135", x.vatWon), cr(liab, x.amountWon)] });
+    push({ b, on: x.accruedOn, src: "payable", no: x.sourceNo, memo: `${x.payeeName} ${payableWhat(x)}${x.invoiceNo ? ` · 계산서 ${x.invoiceNo}` : ""}`, href, lines: [...costLines(x.split, x.category, x.supplyWon), dr("135", x.vatWon), cr(liab, x.amountWon)] });
     if (x.status === "paid" && x.paidOn) push({ b, on: x.paidOn, src: "settle", no: x.settleNo ?? x.sourceNo, memo: `${x.payeeName} 외상 지급(${x.sourceNo})`, href: "/money/payables", lines: [dr(liab, x.amountWon), cr("103", x.amountWon)], ...(isInvest(x.split, x.category) ? { cf: "investing" as const, tag: "설비·공구 산 돈" } : {}) });
   }
   for (const r of await prepayReceipts(db)) {
@@ -176,6 +177,8 @@ export async function buildJournal(db: Db, to: string, now = new Date()): Promis
     const base = { b: m.branchId, on, src: "stock" as const, no: m.ref ?? "재고", href: `/stock/${m.itemId}` };
     if (m.reason === "receive") push({ ...base, memo: `${name} 입고 → 재고`, lines: [dr("153", w), cr(cat, w)] });
     else if (m.reason === "use") push({ ...base, memo: `${name} 사용`, lines: [dr(cat, -w), cr("153", -w)] });
+    // 반품: 재고에서 나가 매입 계정으로 돌아간다(반품 채무 음수 줄이 그 계정을 줄인다)
+    else if (m.reason === "return") push({ ...base, memo: `${name} 반품`, lines: [dr(cat, -w), cr("153", -w)] });
     else if (m.reason === "count" && (m.note ?? "").startsWith("처음 등록")) push({ ...base, memo: `${name} 처음 등록(개업 전 재고)`, lines: [dr("153", w), cr("331", w)] });
     else push({ ...base, memo: `${name} ${m.reason === "discard" ? "폐기" : "실사 조정"}`, lines: [dr("545", -w), cr("153", -w)] });
   }

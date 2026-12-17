@@ -17,6 +17,7 @@ import { partsIn } from "./damage-text";
 import { partsInLine } from "./line-damage";
 import { loadSubParts, saveSubParts, subPartsOf, SUB_PART_MAX, type SubPartExtras } from "./sub-parts";
 import { josa } from "@/modules/platform/josa";
+import { loadAliases, saveAliases } from "./sub-names";
 
 const KEY = "body.new_parts";
 export const NEW_PART_MAX = 40;
@@ -126,7 +127,8 @@ export const isSettleAction = (s: string): s is SettleAction => (ACTIONS as stri
 /**
  * 정리(공장장·대표).
  * promote: 그 부위 세부 부위 목록에 올린다(다음부터 진단 '세부 부위' 목록에 나옴, 기록은 그대로)
- * merge: 같은 부위의 있는 이름으로 합친다(그 이름을 적은 진단 줄의 세부 부위를 바꿈. 견적 줄 이름·금액은 그대로)
+ * merge: 같은 부위의 있는 이름으로 합친다(그 이름을 적은 진단 줄의 세부 부위를 바꿈. 견적 줄 이름·금액은 그대로).
+ *        다른 말 표(이 부위만)에도 넣어 다음부터 같은 이름이 표준 이름으로 바뀐다(테크베이 글은 바로, 직원이 친 것은 알림)
  * keep: 적용 그만하기(정리 목록에서 뺀다. 진단·견적 기록은 그대로. 같은 이름을 또 적어도 다시 나오지 않음)
  * restore: 적용 그만한 이름 되살리기('새로 적은 부위' 목록으로 돌아감)
  */
@@ -155,8 +157,12 @@ export async function settleNewPart(db: Db, actor: { id: string; roles: readonly
     const hit = rows.filter((r) => squash(r.name ?? "") === squash(name));
     for (const r of hit) await db.update(roDamage).set({ subPart: target, updatedAt: new Date() }).where(eq(roDamage.id, r.id));
     await saveState(db, actor.id, { requested: st.requested.filter((x) => x !== k), kept: st.kept });
+    // 다음부터 같은 이름을 적으면 표준 이름으로 바꾸게 '다른 말 → 표준 말' 표(이 부위만)에 넣는다(대표 2026-12-17)
+    const al = await loadAliases(db);
+    const names = [...al.names.filter((r) => !(r.part === part && squash(r.from) === squash(name))), { part, from: name, to: target }];
+    await saveAliases(db, actor, { ...al, names });
     await writeAudit(db, { actorId: actor.id, action: "repair.new_part_merge", entityType: "app_config", entityId: KEY, before: { name, count: hit.length }, after: { name: target } });
-    return `${label} ${hit.length}건을 ${partName(part, target)}${josa(partName(part, target), "으로")} 합쳤습니다. 견적 줄 이름·금액은 그대로입니다`;
+    return `${label} ${hit.length}건을 ${partName(part, target)}${josa(partName(part, target), "으로")} 합쳤습니다. 다음부터 '${name}'${josa(name, "을")} 적으면 '${target}'${josa(target, "으로")} 바꾸라고 알립니다(다른 말 표에 넣음). 견적 줄 이름·금액은 그대로입니다`;
   }
   if (input.action === "restore") {
     if (st.kept.includes(k)) await saveState(db, actor.id, { requested: st.requested, kept: st.kept.filter((x) => x !== k) });

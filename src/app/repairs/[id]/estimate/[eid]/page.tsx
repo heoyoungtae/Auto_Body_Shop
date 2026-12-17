@@ -38,6 +38,10 @@ import { listDamage, listDamagePhotos } from "@/modules/repair/service";
 import { EstimateMap } from "../../../estimate-map";
 import { PartPicker } from "../../../part-picker";
 import { carOf } from "@/modules/repair/body-map";
+import { loadSubParts, subPartsOf } from "@/modules/repair/sub-parts";
+import { loadAliases } from "@/modules/repair/sub-names";
+import type { Aliases } from "@/modules/repair/sub-alias";
+import { AliasHint } from "../../../alias-hint";
 import {
   ESTIMATE_KIND,
   ESTIMATE_STATUS_LABEL,
@@ -790,12 +794,14 @@ function LineFields({
   part,
   damages,
   newPart = false,
+  aliases,
 }: {
   l?: Line;
   kind: string;
   pick: Pick;
   part: PartCtx;
   damages: Dmg[];
+  /** 다른 말 → 표준 말 표: 줄 이름 칸 아래에 표준 낱말로 바꾸기(대표 2026-12-17) */ aliases: Aliases;
   /** 임시 부위 넣기: 번호는 새로 만들고, 줄 이름은 비우면 부위 이름 + 구분 */ newPart?: boolean;
 }) {
   return (
@@ -841,6 +847,7 @@ function LineFields({
             : {})}
           defaultValue={l?.name ?? ""}
         />
+        <AliasHint field="name" mode="text" aliases={aliases} />
       </div>
       {!newPart && (
         <SelectField
@@ -938,9 +945,11 @@ export default async function EstimatePage({
     : [];
   const e = await getEstimate(db, eid);
   const shop = await branchShopInfo(db, e.ro.branchId);
-  const [damages, damagePhotos] = await Promise.all([
+  const [damages, damagePhotos, aliases, subExtras] = await Promise.all([
     listDamage(db, e.repairOrderId),
     listDamagePhotos(db, e.repairOrderId),
+    loadAliases(db),
+    loadSubParts(db),
   ]);
   const canWrite = can(user, "estimate.write");
   const draft = e.status === "draft" && canWrite;
@@ -1149,6 +1158,7 @@ export default async function EstimatePage({
       <PageTitle
         help="repairs.estimate"
         std="F-03-02 · 별지 제89호의3"
+        crumbs={[{ label: `수리 건 ${e.ro.docNo}`, href: `/repairs/${roId}` }]}
         sub={
           <>
             {e.rev}차 견적 · 작성 {e.writer ?? "—"} ·{" "}
@@ -1698,6 +1708,7 @@ export default async function EstimatePage({
                                   pick={pick}
                                   part={partCtx}
                                   damages={damages}
+                                  aliases={aliases}
                                 />
                                 <SubmitButton>이 항목 저장</SubmitButton>
                               </AssistForm>
@@ -1960,6 +1971,14 @@ export default async function EstimatePage({
                 >
                   <Hidden roId={roId} id={eid} intent="newPart" />
                   <TextField help="est.newPartName" name="newName" required />
+                  <AliasHint
+                    field="newName"
+                    mode="sub"
+                    aliases={aliases}
+                    subs={Object.fromEntries(
+                      BODY_PARTS.map((b) => [b.id, subPartsOf(subExtras, b.id)]),
+                    )}
+                  />
                   <PartPicker
                     noSub
                     car={carOf(e.vehicle)}
@@ -1970,6 +1989,7 @@ export default async function EstimatePage({
                     pick={pick}
                     part={partCtx}
                     damages={damages}
+                    aliases={aliases}
                     newPart
                   />
                   <CheckGroup
@@ -2003,6 +2023,7 @@ export default async function EstimatePage({
                     pick={pick}
                     part={partCtx}
                     damages={damages}
+                    aliases={aliases}
                   />
                   <SubmitButton>넣기</SubmitButton>
                 </AssistForm>

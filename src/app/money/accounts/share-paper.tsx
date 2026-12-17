@@ -88,13 +88,21 @@ function phoneShare() {
 
 type Step = { kind: "idle" } | { kind: "busy"; text: string } | { kind: "ask"; text: string } | { kind: "pages"; cs: HTMLCanvasElement[]; i: number } | { kind: "msg"; text: string; bad?: boolean };
 
-export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" }: { kind: "trade" | "bill"; /** '보냈음' 때 업체에 줌을 적을 문서들 */ ids: string[]; /** 그림 파일 이름(확장자 빼고) */ fileName: string; /** 공유 창 제목 */ title: string; rootId?: string }) {
+export function ShareButton({ kind, ids = [], fileName, title, rootId = "share-root" }: { /** 없으면(견적서·정비명세서) '보냈나요?'를 묻지 않고 알림만 */ kind?: "trade" | "bill"; /** '보냈음' 때 업체에 줌을 적을 문서들 */ ids?: string[]; /** 그림 파일 이름(확장자 빼고) */ fileName: string; /** 공유 창 제목 */ title: string; rootId?: string }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [phone, setPhone] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => setPhone(phoneShare()), []);
+  // 끝 알림은 잠깐 보이고 사라진다(잘못된 것은 남김)
+  useEffect(() => {
+    if (step.kind !== "msg" || step.bad) return;
+    const t = setTimeout(() => setStep({ kind: "idle" }), 5000);
+    return () => clearTimeout(t);
+  }, [step]);
   const root = () => document.getElementById(rootId);
+  // 업체에 줌을 적지 않는 종이(견적서·정비명세서)는 묻지 않고 끝 알림만
+  const done = (text: string) => setStep(kind ? { kind: "ask", text } : { kind: "msg", text });
   const fail = (e: unknown) => setStep({ kind: "msg", text: e instanceof Error ? e.message : "그림을 만들지 못했습니다", bad: true });
 
   const main = async () => {
@@ -111,7 +119,7 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
           if (e instanceof DOMException && e.name === "AbortError") return setStep({ kind: "idle" });
           throw e;
         }
-        setStep({ kind: "ask", text: `${files.length}쪽을 공유 창으로 넘겼습니다` });
+        done(`${files.length}쪽을 공유 창으로 넘겼습니다`);
       } catch (e) {
         fail(e);
       }
@@ -126,13 +134,13 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
         return blobOf(stitch(cs));
       });
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-      setStep({ kind: "ask", text: `${n > 1 ? `${n}쪽을 한 장으로 ` : ""}복사했습니다 — 카카오톡 단톡방에서 Ctrl+V` });
+      done(`${n > 1 ? `${n}쪽을 한 장으로 ` : ""}복사했습니다 — 카카오톡 ${kind ? "단톡방" : "대화창"}에서 Ctrl+V`);
     } catch {
       // 복사가 막힌 브라우저: 내려받기로
       try {
         const cs = await drawAll(root());
         download(await blobOf(stitch(cs)), `${fileName}.png`);
-        setStep({ kind: "ask", text: "복사가 안 되는 브라우저라 그림을 내려받았습니다 — 카카오톡 창에 끌어 놓으세요" });
+        done("복사가 안 되는 브라우저라 그림을 내려받았습니다 — 카카오톡 창에 끌어 놓으세요");
       } catch (e) {
         fail(e);
       }
@@ -153,7 +161,7 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blobOf(cs[i]) })]);
       if (i + 1 < cs.length) setStep({ kind: "pages", cs, i: i + 1 });
-      else setStep({ kind: "ask", text: `${cs.length}쪽을 모두 복사했습니다` });
+      else done(`${cs.length}쪽을 모두 복사했습니다`);
     } catch (e) {
       fail(e);
     }
@@ -164,13 +172,13 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
     try {
       const cs = await drawAll(root());
       for (let i = 0; i < cs.length; i++) download(await blobOf(cs[i]), `${fileName}${cs.length > 1 ? `_${i + 1}` : ""}.png`);
-      setStep({ kind: "ask", text: `그림 ${cs.length}개를 내려받았습니다 — 카카오톡 창에 끌어 놓으세요` });
+      done(`그림 ${cs.length}개를 내려받았습니다 — 카카오톡 창에 끌어 놓으세요`);
     } catch (e) {
       fail(e);
     }
   };
   const answer = async (sent: boolean) => {
-    if (!sent) return setStep({ kind: "idle" });
+    if (!sent || !kind) return setStep({ kind: "idle" });
     const r = await shareSentAction(kind, ids);
     setStep({ kind: "msg", text: r.message, bad: !r.ok });
     if (r.ok) router.refresh();
@@ -185,14 +193,14 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
   return (
     <span className="relative inline-flex flex-wrap items-center gap-2">
       <span className="inline-flex">
-        <button type="button" onClick={main} disabled={step.kind === "busy"} title={phone ? "공유(카카오톡 등)" : "그림 복사(카카오톡에서 Ctrl+V)"} aria-label="공유" className="inline-flex h-11 items-center justify-center rounded-l-md bg-[var(--accent)] px-3 text-[var(--accent-fg)] shadow-[var(--shadow)] hover:brightness-110 disabled:opacity-50">
+        <button type="button" onClick={main} disabled={step.kind === "busy"} title={phone ? "공유(카카오톡·문자 등)" : "그림 복사(카카오톡에서 Ctrl+V)"} aria-label="공유" className="inline-flex h-11 items-center justify-center rounded-l-md bg-[var(--accent)] px-3 text-[var(--accent-fg)] shadow-[var(--shadow)] hover:brightness-110 disabled:opacity-50">
           {icon}
         </button>
         <details ref={menu} className="relative">
           <summary aria-label="다른 방법" title="다른 방법" className="inline-flex h-11 cursor-pointer list-none items-center rounded-r-md border-l border-[var(--accent-fg)]/30 bg-[var(--accent)] px-1.5 text-xs text-[var(--accent-fg)] [&::-webkit-details-marker]:hidden">
             ▾
           </summary>
-          <div className="absolute left-0 z-30 mt-1 w-48 rounded-md border border-[var(--line)] bg-[var(--surface)] p-1 text-sm shadow-lg">
+          <div className="absolute right-0 z-30 mt-1 w-48 rounded-md border border-[var(--line)] bg-[var(--surface)] p-1 text-sm shadow-lg">
             <button type="button" onClick={perPage} className="block w-full rounded px-2 py-2 text-left hover:bg-[var(--surface-2)]">
               쪽마다 따로 복사
             </button>
@@ -202,28 +210,40 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
           </div>
         </details>
       </span>
-      {step.kind === "busy" && <span className="text-sm text-[var(--muted)]">{step.text}</span>}
-      {step.kind === "pages" && (
-        <span className="inline-flex items-center gap-2 text-sm">
-          {step.i > 0 && <span className="text-[var(--muted)]">{step.i}쪽 복사함 · 붙여 넣은 뒤</span>}
-          <button type="button" onClick={() => copyPage(step.cs, step.i)} className="rounded-md border border-[var(--line-strong)] px-2 py-1">
-            {step.i === 0 ? "1쪽 복사" : `다음 쪽 복사 (${step.i + 1}/${step.cs.length})`}
-          </button>
-        </span>
+      {/* 안내 글은 단추 아래 작은 상자(대표 2026-12-17 "화면 벗어남"): 단추 옆 한 줄로 길게 밀려 화면 밖으로 나가지 않게 */}
+      {step.kind !== "idle" && (
+        <div role="status" className="absolute right-0 top-full z-30 mt-1 w-max max-w-[min(20rem,calc(100vw-1.5rem))] rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-sm leading-snug whitespace-normal shadow-lg">
+        {step.kind === "busy" && <span className="text-[var(--muted)]">{step.text}</span>}
+        {step.kind === "pages" && (
+          <span className="flex flex-wrap items-center gap-2">
+            {step.i > 0 && <span className="text-[var(--muted)]">{step.i}쪽 복사함 · 붙여 넣은 뒤</span>}
+            <button type="button" onClick={() => copyPage(step.cs, step.i)} className="rounded-md border border-[var(--line-strong)] px-2 py-1">
+              {step.i === 0 ? "1쪽 복사" : `다음 쪽 복사 (${step.i + 1}/${step.cs.length})`}
+            </button>
+          </span>
+        )}
+        {step.kind === "ask" && (
+          <span className="flex flex-wrap items-center gap-1.5 text-[var(--warn)]">
+            <span>{step.text}</span>
+            <span className="font-semibold">· 단톡방에 보냈나요?</span>
+            <button type="button" onClick={() => answer(true)} className="rounded bg-[var(--accent)] px-2 py-0.5 text-[var(--accent-fg)]">
+              보냈음
+            </button>
+            <button type="button" onClick={() => answer(false)} className="rounded border border-[var(--line-strong)] px-2 py-0.5 text-[var(--fg)]">
+              안 보냄
+            </button>
+          </span>
+        )}
+        {step.kind === "msg" && (
+          <span className={`flex items-start gap-2 ${step.bad ? "text-[var(--danger)]" : "text-[var(--ok)]"}`}>
+            <span>{step.text}</span>
+            <button type="button" onClick={() => setStep({ kind: "idle" })} aria-label="닫기" className="text-[var(--muted)] hover:text-[var(--fg)]">
+              ✕
+            </button>
+          </span>
+        )}
+        </div>
       )}
-      {step.kind === "ask" && (
-        <span className="inline-flex flex-wrap items-center gap-1.5 rounded-md bg-[var(--warn-soft)] px-2 py-1 text-sm text-[var(--warn)]">
-          <span>{step.text}</span>
-          <span className="font-semibold">· 단톡방에 보냈나요?</span>
-          <button type="button" onClick={() => answer(true)} className="rounded bg-[var(--accent)] px-2 py-0.5 text-[var(--accent-fg)]">
-            보냈음
-          </button>
-          <button type="button" onClick={() => answer(false)} className="rounded border border-[var(--line-strong)] px-2 py-0.5 text-[var(--fg)]">
-            안 보냄
-          </button>
-        </span>
-      )}
-      {step.kind === "msg" && <span className={`text-sm ${step.bad ? "text-[var(--danger)]" : "text-[var(--ok)]"}`}>{step.text}</span>}
     </span>
   );
 }

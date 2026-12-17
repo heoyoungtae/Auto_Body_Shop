@@ -4,7 +4,8 @@ import { runList, type Q } from "@/modules/listq/core";
 import { ordersList } from "@/modules/listq/defs/purchase";
 import { can } from "@/modules/auth/permissions";
 import { listOrders, type OrderFilter } from "@/modules/purchase/order";
-import { PO_KINDS, PO_STATUS, PO_TONE, type PoKind, type PoStatus } from "@/modules/purchase/rules";
+import { listReturns } from "@/modules/purchase/return";
+import { PO_KINDS, PO_STATUS, PO_TONE, RETURN_STATUS, RETURN_TONE, type PoKind, type PoStatus, type ReturnStatus } from "@/modules/purchase/rules";
 import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { requireUser } from "../_lib/session";
 import { ListBar, ListPager } from "../_list-bar";
@@ -36,6 +37,8 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   const lr = await runList(db, ordersList, user, q);
   const rows = lr.rows;
   const today = seoulDate();
+  // 반품 전표(대표 2026-12-17): 끝나지 않은 것과 최근 30일 것
+  const rets = (await listReturns(db, 100)).filter((x) => !["done", "cancelled"].includes(x.r.status) || seoulDate(x.r.updatedAt) >= seoulDate(new Date(Date.now() - 30 * 86400_000)));
   return (
     <>
       <PageTitle
@@ -119,6 +122,52 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         )}
         <ListPager r={lr} />
       </Card>
+      {rets.length > 0 && (
+        <div className="mt-4">
+          <Card title={`반품 전표 ${rets.length}건`} help={{ kind: "panel", id: "pr.list" }}>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm whitespace-nowrap">
+                <thead className="text-left text-xs text-[var(--muted)]">
+                  <tr>
+                    <th className="py-1.5 pr-2">작성일</th>
+                    <th className="pr-2">번호</th>
+                    <th className="pr-2">매입처</th>
+                    <th className="pr-2">발주서</th>
+                    <th className="pr-2">수리 건</th>
+                    <th className="pr-2 text-right">돌려받을 돈</th>
+                    <th className="w-full pr-2">이유</th>
+                    <th>상태</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--line)]">
+                  {rets.map(({ r, poNo, supplierName, plateNo }) => (
+                    <tr key={r.id}>
+                      <td className="py-2 pr-2 text-xs text-[var(--muted)]">{dayTime(r.createdAt)}</td>
+                      <td className="pr-2 font-mono text-xs">
+                        <Link href={`/purchases/returns/${r.id}`} className="text-[var(--accent)]">
+                          {r.docNo}
+                        </Link>
+                      </td>
+                      <td className="pr-2">{supplierName ?? "-"}</td>
+                      <td className="pr-2 font-mono text-xs">
+                        <Link href={`/purchases/${r.orderId}`} className="text-[var(--accent)]">
+                          {poNo}
+                        </Link>
+                      </td>
+                      <td className="pr-2 text-xs">{plateNo ?? "-"}</td>
+                      <td className="pr-2 text-right tabular-nums">{r.totalWon.toLocaleString("ko-KR")}</td>
+                      <td className="max-w-0 truncate pr-2 text-xs">{r.reason}</td>
+                      <td>
+                        <Badge tone={RETURN_TONE[r.status as ReturnStatus]}>{RETURN_STATUS[r.status as ReturnStatus]}</Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+      )}
     </>
   );
 }

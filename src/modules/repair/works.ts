@@ -73,6 +73,17 @@ export function workOfLine(l: { category: string; laborCode: string | null; name
   if (l.category === "spot") return "spot";
   return null;
 }
+/** 교환 탈부착 줄(공임 코드 RR-) */
+export const isReplaceDetach = (l: { laborCode: string | null }) => /^RR-/.test(l.laborCode ?? "");
+/**
+ * 부품 줄이 없는 번호의 교환 탈부착 줄 이름: '탈부착(교환)' → '탈부착·재조립'(대표 2026-12-17 "부품이 안 들어갔는데 (교환)이 왜 붙었지?").
+ * 고칠 것이 없으면 null. 공임 코드·금액은 그대로 둔다(금액은 견적에서 사람이 정한다)
+ */
+export function unreplacedDetachName(name: string): string | null {
+  if (!/\(교환\)/.test(name)) return null;
+  const n = name.replace(/탈부착\s*\(교환\)/g, "탈부착·재조립").replace(/\s*\(교환\)/g, "").trim();
+  return n && n !== name ? n : null;
+}
 /** 부품 줄 이름에 이 낱말이 있으면 판 교환이 아니다(설정 › 견적 기준 › 계산 비율·작은 부품 '판 교환 아닌 부품'). 띄어쓰기는 보지 않는다 */
 export const isBitPart = (name: string | null | undefined, words: readonly string[]) => {
   const t = (name ?? "").replace(/\s+/g, "");
@@ -84,9 +95,11 @@ export const isBitPart = (name: string | null | undefined, words: readonly strin
  * (대표 2026-12-15 05노5249 카니발: 앞범퍼 브라켓만 교환인데 앞범퍼 교환으로 찍힘). 그 부품을 갈려고 떼는 일은 탈부착 줄이 따로 맡는다
  */
 export function worksOfLines(lines: { category: string; laborCode: string | null; name?: string | null }[], opt: { bitWords?: readonly string[]; panel?: boolean } = {}): Work[] | null {
+  // 부품 줄이 없는 번호의 교환 탈부착(RR-)은 교환에 딸린 일이 아니라 그냥 탈부착이다(대표 2026-12-17 부품 줄을 지운 사이드미러)
+  const noPart = !lines.some((l) => l.category === "part");
   const ws = lines
     .map((l) => {
-      const w = workOfLine(l);
+      const w = noPart && isReplaceDetach(l) ? "detach" : workOfLine(l);
       return w === "replace" && opt.panel && opt.bitWords?.length && isBitPart(l.name, opt.bitWords) ? null : w;
     })
     .filter((w): w is Work => !!w);

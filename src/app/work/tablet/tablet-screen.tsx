@@ -722,7 +722,7 @@ export function TabletScreen(p: {
           // 태블릿도 같은 두 단추(태블릿 시안, 대표 2026-12-12)
           const who = take.cell.who ?? "다른 작업자";
           const title = `${who}님이 작업 중입니다`;
-          const info = [take.cell.mins != null ? `걸린 시간 ${clockText(take.cell.mins)}` : "", take.cell.place ?? ""].filter(Boolean).join(" · ");
+          const info = [take.cell.mins != null ? `작업 시간 ${clockText(take.cell.mins)}` : "", take.cell.place ?? ""].filter(Boolean).join(" · ");
           const off = !!take.only;
           // 이어서 작업 = 내가 그 작업을 함 → 설정 허락 + 역량. 대신 끝냄 = 역량과 상관없이, 대표는 늘(대표 2026-12-14)
           const c = take.cell;

@@ -1,14 +1,16 @@
 "use client";
 // 진단 줄의 부위 고르기: 차 그림에서 부위를 누르면 부위·면·칸이 정해지고, 같은 부위를 다시 누르면 칸을 더하거나 뺀다.
 // 값은 숨은 칸 part·view·cells 로 보낸다. 세부 부위(범퍼 커버·하단 스포일러 등)는 목록에서 고르거나 직접 적는다.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { type CarLook, partsOf, CELLS, cellLabel, cellsLabel, parseCells, partLabel, SUB_PARTS, VIEW_LABEL, viewsOf, isView, type View } from "@/modules/repair/body-map";
 import { Shell, TextField } from "../_input";
 import { CarMap, type MapFill } from "./car-map";
+import { AliasHint } from "./alias-hint";
+import type { Aliases } from "@/modules/repair/sub-alias";
 
 type Pick = { part: string; view: View | null; cells: number[] };
 
-export function PartPicker({ initial, subPart, others = [], from, extra = {}, car, noSub = false }: { /** 세부 부위 칸을 그리지 않음(견적 임시 부위는 이름 칸을 따로 둔다) */ noSub?: boolean; initial?: Pick; subPart?: string | null; others?: MapFill[]; from?: string; /** 설정에서 더한 세부 부위 */ extra?: Record<string, string[]>; car?: CarLook }) {
+export function PartPicker({ initial, subPart, others = [], from, extra = {}, car, noSub = false, aliases }: { /** 다른 말 → 표준 말 표: 세부 부위 칸 아래에 표준 이름 바꾸기 */ aliases?: Aliases; /** 세부 부위 칸을 그리지 않음(견적 임시 부위는 이름 칸을 따로 둔다) */ noSub?: boolean; initial?: Pick; subPart?: string | null; others?: MapFill[]; from?: string; /** 설정에서 더한 세부 부위 */ extra?: Record<string, string[]>; car?: CarLook }) {
   const [p, setP] = useState<Pick>(initial ?? { part: "", view: null, cells: [] });
   const box = useRef<HTMLDivElement>(null);
   const id = `pp-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -39,6 +41,7 @@ export function PartPicker({ initial, subPart, others = [], from, extra = {}, ca
     set({ ...p, cells });
   };
   // 기본 목록이 늘어 설정에서 이미 더해 둔 이름과 겹치면 한 번만(빈칸 무시)
+  const allSubs = useMemo(() => Object.fromEntries([...new Set([...Object.keys(SUB_PARTS), ...Object.keys(extra)])].map((k) => [k, [...(SUB_PARTS[k] ?? []), ...(extra[k] ?? [])]])), [extra]);
   const subs = [...(SUB_PARTS[p.part] ?? []), ...(extra[p.part] ?? [])].filter((s, i, all) => all.findIndex((x) => x.replace(/\s/g, "") === s.replace(/\s/g, "")) === i);
 
   return (
@@ -106,6 +109,7 @@ export function PartPicker({ initial, subPart, others = [], from, extra = {}, ca
         </div>
       </Shell>
       {!noSub && <TextField help="dmg.subPart" name="subPart" defaultValue={subPart ?? ""} placeholder={subs.length ? `예: ${subs.slice(0, 2).join(", ")}` : undefined} suggestions={subs.map((s) => ({ value: s }))} />}
+      {!noSub && aliases && <AliasHint field="subPart" mode="sub" aliases={aliases} subs={allSubs} />}
     </div>
   );
 }

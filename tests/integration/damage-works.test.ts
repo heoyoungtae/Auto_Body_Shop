@@ -74,6 +74,26 @@ describe("작업 체크 조합", () => {
   });
 });
 
+describe("부품 줄 없는 교환 탈부착(2026-12-17)", () => {
+  it("교환 번호에서 부품 줄을 지우면 '탈부착(교환)' 줄이 '탈부착·재조립'이 되고 작업에 탈부착이 남는다", async () => {
+    const roId = await intake();
+    await saveDamage(db, tech(), roId, { part: "r_mirror", subPart: "상부 커버", kind: "S", sizeCm: 5, depthMm: 0, paintLayer: "clear", crease: false, broken: false, structural: false, works: ["replace", "paint"], methodReason: "교환" });
+    const [a] = await dmg(roId);
+    await confirmDiagnosis(db, { id: ids.manager, roles: ["plant_manager"] }, roId, "", now);
+    const { id } = await createEstimate(db, advisor(), roId, now);
+    let e = await getEstimate(db, id);
+    const rr = e.lines.find((l) => l.damageId === a.id && l.laborCode === "RR-mirror")!;
+    expect(rr.name).toMatch(/탈부착\(교환\)$/);
+    for (const l of e.lines.filter((x) => x.damageId === a.id && x.category === "part")) await removeLine(db, advisor(), id, l.id);
+    e = await getEstimate(db, id);
+    const after = e.lines.find((l) => l.id === rr.id)!;
+    expect(after.name).not.toMatch(/교환/);
+    expect(after.name).toMatch(/탈부착·재조립$/);
+    expect(after.laborWon).toBe(rr.laborWon); // 금액은 그대로
+    const [b] = await dmg(roId);
+    expect(b.works).toEqual(["detach", "paint"]);
+  });
+});
 describe("지난 기록 옮기기(0124)", () => {
   it("지금 견적 줄로 작업을 채우고(코드와 같은 규칙), 줄 없는 번호는 비워 둔다", async () => {
     const { readFileSync } = await import("node:fs");
