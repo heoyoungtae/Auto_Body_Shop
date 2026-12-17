@@ -94,7 +94,7 @@ export const RULES: RuleEntry[] = [
   { k: "repairMisc", g: "estimate", name: "손상 사진 줄마다 6장, 국세청 휴·폐업 다시 확인 7일, 견적서 같은 품목 이름 닮음 72%", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
   // 12-04 뒤 새로 박혔던 기준(대표 2026-12-09 "옮긴다")
   { k: "reqCut", g: "estimate", name: "요청↔진단 맞춤 확인: 닮음 60% 넘으면 같은 요청, 1·2등 차이 20% 안이면 확인", state: "settings", where: "설정 › 정책값(estimate.req_*)", href: "/settings/policies?key=estimate.req_like_pct" },
-  { k: "smallWords", g: "work", name: "파츠×작업 작은 부품 낱말(캐치·가니쉬·미러·램프·그릴·몰딩·엠블럼·스포일러·휠)", state: "settings", where: "설정 › 작업·검사 기준 › 파츠×작업", href: "/settings/work-basis?tab=parts" },
+  { k: "smallWords", g: "work", name: "파츠×작업 작은 부품 낱말(캐치·가니시·미러·램프·그릴·몰딩·엠블럼·스포일러·휠)", state: "settings", where: "설정 › 작업·검사 기준 › 파츠×작업", href: "/settings/work-basis?tab=parts" },
   { k: "rscTaskKey", g: "work", name: "관제 작업 → 우리 작업(탈착·부품·판금·샌딩·조색/도장·부착)", state: "settings", where: "설정 › 테크베이 › 관제 따라 진행(관제 작업 → 우리 공정)", href: "/settings/techbay" },
   { k: "rscFollow", g: "work", name: "관제 못 읽음 2번이면 알림, 출고 뒤 14일 더 읽기, 역량 관제 통계 30일", state: "settings", where: "설정 › 정책값(techbay.follow_*·competency.rsc_stat_days)", href: "/settings/policies?key=techbay.follow_alert_fails" },
   { k: "floorLearn", g: "work", name: "배치도 방 종류 배우기: 관제 작업 → 방 종류, 3번·절반 넘게, 최근 차 150대", state: "settings", where: "설정 › 작업장(관제 작업으로 방 종류 맞추기)·정책값(floor.learn_*)", href: "/settings/workplaces" },

@@ -1,4 +1,4 @@
-// 수리 건 작업 그림(대표 2026-12-07): 차체·탈부착·탈부착 없는 부위 나누기. 예시는 대표가 보낸 테크베이 차(요1 앞범퍼 한판도색·요2 가니쉬 교체·요3 사이드실 부분도색)
+// 수리 건 작업 그림(대표 2026-12-07): 차체·탈부착·탈부착 없는 부위 나누기. 예시는 대표가 보낸 테크베이 차(요1 앞범퍼 한판도색·요2 가니시 교체·요3 사이드실 부분도색)
 import { describe, expect, it } from "vitest";
 import { damageStates, DEFAULT_DETACH_KINDS, inspectState, sinceText, workMapRows, type WmCell, type WmDamage, type WmLine } from "@/modules/repair/work-map";
 
@@ -37,9 +37,9 @@ const cells: WmCell[] = [
   cell("b1", "차체", "detach", ["l11"], "doing", { stat: "follow" }),
   cell("b2", "차체", "assemble", ["l11"], "wait", { stat: "follow" }),
   cell("b3", "차체", "sheet", ["l41"], "doing", { who: "최기사" }),
-  cell("g1", "가니쉬", "detach", ["l21"], "done"),
-  cell("g2", "가니쉬", "parts", ["l21"], "doing", { who: "김기사" }),
-  cell("g3", "가니쉬", "assemble", ["l21"], "wait"),
+  cell("g1", "가니시", "detach", ["l21"], "done"),
+  cell("g2", "가니시", "parts", ["l21"], "doing", { who: "김기사" }),
+  cell("g3", "가니시", "assemble", ["l21"], "wait"),
   cell("e1", "기타 부품", "detach", ["l35"], "doing", { stat: "rsc_only" }),
   cell("e2", "기타 부품", "assemble", ["l35"], "wait", { stat: "rsc_only" }),
   cell("e3", "기타 부품", "putty", ["l35", "l32"], "wait"),
@@ -51,21 +51,21 @@ describe("작업 그림 나누기", () => {
   const by = (p: string) => rows.find((r) => r.rscPart === p)!;
   it("견적에 탈부착·교체가 있는 파츠만 탈부착", () => {
     expect(by("앞범퍼").detach).toBe(true);
-    expect(by("가니쉬").detach).toBe(true);
+    expect(by("가니시").detach).toBe(true);
     expect(by("기타 부품").detach).toBe(false);
     expect(by("차체").detach).toBe(false);
     expect(by("차체").body).toBe(true);
   });
-  it("떼어 있음·그림 자리: 범퍼는 빗금 자리, 작은 부품(가니쉬)은 그림 구역 없음", () => {
+  it("떼어 있음·그림 자리: 범퍼는 빗금 자리, 작은 부품(가니시)은 그림 구역 없음", () => {
     expect(by("앞범퍼").off).toBe(true);
     expect(by("앞범퍼").mapPart).toBe("f_bumper");
-    expect(by("가니쉬").off).toBe(true);
-    expect(by("가니쉬").mapPart).toBeNull();
+    expect(by("가니시").off).toBe(true);
+    expect(by("가니시").mapPart).toBeNull();
     // 작은 부품은 종류별 그림(줄 이름 '몰딩')
-    expect(by("가니쉬").smallKind).toBe("molding");
+    expect(by("가니시").smallKind).toBe("molding");
     expect(by("앞범퍼").smallKind).toBeNull();
     // 뗀 동안 붙어 있던 부위 안 작은 자리에 빗금+차체
-    expect(by("가니쉬").spotPart).toBe("f_bumper");
+    expect(by("가니시").spotPart).toBe("f_bumper");
     expect(by("앞범퍼").spotPart).toBeNull();
   });
   it("견적에 없는 관제 탈착·부착은 점선(extra), 진행에는 빼고 셈", () => {
@@ -84,11 +84,11 @@ describe("작업 그림 나누기", () => {
   });
   it("자리: 관제 이동 기록이 먼저", () => {
     expect(by("앞범퍼").place).toBe("샌딩룸#12-1");
-    expect(by("가니쉬").place).toBe("A구역");
+    expect(by("가니시").place).toBe("A구역");
   });
-  it("교체를 탈부착으로 안 보게 설정하면 가니쉬는 차 그림 쪽", () => {
+  it("교체를 탈부착으로 안 보게 설정하면 가니시는 차 그림 쪽", () => {
     const r2 = workMapRows(cells, lines, damages, { detachKinds: ["detach"] });
-    expect(r2.find((r) => r.rscPart === "가니쉬")!.detach).toBe(false);
+    expect(r2.find((r) => r.rscPart === "가니시")!.detach).toBe(false);
   });
   it("진단 줄 진행: 진행만·관제만 칸은 빼고", () => {
     const st = damageStates(rows, cells, lines);

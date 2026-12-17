@@ -6,6 +6,7 @@
 import { partsIn, DEFAULT_TEXT_RULES, type TextRules } from "@/modules/repair/damage-text";
 import type { RscCar } from "@/modules/partner/rsc";
 import type { TvState } from "./tv-rules";
+import { DEFAULT_ALIASES, fixWords } from "@/modules/repair/sub-alias";
 
 export type LaneKey = "parts" | "paint" | "sand" | "sheet" | "detach" | "attach" | "other";
 export const LANES: { key: LaneKey; label: string; hint: string }[] = [
@@ -84,13 +85,13 @@ export type BatchOpts = {
   text?: TextRules;
 };
 
-/** '도어캐치: 캐치 / 가니쉬: 가니시·가니쉬' → { 도어캐치: [캐치], 가니쉬: [가니시, 가니쉬] } */
+/** '도어캐치: 캐치 / 가니시: 가니시·가니쉬' → { 도어캐치: [캐치], 가니시: [가니시, 가니쉬] }. 파츠 이름은 표준 이름으로(예전 '가니쉬:' 글도 가니시) */
 export function parseAlias(src: string): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const part of src.split(/[/\n]/)) {
     const [k, v] = part.split(/[:：=]/);
     if (!k?.trim() || !v) continue;
-    out[k.trim()] = v.split(/[·,，]/).map((x) => x.trim()).filter(Boolean);
+    out[fixWords(k.trim(), DEFAULT_ALIASES.words)] = v.split(/[·,，]/).map((x) => x.trim()).filter(Boolean);
   }
   return out;
 }

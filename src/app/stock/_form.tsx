@@ -4,6 +4,8 @@ import { EXP_CATEGORIES } from "@/modules/money/rules";
 import { FIT_SCOPE_HINT, FIT_SCOPES, PART_SOURCES, type FitScope } from "@/modules/purchase/car-part";
 import { itemExpCategory, PACK_UNITS, shownUnitWon, STOCK_KINDS, STOCK_UNITS, TRACK_HINT, TRACK_MODES, VAT_MODES, isVatMode, type TrackMode, type VatMode } from "@/modules/purchase/rules";
 import { NumberField, RadioRow, SelectField, TextField } from "../_input";
+import { AliasHint } from "../repairs/alias-hint";
+import { DEFAULT_ALIASES, type Aliases } from "@/modules/repair/sub-alias";
 import { KindLinksCategory, PackPreview, TrackHint, VatPreview } from "./item-assist";
 import { SupplierPicker, type SupOpt } from "./supplier-picker";
 
@@ -38,7 +40,10 @@ export function ItemFields({
   canAddChemical,
   vatModeDefault = "excluded",
   track,
+  aliases = DEFAULT_ALIASES,
 }: {
+  /** 다른 말 → 표준 말 표: 이름이 표준 이름과 다르면 권고(대표 2026-12-17) */
+  aliases?: Aliases;
   /** 관리 방식 추천 기준(정책값) */
   track: { low: number; high: number; restockPaint?: boolean; restockConsumable?: boolean };
   i?: I;
@@ -53,6 +58,7 @@ export function ItemFields({
   return (
     <>
       <TextField help="st.name" name="name" required defaultValue={i?.name} />
+      <AliasHint field="name" mode="text" aliases={aliases} />
       <RadioRow help="st.kind" name="kind" required defaultValue={i?.kind} options={Object.entries(STOCK_KINDS).map(([value, label]) => ({ value, label }))} />
       <TextField help="st.spec" name="spec" defaultValue={i?.spec ?? ""} />
       <TextField help="st.partNo" name="partNo" defaultValue={i?.partNo ?? ""} />

@@ -1,7 +1,7 @@
 // 파츠×작업 공정(대표 2026-12-05 "3묶음 공정을 파츠×작업 공정으로", "테크베이 아닌 차도 테크베이 파츠×작업 데이터를 학습하여 나눔").
 // - 작업은 관제와 같은 6가지(탈착·부품·판금·샌딩·조색/도장·부착)를 파츠마다 한 칸씩. 관제에 짝이 없는 외주·보정·재작업은 차 단위 칸(part=null).
 // - 견적 줄 → 파츠: 손상 부위(+줄 이름의 작은 부품 낱말)를 관제 파츠 종류로. 학습한 짝이 표본 기준(처음 3건)을 넘으면 그것,
-//   아니면 이름 규칙(범퍼 앞·뒤, 가니쉬, 도어캐치, 사이드미러, 램프·그릴 등은 기타 부품, 나머지 패널은 차체).
+//   아니면 이름 규칙(범퍼 앞·뒤, 가니시, 도어캐치, 사이드미러, 램프·그릴 등은 기타 부품, 나머지 패널은 차체).
 // - 견적 줄 종류 → 작업: 학습한 (파츠, 종류)의 작업 묶음이 있으면 그것, 아니면 처음 값(탈부착=탈착+부착, 판금=판금+샌딩, 도장=샌딩+조색/도장 …).
 // - 모든 짝은 설정 › 작업·검사 기준 › 파츠×작업에서 보이고 고칠 수 있다(대표 원칙 2026-12-04 "모든 규칙은 설정에서").
 // - 막음 없음: 차례는 알림으로만(대표 2026-12-05 "우리 앱은 막힘없이").
@@ -30,8 +30,8 @@ export const isPartTask = (p: string) => (PART_TASKS as string[]).includes(p);
 export const SUB_PROCS: Partial<Record<string, Process[]>> = { paint: ["color", "mask", "paint", "dry"] };
 export const subProcs = (p: string): Process[] => SUB_PROCS[p] ?? (p in PROCESSES ? [p as Process] : []);
 
-/** 관제 파츠 종류(관제 화면 이름 그대로). 순서 = 화면 순서 */
-export const RSC_PARTS = ["앞범퍼", "차체", "뒷범퍼", "가니쉬", "도어캐치", "사이드미러", "기타 부품"] as const;
+/** 관제 파츠 종류(우리 표준 이름: 관제 '가니쉬' = 가니시, rscPartName). 순서 = 관제 화면 순서 */
+export const RSC_PARTS = ["앞범퍼", "차체", "뒷범퍼", "가니시", "도어캐치", "사이드미러", "기타 부품"] as const;
 export const BODY_PART = "차체";
 /** 관제 '차량전체' = 떼어내는 부품 없이 차 전체로만 작업할 때 이름(대표 2026-12-06) → 우리는 차체와 같게 본다 */
 export const WHOLE_CAR = "차량전체";
@@ -65,7 +65,7 @@ export function cleanSmall(raw: unknown): SmallWords {
   }
   return out;
 }
-export const SMALL_LABEL: Record<string, string> = { catch: "도어캐치·손잡이", garnish: "가니쉬", mirror: "사이드미러", lamp: "램프", grille: "그릴", molding: "몰딩", emblem: "엠블럼", spoiler: "스포일러", wheel: "휠" };
+export const SMALL_LABEL: Record<string, string> = { catch: "도어캐치·손잡이", garnish: "가니시", mirror: "사이드미러", lamp: "램프", grille: "그릴", molding: "몰딩", emblem: "엠블럼", spoiler: "스포일러", wheel: "휠" };
 
 /** 견적 줄의 파츠 열쇠: 손상 부위 id(없으면 이름의 범퍼 낱말) + 작은 부품 낱말. 예: "l_f_door:catch", "f_bumper", "-:lamp" */
 export function lineKey(l: { name: string }, damagePart: string | null | undefined, small: SmallWords = SMALL_WORDS): string {
@@ -84,7 +84,7 @@ export function lineKey(l: { name: string }, damagePart: string | null | undefin
 export function rulePart(key: string): string {
   const [part, small] = key.split(":");
   if (small === "catch") return "도어캐치";
-  if (small === "garnish") return "가니쉬";
+  if (small === "garnish") return "가니시";
   if (small === "mirror" || /_mirror$/.test(part)) return "사이드미러";
   if (small) return "기타 부품";
   if (part === "f_bumper") return "앞범퍼";

@@ -981,6 +981,13 @@
       "when": 1796801100000,
       "tag": "0139_sub_part_names",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1796801200000,
+      "tag": "0140_garnish_name",
+      "breakpoints": true
     }
   ]
 }

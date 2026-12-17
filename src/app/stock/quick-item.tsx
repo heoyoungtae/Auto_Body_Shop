@@ -3,6 +3,8 @@
 // 같은 품번(4자 이상)·같은 이름의 품목이 있으면 새로 만들지 않고 그 품목을 쓴다(서버 quickPart·findPart).
 // 발주서 '+ 새 품목 등록'은 옆 창으로 띄운다(업체 간이 등록 창과 같은 모양). 견적은 줄 아래에 펼친 칸(part-pick.tsx)으로 같은 값을 받는다.
 import { useEffect, useRef, useState } from "react";
+import { AliasHint } from "../repairs/alias-hint";
+import { DEFAULT_ALIASES } from "@/modules/repair/sub-alias";
 import { useBackClose } from "@/app/_back-close";
 import { createPortal } from "react-dom";
 import { STOCK_KINDS, STOCK_UNITS, VAT_MODES } from "@/modules/purchase/rules";
@@ -100,6 +102,7 @@ export function QuickItemDialog({
             )}
             <div ref={first}>
               <TextField help="st.name" name="name" required defaultValue={initialName} />
+              <AliasHint field="name" mode="text" aliases={DEFAULT_ALIASES} />
             </div>
             <TextField help="st.partNo" name="partNo" defaultValue={initialPartNo ?? ""} />
             {isPart ? (

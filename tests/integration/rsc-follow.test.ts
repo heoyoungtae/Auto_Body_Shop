@@ -161,7 +161,7 @@ describe("관제 따라 공정 진행", () => {
     const [named, guess] = await db.insert(workStep).values([
       { workOrderId: wo.id, seq: 1, process: "detach", part: "사이드미러", lineIds: [l.id] },
       { workOrderId: wo.id, seq: 2, process: "putty", part: "사이드미러", lineIds: [l.id] },
-      { workOrderId: wo.id, seq: 3, process: "detach", part: "가니쉬", lineIds: [], rscTaskId: 301 },
+      { workOrderId: wo.id, seq: 3, process: "detach", part: "가니시", lineIds: [], rscTaskId: 301 },
     ]).returning();
     const detail = {
       id: 503, car_number: v.plateNo, status: "in_progress", created_at: "2026-11-08T23:00:00",
@@ -185,12 +185,12 @@ describe("관제 따라 공정 진행", () => {
     expect(rep.kept).toBe(1);
     expect(rep.rows.find((r) => r.kept)).toMatchObject({ part: "사이드미러", process: "detach", lines: ["사이드미러 탈부착"] });
     expect(rep.rows.find((r) => !r.kept)).toMatchObject({ part: "사이드미러", process: "putty", lines: [] });
-    // 관제만: 가니쉬 탈착은 관제에만 있고 우리 규칙(사이드미러 탈부착 줄)으론 안 생김 → 실제 작업 아님(평가 제외)
-    const bumper = [...after.values()].find((x) => x.part === "가니쉬" && x.process === "detach");
+    // 관제만: 가니시(관제 이름 가니쉬) 탈착은 관제에만 있고 우리 규칙(사이드미러 탈부착 줄)으론 안 생김 → 실제 작업 아님(평가 제외)
+    const bumper = [...after.values()].find((x) => x.part === "가니시" && x.process === "detach");
     expect(bumper?.stat).toBe("rsc_only");
     const m = await matchReport(db, 30, new Date("2026-11-09T05:00:00Z"));
     expect(m.byProc.detach).toMatchObject({ app: 1, rsc: 1 });
-    expect(m.pairs[0]).toMatchObject({ app: "사이드미러", rsc: "가니쉬", process: "detach", cars: 1 });
+    expect(m.pairs[0]).toMatchObject({ app: "사이드미러", rsc: "가니시", process: "detach", cars: 1 });
     // 전수 점검: 저장된 구분이 낡아도(관제만 표시를 지움) 지금 기준으로 다시 판정해 센다
     await db.update(workStep).set({ stat: null }).where(eq(workStep.id, bumper!.id));
     const m2 = await matchReport(db, 30, new Date("2026-11-09T05:00:00Z"));
