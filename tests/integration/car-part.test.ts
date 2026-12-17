@@ -172,6 +172,29 @@ describe("품목 없는 줄 막기·정리", () => {
     expect(h.afterWon).toBe(3000);
   });
 
+  it("품목에 잇기로 새로 만든 품목은 발주서 매입처를 업체로 받는다(대표 2026-12-17 트렁크 마크)", async () => {
+    const sup = await registered("한빛");
+    const poId = await createOrder(db, manager(), { kind: "stock", supplierId: sup, dueOn: "2026-12-03", lines: [{ name: "트렁크 마크", qty: 1, unitWon: 14000 }] }, now);
+    await db.update(schema.purchaseOrder).set({ status: "received", receivedAt: now }).where(eq(schema.purchaseOrder.id, poId));
+    await db.update(schema.purchaseLine).set({ receivedQty: 1 }).where(eq(schema.purchaseLine.orderId, poId));
+    const groups = await unlinkedPast(db);
+    const r = await linkPastLines(db, manager(), groups[0].rows.map((x) => x.l.id), null, now);
+    expect((await getItem(db, r.itemId)).i.supplierId).toBe(sup);
+    // 업체가 빈 기존 품목에 이어도 채운다(이미 있는 업체는 그대로)
+    const other = await registered("두리");
+    const blank = await quickPart(db, ids.manager, { name: "뒤범퍼 그릴", unitWon: 59100 }, now);
+    const po2 = await createOrder(db, manager(), { kind: "stock", supplierId: other, dueOn: "2026-12-03", lines: [{ name: "뒤범퍼 그릴 하단", qty: 1, unitWon: 59100 }] }, now);
+    await db.update(schema.purchaseOrder).set({ status: "received", receivedAt: now }).where(eq(schema.purchaseOrder.id, po2));
+    const lines = await db.select().from(schema.purchaseLine).where(eq(schema.purchaseLine.orderId, po2));
+    await linkPastLines(db, manager(), lines.map((l) => l.id), blank.id, now);
+    expect((await getItem(db, blank.id)).i.supplierId).toBe(other);
+    const po3 = await createOrder(db, manager(), { kind: "stock", supplierId: sup, dueOn: "2026-12-03", lines: [{ name: "뒤범퍼 그릴 상단", qty: 1, unitWon: 1000 }] }, now);
+    await db.update(schema.purchaseOrder).set({ status: "received", receivedAt: now }).where(eq(schema.purchaseOrder.id, po3));
+    const l3 = await db.select().from(schema.purchaseLine).where(eq(schema.purchaseLine.orderId, po3));
+    await linkPastLines(db, manager(), l3.map((l) => l.id), blank.id, now);
+    expect((await getItem(db, blank.id)).i.supplierId).toBe(other);
+  });
+
   it("간편 등록: 같은 부품번호면 새로 만들지 않고 차종을 더해 공용으로", async () => {
     const a = await quickPart(db, ids.manager, { name: "앞범퍼 커버", partNo: "86511-AA000", partCode: "A", car: { maker: "현대", model: "아반떼", generation: "CN7", year: 2021 } }, now);
     expect(a.created).toBe(true);
