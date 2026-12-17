@@ -26,15 +26,15 @@ export function partCodeFromPref(pref: string | null | undefined): PartCode {
 }
 
 /**
- * 견적 항목 구분(STD-03 4절, 대표 2026-12-02 8가지): 도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품·기타.
+ * 견적 항목 구분(STD-03 4절, 대표 2026-12-02 8가지): 도색·판금·복원·범퍼 오버홀·탈착·부분도색·부품·기타.
  * 테크베이 거래명세서의 항목별 금액 칸과 같다(부품·기타는 한 칸). 덴트·광택은 하지 않는다(대표 2026-11-22).
  * - 도색: 판 전체(한판) 도장과 그 재료비·안쪽(내판) 도장
  * - 부분도색: 판의 일부만 칠하는 도장, 작은 부품(가니시·몰딩·스포일러 등) 도장, 붓펜 터치업
  * - 복원: 휠 복원(휠 판금·도장), 헤드램프 복원 등 부품을 바꾸지 않고 되살리는 일
- * - 범퍼 오버홀: 범퍼 한 개를 판금하고 한판 도장까지 하는 일(그 범퍼의 판금·도장·탈부착 줄을 묶음)
+ * - 범퍼 오버홀: 범퍼 한 개를 판금하고 한판 도장까지 하는 일(그 범퍼의 판금·도장·탈착 줄을 묶음)
  * - 기타: 센서 보정·외주(프레임 계측·얼라인먼트)·탁송·세차 등. 예전 '외주' 구분은 기타로 옮겼다
  */
-export const LINE_CATEGORIES = { paint: "도색", sheet: "판금", restore: "복원", bumper: "범퍼 오버홀", detach: "탈부착", spot: "부분도색", part: "부품", etc: "기타" } as const;
+export const LINE_CATEGORIES = { paint: "도색", sheet: "판금", restore: "복원", bumper: "범퍼 오버홀", detach: "탈착", spot: "부분도색", part: "부품", etc: "기타" } as const;
 export type LineCategory = keyof typeof LINE_CATEGORIES;
 export const isLineCategory = (s: string): s is LineCategory => s in LINE_CATEGORIES;
 /** 예전 구분 값(외주) → 지금 구분. 모르는 값은 기타 */
@@ -72,7 +72,7 @@ type Damage = {
   paintScope?: string | null;
   /** 안쪽(내판)도 도장 */
   innerPanel?: boolean | null;
-  /** 탈부착·재조립 함께 */
+  /** 탈착·재조립 함께 */
   withDetach?: boolean | null;
   /** 판금 단계·협의 금액(테크베이 판금 단계표, 대표 2026-12-09) */
   sheetGrade?: string | null;
@@ -81,7 +81,7 @@ type Damage = {
   works?: string[] | null;
 };
 
-/** 도장하지 않는 부위 묶음(유리·램프·그릴·휠은 교환·탈부착만) */
+/** 도장하지 않는 부위 묶음(유리·램프·그릴·휠은 교환·탈착만) */
 const NO_PAINT = new Set(["wheel", "glass", "lamp", "grille"]);
 
 /**
@@ -174,12 +174,12 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     if (d.innerPanel) lines.push({ ...base, damageId: d.id, category: c, laborCode: `INR-${g}`, name: `${name} 안쪽(내판) 도장`, laborWon: pctOf(won, calc.innerPct) });
     return lines;
   };
-  /** 탈부착·재조립: 작은 부품은 몰딩 탈부착, 범퍼·미러 등은 '탈부착(도장할 때)', 없으면 탈부착(교환) 공임 */
+  /** 탈착·재조립: 작은 부품은 몰딩 탈착, 범퍼·미러 등은 '탈착(도장할 때)', 없으면 탈착(교환) 공임 */
   const detach = (d: Damage, cat: LineCategory = "detach"): LineDraft | null => {
     const name = partName(d.part, d.subPart);
-    if (smallPartOf(d.subPart)) return labor(d, "detach", "RI-molding", `${name} 탈부착`);
+    if (smallPartOf(d.subPart)) return labor(d, "detach", "RI-molding", `${name} 탈착`);
     const g = partGroup(d.part);
-    return t[`RI-${g}`] != null ? labor(d, cat, `RI-${g}`, `${name} 탈부착·재조립`) : labor(d, cat, `RR-${g}`, `${name} 탈부착·재조립`);
+    return t[`RI-${g}`] != null ? labor(d, cat, `RI-${g}`, `${name} 탈착·재조립`) : labor(d, cat, `RR-${g}`, `${name} 탈착·재조립`);
   };
   const priced = (d: Damage, category: LineCategory, code: string, name: string): LineDraft => ({ ...base, damageId: d.id, category, laborCode: code, name, ...(p ? fixed(code) : { laborWon: t[code] }) });
   for (const d of damages) {
@@ -193,11 +193,11 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
       push(paint(d));
       if ((small === "molding" && builtin.smallDetach) || d.withDetach) push(detach(d));
     } else if (small && d.method === "replace") {
-      // 작은 부품 교체(트림·스키드플레이트 등): 부품 + 탈부착만, 큰 판 교환·도장은 하지 않는다
+      // 작은 부품 교체(트림·스키드플레이트 등): 부품 + 탈착만, 큰 판 교환·도장은 하지 않는다
       push(detach(d));
       out.push({ ...base, damageId: d.id, category: "part", laborCode: null, name: `${name} 부품`, partCode: partCodeFromPref(partsPref) });
     } else if (d.method === "partial") {
-      // 범퍼 오버홀: 범퍼를 판금하고 한판 도장까지 하면 그 범퍼의 판금·도장·탈부착 줄을 '범퍼 오버홀'로 묶는다. 휠 판금은 '복원'(대표 2026-12-02)
+      // 범퍼 오버홀: 범퍼를 판금하고 한판 도장까지 하면 그 범퍼의 판금·도장·탈착 줄을 '범퍼 오버홀'로 묶는다. 휠 판금은 '복원'(대표 2026-12-02)
       const ovh = g === "bumper" && d.paintScope !== "part";
       push(labor(d, ovh ? "bumper" : g === "wheel" ? "restore" : "sheet", `SHT-${g}`, `${name} 판금`));
       if (!NO_PAINT.has(g) && !noPaint(d)) push(paint(d, ovh ? "bumper" : undefined));
@@ -207,7 +207,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
       if (!NO_PAINT.has(g)) push(paint(d));
       if (d.withDetach) push(detach(d));
     } else if (d.method === "replace") {
-      if (builtin.replaceDetach) push(labor(d, "detach", `RR-${g}`, `${name} 탈부착(교환)`));
+      if (builtin.replaceDetach) push(labor(d, "detach", `RR-${g}`, `${name} 탈착(교환)`));
       out.push({ ...base, damageId: d.id, category: "part", laborCode: null, name: `${GROUP_LABEL[g]} 부품(${name})`, partCode: partCodeFromPref(partsPref) });
       if (!NO_PAINT.has(g) && !noPaint(d)) push(paint(d));
     } else if (d.method === "detach") push(detach(d));
@@ -215,7 +215,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     if (d.calibrate) out.push(priced(d, "etc", "CAL", `${name} 센서·카메라 보정`));
   }
   // 도장하려고 함께 떼는 부품(대표 2026-12-04, 규칙은 설정 › 견적 자동 규칙에서 관리). 기본: 앞펜더 → 같은 쪽 헤드램프·앞범퍼,
-  // 뒤펜더(쿼터) → 같은 쪽 리어램프·뒷범퍼, 뒷범퍼 → 양쪽 리어램프·뒷범퍼. 이미 그 부품을 떼는 줄(탈부착·교환)이 있으면 더하지 않는다(앞펜더 양쪽이어도 앞범퍼는 한 줄).
+  // 뒤펜더(쿼터) → 같은 쪽 리어램프·뒷범퍼, 뒷범퍼 → 양쪽 리어램프·뒷범퍼. 이미 그 부품을 떼는 줄(탈착·교환)이 있으면 더하지 않는다(앞펜더 양쪽이어도 앞범퍼는 한 줄).
   // 그 부품이 진단에 번호로 있으면 그 번호에, 없으면 도장하는 번호에 '돕는 작업'으로 붙인다(번호 어긋남 알림 안 남). 필요 없으면 견적에서 지우면 된다
   const byId = new Map(damages.map((d) => [d.id, d]));
   const detached = new Set<string>();
@@ -224,7 +224,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     const d = l.damageId ? byId.get(l.damageId) : undefined;
     if (d && !smallPartOf(d.subPart) && l.laborCode && /^(RI|RR)-/.test(l.laborCode) && !SMALL_DETACH.test(l.laborCode)) detached.add(d.part);
   }
-  // 미러가 든 세트(예: 캐치/트림/미러)를 넣는 쪽은 미러 탈부착 줄을 따로 넣지 않는다(세트가 대신, 대표 2026-12-16)
+  // 미러가 든 세트(예: 캐치/트림/미러)를 넣는 쪽은 미러 탈착 줄을 따로 넣지 않는다(세트가 대신, 대표 2026-12-16)
   const setCovers = new Set<string>();
   for (const d of damages)
     for (const r of rulesFor(d, rules, calc, p?.customerId, model))
@@ -236,7 +236,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
       const pk = /^[lr]_(headlamp|taillamp)$/.exec(target)?.[1];
       const twin = pk && pairOnce ? pairLines.get(pk) : undefined;
       if (twin) {
-        twin.name = `${partName(target, null).replace(/^(운전석|조수석|왼쪽|오른쪽)\s*/, "")}(양쪽) 탈부착·재조립`;
+        twin.name = `${partName(target, null).replace(/^(운전석|조수석|왼쪽|오른쪽)\s*/, "")}(양쪽) 탈착·재조립`;
         detached.add(target);
         continue;
       }
@@ -244,7 +244,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
       const g = partGroup(target);
       const code = g === "lamp" ? (target.endsWith("headlamp") ? "RI-headlamp" : "RI-taillamp") : t[`RI-${g}`] != null ? `RI-${g}` : `RR-${g}`;
       const ovh = g === "bumper" && host.part === target && host.method === "partial" && host.paintScope !== "part";
-      const line = labor(host, ovh ? "bumper" : "detach", code, `${partName(target, null)} 탈부착·재조립`);
+      const line = labor(host, ovh ? "bumper" : "detach", code, `${partName(target, null)} 탈착·재조립`);
       if (!line) continue;
       out.push(line);
       detached.add(target);
@@ -259,8 +259,8 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     if (c) l.category = c;
   }
   // 규칙이 넣는 작업 항목(대표 2026-12-07): 같은 번호에 같은 작업 줄이 이미 있으면 넣지 않는다
-  // 같은 부위를 이미 떼는 줄(교환 탈부착 등)이 있으면 그 부위 탈부착 항목은 넣지 않는다(대표 2026-12-16 앞범퍼 교환 때 '탈부착(교환)'과 '탈부착' 두 줄)
-  // 세트(공임 기준표 '탈부착(세트)', 고정 금액)는 그 부위 이름을 붙여 한 줄로 넣는다(예: 운전석 앞도어 캐치/트림/미러 탈부착)
+  // 같은 부위를 이미 떼는 줄(교환 탈착 등)이 있으면 그 부위 탈착 항목은 넣지 않는다(대표 2026-12-16 앞범퍼 교환 때 '탈착(교환)'과 '탈착' 두 줄)
+  // 세트(공임 기준표 '탈착(세트)', 고정 금액)는 그 부위 이름을 붙여 한 줄로 넣는다(예: 운전석 앞도어 캐치/트림/미러 탈착)
   for (const d of damages) {
     for (const r of rulesFor(d, rules, calc, p?.customerId, model)) {
       for (const it of r.items ?? []) {
@@ -284,7 +284,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
   return out;
 }
 
-/** 규칙 항목이 이 부위를 떼는 줄인가(공임 코드가 그 부위 탈부착이거나, 이름이 그 부위 이름으로 시작하고 '탈부착·탈거'이 들어 있음) */
+/** 규칙 항목이 이 부위를 떼는 줄인가(공임 코드가 그 부위 탈착이거나, 이름이 그 부위 이름으로 시작하고 '탈착·탈거'이 들어 있음) */
 function itemDetachesPart(it: RuleItem, part: string) {
   const g = partGroup(part);
   if (it.code) return it.code === `RI-${g}` || it.code === `RR-${g}`;
@@ -297,22 +297,22 @@ function itemDetachesPart(it: RuleItem, part: string) {
 const sideOf = (part: string) => (/^[lr]_/.test(part) ? [part[0]] : []);
 /**
  * 앱 기본 규칙(대표 2026-12-16 "앱에 박힌 것도 기본 항목으로"): 견적 자동 규칙 표에 '앱 기본' 줄로 보이고 켜고 끈다.
- * smallDetach: 작은 부품(가니시·몰딩) 도장 → 그 부품 탈부착, replaceDetach: 판 교환 → 탈부착(교환), material: 일반 견적 도장 → 도장 재료비 줄
+ * smallDetach: 작은 부품(가니시·몰딩) 도장 → 그 부품 탈착, replaceDetach: 판 교환 → 탈착(교환), material: 일반 견적 도장 → 도장 재료비 줄
  */
 export type BuiltinRules = { smallDetach: boolean; replaceDetach: boolean; material: boolean };
 export const DEFAULT_BUILTIN: BuiltinRules = { smallDetach: true, replaceDetach: true, material: true };
 export const BUILTIN_RULES: { key: keyof BuiltinRules; paint: string; when: string; adds: string }[] = [
-  { key: "smallDetach", paint: "작은 부품(가니시·몰딩)", when: "도장", adds: "그 부품 탈부착" },
-  { key: "replaceDetach", paint: "판(범퍼·도어·후드 등)", when: "교환", adds: "그 판 탈부착(교환)" },
+  { key: "smallDetach", paint: "작은 부품(가니시·몰딩)", when: "도장", adds: "그 부품 탈착" },
+  { key: "replaceDetach", paint: "판(범퍼·도어·후드 등)", when: "교환", adds: "그 판 탈착(교환)" },
   { key: "material", paint: "판", when: "도장(일반 견적, 업체 단가표 견적은 재료비 포함이라 없음)", adds: "도장 재료비 줄 따로" },
 ];
 /** 진단에서 직접 고르는 것(끄는 단추 없이 보기만) */
 export const BUILTIN_FIXED: { paint: string; when: string; adds: string }[] = [
-  { paint: "진단 줄", when: "'탈부착 함께' 체크", adds: "그 부위 탈부착·재조립" },
+  { paint: "진단 줄", when: "'탈착 함께' 체크", adds: "그 부위 탈착·재조립" },
   { paint: "진단 줄", when: "'보정' 체크", adds: "센서·카메라 보정" },
   { paint: "진단 줄", when: "'안쪽(내판)' 체크", adds: "안쪽(내판) 도장" },
 ];
-/** 탈부착 세트 공임 코드(공임 기준표 '탈부착(세트)', 대표 2026-12-16): 고정 금액 */
+/** 탈착 세트 공임 코드(공임 기준표 '탈착(세트)', 대표 2026-12-16): 고정 금액 */
 export const isSetCode = (code: string) => code.startsWith("SET-");
 /** 차종 이름에 낱말이 들어 있나(띄어쓰기·대소문자 무시) */
 export const modelHit = (model: string | null | undefined, words: readonly string[]) => {
@@ -335,7 +335,7 @@ export type DetachRule = {
   on: boolean;
   /** 적용할 수리 방법(진단 줄 method). 없으면 도장이 들어가는 작업(판금+도장·도장만·교환+도장) */
   when?: RuleWhen[];
-  /** 함께 넣는 작업 항목(대표 2026-12-07 "자동 견적과 다르게 추가되는 것을 바로 규칙으로"): 예 도어 도장 → 캐치/트림 탈부착 */
+  /** 함께 넣는 작업 항목(대표 2026-12-07 "자동 견적과 다르게 추가되는 것을 바로 규칙으로"): 예 도어 도장 → 캐치/트림 탈착 */
   items?: RuleItem[];
   /** 이 업체 단가표로 계산한 견적에서만(업체 고객 id). 없으면 모든 견적 */
   rate?: string;
@@ -345,17 +345,17 @@ export type DetachRule = {
 /** 규칙이 넣는 작업 줄. code 가 단가표(공임 기준표·업체 단가표)에 있으면 그 금액, 없으면 won */
 export type RuleItem = { code: string | null; name: string; cat: LineCategory; won: number };
 /** 규칙을 걸 수 있는 작업(대표 2026-12-04 "도장할 때만? 다른 작업은?"): 진단 줄 수리 방법 */
-export const RULE_WHEN = { partial: "판금 있음", paint: "도장만", replace: "교환+도장", detach: "탈부착만·도장 없는 교환" } as const;
+export const RULE_WHEN = { partial: "판금 있음", paint: "도장만", replace: "교환+도장", detach: "탈착만·도장 없는 교환" } as const;
 export type RuleWhen = keyof typeof RULE_WHEN;
 export const isRuleWhen = (s: string): s is RuleWhen => s in RULE_WHEN;
 export const DEFAULT_WHEN: RuleWhen[] = ["partial", "paint", "replace"];
 export const whenOf = (r: { when?: RuleWhen[] }) => (r.when?.length ? r.when : DEFAULT_WHEN);
 /**
  * 대표 2026-12-16: 앞도어 도장 → 캐치/트림/미러 세트, 뒷도어 도장 → 캐치/트림 세트(도어 교환 때는 교환 공임에 옮겨 다는 일이 들어 있어 넣지 않음).
- * 포터만 앞범퍼 도장 → 헤드램프 탈부착(양쪽이어도 한 줄·한 값). 운영 설정에는 마이그레이션 0133이 같은 규칙을 더한다
+ * 포터만 앞범퍼 도장 → 헤드램프 탈착(양쪽이어도 한 줄·한 값). 운영 설정에는 마이그레이션 0133이 같은 규칙을 더한다
  */
-const SET_FRONT: RuleItem = { code: "SET-catch-trim-mirror", name: "캐치/트림/미러 탈부착", cat: "detach", won: 0 };
-const SET_REAR: RuleItem = { code: "SET-catch-trim", name: "캐치/트림 탈부착", cat: "detach", won: 0 };
+const SET_FRONT: RuleItem = { code: "SET-catch-trim-mirror", name: "캐치/트림/미러 탈착", cat: "detach", won: 0 };
+const SET_REAR: RuleItem = { code: "SET-catch-trim", name: "캐치/트림 탈착", cat: "detach", won: 0 };
 export const DOOR_AND_PORTER_RULES: DetachRule[] = [
   { id: "d6", paint: "l_f_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_FRONT] },
   { id: "d7", paint: "r_f_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_FRONT] },
@@ -447,7 +447,7 @@ export const isApprovalMethod = (s: string): s is ApprovalMethod => s in APPROVA
 type GroupLine = { id: string; damageId: string | null; name: string; qty: number; unitWon: number; laborWon: number; approved?: boolean | null };
 export type ApprovalGroup = { key: string; lineIds: string[]; names: string[]; sum: number; withVat: number; approved: boolean | null };
 
-/** 승인은 작업 묶음 단위: 같은 손상에서 나온 줄(탈부착·부품·도장·보정)은 함께 하거나 함께 빼야 수리가 된다. 직접 넣은 줄은 한 줄씩 */
+/** 승인은 작업 묶음 단위: 같은 손상에서 나온 줄(탈착·부품·도장·보정)은 함께 하거나 함께 빼야 수리가 된다. 직접 넣은 줄은 한 줄씩 */
 export function approvalGroups(lines: GroupLine[]): ApprovalGroup[] {
   const map = new Map<string, GroupLine[]>();
   for (const l of lines) {

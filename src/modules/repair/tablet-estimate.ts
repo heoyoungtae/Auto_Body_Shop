@@ -19,7 +19,7 @@ type LineRow = { name: string; category: string; laborCode: string | null; partC
 /** 도장 재료비 줄은 작업이 아니라 금액 줄이라 작업자 화면에서 뺀다(시안 8번) */
 const isMaterial = (l: LineRow) => (l.laborCode ?? "").startsWith("MAT-") || /재료비/.test(l.name);
 
-/** 부위 안 번호가 없는 줄만 쓰는 차례(시안 8번): 부품 → 판금 → 탈부착 → 도장 → 그 밖. 번호가 있으면 견적서 번호 차례 */
+/** 부위 안 번호가 없는 줄만 쓰는 차례(시안 8번): 부품 → 판금 → 탈착 → 도장 → 그 밖. 번호가 있으면 견적서 번호 차례 */
 function rankOf(l: LineRow) {
   const code = l.laborCode ?? "";
   if (l.category === "part") return 0;

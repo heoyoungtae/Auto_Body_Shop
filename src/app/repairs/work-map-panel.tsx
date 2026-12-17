@@ -1,4 +1,4 @@
-// 수리 건 '작업' 패널: 차 그림(차체) + 탈부착 따로 + 파츠별 진행표(대표 2026-12-07, 계산은 modules/repair/work-map.ts).
+// 수리 건 '작업' 패널: 차 그림(차체) + 탈착 따로 + 파츠별 진행표(대표 2026-12-07, 계산은 modules/repair/work-map.ts).
 // 서버에서 그린다(차 그림만 브라우저 쪽 CarMap).
 import type { roDamage } from "@/db/schema";
 import {
@@ -116,7 +116,7 @@ const OffIcon = () => (
  *  그 파츠 줄의 첫 진단 줄로 그린다. 진단 줄을 못 찾으면 보통 번호 원 */
 export function SheetNum({ r, damages, size = 24 }: { r: WmRow; damages: Damage[]; size?: number }) {
   // 차체 줄도 번호로(대표 2026-12-15 "차체도 번호로"): 그 줄의 진단 번호 원을 모두.
-  // 제 일 없이 탈거·장착만이면 그 탈거·장착을 낳은 진단 번호(탈부착 색). 그것도 없을 때만 차체 딱지
+  // 제 일 없이 탈거·장착만이면 그 탈거·장착을 낳은 진단 번호(탈착 색). 그것도 없을 때만 차체 딱지
   if (r.body) {
     const ds = damages.filter((x) => r.damageIds.includes(x.id)).sort((a, b) => a.seq - b.seq);
     if (!ds.length) {
@@ -193,7 +193,7 @@ function TaskBox({
         title={`${TASK_SHORT[p]}: 해당 없음`}
       />
     );
-  const tip = `${TASK_SHORT[p]}: ${t.state === "done" ? "끝" : t.state === "doing" ? "작업 중" : "작업 전"}${t.who ? ` · ${t.who}` : ""}${t.mark === "follow" ? " · 진행만" : t.mark === "extra" ? " · 견적에 탈부착 없음(관제만)" : ""}`;
+  const tip = `${TASK_SHORT[p]}: ${t.state === "done" ? "끝" : t.state === "doing" ? "작업 중" : "작업 전"}${t.who ? ` · ${t.who}` : ""}${t.mark === "follow" ? " · 진행만" : t.mark === "extra" ? " · 견적에 탈착 없음(관제만)" : ""}`;
   const letter =
     t.state === "done"
       ? "✓"
@@ -235,7 +235,7 @@ function TaskBox({
   );
 }
 
-/** 탈부착 파츠 그림: 차 그림에서 그 부위만 오려 낸다. 앞·뒤 부품은 앞·뒷모습, 옆 부품은 그쪽 옆모습 */
+/** 탈착 파츠 그림: 차 그림에서 그 부위만 오려 낸다. 앞·뒤 부품은 앞·뒷모습, 옆 부품은 그쪽 옆모습 */
 function PartCut({
   part,
   car,
@@ -338,8 +338,8 @@ export function WorkMapPanel({
   sheet = false,
 }: {
   inspect?: WmInspect;
-  /** 작업자용 작업별 인쇄(대표 2026-12-12 "그림이미지 스타일을 작업 스타일로"): 그림·탈부착만, 떼는 파츠는 진행과 상관없이
-   *  떼어 낼 자리로 빗금+차체, 탈부착 칸에는 자리·작업자 대신 견적 항목 번호. 종이 폭이라 탈부착은 늘 그림 오른쪽 */
+  /** 작업자용 작업별 인쇄(대표 2026-12-12 "그림이미지 스타일을 작업 스타일로"): 그림·탈착만, 떼는 파츠는 진행과 상관없이
+   *  떼어 낼 자리로 빗금+차체, 탈착 칸에는 자리·작업자 대신 견적 항목 번호. 종이 폭이라 탈착은 늘 그림 오른쪽 */
   sheet?: boolean;
   rows: WmRow[];
   damageState: Map<string, St>;
@@ -361,7 +361,7 @@ export function WorkMapPanel({
       .filter((r) => r.mapPart || (r.spotPart && wholeParts.has(r.spotPart)))
       .flatMap((r) => r.damageIds),
   );
-  // 차 그림: 탈부착 없는 진단 줄은 번호·진행 색, 떼어 낸 자리는 빗금 + '차체'
+  // 차 그림: 탈착 없는 진단 줄은 번호·진행 색, 떼어 낸 자리는 빗금 + '차체'
   const onCar = damages.filter((d) => !inDetach.has(d.id));
   const prog = new Map(
     damages.map((d) => [
@@ -445,7 +445,7 @@ export function WorkMapPanel({
   };
   // 차체 딱지도 차체 줄 작업 색으로(대표 2026-12-15 "차체도 색을 넣어라")
   const bodyOwn = sheet && bodyRow ? damages.filter((d) => bodyRow.damageIds.includes(d.id)).sort((a, b) => a.seq - b.seq) : [];
-  // 제 일 없이 탈거·장착만이면 그 탈거·장착을 낳은 진단 번호를 탈부착 색으로(대표 2026-12-15 "차체 배지는 번호로")
+  // 제 일 없이 탈거·장착만이면 그 탈거·장착을 낳은 진단 번호를 탈착 색으로(대표 2026-12-15 "차체 배지는 번호로")
   const bodyDs = bodyOwn.length || !sheet || !bodyRow ? bodyOwn : damages.filter((d) => bodyRow.viaIds?.includes(d.id)).sort((a, b) => a.seq - b.seq);
   const bodyPie = bodyOwn.length ? worksPie(bodyOwn) : bodyDs.length ? detachPie() : [];
   // 떼어 낸 자리(차체)에도 차체 줄 번호를 쓴다(대표 2026-12-15 "이미지 위의 차체에 그 번호를 쓴다"). 하나면 다른 번호와 같은 원, 여럿이면 '2·3' 긴 딱지
@@ -497,7 +497,7 @@ export function WorkMapPanel({
           )}
           {detach.length > 0 && (
             <>
-              <OffIcon /> <b>탈부착 {detach.length}</b> —
+              <OffIcon /> <b>탈착 {detach.length}</b> —
               {detach.map((r, i) => (
                 <span key={r.key}>
                   {r.name}{" "}
@@ -528,10 +528,10 @@ export function WorkMapPanel({
                 ? "w-[40mm] shrink-0 border-l border-dashed border-black pl-2"
                 : "border-t border-dashed border-[var(--line-strong)] pt-2 lg:w-52 lg:shrink-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3"
             }
-            aria-label="탈부착"
+            aria-label="탈착"
           >
             <p className="mb-1.5 flex items-center gap-1 text-sm font-semibold">
-              <OffIcon /> 탈부착
+              <OffIcon /> 탈착
             </p>
             <ul className={sheet ? "flex flex-col gap-1.5" : "flex flex-col gap-3 max-lg:sm:flex-row max-lg:sm:flex-wrap"}>
               {detach.map((r) => (
@@ -611,7 +611,7 @@ export function WorkMapPanel({
         {detach.length > 0 && (
           <span className="inline-flex items-center gap-1">
             <OffIcon />
-            탈부착
+            탈착
           </span>
         )}
         {!sheet && (
@@ -622,7 +622,7 @@ export function WorkMapPanel({
         {!sheet && hasExtra && (
           <span className="inline-flex items-center gap-1">
             <span className="inline-block size-2.5 rounded-sm border border-dashed border-[var(--muted)]" />
-            견적에 탈부착 없음(관제만)
+            견적에 탈착 없음(관제만)
           </span>
         )}
         {!sheet && hasFollow && (
@@ -677,7 +677,7 @@ export function WorkMapPanel({
                   {r.detach && (
                     <span className="ml-1 inline-flex items-center gap-0.5 rounded-full border border-dashed border-[var(--line-strong)] px-1.5 text-[11px] text-[var(--muted)]">
                       <OffIcon />
-                      탈부착
+                      탈착
                     </span>
                   )}
                 </span>
@@ -686,7 +686,7 @@ export function WorkMapPanel({
                   title={r.sub}
                 >
                   {r.sub ||
-                    (r.body && detach.length ? "탈부착 떼어 낸 몸통" : "")}
+                    (r.body && detach.length ? "탈착 떼어 낸 몸통" : "")}
                 </span>
               </td>
               {PART_TASKS.map((p) => (
@@ -736,7 +736,7 @@ export function WorkMapPanel({
                 {r.name}
                 {r.detach && (
                   <span className="ml-1 text-[11px] font-normal text-[var(--muted)]">
-                    <OffIcon /> 탈부착
+                    <OffIcon /> 탈착
                   </span>
                 )}
               </b>

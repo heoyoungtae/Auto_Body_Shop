@@ -1,4 +1,4 @@
-// 견적 항목 구분 8가지(대표 2026-12-02): 도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품·기타
+// 견적 항목 구분 8가지(대표 2026-12-02): 도색·판금·복원·범퍼 오버홀·탈착·부분도색·부품·기타
 import { describe, expect, it } from "vitest";
 import { buildLines, LINE_CATEGORIES, normCategory } from "@/modules/repair/estimate-rules";
 import { catOf, defaultLaborTable, LABOR_CATS, normLaborCat } from "@/modules/repair/labor";
@@ -11,7 +11,7 @@ const cats = (ls: { laborCode: string | null; category: string }[]) => Object.fr
 
 describe("항목 구분 8가지", () => {
   it("이름과 순서는 대표가 정한 대로, 예전 '외주'는 기타", () => {
-    expect(Object.values(LINE_CATEGORIES)).toEqual(["도색", "판금", "복원", "범퍼 오버홀", "탈부착", "부분도색", "부품", "기타"]);
+    expect(Object.values(LINE_CATEGORIES)).toEqual(["도색", "판금", "복원", "범퍼 오버홀", "탈착", "부분도색", "부품", "기타"]);
     expect(LABOR_CATS).toEqual(["paint", "sheet", "restore", "bumper", "detach", "spot", "etc"]);
     expect(normCategory("outsource")).toBe("etc");
     expect(normLaborCat("outsource")).toBe("etc");
@@ -38,24 +38,24 @@ describe("항목 구분 8가지", () => {
     expect(cats(buildLines([{ id: "d", part: "l_f_door", method: "partial", ...base }], t, "solid", "general"))).toEqual({ "SHT-door": "sheet", "PNT-door": "paint", "MAT-door": "paint", "SET-catch-trim-mirror": "detach" });
     // 도어 부분 도장 → 판금·부분도색
     expect(cats(buildLines([{ id: "d", part: "l_f_door", method: "partial", paintScope: "part", ...base }], t, "solid", "general"))).toEqual({ "SHT-door": "sheet", "PNT-door": "spot", "MAT-door": "spot", "SET-catch-trim-mirror": "detach" });
-    // 범퍼 판금 + 한판 도장(+탈부착) → 모두 범퍼 오버홀
+    // 범퍼 판금 + 한판 도장(+탈착) → 모두 범퍼 오버홀
     expect(cats(buildLines([{ id: "b", part: "f_bumper", method: "partial", withDetach: true, ...base }], t, "solid", "general"))).toEqual({ "SHT-bumper": "bumper", "PNT-bumper": "bumper", "MAT-bumper": "bumper", "RI-bumper": "bumper" });
     // 범퍼 부분 도장은 오버홀 아님
     expect(cats(buildLines([{ id: "b", part: "f_bumper", method: "partial", paintScope: "part", ...base }], t, "solid", "general"))).toEqual({ "SHT-bumper": "sheet", "PNT-bumper": "spot", "MAT-bumper": "spot" });
-    // 범퍼 도장만(판금 없음) → 도색, 범퍼 탈부착만 → 탈부착
+    // 범퍼 도장만(판금 없음) → 도색, 범퍼 탈착만 → 탈착
     expect(cats(buildLines([{ id: "b", part: "f_bumper", method: "paint", ...base }], t, "solid", "general"))).toEqual({ "PNT-bumper": "paint", "MAT-bumper": "paint" });
     expect(cats(buildLines([{ id: "b", part: "f_bumper", method: "detach", ...base }], t, "solid", "general"))).toEqual({ "RI-bumper": "detach" });
-    // 작은 부품(가니시) 도장 → 부분도색 + 탈부착
+    // 작은 부품(가니시) 도장 → 부분도색 + 탈착
     expect(cats(buildLines([{ id: "g", part: "trunk", subPart: "트렁크 가니시", method: "paint", ...base }], t, "solid", "general"))).toEqual({ "PNT-molding": "spot", "RI-molding": "detach" });
     // 휠 판금 → 복원
     expect(cats(buildLines([{ id: "w", part: "l_f_wheel", method: "partial", ...base }], t, "solid", "general"))).toEqual({ "SHT-wheel": "restore" });
     // 외주 진단 → 기타
     expect(cats(buildLines([{ id: "o", part: "l_f_door", method: "outsource", ...base }], t, "solid", "general"))).toEqual({ "OUT-DIAG": "etc" });
-    // 교환 → 탈부착·부품·도색
+    // 교환 → 탈착·부품·도색
     expect(cats(buildLines([{ id: "r", part: "hood", method: "replace", ...base }], t, "solid", "general"))).toEqual({ "RR-hood": "detach", part: "part", "PNT-hood": "paint", "MAT-hood": "paint" });
   });
 
-  it("공정: 범퍼 오버홀은 코드로 판금·도장·탈부착, 복원 판금은 판금, 기타 외주 줄은 외주", () => {
+  it("공정: 범퍼 오버홀은 코드로 판금·도장·탈착, 복원 판금은 판금, 기타 외주 줄은 외주", () => {
     expect(workKind({ category: "bumper", laborCode: "SHT-bumper", name: "" })).toBe("sheet");
     expect(workKind({ category: "bumper", laborCode: "PNT-bumper", name: "" })).toBe("paint");
     expect(workKind({ category: "bumper", laborCode: "RI-bumper", name: "" })).toBe("detach");
@@ -65,9 +65,9 @@ describe("항목 구분 8가지", () => {
     expect(workKind({ category: "etc", laborCode: null, name: "휠 수리 외주" })).toBe("outsource");
     expect(workKind({ category: "etc", laborCode: "CAL", name: "센서·카메라 보정" })).toBe("calibrate");
     expect(workKind({ category: "outsource", laborCode: null, name: "x" })).toBe("outsource");
-    // 구분이 범퍼 오버홀·기타여도 이름이 '탈부착'이거나 RI-·RR- 코드면 탈부착(대표 2026-12-07)
-    expect(workKind({ category: "bumper", laborCode: null, name: "앞범퍼 탈부착" })).toBe("detach");
-    expect(workKind({ category: "etc", laborCode: null, name: "앞범퍼 탈부착" })).toBe("detach");
+    // 구분이 범퍼 오버홀·기타여도 이름이 '탈착'이거나 RI-·RR- 코드면 탈착(대표 2026-12-07)
+    expect(workKind({ category: "bumper", laborCode: null, name: "앞범퍼 탈착" })).toBe("detach");
+    expect(workKind({ category: "etc", laborCode: null, name: "앞범퍼 탈착" })).toBe("detach");
     expect(workKind({ category: "etc", laborCode: "RR-grille", name: "그릴" })).toBe("detach");
     expect(workKind({ category: "part", laborCode: null, name: "앞범퍼 탈착 브래킷" })).toBe("part");
     const steps = buildSteps([
@@ -85,7 +85,7 @@ describe("항목 구분 8가지", () => {
     expect(categoryOf("오버홀", "프론트 범퍼")).toBe("bumper");
     expect(categoryOf("오버홀", "도어")).toBe("sheet");
     expect(categoryOf("복원")).toBe("restore");
-    expect(categoryOf("탈부착")).toBe("detach");
+    expect(categoryOf("탈착")).toBe("detach");
   });
 
   it("거래명세서 항목별 금액: 구분별로 더하고 부품·기타는 한 칸, 합계 = 공급가액", () => {

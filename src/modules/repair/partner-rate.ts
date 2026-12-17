@@ -226,7 +226,7 @@ export async function setPartnerRate(db: Db, actor: Actor, input: RateInput, now
   await tellOwner(db, actor, input.customerId, `${def.section} › ${def.name} ${dom == null ? "단가 지움" : `국산 ${dom.toLocaleString("ko-KR")}원·수입 ${(imp ?? dom).toLocaleString("ko-KR")}원`} (${input.effectiveFrom}부터)`, now);
 }
 
-/** 업체 전용 항목 더하기(예: 번호판 브래킷 탈부착). 코드는 P-001 순서 */
+/** 업체 전용 항목 더하기(예: 번호판 브래킷 탈착). 코드는 P-001 순서 */
 export async function addPartnerItem(db: Db, actor: Actor, input: { customerId: string; section: string; name: string; cat: string; dom: number; imp: number | null }, now = new Date()): Promise<string> {
   mustEdit(actor);
   const all = await partnerConfigs(db);

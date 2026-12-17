@@ -1,6 +1,6 @@
 // 거래명세서 인쇄 본문(테크베이 새 양식 2026-12 '헤이딜러_거래명세서'와 같은 칸·순서). 견적서·정비명세서 인쇄와 같은 모양(검은 선·회색 머리 칸·11px).
 // 쪽은 A4 가로(297×210mm, 여백 10mm) 모양 그대로. 줄 높이를 어림해 한 쪽에 들어가는 만큼만 싣고, 넘으면 다음 장(print-page)으로 잇는다(대표 2026-12-08).
-// 칸: 순번·출고일자·차종·차량번호·공급가액·세액·합계·정비 및 수리 작업내용 + 항목별 금액(도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품(또는 기타)·합계)
+// 칸: 순번·출고일자·차종·차량번호·공급가액·세액·합계·정비 및 수리 작업내용 + 항목별 금액(도색·판금·복원·범퍼 오버홀·탈착·부분도색·부품(또는 기타)·합계)
 import type { ReactNode } from "react";
 import { sumAmounts, TRADE_COLS, type TradeAmounts, type TradeView } from "@/modules/money/trade-statement";
 import { cellMm, fillerRows, pagesByHeight, stretchMm, textLines } from "@/modules/money/paper-fit";

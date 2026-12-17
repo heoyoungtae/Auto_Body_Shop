@@ -106,8 +106,8 @@ export function techbayBaseRules(ov: RuleOverrides = {}): RuleGroup[] {
   }
   const scope = groups.find((x) => x.title === "도장 범위·함께 하는 일");
   scope?.rows.push(
-    { words: ["(도색)", "(도장)"], means: "괄호 속 도색은 그 부품도 한판 도장('뒤 범퍼 상단(도색) 유격 - 재조립' → 탈부착 + 한판 도장)" },
-    { words: ["도색·도장 + 재조립", "탈부착", "유격"], means: "도장에 탈부착이 함께 붙음" },
+    { words: ["(도색)", "(도장)"], means: "괄호 속 도색은 그 부품도 한판 도장('뒤 범퍼 상단(도색) 유격 - 재조립' → 탈착 + 한판 도장)" },
+    { words: ["도색·도장 + 재조립", "탈착", "유격"], means: "도장에 탈착이 함께 붙음" },
   );
   return groups;
 }

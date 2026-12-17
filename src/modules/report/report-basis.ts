@@ -26,7 +26,7 @@ export const DEFAULT_REPORT_BASIS: ReportBasis = {
     { name: "교환", methods: ["replace"] },
     { name: "판금+도장", methods: ["partial"] },
     { name: "도장만", methods: ["paint"] },
-    { name: "탈부착", methods: ["detach"] },
+    { name: "탈착", methods: ["detach"] },
     { name: "외주·안 함", methods: ["outsource", "none"] },
   ],
   topParts: 12,

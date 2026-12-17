@@ -10,7 +10,7 @@ import type { roDamage } from "@/db/schema";
 import type { CarLook } from "@/modules/repair/body-map";
 import { PAINT_GRADES } from "@/modules/repair/labor";
 import { BODY_PART, CAR_TASKS, PART_TASKS, RSC_TASK_KEY, WHOLE_CAR, fitLineIds, partRows } from "@/modules/repair/parts-task";
-import { processLabel, workKind } from "@/modules/repair/work-rules";
+import { processLabel, WORD_NOTE, workKind } from "@/modules/repair/work-rules";
 import type { WmRow } from "@/modules/repair/work-map";
 import type { BodyMark } from "@/modules/repair/rules";
 import { paintText } from "@/modules/customer/paint-info";
@@ -275,6 +275,7 @@ export function PartsSheet({
           작업, 점선 □ = 견적에는 있지만 작업 칸이 없는 작업. 칸 아래 번호 = 그
           작업의 견적 항목. 차례는 정해져 있지 않습니다.
         </p>
+        <p className="text-[11px]">{WORD_NOTE}</p>
         {orderNote && (
           <p className="mt-2 whitespace-pre-line border border-black px-2 py-1.5 text-[14px]">
             <b>특이 사항</b> {orderNote}

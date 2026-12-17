@@ -2329,8 +2329,8 @@ export async function reopenCells(
 }
 
 /**
- * '관제만' 칸 확인(공장장, 대표 2026-12-07): 견적에 탈부착이 없는데 관제가 붙인 파츠 탈거·장착이 실제로 한 일이면 on=true.
- * 평가에 다시 넣고, 견적에 탈부착이 빠졌다고 견적 담당에게 알린다. on=false 는 다시 '관제만'으로. 바꾼 칸
+ * '관제만' 칸 확인(공장장, 대표 2026-12-07): 견적에 탈착이 없는데 관제가 붙인 파츠 탈거·장착이 실제로 한 일이면 on=true.
+ * 평가에 다시 넣고, 견적에 탈착이 빠졌다고 견적 담당에게 알린다. on=false 는 다시 '관제만'으로. 바꾼 칸
  */
 export async function fixDetachCells(
   db: Db,
@@ -2358,7 +2358,7 @@ export async function fixDetachCells(
     await notifyRole(
       db,
       "advisor",
-      `견적에 탈부착이 빠졌습니다: ${r?.docNo ?? w.docNo} ${[...new Set(pick.map((c) => c.part))].join("·")} — 실제로 떼어 작업했습니다. 변경 견적에 탈부착을 더할지 보세요`,
+      `견적에 탈착이 빠졌습니다: ${r?.docNo ?? w.docNo} ${[...new Set(pick.map((c) => c.part))].join("·")} — 실제로 떼어 작업했습니다. 변경 견적에 탈착을 더할지 보세요`,
       `fix-detach-${w.docNo}-${[...new Set(pick.map((c) => c.part))].join("-")}`,
       `/repairs/${w.repairOrderId}`,
     );

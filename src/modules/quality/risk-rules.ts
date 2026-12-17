@@ -65,7 +65,7 @@ export const INITIAL_RISKS: {
     chapter: "4장 작업 표준",
     likelihood: 2,
     impact: 3,
-    control: "입고 사진, 보호 커버, 탈부착 지침",
+    control: "입고 사진, 보호 커버, 탈착 지침",
   },
   {
     content: "보험사 미승인 항목 작업(대금 미회수)",

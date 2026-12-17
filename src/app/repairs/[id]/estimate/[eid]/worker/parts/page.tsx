@@ -47,7 +47,7 @@ export default async function PartsPrint({
   // 작업 지시서 칸을 쓰는 때: 파츠×작업 방식이고 이 견적으로 만든(또는 바꾼) 지시서
   const fromOrder = !!wo && wo.mode === "parts" && wo.estimateId === e.id;
   let cells: SheetCell[];
-  // 그림은 수리 건 작업 패널과 같은 모양(차체 빗금·탈부착 따로, 대표 2026-12-12)
+  // 그림은 수리 건 작업 패널과 같은 모양(차체 빗금·탈착 따로, 대표 2026-12-12)
   let wmap: Awaited<ReturnType<typeof planWorkMap>> | null = null;
   if (fromOrder) {
     const steps = await db
