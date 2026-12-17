@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, sql } from
 import type { Db } from "@/db/client";
 import { alias } from "drizzle-orm/pg-core";
 import { avgUnit, baseUnitWon, postMove } from "./cost";
-import { appUser, chemical, purchaseLine, purchaseOrder, repairOrder, stockCount, stockItem, stockItemDoc, stockLot, stockMove, supplier } from "@/db/schema";
+import { appUser, chemical, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, stockCount, stockItem, stockItemDoc, stockLot, stockMove, supplier } from "@/db/schema";
 import { isExpCategory } from "@/modules/money/rules";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
@@ -551,6 +551,40 @@ export async function stockDailyAlerts(db: Db, now = new Date()) {
 }
 
 /** 내 할 일: 공장장 — 안전 재고 미달, 유효기간 지난 로트, 월말·분기 말 실사 */
+/**
+ * 간편 등록 품목 중 지금 쓰일 데가 없는 것: 발주 줄·견적 줄에 쓰인 적은 있는데, 발주는 모두 취소됐고
+ * 견적 줄은 모두 승인 안 됨·견적 취소·수리 건 취소(수리 없이 출고)인 품목. 쓰인 곳이 하나도 없으면 그대로 둔다
+ */
+export async function idleQuickItems(db: Db, ids: string[]) {
+  const out = new Set<string>();
+  if (!ids.length) return out;
+  const pls = await db
+    .select({ item: purchaseLine.stockItemId, status: purchaseOrder.status })
+    .from(purchaseLine)
+    .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+    .where(inArray(purchaseLine.stockItemId, ids));
+  const els = await db
+    .select({ item: estimateLine.stockItemId, approved: estimateLine.approved, est: estimate.status, ro: repairOrder.status })
+    .from(estimateLine)
+    .innerJoin(estimate, eq(estimate.id, estimateLine.estimateId))
+    .innerJoin(repairOrder, eq(repairOrder.id, estimate.repairOrderId))
+    .where(inArray(estimateLine.stockItemId, ids));
+  const used = new Set<string>();
+  const live = new Set<string>();
+  for (const p of pls) {
+    if (!p.item) continue;
+    used.add(p.item);
+    if (p.status !== "cancelled") live.add(p.item);
+  }
+  for (const e of els) {
+    if (!e.item) continue;
+    used.add(e.item);
+    if (e.approved !== false && e.est !== "declined" && e.est !== "void" && e.ro !== "cancelled") live.add(e.item);
+  }
+  for (const id of used) if (!live.has(id)) out.add(id);
+  return out;
+}
+
 export async function stockTodos(db: Db, actor: Actor, today: string, now = new Date()) {
   const out: { key: string; when: "late" | "today" | "soon"; what: string; detail?: string; href: string; action: string }[] = [];
   if (!can(actor, "stock.manage")) return out;
@@ -559,7 +593,10 @@ export async function stockTodos(db: Db, actor: Actor, today: string, now = new 
   const low = rows.filter((r) => r.low);
   if (low.length) out.push({ key: "stock-low", when: "today", what: `안전 재고 미달 ${low.length}개 품목`, detail: low.slice(0, 4).map((r) => `${r.name} ${r.qty}/${r.safetyQty}${r.unit}`).join(", "), href: "/stock?f=low", action: "발주 요청 만들기" });
   // 간편 등록(견적·자동 발주)으로 생긴 품목: 거래처·매입가·부품 코드를 채운다
-  const review = rows.filter((r) => r.needsReview);
+  // 취소된 발주·승인 안 된 견적·수리 없이 출고한 수리 건에만 쓰인 품목은 살 일이 없어 할 일에서 뺀다(재고 '보완 필요' 거르기에는 그대로, 대표 2026-12-18)
+  const review0 = rows.filter((r) => r.needsReview);
+  const idle = await idleQuickItems(db, review0.map((r) => r.id));
+  const review = review0.filter((r) => !idle.has(r.id));
   if (review.length) out.push({ key: "stock-review", when: "soon", what: `간편 등록 품목 보완 ${review.length}개`, detail: review.slice(0, 4).map((r) => r.name).join(", "), href: "/stock?f=review", action: "거래처·매입가 채우기" });
   // 새 버전 전에 품목 없이 생긴 발주 줄(원칙: 등록되지 않은 부품은 쓰지 않는다)
   const [nl] = await db.select({ n: sql<number>`count(*)::int` }).from(purchaseLine).innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId)).where(and(isNull(purchaseLine.stockItemId), ne(purchaseOrder.status, "cancelled")));

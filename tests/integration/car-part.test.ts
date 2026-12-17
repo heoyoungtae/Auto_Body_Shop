@@ -9,7 +9,7 @@ import { createEstimate, getEstimate, saveLine } from "@/modules/repair/estimate
 import { estimateIssues } from "@/modules/repair/estimate-rules";
 import { approveOrder, createOrder, getOrder, receiveOrder, saveOrderHeader, sendOrder, submitOrder } from "@/modules/purchase/order";
 import { createSupplier, decideSupplier, evaluateInitial } from "@/modules/purchase/supplier";
-import { getItem, saveItem } from "@/modules/purchase/stock";
+import { getItem, idleQuickItems, saveItem } from "@/modules/purchase/stock";
 import { seedShop, testDb } from "./db";
 import { approvedRepair, estimating } from "./flow";
 
@@ -193,6 +193,24 @@ describe("품목 없는 줄 막기·정리", () => {
     const l3 = await db.select().from(schema.purchaseLine).where(eq(schema.purchaseLine.orderId, po3));
     await linkPastLines(db, manager(), l3.map((l) => l.id), blank.id, now);
     expect((await getItem(db, blank.id)).i.supplierId).toBe(other);
+  });
+
+  it("간편 등록 품목: 취소된 발주에만 쓰였으면 할 일 '보완'에서 뺀다(대표 2026-12-18)", async () => {
+    const sup = await registered("동아");
+    const a = await quickPart(db, ids.manager, { name: "운전석 뒷도어 아쎄이", unitWon: 2_791_580 }, now);
+    const b = await quickPart(db, ids.manager, { name: "운전석 앞도어 아쎄이", unitWon: 2_000_000 }, now);
+    const c = await quickPart(db, ids.manager, { name: "쓰인 곳 없는 품목", unitWon: 1_000 }, now);
+    const po = await createOrder(db, manager(), { kind: "stock", supplierId: sup, dueOn: "2026-12-15", lines: [{ name: "운전석 뒷도어 아쎄이", qty: 1, unitWon: 2_791_580 }] }, now);
+    const po2 = await createOrder(db, manager(), { kind: "stock", supplierId: sup, dueOn: "2026-12-15", lines: [{ name: "운전석 앞도어 아쎄이", qty: 1, unitWon: 2_000_000 }] }, now);
+    await db.update(schema.purchaseLine).set({ stockItemId: a.id }).where(eq(schema.purchaseLine.orderId, po));
+    await db.update(schema.purchaseLine).set({ stockItemId: b.id }).where(eq(schema.purchaseLine.orderId, po2));
+    expect([...(await idleQuickItems(db, [a.id, b.id, c.id]))]).toEqual([]);
+    await db.update(schema.purchaseOrder).set({ status: "cancelled", cancelReason: "수리 없이 출고: 부품비 과다" }).where(eq(schema.purchaseOrder.id, po));
+    // a 는 취소된 발주에만 → 뺌, b 는 살아 있는 발주, c 는 쓰인 곳 없음 → 그대로
+    expect([...(await idleQuickItems(db, [a.id, b.id, c.id]))]).toEqual([a.id]);
+    const todo = (await myTodos(db, manager(), now)).find((t) => t.key === "stock-review");
+    expect(todo?.detail ?? "").not.toContain("운전석 뒷도어 아쎄이");
+    expect(todo?.detail ?? "").toContain("운전석 앞도어 아쎄이");
   });
 
   it("간편 등록: 같은 부품번호면 새로 만들지 않고 차종을 더해 공용으로", async () => {
