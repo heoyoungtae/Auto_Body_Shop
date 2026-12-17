@@ -70,7 +70,7 @@ export async function mergeTradeItemsAction(form: FormData) {
   try {
     const r = await mergeItems(await getDb(), user, keep, drops);
     const last = r.merged[r.merged.length - 1];
-    msg = `${r.merged.join(", ")}${josa(last, "을")} ${r.keep}${josa(r.keep, "으로")} 합쳤습니다. 발주·견적·재고 기록은 모두 ${r.keep}${josa(r.keep, "으로")} 옮겼고, 합친 품목은 사용 중지했습니다`;
+    msg = `${r.merged.join(", ")}${josa(last, "을")} ${r.keep}${josa(r.keep, "으로")} 합쳤습니다. 발주·견적·재고 기록은 모두 ${r.keep}${josa(r.keep, "으로")} 옮겼습니다(변경 이력에 남음)`;
   } catch (e) {
     redirect(errorUrl(back(s("path"), s("supplierId")), userMessage(e)));
   }

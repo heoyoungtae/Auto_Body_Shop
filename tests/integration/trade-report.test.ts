@@ -325,8 +325,9 @@ describe("거래명세서 짝 맞추기·겹친 품목 합치기(대표 2026-12-
     await expect(mergeItems(db, manager(), a, [b])).resolves.toEqual({ keep: "트렁크 마크", merged: ["캐스퍼 트렁크 마크"] });
     const lines = await db.select({ itemId: schema.purchaseLine.stockItemId }).from(schema.purchaseLine);
     expect(lines.every((l) => l.itemId === a)).toBe(true);
-    const [gone] = await db.select().from(schema.stockItem).where(eq(schema.stockItem.id, b));
-    expect(gone).toMatchObject({ active: false, stopReason: "merged", replacedById: a });
+    expect(await db.select().from(schema.stockItem).where(eq(schema.stockItem.id, b))).toEqual([]);
+    const [log] = await db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "stock.item_merge"));
+    expect(log).toMatchObject({ entityId: a });
     const pv2 = await previewTradeReport(db, path, supId);
     expect(pv2.items.find((r) => r.name === "트렁크마크(캐스퍼)")).toMatchObject({ match: "same", itemId: a, merge: [] });
   });

@@ -212,7 +212,7 @@ export const KIND_EXP_CATEGORY: Record<StockKind, string> = { paint: "paint", co
 export const itemExpCategory = (i: { kind: string; expCategory: string | null }) => i.expCategory || KIND_EXP_CATEGORY[i.kind as StockKind] || "consumable";
 
 /** 사용 중지 사유 */
-export const STOP_REASONS = { discontinued: "단종(더 안 나옴)", replaced: "대체품으로 바꿈", unused: "더 안 씀", other: "기타", merged: "같은 품목으로 합침" } as const;
+export const STOP_REASONS = { discontinued: "단종(더 안 나옴)", replaced: "대체품으로 바꿈", unused: "더 안 씀", other: "기타" } as const;
 export type StopReason = keyof typeof STOP_REASONS;
 export const isStopReason = (s: string): s is StopReason => s in STOP_REASONS;
 

@@ -91,7 +91,7 @@ export default async function TradeReportPage({
               <ul className="space-y-2 text-sm">
                 {mergeRows.map((r) => (
                   <li key={r.key}>
-                    <form action={mergeTradeItemsAction} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-confirm={`'${r.name}'과 짝이 맞은 품목 ${r.merge.length}개를 고른 품목 하나로 합칠까요?\n발주·견적·재고 기록은 남길 품목으로 옮기고, 나머지 품목은 사용 중지('같은 품목으로 합침')합니다.`}>
+                    <form action={mergeTradeItemsAction} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-confirm={`'${r.name}'과 짝이 맞은 품목 ${r.merge.length}개를 고른 품목 하나로 합칠까요?\n모든 기록(발주·견적·재고·단가)을 남길 품목으로 옮기고 나머지 품목은 지웁니다. 무엇을 합쳤는지는 변경 이력에 남습니다.`}>
                       <input type="hidden" name="path" value={q.f} />
                       <input type="hidden" name="supplierId" value={pv.supplier?.id ?? ""} />
                       <span>
