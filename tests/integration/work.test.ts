@@ -47,7 +47,7 @@ describe("작업(STD-04)", () => {
     await expect(assignStep(db, boss(), detach.id, { assignee: ids.advisor, planDate: "", stdMinutes: null }, now)).rejects.toThrow(/기술자/);
     await assignStep(db, boss(), color.id, { assignee: ids.tech2, planDate: "2026-11-10", stdMinutes: null }, now);
     expect(await assignRest(db, boss(), id, { assignee: ids.tech1, planDate: "2026-11-10" }, now)).toBe(w.steps.length - 1);
-    expect((await workTodos(db, tech(), now)).map((t) => t.label)).toEqual([expect.stringContaining("탈착")]);
+    expect((await workTodos(db, tech(), now)).map((t) => t.label)).toEqual([expect.stringContaining("탈거")]);
     await expect(startStep(db, tech2(), detach.id, now)).rejects.toThrow(/담당/);
     await startStep(db, tech(), detach.id, now);
     const all = PROCESSES.detach.checks as readonly string[];
