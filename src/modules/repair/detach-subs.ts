@@ -65,3 +65,12 @@ export function subsByDamage(damages: { id: string; part: string; subPart?: stri
   }
   return out;
 }
+
+/**
+ * 수리 방법(견적) 규칙(손상 부위도와 같음, 대표 2026-12-17): 부위 작업 · (세부 부위 작업).
+ * main = 부위 통째 줄이 있는 작업, bit = 세부 부위 줄에 있는 작업(부위와 겹쳐도 괄호에 다시 적음)
+ */
+export function methodSplit(ws: Work[], info?: Pick<SubInfo, "subOnly" | "onSub"> | null): { main: Work[]; bit: Work[] } {
+  if (!info) return { main: ws, bit: [] };
+  return { main: ws.filter((w) => !info.subOnly.includes(w)), bit: ws.filter((w) => info.onSub.includes(w)) };
+}
