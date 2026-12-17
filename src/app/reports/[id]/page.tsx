@@ -26,7 +26,7 @@ const fmtNum = (v: number, unit?: string) => (unit === "원" || unit === "건" |
 
 const toneCls = { danger: "text-[var(--danger)]", warn: "text-[var(--warn,#b45309)]", ok: "text-[var(--ok)]" } as const;
 
-export default async function ReportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string; at?: string; from?: string; to?: string; c?: string; acct?: string; saved?: string; b?: string }> }) {
+export default async function ReportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string; at?: string; from?: string; to?: string; c?: string; acct?: string; saved?: string; b?: string; g?: string }> }) {
   const { id } = await params;
   const q = await searchParams;
   const user = { ...(await requireUser()), off: await featuresOff(await getDb()) };
@@ -76,11 +76,11 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const p = periodFromQuery(q, today);
   const cmp = q.c && isCompare(q.c) ? q.c : "prev";
   const db = await getDb();
-  const r = await runReport(db, user, id, p, cmp, undefined, { acct: q.acct, b: q.b });
+  const r = await runReport(db, user, id, p, cmp, undefined, { acct: q.acct, b: q.b, g: q.g });
   // 보고서별 보기 값(기간을 바꿔도 이어 감)
-  const keep = { b: r.body.views && q.b ? q.b : undefined };
+  const keep = { b: r.body.views && q.b ? q.b : undefined, g: r.body.views && q.g ? q.g : undefined };
   // 월 마감 승인 때 저장한 그 달 보고서(마감 저장본)
-  const snap = p.kind === "month" && !q.acct && !keep.b ? await getSnapshot(db, p.from.slice(0, 7), id) : null;
+  const snap = p.kind === "month" && !q.acct && !keep.b && !keep.g ? await getSnapshot(db, p.from.slice(0, 7), id) : null;
   const showSaved = !!snap && q.saved === "1";
   if (showSaved) {
     r.body = { ...snap.body, trends: undefined };

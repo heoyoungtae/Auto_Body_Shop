@@ -37,7 +37,7 @@ export type RChart = {
   key: string;
   title: string;
   help: PanelHelpKey;
-  kind: "hbar" | "stack" | "bar" | "heat";
+  kind: "hbar" | "stack" | "bar" | "heat" | "scatter";
   unit: Unit;
   /** 범주(가로 막대의 줄, 세로 막대의 칸, 칸 그림의 줄) */
   cats: string[];
@@ -56,6 +56,17 @@ export type RChart = {
   max?: number;
   empty?: string;
   note?: string;
+  /** 세로 막대: 칸마다 선으로 잇는 값(분포 위 정규분포 기대 건수 등, 대표 2026-12-17) */
+  curve?: number[];
+  /** 세로 막대: 칸 자리(0 = 첫 칸 왼쪽, cats.length = 끝 칸 오른쪽)에 세로 점선(평균·중앙값·±2σ·표준 등) */
+  vmarks?: { at: number; label: string }[];
+  /** 세로 막대: 값 자리에 가로 점선(해낼 수 있는 시간 등) */
+  hline?: { at: number; label: string };
+  /** 점 그림(scatter): 가로 x(xUnit), 세로 y(unit) */
+  points?: { x: number; y: number; tip?: string }[];
+  xUnit?: Unit;
+  /** 점 그림 추세선 y = a + b·x */
+  line?: { a: number; b: number };
 };
 /** 보고서별 보기 기준(주소 b=, 기간을 바꿔도 이어 감). 예: 차종·부위 분석의 출고 건/입고 건 */
 export type ReportViews = { label: string; help: PanelHelpKey; value: string; options: { value: string; label: string }[]; note?: string };

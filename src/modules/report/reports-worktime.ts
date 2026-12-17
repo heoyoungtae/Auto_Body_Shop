@@ -1,0 +1,683 @@
+// 28. 작업시간 분석(대표 2026-12-17): 차량·차형·파츠·공정·작업자와 그 조합으로 작업시간을 묶어
+// 평균·중앙값·표준편차·변동계수·P90·튐(사분위)·표준 대비 효율, 견적 공임 대비 시간당 공임을 보고, 분포를 정규분포 곡선과 겹쳐 본다.
+// '인력 판단·예측' 보기: 공정별 가동률·대기·밀린 일·연장근무로 추가 인력이 필요한지 판정하고,
+// 지난 12주 추세와 입고 예약으로 앞으로 4주 일감을 예측해 인원을 줄이거나 늘렸을 때 가동률·대기를 모의한다.
+// 작업시간은 공정 칸 '끝'에 저장한 근무시간 기준 값(작업자 출퇴근 안, 휴게·휴일 뺌)이다. 화면(공정판)에는 차량별·파츠별 합계를 넣지 않는다(대표 결정).
+import { and, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
+import { appUser, consultation, estimateLine, repairOrder, userRole, vehicle, workOrder, workStep } from "@/db/schema";
+import { noEval } from "@/modules/repair/parts-task";
+import { loadPartsTask } from "@/modules/repair/parts-task-store";
+import { processLabel, workMinutes } from "@/modules/repair/work-rules";
+import { BODY_TYPES, bodyOf } from "@/modules/repair/body-map";
+import { loadBasis } from "@/modules/repair/estimate-basis-store";
+import { loadShopCalendar } from "@/modules/platform/calendar";
+import { isBusinessDay } from "@/modules/platform/business-days";
+import { loadPolicy } from "@/modules/platform/policy";
+import { addDays, seoulDate } from "@/modules/platform/time";
+import { skillOf } from "@/modules/staff/people-basis";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
+import { currentLevels } from "@/modules/staff/service";
+import { actualDays } from "@/modules/staff/punch";
+import { type Builder, type Ctx, type RChart, type RTable, type Row, m, round1, tsRange } from "./kit";
+import {
+  type Dim,
+  DIMS,
+  GROUPINGS,
+  STAFF_RULE,
+  forecastWeeks,
+  groupingKey,
+  groupingLabel,
+  groupingOf,
+  histogram,
+  needPeople,
+  regression,
+  splitLabor,
+  staffVerdict,
+  stats,
+  whatIf,
+} from "./worktime-stats";
+
+const STAFF = "staff";
+const hmOf = (v: string | undefined | null) => {
+  const x = /^(\d{1,2}):(\d{2})$/.exec(v ?? "");
+  return x ? Number(x[1]) * 60 + Number(x[2]) : null;
+};
+const ov = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+
+type Step = {
+  id: string;
+  wo: string;
+  seq: number;
+  process: string;
+  part: string | null;
+  lineIds: string[];
+  who: string | null;
+  whoName: string;
+  std: number;
+  startedAt: Date | null;
+  endedAt: Date;
+  min: number;
+  roId: string;
+  roNo: string;
+  inAt: Date;
+  plate: string;
+  body: string;
+  /** 이 칸 몫 견적 공임(원)·견적 시간(분) */
+  won: number;
+  estMin: number;
+  /** 시작 전 기다린 업무 시간(분) */
+  wait: number | null;
+};
+
+/** 기간에 끝난 칸(평가에서 빼는 칸·소급 추정값·0분 칸은 뺌)과 공임·대기 */
+async function loadSteps(c: Ctx, p: { from: string; to: string }, ctx: Shared): Promise<Step[]> {
+  const { start, end } = tsRange(p);
+  const rows = await c.db
+    .select({ s: workStep, ro: { id: repairOrder.id, no: repairOrder.docNo, inAt: repairOrder.inAt }, v: vehicle, who: appUser.name, woAt: workOrder.createdAt })
+    .from(workStep)
+    .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .leftJoin(appUser, eq(appUser.id, workStep.assignee))
+    .where(and(gte(workStep.endedAt, start), lte(workStep.endedAt, end), ne(repairOrder.status, "cancelled")));
+  const keep = rows.filter((r) => r.s.endedAt && !noEval(r.s) && !r.s.estimated && (r.s.actualMinutes ?? 0) > 0);
+  if (!keep.length) return [];
+  const woIds = [...new Set(keep.map((r) => r.s.workOrderId))];
+  const sib = await c.db
+    .select({ id: workStep.id, wo: workStep.workOrderId, seq: workStep.seq, part: workStep.part, lineIds: workStep.lineIds, endedAt: workStep.endedAt })
+    .from(workStep)
+    .where(inArray(workStep.workOrderId, woIds));
+  const lineIds = [...new Set(sib.flatMap((s) => s.lineIds))];
+  const lines = lineIds.length
+    ? await c.db.select({ id: estimateLine.id, won: estimateLine.laborWon, min: estimateLine.laborMinutes, approved: estimateLine.approved, cat: estimateLine.category }).from(estimateLine).where(inArray(estimateLine.id, lineIds))
+    : [];
+  const ok = lines.filter((l) => l.approved !== false && l.cat !== "part");
+  const won = splitLabor(sib, new Map(ok.map((l) => [l.id, l.won])));
+  const est = splitLabor(sib, new Map(ok.map((l) => [l.id, l.min])));
+  const byWo = new Map<string, typeof sib>();
+  for (const s of sib) byWo.set(s.wo, [...(byWo.get(s.wo) ?? []), s]);
+  const minutes = (a: Date, b: Date) => workMinutes(a, b, ctx.hours, (iso) => isBusinessDay(ctx.cal, iso));
+  return keep.map((r) => {
+    const s = r.s;
+    // 시작할 수 있게 된 때: 같은 파츠(차 단위 칸은 모든 칸)의 앞 칸이 다 끝난 때, 앞 칸이 없으면 작업 지시서를 만든 때
+    const prev = (byWo.get(s.workOrderId) ?? []).filter((x) => x.seq < s.seq && (!s.part || !x.part || x.part === s.part));
+    const ready = prev.reduce<Date>((t, x) => (x.endedAt && x.endedAt > t ? x.endedAt : t), r.woAt);
+    const wait = s.startedAt && s.startedAt > ready ? minutes(ready, s.startedAt) : s.startedAt ? 0 : null;
+    return {
+      id: s.id,
+      wo: s.workOrderId,
+      seq: s.seq,
+      process: s.process,
+      part: s.part,
+      lineIds: s.lineIds,
+      who: s.assignee,
+      whoName: r.who ?? "배정 안 됨",
+      std: s.stdMinutes,
+      startedAt: s.startedAt,
+      endedAt: s.endedAt!,
+      min: s.actualMinutes!,
+      roId: r.ro.id,
+      roNo: r.ro.no,
+      inAt: r.ro.inAt,
+      plate: r.v.plateNo,
+      body: BODY_TYPES[bodyOf(r.v, ctx.bodyWords)],
+      won: won.get(s.id) ?? 0,
+      estMin: est.get(s.id) ?? 0,
+      wait,
+    };
+  });
+}
+
+type Shared = Awaited<ReturnType<typeof shared>>;
+async function shared(c: Ctx) {
+  const [pt, cal, basis, book, levels, pol] = await Promise.all([loadPartsTask(c.db), loadShopCalendar(c.db), loadBasis(c.db), loadPeopleBasis(c.db), currentLevels(c.db), loadPolicy(c.db)]);
+  const s = hmOf(pt.hours.start) ?? 9 * 60;
+  const e = hmOf(pt.hours.end) ?? 18 * 60;
+  const bs = hmOf(pt.hours.breakStart);
+  const be = hmOf(pt.hours.breakEnd);
+  const brk = bs != null && be != null && be > bs ? { from: bs, to: be } : null;
+  // 하루 업무 시간(분): 업무 시작~끝에서 휴게를 뺀 값
+  const dayMin = Math.max(60, e - s - (brk ? ov(s, e, brk.from, brk.to) : 0));
+  return { hours: pt.hours, cal, bodyWords: basis.bodyWords, book, levels, minSolo: pol["competency.min_solo_level"], start: s, end: e, brk, dayMin };
+}
+
+const dimValue = (s: Step, d: Dim) =>
+  d === "car" ? `${s.plate} (${s.roNo})` : d === "body" ? s.body : d === "part" ? (s.part ?? "차 단위") : d === "process" ? processLabel(s.process) : s.whoName;
+
+/** 보고서 안에서 다른 묶음·분포로 가는 주소(기간 유지, 비교는 기본) */
+const hrefOf = (c: Ctx, b: string, g?: string) => {
+  const per = c.p.kind === "custom" ? `k=custom&from=${c.p.from}&to=${c.p.to}` : `k=${c.p.kind}&at=${c.p.from}`;
+  return `/reports/worktime?${per}&b=${encodeURIComponent(b)}${g ? `&g=${encodeURIComponent(g)}` : ""}`;
+};
+
+const H = (min: number) => round1(min / 60);
+
+export const worktimeReport: Builder = async (c) => {
+  const ctx = await shared(c);
+  const view = c.opt?.b === STAFF ? STAFF : groupingKey(groupingOf(c.opt?.b));
+  const [a, b] = await Promise.all([loadSteps(c, c.p, ctx), loadSteps(c, c.q, ctx)]);
+  const views = {
+    label: "분석 기준",
+    help: "rep.v.worktime" as const,
+    value: view,
+    options: [...GROUPINGS.map((g) => ({ value: groupingKey(g), label: groupingLabel(g) })), { value: STAFF, label: "인력 판단·예측" }],
+    note: "묶는 기준을 고르면 그 조합마다 통계를 냅니다. 표의 줄을 누르면 그 묶음의 분포를 그립니다. '인력 판단·예측'은 추가 인력이 필요한지 판정하고 인원을 줄이거나 늘렸을 때를 모의합니다.",
+  };
+  const kpiOf = (xs: Step[]) => {
+    const st = stats(xs.map((s) => s.min));
+    const mins = xs.reduce((t, s) => t + s.min, 0);
+    const wonSum = xs.reduce((t, s) => t + s.won, 0);
+    const withStd = xs.filter((s) => s.std > 0);
+    return {
+      n: xs.length,
+      hours: mins / 60,
+      median: st?.median ?? null,
+      perHour: mins > 0 && wonSum > 0 ? wonSum / (mins / 60) : null,
+      outRate: st && st.n >= 4 ? (st.outliers / st.n) * 100 : null,
+      eff: withStd.length ? (withStd.reduce((t, s) => t + s.std, 0) / withStd.reduce((t, s) => t + s.min, 0)) * 100 : null,
+    };
+  };
+  const ka = kpiOf(a);
+  const kb = kpiOf(b);
+  const kpis = [
+    m("cells", "분석한 칸", "건", ka.n, kb.n, { note: "끝낸 공정 칸(진행만·관제만·관제 저절로 완료·소급 추정 칸 뺌)" }),
+    m("hours", "작업 시간", "시간", ka.hours, kb.hours, { note: "근무시간 기준(출퇴근 안, 휴게·휴일 뺌)" }),
+    m("median", "칸당 작업 중앙값", "분", ka.median, kb.median, { better: "down" }),
+    m("perHour", "시간당 공임", "원", ka.perHour, kb.perHour, { better: "up", note: "견적 공임(부품 뺌) ÷ 작업 시간" }),
+    m("eff", "표준 대비 효율", "%", ka.eff, kb.eff, { better: "up", note: "표준 시간 ÷ 실제 시간" }),
+    m("outRate", "튄 칸 비율", "%", ka.outRate, kb.outRate, { better: "down", note: "전체 기준 Q3+1.5×IQR 넘게 걸린 칸" }),
+  ];
+  if (view === STAFF) return { kpis, views, ...(await staffPart(c, ctx, a)) };
+  return { kpis, views, ...analysisPart(c, a, groupingOf(view)) };
+};
+
+// ── 묶음별 통계·분포·견적 대비 ────────────────────────────
+
+function analysisPart(c: Ctx, xs: Step[], dims: Dim[]) {
+  const key = (s: Step) => dims.map((d) => dimValue(s, d)).join(" · ");
+  const groups = new Map<string, Step[]>();
+  for (const s of xs) groups.set(key(s), [...(groups.get(key(s)) ?? []), s]);
+  const b = groupingKey(dims);
+  const list = [...groups.entries()].map(([k, ss]) => ({ k, ss, st: stats(ss.map((s) => s.min))! }));
+  list.sort((x, y) => y.st.sum - x.st.sum);
+  const isCar = dims.length === 1 && dims[0] === "car";
+  const rows: Row[] = list.map(({ k, ss, st }) => {
+    const mins = st.sum;
+    const won = ss.reduce((t, s) => t + s.won, 0);
+    const est = ss.reduce((t, s) => t + s.estMin, 0);
+    const withStd = ss.filter((s) => s.std > 0);
+    const eff = withStd.length ? (withStd.reduce((t, s) => t + s.std, 0) / withStd.reduce((t, s) => t + s.min, 0)) * 100 : null;
+    const lead = isCar ? (Math.max(...ss.map((s) => s.endedAt.getTime())) - ss[0].inAt.getTime()) / 864e5 : null;
+    const tone = st.cv != null && st.cv >= 60 && st.n >= 4 ? ("warn" as const) : undefined;
+    return {
+      cells: [
+        ...k.split(" · "),
+        st.n,
+        H(mins),
+        Math.round(st.mean),
+        Math.round(st.median),
+        Math.round(st.sd),
+        st.cv == null ? null : round1(st.cv),
+        Math.round(st.p90),
+        withStd.length ? Math.round(withStd.reduce((t, s) => t + s.std, 0) / withStd.length) : null,
+        eff == null ? null : round1(eff),
+        est > 0 ? round1((mins / est) * 100) : null,
+        won,
+        won > 0 ? Math.round(won / (mins / 60)) : null,
+        st.outliers,
+        ...(isCar ? [lead == null ? null : round1(lead)] : []),
+      ],
+      href: hrefOf(c, b, k),
+      tone,
+    };
+  });
+  const cols = [
+    ...dims.map((d) => ({ label: DIMS[d] })),
+    { label: "칸", unit: "건" as const, num: true },
+    { label: "합계", unit: "시간" as const, num: true },
+    { label: "평균", unit: "분" as const, num: true },
+    { label: "중앙값", unit: "분" as const, num: true },
+    { label: "표준편차", unit: "분" as const, num: true },
+    { label: "변동계수", unit: "%" as const, num: true },
+    { label: "P90", unit: "분" as const, num: true },
+    { label: "표준", unit: "분" as const, num: true },
+    { label: "효율", unit: "%" as const, num: true },
+    { label: "견적시간 대비", unit: "%" as const, num: true },
+    { label: "공임", unit: "원" as const, num: true },
+    { label: "시간당 공임", unit: "원" as const, num: true },
+    { label: "튐", unit: "건" as const, num: true },
+    ...(isCar ? [{ label: "입고~공정완료", unit: "일" as const, num: true }] : []),
+  ];
+  // 분포를 그릴 묶음: 주소 g, 없으면 칸이 가장 많은 묶음
+  const pick = list.find((x) => x.k === c.opt?.g) ?? [...list].sort((x, y) => y.st.n - x.st.n)[0];
+  const charts: RChart[] = [];
+  if (pick) charts.push(distChart(pick.k, pick.ss.map((s) => s.min), pick.ss.filter((s) => s.std > 0).map((s) => s.std)));
+  // 묶음별 중앙값과 표준(앞 15개, 칸 많은 순)
+  const top = [...list].sort((x, y) => y.st.n - x.st.n).slice(0, 15);
+  charts.push({
+    key: "medians",
+    title: `${groupingLabel(dims)}별 중앙값·P90`,
+    help: "rep.c.wtMedian",
+    kind: "hbar",
+    unit: "분",
+    cats: top.map((x) => x.k),
+    series: [
+      { label: "중앙값", values: top.map((x) => Math.round(x.st.median)) },
+      { label: "P90", values: top.map((x) => Math.round(x.st.p90)) },
+    ],
+    empty: "이 기간 끝낸 칸이 없습니다.",
+    note: "칸이 많은 묶음 앞 15개. 중앙값과 P90 차이가 크면 같은 일인데 시간이 들쭉날쭉합니다.",
+  });
+  charts.push(laborChart(xs));
+  // 튄 칸: 묶음 안에서 Q3+1.5×IQR 넘게 걸린 칸(4칸 이상 묶음만)
+  const outs: Row[] = [];
+  for (const { k, ss, st } of list) {
+    if (st.n < 4) continue;
+    for (const s of ss.filter((s) => s.min > st.hiFence))
+      outs.push({ cells: [k, s.plate, s.roNo, s.part ?? "차 단위", processLabel(s.process), s.whoName, s.min, Math.round(st.median), round1(s.min / Math.max(1, st.median)), seoulDate(s.endedAt)], tone: "warn" });
+  }
+  outs.sort((x, y) => (y.cells[8] as number) - (x.cells[8] as number));
+  // 시간당 공임이 낮은 묶음(공임이 있는 묶음, 낮은 순)
+  const low = list
+    .map(({ k, ss, st }) => ({ k, n: st.n, mins: st.sum, won: ss.reduce((t, s) => t + s.won, 0), est: ss.reduce((t, s) => t + s.estMin, 0) }))
+    .filter((x) => x.won > 0)
+    .map((x) => ({ ...x, ph: x.won / (x.mins / 60) }))
+    .sort((x, y) => x.ph - y.ph);
+  const allMin = xs.reduce((t, s) => t + s.min, 0);
+  const allWon = xs.reduce((t, s) => t + s.won, 0);
+  const avgPh = allMin > 0 ? allWon / (allMin / 60) : 0;
+  const tables: RTable[] = [
+    {
+      key: "groups",
+      title: `${groupingLabel(dims)}별 작업시간 통계`,
+      help: "rep.t.wtGroups",
+      cols,
+      rows,
+      empty: "이 기간 끝낸 칸이 없습니다.",
+      total: false,
+      note: "줄을 누르면 그 묶음의 분포를 위 그림에 그립니다. 노란 줄 = 변동계수 60% 넘음(같은 일인데 시간이 크게 흔들림, 4칸 이상).",
+    },
+    {
+      key: "labor",
+      title: "견적 대비: 시간당 공임 낮은 순",
+      help: "rep.t.wtLabor",
+      cols: [{ label: groupingLabel(dims) }, { label: "칸", unit: "건", num: true }, { label: "작업", unit: "시간", num: true }, { label: "견적 시간", unit: "시간", num: true }, { label: "공임", unit: "원", num: true }, { label: "시간당 공임", unit: "원", num: true }, { label: "전체 평균 대비", unit: "%", num: true }],
+      rows: low.map((x) => ({
+        cells: [x.k, x.n, H(x.mins), x.est > 0 ? H(x.est) : null, x.won, Math.round(x.ph), avgPh ? round1((x.ph / avgPh) * 100) : null],
+        tone: avgPh && x.ph < avgPh * 0.7 ? ("danger" as const) : avgPh && x.ph < avgPh * 0.9 ? ("warn" as const) : undefined,
+        href: hrefOf(c, groupingKey(dims), x.k),
+      })),
+      empty: "공임이 연결된 칸이 없습니다(견적 줄과 이어진 칸만 셉니다).",
+      total: false,
+      note: `전체 시간당 공임 ${Math.round(avgPh).toLocaleString("ko-KR")}원. 빨강 = 평균의 70% 미만(공임 기준표·단가나 작업 방법을 다시 볼 후보), 노랑 = 90% 미만.`,
+    },
+    {
+      key: "outliers",
+      title: "튄 칸(묶음 안에서 너무 오래 걸린 칸)",
+      help: "rep.t.wtOutliers",
+      cols: [{ label: "묶음" }, { label: "차량번호" }, { label: "수리 건" }, { label: "파츠" }, { label: "공정" }, { label: "작업자" }, { label: "작업", unit: "분", num: true }, { label: "묶음 중앙값", unit: "분", num: true }, { label: "배수", num: true }, { label: "끝난 날" }],
+      rows: outs.slice(0, 300),
+      empty: "튄 칸이 없습니다(4칸 이상인 묶음만 봅니다).",
+      total: false,
+      folded: true,
+      note: "튐 = 묶음의 Q3 + 1.5×(Q3−Q1) 넘게 걸린 칸. 끝 누르기를 잊었거나, 손상이 컸거나, 재작업이 섞였는지 확인합니다.",
+    },
+  ];
+  return { charts, tables };
+}
+
+/** 막대 분포 + 정규분포 곡선 + 평균·중앙값·±2σ·표준 세로선 */
+function distChart(name: string, mins: number[], stds: number[]): RChart {
+  const st = stats(mins);
+  const h = histogram(mins, st);
+  const base: RChart = { key: "dist", title: `작업시간 분포 · ${name}`, help: "rep.c.wtDist", kind: "bar", unit: "건", cats: [], series: [{ label: "칸", values: [] }], empty: "분포를 그리려면 칸이 2개 넘게 있어야 합니다." };
+  if (!h || !st) return base;
+  const stdMed = stds.length ? (stats(stds)?.median ?? null) : null;
+  const vm = [
+    { at: h.pos(st.mean), label: `평균 ${Math.round(st.mean)}` },
+    { at: h.pos(st.median), label: `중앙 ${Math.round(st.median)}` },
+    ...(st.sd > 0 ? [{ at: h.pos(st.mean + 2 * st.sd), label: "+2σ" }] : []),
+    ...(st.sd > 0 && st.mean - 2 * st.sd > h.edges[0] ? [{ at: h.pos(st.mean - 2 * st.sd), label: "−2σ" }] : []),
+    ...(stdMed != null ? [{ at: h.pos(stdMed), label: `표준 ${Math.round(stdMed)}` }] : []),
+  ].filter((x) => x.at >= 0 && x.at <= h.counts.length);
+  return {
+    ...base,
+    cats: h.counts.map((_, i) => `${Math.round(h.edges[i])}~${i === h.counts.length - 1 ? "" : Math.round(h.edges[i + 1])}`),
+    series: [{ label: "칸", values: h.counts }],
+    curve: h.normal.map((v) => round1(v) ?? 0),
+    vmarks: vm,
+    note: `칸 ${st.n}개 · 평균 ${Math.round(st.mean)}분 · 중앙값 ${Math.round(st.median)}분 · 표준편차 ${Math.round(st.sd)}분 · 변동계수 ${st.cv == null ? "—" : Math.round(st.cv)}%. 선 = 같은 평균·표준편차의 정규분포(참고). 작업시간은 오른쪽 꼬리가 길어 중앙값을 기준으로 봅니다. 가로 = 작업 분.`,
+  };
+}
+
+/** 칸별 작업시간(가로) × 견적 공임(세로) 점 그림 + 추세선 */
+function laborChart(xs: Step[]): RChart {
+  const pts = xs.filter((s) => s.won > 0).map((s) => ({ x: round1(s.min / 60) ?? 0, y: Math.round(s.won), tip: `${s.plate} ${s.part ?? ""} ${processLabel(s.process)} · ${s.whoName}` }));
+  const reg = regression(pts);
+  const shown = pts.length > 600 ? pts.filter((_, i) => i % Math.ceil(pts.length / 600) === 0) : pts;
+  return {
+    key: "labor",
+    title: "견적 공임 대비 작업시간",
+    help: "rep.c.wtLabor",
+    kind: "scatter",
+    unit: "원",
+    cats: [],
+    series: [],
+    points: shown,
+    xUnit: "시간",
+    line: reg ? { a: reg.a, b: reg.b } : undefined,
+    empty: "공임이 연결된 칸이 없습니다.",
+    note: reg
+      ? `점 = 칸 하나(가로 작업 시간, 세로 그 칸 몫 견적 공임). 선 = 추세(1시간 더 걸릴 때 공임 ${Math.round(reg.b).toLocaleString("ko-KR")}원 더), 상관계수 ${reg.r.toFixed(2)}. 선 아래 오른쪽 점일수록 시간에 비해 공임이 적은 칸입니다.`
+      : "점이 3개 넘어야 추세선을 그립니다.",
+  };
+}
+
+// ── 인력 판단·예측 ────────────────────────────────
+
+async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RChart[]; tables: RTable[]; notes: string[] }> {
+  const R = STAFF_RULE;
+  const isOpen = (iso: string) => isBusinessDay(ctx.cal, iso);
+  // 기술자: 기술자 역할인 재직자 + 기간에 칸을 끝낸 사람
+  const techRows = await c.db.select({ id: appUser.id, name: appUser.name }).from(userRole).innerJoin(appUser, eq(appUser.id, userRole.userId)).where(and(eq(userRole.role, "technician"), eq(appUser.active, true)));
+  const names = new Map(techRows.map((t) => [t.id, t.name]));
+  for (const s of xs) if (s.who && !names.has(s.who)) names.set(s.who, s.whoName);
+  const ids = [...names.keys()];
+  const people = ids.length || 1;
+
+  // 출근 시간·연장(분): 출퇴근 기록(정정 반영). 퇴근을 안 찍은 날은 업무 끝까지
+  const workedOf = async (from: string, to: string) => {
+    const days = ids.length ? await actualDays(c.db, from, to, ids) : new Map();
+    const out = new Map<string, { att: number; over: number; days: number }>();
+    for (const d of days.values()) {
+      const f = d.span?.from ?? null;
+      const t = d.span?.to ?? (f != null ? Math.max(f, ctx.end) : null);
+      if (f == null || t == null || t <= f) continue;
+      const brk = ctx.brk ? ov(f, t, ctx.brk.from, ctx.brk.to) : 0;
+      const att = t - f - brk;
+      const over = t - f - ov(f, t, ctx.start, ctx.end);
+      const o = out.get(d.userId) ?? { att: 0, over: 0, days: 0 };
+      out.set(d.userId, { att: o.att + att, over: o.over + over, days: o.days + 1 });
+    }
+    return out;
+  };
+  let openDays = 0;
+  for (let d = c.p.from; d <= c.p.to && d <= c.today; d = addDays(d, 1)) if (isOpen(d)) openDays++;
+  const worked = await workedOf(c.p.from, c.p.to < c.today ? c.p.to : c.today);
+  const hasPunch = worked.size > 0;
+  // 출퇴근 기록이 없으면 영업일 × 하루 업무 시간으로 어림
+  const attOf = (uid: string) => (hasPunch ? (worked.get(uid)?.att ?? 0) : openDays * ctx.dayMin);
+  const overOf = (uid: string) => (hasPunch ? (worked.get(uid)?.over ?? 0) : 0);
+
+  // 공정별: 할 수 있는 사람(역량 단계가 혼자 맡는 단계 이상, 직무를 안 정한 공정은 모두)
+  const procs = [...new Set(xs.map((s) => s.process))];
+  const capable = (proc: string, uid: string) => {
+    const sk = skillOf(ctx.book, proc);
+    return !sk || (ctx.levels.get(uid)?.[sk] ?? 0) >= ctx.minSolo;
+  };
+  // 사람마다 출근 시간을 공정에 나눔: 그 사람이 실제로 한 공정 비율대로, 기록이 없으면 할 수 있는 공정에 똑같이
+  const cap = new Map<string, number>();
+  const workOf = new Map<string, Map<string, number>>();
+  for (const s of xs) if (s.who) {
+    const w = workOf.get(s.who) ?? new Map<string, number>();
+    w.set(s.process, (w.get(s.process) ?? 0) + s.min);
+    workOf.set(s.who, w);
+  }
+  for (const uid of ids) {
+    const att = attOf(uid);
+    const w = workOf.get(uid);
+    const tot = w ? [...w.values()].reduce((t, v) => t + v, 0) : 0;
+    if (w && tot > 0) for (const [p, v] of w) cap.set(p, (cap.get(p) ?? 0) + (att * v) / tot);
+    else {
+      const can = procs.filter((p) => capable(p, uid));
+      for (const p of can) cap.set(p, (cap.get(p) ?? 0) + att / can.length);
+    }
+  }
+  // 지금 남은 칸(밀린 일): 표준 시간 × (실제 ÷ 표준) 보정
+  const pend = await c.db
+    .select({ process: workStep.process, std: workStep.stdMinutes, stat: workStep.stat, rscAuto: workStep.rscAuto })
+    .from(workStep)
+    .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
+    .where(and(isNull(workStep.endedAt), isNull(workStep.waitParts), inArray(workOrder.status, ["planned", "working"])));
+  const ratio = (p: string) => {
+    const ss = xs.filter((s) => s.process === p && s.std > 0);
+    const r = ss.length >= 3 ? ss.reduce((t, s) => t + s.min, 0) / ss.reduce((t, s) => t + s.std, 0) : 1;
+    return Math.min(3, Math.max(0.3, r));
+  };
+  const median = (v: number[]) => stats(v)?.median ?? null;
+  const procRows = [...new Set([...procs, ...pend.filter((x) => !noEval(x)).map((x) => x.process)])].map((p) => {
+    const ss = xs.filter((s) => s.process === p);
+    const work = ss.reduce((t, s) => t + s.min, 0);
+    const capMin = cap.get(p) ?? 0;
+    const util = capMin > 0 ? (work / capMin) * 100 : null;
+    const waits = ss.map((s) => s.wait).filter((w): w is number => w != null);
+    const waitMed = median(waits);
+    const waitP90 = stats(waits)?.p90 ?? null;
+    const backlog = pend.filter((x) => x.process === p && !noEval(x)).reduce((t, x) => t + x.std, 0) * ratio(p);
+    const perDay = openDays > 0 ? capMin / openDays : 0;
+    const backlogDays = perDay > 0 ? backlog / perDay : backlog > 0 ? 99 : 0;
+    const who = ids.filter((u) => capable(p, u)).length;
+    const v = staffVerdict({ util, waitMed: waitMed == null ? null : waitMed / 60, backlogDays });
+    return { p, who, work, capMin, util, waitMed, waitP90, backlog, backlogDays, v };
+  });
+  procRows.sort((x, y) => (y.util ?? -1) - (x.util ?? -1));
+
+  const attAll = ids.reduce((t, u) => t + attOf(u), 0);
+  const workAll = xs.reduce((t, s) => t + s.min, 0);
+  const overAll = ids.reduce((t, u) => t + overOf(u), 0);
+  const utilAll = attAll > 0 ? (workAll / attAll) * 100 : null;
+  const overRate = attAll > 0 && hasPunch ? (overAll / attAll) * 100 : null;
+  const waitAll = median(xs.map((s) => s.wait).filter((w): w is number => w != null));
+  const backlogAll = procRows.reduce((t, r) => t + r.backlog, 0);
+  const backlogDaysAll = attAll > 0 && openDays > 0 ? backlogAll / (attAll / openDays) : null;
+  const overallV = staffVerdict({ util: utilAll, waitMed: waitAll == null ? null : waitAll / 60, backlogDays: backlogDaysAll, overtime: overRate });
+
+  // 작업자별 부하
+  const workerRows: Row[] = ids
+    .map((u) => {
+      const att = attOf(u);
+      const w = workOf.get(u);
+      const work = w ? [...w.values()].reduce((t, v) => t + v, 0) : 0;
+      const over = overOf(u);
+      const main = w ? [...w.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2).map(([p]) => processLabel(p)).join("·") : "—";
+      const util = att > 0 ? (work / att) * 100 : null;
+      return { cells: [names.get(u) ?? "—", H(att), H(work), util == null ? null : round1(util), H(over), att > 0 && hasPunch ? round1((over / att) * 100) : null, main], tone: util != null && util >= R.high ? ("warn" as const) : undefined };
+    })
+    .sort((x, y) => ((y.cells[3] as number) ?? -1) - ((x.cells[3] as number) ?? -1));
+
+  // ── 예측: 지난 12주 주별 작업 시간(오늘 기준, 기간과 무관) ──
+  const today = c.today;
+  const dow = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // 월=0
+  const thisMon = addDays(today, -dow);
+  const histFrom = addDays(thisMon, -7 * R.weeks);
+  const hist = await loadSteps(c, { from: histFrom, to: addDays(thisMon, -1) }, ctx);
+  const weekIdx = (d: Date) => Math.floor((Date.parse(`${seoulDate(d)}T00:00:00Z`) - Date.parse(`${histFrom}T00:00:00Z`)) / (7 * 864e5));
+  const weekly = Array.from({ length: R.weeks }, () => 0);
+  const weeklyBy = new Map<string, number[]>();
+  for (const s of hist) {
+    const i = weekIdx(s.endedAt);
+    if (i < 0 || i >= R.weeks) continue;
+    weekly[i] += s.min / 60;
+    const arr = weeklyBy.get(s.process) ?? Array.from({ length: R.weeks }, () => 0);
+    arr[i] += s.min / 60;
+    weeklyBy.set(s.process, arr);
+  }
+  const fc = forecastWeeks(weekly, R.ahead);
+  // 입고 예약 × 건당 작업 시간(지난 12주)
+  const perCase = (() => {
+    const by = new Map<string, number>();
+    for (const s of hist) by.set(s.roId, (by.get(s.roId) ?? 0) + s.min / 60);
+    return by.size ? [...by.values()].reduce((t, v) => t + v, 0) / by.size : 0;
+  })();
+  const resv = await c.db
+    .select({ at: consultation.reservedAt })
+    .from(consultation)
+    .where(and(eq(consultation.result, "reserved"), gte(consultation.reservedAt, new Date(`${thisMon}T00:00:00+09:00`)), lte(consultation.reservedAt, new Date(`${addDays(thisMon, 7 * R.ahead - 1)}T23:59:59+09:00`))));
+  const resvH = Array.from({ length: R.ahead }, () => 0);
+  for (const r of resv) {
+    if (!r.at) continue;
+    const i = Math.floor((Date.parse(`${seoulDate(r.at)}T00:00:00Z`) - Date.parse(`${thisMon}T00:00:00Z`)) / (7 * 864e5));
+    if (i >= 0 && i < R.ahead) resvH[i] += perCase;
+  }
+  // 1인 주 투입 시간: 지난 4주 출근 기록 평균(없으면 주 영업일 × 하루 업무 시간)
+  const last4 = await workedOf(addDays(thisMon, -28), addDays(thisMon, -1));
+  const att4 = [...last4.values()].reduce((t, v) => t + v.att, 0);
+  let open4 = 0;
+  for (let d = addDays(thisMon, -28); d < thisMon; d = addDays(d, 1)) if (isOpen(d)) open4++;
+  const perPersonWeekH = last4.size ? att4 / 60 / 4 / people : ((open4 / 4) * ctx.dayMin) / 60;
+  const demand = fc.values.map((v, i) => Math.max(v, resvH[i]));
+  const backlogH = backlogAll / 60;
+  // 첫 주에는 지금 밀린 일 중 '평소보다 많은 몫'(하루 가능 시간 × 기준 일수 넘는 몫)을 더한다
+  const normalBacklogH = ((attAll > 0 && openDays > 0 ? attAll / openDays : people * ctx.dayMin) * R.backlogDays) / 60;
+  demand[0] += Math.max(0, backlogH - normalBacklogH);
+  const demandAvg = demand.reduce((t, v) => t + v, 0) / Math.max(1, demand.length);
+  const meanJobH = (() => {
+    const st = stats(hist.map((s) => s.min / 60));
+    return st?.mean ?? 1;
+  })();
+  const fcRows: Row[] = demand.map((d, i) => {
+    const need = needPeople(d, perPersonWeekH);
+    const short = need == null ? null : round1(need - people);
+    return {
+      cells: [`${addDays(thisMon, 7 * i).slice(5)} 주`, round1(fc.values[i]), round1(resvH[i]), round1(d), round1(people * perPersonWeekH * (R.target / 100)), need == null ? null : round1(need), short],
+      tone: short != null && short > 0.5 ? ("danger" as const) : short != null && short > 0 ? ("warn" as const) : undefined,
+    };
+  });
+  // 인원 모의: 현재 −2 ~ +2명
+  const simRows: Row[] = [-2, -1, 0, 1, 2]
+    .map((k) => people + k)
+    .filter((n) => n >= 1)
+    .map((n) => {
+      const w = whatIf(n, demandAvg, perPersonWeekH, meanJobH);
+      const v = w.util == null ? null : staffVerdict({ util: w.util, waitMed: w.waitH, backlogDays: null });
+      return {
+        cells: [`${n}명${n === people ? " (지금)" : n > people ? ` (+${n - people})` : ` (${n - people})`}`, w.util == null ? null : round1(w.util), w.waitH == null ? "감당 못 함(일이 계속 밀림)" : `${round1(w.waitH)}시간`, round1(n * perPersonWeekH - demandAvg), v?.text ?? "—"],
+        tone: w.waitH == null || (w.util ?? 0) >= R.high ? ("danger" as const) : (w.util ?? 0) >= R.watch ? ("warn" as const) : (w.util ?? 100) < R.low ? ("ok" as const) : undefined,
+      };
+    });
+  // 공정별 예측: 지난 12주 공정별 추세로 앞으로 4주 평균
+  const procFc: Row[] = [...weeklyBy.entries()]
+    .map(([p, arr]) => {
+      const f = forecastWeeks(arr, R.ahead).values;
+      const avgH = f.reduce((t, v) => t + v, 0) / f.length;
+      const who = ids.filter((u) => capable(p, u)).length;
+      const need = needPeople(avgH, perPersonWeekH);
+      const sim = (n: number) => (n > 0 ? round1((avgH / (n * perPersonWeekH)) * 100) : null);
+      return { p, avgH, who, need, cells: [processLabel(p), round1(avgH), who, need == null ? null : round1(need), sim(who - 1), sim(who), sim(who + 1)] as (string | number | null)[] };
+    })
+    .sort((x, y) => y.avgH - x.avgH)
+    .map((x) => ({ cells: x.cells, tone: x.need != null && x.need > x.who ? ("danger" as const) : x.need != null && x.need > x.who * 0.85 ? ("warn" as const) : undefined }));
+
+  const charts: RChart[] = [
+    {
+      key: "util",
+      title: "공정별 가동률",
+      help: "rep.c.wtUtil",
+      kind: "hbar",
+      unit: "%",
+      cats: procRows.map((r) => processLabel(r.p)),
+      series: [{ label: "가동률", values: procRows.map((r) => (r.util == null ? null : round1(r.util))) }],
+      tones: procRows.map((r) => r.v.tone),
+      tags: procRows.map((r) => (r.util == null ? "—" : `${Math.round(r.util)}% · ${r.v.text}`)),
+      marks: [
+        { at: R.low, label: `${R.low}%` },
+        { at: R.high, label: `${R.high}%` },
+      ],
+      empty: "이 기간 끝낸 칸이 없습니다.",
+      note: "가동률 = 그 공정 작업 시간 ÷ 그 공정에 쓴 출근 시간(사람마다 실제로 한 공정 비율로 나눔). 색과 글자는 판정입니다.",
+    },
+    {
+      key: "forecast",
+      title: "주별 작업 시간: 지난 12주 실적과 앞으로 4주 예측",
+      help: "rep.c.wtForecast",
+      kind: "bar",
+      unit: "시간",
+      cats: [...weekly.map((_, i) => addDays(histFrom, 7 * i).slice(5)), ...demand.map((_, i) => addDays(thisMon, 7 * i).slice(5))],
+      series: [
+        { label: "실적", values: [...weekly.map((v) => round1(v)), ...demand.map(() => null)] },
+        { label: "예측", values: [...weekly.map(() => null), ...demand.map((v) => round1(v))] },
+      ],
+      vmarks: [{ at: weekly.length, label: "이번 주" }],
+      hline: { at: round1(people * perPersonWeekH * (R.target / 100)) ?? 0, label: `지금 ${people}명 목표 가동 ${Math.round(people * perPersonWeekH * (R.target / 100))}시간` },
+      empty: "지난 12주 끝낸 칸이 없습니다.",
+      note: `예측 = 추세선과 최근 4주 평균을 반씩, 입고 예약(예약 ${resv.length}건 × 건당 ${round1(perCase)}시간)이 더 크면 예약 기준. 첫 주에는 평소보다 많이 밀린 일을 더합니다. 가로선 = 지금 인원이 목표 가동률 ${R.target}%로 해낼 수 있는 시간.`,
+    },
+  ];
+  const tables: RTable[] = [
+    {
+      key: "decision",
+      title: "인력 판정 요약",
+      help: "rep.t.wtDecision",
+      cols: [{ label: "항목" }, { label: "값" }, { label: "기준" }, { label: "판정" }],
+      rows: [
+        { cells: ["전체 가동률", utilAll == null ? "—" : `${Math.round(utilAll)}%`, `${R.watch}% 주의 · ${R.high}% 검토`, overallV.text], tone: overallV.tone === "neutral" ? undefined : overallV.tone },
+        { cells: ["칸 시작 전 대기(중앙값)", waitAll == null ? "—" : `${round1(waitAll / 60)}시간`, `${R.waitHours}시간 넘으면 신호`, waitAll != null && waitAll / 60 >= R.waitHours ? "신호" : "정상"], tone: waitAll != null && waitAll / 60 >= R.waitHours ? "warn" : undefined },
+        { cells: ["지금 밀린 일", `${round1(backlogH)}시간 (${backlogDaysAll == null ? "—" : round1(backlogDaysAll)}일치)`, `${R.backlogDays}일치 넘으면 신호`, backlogDaysAll != null && backlogDaysAll >= R.backlogDays ? "신호" : "정상"], tone: backlogDaysAll != null && backlogDaysAll >= R.backlogDays ? "warn" : undefined },
+        { cells: ["연장근무 비율", overRate == null ? "출퇴근 기록 없음" : `${round1(overRate)}%`, `${R.overtime}% 넘으면 신호`, overRate != null && overRate >= R.overtime ? "신호" : "정상"], tone: overRate != null && overRate >= R.overtime ? "warn" : undefined },
+        {
+          cells: ["앞으로 4주 필요 인원", `${round1(needPeople(demandAvg, perPersonWeekH) ?? 0)}명(지금 ${people}명)`, `목표 가동률 ${R.target}%`, (needPeople(demandAvg, perPersonWeekH) ?? 0) > people ? `${Math.ceil((needPeople(demandAvg, perPersonWeekH) ?? 0) - people)}명 부족 예상` : "지금 인원으로 가능"],
+          tone: (needPeople(demandAvg, perPersonWeekH) ?? 0) > people ? "danger" : "ok",
+        },
+      ],
+      total: false,
+      note: "가동률이 검토 선을 넘고 대기·밀린 일·연장 중 하나라도 신호면 '인력 추가 검토'. 가동률만 높고 다른 신호가 없으면 아직은 흐름이 돌고 있다는 뜻입니다.",
+    },
+    {
+      key: "process",
+      title: "공정별 인력 판단",
+      help: "rep.t.wtProcess",
+      cols: [{ label: "공정" }, { label: "할 수 있는 사람", unit: "명", num: true }, { label: "작업", unit: "시간", num: true }, { label: "투입", unit: "시간", num: true }, { label: "가동률", unit: "%", num: true }, { label: "대기 중앙값", unit: "시간", num: true }, { label: "대기 P90", unit: "시간", num: true }, { label: "밀린 일", unit: "시간", num: true }, { label: "밀린 일수", unit: "일", num: true }, { label: "판정" }],
+      rows: procRows.map((r) => ({
+        cells: [processLabel(r.p), r.who, H(r.work), H(r.capMin), r.util == null ? null : round1(r.util), r.waitMed == null ? null : H(r.waitMed), r.waitP90 == null ? null : H(r.waitP90), H(r.backlog), round1(r.backlogDays), r.v.text],
+        tone: r.v.tone === "neutral" ? undefined : r.v.tone,
+      })),
+      empty: "이 기간 끝낸 칸이 없습니다.",
+      total: false,
+      note: "할 수 있는 사람 = 역량(인사 › 역량) 단계가 혼자 맡는 단계 이상인 기술자. 대기 = 앞 칸이 끝난 뒤 시작까지 업무 시간. 밀린 일 = 지금 남은 칸의 표준 시간 × (이 기간 실제 ÷ 표준).",
+    },
+    {
+      key: "sim",
+      title: "인원을 줄이거나 늘리면(앞으로 4주 평균)",
+      help: "rep.t.wtSim",
+      cols: [{ label: "인원" }, { label: "예상 가동률", unit: "%", num: true }, { label: "예상 평균 대기" }, { label: "주 여유", unit: "시간", num: true }, { label: "판정" }],
+      rows: simRows,
+      total: false,
+      note: `예측 일감 주 ${round1(demandAvg)}시간, 1인 주 투입 ${round1(perPersonWeekH)}시간, 칸 평균 ${round1(meanJobH)}시간으로 계산. 대기는 대기열 모형(얼랑 C, M/M/c) 어림값이라 절대값보다 인원에 따른 변화로 봅니다. 주 여유가 음수면 그만큼 일이 밀립니다.`,
+    },
+    {
+      key: "forecastTbl",
+      title: "주별 일감 예측과 필요 인원",
+      help: "rep.t.wtForecast",
+      cols: [{ label: "주(월요일)" }, { label: "추세 예측", unit: "시간", num: true }, { label: "예약 기준", unit: "시간", num: true }, { label: "예측 일감", unit: "시간", num: true }, { label: "지금 인원 목표 가동", unit: "시간", num: true }, { label: "필요 인원", unit: "명", num: true }, { label: "부족", unit: "명", num: true }],
+      rows: fcRows,
+      total: false,
+      note: `지난 12주 주별 작업 시간 추세 ${fc.trend == null ? "—" : `${fc.trend >= 0 ? "+" : ""}${round1(fc.trend)}시간/주`}. 필요 인원 = 예측 일감 ÷ (1인 주 투입 × 목표 가동률 ${R.target}%).`,
+    },
+    {
+      key: "procFc",
+      title: "공정별 앞으로 4주 예측과 인원 모의",
+      help: "rep.t.wtProcFc",
+      cols: [{ label: "공정" }, { label: "주 예측", unit: "시간", num: true }, { label: "할 수 있는 사람", unit: "명", num: true }, { label: "필요(전담 환산)", unit: "명", num: true }, { label: "1명 줄면 가동률", unit: "%", num: true }, { label: "지금 가동률", unit: "%", num: true }, { label: "1명 늘면 가동률", unit: "%", num: true }],
+      rows: procFc,
+      empty: "지난 12주 끝낸 칸이 없습니다.",
+      total: false,
+      note: "할 수 있는 사람이 그 공정만 한다고 볼 때의 가동률입니다(여러 공정을 하는 사람이 많으면 실제보다 낮게 나옴). 빨강 = 필요 인원이 할 수 있는 사람보다 많음 → 그 공정 역량을 가진 사람을 늘리거나(교육) 채용을 검토합니다.",
+    },
+    {
+      key: "workers",
+      title: "작업자별 부하",
+      help: "rep.t.wtWorkers",
+      cols: [{ label: "작업자" }, { label: "출근", unit: "시간", num: true }, { label: "작업", unit: "시간", num: true }, { label: "가동률", unit: "%", num: true }, { label: "연장", unit: "시간", num: true }, { label: "연장 비율", unit: "%", num: true }, { label: "주로 한 공정" }],
+      rows: workerRows,
+      empty: "기술자가 없습니다.",
+      total: false,
+      folded: true,
+      note: "가동률이 한 사람에게만 높으면 인원 추가보다 일 나누기(다른 공정 역량 키우기)가 먼저입니다.",
+    },
+  ];
+  const notes = [
+    hasPunch ? "투입 시간은 기술자 출퇴근 기록(정정 반영)에서 휴게를 뺀 시간입니다." : "출퇴근 기록이 없어 투입 시간을 영업일 × 하루 업무 시간으로 어림했습니다. 출퇴근을 찍으면 더 정확해집니다.",
+    "작업 시간을 끝 누르기로 기록하지 않은 칸이 많으면 가동률이 낮게 나옵니다. 판정 전에 '분석한 칸' 수가 실제 일과 맞는지 봅니다.",
+  ];
+  return { charts, tables, notes };
+}
