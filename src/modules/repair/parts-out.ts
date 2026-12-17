@@ -61,18 +61,19 @@ export async function savePartsOutConfig(db: Db, actor: Actor, next: PartsOutCon
 export async function waitPartsOf(db: Db, roId: string): Promise<WaitPart[]> {
   const w = await lastWo(db, roId);
   if (!w) return [];
-  const lines = await db.select({ id: estimateLine.id, name: estimateLine.name, qty: estimateLine.qty, from: estimateLine.fromLineId }).from(estimateLine).where(and(eq(estimateLine.estimateId, w.estimateId), eq(estimateLine.category, "part"), eq(estimateLine.approved, true))).orderBy(asc(estimateLine.seq));
+  const lines = await db.select({ id: estimateLine.id, name: estimateLine.name, qty: estimateLine.qty, from: estimateLine.fromLineId, item: estimateLine.stockItemId }).from(estimateLine).where(and(eq(estimateLine.estimateId, w.estimateId), eq(estimateLine.category, "part"), eq(estimateLine.approved, true))).orderBy(asc(estimateLine.seq));
   if (!lines.length) return [];
   const all = await db.select({ id: estimateLine.id, from: estimateLine.fromLineId }).from(estimateLine).innerJoin(estimate, eq(estimate.id, estimateLine.estimateId)).where(eq(estimate.repairOrderId, roId));
   const rootOf = new Map(all.map((l) => [l.id, l.from ?? l.id]));
   const pls = await db
-    .select({ lineId: purchaseLine.estimateLineId, received: purchaseLine.receivedQty, status: purchaseOrder.status, dueOn: purchaseOrder.dueOn })
+    .select({ lineId: purchaseLine.estimateLineId, received: purchaseLine.receivedQty, status: purchaseOrder.status, dueOn: purchaseOrder.dueOn, item: purchaseLine.stockItemId })
     .from(purchaseLine)
     .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
     .where(eq(purchaseOrder.repairOrderId, roId));
   return lines.map((l) => {
     const root = l.from ?? l.id;
-    const mine = pls.filter((p) => p.lineId && (rootOf.get(p.lineId) ?? p.lineId) === root).map((p) => ({ status: p.status, dueOn: p.dueOn, receivedQty: p.received }));
+    // 같은 처음 줄이어도 품목이 다르면(줄을 고쳐 부품을 바꿈) 그 부품의 발주가 아니다(대표 2026-12-17)
+    const mine = pls.filter((p) => p.lineId && (rootOf.get(p.lineId) ?? p.lineId) === root && (!l.item || !p.item || l.item === p.item)).map((p) => ({ status: p.status, dueOn: p.dueOn, receivedQty: p.received }));
     return { id: l.id, name: l.name, ...partState(l.qty, mine) };
   });
 }
