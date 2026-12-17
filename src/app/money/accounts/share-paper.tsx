@@ -194,7 +194,7 @@ export function ShareButton({ kind, ids = [], fileName, title, rootId = "share-r
           <summary aria-label="다른 방법" title="다른 방법" className="inline-flex h-11 cursor-pointer list-none items-center rounded-r-md border-l border-[var(--accent-fg)]/30 bg-[var(--accent)] px-1.5 text-xs text-[var(--accent-fg)] [&::-webkit-details-marker]:hidden">
             ▾
           </summary>
-          <div className="absolute left-0 z-30 mt-1 w-48 rounded-md border border-[var(--line)] bg-[var(--surface)] p-1 text-sm shadow-lg">
+          <div className="absolute right-0 z-30 mt-1 w-48 rounded-md border border-[var(--line)] bg-[var(--surface)] p-1 text-sm shadow-lg">
             <button type="button" onClick={perPage} className="block w-full rounded px-2 py-2 text-left hover:bg-[var(--surface-2)]">
               쪽마다 따로 복사
             </button>
