@@ -46,8 +46,13 @@ export type FollowOpts = {
   skipAuto: boolean;
   /** 관제를 맞췄거나 맞추지 못했을 때 알림 받는 역할 */
   fixTo: string[];
+  /**
+   * 관제에서만 바뀐 값을 읽을 때 미리 관제를 고치기(대표 2026-12-18: "미리 조치할 것은 없다", 처음 끔).
+   * 끄면 관제에서만 바뀐 값은 받지만 않고, 관제는 작업자가 우리 앱에서 누를 때 보내기 전에 맞춘다(tablet-rsc)
+   */
+  fixAhead: boolean;
 };
-export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, photoEdge: 2400, photoKeepMonths: 3, photoMargin: 15, photoBurst: 3, photoBefore: 10, map: FOLLOW_MAP_DEFAULT, names: {}, appBasis: true, fillDone: true, skipAuto: true, fixTo: ["plant_manager"] };
+export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, photoEdge: 2400, photoKeepMonths: 3, photoMargin: 15, photoBurst: 3, photoBefore: 10, map: FOLLOW_MAP_DEFAULT, names: {}, appBasis: true, fillDone: true, skipAuto: true, fixTo: ["plant_manager"], fixAhead: false };
 
 /** shape: 관제 모양이 바뀌었거나 로그인을 멈춰 둔 까닭(대표 2026-12-07). 있으면 기다리지 않고 바로 우리 앱 방식으로 */
 export type FollowState = { lastTry?: string | null; lastOk?: string | null; fails?: number; lastError?: string | null; alertedAt?: string | null; shape?: string | null };

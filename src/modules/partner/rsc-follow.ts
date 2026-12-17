@@ -271,6 +271,8 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     // 우리 앱 기준(대표 2026-12-15): 진행 중인 차는 관제 값을 받지 않고 관제를 맞추고, 상품화 먼저 완료된 주문은 빈 칸만 채운다
     if (mode === "keep") continue;
     if (mode === "fix" && !u.auto) {
+      // 미리 고치기 끔(처음 값, 대표 2026-12-18): 관제에서만 바뀐 값은 받지만 않는다. 관제는 우리 앱에서 누를 때 보내기 전에 맞춘다
+      if (!o.fixAhead) continue;
       const act = fixPlan(s, u, uid, now, RESET_GRACE_MS);
       if (act.kind !== "none" && act.kind !== "wait" && u.taskId != null) fixes.push({ cell: s, u, act, ours: !!uid });
       continue;
@@ -681,7 +683,7 @@ export async function rscFollowInfo(db: Db) {
 }
 
 /** 설정 저장(대표). 대응표: 관제 작업 이름 → 우리 공정(재작업 빼고), 이름 연결: 관제 이름 → 직원 */
-export async function rscFollowSettings(db: Db, actor: Actor, input: Omit<FollowOpts, "every" | "appBasis" | "fillDone" | "skipAuto" | "fixTo"> & Partial<Pick<FollowOpts, "appBasis" | "fillDone" | "skipAuto" | "fixTo">>) {
+export async function rscFollowSettings(db: Db, actor: Actor, input: Omit<FollowOpts, "every" | "appBasis" | "fillDone" | "skipAuto" | "fixTo" | "fixAhead"> & Partial<Pick<FollowOpts, "appBasis" | "fillDone" | "skipAuto" | "fixTo" | "fixAhead">>) {
   if (!can(actor, "settings.edit")) throw new UserError("관제 따라가기 기준은 대표가 정합니다");
   if (!Number.isInteger(input.fallbackHours) || input.fallbackHours < 1 || input.fallbackHours > 24) throw new UserError("자동 배정으로 돌아가는 시간은 1~24시간입니다");
   if (!Number.isInteger(input.photoEdge) || input.photoEdge < 1200 || input.photoEdge > 4000) throw new UserError("사진 줄이는 크기는 1200~4000칸입니다");
@@ -699,7 +701,7 @@ export async function rscFollowSettings(db: Db, actor: Actor, input: Omit<Follow
   const users = new Set((await db.select({ id: appUser.id }).from(appUser)).map((u) => u.id));
   const names = Object.fromEntries(Object.entries(input.names).filter(([k, v]) => k.trim() && users.has(v)));
   const before = await followOpts(db);
-  const next: FollowOpts = { on: input.on, every: (await followOpts(db)).every, fallbackHours: input.fallbackHours, photos: input.photos, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, photoMargin: input.photoMargin, photoBurst: input.photoBurst, photoBefore: input.photoBefore, map, names, appBasis: input.appBasis ?? true, fillDone: input.fillDone ?? true, skipAuto: input.skipAuto ?? true, fixTo: (input.fixTo ?? ["plant_manager"]).filter((r) => ["owner", "plant_manager"].includes(r)) };
+  const next: FollowOpts = { on: input.on, every: (await followOpts(db)).every, fallbackHours: input.fallbackHours, photos: input.photos, photoEdge: input.photoEdge, photoKeepMonths: input.photoKeepMonths, photoMargin: input.photoMargin, photoBurst: input.photoBurst, photoBefore: input.photoBefore, map, names, appBasis: input.appBasis ?? true, fillDone: input.fillDone ?? true, skipAuto: input.skipAuto ?? true, fixTo: (input.fixTo ?? ["plant_manager"]).filter((r) => ["owner", "plant_manager"].includes(r)), fixAhead: input.fixAhead ?? false };
   await rscPatch(db, { follow: next }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "rsc.follow_settings", entityType: "app_config", entityId: "techbay-rsc", before, after: next });
 }

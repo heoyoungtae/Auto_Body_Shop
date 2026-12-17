@@ -298,7 +298,43 @@ describe("관제 따라 공정 진행", () => {
     expect(after.get(body.id)!.startedAt?.toISOString()).toBe("2026-11-09T03:00:00.020Z");
   });
 
-  it("우리 앱 기준(대표 2026-12-15): 진행 중인 차에서 관제에서만 시작한 칸은 받지 않고 회사 계정으로 시작 취소, 상품화 먼저 완료된 주문은 빈 칸만 채움", async () => {
+  it("우리 앱 기준(대표 2026-12-18): 미리 고치기 끔(처음 값)이면 관제에서만 시작한 칸은 받지 않기만, 관제에 아무것도 안 보내고 알림 없음", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o0", consultationId: ro.consultationId, plateNo: v.plateNo });
+    await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    await db.delete(workStep).where(eq(workStep.workOrderId, wo.id));
+    await db.update(workOrder).set({ mode: "parts", status: "working" }).where(eq(workOrder.id, wo.id));
+    const [cell] = await db.insert(workStep).values([{ workOrderId: wo.id, seq: 1, process: "detach", part: "앞범퍼", lineIds: [], rscTaskId: 301 }]).returning();
+    const detail = {
+      id: 503, car_number: v.plateNo, status: "in_progress", created_at: "2026-11-08T23:00:00",
+      parts: [{ id: 41, part_type: { name: "앞범퍼" }, assigned_tasks: [{ id: 301, task_type: { name: "탈착" }, status: "진행중", started_at: "2026-11-09T02:00:00", work_started_at: null, completed_at: null, claimed_at: null, claimed_by_display_name: null, claimed_by_user_id: null }] }],
+      task_events: [{ id: 1, assigned_task_id: 301, task_name: "탈착", event_type: "started", recorded_by: "코튼", effective_worker_display_name: "코튼", recorded_at: "2026-11-09T02:00:00" }],
+      movement_events: [{ id: 81, part_id: 41, from_location_name: null, to_location_name: "A구역", move_status: "이동완료", recorded_by: "코튼", recorded_at: "2026-11-09T02:00:00" }],
+    };
+    await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
+    const sent: unknown[] = [];
+    const rsc = (async (url: string, init?: RequestInit) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: 503, car_number: v.plateNo } }], next_cursor: null });
+      if (u.startsWith("/api/vehicles/503")) return json(detail);
+      if (init?.method && init.method !== "GET") {
+        sent.push(u);
+        return json({});
+      }
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    await rscFollowTick(db, new Date("2026-11-09T04:00:00Z"), rsc);
+    const [a] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
+    expect(a).toMatchObject({ startedAt: null, assignee: null });
+    expect(sent).toEqual([]);
+    expect((await db.select().from(notification)).some((n) => n.title.includes("관제에서만 바뀐 값"))).toBe(false);
+  });
+
+  it("우리 앱 기준(대표 2026-12-15): 미리 고치기를 켜면 진행 중인 차에서 관제에서만 시작한 칸은 받지 않고 회사 계정으로 시작 취소, 상품화 먼저 완료된 주문은 빈 칸만 채움", async () => {
     const { roId } = await approvedRepair(db, ids, now);
     const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
     const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
@@ -316,6 +352,7 @@ describe("관제 따라 공정 진행", () => {
       movement_events: [{ id: 71, part_id: 31, from_location_name: "A구역", to_location_name: "A구역", move_status: "이동완료", recorded_by: tech.name, recorded_at: "2026-11-09T02:00:00" }],
     };
     await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
+    await rscPatch(db, { follow: { ...FOLLOW_DEFAULTS, fixAhead: true } }, null);
     const sent: { method: string; url: string; body: unknown }[] = [];
     const rsc = (async (url: string, init?: RequestInit) => {
       const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");

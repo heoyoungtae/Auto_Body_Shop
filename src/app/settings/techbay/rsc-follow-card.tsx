@@ -59,6 +59,7 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
             <RadioRow help="rsc.appBasis" name="appBasis" options={ONOFF} defaultValue={o.appBasis ? "1" : "0"} />
             <RadioRow help="rsc.fillDone" name="fillDone" options={ONOFF} defaultValue={o.fillDone ? "1" : "0"} />
             <RadioRow help="rsc.skipAuto" name="skipAuto" options={ONOFF} defaultValue={o.skipAuto ? "1" : "0"} />
+            <RadioRow help="rsc.fixAhead" name="fixAhead" options={ONOFF} defaultValue={o.fixAhead ? "1" : "0"} />
             <CheckGroup help="rsc.fixTo" name="fixTo" options={FIX_TO} defaultChecked={o.fixTo} />
           </div>
           <RadioRow help="rsc.followPhotos" name="photos" options={ONOFF} defaultValue={o.photos ? "1" : "0"} />
@@ -111,7 +112,7 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
       {!canEdit && (
         <ul className="text-sm">
           <li>
-            우리 앱 기준: {o.appBasis ? "켬(진행 중인 차는 회사 관제 계정으로 관제를 우리 칸에 맞춤)" : "끔(관제를 따라감)"} · 상품화 먼저 완료된 주문 빈 칸 관제 값으로 채우기 {o.fillDone ? "켬" : "끔"} · 출고 자동 완료 칸 {o.skipAuto ? "안 채움" : "채움"} · 알림 {o.fixTo.map((r) => FIX_TO.find((x) => x.value === r)?.label ?? r).join("·") || "없음"}
+            우리 앱 기준: {o.appBasis ? "켬(진행 중인 차는 관제에서만 바뀐 값을 받지 않음)" : "끔(관제를 따라감)"} · 미리 관제 고치기 {o.fixAhead ? "켬" : "끔(누를 때 맞춤)"} · 상품화 먼저 완료된 주문 빈 칸 관제 값으로 채우기 {o.fillDone ? "켬" : "끔"} · 출고 자동 완료 칸 {o.skipAuto ? "안 채움" : "채움"} · 알림 {o.fixTo.map((r) => FIX_TO.find((x) => x.value === r)?.label ?? r).join("·") || "없음"}
           </li>
           <li>따라가기: {o.on ? "켬" : "끔"} · 읽는 간격은 동기화 시간 탭 · {o.fallbackHours}시간 못 읽으면 자동 배정으로</li>
           <li>
