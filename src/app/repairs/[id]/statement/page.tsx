@@ -31,8 +31,9 @@ export default async function StatementPrint({ params, searchParams }: { params:
   const done = st ? await db.select({ damageId: estimateLine.damageId, category: estimateLine.category, name: estimateLine.name, laborCode: estimateLine.laborCode }).from(estimateLine).innerJoin(estimate, eq(estimate.id, estimateLine.estimateId)).where(and(eq(estimate.repairOrderId, id), eq(estimateLine.approved, true))) : [];
   const fixed = new Set(done.map((x) => x.damageId).filter(Boolean));
   const damages = st ? (await listDamage(db, id)).filter((d) => fixed.has(d.id)) : [];
-  const [ro] = st ? await db.select({ vehicleId: repairOrder.vehicleId }).from(repairOrder).where(eq(repairOrder.id, id)) : [];
-  const [veh] = ro ? await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId)) : [];
+  // 경로에 수리 건 번호(대표 2026-12-17: '수리 건 RO-… › 정비명세서 인쇄'), 발급 전에도 읽는다
+  const [ro] = await db.select({ vehicleId: repairOrder.vehicleId, docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.id, id));
+  const [veh] = st && ro ? await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId)) : [];
   const s = (st?.snapshot ?? null) as Snap | null;
   // 손상 부위도에서 위치·정도 감추기(설정 › 정책값, 대표 2026-12-04)
   const hideDetail = (await loadPolicy(db))["diagnosis.print_hide_detail"] === 1;
@@ -42,7 +43,7 @@ export default async function StatementPrint({ params, searchParams }: { params:
       <div className="no-print mb-4">
         <PageTitle
           help="repairs.statement"
-          crumbs={from ? [{ label: from.label, href: from.href }] : [{ label: "수리 건", href: `/repairs/${id}` }, { label: "검사·출고", href: `/repairs/${id}/delivery` }]}
+          crumbs={from ? [{ label: from.label, href: from.href }] : [{ label: ro?.docNo ? `수리 건 ${ro.docNo}` : "수리 건", href: `/repairs/${id}` }]}
           actions={
             <>
               {s && <PrintButton />}

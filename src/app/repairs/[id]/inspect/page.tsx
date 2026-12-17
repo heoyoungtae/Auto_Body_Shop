@@ -37,6 +37,7 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
     <div>
       <PageTitle
         help="repairs.inspect" std="F-05-01 최종 검사표"
+        crumbs={[{ label: `수리 건 ${ctx.ro.docNo}`, href: `/repairs/${id}` }]}
         sub={
           <>
             <Link href={`/repairs/${id}`} className="text-[var(--accent)]">

@@ -74,6 +74,7 @@ export default async function ClaimPage({ params, searchParams }: { params: Prom
     <div>
       <PageTitle
         help="repairs.claim" std="STD-03 6절"
+        crumbs={[{ label: `수리 건 ${r.docNo}`, href: `/repairs/${id}` }]}
         sub={
           <>
             {c ? `${c.docNo} · ` : ""}
