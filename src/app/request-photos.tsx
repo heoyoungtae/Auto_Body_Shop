@@ -1,7 +1,7 @@
 "use client";
 // 상품화 작업 요청서의 요청 사진(대표 2026-12-16): 요청 줄마다 작은 사진, 누르면 창에서 크게(휠·두 손가락 확대, ◀ ▶).
 // 사진 아래 검은 띠의 글(위치·손상·크기·개수)은 상품화가 사진에 박아 보낸 것이라 그대로 보인다.
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { PhotoViewer, type Shot } from "./_photo-viewer";
 import type { ReqPhotoGroup } from "@/modules/partner/techbay-req-photos";
 
@@ -34,16 +34,7 @@ export function RequestPhotos({
     setAt(i);
     ref.current?.showModal();
   };
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (!ref.current?.open) return;
-      if (e.key === "ArrowRight") setAt((b) => (b + 1) % shots.length);
-      if (e.key === "ArrowLeft")
-        setAt((b) => (b - 1 + shots.length) % shots.length);
-    };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [shots.length]);
+  // 키보드 ← → 는 사진 보기(PhotoViewer)가 맡음
   if (!groups.length) return null;
   return (
     <>

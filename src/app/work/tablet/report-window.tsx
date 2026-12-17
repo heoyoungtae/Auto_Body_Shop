@@ -715,6 +715,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
           <div className="flex min-h-0 flex-1 flex-col" onClick={(e) => e.stopPropagation()}>
             <PhotoViewer
               large
+              keys={!dropAsk}
               shots={bigItem.media.map((m, i) => ({ src: fileUrl(m.path), video: m.kind === "video", label: `${bigItem.content} ${i + 1}/${bigItem.media.length}` }))}
               at={big!.i}
               go={(i) => setBig({ key: bigItem.key, i })}

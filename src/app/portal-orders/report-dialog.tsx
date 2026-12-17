@@ -47,15 +47,7 @@ export function ReportDialog({ chip, title, report, orderId, reqNos }: { chip: R
     setBig(null);
     ref.current?.close();
   };
-  useEffect(() => {
-    if (big === null) return;
-    const k = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") setBig((b) => (b === null ? b : (b + 1) % shots.length));
-      if (e.key === "ArrowLeft") setBig((b) => (b === null ? b : (b - 1 + shots.length) % shots.length));
-    };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [big, shots.length]);
+  // 키보드 ← → 는 사진 보기(PhotoViewer)가 맡음
   // 항목마다 넘겨 보기 줄에서 첫 사진 자리
   const starts: number[] = [];
   report.items.reduce((acc, it, i) => ((starts[i] = acc), acc + (it.urls?.length ?? 0)), (report.images ?? []).length);
