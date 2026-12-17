@@ -2,9 +2,10 @@
 // 새 품목 등록 하나(대표 2026-12-08 "견적이든 발주든 품목등록이든 다 맞게 들어가야"): 구분별로 같은 칸을 묻고,
 // 같은 품번(4자 이상)·같은 이름의 품목이 있으면 새로 만들지 않고 그 품목을 쓴다(서버 quickPart·findPart).
 // 발주서 '+ 새 품목 등록'은 옆 창으로 띄운다(업체 간이 등록 창과 같은 모양). 견적은 줄 아래에 펼친 칸(part-pick.tsx)으로 같은 값을 받는다.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AliasHint } from "../repairs/alias-hint";
 import { DEFAULT_ALIASES } from "@/modules/repair/sub-alias";
+import { similarItems, type SimilarCand } from "@/modules/purchase/similar-item";
 import { useBackClose } from "@/app/_back-close";
 import { createPortal } from "react-dom";
 import { STOCK_KINDS, STOCK_UNITS, VAT_MODES } from "@/modules/purchase/rules";
@@ -36,7 +37,13 @@ export function QuickItemDialog({
   roId,
   onClose,
   onDone,
+  items = [],
+  onPick,
 }: {
+  /** 등록된 품목(수리 건 발주면 이 차종·범용 표시). 이름이 비슷한 품목을 먼저 보인다(대표 2026-12-17) */
+  items?: SimilarCand[];
+  /** '이 품목 아닌가요?'에서 기존 품목을 고름 */
+  onPick?: (id: string) => void;
   /** 고를 수 있는 구분(첫 값이 기본) */
   kinds: QuickKind[];
   initialName: string;
@@ -52,6 +59,8 @@ export function QuickItemDialog({
   onDone: (item: QuickItem, existed: boolean) => void;
 }) {
   const [kind, setKind] = useState<QuickKind>(kinds[0]);
+  const [name, setName] = useState(initialName);
+  const similar = useMemo(() => (onPick ? similarItems(name, items, DEFAULT_ALIASES.words) : []), [name, items, onPick]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLDivElement>(null);
@@ -72,6 +81,7 @@ export function QuickItemDialog({
             onChange={(e) => {
               const t = e.target as unknown as HTMLInputElement;
               if (t.name === "kind" && t.checked) setKind(t.value as QuickKind);
+              if (t.name === "name") setName(t.value);
             }}
             onSubmit={async (e) => {
               e.preventDefault();
@@ -104,6 +114,18 @@ export function QuickItemDialog({
               <TextField help="st.name" name="name" required defaultValue={initialName} />
               <AliasHint field="name" mode="text" aliases={DEFAULT_ALIASES} />
             </div>
+            {similar.length > 0 && (
+              <div role="note" className="flex flex-wrap items-center gap-1.5 rounded-md border border-[var(--warn)] px-2.5 py-1.5 text-sm">
+                <span className="font-medium text-[var(--warn)]">이 품목 아닌가요?</span>
+                {similar.map((it) => (
+                  <button key={it.id} type="button" onClick={() => onPick?.(it.id)} className="rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-0.5 hover:bg-[var(--accent-soft)]">
+                    {it.name}
+                    {it.tag && <span className="ml-1 text-xs text-[var(--muted)]">{it.tag === "fit" ? "이 차종" : "범용"}</span>}
+                  </button>
+                ))}
+                <span className="text-xs text-[var(--muted)]">같은 부품이면 눌러서 넣고, 다른 부품이면 그대로 등록하세요.</span>
+              </div>
+            )}
             <TextField help="st.partNo" name="partNo" defaultValue={initialPartNo ?? ""} />
             {isPart ? (
               <SelectField

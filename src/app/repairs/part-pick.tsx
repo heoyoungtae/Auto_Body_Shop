@@ -10,6 +10,7 @@ import { findIn, normalize } from "../_menu-search";
 import { NumberField, RadioRow, SelectField, Shell } from "../_input";
 import { SupplierPicker, type SupOpt } from "../stock/supplier-picker";
 import { DEFAULT_ALIASES, fixWords, type Aliases } from "@/modules/repair/sub-alias";
+import { similarItems } from "@/modules/purchase/similar-item";
 
 const TAG: Record<EstPartOpt["tag"], { label: string; cls: string }> = {
   fit: { label: "이 차종", cls: "text-[var(--ok)]" },
@@ -105,6 +106,14 @@ export function PartPick({
     return items.filter((i) => findIn(normalize(i.name), n) >= 0 || (no.length >= 3 && (i.partNo ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").includes(no))).slice(0, 40);
   }, [q, items, chosen]);
 
+  // 이름이 조금 다른 같은 부품(이 차종·범용): 찾기 목록에 안 걸린 것만 '비슷한 이름'으로, 간편 등록 칸에는 '이 품목 아닌가요?'로(대표 2026-12-17)
+  const similar = useMemo(() => {
+    const t = q.trim();
+    if (!t || (chosen && t === chosen.name)) return [];
+    return similarItems(t, items, aliases.words);
+  }, [q, items, chosen, aliases]);
+  const extra = similar.filter((s) => !hits.includes(s));
+
   const form = () => box.current?.closest("form") ?? null;
   const fillForm = (it: EstPartOpt | null, name: string) => {
     const f = form();
@@ -194,6 +203,17 @@ export function PartPick({
                     {it.code && <span className="text-sm text-[var(--muted)]">{it.code}</span>}
                     {it.partNo && <span className="text-sm text-[var(--muted)]">{it.partNo}</span>}
                     {it.tag !== "fit" && it.cars && <span className="min-w-0 truncate text-sm text-[var(--muted)]">({it.cars})</span>}
+                    <span className="ml-auto shrink-0 pl-2 tabular-nums text-sm">{it.unitWon ? `${it.unitWon.toLocaleString("ko-KR")}원` : "단가 없음"}</span>
+                  </button>
+                </li>
+              ))}
+              {extra.length > 0 && <li className="border-t border-[var(--line)] px-3 pt-1 text-xs text-[var(--muted)]">비슷한 이름(같은 부품이면 고르세요)</li>}
+              {extra.map((it) => (
+                <li key={it.id} role="option" aria-selected={false}>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(it)} className="flex w-full items-baseline gap-x-2 whitespace-nowrap px-3 py-1.5 text-left hover:bg-[var(--accent-soft)]">
+                    <span className="min-w-0 truncate">{it.name}</span>
+                    <span className={`text-sm ${TAG[it.tag].cls}`}>{TAG[it.tag].label}</span>
+                    {it.partNo && <span className="text-sm text-[var(--muted)]">{it.partNo}</span>}
                     <span className="ml-auto shrink-0 pl-2 tabular-nums text-sm">{it.unitWon ? `${it.unitWon.toLocaleString("ko-KR")}원` : "단가 없음"}</span>
                   </button>
                 </li>
@@ -297,6 +317,18 @@ export function PartPick({
       {adding && !value && (
         <div data-quick className="grid gap-3 rounded-md bg-[var(--surface-2)] p-3 md:grid-cols-2">
           <input type="hidden" name="newItem" value="1" />
+          {similar.length > 0 && (
+            <div role="note" className="flex flex-wrap items-center gap-1.5 rounded-md border border-[var(--warn)] px-2.5 py-1.5 text-sm md:col-span-2">
+              <span className="font-medium text-[var(--warn)]">이 품목 아닌가요?</span>
+              {similar.map((it) => (
+                <button key={it.id} type="button" onClick={() => pick(it)} className="rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-0.5 hover:bg-[var(--accent-soft)]">
+                  {it.name}
+                  <span className={`ml-1 text-xs ${TAG[it.tag].cls}`}>{TAG[it.tag].label}</span>
+                </button>
+              ))}
+              <span className="text-xs text-[var(--muted)]">같은 부품이면 눌러서 고르고, 다른 부품이면 그대로 등록하세요.</span>
+            </div>
+          )}
           <p className="text-sm md:col-span-2">
             <b>&apos;{q.trim()}&apos;</b> 간편 등록: 차종{car ? `(${car})` : ""}·위치·전용은 저절로 들어가고, 공장장이 나중에 보완합니다.
             <button type="button" onClick={() => setAdding(false)} className="ml-2 text-xs text-[var(--muted)] underline">
