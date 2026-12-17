@@ -11,6 +11,8 @@ import { josa } from "@/modules/platform/josa";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+/** 청구·수납 화면(/money)에서 보냈으면 그 화면으로 돌아간다(대표 2026-12-18 "모든 청구와 수납이 이곳에서"). 다른 주소로는 보내지 않는다 */
+const deskBack = (f: FormData) => (str(f, "back") === "/money" ? "/money" : null);
 
 /** 거래처 원장에서 고른 외상 출고 건으로 청구서 만들기 */
 export async function createBillAction(form: FormData) {
@@ -32,7 +34,7 @@ export async function createBillAction(form: FormData) {
 export async function billAction(form: FormData) {
   const user = await requireUser();
   const id = str(form, "billId");
-  const back = `/money/accounts/bills/${id}`;
+  const back = deskBack(form) ?? `/money/accounts/bills/${id}`;
   let msg = "";
   let to = back;
   try {
@@ -118,9 +120,9 @@ export async function issueDraftAction(form: FormData) {
     id = r.id;
     msg = `청구서 ${r.docNo}(${won(r.total)})를 발행했습니다. 받을 날 ${r.dueOn}${warn}`;
   } catch (e) {
-    redirect(errorUrl(`/money/accounts/ledger?c=${customerId}`, userMessage(e)));
+    redirect(errorUrl(deskBack(form) ?? `/money/accounts/ledger?c=${customerId}`, userMessage(e)));
   }
-  redirect(noticeUrl(`/money/accounts/bills/${id}`, msg));
+  redirect(noticeUrl(deskBack(form) ?? `/money/accounts/bills/${id}`, msg));
 }
 
 async function unconfirmedNote(db: Awaited<ReturnType<typeof getDb>>, customerId: string, from: string, to: string) {

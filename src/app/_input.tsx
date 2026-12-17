@@ -1224,7 +1224,7 @@ export function InlineSelect({ help, name, label, defaultValue, options, src, be
 }
 
 /** 한 줄 숫자 칸: 칸 뒤에 단위, after 에 칸 옆 알림(예: 남은 양보다 많음). onValue 로 치는 값을 바로 받는다 */
-export function InlineNumber({ help, name, label, required, min, max, defaultValue, unit, after, onValue, labelClass }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; min?: number; max?: number; defaultValue?: number; unit?: string; after?: ReactNode; onValue?: (n: number | null) => void; labelClass?: string }) {
+export function InlineNumber({ help, name, label, required, min, max, defaultValue, unit, after, onValue, labelClass, width = "w-16" }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; min?: number; max?: number; defaultValue?: number; unit?: string; after?: ReactNode; onValue?: (n: number | null) => void; labelClass?: string; /** 칸 폭 클래스(주행거리처럼 긴 수) */ width?: string }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const ref = useRef<HTMLInputElement>(null);
@@ -1232,7 +1232,7 @@ export function InlineNumber({ help, name, label, required, min, max, defaultVal
   useResync(ref, () => onValue?.(read(ref.current?.value ?? "")));
   return (
     <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass}>
-      <input ref={ref} id={id} type="number" inputMode="numeric" name={name} required={required} min={min} max={max} defaultValue={defaultValue} onInput={(e) => onValue?.(read(e.currentTarget.value))} title={"hint" in h ? h.hint : undefined} className={`h-9 w-16 text-right tabular-nums ${inlineBox}`} />
+      <input ref={ref} id={id} type="number" inputMode="numeric" name={name} required={required} min={min} max={max} defaultValue={defaultValue} onInput={(e) => onValue?.(read(e.currentTarget.value))} title={"hint" in h ? h.hint : undefined} className={`h-9 ${width} text-right tabular-nums ${inlineBox}`} />
       {unit}
       {after}
     </InlineShell>
@@ -1287,11 +1287,11 @@ export function InlineText({ help, name, label, required, placeholder, width = "
 }
 
 /** 한 줄 금액 칸: 치는 대로 천 단위 쉼표. compare 를 주면 칸 옆에 그 금액과 같음·차이를 바로 보인다(받은 청구서 대조) */
-export function InlineAmount({ help, name, label, required, placeholder, compare, onValue, labelClass }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; compare?: number; onValue?: (n: number | null) => void; labelClass?: string }) {
+export function InlineAmount({ help, name, label, required, placeholder, compare, onValue, labelClass, defaultValue }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; compare?: number; onValue?: (n: number | null) => void; labelClass?: string; /** 처음 금액(예: 청구서 남은 금액) */ defaultValue?: number }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const ref = useRef<HTMLInputElement>(null);
-  const [val, setVal] = useState("");
+  const [val, setVal] = useState(defaultValue != null ? defaultValue.toLocaleString("ko-KR") : "");
   const set = (raw: string) => {
     const d = raw.replace(/[^\d]/g, "");
     setVal(d ? Number(d).toLocaleString("ko-KR") : "");
