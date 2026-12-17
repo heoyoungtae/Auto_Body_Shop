@@ -21,6 +21,7 @@ import { recordPrice, type PriceInput } from "./price";
 import { findPart, isFitScope, isPartSource } from "./car-part";
 import { belowSafety, COUNT_KINDS, countDiff, docExpiry, fifoTake, isItemDocKind, isPackUnit, isStockKind, isStopReason, isVatMode, isTrackMode, recommendTrack, TRACK_MODES, type TrackMode, ITEM_DOC_KINDS, KIND_EXP_CATEGORY, splitVat, STOP_REASONS, suggestOrderQty, suggestBuyQty, type CountKind, type StockKind, type VatMode } from "./rules";
 import { josa } from "@/modules/platform/josa";
+import { fixWords, loadAliases } from "@/modules/repair/sub-names";
 
 export class StockError extends UserError {}
 type Actor = { id: string; roles: Role[]; branchId?: string };
@@ -368,7 +369,7 @@ export async function orderLowStock(db: Db, actor: Actor, itemIds: string[], now
   return ids;
 }
 
-export type StockFilter = "all" | "low" | "expiry" | "paint" | "consumable" | "part" | "car_part" | "review" | "stopped" | "docs";
+export type StockFilter = "all" | "low" | "expiry" | "paint" | "consumable" | "part" | "car_part" | "review" | "stopped" | "docs" | "nonstd";
 
 export async function listStock(db: Db, filter: StockFilter = "all", now = new Date()) {
   const today = seoulDate(now);
@@ -391,8 +392,11 @@ export async function listStock(db: Db, filter: StockFilter = "all", now = new D
     if (st === "expired") docState.set(d.itemId, "expired");
     else if (st === "soon" && docState.get(d.itemId) !== "expired") docState.set(d.itemId, "soon");
   }
+  // 표준 이름 아님: 우리가 이름 짓는 부품(차량 부품·상비 부품)만. 도료·소모품 이름은 업체 상품명이라 보지 않는다(대표 2026-12-17)
+  const words = (await loadAliases(db)).words;
   const rows = items.map(({ i, supplierName, replacedByName }) => {
     const ls = lotsOf.get(i.id) ?? [];
+    const std = i.kind === "car_part" || i.kind === "part" ? fixWords(i.name, words) : i.name;
     return {
       ...i,
       supplierName,
@@ -403,10 +407,12 @@ export async function listStock(db: Db, filter: StockFilter = "all", now = new D
       // 소진 후 중지 품목은 다시 사지 않으므로 미달로 보지 않는다
       low: !i.windDown && i.trackMode !== "none" && i.trackMode !== "restock" && belowSafety(i),
       docState: docState.get(i.id) ?? null,
+      /** 표준 이름과 다르면 표준 이름(같으면 null) */
+      standardName: std.trim() !== i.name.trim() ? std : null,
     };
   });
   return rows.filter((r) =>
-    filter === "all" || filter === "stopped" ? true : filter === "low" ? r.low : filter === "expiry" ? r.expired.length || r.expiring.length : filter === "docs" ? !!r.docState : filter === "review" ? r.needsReview : r.kind === filter,
+    filter === "all" || filter === "stopped" ? true : filter === "low" ? r.low : filter === "expiry" ? r.expired.length || r.expiring.length : filter === "docs" ? !!r.docState : filter === "review" ? r.needsReview : filter === "nonstd" ? !!r.standardName : r.kind === filter,
   );
 }
 

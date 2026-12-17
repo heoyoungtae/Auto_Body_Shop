@@ -63,6 +63,7 @@ export const STOCK_TABS = [
   { v: "part", label: "상비 부품" },
   { v: "car_part", label: "차량 부품" },
   { v: "review", label: "보완 필요" },
+  { v: "nonstd", label: "표준 이름 아님" },
   { v: "docs", label: "문서 기한" },
   { v: "stopped", label: "사용 중지" },
 ] as const;
