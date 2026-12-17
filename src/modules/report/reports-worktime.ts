@@ -80,7 +80,8 @@ async function loadSteps(c: Ctx, p: { from: string; to: string }, ctx: Shared): 
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
     .leftJoin(appUser, eq(appUser.id, workStep.assignee))
     .where(and(gte(workStep.endedAt, start), lte(workStep.endedAt, end), ne(repairOrder.status, "cancelled")));
-  const keep = rows.filter((r) => r.s.endedAt && !noEval(r.s) && !r.s.estimated && (r.s.actualMinutes ?? 0) > 0);
+  // 부품 칸은 작업이 아니라 발주~입고라 뺀다(대표 2026-12-17)
+  const keep = rows.filter((r) => r.s.endedAt && r.s.process !== "parts" && !noEval(r.s) && !r.s.estimated && (r.s.actualMinutes ?? 0) > 0);
   if (!keep.length) return [];
   const woIds = [...new Set(keep.map((r) => r.s.workOrderId))];
   const sib = await c.db
@@ -178,7 +179,7 @@ export const worktimeReport: Builder = async (c) => {
   const ka = kpiOf(a);
   const kb = kpiOf(b);
   const kpis = [
-    m("cells", "분석한 칸", "건", ka.n, kb.n, { note: "끝낸 공정 칸(진행만·관제만·관제 저절로 완료·소급 추정 칸 뺌)" }),
+    m("cells", "분석한 칸", "건", ka.n, kb.n, { note: "끝낸 공정 칸(부품·진행만·관제만·관제 저절로 완료·소급 추정 칸 뺌)" }),
     m("hours", "작업 시간", "시간", ka.hours, kb.hours, { note: "근무시간 기준(출퇴근 안, 휴게·휴일 뺌)" }),
     m("median", "칸당 작업 중앙값", "분", ka.median, kb.median, { better: "down" }),
     m("perHour", "시간당 공임", "원", ka.perHour, kb.perHour, { better: "up", note: "견적 공임(부품 뺌) ÷ 작업 시간" }),
@@ -436,7 +437,7 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
     .select({ process: workStep.process, std: workStep.stdMinutes, stat: workStep.stat, rscAuto: workStep.rscAuto })
     .from(workStep)
     .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
-    .where(and(isNull(workStep.endedAt), isNull(workStep.waitParts), inArray(workOrder.status, ["planned", "working"])));
+    .where(and(isNull(workStep.endedAt), isNull(workStep.waitParts), ne(workStep.process, "parts"), inArray(workOrder.status, ["planned", "working"])));
   const ratio = (p: string) => {
     const ss = xs.filter((s) => s.process === p && s.std > 0);
     const r = ss.length >= 3 ? ss.reduce((t, s) => t + s.min, 0) / ss.reduce((t, s) => t + s.std, 0) : 1;
