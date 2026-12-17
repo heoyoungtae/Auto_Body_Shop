@@ -373,8 +373,23 @@ export function PartsTaskCard({
               />
               <SelectField help="wb.hoursStart" name="hoursStart" defaultValue={cfg.hours.start} options={TIME_OPTIONS} />
               <SelectField help="wb.hoursEnd" name="hoursEnd" defaultValue={cfg.hours.end} options={TIME_OPTIONS} />
-              <SelectField help="wb.breakStart" name="breakStart" defaultValue={cfg.hours.breakStart} placeholder="휴게 없음" options={TIME_OPTIONS} />
-              <SelectField help="wb.breakEnd" name="breakEnd" defaultValue={cfg.hours.breakEnd} placeholder="휴게 없음" options={TIME_OPTIONS} />
+            </div>
+            {/* 휴게(대표 2026-12-17): 점심·저녁(연장근로 때)·오전·오후. 비우면 없음. 작업 시간에서 뺀다 */}
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {(
+                [
+                  ["점심", "breakStart", "breakEnd", "wb.breakStart", "wb.breakEnd"],
+                  ["저녁(연장근로 때)", "dinnerStart", "dinnerEnd", "wb.dinnerStart", "wb.dinnerEnd"],
+                  ["오전 휴게", "amStart", "amEnd", "wb.amStart", "wb.amEnd"],
+                  ["오후 휴게", "pmStart", "pmEnd", "wb.pmStart", "wb.pmEnd"],
+                ] as const
+              ).map(([label, a, b, ha, hb]) => (
+                <fieldset key={a} className="flex flex-wrap items-end gap-2 rounded-md border border-[var(--line)] px-3 pb-2 pt-1">
+                  <legend className="px-1 text-xs text-[var(--muted)]">{label}</legend>
+                  <SelectField help={ha} name={a} defaultValue={cfg.hours[a] ?? ""} placeholder="없음" options={TIME_OPTIONS} />
+                  <SelectField help={hb} name={b} defaultValue={cfg.hours[b] ?? ""} placeholder="없음" options={TIME_OPTIONS} />
+                </fieldset>
+              ))}
             </div>
           </Card>
           <Card
@@ -451,7 +466,7 @@ export function PartsTaskCard({
           비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간 · 떼는 파츠 있으면 차체 탈착·부착 {cfg.bodyDetach ? "만듦" : "안 만듦"} · 탈부착으로 보는 견적 줄 {cfg.detachKinds.includes("part") ? "탈부착·부품 교환" : "탈부착만"} ·
           작업 보드 정체 구간 {cfg.jam.on ? `주의 ${cfg.jam.warnMin}분·${cfg.jam.warnCells}칸, 정체 ${cfg.jam.jamMin}분·${cfg.jam.jamCells}칸` : "안 보임"} ·
           앞 공정 기준 {cfg.ahead.on ? `${cfg.ahead.unstarted === "block" ? "시작 전이면 막음" : "시작 전이면 알림"}, ${cfg.ahead.started === "ask" ? "작업 중이면 대신 끝내고 시작 물음" : cfg.ahead.started === "block" ? "작업 중이면 막음" : "작업 중이면 알림"}` : "보지 않음"} ·
-          작업 시간 {cfg.hours.on ? `작업자 출근~퇴근 안만(기록 없으면 ${cfg.hours.start}~${cfg.hours.end}${cfg.hours.breakStart ? `, 휴게 ${cfg.hours.breakStart}~${cfg.hours.breakEnd}` : ""})` : "시작~끝 그대로"}.
+          작업 시간 {cfg.hours.on ? `작업자 출근~퇴근 안만(기록 없으면 ${cfg.hours.start}~${cfg.hours.end}${[["점심", cfg.hours.breakStart, cfg.hours.breakEnd], ["저녁", cfg.hours.dinnerStart, cfg.hours.dinnerEnd], ["오전", cfg.hours.amStart, cfg.hours.amEnd], ["오후", cfg.hours.pmStart, cfg.hours.pmEnd]].filter(([, a]) => a).map(([n, a, b]) => `, ${n} ${a}~${b}`).join("")}, 겹친 칸은 나눔)` : "시작~끝 그대로"}.
         </p>
       )}
       <Card
