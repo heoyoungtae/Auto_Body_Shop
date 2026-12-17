@@ -16,6 +16,7 @@ function PartWon({ l }: { l: PreviewLine }) {
       {won(l.won)}{" "}
       <span className="text-[var(--muted)]" title={`등록 품목 '${l.recent.item}'의 최근 거래 단가(${l.recent.on})`}>
         최근 단가 {l.recent.on.slice(5).replace("-", "/")}
+        {l.recent.supplier && ` ${l.recent.supplier}`}
       </span>
     </>
   );

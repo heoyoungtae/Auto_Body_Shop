@@ -2,12 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { resolveCheck } from "@/modules/partner/techbay-items";
 import { previewOf } from "@/modules/partner/techbay-preview";
+import type { RecentPartPrice } from "@/modules/purchase/car-part";
 import { defaultLaborTable } from "@/modules/repair/labor";
 import { techbaySeed } from "@/modules/repair/partner-rate-rules";
 
 const values = Object.fromEntries(Object.entries(techbaySeed()).flatMap(([k, v]) => (v.dom == null ? [] : [[k, v.dom]])));
 const partner = { customerId: "c", name: "테크베이", onDate: "2026-12-07", origin: "dom" as const, values, spotPct: 50 };
-const run = (texts: string[], type = "판금/도색", partPrices?: Map<string, { won: number; item: string; on: string }>) => {
+const run = (texts: string[], type = "판금/도색", partPrices?: Map<string, RecentPartPrice>) => {
   const r = resolveCheck(texts.map((content) => ({ type, content })), {});
   return previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: [], kind: "general", partner, t: defaultLaborTable(), partPrices });
 };
@@ -39,7 +40,7 @@ describe("입고 전 예상 견적", () => {
     expect(bare.partsPriced).toBe(0);
     expect(bare.partsWon).toBe(0);
     const part = bare.reqs[0].lines.find((l) => l.part)!;
-    const priced = run(["앞 범퍼 - 교체"], "판금/도색", new Map([["f_bumper", { won: 450_000, item: "G90 앞범퍼 커버", on: "2026-12-10" }]]));
+    const priced = run(["앞 범퍼 - 교체"], "판금/도색", new Map([["f_bumper", { won: 450_000, item: "G90 앞범퍼 커버", itemId: "i", partNo: null, code: "A", supplierId: "s", supplier: "태양상사", on: "2026-12-10" }]]));
     const pl = priced.reqs[0].lines.find((l) => l.part)!;
     expect(pl.name).toBe(part.name);
     expect(pl.won).toBe(450_000);
