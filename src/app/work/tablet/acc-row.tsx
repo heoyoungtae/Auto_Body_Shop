@@ -1,6 +1,6 @@
 "use client";
 // 결과보고서 '교환/판금'(대표 2026-12-14, 테크베이 요청): 상품화 앱과 같은 15곳을 우리 차 그림에 동그라미로.
-// 처음 값은 진단 줄 작업 체크에서(교환 = X, 판금 = W, 도장만·탈착만은 없음). 부위를 누르면 아래에 교환·판금·없음 단추.
+// 처음 값은 진단 줄 작업 체크에서(교환 = X, 판금 = W, 도장만·탈부착만은 없음). 부위를 누르면 아래에 교환·판금·없음 단추.
 // 저장 단추와 같이 저장되어 상품화 앱 결과보고서의 교환/판금 칸으로 간다(선택 칸이라 비어도 막지 않음).
 import { useState } from "react";
 import { ACC_COLOR, ACC_LABEL, ACC_PARTS, ACC_REPAIRS, ACC_SIGN, accDiff, accDiffText, accSame, accToggle, type AccMark, type AccRepair } from "@/modules/repair/accident-repairs";

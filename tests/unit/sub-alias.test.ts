@@ -39,8 +39,8 @@ describe("세부 부위 표준 이름(대표 2026-12-17)", () => {
   });
   it("낱말은 긴 것부터, 바뀐 말이 다시 걸리면 한 번 더", () => {
     expect(fixWords("전휀더 가니쉬 부분도장", DEFAULT_ALIASES.words)).toBe("앞펜더 가니시 부분도장");
-    expect(fixWords("오른쪽 뒷도어 캐치,트립 탈착", DEFAULT_ALIASES.words)).toBe("조수석 뒷도어 캐치,트림 탈착");
-    expect(fixWords("후데루 좌,우 탈착", DEFAULT_ALIASES.words)).toBe("리어램프 좌,우 탈착");
+    expect(fixWords("오른쪽 뒷도어 캐치,트립 탈부착", DEFAULT_ALIASES.words)).toBe("조수석 뒷도어 캐치,트림 탈부착");
+    expect(fixWords("후데루 좌,우 탈부착", DEFAULT_ALIASES.words)).toBe("리어램프 좌,우 탈부착");
     expect(fixWords("앞범퍼 도장", DEFAULT_ALIASES.words)).toBe("앞범퍼 도장");
   });
   it("설정 글 읽기: '다른 말 = 표준 말', 부위 붙이기, 틀린 줄 알림", () => {

@@ -204,7 +204,7 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
     });
     if (!closed && !ds.length && r.workRequest !== false) issues.push({ at: "diag", key: `요${r.no}`, msg: `요${r.no}(${r.text})이 진단에 없습니다` });
     if (ds.length && x.steps !== null && ls.some((l) => l.approved !== false) && !cs.length) issues.push({ at: "work", key: `요${r.no}`, msg: `요${r.no}의 작업항목이 공정 칸에 없습니다` });
-    // '관제만' 칸(견적에 탈착 없는 관제 탈거·장착)은 미완 알림에서 뺀다(대표 2026-12-07)
+    // '관제만' 칸(견적에 탈부착 없는 관제 탈거·장착)은 미완 알림에서 뺀다(대표 2026-12-07)
     const open = cs.filter((c) => !c.endedAt && c.stat !== "rsc_only");
     if (ds.length && x.steps !== null && open.length) issues.push({ at: "release", key: `요${r.no}`, msg: `요${r.no}(${r.text}) 작업이 끝나지 않았습니다: ${open.map(stepLabel).join(", ")}` });
   }

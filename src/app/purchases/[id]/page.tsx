@@ -110,7 +110,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
       {status !== "cancelled" && (o.payTerm ?? sup?.payTerm) === "prepay" && (
         <div className="mb-3">
           <Notice>
-            선입금 매입처입니다. 발주를 승인하면 발주서 합계가 &lsquo;선입금(낼 돈)&rsquo;으로 잡혀 회계 담당의 지급 결의 할 일에 올라갑니다. 입금한 뒤 매입처에 발주서를 보내고, 물건이 들어오면 입고 검수를 하면 선급금이 매입으로 정리됩니다.{" "}
+            선입금 매입처입니다. 발주를 승인하면 발주서 합계가 &lsquo;선급금(낼 돈)&rsquo;으로 잡혀 회계 담당의 지급 결의 할 일에 올라갑니다. 입금한 뒤 매입처에 발주서를 보내고, 물건이 들어오면 입고 검수를 하면 선급금이 매입으로 정리됩니다.{" "}
             <Link href="/money/payables" className="text-[var(--accent)]">
               외상매입금·미지급금
             </Link>

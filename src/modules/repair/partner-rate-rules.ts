@@ -35,7 +35,7 @@ export const DEFAULT_SPOT_PCT = 50;
 /** 업체 단가표에 안 나오는 기준표 항목: 시간당 공임·계수(고정 금액이라 안 씀), 도장 재료비(따로 안 붙임), 판 하나 기준 부분 도장(판마다 SPOT-부위로 나눔) */
 const SKIP = (code: string) => code === "RATE" || code.startsWith("COEF-") || code.startsWith("MAT-") || code === "SPOT";
 
-/** 업체 전용 항목(예: 번호판 브래킷 탈착) */
+/** 업체 전용 항목(예: 번호판 브래킷 탈부착) */
 export type PartnerItem = { code: string; section: string; name: string; cat: LaborCat };
 export type PartnerDef = { code: string; section: string; name: string; lineName: string; cat: LaborCat; spot?: boolean; custom?: boolean; hidden?: boolean };
 
@@ -98,7 +98,7 @@ export const RATE_MAX = 5_000_000;
 export const isPartnerCat = (s: string): s is LaborCat => (LABOR_CATS as string[]).includes(s);
 
 /** 테크베이가 준 단가(대표 2026-12-01). 업체 단가표를 처음 만들 때 '테크베이 단가로 채우기'를 고르면 이 값으로 시작한다 */
-// 예전 업체 전용 '외캐치·트림 같이 탈착'(P-001)은 기본 항목 '탈착(세트) 캐치/트림'으로 합침(대표 2026-12-16, 마이그레이션 0134)
+// 예전 업체 전용 '외캐치·트림 같이 탈부착'(P-001)은 기본 항목 '탈부착(세트) 캐치/트림'으로 합침(대표 2026-12-16, 마이그레이션 0134)
 export const TECHBAY_OWN: PartnerItem[] = [];
 export function techbaySeed(): Record<string, RatePair> {
   const out: Record<string, RatePair> = {};
@@ -106,19 +106,19 @@ export function techbaySeed(): Record<string, RatePair> {
   // 도장: 판당 국산 10만·수입 12만(재료비 포함, 등급 구분 없음). '부분'이 없으면 한판 도색
   // 미러 커버·필러·스포일러·몰딩(가니시·클래딩)도 같은 금액("모든 도장 금액은 재료비 포함 같은 금액")
   for (const g of ["bumper", "hood", "roof", "trunk", "door", "fender", "quarter", "sill", "mirror", "pillar", "spoiler", "molding"]) set(`PNT-${g}`, 100_000, 120_000);
-  // 탈착(도장할 때·교환할 때 같은 금액)
+  // 탈부착(도장할 때·교환할 때 같은 금액)
   set("RI-bumper", 30_000, 50_000);
   set("RR-bumper", 30_000, 50_000);
   set("RI-mirror", 30_000, 30_000);
   set("RR-mirror", 30_000, 30_000);
   set("RI-handle", 20_000, 30_000);
   set("RI-taillamp", 30_000, 30_000);
-  // 그릴 탈착 3만(대표 2026-12-04). 전면 하단 그릴은 앞범퍼로 읽어 앞범퍼 탈착
+  // 그릴 탈부착 3만(대표 2026-12-04). 전면 하단 그릴은 앞범퍼로 읽어 앞범퍼 탈부착
   set("RR-grille", 30_000, 30_000);
-  // 헤드램프 탈착: 한쪽이든 양쪽이든 3만(대표 2026-12-04)
+  // 헤드램프 탈부착: 한쪽이든 양쪽이든 3만(대표 2026-12-04)
   set("RI-headlamp", 30_000, 30_000);
   set("RI-molding", 20_000, 20_000);
-  // 탈착 세트(대표 2026-12-16): 캐치/트림 3만, 캐치/트림/미러 5만
+  // 탈부착 세트(대표 2026-12-16): 캐치/트림 3만, 캐치/트림/미러 5만
   set("SET-catch-trim", 30_000, 30_000);
   set("SET-catch-trim-mirror", 50_000, 50_000);
   // 판금: 부위·손상별로 대표가 정한다(3만~15만). 처음 값은 최저 3만

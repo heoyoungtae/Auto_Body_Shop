@@ -9,7 +9,7 @@ import { DEFAULT_WORK_DEFS, normWorkDefs, type WorkDef } from "./works";
 
 /** 기본 수리 방법. 덴트(PDR)·광택은 하지 않는다(대표 2026-11-22). none = 고치지 않고 안내만(광택 업체 등).
  * paint = 판금 없이 도장만(긁힘 등). 요청·손상에 판금이 없으면 판금 공임이 붙지 않게(대표 2026-12-01) */
-export const METHODS = { partial: "부분 판금+도장", paint: "도장만(판금 없음)", replace: "교환+도장", detach: "탈착·재조립(도장 없음)", outsource: "외주 진단 후 결정", none: "수리 안 함(다른 업체 안내)" } as const;
+export const METHODS = { partial: "부분 판금+도장", paint: "도장만(판금 없음)", replace: "교환+도장", detach: "탈부착·재조립(도장 없음)", outsource: "외주 진단 후 결정", none: "수리 안 함(다른 업체 안내)" } as const;
 /** 차 그림에서 수리 방법을 나타내는 색(밝은·어두운 화면 모두 읽히는 중간 밝기) */
 export const METHOD_COLORS: Record<keyof typeof METHODS, string> = { partial: "#e08a1e", paint: "#0b84c6", replace: "#d4433b", detach: "#4f8a3c", outsource: "#7a52c7", none: "#8a8f98" };
 export type BaseMethod = keyof typeof METHODS;
@@ -21,7 +21,7 @@ export const METHOD_WORK: Record<BaseMethod, string> = {
   partial: "판금 · 도장",
   paint: "도장",
   replace: "부품 교환 · 도장",
-  detach: "탈착",
+  detach: "탈부착",
   outsource: "외주 진단(프레임 계측)",
   none: "작업 없음(안내만)",
 };
@@ -68,7 +68,7 @@ export function normLook(raw: unknown): MapLook {
   return { progress, shapes: { full: sh("full"), part: sh("part"), decision: sh("decision") }, legend: { work: lg("work"), progress: lg("progress") }, marks: { app: col(r.marks?.app, DEFAULT_LOOK.marks.app), rsc: col(r.marks?.rsc, DEFAULT_LOOK.marks.rsc) }, ink: Object.fromEntries(INK_BANDS.map((k) => [k, col(r.ink?.[k], DEFAULT_LOOK.ink[k])])) as MapLook["ink"] };
 }
 
-/** works = 작업(탈착·판금·교환·도장·부분 도장) 이름·색·켬(대표 2026-12-12, works.ts), look = 진행 색·모양 */
+/** works = 작업(탈부착·판금·교환·도장·부분 도장) 이름·색·켬(대표 2026-12-12, works.ts), look = 진행 색·모양 */
 export type MethodsCfg = { defs: MethodDef[]; works?: WorkDef[]; look?: MapLook };
 
 const COLOR_RE = /^#[0-9a-f]{6}$/i;

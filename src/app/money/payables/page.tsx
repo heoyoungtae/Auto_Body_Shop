@@ -45,7 +45,7 @@ export default async function PayablesPage() {
         {tile("외상매입금", totals.trade)}
         {tile("미지급금", totals.other)}
         {tile("미지급금(카드)", totals.card)}
-        {tile("선입금(낼 돈)", totals.prepay)}
+        {tile("선급금(낼 돈)", totals.prepay)}
         {tile("선급금 잔액(미입고)", totals.prepaid, totals.prepaid ? "text-[var(--warn)]" : "")}
         {tile("기한 지남", totals.overdue, totals.overdue ? "text-[var(--danger)]" : "")}
         {tile("이번 달 낼 돈", totals.dueThisMonth)}
@@ -60,7 +60,7 @@ export default async function PayablesPage() {
                   <th className="py-1.5 pr-2">업체</th>
                   <th className="pr-2 text-right">외상매입금</th>
                   <th className="pr-2 text-right">미지급금</th>
-                  <th className="pr-2 text-right">선입금</th>
+                  <th className="pr-2 text-right">선급금</th>
                   <th className="pr-2 text-right">기한 지남</th>
                   <th className="pr-2 text-right">이번 달</th>
                   <th className="pr-2 text-right">다음 달</th>

@@ -9,12 +9,12 @@ import { methodOfWorks, tidyWorks } from "./works";
 import { GROUP_LABEL, LABOR_CATS, partGroup, type LaborCat, type PartGroup } from "./labor";
 
 /** 줄 종류(공임 코드 머리로 안다) */
-export const LINE_KINDS = { sheet: "판금", paint: "도장(재료비·내판·부분 포함)", ri: "탈착(도장·판금 때)", rr: "탈착(교환)" } as const;
+export const LINE_KINDS = { sheet: "판금", paint: "도장(재료비·내판·부분 포함)", ri: "탈부착(도장·판금 때)", rr: "탈부착(교환)" } as const;
 export type LineKind = keyof typeof LINE_KINDS;
 export const LINE_KIND_KEYS = Object.keys(LINE_KINDS) as LineKind[];
 /** 그 번호 진단의 수리 방법(rules.ts METHODS 중 견적 줄이 생기는 것) */
-// 할 작업 체크(대표 2026-12-12) 뒤로는 작업에서 읽는다: 교환이 있으면 교환, 없고 판금이 있으면 판금, 도장만이면 도장, 탈착만이면 탈착
-export const RULE_METHODS = { partial: "판금 있음(교환 없음)", paint: "도장만(판금·교환 없음)", replace: "교환 있음", detach: "탈착만" } as const;
+// 할 작업 체크(대표 2026-12-12) 뒤로는 작업에서 읽는다: 교환이 있으면 교환, 없고 판금이 있으면 판금, 도장만이면 도장, 탈부착만이면 탈부착
+export const RULE_METHODS = { partial: "판금 있음(교환 없음)", paint: "도장만(판금·교환 없음)", replace: "교환 있음", detach: "탈부착만" } as const;
 export type RuleMethod = keyof typeof RULE_METHODS;
 export const SCOPES = { any: "상관없음", full: "한판", part: "판 일부" } as const;
 export const SMALLS = { any: "상관없음", yes: "작은 부품", no: "작은 부품 아님" } as const;
@@ -38,12 +38,12 @@ export type CatRule = {
 };
 export const CAT_RULES_MAX = 40;
 
-/** 처음 값 = 예전에 앱 안에 있던 규칙 그대로(대표 2026-12-02 범퍼 오버홀·부분도색), 범퍼 탈착 줄은 꺼 둔 채(대표 2026-12-08) */
+/** 처음 값 = 예전에 앱 안에 있던 규칙 그대로(대표 2026-12-02 범퍼 오버홀·부분도색), 범퍼 탈부착 줄은 꺼 둔 채(대표 2026-12-08) */
 export const DEFAULT_CAT_RULES: CatRule[] = [
-  { id: "bumper-ovh", on: true, name: "범퍼를 판금하고 한판 도장까지 하면 그 범퍼의 판금·도장·탈착 줄", parts: ["bumper"], kinds: ["sheet", "paint", "ri", "rr"], methods: ["partial"], scope: "full", small: "no", cat: "bumper", rates: [] },
+  { id: "bumper-ovh", on: true, name: "범퍼를 판금하고 한판 도장까지 하면 그 범퍼의 판금·도장·탈부착 줄", parts: ["bumper"], kinds: ["sheet", "paint", "ri", "rr"], methods: ["partial"], scope: "full", small: "no", cat: "bumper", rates: [] },
   { id: "part-paint", on: true, name: "판 일부만 칠하는 도장 줄", parts: [], kinds: ["paint"], methods: [], scope: "part", small: "any", cat: "spot", rates: [] },
   { id: "small-paint", on: true, name: "작은 부품(몰딩·가니시·스포일러) 도장 줄", parts: [], kinds: ["paint"], methods: [], scope: "any", small: "yes", cat: "spot", rates: [] },
-  { id: "bumper-detach", on: false, name: "도장·판금 때 떼었다 붙이는 범퍼 탈착 줄(교환 때는 아님)", parts: ["bumper"], kinds: ["ri"], methods: [], scope: "any", small: "any", cat: "bumper", rates: [] },
+  { id: "bumper-detach", on: false, name: "도장·판금 때 떼었다 붙이는 범퍼 탈부착 줄(교환 때는 아님)", parts: ["bumper"], kinds: ["ri"], methods: [], scope: "any", small: "any", cat: "bumper", rates: [] },
 ];
 
 /** 코드 머리로 정하던 구분(② 처음 값). 모르는 코드면 null */
@@ -109,7 +109,7 @@ type CatLine = { laborCode?: string | null; name?: string | null };
 
 const hasDamageCond = (r: CatRule) => r.methods.length > 0 || r.scope !== "any" || r.small !== "any";
 
-/** ① 한 줄이 이 규칙에 맞는가. 진단 조건과 부위가 함께 있으면 그 번호 진단도 그 부위여야 한다(앞펜더 번호에 붙은 범퍼 탈착은 범퍼 진단이 아님) */
+/** ① 한 줄이 이 규칙에 맞는가. 진단 조건과 부위가 함께 있으면 그 번호 진단도 그 부위여야 한다(앞펜더 번호에 붙은 범퍼 탈부착은 범퍼 진단이 아님) */
 export function ruleMatches(r: CatRule, l: CatLine, d: CatDamage, isSmall: (sub: string | null | undefined) => boolean, rateId?: string | null): boolean {
   if (!r.on) return false;
   if (r.rates.length && !(rateId && r.rates.includes(rateId))) return false;

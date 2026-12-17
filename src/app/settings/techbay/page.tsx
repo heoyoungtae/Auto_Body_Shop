@@ -117,7 +117,7 @@ async function priceCard(db: Awaited<ReturnType<typeof getDb>>) {
   const [tb] = await db.select({ id: customer.id }).from(customer).where(eq(customer.portal, "techbay")).limit(1);
   return (
     <Card title="테크베이 단가" help={{ kind: "panel", id: "set.tbPrice" }}>
-      <p className="mb-2 text-sm text-[var(--muted)]">테크베이 단가(도장 판당·탈착·판금 등 고정 금액)는 설정 › 업체 단가표에서 정합니다. 다른 업체 단가표와 같은 곳에 둡니다.</p>
+      <p className="mb-2 text-sm text-[var(--muted)]">테크베이 단가(도장 판당·탈부착·판금 등 고정 금액)는 설정 › 업체 단가표에서 정합니다. 다른 업체 단가표와 같은 곳에 둡니다.</p>
       <Link href={`/settings/labor/partner${tb ? `?c=${tb.id}` : ""}`} className={buttonClass("secondary")}>
         업체 단가표 열기
       </Link>

@@ -31,7 +31,7 @@ export const SRC = {
   cut: "보험 삭감",
   payable: "외상 매입",
   settle: "외상 지급",
-  prepay: "선입금",
+  prepay: "선급금",
   expense: "지출 결의",
   expensePay: "지출 지급",
   payroll: "급여",

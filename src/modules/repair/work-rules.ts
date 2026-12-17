@@ -44,12 +44,12 @@ export type StepDraft = { process: Process; lineIds: string[]; stdMinutes: numbe
 
 /**
  * 견적 줄이 어떤 일인지(공정을 고를 때). 항목 구분 8가지(대표 2026-12-02)를 일 종류로 바꾼다:
- * 도색·부분도색 = 도장, 복원 = 판금(휠 도장 줄은 도장), 범퍼 오버홀 = 코드로(판금·도장·탈착), 기타 중 외주 줄 = 외주.
+ * 도색·부분도색 = 도장, 복원 = 판금(휠 도장 줄은 도장), 범퍼 오버홀 = 코드로(판금·도장·탈부착), 기타 중 외주 줄 = 외주.
  */
 export function workKind(l: Pick<ApprovedLine, "category" | "name" | "laborCode">): "detach" | "part" | "sheet" | "paint" | "outsource" | "calibrate" | "etc" {
   const code = l.laborCode ?? "";
-  // 줄 이름이 '탈착'이거나 탈착 공임 코드(RI-·RR-)면 구분이 무엇이든 탈착(대표 2026-12-07: 범퍼 오버홀·기타로 구분된
-  // '앞범퍼 탈착' 줄이 도장으로 읽혀 탈거·장착이 '관제만'으로 보였다). 부품 줄은 그대로 부품
+  // 줄 이름이 '탈부착'이거나 탈부착 공임 코드(RI-·RR-)면 구분이 무엇이든 탈부착(대표 2026-12-07: 범퍼 오버홀·기타로 구분된
+  // '앞범퍼 탈부착' 줄이 도장으로 읽혀 탈거·장착이 '관제만'으로 보였다). 부품 줄은 그대로 부품
   if (l.category !== "part" && (/^(RI-|RR-)/.test(code) || /탈부착|탈착|탈거/.test(l.name))) return "detach";
   switch (l.category) {
     case "detach":
@@ -242,7 +242,7 @@ export function damageProgress(
 /** 간소화 '공정 3묶음'(simple.step_groups, 대표 2026-11-24): 공정을 세 묶음으로 기록한다. 재작업은 따로 한 묶음.
  * 어느 공정이 어느 묶음인지·묶음 이름은 설정 › 작업·검사 기준(work.basis groups, 대표 2026-12-05)에서 고친다. 아래는 처음 값 */
 export const STEP_GROUPS = [
-  { key: "prep", label: "판금 준비", sub: "탈착·외주·판금·퍼티", processes: ["detach", "outsource", "sheet", "putty"] },
+  { key: "prep", label: "판금 준비", sub: "탈부착·외주·판금·퍼티", processes: ["detach", "outsource", "sheet", "putty"] },
   { key: "paint", label: "도장", sub: "조색·마스킹·도장·건조", processes: ["color", "mask", "paint", "dry"] },
   { key: "finish", label: "마무리", sub: "보정·조립", processes: ["calibrate", "assemble"] },
   { key: "rework", label: "재작업", sub: "검사 불합격 고침", processes: ["rework"] },
@@ -255,7 +255,7 @@ type Groups = readonly GroupCfg[];
 export const isGroupKey = (k: string): k is GroupKey => STEP_GROUPS.some((g) => g.key === k);
 export const groupOf = (process: string, groups: Groups = DEFAULT_GROUPS): GroupKey => groups.find((g) => g.processes.includes(process))?.key ?? "finish";
 export const groupLabel = (k: string, groups: Groups = DEFAULT_GROUPS) => groups.find((g) => g.key === k)?.label ?? k;
-const SHORT: Partial<Record<string, string>> = { detach: "탈착", outsource: "외주", sheet: "판금", putty: "퍼티", paint: "도장", polish: "도장 마무리", calibrate: "보정", assemble: "조립" };
+const SHORT: Partial<Record<string, string>> = { detach: "탈부착", outsource: "외주", sheet: "판금", putty: "퍼티", paint: "도장", polish: "도장 마무리", calibrate: "보정", assemble: "조립" };
 /** 묶음 아래 작은 글씨(들어 있는 공정) */
 export const groupSub = (g: GroupCfg) => (g.key === "rework" ? "검사 불합격 고침" : g.processes.map((p) => SHORT[p] ?? processLabel(p)).join("·"));
 
@@ -320,5 +320,5 @@ export function splitMinutes(total: number, std: number[]) {
   return out;
 }
 
-/** 작업 이름 설명줄(대표 2026-12-17 "탈거: 떼기, 장착: 달기, 탈착: 떼고 달기, 필요할 때 설명줄에 넣어라") */
-export const WORD_NOTE = "* 탈거: 떼기, 장착: 달기, 탈착: 떼고 달기";
+/** 작업 이름 설명줄(대표 2026-12-17 "탈거: 떼기, 장착: 달기, 탈착: 떼고 달기, 필요할 때 설명줄에 넣어라", 떼고 달기는 법정대로 탈부착) */
+export const WORD_NOTE = "* 탈거: 떼기, 장착: 달기, 탈부착: 떼고 달기";

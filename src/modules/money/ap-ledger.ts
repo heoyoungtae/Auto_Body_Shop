@@ -1,6 +1,6 @@
 // 매입처 원장 조회(대표 2026-12-04 "매출처·매입처 원장은 따로, 조회·인쇄 틀은 같게", 메뉴 회계 › 거래처 원장).
 // 조건: 매입처(한 곳·전체)·기간·보기(원장/건별/지급별)·상태·찾기(발주·외주 번호·계산서 번호·결의 번호).
-// 원장 보기는 이월 → 매입(채무가 생긴 날, 외상매입금·미지급금·선입금) · 지급(지급 결의를 낸 날) → 잔액. 계산은 협력업체 화면 원장(supplierLedger)과 같다.
+// 원장 보기는 이월 → 매입(채무가 생긴 날, 외상매입금·미지급금·선급금) · 지급(지급 결의를 낸 날) → 잔액. 계산은 협력업체 화면 원장(supplierLedger)과 같다.
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { approvalDoc, customer, expense, supplier } from "@/db/schema";
@@ -13,7 +13,7 @@ export type ApView = keyof typeof AP_VIEWS;
 export const AP_STATES = { all: "전체", open: "결의 전", settling: "결의·지급 중", late: "기한 지남", paid: "지급 끝" } as const;
 export type ApState = keyof typeof AP_STATES;
 /** 채무 종류(회계 계정) */
-export const AP_KIND: Record<string, string> = { trade: "외상매입금", other: "미지급금", prepay: "선입금" };
+export const AP_KIND: Record<string, string> = { trade: "외상매입금", other: "미지급금", prepay: "선급금" };
 
 export type ApQuery = { supplierId: string | null; from: string; to: string; view: ApView; state: ApState; q: string };
 
