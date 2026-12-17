@@ -337,3 +337,39 @@ export function fmtPackQty(qty: number, i: { unit: string; buyUnit?: string | nu
 }
 /** 발주 제안 수량(사는 단위, 올림) */
 export const suggestBuyQty = (i: { qty: number; safetyQty: number; buyQty?: number | null }) => Math.ceil(suggestOrderQty(i) / packOf(i));
+
+// ── 견적 ↔ 수리 건 발주 맞추기(대표 2026-12-17 "견적이 수정되어 부품이 변경되면 자동발주도 그에 따라 취소/변경/추가")
+/** 승인 견적의 부품 줄 하나: 처음 줄(root)·품목·이름·수량 */
+export type OrderNeed = { lineId: string; root: string; itemId: string | null; name: string; qty: number };
+/** 이 수리 건 발주 줄 하나: 이어진 견적 줄의 처음 줄·품목·이름·지금 살아 있는 수량(반품한 것 뺌) */
+export type OrderHave = { poLineId: string; root: string; itemId: string | null; name: string; live: number };
+
+const samePart = (a: { itemId: string | null; name: string }, b: { itemId: string | null; name: string }) =>
+  a.itemId && b.itemId ? a.itemId === b.itemId : a.name.replace(/\s+/g, "") === b.name.replace(/\s+/g, "");
+
+/**
+ * 견적 부품 줄과 발주 줄을 맞춘다. 같은 처음 줄이라도 품목이 바뀌었으면 다른 부품으로 본다(줄을 고쳐 부품을 바꾼 경우).
+ * 1) 같은 처음 줄·같은 부품 2) 처음 줄이 달라도 같은 부품(줄을 지우고 같은 부품을 새 줄로 넣은 경우)끼리 수량을 채운다.
+ * short: 견적 줄마다 더 발주할 수량, excess: 발주 줄마다 견적에 없어 뺄 수량
+ */
+export function matchOrders(needs: OrderNeed[], haves: OrderHave[]) {
+  const left = new Map(haves.map((h) => [h.poLineId, Math.max(0, h.live)]));
+  const want = new Map(needs.map((n) => [n.lineId, n.qty]));
+  const take = (n: OrderNeed, sameRoot: boolean) => {
+    for (const h of haves) {
+      const w = want.get(n.lineId)!;
+      if (w <= 0) return;
+      if (sameRoot && h.root !== n.root) continue;
+      if (!samePart(h, n)) continue;
+      const got = Math.min(w, left.get(h.poLineId)!);
+      if (got <= 0) continue;
+      left.set(h.poLineId, left.get(h.poLineId)! - got);
+      want.set(n.lineId, w - got);
+    }
+  };
+  for (const n of needs) take(n, true);
+  for (const n of needs) take(n, false);
+  const short = new Map([...want].filter(([, q]) => q > 0));
+  const excess = new Map([...left].filter(([, q]) => q > 0));
+  return { short, excess };
+}

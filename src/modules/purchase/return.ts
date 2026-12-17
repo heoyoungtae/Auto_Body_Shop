@@ -51,6 +51,11 @@ export type ReturnInput = { lines: { poLineId: string; ok: number; bad: number }
 /** 입고한 발주서에서 반품 전표(작성 중)를 만든다 */
 export async function createReturn(db: Db, actor: Actor, orderId: string, input: ReturnInput, now = new Date()) {
   mustOrder(actor);
+  return makeReturn(db, actor.id, orderId, input, now);
+}
+
+/** 반품 전표(작성 중) 만들기 본체. 견적이 바뀌어 빠진 입고 부품은 앱이 저절로 만든다(estimate-sync, 권한 확인 없음) */
+export async function makeReturn(db: Db, actorId: string | null, orderId: string, input: ReturnInput, now = new Date()) {
   const [o] = await db.select().from(purchaseOrder).where(eq(purchaseOrder.id, orderId));
   if (!o) throw new PurchaseError("발주서를 찾을 수 없습니다");
   if (o.status !== "partial" && o.status !== "received") throw new PurchaseError("입고한 발주서에서만 반품 전표를 만듭니다. 들어오기 전이면 발주를 취소하세요");
@@ -76,7 +81,7 @@ export async function createReturn(db: Db, actor: Actor, orderId: string, input:
     const docNo = await branchDocNo(tx as unknown as Db, "PR", now, o.branchId);
     const [r] = await tx
       .insert(purchaseReturn)
-      .values({ docNo, branchId: o.branchId, orderId: o.id, supplierId: o.supplierId, repairOrderId: o.repairOrderId, reason: input.reason.trim().slice(0, 300), lines: out, supplyWon: t.supply, totalWon: t.total, createdBy: actor.id, createdAt: now, updatedAt: now })
+      .values({ docNo, branchId: o.branchId, orderId: o.id, supplierId: o.supplierId, repairOrderId: o.repairOrderId, reason: input.reason.trim().slice(0, 300), lines: out, supplyWon: t.supply, totalWon: t.total, createdBy: actorId, createdAt: now, updatedAt: now })
       .returning({ id: purchaseReturn.id, docNo: purchaseReturn.docNo });
     // 검수 기록의 '반품 대기'(불합격분)는 이 전표로 넘긴다: 그 발주서의 아직 처리 안 한 불합격 기록을 이 전표 번호로 닫는다
     if (out.some((x) => x.bad)) {
@@ -85,7 +90,7 @@ export async function createReturn(db: Db, actor: Actor, orderId: string, input:
     }
     return r;
   });
-  await writeAudit(db, { actorId: actor.id, action: "purchase.return_create", entityType: "purchase_return", entityId: id.docNo, after: { po: o.docNo, lines: out.map((x) => `${x.name} ${x.qty}${x.bad ? "(불합격분)" : ""}`), total: t.total, reason: input.reason.trim() } });
+  await writeAudit(db, { actorId, action: "purchase.return_create", entityType: "purchase_return", entityId: id.docNo, after: { po: o.docNo, lines: out.map((x) => `${x.name} ${x.qty}${x.bad ? "(불합격분)" : ""}`), total: t.total, reason: input.reason.trim() } });
   return id.id;
 }
 

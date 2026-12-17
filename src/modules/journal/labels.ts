@@ -411,6 +411,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "purchase.trade_import": "거래보고로 지난 매입 넣기",
   "purchase.invoice": "거래명세서 확인",
   "purchase.cancel": "발주 취소",
+  "purchase.trim_by_estimate": "견적 바뀜으로 발주 줄 뺌",
   "purchase.return_done": "반품 처리 끝",
   "purchase.return_create": "반품 전표 만듦",
   "purchase.return_save": "반품 전표 고침",
