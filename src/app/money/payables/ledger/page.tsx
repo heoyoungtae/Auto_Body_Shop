@@ -171,7 +171,8 @@ function LedgerTables({ r, all }: { r: R; all: boolean }) {
           {/* 휴대폰은 두 줄 카드, 640px 이상·인쇄는 표(매출처 원장과 같은 틀) */}
           <LedgerPhoneList
             rows={b.entries.map((e) => ({ on: e.on, kind: AP_ENTRY_LABEL[e.kind], no: e.no, href: e.href, memo: e.memo, amount: e.buy - e.pay, balance: e.balance }))}
-            total={{ label: "기간 합계", parts: [["매입", b.buy], ["지급", b.pay]], balance: b.balance }}
+            amountHead="매입"
+            total={{ label: "기간 합계", amount: b.buy, minus: ["지급", b.pay], balance: b.balance }}
           />
           <div className="overflow-x-auto max-sm:hidden print:block">
             <table className="w-full text-sm">

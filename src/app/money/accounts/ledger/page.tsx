@@ -182,7 +182,8 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
               </Link>
             }
             rows={(asc ? b.entries : [...b.entries].reverse()).map((e) => ({ on: e.on, kind: KIND_LABEL[e.kind], no: e.no, href: e.href, memo: e.memo, amount: e.sale - e.pay, balance: e.kind === "bill" ? null : e.balance, dim: e.kind === "bill" }))}
-            total={{ label: ledgerCarText(b) ? `기간 합계 · ${ledgerCarText(b)}` : "기간 합계", parts: [["합계", b.sale], ["입금", b.pay]], balance: b.balance }}
+            amountHead="합계"
+            total={{ label: ledgerCarText(b) || "기간 합계", amount: b.sale, minus: ["입금", b.pay], balance: b.balance }}
           />
           <div className="overflow-x-auto max-sm:hidden print:block">
             <table className="w-full text-sm">
