@@ -5,7 +5,7 @@
 // 지난 일을 적는 것이라 승인 요청·발주 알림·입고 알림은 보내지 않는다. 같은 업체·같은 날짜를 이미 넣었으면 그날은 건너뛴다(다시 올려도 두 번 안 생김).
 // 이미 지출 결의로 낸 날짜(대표 2026-12-15 "이미 지출결의가 있었던 것을 걸러내야"): 같은 업체(또는 받는 이 이름)의 결의를 찾아
 // 날짜마다 '넣기(낼 돈 생김) / 품목·입고만(그 결의로 냄, 낼 돈 안 만듦) / 건너뜀'을 고른다. 금액·날짜가 맞는 결의는 미리 골라 둔다.
-import { and, eq, inArray, like, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { approvalDoc, expense, purchaseLine, purchaseOrder, stockItem, supplier, supplierPrice } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
@@ -378,6 +378,16 @@ export async function commitTradeReport(db: Db, actor: Actor, input: { path: str
     const [o] = await db.select({ docNo: purchaseOrder.docNo }).from(purchaseOrder).where(eq(purchaseOrder.id, id));
     made.push(o.docNo);
     if (paid) paidNos.push(`${o.docNo}→${paid.docNo}`);
+  }
+  // 업체 품명 기억: 이미 있던 품목에 맞춘 줄은 이 업체 서류에 적힌 품명을 업체 단가표에 남겨 다음 서류를 저절로 맞춘다
+  // (대표 2026-12-17 "업체 품명은 거래명세서·청구서를 받을 때 맞춘다". 이미 적힌 업체 품명은 덮지 않음)
+  const supNameOf = new Map<string, string>();
+  for (const d of todo) for (const l of d.lines) if (!supNameOf.has(normName(l.name))) supNameOf.set(normName(l.name), l.name.trim());
+  for (const [k, itemId] of itemOf) {
+    const c = byKey.get(k)!;
+    const name = supNameOf.get(k);
+    if (!c.itemId || c.itemId === "new" || !name) continue;
+    await db.update(supplierPrice).set({ supName: name }).where(and(eq(supplierPrice.itemId, itemId), eq(supplierPrice.supplierId, sup.id), isNull(supplierPrice.supName)));
   }
   // 3) 채무: 입고일 기준(마감한 달이면 오늘), 업체 결제 조건대로 지급 예정일
   await syncPayables(db, now);

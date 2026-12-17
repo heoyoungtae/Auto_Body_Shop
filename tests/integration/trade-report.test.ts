@@ -108,6 +108,24 @@ describe("거래보고로 지난 매입 넣기", () => {
   });
 });
 
+describe("업체 품명 기억(대표 2026-12-17)", () => {
+  it("이름이 다른 기존 품목에 사람이 맞추면 업체 품명을 남겨, 다음 서류는 저절로 같은 품목", async () => {
+    const supId = await createSupplier(db, manager(), { name: "진성", bizNo: "", kinds: ["consumable"], items: "", contactName: "", phone: "", email: "", leadDays: null, returnTerms: "", docs: [], note: "", payTerm: "month_end" }, new Date("2026-11-01T01:00:00Z"));
+    // 우리 품목은 표준 이름(가니시), 업체 서류는 '가니쉬'
+    const itemId = await saveItem(db, owner(), null, { name: "코나 하단 가니시", kind: "consumable", spec: "", unit: "개", location: "", safetyQty: 0, unitWon: 9000, expiryTracked: false, supplierId: supId, openingQty: 0 }, new Date("2026-11-01T01:00:00Z"));
+    const one: typeof DAYS = [["2026-11-17", [["코나 하단 가니쉬", 1, 9000]]]];
+    const path = await storeTradeReport(owner(), { name: "a.xlsx", bytes: report(one) });
+    const pv = await previewTradeReport(db, path, supId);
+    expect(pv.items[0].match).toBe("similar");
+    await commitTradeReport(db, owner(), { path, supplierId: supId, choices: pv.items.map((r) => ({ ...pick(pv)[0], itemId })) });
+    const [sp] = await db.select().from(schema.supplierPrice).where(eq(schema.supplierPrice.itemId, itemId));
+    expect(sp.supName).toBe("코나 하단 가니쉬");
+    const path2 = await storeTradeReport(owner(), { name: "b.xlsx", bytes: report([["2026-11-24", [["코나 하단 가니쉬", 2, 9000]]]]) });
+    const pv2 = await previewTradeReport(db, path2, supId);
+    expect(pv2.items[0]).toMatchObject({ match: "same", itemId });
+  });
+});
+
 describe("이미 지출 결의로 낸 날짜", () => {
   it("금액·날짜가 맞는 결의를 미리 고르고, 그 날짜는 품목·입고만(낼 돈 없음), 건너뜀은 넣지 않음", async () => {
     const { createExpense } = await import("@/modules/money/expense");
