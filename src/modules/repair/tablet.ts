@@ -110,7 +110,7 @@ export async function lockTest(db: Db) {
   };
 }
 
-export type TabletCell = BoardCar["cells"][number] & { workplaceId: string | null; workplace: string | null; endedBy: string | null; endedName: string | null; rscLocal?: boolean; rscOnly?: boolean; mark?: "app" | "rsc" | null };
+export type TabletCell = BoardCar["cells"][number] & { workplaceId: string | null; workplace: string | null; endedBy: string | null; endedName: string | null; rscLocal?: boolean; rscOnly?: boolean; mark?: "app" | "rsc" | null; /** 끝낼 때 저장한 작업 시간(근무시간 기준, 분) */ actualMinutes?: number | null; stdMinutes?: number };
 export type TabletCar = Omit<BoardCar, "cells"> & { cells: TabletCell[] };
 
 /** 차마다 한 줄 보드(작업 보드와 같은 차·칸에 작업장·끝낸 사람을 더함) */
@@ -119,7 +119,7 @@ export async function tabletBoard(db: Db, now = new Date(), branchId?: string | 
   const ids = cars.flatMap((c) => c.cells.map((x) => x.id));
   if (!ids.length) return [];
   const extra = await db
-    .select({ id: workStep.id, workplaceId: workStep.workplaceId, endedBy: workStep.endedBy, rscLocal: workStep.rscLocal, rscTaskId: workStep.rscTaskId, stat: workStep.stat })
+    .select({ id: workStep.id, workplaceId: workStep.workplaceId, endedBy: workStep.endedBy, rscLocal: workStep.rscLocal, rscTaskId: workStep.rscTaskId, stat: workStep.stat, actualMinutes: workStep.actualMinutes, stdMinutes: workStep.stdMinutes })
     .from(workStep)
     .where(inArray(workStep.id, ids));
   const ex = new Map(extra.map((e) => [e.id, e]));
@@ -138,7 +138,7 @@ export async function tabletBoard(db: Db, now = new Date(), branchId?: string | 
       const endedBy = e?.endedBy ?? null;
       const rscOnly = !!c.rsc && e?.stat === "rsc_only";
       const mark: "app" | "rsc" | null = x.mark === "app" ? "app" : x.mark === "rsc" && ptCfg.rscOnlyMark ? "rsc" : null;
-      return { ...x, workplaceId: wp, workplace: wp ? (wpName.get(wp) ?? null) : null, endedBy, endedName: endedBy ? (nm.get(endedBy) ?? null) : null, rscLocal: !!e?.rscLocal, rscOnly, mark };
+      return { ...x, workplaceId: wp, workplace: wp ? (wpName.get(wp) ?? null) : null, endedBy, endedName: endedBy ? (nm.get(endedBy) ?? null) : null, rscLocal: !!e?.rscLocal, rscOnly, mark, actualMinutes: e?.actualMinutes ?? null, stdMinutes: e?.stdMinutes ?? 0 };
     }),
   }));
 }

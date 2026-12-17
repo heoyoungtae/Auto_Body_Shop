@@ -16,6 +16,7 @@ import { techbayStatus } from "@/modules/partner/service";
 import { lockTest, rolesOfUser, tabletBoard, tabletPlaces, tabletWorkers, todayStart, type TabletWorker } from "@/modules/repair/tablet";
 import { processLabel, workMinutes, type Process } from "@/modules/repair/work-rules";
 import { todayFlow } from "@/modules/repair/board-today";
+import { cellMinutes } from "@/modules/repair/cell-minutes";
 import { loadAppLook } from "@/modules/platform/app-look";
 import type { TCar } from "./tablet-screen";
 
@@ -62,6 +63,8 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   const jam = ptCfg.jam.on ? boardJam(cars, tasks, ptCfg.jam, now, (a, b) => workMinutes(a, b, ptCfg.hours, (iso) => isBusinessDay(cal, iso))) : null;
   const flat = cars.flatMap((c) => c.cells.filter((x) => set.includes(x.process)).map((x) => ({ ...x, locked: (c.rsc && !rscOk) || locked(worker, x.process) })));
   const counts = tabletCounts(flat, worker, todayStart(now));
+  // 칸 시간 = 작업 시간(대표 2026-12-17): 그 작업자 출퇴근 안에서 휴게·휴일 뺀 시간. 끝난 칸은 저장한 값
+  const mins = await cellMinutes(db, cars.flatMap((c) => c.cells), ptCfg.hours, (iso) => isBusinessDay(cal, iso), now);
   const data: TCar[] = cars.map((c) => {
     // 같은 이름 파츠가 여럿이면 관제처럼 '기타 부품 #1·#2'로 줄을 나누고 맡은 요청 글을 붙인다(대표 2026-12-11·12)
     const parts = partRows(c.cells.filter((x) => (x.part || opts.carTasks) && set.includes(x.process)));
@@ -110,8 +113,9 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
             mine: !!worker && (st === "done" ? (x.endedBy ?? x.assignee) : x.assignee) === worker,
             place: x.workplace,
             placeId: x.workplaceId,
-            // 걸린 시간: 작업 중 = 시작부터 지금까지, 끝 = 시작부터 끝까지(대표 2026-12-12 "끝난 것도 걸린 시간"). 시작 없이 끝난 칸(부품 도착 등)은 없음
-            mins: x.startedAt && (st === "now" || (st === "done" && x.endedAt)) ? Math.max(0, Math.floor(((st === "done" && x.endedAt ? x.endedAt : now).getTime() - x.startedAt.getTime()) / 60_000)) : null,
+            // 작업 시간: 작업 중 = 지금까지, 끝 = 끝낼 때 저장한 값(대표 2026-12-12 "끝난 것도 걸린 시간", 2026-12-17 "작업시간으로 표시").
+            // 근무시간 기준(그 작업자 출퇴근 안, 휴게·휴일 뺌). 시작 없이 끝난 칸(부품 도착 등)은 없음
+            mins: x.startedAt && (st === "now" || (st === "done" && x.endedAt)) ? (mins.get(x.id) ?? null) : null,
             waitMin: jam?.wait.get(x.id) ?? null,
             tap: spDone || (skill && k === "start") ? "none" : k,
             // 앱만(우리 앱에만 있음, 관제로 안 보냄)·관제만(우리 견적으론 안 생길 칸) 표시(대표 2026-12-14)
