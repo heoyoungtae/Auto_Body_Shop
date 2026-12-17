@@ -1,5 +1,5 @@
 // 자동 생성 파일(scripts/car-art/cuts.py) — 직접 고치지 말 것.
-// 탈착 부품을 차 그림에서 오려 낸 모양(앞·뒷모습 면 좌표). 떼어 낸 부품 그림과 빗금 자리에 쓴다(대표 2026-12-07).
+// 탈부착 부품을 차 그림에서 오려 낸 모양(앞·뒷모습 면 좌표). 떼어 낸 부품 그림과 빗금 자리에 쓴다(대표 2026-12-07).
 export const CAR_CUTS: Record<string, Partial<Record<"front" | "rear", Record<string, string>>>> = {
  "sedan": {
   "front": {

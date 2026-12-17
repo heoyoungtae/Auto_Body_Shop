@@ -46,7 +46,7 @@ const GROUP_LABEL: Record<string, string> = {
   wheel: "휠",
   // 안쪽 골격(2026-12-10)
   radiator_support: "라디에이터 서포트",
-  front_panel: "프론트 패널",
+  front_panel: "프런트 패널",
   cross_member: "크로스 멤버",
   inside: "인사이드 패널(에이프런)",
   member: "사이드 멤버(앞·뒤를 적지 않으면 묻습니다)",
@@ -106,8 +106,8 @@ export function techbayBaseRules(ov: RuleOverrides = {}): RuleGroup[] {
   }
   const scope = groups.find((x) => x.title === "도장 범위·함께 하는 일");
   scope?.rows.push(
-    { words: ["(도색)", "(도장)"], means: "괄호 속 도색은 그 부품도 한판 도장('뒤 범퍼 상단(도색) 유격 - 재조립' → 탈착 + 한판 도장)" },
-    { words: ["도색·도장 + 재조립", "탈착", "유격"], means: "도장에 탈착이 함께 붙음" },
+    { words: ["(도색)", "(도장)"], means: "괄호 속 도색은 그 부품도 한판 도장('뒤 범퍼 상단(도색) 유격 - 재조립' → 탈부착 + 한판 도장)" },
+    { words: ["도색·도장 + 재조립", "탈부착", "유격"], means: "도장에 탈부착이 함께 붙음" },
   );
   return groups;
 }

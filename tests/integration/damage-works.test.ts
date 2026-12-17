@@ -83,12 +83,12 @@ describe("부품 줄 없는 교환 탈부착(2026-12-17)", () => {
     const { id } = await createEstimate(db, advisor(), roId, now);
     let e = await getEstimate(db, id);
     const rr = e.lines.find((l) => l.damageId === a.id && l.laborCode === "RR-mirror")!;
-    expect(rr.name).toMatch(/탈착\(교환\)$/);
+    expect(rr.name).toMatch(/탈부착\(교환\)$/);
     for (const l of e.lines.filter((x) => x.damageId === a.id && x.category === "part")) await removeLine(db, advisor(), id, l.id);
     e = await getEstimate(db, id);
     const after = e.lines.find((l) => l.id === rr.id)!;
     expect(after.name).not.toMatch(/교환/);
-    expect(after.name).toMatch(/탈착·재조립$/);
+    expect(after.name).toMatch(/탈부착·재조립$/);
     expect(after.laborWon).toBe(rr.laborWon); // 금액은 그대로
     const [b] = await dmg(roId);
     expect(b.works).toEqual(["detach", "paint"]);

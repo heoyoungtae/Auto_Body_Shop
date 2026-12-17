@@ -988,6 +988,13 @@
       "when": 1796801200000,
       "tag": "0140_standard_names",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796801300000,
+      "tag": "0141_legal_detach_name",
+      "breakpoints": true
     }
   ]
 }

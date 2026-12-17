@@ -16,7 +16,7 @@ import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
 import { builtinAction, decideRuleAction, detachRuleOpAction, pairOnceAction, saveDetachRuleAction } from "./actions";
 
-/** 견적 자동 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"): 진단 → 견적 줄을 만들 때 쓰는 규칙을 보고 고친다. 지금은 '작업할 때 함께 떼는 부품'(규칙마다 판금+도장·도장만·교환·탈착만 중 고름) */
+/** 견적 자동 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"): 진단 → 견적 줄을 만들 때 쓰는 규칙을 보고 고친다. 지금은 '작업할 때 함께 떼는 부품'(규칙마다 판금+도장·도장만·교환·탈부착만 중 고름) */
 export default async function EstimateRulesPage({ searchParams }: { searchParams: Promise<{ edit?: string; reset?: string; error?: string; notice?: string }> }) {
   const { edit, reset, error, notice } = await searchParams;
   const user = await requireUser();
@@ -33,7 +33,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
   const editing = canEdit ? (edit === "new" ? "new" : rules.find((r) => r.id === edit) ?? null) : null;
   const cur = editing && editing !== "new" ? editing : null;
   const paintOpts = BODY_PARTS.map((b) => ({ value: b.id, label: partLabel(b.id) }));
-  // 함께 떼는 부위 고르기: 가운데 부위는 칩 한 줄, 좌우 부위는 운전석·조수석 나란히(대표 2026-12-04 "규칙 더하기 정돈"). 탈착에 자주 쓰는 램프·펜더부터
+  // 함께 떼는 부위 고르기: 가운데 부위는 칩 한 줄, 좌우 부위는 운전석·조수석 나란히(대표 2026-12-04 "규칙 더하기 정돈"). 탈부착에 자주 쓰는 램프·펜더부터
   const center = BODY_PARTS.filter((b) => !/^[lr]_/.test(b.id)).map((b) => ({ value: b.id, label: partLabel(b.id) }));
   const PAIR_FIRST = ["headlamp", "taillamp", "f_fender", "quarter", "mirror", "f_door", "r_door", "sill"];
   const pairs = BODY_PARTS.filter((b) => b.id.startsWith("l_"))
@@ -83,7 +83,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                         {!r.spot && <span className="text-xs text-[var(--muted)]"> (부분 도장 빼고)</span>}
                       </td>
                       <td className="py-1.5 pr-3">
-                        {[r.detach.length ? `${r.detach.map(partLabel).join(", ")} 탈착` : "", ...(r.items ?? []).map((i) => `'${i.name}'`)].filter(Boolean).join(", ")}
+                        {[r.detach.length ? `${r.detach.map(partLabel).join(", ")} 탈부착` : "", ...(r.items ?? []).map((i) => `'${i.name}'`)].filter(Boolean).join(", ")}
                         {r.rate && <span className="ml-1 rounded border border-[var(--line)] px-1 text-xs text-[var(--muted)]">{rateName.get(r.rate) ?? "업체"} 견적만</span>}
                       </td>
                       {canEdit && (
@@ -155,7 +155,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
               </table>
             </div>
           ) : (
-            <p className="text-sm text-[var(--muted)]">규칙이 없습니다. 도장할 때 탈착 줄이 저절로 들어가지 않습니다.</p>
+            <p className="text-sm text-[var(--muted)]">규칙이 없습니다. 도장할 때 탈부착 줄이 저절로 들어가지 않습니다.</p>
           )}
           {canEdit && (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -269,7 +269,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                     <p className="rounded-md border border-[var(--line)] px-3 py-2 text-sm">
                       <span className="text-[var(--muted)]">견적에서 저장해 이 규칙이 함께 넣는 줄: </span>
                       {other.map((i) => `'${i.name}'`).join(", ")}
-                      <span className="block text-xs text-[var(--muted)]">저장해도 그대로 남습니다. 같은 번호에 그 부위를 떼는 줄(교환 탈착 등)이 이미 있으면 넣지 않습니다.</span>
+                      <span className="block text-xs text-[var(--muted)]">저장해도 그대로 남습니다. 같은 번호에 그 부위를 떼는 줄(교환 탈부착 등)이 이미 있으면 넣지 않습니다.</span>
                     </p>
                   ) : null;
                 })()}
@@ -286,11 +286,11 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
           ) : (
             <Card title="이렇게 쓰입니다" help={{ kind: "panel", id: "set.detachRules" }}>
               <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--muted)]">
-                <li>진단에서 그 부위의 수리 방법이 규칙에서 고른 작업(판금+도장·도장만·교환·탈착만)이면, 견적을 만들 때 함께 떼는 부위의 &lsquo;탈착·재조립&rsquo; 줄이 저절로 들어갑니다.</li>
-                <li>이미 그 부위를 떼는 줄이 있으면(탈착 함께·탈착 번호·교환) 한 번만 넣습니다.</li>
+                <li>진단에서 그 부위의 수리 방법이 규칙에서 고른 작업(판금+도장·도장만·교환·탈부착만)이면, 견적을 만들 때 함께 떼는 부위의 &lsquo;탈부착·재조립&rsquo; 줄이 저절로 들어갑니다.</li>
+                <li>이미 그 부위를 떼는 줄이 있으면(탈부착 함께·탈부착 번호·교환) 한 번만 넣습니다.</li>
                 <li>&lsquo;앱 기본&rsquo; 줄도 이 표에 있습니다. 견적에 저절로 들어가는 것은 이 표가 전부입니다.</li>
                 <li>세트(캐치/트림 등)를 고르면 그 번호에 세트 한 줄이 들어갑니다. 차종을 적은 규칙은 그 차종에만 씁니다.</li>
-                <li>금액은 공임 기준표(업체 고객은 업체 단가표)의 &lsquo;탈착(도장할 때)&rsquo; 단가입니다.</li>
+                <li>금액은 공임 기준표(업체 고객은 업체 단가표)의 &lsquo;탈부착(도장할 때)&rsquo; 단가입니다.</li>
                 <li>필요 없는 차는 견적에서 그 줄을 지우면 됩니다. 규칙을 바꾸면 다음에 만드는 견적부터 씁니다.</li>
                 <li>견적에서 손으로 더한 줄은 줄 옆 &lsquo;＋규칙으로&rsquo;로, 자동으로 들어간 줄을 빼고 싶으면 &lsquo;다음부터 안 넣기&rsquo;로 여기에 바로 넣습니다(대표 아닌 직원은 요청 → 위 &lsquo;직원이 요청한 규칙&rsquo;).</li>
               </ol>

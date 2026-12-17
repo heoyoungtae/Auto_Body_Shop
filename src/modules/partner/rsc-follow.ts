@@ -225,7 +225,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   const covered = exp ? withMoved(rscKeys, exp).covered : new Set<string>();
   // 교환한 파츠 샌딩은 관제를 따름(대표 2026-12-15 119조2813): 관제에 그 파츠 샌딩이 없으면 앱만으로 남기지 않는다
   if (exp) for (const k of rscPuttySkip(exp, rscKeys, ptCfg)) covered.add(k);
-  // 같은 요청 줄(대표 2026-12-14 전수 점검): 다른 이름의 관제 칸이 같은 작업으로 이 칸의 견적 줄을 모두 이었으면 그 관제 칸이 실제 작업 → 앱만으로 따로 두지 않음(예: 앞범퍼(클래딩) 탈착 = 관제 가니쉬 탈거)
+  // 같은 요청 줄(대표 2026-12-14 전수 점검): 다른 이름의 관제 칸이 같은 작업으로 이 칸의 견적 줄을 모두 이었으면 그 관제 칸이 실제 작업 → 앱만으로 따로 두지 않음(예: 앞범퍼(클래딩) 탈부착 = 관제 가니쉬 탈거)
   const req = ptCfg.stats.byLine !== false && (drops.length || dead.length) ? await rscReqLines(db, steps.map((y) => ({ rscTaskId: y.rscTaskId, wo: car.woId })), [{ id: car.woId, ro: car.roId }]) : new Map<number, string[]>();
   const byLine = (x: { id?: string; part: string | null; process: string; lineIds?: string[] | null }) =>
     !!x.lineIds?.length && steps.some((y) => y.id !== x.id && y.rscTaskId != null && y.part !== x.part && y.process === x.process && x.lineIds!.every((l) => (req.get(y.rscTaskId!) ?? []).includes(l)));

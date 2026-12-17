@@ -84,7 +84,7 @@ function FRAME_PARTS_LIST(): { id: string; label: string }[] {
   ];
   return [
     { id: "radiator_support", label: "라디에이터 서포트" },
-    { id: "front_panel", label: "프론트 패널" },
+    { id: "front_panel", label: "프런트 패널" },
     { id: "cross_member", label: "크로스 멤버" },
     ...lr("inside", "인사이드 패널"),
     ...lr("f_member", "앞 사이드 멤버"),
@@ -263,7 +263,7 @@ export const carOf = (v: { bodyType?: string | null; model?: string | null; make
 };
 
 /** 부위 구역 하나. d=경계(실루엣으로 잘림), box=3×3 칸을 나누는 사각형[x,y,w,h], clip=false 면 실루엣 밖으로 나오는 것(미러·바퀴), look=칠 모양(유리·램프·그릴) */
-export type Shape = { part: string; d: string; box: [number, number, number, number]; clip?: boolean; look?: "glass" | "lamp" | "tail" | "grille"; /** 번호 기호 자리(면 좌표). 필러는 도어 선 위(대표 2026-12-03), 없으면 칸 가운데 */ pin?: [number, number]; /** 칸 가운데가 바퀴 위·부위 밖인 칸의 번호 자리(칸 번호 → [x,y], 대표 2026-12-04) */ anchor?: Record<string, [number, number]>; /** 탈착 부품을 오려 낸 정확한 모양(앞·뒷모습 범퍼·그릴·램프·트렁크, car-art-cuts.ts) */ cut?: string };
+export type Shape = { part: string; d: string; box: [number, number, number, number]; clip?: boolean; look?: "glass" | "lamp" | "tail" | "grille"; /** 번호 기호 자리(면 좌표). 필러는 도어 선 위(대표 2026-12-03), 없으면 칸 가운데 */ pin?: [number, number]; /** 칸 가운데가 바퀴 위·부위 밖인 칸의 번호 자리(칸 번호 → [x,y], 대표 2026-12-04) */ anchor?: Record<string, [number, number]>; /** 탈부착 부품을 오려 낸 정확한 모양(앞·뒷모습 범퍼·그릴·램프·트렁크, car-art-cuts.ts) */ cut?: string };
 export type ViewDef = { view: View; x: number; y: number; w: number; h: number; flip?: boolean; silhouette: string; shapes: Shape[]; art: ViewArt };
 
 /** 차 그림(선화) 한 면: 면 좌표 안 위치 */

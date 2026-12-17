@@ -108,7 +108,7 @@ export type BatchItem = {
   who: string | null;
   /** 이 작업 뒤에 남은 작업 */
   next: string[];
-  /** 그 부위의 견적 범위(한판 도장·부분 도장·판금·탈착 …). 금액은 싣지 않음 */
+  /** 그 부위의 견적 범위(한판 도장·부분 도장·판금·탈부착 …). 금액은 싣지 않음 */
   scope: string[];
   due: string | null;
   late: number;
@@ -138,7 +138,7 @@ const SCOPE_WORD: Record<string, string> = {
   spot: "부분 도장",
   sheet: "판금",
   bumper: "범퍼 오버홀",
-  detach: "탈착",
+  detach: "탈부착",
   restore: "복원",
   part: "부품",
 };
@@ -166,7 +166,7 @@ export function splitLines(partNames: string[], lines: BatchLine[], opts: Pick<B
   for (const l of lines) {
     const ln = norm(l.name);
     const words = (n: string) => [n, ...(opts.alias?.[n] ?? Object.entries(opts.alias ?? {}).find(([k]) => norm(k) === norm(n))?.[1] ?? [])].map(norm).filter(Boolean);
-    // 이름에 파츠 낱말이 여럿이면 뒤에 나오는 낱말이 그 줄의 대상이다(대표 2026-12-09 207소4290 '뒷범퍼(가니시) 탈착' = 가니쉬, 뒷범퍼 아님)
+    // 이름에 파츠 낱말이 여럿이면 뒤에 나오는 낱말이 그 줄의 대상이다(대표 2026-12-09 207소4290 '뒷범퍼(가니시) 탈부착' = 가니쉬, 뒷범퍼 아님)
     let to: string | undefined;
     let at = -1;
     for (const n of specific) {

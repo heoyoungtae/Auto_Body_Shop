@@ -13,10 +13,10 @@ describe("작업 체크 조합", () => {
       { category: "paint", laborCode: "PNT-quarter" },
     ])).toEqual(["detach", "sheet", "paint"]);
   });
-  it("도장된 새 부품 교환(10라0363 ③)은 교환·탈착만, 도장 없음", () => {
+  it("도장된 새 부품 교환(10라0363 ③)은 교환·탈부착만, 도장 없음", () => {
     expect(worksOfLines([{ category: "detach", laborCode: "RI-molding" }, { category: "part", laborCode: null }])).toEqual(["detach", "replace"]);
   });
-  it("교환 탈착(RR-)은 교환에 들어 있어 세지 않고, 범퍼 오버홀은 공임 코드로 나눈다", () => {
+  it("교환 탈부착(RR-)은 교환에 들어 있어 세지 않고, 범퍼 오버홀은 공임 코드로 나눈다", () => {
     expect(worksOfLines([{ category: "detach", laborCode: "RR-bumper" }, { category: "part", laborCode: null }, { category: "paint", laborCode: "PNT-bumper" }])).toEqual(["replace", "paint"]);
     expect(worksOfLines([{ category: "bumper", laborCode: "SHT-bumper" }, { category: "bumper", laborCode: "PNT-bumper" }, { category: "bumper", laborCode: "RI-bumper" }])).toEqual(["detach", "sheet", "paint"]);
   });
@@ -37,13 +37,13 @@ describe("작업 체크 조합", () => {
     expect(worksFromMethod({ method: "replace" }, true)).toEqual(["detach", "replace"]);
     expect(worksFromMethod({ method: "outsource" })).toEqual([]);
   });
-  it("작업 → 견적 줄을 만드는 방법·도장 범위·함께 탈착", () => {
+  it("작업 → 견적 줄을 만드는 방법·도장 범위·함께 탈부착", () => {
     expect(methodOfWorks(["detach", "sheet", "paint"])).toEqual({ method: "partial", paintScope: "full", withDetach: true });
     expect(methodOfWorks(["replace"])).toEqual({ method: "replace", paintScope: "full", withDetach: false });
     expect(methodOfWorks(["spot"])).toEqual({ method: "paint", paintScope: "part", withDetach: false });
     expect(methodOfWorks(["detach"])).toEqual({ method: "detach", paintScope: "full", withDetach: false });
   });
-  it("나눠 칠함: 탈착도 색, 딱지 글은 작업을 '·'로 잇는다", () => {
+  it("나눠 칠함: 탈부착도 색, 딱지 글은 작업을 '·'로 잇는다", () => {
     const d = DEFAULT_WORK_DEFS;
     expect(pieColors(["detach"], d)).toEqual(["#4f8a3c"]);
     expect(pieColors(["detach", "sheet", "paint"], d)).toEqual(["#4f8a3c", "#e08a1e", "#0b84c6"]);
@@ -60,15 +60,15 @@ describe("작업 체크 조합", () => {
     expect(rulesFor({ part: "l_f_fender", method: "replace", works: ["replace"] })).toEqual([]);
     expect(rulesFor({ part: "l_f_fender", method: "paint", works: ["spot"] }).length).toBeGreaterThan(0);
   });
-  it("보고서·배운 것의 방법은 작업에서: 판금 줄이 있으면 판금+도장, 도장 없는 교환은 규칙에선 탈착만", () => {
+  it("보고서·배운 것의 방법은 작업에서: 판금 줄이 있으면 판금+도장, 도장 없는 교환은 규칙에선 탈부착만", () => {
     expect(wayOfWorks(["detach", "sheet", "paint"])?.method).toBe("partial");
     expect(wayOfWorks(["detach", "replace"])?.method).toBe("replace");
     expect(wayOfWorks(["detach", "replace"], true)?.method).toBe("detach");
     expect(wayOfWorks(null)).toBeNull();
   });
-  it("05노5249 카니발: 앞범퍼 번호에 브라켓 부품 줄만 있으면 교환이 아니다(탈착·부분 도장)", () => {
+  it("05노5249 카니발: 앞범퍼 번호에 브라켓 부품 줄만 있으면 교환이 아니다(탈부착·부분 도장)", () => {
     const lines = [
-      { category: "detach", laborCode: "RI-bumper", name: "앞범퍼 탈착" },
+      { category: "detach", laborCode: "RI-bumper", name: "앞범퍼 탈부착" },
       { category: "spot", laborCode: "PNT-bumper", name: "앞범퍼 부분 도장" },
       { category: "part", laborCode: null, name: "올 뉴 카니발 조수석 앞범퍼 브라켓 교환" },
     ];
@@ -77,14 +77,14 @@ describe("작업 체크 조합", () => {
     // 세부 부위(브래킷) 번호면 그 부품 교환이 맞다
     expect(worksOfLines(lines, { bitWords, panel: false })).toEqual(["detach", "replace", "spot"]);
     // 범퍼 통째 교환은 그대로 교환
-    expect(worksOfLines([{ category: "detach", laborCode: "RR-bumper", name: "앞범퍼 탈착(교환)" }, { category: "part", laborCode: null, name: "범퍼 부품(앞범퍼)" }], { bitWords, panel: true })).toEqual(["replace"]);
+    expect(worksOfLines([{ category: "detach", laborCode: "RR-bumper", name: "앞범퍼 탈부착(교환)" }, { category: "part", laborCode: null, name: "범퍼 부품(앞범퍼)" }], { bitWords, panel: true })).toEqual(["replace"]);
     // 낱말을 비우면 예전처럼
     expect(worksOfLines(lines, { bitWords: [], panel: true })).toEqual(["detach", "replace", "spot"]);
   });
-  it("부품 줄을 지운 번호의 교환 탈착(RR-)은 탈착으로 세고, 이름의 (교환)은 탈착·재조립으로(ES-2612-0241 사이드미러)", () => {
-    expect(worksOfLines([{ category: "detach", laborCode: "RR-mirror", name: "조수석 사이드미러(상부 커버) 탈착(교환)" }, { category: "paint", laborCode: "PNT-mirror" }])).toEqual(["detach", "paint"]);
-    expect(unreplacedDetachName("조수석 사이드미러(상부 커버) 탈착(교환)")).toBe("조수석 사이드미러(상부 커버) 탈착·재조립");
-    expect(unreplacedDetachName("앞범퍼 탈착·재조립")).toBeNull();
+  it("부품 줄을 지운 번호의 교환 탈부착(RR-)은 탈부착으로 세고, 이름의 (교환)은 탈부착·재조립으로(ES-2612-0241 사이드미러)", () => {
+    expect(worksOfLines([{ category: "detach", laborCode: "RR-mirror", name: "조수석 사이드미러(상부 커버) 탈부착(교환)" }, { category: "paint", laborCode: "PNT-mirror" }])).toEqual(["detach", "paint"]);
+    expect(unreplacedDetachName("조수석 사이드미러(상부 커버) 탈부착(교환)")).toBe("조수석 사이드미러(상부 커버) 탈부착·재조립");
+    expect(unreplacedDetachName("앞범퍼 탈부착·재조립")).toBeNull();
     expect(unreplacedDetachName("사이드미러(교환)")).toBe("사이드미러");
   });
 });

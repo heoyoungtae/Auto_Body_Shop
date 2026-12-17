@@ -1,10 +1,10 @@
-// 수리 건 '작업' 패널 차 그림·탈착·파츠별 진행표(대표 2026-12-07 "작업에 떼어낸 부품도 그려 넣을 수 있나? 작업진행 위치 작업자 등의 정보도 한눈에").
+// 수리 건 '작업' 패널 차 그림·탈부착·파츠별 진행표(대표 2026-12-07 "작업에 떼어낸 부품도 그려 넣을 수 있나? 작업진행 위치 작업자 등의 정보도 한눈에").
 // 대표가 정한 모양:
-// - 차 그림 = 차체. 탈착 파츠를 떼어 낸 자리는 빗금이고 그 위에는 파츠 번호가 아니라 '차체' 표시를 붙인다.
-// - 탈착이 없는 부위(예: 차에 붙은 채 판금하는 앞펜더)는 여전히 차 그림에 번호·진행 색으로.
-// - 탈착은 차 그림 밖에 따로 그린다(PC 오른쪽 세로 칸, 휴대폰 아래).
-// - 견적 항목이 기준: 견적 줄에 탈착(또는 교체)이 있어야 탈착. 견적에 없는데 관제에만 탈거·장착이 있으면 탈착으로 보지 않는다.
-//   어떤 견적 줄 종류를 탈착으로 볼지는 설정 › 작업·검사 기준 › 파츠×작업(detachKinds, 처음 값 탈착·부품 교환).
+// - 차 그림 = 차체. 탈부착 파츠를 떼어 낸 자리는 빗금이고 그 위에는 파츠 번호가 아니라 '차체' 표시를 붙인다.
+// - 탈부착이 없는 부위(예: 차에 붙은 채 판금하는 앞펜더)는 여전히 차 그림에 번호·진행 색으로.
+// - 탈부착은 차 그림 밖에 따로 그린다(PC 오른쪽 세로 칸, 휴대폰 아래).
+// - 견적 항목이 기준: 견적 줄에 탈부착(또는 교체)이 있어야 탈부착. 견적에 없는데 관제에만 탈거·장착이 있으면 탈부착으로 보지 않는다.
+//   어떤 견적 줄 종류를 탈부착으로 볼지는 설정 › 작업·검사 기준 › 파츠×작업(detachKinds, 처음 값 탈부착·부품 교환).
 // 순수 계산만 둔다(화면·DB 없음).
 import { fitLineIds, lineKey, PART_TASKS, BODY_PART, WHOLE_CAR, partRows, type LineKind } from "./parts-task";
 import { workKind, type Process } from "./work-rules";
@@ -29,7 +29,7 @@ export type WmCell = {
 export type WmLine = { id: string; damageId: string | null; name: string; category: string; laborCode: string | null; subNo?: number | null };
 export type WmDamage = { id: string; seq: number; part: string; subPart: string | null };
 
-/** 칸 하나의 모양: normal=보통, follow=차체 탈거·장착(진행만), extra=견적에 탈착 없는 탈거·장착(관제만) */
+/** 칸 하나의 모양: normal=보통, follow=차체 탈거·장착(진행만), extra=견적에 탈부착 없는 탈거·장착(관제만) */
 export type WmTask = { state: "wait" | "doing" | "done"; who: string | null; mark: "normal" | "follow" | "extra"; since: Date | null };
 export type WmRow = {
   key: string;
@@ -44,7 +44,7 @@ export type WmRow = {
   /** 차체 줄에 제 일(판금·도장 …)이 없고 떼는 파츠 때문에 탈거·장착만 있을 때, 그 탈거·장착 줄의 진단 줄(차체 번호로 쓴다, 대표 2026-12-15 "차체 배지는 번호로") */
   viaIds?: string[];
   body: boolean;
-  /** 견적 기준 탈착 파츠 */
+  /** 견적 기준 탈부착 파츠 */
   detach: boolean;
   /** 지금 떼어 있음(탈거 시작 ~ 장착 끝 전) */
   off: boolean;

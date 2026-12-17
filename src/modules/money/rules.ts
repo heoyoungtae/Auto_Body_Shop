@@ -288,8 +288,8 @@ export function payableKind(category: string, outsourceTrade: boolean): "trade" 
 export const payableHref = (x: { sourceKind: string; sourceId: string }) => (x.sourceKind === "po" ? `/purchases/${x.sourceId}` : x.sourceKind === "return" ? `/purchases/returns/${x.sourceId}` : `/outsource/${x.sourceId}`);
 export const payableSrc = (x: { sourceKind: string }) => (x.sourceKind === "po" ? "발주서" : x.sourceKind === "return" ? "반품 전표" : "외주");
 /** 채무가 생긴 까닭(입고·외주·반품) */
-export const payableWhat = (x: { sourceKind: string; kind: string }) => (x.kind === "prepay" ? "선입금(발주 승인)" : x.sourceKind === "po" ? "입고" : x.sourceKind === "return" ? "반품" : "외주");
-export const PAYABLE_KINDS = { trade: "외상매입금", other: "미지급금", card: "미지급금(카드)", prepay: "선입금(낼 돈)" } as const;
+export const payableWhat = (x: { sourceKind: string; kind: string }) => (x.kind === "prepay" ? "선급금(발주 승인)" : x.sourceKind === "po" ? "입고" : x.sourceKind === "return" ? "반품" : "외주");
+export const PAYABLE_KINDS = { trade: "외상매입금", other: "미지급금", card: "미지급금(카드)", prepay: "선급금(낼 돈)" } as const;
 
 /** 카드로 쓴 날 → 카드 대금 빠지는 날(다음 달 payDay일, 은행 쉬는 날이면 다음 영업일이지만 여기서는 그 날로 본다) */
 export function cardDueOn(usedOn: string, payDay: number): string {

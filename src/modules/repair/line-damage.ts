@@ -40,12 +40,12 @@ export type LineMismatch = {
   block?: boolean;
 };
 
-/** 다른 번호의 일을 돕는 작업으로 볼 수 있는 구분: 탈착(예: 뒤펜더 도장하려고 뒤범퍼 탈착)과 기타.
+/** 다른 번호의 일을 돕는 작업으로 볼 수 있는 구분: 탈부착(예: 뒤펜더 도장하려고 뒤범퍼 탈부착)과 기타.
  * 도장·판금·부품 줄은 이름의 부위 그 자체를 고치는 일이라 진단에 그 부위가 없으면 알린다(대표 2026-12-03 "A필러 경고가 사라진 이유는?") */
 export const helpsOther = (category: string | undefined) => category === "detach" || category === "etc";
 
-/** 떼었다 붙이는 줄인가: 이름이 탈착·탈거·재조립이거나 탈착 공임 코드(RI-·RR-). 부품 줄은 아님.
- * 범퍼 오버홀 등 다른 구분으로 묶여도 탈착 줄은 돕는 작업으로 본다(대표 2026-12-09 "규칙에 있는데 경고가 뜨는 이유는?") */
+/** 떼었다 붙이는 줄인가: 이름이 탈부착·탈거·재조립이거나 탈부착 공임 코드(RI-·RR-). 부품 줄은 아님.
+ * 범퍼 오버홀 등 다른 구분으로 묶여도 탈부착 줄은 돕는 작업으로 본다(대표 2026-12-09 "규칙에 있는데 경고가 뜨는 이유는?") */
 export const isDetachLine = (l: { category?: string; name: string; laborCode?: string | null }) =>
   l.category !== "part" && (/^(RI|RR)-/.test(l.laborCode ?? "") || /탈부착|탈착|탈거|재조립/.test(l.name.replace(/\s+/g, "")));
 
@@ -73,7 +73,7 @@ export function lineMismatches<T extends D>(lines: L[], damages: T[], w?: TextRu
     }
     if (!said.length) continue;
     if (now && said.includes(now.part)) continue;
-    // 이름의 부위가 진단에 없으면: 탈착·기타는 그 번호 일을 돕는 작업으로 본다(예: 뒤펜더 도장하려고 뒤범퍼 탈착, 대표 2026-12-03).
+    // 이름의 부위가 진단에 없으면: 탈부착·기타는 그 번호 일을 돕는 작업으로 본다(예: 뒤펜더 도장하려고 뒤범퍼 탈부착, 대표 2026-12-03).
     // 도장·판금·부품 줄은 그 부위를 고치는 일이라 새 번호를 더하라고 알린다
     if (now && !cands.length) {
       if (!helpsOther(l.category) && !isDetachLine(l)) out.push({ lineId: l.id, name: l.name, now, suggest: null, absent: said });
@@ -172,7 +172,7 @@ export function lineDamageNotices(lines: L[], damages: (D & { subPart?: string |
 }
 
 // ── 줄 순서(대표 2026-12-03 "순서를 바꿀 수 있도록 하고 그 순서대로 견적서가 나오게")
-/** 같은 번호 안의 처음 차례는 설정 › 견적 기준에서 정한다(처음 값: 탈착 → 판금(복원·범퍼 오버홀) → 도장 → 부분도색 → 부품 → 기타) */
+/** 같은 번호 안의 처음 차례는 설정 › 견적 기준에서 정한다(처음 값: 탈부착 → 판금(복원·범퍼 오버홀) → 도장 → 부분도색 → 부품 → 기타) */
 const CAT_RANK = catRankOf();
 const LAST = 1e9;
 

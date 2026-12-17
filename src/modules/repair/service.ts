@@ -399,12 +399,12 @@ export type DamageInput = {
   structural: boolean;
   /** 비우면 기준표 제안을 쓴다 */
   method?: string;
-  /** 할 작업 체크(works.ts). 주면 수리 방법·도장 범위·함께 탈착을 여기서 정한다(대표 2026-12-12). 결정(외주·수리 안 함)이면 무시 */
+  /** 할 작업 체크(works.ts). 주면 수리 방법·도장 범위·함께 탈부착을 여기서 정한다(대표 2026-12-12). 결정(외주·수리 안 함)이면 무시 */
   works?: string[];
   methodReason?: string;
   /** 안 주면 차량 수리 사양으로 판단 */
   calibrate?: boolean;
-  /** 도장 범위 full(한판)·part(부분도색), 안쪽(내판) 도장, 탈착·재조립 함께 */
+  /** 도장 범위 full(한판)·part(부분도색), 안쪽(내판) 도장, 탈부착·재조립 함께 */
   paintScope?: string;
   innerPanel?: boolean;
   withDetach?: boolean;
@@ -472,7 +472,7 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
       paintScope: it.scope === "part" ? "part" : "full",
       innerPanel: !!it.inner,
       withDetach: !!it.detach,
-      // 할 작업(대표 2026-12-12): 요청 방법에서. 작은 부품(가니시·스키드플레이트 등) 교환은 도장 없이 탈착·교환. 견적이 생기면 견적 줄대로 다시 맞춘다
+      // 할 작업(대표 2026-12-12): 요청 방법에서. 작은 부품(가니시·스키드플레이트 등) 교환은 도장 없이 탈부착·교환. 견적이 생기면 견적 줄대로 다시 맞춘다
       works: worksOrNull(worksFromMethod({ method, paintScope: it.scope === "part" ? "part" : "full", withDetach: !!it.detach }, !!smallPartOf(it.sub, basis.calc))),
       kind: k,
       method,
