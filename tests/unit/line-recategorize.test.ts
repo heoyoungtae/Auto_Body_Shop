@@ -9,7 +9,7 @@ describe("규칙 제안", () => {
     expect(ruleCategory(L("paint", "SPOT-bumper", "앞범퍼 부분 도장"))).toBe("spot");
     expect(ruleCategory(L("paint", "PNT-molding", "가니시 도장"))).toBe("spot");
     expect(ruleCategory(L("sheet", "SHT-wheel", "휠 판금"))).toBe("restore");
-    expect(ruleCategory(L("etc", "RI-bumper", "앞범퍼 탈부착·재조립"))).toBe("detach");
+    expect(ruleCategory(L("etc", "RI-bumper", "앞범퍼 탈부착"))).toBe("detach");
     expect(ruleCategory(L("paint", "SHT-door:dent", "앞도어 판금"))).toBe("sheet");
     expect(ruleCategory(L("etc", "PNT-door", "앞도어 도장"))).toBe("paint");
     expect(ruleCategory(L("detach", "OUT-DIAG", "외주 진단"))).toBe("etc");
@@ -23,7 +23,7 @@ describe("규칙 제안", () => {
     const ovh = { part: "front_bumper", method: "partial", paintScope: "full" };
     expect(ruleCategory(L("sheet", "SHT-bumper:scratch", "앞범퍼 판금"), ovh)).toBe("bumper");
     expect(ruleCategory(L("paint", "PNT-bumper", "앞범퍼 도장"), ovh)).toBe("bumper");
-    expect(ruleCategory(L("detach", "RI-bumper", "앞범퍼 탈부착·재조립"), ovh)).toBe("bumper");
+    expect(ruleCategory(L("detach", "RI-bumper", "앞범퍼 탈부착"), ovh)).toBe("bumper");
     // 도장만 한 범퍼는 오버홀이 아님
     expect(ruleCategory(L("bumper", "PNT-bumper", "앞범퍼 도장"), { ...ovh, method: "paint" })).toBe("paint");
   });

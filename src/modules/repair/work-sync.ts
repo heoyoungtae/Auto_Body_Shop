@@ -31,7 +31,7 @@ async function syncWorksOf(db: Db, estimateId: string, bitWords?: string[]) {
   const by = new Map<string, typeof lines>();
   for (const l of lines) if (l.damageId) by.set(l.damageId, [...(by.get(l.damageId) ?? []), l]);
   if (!by.size) return 0;
-  // 부품 줄을 지운 번호의 '탈부착(교환)' 줄은 '탈부착·재조립'으로 이름을 바로잡는다(대표 2026-12-17). 작성 중 견적만(보낸·승인한 견적 글은 그대로)
+  // 부품 줄을 지운 번호의 '탈부착(교환)' 줄은 '탈부착'으로 이름을 바로잡는다(대표 2026-12-17). 작성 중 견적만(보낸·승인한 견적 글은 그대로)
   const [st] = await db.select({ status: estimate.status }).from(estimate).where(eq(estimate.id, estimateId));
   if (st?.status === "draft")
     for (const ls of by.values()) {

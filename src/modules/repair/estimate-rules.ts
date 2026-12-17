@@ -72,7 +72,7 @@ type Damage = {
   paintScope?: string | null;
   /** 안쪽(내판)도 도장 */
   innerPanel?: boolean | null;
-  /** 탈부착·재조립 함께 */
+  /** 탈부착 함께 */
   withDetach?: boolean | null;
   /** 판금 단계·협의 금액(테크베이 판금 단계표, 대표 2026-12-09) */
   sheetGrade?: string | null;
@@ -174,12 +174,12 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     if (d.innerPanel) lines.push({ ...base, damageId: d.id, category: c, laborCode: `INR-${g}`, name: `${name} 안쪽(내판) 도장`, laborWon: pctOf(won, calc.innerPct) });
     return lines;
   };
-  /** 탈부착·재조립: 작은 부품은 몰딩 탈부착, 범퍼·미러 등은 '탈부착(도장할 때)', 없으면 탈부착(교환) 공임 */
+  /** 탈부착: 작은 부품은 몰딩 탈부착, 범퍼·미러 등은 '탈부착(도장할 때)', 없으면 탈부착(교환) 공임 */
   const detach = (d: Damage, cat: LineCategory = "detach"): LineDraft | null => {
     const name = partName(d.part, d.subPart);
     if (smallPartOf(d.subPart)) return labor(d, "detach", "RI-molding", `${name} 탈부착`);
     const g = partGroup(d.part);
-    return t[`RI-${g}`] != null ? labor(d, cat, `RI-${g}`, `${name} 탈부착·재조립`) : labor(d, cat, `RR-${g}`, `${name} 탈부착·재조립`);
+    return t[`RI-${g}`] != null ? labor(d, cat, `RI-${g}`, `${name} 탈부착`) : labor(d, cat, `RR-${g}`, `${name} 탈부착`);
   };
   const priced = (d: Damage, category: LineCategory, code: string, name: string): LineDraft => ({ ...base, damageId: d.id, category, laborCode: code, name, ...(p ? fixed(code) : { laborWon: t[code] }) });
   for (const d of damages) {
@@ -236,7 +236,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
       const pk = /^[lr]_(headlamp|taillamp)$/.exec(target)?.[1];
       const twin = pk && pairOnce ? pairLines.get(pk) : undefined;
       if (twin) {
-        twin.name = `${partName(target, null).replace(/^(운전석|조수석|왼쪽|오른쪽)\s*/, "")}(양쪽) 탈부착·재조립`;
+        twin.name = `${partName(target, null).replace(/^(운전석|조수석|왼쪽|오른쪽)\s*/, "")}(양쪽) 탈부착`;
         detached.add(target);
         continue;
       }
@@ -244,7 +244,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
       const g = partGroup(target);
       const code = g === "lamp" ? (target.endsWith("headlamp") ? "RI-headlamp" : "RI-taillamp") : t[`RI-${g}`] != null ? `RI-${g}` : `RR-${g}`;
       const ovh = g === "bumper" && host.part === target && host.method === "partial" && host.paintScope !== "part";
-      const line = labor(host, ovh ? "bumper" : "detach", code, `${partName(target, null)} 탈부착·재조립`);
+      const line = labor(host, ovh ? "bumper" : "detach", code, `${partName(target, null)} 탈부착`);
       if (!line) continue;
       out.push(line);
       detached.add(target);
@@ -308,7 +308,7 @@ export const BUILTIN_RULES: { key: keyof BuiltinRules; paint: string; when: stri
 ];
 /** 진단에서 직접 고르는 것(끄는 단추 없이 보기만) */
 export const BUILTIN_FIXED: { paint: string; when: string; adds: string }[] = [
-  { paint: "진단 줄", when: "'탈부착 함께' 체크", adds: "그 부위 탈부착·재조립" },
+  { paint: "진단 줄", when: "'탈부착 함께' 체크", adds: "그 부위 탈부착" },
   { paint: "진단 줄", when: "'보정' 체크", adds: "센서·카메라 보정" },
   { paint: "진단 줄", when: "'안쪽(내판)' 체크", adds: "안쪽(내판) 도장" },
 ];

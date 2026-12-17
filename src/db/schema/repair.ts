@@ -138,7 +138,7 @@ export const roDamage = pgTable(
     /** 도막 두께(μm): 손상 패널·인접 패널 각 3곳 이상 */
     filmPanel: jsonb("film_panel").$type<number[]>().notNull().default([]),
     filmAdjacent: jsonb("film_adjacent").$type<number[]>().notNull().default([]),
-    /** partial·paint(도장만)·replace·detach(탈부착·재조립)·outsource·none(수리 안 함). 덴트(pdr)·광택(polish)은 2026-11-22에 없앴다 */
+    /** partial·paint(도장만)·replace·detach(탈부착)·outsource·none(수리 안 함). 덴트(pdr)·광택(polish)은 2026-11-22에 없앴다 */
     method: text("method").notNull(),
     /** 앱이 기준표로 제안한 방법(다르게 고르면 사유 필요) */
     suggested: text("suggested").notNull(),
@@ -148,7 +148,7 @@ export const roDamage = pgTable(
     paintScope: text("paint_scope").notNull().default("full"),
     /** 안쪽(내판)도 도장(판 도장의 50%) */
     innerPanel: boolean("inner_panel").notNull().default(false),
-    /** 탈부착·재조립도 함께(도장하며 떼었다 붙임, 유격 재조립 등) */
+    /** 탈부착도 함께(도장하며 떼었다 붙임, 유격 재조립 등) */
     withDetach: boolean("with_detach").notNull().default(false),
     /** 할 작업(탈부착·판금·replace·paint·spot, works.ts). 견적 줄이 기준이라 줄을 고치면 저절로 맞춘다(대표 2026-12-12). 비면 예전 method 로 읽는다 */
     works: jsonb("works").$type<string[]>(),
