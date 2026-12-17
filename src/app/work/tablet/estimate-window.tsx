@@ -63,7 +63,7 @@ export function EstimateBody({ est, phone = false, layout }: { est: TabletEstima
                   {partName(d.part)}
                   {d.subPart ? ` ${d.subPart}` : ""}
                 </b>{" "}
-                <WorksText d={d} className={`font-bold ${phone ? "text-[13px]" : "text-sm"}`} />
+                <WorksText d={d} sub={est.subs?.[d.id]} className={`font-bold ${phone ? "text-[13px]" : "text-sm"}`} />
               </span>
               {lines.map((l, i) => (
                 <span key={i} className={`block leading-normal ${phone ? "text-[13px]" : "text-sm"}`}>

@@ -6,6 +6,7 @@ import { type BodyMark, damageSeverity, MARK_KINDS, partLabel, partName } from "
 import { baseMethod, type LookShape, lookNow, methodChoices, methodColorOf, methodName, workDefsNow } from "@/modules/repair/method-reg";
 import { smallPartOf } from "@/modules/repair/estimate-rules";
 import { decisionOf, mainWork, pieColors, type Work, worksOf, worksText } from "@/modules/repair/works";
+import { methodSplit, type SubInfo } from "@/modules/repair/detach-subs";
 import { type MapFill, type MapPin, PinIcon, PinPie } from "./car-map";
 
 type Damage = typeof roDamage.$inferSelect;
@@ -42,23 +43,35 @@ export const damageColor = (d: WorkD) => {
 /** 작업 조각 색(나눠 칠함). 결정이면 null */
 export const damagePie = (d: WorkD) => (decisionOf(d) ? null : pieColors(damageWorks(d), workDefsNow()));
 /** 딱지: 작업마다 제 색 글자를 '·'로 잇는다 */
-export function WorksText({ d, className = "" }: { d: WorkD; className?: string }) {
+export function WorksText({ d, className = "", sub }: { d: WorkD; className?: string; /** 세부 부위 작업(subsByDamage): 있으면 수리 방법(견적) 규칙대로 '부위 작업·(세부 부위 작업)' */ sub?: Pick<SubInfo, "subOnly" | "onSub"> | null }) {
   const dec = decisionOf(d);
   if (dec) return <span className={className} style={{ color: methodColorOf(dec) }}>{methodName(dec)}</span>;
   const defs = workDefsNow();
   const ws = damageWorks(d);
   if (!ws.length) return <span className={`${className} text-[var(--muted)]`}>작업 없음</span>;
+  const { main, bit } = methodSplit(ws, sub);
+  const dot = <span className="text-[var(--muted)]">·</span>;
+  const words = (list: Work[]) =>
+    list.map((w, i) => {
+      const def = defs.find((x) => x.key === w);
+      return (
+        <span key={w}>
+          {i > 0 && dot}
+          <span style={{ color: def?.color }}>{def?.name ?? w}</span>
+        </span>
+      );
+    });
   return (
     <span className={className}>
-      {ws.map((w, i) => {
-        const def = defs.find((x) => x.key === w);
-        return (
-          <span key={w}>
-            {i > 0 && <span className="text-[var(--muted)]">·</span>}
-            <span style={{ color: def?.color }}>{def?.name ?? w}</span>
-          </span>
-        );
-      })}
+      {words(main)}
+      {bit.length > 0 && (
+        <>
+          {main.length > 0 && dot}
+          <span className="text-[var(--muted)]">(</span>
+          {words(bit)}
+          <span className="text-[var(--muted)]">)</span>
+        </>
+      )}
     </span>
   );
 }
