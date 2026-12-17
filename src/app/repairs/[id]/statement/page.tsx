@@ -14,6 +14,7 @@ import { carOf } from "@/modules/repair/body-map";
 import { DamageSheet } from "../../damage-sheet";
 import { FitPaperBar } from "../../../_fit-paper";
 import { loadPolicy } from "@/modules/platform/policy";
+import { subsByDamage } from "@/modules/repair/detach-subs";
 import { backFrom } from "../../../_back-from";
 import { ShareButton } from "../../../money/accounts/share-paper";
 
@@ -27,7 +28,7 @@ export default async function StatementPrint({ params, searchParams }: { params:
   const db = await getDb();
   const st = await statementOf(db, id);
   // 손상 부위도: 승인해서 고친 진단 줄만(승인 안 한 부위는 빼고)
-  const done = st ? await db.select({ damageId: estimateLine.damageId }).from(estimateLine).innerJoin(estimate, eq(estimate.id, estimateLine.estimateId)).where(and(eq(estimate.repairOrderId, id), eq(estimateLine.approved, true))) : [];
+  const done = st ? await db.select({ damageId: estimateLine.damageId, category: estimateLine.category, name: estimateLine.name, laborCode: estimateLine.laborCode }).from(estimateLine).innerJoin(estimate, eq(estimate.id, estimateLine.estimateId)).where(and(eq(estimate.repairOrderId, id), eq(estimateLine.approved, true))) : [];
   const fixed = new Set(done.map((x) => x.damageId).filter(Boolean));
   const damages = st ? (await listDamage(db, id)).filter((d) => fixed.has(d.id)) : [];
   const [ro] = st ? await db.select({ vehicleId: repairOrder.vehicleId }).from(repairOrder).where(eq(repairOrder.id, id)) : [];
@@ -59,7 +60,7 @@ export default async function StatementPrint({ params, searchParams }: { params:
         <div id="share-root">
           <FitPaperBar />
           <StatementSheet st={st} s={s} paper />
-          <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" hideDetail={hideDetail} paper />
+          <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" hideDetail={hideDetail} paper detachSubs={subsByDamage(damages, done)} />
         </div>
       )}
     </div>
