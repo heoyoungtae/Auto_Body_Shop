@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CAT_RULES, ruleMatches } from "@/modules/repair/line-cat-rules";
 import { rulesFor } from "@/modules/repair/estimate-rules";
 import { DEFAULT_CALC } from "@/modules/repair/estimate-basis";
-import { wayOfWorks, DEFAULT_WORK_DEFS, mainWork, methodOfWorks, pieColors, tidyWorks, worksFromMethod, worksOfLines, worksText } from "@/modules/repair/works";
+import { unreplacedDetachName, wayOfWorks, DEFAULT_WORK_DEFS, mainWork, methodOfWorks, pieColors, tidyWorks, worksFromMethod, worksOfLines, worksText } from "@/modules/repair/works";
 
 describe("작업 체크 조합", () => {
   it("견적 줄로 작업을 정한다(232오2175 ③: 손으로 넣은 판금 줄 → 판금·도장)", () => {
@@ -80,5 +80,11 @@ describe("작업 체크 조합", () => {
     expect(worksOfLines([{ category: "detach", laborCode: "RR-bumper", name: "앞범퍼 탈부착(교환)" }, { category: "part", laborCode: null, name: "범퍼 부품(앞범퍼)" }], { bitWords, panel: true })).toEqual(["replace"]);
     // 낱말을 비우면 예전처럼
     expect(worksOfLines(lines, { bitWords: [], panel: true })).toEqual(["detach", "replace", "spot"]);
+  });
+  it("부품 줄을 지운 번호의 교환 탈부착(RR-)은 탈부착으로 세고, 이름의 (교환)은 탈부착·재조립으로(ES-2612-0241 사이드미러)", () => {
+    expect(worksOfLines([{ category: "detach", laborCode: "RR-mirror", name: "조수석 사이드미러(상부 커버) 탈부착(교환)" }, { category: "paint", laborCode: "PNT-mirror" }])).toEqual(["detach", "paint"]);
+    expect(unreplacedDetachName("조수석 사이드미러(상부 커버) 탈부착(교환)")).toBe("조수석 사이드미러(상부 커버) 탈부착·재조립");
+    expect(unreplacedDetachName("앞범퍼 탈부착·재조립")).toBeNull();
+    expect(unreplacedDetachName("사이드미러(교환)")).toBe("사이드미러");
   });
 });

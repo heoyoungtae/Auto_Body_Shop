@@ -6,7 +6,7 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, estimate, estimateLine, roDamage } from "@/db/schema";
 import { loadBasis } from "./estimate-basis-store";
-import { tidyWorks, worksOfLines } from "./works";
+import { isReplaceDetach, tidyWorks, unreplacedDetachName, worksOfLines } from "./works";
 
 const same = (a: string[] | null, b: string[] | null) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -27,10 +27,22 @@ export async function syncWorksRo(db: Db, roId: string): Promise<number> {
 
 async function syncWorksOf(db: Db, estimateId: string, bitWords?: string[]) {
   bitWords ??= (await loadBasis(db)).calc.bitWords;
-  const lines = await db.select({ damageId: estimateLine.damageId, category: estimateLine.category, laborCode: estimateLine.laborCode, name: estimateLine.name }).from(estimateLine).where(eq(estimateLine.estimateId, estimateId));
+  const lines = await db.select({ id: estimateLine.id, damageId: estimateLine.damageId, category: estimateLine.category, laborCode: estimateLine.laborCode, name: estimateLine.name }).from(estimateLine).where(eq(estimateLine.estimateId, estimateId));
   const by = new Map<string, typeof lines>();
   for (const l of lines) if (l.damageId) by.set(l.damageId, [...(by.get(l.damageId) ?? []), l]);
   if (!by.size) return 0;
+  // 부품 줄을 지운 번호의 '탈부착(교환)' 줄은 '탈부착·재조립'으로 이름을 바로잡는다(대표 2026-12-17). 작성 중 견적만(보낸·승인한 견적 글은 그대로)
+  const [st] = await db.select({ status: estimate.status }).from(estimate).where(eq(estimate.id, estimateId));
+  if (st?.status === "draft")
+    for (const ls of by.values()) {
+      if (ls.some((l) => l.category === "part")) continue;
+      for (const l of ls) {
+        const nm = isReplaceDetach(l) ? unreplacedDetachName(l.name) : null;
+        if (!nm) continue;
+        await db.update(estimateLine).set({ name: nm }).where(eq(estimateLine.id, l.id));
+        l.name = nm;
+      }
+    }
   const dmg = await db.select({ id: roDamage.id, works: roDamage.works, subPart: roDamage.subPart }).from(roDamage).where(inArray(roDamage.id, [...by.keys()]));
   let n = 0;
   for (const d of dmg) {
@@ -47,11 +59,11 @@ async function syncWorksOf(db: Db, estimateId: string, bitWords?: string[]) {
 const SIG_KEY = "repair.works_sync_sig";
 /**
  * 작업을 정하는 기준(판 교환 아닌 부품 낱말)이 바뀌면 모든 수리 건의 지금 견적으로 작업을 다시 맞춘다(대표 2026-12-15 05노5249).
- * 새 버전을 올린 뒤에도 한 번 돈다. 1분 보고마다 불리지만 기준 지문이 같으면 아무것도 하지 않는다
+ * 새 버전을 올린 뒤에도 한 번 돈다(v2: 부품 줄 없는 '탈부착(교환)' 이름 바로잡기, 2026-12-17). 1분 보고마다 불리지만 기준 지문이 같으면 아무것도 하지 않는다
  */
 export async function worksResyncTick(db: Db) {
   const bitWords = (await loadBasis(db)).calc.bitWords;
-  const sig = createHash("sha1").update(JSON.stringify(["v1", bitWords])).digest("hex").slice(0, 12);
+  const sig = createHash("sha1").update(JSON.stringify(["v2", bitWords])).digest("hex").slice(0, 12);
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, SIG_KEY));
   if ((c?.data as { sig?: string } | undefined)?.sig === sig) return 0;
   const ests = await db.select({ id: estimate.id, ro: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(ne(estimate.status, "void"));
