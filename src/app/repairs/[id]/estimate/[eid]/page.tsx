@@ -809,6 +809,7 @@ function LineFields({
       {l?.category === "part" ? (
         <PartPick
           {...part}
+          aliases={aliases}
           sources={PART_SOURCES}
           current={{ id: l.stockItemId, name: l.name, supplierId: l.supplierId }}
         />
@@ -1917,6 +1918,7 @@ export default async function EstimatePage({
                   <input type="hidden" name="partFocus" value="1" />
                   <PartPick
                     {...partCtx}
+                    aliases={aliases}
                     sources={PART_SOURCES}
                     ownName
                     autoFocus={!!partFocus}

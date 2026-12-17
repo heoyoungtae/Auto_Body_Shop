@@ -9,6 +9,7 @@ import { VAT_MODES } from "@/modules/purchase/rules";
 import { findIn, normalize } from "../_menu-search";
 import { NumberField, RadioRow, SelectField, Shell } from "../_input";
 import { SupplierPicker, type SupOpt } from "../stock/supplier-picker";
+import { DEFAULT_ALIASES, fixWords, type Aliases } from "@/modules/repair/sub-alias";
 
 const TAG: Record<EstPartOpt["tag"], { label: string; cls: string }> = {
   fit: { label: "이 차종", cls: "text-[var(--ok)]" },
@@ -33,7 +34,10 @@ export function PartPick({
   sources,
   autoFocus = false,
   needSupplier = false,
+  aliases = DEFAULT_ALIASES,
 }: {
+  /** 다른 말 → 표준 말 표: 새로 등록할 이름이 표준과 다르면 권고(대표 2026-12-17) */
+  aliases?: Aliases;
   /** 재고가 모자란 줄은 주문 업체 필수(정책값 estimate.order_supplier_required, 대표 2026-12-08) */
   needSupplier?: boolean;
   /** 부품 넣기 양식을 펼친 채 돌아왔으면 찾기 칸에 바로 커서 */
@@ -204,6 +208,29 @@ export function PartPick({
             </ul>
           )}
         </div>
+        {(() => {
+          // 표준 이름 권고(대표 2026-12-17 "견적 항목 입력 시에도"): 고른 품목이 아닌 새 이름일 때만, 막지 않음
+          const t = q.trim();
+          const to = t && !(chosen && t === chosen.name) ? fixWords(t, aliases.words) : "";
+          if (!to || to === t) return null;
+          return (
+            <span className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-[var(--muted)]">표준 이름</span>
+              <b>{to}</b>
+              <button
+                type="button"
+                onClick={() => {
+                  setQ(to);
+                  if (adding) fillForm(null, to);
+                  input.current?.focus();
+                }}
+                className="inline-flex h-7 items-center rounded-md border border-[var(--accent)] px-2 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+              >
+                바꾸기
+              </button>
+            </span>
+          );
+        })()}
         <input type="hidden" name="stockItemId" value={value} />
         {ownName && <input type="hidden" name="name" value={chosen?.name ?? q.trim()} />}
         <p className="mt-1 text-xs text-[var(--muted)]">
