@@ -79,8 +79,8 @@ describe("견적 줄 번호 어긋남", () => {
   it("범퍼 오버홀로 구분된 탈부착 줄도 돕는 작업으로 본다(대표 2026-12-09 앞펜더 규칙의 앞범퍼 탈부착)", () => {
     const d = [{ id: "f", seq: 1, part: "l_f_fender" }];
     const lines = [
-      { id: "a", name: "앞범퍼 탈부착·재조립", damageId: "f", category: "bumper", laborCode: "RI-bumper" },
-      { id: "b", name: "앞범퍼 탈부착·재조립", damageId: "f", category: "bumper", laborCode: null },
+      { id: "a", name: "앞범퍼 탈부착", damageId: "f", category: "bumper", laborCode: "RI-bumper" },
+      { id: "b", name: "앞범퍼 탈부착", damageId: "f", category: "bumper", laborCode: null },
       { id: "c", name: "앞범퍼 도장", damageId: "f", category: "bumper", laborCode: "PNT-bumper" },
     ];
     expect(lineMismatches(lines, d).map((m) => m.lineId)).toEqual(["c"]);

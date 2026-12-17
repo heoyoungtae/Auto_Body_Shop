@@ -19,7 +19,7 @@ export const WORK_DEFAULTS: Record<Work, { name: string; color: string }> = {
 };
 /** 설정 화면 '작업' 칸 이름(고칠 수 없는 뜻) */
 export const WORK_MEANING: Record<Work, string> = {
-  detach: "탈부착·재조립",
+  detach: "탈부착",
   sheet: "판금(단계 경·중·심은 견적 판금 줄에서)",
   replace: "부품 교환(교환 탈부착 포함)",
   paint: "도장(한판)",
@@ -79,12 +79,12 @@ export function workOfLine(l: { category: string; laborCode: string | null; name
 /** 교환 탈부착 줄(공임 코드 RR-) */
 export const isReplaceDetach = (l: { laborCode: string | null }) => /^RR-/.test(l.laborCode ?? "");
 /**
- * 부품 줄이 없는 번호의 교환 탈부착 줄 이름: '탈부착(교환)' → '탈부착·재조립'(대표 2026-12-17 "부품이 안 들어갔는데 (교환)이 왜 붙었지?").
+ * 부품 줄이 없는 번호의 교환 탈부착 줄 이름: '탈부착(교환)' → '탈부착'(대표 2026-12-17 "부품이 안 들어갔는데 (교환)이 왜 붙었지?").
  * 고칠 것이 없으면 null. 공임 코드·금액은 그대로 둔다(금액은 견적에서 사람이 정한다)
  */
 export function unreplacedDetachName(name: string): string | null {
   if (!/\(교환\)/.test(name)) return null;
-  const n = name.replace(/탈부착\s*\(교환\)/g, "탈부착·재조립").replace(/\s*\(교환\)/g, "").trim();
+  const n = name.replace(/탈부착\s*\(교환\)/g, "탈부착").replace(/\s*\(교환\)/g, "").trim();
   return n && n !== name ? n : null;
 }
 /** 부품 줄 이름에 이 낱말이 있으면 판 교환이 아니다(설정 › 견적 기준 › 계산 비율·작은 부품 '판 교환 아닌 부품'). 띄어쓰기는 보지 않는다 */

@@ -34,10 +34,10 @@ describe("작업별 보기", () => {
   it("이름에 파츠 낱말이 둘이면 뒤 낱말: '뒷범퍼(가니시) 탈부착' → 가니시", () => {
     const { by } = splitLines(
       ["뒷범퍼", "가니시", "차체"],
-      [L("뒷범퍼 탈부착·재조립", "bumper", "r_bumper"), L("뒷범퍼 부분 도장", "spot", "r_bumper"), L("뒷범퍼(가니시) 탈부착", "detach", "r_bumper"), L("뒷범퍼(가니시) 도장", "spot", "r_bumper")],
+      [L("뒷범퍼 탈부착", "bumper", "r_bumper"), L("뒷범퍼 부분 도장", "spot", "r_bumper"), L("뒷범퍼(가니시) 탈부착", "detach", "r_bumper"), L("뒷범퍼(가니시) 도장", "spot", "r_bumper")],
       OPTS,
     );
-    expect(by.get("뒷범퍼")!.map((l) => l.name)).toEqual(["뒷범퍼 탈부착·재조립", "뒷범퍼 부분 도장"]);
+    expect(by.get("뒷범퍼")!.map((l) => l.name)).toEqual(["뒷범퍼 탈부착", "뒷범퍼 부분 도장"]);
     expect(by.get("가니시")!.map((l) => l.name)).toEqual(["뒷범퍼(가니시) 탈부착", "뒷범퍼(가니시) 도장"]);
   });
 

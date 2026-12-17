@@ -24,7 +24,7 @@ describe("항목 구분 기준(처음 값 = 예전 그대로)", () => {
     expect(normCodeCats({ "SHT-door": "sheet", "RI-bumper": "bumper", X: "nope" })).toEqual({ "RI-bumper": "bumper" });
   });
   it("줄 종류·부위", () => {
-    expect([lineKindOf("RI-bumper", "앞범퍼 탈부착·재조립"), lineKindOf("RR-bumper", "앞범퍼 탈부착(교환)"), lineKindOf(null, "앞범퍼 탈부착"), lineKindOf("MAT-door")]).toEqual(["ri", "rr", "ri", "paint"]);
+    expect([lineKindOf("RI-bumper", "앞범퍼 탈부착"), lineKindOf("RR-bumper", "앞범퍼 탈부착(교환)"), lineKindOf(null, "앞범퍼 탈부착"), lineKindOf("MAT-door")]).toEqual(["ri", "rr", "ri", "paint"]);
     expect([lineGroupOf("RI-taillamp", ""), lineGroupOf("SHT-bumper:d1", ""), lineGroupOf("PNT-molding", "", "l_f_door"), lineGroupOf(null, "뒷범퍼 탈부착")]).toEqual(["lamp", "bumper", "door", "bumper"]);
   });
   it("범퍼 판금+한판 도장 = 범퍼 오버홀, 부분 도장 = 부분도색", () => {
@@ -48,7 +48,7 @@ describe("범퍼 탈부착 줄 = 범퍼 오버홀(처음엔 꺼짐)", () => {
     expect(rows(build([dm("1", "l_f_fender")], withBumperDetach(["tb"])))).toEqual(["RI-bumper:detach"]);
   });
   it("다시 분류 규칙도 같은 기준", () => {
-    const l = { category: "detach", laborCode: "RI-bumper", name: "앞범퍼 탈부착·재조립" };
+    const l = { category: "detach", laborCode: "RI-bumper", name: "앞범퍼 탈부착" };
     expect(ruleCategory(l, null, DEFAULT_CALC, DEFAULT_CAT_WORDS)).toBe("detach");
     expect(ruleCategory(l, null, DEFAULT_CALC, DEFAULT_CAT_WORDS, withBumperDetach())).toBe("bumper");
     expect(ruleCategory(l, null, DEFAULT_CALC, DEFAULT_CAT_WORDS, withBumperDetach(["tb"]), "tb")).toBe("bumper");

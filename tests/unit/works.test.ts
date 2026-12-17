@@ -81,10 +81,10 @@ describe("작업 체크 조합", () => {
     // 낱말을 비우면 예전처럼
     expect(worksOfLines(lines, { bitWords: [], panel: true })).toEqual(["detach", "replace", "spot"]);
   });
-  it("부품 줄을 지운 번호의 교환 탈부착(RR-)은 탈부착으로 세고, 이름의 (교환)은 탈부착·재조립으로(ES-2612-0241 사이드미러)", () => {
+  it("부품 줄을 지운 번호의 교환 탈부착(RR-)은 탈부착으로 세고, 이름의 (교환)은 탈부착으로(ES-2612-0241 사이드미러)", () => {
     expect(worksOfLines([{ category: "detach", laborCode: "RR-mirror", name: "조수석 사이드미러(상부 커버) 탈부착(교환)" }, { category: "paint", laborCode: "PNT-mirror" }])).toEqual(["detach", "paint"]);
-    expect(unreplacedDetachName("조수석 사이드미러(상부 커버) 탈부착(교환)")).toBe("조수석 사이드미러(상부 커버) 탈부착·재조립");
-    expect(unreplacedDetachName("앞범퍼 탈부착·재조립")).toBeNull();
+    expect(unreplacedDetachName("조수석 사이드미러(상부 커버) 탈부착(교환)")).toBe("조수석 사이드미러(상부 커버) 탈부착");
+    expect(unreplacedDetachName("앞범퍼 탈부착")).toBeNull();
     expect(unreplacedDetachName("사이드미러(교환)")).toBe("사이드미러");
   });
 });

@@ -404,7 +404,7 @@ export type DamageInput = {
   methodReason?: string;
   /** 안 주면 차량 수리 사양으로 판단 */
   calibrate?: boolean;
-  /** 도장 범위 full(한판)·part(부분 도장), 안쪽(내판) 도장, 탈부착·재조립 함께 */
+  /** 도장 범위 full(한판)·part(부분 도장), 안쪽(내판) 도장, 탈부착 함께 */
   paintScope?: string;
   innerPanel?: boolean;
   withDetach?: boolean;

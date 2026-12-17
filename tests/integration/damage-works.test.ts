@@ -75,7 +75,7 @@ describe("작업 체크 조합", () => {
 });
 
 describe("부품 줄 없는 교환 탈부착(2026-12-17)", () => {
-  it("교환 번호에서 부품 줄을 지우면 '탈부착(교환)' 줄이 '탈부착·재조립'이 되고 작업에 탈부착이 남는다", async () => {
+  it("교환 번호에서 부품 줄을 지우면 '탈부착(교환)' 줄이 '탈부착'이 되고 작업에 탈부착이 남는다", async () => {
     const roId = await intake();
     await saveDamage(db, tech(), roId, { part: "r_mirror", subPart: "상부 커버", kind: "S", sizeCm: 5, depthMm: 0, paintLayer: "clear", crease: false, broken: false, structural: false, works: ["replace", "paint"], methodReason: "교환" });
     const [a] = await dmg(roId);
@@ -88,7 +88,7 @@ describe("부품 줄 없는 교환 탈부착(2026-12-17)", () => {
     e = await getEstimate(db, id);
     const after = e.lines.find((l) => l.id === rr.id)!;
     expect(after.name).not.toMatch(/교환/);
-    expect(after.name).toMatch(/탈부착·재조립$/);
+    expect(after.name).toMatch(/탈부착$/);
     expect(after.laborWon).toBe(rr.laborWon); // 금액은 그대로
     const [b] = await dmg(roId);
     expect(b.works).toEqual(["detach", "paint"]);

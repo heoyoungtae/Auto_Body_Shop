@@ -286,7 +286,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
           ) : (
             <Card title="이렇게 쓰입니다" help={{ kind: "panel", id: "set.detachRules" }}>
               <ol className="list-decimal space-y-1 pl-5 text-sm text-[var(--muted)]">
-                <li>진단에서 그 부위의 수리 방법이 규칙에서 고른 작업(판금+도장·도장만·교환·탈부착만)이면, 견적을 만들 때 함께 떼는 부위의 &lsquo;탈부착·재조립&rsquo; 줄이 저절로 들어갑니다.</li>
+                <li>진단에서 그 부위의 수리 방법이 규칙에서 고른 작업(판금+도장·도장만·교환·탈부착만)이면, 견적을 만들 때 함께 떼는 부위의 &lsquo;탈부착&rsquo; 줄이 저절로 들어갑니다.</li>
                 <li>이미 그 부위를 떼는 줄이 있으면(탈부착 함께·탈부착 번호·교환) 한 번만 넣습니다.</li>
                 <li>&lsquo;앱 기본&rsquo; 줄도 이 표에 있습니다. 견적에 저절로 들어가는 것은 이 표가 전부입니다.</li>
                 <li>세트(캐치/트림 등)를 고르면 그 번호에 세트 한 줄이 들어갑니다. 차종을 적은 규칙은 그 차종에만 씁니다.</li>
