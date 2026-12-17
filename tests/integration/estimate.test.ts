@@ -20,6 +20,7 @@ import { eq } from "drizzle-orm";
 import { seedShop, testDb } from "./db";
 import { viewsOf } from "@/modules/repair/body-map";
 import { listNewParts, listStoppedParts, newPartProblem, settleNewPart } from "@/modules/repair/new-parts";
+import { loadAliases, standardSubName } from "@/modules/repair/sub-names";
 import { loadSubParts } from "@/modules/repair/sub-parts";
 import { lineMismatches } from "@/modules/repair/line-damage";
 import { TINY_PNG, TINY_WEBP } from "../fixtures/tiny-images";
@@ -164,6 +165,10 @@ describe("견적(STD-03)", () => {
     await settleNewPart(db, boss(), { part: "r_quarter", name: "가니쉬", action: "merge", target: "사이드 가니시" });
     expect((await listDamage(db, roId)).filter((x) => x.subPart === "사이드 가니시").length).toBe(2);
     expect((await listDamage(db, roId)).some((x) => x.subPart === "가니쉬")).toBe(false);
+    // 합치면 다른 말 표(그 부위만)에 들어가 다음부터 표준 이름으로 바꾸라고 알린다(대표 2026-12-17)
+    const al = await loadAliases(db);
+    expect(al.names).toContainEqual({ part: "r_quarter", from: "가니쉬", to: "사이드 가니시" });
+    expect(standardSubName("r_quarter", "가니쉬", al, [])).toBe("사이드 가니시");
     // 적용 그만하기: 정리 목록에서만 빼고 '적용 그만한 이름'에 보인다. 되살리면 돌아온다
     await addNewPartLine(db, advisor(), id, { name: "임시 메모", part: "roof", view: "top", cells: [4] }, line, now);
     await settleNewPart(db, boss(), { part: "roof", name: "임시 메모", action: "keep" });

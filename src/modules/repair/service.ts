@@ -41,6 +41,8 @@ import {
   type PhotoSlot,
 } from "./rules";
 import { bodyOf, cleanCells, isView, shapeOf, sideCell, viewsOf } from "./body-map";
+import { loadSubParts, subPartsOf } from "./sub-parts";
+import { loadAliases, standardSubName } from "./sub-names";
 import { checkedLines, checkedRework, needsTechbayCheck, settleTechbayLine, techbayGaps } from "@/modules/partner/techbay-check";
 import type { LineItem, OurMethod } from "@/modules/partner/techbay-items";
 import { noteAppPhoto } from "./photo-meta";
@@ -457,6 +459,8 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
     const basis = await loadBasis(db);
     const home = viewsOf(it.part, bodyOf(v, basis.bodyWords))[0] ?? null;
     const at = marked.get(it.part) ?? { view: home, cells: [home ? sideCell(home, it.side) : 4] };
+    // 세부 부위는 '다른 말 → 표준 말' 표로 그 부위의 표준 이름으로(테크베이 '가니시'·'상부 커버' 등, 대표 2026-12-17)
+    const sub = it.sub ? standardSubName(it.part, it.sub, await loadAliases(db), subPartsOf(await loadSubParts(db), it.part)) : null;
     await db.insert(roDamage).values({
       repairOrderId: roId,
       seq: ++seq,
@@ -464,7 +468,7 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
       view: at.view,
       cells: at.view ? at.cells : [],
       // 작은 부품(가니시·트림 등)·부분도색·내판·재조립은 요청 글에서 읽은 대로(대표 2026-12-01)
-      subPart: it.sub ?? null,
+      subPart: sub || null,
       paintScope: it.scope === "part" ? "part" : "full",
       innerPanel: !!it.inner,
       withDetach: !!it.detach,
