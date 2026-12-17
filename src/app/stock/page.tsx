@@ -55,7 +55,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           <div className="flex flex-wrap gap-2">
             {can(user, "stock.use") && (
               <Link href="/stock/use" className={buttonClass()}>
-                자재 사용 기록
+                사용 등록
               </Link>
             )}
             {many && (
