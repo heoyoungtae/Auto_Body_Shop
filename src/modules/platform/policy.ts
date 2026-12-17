@@ -1152,6 +1152,15 @@ export const DEFAULT_POLICY = {
     min: 50,
     max: 100,
   },
+  // 대표 2026-12-18: 거래명세서 줄 ↔ 우리 발주 줄 짝 = 같은 업체·수량·단가, 명세서 날짜가 발주일 이후 이 날수 안(앞서면 뺌)
+  "stock.trade_pair_days": {
+    value: 30,
+    unit: "일 안",
+    label: "거래명세서 줄 짝 맞추기: 발주일 뒤",
+    clause: "7",
+    min: 1,
+    max: 120,
+  },
 
   "auth.lock_attempts": {
     value: 5,

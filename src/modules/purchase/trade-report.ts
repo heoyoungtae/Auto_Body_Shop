@@ -20,7 +20,7 @@ import { readStored, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { loadMoneyBasis } from "./money-basis-store";
 import { createOrder, receiveOrder } from "./order";
-import { matchLines, normName } from "./quote-rules";
+import { matchLines, normName, similarity } from "./quote-rules";
 import { isStockKind, isTrackMode, recommendTrack, STOCK_UNITS } from "./rules";
 import { saveItem, trackOpts } from "./stock";
 import { dayTotals, guessTradeUnit, guessTradeUse, readTradeGrid, type TradeIssue, type TradeRead } from "./trade-rules";
@@ -83,6 +83,8 @@ export type TradeItemRow = {
   freeTimes: number;
   /** 유효기간 관리 품목이 후보에 있나(있으면 유효기간 칸을 보인다) */
   expiryIds: string[];
+  /** 이 업체 품명과 짝이 맞은 우리 발주 줄의 품목이 여럿이면 같은 부품이 겹쳐 등록된 것(합치기 권함, 대표 2026-12-18) */
+  merge: { id: string; name: string; docNos: string[]; active: boolean }[];
   match: "same" | "similar" | "new";
   itemId: string | null;
   candidates: { id: string; name: string }[];
@@ -134,6 +136,7 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
       lastUnitWon: x.lastUnitWon,
       freeTimes: x.freeTimes,
       expiryIds: [],
+      merge: [],
       match,
       itemId: m[i].itemId,
       candidates: m[i].candidates.map((c) => ({ id: c.id, name: c.name + (c.spec ? ` ${c.spec}` : "") })),
@@ -144,6 +147,34 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
       unit: guessTradeUnit(x.name),
     };
   });
+  // 짝 맞추기(대표 2026-12-18): 업체 품명 → 짝이 맞은 우리 발주 줄의 품목. 하나면 그 품목, 여럿이면 합치기 권함
+  const pairs = sup && read.days.length ? await pairTradeLines(db, sup.id, read, p["stock.trade_pair_days"]) : new Map<string, Pair>();
+  const pairedOf = new Map<string, Map<string, { name: string; docNos: Set<string>; active: boolean }>>();
+  for (const [ref, x] of pairs) {
+    const k = normName(ref.split("\u0000")[2]);
+    const m2 = pairedOf.get(k) ?? new Map();
+    const it = m2.get(x.itemId) ?? { name: x.itemName, docNos: new Set<string>(), active: x.itemActive };
+    it.docNos.add(x.docNo);
+    m2.set(x.itemId, it);
+    pairedOf.set(k, m2);
+  }
+  for (const r of rows) {
+    const m2 = pairedOf.get(r.key);
+    if (!m2) continue;
+    const live = [...m2.entries()].filter(([, v]) => v.active);
+    if (live.length === 1 && r.match !== "same") {
+      r.itemId = live[0][0];
+      r.match = "same";
+      r.candidates = [{ id: live[0][0], name: live[0][1].name }, ...r.candidates.filter((c) => c.id !== live[0][0])];
+    }
+    if (live.length >= 2) {
+      r.merge = live.map(([id, v]) => ({ id, name: v.name, docNos: [...v.docNos], active: v.active })).sort((a, b) => b.docNos.length - a.docNos.length);
+      // 넣을 때는 짝이 가장 많은 품목으로(합치기 전이라도 새 품목은 만들지 않음)
+      r.itemId = r.merge[0].id;
+      r.match = "same";
+      r.candidates = [...r.merge.map((m) => ({ id: m.id, name: m.name })), ...r.candidates.filter((c) => !r.merge.some((m) => m.id === c.id))];
+    }
+  }
   const sameName = new Map(items.map((i) => [i.id, i.name]));
   for (const r of rows) if (r.itemId) r.candidates = [{ id: r.itemId, name: sameName.get(r.itemId) ?? r.name }, ...r.candidates.filter((c) => c.id !== r.itemId)];
   const expiry = new Set(items.filter((i) => i.expiryTracked).map((i) => i.id));
@@ -163,12 +194,20 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
   const dupIssues: TradeIssue[] = [];
   if (sup && read.days.length) {
     const pos = await enteredOrders(db, sup.id, addDays(read.days[0].date, -3), addDays(read.days[read.days.length - 1].date, 3));
-    const used = new Set<string>();
+    const used = new Set<string>([...pairs.values()].map((x) => x.lineId));
     for (const [i, d] of read.days.entries()) {
       const row = days[i];
       if (row.doneNo) continue;
       const names: string[] = [];
-      for (const l of d.lines) {
+      for (const [li, l] of d.lines.entries()) {
+        const pr = pairs.get(lineRef(d.date, li, l.name));
+        if (pr) {
+          used.add(pr.lineId);
+          row.dupLines++;
+          if (!row.dupNos.includes(pr.docNo)) row.dupNos.push(pr.docNo);
+          names.push(l.name);
+          continue;
+        }
         const hit = pos.find((x) => !used.has(x.lineId) && Math.abs(dayDiff(x.on, d.date)) <= 3 && x.qty === l.qty && (alike(x.key, normName(l.name)) || (!!x.itemKey && alike(x.itemKey, normName(l.name)))));
         if (!hit) continue;
         used.add(hit.lineId);
@@ -179,7 +218,7 @@ export async function previewTradeReport(db: Db, path: string, supplierId: strin
       if (!row.dupLines) continue;
       // 그날 줄이 모두 이미 입력돼 있으면 처음부터 '건너뜀'
       if (row.dupLines === d.lines.length) row.action = "skip";
-      dupIssues.push({ date: d.date, name: null, msg: `${row.dupLines}줄이 이미 입력된 발주 ${row.dupNos.join(", ")}${josa(row.dupNos[row.dupNos.length - 1], "과")} 품명·수량이 같습니다${row.dupLines === d.lines.length ? "(모두 같아 '건너뜀'으로 둠)" : ""}: ${names.join(", ")}` });
+      dupIssues.push({ date: d.date, name: null, msg: `${row.dupLines}줄이 이미 입력된 발주 ${row.dupNos.join(", ")}${josa(row.dupNos[row.dupNos.length - 1], "과")} 같은 거래입니다${row.dupLines === d.lines.length ? "(모두 같아 '건너뜀'으로 둠)" : ""}: ${names.join(", ")}` });
     }
   }
   const expenses = sup && read.days.length ? await paidExpenses(db, sup, read.days[0].date, read.days[read.days.length - 1].date) : [];
@@ -244,6 +283,48 @@ async function enteredOrders(db: Db, supplierId: string, from: string, to: strin
     .filter((r) => !r.note?.startsWith(TRADE_NOTE))
     .map((r) => ({ lineId: r.id, docNo: r.docNo, on: seoulDate(r.receivedAt ?? r.sentAt ?? r.createdAt), qty: r.qty, key: normName(r.name), itemKey: r.itemName ? normName(r.itemName) : null }))
     .filter((r) => r.on >= from && r.on <= to);
+}
+
+type Pair = { lineId: string; docNo: string; itemId: string; itemName: string; itemActive: boolean; sure: boolean };
+/** 명세서 줄 하나를 가리키는 열쇠(날짜·줄 차례·품명) */
+const lineRef = (date: string, i: number, name: string) => `${date}\u0000${i}\u0000${name}`;
+
+/**
+ * 거래명세서 줄 ↔ 우리 발주 줄 짝 맞추기(대표 2026-12-18).
+ * 같은 업체·같은 수량·같은 단가(10원 안)이고, 명세서 날짜가 우리 발주일과 같거나 days 일 안으로 뒤인 줄(앞서면 뺌).
+ * 후보가 여럿이면 입고일이 명세서 날짜와 같은 것 → 발주일이 가까운 것 → 이름이 비슷한 것. 한 발주 줄은 한 번만.
+ * 품목이 이어진 줄만(작성 중·취소·이 화면으로 넣은 발주서 빼고). 맨 앞 둘이 끝까지 갈리지 않으면 짝으로 보지 않는다(직원이 고름)
+ */
+export async function pairTradeLines(db: Db, supplierId: string, read: TradeRead, days: number): Promise<Map<string, Pair>> {
+  const from = addDays(read.days[0].date, -days);
+  const to = read.days[read.days.length - 1].date;
+  const rows = await db
+    .select({ id: purchaseLine.id, qty: purchaseLine.qty, unitWon: purchaseLine.unitWon, name: purchaseLine.name, itemId: purchaseLine.stockItemId, docNo: purchaseOrder.docNo, note: purchaseOrder.note, status: purchaseOrder.status, sentAt: purchaseOrder.sentAt, createdAt: purchaseOrder.createdAt, receivedAt: purchaseOrder.receivedAt, itemName: stockItem.name, itemActive: stockItem.active })
+    .from(purchaseLine)
+    .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+    .innerJoin(stockItem, eq(stockItem.id, purchaseLine.stockItemId))
+    .where(and(eq(purchaseOrder.supplierId, supplierId), ne(purchaseOrder.status, "cancelled"), ne(purchaseOrder.status, "draft")));
+  const ours = rows
+    .filter((r) => !r.note?.startsWith(TRADE_NOTE))
+    .map((r) => ({ ...r, orderOn: seoulDate(r.sentAt ?? r.createdAt), recvOn: r.receivedAt ? seoulDate(r.receivedAt) : null }))
+    .filter((r) => r.orderOn >= from && r.orderOn <= to);
+  const out = new Map<string, Pair>();
+  const used = new Set<string>();
+  for (const d of read.days)
+    for (const [i, l] of d.lines.entries()) {
+      const score = (r: (typeof ours)[number]) => [r.recvOn === d.date ? 0 : 1, dayDiff(d.date, r.orderOn), -similarity(r.name, l.name)] as const;
+      const cands = ours
+        .filter((r) => !used.has(r.id) && r.qty === l.qty && Math.abs(r.unitWon - l.unitWon) <= 10 && r.orderOn <= d.date && dayDiff(d.date, r.orderOn) <= days)
+        .map((r) => ({ r, s: score(r) }))
+        .sort((a, b) => a.s[0] - b.s[0] || a.s[1] - b.s[1] || a.s[2] - b.s[2]);
+      if (!cands.length) continue;
+      const [a, b] = cands;
+      const tie = !!b && b.r.itemId !== a.r.itemId && a.s[0] === b.s[0] && a.s[1] === b.s[1] && Math.abs(a.s[2] - b.s[2]) < 0.05;
+      if (tie) continue;
+      used.add(a.r.id);
+      out.set(lineRef(d.date, i, l.name), { lineId: a.r.id, docNo: a.r.docNo, itemId: a.r.itemId!, itemName: a.r.itemName, itemActive: a.r.itemActive, sure: a.s[0] === 0 });
+    }
+  return out;
 }
 
 /** 이 업체로 이미 넣은 날짜 → 발주서 번호 */

@@ -1,7 +1,9 @@
 "use server";
 // 거래보고로 지난 매입 넣기 화면의 서버 동작
 import { redirect } from "next/navigation";
+import { josa } from "@/modules/platform/josa";
 import { getDb } from "@/db/runtime";
+import { mergeItems } from "@/modules/purchase/item-merge";
 import { commitTradeReport, storeTradeReport, type TradeChoice } from "@/modules/purchase/trade-report";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -56,4 +58,21 @@ export async function commitTradeAction(form: FormData) {
     redirect(errorUrl(back(path, s("supplierId")), userMessage(e)));
   }
   redirect(noticeUrl("/purchases?f=done", msg));
+}
+
+/** 겹친 품목 합치기(대표 2026-12-18): 이 업체 품명과 짝이 맞은 우리 품목 여럿 → 고른 품목 하나로 */
+export async function mergeTradeItemsAction(form: FormData) {
+  const user = await requireUser();
+  const s = str(form);
+  const keep = s("keep");
+  const drops = form.getAll("ids").map(String).filter((id) => id !== keep);
+  let msg = "";
+  try {
+    const r = await mergeItems(await getDb(), user, keep, drops);
+    const last = r.merged[r.merged.length - 1];
+    msg = `${r.merged.join(", ")}${josa(last, "을")} ${r.keep}${josa(r.keep, "으로")} 합쳤습니다. 발주·견적·재고 기록은 모두 ${r.keep}${josa(r.keep, "으로")} 옮겼습니다(변경 이력에 남음)`;
+  } catch (e) {
+    redirect(errorUrl(back(s("path"), s("supplierId")), userMessage(e)));
+  }
+  redirect(noticeUrl(back(s("path"), s("supplierId")), msg));
 }

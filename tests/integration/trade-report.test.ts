@@ -295,3 +295,40 @@ describe("페인트코리아 양식·기입력 중복", () => {
     expect(pv.items.find((x) => x.name.startsWith("프라임)"))?.expCategory).toBe("paint");
   });
 });
+
+describe("거래명세서 짝 맞추기·겹친 품목 합치기(대표 2026-12-18)", () => {
+  it("같은 업체·수량·단가, 명세서 날짜가 발주일 이후면 짝 → 품목이 둘이면 합치기 권함, 합치면 기록이 옮겨감", async () => {
+    const { createOrder } = await import("@/modules/purchase/order");
+    const { mergeItems } = await import("@/modules/purchase/item-merge");
+    const supId = await createSupplier(db, manager(), { name: "진성", bizNo: "", kinds: ["consumable"], items: "", contactName: "", phone: "", email: "", leadDays: null, returnTerms: "", docs: [], note: "", payTerm: "month_end" }, new Date("2026-11-01T01:00:00Z"));
+    const item = (name: string) => saveItem(db, owner(), null, { name, kind: "consumable", spec: "", unit: "개", location: "", safetyQty: 0, unitWon: 7000, expiryTracked: false, supplierId: supId, openingQty: 0 }, new Date("2026-11-01T01:00:00Z"));
+    const a = await item("트렁크 마크");
+    const b = await item("캐스퍼 트렁크 마크");
+    const order = async (itemId: string, name: string, on: string, qty: number) => {
+      const id = await createOrder(db, owner(), { kind: "stock", supplierId: supId, dueOn: on, lines: [{ name, qty, unitWon: 7000, stockItemId: itemId }] }, new Date(`${on}T03:00:00Z`));
+      await db.update(schema.purchaseOrder).set({ status: "sent", sentAt: new Date(`${on}T03:00:00Z`) }).where(eq(schema.purchaseOrder.id, id));
+      return (await db.select({ docNo: schema.purchaseOrder.docNo }).from(schema.purchaseOrder).where(eq(schema.purchaseOrder.id, id)))[0].docNo;
+    };
+    const po1 = await order(a, "트렁크 마크", "2026-11-17", 1);
+    const po2 = await order(b, "캐스퍼 트렁크 마크", "2026-11-24", 1);
+    // 발주일(11-30)보다 명세서 날짜(11-24)가 앞서는 줄은 짝이 아님
+    await order(b, "캐스퍼 트렁크 마크", "2026-11-30", 2);
+    const path = await storeTradeReport(owner(), { name: "a.xlsx", bytes: report([["2026-11-18", [["트렁크마크(캐스퍼)", 1, 7000]]], ["2026-11-24", [["트렁크마크(캐스퍼)", 1, 7000], ["트렁크마크(캐스퍼)", 2, 7000]]]]) });
+    const pv = await previewTradeReport(db, path, supId);
+    const row = pv.items.find((r) => r.name === "트렁크마크(캐스퍼)")!;
+    expect(row.match).toBe("same");
+    expect(row.merge.map((m) => [m.name, m.docNos])).toEqual(expect.arrayContaining([["트렁크 마크", [po1]], ["캐스퍼 트렁크 마크", [po2]]]));
+    expect(row.merge.length).toBe(2);
+    // 짝 맞은 줄은 기입력으로 보고, 짝 없는 2개 줄은 남음
+    expect(pv.days.map((d) => d.dupLines)).toEqual([1, 1]);
+
+    await expect(mergeItems(db, manager(), a, [b])).resolves.toEqual({ keep: "트렁크 마크", merged: ["캐스퍼 트렁크 마크"] });
+    const lines = await db.select({ itemId: schema.purchaseLine.stockItemId }).from(schema.purchaseLine);
+    expect(lines.every((l) => l.itemId === a)).toBe(true);
+    expect(await db.select().from(schema.stockItem).where(eq(schema.stockItem.id, b))).toEqual([]);
+    const [log] = await db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "stock.item_merge"));
+    expect(log).toMatchObject({ entityId: a });
+    const pv2 = await previewTradeReport(db, path, supId);
+    expect(pv2.items.find((r) => r.name === "트렁크마크(캐스퍼)")).toMatchObject({ match: "same", itemId: a, merge: [] });
+  });
+});
