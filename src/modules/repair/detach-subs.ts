@@ -8,7 +8,7 @@ import { partLabel } from "./body-map";
 import { partsIn } from "./damage-text";
 import { isDetachLine } from "./line-damage";
 import { sideText } from "./side-words";
-import { type Work, workOfLine } from "./works";
+import { tidyWorks, type Work, workOfLine } from "./works";
 
 type Line = { damageId: string | null; category: string; name: string; laborCode?: string | null };
 
@@ -49,13 +49,15 @@ export const detachTarget = subTarget;
 
 const workOf = (l: Line): Work | null => (isDetachLine(l) ? "detach" : workOfLine({ category: l.category, laborCode: l.laborCode ?? null, name: l.name }));
 
-export type SubInfo = { /** 세부 부위 이름들(줄 차례) */ subs: string[]; /** 세부 부위 줄에만 있는 작업(부위 통째 줄이 없는 작업) */ subOnly: Work[]; /** 세부 부위 줄에 있는 작업 모두(부위 전체에도 있는 작업 포함, 대표 2026-12-17 "부위와 세부 부위 모두 탈부착이어도 뒤에 (탈부착)") */ onSub: Work[] };
+export type SubInfo = { /** 세부 부위 이름들(줄 차례) */ subs: string[]; /** 세부 부위 줄에만 있는 작업(부위 통째 줄이 없는 작업) */ subOnly: Work[]; /** 세부 부위 줄에 있는 작업 모두(부위 전체에도 있는 작업 포함, 대표 2026-12-17 "부위와 세부 부위 모두 탈부착이어도 뒤에 (탈부착)") */ onSub: Work[];
+  /** subs 차례대로 세부 부위마다 작업(대표 2026-12-17 "(탈부착 교환 교환) 세 개면 세 개로") */ perSub: Work[][] };
 
 /** 번호(진단 줄)마다 세부 부위 이름들과 세부 부위에만 하는 작업. 세부 부위 줄이 없는 번호는 빠진다 */
 export function subsByDamage(damages: { id: string; part: string; subPart?: string | null }[], lines: Line[], carWords: readonly (string | null | undefined)[] = []): Map<string, SubInfo> {
   const out = new Map<string, SubInfo>();
   for (const d of damages) {
     const subs: string[] = [];
+    const per: Work[][] = [];
     const whole = new Set<Work>();
     const onSub = new Set<Work>();
     for (const l of lines) {
@@ -66,10 +68,12 @@ export function subsByDamage(damages: { id: string; part: string; subPart?: stri
       if (!t) whole.add(w);
       else {
         onSub.add(w);
-        if (!subs.includes(t)) subs.push(t);
+        let i = subs.indexOf(t);
+        if (i < 0) i = subs.push(t) - 1;
+        per[i] = [...(per[i] ?? []), w];
       }
     }
-    if (subs.length) out.set(d.id, { subs, subOnly: [...onSub].filter((w) => !whole.has(w)), onSub: [...onSub] });
+    if (subs.length) out.set(d.id, { subs, subOnly: [...onSub].filter((w) => !whole.has(w)), onSub: [...onSub], perSub: per.map((x) => tidyWorks(x)) });
   }
   return out;
 }
@@ -82,3 +86,6 @@ export function methodSplit(ws: Work[], info?: Pick<SubInfo, "subOnly" | "onSub"
   if (!info) return { main: ws, bit: [] };
   return { main: ws.filter((w) => !info.subOnly.includes(w)), bit: ws.filter((w) => info.onSub.includes(w)) };
 }
+
+/** 괄호 안 글: 세부 부위마다 하나, 부위 칸 차례대로('탈부착·교환·교환'). 한 세부 부위에 작업이 여럿이면 '+'로('탈부착+도장') */
+export const perSubText = (perSub: Work[][], name: (w: Work) => string) => perSub.filter((x) => x.length).map((x) => x.map(name).join("+")).join("·");

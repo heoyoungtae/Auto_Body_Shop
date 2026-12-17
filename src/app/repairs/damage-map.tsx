@@ -43,7 +43,7 @@ export const damageColor = (d: WorkD) => {
 /** 작업 조각 색(나눠 칠함). 결정이면 null */
 export const damagePie = (d: WorkD) => (decisionOf(d) ? null : pieColors(damageWorks(d), workDefsNow()));
 /** 딱지: 작업마다 제 색 글자를 '·'로 잇는다 */
-export function WorksText({ d, className = "", sub }: { d: WorkD; className?: string; /** 세부 부위 작업(subsByDamage): 있으면 수리 방법(견적) 규칙대로 '부위 작업·(세부 부위 작업)' */ sub?: Pick<SubInfo, "subOnly" | "onSub"> | null }) {
+export function WorksText({ d, className = "", sub }: { d: WorkD; className?: string; /** 세부 부위 작업(subsByDamage): 있으면 수리 방법(견적) 규칙대로 '부위 작업·(세부 부위 작업)' */ sub?: (Pick<SubInfo, "subOnly" | "onSub"> & { perSub?: Work[][] }) | null }) {
   const dec = decisionOf(d);
   if (dec) return <span className={className} style={{ color: methodColorOf(dec) }}>{methodName(dec)}</span>;
   const defs = workDefsNow();
@@ -68,7 +68,26 @@ export function WorksText({ d, className = "", sub }: { d: WorkD; className?: st
         <>
           {main.length > 0 && dot}
           <span className="text-[var(--muted)]">(</span>
-          {words(bit)}
+          {/* 세부 부위마다 하나, 부위 칸 차례대로(대표 2026-12-17 "세 개면 세 개로"). 한 세부 부위에 작업이 여럿이면 '+' */}
+          {sub?.perSub?.length
+            ? sub.perSub
+                .map((x) => x.filter((w) => ws.includes(w)))
+                .filter((x) => x.length)
+                .map((x, i) => (
+                  <span key={i}>
+                    {i > 0 && dot}
+                    {x.map((w, j) => {
+                      const def = defs.find((y) => y.key === w);
+                      return (
+                        <span key={w}>
+                          {j > 0 && <span className="text-[var(--muted)]">+</span>}
+                          <span style={{ color: def?.color }}>{def?.name ?? w}</span>
+                        </span>
+                      );
+                    })}
+                  </span>
+                ))
+            : words(bit)}
           <span className="text-[var(--muted)]">)</span>
         </>
       )}

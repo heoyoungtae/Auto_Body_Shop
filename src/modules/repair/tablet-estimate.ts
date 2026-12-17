@@ -59,7 +59,7 @@ export type TabletEstimate = {
   damages: Damage[];
   lines: { no: string; name: string; damageId: string | null }[];
   /** 번호별 세부 부위 작업(수리 방법(견적) 규칙 '부위 작업·(세부 부위 작업)', 대표 2026-12-17). 세부 부위 줄이 없는 번호는 없음 */
-  subs: Record<string, Pick<SubInfo, "subOnly" | "onSub">>;
+  subs: Record<string, Pick<SubInfo, "subOnly" | "onSub" | "perSub">>;
   reqs: { no: number; text: string }[];
 };
 
@@ -98,7 +98,7 @@ export async function tabletEstimate(db: Db, roId: string): Promise<TabletEstima
       .map(({ l }) => l)
       .map((l) => ({ no: lineNo(l.damageId ? seqOf.get(l.damageId) : null, l.subNo), name: workText(l, l.damageId ? dmgOf.get(l.damageId) : undefined, grade), damageId: l.damageId })),
     subs: Object.fromEntries(
-      [...subsByDamage(damages, lines.filter((l) => l.approved !== false), [r.model])].map(([id, x]) => [id, { subOnly: x.subOnly, onSub: x.onSub }]),
+      [...subsByDamage(damages, lines.filter((l) => l.approved !== false), [r.model])].map(([id, x]) => [id, { subOnly: x.subOnly, onSub: x.onSub, perSub: x.perSub }]),
     ),
     reqs,
   };

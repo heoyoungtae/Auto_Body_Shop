@@ -1,6 +1,6 @@
 // 손상 부위도 세부 부위 괄호(대표 2026-12-17)
 import { describe, expect, it } from "vitest";
-import { methodSplit, subTarget, subsByDamage } from "@/modules/repair/detach-subs";
+import { methodSplit, perSubText, subTarget, subsByDamage } from "@/modules/repair/detach-subs";
 import { workOfLine } from "@/modules/repair/works";
 
 const L = (damageId: string, category: string, laborCode: string, name: string) => ({ damageId, category, laborCode, name });
@@ -29,8 +29,8 @@ describe("세부 부위 읽기", () => {
         L("c", "paint", "PNT-sill", "조수석 사이드실 도장"),
       ],
     );
-    expect(m.get("a")).toEqual({ subs: ["캐치/트림/미러"], subOnly: ["detach"], onSub: ["detach"] });
-    expect(m.get("b")).toEqual({ subs: ["리어램프 양쪽"], subOnly: [], onSub: ["detach"] });
+    expect(m.get("a")).toEqual({ subs: ["캐치/트림/미러"], subOnly: ["detach"], onSub: ["detach"], perSub: [["detach"]] });
+    expect(m.get("b")).toEqual({ subs: ["리어램프 양쪽"], subOnly: [], onSub: ["detach"], perSub: [["detach"]] });
     expect(m.has("c")).toBe(false);
   });
 });
@@ -73,5 +73,23 @@ describe("ES-2612-0248·0233 (대표 2026-12-17)", () => {
     expect(workOfLine({ category: "etc", laborCode: "", name: "운전석 사이드미러,트림 탈부착" })).toBe("detach");
     expect(workOfLine({ category: "detach", laborCode: "RR-bumper", name: "앞범퍼 탈부착(교환)" })).toBe(null);
     expect(workOfLine({ category: "part", laborCode: null, name: "탈부착 클립" })).toBe("replace");
+  });
+});
+
+describe("괄호 안 세부 부위마다 하나(대표 2026-12-17 '세 개면 세 개로')", () => {
+  it("테일램프·테슬라 마크·듀얼 모터 엠블럼 → 탈부착·교환·교환", () => {
+    const m = subsByDamage(
+      [{ id: "t", part: "trunk" }],
+      [
+        L("t", "detach", "RI-taillamp", "트렁크 테일램프 탈부착"),
+        L("t", "paint", "PNT-trunk", "트렁크·테일게이트 도장"),
+        L("t", "part", "", "테슬라 모델 3 1세대 트렁크 테슬라 마크"),
+        L("t", "part", "", "테슬라 모델 3 1세대 듀얼 모터 엠블럼"),
+      ],
+      ["테슬라 모델 3 1세대"],
+    );
+    const info = m.get("t")!;
+    expect(info.subs).toEqual(["테일램프", "테슬라 마크", "듀얼 모터 엠블럼"]);
+    expect(perSubText(info.perSub, (w) => ({ detach: "탈부착", replace: "교환" })[w as string] ?? w)).toBe("탈부착·교환·교환");
   });
 });
