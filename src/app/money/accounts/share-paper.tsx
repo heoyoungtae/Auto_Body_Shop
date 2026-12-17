@@ -94,6 +94,12 @@ export function ShareButton({ kind, ids = [], fileName, title, rootId = "share-r
   const [phone, setPhone] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => setPhone(phoneShare()), []);
+  // 끝 알림은 잠깐 보이고 사라진다(잘못된 것은 남김)
+  useEffect(() => {
+    if (step.kind !== "msg" || step.bad) return;
+    const t = setTimeout(() => setStep({ kind: "idle" }), 5000);
+    return () => clearTimeout(t);
+  }, [step]);
   const root = () => document.getElementById(rootId);
   // 업체에 줌을 적지 않는 종이(견적서·정비명세서)는 묻지 않고 끝 알림만
   const done = (text: string) => setStep(kind ? { kind: "ask", text } : { kind: "msg", text });
@@ -204,28 +210,40 @@ export function ShareButton({ kind, ids = [], fileName, title, rootId = "share-r
           </div>
         </details>
       </span>
-      {step.kind === "busy" && <span className="text-sm text-[var(--muted)]">{step.text}</span>}
-      {step.kind === "pages" && (
-        <span className="inline-flex items-center gap-2 text-sm">
-          {step.i > 0 && <span className="text-[var(--muted)]">{step.i}쪽 복사함 · 붙여 넣은 뒤</span>}
-          <button type="button" onClick={() => copyPage(step.cs, step.i)} className="rounded-md border border-[var(--line-strong)] px-2 py-1">
-            {step.i === 0 ? "1쪽 복사" : `다음 쪽 복사 (${step.i + 1}/${step.cs.length})`}
-          </button>
-        </span>
+      {/* 안내 글은 단추 아래 작은 상자(대표 2026-12-17 "화면 벗어남"): 단추 옆 한 줄로 길게 밀려 화면 밖으로 나가지 않게 */}
+      {step.kind !== "idle" && (
+        <div role="status" className="absolute right-0 top-full z-30 mt-1 w-max max-w-[min(20rem,calc(100vw-1.5rem))] rounded-md border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-sm leading-snug whitespace-normal shadow-lg">
+        {step.kind === "busy" && <span className="text-[var(--muted)]">{step.text}</span>}
+        {step.kind === "pages" && (
+          <span className="flex flex-wrap items-center gap-2">
+            {step.i > 0 && <span className="text-[var(--muted)]">{step.i}쪽 복사함 · 붙여 넣은 뒤</span>}
+            <button type="button" onClick={() => copyPage(step.cs, step.i)} className="rounded-md border border-[var(--line-strong)] px-2 py-1">
+              {step.i === 0 ? "1쪽 복사" : `다음 쪽 복사 (${step.i + 1}/${step.cs.length})`}
+            </button>
+          </span>
+        )}
+        {step.kind === "ask" && (
+          <span className="flex flex-wrap items-center gap-1.5 text-[var(--warn)]">
+            <span>{step.text}</span>
+            <span className="font-semibold">· 단톡방에 보냈나요?</span>
+            <button type="button" onClick={() => answer(true)} className="rounded bg-[var(--accent)] px-2 py-0.5 text-[var(--accent-fg)]">
+              보냈음
+            </button>
+            <button type="button" onClick={() => answer(false)} className="rounded border border-[var(--line-strong)] px-2 py-0.5 text-[var(--fg)]">
+              안 보냄
+            </button>
+          </span>
+        )}
+        {step.kind === "msg" && (
+          <span className={`flex items-start gap-2 ${step.bad ? "text-[var(--danger)]" : "text-[var(--ok)]"}`}>
+            <span>{step.text}</span>
+            <button type="button" onClick={() => setStep({ kind: "idle" })} aria-label="닫기" className="text-[var(--muted)] hover:text-[var(--fg)]">
+              ✕
+            </button>
+          </span>
+        )}
+        </div>
       )}
-      {step.kind === "ask" && (
-        <span className="inline-flex flex-wrap items-center gap-1.5 rounded-md bg-[var(--warn-soft)] px-2 py-1 text-sm text-[var(--warn)]">
-          <span>{step.text}</span>
-          <span className="font-semibold">· 단톡방에 보냈나요?</span>
-          <button type="button" onClick={() => answer(true)} className="rounded bg-[var(--accent)] px-2 py-0.5 text-[var(--accent-fg)]">
-            보냈음
-          </button>
-          <button type="button" onClick={() => answer(false)} className="rounded border border-[var(--line-strong)] px-2 py-0.5 text-[var(--fg)]">
-            안 보냄
-          </button>
-        </span>
-      )}
-      {step.kind === "msg" && <span className={`text-sm ${step.bad ? "text-[var(--danger)]" : "text-[var(--ok)]"}`}>{step.text}</span>}
     </span>
   );
 }
