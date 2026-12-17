@@ -17,6 +17,7 @@ import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "..
 import { PrintButton } from "../../../reports/print-button";
 import { AutoSubmit } from "./auto-submit";
 import { BillDraftsCard } from "./bill-drafts-card";
+import { LedgerPhoneList } from "../../_ledger-phone";
 
 const won = (n: number) => n.toLocaleString("ko-KR");
 const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
@@ -102,7 +103,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
             </form>
           </span>
         </PageTitle>
-        <LiveForm className="mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
+        <LiveForm className="ledger-bar mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
           {q.customerId && <input type="hidden" name="c" value={q.customerId} />}
           {!asc && <input type="hidden" name="sort" value="desc" />}
           {!dasc && <input type="hidden" name="dsort" value="desc" />}
@@ -114,7 +115,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
               </Link>
             ))}
           </span>
-          <span className="flex !flex-none items-center">
+          <span className="ledger-view flex !flex-none items-center">
             <MiniSelect help="ledger.view" name="view" defaultValue={q.view} options={opts(LEDGER_VIEWS)} />
           </span>
           {(q.view === "cars" || q.view === "bills") && (
@@ -123,7 +124,7 @@ export default async function ArLedgerPage({ searchParams }: { searchParams: Pro
             </span>
           )}
           {/* 조회 단추 없이 바꾸면 바로(대표 2026-12-09) */}
-          <span className="!min-w-72 !flex-1 !flex-nowrap items-center">
+          <span className="ledger-q !min-w-72 !flex-1 !flex-nowrap items-center">
             <TextField help="ledger.q" name="q" defaultValue={q.q} clearable />
           </span>
         </LiveForm>
@@ -173,7 +174,18 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
     <div className="space-y-4">
       {r.blocks.map((b) => (
         <Card key={b.customerId} title={all ? b.name : "원장"} help={{ kind: "panel", id: "ledger.block" }} actions={<span className="text-xs text-[var(--muted)]">{b.bizNo ?? ""}</span>}>
-          <div className="overflow-x-auto">
+          {/* 휴대폰은 두 줄 카드, 640px 이상·인쇄는 표(대표 2026-12-17 "화면 정리정돈") */}
+          <LedgerPhoneList
+            sort={
+              <Link href={sortHref} scroll={false} title="누르면 차례를 뒤집습니다">
+                날짜 {asc ? "▲" : "▼"}
+              </Link>
+            }
+            rows={(asc ? b.entries : [...b.entries].reverse()).map((e) => ({ on: e.on, kind: KIND_LABEL[e.kind], no: e.no, href: e.href, memo: e.memo, amount: e.sale - e.pay, balance: e.kind === "bill" ? null : e.balance, dim: e.kind === "bill" }))}
+            amountHead="합계"
+            total={{ label: ledgerCarText(b) || "기간 합계", amount: b.sale, minus: ["입금", b.pay], balance: b.balance }}
+          />
+          <div className="overflow-x-auto max-sm:hidden print:block">
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-[var(--muted)]">
                 <tr>

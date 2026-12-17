@@ -2,6 +2,7 @@
 // 제목 오른쪽 매입처 고르기, 그 아래 한 줄 조건(기간·보기·상태·찾기) → 조회. 인쇄하면 조건과 표만(A4 세로). 엑셀도 같은 칸.
 // 한 업체를 고르면 이 화면이 그 업체 화면이다(대표 2026-12-04 "두 화면을 하나로"): 머리에 결제 조건·잔액, 조회 줄 아래 '지급 결의할 것'.
 import Link from "@/app/_link";
+import { LedgerPhoneList } from "../../_ledger-phone";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { supplierLedger } from "@/modules/money/payable";
@@ -98,7 +99,7 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
             </form>
           </span>
         </PageTitle>
-        <LiveForm className="mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
+        <LiveForm className="ledger-bar mb-3 flex flex-wrap items-end gap-2 rounded-lg [&_.fld-label]:whitespace-nowrap !gap-2 border border-[var(--line)] bg-[var(--surface)] p-2.5">
           {q.supplierId && <input type="hidden" name="s" value={q.supplierId} />}
           <DateRangeField help="ledger.range" fromName="from" toName="to" from={q.from} to={q.to} />
           <span className="flex !flex-none items-center gap-0.5 text-sm">
@@ -108,7 +109,7 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
               </Link>
             ))}
           </span>
-          <span className="flex !flex-none items-center">
+          <span className="ledger-view flex !flex-none items-center">
             <MiniSelect help="ap.view" name="view" defaultValue={q.view} options={opts(AP_VIEWS)} />
           </span>
           {q.view !== "ledger" && (
@@ -117,7 +118,7 @@ export default async function ApLedgerPage({ searchParams }: { searchParams: Pro
             </span>
           )}
           {/* 조회 단추 없이 바꾸면 바로(대표 2026-12-09) */}
-          <span className="!min-w-72 !flex-1 !flex-nowrap items-center">
+          <span className="ledger-q !min-w-72 !flex-1 !flex-nowrap items-center">
             <TextField help="ap.q" name="q" defaultValue={q.q} clearable />
           </span>
         </LiveForm>
@@ -167,7 +168,13 @@ function LedgerTables({ r, all }: { r: R; all: boolean }) {
     <div className="space-y-4">
       {r.blocks.map((b) => (
         <Card key={b.supplierId} title={all ? b.name : "원장"} help={{ kind: "panel", id: "ap.block" }} actions={<span className="text-xs text-[var(--muted)]">{b.bizNo ?? ""}</span>}>
-          <div className="overflow-x-auto">
+          {/* 휴대폰은 두 줄 카드, 640px 이상·인쇄는 표(매출처 원장과 같은 틀) */}
+          <LedgerPhoneList
+            rows={b.entries.map((e) => ({ on: e.on, kind: AP_ENTRY_LABEL[e.kind], no: e.no, href: e.href, memo: e.memo, amount: e.buy - e.pay, balance: e.balance }))}
+            amountHead="매입"
+            total={{ label: "기간 합계", amount: b.buy, minus: ["지급", b.pay], balance: b.balance }}
+          />
+          <div className="overflow-x-auto max-sm:hidden print:block">
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-[var(--muted)]">
                 <tr>
