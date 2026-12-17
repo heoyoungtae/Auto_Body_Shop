@@ -284,7 +284,7 @@ describe("파츠×작업 공정", () => {
     expect(fixed.stat).toBeNull();
     expect(fixed.statFixed).toBe(true);
     const ns = await db.select().from(notification);
-    expect(ns.some((n) => n.title.includes("견적에 탈부착이 빠졌습니다"))).toBe(true);
+    expect(ns.some((n) => n.title.includes("견적에 탈착이 빠졌습니다"))).toBe(true);
   });
 
   it("최종 검사(대표 2026-12-11): 작업이 끝나면 검사 대기, 고른 검사자로 한 번에 합격 · 칸이 남았으면 맡겨 두었다가 끝날 때 합격", async () => {
