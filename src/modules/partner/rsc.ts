@@ -13,8 +13,8 @@ import { DEFAULT_ALIASES, fixWords, type WordAlias } from "@/modules/repair/sub-
 /** 관제 파츠 이름 → 우리 표준 이름(대표 2026-12-17 "관제든 상품화 앱이든 가니쉬/가니시, 휀더/펜더 뭘 써도 우린 표준명으로 이해하고 표준명으로 쓴다").
  *  바꾸는 낱말 = 설정 › 차 부위 '다른 말 → 표준 말' 낱말 표 */
 export const rscPartName = (name: string, words: WordAlias[] = DEFAULT_ALIASES.words) => fixWords(name.trim(), words);
-/** 관제 작업 이름 → 우리 표준 이름(대표 2026-12-17 '탈거' → '탈거'). 표에 줄이 없어도 탈거로 읽는다(공정 맞춤이 이 이름에 걸림) */
-export const rscTaskName = (name: string, words: WordAlias[] = DEFAULT_ALIASES.words) => fixWords(name.trim(), words).replace(/^탈착$/, "탈거");
+/** 관제 작업 이름 → 우리 표준 이름(대표 2026-12-17 공정 '탈착' → '탈거'). 낱말 표('탈착 = 탈부착', 견적 줄용)보다 먼저 바꾼다(공정 맞춤이 이 이름에 걸림) */
+export const rscTaskName = (name: string, words: WordAlias[] = DEFAULT_ALIASES.words) => fixWords(name.trim().replace(/^탈착$/, "탈거"), words);
 
 export const RSC_DEFAULT_URL = RSC_URL_DEFAULT;
 export const RSC_DEFAULT_VENDOR = 228;

@@ -21,11 +21,14 @@ UPDATE "app_config"
 SET "data" = replace("data"::text, '"탈착"', '"탈거"')::jsonb
 WHERE ("key" LIKE 'work.%' OR "key" LIKE 'techbay%') AND "data"::text LIKE '%"탈착"%';
 --> statement-breakpoint
--- 저장된 '다른 말 → 표준 말' 낱말 표에 '탈착 = 탈거'를 더한다(없을 때만)
+-- 저장된 '다른 말 → 표준 말' 낱말 표에 '탈착 = 탈부착'(견적 줄: 떼었다 다시 닮)을 더한다(없을 때만)
 UPDATE "app_config"
-SET "data" = jsonb_set("data", '{words}', COALESCE("data"->'words', '[]'::jsonb) || '[{"from":"탈착","to":"탈거"}]'::jsonb)
+SET "data" = jsonb_set("data", '{words}', COALESCE("data"->'words', '[]'::jsonb) || '[{"from":"탈착","to":"탈부착"}]'::jsonb)
 WHERE "key" = 'body.aliases' AND jsonb_typeof("data"->'words') = 'array'
   AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements("data"->'words') w WHERE w->>'from' = '탈착');
 --> statement-breakpoint
 -- 사내 표준서 본문·제목
 UPDATE "std_section" SET "title" = replace(replace(replace(replace(replace(replace(replace("title", '탈착', '탈거'), '탈거을', '탈거를'), '탈거은', '탈거는'), '탈거과', '탈거와'), '탈거이 ', '탈거가 '), '탈거으로', '탈거로'), '탈거이면', '탈거면'), "body" = replace(replace(replace(replace(replace(replace(replace("body", '탈착', '탈거'), '탈거을', '탈거를'), '탈거은', '탈거는'), '탈거과', '탈거와'), '탈거이 ', '탈거가 '), '탈거으로', '탈거로'), '탈거이면', '탈거면') WHERE "title" LIKE '%탈착%' OR "body" LIKE '%탈착%';
+--> statement-breakpoint
+-- 공임 표의 떼었다 다시 다는 항목은 탈부착(견적 뜻)
+UPDATE "std_section" SET "body" = replace("body", '| RR-01 | 탈거(범퍼·도어 트림 등) |', '| RR-01 | 탈부착(범퍼·도어 트림 등) |') WHERE "body" LIKE '%RR-01 | 탈거(%';
