@@ -13,7 +13,7 @@ const PERIODS = [
   { days: 30, label: "30일" },
   { days: KEEP_DAYS, label: `${KEEP_DAYS}일` },
 ];
-const TONE: Record<string, "danger" | "warn" | "neutral" | "accent"> = { app: "danger", browser: "warn", server: "danger", db: "danger", caddy: "warn", system: "danger" };
+const TONE: Record<string, "danger" | "warn" | "neutral" | "accent"> = { app: "danger", browser: "warn", net: "neutral", server: "danger", db: "danger", caddy: "warn", system: "danger" };
 
 /** 설정 › 서버 › 오류 기록(대표 요청 2026-11-20): 앱·서버에서 난 오류를 묶어 보고, 오류 번호로 찾는다 */
 export default async function ServerErrorsPage({ searchParams }: { searchParams: Promise<{ days?: string; kind?: string; q?: string; fp?: string }> }) {
