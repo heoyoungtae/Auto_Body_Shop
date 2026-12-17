@@ -391,7 +391,7 @@ export default async function StockItemPage({ params, searchParams }: { params: 
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="intent" value="stop" />
                 <div className="md:col-span-2">
-                  <RadioRow help="st.stopReason" name="stopReason" required options={Object.entries(STOP_REASONS).map(([value, label]) => ({ value, label }))} />
+                  <RadioRow help="st.stopReason" name="stopReason" required options={Object.entries(STOP_REASONS).filter(([value]) => value !== "merged").map(([value, label]) => ({ value, label }))} />
                 </div>
                 <SelectField help="st.replacedById" name="replacedById" placeholder="없음" options={reps.map((x) => ({ value: x.id, label: `${x.name}${x.spec ? ` ${x.spec}` : ""}` }))} />
                 <TextField help="st.stopNote" name="stopNote" />

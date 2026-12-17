@@ -181,7 +181,7 @@ export async function stopItem(db: Db, actor: Actor, id: string, input: StopInpu
   if (!can(actor, "stock.manage")) throw new StockError("재고 품목은 공장장·대표가 정합니다");
   const i = await itemRow(db, id);
   if (!i.active) throw new StockError("이미 사용 중지한 품목입니다");
-  if (!isStopReason(input.reason)) throw new StockError("중지 사유를 골라 주세요");
+  if (!isStopReason(input.reason) || input.reason === "merged") throw new StockError("중지 사유를 골라 주세요");
   if (input.reason === "other" && !clean(input.note)) throw new StockError("기타 사유를 적어 주세요");
   const rep = input.replacedById || null;
   if (input.reason === "replaced" && !rep) throw new StockError("바꿀 대체 품목을 골라 주세요");

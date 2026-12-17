@@ -12,7 +12,7 @@ import { SubmitButton } from "../../_submit";
 import { Badge, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { QuoteFile } from "../../stock/import/quote-file";
 import { SupplierPicker } from "../../stock/supplier-picker";
-import { commitTradeAction, readTradeAction } from "./actions";
+import { commitTradeAction, mergeTradeItemsAction, readTradeAction } from "./actions";
 import { TradeLive } from "./trade-live";
 
 const won = (n: number) => n.toLocaleString("ko-KR");
@@ -63,6 +63,7 @@ export default async function TradeReportPage({
     }),
     { supply: 0, vat: 0, total: 0 },
   );
+  const mergeRows = pv?.items.filter((r) => r.merge.length > 1) ?? [];
   const allSupply = pv?.days.reduce((a, d) => a + d.supply, 0) ?? 0;
   return (
     <>
@@ -84,7 +85,38 @@ export default async function TradeReportPage({
           </AssistForm>
         </Card>
       ) : (
-        <AssistForm id="trade-report-commit" action={commitTradeAction} className="space-y-4" guard={false}>
+        <div className="space-y-4">
+          {mergeRows.length > 0 && (
+            <Card title={`겹친 품목 ${mergeRows.length}건`} help={{ kind: "panel", id: "purchase.tradeMerge" }}>
+              <ul className="space-y-2 text-sm">
+                {mergeRows.map((r) => (
+                  <li key={r.key}>
+                    <form action={mergeTradeItemsAction} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-confirm={`'${r.name}'과 짝이 맞은 품목 ${r.merge.length}개를 고른 품목 하나로 합칠까요?\n발주·견적·재고 기록은 남길 품목으로 옮기고, 나머지 품목은 사용 중지('같은 품목으로 합침')합니다.`}>
+                      <input type="hidden" name="path" value={q.f} />
+                      <input type="hidden" name="supplierId" value={pv.supplier?.id ?? ""} />
+                      <span>
+                        업체 품명 <b>{r.name}</b> =
+                      </span>
+                      {r.merge.map((m, j) => (
+                        <label key={m.id} className="inline-flex items-center gap-1">
+                          <input type="hidden" name="ids" value={m.id} />
+                          <input type="radio" data-assist="group" name="keep" value={m.id} defaultChecked={j === 0} className="size-4 accent-[var(--accent)]" />
+                          <Link href={`/stock/${m.id}`} className="text-[var(--accent)]">
+                            {m.name}
+                          </Link>
+                          <span className="text-xs text-[var(--muted)]">{m.docNos.join(", ")}</span>
+                        </label>
+                      ))}
+                      <button type="submit" className="inline-flex h-8 items-center rounded-md border border-[var(--accent)] px-3 text-sm font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]">
+                        고른 품목으로 합치기
+                      </button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          <AssistForm id="trade-report-commit" action={commitTradeAction} className="space-y-4" guard={false}>
           <input type="hidden" name="path" value={q.f} />
           {(pv.issues.length > 0 || pv.freeLines.length > 0) && (
             <Card title={`확인할 것 ${pv.issues.length + (pv.freeLines.length ? 1 : 0)}건`} help={{ kind: "panel", id: "purchase.tradeIssues" }}>
@@ -327,7 +359,8 @@ export default async function TradeReportPage({
               다른 파일 올리기
             </Link>
           </div>
-        </AssistForm>
+          </AssistForm>
+        </div>
       )}
     </>
   );

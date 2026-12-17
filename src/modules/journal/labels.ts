@@ -429,6 +429,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "stock.fit_remove": "부품 맞는 차종 빼기",
   "stock.item_stop": "재고 품목 사용 중지",
   "stock.item_wind_down": "재고 품목 소진 후 중지",
+  "stock.item_merge": "겹친 재고 품목 합침",
   "stock.item_resume": "재고 품목 다시 씀",
   "stock.doc_add": "품목 성적서·인증서 올림",
   "stock.doc_retire": "품목 문서 뺌",
