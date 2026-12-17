@@ -4,8 +4,8 @@ import { PART_TASKS, type AheadCfg } from "@/modules/repair/parts-task";
 import { processLabel } from "@/modules/repair/work-rules";
 import { SelectField } from "../../_input";
 
-const ROWS = PART_TASKS.slice(1); // 탈착은 앞 공정이 없어 줄을 두지 않음
-const COLS = PART_TASKS.slice(0, -1); // 부착 뒤에 오는 공정은 없음
+const ROWS = PART_TASKS.slice(1); // 탈거는 앞 공정이 없어 줄을 두지 않음
+const COLS = PART_TASKS.slice(0, -1); // 장착 뒤에 오는 공정은 없음
 
 export function AheadFields({ ahead }: { ahead: AheadCfg }) {
   return (

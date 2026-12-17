@@ -82,7 +82,7 @@ export async function pairOnceAction(form: FormData) {
   } catch (e) {
     redirect(errorUrl(BACK, userMessage(e)));
   }
-  redirect(noticeUrl(BACK, on ? "좌우 램프 탈부착은 한쪽이든 양쪽이든 한 줄·한 값으로 넣습니다" : "좌우 램프 탈부착을 쪽마다 한 줄씩 넣습니다"));
+  redirect(noticeUrl(BACK, on ? "좌우 램프 탈착은 한쪽이든 양쪽이든 한 줄·한 값으로 넣습니다" : "좌우 램프 탈착을 쪽마다 한 줄씩 넣습니다"));
 }
 
 /** 직원이 요청한 규칙 받아들이기·물리기(대표, 2026-12-07) */

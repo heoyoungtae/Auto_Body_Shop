@@ -21,6 +21,7 @@ import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { saveItemAction, stockAction } from "../actions";
 import { ItemFields } from "../_form";
+import { loadAliases } from "@/modules/repair/sub-names";
 import { DocFileInput } from "../doc-file-input";
 import { josa } from "@/modules/platform/josa";
 
@@ -369,7 +370,7 @@ export default async function StockItemPage({ params, searchParams }: { params: 
           <Card title="품목 고치기" help={{ kind: "panel", id: "stock.item" }}>
             <AssistForm id={`stock-edit-${id}`} action={saveItemAction} fresh={await freshFor(db, "stock.item", id)} className="grid gap-3 md:grid-cols-2">
               <input type="hidden" name="id" value={id} />
-              <ItemFields track={tp} i={i} suppliers={sups} chemicals={chems} canAddSupplier={can(user, "supplier.manage")} canAddChemical={can(user, "safety.manage")} />
+              <ItemFields aliases={await loadAliases(db)} track={tp} i={i} suppliers={sups} chemicals={chems} canAddSupplier={can(user, "supplier.manage")} canAddChemical={can(user, "safety.manage")} />
               <div className="md:col-span-2">
                 <SubmitButton>저장</SubmitButton>
               </div>

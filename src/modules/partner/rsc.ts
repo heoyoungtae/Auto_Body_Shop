@@ -8,6 +8,13 @@
 // 쓰기(잡기·완료 등)는 하지 않는다. 한 번에 하나씩, 차 수만큼만 부른다.
 
 import { fillPath, keyOfPath, noteCall, pathsOf, RSC_URL_DEFAULT, type RscPathKey } from "./endpoints";
+import { DEFAULT_ALIASES, fixWords, type WordAlias } from "@/modules/repair/sub-alias";
+
+/** 관제 파츠 이름 → 우리 표준 이름(대표 2026-12-17 "관제든 상품화 앱이든 가니쉬/가니시, 휀더/펜더 뭘 써도 우린 표준명으로 이해하고 표준명으로 쓴다").
+ *  바꾸는 낱말 = 설정 › 차 부위 '다른 말 → 표준 말' 낱말 표 */
+export const rscPartName = (name: string, words: WordAlias[] = DEFAULT_ALIASES.words) => fixWords(name.trim(), words);
+/** 관제 작업 이름 → 우리 표준 이름(대표 2026-12-17 공정 '탈착' → '탈거', '부착' → '장착'). 낱말 표('탈착 = 탈착', 견적 줄용)보다 먼저 바꾼다(공정 맞춤이 이 이름에 걸림) */
+export const rscTaskName = (name: string, words: WordAlias[] = DEFAULT_ALIASES.words) => fixWords(name.trim().replace(/^탈착$/, "탈거").replace(/^부착$/, "장착"), words);
 
 export const RSC_DEFAULT_URL = RSC_URL_DEFAULT;
 export const RSC_DEFAULT_VENDOR = 228;
@@ -99,13 +106,13 @@ const o = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
 /** 관제 차량 상세 → 파츠 × 작업(꺼진 파츠는 뺌, 작업은 공정 차례대로) */
-export function rscCarOf(v: unknown, group = ""): RscCar {
+export function rscCarOf(v: unknown, group = "", words: WordAlias[] = DEFAULT_ALIASES.words): RscCar {
   const x = o(v);
   const parts = (Array.isArray(x.parts) ? x.parts : [])
     .map(o)
     .filter((p) => p.is_active !== false)
     .map((p) => ({
-      name: s(o(p.part_type).name) || "파츠",
+      name: rscPartName(s(o(p.part_type).name), words) || "파츠",
       location: s(o(p.location).name) || null,
       status: s(p.status),
       items: Array.isArray(p.order_item_ids) ? p.order_item_ids.map(s) : undefined,
@@ -114,7 +121,7 @@ export function rscCarOf(v: unknown, group = ""): RscCar {
         .map((t) => {
           const st = s(t.status);
           return {
-            name: s(o(t.task_type).name) || "작업",
+            name: rscTaskName(s(o(t.task_type).name), words) || "작업",
             order: Number(o(t.task_type).order_priority ?? 99),
             status: st,
             done: st === "완료" || !!t.completed_at,
@@ -201,7 +208,7 @@ export function rscDetailShape(v: unknown): { stop: string[]; warn: string[] } {
 }
 
 /** 관제 차량 상세 → 작업(시각)·작업 기록(누가 시작·완료)·이동 로그. 꺼진(출고된) 파츠도 넣는다 */
-export function rscDetailOf(v: unknown): RscDetail {
+export function rscDetailOf(v: unknown, words: WordAlias[] = DEFAULT_ALIASES.words): RscDetail {
   const x = o(v);
   const tasks: RscDetailTask[] = [];
   for (const p of (Array.isArray(x.parts) ? x.parts : []).map(o))
@@ -209,8 +216,8 @@ export function rscDetailOf(v: unknown): RscDetail {
       tasks.push({
         id: Number(t.id),
         partId: Number(p.id),
-        partName: s(o(p.part_type).name) || "파츠",
-        name: s(o(t.task_type).name) || "작업",
+        partName: rscPartName(s(o(p.part_type).name), words) || "파츠",
+        name: rscTaskName(s(o(t.task_type).name), words) || "작업",
         status: s(t.status),
         taskTypeId: Number.isFinite(Number(o(t.task_type).id)) && o(t.task_type).id != null ? Number(o(t.task_type).id) : null,
         partLocationId: o(p.location).id != null && Number.isFinite(Number(o(p.location).id)) ? Number(o(p.location).id) : null,
@@ -223,7 +230,7 @@ export function rscDetailOf(v: unknown): RscDetail {
     const at = rscTime(e.recorded_at);
     if (!at) return [];
     const by = s(e.recorded_by);
-    return [{ id: Number(e.id), taskId: Number(e.assigned_task_id), task: s(e.task_name), event: s(e.event_type), worker: s(e.effective_worker_display_name) || (by.startsWith("auto:") ? null : by || null), auto: by.startsWith("auto:"), at }];
+    return [{ id: Number(e.id), taskId: Number(e.assigned_task_id), task: rscTaskName(s(e.task_name), words), event: s(e.event_type), worker: s(e.effective_worker_display_name) || (by.startsWith("auto:") ? null : by || null), auto: by.startsWith("auto:"), at }];
   });
   const moves: RscMove[] = (Array.isArray(x.movement_events) ? x.movement_events : []).map(o).flatMap((m) => {
     const at = rscTime(m.recorded_at);
@@ -262,7 +269,7 @@ export function rscRemaining(c: RscCar) {
     .filter((p) => p.tasks.length > 0);
 }
 
-/** 한 줄 글: "앞범퍼(샌딩룸#12-1) ▶샌딩 · 조색/도장 · 부착" — ▶ 는 지금 하는 작업 */
+/** 한 줄 글: "앞범퍼(샌딩룸#12-1) ▶샌딩 · 조색/도장 · 장착" — ▶ 는 지금 하는 작업 */
 export function rscRemainText(p: RscPart, withLocation = true) {
   const tasks = p.tasks
     .map(
@@ -290,6 +297,8 @@ export type RscDeps = {
    * blocked = 멈춘 까닭(없으면 null), failed = 틀렸다는 답을 받음, ok = 로그인 성공
    */
   gate?: { blocked: () => Promise<string | null>; failed: (msg: string) => Promise<void>; ok: () => Promise<void> };
+  /** 관제 파츠 이름을 표준 이름으로 바꿀 낱말 표(설정 › 차 부위). 없으면 처음 값 */
+  words?: WordAlias[];
 };
 
 /** 관제 '내 정보'에서 읽은 권한(edit = 작업 보드 고치기, 기기별) */
@@ -427,10 +436,11 @@ export function createRsc(deps: RscDeps) {
             `${at("vehicle", { id: Number(v.id) })}?${q({ include_inactive: "true" })}`,
           ),
           "in_progress",
+          deps.words,
         ),
       );
     for (const v of await list("awaiting_completion"))
-      cars.push(rscCarOf(v, "awaiting_completion"));
+      cars.push(rscCarOf(v, "awaiting_completion", deps.words));
     return cars;
   }
 
@@ -446,6 +456,7 @@ export function createRsc(deps: RscDeps) {
             `${at("vehicle", { id: Number(v.id) })}?${q({ include_inactive: "true" })}`,
           ),
           "in_progress",
+          deps.words,
         ),
       );
     }
@@ -478,7 +489,7 @@ export function createRsc(deps: RscDeps) {
     const v = await get(`${at("vehicle", { id })}?${q({ include_inactive: "true" })}`);
     const sh = rscDetailShape(v);
     if (sh.stop.length) throw new RscShapeError(`관제 차 상세 모양이 바뀌었습니다(${sh.stop.join(", ")} 없음)`);
-    const d = rscDetailOf(v);
+    const d = rscDetailOf(v, deps.words);
     return sh.warn.length ? { ...d, shapeWarn: sh.warn } : d;
   }
 

@@ -1,5 +1,5 @@
 // 수리 사진 기록(대표 2026-12-09 "진행", 수리 업무 › 수리 사진 기록): 수리 건 × 부위마다 입고·진단·작업·출고 검사 사진을 한곳에 모은다.
-// 작업 사진은 찍은 시각(photo_meta)을 공정 칸 시작~끝(테크베이 차는 관제 값)에 맞춰 진단·탈착…출고 검사로 나누고(photo-stage.ts),
+// 작업 사진은 찍은 시각(photo_meta)을 공정 칸 시작~끝(테크베이 차는 관제 값)에 맞춰 진단·탈거…출고 검사로 나누고(photo-stage.ts),
 // 관제 이동 기록으로 찍은 자리를 붙인다. 직원이 고친 공정이 있으면 그것이 먼저. 읽기만 하고, 고치기는 setPhotoStage 하나.
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -149,7 +149,7 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
     const info = new Map(steps.filter((s) => s.rscTaskId != null).map((s) => [s.id, taskWhere(logs, s.rscTaskId!)]));
     const spans: StepSpan[] = steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, auto: s.auto, pid: info.get(s.id)?.pid ?? null }));
     const trust = trustSpans(spans, o.burst);
-    // 부착까지 모든 작업 칸이 끝났나(시작 안 한 칸도 따짐, 재작업 칸은 빼고)
+    // 장착까지 모든 작업 칸이 끝났나(시작 안 한 칸도 따짐, 재작업 칸은 빼고)
     const so: StageOpts = { before: o.before, allDone: steps.filter((s) => s.process !== "rework").every((s) => s.endedAt) };
     // 이 차의 출고 검사자: 작업이 다 끝난 뒤 이 사람이 올린 사진만 출고 검사(대표 2026-12-13)
     const inspectors = new Set(insp.filter((i) => i.roId === r.id && i.inspector).map((i) => i.inspector!));

@@ -41,7 +41,7 @@ describe("항목 구분 기준", () => {
     await saveCodeCats(db, owner(), { "RI-bumper": "bumper", "SHT-door": "sheet" }, { "RI-bumper": "범퍼" }, at(1));
     expect((await loadBasis(db)).codeCats).toEqual({ "RI-bumper": "bumper" });
     expect((await laborCatalog(db)).find((d) => d.code === "RI-bumper")?.cat).toBe("bumper");
-    expect((await basisHistory(db))[0].what).toContain("범퍼 탈부착→범퍼 오버홀");
+    expect((await basisHistory(db))[0].what).toContain("범퍼 탈착→범퍼 오버홀");
     await resetBasis(db, owner(), "cats", at(2));
     expect((await loadBasis(db)).codeCats).toEqual({});
   });

@@ -37,7 +37,7 @@ const DETAIL = {
       status: "샌딩 진행 중",
       is_active: true,
       assigned_tasks: [
-        task(1, "부착", 6, "대기"),
+        task(1, "장착", 6, "대기"),
         task(2, "탈착", 1, "완료"),
         task(3, "샌딩", 4, "진행중", "코튼"),
         task(4, "조색/도장", 5, "대기"),
@@ -48,7 +48,7 @@ const DETAIL = {
       location: { name: "A구역" },
       status: "완료",
       is_active: true,
-      assigned_tasks: [task(5, "탈착", 1, "완료"), task(6, "부착", 6, "완료")],
+      assigned_tasks: [task(5, "탈착", 1, "완료"), task(6, "장착", 6, "완료")],
     },
     {
       part_type: { name: "뒷범퍼" },
@@ -68,7 +68,7 @@ describe("관제 파츠 × 작업 → 남은 작업", () => {
     const left = rscRemaining(c);
     expect(left.map((p) => p.name)).toEqual(["차체"]);
     expect(rscRemainText(left[0])).toBe(
-      "차체(샌딩룸#12-1) ▶샌딩(코튼) · 조색/도장 · 부착",
+      "차체(샌딩룸#12-1) ▶샌딩(코튼) · 조색/도장 · 장착",
     );
   });
 });
@@ -133,7 +133,7 @@ describe("입고 차량 현황표 합치기", () => {
       ["33보6677", "rsc"],
     ]);
     expect(rows[0].remain).toEqual([
-      "차체(샌딩룸#12-1) ▶샌딩(코튼) · 조색/도장 · 부착",
+      "차체(샌딩룸#12-1) ▶샌딩(코튼) · 조색/도장 · 장착",
     ]);
     expect(rows[1].note).toBe("관제: 상품화 완료");
     expect(rows[2].remain).toEqual(["▶판금(김) · 도장"]);

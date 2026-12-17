@@ -1,4 +1,4 @@
-// 차 그림에 구역이 없는 작은 탈부착 부품(가니쉬·도어캐치·몰딩 …)을 종류별로 그린 그림(대표 2026-12-07).
+// 차 그림에 구역이 없는 작은 탈착 부품(가니쉬·도어캐치·몰딩 …)을 종류별로 그린 그림(대표 2026-12-07).
 // 차종마다 모양이 달라 정확한 도면은 아니고, 무엇을 떼어 냈는지 알아보게 하는 그림이다.
 
 type Art = { vb: string; body: string[]; line?: string[] };
@@ -15,7 +15,7 @@ const ARTS: Record<string, Art> = {
   wheel: { vb: "0 0 64 64", body: ["M32,4 a28,28 0 1,0 0.01,0 Z"], line: ["M32,14 a18,18 0 1,0 0.01,0 Z", "M32,26 a6,6 0 1,0 0.01,0 Z", "M32,14 L32,26 M49,26 L38,30 M43,47 L36,37 M21,47 L28,37 M15,26 L26,30"] },
 };
 /** 관제 파츠 이름으로 짐작(견적 줄에 낱말이 없을 때) */
-const BY_RSC: Record<string, string> = { 가니쉬: "garnish", 도어캐치: "catch", 사이드미러: "mirror" };
+const BY_RSC: Record<string, string> = { 가니시: "garnish", 도어캐치: "catch", 사이드미러: "mirror" };
 export const smallArtKind = (kind: string | null, rscPart: string) => (kind && ARTS[kind] ? kind : (BY_RSC[rscPart] ?? null));
 
 export function SmallPartArt({ kind, color, width = 150 }: { kind: string; color: string; width?: number }) {

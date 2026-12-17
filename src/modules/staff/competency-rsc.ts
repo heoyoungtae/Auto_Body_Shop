@@ -48,7 +48,7 @@ export async function rscSkillStats(db: Db, now = new Date(), daysIn?: number) {
   return { from, to: now, stats: out };
 }
 
-/** 평가 근거 문장. 예: "관제 기록 11/6~12/5 탈착 18건·부착 15건, 재작업 0" */
+/** 평가 근거 문장. 예: "관제 기록 11/6~12/5 탈거 18건·장착 15건, 재작업 0" */
 export function rscNote(s: RscSkillStat, from: Date, to: Date) {
   const md = (d: Date) => seoulDate(d).slice(5).replace("-", "/").replace(/^0/, "").replace("/0", "/");
   const tasks = Object.entries(s.tasks)

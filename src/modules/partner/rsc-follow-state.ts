@@ -8,12 +8,12 @@ const KEY = "techbay-rsc";
 
 /** 관제 작업 이름 → 우리 공정(빈 목록 = 기다림만 기록). 처음 값은 대표와 정한 대응(2026-12-05) */
 export const FOLLOW_MAP_DEFAULT: Record<string, string[]> = {
-  탈착: ["detach"],
+  탈거: ["detach"],
   부품: [],
   판금: ["sheet"],
   샌딩: ["putty"],
   "조색/도장": ["color", "mask", "paint", "dry"],
-  부착: ["assemble"],
+  장착: ["assemble"],
 };
 
 export type FollowOpts = {

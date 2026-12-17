@@ -312,8 +312,8 @@ export async function rebaseWorkOrder(
             (x.part ?? null) === (s.part ?? null) &&
             !x.endedAt,
         ) ??
-        // 이미 떼어 놓은 파츠(탈착 끝·부착 전)에 더해진 줄은 탈착을 또 하지 않는다(대표 2026-12-16 252오7071 앞범퍼 상부 교환):
-        // 끝난 탈착 칸에 줄만 붙인다. 새 탈착 칸을 만들면 숨은 '시작 전 탈착'이 샌딩을 막았다
+        // 이미 떼어 놓은 파츠(탈거 끝·장착 전)에 더해진 줄은 탈거를 또 하지 않는다(대표 2026-12-16 252오7071 앞범퍼 상부 교환):
+        // 끝난 탈거 칸에 줄만 붙인다. 새 탈거 칸을 만들면 숨은 '시작 전 탈거'이 샌딩을 막았다
         (s.process === "detach" && s.part ? partStillOff(left, s.part) : undefined);
       if (same)
         await db
@@ -2329,8 +2329,8 @@ export async function reopenCells(
 }
 
 /**
- * '관제만' 칸 확인(공장장, 대표 2026-12-07): 견적에 탈부착이 없는데 관제가 붙인 파츠 탈착·부착이 실제로 한 일이면 on=true.
- * 평가에 다시 넣고, 견적에 탈부착이 빠졌다고 견적 담당에게 알린다. on=false 는 다시 '관제만'으로. 바꾼 칸
+ * '관제만' 칸 확인(공장장, 대표 2026-12-07): 견적에 탈착이 없는데 관제가 붙인 파츠 탈거·장착이 실제로 한 일이면 on=true.
+ * 평가에 다시 넣고, 견적에 탈착이 빠졌다고 견적 담당에게 알린다. on=false 는 다시 '관제만'으로. 바꾼 칸
  */
 export async function fixDetachCells(
   db: Db,
@@ -2358,7 +2358,7 @@ export async function fixDetachCells(
     await notifyRole(
       db,
       "advisor",
-      `견적에 탈부착이 빠졌습니다: ${r?.docNo ?? w.docNo} ${[...new Set(pick.map((c) => c.part))].join("·")} — 실제로 떼어 작업했습니다. 변경 견적에 탈부착을 더할지 보세요`,
+      `견적에 탈착이 빠졌습니다: ${r?.docNo ?? w.docNo} ${[...new Set(pick.map((c) => c.part))].join("·")} — 실제로 떼어 작업했습니다. 변경 견적에 탈착을 더할지 보세요`,
       `fix-detach-${w.docNo}-${[...new Set(pick.map((c) => c.part))].join("-")}`,
       `/repairs/${w.repairOrderId}`,
     );
@@ -2367,25 +2367,25 @@ export async function fixDetachCells(
 }
 
 type CellRow = { id: string; part: string | null; process: string; startedAt: Date | null; endedAt: Date | null; lineIds: string[]; stdMinutes: number };
-/** 떼어 놓은 채인 파츠의 끝난 탈착 칸: 탈착은 끝났고 그 파츠 부착은 아직 안 끝남 */
+/** 떼어 놓은 채인 파츠의 끝난 탈거 칸: 탈거는 끝났고 그 파츠 장착은 아직 안 끝남 */
 export function partStillOff<T extends CellRow>(cells: T[], part: string): T | undefined {
   const mine = cells.filter((x) => x.part === part);
   if (mine.some((x) => x.process === "assemble" && x.endedAt)) return undefined;
   return mine.find((x) => x.process === "detach" && x.endedAt);
 }
-/** 같은 파츠에 끝난 탈착과 시작 전 탈착이 함께 있으면 시작 전 칸을 끝난 칸에 합친다(다시 떼는 경우만 빼고) */
+/** 같은 파츠에 끝난 탈거와 시작 전 탈거가 함께 있으면 시작 전 칸을 끝난 칸에 합친다(다시 떼는 경우만 빼고) */
 export function dupDetach<T extends CellRow>(cells: T[]): { keep: T; drop: T[] }[] {
   const parts = [...new Set(cells.filter((x) => x.part && x.process === "detach").map((x) => x.part!))];
   return parts.flatMap((part) => {
     const mine = cells.filter((x) => x.part === part);
     const keep = mine.find((x) => x.process === "detach" && x.endedAt);
-    // 다시 떼는 경우만 남김: 부착을 한 번 끝냈고 새 부착 칸이 또 남아 있을 때. 부착까지 다 끝났거나 아직 떼어 놓은 채면 숨은 칸이다
+    // 다시 떼는 경우만 남김: 장착을 한 번 끝냈고 새 장착 칸이 또 남아 있을 때. 장착까지 다 끝났거나 아직 떼어 놓은 채면 숨은 칸이다
     const again = mine.some((x) => x.process === "assemble" && x.endedAt) && mine.some((x) => x.process === "assemble" && !x.endedAt);
     const drop = mine.filter((x) => x.process === "detach" && !x.startedAt && !x.endedAt);
     return keep && !again && drop.length ? [{ keep, drop }] : [];
   });
 }
-/** 숨은 두 번째 탈착 칸 정리(대표 2026-12-16 252오7071): 견적 줄은 끝난 탈착 칸으로 옮기고 시작 전 칸은 지운다 */
+/** 숨은 두 번째 탈거 칸 정리(대표 2026-12-16 252오7071): 견적 줄은 끝난 탈거 칸으로 옮기고 시작 전 칸은 지운다 */
 export async function mergeDupDetach(db: Db, woId: string, actorId: string | null) {
   const cells = await db.select().from(workStep).where(eq(workStep.workOrderId, woId));
   const found = dupDetach(cells);
@@ -2402,7 +2402,7 @@ export async function mergeDupDetach(db: Db, woId: string, actorId: string | nul
   return found.length;
 }
 const DUP_KEY = "repair.dup_detach_v1";
-/** 진행 중인 파츠×작업 지시서의 숨은 두 번째 탈착 칸을 새 버전 뒤 한 번 정리 */
+/** 진행 중인 파츠×작업 지시서의 숨은 두 번째 탈거 칸을 새 버전 뒤 한 번 정리 */
 export async function dupDetachTick(db: Db) {
   const [c] = await db.select({ key: appConfig.key }).from(appConfig).where(eq(appConfig.key, DUP_KEY));
   if (c) return 0;

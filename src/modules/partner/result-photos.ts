@@ -55,7 +55,7 @@ export type PlaceInput = {
 
 /**
  * 결과보고서 사진 자리 → 공정 칸. key 는 'item:photo'(item -1 = 결과보고서 전체 사진).
- * 요청 줄은 상품화 항목 번호로, 없으면 글이 같은 요청으로 찾는다. 그 요청 부위의 작업항목이 든 칸 중 차례가 가장 뒤인 칸(보통 도장·부착).
+ * 요청 줄은 상품화 항목 번호로, 없으면 글이 같은 요청으로 찾는다. 그 요청 부위의 작업항목이 든 칸 중 차례가 가장 뒤인 칸(보통 도장·장착).
  * 못 찾으면 마지막 공정. 공정이 없으면 null
  */
 export function placeOf(x: PlaceInput, key: string): string | null {

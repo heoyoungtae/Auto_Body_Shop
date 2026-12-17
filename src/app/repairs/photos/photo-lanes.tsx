@@ -1,5 +1,5 @@
 "use client";
-// 수리 사진 기록 펼침(대표 2026-12-09): 사진을 공정 차례 띠(입고 → 진단 → 탈착 … 부착 → 출고 검사)로 한 줄에 놓는다.
+// 수리 사진 기록 펼침(대표 2026-12-09): 사진을 공정 차례 띠(입고 → 진단 → 탈거 … 장착 → 출고 검사)로 한 줄에 놓는다.
 // 사진을 누르면 화면 가운데 창(◀ ▶·방향키·Esc), 창 아래에서 공정을 고친다. ⇆ 는 진단·출고 검사 한 쌍을 나란히 본다.
 import { useEffect, useRef, useState, useTransition } from "react";
 import { setStageAction } from "./actions";

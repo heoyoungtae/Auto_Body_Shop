@@ -95,7 +95,7 @@ export function reqSuggestions(cfg: LearnCfg, items: { type: string; content: st
 // ── ② 요청별 견적 줄 ─────────────────────────────────
 /** 견적 줄 열쇠: 기준표 코드가 있으면 코드, 없으면 이름 */
 export const tplKey = (l: { laborCode: string | null; name: string }) => (l.laborCode ? `c:${l.laborCode}` : `n:${textKey(l.name)}`);
-/** 규칙으로 만들기의 '경우': 할 작업 체크가 있으면 작업에서(도장 없는 교환 = 탈부착만), 없으면 예전 수리 방법 */
+/** 규칙으로 만들기의 '경우': 할 작업 체크가 있으면 작업에서(도장 없는 교환 = 탈착만), 없으면 예전 수리 방법 */
 const wayOf = (d: { method: string; works?: string[] | null } | undefined) => (d ? (wayOfWorks(d.works, true)?.method ?? d.method) : undefined);
 export type EstTpl = { name: string; category: string; laborCode: string | null; minutes: number; /** 규칙으로 만들기(대표 2026-12-07)용: 그 번호의 부위·수리 방법·금액 */ part?: string; method?: string; won?: number };
 

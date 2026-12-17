@@ -29,9 +29,9 @@ export type RuleEntry = {
 export const RULES: RuleEntry[] = [
   // 견적·수리(1묶음)
   { k: "partOrder", g: "estimate", name: "차 부위 차례(진단 번호·견적 줄 차례)", state: "settings", where: "설정 › 견적 기준", href: "/settings/estimate-basis" },
-  { k: "catOrder", g: "estimate", name: "같은 번호 안 차례(탈부착 → 판금 → 도색…)", state: "settings", where: "설정 › 견적 기준", href: "/settings/estimate-basis" },
+  { k: "catOrder", g: "estimate", name: "같은 번호 안 차례(탈착 → 판금 → 도색…)", state: "settings", where: "설정 › 견적 기준", href: "/settings/estimate-basis" },
   { k: "calc", g: "estimate", name: "부분도색·안쪽(내판) 비율, 작은 부품 낱말(몰딩·스포일러)", state: "settings", where: "설정 › 견적 기준", href: "/settings/estimate-basis" },
-  { k: "detach", g: "estimate", name: "도장할 때 같이 넣는 탈부착", state: "settings", where: "설정 › 같이 넣는 작업", href: "/settings/estimate-rules" },
+  { k: "detach", g: "estimate", name: "도장할 때 같이 넣는 탈착", state: "settings", where: "설정 › 같이 넣는 작업", href: "/settings/estimate-rules" },
   { k: "labor", g: "estimate", name: "공임 기준표(시간당 공임·표준 시간·도장 단가·등급 계수)", state: "settings", where: "설정 › 공임 기준표", href: "/settings/labor" },
   { k: "sheetGrade", g: "estimate", name: "판금 단계표(테크베이 가이드라인: 경 3만·중 5만·심 5~15만). 테크베이 견적 판금 줄에서 단계를 고르면 이 금액, 업체 단가표 판금 칸 범위", state: "settings", where: "설정 › 견적 기준 › 판금 단계", href: "/settings/sheet-grade" },
   { k: "partner", g: "estimate", name: "업체 단가표(테크베이 등 업체 고객 고정 금액)", state: "settings", where: "설정 › 업체 단가표", href: "/settings/labor/partner" },
@@ -42,8 +42,8 @@ export const RULES: RuleEntry[] = [
   { k: "insurers", g: "estimate", name: "보험사별 계약 공임·부품 할인율", state: "settings", where: "설정 › 보험사·AOS", href: "/settings/insurers" },
   { k: "parts", g: "estimate", name: "차 부위 목록·코드·그림 면·차형", state: "view", where: "설정 › 견적 기준(보기만)", href: "/settings/estimate-basis", note: "차 그림과 그동안의 기록에 묶여 있어 개발로 더합니다. 없는 부위는 견적의 '목록에 없는 부위 넣기'로 씁니다." },
   { k: "repairMethods", g: "estimate", name: "쓰는 수리 방법(켬·끔·이름·색, 새 방법 더하기)", state: "settings", where: "설정 › 견적 기준 › 수리 방법", href: "/settings/estimate-basis?tab=methods" },
-  { k: "lineCatRules", g: "estimate", name: "견적 항목 구분: 진단 조건별 규칙(범퍼 판금+한판 도장=범퍼 오버홀, 부분 도장=부분도색, 범퍼 탈부착=범퍼 오버홀 등)", state: "settings", where: "설정 › 견적 기준 › 항목 구분 기준", href: "/settings/estimate-basis?tab=cats" },
-  { k: "codeCat", g: "estimate", name: "견적 항목 구분: 공임 항목별 구분(판금·도색·탈부착·복원…)", state: "settings", where: "설정 › 견적 기준 › 항목 구분 기준", href: "/settings/estimate-basis?tab=cats" },
+  { k: "lineCatRules", g: "estimate", name: "견적 항목 구분: 진단 조건별 규칙(범퍼 판금+한판 도장=범퍼 오버홀, 부분 도장=부분도색, 범퍼 탈착=범퍼 오버홀 등)", state: "settings", where: "설정 › 견적 기준 › 항목 구분 기준", href: "/settings/estimate-basis?tab=cats" },
+  { k: "codeCat", g: "estimate", name: "견적 항목 구분: 공임 항목별 구분(판금·도색·탈착·복원…)", state: "settings", where: "설정 › 견적 기준 › 항목 구분 기준", href: "/settings/estimate-basis?tab=cats" },
   { k: "lineCat", g: "estimate", name: "손으로 적은 견적 줄의 항목 구분(8가지)을 정하는 낱말", state: "settings", where: "설정 › 견적 기준 › 항목 구분 기준", href: "/settings/estimate-basis?tab=cats" },
   { k: "bodyType", g: "estimate", name: "차종 이름 → 차형(세단·SUV…) 짐작 낱말", state: "settings", where: "설정 › 견적 기준 › 차형 낱말", href: "/settings/estimate-basis?tab=words" },
   { k: "damageSheet", g: "estimate", name: "손상 부위도 인쇄(견적서·정비명세서 붙임)에서 위치·정도 감추기", state: "settings", where: "설정 › 정책값 › 고객·수리 업무", href: "/settings/policies?g=work" },
@@ -94,8 +94,8 @@ export const RULES: RuleEntry[] = [
   { k: "repairMisc", g: "estimate", name: "손상 사진 줄마다 6장, 국세청 휴·폐업 다시 확인 7일, 견적서 같은 품목 이름 닮음 72%", state: "settings", where: "설정 › 정책값", href: "/settings/policies" },
   // 12-04 뒤 새로 박혔던 기준(대표 2026-12-09 "옮긴다")
   { k: "reqCut", g: "estimate", name: "요청↔진단 맞춤 확인: 닮음 60% 넘으면 같은 요청, 1·2등 차이 20% 안이면 확인", state: "settings", where: "설정 › 정책값(estimate.req_*)", href: "/settings/policies?key=estimate.req_like_pct" },
-  { k: "smallWords", g: "work", name: "파츠×작업 작은 부품 낱말(캐치·가니쉬·미러·램프·그릴·몰딩·엠블럼·스포일러·휠)", state: "settings", where: "설정 › 작업·검사 기준 › 파츠×작업", href: "/settings/work-basis?tab=parts" },
-  { k: "rscTaskKey", g: "work", name: "관제 작업 → 우리 작업(탈착·부품·판금·샌딩·조색/도장·부착)", state: "settings", where: "설정 › 테크베이 › 관제 따라 진행(관제 작업 → 우리 공정)", href: "/settings/techbay" },
+  { k: "smallWords", g: "work", name: "파츠×작업 작은 부품 낱말(캐치·가니시·미러·램프·그릴·몰딩·엠블럼·스포일러·휠)", state: "settings", where: "설정 › 작업·검사 기준 › 파츠×작업", href: "/settings/work-basis?tab=parts" },
+  { k: "rscTaskKey", g: "work", name: "관제 작업 → 우리 작업(탈거·부품·판금·샌딩·조색/도장·장착)", state: "settings", where: "설정 › 테크베이 › 관제 따라 진행(관제 작업 → 우리 공정)", href: "/settings/techbay" },
   { k: "rscFollow", g: "work", name: "관제 못 읽음 2번이면 알림, 출고 뒤 14일 더 읽기, 역량 관제 통계 30일", state: "settings", where: "설정 › 정책값(techbay.follow_*·competency.rsc_stat_days)", href: "/settings/policies?key=techbay.follow_alert_fails" },
   { k: "floorLearn", g: "work", name: "배치도 방 종류 배우기: 관제 작업 → 방 종류, 3번·절반 넘게, 최근 차 150대", state: "settings", where: "설정 › 작업장(관제 작업으로 방 종류 맞추기)·정책값(floor.learn_*)", href: "/settings/workplaces" },
   { k: "otherCo", g: "work", name: "다른 회사 구역(원진·모빌리티)", state: "settings", where: "설정 › 배치도(구역 색 '다른 회사')", href: "/settings/floor-plan", note: "이름 낱말은 예전 판 배치를 옮길 때만 씀" },

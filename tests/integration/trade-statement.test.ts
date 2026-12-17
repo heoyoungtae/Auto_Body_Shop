@@ -108,7 +108,7 @@ describe("거래명세서", () => {
     expect(flat).toContain("트렁크 스포일러 도장\n트렁크 엠블럼 (부품)");
     expect(grid.flat()).toContain(385_000);
     // 새 양식 칸: 구분 칸 없음, 항목별 금액 머리줄과 값
-    for (const h of ["도색", "판금", "복원", "범퍼 오버홀", "탈부착\n(부위별)", "부분도색\n(소형 부품 도색 포함)", "부품\n(또는 기타)"]) expect(flat).toContain(h);
+    for (const h of ["도색", "판금", "복원", "범퍼 오버홀", "탈착\n(부위별)", "부분도색\n(소형 부품 도색 포함)", "부품\n(또는 기타)"]) expect(flat).toContain(h);
     expect(flat).not.toContain("구분");
     const head = grid.find((r) => r.map(String).includes("순번"))!.map(String);
     expect(head.slice(1, 9)).toEqual(["순번", "출고일자", "차종", "차량번호", "공급가액", "세액", "합계", "정비 및 수리 작업내용\n(자세히 기재)"]);

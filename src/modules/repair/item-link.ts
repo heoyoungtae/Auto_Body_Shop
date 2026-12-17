@@ -123,7 +123,7 @@ export type LinkRow = {
   parts: string[];
   lines: { no: string; name: string; approved: boolean | null }[];
   cells: LinkCell[];
-  /** 이 줄에도 걸리지만 앞 줄에 이미 보인 칸(차체 탈착·부착 등): 보인 줄 번호. 칸은 한 번만 보인다(대표 2026-12-06) */
+  /** 이 줄에도 걸리지만 앞 줄에 이미 보인 칸(차체 탈거·장착 등): 보인 줄 번호. 칸은 한 번만 보인다(대표 2026-12-06) */
   sameAs?: string[];
   result: string;
   state: string;
@@ -143,10 +143,10 @@ export type LinkInput = {
   rscItems: { id: string; content: string }[];
 };
 
-/** 진행표 공정 칸 차례(대표 2026-12-15 "공정 순서대로"): 탈착 → 부품 → 판금 → 샌딩 → 조색/도장 → 부착 */
+/** 진행표 공정 칸 차례(대표 2026-12-15 "공정 순서대로"): 탈거 → 부품 → 판금 → 샌딩 → 조색/도장 → 장착 */
 const FLOW: readonly string[] = ["detach", "parts", "outsource", "sheet", "putty", "color", "mask", "paint", "dry", "polish", "calibrate", "assemble", "rework"];
 const flowOf = (p: string) => (FLOW.includes(p) ? FLOW.indexOf(p) : FLOW.length);
-/** 같은 작업 안: 탈착은 차체 먼저, 그 밖(부착 등)은 차체 나중(뗀 차례의 역순으로 단다) */
+/** 같은 작업 안: 탈거는 차체 먼저, 그 밖(장착 등)은 차체 나중(뗀 차례의 역순으로 단다) */
 const bodyFirst = (s: { part: string | null; process: string }) => (s.part === "차체" ? (s.process === "detach" ? 0 : 2) : 1);
 export const byFlow = <T extends { part: string | null; process: string; seq?: number }>(a: T, b: T) =>
   flowOf(a.process) - flowOf(b.process) || bodyFirst(a) - bodyFirst(b) || (a.seq ?? 0) - (b.seq ?? 0);
@@ -204,7 +204,7 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
     });
     if (!closed && !ds.length && r.workRequest !== false) issues.push({ at: "diag", key: `요${r.no}`, msg: `요${r.no}(${r.text})이 진단에 없습니다` });
     if (ds.length && x.steps !== null && ls.some((l) => l.approved !== false) && !cs.length) issues.push({ at: "work", key: `요${r.no}`, msg: `요${r.no}의 작업항목이 공정 칸에 없습니다` });
-    // '관제만' 칸(견적에 탈부착 없는 관제 탈착·부착)은 미완 알림에서 뺀다(대표 2026-12-07)
+    // '관제만' 칸(견적에 탈착 없는 관제 탈거·장착)은 미완 알림에서 뺀다(대표 2026-12-07)
     const open = cs.filter((c) => !c.endedAt && c.stat !== "rsc_only");
     if (ds.length && x.steps !== null && open.length) issues.push({ at: "release", key: `요${r.no}`, msg: `요${r.no}(${r.text}) 작업이 끝나지 않았습니다: ${open.map(stepLabel).join(", ")}` });
   }

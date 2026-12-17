@@ -10,6 +10,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { createRsc, RscError } from "./rsc";
 import { rscInfo } from "./rsc-service";
+import { loadAliases } from "@/modules/repair/sub-names";
 
 const dec = (v: string | null | undefined) => {
   if (!v) return "";
@@ -67,6 +68,7 @@ export async function workerRsc(db: Db, userId: string, f?: typeof fetch) {
   const conf = await rscInfo(db);
   const ep = await loadEp(db);
   return createRsc({
+    words: (await loadAliases(db)).words,
     fetch: f,
     url: conf.url,
     paths: ep.rsc.paths,

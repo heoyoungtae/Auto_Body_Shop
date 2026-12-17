@@ -41,7 +41,7 @@ describe("테크베이 실제 주문 15줄 읽기", () => {
       "조수석 앞펜더 긁힘 · 부분 (도장만)",
       "조수석 뒷도어 찌그러짐 (판금·도장)",
       "조수석 뒤펜더(쿼터) 찌그러짐 (판금·도장)",
-      "뒷범퍼 긁힘 · 탈부착 (도장만)",
+      "뒷범퍼 긁힘 · 탈착 (도장만)",
       "트렁크·테일게이트 찌그러짐 · 안쪽 포함 (판금·도장)",
       "뒷범퍼 트림 찌그러짐 (교환)",
       "앞범퍼 클래딩 긁힘 (도장만)",
@@ -90,13 +90,13 @@ describe("테크베이 실제 주문 15줄 읽기", () => {
 });
 
 describe("테크베이 실제 주문 견적 줄", () => {
-  it("A: 범퍼·펜더 부분도색은 절반, 가니시는 그 부품 도장+탈부착(펜더 판 전체로 잡지 않음)", () => {
+  it("A: 범퍼·펜더 부분도색은 절반, 가니시는 그 부품 도장+탈착(펜더 판 전체로 잡지 않음)", () => {
     expect(estimate(ORDERS.A)).toEqual(["PNT-bumper(절반)", "MAT-bumper", "PNT-molding", "RI-molding", "PNT-fender(절반)", "MAT-fender", "RI-headlamp", "RI-bumper"]);
   });
-  it("C: 판금 두 판 + 뒤범퍼 (도색) 재조립 = 범퍼 도장+탈부착, 뒷도어 판금·도장은 캐치/트림 세트(대표 2026-12-16)", () => {
+  it("C: 판금 두 판 + 뒤범퍼 (도색) 재조립 = 범퍼 도장+탈착, 뒷도어 판금·도장은 캐치/트림 세트(대표 2026-12-16)", () => {
     expect(estimate(ORDERS.C)).toEqual(["SHT-door", "PNT-door", "MAT-door", "SHT-quarter", "PNT-quarter", "MAT-quarter", "PNT-bumper", "MAT-bumper", "RI-bumper", "RI-taillamp", "SET-catch-trim"]);
   });
-  it("D: 트렁크 안쪽(내판) 도장을 더하고, 트림 교체는 범퍼 교환·도장이 아니라 트림 부품+탈부착", () => {
+  it("D: 트렁크 안쪽(내판) 도장을 더하고, 트림 교체는 범퍼 교환·도장이 아니라 트림 부품+탈착", () => {
     expect(estimate(ORDERS.D)).toEqual(["SHT-trunk", "PNT-trunk", "MAT-trunk", "INR-trunk", "RI-molding", "부품"]);
   });
   it("E: 클래딩과 범퍼 부분도색이 겹치지 않는다", () => {
@@ -131,7 +131,7 @@ describe("업체 단가표(테크베이)로 계산", () => {
     const damages = lines.flatMap((t, i) => parseLine(i + 1, "판금/도색", t).items.map((it, j) => ({ id: `${i}-${j}`, part: it.part, subPart: it.sub ?? null, sizeCm: null, method: parseLine(i + 1, "", t).method ?? "partial", calibrate: false, paintScope: it.scope ?? "full", innerPanel: !!it.inner, withDetach: !!it.detach })));
     return buildLines(damages, defaultLaborTable(), "solid", "general", null, p).map((l) => `${l.laborCode}:${l.laborWon}`);
   };
-  it("부분도색은 SPOT-부위(판 단가의 절반), 재료비 줄 없음, 범퍼 재조립은 범퍼 탈부착", () => {
+  it("부분도색은 SPOT-부위(판 단가의 절반), 재료비 줄 없음, 범퍼 재조립은 범퍼 탈착", () => {
     expect(won(["조 앞 범퍼 측면 긁힘 - 부분도색"])).toEqual(["SPOT-bumper:50000"]);
     expect(won(["운전석 뒤 범퍼 상단(도색) 유격 - 재조립"])).toEqual(["PNT-bumper:100000", "RI-bumper:30000", "RI-taillamp:30000"]);
     expect(won(["트렁크 리드 내부 , 외부 판금 도색 필요"])).toEqual(["SHT-trunk:dent:30000", "PNT-trunk:100000", "INR-trunk:50000"]);
@@ -160,7 +160,7 @@ describe("전면 하단 그릴 = 앞범퍼(대표 2026-12-04)", () => {
     const w = compileRules({ "part:f_bumper": { remove: ["하단라디에이터그릴"] } }).text;
     expect(lineMismatches([{ id: "x", damageId: "a", name: "전면 하단 라디에이터 그릴 유격 - 보수", category: "restore" }], dmg, w)[0]?.suggest?.part).toBe("grille");
   });
-  it("테크베이 처음 단가에 그릴 탈부착 3만", () => {
+  it("테크베이 처음 단가에 그릴 탈착 3만", () => {
     expect(techbaySeed()["RR-grille"]).toEqual({ dom: 30_000, imp: null });
   });
 });

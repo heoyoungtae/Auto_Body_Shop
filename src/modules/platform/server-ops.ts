@@ -514,7 +514,7 @@ export async function agentReport(
   void import("@/modules/repair/work").then((m) => m.fillUnassignedTick(db, now)).catch(() => {});
   // 진단 번호 작업 다시 맞추기(대표 2026-12-15): 판 교환 아닌 부품 낱말이 바뀌었거나 새 버전일 때 한 번
   void import("@/modules/repair/work-sync").then((m) => m.worksResyncTick(db)).catch(() => {});
-  // 숨은 두 번째 탈착 칸 정리(대표 2026-12-16 252오7071): 새 버전 뒤 한 번
+  // 숨은 두 번째 탈거 칸 정리(대표 2026-12-16 252오7071): 새 버전 뒤 한 번
   void import("@/modules/repair/work").then((m) => m.dupDetachTick(db)).catch(() => {});
   // 사진은 있는데 결과가 빈 결과보고서 항목 → 작업완료(대표 2026-12-16 123나2239): 새 버전 뒤 한 번
   void import("@/modules/repair/work-report").then((m) => m.reportMediaDoneTick(db)).catch(() => {});

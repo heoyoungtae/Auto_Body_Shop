@@ -14,7 +14,7 @@ import { DEFAULT_AHEAD, type AheadCfg, CELL_CHECK_EVERY, DEFAULT_CELL_CHECK, typ
 import { processLabel, workKind, type Process } from "./work-rules";
 import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 
-/** 탈부착으로 볼 수 있는 견적 줄 종류(설정 고르기) */
+/** 탈착으로 볼 수 있는 견적 줄 종류(설정 고르기) */
 export const DETACH_KIND_CHOICES = ["detach", "part"] as const satisfies readonly LineKind[];
 
 const KEY = "work.parts_task";

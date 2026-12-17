@@ -10,6 +10,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
+import { loadAliases } from "@/modules/repair/sub-names";
 import { loadEp } from "./endpoint-conf";
 import {
   applyRscFill,
@@ -41,7 +42,7 @@ export type ShopSheetOpts = {
   paintMin: number;
   /** 다른 파츠에 맞지 않는 견적 줄을 받는 관제 파츠 이름(쉼표로, 앞이 먼저) */
   catchAll: string;
-  /** 관제 파츠 이름마다 견적 줄 이름에서 찾을 낱말('도어캐치: 캐치 / 가니쉬: 가니시·가니쉬') */
+  /** 관제 파츠 이름마다 견적 줄 이름에서 찾을 낱말('도어캐치: 캐치 / 가니시: 가니시·가니쉬') */
   partWords: string;
 };
 export const SHEET_DEFAULTS: ShopSheetOpts = {
@@ -52,7 +53,7 @@ export const SHEET_DEFAULTS: ShopSheetOpts = {
   batch: true,
   paintMin: 75,
   catchAll: "차체, 기타 부품, 차량전체",
-  partWords: "도어캐치: 캐치 / 가니쉬: 가니시·가니쉬·클래딩 / 사이드미러: 미러",
+  partWords: "도어캐치: 캐치 / 가니시: 가니시·가니쉬·클래딩 / 사이드미러: 미러",
 };
 
 type Conf = {
@@ -228,6 +229,7 @@ async function client(db: Db, f?: typeof fetch, manual = false, over?: { url?: s
   const c = await loadConf(db);
   const ep = await loadEp(db);
   return createRsc({
+    words: (await loadAliases(db)).words,
     paths: over?.paths ?? ep.rsc.paths,
     count: over?.count ?? !manual,
     gate: {

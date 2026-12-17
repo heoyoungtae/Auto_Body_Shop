@@ -1,11 +1,12 @@
 // 입고 차량 현황 '작업별' 보기(대표 2026-12-05 "업무 전 그날 작업을 묶어서 할 수 있는지 파악", 제안 카드 '작업별 보기 더하기' 고름).
 // 관제 작업 기록 4일치(41대) 분석 근거: 지연 차 3대 중 2대는 부품 대기, 도장은 거의 한 사람(한 번 74분쯤, 하루 최대 10번),
-// 같은 색 묶음은 이미 현장에서 하고 놓친 기회는 4일에 1번, 부착은 4건 중 1건을 안 눌러 출고 때 저절로 완료.
+// 같은 색 묶음은 이미 현장에서 하고 놓친 기회는 4일에 1번, 장착은 4건 중 1건을 안 눌러 출고 때 저절로 완료.
 // 그래서 남은 작업을 차가 아니라 '다음 할 작업'별 칸으로 모으고, 칸 안의 차례는 언제나 출고 약속 순(지연 먼저)이다.
 // 같은 색은 줄을 옮기지 않고 표시(①②)만 붙인다(색 코드와 코트가 모두 같을 때만). 정보만 보여 주고 배정·순서 변경·관제 쓰기는 하지 않는다.
 import { partsIn, DEFAULT_TEXT_RULES, type TextRules } from "@/modules/repair/damage-text";
 import type { RscCar } from "@/modules/partner/rsc";
 import type { TvState } from "./tv-rules";
+import { DEFAULT_ALIASES, fixWords } from "@/modules/repair/sub-alias";
 
 export type LaneKey = "parts" | "paint" | "sand" | "sheet" | "detach" | "attach" | "other";
 export const LANES: { key: LaneKey; label: string; hint: string }[] = [
@@ -13,8 +14,8 @@ export const LANES: { key: LaneKey; label: string; hint: string }[] = [
   { key: "paint", label: "조색/도장", hint: "지금 칠할 수 있는 판(앞 작업 끝남)과 곧 준비되는 판" },
   { key: "sand", label: "샌딩·퍼티", hint: "" },
   { key: "sheet", label: "판금", hint: "" },
-  { key: "detach", label: "탈착", hint: "" },
-  { key: "attach", label: "부착만 남음", hint: "이미 끝났으면 완료 체크(관제·공정)를 눌러 주세요" },
+  { key: "detach", label: "탈거", hint: "" },
+  { key: "attach", label: "장착만 남음", hint: "이미 끝났으면 완료 체크(관제·공정)를 눌러 주세요" },
   { key: "other", label: "그 밖의 작업", hint: "" },
 ];
 
@@ -25,8 +26,8 @@ export function laneOfTask(name: string): LaneKey {
   if (n.includes("도장") || n.includes("조색")) return "paint";
   if (n.includes("샌딩") || n.includes("퍼티")) return "sand";
   if (n.includes("판금")) return "sheet";
-  if (n.includes("탈착")) return "detach";
-  if (n.includes("부착") || n.includes("조립")) return "attach";
+  if (n.includes("탈거") || n.includes("탈착")) return "detach";
+  if (n.includes("장착") || n.includes("부착") || n.includes("조립")) return "attach";
   return "other";
 }
 /** 우리 앱 공정 → 칸 */
@@ -84,13 +85,13 @@ export type BatchOpts = {
   text?: TextRules;
 };
 
-/** '도어캐치: 캐치 / 가니쉬: 가니시·가니쉬' → { 도어캐치: [캐치], 가니쉬: [가니시, 가니쉬] } */
+/** '도어캐치: 캐치 / 가니시: 가니시·가니쉬' → { 도어캐치: [캐치], 가니시: [가니시, 가니쉬] }. 파츠 이름은 표준 이름으로(예전 '가니쉬:' 글도 가니시) */
 export function parseAlias(src: string): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const part of src.split(/[/\n]/)) {
     const [k, v] = part.split(/[:：=]/);
     if (!k?.trim() || !v) continue;
-    out[k.trim()] = v.split(/[·,，]/).map((x) => x.trim()).filter(Boolean);
+    out[fixWords(k.trim(), DEFAULT_ALIASES.words)] = v.split(/[·,，]/).map((x) => x.trim()).filter(Boolean);
   }
   return out;
 }
@@ -107,7 +108,7 @@ export type BatchItem = {
   who: string | null;
   /** 이 작업 뒤에 남은 작업 */
   next: string[];
-  /** 그 부위의 견적 범위(한판 도장·부분 도장·판금·탈부착 …). 금액은 싣지 않음 */
+  /** 그 부위의 견적 범위(한판 도장·부분 도장·판금·탈착 …). 금액은 싣지 않음 */
   scope: string[];
   due: string | null;
   late: number;
@@ -137,7 +138,7 @@ const SCOPE_WORD: Record<string, string> = {
   spot: "부분 도장",
   sheet: "판금",
   bumper: "범퍼 오버홀",
-  detach: "탈부착",
+  detach: "탈착",
   restore: "복원",
   part: "부품",
 };
@@ -165,7 +166,7 @@ export function splitLines(partNames: string[], lines: BatchLine[], opts: Pick<B
   for (const l of lines) {
     const ln = norm(l.name);
     const words = (n: string) => [n, ...(opts.alias?.[n] ?? Object.entries(opts.alias ?? {}).find(([k]) => norm(k) === norm(n))?.[1] ?? [])].map(norm).filter(Boolean);
-    // 이름에 파츠 낱말이 여럿이면 뒤에 나오는 낱말이 그 줄의 대상이다(대표 2026-12-09 207소4290 '뒷범퍼(가니시) 탈부착' = 가니쉬, 뒷범퍼 아님)
+    // 이름에 파츠 낱말이 여럿이면 뒤에 나오는 낱말이 그 줄의 대상이다(대표 2026-12-09 207소4290 '뒷범퍼(가니시) 탈착' = 가니쉬, 뒷범퍼 아님)
     let to: string | undefined;
     let at = -1;
     for (const n of specific) {
@@ -218,7 +219,7 @@ export function buildBatch(cars: BatchCar[], opts: BatchOpts): ShopBatch {
       const { by, lost } = splitLines(names, c.lines, opts);
       if (c.lines.length) {
         // 청구 빠짐 알림은 관제 요청을 맡은 파츠만(대표 2026-12-09 '제안대로 고치기').
-        // 요청 없는 파츠(차체 탈착·부착 묶음, 기타 부품 등 딸림)는 견적 줄이 없는 게 맞다.
+        // 요청 없는 파츠(차체 탈거·장착 묶음, 기타 부품 등 딸림)는 견적 줄이 없는 게 맞다.
         // 응답에 맡은 요청 칸이 없으면(예전 모양) '나머지 받는 파츠'만 빼고 예전처럼 본다.
         const catchSet = new Set(opts.catchAll.map(norm));
         const texts = new Set<string>();
@@ -274,7 +275,7 @@ export function buildBatch(cars: BatchCar[], opts: BatchOpts): ShopBatch {
     if (lane !== "paint" && nextPaint === 0) lanes.get("paint")!.soon.push({ ...it });
     if (ck) colorKey.set(`${c.key}|`, ck);
   }
-  // 부착만 남은 것: 부착 칸에서 뒤에 남은 작업이 없는 것만(뒤가 있으면 '그 밖의 작업'으로)
+  // 장착만 남은 것: 장착 칸에서 뒤에 남은 작업이 없는 것만(뒤가 있으면 '그 밖의 작업'으로)
   const attach = lanes.get("attach")!;
   const rest = attach.ready.filter((x) => x.next.length);
   attach.ready = attach.ready.filter((x) => !x.next.length);

@@ -31,7 +31,7 @@ async function syncWorksOf(db: Db, estimateId: string, bitWords?: string[]) {
   const by = new Map<string, typeof lines>();
   for (const l of lines) if (l.damageId) by.set(l.damageId, [...(by.get(l.damageId) ?? []), l]);
   if (!by.size) return 0;
-  // 부품 줄을 지운 번호의 '탈부착(교환)' 줄은 '탈부착·재조립'으로 이름을 바로잡는다(대표 2026-12-17). 작성 중 견적만(보낸·승인한 견적 글은 그대로)
+  // 부품 줄을 지운 번호의 '탈착(교환)' 줄은 '탈착·재조립'으로 이름을 바로잡는다(대표 2026-12-17). 작성 중 견적만(보낸·승인한 견적 글은 그대로)
   const [st] = await db.select({ status: estimate.status }).from(estimate).where(eq(estimate.id, estimateId));
   if (st?.status === "draft")
     for (const ls of by.values()) {
@@ -59,7 +59,7 @@ async function syncWorksOf(db: Db, estimateId: string, bitWords?: string[]) {
 const SIG_KEY = "repair.works_sync_sig";
 /**
  * 작업을 정하는 기준(판 교환 아닌 부품 낱말)이 바뀌면 모든 수리 건의 지금 견적으로 작업을 다시 맞춘다(대표 2026-12-15 05노5249).
- * 새 버전을 올린 뒤에도 한 번 돈다(v2: 부품 줄 없는 '탈부착(교환)' 이름 바로잡기, v3: 이름이 탈부착인 범퍼 오버홀·기타 줄도 탈부착, 2026-12-17). 1분 보고마다 불리지만 기준 지문이 같으면 아무것도 하지 않는다
+ * 새 버전을 올린 뒤에도 한 번 돈다(v2: 부품 줄 없는 '탈착(교환)' 이름 바로잡기, v3: 이름이 탈착인 범퍼 오버홀·기타 줄도 탈착, 2026-12-17). 1분 보고마다 불리지만 기준 지문이 같으면 아무것도 하지 않는다
  */
 export async function worksResyncTick(db: Db) {
   const bitWords = (await loadBasis(db)).calc.bitWords;

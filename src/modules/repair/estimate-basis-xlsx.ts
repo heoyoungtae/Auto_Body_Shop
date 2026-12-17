@@ -87,7 +87,7 @@ export async function basisWorkbook(db: Db): Promise<Buffer> {
         { col: 0, values: ["O", "X"] },
         { col: 5, values: ["O", "X"] },
       ],
-      rows: [["켬", "칠하는 부위 코드", "칠하는 부위", "함께 떼는 부위 코드(쉼표로)", "함께 떼는 부위", "부분 도장도", "규칙 id", "작업(판금+도장, 도장만, 교환, 탈부착만 중 쉼표로)"], ...rules.filter((r) => !r.items?.length && !r.rate && !r.models?.length).map((r) => [OX(r.on), r.paint, partLabel(r.paint), r.detach.join(", "), r.detach.map(partLabel).join(", "), OX(r.spot), r.id, whenOf(r).map((w) => RULE_WHEN[w]).join(", ")])],
+      rows: [["켬", "칠하는 부위 코드", "칠하는 부위", "함께 떼는 부위 코드(쉼표로)", "함께 떼는 부위", "부분 도장도", "규칙 id", "작업(판금+도장, 도장만, 교환, 탈착만 중 쉼표로)"], ...rules.filter((r) => !r.items?.length && !r.rate && !r.models?.length).map((r) => [OX(r.on), r.paint, partLabel(r.paint), r.detach.join(", "), r.detach.map(partLabel).join(", "), OX(r.spot), r.id, whenOf(r).map((w) => RULE_WHEN[w]).join(", ")])],
     },
     {
       name: SHEETS.labor,
@@ -217,7 +217,7 @@ export function diffBasis(sheets: { name: string; grid: Grid }[], cur: { basis: 
           const names = str(r?.[cW]).split(/[,·]+/).map((t) => t.replace(/\s+/g, "")).filter(Boolean);
           const byName = Object.fromEntries(Object.entries(RULE_WHEN).map(([k, v]) => [v.replace(/\s+/g, ""), k]));
           const badW = names.filter((t) => !byName[t] && !isRuleWhen(t));
-          if (badW.length) throw new UserError(`모르는 작업: ${badW.join(", ")}(판금+도장, 도장만, 교환, 탈부착만)`);
+          if (badW.length) throw new UserError(`모르는 작업: ${badW.join(", ")}(판금+도장, 도장만, 교환, 탈착만)`);
           when = checkWhen(names.map((t) => byName[t] ?? t));
         }
         const bad = detach.filter((p) => !isPart(p));

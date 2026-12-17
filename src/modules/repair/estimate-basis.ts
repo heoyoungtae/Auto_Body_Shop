@@ -1,6 +1,6 @@
 // 견적 기준(설정 › 견적 기준, 대표 원칙 2026-12-04 "내장된 기준은 알 수 없으므로 모든 규칙은 설정에서 관리").
 // 부위 차례: 진단 번호(1번, 2번…)와 견적 줄이 이 차례로 놓인다(대표 2026-12-04 "견적항목 번호 붙일 때 우선 순위도 설정").
-// 같은 번호 안 차례: 한 번호 안의 견적 줄을 놓는 차례(처음 값은 예전 앱 차례 탈부착 → 판금 → 도장 → 부분도색 → 부품 → 기타).
+// 같은 번호 안 차례: 한 번호 안의 견적 줄을 놓는 차례(처음 값은 예전 앱 차례 탈착 → 판금 → 도장 → 부분도색 → 부품 → 기타).
 // 화면과 서버가 같이 쓰므로 DB를 부르지 않는다. 저장·불러오기는 estimate-basis-store.ts.
 import { BODY_PARTS, BODY_WORD_ORDER, DEFAULT_BODY_WORDS, isPart, type BodyWords } from "./body-map";
 import type { LaborCat } from "./labor";
@@ -107,7 +107,7 @@ export function sideOf(part: string): "운전석" | "조수석" | "하나" {
 
 /** 같은 번호 안 차례의 묶음. 판금·복원·범퍼 오버홀은 예전처럼 한 차례로 둔다 */
 export const CAT_STEPS = {
-  detach: { label: "탈부착", cats: ["detach"] },
+  detach: { label: "탈착", cats: ["detach"] },
   sheet: {
     label: "판금·복원·범퍼 오버홀",
     cats: ["sheet", "restore", "bumper"],
@@ -154,7 +154,7 @@ export const DEFAULT_CAT_WORDS: CatWords = {
   restore: ["복원"],
   bumper: ["오버홀"],
   spot: ["부분도장", "부분도색", "터치업", "붓펜"],
-  detach: ["탈부착", "재조립", "탈착", "떼었다"],
+  detach: ["탈부착", "재조립", "탈착", "탈거", "떼었다"],
   sheet: ["판금"],
   paint: ["도장", "도색"],
   etc: ["외주", "보정", "탁송", "세차"],

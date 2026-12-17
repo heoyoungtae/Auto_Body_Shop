@@ -7,6 +7,7 @@ import { baseMethod, type LookShape, lookNow, methodChoices, methodColorOf, meth
 import { smallPartOf } from "@/modules/repair/estimate-rules";
 import { decisionOf, mainWork, pieColors, type Work, worksOf, worksText } from "@/modules/repair/works";
 import { methodSplit, type SubInfo } from "@/modules/repair/detach-subs";
+import { WORD_NOTE } from "@/modules/repair/work-rules";
 import { type MapFill, type MapPin, PinIcon, PinPie } from "./car-map";
 
 type Damage = typeof roDamage.$inferSelect;
@@ -24,7 +25,7 @@ export const paintsBody = (m: string) => {
 /** 부분 도장 줄인가(판 단가의 절반, 대표 2026-12-01). 그림에서는 마름모 기호로 한판과 가른다 */
 export const isPartPaint = (d: Pick<Damage, "method" | "paintScope"> & { works?: string[] | null }) => (d.works?.length ? d.works.includes("spot") : paintsBody(d.method) && d.paintScope === "part");
 
-// ── 작업 체크 조합(대표 2026-12-12): 수리 방법 = 작업(탈부착·판금·교환·도장·부분 도장)을 이어 붙인 것, 견적 줄이 기준
+// ── 작업 체크 조합(대표 2026-12-12): 수리 방법 = 작업(탈착·판금·교환·도장·부분 도장)을 이어 붙인 것, 견적 줄이 기준
 type WorkD = Pick<Damage, "method" | "paintScope" | "withDetach" | "subPart"> & { works?: string[] | null };
 /** 진단 줄의 작업(저장된 작업 칸, 없으면 예전 수리 방법) */
 export const damageWorks = (d: WorkD): Work[] => worksOf(d, !!smallPartOf(d.subPart));
@@ -33,7 +34,7 @@ export const damageText = (d: WorkD) => {
   const dec = decisionOf(d);
   return dec ? methodName(dec) : worksText(damageWorks(d), workDefsNow());
 };
-/** 넓은 칠 한 색: 가장 큰 작업 색(교환 > 판금 > 도장 > 부분 도장 > 탈부착), 결정이면 결정 색 */
+/** 넓은 칠 한 색: 가장 큰 작업 색(교환 > 판금 > 도장 > 부분 도장 > 탈착), 결정이면 결정 색 */
 export const damageColor = (d: WorkD) => {
   const dec = decisionOf(d);
   if (dec) return methodColorOf(dec);
@@ -109,7 +110,7 @@ export function BodyTag({ colors, height = 22 }: { colors: string[]; height?: nu
     </svg>
   );
 }
-/** 차체 줄 번호(제 일 없이 탈착·부착만): 그 탈착·부착을 낳은 진단 번호, 색은 탈부착 색 한 가지(대표 2026-12-15 "차체 배지는 번호로") */
+/** 차체 줄 번호(제 일 없이 탈거·장착만): 그 탈거·장착을 낳은 진단 번호, 색은 탈착 색 한 가지(대표 2026-12-15 "차체 배지는 번호로") */
 export const detachPie = () => pieColors(["detach"], workDefsNow());
 export function DetachNo({ seq, size = 28 }: { seq: number | string; size?: number }) {
   const pie = detachPie();
@@ -195,7 +196,7 @@ export function SheetLegend({ list }: { list: Damage[] }) {
   const decs = [...new Set(list.map((d) => decisionOf(d)).filter((x): x is NonNullable<typeof x> => !!x))];
   const items = [...works.map((w) => ({ key: w.key, name: w.name, color: w.color })), ...decs.map((k) => ({ key: k, name: methodName(k), color: methodColorOf(k) }))];
   if (!items.length) return null;
-  return <LegendRow items={items} />;
+  return <LegendRow items={items} tail={<span>{WORD_NOTE}</span>} />;
 }
 
 /** 범례 색 표 하나(작업 색·진행 색). 모양은 설정 › 수리 방법 › 그림 색·모양 */

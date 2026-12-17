@@ -59,7 +59,7 @@ export async function saveMethods(db: Db, actor: Actor, input: { edits: MethodEd
     const key = nextMethodKey({ defs }, input.add.base as BaseMethod);
     defs = [...defs, { key, name, color: input.add.color, on: true, builtin: false }];
   }
-  // 작업(탈부착·판금·교환·도장·부분 도장) 이름·색·켬(대표 2026-12-12)
+  // 작업(탈착·판금·교환·도장·부분 도장) 이름·색·켬(대표 2026-12-12)
   let works = cur.works ?? DEFAULT_WORK_DEFS;
   if (input.works) {
     const we = new Map(input.works.map((e) => [e.key, e]));

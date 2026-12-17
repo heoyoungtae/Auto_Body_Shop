@@ -13,10 +13,10 @@ export { METHOD_WORDS, SUB_WORDS, type ReqMethod, type RuleOverrides } from "./t
 export { SUB_HOME };
 
 /** 업체가 요청한 방법. pdr·polish 는 우리가 하지 않는 작업(공업사: 판금·도장만, 2026-11-22) */
-export const REQ_METHOD_LABEL: Record<ReqMethod, string> = { partial: "판금·도장", paint: "도장만", replace: "교환", detach: "탈부착·재조립", pdr: "덴트", polish: "광택" };
+export const REQ_METHOD_LABEL: Record<ReqMethod, string> = { partial: "판금·도장", paint: "도장만", replace: "교환", detach: "탈착·재조립", pdr: "덴트", polish: "광택" };
 export const NOT_OURS: ReqMethod[] = ["pdr", "polish"];
 /** 상담 '예비 판단'(customer/rules METHODS) 이름 */
-export const REQ_METHOD_CONSULT: Record<OurMethod, string> = { partial: "판금·도장", paint: "도장", replace: "교환", detach: "탈부착" };
+export const REQ_METHOD_CONSULT: Record<OurMethod, string> = { partial: "판금·도장", paint: "도장", replace: "교환", detach: "탈착" };
 /** 우리가 하는 방법(진단 줄 수리 방법과 같은 이름) */
 export type OurMethod = "partial" | "paint" | "replace" | "detach";
 /** 기호 → 상담 '손상 유형'(customer/rules DAMAGE_TYPES) */
@@ -25,7 +25,7 @@ export const KIND_CONSULT: Record<ZoneKind, string> = { D: "찌그러짐", S: "�
 export type Word = { word: string; means: string };
 /**
  * 요청 한 부위. sub=세부 부품(가니시·트림·클래딩·스포일러·스키드플레이트 등: 큰 판이 아니라 그 부품만 작업),
- * scope=도장 범위(part=부분도색, 판 단가의 절반), inner=안쪽(내판)도 작업, detach=탈부착·재조립도 함께(대표 2026-12-01)
+ * scope=도장 범위(part=부분도색, 판 단가의 절반), inner=안쪽(내판)도 작업, detach=탈착·재조립도 함께(대표 2026-12-01)
  */
 /** side: 좌우가 없는 부위(범퍼 등)에 붙은 '조수석·운전석'(그림에서 그쪽 칸에 찍는다) */
 export type LineItem = { part: string; kind: ZoneKind; sub?: string; scope?: "full" | "part"; inner?: boolean; detach?: boolean; side?: "l" | "r" };
@@ -53,7 +53,7 @@ const compact = (s: string) => s.toLowerCase().replace(/\s+/g, "");
 
 /**
  * 요청 방법(낱말만 보고). 교환이 먼저(부품 교환 뒤 도장). 판금이 적혀 있어야 판금+도장이고,
- * 도색·도장만 있으면 도장만(판금 공임이 붙지 않게, 대표 2026-12-01). 재조립·유격·탈부착은 탈부착·재조립
+ * 도색·도장만 있으면 도장만(판금 공임이 붙지 않게, 대표 2026-12-01). 재조립·유격·탈착은 탈착·재조립
  */
 export function methodIn(s: string, r: CompiledRules = DEFAULT_RULES): ReqMethod | null {
   const t = compact(s);
@@ -63,7 +63,7 @@ export function methodIn(s: string, r: CompiledRules = DEFAULT_RULES): ReqMethod
 /**
  * 테크베이 문장 구조로 읽기(대표 2026-12-01): "[위치] 부위 [세부 부품] (부품 상태) 손상 - 요청 방법".
  * '-' 뒤가 요청 방법이다. 괄호 속 '(도색)'은 그 부품도 도장한다는 뜻이고, '부분'이라는 말이 없으면 한판(판 전체) 도색이다.
- * 예: '뒤 범퍼 상단(도색) 유격 - 재조립' → 탈부착·재조립 + 한판 도장
+ * 예: '뒤 범퍼 상단(도색) 유격 - 재조립' → 탈착·재조립 + 한판 도장
  */
 export function requestOf(s: string, r: CompiledRules = DEFAULT_RULES): { method: ReqMethod | null; scope: "full" | "part"; inner: boolean; detach: boolean; tail: string } {
   const cut = s.search(/\s[-–—]\s*[^-–—]*$/);
@@ -84,7 +84,7 @@ export function requestOf(s: string, r: CompiledRules = DEFAULT_RULES): { method
 /** 요청 방법을 못 읽은 줄의 안내(대표 2026-12-04 "도장이 없는데 도장이라고 나옴": '- 정비'를 판금·도장으로 지어내지 않는다) */
 export const NO_METHOD = "요청 방법을 알아보지 못했습니다";
 export const noMethodWhy = (tail: string) =>
-  `${NO_METHOD}${tail ? `('${tail.slice(0, 20)}')` : ""}. 아래에서 판금·도장, 도장만, 탈부착·재조립, 교환 가운데 고르세요. 자주 쓰는 말이면 설정 › 테크베이 '요청 방법'에 낱말을 더해 두면 다음부터 바로 알아듣습니다`;
+  `${NO_METHOD}${tail ? `('${tail.slice(0, 20)}')` : ""}. 아래에서 판금·도장, 도장만, 탈착·재조립, 교환 가운데 고르세요. 자주 쓰는 말이면 설정 › 테크베이 '요청 방법'에 낱말을 더해 두면 다음부터 바로 알아듣습니다`;
 
 /** 큰 판에 붙은 작은 부품(테크베이에서 자주 나오는 말). 견적은 그 부품 공임으로 잡는다 */
 export function subIn(s: string, r: CompiledRules = DEFAULT_RULES): string | undefined {
@@ -242,9 +242,9 @@ export function zonesOfCheck(lines: CheckedLine[], body?: BodyType): Zone[] {
   return out;
 }
 
-/** 읽은 부위 한 개: '앞펜더(우) 가니시 긁힘 · 부분 · 안쪽 포함 · 탈부착' */
+/** 읽은 부위 한 개: '앞펜더(우) 가니시 긁힘 · 부분 · 안쪽 포함 · 탈착' */
 export function itemLabel(it: LineItem) {
-  const extra = [it.scope === "part" && "부분", it.inner && "안쪽 포함", it.detach && "탈부착"].filter(Boolean);
+  const extra = [it.scope === "part" && "부분", it.inner && "안쪽 포함", it.detach && "탈착"].filter(Boolean);
   return `${partLabel(it.part)}${it.sub ? ` ${it.sub}` : ""} ${ZONE_KIND_LABEL[it.kind]}${extra.length ? ` · ${extra.join(" · ")}` : ""}`;
 }
 

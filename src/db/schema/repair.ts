@@ -138,7 +138,7 @@ export const roDamage = pgTable(
     /** 도막 두께(μm): 손상 패널·인접 패널 각 3곳 이상 */
     filmPanel: jsonb("film_panel").$type<number[]>().notNull().default([]),
     filmAdjacent: jsonb("film_adjacent").$type<number[]>().notNull().default([]),
-    /** partial·paint(도장만)·replace·detach(탈부착·재조립)·outsource·none(수리 안 함). 덴트(pdr)·광택(polish)은 2026-11-22에 없앴다 */
+    /** partial·paint(도장만)·replace·detach(탈착·재조립)·outsource·none(수리 안 함). 덴트(pdr)·광택(polish)은 2026-11-22에 없앴다 */
     method: text("method").notNull(),
     /** 앱이 기준표로 제안한 방법(다르게 고르면 사유 필요) */
     suggested: text("suggested").notNull(),
@@ -148,9 +148,9 @@ export const roDamage = pgTable(
     paintScope: text("paint_scope").notNull().default("full"),
     /** 안쪽(내판)도 도장(판 도장의 50%) */
     innerPanel: boolean("inner_panel").notNull().default(false),
-    /** 탈부착·재조립도 함께(도장하며 떼었다 붙임, 유격 재조립 등) */
+    /** 탈착·재조립도 함께(도장하며 떼었다 붙임, 유격 재조립 등) */
     withDetach: boolean("with_detach").notNull().default(false),
-    /** 할 작업(탈부착·판금·replace·paint·spot, works.ts). 견적 줄이 기준이라 줄을 고치면 저절로 맞춘다(대표 2026-12-12). 비면 예전 method 로 읽는다 */
+    /** 할 작업(탈착·판금·replace·paint·spot, works.ts). 견적 줄이 기준이라 줄을 고치면 저절로 맞춘다(대표 2026-12-12). 비면 예전 method 로 읽는다 */
     works: jsonb("works").$type<string[]>(),
     note: text("note"),
     /** 이 진단 줄이 맡은 업체(테크베이) 요청 번호들(입고 전 확인의 줄 번호, '요3'). 비면 우리가 더한 작업('추') — 대표 2026-12-06 */
@@ -333,8 +333,8 @@ export const workStep = pgTable(
     estimated: boolean("estimated").notNull().default(false),
     /** 관제 작업 번호(assigned_task id). 한 번 짝지으면 이름 대신 이 번호로 따라간다(대표 2026-12-06) */
     rscTaskId: integer("rsc_task_id"),
-    /** 통계·평가 구분(대표 2026-12-07): follow=차체 탈착·부착(진행만, 평가 뺌), common=차체 샌딩·조색/도장(공통, 판당 시간),
-     *  rsc_only=견적에 탈부착 없는 관제 탈착·부착(관제만, 평가·미완 알림 뺌). null=보통 */
+    /** 통계·평가 구분(대표 2026-12-07): follow=차체 탈거·장착(진행만, 평가 뺌), common=차체 샌딩·조색/도장(공통, 판당 시간),
+     *  rsc_only=견적에 탈착 없는 관제 탈거·장착(관제만, 평가·미완 알림 뺌). null=보통 */
     stat: text("stat"),
     /** 공통 칸의 판 수(도장 작업항목 수, 판당 시간 = 걸린 분 ÷ 판 수) */
     panels: integer("panels"),
@@ -628,7 +628,7 @@ export const photoMeta = pgTable(
     gotAt: timestamp("got_at", { withTimezone: true }).notNull().defaultNow(),
     /** techbay=상품화 앱 결과보고서, app=우리 앱에서 올림 */
     src: text("src").notNull(),
-    /** 직원이 고친 공정(손상 전·탈착…완성). null 이면 찍은 시각으로 저절로 나눈다 */
+    /** 직원이 고친 공정(손상 전·탈거…완성). null 이면 찍은 시각으로 저절로 나눈다 */
     stage: text("stage"),
     stageBy: uuid("stage_by").references(() => appUser.id),
     stageAt: timestamp("stage_at", { withTimezone: true }),

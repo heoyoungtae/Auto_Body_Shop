@@ -189,7 +189,7 @@ function ApplyButton({ label }: { label: string }) {
 }
 
 /**
- * 줄의 항목 구분(도색·판금·탈부착 …). 누르면 아래에 고르기 칸과 '적용'이 열린다(대표 2026-12-04 "항목 구분 고치는 것은 어디?").
+ * 줄의 항목 구분(도색·판금·탈착 …). 누르면 아래에 고르기 칸과 '적용'이 열린다(대표 2026-12-04 "항목 구분 고치는 것은 어디?").
  * 금액은 그대로 두고 구분만 바꾼다(recategorizeLines, 정비명세서 항목별 금액에도 반영). 부품 줄은 바꾸지 않는다
  */
 function CategoryPick({
@@ -809,6 +809,7 @@ function LineFields({
       {l?.category === "part" ? (
         <PartPick
           {...part}
+          aliases={aliases}
           sources={PART_SOURCES}
           current={{ id: l.stockItemId, name: l.name, supplierId: l.supplierId }}
         />
@@ -1917,6 +1918,7 @@ export default async function EstimatePage({
                   <input type="hidden" name="partFocus" value="1" />
                   <PartPick
                     {...partCtx}
+                    aliases={aliases}
                     sources={PART_SOURCES}
                     ownName
                     autoFocus={!!partFocus}
