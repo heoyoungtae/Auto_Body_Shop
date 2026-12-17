@@ -11,7 +11,7 @@ const cats = (ls: { laborCode: string | null; category: string }[]) => Object.fr
 
 describe("항목 구분 8가지", () => {
   it("이름과 순서는 대표가 정한 대로, 예전 '외주'는 기타", () => {
-    expect(Object.values(LINE_CATEGORIES)).toEqual(["도색", "판금", "복원", "범퍼 오버홀", "탈부착", "부분도색", "부품", "기타"]);
+    expect(Object.values(LINE_CATEGORIES)).toEqual(["도장", "판금", "복원", "범퍼 오버홀", "탈부착", "부분 도장", "부품", "기타"]);
     expect(LABOR_CATS).toEqual(["paint", "sheet", "restore", "bumper", "detach", "spot", "etc"]);
     expect(normCategory("outsource")).toBe("etc");
     expect(normLaborCat("outsource")).toBe("etc");

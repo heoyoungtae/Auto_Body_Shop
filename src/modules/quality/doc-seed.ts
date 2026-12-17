@@ -218,7 +218,7 @@ export const SEED_DOCS: {
   },
   {
     no: "F-03-02",
-    name: "점검·정비 견적서",
+    name: "자동차점검ㆍ정비견적서",
     kind: "form",
     clause: "3.2",
     owner: "상담원 → 공장장 → [고객 승인]",
@@ -239,7 +239,7 @@ export const SEED_DOCS: {
   },
   {
     no: "F-05-02",
-    name: "점검·정비 명세서·인수 확인",
+    name: "자동차점검ㆍ정비명세서·인수 확인",
     kind: "form",
     clause: "5.3",
     owner: "공장장 → [고객 서명]",

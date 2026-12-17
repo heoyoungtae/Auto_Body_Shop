@@ -404,7 +404,7 @@ export type DamageInput = {
   methodReason?: string;
   /** 안 주면 차량 수리 사양으로 판단 */
   calibrate?: boolean;
-  /** 도장 범위 full(한판)·part(부분도색), 안쪽(내판) 도장, 탈부착·재조립 함께 */
+  /** 도장 범위 full(한판)·part(부분 도장), 안쪽(내판) 도장, 탈부착·재조립 함께 */
   paintScope?: string;
   innerPanel?: boolean;
   withDetach?: boolean;
@@ -467,7 +467,7 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
       part: it.part,
       view: at.view,
       cells: at.view ? at.cells : [],
-      // 작은 부품(가니시·트림 등)·부분도색·내판·재조립은 요청 글에서 읽은 대로(대표 2026-12-01)
+      // 작은 부품(가니시·트림 등)·부분 도장·내판·재조립은 요청 글에서 읽은 대로(대표 2026-12-01)
       subPart: sub || null,
       paintScope: it.scope === "part" ? "part" : "full",
       innerPanel: !!it.inner,

@@ -164,7 +164,7 @@ export function TechbayCheckForm({ consultId, items, words, rules, car, suggest 
                 )}
                 {why && !d.skip && <p className="text-sm text-[var(--warn)]">{why}</p>}
                 {d.skip && isWorkRequest(d.read?.trim() || it.content, rules) && (
-                  <p className="text-sm text-[var(--warn)]">판금·도색 요청 줄입니다. 기타 요구로 두면 진단 줄이 생기지 않고, 진단에서 &lsquo;확인 필요&rsquo;로 다시 보여 줍니다. 좌우·앞뒤를 몰라서라면 위 단추로 고르세요.</p>
+                  <p className="text-sm text-[var(--warn)]">판금·도장 요청 줄입니다. 기타 요구로 두면 진단 줄이 생기지 않고, 진단에서 &lsquo;확인 필요&rsquo;로 다시 보여 줍니다. 좌우·앞뒤를 몰라서라면 위 단추로 고르세요.</p>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   {!d.skip && p.ask.side && (

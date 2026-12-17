@@ -66,7 +66,7 @@ describe("누르기·보일 값", () => {
     const theirs = [...ours, { part: "door_rear_driver", repair: "weld" as const }];
     const d = accDiff(ours, theirs);
     expect(d).toEqual([{ part: "door_rear_driver", ours: null, theirs: "weld" }]);
-    expect(accDiffText(d)).toBe("운전석 뒤 도어(상품화 W · 우리 없음)");
+    expect(accDiffText(d)).toBe("운전석 뒷도어(상품화 W · 우리 없음)");
     expect(accDiff(ours, ours)).toEqual([]);
   });
 });

@@ -21,7 +21,7 @@ type Actor = { id: string; roles: Role[] };
 export const RETENTION: { list: string; form: string; name: string; years: number; basis: string; purge?: "corr" | "fiveS" }[] = [
   { list: "consults", form: "F-01-01", name: "상담 일지", years: 1, basis: "사내 기준" },
   { list: "repairs", form: "F-02-01", name: "입고 점검표·수리", years: 5, basis: "사내 기준(수리 기록 5년)" },
-  { list: "estimates", form: "F-03-02", name: "점검·정비 견적서", years: 5, basis: "사내 기준(분쟁 대비)" },
+  { list: "estimates", form: "F-03-02", name: "자동차점검ㆍ정비견적서", years: 5, basis: "사내 기준(분쟁 대비)" },
   { list: "complaints", form: "F-06-02", name: "불만 처리부", years: 3, basis: "사내 기준" },
   { list: "purchases", form: "F-07-02", name: "발주서·입고 검수", years: 5, basis: "국세기본법(장부·증빙 5년)" },
   { list: "outsource", form: "F-07-03", name: "외주 의뢰서", years: 5, basis: "국세기본법(장부·증빙 5년)" },

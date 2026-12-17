@@ -38,6 +38,12 @@ describe("규칙 제안", () => {
     expect(ruleCategory(L("outsource", null, "무엇"))).toBe("etc");
     expect(ruleCategory(L("part", null, "뒤범퍼 은색 트림 부품"))).toBe("part");
   });
+
+  it("'오버홀'은 범퍼와 함께일 때만 범퍼 오버홀(대표 2026-12-17)", () => {
+    expect(ruleCategory(L("etc", null, "앞범퍼 오버홀"))).toBe("bumper");
+    expect(ruleCategory(L("etc", null, "뒷 범퍼 오버홀"))).toBe("bumper");
+    expect(ruleCategory(L("etc", null, "사이드미러 오버홀"))).toBe("etc");
+  });
 });
 
 describe("정비명세서 내역 줄 맞추기", () => {

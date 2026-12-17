@@ -28,7 +28,7 @@ const OX = (b: boolean) => (b ? "O" : "X");
 const isO = (v: unknown) => /^(o|ㅇ|예|켬|y|yes|true|1|v|✓)$/i.test(String(v ?? "").trim());
 
 const CALC_ROWS: { k: keyof EstimateCalc; label: string; note: string }[] = [
-  { k: "spotPct", label: "부분도색 비율(%)", note: "부분도색 = 판 도장 공임·재료비의 몇 %" },
+  { k: "spotPct", label: "부분 도장 비율(%)", note: "부분 도장 = 판 도장 공임·재료비의 몇 %" },
   { k: "innerPct", label: "안쪽(내판) 비율(%)", note: "안쪽(내판) 도장 = 판 도장의 몇 %" },
   { k: "moldingWords", label: CALC_WORDS.moldingWords, note: "세부 부위 이름에 들어 있으면 몰딩 공임(쉼표로 나눔)" },
   { k: "spoilerWords", label: CALC_WORDS.spoilerWords, note: "세부 부위 이름에 들어 있으면 스포일러 공임(쉼표로 나눔)" },
@@ -179,7 +179,9 @@ export function diffBasis(sheets: { name: string; grid: Grid }[], cur: { basis: 
     const [cN, cV] = [colOf(h, "항목"), colOf(h, "값")];
     if (cN >= 0 && cV >= 0)
       for (const r of kg.slice(1)) {
-        const row = CALC_ROWS.find((x) => x.label.replace(/\s/g, "") === str(r?.[cN]).replace(/\s/g, ""));
+        // 예전에 내려받은 표의 이름('부분도색 비율', 2026-12-17 '부분 도장'으로 바꿈)도 받는다
+        const name = str(r?.[cN]).replace(/\s/g, "").replace(/^부분도색/, "부분도장");
+        const row = CALC_ROWS.find((x) => x.label.replace(/\s/g, "") === name);
         if (!row) continue;
         const raw = str(r?.[cV]).replace(/%$/, "");
         const next = normCalc({ ...cur.basis.calc, [row.k]: raw });

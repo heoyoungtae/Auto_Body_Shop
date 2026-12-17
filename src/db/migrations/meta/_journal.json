@@ -995,6 +995,13 @@
       "when": 1796801300000,
       "tag": "0141_legal_detach_name",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1796801400000,
+      "tag": "0142_bumper_overhaul_word",
+      "breakpoints": true
     }
   ]
 }

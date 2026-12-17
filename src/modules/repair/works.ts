@@ -30,8 +30,8 @@ export const WORK_LINES: Record<Work, string> = {
   detach: "탈부착 공임 줄, 손으로 넣은 구분 '탈부착' 줄",
   sheet: "판금 공임 줄, 손으로 넣은 구분 '판금'·'복원' 줄",
   replace: "구분 '부품' 줄",
-  paint: "도장 공임 줄(작은 부품 한판 도장 포함), 손으로 넣은 구분 '도색' 줄",
-  spot: "부분 도장 공임 줄(이름에 '부분'), 손으로 넣은 구분 '부분도색' 줄",
+  paint: "도장 공임 줄(작은 부품 한판 도장 포함), 손으로 넣은 구분 '도장' 줄",
+  spot: "부분 도장 공임 줄(이름에 '부분'), 손으로 넣은 구분 '부분 도장' 줄",
 };
 
 export type WorkDef = { key: Work; name: string; color: string; on: boolean };
@@ -60,7 +60,7 @@ export function tidyWorks(ws: Iterable<string>): Work[] {
 /** 견적 줄 하나 → 작업(항목 구분·공임 코드로). 기타 줄은 작업을 바꾸지 않는다. 교환 탈부착(RR-)은 부품 교환에 들어 있어 세지 않는다 */
 export function workOfLine(l: { category: string; laborCode: string | null; name?: string | null }): Work | null {
   const c = l.laborCode ?? "";
-  // 기준표 코드가 있으면 코드로 읽는다. 구분 칸은 '항목 구분 기준' 설정으로 바뀌어(작은 부품 한판 도장도 '부분도색' 구분) 작업 판단에 못 쓴다
+  // 기준표 코드가 있으면 코드로 읽는다. 구분 칸은 '항목 구분 기준' 설정으로 바뀌어(작은 부품 한판 도장도 '부분 도장' 구분) 작업 판단에 못 쓴다
   if (/^(RR|MAT|INR)-/.test(c)) return null; // 재조립 포함 교환·재료비·내판은 다른 줄을 따라간다
   if (c.startsWith("SPOT-")) return "spot";
   if (c.startsWith("PNT-")) return /부분/.test(l.name ?? "") ? "spot" : "paint";

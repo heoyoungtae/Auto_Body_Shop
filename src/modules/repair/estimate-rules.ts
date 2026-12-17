@@ -26,7 +26,7 @@ export function partCodeFromPref(pref: string | null | undefined): PartCode {
 }
 
 /**
- * 견적 항목 구분(STD-03 4절, 대표 2026-12-02 8가지): 도색·판금·복원·범퍼 오버홀·탈부착·부분도색·부품·기타.
+ * 견적 항목 구분(STD-03 4절, 대표 2026-12-02 8가지): 도장·판금·복원·범퍼 오버홀·탈부착·부분 도장·부품·기타.
  * 테크베이 거래명세서의 항목별 금액 칸과 같다(부품·기타는 한 칸). 덴트·광택은 하지 않는다(대표 2026-11-22).
  * - 도색: 판 전체(한판) 도장과 그 재료비·안쪽(내판) 도장
  * - 부분도색: 판의 일부만 칠하는 도장, 작은 부품(가니시·몰딩·스포일러 등) 도장, 붓펜 터치업
@@ -34,7 +34,7 @@ export function partCodeFromPref(pref: string | null | undefined): PartCode {
  * - 범퍼 오버홀: 범퍼 한 개를 판금하고 한판 도장까지 하는 일(그 범퍼의 판금·도장·탈부착 줄을 묶음)
  * - 기타: 센서 보정·외주(프레임 계측·얼라인먼트)·탁송·세차 등. 예전 '외주' 구분은 기타로 옮겼다
  */
-export const LINE_CATEGORIES = { paint: "도색", sheet: "판금", restore: "복원", bumper: "범퍼 오버홀", detach: "탈부착", spot: "부분도색", part: "부품", etc: "기타" } as const;
+export const LINE_CATEGORIES = { paint: "도장", sheet: "판금", restore: "복원", bumper: "범퍼 오버홀", detach: "탈부착", spot: "부분 도장", part: "부품", etc: "기타" } as const;
 export type LineCategory = keyof typeof LINE_CATEGORIES;
 export const isLineCategory = (s: string): s is LineCategory => s in LINE_CATEGORIES;
 /** 예전 구분 값(외주) → 지금 구분. 모르는 값은 기타 */
@@ -68,7 +68,7 @@ type Damage = {
   calibrate: boolean;
   crease?: boolean | null;
   kind?: string | null;
-  /** full=한판, part=부분도색(판 단가의 절반) */
+  /** full=한판, part=부분 도장(판 단가의 절반) */
   paintScope?: string | null;
   /** 안쪽(내판)도 도장 */
   innerPanel?: boolean | null;
@@ -107,7 +107,7 @@ const pctOf = (won: number, pct: number) => Math.round((won * pct) / 100 / 10) *
  * 진단 줄 → 견적 항목(다시 적지 않게). 금액은 공임 기준표로 계산하고, 부품 단가만 비워 둔다.
  * 업체 단가표(p)가 있으면 모든 공임을 그 업체의 고정 금액으로 넣는다(시간 계산 없음, 도장 재료비 줄 없음, 등급 계수 없음).
  * 판금은 '부위 × 손상 종류' 단가를 쓴다. 단가표에 없는 항목은 0원으로 넣고 메모로 알린다(견적에서 적음).
- * 부분도색은 판 단가의 50%(업체 단가표는 SPOT-부위), 안쪽(내판)은 판 도장의 50%, 작은 부품은 그 부품 공임(대표 2026-12-01).
+ * 부분 도장은 판 단가의 50%(업체 단가표는 SPOT-부위), 안쪽(내판)은 판 도장의 50%, 작은 부품은 그 부품 공임(대표 2026-12-01).
  * 비율과 작은 부품 낱말은 설정 › 견적 기준 › 계산 비율(calc)에서 고친다.
  */
 export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade, kind: EstimateKind, partsPref?: string | null, p?: PartnerRates | null, rules: DetachRule[] = DEFAULT_DETACH_RULES, calc: EstimateCalc = DEFAULT_CALC, pairOnce = true, cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS, model: string | null = null, builtin: BuiltinRules = DEFAULT_BUILTIN): LineDraft[] {
@@ -132,12 +132,12 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     }
     return { ...base, damageId: d.id, category, laborCode: code, name, laborMinutes: t[code], laborWon: laborWon(t[code], t) };
   };
-  // 같은 판(같은 세부 부품)에 도장 줄이 둘 생기지 않게: 한판 도장이 있으면 같은 판 부분도색은 넣지 않고, 같은 범위가 두 번이면 한 번만(대표 2026-12-01 '겹침')
+  // 같은 판(같은 세부 부품)에 도장 줄이 둘 생기지 않게: 한판 도장이 있으면 같은 판 부분 도장은 넣지 않고, 같은 범위가 두 번이면 한 번만(대표 2026-12-01 '겹침')
   const paintKey = (d: Damage) => `${d.part}|${smallPartOf(d.subPart) ? (d.subPart ?? "").replace(/\s+/g, "") : ""}`;
   const paints = (m: string) => m === "partial" || m === "paint" || m === "replace";
   const fullKeys = new Set(damages.filter((d) => paints(d.method) && d.paintScope !== "part").map(paintKey));
   const painted = new Set<string>();
-  /** 도장 줄. 구분: 부분도색·작은 부품은 '부분도색', 범퍼 오버홀 묶음이면 '범퍼 오버홀', 그 밖은 '도색'(대표 2026-12-02) */
+  /** 도장 줄. 구분: 부분 도장·작은 부품은 '부분 도장', 범퍼 오버홀 묶음이면 '범퍼 오버홀', 그 밖은 '도장'(대표 2026-12-02) */
   const paint = (d: Damage, cat?: LineCategory): LineDraft[] => {
     const g = partGroup(d.part);
     const name = partName(d.part, d.subPart);
@@ -155,7 +155,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     if (t[`PNT-${g}`] == null) return [];
     const nm = part ? `${name} 부분 도장` : `${name} 도장`;
     if (p) {
-      // 업체 단가: 재료비 줄 없음. 부분도색은 SPOT-부위(판 단가 × 비율), 내판은 판 단가의 절반
+      // 업체 단가: 재료비 줄 없음. 부분 도장은 SPOT-부위(판 단가 × 비율), 내판은 판 단가의 절반
       const lines: LineDraft[] = [{ ...base, damageId: d.id, category: c, laborCode: part ? `SPOT-${g}` : `PNT-${g}`, name: nm, ...fixed(part ? `SPOT-${g}` : `PNT-${g}`) }];
       if (d.innerPanel) {
         const f = fixed(`PNT-${g}`);
@@ -165,7 +165,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     }
     const won = paintWon(g, grade, t)!;
     const lines: LineDraft[] = [{ ...base, damageId: d.id, category: c, laborCode: `PNT-${g}`, name: nm, laborWon: part ? pctOf(won, calc.spotPct) : won }];
-    // 도장 재료비(도료·부자재)는 공임과 따로 적는다(보험 견적 관행). 부분도색은 부분도색 비율
+    // 도장 재료비(도료·부자재)는 공임과 따로 적는다(보험 견적 관행). 부분 도장은 부분 도장 비율
     if (builtin.material && t[`MAT-${g}`] != null) {
       const mat = gradeWon(t[`MAT-${g}`], grade, t);
       lines.push({ ...base, damageId: d.id, category: c, laborCode: `MAT-${g}`, name: `${name} 도장 재료비`, laborWon: part ? pctOf(mat, calc.spotPct) : mat });

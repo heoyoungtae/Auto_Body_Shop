@@ -166,7 +166,7 @@ describe("설정 › 견적 기준", () => {
     let b = await loadBasis(db);
     expect([b.calc.spotPct, b.calc.innerPct, b.calc.moldingWords]).toEqual([60, 50, ["몰딩", "엠블럼"]]);
     const h = await basisHistory(db);
-    expect(h[0].what).toMatch(/부분도색 50% → 60%/);
+    expect(h[0].what).toMatch(/부분 도장 50% → 60%/);
     expect(h[0].what).toMatch(/\+엠블럼/);
     // 부위 차례 이력을 되돌려도 비율은 그대로
     await revertBasis(db, owner(), h[1].at, new Date(now.getTime() + 2000));

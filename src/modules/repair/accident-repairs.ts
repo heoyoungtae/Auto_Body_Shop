@@ -9,23 +9,23 @@ export const ACC_REPAIRS = ["exchange", "weld"] as const;
 export type AccRepair = (typeof ACC_REPAIRS)[number];
 export type AccMark = { part: string; repair: AccRepair };
 
-/** 상품화 앱 부위 → 우리 차 그림 부위(운전석 = 왼쪽 l_, 조수석 = 오른쪽 r_) */
+/** 상품화 앱 부위 → 우리 차 그림 부위(운전석 = 왼쪽 l_, 조수석 = 오른쪽 r_). 화면 이름은 표준 이름(본넷·휀다 → 후드·펜더, 대표 2026-12-17) */
 export const ACC_PARTS: { sp: string; ours: string; label: string }[] = [
-  { sp: "bumper_front", ours: "f_bumper", label: "앞 범퍼" },
-  { sp: "hood", ours: "hood", label: "본넷" },
-  { sp: "roof_panel", ours: "roof", label: "루프패널" },
-  { sp: "trunk_lid", ours: "trunk", label: "트렁크 도어" },
-  { sp: "bumper_rear", ours: "r_bumper", label: "뒤 범퍼" },
-  { sp: "fender_front_driver", ours: "l_f_fender", label: "운전석 앞휀다" },
-  { sp: "door_front_driver", ours: "l_f_door", label: "운전석 앞 도어" },
-  { sp: "door_rear_driver", ours: "l_r_door", label: "운전석 뒤 도어" },
-  { sp: "fender_rear_driver", ours: "l_quarter", label: "운전석 뒤휀다" },
-  { sp: "side_sil_panel_driver", ours: "l_sill", label: "운전석 사이드실패널" },
-  { sp: "fender_front_passenger", ours: "r_f_fender", label: "조수석 앞휀다" },
-  { sp: "door_front_passenger", ours: "r_f_door", label: "조수석 앞 도어" },
-  { sp: "door_rear_passenger", ours: "r_r_door", label: "조수석 뒤 도어" },
-  { sp: "fender_rear_passenger", ours: "r_quarter", label: "조수석 뒤휀다" },
-  { sp: "side_sil_panel_passenger", ours: "r_sill", label: "조수석 사이드실패널" },
+  { sp: "bumper_front", ours: "f_bumper", label: "앞범퍼" },
+  { sp: "hood", ours: "hood", label: "후드" },
+  { sp: "roof_panel", ours: "roof", label: "지붕" },
+  { sp: "trunk_lid", ours: "trunk", label: "트렁크·테일게이트" },
+  { sp: "bumper_rear", ours: "r_bumper", label: "뒷범퍼" },
+  { sp: "fender_front_driver", ours: "l_f_fender", label: "운전석 앞펜더" },
+  { sp: "door_front_driver", ours: "l_f_door", label: "운전석 앞도어" },
+  { sp: "door_rear_driver", ours: "l_r_door", label: "운전석 뒷도어" },
+  { sp: "fender_rear_driver", ours: "l_quarter", label: "운전석 뒤펜더" },
+  { sp: "side_sil_panel_driver", ours: "l_sill", label: "운전석 사이드실" },
+  { sp: "fender_front_passenger", ours: "r_f_fender", label: "조수석 앞펜더" },
+  { sp: "door_front_passenger", ours: "r_f_door", label: "조수석 앞도어" },
+  { sp: "door_rear_passenger", ours: "r_r_door", label: "조수석 뒷도어" },
+  { sp: "fender_rear_passenger", ours: "r_quarter", label: "조수석 뒤펜더" },
+  { sp: "side_sil_panel_passenger", ours: "r_sill", label: "조수석 사이드실" },
 ];
 export const ACC_LABEL: Record<AccRepair, string> = { exchange: "교환", weld: "판금" };
 export const ACC_SIGN: Record<AccRepair, string> = { exchange: "X", weld: "W" };
@@ -94,5 +94,5 @@ export function accDiff(ours: readonly AccMark[], theirs: readonly AccMark[]): A
   const b = new Map(theirs.map((m) => [m.part, m.repair]));
   return ACC_PARTS.flatMap((p) => ((a.get(p.sp) ?? null) !== (b.get(p.sp) ?? null) ? [{ part: p.sp, ours: a.get(p.sp) ?? null, theirs: b.get(p.sp) ?? null }] : []));
 }
-/** 다른 곳 한 줄: '운전석 뒤 도어(상품화 W · 우리 없음)' */
+/** 다른 곳 한 줄: '운전석 뒷도어(상품화 W · 우리 없음)' */
 export const accDiffText = (d: readonly AccDiff[]) => d.map((x) => `${accLabel(x.part)}(상품화 ${x.theirs ? ACC_SIGN[x.theirs] : "없음"} · 우리 ${x.ours ? ACC_SIGN[x.ours] : "없음"})`).join(", ");

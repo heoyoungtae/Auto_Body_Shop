@@ -1,4 +1,4 @@
-// 사업장 정보 — 법정 서식(자동차점검·정비견적서 별지 제89호의3 등)의 '정비사업자' 칸에 그대로 찍힌다. 한 번만 넣는다.
+// 사업장 정보 — 법정 서식(자동차점검ㆍ정비견적서 별지 제89호의3 등)의 '정비사업자' 칸에 그대로 찍힌다. 한 번만 넣는다.
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig } from "@/db/schema";

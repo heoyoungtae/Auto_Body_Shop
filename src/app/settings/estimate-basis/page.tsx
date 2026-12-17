@@ -164,7 +164,7 @@ function CalcCard({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }
         </AssistForm>
       ) : (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-          <dt className="text-[var(--muted)]">부분도색</dt>
+          <dt className="text-[var(--muted)]">부분 도장</dt>
           <dd>판 도장의 {basis.calc.spotPct}%</dd>
           <dt className="text-[var(--muted)]">안쪽(내판)</dt>
           <dd>판 도장의 {basis.calc.innerPct}%</dd>
@@ -178,7 +178,7 @@ function CalcCard({ basis, canEdit }: { basis: EstimateBasis; canEdit: boolean }
           <dd>{basis.calc.bitWords.join(", ") || "—"}</dd>
         </dl>
       )}
-      <p className="mt-2 text-xs text-[var(--muted)]">업체 단가표를 쓰는 견적의 부분도색은 그 업체의 부분도색 단가(SPOT)를 씁니다. 이미 만든 견적 줄은 바뀌지 않습니다.</p>
+      <p className="mt-2 text-xs text-[var(--muted)]">업체 단가표를 쓰는 견적의 부분 도장은 그 업체의 부분 도장 단가(SPOT)를 씁니다. 이미 만든 견적 줄은 바뀌지 않습니다.</p>
       {canEdit && JSON.stringify(basis.calc) !== JSON.stringify(DEFAULT_BASIS.calc) && <ResetForm which="calc" label="계산 비율을 처음 값으로" />}
     </Card>
   );

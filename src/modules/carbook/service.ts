@@ -372,7 +372,7 @@ export async function claimWarranty(db: Db, s: MySession, roId: string, input: C
   const [r] = await db.select({ status: repairOrder.status }).from(repairOrder).where(eq(repairOrder.id, roId));
   if (r.status !== "delivered") throw new CarbookError("출고한 수리만 보증 신청을 합니다. 수리 중이면 공업사로 전화해 주세요");
   const content = input.content.trim();
-  if (content.length < 5) throw new CarbookError("어디가 어떻게 이상한지 적어 주세요(예: 보닛 도장에 기포가 생겼어요)");
+  if (content.length < 5) throw new CarbookError("어디가 어떻게 이상한지 적어 주세요(예: 후드 도장에 기포가 생겼어요)");
   if (input.photos.length > 5) throw new CarbookError("사진은 5장까지 올릴 수 있습니다");
   const open = await db.select({ id: complaint.id }).from(complaint).where(and(eq(complaint.repairOrderId, roId), eq(complaint.channel, "app"), ne(complaint.status, "closed"), gt(complaint.receivedAt, new Date(now.getTime() - 864e5))));
   if (open.length) throw new CarbookError("오늘 이미 신청하셨습니다. 공업사에서 곧 연락드립니다");
