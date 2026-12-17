@@ -76,7 +76,7 @@ export async function stockAction(form: FormData) {
       const intent = s("intent");
       if (intent === "use") {
         const r = await useStock(db, user, { itemId: s("itemId"), qty: num(s("qty")), repairOrderId: s("repairOrderId") || null, note: s("useNote") });
-        msg = `사용을 기록했습니다. 남은 수량 ${r.left}${r.low ? " — 안전 재고 아래라 공장장에게 알렸습니다" : ""}`;
+        msg = `사용을 등록했습니다. 남은 수량 ${r.left}${r.low ? " — 안전 재고 아래라 공장장에게 알렸습니다" : ""}`;
       } else if (intent === "discard") {
         await discardLot(db, user, s("lotId"), s("discardNote"));
         msg = "폐기 처리했습니다. 지정 폐기물로 보관하세요(STD-10)";

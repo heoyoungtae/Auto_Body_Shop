@@ -1,5 +1,5 @@
 "use client";
-// 자재 사용 기록 한 줄 양식(대표 2026-12-17 '화면정리정돈'): 칸마다 이름 상자·? 대신 이름은 칸 앞 흐린 글(마우스를 올리면 설명),
+// 자재 사용 등록 한 줄 양식(대표 2026-12-17 '화면정리정돈'): 칸마다 이름 상자·? 대신 이름은 칸 앞 흐린 글(마우스를 올리면 설명),
 // 쓴 양 옆에 고른 자재의 단위, 남은 양보다 많으면 칸 옆에 바로 알림(막지는 않음 — 서버가 쓸 수 있는 양을 다시 본다).
 // PC 는 자재·쓴 양·수리 건·메모·단추가 한 줄, 휴대폰은 자재 / 쓴 양 / 수리 건 / 메모 / 단추로 흐른다.
 import { useState } from "react";
@@ -45,7 +45,7 @@ export function StockUseForm({ formId, action, back, items, ros, item, ro }: { f
         <InlineText help="st.useNote" name="useNote" grow labelClass={lab} placeholder="후드 도장" />
       </div>
       <div className="basis-full sm:basis-auto">
-        <SubmitButton full>사용 기록</SubmitButton>
+        <SubmitButton full>사용 등록</SubmitButton>
       </div>
     </AssistForm>
   );

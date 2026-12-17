@@ -539,7 +539,7 @@ export const PERMS = {
   },
   "stock.use": {
     area: "구매·자재",
-    label: "자재 사용 기록",
+    label: "자재 사용 등록",
     std: "STD-07 7절",
     roles: ["technician", "plant_manager", "owner"],
   },

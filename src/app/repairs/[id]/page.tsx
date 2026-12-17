@@ -384,7 +384,7 @@ export default async function RepairDetail({
                       </>
                     )}
                     {canUse && (
-                      <Link href={`/stock/use?ro=${r.id}`} className={purchaseBtn} title="이 수리 건에 쓴 자재 기록">
+                      <Link href={`/stock/use?ro=${r.id}`} className={purchaseBtn} title="이 수리 건에 쓴 자재 등록">
                         + 자재 사용
                       </Link>
                     )}

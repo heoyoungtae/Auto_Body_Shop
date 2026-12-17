@@ -54,7 +54,7 @@ export default async function StockItemPage({ params, searchParams }: { params: 
           <div className="flex flex-wrap gap-2">
             {can(user, "stock.use") && i.active && (
               <Link href={`/stock/use?item=${id}`} className={buttonClass()}>
-                사용 기록
+                사용 등록
               </Link>
             )}
           </div>

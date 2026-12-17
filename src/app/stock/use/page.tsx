@@ -7,7 +7,7 @@ import { Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { stockAction } from "../actions";
 import { StockUseForm } from "./use-form";
 
-/** 자재 사용 기록(휴대폰): 자재·양·어느 차 */
+/** 자재 사용 등록(휴대폰): 자재·양·어느 차 */
 export default async function StockUsePage({ searchParams }: { searchParams: Promise<{ item?: string; ro?: string; error?: string; notice?: string }> }) {
   const q = await searchParams;
   const user = await requireUser();
@@ -17,7 +17,7 @@ export default async function StockUsePage({ searchParams }: { searchParams: Pro
   const back = `/stock/use${q.item ? `?item=${q.item}` : ""}`;
   return (
     <>
-      <PageTitle help="stock.use">자재 사용 기록</PageTitle>
+      <PageTitle help="stock.use">자재 사용 등록</PageTitle>
       <ErrorBox message={q.error} />
       {q.notice && <Notice>{q.notice}</Notice>}
       {!can(user, "stock.use") ? (

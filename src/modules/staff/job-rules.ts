@@ -45,7 +45,7 @@ const TECH_COMMON = {
   duties: [
     "손상 진단 기록",
     "공정 시작·끝·자주 검사(사진)",
-    "자재 사용 기록",
+    "자재 사용 등록",
     "입고 검수",
     "설비 일상점검·윤활·고장 신고",
     "3정5S 구역 점검",
@@ -62,7 +62,7 @@ const TECH_COMPETENCY = [
   "보호구 착용·MSDS 읽기",
   "사진으로 기록 남기기",
 ];
-const TECH_MANUALS = ["공정 기록과 자주 검사 기준", "자재 사용 기록", "설비 일상점검·윤활", "사용 도료 MSDS"];
+const TECH_MANUALS = ["공정 기록과 자주 검사 기준", "자재 사용 등록", "설비 일상점검·윤활", "사용 도료 MSDS"];
 
 export const JOBS: Record<JobKey, Job> = {
   owner: {
