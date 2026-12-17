@@ -1149,6 +1149,7 @@ export default async function EstimatePage({
       <PageTitle
         help="repairs.estimate"
         std="F-03-02 · 별지 제89호의3"
+        crumbs={[{ label: `수리 건 ${e.ro.docNo}`, href: `/repairs/${roId}` }]}
         sub={
           <>
             {e.rev}차 견적 · 작성 {e.writer ?? "—"} ·{" "}

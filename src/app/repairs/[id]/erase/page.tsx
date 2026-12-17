@@ -21,8 +21,8 @@ export default async function EraseTestPage({ params, searchParams }: { params: 
       수리 건으로
     </Link>
   );
-  const title = (sub: string) => (
-    <PageTitle help="repairs.erase" std="STD-Q 8절" sub={sub} actions={back}>
+  const title = (sub: string, docNo?: string) => (
+    <PageTitle help="repairs.erase" std="STD-Q 8절" sub={sub} actions={back} crumbs={[{ label: docNo ? `수리 건 ${docNo}` : "수리 건", href: `/repairs/${id}` }]}>
       시험 입력 지우기
     </PageTitle>
   );
@@ -48,7 +48,7 @@ export default async function EraseTestPage({ params, searchParams }: { params: 
   const p = await erasePlan(db, id);
   return (
     <>
-      {title(`${p.ro.docNo} · ${p.customer} · ${p.vehicle} · 입고 ${fmtTime(p.ro.inAt)}`)}
+      {title(`${p.ro.docNo} · ${p.customer} · ${p.vehicle} · 입고 ${fmtTime(p.ro.inAt)}`, p.ro.docNo)}
       <ErrorBox message={error} />
       <Card title="지울 것" help={{ kind: "panel", id: "repairs.erase" }} actions={<Badge>{RO_STATUS_LABEL[p.ro.status]}</Badge>}>
         <ul className="space-y-1 text-sm">
