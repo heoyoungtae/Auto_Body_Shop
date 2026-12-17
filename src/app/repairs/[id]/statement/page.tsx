@@ -15,6 +15,7 @@ import { DamageSheet } from "../../damage-sheet";
 import { FitPaperBar } from "../../../_fit-paper";
 import { loadPolicy } from "@/modules/platform/policy";
 import { backFrom } from "../../../_back-from";
+import { ShareButton } from "../../../money/accounts/share-paper";
 
 type Snap = StatementSnap;
 
@@ -44,6 +45,8 @@ export default async function StatementPrint({ params, searchParams }: { params:
           actions={
             <>
               {s && <PrintButton />}
+              {/* 견적서처럼 그림으로 공유·복사(대표 2026-12-17) */}
+              {s && <ShareButton fileName={`정비명세서_${st?.docNo ?? ""}_${s.plateNo}`} title={`정비명세서 ${st?.docNo ?? ""}`} />}
             </>
           }
         >
@@ -53,11 +56,11 @@ export default async function StatementPrint({ params, searchParams }: { params:
       </div>
       {st && s && (
         // 거래명세서 화면처럼(대표 2026-12-05): 메뉴가 보이는 보통 화면에 A4 종이, 위 가운데 화면 폭·한 장 맞춤
-        <>
+        <div id="share-root">
           <FitPaperBar />
           <StatementSheet st={st} s={s} paper />
           <DamageSheet damages={damages} car={carOf(veh)} docNo={st.docNo} plateNo={s.plateNo} carName={s.carName} kind="statement" hideDetail={hideDetail} paper />
-        </>
+        </div>
       )}
     </div>
   );
