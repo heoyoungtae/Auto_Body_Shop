@@ -54,7 +54,7 @@ export default async function EstimatePrint({ params }: { params: Promise<{ id: 
         <div id="share-root">
           <FitPaperBar />
           <EstimateSheet e={e} paper nos={Object.fromEntries(e.lines.map((l) => [l.id, lineLabeler(damages)(l)]))} />
-          <DamageSheet damages={damages} car={carOf(e.vehicle)} docNo={e.docNo} plateNo={s.plateNo ?? e.vehicle.plateNo} carName={s.carName ?? ""} kind="estimate" hideDetail={hideDetail} paper detachSubs={subsByDamage(damages, e.lines)} />
+          <DamageSheet damages={damages} car={carOf(e.vehicle)} docNo={e.docNo} plateNo={s.plateNo ?? e.vehicle.plateNo} carName={s.carName ?? ""} kind="estimate" hideDetail={hideDetail} paper detachSubs={subsByDamage(damages, e.lines, [e.vehicle.maker, e.vehicle.model, e.vehicle.trim, s.carName])} />
         </div>
       )}
     </div>

@@ -4,7 +4,7 @@
 import type { roDamage } from "@/db/schema";
 import { cellsLabel, partLabel, type CarLook } from "@/modules/repair/body-map";
 import { damageSeverity, hasSeverityBasis, isUnchecked, partName, SEVERITY_LABEL } from "@/modules/repair/rules";
-import type { SubInfo } from "@/modules/repair/detach-subs";
+import { perSubText, type SubInfo } from "@/modules/repair/detach-subs";
 import { CarMap } from "./car-map";
 import { PaperPage } from "../_fit-paper";
 import { damageFills, damagePins, damageText, damageWorks, MethodLegend, viewOf } from "./damage-map";
@@ -28,31 +28,33 @@ export function sheetRows(damages: Damage[], subsOf?: Map<string, SubInfo>): Row
     if (g) g.push(d);
     else groups.push([d]);
   }
-  const defs = workDefsNow();
   return groups.map((ds) => {
     const d0 = ds[0];
-    const subs = [...new Set(ds.flatMap((d) => [d.subPart, ...(subsOf?.get(d.id)?.subs ?? [])]).filter((x): x is string => !!x))];
-    const partText = subs.length ? `${partLabel(d0.part)}(${subs.join("·")})` : partName(d0.part, d0.subPart);
-    if (decisionOf(d0)) return { key: d0.id, ds, partText, methodText: damageText(d0) };
     const whole = ds.filter((d) => !d.subPart);
+    // 세부 부위 칸과 괄호 안 작업은 같은 차례(대표 2026-12-17 "세 개면 세 개로"): 세부 부위 번호는 그 번호 작업, 견적 줄 세부 부위는 그 줄 작업
+    const entries: { name: string; works: Work[] }[] = [];
+    const add = (name: string, works: Work[]) => {
+      const e = entries.find((x) => x.name === name);
+      if (e) e.works = tidyWorks([...e.works, ...works]);
+      else entries.push({ name, works: tidyWorks(works) });
+    };
     const main = new Set<Work>();
-    const bit = new Set<Work>();
     for (const d of ds) {
       const ws = damageWorks(d);
       const info = subsOf?.get(d.id);
-      // 세부 부위 번호만 있는 묶음(부위 전체 번호 없음)은 그 번호가 곧 부위: 지금처럼 괄호 없이
+      // 세부 부위 번호만 있는 묶음(부위 전체 번호 없음)은 그 번호가 곧 부위: 괄호 없이
       const asWhole = !d.subPart || !whole.length;
-      for (const w of ws) {
-        if (!asWhole) bit.add(w);
-        else {
-          if (!info?.subOnly.includes(w)) main.add(w);
-          if (info?.onSub.includes(w)) bit.add(w);
-        }
-      }
+      if (d.subPart) add(d.subPart, asWhole ? [] : ws);
+      if (asWhole) for (const w of ws) if (!info?.subOnly.includes(w)) main.add(w);
+      info?.subs.forEach((n, i) => add(n, (info.perSub[i] ?? []).filter((w) => ws.includes(w))));
     }
+    const names = entries.map((e) => e.name);
+    const partText = names.length ? `${partLabel(d0.part)}(${names.join("·")})` : partName(d0.part, d0.subPart);
+    if (decisionOf(d0)) return { key: d0.id, ds, partText, methodText: damageText(d0) };
+    const defs = workDefsNow();
     const m = tidyWorks(main);
-    const b = tidyWorks(bit);
-    const methodText = !m.length && !b.length ? "작업 없음" : !b.length ? worksText(m, defs) : `${m.length ? `${worksText(m, defs)}·` : ""}(${worksText(b, defs)})`;
+    const b = perSubText(entries.map((e) => e.works), (w) => worksText([w], defs));
+    const methodText = !m.length && !b ? "작업 없음" : !b ? worksText(m, defs) : `${m.length ? `${worksText(m, defs)}·` : ""}(${b})`;
     return { key: ds.map((d) => d.id).join(","), ds, partText, methodText };
   });
 }

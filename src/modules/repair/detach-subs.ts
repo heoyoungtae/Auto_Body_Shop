@@ -8,7 +8,7 @@ import { partLabel } from "./body-map";
 import { partsIn } from "./damage-text";
 import { isDetachLine } from "./line-damage";
 import { sideText } from "./side-words";
-import { type Work, workOfLine } from "./works";
+import { tidyWorks, type Work, workOfLine } from "./works";
 
 type Line = { damageId: string | null; category: string; name: string; laborCode?: string | null };
 
@@ -26,8 +26,16 @@ function baseWords(part: string, sub?: string | null): string[] {
 }
 
 /** 줄 이름에서 세부 부위만: 빈 글이면 그 부위 통째 줄 */
-export function subTarget(name: string, part: string, sub?: string | null): string {
-  let t = sideText(name).replace(SIDE, " ").replace(WORK_WORDS, " ");
+export function subTarget(name: string, part: string, sub?: string | null, carWords: readonly (string | null | undefined)[] = []): string {
+  let t = squeeze(sideText(name).replace(SIDE, " ").replace(WORK_WORDS, " "));
+  // 줄 이름 앞에 붙은 차 이름(제조사·차종·세부 모델)은 세부 부위가 아님(대표 2026-12-17 ES-2612-0248):
+  // '테슬라 모델 3 1세대 트렁크 테슬라 마크' → '테슬라 마크', 'GV80 FL JX1 앞범퍼 하단 크롬몰딩' → '하단 크롬몰딩'. 앞머리만 뺀다(부위 이름 안 '테슬라 마크'는 둠)
+  const car = [...new Set(carWords.flatMap((w) => (w ? [squeeze(w), ...squeeze(w).split(" ")] : [])).filter((w) => w.length >= 2))].sort((a, b) => b.length - a.length);
+  for (let before = ""; before !== t; ) {
+    before = t;
+    for (const w of car) if (t.startsWith(w)) t = squeeze(t.slice(w.length));
+    t = squeeze(t.replace(/^(?:[A-Za-z0-9.-]+|\d+\s*세대|모델)(?=\s|$)/, ""));
+  }
   for (const w of baseWords(part, sub)) t = t.split(w).join(" ");
   // 괄호 안 괄호를 피함: '리어램프(양쪽)' → '리어램프 양쪽'
   t = squeeze(t.replace(/[()[\]]/g, " ").replace(/^[\s·+,/-]+|[\s·+,/-]+$/g, ""));
@@ -41,27 +49,31 @@ export const detachTarget = subTarget;
 
 const workOf = (l: Line): Work | null => (isDetachLine(l) ? "detach" : workOfLine({ category: l.category, laborCode: l.laborCode ?? null, name: l.name }));
 
-export type SubInfo = { /** 세부 부위 이름들(줄 차례) */ subs: string[]; /** 세부 부위 줄에만 있는 작업(부위 통째 줄이 없는 작업) */ subOnly: Work[]; /** 세부 부위 줄에 있는 작업 모두(부위 전체에도 있는 작업 포함, 대표 2026-12-17 "부위와 세부 부위 모두 탈착이어도 뒤에 (탈착)") */ onSub: Work[] };
+export type SubInfo = { /** 세부 부위 이름들(줄 차례) */ subs: string[]; /** 세부 부위 줄에만 있는 작업(부위 통째 줄이 없는 작업) */ subOnly: Work[]; /** 세부 부위 줄에 있는 작업 모두(부위 전체에도 있는 작업 포함, 대표 2026-12-17 "부위와 세부 부위 모두 탈착이어도 뒤에 (탈착)") */ onSub: Work[];
+  /** subs 차례대로 세부 부위마다 작업(대표 2026-12-17 "(탈착 교환 교환) 세 개면 세 개로") */ perSub: Work[][] };
 
 /** 번호(진단 줄)마다 세부 부위 이름들과 세부 부위에만 하는 작업. 세부 부위 줄이 없는 번호는 빠진다 */
-export function subsByDamage(damages: { id: string; part: string; subPart?: string | null }[], lines: Line[]): Map<string, SubInfo> {
+export function subsByDamage(damages: { id: string; part: string; subPart?: string | null }[], lines: Line[], carWords: readonly (string | null | undefined)[] = []): Map<string, SubInfo> {
   const out = new Map<string, SubInfo>();
   for (const d of damages) {
     const subs: string[] = [];
+    const per: Work[][] = [];
     const whole = new Set<Work>();
     const onSub = new Set<Work>();
     for (const l of lines) {
       if (l.damageId !== d.id) continue;
       const w = workOf(l);
       if (!w) continue;
-      const t = subTarget(l.name, d.part, d.subPart);
+      const t = subTarget(l.name, d.part, d.subPart, carWords);
       if (!t) whole.add(w);
       else {
         onSub.add(w);
-        if (!subs.includes(t)) subs.push(t);
+        let i = subs.indexOf(t);
+        if (i < 0) i = subs.push(t) - 1;
+        per[i] = [...(per[i] ?? []), w];
       }
     }
-    if (subs.length) out.set(d.id, { subs, subOnly: [...onSub].filter((w) => !whole.has(w)), onSub: [...onSub] });
+    if (subs.length) out.set(d.id, { subs, subOnly: [...onSub].filter((w) => !whole.has(w)), onSub: [...onSub], perSub: per.map((x) => tidyWorks(x)) });
   }
   return out;
 }
@@ -74,3 +86,6 @@ export function methodSplit(ws: Work[], info?: Pick<SubInfo, "subOnly" | "onSub"
   if (!info) return { main: ws, bit: [] };
   return { main: ws.filter((w) => !info.subOnly.includes(w)), bit: ws.filter((w) => info.onSub.includes(w)) };
 }
+
+/** 괄호 안 글: 세부 부위마다 하나, 부위 칸 차례대로('탈착·교환·교환'). 한 세부 부위에 작업이 여럿이면 '+'로('탈착+도장') */
+export const perSubText = (perSub: Work[][], name: (w: Work) => string) => perSub.filter((x) => x.length).map((x) => x.map(name).join("+")).join("·");
