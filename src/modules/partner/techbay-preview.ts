@@ -15,6 +15,8 @@ import { gradeOf } from "@/modules/customer/paint-info";
 import type { PaintGrade } from "@/modules/repair/labor";
 import { needsCalibration, suggestMethod } from "@/modules/repair/rules";
 import { seoulDate } from "@/modules/platform/time";
+import { loadPolicy } from "@/modules/platform/policy";
+import { recentPartPrices, type CarInfo, type RecentPartPrice } from "@/modules/purchase/car-part";
 import { normalizePlate } from "@/modules/customer/rules";
 import { carOf } from "@/modules/repair/body-map";
 import type { TechbayOrder } from "./techbay";
@@ -23,7 +25,8 @@ import { resolveCheck, type CheckedLine } from "./techbay-items";
 import { withMemoBad } from "./rework-memo";
 
 /** 예상 견적 한 줄(견적 항목) */
-export type PreviewLine = { name: string; category: LineCategory; categoryLabel: string; won: number; noRate: boolean; part: boolean };
+/** recent: 교환 부품을 등록 품목의 최근 거래 단가로 넣었을 때 그 품목·거래일(없으면 부품값 별도) */
+export type PreviewLine = { name: string; category: LineCategory; categoryLabel: string; won: number; noRate: boolean; part: boolean; recent?: RecentPartPrice | null };
 /** 요청 한 줄: 그 요청에서 나온 견적 항목들. why 가 있으면 금액을 못 낸 까닭(입고 전 확인에서 직원이 정할 것) */
 export type PreviewReq = { no: number; text: string; skip: boolean; why: string | null; lines: PreviewLine[]; won: number };
 export type TechbayPreview = {
@@ -33,8 +36,12 @@ export type TechbayPreview = {
   labor: number;
   vat: number;
   total: number;
-  /** 교환 부품 줄 수(부품값은 입고 뒤 견적에서 넣는다) */
+  /** 값을 못 넣은 교환 부품 줄 수(부품값은 입고 뒤 견적에서 넣는다) */
   parts: number;
+  /** 최근 거래 단가로 값을 넣은 교환 부품 줄 수 */
+  partsPriced: number;
+  /** 부품값 합계(공급가) */
+  partsWon: number;
   /** 단가표에 없는 항목 수(0원으로 잡힘) */
   noRate: number;
   /** 아직 정하지 않은 요청 줄 수(금액에 안 들어감) */
@@ -54,17 +61,19 @@ export type TechbayPreview = {
 export function previewOf(
   lines: CheckedLine[],
   open: ReadonlyMap<number, string>,
-  opts: { options: string[]; grade?: PaintGrade; kind: EstimateKind; partner: Parameters<typeof buildLines>[5]; t: Parameters<typeof buildLines>[1]; rules?: Parameters<typeof buildLines>[6]; calc?: Parameters<typeof buildLines>[7]; pairOnce?: boolean; cats?: Parameters<typeof buildLines>[9]; model?: string | null; builtin?: Parameters<typeof buildLines>[11] },
+  opts: { options: string[]; grade?: PaintGrade; kind: EstimateKind; partner: Parameters<typeof buildLines>[5]; t: Parameters<typeof buildLines>[1]; rules?: Parameters<typeof buildLines>[6]; calc?: Parameters<typeof buildLines>[7]; pairOnce?: boolean; cats?: Parameters<typeof buildLines>[9]; model?: string | null; builtin?: Parameters<typeof buildLines>[11]; partPrices?: ReadonlyMap<string, RecentPartPrice> },
 ) {
   type D = Parameters<typeof buildLines>[0][number];
   const damages: D[] = [];
   const reqOf = new Map<string, number>();
+  const partOf = new Map<string, string>();
   for (const l of lines) {
     if (l.skip || open.has(l.no) || !l.method) continue;
     l.items.forEach((it, i) => {
       const k = it.kind === "W" ? "S" : it.kind;
       const id = `${l.no}-${i}`;
       reqOf.set(id, l.no);
+      partOf.set(id, it.part);
       damages.push({
         id,
         part: it.part,
@@ -79,12 +88,21 @@ export function previewOf(
       });
     });
   }
-  const drafts = buildLines(damages, opts.t, opts.grade ?? "metallic", opts.kind, null, opts.partner, opts.rules, opts.calc, opts.pairOnce, opts.cats, opts.model ?? null, opts.builtin);
+  const built = buildLines(damages, opts.t, opts.grade ?? "metallic", opts.kind, null, opts.partner, opts.rules, opts.calc, opts.pairOnce, opts.cats, opts.model ?? null, opts.builtin);
+  // 교환 부품: 이 차종 등록 품목의 최근 거래 단가가 있으면 그 값으로(대표 2026-12-17)
+  const recentOf = new Map<(typeof built)[number], RecentPartPrice>();
+  const drafts = built.map((d) => {
+    const rp = d.category === "part" && d.damageId ? opts.partPrices?.get(partOf.get(d.damageId) ?? "") : undefined;
+    if (!rp) return d;
+    const x = { ...d, unitWon: rp.won };
+    recentOf.set(x, rp);
+    return x;
+  });
   const byReq = new Map<number, PreviewLine[]>();
   const extra: PreviewLine[] = [];
   for (const d of drafts) {
     const part = d.category === "part";
-    const line: PreviewLine = { name: d.name, category: d.category, categoryLabel: LINE_CATEGORIES[d.category], won: d.qty * d.unitWon + d.laborWon, noRate: d.note === NO_RATE_NOTE, part };
+    const line: PreviewLine = { name: d.name, category: d.category, categoryLabel: LINE_CATEGORIES[d.category], won: d.qty * d.unitWon + d.laborWon, noRate: d.note === NO_RATE_NOTE, part, recent: recentOf.get(d) ?? null };
     const no = d.damageId ? reqOf.get(d.damageId) : undefined;
     if (no == null) extra.push(line);
     else byReq.set(no, [...(byReq.get(no) ?? []), line]);
@@ -101,13 +119,15 @@ export function previewOf(
     labor: t.labor,
     vat: t.vat,
     total: t.total,
-    parts: all.filter((x) => x.part).length,
+    parts: all.filter((x) => x.part && !x.recent).length,
+    partsPriced: all.filter((x) => x.part && x.recent).length,
+    partsWon: t.parts,
     noRate: all.filter((x) => x.noRate).length,
     open: reqs.filter((r) => r.why).length,
   };
 }
 
-type Car = { maker?: string | null; origin?: string | null; options?: string[] | null; model?: string | null; bodyType?: string | null; coat?: number | null; colorKind?: string | null; colorName?: string | null } | null | undefined;
+type Car = { maker?: string | null; generation?: string | null; year?: number | null; origin?: string | null; options?: string[] | null; model?: string | null; bodyType?: string | null; coat?: number | null; colorKind?: string | null; colorName?: string | null } | null | undefined;
 
 /** 풀어 둔 줄 + 차 + 업체 → 예상 견적(오늘 날짜 단가) */
 async function previewWith(db: Db, r: { lines: CheckedLine[]; open: { no: number; why: string }[] }, customerId: string, v: Car, insurance: string, checked: boolean, now: Date): Promise<TechbayPreview> {
@@ -115,9 +135,12 @@ async function previewWith(db: Db, r: { lines: CheckedLine[]; open: { no: number
   const originGuessed = !origin;
   origin ??= "dom";
   const onDate = seoulDate(now);
-  const [t, partner, detach, basis] = await Promise.all([loadLabor(db, onDate), loadPartnerRates(db, customerId, onDate, origin), loadDetachRules(db), loadBasis(db)]);
+  const partKeys = r.lines.filter((l) => !l.skip && l.method).flatMap((l) => l.items.map((it) => it.part));
+  const carInfo: CarInfo = { maker: v?.maker || null, model: v?.model || null, generation: v?.generation || null, year: v?.year ?? null };
+  const [t, partner, detach, basis, pol] = await Promise.all([loadLabor(db, onDate), loadPartnerRates(db, customerId, onDate, origin), loadDetachRules(db), loadBasis(db), loadPolicy(db, onDate)]);
+  const partPrices = await recentPartPrices(db, carInfo, partKeys, pol["estimate.part_margin_pct"]);
   const kind: EstimateKind = insurance === "self" ? "general" : "insurance";
-  const p = previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: v?.options ?? [], grade: v ? gradeOf(v as Parameters<typeof gradeOf>[0]) : undefined, kind, partner, t, rules: detach.rules, calc: basis.calc, pairOnce: detach.pairOnce, cats: basis, model: v?.model ?? null, builtin: detach.builtin });
+  const p = previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: v?.options ?? [], grade: v ? gradeOf(v as Parameters<typeof gradeOf>[0]) : undefined, kind, partner, t, rules: detach.rules, calc: basis.calc, pairOnce: detach.pairOnce, cats: basis, model: v?.model ?? null, builtin: detach.builtin, partPrices });
   return { ...p, rateLabel: partner ? partnerLabel(partner).replace(" 입고 기준", " 기준") : "기본 공임 기준표", origin, originGuessed, checked, onDate };
 }
 
@@ -144,7 +167,7 @@ export async function techbayOrderPreviews(db: Db, customerId: string, orders: T
     const items = withMemoBad(o.items, o.memo);
     if (!items.length) continue;
     const [same] = o.plateNo ? await db.select().from(vehicle).where(eq(vehicle.plateNo, normalizePlate(o.plateNo))) : [];
-    const v: Car = same ?? { maker: o.make, model: o.model };
+    const v: Car = same ?? { maker: o.make, model: o.model, year: o.year };
     const r = resolveCheck(items, {}, words, carOf(v).body, rules);
     out.set(o.hashId, await previewWith(db, r, customerId, v, "self", false, now));
   }

@@ -1,12 +1,25 @@
 // 입고 전 예상 견적(대표 2026-12-07): 상품화접수로 불러온 테크베이 주문을 업체 단가표로 미리 계산해 보여 준다(저장 안 함)
 import Link from "@/app/_link";
 import type { ReactNode } from "react";
-import type { TechbayPreview } from "@/modules/partner/techbay-preview";
+import type { PreviewLine, TechbayPreview } from "@/modules/partner/techbay-preview";
 import { ORIGINS } from "@/modules/repair/partner-rate-rules";
 import { koMoney } from "../../_format";
 import { Badge, Card } from "../../_ui";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+
+/** 부품 줄 금액: 최근 거래 단가가 있으면 그 값과 품목·거래일, 없으면 부품값 별도 */
+function PartWon({ l }: { l: PreviewLine }) {
+  if (!l.recent) return <>부품값 별도</>;
+  return (
+    <>
+      {won(l.won)}{" "}
+      <span className="text-[var(--muted)]" title={`등록 품목 '${l.recent.item}'의 최근 거래 단가(${l.recent.on})`}>
+        최근 단가 {l.recent.on.slice(5).replace("-", "/")}
+      </span>
+    </>
+  );
+}
 
 /** 예상 견적 표(상담 화면 패널·접수 목록 미리 보기 창이 함께 쓴다) */
 export function PreviewBody({ p, children }: { p: TechbayPreview; children?: ReactNode }) {
@@ -18,6 +31,7 @@ export function PreviewBody({ p, children }: { p: TechbayPreview; children?: Rea
           {p.originGuessed && "(짐작)"} · {p.checked ? "작업 내용 확인 결과로" : "요청 글 풀이로"} 계산 · 저장 안 함
         </span>
         {p.open > 0 && <Badge tone="warn">확인 필요 {p.open}줄 빠짐</Badge>}
+        {p.partsPriced > 0 && <Badge>부품 {p.partsPriced}개 최근 단가</Badge>}
         {p.parts > 0 && <Badge tone="warn">교환 부품 {p.parts}개 부품값 별도</Badge>}
         {p.noRate > 0 && <Badge tone="warn">단가 없음 {p.noRate}줄</Badge>}
       </p>
@@ -38,7 +52,7 @@ export function PreviewBody({ p, children }: { p: TechbayPreview; children?: Rea
                   <span className="mt-0.5 block text-xs text-[var(--muted)]">
                     {r.lines.map((l, i) => (
                       <span key={i} className="mr-2 inline-block">
-                        [{l.categoryLabel}] {l.name} {l.part ? "부품값 별도" : l.noRate ? "단가 없음" : won(l.won)}
+                        [{l.categoryLabel}] {l.name} {l.part ? <PartWon l={l} /> : l.noRate ? "단가 없음" : won(l.won)}
                       </span>
                     ))}
                   </span>
@@ -53,7 +67,7 @@ export function PreviewBody({ p, children }: { p: TechbayPreview; children?: Rea
               <td className="py-1 pr-2">
                 [{l.categoryLabel}] {l.name}
               </td>
-              <td className="whitespace-nowrap py-1 text-right tabular-nums">{l.part ? "부품값 별도" : won(l.won)}</td>
+              <td className="whitespace-nowrap py-1 text-right tabular-nums">{l.part ? <PartWon l={l} /> : won(l.won)}</td>
             </tr>
           ))}
         </tbody>
@@ -61,7 +75,7 @@ export function PreviewBody({ p, children }: { p: TechbayPreview; children?: Rea
           <tr>
             <td />
             <td className="py-1 pr-2 text-right text-xs text-[var(--muted)]">
-              공임 {won(p.labor)} + 부가세 {won(p.vat)}
+              {p.partsWon > 0 && `부품 ${won(p.partsWon)} + `}공임 {won(p.labor)} + 부가세 {won(p.vat)}
             </td>
             <td className="whitespace-nowrap py-1 text-right font-semibold tabular-nums">{won(p.total)}</td>
           </tr>

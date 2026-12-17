@@ -583,3 +583,46 @@ export async function freeStock(db: Db | Tx, itemIds: string[], exceptRoId: stri
 export async function repairPicks(db: Db, roId: string) {
   return (await estimatePartList(db, roId, 0)).map((p) => ({ id: p.id, name: p.name, spec: null, unit: "개", unitWon: p.unitWon, qty: p.stockQty, suggest: 1, low: false, mine: false, partNo: p.partNo, partCode: p.code, tag: p.tag }));
 }
+
+/** 예상 견적의 부품 최근 단가 한 개 */
+export type RecentPartPrice = { won: number; item: string; on: string };
+
+/**
+ * 예상 견적(입고 전)의 교환 부품 단가(대표 2026-12-17 "해당 부품이 품목에 있고 최근 거래에 있으면 최근 단가로").
+ * 부위마다: 이 차종에 맞는 등록 품목(맞는 차종 줄이 이 차에 맞고, 그 줄의 위치가 이 부위이거나 위치가 비었으면 품목 이름에 부위 이름이 든 것) 중
+ * 가장 최근에 발주(승인 이후·취소 빼고)한 줄의 단가에 부품 이윤율을 더한다. 품목이 없거나 거래가 없으면 넣지 않는다(부품값 별도 그대로)
+ */
+export async function recentPartPrices(db: Db | Tx, car: CarInfo | null, parts: string[], marginPct: number): Promise<Map<string, RecentPartPrice>> {
+  const out = new Map<string, RecentPartPrice>();
+  if (!car || !car.model || !parts.length) return out;
+  const fits = await db
+    .select({ itemId: stockItemFit.itemId, maker: stockItemFit.maker, model: stockItemFit.model, generation: stockItemFit.generation, yearFrom: stockItemFit.yearFrom, yearTo: stockItemFit.yearTo, position: stockItemFit.position, name: stockItem.name })
+    .from(stockItemFit)
+    .innerJoin(stockItem, eq(stockItem.id, stockItemFit.itemId))
+    .where(and(eq(stockItemFit.model, car.model), inArray(stockItem.kind, ["car_part", "part"]), eq(stockItem.active, true), eq(stockItem.windDown, false)));
+  const ok = fits.filter((f) => fitMatches(f, car));
+  if (!ok.length) return out;
+  const flat = (s: string) => s.replace(/\s+/g, "");
+  const itemsOf = new Map<string, Map<string, string>>();
+  for (const p of new Set(parts)) {
+    const label = flat(partLabel(p));
+    if (!label) continue;
+    const m = new Map<string, string>();
+    for (const f of ok) if (f.position ? flat(f.position) === label : flat(f.name).includes(label)) m.set(f.itemId, f.name);
+    if (m.size) itemsOf.set(p, m);
+  }
+  const ids = [...new Set([...itemsOf.values()].flatMap((m) => [...m.keys()]))];
+  if (!ids.length) return out;
+  const at = sql`coalesce(${purchaseOrder.receivedAt}, ${purchaseOrder.sentAt}, ${purchaseOrder.approvedAt}, ${purchaseOrder.createdAt})`;
+  const lines = await db
+    .select({ itemId: purchaseLine.stockItemId, unitWon: purchaseLine.unitWon, on: sql<string>`to_char(${at} at time zone 'Asia/Seoul', 'YYYY-MM-DD')` })
+    .from(purchaseLine)
+    .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+    .where(and(inArray(purchaseLine.stockItemId, ids), inArray(purchaseOrder.status, ["approved", "sent", "partial", "received"]), sql`${purchaseLine.unitWon} > 0`))
+    .orderBy(desc(at), desc(purchaseLine.seq));
+  for (const [p, m] of itemsOf) {
+    const l = lines.find((x) => x.itemId && m.has(x.itemId));
+    if (l?.itemId) out.set(p, { won: partSaleWon(l.unitWon, marginPct), item: m.get(l.itemId)!, on: l.on });
+  }
+  return out;
+}
