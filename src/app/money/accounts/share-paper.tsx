@@ -88,13 +88,15 @@ function phoneShare() {
 
 type Step = { kind: "idle" } | { kind: "busy"; text: string } | { kind: "ask"; text: string } | { kind: "pages"; cs: HTMLCanvasElement[]; i: number } | { kind: "msg"; text: string; bad?: boolean };
 
-export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" }: { kind: "trade" | "bill"; /** '보냈음' 때 업체에 줌을 적을 문서들 */ ids: string[]; /** 그림 파일 이름(확장자 빼고) */ fileName: string; /** 공유 창 제목 */ title: string; rootId?: string }) {
+export function ShareButton({ kind, ids = [], fileName, title, rootId = "share-root" }: { /** 없으면(견적서·정비명세서) '보냈나요?'를 묻지 않고 알림만 */ kind?: "trade" | "bill"; /** '보냈음' 때 업체에 줌을 적을 문서들 */ ids?: string[]; /** 그림 파일 이름(확장자 빼고) */ fileName: string; /** 공유 창 제목 */ title: string; rootId?: string }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [phone, setPhone] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => setPhone(phoneShare()), []);
   const root = () => document.getElementById(rootId);
+  // 업체에 줌을 적지 않는 종이(견적서·정비명세서)는 묻지 않고 끝 알림만
+  const done = (text: string) => setStep(kind ? { kind: "ask", text } : { kind: "msg", text });
   const fail = (e: unknown) => setStep({ kind: "msg", text: e instanceof Error ? e.message : "그림을 만들지 못했습니다", bad: true });
 
   const main = async () => {
@@ -111,7 +113,7 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
           if (e instanceof DOMException && e.name === "AbortError") return setStep({ kind: "idle" });
           throw e;
         }
-        setStep({ kind: "ask", text: `${files.length}쪽을 공유 창으로 넘겼습니다` });
+        done(`${files.length}쪽을 공유 창으로 넘겼습니다`);
       } catch (e) {
         fail(e);
       }
@@ -126,13 +128,13 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
         return blobOf(stitch(cs));
       });
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-      setStep({ kind: "ask", text: `${n > 1 ? `${n}쪽을 한 장으로 ` : ""}복사했습니다 — 카카오톡 단톡방에서 Ctrl+V` });
+      done(`${n > 1 ? `${n}쪽을 한 장으로 ` : ""}복사했습니다 — 카카오톡 ${kind ? "단톡방" : "대화창"}에서 Ctrl+V`);
     } catch {
       // 복사가 막힌 브라우저: 내려받기로
       try {
         const cs = await drawAll(root());
         download(await blobOf(stitch(cs)), `${fileName}.png`);
-        setStep({ kind: "ask", text: "복사가 안 되는 브라우저라 그림을 내려받았습니다 — 카카오톡 창에 끌어 놓으세요" });
+        done("복사가 안 되는 브라우저라 그림을 내려받았습니다 — 카카오톡 창에 끌어 놓으세요");
       } catch (e) {
         fail(e);
       }
@@ -153,7 +155,7 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blobOf(cs[i]) })]);
       if (i + 1 < cs.length) setStep({ kind: "pages", cs, i: i + 1 });
-      else setStep({ kind: "ask", text: `${cs.length}쪽을 모두 복사했습니다` });
+      else done(`${cs.length}쪽을 모두 복사했습니다`);
     } catch (e) {
       fail(e);
     }
@@ -164,13 +166,13 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
     try {
       const cs = await drawAll(root());
       for (let i = 0; i < cs.length; i++) download(await blobOf(cs[i]), `${fileName}${cs.length > 1 ? `_${i + 1}` : ""}.png`);
-      setStep({ kind: "ask", text: `그림 ${cs.length}개를 내려받았습니다 — 카카오톡 창에 끌어 놓으세요` });
+      done(`그림 ${cs.length}개를 내려받았습니다 — 카카오톡 창에 끌어 놓으세요`);
     } catch (e) {
       fail(e);
     }
   };
   const answer = async (sent: boolean) => {
-    if (!sent) return setStep({ kind: "idle" });
+    if (!sent || !kind) return setStep({ kind: "idle" });
     const r = await shareSentAction(kind, ids);
     setStep({ kind: "msg", text: r.message, bad: !r.ok });
     if (r.ok) router.refresh();
@@ -185,7 +187,7 @@ export function ShareButton({ kind, ids, fileName, title, rootId = "share-root" 
   return (
     <span className="relative inline-flex flex-wrap items-center gap-2">
       <span className="inline-flex">
-        <button type="button" onClick={main} disabled={step.kind === "busy"} title={phone ? "공유(카카오톡 등)" : "그림 복사(카카오톡에서 Ctrl+V)"} aria-label="공유" className="inline-flex h-11 items-center justify-center rounded-l-md bg-[var(--accent)] px-3 text-[var(--accent-fg)] shadow-[var(--shadow)] hover:brightness-110 disabled:opacity-50">
+        <button type="button" onClick={main} disabled={step.kind === "busy"} title={phone ? "공유(카카오톡·문자 등)" : "그림 복사(카카오톡에서 Ctrl+V)"} aria-label="공유" className="inline-flex h-11 items-center justify-center rounded-l-md bg-[var(--accent)] px-3 text-[var(--accent-fg)] shadow-[var(--shadow)] hover:brightness-110 disabled:opacity-50">
           {icon}
         </button>
         <details ref={menu} className="relative">
