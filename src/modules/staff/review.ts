@@ -111,7 +111,7 @@ export async function collectEvidence(
         lt(workStep.endedAt, to),
       ),
     );
-  // 진행만(차체 탈거·부착)·관제만 칸은 평가에서 뺀다(대표 2026-12-07)
+  // 진행만(차체 탈거·장착)·관제만 칸은 평가에서 뺀다(대표 2026-12-07)
   const mine = steps.filter((s) => s.process !== "rework" && !noEval(s));
   const woIds = [...new Set(mine.map((s) => s.wo))];
   let reworkOrders = 0;

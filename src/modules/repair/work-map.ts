@@ -3,7 +3,7 @@
 // - 차 그림 = 차체. 탈부착 파츠를 떼어 낸 자리는 빗금이고 그 위에는 파츠 번호가 아니라 '차체' 표시를 붙인다.
 // - 탈부착이 없는 부위(예: 차에 붙은 채 판금하는 앞펜더)는 여전히 차 그림에 번호·진행 색으로.
 // - 탈부착은 차 그림 밖에 따로 그린다(PC 오른쪽 세로 칸, 휴대폰 아래).
-// - 견적 항목이 기준: 견적 줄에 탈부착(또는 교체)이 있어야 탈부착. 견적에 없는데 관제에만 탈거·부착이 있으면 탈부착으로 보지 않는다.
+// - 견적 항목이 기준: 견적 줄에 탈부착(또는 교체)이 있어야 탈부착. 견적에 없는데 관제에만 탈거·장착이 있으면 탈부착으로 보지 않는다.
 //   어떤 견적 줄 종류를 탈부착으로 볼지는 설정 › 작업·검사 기준 › 파츠×작업(detachKinds, 처음 값 탈부착·부품 교환).
 // 순수 계산만 둔다(화면·DB 없음).
 import { fitLineIds, lineKey, PART_TASKS, BODY_PART, WHOLE_CAR, partRows, type LineKind } from "./parts-task";
@@ -29,7 +29,7 @@ export type WmCell = {
 export type WmLine = { id: string; damageId: string | null; name: string; category: string; laborCode: string | null; subNo?: number | null };
 export type WmDamage = { id: string; seq: number; part: string; subPart: string | null };
 
-/** 칸 하나의 모양: normal=보통, follow=차체 탈거·부착(진행만), extra=견적에 탈부착 없는 탈거·부착(관제만) */
+/** 칸 하나의 모양: normal=보통, follow=차체 탈거·장착(진행만), extra=견적에 탈부착 없는 탈거·장착(관제만) */
 export type WmTask = { state: "wait" | "doing" | "done"; who: string | null; mark: "normal" | "follow" | "extra"; since: Date | null };
 export type WmRow = {
   key: string;
@@ -41,12 +41,12 @@ export type WmRow = {
   /** 줄 번호(진단 번호). 차체는 null */
   seq: number | null;
   damageIds: string[];
-  /** 차체 줄에 제 일(판금·도장 …)이 없고 떼는 파츠 때문에 탈거·부착만 있을 때, 그 탈거·부착 줄의 진단 줄(차체 번호로 쓴다, 대표 2026-12-15 "차체 배지는 번호로") */
+  /** 차체 줄에 제 일(판금·도장 …)이 없고 떼는 파츠 때문에 탈거·장착만 있을 때, 그 탈거·장착 줄의 진단 줄(차체 번호로 쓴다, 대표 2026-12-15 "차체 배지는 번호로") */
   viaIds?: string[];
   body: boolean;
   /** 견적 기준 탈부착 파츠 */
   detach: boolean;
-  /** 지금 떼어 있음(탈거 시작 ~ 부착 끝 전) */
+  /** 지금 떼어 있음(탈거 시작 ~ 장착 끝 전) */
   off: boolean;
   /** 차 그림에서 이 파츠 자리(빗금·따로 그린 그림). 그림에 구역이 없는 작은 부품은 null */
   mapPart: string | null;
@@ -123,7 +123,7 @@ export function workMapRows(
     const ls = ids.map((i) => lineOf.get(i)).filter((l): l is WmLine => !!l);
     const kinds = ls.map((l) => workKind(l));
     const detach = !body && kinds.some((k) => cfg.detachKinds.includes(k));
-    // 이 파츠의 진단 줄: 차체는 차체 칸의 '본 일'(탈거·부착 말고) 줄만 센다(떼는 파츠 줄이 이어져 있어서)
+    // 이 파츠의 진단 줄: 차체는 차체 칸의 '본 일'(탈거·장착 말고) 줄만 센다(떼는 파츠 줄이 이어져 있어서)
     const ownLines = body ? ls.filter((l) => cs.some((c) => !DETACH_LIKE.has(c.process) && c.lineIds.includes(l.id))) : ls;
     const dms = [...new Set(ownLines.map((l) => l.damageId).filter((x): x is string => !!x))]
       .map((i) => dmOf.get(i))
@@ -136,7 +136,7 @@ export function workMapRows(
       const mark: WmTask["mark"] = DETACH_LIKE.has(p) ? (body ? (c.stat === "follow" ? "follow" : "normal") : detach ? "normal" : "extra") : "normal";
       tasks[p] = { state: cellState(c), who: c.who, mark, since: c.startedAt };
     }
-    // 진행은 '진행만'·'견적에 없음' 칸을 빼고 센다(차체는 탈거·부착뿐이면 그것으로)
+    // 진행은 '진행만'·'견적에 없음' 칸을 빼고 센다(차체는 탈거·장착뿐이면 그것으로)
     const own = PART_TASKS.filter((p) => tasks[p] && tasks[p]!.mark === "normal");
     const counted = own.length ? own : PART_TASKS.filter((p) => tasks[p]);
     const states = counted.map((p) => tasks[p]!.state);

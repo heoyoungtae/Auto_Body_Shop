@@ -13,7 +13,7 @@ export const FOLLOW_MAP_DEFAULT: Record<string, string[]> = {
   판금: ["sheet"],
   샌딩: ["putty"],
   "조색/도장": ["color", "mask", "paint", "dry"],
-  부착: ["assemble"],
+  장착: ["assemble"],
 };
 
 export type FollowOpts = {

@@ -312,7 +312,7 @@ export async function rebaseWorkOrder(
             (x.part ?? null) === (s.part ?? null) &&
             !x.endedAt,
         ) ??
-        // 이미 떼어 놓은 파츠(탈거 끝·부착 전)에 더해진 줄은 탈거를 또 하지 않는다(대표 2026-12-16 252오7071 앞범퍼 상부 교환):
+        // 이미 떼어 놓은 파츠(탈거 끝·장착 전)에 더해진 줄은 탈거를 또 하지 않는다(대표 2026-12-16 252오7071 앞범퍼 상부 교환):
         // 끝난 탈거 칸에 줄만 붙인다. 새 탈거 칸을 만들면 숨은 '시작 전 탈거'이 샌딩을 막았다
         (s.process === "detach" && s.part ? partStillOff(left, s.part) : undefined);
       if (same)
@@ -2329,7 +2329,7 @@ export async function reopenCells(
 }
 
 /**
- * '관제만' 칸 확인(공장장, 대표 2026-12-07): 견적에 탈부착이 없는데 관제가 붙인 파츠 탈거·부착이 실제로 한 일이면 on=true.
+ * '관제만' 칸 확인(공장장, 대표 2026-12-07): 견적에 탈부착이 없는데 관제가 붙인 파츠 탈거·장착이 실제로 한 일이면 on=true.
  * 평가에 다시 넣고, 견적에 탈부착이 빠졌다고 견적 담당에게 알린다. on=false 는 다시 '관제만'으로. 바꾼 칸
  */
 export async function fixDetachCells(
@@ -2367,7 +2367,7 @@ export async function fixDetachCells(
 }
 
 type CellRow = { id: string; part: string | null; process: string; startedAt: Date | null; endedAt: Date | null; lineIds: string[]; stdMinutes: number };
-/** 떼어 놓은 채인 파츠의 끝난 탈거 칸: 탈거는 끝났고 그 파츠 부착은 아직 안 끝남 */
+/** 떼어 놓은 채인 파츠의 끝난 탈거 칸: 탈거는 끝났고 그 파츠 장착은 아직 안 끝남 */
 export function partStillOff<T extends CellRow>(cells: T[], part: string): T | undefined {
   const mine = cells.filter((x) => x.part === part);
   if (mine.some((x) => x.process === "assemble" && x.endedAt)) return undefined;
@@ -2379,7 +2379,7 @@ export function dupDetach<T extends CellRow>(cells: T[]): { keep: T; drop: T[] }
   return parts.flatMap((part) => {
     const mine = cells.filter((x) => x.part === part);
     const keep = mine.find((x) => x.process === "detach" && x.endedAt);
-    // 다시 떼는 경우만 남김: 부착을 한 번 끝냈고 새 부착 칸이 또 남아 있을 때. 부착까지 다 끝났거나 아직 떼어 놓은 채면 숨은 칸이다
+    // 다시 떼는 경우만 남김: 장착을 한 번 끝냈고 새 장착 칸이 또 남아 있을 때. 장착까지 다 끝났거나 아직 떼어 놓은 채면 숨은 칸이다
     const again = mine.some((x) => x.process === "assemble" && x.endedAt) && mine.some((x) => x.process === "assemble" && !x.endedAt);
     const drop = mine.filter((x) => x.process === "detach" && !x.startedAt && !x.endedAt);
     return keep && !again && drop.length ? [{ keep, drop }] : [];

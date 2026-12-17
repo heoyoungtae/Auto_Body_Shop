@@ -1,6 +1,6 @@
 // 작업자용 작업별 인쇄(파츠×작업, 대표 2026-12-05 "파츠 x 작업 바탕으로 한 작업자용 인쇄를 추가하라").
 // 견적서 바탕 작업자용 견적표(worker-sheet.tsx)는 그대로 두고 따로 둔다. 금액 없음.
-// 줄 = 관제 파츠(앞범퍼·차체·뒷범퍼…), 칸 = 작업(탈거·부품·판금·샌딩·조색/도장·부착). 할 칸은 □, 끝난 칸은 ✓와 끝낸 사람, 없는 칸은 회색.
+// 줄 = 관제 파츠(앞범퍼·차체·뒷범퍼…), 칸 = 작업(탈거·부품·판금·샌딩·조색/도장·장착). 할 칸은 □, 끝난 칸은 ✓와 끝낸 사람, 없는 칸은 회색.
 // 차 단위 작업(외주·보정·재작업)은 아래 한 줄씩.
 import { carText } from "@/modules/customer/generations";
 import { lineLabeler } from "@/modules/repair/item-link";
@@ -20,7 +20,7 @@ import { FitPage } from "../_fit-page";
 import { PaperPage } from "../_fit-paper";
 import { workerLines } from "./worker-sheet";
 
-/** 칸 머리 = 관제 작업 이름(탈거·부품·판금·샌딩·도장·부착). 조색/도장은 '도장'으로(대표 2026-12-12) */
+/** 칸 머리 = 관제 작업 이름(탈거·부품·판금·샌딩·도장·장착). 조색/도장은 '도장'으로(대표 2026-12-12) */
 const TASK_NAME: Record<string, string> = Object.fromEntries(
   Object.entries(RSC_TASK_KEY).map(([k, v]) => [v, v === "paint" ? "도장" : k]),
 );
@@ -74,7 +74,7 @@ export function PartsSheet({
   );
   const numOf = new Map(lines.map((l) => [l.id, noOf(l)]));
   const lineOf = new Map(lines.map((l) => [l.id, l]));
-  // 칸마다 그 작업에 맞는 견적 줄만(도어캐치 탈거·부착 칸에 도장 줄이 붙지 않게, 대표 2026-12-12)
+  // 칸마다 그 작업에 맞는 견적 줄만(도어캐치 탈거·장착 칸에 도장 줄이 붙지 않게, 대표 2026-12-12)
   const kindOf = (id: string) => {
     const l = lineOf.get(id);
     return l ? workKind(l) : null;

@@ -12,7 +12,7 @@ export const STAGES = {
   sheet: "판금",
   putty: "샌딩",
   paint: "조색/도장",
-  assemble: "부착",
+  assemble: "장착",
   work: "작업 중",
   inspect: "출고 검사",
 } as const;
@@ -62,12 +62,12 @@ export function trustSpans(steps: readonly StepSpan[], burst: number): { spans: 
 }
 
 /** 나누기 기준(설정 › 테크베이 › 관제 따라가기). before = 첫 작업 시작 뒤 이 분 안(판금·샌딩·도장 전)에 찍은 사진은 '작업 전'(진단).
- *  allDone = 그 차의 작업 칸이 부착까지 모두 끝남(시작 안 한 칸 포함해 따짐). false 면 아직 남은 작업이 있어 '출고 검사'로 보지 않는다
- *  (대표 2026-12-13 "도장이 끝나도 부착이 남아 있다": 작업자는 자기 공정 중이나 끝낸 뒤 찍는다) */
+ *  allDone = 그 차의 작업 칸이 장착까지 모두 끝남(시작 안 한 칸 포함해 따짐). false 면 아직 남은 작업이 있어 '출고 검사'로 보지 않는다
+ *  (대표 2026-12-13 "도장이 끝나도 장착이 남아 있다": 작업자는 자기 공정 중이나 끝낸 뒤 찍는다) */
 export type StageOpts = {
   before?: number;
   allDone?: boolean;
-  /** 사진을 올린 사람이 이 차의 출고 검사자(대표 2026-12-13 "출고검사 당사자가 공정이 완료된 뒤에 올린 사진"). 아니면 다 끝난 뒤 사진도 마지막 작업(부착) 사진 */
+  /** 사진을 올린 사람이 이 차의 출고 검사자(대표 2026-12-13 "출고검사 당사자가 공정이 완료된 뒤에 올린 사진"). 아니면 다 끝난 뒤 사진도 마지막 작업(장착) 사진 */
   inspector?: boolean;
 };
 
@@ -88,7 +88,7 @@ export function stageAt(t: Date | null, steps: readonly StepSpan[], margin: numb
   // 작업 전 사진: 탈거를 시작하고 차 앞에서 먼저 찍는 사진(판금·샌딩·도장 시작 전, before 분 안)
   const firstWork = work.length ? Math.min(...work.map((s) => s.startedAt!.getTime())) : Infinity;
   if (o.before && tt < first + o.before * 60_000 && tt < firstWork) return { stage: "close", stepId: null };
-  // 출고 검사 사진: 부착까지 모든 작업이 끝난 뒤(여유 시간 지나) 출고 검사자가 올린 사진만. 그 밖은 아래에서 마지막에 끝난 작업(부착 등) 사진
+  // 출고 검사 사진: 장착까지 모든 작업이 끝난 뒤(여유 시간 지나) 출고 검사자가 올린 사진만. 그 밖은 아래에서 마지막에 끝난 작업(장착 등) 사진
   const last = o.allDone !== false && ss.every((s) => s.endedAt) ? Math.max(...ss.map((s) => s.endedAt!.getTime())) : Infinity;
   if (o.inspector && tt > last + m) return { stage: "inspect", stepId: null };
   const want = new Set(prefer == null ? [] : typeof prefer === "string" ? [prefer] : prefer);

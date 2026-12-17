@@ -155,7 +155,7 @@ async function accOf(db: Db, roId: string, rule: AccRule, saved: AccMark[] | nul
   return { ...accStart(saved, sp, suggested), suggested, sp };
 }
 
-/** 시안 7번 부위 이름 옆 '· 탈거 끝(정민섭) · 부착 대기': 그 부위가 속한 관제 파츠(앞범퍼·차체…)의 작업 칸 진행 */
+/** 시안 7번 부위 이름 옆 '· 탈거 끝(정민섭) · 장착 대기': 그 부위가 속한 관제 파츠(앞범퍼·차체…)의 작업 칸 진행 */
 async function partProgress(db: Db, roId: string): Promise<Record<string, string>> {
   const [ds, steps, users] = await Promise.all([
     db.select({ id: roDamage.id, part: roDamage.part }).from(roDamage).where(eq(roDamage.repairOrderId, roId)),

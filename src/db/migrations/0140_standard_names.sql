@@ -32,3 +32,12 @@ UPDATE "std_section" SET "title" = replace(replace(replace(replace(replace(repla
 --> statement-breakpoint
 -- 공임 표의 떼었다 다시 다는 항목은 탈부착(견적 뜻)
 UPDATE "std_section" SET "body" = replace("body", '| RR-01 | 탈거(범퍼·도어 트림 등) |', '| RR-01 | 탈부착(범퍼·도어 트림 등) |') WHERE "body" LIKE '%RR-01 | 탈거(%';
+--> statement-breakpoint
+-- 공정 이름 '부착' → '장착'(대표 2026-12-17 "부착도 장착으로 변경한다"). '탈부착'·라벨 부착은 그대로. 관제 작업 이름 '부착'은 앱이 '장착'으로 읽는다.
+UPDATE "rsc_log" SET "task" = '장착' WHERE "task" = '부착';
+--> statement-breakpoint
+UPDATE "app_config"
+SET "data" = replace("data"::text, '"부착"', '"장착"')::jsonb
+WHERE ("key" LIKE 'work.%' OR "key" LIKE 'techbay%') AND "data"::text LIKE '%"부착"%';
+--> statement-breakpoint
+UPDATE "std_section" SET "body" = replace(replace(replace("body", '탈거·부착', '탈거·장착'), '→ 6. 부착(', '→ 6. 장착('), '조색/도장·부착', '조색/도장·장착') WHERE "body" LIKE '%부착%';

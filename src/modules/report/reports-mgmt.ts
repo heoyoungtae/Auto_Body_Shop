@@ -287,7 +287,7 @@ export const productivity: Builder = async (c) => {
       .from(workStep)
       .leftJoin(appUser, eq(appUser.id, workStep.assignee))
       .where(and(gte(workStep.endedAt, start), lte(workStep.endedAt, end)))
-      // 진행만(차체 탈거·부착)·관제만·관제 저절로 완료 칸은 작업 시간·효율에서 뺀다(대표 2026-12-07)
+      // 진행만(차체 탈거·장착)·관제만·관제 저절로 완료 칸은 작업 시간·효율에서 뺀다(대표 2026-12-07)
       .then((rows) => rows.filter((s) => !noEval(s)));
   };
   const [a, b] = await both(c, load);
