@@ -213,6 +213,21 @@ describe("품목 없는 줄 막기·정리", () => {
     expect(todo?.detail ?? "").toContain("운전석 앞도어 아쎄이");
   });
 
+  it("표준 이름으로 고친 품목은 예전 말(가니쉬·휀더·띄어쓰기)로 들어와도 같은 품목, 재고 '표준 이름 아님' 거르기", async () => {
+    const a = await quickPart(db, ids.manager, { name: "티볼리 X100 조수석 앞펜더 가니시", unitWon: 39000 }, now);
+    const b = await quickPart(db, ids.manager, { name: "티볼리 X100 조수석 앞휀더 가니쉬", unitWon: 39000 }, now);
+    expect(b).toEqual({ id: a.id, created: false });
+    const c = await quickPart(db, ids.manager, { name: "티볼리X100 조수석 앞펜더가니시", unitWon: 39000 }, now);
+    expect(c.id).toBe(a.id);
+    // 거르기: 차량 부품만 보고, 도료·소모품 상품명은 보지 않음
+    const odd = await quickPart(db, ids.manager, { name: "코나 OS 조수석 뒷도어 하단 가니쉬 X", unitWon: 9400 }, now);
+    await quickPart(db, ids.manager, { name: "노루 코나 하단가니쉬", kind: "consumable", unit: "개", unitWon: 69000 }, now);
+    const { listStock } = await import("@/modules/purchase/stock");
+    const ns = await listStock(db, "nonstd");
+    expect(ns.map((r) => r.id)).toEqual([odd.id]);
+    expect(ns[0].standardName).toBe("코나 OS 조수석 뒷도어 하단 가니시 X");
+  });
+
   it("간편 등록: 같은 부품번호면 새로 만들지 않고 차종을 더해 공용으로", async () => {
     const a = await quickPart(db, ids.manager, { name: "앞범퍼 커버", partNo: "86511-AA000", partCode: "A", car: { maker: "현대", model: "아반떼", generation: "CN7", year: 2021 } }, now);
     expect(a.created).toBe(true);

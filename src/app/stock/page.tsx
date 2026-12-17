@@ -24,6 +24,7 @@ const TABS: [StockFilter, string][] = [
   ["part", "상비 부품"],
   ["car_part", "차량 부품"],
   ["review", "보완 필요"],
+  ["nonstd", "표준 이름 아님"],
   ["docs", "문서 기한"],
   ["stopped", "사용 중지"],
 ];
@@ -138,6 +139,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                         {r.trackMode === "restock" && <Badge>새 입고 때 다 씀</Badge>}
                         {packLabel(r) && <span className="ml-1 text-xs text-[var(--muted)]">{packLabel(r)}</span>}
                         {r.docState && <Badge tone={r.docState === "expired" ? "danger" : "warn"}>{r.docState === "expired" ? "문서 기한 지남" : "문서 기한 임박"}</Badge>}
+                        {f === "nonstd" && r.standardName && <span className="block text-xs text-[var(--muted)]">표준 이름: {r.standardName}</span>}
                         {(r.windDown || !r.active) && r.stopReason && (
                           <span className="block text-xs text-[var(--muted)]">
                             {STOP_REASONS[r.stopReason as StopReason] ?? r.stopReason}

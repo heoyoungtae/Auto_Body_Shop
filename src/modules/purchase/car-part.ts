@@ -13,6 +13,7 @@ import { isPartCode, type PartCode } from "@/modules/repair/estimate-rules";
 import { recordPrice } from "./price";
 import { isVatMode, splitVat, type VatMode } from "./rules";
 import { josa } from "@/modules/platform/josa";
+import { fixWords, loadAliases, type WordAlias } from "@/modules/repair/sub-names";
 
 export class CarPartError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -112,8 +113,26 @@ export async function findPart(db: Db | Tx, input: { partNo?: string | null; nam
     const u = await usable(db, r.id);
     if (u) return u;
   }
+  // 글자가 달라도 '다른 말 → 표준 말' 표로 바꾸면 같은 이름이면 같은 부품(가니쉬=가니시, 휀더=펜더, 띄어쓰기 무시).
+  // 품목 이름을 표준 이름으로 고친 뒤 견적·발주 줄이 예전 말로 들어와도 새 품목을 만들지 않는다(대표 2026-12-17)
+  const words = (await loadAliases(db as Db)).words;
+  const want = canonName(name, words);
+  const all = await db
+    .select({ id: stockItem.id, name: stockItem.name, partNo: stockItem.partNo })
+    .from(stockItem)
+    .where(inArray(stockItem.kind, kindGroup(input.kind)))
+    .orderBy(asc(stockItem.createdAt));
+  for (const r of all) {
+    if (canonName(r.name, words) !== want) continue;
+    if (no && r.partNo && normPartNo(r.partNo) !== no) continue;
+    const u = await usable(db, r.id);
+    if (u) return u;
+  }
   return null;
 }
+
+/** 견주기용 이름: 표준 말로 바꾸고 띄어쓰기·대소문자 무시 */
+export const canonName = (s: string, words: WordAlias[]) => fixWords(normName(s), words).replace(/\s+/g, "").toLowerCase();
 
 /**
  * 맞는 차종 더하기. 같은 제조사·모델·세대 줄이 있으면 그대로(연식 범위만 넓힘). 범용 품목은 더하지 않는다.
