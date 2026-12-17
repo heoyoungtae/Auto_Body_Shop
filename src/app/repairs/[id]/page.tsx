@@ -47,7 +47,8 @@ import {
   fmtTime,
 } from "../../_ui";
 import { ShowWhen } from "../../consults/show-when";
-import { intakeAction, reopenAction, techbayGapAction } from "../actions";
+import { intakeAction, reopenAction, syncOrdersAction, techbayGapAction } from "../actions";
+import { orderGapOf } from "@/modules/purchase/order-match";
 import { BodyDiagram } from "../body-diagram";
 import { Diagnosis } from "../diagnosis";
 import { ItemLinkCard } from "../item-link-card";
@@ -275,6 +276,8 @@ export default async function RepairDetail({
 
   const canOrder = can(user, "purchase.order") && ["working", "inspecting", "estimating"].includes(r.status);
   const canUse = can(user, "stock.use") && ["working", "inspecting"].includes(r.status);
+  // 승인 견적과 발주가 어긋난 채 남은 건(견적 승인 때 맞추기가 생기기 전 승인 등): '견적대로 발주 맞추기'(대표 2026-12-17)
+  const orderGap = !view && can(user, "purchase.order") && !r.noRepair && !["intake", "cancelled"].includes(r.status) ? await orderGapOf(db, r.id) : null;
   // 단추는 짧은 이름으로 한 줄에(오른쪽 칸 폭에서도 줄바꿈 없이). 기록이 없으면 '없음' 문구 대신 단추만 보인다
   const purchaseBtn = "inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-sm font-medium hover:bg-[var(--surface-2)]";
   // 부품대기 출고는 부품·자재·외주 아래, 처음 접힘(대표 2026-12-07)
@@ -351,6 +354,22 @@ export default async function RepairDetail({
                 </ul>
                 ) : canOrder || canUse ? null : (
                   <p className="text-sm text-[var(--muted)]">아직 발주·외주·자재 기록이 없습니다.</p>
+                )}
+                {orderGap && (
+                  <form action={syncOrdersAction} className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
+                    <input type="hidden" name="id" value={r.id} />
+                    <span className="min-w-0 flex-1">
+                      견적 {orderGap.docNo}{josa(orderGap.docNo, "와")} 발주가 다릅니다.
+                      {orderGap.add.length > 0 && <> 발주 안 됨: {orderGap.add.join(", ")}.</>}
+                      {orderGap.drop.length > 0 && <> 견적에 없음: {orderGap.drop.join(", ")}.</>}
+                    </span>
+                    <button
+                      className="whitespace-nowrap rounded-md bg-[var(--accent)] px-3 py-1.5 font-medium text-white"
+                      data-confirm={`견적 ${orderGap.docNo}대로 발주를 맞출까요? 발주 안 된 부품은 발주서(작성 중)를 만들고, 견적에 없는 부품은 안 받은 것은 발주서에서 빼고 받은 것은 반품 전표(작성 중)를 만듭니다.`}
+                    >
+                      견적대로 발주 맞추기
+                    </button>
+                  </form>
                 )}
                 {(canOrder || canUse) && (
                   <div className={`flex gap-2 ${pos.length > 0 || oss.length > 0 || used.length > 0 ? "mt-3" : ""}`}>

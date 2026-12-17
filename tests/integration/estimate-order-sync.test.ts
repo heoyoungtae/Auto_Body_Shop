@@ -130,5 +130,26 @@ describe("견적 ↔ 발주 맞추기", () => {
     const [cur] = await db.select().from(schema.estimate).where(eq(schema.estimate.status, "accepted"));
     const again = await syncOrdersToEstimate(db, cur.id, ids.manager, now);
     expect([again.poId, again.returns.length, again.trimmed.length, again.cancelled.length]).toEqual([null, 0, 0, 0]);
+    const { orderGapOf } = await import("@/modules/purchase/order-match");
+    expect(await orderGapOf(db, roId)).toBeNull();
+  });
+
+  it("전에 승인해 어긋난 채 남은 건: 수리 건에서 어긋남을 보이고, 견적대로 맞추면 발주서가 생긴다", async () => {
+    const { roId, estimateId } = await approvedRepair(db, ids, now);
+    const { orderGapOf } = await import("@/modules/purchase/order-match");
+    const { syncOrdersToEstimate } = await import("@/modules/purchase/estimate-sync");
+    expect(await orderGapOf(db, roId)).toBeNull();
+    // 예전처럼 새 부품 발주가 안 된 상태: 자동 발주서를 없앤다
+    for (const o of await ordersOf(roId)) {
+      await db.delete(schema.purchaseLine).where(eq(schema.purchaseLine.orderId, o.id));
+      await db.delete(schema.purchaseOrder).where(eq(schema.purchaseOrder.id, o.id));
+    }
+    const gap = await orderGapOf(db, roId);
+    expect(gap?.estimateId).toBe(estimateId);
+    expect(gap?.add.length).toBeGreaterThan(0);
+    expect(gap?.drop).toEqual([]);
+    const r = await syncOrdersToEstimate(db, gap!.estimateId, ids.manager, now);
+    expect(r.poId).not.toBeNull();
+    expect(await orderGapOf(db, roId)).toBeNull();
   });
 });

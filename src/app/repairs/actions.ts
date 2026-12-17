@@ -19,6 +19,8 @@ import { receptionSyncText, refreshTechbayOrder, refreshText, syncTechbayRecepti
 import { seoulDate } from "@/modules/platform/time";
 import { continueTechbayFast, fastText } from "@/modules/repair/techbay-fast";
 import { josa } from "@/modules/platform/josa";
+import { orderGapOf } from "@/modules/purchase/order-match";
+import { syncOrdersToEstimate } from "@/modules/purchase/estimate-sync";
 
 const STAFF = rolesFor("repair.write");
 
@@ -450,4 +452,24 @@ export async function estimateAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, msg));
+}
+
+/** 견적대로 발주 맞추기(대표 2026-12-17): 마지막 승인 견적과 어긋난 발주를 맞춘다(새 부품 발주서, 빠진 부품 빼기·반품 전표) */
+export async function syncOrdersAction(form: FormData) {
+  const user = await requireUser(rolesFor("purchase.order"));
+  const id = String(form.get("id") ?? "");
+  let msg = "";
+  let poId: string | null = null;
+  try {
+    const db = await getDb();
+    const gap = await orderGapOf(db, id);
+    if (!gap) throw new UserError("견적과 발주가 이미 맞습니다");
+    const r = await syncOrdersToEstimate(db, gap.estimateId, user.id);
+    const parts = [r.poId ? "새 발주서를 만들었습니다" : "", r.trimmed.length ? `${r.trimmed.join(", ")}에서 줄을 뺐습니다` : "", r.cancelled.length ? `${r.cancelled.join(", ")}${josa(r.cancelled.at(-1)!, "을")} 취소했습니다` : "", r.returns.length ? `반품 전표 ${r.returns.join(", ")}${josa(r.returns.at(-1)!, "을")} 만들었습니다` : ""].filter(Boolean);
+    msg = `견적 ${gap.docNo}대로 발주를 맞췄습니다. ${parts.join(" · ")}`;
+    poId = r.poId;
+  } catch (e) {
+    redirect(errorUrl(`/repairs/${id}`, userMessage(e)));
+  }
+  redirect(noticeUrl(poId ? `/purchases/${poId}` : `/repairs/${id}`, msg));
 }
