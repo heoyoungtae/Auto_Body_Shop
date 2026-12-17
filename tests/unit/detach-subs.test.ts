@@ -1,0 +1,35 @@
+// 손상 부위도 세부 부위 괄호(대표 2026-12-17)
+import { describe, expect, it } from "vitest";
+import { subTarget, subsByDamage } from "@/modules/repair/detach-subs";
+
+const L = (damageId: string, category: string, laborCode: string, name: string) => ({ damageId, category, laborCode, name });
+
+describe("세부 부위 읽기", () => {
+  it("줄 이름에서 부위·좌우·작업 낱말을 뺀 나머지", () => {
+    expect(subTarget("조수석 앞도어 캐치/트림/미러 탈부착", "r_f_door")).toBe("캐치/트림/미러");
+    expect(subTarget("조수석 헤드램프 탈부착·재조립", "r_f_fender")).toBe("헤드램프");
+    expect(subTarget("리어램프(양쪽) 탈부착·재조립", "r_bumper")).toBe("리어램프 양쪽");
+  });
+  it("부위 자체 줄·다른 이름(우휀다)은 빈 글", () => {
+    expect(subTarget("조수석 앞도어 도장", "r_f_door")).toBe("");
+    expect(subTarget("뒷범퍼 탈부착·재조립", "r_bumper")).toBe("");
+    expect(subTarget("우휀다 판금", "r_f_fender")).toBe("");
+    expect(subTarget("앞범퍼(가니시) 도장", "f_bumper", "가니시")).toBe("");
+  });
+  it("세부 부위에만 하는 작업만 괄호 대상, 부위 통째 작업은 빠짐", () => {
+    const m = subsByDamage(
+      [{ id: "a", part: "r_f_door" }, { id: "b", part: "r_bumper" }, { id: "c", part: "r_sill" }],
+      [
+        L("a", "detach", "SET-catch-trim-mirror", "조수석 앞도어 캐치/트림/미러 탈부착"),
+        L("a", "sheet", "SHT-door", "조수석 앞도어 판금"),
+        L("a", "paint", "PNT-door", "조수석 앞도어 도장"),
+        L("b", "detach", "RI-bumper", "뒷범퍼 탈부착·재조립"),
+        L("b", "detach", "RI-taillamp", "리어램프(양쪽) 탈부착·재조립"),
+        L("c", "paint", "PNT-sill", "조수석 사이드실 도장"),
+      ],
+    );
+    expect(m.get("a")).toEqual({ subs: ["캐치/트림/미러"], subOnly: ["detach"] });
+    expect(m.get("b")).toEqual({ subs: ["리어램프 양쪽"], subOnly: [] });
+    expect(m.has("c")).toBe(false);
+  });
+});
