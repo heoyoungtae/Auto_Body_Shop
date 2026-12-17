@@ -98,7 +98,7 @@ export async function tabletEstimate(db: Db, roId: string): Promise<TabletEstima
       .map(({ l }) => l)
       .map((l) => ({ no: lineNo(l.damageId ? seqOf.get(l.damageId) : null, l.subNo), name: workText(l, l.damageId ? dmgOf.get(l.damageId) : undefined, grade), damageId: l.damageId })),
     subs: Object.fromEntries(
-      [...subsByDamage(damages, lines.filter((l) => l.approved !== false))].map(([id, x]) => [id, { subOnly: x.subOnly, onSub: x.onSub }]),
+      [...subsByDamage(damages, lines.filter((l) => l.approved !== false), [r.model])].map(([id, x]) => [id, { subOnly: x.subOnly, onSub: x.onSub }]),
     ),
     reqs,
   };

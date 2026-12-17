@@ -67,6 +67,9 @@ export function workOfLine(l: { category: string; laborCode: string | null; name
   if (c.startsWith("SHT-")) return "sheet";
   if (c.startsWith("RI-")) return "detach";
   if (l.category === "detach") return "detach";
+  // 이름이 탈부착·탈착·재조립이면 구분(범퍼 오버홀·기타 등)과 상관없이 탈부착(대표 2026-12-17 ES-2612-0233 '앞범퍼 탈부착'이 범퍼 오버홀 구분이라 손상 부위도에서 빠짐).
+  // 견적 줄 번호 경고(line-damage isDetachLine)와 같은 기준. 부품 줄·교환 탈부착(RR-, 위에서 걸러짐)은 아님
+  if (l.category !== "part" && /탈부착|탈착|재조립/.test((l.name ?? "").replace(/\s+/g, ""))) return "detach";
   if (l.category === "sheet" || l.category === "restore") return "sheet";
   if (l.category === "part") return "replace";
   if (l.category === "paint") return "paint";

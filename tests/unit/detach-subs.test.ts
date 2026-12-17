@@ -1,6 +1,7 @@
 // 손상 부위도 세부 부위 괄호(대표 2026-12-17)
 import { describe, expect, it } from "vitest";
 import { methodSplit, subTarget, subsByDamage } from "@/modules/repair/detach-subs";
+import { workOfLine } from "@/modules/repair/works";
 
 const L = (damageId: string, category: string, laborCode: string, name: string) => ({ damageId, category, laborCode, name });
 
@@ -56,5 +57,21 @@ describe("작업장 견적 항목 창의 수리 방법(견적) 규칙(대표 202
     expect(methodSplit(["detach", "paint"], m.get("a"))).toEqual({ main: ["detach", "paint"], bit: [] });
     expect(methodSplit(["detach", "sheet", "paint"], m.get("b"))).toEqual({ main: ["sheet", "paint"], bit: ["detach"] });
     expect(methodSplit(["detach", "sheet", "paint"], m.get("c"))).toEqual({ main: ["sheet", "paint"], bit: ["detach"] });
+  });
+});
+
+describe("ES-2612-0248·0233 (대표 2026-12-17)", () => {
+  it("줄 앞 차 이름은 세부 부위가 아님", () => {
+    const car = ["테슬라", "모델 3 1세대", null, "테슬라 모델 3 1세대"];
+    expect(subTarget("테슬라 모델 3 1세대 트렁크 테슬라 마크", "trunk", null, car)).toBe("테슬라 마크");
+    expect(subTarget("테슬라 모델 3 1세대 듀얼 모터 엠블럼", "trunk", null, car)).toBe("듀얼 모터 엠블럼");
+    expect(subTarget("트렁크 테일램프 탈부착", "trunk", null, car)).toBe("테일램프");
+    expect(subTarget("GV80 FL JX1 앞범퍼 하단 중앙 크롬몰딩", "f_bumper", "스키드플레이트", ["제네시스", "GV80"])).toBe("하단 중앙 크롬몰딩");
+  });
+  it("이름이 탈부착이면 구분이 범퍼 오버홀이어도 탈부착", () => {
+    expect(workOfLine({ category: "bumper", laborCode: null, name: "앞범퍼 탈부착" })).toBe("detach");
+    expect(workOfLine({ category: "etc", laborCode: "", name: "운전석 사이드미러,트림 탈부착" })).toBe("detach");
+    expect(workOfLine({ category: "detach", laborCode: "RR-bumper", name: "앞범퍼 탈부착(교환)" })).toBe(null);
+    expect(workOfLine({ category: "part", laborCode: null, name: "탈부착 클립" })).toBe("replace");
   });
 });
