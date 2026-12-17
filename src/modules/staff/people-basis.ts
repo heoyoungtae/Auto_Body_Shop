@@ -85,7 +85,7 @@ function normSkills(v: unknown): SkillDef[] | null {
 /** 저장된 값이 어긋나도 쓸 수 있게 다듬는다(모르는 키는 버리고, 빠진 것은 처음 값) */
 export function normPeopleBasis(d: Record<string, unknown>): PeopleBasis {
   const def = defaultPeopleBasis();
-  // 직무 목록이 없던 옛 저장값(2026-12-06 전): 탈착·부착은 판금, 조색은 조색으로 보던 것을 새 직무로 옮긴다
+  // 직무 목록이 없던 옛 저장값(2026-12-06 전): 탈거·부착은 판금, 조색은 조색으로 보던 것을 새 직무로 옮긴다
   const stored = normSkills(d.skills);
   const skills = stored ?? def.skills;
   const ps = { ...((d.processSkill ?? {}) as Record<string, unknown>) };

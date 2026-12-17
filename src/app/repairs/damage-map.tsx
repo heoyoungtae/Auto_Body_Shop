@@ -90,7 +90,7 @@ export function BodyTag({ colors, height = 22 }: { colors: string[]; height?: nu
     </svg>
   );
 }
-/** 차체 줄 번호(제 일 없이 탈착·부착만): 그 탈착·부착을 낳은 진단 번호, 색은 탈부착 색 한 가지(대표 2026-12-15 "차체 배지는 번호로") */
+/** 차체 줄 번호(제 일 없이 탈거·부착만): 그 탈거·부착을 낳은 진단 번호, 색은 탈부착 색 한 가지(대표 2026-12-15 "차체 배지는 번호로") */
 export const detachPie = () => pieColors(["detach"], workDefsNow());
 export function DetachNo({ seq, size = 28 }: { seq: number | string; size?: number }) {
   const pie = detachPie();

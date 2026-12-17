@@ -76,7 +76,7 @@ export function lineKindOf(code: string | null | undefined, name = ""): LineKind
     return null;
   }
   const n = name.replace(/\s+/g, "");
-  if (/탈부착|탈착|재조립|떼었다/.test(n)) return /교환/.test(n) ? "rr" : "ri";
+  if (/탈부착|탈착|탈거|재조립|떼었다/.test(n)) return /교환/.test(n) ? "rr" : "ri";
   if (/판금/.test(n)) return "sheet";
   if (/도장|도색|부분도|터치업|붓펜/.test(n)) return "paint";
   return null;

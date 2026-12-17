@@ -154,7 +154,7 @@ export const DEFAULT_CAT_WORDS: CatWords = {
   restore: ["복원"],
   bumper: ["오버홀"],
   spot: ["부분도장", "부분도색", "터치업", "붓펜"],
-  detach: ["탈부착", "재조립", "탈착", "떼었다"],
+  detach: ["탈부착", "재조립", "탈착", "탈거", "떼었다"],
   sheet: ["판금"],
   paint: ["도장", "도색"],
   etc: ["외주", "보정", "탁송", "세차"],

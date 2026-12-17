@@ -128,7 +128,7 @@ describe("요청 항목 진행표·빠짐 점검", () => {
     expect(r.issues.some((i) => i.at === "work" && i.msg.includes("②-1"))).toBe(true);
     expect(r.issues.some((i) => i.at === "release" && i.msg.includes("요1"))).toBe(true);
   });
-  it("공정 칸은 공정 순서대로(대표 2026-12-15): 탈착(차체 먼저) → 부품 → 샌딩 → 조색/도장 → 부착(차체 나중)", () => {
+  it("공정 칸은 공정 순서대로(대표 2026-12-15): 탈거(차체 먼저) → 부품 → 샌딩 → 조색/도장 → 부착(차체 나중)", () => {
     const t = new Date();
     const step = (id: string, seq: number, part: string, process: string, done: boolean) => ({ id, seq, part, process, lineRoots: ["l1"], startedAt: done ? t : null, endedAt: done ? t : null, rscTaskId: null });
     const r = linkProgress({
@@ -144,7 +144,7 @@ describe("요청 항목 진행표·빠짐 점검", () => {
         step("g", 4, "앞범퍼", "putty", true),
       ],
     });
-    expect(r.rows[0].cells.map((c) => c.label)).toEqual(["차체 탈착", "앞범퍼 탈착", "앞범퍼 부품", "앞범퍼 샌딩", "앞범퍼 조색/도장", "앞범퍼 부착", "차체 부착"]);
+    expect(r.rows[0].cells.map((c) => c.label)).toEqual(["차체 탈거", "앞범퍼 탈거", "앞범퍼 부품", "앞범퍼 샌딩", "앞범퍼 조색/도장", "앞범퍼 부착", "차체 부착"]);
   });
   it("관제가 한 파츠(차체)로 묶은 칸: 같은 부위 다른 작업항목은 알리지 않음", () => {
     const r = linkProgress({
@@ -160,7 +160,7 @@ describe("요청 항목 진행표·빠짐 점검", () => {
     expect(msgs).not.toContain("①-2");
     expect(msgs).toContain("②-1");
   });
-  it("여러 요청에 걸린 칸(차체 탈착·부착)은 한 번만 보인다(대표 2026-12-06)", () => {
+  it("여러 요청에 걸린 칸(차체 탈거·부착)은 한 번만 보인다(대표 2026-12-06)", () => {
     const r = linkProgress({
       ...base,
       damages: [
@@ -177,8 +177,8 @@ describe("요청 항목 진행표·빠짐 점검", () => {
         { id: "s3", part: "뒷범퍼", process: "detach", lineRoots: ["l2"], startedAt: null, endedAt: null, rscTaskId: null },
       ],
     });
-    expect(r.rows[0].cells.map((c) => c.label)).toEqual(["차체 탈착", "앞범퍼 탈착"]);
-    expect(r.rows[1].cells.map((c) => c.label)).toEqual(["뒷범퍼 탈착"]);
+    expect(r.rows[0].cells.map((c) => c.label)).toEqual(["차체 탈거", "앞범퍼 탈거"]);
+    expect(r.rows[1].cells.map((c) => c.label)).toEqual(["뒷범퍼 탈거"]);
     expect(r.rows[1].sameAs).toEqual(["요1"]);
   });
 });

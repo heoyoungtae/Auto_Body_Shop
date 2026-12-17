@@ -42,7 +42,7 @@ describe("파츠×작업", () => {
     expect(rulePart("l_f_door")).toBe("차체");
   });
 
-  it("견적 줄을 파츠×작업 칸으로: 같은 파츠·작업은 한 칸, 탈부착 시간은 탈착·부착 반씩", () => {
+  it("견적 줄을 파츠×작업 칸으로: 같은 파츠·작업은 한 칸, 탈부착 시간은 탈거·부착 반씩", () => {
     const cells = buildCells(
       [
         line("a", "앞범퍼 도장", "paint", "PNT-f_bumper", 120, "f_bumper"),
@@ -61,14 +61,14 @@ describe("파츠×작업", () => {
     expect(
       cells.filter((c) => c.part === "앞범퍼" && c.process === "detach"),
     ).toHaveLength(1);
-    // 떼는 파츠가 있으면 차체 탈착·부착도(대표 2026-12-06), 그 탈부착 줄에 잇고 시간 0
+    // 떼는 파츠가 있으면 차체 탈거·부착도(대표 2026-12-06), 그 탈부착 줄에 잇고 시간 0
     expect(at("차체", "detach")).toMatchObject({ lineIds: ["b"], stdMinutes: 0 });
     expect(at("차체", "assemble")).toMatchObject({ lineIds: ["b"], stdMinutes: 0 });
     const off = buildCells([line("b", "앞범퍼 탈부착", "detach", "DET-f_bumper", 40, "f_bumper")], { ...DEFAULT_PARTS_TASK, bodyDetach: false });
     expect(off.some((c) => c.part === "차체")).toBe(false);
   });
 
-  it("도장할 때 떼는 파츠(대표 2026-12-14 62모6971): 탈부착 줄 없는 범퍼 부분 도장도 탈착·부착·차체 탈부착 칸", () => {
+  it("도장할 때 떼는 파츠(대표 2026-12-14 62모6971): 탈부착 줄 없는 범퍼 부분 도장도 탈거·부착·차체 탈부착 칸", () => {
     const cells = buildCells([line("p", "뒷범퍼 부분도색", "spot", "SPOT-r_bumper", 60, "r_bumper")], DEFAULT_PARTS_TASK);
     const at = (part: string, p: string) => cells.find((c) => c.part === part && c.process === p);
     expect(at("뒷범퍼", "detach")).toMatchObject({ lineIds: ["p"], stdMinutes: 0 });
@@ -96,7 +96,7 @@ describe("파츠×작업", () => {
       rsc: [{ part: "차체", tasks: ["샌딩", "조색/도장"] }],
     };
     const l = learn(
-      [s(["탈착", "부착"]), s(["탈착", "부착"]), s(["부착"]), plain, plain],
+      [s(["탈거", "부착"]), s(["탈거", "부착"]), s(["부착"]), plain, plain],
       50,
     );
     expect(l.parts["l_f_door:catch"]).toMatchObject({ part: "도어캐치", n: 3 });
@@ -149,7 +149,7 @@ describe("파츠×작업", () => {
       {
         id: 1,
         partName: "앞범퍼",
-        name: "탈착",
+        name: "탈거",
         status: "완료",
         startedAt: t0,
         workStartedAt: t0,
@@ -235,7 +235,7 @@ describe("파츠×작업", () => {
     expect(namedLines({ part: "앞범퍼", process: "paint" }, lines, partOfLine).map((l) => l.id)).toEqual(["b"]);
     // 샌딩은 규칙이 짐작으로 넣는 칸
     expect(namedLines({ part: "앞범퍼", process: "putty" }, lines, partOfLine)).toEqual([]);
-    // 차체 탈착은 앞범퍼 탈부착 줄을 따라 만든 칸이라 이름이 적힌 칸이 아님
+    // 차체 탈거는 앞범퍼 탈부착 줄을 따라 만든 칸이라 이름이 적힌 칸이 아님
     expect(namedLines({ part: "차체", process: "detach" }, lines, partOfLine)).toEqual([]);
     expect(namedLines({ part: "차체", process: "sheet" }, lines, partOfLine).map((l) => l.id)).toEqual(["c"]);
     expect(cellKey("차량전체", "paint")).toBe(cellKey("차체", "paint"));
@@ -247,7 +247,7 @@ describe("파츠×작업", () => {
       { id: "c1", process: "detach", part: "앞범퍼", startedAt: null, endedAt: null, assignee: null },
       { id: "m", process: "detach", part: "사이드미러", startedAt: null, endedAt: null, assignee: null, rscLocal: true },
     ];
-    const tasks = [{ id: 1, partName: "앞범퍼", name: "탈착", status: "완료", startedAt: t1, workStartedAt: t1, completedAt: t1 }];
+    const tasks = [{ id: 1, partName: "앞범퍼", name: "탈거", status: "완료", startedAt: t1, workStartedAt: t1, completedAt: t1 }];
     const { ups, drops } = planFollowParts(cells, tasks, []);
     expect(drops).toEqual(["m"]);
     expect(ups.find((u) => u.id === "m")).toBeUndefined();
@@ -279,7 +279,7 @@ describe("기타 부품 이름 딱지(대표 2026-12-14 358오7838)", () => {
 });
 
 describe("칸 통계·평가 구분(대표 2026-12-07)", () => {
-  it("차체 탈착·부착=진행만, 차체 샌딩·도장=공통(판 수), 견적에 탈부착 없는 관제 탈착=관제만", () => {
+  it("차체 탈거·부착=진행만, 차체 샌딩·도장=공통(판 수), 견적에 탈부착 없는 관제 탈거=관제만", () => {
     expect(cellStat({ part: "차체", process: "detach" }, ["detach"])).toEqual({ stat: "follow", panels: null });
     expect(cellStat({ part: "차량전체", process: "paint" }, ["paint", "paint", "detach"])).toEqual({ stat: "common", panels: 2 });
     expect(cellStat({ part: "차체", process: "putty" }, [])).toEqual({ stat: "common", panels: 1 });
@@ -330,7 +330,7 @@ describe("판 줄 오판 바로잡기(대표 2026-12-14 180두8049)", () => {
   describe("전수 점검 실제 사례", () => {
     const own = (ls: Parameters<typeof buildCells>[0]) => new Set(buildCells(ls, DEFAULT_PARTS_TASK).map((c) => c.process));
     const exp = (ls: Parameters<typeof buildCells>[0]) => new Set(buildCells(ls, DEFAULT_PARTS_TASK).map((c) => cellKey(c.part, c.process)));
-    it("62모6971 사이드스커트: 관제 기타 부품 샌딩·도장은 실제(같은 요청 줄), 탈부착 줄 없는 탈착은 관제만", () => {
+    it("62모6971 사이드스커트: 관제 기타 부품 샌딩·도장은 실제(같은 요청 줄), 탈부착 줄 없는 탈거는 관제만", () => {
       const req = [line("s1", "조수석 사이드실 판금", "sheet", "SHT-sill", 60, "r_sill"), line("s2", "조수석 사이드실 부분 도장", "spot", "SPOT-sill", 60, "r_sill")];
       const e = exp(req);
       const o = own(req);
@@ -340,7 +340,7 @@ describe("판 줄 오판 바로잡기(대표 2026-12-14 180두8049)", () => {
       // 설정에서 끄면 예전대로 관제만
       expect(cellStat({ part: "기타 부품", process: "paint", rscTaskId: 2 }, ["paint"], { ...DEFAULT_CELL_STATS, byLine: false }, undefined, e, o).stat).toBe("rsc_only");
     });
-    it("254어4900 클래딩: 견적 앞범퍼(클래딩) 탈부착·도장 = 관제 가니시 탈착·부착·도장(실제)", () => {
+    it("254어4900 클래딩: 견적 앞범퍼(클래딩) 탈부착·도장 = 관제 가니시 탈거·부착·도장(실제)", () => {
       const req = [line("a", "앞범퍼 탈부착", "detach", "RI-f_bumper", 40, "f_bumper"), line("b", "앞범퍼(클래딩) 탈부착", "detach", "RI-molding", 20, lineKey({ name: "앞범퍼(클래딩) 탈부착" }, "f_bumper")), line("c", "앞범퍼(클래딩) 도장", "spot", "PNT-molding", 30, lineKey({ name: "앞범퍼(클래딩) 도장" }, "f_bumper"))];
       const e = exp(req);
       const o = own(req);
@@ -350,13 +350,13 @@ describe("판 줄 오판 바로잡기(대표 2026-12-14 180두8049)", () => {
       const req = [line("a", "앞범퍼 탈부착", "detach", "RI-f_bumper", 40, "f_bumper"), line("b", "SM6 신형 앞범퍼 복원", "restore", "RST-f_bumper", 60, "f_bumper"), line("c", "앞범퍼 도장", "paint", "PNT-f_bumper", 60, "f_bumper")];
       expect(cellStat({ part: "앞범퍼", process: "parts", rscTaskId: 4 }, ["detach", "sheet", "paint"], undefined, undefined, exp(req), own(req)).stat).toBe("rsc_only");
     });
-    it("82수2821 떼는 파츠 없는 차체(앞도어 안쪽 도장): 관제 차체 탈착·부착은 관제만", () => {
+    it("82수2821 떼는 파츠 없는 차체(앞도어 안쪽 도장): 관제 차체 탈거·부착은 관제만", () => {
       const req = [line("a", "운전석 앞도어 안쪽(내판) 도장", "paint", "INR-door", 60, "l_f_door")];
       const cells = buildCells(req, DEFAULT_PARTS_TASK);
       expect(cells.some((c) => c.process === "detach")).toBe(false);
       expect(cellStat({ part: "차체", process: "detach", rscTaskId: 5 }, ["paint"], undefined, undefined, exp(req), own(req)).stat).toBe("rsc_only");
     });
-    it("03소8346 도어 한판 도장(캐치 줄 없음): 도어캐치 탈착·부착과 차체 탈착·부착 칸, 캐치 줄 있으면 그 줄로", () => {
+    it("03소8346 도어 한판 도장(캐치 줄 없음): 도어캐치 탈거·부착과 차체 탈거·부착 칸, 캐치 줄 있으면 그 줄로", () => {
       const cells = buildCells([line("d", "운전석 뒷도어 도장", "paint", "PNT-door", 60, "l_r_door")], DEFAULT_PARTS_TASK);
       const at = (part: string, p: string) => cells.find((c) => c.part === part && c.process === p);
       expect(at("도어캐치", "detach")).toMatchObject({ lineIds: ["d"], stdMinutes: 0 });

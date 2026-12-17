@@ -14,7 +14,7 @@ export const LANES: { key: LaneKey; label: string; hint: string }[] = [
   { key: "paint", label: "조색/도장", hint: "지금 칠할 수 있는 판(앞 작업 끝남)과 곧 준비되는 판" },
   { key: "sand", label: "샌딩·퍼티", hint: "" },
   { key: "sheet", label: "판금", hint: "" },
-  { key: "detach", label: "탈착", hint: "" },
+  { key: "detach", label: "탈거", hint: "" },
   { key: "attach", label: "부착만 남음", hint: "이미 끝났으면 완료 체크(관제·공정)를 눌러 주세요" },
   { key: "other", label: "그 밖의 작업", hint: "" },
 ];
@@ -26,7 +26,7 @@ export function laneOfTask(name: string): LaneKey {
   if (n.includes("도장") || n.includes("조색")) return "paint";
   if (n.includes("샌딩") || n.includes("퍼티")) return "sand";
   if (n.includes("판금")) return "sheet";
-  if (n.includes("탈착")) return "detach";
+  if (n.includes("탈거") || n.includes("탈착")) return "detach";
   if (n.includes("부착") || n.includes("조립")) return "attach";
   return "other";
 }
@@ -219,7 +219,7 @@ export function buildBatch(cars: BatchCar[], opts: BatchOpts): ShopBatch {
       const { by, lost } = splitLines(names, c.lines, opts);
       if (c.lines.length) {
         // 청구 빠짐 알림은 관제 요청을 맡은 파츠만(대표 2026-12-09 '제안대로 고치기').
-        // 요청 없는 파츠(차체 탈착·부착 묶음, 기타 부품 등 딸림)는 견적 줄이 없는 게 맞다.
+        // 요청 없는 파츠(차체 탈거·부착 묶음, 기타 부품 등 딸림)는 견적 줄이 없는 게 맞다.
         // 응답에 맡은 요청 칸이 없으면(예전 모양) '나머지 받는 파츠'만 빼고 예전처럼 본다.
         const catchSet = new Set(opts.catchAll.map(norm));
         const texts = new Set<string>();

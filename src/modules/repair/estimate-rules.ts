@@ -284,14 +284,14 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
   return out;
 }
 
-/** 규칙 항목이 이 부위를 떼는 줄인가(공임 코드가 그 부위 탈부착이거나, 이름이 그 부위 이름으로 시작하고 '탈부착·탈착'이 들어 있음) */
+/** 규칙 항목이 이 부위를 떼는 줄인가(공임 코드가 그 부위 탈부착이거나, 이름이 그 부위 이름으로 시작하고 '탈부착·탈거'이 들어 있음) */
 function itemDetachesPart(it: RuleItem, part: string) {
   const g = partGroup(part);
   if (it.code) return it.code === `RI-${g}` || it.code === `RR-${g}`;
   const n = it.name.replace(/\s+/g, "");
   const full = partName(part, null).replace(/\s+/g, "");
   const bare = full.replace(/^(운전석|조수석|왼쪽|오른쪽)/, "");
-  return /탈부착|탈착/.test(n) && (n.startsWith(full) || n.startsWith(bare));
+  return /탈부착|탈착|탈거/.test(n) && (n.startsWith(full) || n.startsWith(bare));
 }
 /** 좌우 부위의 쪽(l·r). 가운데 부위는 없음 */
 const sideOf = (part: string) => (/^[lr]_/.test(part) ? [part[0]] : []);

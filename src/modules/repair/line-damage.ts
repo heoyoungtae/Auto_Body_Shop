@@ -44,10 +44,10 @@ export type LineMismatch = {
  * 도장·판금·부품 줄은 이름의 부위 그 자체를 고치는 일이라 진단에 그 부위가 없으면 알린다(대표 2026-12-03 "A필러 경고가 사라진 이유는?") */
 export const helpsOther = (category: string | undefined) => category === "detach" || category === "etc";
 
-/** 떼었다 붙이는 줄인가: 이름이 탈부착·탈착·재조립이거나 탈부착 공임 코드(RI-·RR-). 부품 줄은 아님.
+/** 떼었다 붙이는 줄인가: 이름이 탈부착·탈거·재조립이거나 탈부착 공임 코드(RI-·RR-). 부품 줄은 아님.
  * 범퍼 오버홀 등 다른 구분으로 묶여도 탈부착 줄은 돕는 작업으로 본다(대표 2026-12-09 "규칙에 있는데 경고가 뜨는 이유는?") */
 export const isDetachLine = (l: { category?: string; name: string; laborCode?: string | null }) =>
-  l.category !== "part" && (/^(RI|RR)-/.test(l.laborCode ?? "") || /탈부착|탈착|재조립/.test(l.name.replace(/\s+/g, "")));
+  l.category !== "part" && (/^(RI|RR)-/.test(l.laborCode ?? "") || /탈부착|탈착|탈거|재조립/.test(l.name.replace(/\s+/g, "")));
 
 /** 이름으로 찾은 진단 줄 하나(여럿이거나 없으면 null). 새 줄·AOS 줄에 번호를 저절로 붙일 때 */
 export function damageForName<T extends D>(name: string, damages: T[], w?: TextRules): T | null {

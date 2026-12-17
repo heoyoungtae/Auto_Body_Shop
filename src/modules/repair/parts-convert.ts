@@ -138,7 +138,7 @@ function fromOld(
     const mine = cells.filter((c) => c.process === p);
     const src = byNew.get(p) ?? [];
     if (!src.length) {
-      // 옛 공정에 짝이 없는 칸(새 기준에서 생긴 탈착·부품 등): 끝난 지시서는 0분으로 끝,
+      // 옛 공정에 짝이 없는 칸(새 기준에서 생긴 탈거·부품 등): 끝난 지시서는 0분으로 끝,
       // 진행 중 지시서도 더 뒤 공정을 이미 시작했으면 지나간 일로 보고 끝(안 잡은 칸 알림이 잘못 가지 않게)
       const later = old
         .filter(

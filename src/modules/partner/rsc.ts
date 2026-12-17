@@ -13,6 +13,8 @@ import { DEFAULT_ALIASES, fixWords, type WordAlias } from "@/modules/repair/sub-
 /** 관제 파츠 이름 → 우리 표준 이름(대표 2026-12-17 "관제든 상품화 앱이든 가니쉬/가니시, 휀더/펜더 뭘 써도 우린 표준명으로 이해하고 표준명으로 쓴다").
  *  바꾸는 낱말 = 설정 › 차 부위 '다른 말 → 표준 말' 낱말 표 */
 export const rscPartName = (name: string, words: WordAlias[] = DEFAULT_ALIASES.words) => fixWords(name.trim(), words);
+/** 관제 작업 이름 → 우리 표준 이름(대표 2026-12-17 '탈거' → '탈거'). 표에 줄이 없어도 탈거로 읽는다(공정 맞춤이 이 이름에 걸림) */
+export const rscTaskName = (name: string, words: WordAlias[] = DEFAULT_ALIASES.words) => fixWords(name.trim(), words).replace(/^탈착$/, "탈거");
 
 export const RSC_DEFAULT_URL = RSC_URL_DEFAULT;
 export const RSC_DEFAULT_VENDOR = 228;
@@ -119,7 +121,7 @@ export function rscCarOf(v: unknown, group = "", words: WordAlias[] = DEFAULT_AL
         .map((t) => {
           const st = s(t.status);
           return {
-            name: s(o(t.task_type).name) || "작업",
+            name: rscTaskName(s(o(t.task_type).name), words) || "작업",
             order: Number(o(t.task_type).order_priority ?? 99),
             status: st,
             done: st === "완료" || !!t.completed_at,
@@ -215,7 +217,7 @@ export function rscDetailOf(v: unknown, words: WordAlias[] = DEFAULT_ALIASES.wor
         id: Number(t.id),
         partId: Number(p.id),
         partName: rscPartName(s(o(p.part_type).name), words) || "파츠",
-        name: s(o(t.task_type).name) || "작업",
+        name: rscTaskName(s(o(t.task_type).name), words) || "작업",
         status: s(t.status),
         taskTypeId: Number.isFinite(Number(o(t.task_type).id)) && o(t.task_type).id != null ? Number(o(t.task_type).id) : null,
         partLocationId: o(p.location).id != null && Number.isFinite(Number(o(p.location).id)) ? Number(o(p.location).id) : null,
@@ -228,7 +230,7 @@ export function rscDetailOf(v: unknown, words: WordAlias[] = DEFAULT_ALIASES.wor
     const at = rscTime(e.recorded_at);
     if (!at) return [];
     const by = s(e.recorded_by);
-    return [{ id: Number(e.id), taskId: Number(e.assigned_task_id), task: s(e.task_name), event: s(e.event_type), worker: s(e.effective_worker_display_name) || (by.startsWith("auto:") ? null : by || null), auto: by.startsWith("auto:"), at }];
+    return [{ id: Number(e.id), taskId: Number(e.assigned_task_id), task: rscTaskName(s(e.task_name), words), event: s(e.event_type), worker: s(e.effective_worker_display_name) || (by.startsWith("auto:") ? null : by || null), auto: by.startsWith("auto:"), at }];
   });
   const moves: RscMove[] = (Array.isArray(x.movement_events) ? x.movement_events : []).map(o).flatMap((m) => {
     const at = rscTime(m.recorded_at);

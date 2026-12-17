@@ -1,12 +1,12 @@
 // 작업자용 견적표에 관제 공정 함께 적기(대표 2026-12-07 "인쇄할 때 관제에서 읽어올 수 있으면 관제 공정을 표기").
 // - 공정 칸이 관제와 짝지어졌을 때만(작업 지시서 파츠×작업 칸 중 관제 작업 번호가 하나라도 있음). 못 읽으면 지금처럼 인쇄.
-// - 번호(부위)마다 그 번호 작업항목이 걸린 칸을 파츠별로 한 줄씩: '앞범퍼 ○탈착 ○샌딩 ○조색/도장 ○부착'.
+// - 번호(부위)마다 그 번호 작업항목이 걸린 칸을 파츠별로 한 줄씩: '앞범퍼 ○탈거 ○샌딩 ○조색/도장 ○부착'.
 // - 칸은 한 번만 적는다(진행표와 같음, 대표 2026-12-06 "중복해서 표시하지 않는다"): 뒤 번호에는 '①과 같은 칸 함께'.
 import { partOrder } from "./parts-task";
 import { PROCESSES } from "./work-rules";
 
 /** 관제 화면 작업 이름(우리 공정 키 → 관제 이름). 없는 것은 우리 이름 */
-const RSC_NAME: Record<string, string> = { detach: "탈착", parts: "부품", sheet: "판금", putty: "샌딩", paint: "조색/도장", assemble: "부착" };
+const RSC_NAME: Record<string, string> = { detach: "탈거", parts: "부품", sheet: "판금", putty: "샌딩", paint: "조색/도장", assemble: "부착" };
 export const taskName = (p: string) => RSC_NAME[p] ?? (p in PROCESSES ? PROCESSES[p as keyof typeof PROCESSES].label : p);
 
 export type SheetStep = { id: string; seq: number; part: string | null; process: string; lineRoots: string[]; endedAt: Date | null; rscTaskId: number | null; stat?: string | null; panels?: number | null };

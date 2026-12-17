@@ -1,5 +1,5 @@
 // 수리 사진 기록(대표 2026-12-09 "진행", 수리 업무 › 수리 사진 기록): 수리 건 × 부위마다 입고·진단·작업·출고 검사 사진을 한곳에 모은다.
-// 작업 사진은 찍은 시각(photo_meta)을 공정 칸 시작~끝(테크베이 차는 관제 값)에 맞춰 진단·탈착…출고 검사로 나누고(photo-stage.ts),
+// 작업 사진은 찍은 시각(photo_meta)을 공정 칸 시작~끝(테크베이 차는 관제 값)에 맞춰 진단·탈거…출고 검사로 나누고(photo-stage.ts),
 // 관제 이동 기록으로 찍은 자리를 붙인다. 직원이 고친 공정이 있으면 그것이 먼저. 읽기만 하고, 고치기는 setPhotoStage 하나.
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";

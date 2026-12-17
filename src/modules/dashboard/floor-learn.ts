@@ -1,12 +1,12 @@
 // 관제 지난 기록으로 공정 ↔ 방 짝 맞추기(대표 2026-12-05 "기존 관제 데이터를 보고 공정과 작업장 짝을 맞출 수 있지 않나", '추천안으로 만들기').
 // 관제는 읽기만 한다. 차마다 상세(파츠별 작업과 그 작업을 한 방 workspace_location, 이동 기록)를 읽어
-// 작업(탈착·판금·샌딩·조색/도장·부착)마다 어느 방에서 했는지 센다. 결과는 추천으로만 보이고, 대표·공장장이 확인하고 적용한다.
+// 작업(탈거·판금·샌딩·조색/도장·부착)마다 어느 방에서 했는지 센다. 결과는 추천으로만 보이고, 대표·공장장이 확인하고 적용한다.
 import type { WorkplaceKind } from "@/db/schema/branch";
 import type { RscDetail } from "@/modules/partner/rsc";
 import { zoneOfRsc, type FloorPlan } from "./floor-plan";
 
 /** 관제 작업 → 그 일을 하는 방의 작업장 종류(처음 값. 설정 › 배치도 '방 종류 배우기', 대표 2026-12-09) */
-export const TASK_KIND: Record<string, WorkplaceKind> = { 탈착: "panel", 판금: "panel", 부착: "panel", 샌딩: "sand", "조색/도장": "paint" };
+export const TASK_KIND: Record<string, WorkplaceKind> = { 탈거: "panel", 판금: "panel", 부착: "panel", 샌딩: "sand", "조색/도장": "paint" };
 /** 방 종류를 정하는 데 쓰는 최소 작업 수·차지 비율(처음 값. 정책값 floor.learn_min·floor.learn_share_pct) */
 export const LEARN_MIN = 3;
 export const LEARN_SHARE = 0.5;

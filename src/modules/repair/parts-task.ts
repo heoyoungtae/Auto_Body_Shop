@@ -1,14 +1,14 @@
 // 파츠×작업 공정(대표 2026-12-05 "3묶음 공정을 파츠×작업 공정으로", "테크베이 아닌 차도 테크베이 파츠×작업 데이터를 학습하여 나눔").
-// - 작업은 관제와 같은 6가지(탈착·부품·판금·샌딩·조색/도장·부착)를 파츠마다 한 칸씩. 관제에 짝이 없는 외주·보정·재작업은 차 단위 칸(part=null).
+// - 작업은 관제와 같은 6가지(탈거·부품·판금·샌딩·조색/도장·부착)를 파츠마다 한 칸씩. 관제에 짝이 없는 외주·보정·재작업은 차 단위 칸(part=null).
 // - 견적 줄 → 파츠: 손상 부위(+줄 이름의 작은 부품 낱말)를 관제 파츠 종류로. 학습한 짝이 표본 기준(처음 3건)을 넘으면 그것,
 //   아니면 이름 규칙(범퍼 앞·뒤, 가니시, 도어캐치, 사이드미러, 램프·그릴 등은 기타 부품, 나머지 패널은 차체).
-// - 견적 줄 종류 → 작업: 학습한 (파츠, 종류)의 작업 묶음이 있으면 그것, 아니면 처음 값(탈부착=탈착+부착, 판금=판금+샌딩, 도장=샌딩+조색/도장 …).
+// - 견적 줄 종류 → 작업: 학습한 (파츠, 종류)의 작업 묶음이 있으면 그것, 아니면 처음 값(탈부착=탈거+부착, 판금=판금+샌딩, 도장=샌딩+조색/도장 …).
 // - 모든 짝은 설정 › 작업·검사 기준 › 파츠×작업에서 보이고 고칠 수 있다(대표 원칙 2026-12-04 "모든 규칙은 설정에서").
 // - 막음 없음: 차례는 알림으로만(대표 2026-12-05 "우리 앱은 막힘없이").
 import { PROCESSES, workKind, type Process, type StepDraft } from "./work-rules";
 
-/** 관제 작업 이름 → 우리 작업(공정 키) 처음 값. 설정 › 테크베이 › 관제 따라 진행의 '관제 작업 → 우리 공정' 표가 먼저(rscProc) */
-export const RSC_TASK_KEY: Record<string, Process> = { 탈착: "detach", 부품: "parts", 판금: "sheet", 샌딩: "putty", "조색/도장": "paint", 부착: "assemble" };
+/** 관제 작업 이름(우리 표준 이름: 관제 '탈착' = 탈거, rscTaskName) → 우리 작업(공정 키) 처음 값. 설정 › 테크베이 › 관제 따라 진행의 '관제 작업 → 우리 공정' 표가 먼저(rscProc) */
+export const RSC_TASK_KEY: Record<string, Process> = { 탈거: "detach", 부품: "parts", 판금: "sheet", 샌딩: "putty", "조색/도장": "paint", 부착: "assemble" };
 /**
  * 관제 작업 이름 → 파츠×작업 공정(대표 2026-12-09 "박힌 기준을 설정으로"). 설정 표(관제 이름 → 우리 공정 목록)에
  * 처음 값과 다른 공정만 골랐으면 그 첫 공정(조색·마스킹·도장·건조는 조색/도장), 아니면 처음 값
@@ -129,11 +129,11 @@ export type PartsTaskCfg = {
   claimAlertHours: number;
   /** 작업 시간 잴 때 쓰는 업무 시간(대표 2026-12-06 '업무 밖 시간은 빼고 재기'). 영업일(설정 › 영업일·휴무일)만 센다 */
   hours: WorkHours;
-  /** 떼는 파츠(탈착·부착)가 있으면 차체 탈착·부착 칸도 만든다(대표 2026-12-06 "파츠 탈부착이 있으면 반드시 차체 탈부착도 같이 있다") */
+  /** 떼는 파츠(탈거·부착)가 있으면 차체 탈거·부착 칸도 만든다(대표 2026-12-06 "파츠 탈부착이 있으면 반드시 차체 탈부착도 같이 있다") */
   bodyDetach: boolean;
-  /** 도장할 때 떼는 파츠(대표 2026-12-14 62모6971 "부분 도장도 탈착·부착"): 이 파츠의 도장 줄(한판·부분)은 탈부착 줄이 없어도 탈착·부착 칸을 만든다(표준 시간 0) */
+  /** 도장할 때 떼는 파츠(대표 2026-12-14 62모6971 "부분 도장도 탈거·부착"): 이 파츠의 도장 줄(한판·부분)은 탈부착 줄이 없어도 탈거·부착 칸을 만든다(표준 시간 0) */
   paintDetach: string[];
-  /** 통계·평가 구분(대표 2026-12-07): follow=차체 탈착·부착은 진행만, common=차체 샌딩·조색/도장은 공통(판당 시간), rscOnly=견적에 탈부착 없는 관제 탈착·부착은 관제만 */
+  /** 통계·평가 구분(대표 2026-12-07): follow=차체 탈거·부착은 진행만, common=차체 샌딩·조색/도장은 공통(판당 시간), rscOnly=견적에 탈부착 없는 관제 탈거·부착은 관제만 */
   stats: CellStatCfg;
   /** 탈부착으로 보는 견적 줄 종류(대표 2026-12-07 "견적항목을 기준으로", "교체도 탈부착에 들어가야"). 작업 그림의 탈부착 칸·관제만 구분에 쓴다 */
   detachKinds: LineKind[];
@@ -155,7 +155,7 @@ export type PartsTaskCfg = {
   panelBody: boolean;
   /** 학습 쓰기(대표 2026-12-14 "학습을 끄고 기준만으로"): 처음 끔. 끄면 배운 짝은 설정 화면에 제안으로만 보이고 칸 만들기엔 안 씀 */
   useLearned: boolean;
-  /** 도어 한판 도장이면 견적에 캐치 줄이 없어도 도어캐치 탈착·부착 칸(대표 2026-12-14 전수 점검: 도어 도장 견적은 늘 캐치를 뗌) */
+  /** 도어 한판 도장이면 견적에 캐치 줄이 없어도 도어캐치 탈거·부착 칸(대표 2026-12-14 전수 점검: 도어 도장 견적은 늘 캐치를 뗌) */
   doorCatch: boolean;
   /** 교환한 파츠의 도장에는 샌딩 칸을 두지 않는다(119조2813). 처음 값 끔: 브라켓 같은 작은 부품만 교환하고 범퍼는 샌딩한 차가 많음(전수 점검 2차, 관제만 샌딩 8→16) */
   partNoPutty: boolean;
@@ -168,8 +168,8 @@ export type PartsTaskCfg = {
   cellCheck: CellCheckCfg;
 };
 /**
- * 견적 줄 이름에 그 작업이 직접 적혔나(대표 2026-12-14 앱만 칸 기준). 탈부착 줄 = 탈착·부착, 부품(교환) 줄 = 부품, 판금 줄 = 판금, 도장 줄 = 조색/도장.
- * 샌딩·차체 따라 붙인 탈착·부착처럼 규칙이 짐작으로 넣은 칸은 이름이 적힌 칸이 아니다
+ * 견적 줄 이름에 그 작업이 직접 적혔나(대표 2026-12-14 앱만 칸 기준). 탈부착 줄 = 탈거·부착, 부품(교환) 줄 = 부품, 판금 줄 = 판금, 도장 줄 = 조색/도장.
+ * 샌딩·차체 따라 붙인 탈거·부착처럼 규칙이 짐작으로 넣은 칸은 이름이 적힌 칸이 아니다
  */
 export const NAMED_TASKS: Record<LineKind, Process[]> = { detach: ["detach", "assemble"], part: ["parts"], sheet: ["sheet"], paint: ["paint"], outsource: [], calibrate: [], etc: [] };
 /** 이 칸을 이름으로 적은 견적 줄들. linePart = 그 줄의 파츠(차체 칸이 다른 파츠 탈부착 줄을 따라 이은 경우는 빼려고) */
@@ -178,7 +178,7 @@ export function namedLines<L extends { category: string; name: string; laborCode
     if (!NAMED_TASKS[workKind(l)].includes(cell.process as Process)) return false;
     const lp = linePart(l) === WHOLE_CAR ? BODY_PART : linePart(l);
     const cp = cell.part === WHOLE_CAR ? BODY_PART : cell.part;
-    // 차체 칸은 차체 줄만(떼는 파츠 따라 만든 차체 탈착·부착은 짐작)
+    // 차체 칸은 차체 줄만(떼는 파츠 따라 만든 차체 탈거·부착은 짐작)
     return cp !== BODY_PART || lp === BODY_PART;
   });
 }
@@ -189,7 +189,7 @@ export const cellKey = (part: string | null, process: string) => `${part === WHO
  * 같은 일을 파츠만 달리 적은 것이다 → 관제 칸 B는 관제만(실제 작업 아님)이 아니라 실제 작업, 우리 칸 A는 따로 만들지 않는다.
  * rscKeys = 관제 칸 열쇠들, expected = 우리 규칙 칸 열쇠들. 돌려줌: 관제 열쇠 → 그것이 대신한 우리 열쇠(작업마다 하나씩 짝)
  */
-/** 파츠 어긋남으로 볼 작업: 판 일(판금·샌딩·도장)과 부품. 탈착·부착은 관제가 작은 부품을 따로 더하는 일이 많아 관제만 그대로 */
+/** 파츠 어긋남으로 볼 작업: 판 일(판금·샌딩·도장)과 부품. 탈거·부착은 관제가 작은 부품을 따로 더하는 일이 많아 관제만 그대로 */
 export const MOVABLE: readonly Process[] = ["sheet", "putty", "paint", "parts"];
 export function pairMoved(rscKeys: Iterable<string>, expected: ReadonlySet<string>): Map<string, string> {
   const rk = [...new Set(rscKeys)];
@@ -231,8 +231,8 @@ export function withMoved(rscKeys: Iterable<string>, expected: ReadonlySet<strin
 }
 /**
  * 앞 공정 기준(대표 2026-12-14, 관제 차 80대·파츠 194개 기록으로 만든 관계도): 공정을 시작하려면 같은 파츠에서 끝나 있어야 할 공정.
- * 그 파츠에 있는 칸만 본다(새 부품 파츠는 판금·샌딩 칸이 없으니 도장 때 탈착·부품만). 다른 파츠는 보지 않는다(파츠끼리는 정해진 차례 없음).
- * 부품은 탈착과 함께 시작한다(관제가 입고 때 둘을 같이 시작) → 탈착·부품은 앞 공정 없음.
+ * 그 파츠에 있는 칸만 본다(새 부품 파츠는 판금·샌딩 칸이 없으니 도장 때 탈거·부품만). 다른 파츠는 보지 않는다(파츠끼리는 정해진 차례 없음).
+ * 부품은 탈거와 함께 시작한다(관제가 입고 때 둘을 같이 시작) → 탈거·부품은 앞 공정 없음.
  * 판단: unstarted = 앞 공정이 시작 전일 때(block 막음 · warn 알리고 시작), started = 앞 공정이 작업 중일 때(ask '대신 끝내고 시작' 묻기 · block 막음 · warn 알리고 시작)
  */
 export type AheadCfg = { on: boolean; need: Record<string, Process[]>; unstarted: "block" | "warn"; started: "ask" | "block" | "warn" };
@@ -310,7 +310,7 @@ export type CellDraft = StepDraft & { part: string | null };
 
 /** 도어 바깥 판 한판 도장 줄(부분 도장·안쪽 판 제외) */
 export const isDoorPaint = (l: CellLine) => /^[lr]_[fr]_door$/.test(l.key) && l.category !== "spot" && !/^(INR-|SPOT)/.test(l.laborCode ?? "") && !/안쪽|내판|부분/.test(l.name);
-/** 승인한 견적 줄 → 파츠×작업 칸. 표준 시간은 그 줄의 일(탈부착은 탈착·부착 반씩, 판금=판금, 도장=조색/도장, 부품=부품)에 둔다 */
+/** 승인한 견적 줄 → 파츠×작업 칸. 표준 시간은 그 줄의 일(탈부착은 탈거·부착 반씩, 판금=판금, 도장=조색/도장, 부품=부품)에 둔다 */
 export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
   const by = new Map<string, CellDraft>();
   const add = (part: string | null, p: Process, l: CellLine, minutes: number) => {
@@ -343,7 +343,7 @@ export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
     if (kind === "paint" && (cfg.paintDetach ?? []).includes(part)) painted.push([part, l]);
     if (kind === "paint" && isDoorPaint(l)) doors.push(l);
   }
-  // 도어 한판 도장(대표 2026-12-14 전수 점검): 그 도어의 캐치 줄이 없어도 도어캐치 탈착·부착 칸(표준 시간 0, 도장 줄에 이음)
+  // 도어 한판 도장(대표 2026-12-14 전수 점검): 그 도어의 캐치 줄이 없어도 도어캐치 탈거·부착 칸(표준 시간 0, 도장 줄에 이음)
   if (cfg.doorCatch !== false) {
     const caught = new Set(lines.filter((l) => l.key.endsWith(":catch")).map((l) => l.key.slice(0, -":catch".length)));
     for (const l of doors) if (!caught.has(l.key)) for (const p of ["detach", "assemble"] as Process[]) add("도어캐치", p, l, 0);
@@ -351,10 +351,10 @@ export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
   // 교환한 파츠(부품 칸, 판금 없음)의 도장은 샌딩 없음(대표 2026-12-14 119조2813)
   if (cfg.partNoPutty === true)
     for (const c of [...by.values()]) if (c.process === "parts" && c.part && c.part !== BODY_PART && !by.has(`${c.part}|sheet`)) by.delete(`${c.part}|putty`);
-  // 도장할 때 떼는 파츠(설정, 대표 2026-12-14 62모6971): 탈부착 줄이 없어도 부분 도장까지 떼고 칠하므로 탈착·부착 칸(표준 시간 0, 도장 줄에 이음)
+  // 도장할 때 떼는 파츠(설정, 대표 2026-12-14 62모6971): 탈부착 줄이 없어도 부분 도장까지 떼고 칠하므로 탈거·부착 칸(표준 시간 0, 도장 줄에 이음)
   const hadOff = new Set([...by.values()].filter((c) => c.process === "detach").map((c) => c.part));
   for (const [part, l] of painted) if (!hadOff.has(part)) for (const p of ["detach", "assemble"] as Process[]) add(part, p, l, 0);
-  // 떼는 파츠가 있으면 차체 탈착·부착도(관제 모양): 그 탈부착 줄에 잇고 표준 시간은 0
+  // 떼는 파츠가 있으면 차체 탈거·부착도(관제 모양): 그 탈부착 줄에 잇고 표준 시간은 0
   if (cfg.bodyDetach !== false) {
     const off = [...by.values()].filter((c) => c.part && c.part !== BODY_PART && c.part !== WHOLE_CAR && (c.process === "detach" || c.process === "assemble"));
     const ids = [...new Set(off.flatMap((c) => c.lineIds))];
@@ -511,7 +511,7 @@ export function partRows<T extends { part: string | null; process: string; rscPa
     const mine = cells.filter((c) => nameOf(c.part) === name);
     const rows: { key: number | null; cells: T[] }[] = [];
     for (const c of mine.filter((x) => x.rscPart != null)) {
-      // 같은 관제 파츠에 같은 작업 칸이 둘이면 숨기지 않고 줄을 나눈다(대표 2026-12-16 252오7071: 숨은 탈착 칸이 샌딩을 막음)
+      // 같은 관제 파츠에 같은 작업 칸이 둘이면 숨기지 않고 줄을 나눈다(대표 2026-12-16 252오7071: 숨은 탈거 칸이 샌딩을 막음)
       let r = rows.find((x) => x.key === c.rscPart && !x.cells.some((y) => y.process === c.process));
       if (!r) rows.push((r = { key: c.rscPart!, cells: [] }));
       r.cells.push(c);
@@ -541,7 +541,7 @@ export const NAMED_BY_LINE = ["기타 부품"];
 /** 견적 줄 이름 → 부품 이름 딱지: 작업 낱말을 뗀다. "리어램프(양쪽) 탈부착" → "리어램프(양쪽)" */
 export function lineTag(name: string) {
   return name
-    .replace(/(탈부착|탈착|부착|교환|교체|한판\s*도색|부분\s*도색|부분\s*도장|도색|도장|판금|수리|오버홀)/g, " ")
+    .replace(/(탈부착|탈착|탈거|부착|교환|교체|한판\s*도색|부분\s*도색|부분\s*도장|도색|도장|판금|수리|오버홀)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -585,9 +585,9 @@ export const noEval = (s: { stat?: string | null; rscAuto?: boolean }) => s.stat
 const isBody = (p: string | null) => p === BODY_PART || p === WHOLE_CAR;
 /**
  * 칸 하나의 구분과 판 수.
- * - 차체(차량전체) 탈착·부착 = follow: 파츠 탈부착과 함께 하는 일이라 진행만 보고 평가·통계에서 뺀다
+ * - 차체(차량전체) 탈거·부착 = follow: 파츠 탈부착과 함께 하는 일이라 진행만 보고 평가·통계에서 뺀다
  * - 차체 샌딩·조색/도장 = common: 여러 판을 한 번에 → 판 수(도장 작업항목 수, 최소 1)로 판당 시간. 떼어낸 부품 칸은 개별 그대로
- * - 테크베이 칸(관제 번호 있음)의 파츠 탈착·부착인데 견적 줄에 탈부착이 없으면 rsc_only(공장장이 '실제로 뗌' 하면 보통)
+ * - 테크베이 칸(관제 번호 있음)의 파츠 탈거·부착인데 견적 줄에 탈부착이 없으면 rsc_only(공장장이 '실제로 뗌' 하면 보통)
  * - 관제 칸인데 우리 규칙으로 생길 칸이 아니면(expected 에 없음) rsc_only(대표 2026-12-14 관제만)
  */
 export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, detachKinds: readonly LineKind[] = DEFAULT_PARTS_TASK.detachKinds, expected?: ReadonlySet<string> | null, own?: ReadonlySet<string> | null): { stat: CellStat | null; panels: number | null } {
@@ -607,7 +607,7 @@ export function cellStat(c: { part: string | null; process: string; rscTaskId?: 
 }
 
 /**
- * 칸에 이은 견적 줄 중 그 칸 작업에 맞는 줄만(대표 2026-12-12 "도어캐치 탈착·부착 칸에 왜 도장이"): 관제 파츠는 맡은 요청의 줄을
+ * 칸에 이은 견적 줄 중 그 칸 작업에 맞는 줄만(대표 2026-12-12 "도어캐치 탈거·부착 칸에 왜 도장이"): 관제 파츠는 맡은 요청의 줄을
  * 통째로 잇는다(도어캐치 = '뒷도어 도장' 요청 → 탈부착·도장 줄 모두). 작업 지시서·작업 패널에는 줄 종류의 작업(DEFAULT_KIND_TASKS)에
  * 그 칸 작업이 있는 줄만 보인다. 종류 모를 줄·기타 줄은 남기고, 맞는 줄이 하나도 없으면 그대로 둔다.
  */

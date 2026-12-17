@@ -50,7 +50,7 @@ const SPOT: Record<
   other: { box: [0.32, 0.32, 0.36, 0.36], views: "all" },
 };
 const TASK_SHORT: Record<string, string> = {
-  detach: "탈착",
+  detach: "탈거",
   parts: "부품",
   sheet: "판금",
   putty: "샌딩",
@@ -116,7 +116,7 @@ const OffIcon = () => (
  *  그 파츠 줄의 첫 진단 줄로 그린다. 진단 줄을 못 찾으면 보통 번호 원 */
 export function SheetNum({ r, damages, size = 24 }: { r: WmRow; damages: Damage[]; size?: number }) {
   // 차체 줄도 번호로(대표 2026-12-15 "차체도 번호로"): 그 줄의 진단 번호 원을 모두.
-  // 제 일 없이 탈착·부착만이면 그 탈착·부착을 낳은 진단 번호(탈부착 색). 그것도 없을 때만 차체 딱지
+  // 제 일 없이 탈거·부착만이면 그 탈거·부착을 낳은 진단 번호(탈부착 색). 그것도 없을 때만 차체 딱지
   if (r.body) {
     const ds = damages.filter((x) => r.damageIds.includes(x.id)).sort((a, b) => a.seq - b.seq);
     if (!ds.length) {
@@ -172,7 +172,7 @@ const nowText = (r: WmRow, at: Date) =>
         : `${processLabel(r.now.process)} 기다림`
       : "";
 
-/** 작업 칸 네모 하나: 끝 ✓, 작업 중 작업자 성, 기다림 빈 네모, 없는 작업 회색. 진행만은 옅게, 견적에 없는 탈착·부착은 점선 */
+/** 작업 칸 네모 하나: 끝 ✓, 작업 중 작업자 성, 기다림 빈 네모, 없는 작업 회색. 진행만은 옅게, 견적에 없는 탈거·부착은 점선 */
 function TaskBox({
   r,
   p,
@@ -445,7 +445,7 @@ export function WorkMapPanel({
   };
   // 차체 딱지도 차체 줄 작업 색으로(대표 2026-12-15 "차체도 색을 넣어라")
   const bodyOwn = sheet && bodyRow ? damages.filter((d) => bodyRow.damageIds.includes(d.id)).sort((a, b) => a.seq - b.seq) : [];
-  // 제 일 없이 탈착·부착만이면 그 탈착·부착을 낳은 진단 번호를 탈부착 색으로(대표 2026-12-15 "차체 배지는 번호로")
+  // 제 일 없이 탈거·부착만이면 그 탈거·부착을 낳은 진단 번호를 탈부착 색으로(대표 2026-12-15 "차체 배지는 번호로")
   const bodyDs = bodyOwn.length || !sheet || !bodyRow ? bodyOwn : damages.filter((d) => bodyRow.viaIds?.includes(d.id)).sort((a, b) => a.seq - b.seq);
   const bodyPie = bodyOwn.length ? worksPie(bodyOwn) : bodyDs.length ? detachPie() : [];
   // 떼어 낸 자리(차체)에도 차체 줄 번호를 쓴다(대표 2026-12-15 "이미지 위의 차체에 그 번호를 쓴다"). 하나면 다른 번호와 같은 원, 여럿이면 '2·3' 긴 딱지

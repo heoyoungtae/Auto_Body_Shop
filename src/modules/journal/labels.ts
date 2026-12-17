@@ -266,7 +266,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "work.realign_cells": "견적·설정 기준 변경으로 빠진 앱만 칸 뺌(다시 맞추기)",
   "work.drop_started_extra": "빠진 작업인데 시작한 칸 지움(실제로 안 함)",
   "repair.auto_out": "상품화 완료된 테크베이 차 합격·출고 자동",
-  "work.merge_detach": "떼어 놓은 파츠의 두 번째 탈착 칸 합침",
+  "work.merge_detach": "떼어 놓은 파츠의 두 번째 탈거 칸 합침",
   "work.parts_learn": "파츠×작업 학습",
   "learn.classify": "고친 기록으로 다시 배움",
   "estimate.rule_request": "견적 자동 규칙 요청",

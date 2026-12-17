@@ -14,7 +14,7 @@ type Line = { damageId: string | null; category: string; name: string; laborCode
 
 const SIDE = /운전석|조수석|왼쪽|오른쪽|좌측|우측/g;
 /** 작업을 말하는 낱말(세부 부위가 아님) */
-const WORK_WORDS = /탈부착|탈착|재조립|세트|부분\s*도색|부분\s*도장|도장|도색|한판|부분|판금|교환|복원|수리|오버홀|신품|작업|공임/g;
+const WORK_WORDS = /탈부착|탈착|탈거|재조립|세트|부분\s*도색|부분\s*도장|도장|도색|한판|부분|판금|교환|복원|수리|오버홀|신품|작업|공임/g;
 const squeeze = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** 부위 이름에서 좌우를 뺀 말들: '뒤펜더(쿼터)' → ['뒤펜더(쿼터)', '뒤펜더', '쿼터'] (긴 것부터) */

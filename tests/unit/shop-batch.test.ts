@@ -127,3 +127,19 @@ describe("관제 파츠 이름은 표준 이름으로(대표 2026-12-17)", () =>
     expect(rscDetailOf({ ...v, parts: [{ ...v.parts[0], assigned_tasks: [{ id: 3, task_type: { name: "탈착" }, status: "대기" }] }] }).tasks[0].partName).toBe("가니시");
   });
 });
+
+describe("관제 작업 '탈착'은 우리 이름 '탈거'(대표 2026-12-17)", () => {
+  it("관제 상세의 작업·기록 이름 탈착 → 탈거, 공정은 detach", async () => {
+    const { rscCarOf, rscDetailOf, rscTaskName } = await import("@/modules/partner/rsc");
+    const { rscProc } = await import("@/modules/repair/parts-task");
+    expect(rscTaskName("탈착")).toBe("탈거");
+    expect(rscTaskName("탈착", [])).toBe("탈거");
+    expect(rscTaskName("부착")).toBe("부착");
+    const v = { id: 1, car_number: "1가1111", parts: [{ id: 7, part_type: { name: "앞범퍼" }, assigned_tasks: [{ id: 3, task_type: { name: "탈착" }, status: "대기" }] }], task_events: [{ id: 9, assigned_task_id: 3, task_name: "탈착", event_type: "started", recorded_at: "2026-12-17T01:00:00Z", recorded_by: "김기사" }] };
+    expect(rscCarOf(v).parts[0].tasks.map((t) => t.name)).toEqual(["탈거"]);
+    const d = rscDetailOf(v);
+    expect(d.tasks[0].name).toBe("탈거");
+    expect(d.events[0].task).toBe("탈거");
+    expect(rscProc("탈거")).toBe("detach");
+  });
+});

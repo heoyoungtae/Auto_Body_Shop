@@ -8,7 +8,7 @@ const car = {
   id: 1,
   created_at: "2026-12-07T00:00:00Z",
   task_events: [],
-  parts: [{ part_type: { name: "앞범퍼" }, assigned_tasks: [{ id: 9, task_type: { name: "탈착" } }] }],
+  parts: [{ part_type: { name: "앞범퍼" }, assigned_tasks: [{ id: 9, task_type: { name: "탈거" } }] }],
 };
 
 describe("rscDetailShape", () => {
@@ -45,8 +45,8 @@ describe("techbay 모양", () => {
 
 describe("canonTasks", () => {
   it("아는 이름은 그대로, 대응표에 있는 새 이름은 바꾸고, 모르는 이름은 알린다", () => {
-    const r = canonTasks([{ name: "탈착" }, { name: "도장" }, { name: "광택2" }, { name: "광택2" }], { 도장: ["color", "paint"] });
-    expect(r.tasks.map((t) => t.name)).toEqual(["탈착", "조색/도장", "광택2", "광택2"]);
+    const r = canonTasks([{ name: "탈거" }, { name: "도장" }, { name: "광택2" }, { name: "광택2" }], { 도장: ["color", "paint"] });
+    expect(r.tasks.map((t) => t.name)).toEqual(["탈거", "조색/도장", "광택2", "광택2"]);
     expect(r.unknown).toEqual(["광택2"]);
   });
 });

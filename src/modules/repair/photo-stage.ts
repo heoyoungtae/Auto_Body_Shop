@@ -7,7 +7,7 @@
 export const STAGES = {
   intake: "입고",
   close: "진단",
-  detach: "탈착",
+  detach: "탈거",
   parts: "부품",
   sheet: "판금",
   putty: "샌딩",
@@ -85,7 +85,7 @@ export function stageAt(t: Date | null, steps: readonly StepSpan[], margin: numb
   const first = Math.min(...ss.map((s) => s.startedAt!.getTime()));
   if (tt < first) return { stage: "close", stepId: null };
   const work = ss.filter((s) => WORK.has(s.process));
-  // 작업 전 사진: 탈착을 시작하고 차 앞에서 먼저 찍는 사진(판금·샌딩·도장 시작 전, before 분 안)
+  // 작업 전 사진: 탈거를 시작하고 차 앞에서 먼저 찍는 사진(판금·샌딩·도장 시작 전, before 분 안)
   const firstWork = work.length ? Math.min(...work.map((s) => s.startedAt!.getTime())) : Infinity;
   if (o.before && tt < first + o.before * 60_000 && tt < firstWork) return { stage: "close", stepId: null };
   // 출고 검사 사진: 부착까지 모든 작업이 끝난 뒤(여유 시간 지나) 출고 검사자가 올린 사진만. 그 밖은 아래에서 마지막에 끝난 작업(부착 등) 사진
