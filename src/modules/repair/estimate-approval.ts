@@ -17,7 +17,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { sniffImage, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { koDateTime } from "@/modules/customer/rules";
-import { draftFromEstimate } from "@/modules/purchase/order";
+import { syncOrdersToEstimate } from "@/modules/purchase/estimate-sync";
 import { EstimateError, getEstimate } from "./estimate";
 import { autoWorkOrder, rebaseWorkOrder } from "./work";
 import { APPROVAL_METHOD, approvalGroups, approvalOutcome, isPartnerChannel, PARTNER_CHANNELS, totals, type ApprovalMethod } from "./estimate-rules";
@@ -143,8 +143,8 @@ async function apply(db: Db, id: string, groupKeys: string[], rec: Record_, now:
   await writeAudit(db, { actorId: rec.recordedBy, action: `estimate.${outcome}`, entityType: "estimate", entityId: e.docNo, after: { method: rec.method, by: rec.approverName.trim(), ref: rec.ref, approvedTotal: ok, groups: `${groups.filter((g) => groupKeys.includes(g.key)).length}/${groups.length}` } });
   const msg = outcome === "declined" ? `견적 승인 안 함: ${e.docNo}(${e.ro.docNo}) — 고객에게 사유를 묻고 차량 반출을 안내하세요` : `견적 ${outcome === "accepted" ? "승인" : "일부 승인"}: ${e.docNo}(${e.ro.docNo}) ${won(ok)} — 작업을 준비하세요`;
   for (const role of ["advisor", "plant_manager"] as const) await notifyRole(db, role, msg, `est-answer-${e.docNo}-${role}`, `/repairs/${e.repairOrderId}/estimate/${id}`, { actorId: rec.recordedBy });
-  // STD-07 5.1: 승인한 부품 줄로 발주서(작성 중)를 저절로 만든다
-  const poId = outcome === "declined" ? null : await draftFromEstimate(db, id, rec.recordedBy, now);
+  // STD-07 5.1: 승인한 부품 줄로 발주서(작성 중)를 저절로 만든다. 변경 견적이면 빠진 부품은 발주에서 빼고(받은 것은 반품 전표), 새 부품만 발주(대표 2026-12-17)
+  const poId = outcome === "declined" ? null : (await syncOrdersToEstimate(db, id, rec.recordedBy, now)).poId;
   // 간소화(simple.work_order_auto): 승인하면 작업 지시서·담당을 바로 만든다(설정에서 끄면 공장장이 만듦)
   const auto = outcome === "declined" ? null : await autoWorkOrder(db, e.repairOrderId, now);
   return { outcome, approvedTotal: ok, poId, workOrderId: auto?.id ?? null };

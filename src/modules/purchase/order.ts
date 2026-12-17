@@ -11,6 +11,7 @@ import { branchStock } from "./transfer";
 import { buyUnitOf, isStockKind, packOf, poDueDefault } from "./rules";
 import { appUser, customer, estimate, estimateLine, purchaseLine, purchaseOrder, purchaseReceipt, repairOrder, stockItem, stockLot, supplier, supplierPrice, vehicle, workOrder } from "@/db/schema";
 import { carOfRo, linkOrderLines, positionsOf, quickPart, resolveItem } from "./car-part";
+import { orderState } from "./order-match";
 import { rolesOf } from "@/modules/approval/line";
 import { can } from "@/modules/auth/permissions";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
@@ -101,23 +102,12 @@ export async function createOrder(db: Db, actor: Actor, input: { kind: "repair" 
  * 거래처를 모르는 줄은 한 장에 모아 공장장이 업체를 고른다.
  */
 export async function draftFromEstimate(db: Db, estimateId: string, actorId: string | null, now = new Date()) {
-  const [e] = await db.select().from(estimate).where(eq(estimate.id, estimateId));
-  if (!e || (e.status !== "accepted" && e.status !== "partial")) return null;
-  const parts = await db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, estimateId), eq(estimateLine.category, "part"), eq(estimateLine.approved, true))).orderBy(asc(estimateLine.seq));
-  if (!parts.length) return null;
-  // 변경 견적(새 차수)이면 앞 차수에서 이미 발주한 부품은 같은 처음 줄(fromLineId)로 알아보고 다시 넣지 않는다
-  const root = (l: { id: string; fromLineId: string | null }) => l.fromLineId ?? l.id;
-  const used = new Set(
-    (
-      await db
-        .select({ id: estimateLine.id, fromLineId: estimateLine.fromLineId })
-        .from(purchaseLine)
-        .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
-        .innerJoin(estimateLine, eq(estimateLine.id, purchaseLine.estimateLineId))
-        .where(and(eq(purchaseOrder.repairOrderId, e.repairOrderId), ne(purchaseOrder.status, "cancelled")))
-    ).map(root),
-  );
-  const left = parts.filter((p) => !used.has(root(p)));
+  const st = await orderState(db, estimateId);
+  const e = st?.e ? (await db.select().from(estimate).where(eq(estimate.id, estimateId)))[0] : null;
+  if (!st || !e || (e.status !== "accepted" && e.status !== "partial")) return null;
+  // 이미 발주한 부품은 다시 넣지 않는다. 같은 처음 줄이어도 품목이 바뀌었으면(줄을 고쳐 부품을 바꿈) 새 부품으로 발주하고,
+  // 수량이 늘었으면 늘어난 만큼만 발주한다(대표 2026-12-17 "새로 들어간 부품이 자동발주 안됨")
+  const left = st.parts.filter((p) => st.short.has(p.id)).map((p) => ({ ...p, qty: st.short.get(p.id)! }));
   if (!left.length) return null;
   const [ro] = await db.select({ docNo: repairOrder.docNo, branchId: repairOrder.branchId }).from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
   const dueDefault = await defaultDueOn(db, now);
