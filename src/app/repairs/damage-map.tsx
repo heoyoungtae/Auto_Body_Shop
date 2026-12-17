@@ -32,15 +32,16 @@ export const damageText = (d: WorkD) => {
   const dec = decisionOf(d);
   return dec ? methodName(dec) : worksText(damageWorks(d), workDefsNow());
 };
-/** 손상 부위도 표 수리 방법 글: 세부 부위에만 하는 작업은 괄호 안, '판금·도장(탈부착)'(대표 2026-12-17, detach-subs.ts) */
-export const damageTextSubs = (d: WorkD, subOnly?: Work[] | null) => {
-  if (!subOnly?.length || decisionOf(d)) return damageText(d);
+/** 손상 부위도 표 수리 방법 글: 세부 부위에 하는 작업은 구분자 뒤 괄호 안, '판금·도장·(탈부착)'.
+ *  부위와 세부 부위 모두 하는 작업은 양쪽에, '탈부착·도장·(탈부착)'(대표 2026-12-17, detach-subs.ts) */
+export const damageTextSubs = (d: WorkD, sub?: { subOnly: Work[]; onSub: Work[] } | null) => {
+  if (!sub?.onSub.length || decisionOf(d)) return damageText(d);
   const ws = damageWorks(d);
   const defs = workDefsNow();
-  const main = ws.filter((w) => !subOnly.includes(w));
-  const bit = ws.filter((w) => subOnly.includes(w));
+  const main = ws.filter((w) => !sub.subOnly.includes(w));
+  const bit = ws.filter((w) => sub.onSub.includes(w));
   if (!bit.length) return damageText(d);
-  return `${main.length ? worksText(main, defs) : ""}(${worksText(bit, defs)})`;
+  return `${main.length ? `${worksText(main, defs)}·` : ""}(${worksText(bit, defs)})`;
 };
 /** 넓은 칠 한 색: 가장 큰 작업 색(교환 > 판금 > 도장 > 부분 도장 > 탈부착), 결정이면 결정 색 */
 export const damageColor = (d: WorkD) => {

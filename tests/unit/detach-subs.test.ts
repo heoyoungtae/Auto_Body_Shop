@@ -28,8 +28,8 @@ describe("세부 부위 읽기", () => {
         L("c", "paint", "PNT-sill", "조수석 사이드실 도장"),
       ],
     );
-    expect(m.get("a")).toEqual({ subs: ["캐치/트림/미러"], subOnly: ["detach"] });
-    expect(m.get("b")).toEqual({ subs: ["리어램프 양쪽"], subOnly: [] });
+    expect(m.get("a")).toEqual({ subs: ["캐치/트림/미러"], subOnly: ["detach"], onSub: ["detach"] });
+    expect(m.get("b")).toEqual({ subs: ["리어램프 양쪽"], subOnly: [], onSub: ["detach"] });
     expect(m.has("c")).toBe(false);
   });
 });

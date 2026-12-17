@@ -1,9 +1,9 @@
 // 인쇄용 '손상 부위도' 쪽: 법정 서식(견적서·정비명세서)은 그대로 두고 그 뒤에 한 쪽 덧붙인다.
-// 차 그림(번호·수리 방법 색)과 번호별 부위·위치·손상·정도·수리 방법 표. 서식에 없는 참고 쪽임을 밝힌다.
+// 차 그림(번호·수리 방법 색)과 번호별 손상 부위(세부 부위)·위치·정도·수리 방법 표(손상 열은 대표 2026-12-17 지시로 뺌). 서식에 없는 참고 쪽임을 밝힌다.
 // hideDetail(정책값 diagnosis.print_hide_detail, 처음 값 1 = 대표 2026-12-04 '위치와 정도는 감춰라'): 위치·정도 칸과 정도 설명·정도별 진하기를 뺀다.
 import type { roDamage } from "@/db/schema";
 import { cellsLabel, partLabel, type CarLook } from "@/modules/repair/body-map";
-import { DAMAGE_KINDS, damageSeverity, hasSeverityBasis, isUnchecked, partName, SEVERITY_LABEL } from "@/modules/repair/rules";
+import { damageSeverity, hasSeverityBasis, isUnchecked, partName, SEVERITY_LABEL } from "@/modules/repair/rules";
 import type { SubInfo } from "@/modules/repair/detach-subs";
 import { CarMap } from "./car-map";
 import { PaperPage } from "../_fit-paper";
@@ -29,9 +29,8 @@ export function DamageSheet({ damages, car, docNo, plateNo, carName, kind, hideD
         <thead>
           <tr>
             <td className={head}>번호</td>
-            <td className={head}>부위(세부 부위)</td>
+            <td className={head}>손상 부위(세부 부위)</td>
             {!hideDetail && <td className={head}>위치</td>}
-            <td className={head}>손상</td>
             {!hideDetail && <td className={head}>정도</td>}
             <td className={head}>{kind === "estimate" ? "수리 방법(견적)" : "수리 방법"}</td>
           </tr>
@@ -49,13 +48,8 @@ export function DamageSheet({ damages, car, docNo, plateNo, carName, kind, hideD
                   return subs.length ? `${partLabel(d.part)}(${subs.join("·")})` : partName(d.part, d.subPart);
                 })()}</td>
                 {!hideDetail && <td className={cell}>{v ? cellsLabel(v, d.cells) : "부위 전체"}</td>}
-                {/* 사람이 아직 진단하지 않은 줄은 앱이 짐작한 손상 종류·정도를 찍지 않는다(대표 2026-12-10) */}
-                <td className={cell}>
-                  {isUnchecked(d) ? "" : (DAMAGE_KINDS[d.kind as keyof typeof DAMAGE_KINDS] ?? d.kind)}
-                  {d.sizeCm ? ` ${d.sizeCm}cm` : ""}
-                </td>
                 {!hideDetail && <td className={`${cell} text-center`}>{!isUnchecked(d) && hasSeverityBasis(d) ? SEVERITY_LABEL[damageSeverity(d)] : ""}</td>}
-                <td className={cell}>{damageTextSubs(d, sub?.subOnly)}</td>
+                <td className={cell}>{damageTextSubs(d, sub)}</td>
               </tr>
             );
           })}

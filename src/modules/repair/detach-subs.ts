@@ -2,7 +2,7 @@
 // "열 제목도 부위(세부 부위)로", "도장·판금·교환에도 해당", "수리 방법에도 세부 부위에만 적용된 방법은 괄호 안으로").
 // 번호에 붙은 견적 줄 이름에서 그 부위 이름·좌우·작업 낱말을 뺀 나머지를 세부 부위로 본다.
 // 예: ③ 조수석 앞도어 + 줄 '조수석 앞도어 캐치/트림/미러 탈부착'(판금·도장은 앞도어 줄)
-//     → 부위 '조수석 앞도어(캐치/트림/미러)', 수리 방법 '판금·도장(탈부착)'.
+//     → 부위 '조수석 앞도어(캐치/트림/미러)', 수리 방법 '판금·도장·(탈부착)'.
 // 그 작업에 부위 자체 줄(예: '뒷범퍼 탈부착·재조립')이 하나라도 있으면 부위 통째 작업이라 괄호 밖에 둔다.
 import { partLabel } from "./body-map";
 import { partsIn } from "./damage-text";
@@ -41,7 +41,7 @@ export const detachTarget = subTarget;
 
 const workOf = (l: Line): Work | null => (isDetachLine(l) ? "detach" : workOfLine({ category: l.category, laborCode: l.laborCode ?? null, name: l.name }));
 
-export type SubInfo = { /** 세부 부위 이름들(줄 차례) */ subs: string[]; /** 세부 부위 줄에만 있는 작업(부위 통째 줄이 없는 작업) */ subOnly: Work[] };
+export type SubInfo = { /** 세부 부위 이름들(줄 차례) */ subs: string[]; /** 세부 부위 줄에만 있는 작업(부위 통째 줄이 없는 작업) */ subOnly: Work[]; /** 세부 부위 줄에 있는 작업 모두(부위 전체에도 있는 작업 포함, 대표 2026-12-17 "부위와 세부 부위 모두 탈부착이어도 뒤에 (탈부착)") */ onSub: Work[] };
 
 /** 번호(진단 줄)마다 세부 부위 이름들과 세부 부위에만 하는 작업. 세부 부위 줄이 없는 번호는 빠진다 */
 export function subsByDamage(damages: { id: string; part: string; subPart?: string | null }[], lines: Line[]): Map<string, SubInfo> {
@@ -61,7 +61,7 @@ export function subsByDamage(damages: { id: string; part: string; subPart?: stri
         if (!subs.includes(t)) subs.push(t);
       }
     }
-    if (subs.length) out.set(d.id, { subs, subOnly: [...onSub].filter((w) => !whole.has(w)) });
+    if (subs.length) out.set(d.id, { subs, subOnly: [...onSub].filter((w) => !whole.has(w)), onSub: [...onSub] });
   }
   return out;
 }
