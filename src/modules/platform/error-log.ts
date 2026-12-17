@@ -7,11 +7,12 @@ import type { Db } from "@/db/client";
 import { errorLog } from "@/db/schema";
 import { notifyRole } from "./notify";
 
-export const ERROR_KINDS = ["app", "browser", "server", "db", "caddy", "system"] as const;
+export const ERROR_KINDS = ["app", "browser", "net", "server", "db", "caddy", "system"] as const;
 export type ErrorKind = (typeof ERROR_KINDS)[number];
 export const ERROR_KIND_LABEL: Record<ErrorKind, string> = {
   app: "앱(화면·저장)",
   browser: "브라우저",
+  net: "연결 끊김",
   server: "앱 프로그램",
   db: "DB",
   caddy: "관문(Caddy)",
@@ -54,8 +55,8 @@ export async function recordError(db: Db, input: ErrorInput, now = new Date()) {
     .insert(errorLog)
     .values({ at: now, kind, fingerprint, message, detail: clip(input.detail, 4000), path: clip(input.path, 300), userId: input.userId ?? null, code: clip(input.code, 40) })
     .returning({ id: errorLog.id });
-  // 처음 보는 오류면 대표에게(같은 오류는 하루 한 번)
-  if (seen === 0) {
+  // 처음 보는 오류면 대표에게(같은 오류는 하루 한 번). 연결 끊김은 앱 고장이 아니므로 알리지 않는다(대표 2026-12-17)
+  if (seen === 0 && kind !== "net") {
     const day = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
     await notifyRole(db, "owner", `새 오류(${ERROR_KIND_LABEL[kind as ErrorKind]}): ${message.slice(0, 80)}`, `error-new:${day}:${fingerprint.slice(0, 120)}`, `/settings/server/errors?fp=${encodeURIComponent(fingerprint)}`);
   }
@@ -113,9 +114,9 @@ export async function errorRecent(db: Db, fingerprint: string, limit = 5) {
   return db.select().from(errorLog).where(eq(errorLog.fingerprint, fingerprint)).orderBy(desc(errorLog.at)).limit(limit);
 }
 
-/** 오늘(서울) 오류 수: 서버 정보 화면용 */
+/** 오늘(서울) 오류 수: 서버 정보 화면용(연결 끊김은 고장이 아니므로 빼고 셈) */
 export async function errorCountToday(db: Db, now = new Date()) {
   const start = new Date(Date.parse(`${new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10)}T00:00:00+09:00`));
-  const [r] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(errorLog).where(gte(errorLog.at, start));
+  const [r] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(errorLog).where(and(gte(errorLog.at, start), sql`${errorLog.kind} <> 'net'`));
   return r?.n ?? 0;
 }

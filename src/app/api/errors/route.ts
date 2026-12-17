@@ -5,6 +5,7 @@ import { getDb } from "@/db/runtime";
 import { getCurrentUser } from "@/modules/auth/service";
 import { recordErrorSafe } from "@/modules/platform/error-log";
 import { isStaleVersionError } from "@/modules/platform/stale-version";
+import { isNetworkDropError } from "@/modules/platform/net-drop";
 import { SESSION_COOKIE } from "../../_lib/session";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,8 @@ export async function POST(req: Request) {
   const db = await getDb();
   const user = await getCurrentUser(db, (await cookies()).get(SESSION_COOKIE)?.value).catch(() => null);
   await recordErrorSafe(db, {
-    kind: "browser",
+    // 휴대폰 등에서 연결이 끊긴 것은 고장과 따로 '연결 끊김'으로(대표 알림 없음, 2026-12-17)
+    kind: isNetworkDropError(body.message) ? "net" : "browser",
     message: body.message,
     detail: `${String(body.detail ?? "")}\n\n${req.headers.get("user-agent") ?? ""}`.trim(),
     path: String(body.path ?? ""),

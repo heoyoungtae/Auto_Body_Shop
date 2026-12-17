@@ -244,7 +244,7 @@ export const errorLog = pgTable(
   {
     id: serial("id").primaryKey(),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
-    /** app(화면·저장 중) · browser(화면 그리기 중 브라우저) · server(앱 프로그램 출력) · db · caddy(관문) · system(미니 PC) */
+    /** app(화면·저장 중) · browser(화면 그리기 중 브라우저) · net(휴대폰 등 연결 끊김, 고장 아님) · server(앱 프로그램 출력) · db · caddy(관문) · system(미니 PC) */
     kind: text("kind").notNull(),
     fingerprint: text("fingerprint").notNull(),
     message: text("message").notNull(),

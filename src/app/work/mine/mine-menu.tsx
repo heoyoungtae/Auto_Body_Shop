@@ -4,6 +4,7 @@
 // PC 화면으로 넘어가지 않고 이 창 안에서 끝낸다.
 import { useState, useTransition, type FormEvent } from "react";
 import { useBackClose } from "@/app/_back-close";
+import { isNetworkDropError, NET_DROP_TEXT } from "@/modules/platform/net-drop";
 import { Gear } from "../tablet/gear-icon";
 import { DateField, PasswordField, RadioRow, TextAreaField, TextField } from "../../_input";
 import { useRouter } from "next/navigation";
@@ -50,7 +51,15 @@ export function MineMenu(p: { name: string; sub: string; punch: Punch; data: Min
   };
   const send = (fn: () => Promise<MineResult>, then?: View) =>
     startBusy(async () => {
-      const r = await fn();
+      // 휴대폰 화면 꺼짐·와이파이↔LTE 바뀜으로 끊기면 오류 화면 대신 이 자리에 안내(대표 2026-12-17, 칸 누르기와 같게)
+      let r: MineResult;
+      try {
+        r = await fn();
+      } catch (e) {
+        if (!isNetworkDropError(e)) throw e;
+        setMsg({ ok: false, text: NET_DROP_TEXT });
+        return;
+      }
       setMsg(r);
       if (r.ok) {
         router.refresh();
