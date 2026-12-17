@@ -126,6 +126,34 @@ describe("자동 발주는 등록 품목과 연결", () => {
   });
 });
 
+describe("견적 부품 줄 최근 단가·매입처(대표 2026-12-17)", () => {
+  it("이 차종 품목을 발주한 적이 있으면 새 견적 부품 줄에 품목·최근 발주 단가·그 매입처가 들어간다", async () => {
+    const sup = await registered("대한부품");
+    const { roId: ro0 } = await approvedRepair(db, ids, now, undefined, sup);
+    const [po] = await db.select().from(schema.purchaseOrder).where(and(eq(schema.purchaseOrder.repairOrderId, ro0), eq(schema.purchaseOrder.supplierId, sup)));
+    const pl = (await getOrder(db, po.id)).lines.find((l) => l.name.includes("앞범퍼"))!;
+    expect(pl.stockItemId).toBeTruthy();
+    const advisor = { id: ids.advisor, roles: ["advisor" as const] };
+    // 작성 중 발주서는 거래가 아니다
+    await db.update(schema.vehicle).set({ plateNo: "77나7777" });
+    {
+      const ro = await estimating(db, ids, new Date("2026-12-02T01:00:00Z"));
+      const e = await getEstimate(db, (await createEstimate(db, advisor, ro, now)).id);
+      expect(e.lines.filter((l) => l.category === "part").every((l) => !l.stockItemId && !l.supplierId && l.unitWon === 0)).toBe(true);
+    }
+    await submitOrder(db, manager(), po.id, false, now);
+    await approveOrder(db, owner(), po.id, true, "", now);
+    await sendOrder(db, manager(), po.id, { via: "phone", replyDueOn: "2026-12-03" }, now);
+    await db.update(schema.vehicle).set({ plateNo: "66나6666" }).where(ne(schema.vehicle.plateNo, "77나7777"));
+    const ro = await estimating(db, ids, new Date("2026-12-03T01:00:00Z"));
+    const e = await getEstimate(db, (await createEstimate(db, advisor, ro, now)).id);
+    const dm = await db.select().from(schema.roDamage).where(and(eq(schema.roDamage.repairOrderId, ro), eq(schema.roDamage.part, "f_bumper")));
+    const line = e.lines.find((l) => l.category === "part" && l.damageId === dm[0].id)!;
+    expect(line).toMatchObject({ stockItemId: pl.stockItemId, supplierId: sup, unitWon: pl.unitWon });
+    expect(pl.unitWon).toBeGreaterThan(0);
+  });
+});
+
 describe("품목 없는 줄 막기·정리", () => {
   it("재고 발주의 품목 없는 줄은 승인 요청을 막고, 지난 줄은 정리 화면에서 잇는다", async () => {
     const sup = await registered("한빛");

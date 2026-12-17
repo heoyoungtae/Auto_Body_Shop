@@ -24,7 +24,7 @@ import { buildLines, diagnosisDiff, estimateIssues, isLineCategory, isPartCode, 
 import { gradeWon, isPaintGrade, laborWon, usesGradeCoef, type PaintGrade } from "./labor";
 import { isGradeKey, sheetWonOf, tierOf } from "./sheet-grade-rules";
 import { isOrigin, partnerWon } from "./partner-rate-rules";
-import { carOfRo, estimatePart, freeStock, isPartSource, positionsOf, quickPart, resolveItem } from "@/modules/purchase/car-part";
+import { carOfRo, estimatePart, freeStock, isPartSource, positionsOf, quickPart, recentPartPrices, resolveItem } from "@/modules/purchase/car-part";
 import { isVatMode, splitVat } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
 import { loadDetachRules } from "./detach-rules";
@@ -35,6 +35,24 @@ import { josa } from "@/modules/platform/josa";
 async function autoArgs(db: Db, model: string | null = null) {
   const [d, b] = await Promise.all([loadDetachRules(db), loadBasis(db)]);
   return [d.rules, b.calc, d.pairOnce, b, model, d.builtin] as const;
+}
+/**
+ * 교환 부품 줄에 등록 품목의 최근 거래 단가와 그 매입처를 넣는다(대표 2026-12-17 "입고완료하면 매입처로 들어가게").
+ * 차종에 맞는 품목이 있고 발주한 적이 있으면: 품목·품명·부품번호·부품 코드·단가(최근 발주 단가+부품 이윤율)·주문 업체(그 발주서 매입처).
+ * 없으면 줄은 그대로(견적에서 사람이 품목을 고름)
+ */
+async function withRecentParts(db: Db, roId: string, damages: { id: string; part: string }[], lines: LineDraft[], now: Date) {
+  const partOf = new Map(damages.map((d) => [d.id, d.part]));
+  const want = lines.filter((l) => l.category === "part" && l.damageId && partOf.has(l.damageId));
+  if (!want.length) return lines;
+  const margin = (await loadPolicy(db, seoulDate(now)))["estimate.part_margin_pct"];
+  const prices = await recentPartPrices(db, await carOfRo(db, roId), want.map((l) => partOf.get(l.damageId!)!), margin);
+  if (!prices.size) return lines;
+  return lines.map((l) => {
+    const rp = l.category === "part" && l.damageId ? prices.get(partOf.get(l.damageId) ?? "") : undefined;
+    if (!rp) return l;
+    return { ...l, name: rp.item, partNo: rp.partNo, partCode: rp.code ?? l.partCode, unitWon: rp.won, stockItemId: rp.itemId, supplierId: rp.supplierId };
+  });
 }
 async function modelOfRo(db: Db, vehicleId: string) {
   const [v] = await db.select({ model: vehicle.model }).from(vehicle).where(eq(vehicle.id, vehicleId));
@@ -190,7 +208,7 @@ export async function createEstimate(db: Db, actor: Actor, roId: string, now = n
   const grade: PaintGrade = gradeOf(v);
   // 단가는 저절로 고른다(대표 결정 2026-12-01): 보험 건은 보험사 계약 단가, 업체 단가표가 있는 업체는 입고일의 업체 단가, 그 밖은 기본 공임 기준표
   const rc = await rateContext(db, roId, now);
-  const lines = byMode(buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner, ...(await autoArgs(db, v?.model ?? null))), await warrantyPick(db, roId));
+  const lines = byMode(await withRecentParts(db, roId, damages, buildLines(damages, rc.t, grade, kind, c?.partsPref, rc.partner, ...(await autoArgs(db, v?.model ?? null))), now), await warrantyPick(db, roId));
   const rate = rateFields(rc);
   return db.transaction(async (tx) => {
     const docNo = await branchDocNo(tx, "ES", now, r.branchId);
@@ -817,7 +835,7 @@ export async function syncEstimateWithDiagnosis(db: Db, actorId: string, roId: s
   const { remove, add } = diagnosisDiff(lines, want, ids);
   if (remove.length) await db.delete(estimateLine).where(inArray(estimateLine.id, remove.map((l) => l.id)));
   let seq = Math.max(0, ...lines.map((l) => l.seq));
-  const addW = byMode(add, await warrantyPick(db, roId));
+  const addW = byMode(await withRecentParts(db, roId, damages, add, now), await warrantyPick(db, roId));
   if (addW.length) await db.insert(estimateLine).values(addW.map((l) => ({ ...l, estimateId: target.id, seq: ++seq })));
   await recalc(db, target.id);
   await writeAudit(db, { actorId, action: "estimate.sync_diagnosis", entityType: "estimate", entityId: target.docNo, after: { mode: target.mode, from: latest.docNo, removed: remove.map((l) => l.name), added: add.map((l) => l.name) } });
@@ -997,7 +1015,7 @@ export async function reworkEstimate(db: Db, actor: Actor, roId: string, drop: s
   const keep = lines.filter((l) => !gone.includes(l));
   const { add } = diagnosisDiff(keep, want, new Set(damages.map((d) => d.id)));
   let seq = Math.max(0, ...keep.map((l) => l.seq));
-  const addW = byMode(add, await warrantyPick(db, roId));
+  const addW = byMode(await withRecentParts(db, roId, damages, add, now), await warrantyPick(db, roId));
   if (addW.length) await db.insert(estimateLine).values(addW.map((l) => ({ ...l, estimateId: t.id, seq: ++seq })));
   if (mode === "all")
     for (const l of keep.filter((x) => x.warrantyWon == null)) {
