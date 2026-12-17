@@ -5,6 +5,7 @@ import { NtsWarn } from "../../suppliers/nts-warn";
 import { PAY_TERMS, payTermLabel } from "@/modules/money/rules";
 import { ShowWhen } from "../../consults/show-when";
 import { notFound } from "next/navigation";
+import { Fragment } from "react";
 import { getDb } from "@/db/runtime";
 import { itemPickList } from "@/modules/purchase/car-part";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
@@ -14,7 +15,9 @@ import { supTail } from "../../stock/supplier-match";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
 import { loadPolicy } from "@/modules/platform/policy";
 import { defaultDueOn, getOrder, pastLines } from "@/modules/purchase/order";
-import { buyUnitOf, lateForRepair, packLabel, poTotals, suggestBuyQty, PO_KINDS, PO_STATUS, PO_TONE, receiptNeed, SENT_VIA, SUPPLIER_STATUS, type PoKind, type PoStatus, type SupplierStatus } from "@/modules/purchase/rules";
+import { returnsOfOrder } from "@/modules/purchase/return";
+import { createReturnAction } from "../return-actions";
+import { buyUnitOf, lateForRepair, packLabel, poTotals, suggestBuyQty, PO_KINDS, PO_STATUS, PO_TONE, receiptNeed, RETURN_STATUS, RETURN_TONE, returnable, SENT_VIA, type ReturnStatus, SUPPLIER_STATUS, type PoKind, type PoStatus, type SupplierStatus } from "@/modules/purchase/rules";
 import { orderableStock } from "@/modules/purchase/stock";
 import { PART_SOURCES, repairPicks } from "@/modules/purchase/car-part";
 import { loadMoneyBasis } from "@/modules/purchase/money-basis-store";
@@ -80,6 +83,10 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const allIn = lines.length > 0 && lines.every((l) => l.receivedQty >= l.qty && !l.rejectedQty);
   const showIn = !allIn && ["sent", "partial", "received"].includes(status);
   const lineQty = new Map(lines.map((l) => [l.id, l.qty]));
+  // 반품 전표(대표 2026-12-17): 입고한 발주서에서 만든다. 줄마다 돌려보낼 수 있는 수량(합격분·불합격분)
+  const rts = await returnsOfOrder(db, id);
+  const canRet = returnable(lines, rts);
+  const retOpen = (status === "partial" || status === "received") && order && lines.some((l) => { const c = canRet.get(l.id)!; return c.ok + c.bad > 0; });
   const late = lateForRepair(o.replyDueOn, roDue);
   // 띠에 승인·발주 할 일(승인 요청·승인·보내기)이 있을 때. 끝난 기록(승인·보냄)은 머리 패널에 함께
   const actionable = status === "draft" || status === "review" || status === "approved";
@@ -313,6 +320,11 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                           l.name
                         )}
                         {l.estimateLineId && <span className="ml-1 text-xs text-[var(--muted)]">(견적)</span>}
+                        {canRet.get(l.id)!.okTook + canRet.get(l.id)!.badTook > 0 && (
+                          <span className="ml-1">
+                            <Badge tone="danger">반품 {canRet.get(l.id)!.okTook + canRet.get(l.id)!.badTook}</Badge>
+                          </span>
+                        )}
                         {l.stockItemId ? (
                           items.get(l.stockItemId)?.needsReview && (
                             <span className="ml-1">
@@ -530,6 +542,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                       <input type="hidden" name="receiptId" value={rc.id} />
                       <TextField help="po.returnNote" name="returnNote" required />
                       <SubmitButton variant="secondary">반품·교환 처리함</SubmitButton>
+                      <a href="#returns" className="text-sm text-[var(--accent)]">돌려보낼 거면 반품 전표 ↓</a>
                     </AssistForm>
                   ) : (
                     <Badge tone="warn">반품 대기</Badge>
@@ -582,6 +595,63 @@ export default async function PurchasePage({ params, searchParams }: { params: P
         )}
 
         </div>
+
+        {(rts.length > 0 || retOpen) && (
+          <Card id="returns" title={`반품${rts.length ? ` ${rts.length}건` : ""}`} help={{ kind: "panel", id: "po.returns" }}>
+            {rts.length > 0 && (
+              <ul className="mb-2 divide-y divide-[var(--line)] text-sm">
+                {rts.map((x) => (
+                  <li key={x.id} className="flex flex-wrap items-center gap-x-2 py-1.5">
+                    <Link href={`/purchases/returns/${x.id}`} className="font-mono text-xs text-[var(--accent)]">
+                      {x.docNo}
+                    </Link>
+                    <Badge tone={RETURN_TONE[x.status as ReturnStatus]}>{RETURN_STATUS[x.status as ReturnStatus]}</Badge>
+                    <span className="min-w-0 flex-1 truncate">{x.lines.map((y) => `${y.name} ${y.qty}${y.bad ? "(불합격분)" : ""}`).join(", ")}</span>
+                    <span className="tabular-nums">{x.totalWon ? `−${won(x.totalWon)}` : "금액 없음"}</span>
+                    <span className="text-xs text-[var(--muted)]">{x.reason}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {retOpen && (
+              <details open={!rts.length}>
+                <summary className="cursor-pointer text-sm text-[var(--accent)]">반품 전표 만들기</summary>
+                <AssistForm id={`po-rt-${id}`} action={createReturnAction} className="mt-2">
+                  <input type="hidden" name="orderId" value={id} />
+                  {(() => {
+                    // 한 개씩 받은 줄은 눌러 고르기(대부분), 여러 개 받은 줄·불합격분만 수량 칸(대표 공간 낭비 싫어함)
+                    const cand = lines.filter((l) => canRet.get(l.id)!.ok + canRet.get(l.id)!.bad > 0);
+                    const one = cand.filter((l) => canRet.get(l.id)!.ok === 1);
+                    const many = cand.filter((l) => canRet.get(l.id)!.ok > 1 || canRet.get(l.id)!.bad > 0);
+                    return (
+                      <>
+                        {cand.map((l) => <input key={l.id} type="hidden" name="poLineId" value={l.id} />)}
+                        {one.length > 0 && <CheckGroup help="pr.pick" name="pick" options={one.map((l) => ({ value: l.id, label: `${l.name} · ${won(l.unitWon)}` }))} />}
+                        {many.length > 0 && (
+                          <section className="fld-row mt-1">
+                            {many.map((l) => {
+                              const c = canRet.get(l.id)!;
+                              return (
+                                <Fragment key={l.id}>
+                                  {c.ok > 1 && <NumberField help="pr.okQty" name={`ok_${l.id}`} label={`${l.name} 수량`} min={0} max={c.ok} defaultValue={0} unit="개" />}
+                                  {c.bad > 0 && <NumberField help="pr.badQty" name={`bad_${l.id}`} label={`${l.name} 불합격분`} min={0} max={c.bad} defaultValue={c.bad} unit="개" />}
+                                </Fragment>
+                              );
+                            })}
+                          </section>
+                        )}
+                      </>
+                    );
+                  })()}
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                    <TextField help="pr.reason" name="reason" required />
+                    <SubmitButton>반품 전표 만들기</SubmitButton>
+                  </div>
+                </AssistForm>
+              </details>
+            )}
+          </Card>
+        )}
 
       </div>
     </>
