@@ -2033,14 +2033,16 @@ export async function finishCells(
   const workerOf = (c: (typeof todo)[number]) => c.startedBy ?? c.assignee ?? actor.id;
   const byWho = new Map<string, typeof todo>();
   for (const c of todo) byWho.set(workerOf(c), [...(byWho.get(workerOf(c)) ?? []), c]);
+  // 부품 칸은 발주~입고(달력 시간)라 작업자 시간과 나누지 않는다(대표 2026-12-17)
   const note = clean(input.note);
   // 작업한 사람의 출근~퇴근 안의 시간만 잰다(대표 2026-12-06). 출퇴근 기록 없는 날은 설정 › 작업·검사 기준 › 파츠×작업 업무 시간
   const { hours } = await loadPartsTask(db);
   const cal = await loadShopCalendar(db);
   const isOpen = (iso: string) => isBusinessDay(cal, iso);
   for (const [who, group] of byWho) {
-    const got = await workerMinutes(db, who, group.map((c) => ({ id: c.id, start: startOf(c), std: c.stdMinutes ?? 0 })), hours, isOpen, now);
-    const mins = group.map((c) => got.get(c.id) ?? 0);
+    const work = group.filter((c) => c.process !== "parts");
+    const got = await workerMinutes(db, who, work.map((c) => ({ id: c.id, start: startOf(c), std: c.stdMinutes ?? 0 })), hours, isOpen, now);
+    const mins = group.map((c) => (c.process === "parts" ? minutesBetween(startOf(c), now) : (got.get(c.id) ?? 0)));
     for (const [i, c] of group.entries()) {
       const checks = input.checks.filter(
         (v) =>

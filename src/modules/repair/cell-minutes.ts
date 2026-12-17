@@ -11,7 +11,7 @@ import { workerDays } from "@/modules/staff/punch";
 import type { WorkHours } from "./parts-task";
 import { attendanceMinutes, attendanceRaw, sharedMinutes, workMinutes } from "./work-rules";
 
-export type MinCell = { id: string; startedAt: Date | null; endedAt: Date | null; assignee: string | null; actualMinutes?: number | null; stdMinutes?: number };
+export type MinCell = { id: string; process?: string; startedAt: Date | null; endedAt: Date | null; assignee: string | null; actualMinutes?: number | null; stdMinutes?: number };
 
 const wall = (a: Date, b: Date) => Math.max(0, Math.floor((b.getTime() - a.getTime()) / 60_000));
 
@@ -45,6 +45,11 @@ export async function cellMinutes(db: Db, cells: MinCell[], hours: WorkHours, is
   const live = new Map<string, { id: string; start: Date; std: number }[]>();
   for (const c of cells) {
     if (!c.startedAt) continue;
+    // 부품 칸은 작업이 아니라 발주(시작)~입고(끝)다(대표 2026-12-17 "부품의 시간은 작업시간과 상관없다. 발주/입고로 봐야"): 달력 시간 그대로
+    if (c.process === "parts") {
+      out.set(c.id, wall(c.startedAt, c.endedAt ?? now));
+      continue;
+    }
     if (c.endedAt) {
       out.set(c.id, c.actualMinutes ?? wall(c.startedAt, c.endedAt));
       continue;
