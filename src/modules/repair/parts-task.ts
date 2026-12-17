@@ -262,8 +262,22 @@ export const DEFAULT_JAM: JamCfg = { on: true, warnMin: 120, jamMin: 240, warnCe
 export type CellStatCfg = { follow: boolean; common: boolean; rscOnly: boolean; byLine: boolean };
 export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rscOnly: true, byLine: true };
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
-export type WorkHours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string };
-export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00" };
+/** 업무 시간과 휴게(대표 2026-12-17 "설정에 휴게시간: 점심, 저녁(연장근로 때), 오전 휴게, 오후 휴게"). breakStart·breakEnd = 점심. 빈 칸 = 없음 */
+export type WorkHours = {
+  on: boolean;
+  start: string;
+  end: string;
+  breakStart: string;
+  breakEnd: string;
+  amStart?: string;
+  amEnd?: string;
+  pmStart?: string;
+  pmEnd?: string;
+  /** 저녁: 업무 끝 뒤(연장근로)에 일할 때만 빠진다 */
+  dinnerStart?: string;
+  dinnerEnd?: string;
+};
+export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00", amStart: "", amEnd: "", pmStart: "", pmEnd: "", dinnerStart: "18:00", dinnerEnd: "18:30" };
 /**
  * 공정 칸 확인(대표 2026-12-15): 진행 중인 테크베이 차의 칸이 견적·규칙과 어긋나면 작업 공정 화면 위 띠와 알림으로.
  * '관제만 몇 칸 이상' 기준은 대표 지시로 없앰(관제만은 규칙대로 맞게 나뉜 칸이라 확인할 것이 아님)

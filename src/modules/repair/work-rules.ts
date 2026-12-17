@@ -137,17 +137,29 @@ const hm = (v: string) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(v);
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
+type Hours = { on: boolean; start: string; end: string; breakStart: string; breakEnd: string; amStart?: string; amEnd?: string; pmStart?: string; pmEnd?: string; dinnerStart?: string; dinnerEnd?: string };
+type Span = { from: number; to: number };
+
+/** 설정 휴게(분, 서울 자정부터): 점심·오전·오후·저녁. lunch 를 주면 점심 대신 그 값(근로계약서 휴게, null = 점심 없음) */
+export function breaksOf(h: Hours, lunch?: Span | null): Span[] {
+  const span = (a?: string, b?: string): Span | null => {
+    const x = hm(a ?? "");
+    const y = hm(b ?? "");
+    return x != null && y != null && y > x ? { from: x, to: y } : null;
+  };
+  return [lunch === undefined ? span(h.breakStart, h.breakEnd) : lunch, span(h.amStart, h.amEnd), span(h.pmStart, h.pmEnd), span(h.dinnerStart, h.dinnerEnd)].filter((x): x is Span => !!x);
+}
+
 /**
- * 업무 시간 안의 분만 센다(대표 2026-12-06 '업무 밖 시간은 빼고 재기'): 영업일의 시작~끝, 휴게는 뺌. 서울 시각.
+ * 업무 시간 안의 분만 센다(대표 2026-12-06 '업무 밖 시간은 빼고 재기'): 영업일의 시작~끝, 휴게(점심·오전·오후)는 뺌. 서울 시각.
  * 업무 시간 밖에서만 한 작업(휴일·야간 특근)은 0이 되므로 그때는 실제로 걸린 분을 그대로 쓴다
  */
-export function workMinutes(a: Date, b: Date, h: { on: boolean; start: string; end: string; breakStart: string; breakEnd: string }, isOpen: (iso: string) => boolean = () => true): number {
+export function workMinutes(a: Date, b: Date, h: Hours, isOpen: (iso: string) => boolean = () => true): number {
   const wall = minutesBetween(a, b);
   const s = hm(h.start);
   const e = hm(h.end);
   if (!h.on || s == null || e == null || e <= s || wall === 0) return wall;
-  const bs = hm(h.breakStart);
-  const be = hm(h.breakEnd);
+  const brks = breaksOf(h);
   const KST = 9 * 60 * 60_000;
   const day0 = Math.floor((a.getTime() + KST) / 86_400_000);
   const day1 = Math.floor((b.getTime() + KST) / 86_400_000);
@@ -158,7 +170,7 @@ export function workMinutes(a: Date, b: Date, h: { on: boolean; start: string; e
     if (!isOpen(iso)) continue;
     const base = d * 86_400_000 - KST;
     ms += ov(base + s * 60_000, base + e * 60_000);
-    if (bs != null && be != null && be > bs) ms -= ov(base + Math.max(bs, s) * 60_000, base + Math.min(be, e) * 60_000);
+    for (const br of brks) if (br.to > s && br.from < e) ms -= ov(base + Math.max(br.from, s) * 60_000, base + Math.min(br.to, e) * 60_000);
   }
   const inside = Math.max(0, Math.round(ms / 60_000));
   return inside > 0 ? inside : wall;
@@ -167,26 +179,11 @@ export function workMinutes(a: Date, b: Date, h: { on: boolean; start: string; e
 /** 작업자의 그날 근무: from~to=출근~퇴근(분, 서울 자정부터, 자정 넘기면 1440 넘음), to=null 은 퇴근 안 찍음, brk=근로계약서 휴게(undefined 면 설정 값) */
 export type WorkerDay = { from: number; to: number | null; brk?: { from: number; to: number } | null };
 
-/**
- * 작업자 출퇴근으로 잰 작업 시간(대표 2026-12-06 '해당 작업자의 퇴근 시각과 출근 시각으로 계산'):
- * 날마다 그 작업자의 출근~퇴근(정정 반영) 안의 분만 세고 휴게(근로계약서, 없으면 설정)는 뺀다.
- * 퇴근을 안 찍은 날은 출근~설정 업무 끝(끝내는 날이면 지금까지), 기록이 없는 날은 설정 업무 시간(영업일만)으로 센다.
- * 그래도 0이면(근무 기록 밖에서만 함) 설정 업무 시간 방식(workMinutes)으로 돌아간다
- */
-export function attendanceMinutes(
-  a: Date,
-  b: Date,
-  h: { on: boolean; start: string; end: string; breakStart: string; breakEnd: string },
-  dayOf: (iso: string) => WorkerDay | undefined,
-  isOpen: (iso: string) => boolean = () => true,
-): number {
-  const fallback = workMinutes(a, b, h, isOpen);
+/** 작업자 출퇴근 안 분(되돌림 없음): 그 사람이 일한 때와 겹치지 않으면 0. 칸 여러 개가 겹칠 때 구간마다 재는 데 쓴다 */
+export function attendanceRaw(a: Date, b: Date, h: Hours, dayOf: (iso: string) => WorkerDay | undefined, isOpen: (iso: string) => boolean = () => true): number {
   const s = hm(h.start);
   const e = hm(h.end);
-  if (!h.on || s == null || e == null || e <= s || b.getTime() <= a.getTime()) return fallback;
-  const bs = hm(h.breakStart);
-  const be = hm(h.breakEnd);
-  const setBrk = bs != null && be != null && be > bs ? { from: bs, to: be } : null;
+  if (!h.on || s == null || e == null || e <= s || b.getTime() <= a.getTime()) return minutesBetween(a, b);
   const KST = 9 * 60 * 60_000;
   const first = Math.floor((a.getTime() + KST) / 86_400_000);
   const last = Math.floor((b.getTime() + KST) / 86_400_000);
@@ -201,11 +198,59 @@ export function attendanceMinutes(
     else if (d >= first && isOpen(iso)) win = { from: s, to: e }; // 기록 없는 영업일
     if (!win) continue;
     ms += ov(base + win.from * 60_000, base + win.to * 60_000);
-    const brk = w && w.brk !== undefined ? w.brk : setBrk;
-    if (brk) ms -= ov(base + Math.max(brk.from, win.from) * 60_000, base + Math.min(brk.to, win.to) * 60_000);
+    // 휴게: 점심은 근로계약서 값이 있으면 그것, 오전·오후·저녁은 설정. 저녁은 업무 끝 뒤까지 일한 날만 겹친다
+    for (const br of breaksOf(h, w && w.brk !== undefined ? w.brk : undefined)) ms -= ov(base + Math.max(br.from, win.from) * 60_000, base + Math.min(br.to, win.to) * 60_000);
   }
-  const inside = Math.max(0, Math.round(ms / 60_000));
-  return inside > 0 ? inside : fallback;
+  return Math.max(0, Math.round(ms / 60_000));
+}
+
+/**
+ * 작업자 출퇴근으로 잰 작업 시간(대표 2026-12-06 '해당 작업자의 퇴근 시각과 출근 시각으로 계산'):
+ * 날마다 그 작업자의 출근~퇴근(정정 반영) 안의 분만 세고 휴게(점심은 근로계약서, 없으면 설정 / 오전·오후·저녁은 설정)는 뺀다.
+ * 퇴근을 안 찍은 날은 출근~설정 업무 끝(끝내는 날이면 지금까지), 기록이 없는 날은 설정 업무 시간(영업일만)으로 센다.
+ * 그래도 0이면(근무 기록 밖에서만 함) 설정 업무 시간 방식(workMinutes)으로 돌아간다
+ */
+export function attendanceMinutes(a: Date, b: Date, h: Hours, dayOf: (iso: string) => WorkerDay | undefined, isOpen: (iso: string) => boolean = () => true): number {
+  const inside = attendanceRaw(a, b, h, dayOf, isOpen);
+  return inside > 0 ? inside : workMinutes(a, b, h, isOpen);
+}
+
+/**
+ * 한 작업자의 칸이 시간이 겹칠 때(대표 2026-12-17 "작업자별 시간은 중복시간을 고려"): 겹친 동안의 시간을
+ * 그때 하고 있던 칸들이 표준 시간 비율로 나눠 갖는다(표준이 모두 0이면 똑같이). 한 사람의 시간은 두 번 세지 않는다.
+ * cells = 그 작업자의 겹칠 수 있는 칸 모두(끝 없음 = now까지), targets = 잴 칸, measure = 구간 하나의 분(출퇴근 안·휴게 뺌).
+ * 잰 값이 0인 칸(근무 기록 밖에서만 함)은 fallback 으로 잰다
+ */
+export function sharedMinutes(
+  cells: { id: string; start: Date; end: Date | null; std: number }[],
+  targets: string[],
+  now: Date,
+  measure: (a: Date, b: Date) => number,
+  fallback: (id: string) => number,
+): Map<string, number> {
+  const iv = cells.map((c) => ({ ...c, s: c.start.getTime(), e: (c.end ?? now).getTime() })).filter((c) => c.e > c.s);
+  const want = new Set(targets);
+  const lo = Math.min(...iv.filter((c) => want.has(c.id)).map((c) => c.s));
+  const hi = Math.max(...iv.filter((c) => want.has(c.id)).map((c) => c.e));
+  const acc = new Map<string, number>(targets.map((t) => [t, 0]));
+  if (Number.isFinite(lo) && Number.isFinite(hi)) {
+    const cuts = [...new Set(iv.flatMap((c) => [c.s, c.e]).filter((t) => t >= lo && t <= hi))].sort((x, y) => x - y);
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const t0 = cuts[k];
+      const t1 = cuts[k + 1];
+      const on = iv.filter((c) => c.s <= t0 && c.e >= t1);
+      const mine = on.filter((c) => want.has(c.id));
+      if (!mine.length) continue;
+      const m = measure(new Date(t0), new Date(t1));
+      if (!m) continue;
+      const wsum = on.reduce((t, c) => t + Math.max(0, c.std), 0);
+      for (const c of mine) acc.set(c.id, acc.get(c.id)! + (wsum > 0 ? (m * Math.max(0, c.std)) / wsum : m / on.length));
+    }
+  }
+  return new Map(targets.map((t) => {
+    const v = Math.round(acc.get(t) ?? 0);
+    return [t, v > 0 ? v : fallback(t)];
+  }));
 }
 
 /** 부위별 작업 진행(차 그림 색): 진단 줄(손상 부위)마다 그 줄의 승인 견적 줄이 든 공정을 본다.

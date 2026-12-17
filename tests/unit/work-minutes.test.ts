@@ -60,3 +60,47 @@ describe("작업 시간: 작업자 출퇴근으로 잰다(대표 2026-12-06)", (
     expect(attendanceMinutes(kst("2026-12-07T19:00:00"), kst("2026-12-07T20:00:00"), H, (d) => days.get(d))).toBe(60);
   });
 });
+
+describe("휴게 여러 개·겹친 칸 나누기(대표 2026-12-17)", async () => {
+  const { attendanceMinutes, breaksOf, sharedMinutes } = await import("@/modules/repair/work-rules");
+  const H2 = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00", amStart: "", amEnd: "", pmStart: "15:00", pmEnd: "15:10", dinnerStart: "18:00", dinnerEnd: "18:30" };
+  const k = (s: string) => new Date(`${s}+09:00`);
+  it("점심·오후 휴게·저녁(연장 때만)을 뺀다", () => {
+    expect(breaksOf(H2)).toHaveLength(3);
+    // 9시 출근 20시 퇴근: 11시간 − 점심 60 − 오후 10 − 저녁 30
+    const day = () => ({ from: 9 * 60, to: 20 * 60 });
+    expect(attendanceMinutes(k("2026-12-16T09:00:00"), k("2026-12-16T20:00:00"), H2, day)).toBe(660 - 100);
+    // 18시 퇴근이면 저녁은 안 빠짐
+    const d18 = () => ({ from: 9 * 60, to: 18 * 60 });
+    expect(attendanceMinutes(k("2026-12-16T09:00:00"), k("2026-12-16T18:00:00"), H2, d18)).toBe(540 - 70);
+  });
+  it("한 사람이 겹쳐 한 칸은 겹친 동안을 표준 비율로 나눠 합이 실제 시간을 넘지 않는다", () => {
+    const now = k("2026-12-16T11:00:00");
+    const wallMin = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / 60000);
+    // A: 9~11, B: 10~11(같은 표준) → A = 60 + 30, B = 30
+    const m = sharedMinutes(
+      [
+        { id: "A", start: k("2026-12-16T09:00:00"), end: null, std: 30 },
+        { id: "B", start: k("2026-12-16T10:00:00"), end: null, std: 30 },
+      ],
+      ["A", "B"],
+      now,
+      wallMin,
+      () => 0,
+    );
+    expect(m.get("A")).toBe(90);
+    expect(m.get("B")).toBe(30);
+    // 이미 끝난 다른 칸 C(9~10, 표준 60)와 겹친 A의 앞 1시간은 A:C = 30:60 → 20분
+    const m2 = sharedMinutes(
+      [
+        { id: "A", start: k("2026-12-16T09:00:00"), end: null, std: 30 },
+        { id: "C", start: k("2026-12-16T09:00:00"), end: k("2026-12-16T10:00:00"), std: 60 },
+      ],
+      ["A"],
+      now,
+      wallMin,
+      () => 0,
+    );
+    expect(m2.get("A")).toBe(80);
+  });
+});
