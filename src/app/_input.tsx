@@ -1202,20 +1202,39 @@ function InlineShell({ id, help, label, src, grow, required, labelClass = "", ch
   );
 }
 
-/** 한 줄 고르기 칸. before: 칸 앞에 붙는 보기 글(예: 도장 칸의 색 코드·이름) */
-export function InlineSelect({ help, name, label, defaultValue, options, src, before }: { help: FieldHelpKey; name: string; label?: string; defaultValue?: string; options: { value: string; label: string }[]; src?: InlineSrc | null; before?: ReactNode }) {
+/** 한 줄 고르기 칸. before: 칸 앞에 붙는 보기 글(예: 도장 칸의 색 코드·이름). grow 면 남은 폭을 다 쓰고, onPick 으로 고른 값을 바로 받는다 */
+export function InlineSelect({ help, name, label, defaultValue, options, src, before, required, grow, placeholder, onPick, labelClass }: { help: FieldHelpKey; name: string; label?: string; defaultValue?: string; options: { value: string; label: string }[]; src?: InlineSrc | null; before?: ReactNode; required?: boolean; grow?: boolean; /** 맨 앞 빈 값 줄 글(예: '자재 고르기') */ placeholder?: string; onPick?: (v: string) => void; labelClass?: string }) {
   const id = useId();
   const h = FIELD_HELP[help];
+  const ref = useRef<HTMLSelectElement>(null);
+  useResync(ref, () => onPick?.(ref.current?.value ?? ""));
   return (
-    <InlineShell id={id} help={help} label={label} src={src}>
+    <InlineShell id={id} help={help} label={label} src={src} required={required} grow={grow} labelClass={labelClass}>
       {before}
-      <select id={id} name={name} defaultValue={defaultValue ?? ""} title={"hint" in h ? h.hint : undefined} className={`h-9 w-auto pr-7 ${inlineBox}`}>
+      <select ref={ref} id={id} name={name} required={required} defaultValue={defaultValue ?? ""} onChange={(e) => onPick?.(e.currentTarget.value)} title={"hint" in h ? h.hint : undefined} className={`h-9 pr-7 ${grow ? "min-w-0 flex-1" : "w-auto"} ${inlineBox}`}>
+        {placeholder != null && <option value="">{placeholder}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
         ))}
       </select>
+    </InlineShell>
+  );
+}
+
+/** 한 줄 숫자 칸: 칸 뒤에 단위, after 에 칸 옆 알림(예: 남은 양보다 많음). onValue 로 치는 값을 바로 받는다 */
+export function InlineNumber({ help, name, label, required, min, max, defaultValue, unit, after, onValue, labelClass }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; min?: number; max?: number; defaultValue?: number; unit?: string; after?: ReactNode; onValue?: (n: number | null) => void; labelClass?: string }) {
+  const id = useId();
+  const h = FIELD_HELP[help];
+  const ref = useRef<HTMLInputElement>(null);
+  const read = (v: string) => (v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
+  useResync(ref, () => onValue?.(read(ref.current?.value ?? "")));
+  return (
+    <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass}>
+      <input ref={ref} id={id} type="number" inputMode="numeric" name={name} required={required} min={min} max={max} defaultValue={defaultValue} onInput={(e) => onValue?.(read(e.currentTarget.value))} title={"hint" in h ? h.hint : undefined} className={`h-9 w-16 text-right tabular-nums ${inlineBox}`} />
+      {unit}
+      {after}
     </InlineShell>
   );
 }
