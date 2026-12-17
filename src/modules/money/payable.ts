@@ -17,7 +17,7 @@ import { itemExpCategory, VAT } from "@/modules/purchase/rules";
 import { monthLocked } from "./lock";
 import { loadLedgerBasis } from "./ledger-basis-store";
 import { needsApBill } from "./ledger-rules";
-import { backToBusinessDay, cardDueOn, expStatus, isPayTerm, PO_KIND_CATEGORY, payableKind, splitByShare, termDate, type ExpStatus, type PayTerm } from "./rules";
+import { payableHref, payableSrc, payableWhat, backToBusinessDay, cardDueOn, expStatus, isPayTerm, PO_KIND_CATEGORY, payableKind, splitByShare, termDate, type ExpStatus, type PayTerm } from "./rules";
 import { josa } from "@/modules/platform/josa";
 
 type Actor = { id: string; roles: Role[] };
@@ -298,7 +298,8 @@ export async function supplierLedger(db: Db, supplierId: string, now = new Date(
     .where(and(eq(expense.supplierId, supplierId), inArray(expense.sourceKind, ["settle"])))
     .orderBy(desc(expense.createdAt));
   const rows: { on: string; what: string; href: string; plus: number; minus: number }[] = [];
-  for (const x of all) rows.push({ on: x.accruedOn, what: `${x.sourceKind === "po" ? "발주서" : "외주"} ${x.sourceNo} ${x.kind === "prepay" ? "선입금(발주 승인)" : "입고"}${x.invoiceNo ? ` · 계산서 ${x.invoiceNo}` : ""}`, href: x.sourceKind === "po" ? `/purchases/${x.sourceId}` : `/outsource/${x.sourceId}`, plus: x.amountWon, minus: 0 });
+  // 반품(음수 채무)은 빠지는 쪽에
+  for (const x of all) rows.push({ on: x.accruedOn, what: `${payableSrc(x)} ${x.sourceNo} ${payableWhat(x)}${x.invoiceNo ? ` · 계산서 ${x.invoiceNo}` : ""}`, href: payableHref(x), plus: Math.max(0, x.amountWon), minus: Math.max(0, -x.amountWon) });
   for (const { e, docStatus } of paidExp) if (expStatus(docStatus, e.paidAt, e.cancelledAt) === "paid" && e.paidOn) rows.push({ on: e.paidOn, what: `지급 ${e.docNo}${e.paidTo ? ` → ${e.paidTo}` : ""}`, href: `/money/expenses/${e.id}`, plus: 0, minus: e.amountWon });
   rows.sort((a, b) => a.on.localeCompare(b.on) || b.plus - a.plus);
   let bal = 0;
@@ -332,7 +333,8 @@ export async function payableTodos(db: Db, actor: Actor, today: string, now = ne
   const basis = await loadLedgerBasis(db);
   for (const g of groups) {
     const due = g.items.filter((x) => x.status === "open" && x.dueOn <= until);
-    if (!due.length || !g.supplierId) continue;
+    // 반품(음수)이 더 크면 낼 돈이 없다(업체에서 돌려받거나 다음 매입에서 뺀다)
+    if (!due.length || !g.supplierId || due.reduce((a, x) => a + x.amountWon, 0) <= 0) continue;
     const first = due[0].dueOn;
     // 청구서 대조 전인 것이 있으면 대조가 먼저(대표 2026-12-04)
     const check = due.some((x) => needsApBill(x.payTerm, basis) && !x.apBillId);

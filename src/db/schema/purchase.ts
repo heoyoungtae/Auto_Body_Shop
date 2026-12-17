@@ -215,6 +215,53 @@ export const purchaseReceipt = pgTable(
   (t) => [index("purchase_receipt_order_idx").on(t.orderId)],
 );
 
+/**
+ * 반품 전표(대표 2026-12-17 "반품 전표를 만들어야 되지 않나?"): 입고한 발주서의 물건을 업체에 돌려보낸다.
+ * status: draft 작성 / review 승인 대기 / approved 승인 / sent 업체에 보냄 / done 업체 확인(끝) / cancelled 취소
+ * lines: 발주 줄마다 돌려보낼 수량. bad = 검수 불합격분(돈·재고에 들어오지 않았으므로 보낼 때 돈·재고를 바꾸지 않음)
+ * 보낼 때 합격분만큼 외상매입금을 줄이고(채무에 음수 줄), 차량 부품은 수리 건 원가에서, 재고 품목은 재고에서 뺀다.
+ */
+export type ReturnLine = { poLineId: string; name: string; partCode: string | null; qty: number; unitWon: number; bad: boolean; itemId: string | null };
+export const purchaseReturn = pgTable(
+  "purchase_return",
+  {
+    id: id(),
+    branchId: branchId(),
+    docNo: text("doc_no").notNull(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => purchaseOrder.id),
+    supplierId: uuid("supplier_id").references(() => supplier.id),
+    repairOrderId: uuid("repair_order_id").references(() => repairOrder.id),
+    status: text("status").notNull().default("draft"),
+    reason: text("reason").notNull(),
+    lines: jsonb("lines").$type<ReturnLine[]>().notNull(),
+    /** 합격분(돈이 걸린 줄)의 공급가 합계와 부가세 포함 금액 */
+    supplyWon: integer("supply_won").notNull().default(0),
+    totalWon: integer("total_won").notNull().default(0),
+    approverRole: text("approver_role"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    approvedBy: uuid("approved_by").references(() => appUser.id),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    /** 승인자가 되돌린 이유 */
+    backNote: text("back_note"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    sentBy: uuid("sent_by").references(() => appUser.id),
+    /** 돌려보낸 방법: pickup 업체가 가져감 · deliver 갖다줌 · courier 택배 */
+    sentVia: text("sent_via"),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneBy: uuid("done_by").references(() => appUser.id),
+    /** 업체 반품 전표·마이너스 세금계산서 번호 */
+    supplierRef: text("supplier_ref"),
+    doneOn: text("done_on"),
+    cancelReason: text("cancel_reason"),
+    createdBy: uuid("created_by").references(() => appUser.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("purchase_return_no_uq").on(t.docNo), index("purchase_return_order_idx").on(t.orderId), index("purchase_return_status_idx").on(t.status)],
+);
+
 /** 재고 품목(도료·소모품·상비 부품). qty 가 장부 수량, safetyQty 아래로 떨어지면 발주 알림 */
 export const stockItem = pgTable(
   "stock_item",

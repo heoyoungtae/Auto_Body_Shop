@@ -201,3 +201,59 @@ describe("외주", () => {
     expect(g.j.status).toBe("accepted");
   });
 });
+
+describe("반품 전표", () => {
+  it("입고한 부품 → 반품 전표(작성·승인·보냄·업체 확인): 외상매입금 음수 줄, 수리 건 부품 원가 되돌림, 보낸 뒤 취소 막음", async () => {
+    const { createReturn, submitReturn, approveReturn, sendReturn, doneReturn, cancelReturn, getReturn, returnTodos } = await import("@/modules/purchase/return");
+    const { listPayables, syncPayables } = await import("@/modules/money/payable");
+    const { roId } = await approvedRepair(db, ids, now);
+    const [po] = await db.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.repairOrderId, roId));
+    const sup = await registered("태양상사", ["parts"], ["biz", "price"]);
+    await saveOrderHeader(db, manager(), po.id, { supplierId: sup, dueOn: "2026-11-12", note: "" }, now);
+    const l0 = (await getOrder(db, po.id)).lines[0];
+    await saveOrderLine(db, manager(), po.id, l0.id, { name: l0.name, partCode: l0.partCode, qty: 1, unitWon: 154_000, stockItemId: l0.stockItemId });
+    await submitOrder(db, manager(), po.id, false, now);
+    await approveOrder(db, owner(), po.id, true, "", now);
+    await sendOrder(db, manager(), po.id, { via: "phone", replyDueOn: "" }, now);
+    const lines = (await getOrder(db, po.id)).lines;
+    // 입고 전에는 반품 전표를 못 만든다
+    await expect(createReturn(db, manager(), po.id, { lines: [{ poLineId: lines[0].id, ok: 1, bad: 0 }], reason: "품번 다름" }, now)).rejects.toThrow(/입고한/);
+    await receiveOrder(db, tech(), po.id, { lines: lines.map((x) => ({ lineId: x.id, ok: x.qty, bad: 0 })), checks: ["match", "look", "pack"], badNote: "", needNc: false }, now);
+    await syncPayables(db, now);
+    const before = (await listPayables(db, sup)).reduce((a, x) => a + x.amountWon, 0);
+    const uses = async () => (await db.select().from(schema.stockMove).where(and(eq(schema.stockMove.repairOrderId, roId), eq(schema.stockMove.reason, "use")))).reduce((a, m) => a + (m.amountWon ?? 0), 0);
+    const usedBefore = await uses();
+
+    await expect(createReturn(db, tech(), po.id, { lines: [{ poLineId: lines[0].id, ok: 1, bad: 0 }], reason: "품번 다름" }, now)).rejects.toThrow(/공장장/);
+    await expect(createReturn(db, manager(), po.id, { lines: [{ poLineId: lines[0].id, ok: 1, bad: 0 }], reason: "" }, now)).rejects.toThrow(/이유/);
+    await expect(createReturn(db, manager(), po.id, { lines: [{ poLineId: lines[0].id, ok: 9, bad: 0 }], reason: "품번 다름" }, now)).rejects.toThrow(/수량은 1개/);
+    const rid = await createReturn(db, manager(), po.id, { lines: [{ poLineId: lines[0].id, ok: 1, bad: 0 }], reason: "품번 다름" }, now);
+    let g = await getReturn(db, rid);
+    expect(g.r.docNo).toMatch(/^PR-/);
+    expect(g.r.totalWon).toBe(169_400);
+    // 같은 줄은 두 번 담을 수 없다(남은 수량 0)
+    await expect(createReturn(db, manager(), po.id, { lines: [{ poLineId: lines[0].id, ok: 1, bad: 0 }], reason: "또" }, now)).rejects.toThrow(/0개/);
+    await expect(sendReturn(db, manager(), rid, { via: "pickup" }, now)).rejects.toThrow(/승인 전/);
+    expect(await submitReturn(db, manager(), rid, now)).toBe("owner");
+    expect((await returnTodos(db, owner(), "2026-11-09")).some((t) => t.key === `pr-rv-${rid}`)).toBe(true);
+    await expect(approveReturn(db, manager(), rid, true, "", now)).rejects.toThrow(/대표/);
+    await approveReturn(db, owner(), rid, true, "", now);
+    await sendReturn(db, manager(), rid, { via: "pickup" }, now);
+    g = await getReturn(db, rid);
+    expect(g.r.status).toBe("sent");
+    expect(g.payable?.amountWon).toBe(-169_400);
+    expect((await listPayables(db, sup)).reduce((a, x) => a + x.amountWon, 0)).toBe(before - 169_400);
+    // 차량 부품: 수리 건 사용이 되돌려져 부품 원가가 줄고, 재고 수량은 그대로(반품으로 나감)
+    expect(await uses()).toBe(usedBefore + 154_000);
+    const it = await db.select().from(schema.stockItem).where(eq(schema.stockItem.id, lines[0].stockItemId!));
+    expect(it[0].qty).toBe(0);
+    const ret = await db.select().from(schema.stockMove).where(eq(schema.stockMove.reason, "return"));
+    expect(ret.map((m) => m.qty)).toEqual([-1]);
+    await expect(cancelReturn(db, manager(), rid, "취소", now)).rejects.toThrow(/취소할 수 없/);
+    await expect(doneReturn(db, account(), rid, { doneOn: "2026-12-31", supplierRef: "" }, now)).rejects.toThrow(/앞으로/);
+    await doneReturn(db, account(), rid, { doneOn: "2026-11-09", supplierRef: "20261109-0001" }, now);
+    g = await getReturn(db, rid);
+    expect(g.r.status).toBe("done");
+    expect(g.payable?.invoiceNo).toBe("20261109-0001");
+  });
+});

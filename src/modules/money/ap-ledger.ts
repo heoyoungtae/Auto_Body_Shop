@@ -6,7 +6,7 @@ import type { Db } from "@/db/client";
 import { approvalDoc, customer, expense, supplier } from "@/db/schema";
 import { seoulDate } from "@/modules/platform/time";
 import { listPayables, syncPayables, type PayableRow } from "./payable";
-import { expStatus } from "./rules";
+import { expStatus, payableHref, payableSrc, payableWhat } from "./rules";
 
 export const AP_VIEWS = { ledger: "원장", items: "건별", pays: "지급별" } as const;
 export type ApView = keyof typeof AP_VIEWS;
@@ -38,8 +38,8 @@ export const AP_ENTRY_LABEL: Record<ApEntry["kind"], string> = { carry: "이월"
 
 const noSpace = (s: string) => s.replace(/\s/g, "").toLowerCase();
 const has = (q: string, ...xs: (string | null | undefined)[]) => !q || xs.some((x) => noSpace(x ?? "").includes(noSpace(q)));
-const srcHref = (x: PayableRow) => (x.sourceKind === "po" ? `/purchases/${x.sourceId}` : `/outsource/${x.sourceId}`);
-const srcLabel = (x: PayableRow) => `${x.sourceKind === "po" ? "발주서" : "외주"} ${x.sourceNo}`;
+const srcHref = (x: PayableRow) => payableHref(x);
+const srcLabel = (x: PayableRow) => `${payableSrc(x)} ${x.sourceNo}`;
 
 function stateOk(x: PayableRow, s: ApState, today: string) {
   if (s === "open") return x.status === "open";
@@ -73,7 +73,7 @@ export async function apLedger(db: Db, q: ApQuery, now = new Date()) {
     const carry = mine.filter((x) => x.accruedOn < q.from).reduce((a, x) => a + x.amountWon, 0) - pays.filter((e) => e.paidOn! < q.from).reduce((a, e) => a + e.amountWon, 0);
     const ev: Omit<ApEntry, "balance">[] = [];
     for (const x of mine.filter((x) => x.accruedOn >= q.from && x.accruedOn <= q.to))
-      ev.push({ on: x.accruedOn, kind: "buy", no: x.sourceNo, href: srcHref(x), memo: `${AP_KIND[x.kind] ?? x.kind}${x.kind === "prepay" ? "(발주 승인)" : x.sourceKind === "po" ? " 입고" : " 외주"}${x.invoiceNo ? ` · 계산서 ${x.invoiceNo}` : ""}`, buy: x.amountWon, pay: 0 });
+      ev.push({ on: x.accruedOn, kind: "buy", no: x.sourceNo, href: srcHref(x), memo: `${AP_KIND[x.kind] ?? x.kind}${x.kind === "prepay" ? "(발주 승인)" : ` ${payableWhat(x)}`}${x.invoiceNo ? ` · 계산서 ${x.invoiceNo}` : ""}`, buy: x.amountWon, pay: 0 });
     for (const e of pays.filter((e) => e.paidOn! >= q.from && e.paidOn! <= q.to)) ev.push({ on: e.paidOn!, kind: "pay", no: e.docNo, href: `/money/expenses/${e.id}`, memo: `지급${e.paidTo ? ` → ${e.paidTo}` : ""}`, buy: 0, pay: e.amountWon });
     ev.sort((a, b) => a.on.localeCompare(b.on) || (a.kind === "buy" ? 0 : 1) - (b.kind === "buy" ? 0 : 1));
     let bal = carry;

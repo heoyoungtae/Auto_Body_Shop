@@ -15,7 +15,7 @@ import {
   EXP_STATUS,
   SOURCE_KINDS,
 } from "@/modules/money/rules";
-import { EVENT_KINDS, EVENT_TARGETS } from "@/modules/money/rules";
+import { EVENT_KINDS, EVENT_TARGETS, payableHref, payableWhat } from "@/modules/money/rules";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../../_assist";
@@ -130,10 +130,10 @@ export default async function ExpensePage({
                   <ul className="mt-1 text-xs">
                     {settled.map((x) => (
                       <li key={x.id}>
-                        <Link href={x.sourceKind === "po" ? `/purchases/${x.sourceId}` : `/outsource/${x.sourceId}`} className="text-[var(--accent)]">
+                        <Link href={payableHref(x)} className="text-[var(--accent)]">
                           {x.sourceNo}
                         </Link>{" "}
-                        입고 {x.accruedOn} · 기한 {x.dueOn} · {won(x.amountWon)}
+                        {payableWhat(x)} {x.accruedOn} · 기한 {x.dueOn} · {won(x.amountWon)}
                       </li>
                     ))}
                   </ul>
