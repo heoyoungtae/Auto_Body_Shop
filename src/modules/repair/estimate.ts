@@ -298,7 +298,7 @@ async function lineItem(db: Db, actor: Actor, e: { repairOrderId: string }, inpu
     itemId = (await quickPart(db, actor.id, { name: input.name, partNo: input.partNo, source: n.source, unitWon: n.unitWon, vatMode: n.vatMode, supplierId: n.supplierId, car, position: stock ? null : position, kind: stock ? "part" : undefined }, now)).id;
   } else if (!itemId && input.autoItem) {
     const car = await carOfRo(db, e.repairOrderId);
-    itemId = (await resolveItem(db, actor.id, { name: input.name, partNo: clean(input.partNo), partCode: input.partCode, unitWon: input.unitWon }, { car, position, make: true }, now)).id;
+    itemId = (await resolveItem(db, actor.id, { name: input.name, partNo: clean(input.partNo), partCode: input.partCode, unitWon: input.unitWon }, { car, position, make: true, supplierId: input.supplierId }, now)).id;
   }
   if (!itemId) throw new EstimateError("부품은 등록 품목에서 고르세요. 목록에 없으면 이름을 치고 Enter를 눌러 그 줄에서 간편 등록합니다(등록되지 않은 부품은 쓰지 않음)");
   const item = await estimatePart(db, itemId, margin);

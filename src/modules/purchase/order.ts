@@ -2,7 +2,7 @@
 // 수리 건 부품: 고객이 승인한 견적의 부품 줄로 발주서를 저절로 만든다(5.1). 도료·소모품: 안전 재고 아래면 재고 화면에서 만든다(5.2).
 // 작성(공장장) → 승인(전결 '발주·외주': 금액별) → 발주서 보내기(승인 전에는 못 보냄) → 납기 회신 → 입고 검수(합격분 재고·차량 연결, 불합격분 반품 대기) → 세금계산서 연결.
 import { loadPolicy } from "@/modules/platform/policy";
-import { and, asc, desc, eq, inArray, isNotNull, ne, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { isPayTerm } from "@/modules/money/rules";
 import { postMove } from "./cost";
@@ -117,7 +117,7 @@ export async function draftFromEstimate(db: Db, estimateId: string, actorId: str
     const pos = await positionsOf(tx, left.map((p) => p.id));
     const rows: { p: (typeof left)[number]; itemId: string; supplierId: string | null; unitWon: number }[] = [];
     for (const p of left) {
-      const r = await resolveItem(tx, actorId, { ...p, stockItemId: p.stockItemId ?? pos.get(p.id)?.stockItemId }, { car, position: pos.get(p.id)?.position, make: true }, now);
+      const r = await resolveItem(tx, actorId, { ...p, stockItemId: p.stockItemId ?? pos.get(p.id)?.stockItemId }, { car, position: pos.get(p.id)?.position, make: true, supplierId: p.supplierId }, now);
       const itemId = r.id!;
       if (!p.stockItemId) await tx.update(estimateLine).set({ stockItemId: itemId }).where(eq(estimateLine.id, p.id));
       // 업체는 견적 부품 줄에서 고른 주문 업체(대표 2026-12-08: 거래처가 그때그때 달라 품목 거래처를 그대로 쓰면 잘못 주문된다).
@@ -470,6 +470,11 @@ export async function receiveOrder(db: Db, actor: Actor, id: string, input: Rece
       l.receivedQty += g.ok;
       const it = l.stockItemId ? items.get(l.stockItemId) : null;
       if (it && g.ok > 0) {
+        // 품목의 업체가 비어 있으면 이 발주서 매입처로 채운다(대표 2026-12-17: 수리 건 발주로 들어온 품목의 업체 칸이 비던 빈틈)
+        if (!it.supplierId && o.supplierId) {
+          await tx.update(stockItem).set({ supplierId: o.supplierId }).where(and(eq(stockItem.id, it.id), isNull(stockItem.supplierId)));
+          it.supplierId = o.supplierId;
+        }
         // 업체 단가표·단가 이력: 발주 단가가 그 업체의 최근 단가가 된다(사는 단위 단가)
         if (l.unitWon > 0) {
           const r = await recordPrice(tx, { itemId: it.id, supplierId: o.supplierId, unitWon: l.unitWon, vatMode: "excluded", source: "receive", ref: o.docNo, before: it.unitWon, packQty: it.buyQty, by: actor.id, at: now });
