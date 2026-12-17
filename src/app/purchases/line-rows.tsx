@@ -215,7 +215,7 @@ export function LineRows({
   };
 
   /** 새 품목 등록 창에서 등록(또는 이미 있던 품목)을 받으면 그 줄·모아 둔 이름·빈 줄에 넣는다 */
-  const onRegistered = (q: QuickItem, existed: boolean) => {
+  const onRegistered = (q: QuickItem, existed: boolean, similar = false) => {
     const pick: StockPick = { id: q.id, name: q.name, spec: q.spec, unit: q.unit, unitWon: q.unitWon, qty: 0, suggest: 1, low: false, mine: false, partNo: q.partNo, partCode: q.partCode, kind: q.kind };
     if (!stockBy.has(q.id)) setExtra((xs) => [...xs, pick]);
     const d = dialog;
@@ -228,7 +228,7 @@ export function LineRows({
     if (pend) setPending((ps) => ps.filter((p) => p.key !== pend.key));
     if (row) set(row.key, patch);
     else fill([patch]);
-    setNote(existed ? `같은 품번·이름의 품목이 이미 있어 그 품목(${q.name})을 넣었습니다` : "");
+    setNote(similar ? `비슷한 이름의 등록 품목(${q.name})을 넣었습니다` : existed ? `같은 품번·이름의 품목이 이미 있어 그 품목(${q.name})을 넣었습니다` : "");
   };
 
   const filled = rows.filter((r) => r.name.trim());
@@ -396,6 +396,11 @@ export function LineRows({
           roId={roId}
           onClose={() => setDialog(null)}
           onDone={onRegistered}
+          items={stock}
+          onPick={(id) => {
+            const s = stockBy.get(id);
+            if (s) onRegistered({ id: s.id, name: s.name, partNo: s.partNo ?? null, spec: s.spec, unit: s.unit, unitWon: s.unitWon, partCode: s.partCode ?? null, kind: s.kind ?? "car_part" }, true, true);
+          }}
         />
       )}
     </div>
