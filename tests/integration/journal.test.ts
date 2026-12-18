@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
+import { workDay } from "@/db/schema";
 import { buildJournal, teamJournal } from "@/modules/journal/service";
 import { writeAudit } from "@/modules/platform/audit";
 import { seoulDate } from "@/modules/platform/time";
@@ -31,6 +32,8 @@ const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
 
 describe("업무일지", () => {
   it("공정 시작·끝, 받은 지시·결과보고가 시간 순서로 모이고, 못 끝낸 공정은 넘어가는 일", async () => {
+    // 작업 시간은 출퇴근 기록이 있는 날만 센다(대표 2026-12-18)
+    await db.insert(workDay).values({ userId: ids.tech1, day: "2026-11-10", inAt: new Date("2026-11-10T00:00:00Z"), outAt: new Date("2026-11-10T09:00:00Z") });
     const { roId } = await approvedRepair(db, ids, now, (names) => names.some((n) => n.includes("범퍼")));
     const { id: woId } = await createWorkOrder(db, mgr(), roId, now);
     await assignRest(db, mgr(), woId, { assignee: ids.tech1, planDate: "2026-11-10" }, now);

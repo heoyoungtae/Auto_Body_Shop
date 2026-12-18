@@ -32,6 +32,8 @@ import { seoulDate } from "@/modules/platform/time";
 import { droppedReport, loadPartsTask, matchReport, missingRuleCells } from "@/modules/repair/parts-task-store";
 import { backupCount, convertState } from "@/modules/repair/parts-convert";
 import { PartsTaskCard } from "./parts-task-card";
+import { RecalcCard } from "./recalc-card";
+import { recalcState } from "@/modules/repair/cell-recalc";
 import { MatchCard } from "./dropped-card";
 import { NoRepairCard } from "./no-repair-card";
 import { loadNoRepairConfig } from "@/modules/repair/no-repair";
@@ -954,7 +956,7 @@ async function PartsTab({
       .where(eq(workOrder.mode, "steps"))
       .then((r) => r.length),
   ]);
-  const [dropped, match, missing] = await Promise.all([droppedReport(db), matchReport(db), missingRuleCells(db)]);
+  const [dropped, match, missing, recalc] = await Promise.all([droppedReport(db), matchReport(db), missingRuleCells(db), recalcState(db)]);
   return (
     <div className="space-y-4">
       <PartsTaskCard
@@ -965,6 +967,7 @@ async function PartsTab({
         backups={backups}
         left={left}
       />
+      <RecalcCard s={recalc} canEdit={canEdit} />
       <MatchCard m={match} d={dropped} missing={missing} canEdit={canEdit} />
     </div>
   );

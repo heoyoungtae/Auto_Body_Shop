@@ -334,3 +334,17 @@ export async function savePartsOutAction(form: FormData) {
   const { savePartsOutConfig } = await import("@/modules/repair/parts-out");
   await run("norepair", async () => savePartsOutConfig(await getDb(), user, { prepayText: s(form, "prepayText") }), "부품대기 선납 문구를 저장했습니다");
 }
+
+/** 끝난 공정 칸 작업 시간 지금 방식으로 다시 재기(대표 2026-12-18) */
+export async function recalcMinutesAction() {
+  const user = await requireUser();
+  const { recalcAll } = await import("@/modules/repair/cell-recalc");
+  await run("parts", async () => recalcAll(await getDb(), user), "끝난 칸 작업 시간을 다시 쟀습니다. 바꾸기 전 값은 보관해 두었습니다");
+}
+
+/** 다시 재기 전 값으로 되돌리기 */
+export async function revertMinutesAction() {
+  const user = await requireUser();
+  const { revertRecalc } = await import("@/modules/repair/cell-recalc");
+  await run("parts", async () => revertRecalc(await getDb(), user), "다시 재기 전 작업 시간으로 되돌렸습니다");
+}
