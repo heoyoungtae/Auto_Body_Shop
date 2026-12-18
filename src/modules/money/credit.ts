@@ -366,7 +366,7 @@ export async function creditTodos(db: Db, actor: Actor, today: string) {
 export async function openBills(db: Db) {
   const bills = await db.select({ b: arBill, name: customer.name }).from(arBill).innerJoin(customer, eq(customer.id, arBill.customerId)).where(isNull(arBill.cancelledAt));
   const paid = await billPayments(db, bills.map((x) => x.b.id));
-  return bills.map(({ b, name }) => ({ id: b.id, docNo: b.docNo, name, totalWon: b.totalWon, remain: b.totalWon - (paid.get(b.id) ?? 0), dueOn: b.dueOn })).filter((x) => x.remain > 0);
+  return bills.map(({ b, name }) => ({ id: b.id, docNo: b.docNo, customerId: b.customerId, name, periodFrom: b.periodFrom, periodTo: b.periodTo, totalWon: b.totalWon, remain: b.totalWon - (paid.get(b.id) ?? 0), dueOn: b.dueOn })).filter((x) => x.remain > 0);
 }
 
 /** 청구서 줄마다 업체 주문번호(portal_order.extNo)와 견적의 적용 단가표 이름 */

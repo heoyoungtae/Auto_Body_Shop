@@ -56,7 +56,8 @@ export async function paymentAction(form: FormData) {
   const user = await requireUser();
   const s = str(form);
   const roId = s("roId");
-  const back = `/money/ro/${roId}`;
+  // 청구·수납 화면에서 펼쳐 적었으면 그 화면으로 돌아간다(대표 2026-12-18 "모든 청구와 수납이 이곳에서")
+  const back = s("back") === "/money" ? "/money" : `/money/ro/${roId}`;
   let msg = "";
   try {
     const root = await getDb();

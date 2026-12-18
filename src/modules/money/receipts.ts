@@ -461,6 +461,7 @@ export async function insurerReceivables(db: Db, now = new Date()) {
       const on = c.claimedAt ? seoulDate(c.claimedAt) : today;
       return {
         roId: c.repairOrderId,
+        seq: c.seq,
         docNo: c.docNo,
         roDocNo,
         plateNo,

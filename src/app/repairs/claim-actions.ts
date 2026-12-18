@@ -14,7 +14,8 @@ export async function claimAction(form: FormData) {
   const n = (k: string) => (s(k) === "" ? null : Number(s(k).replace(/[^\d]/g, "")));
   const roId = s("roId");
   const seq = Math.max(1, Number(s("seq")) || 1);
-  const back = `/repairs/${roId}/claim${seq > 1 ? `?c=${seq}` : ""}`;
+  // 청구·수납 화면에서 펼쳐 청구·입금 확인했으면 그 화면으로 돌아간다(대표 2026-12-18 "모든 청구와 수납이 이곳에서")
+  const back = s("back") === "/money" ? "/money" : `/repairs/${roId}/claim${seq > 1 ? `?c=${seq}` : ""}`;
   // 줄마다 인정 금액: adj:<줄 id> = 금액, adjNote:<줄 id> = 사유. 빈 칸은 전액 인정
   const lineAdjust: Record<string, { won: number; note?: string }> = {};
   for (const [k, v] of form.entries()) {
