@@ -736,17 +736,15 @@ async function pickList(
   if (rc.partner) {
     const p = rc.partner;
     const defs = await partnerDefs(db, p.customerId);
-    // 금액은 업체 단가, 표준 시간은 공임 기준표의 시간 항목 그대로(작업 시간 분석용, 대표 2026-12-18)
-    const hours = new Set((await laborCatalog(db)).filter((x) => x.kind === "hours").map((x) => x.code));
+    // 견적엔 업체 금액만(표준 시간은 공정 칸이 공임 기준표에서 바로 읽음, 대표 2026-12-18)
     const items = defs.map((d) => {
       const w = partnerWon(d.code, p);
-      const base = d.code.split(":")[0];
       return {
         code: d.code,
         label: `${d.section} › ${d.name} — ${w == null ? "단가 없음" : `${w.toLocaleString("ko-KR")}원`}`,
         name: d.lineName,
         cat: d.cat,
-        minutes: hours.has(base) ? (t[base] ?? null) : null,
+        minutes: null,
         won: w ?? 0,
         fixed: true,
         hiddenOnly: d.hidden,

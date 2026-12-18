@@ -45,6 +45,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { workerMinutes } from "./cell-minutes";
 import { recalcSteps } from "./cell-recalc";
+import { withStd } from "./std-time";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { isBusinessDay } from "@/modules/platform/business-days";
 import { checkAssignment, currentLevels } from "@/modules/staff/service";
@@ -171,7 +172,7 @@ async function makeWorkOrder(
     );
   const mode = (await partsMode(db, now)) ? "parts" : "steps";
   const steps: (StepDraft & { part?: string | null })[] =
-    mode === "parts" ? await cellsFor(db, lines) : buildSteps(lines);
+    mode === "parts" ? await cellsFor(db, await withStd(db, lines)) : buildSteps(await withStd(db, lines));
   if (!steps.length) throw new WorkError("승인한 견적 항목이 없습니다");
   // 작업장은 공정 종류로 자동으로 채운다(대표 지시 2026-11-19). 작업장을 등록하지 않았으면 비워 둔다
   const filled = fillWorkplaces(steps, await workplaceState(db, r.branchId));
@@ -298,7 +299,7 @@ export async function rebaseWorkOrder(
       .from(repairOrder)
       .where(eq(repairOrder.id, roId));
     const drafts: (StepDraft & { part?: string | null })[] =
-      w.mode === "parts" ? await cellsFor(db, fresh) : buildSteps(fresh);
+      w.mode === "parts" ? await cellsFor(db, await withStd(db, fresh)) : buildSteps(await withStd(db, fresh));
     const want = fillWorkplaces(
       drafts.filter((s) => s.lineIds.length),
       await workplaceState(db, r?.branchId),

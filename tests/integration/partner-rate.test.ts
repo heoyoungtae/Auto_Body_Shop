@@ -81,9 +81,7 @@ describe("업체 단가표 규칙", () => {
       ["SET-catch-trim-mirror", 50_000],
     ]);
     expect(lines[5].note).toBe(NO_RATE_NOTE);
-    // 금액은 업체 단가, 표준 시간은 공임 기준표 시간 항목(탈부착·판금) 그대로(대표 2026-12-18). 도장은 금액 항목이라 0
-    expect(lines.filter((l) => /^(RR-|SHT-)/.test(l.laborCode ?? "")).every((l) => l.laborMinutes > 0)).toBe(true);
-    expect(lines.filter((l) => /^PNT-/.test(l.laborCode ?? "")).every((l) => l.laborMinutes === 0)).toBe(true);
+    expect(lines.every((l) => l.laborMinutes === 0)).toBe(true);
     expect(partnerWon("SPOT-door", p)).toBe(60_000); // 부분 도장 = 판 단가의 50%
   });
 });

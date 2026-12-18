@@ -158,6 +158,7 @@ export const SKIP_ACTIONS = new Set([
   "work.rsc",
   "work.minutes_recalc",
   "work.std_fill",
+  "work.std_sync",
   "work.rsc_photos",
   "work.photo_times",
   "equipment.check",
