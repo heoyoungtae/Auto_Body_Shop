@@ -100,24 +100,24 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
       {q.notice && <Notice>{q.notice}</Notice>}
 
       <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 text-sm">
-        {tile("#issue", "발급할 정비점검명세서", `${toIssue}장`, toIssue ? "text-[var(--warn)]" : "")}
+        {tile("#issue", "명세서 발급", `${toIssue}대`, toIssue ? "text-[var(--warn)]" : "")}
         {sep}
-        {tile("#issue", "안 준 거래명세서", `${unsent}장`, unsent ? "text-[var(--warn)]" : "")}
+        {tile("#issue", "거래명세서 안 줌", `${unsent}장`, unsent ? "text-[var(--warn)]" : "")}
         {sep}
-        {tile("#bills", "업체 청구 전", won(draftSum))}
+        {tile("#bills", "청구 전", won(draftSum))}
         {sep}
         {tile("#bills", "청구서 미수", won(billSum), overdue ? "text-[var(--danger)]" : "")}
-        {overdue > 0 && <Badge tone="danger">연체 {overdue}장</Badge>}
+        {overdue > 0 && <Badge tone="danger">연체 {overdue}</Badge>}
         {sep}
-        {tile("#ar", "고객 미수", `${won(carSum)} · ${car.length}건`)}
+        {tile("#ar", "고객 미수", won(carSum))}
         {sep}
         {tile("#insurer", "보험 청구 전", `${claims.length}건`)}
         {sep}
-        {tile("#insurer", "보험사 미수", won(iarSum))}
+        {tile("#insurer", "보험 미수", won(iarSum))}
         {todo.length > 0 && (
           <>
             {sep}
-            {tile("#todo", "수납 기록 안 한 출고", `${todo.length}건`, "text-[var(--warn)]")}
+            {tile("#todo", "수납 안 적은 출고", `${todo.length}건`, "text-[var(--warn)]")}
           </>
         )}
       </div>
@@ -125,7 +125,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
       <Panels min="28rem">
         {/* 1. 발급: 정비점검명세서(모든 고객)·거래명세서(업체) */}
         <Card id="issue" title="명세서 발급" help={{ kind: "panel", id: "money.issue" }}>
-          <h3 className="mb-1 text-xs font-semibold text-[var(--muted)]">정비점검명세서</h3>
+          <h3 className="mb-1 flex text-xs font-semibold text-[var(--muted)]">정비점검명세서{toIssue > 0 && <span className="ml-auto font-normal">출고 주행거리 확인하고 발급</span>}</h3>
           {sts.length ? (
             <ul className="divide-y divide-[var(--line)] text-sm">
               {sts.map((r, i) => (
@@ -142,7 +142,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
                         <input type="hidden" name="roId" value={r.roId} />
                         <input type="hidden" name="intent" value="issue" />
                         <input type="hidden" name="then" value="print" />
-                        <InlineNumber help="dl.mileageOut" name="mileageOut" required min={r.mileage ?? 0} defaultValue={r.mileage ?? undefined} unit="km" width="w-24" />
+                        <InlineNumber help="dl.mileageOut" name="mileageOut" required min={r.mileage ?? 0} defaultValue={r.mileage ?? undefined} unit="km" width="w-24" labelClass="sr-only" />
                         <SubmitButton small>발급</SubmitButton>
                       </form>
                     ) : (
@@ -174,7 +174,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
               {biz
                 .filter((b) => b.trade.length)
                 .map((b) => {
-                  const show = b.trade.filter((d) => d.tradeOn === today || !d.sentOn || d.resend).slice(0, 4);
+                  const all = b.trade.filter((d) => d.tradeOn === today || !d.sentOn || d.resend);
+                  const show = all.slice(0, 3);
                   return (
                     <li key={b.customerId} className="py-1.5">
                       <div className="flex flex-wrap items-center gap-2">
@@ -192,12 +193,19 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
                                 {d.noText}
                               </Link>
                               <span className="text-[var(--muted)]">
-                                {md(d.tradeOn)} 출고 {d.count}대
+                                {md(d.tradeOn)} · {d.count}대
                               </span>
                               <b className="tabular-nums">{won(d.totalWon)}</b>
-                              {d.tradeOn === today ? <Badge>오늘(작성 중)</Badge> : d.resend ? <Badge tone="warn">고쳐서 다시 줄 것</Badge> : !d.sentOn ? <Badge tone="warn">안 줌</Badge> : <Badge>{CONFIRM_STATE_LABEL[d.confirm]}</Badge>}
+                              {d.tradeOn === today ? <Badge>오늘(작성 중)</Badge> : d.resend ? <Badge tone="warn">고쳐서 다시 줄 것</Badge> : d.sentOn ? <Badge>{CONFIRM_STATE_LABEL[d.confirm]}</Badge> : null}
                             </li>
                           ))}
+                          {all.length > show.length && (
+                            <li>
+                              <Link href={`/money/accounts/${b.customerId}/trade`} className="text-[var(--muted)] hover:underline">
+                                외 {all.length - show.length}장
+                              </Link>
+                            </li>
+                          )}
                         </ul>
                       )}
                     </li>
@@ -357,7 +365,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
           )}
         </Card>
 
-        {/* 3. 업체 청구서: 임시(작성 중)·발행 대기 → 발행 → 입금 */}
+        {/* 3. 업체 청구서: 임시(작성 중)·발행 대기 → 발행 → 입금. 업체 이름은 그 업체 첫 줄에만 */}
         <Card id="bills" title="업체 청구서" help={{ kind: "panel", id: "money.bills" }} wide>
           {biz.some((b) => b.drafts.length || b.bills.length) ? (
             <div className="overflow-x-auto">
@@ -371,75 +379,80 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
                     <th className="pr-2 text-right font-medium">청구 금액</th>
                     <th className="pr-2 text-right font-medium">남은 금액</th>
                     <th className="pr-2 font-medium">날짜</th>
-                    <th className="font-medium">할 일</th>
+                    <th className="font-medium" aria-label="할 일" />
                   </tr>
                 </thead>
                 <tbody>
-                  {biz.flatMap((b) => [
-                    ...b.drafts.map((d) => (
-                      <tr key={`${b.customerId}-${d.from}`}>
-                        <td className="whitespace-nowrap py-1.5 pr-2">{b.name}</td>
-                        <td className="pr-2">{d.state === "ready" ? <Badge tone="warn">발행 대기{d.waitDays > 0 ? ` ${d.waitDays}일` : ""}</Badge> : <Badge>임시</Badge>}</td>
-                        <td className="pr-2 tabular-nums">
-                          {md(d.from)}~{md(d.to)}
-                        </td>
-                        <td className="pr-2 text-right tabular-nums">{d.lines.length}</td>
-                        <td className="whitespace-nowrap pr-2 text-right tabular-nums">{won(d.totalWon)}</td>
-                        <td className="pr-2 text-right tabular-nums text-[var(--muted)]">-</td>
-                        <td className="pr-2 text-xs">발행 {md(d.issueOn)}</td>
-                        <td>
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            <Link href={`/money/accounts/bills/draft?c=${b.customerId}&from=${d.from}`} className={buttonClass("secondary", true)}>
-                              보기·고치기
-                            </Link>
-                            {issuer && d.state === "ready" && (
-                              <form action={issueDraftAction}>
-                                <input type="hidden" name="customerId" value={b.customerId} />
-                                <input type="hidden" name="from" value={d.from} />
-                                <input type="hidden" name="to" value={d.to} />
-                                <input type="hidden" name="back" value="/money" />
-                                <SubmitButton small>발행</SubmitButton>
-                              </form>
-                            )}
-                          </span>
-                        </td>
+                  {biz.flatMap((b) => {
+                    const rows = [
+                      ...b.bills.map((x) => ({ key: x.id, kind: "bill" as const, x })),
+                      ...b.drafts.map((d) => ({ key: `${b.customerId}-${d.from}`, kind: "draft" as const, d })),
+                    ];
+                    return rows.map((r, i) => (
+                      <tr key={r.key}>
+                        <td className="whitespace-nowrap py-1.5 pr-2">{i === 0 ? b.name : ""}</td>
+                        {r.kind === "bill" ? (
+                          <>
+                            <td className="whitespace-nowrap pr-2">
+                              <Link href={`/money/accounts/bills/${r.x.id}`} className="text-[var(--accent)]">
+                                {r.x.docNo}
+                              </Link>
+                            </td>
+                            <td className="whitespace-nowrap pr-2 tabular-nums">{r.x.from && r.x.to ? `${md(r.x.from)}~${md(r.x.to)}` : ""}</td>
+                            <td className="pr-2 text-right tabular-nums">{r.x.count || ""}</td>
+                            <td className="whitespace-nowrap pr-2 text-right tabular-nums">{won(r.x.totalWon)}</td>
+                            <td className="whitespace-nowrap pr-2 text-right font-semibold tabular-nums">{won(r.x.remain)}</td>
+                            <td className="whitespace-nowrap pr-2 text-xs">
+                              {r.x.dueOn ? `받을 날 ${md(r.x.dueOn)}` : ""} {r.x.overdue && <Badge tone="danger">연체</Badge>}
+                            </td>
+                            <td>
+                              {receiver && (
+                                <details>
+                                  <summary className={`${buttonClass("primary", true)} list-none`}>입금</summary>
+                                  <form action={billAction} className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    <input type="hidden" name="billId" value={r.x.id} />
+                                    <input type="hidden" name="intent" value="pay" />
+                                    <input type="hidden" name="back" value="/money" />
+                                    <input type="hidden" name="payerName" value={b.name} />
+                                    <InlineAmount help="bill.amount" name="amountWon" required defaultValue={r.x.remain} />
+                                    <InlineDate help="bill.receivedOn" name="receivedOn" required defaultValue={today} max={today} />
+                                    <InlineSelect help="bill.method" name="method" required defaultValue="transfer" options={opts(PAY_IN_METHODS)} />
+                                    <SubmitButton small>입금 적기</SubmitButton>
+                                  </form>
+                                </details>
+                              )}
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="whitespace-nowrap pr-2">
+                              <Link href={`/money/accounts/bills/draft?c=${b.customerId}&from=${r.d.from}`} className="hover:underline" title="임시 청구서 보기·고치기(차 빼기·제외)">
+                                {r.d.state === "ready" ? <Badge tone="warn">발행 대기{r.d.waitDays > 0 ? ` ${r.d.waitDays}일` : ""}</Badge> : <Badge>임시</Badge>} <span className="text-xs text-[var(--accent)]">보기</span>
+                              </Link>
+                            </td>
+                            <td className="whitespace-nowrap pr-2 tabular-nums">
+                              {md(r.d.from)}~{md(r.d.to)}
+                            </td>
+                            <td className="pr-2 text-right tabular-nums">{r.d.lines.length}</td>
+                            <td className="whitespace-nowrap pr-2 text-right tabular-nums">{won(r.d.totalWon)}</td>
+                            <td className="pr-2" />
+                            <td className="whitespace-nowrap pr-2 text-xs">발행 {md(r.d.issueOn)}</td>
+                            <td>
+                              {issuer && r.d.state === "ready" && (
+                                <form action={issueDraftAction}>
+                                  <input type="hidden" name="customerId" value={b.customerId} />
+                                  <input type="hidden" name="from" value={r.d.from} />
+                                  <input type="hidden" name="to" value={r.d.to} />
+                                  <input type="hidden" name="back" value="/money" />
+                                  <SubmitButton small>발행</SubmitButton>
+                                </form>
+                              )}
+                            </td>
+                          </>
+                        )}
                       </tr>
-                    )),
-                    ...b.bills.map((x) => (
-                      <tr key={x.id}>
-                        <td className="whitespace-nowrap py-1.5 pr-2">{b.name}</td>
-                        <td className="pr-2">
-                          <Link href={`/money/accounts/bills/${x.id}`} className="text-[var(--accent)]">
-                            {x.docNo}
-                          </Link>
-                        </td>
-                        <td className="pr-2 text-xs text-[var(--muted)]">발행함</td>
-                        <td className="pr-2 text-right tabular-nums text-[var(--muted)]">-</td>
-                        <td className="whitespace-nowrap pr-2 text-right tabular-nums">{won(x.totalWon)}</td>
-                        <td className="whitespace-nowrap pr-2 text-right font-semibold tabular-nums">{won(x.remain)}</td>
-                        <td className="pr-2 text-xs">
-                          {x.dueOn ? `받을 날 ${md(x.dueOn)}` : ""} {x.overdue && <Badge tone="danger">연체</Badge>}
-                        </td>
-                        <td>
-                          {receiver ? (
-                            <details className="group">
-                              <summary className={`${buttonClass("primary", true)} list-none`}>입금</summary>
-                              <form action={billAction} className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                <input type="hidden" name="billId" value={x.id} />
-                                <input type="hidden" name="intent" value="pay" />
-                                <input type="hidden" name="back" value="/money" />
-                                <input type="hidden" name="payerName" value={b.name} />
-                                <InlineAmount help="bill.amount" name="amountWon" required defaultValue={x.remain} />
-                                <InlineDate help="bill.receivedOn" name="receivedOn" required defaultValue={today} max={today} />
-                                <InlineSelect help="bill.method" name="method" required defaultValue="transfer" options={Object.entries(PAY_IN_METHODS).map(([value, label]) => ({ value, label }))} />
-                                <SubmitButton small>입금 적기</SubmitButton>
-                              </form>
-                            </details>
-                          ) : null}
-                        </td>
-                      </tr>
-                    )),
-                  ])}
+                    ));
+                  })}
                 </tbody>
               </table>
             </div>
@@ -462,7 +475,6 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
             </ul>
           </Card>
         )}
-
         {/* 5. 입금 전표 */}
         <Card title="입금 전표" help={{ kind: "panel", id: "money.recent" }} wide>
           <ListBar r={lr} bare />
@@ -470,7 +482,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
             <ul className="divide-y divide-[var(--line)] text-sm">
               {lr.rows.map(({ p, roDocNo, plateNo, customerName }) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-2 py-1.5">
-                  <span className="text-xs text-[var(--muted)]">{p.receivedOn}</span>
+                  <span className="text-xs text-[var(--muted)] tabular-nums">{md(p.receivedOn)}</span>
                   <Link href={p.payer === "insurer" ? `/repairs/${p.repairOrderId}/claim` : `/money/ro/${p.repairOrderId}`} className="text-[var(--accent)]">
                     {p.docNo}
                   </Link>

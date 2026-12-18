@@ -67,7 +67,7 @@ export type BizDesk = {
   /** 업체 확인을 기다리는 거래명세서 수 */
   waiting: number;
   drafts: BillDraft[];
-  bills: { id: string; docNo: string; totalWon: number; remain: number; dueOn: string | null; overdue: boolean }[];
+  bills: { id: string; docNo: string; from: string | null; to: string | null; count: number; totalWon: number; remain: number; dueOn: string | null; overdue: boolean }[];
 };
 
 export async function bizDesk(db: Db, now = new Date()): Promise<BizDesk[]> {
@@ -95,7 +95,7 @@ export async function bizDesk(db: Db, now = new Date()): Promise<BizDesk[]> {
       unsent: trade.filter((d) => d.tradeOn < today && (!d.sentOn || d.resend)).length,
       waiting: trade.filter((d) => d.sentOn && !isConfirmed(d.confirm) && d.confirm !== "dispute").length,
       drafts,
-      bills: mine.map((b) => ({ id: b.id, docNo: b.docNo, totalWon: b.totalWon, remain: b.remain, dueOn: b.dueOn, overdue: !!b.dueOn && b.dueOn < today })),
+      bills: mine.map((b) => ({ id: b.id, docNo: b.docNo, from: b.periodFrom, to: b.periodTo, count: lines.filter((l) => l.billId === b.id).length, totalWon: b.totalWon, remain: b.remain, dueOn: b.dueOn, overdue: !!b.dueOn && b.dueOn < today })),
     });
   }
   return out;
