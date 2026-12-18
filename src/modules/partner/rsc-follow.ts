@@ -273,6 +273,16 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
       }
     }
     const uid = u.auto ? null : userOf(u.worker);
+    // 관제만 칸(실제 작업 아님)은 관제가 출고 때 저절로 끝내면 우리도 끝낸다(대표 2026-12-18 30너3763 "우리 앱에서 완료된 것으로 나타냈어야").
+    // 상품화 완료 검사가 관제만 칸을 남은 일로 세지 않으므로 같은 기준. '출고 자동 완료 칸 안 채움'은 실제 작업 칸에만. 작업자 없음·평가 제외(rscAuto)
+    if (u.auto && u.end && !s.endedAt && s.stat === "rsc_only" && mode !== "follow" && mode !== "fix") {
+      const fset: Partial<typeof workStep.$inferInsert> = { startedAt: s.startedAt ?? u.start ?? u.end, endedAt: u.end, rscAuto: true, actualMinutes: u.minutes ?? 0 };
+      before[s.id] = Object.fromEntries(Object.keys(fset).map((k) => [k, (s as Record<string, unknown>)[k] ?? null]));
+      if (!(s.note ?? "").includes(RSC_NOTE)) fset.note = [s.note, `${RSC_NOTE} · 관제만 칸, 관제가 출고 때 저절로 완료(작업자 미상)`].filter(Boolean).join(" / ");
+      await db.update(workStep).set(fset).where(eq(workStep.id, s.id));
+      changed.push({ cell: u.rsc, worker: null, auto: true, end: true, rscOnly: true });
+      continue;
+    }
     // 우리 앱 기준(대표 2026-12-15): 진행 중인 차는 관제 값을 받지 않고 관제를 맞추고, 상품화 먼저 완료된 주문은 빈 칸만 채운다
     if (mode === "keep") continue;
     if (mode === "fix" && !u.auto) {
@@ -340,7 +350,11 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   // 통계·평가 구분(진행만·공통·관제만, 대표 2026-12-07). 구분만 바뀐 것은 기록하지 않는다
   await refreshCellStats(db, car.woId);
   if (recalc.length) await recalcSteps(db, recalc, now);
-  if (!changed.length) return 0;
+  // 칸은 모두 끝났는데 지시서가 열려 있으면(관제 밖에서 칸을 채움 등) 여기서 닫는다(대표 2026-12-18 30너3763)
+  if (!changed.length) {
+    if (car.status !== "done" && steps.length) await completeWorkIfDone(db, { id: car.woId, docNo: car.docNo, repairOrderId: car.roId }, now);
+    return 0;
+  }
   if (car.status === "planned") await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, car.woId));
   await writeAudit(db, { actorId: null, action: "work.rsc", entityType: "work_order", entityId: car.docNo, before, after: { rscVehicle: d.id, parts: true, backfill: car.status === "done", cells: changed } });
   if (car.status !== "done" && changed.some((c) => c.end || c.drop)) await completeWorkIfDone(db, { id: car.woId, docNo: car.docNo, repairOrderId: car.roId }, now);

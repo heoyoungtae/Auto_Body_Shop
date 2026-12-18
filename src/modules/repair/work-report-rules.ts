@@ -92,17 +92,6 @@ export function clearsWithMedia<T extends Pick<WorkReportItem, "key" | "result" 
   return items.filter((i) => !i.result && i.media.length > 0 && edits.some((e) => e.key === i.key && !e.result && !!e.orig.result));
 }
 
-/** 지난 기록 바로잡기(대표 2026-12-16 "작업완료로 바로 잡아라"): 사진·동영상이 있는데 결과가 빈 항목 → 작업완료 */
-export function fillDoneWithMedia(items: readonly WorkReportItem[], at: string): { items: WorkReportItem[]; fixed: string[] } {
-  const fixed: string[] = [];
-  const out = items.map((i) => {
-    if (i.result || !i.media.length) return i;
-    fixed.push(i.no ? `요${i.no}` : i.content);
-    return { ...i, result: "done", by: "", at };
-  });
-  return { items: out, fixed };
-}
-
 /**
  * 상품화 완료 뒤라 못 간 것 가려 남기기(대표 2026-12-11 "보내지 못한 것은 그대로 두고 구분"):
  * - 특이사항: 상품화 앱 글(sp.memo)과 다르면 우리 글을 spLate 에 남기고 칸은 상품화 앱 글로(화면에서 못 간 부분만 취소줄)
