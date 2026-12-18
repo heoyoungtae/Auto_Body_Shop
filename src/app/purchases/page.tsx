@@ -82,7 +82,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
-                {rows.map(({ o, supplierName, roDocNo, plateNo }) => {
+                {rows.map(({ o, supplierName, roDocNo, plateNo, roStatus, roOutAt }) => {
                   const due = o.replyDueOn ?? o.dueOn;
                   const late = due && due < today && (o.status === "sent" || o.status === "partial");
                   return (
@@ -109,6 +109,11 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                       <td className="pr-2 text-xs whitespace-nowrap">{o.receivedAt ? withDay(seoulDate(new Date(o.receivedAt))) : "-"}</td>
                       <td>
                         <Badge tone={PO_TONE[o.status as PoStatus]}>{PO_STATUS[o.status as PoStatus]}</Badge>
+                        {roStatus === "delivered" && ["draft", "review", "approved"].includes(o.status) && (
+                          <span title={`수리 건이 ${roOutAt ? `${seoulDate(new Date(roOutAt))}에 ` : ""}출고됐습니다. 필요 없는 발주서면 취소하세요`}>
+                            <Badge tone="warn">출고된 차</Badge>
+                          </span>
+                        )}
                         {o.invoiceNo && <Badge tone="ok">계산서</Badge>}
                       </td>
                     </tr>
