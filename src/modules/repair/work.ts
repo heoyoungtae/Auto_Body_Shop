@@ -2399,23 +2399,3 @@ export async function mergeDupDetach(db: Db, woId: string, actorId: string | nul
   }
   return found.length;
 }
-const DUP_KEY = "repair.dup_detach_v1";
-/** 진행 중인 파츠×작업 지시서의 숨은 두 번째 탈거 칸을 새 버전 뒤 한 번 정리 */
-export async function dupDetachTick(db: Db) {
-  const [c] = await db.select({ key: appConfig.key }).from(appConfig).where(eq(appConfig.key, DUP_KEY));
-  if (c) return 0;
-  const wos = await db.select({ id: workOrder.id, docNo: workOrder.docNo, repairOrderId: workOrder.repairOrderId }).from(workOrder).where(and(eq(workOrder.mode, "parts"), inArray(workOrder.status, ["planned", "working"])));
-  let n = 0;
-  const now = new Date();
-  for (const w of wos) {
-    const k = await mergeDupDetach(db, w.id, null);
-    if (k) {
-      n += k;
-      await refreshCellStats(db, w.id);
-      // 숨은 칸 하나만 남아 못 끝났던 작업 지시서는 여기서 끝(검사 대기로)
-      await completeIfDone(db, w, now);
-    }
-  }
-  await db.insert(appConfig).values({ key: DUP_KEY, data: { merged: n }, updatedAt: now }).onConflictDoNothing();
-  return n;
-}

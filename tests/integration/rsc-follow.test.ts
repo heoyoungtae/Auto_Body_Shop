@@ -382,6 +382,46 @@ describe("관제 따라 공정 진행", () => {
     expect(b.startedAt?.toISOString()).toBe("2026-11-09T02:00:00.000Z");
   });
 
+  it("관제만 칸(대표 2026-12-18 30너3763): 상품화 먼저 완료된 주문에서 관제가 출고 때 저절로 끝내면 우리도 끝(작업자 미상), 실제 작업 칸은 채우지 않음", async () => {
+    const { roId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o1", consultationId: ro.consultationId, plateNo: v.plateNo, payload: { live: { status: "completed", label: "상품화완료", at: now.toISOString() } } });
+    await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    await db.delete(workStep).where(eq(workStep.workOrderId, wo.id));
+    await db.update(workOrder).set({ mode: "parts", status: "working" }).where(eq(workOrder.id, wo.id));
+    const [only, real] = await db
+      .insert(workStep)
+      .values([
+        { workOrderId: wo.id, seq: 1, process: "putty", part: "가니시", lineIds: [], rscTaskId: 401, stat: "rsc_only" },
+        { workOrderId: wo.id, seq: 2, process: "assemble", part: "가니시", lineIds: [], rscTaskId: 402 },
+      ])
+      .returning();
+    const task = (id: number, name: string) => ({ id, task_type: { name }, status: "완료", started_at: "2026-11-09T07:16:00", work_started_at: null, completed_at: "2026-11-09T07:16:00", claimed_at: null, claimed_by_display_name: null, claimed_by_user_id: null });
+    const detail = {
+      id: 503, car_number: v.plateNo, status: "출고", created_at: "2026-11-08T23:00:00",
+      parts: [{ id: 51, part_type: { name: "가니쉬" }, assigned_tasks: [task(401, "샌딩"), task(402, "부착")] }],
+      task_events: [401, 402].map((t, i) => ({ id: 10 + i, assigned_task_id: t, task_name: t === 401 ? "샌딩" : "부착", event_type: "completed", recorded_by: "auto:order-completed", effective_worker_display_name: null, recorded_at: "2026-11-09T07:16:00" })),
+      movement_events: [],
+    };
+    await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
+    await rscPatch(db, { follow: { ...FOLLOW_DEFAULTS } }, null);
+    const rsc = (async (url: string) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: 503, car_number: v.plateNo } }], next_cursor: null });
+      if (u.startsWith("/api/vehicles/503")) return json(detail);
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    await rscFollowTick(db, new Date("2026-11-09T08:00:00Z"), rsc);
+    const [a] = await db.select().from(workStep).where(eq(workStep.id, only.id));
+    const [b] = await db.select().from(workStep).where(eq(workStep.id, real.id));
+    expect(a.endedAt?.toISOString()).toBe("2026-11-09T07:16:00.000Z");
+    expect(a).toMatchObject({ rscAuto: true, assignee: null, endedBy: null });
+    expect(b.endedAt).toBeNull();
+  });
+
   it("두 번 잇달아 못 읽으면 알리고, 정한 시간 넘게 못 읽으면 자동 배정으로 돌아간다", async () => {
     const { roId } = await approvedRepair(db, ids, now);
     const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));

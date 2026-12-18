@@ -113,6 +113,10 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
       await verifyAfter(db, rsc, vid, t.id, "start", label, w.roId, now);
       return true;
     }
+    // 관제에서 칸만 열린 시작(입고 이동 '코튼'·앞 작업 끝날 때 저절로 시작 등, 잡은 사람·작업 시작 없음)은 우리 앱 값과 다르다
+    // → 회사 계정으로 시작 취소(관제는 시작 시각을 비우고 '대기'로, 2026-12-18 관제 기록 start_cancelled 로 확인) 뒤 우리 작업자로 시작(대표 2026-12-18 30너3763 "우리 앱의 값으로").
+    // 취소가 거절되면 예전처럼 그대로 시작만 보낸다(작업 시작 시각·작업자는 우리 값으로 바뀜)
+    if (what === "start" && !t.completedAt && !t.claimed && t.startedAt) await (await rscClient(db, f)).cancelStart(t.partId, t.id).catch(() => {});
     // 관제에서 이미 끝난 칸을 끝냄: 보낼 것 없음(이미 맞음)
     if ((what === "finish" || what === "takeover") && t.completedAt) return true;
     if (what === "start") {

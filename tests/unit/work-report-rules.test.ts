@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearsWithMedia, fillDoneWithMedia, followSp, itemWarn, mergeEdits, mergeSource, reportCounts } from "@/modules/repair/work-report-rules";
+import { clearsWithMedia, followSp, itemWarn, mergeEdits, mergeSource, reportCounts } from "@/modules/repair/work-report-rules";
 import type { WorkReportItem } from "@/db/schema";
 
 const item = (key: string, over: Partial<WorkReportItem> = {}): WorkReportItem => ({ key, no: 1, type: "", content: key, result: "", memo: "", media: [], ...over });
@@ -89,10 +89,5 @@ describe("사진 있는 항목은 결과를 비우지 않음(대표 2026-12-16 1
     const items = [item("a", { media: ph }), item("b"), item("c", { result: "fail", media: ph })];
     const e = (key: string, result: string, orig: string) => ({ key, result, memo: "", orig: { result: orig, memo: "" } });
     expect(clearsWithMedia(items, [e("a", "", "done"), e("b", "", "done"), e("c", "fail", "done")]).map((i) => i.key)).toEqual(["a"]);
-  });
-  it("지난 기록: 사진 있는데 결과 빈 항목만 작업완료", () => {
-    const r = fillDoneWithMedia([item("a", { no: 1, media: ph }), item("b", { no: 2 }), item("c", { no: 3, result: "pending", media: ph })], "2026-12-16T15:00:00Z");
-    expect(r.fixed).toEqual(["요1"]);
-    expect(r.items.map((i) => i.result)).toEqual(["done", "", "pending"]);
   });
 });

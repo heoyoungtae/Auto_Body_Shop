@@ -112,7 +112,7 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
       {!canEdit && (
         <ul className="text-sm">
           <li>
-            우리 앱 기준: {o.appBasis ? "켬(진행 중인 차는 관제에서만 바뀐 값을 받지 않음)" : "끔(관제를 따라감)"} · 미리 관제 고치기 {o.fixAhead ? "켬" : "끔(누를 때 맞춤)"} · 상품화 먼저 완료된 주문 빈 칸 관제 값으로 채우기 {o.fillDone ? "켬" : "끔"} · 출고 자동 완료 칸 {o.skipAuto ? "안 채움" : "채움"} · 알림 {o.fixTo.map((r) => FIX_TO.find((x) => x.value === r)?.label ?? r).join("·") || "없음"}
+            우리 앱 기준: {o.appBasis ? "켬(진행 중인 차는 관제에서만 바뀐 값을 받지 않음)" : "끔(관제를 따라감)"} · 미리 관제 고치기 {o.fixAhead ? "켬" : "끔(누를 때 맞춤)"} · 상품화 먼저 완료된 주문 빈 칸 관제 값으로 채우기 {o.fillDone ? "켬" : "끔"} · 출고 자동 완료 칸 {o.skipAuto ? "안 채움(관제만 칸은 끝으로 받음)" : "채움"} · 알림 {o.fixTo.map((r) => FIX_TO.find((x) => x.value === r)?.label ?? r).join("·") || "없음"}
           </li>
           <li>따라가기: {o.on ? "켬" : "끔"} · 읽는 간격은 동기화 시간 탭 · {o.fallbackHours}시간 못 읽으면 자동 배정으로</li>
           <li>

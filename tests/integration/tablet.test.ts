@@ -2,7 +2,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { policySetting, purchaseLine, purchaseOrder, workStep } from "@/db/schema";
@@ -68,6 +68,24 @@ describe("작업장 태블릿", () => {
     [c] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
     expect(c.startedAt).toBeNull();
     expect(c.assignee).toBeNull();
+  });
+
+  it("관제만 칸 건너뛰고 다음 칸 시작: 앞의 관제만 칸을 시작한 작업자·시각(시작=끝)·장소로 채움(대표 2026-12-18 30너3763)", async () => {
+    await db.insert(policySetting).values({ key: "simple.parts_task", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
+    const { roId } = await approvedRepair(db, ids, now, (n) => n.some((x) => x.includes("범퍼")));
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const wp = await createWorkplace(db, owner(), { name: "A구역", kind: "paint", bays: 1, managerId: null, note: "" });
+    const w = await getWorkOrder(db, id);
+    const cell = w.steps.find((s) => s.process === "paint")!;
+    await db.delete(workStep).where(and(eq(workStep.workOrderId, id), eq(workStep.part, cell.part!), eq(workStep.process, "putty")));
+    const [skip] = await db.insert(workStep).values({ workOrderId: id, seq: 99, process: "putty", part: cell.part, lineIds: [], stat: "rsc_only" }).returning();
+    await aheadOff();
+    const at = new Date("2026-11-09T06:01:00Z");
+    await tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: cell.id, workplaceId: wp }, at);
+    const [s] = await db.select().from(workStep).where(eq(workStep.id, skip.id));
+    expect(s).toMatchObject({ assignee: ids.tech1, startedBy: ids.tech1, endedBy: ids.tech1, actualMinutes: 0, workplaceId: wp, stat: "rsc_only" });
+    expect(s.startedAt?.toISOString()).toBe(at.toISOString());
+    expect(s.endedAt?.toISOString()).toBe(at.toISOString());
   });
 
   it("이어 받아 끝내기: 설정한 사람만, 시작한 사람·시각은 그대로(대표 2026-12-11)", async () => {

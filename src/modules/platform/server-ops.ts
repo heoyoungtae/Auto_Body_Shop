@@ -520,10 +520,6 @@ export async function agentReport(
   void import("@/modules/repair/std-time").then((m) => m.stdSyncTick(db, now)).catch(() => {});
   // 끝난 공정 칸 작업 시간 다시 재기(대표 2026-12-18 동시 작업 겹침·관제 달력 시간): 새 버전 뒤 한 번
   void import("@/modules/repair/cell-recalc").then((m) => m.recalcAllTick(db)).catch(() => {});
-  // 숨은 두 번째 탈거 칸 정리(대표 2026-12-16 252오7071): 새 버전 뒤 한 번
-  void import("@/modules/repair/work").then((m) => m.dupDetachTick(db)).catch(() => {});
-  // 사진은 있는데 결과가 빈 결과보고서 항목 → 작업완료(대표 2026-12-16 123나2239): 새 버전 뒤 한 번
-  void import("@/modules/repair/work-report").then((m) => m.reportMediaDoneTick(db)).catch(() => {});
   // 상품화 완료된 테크베이 차 합격·출고 자동(대표 2026-12-16, 설정 › 간소화): 대상 차가 있을 때만
   void import("@/modules/repair/techbay-auto-out").then((m) => m.techbayAutoOutTick(db, now)).catch(() => {});
   // 공정 칸 스스로 점검(대표 2026-12-14): 10분마다, 어긋난 차를 공장장에게 한 번씩만 알림

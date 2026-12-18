@@ -22,7 +22,7 @@ import { loadTablet } from "./tablet";
 import { notePhotoInfo } from "./plate-check";
 import { mayDropMedia, MEDIA_DROP_LABEL, type MediaDropWho, type SpCompleteWho } from "./tablet-rules";
 import { accFromSp, accOurs, accSame, accStart, accSuggest, type AccMark, type AccRule } from "./accident-repairs";
-import { clearsWithMedia, fillDoneWithMedia, isResult, isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
+import { clearsWithMedia, isResult, isVideoBytes, MAX_VIDEO_BYTES, mergeEdits, mergeSource, type ReportEdit } from "./work-report-rules";
 
 type Actor = { id: string; roles: Role[] };
 type LiveItem = { hashId?: string; type?: string; content: string; result?: string; memo?: string; photos?: number; media?: unknown[] };
@@ -422,31 +422,3 @@ export async function dropSpMedia(db: Db, roId: string, gone: ReadonlySet<string
   return out;
 }
 
-const FILL_DONE_KEY = "repair.report_media_done_v1";
-/**
- * 사진·동영상은 있는데 결과가 빈 항목을 작업완료로 바로잡기(대표 2026-12-16 "현재 이렇게 된 차량들은 작업완료로 바로 잡아라").
- * 새 버전 뒤 한 번. 고칠 수 있는 테크베이 차만(출고·취소·상품화 완료 차는 고치지 않음), 상품화 앱 보내기 차례에도 올린다
- */
-export async function reportMediaDoneTick(db: Db, now = new Date()) {
-  const [c] = await db.select({ key: appConfig.key }).from(appConfig).where(eq(appConfig.key, FILL_DONE_KEY));
-  if (c) return 0;
-  const cfg = await loadTablet(db);
-  const rows = await db.select({ roId: workReport.repairOrderId, items: workReport.items }).from(workReport);
-  const done: { roId: string; items: string[] }[] = [];
-  for (const row of rows) {
-    if (!row.items.some((i) => !i.result && i.media.length)) continue;
-    const src = await sourceItems(db, row.roId);
-    if (!src.techbay || (await reportLock(db, row.roId))) continue;
-    let fixed: string[] = [];
-    await patchReport(db, row.roId, (fresh) => {
-      const r = fillDoneWithMedia(mergeSource(fresh.items, src.items), now.toISOString());
-      fixed = r.fixed;
-      return fixed.length ? { items: r.items, set: { updatedAt: now, ...(cfg.spSend ? { spState: "queued", spNote: null } : {}) } } : null;
-    });
-    if (!fixed.length) continue;
-    done.push({ roId: row.roId, items: fixed });
-    await writeAudit(db, { actorId: null, action: "work.report_fill_done", entityType: "repair_order", entityId: row.roId, after: { items: fixed } });
-  }
-  await db.insert(appConfig).values({ key: FILL_DONE_KEY, data: { fixed: done }, updatedAt: now }).onConflictDoNothing();
-  return done.length;
-}

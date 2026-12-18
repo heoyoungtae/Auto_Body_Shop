@@ -202,6 +202,29 @@ export async function finishForComplete(db: Db, actor: Actor, cells: Step[], now
   return done;
 }
 
+/** 이 칸보다 작업 차례가 앞인, 아직 안 끝난 관제만 칸(같은 파츠 줄). 작업 차례대로 */
+export async function rscOnlyAhead(db: Db, woId: string, c: Step) {
+  if (!c.part || !(PART_TASKS as string[]).includes(c.process)) return [];
+  const same = await db.select().from(workStep).where(and(eq(workStep.workOrderId, woId), eq(workStep.part, c.part)));
+  const rp = await rscPartInfo(db, same, []);
+  const key = rp.of(c.rscTaskId).rscPart;
+  const row = key == null ? same : same.filter((x) => { const k = rp.of(x.rscTaskId).rscPart; return k == null || k === key; });
+  const at = (p: string) => (PART_TASKS as string[]).indexOf(p);
+  return row.filter((x) => x.id !== c.id && x.stat === "rsc_only" && !x.endedAt && at(x.process) >= 0 && at(x.process) < at(c.process)).sort((a, b) => at(a.process) - at(b.process));
+}
+
+/**
+ * 관제만 칸 건너뛰고 다음 칸 시작(대표 2026-12-18 30너3763): 앞의 관제만 칸을 시작한 작업자(역량 무관)·다음 칸 시작 시각(시작=끝)·같은 장소로 채운다.
+ * 관제만 칸은 실제 작업이 아니라 작업 시간 0, 평가 제외(칸 구분 관제만 그대로). 관제에는 rscTap 이 먼저 보낸 뒤 부른다
+ */
+export async function fillRscOnly(db: Db, cells: Step[], workerId: string, workplaceId: string | null, at: Date, note: string) {
+  for (const x of cells)
+    await db
+      .update(workStep)
+      .set({ assignee: workerId, startedAt: at, startedBy: workerId, endedAt: at, endedBy: workerId, actualMinutes: 0, ...(workplaceId && x.process !== "parts" ? { workplaceId } : {}), note: [x.note, note].filter(Boolean).join(" / ") })
+      .where(eq(workStep.id, x.id));
+}
+
 /** 시작: 고른 장소를 칸에 넣고 시작(부품 칸은 장소 없이). before = 확인 창에서 '대신 끝내고 시작'을 고른 앞 칸 */
 export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null; before?: string[] }, now = new Date(), f?: typeof fetch) {
   await mustNotSpDone(db, t.woId);
@@ -228,11 +251,16 @@ export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null;
     place = (await tabletPlaces(db)).find((p) => p.id === t.workplaceId);
     if (!place) throw new WorkError("고른 장소가 작업장 목록에 없습니다(설정 › 작업장)");
   }
+  // 관제만 칸 건너뛰기(대표 2026-12-18): 앞의 관제만 칸을 관제에서 차례대로 먼저 끝내야 관제가 이 칸을 시작한다(관제는 파츠의 지금 작업을 시작함)
+  const skip = c.startedAt || c.endedAt ? [] : await rscOnlyAhead(db, t.woId, c);
+  const tcfg = await loadTablet(db);
+  for (const x of skip) await rscTap(db, tcfg, t.woId, x, "takeover", t.worker.id, null, f, now, { credit: t.worker.id });
   // 테크베이 차: 관제에 먼저 보내고, 받아들였을 때만 우리 앱도(대표 2026-12-10)
-  const sent = c.startedAt ? false : await rscTap(db, await loadTablet(db), t.woId, c, "start", t.worker.id, place?.name ?? null, f, now);
+  const sent = c.startedAt ? false : await rscTap(db, tcfg, t.woId, c, "start", t.worker.id, place?.name ?? null, f, now);
+  if (skip.length) await fillRscOnly(db, skip, t.worker.id, place?.id ?? c.workplaceId ?? null, now, `관제만 칸 · ${processLabel(c.process)} 시작 때 함께 채움`);
   if (place) await db.update(workStep).set({ workplaceId: place.id }).where(eq(workStep.id, c.id));
   const r = await startCells(db, t.worker, t.woId, [t.cellId], now);
-  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "start", worker: t.worker.id, workplaceId: t.workplaceId, ...(finished.length ? { finishedBefore: finished } : {}), ...(sent ? { rsc: true } : {}) } });
+  await writeAudit(db, { actorId: t.tablet.id, action: "work.tablet_tap", entityType: "work_order", entityId: t.woId, after: { cell: t.cellId, what: "start", worker: t.worker.id, workplaceId: t.workplaceId, ...(finished.length ? { finishedBefore: finished } : {}), ...(skip.length ? { rscOnlyFilled: skip.map((x) => `${x.part ?? ""} ${processLabel(x.process)}`.trim()) } : {}), ...(sent ? { rsc: true } : {}) } });
   return { ...r, finished };
 }
 

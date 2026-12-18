@@ -127,9 +127,10 @@ export async function passIfPending(db: Db, roId: string, now = new Date()) {
   if (!p) return false;
   const d = p.data as Pending;
   const w = await lastWo(db, roId);
-  const auto = w ? await db.select({ part: workStep.part, process: workStep.process, at: workStep.endedAt }).from(workStep).where(and(eq(workStep.workOrderId, w.id), eq(workStep.rscAuto, true))) : [];
+  const auto = w ? await db.select({ part: workStep.part, process: workStep.process, at: workStep.endedAt, stat: workStep.stat }).from(workStep).where(and(eq(workStep.workOrderId, w.id), eq(workStep.rscAuto, true))) : [];
   const since = Date.parse(d.at);
-  const late = auto.filter((x) => x.at && x.at.getTime() >= since);
+  // 관제만 칸(실제로 하지 않는 칸)을 관제가 닫은 것은 확인할 일이 아니다(대표 2026-12-18)
+  const late = auto.filter((x) => x.at && x.at.getTime() >= since && x.stat !== "rsc_only");
   if (late.length) {
     const [ro] = await db.select({ docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.id, roId));
     const title = `최종 검사 확인 필요: ${ro?.docNo ?? ""} — 남은 작업 ${late.length}칸을 관제가 작업자 없이 닫았습니다(출고 자동 완료). 실제로 했는지 보고 작업 공정 화면에서 '최종 검사'를 다시 눌러 주세요`;
