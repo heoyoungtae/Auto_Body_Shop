@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { messageLog, policySetting, repairOrder, workDay, workStep } from "@/db/schema";
-import { addStepPhoto, assignRest, assignStep, createWorkOrder, finishStep, getWorkOrder, startStep, workTodos } from "@/modules/repair/work";
+import { messageLog, policySetting, repairOrder, workDay, workOrder, workStep } from "@/db/schema";
+import { addStepPhoto, assignRest, assignStep, closeDoneWorkTick, createWorkOrder, finishStep, getWorkOrder, startStep, workTodos } from "@/modules/repair/work";
 import { PROCESSES, type Process } from "@/modules/repair/work-rules";
 import { approvedRepair, PNG, WEBP } from "./flow";
 import { ncFor } from "@/modules/quality/nc";
@@ -100,6 +100,19 @@ describe("검사·출고(STD-05)", () => {
   }
   const quality = () => ({ id: ids.quality, roles: ["quality" as const] });
   const FILM = [150, 152, 148, 155, 150];
+
+  it("다른 길로 칸이 모두 끝나도 1분 점검이 지시서를 닫는다(대표 2026-12-18 실시간)", async () => {
+    const { roId } = await approvedRepair(db, ids, now, (names) => names.some((n) => n.includes("범퍼")));
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    await db.update(workOrder).set({ status: "working" }).where(eq(workOrder.id, id));
+    await db.update(repairOrder).set({ status: "working" }).where(eq(repairOrder.id, roId));
+    expect(await closeDoneWorkTick(db, now)).toBe(0);
+    await db.update(workStep).set({ startedAt: now, endedAt: now }).where(eq(workStep.workOrderId, id));
+    expect(await closeDoneWorkTick(db, now)).toBe(1);
+    expect((await getWorkOrder(db, id)).status).toBe("done");
+    expect((await db.select().from(repairOrder).where(eq(repairOrder.id, roId)))[0].status).toBe("inspecting");
+    expect(await closeDoneWorkTick(db, now)).toBe(0);
+  });
 
   it("작업한 사람도 검사(정책값 inspect.self_ok 처음 1): 사유 없이 시작, 검사표에 '작업 참여'", async () => {
     const { roId, woId } = await workedRepair();
