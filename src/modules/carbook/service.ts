@@ -6,7 +6,8 @@ import { randomInt } from "node:crypto";
 import { and, desc, eq, gt, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { loadPolicy } from "@/modules/platform/policy";
-import { appConfig, carbookLink, carbookOtp, carbookSession, carbookSold, complaint, customer, estimate, inspection, repairOrder, repairStatement, roPhoto, vehicle, workOrder } from "@/db/schema";
+import { appConfig, carbookLink, carbookOtp, carbookSession, carbookSold, complaint, customer, estimate, inspection, repairOrder, repairStatement, roPhoto, vehicle, vehicleColor, workOrder } from "@/db/schema";
+import { colorJoin, vehicleCols } from "@/modules/customer/colors";
 import { maskPhone, normalizePhone, phoneHash, randomToken, sha256 } from "@/modules/auth/crypto";
 import type { Role } from "@/modules/auth/roles";
 import { can } from "@/modules/auth/permissions";
@@ -256,7 +257,7 @@ export async function myRepairs(db: Db, s: MySession, now = new Date()) {
 export async function myRepair(db: Db, s: MySession, roId: string, now = new Date()) {
   await mustOwnRo(db, s, roId);
   const today = seoulDate(now);
-  const [[r], [v]] = await Promise.all([db.select().from(repairOrder).where(eq(repairOrder.id, roId)), db.select().from(vehicle).innerJoin(repairOrder, eq(repairOrder.vehicleId, vehicle.id)).where(eq(repairOrder.id, roId))]);
+  const [[r], [v]] = await Promise.all([db.select().from(repairOrder).where(eq(repairOrder.id, roId)), db.select({ vehicle: vehicleCols }).from(vehicle).leftJoin(vehicleColor, colorJoin).innerJoin(repairOrder, eq(repairOrder.vehicleId, vehicle.id)).where(eq(repairOrder.id, roId))]);
   const veh = v.vehicle;
   const facts = (await roFacts(db, [roId], today)).get(roId)!;
   const [ests, damagesAll, photos, insp, cps] = await Promise.all([

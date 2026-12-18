@@ -92,6 +92,7 @@ export const ENTITY: Record<string, { noun: string; area: Area; href: string }> 
   month_close: { noun: "월 마감", area: "회계", href: "/money/close" },
   user: { noun: "계정", area: "설정", href: "/settings/users" },
   insurer: { noun: "보험사", area: "설정", href: "/settings/insurers" },
+  vehicle_color: { noun: "차량 색상 코드", area: "설정", href: "/settings/colors" },
   app_config: { noun: "설정", area: "설정", href: "/settings" },
   setting_change: { noun: "설정 이력", area: "설정", href: "/settings/history" },
   ip: { noun: "접속 주소", area: "설정", href: "/settings/server#security" },
@@ -305,6 +306,9 @@ export const ACTION_LABEL: Record<string, string> = {
   "claim.aos": "AOS 진행 기록",
   "insurer.create": "보험사 등록",
   "insurer.update": "보험사 정보 수정",
+  "color.create": "차량 색상 코드 더함",
+  "color.update": "차량 색상 코드 고침",
+  "color.delete": "차량 색상 코드 지움",
   "aos.setting": "AOS 사용 설정",
   "claim.dun": "보험금 독촉",
   // 고객·상담

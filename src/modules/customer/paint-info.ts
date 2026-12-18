@@ -16,6 +16,18 @@ export const coatOf = (v: unknown) => {
   return n >= 1 && n <= 3 ? n : null;
 };
 
+/** 관제 color_family 값 → 화면 글. 모르는 값은 그대로 */
+export const COLOR_FAMILIES: Record<string, string> = {
+  white: "흰색 계열",
+  black: "검정 계열",
+  graphite: "회색(그라파이트) 계열",
+  silver: "은색 계열",
+  red: "빨강 계열",
+  blue: "파랑 계열",
+  other: "기타",
+};
+export const familyText = (f: string | null | undefined) => (f ? (COLOR_FAMILIES[f] ?? f) : null);
+
 type PaintInfo = {
   coat?: number | null;
   colorKind?: string | null;

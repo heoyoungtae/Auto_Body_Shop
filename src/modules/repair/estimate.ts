@@ -7,7 +7,8 @@ import { branchShopInfo } from "@/modules/platform/branch";
 import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, like, lt, ne, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, consultation, customer, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, roPhoto, stockItem, supplier, vehicle, workOrder } from "@/db/schema";
+import { appUser, consultation, customer, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, roPhoto, stockItem, supplier, vehicle, vehicleColor, workOrder } from "@/db/schema";
+import { colorJoin, vehicleCols } from "@/modules/customer/colors";
 import type { Role } from "@/modules/auth/roles";
 import { rolesOf } from "@/modules/approval/line";
 import { ROLE_LABEL } from "@/modules/auth/roles";
@@ -200,7 +201,7 @@ export async function createEstimate(db: Db, actor: Actor, roId: string, now = n
   const [open] = await db.select({ id: estimate.id }).from(estimate).where(and(eq(estimate.repairOrderId, roId), eq(estimate.status, "draft")));
   if (open) return { id: open.id, created: false };
   const prev = await db.select({ rev: estimate.rev }).from(estimate).where(eq(estimate.repairOrderId, roId)).orderBy(desc(estimate.rev)).limit(1);
-  const [v] = await db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId));
+  const [v] = await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, r.vehicleId));
   const [c] = await db.select({ partsPref: consultation.partsPref, wantDate: consultation.wantDate }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
   const kind: EstimateKind = r.insurance === "self" ? "general" : "insurance";
@@ -813,7 +814,7 @@ export async function syncEstimateWithDiagnosis(db: Db, actorId: string, roId: s
   const [latest] = await listEstimates(db, roId);
   if (!latest) return null;
   const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
-  const [v] = await db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId));
+  const [v] = await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, r.vehicleId));
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
   const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
   const rc = await ratesForEstimate(db, latest, now);
@@ -931,7 +932,7 @@ export async function getEstimate(db: Db, id: string) {
   const e = await estRow(db, id);
   const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
   const [[v], [cu], lines, [w], [rv]] = await Promise.all([
-    db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId)),
+    db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, r.vehicleId)),
     db.select({ id: customer.id, name: customer.name, kind: customer.kind }).from(customer).where(eq(customer.id, r.customerId)),
     db.select().from(estimateLine).where(eq(estimateLine.estimateId, id)).orderBy(asc(estimateLine.seq)),
     e.createdBy ? db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, e.createdBy)) : Promise.resolve([]),

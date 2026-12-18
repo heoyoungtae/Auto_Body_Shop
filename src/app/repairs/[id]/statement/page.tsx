@@ -8,7 +8,8 @@ import { requireUser } from "../../../_lib/session";
 import { PageTitle } from "../../../_ui";
 import { PrintButton } from "../estimate/[eid]/print/print-button";
 import { and, eq } from "drizzle-orm";
-import { estimate, estimateLine, repairOrder, vehicle } from "@/db/schema";
+import { estimate, estimateLine, repairOrder, vehicle, vehicleColor } from "@/db/schema";
+import { colorJoin, vehicleCols } from "@/modules/customer/colors";
 import { listDamage } from "@/modules/repair/service";
 import { carOf } from "@/modules/repair/body-map";
 import { DamageSheet } from "../../damage-sheet";
@@ -33,7 +34,7 @@ export default async function StatementPrint({ params, searchParams }: { params:
   const damages = st ? (await listDamage(db, id)).filter((d) => fixed.has(d.id)) : [];
   // 경로에 수리 건 번호(대표 2026-12-17: '수리 건 RO-… › 정비명세서 인쇄'), 발급 전에도 읽는다
   const [ro] = await db.select({ vehicleId: repairOrder.vehicleId, docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.id, id));
-  const [veh] = st && ro ? await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId)) : [];
+  const [veh] = st && ro ? await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, ro.vehicleId)) : [];
   const s = (st?.snapshot ?? null) as Snap | null;
   // 손상 부위도에서 위치·정도 감추기(설정 › 정책값, 대표 2026-12-04)
   const hideDetail = (await loadPolicy(db))["diagnosis.print_hide_detail"] === 1;

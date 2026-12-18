@@ -4,7 +4,8 @@
 // 정식 견적은 입고한 뒤 지금처럼 만든다(입고일 단가). 그래서 화면에 '예상'이라고 밝히고 달라질 수 있는 까닭을 적는다.
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { vehicle } from "@/db/schema";
+import { vehicle, vehicleColor } from "@/db/schema";
+import { colorJoin, vehicleCols } from "@/modules/customer/colors";
 import { loadDetachRules } from "@/modules/repair/detach-rules";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { buildLines, LINE_CATEGORIES, totals, type EstimateKind, type LineCategory } from "@/modules/repair/estimate-rules";
@@ -151,7 +152,7 @@ export async function techbayPreview(db: Db, consultationId: string, now = new D
   const saved = view.checked?.lines;
   // 확인을 마쳤으면 그 결과 그대로, 아니면 직원이 아무것도 고르지 않았을 때의 풀이
   const r = saved?.length ? { lines: saved, open: [] as { no: number; why: string }[] } : resolveCheck(view.items, {}, view.words, view.car.body, view.rules);
-  const [v] = view.consult.vehicleId ? await db.select().from(vehicle).where(eq(vehicle.id, view.consult.vehicleId)) : [];
+  const [v] = view.consult.vehicleId ? await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, view.consult.vehicleId)) : [];
   return previewWith(db, r, view.consult.customerId, v, view.consult.insurance, !!saved?.length, now);
 }
 
@@ -166,7 +167,7 @@ export async function techbayOrderPreviews(db: Db, customerId: string, orders: T
   for (const o of orders) {
     const items = withMemoBad(o.items, o.memo);
     if (!items.length) continue;
-    const [same] = o.plateNo ? await db.select().from(vehicle).where(eq(vehicle.plateNo, normalizePlate(o.plateNo))) : [];
+    const [same] = o.plateNo ? await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.plateNo, normalizePlate(o.plateNo))) : [];
     const v: Car = same ?? { maker: o.make, model: o.model, year: o.year };
     const r = resolveCheck(items, {}, words, carOf(v).body, rules);
     out.set(o.hashId, await previewWith(db, r, customerId, v, "self", false, now));

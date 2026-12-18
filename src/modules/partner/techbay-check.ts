@@ -4,7 +4,8 @@
 // 입고 도면의 수리 대상(O)은 상담 그림에서 넘어가고, 진단 줄은 요청 한 줄마다 따로 만든다(seedFromCheck).
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, consultation, portalOrder, vehicle } from "@/db/schema";
+import { appConfig, consultation, portalOrder, vehicle, vehicleColor } from "@/db/schema";
+import { colorJoin, vehicleCols } from "@/modules/customer/colors";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -163,7 +164,7 @@ export async function techbayCheckView(db: Db, consultationId: string) {
   if (!o) return null;
   const [c] = await db.select().from(consultation).where(eq(consultation.id, consultationId));
   if (!c) return null;
-  const [v] = c.vehicleId ? await db.select().from(vehicle).where(eq(vehicle.id, c.vehicleId)) : [];
+  const [v] = c.vehicleId ? await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, c.vehicleId)) : [];
   const car: CarLook = carOf(v);
   const words = await loadWords(db);
   // 재접수 메모의 '불량N' 줄도 요청 줄로(작업 항목에 없으면 끝에 더함, 대표 2026-12-10)

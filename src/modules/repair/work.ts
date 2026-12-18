@@ -15,10 +15,11 @@ import {
   estimate,
   estimateLine,
   repairOrder,
-  vehicle,
+  vehicle, vehicleColor,
   workOrder,
   workStep,
 } from "@/db/schema";
+import { colorJoin, vehicleCols } from "@/modules/customer/colors";
 import {
   buildCells,
   cellBefore,
@@ -1360,7 +1361,7 @@ export async function getWorkOrder(db: Db, id: string) {
     .from(repairOrder)
     .where(eq(repairOrder.id, w.repairOrderId));
   const [[v], [c], [e], steps, lines, techIds, bossIds] = await Promise.all([
-    db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId)),
+    db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, r.vehicleId)),
     db
       .select({ name: customer.name })
       .from(customer)

@@ -77,7 +77,7 @@ export const FRESH = {
   },
   vehicle: {
     table: vehicle,
-    cols: ["plateNo", "vin", "maker", "model", "year", "generation", "trim", "colorCode", "options", "bodyType", "mileage", "registeredOn"],
+    cols: ["plateNo", "vin", "maker", "model", "year", "generation", "trim", "colorId", "options", "bodyType", "mileage", "registeredOn"],
     audit: "vehicle",
     doc: (r) => `customer:${r.customerId}`,
   },

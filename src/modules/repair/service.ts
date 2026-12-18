@@ -9,7 +9,8 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { loadBasis } from "./estimate-basis-store";
-import { appUser, consultation, customer, repairOrder, repairStatement, roDamage, roPhoto, vehicle } from "@/db/schema";
+import { appUser, consultation, customer, repairOrder, repairStatement, roDamage, roPhoto, vehicle, vehicleColor } from "@/db/schema";
+import { colorJoin, vehicleCols } from "@/modules/customer/colors";
 import type { Role } from "@/modules/auth/roles";
 import { notifyRole } from "@/modules/platform/notify";
 import { changeConsent, consentState, saveVehicle } from "@/modules/customer/service";
@@ -144,7 +145,7 @@ export type IntakeInput = {
 export async function saveIntake(db: Db, actorId: string, id: string, input: IntakeInput, now = new Date()) {
   const r = await roRow(db, id);
   mustBeOpen(r);
-  const [v] = await db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId));
+  const [v] = await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, r.vehicleId));
   // 차량의 주행거리가 이 수리 건에서 넣은 값이면, 이번 입력은 고치는 것이라 지난 기록과 비교하지 않는다
   const ownMileage = r.mileage != null && v.mileage === r.mileage;
   const hard = intakeHardIssues({ mileage: input.mileage, lastMileage: ownMileage ? null : v.mileage, keyCount: input.keyCount });
@@ -320,7 +321,7 @@ export async function getRepair(db: Db, id: string) {
   const [[c], [cu], [v], photos, [adv]] = await Promise.all([
     db.select().from(consultation).where(eq(consultation.id, r.consultationId)),
     db.select().from(customer).where(eq(customer.id, r.customerId)),
-    db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId)),
+    db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, r.vehicleId)),
     db.select().from(roPhoto).where(eq(roPhoto.repairOrderId, id)).orderBy(asc(roPhoto.createdAt)),
     r.advisorId ? db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, r.advisorId)) : Promise.resolve([]),
   ]);

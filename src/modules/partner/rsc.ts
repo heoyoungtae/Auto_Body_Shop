@@ -66,6 +66,10 @@ export type RscInfo = {
   coat: number | null;
   gloss: "glossy" | "matte" | null;
   colorKind: "solid" | "metal" | null;
+  /** 색 계열(관제 color_family: white·black·graphite·silver·other …, 2026-12-18 실제 응답 확인) */
+  colorFamily?: string | null;
+  /** 관제가 준 도장 정보 원래 값(색상 코드 표 rsc_raw 에 그대로 둠) */
+  paintRaw?: Record<string, unknown>;
   origin: "dom" | "imp" | null;
   year: number | null;
 };
@@ -96,6 +100,8 @@ export function rscInfoOf(x: Record<string, unknown>): RscInfo {
         : ct.includes("metal") || ct.includes("pearl")
           ? "metal"
           : null,
+    colorFamily: String(x.color_family ?? "").trim().toLowerCase() || null,
+    paintRaw: Object.fromEntries(["color", "color_code", "coat_type", "gloss_type", "color_type", "color_family"].filter((k) => x[k] !== undefined).map((k) => [k, x[k]])),
     origin: ca === "국산" ? "dom" : ca === "수입" ? "imp" : null,
     year: y >= 1980 && y <= 2100 ? y : null,
   };
@@ -175,7 +181,7 @@ export type RscTaskEvent = { id: number; taskId: number; task: string; event: st
 export type RscMove = { id: number; partId: number; from: string | null; to: string | null; by: string | null; at: Date };
 /** 관제 요청 항목(order_links[].order_items[])과 파츠가 맡은 요청 항목(parts[].order_item_ids), 대표 2026-12-06 확인 */
 export type RscOrderItem = { id: string; content: string };
-export type RscDetail = { id: number; plate: string; status: string; createdAt: Date | null; tasks: RscDetailTask[]; events: RscTaskEvent[]; moves: RscMove[]; orderItems?: RscOrderItem[]; partItems?: Record<number, string[]>; shapeWarn?: string[] };
+export type RscDetail = { id: number; plate: string; status: string; createdAt: Date | null; tasks: RscDetailTask[]; events: RscTaskEvent[]; moves: RscMove[]; orderItems?: RscOrderItem[]; partItems?: Record<number, string[]>; shapeWarn?: string[]; /** 차량 정보(도장 정보 포함) */ info?: RscInfo };
 
 /**
  * 관제 차 상세 모양 검사(대표 2026-12-07 "예고 없이 업데이트될 때"). 꼭 있어야 할 칸이 없으면 이름을 돌려준다.
@@ -256,7 +262,7 @@ export function rscDetailOf(v: unknown, words: WordAlias[] = DEFAULT_ALIASES.wor
     const near = moves.filter((m) => m.partId === t.partId && m.by && Math.abs(m.at.getTime() - ws) <= CLAIM_MOVE_MS).sort((a, b) => Math.abs(a.at.getTime() - ws) - Math.abs(b.at.getTime() - ws));
     t.claimedBy = near[0]?.by ?? null;
   }
-  return { id: Number(x.id), plate: s(x.car_number), status: s(x.status), createdAt: rscTime(x.created_at), tasks, events, moves, orderItems, partItems };
+  return { id: Number(x.id), plate: s(x.car_number), status: s(x.status), createdAt: rscTime(x.created_at), tasks, events, moves, orderItems, partItems, info: rscInfoOf(x) };
 }
 
 /** 잡기 이동 기록과 작업 시작 시각의 차이 허용(운영에서 0.02초 안팎) */

@@ -64,6 +64,53 @@ export const customer = pgTable(
   (t) => [uniqueIndex("customer_phone_uq").on(t.phoneHash), index("customer_name_idx").on(t.name)],
 );
 
+/**
+ * 차량 색상 코드 표(대표 2026-12-18 "차량에 저장되는 컬러코드를 따로 테이블을 만들고 차량에는 그 코드를 불러와 저장").
+ * 한 줄 = 제조사 + 색상 코드 하나. 같은 코드를 여러 차종이 함께 쓴다(vehicle_color_model).
+ * 관제에서 받은 도장 정보(색 이름·코트·광·색 종류·색 계열)도 이 줄에 함께 둔다. 코드를 모르는 차의 색은 code 없이 그 차 전용 줄로 둔다.
+ */
+export const vehicleColor = pgTable(
+  "vehicle_color",
+  {
+    id: id(),
+    /** 제조사(차량 칸 제조사와 같은 글). 모르면 비움 */
+    maker: text("maker"),
+    /** 색상 코드(대문자, 예: SWP). 비면 코드 모르는 차 한 대의 색 */
+    code: text("code"),
+    /** 색상 이름(예: 스노우 화이트 펄) */
+    name: text("name"),
+    /** 색 값(예: #BCBAB9). 두 톤이면 여럿. 색상 코드 옆 원·차 그림 칠에 쓴다 */
+    hex: jsonb("hex").$type<string[]>(),
+    /** 도장 코트 수 1·2·3 */
+    coat: integer("coat"),
+    /** 광: glossy 유광 · matte 무광 */
+    gloss: text("gloss"),
+    /** 색 종류: solid 솔리드 · metal 메탈·펄 */
+    kind: text("kind"),
+    /** 색 계열(관제 color_family: white·black·graphite·silver·other …) */
+    family: text("family"),
+    /** 관제에서 받은 도장 정보 원래 값({color, color_code, coat_type, gloss_type, color_type, color_family})과 받은 때 */
+    rscRaw: jsonb("rsc_raw").$type<Record<string, unknown>>(),
+    rscAt: timestamp("rsc_at", { withTimezone: true }),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("vehicle_color_code_idx").on(t.code)],
+);
+
+/** 이 색상 코드를 쓰는 차종(한 코드 = 여러 차종). 차를 이 색에 이을 때 그 차종이 저절로 더해진다 */
+export const vehicleColorModel = pgTable(
+  "vehicle_color_model",
+  {
+    colorId: uuid("color_id")
+      .notNull()
+      .references(() => vehicleColor.id, { onDelete: "cascade" }),
+    model: text("model").notNull(),
+  },
+  (t) => [uniqueIndex("vehicle_color_model_uq").on(t.colorId, t.model), index("vehicle_color_model_idx").on(t.model)],
+);
+
 /** 차량. 차량번호는 띄어쓰기를 뺀 값으로 저장하고 한 대는 한 줄이다(소유자가 바뀌면 고객을 바꾼다) */
 export const vehicle = pgTable(
   "vehicle",
@@ -82,17 +129,8 @@ export const vehicle = pgTable(
     generation: text("generation"),
     /** 트림(세부 모델). 고정 목록 없이 이 공업사 기록에서 추천 */
     trim: text("trim"),
-    colorCode: text("color_code"),
-    /** 색상 이름(예: 스노우 화이트 펄). 테크베이 관제 차량 정보에서 채움(대표 2026-12-04) */
-    colorName: text("color_name"),
-    /** 색 값(예: #BCBAB9). 상품화 앱 차량 정보의 색 원 값, 두 톤이면 여럿(대표 2026-12-15). 색상 코드 옆 원·차 그림 칠에 쓴다 */
-    colorHex: jsonb("color_hex").$type<string[]>(),
-    /** 도장 코트 수 1·2·3 */
-    coat: integer("coat"),
-    /** 광: glossy 유광 · matte 무광 */
-    gloss: text("gloss"),
-    /** 색 종류: solid 솔리드 · metal 메탈·펄 */
-    colorKind: text("color_kind"),
+    /** 차량 색상(색상 코드 표 vehicle_color 한 줄을 불러와 씀, 대표 2026-12-18). 색 이름·색 값·코트·광·색 종류·색 계열은 그 표에 한 번만 둔다 */
+    colorId: uuid("color_id").references(() => vehicleColor.id),
     /** 국산·수입(dom·imp). 비우면 제조사로 짐작(partner-rate-rules originOf) */
     origin: text("origin"),
     /** 수리 사양: 레이더·센서·카메라·램프·선루프·3코트 도장 등(VEHICLE_OPTIONS 키) */
@@ -109,7 +147,7 @@ export const vehicle = pgTable(
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("vehicle_plate_uq").on(t.plateNo), index("vehicle_customer_idx").on(t.customerId), index("vehicle_vin_idx").on(t.vin)],
+  (t) => [uniqueIndex("vehicle_plate_uq").on(t.plateNo), index("vehicle_customer_idx").on(t.customerId), index("vehicle_vin_idx").on(t.vin), index("vehicle_color_id_idx").on(t.colorId)],
 );
 
 export const CONSENT_METHODS = ["phone", "visit", "online"] as const;

@@ -556,6 +556,7 @@ export const MENU: MenuGroup[] = [
         perm: ["diag.confirm"],
         href: "/settings/body-parts",
       },
+      { label: "차량 색상 코드", href: "/settings/colors" },
       {
         label: "보험사·AOS",
         perm: ["claim.desk", "settings.edit"],

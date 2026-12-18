@@ -2,7 +2,7 @@
 // 지금 견적 = 가장 최근 작업 지시서의 견적(없으면 가장 최근 견적). 머리에 색상 코드·이름·코트·광·색 종류
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { estimate, estimateLine, repairOrder, roDamage, vehicle, workOrder } from "@/db/schema";
+import { estimate, estimateLine, repairOrder, roDamage, vehicle, vehicleColor, workOrder } from "@/db/schema";
 import { paintText } from "@/modules/customer/paint-info";
 import { UserError } from "@/modules/platform/errors";
 import { carOf, type CarLook } from "./body-map";
@@ -65,9 +65,9 @@ export type TabletEstimate = {
 
 export async function tabletEstimate(db: Db, roId: string): Promise<TabletEstimate> {
   const [r] = await db
-    .select({ plate: vehicle.plateNo, model: vehicle.model, maker: vehicle.maker, bodyType: vehicle.bodyType, options: vehicle.options, colorCode: vehicle.colorCode, colorName: vehicle.colorName, colorHex: vehicle.colorHex, coat: vehicle.coat, gloss: vehicle.gloss, colorKind: vehicle.colorKind })
+    .select({ plate: vehicle.plateNo, model: vehicle.model, maker: vehicle.maker, bodyType: vehicle.bodyType, options: vehicle.options, colorCode: vehicleColor.code, colorName: vehicleColor.name, colorHex: vehicleColor.hex, coat: vehicleColor.coat, gloss: vehicleColor.gloss, colorKind: vehicleColor.kind })
     .from(repairOrder)
-    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).leftJoin(vehicleColor, eq(vehicleColor.id, vehicle.colorId))
     .where(eq(repairOrder.id, roId));
   if (!r) throw new UserError("수리 건을 찾지 못했습니다");
   const [wo] = await db.select({ estimateId: workOrder.estimateId }).from(workOrder).where(eq(workOrder.repairOrderId, roId)).orderBy(desc(workOrder.createdAt)).limit(1);
