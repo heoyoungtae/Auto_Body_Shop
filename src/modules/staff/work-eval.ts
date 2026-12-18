@@ -1,14 +1,15 @@
 // 작업 효율 평가(대표 2026-12-05 "관제 기록 분석을 통해 평가표 … 정밀하고 신뢰성 있게", "전반적인 작업 효율 평가, 수시로·기간 임의로").
-// 테크베이 관제 작업 기록(rsc_log)으로 작업자마다 품질·속도·작업량·기록 성실도·다능공 점수를 내고 배점으로 합쳐 판정한다.
+// 우리 공정 칸 기록(28. 작업시간 분석과 같은 칸·근태 기준 시간, 대표 2026-12-18)으로 작업자마다 품질·속도·작업량·기록 성실도·다능공 점수를 내고 배점으로 합쳐 판정한다.
 // 기준·배점·조건·판정 기준은 설정 › 인사 기준 › 작업 효율 평가(app_config 'work-eval')에서 고친다(대표 원칙: 모든 규칙은 설정에서).
 // 신뢰성: 같은 파츠×작업의 기준 시간(긴 기간 중앙값)과 비교, 이상 기록(시작 없음·너무 짧음/긺·몰아 누르기·저절로 완료)은 빼고 뺀 수를 보여 줌,
 // 근거 건수가 모자라면 점수 대신 '자료 부족'.
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, repairOrder, rscLog, vehicle } from "@/db/schema";
+import { appConfig, appUser, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
+import { noEval } from "@/modules/repair/parts-task";
+import { processLabel } from "@/modules/repair/work-rules";
 import { bodyOf } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
-import { rscOnlyTaskIds } from "@/modules/repair/parts-task-store";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -106,7 +107,7 @@ export async function resetEvalOpts(db: Db, actor: { id: string; roles: Role[] }
 
 type Log = typeof rscLog.$inferSelect;
 /** 관제 작업 하나(시작·완료 이음) */
-export type EvTask = { id: number; vehicle: number; plate: string; roId: string | null; part: number | null; partName: string; task: string; start: Date | null; end: Date; worker: string | null; auto: boolean; /** 우리 칸에서 관제만(실제 작업 아님) */ rscOnly?: boolean; /** 차형(body-map BODY_TYPES 키), 수리 건 차량에서 */ body?: string | null };
+export type EvTask = { id: number; /** 근태 기준 작업 시간(분, 공정 칸 끝에 잰 값 = 28 작업시간 분석과 같음). 없으면 시작~끝 */ min?: number; vehicle: number; plate: string; roId: string | null; part: number | null; partName: string; task: string; start: Date | null; end: Date; worker: string | null; auto: boolean; /** 우리 칸에서 관제만(실제 작업 아님) */ rscOnly?: boolean; /** 차형(body-map BODY_TYPES 키), 수리 건 차량에서 */ body?: string | null };
 export type Excl = { task: EvTask; why: string };
 
 export function joinTasks(logs: Log[]): EvTask[] {
@@ -122,7 +123,7 @@ export function joinTasks(logs: Log[]): EvTask[] {
   return out;
 }
 
-const minutes = (t: EvTask) => (t.start ? (t.end.getTime() - t.start.getTime()) / 60_000 : null);
+const minutes = (t: EvTask) => (t.min != null ? t.min : t.start ? (t.end.getTime() - t.start.getTime()) / 60_000 : null);
 export const median = (xs: number[]) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -281,15 +282,44 @@ export function evaluate(periodTasks: EvTask[], baseTasks: EvTask[], o: EvalOpts
   return { rows, excl, base, allKinds };
 }
 
+/** 기간에 끝난 공정 칸을 평가 작업으로(28 작업시간 분석 loadSteps 와 같은 거르기) */
+export async function cellTasks(db: Db, from: Date, end: Date): Promise<EvTask[]> {
+  const rows = await db
+    .select({ s: workStep, roId: repairOrder.id, plate: vehicle.plateNo, who: appUser.name })
+    .from(workStep)
+    .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
+    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .leftJoin(appUser, eq(appUser.id, workStep.assignee))
+    .where(and(gte(workStep.endedAt, from), lte(workStep.endedAt, end), ne(repairOrder.status, "cancelled")));
+  const keep = rows.filter((r) => r.s.endedAt && r.s.process !== "parts" && !noEval(r.s) && !r.s.estimated && (r.s.actualMinutes ?? 0) > 0);
+  // 같은 수리 건·파츠·공정이 다시 끝나면 다시 한 작업(재작업 지시서 칸)
+  const roNo = new Map<string, number>();
+  const partNo = new Map<string, number>();
+  const num = (m: Map<string, number>, k: string) => m.get(k) ?? (m.set(k, m.size + 1), m.size);
+  return keep.map((r, i) => ({
+    id: i + 1,
+    min: r.s.actualMinutes!,
+    vehicle: num(roNo, r.roId),
+    plate: r.plate,
+    roId: r.roId,
+    part: num(partNo, r.s.part ?? "차 단위"),
+    partName: r.s.part ?? "차 단위",
+    task: processLabel(r.s.process),
+    start: r.s.startedAt,
+    end: r.s.endedAt!,
+    worker: r.who ?? null,
+    auto: false,
+  }));
+}
+
 /** DB에서 읽어 평가(보고서·시험이 같이 씀) */
 export async function evaluatePeriod(db: Db, start: Date, end: Date, o?: EvalOpts) {
   const opts = o ?? (await loadEvalOpts(db));
   const from = new Date(Math.min(start.getTime(), end.getTime() - opts.baselineDays * 86400_000));
-  const vs = (await db.selectDistinct({ v: rscLog.rscVehicleId }).from(rscLog).where(and(eq(rscLog.kind, "task"), gte(rscLog.at, from), lte(rscLog.at, end)))).map((x) => x.v);
-  const logs = vs.length ? await db.select().from(rscLog).where(and(eq(rscLog.kind, "task"), inArray(rscLog.rscVehicleId, vs))) : [];
-  const all = joinTasks(logs);
-  const only = await rscOnlyTaskIds(db, all.map((t) => t.id));
-  for (const t of all) if (only.has(t.id)) t.rscOnly = true;
+  // 28. 작업시간 분석과 같은 기준(대표 2026-12-18 "모든 공정 데이터 분석은 28 기준", "작업시간은 근태관리 기준"):
+  // 우리 공정 칸, 시간은 칸 끝에 근태(인정 근무·휴게)로 잰 값. 진행만·관제만·출고 자동 완료·부품·소급 추정 칸은 뺀다
+  const all = await cellTasks(db, from, end);
   // 차형: 관제 차에 이어진 수리 건의 차량(차량정보 차형, 비면 모델 이름으로 짐작)
   if (opts.byBody) {
     const roIds = [...new Set(all.map((t) => t.roId).filter((x): x is string => !!x))];

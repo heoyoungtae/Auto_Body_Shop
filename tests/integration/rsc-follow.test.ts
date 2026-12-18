@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { appConfig, appUser, auditLog, estimateLine, notification, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
+import { appConfig, appUser, auditLog, estimateLine, notification, portalOrder, repairOrder, rscLog, vehicle, workDay, workOrder, workStep } from "@/db/schema";
 import { createWorkOrder, workBoard } from "@/modules/repair/work";
 import { rscPatch, rscSettings } from "@/modules/partner/rsc-service";
 import { rscFollowRestore, rscFollowTick } from "@/modules/partner/rsc-follow";
@@ -75,6 +75,8 @@ describe("관제 따라 공정 진행", () => {
     await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
     const wo = await createWorkOrder(db, boss(), roId, now);
     const [tech] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, ids.tech1));
+    // 작업 시간은 근태 기준(대표 2026-12-18): 출퇴근 기록이 있어야 칸 시간이 잡힌다(아직 퇴근 전 = 근무 시간)
+    await db.insert(workDay).values({ userId: ids.tech1, day: "2026-11-09", inAt: new Date("2026-11-09T00:00:00Z") });
     const before = await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id));
     // 우리 앱에서 한 공정은 이미 끝냄(소급 대상)
     const first = before.sort((a, b) => a.seq - b.seq)[0];
@@ -115,7 +117,8 @@ describe("관제 따라 공정 진행", () => {
     // 관제 기록 분석 보고서: 완료 5건(작업자), 작업자 1명, 우리 배정 vs 관제 실제
     const rep = await runReport(db, owner(), "rsc", customPeriod("2026-11-09", "2026-11-09"), "prev", t1);
     expect(rep.body.kpis.find((k) => k.key === "done")!.value).toBe(5);
-    expect(rep.body.kpis.find((k) => k.key === "work")!.value).toBeCloseTo(0.7, 1);
+    // 작업 시간 = 짝인 우리 칸의 근태 기준 시간(28과 같음, 대표 2026-12-18). 예전 공정 방식 칸은 관제 작업 번호 짝이 없어 시간은 모름
+    expect(rep.body.kpis.find((k) => k.key === "work")!.value).toBeNull();
     expect(rep.body.tables.find((t) => t.key === "worker")!.rows[0].cells[0]).toBe(tech.name);
     expect(rep.body.tables.find((t) => t.key === "compare")!.rows.length).toBeGreaterThan(0);
 

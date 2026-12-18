@@ -621,12 +621,3 @@ export async function saveWorkHours(db: Db, actor: Actor, h: Pick<WorkHours, "st
   await savePartsTask(db, actor, { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: { ...cur.hours, ...h } }, now);
 }
 
-/**
- * 관제 작업 번호 중 우리 공정 칸에서 '관제만'(실제로 하지 않는 칸)인 것(대표 2026-12-18 "관제만 칸은 작업시간 분석에서 제외").
- * 관제 기록으로 계산하는 보고서(관제 기록 분석·작업 효율 평가)가 우리 칸 기준과 같게 빼려고 쓴다
- */
-export async function rscOnlyTaskIds(db: Db, ids: number[]): Promise<Set<number>> {
-  if (!ids.length) return new Set();
-  const rows = await db.select({ t: workStep.rscTaskId }).from(workStep).where(and(eq(workStep.stat, "rsc_only"), inArray(workStep.rscTaskId, ids)));
-  return new Set(rows.map((r) => r.t).filter((x): x is number => x != null));
-}
