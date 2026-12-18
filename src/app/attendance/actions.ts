@@ -1,7 +1,9 @@
 "use server";
 // 근태 신청서(F-11-04)·재직증명서 신청 서버 동작
 import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
+import { appUser } from "@/db/schema";
 import { answerOrder, orderOvertime, requestCertificate, requestLeave } from "@/modules/staff/attendance";
 import { punchIn, punchOut, savePunchConfig } from "@/modules/staff/punch";
 import { quickClose } from "@/modules/journal/entry";
@@ -93,12 +95,23 @@ export async function orderOvertimeAction(form: FormData) {
   const s = (k: string) => String(form.get(k) ?? "").trim();
   // 전 직원 근태(인사·급여)에서 지시한다(대표 2026-12-18 개인·회사 화면 나눔)
   const back = s("back").startsWith("/staff/attendance") ? s("back") : "/staff/attendance";
-  try {
-    await orderOvertime(await getDb(), user, { userId: s("userId"), fromDate: s("fromDate"), fromTime: s("fromTime"), toTime: s("toTime"), reason: s("reason") });
-  } catch (e) {
-    redirect(errorUrl(back, userMessage(e)));
+  // 직원 여럿에게 한 번에(대표 2026-12-18). 한 사람이 막혀도 나머지는 보내고, 막힌 사람과 까닭을 알린다
+  const ids = [...new Set(form.getAll("userId").map((v) => String(v)).filter(Boolean))];
+  if (!ids.length) redirect(errorUrl(back, "지시할 직원을 골라 주세요"));
+  const db = await getDb();
+  const ok: string[] = [];
+  const bad: string[] = [];
+  for (const id of ids) {
+    try {
+      const doc = await orderOvertime(db, user, { userId: id, fromDate: s("fromDate"), fromTime: s("fromTime"), toTime: s("toTime"), reason: s("reason") });
+      ok.push(doc.id);
+    } catch (e) {
+      const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, id));
+      bad.push(`${u?.name ?? "?"}: ${userMessage(e)}`);
+    }
   }
-  redirect(noticeUrl(back, "연장근무를 지시했습니다. 직원이 동의하면 승인됩니다"));
+  if (!ok.length) redirect(errorUrl(back, bad.join(" / ")));
+  redirect(noticeUrl(back, `${ok.length}명에게 연장근무를 지시했습니다. 직원이 동의하면 승인됩니다${bad.length ? ` (못 보냄 — ${bad.join(" / ")})` : ""}`));
 }
 
 export async function answerOrderAction(form: FormData) {

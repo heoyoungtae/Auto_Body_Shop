@@ -32,7 +32,8 @@ const h1 = (m: number) => (Math.round((m / 60) * 10) / 10).toFixed(1).replace(/\
 function cellTip(c: BoardCell, name: string, iso: string) {
   const head = `${name} ${iso.slice(5).replace("-", "/")}`;
   if (c.kind === "leave") return `${head} · ${c.leave}${c.pending ? "(결재 중)" : ""}`;
-  if (c.kind === "miss") return `${head} · 출퇴근 기록 없음${c.fixPending ? " · 정정 결재 중" : " · 정정 신청 안 함"}`;
+  if (c.kind === "miss" && c.noshow) return `${head} · 결근(근태 신청 없이 출퇴근 기록 없음)`;
+  if (c.kind === "miss") return `${head} · 출퇴근 기록 없음${c.fixPending ? " · 정정 결재 중" : " · 근태 신청 결재 중"}`;
   if (c.kind === "rest") return `${head} · 쉬는 날`;
   if (c.kind === "wait") return `${head} · 아직 출근 전${c.leave ? ` · ${c.leave}` : ""}`;
   if (c.kind === "future") return c.leave ? `${head} · ${c.leave} 예정` : head;
@@ -54,7 +55,7 @@ function cellTip(c: BoardCell, name: string, iso: string) {
 /** 칸 바탕 */
 function cellTone(c: BoardCell) {
   if (c.kind === "leave") return c.leaveKind === "absent" ? "bg-[var(--danger-soft)] text-[var(--danger)]" : "bg-[var(--accent-soft)] text-[var(--accent)]";
-  if (c.kind === "miss") return "bg-[var(--warn-soft)] text-[var(--warn)]";
+  if (c.kind === "miss") return c.noshow ? "bg-[var(--danger-soft)] text-[var(--danger)]" : "bg-[var(--warn-soft)] text-[var(--warn)]";
   if (c.kind === "rest" || c.kind === "none") return "bg-[var(--surface-2)]";
   if (c.kind === "work" && (c.over || c.holidayWork)) return "bg-[var(--danger-soft)]";
   return "";
@@ -63,7 +64,7 @@ function cellTone(c: BoardCell) {
 /** 칸 안: 일한 날 = 출근·퇴근 두 줄(show=time) 또는 근무 시간(show=hours) */
 function CellBody({ c, show, roomy = false }: { c: BoardCell; show: "time" | "hours"; /** 칸이 넓을 때(주 보기) 시각과 근무 시간을 같이 */ roomy?: boolean }) {
   if (c.kind === "leave") return <b className={c.pending ? "opacity-60" : ""}>{leaveShort(c.leaveKind)}</b>;
-  if (c.kind === "miss") return <b>{c.fixPending ? "정" : "?"}</b>;
+  if (c.kind === "miss") return <b>{c.noshow ? "결" : c.fixPending ? "정" : "?"}</b>;
   if (c.kind === "future" || c.kind === "wait") return c.leave ? <b className="text-[var(--accent)] opacity-60">{leaveShort(c.leaveKind)}</b> : c.kind === "wait" ? <span className="text-[var(--muted)]">·</span> : null;
   if (c.kind !== "work") return null;
   const lateBad = !!c.late && !c.lateOk;
@@ -103,7 +104,7 @@ const SUMS: { key: string; label: string; tip: string; val: (r: BoardRow) => str
   { key: "ot", label: "연장", tip: "연장 인정 시간(승인 ∩ 실제)", val: (r) => (r.sum.ot ? `${h1(r.sum.ot)}h` : "—") },
   { key: "over", label: "미승인", tip: "승인 없이 늦게 남은 시간", val: (r) => (r.sum.over ? `${h1(r.sum.over)}h` : "—"), bad: (r) => r.sum.over > 0 },
   { key: "late", label: "지각/조퇴", tip: "늦게 온 날·일찍 간 날", val: (r) => (r.sum.late || r.sum.early ? `${r.sum.late}/${r.sum.early}` : "—"), bad: (r) => r.sum.late + r.sum.early > 0 },
-  { key: "miss", label: "결근/빠짐", tip: "결근 신고한 날·출퇴근 기록 빠진 날", val: (r) => (r.sum.absent || r.sum.miss ? `${r.sum.absent}/${r.sum.miss}` : "—"), bad: (r) => r.sum.absent + r.sum.miss > 0 },
+  { key: "miss", label: "결근/빠짐", tip: "결근(신고한 날 + 근태 신청 없이 빠진 날)·출퇴근 기록 빠짐(퇴근 안 찍음·결재 중)", val: (r) => (r.sum.absent || r.sum.miss ? `${r.sum.absent}/${r.sum.miss}` : "—"), bad: (r) => r.sum.absent + r.sum.miss > 0 },
   { key: "leave", label: "연차", tip: "쓴 연차(반차 0.5)", val: (r) => (r.sum.leaveDays ? `${r.sum.leaveDays}일` : "—") },
   { key: "fix", label: "정정", tip: "출퇴근 정정 결재 중", val: (r) => (r.sum.fixPending ? `${r.sum.fixPending}건` : "—"), bad: (r) => r.sum.fixPending > 0 },
 ];
@@ -389,7 +390,7 @@ function Legend() {
       {item(sq("bg-[var(--accent-soft)] text-[var(--accent)]", "연"), "연차·병·경조")}
       {item(sq("text-[var(--accent)]", "반"), "반차")}
       {item(sq("bg-[var(--danger-soft)] text-[var(--danger)]", "결"), "결근")}
-      {item(sq("bg-[var(--warn-soft)] text-[var(--warn)]", "?"), "기록 빠짐")}
+      {item(sq("bg-[var(--warn-soft)] text-[var(--warn)]", "?"), "기록 빠짐(결재 중 등)")}
       {item(sq("text-[var(--muted)]", "정"), "정정")}
       {item(sq("text-[var(--warn)]", "8:42"), "지각·조퇴(신고 안 함)")}
       {item(sq("text-[var(--accent)]", "19:30"), "연장 인정")}
@@ -585,7 +586,7 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
             <Empty>이 달 근태 신청이 없습니다.</Empty>
           )}
         </Card>
-        {orderer && <OrderCard users={people} today={today} defaultFrom={hmText(DEFAULT_SCHEDULE.end)} back={q()} />}
+        {orderer && <OrderCard users={people} today={today} defaultFrom={b.basis.hours.dinnerEnd || b.basis.hours.end || hmText(DEFAULT_SCHEDULE.end)} back={q()} />}
       </div>
     </>
   );

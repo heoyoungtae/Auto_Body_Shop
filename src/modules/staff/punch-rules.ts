@@ -87,14 +87,20 @@ export function recognizedMinutes(ot: { fromTime: string; toTime: string }, actu
 }
 
 /**
- * 근무로 세는 시작 시각: 영업일은 정해진 시작 시각 전에 와도 시작 시각부터 센다.
- * 그 전에 시작하는 승인된 연장이 있으면 그 시작부터
+ * 인정 근무 구간(대표 2026-12-18 "이른 출근·승인 없는 연장은 급여·작업 시간에 넣지 않음"):
+ * 영업일 = 정해진 시작~끝, 승인된 연장이 있으면 그 시작·끝까지 넓힘. 쉬는 날 = 승인된 연장(휴일근로) 구간만.
+ * 그 안에서 실제 출근~퇴근과 겹친 구간. 없으면 null
  */
-export function workFrom(actual: Span, start: number, businessDay: boolean, otStarts: number[] = []) {
-  if (!businessDay) return actual.from;
-  const from = Math.max(actual.from, Math.min(start, ...otStarts));
-  return Math.min(from, actual.to);
+export function recognizedSpan(actual: Span, sch: { start: number; end: number }, businessDay: boolean, approved: Span[] = []): Span | null {
+  const ok = approved.filter((x) => x.to > x.from);
+  if (!businessDay && !ok.length) return null;
+  const lo = businessDay ? Math.min(sch.start, ...ok.map((x) => x.from)) : Math.min(...ok.map((x) => x.from));
+  const hi = businessDay ? Math.max(sch.end, ...ok.map((x) => x.to)) : Math.max(...ok.map((x) => x.to));
+  const from = Math.max(actual.from, lo);
+  const to = Math.min(actual.to, hi);
+  return to > from ? { from, to } : null;
 }
+
 
 /**
  * 승인 없이 더 일한 분: 영업일은 정해진 퇴근 시각 뒤, 쉬는 날은 출근부터 전부.

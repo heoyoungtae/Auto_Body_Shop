@@ -14,7 +14,7 @@ import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import type { ContractTerms } from "./contract-rules";
 import { LEAVE_KINDS, type LeaveKind } from "./leave-rules";
 import { actualDays, breaksForTerms, docsOn, scheduleFor } from "./punch";
-import { hm, hmText, lateEarly, overlap, recognizedMinutes, seoulHM, unapprovedMinutes, workFrom, type Span } from "./punch-rules";
+import { hm, hmText, lateEarly, overlap, recognizedMinutes, seoulHM, unapprovedMinutes, recognizedSpan, type Span } from "./punch-rules";
 
 type Actor = { id: string; roles: readonly Role[] };
 
@@ -24,6 +24,8 @@ export type BoardCell = {
   kind: "work" | "leave" | "miss" | "rest" | "wait" | "future" | "none" | "pre";
   inText?: string;
   outText?: string;
+  /** 근태 신청 없이 빠진 날 = 결근(대표 2026-12-18). kind miss 와 같이 쓴다 */
+  noshow?: boolean;
   /** 퇴근 전(근무 중, 또는 지난날인데 퇴근 기록 없음) */
   open?: boolean;
   /** 확정된 출퇴근 정정 값으로 셈 */
@@ -59,7 +61,7 @@ const HALF: LeaveKind[] = ["half_am", "half_pm"];
 const SHORT: Partial<Record<LeaveKind, string>> = { annual: "연", sick: "병", family: "경", absent: "결", half_am: "반", half_pm: "반" };
 export const leaveShort = (k?: LeaveKind) => (k ? (SHORT[k] ?? "") : "");
 
-/** 근무 분: 시작(영업일은 정해진 시작 시각부터)~퇴근에서 그 안에 든 휴게(근로계약서 점심, 없으면 설정 점심 + 설정 오전·오후·저녁 휴게)를 뺀다 */
+/** 근무 분: 인정 구간(recognizedSpan)에서 그 안에 든 휴게(근로계약서 점심, 없으면 설정 점심 + 설정 오전·오후·저녁 휴게)를 뺀다 */
 export const boardWorked = (span: Span, brks: Span[]) => Math.max(0, span.to - span.from - brks.reduce((t, b) => t + overlap(span, b), 0));
 
 /** 최대 며칠까지 한 표로 보나(기간 보기) */
@@ -142,7 +144,12 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
         if (!day.open) return { kind: "rest" };
         const first = firstOf.get(u.id);
         if (!first || day.iso < first) return { kind: "pre" };
-        if (day.iso === today) return half ? { kind: "wait", ...leaveOf(half) } : { kind: day.iso === today && nowMin < sch.end ? "wait" : "miss", fixPending };
+        if (day.iso === today && (half || nowMin < sch.end)) return half ? { kind: "wait", ...leaveOf(half) } : { kind: "wait" };
+        // 근태 신청 없이 빠진 날 = 결근(대표 2026-12-18). 그날 근태 문서(결재 중 포함)·정정 결재 중이면 결근으로 세지 않음
+        if (!fixPending && !on.length) {
+          sum.absent++;
+          return { kind: "miss", noshow: true };
+        }
         sum.miss++;
         return { kind: "miss", fixPending };
       }
@@ -154,7 +161,10 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
       const un = unapprovedMinutes(span, sch.end, day.open, ots.map((r) => ({ from: hm(r.data.fromTime)!, to: hm(r.data.toTime)! })));
       const le = span && day.open ? lateEarly(span, sch.start, sch.end) : { late: 0, early: 0 };
       // 영업일은 시작 시각 전에 와도 시작 시각부터 센다(그 전 승인 연장이 있으면 그 시작부터)
-      const work = a.span ? boardWorked({ from: workFrom(a.span, sch.start, day.open, okOts.map((r) => hm(r.data.fromTime)).filter((x): x is number => x != null)), to: a.span.to }, brks) : 0;
+      // 인정 근무(대표 2026-12-18): 정해진 시작~끝(승인 연장까지), 이른 출근·승인 없는 연장·신청 없는 휴일 근무는 넣지 않음. 휴게 뺌
+      const okSpans = okOts.map((r) => ({ from: hm(r.data.fromTime) ?? 0, to: hm(r.data.toTime) ?? 0 }));
+      const rs = a.span ? recognizedSpan(a.span, sch, day.open, okSpans) : null;
+      const work = rs ? boardWorked(rs, brks) : 0;
       const cell: BoardCell = {
         kind: "work",
         inText: span ? hmText(span.from) : undefined,

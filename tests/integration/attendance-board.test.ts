@@ -4,9 +4,10 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { notification, staffProfile, workDay } from "@/db/schema";
 import { managerEditDay } from "@/modules/staff/attendance";
+import { act } from "@/modules/approval/service";
 import { attendanceBoard, boardWorked } from "@/modules/staff/attendance-board";
 import { actualDays, workerDays } from "@/modules/staff/punch";
-import { recognizedMinutes, workFrom } from "@/modules/staff/punch-rules";
+import { recognizedMinutes, recognizedSpan } from "@/modules/staff/punch-rules";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -27,9 +28,13 @@ describe("근태 표", () => {
     expect(boardWorked({ from: 540, to: 1080 }, [{ from: 720, to: 780 }])).toBe(480);
     // 연장도 승인 구간 안의 휴게(저녁 18:00~18:30)를 뺀다: 18~20시 승인, 20시 퇴근 → 1시간 30분
     expect(recognizedMinutes({ fromTime: "18:00", toTime: "20:00" }, { from: 540, to: 1200 }, [{ from: 1080, to: 1110 }])).toBe(90);
-    expect(workFrom({ from: 530, to: 1080 }, 540, true)).toBe(540);
-    expect(workFrom({ from: 480, to: 1080 }, 540, true, [480])).toBe(480); // 08시 시작 연장 승인
-    expect(workFrom({ from: 480, to: 900 }, 540, false)).toBe(480); // 쉬는 날은 온 때부터
+    const S = { start: 540, end: 1080 };
+    expect(recognizedSpan({ from: 530, to: 1080 }, S, true)).toEqual({ from: 540, to: 1080 }); // 이른 출근 뺌
+    expect(recognizedSpan({ from: 480, to: 1080 }, S, true, [{ from: 480, to: 540 }])).toEqual({ from: 480, to: 1080 }); // 08시 시작 연장 승인
+    expect(recognizedSpan({ from: 540, to: 1230 }, S, true)).toEqual({ from: 540, to: 1080 }); // 승인 없이 20:30까지 → 18:00까지만
+    expect(recognizedSpan({ from: 540, to: 1230 }, S, true, [{ from: 1110, to: 1200 }])).toEqual({ from: 540, to: 1200 }); // 18:30~20:00 승인
+    expect(recognizedSpan({ from: 480, to: 900 }, S, false)).toBeNull(); // 쉬는 날 신청 없이 일함
+    expect(recognizedSpan({ from: 480, to: 900 }, S, false, [{ from: 540, to: 780 }])).toEqual({ from: 540, to: 780 });
     await db.insert(workDay).values([
       { userId: ids.tech1, day: "2026-11-16", inAt: at("2026-11-16", "09:20"), outAt: at("2026-11-16", "18:00") },
       { userId: ids.tech1, day: "2026-11-18", inAt: at("2026-11-18", "08:50"), outAt: at("2026-11-18", "18:10") },
@@ -38,7 +43,8 @@ describe("근태 표", () => {
     const r = b.rows.find((x) => x.id === ids.tech1)!;
     const c16 = r.cells[15];
     expect(c16).toMatchObject({ kind: "work", inText: "09:20", late: 20, lateOk: false });
-    expect(r.cells[16].kind).toBe("miss"); // 17일(화) 기록 없음
+    expect(r.cells[16]).toMatchObject({ kind: "miss", noshow: true }); // 17일(화) 근태 신청 없이 기록 없음 = 결근
+    expect(r.sum.absent).toBe(2); // 17·19일
     expect(r.cells[13].kind).toBe("rest"); // 14일(토)
     expect(r.sum.days).toBe(2);
     // 일찍 와도 09:00부터, 점심 12~13시·저녁 18:00~18:30 중 있던 10분을 뺀다(대표 2026-12-18): 09:00~18:10 − 70분
@@ -54,8 +60,17 @@ describe("근태 표", () => {
   it("관리자 고치기: 원래 기록은 그대로, 정정 문서가 바로 승인되어 표·계산에 들어가고 직원에게 알림", async () => {
     await db.insert(workDay).values({ userId: ids.tech1, day: "2026-11-18", inAt: at("2026-11-18", "08:50"), outAt: at("2026-11-18", "18:10") });
     await expect(managerEditDay(db, tech(), { userId: ids.tech1, day: "2026-11-18", leaveKind: "punch_fix", fromTime: "08:30", toTime: "18:00", reason: "x" }, NOW)).rejects.toThrow(/공장장·대표/);
+    // 이미 찍힌 시각을 공장장이 바꾸면 대표 승인(대표 2026-12-18)
     const r = await managerEditDay(db, pm(), { userId: ids.tech1, day: "2026-11-18", leaveKind: "punch_fix", fromTime: "08:30", toTime: "19:00", reason: "현장 확인" }, NOW);
-    expect(r.done).toBe(true);
+    expect(r).toMatchObject({ done: false, needOwner: true });
+    await expect(act(db, r.doc.id, ids.manager, "approve", null, NOW)).rejects.toThrow();
+    const ok = await act(db, r.doc.id, ids.owner, "approve", null, NOW);
+    expect(ok.status).toBe("confirmed");
+    // 안 찍힌 것(퇴근 없음·출퇴근 모두 없음)은 공장장이 바로 넣는다
+    await db.insert(workDay).values({ userId: ids.tech1, day: "2026-11-19", inAt: at("2026-11-19", "08:55") });
+    expect((await managerEditDay(db, pm(), { userId: ids.tech1, day: "2026-11-19", leaveKind: "punch_fix", fromTime: "08:55", toTime: "18:00", reason: "퇴근 못 찍음" }, NOW)).done).toBe(true);
+    expect((await managerEditDay(db, pm(), { userId: ids.tech1, day: "2026-11-16", leaveKind: "punch_fix", fromTime: "09:00", toTime: "18:00", reason: "둘 다 못 찍음" }, NOW)).done).toBe(true);
+    expect((await managerEditDay(db, pm(), { userId: ids.tech1, day: "2026-11-19", leaveKind: "punch_fix", fromTime: "08:55", toTime: "18:30", reason: "다시" }, NOW)).needOwner).toBe(true); // 넣은 값 바꾸기
     const a = (await actualDays(db, "2026-11-18", "2026-11-18", [ids.tech1])).get(`${ids.tech1}|2026-11-18`)!;
     expect(a).toMatchObject({ fixed: true, span: { from: 510, to: 1140 } });
     const [row] = await db.select().from(workDay).where(eq(workDay.userId, ids.tech1));
