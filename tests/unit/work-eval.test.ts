@@ -18,6 +18,11 @@ describe("작업 효율 평가", () => {
     expect([...f.values()]).toEqual(["출고 때 저절로 완료", "시작 기록 없음", "1분 미만", "10시간 넘음", "몰아 누르기", "몰아 누르기", "몰아 누르기", "몰아 누르기"]);
   });
 
+  it("관제만 칸(대표 2026-12-18): 실제 작업이 아니라 평가에서 뺌", () => {
+    const t = { ...task("김", 30), rscOnly: true };
+    expect(flagTasks([t], EVAL_DEFAULTS).get(t.id)).toBe("관제만 칸(실제 작업 아님)");
+  });
+
   it("빠른 사람이 속도 점수가 높고, 다시 한 작업이 있으면 품질이 깎이며, 적으면 자료 부족", () => {
     const o = { ...EVAL_DEFAULTS, minTasks: 10 };
     const fast = Array.from({ length: 12 }, () => task("김빠름", 20));

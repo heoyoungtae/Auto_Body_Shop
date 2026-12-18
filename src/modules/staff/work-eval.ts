@@ -8,6 +8,7 @@ import type { Db } from "@/db/client";
 import { appConfig, repairOrder, rscLog, vehicle } from "@/db/schema";
 import { bodyOf } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
+import { rscOnlyTaskIds } from "@/modules/repair/parts-task-store";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -105,7 +106,7 @@ export async function resetEvalOpts(db: Db, actor: { id: string; roles: Role[] }
 
 type Log = typeof rscLog.$inferSelect;
 /** 관제 작업 하나(시작·완료 이음) */
-export type EvTask = { id: number; vehicle: number; plate: string; roId: string | null; part: number | null; partName: string; task: string; start: Date | null; end: Date; worker: string | null; auto: boolean; /** 차형(body-map BODY_TYPES 키), 수리 건 차량에서 */ body?: string | null };
+export type EvTask = { id: number; vehicle: number; plate: string; roId: string | null; part: number | null; partName: string; task: string; start: Date | null; end: Date; worker: string | null; auto: boolean; /** 우리 칸에서 관제만(실제 작업 아님) */ rscOnly?: boolean; /** 차형(body-map BODY_TYPES 키), 수리 건 차량에서 */ body?: string | null };
 export type Excl = { task: EvTask; why: string };
 
 export function joinTasks(logs: Log[]): EvTask[] {
@@ -136,6 +137,7 @@ export function flagTasks(tasks: EvTask[], o: EvalOpts): Map<number, string> {
   const why = new Map<number, string>();
   for (const t of tasks) {
     if (t.auto) why.set(t.id, "출고 때 저절로 완료");
+    else if (t.rscOnly) why.set(t.id, "관제만 칸(실제 작업 아님)");
     else if (!t.worker) why.set(t.id, "작업자 없음");
     else if (!t.start) why.set(t.id, "시작 기록 없음");
     else {
@@ -146,7 +148,7 @@ export function flagTasks(tasks: EvTask[], o: EvalOpts): Map<number, string> {
   }
   // 몰아 누르기: 같은 사람이 batchSeconds 안에 batchCount 건 넘게 완료
   const byW = new Map<string, EvTask[]>();
-  for (const t of tasks) if (t.worker && !t.auto) byW.set(t.worker, [...(byW.get(t.worker) ?? []), t]);
+  for (const t of tasks) if (t.worker && !t.auto && !t.rscOnly) byW.set(t.worker, [...(byW.get(t.worker) ?? []), t]);
   for (const ts of byW.values()) {
     const s = [...ts].sort((a, b) => a.end.getTime() - b.end.getTime());
     for (let i = 0; i < s.length; i++) {
@@ -228,9 +230,9 @@ export function evaluate(periodTasks: EvTask[], baseTasks: EvTask[], o: EvalOpts
   const base = baselines(baseValid, o);
   const flags = flagTasks(periodTasks, o);
   const redo = redoOf(baseTasks);
-  const workers = [...new Set(periodTasks.filter((t) => t.worker && !t.auto).map((t) => t.worker!))];
+  const workers = [...new Set(periodTasks.filter((t) => t.worker && !t.auto && !t.rscOnly).map((t) => t.worker!))];
   const raw = workers.map((w) => {
-    const mine = periodTasks.filter((t) => t.worker === w && !t.auto);
+    const mine = periodTasks.filter((t) => t.worker === w && !t.auto && !t.rscOnly);
     const valid = mine.filter((t) => !flags.has(t.id));
     const ratios: number[] = [];
     let volume = 0;
@@ -286,6 +288,8 @@ export async function evaluatePeriod(db: Db, start: Date, end: Date, o?: EvalOpt
   const vs = (await db.selectDistinct({ v: rscLog.rscVehicleId }).from(rscLog).where(and(eq(rscLog.kind, "task"), gte(rscLog.at, from), lte(rscLog.at, end)))).map((x) => x.v);
   const logs = vs.length ? await db.select().from(rscLog).where(and(eq(rscLog.kind, "task"), inArray(rscLog.rscVehicleId, vs))) : [];
   const all = joinTasks(logs);
+  const only = await rscOnlyTaskIds(db, all.map((t) => t.id));
+  for (const t of all) if (only.has(t.id)) t.rscOnly = true;
   // 차형: 관제 차에 이어진 수리 건의 차량(차량정보 차형, 비면 모델 이름으로 짐작)
   if (opts.byBody) {
     const roIds = [...new Set(all.map((t) => t.roId).filter((x): x is string => !!x))];
