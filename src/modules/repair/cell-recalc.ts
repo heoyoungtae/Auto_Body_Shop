@@ -19,7 +19,7 @@ import { attendanceRaw, sharedMinutes } from "./work-rules";
 
 export const RECALC_KEY = "work.minutes_recalc";
 /** 처음 한 번 돌 때의 표시. 재는 방법이 바뀌어 지난 칸을 다시 재야 하면 올린다 */
-const RECALC_VER = "v2"; // v2: 업체 견적 칸 표준 시간 채운 뒤(겹친 칸 나누는 비율이 표준 시간)
+const RECALC_VER = "v3"; // v2: 업체 견적 칸 표준 시간 채운 뒤(겹친 칸 나누는 비율이 표준 시간), v3: 영업일은 업무 시작 시각부터(대표 2026-12-18)
 
 type Row = { id: string; process: string; startedAt: Date | null; endedAt: Date | null; startedBy: string | null; assignee: string | null; stdMinutes: number; actualMinutes: number | null; stat: string | null; rscAuto: boolean; estimated: boolean };
 export type RecalcState = { ver?: string; at?: string; n?: number; backup?: Record<string, number | null>; revertedAt?: string | null };
@@ -144,4 +144,16 @@ export async function revertRecalc(db: Db, actor: { id: string; roles: Role[] },
   await saveState(db, { ...s, backup: {}, revertedAt: now.toISOString() }, now);
   await writeAudit(db, { actorId, action: "work.minutes_recalc_revert", entityType: "work_order", entityId: null, before: { cells: ids.length }, after: {} });
   return ids.length;
+}
+
+/**
+ * 한 작업자의 그날(서울) 걸친 끝난 칸을 다시 잰다 — 근태(출퇴근 정정·연장)가 확정될 때(대표 2026-12-18 "작업시간 계산은 모두 이것과 연동")
+ */
+export async function recalcDay(db: Db, who: string, day: string, now = new Date()) {
+  const lo = new Date(`${day}T00:00:00+09:00`).getTime();
+  const hi = new Date(`${addDays(day, 2)}T00:00:00+09:00`).getTime(); // 자정 넘긴 근무까지
+  const ids = (await db.select(cols).from(workStep).where(and(isNotNull(workStep.endedAt), ne(workStep.process, "parts"))))
+    .filter((r) => measured(r) && workerOf(r) === who && r.startedAt!.getTime() < hi && r.endedAt!.getTime() > lo)
+    .map((r) => r.id);
+  return recalcSteps(db, ids, now);
 }

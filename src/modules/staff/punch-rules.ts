@@ -76,11 +76,24 @@ export type Span = { from: number; to: number };
 export const overlap = (a: Span, b: Span) => Math.max(0, Math.min(a.to, b.to) - Math.max(a.from, b.from));
 
 /** 승인된 연장 구간과 실제 근무(출근~퇴근)가 겹치는 분. 기록이 없으면 0 */
-export function recognizedMinutes(ot: { fromTime: string; toTime: string }, actual: Span | null) {
+export function recognizedMinutes(ot: { fromTime: string; toTime: string }, actual: Span | null, brks: Span[] = []) {
   const s = hm(ot.fromTime);
   const e = hm(ot.toTime);
   if (!actual || s == null || e == null || e <= s) return 0;
-  return overlap({ from: s, to: e }, actual);
+  const span = { from: Math.max(s, actual.from), to: Math.min(e, actual.to) };
+  if (span.to <= span.from) return 0;
+  // 승인 구간 안에 든 휴게(저녁 식사 등)는 뺀다
+  return Math.max(0, span.to - span.from - brks.reduce((t, b) => t + overlap(span, b), 0));
+}
+
+/**
+ * 근무로 세는 시작 시각: 영업일은 정해진 시작 시각 전에 와도 시작 시각부터 센다.
+ * 그 전에 시작하는 승인된 연장이 있으면 그 시작부터
+ */
+export function workFrom(actual: Span, start: number, businessDay: boolean, otStarts: number[] = []) {
+  if (!businessDay) return actual.from;
+  const from = Math.max(actual.from, Math.min(start, ...otStarts));
+  return Math.min(from, actual.to);
 }
 
 /**

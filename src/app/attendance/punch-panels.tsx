@@ -7,7 +7,7 @@ import type { DayStatus } from "@/modules/staff/punch";
 import { durText } from "@/modules/staff/punch-rules";
 import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 import { AssistForm } from "../_assist";
-import { CheckGroup, DateField, SelectField, TextAreaField } from "../_input";
+import { CheckGroup, DateField, InlineDate, InlineSelect, InlineText, SelectField, TextAreaField } from "../_input";
 import { SubmitButton } from "../_submit";
 import { Badge, buttonClass, Card, Empty } from "../_ui";
 import { answerOrderAction, orderOvertimeAction, punchCloseAction, punchInAction, punchOutAction, requestLeaveAction, savePunchConfigAction } from "./actions";
@@ -32,25 +32,22 @@ export function TodayCard({ st, isToday, journalClosed, punchClose = false }: { 
   const title = isToday ? "오늘 출퇴근" : `${st.day} 출퇴근`;
   return (
     <Card title={title} help={{ kind: "panel", id: "punch.today" }}>
-      <div className="@container">
-        <div id="today" className="grid grid-cols-2 gap-2 text-center @lg:grid-cols-4">
-          {[
-            ["정해진 시간", `${st.schedule.start}~${st.schedule.end}`],
-            ["출근", st.inText ?? "—"],
-            ["퇴근", st.outText ?? (st.open ? "근무 중" : "—")],
-            ["인정 연장", st.recognized ? durText(st.recognized) : "—"],
-          ].map(([l, v]) => (
-            <div key={l} className="rounded-md border border-[var(--line)] p-2">
-              <div className="text-xs text-[var(--muted)]">{l}</div>
-              <div className="text-lg font-semibold tabular-nums">{v}</div>
-            </div>
-          ))}
-        </div>
+      {/* 숫자 한 줄 띠(대표 2026-12-18 "화면 정리정돈"). 시간 출처 등 설명은 ? 도움말 */}
+      <div id="today" className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+        {[
+          ["정해진", `${st.schedule.start}~${st.schedule.end}`],
+          ["출근", st.inText ?? "—"],
+          ["퇴근", st.outText ?? (st.open ? "근무 중" : "—")],
+          ["인정 연장", st.recognized ? durText(st.recognized) : "—"],
+        ].map(([l, v]) => (
+          <span key={l} className="whitespace-nowrap">
+            <span className="text-[var(--muted)]">{l}</span> <b className="text-base tabular-nums">{v}</b>
+          </span>
+        ))}
+        {!st.business && <Badge>쉬는 날</Badge>}
+        {st.off && <Badge tone="accent">종일 휴가</Badge>}
+        {st.fixed && <Badge>정정 값</Badge>}
       </div>
-      <p className="mt-2 text-xs text-[var(--muted)]">
-        {st.business ? "영업일" : "쉬는 날"} · 시간은 {st.schedule.fromContract ? "근로계약서" : "취업규칙 기본(계약서 없음)"}에서 불러옴{st.fixed ? " · 확정된 출퇴근 정정 값" : ""}
-        {st.off ? " · 종일 휴가" : ""}
-      </p>
 
       {isToday && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -177,7 +174,6 @@ export function FixCard({ missing, pick }: { missing: { day: string; kind: "none
                   <SelectField help="punch.fixIn" name="fromTime" required defaultValue={from} options={withValue(from)} />
                   <SelectField help="punch.fixOut" name="toTime" required defaultValue={to} options={withValue(to)} />
                 </div>
-                <p className="text-xs text-[var(--muted)]">{m.inText ? "출근은 버튼 기록, " : ""}퇴근은 그날 앱에서 마지막으로 기록한 시각에서 불러왔습니다. 실제와 다르면 고치세요.</p>
                 <TextAreaField help="leave.reason" name="reason" required rows={1} defaultValue={m.kind === "noOut" ? "퇴근 버튼을 못 누름" : "출퇴근 버튼을 못 누름"} />
                 <SubmitButton>정정 신청</SubmitButton>
               </AssistForm>
@@ -238,17 +234,17 @@ export function TeamTodayCard({ rows, day }: { rows: { id: string; name: string;
   );
 }
 
-export function OrderCard({ users, today, defaultFrom }: { users: { id: string; name: string }[]; today: string; defaultFrom: string }) {
+/** 연장근무 지시: 칸마다 ? 없이 한 줄(대표 2026-12-18 "제목에만 ? 넣고 도움말 합치고 정리정돈"). 칸 설명은 제목 ? 하나에 모음 */
+export function OrderCard({ users, today, defaultFrom, back }: { users: { id: string; name: string }[]; today: string; defaultFrom: string; back?: string }) {
   return (
     <Card title="연장근무 지시" help={{ kind: "panel", id: "punch.order" }}>
-      <AssistForm id="ot-order" action={orderOvertimeAction} className="space-y-3">
-        <div className="grid gap-3 md:grid-cols-2">
-          <SelectField help="punch.orderUser" name="userId" required placeholder="고르기" options={users.map((u) => ({ value: u.id, label: u.name }))} />
-          <DateField help="leave.date" name="fromDate" required defaultValue={today} quick={["today", "tomorrow"]} />
-          <SelectField help="leave.fromTime" name="fromTime" required defaultValue={defaultFrom} options={TIME_OPTIONS} />
-          <SelectField help="leave.toTime" name="toTime" required placeholder="고르기" options={TIME_OPTIONS} />
-        </div>
-        <TextAreaField help="leave.reason" name="reason" required rows={1} />
+      <AssistForm id="ot-order" action={orderOvertimeAction} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {back && <input type="hidden" name="back" value={back} />}
+        <InlineSelect help="punch.orderUser" label="직원" name="userId" required placeholder="고르기" options={users.map((u) => ({ value: u.id, label: u.name }))} />
+        <InlineDate help="leave.date" label="날짜" name="fromDate" required defaultValue={today} />
+        <InlineSelect help="leave.fromTime" label="시각" name="fromTime" required defaultValue={defaultFrom} options={TIME_OPTIONS} />
+        <InlineSelect help="leave.toTime" label="~" name="toTime" required placeholder="끝" options={TIME_OPTIONS} />
+        <InlineText help="leave.reason" label="사유" name="reason" required grow placeholder="예: 차량 납기 맞추기" />
         <SubmitButton>지시 보내기</SubmitButton>
       </AssistForm>
     </Card>

@@ -26,7 +26,8 @@ import { seoulDate } from "@/modules/platform/time";
 import { bankAccountIssue } from "@/modules/purchase/rules";
 import { LEAVE_FORM } from "./attendance";
 import { isBusinessDay } from "@/modules/platform/business-days";
-import { actualDays, DEFAULT_SCHEDULE } from "./punch";
+import { actualDays, breaksForTerms, DEFAULT_SCHEDULE } from "./punch";
+import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { hm, unapprovedMinutes } from "./punch-rules";
 import type { ContractTerms } from "./contract-rules";
 import {
@@ -234,6 +235,7 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
   const cal = await loadShopCalendar(db);
   const { done, pending } = await monthLeaves(db, ym);
   const actual = await actualDays(db, m.from, m.to);
+  const pt = await loadPartsTask(db);
   const last = await lastSlips(db, ym);
   const used = await taxfreeUsed(db, ym);
   const targets = await payrollTargets(db, ym);
@@ -250,6 +252,8 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
       ym,
       cal,
       (day) => actual.get(`${u.id}|${day}`)?.span,
+      // 연장 인정 시간에서 승인 구간 안의 휴게(저녁 식사 등)를 뺀다(근태 표와 같은 기준)
+      () => breaksForTerms(pt.hours, u.terms),
     );
     const end = hm(u.terms.workEnd) ?? DEFAULT_SCHEDULE.end;
     let unapproved = 0;

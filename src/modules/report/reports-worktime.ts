@@ -17,7 +17,7 @@ import { addDays, seoulDate } from "@/modules/platform/time";
 import { skillOf } from "@/modules/staff/people-basis";
 import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { currentLevels } from "@/modules/staff/service";
-import { actualDays } from "@/modules/staff/punch";
+import { workerDays } from "@/modules/staff/punch";
 import { type Builder, type Ctx, type RChart, type RTable, type Row, m, round1, tsRange } from "./kit";
 import {
   type Dim,
@@ -152,18 +152,26 @@ const hrefOf = (c: Ctx, b: string, g?: string) => {
 const H = (min: number) => round1(min / 60);
 
 /** 사람마다 기간 출근 시간(분, 휴게 뺌)·연장·출근 일수. 출퇴근 기록(정정 반영), 퇴근을 안 찍은 날은 업무 끝까지 */
+/**
+ * 사람마다 근무(분): 출퇴근 기록(정정 반영), 근태 표와 같은 기준(대표 2026-12-18) — 영업일은 정해진 시작 시각부터
+ * (그 전 승인 연장이 있으면 그 시각부터), 휴게(근로계약서 점심 우선, 설정 오전·오후·저녁) 뺌. 퇴근을 안 찍은 날은 업무 끝까지
+ */
 async function attendanceOf(c: Ctx, ctx: Shared, ids: string[], from: string, to: string) {
-  const days = ids.length ? await actualDays(c.db, from, to, ids) : new Map();
   const out = new Map<string, { att: number; over: number; days: number }>();
-  for (const d of days.values()) {
-    const f = d.span?.from ?? null;
-    const t = d.span?.to ?? (f != null ? Math.max(f, ctx.end) : null);
-    if (f == null || t == null || t <= f) continue;
-    const brk = ctx.brks.reduce((x, b) => x + ov(f, t, b.from, b.to), 0);
-    const att = t - f - brk;
-    const over = t - f - ov(f, t, ctx.start, ctx.end);
-    const o = out.get(d.userId) ?? { att: 0, over: 0, days: 0 };
-    out.set(d.userId, { att: o.att + att, over: o.over + over, days: o.days + 1 });
+  for (const uid of ids) {
+    for (const d of (await workerDays(c.db, uid, from, to)).values()) {
+      const f = d.from;
+      const t = d.to ?? Math.max(f, ctx.end);
+      if (t <= f) continue;
+      const brks = breaksOf(ctx.hours, d.brk);
+      const att = t - f - brks.reduce((x, b) => x + ov(f, t, b.from, b.to), 0);
+      // 업무 시간 밖(연장) 분: 업무 시간 밖에 든 휴게(저녁 등)는 뺀다
+      const inS = Math.max(f, ctx.start);
+      const inE = Math.min(t, ctx.end);
+      const over = Math.max(0, t - f - ov(f, t, ctx.start, ctx.end) - brks.reduce((x, b) => x + ov(f, t, b.from, b.to) - (inE > inS ? ov(inS, inE, b.from, b.to) : 0), 0));
+      const o = out.get(uid) ?? { att: 0, over: 0, days: 0 };
+      out.set(uid, { att: o.att + att, over: o.over + over, days: o.days + 1 });
+    }
   }
   return out;
 }

@@ -91,12 +91,14 @@ export async function punchCloseAction(form?: FormData) {
 export async function orderOvertimeAction(form: FormData) {
   const user = await requireUser();
   const s = (k: string) => String(form.get(k) ?? "").trim();
+  // 전 직원 근태(인사·급여)에서 지시한다(대표 2026-12-18 개인·회사 화면 나눔)
+  const back = s("back").startsWith("/staff/attendance") ? s("back") : "/staff/attendance";
   try {
     await orderOvertime(await getDb(), user, { userId: s("userId"), fromDate: s("fromDate"), fromTime: s("fromTime"), toTime: s("toTime"), reason: s("reason") });
   } catch (e) {
-    redirect(errorUrl("/attendance", userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl("/attendance", "연장근무를 지시했습니다. 직원이 동의하면 승인됩니다"));
+  redirect(noticeUrl(back, "연장근무를 지시했습니다. 직원이 동의하면 승인됩니다"));
 }
 
 export async function answerOrderAction(form: FormData) {

@@ -46,6 +46,8 @@ export const MENU: MenuGroup[] = [
       { label: "업무일지", href: "/journal" },
       { label: "결재", href: "/approvals" },
       { label: "알림", href: "/notifications" },
+      // 내 출퇴근은 내 업무, 전 직원 근태는 인사·급여(대표 2026-12-18 "개인 출퇴근/근태는 내 업무 메뉴로")
+      { label: "내 출퇴근·근태", href: "/attendance", std: "STD-11.4" },
       // 직원 누구나 보는 것이라 인사·급여에서 옮김(대표 결정 2026-11-23)
       { label: "내 임금명세서", href: "/payroll/me", std: "STD-11.5" },
     ],
@@ -378,7 +380,12 @@ export const MENU: MenuGroup[] = [
         std: "F-11-09",
       },
       { label: "취업규칙", href: "/rules", std: "STD-11" },
-      { label: "출퇴근·근태", href: "/attendance", std: "STD-11.4" },
+      {
+        label: "전 직원 근태",
+        perm: ["leave.team"],
+        href: "/staff/attendance",
+        std: "STD-11.4",
+      },
       { label: "교육 훈련", href: "/training", std: "STD-11.2" },
       { label: "사내 교재", href: "/training/manuals", std: "STD-11.2" },
       { label: "인사평가", href: "/reviews", std: "STD-11.6" },

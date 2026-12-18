@@ -141,7 +141,7 @@ export const people: Builder = async (c) => {
   const byKind = groupBy(a.lv, (l) => l.d.leaveKind);
   return {
     kpis: [
-      m("hours", "출퇴근 기록 근무 시간", "시간", hours(a), hours(b), { href: "/attendance", note: "출근~퇴근(휴게 포함)" }),
+      m("hours", "출퇴근 기록 근무 시간", "시간", hours(a), hours(b), { href: "/staff/attendance", note: "출근~퇴근(휴게 포함)" }),
       m("ot", "승인한 연장근무", "시간", ot(a), ot(b), { better: "down" }),
       m("leave", "휴가·근태 신청(승인)", "건", a.lv.filter((l) => l.d.leaveKind !== "overtime").length, b.lv.filter((l) => l.d.leaveKind !== "overtime").length),
       m("train", "교육 이수 시간", "시간", sum(a.tr, (t) => t.hours ?? t.t ?? 0), sum(b.tr, (t) => t.hours ?? t.t ?? 0), { better: "up", href: "/training" }),

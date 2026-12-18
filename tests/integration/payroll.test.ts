@@ -337,7 +337,7 @@ describe("급여대장 흐름", () => {
     expect(r.r.payDate).toBe("2026-12-10");
     expect(r.slips).toHaveLength(1);
     const s = r.slips[0];
-    expect(s.d.att.overtime).toBe(2);
+    expect(s.d.att.overtime).toBe(1.5); // 18~20시 승인 − 저녁 휴게 18:00~18:30(대표 2026-12-18)
     // 소득세는 간이세액표 방식으로 자동 계산
     expect(s.d.incomeTaxSource).toBe("auto");
     expect(s.d.incomeTax).toBeGreaterThan(0);

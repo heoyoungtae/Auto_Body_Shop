@@ -160,6 +160,8 @@ export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record
   // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
   if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds) || cur.panelBody !== next.panelBody || cur.useLearned !== next.useLearned || JSON.stringify(cur.parts) !== JSON.stringify(next.parts))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
+  // 업무 시간·휴게가 바뀌면 끝난 공정 칸 작업 시간을 새 기준으로 다시 잰다(대표 2026-12-18 "작업시간 계산은 모두 이것과 연동")
+  if (JSON.stringify(cur.hours) !== JSON.stringify(next.hours)) await import("./cell-recalc").then((m) => m.recalcAll(db, { id: actor.id, roles: [...actor.roles] }, now));
   // 칸 만드는 규칙이 바뀌면 진행 중인 테크베이 차의 시작 전 칸을 저절로 다시 맞춘다(대표 2026-12-14). 시작한 칸은 그대로
   const rulesOf = (c: PartsTaskCfg) => JSON.stringify([c.parts, c.tasks, c.panelBody, c.useLearned, c.small, c.bodyDetach, c.paintDetach, c.doorCatch, c.partNoPutty, c.puttyByRsc, c.useLearned ? c.learned : null, c.minSamples]);
   if (rulesOf(cur) !== rulesOf(next)) return realignCells(db, actor.id, now);
@@ -609,3 +611,12 @@ async function realignCells(db: Db, actorId: string | null, now: Date) {
   return { cars: cars.length, cells: n, removed };
 }
 
+
+/**
+ * 회사 근무 시간·휴게만 바꾼다(대표 2026-12-18, 전 직원 근태 화면 ✎). 값은 이 설정 하나(파츠×작업 '업무 시간')라
+ * 근태 표·연장·급여·작업시간 분석·공정 칸이 같이 따른다. 끝난 공정 칸은 저장할 때 새 기준으로 다시 잰다(recalcAll)
+ */
+export async function saveWorkHours(db: Db, actor: Actor, h: Pick<WorkHours, "start" | "end" | "breakStart" | "breakEnd" | "dinnerStart" | "dinnerEnd">, now = new Date()) {
+  const cur = await loadPartsTask(db);
+  await savePartsTask(db, actor, { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: { ...cur.hours, ...h } }, now);
+}
