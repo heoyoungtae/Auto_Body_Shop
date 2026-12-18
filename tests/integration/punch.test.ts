@@ -65,11 +65,11 @@ describe("출근·퇴근", () => {
     await requestLeave(db, tech(), { leaveKind: "late", fromDate: "2026-11-10", toDate: "", fromTime: "09:00", toTime: "09:12", reason: "차 막힘" }, at("10:00"));
     expect((await dayStatus(db, ids.tech1, "2026-11-10", at("10:00"))).late).toBe(0);
 
-    // 승인 18:00~19:00, 실제 퇴근 20:10 → 인정 60분, 승인 없음 70분(> 30분) → 공장장 알림, 사후 신청 칸
+    // 승인 18:00~19:00, 실제 퇴근 20:10 → 인정 30분(저녁 휴게 18:00~18:30 뺌), 승인 없음 70분(> 30분) → 공장장 알림, 사후 신청 칸
     const ot = await requestLeave(db, tech(), { leaveKind: "overtime", fromDate: "2026-11-10", toDate: "", fromTime: "18:00", toTime: "19:00", reason: "출고" }, at("11:00"));
     await act(db, ot.id, ids.manager, "approve", null, at("11:10"));
     const out = await punchOut(db, tech(), SHOP, at("20:10"));
-    expect(out).toMatchObject({ outText: "20:10", recognized: 60, unapproved: 70, overstay: true, afterFrom: "19:00", afterTo: "20:10" });
+    expect(out).toMatchObject({ outText: "20:10", recognized: 30, unapproved: 70, overstay: true, afterFrom: "19:00", afterTo: "20:10" });
     const notes = await db.select().from(notification).where(eq(notification.userId, ids.manager));
     expect(notes.some((n) => n.title.includes("승인 없이 늦게 남음"))).toBe(true);
     await expect(punchOut(db, tech(), SHOP, at("20:20"))).rejects.toThrow(/이미/);
@@ -79,7 +79,7 @@ describe("출근·퇴근", () => {
     expect(after.title).toContain("사후");
     expect((await dayStatus(db, ids.tech1, "2026-11-10", at("20:20"))).overstay).toBe(false); // 결재 중이면 묻지 않음
     await act(db, after.id, ids.manager, "approve", null, at("20:30"));
-    expect((await dayStatus(db, ids.tech1, "2026-11-10", at("20:40"))).recognized).toBe(130);
+    expect((await dayStatus(db, ids.tech1, "2026-11-10", at("20:40"))).recognized).toBe(100); // 30분 + 70분(저녁 휴게는 한 번만 뺌)
   });
 
   it("쉬는 날 출근은 휴일근로 승인이 없으면 표시하고, 빠진 날은 앱 기록 시각으로 정정을 권한다", async () => {

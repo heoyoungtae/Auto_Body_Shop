@@ -18,6 +18,7 @@ import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { loadPolicy } from "@/modules/platform/policy";
 import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
+import { remeasureCells } from "@/modules/repair/cell-minutes";
 import { RscError, RscLoginBlocked, RscShapeError, type RscDetail } from "./rsc";
 import { basisMode, fillOnly, fixPlan, pickRscCar, planFollow, type FixAct, type FollowStep } from "./rsc-follow-rules";
 import { cellKey, planFollowParts, RSC_TASK_KEY, rscNameOfProc, rscProc, rscPuttySkip, withMoved } from "@/modules/repair/parts-task";
@@ -136,6 +137,7 @@ async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (
   const fs: FollowStep[] = steps.map((s) => ({ id: s.id, process: s.process, seq: s.seq, stdMinutes: s.stdMinutes, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee }));
   const ups = planFollow(fs, d, o.map);
   const changed: { step: string; rsc: string[]; worker: string | null; end: boolean; before: Record<string, unknown>; after: Record<string, unknown> }[] = [];
+  const remeasure: string[] = [];
   for (const u of ups) {
     const s = steps.find((x) => x.id === u.id)!;
     const uid = userOf(u.worker);
@@ -146,7 +148,10 @@ async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (
       if (!same(s.endedAt, u.end)) set.endedAt = u.end;
       if (uid && s.assignee !== uid) set.assignee = uid;
       if (uid && s.endedBy !== uid) set.endedBy = uid;
-      if (s.actualMinutes !== (u.minutes ?? 0)) set.actualMinutes = u.minutes ?? 0;
+      // 작업자를 알면 그 사람 출퇴근·휴게 기준으로 다시 잰다(대표 2026-12-18), 모르면 관제 시각 그대로
+      if (uid) {
+        if (set.startedAt || set.endedAt || set.assignee || s.actualMinutes == null) remeasure.push(s.id);
+      } else if (s.actualMinutes !== (u.minutes ?? 0)) set.actualMinutes = u.minutes ?? 0;
       if (Object.keys(set).length && !(s.note ?? "").includes(RSC_NOTE)) set.note = [s.note, `${RSC_NOTE}${u.worker ? ` · 관제 작업자 ${u.worker}` : ""}`].filter(Boolean).join(" / ");
     } else {
       if (!s.startedAt && u.start) {
@@ -162,6 +167,7 @@ async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (
     await db.update(workStep).set(set).where(eq(workStep.id, s.id));
     changed.push({ step: s.process, rsc: u.rscTasks, worker: u.worker, end: !!u.end, before, after: Object.fromEntries(Object.entries(set).filter(([k]) => k !== "appRecord")) });
   }
+  await remeasureCells(db, remeasure);
   if (!changed.length) return 0;
   if (car.status === "planned") await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, car.woId));
   await writeAudit(db, { actorId: null, action: "work.rsc", entityType: "work_order", entityId: car.docNo, before: Object.fromEntries(changed.map((c) => [c.step, c.before])), after: { rscVehicle: d.id, backfill: car.status === "done", steps: changed.map((c) => ({ step: c.step, rsc: c.rsc, worker: c.worker, end: c.end, ...c.after })) } });
@@ -205,6 +211,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   // 번호 사슬(대표 2026-12-06): 상품화 ↔ 관제 요청 항목 짝(처음 한 번 글로), 짝지은 칸에 관제 작업 번호 저장
   const byItem = await pairRscItems(db, car.roId, d);
   const changed: Record<string, unknown>[] = [];
+  const remeasure: string[] = [];
   // 앱만 칸이 관제 작업과 이어지면 앱만 표시를 푼다(그때부터 관제로 보냄)
   for (const l of links) {
     const was = steps.find((x) => x.id === l.cellId);
@@ -281,6 +288,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
       if (u.auto && o.skipAuto) continue;
       const fset: Partial<typeof workStep.$inferInsert> = fillOnly(s, u, uid);
       if (fset.endedAt && u.auto) fset.rscAuto = true;
+      if (fset.endedAt && !u.auto) remeasure.push(s.id);
       if (!Object.keys(fset).length) continue;
       before[s.id] = Object.fromEntries(Object.keys(fset).map((k) => [k, (s as Record<string, unknown>)[k] ?? null]));
       if (!(s.note ?? "").includes(RSC_NOTE)) fset.note = [s.note, `${RSC_NOTE} · 상품화 먼저 완료, 빈 칸만 관제 값${u.worker ? ` · 관제 작업자 ${u.worker}` : ""}`].filter(Boolean).join(" / ");
@@ -296,7 +304,9 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
       if (uid && s.assignee !== uid) set.assignee = uid;
       if (uid && s.endedBy !== uid) set.endedBy = uid;
       if (u.auto && !s.rscAuto) set.rscAuto = true;
-      if (s.actualMinutes !== (u.minutes ?? 0)) set.actualMinutes = u.minutes ?? 0;
+      if (uid) {
+        if (set.startedAt || set.endedAt || set.assignee || s.actualMinutes == null) remeasure.push(s.id);
+      } else if (s.actualMinutes !== (u.minutes ?? 0)) set.actualMinutes = u.minutes ?? 0;
       const tag = u.auto ? `${RSC_NOTE} · 관제가 출고 때 저절로 완료(작업자 미상)` : `${RSC_NOTE}${u.worker ? ` · 관제 작업자 ${u.worker}` : ""}`;
       if (Object.keys(set).length && !(s.note ?? "").includes(RSC_NOTE)) set.note = [s.note, tag].filter(Boolean).join(" / ");
     } else if (u.reset) {
@@ -330,6 +340,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   for (const f of await fillEmptyCells(db, car.woId, car.roId, d, byItem)) changed.push({ lines: f.id, n: f.lineIds.length });
   // 통계·평가 구분(진행만·공통·관제만, 대표 2026-12-07). 구분만 바뀐 것은 기록하지 않는다
   await refreshCellStats(db, car.woId);
+  await remeasureCells(db, remeasure);
   if (!changed.length) return 0;
   if (car.status === "planned") await db.update(workOrder).set({ status: "working", updatedAt: now }).where(eq(workOrder.id, car.woId));
   await writeAudit(db, { actorId: null, action: "work.rsc", entityType: "work_order", entityId: car.docNo, before, after: { rscVehicle: d.id, parts: true, backfill: car.status === "done", cells: changed } });

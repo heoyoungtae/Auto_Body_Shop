@@ -17,7 +17,10 @@ import { addDays, seoulDate } from "@/modules/platform/time";
 import { LEAVE_FORM, pendingOrders, type LeaveData } from "./attendance";
 import type { ContractTerms } from "./contract-rules";
 import { LEAVE_KINDS, weekStart } from "./leave-rules";
-import { durText, hm, hmText, ipAllowed, lateEarly, normalizeIp, recognizedMinutes, seoulHM, unapprovedMinutes, v6Prefix64, validIpRule, type Span } from "./punch-rules";
+import { loadPartsTask } from "@/modules/repair/parts-task-store";
+import { breaksOf } from "@/modules/repair/work-rules";
+import type { WorkHours } from "@/modules/repair/parts-task";
+import { durText, hm, hmText, ipAllowed, lateEarly, normalizeIp, recognizedMinutes, seoulHM, unapprovedMinutes, v6Prefix64, validIpRule, workFrom, type Span } from "./punch-rules";
 import { josa } from "@/modules/platform/josa";
 
 export class PunchError extends UserError {}
@@ -202,16 +205,34 @@ async function checkPlace(db: Db, ip: string | null): Promise<string | null> {
 // ── 근무 시각(근로계약서) ─────────────────────────────────
 
 /** 그날 유효한 서명 근로계약서의 시업·종업 시각(분). 없으면 09:00~18:00 */
-export async function scheduleOf(db: Db, userId: string, day: string) {
-  const rows = await db
-    .select({ terms: staffDocument.terms })
-    .from(staffDocument)
-    .where(and(eq(staffDocument.userId, userId), eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed")))
-    .orderBy(desc(staffDocument.signedAt));
-  const t = rows.map((r) => r.terms as unknown as ContractTerms).find((t) => t?.startOn <= day && (!t.endOn || t.endOn >= day));
+/** 그날 휴게: 근로계약서 점심(있으면, 없으면 설정 점심) + 설정 › 작업·검사 기준의 오전·오후·저녁 휴게 */
+export function breaksForTerms(hours: WorkHours, t?: Pick<ContractTerms, "breakStart" | "breakEnd"> | null): Span[] {
+  const bs = hm(t?.breakStart);
+  const be = hm(t?.breakEnd);
+  return breaksOf(hours, bs != null && be != null && be > bs ? { from: bs, to: be } : undefined);
+}
+
+/** 정해진 시작·끝: 근로계약서, 없으면 설정 › 작업·검사 기준의 업무 시작·끝 */
+export function scheduleFor(hours: WorkHours, t?: Pick<ContractTerms, "workStart" | "workEnd"> | null) {
   const s = hm(t?.workStart);
   const e = hm(t?.workEnd);
-  return s != null && e != null && e > s ? { start: s, end: e, fromContract: true } : { ...DEFAULT_SCHEDULE, fromContract: false };
+  if (s != null && e != null && e > s) return { start: s, end: e, fromContract: true };
+  const hs = hm(hours.start);
+  const he = hm(hours.end);
+  return hs != null && he != null && he > hs ? { start: hs, end: he, fromContract: false } : { ...DEFAULT_SCHEDULE, fromContract: false };
+}
+
+export async function scheduleOf(db: Db, userId: string, day: string) {
+  const [rows, pt] = await Promise.all([
+    db
+      .select({ terms: staffDocument.terms })
+      .from(staffDocument)
+      .where(and(eq(staffDocument.userId, userId), eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed")))
+      .orderBy(desc(staffDocument.signedAt)),
+    loadPartsTask(db),
+  ]);
+  const t = rows.map((r) => r.terms as unknown as ContractTerms).find((t) => t?.startOn <= day && (!t.endOn || t.endOn >= day));
+  return { ...scheduleFor(pt.hours, t), brks: breaksForTerms(pt.hours, t) };
 }
 
 // ── 그날의 근태 문서 ──────────────────────────────────────
@@ -266,31 +287,55 @@ export async function actualDays(db: Db, from: string, to: string, userIds?: str
 
 /**
  * 작업 시간 재기용 한 사람의 날별 근무(대표 2026-12-06): 출근~퇴근(정정 반영, to=null 은 퇴근 안 찍음)과
- * 그날 유효한 근로계약서 휴게(없으면 undefined → 설정 값). 작업 칸 '끝' 때 쓴다
+ * 그날 유효한 근로계약서 휴게(없으면 undefined → 설정 값). 작업 칸 '끝'·다시 재기 때 쓴다.
+ * 영업일은 정해진 시작 시각 전에 와도 시작 시각부터(그 전에 시작하는 승인 연장이 있으면 그 시작부터, 대표 2026-12-18)
  */
 export async function workerDays(db: Db, userId: string, from: string, to: string) {
-  const days = await actualDays(db, from, to, [userId]);
-  const rows = await db
-    .select({ terms: staffDocument.terms })
-    .from(staffDocument)
-    .where(and(eq(staffDocument.userId, userId), eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed")))
-    .orderBy(desc(staffDocument.signedAt));
+  const [days, rows, pt, cal, docs] = await Promise.all([
+    actualDays(db, from, to, [userId]),
+    db
+      .select({ terms: staffDocument.terms })
+      .from(staffDocument)
+      .where(and(eq(staffDocument.userId, userId), eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed")))
+      .orderBy(desc(staffDocument.signedAt)),
+    loadPartsTask(db),
+    loadShopCalendar(db),
+    docsOn(db, [userId], from, to),
+  ]);
   const terms = rows.map((r) => r.terms as unknown as ContractTerms).filter(Boolean);
   const out = new Map<string, { from: number; to: number | null; brk?: { from: number; to: number } | null }>();
   for (const d of days.values()) {
     const inMin = d.span?.from ?? (d.inAt ? hm(seoulHM(d.inAt)) : null);
     if (inMin == null) continue;
     const t = terms.find((t) => t.startOn <= d.day && (!t.endOn || t.endOn >= d.day));
+    const sch = scheduleFor(pt.hours, t);
+    const otStarts = otStartsOf(docs, d.day);
+    const toMin = d.span?.to ?? null;
+    const fromMin = workFrom({ from: inMin, to: toMin ?? 2880 }, sch.start, isBusinessDay(cal, d.day), otStarts);
     const bs = hm(t?.breakStart);
     const be = hm(t?.breakEnd);
-    out.set(d.day, { from: inMin, to: d.span?.to ?? null, brk: bs != null && be != null && be > bs ? { from: bs, to: be } : undefined });
+    out.set(d.day, { from: fromMin, to: toMin, brk: bs != null && be != null && be > bs ? { from: bs, to: be } : undefined });
   }
   return out;
 }
 
+/** 그날 승인(확정)된 연장의 시작 시각들 */
+export const otStartsOf = (docs: { data: LeaveData; done: boolean }[], day: string) =>
+  docs.filter((r) => r.done && r.data.leaveKind === "overtime" && r.data.fromDate === day).map((r) => hm(r.data.fromTime)).filter((x): x is number => x != null);
+
+/**
+ * 하루 근무 분(대표 2026-12-18, 근태 표·주간 근로시간·작업시간 분석이 같이 쓴다):
+ * 영업일은 정해진 시작 시각부터(그 전 승인 연장이 있으면 그 시작부터) 퇴근까지, 그 안의 휴게(점심·저녁 등)를 뺀다
+ */
+export function dayWorkMinutes(span: Span, start: number, business: boolean, brks: Span[], otStarts: number[] = []) {
+  const from = workFrom(span, start, business, otStarts);
+  const w = { from, to: span.to };
+  return Math.max(0, w.to - w.from - brks.reduce((t, b) => t + Math.max(0, Math.min(w.to, b.to) - Math.max(w.from, b.from)), 0));
+}
+
 /** 승인된 연장 시각과 실제 근무가 겹치는 시간(분) — 급여·화면이 같이 쓴다 */
-export function recognizeOvertime(d: Pick<LeaveData, "fromTime" | "toTime">, actual: ActualDay | undefined) {
-  return recognizedMinutes(d, actual?.span ?? null);
+export function recognizeOvertime(d: Pick<LeaveData, "fromTime" | "toTime">, actual: ActualDay | undefined, brks: Span[] = []) {
+  return recognizedMinutes(d, actual?.span ?? null, brks);
 }
 
 // ── 출근·퇴근 ─────────────────────────────────────────────
@@ -347,8 +392,9 @@ export const workedMinutes = (span: Span) => {
 export async function weeklyHoursCheck(db: Db, actor: { id: string; roles: readonly Role[] }, day: string) {
   if (actor.roles.includes("owner")) return null;
   const ws = weekStart(day);
-  const days = await actualDays(db, ws, day, [actor.id]);
-  const minutes = [...days.values()].reduce((a, d) => a + (d.span ? workedMinutes(d.span) : 0), 0);
+  // 근태 표와 같은 기준: 시작 시각부터, 휴게(점심·저녁 등) 뺌
+  const [days, pt] = await Promise.all([workerDays(db, actor.id, ws, day), loadPartsTask(db)]);
+  const minutes = [...days.values()].reduce((a, d) => (d.to == null ? a : a + dayWorkMinutes({ from: d.from, to: d.to }, d.from, false, breaksOf(pt.hours, d.brk))), 0);
   const warn = (await loadPolicy(db, day))["work.weekly_hours_warn"];
   if (minutes <= warn * 60) return minutes;
   const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
@@ -372,7 +418,7 @@ export async function dayStatus(db: Db, userId: string, day: string, now = new D
   // 아직 퇴근 전이면 지금까지로 본다
   const span: Span | null = a?.span ?? (a?.open && a.inAt ? { from: hm(seoulHM(a.inAt))!, to: Math.max(nowMin, hm(seoulHM(a.inAt))!) } : null);
   const unapproved = unapprovedMinutes(span, sch.end, business, spans);
-  const recognized = approved.reduce((s, r) => s + recognizeOvertime(r.data, a), 0);
+  const recognized = approved.reduce((s, r) => s + recognizeOvertime(r.data, a, sch.brks), 0);
   const le = span && business ? lateEarly(span, sch.start, sch.end) : { late: 0, early: 0 };
   const has = (kinds: string[]) => docs.some((r) => kinds.includes(r.data.leaveKind) && r.data.fromDate <= day && r.data.toDate >= day);
   const off = fullDayOff(docs, day);
@@ -391,7 +437,7 @@ export async function dayStatus(db: Db, userId: string, day: string, now = new D
     late: le.late > 0 && !has(["late", "half_am", "punch_fix"]) ? le.late : 0,
     /** 일찍 갔는데 조퇴·반차 신고가 없음(퇴근한 뒤에만) */
     early: a?.span && le.early > 0 && !has(["early", "half_pm", "punch_fix"]) ? le.early : 0,
-    overtime: ots.map((r) => ({ id: r.doc.id, docNo: r.doc.docNo, from: r.data.fromTime, to: r.data.toTime, done: r.done, after: !!r.data.after, recognized: r.done ? recognizeOvertime(r.data, a) : 0 })),
+    overtime: ots.map((r) => ({ id: r.doc.id, docNo: r.doc.docNo, from: r.data.fromTime, to: r.data.toTime, done: r.done, after: !!r.data.after, recognized: r.done ? recognizeOvertime(r.data, a, sch.brks) : 0 })),
     recognized,
     unapproved,
     /** 정한 분보다 늦게 남았는데 승인(결재 중 포함)이 없음 */

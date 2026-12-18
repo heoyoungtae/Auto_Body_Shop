@@ -15,11 +15,12 @@ import { requireUser } from "../../_lib/session";
 import { Card, Empty, ErrorBox, Notice, PageTitle, StatusBadge } from "../../_ui";
 import { OrderCard } from "../../attendance/punch-panels";
 import { AssistForm } from "../../_assist";
-import { SelectField, TextAreaField, TextField } from "../../_input";
+import { InlineDate, InlineSelect, SelectField, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { EDIT_KINDS } from "@/modules/staff/attendance";
 import { LEAVE_KINDS } from "@/modules/staff/leave-rules";
-import { editDayAction } from "./actions";
+import { editDayAction, saveHoursAction } from "./actions";
+import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 /** 분 → "8.5"(시간, 소수 한 자리) */
@@ -279,6 +280,102 @@ function EditCard({ b, uid, iso, docs, back, close }: { b: AttendanceBoard; uid:
   );
 }
 
+const WD = ["일", "월", "화", "수", "목", "금", "토"];
+/** 근무 기준 한 줄(대표 2026-12-18 "정상 근무 시간과 휴게 시간 설정을 여기서"): 누르면 직원별 근무 조건이 펼쳐진다 */
+function BasisBand({ b, open, href }: { b: AttendanceBoard; open: boolean; href: string }) {
+  const h = b.basis.hours;
+  const diff = b.basis.people.filter((p) => p.differs).length;
+  const none = b.basis.people.filter((p) => !p.hasContract).length;
+  return (
+    <Link href={href} scroll={false} className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-[var(--surface-2)]">
+      <b>근무 기준</b>
+      <span className="tabular-nums">
+        근무 {h.start}~{h.end}
+      </span>
+      {h.breakStart && h.breakEnd && <span className="tabular-nums">점심 {h.breakStart}~{h.breakEnd}</span>}
+      {h.dinnerStart && h.dinnerEnd && <span className="tabular-nums">저녁 {h.dinnerStart}~{h.dinnerEnd}(연장 때)</span>}
+      <span className={diff ? "text-[var(--accent)]" : "text-[var(--muted)]"}>
+        시간 다른 직원 <b className="tabular-nums">{diff}</b>
+      </span>
+      {none > 0 && (
+        <span className="text-[var(--warn)]">
+          계약서 없음 <b className="tabular-nums">{none}</b>
+        </span>
+      )}
+      <span className="ml-auto text-[var(--accent)]">{open ? "접기 ▴" : "직원별 근무 조건 ▾"}</span>
+    </Link>
+  );
+}
+
+function BasisCard({ b, edit, back, close }: { b: AttendanceBoard; edit: boolean; back: string; close: string }) {
+  const h = b.basis.hours;
+  return (
+    <Card
+      id="basis"
+      wide
+      title="근무 조건"
+      help={{ kind: "panel", id: "att.basis" }}
+      actions={
+        <Link href={close} scroll={false} className="text-sm text-[var(--muted)]">
+          닫기 ✕
+        </Link>
+      }
+    >
+      {edit ? (
+        <AssistForm id="att-basis" action={saveHoursAction} className="flex flex-wrap items-end gap-x-3 gap-y-2" guard={false}>
+          <input type="hidden" name="back" value={back} />
+          <b className="self-center text-sm">회사 기준</b>
+          <InlineSelect help="wb.hoursStart" name="start" label="근무" defaultValue={h.start} options={TIME_OPTIONS} />
+          <InlineSelect help="wb.hoursEnd" name="end" label="~" defaultValue={h.end} options={TIME_OPTIONS} />
+          <InlineSelect help="wb.breakStart" name="breakStart" label="점심" defaultValue={h.breakStart ?? ""} placeholder="없음" options={TIME_OPTIONS} />
+          <InlineSelect help="wb.breakEnd" name="breakEnd" label="~" defaultValue={h.breakEnd ?? ""} placeholder="없음" options={TIME_OPTIONS} />
+          <InlineSelect help="wb.dinnerStart" name="dinnerStart" label="저녁" defaultValue={h.dinnerStart ?? ""} placeholder="없음" options={TIME_OPTIONS} />
+          <InlineSelect help="wb.dinnerEnd" name="dinnerEnd" label="~" defaultValue={h.dinnerEnd ?? ""} placeholder="없음" options={TIME_OPTIONS} />
+          <SubmitButton>저장</SubmitButton>
+        </AssistForm>
+      ) : (
+        <p className="text-sm">
+          회사 기준: 근무 {h.start}~{h.end}
+          {h.breakStart && h.breakEnd ? ` · 점심 ${h.breakStart}~${h.breakEnd}` : ""}
+          {h.dinnerStart && h.dinnerEnd ? ` · 저녁 ${h.dinnerStart}~${h.dinnerEnd}(연장 때)` : ""}
+        </p>
+      )}
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-[var(--muted)]">
+            <tr>
+              <th className="py-1 pr-3 font-normal">직원</th>
+              <th className="py-1 pr-3 font-normal">근무</th>
+              <th className="py-1 pr-3 font-normal">점심</th>
+              <th className="py-1 pr-3 font-normal">근무 요일</th>
+              <th className="py-1 pr-3 font-normal">약정 연장</th>
+              <th className="py-1 font-normal">기준</th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.basis.people.map((p) => (
+              <tr key={p.id} className="border-t border-[var(--line)]">
+                <td className="py-1 pr-3">
+                  <Link href={`/staff/${p.id}`} className="text-[var(--accent)]">
+                    {p.name}
+                  </Link>
+                </td>
+                <td className={`py-1 pr-3 tabular-nums ${p.timeFromContract && (p.start !== h.start || p.end !== h.end) ? "font-semibold text-[var(--accent)]" : ""}`}>
+                  {p.start}~{p.end}
+                </td>
+                <td className={`py-1 pr-3 tabular-nums ${p.lunchFromContract && p.lunch !== (h.breakStart && h.breakEnd ? `${h.breakStart}~${h.breakEnd}` : "") ? "font-semibold text-[var(--accent)]" : ""}`}>{p.lunch || "없음"}</td>
+                <td className="py-1 pr-3">{p.workDays?.length ? p.workDays.map((d) => WD[d]).join("") : "-"}</td>
+                <td className="py-1 pr-3 tabular-nums">{p.fixedOtHours ? `월 ${p.fixedOtHours}시간` : "-"}</td>
+                <td className={`py-1 ${p.hasContract ? "text-[var(--muted)]" : "text-[var(--warn)]"}`}>{!p.hasContract ? "계약서 없음 · 회사 기준" : p.timeFromContract || p.lunchFromContract ? "근로계약서" : "회사 기준"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
 function Legend() {
   const item = (box: React.ReactNode, text: string) => (
     <span className="inline-flex items-center gap-1">
@@ -325,8 +422,8 @@ function viewLabel(view: View, from: string, to: string) {
 }
 
 /** 전 직원 근태 한눈에(인사·급여, 대표 2026-12-18). 내 출퇴근은 내 업무 › 내 출퇴근·근태 */
-export default async function StaffAttendancePage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string; m?: string; v?: string; d?: string; from?: string; to?: string; show?: string; edit?: string }> }) {
-  const { error, notice, m, v: vRaw, d: dRaw, from: fRaw, to: tRaw, show: showRaw, edit } = await searchParams;
+export default async function StaffAttendancePage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string; m?: string; v?: string; d?: string; from?: string; to?: string; show?: string; edit?: string; basis?: string }> }) {
+  const { error, notice, m, v: vRaw, d: dRaw, from: fRaw, to: tRaw, show: showRaw, edit, basis: basisRaw } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
   const today = seoulDate();
@@ -408,8 +505,10 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
           결재 기다리는 근태 {pending.length}건 →
         </Link>
       </div>
+      <BasisBand b={b} open={basisRaw === "1"} href={basisRaw === "1" ? q() : `${q()}&basis=1#basis`} />
       {/* 표는 한 줄 전체, 아래 두 패널은 나란히(자동 배치가 아래 패널을 전체 폭으로 늘려 빈 공간이 생겨서 고정 2칸) */}
       <div className="mt-4 space-y-4">
+        {basisRaw === "1" && <BasisCard b={b} edit={can(user, "settings.edit")} back={`${q()}&basis=1`} close={q()} />}
         {orderer && pick && <EditCard b={b} uid={pUid} iso={pIso} docs={pickDocs} back={`${q()}&edit=${pick}`} close={q()} />}
         <Card
           wide
@@ -428,10 +527,10 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
                 <form action="/staff/attendance" className="flex items-center gap-1 text-xs">
                   <input type="hidden" name="v" value="range" />
                   {show === "hours" && <input type="hidden" name="show" value="hours" />}
-                  <input type="date" name="from" defaultValue={b.from} aria-label="시작일" className="h-7 rounded border border-[var(--line)] bg-[var(--surface)] px-1" />
+                  <InlineDate help="att.rangeFrom" name="from" label="시작일" labelClass="sr-only" defaultValue={b.from} />
                   ~
-                  <input type="date" name="to" defaultValue={b.to} aria-label="끝일" className="h-7 rounded border border-[var(--line)] bg-[var(--surface)] px-1" />
-                  <button className="h-7 rounded bg-[var(--accent)] px-2 text-white">보기</button>
+                  <InlineDate help="att.rangeTo" name="to" label="끝일" labelClass="sr-only" defaultValue={b.to} />
+                  <button className="h-9 rounded bg-[var(--accent)] px-2 text-white">보기</button>
                 </form>
               ) : (
                 <span className="flex items-center gap-2">

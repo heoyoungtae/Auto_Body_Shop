@@ -1441,6 +1441,16 @@ export const FIELD_HELP = {
     hint: "출퇴근 정정은 퇴근 시각, 지각·조퇴·연장은 끝 시각",
     detail: "분 단위로 넣습니다. 연장근무 인정은 실제 퇴근 시각까지만 셉니다.",
   },
+  "att.rangeFrom": {
+    label: "시작일",
+    hint: "근태 표를 볼 첫날",
+    detail: "끝일과 함께 넣고 '보기'를 누릅니다. 최대 93일까지 한 표로 봅니다.",
+  },
+  "att.rangeTo": {
+    label: "끝일",
+    hint: "근태 표를 볼 마지막 날",
+    detail: "시작일보다 앞이면 둘을 바꿔서 봅니다.",
+  },
   "punch.orderUser": {
     label: "직원",
     hint: "연장근무를 시킬 사람",

@@ -225,6 +225,8 @@ export function summarizeAttendance(
   ym: string,
   cal: ShopCalendar,
   actual?: (day: string) => { from: number; to: number } | null | undefined,
+  /** 그날 휴게(점심·저녁 등). 연장 인정 시간에서 승인 구간 안에 든 휴게를 뺀다 */
+  breaks?: (day: string) => { from: number; to: number }[],
 ) {
   const { from, to } = monthRange(ym);
   const a = {
@@ -252,7 +254,8 @@ export function summarizeAttendance(
         const st = sp && s != null ? Math.max(s, sp.from) : 0;
         const en = sp && e != null ? Math.min(e, sp.to) : 0;
         if (!sp || en <= st) continue;
-        h = Math.round(((en - st) / 60) * 100) / 100;
+        const rest = (breaks?.(l.fromDate) ?? []).reduce((t, b) => t + Math.max(0, Math.min(en, b.to) - Math.max(st, b.from)), 0);
+        h = Math.round((Math.max(0, en - st - rest) / 60) * 100) / 100;
         const t = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
         fromTime = t(st);
         toTime = t(en);

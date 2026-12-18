@@ -609,3 +609,12 @@ async function realignCells(db: Db, actorId: string | null, now: Date) {
   return { cars: cars.length, cells: n, removed };
 }
 
+
+/**
+ * 회사 근무 시간·휴게만 바꾼다(대표 2026-12-18, 전 직원 근태 화면 ✎). 값은 이 설정 하나(파츠×작업 '업무 시간')라
+ * 근태 표·연장·급여·작업시간 분석·공정 칸이 같이 따른다. 끝난 공정 칸은 1분 보고 때 새 기준으로 다시 잰다(remeasureTick)
+ */
+export async function saveWorkHours(db: Db, actor: Actor, h: Pick<WorkHours, "start" | "end" | "breakStart" | "breakEnd" | "dinnerStart" | "dinnerEnd">, now = new Date()) {
+  const cur = await loadPartsTask(db);
+  await savePartsTask(db, actor, { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: { ...cur.hours, ...h } }, now);
+}

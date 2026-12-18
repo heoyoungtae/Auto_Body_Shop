@@ -355,6 +355,8 @@ async function apply(
         );
       if (row.cancelsId) await cancelTarget(tx, row, actorId, now);
       for (const h of confirmHooks.get(row.formCode) ?? []) await h(tx, row);
+      // 근태(출퇴근 정정·연장) 확정 → 그날 끝난 공정 칸 시간 다시 재기(대표 2026-12-18)
+      if (row.formCode === "F-11-04") await import("@/modules/staff/attendance-hooks").then((m) => m.afterLeaveConfirmed(tx, row));
     }
     return row;
   });

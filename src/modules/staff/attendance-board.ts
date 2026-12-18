@@ -11,11 +11,10 @@ import { loadShopCalendar } from "@/modules/platform/calendar";
 import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
-import { breaksOf } from "@/modules/repair/work-rules";
 import type { ContractTerms } from "./contract-rules";
 import { LEAVE_KINDS, type LeaveKind } from "./leave-rules";
-import { actualDays, DEFAULT_SCHEDULE, docsOn } from "./punch";
-import { hm, hmText, lateEarly, overlap, recognizedMinutes, seoulHM, unapprovedMinutes, type Span } from "./punch-rules";
+import { actualDays, breaksForTerms, docsOn, scheduleFor } from "./punch";
+import { hm, hmText, lateEarly, overlap, recognizedMinutes, seoulHM, unapprovedMinutes, workFrom, type Span } from "./punch-rules";
 
 type Actor = { id: string; roles: readonly Role[] };
 
@@ -60,7 +59,7 @@ const HALF: LeaveKind[] = ["half_am", "half_pm"];
 const SHORT: Partial<Record<LeaveKind, string>> = { annual: "연", sick: "병", family: "경", absent: "결", half_am: "반", half_pm: "반" };
 export const leaveShort = (k?: LeaveKind) => (k ? (SHORT[k] ?? "") : "");
 
-/** 근무 분: 출근~퇴근에서 그 안에 든 휴게(근로계약서 점심, 없으면 설정 점심 + 설정 오전·오후·저녁 휴게)를 뺀다 */
+/** 근무 분: 시작(영업일은 정해진 시작 시각부터)~퇴근에서 그 안에 든 휴게(근로계약서 점심, 없으면 설정 점심 + 설정 오전·오후·저녁 휴게)를 뺀다 */
 export const boardWorked = (span: Span, brks: Span[]) => Math.max(0, span.to - span.from - brks.reduce((t, b) => t + overlap(span, b), 0));
 
 /** 최대 며칠까지 한 표로 보나(기간 보기) */
@@ -127,12 +126,8 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
       const fixPending = on.some((r) => r.data.leaveKind === "punch_fix" && r.data.fromDate === day.iso && !r.done);
       if (fixPending) sum.fixPending++;
       const t = termsOf(u.id, day.iso);
-      const s = hm(t?.workStart);
-      const e = hm(t?.workEnd);
-      const sch = s != null && e != null && e > s ? { start: s, end: e } : DEFAULT_SCHEDULE;
-      const bs = hm(t?.breakStart);
-      const be = hm(t?.breakEnd);
-      const brks = breaksOf(pt.hours, t ? (bs != null && be != null && be > bs ? { from: bs, to: be } : null) : undefined);
+      const sch = scheduleFor(pt.hours, t);
+      const brks = breaksForTerms(pt.hours, t);
       const a = actual.get(`${u.id}|${day.iso}`);
       const leaveOf = (r: (typeof on)[number]) => ({ leave: LEAVE_KINDS[r.data.leaveKind as LeaveKind]?.label ?? r.data.leaveKind, leaveKind: r.data.leaveKind as LeaveKind, pending: !r.done });
       if (full && !a) {
@@ -154,10 +149,12 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
       // 일한 날
       const span: Span | null = a.span ?? (a.open && a.inAt ? { from: hm(seoulHM(a.inAt))!, to: day.iso === today ? Math.max(nowMin, hm(seoulHM(a.inAt))!) : hm(seoulHM(a.inAt))! } : null);
       const ots = on.filter((r) => r.data.leaveKind === "overtime" && r.data.fromDate === day.iso);
-      const ot = ots.filter((r) => r.done).reduce((x, r) => x + recognizedMinutes(r.data, a.span ?? null), 0);
+      const okOts = ots.filter((r) => r.done);
+      const ot = okOts.reduce((x, r) => x + recognizedMinutes(r.data, a.span ?? null, brks), 0);
       const un = unapprovedMinutes(span, sch.end, day.open, ots.map((r) => ({ from: hm(r.data.fromTime)!, to: hm(r.data.toTime)! })));
       const le = span && day.open ? lateEarly(span, sch.start, sch.end) : { late: 0, early: 0 };
-      const work = a.span ? boardWorked(a.span, brks) : 0;
+      // 영업일은 시작 시각 전에 와도 시작 시각부터 센다(그 전 승인 연장이 있으면 그 시작부터)
+      const work = a.span ? boardWorked({ from: workFrom(a.span, sch.start, day.open, okOts.map((r) => hm(r.data.fromTime)).filter((x): x is number => x != null)), to: a.span.to }, brks) : 0;
       const cell: BoardCell = {
         kind: "work",
         inText: span ? hmText(span.from) : undefined,
@@ -204,6 +201,34 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
             none: cs.filter((c) => c.kind === "wait" && !c.leave).length,
           };
         })();
-  return { from, to, today, nowText: hmText(nowMin), days, rows, todayBand };
+  // 근무 조건(대표 2026-12-18 "개인별 근무조건을 볼 수 있게"): 회사 기준(설정) + 직원마다 그날(오늘, 지난 기간이면 끝 날) 쓰는 값
+  const asOf = to < today ? to : today;
+  const H = pt.hours;
+  const brText = (a?: string, b?: string) => (a && b ? `${a}~${b}` : "");
+  const basis = {
+    hours: H,
+    people: staff.map((u) => {
+      const t = termsOf(u.id, asOf);
+      const sch = scheduleFor(H, t);
+      const own = !!(t?.breakStart && t?.breakEnd && t.breakEnd > t.breakStart);
+      const start = hmText(sch.start);
+      const end = hmText(sch.end);
+      const lunch = own ? brText(t!.breakStart, t!.breakEnd) : brText(H.breakStart, H.breakEnd);
+      return {
+        id: u.id,
+        name: u.name,
+        hasContract: !!t,
+        start,
+        end,
+        timeFromContract: sch.fromContract,
+        lunch,
+        lunchFromContract: own,
+        workDays: t?.workDays ?? null,
+        fixedOtHours: t?.fixedOtHours ?? 0,
+        differs: sch.fromContract && (start !== H.start || end !== H.end) ? true : own && lunch !== brText(H.breakStart, H.breakEnd),
+      };
+    }),
+  };
+  return { from, to, today, nowText: hmText(nowMin), days, rows, todayBand, basis };
 }
 export type AttendanceBoard = NonNullable<Awaited<ReturnType<typeof attendanceBoard>>>;
