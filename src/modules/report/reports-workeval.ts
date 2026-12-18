@@ -1,4 +1,4 @@
-// 26. 작업 효율 평가(대표 2026-12-05): 관제 작업 기록으로 작업자별 품질·속도·작업량·기록 성실도·다능공 → 배점 합 → 판정.
+// 26. 작업 효율 평가(대표 2026-12-05, 2026-12-18 28 작업시간 분석 기준으로): 우리 공정 칸(근태 기준 시간)으로 작업자별 품질·속도·작업량·기록 성실도·다능공 → 배점 합 → 판정.
 // 계산은 staff/work-eval.ts, 기준은 설정 › 인사 기준 › 작업 효율 평가. 목적·방법·기준·조건·판정 설명은 ? 도움말(대표 2026-12-05).
 import { seoulDateTime } from "@/modules/platform/time";
 import { CRITERIA, evaluatePeriod } from "@/modules/staff/work-eval";
@@ -102,7 +102,7 @@ export const workEvalReport: Builder = async (c) => {
         help: "rep.t.evalScore",
         cols: [{ label: "작업자" }, { label: "판정" }, { label: "총점", unit: "점", num: true }, ...CRITERIA.map((k) => ({ label: `${k.label}(${o.weights[k.k]})`, unit: "점" as const, num: true })), { label: "유효 작업", unit: "건", num: true }, { label: "뺀 기록", unit: "건", num: true }],
         rows: tScore,
-        empty: "이 기간 관제 작업 기록이 없습니다.",
+        empty: "이 기간 끝난 공정 칸이 없습니다.",
         total: false,
       },
       {
