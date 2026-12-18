@@ -19,7 +19,7 @@ import { attendanceRaw, sharedMinutes } from "./work-rules";
 
 export const RECALC_KEY = "work.minutes_recalc";
 /** 처음 한 번 돌 때의 표시. 재는 방법이 바뀌어 지난 칸을 다시 재야 하면 올린다 */
-const RECALC_VER = "v1";
+const RECALC_VER = "v2"; // v2: 업체 견적 칸 표준 시간 채운 뒤(겹친 칸 나누는 비율이 표준 시간)
 
 type Row = { id: string; process: string; startedAt: Date | null; endedAt: Date | null; startedBy: string | null; assignee: string | null; stdMinutes: number; actualMinutes: number | null; stat: string | null; rscAuto: boolean; estimated: boolean };
 export type RecalcState = { ver?: string; at?: string; n?: number; backup?: Record<string, number | null>; revertedAt?: string | null };
@@ -127,6 +127,9 @@ export async function recalcAll(db: Db, actor: { id: string; roles: Role[] } | n
 export async function recalcAllTick(db: Db) {
   const s = await recalcState(db);
   if (s.ver === RECALC_VER) return 0;
+  // 표준 시간 채우기(std-fill)가 끝난 뒤에 돈다
+  const [f] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, "work.std_fill"));
+  if (!f) return 0;
   return recalcAll(db, null);
 }
 
