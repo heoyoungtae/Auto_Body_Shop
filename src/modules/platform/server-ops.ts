@@ -516,8 +516,8 @@ export async function agentReport(
   void import("@/modules/repair/work").then((m) => m.fillUnassignedTick(db, now)).catch(() => {});
   // 진단 번호 작업 다시 맞추기(대표 2026-12-15): 판 교환 아닌 부품 낱말이 바뀌었거나 새 버전일 때 한 번
   void import("@/modules/repair/work-sync").then((m) => m.worksResyncTick(db)).catch(() => {});
-  // 업체 단가 견적 줄·칸 표준 시간 채우기(대표 2026-12-18): 새 버전 뒤 한 번
-  void import("@/modules/repair/std-fill").then((m) => m.stdFillTick(db)).catch(() => {});
+  // 공정 칸 표준 시간 = 지금 공임 기준표(대표 2026-12-18): 기준표가 바뀌면 모든 칸, 아니면 진행 중 칸만
+  void import("@/modules/repair/std-time").then((m) => m.stdSyncTick(db, now)).catch(() => {});
   // 끝난 공정 칸 작업 시간 다시 재기(대표 2026-12-18 동시 작업 겹침·관제 달력 시간): 새 버전 뒤 한 번
   void import("@/modules/repair/cell-recalc").then((m) => m.recalcAllTick(db)).catch(() => {});
   // 숨은 두 번째 탈거 칸 정리(대표 2026-12-16 252오7071): 새 버전 뒤 한 번

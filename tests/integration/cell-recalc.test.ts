@@ -2,12 +2,12 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { workDay, workStep } from "@/db/schema";
 import { recalcAll, recalcAllTick, recalcState, revertRecalc } from "@/modules/repair/cell-recalc";
-import { stdFillTick } from "@/modules/repair/std-fill";
+import { stdSyncTick } from "@/modules/repair/std-time";
 import { createWorkOrder } from "@/modules/repair/work";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -41,7 +41,9 @@ describe("끝난 칸 작업 시간 다시 재기", () => {
     await db.insert(workDay).values({ userId: ids.tech1, day: "2026-11-09", inAt: at(9), outAt: at(18) });
 
     expect(await recalcAllTick(db)).toBe(0); // 표준 시간 채우기 전에는 돌지 않음
-    await stdFillTick(db);
+    await stdSyncTick(db, now);
+    // 표준 시간 맞추기가 칸 표준 시간을 기준표로 바꿨으니 이 시험에선 다시 같게
+    await db.update(workStep).set({ stdMinutes: 60 }).where(inArray(workStep.id, [a.id, b.id]));
     expect(await recalcAllTick(db)).toBe(3);
     const get = async (sid: string) => (await db.select().from(workStep).where(eq(workStep.id, sid)))[0].actualMinutes;
     // a: 10~11 혼자 60분 + 11~12 반 30분, b: 30분 → 합 120분 = 실제 일한 2시간
