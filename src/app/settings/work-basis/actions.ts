@@ -259,6 +259,12 @@ export async function savePartsTaskAction(form: FormData) {
               end: s(form, "hoursEnd") || cur.hours.end,
               breakStart: s(form, "breakStart"),
               breakEnd: s(form, "breakEnd"),
+              amStart: s(form, "amStart"),
+              amEnd: s(form, "amEnd"),
+              pmStart: s(form, "pmStart"),
+              pmEnd: s(form, "pmEnd"),
+              dinnerStart: s(form, "dinnerStart"),
+              dinnerEnd: s(form, "dinnerEnd"),
             }
           : cur.hours,
       });

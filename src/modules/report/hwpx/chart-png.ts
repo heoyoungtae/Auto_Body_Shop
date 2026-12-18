@@ -97,8 +97,20 @@ export function chartPng(c: RChart, W = 900): Buffer {
     );
     return png(px, W, H);
   }
+  if (c.kind === "scatter") {
+    const pts = c.points ?? [];
+    const xm = Math.max(1e-9, ...pts.map((p) => p.x)) * 1.05;
+    const ym = Math.max(1e-9, ...pts.map((p) => p.y)) * 1.05;
+    const sx = (v: number) => pad + (v / xm) * (W - pad * 2);
+    const sy = (v: number) => H - pad - (v / ym) * (H - pad * 2);
+    rect(pad, H - pad, W - pad, H - pad + 1, [120, 120, 120]);
+    rect(pad, pad, pad + 1, H - pad, [120, 120, 120]);
+    for (const p of pts) rect(sx(p.x) - 2, sy(p.y) - 2, sx(p.x) + 2, sy(p.y) + 2, SERIES[0]);
+    if (c.line) for (let x = 0; x <= xm; x += xm / 300) { const yv = c.line.a + c.line.b * x; if (yv >= 0 && yv <= ym) rect(sx(x), sy(yv) - 1, sx(x) + 2, sy(yv) + 1, SERIES[1]); }
+    return png(px, W, H);
+  }
   if (c.kind === "bar") {
-    const max = c.max ?? Math.max(1e-9, ...c.series.flatMap((s) => s.values.map(nv)));
+    const max = c.max ?? Math.max(1e-9, ...c.series.flatMap((s) => s.values.map(nv)), ...(c.curve ?? []).map(nv), c.hline?.at ?? 0);
     const slot = (W - pad * 2) / Math.max(1, c.cats.length);
     const bw = Math.min(60, (slot * 0.7) / ns);
     const base = H - pad;
@@ -111,6 +123,15 @@ export function chartPng(c: RChart, W = 900): Buffer {
       }),
     );
     rect(pad, base, W - pad, base + 1, [120, 120, 120]);
+    // 분포 곡선: 칸 가운데를 잇는 선(점 여러 개)
+    const cv = c.curve ?? [];
+    for (let i = 0; i + 1 < cv.length; i++)
+      for (let t = 0; t <= 1; t += 0.02) {
+        const v = nv(cv[i]) * (1 - t) + nv(cv[i + 1]) * t;
+        const x = pad + slot * (i + 0.5 + t);
+        const yy = base - (v / max) * (base - pad);
+        rect(x - 1, yy - 1, x + 2, yy + 2, SERIES[1]);
+      }
     return png(px, W, H);
   }
   const stack = c.kind === "stack";
