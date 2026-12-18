@@ -2,6 +2,7 @@
 // 관제 값으로 바꾸기 전 우리 앱 배정(work_step.app_record)으로 작업별·작업자별·방별 시간, 대기(병목), 리드타임, 우리 배정 vs 관제 실제를 본다.
 // 기준: 관제 작업 '완료' 기록 시각이 기간 안인 작업. 출고 때 관제가 저절로 완료한 것(작업자 없음)은 시간·작업자 셈에서 뺀다.
 import { leadBins, loadReportBasis } from "./report-basis";
+import { rscOnlyTaskIds } from "@/modules/repair/parts-task-store";
 import { and, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { appUser, rscLog, workOrder, workStep, repairOrder } from "@/db/schema";
 import { seoulDate } from "@/modules/platform/time";
@@ -12,7 +13,7 @@ type Log = typeof rscLog.$inferSelect;
 const H = 3600_000;
 
 /** 관제 작업 하나(시작·완료 이음). 시작이 없으면 시간은 모른다 */
-type Task = { id: number; vehicle: number; plate: string; roId: string | null; part: number | null; task: string; start: Date | null; end: Date; worker: string | null; room: string | null; auto: boolean };
+type Task = { id: number; vehicle: number; plate: string; roId: string | null; part: number | null; task: string; start: Date | null; end: Date; worker: string | null; room: string | null; auto: boolean; /** 우리 칸에서 관제만(실제 작업 아님): 작업자 작업·시간에서 뺀다 */ rscOnly?: boolean };
 
 function tasksOf(logs: Log[]): Task[] {
   const by = new Map<number, Log[]>();
@@ -33,7 +34,7 @@ function measure(all: Task[]) {
   const wait = new Map<number, number>();
   const byPart = new Map<string, Task[]>();
   for (const t of all) {
-    if (t.start && !t.auto) work.set(t.id, Math.max(0, (t.end.getTime() - t.start.getTime()) / H));
+    if (t.start && !t.auto && !t.rscOnly) work.set(t.id, Math.max(0, (t.end.getTime() - t.start.getTime()) / H));
     const k = `${t.vehicle}:${t.part}`;
     byPart.set(k, [...(byPart.get(k) ?? []), t]);
   }
@@ -56,12 +57,14 @@ export const rscReport: Builder = async (c) => {
     const vs = [...new Set(doneIn.map((x) => x.v))];
     const logs = vs.length ? await c.db.select().from(rscLog).where(inArray(rscLog.rscVehicleId, vs)) : [];
     const all = tasksOf(logs);
+    const only = await rscOnlyTaskIds(c.db, all.map((t) => t.id));
+    for (const t of all) if (only.has(t.id)) t.rscOnly = true;
     const inP = all.filter((t) => t.end >= start && t.end <= end);
     const moves = logs.filter((l) => l.kind === "move" && l.at >= start && l.at <= end);
     return { logs, all, inP, moves, ...measure(all) };
   };
   const [a, b] = await both(c, load);
-  const people = (x: typeof a) => x.inP.filter((t) => !t.auto);
+  const people = (x: typeof a) => x.inP.filter((t) => !t.auto && !t.rscOnly);
   const avgWork = (x: typeof a) => avg(people(x).map((t) => x.work.get(t.id)).filter((v): v is number => v != null));
   const avgWait = (x: typeof a) => avg(x.inP.map((t) => x.wait.get(t.id) ?? 0));
   // 리드타임: 이 기간에 관제 작업이 모두 끝난 차의 첫 기록 → 마지막 완료(일)
@@ -84,7 +87,7 @@ export const rscReport: Builder = async (c) => {
   const taskNames = [...new Set(a.inP.map((t) => t.task))];
   const taskRows = taskNames
     .map((n) => {
-      const xs = a.inP.filter((t) => t.task === n);
+      const xs = a.inP.filter((t) => t.task === n && !t.rscOnly);
       const ws = xs.map((t) => a.work.get(t.id)).filter((v): v is number => v != null);
       return { n, cnt: xs.length, auto: xs.filter((t) => t.auto).length, hrs: sum(ws, (v) => v), avgW: avg(ws), avgWait: avg(xs.map((t) => a.wait.get(t.id) ?? 0)) };
     })
@@ -142,7 +145,7 @@ export const rscReport: Builder = async (c) => {
   return {
     charts,
     kpis: [
-      m("done", "관제 작업 완료", "건", people(a).length, people(b).length, { note: "작업자가 끝낸 것(출고 때 저절로 완료된 것 빼고)" }),
+      m("done", "관제 작업 완료", "건", people(a).length, people(b).length, { note: "작업자가 끝낸 것(출고 때 저절로 완료된 것·관제만 칸 빼고)" }),
       m("work", "평균 작업 시간", "시간", round1(avgWork(a)), round1(avgWork(b)), { better: "down", note: "관제 '시작' → '완료'" }),
       m("wait", "평균 대기 시간", "시간", round1(avgWait(a)), round1(avgWait(b)), { better: "down", note: "같은 파츠 앞 작업이 끝난 뒤 이 작업을 시작하기까지" }),
       m("lead", "평균 리드타임", "일", round1(avg(la.map((l) => l.days))), round1(avg(lb.map((l) => l.days))), { better: "down", note: "관제 첫 기록 → 마지막 작업 완료, 이 기간에 다 끝난 차" }),
@@ -192,7 +195,7 @@ function rscCharts(
   // 요일 × 시간(완료 시각, 서울)
   const grid = WEEK.map(() => Array.from({ length: 24 }, () => 0));
   for (const t of a.inP) {
-    if (t.auto) continue;
+    if (t.auto || t.rscOnly) continue;
     const d = new Date(t.end.getTime() + 9 * 3600_000);
     grid[(d.getUTCDay() + 6) % 7][d.getUTCHours()]++;
   }
