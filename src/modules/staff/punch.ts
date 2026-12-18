@@ -216,7 +216,7 @@ export async function scheduleOf(db: Db, userId: string, day: string) {
 
 // ── 그날의 근태 문서 ──────────────────────────────────────
 
-async function docsOn(db: Db, userIds: string[], from: string, to: string) {
+export async function docsOn(db: Db, userIds: string[], from: string, to: string) {
   if (!userIds.length) return [];
   const rows = await db
     .select()
@@ -329,7 +329,7 @@ export async function punchOut(db: Db, actor: Actor, ip: string | null, now = ne
     const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
     const role = actor.roles.includes("plant_manager") ? "owner" : "plant_manager";
     if (!actor.roles.includes("owner"))
-      await notifyRole(db, role, `승인 없이 늦게 남음: ${u?.name ?? ""} ${row.day} ${durText(st.unapproved)} (퇴근 ${st.outText})`, `overstay-${row.id}`, `/attendance?d=${row.day}`);
+      await notifyRole(db, role, `승인 없이 늦게 남음: ${u?.name ?? ""} ${row.day} ${durText(st.unapproved)} (퇴근 ${st.outText})`, `overstay-${row.id}`, `/staff/attendance?m=${row.day.slice(0, 7)}`);
   }
   await weeklyHoursCheck(db, actor, row.day);
   return st;
@@ -351,7 +351,7 @@ export async function weeklyHoursCheck(db: Db, actor: { id: string; roles: reado
   if (minutes <= warn * 60) return minutes;
   const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
   const role = actor.roles.includes("plant_manager") ? "owner" : "plant_manager";
-  await notifyRole(db, role, `주간 근로시간 경고: ${u?.name ?? ""} ${ws}부터 ${durText(minutes)}(기준 ${warn}시간, 법정 한도 52시간)`, `week-hours-${actor.id}-${ws}`, `/attendance?d=${day}`);
+  await notifyRole(db, role, `주간 근로시간 경고: ${u?.name ?? ""} ${ws}부터 ${durText(minutes)}(기준 ${warn}시간, 법정 한도 52시간)`, `week-hours-${actor.id}-${ws}`, `/staff/attendance?m=${day.slice(0, 7)}`);
   return minutes;
 }
 

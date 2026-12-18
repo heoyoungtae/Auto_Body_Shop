@@ -204,7 +204,7 @@ export async function answerOrder(db: Db, actor: Actor, docId: string, agree: bo
   if (!agree) {
     if (!note.trim()) throw new LeaveError("거절하는 이유를 적어 주세요");
     await withdrawAndDiscard(db, doc.id, actor.id, now);
-    await notifyUser(db, data.orderedBy, `연장근무 지시 거절: ${doc.title} — ${note.trim()}`, `ot-no-${doc.id}`, "/attendance");
+    await notifyUser(db, data.orderedBy, `연장근무 지시 거절: ${doc.title} — ${note.trim()}`, `ot-no-${doc.id}`, "/staff/attendance");
     return "declined" as const;
   }
   if (data.fromDate < seoulDate(now) || (data.fromDate === seoulDate(now) && data.fromTime < seoulHM(now)))

@@ -1,0 +1,348 @@
+import Link from "@/app/_link";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db/runtime";
+import { appUser } from "@/db/schema";
+import { can } from "@/modules/auth/permissions";
+import { isTabletOnly } from "@/modules/auth/roles";
+import { seoulDate, addDays } from "@/modules/platform/time";
+import { listLeaves } from "@/modules/staff/attendance";
+import { attendanceBoard, leaveShort, type AttendanceBoard, type BoardCell, type BoardRow } from "@/modules/staff/attendance-board";
+import { leaveSummary } from "@/modules/staff/leave-rules";
+import { DEFAULT_SCHEDULE } from "@/modules/staff/punch";
+import { durText, hmText } from "@/modules/staff/punch-rules";
+import { userRole } from "@/db/schema";
+import { requireUser } from "../../_lib/session";
+import { Card, Empty, ErrorBox, Notice, PageTitle, Panels, StatusBadge } from "../../_ui";
+import { OrderCard } from "../../attendance/punch-panels";
+
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+/** 분 → "8.5"(시간, 소수 한 자리) */
+/** "08:37" → "8:37"(칸 폭 아끼기) */
+const t5 = (t?: string) => (t ? t.replace(/^0/, "") : t);
+const h1 = (m: number) => (Math.round((m / 60) * 10) / 10).toFixed(1).replace(/\.0$/, "");
+
+/** 칸 설명(마우스를 대면 리본으로) */
+function cellTip(c: BoardCell, name: string, iso: string) {
+  const head = `${name} ${iso.slice(5).replace("-", "/")}`;
+  if (c.kind === "leave") return `${head} · ${c.leave}${c.pending ? "(결재 중)" : ""}`;
+  if (c.kind === "miss") return `${head} · 출퇴근 기록 없음${c.fixPending ? " · 정정 결재 중" : " · 정정 신청 안 함"}`;
+  if (c.kind === "rest") return `${head} · 쉬는 날`;
+  if (c.kind === "wait") return `${head} · 아직 출근 전${c.leave ? ` · ${c.leave}` : ""}`;
+  if (c.kind === "future") return c.leave ? `${head} · ${c.leave} 예정` : head;
+  if (c.kind === "none") return `${head} · 재직 기간 아님`;
+  const p = [`출근 ${c.inText ?? "—"}`, `퇴근 ${c.outText ?? (c.open ? "기록 없음" : "—")}`];
+  if (c.work) p.push(`근무 ${durText(c.work)}(휴게 뺌)`);
+  if (c.ot) p.push(`연장 인정 ${durText(c.ot)}`);
+  if (c.over) p.push(`승인 없이 ${durText(c.over)}`);
+  if (c.late) p.push(`지각 ${durText(c.late)}${c.lateOk ? "(신고함)" : "(신고 안 함)"}`);
+  if (c.early) p.push(`조퇴 ${durText(c.early)}${c.earlyOk ? "(신고함)" : "(신고 안 함)"}`);
+  if (c.leave) p.push(c.leave + (c.pending ? "(결재 중)" : ""));
+  if (c.fixed) p.push("정정 값");
+  if (c.fixPending) p.push("정정 결재 중");
+  if (c.holidayWork) p.push("쉬는 날 근무, 연장 신청 없음");
+  return `${head} · ${p.join(" · ")}`;
+}
+
+/** 칸 바탕 */
+function cellTone(c: BoardCell) {
+  if (c.kind === "leave") return c.leaveKind === "absent" ? "bg-[var(--danger-soft)] text-[var(--danger)]" : "bg-[var(--accent-soft)] text-[var(--accent)]";
+  if (c.kind === "miss") return "bg-[var(--warn-soft)] text-[var(--warn)]";
+  if (c.kind === "rest" || c.kind === "none") return "bg-[var(--surface-2)]";
+  if (c.kind === "work" && (c.over || c.holidayWork)) return "bg-[var(--danger-soft)]";
+  return "";
+}
+
+/** 칸 안: 일한 날 = 출근·퇴근 두 줄(show=time) 또는 근무 시간(show=hours) */
+function CellBody({ c, show }: { c: BoardCell; show: "time" | "hours" }) {
+  if (c.kind === "leave") return <b className={c.pending ? "opacity-60" : ""}>{leaveShort(c.leaveKind)}</b>;
+  if (c.kind === "miss") return <b>{c.fixPending ? "정" : "?"}</b>;
+  if (c.kind === "future" || c.kind === "wait") return c.leave ? <b className="text-[var(--accent)] opacity-60">{leaveShort(c.leaveKind)}</b> : c.kind === "wait" ? <span className="text-[var(--muted)]">·</span> : null;
+  if (c.kind !== "work") return null;
+  const lateBad = !!c.late && !c.lateOk;
+  const earlyBad = !!c.early && !c.earlyOk;
+  const mark = (
+    <>
+      {c.leave && <sup className="ml-px font-bold text-[var(--accent)]">반</sup>}
+      {(c.fixed || c.fixPending) && <sup className="ml-px font-bold text-[var(--muted)]">정</sup>}
+    </>
+  );
+  if (show === "hours")
+    return (
+      <span className="leading-tight">
+        <span className={lateBad || earlyBad ? "font-semibold text-[var(--warn)]" : ""}>{c.open && !c.work ? "근무" : h1(c.work ?? 0)}</span>
+        {mark}
+        {!!c.ot && <span className="block text-[10px] font-semibold text-[var(--accent)]">+{h1(c.ot)}</span>}
+        {!!c.over && <span className="block text-[10px] font-semibold text-[var(--danger)]">!{h1(c.over)}</span>}
+      </span>
+    );
+  return (
+    <span className="block leading-[1.15] whitespace-nowrap">
+      <span className={lateBad ? "font-semibold text-[var(--warn)]" : ""}>{t5(c.inText)}</span>
+      {mark}
+      <span className={`block ${earlyBad ? "font-semibold text-[var(--warn)]" : c.over ? "font-semibold text-[var(--danger)]" : c.ot ? "font-semibold text-[var(--accent)]" : ""}`}>{t5(c.outText) ?? (c.open ? "근무" : "")}</span>
+    </span>
+  );
+}
+
+const SUMS: { key: string; label: string; tip: string; val: (r: BoardRow) => string; bad?: (r: BoardRow) => boolean }[] = [
+  { key: "work", label: "근무", tip: "근무 시간(휴게 뺌)", val: (r) => `${h1(r.sum.work)}h` },
+  { key: "ot", label: "연장", tip: "연장 인정 시간(승인 ∩ 실제)", val: (r) => (r.sum.ot ? `${h1(r.sum.ot)}h` : "—") },
+  { key: "over", label: "승인 없음", tip: "승인 없이 늦게 남은 시간", val: (r) => (r.sum.over ? `${h1(r.sum.over)}h` : "—"), bad: (r) => r.sum.over > 0 },
+  { key: "late", label: "지각/조퇴", tip: "늦게 온 날·일찍 간 날", val: (r) => (r.sum.late || r.sum.early ? `${r.sum.late}/${r.sum.early}` : "—"), bad: (r) => r.sum.late + r.sum.early > 0 },
+  { key: "miss", label: "결근/빠짐", tip: "결근 신고한 날·출퇴근 기록 빠진 날", val: (r) => (r.sum.absent || r.sum.miss ? `${r.sum.absent}/${r.sum.miss}` : "—"), bad: (r) => r.sum.absent + r.sum.miss > 0 },
+  { key: "leave", label: "연차", tip: "쓴 연차(반차 0.5)", val: (r) => (r.sum.leaveDays ? `${r.sum.leaveDays}일` : "—") },
+  { key: "fix", label: "정정", tip: "출퇴근 정정 결재 중", val: (r) => (r.sum.fixPending ? `${r.sum.fixPending}건` : "—"), bad: (r) => r.sum.fixPending > 0 },
+];
+
+function dayHead(d: AttendanceBoard["days"][number]) {
+  return d.dow === 0 || !d.open ? "text-[var(--danger)]" : d.dow === 6 ? "text-[var(--accent)]" : "";
+}
+
+/** PC: 직원 줄 × 날짜 칸, 오른쪽에 이달 합계 */
+function BoardPc({ b, show }: { b: AttendanceBoard; show: "time" | "hours" }) {
+  return (
+    <div className="hidden overflow-x-auto md:block">
+      <table className="att-board w-full table-fixed border-collapse text-[10px] tracking-tight tabular-nums">
+        <colgroup>
+          <col className="w-[4rem]" />
+          {b.days.map((d) => (
+            <col key={d.iso} />
+          ))}
+          {SUMS.map((s) => (
+            <col key={s.key} className="w-[3.1rem]" />
+          ))}
+        </colgroup>
+        <thead>
+          <tr className="text-[var(--muted)]">
+            <th className="sticky left-0 z-10 bg-[var(--surface)] px-1 py-1 text-left text-xs">직원</th>
+            {b.days.map((d) => (
+              <th key={d.iso} title={d.why ?? undefined} className={`px-0 py-1 text-center font-medium ${dayHead(d)} ${d.today ? "font-bold !text-[var(--accent)] underline decoration-2 underline-offset-2" : ""}`}>
+                {d.d}
+                <span className="block text-[10px] font-normal">{DOW[d.dow]}</span>
+              </th>
+            ))}
+            {SUMS.map((s) => (
+              <th key={s.key} title={s.tip} className="border-l border-[var(--line)] px-1 py-1 text-right text-xs leading-tight font-medium">
+                {s.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {b.rows.map((r) => (
+            <tr key={r.id} className="border-t border-[var(--line)]">
+              <td className="sticky left-0 z-10 bg-[var(--surface)] px-1 py-0.5 text-sm leading-tight font-medium whitespace-nowrap">
+                {r.name}
+                <span className="block text-[10px] font-normal text-[var(--muted)]">출근 {r.sum.days}일</span>
+              </td>
+              {r.cells.map((c, i) => (
+                <td key={b.days[i].iso} title={cellTip(c, r.name, b.days[i].iso)} className={`h-9 border-l border-[var(--line)] px-0 text-center align-middle ${cellTone(c)} ${b.days[i].today ? "outline outline-1 -outline-offset-1 outline-[var(--accent)]" : ""}`}>
+                  <CellBody c={c} show={show} />
+                </td>
+              ))}
+              {SUMS.map((s) => (
+                <td key={s.key} className={`border-l border-[var(--line)] px-1 text-right text-xs whitespace-nowrap ${s.bad?.(r) ? "font-semibold text-[var(--warn)]" : ""}`}>
+                  {s.val(r)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** 휴대폰: 날짜 줄 × 직원 칸(사람이 열이라 폭에 맞음), 위에 이달 합계 */
+function BoardPhone({ b, show }: { b: AttendanceBoard; show: "time" | "hours" }) {
+  const short = (n: string) => (n.length > 3 ? n.slice(0, 3) : n);
+  return (
+    <div className="overflow-x-auto md:hidden">
+      <table className="w-full border-collapse text-[11px] tabular-nums">
+        <thead className="sticky top-0 z-10 bg-[var(--surface)]">
+          <tr className="text-[var(--muted)]">
+            <th className="w-10 py-1 text-left text-[10px] font-medium">날짜</th>
+            {b.rows.map((r) => (
+              <th key={r.id} className="py-1 text-center text-xs font-semibold text-[var(--text)]">
+                {short(r.name)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {SUMS.filter((s) => ["work", "ot", "late", "miss", "leave"].includes(s.key)).map((s) => (
+            <tr key={s.key} className="bg-[var(--surface-2)]">
+              <th className="py-0.5 text-left text-[10px] font-medium whitespace-nowrap text-[var(--muted)]">{s.label}</th>
+              {b.rows.map((r) => (
+                <td key={r.id} className={`py-0.5 text-center ${s.bad?.(r) ? "font-semibold text-[var(--warn)]" : ""}`}>
+                  {s.val(r)}
+                </td>
+              ))}
+            </tr>
+          ))}
+          {b.days.map((d, i) => (
+            <tr key={d.iso} className={`border-t border-[var(--line)] ${d.today ? "outline outline-1 -outline-offset-1 outline-[var(--accent)]" : ""}`}>
+              <th className={`py-0.5 text-left text-[11px] font-medium whitespace-nowrap ${dayHead(d)}`}>
+                {d.d} <span className="text-[10px]">{DOW[d.dow]}</span>
+              </th>
+              {b.rows.map((r) => (
+                <td key={r.id} title={cellTip(r.cells[i], r.name, d.iso)} className={`h-8 border-l border-[var(--line)] text-center align-middle ${cellTone(r.cells[i])}`}>
+                  <CellBody c={r.cells[i]} show={show} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Legend() {
+  const item = (box: React.ReactNode, text: string) => (
+    <span className="inline-flex items-center gap-1">
+      {box}
+      {text}
+    </span>
+  );
+  const sq = (cls: string, t = "") => <span className={`inline-flex h-4 min-w-4 items-center justify-center rounded-sm px-0.5 text-[10px] font-bold ${cls}`}>{t}</span>;
+  return (
+    <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
+      {item(sq("bg-[var(--accent-soft)] text-[var(--accent)]", "연"), "연차·병·경조")}
+      {item(sq("text-[var(--accent)]", "반"), "반차")}
+      {item(sq("bg-[var(--danger-soft)] text-[var(--danger)]", "결"), "결근")}
+      {item(sq("bg-[var(--warn-soft)] text-[var(--warn)]", "?"), "기록 빠짐")}
+      {item(sq("text-[var(--muted)]", "정"), "정정")}
+      {item(sq("text-[var(--warn)]", "8:42"), "지각·조퇴(신고 안 함)")}
+      {item(sq("text-[var(--accent)]", "19:30"), "연장 인정")}
+      {item(sq("bg-[var(--danger-soft)] text-[var(--danger)]", "20:10"), "승인 없이 남음")}
+      {item(sq("", "근무"), "근무 중")}
+      {item(sq("text-[var(--muted)]", "·"), "아직 출근 전")}
+      {item(sq("bg-[var(--surface-2)]"), "쉬는 날")}
+    </p>
+  );
+}
+
+/** 전 직원 근태 한눈에(인사·급여, 대표 2026-12-18). 내 출퇴근은 내 업무 › 내 출퇴근·근태 */
+export default async function StaffAttendancePage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string; m?: string; show?: string }> }) {
+  const { error, notice, m, show: showRaw } = await searchParams;
+  const user = await requireUser();
+  const db = await getDb();
+  const today = seoulDate();
+  const month = /^\d{4}-\d{2}$/.test(m ?? "") ? m! : today.slice(0, 7);
+  const show = showRaw === "hours" ? "hours" : "time";
+  const b = await attendanceBoard(db, user, month);
+  if (!b)
+    return (
+      <>
+        <PageTitle help="staff.attendance">전 직원 근태</PageTitle>
+        <Empty>대표·공장장·회계 담당만 봅니다. 내 출퇴근은 내 업무 › 내 출퇴근·근태에서 봅니다.</Empty>
+      </>
+    );
+  const orderer = can(user, "leave.approve");
+  const [leaves, staffRows, roles] = await Promise.all([
+    listLeaves(db, user, { all: true, from: b.from, to: b.to }),
+    orderer ? db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true)).orderBy(appUser.name) : Promise.resolve([]),
+    orderer ? db.select({ userId: userRole.userId, role: userRole.role }).from(userRole) : Promise.resolve([]),
+  ]);
+  const roleOf = new Map<string, string[]>();
+  for (const r of roles) roleOf.set(r.userId, [...(roleOf.get(r.userId) ?? []), r.role]);
+  const people = staffRows.filter((u) => u.id !== user.id && !isTabletOnly(roleOf.get(u.id) ?? []));
+  const pending = leaves.filter((r) => r.doc.status === "in_progress");
+  const sorted = [...pending, ...leaves.filter((r) => r.doc.status !== "in_progress")];
+  const prev = addDays(b.from, -1).slice(0, 7);
+  const next = addDays(b.to, 1).slice(0, 7);
+  const q = (o: { m?: string; show?: string }) => `/staff/attendance?m=${o.m ?? month}${(o.show ?? show) === "hours" ? "&show=hours" : ""}`;
+  const t = b.todayBand;
+  const chip = (on: boolean) => `rounded px-2 py-0.5 ${on ? "bg-[var(--accent)] text-white" : "text-[var(--accent)]"}`;
+  return (
+    <>
+      <PageTitle help="staff.attendance" std="STD-11" sub="모든 직원의 출근·퇴근·근무 시간·연장·지각·결근·휴가·정정을 한 달 표로 봅니다. 내 출퇴근은 내 업무 › 내 출퇴근·근태.">
+        전 직원 근태
+      </PageTitle>
+      <ErrorBox message={error} />
+      {notice && <Notice>{notice}</Notice>}
+      {/* 숫자 띠 한 줄(오늘) */}
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm">
+        <b>오늘 {today.slice(5).replace("-", "/")}</b>
+        {t ? (
+          <>
+            <span>
+              출근 <b className="tabular-nums">{t.in}</b>/{t.staff}
+            </span>
+            <span>
+              근무 중 <b className="tabular-nums">{t.working}</b>
+            </span>
+            <span>
+              휴가 <b className="tabular-nums">{t.leave}</b>
+            </span>
+            <span className={t.none ? "text-[var(--warn)]" : ""}>
+              아직 <b className="tabular-nums">{t.none}</b>
+            </span>
+            <span className={t.late ? "text-[var(--warn)]" : ""}>
+              지각 미신고 <b className="tabular-nums">{t.late}</b>
+            </span>
+          </>
+        ) : (
+          <span className="text-[var(--muted)]">다른 달을 보는 중</span>
+        )}
+        <Link href="/approvals" className={`ml-auto ${pending.length ? "font-semibold text-[var(--warn)]" : "text-[var(--muted)]"}`}>
+          결재 기다리는 근태 {pending.length}건 →
+        </Link>
+      </div>
+      <Panels className="mt-4">
+        <Card
+          wide
+          title={`근태 표 ${month}`}
+          help={{ kind: "panel", id: "att.board" }}
+          actions={
+            <span className="flex flex-wrap items-center gap-3 text-sm">
+              <span className="flex gap-1 rounded border border-[var(--line)] p-0.5 text-xs">
+                <Link href={q({ show: "time" })} className={chip(show === "time")}>
+                  출퇴근 시각
+                </Link>
+                <Link href={q({ show: "hours" })} className={chip(show === "hours")}>
+                  근무 시간
+                </Link>
+              </span>
+              <Link href={q({ m: prev })} className="text-[var(--accent)]">
+                ← {prev}
+              </Link>
+              <Link href={q({ m: next })} className="text-[var(--accent)]">
+                {next} →
+              </Link>
+            </span>
+          }
+        >
+          {b.rows.length ? (
+            <>
+              <BoardPc b={b} show={show} />
+              <BoardPhone b={b} show={show} />
+              <Legend />
+            </>
+          ) : (
+            <Empty>이 달에 재직한 직원이 없습니다.</Empty>
+          )}
+        </Card>
+        <Card title={`근태 신청 ${month}`} help={{ kind: "panel", id: "leave.team" }}>
+          {sorted.length ? (
+            <ul className="divide-y divide-[var(--line)] text-sm">
+              {sorted.map((r) => (
+                <li key={r.doc.id} className="flex flex-wrap items-center gap-x-2 py-1.5">
+                  <span className="w-14 shrink-0 font-medium">{r.name}</span>
+                  <Link href={`/approvals/${r.doc.id}`} className="min-w-0 flex-1 text-[var(--accent)]">
+                    {leaveSummary(r.data)}
+                  </Link>
+                  <StatusBadge status={r.doc.status} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty>이 달 근태 신청이 없습니다.</Empty>
+          )}
+        </Card>
+        {orderer && <OrderCard users={people} today={today} defaultFrom={hmText(DEFAULT_SCHEDULE.end)} back={q({})} />}
+      </Panels>
+    </>
+  );
+}

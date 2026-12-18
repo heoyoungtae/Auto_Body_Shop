@@ -12,13 +12,13 @@ import { requireUser } from "../_lib/session";
 import { Card, Empty, Panels, ErrorBox, Notice, PageTitle, StatusBadge } from "../_ui";
 import { requestLeaveAction } from "./actions";
 import { LeaveFields } from "./leave-form";
-import { FixCard, OrderCard, OrdersCard, TeamTodayCard, TodayCard } from "./punch-panels";
+import { FixCard, OrdersCard, TodayCard } from "./punch-panels";
 import { eq } from "drizzle-orm";
 import { appUser } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { getEntry } from "@/modules/journal/entry";
 import { pendingOrders } from "@/modules/staff/attendance";
-import { dayStatus, loadPunchConfig, missingDays, teamToday } from "@/modules/staff/punch";
+import { dayStatus, missingDays } from "@/modules/staff/punch";
 import { fixedOtHoursOf } from "@/modules/staff/documents";
 import { myNotices } from "@/modules/staff/leave-promote";
 import { planDue } from "@/modules/staff/leave-rules";
@@ -31,23 +31,9 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const user = await requireUser();
   const db = await getDb();
   const today = seoulDate();
-  const month = /^\d{4}-\d{2}$/.test(m ?? "") ? m! : today.slice(0, 7);
-  const mFrom = `${month}-01`;
-  const mTo = addDaysIso(`${addDaysIso(mFrom, 32).slice(0, 7)}-01`, -1);
-  const team = canSeeTeamLeave(user);
-  const [bal, mine, cal, pol, all] = await Promise.all([leaveBalance(db, user.id, today), listLeaves(db, user), loadShopCalendar(db), loadPolicy(db, today), team ? listLeaves(db, user, { all: true, from: mFrom, to: mTo }) : Promise.resolve([])]);
+  const [bal, mine, cal, pol] = await Promise.all([leaveBalance(db, user.id, today), listLeaves(db, user), loadShopCalendar(db), loadPolicy(db, today)]);
   const day = /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && d! <= today ? d! : today;
-  const owner = user.roles.includes("owner");
-  const orderer = can(user, "leave.approve");
-  const [st, orders, missing, journal, teamRows, cfg, staff] = await Promise.all([
-    dayStatus(db, user.id, day),
-    pendingOrders(db, user.id),
-    missingDays(db, user.id),
-    getEntry(db, user.id, today),
-    teamToday(db, user, today),
-    owner ? loadPunchConfig(db) : Promise.resolve(null),
-    orderer ? db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true)).orderBy(appUser.name) : Promise.resolve([]),
-  ]);
+  const [st, orders, missing, journal] = await Promise.all([dayStatus(db, user.id, day), pendingOrders(db, user.id), missingDays(db, user.id), getEntry(db, user.id, today)]);
   // 고정 연장근로수당(포괄 약정)을 받는 직원: 이달 승인된 평일 연장 vs 약정 시간
   const fixH = await fixedOtHoursOf(db, user.id, today);
   const lp = await myNotices(db, user.id, today);
@@ -56,12 +42,10 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     .filter((r) => r.data.leaveKind === "overtime" && ["confirmed", "checked"].includes(r.doc.status) && r.data.fromDate.slice(0, 7) === today.slice(0, 7) && closedReason(cal, r.data.fromDate) == null)
     .reduce((s, r) => s + (r.data.hours ?? 0), 0);
   const journalClosed = journal?.status === "closed" || journal?.status === "confirmed";
-  const prev = addDaysIso(mFrom, -1).slice(0, 7);
-  const next = addDaysIso(mTo, 1).slice(0, 7);
   return (
     <>
-      <PageTitle help="attendance" sub="출근·퇴근을 누르고, 연차·반차·병가·외출·조퇴·지각·결근·연장근무를 신청서로 올립니다. 공장장이 승인합니다(공장장 본인은 대표). 연장근무는 승인된 시간 중 실제로 일한 시간만 인정합니다. 사내 표준서 STD-11 4절.">
-        출퇴근·근태
+      <PageTitle help="attendance" sub="내 출근·퇴근을 누르고, 연차·반차·병가·외출·조퇴·지각·결근·연장근무를 신청서로 올립니다. 전 직원 근태는 인사·급여 › 전 직원 근태. 사내 표준서 STD-11 4절.">
+        내 출퇴근·근태
       </PageTitle>
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
@@ -75,18 +59,6 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             <p className="text-sm text-[var(--muted)]">공업사 와이파이에 연결한 휴대폰이나 사무실 PC에서 출근을 누릅니다. 퇴근은 업무일지를 마감하면서 함께 누릅니다. 연장근무는 미리 신청해 승인받은 시간 중 실제로 남아 있던 시간만 인정됩니다.</p>
           </Card>
         )}
-        {teamRows.length > 0 && <TeamTodayCard rows={teamRows} day={today} />}
-            {orderer && <OrderCard users={staff.filter((u) => u.id !== user.id)} today={today} defaultFrom={st.schedule.end} />}
-            {cfg && (
-              <Card title="공업사 인터넷 주소" help={{ kind: "panel", id: "punch.config" }}>
-                <p className="text-sm">
-                  {cfg.ips.length || cfg.sameAsServer ? `${[cfg.sameAsServer ? "서버와 같은 공업사 인터넷" : "", ...cfg.ips].filter(Boolean).join(", ")} 에서만 출퇴근을 누를 수 있습니다.` : "아직 주소가 없어 어디서나 출퇴근을 누를 수 있습니다."}{" "}
-                  <Link href="/settings/punch" className="text-[var(--accent)] hover:underline">
-                    설정에서 바꾸기
-                  </Link>
-                </p>
-              </Card>
-            )}
         <Card title="내 연차" help={{ kind: "panel", id: "leave.balance" }}>
           {bal ? (
             <>
@@ -178,56 +150,6 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           <p className="mt-2 text-xs text-[var(--muted)]">승인된 신청을 바꾸려면 문서를 열어 &apos;취소 요청&apos;을 올린 뒤 새로 신청합니다.</p>
         </Card>
 
-        {team && (
-          <Card
-            wide
-            title={`직원 근태 ${month}`}
-            help={{ kind: "panel", id: "leave.team" }}
-            actions={
-              <span className="flex gap-3 text-sm">
-                <Link href={`/attendance?m=${prev}`} className="text-[var(--accent)]">
-                  ← {prev}
-                </Link>
-                <Link href={`/attendance?m=${next}`} className="text-[var(--accent)]">
-                  {next} →
-                </Link>
-              </span>
-            }
-          >
-            {all.length ? (
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-[var(--muted)]">
-                  <tr>
-                    <th className="py-1.5 pr-2">문서</th>
-                    <th className="py-1.5 pr-2">직원</th>
-                    <th className="py-1.5 pr-2">내용</th>
-                    <th className="py-1.5 pr-2">사유</th>
-                    <th className="py-1.5 pr-2">상태</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--line)]">
-                  {all.map((r) => (
-                    <tr key={r.doc.id}>
-                      <td className="py-1.5 pr-2">
-                        <Link href={`/approvals/${r.doc.id}`} className="text-[var(--accent)]">
-                          {r.doc.docNo}
-                        </Link>
-                      </td>
-                      <td className="py-1.5 pr-2">{r.name}</td>
-                      <td className="py-1.5 pr-2">{leaveSummary(r.data)}</td>
-                      <td className="py-1.5 pr-2 text-[var(--muted)]">{r.data.reason}</td>
-                      <td className="py-1.5 pr-2">
-                        <StatusBadge status={r.doc.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <Empty>이 달 근태 신청이 없습니다.</Empty>
-            )}
-          </Card>
-        )}
       </Panels>
     </>
   );

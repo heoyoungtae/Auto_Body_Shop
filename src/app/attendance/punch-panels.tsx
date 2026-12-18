@@ -238,10 +238,11 @@ export function TeamTodayCard({ rows, day }: { rows: { id: string; name: string;
   );
 }
 
-export function OrderCard({ users, today, defaultFrom }: { users: { id: string; name: string }[]; today: string; defaultFrom: string }) {
+export function OrderCard({ users, today, defaultFrom, back }: { users: { id: string; name: string }[]; today: string; defaultFrom: string; back?: string }) {
   return (
     <Card title="연장근무 지시" help={{ kind: "panel", id: "punch.order" }}>
       <AssistForm id="ot-order" action={orderOvertimeAction} className="space-y-3">
+        {back && <input type="hidden" name="back" value={back} />}
         <div className="grid gap-3 md:grid-cols-2">
           <SelectField help="punch.orderUser" name="userId" required placeholder="고르기" options={users.map((u) => ({ value: u.id, label: u.name }))} />
           <DateField help="leave.date" name="fromDate" required defaultValue={today} quick={["today", "tomorrow"]} />
