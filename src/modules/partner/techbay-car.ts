@@ -5,6 +5,7 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, consultation, portalOrder, vehicle } from "@/db/schema";
+import { putVehicleColor, vehicleById, type VehicleWithColor } from "@/modules/customer/colors";
 import { writeAudit } from "@/modules/platform/audit";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
@@ -17,7 +18,7 @@ type Car = Partial<
     "vin" | "year" | "regDate" | "fuel" | "color" | "colorHex" | "mileage"
   >
 >;
-type Row = typeof vehicle.$inferSelect;
+type Row = VehicleWithColor;
 /** 주행거리: up = 더 큰 새 값이면 바꿈(입고 때), empty = 빈 칸일 때만(지난 차), false = 안 건드림 */
 type Km = "up" | "empty" | false;
 
@@ -86,7 +87,7 @@ export async function fillCarFromTechbay(
   o: Car,
   opt: { mileage: Km; now?: Date; why: string },
 ) {
-  const [v] = await db.select().from(vehicle).where(eq(vehicle.id, vehicleId));
+  const v = await vehicleById(db, vehicleId);
   if (!v) return [];
   const p = carPatch(v, o, {
     mileage: opt.mileage,
@@ -102,10 +103,14 @@ export async function fillCarFromTechbay(
   }
   const keys = Object.keys(p) as (keyof Row)[];
   if (!keys.length) return [];
-  await db
-    .update(vehicle)
-    .set({ ...p, updatedAt: new Date() })
-    .where(eq(vehicle.id, v.id));
+  // 색 이름·색 값은 색상 코드 표 줄에(대표 2026-12-18), 나머지는 차량에
+  const { colorName, colorHex, ...rest } = p;
+  if (colorName !== undefined || colorHex !== undefined) await putVehicleColor(db, v, { colorName, colorHex }, "fill");
+  if (Object.keys(rest).length)
+    await db
+      .update(vehicle)
+      .set({ ...(rest as Partial<typeof vehicle.$inferInsert>), updatedAt: new Date() })
+      .where(eq(vehicle.id, v.id));
   const before = Object.fromEntries(keys.map((k) => [k, v[k] ?? null]));
   await writeAudit(db, {
     actorId,

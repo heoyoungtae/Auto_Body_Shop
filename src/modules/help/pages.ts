@@ -617,6 +617,22 @@ export const PAGE_HELP = {
     ],
     refs: ["STD-02 5절 손상 진단"],
   },
+  "settings.colors": {
+    title: "차량 색상 코드",
+    purpose: "차량 색상 코드를 한 곳에서 관리합니다. 제조사와 코드 하나에 색 이름·코트·광·색 종류·색 계열을 한 번만 두고, 차량은 코드를 골라 이 값을 불러옵니다. 한 코드를 여러 차종이 함께 씁니다.",
+    who: "모든 직원이 보고, 공장장·대표가 고칩니다. 상담·수리 건 차량 칸에 표에 없는 코드를 적으면 저절로 더해집니다.",
+    steps: [
+      "찾기 칸에 코드·색 이름·차종을 적어 찾습니다.",
+      "코드를 누르면 고치는 칸이 열립니다. 색 이름·코트·광·색 종류·색 계열·쓰는 차종을 고치고 '고치기'를 누릅니다.",
+      "새 코드는 '색상 코드 더하기'를 눌러 적습니다.",
+      "쓰는 차가 없는 코드만 '이 코드 지우기'로 지웁니다.",
+    ],
+    tips: [
+      "여기서 고친 값은 이 코드를 쓰는 모든 차에 같이 보입니다(견적 도장 등급 기본값도 이 값으로 정해짐).",
+      "테크베이 차는 관제에서 받은 값으로 빈 칸이 채워집니다. 이미 적힌 값은 바꾸지 않고, 다르면 알림만 옵니다.",
+      "'관제' 딱지가 붙은 코드는 관제 값을 받은 코드입니다. 고치는 칸 아래에 관제가 준 원래 값이 보입니다.",
+    ],
+  },
   "settings.sheetGrade": {
     title: "판금 단계",
     purpose: "테크베이 판금 가이드라인(ver.2)의 판금 단계를 경·중·심으로 묶은 금액(경 3만·중 5만·심 5~15만)을 보고 고칩니다. 테크베이 견적의 판금 줄에서 단계를 고르면 이 금액이 들어갑니다. 퍼티만 작업은 하지 않아 단계에 없습니다.",
@@ -4358,6 +4374,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/tv": "tv",
   "/tv/techbay": "tvTechbay",
   "/settings/body-parts": "settings.bodyParts",
+  "/settings/colors": "settings.colors",
   "/settings/rules": "settings.rules",
   "/settings/history": "settings.history",
   "/settings/report-basis": "settings.reportBasis",

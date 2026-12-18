@@ -4,7 +4,7 @@
 // 만드는 때: 보증 재작업으로 정했을 때, 또는 주문 메모에 '불량N'이 있을 때(설정 › 테크베이 › 재접수·보증). 한 수리 건에 한 장.
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { complaint, nonconformance, portalOrder, repairOrder, roDamage, roPhoto, userRole, vehicle } from "@/db/schema";
+import { complaint, nonconformance, portalOrder, repairOrder, roDamage, roPhoto, userRole, vehicle, vehicleColor } from "@/db/schema";
 import { notifyRole } from "@/modules/platform/notify";
 import { seoulDate } from "@/modules/platform/time";
 import { reworkMemo, type ReworkMemo } from "@/modules/partner/rework-memo";
@@ -63,7 +63,7 @@ export async function ensureReworkNc(db: Db, roId: string, opts: { actorId?: str
   const [r] = await db
     .select({ id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status, consultationId: repairOrder.consultationId, inAt: repairOrder.inAt, rework: repairOrder.rework, plate: vehicle.plateNo, model: vehicle.model })
     .from(repairOrder)
-    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).leftJoin(vehicleColor, eq(vehicleColor.id, vehicle.colorId))
     .where(eq(repairOrder.id, roId));
   if (!r || r.status === "cancelled") return null;
   const [have] = await db
@@ -130,9 +130,9 @@ export type ReworkNcFacts = Awaited<ReturnType<typeof reworkNcFacts>>;
 /** 보고서 화면 '불량 근거' 패널: 실제 기록만 모은다(화면을 열 때 읽음, 저장하지 않음) */
 export async function reworkNcFacts(db: Db, roId: string) {
   const [r] = await db
-    .select({ id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status, consultationId: repairOrder.consultationId, rework: repairOrder.rework, plate: vehicle.plateNo, maker: vehicle.maker, model: vehicle.model, year: vehicle.year, colorCode: vehicle.colorCode, colorName: vehicle.colorName, vehicleId: vehicle.id })
+    .select({ id: repairOrder.id, docNo: repairOrder.docNo, status: repairOrder.status, consultationId: repairOrder.consultationId, rework: repairOrder.rework, plate: vehicle.plateNo, maker: vehicle.maker, model: vehicle.model, year: vehicle.year, colorCode: vehicleColor.code, colorName: vehicleColor.name, vehicleId: vehicle.id })
     .from(repairOrder)
-    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).leftJoin(vehicleColor, eq(vehicleColor.id, vehicle.colorId))
     .where(eq(repairOrder.id, roId));
   if (!r) return null;
   const w = r.rework as Rework | null;

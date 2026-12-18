@@ -8,7 +8,8 @@ import { COMMON_TRIMS, generationFor, generationsOf, genLabel, VEHICLE_OPTIONS, 
 import { decodeVin, MAKER_NAMES, MAKERS, makerOf } from "@/modules/customer/vehicles";
 import { BODY_TYPES, bodyGuess, bodyName, type BodyWords } from "@/modules/repair/body-map";
 import { CheckGroup, SelectField, TextField } from "../_input";
-import { COATS, COLOR_KINDS, GLOSS } from "@/modules/customer/paint-info";
+import { COATS, COLOR_KINDS, familyText, GLOSS } from "@/modules/customer/paint-info";
+import type { ColorChoice } from "@/modules/customer/colors";
 import { ORIGINS, originOf } from "@/modules/repair/partner-rate-rules";
 import { josa } from "@/modules/platform/josa";
 
@@ -31,7 +32,31 @@ export type VehicleValues = {
   options?: string[] | null;
   bodyType?: string | null;
 };
-export type VehicleHints = { colors: Record<string, string[]>; trims: Record<string, string[]>; /** 차형 낱말(설정 › 견적 기준) */ bodyWords?: BodyWords };
+export type VehicleHints = {
+  colors: Record<string, string[]>;
+  trims: Record<string, string[]>;
+  /** 차형 낱말(설정 › 견적 기준) */
+  bodyWords?: BodyWords;
+  /** 색상 코드 표(설정 › 차량 색상 코드, 대표 2026-12-18): 코드를 고르면 색 이름·코트·광·색 종류를 불러온다 */
+  colorTable?: ColorChoice[];
+};
+
+/** 값이 있어도 바꾼다(색상 코드를 바꾸면 그 코드의 색 값을 불러옴) */
+function putField(form: HTMLFormElement, name: string, value: string) {
+  const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+  if (!el || el.value === value) return;
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")?.set?.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/** 색상 코드 표에서 이 제조사·코드 줄 찾기(제조사가 비었거나 맞는 줄이 없으면 코드만 같은 줄이 하나일 때) */
+export function colorRowOf(table: ColorChoice[] | undefined, maker: string, code: string) {
+  const c = code.trim().toUpperCase();
+  if (!c || !table) return null;
+  const same = table.filter((x) => x.code === c);
+  return same.find((x) => (x.maker ?? "") === maker.trim()) ?? (same.length === 1 && (!maker.trim() || !same[0].maker) ? same[0] : null);
+}
 
 function setField(form: HTMLFormElement, name: string, value: string) {
   const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
@@ -50,6 +75,7 @@ export function VehicleFields({ v, from, hints = { colors: {}, trims: {} } }: { 
   const [gen, setGen] = useState(v?.generation ?? "");
   const [year, setYear] = useState(v?.year ? String(v.year) : "");
   const [note, setNote] = useState<string | null>(null);
+  const [code, setCode] = useState(v?.colorCode ?? "");
   const tag = (x: unknown) => (x ? from : undefined);
 
   useEffect(() => {
@@ -81,6 +107,17 @@ export function VehicleFields({ v, from, hints = { colors: {}, trims: {} } }: { 
     const form = t.form;
     if (!form) return;
     if (t.name === "maker") setMaker(t.value);
+    if (t.name === "colorCode") {
+      setCode(t.value);
+      // 표에 있는 코드면 그 색 값을 불러온다(다른 차와 함께 쓰는 값)
+      const row = colorRowOf(hints.colorTable, val(form, "maker"), t.value);
+      if (row) {
+        putField(form, "colorName", row.name ?? "");
+        putField(form, "coat", row.coat ? String(row.coat) : "");
+        putField(form, "gloss", row.gloss ?? "");
+        putField(form, "colorKind", row.kind ?? "");
+      }
+    }
     if (t.name === "generation") setGen(t.value.trim());
     if (t.name === "year") {
       setYear(t.value);
@@ -116,7 +153,15 @@ export function VehicleFields({ v, from, hints = { colors: {}, trims: {} } }: { 
   const own = hints.trims[model] ?? [];
   const common = (COMMON_TRIMS[maker] ?? []).filter((t) => !own.includes(t));
   const trimList = [...own.map((t) => ({ value: t, label: `${model}에서 쓴 트림` })), ...common.map((t) => ({ value: t, label: `${maker} 흔한 트림(모델마다 다를 수 있음)` }))];
-  const colorList = hints.colors[model] ?? [];
+  // 색상 코드 추천: 이 차종에서 쓴 코드 먼저, 그다음 같은 제조사 코드(표의 색 이름을 함께)
+  const table = hints.colorTable ?? [];
+  const used = hints.colors[model] ?? [];
+  const mine = table.filter((c) => !maker || !c.maker || c.maker === maker);
+  const colorList = [
+    ...used.map((c) => ({ value: c, label: [table.find((x) => x.code === c && (!maker || x.maker === maker))?.name, `${model}에서 쓴 코드`].filter(Boolean).join(" · ") })),
+    ...mine.filter((c) => !used.includes(c.code)).map((c) => ({ value: c.code, label: [c.name, c.models.length ? `차종 ${c.models.length}` : null].filter(Boolean).join(" · ") })),
+  ];
+  const row = colorRowOf(table, maker, code);
 
   return (
     <div ref={box} onInput={onChange} onChange={onChange} className="space-y-4">
@@ -145,7 +190,14 @@ export function VehicleFields({ v, from, hints = { colors: {}, trims: {} } }: { 
           {warn && <p className="mt-1 text-xs text-[var(--warn)]">⚠ {warn}</p>}
         </div>
         <TextField help="veh.trim" name="trim" defaultValue={v?.trim ?? undefined} from={tag(v?.trim)} suggestions={trimList} autoComplete="off" />
-        <TextField help="veh.color" name="colorCode" defaultValue={v?.colorCode ?? undefined} from={tag(v?.colorCode)} suggestions={colorList.map((c) => ({ value: c, label: `${model}에서 쓴 코드` }))} autoComplete="off" />
+        <div>
+          <TextField help="veh.color" name="colorCode" defaultValue={v?.colorCode ?? undefined} from={tag(v?.colorCode)} suggestions={colorList} autoComplete="off" />
+          {code.trim() && (
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              {row ? `색상 코드 표에서 불러옴${row.family ? ` · ${familyText(row.family)}` : ""}` : "표에 없는 코드: 저장하면 색상 코드 표에 새로 더합니다"}
+            </p>
+          )}
+        </div>
         <SelectField
           help="veh.body"
           name="bodyType"

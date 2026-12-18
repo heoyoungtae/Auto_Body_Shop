@@ -19,6 +19,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { and, desc, eq, gte, inArray, isNotNull, like, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle, workReport } from "@/db/schema";
+import { putVehicleColor, vehicleById } from "@/modules/customer/colors";
 import { doneKindOf, type DoneInfo } from "./done-kind";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { can } from "@/modules/auth/permissions";
@@ -323,11 +324,14 @@ const needsOf = (o: TechbayOrder) => [`테크베이 주문 ${o.requestedAt ? `(�
 export type ColorFill = { kind: "filled" | "same" | "differs"; code: string; was?: string };
 
 /** 차량 색상 코드가 비어 있으면 테크베이 코드로 채운다. 이미 적힌 코드는 바꾸지 않는다 */
-async function fillColor(db: Db, actorId: string, v: { id: string; plateNo: string; colorCode: string | null }, code: string): Promise<ColorFill> {
+async function fillColor(db: Db, actorId: string, vehicleId: string, code: string): Promise<ColorFill> {
+  const v = await vehicleById(db, vehicleId);
+  if (!v) return { kind: "same", code };
   const was = (v.colorCode ?? "").trim().toUpperCase();
   if (was === code) return { kind: "same", code };
   if (was) return { kind: "differs", code, was };
-  await db.update(vehicle).set({ colorCode: code, updatedAt: new Date() }).where(eq(vehicle.id, v.id));
+  // 색상 코드 표에서 그 코드 줄을 불러와 잇는다(없으면 만든다, 대표 2026-12-18)
+  await putVehicleColor(db, v, { colorCode: code }, "fill");
   await writeAudit(db, { actorId, action: "vehicle.update", entityType: "vehicle", entityId: v.plateNo, before: { colorCode: null }, after: { colorCode: code, from: "techbay" } });
   return { kind: "filled", code };
 }
@@ -391,7 +395,7 @@ async function importOne(db: Db, actor: Actor, customerId: string, o: TechbayOrd
     }
     // 외장 색 → 차량 색상 코드(대표 결정 2026-12-04, 설정 › 테크베이에서 끔). 빈 칸만 채운다
     const code = colorOn ? colorCodeOf(o.color) : null;
-    const color: ColorFill | undefined = !code ? undefined : same ? await fillColor(db, actor.id, same, code) : { kind: "filled", code };
+    const color: ColorFill | undefined = !code ? undefined : same ? await fillColor(db, actor.id, same.id, code) : { kind: "filled", code };
     const row = await createConsultation(
       db,
       actor.id,
@@ -959,8 +963,7 @@ export async function refreshTechbayOrder(db: Db, actor: { id: string }, consult
   // 외장이 바뀌었고 차량 색상 코드가 비어 있으면 채운다(이미 적힌 코드는 그대로)
   const code = what.includes("외장") ? colorCodeOf(fresh.color) : null;
   if (code && cs?.vehicleId && (await loadPolicy(db, seoulDate(now)))["intake.techbay_color"] === 1) {
-    const [v] = await db.select({ id: vehicle.id, plateNo: vehicle.plateNo, colorCode: vehicle.colorCode }).from(vehicle).where(eq(vehicle.id, cs.vehicleId));
-    if (v) await fillColor(db, actor.id, v, code);
+    await fillColor(db, actor.id, cs.vehicleId, code);
   }
   const due = dueFromMemo(merged.memo, merged.requestedAt || seoulDate(now));
   await db

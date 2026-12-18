@@ -6,7 +6,8 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { saveNotifyBasis } from "@/modules/platform/notify-basis-store";
-import { appConfig, bankTx, estimate, policySetting, notification, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle, workOrder, workStep } from "@/db/schema";
+import { appConfig, bankTx, estimate, policySetting, notification, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle, vehicleColor, workOrder, workStep } from "@/db/schema";
+import { vehicleById } from "@/modules/customer/colors";
 import { billPayFromTx, candidatesFor, linkTx, runMatching, unlinkTx } from "@/modules/bank/service";
 import { readSheet } from "@/modules/bank/sheet-read";
 import { hometaxFile, invoiceTodos } from "@/modules/money/tax-invoice";
@@ -279,9 +280,9 @@ describe("업체 주문 앱(테크베이)", () => {
     // 외장 색의 괄호 안 코드가 차량 색상 코드로 들어간다(대표 결정 2026-12-04)
     expect(cs.needs).toMatch(/외장: 크리미 화이트 펄\(WC9\)/);
     expect(made[0].color).toEqual({ kind: "filled", code: "WC9" });
-    expect((await db.select({ c: vehicle.colorCode }).from(vehicle).where(eq(vehicle.id, cs.vehicleId!)))[0].c).toBe("WC9");
+    expect((await vehicleById(db, cs.vehicleId!))?.colorCode).toBe("WC9");
     // 상품화 차량 정보 → 차량 정보 빈 칸(대표 2026-12-15): 최초 등록일·연료·색 이름·색 값
-    expect((await db.select().from(vehicle).where(eq(vehicle.id, cs.vehicleId!)))[0]).toMatchObject({ registeredOn: "2022-12-20", fuel: "가솔린", colorName: "크리미 화이트 펄", colorHex: ["#F1EFE6"], vin: "KMHL141CBPA123456", mileage: 21000 });
+    expect(await vehicleById(db, cs.vehicleId!)).toMatchObject({ registeredOn: "2022-12-20", fuel: "가솔린", colorName: "크리미 화이트 펄", colorHex: ["#F1EFE6"], vin: "KMHL141CBPA123456", mileage: 21000 });
     // 요청 사진(대표 2026-12-16): 불러올 때 받아 두고 요청 줄마다 보인다
     const [poA] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, cs.id));
     expect(reqPhotosOf(poA.payload)).toMatchObject([{ content: "앞범퍼 도색", shots: [{ video: false }] }]);
@@ -290,10 +291,11 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(await carFillTargets(db)).toHaveLength(0);
     const [po0] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, cs.id));
     await db.update(portalOrder).set({ payload: { ...(po0.payload as object), carFill: undefined } }).where(eq(portalOrder.id, po0.id));
-    await db.update(vehicle).set({ registeredOn: null, colorHex: null, fuel: "디젤", mileage: 30000 }).where(eq(vehicle.id, cs.vehicleId!));
+    await db.update(vehicle).set({ registeredOn: null, fuel: "디젤", mileage: 30000 }).where(eq(vehicle.id, cs.vehicleId!));
+    await db.update(vehicleColor).set({ hex: null }).where(eq(vehicleColor.id, (await vehicleById(db, cs.vehicleId!))!.colorId!));
     expect(await carFillTargets(db)).toHaveLength(1);
     await carFillTick(db, new Date(now.getTime() + 60 * 60_000), tb.f);
-    expect((await db.select().from(vehicle).where(eq(vehicle.id, cs.vehicleId!)))[0]).toMatchObject({ registeredOn: "2022-12-20", colorHex: ["#F1EFE6"], fuel: "디젤", mileage: 30000 });
+    expect(await vehicleById(db, cs.vehicleId!)).toMatchObject({ registeredOn: "2022-12-20", colorHex: ["#F1EFE6"], fuel: "디젤", mileage: 30000 });
     expect(await carFillTargets(db)).toHaveLength(0);
     // 이미 불러온 주문은 다시 안 보임
     expect((await techbayOrders(db, advisor(), tb.f)).rows.map((r) => r.hashId)).toEqual(["ord2"]);

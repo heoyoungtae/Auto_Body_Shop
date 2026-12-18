@@ -4,7 +4,7 @@
 // 관제에서 공정 진행 중인데 우리 앱에 입고 안 된 차는 '관제에만 있음'으로 맨 아래에 싣는다(설정에서 끌 수 있음).
 import { and, desc, eq as eqCol, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, vehicle, workOrder } from "@/db/schema";
+import { estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, vehicle, vehicleColor, workOrder } from "@/db/schema";
 import { loadRules } from "@/modules/partner/techbay-check";
 import { compileRules } from "@/modules/partner/techbay-rule-set";
 import { buildBatch, parseAlias, type BatchCar, type BatchLine, type PoState, type ShopBatch } from "./shop-batch";
@@ -289,7 +289,7 @@ async function shopBatch(
   const [wos, ests, ros] = await Promise.all([
     roIds.length ? db.select({ ro: workOrder.repairOrderId, est: workOrder.estimateId }).from(workOrder).where(inArray(workOrder.repairOrderId, roIds)).orderBy(desc(workOrder.createdAt)) : none,
     roIds.length ? db.select({ id: estimate.id, ro: estimate.repairOrderId }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), ne(estimate.status, "void"))).orderBy(desc(estimate.rev), desc(estimate.createdAt)) : none,
-    roIds.length ? db.select({ id: repairOrder.id, name: vehicle.colorName, code: vehicle.colorCode, coat: vehicle.coat }).from(repairOrder).leftJoin(vehicle, eqCol(repairOrder.vehicleId, vehicle.id)).where(inArray(repairOrder.id, roIds)) : none,
+    roIds.length ? db.select({ id: repairOrder.id, name: vehicleColor.name, code: vehicleColor.code, coat: vehicleColor.coat }).from(repairOrder).leftJoin(vehicle, eqCol(repairOrder.vehicleId, vehicle.id)).leftJoin(vehicleColor, eqCol(vehicleColor.id, vehicle.colorId)).where(inArray(repairOrder.id, roIds)) : none,
   ]);
   // 지금 견적 = 가장 최근 작업 지시서의 견적(변경 견적이면 바뀐 것), 없으면 가장 최근 차수 견적
   const estOf = new Map<string, string>();

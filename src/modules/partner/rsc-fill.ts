@@ -12,7 +12,9 @@ import {
   portalOrder,
   repairOrder,
   vehicle,
+  vehicleColor,
 } from "@/db/schema";
+import { colorJoin, familyText, putVehicleColor, vehicleCols, type VehicleWithColor } from "@/modules/customer/colors";
 import { COATS, COLOR_KINDS, GLOSS } from "@/modules/customer/paint-info";
 import { normalizePlate } from "@/modules/customer/rules";
 import { writeAudit } from "@/modules/platform/audit";
@@ -52,7 +54,7 @@ export const FILL_ITEMS: {
     ("color" | "paint" | "origin" | "year" | "extras" | "due");
   label: string;
 }[] = [
-  { k: "color", label: "색상 코드·색상 이름 채우기" },
+  { k: "color", label: "색상 코드·색상 이름·색 계열 채우기" },
   { k: "paint", label: "코트·광·색 종류 채우기(3코트·무광이면 수리 사양도)" },
   { k: "origin", label: "국산·수입 채우기" },
   { k: "year", label: "연식 채우기" },
@@ -66,6 +68,7 @@ type VehRow = {
   coat: number | null;
   gloss: string | null;
   colorKind: string | null;
+  colorFamily?: string | null;
   origin: string | null;
   year: number | null;
   options: string[];
@@ -78,6 +81,7 @@ const LABEL = {
   gloss: (x: unknown) => GLOSS[x as keyof typeof GLOSS] ?? String(x),
   colorKind: (x: unknown) =>
     COLOR_KINDS[x as keyof typeof COLOR_KINDS] ?? String(x),
+  colorFamily: (x: unknown) => familyText(String(x)) ?? String(x),
   origin: (x: unknown) => ORIGINS[x as keyof typeof ORIGINS] ?? String(x),
   year: (x: unknown) => `${x}년식`,
 } as const;
@@ -87,6 +91,7 @@ const NAME = {
   coat: "코트",
   gloss: "광",
   colorKind: "색 종류",
+  colorFamily: "색 계열",
   origin: "국산·수입",
   year: "연식",
 } as const;
@@ -95,7 +100,7 @@ type Key = keyof typeof NAME;
 /** 차량 칸에 넣을 값과 다른 값(알림) */
 export function fillPlan(v: VehRow, info: RscInfo, o: FillOpts) {
   const keys: Key[] = [
-    ...(o.color ? (["colorCode", "colorName"] as const) : []),
+    ...(o.color ? (["colorCode", "colorName", "colorFamily"] as const) : []),
     ...(o.paint ? (["coat", "gloss", "colorKind"] as const) : []),
     ...(o.origin ? (["origin"] as const) : []),
     ...(o.year ? (["year"] as const) : []),
@@ -154,6 +159,36 @@ export function duePlan(memo: string, base: string, want: string | null) {
     : {};
 }
 
+/** 차 한 대의 빈 칸을 관제 값으로 채운다. 도장 정보는 원래 값까지 색상 코드 표 줄에 둔다(대표 2026-12-18 "관제에서 받은 도장배합관련 정보도 함께 저장") */
+export async function fillVehicle(db: Db, v: VehicleWithColor, info: RscInfo, o: FillOpts, now: Date, why?: string) {
+  const plan = fillPlan(v, info, o);
+  const { colorCode, colorName, colorFamily, coat, gloss, colorKind, ...vehSet } = plan.set;
+  const paintSet = { colorCode, colorName, colorFamily, coat, gloss, colorKind };
+  const raw = o.color && Object.keys(info.paintRaw ?? {}).length ? { rscRaw: info.paintRaw, rscAt: now } : {};
+  if (Object.values(paintSet).some((x) => x !== undefined) || (raw.rscRaw && v.colorId)) await putVehicleColor(db, v, { ...paintSet, ...raw }, "fill");
+  if (Object.keys(plan.set).length) {
+    if (Object.keys(vehSet).length)
+      await db
+        .update(vehicle)
+        .set({ ...vehSet, updatedAt: now })
+        .where(eq(vehicle.id, v.id));
+    await writeAudit(db, {
+      actorId: null,
+      action: "rsc.fill",
+      entityType: "vehicle",
+      entityId: v.plateNo,
+      before: Object.fromEntries(
+        Object.keys(plan.set).map((k) => [
+          k,
+          (v as Record<string, unknown>)[k] ?? null,
+        ]),
+      ),
+      after: why ? { ...plan.set, why } : plan.set,
+    });
+  }
+  return plan;
+}
+
 /** 관제에서 읽은 차들을 테크베이 차량에 반영한다. 반영한 차 id 를 돌려준다 */
 export async function applyRscFill(
   db: Db,
@@ -167,8 +202,9 @@ export async function applyRscFill(
   if (!live.length) return done;
   const plates = [...new Set(live.map((c) => normalizePlate(c.plate)))];
   const vs = await db
-    .select({ v: vehicle })
+    .select({ v: vehicleCols })
     .from(vehicle)
+    .leftJoin(vehicleColor, colorJoin)
     .innerJoin(customer, eq(customer.id, vehicle.customerId))
     .where(
       and(inArray(vehicle.plateNo, plates), eq(customer.portal, "techbay")),
@@ -176,26 +212,7 @@ export async function applyRscFill(
   for (const { v } of vs) {
     const c = live.find((x) => normalizePlate(x.plate) === v.plateNo);
     if (!c) continue;
-    const plan = fillPlan(v, c.info, o);
-    if (Object.keys(plan.set).length) {
-      await db
-        .update(vehicle)
-        .set({ ...plan.set, updatedAt: now })
-        .where(eq(vehicle.id, v.id));
-      await writeAudit(db, {
-        actorId: null,
-        action: "rsc.fill",
-        entityType: "vehicle",
-        entityId: v.plateNo,
-        before: Object.fromEntries(
-          Object.keys(plan.set).map((k) => [
-            k,
-            (v as Record<string, unknown>)[k] ?? null,
-          ]),
-        ),
-        after: plan.set,
-      });
-    }
+    const plan = await fillVehicle(db, v, c.info, o, now);
     // 이 차의 가장 최근 테크베이 주문(상담)과 열린 수리 건
     const [po] = await db
       .select({

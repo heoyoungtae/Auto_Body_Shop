@@ -60,9 +60,14 @@ describe("관제 차량 정보 읽기", () => {
       coat: 3,
       gloss: "glossy",
       colorKind: "metal",
+      colorFamily: null,
+      // 관제 도장 정보 원래 값(색상 코드 표에 그대로 둠, 대표 2026-12-18)
+      paintRaw: { color: "스노우 화이트 펄", color_code: "SWP", coat_type: "coat_3", gloss_type: "glossy", color_type: "metal_or_pearl" },
       origin: "dom",
       year: 2016,
     });
+    // 색 계열(color_family, 2026-12-18 실제 응답 확인)
+    expect(rscInfoOf({ ...CARNIVAL, color_family: "white" }).colorFamily).toBe("white");
     expect(
       rscInfoOf({
         color: "알파인 화이트",

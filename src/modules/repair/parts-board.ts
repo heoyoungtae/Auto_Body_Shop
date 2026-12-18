@@ -14,7 +14,7 @@ import {
   customer,
   repairOrder,
   repairStatement,
-  vehicle,
+  vehicle, vehicleColor,
   workOrder,
   workStep,
 } from "@/db/schema";
@@ -101,13 +101,13 @@ export async function partsBoard(
       roNo: repairOrder.docNo,
       plateNo: vehicle.plateNo,
       model: vehicle.model,
-      colorCode: vehicle.colorCode,
+      colorCode: vehicleColor.code,
       partsOut: repairOrder.partsOut,
       woStatus: workOrder.status,
     })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
-    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).leftJoin(vehicleColor, eq(vehicleColor.id, vehicle.colorId))
     .where(
       and(
         // 칸이 다 끝나도 최종 검사(일반 차)·상품화 완료(테크베이 차)로 합격하기 전까지는 보드에 남긴다(대표 2026-12-13)
@@ -135,13 +135,13 @@ export async function boardCarOf(db: Db, woId: string, now = new Date()): Promis
       roNo: repairOrder.docNo,
       plateNo: vehicle.plateNo,
       model: vehicle.model,
-      colorCode: vehicle.colorCode,
+      colorCode: vehicleColor.code,
       woStatus: workOrder.status,
       roStatus: repairOrder.status,
     })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
-    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).leftJoin(vehicleColor, eq(vehicleColor.id, vehicle.colorId))
     .where(and(eq(workOrder.id, woId), eq(workOrder.mode, "parts")))
     .then((rows) => rows.map(({ woStatus, roStatus, ...w }) => ({ ...w, checkWait: woStatus === "done" && roStatus === "inspecting" })));
   const [car] = await boardCars(db, wos, now);
@@ -232,11 +232,11 @@ export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: 
       phoneMasked: customer.phoneMasked,
       plateNo: vehicle.plateNo,
       model: vehicle.model,
-      colorCode: vehicle.colorCode,
+      colorCode: vehicleColor.code,
     })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
-    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+    .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).leftJoin(vehicleColor, eq(vehicleColor.id, vehicle.colorId))
     .leftJoin(customer, eq(customer.id, repairOrder.customerId))
     // 검사 대기(아직 보드에 있음)는 빼고, 합격·출고·취소된 수리 건의 끝난 지시서만
     .where(and(eq(workOrder.status, "done"), ne(repairOrder.status, "inspecting"), eq(workOrder.mode, "parts"), branchId ? eq(repairOrder.branchId, branchId) : undefined))

@@ -3,7 +3,8 @@
 // 현황표에 무엇을 실을지(관제 남은 작업, 관제에만 있는 차)도 같은 곳에서 고친다(대표 원칙 "모든 규칙은 설정에서").
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, appUser } from "@/db/schema";
+import { appConfig, appUser, customer, vehicle, vehicleColor } from "@/db/schema";
+import { vehicleById } from "@/modules/customer/colors";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
@@ -16,6 +17,7 @@ import {
   applyRscFill,
   FILL_DEFAULTS,
   fillCandidates,
+  fillVehicle,
   type FillOpts,
 } from "./rsc-fill";
 import {
@@ -460,4 +462,75 @@ export async function rscCheckRights(db: Db, actor: Actor, f?: typeof fetch, now
     .onConflictDoUpdate({ target: appConfig.key, set: { data: out, updatedBy: actor.id, updatedAt: now } });
   await writeAudit(db, { actorId: actor.id, action: "rsc.rights", entityType: "app_config", entityId: RIGHTS_KEY, after: { n: rows.length, canUndo: rows.filter((r) => r.edit?.tablet || r.edit?.mobile).map((r) => r.who) } });
   return out;
+}
+
+// ── 지난 테크베이 차 도장 정보 채우기(대표 2026-12-18 "우리 DB에 없는 것은 관제 값으로 채워 넣어라") ──
+// 관제에서 도장 정보를 아직 받지 않은 테크베이 차(색상 코드 표 줄에 관제 원래 값 없음)를 관제 차 목록(최근 300대)에서 찾아
+// 한 번에 몇 대씩 상세를 읽어 빈 칸만 채운다(상대 서버 부담을 줄이려 천천히, 대표 2026-12-12 "상호 부담이 없어야").
+// 관제 목록에 없는 차는 한 번 보고 넘긴다. 다 보면 멈춘다(새 차는 입고완료 뒤 채우기 rscFillTick 이 맡음).
+const BACKFILL_KEY = "rsc-paint-backfill";
+const BACKFILL_PER_TICK = 4;
+const BACKFILL_EVERY_MS = 5 * 60_000;
+type Backfill = { lastTry?: string; tried?: string[]; filled?: number; finished?: string; error?: string };
+
+async function backfillState(db: Db): Promise<Backfill> {
+  const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, BACKFILL_KEY));
+  return (c?.data as Backfill | undefined) ?? {};
+}
+async function saveBackfill(db: Db, s: Backfill, now: Date) {
+  await db.insert(appConfig).values({ key: BACKFILL_KEY, data: s, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data: s, updatedAt: now } });
+}
+
+/** 관제 도장 정보를 아직 안 받은 테크베이 차(번호판·id) */
+export async function paintBackfillTargets(db: Db, tried: string[] = []) {
+  const rows = await db
+    .select({ id: vehicle.id, plate: vehicle.plateNo })
+    .from(vehicle)
+    .innerJoin(customer, eq(customer.id, vehicle.customerId))
+    .leftJoin(vehicleColor, eq(vehicleColor.id, vehicle.colorId))
+    .where(and(eq(customer.portal, "techbay"), sql`${vehicleColor.rscAt} is null`));
+  const skip = new Set(tried);
+  return rows.filter((r) => !skip.has(r.id));
+}
+
+export async function rscPaintBackfillTick(db: Db, now = new Date(), f?: typeof fetch) {
+  const c = await loadConf(db);
+  const o = { ...FILL_DEFAULTS, ...(c.fill ?? {}) };
+  if (!o.on || !c.username || !c.passwordEnc) return;
+  const s = await backfillState(db);
+  if (s.finished) return;
+  if (s.lastTry && now.getTime() - new Date(s.lastTry).getTime() < BACKFILL_EVERY_MS) return;
+  const tried = s.tried ?? [];
+  const want = await paintBackfillTargets(db, tried);
+  if (!want.length) return saveBackfill(db, { ...s, lastTry: now.toISOString(), finished: now.toISOString() }, now);
+  await saveBackfill(db, { ...s, lastTry: now.toISOString() }, now);
+  try {
+    const rsc = await client(db, f);
+    const list = await rsc.allCars();
+    const idOf = new Map(list.map((x) => [x.plate.replace(/\s/g, ""), x.id]));
+    let read = 0;
+    let filled = 0;
+    const done: string[] = [];
+    for (const w of want) {
+      if (read >= BACKFILL_PER_TICK) break;
+      done.push(w.id);
+      const rid = idOf.get(w.plate.replace(/\s/g, ""));
+      if (rid === undefined) continue;
+      read++;
+      const d = await rsc.detail(rid);
+      const v = await vehicleById(db, w.id);
+      if (!v || !d.info) continue;
+      const plan = await fillVehicle(db, v, d.info, o, now, "지난 차 관제 도장 정보 채우기");
+      if (Object.keys(plan.set).length) filled++;
+    }
+    await saveBackfill(db, { ...s, lastTry: now.toISOString(), tried: [...tried, ...done], filled: (s.filled ?? 0) + filled, error: undefined }, now);
+  } catch (e) {
+    await saveBackfill(db, { ...s, lastTry: now.toISOString(), error: `${now.toISOString()} ${e instanceof RscError ? e.message : "관제시스템을 읽다가 문제가 생겼습니다"}` }, now);
+  }
+}
+
+/** 설정 화면에 보일 지난 차 채우기 상태 */
+export async function paintBackfillInfo(db: Db) {
+  const s = await backfillState(db);
+  return { ...s, left: (await paintBackfillTargets(db, s.tried ?? [])).length };
 }

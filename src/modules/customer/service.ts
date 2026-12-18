@@ -1,13 +1,13 @@
 // 고객·차량·동의·상담 일지 — 사내 표준서 STD-01(상담·예약), STD-13(개인정보), 설계서 6.1·9.2
 // 규칙: 동의 없이 연락처를 저장하지 않는다. 같은 전화번호·차량번호는 새로 만들지 않고 다시 쓴다.
-import { coatOf, isColorKind, isGloss } from "./paint-info";
+import { colorChoices, colorJoin, putVehicleColor, vehicleCols } from "./colors";
 import { isOrigin } from "@/modules/repair/partner-rate-rules";
 import { closedReason, type ShopCalendar } from "@/modules/platform/business-days";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
-import { appUser, consent, MAIN_BRANCH_ID, consentRequest, consultation, customer, repairOrder, vehicle } from "@/db/schema";
+import { appUser, consent, MAIN_BRANCH_ID, consentRequest, consultation, customer, repairOrder, vehicle, vehicleColor } from "@/db/schema";
 import { decrypt, encrypt, maskPhone, normalizePhone, phoneHash, randomToken, sha256 } from "@/modules/auth/crypto";
 import { sendNotice } from "@/modules/messaging/service";
 import { writeAudit } from "@/modules/platform/audit";
@@ -93,7 +93,7 @@ export async function findByPhone(db: Db, raw: string) {
 }
 
 export async function findByPlate(db: Db, raw: string) {
-  const [v] = await db.select().from(vehicle).where(eq(vehicle.plateNo, normalizePlate(raw)));
+  const [v] = await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.plateNo, normalizePlate(raw)));
   return v ?? null;
 }
 
@@ -125,7 +125,7 @@ export async function recentCustomers(db: Db, limit = 50) {
 }
 
 async function customerSummary(db: Db, c: typeof customer.$inferSelect) {
-  const vehicles = await db.select().from(vehicle).where(eq(vehicle.customerId, c.id)).orderBy(desc(vehicle.updatedAt));
+  const vehicles = await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.customerId, c.id)).orderBy(desc(vehicle.updatedAt));
   const [last] = await db.select({ id: consultation.id, docNo: consultation.docNo, at: consultation.at, result: consultation.result }).from(consultation).where(eq(consultation.customerId, c.id)).orderBy(desc(consultation.at)).limit(1);
   return { id: c.id, name: c.name, phone: c.phoneMasked, memo: c.memo, createdAt: c.createdAt, kind: c.kind, biz: c, vehicles, consent: await consentState(db, c.id), last: last ?? null };
 }
@@ -223,24 +223,29 @@ export async function saveVehicle(db: Db, actorId: string | null, customerId: st
     year: year ?? old?.year ?? null,
     generation: clean(input.generation) ?? (model !== old?.model ? null : old?.generation) ?? generationFor(model, year ?? old?.year)?.code ?? null,
     trim: clean(input.trim) ?? old?.trim ?? null,
-    colorCode: clean(input.colorCode)?.toUpperCase() ?? old?.colorCode ?? null,
-    colorName: input.colorName === undefined ? (old?.colorName ?? null) : (clean(input.colorName) ?? null),
-    coat: input.coat === undefined ? (old?.coat ?? null) : coatOf(input.coat),
-    gloss: input.gloss === undefined ? (old?.gloss ?? null) : isGloss(input.gloss) ? input.gloss : null,
-    colorKind: input.colorKind === undefined ? (old?.colorKind ?? null) : isColorKind(input.colorKind) ? input.colorKind : null,
     origin: input.origin === undefined ? (old?.origin ?? null) : isOrigin(input.origin) ? input.origin : null,
     options: input.options ? input.options.filter(isVehicleOption) : (old?.options ?? []),
     bodyType: input.bodyType === undefined ? (old?.bodyType ?? null) : isBodyType(input.bodyType) ? input.bodyType : null,
     ...(mileage != null ? { mileage, mileageOn: today } : {}),
     updatedAt: new Date(),
   };
+  // 색은 색상 코드 표에서 불러온다(대표 2026-12-18). 비운 코드는 지난 값 유지, 색 값은 안 주면(undefined) 그대로·빈 글자면 지움
+  const colorPatch = {
+    colorCode: clean(input.colorCode) ?? undefined,
+    colorName: input.colorName === undefined ? undefined : clean(input.colorName),
+    coat: input.coat === undefined ? undefined : input.coat || null,
+    gloss: input.gloss === undefined ? undefined : input.gloss || null,
+    colorKind: input.colorKind === undefined ? undefined : input.colorKind || null,
+  };
   if (vid) {
     await db.update(vehicle).set({ ...values, customerId }).where(eq(vehicle.id, vid));
-    await writeAudit(db, { actorId, action: "vehicle.update", entityType: "vehicle", entityId: plateNo, after: values });
+    const color = await putVehicleColor(db, { id: vid, maker: values.maker, model: values.model, colorId: old?.colorId ?? null }, colorPatch, "set");
+    await writeAudit(db, { actorId, action: "vehicle.update", entityType: "vehicle", entityId: plateNo, after: { ...values, ...color?.after } });
     return vid;
   }
   const [v] = await db.insert(vehicle).values({ ...values, customerId }).returning({ id: vehicle.id });
-  await writeAudit(db, { actorId, action: "vehicle.create", entityType: "vehicle", entityId: plateNo, after: values });
+  const color = await putVehicleColor(db, { id: v.id, maker: values.maker, model: values.model, colorId: null }, colorPatch, "set");
+  await writeAudit(db, { actorId, action: "vehicle.create", entityType: "vehicle", entityId: plateNo, after: { ...values, ...color?.after } });
   return v.id;
 }
 
@@ -590,10 +595,10 @@ async function getConsultRow(db: Db, id: string) {
 export async function getConsultation(db: Db, id: string) {
   const c = await getConsultRow(db, id);
   const [cu] = await db.select().from(customer).where(eq(customer.id, c.customerId));
-  const [v] = c.vehicleId ? await db.select().from(vehicle).where(eq(vehicle.id, c.vehicleId)) : [];
+  const [v] = c.vehicleId ? await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, c.vehicleId)) : [];
   const [adv] = c.advisorId ? await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, c.advisorId)) : [];
   const [from] = c.fromId ? await db.select({ id: consultation.id, docNo: consultation.docNo }).from(consultation).where(eq(consultation.id, c.fromId)) : [];
-  const vehicles = await db.select().from(vehicle).where(eq(vehicle.customerId, c.customerId));
+  const vehicles = await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.customerId, c.customerId));
   return { ...c, customer: { id: cu.id, name: cu.name, phone: cu.phoneMasked, hasPhone: !!cu.phoneEnc }, vehicle: v ?? null, vehicles, advisor: adv?.name ?? null, from: from ?? null, consent: await consentState(db, c.customerId) };
 }
 
@@ -846,20 +851,14 @@ export async function trimHints(db: Db) {
 
 /** 차량 칸 추천: 색상 코드·트림(이 공업사 기록) */
 export async function vehicleHints(db: Db) {
-  const [colors, trims, basis] = await Promise.all([colorHints(db), trimHints(db), loadBasis(db)]);
-  return { colors, trims, bodyWords: basis.bodyWords };
+  const [colors, trims, basis, colorTable] = await Promise.all([colorHints(db), trimHints(db), loadBasis(db), colorChoices(db)]);
+  return { colors, trims, bodyWords: basis.bodyWords, colorTable };
 }
 
+/** 차종 → 이 공업사가 쓴 색상 코드(색상 코드 표의 차종 목록) */
 export async function colorHints(db: Db) {
-  const rows = await db
-    .select({ maker: vehicle.maker, model: vehicle.model, code: vehicle.colorCode, n: sql<number>`count(*)::int` })
-    .from(vehicle)
-    .where(sql`${vehicle.colorCode} is not null and ${vehicle.model} is not null`)
-    .groupBy(vehicle.maker, vehicle.model, vehicle.colorCode)
-    .orderBy(desc(sql`count(*)`))
-    .limit(500);
   const out: Record<string, string[]> = {};
-  for (const r of rows) (out[r.model!] ??= []).push(r.code!);
+  for (const c of await colorChoices(db)) for (const m of c.models) (out[m] ??= []).push(c.code);
   return out;
 }
 

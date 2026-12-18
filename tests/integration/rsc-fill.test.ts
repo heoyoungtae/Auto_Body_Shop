@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { consultation, notification, vehicle } from "@/db/schema";
+import { consultation, notification, vehicle, vehicleColor, vehicleColorModel } from "@/db/schema";
+import { vehicleById } from "@/modules/customer/colors";
 import { createBusinessCustomer } from "@/modules/customer/service";
 import { importTechbayOrders, techbayLogin, techbayRequestCode } from "@/modules/partner/service";
 import { rscFillTick, rscInfo, rscSettings } from "@/modules/partner/rsc-service";
@@ -71,7 +72,7 @@ describe("관제에서 차량 정보 채우기", () => {
     // 관제에 아직 없음 → 아무것도 안 바뀜
     await rscFillTick(db, now, rsc);
     const [cs] = await db.select().from(consultation).where(eq(consultation.id, made.consultId));
-    let [v] = await db.select().from(vehicle).where(eq(vehicle.id, cs.vehicleId!));
+    let v = (await vehicleById(db, cs.vehicleId!))!;
     expect(v.colorName).toBeNull();
     // 간격 안이면 다시 읽지 않음
     rscHas = true;
@@ -80,8 +81,12 @@ describe("관제에서 차량 정보 채우기", () => {
     expect(rscCalls.length).toBe(n);
     // 10분 뒤: 채움
     await rscFillTick(db, new Date(now.getTime() + 10 * 60_000), rsc);
-    [v] = await db.select().from(vehicle).where(eq(vehicle.id, cs.vehicleId!));
+    v = (await vehicleById(db, cs.vehicleId!))!;
     expect(v).toMatchObject({ colorCode: "SWP", colorName: "스노우 화이트 펄", coat: 3, gloss: "glossy", colorKind: "metal", origin: "dom", year: 2016 });
+    // 관제 도장 정보는 색상 코드 표 줄에 원래 값까지(대표 2026-12-18), 그 차종도 그 코드에 더해짐
+    const [col] = await db.select().from(vehicleColor).where(eq(vehicleColor.id, v.colorId!));
+    expect(col.rscRaw).toMatchObject({ color_code: "SWP", coat_type: "coat_3", color_type: "metal_or_pearl" });
+    expect((await db.select().from(vehicleColorModel).where(eq(vehicleColorModel.colorId, col.id))).map((m) => m.model)).toEqual([v.model]);
     expect(v.options).toContain("paint3");
     const [cs2] = await db.select().from(consultation).where(eq(consultation.id, made.consultId));
     expect(cs2.wantDate).toBe("2026-12-05");

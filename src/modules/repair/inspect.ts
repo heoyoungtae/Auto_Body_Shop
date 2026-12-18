@@ -8,7 +8,8 @@ import { branchShopInfo } from "@/modules/platform/branch";
 import { can, rolesFor } from "@/modules/auth/permissions";
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, customer, estimate, estimateLine, inspection, repairOrder, repairStatement, vehicle, workOrder, workStep } from "@/db/schema";
+import { appUser, customer, estimate, estimateLine, inspection, repairOrder, repairStatement, vehicle, vehicleColor, workOrder, workStep } from "@/db/schema";
+import { colorJoin, vehicleCols } from "@/modules/customer/colors";
 import type { Role } from "@/modules/auth/roles";
 import { phoneForNotice } from "@/modules/customer/service";
 import { sendNotice } from "@/modules/messaging/service";
@@ -187,7 +188,7 @@ export async function sendReadyNotice(db: Db, actor: Actor, roId: string, now = 
   mustDesk(actor);
   const r = await roRow(db, roId);
   if (r.status !== "ready") throw new InspectError("최종 검사에 합격한 차만 완료 안내를 보냅니다");
-  const [v] = await db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId));
+  const [v] = await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, r.vehicleId));
   const w = await currentWo(db, roId);
   const steps = await db.select({ p: workStep.process }).from(workStep).where(eq(workStep.workOrderId, w.id));
   const what = [...new Set(steps.map((s) => s.p).filter((x) => !["detach", "assemble", "mask", "dry", "color", "rework"].includes(x)))].map(processLabel).join("·") || "외관 수리";
@@ -219,7 +220,7 @@ async function draftStatement(db: Db, actor: Actor, r: typeof repairOrder.$infer
   const e = await approvedEstimateOf(db, r.id);
   const lines = await db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, e.id), eq(estimateLine.approved, true))).orderBy(asc(estimateLine.seq));
   const t = totals(lines);
-  const [v] = await db.select().from(vehicle).where(eq(vehicle.id, r.vehicleId));
+  const [v] = await db.select(vehicleCols).from(vehicle).leftJoin(vehicleColor, colorJoin).where(eq(vehicle.id, r.vehicleId));
   const [c] = await db.select({ name: customer.name }).from(customer).where(eq(customer.id, r.customerId));
   const [writer] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
   const w = await currentWo(db, r.id);
