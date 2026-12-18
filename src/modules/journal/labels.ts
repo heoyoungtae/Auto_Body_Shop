@@ -156,6 +156,8 @@ export const SKIP_ACTIONS = new Set([
   "work.parts_ordered",
   "work.finish_group",
   "work.rsc",
+  "work.minutes_recalc",
+  "work.std_fill",
   "work.rsc_photos",
   "work.photo_times",
   "equipment.check",
@@ -164,6 +166,7 @@ export const SKIP_ACTIONS = new Set([
 
 /** 기록 종류별 문구. 없으면 대상 이름 + 끝말(VERB)로 만든다 */
 export const ACTION_LABEL: Record<string, string> = {
+  "work.minutes_recalc_revert": "공정 칸 작업 시간 다시 재기를 되돌림",
   // 수리
   "repair.create": "접수(입고) 등록",
   "repair.intake_save": "입고 점검 기록",

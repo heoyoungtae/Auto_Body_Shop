@@ -7,7 +7,7 @@ import { myTodos } from "@/modules/dashboard/todo";
 import { estimatePartList, freeStock, judgeScope, lastQuickDefaults, linkPastLines, normPartNo, quickPart, SOURCE_PART_CODE, unlinkedPast } from "@/modules/purchase/car-part";
 import { createEstimate, getEstimate, saveLine } from "@/modules/repair/estimate";
 import { estimateIssues } from "@/modules/repair/estimate-rules";
-import { approveOrder, createOrder, getOrder, receiveOrder, saveOrderHeader, sendOrder, submitOrder } from "@/modules/purchase/order";
+import { approveOrder, createOrder, getOrder, listOrders, receiveOrder, saveOrderHeader, sendOrder, submitOrder } from "@/modules/purchase/order";
 import { createSupplier, decideSupplier, evaluateInitial } from "@/modules/purchase/supplier";
 import { getItem, idleQuickItems, saveItem } from "@/modules/purchase/stock";
 import { seedShop, testDb } from "./db";
@@ -255,6 +255,11 @@ describe("품목 없는 줄 막기·정리", () => {
     await submitOrder(db, manager(), poId, false, now);
     // 부품 줄은 여전히 부품 코드가 있어야 한다
     await expect(createOrder(db, manager(), { kind: "repair", repairOrderId: roId, supplierId: sup, dueOn: "2026-12-03", lines: [{ name: "클리어", qty: 1, unitWon: 5000, stockItemId: p2.id }] }, now)).rejects.toThrow(/부품 코드/);
+    // 출고된 차의 보내지 않은 발주서(대표 2026-12-18): 목록·발주서 화면 안내에 쓰는 수리 건 상태
+    expect((await listOrders(db, "all")).find((r) => r.o.id === poId)?.roStatus).not.toBe("delivered");
+    await db.update(schema.repairOrder).set({ status: "delivered" }).where(eq(schema.repairOrder.id, roId));
+    expect((await listOrders(db, "all")).find((r) => r.o.id === poId)).toMatchObject({ roStatus: "delivered", roOutAt: null });
+    expect((await getOrder(db, poId)).ro).toMatchObject({ status: "delivered" });
   });
 });
 

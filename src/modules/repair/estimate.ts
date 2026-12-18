@@ -531,7 +531,7 @@ export async function setSheetGrade(db: Db, actor: Actor, estimateId: string, li
   const next = sheetWonOf(g, { sheetGrade: grade, sheetWon }).won;
   const lines = await db.select().from(estimateLine).where(and(eq(estimateLine.estimateId, estimateId), eq(estimateLine.damageId, d.id)));
   for (const x of lines.filter((x) => x.laborCode?.startsWith("SHT-")))
-    await db.update(estimateLine).set(x.warrantyWon != null ? { warrantyWon: next } : { laborWon: next, laborMinutes: 0 }).where(eq(estimateLine.id, x.id));
+    await db.update(estimateLine).set(x.warrantyWon != null ? { warrantyWon: next } : { laborWon: next }).where(eq(estimateLine.id, x.id));
   await recalc(db, estimateId);
   await writeAudit(db, { actorId: actor.id, action: "estimate.sheet_grade", entityType: "estimate", entityId: e.docNo, before: { grade: d.sheetGrade, won: l.laborWon }, after: { grade, won: next } });
   return { tier, won: next };
@@ -871,8 +871,9 @@ export async function rerateEstimate(db: Db, actor: Actor, id: string, now = new
       const w = partnerWon(l.laborCode!, rc.partner);
       if (w == null) continue;
       if (l.warrantyWon != null) {
-        if (w !== l.warrantyWon) await db.update(estimateLine).set({ warrantyWon: w, laborMinutes: 0 }).where(eq(estimateLine.id, l.id));
-      } else if (w !== l.laborWon) await db.update(estimateLine).set({ laborWon: w, laborMinutes: 0 }).where(eq(estimateLine.id, l.id));
+        // 표준 시간은 그대로 둔다(금액만 업체 단가, 대표 2026-12-18)
+        if (w !== l.warrantyWon) await db.update(estimateLine).set({ warrantyWon: w }).where(eq(estimateLine.id, l.id));
+      } else if (w !== l.laborWon) await db.update(estimateLine).set({ laborWon: w }).where(eq(estimateLine.id, l.id));
     }
   await db.update(estimate).set({ ...rateFields(rc), updatedAt: now }).where(eq(estimate.id, id));
   const t = await recalc(db, id);

@@ -43,7 +43,8 @@ import {
 } from "@/modules/platform/storage";
 import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { remeasureCells, workerMinutes } from "./cell-minutes";
+import { workerMinutes } from "./cell-minutes";
+import { recalcSteps } from "./cell-recalc";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { isBusinessDay } from "@/modules/platform/business-days";
 import { checkAssignment, currentLevels } from "@/modules/staff/service";
@@ -1058,8 +1059,8 @@ export async function finishStep(
       note: clean(input.note),
     })
     .where(eq(workStep.id, stepId));
-  // 작업 시간은 작업자 출퇴근·휴게 기준으로(대표 2026-12-18 "작업시간 계산은 모두 이것과 연동")
-  await remeasureCells(db, [stepId]);
+  // 작업 시간은 작업자 출퇴근 안·겹친 칸 나눔으로 다시 잰다(대표 2026-12-18)
+  await recalcSteps(db, [stepId], now);
   await writeAudit(db, {
     actorId: actor.id,
     action: "work.finish",
@@ -1302,6 +1303,7 @@ export async function finishGroup(
       })
       .where(eq(workStep.id, s.id));
   }
+  await recalcSteps(db, todo.map((s) => s.id), now);
   await db
     .update(workOrder)
     .set({
@@ -1309,7 +1311,6 @@ export async function finishGroup(
       updatedAt: now,
     })
     .where(eq(workOrder.id, w.id));
-  await remeasureCells(db, todo.map((s) => s.id));
   await writeAudit(db, {
     actorId: actor.id,
     action: "work.finish_group",
@@ -2121,7 +2122,6 @@ export async function finishRest(
         note: [c.note, REST_NOTE].filter(Boolean).join(" / "),
       })
       .where(eq(workStep.id, c.id));
-  await remeasureCells(db, left.map((c) => c.id));
   await writeAudit(db, {
     actorId: actor.id,
     action: "work.finish_rest",

@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { approvalDoc } from "@/db/schema";
-import { remeasureDay } from "@/modules/repair/cell-minutes";
+import { recalcDay } from "@/modules/repair/cell-recalc";
 import type { LeaveData } from "./attendance";
 
 type Doc = typeof approvalDoc.$inferSelect;
@@ -17,5 +17,5 @@ export async function afterLeaveConfirmed(tx: Db, row: Doc) {
   }
   const d = doc.data as LeaveData;
   if (!doc.drafterId || !d || (d.leaveKind !== "punch_fix" && d.leaveKind !== "overtime")) return;
-  await remeasureDay(tx, doc.drafterId, d.fromDate);
+  await recalcDay(tx, doc.drafterId, d.fromDate);
 }

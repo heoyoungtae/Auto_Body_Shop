@@ -127,8 +127,9 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     if (p) {
       const c = code.startsWith("SHT-") ? sheetCode(code, sheetKindOf(d)) : code;
       // 테크베이: 판금은 판금 단계표 금액(처음 경 — 견적 판금 줄에서 경·중·심을 바꾼다)
-      if (p.sheet && code.startsWith("SHT-")) return { ...base, damageId: d.id, category, laborCode: c, name, laborMinutes: 0, laborWon: sheetWonOf(p.sheet, d).won };
-      return { ...base, damageId: d.id, category, laborCode: c, name, ...fixed(c) };
+      // 금액은 업체 단가, 표준 시간은 공임 기준표 그대로(작업 시간 분석·밀린 일 계산용, 대표 2026-12-18)
+      if (p.sheet && code.startsWith("SHT-")) return { ...base, damageId: d.id, category, laborCode: c, name, laborMinutes: t[code], laborWon: sheetWonOf(p.sheet, d).won };
+      return { ...base, damageId: d.id, category, laborCode: c, name, ...fixed(c), laborMinutes: t[code] };
     }
     return { ...base, damageId: d.id, category, laborCode: code, name, laborMinutes: t[code], laborWon: laborWon(t[code], t) };
   };

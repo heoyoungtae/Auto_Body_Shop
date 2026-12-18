@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { SelectField } from "../_input";
 
-export type PickItem = { code: string; label: string; name: string; cat: string; minutes: number | null; won: number; hiddenOnly?: boolean };
+export type PickItem = { code: string; label: string; name: string; cat: string; minutes: number | null; won: number; hiddenOnly?: boolean; /** 업체 단가(금액 고정, 시간은 표준 시간 참고만) */ fixed?: boolean };
 
 const setValue = (el: HTMLInputElement | HTMLSelectElement | null, v: string) => {
   if (!el) return;
@@ -27,7 +27,7 @@ export function LaborPick({ items, rate, current }: { items: PickItem[]; rate: n
     const minutes = it.minutes;
     setValue(q<HTMLInputElement>('input[name="name"]'), it.name);
     num("laborMinutes", minutes);
-    num("laborWon", minutes != null ? Math.round(((minutes / 60) * rate) / 10) * 10 : it.won);
+    num("laborWon", minutes != null && !it.fixed ? Math.round(((minutes / 60) * rate) / 10) * 10 : it.won);
   };
 
   return (

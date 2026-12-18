@@ -136,6 +136,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               </li>
             )}
           </ol>
+          {/* 아직 보내지 않은 발주서인데 그 차가 이미 나갔으면 알림만(대표 2026-12-18): 잊고 남은 발주서인지 확인 */}
+          {actionable && ro?.status === "delivered" && <span className="text-sm font-medium text-[var(--warn)]">⚠ 이 수리 건은 {ro.deliveredAt ? `${seoulDate(new Date(ro.deliveredAt)).slice(5)}에 ` : ""}출고됐습니다. 필요 없는 발주서면 취소하세요</span>}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {status === "draft" &&
               (order ? (

@@ -29,8 +29,6 @@ export async function saveHoursAction(form: FormData) {
   try {
     const db = await getDb();
     await saveWorkHours(db, user, { start: s("start"), end: s("end"), breakStart: s("breakStart"), breakEnd: s("breakEnd"), dinnerStart: s("dinnerStart"), dinnerEnd: s("dinnerEnd") });
-    // 끝난 공정 칸 시간을 새 기준으로 다시 잰다(기다리지 않음)
-    void import("@/modules/repair/cell-minutes").then((m) => m.remeasureTick(db)).catch(() => {});
   } catch (e) {
     redirect(errorUrl(`${back}#basis`, userMessage(e)));
   }
