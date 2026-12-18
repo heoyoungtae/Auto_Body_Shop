@@ -171,6 +171,21 @@ export async function act(
   );
 }
 
+/**
+ * 대표가 담당이 아닌 단계를 대표 권한으로 승인한다(전 직원 근태에서 대표가 직접 고친 근태, 대표 2026-12-18 "근태 관리는 수정도 가능하게").
+ * 담당자 대신 처리한 것으로 남는다(proxy_approved 표시). 다른 곳에서는 쓰지 않는다
+ */
+export async function approveAsOwner(db: Db, docId: string, ownerId: string, comment: string, now = new Date()) {
+  const doc = await getDoc(db, docId);
+  const state = stateOf(doc);
+  const step = activeStep(state);
+  if (!step) throw new ApprovalError("처리할 단계가 없습니다");
+  if (step.candidates.includes(ownerId)) return act(db, docId, ownerId, "approve", comment, now);
+  const principal = step.candidates.find((c) => !step.doneBy.includes(c));
+  if (!principal) throw new ApprovalError("처리할 담당자가 없습니다");
+  return apply(db, doc, state, { type: "approve", actorId: ownerId, onBehalfOf: principal }, ownerId, comment, now, principal);
+}
+
 /** 기안자가 결재 중인 문서를 회수(아직 아무도 결재하지 않았을 때)하고, 작성 중·반려 문서를 버린다 */
 export async function withdrawAndDiscard(
   db: Db,

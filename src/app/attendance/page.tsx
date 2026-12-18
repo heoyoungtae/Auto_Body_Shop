@@ -44,7 +44,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const journalClosed = journal?.status === "closed" || journal?.status === "confirmed";
   return (
     <>
-      <PageTitle help="attendance" sub="내 출근·퇴근을 누르고, 연차·반차·병가·외출·조퇴·지각·결근·연장근무를 신청서로 올립니다. 전 직원 근태는 인사·급여 › 전 직원 근태. 사내 표준서 STD-11 4절.">
+      <PageTitle help="attendance" std="STD-11">
         내 출퇴근·근태
       </PageTitle>
       <ErrorBox message={error} />
@@ -54,29 +54,24 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         <TodayCard st={st} isToday={day === today} journalClosed={journalClosed} punchClose={pol["simple.punch_close"] === 1} />
         <OrdersCard orders={orders} />
         <FixCard missing={missing} pick={fix} />
-        {!orders.length && !missing.length && (
-          <Card title="출퇴근 안내" help={{ kind: "panel", id: "punch.today" }}>
-            <p className="text-sm text-[var(--muted)]">공업사 와이파이에 연결한 휴대폰이나 사무실 PC에서 출근을 누릅니다. 퇴근은 업무일지를 마감하면서 함께 누릅니다. 연장근무는 미리 신청해 승인받은 시간 중 실제로 남아 있던 시간만 인정됩니다.</p>
-          </Card>
-        )}
         <Card title="내 연차" help={{ kind: "panel", id: "leave.balance" }}>
           {bal ? (
             <>
-              <div className="grid grid-cols-4 gap-2 text-center">
+              {/* 숫자 한 줄(대표 2026-12-18 "화면 정리정돈") */}
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
                 {[
                   ["생김", bal.days],
                   ["씀", bal.used],
                   ["결재 중", bal.pending],
                   ["남음", bal.remain],
                 ].map(([l, v]) => (
-                  <div key={l} className="rounded-md border border-[var(--line)] p-2">
-                    <div className="text-xs text-[var(--muted)]">{l}</div>
-                    <div className="text-xl font-semibold tabular-nums">{v}일</div>
-                  </div>
+                  <span key={l} className="whitespace-nowrap">
+                    <span className="text-[var(--muted)]">{l}</span> <b className="text-base tabular-nums">{v}일</b>
+                  </span>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-[var(--muted)]">
-                연차 연도 {bal.from} ~ {bal.to} (입사일 {bal.hiredOn} 기준{bal.firstYear ? ", 입사 1년 미만: 1개월 개근마다 1일" : ""}). {bal.legal ? "근로기준법 제60조" : "상시 5명 미만 사업장 사내 연차(정책값)"} · 입사일은 근로자 명부에서 불러옴.
+              <p className="mt-1.5 text-xs text-[var(--muted)]">
+                연차 연도 {bal.from} ~ {bal.to}
               </p>
             </>
           ) : (
@@ -147,7 +142,6 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           ) : (
             <Empty>아직 신청한 근태가 없습니다.</Empty>
           )}
-          <p className="mt-2 text-xs text-[var(--muted)]">승인된 신청을 바꾸려면 문서를 열어 &apos;취소 요청&apos;을 올린 뒤 새로 신청합니다.</p>
         </Card>
 
       </Panels>

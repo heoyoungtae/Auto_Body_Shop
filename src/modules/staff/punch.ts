@@ -244,7 +244,9 @@ export async function actualDays(db: Db, from: string, to: string, userIds?: str
   const fixes = await db
     .select()
     .from(approvalDoc)
-    .where(and(eq(approvalDoc.formCode, LEAVE_FORM), isNull(approvalDoc.cancelsId), inArray(approvalDoc.status, ["confirmed", "checked"]), userIds ? inArray(approvalDoc.drafterId, userIds) : undefined));
+    .where(and(eq(approvalDoc.formCode, LEAVE_FORM), isNull(approvalDoc.cancelsId), inArray(approvalDoc.status, ["confirmed", "checked"]), userIds ? inArray(approvalDoc.drafterId, userIds) : undefined))
+    // 같은 날 정정이 여럿이면(관리자가 다시 고침) 나중 것이 이긴다
+    .orderBy(asc(approvalDoc.createdAt));
   const out = new Map<string, ActualDay>();
   for (const r of rows) {
     const a = hm(seoulHM(r.inAt))!;

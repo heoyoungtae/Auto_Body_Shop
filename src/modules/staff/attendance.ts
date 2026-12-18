@@ -5,7 +5,7 @@ import { can } from "@/modules/auth/permissions";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, approvalDoc, staffProfile } from "@/db/schema";
-import { act, createDraft, submit, withdrawAndDiscard, type DocRow } from "@/modules/approval/service";
+import { act, approveAsOwner, createDraft, submit, withdrawAndDiscard, type DocRow } from "@/modules/approval/service";
 import { notifyUser } from "@/modules/platform/notify";
 import { hm, overlap, seoulHM } from "./punch-rules";
 import type { Role } from "@/modules/auth/roles";
@@ -23,10 +23,11 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const LEAVE_FORM = "F-11-04";
 export const CERT_FORM = "HR-CERT";
 const LIVE = ["draft", "in_progress", "confirmed", "checked"] as const;
+const DONE_STATUS: string[] = ["confirmed", "checked"];
 const DONE = ["confirmed", "checked"];
 
 /** after: 사후 신청한 연장근무. orderedBy: 공장장·대표가 지시한 연장근무(직원 동의로 상신) */
-export type LeaveData = { leaveKind: string; fromDate: string; toDate: string; fromTime: string; toTime: string; days: number; hours: number; deduct: number; reason: string; after?: boolean; orderedBy?: string; orderedByName?: string };
+export type LeaveData = { leaveKind: string; fromDate: string; toDate: string; fromTime: string; toTime: string; days: number; hours: number; deduct: number; reason: string; after?: boolean; orderedBy?: string; orderedByName?: string; /** 전 직원 근태에서 관리자가 고친 것 */ editedBy?: string; editedByName?: string };
 export const canSeeTeamLeave = (a: Actor) => can(a, "leave.team");
 
 async function hiredOnOf(db: Db, userId: string) {
@@ -66,6 +67,8 @@ async function prepareLeave(
   userId: string,
   input: { leaveKind: string; fromDate: string; toDate: string; fromTime: string; toTime: string; reason: string },
   now: Date,
+  /** 관리자 수정: 지난 날짜·사후 기간 제한 없이(1년 안), 확정된 정정이 있어도 새 정정으로 덮음 */
+  manager = false,
 ): Promise<{ data: LeaveData; title: string }> {
   if (!isLeaveKind(input.leaveKind)) throw new LeaveError("근태 종류를 골라 주세요");
   const k = LEAVE_KINDS[input.leaveKind];
@@ -77,11 +80,14 @@ async function prepareLeave(
   if (!ISO.test(toDate) || toDate < input.fromDate) throw new LeaveError("끝나는 날이 시작일보다 앞섭니다");
   // 연장근무: 미리 신청이 원칙. 급하게 생긴 것은 정책값 날수(처음 7일) 안 사후 신청('사후' 표시, 승인자가 인정 여부를 정함)
   let after = false;
-  if (ot) {
+  if (manager) {
+    if (input.fromDate < addDaysIso(today, -366)) throw new LeaveError("1년 안의 날짜만 고칠 수 있습니다");
+    after = ot && input.fromDate <= today;
+  } else if (ot) {
     if (input.fromDate < addDaysIso(today, -lp["leave.overtime_after_days"])) throw new LeaveError(`연장근무는 미리 신청합니다. 급하게 한 연장은 ${lp["leave.overtime_after_days"]}일 안에만 사후 신청할 수 있습니다`);
     after = input.fromDate < today || (input.fromDate === today && input.fromTime !== "" && input.fromTime < seoulHM(now));
   } else if (k.ahead && input.fromDate < today) throw new LeaveError(`${k.label}${josa(k.label, "은")} 미리 신청합니다. 지난 날짜는 공장장에게 말하고 '결근'이나 '병가'로 사후 신고하세요`);
-  if (!k.ahead && input.fromDate < addDaysIso(today, -lp["leave.late_report_days"])) throw new LeaveError(`사후 신고는 ${lp["leave.late_report_days"]}일 안에 합니다`);
+  if (!manager && !k.ahead && input.fromDate < addDaysIso(today, -lp["leave.late_report_days"])) throw new LeaveError(`사후 신고는 ${lp["leave.late_report_days"]}일 안에 합니다`);
   if (input.leaveKind === "late" || input.leaveKind === "absent" || input.leaveKind === "punch_fix") {
     if (input.fromDate > today) throw new LeaveError(`${k.label}${josa(k.label, "은")} 일이 생긴 뒤에 신고합니다`);
   }
@@ -120,7 +126,8 @@ async function prepareLeave(
     if (clash) throw new LeaveError(`이미 신청한 근태와 날짜가 겹칩니다: ${clash.doc.docNo} ${leaveSummary(clash.data)}${stuck(clash.doc)}`);
   }
   if (input.leaveKind === "punch_fix") {
-    const dup = mine.find(({ data }) => data.leaveKind === "punch_fix" && data.fromDate === input.fromDate);
+    const dup = mine.find(({ doc, data }) => data.leaveKind === "punch_fix" && data.fromDate === input.fromDate && !(manager && DONE_STATUS.includes(doc.status)));
+    if (dup && manager) throw new LeaveError(`그날 결재 중인 출퇴근 정정이 있습니다: ${dup.doc.docNo}. 그 문서를 승인하거나 반려한 뒤 고치세요`);
     if (dup) throw new LeaveError(`그날 출퇴근 정정이 이미 있습니다: ${dup.doc.docNo}${stuck(dup.doc) || ". 바꾸려면 그 문서를 취소하고 새로 올리세요"}`);
   }
   if (ot) {
@@ -163,6 +170,41 @@ export async function requestLeave(
   const doc = await createDraft(db, { formCode: LEAVE_FORM, title, data, drafterId: actor.id }, now);
   await submit(db, doc.id, actor.id, now);
   return doc;
+}
+
+// ── 전 직원 근태에서 관리자가 고치기(대표 2026-12-18 "근태 관리는 수정도 가능하게") ─────────────
+// 출퇴근 기록(work_day)은 그대로 두고, 그 직원 이름의 근태 신청서(출퇴근 정정·연차·결근 등)를 만들어 고친 사람이 바로 승인한다.
+// 직원에게 알림이 가고, 결재 문서에 누가 왜 고쳤는지 남는다. 계산(표·급여)은 확정된 문서 값을 먼저 쓴다
+
+export const EDIT_KINDS = ["punch_fix", "annual", "half_am", "half_pm", "sick", "family", "absent", "late", "early", "overtime"] as const;
+
+export async function managerEditDay(
+  db: Db,
+  actor: Actor,
+  input: { userId: string; day: string; leaveKind: string; fromTime: string; toTime: string; reason: string },
+  now = new Date(),
+) {
+  if (!can(actor, "leave.approve")) throw new LeaveError("근태 고치기는 공장장·대표가 합니다");
+  if (!(EDIT_KINDS as readonly string[]).includes(input.leaveKind)) throw new LeaveError("고칠 종류를 골라 주세요");
+  if (input.day > seoulDate(now) && ["punch_fix", "absent", "late", "early"].includes(input.leaveKind)) throw new LeaveError("지나지 않은 날의 출퇴근·결근·지각·조퇴는 고칠 수 없습니다");
+  const { data, title } = await prepareLeave(db, input.userId, { leaveKind: input.leaveKind, fromDate: input.day, toDate: input.day, fromTime: input.fromTime, toTime: input.toTime, reason: input.reason }, now, true);
+  const [me] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
+  const d: LeaveData = { ...data, editedBy: actor.id, editedByName: me?.name ?? "" };
+  const doc = await createDraft(db, { formCode: LEAVE_FORM, title: `${title} (${d.editedByName} 고침)`, data: d, drafterId: input.userId }, now);
+  await submit(db, doc.id, input.userId, now);
+  const note = `관리자 수정(${d.editedByName}): ${d.reason}`;
+  let done = false;
+  try {
+    const r = await act(db, doc.id, actor.id, "approve", note, now);
+    done = r.status === "confirmed" || r.status === "checked";
+  } catch {
+    if (actor.roles.includes("owner")) {
+      const r = await approveAsOwner(db, doc.id, actor.id, note, now);
+      done = r.status === "confirmed" || r.status === "checked";
+    }
+  }
+  if (input.userId !== actor.id) await notifyUser(db, input.userId, `근태 수정: ${leaveSummary(d)} — ${d.editedByName}${done ? "" : "(결재 중)"}. 사유: ${d.reason}`, `att-edit-${doc.id}`, "/attendance");
+  return { doc, done };
 }
 
 // ── 공장장의 연장근무 지시 → 직원 동의(근로기준법 제53조 '당사자 합의') ─────────────
