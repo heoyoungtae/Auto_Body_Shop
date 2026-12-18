@@ -21,7 +21,9 @@ export function LaborPick({ items, rate, current }: { items: PickItem[]; rate: n
     const num = (name: string, v: number | null) => {
       const raw = q<HTMLInputElement>(`input[name="${name}"]`);
       const shown = raw?.dataset.rawFor ? (document.getElementById(raw.dataset.rawFor) as HTMLInputElement | null) : null;
-      setValue(shown, v == null ? "" : v.toLocaleString("ko-KR"));
+      if (shown) setValue(shown, v == null ? "" : v.toLocaleString("ko-KR"));
+      // 업체 단가 견적은 시간 칸이 숨은 칸 하나뿐(견적에 안 보임)
+      else if (raw?.type === "hidden") setValue(raw, v == null ? "" : String(v));
     };
     setValue(q<HTMLSelectElement>('select[name="category"]'), it.cat);
     const minutes = it.minutes;

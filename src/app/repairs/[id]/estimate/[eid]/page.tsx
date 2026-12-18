@@ -752,7 +752,7 @@ async function pickList(
         hiddenOnly: d.hidden,
       };
     });
-    return { items, rate: t.RATE };
+    return { items, rate: t.RATE, fixed: true };
   }
   const all = await laborCatalog(db);
   const items = all
@@ -779,7 +779,7 @@ async function pickList(
   return { items, rate: t.RATE };
 }
 
-type Pick = { items: PickItem[]; rate: number };
+type Pick = { items: PickItem[]; rate: number; /** 업체 단가 견적: 표준 시간은 작업 시간 분석용이라 견적에 안 보임(대표 2026-12-18) */ fixed?: boolean };
 
 /** 부품 찾기에 넘길 것(차종 맞춤 목록·간편 등록 기본값) */
 type PartCtx = {
@@ -907,14 +907,18 @@ function LineFields({
         />
       )}
       <div className="grid gap-3 md:grid-cols-3">
-        <NumberField
-          help="est.laborMinutes"
-          name="laborMinutes"
-          unit="분"
-          min={0}
-          max={6000}
-          defaultValue={l?.laborMinutes || null}
-        />
+        {pick.fixed ? (
+          <input type="hidden" name="laborMinutes" defaultValue={l?.laborMinutes ? String(l.laborMinutes) : ""} />
+        ) : (
+          <NumberField
+            help="est.laborMinutes"
+            name="laborMinutes"
+            unit="분"
+            min={0}
+            max={6000}
+            defaultValue={l?.laborMinutes || null}
+          />
+        )}
         <NumberField
           help="est.laborWon"
           name="laborWon"
@@ -1830,7 +1834,7 @@ export default async function EstimatePage({
                         </td>
                         <td className="est-amt py-1.5 pr-2 text-right tabular-nums">
                           {l.category === "part" ? "" : won(l.laborWon)}
-                          {l.laborMinutes > 0 && (
+                          {l.laborMinutes > 0 && !rc.partner && (
                             <span className="block whitespace-nowrap text-xs text-[var(--muted)]">
                               {fmtMinutes(l.laborMinutes)}
                             </span>
