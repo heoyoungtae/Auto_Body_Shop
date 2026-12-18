@@ -43,7 +43,7 @@ import {
 } from "@/modules/platform/storage";
 import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { workerDays } from "@/modules/staff/punch";
+import { workerMinutes } from "./cell-minutes";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { isBusinessDay } from "@/modules/platform/business-days";
 import { checkAssignment, currentLevels } from "@/modules/staff/service";
@@ -77,7 +77,6 @@ import {
   minutesBetween,
   processLabel,
   splitMinutes,
-  attendanceMinutes,
   STEP_GROUPS,
   type GroupKey,
   type StepDraft,
@@ -2029,28 +2028,21 @@ export async function finishCells(
       .filter((t) => t > 0);
     return prevEnd.length ? new Date(Math.max(...prevEnd)) : now;
   };
-  // 같은 시각에 시작한 같은 사람의 칸끼리 시간을 나눈다(사람마다 출퇴근이 다르다)
+  // 사람마다 출퇴근이 다르므로 작업자별로 잰다. 같은 사람이 겹쳐 한 칸(같이 시작했거나 다른 차 칸과 겹침)은
+  // 겹친 동안을 표준 시간 비율로 나눈다(대표 2026-12-17 "작업자별 시간은 중복시간을 고려")
   const workerOf = (c: (typeof todo)[number]) => c.startedBy ?? c.assignee ?? actor.id;
-  const byStart = new Map<string, typeof todo>();
-  for (const c of todo) {
-    const k = `${startOf(c).getTime()}|${workerOf(c)}`;
-    byStart.set(k, [...(byStart.get(k) ?? []), c]);
-  }
+  const byWho = new Map<string, typeof todo>();
+  for (const c of todo) byWho.set(workerOf(c), [...(byWho.get(workerOf(c)) ?? []), c]);
+  // 부품 칸은 발주~입고(달력 시간)라 작업자 시간과 나누지 않는다(대표 2026-12-17)
   const note = clean(input.note);
   // 작업한 사람의 출근~퇴근 안의 시간만 잰다(대표 2026-12-06). 출퇴근 기록 없는 날은 설정 › 작업·검사 기준 › 파츠×작업 업무 시간
   const { hours } = await loadPartsTask(db);
   const cal = await loadShopCalendar(db);
   const isOpen = (iso: string) => isBusinessDay(cal, iso);
-  for (const [k, group] of byStart) {
-    const t = Number(k.split("|")[0]);
-    const who = workerOf(group[0]);
-    const days = hours.on
-      ? await workerDays(db, who, addDays(seoulDate(new Date(t)), -1), seoulDate(now))
-      : new Map();
-    const mins = splitMinutes(
-      attendanceMinutes(new Date(t), now, hours, (iso) => days.get(iso), isOpen),
-      group.map((c) => c.stdMinutes ?? 0),
-    );
+  for (const [who, group] of byWho) {
+    const work = group.filter((c) => c.process !== "parts");
+    const got = await workerMinutes(db, who, work.map((c) => ({ id: c.id, start: startOf(c), std: c.stdMinutes ?? 0 })), hours, isOpen, now);
+    const mins = group.map((c) => (c.process === "parts" ? minutesBetween(startOf(c), now) : (got.get(c.id) ?? 0)));
     for (const [i, c] of group.entries()) {
       const checks = input.checks.filter(
         (v) =>
@@ -2068,7 +2060,7 @@ export async function finishCells(
       await db
         .update(workStep)
         .set({
-          startedAt: c.startedAt ?? new Date(t),
+          startedAt: c.startedAt ?? startOf(c),
           startedBy: c.startedBy ?? actor.id,
           assignee: c.assignee ?? actor.id,
           endedAt: now,

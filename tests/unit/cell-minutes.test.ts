@@ -21,4 +21,12 @@ describe("공정 칸 시간 = 작업 시간(대표 2026-12-17)", () => {
     // 15일 17~18시 60분 + 16일 9~12시 180분 + 13~14시 60분
     expect(m.get("x")).toBe(300);
   });
+  it("부품 칸은 발주(시작)~입고(끝) 달력 시간 그대로(대표 2026-12-17)", async () => {
+    const m = await cellMinutes({} as Db, [
+      { id: "p1", process: "parts", startedAt: at("2026-12-15T17:00:00"), endedAt: at("2026-12-16T17:47:00"), assignee: "u", actualMinutes: 30 },
+      { id: "p2", process: "parts", startedAt: at("2026-12-16T09:00:00"), endedAt: null, assignee: "u" },
+    ], H, () => true, at("2026-12-16T15:00:00"));
+    expect(m.get("p1")).toBe(24 * 60 + 47);
+    expect(m.get("p2")).toBe(360);
+  });
 });

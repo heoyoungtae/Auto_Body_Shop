@@ -26,8 +26,21 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 function normHours(raw: unknown): WorkHours {
   const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const t = (v: unknown, def: string) => (typeof v === "string" && TIME.test(v) ? v : def);
-  const out = { on: d.on === undefined ? DEFAULT_WORK_HOURS.on : d.on !== false, start: t(d.start, DEFAULT_WORK_HOURS.start), end: t(d.end, DEFAULT_WORK_HOURS.end), breakStart: typeof d.breakStart === "string" && (d.breakStart === "" || TIME.test(d.breakStart)) ? d.breakStart : DEFAULT_WORK_HOURS.breakStart, breakEnd: typeof d.breakEnd === "string" && (d.breakEnd === "" || TIME.test(d.breakEnd)) ? d.breakEnd : DEFAULT_WORK_HOURS.breakEnd };
-  return out;
+  // 휴게 칸은 빈 값(없음)도 받는다. 예전 저장 값에 없던 칸(오전·오후·저녁)은 처음 값
+  const opt = (k: keyof WorkHours) => (typeof d[k] === "string" && (d[k] === "" || TIME.test(d[k] as string)) ? (d[k] as string) : (DEFAULT_WORK_HOURS[k] as string));
+  return {
+    on: d.on === undefined ? DEFAULT_WORK_HOURS.on : d.on !== false,
+    start: t(d.start, DEFAULT_WORK_HOURS.start),
+    end: t(d.end, DEFAULT_WORK_HOURS.end),
+    breakStart: opt("breakStart"),
+    breakEnd: opt("breakEnd"),
+    amStart: opt("amStart"),
+    amEnd: opt("amEnd"),
+    pmStart: opt("pmStart"),
+    pmEnd: opt("pmEnd"),
+    dinnerStart: opt("dinnerStart"),
+    dinnerEnd: opt("dinnerEnd"),
+  };
 }
 
 export function normCellCheck(raw: unknown): CellCheckCfg {
@@ -125,7 +138,22 @@ export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
   const tasks = Object.fromEntries(Object.entries(input.tasks).map(([k, v]) => [k, PART_TASKS.filter((p) => v.includes(p))] as const).filter(([, v]) => v.length));
   const hours = input.hours ?? cur.hours;
-  if (hours.on && (hours.end <= hours.start || (hours.breakStart && hours.breakEnd && (hours.breakEnd <= hours.breakStart || hours.breakStart < hours.start || hours.breakEnd > hours.end)))) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤, 휴게는 업무 시간 안)");
+  if (hours.on) {
+    if (hours.end <= hours.start) throw new UserError("업무 시간을 확인해 주세요(끝이 시작보다 뒤)");
+    // 휴게: 시작·끝을 둘 다 적거나 둘 다 비움, 끝이 시작보다 뒤. 점심·오전·오후는 업무 시간 안, 저녁은 업무 끝 뒤(연장근로 때만 빠짐)
+    const pairs: [string, string | undefined, string | undefined, "in" | "after"][] = [
+      ["점심", hours.breakStart, hours.breakEnd, "in"],
+      ["오전 휴게", hours.amStart, hours.amEnd, "in"],
+      ["오후 휴게", hours.pmStart, hours.pmEnd, "in"],
+      ["저녁", hours.dinnerStart, hours.dinnerEnd, "after"],
+    ];
+    for (const [name, a, b, where] of pairs) {
+      if (!a && !b) continue;
+      if (!a || !b || b <= a) throw new UserError(`${name} 시간을 확인해 주세요(시작·끝을 둘 다, 끝이 시작보다 뒤)`);
+      if (where === "in" && (a < hours.start || b > hours.end)) throw new UserError(`${name}은 업무 시간(${hours.start}~${hours.end}) 안이어야 합니다`);
+      if (where === "after" && a < hours.end) throw new UserError(`저녁은 업무 끝(${hours.end}) 뒤여야 합니다(연장근로 때만 뺌)`);
+    }
+  }
   const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, paintDetach: input.paintDetach ?? cur.paintDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned, doorCatch: input.doorCatch ?? cur.doorCatch, partNoPutty: input.partNoPutty ?? cur.partNoPutty, puttyByRsc: input.puttyByRsc ?? cur.puttyByRsc, cellCheck: input.cellCheck ?? cur.cellCheck });
   await put(db, next, actor.id, now);
   await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, paintDetach: cur.paintDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned, doorCatch: cur.doorCatch, partNoPutty: cur.partNoPutty, puttyByRsc: cur.puttyByRsc, cellCheck: cur.cellCheck }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, paintDetach: next.paintDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned, doorCatch: next.doorCatch, partNoPutty: next.partNoPutty, puttyByRsc: next.puttyByRsc, cellCheck: next.cellCheck } });

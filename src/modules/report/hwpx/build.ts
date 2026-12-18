@@ -81,7 +81,7 @@ export function runHwpx(r: RunResult, meta: { family: string; printedOn: string;
   // 분석 그림: 그림(글자 없음) + 같은 값의 표
   (r.body.charts ?? []).forEach((c, k) => {
     body.push(para(c.title, 8));
-    const hasData = c.kind === "heat" ? (c.grid ?? []).some((x) => x.some((v) => v > 0)) : c.series.some((s) => s.values.some((v) => (v ?? 0) > 0));
+    const hasData = c.kind === "scatter" ? !!c.points?.length : c.kind === "heat" ? (c.grid ?? []).some((x) => x.some((v) => v > 0)) : c.series.some((s) => s.values.some((v) => (v ?? 0) > 0));
     if (!hasData) {
       body.push(para(c.empty ?? "그릴 자료가 없습니다."));
       body.push(para(""));
@@ -91,7 +91,10 @@ export function runHwpx(r: RunResult, meta: { family: string; printedOn: string;
     const img = chartPng(c);
     images.push({ id, data: img });
     body.push(picture(id, 900, img.readUInt32BE(20)));
-    if (c.kind === "heat") {
+    if (c.kind === "scatter") {
+      // 점 그림: 값 표 대신 점 수와 추세(설명 줄)
+      body.push(para(`점 ${c.points?.length ?? 0}개${c.line ? ` · 추세 1${c.xUnit ?? "시간"}당 ${Math.round(c.line.b).toLocaleString("ko-KR")}${c.unit}` : ""}`, 9));
+    } else if (c.kind === "heat") {
       const cols = c.cols ?? [];
       body.push(table([{ cells: ["", ...cols], head: true }, ...c.cats.map((r0, i) => ({ cells: [r0, ...cols.map((_, j) => num(c.grid?.[i]?.[j] ?? 0, c.unit))] }))], [false, ...cols.map(() => true)]));
     } else {

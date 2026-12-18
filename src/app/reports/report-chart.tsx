@@ -35,7 +35,7 @@ function vpath(x: number, y: number, w: number, h: number) {
 }
 
 function Legend({ c }: { c: RChart }) {
-  if (c.kind === "heat" || c.series.length < 2) return null;
+  if (c.kind === "heat" || c.kind === "scatter" || c.series.length < 2) return null;
   return (
     <div className="mb-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
       {c.series.map((s, i) => (
@@ -48,14 +48,14 @@ function Legend({ c }: { c: RChart }) {
   );
 }
 
-const isEmpty = (c: RChart) => (c.kind === "heat" ? !(c.grid ?? []).some((r) => r.some((v) => v > 0)) : !c.cats.length || !c.series.some((s) => s.values.some((v) => num(v) > 0)));
+const isEmpty = (c: RChart) => (c.kind === "scatter" ? !(c.points ?? []).length : c.kind === "heat" ? !(c.grid ?? []).some((r) => r.some((v) => v > 0)) : !c.cats.length || !c.series.some((s) => s.values.some((v) => num(v) > 0)));
 
 export function ReportChart({ c }: { c: RChart }) {
   if (isEmpty(c)) return <p className="text-sm text-[var(--muted)]">{c.empty ?? "그릴 자료가 없습니다."}</p>;
   return (
     <figure>
       <Legend c={c} />
-      {c.kind === "heat" ? <Heat c={c} /> : c.kind === "bar" ? <VBar c={c} /> : <HBar c={c} />}
+      {c.kind === "heat" ? <Heat c={c} /> : c.kind === "bar" ? <VBar c={c} /> : c.kind === "scatter" ? <Scatter c={c} /> : <HBar c={c} />}
       {c.note && <figcaption className="mt-1 text-xs text-[var(--muted)]">{c.note}</figcaption>}
     </figure>
   );
@@ -143,26 +143,56 @@ function HBar({ c }: { c: RChart }) {
 
 /** 세로 막대(분포 등) */
 function VBar({ c }: { c: RChart }) {
-  const H = 190;
+  const H = c.vmarks?.length || c.hline ? 214 : 190;
   const base = H - 22;
-  const top = 18;
+  const top = c.vmarks?.length || c.hline ? 42 : 18;
   const left = 8;
   const n = c.cats.length;
   const ns = c.series.length;
   const slot = (W - left * 2) / n;
-  const max = c.max ?? Math.max(1e-9, ...c.series.flatMap((s) => s.values.map(num)));
-  const bw = Math.min(48, (slot * 0.7) / ns);
+  const max = c.max ?? Math.max(1e-9, ...c.series.flatMap((s) => s.values.map(num)), ...(c.curve ?? []).map(num), c.hline?.at ?? 0);
+  const nsW = ns > 1 ? Math.max(1, ...c.cats.map((_, i) => c.series.filter((s) => s.values[i] != null).length)) : ns;
+  const bw = Math.min(48, (slot * 0.7) / nsW);
+  const y = (v: number) => base - (v / max) * (base - top);
+  // 분포 위 곡선(정규분포 기대 건수 등)·세로 점선(평균·중앙값 등)·가로 점선(해낼 수 있는 시간 등), 대표 2026-12-17
+  const curve = c.curve?.length ? c.curve.map((v, i) => `${i ? "L" : "M"}${(left + slot * i + slot / 2).toFixed(1)},${y(num(v)).toFixed(1)}`).join("") : null;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} fontSize={11} className="block max-w-[52rem]">
       <line x1={left} x2={W - left} y1={base} y2={base} stroke="var(--line-strong)" />
+      {c.hline && (
+        <g>
+          <title>{c.hline.label}</title>
+          <line x1={left} x2={W - left} y1={y(c.hline.at)} y2={y(c.hline.at)} stroke="var(--danger)" strokeDasharray="5 3" strokeWidth={1.2} />
+          <text x={left} y={10} textAnchor="start" fill="var(--danger)" fontSize={10}>
+            {`- - ${c.hline.label}`}
+          </text>
+        </g>
+      )}
+      {c.vmarks?.map((m, k) => {
+        const x = left + slot * m.at;
+        return (
+          <g key={`${m.label}-${k}`}>
+            <title>{m.label}</title>
+            <line x1={x} x2={x} y1={top - 6} y2={base} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
+            <text x={x} y={c.hline ? 24 : 10 + (k % 2) * 12} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+              {m.label}
+            </text>
+          </g>
+        );
+      })}
       {c.cats.map((cat, i) => {
         const cx = left + slot * i + slot / 2;
         return (
           <g key={`${cat}-${i}`}>
             {c.series.map((s, j) => {
+              if (s.values[i] == null && ns > 1) return null;
+              // 값이 있는 계열만 가운데 모아 놓는다(실적·예측처럼 칸마다 한 계열만 있는 그림)
+              const act = c.series.map((x, jj) => (x.values[i] == null ? -1 : jj)).filter((jj) => jj >= 0);
+              const na = ns > 1 ? act.length : ns;
+              const jx = ns > 1 ? act.indexOf(j) : j;
               const v = num(s.values[i]);
               const h = (v / max) * (base - top);
-              const x = cx - (ns * bw + (ns - 1) * 2) / 2 + j * (bw + 2);
+              const x = cx - (na * bw + (na - 1) * 2) / 2 + jx * (bw + 2);
               const fill = ns === 1 && c.tones?.[i] ? TONE[c.tones[i]!] : series(j);
               return (
                 <g key={s.label}>
@@ -183,6 +213,47 @@ function VBar({ c }: { c: RChart }) {
           </g>
         );
       })}
+      {curve && <path d={curve} fill="none" stroke="var(--series-2)" strokeWidth={2} pointerEvents="none" />}
+    </svg>
+  );
+}
+
+/** 점 그림(scatter): 가로 x·세로 y, 추세선. 점마다 <title>(무엇인지·값) */
+function Scatter({ c }: { c: RChart }) {
+  const pts = c.points ?? [];
+  const H = 240;
+  const left = 56;
+  const bottom = 22;
+  const top = 8;
+  const right = 10;
+  const xMax = Math.max(1e-9, ...pts.map((p) => p.x)) * 1.05;
+  const yMax = (c.max ?? Math.max(1e-9, ...pts.map((p) => p.y))) * 1.05;
+  const sx = (v: number) => left + (v / xMax) * (W - left - right);
+  const sy = (v: number) => H - bottom - (v / yMax) * (H - bottom - top);
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  const xu = c.xUnit ?? "시간";
+  const ln = c.line;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={c.title} fontSize={10} className="block max-w-[52rem]">
+      {ticks.map((k) => (
+        <g key={k}>
+          <line x1={left} x2={W - right} y1={sy(yMax * k)} y2={sy(yMax * k)} stroke="var(--line)" />
+          <text x={left - 4} y={sy(yMax * k) + 3} textAnchor="end" fill="var(--muted)" className="tabular-nums">
+            {c.unit === "원" ? `${Math.round((yMax * k) / 10000).toLocaleString("ko-KR")}만` : fmtMetric(yMax * k, c.unit)}
+          </text>
+          <text x={sx(xMax * k)} y={H - 6} textAnchor={k === 1 ? "end" : k === 0 ? "start" : "middle"} fill="var(--muted)" className="tabular-nums">
+            {fmtMetric(xMax * k, xu)}
+          </text>
+        </g>
+      ))}
+      {pts.map((p, i) => (
+        <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={3} fill="var(--series-1)" fillOpacity={0.55}>
+          <title>{`${p.tip ? `${p.tip} · ` : ""}${fmtMetric(p.x, xu)} · ${fmtMetric(p.y, c.unit)}`}</title>
+        </circle>
+      ))}
+      {ln && (
+        <line x1={sx(0)} y1={sy(Math.max(0, ln.a))} x2={sx(xMax)} y2={sy(Math.min(yMax, Math.max(0, ln.a + ln.b * xMax)))} stroke="var(--series-2)" strokeWidth={2} />
+      )}
     </svg>
   );
 }
