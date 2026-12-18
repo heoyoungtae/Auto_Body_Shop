@@ -2,7 +2,7 @@
 // 수리 건 부품: 고객이 승인한 견적의 부품 줄로 발주서를 저절로 만든다(5.1). 도료·소모품: 안전 재고 아래면 재고 화면에서 만든다(5.2).
 // 작성(공장장) → 승인(전결 '발주·외주': 금액별) → 발주서 보내기(승인 전에는 못 보냄) → 납기 회신 → 입고 검수(합격분 재고·차량 연결, 불합격분 반품 대기) → 세금계산서 연결.
 import { loadPolicy } from "@/modules/platform/policy";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { isPayTerm } from "@/modules/money/rules";
 import { postMove } from "./cost";
@@ -589,11 +589,14 @@ export async function cancelOrder(db: Db, actor: Actor, id: string, reason: stri
   await writeAudit(db, { actorId: actor.id, action: "purchase.cancel", entityType: "purchase_order", entityId: o.docNo, after: { reason: reason.trim(), wasSent: o.status === "sent" } });
 }
 
+/** 수리 건이 나간 날(정비명세서 인도 시각, 여러 장이면 마지막). 출고된 차의 보내지 않은 발주서 안내에 씀 */
+const roOutAt = sql<string | null>`(select max(s.delivered_at) from repair_statement s where s.repair_order_id = ${repairOrder.id})`;
+
 export type OrderFilter = "open" | "review" | "receiving" | "done" | "all";
 
 export async function listOrders(db: Db, filter: OrderFilter = "open", max = 300) {
   const rows = await db
-    .select({ o: purchaseOrder, supplierName: supplier.name, roDocNo: repairOrder.docNo, plateNo: vehicle.plateNo })
+    .select({ o: purchaseOrder, supplierName: supplier.name, roDocNo: repairOrder.docNo, plateNo: vehicle.plateNo, roStatus: repairOrder.status, roOutAt })
     .from(purchaseOrder)
     .leftJoin(supplier, eq(supplier.id, purchaseOrder.supplierId))
     .leftJoin(repairOrder, eq(repairOrder.id, purchaseOrder.repairOrderId))
@@ -617,7 +620,7 @@ export async function getOrder(db: Db, id: string) {
   const ro = o.repairOrderId
     ? (
         await db
-          .select({ id: repairOrder.id, docNo: repairOrder.docNo, plateNo: vehicle.plateNo, model: vehicle.model, customerName: customer.name })
+          .select({ id: repairOrder.id, docNo: repairOrder.docNo, plateNo: vehicle.plateNo, model: vehicle.model, customerName: customer.name, status: repairOrder.status, deliveredAt: roOutAt })
           .from(repairOrder)
           .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
           .innerJoin(customer, eq(customer.id, repairOrder.customerId))
