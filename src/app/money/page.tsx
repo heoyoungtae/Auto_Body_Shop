@@ -6,16 +6,18 @@ import { PAY_IN_METHODS, RECEIPT_KINDS } from "@/modules/money/rules";
 import { insurerReceivables, unrecordedDeliveries } from "@/modules/money/receipts";
 import { bizDesk, claimTodos, perRoReceivables, statementTodos } from "@/modules/money/money-desk";
 import { CONFIRM_STATE_LABEL } from "@/modules/money/ar-confirm";
-import { CLAIM_STATUS_LABEL } from "@/modules/repair/claim-rules";
+import { CLAIM_DOCS, CLAIM_STATUS_LABEL } from "@/modules/repair/claim-rules";
 import { runList, type Q } from "@/modules/listq/core";
 import { paymentsList } from "@/modules/listq/defs/money";
 import { ListBar, ListPager } from "../_list-bar";
 import { seoulDate } from "@/modules/platform/time";
 import { requireUser } from "../_lib/session";
-import { InlineAmount, InlineDate, InlineNumber, InlineSelect } from "../_input";
+import { CheckGroup, InlineAmount, InlineDate, InlineNumber, InlineSelect, InlineText } from "../_input";
 import { MoreRows } from "../_more";
 import { SubmitButton } from "../_submit";
 import { deliveryAction } from "../repairs/qc-actions";
+import { claimAction } from "../repairs/claim-actions";
+import { paymentAction } from "./actions";
 import { billAction, issueDraftAction } from "./accounts/actions";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle, Panels } from "../_ui";
 
@@ -23,6 +25,9 @@ const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const md = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;
 /** 목록 패널에서 처음 보이는 줄 수(나머지는 더보기) */
 const FIRST = 8;
+/** 줄을 누르면 그 자리에 펼쳐지는 처리 칸 */
+const formBox = "mt-1.5 flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md bg-[var(--surface-2)] p-2";
+const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
 
 /**
  * 청구·수납(STD-12 12.1·12.3). 대표 2026-12-18 "모든 청구와 수납이 이곳에서": 발급(정비점검명세서·거래명세서) → 업체 청구서(임시·발행·입금)
@@ -204,24 +209,50 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
           )}
         </Card>
 
-        {/* 2. 고객 미수: 개인·보험 건 고객 몫·건별로 받는 업체(청구서별 업체 외상은 아래 업체 청구서에서) */}
+        {/* 2. 고객 미수: 개인·보험 건 고객 몫·건별로 받는 업체(청구서별 업체 외상은 아래 업체 청구서에서). 줄을 누르면 그 자리에서 수납 칸이 펼쳐진다 */}
         <Card id="ar" title="고객 미수" help={{ kind: "panel", id: "money.ar" }}>
           {car.length ? (
             <ul className="divide-y divide-[var(--line)] text-sm">
               {car.map((r, i) => (
-                <li key={r.roId} {...more(i)} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
-                  <span className="min-w-0">{r.who}</span>
-                  {r.insurance && <Badge>보험 고객 몫</Badge>}
-                  {r.credit && <Badge>업체 외상</Badge>}
-                  {r.days != null && <Badge tone={!r.credit && r.days >= dunDays ? "danger" : "neutral"}>출고 {r.days}일</Badge>}
-                  {r.promisedOn && <span className="text-xs">약속 {md(r.promisedOn)}</span>}
-                  <span className="ml-auto flex items-center gap-2">
-                    <b className="tabular-nums">{won(r.remain)}</b>
-                    {r.paid > 0 && <span className="text-xs text-[var(--muted)]">받음 {won(r.paid)}</span>}
-                    <Link href={`/money/ro/${r.roId}`} className={buttonClass(receiver ? "primary" : "secondary", true)}>
-                      {receiver ? "수납" : "보기"}
-                    </Link>
-                  </span>
+                <li key={r.roId} {...more(i)} className="py-1.5">
+                  <details className="group">
+                    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="min-w-0">{r.who}</span>
+                      {r.insurance && <Badge>보험 고객 몫</Badge>}
+                      {r.credit && <Badge>업체 외상</Badge>}
+                      {r.days != null && <Badge tone={!r.credit && r.days >= dunDays ? "danger" : "neutral"}>출고 {r.days}일</Badge>}
+                      {r.promisedOn && <span className="text-xs">약속 {md(r.promisedOn)}</span>}
+                      <span className="ml-auto flex items-center gap-2">
+                        <b className="tabular-nums">{won(r.remain)}</b>
+                        {r.paid > 0 && <span className="text-xs text-[var(--muted)]">받음 {won(r.paid)}</span>}
+                        <span className={buttonClass(receiver ? "primary" : "secondary", true)}>{receiver ? "수납" : "보기"}</span>
+                      </span>
+                    </summary>
+                    {receiver ? (
+                      <form action={paymentAction} className={formBox}>
+                        <input type="hidden" name="roId" value={r.roId} />
+                        <input type="hidden" name="intent" value="pay" />
+                        <input type="hidden" name="back" value="/money" />
+                        <input type="hidden" name="payerName" value={r.who.split(" ")[0]} />
+                        <InlineAmount help="money.amount" name="amountWon" required defaultValue={r.remain} />
+                        <InlineDate help="money.receivedOn" name="receivedOn" required defaultValue={today} max={today} />
+                        <InlineSelect help="money.method" name="method" required defaultValue="card" options={opts(PAY_IN_METHODS)} />
+                        <InlineSelect help="money.receiptKind" name="receiptKind" required defaultValue="card_slip" options={opts(RECEIPT_KINDS)} />
+                        <InlineText help="money.receiptNo" name="receiptNo" />
+                        <InlineText help="money.note" name="note" grow />
+                        <SubmitButton small>수납 적기</SubmitButton>
+                        <Link href={`/money/ro/${r.roId}`} className="text-xs text-[var(--accent)]">
+                          받은 내역·독촉 기록
+                        </Link>
+                      </form>
+                    ) : (
+                      <p className={formBox}>
+                        <Link href={`/money/ro/${r.roId}`} className="text-[var(--accent)]">
+                          받은 내역 보기
+                        </Link>
+                      </p>
+                    )}
+                  </details>
                 </li>
               ))}
             </ul>
@@ -231,22 +262,51 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
           {car.length > FIRST && <MoreRows hidden={car.length - FIRST} />}
         </Card>
 
-        {/* 4. 보험 청구: 청구 전 → 청구함(입금 대기) */}
+        {/* 4. 보험 청구: 청구 전 → 청구함(입금 대기). 청구·입금 확인은 줄을 눌러 그 자리에서, 앞 단계(접수·손해사정·승인 범위)는 보험 청구 화면에서 */}
         <Card id="insurer" title="보험 청구" help={{ kind: "panel", id: "money.insurer" }}>
           <h3 className="mb-1 text-xs font-semibold text-[var(--muted)]">청구 전</h3>
           {claims.length ? (
             <ul className="divide-y divide-[var(--line)] text-sm">
-              {claims.map((c, i) => (
-                <li key={`${c.roId}-${c.seq}`} {...more(i)} className="flex flex-wrap items-center gap-2 py-1.5">
-                  <span>{c.plateNo}</span>
-                  <span className="text-[var(--muted)]">{c.insurer}</span>
-                  <Badge tone={c.delivered ? "warn" : "neutral"}>{CLAIM_STATUS_LABEL[c.status]}</Badge>
-                  {c.delivered && <span className="text-xs text-[var(--warn)]">출고함</span>}
-                  <Link href={`/repairs/${c.roId}/claim${c.seq > 1 ? `?c=${c.seq}` : ""}`} className={`${buttonClass("secondary", true)} ml-auto`}>
-                    청구하기
-                  </Link>
-                </li>
-              ))}
+              {claims.map((c, i) => {
+                const row = (
+                  <>
+                    <span>{c.plateNo}</span>
+                    <span className="text-[var(--muted)]">{c.insurer}</span>
+                    <Badge tone={c.ready ? "warn" : "neutral"}>{c.ready ? "청구할 때" : CLAIM_STATUS_LABEL[c.status]}</Badge>
+                    {c.ready && c.insurerDue != null && <b className="ml-auto tabular-nums">{won(c.insurerDue)}</b>}
+                  </>
+                );
+                return (
+                  <li key={`${c.roId}-${c.seq}`} {...more(i)} className="py-1.5">
+                    {c.ready && can(user, "claim.desk") ? (
+                      <details>
+                        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
+                          {row}
+                          <span className={buttonClass("primary", true)}>청구</span>
+                        </summary>
+                        <form action={claimAction} className={formBox}>
+                          <input type="hidden" name="roId" value={c.roId} />
+                          <input type="hidden" name="seq" value={c.seq} />
+                          <input type="hidden" name="intent" value="claim" />
+                          <input type="hidden" name="back" value="/money" />
+                          <div className="w-full">
+                            <CheckGroup help="claim.docs" name="docs" options={opts(CLAIM_DOCS)} allLabel="모두" />
+                          </div>
+                          <InlineAmount help="claim.claimedWon" name="claimedWon" required defaultValue={c.insurerDue ?? undefined} />
+                          <SubmitButton small>청구 적기</SubmitButton>
+                        </form>
+                      </details>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {row}
+                        <Link href={`/repairs/${c.roId}/claim${c.seq > 1 ? `?c=${c.seq}` : ""}`} className={`${buttonClass("secondary", true)} ml-auto`}>
+                          {c.status === "scoped" ? "출고 뒤 청구" : "다음 단계"}
+                        </Link>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <Empty>청구할 보험 건이 없습니다.</Empty>
@@ -255,17 +315,40 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
           {iar.length ? (
             <ul className="divide-y divide-[var(--line)] text-sm">
               {iar.map((r) => (
-                <li key={r.docNo} className="flex flex-wrap items-center gap-2 py-1.5">
-                  <span>{r.plateNo}</span>
-                  <span className="text-[var(--muted)]">{r.insurer}</span>
-                  <Badge tone={r.days >= dunDays ? "danger" : "neutral"}>청구 {r.days}일</Badge>
-                  {r.dunnedOn && <span className="text-xs">독촉 {md(r.dunnedOn)}</span>}
-                  <span className="ml-auto flex items-center gap-2">
-                    <b className="tabular-nums">{won(r.claimedWon)}</b>
-                    <Link href={`/repairs/${r.roId}/claim`} className={buttonClass("primary", true)}>
-                      입금 확인
-                    </Link>
-                  </span>
+                <li key={r.docNo} className="py-1.5">
+                  <details>
+                    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
+                      <span>{r.plateNo}</span>
+                      <span className="text-[var(--muted)]">{r.insurer}</span>
+                      <Badge tone={r.days >= dunDays ? "danger" : "neutral"}>청구 {r.days}일</Badge>
+                      {r.dunnedOn && <span className="text-xs">독촉 {md(r.dunnedOn)}</span>}
+                      <span className="ml-auto flex items-center gap-2">
+                        <b className="tabular-nums">{won(r.claimedWon)}</b>
+                        <span className={buttonClass(can(user, "claim.money") ? "primary" : "secondary", true)}>{can(user, "claim.money") ? "입금 확인" : "보기"}</span>
+                      </span>
+                    </summary>
+                    {can(user, "claim.money") ? (
+                      <form action={claimAction} className={formBox}>
+                        <input type="hidden" name="roId" value={r.roId} />
+                        <input type="hidden" name="seq" value={r.seq} />
+                        <input type="hidden" name="intent" value="paid" />
+                        <input type="hidden" name="back" value="/money" />
+                        <InlineDate help="claim.paidOn" name="paidOn" required defaultValue={today} max={today} />
+                        <InlineAmount help="claim.paidWon" name="paidWon" required defaultValue={r.claimedWon} />
+                        <InlineText help="claim.cutReason" name="cutReason" grow />
+                        <SubmitButton small>입금 확인</SubmitButton>
+                        <Link href={`/repairs/${r.roId}/claim`} className="text-xs text-[var(--accent)]">
+                          청구 내용·독촉
+                        </Link>
+                      </form>
+                    ) : (
+                      <p className={formBox}>
+                        <Link href={`/repairs/${r.roId}/claim`} className="text-[var(--accent)]">
+                          청구 내용 보기
+                        </Link>
+                      </p>
+                    )}
+                  </details>
                 </li>
               ))}
             </ul>

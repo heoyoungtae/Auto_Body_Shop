@@ -11,6 +11,7 @@ import { loadLedgerBasis } from "./ledger-basis-store";
 import { customerLedgerRule } from "./ledger-rules";
 import { customerReceivables, type ArRow } from "./receipts";
 import { tradeDocList } from "./trade-doc";
+import { claimView } from "@/modules/repair/claims";
 
 /** 정비점검명세서: 검사 합격했는데 아직 발급 안 한 차(issue), 발급하고 아직 출고 안 한 차(out) */
 export type StatementTodo = {
@@ -123,6 +124,13 @@ export async function claimTodos(db: Db) {
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
     .where(and(notInArray(insuranceClaim.status, ["claimed", "paid"]), ne(repairOrder.status, "cancelled")))
     .orderBy(asc(repairOrder.docNo));
-  return rows.map((r) => ({ roId: r.c.repairOrderId, seq: r.c.seq, docNo: r.c.docNo, insurer: r.c.insurer, status: r.c.status, roNo: r.roNo, plateNo: r.plateNo, delivered: r.status === "delivered" }));
+  const out = [];
+  for (const r of rows) {
+    // 청구할 수 있는 건(승인 범위 확인·출고함)은 보험사 몫을 미리 계산해 청구 칸 처음 값으로 쓴다
+    const ready = r.c.status === "scoped" && r.status === "delivered" && r.c.dispute !== "disputed";
+    const due = ready ? (await claimView(db, r.c.repairOrderId, r.c.seq)).amounts.insurerDue : null;
+    out.push({ roId: r.c.repairOrderId, seq: r.c.seq, docNo: r.c.docNo, insurer: r.c.insurer, status: r.c.status, roNo: r.roNo, plateNo: r.plateNo, delivered: r.status === "delivered", ready, insurerDue: due });
+  }
+  return out;
 }
 
