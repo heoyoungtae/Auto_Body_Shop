@@ -1,9 +1,9 @@
 // 전 직원 근태 한눈에(대표 2026-12-18 "전 직원 근태관리 한눈에", "개인 회사 뒤섞여 있네"):
 // 한 달 날짜 × 직원 표. 칸마다 출근·퇴근(정정 반영)·근무 시간(휴게 뺌)·연장(승인 ∩ 실제)·지각·조퇴·휴가·결근·기록 빠짐·정정 결재 중.
 // 기록은 고치지 않는다(정정은 결재). 계산은 출퇴근 화면·급여와 같은 규칙(punch-rules.ts)을 쓴다.
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, min } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, staffDocument, staffProfile, userRole } from "@/db/schema";
+import { appUser, staffDocument, staffProfile, userRole, workDay } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { isTabletOnly, type Role } from "@/modules/auth/roles";
 import { closedReason, type ShopCalendar } from "@/modules/platform/business-days";
@@ -22,7 +22,7 @@ type Actor = { id: string; roles: readonly Role[] };
 /** 칸 하나(직원 × 날짜) */
 export type BoardCell = {
   /** work 일함 · leave 종일 휴가/결근 · miss 기록 빠짐 · rest 쉬는 날 · wait 오늘 아직 · future 앞날 · none 입사 전/퇴직 뒤 */
-  kind: "work" | "leave" | "miss" | "rest" | "wait" | "future" | "none";
+  kind: "work" | "leave" | "miss" | "rest" | "wait" | "future" | "none" | "pre";
   inText?: string;
   outText?: string;
   /** 퇴근 전(근무 중, 또는 지난날인데 퇴근 기록 없음) */
@@ -63,11 +63,14 @@ export const leaveShort = (k?: LeaveKind) => (k ? (SHORT[k] ?? "") : "");
 /** 근무 분: 출근~퇴근에서 그 안에 든 휴게(근로계약서 점심, 없으면 설정 점심 + 설정 오전·오후·저녁 휴게)를 뺀다 */
 export const boardWorked = (span: Span, brks: Span[]) => Math.max(0, span.to - span.from - brks.reduce((t, b) => t + overlap(span, b), 0));
 
-/** 한 달 표. 직원 근태 전체 보기 권한(대표·공장장·회계)만 */
-export async function attendanceBoard(db: Db, actor: Actor, month: string, now = new Date()) {
+/** 최대 며칠까지 한 표로 보나(기간 보기) */
+export const BOARD_MAX_DAYS = 93;
+
+/** 기간 표(주·월·기간, 대표 2026-12-18 "주/월/기간으로"). 직원 근태 전체 보기 권한(대표·공장장·회계)만 */
+export async function attendanceBoard(db: Db, actor: Actor, from: string, to: string, now = new Date()) {
   if (!can(actor, "leave.team")) return null;
-  const from = `${month}-01`;
-  const to = addDays(`${addDays(from, 32).slice(0, 7)}-01`, -1);
+  if (to < from) [from, to] = [to, from];
+  if (to > addDays(from, BOARD_MAX_DAYS - 1)) to = addDays(from, BOARD_MAX_DAYS - 1);
   const today = seoulDate(now);
   const nowMin = hm(seoulHM(now))!;
   const [cal, pol, pt, people, roles] = await Promise.all([
@@ -86,7 +89,7 @@ export async function attendanceBoard(db: Db, actor: Actor, month: string, now =
   // 사람만(작업장 태블릿 같은 기기 계정은 뺌). 이 달에 재직한 사람. 그만둔 계정도 이 달에 일했으면 보인다
   const staff = people.filter((u) => !isTabletOnly(roleOf.get(u.id) ?? []) && (!u.hiredOn || u.hiredOn <= to) && (!u.leftOn || u.leftOn >= from) && (u.active || !!u.leftOn));
   const ids = staff.map((u) => u.id);
-  const [actual, docs, contracts] = await Promise.all([
+  const [actual, docs, contracts, firsts] = await Promise.all([
     actualDays(db, from, to, ids),
     docsOn(db, ids, from, to),
     ids.length
@@ -96,7 +99,10 @@ export async function attendanceBoard(db: Db, actor: Actor, month: string, now =
           .where(and(inArray(staffDocument.userId, ids), eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed")))
           .orderBy(desc(staffDocument.signedAt))
       : Promise.resolve([]),
+    // 처음 출근을 누른 날. 그 앞(앱으로 출퇴근을 찍기 전)은 '기록 빠짐'으로 묻지 않는다(출퇴근 정정과 같은 기준)
+    ids.length ? db.select({ userId: workDay.userId, day: min(workDay.day) }).from(workDay).where(inArray(workDay.userId, ids)).groupBy(workDay.userId) : Promise.resolve([]),
   ]);
+  const firstOf = new Map(firsts.map((f) => [f.userId, f.day]));
   const overstayMin = pol["work.overstay_minutes"];
   const days: BoardDay[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
@@ -139,6 +145,8 @@ export async function attendanceBoard(db: Db, actor: Actor, month: string, now =
       if (day.iso > today) return half ? { kind: "future", ...leaveOf(half) } : { kind: day.open ? "future" : "rest" };
       if (!a) {
         if (!day.open) return { kind: "rest" };
+        const first = firstOf.get(u.id);
+        if (!first || day.iso < first) return { kind: "pre" };
         if (day.iso === today) return half ? { kind: "wait", ...leaveOf(half) } : { kind: day.iso === today && nowMin < sch.end ? "wait" : "miss", fixPending };
         sum.miss++;
         return { kind: "miss", fixPending };
@@ -196,6 +204,6 @@ export async function attendanceBoard(db: Db, actor: Actor, month: string, now =
             none: cs.filter((c) => c.kind === "wait" && !c.leave).length,
           };
         })();
-  return { month, from, to, today, nowText: hmText(nowMin), days, rows, todayBand };
+  return { from, to, today, nowText: hmText(nowMin), days, rows, todayBand };
 }
 export type AttendanceBoard = NonNullable<Awaited<ReturnType<typeof attendanceBoard>>>;

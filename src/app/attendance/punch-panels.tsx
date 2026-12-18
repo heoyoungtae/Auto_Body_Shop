@@ -7,7 +7,7 @@ import type { DayStatus } from "@/modules/staff/punch";
 import { durText } from "@/modules/staff/punch-rules";
 import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 import { AssistForm } from "../_assist";
-import { CheckGroup, DateField, SelectField, TextAreaField } from "../_input";
+import { CheckGroup, DateField, InlineDate, InlineSelect, InlineText, SelectField, TextAreaField } from "../_input";
 import { SubmitButton } from "../_submit";
 import { Badge, buttonClass, Card, Empty } from "../_ui";
 import { answerOrderAction, orderOvertimeAction, punchCloseAction, punchInAction, punchOutAction, requestLeaveAction, savePunchConfigAction } from "./actions";
@@ -234,18 +234,17 @@ export function TeamTodayCard({ rows, day }: { rows: { id: string; name: string;
   );
 }
 
+/** 연장근무 지시: 칸마다 ? 없이 한 줄(대표 2026-12-18 "제목에만 ? 넣고 도움말 합치고 정리정돈"). 칸 설명은 제목 ? 하나에 모음 */
 export function OrderCard({ users, today, defaultFrom, back }: { users: { id: string; name: string }[]; today: string; defaultFrom: string; back?: string }) {
   return (
     <Card title="연장근무 지시" help={{ kind: "panel", id: "punch.order" }}>
-      <AssistForm id="ot-order" action={orderOvertimeAction} className="space-y-3">
+      <AssistForm id="ot-order" action={orderOvertimeAction} className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {back && <input type="hidden" name="back" value={back} />}
-        <div className="grid gap-3 md:grid-cols-2">
-          <SelectField help="punch.orderUser" name="userId" required placeholder="고르기" options={users.map((u) => ({ value: u.id, label: u.name }))} />
-          <DateField help="leave.date" name="fromDate" required defaultValue={today} quick={["today", "tomorrow"]} />
-          <SelectField help="leave.fromTime" name="fromTime" required defaultValue={defaultFrom} options={TIME_OPTIONS} />
-          <SelectField help="leave.toTime" name="toTime" required placeholder="고르기" options={TIME_OPTIONS} />
-        </div>
-        <TextAreaField help="leave.reason" name="reason" required rows={1} />
+        <InlineSelect help="punch.orderUser" label="직원" name="userId" required placeholder="고르기" options={users.map((u) => ({ value: u.id, label: u.name }))} />
+        <InlineDate help="leave.date" label="날짜" name="fromDate" required defaultValue={today} />
+        <InlineSelect help="leave.fromTime" label="시각" name="fromTime" required defaultValue={defaultFrom} options={TIME_OPTIONS} />
+        <InlineSelect help="leave.toTime" label="~" name="toTime" required placeholder="끝" options={TIME_OPTIONS} />
+        <InlineText help="leave.reason" label="사유" name="reason" required grow placeholder="예: 차량 납기 맞추기" />
         <SubmitButton>지시 보내기</SubmitButton>
       </AssistForm>
     </Card>

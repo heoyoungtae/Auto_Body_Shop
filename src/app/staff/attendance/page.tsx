@@ -36,6 +36,7 @@ function cellTip(c: BoardCell, name: string, iso: string) {
   if (c.kind === "wait") return `${head} · 아직 출근 전${c.leave ? ` · ${c.leave}` : ""}`;
   if (c.kind === "future") return c.leave ? `${head} · ${c.leave} 예정` : head;
   if (c.kind === "none") return `${head} · 재직 기간 아님`;
+  if (c.kind === "pre") return `${head} · 앱으로 출퇴근을 찍기 전`;
   const p = [`출근 ${c.inText ?? "—"}`, `퇴근 ${c.outText ?? (c.open ? "기록 없음" : "—")}`];
   if (c.work) p.push(`근무 ${durText(c.work)}(휴게 뺌)`);
   if (c.ot) p.push(`연장 인정 ${durText(c.ot)}`);
@@ -59,7 +60,7 @@ function cellTone(c: BoardCell) {
 }
 
 /** 칸 안: 일한 날 = 출근·퇴근 두 줄(show=time) 또는 근무 시간(show=hours) */
-function CellBody({ c, show }: { c: BoardCell; show: "time" | "hours" }) {
+function CellBody({ c, show, roomy = false }: { c: BoardCell; show: "time" | "hours"; /** 칸이 넓을 때(주 보기) 시각과 근무 시간을 같이 */ roomy?: boolean }) {
   if (c.kind === "leave") return <b className={c.pending ? "opacity-60" : ""}>{leaveShort(c.leaveKind)}</b>;
   if (c.kind === "miss") return <b>{c.fixPending ? "정" : "?"}</b>;
   if (c.kind === "future" || c.kind === "wait") return c.leave ? <b className="text-[var(--accent)] opacity-60">{leaveShort(c.leaveKind)}</b> : c.kind === "wait" ? <span className="text-[var(--muted)]">·</span> : null;
@@ -86,6 +87,12 @@ function CellBody({ c, show }: { c: BoardCell; show: "time" | "hours" }) {
       <span className={lateBad ? "font-semibold text-[var(--warn)]" : ""}>{t5(c.inText)}</span>
       {mark}
       <span className={`block ${earlyBad ? "font-semibold text-[var(--warn)]" : c.over ? "font-semibold text-[var(--danger)]" : c.ot ? "font-semibold text-[var(--accent)]" : ""}`}>{t5(c.outText) ?? (c.open ? "근무" : "")}</span>
+      {roomy && !!c.work && (
+        <span className="block text-[var(--muted)]">
+          {h1(c.work)}h{!!c.ot && <b className="text-[var(--accent)]"> +{h1(c.ot)}</b>}
+          {!!c.over && <b className="text-[var(--danger)]"> !{h1(c.over)}</b>}
+        </span>
+      )}
     </span>
   );
 }
@@ -108,7 +115,7 @@ function dayHead(d: AttendanceBoard["days"][number]) {
 function BoardPc({ b, show, href, pick }: { b: AttendanceBoard; show: "time" | "hours"; href: Href; pick: string }) {
   return (
     <div className="hidden overflow-x-auto md:block">
-      <table className="att-board w-full table-fixed border-collapse text-[10px] tracking-tight tabular-nums">
+      <table className="att-board w-full table-fixed border-collapse text-[10px] tracking-tight tabular-nums" style={{ minWidth: b.days.length > 31 ? `${4 + b.days.length * 2.3 + SUMS.length * 3.3}rem` : undefined }}>
         <colgroup>
           <col className="w-[4rem]" />
           {b.days.map((d) => (
@@ -144,7 +151,7 @@ function BoardPc({ b, show, href, pick }: { b: AttendanceBoard; show: "time" | "
               {r.cells.map((c, i) => (
                 <td key={b.days[i].iso} title={cellTip(c, r.name, b.days[i].iso)} className={`h-9 border-l border-[var(--line)] p-0 text-center align-middle ${cellTone(c)} ${pickCls(pick, r.id, b.days[i].iso, b.days[i].today)}`}>
                   <CellLink href={href(r.id, b.days[i].iso, c)}>
-                    <CellBody c={c} show={show} />
+                    <CellBody c={c} show={show} roomy={b.days.length <= 10} />
                   </CellLink>
                 </td>
               ))}
@@ -297,15 +304,39 @@ function Legend() {
   );
 }
 
+type View = "week" | "month" | "range";
+/** 보기에 맞는 시작·끝 날짜. 주 = 그 날이 든 월~일, 월 = 그 달, 기간 = 고른 날(최대 BOARD_MAX_DAYS) */
+function viewSpan(view: View, anchor: string, from: string, to: string) {
+  if (view === "week") {
+    const dow = new Date(`${anchor}T00:00:00Z`).getUTCDay();
+    const mon = addDays(anchor, -((dow + 6) % 7));
+    return { from: mon, to: addDays(mon, 6) };
+  }
+  if (view === "month") {
+    const f = `${anchor.slice(0, 7)}-01`;
+    return { from: f, to: addDays(`${addDays(f, 32).slice(0, 7)}-01`, -1) };
+  }
+  return from <= to ? { from, to } : { from: to, to: from };
+}
+const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8))}`;
+function viewLabel(view: View, from: string, to: string) {
+  if (view === "month") return from.slice(0, 7);
+  return `${md(from)}(${DOW[new Date(`${from}T00:00:00Z`).getUTCDay()]}) ~ ${md(to)}(${DOW[new Date(`${to}T00:00:00Z`).getUTCDay()]})`;
+}
+
 /** 전 직원 근태 한눈에(인사·급여, 대표 2026-12-18). 내 출퇴근은 내 업무 › 내 출퇴근·근태 */
-export default async function StaffAttendancePage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string; m?: string; show?: string; edit?: string }> }) {
-  const { error, notice, m, show: showRaw, edit } = await searchParams;
+export default async function StaffAttendancePage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string; m?: string; v?: string; d?: string; from?: string; to?: string; show?: string; edit?: string }> }) {
+  const { error, notice, m, v: vRaw, d: dRaw, from: fRaw, to: tRaw, show: showRaw, edit } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
   const today = seoulDate();
-  const month = /^\d{4}-\d{2}$/.test(m ?? "") ? m! : today.slice(0, 7);
   const show = showRaw === "hours" ? "hours" : "time";
-  const b = await attendanceBoard(db, user, month);
+  // 보기: 주(월~일)·월·기간(대표 2026-12-18 "주/월/기간으로"). 예전 주소 ?m=YYYY-MM 은 월 보기
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  const view: View = vRaw === "week" || vRaw === "range" ? vRaw : "month";
+  const anchor = ISO.test(dRaw ?? "") ? dRaw! : /^\d{4}-\d{2}$/.test(m ?? "") ? `${m}-01` : today;
+  const span = viewSpan(view, anchor, ISO.test(fRaw ?? "") ? fRaw! : addDays(today, -13), ISO.test(tRaw ?? "") ? tRaw! : today);
+  const b = await attendanceBoard(db, user, span.from, span.to);
   if (!b)
     return (
       <>
@@ -324,13 +355,17 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
   const people = staffRows.filter((u) => u.id !== user.id && !isTabletOnly(roleOf.get(u.id) ?? []));
   const pending = leaves.filter((r) => r.doc.status === "in_progress");
   const sorted = [...pending, ...leaves.filter((r) => r.doc.status !== "in_progress")];
-  const prev = addDays(b.from, -1).slice(0, 7);
-  const next = addDays(b.to, 1).slice(0, 7);
-  const q = (o: { m?: string; show?: string }) => `/staff/attendance?m=${o.m ?? month}${(o.show ?? show) === "hours" ? "&show=hours" : ""}`;
+  const q = (o: { v?: View; d?: string; show?: string } = {}) => {
+    const v = o.v ?? view;
+    const base = v === "range" ? `v=range&from=${b.from}&to=${b.to}` : `v=${v}&d=${o.d ?? (o.v && o.v !== view ? today : anchor)}`;
+    return `/staff/attendance?${base}${(o.show ?? show) === "hours" ? "&show=hours" : ""}`;
+  };
+  const step = view === "week" ? [addDays(anchor, -7), addDays(anchor, 7)] : [addDays(`${b.from.slice(0, 7)}-01`, -1), addDays(b.to, 1)];
+  const label = viewLabel(view, b.from, b.to);
   const t = b.todayBand;
   // 고치기: 공장장·대표만 칸을 누를 수 있다. 입사 전·퇴직 뒤 칸은 못 누름
   const pick = /^[0-9a-f-]{36}:\d{4}-\d{2}-\d{2}$/.test(edit ?? "") ? edit! : "";
-  const href: Href = (uid, iso, c) => (orderer && c.kind !== "none" ? `${q({})}&edit=${uid}:${iso}#edit` : null);
+  const href: Href = (uid, iso, c) => (orderer && c.kind !== "none" ? `${q()}&edit=${uid}:${iso}#edit` : null);
   const [pUid, pIso] = pick ? pick.split(/:(?=\d{4}-)/) : ["", ""];
   const pickDocs = pick
     ? leaves
@@ -375,13 +410,42 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
       </div>
       {/* 표는 한 줄 전체, 아래 두 패널은 나란히(자동 배치가 아래 패널을 전체 폭으로 늘려 빈 공간이 생겨서 고정 2칸) */}
       <div className="mt-4 space-y-4">
-        {orderer && pick && <EditCard b={b} uid={pUid} iso={pIso} docs={pickDocs} back={`${q({})}&edit=${pick}`} close={q({})} />}
+        {orderer && pick && <EditCard b={b} uid={pUid} iso={pIso} docs={pickDocs} back={`${q()}&edit=${pick}`} close={q()} />}
         <Card
           wide
-          title={`근태 표 ${month}`}
+          title={`근태 표 ${label}`}
           help={{ kind: "panel", id: "att.board" }}
           actions={
             <span className="flex flex-wrap items-center gap-3 text-sm">
+              <span className="flex gap-1 rounded border border-[var(--line)] p-0.5 text-xs">
+                {(["week", "month", "range"] as const).map((v) => (
+                  <Link key={v} href={q({ v })} className={chip(view === v)}>
+                    {{ week: "주", month: "월", range: "기간" }[v]}
+                  </Link>
+                ))}
+              </span>
+              {view === "range" ? (
+                <form action="/staff/attendance" className="flex items-center gap-1 text-xs">
+                  <input type="hidden" name="v" value="range" />
+                  {show === "hours" && <input type="hidden" name="show" value="hours" />}
+                  <input type="date" name="from" defaultValue={b.from} aria-label="시작일" className="h-7 rounded border border-[var(--line)] bg-[var(--surface)] px-1" />
+                  ~
+                  <input type="date" name="to" defaultValue={b.to} aria-label="끝일" className="h-7 rounded border border-[var(--line)] bg-[var(--surface)] px-1" />
+                  <button className="h-7 rounded bg-[var(--accent)] px-2 text-white">보기</button>
+                </form>
+              ) : (
+                <span className="flex items-center gap-2">
+                  <Link href={q({ d: step[0] })} className="text-[var(--accent)]" aria-label="앞">
+                    ←
+                  </Link>
+                  <Link href={q({ d: today })} className="text-xs text-[var(--accent)]">
+                    {view === "week" ? "이번 주" : "이번 달"}
+                  </Link>
+                  <Link href={q({ d: step[1] })} className="text-[var(--accent)]" aria-label="뒤">
+                    →
+                  </Link>
+                </span>
+              )}
               <span className="flex gap-1 rounded border border-[var(--line)] p-0.5 text-xs">
                 <Link href={q({ show: "time" })} className={chip(show === "time")}>
                   출퇴근 시각
@@ -390,12 +454,6 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
                   근무 시간
                 </Link>
               </span>
-              <Link href={q({ m: prev })} className="text-[var(--accent)]">
-                ← {prev}
-              </Link>
-              <Link href={q({ m: next })} className="text-[var(--accent)]">
-                {next} →
-              </Link>
             </span>
           }
         >
@@ -411,7 +469,7 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
         </Card>
       </div>
       <div className={`mt-4 grid items-start gap-4 ${orderer ? "lg:grid-cols-2" : ""}`}>
-        <Card title={`근태 신청 ${month}`} help={{ kind: "panel", id: "leave.team" }}>
+        <Card title={`근태 신청 ${label}`} help={{ kind: "panel", id: "leave.team" }}>
           {sorted.length ? (
             <ul className="divide-y divide-[var(--line)] text-sm">
               {sorted.map((r) => (
@@ -428,7 +486,7 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
             <Empty>이 달 근태 신청이 없습니다.</Empty>
           )}
         </Card>
-        {orderer && <OrderCard users={people} today={today} defaultFrom={hmText(DEFAULT_SCHEDULE.end)} back={q({})} />}
+        {orderer && <OrderCard users={people} today={today} defaultFrom={hmText(DEFAULT_SCHEDULE.end)} back={q()} />}
       </div>
     </>
   );

@@ -28,14 +28,16 @@ describe("근태 표", () => {
       { userId: ids.tech1, day: "2026-11-16", inAt: at("2026-11-16", "09:20"), outAt: at("2026-11-16", "18:00") },
       { userId: ids.tech1, day: "2026-11-18", inAt: at("2026-11-18", "08:50"), outAt: at("2026-11-18", "18:10") },
     ]);
-    const b = (await attendanceBoard(db, owner(), "2026-11", NOW))!;
+    const b = (await attendanceBoard(db, owner(), "2026-11-01", "2026-11-30", NOW))!;
     const r = b.rows.find((x) => x.id === ids.tech1)!;
     const c16 = r.cells[15];
     expect(c16).toMatchObject({ kind: "work", inText: "09:20", late: 20, lateOk: false });
     expect(r.cells[16].kind).toBe("miss"); // 17일(화) 기록 없음
     expect(r.cells[13].kind).toBe("rest"); // 14일(토)
     expect(r.sum.days).toBe(2);
-    expect(await attendanceBoard(db, tech(), "2026-11", NOW)).toBeNull(); // 기술자는 못 봄
+    const w = (await attendanceBoard(db, owner(), "2026-11-16", "2026-11-22", NOW))!; // 주 보기
+    expect(w.days.map((d) => d.d)).toEqual([16, 17, 18, 19, 20, 21, 22]);
+    expect(await attendanceBoard(db, tech(), "2026-11-01", "2026-11-30", NOW)).toBeNull(); // 기술자는 못 봄
   });
 
   it("관리자 고치기: 원래 기록은 그대로, 정정 문서가 바로 승인되어 표·계산에 들어가고 직원에게 알림", async () => {
@@ -56,7 +58,7 @@ describe("근태 표", () => {
     // 지난 날 결근으로(대표는 공장장 단계도 대신 승인)
     const r2 = await managerEditDay(db, owner(), { userId: ids.tech1, day: "2026-11-17", leaveKind: "absent", fromTime: "", toTime: "", reason: "무단 결근" }, NOW);
     expect(r2.done).toBe(true);
-    const b = (await attendanceBoard(db, owner(), "2026-11", NOW))!;
+    const b = (await attendanceBoard(db, owner(), "2026-11-01", "2026-11-30", NOW))!;
     expect(b.rows.find((x) => x.id === ids.tech1)!.cells[16]).toMatchObject({ kind: "leave", leaveKind: "absent" });
   });
 });
