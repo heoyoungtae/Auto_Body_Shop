@@ -20,7 +20,7 @@ import { LEAVE_KINDS, weekStart } from "./leave-rules";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { breaksOf } from "@/modules/repair/work-rules";
 import type { WorkHours } from "@/modules/repair/parts-task";
-import { durText, hm, hmText, ipAllowed, lateEarly, normalizeIp, recognizedMinutes, seoulHM, unapprovedMinutes, v6Prefix64, validIpRule, workFrom, type Span } from "./punch-rules";
+import { durText, hm, hmText, ipAllowed, lateEarly, normalizeIp, recognizedMinutes, seoulHM, unapprovedMinutes, v6Prefix64, validIpRule, recognizedSpan, type Span } from "./punch-rules";
 import { josa } from "@/modules/platform/josa";
 
 export class PunchError extends UserError {}
@@ -286,9 +286,10 @@ export async function actualDays(db: Db, from: string, to: string, userIds?: str
 }
 
 /**
- * 작업 시간 재기용 한 사람의 날별 근무(대표 2026-12-06): 출근~퇴근(정정 반영, to=null 은 퇴근 안 찍음)과
- * 그날 유효한 근로계약서 휴게(없으면 undefined → 설정 값). 작업 칸 '끝'·다시 재기 때 쓴다.
- * 영업일은 정해진 시작 시각 전에 와도 시작 시각부터(그 전에 시작하는 승인 연장이 있으면 그 시작부터, 대표 2026-12-18)
+ * 작업 시간 재기용 한 사람의 날별 근무(대표 2026-12-06): 인정 근무 구간과 그날 유효한 근로계약서 휴게(없으면 undefined → 설정 값).
+ * 작업 칸 '끝'·다시 재기·작업시간 분석이 쓴다. 인정 구간(대표 2026-12-18) = 영업일은 정해진 시작~끝(승인 연장이 있으면 그 시각까지 넓힘),
+ * 쉬는 날은 승인된 연장 구간만, 그 안의 실제 출근~퇴근(정정 반영). 이른 출근·승인 없는 연장은 넣지 않는다.
+ * 퇴근을 안 찍었으면 끝 = 정해진 끝(승인 연장 끝). raw = 실제 출근~퇴근(주간 근로시간 경고용)
  */
 export async function workerDays(db: Db, userId: string, from: string, to: string) {
   const [days, rows, pt, cal, docs] = await Promise.all([
@@ -303,35 +304,31 @@ export async function workerDays(db: Db, userId: string, from: string, to: strin
     docsOn(db, [userId], from, to),
   ]);
   const terms = rows.map((r) => r.terms as unknown as ContractTerms).filter(Boolean);
-  const out = new Map<string, { from: number; to: number | null; brk?: { from: number; to: number } | null }>();
+  const out = new Map<string, { from: number; to: number | null; brk?: { from: number; to: number } | null; raw: Span | null }>();
   for (const d of days.values()) {
     const inMin = d.span?.from ?? (d.inAt ? hm(seoulHM(d.inAt)) : null);
     if (inMin == null) continue;
     const t = terms.find((t) => t.startOn <= d.day && (!t.endOn || t.endOn >= d.day));
     const sch = scheduleFor(pt.hours, t);
-    const otStarts = otStartsOf(docs, d.day);
-    const toMin = d.span?.to ?? null;
-    const fromMin = workFrom({ from: inMin, to: toMin ?? 2880 }, sch.start, isBusinessDay(cal, d.day), otStarts);
+    const ots = approvedOtOf(docs, d.day);
+    const business = isBusinessDay(cal, d.day);
+    const cap = business ? Math.max(sch.end, ...ots.map((x) => x.to)) : Math.max(0, ...ots.map((x) => x.to));
+    const raw = d.span ?? null;
+    const span = recognizedSpan({ from: inMin, to: d.span?.to ?? Math.max(inMin, cap) }, sch, business, ots);
+    if (!span) continue;
     const bs = hm(t?.breakStart);
     const be = hm(t?.breakEnd);
-    out.set(d.day, { from: fromMin, to: toMin, brk: bs != null && be != null && be > bs ? { from: bs, to: be } : undefined });
+    out.set(d.day, { from: span.from, to: span.to, brk: bs != null && be != null && be > bs ? { from: bs, to: be } : undefined, raw });
   }
   return out;
 }
 
-/** 그날 승인(확정)된 연장의 시작 시각들 */
-export const otStartsOf = (docs: { data: LeaveData; done: boolean }[], day: string) =>
-  docs.filter((r) => r.done && r.data.leaveKind === "overtime" && r.data.fromDate === day).map((r) => hm(r.data.fromTime)).filter((x): x is number => x != null);
-
-/**
- * 하루 근무 분(대표 2026-12-18, 근태 표·주간 근로시간·작업시간 분석이 같이 쓴다):
- * 영업일은 정해진 시작 시각부터(그 전 승인 연장이 있으면 그 시작부터) 퇴근까지, 그 안의 휴게(점심·저녁 등)를 뺀다
- */
-export function dayWorkMinutes(span: Span, start: number, business: boolean, brks: Span[], otStarts: number[] = []) {
-  const from = workFrom(span, start, business, otStarts);
-  const w = { from, to: span.to };
-  return Math.max(0, w.to - w.from - brks.reduce((t, b) => t + Math.max(0, Math.min(w.to, b.to) - Math.max(w.from, b.from)), 0));
-}
+/** 그날 승인(확정)된 연장 구간들 */
+export const approvedOtOf = (docs: { data: LeaveData; done: boolean }[], day: string): Span[] =>
+  docs
+    .filter((r) => r.done && r.data.leaveKind === "overtime" && r.data.fromDate === day)
+    .map((r) => ({ from: hm(r.data.fromTime) ?? 0, to: hm(r.data.toTime) ?? 0 }))
+    .filter((x) => x.to > x.from);
 
 /** 승인된 연장 시각과 실제 근무가 겹치는 시간(분) — 급여·화면이 같이 쓴다 */
 export function recognizeOvertime(d: Pick<LeaveData, "fromTime" | "toTime">, actual: ActualDay | undefined, brks: Span[] = []) {
@@ -392,9 +389,10 @@ export const workedMinutes = (span: Span) => {
 export async function weeklyHoursCheck(db: Db, actor: { id: string; roles: readonly Role[] }, day: string) {
   if (actor.roles.includes("owner")) return null;
   const ws = weekStart(day);
-  // 근태 표와 같은 기준: 시작 시각부터, 휴게(점심·저녁 등) 뺌
-  const [days, pt] = await Promise.all([workerDays(db, actor.id, ws, day), loadPartsTask(db)]);
-  const minutes = [...days.values()].reduce((a, d) => (d.to == null ? a : a + dayWorkMinutes({ from: d.from, to: d.to }, d.from, false, breaksOf(pt.hours, d.brk))), 0);
+  // 법정 한도를 지키려는 경고라 실제 출근~퇴근(휴게 뺌)으로 센다(승인 없이 남은 시간도 넣음)
+  const [days, pt] = await Promise.all([actualDays(db, ws, day, [actor.id]), loadPartsTask(db)]);
+  const brks = breaksOf(pt.hours);
+  const minutes = [...days.values()].reduce((a, d) => (d.span ? a + Math.max(0, d.span.to - d.span.from - brks.reduce((t, b) => t + Math.max(0, Math.min(d.span!.to, b.to) - Math.max(d.span!.from, b.from)), 0)) : a), 0);
   const warn = (await loadPolicy(db, day))["work.weekly_hours_warn"];
   if (minutes <= warn * 60) return minutes;
   const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));

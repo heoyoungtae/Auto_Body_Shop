@@ -13,7 +13,7 @@ export async function editDayAction(form: FormData) {
   let msg = "";
   try {
     const r = await managerEditDay(await getDb(), user, { userId: s("userId"), day: s("day"), leaveKind: s("leaveKind"), fromTime: s("fromTime"), toTime: s("toTime"), reason: s("reason") });
-    msg = r.done ? `${r.doc.docNo} 고쳤습니다. 표에 바로 들어갔고 직원에게 알렸습니다` : `${r.doc.docNo} 올렸습니다. 결재 담당이 승인하면 표에 들어갑니다`;
+    msg = r.done ? `${r.doc.docNo} 고쳤습니다. 표에 바로 들어갔고 직원에게 알렸습니다` : r.needOwner ? `${r.doc.docNo} 올렸습니다. 이미 찍힌 값을 바꾸는 것이라 대표가 승인하면 표에 들어갑니다` : `${r.doc.docNo} 올렸습니다. 결재 담당이 승인하면 표에 들어갑니다`;
   } catch (e) {
     redirect(errorUrl(`${back}#edit`, userMessage(e)));
   }

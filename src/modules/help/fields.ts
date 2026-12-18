@@ -1482,7 +1482,7 @@ export const FIELD_HELP = {
   },
   "punch.orderUser": {
     label: "직원",
-    hint: "연장근무를 시킬 사람",
+    hint: "연장근무를 시킬 사람(여럿 고르기)",
   },
   "server.autoOn": {
     label: "자동 올리기",

@@ -322,6 +322,13 @@ describe("급여대장 흐름", () => {
     await act(db, ot.id, ids.manager, "approve", null, nov3);
     // 실제 출퇴근(09:00~20:30): 승인 18:00~20:00 이 모두 겹쳐 2시간 인정
     await db.insert(workDay).values({ userId: ids.tech1, day: "2026-11-04", inAt: new Date("2026-11-04T00:00:00Z"), outAt: new Date("2026-11-04T11:30:00Z") });
+    // 나머지 11월 평일도 출근(빠진 날은 결근으로 셈)
+    for (let d = 5; d <= 30; d++) {
+      const day = `2026-11-${String(d).padStart(2, "0")}`;
+      const w = new Date(`${day}T00:00:00Z`).getUTCDay();
+      if (w === 0 || w === 6) continue;
+      await db.insert(workDay).values({ userId: ids.tech1, day, inAt: new Date(`${day}T00:00:00Z`), outAt: new Date(`${day}T09:00:00Z`) });
+    }
     const dec4 = new Date("2026-12-04T01:00:00Z");
     expect(
       (await payrollTodos(db, acct(), "2026-12-04")).map((t) => t.key),

@@ -7,7 +7,7 @@ import type { DayStatus } from "@/modules/staff/punch";
 import { durText } from "@/modules/staff/punch-rules";
 import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 import { AssistForm } from "../_assist";
-import { CheckGroup, DateField, InlineDate, InlineSelect, InlineText, SelectField, TextAreaField } from "../_input";
+import { CheckGroup, DateField, InlineChecks, InlineDate, InlineSelect, InlineText, SelectField, TextAreaField } from "../_input";
 import { SubmitButton } from "../_submit";
 import { Badge, buttonClass, Card, Empty } from "../_ui";
 import { answerOrderAction, orderOvertimeAction, punchCloseAction, punchInAction, punchOutAction, requestLeaveAction, savePunchConfigAction } from "./actions";
@@ -240,11 +240,12 @@ export function OrderCard({ users, today, defaultFrom, back }: { users: { id: st
     <Card title="연장근무 지시" help={{ kind: "panel", id: "punch.order" }}>
       <AssistForm id="ot-order" action={orderOvertimeAction} className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {back && <input type="hidden" name="back" value={back} />}
-        <InlineSelect help="punch.orderUser" label="직원" name="userId" required placeholder="고르기" options={users.map((u) => ({ value: u.id, label: u.name }))} />
+        {/* 직원 여럿 고르기(대표 2026-12-18) */}
+        <InlineChecks help="punch.orderUser" label="직원" name="userId" required options={users.map((u) => ({ value: u.id, label: u.name }))} />
         <InlineDate help="leave.date" label="날짜" name="fromDate" required defaultValue={today} />
         <InlineSelect help="leave.fromTime" label="시각" name="fromTime" required defaultValue={defaultFrom} options={TIME_OPTIONS} />
         <InlineSelect help="leave.toTime" label="~" name="toTime" required placeholder="끝" options={TIME_OPTIONS} />
-        <InlineText help="leave.reason" label="사유" name="reason" required grow placeholder="예: 차량 납기 맞추기" />
+        <InlineText help="leave.reason" label="사유" name="reason" required grow defaultValue="차량 납기 맞추기" />
         <SubmitButton>지시 보내기</SubmitButton>
       </AssistForm>
     </Card>

@@ -1275,13 +1275,29 @@ export function InlineDate({ help, name, label, defaultValue, max, src, required
 }
 
 /** 한 줄 글자 칸(이름은 칸 앞 흐린 글). width: 칸 폭 클래스, grow 면 남은 폭을 다 쓴다 */
-export function InlineText({ help, name, label, required, placeholder, width = "w-36", grow, labelClass }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; width?: string; grow?: boolean; labelClass?: string }) {
+/** 한 줄 여러 개 고르기(체크 단추 줄, 이름은 칸 앞 흐린 글). 예: 연장근무 지시 직원 여럿 */
+export function InlineChecks({ help, name, label, options, defaultChecked = [], required, labelClass }: { help: FieldHelpKey; name: string; label?: string; options: { value: string; label: string }[]; defaultChecked?: string[]; required?: boolean; labelClass?: string }) {
+  const id = useId();
+  return (
+    <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass}>
+      <span id={id} role="group" className="flex flex-wrap gap-1">
+        {options.map((o) => (
+          <label key={o.value} className="flex h-9 cursor-pointer items-center gap-1 rounded-md border border-[var(--line)] px-2 text-sm has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-soft)]">
+            <input type="checkbox" name={name} value={o.value} defaultChecked={defaultChecked.includes(o.value)} className="size-4" /> {o.label}
+          </label>
+        ))}
+      </span>
+    </InlineShell>
+  );
+}
+
+export function InlineText({ help, name, label, required, placeholder, width = "w-36", grow, labelClass, defaultValue }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; width?: string; grow?: boolean; labelClass?: string; defaultValue?: string }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const max = "maxLength" in h ? h.maxLength : undefined;
   return (
     <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass} grow={grow}>
-      <input id={id} name={name} required={required} maxLength={max} autoComplete="off" placeholder={placeholder} title={"hint" in h ? h.hint : undefined} className={`h-9 ${grow ? "min-w-0 flex-1" : width} ${inlineBox}`} />
+      <input id={id} name={name} required={required} maxLength={max} autoComplete="off" placeholder={placeholder} defaultValue={defaultValue} title={"hint" in h ? h.hint : undefined} className={`h-9 ${grow ? "min-w-0 flex-1" : width} ${inlineBox}`} />
     </InlineShell>
   );
 }

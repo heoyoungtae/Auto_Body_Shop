@@ -3,7 +3,7 @@
 // 급여 자료는 대표·회계 담당만 보고, 직원은 자기 명세서만 본다(STD-13).
 import { leavePayFor } from "./leave-promote";
 import { isLegal5 } from "./headcount";
-import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, min, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
   appUser,
@@ -12,6 +12,7 @@ import {
   payslip,
   staffDocument,
   staffProfile,
+  workDay,
 } from "@/db/schema";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { can } from "@/modules/auth/permissions";
@@ -22,7 +23,7 @@ import { nextDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole, notifyUser } from "@/modules/platform/notify";
 import { loadPolicy } from "@/modules/platform/policy";
-import { seoulDate } from "@/modules/platform/time";
+import { addDays, seoulDate } from "@/modules/platform/time";
 import { bankAccountIssue } from "@/modules/purchase/rules";
 import { LEAVE_FORM } from "./attendance";
 import { isBusinessDay } from "@/modules/platform/business-days";
@@ -239,6 +240,8 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
   const last = await lastSlips(db, ym);
   const used = await taxfreeUsed(db, ym);
   const targets = await payrollTargets(db, ym);
+  const today = seoulDate(new Date());
+  const firstPunch = new Map((await db.select({ userId: workDay.userId, day: min(workDay.day) }).from(workDay).groupBy(workDay.userId)).map((r) => [r.userId, r.day ?? ""]));
   const slips: { userId: string; data: SlipData }[] = [];
   const skipped: string[] = [];
   for (const u of targets) {
@@ -265,6 +268,21 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
       unapproved += unapprovedMinutes(a.span, end, isBusinessDay(cal, a.day), spans);
     }
     if (unapproved) att.unapproved = Math.round((unapproved / 60) * 100) / 100;
+    // 근태 신청 없이 빠진 날 = 결근(대표 2026-12-18): 영업일인데 출퇴근 기록도, 그날 근태 문서(결재 중 포함)도 없는 날.
+    // 앱으로 처음 출근을 찍은 날 전·입사 전·퇴직 뒤·오늘 이후는 세지 않는다
+    const first = firstPunch.get(u.id);
+    const noshow: string[] = [];
+    if (first) {
+      const lo = [m.from, first, u.hiredOn ?? m.from].sort().at(-1)!;
+      const hi = [m.to, addDays(today, -1), u.leftOn ?? m.to].sort()[0];
+      const mine = [...done, ...pending].filter(({ d }) => d.drafterId === u.id);
+      for (let day = lo; day <= hi; day = addDays(day, 1)) {
+        if (!isBusinessDay(cal, day) || actual.has(`${u.id}|${day}`)) continue;
+        if (mine.some(({ data }) => data.fromDate <= day && data.toDate >= day)) continue;
+        noshow.push(day);
+      }
+    }
+    if (noshow.length) att.absentDays += noshow.length;
     const prev = last.get(u.id);
     // 가족 수·자녀 수·원천징수 비율은 지난달 명세서에서 불러온다(다시 넣지 않음).
     // 소득세는 자동 계산. 지난달 직접 넣은 값이 있으면 그 값을 쓰고 확인을 부탁한다.
@@ -296,6 +314,10 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
       prevFixedOt: prev?.fixedOt ?? null,
       leavePay: await leavePayFor(db, u.id, m, u.leftOn),
     });
+    if (noshow.length)
+      data.warnings.unshift(
+        `근태 신청 없이 빠진 날 ${noshow.length}일을 결근으로 셌습니다(${noshow.map((x) => `${Number(x.slice(5, 7))}/${Number(x.slice(8))}`).join(", ")}). 출퇴근을 못 찍은 날이면 전 직원 근태에서 고친 뒤 '다시 계산'을 누르세요`,
+      );
     const waiting = pending.filter(({ d }) => d.drafterId === u.id).length;
     if (waiting)
       data.warnings.unshift(

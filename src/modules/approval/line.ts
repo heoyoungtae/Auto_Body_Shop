@@ -42,6 +42,8 @@ export async function buildLine(
       if (amount != null && !Number.isFinite(amount)) throw new LineError("금액을 확인해 주세요");
       roles = [await resolveApprover(db, t.delegation.task, amount, drafterRoles)];
     }
+    // 대표 승인 건(예: 공장장이 이미 찍힌 출퇴근을 고침, 대표 2026-12-18): 승인 단계는 대표만
+    if (data.needOwner === true && t.kind !== "draft") roles = ["owner"];
     let candidates: string[] = [];
     for (const r of roles) candidates.push(...(r === "drafter" ? [drafterId] : await usersWithRole(db, r)));
     candidates = [...new Set(candidates)];
