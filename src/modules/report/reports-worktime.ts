@@ -151,6 +151,23 @@ const hrefOf = (c: Ctx, b: string, g?: string) => {
 
 const H = (min: number) => round1(min / 60);
 
+/** 사람마다 기간 출근 시간(분, 휴게 뺌)·연장·출근 일수. 출퇴근 기록(정정 반영), 퇴근을 안 찍은 날은 업무 끝까지 */
+async function attendanceOf(c: Ctx, ctx: Shared, ids: string[], from: string, to: string) {
+  const days = ids.length ? await actualDays(c.db, from, to, ids) : new Map();
+  const out = new Map<string, { att: number; over: number; days: number }>();
+  for (const d of days.values()) {
+    const f = d.span?.from ?? null;
+    const t = d.span?.to ?? (f != null ? Math.max(f, ctx.end) : null);
+    if (f == null || t == null || t <= f) continue;
+    const brk = ctx.brks.reduce((x, b) => x + ov(f, t, b.from, b.to), 0);
+    const att = t - f - brk;
+    const over = t - f - ov(f, t, ctx.start, ctx.end);
+    const o = out.get(d.userId) ?? { att: 0, over: 0, days: 0 };
+    out.set(d.userId, { att: o.att + att, over: o.over + over, days: o.days + 1 });
+  }
+  return out;
+}
+
 export const worktimeReport: Builder = async (c) => {
   const ctx = await shared(c);
   const view = c.opt?.b === STAFF ? STAFF : groupingKey(groupingOf(c.opt?.b));
@@ -178,9 +195,19 @@ export const worktimeReport: Builder = async (c) => {
   };
   const ka = kpiOf(a);
   const kb = kpiOf(b);
+  // 작업 시간 합 ≤ 근무시간 합(대표 2026-12-18): 칸을 끝낸 사람들의 출근 시간(휴게 뺌) 대비. 출퇴근 기록이 있는 사람만
+  const attRatio = async (xs: Step[], p: { from: string; to: string }) => {
+    const ids = [...new Set(xs.map((s) => s.who).filter((x): x is string => !!x))];
+    const att = await attendanceOf(c, ctx, ids, p.from, p.to < c.today ? p.to : c.today);
+    const withPunch = xs.filter((s) => s.who && att.has(s.who));
+    const attSum = [...att.values()].reduce((t, v) => t + v.att, 0);
+    return attSum > 0 ? (withPunch.reduce((t, s) => t + s.min, 0) / attSum) * 100 : null;
+  };
+  const [ra, rb] = await Promise.all([attRatio(a, c.p), attRatio(b, c.q)]);
   const kpis = [
     m("cells", "분석한 칸", "건", ka.n, kb.n, { note: "끝낸 공정 칸(부품·진행만·관제만·관제 저절로 완료·소급 추정 칸 뺌)" }),
-    m("hours", "작업 시간", "시간", ka.hours, kb.hours, { note: "근무시간 기준(출퇴근 안, 휴게·휴일 뺌)" }),
+    m("hours", "작업 시간", "시간", ka.hours, kb.hours, { note: "근무시간 기준(출퇴근 안, 휴게·휴일 뺌, 한 사람이 동시에 한 칸은 겹친 동안을 나눔)" }),
+    m("attRatio", "근무시간 대비 작업", "%", ra, rb, { note: "작업 시간 합 ÷ 그 작업자들 근무시간(휴게 뺌) 합. 100%를 넘을 수 없습니다(출퇴근 기록 있는 사람만)" }),
     m("median", "칸당 작업 중앙값", "분", ka.median, kb.median, { better: "down" }),
     m("perHour", "시간당 공임", "원", ka.perHour, kb.perHour, { better: "up", note: "견적 공임(부품 뺌) ÷ 작업 시간" }),
     m("eff", "표준 대비 효율", "%", ka.eff, kb.eff, { better: "up", note: "표준 시간 ÷ 실제 시간" }),
@@ -385,21 +412,7 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
   const people = ids.length || 1;
 
   // 출근 시간·연장(분): 출퇴근 기록(정정 반영). 퇴근을 안 찍은 날은 업무 끝까지
-  const workedOf = async (from: string, to: string) => {
-    const days = ids.length ? await actualDays(c.db, from, to, ids) : new Map();
-    const out = new Map<string, { att: number; over: number; days: number }>();
-    for (const d of days.values()) {
-      const f = d.span?.from ?? null;
-      const t = d.span?.to ?? (f != null ? Math.max(f, ctx.end) : null);
-      if (f == null || t == null || t <= f) continue;
-      const brk = ctx.brks.reduce((x, b) => x + ov(f, t, b.from, b.to), 0);
-      const att = t - f - brk;
-      const over = t - f - ov(f, t, ctx.start, ctx.end);
-      const o = out.get(d.userId) ?? { att: 0, over: 0, days: 0 };
-      out.set(d.userId, { att: o.att + att, over: o.over + over, days: o.days + 1 });
-    }
-    return out;
-  };
+  const workedOf = (from: string, to: string) => attendanceOf(c, ctx, ids, from, to);
   let openDays = 0;
   for (let d = c.p.from; d <= c.p.to && d <= c.today; d = addDays(d, 1)) if (isOpen(d)) openDays++;
   const worked = await workedOf(c.p.from, c.p.to < c.today ? c.p.to : c.today);

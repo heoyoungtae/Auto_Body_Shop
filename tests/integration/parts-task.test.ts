@@ -77,6 +77,8 @@ const bumper = (names: string[]) => names.some((n) => n.includes("범퍼"));
 
 describe("파츠×작업 공정", () => {
   it("칸으로 만들고, 작업자가 잡고, 차례는 알림만, 같은 작업 여러 칸 한 번에 끝, 공장장 '남은 것 모두 끝'", async () => {
+    // 출퇴근 기록이 있는 날만 작업 시간으로 센다(대표 2026-12-18)
+    for (const u of [ids.tech1, ids.tech2]) await db.insert(workDay).values({ userId: u, day: "2026-11-09", inAt: new Date("2026-11-09T00:00:00Z"), outAt: new Date("2026-11-09T09:00:00Z") });
     await turnOn("simple.parts_task");
     const { roId } = await approvedRepair(db, ids, now, bumper);
     const { id } = await createWorkOrder(db, boss(), roId, now);

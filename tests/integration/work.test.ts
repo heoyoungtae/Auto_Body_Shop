@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { messageLog, policySetting, repairOrder, workStep } from "@/db/schema";
+import { messageLog, policySetting, repairOrder, workDay, workStep } from "@/db/schema";
 import { addStepPhoto, assignRest, assignStep, createWorkOrder, finishStep, getWorkOrder, startStep, workTodos } from "@/modules/repair/work";
 import { PROCESSES, type Process } from "@/modules/repair/work-rules";
 import { approvedRepair, PNG, WEBP } from "./flow";
@@ -31,6 +31,8 @@ const detail: Partial<Record<Process, Record<string, string>>> = { color: { colo
 
 describe("작업(STD-04)", () => {
   it("승인한 줄만으로 공정을 만들고, 순서·자주 검사·사진을 지키면 검사 대기로 넘어간다", async () => {
+    // 출퇴근 기록이 있는 날만 작업 시간으로 센다(대표 2026-12-18)
+    for (const u of [ids.tech1, ids.tech2]) await db.insert(workDay).values({ userId: u, day: "2026-11-09", inAt: new Date("2026-11-09T00:00:00Z"), outAt: new Date("2026-11-09T09:00:00Z") });
     // 앞문 묶음은 빼고 앞범퍼 묶음만 승인
     const { roId } = await approvedRepair(db, ids, now, (names) => names.some((n) => n.includes("범퍼")));
     await expect(createWorkOrder(db, tech(), roId, now)).rejects.toThrow(/공장장/);

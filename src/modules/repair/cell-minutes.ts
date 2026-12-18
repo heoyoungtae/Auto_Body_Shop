@@ -9,7 +9,7 @@ import { workStep } from "@/db/schema";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { workerDays } from "@/modules/staff/punch";
 import type { WorkHours } from "./parts-task";
-import { attendanceMinutes, attendanceRaw, sharedMinutes, workMinutes } from "./work-rules";
+import { attendanceRaw, sharedMinutes, workMinutes } from "./work-rules";
 
 export type MinCell = { id: string; process?: string; startedAt: Date | null; endedAt: Date | null; assignee: string | null; actualMinutes?: number | null; stdMinutes?: number };
 
@@ -35,8 +35,8 @@ export async function workerMinutes(db: Db, who: string, targets: { id: string; 
   ];
   const days = hours.on ? await workerDays(db, who, addDays(seoulDate(lo), -1), seoulDate(now)) : new Map();
   const dayOf = (iso: string) => days.get(iso);
-  const startOf = new Map(targets.map((t) => [t.id, t.start]));
-  return sharedMinutes(cells, [...ids], now, (a, b) => attendanceRaw(a, b, hours, dayOf, isOpen), (id) => attendanceMinutes(startOf.get(id)!, now, hours, dayOf, isOpen));
+  // 출퇴근 기록이 없는 날·근무시간 밖에서만 한 칸은 0(대표 2026-12-18): 한 사람 작업 시간 합이 근무시간(휴게 뺌) 합을 넘지 않게(대표 2026-12-18)
+  return sharedMinutes(cells, [...ids], now, (a, b) => attendanceRaw(a, b, hours, dayOf, () => false), () => 0);
 }
 
 /** 칸 id → 작업 분. 시작하지 않은 칸은 없음 */
