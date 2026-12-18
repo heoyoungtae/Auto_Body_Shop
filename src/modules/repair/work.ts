@@ -6,7 +6,7 @@
 import { passIfPending } from "./quick-inspect";
 import { currentOut } from "./parts-out-rules";
 import { rolesFor } from "@/modules/auth/permissions";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import {
   appConfig,
@@ -1124,6 +1124,25 @@ async function completeIfDone(
       `/work`,
     );
   return { done: true };
+}
+
+/**
+ * 칸이 모두 끝났는데 열려 있는 작업 지시서를 닫는다(대표 2026-12-18 30너3763 "관제 따라가기가 아니라 실시간 적용").
+ * 칸을 끝내는 길(태블릿·휴대폰·관제 받기)은 그 자리에서 닫지만, 데이터 고치기 등 다른 길로 칸이 끝나도 1분 안에 닫히게 한다.
+ */
+export async function closeDoneWorkTick(db: Db, now = new Date()) {
+  const ws = await db
+    .select({ id: workOrder.id, docNo: workOrder.docNo, repairOrderId: workOrder.repairOrderId })
+    .from(workOrder)
+    .where(
+      and(
+        inArray(workOrder.status, ["planned", "working"]),
+        sql`exists (select 1 from ${workStep} s where s.work_order_id = ${workOrder.id})`,
+        sql`not exists (select 1 from ${workStep} s where s.work_order_id = ${workOrder.id} and s.ended_at is null)`,
+      ),
+    );
+  for (const w of ws) await completeIfDone(db, w, now);
+  return ws.length;
 }
 
 /** 간소화 '공정 3묶음'이 켜져 있나 */
