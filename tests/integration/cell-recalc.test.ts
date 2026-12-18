@@ -7,6 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { workDay, workStep } from "@/db/schema";
 import { recalcAll, recalcAllTick, recalcState, revertRecalc } from "@/modules/repair/cell-recalc";
+import { stdFillTick } from "@/modules/repair/std-fill";
 import { createWorkOrder } from "@/modules/repair/work";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -39,6 +40,8 @@ describe("끝난 칸 작업 시간 다시 재기", () => {
     await db.update(workStep).set({ startedAt: at(10), endedAt: at(11), startedBy: ids.tech2, assignee: ids.tech2, stdMinutes: 60, actualMinutes: 60 }).where(eq(workStep.id, c.id));
     await db.insert(workDay).values({ userId: ids.tech1, day: "2026-11-09", inAt: at(9), outAt: at(18) });
 
+    expect(await recalcAllTick(db)).toBe(0); // 표준 시간 채우기 전에는 돌지 않음
+    await stdFillTick(db);
     expect(await recalcAllTick(db)).toBe(3);
     const get = async (sid: string) => (await db.select().from(workStep).where(eq(workStep.id, sid)))[0].actualMinutes;
     // a: 10~11 혼자 60분 + 11~12 반 30분, b: 30분 → 합 120분 = 실제 일한 2시간

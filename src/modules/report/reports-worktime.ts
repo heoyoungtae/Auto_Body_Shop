@@ -445,9 +445,9 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
       for (const p of can) cap.set(p, (cap.get(p) ?? 0) + att / can.length);
     }
   }
-  // 지금 남은 칸(밀린 일): 표준 시간 × (실제 ÷ 표준) 보정
+  // 지금 남은 칸(밀린 일): 표준 시간 × (실제 ÷ 표준) 보정, 표준 시간 없는 칸은 실제 중앙값(leftMin)
   const pend = await c.db
-    .select({ process: workStep.process, std: workStep.stdMinutes, stat: workStep.stat, rscAuto: workStep.rscAuto })
+    .select({ process: workStep.process, part: workStep.part, std: workStep.stdMinutes, stat: workStep.stat, rscAuto: workStep.rscAuto })
     .from(workStep)
     .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
     .where(and(isNull(workStep.endedAt), isNull(workStep.waitParts), ne(workStep.process, "parts"), inArray(workOrder.status, ["planned", "working"])));
@@ -457,6 +457,13 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
     return Math.min(3, Math.max(0.3, r));
   };
   const median = (v: number[]) => stats(v)?.median ?? null;
+  // 표준 시간이 없는 칸(도장처럼 기준표가 금액 항목, 관제에서 생긴 칸)은 같은 파츠×작업, 없으면 같은 작업의 실제 작업 중앙값으로 어림(대표 2026-12-18)
+  const medBy = new Map<string, number>();
+  for (const key of new Set(xs.flatMap((s) => [`${s.process}|${s.part ?? ""}`, s.process]))) {
+    const v = median(xs.filter((s) => (key.includes("|") ? `${s.process}|${s.part ?? ""}` === key : s.process === key)).map((s) => s.min));
+    if (v != null) medBy.set(key, v);
+  }
+  const leftMin = (x: { process: string; part: string | null; std: number }) => (x.std > 0 ? x.std * ratio(x.process) : (medBy.get(`${x.process}|${x.part ?? ""}`) ?? medBy.get(x.process) ?? 0));
   const procRows = [...new Set([...procs, ...pend.filter((x) => !noEval(x)).map((x) => x.process)])].map((p) => {
     const ss = xs.filter((s) => s.process === p);
     const work = ss.reduce((t, s) => t + s.min, 0);
@@ -465,7 +472,7 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
     const waits = ss.map((s) => s.wait).filter((w): w is number => w != null);
     const waitMed = median(waits);
     const waitP90 = stats(waits)?.p90 ?? null;
-    const backlog = pend.filter((x) => x.process === p && !noEval(x)).reduce((t, x) => t + x.std, 0) * ratio(p);
+    const backlog = pend.filter((x) => x.process === p && !noEval(x)).reduce((t, x) => t + leftMin(x), 0);
     const perDay = openDays > 0 ? capMin / openDays : 0;
     const backlogDays = perDay > 0 ? backlog / perDay : backlog > 0 ? 99 : 0;
     const who = ids.filter((u) => capable(p, u)).length;
@@ -667,7 +674,7 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
       })),
       empty: "이 기간 끝낸 칸이 없습니다.",
       total: false,
-      note: "할 수 있는 사람 = 역량(인사 › 역량) 단계가 혼자 맡는 단계 이상인 기술자. 대기 = 앞 칸이 끝난 뒤 시작까지 업무 시간. 밀린 일 = 지금 남은 칸의 표준 시간 × (이 기간 실제 ÷ 표준).",
+      note: "할 수 있는 사람 = 역량(인사 › 역량) 단계가 혼자 맡는 단계 이상인 기술자. 대기 = 앞 칸이 끝난 뒤 시작까지 업무 시간. 밀린 일 = 지금 남은 칸의 표준 시간 × (이 기간 실제 ÷ 표준), 표준 시간이 없는 칸(도장 등)은 같은 파츠·작업의 실제 작업 중앙값.",
     },
     {
       key: "sim",
