@@ -205,7 +205,7 @@ export function aheadOf<T extends { id: string; process: string; startedAt?: unk
     .sort((a, b) => PART_TASKS.indexOf(a.process as Process) - PART_TASKS.indexOf(b.process as Process))
     .map((c) => ({ cell: c, started: started(c), block: started(c) ? cfg.started === "block" : cfg.unstarted === "block" }));
 }
-/** 대기 칸 = 앞 작업이 끝났는데 아직 시작 안 한 칸. 작업(열)마다 가장 오래 기다린 시간(업무 시간만)·대기 칸 수로 원활·주의·정체 */
+/** 대기 칸 = 앞 작업이 끝났는데 아직 시작 안 한 칸. 작업(열)마다 가장 오래 기다린 시간(시작~지금 그대로)·대기 칸 수로 원활·주의·정체 */
 export type JamCfg = { on: boolean; warnMin: number; jamMin: number; warnCells: number; jamCells: number };
 export const DEFAULT_JAM: JamCfg = { on: true, warnMin: 120, jamMin: 240, warnCells: 3, jamCells: 5 };
 export type CellStatCfg = { common: boolean; rscOnly: boolean };

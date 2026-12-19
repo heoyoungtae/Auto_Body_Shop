@@ -6,7 +6,6 @@ import { and, eq, inArray, isNotNull, ne, notInArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, estimate, estimateLine, workOrder, workStep } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
-import { recalcAll, recalcState, RECALC_VER } from "./cell-recalc";
 import { laborCatalog, loadLabor } from "./labor-store";
 import { BODY_PART } from "./parts-task";
 import { workKind } from "./work-rules";
@@ -65,8 +64,7 @@ async function syncCells(db: Db, cells: { id: string; part: string | null; proce
 
 const cellCols = { id: workStep.id, part: workStep.part, process: workStep.process, lineIds: workStep.lineIds, stdMinutes: workStep.stdMinutes };
 
-/** 1분 보고: 기준표가 바뀌었으면(처음 포함) 모든 칸, 아니면 진행 중 지시서 칸만 맞춘다(어느 길로 만든 칸이든 늦어도 이때 맞춰짐).
- *  모든 칸을 맞춘 뒤엔 겹친 칸 나누는 비율이 바뀌므로 작업 시간도 다시 잰다 */
+/** 1분 보고: 기준표가 바뀌었으면(처음 포함) 모든 칸, 아니면 진행 중 지시서 칸만 맞춘다(어느 길로 만든 칸이든 늦어도 이때 맞춰짐) */
 export async function stdSyncTick(db: Db, now = new Date()) {
   const { of, print } = await stdTable(db);
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, STD_KEY));
@@ -86,10 +84,6 @@ export async function stdSyncTick(db: Db, now = new Date()) {
     const data = { print, partnerCleared: true, at: now.toISOString(), cells: n };
     await db.insert(appConfig).values({ key: STD_KEY, data, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedAt: now } });
   }
-  if (all && n) {
-    await writeAudit(db, { actorId: null, action: "work.std_sync", entityType: "work_order", entityId: null, before: {}, after: { cells: n } });
-    // 처음 다시 재기(새 버전 뒤 한 번)가 아직이면 그쪽이 한다
-    if ((await recalcState(db)).ver === RECALC_VER) await recalcAll(db, null, now);
-  }
+  if (all && n) await writeAudit(db, { actorId: null, action: "work.std_sync", entityType: "work_order", entityId: null, before: {}, after: { cells: n } });
   return n;
 }

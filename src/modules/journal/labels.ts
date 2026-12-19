@@ -155,6 +155,7 @@ export const SKIP_ACTIONS = new Set([
   "work.finish",
   "work.tablet_tap",
   "work.parts_ordered",
+  "work.parts_start",
   "work.finish_group",
   "work.rsc",
   "work.minutes_recalc",
