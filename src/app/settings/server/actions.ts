@@ -6,6 +6,7 @@ import { MODE_LABEL, requestModeChange, requestRollback, requestUpdate, serverOp
 import { allowIp, blockIpManually, disallowIp, noteLoginFail, setGeoBlock, unblockIp } from "@/modules/platform/security";
 import { cancelVault, confirmRecovery, requestVault, revealRecovery } from "@/modules/platform/server-vault";
 import { requestReboot } from "@/modules/platform/server-reboot";
+import { issueDevKey, revokeDevKey } from "@/modules/platform/dev-access";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requestMeta, requireUser, userMessage } from "../../_lib/session";
 import { josa } from "@/modules/platform/josa";
@@ -172,4 +173,26 @@ export async function requestRebootAction(form: FormData) {
     redirect(errorUrl("/settings/server#reboot", userMessage(e)));
   }
   redirect("/settings/server#reboot");
+}
+
+// 읽기 전용 개발자 창구(대표 2026-12-19): 열쇠 발급(앱 비밀번호 다시 넣기, 열쇠는 한 번만 보임)·회수
+export async function issueDevKeyAction(_prev: { token?: string; error?: string; at?: number } | null, form: FormData) {
+  const user = await requireUser(["owner"]);
+  const db = await getDb();
+  try {
+    const { token } = await issueDevKey(db, user, { label: String(form.get("label") ?? ""), days: Number(form.get("days") ?? 0), password: String(form.get("appPassword") ?? "") });
+    return { token, at: Date.now() };
+  } catch (e) {
+    if (e instanceof UserError && /맞지 않/.test(e.message)) await noteLoginFail(db, (await requestMeta()).ip ?? null).catch(() => {});
+    return { error: userMessage(e), at: Date.now() };
+  }
+}
+export async function revokeDevKeyAction(form: FormData) {
+  const user = await requireUser(["owner"]);
+  try {
+    await revokeDevKey(await getDb(), user, String(form.get("id") ?? ""));
+  } catch (e) {
+    redirect(errorUrl("/settings/server#dev", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#dev", "열쇠를 회수했습니다. 이제 그 열쇠로는 조회할 수 없습니다"));
 }
