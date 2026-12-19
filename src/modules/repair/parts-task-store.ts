@@ -325,7 +325,7 @@ export function wantOf(plan: WoPlan, c: { rscTaskId: number | null; part: string
  * 계획 칸을 지금 칸에 맞대기: 관제 파츠 칸은 그 관제 파츠의 관제 칸(같은 작업) 또는 같은 이름·작업의 앱 칸, 우리 파츠 칸은 같은 이름·작업의 앱 칸.
  * missing = 지금 없는 계획 칸, stale = 계획에 없는 앱만 칸, app = 관제 칸이 아닌 계획 칸 열쇠(앱에만으로 둘 칸)
  */
-export function matchPlan<S extends { id: string; part: string | null; process: string; rscTaskId: number | null; rscLocal?: boolean }>(plan: WoPlan, steps: S[]) {
+export function matchPlan<S extends { id: string; part: string | null; process: string; rscTaskId: number | null; rscLocal?: boolean; lineIds?: string[]; startedAt?: Date | null; endedAt?: Date | null }>(plan: WoPlan, steps: S[]) {
   const used = new Set<string>();
   const missing: PlanCell[] = [];
   const app = new Set<string>();
@@ -337,6 +337,11 @@ export function matchPlan<S extends { id: string; part: string | null; process: 
     const s = byRsc ?? steps.find((x) => !used.has(x.id) && x.rscTaskId == null && x.process === c.process && cellKey(x.part, "") === cellKey(c.part, ""));
     if (s) used.add(s.id);
     else missing.push(c);
+  }
+  // 규칙이 바뀌어 다른 파츠로 간 칸: 같은 견적 줄·같은 작업을 이미 시작·끝낸 앱만 칸이 있으면 그 칸이 그 일(같은 일을 두 번 만들지 않음)
+  for (const c of [...missing]) {
+    const s = steps.find((x) => !used.has(x.id) && x.rscLocal && x.rscTaskId == null && (x.startedAt || x.endedAt) && x.process === c.process && (x.lineIds ?? []).some((id) => c.lineIds.includes(id)));
+    if (s) { used.add(s.id); missing.splice(missing.indexOf(c), 1); }
   }
   const stale = steps.filter((s) => s.rscLocal && s.part && !used.has(s.id));
   return { missing, stale, app };
