@@ -1,10 +1,11 @@
-// 차량 전개도(차형 8종): 앞·뒤·위·왼쪽·오른쪽 다섯 면을 펼친 그림 + 안쪽 골격 그림과 부위 구역, 부위 안 3×3 칸.
+// 차량 전개도(차형 9종): 앞·뒤·위·왼쪽·오른쪽 다섯 면을 펼친 그림 + 안쪽 골격 그림과 부위 구역, 부위 안 3×3 칸.
 // 화면(car-map.tsx)과 서버(입고 도면·진단 줄 검사)가 같이 쓰므로 DB·브라우저를 부르지 않는다.
 // 그림은 실제 차 도면(GetOutlines 무료 도면, CC BY 4.0)을 선화로 바꾼 것이다(엠블럼은 지움). 부위 경계는 거칠게 잡고 실루엣으로 잘라 곡선이 되게 한다.
 import { type ArtBody, type ArtView, CAR_ART } from "./car-art-data";
 import { PICKUP_ART } from "./car-art-pickup";
 import { COUPE_ART } from "./car-art-coupe";
 import { HATCH3_ART } from "./car-art-hatch3";
+import { JEEP_ART } from "./car-art-jeep";
 import { PILLAR_ART } from "./car-art-pillars";
 import { CAR_CUTS } from "./car-art-cuts";
 import { type CutZone, CUT_ZONES } from "./car-art-cut-zones";
@@ -201,16 +202,16 @@ export const partName = (part: string, sub?: string | null) => (sub ? `${partLab
 // ── 그림 ─────────────────────────────────────────────
 
 /** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차·픽업만 적재함 부위가 있음) */
-export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", suv: "SUV", van: "승합·미니밴", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
+export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", suv: "SUV", jeep: "지프(각진 SUV)", van: "승합·미니밴", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
 /**
  * 차종 이름 → 차형 낱말(흔한 국산·수입 모델). 설정 › 견적 기준 › 차형·구분 낱말에서 고친다(대표 2026-12-04 "앱 안의 기준을 모두 설정으로").
- * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 승합 → SUV → 해치백.
+ * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 승합 → 쿠페 → 지프(SUV보다 먼저) → SUV → 해치백 → 3도어.
  * 낱말은 띄어쓰기 없이 적고(이름의 띄어쓰기는 무시), 영문·숫자 두 글자 이하(X5·Q7)는 뒤에 다른 글자가 붙으면 안 걸린다. 모르면 null(세단으로 그림)
  */
-export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "van", "coupe", "suv", "hatch", "hatch3"] as const satisfies readonly BodyType[];
+export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "van", "coupe", "jeep", "suv", "hatch", "hatch3"] as const satisfies readonly BodyType[];
 export type BodyWords = Record<(typeof BODY_WORD_ORDER)[number], string[]>;
 const range = (pre: string, from: number, to: number, post = "") => Array.from({ length: to - from + 1 }, (_, i) => `${pre}${from + i}${post}`);
 export const DEFAULT_BODY_WORDS: BodyWords = {
@@ -219,7 +220,9 @@ export const DEFAULT_BODY_WORDS: BodyWords = {
   pickup: ["픽업", "렉스턴스포츠", "렉스턴칸", "코란도스포츠", "액티언스포츠", "무쏘", "타스만", "콜로라도", "레인저", "타코마", "프론티어", "힐럭스", "나바라", "트리톤", "글래디에이터", "사이버트럭", "F150", "F-150", "실버라도", "툰드라", "램1500"],
   truck: ["포터", "봉고", "라보", "마이티", "트럭", "화물"],
   van: ["스타리아", "스타렉스", "카니발", "쏠라티", "그랜드스타렉스", "코란도투리스모", "로디우스", "트라제", "오딧세이", "시에나", "알파드", "마스터", "스프린터", "PV5"],
-  suv: ["싼타페", "투싼", "팰리세이드", "코나", "베뉴", "넥쏘", "아이오닉5", "아이오닉9", "캐스퍼", "쏘렌토", "스포티지", "모하비", "셀토스", "니로", "EV3", "EV5", "EV6", "EV9", "쏘울", "토레스", "렉스턴", "코란도", "티볼리", "액티언", "QM6", "그랑콜레오스", "XM3", "아르카나", "트레일블레이저", "트랙스", "이쿼녹스", "트래버스", "타호", "GV60", "GV70", "GV80", ...range("X", 1, 7), "GLA", "GLB", "GLC", "GLE", "GLS", ...range("Q", 2, 8), ...range("XC", 4, 9, "0"), "RAV4", "CR-V", "CRV", "티구안", "투아렉", "레인지로버", "디스커버리", "랭글러", "체로키", "모델Y", "모델X"],
+  suv: ["싼타페", "투싼", "팰리세이드", "코나", "베뉴", "넥쏘", "아이오닉5", "아이오닉9", "캐스퍼", "쏘렌토", "스포티지", "모하비", "셀토스", "니로", "EV3", "EV5", "EV6", "EV9", "쏘울", "토레스", "렉스턴", "코란도", "티볼리", "액티언", "QM6", "그랑콜레오스", "XM3", "아르카나", "트레일블레이저", "트랙스", "이쿼녹스", "트래버스", "타호", "GV60", "GV70", "GV80", ...range("X", 1, 7), "GLA", "GLB", "GLC", "GLE", "GLS", ...range("Q", 2, 8), ...range("XC", 4, 9, "0"), "RAV4", "CR-V", "CRV", "티구안", "투아렉", "레인지로버", "디스커버리", "체로키", "모델Y", "모델X"],
+  // 지프(각진 SUV, 대표 2026-12-19 "지프 차형"): 뒷문에 스페어 타이어를 단 상자꼴 오프로더. 랭글러 글래디에이터는 픽업(먼저 본다)
+  jeep: ["랭글러", "브롱코", "디펜더", "G클래스", "G바겐", "지바겐", "G63", "G500", "짐니", "FJ크루저"],
   // 쿠페(2도어, 2026-12-10): 뒷도어가 없는 차
   coupe: ["쿠페", "투스카니", "티뷰론", "제네시스쿠페", "포르테쿱", "쿱", "머스탱", "카마로", "콜벳", "BRZ", "GR86", "MX-5", "Z4", "TT"],
   // 미니 5도어(F55)·클럽맨(F54·R55)은 문이 넷이라 해치백(3도어보다 먼저 본다)
@@ -326,7 +329,7 @@ function coupeTop(top: ArtView): ArtView {
     });
   return { ...top, shapes: merged };
 }
-const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART };
+const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART };
 const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);

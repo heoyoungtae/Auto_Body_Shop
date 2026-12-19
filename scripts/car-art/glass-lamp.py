@@ -194,9 +194,16 @@ def main():
             # 옆모습 바퀴: 선화의 타이어 원·휠 원에 맞춘 원(부위 구역의 바퀴 원은 대략이라 타이어 밖으로 넘치거나 모자랐다, 대표 2026-12-16)
             cv2.circle(tire, (cx, cy), R, 1, -1)
             cv2.circle(rim, (cx, cy), r, 1, -1)
+        for sp in s.get("spare", []):
+            # 뒷문에 단 스페어 타이어(지프, 2026-12-19): [cx,cy,R,r] 은 뒷모습 원(타이어·휠), 다각형은 옆에서 본 타이어
+            if len(sp) == 4 and all(isinstance(x, int) for x in sp):
+                cv2.circle(tire, (sp[0], sp[1]), sp[2], 1, -1)
+                cv2.circle(rim, (sp[0], sp[1]), sp[3], 1, -1)
+            else:
+                tire |= from_poly(lab, sp) | cv2.fillPoly(np.zeros_like(tire), [np.array(sp, np.int32)], 1)
         body = body | tire
         if not name.endswith("-side"):
-            tire = both((tires(body) & body) | legs(g, body), mirror_c(g))
+            tire = both((tires(body) & body) | legs(g, body), mirror_c(g)) | tire
             body = body | tire
         res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail")}}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())

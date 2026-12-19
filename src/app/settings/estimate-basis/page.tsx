@@ -33,6 +33,7 @@ const SHORT: Record<BodyType, string> = {
   hatch: "해치백",
   hatch3: "3도어",
   suv: "SUV",
+  jeep: "지프",
   van: "승합",
   pickup: "픽업",
   truck: "1톤",
