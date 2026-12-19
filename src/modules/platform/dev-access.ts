@@ -1,0 +1,202 @@
+// 읽기 전용 개발자 창구(대표 2026-12-19 "개발자 계정을 만들고 직접 서버에 들어가게 하자" → '앱에 읽기 전용 개발자 창구'):
+// 대표가 설정 › 서버에서 개발자 열쇠를 발급·회수한다. 열쇠를 가진 쪽은 /api/dev/query 로 조회(SELECT)만 할 수 있다.
+// 지키는 것: 쓰기 불가(읽기 전용 트랜잭션 + 조회 권한만 가진 DB 역할), 비밀 칸·로그인 표는 못 봄, 문장 하나만,
+// 쓸 때마다 감사 기록, 열쇠마다 하루 첫 사용은 대표 알림, 만료일 지나면 저절로 못 씀.
+import { eq, sql } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { appConfig } from "@/db/schema";
+import { randomToken, sha256 } from "@/modules/auth/crypto";
+import type { Role } from "@/modules/auth/roles";
+import { writeAudit } from "./audit";
+import { UserError } from "./errors";
+import { notifyRole } from "./notify";
+import { checkPassword } from "./server-vault";
+
+const KEY = "dev_access";
+type Actor = { id: string; roles: readonly Role[] };
+
+/** 열쇠 앞머리. 바깥 보안(외국 접속 막기)이 이 앞머리만 보고 창구 주소를 지나가게 한다(열쇠 확인은 창구가 함) */
+export const DEV_PREFIX = "absdev_";
+/** 발급 기간 한도(일) */
+export const DEV_MAX_DAYS = 30;
+/** 한 번에 돌려주는 줄 수 한도 */
+export const DEV_MAX_ROWS = 5000;
+/** 한 문장 시간 한도(초) */
+export const DEV_TIMEOUT_SEC = 20;
+/** 열쇠 하나가 1분에 보낼 수 있는 조회 수 */
+export const DEV_PER_MIN = 60;
+/** 조회 권한만 가진 DB 역할 */
+export const DEV_ROLE = "abs_dev_ro";
+/** 통째로 못 보는 표: 로그인·인증 기록, 비밀값이 섞일 수 있는 설정·발송 설정 */
+export const DEV_HIDDEN_TABLES = ["session", "carbook_session", "carbook_otp", "app_config", "messaging_config"] as const;
+/** 못 보는 칸 이름(정규식, PostgreSQL ~): 비밀번호·토큰·PIN·암호화·해시 값 */
+export const DEV_HIDDEN_COLS = "(^|_)(password|secret|secrets|token|otp|pin)(_|$)|_(enc|hash)$";
+
+export type DevKey = {
+  id: string;
+  label: string;
+  /** 열쇠의 sha256(열쇠 자체는 저장하지 않음) */
+  hash: string;
+  /** 화면에 보일 앞 몇 글자 */
+  hint: string;
+  at: string;
+  by: string | null;
+  until: string;
+  revokedAt: string | null;
+  lastAt: string | null;
+  lastIp: string | null;
+  uses: number;
+};
+type Data = { keys?: DevKey[] };
+
+async function load(db: Db): Promise<Data> {
+  const [c] = await db.select().from(appConfig).where(eq(appConfig.key, KEY));
+  return (c?.data ?? {}) as Data;
+}
+async function save(db: Db, data: Data, by: string | null) {
+  await db
+    .insert(appConfig)
+    .values({ key: KEY, data, updatedBy: by, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: by, updatedAt: new Date() } });
+}
+
+function ownerOnly(actor: Actor) {
+  if (!actor.roles.includes("owner")) throw new UserError("개발자 창구는 대표만 다룹니다");
+}
+
+export type DevKeyState = "active" | "expired" | "revoked";
+export const devKeyState = (k: DevKey, now = Date.now()): DevKeyState => (k.revokedAt ? "revoked" : Date.parse(k.until) <= now ? "expired" : "active");
+
+/** 화면용(최근 발급 먼저). 열쇠 해시는 빼고 돌려준다 */
+export async function devKeysView(db: Db, now = Date.now()) {
+  const d = await load(db);
+  return (d.keys ?? [])
+    .map(({ hash: _h, ...k }) => ({ ...k, state: devKeyState({ ...k, hash: "" }, now) }))
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** 대표만. 앱 비밀번호를 다시 넣어 열쇠를 발급한다. 열쇠는 이때 한 번만 돌려준다 */
+export async function issueDevKey(db: Db, actor: Actor, input: { label: string; days: number; password: string }, now = new Date()) {
+  ownerOnly(actor);
+  const u = await checkPassword(db, actor, input.password, "server.dev_key", KEY);
+  const label = String(input.label ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 40);
+  if (!label) throw new UserError("누가 쓸 열쇠인지 이름을 넣어 주세요(예: Claude)");
+  const days = Math.floor(Number(input.days));
+  if (!Number.isFinite(days) || days < 1 || days > DEV_MAX_DAYS) throw new UserError(`쓸 기간은 1~${DEV_MAX_DAYS}일 사이로 넣어 주세요`);
+  const token = `${DEV_PREFIX}${randomToken(32)}`;
+  const key: DevKey = {
+    id: randomToken(9),
+    label,
+    hash: sha256(token),
+    hint: token.slice(0, DEV_PREFIX.length + 4),
+    at: now.toISOString(),
+    by: actor.id,
+    until: new Date(now.getTime() + days * 86_400_000).toISOString(),
+    revokedAt: null,
+    lastAt: null,
+    lastIp: null,
+    uses: 0,
+  };
+  const d = await load(db);
+  await save(db, { ...d, keys: [...(d.keys ?? []), key] }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "server.dev_key_issue", entityType: "app_config", entityId: KEY, after: { id: key.id, label, until: key.until } });
+  await notifyRole(db, "owner", `개발자 열쇠를 발급했습니다(${label}, ${days}일, ${u.name}). 본인이 아니면 설정 › 서버 › 개발자 창구에서 바로 회수하세요`, `dev-key-issue:${key.id}`, "/settings/server#dev");
+  return { token, key };
+}
+
+/** 대표만. 열쇠 회수(바로 못 씀) */
+export async function revokeDevKey(db: Db, actor: Actor, id: string, now = new Date()) {
+  ownerOnly(actor);
+  const d = await load(db);
+  const k = (d.keys ?? []).find((x) => x.id === id);
+  if (!k) throw new UserError("그 열쇠를 찾지 못했습니다");
+  if (k.revokedAt) throw new UserError("이미 회수한 열쇠입니다");
+  await save(db, { ...d, keys: (d.keys ?? []).map((x) => (x.id === id ? { ...x, revokedAt: now.toISOString() } : x)) }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "server.dev_key_revoke", entityType: "app_config", entityId: KEY, before: { id, label: k.label } });
+}
+
+/** 열쇠 확인. 맞고 쓸 수 있으면 그 열쇠, 아니면 null */
+export async function findDevKey(db: Db, token: string, now = Date.now()): Promise<DevKey | null> {
+  if (!token.startsWith(DEV_PREFIX) || token.length < DEV_PREFIX.length + 20) return null;
+  const h = sha256(token);
+  const k = ((await load(db)).keys ?? []).find((x) => x.hash === h);
+  return k && devKeyState(k, now) === "active" ? k : null;
+}
+
+/** 문장 점검: 조회 한 문장만. 걸리면 까닭, 괜찮으면 다듬은 문장 */
+export function checkDevSql(raw: string): { ok: true; text: string } | { ok: false; why: string } {
+  const text = String(raw ?? "").trim().replace(/;\s*$/, "").trim();
+  if (!text) return { ok: false, why: "문장이 비어 있습니다" };
+  if (text.length > 20_000) return { ok: false, why: "문장이 너무 깁니다" };
+  if (text.includes(";")) return { ok: false, why: "한 번에 한 문장만 보냅니다(; 를 쓸 수 없음)" };
+  if (!/^(select|with)\b/i.test(text)) return { ok: false, why: "조회(SELECT·WITH)만 할 수 있습니다" };
+  const bad = /\b(set_config|current_setting|pg_terminate_backend|pg_cancel_backend|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|lo_import|lo_export|lo_get|lo_open|dblink\w*|pg_reload_conf|pg_rotate_logfile|pg_promote|pg_sleep\w*|pg_advisory\w*|copy|into)\b/i.exec(text);
+  if (bad) return { ok: false, why: `쓸 수 없는 낱말입니다: ${bad[1]}` };
+  return { ok: true, text };
+}
+
+const minute = new Map<string, { at: number; n: number }>();
+let roleAt = 0;
+
+/** 조회 권한만 가진 역할을 만들고, 숨길 표·칸을 뺀 나머지에 조회 권한을 준다(10분마다 다시: 새 표가 생겨도 따라감) */
+export async function ensureDevRole(db: Db, now = Date.now()) {
+  if (now - roleAt < 10 * 60_000) return;
+  const hidden = DEV_HIDDEN_TABLES.map((t) => `'${t}'`).join(",");
+  await db.execute(sql.raw(`DO $$
+DECLARE t record; cols text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${DEV_ROLE}') THEN CREATE ROLE ${DEV_ROLE} NOLOGIN; END IF;
+  BEGIN EXECUTE format('GRANT ${DEV_ROLE} TO %I', current_user); EXCEPTION WHEN OTHERS THEN NULL; END;
+  EXECUTE 'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${DEV_ROLE}';
+  EXECUTE 'GRANT USAGE ON SCHEMA public TO ${DEV_ROLE}';
+  FOR t IN SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type IN ('BASE TABLE', 'VIEW') AND table_name NOT IN (${hidden}) LOOP
+    SELECT string_agg(quote_ident(column_name), ',') INTO cols FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = t.table_name AND column_name !~ '${DEV_HIDDEN_COLS}';
+    IF cols IS NOT NULL THEN EXECUTE format('GRANT SELECT (%s) ON %I TO ${DEV_ROLE}', cols, t.table_name); END IF;
+  END LOOP;
+END $$`));
+  roleAt = now;
+}
+/** 시험용: 역할 다시 만들기 */
+export function resetDevRoleCache() {
+  roleAt = 0;
+  minute.clear();
+}
+
+const rowsOf = (r: unknown): Record<string, unknown>[] => (Array.isArray(r) ? r : ((r as { rows?: Record<string, unknown>[] })?.rows ?? []));
+
+/** 조회 하나. 읽기 전용 트랜잭션 안에서 조회 권한만 가진 역할로 돈다. 쓸 때마다 감사 기록 */
+export async function runDevQuery(db: Db, key: DevKey, raw: string, ip: string | null, now = new Date()) {
+  const c = checkDevSql(raw);
+  if (!c.ok) throw new UserError(c.why);
+  const m = minute.get(key.id);
+  const t = now.getTime();
+  if (m && t - m.at < 60_000) {
+    if (m.n >= DEV_PER_MIN) throw new UserError(`1분에 ${DEV_PER_MIN}번까지만 조회할 수 있습니다`);
+    m.n++;
+  } else minute.set(key.id, { at: t, n: 1 });
+  await ensureDevRole(db, t);
+  const started = Date.now();
+  let rows: Record<string, unknown>[] = [];
+  let error: string | null = null;
+  try {
+    rows = await db.transaction(async (tx) => {
+      await tx.execute(sql.raw("SET TRANSACTION READ ONLY"));
+      await tx.execute(sql.raw(`SET LOCAL statement_timeout = ${DEV_TIMEOUT_SEC * 1000}`));
+      await tx.execute(sql.raw(`SET LOCAL ROLE ${DEV_ROLE}`));
+      return rowsOf(await tx.execute(sql.raw(`SELECT * FROM (${c.text}) AS q LIMIT ${DEV_MAX_ROWS + 1}`)));
+    });
+  } catch (e) {
+    error = e instanceof Error ? e.message.slice(0, 500) : String(e).slice(0, 500);
+  }
+  const ms = Date.now() - started;
+  const truncated = rows.length > DEV_MAX_ROWS;
+  if (truncated) rows = rows.slice(0, DEV_MAX_ROWS);
+  const d = await load(db);
+  await save(db, { ...d, keys: (d.keys ?? []).map((x) => (x.id === key.id ? { ...x, lastAt: now.toISOString(), lastIp: ip, uses: (x.uses ?? 0) + 1 } : x)) }, null);
+  await writeAudit(db, { actorId: null, action: "server.dev_query", entityType: "app_config", entityId: KEY, after: { key: key.label, sql: c.text.slice(0, 4000), rows: rows.length, ms, ...(error ? { error } : {}) }, ip });
+  const day = new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
+  await notifyRole(db, "owner", `개발자 창구를 썼습니다(${key.label}). 본인이 발급한 열쇠가 아니면 설정 › 서버 › 개발자 창구에서 회수하세요`, `dev-use:${key.id}:${day}`, "/settings/server#dev").catch(() => {});
+  if (error) throw new UserError(`조회 오류: ${error}`);
+  return { rows, rowCount: rows.length, truncated, ms };
+}

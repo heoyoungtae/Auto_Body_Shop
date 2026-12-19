@@ -5,10 +5,12 @@ import { requireUser } from "../../_lib/session";
 import { CheckGroup, NumberField, PasswordField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
-import { blockIpAction, cancelVaultAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
+import { blockIpAction, cancelVaultAction, revokeDevKeyAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
 import { loadPolicy } from "@/modules/platform/policy";
 import { vaultView } from "@/modules/platform/server-vault";
 import { VaultReveal } from "./_vault-reveal";
+import { DevKeyIssue } from "./_dev-key";
+import { DEV_MAX_DAYS, devKeysView } from "@/modules/platform/dev-access";
 import { rebootView } from "@/modules/platform/server-reboot";
 import { RULES, securityView } from "@/modules/platform/security";
 import { loadSweep } from "@/modules/platform/virus-sweep";
@@ -78,6 +80,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   const st = v.status;
   const vault = owner ? await vaultView(db, st?.vault ?? null) : null;
   const reboot = owner ? await rebootView(db) : null;
+  const devKeys = owner ? await devKeysView(db) : null;
   const tr = v.traffic;
   const now = Date.now();
   const direct = st?.mode === "direct";
@@ -393,6 +396,37 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                   <SubmitButton disabled={v.silent || !vault.status.tpm}>도난 대비 켜기 예약</SubmitButton>
                 </form>
               )}
+            </div>
+          </Card>
+        )}
+        {owner && devKeys && (
+          <Card id="dev" title="개발자 창구(읽기 전용)" help={{ kind: "panel", id: "server.dev" }}>
+            <div className="space-y-3 text-sm">
+              {devKeys.length > 0 ? (
+                <ul className="divide-y divide-[var(--line)]">
+                  {devKeys.map((k) => (
+                    <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+                      <b>{k.label}</b>
+                      <span className="font-mono text-xs text-[var(--muted)]">{k.hint}…</span>
+                      {k.state === "active" ? <Badge tone="ok">쓰는 중</Badge> : k.state === "expired" ? <Badge tone="neutral">기간 끝</Badge> : <Badge tone="neutral">회수함</Badge>}
+                      <span className="text-xs text-[var(--muted)]">
+                        {fmtTime(k.at)} 발급 · {fmtTime(k.until)}까지 · {k.uses}번 씀{k.lastAt ? ` · 마지막 ${fmtTime(k.lastAt)}` : ""}
+                      </span>
+                      {k.state === "active" && (
+                        <form action={revokeDevKeyAction} className="ml-auto">
+                          <input type="hidden" name="id" value={k.id} />
+                          <button type="submit" data-confirm={`'${k.label}' 열쇠를 회수할까요?\n바로 못 쓰게 되고, 되돌릴 수 없습니다(필요하면 새로 발급).`} className={buttonClass("secondary")}>
+                            회수
+                          </button>
+                        </form>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[var(--muted)]">발급한 열쇠가 없습니다.</p>
+              )}
+              <DevKeyIssue maxDays={DEV_MAX_DAYS} />
             </div>
           </Card>
         )}
