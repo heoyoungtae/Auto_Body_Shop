@@ -3,7 +3,6 @@
 //   대응표(설정)에 따라 우리 공정의 시작·끝·담당을 채운다. 우리 앱에서 이미 끝낸 공정은 건드리지 않는다.
 // - 관제를 두 번 넘게 잇달아 못 읽으면 공장장·대표에게 알리고, 정한 시간이 지나면 관제 차도 자동 배정으로 돌아간다(rsc-follow-state).
 // - 상품화 앱 결과보고서 사진은 작업 중에도 받아 요청 줄별 작업 사진으로 둔다(관제에는 사진이 없음, result-photos.ts).
-import { rscReqLines } from "@/modules/repair/rsc-part-tags";
 import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, inspection, portalOrder, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
@@ -21,13 +20,13 @@ import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
 import { RscError, RscLoginBlocked, RscShapeError, type RscDetail } from "./rsc";
 import { basisMode, fillOnly, fixPlan, pickRscCar, planFollow, type FixAct, type FollowStep } from "./rsc-follow-rules";
-import { cellKey, planFollowParts, RSC_TASK_KEY, rscNameOfProc, rscProc, rscPuttySkip, withMoved } from "@/modules/repair/parts-task";
+import { cellKey, planFollowParts, RSC_TASK_KEY, rscNameOfProc, rscProc } from "@/modules/repair/parts-task";
 import { followBackfilled, followCache, followMissing, followOpts, followState, techbayRoIds, type FollowCache, type FollowOpts, type FollowState, type MissingCar } from "./rsc-follow-state";
 import { createHash } from "node:crypto";
 import { loadSync, workNow } from "./sync-timing";
 import { isDue } from "./sync-timing-rules";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
-import { expectedCells, loadPartsTask, refreshCellStats } from "@/modules/repair/parts-task-store";
+import { loadPartsTask, refreshCellStats, woPlan } from "@/modules/repair/parts-task-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems, warnPartLines } from "./rsc-pair";
 import { fillPhotoTimes, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
@@ -224,17 +223,11 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   const taskIds = new Set(tasks.map((t) => t.id));
   // 관제에서 짝지은 작업이 지워진 칸(시작·끝난 칸 포함): 짝을 풀고 우리 규칙 칸이면 앱만으로, 공장장에게 한 번 알린다
   const dead = unknown.length || !tasks.length ? [] : steps.filter((x) => x.rscTaskId != null && !taskIds.has(x.rscTaskId));
-  const exp = drops.length || dead.length ? ((await expectedCells(db, [car.roId], ptCfg)).get(car.roId) ?? null) : null;
-  // 파츠 어긋남(대표 2026-12-14): 같은 작업을 관제가 다른 파츠로 갖고 있으면 그 관제 칸이 실제 작업이다 → 우리 칸은 앱만으로 따로 두지 않는다
-  const rscKeys = tasks.filter((t) => RSC_TASK_KEY[t.name]).map((t) => cellKey(t.partName, RSC_TASK_KEY[t.name]));
-  const covered = exp ? withMoved(rscKeys, exp).covered : new Set<string>();
-  // 교환한 파츠 샌딩은 관제를 따름(대표 2026-12-15 119조2813): 관제에 그 파츠 샌딩이 없으면 앱만으로 남기지 않는다
-  if (exp) for (const k of rscPuttySkip(exp, rscKeys, ptCfg)) covered.add(k);
-  // 같은 요청 줄(대표 2026-12-14 전수 점검): 다른 이름의 관제 칸이 같은 작업으로 이 칸의 견적 줄을 모두 이었으면 그 관제 칸이 실제 작업 → 앱만으로 따로 두지 않음(예: 앞범퍼(클래딩) 탈부착 = 관제 가니쉬 탈거)
-  const req = ptCfg.stats.byLine !== false && (drops.length || dead.length) ? await rscReqLines(db, steps.map((y) => ({ rscTaskId: y.rscTaskId, wo: car.woId })), [{ id: car.woId, ro: car.roId }]) : new Map<number, string[]>();
-  const byLine = (x: { id?: string; part: string | null; process: string; lineIds?: string[] | null }) =>
-    !!x.lineIds?.length && steps.some((y) => y.id !== x.id && y.rscTaskId != null && y.part !== x.part && y.process === x.process && x.lineIds!.every((l) => (req.get(y.rscTaskId!) ?? []).includes(l)));
-  const ours = (x: { id?: string; part: string | null; process: string; lineIds?: string[] | null }) => !exp || (exp.has(cellKey(x.part, x.process)) && !covered.has(cellKey(x.part, x.process)) && !byLine(x));
+  // 우리 규칙 칸 계획(대표 2026-12-19 공정 칸 규칙): 관제 파츠마다 그 파츠가 맡은 요청 줄로 만든 칸. 관제에 없는 계획 칸만 앱만으로 남긴다
+  const rscParts = [...new Map(tasks.filter((t) => t.partId != null).map((t) => [t.partId!, t.partName] as const))].map(([id, name]) => ({ id, name }));
+  const ourPlan = drops.length || dead.length ? await woPlan(db, { id: car.woId, ro: car.roId }, ptCfg, steps, rscParts) : null;
+  const appKeys = ourPlan ? new Set(ourPlan.cells.filter((c) => c.part && (c.rscPart == null || !tasks.some((t) => t.partId === c.rscPart && RSC_TASK_KEY[t.name] === c.process))).map((c) => cellKey(c.part, c.process))) : null;
+  const ours = (x: { part: string | null; process: string }) => !appKeys || appKeys.has(cellKey(x.part, x.process));
   for (const x of dead) {
     if (drops.includes(x.id) && !(ptCfg.appOnly && ours(x))) continue; // 아래에서 지움
     const local = ptCfg.appOnly && ours(x);

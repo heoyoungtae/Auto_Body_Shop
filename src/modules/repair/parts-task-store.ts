@@ -10,7 +10,7 @@ import { ROLES, type Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { notifyRole } from "@/modules/platform/notify";
 import { UserError } from "@/modules/platform/errors";
-import { DEFAULT_AHEAD, type AheadCfg, CELL_CHECK_EVERY, DEFAULT_CELL_CHECK, type CellCheckCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, withMoved, rscPuttySkip, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, buildCells, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
+import { DEFAULT_AHEAD, type AheadCfg, CELL_CHECK_EVERY, DEFAULT_CELL_CHECK, type CellCheckCfg, DEFAULT_CELL_STATS, DEFAULT_JAM, type JamCfg, type CellStatCfg, cellStat, planCells, type PlanCell, type RscPartRef, type LineKind, DEFAULT_PARTS_TASK, DEFAULT_WORK_HOURS, EMPTY_LEARNED, learn, lineKey, cleanSmall, cellKey, namedLines, partOf, rscProc, rscNameOfProc, PART_TASKS, RSC_PARTS, type LearnSample, type PartsTaskCfg, type WorkHours } from "./parts-task";
 import { processLabel, workKind, type Process } from "./work-rules";
 import { followedRoIds } from "@/modules/partner/rsc-follow-state";
 
@@ -102,8 +102,9 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     taskShare: num(d.taskShare, DEFAULT_PARTS_TASK.taskShare, 10, 100),
     claimAlertHours: num(d.claimAlertHours, DEFAULT_PARTS_TASK.claimAlertHours, 0, 72),
     hours: normHours(d.hours),
-    bodyDetach: d.bodyDetach !== false,
-    paintDetach: Array.isArray(d.paintDetach) ? RSC_PARTS.filter((p) => p !== "차체" && (d.paintDetach as unknown[]).includes(p)) : [...DEFAULT_PARTS_TASK.paintDetach],
+    allDetach: d.allDetach !== false,
+    ownParts: d.ownParts !== false,
+    notBumper: Array.isArray(d.notBumper) ? [...new Set((d.notBumper as unknown[]).map((w) => String(w).replace(/\s+/g, "").slice(0, 20)).filter(Boolean))].slice(0, 30) : [...DEFAULT_PARTS_TASK.notBumper],
     detachKinds: Array.isArray(d.detachKinds) ? DETACH_KIND_CHOICES.filter((k) => (d.detachKinds as unknown[]).includes(k)) : [...DEFAULT_PARTS_TASK.detachKinds],
     jam: normJam(d.jam),
     small: cleanSmall(d.small),
@@ -112,9 +113,6 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     rscOnlyMark: d.rscOnlyMark !== false,
     panelBody: d.panelBody !== false,
     useLearned: d.useLearned === true,
-    doorCatch: d.doorCatch !== false,
-    partNoPutty: d.partNoPutty === true,
-    puttyByRsc: d.puttyByRsc !== false,
     cellCheck: normCellCheck(d.cellCheck),
     stats: { ...DEFAULT_CELL_STATS, ...Object.fromEntries(Object.entries((d.stats ?? {}) as Record<string, unknown>).filter(([k, v]) => k in DEFAULT_CELL_STATS && typeof v === "boolean")) },
   };
@@ -134,7 +132,7 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; bodyDetach?: boolean; paintDetach?: string[]; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean; useLearned?: boolean; doorCatch?: boolean; partNoPutty?: boolean; puttyByRsc?: boolean; cellCheck?: CellCheckCfg }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; allDetach?: boolean; ownParts?: boolean; notBumper?: string[]; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean; useLearned?: boolean; cellCheck?: CellCheckCfg }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
@@ -156,16 +154,16 @@ export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record
       if (where === "after" && a < hours.end) throw new UserError(`저녁은 업무 끝(${hours.end}) 뒤여야 합니다(연장근로 때만 뺌)`);
     }
   }
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, bodyDetach: input.bodyDetach ?? cur.bodyDetach, paintDetach: input.paintDetach ?? cur.paintDetach, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned, doorCatch: input.doorCatch ?? cur.doorCatch, partNoPutty: input.partNoPutty ?? cur.partNoPutty, puttyByRsc: input.puttyByRsc ?? cur.puttyByRsc, cellCheck: input.cellCheck ?? cur.cellCheck });
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, allDetach: input.allDetach ?? cur.allDetach, ownParts: input.ownParts ?? cur.ownParts, notBumper: input.notBumper ?? cur.notBumper, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned, cellCheck: input.cellCheck ?? cur.cellCheck });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, bodyDetach: cur.bodyDetach, paintDetach: cur.paintDetach, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned, doorCatch: cur.doorCatch, partNoPutty: cur.partNoPutty, puttyByRsc: cur.puttyByRsc, cellCheck: cur.cellCheck }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, bodyDetach: next.bodyDetach, paintDetach: next.paintDetach, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned, doorCatch: next.doorCatch, partNoPutty: next.partNoPutty, puttyByRsc: next.puttyByRsc, cellCheck: next.cellCheck } });
-  // 통계·평가 구분을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
-  if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || JSON.stringify(cur.detachKinds) !== JSON.stringify(next.detachKinds) || cur.panelBody !== next.panelBody || cur.useLearned !== next.useLearned || JSON.stringify(cur.parts) !== JSON.stringify(next.parts))
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, allDetach: cur.allDetach, ownParts: cur.ownParts, notBumper: cur.notBumper, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned, cellCheck: cur.cellCheck }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, allDetach: next.allDetach, ownParts: next.ownParts, notBumper: next.notBumper, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned, cellCheck: next.cellCheck } });
+  const rulesOf = (c: PartsTaskCfg) => JSON.stringify([c.parts, c.tasks, c.panelBody, c.useLearned, c.small, c.allDetach, c.ownParts, c.notBumper, c.useLearned ? c.learned : null, c.minSamples]);
+  // 통계·평가 구분·칸 규칙을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
+  if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || rulesOf(cur) !== rulesOf(next))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
   // 업무 시간·휴게가 바뀌면 끝난 공정 칸 작업 시간을 새 기준으로 다시 잰다(대표 2026-12-18 "작업시간 계산은 모두 이것과 연동")
   if (JSON.stringify(cur.hours) !== JSON.stringify(next.hours)) await import("./cell-recalc").then((m) => m.recalcAll(db, { id: actor.id, roles: [...actor.roles] }, now));
   // 칸 만드는 규칙이 바뀌면 진행 중인 테크베이 차의 시작 전 칸을 저절로 다시 맞춘다(대표 2026-12-14). 시작한 칸은 그대로
-  const rulesOf = (c: PartsTaskCfg) => JSON.stringify([c.parts, c.tasks, c.panelBody, c.useLearned, c.small, c.bodyDetach, c.paintDetach, c.doorCatch, c.partNoPutty, c.puttyByRsc, c.useLearned ? c.learned : null, c.minSamples]);
   if (rulesOf(cur) !== rulesOf(next)) return realignCells(db, actor.id, now);
   return null;
 }
@@ -289,78 +287,85 @@ export async function partsLearnTick(db: Db, now = new Date()) {
   await learnNow(db, null, now).catch(() => {});
 }
 
+/** 칸 계획 한 대: 우리 규칙 칸(관제 파츠별), 관제 작업 번호 → 관제 파츠 번호 */
+export type WoPlan = { cells: PlanCell[]; partOfTask: Map<number, number> };
+/**
+ * 작업 지시서 하나의 칸 계획(대표 2026-12-19 공정 칸 규칙): 지시서 견적의 승인 줄 + 관제 파츠(관제 칸이 있으면)로 planCells.
+ * 관제 파츠는 지금 칸의 관제 작업 번호 → 관제 기록(rsc_log)의 파츠 번호, 이름은 칸 이름. rscParts 를 주면 그것을 쓴다(관제 읽을 때).
+ * 견적이 없으면 null(판단 안 함)
+ */
+export async function woPlan(db: Db, wo: { id: string; ro: string; est?: string | null }, cfg: PartsTaskCfg, steps?: { rscTaskId: number | null; part: string | null }[], rscParts?: { id: number; name: string }[]): Promise<WoPlan | null> {
+  let est = wo.est;
+  if (est === undefined) est = (await db.select({ est: workOrder.estimateId }).from(workOrder).where(eq(workOrder.id, wo.id)))[0]?.est ?? null;
+  if (!est) return null;
+  const lines = (await db.select().from(estimateLine).where(eq(estimateLine.estimateId, est))).filter((l) => l.approved !== false);
+  if (!lines.length) return null;
+  const keys = await lineKeys(db, lines, cfg.small);
+  steps ??= await db.select({ rscTaskId: workStep.rscTaskId, part: workStep.part }).from(workStep).where(eq(workStep.workOrderId, wo.id));
+  const { rscPartInfo, rscPartLines } = await import("./rsc-part-tags");
+  const { partOf } = await rscPartInfo(db, steps.map((s) => ({ rscTaskId: s.rscTaskId })), []);
+  let parts = rscParts;
+  if (!parts) {
+    const m = new Map<number, string>();
+    for (const s of steps) if (s.rscTaskId != null && partOf.has(s.rscTaskId) && s.part && !m.has(partOf.get(s.rscTaskId)!)) m.set(partOf.get(s.rscTaskId)!, s.part);
+    parts = [...m].map(([id, name]) => ({ id, name }));
+  }
+  const byPart = await rscPartLines(db, wo.id, wo.ro, parts.map((p) => p.id));
+  const refs: RscPartRef[] = parts.map((p) => ({ id: p.id, name: p.name, lineIds: byPart.get(p.id) ?? [] }));
+  return { cells: planCells(lines.map((l) => ({ ...l, key: keys.get(l.id) ?? "-" })), cfg, refs), partOfTask: partOf };
+}
+/** 관제 칸 하나가 우리 규칙에서 갖는 작업들(그 관제 파츠의 계획 칸). 파츠 번호를 모르면 같은 이름 파츠들 */
+export function wantOf(plan: WoPlan, c: { rscTaskId: number | null; part: string | null }): Set<string> {
+  const pid = c.rscTaskId != null ? plan.partOfTask.get(c.rscTaskId) : undefined;
+  const mine = pid != null ? plan.cells.filter((x) => x.rscPart === pid) : plan.cells.filter((x) => x.part && cellKey(x.part, "") === cellKey(c.part, ""));
+  return new Set(mine.map((x) => x.process));
+}
+/**
+ * 계획 칸을 지금 칸에 맞대기: 관제 파츠 칸은 그 관제 파츠의 관제 칸(같은 작업) 또는 같은 이름·작업의 앱 칸, 우리 파츠 칸은 같은 이름·작업의 앱 칸.
+ * missing = 지금 없는 계획 칸, stale = 계획에 없는 앱만 칸, app = 관제 칸이 아닌 계획 칸 열쇠(앱에만으로 둘 칸)
+ */
+export function matchPlan<S extends { id: string; part: string | null; process: string; rscTaskId: number | null; rscLocal?: boolean }>(plan: WoPlan, steps: S[]) {
+  const used = new Set<string>();
+  const missing: PlanCell[] = [];
+  const app = new Set<string>();
+  const ordered = [...plan.cells.filter((c) => c.rscPart != null), ...plan.cells.filter((c) => c.rscPart == null)];
+  for (const c of ordered) {
+    if (!c.part) continue;
+    const byRsc = c.rscPart != null ? steps.find((s) => !used.has(s.id) && s.rscTaskId != null && plan.partOfTask.get(s.rscTaskId) === c.rscPart && s.process === c.process) : undefined;
+    if (!byRsc) app.add(cellKey(c.part, c.process));
+    const s = byRsc ?? steps.find((x) => !used.has(x.id) && x.rscTaskId == null && x.process === c.process && cellKey(x.part, "") === cellKey(c.part, ""));
+    if (s) used.add(s.id);
+    else missing.push(c);
+  }
+  const stale = steps.filter((s) => s.rscLocal && s.part && !used.has(s.id));
+  return { missing, stale, app };
+}
+
 /**
  * 작업 지시서 칸들의 통계·평가 구분(stat·판 수)을 다시 정한다(대표 2026-12-07). 칸·작업 기록은 건드리지 않는다.
  * 칸을 만들거나 견적 줄이 바뀌거나(관제 읽기·변경 견적) 칸을 끝낼 때 부른다. 바꾼 칸 수
  */
 export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg): Promise<number> {
-  const steps = await db.select({ id: workStep.id, part: workStep.part, process: workStep.process, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId, statFixed: workStep.statFixed, stat: workStep.stat, panels: workStep.panels, startedAt: workStep.startedAt, endedAt: workStep.endedAt, rscAuto: workStep.rscAuto, startedBy: workStep.startedBy, endedBy: workStep.endedBy }).from(workStep).where(eq(workStep.workOrderId, woId));
+  const steps = await db.select({ id: workStep.id, part: workStep.part, process: workStep.process, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId, statFixed: workStep.statFixed, stat: workStep.stat, panels: workStep.panels }).from(workStep).where(eq(workStep.workOrderId, woId));
   if (!steps.some((s) => s.part)) return 0;
   const ids = [...new Set(steps.flatMap((s) => s.lineIds))];
   const lines = ids.length ? await db.select({ id: estimateLine.id, category: estimateLine.category, name: estimateLine.name, laborCode: estimateLine.laborCode }).from(estimateLine).where(inArray(estimateLine.id, ids)) : [];
   const kindOf = new Map(lines.map((l) => [l.id, workKind(l)]));
   const full = cfg ?? (await loadPartsTask(db));
-  const c = full.stats;
-  // 관제만 판단: 관제 칸이 있으면 우리 규칙으로 생길 칸(승인 견적)과 견준다
-  let exp: Set<string> | null = null;
+  // 관제만 판단: 관제 칸이 있으면 우리 규칙 칸 계획(관제 파츠별)과 견준다
+  let plan: WoPlan | null = null;
   if (steps.some((s) => s.rscTaskId != null)) {
-    const [w] = await db.select({ ro: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, woId));
-    if (w) exp = (await expectedCells(db, [w.ro], full)).get(w.ro) ?? null;
-    // 파츠만 어긋난 관제 칸은 실제 작업(관제만 아님)
-    if (exp) exp = withMoved(steps.filter((s) => s.rscTaskId != null).map((s) => cellKey(s.part, s.process)), exp).expected;
+    const [w] = await db.select({ ro: workOrder.repairOrderId, est: workOrder.estimateId }).from(workOrder).where(eq(workOrder.id, woId));
+    if (w) plan = await woPlan(db, { id: woId, ro: w.ro, est: w.est }, full, steps);
   }
-  const [wr] = await db.select({ ro: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, woId));
-  const own = wr ? await ownProcs(db, steps.map((s) => ({ ...s, wo: woId })), [{ id: woId, ro: wr.ro }], full).then((m) => new Map([...m].map(([k, v]) => [k.id, v]))) : new Map<string, Set<string>>();
   let n = 0;
   for (const s of steps) {
-    const want = cellStat(s, s.lineIds.map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), c, full.detachKinds, exp, own.get(s.id));
+    const want = cellStat(s, s.lineIds.map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), full.stats, plan && s.rscTaskId != null ? wantOf(plan, s) : null);
     if (want.stat === (s.stat ?? null) && want.panels === (s.panels ?? null)) continue;
     await db.update(workStep).set({ stat: want.stat, panels: want.panels }).where(eq(workStep.id, s.id));
     n++;
   }
   return n;
-}
-
-
-/** 관제 칸마다 그 관제 파츠가 맡은 요청의 승인 견적 줄로 우리 규칙이 만드는 작업들(대표 2026-12-14 전수 점검, cellStat own) */
-export async function ownProcs<T extends { rscTaskId: number | null; wo: string }>(db: Db, steps: T[], wos: { id: string; ro: string }[], cfg: PartsTaskCfg): Promise<Map<T, Set<string>>> {
-  const out = new Map<T, Set<string>>();
-  if (cfg.stats.byLine === false || !steps.some((s) => s.rscTaskId != null)) return out;
-  const { rscReqLines } = await import("./rsc-part-tags");
-  const req = await rscReqLines(db, steps, wos);
-  const ids = [...new Set([...req.values()].flat())];
-  if (!ids.length) return out;
-  const ls = await db.select().from(estimateLine).where(and(inArray(estimateLine.id, ids), eq(estimateLine.approved, true)));
-  const keys = await lineKeys(db, ls, cfg.small);
-  const byId = new Map(ls.map((l) => [l.id, { ...l, key: keys.get(l.id) ?? "-" }]));
-  const memo = new Map<string, Set<string>>();
-  for (const s of steps) {
-    const mine = s.rscTaskId != null ? req.get(s.rscTaskId) : undefined;
-    if (!mine?.length) continue;
-    const k = [...mine].sort().join(",");
-    if (!memo.has(k)) memo.set(k, new Set(buildCells(mine.map((i) => byId.get(i)).filter((x): x is NonNullable<typeof x> => !!x), cfg).map((c) => c.process)));
-    out.set(s, memo.get(k)!);
-  }
-  return out;
-}
-
-/** 수리 건마다 승인 견적으로 생길 칸 열쇠 '파츠|작업'(대표 2026-12-14 관제만 표시). 승인 견적이 없으면 넣지 않음(판단 안 함) */
-export async function expectedCells(db: Db, roIds: string[], cfg?: PartsTaskCfg) {
-  const out = new Map<string, Set<string>>();
-  if (!roIds.length) return out;
-  cfg ??= await loadPartsTask(db);
-  const ests = await db.select({ id: estimate.id, ro: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), inArray(estimate.status, ["accepted", "partial"])));
-  const last = new Map<string, { id: string; rev: number }>();
-  for (const e of ests) if (!last.has(e.ro) || last.get(e.ro)!.rev < e.rev) last.set(e.ro, e);
-  const estIds = [...last.values()].map((e) => e.id);
-  if (!estIds.length) return out;
-  const lines = await db.select().from(estimateLine).where(and(inArray(estimateLine.estimateId, estIds), eq(estimateLine.approved, true)));
-  const keys = await lineKeys(db, lines, cfg.small);
-  for (const [ro, e] of last) {
-    const mine = lines.filter((l) => l.estimateId === e.id);
-    out.set(ro, new Set(buildCells(mine.map((l) => ({ ...l, key: keys.get(l.id) ?? "-" })), cfg).map((c) => cellKey(c.part, c.process))));
-  }
-  return out;
 }
 
 export type DroppedRow = { at: Date; docNo: string; plate: string | null; part: string; process: string; lines: string[]; /** 앱만 칸으로 남김 */ kept: boolean };
@@ -423,53 +428,29 @@ export async function matchReport(db: Db, days = 30, now = new Date()) {
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
     .where(and(eq(workOrder.mode, "parts"), gte(workOrder.updatedAt, since)));
   const cfg = await loadPartsTask(db);
-  const exps = await expectedCells(db, [...new Set(wos.map((w) => w.ro))], cfg);
-  const raw = wos.length ? await db.select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, stat: workStep.stat, statFixed: workStep.statFixed, lineIds: workStep.lineIds, startedAt: workStep.startedAt, endedAt: workStep.endedAt, rscAuto: workStep.rscAuto }).from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id))) : [];
+  const raw = wos.length ? await db.select({ id: workStep.id, wo: workStep.workOrderId, part: workStep.part, process: workStep.process, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, stat: workStep.stat, statFixed: workStep.statFixed, lineIds: workStep.lineIds, startedAt: workStep.startedAt, endedAt: workStep.endedAt, rscAuto: workStep.rscAuto }).from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id))) : [];
   // 전수 점검(대표 2026-12-14 "판정 기준의 정확도"): 저장된 구분이 아니라 지금 기준으로 다시 판정해 센다(읽기만, 끝난 차도)
   const lineIds = [...new Set(raw.flatMap((x) => x.lineIds ?? []))];
   const ls = lineIds.length ? await db.select({ id: estimateLine.id, category: estimateLine.category, name: estimateLine.name, laborCode: estimateLine.laborCode }).from(estimateLine).where(inArray(estimateLine.id, lineIds)) : [];
   const kindOf = new Map(ls.map((l) => [l.id, workKind(l)]));
-  const woRo = new Map(wos.map((w) => [w.id, w.ro]));
-  const expOf = new Map<string, Set<string> | null>();
-  for (const w of wos) {
-    const e = exps.get(w.ro);
-    const rs = raw.filter((x) => x.wo === w.id && x.rscTaskId != null);
-    expOf.set(w.id, e ? withMoved(rs.map((x) => cellKey(x.part, x.process)), e).expected : null);
-  }
   let restat = 0;
-  const own = await ownProcs(db, raw, wos, cfg);
-  const steps = raw.map((x) => {
-    if (!x.part || !woRo.has(x.wo)) return x;
-    const want = cellStat(x, (x.lineIds ?? []).map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), cfg.stats, cfg.detachKinds, expOf.get(x.wo) ?? null, own.get(x)).stat;
-    if ((want ?? null) !== (x.stat ?? null)) restat++;
-    return { ...x, stat: want };
-  });
   const byProc: Record<string, { match: number; app: number; rsc: number; moved: number }> = {};
   const pairs = new Map<string, { app: string; rsc: string; process: string; cars: number }>();
   const cars: MatchCar[] = [];
   for (const w of wos) {
-    const mine = steps.filter((x) => x.wo === w.id && x.part && PART_TASKS.includes(x.process as Process));
-    if (!mine.some((x) => x.rscTaskId != null || x.rscLocal)) continue; // 관제를 따르지 않는 차
+    const all = raw.filter((x) => x.wo === w.id);
+    if (!all.some((x) => x.part && PART_TASKS.includes(x.process as Process) && (x.rscTaskId != null || x.rscLocal))) continue; // 관제를 따르지 않는 차
+    const plan = all.some((x) => x.rscTaskId != null) ? await woPlan(db, { id: w.id, ro: w.ro }, cfg, all) : null;
+    const mine = all
+      .filter((x) => x.part && PART_TASKS.includes(x.process as Process))
+      .map((x) => {
+        const want = cellStat(x, (x.lineIds ?? []).map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), cfg.stats, plan && x.rscTaskId != null ? wantOf(plan, x) : null).stat;
+        if ((want ?? null) !== (x.stat ?? null)) restat++;
+        return { ...x, stat: want };
+      });
     const car: MatchCar = { docNo: w.docNo, plate: w.plate, match: 0, app: [], rsc: [], moved: [] };
-    const exp = exps.get(w.ro);
-    const wm = exp ? withMoved(mine.filter((x) => x.rscTaskId != null).map((x) => cellKey(x.part, x.process)), exp) : null;
-    const moved = wm?.moved ?? new Map<string, string>();
-    const seenMoved = new Set<string>();
     for (const x of mine) {
       const b = (byProc[x.process] ??= { match: 0, app: 0, rsc: 0, moved: 0 });
-      const our = x.rscTaskId != null && !x.rscLocal && x.stat !== "rsc_only" ? moved.get(cellKey(x.part, x.process)) : undefined;
-      if (our) {
-        b.moved++;
-        const k = `${our.split("|")[0]}|${x.part}|${x.process}`;
-        car.moved.push(`${x.part} ${x.process} ← ${our.split("|")[0]}`);
-        if (!seenMoved.has(k)) {
-          seenMoved.add(k);
-          const p = pairs.get(k) ?? { app: our.split("|")[0], rsc: x.part!, process: x.process, cars: 0 };
-          p.cars++;
-          pairs.set(k, p);
-        }
-        continue;
-      }
       const name = `${x.part} ${x.process}`;
       if (x.rscLocal) { b.app++; car.app.push(name); }
       else if (x.stat === "rsc_only") { b.rsc++; car.rsc.push(name); }
@@ -518,34 +499,19 @@ export async function missingRuleCells(db: Db, now = new Date()): Promise<Missin
   const mine = wos.filter((w) => tb.has(w.ro) && w.est);
   if (!mine.length) return [];
   const cfg = await loadPartsTask(db);
-  const lines = await db.select().from(estimateLine).where(and(inArray(estimateLine.estimateId, mine.map((w) => w.est!)), eq(estimateLine.approved, true)));
-  const keys = await lineKeys(db, lines, cfg.small);
+  const lines = await db.select({ id: estimateLine.id, estimateId: estimateLine.estimateId }).from(estimateLine).where(inArray(estimateLine.estimateId, mine.map((w) => w.est!)));
   const steps = await db.select({ id: workStep.id, wo: workStep.workOrderId, part: workStep.part, process: workStep.process, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, lineIds: workStep.lineIds, startedAt: workStep.startedAt, endedAt: workStep.endedAt }).from(workStep).where(inArray(workStep.workOrderId, mine.map((w) => w.id)));
   const out: MissingCar[] = [];
   for (const w of mine) {
     const own = steps.filter((x) => x.wo === w.id);
-    const have = new Set(own.map((x) => cellKey(x.part, x.process)));
-    const drafts = buildCells(lines.filter((l) => l.estimateId === w.est).map((l) => ({ ...l, key: keys.get(l.id) ?? "-" })), cfg);
-    // 관제가 같은 작업을 다른 파츠로 가진 칸(파츠 어긋남)은 되살리지 않는다
-    const rscKeys = own.filter((x) => x.rscTaskId != null).map((x) => cellKey(x.part, x.process));
-    const draftKeys = new Set(drafts.map((d) => cellKey(d.part, d.process)));
-    const { covered } = withMoved(rscKeys, draftKeys);
-    // 교환한 파츠 샌딩은 관제를 따름(대표 2026-12-15 119조2813): 관제에 그 파츠 샌딩이 없으면 빠진 칸이 아니다
-    for (const k of rscPuttySkip(draftKeys, rscKeys, cfg)) covered.add(k);
-    // 같은 요청 줄을 다른 이름의 관제 칸이 같은 작업으로 모두 이었으면 그 관제 칸이 실제 작업(대표 2026-12-14 전수 점검)
-    if (cfg.stats.byLine !== false && own.some((y) => y.rscTaskId != null)) {
-      const { rscReqLines } = await import("./rsc-part-tags");
-      const req = await rscReqLines(db, own, [{ id: w.id, ro: w.ro }]);
-      for (const d of drafts) if (d.lineIds.length && own.some((y) => y.rscTaskId != null && y.part !== d.part && y.process === d.process && d.lineIds.every((l) => (req.get(y.rscTaskId!) ?? []).includes(l)))) covered.add(cellKey(d.part, d.process));
-    }
-    const cells = drafts.filter((d) => d.part && PART_TASKS.includes(d.process) && !have.has(cellKey(d.part, d.process)) && !covered.has(cellKey(d.part, d.process))).map((d) => ({ part: d.part!, process: d.process, lineIds: d.lineIds, stdMinutes: d.stdMinutes }));
-    // 앱만 칸 중 지금 규칙으로 생기지 않는 칸(규칙이 바뀌기 전에 만든 칸)
-    const want = new Set(drafts.filter((d) => !covered.has(cellKey(d.part, d.process))).map((d) => cellKey(d.part, d.process)));
-    const stale = own.filter((x) => x.rscLocal && x.part && !want.has(cellKey(x.part, x.process)));
+    const plan = await woPlan(db, { id: w.id, ro: w.ro, est: w.est }, cfg, own);
+    if (!plan) continue;
+    const m = matchPlan(plan, own);
+    const cells = m.missing.filter((d) => d.part && PART_TASKS.includes(d.process)).map((d) => ({ part: d.part!, process: d.process, lineIds: d.lineIds, stdMinutes: d.stdMinutes }));
     const nowLines = new Set(lines.filter((l) => l.estimateId === w.est).map((l) => l.id));
     const why = (x: { lineIds: string[] }): StaleCell["why"] => (x.lineIds.length && !x.lineIds.some((id) => nowLines.has(id)) ? "estimate" : "rule");
-    const extra = stale.filter((x) => !x.startedAt && !x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process, why: why(x) }));
-    const startedExtra = stale.filter((x) => x.startedAt || x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process, why: why(x) }));
+    const extra = m.stale.filter((x) => !x.startedAt && !x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process, why: why(x) }));
+    const startedExtra = m.stale.filter((x) => x.startedAt || x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process, why: why(x) }));
     if (cells.length || extra.length || startedExtra.length) out.push({ woId: w.id, docNo: w.docNo, plate: w.plate, roId: w.ro, cells, extra, startedExtra });
   }
   return out;
@@ -623,3 +589,22 @@ export async function saveWorkHours(db: Db, actor: Actor, h: Pick<WorkHours, "st
   await savePartsTask(db, actor, { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: { ...cur.hours, ...h } }, now);
 }
 
+
+/**
+ * 일회성(대표 2026-12-19 공정 칸 새 규칙): 새 버전 뒤 한 번 모든 작업 지시서의 관제만·공통 구분을 새 규칙으로 다시 매기고,
+ * 진행 중인 테크베이 차의 시작 전 칸을 맞춘다(시작·끝난 칸은 그대로). 미니PC 반영 확인 뒤 이 함수와 부르는 곳을 지운다.
+ */
+const CELL_RULES_VER = "2026-12-19";
+export async function cellRulesTick(db: Db, now = new Date()) {
+  const key = "work.cell_rules_ver";
+  const [r] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, key));
+  if ((r?.data as { ver?: string } | undefined)?.ver === CELL_RULES_VER) return 0;
+  const data = { ver: CELL_RULES_VER, at: now.toISOString() };
+  await db.insert(appConfig).values({ key, data, updatedBy: null }).onConflictDoUpdate({ target: appConfig.key, set: { data } });
+  const cfg = await loadPartsTask(db);
+  let n = 0;
+  for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) n += await refreshCellStats(db, w.id, cfg);
+  await realignCells(db, null, now);
+  await writeAudit(db, { actorId: null, action: "work.cell_rules", entityType: "work_order", entityId: null, after: { ver: CELL_RULES_VER, restat: n } });
+  return n;
+}

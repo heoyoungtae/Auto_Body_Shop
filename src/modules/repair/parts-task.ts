@@ -129,11 +129,13 @@ export type PartsTaskCfg = {
   claimAlertHours: number;
   /** 작업 시간 잴 때 쓰는 업무 시간(대표 2026-12-06 '업무 밖 시간은 빼고 재기'). 영업일(설정 › 영업일·휴무일)만 센다 */
   hours: WorkHours;
-  /** 떼는 파츠(탈거·장착)가 있으면 차체 탈거·장착 칸도 만든다(대표 2026-12-06 "파츠 탈부착이 있으면 반드시 차체 탈부착도 같이 있다") */
-  bodyDetach: boolean;
-  /** 도장할 때 떼는 파츠(대표 2026-12-14 62모6971 "부분 도장도 탈거·장착"): 이 파츠의 도장 줄(한판·부분)은 탈부착 줄이 없어도 탈거·장착 칸을 만든다(표준 시간 0) */
-  paintDetach: string[];
-  /** 통계·평가 구분(대표 2026-12-07): follow=차체 탈거·장착은 진행만, common=차체 샌딩·조색/도장은 공통(판당 시간), rscOnly=견적에 탈부착 없는 관제 탈거·장착은 관제만 */
+  /** 파츠가 2개 이상이면 모든 파츠에 탈거·장착, 차체 하나뿐이면 탈거·장착 없음(대표 2026-12-19 공정 칸 규칙) */
+  allDetach: boolean;
+  /** 떼는·교환 줄(탈부착·부품)이 갈 관제 파츠가 없으면 우리 파츠로 나눈다(대표 2026-12-19 "트렁크도 우리 파츠로", 앱에만 칸) */
+  ownParts: boolean;
+  /** 우리 파츠 이름: 범퍼 낱말이 있어도 범퍼로 보지 않는 작은 부품 낱말(그런 줄은 기타 부품) */
+  notBumper: string[];
+  /** 통계·평가 구분(대표 2026-12-07): common=차체 샌딩·조색/도장은 공통(판당 시간), rscOnly=우리 규칙으로는 생기지 않는 관제 칸은 관제만 */
   stats: CellStatCfg;
   /** 탈부착으로 보는 견적 줄 종류(대표 2026-12-07 "견적항목을 기준으로", "교체도 탈부착에 들어가야"). 작업 그림의 탈부착 칸·관제만 구분에 쓴다 */
   detachKinds: LineKind[];
@@ -155,15 +157,6 @@ export type PartsTaskCfg = {
   panelBody: boolean;
   /** 학습 쓰기(대표 2026-12-14 "학습을 끄고 기준만으로"): 처음 끔. 끄면 배운 짝은 설정 화면에 제안으로만 보이고 칸 만들기엔 안 씀 */
   useLearned: boolean;
-  /** 도어 한판 도장이면 견적에 캐치 줄이 없어도 도어캐치 탈거·장착 칸(대표 2026-12-14 전수 점검: 도어 도장 견적은 늘 캐치를 뗌) */
-  doorCatch: boolean;
-  /** 교환한 파츠의 도장에는 샌딩 칸을 두지 않는다(119조2813). 처음 값 끔: 브라켓 같은 작은 부품만 교환하고 범퍼는 샌딩한 차가 많음(전수 점검 2차, 관제만 샌딩 8→16) */
-  partNoPutty: boolean;
-  /**
-   * 교환한 파츠 샌딩은 관제를 따른다(대표 2026-12-15 119조2813 "부적절한 경고"): 관제를 따라가는 차에서 관제가 그 파츠를 알고(칸이 있음) 샌딩 칸은 없으면
-   * 우리도 샌딩 칸을 만들지 않고 빠진 칸으로 경고하지 않는다. 관제에 샌딩이 있으면(작은 부품만 교환하고 범퍼 샌딩, 전수 점검 2차 16대) 그대로. 관제 없는 차는 샌딩 칸 만듦
-   */
-  puttyByRsc: boolean;
   /** 공정 칸 확인(작업 공정 띠·알림) 기준(대표 2026-12-15 "박힌 기준은 설정으로") */
   cellCheck: CellCheckCfg;
 };
@@ -184,51 +177,6 @@ export function namedLines<L extends { category: string; name: string; laborCode
 }
 /** 견적으로 생길 칸 열쇠 '파츠|작업'(관제만 판단용). 차량전체 = 차체 */
 export const cellKey = (part: string | null, process: string) => `${part === WHOLE_CAR ? BODY_PART : (part ?? "")}|${process}`;
-/**
- * 파츠 어긋남(대표 2026-12-14 "오판한 것을 두고 원인과 해결책"): 같은 작업이 우리 규칙엔 파츠 A로, 관제엔 파츠 B로 있으면
- * 같은 일을 파츠만 달리 적은 것이다 → 관제 칸 B는 관제만(실제 작업 아님)이 아니라 실제 작업, 우리 칸 A는 따로 만들지 않는다.
- * rscKeys = 관제 칸 열쇠들, expected = 우리 규칙 칸 열쇠들. 돌려줌: 관제 열쇠 → 그것이 대신한 우리 열쇠(작업마다 하나씩 짝)
- */
-/** 파츠 어긋남으로 볼 작업: 판 일(판금·샌딩·도장)과 부품. 탈거·장착은 관제가 작은 부품을 따로 더하는 일이 많아 관제만 그대로 */
-export const MOVABLE: readonly Process[] = ["sheet", "putty", "paint", "parts"];
-export function pairMoved(rscKeys: Iterable<string>, expected: ReadonlySet<string>): Map<string, string> {
-  const rk = [...new Set(rscKeys)];
-  const have = new Set(rk);
-  const free = [...expected].filter((k) => !have.has(k));
-  const out = new Map<string, string>();
-  for (const k of rk) {
-    if (expected.has(k)) continue;
-    const proc = k.slice(k.lastIndexOf("|") + 1);
-    if (!MOVABLE.includes(proc as Process)) continue;
-    const i = free.findIndex((f) => f.slice(f.lastIndexOf("|") + 1) === proc);
-    if (i < 0) continue;
-    out.set(k, free[i]);
-    free.splice(i, 1);
-  }
-  return out;
-}
-/** 관제만 판단에 쓰는 우리 열쇠: 우리 규칙 칸 + 파츠만 어긋난 관제 칸(실제 작업). covered = 관제 칸이 대신해 따로 두지 않을 우리 칸 */
-/**
- * 관제를 따를 때 만들지 않을 샌딩 칸 열쇠(puttyByRsc): 우리 규칙으로는 교환한 파츠(부품 칸 있음·판금 없음)의 샌딩인데
- * 관제가 그 파츠 칸은 갖고 샌딩 칸은 없는 것. expected = 우리 규칙 칸 열쇠, rscKeys = 관제와 이은 칸 열쇠
- */
-export function rscPuttySkip(expected: Iterable<string>, rscKeys: Iterable<string>, cfg: Pick<PartsTaskCfg, "puttyByRsc">): Set<string> {
-  const out = new Set<string>();
-  if (cfg.puttyByRsc === false) return out;
-  const exp = new Set(expected);
-  const rsc = [...rscKeys];
-  for (const k of exp) {
-    if (!k.endsWith("|putty")) continue;
-    const part = k.slice(0, -"|putty".length);
-    if (!part || part === BODY_PART || !exp.has(`${part}|parts`) || exp.has(`${part}|sheet`)) continue;
-    if (rsc.some((r) => r.startsWith(`${part}|`)) && !rsc.includes(k)) out.add(k);
-  }
-  return out;
-}
-export function withMoved(rscKeys: Iterable<string>, expected: ReadonlySet<string>) {
-  const moved = pairMoved(rscKeys, expected);
-  return { expected: new Set([...expected, ...moved.keys()]), covered: new Set(moved.values()), moved };
-}
 /**
  * 앞 공정 기준(대표 2026-12-14, 관제 차 80대·파츠 194개 기록으로 만든 관계도): 공정을 시작하려면 같은 파츠에서 끝나 있어야 할 공정.
  * 그 파츠에 있는 칸만 본다(새 부품 파츠는 판금·샌딩 칸이 없으니 도장 때 탈거·부품만). 다른 파츠는 보지 않는다(파츠끼리는 정해진 차례 없음).
@@ -258,9 +206,8 @@ export function aheadOf<T extends { id: string; process: string; startedAt?: unk
 /** 대기 칸 = 앞 작업이 끝났는데 아직 시작 안 한 칸. 작업(열)마다 가장 오래 기다린 시간(업무 시간만)·대기 칸 수로 원활·주의·정체 */
 export type JamCfg = { on: boolean; warnMin: number; jamMin: number; warnCells: number; jamCells: number };
 export const DEFAULT_JAM: JamCfg = { on: true, warnMin: 120, jamMin: 240, warnCells: 3, jamCells: 5 };
-/** byLine = 관제 칸이 이은 견적 줄(같은 요청)로 우리 규칙이 같은 작업을 만들면 파츠 이름이 달라도 실제 작업(대표 2026-12-14 전수 점검: 사이드스커트·클래딩) */
-export type CellStatCfg = { follow: boolean; common: boolean; rscOnly: boolean; byLine: boolean };
-export const DEFAULT_CELL_STATS: CellStatCfg = { follow: true, common: true, rscOnly: true, byLine: true };
+export type CellStatCfg = { common: boolean; rscOnly: boolean };
+export const DEFAULT_CELL_STATS: CellStatCfg = { common: true, rscOnly: true };
 export const EMPTY_LEARNED: Learned = { parts: {}, tasks: {}, at: null, cars: 0 };
 /** 업무 시간과 휴게(대표 2026-12-17 "설정에 휴게시간: 점심, 저녁(연장근로 때), 오전 휴게, 오후 휴게"). breakStart·breakEnd = 점심. 빈 칸 = 없음 */
 export type WorkHours = {
@@ -311,7 +258,8 @@ export type CellCheckCfg = {
 };
 export const CELL_CHECK_EVERY = [10, 15, 20, 30, 60, 120] as const;
 export const DEFAULT_CELL_CHECK: CellCheckCfg = { band: true, notify: ["plant_manager"], everyMin: 10, missing: true, extra: true, startedExtra: true };
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, bodyDetach: true, paintDetach: ["앞범퍼", "뒷범퍼"], stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, doorCatch: true, partNoPutty: false, puttyByRsc: true, cellCheck: DEFAULT_CELL_CHECK };
+export const DEFAULT_NOT_BUMPER = ["브라켓", "브래킷", "마크", "엠블럼", "엠블렘"];
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, allDetach: true, ownParts: true, notBumper: DEFAULT_NOT_BUMPER, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, cellCheck: DEFAULT_CELL_CHECK };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 /** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */
@@ -332,69 +280,140 @@ export function tasksOf(part: string, kind: LineKind, cfg: PartsTaskCfg): { task
   return { tasks: DEFAULT_KIND_TASKS[kind], from: "rule" };
 }
 
-export type CellLine = { id: string; category: string; laborMinutes: number; name: string; laborCode?: string | null; key: string };
+export type CellLine = { id: string; category: string; laborMinutes: number; name: string; laborCode?: string | null; key: string; damageId?: string | null };
 export type CellDraft = StepDraft & { part: string | null };
 
-/** 도어 바깥 판 한판 도장 줄(부분 도장·안쪽 판 제외) */
-export const isDoorPaint = (l: CellLine) => /^[lr]_[fr]_door$/.test(l.key) && l.category !== "spot" && !/^(INR-|SPOT)/.test(l.laborCode ?? "") && !/안쪽|내판|부분/.test(l.name);
-/** 승인한 견적 줄 → 파츠×작업 칸. 표준 시간은 그 줄의 일(탈부착은 탈거·장착 반씩, 판금=판금, 도장=조색/도장, 부품=부품)에 둔다 */
-export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
-  const by = new Map<string, CellDraft>();
-  const add = (part: string | null, p: Process, l: CellLine, minutes: number) => {
-    const k = `${part ?? ""}|${p}`;
-    const c = by.get(k) ?? { part, process: p, lineIds: [], stdMinutes: 0 };
-    if (!c.lineIds.includes(l.id)) c.lineIds.push(l.id);
-    c.stdMinutes += minutes;
-    by.set(k, c);
+/** 견적 줄 그대로(파츠×작업 칸 만들기 입력). damageId = 같은 부위 번호 줄끼리 한 파츠로 묶을 때 */
+/** 떼는·교환 줄이 차체 판 줄일 때 우리 파츠 이름(대표 2026-12-19 "트렁크도 우리 파츠로"): 범퍼 낱말이면 범퍼, 아니면 기타 부품(관제 이름) */
+export function ownPartName(name: string, notBumper: readonly string[] = DEFAULT_NOT_BUMPER): string {
+  const flat = name.replace(/\s+/g, "");
+  if (!notBumper.some((w) => w && flat.includes(w))) {
+    if (/앞\s*범퍼|프론트\s*범퍼/.test(name)) return "앞범퍼";
+    if (/(뒷|뒤|리어)\s*범퍼/.test(name)) return "뒷범퍼";
+  }
+  return "기타 부품";
+}
+/** 이름에 범퍼가 있어도 범퍼로 보지 않는 작은 부품 낱말 처음 값(예: '뒷범퍼 브라켓' 교환 = 기타 부품) */
+/** 관제 파츠(테크베이 차): 번호·이름과 그 파츠가 맡은 요청의 견적 줄 */
+export type RscPartRef = { id: number; name: string; lineIds: string[] };
+/** 칸 계획 한 칸: rscPart = 그 칸이 속한 관제 파츠 번호(우리 파츠·일반 차는 null) */
+export type PlanCell = CellDraft & { rscPart: number | null };
+const sameName = (a: string | null, b: string | null) => (a === WHOLE_CAR ? BODY_PART : a) === (b === WHOLE_CAR ? BODY_PART : b);
+
+/**
+ * 견적 줄 → 파츠×작업 칸(대표 2026-12-19 정한 공정 칸 규칙, 모두 설정 › 작업·검사 기준 › 파츠×작업에서 보이고 고침).
+ * 파츠
+ * - 테크베이 차(rscParts 있음): 관제 파츠 그대로. 줄은 그 요청을 맡은 관제 파츠(차체 아닌 파츠 먼저)로, 없으면 이름이 같은 관제 파츠로.
+ * - 떼는·교환 줄(탈부착·부품)이 갈 관제 파츠가 없으면 우리 파츠(앱에만, ownParts): 범퍼 낱말이면 범퍼, 아니면 기타 부품.
+ * - 그 밖의 줄(판금·도장 등)은 맡은 관제 파츠, 없으면 차체. 일반 차도 같다: 파츠 = 차체 + 떼는·교환 줄 부품.
+ * 작업
+ * - 줄 종류마다 설정 표(처음 값: 탈부착=탈거·장착, 교환=탈거·부품·장착, 판금·복원=판금·샌딩, 도장=샌딩·도장). 한 파츠의 줄들은 합치고 같은 작업은 한 칸.
+ * - 파츠가 2개 이상이면 모든 파츠에 탈거·장착, 차체 하나뿐이면 탈거·장착 없음(allDetach).
+ * - 외주·보정은 차 단위, 기타 줄은 설정 표대로.
+ */
+export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readonly RscPartRef[] = []): PlanCell[] {
+  type G = { name: string; rscPart: number | null; lines: CellLine[] };
+  const groups: G[] = rscParts.map((p) => ({ name: p.name, rscPart: p.id, lines: [] }));
+  const ownKey = new Map<string, G>();
+  const car: PlanCell[] = [];
+  const byRsc = (l: CellLine) => {
+    const mine = rscParts.filter((p) => p.lineIds.includes(l.id));
+    return mine.find((p) => !sameName(p.name, BODY_PART)) ?? mine[0];
   };
-  const painted: [string, CellLine][] = [];
-  const doors: CellLine[] = [];
-  for (const l of lines) {
+  const groupOf = (id: number) => groups.find((g) => g.rscPart === id)!;
+  const body = () => {
+    let g = groups.find((x) => sameName(x.name, BODY_PART));
+    if (!g) groups.push((g = { name: BODY_PART, rscPart: null, lines: [] }));
+    return g;
+  };
+  const detachLike = (k: LineKind) => k === "detach" || k === "part";
+  // 떼는·교환 줄을 먼저 놓아 우리 파츠를 만든 뒤 나머지 줄(같은 이름 파츠로 감)
+  const ordered = [...lines.filter((l) => detachLike(workKind(l))), ...lines.filter((l) => !detachLike(workKind(l)))];
+  const etc: [G, CellLine][] = [];
+  for (const l of ordered) {
     const kind = workKind(l);
-    const m = l.laborMinutes;
     if (CAR_KINDS.includes(kind)) {
-      add(null, kind as Process, l, m);
+      const k = car.find((c) => c.process === kind);
+      if (k) { if (!k.lineIds.includes(l.id)) k.lineIds.push(l.id); k.stdMinutes += l.laborMinutes; }
+      else car.push({ part: null, rscPart: null, process: kind as Process, lineIds: [l.id], stdMinutes: l.laborMinutes });
       continue;
     }
-    const part = partOf(l.key, cfg).part;
-    const tasks = tasksOf(part, kind, cfg).tasks;
-    const main: Process | null = kind === "detach" ? null : kind === "part" ? "parts" : kind === "sheet" ? "sheet" : kind === "paint" ? "paint" : "assemble";
-    for (const t of tasks) {
-      let mins = 0;
-      if (kind === "detach") mins = t === "detach" ? Math.round(m / 2) : t === "assemble" ? m - Math.round(m / 2) : 0;
-      else if (t === main) mins = m;
-      add(part, t, l, mins);
-    }
-    // 학습한 작업에 본 일이 없으면(드묾) 그 일 칸도 둔다
-    if (main && !tasks.includes(main)) add(part, main, l, m);
-    if (kind === "paint" && (cfg.paintDetach ?? []).includes(part)) painted.push([part, l]);
-    if (kind === "paint" && isDoorPaint(l)) doors.push(l);
-  }
-  // 도어 한판 도장(대표 2026-12-14 전수 점검): 그 도어의 캐치 줄이 없어도 도어캐치 탈거·장착 칸(표준 시간 0, 도장 줄에 이음)
-  if (cfg.doorCatch !== false) {
-    const caught = new Set(lines.filter((l) => l.key.endsWith(":catch")).map((l) => l.key.slice(0, -":catch".length)));
-    for (const l of doors) if (!caught.has(l.key)) for (const p of ["detach", "assemble"] as Process[]) add("도어캐치", p, l, 0);
-  }
-  // 교환한 파츠(부품 칸, 판금 없음)의 도장은 샌딩 없음(대표 2026-12-14 119조2813)
-  if (cfg.partNoPutty === true)
-    for (const c of [...by.values()]) if (c.process === "parts" && c.part && c.part !== BODY_PART && !by.has(`${c.part}|sheet`)) by.delete(`${c.part}|putty`);
-  // 도장할 때 떼는 파츠(설정, 대표 2026-12-14 62모6971): 탈부착 줄이 없어도 부분 도장까지 떼고 칠하므로 탈거·장착 칸(표준 시간 0, 도장 줄에 이음)
-  const hadOff = new Set([...by.values()].filter((c) => c.process === "detach").map((c) => c.part));
-  for (const [part, l] of painted) if (!hadOff.has(part)) for (const p of ["detach", "assemble"] as Process[]) add(part, p, l, 0);
-  // 떼는 파츠가 있으면 차체 탈거·장착도(관제 모양): 그 탈부착 줄에 잇고 표준 시간은 0
-  if (cfg.bodyDetach !== false) {
-    const off = [...by.values()].filter((c) => c.part && c.part !== BODY_PART && c.part !== WHOLE_CAR && (c.process === "detach" || c.process === "assemble"));
-    const ids = [...new Set(off.flatMap((c) => c.lineIds))];
-    if (ids.length)
-      for (const p of ["detach", "assemble"] as Process[]) {
-        const k = `${BODY_PART}|${p}`;
-        const c = by.get(k) ?? { part: BODY_PART, process: p, lineIds: [], stdMinutes: 0 };
-        for (const id of ids) if (!c.lineIds.includes(id)) c.lineIds.push(id);
-        by.set(k, c);
+    const rp = byRsc(l);
+    let name = partOf(l.key, cfg).part;
+    if (cfg.ownParts !== false && detachLike(kind) && sameName(name, BODY_PART)) name = ownPartName(l.name, cfg.notBumper);
+    let g: G;
+    if (rp && !sameName(rp.name, BODY_PART)) g = groupOf(rp.id);
+    else {
+      const same = groups.filter((x) => sameName(x.name, name));
+      if (same.length) g = (rp && same.find((x) => x.rscPart === rp.id)) || same[0];
+      else if (!detachLike(kind) || sameName(name, BODY_PART)) g = rp ? groupOf(rp.id) : body();
+      else {
+        // 우리 파츠: 범퍼는 이름 하나로, 작은 부품은 같은 부위 번호끼리 한 파츠
+        const key = `${name}|${name === "앞범퍼" || name === "뒷범퍼" ? "" : (l.damageId ?? l.id)}`;
+        g = ownKey.get(key) ?? { name, rscPart: null, lines: [] };
+        if (!ownKey.has(key)) { ownKey.set(key, g); groups.push(g); }
       }
+    }
+    if (kind === "etc") etc.push([g, l]);
+    else g.lines.push(l);
   }
+  const out: PlanCell[] = [];
+  const cellsOf = new Map<G, Map<Process, PlanCell>>();
+  const add = (g: G, p: Process, l: CellLine | null, minutes: number) => {
+    const m = cellsOf.get(g) ?? new Map<Process, PlanCell>();
+    cellsOf.set(g, m);
+    const c = m.get(p) ?? { part: g.name, rscPart: g.rscPart, process: p, lineIds: [], stdMinutes: 0 };
+    if (!m.has(p)) { m.set(p, c); out.push(c); }
+    if (l && !c.lineIds.includes(l.id)) c.lineIds.push(l.id);
+    c.stdMinutes += minutes;
+    return c;
+  };
+  for (const g of groups)
+    for (const l of g.lines) {
+      const kind = workKind(l);
+      const m = l.laborMinutes;
+      const tasks = tasksOf(g.name, kind, cfg).tasks;
+      const main: Process | null = kind === "detach" ? null : kind === "part" ? "parts" : kind === "sheet" ? "sheet" : kind === "paint" ? "paint" : "assemble";
+      for (const t of tasks) {
+        let mins = 0;
+        if (kind === "detach") mins = t === "detach" ? Math.round(m / 2) : t === "assemble" ? m - Math.round(m / 2) : 0;
+        else if (t === main) mins = m;
+        add(g, t, l, mins);
+      }
+      if (main && !tasks.includes(main)) add(g, main, l, m);
+    }
+  // 일반 차: 떼는 파츠가 있으면 차체도 파츠(관제 모양)
+  const live = groups.filter((g) => cellsOf.has(g) || g.rscPart != null);
+  if (!rscParts.length && live.some((g) => !sameName(g.name, BODY_PART)) && !live.some((g) => sameName(g.name, BODY_PART))) live.push(body());
+  if (cfg.allDetach !== false) {
+    if (live.length >= 2) {
+      // 파츠 2개 이상: 모든 파츠에 탈거·장착(표준 시간 0). 줄 없는 파츠(차체 등)는 떼는 줄에 잇는다
+      const offIds = [...new Set(groups.flatMap((g) => g.lines.filter((l) => detachLike(workKind(l))).map((l) => l.id)))];
+      for (const g of live)
+        for (const p of ["detach", "assemble"] as Process[]) {
+          const c = cellsOf.get(g)?.get(p) ?? add(g, p, null, 0);
+          if (c.lineIds.length) continue;
+          const own = g.lines.filter((l) => detachLike(workKind(l))).map((l) => l.id);
+          c.lineIds.push(...(own.length ? own : g.lines.length && !sameName(g.name, BODY_PART) ? g.lines.map((l) => l.id) : offIds));
+        }
+    } else
+      for (const g of live)
+        if (sameName(g.name, BODY_PART)) {
+          // 차체 하나뿐: 탈거·장착 없음
+          for (const p of ["detach", "assemble"] as Process[]) {
+            const c = cellsOf.get(g)?.get(p);
+            if (c) { out.splice(out.indexOf(c), 1); cellsOf.get(g)!.delete(p); }
+          }
+        }
+  }
+  // 기타 줄: 설정 표대로(처음 값 장착)
+  for (const [g, l] of etc) for (const t of tasksOf(g.name, "etc", cfg).tasks) add(g, t, l, t === "assemble" ? l.laborMinutes : 0);
   const rank = (p: string) => (p in PROCESSES ? PROCESSES[p as Process].rank : 99);
-  return [...by.values()].sort((a, b) => rank(a.process) - rank(b.process) || partOrder(a.part) - partOrder(b.part));
+  return [...out, ...car].sort((a, b) => rank(a.process) - rank(b.process) || partOrder(a.part) - partOrder(b.part) || (a.rscPart ?? 1e12) - (b.rscPart ?? 1e12));
+}
+/** 일반 차·지시서 처음 칸(관제 파츠를 아직 모름): 이름 규칙으로 파츠를 정해 칸을 만든다 */
+export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
+  return planCells(lines, cfg).map(({ rscPart: _r, ...c }) => c);
 }
 
 /** 학습 표본: 테크베이 차 하나 = 견적 줄(열쇠·종류)과 관제 파츠별 작업 */
@@ -612,24 +631,13 @@ export const noEval = (s: { stat?: string | null; rscAuto?: boolean }) => s.stat
 const isBody = (p: string | null) => p === BODY_PART || p === WHOLE_CAR;
 /**
  * 칸 하나의 구분과 판 수.
- * - 차체(차량전체) 탈거·장착 = follow: 파츠 탈부착과 함께 하는 일이라 진행만 보고 평가·통계에서 뺀다
+ * - 관제 칸(관제 번호 있음)인데 우리 규칙의 그 관제 파츠 칸(want)에 그 작업이 없으면 rsc_only(대표 2026-12-14 관제만, 12-19 공정 칸 규칙)
  * - 차체 샌딩·조색/도장 = common: 여러 판을 한 번에 → 판 수(도장 작업항목 수, 최소 1)로 판당 시간. 떼어낸 부품 칸은 개별 그대로
- * - 테크베이 칸(관제 번호 있음)의 파츠 탈거·장착인데 견적 줄에 탈부착이 없으면 rsc_only(공장장이 '실제로 뗌' 하면 보통)
- * - 관제 칸인데 우리 규칙으로 생길 칸이 아니면(expected 에 없음) rsc_only(대표 2026-12-14 관제만)
+ * - 차체 탈거·장착도 우리 규칙 칸이면 실제 작업(대표 2026-12-19, 예전 '진행만' 없앰)
  */
-export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, detachKinds: readonly LineKind[] = DEFAULT_PARTS_TASK.detachKinds, expected?: ReadonlySet<string> | null, own?: ReadonlySet<string> | null): { stat: CellStat | null; panels: number | null } {
-  const detachLike = c.process === "detach" || c.process === "assemble";
-  // 같은 요청: 이 관제 칸이 이은 견적 줄로 우리 규칙이 같은 작업을 만들면 실제 작업(파츠 이름만 다름, 예: 사이드실=관제 기타 부품)
-  const byLine = cfg.byLine !== false && !!own?.has(c.process);
-  // 관제만(대표 2026-12-14 "공정 칸에서 관제만을 빼면 실제 작업"): 관제에서 들어왔고 우리 규칙(견적+네 가지)으로는 생기지 않을 칸 → 평가·통계에서 뺌
-  // 관제만 칸도 관제 공정을 끝내려면 사람이 누르므로, 눌렀다고 실제 작업으로 세지도, 의심으로 띄우지도 않는다(대표 2026-12-14·12-15)
-  if (c.rscTaskId != null && !c.statFixed && !byLine && cfg.rscOnly && expected && !expected.has(cellKey(c.part, c.process))) return { stat: "rsc_only", panels: null };
-  if (isBody(c.part)) {
-    if (detachLike && cfg.follow) return { stat: "follow", panels: null };
-    if ((c.process === "putty" || c.process === "paint") && cfg.common) return { stat: "common", panels: Math.max(1, kinds.filter((k) => k === "paint").length) };
-    return { stat: null, panels: null };
-  }
-  if (c.part && detachLike && c.rscTaskId != null && !c.statFixed && !byLine && cfg.rscOnly && !expected?.has(cellKey(c.part, c.process)) && !kinds.some((k) => detachKinds.includes(k))) return { stat: "rsc_only", panels: null };
+export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, want?: ReadonlySet<string> | null): { stat: CellStat | null; panels: number | null } {
+  if (c.rscTaskId != null && !c.statFixed && cfg.rscOnly && want && !want.has(c.process)) return { stat: "rsc_only", panels: null };
+  if (isBody(c.part) && (c.process === "putty" || c.process === "paint") && cfg.common) return { stat: "common", panels: Math.max(1, kinds.filter((k) => k === "paint").length) };
   return { stat: null, panels: null };
 }
 
