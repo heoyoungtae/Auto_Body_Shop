@@ -241,9 +241,12 @@ export default async function PartsBoardPage({
                   {c.started.map((x) => (
                     <span key={x.id} className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle">
                       <span className="text-[var(--muted)]">{x.label}:</span>
-                      <Link href={`/repairs/${c.roId}#estimates`} className={buttonClass("secondary", true)} title="실제로 했으면 변경 견적에 그 작업 줄을 넣습니다. 줄이 들어가면 경고가 없어집니다">
-                        실제로 함 · 견적에 넣기
-                      </Link>
+                      {/* 견적이 바뀌어 빠진 칸에만(대표 2026-12-19: 견적 그대로인데 설정 기준이 바뀐 칸은 견적에 넣을 것이 없음) */}
+                      {x.why === "estimate" && (
+                        <Link href={`/repairs/${c.roId}#estimates`} className={buttonClass("secondary", true)} title="실제로 했으면 변경 견적에 그 작업 줄을 넣습니다. 줄이 들어가면 경고가 없어집니다">
+                          실제로 함 · 견적에 넣기
+                        </Link>
+                      )}
                       <form action={dropStartedExtraAction}>
                         <input type="hidden" name="woId" value={c.woId} />
                         <input type="hidden" name="cellId" value={x.id} />

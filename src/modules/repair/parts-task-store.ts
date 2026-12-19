@@ -184,7 +184,7 @@ export type CellCheck = {
   /** '다시 맞추기'로 정리되는 것이 있는 차(빠진 칸·시작 전 규칙에 없는 칸). 시작한 칸만 걸린 차는 false(대표 2026-12-16 "다시 맞춰지지도 않는데 다시 맞추기 나오면 잘못") */
   fixable: boolean;
   /** 규칙에 없는데 시작한 칸: 띠의 차 줄에서 '실제로 함(견적에 줄)·안 함(칸 지움)'으로 정리 */
-  started: { id: string; label: string }[];
+  started: { id: string; label: string; why: StaleCell["why"] }[];
 };
 /**
  * 칸 스스로 점검(대표 2026-12-14 "매번 수정과 업데이트를 반복할 수 없다"): 진행 중인 테크베이 차마다
@@ -208,7 +208,7 @@ export async function cellChecks(db: Db, now = new Date(), cfg?: CellCheckCfg): 
       plate: c.plate,
       roId: c.roId,
       fixable: (cfg.missing && c.cells.length > 0) || (cfg.extra && c.extra.length > 0),
-      started: cfg.startedExtra ? c.startedExtra.map((x) => ({ id: x.id, label: name(x) })) : [],
+      started: cfg.startedExtra ? c.startedExtra.map((x) => ({ id: x.id, label: name(x), why: x.why })) : [],
       issues: [
         ...(cfg.missing && c.cells.length ? [`${CHECK_TEXT.missing}: ${c.cells.map(name).join(", ")}`] : []),
         ...(cfg.extra ? byWhy(c.extra, CHECK_TEXT.extra) : []),
