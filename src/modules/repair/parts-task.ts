@@ -342,11 +342,14 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
     let name = partOf(l.key, cfg).part;
     if (cfg.ownParts !== false && detachLike(kind) && sameName(name, BODY_PART)) name = ownPartName(l.name, cfg.notBumper);
     let g: G;
-    if (rp && !sameName(rp.name, BODY_PART)) g = groupOf(rp.id);
+    // 견적 줄이 이미 관제 파츠(차체 포함)에 들어 있으면 그 파츠, 어느 관제 파츠에도 없을 때만 우리 파츠로 뺀다(대표 2026-12-19).
+    // 다만 관제가 차체 하나뿐인데 떼는·교환 줄이 있으면(차체 단독 탈거·장착은 모순) 그 줄은 우리 파츠로 뺀다
+    const bodyOnly = rscParts.length > 0 && rscParts.every((p) => sameName(p.name, BODY_PART));
+    if (rp && !(bodyOnly && detachLike(kind) && cfg.ownParts !== false)) g = groupOf(rp.id);
     else {
       const same = groups.filter((x) => sameName(x.name, name));
-      if (same.length) g = (rp && same.find((x) => x.rscPart === rp.id)) || same[0];
-      else if (!detachLike(kind) || sameName(name, BODY_PART)) g = rp ? groupOf(rp.id) : body();
+      if (same.length) g = same[0];
+      else if (!detachLike(kind) || sameName(name, BODY_PART)) g = body();
       else {
         // 우리 파츠: 범퍼는 이름 하나로, 작은 부품은 같은 부위 번호끼리 한 파츠
         const key = `${name}|${name === "앞범퍼" || name === "뒷범퍼" ? "" : (l.damageId ?? l.id)}`;
