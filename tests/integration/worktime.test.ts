@@ -78,7 +78,7 @@ describe("작업시간 분석", () => {
     const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-0002", repairOrderId: roId, estimateId, status: "working", createdAt: at("2026-11-02T09:00:00") }).returning();
     await db.insert(workDay).values({ userId: ids.tech1, day: "2026-11-10", inAt: at("2026-11-10T08:50:00"), outAt: at("2026-11-10T18:00:00") });
     // 탈거 4칸을 10:00~11:00에 같이 엶(칸마다 60분), 11:00~11:30 한 칸
-    const cell = (seq: number, part: string, a: string, b: string, m: number) => ({ workOrderId: wo.id, seq, process: "detach", part, lineIds: [], assignee: ids.tech1, stdMinutes: 0, startedAt: at(`2026-11-10T${a}:00`), endedAt: at(`2026-11-10T${b}:00`), actualMinutes: m });
+    const cell = (seq: number, part: string, a: string, b: string, m: number) => ({ workOrderId: wo.id, seq, process: "detach", part, lineIds: [], assignee: ids.tech1, stdMinutes: 30, startedAt: at(`2026-11-10T${a}:00`), endedAt: at(`2026-11-10T${b}:00`), actualMinutes: m });
     await db.insert(workStep).values([cell(1, "차체", "10:00", "11:00", 60), cell(2, "앞범퍼", "10:00", "11:00", 60), cell(3, "뒷범퍼", "10:00", "11:00", 60), cell(4, "가니시", "10:00", "11:00", 60), cell(5, "차체", "11:00", "11:30", 30)]);
     const owner = { id: ids.owner, roles: ["owner" as const] };
     const r = await runReport(db, owner, "worktime", customPeriod("2026-11-10", "2026-11-10"), "prev", at("2026-11-10T20:00:00"));
@@ -86,6 +86,13 @@ describe("작업시간 분석", () => {
     expect(k("cells")).toBe(5);
     expect(k("hours")).toBeCloseTo(1.5, 5); // 칸 합 270분이 아니라 90분
     expect(k("attRatio")).toBeCloseTo((90 / 480) * 100, 1); // 09:00~18:00 − 점심 60분 = 480분
+    // 효율도 같은 시간으로 나눔: 표준 30분 × 5칸 ÷ 90분(같이 연 칸은 표준을 칸마다 받아 100%를 넘을 수 있음)
+    expect(k("eff")).toBeCloseTo((150 / 90) * 100, 1);
+    // 묶음(파츠×공정) 합계도 묶음마다 겹침 한 번: 차체 탈거 = 10:00~11:30 = 1.5시간, 앞범퍼 = 1시간
+    const g = r.body.tables.find((t) => t.key === "groups")!;
+    const row = (part: string) => g.rows.find((x) => x.cells[0] === part)!.cells;
+    expect(row("차체")[3]).toBeCloseTo(1.5, 5);
+    expect(row("앞범퍼")[3]).toBeCloseTo(1, 5);
   });
 
   it("근무 구분(정상·연장)과 대상(개인·부서)으로 거른다: 걸친 칸은 초 단위로 가르고 분모도 같은 구분(대표 2026-12-20)", async () => {
