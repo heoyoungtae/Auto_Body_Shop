@@ -19,7 +19,7 @@ import { attendanceRaw, ownMinutes } from "./work-rules";
 
 export const RECALC_KEY = "work.minutes_recalc";
 /** 처음 한 번 돌 때의 표시. 재는 방법이 바뀌어 지난 칸을 다시 재야 하면 올린다 */
-export const RECALC_VER = "v5"; // v3: 영업일은 업무 시작 시각부터(대표 2026-12-18), v4: 휴일 출근도 영업일처럼(대표 2026-12-19), v5: 겹친 칸 나누지 않음(대표 2026-12-19)
+export const RECALC_VER = "v6"; // v6: 최송필·허준수 계약 시작 09:00(대표 2026-12-20), v3: 영업일은 업무 시작 시각부터(대표 2026-12-18), v4: 휴일 출근도 영업일처럼(대표 2026-12-19), v5: 겹친 칸 나누지 않음(대표 2026-12-19)
 
 type Row = { id: string; process: string; startedAt: Date | null; endedAt: Date | null; startedBy: string | null; assignee: string | null; stdMinutes: number; actualMinutes: number | null; stat: string | null; rscAuto: boolean; estimated: boolean };
 export type RecalcState = { ver?: string; at?: string; n?: number; backup?: Record<string, number | null>; revertedAt?: string | null };
