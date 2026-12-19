@@ -6,7 +6,9 @@ import { estimateLine, portalOrder, roDamage, workOrder, workStep } from "@/db/s
 import type { CheckedLine } from "./techbay-items";
 import type { RscDetail } from "./rsc";
 import { pairByText } from "@/modules/repair/item-link";
-import { techbayOrderOfRo, type LinkPayload } from "@/modules/repair/item-link-store";
+import { linkOpts, shapeWordsOf, techbayOrderOfRo, type LinkPayload } from "@/modules/repair/item-link-store";
+import { shapeFits, shapeLine, shapeOf, type ShapeWords } from "@/modules/repair/line-damage";
+import { notifyRole } from "@/modules/platform/notify";
 
 /** 관제 요청 항목 번호 → 우리 요청 번호(요N). 새로 짝지은 것이 있으면 저장한다 */
 export async function pairRscItems(db: Db, roId: string, d: RscDetail): Promise<Map<string, number>> {
@@ -124,4 +126,56 @@ export async function fillEmptyCells(db: Db, woId: string, roId: string, d: RscD
     }
   }
   return out;
+}
+
+/** 관제 파츠 이름(같은 이름이면 #번호는 화면에서). 알림 글용 */
+const partNameOf = (d: RscDetail, p: number) => d.tasks.find((t) => t.partId === p)?.partName ?? `파츠 ${p}`;
+
+export type PartLineMiss = { lineId: string; name: string; now: { part: number; reqs: number[] }; to: { part: number; req: number; text: string } };
+/**
+ * 견적 줄 ↔ 관제 파츠 대조(대표 2026-12-19 잇기 3번): 줄이 요청 번호로 이어진 관제 파츠의 요청 글과 짜임(작은 부품·판·앞뒤·좌우)이 하나도 안 맞고,
+ * 다른 관제 파츠 하나의 요청 글에만 맞으면 그 줄은 엉뚱한 요청에 붙은 것(157다6745 가니쉬 줄이 요1 범퍼에 붙음)
+ */
+export function partLineMismatches(
+  lines: { id: string; name: string; category: string; reqNos: number[] }[],
+  parts: { part: number; reqs: { no: number; text: string }[] }[],
+  w: ShapeWords,
+): PartLineMiss[] {
+  const out: PartLineMiss[] = [];
+  const ps = parts.map((p) => ({ ...p, sh: p.reqs.map((r) => ({ r, sh: shapeOf(r.text, w) })) }));
+  for (const l of lines) {
+    if (!shapeLine(l)) continue;
+    const mine = ps.filter((p) => p.reqs.some((r) => l.reqNos.includes(r.no)));
+    if (!mine.length) continue;
+    const sh = shapeOf(l.name, w);
+    if (mine.some((p) => p.sh.some((x) => shapeFits(sh, x.sh)))) continue;
+    const fit = ps.filter((p) => !mine.includes(p)).flatMap((p) => p.sh.filter((x) => shapeFits(sh, x.sh)).map((x) => ({ part: p.part, req: x.r })));
+    if (new Set(fit.map((f) => f.part)).size !== 1) continue;
+    out.push({ lineId: l.id, name: l.name, now: { part: mine[0].part, reqs: mine[0].reqs.filter((r) => l.reqNos.includes(r.no)).map((r) => r.no) }, to: { part: fit[0].part, req: fit[0].req.no, text: fit[0].req.text } });
+  }
+  return out;
+}
+
+/** 관제 읽을 때 대조해 공장장에게 알린다(줄마다 한 번). 끝난 지시서는 보지 않음 */
+export async function warnPartLines(db: Db, woId: string, roId: string, d: RscDetail, byItem: Map<string, number>) {
+  if (!d.partItems || !d.orderItems?.length || !byItem.size) return 0;
+  const [wo] = await db.select({ estimateId: workOrder.estimateId, docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, woId));
+  if (!wo?.estimateId) return 0;
+  const text = new Map(d.orderItems.map((i) => [i.id, i.content]));
+  const parts = Object.entries(d.partItems).map(([p, ids]) => ({ part: Number(p), reqs: ids.filter((i) => byItem.has(i)).map((i) => ({ no: byItem.get(i)!, text: text.get(i) ?? "" })) })).filter((p) => p.reqs.length);
+  if (parts.length < 2) return 0;
+  const dm = new Map((await db.select({ id: roDamage.id, reqNos: roDamage.reqNos }).from(roDamage).where(eq(roDamage.repairOrderId, roId))).map((x) => [x.id, x.reqNos]));
+  const ls = (await db.select({ id: estimateLine.id, name: estimateLine.name, category: estimateLine.category, damageId: estimateLine.damageId, approved: estimateLine.approved }).from(estimateLine).where(eq(estimateLine.estimateId, wo.estimateId)))
+    .filter((l) => l.approved !== false && l.damageId)
+    .map((l) => ({ id: l.id, name: l.name, category: l.category as string, reqNos: dm.get(l.damageId!) ?? [] }));
+  const xs = partLineMismatches(ls, parts, shapeWordsOf(await linkOpts(db)));
+  for (const m of xs)
+    await notifyRole(
+      db,
+      "plant_manager",
+      `${wo.docNo} 견적 줄 '${m.name}'이 관제 '${partNameOf(d, m.now.part)}'(요${m.now.reqs.join("·요")})에 이어졌는데 관제 '${partNameOf(d, m.to.part)}'의 요${m.to.req}(${m.to.text}) 일로 보입니다. 견적에서 그 줄의 번호를 바꾸세요`,
+      `rsc-partline-${m.lineId}-${m.to.part}`,
+      `/repairs/${roId}`,
+    );
+  return xs.length;
 }

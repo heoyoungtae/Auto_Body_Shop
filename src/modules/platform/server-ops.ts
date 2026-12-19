@@ -506,6 +506,8 @@ export async function agentReport(
   void import("@/modules/partner/rsc-service").then((m) => m.rscFillTick(db, now)).catch(() => {});
   // 지난 테크베이 차 관제 도장 정보 채우기(대표 2026-12-18): 안 받은 차가 있을 때만 5분마다 몇 대씩, 다 보면 멈춤
   void import("@/modules/partner/rsc-service").then((m) => m.rscPaintBackfillTick(db, now)).catch(() => {});
+  // 일회성: 12-12 전 테크베이 차 관제 파츠별 요청 채우기(대표 2026-12-19 잇기 5번): 5분마다 4대, 다 보면 멈춤. 다 채우면 지울 것
+  void import("@/modules/partner/rsc-part-backfill").then((m) => m.rscPartBackfillTick(db, now)).catch(() => {});
   // 상품화 차량 정보로 지난 테크베이 차 빈 칸 채우기(대표 2026-12-15): 켜져 있고 남은 차가 있을 때만, 상품화 상태 읽기 간격마다 몇 대씩
   void import("@/modules/partner/techbay-car").then((m) => m.carFillTick(db, now)).catch(() => {});
   // 작업장 결과보고서 → 상품화 앱 보내기(대표 2026-12-10): 설정이 켜져 있고 보낼 차례가 있을 때만

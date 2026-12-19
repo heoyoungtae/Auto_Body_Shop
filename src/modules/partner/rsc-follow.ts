@@ -29,7 +29,7 @@ import { isDue } from "./sync-timing-rules";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
 import { expectedCells, loadPartsTask, refreshCellStats } from "@/modules/repair/parts-task-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
-import { fillEmptyCells, linesForRscPart, pairRscItems } from "./rsc-pair";
+import { fillEmptyCells, linesForRscPart, pairRscItems, warnPartLines } from "./rsc-pair";
 import { fillPhotoTimes, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
 import { josa } from "@/modules/platform/josa";
 
@@ -347,6 +347,8 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   if (fixes.length) for (const r of await fixRsc(db, car, d, fixes, o, now, f)) changed.push(r);
   // 줄 없는 칸(관제 파츠 이름이 우리와 다를 때 생김) → 요청 짝 또는 어느 칸에도 없는 승인 줄(예전 칸도 고침)
   for (const f of await fillEmptyCells(db, car.woId, car.roId, d, byItem)) changed.push({ lines: f.id, n: f.lineIds.length });
+  // 견적 줄이 관제 파츠의 요청과 짜임이 안 맞으면 공장장 알림(대표 2026-12-19 잇기 3번, 줄마다 한 번)
+  if (car.status !== "done") await warnPartLines(db, car.woId, car.roId, d, byItem);
   // 통계·평가 구분(진행만·공통·관제만, 대표 2026-12-07). 구분만 바뀐 것은 기록하지 않는다
   await refreshCellStats(db, car.woId);
   if (recalc.length) await recalcSteps(db, recalc, now);

@@ -22,7 +22,7 @@ import { rscInfo } from "@/modules/partner/rsc-service";
 import { RscCard, RscFillCard, RscSheetCard } from "./rsc-card";
 import { RscFollowCard } from "./rsc-follow-card";
 import { rscFollowInfo } from "@/modules/partner/rsc-follow";
-import { linkOpts } from "@/modules/repair/item-link-store";
+import { linkOpts, SHAPE_TEXT_DEFAULT } from "@/modules/repair/item-link-store";
 import { loadReworkConfig } from "@/modules/repair/rework-store";
 import { ReworkConfigCard } from "./rework-config-card";
 import { ShareConfigCard } from "./share-card";
@@ -63,6 +63,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
   const back = `/settings/techbay?tab=${tab}`;
   const db = await getDb();
   const portal = can(user, "portal.order");
+  const lo = tab === "link" ? await linkOpts(db) : null;
   return (
     <>
       <PageTitle help="settings.techbay" std="STD-01" sub="테크베이 상품화 앱 연결과 감시, 작업 내용에서 기억한 말, 도색/판금 관제시스템 연결, 테크베이용 TV 현황판을 한곳에서 정합니다.">
@@ -97,7 +98,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "rsc" && <RscFollowCard info={await rscFollowInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "rsc" && <RscFillCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "sync" && <SyncCard info={await syncInfo(db)} canEdit={user.roles.includes("owner")} />}
-        {tab === "link" && <LinkCard o={await linkOpts(db)} canEdit={user.roles.includes("owner")} late={await lateRequestStats(db)} />}
+        {tab === "link" && lo && <LinkCard o={lo} words={{ small: lo.small?.trim() || SHAPE_TEXT_DEFAULT.small, panel: lo.panel?.trim() || SHAPE_TEXT_DEFAULT.panel }} canEdit={user.roles.includes("owner")} late={await lateRequestStats(db)} />}
         {tab === "rework" && <ReworkConfigCard cfg={await loadReworkConfig(db)} canEdit={can(user, "diag.confirm")} warrantyMonths={(await loadPolicy(db))["warranty.paint_months"]} />}
         {tab === "tv" && (await tvCard(db, user, back))}
         {tab === "price" && (await priceCard(db))}

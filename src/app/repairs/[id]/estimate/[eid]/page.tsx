@@ -3,7 +3,7 @@ import { redirectIfGone } from "./_gone";
 import { damageTags, lineLabeler } from "@/modules/repair/item-link";
 import { REWORK_MODES, warrantyLoss, type Rework } from "@/modules/repair/rework-rules";
 import { lineWarrantyAction } from "../../../rework-actions";
-import { techbayOrderOfRo } from "@/modules/repair/item-link-store";
+import { linkOpts, shapeWordsOf, techbayOrderOfRo } from "@/modules/repair/item-link-store";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../../../_print-link";
 import { branchShopInfo } from "@/modules/platform/branch";
@@ -122,7 +122,7 @@ import {
   lineDamageNotices,
   lineMismatches,
   mismatchMsg,
-  reqMismatches,
+  reqMismatchesAll,
   partsInLine,
   type LineMismatch,
 } from "@/modules/repair/line-damage";
@@ -996,7 +996,7 @@ export default async function EstimatePage({
   const mism = new Map(
     lineMismatches(e.lines, damages, tw).map((m) => [m.lineId, m]),
   );
-  const reqMism = reqMismatches(e.lines, damages, reqTexts, reqCut(await loadPolicy(db))).filter((m) => !mism.has(m.lineId));
+  const reqMism = reqMismatchesAll(e.lines, damages, reqTexts, reqCut(await loadPolicy(db)), shapeWordsOf(await linkOpts(db))).filter((m) => !mism.has(m.lineId));
   for (const m of reqMism) mism.set(m.lineId, m);
   const mismBlock = [...mism.values()].filter((m) => m.block).length;
   const issuesBase = [

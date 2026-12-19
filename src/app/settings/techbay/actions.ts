@@ -165,7 +165,7 @@ export async function techbayLinkAction(form: FormData) {
   try {
     const db = await getDb();
     const on = form.getAll("on").map(String);
-    const o = { diag: on.includes("diag"), estimate: on.includes("estimate"), release: on.includes("release"), rematch: on.includes("rematch") };
+    const o = { diag: on.includes("diag"), estimate: on.includes("estimate"), release: on.includes("release"), rematch: on.includes("rematch"), block: on.includes("block"), small: String(form.get("small") ?? ""), panel: String(form.get("panel") ?? "") };
     await saveLinkOpts(db, user.id, o);
     await writeAudit(db, { actorId: user.id, action: "techbay.link", entityType: "app_config", entityId: LINK_KEY, after: o });
   } catch (e) {
