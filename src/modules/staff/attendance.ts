@@ -110,9 +110,14 @@ async function prepareLeave(
   } else {
     const h = hoursBetween(input.fromTime, input.toTime);
     if (h == null) throw new LeaveError(input.leaveKind === "punch_fix" ? "출근(시작)·퇴근(끝) 시각을 확인해 주세요(퇴근이 출근보다 뒤)" : "시작·끝 시각을 확인해 주세요(끝이 시작보다 뒤)");
-    if (h > 8 && !ot && input.leaveKind !== "punch_fix") throw new LeaveError("8시간이 넘으면 연차·결근으로 신청하세요");
-    // 시간은 분 단위로 정확히(30분 반올림 없이) 남긴다
-    hours = Math.round(((hm(input.toTime)! - hm(input.fromTime)!) / 60) * 100) / 100;
+    // 시간은 분 단위로 정확히(30분 반올림 없이) 남긴다. 연장·지각·조퇴·외출은 그 사이 휴게(점심·저녁 등, 근로계약서 점심 우선)를 뺀
+    // 실제 인정 시간으로 남긴다(대표 2026-12-20 "목록과 실제가 달라도 괜찮다는 거냐?": 18:00~20:30 = 2시간). 출퇴근 정정은 시각만 쓴다
+    const s0 = hm(input.fromTime)!;
+    const e0 = hm(input.toTime)!;
+    const rest = input.leaveKind === "punch_fix" ? 0 : (await import("./punch").then((m) => m.scheduleOf(db, userId, input.fromDate))).brks.reduce((t, b) => t + overlap({ from: s0, to: e0 }, b), 0);
+    if (input.leaveKind !== "punch_fix" && e0 - s0 - rest <= 0) throw new LeaveError("고른 시간이 모두 휴게 시간입니다. 시작·끝 시각을 확인해 주세요");
+    hours = Math.round(((e0 - s0 - rest) / 60) * 100) / 100;
+    if (hours > 8 && !ot && input.leaveKind !== "punch_fix") throw new LeaveError("8시간이 넘으면 연차·결근으로 신청하세요");
     fromTime = input.fromTime;
     toTime = input.toTime;
   }
@@ -259,15 +264,20 @@ export async function orderOvertime(
   now = new Date(),
 ) {
   if (!can(actor, "leave.approve")) throw new LeaveError("연장근무 지시는 공장장·대표가 합니다");
-  if (input.userId === actor.id) throw new LeaveError("본인 연장근무는 근태 신청서로 올립니다");
-  const { data, title } = await prepareLeave(db, input.userId, { ...input, leaveKind: "overtime", toDate: "" }, now);
-  if (data.after) throw new LeaveError("이미 지난 시각입니다. 지시는 미리 합니다. 이미 일했으면 본인이 사후 신청하게 하세요");
-  const [me] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
+  // 지난 시각도 지시할 수 있다(대표 2026-12-20 "바꿔라"): 이미 일한 시간을 공장장·대표가 지시로 넣음. 관리자 수정과 같이 1년 안
+  const { data } = await prepareLeave(db, input.userId, { ...input, leaveKind: "overtime", toDate: "" }, now, true);
+  delete data.after;
+  const [me, who] = await Promise.all([
+    db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id)).then((r) => r[0]),
+    db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, input.userId)).then((r) => r[0]),
+  ]);
   const d: LeaveData = { ...data, orderedBy: actor.id, orderedByName: me?.name ?? "" };
+  const title = `${who?.name ?? ""} ${leaveSummary(d)}`;
   const doc = await createDraft(db, { formCode: LEAVE_FORM, title, data: d, drafterId: input.userId }, now);
   const done = await confirmOrder(db, doc, d, actor.roles, now);
-  await notifyUser(db, input.userId, `연장근무 지시: ${leaveSummary(d)} (${d.orderedByName})${done ? "" : " — 결재 중"}`, `ot-order-${doc.id}`, "/attendance");
-  return doc;
+  // 본인에게 지시하면 알림은 보내지 않는다. 공장장 본인 연장은 결재선대로 대표 승인을 기다린다(대표 본인은 바로 승인)
+  if (input.userId !== actor.id) await notifyUser(db, input.userId, `연장근무 지시: ${leaveSummary(d)} (${d.orderedByName})${done ? "" : " — 결재 중"}`, `ot-order-${doc.id}`, "/attendance");
+  return { ...doc, done };
 }
 
 /** 예전 방식(직원 동의)으로 '동의 대기'에 남은 지시를 승인한다(대표 2026-12-19). 승인한 수 */

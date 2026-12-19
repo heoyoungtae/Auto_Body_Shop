@@ -80,8 +80,8 @@ function CellBody({ c, show, roomy = false }: { c: BoardCell; show: "time" | "ho
       <span className="leading-tight">
         <span className={lateBad || earlyBad ? "font-semibold text-[var(--warn)]" : ""}>{c.open && !c.work ? "근무" : h1(c.work ?? 0)}</span>
         {mark}
-        {!!c.ot && <span className="block text-[10px] font-semibold text-[var(--accent)]">+{h1(c.ot)}</span>}
-        {!!c.over && <span className="block text-[10px] font-semibold text-[var(--danger)]">!{h1(c.over)}</span>}
+        {!!c.ot && <span className="block text-[0.9em] font-semibold text-[var(--accent)]">+{h1(c.ot)}</span>}
+        {!!c.over && <span className="block text-[0.9em] font-semibold text-[var(--danger)]">!{h1(c.over)}</span>}
       </span>
     );
   return (
@@ -115,9 +115,11 @@ function dayHead(d: AttendanceBoard["days"][number]) {
 
 /** PC: 직원 줄 × 날짜 칸, 오른쪽에 이달 합계 */
 function BoardPc({ b, show, href, pick }: { b: AttendanceBoard; show: "time" | "hours"; href: Href; pick: string }) {
+  // 칸이 넓은 주 보기는 글자도 키운다(대표 2026-12-20 "칸이 넓어졌는데 글자는 여전히 작네"). 월 보기는 31칸이라 작게
+  const roomy = b.days.length <= 10;
   return (
     <div className="hidden overflow-x-auto md:block">
-      <table className="att-board w-full table-fixed border-collapse text-[10px] tracking-tight tabular-nums" style={{ minWidth: b.days.length > 31 ? `${4 + b.days.length * 2.3 + SUMS.length * 3.3}rem` : undefined }}>
+      <table className={`att-board w-full table-fixed border-collapse tabular-nums ${roomy ? "text-sm" : "text-[10px] tracking-tight"}`} style={{ minWidth: b.days.length > 31 ? `${4 + b.days.length * 2.3 + SUMS.length * 3.3}rem` : undefined }}>
         <colgroup>
           <col className="w-[4rem]" />
           {b.days.map((d) => (
@@ -133,7 +135,7 @@ function BoardPc({ b, show, href, pick }: { b: AttendanceBoard; show: "time" | "
             {b.days.map((d) => (
               <th key={d.iso} title={d.why ?? undefined} className={`px-0 py-1 text-center font-medium ${dayHead(d)} ${d.today ? "font-bold !text-[var(--accent)] underline decoration-2 underline-offset-2" : ""}`}>
                 {d.d}
-                <span className="block text-[10px] font-normal">{DOW[d.dow]}</span>
+                <span className={`block font-normal ${roomy ? "text-xs" : "text-[10px]"}`}>{DOW[d.dow]}</span>
               </th>
             ))}
             {SUMS.map((s) => (
@@ -153,7 +155,7 @@ function BoardPc({ b, show, href, pick }: { b: AttendanceBoard; show: "time" | "
               {r.cells.map((c, i) => (
                 <td key={b.days[i].iso} title={cellTip(c, r.name, b.days[i].iso)} className={`h-9 border-l border-[var(--line)] p-0 text-center align-middle ${cellTone(c)} ${pickCls(pick, r.id, b.days[i].iso, b.days[i].today)}`}>
                   <CellLink href={href(r.id, b.days[i].iso, c)}>
-                    <CellBody c={c} show={show} roomy={b.days.length <= 10} />
+                    <CellBody c={c} show={show} roomy={roomy} />
                   </CellLink>
                 </td>
               ))}
@@ -450,7 +452,8 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
   ]);
   const roleOf = new Map<string, string[]>();
   for (const r of roles) roleOf.set(r.userId, [...(roleOf.get(r.userId) ?? []), r.role]);
-  const people = staffRows.filter((u) => u.id !== user.id && !isTabletOnly(roleOf.get(u.id) ?? []));
+  // 지시하는 사람 본인도 고를 수 있다(대표 2026-12-20 "작업자에 본인도 포함해야지")
+  const people = staffRows.filter((u) => !isTabletOnly(roleOf.get(u.id) ?? []));
   const pending = leaves.filter((r) => r.doc.status === "in_progress");
   const sorted = [...pending, ...leaves.filter((r) => r.doc.status !== "in_progress")];
   const q = (o: { v?: View; d?: string; show?: string } = {}) => {

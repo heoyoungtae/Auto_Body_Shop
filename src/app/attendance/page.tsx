@@ -18,7 +18,7 @@ import { appUser } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { getEntry } from "@/modules/journal/entry";
 import { pendingOrders } from "@/modules/staff/attendance";
-import { dayStatus, missingDays } from "@/modules/staff/punch";
+import { dayStatus, missingDays, scheduleOf } from "@/modules/staff/punch";
 import { fixedOtHoursOf } from "@/modules/staff/documents";
 import { myNotices } from "@/modules/staff/leave-promote";
 import { planDue } from "@/modules/staff/leave-rules";
@@ -121,7 +121,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
         <Card title="근태 신청서 쓰기" help={{ kind: "panel", id: "leave.new" }}>
           <AssistForm id="leave-new" action={requestLeaveAction} className="space-y-3">
-            <LeaveFields cal={cal} today={today} remain={bal?.remain ?? null} overtimeCap />
+            <LeaveFields cal={cal} today={today} remain={bal?.remain ?? null} overtimeCap brks={(await scheduleOf(db, user.id, today)).brks} />
             <SubmitButton>신청(상신)</SubmitButton>
           </AssistForm>
         </Card>

@@ -8,7 +8,8 @@ import { josa } from "@/modules/platform/josa";
 
 const KIND_OPTIONS = Object.entries(LEAVE_KINDS).map(([value, k]) => ({ value, label: `${k.label} — ${k.hint}` }));
 
-export function LeaveFields({ cal, today, remain, overtimeCap }: { cal: ShopCalendar; today: string; remain: number | null; overtimeCap: boolean }) {
+/** brks: 내 휴게(분, 근로계약서 점심 우선·설정 저녁 등). 시각 칸 시간은 휴게를 뺀 인정 시간으로 보여 준다(저장 값과 같음) */
+export function LeaveFields({ cal, today, remain, overtimeCap, brks = [] }: { cal: ShopCalendar; today: string; remain: number | null; overtimeCap: boolean; brks?: { from: number; to: number }[] }) {
   const root = useRef<HTMLDivElement>(null);
   const [kind, setKind] = useState("");
   const [vals, setVals] = useState({ fromDate: "", toDate: "", fromTime: "", toTime: "" });
@@ -28,8 +29,13 @@ export function LeaveFields({ cal, today, remain, overtimeCap }: { cal: ShopCale
     } else if (k.unit === "half") {
       preview = { text: "연차 0.5일 사용", warn: remain != null && remain < 0.5 ? `남은 연차가 ${remain}일입니다` : undefined };
     } else if (vals.fromTime && vals.toTime) {
-      const h = hoursBetween(vals.fromTime, vals.toTime);
-      preview = { text: h ? `${h}시간` : "", warn: h == null ? "끝 시각이 시작보다 뒤여야 합니다" : kind === "overtime" && overtimeCap && h > WEEKLY_OVERTIME_MAX ? `주 ${WEEKLY_OVERTIME_MAX}시간을 넘습니다` : undefined };
+      const g = hoursBetween(vals.fromTime, vals.toTime);
+      const m = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
+      const a = m(vals.fromTime);
+      const b = m(vals.toTime);
+      const rest = kind === "punch_fix" ? 0 : brks.reduce((t, x) => t + Math.max(0, Math.min(b, x.to) - Math.max(a, x.from)), 0);
+      const h = g == null ? null : Math.round(((b - a - rest) / 60) * 100) / 100;
+      preview = { text: h ? `${h}시간${rest ? ` (휴게 ${rest}분 뺌)` : ""}` : "", warn: h == null ? "끝 시각이 시작보다 뒤여야 합니다" : kind === "overtime" && overtimeCap && h > WEEKLY_OVERTIME_MAX ? `주 ${WEEKLY_OVERTIME_MAX}시간을 넘습니다` : undefined };
     }
     if (k.ahead && vals.fromDate < today) preview = { text: preview?.text ?? "", warn: `${k.label}${josa(k.label, "은")} 미리 신청합니다. 지난 날짜는 저장되지 않습니다` };
   }

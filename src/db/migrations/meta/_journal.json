@@ -1065,6 +1065,13 @@
       "when": 1796816400000,
       "tag": "0151_contract_start_0900",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796817000000,
+      "tag": "0152_leave_hours_minus_breaks",
+      "breakpoints": true
     }
   ]
 }
