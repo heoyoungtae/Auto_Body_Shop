@@ -1058,6 +1058,13 @@
       "when": 1796809200000,
       "tag": "0150_parts_start_at_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1796816400000,
+      "tag": "0151_contract_start_0900",
+      "breakpoints": true
     }
   ]
 }
