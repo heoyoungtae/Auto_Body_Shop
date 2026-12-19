@@ -148,8 +148,8 @@ async function prepareLeave(
     if (b.firstYear && input.fromDate > b.to) throw new LeaveError("입사 1년 안에 생긴 연차는 1년이 되기 전에 씁니다");
     if (deduct > b.remain) throw new LeaveError(`남은 연차가 ${b.remain}일입니다(생김 ${b.days} · 씀 ${b.used} · 결재 중 ${b.pending}). ${deduct}일을 쓸 수 없습니다`);
   }
-  // 주 12시간 한도: 5명 미만일 때도 지킨다(취업규칙 제15조 ③)
-  if (ot) {
+  // 주 12시간 한도: 설정(정책값 '연장근무 주 12시간 넘으면 막기', 처음 끔 — 대표 2026-12-20)을 켰을 때만 막는다
+  if (ot && lp["leave.weekly_ot_cap"] === 1) {
     const ws = weekStart(input.fromDate);
     const we = addDaysIso(ws, 6);
     const sum = mine.filter(({ data }) => data.leaveKind === "overtime" && data.fromDate >= ws && data.fromDate <= we).reduce((a, { data }) => a + data.hours, 0);

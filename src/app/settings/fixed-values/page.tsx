@@ -31,7 +31,7 @@ const LEGAL: Row[] = [
   { name: "부가가치세율", value: `${VAT * 100}%`, basis: "부가가치세법 제30조", law: "부가가치세법", use: "견적·발주·거래명세서 세액" },
   { name: "월 합계 세금계산서 발급 기한", value: `공급한 달 다음 달 ${INVOICE_LEGAL_DAY}일`, basis: "부가가치세법 제34조 ③", law: "부가가치세법", use: "업체 청구서 세금계산서 할 일·설정 '늦어도 ○일' 한도" },
   { name: "성실신고확인 대상 수입금액", value: won(DILIGENT_REPORT_REVENUE), basis: "소득세법 시행령 제133조", law: "소득세법시행령", use: "사업 형태별 절세 안내" },
-  { name: "주 연장근로 한도", value: `${WEEKLY_OVERTIME_MAX}시간`, basis: "근로기준법 제53조", law: "근로기준법", use: "연장근무 신청 막음" },
+  { name: "주 연장근로 한도", value: `${WEEKLY_OVERTIME_MAX}시간`, basis: "근로기준법 제53조", law: "근로기준법", use: "설정 › 인사 기준 › 숫자 기준 '연장근무 주 12시간 넘으면 막기'를 켜면 연장 신청·지시를 막음(처음 끔)" },
   { name: "퇴직 임금·퇴직금 지급 기한", value: `${SETTLE_DAYS}일 안`, basis: "근로기준법 제36조·퇴직급여법 제9조", law: "근로기준법", use: "퇴직 점검 정산 기한" },
   { name: "취업규칙 작성·신고 의무", value: `상시 ${RULES_DUTY_HEADCOUNT}명 이상`, basis: "근로기준법 제93조", law: "근로기준법", use: "취업규칙 메뉴 켜기 안내" },
   { name: "퇴직자 서류 보존", value: `퇴직 뒤 ${KEEP_YEARS_AFTER_EXIT}년`, basis: "근로기준법 제42조", law: "근로기준법", use: "직원 서류함 지우기 때" },
