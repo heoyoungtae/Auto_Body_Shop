@@ -14,7 +14,7 @@ import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, deptOf,
 import { isDefaultPeople, loadPeopleBasis, peopleBasisHistory } from "@/modules/staff/people-basis-store";
 import { AssistForm } from "../../_assist";
 import { RevealRows } from "../../_reveal-rows";
-import { NumberField, RadioRow, SelectField, TextField } from "../../_input";
+import { CheckGroup, NumberField, RadioRow, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
@@ -333,9 +333,7 @@ async function DeptCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) 
             {pb.depts.map((d) => (
               <div key={d.key} className="flex items-end gap-2">
                 <TextField help="pb.dept" name={`dept_${d.key}`} required defaultValue={d.label} />
-                <label className="mb-2 inline-flex items-center gap-1 text-sm">
-                  <input type="checkbox" name={`drop_${d.key}`} value="1" /> 빼기
-                </label>
+                <CheckGroup help="pb.deptDrop" name={`drop_${d.key}`} options={[{ value: "1", label: "빼기" }]} />
               </div>
             ))}
             <TextField help="pb.deptAdd" name="add_1" />
