@@ -81,7 +81,6 @@ function CellBody({ c, show, roomy = false }: { c: BoardCell; show: "time" | "ho
         <span className={lateBad || earlyBad ? "font-semibold text-[var(--warn)]" : ""}>{c.open && !c.work ? "근무" : h1(c.work ?? 0)}</span>
         {mark}
         {!!c.ot && <span className="block text-[0.9em] font-semibold text-[var(--accent)]">+{h1(c.ot)}</span>}
-        {!!c.over && <span className="block text-[0.9em] font-semibold text-[var(--danger)]">!{h1(c.over)}</span>}
       </span>
     );
   return (
@@ -89,10 +88,10 @@ function CellBody({ c, show, roomy = false }: { c: BoardCell; show: "time" | "ho
       <span className={lateBad ? "font-semibold text-[var(--warn)]" : ""}>{t5(c.inText)}</span>
       {mark}
       <span className={`block ${earlyBad ? "font-semibold text-[var(--warn)]" : c.over ? "font-semibold text-[var(--danger)]" : c.ot ? "font-semibold text-[var(--accent)]" : ""}`}>{t5(c.outText) ?? (c.open ? "근무" : "")}</span>
+      {/* 근무시간/연장시간(대표 2026-12-20 "불인정 시간이 아니라"). 승인 없이 남은 것은 칸 바탕·퇴근 시각 색으로만 */}
       {roomy && !!c.work && (
         <span className="block text-[var(--muted)]">
-          {h1(c.work)}h{!!c.ot && <b className="text-[var(--accent)]"> +{h1(c.ot)}</b>}
-          {!!c.over && <b className="text-[var(--danger)]"> !{h1(c.over)}</b>}
+          {h1(c.work)}h/<span className={c.ot ? "font-semibold text-[var(--accent)]" : ""}>{h1(c.ot ?? 0)}h</span>
         </span>
       )}
     </span>
@@ -397,6 +396,7 @@ function Legend() {
       {item(sq("text-[var(--warn)]", "8:42"), "지각·조퇴(신고 안 함)")}
       {item(sq("text-[var(--accent)]", "19:30"), "연장 인정")}
       {item(sq("bg-[var(--danger-soft)] text-[var(--danger)]", "20:10"), "승인 없이 남음")}
+      {item(sq("text-[var(--muted)]", "8h/2h"), "근무/연장 시간(주 보기)")}
       {item(sq("", "근무"), "근무 중")}
       {item(sq("text-[var(--muted)]", "·"), "아직 출근 전")}
       {item(sq("bg-[var(--surface-2)]"), "쉬는 날")}
