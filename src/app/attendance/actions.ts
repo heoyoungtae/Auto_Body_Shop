@@ -101,17 +101,20 @@ export async function orderOvertimeAction(form: FormData) {
   const db = await getDb();
   const ok: string[] = [];
   const bad: string[] = [];
+  const wait: string[] = [];
   for (const id of ids) {
     try {
       const doc = await orderOvertime(db, user, { userId: id, fromDate: s("fromDate"), fromTime: s("fromTime"), toTime: s("toTime"), reason: s("reason") });
       ok.push(doc.id);
+      if (!doc.done) wait.push(id);
     } catch (e) {
       const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, id));
       bad.push(`${u?.name ?? "?"}: ${userMessage(e)}`);
     }
   }
   if (!ok.length) redirect(errorUrl(back, bad.join(" / ")));
-  redirect(noticeUrl(back, `${ok.length}명에게 연장근무를 지시했습니다. 바로 승인되고 직원에게 알렸습니다${bad.length ? ` (못 보냄 — ${bad.join(" / ")})` : ""}`));
+  const waitText = wait.length ? ` ${wait.length}명은 대표 승인을 기다립니다(공장장 본인 연장 등).` : "";
+  redirect(noticeUrl(back, `${ok.length}명에게 연장근무를 지시했습니다. ${ok.length - wait.length}명은 바로 승인되었습니다.${waitText}${bad.length ? ` (못 보냄 — ${bad.join(" / ")})` : ""}`));
 }
 
 export async function answerOrderAction(form: FormData) {

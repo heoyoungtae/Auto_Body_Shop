@@ -264,7 +264,6 @@ export async function orderOvertime(
   now = new Date(),
 ) {
   if (!can(actor, "leave.approve")) throw new LeaveError("연장근무 지시는 공장장·대표가 합니다");
-  if (input.userId === actor.id) throw new LeaveError("본인 연장근무는 근태 신청서로 올립니다");
   // 지난 시각도 지시할 수 있다(대표 2026-12-20 "바꿔라"): 이미 일한 시간을 공장장·대표가 지시로 넣음. 관리자 수정과 같이 1년 안
   const { data } = await prepareLeave(db, input.userId, { ...input, leaveKind: "overtime", toDate: "" }, now, true);
   delete data.after;
@@ -276,8 +275,9 @@ export async function orderOvertime(
   const title = `${who?.name ?? ""} ${leaveSummary(d)}`;
   const doc = await createDraft(db, { formCode: LEAVE_FORM, title, data: d, drafterId: input.userId }, now);
   const done = await confirmOrder(db, doc, d, actor.roles, now);
-  await notifyUser(db, input.userId, `연장근무 지시: ${leaveSummary(d)} (${d.orderedByName})${done ? "" : " — 결재 중"}`, `ot-order-${doc.id}`, "/attendance");
-  return doc;
+  // 본인에게 지시하면 알림은 보내지 않는다. 공장장 본인 연장은 결재선대로 대표 승인을 기다린다(대표 본인은 바로 승인)
+  if (input.userId !== actor.id) await notifyUser(db, input.userId, `연장근무 지시: ${leaveSummary(d)} (${d.orderedByName})${done ? "" : " — 결재 중"}`, `ot-order-${doc.id}`, "/attendance");
+  return { ...doc, done };
 }
 
 /** 예전 방식(직원 동의)으로 '동의 대기'에 남은 지시를 승인한다(대표 2026-12-19). 승인한 수 */

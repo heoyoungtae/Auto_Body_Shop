@@ -178,6 +178,9 @@ describe("연장근무 지시", () => {
     expect(await approveWaitingOrders(db, at("10:05"))).toBe(1);
     expect((await getDoc(db, old.id)).status).toBe("confirmed");
     expect(await approveWaitingOrders(db, at("10:06"))).toBe(0);
+    // 지시하는 사람 본인도 고를 수 있다(대표 2026-12-20)
+    const self = await orderOvertime(db, pm(), { userId: ids.manager, fromDate: "2026-11-10", fromTime: "18:30", toTime: "19:30", reason: "본인" }, at("10:00"));
+    expect((await getDoc(db, self.id)).drafterId).toBe(ids.manager);
     // 지난 시각도 지시할 수 있다(대표 2026-12-20): '사후'가 아니라 '지시', 바로 승인
     const past = await orderOvertime(db, pm(), { userId: ids.tech1, fromDate: "2026-11-09", fromTime: "18:30", toTime: "20:00", reason: "x" }, at("10:00"));
     expect((await getDoc(db, past.id)).status).toBe("confirmed");

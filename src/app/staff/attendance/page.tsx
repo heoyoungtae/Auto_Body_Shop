@@ -450,7 +450,8 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
   ]);
   const roleOf = new Map<string, string[]>();
   for (const r of roles) roleOf.set(r.userId, [...(roleOf.get(r.userId) ?? []), r.role]);
-  const people = staffRows.filter((u) => u.id !== user.id && !isTabletOnly(roleOf.get(u.id) ?? []));
+  // 지시하는 사람 본인도 고를 수 있다(대표 2026-12-20 "작업자에 본인도 포함해야지")
+  const people = staffRows.filter((u) => !isTabletOnly(roleOf.get(u.id) ?? []));
   const pending = leaves.filter((r) => r.doc.status === "in_progress");
   const sorted = [...pending, ...leaves.filter((r) => r.doc.status !== "in_progress")];
   const q = (o: { v?: View; d?: string; show?: string } = {}) => {
