@@ -581,8 +581,10 @@ export function partRows<T extends { part: string | null; process: string; rscPa
       if (!r) rows.push((r = { key: c.rscPart!, cells: [] }));
       r.cells.push(c);
     }
+    // 이름만으론 모르는 파츠(기타 부품)의 앱에만 칸은 관제 줄에 끼우지 않는다(다른 부품일 수 있음, 대표 2026-12-19 372거3960 엠블럼≠사이드스커트)
+    const apart = NAMED_BY_LINE.includes(name);
     for (const c of mine.filter((x) => x.rscPart == null)) {
-      let r = rows.find((x) => !x.cells.some((y) => y.process === c.process));
+      let r = rows.find((x) => (!apart || x.key == null) && !x.cells.some((y) => y.process === c.process));
       if (!r) rows.push((r = { key: null, cells: [] }));
       r.cells.push(c);
     }

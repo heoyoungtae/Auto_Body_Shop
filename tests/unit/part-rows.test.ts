@@ -6,6 +6,14 @@ import { rscTagsOf } from "@/modules/repair/rsc-part-tags";
 const c = (id: string, part: string | null, process: string, rscPart?: number | null, rscTag?: string | null) => ({ id, part, process, rscPart, rscTag });
 
 describe("파츠 줄 나누기(같은 이름 파츠)", () => {
+  it("앱에만 기타 부품 칸은 이름이 같은 관제 기타 부품 줄에 끼우지 않음(372거3960)", () => {
+    const r = partRows([c("1", "기타 부품", "detach", 29229), c("2", "기타 부품", "paint", 29229), c("3", "기타 부품", "parts", null, "엠블럼"), c("4", "앞범퍼", "detach", 5), c("5", "앞범퍼", "putty", null)]);
+    expect(r.map((x) => [x.name, x.cells.map((y) => y.id)])).toEqual([
+      ["앞범퍼", ["4", "5"]],
+      ["기타 부품 #1", ["1", "2"]],
+      ["기타 부품 #2", ["3"]],
+    ]);
+  });
   it("이름이 하나면 예전처럼 한 줄", () => {
     const r = partRows([c("1", "차체", "detach"), c("2", "차체", "assemble"), c("3", "뒷범퍼", "assemble")]);
     expect(r.map((x) => x.name).sort()).toEqual(["뒷범퍼", "차체"].sort());

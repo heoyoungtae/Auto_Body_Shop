@@ -130,6 +130,13 @@ describe("파츠×작업", () => {
     const cs2 = planCells(caseLines, DEFAULT_PARTS_TASK, [{ id: 9, name: "차체", lineIds: ["s", "c", "q"] }]);
     expect(cs2.filter((c) => c.rscPart == null).map((c) => c.process).sort()).toEqual(["assemble", "detach", "paint", "parts"]);
     expect(cs2.filter((c) => c.rscPart === 9).map((c) => c.process).sort()).toEqual(["assemble", "detach"]);
+    // 교환 줄은 관제가 차체에 두었어도 떼어 낸 파츠로(대표 2026-12-19 20루8996: 트렁크 마크·엠블럼 → 기타 부품 탈거·부품·장착)
+    const emb = [line("m", "트렁크 테슬라 마크", "part", "", 0, "trunk"), line("e", "듀얼 모터 엠블럼", "part", "", 0, "trunk:emblem"), line("q", "트렁크 도장", "paint", "PNT-trunk", 60, "trunk")].map((l) => ({ ...l, damageId: "t1" }));
+    const ec = planCells(emb, DEFAULT_PARTS_TASK, [{ id: 1, name: "차체", lineIds: ["m", "e", "q"] }, { id: 2, name: "앞범퍼", lineIds: [] }, { id: 3, name: "기타 부품", lineIds: [] }]);
+    expect(ec.filter((c) => c.rscPart == null).map((c) => `${c.part}|${c.process}`).sort()).toEqual(["기타 부품|assemble", "기타 부품|detach", "기타 부품|parts"]);
+    expect(ec.find((c) => c.rscPart == null && c.process === "parts")?.lineIds.sort()).toEqual(["e", "m"]);
+    expect(ec.some((c) => c.rscPart === 1 && c.process === "parts")).toBe(false);
+    expect(ec.some((c) => c.rscPart === 3 && c.process === "parts")).toBe(false);
     // 관제 파츠가 차체 하나뿐이고 떼는 줄 없음 → 탈거·장착 없음
     const one = planCells([line("d", "운전석 앞도어 판금", "sheet", "SHT-door", 60, "l_f_door")], DEFAULT_PARTS_TASK, [{ id: 9, name: "차체", lineIds: ["d"] }]);
     expect(one.map((c) => c.process).sort()).toEqual(["putty", "sheet"]);
