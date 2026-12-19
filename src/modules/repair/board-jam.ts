@@ -9,17 +9,40 @@ import type { JamCfg } from "./parts-task";
 export type JamLevel = "ok" | "warn" | "jam";
 export const JAM_LABEL: Record<JamLevel, string> = { ok: "원활", warn: "주의", jam: "정체" };
 
-type Cell = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null };
-type Car = { createdAt: Date; cells: Cell[] };
+export type Cell = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null };
+export type Car = { createdAt: Date; cells: Cell[] };
 
 const rank = (p: string) => (p in PROCESSES ? PROCESSES[p as Process].rank : 99);
 
-/** 칸이 언제부터 기다렸나. 기다리는 칸이 아니면 null */
-export function waitSince(car: Car, c: Cell): Date | null {
-  if (c.startedAt || c.endedAt) return null;
+/** 대기 시간(분) = 두 때 사이 그대로(대표 2026-12-19 "대기 공정칸은 출퇴근 상관없이 시작과 끝시간으로") */
+export const waitMinutesBetween = (a: Date, b: Date) => Math.max(0, Math.floor((b.getTime() - a.getTime()) / 60_000));
+
+/** 칸을 시작할 수 있게 된 때: 같은 파츠(차 단위 칸은 그 차 모든 칸)의 앞 차례 칸이 모두 끝난 때, 앞 칸이 없으면 작업 지시서 만든 때. 앞 칸이 남았으면 null */
+export function readyAt(car: Car, c: Cell): Date | null {
   const prev = car.cells.filter((x) => x.id !== c.id && (c.part ? x.part === c.part : true) && rank(x.process) < rank(c.process));
   if (prev.some((x) => !x.endedAt)) return null;
   return prev.reduce<Date>((t, x) => (x.endedAt! > t ? x.endedAt! : t), car.createdAt);
+}
+
+/** 칸이 언제부터 기다렸나(아직 시작 안 한 칸). 기다리는 칸이 아니면 null */
+export function waitSince(car: Car, c: Cell): Date | null {
+  if (c.startedAt || c.endedAt) return null;
+  return readyAt(car, c);
+}
+
+/**
+ * 대기 시간(분) 하나의 셈. 작업 보드(기다리는 칸, 지금까지)·28. 작업시간 분석·25. 관제 기록 분석(시작한 칸, 시작까지)이 같이 쓴다.
+ * 시작한 칸: 시작할 수 있게 된 때 → 시작(앞 칸보다 먼저 시작했으면 0). 시작 안 한 칸: 기다리는 중이면 지금까지. 모르면 null
+ */
+export function cellWait(car: Car, c: Cell, now: Date): number | null {
+  if (c.startedAt) {
+    const prev = car.cells.filter((x) => x.id !== c.id && (c.part ? x.part === c.part : true) && rank(x.process) < rank(c.process));
+    const ready = prev.reduce<Date>((t, x) => (x.endedAt && x.endedAt > t ? x.endedAt : t), car.createdAt);
+    return c.startedAt > ready ? waitMinutesBetween(ready, c.startedAt) : 0;
+  }
+  if (c.endedAt) return null;
+  const t = readyAt(car, c);
+  return t ? waitMinutesBetween(t, now) : null;
 }
 
 export function levelOf(minutes: number, cells: number, cfg: JamCfg): JamLevel {
@@ -34,12 +57,12 @@ export type TaskJam = { level: JamLevel; cells: number; maxMin: number };
  * 작업(열)마다 정체 단계와 칸마다 기다린 분(시작~지금 그대로)
  */
 export function boardJam(cars: Car[], tasks: string[], cfg: JamCfg, now: Date) {
-  const minutes = (a: Date, b: Date) => Math.max(0, Math.floor((b.getTime() - a.getTime()) / 60_000));
   const wait = new Map<string, number>();
   for (const car of cars)
     for (const c of car.cells) {
-      const t = waitSince(car, c);
-      if (t) wait.set(c.id, minutes(t, now));
+      if (c.startedAt || c.endedAt) continue;
+      const w = cellWait(car, c, now);
+      if (w != null) wait.set(c.id, w);
     }
   const byTask: Record<string, TaskJam> = {};
   for (const t of tasks) {

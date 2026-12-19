@@ -1,13 +1,11 @@
 // 25. 관제 기록 분석(대표 2026-12-05 "진행하라"): 테크베이 관제에서 읽어 쌓은 작업·이동 기록(rsc_log)과,
 // 관제 값으로 바꾸기 전 우리 앱 배정(work_step.app_record)으로 작업별·작업자별·방별 시간, 대기(병목), 리드타임, 우리 배정 vs 관제 실제를 본다.
 // 기준: 관제 작업 '완료' 기록 시각이 기간 안인 작업. 출고 때 관제가 저절로 완료한 것(작업자 없음)은 시간·작업자 셈에서 뺀다.
-// 작업자·작업 시간은 짝인 우리 공정 칸 값(근태 기준, 28. 작업시간 분석과 같은 거르기), 대기는 업무 시간(대표 2026-12-18).
+// 관제 값으로 시간을 재지 않고 우리 앱 28. 작업시간 분석을 따른다(대표 2026-12-18·19): 작업자·작업 시간·대기는 짝인 우리 공정 칸 값
+// (작업 시간 = 근태 기준, 대기 = 작업 보드·28과 같은 셈 cellWait, 시작~끝 그대로). 짝 칸이 없으면 모름.
 import { leadBins, loadReportBasis } from "./report-basis";
-import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { noEval } from "@/modules/repair/parts-task";
-import { workMinutes } from "@/modules/repair/work-rules";
-import { loadShopCalendar } from "@/modules/platform/calendar";
-import { isBusinessDay } from "@/modules/platform/business-days";
+import { type Car, cellWait } from "@/modules/repair/board-jam";
 import { and, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { appUser, rscLog, workOrder, workStep, repairOrder } from "@/db/schema";
 import { seoulDate } from "@/modules/platform/time";
@@ -18,7 +16,7 @@ type Log = typeof rscLog.$inferSelect;
 const H = 3600_000;
 
 /** 관제 작업 하나(시작·완료 이음). 시작이 없으면 시간은 모른다 */
-type Task = { id: number; vehicle: number; plate: string; roId: string | null; part: number | null; task: string; start: Date | null; end: Date; worker: string | null; room: string | null; auto: boolean; /** 우리 칸에서 관제만(실제 작업 아님): 작업자 작업·시간에서 뺀다 */ rscOnly?: boolean; /** 짝인 우리 공정 칸의 근태 기준 작업 시간(분, 28 작업시간 분석과 같음) */ min?: number };
+type Task = { id: number; vehicle: number; plate: string; roId: string | null; part: number | null; task: string; start: Date | null; end: Date; worker: string | null; room: string | null; auto: boolean; /** 우리 칸에서 관제만(실제 작업 아님): 작업자 작업·시간에서 뺀다 */ rscOnly?: boolean; /** 짝인 우리 공정 칸의 근태 기준 작업 시간(분, 28 작업시간 분석과 같음) */ min?: number; /** 짝인 우리 공정 칸의 대기(분, 28과 같은 셈) */ wait?: number };
 
 function tasksOf(logs: Log[]): Task[] {
   const by = new Map<number, Log[]>();
@@ -33,25 +31,14 @@ function tasksOf(logs: Log[]): Task[] {
   return out;
 }
 
-/** 작업 시간(시간), 같은 파츠 앞 작업이 끝난 뒤 이 작업을 시작하기까지 기다린 시간(시간) */
-function measure(all: Task[], biz: (a: Date, b: Date) => number) {
+/** 작업 시간(시간)·대기(시간): 둘 다 짝인 우리 공정 칸 값(28과 같음). 짝 칸이 없으면 넣지 않음(모름) */
+function measure(all: Task[]) {
   const work = new Map<number, number>();
   const wait = new Map<number, number>();
-  const byPart = new Map<string, Task[]>();
   for (const t of all) {
     // 작업 시간 = 짝인 우리 칸 근태 기준 시간(대표 2026-12-18 "모든 공정 데이터 분석은 28 기준"), 짝 칸 없으면 모름
     if (t.min != null && !t.auto && !t.rscOnly) work.set(t.id, t.min / 60);
-    const k = `${t.vehicle}:${t.part}`;
-    byPart.set(k, [...(byPart.get(k) ?? []), t]);
-  }
-  for (const ts of byPart.values()) {
-    const s = ts.filter((t) => t.start).sort((a, b) => a.start!.getTime() - b.start!.getTime());
-    for (let i = 1; i < s.length; i++) {
-      const prevEnd = Math.max(...s.slice(0, i).map((x) => x.end.getTime()));
-      // 대기는 업무 시간(영업일·업무 시간·휴게 뺌)으로, 28과 같은 잣대
-      const w = s[i].start!.getTime() > prevEnd ? biz(new Date(prevEnd), s[i].start!) / 60 : 0;
-      if (w > 0) wait.set(s[i].id, w);
-    }
+    if (t.wait != null && !t.rscOnly) wait.set(t.id, t.wait / 60);
   }
   return { work, wait };
 }
@@ -63,10 +50,22 @@ async function withCells(db: Parameters<Builder>[0]["db"], all: Task[]) {
   const ids = all.map((t) => t.id);
   if (!ids.length) return;
   const cells = await db
-    .select({ task: workStep.rscTaskId, stat: workStep.stat, rscAuto: workStep.rscAuto, estimated: workStep.estimated, process: workStep.process, ended: workStep.endedAt, min: workStep.actualMinutes, who: appUser.name })
+    .select({ id: workStep.id, wo: workStep.workOrderId, task: workStep.rscTaskId, stat: workStep.stat, rscAuto: workStep.rscAuto, estimated: workStep.estimated, process: workStep.process, started: workStep.startedAt, ended: workStep.endedAt, min: workStep.actualMinutes, who: appUser.name })
     .from(workStep)
     .leftJoin(appUser, eq(appUser.id, workStep.assignee))
     .where(inArray(workStep.rscTaskId, ids));
+  // 대기 = 28과 같은 셈(cellWait): 그 칸 지시서의 칸 모두로 앞 칸이 끝난 때를 본다
+  const woIds = [...new Set(cells.map((x) => x.wo))];
+  const sib = woIds.length
+    ? await db.select({ id: workStep.id, wo: workStep.workOrderId, part: workStep.part, process: workStep.process, startedAt: workStep.startedAt, endedAt: workStep.endedAt, woAt: workOrder.createdAt }).from(workStep).innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId)).where(inArray(workStep.workOrderId, woIds))
+    : [];
+  const cars = new Map<string, Car>();
+  for (const x of sib) {
+    const car = cars.get(x.wo) ?? { createdAt: x.woAt, cells: [] };
+    car.cells.push(x);
+    cars.set(x.wo, car);
+  }
+  const now = new Date();
   const by = new Map<number, typeof cells>();
   for (const x of cells) if (x.task != null) by.set(x.task, [...(by.get(x.task) ?? []), x]);
   for (const t of all) {
@@ -74,6 +73,11 @@ async function withCells(db: Parameters<Builder>[0]["db"], all: Task[]) {
     if (!xs?.length) continue;
     if (xs.every((x) => x.stat === "rsc_only")) t.rscOnly = true;
     const ok = xs.filter((x) => x.ended && x.process !== "parts" && !noEval(x) && !x.estimated && (x.min ?? 0) > 0);
+    const ws = xs
+      .filter((x) => x.started && x.process !== "parts" && x.stat !== "rsc_only")
+      .map((x) => { const car = cars.get(x.wo); const me = car?.cells.find((y) => y.id === x.id); return car && me ? cellWait(car, me, now) : null; })
+      .filter((w): w is number => w != null);
+    if (ws.length) t.wait = Math.min(...ws);
     if (ok.length) {
       t.min = ok.reduce((a, x) => a + x.min!, 0);
       t.worker = ok.find((x) => x.who)?.who ?? t.worker;
@@ -82,8 +86,6 @@ async function withCells(db: Parameters<Builder>[0]["db"], all: Task[]) {
 }
 
 export const rscReport: Builder = async (c) => {
-  const [pt, cal] = await Promise.all([loadPartsTask(c.db), loadShopCalendar(c.db)]);
-  const biz = (x: Date, y: Date) => workMinutes(x, y, pt.hours, (iso) => isBusinessDay(cal, iso));
   const load = async (p: { from: string; to: string }) => {
     const { start, end } = tsRange(p);
     // 기간 안에 완료된 작업의 차 → 그 차의 기록 전부(시작이 기간 앞일 수 있음)
@@ -94,12 +96,12 @@ export const rscReport: Builder = async (c) => {
     await withCells(c.db, all);
     const inP = all.filter((t) => t.end >= start && t.end <= end);
     const moves = logs.filter((l) => l.kind === "move" && l.at >= start && l.at <= end);
-    return { logs, all, inP, moves, ...measure(all, biz) };
+    return { logs, all, inP, moves, ...measure(all) };
   };
   const [a, b] = await both(c, load);
   const people = (x: typeof a) => x.inP.filter((t) => !t.auto && !t.rscOnly);
   const avgWork = (x: typeof a) => avg(people(x).map((t) => x.work.get(t.id)).filter((v): v is number => v != null));
-  const avgWait = (x: typeof a) => avg(x.inP.map((t) => x.wait.get(t.id) ?? 0));
+  const avgWait = (x: typeof a) => avg(x.inP.filter((t) => x.wait.has(t.id)).map((t) => x.wait.get(t.id)!));
   // 리드타임: 이 기간에 관제 작업이 모두 끝난 차의 첫 기록 → 마지막 완료(일)
   const lead = (x: typeof a) => {
     const out: { plate: string; days: number; roId: string | null }[] = [];
@@ -122,7 +124,7 @@ export const rscReport: Builder = async (c) => {
     .map((n) => {
       const xs = a.inP.filter((t) => t.task === n && !t.rscOnly);
       const ws = xs.map((t) => a.work.get(t.id)).filter((v): v is number => v != null);
-      return { n, cnt: xs.length, auto: xs.filter((t) => t.auto).length, hrs: sum(ws, (v) => v), avgW: avg(ws), avgWait: avg(xs.map((t) => a.wait.get(t.id) ?? 0)) };
+      return { n, cnt: xs.length, auto: xs.filter((t) => t.auto).length, hrs: sum(ws, (v) => v), avgW: avg(ws), avgWait: avg(xs.filter((t) => a.wait.has(t.id)).map((t) => a.wait.get(t.id)!)) };
     })
     .sort((x, y) => (y.avgWait ?? 0) - (x.avgWait ?? 0));
   const worst = taskRows[0]?.avgWait ?? 0;
@@ -180,7 +182,7 @@ export const rscReport: Builder = async (c) => {
     kpis: [
       m("done", "관제 작업 완료", "건", people(a).length, people(b).length, { note: "작업자가 끝낸 것(출고 때 저절로 완료된 것·관제만 칸 빼고)" }),
       m("work", "평균 작업 시간", "시간", round1(avgWork(a)), round1(avgWork(b)), { better: "down", note: "짝인 우리 공정 칸의 근태 기준 시간(28. 작업시간 분석과 같음)" }),
-      m("wait", "평균 대기 시간", "시간", round1(avgWait(a)), round1(avgWait(b)), { better: "down", note: "같은 파츠 앞 작업이 끝난 뒤 이 작업을 시작하기까지(업무 시간)" }),
+      m("wait", "평균 대기 시간", "시간", round1(avgWait(a)), round1(avgWait(b)), { better: "down", note: "같은 파츠 앞 작업이 끝난 뒤 이 작업을 시작하기까지(짝인 우리 공정 칸, 28과 같은 셈)" }),
       m("lead", "평균 리드타임", "일", round1(avg(la.map((l) => l.days))), round1(avg(lb.map((l) => l.days))), { better: "down", note: "관제 첫 기록 → 마지막 작업 완료, 이 기간에 다 끝난 차" }),
       m("moves", "파츠 이동", "회", a.moves.length, b.moves.length),
       m("match", "우리 배정 = 관제 실제", "%", round1(pct(sameCnt, planned)), null, { note: "우리 앱이 미리 정한 담당과 관제에서 실제 끝낸 사람이 같은 비율" }),
