@@ -3,7 +3,7 @@
 // 칩 한 번 = 잡기+시작, 한 번 더 = 끝(자주 검사는 간소화 '모두 이상 없음'이 켜져 있을 때만 한 번에, 아니면 지시서 화면으로).
 // 테크베이 차(관제 따라가기)는 보기만 한다(작업자 이중 입력 금지).
 import { currentOut } from "./parts-out-rules";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { findInCar, findWords } from "./board-find";
 import type { Db } from "@/db/client";
 import { rscPartInfo } from "./rsc-part-tags";
@@ -21,7 +21,7 @@ import {
 import { rolesFor } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { followedRoIds } from "@/modules/partner/rsc-follow-state";
-import { seoulDate } from "@/modules/platform/time";
+import { addDays, seoulDate } from "@/modules/platform/time";
 import { isProcess, processLabel } from "./work-rules";
 import { subProcs } from "./parts-task";
 import { loadWorkBasis } from "./work-basis-store";
@@ -207,7 +207,25 @@ async function boardCars(db: Db, wos: WoRow[], now: Date, keepOrder = false): Pr
 
 /** 지난 차량 공정 찾기(대표 2026-12-13 "작업 공정 메뉴에서만 지난 차량 공정을 검색"): 끝난 작업 지시서 가운데
  *  차량번호·차종·전화번호(전체 또는 끝 4자리)·전표 번호·파츠·작업·작업자가 낱말마다 맞는 차를 최근 끝난 차례로. 보기만 한다 */
-export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: string | null, limit = PAST_LIMIT): Promise<{ cars: BoardCar[]; more: boolean }> {
+export async function pastBoard(
+  db: Db,
+  q: string,
+  now = new Date(),
+  branchId?: string | null,
+  opts: { limit?: number; out?: string } = {},
+): Promise<{ cars: BoardCar[]; more: boolean }> {
+  const limit = opts.limit ?? PAST_LIMIT;
+  // 출고일 거르기(대표 2026-12-20 "공정이력 거르기에 출고일자 추가"): 그날(한국 시각) 정비명세서를 인도한 수리 건만. 낱말 없이 날짜만 넣어도 찾는다
+  const out = opts.out && /^\d{4}-\d{2}-\d{2}$/.test(opts.out) ? opts.out : null;
+  let outRoIds: string[] | null = null;
+  if (out) {
+    const rows = await db
+      .select({ roId: repairStatement.repairOrderId })
+      .from(repairStatement)
+      .where(and(gte(repairStatement.deliveredAt, new Date(`${out}T00:00:00+09:00`)), lt(repairStatement.deliveredAt, new Date(`${addDays(out, 1)}T00:00:00+09:00`))));
+    outRoIds = [...new Set(rows.map((r) => r.roId))];
+    if (!outRoIds.length) return { cars: [], more: false };
+  }
   // 전화번호(대표 2026-12-13 "차량번호 차종 전화번호"): 전체 번호는 암호화 사본의 해시로, 끝 4자리는 가린 번호(010-****-1234)로 맞춘다
   const words = q
     .split(/\s+/)
@@ -216,7 +234,7 @@ export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: 
       return PHONE_RE.test(d) ? phoneHash(d) : w;
     })
     .flatMap((w) => findWords(w));
-  if (!words.length) return { cars: [], more: false };
+  if (!words.length && !outRoIds) return { cars: [], more: false };
   const wos = await db
     .select({
       id: workOrder.id,
@@ -239,7 +257,7 @@ export async function pastBoard(db: Db, q: string, now = new Date(), branchId?: 
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).leftJoin(vehicleColor, eq(vehicleColor.id, vehicle.colorId))
     .leftJoin(customer, eq(customer.id, repairOrder.customerId))
     // 검사 대기(아직 보드에 있음)는 빼고, 합격·출고·취소된 수리 건의 끝난 지시서만
-    .where(and(eq(workOrder.status, "done"), ne(repairOrder.status, "inspecting"), eq(workOrder.mode, "parts"), branchId ? eq(repairOrder.branchId, branchId) : undefined))
+    .where(and(eq(workOrder.status, "done"), ne(repairOrder.status, "inspecting"), eq(workOrder.mode, "parts"), branchId ? eq(repairOrder.branchId, branchId) : undefined, outRoIds ? inArray(repairOrder.id, outRoIds) : undefined))
     .orderBy(desc(workOrder.completedAt), desc(workOrder.createdAt))
     .limit(PAST_SCAN);
   if (!wos.length) return { cars: [], more: false };
