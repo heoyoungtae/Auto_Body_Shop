@@ -209,6 +209,7 @@ export async function savePartsTaskAction(form: FormData) {
         taskShare: n("taskShare", cur.taskShare),
         claimAlertHours: n("claimAlertHours", cur.claimAlertHours),
         allDetach: form.has("allDetach") ? s(form, "allDetach") !== "0" : cur.allDetach,
+        exPaintOnly: form.has("exPaintOnly") ? s(form, "exPaintOnly") !== "0" : cur.exPaintOnly,
         ownParts: form.has("ownParts") ? s(form, "ownParts") !== "0" : cur.ownParts,
         notBumper: form.has("notBumper") ? s(form, "notBumper").split(/[,\s·]+/).map((w) => w.trim()).filter(Boolean) : cur.notBumper,
         appOnly: form.has("appOnly") ? s(form, "appOnly") !== "0" : cur.appOnly,
