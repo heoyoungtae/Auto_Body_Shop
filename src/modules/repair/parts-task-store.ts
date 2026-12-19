@@ -40,6 +40,7 @@ function normHours(raw: unknown): WorkHours {
     pmEnd: opt("pmEnd"),
     dinnerStart: opt("dinnerStart"),
     dinnerEnd: opt("dinnerEnd"),
+    holidayWork: d.holidayWork === "approved" ? "approved" : "schedule",
   };
 }
 

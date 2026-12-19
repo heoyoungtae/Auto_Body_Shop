@@ -111,7 +111,7 @@ export async function orderOvertimeAction(form: FormData) {
     }
   }
   if (!ok.length) redirect(errorUrl(back, bad.join(" / ")));
-  redirect(noticeUrl(back, `${ok.length}명에게 연장근무를 지시했습니다. 직원이 동의하면 승인됩니다${bad.length ? ` (못 보냄 — ${bad.join(" / ")})` : ""}`));
+  redirect(noticeUrl(back, `${ok.length}명에게 연장근무를 지시했습니다. 바로 승인되고 직원에게 알렸습니다${bad.length ? ` (못 보냄 — ${bad.join(" / ")})` : ""}`));
 }
 
 export async function answerOrderAction(form: FormData) {

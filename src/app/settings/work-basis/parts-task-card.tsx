@@ -373,6 +373,15 @@ export function PartsTaskCard({
               />
               <SelectField help="wb.hoursStart" name="hoursStart" defaultValue={cfg.hours.start} options={TIME_OPTIONS} />
               <SelectField help="wb.hoursEnd" name="hoursEnd" defaultValue={cfg.hours.end} options={TIME_OPTIONS} />
+              <SelectField
+                help="wb.holidayWork"
+                name="holidayWork"
+                defaultValue={cfg.hours.holidayWork ?? "schedule"}
+                options={[
+                  { value: "schedule", label: "휴일 출근: 영업일처럼 업무 시간 안" },
+                  { value: "approved", label: "휴일 출근: 승인된 휴일근무만" },
+                ]}
+              />
             </div>
             {/* 휴게(대표 2026-12-17): 점심·저녁(연장근로 때)·오전·오후. 비우면 없음. 작업 시간에서 뺀다 */}
             <div className="mt-3 grid gap-2 sm:grid-cols-2">

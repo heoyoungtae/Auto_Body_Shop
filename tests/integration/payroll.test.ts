@@ -250,6 +250,24 @@ describe("급여 계산 규칙", () => {
       absentDays: 3,
       overtime: 0,
     });
+    // 휴일 출근을 영업일처럼(대표 2026-12-19): 2026-11-07(토) 08:30~17:00 출근, 신청 없음 → 09:00~17:00, 점심 빼고 7시간
+    const lunch = [{ from: 720, to: 780 }];
+    const sat = (day: string) => (day === "2026-11-07" ? { from: 510, to: 1020 } : null);
+    expect(summarizeAttendance([], "2026-11", DEFAULT_CALENDAR, sat, () => lunch, () => ({ from: 540, to: 1080 }))).toMatchObject({ holiday: 7, holidayOver8: 0 });
+    // 설정이 '승인된 휴일근무만'이면 신청 없는 휴일 출근은 0
+    expect(summarizeAttendance([], "2026-11", DEFAULT_CALENDAR, sat, () => lunch)).toMatchObject({ holiday: 0 });
+    // 승인된 휴일근무 17~20시는 업무 시간(09~18)과 겹친 1시간을 한 번만 센다: 09:00~20:00 − 점심 = 10시간
+    const satLong = (day: string) => (day === "2026-11-07" ? { from: 540, to: 1200 } : null);
+    expect(
+      summarizeAttendance(
+        [{ leaveKind: "overtime", fromDate: "2026-11-07", toDate: "2026-11-07", fromTime: "17:00", toTime: "20:00", days: 0, hours: 3 }],
+        "2026-11",
+        DEFAULT_CALENDAR,
+        satLong,
+        () => lunch,
+        () => ({ from: 540, to: 1080 }),
+      ),
+    ).toMatchObject({ holiday: 8, holidayOver8: 2 });
   });
 });
 

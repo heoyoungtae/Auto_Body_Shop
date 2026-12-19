@@ -27,7 +27,8 @@ import { addDays, seoulDate } from "@/modules/platform/time";
 import { bankAccountIssue } from "@/modules/purchase/rules";
 import { LEAVE_FORM } from "./attendance";
 import { isBusinessDay } from "@/modules/platform/business-days";
-import { actualDays, breaksForTerms, DEFAULT_SCHEDULE } from "./punch";
+import { actualDays, breaksForTerms, DEFAULT_SCHEDULE, scheduleFor } from "./punch";
+import { scheduledDay } from "@/modules/repair/parts-task";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { hm, unapprovedMinutes } from "./punch-rules";
 import type { ContractTerms } from "./contract-rules";
@@ -257,6 +258,13 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
       (day) => actual.get(`${u.id}|${day}`)?.span,
       // 연장 인정 시간에서 승인 구간 안의 휴게(저녁 식사 등)를 뺀다(근태 표와 같은 기준)
       () => breaksForTerms(pt.hours, u.terms),
+      // 휴일 출근을 영업일처럼 세는 설정(대표 2026-12-19)이면 쉬는 날도 정해진 시작~끝 안 실제 근무를 휴일근로로
+      scheduledDay(false, pt.hours)
+        ? () => {
+            const sch = scheduleFor(pt.hours, u.terms);
+            return { from: sch.start, to: sch.end };
+          }
+        : undefined,
     );
     const end = hm(u.terms.workEnd) ?? DEFAULT_SCHEDULE.end;
     let unapproved = 0;
@@ -265,7 +273,7 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
       const spans = [...done, ...pending]
         .filter(({ d, data }) => d.drafterId === u.id && data.leaveKind === "overtime" && data.fromDate === a.day)
         .map(({ data }) => ({ from: hm(data.fromTime) ?? 0, to: hm(data.toTime) ?? 0 }));
-      unapproved += unapprovedMinutes(a.span, end, isBusinessDay(cal, a.day), spans);
+      unapproved += unapprovedMinutes(a.span, end, scheduledDay(isBusinessDay(cal, a.day), pt.hours), spans);
     }
     if (unapproved) att.unapproved = Math.round((unapproved / 60) * 100) / 100;
     // 근태 신청 없이 빠진 날 = 결근(대표 2026-12-18): 영업일인데 출퇴근 기록도, 그날 근태 문서(결재 중 포함)도 없는 날.

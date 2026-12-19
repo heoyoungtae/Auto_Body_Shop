@@ -276,8 +276,16 @@ export type WorkHours = {
   /** 저녁: 업무 끝 뒤(연장근로)에 일할 때만 빠진다 */
   dinnerStart?: string;
   dinnerEnd?: string;
+  /**
+   * 쉬는 날(휴일·토요일 등) 출근을 어떻게 셀지(대표 2026-12-19 "휴일 출근했는데 작업시간이 0"):
+   * schedule = 영업일처럼 업무 시작~끝 안 실제 근무(그 뒤는 승인된 연장만), approved = 승인된 휴일근무(연장) 구간만
+   */
+  holidayWork?: HolidayWork;
 };
-export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00", amStart: "", amEnd: "", pmStart: "", pmEnd: "", dinnerStart: "18:00", dinnerEnd: "18:30" };
+export type HolidayWork = "schedule" | "approved";
+export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00", amStart: "", amEnd: "", pmStart: "", pmEnd: "", dinnerStart: "18:00", dinnerEnd: "18:30", holidayWork: "schedule" };
+/** 그날을 '정해진 업무 시간이 있는 날'로 셀지: 영업일, 또는 쉬는 날이라도 휴일 출근을 영업일처럼 세는 설정 */
+export const scheduledDay = (businessDay: boolean, h?: Pick<WorkHours, "holidayWork"> | null) => businessDay || (h?.holidayWork ?? "schedule") === "schedule";
 /**
  * 공정 칸 확인(대표 2026-12-15): 진행 중인 테크베이 차의 칸이 견적·규칙과 어긋나면 작업 공정 화면 위 띠와 알림으로.
  * '관제만 몇 칸 이상' 기준은 대표 지시로 없앰(관제만은 규칙대로 맞게 나뉜 칸이라 확인할 것이 아님)

@@ -227,8 +227,15 @@ export function summarizeAttendance(
   actual?: (day: string) => { from: number; to: number } | null | undefined,
   /** 그날 휴게(점심·저녁 등). 연장 인정 시간에서 승인 구간 안에 든 휴게를 뺀다 */
   breaks?: (day: string) => { from: number; to: number }[],
+  /**
+   * 휴일 출근을 영업일처럼 셀 때(설정 '휴일 출근', 대표 2026-12-19) 그 사람의 정해진 시작~끝. 주면 쉬는 날 출근은
+   * (정해진 시작~끝 ∪ 승인된 휴일근무) ∩ 실제 출퇴근(휴게 뺌)을 휴일근로로 센다. 안 주면 승인된 것만
+   */
+  holidaySchedule?: (day: string) => { from: number; to: number } | null | undefined,
 ) {
   const { from, to } = monthRange(ym);
+  /** 쉬는 날별 인정 구간(실제 출퇴근과 겹친 것). 날마다 합쳐 8시간 기준을 나눈다 */
+  const holSpans = new Map<string, { from: number; to: number }[]>();
   const a = {
     overtime: 0,
     night: 0,
@@ -261,7 +268,11 @@ export function summarizeAttendance(
         toTime = t(en);
       }
       a.night += nightHours(fromTime, toTime);
-      if (closedReason(cal, l.fromDate) != null) {
+      if (closedReason(cal, l.fromDate) != null && holidaySchedule && actual) {
+        const s0 = hm(fromTime);
+        const e0 = hm(toTime);
+        if (s0 != null && e0 != null && e0 > s0) holSpans.set(l.fromDate, [...(holSpans.get(l.fromDate) ?? []), { from: s0, to: e0 }]);
+      } else if (closedReason(cal, l.fromDate) != null) {
         a.holiday += Math.min(h, 8);
         a.holidayOver8 += Math.max(0, h - 8);
       } else a.overtime += h;
@@ -278,6 +289,34 @@ export function summarizeAttendance(
       l.fromDate >= from
     )
       a.shortHours += l.hours;
+  }
+  if (holidaySchedule && actual) {
+    // 쉬는 날 출근: 정해진 시작~끝 안 실제 근무를 더하고, 승인된 휴일근무와 겹친 구간은 한 번만 센다
+    for (let t = D(from); t <= D(to); t += 864e5) {
+      const day = iso(t);
+      if (closedReason(cal, day) == null) continue;
+      const sp = actual(day);
+      const sch = holidaySchedule(day);
+      const list = [...(holSpans.get(day) ?? [])];
+      if (sp && sch) {
+        const st = Math.max(sch.from, sp.from);
+        const en = Math.min(sch.to, sp.to);
+        if (en > st) list.push({ from: st, to: en });
+      }
+      if (!list.length) continue;
+      list.sort((x, y) => x.from - y.from);
+      const merged: { from: number; to: number }[] = [];
+      for (const x of list) {
+        const last = merged.at(-1);
+        if (last && x.from <= last.to) last.to = Math.max(last.to, x.to);
+        else merged.push({ ...x });
+      }
+      const brks = breaks?.(day) ?? [];
+      const min = merged.reduce((sum, x) => sum + (x.to - x.from) - brks.reduce((r, b) => r + Math.max(0, Math.min(x.to, b.to) - Math.max(x.from, b.from)), 0), 0);
+      const h = Math.round((Math.max(0, min) / 60) * 100) / 100;
+      a.holiday += Math.min(h, 8);
+      a.holidayOver8 += Math.max(0, h - 8);
+    }
   }
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return { ...a, overtime: r2(a.overtime), night: r2(a.night), holiday: r2(a.holiday), holidayOver8: r2(a.holidayOver8), otApproved: r2(a.otApproved) };

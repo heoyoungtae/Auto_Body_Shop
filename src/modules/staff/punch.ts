@@ -19,7 +19,7 @@ import type { ContractTerms } from "./contract-rules";
 import { LEAVE_KINDS, weekStart } from "./leave-rules";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { breaksOf } from "@/modules/repair/work-rules";
-import type { WorkHours } from "@/modules/repair/parts-task";
+import { scheduledDay, type WorkHours } from "@/modules/repair/parts-task";
 import { durText, hm, hmText, ipAllowed, lateEarly, normalizeIp, recognizedMinutes, seoulHM, unapprovedMinutes, v6Prefix64, validIpRule, recognizedSpan, type Span } from "./punch-rules";
 import { josa } from "@/modules/platform/josa";
 
@@ -311,7 +311,8 @@ export async function workerDays(db: Db, userId: string, from: string, to: strin
     const t = terms.find((t) => t.startOn <= d.day && (!t.endOn || t.endOn >= d.day));
     const sch = scheduleFor(pt.hours, t);
     const ots = approvedOtOf(docs, d.day);
-    const business = isBusinessDay(cal, d.day);
+    // 휴일 출근도 영업일처럼 셀지는 설정 › 작업·검사 기준 '휴일 출근'(대표 2026-12-19)
+    const business = scheduledDay(isBusinessDay(cal, d.day), pt.hours);
     const cap = business ? Math.max(sch.end, ...ots.map((x) => x.to)) : Math.max(0, ...ots.map((x) => x.to));
     const raw = d.span ?? null;
     const span = recognizedSpan({ from: inMin, to: d.span?.to ?? Math.max(inMin, cap) }, sch, business, ots);
@@ -409,13 +410,14 @@ export async function dayStatus(db: Db, userId: string, day: string, now = new D
   const [sch, actual, docs, row] = await Promise.all([scheduleOf(db, userId, day), actualDays(db, day, day, [userId]), docsOn(db, [userId], day, day), todayRow(db, userId, day)]);
   const a = actual.get(`${userId}|${day}`);
   const business = isBusinessDay(cal, day);
+  const counted = scheduledDay(business, (await loadPartsTask(db)).hours);
   const ots = docs.filter((r) => r.data.leaveKind === "overtime" && r.data.fromDate === day);
   const approved = ots.filter((r) => r.done);
   const spans = ots.map((r) => ({ from: hm(r.data.fromTime)!, to: hm(r.data.toTime)! }));
   const nowMin = day === seoulDate(now) ? hm(seoulHM(now))! : day < seoulDate(now) ? 24 * 60 : 0;
   // 아직 퇴근 전이면 지금까지로 본다
   const span: Span | null = a?.span ?? (a?.open && a.inAt ? { from: hm(seoulHM(a.inAt))!, to: Math.max(nowMin, hm(seoulHM(a.inAt))!) } : null);
-  const unapproved = unapprovedMinutes(span, sch.end, business, spans);
+  const unapproved = unapprovedMinutes(span, sch.end, counted, spans);
   const recognized = approved.reduce((s, r) => s + recognizeOvertime(r.data, a, sch.brks), 0);
   const le = span && business ? lateEarly(span, sch.start, sch.end) : { late: 0, early: 0 };
   const has = (kinds: string[]) => docs.some((r) => kinds.includes(r.data.leaveKind) && r.data.fromDate <= day && r.data.toDate >= day);
@@ -441,9 +443,10 @@ export async function dayStatus(db: Db, userId: string, day: string, now = new D
     /** 정한 분보다 늦게 남았는데 승인(결재 중 포함)이 없음 */
     overstay: unapproved > overstayMin,
     /** 사후 연장 신청 칸에 미리 채울 값 */
-    afterFrom: hmText(business ? Math.max(sch.end, ...spans.map((s) => s.to)) : (span?.from ?? sch.start)),
+    afterFrom: hmText(counted ? Math.max(sch.end, ...spans.map((s) => s.to)) : (span?.from ?? sch.start)),
     afterTo: a?.span ? hmText(a.span.to % 1440) : null,
-    holidayWork: !business && !!span && !ots.length,
+    /** 쉬는 날 일했는데 승인 없음 — 휴일 출근을 영업일처럼 세는 설정이면 묻지 않음 */
+    holidayWork: !counted && !!span && !ots.length,
     pendingFix,
   };
 }
