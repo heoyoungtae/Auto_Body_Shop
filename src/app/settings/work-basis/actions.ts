@@ -208,18 +208,16 @@ export async function savePartsTaskAction(form: FormData) {
         minSamples: n("minSamples", cur.minSamples),
         taskShare: n("taskShare", cur.taskShare),
         claimAlertHours: n("claimAlertHours", cur.claimAlertHours),
-        bodyDetach: form.has("bodyDetach") ? s(form, "bodyDetach") !== "0" : cur.bodyDetach,
-        paintDetach: form.has("paintDetachOn") ? form.getAll("paintDetach").map(String) : cur.paintDetach,
+        allDetach: form.has("allDetach") ? s(form, "allDetach") !== "0" : cur.allDetach,
+        ownParts: form.has("ownParts") ? s(form, "ownParts") !== "0" : cur.ownParts,
+        notBumper: form.has("notBumper") ? s(form, "notBumper").split(/[,\s·]+/).map((w) => w.trim()).filter(Boolean) : cur.notBumper,
         appOnly: form.has("appOnly") ? s(form, "appOnly") !== "0" : cur.appOnly,
         rscOnlyMark: form.has("rscOnlyMark") ? s(form, "rscOnlyMark") !== "0" : cur.rscOnlyMark,
         panelBody: form.has("panelBody") ? s(form, "panelBody") !== "0" : cur.panelBody,
         useLearned: form.has("useLearned") ? s(form, "useLearned") === "1" : cur.useLearned,
-        doorCatch: form.has("doorCatch") ? s(form, "doorCatch") !== "0" : cur.doorCatch,
-        partNoPutty: form.has("partNoPutty") ? s(form, "partNoPutty") === "1" : cur.partNoPutty,
-        puttyByRsc: form.has("partNoPutty") ? s(form, "partNoPutty") === "rsc" : cur.puttyByRsc,
         detachKinds: form.has("detachKinds") ? (s(form, "detachKinds").split(",").filter((k) => k === "detach" || k === "part") as ("detach" | "part")[]) : cur.detachKinds,
-        stats: form.has("stat_follow")
-          ? { follow: s(form, "stat_follow") !== "0", common: s(form, "stat_common") !== "0", rscOnly: s(form, "stat_rscOnly") !== "0", byLine: s(form, "stat_byLine") !== "0" }
+        stats: form.has("stat_common")
+          ? { common: s(form, "stat_common") !== "0", rscOnly: s(form, "stat_rscOnly") !== "0" }
           : cur.stats,
         cellCheck: form.has("ccForm")
           ? {

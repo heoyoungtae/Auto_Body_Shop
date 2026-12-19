@@ -522,6 +522,8 @@ export async function agentReport(
   void import("@/modules/repair/std-time").then((m) => m.stdSyncTick(db, now)).catch(() => {});
   // 끝난 공정 칸 작업 시간 다시 재기(대표 2026-12-18 동시 작업 겹침·관제 달력 시간): 새 버전 뒤 한 번
   void import("@/modules/repair/cell-recalc").then((m) => m.recalcAllTick(db)).catch(() => {});
+  // 공정 칸 새 규칙(대표 2026-12-19): 새 버전 뒤 한 번 지난 칸 구분 다시 매김·진행 중 차 칸 맞춤(일회성)
+  void import("@/modules/repair/parts-task-store").then((m) => m.cellRulesTick(db, new Date())).catch(() => {});
   // 직원 동의 대기로 남은 연장근무 지시 승인(대표 2026-12-19 "지시는 직원 동의 없이 진행")
   void import("@/modules/staff/attendance").then((m) => m.approveWaitingOrders(db, now)).catch(() => {});
   // 칸이 모두 끝난 열린 작업 지시서 닫기(대표 2026-12-18 "실시간 적용"): 관제 읽기와 상관없이 1분 보고마다

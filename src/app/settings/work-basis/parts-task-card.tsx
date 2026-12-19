@@ -263,10 +263,10 @@ export function PartsTaskCard({
                 max={72}
                 defaultValue={cfg.claimAlertHours}
               />
-              {(["follow", "common", "rscOnly", "byLine"] as const).map((k) => (
+              {(["common", "rscOnly"] as const).map((k) => (
                 <SelectField
                   key={k}
-                  help={k === "follow" ? "wb.statFollow" : k === "common" ? "wb.statCommon" : k === "rscOnly" ? "wb.statRscOnly" : "wb.statByLine"}
+                  help={k === "common" ? "wb.statCommon" : "wb.statRscOnly"}
                   name={`stat_${k}`}
                   defaultValue={cfg.stats[k] ? "1" : "0"}
                   options={[
@@ -303,39 +303,27 @@ export function PartsTaskCard({
                 ]}
               />
               <SelectField
-                help="wb.bodyDetach"
-                name="bodyDetach"
-                defaultValue={cfg.bodyDetach ? "1" : "0"}
+                help="wb.allDetach"
+                name="allDetach"
+                defaultValue={cfg.allDetach ? "1" : "0"}
                 options={[
-                  { value: "1", label: "차체 탈거·장착도 만듦" },
-                  { value: "0", label: "만들지 않음" },
-                ]}
-              />
-              <input type="hidden" name="paintDetachOn" value="1" />
-              <CheckGroup
-                help="wb.paintDetach"
-                name="paintDetach"
-                options={RSC_PARTS.filter((p) => p !== "차체").map((p) => ({ value: p, label: p }))}
-                defaultChecked={cfg.paintDetach}
-              />
-              <SelectField
-                help="wb.doorCatch"
-                name="doorCatch"
-                defaultValue={cfg.doorCatch ? "1" : "0"}
-                options={[
-                  { value: "1", label: "도어 한판 도장이면 도어캐치 탈거·장착" },
-                  { value: "0", label: "캐치 줄 있을 때만" },
+                  { value: "1", label: "파츠 2개 이상이면 모든 파츠 탈거·장착" },
+                  { value: "0", label: "탈부착 줄 있는 파츠만" },
                 ]}
               />
               <SelectField
-                help="wb.partNoPutty"
-                name="partNoPutty"
-                defaultValue={cfg.partNoPutty ? "1" : cfg.puttyByRsc ? "rsc" : "0"}
+                help="wb.ownParts"
+                name="ownParts"
+                defaultValue={cfg.ownParts ? "1" : "0"}
                 options={[
-                  { value: "rsc", label: "테크베이 차는 관제를 따름" },
-                  { value: "1", label: "교환한 파츠 도장은 샌딩 없음" },
-                  { value: "0", label: "샌딩 칸 만듦" },
+                  { value: "1", label: "떼는·교환 줄 부품은 따로 파츠로" },
+                  { value: "0", label: "관제 파츠(없으면 차체)에만" },
                 ]}
+              />
+              <TextField
+                help="wb.notBumper"
+                name="notBumper"
+                defaultValue={cfg.notBumper.join(", ")}
               />
               <SelectField
                 help="wb.appOnly"
@@ -481,7 +469,7 @@ export function PartsTaskCard({
       ) : (
         <p className="text-sm text-[var(--muted)]">
           바꾸는 것은 대표가 합니다. 최소 표본 {cfg.minSamples}대 · 작업 넣는
-          비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간 · 떼는 파츠 있으면 차체 탈거·장착 {cfg.bodyDetach ? "만듦" : "안 만듦"} · 탈부착으로 보는 견적 줄 {cfg.detachKinds.includes("part") ? "탈부착·부품 교환" : "탈부착만"} ·
+          비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간 · 파츠 2개 이상이면 모든 파츠 탈거·장착 {cfg.allDetach ? "만듦" : "안 만듦"} · 떼는·교환 줄 부품 {cfg.ownParts ? "따로 파츠" : "관제 파츠에"} · 탈부착으로 보는 견적 줄 {cfg.detachKinds.includes("part") ? "탈부착·부품 교환" : "탈부착만"} ·
           작업 보드 정체 구간 {cfg.jam.on ? `주의 ${cfg.jam.warnMin}분·${cfg.jam.warnCells}칸, 정체 ${cfg.jam.jamMin}분·${cfg.jam.jamCells}칸` : "안 보임"} ·
           앞 공정 기준 {cfg.ahead.on ? `${cfg.ahead.unstarted === "block" ? "시작 전이면 막음" : "시작 전이면 알림"}, ${cfg.ahead.started === "ask" ? "작업 중이면 대신 끝내고 시작 물음" : cfg.ahead.started === "block" ? "작업 중이면 막음" : "작업 중이면 알림"}` : "보지 않음"} ·
           작업 시간 {cfg.hours.on ? `작업자 출근~퇴근 안만(기록 없는 날 0, 업무 시간 ${cfg.hours.start}~${cfg.hours.end}${[["점심", cfg.hours.breakStart, cfg.hours.breakEnd], ["저녁", cfg.hours.dinnerStart, cfg.hours.dinnerEnd], ["오전", cfg.hours.amStart, cfg.hours.amEnd], ["오후", cfg.hours.pmStart, cfg.hours.pmEnd]].filter(([, a]) => a).map(([n, a, b]) => `, ${n} ${a}~${b}`).join("")}, 겹친 칸은 나눔)` : "시작~끝 그대로"}.
