@@ -15,7 +15,7 @@ const HISTORY_MAX = 50;
 type Actor = { id: string; roles: readonly Role[] };
 export type PeopleBasisHistory = { at: string; by: string; what: string; before: Partial<PeopleBasis> };
 type Stored = PeopleBasis & { history: PeopleBasisHistory[] };
-const PARTS = ["skills", "levels", "boardFilter", "rscAlertMin", "processSkill", "assignPool", "assignOrder", "onboard", "review", "exit"] as const;
+const PARTS = ["skills", "levels", "boardFilter", "rscAlertMin", "processSkill", "assignPool", "assignOrder", "onboard", "review", "exit", "depts", "staffDept"] as const;
 export type PeoplePart = (typeof PARTS)[number];
 
 async function loadStored(db: Db): Promise<Stored> {
@@ -25,7 +25,7 @@ async function loadStored(db: Db): Promise<Stored> {
   return { ...normPeopleBasis(d), history };
 }
 
-const pick = (d: PeopleBasis): PeopleBasis => ({ skills: d.skills, levels: d.levels, boardFilter: d.boardFilter, rscAlertMin: d.rscAlertMin, processSkill: d.processSkill, assignPool: d.assignPool, assignOrder: d.assignOrder, onboard: d.onboard, review: d.review, exit: d.exit });
+const pick = (d: PeopleBasis): PeopleBasis => ({ skills: d.skills, levels: d.levels, boardFilter: d.boardFilter, rscAlertMin: d.rscAlertMin, processSkill: d.processSkill, assignPool: d.assignPool, assignOrder: d.assignOrder, onboard: d.onboard, review: d.review, exit: d.exit, depts: d.depts, staffDept: d.staffDept });
 
 /** 지금 인사·작업 배정 기준(저장한 것이 없으면 처음 값) */
 export async function loadPeopleBasis(db: Db): Promise<PeopleBasis> {
@@ -114,6 +114,30 @@ export async function saveItemTexts(db: Db, actor: Actor, which: "onboard" | "re
   return put(db, actor, next, name, now);
 }
 
+/**
+ * 부서(대표 2026-12-20): 부서 이름 고치기·더하기·빼기, 직원마다 부서 고르기. 직원 칸이 '저절로'면 종사 업무 글로 맞춘다.
+ * 키는 직원 부서와 묶여 있어 이름만 바뀌고, 뺀 부서에 있던 직원은 '저절로'로 돌아간다
+ */
+export async function saveDepts(db: Db, actor: Actor, input: { depts: { key: string; label: string; drop: boolean }[]; added: string[]; staffDept: Record<string, string> }, now = new Date()) {
+  mustEdit(actor);
+  const cur = await loadPeopleBasis(db);
+  const depts = cur.depts
+    .map((d) => {
+      const x = input.depts.find((i) => i.key === d.key);
+      return x ? (x.drop ? null : { key: d.key, label: x.label.trim() }) : d;
+    })
+    .filter((d): d is { key: string; label: string } => !!d);
+  for (const d of depts) if (!d.label) throw new UserError("부서 이름을 비울 수 없습니다. 안 쓰면 '빼기'를 고르세요");
+  let n = Math.max(0, ...cur.depts.map((x) => Number(x.key.slice(1)) || 0));
+  for (const a of input.added.map((x) => x.trim()).filter(Boolean)) depts.push({ key: `d${++n}`, label: a });
+  const labels = depts.map((x) => x.label);
+  if (new Set(labels).size !== labels.length) throw new UserError("같은 이름의 부서가 둘 있습니다");
+  const staffDept: Record<string, string> = {};
+  for (const [u, k] of Object.entries(input.staffDept)) if (k === "" || depts.some((d) => d.key === k)) staffDept[u] = k;
+  const next = normPeopleBasis({ ...cur, depts, staffDept });
+  return put(db, actor, next, `부서: ${depts.map((d) => d.label).join("·")}`, now);
+}
+
 const RESET: Record<PeoplePart | "assign" | "skillBook", string> = {
   assign: "작업 배정을 처음 값으로",
   skillBook: "역량 직무·단계를 처음 값으로",
@@ -127,6 +151,8 @@ const RESET: Record<PeoplePart | "assign" | "skillBook", string> = {
   onboard: "신입 온보딩 항목을 처음 값으로",
   review: "인사 평가 항목을 처음 값으로",
   exit: "퇴직 점검 항목을 처음 값으로",
+  depts: "부서 목록·직원 부서를 처음 값으로",
+  staffDept: "직원 부서를 저절로(종사 업무)로",
 };
 export type PeopleReset = keyof typeof RESET;
 export const isPeopleReset = (s: string): s is PeopleReset => s in RESET;
@@ -143,7 +169,9 @@ export async function resetPeopleBasis(db: Db, actor: Actor, which: PeopleReset,
         ? { ...cur, skills: keepAdded(def.skills), levels: def.levels, boardFilter: def.boardFilter, rscAlertMin: def.rscAlertMin }
         : which === "skills"
           ? { ...cur, skills: keepAdded(def.skills) }
-          : { ...cur, [which]: def[which] };
+          : which === "depts"
+            ? { ...cur, depts: def.depts, staffDept: {} }
+            : { ...cur, [which]: def[which] };
   return put(db, actor, next, RESET[which], now);
 }
 

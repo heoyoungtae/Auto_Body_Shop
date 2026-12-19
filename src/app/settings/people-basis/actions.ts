@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { isPeopleReset, loadPeopleBasis, resetPeopleBasis, revertPeopleBasis, saveAssignBasis, saveItemTexts, saveSkillBook } from "@/modules/staff/people-basis-store";
+import { isPeopleReset, loadPeopleBasis, resetPeopleBasis, revertPeopleBasis, saveAssignBasis, saveDepts, saveItemTexts, saveSkillBook } from "@/modules/staff/people-basis-store";
 import { defaultPeopleBasis } from "@/modules/staff/people-basis";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -55,10 +55,30 @@ export async function saveSkillBookAction(form: FormData) {
   );
 }
 
+/** 부서: 이름 dept_<키>·빼기 drop_<키>, 새 부서 add_1·add_2, 직원 sd_<사람>(auto = 저절로) */
+export async function saveDeptsAction(form: FormData) {
+  const user = await requireUser();
+  await run(
+    "depts",
+    async () => {
+      const db = await getDb();
+      const cur = await loadPeopleBasis(db);
+      const staffDept: Record<string, string> = {};
+      for (const [k, v] of form.entries()) if (k.startsWith("sd_") && v !== "auto") staffDept[k.slice(3)] = String(v);
+      return saveDepts(db, user, {
+        depts: cur.depts.map((d) => ({ key: d.key, label: s(form, `dept_${d.key}`), drop: form.get(`drop_${d.key}`) === "1" })),
+        added: [s(form, "add_1"), s(form, "add_2")],
+        staffDept,
+      });
+    },
+    "저장했습니다. 작업시간 분석의 부서별 보기가 바로 이 부서를 씁니다",
+  );
+}
+
 export async function resetPeopleAction(form: FormData) {
   const user = await requireUser();
   const w = s(form, "which");
-  const tab = w === "onboard" ? "onboard" : w === "review" || w === "exit" ? "items" : w === "skillBook" ? "skills" : "";
+  const tab = w === "onboard" ? "onboard" : w === "review" || w === "exit" ? "items" : w === "skillBook" ? "skills" : w === "depts" ? "depts" : "";
   await run(
     tab,
     async () => {

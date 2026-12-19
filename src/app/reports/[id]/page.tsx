@@ -26,7 +26,7 @@ const fmtNum = (v: number, unit?: string) => (unit === "원" || unit === "건" |
 
 const toneCls = { danger: "text-[var(--danger)]", warn: "text-[var(--warn,#b45309)]", ok: "text-[var(--ok)]" } as const;
 
-export default async function ReportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string; at?: string; from?: string; to?: string; c?: string; acct?: string; saved?: string; b?: string; g?: string }> }) {
+export default async function ReportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string; at?: string; from?: string; to?: string; c?: string; acct?: string; saved?: string; b?: string; g?: string; sh?: string; t?: string }> }) {
   const { id } = await params;
   const q = await searchParams;
   const user = { ...(await requireUser()), off: await featuresOff(await getDb()) };
@@ -76,11 +76,13 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const p = periodFromQuery(q, today);
   const cmp = q.c && isCompare(q.c) ? q.c : "prev";
   const db = await getDb();
-  const r = await runReport(db, user, id, p, cmp, undefined, { acct: q.acct, b: q.b, g: q.g });
+  const r = await runReport(db, user, id, p, cmp, undefined, { acct: q.acct, b: q.b, g: q.g, sh: q.sh, t: q.t });
   // 보고서별 보기 값(기간을 바꿔도 이어 감)
-  const keep = { b: r.body.views && q.b ? q.b : undefined, g: r.body.views && q.g ? q.g : undefined };
+  const fl = r.body.views?.filters ?? [];
+  const keep: Record<string, string | undefined> = { b: r.body.views && q.b ? q.b : undefined, g: r.body.views && q.g ? q.g : undefined };
+  for (const f of fl) keep[f.key] = f.value || undefined;
   // 월 마감 승인 때 저장한 그 달 보고서(마감 저장본)
-  const snap = p.kind === "month" && !q.acct && !keep.b && !keep.g ? await getSnapshot(db, p.from.slice(0, 7), id) : null;
+  const snap = p.kind === "month" && !q.acct && !Object.values(keep).some(Boolean) ? await getSnapshot(db, p.from.slice(0, 7), id) : null;
   const showSaved = !!snap && q.saved === "1";
   if (showSaved) {
     r.body = { ...snap.body, trends: undefined };
@@ -126,13 +128,28 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             {r.body.views.options.map((o) => {
               const on = o.value === r.body.views!.value;
               return (
-                <Link key={o.value} href={periodHref(base, p, cmp, p.kind === "custom" ? undefined : p.from, { b: o.value })} aria-current={on ? "true" : undefined} className={`border-r border-[var(--line)] px-3 py-1.5 last:border-r-0 ${on ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "hover:bg-[var(--surface-2)]"}`}>
+                <Link key={o.value} href={periodHref(base, p, cmp, p.kind === "custom" ? undefined : p.from, { ...keep, g: undefined, b: o.value })} aria-current={on ? "true" : undefined} className={`border-r border-[var(--line)] px-3 py-1.5 last:border-r-0 ${on ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "hover:bg-[var(--surface-2)]"}`}>
                   {o.label}
                 </Link>
               );
             })}
           </nav>
           {r.body.views.note && <p className="mt-2 text-xs text-[var(--muted)]">{r.body.views.note}</p>}
+          {fl.map((f) => (
+            <div key={f.key} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-[var(--muted)]">{f.label}</span>
+              <nav className="inline-flex flex-wrap overflow-hidden rounded-md border border-[var(--line)]" aria-label={f.label}>
+                {f.options.map((o) => {
+                  const on = o.value === f.value;
+                  return (
+                    <Link key={o.value} href={periodHref(base, p, cmp, p.kind === "custom" ? undefined : p.from, { ...keep, [f.key]: o.value || undefined })} aria-current={on ? "true" : undefined} className={`border-r border-[var(--line)] px-3 py-1.5 last:border-r-0 ${on ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "hover:bg-[var(--surface-2)]"}`}>
+                      {o.label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+          ))}
         </Card>
       )}
 

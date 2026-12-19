@@ -186,7 +186,19 @@ export function exactMinutes(s: { actualMinutes: number | null; actualSeconds?: 
   return s.actualSeconds != null && Math.round(s.actualSeconds / 60) === s.actualMinutes ? s.actualSeconds / 60 : s.actualMinutes;
 }
 
-export type WorkerDay = { from: number; to: number | null; brk?: { from: number; to: number } | null };
+export type WorkerDay = { from: number; to: number | null; brk?: { from: number; to: number } | null; /** 정상 근무 구간(영업일 정해진 시작~끝, 쉬는 날 null) */ norm?: { from: number; to: number } | null };
+
+/**
+ * 그날 근무를 정상 구간(norm)으로 잘라 낸 근무(작업시간 분석 정상/연장, 대표 2026-12-20). 쉬는 날·정상 구간 밖만 일한 날은 0분짜리.
+ * attendanceMs 에 넣으면 정상 시간, 전체 − 정상 = 연장·휴일 시간
+ */
+export function normalDay(w: WorkerDay | undefined): WorkerDay | undefined {
+  if (!w) return undefined;
+  if (!w.norm) return { from: w.from, to: w.from, brk: w.brk };
+  const from = Math.max(w.from, w.norm.from);
+  const to = Math.min(w.to ?? w.norm.to, w.norm.to);
+  return { from, to: Math.max(from, to), brk: w.brk };
+}
 
 /** 작업자 출퇴근 안 분(되돌림 없음): 그 사람이 일한 때와 겹치지 않으면 0. 칸 여러 개가 겹칠 때 구간마다 재는 데 쓴다 */
 export function attendanceRaw(a: Date, b: Date, h: Hours, dayOf: (iso: string) => WorkerDay | undefined, isOpen: (iso: string) => boolean = () => true): number {
