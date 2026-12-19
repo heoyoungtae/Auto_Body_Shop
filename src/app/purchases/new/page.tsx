@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
 import { repairOrder, vehicle } from "@/db/schema";
@@ -58,7 +59,7 @@ export default async function NewPurchasePage({ searchParams }: { searchParams: 
             <input type="hidden" name="repairOrderId" value={ro?.id ?? ""} />
             {ro && (
               <p className="text-sm md:col-span-2">
-                수리 건: <b>{ro.plateNo} {ro.docNo}</b> <span className="text-xs text-[var(--muted)]">(앞 화면에서 불러옴{due ? ` · 출고 약속 ${due}` : ""})</span>
+                수리 건: <b><Plate v={ro.plateNo} /> {ro.docNo}</b> <span className="text-xs text-[var(--muted)]">(앞 화면에서 불러옴{due ? ` · 출고 약속 ${due}` : ""})</span>
               </p>
             )}
             <section className="fld-row md:col-span-2">

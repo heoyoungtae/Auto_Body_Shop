@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 개인별 일일 업무일지 — 그날 앱 기록에서 저절로 만든다(src/modules/journal). 입력 칸은 날짜·직원 고르기뿐이다.
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
@@ -160,7 +161,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
                 {j.steps.map((s, i) => (
                   <li key={i} className="flex justify-between gap-2">
                     <Link href={s.href} className="text-[var(--accent)]">
-                      {s.process} · {s.plate || s.woNo}
+                      {s.process} · <Plate v={s.plate || s.woNo} />
                     </Link>
                     <span className="tabular-nums">
                       {s.minutes ?? 0}분{s.std ? ` / ${s.std}분` : ""}

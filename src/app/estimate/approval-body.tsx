@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 고객 견적 승인 본문: 문자 링크(/estimate/[token])와 내 차 수첩(/my/estimate/[id])이 같이 쓴다.
 import type { approvalView } from "@/modules/repair/estimate-approval";
 import { ESTIMATE_KIND, LINE_CATEGORIES } from "@/modules/repair/estimate-rules";
@@ -19,7 +20,7 @@ export function ApprovalBody({ open, error, action, hidden }: { open: Open; erro
       <ErrorBox message={error} />
       <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 text-sm">
         <p>
-          {open.name} 고객님, <b>{open.plateNo}</b> {open.carName} 차량의 수리 견적입니다.
+          {open.name} 고객님, <b><Plate v={open.plateNo} /></b> {open.carName} 차량의 수리 견적입니다.
         </p>
         <p className="mt-1 text-[var(--muted)]">
           견적서 {open.docNo} · {ESTIMATE_KIND[open.kind as keyof typeof ESTIMATE_KIND]} · 발급 {open.issuedOn} · 유효 {open.validUntil}까지{open.dueDate ? ` · 출고 예정 ${open.dueDate}` : ""}

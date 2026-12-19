@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { can } from "@/modules/auth/permissions";
 import { paintText } from "@/modules/customer/paint-info";
 import { isOrigin, ORIGINS } from "@/modules/repair/partner-rate-rules";
@@ -173,7 +174,7 @@ export default async function CustomerDetail({ params, searchParams }: { params:
                   {orders.map((o) => (
                     <li key={o.o.id} className="flex flex-wrap items-center gap-2 py-2">
                       <span className="tabular-nums">주문 {o.o.extNo ?? o.o.extId}</span>
-                      <b>{o.o.plateNo}</b>
+                      <b><Plate v={o.o.plateNo} /></b>
                       {o.ro ? (
                         <Link href={`/repairs/${o.ro.id}#portal`} className="text-[var(--accent)] hover:underline">
                           {o.ro.docNo}
@@ -200,7 +201,7 @@ export default async function CustomerDetail({ params, searchParams }: { params:
               {c.vehicles.map((v) => (
                 <details key={v.id} className="rounded-md border border-[var(--line)]">
                   <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm">
-                    <b>{v.plateNo}</b> <ColorDot hex={v.colorHex} title={v.colorName ?? undefined} /> {[v.maker, modelText(v.model, v.generation), v.trim, v.year && `${v.year}년식`, v.fuel, v.registeredOn && `최초 등록 ${v.registeredOn}`, v.colorCode, paintText(v), isOrigin(v.origin) && ORIGINS[v.origin], v.options?.length && v.options.map((o) => VEHICLE_OPTIONS[o as VehicleOption] ?? o).join("·"), v.mileage != null && `${v.mileage.toLocaleString("ko-KR")}km(${v.mileageOn})`].filter(Boolean).join(" · ")}
+                    <b><Plate v={v.plateNo} /></b> <ColorDot hex={v.colorHex} title={v.colorName ?? undefined} /> {[v.maker, modelText(v.model, v.generation), v.trim, v.year && `${v.year}년식`, v.fuel, v.registeredOn && `최초 등록 ${v.registeredOn}`, v.colorCode, paintText(v), isOrigin(v.origin) && ORIGINS[v.origin], v.options?.length && v.options.map((o) => VEHICLE_OPTIONS[o as VehicleOption] ?? o).join("·"), v.mileage != null && `${v.mileage.toLocaleString("ko-KR")}km(${v.mileageOn})`].filter(Boolean).join(" · ")}
                     {v.vin && <span className="text-xs text-[var(--muted)]">차대 {v.vin}</span>}
                     {canWrite && <span className="ml-auto text-xs text-[var(--accent)]">고치기</span>}
                   </summary>
@@ -243,7 +244,7 @@ export default async function CustomerDetail({ params, searchParams }: { params:
                 {c.consults.map((x) => (
                   <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                     <Link href={`/consults/${x.id}`} className="hover:underline">
-                      <b>{x.docNo}</b> {seoulParts(x.at).date} {x.plateNo ?? ""} {x.damageParts ?? ""}
+                      <b>{x.docNo}</b> {seoulParts(x.at).date} <Plate v={x.plateNo ?? ""} /> {x.damageParts ?? ""}
                     </Link>
                     {ros.get(x.id) ? (
                       <Link href={`/repairs/${ros.get(x.id)!.id}`} className="text-[var(--accent)] hover:underline">
@@ -300,12 +301,12 @@ export default async function CustomerDetail({ params, searchParams }: { params:
               {cb.since && <p className="text-[var(--muted)]">내 기록(손님 차계부): {cbConsent.agreed ? "이용 동의함" : "동의 안 함"} · 금액·장소 같은 손님 기록은 공업사에 보이지 않습니다</p>}
               {cbKm.map((x) => (
                 <p key={x.vehicleId}>
-                  {x.plateNo} 손님이 적은 주행거리 <b className="tabular-nums">{x.km.toLocaleString("ko-KR")}km</b> ({x.on}) <span className="text-xs text-[var(--muted)]">참고용, 입고 때 계기판으로 확인</span>
+                  <Plate v={x.plateNo} /> 손님이 적은 주행거리 <b className="tabular-nums">{x.km.toLocaleString("ko-KR")}km</b> ({x.on}) <span className="text-xs text-[var(--muted)]">참고용, 입고 때 계기판으로 확인</span>
                 </p>
               ))}
               {cb.sold.map((x) => (
                 <p key={x.plateNo}>
-                  <Badge tone="warn">판 차</Badge> {x.plateNo} · {x.soldOn} 고객이 알림 — 다음 입고 때 소유자를 바꾸세요
+                  <Badge tone="warn">판 차</Badge> <Plate v={x.plateNo} /> · {x.soldOn} 고객이 알림 — 다음 입고 때 소유자를 바꾸세요
                 </p>
               ))}
               {canWrite && cb.canInvite && (

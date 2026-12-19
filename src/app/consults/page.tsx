@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { can } from "@/modules/auth/permissions";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
@@ -96,7 +97,7 @@ export default async function ConsultsPage({ searchParams }: { searchParams: Pro
                         <Link href={`/customers/${r.customerId}`} className="hover:underline">
                           {r.customerName}
                         </Link>
-                        {r.plateNo && <span className="ml-1.5 tabular-nums">{r.plateNo}</span>}
+                        {r.plateNo && <span className="ml-1.5 tabular-nums"><Plate v={r.plateNo} /></span>}
                         <div className="text-xs text-[var(--muted)]">
                           {[r.phone ?? "연락처 없음", r.model].filter(Boolean).join(" · ")}
                         </div>

@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 사진으로 상담·예약 요청(3단계): 이름·전화·차량은 다시 묻지 않는다. 차 그림에서 다친 곳을 누르고 사진 몇 장.
 // 보내면 공업사 상담 일지에 '고객용 화면' 경로로 들어가고 상담원이 회신 기한 안에 연락한다
 import Link from "@/app/_link";
@@ -54,7 +55,7 @@ export default async function MyConsultPage({ searchParams }: { searchParams: Pr
               <li key={r.id} id={r.docNo} className="py-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <span>
-                    <span className="text-xs text-[var(--muted)]">{seoulDate(r.at)}</span> {r.plateNo} <span className="text-[var(--muted)]">{(r.parts ?? "").split("\n")[0].slice(0, 30)}</span>
+                    <span className="text-xs text-[var(--muted)]">{seoulDate(r.at)}</span> <Plate v={r.plateNo} /> <span className="text-[var(--muted)]">{(r.parts ?? "").split("\n")[0].slice(0, 30)}</span>
                     {r.source === "web" && <span className="ml-1 text-xs text-[var(--muted)]">· 홈페이지</span>}
                   </span>
                   <span className="shrink-0 text-xs">{r.reply ? "답변 왔음" : STATE(r)}</span>

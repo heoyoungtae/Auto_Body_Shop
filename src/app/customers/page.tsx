@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { runList, type Q } from "@/modules/listq/core";
@@ -46,7 +47,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
               <span className="flex flex-1 flex-wrap gap-1">
                 {c.vehicles.map((v) => (
                   <Badge key={v.id}>
-                    {v.plateNo} {v.model ?? ""}
+                    <Plate v={v.plateNo} /> {v.model ?? ""}
                   </Badge>
                 ))}
               </span>

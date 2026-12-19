@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { STATUS_HELP } from "@/modules/help/glossary";
 import { HelpButton, type HelpTopic } from "./_help-drawer";
 import { FoldButton } from "./_fold";
+import { Plate } from "./_plate";
 import { PAGE_HELP, type PageHelpKey } from "@/modules/help/pages";
 
 export function ErrorBox({ message }: { message?: string }) {
@@ -61,7 +62,7 @@ export function PageTitle({ children, sub, actions, help, std, crumbs, crumb }: 
           <HelpButton topic={{ kind: "page", id: help, std }} name={PAGE_HELP[help].title} />
         </h1>
         {/* 양식·표준서 번호(std)는 제목 옆 ? 도움말 창 안에 보인다(대표 2026-12-12 "표준 ? 안으로 넣기") */}
-        {sub && <p className="mt-1 text-sm text-[var(--muted)]">{sub}</p>}
+        {sub && <p className="mt-1 text-sm text-[var(--muted)]"><Plate v={sub} /></p>}
       </div>
       {/* 오른쪽 위: 화면 단추 묶음과 목록 인쇄·내려받기 아이콘(조회줄이 패널 밖일 때 ListTools 가 data-page-tools 로 옮겨 그린다) */}
       {/* 한 줄로(대표 2026-12-09 "공간 낭비 없이 한눈에"): PC 는 인쇄·내려받기를 단추 바로 왼쪽, 휴대폰은 단추 오른쪽 */}

@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 수리 이력 확인서(3단계): 차를 팔 때 우리 공업사에서 고친 내역을 한 장으로. 확인 번호로 사는 사람이 진위를 본다
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
@@ -38,7 +39,7 @@ export default async function MyCertListPage({ searchParams }: { searchParams: P
               <li key={c.id}>
                 <Link href={`/my/cert/${c.id}`} className="flex items-baseline justify-between gap-2 py-2 hover:underline">
                   <span>
-                    {c.plateNo} <span className="text-xs text-[var(--muted)]">{seoulDate(c.createdAt)} · {c.docNo}</span>
+                    <Plate v={c.plateNo} /> <span className="text-xs text-[var(--muted)]">{seoulDate(c.createdAt)} · {c.docNo}</span>
                   </span>
                   <span className={`shrink-0 font-mono text-xs ${c.revokedAt ? "text-[var(--muted)] line-through" : ""}`}>{fmtCertCode(c.code)}</span>
                 </Link>

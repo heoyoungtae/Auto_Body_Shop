@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
@@ -68,7 +69,7 @@ export default async function ComplaintPage({ params, searchParams }: { params: 
               ro ? (
                 <>
                   <Link href={`/repairs/${ro.id}`} className="text-[var(--accent)]">
-                    {ro.plateNo} {ro.model} · {ro.docNo}
+                    <Plate v={ro.plateNo} /> {ro.model} · {ro.docNo}
                   </Link>{" "}
                   · {ro.customerName}
                 </>

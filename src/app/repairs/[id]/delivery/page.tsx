@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../../_print-link";
 import Link from "@/app/_link";
@@ -110,7 +111,7 @@ export default async function DeliveryPage({ params, searchParams }: { params: P
             <Link href={`/repairs/${id}`} className="text-[var(--accent)]">
               수리 건 {r.docNo}
             </Link>{" "}
-            · {r.customer.name} · {r.vehicle.plateNo}
+            · {r.customer.name} · <Plate v={r.vehicle.plateNo} />
           </>
         }
         actions={

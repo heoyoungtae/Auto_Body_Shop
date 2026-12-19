@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 작업 보드 태블릿 모양(대표 2026-12-11 "태블릿 형식으로 정돈"): 차마다 파츠를 한 줄씩, 작업은 칸으로 나눈 격자.
 // 칸: 끝 = 초록+걸린 시간+작업자(이름은 글씨만), 작업 중 = 노랑+걸린 시간+작업자, 대기 = 옅은 파랑 바탕+파란 테두리(+기다린 시간, 대표 2026-12-16), 내가 시작할 수 있는 칸 = 조금 진한 파랑+굵은 테두리, 공정 없음 = 흐린 빈 칸.
 // 열 제목: 작업 이름, 원활·주의·정체는 제목 바탕색만(입 모양 기호 없음, 대표 2026-12-12). 테크베이·일반 칸 구분 없음(모두 실선).
@@ -186,7 +187,7 @@ export function BoardGrid({
                   <td className="sticky left-0 z-10 border-t border-[var(--line-strong)] bg-[var(--surface)] py-1.5 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]">
                     {/* 차량번호 = 그 차 공정 관리(차 그림·공정 진행·특이 사항, 대표 2026-12-15) */}
                     <Link href={`/work/${c.id}`} title="이 차 공정 관리(차 그림·공정 진행·특이 사항)" className="block text-[17px] font-bold leading-tight text-[var(--accent)] hover:underline">
-                      {c.plateNo}
+                      <Plate v={c.plateNo} />
                     </Link>
                     {c.model && <p className="truncate text-xs text-[var(--muted)]" title={c.model}>{c.model}</p>}
                     {past ? (

@@ -1,4 +1,5 @@
 "use client";
+import { Plate } from "@/app/_plate";
 // 입고 차량 현황 '배치도' 보기(대표 2026-12-05 "관제 차량 위치를 참고해 공장 배치도로"):
 // 관제 '위치 현황'과 같은 배치에 구역마다 옅은 바탕색(대표 "구역별 바탕색", "조색실·사무실도 다르게")을 칠하고 방마다 차를 놓는다.
 // 차 한 칸 = 차 한 대(관제는 파츠마다 칸). 테크베이 차는 부위 칩(주황 작업 중·회색 대기, '차체'는 차량번호 옆), 우리 차는 지금 공정.
@@ -62,10 +63,10 @@ function Tile({ t, canMove, moving, onPick }: { t: FloorTile; canMove: boolean; 
       <div className="flex items-center gap-1">
         {t.ro ? (
           <Link href={`/repairs/${t.ro}`} className="truncate text-[14px] font-bold hover:text-[var(--accent)] hover:underline">
-            {t.plate}
+            <Plate v={t.plate} />
           </Link>
         ) : (
-          <b className="truncate text-[14px]">{t.plate}</b>
+          <b className="truncate text-[14px]"><Plate v={t.plate} /></b>
         )}
         {body && <PartChip p={body} />}
         <span className="ml-auto flex shrink-0 items-center gap-1">

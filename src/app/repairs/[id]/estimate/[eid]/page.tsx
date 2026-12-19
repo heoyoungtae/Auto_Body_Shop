@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { carText } from "@/modules/customer/generations";
 import { redirectIfGone } from "./_gone";
 import { damageTags, lineLabeler } from "@/modules/repair/item-link";
@@ -1302,7 +1303,7 @@ export default async function EstimatePage({
         </p>
       )}
       <p className="mt-3 text-sm">
-        {e.customer.name} · <b>{v.plateNo}</b>{" "}
+        {e.customer.name} · <b><Plate v={v.plateNo} /></b>{" "}
         {carText(v)} · 주행{" "}
         {e.ro.mileage != null ? `${won(e.ro.mileage)}km` : "—"} · 차대번호{" "}
         {v.vin ?? "—"}
@@ -1483,7 +1484,7 @@ export default async function EstimatePage({
                     {aosUp.head.claimNo &&
                       aosUp.head.claimNo !== e.ro.claimNo &&
                       "(수리 건의 접수번호와 다름)"}{" "}
-                    · 차량 {aosUp.head.plate || "—"}{" "}
+                    · 차량 <Plate v={aosUp.head.plate || "—"} />{" "}
                     {aosUp.head.plate &&
                       aosUp.head.plate !== v.plateNo.replace(/\s/g, "") &&
                       "(이 수리 건의 차량번호와 다름)"}{" "}

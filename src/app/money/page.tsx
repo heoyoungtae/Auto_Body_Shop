@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { loadPolicy } from "@/modules/platform/policy";
@@ -131,7 +132,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
               {sts.map((r, i) => (
                 <li key={r.roId} {...more(i)} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
                   <Link href={`/repairs/${r.roId}`} className="font-medium text-[var(--accent)]">
-                    {r.plateNo}
+                    <Plate v={r.plateNo} />
                   </Link>
                   <span className="text-[var(--muted)]">{r.customerName}</span>
                   {r.business && <Badge>업체</Badge>}
@@ -278,7 +279,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
               {claims.map((c, i) => {
                 const row = (
                   <>
-                    <span>{c.plateNo}</span>
+                    <span><Plate v={c.plateNo} /></span>
                     <span className="text-[var(--muted)]">{c.insurer}</span>
                     <Badge tone={c.ready ? "warn" : "neutral"}>{c.ready ? "청구할 때" : CLAIM_STATUS_LABEL[c.status]}</Badge>
                     {c.ready && c.insurerDue != null && <b className="ml-auto tabular-nums">{won(c.insurerDue)}</b>}
@@ -326,7 +327,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
                 <li key={r.docNo} className="py-1.5">
                   <details>
                     <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
-                      <span>{r.plateNo}</span>
+                      <span><Plate v={r.plateNo} /></span>
                       <span className="text-[var(--muted)]">{r.insurer}</span>
                       <Badge tone={r.days >= dunDays ? "danger" : "neutral"}>청구 {r.days}일</Badge>
                       {r.dunnedOn && <span className="text-xs">독촉 {md(r.dunnedOn)}</span>}
@@ -467,7 +468,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
               {todo.map((r) => (
                 <li key={r.roId} className="flex flex-wrap items-center gap-2 py-1.5">
                   <Link href={`/money/ro/${r.roId}`} className="font-medium text-[var(--accent)]">
-                    {r.docNo} {r.plateNo}
+                    {r.docNo} <Plate v={r.plateNo} />
                   </Link>
                   <Badge tone="warn">출고 때 {PAY_IN_METHODS[r.method as keyof typeof PAY_IN_METHODS]}</Badge>
                 </li>
@@ -488,7 +489,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
                   </Link>
                   {p.payer === "insurer" && <Badge tone="accent">보험사 {p.payerName}</Badge>}
                   <span>
-                    {roDocNo} {customerName} {plateNo}
+                    {roDocNo} {customerName} <Plate v={plateNo} />
                   </span>
                   <span className={p.amountWon < 0 ? "text-[var(--danger)]" : "font-medium"}>{won(p.amountWon)}</span>
                   <Badge>{PAY_IN_METHODS[p.method as keyof typeof PAY_IN_METHODS]}</Badge>

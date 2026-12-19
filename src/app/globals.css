@@ -1577,3 +1577,7 @@ section:has(> .fold-head [data-fold-state="closed"]) > .fold-head { margin-botto
     padding: 0 0.5rem;
   }
 }
+
+/* 차량번호 가운데 글자(_plate.tsx, 대표 2026-12-19 안 A): 80% 크기·양옆 조금 띄움. 종이(인쇄)에는 원래 모양 */
+.plate-mid { font-size: 0.8em; margin: 0 0.12em; }
+@media print { .plate-mid { font-size: inherit; margin: 0; } }

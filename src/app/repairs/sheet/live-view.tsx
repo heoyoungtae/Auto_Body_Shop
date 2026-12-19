@@ -1,4 +1,5 @@
 "use client";
+import { Plate } from "@/app/_plate";
 // 입고 차량 현황 실시간 화면(대표 2026-12-05 "메뉴 누르면 실시간 현황", "공간도 활용 못하고 정렬도 안 맞고, 깔끔하게 다시 디자인"):
 // 카드형은 가독성이 안 좋아 목록형(대표 2026-12-05). 차 한 대를 부위 수만큼 줄로 펼치고 차량·출고 약속·상태는 묶어
 // 부위·위치·지금 작업·남은 순서 칸이 모든 차에서 위아래로 맞는다. 차마다 바탕을 번갈아 칠해 경계를 보인다.
@@ -71,10 +72,10 @@ function CarRows({ r, today, mixed, odd }: { r: SheetRow; today: string; mixed: 
         <div className="flex items-baseline gap-1.5 whitespace-nowrap">
           {r.ro ? (
             <Link href={`/repairs/${r.ro}`} className="shrink-0 font-bold hover:text-[var(--accent)] hover:underline">
-              {r.plate}
+              <Plate v={r.plate} />
             </Link>
           ) : (
-            <b className="shrink-0">{r.plate}</b>
+            <b className="shrink-0"><Plate v={r.plate} /></b>
           )}
           {mixed &&
             r.tags.map((t) => (
@@ -169,10 +170,10 @@ function CarCard({ r, today, mixed, odd }: { r: SheetRow; today: string; mixed: 
       <div className="flex items-baseline gap-1.5">
         {r.ro ? (
           <Link href={`/repairs/${r.ro}`} className="shrink-0 text-[15px] font-bold hover:text-[var(--accent)] hover:underline">
-            {r.plate}
+            <Plate v={r.plate} />
           </Link>
         ) : (
-          <b className="shrink-0 text-[15px]">{r.plate}</b>
+          <b className="shrink-0 text-[15px]"><Plate v={r.plate} /></b>
         )}
         {mixed &&
           r.tags.map((t) => (
@@ -385,7 +386,7 @@ export function LiveView({ s, initialView, canMove = false, canEdit = false }: {
           <span className="font-semibold">입고 예정</span>
           {s.incoming.map((x, i) => (
             <span key={i}>
-              <span className="text-[var(--muted)]">{x.when}</span> {x.plate}
+              <span className="text-[var(--muted)]">{x.when}</span> <Plate v={x.plate} />
               <span className="text-[var(--muted)]">
                 {x.model ? ` ${x.model}` : ""}
                 {x.kind === "업체 주문" ? " (업체)" : ""}

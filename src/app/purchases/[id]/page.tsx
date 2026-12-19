@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { seoulDateTime } from "@/modules/platform/time";
 import Link from "@/app/_link";
 import { ntsWarning } from "@/modules/purchase/supplier-nts";
@@ -223,7 +224,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
               row(
                 "수리 건",
                 <Link href={`/repairs/${ro.id}`} className="text-[var(--accent)]">
-                  {ro.plateNo} {ro.model} · {ro.docNo} · {ro.customerName}
+                  <Plate v={ro.plateNo} /> {ro.model} · {ro.docNo} · {ro.customerName}
                 </Link>,
               )}
             {est && row("견적", `${est.docNo}(고객 승인 부품)`)}

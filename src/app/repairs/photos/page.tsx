@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 수리 업무 › 수리 사진 기록(대표 2026-12-09 "진행"): 수리 건 × 부위 한 줄, 단계별 사진 장수(0장 빨강), 줄을 누르면 공정 차례 사진 띠.
 // 제목 줄 ☰·▦ 로 목록 보기 / 사진 보기(진단·출고 검사 한 쌍 바둑판). 조회줄은 공용(상태 → 업체 종류 → 기간 세트 → 바로 고르기 → 찾기).
 import Link from "@/app/_link";
@@ -137,7 +138,7 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
                     <Link href={`${base}${lr.qs({ v: null, open: r.key })}#${r.key}`} className="font-mono text-xs text-[var(--accent)]">
                       {r.docNo}
                     </Link>{" "}
-                    {r.plate} <span className="text-xs text-[var(--muted)]">{r.model}</span>
+                    <Plate v={r.plate} /> <span className="text-xs text-[var(--muted)]">{r.model}</span>
                   </p>
                   <p className="flex flex-wrap items-center gap-1">
                     <b>{r.label}</b> {!p.realBefore && <Badge tone="warn">진단 사진 없음</Badge>}
@@ -189,7 +190,7 @@ export default async function PhotoRecordsPage({ searchParams }: { searchParams:
                           </Link>
                         )}
                       </td>
-                      <td className="pr-2 whitespace-nowrap">{rep ? <span className="text-[var(--muted)]">〃</span> : r.plate}</td>
+                      <td className="pr-2 whitespace-nowrap"><Plate v={rep ? <span className="text-[var(--muted)]">〃</span> : r.plate} /></td>
                       <td className="truncate pr-2 text-xs text-[var(--muted)] max-md:hidden" title={r.model ?? undefined}>{rep ? "" : r.model}</td>
                       <td className="truncate pr-2" title={r.label}>
                         <Link href={`${base}${lr.qs({ open: on ? null : r.key })}#${r.key}`} className="font-semibold whitespace-nowrap hover:underline" scroll={false}>

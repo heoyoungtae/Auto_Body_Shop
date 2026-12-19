@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { loadWorkBasis } from "@/modules/repair/work-basis-store";
 import { can } from "@/modules/auth/permissions";
 import { PrintLink } from "../../_print-link";
@@ -524,7 +525,7 @@ export default async function RepairDetail({
         <span className="text-[var(--muted)]">
           {r.customer.phone ?? "연락처 없음"}
         </span>{" "}
-        · <b>{v.plateNo}</b>{" "}
+        · <b><Plate v={v.plateNo} /></b>{" "}
         {[
           v.maker,
           modelText(v.model, v.generation),

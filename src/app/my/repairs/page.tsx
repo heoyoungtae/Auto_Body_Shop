@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 수리 이력: 우리 공업사에서 고친 기록(최근 것부터)
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
@@ -25,7 +26,7 @@ export default async function MyRepairsPage() {
                   {r.inWarranty ? <Badge tone="ok">보증 중</Badge> : r.status === "delivered" ? null : <Badge tone="accent">{r.statusLabel}</Badge>}
                 </p>
                 <p className="text-sm">
-                  {r.plateNo} <span className="text-[var(--muted)]">{r.car}</span>
+                  <Plate v={r.plateNo} /> <span className="text-[var(--muted)]">{r.car}</span>
                 </p>
                 <p className="text-xs text-[var(--muted)]">{[r.deliveredOn ? `${r.deliveredOn} 출고` : null, r.total != null ? `${r.total.toLocaleString("ko-KR")}원` : null].filter(Boolean).join(" · ") || r.statusLabel}</p>
               </Link>

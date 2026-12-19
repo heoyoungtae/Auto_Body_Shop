@@ -1,4 +1,5 @@
 "use client";
+import { Plate } from "@/app/_plate";
 // 작업장 결과보고서 창(대표 2026-12-10): 상품화 앱 결과보고서와 같은 모양.
 // 항목마다 부품대기·작업불가·작업완료(다시 누르면 미입력), 사진 줄(연속 찍기·동영상·올리기, 찍는 대로 올라감), 그 아래 특이사항 한 줄.
 // 저장 단추는 그냥 '저장'(다시 열어 이어서 넣고 또 저장). 결과를 골랐는데 사진·동영상이 없으면 노란 경고(상품화 완료가 막힘).
@@ -352,7 +353,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
             </button>
             <b className="shrink-0 text-base">{photo ? "수리 보고서" : "결과 보고서"}</b>
             <span className="min-w-0 truncate text-xs text-[var(--muted)]">
-              {plate}
+              <Plate v={plate} />
               {rep?.model ? ` ${shortModel(rep.model)}` : ""}
             </span>
             <span className="flex-1" />
@@ -372,7 +373,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
         {/* 머리(시안 3번·7번) */}
         <div className={phone ? "hidden" : "mb-3 flex items-center gap-3"}>
           <b className="text-[22px] font-extrabold">
-            {photo ? "수리 보고서" : "결과 보고서"} · {plate}
+            {photo ? "수리 보고서" : "결과 보고서"} · <Plate v={plate} />
             {rep?.model ? ` ${rep.model}` : ""}
           </b>
           {photo ? (
@@ -552,7 +553,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
         <div className="fixed inset-0 z-[97] grid place-items-center bg-black/60 p-4" onClick={(e) => (e.stopPropagation(), !sending && setDoneAsk(false))}>
           <div role="alertdialog" aria-label="상품화 완료" className="w-full max-w-md rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
             <b className="block text-lg">
-              {plate}
+              <Plate v={plate} />
               <br />
               상품화 완료
             </b>
@@ -607,7 +608,7 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
         <div className="fixed inset-0 z-[97] grid place-items-center bg-black/60 p-4" onClick={(e) => (e.stopPropagation(), !sending && setQcAsk(false))}>
           <div role="alertdialog" aria-label="최종 검사" className="w-full max-w-md rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-4" onClick={(e) => e.stopPropagation()}>
             <b className="block text-lg">
-              {plate}
+              <Plate v={plate} />
               <br />
               최종 검사
             </b>
@@ -1229,12 +1230,12 @@ function PlateDialog({ groups, busy, err, plate, locked, to, setTo, onDo, onClos
         <b className="block text-lg" style={{ color: "var(--warn)" }}>
           ⚠ 다른 차 사진 같습니다
         </b>
-        <p className="mt-1 text-sm text-[var(--muted)]">사진 속 번호판이 {plate}{josa(plate, "이")} 아니라 공장 안 다른 차 번호로 읽혔습니다.</p>
+        <p className="mt-1 text-sm text-[var(--muted)]">사진 속 번호판이 <Plate v={plate} />{josa(plate, "이")} 아니라 공장 안 다른 차 번호로 읽혔습니다.</p>
         {err && <p className="mt-2 text-sm text-[var(--danger)]">✕ {err}</p>}
         {groups.map((g) => (
           <section key={g.roId} className="mt-3 rounded-xl border border-[var(--line)] p-3">
             <p className="font-bold">
-              사진 {g.paths.length}장 → {g.plate}
+              사진 {g.paths.length}장 → <Plate v={g.plate} />
               {g.model ? ` ${g.model}` : ""}
               {g.why === "dup" ? " (같은 사진이 그 차에도 있음)" : ""}
             </p>
@@ -1258,7 +1259,7 @@ function PlateDialog({ groups, busy, err, plate, locked, to, setTo, onDo, onClos
               {!g.sp && !locked && (
                 <>
                   <button type="button" disabled={busy || !g.targetItems.length} onClick={() => onDo(g, "move")} title={g.targetItems.length ? undefined : "그 차 결과보고서를 고칠 수 없습니다(출고·상품화 완료)"} className="min-h-12 rounded-xl text-sm font-bold text-white disabled:opacity-50" style={{ background: "var(--accent)" }}>
-                    {g.plate}{josa(g.plate, "으로")} 옮기기
+                    <Plate v={g.plate} />{josa(g.plate, "으로")} 옮기기
                   </button>
                   <button type="button" disabled={busy} data-confirm={`사진 ${g.paths.length}장을 이 결과보고서에서 뺄까요?\n상품화 앱에 이미 갔으면 그쪽에서도 빠집니다. 되돌릴 수 없습니다.`} onClick={() => onDo(g, "drop")} className="min-h-12 rounded-xl border border-[var(--danger)] text-sm font-bold text-[var(--danger)] disabled:opacity-50">
                     빼기

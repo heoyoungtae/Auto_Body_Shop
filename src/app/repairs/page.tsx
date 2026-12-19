@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { can } from "@/modules/auth/permissions";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
@@ -101,7 +102,7 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
                         <Link href={`/consults/${c.id}`} className="font-medium text-[var(--accent)] hover:underline">
                           {c.customerName}
                         </Link>{" "}
-                        {c.plateNo ?? <Badge tone="warn">차량 없음</Badge>} <span className="text-[var(--muted)]">{c.model}</span>
+                        <Plate v={c.plateNo ?? <Badge tone="warn">차량 없음</Badge>} /> <span className="text-[var(--muted)]">{c.model}</span>
                         <br />
                         <span className="text-xs text-[var(--muted)]">
                           {c.docNo} · {p && `${dayLabel(p.date, today)} ${p.time}`} · {INSURANCE_LABEL[c.insurance]}
@@ -151,7 +152,7 @@ export default async function RepairsPage({ searchParams }: { searchParams: Prom
                           </Link>
                         </td>
                         <td className="ro-car py-2 pr-3">
-                          {r.customerName} · {r.plateNo} <span className="text-[var(--muted)]">{r.model}</span>
+                          {r.customerName} · <Plate v={r.plateNo} /> <span className="text-[var(--muted)]">{r.model}</span>
                         </td>
                         <td className="ro-st py-2 pr-3">
                           {r.noRepair ? <Badge tone="neutral">수리 없이 출고</Badge> : currentOut(r.partsOut) ? <Badge tone="warn">부품대기 출고</Badge> : <Badge tone={r.status === "intake" ? "warn" : r.status === "checked" ? "accent" : "neutral"}>{RO_STATUS_LABEL[r.status]}</Badge>}

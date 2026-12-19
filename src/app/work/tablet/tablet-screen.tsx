@@ -1,4 +1,5 @@
 "use client";
+import { Plate } from "@/app/_plate";
 // 공정 칸 진행 색 = 설정 › 견적 기준 › 수리 방법 › 그림 색·모양(차 그림 진행 색과 같은 값, 대표 2026-12-15)
 import { lookNow } from "@/modules/repair/method-reg";
 // 작업장 태블릿 화면 — 제안서 시안(/mnt/project-files/worker-tablet 2·6·9번, 대표 2026-12-10 "시안대로 화면을 만들라") 그대로.
@@ -591,7 +592,7 @@ export function TabletScreen(p: {
               {/* 차 정보: 차량번호(누르면 견적 항목)·차종·출고 */}
               <div className="w-[150px] flex-none self-center">
                 <button type="button" onClick={() => setEst(car)} className="block text-left text-[21px] font-bold" title="견적 항목 보기(금액 없음)">
-                  {car.plate}
+                  <Plate v={car.plate} />
                 </button>
                 <div className="text-[13px] text-[var(--muted)]">{car.model}</div>
                 <div className={`text-[13px] ${car.late ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}>출고 {dueText(car.due)}</div>
@@ -623,7 +624,7 @@ export function TabletScreen(p: {
         <Sheet onClose={() => setPick(null)}>
           <b className="text-[19px]">어디서 하나요?</b>
           <div className="mb-3 mt-1 text-[13px] text-[var(--muted)]">
-            {pick.car.plate} · {pick.part} · {p.tasks.find((t) => t.key === pick.cell.process)?.label} 시작
+            <Plate v={pick.car.plate} /> · {pick.part} · {p.tasks.find((t) => t.key === pick.cell.process)?.label} 시작
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {[...p.places]
@@ -789,7 +790,7 @@ export function TabletScreen(p: {
       {pick && !p.phone && (
         <Dialog title="어디서 하나요?" onClose={() => setPick(null)} width="max-w-[880px]">
           <p className="-mt-2 mb-3.5 text-[var(--muted)]">
-            {pick.car.plate} · {pick.part} · {p.tasks.find((t) => t.key === pick.cell.process)?.label} 시작 · {me?.name}
+            <Plate v={pick.car.plate} /> · {pick.part} · {p.tasks.find((t) => t.key === pick.cell.process)?.label} 시작 · {me?.name}
           </p>
           <div className="grid grid-cols-3 gap-2.5">
             {[...p.places]
@@ -1402,7 +1403,7 @@ function PhoneBody(p: {
               {/* 차량번호 줄 따라오기(대표 2026-12-12): 그 차 파츠 줄이 다 지나갈 때까지 맨 위에 붙어 있다가, 다음 차가 오면 같이 밀려 올라감(sticky, 카드 안에서만) */}
               <div className="sticky -top-1.5 z-[5] -mx-2 -mt-2 mb-0.5 flex items-center gap-1.5 whitespace-nowrap rounded-t-xl border-b border-transparent bg-[var(--surface)] px-2 pb-1.5 pt-2">
                 <button type="button" onClick={() => p.onEst(car)} className="shrink-0 text-[17px] font-bold" title="견적 항목 보기(금액 없음)">
-                  {car.plate}
+                  <Plate v={car.plate} />
                 </button>
                 {car.model && (
                   <span className="min-w-0 truncate text-xs" title={car.model}>
@@ -1613,7 +1614,7 @@ function PcBoard(p: {
               <td className="sticky left-0 z-10 border-t border-[var(--line-strong)] bg-[var(--surface)] py-1.5 pr-2 group-data-[odd='1']:bg-[var(--surface-2)]">
                 {/* 차량번호 = 그 차 공정 관리(차 그림·공정 진행·특이 사항, 대표 2026-12-15) */}
                 <a href={`/work/${c.id}`} title="이 차 공정 관리(차 그림·공정 진행·특이 사항)" className="block text-[17px] font-bold leading-tight text-[var(--accent)] hover:underline">
-                  {c.plate}
+                  <Plate v={c.plate} />
                 </a>
                 {c.model && <p className="truncate text-xs text-[var(--muted)]" title={c.model}>{c.model}</p>}
                 <p className={`text-xs ${c.late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}>
@@ -1710,7 +1711,7 @@ function PcPhone(p: Parameters<typeof PcBoard>[0] & { due: (d: string | null) =>
               <div className="min-w-0 flex-1">
                 <p className="flex items-baseline gap-1.5 whitespace-nowrap">
                   <a href={`/work/${c.id}`} className="shrink-0 text-[17px] font-bold text-[var(--accent)]">
-                    {c.plate}
+                    <Plate v={c.plate} />
                   </a>
                   {c.model && <span className="min-w-0 truncate text-xs text-[var(--muted)]">{shortModel(c.model)}</span>}
                 </p>

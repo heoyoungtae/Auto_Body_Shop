@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { claimTodos } from "@/modules/repair/claims";
@@ -68,7 +69,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
                           <span className="block text-xs text-[var(--muted)]">{RO_STATUS_LABEL[r.ro.status]}</span>
                         </td>
                         <td className="py-1.5 pr-2">
-                          {r.customerName} · {r.plateNo}
+                          {r.customerName} · <Plate v={r.plateNo} />
                         </td>
                         <td className="py-1.5 pr-2">
                           {c?.insurer ?? r.ro.insurer ?? "—"} {c?.claimNo ?? r.ro.claimNo ?? ""}
