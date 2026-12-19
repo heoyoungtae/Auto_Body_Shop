@@ -332,7 +332,7 @@ export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof
     await mustBeforePass(db, t.woId);
     // 테크베이 차는 관제에 '완료 취소'를 먼저 보내고 받아들였을 때만 우리 앱도(대표 2026-12-14 길게 누르기 고침). 관제가 거절하면 그 까닭을 보여 준다
     await rscTap(db, await loadTablet(db), t.woId, c, "reopen", t.worker.id, null, f, now);
-    await db.update(workStep).set({ startedAt: null, startedBy: null, assignee: null, endedAt: null, endedBy: null, actualMinutes: null, checks: [] }).where(eq(workStep.id, c.id));
+    await db.update(workStep).set({ startedAt: null, startedBy: null, assignee: null, endedAt: null, endedBy: null, actualMinutes: null, actualSeconds: null, checks: [] }).where(eq(workStep.id, c.id));
     const undone = await unmarkArrived(db, c.lineIds);
     const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, t.woId));
     await reopenWorkOrder(db, t.woId, now);

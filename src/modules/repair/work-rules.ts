@@ -177,13 +177,27 @@ export function workMinutes(a: Date, b: Date, h: Hours, isOpen: (iso: string) =>
 }
 
 /** 작업자의 그날 근무: from~to=출근~퇴근(분, 서울 자정부터, 자정 넘기면 1440 넘음), to=null 은 퇴근 안 찍음, brk=근로계약서 휴게(undefined 면 설정 값) */
+/**
+ * 칸 작업 시간(분, 초 단위까지 소수, 대표 2026-12-20 "반올림이 아니라 초단위까지 계산하라"). 초 값이 저장된 분과 맞을 때만 쓰고,
+ * 다른 곳에서 분만 바뀐 칸(관제 값 등)은 저장된 분을 그대로 쓴다
+ */
+export function exactMinutes(s: { actualMinutes: number | null; actualSeconds?: number | null }): number | null {
+  if (s.actualMinutes == null) return null;
+  return s.actualSeconds != null && Math.round(s.actualSeconds / 60) === s.actualMinutes ? s.actualSeconds / 60 : s.actualMinutes;
+}
+
 export type WorkerDay = { from: number; to: number | null; brk?: { from: number; to: number } | null };
 
 /** 작업자 출퇴근 안 분(되돌림 없음): 그 사람이 일한 때와 겹치지 않으면 0. 칸 여러 개가 겹칠 때 구간마다 재는 데 쓴다 */
 export function attendanceRaw(a: Date, b: Date, h: Hours, dayOf: (iso: string) => WorkerDay | undefined, isOpen: (iso: string) => boolean = () => true): number {
+  return Math.round(attendanceMs(a, b, h, dayOf, isOpen) / 60_000);
+}
+
+/** attendanceRaw 를 반올림 없이 밀리초로(초 단위 계산, 대표 2026-12-20) */
+export function attendanceMs(a: Date, b: Date, h: Hours, dayOf: (iso: string) => WorkerDay | undefined, isOpen: (iso: string) => boolean = () => true): number {
   const s = hm(h.start);
   const e = hm(h.end);
-  if (!h.on || s == null || e == null || e <= s || b.getTime() <= a.getTime()) return minutesBetween(a, b);
+  if (!h.on || s == null || e == null || e <= s || b.getTime() <= a.getTime()) return Math.max(0, b.getTime() - a.getTime());
   const KST = 9 * 60 * 60_000;
   const first = Math.floor((a.getTime() + KST) / 86_400_000);
   const last = Math.floor((b.getTime() + KST) / 86_400_000);
@@ -201,7 +215,7 @@ export function attendanceRaw(a: Date, b: Date, h: Hours, dayOf: (iso: string) =
     // 휴게: 점심은 근로계약서 값이 있으면 그것, 오전·오후·저녁은 설정. 저녁은 업무 끝 뒤까지 일한 날만 겹친다
     for (const br of breaksOf(h, w && w.brk !== undefined ? w.brk : undefined)) ms -= ov(base + Math.max(br.from, win.from) * 60_000, base + Math.min(br.to, win.to) * 60_000);
   }
-  return Math.max(0, Math.round(ms / 60_000));
+  return Math.max(0, ms);
 }
 
 /**

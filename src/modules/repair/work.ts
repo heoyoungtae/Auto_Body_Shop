@@ -2331,7 +2331,7 @@ export async function reopenCells(
   await mustBeforePass(db, w.id);
   await db
     .update(workStep)
-    .set({ endedAt: null, endedBy: null, actualMinutes: null, checks: [], rscAuto: false })
+    .set({ endedAt: null, endedBy: null, actualMinutes: null, actualSeconds: null, checks: [], rscAuto: false })
     .where(inArray(workStep.id, done.map((c) => c.id)));
   await reopenWorkOrder(db, w.id, now);
   await writeAudit(db, {

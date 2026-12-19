@@ -30,3 +30,13 @@ describe("공정 칸 시간 = 작업 시간(대표 2026-12-17)", () => {
     expect(m.get("p2")).toBe(360);
   });
 });
+
+describe("초 단위 작업 시간(대표 2026-12-20)", () => {
+  it("초 값이 저장된 분과 맞으면 초 단위, 아니면 분 그대로", async () => {
+    const { exactMinutes } = await import("@/modules/repair/work-rules");
+    expect(exactMinutes({ actualMinutes: 16, actualSeconds: 950 })).toBeCloseTo(950 / 60, 6); // 15분 50초
+    expect(exactMinutes({ actualMinutes: 30, actualSeconds: 950 })).toBe(30); // 다른 곳에서 분만 바뀐 칸
+    expect(exactMinutes({ actualMinutes: 12, actualSeconds: null })).toBe(12);
+    expect(exactMinutes({ actualMinutes: null, actualSeconds: 950 })).toBeNull();
+  });
+});

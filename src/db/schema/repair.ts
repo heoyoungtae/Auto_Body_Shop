@@ -317,6 +317,8 @@ export const workStep = pgTable(
     endedAt: timestamp("ended_at", { withTimezone: true }),
     endedBy: uuid("ended_by").references(() => appUser.id),
     actualMinutes: integer("actual_minutes"),
+    /** 작업 시간 초 단위(대표 2026-12-20 "반올림이 아니라 초단위까지 계산하라"). 분석·합계는 이 값, actualMinutes 는 화면용 반올림 분 */
+    actualSeconds: integer("actual_seconds"),
     checks: jsonb("checks").$type<string[]>().notNull().default([]),
     photos: jsonb("photos").$type<string[]>().notNull().default([]),
     detail: jsonb("detail").$type<Record<string, string>>().notNull().default({}),

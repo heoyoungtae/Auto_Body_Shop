@@ -15,23 +15,23 @@ import { loadShopCalendar } from "@/modules/platform/calendar";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { workerDays } from "@/modules/staff/punch";
 import { loadPartsTask } from "./parts-task-store";
-import { attendanceRaw, ownMinutes } from "./work-rules";
+import { attendanceMs } from "./work-rules";
 
 export const RECALC_KEY = "work.minutes_recalc";
 /** 처음 한 번 돌 때의 표시. 재는 방법이 바뀌어 지난 칸을 다시 재야 하면 올린다 */
-export const RECALC_VER = "v6"; // v6: 최송필·허준수 계약 시작 09:00(대표 2026-12-20), v3: 영업일은 업무 시작 시각부터(대표 2026-12-18), v4: 휴일 출근도 영업일처럼(대표 2026-12-19), v5: 겹친 칸 나누지 않음(대표 2026-12-19)
+export const RECALC_VER = "v7"; // v7: 초 단위(actual_seconds, 대표 2026-12-20 "반올림이 아니라 초단위까지"), v6: 최송필·허준수 계약 시작 09:00(대표 2026-12-20), v3: 영업일은 업무 시작 시각부터(대표 2026-12-18), v4: 휴일 출근도 영업일처럼(대표 2026-12-19), v5: 겹친 칸 나누지 않음(대표 2026-12-19)
 
-type Row = { id: string; process: string; startedAt: Date | null; endedAt: Date | null; startedBy: string | null; assignee: string | null; stdMinutes: number; actualMinutes: number | null; stat: string | null; rscAuto: boolean; estimated: boolean };
+type Row = { id: string; process: string; startedAt: Date | null; endedAt: Date | null; startedBy: string | null; assignee: string | null; stdMinutes: number; actualMinutes: number | null; actualSeconds: number | null; stat: string | null; rscAuto: boolean; estimated: boolean };
 export type RecalcState = { ver?: string; at?: string; n?: number; backup?: Record<string, number | null>; revertedAt?: string | null };
 
-const cols = { id: workStep.id, process: workStep.process, startedAt: workStep.startedAt, endedAt: workStep.endedAt, startedBy: workStep.startedBy, assignee: workStep.assignee, stdMinutes: workStep.stdMinutes, actualMinutes: workStep.actualMinutes, stat: workStep.stat, rscAuto: workStep.rscAuto, estimated: workStep.estimated };
+const cols = { id: workStep.id, process: workStep.process, startedAt: workStep.startedAt, endedAt: workStep.endedAt, startedBy: workStep.startedBy, assignee: workStep.assignee, stdMinutes: workStep.stdMinutes, actualMinutes: workStep.actualMinutes, actualSeconds: workStep.actualSeconds, stat: workStep.stat, rscAuto: workStep.rscAuto, estimated: workStep.estimated };
 
 /** 작업자 시간으로 재는 칸: 부품(발주~입고)·진행만·관제만·관제 저절로 완료(작업자 미상)·소급 추정 칸은 빼고, 시작한 사람이 있는 칸 */
 export const measured = (r: Row) => !!r.startedAt && r.process !== "parts" && r.stat !== "follow" && r.stat !== "rsc_only" && !r.rscAuto && !r.estimated && !!(r.startedBy ?? r.assignee);
 const workerOf = (r: Row) => (r.startedBy ?? r.assignee)!;
 
 /**
- * 한 작업자의 칸(rows)에서 끝난 칸(targets)의 작업 분을 다시 잰다. 칸 id → 분
+ * 한 작업자의 칸(rows)에서 끝난 칸(targets)의 작업 시간을 다시 잰다. 칸 id → 초(반올림 없이 초 단위)
  */
 async function measureWorker(db: Db, who: string, rows: Row[], targets: string[], ctx: Ctx, now: Date) {
   if (!targets.length) return new Map<string, number>();
@@ -41,14 +41,17 @@ async function measureWorker(db: Db, who: string, rows: Row[], targets: string[]
   const dayOf = (iso: string) => days.get(iso);
   const set = new Set(targets);
   // 출퇴근 기록이 없는 날은 0(설정 업무 시간으로 채우지 않음, 대표 2026-12-18 "출퇴근 기록이 없는 날도 작업시간에서 빼야지")
-  return ownMinutes(
-    rows.filter((r) => set.has(r.id)).map((r) => ({ id: r.id, start: r.startedAt!, end: r.endedAt })),
-    now,
-    (a, b) => attendanceRaw(a, b, ctx.hours, dayOf, NO_RECORD_DAY),
+  return new Map(
+    rows
+      .filter((r) => set.has(r.id))
+      .map((r) => {
+        const e = r.endedAt ?? now;
+        return [r.id, e > r.startedAt! ? Math.round(attendanceMs(r.startedAt!, e, ctx.hours, dayOf, NO_RECORD_DAY) / 1000) : 0] as const;
+      }),
   );
 }
 
-/** attendanceRaw 의 '기록 없는 영업일 = 설정 업무 시간'을 쓰지 않는다 */
+/** attendanceMs 의 '기록 없는 영업일 = 설정 업무 시간'을 쓰지 않는다 */
 const NO_RECORD_DAY = () => false;
 
 type Ctx = Awaited<ReturnType<typeof loadCtx>>;
@@ -68,10 +71,12 @@ async function recalcRows(db: Db, rows: Row[], want: ((r: Row) => boolean) | nul
     const targets = mine.filter((r) => r.endedAt && (!want || want(r))).map((r) => r.id);
     const got = await measureWorker(db, who, mine, targets, ctx, now);
     for (const r of mine) {
-      const v = got.get(r.id);
-      if (v == null || v === r.actualMinutes) continue;
-      before[r.id] = r.actualMinutes;
-      await db.update(workStep).set({ actualMinutes: v }).where(eq(workStep.id, r.id));
+      const sec = got.get(r.id);
+      if (sec == null) continue;
+      const v = Math.round(sec / 60);
+      if (v === r.actualMinutes && sec === r.actualSeconds) continue;
+      if (v !== r.actualMinutes) before[r.id] = r.actualMinutes;
+      await db.update(workStep).set({ actualMinutes: v, actualSeconds: sec }).where(eq(workStep.id, r.id));
     }
   }
   return before;
@@ -103,7 +108,7 @@ export async function recalcAll(db: Db, actor: { id: string; roles: Role[] } | n
   const backup = { ...before, ...(old.revertedAt ? {} : (old.backup ?? {})) };
   const n = Object.keys(before).length;
   await saveState(db, { ver: RECALC_VER, at: now.toISOString(), n, backup, revertedAt: null }, now);
-  await writeAudit(db, { actorId, action: "work.minutes_recalc", entityType: "work_order", entityId: null, before: { cells: n }, after: { ver: RECALC_VER, rule: "칸마다 출퇴근 안·휴게 뺌(겹쳐도 안 나눔)" } });
+  await writeAudit(db, { actorId, action: "work.minutes_recalc", entityType: "work_order", entityId: null, before: { cells: n }, after: { ver: RECALC_VER, rule: "칸마다 출퇴근 안·휴게 뺌(겹쳐도 안 나눔), 초 단위" } });
   return n;
 }
 
@@ -124,7 +129,7 @@ export async function revertRecalc(db: Db, actor: { id: string; roles: Role[] },
   const s = await recalcState(db);
   const backup = s.backup ?? {};
   const ids = Object.keys(backup);
-  for (const id of ids) await db.update(workStep).set({ actualMinutes: backup[id] }).where(eq(workStep.id, id));
+  for (const id of ids) await db.update(workStep).set({ actualMinutes: backup[id], actualSeconds: backup[id] == null ? null : backup[id]! * 60 }).where(eq(workStep.id, id));
   await saveState(db, { ...s, backup: {}, revertedAt: now.toISOString() }, now);
   await writeAudit(db, { actorId, action: "work.minutes_recalc_revert", entityType: "work_order", entityId: null, before: { cells: ids.length }, after: {} });
   return ids.length;
