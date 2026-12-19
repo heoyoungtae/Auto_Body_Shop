@@ -43,7 +43,7 @@ import { reportSummaries } from "@/modules/repair/work-report";
 export default async function PartsBoardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ f?: string; past?: string; error?: string; notice?: string }>;
+  searchParams: Promise<{ f?: string; past?: string; out?: string; error?: string; notice?: string }>;
 }) {
   const q = await searchParams;
   const user = await requireUser();
@@ -62,7 +62,9 @@ export default async function PartsBoardPage({
   const myLevels = levels.get(user.id) ?? {};
   // 지난 차량 공정 찾기(대표 2026-12-13 "작업 공정 메뉴에서만"): 끝난 작업 지시서에서 찾아 보기만
   const pastQ = (q.past ?? "").trim().slice(0, 60);
-  const past = pastQ ? await pastBoard(db, pastQ, now, user.viewBranchId) : null;
+  // 출고일 거르기(대표 2026-12-20): 날짜만 넣어도 그날 출고한 차를 모두 보여 준다
+  const pastOut = /^\d{4}-\d{2}-\d{2}$/.test(q.out ?? "") ? q.out! : "";
+  const past = pastQ || pastOut ? await pastBoard(db, pastQ, now, user.viewBranchId, { out: pastOut || undefined }) : null;
   const pastTasks = past ? [...PART_TASKS, ...CAR_TASKS].filter((t) => past.cars.some((c) => c.cells.some((x) => x.process === t))) : [];
   // 관제를 두 번 넘게 못 읽으면 알림 줄(옛 작업·공정 화면에서 옮김). 공장장은 여기서 '관제에서 지금 읽기'
   const rscDown = await rscFollowBanner(db);
@@ -152,7 +154,7 @@ export default async function PartsBoardPage({
         actions={
           <>
             {/* 지난 차량 찾기: 위 찾기 칸은 지금 보드만 거르고, 이 칸은 끝난 차를 서버에서 찾는다 */}
-            <form action="/work" className="inline-flex items-center gap-1.5" title="합격한 차(출고 대기·출고)의 공정을 찾아 봅니다(보기만). 차량번호·차종·전화번호(전체 또는 끝 4자리), 작업자·파츠도 됩니다. 띄어 쓰면 낱말마다 모두 맞는 차">
+            <form action="/work" className="inline-flex items-center gap-1.5" title="합격한 차(출고 대기·출고)의 공정을 찾아 봅니다(보기만). 차량번호·차종·전화번호(전체 또는 끝 4자리), 작업자·파츠도 됩니다. 띄어 쓰면 낱말마다 모두 맞는 차. 출고일을 고르면 그날 출고한 차만(날짜만 골라도 찾음)">
               {mineOnly && <input type="hidden" name="f" value="mine" />}
               {/* 이름표 '공정 이력'(대표 2026-12-13 "지난 차량이라 하지 말고 공정 이력") + 칸 + 돋보기 단추(대표 2026-12-13) */}
               <label htmlFor="past-find" className="text-sm font-semibold text-[var(--muted)]">공정 이력</label>
@@ -165,6 +167,14 @@ export default async function PartsBoardPage({
                   placeholder="차량번호·차종·전화번호"
                   aria-label="공정 이력 찾기: 차량번호·차종·전화번호"
                   className="h-full w-44 rounded-l-md bg-transparent px-2 text-sm outline-none"
+                />
+                <input
+                  type="date"
+                  name="out"
+                  defaultValue={pastOut}
+                  aria-label="공정 이력 출고일"
+                  title="출고일: 그날 출고한 차만"
+                  className="h-full border-l border-[var(--line)] bg-transparent px-2 text-sm outline-none"
                 />
                 <button type="submit" className="grid h-full w-9 place-items-center rounded-r-md border-l border-[var(--line)] text-[var(--muted)] hover:text-[var(--accent)]" aria-label="공정 이력 찾기">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
@@ -277,7 +287,9 @@ export default async function PartsBoardPage({
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <b className="text-[15px]">공정 이력</b>
             <span className="text-sm text-[var(--muted)]">
-              &lsquo;{pastQ}&rsquo; {past.cars.length}대{past.more ? `(최근 끝난 ${past.cars.length}대만, 더 좁혀 찾으세요)` : ""} · 보기만
+              {pastQ && <>&lsquo;{pastQ}&rsquo; </>}
+              {pastOut && <>출고 {pastOut} </>}
+              {past.cars.length}대{past.more ? `(최근 끝난 ${past.cars.length}대만, 더 좁혀 찾으세요)` : ""} · 보기만
             </span>
             <div className="flex-1" />
             <Link href={back} className="text-sm text-[var(--muted)] hover:text-[var(--accent)]" aria-label="공정 이력 닫기">
@@ -298,7 +310,7 @@ export default async function PartsBoardPage({
               reports={await reportSummaries(db, [...new Set(past.cars.map((c) => c.roId))])}
             />
           ) : (
-            <Empty>끝난 차 가운데 맞는 차가 없습니다.</Empty>
+            <Empty>{pastOut ? "그날 출고한 차 가운데 맞는 차가 없습니다." : "끝난 차 가운데 맞는 차가 없습니다."}</Empty>
           )}
         </Card>
       )}
