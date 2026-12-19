@@ -103,6 +103,7 @@ export function normPartsTask(raw: unknown): PartsTaskCfg {
     claimAlertHours: num(d.claimAlertHours, DEFAULT_PARTS_TASK.claimAlertHours, 0, 72),
     hours: normHours(d.hours),
     allDetach: d.allDetach !== false,
+    exPaintOnly: d.exPaintOnly !== false,
     ownParts: d.ownParts !== false,
     notBumper: Array.isArray(d.notBumper) ? [...new Set((d.notBumper as unknown[]).map((w) => String(w).replace(/\s+/g, "").slice(0, 20)).filter(Boolean))].slice(0, 30) : [...DEFAULT_PARTS_TASK.notBumper],
     detachKinds: Array.isArray(d.detachKinds) ? DETACH_KIND_CHOICES.filter((k) => (d.detachKinds as unknown[]).includes(k)) : [...DEFAULT_PARTS_TASK.detachKinds],
@@ -132,7 +133,7 @@ const mustEdit = (a: Actor) => {
 };
 
 /** 대표가 고친 짝·기준 저장. 빈 값 = 학습(또는 이름 규칙)으로 */
-export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; allDetach?: boolean; ownParts?: boolean; notBumper?: string[]; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean; useLearned?: boolean; cellCheck?: CellCheckCfg }, now = new Date()) {
+export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record<string, string>; tasks: Record<string, string[]>; minSamples: number; taskShare: number; claimAlertHours: number; hours?: WorkHours; allDetach?: boolean; exPaintOnly?: boolean; ownParts?: boolean; notBumper?: string[]; stats?: CellStatCfg; detachKinds?: LineKind[]; jam?: JamCfg; small?: Record<string, string[]>; ahead?: AheadCfg; appOnly?: boolean; rscOnlyMark?: boolean; panelBody?: boolean; useLearned?: boolean; cellCheck?: CellCheckCfg }, now = new Date()) {
   mustEdit(actor);
   const cur = await loadPartsTask(db);
   const parts = Object.fromEntries(Object.entries(input.parts).filter(([, v]) => v && (RSC_PARTS as readonly string[]).includes(v)));
@@ -154,10 +155,10 @@ export async function savePartsTask(db: Db, actor: Actor, input: { parts: Record
       if (where === "after" && a < hours.end) throw new UserError(`저녁은 업무 끝(${hours.end}) 뒤여야 합니다(연장근로 때만 뺌)`);
     }
   }
-  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, allDetach: input.allDetach ?? cur.allDetach, ownParts: input.ownParts ?? cur.ownParts, notBumper: input.notBumper ?? cur.notBumper, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned, cellCheck: input.cellCheck ?? cur.cellCheck });
+  const next = normPartsTask({ ...cur, parts, tasks, minSamples: input.minSamples, taskShare: input.taskShare, claimAlertHours: input.claimAlertHours, hours, allDetach: input.allDetach ?? cur.allDetach, exPaintOnly: input.exPaintOnly ?? cur.exPaintOnly, ownParts: input.ownParts ?? cur.ownParts, notBumper: input.notBumper ?? cur.notBumper, stats: input.stats ?? cur.stats, detachKinds: input.detachKinds ?? cur.detachKinds, jam: input.jam ?? cur.jam, small: input.small ?? cur.small, ahead: input.ahead ?? cur.ahead, appOnly: input.appOnly ?? cur.appOnly, rscOnlyMark: input.rscOnlyMark ?? cur.rscOnlyMark, panelBody: input.panelBody ?? cur.panelBody, useLearned: input.useLearned ?? cur.useLearned, cellCheck: input.cellCheck ?? cur.cellCheck });
   await put(db, next, actor.id, now);
-  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, allDetach: cur.allDetach, ownParts: cur.ownParts, notBumper: cur.notBumper, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned, cellCheck: cur.cellCheck }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, allDetach: next.allDetach, ownParts: next.ownParts, notBumper: next.notBumper, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned, cellCheck: next.cellCheck } });
-  const rulesOf = (c: PartsTaskCfg) => JSON.stringify([c.parts, c.tasks, c.panelBody, c.useLearned, c.small, c.allDetach, c.ownParts, c.notBumper, c.useLearned ? c.learned : null, c.minSamples]);
+  await writeAudit(db, { actorId: actor.id, action: "work.parts_task", entityType: "app_config", entityId: KEY, before: { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: cur.hours, allDetach: cur.allDetach, exPaintOnly: cur.exPaintOnly, ownParts: cur.ownParts, notBumper: cur.notBumper, stats: cur.stats, detachKinds: cur.detachKinds, jam: cur.jam, small: cur.small, ahead: cur.ahead, appOnly: cur.appOnly, rscOnlyMark: cur.rscOnlyMark, panelBody: cur.panelBody, useLearned: cur.useLearned, cellCheck: cur.cellCheck }, after: { parts: next.parts, tasks: next.tasks, minSamples: next.minSamples, taskShare: next.taskShare, claimAlertHours: next.claimAlertHours, hours: next.hours, allDetach: next.allDetach, exPaintOnly: next.exPaintOnly, ownParts: next.ownParts, notBumper: next.notBumper, stats: next.stats, detachKinds: next.detachKinds, jam: next.jam, small: next.small, ahead: next.ahead, appOnly: next.appOnly, rscOnlyMark: next.rscOnlyMark, panelBody: next.panelBody, useLearned: next.useLearned, cellCheck: next.cellCheck } });
+  const rulesOf = (c: PartsTaskCfg) => JSON.stringify([c.parts, c.tasks, c.panelBody, c.useLearned, c.small, c.allDetach, c.exPaintOnly, c.ownParts, c.notBumper, c.useLearned ? c.learned : null, c.minSamples]);
   // 통계·평가 구분·칸 규칙을 바꾸면 지난 칸에도 바로 반영(보고서가 같은 기준으로 다시 셈)
   if (JSON.stringify(cur.stats) !== JSON.stringify(next.stats) || rulesOf(cur) !== rulesOf(next))
     for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) await refreshCellStats(db, w.id, next);
@@ -594,7 +595,7 @@ export async function saveWorkHours(db: Db, actor: Actor, h: Pick<WorkHours, "st
  * 일회성(대표 2026-12-19 공정 칸 새 규칙): 새 버전 뒤 한 번 모든 작업 지시서의 관제만·공통 구분을 새 규칙으로 다시 매기고,
  * 진행 중인 테크베이 차의 시작 전 칸을 맞춘다(시작·끝난 칸은 그대로). 미니PC 반영 확인 뒤 이 함수와 부르는 곳을 지운다.
  */
-const CELL_RULES_VER = "2026-12-19";
+const CELL_RULES_VER = "2026-12-19b";
 export async function cellRulesTick(db: Db, now = new Date()) {
   const key = "work.cell_rules_ver";
   const [r] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, key));

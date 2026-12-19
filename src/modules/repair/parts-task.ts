@@ -133,6 +133,8 @@ export type PartsTaskCfg = {
   allDetach: boolean;
   /** 떼는·교환 줄(탈부착·부품)이 갈 관제 파츠가 없으면 우리 파츠로 나눈다(대표 2026-12-19 "트렁크도 우리 파츠로", 앱에만 칸) */
   ownParts: boolean;
+  /** 교환한 그 부품만 칠하는 도장 줄은 샌딩 없이 도장만(대표 2026-12-19). 한 파츠에 교환 안 한 부품 줄이 섞이면 줄마다 칸을 합쳐 샌딩도 켬 */
+  exPaintOnly?: boolean;
   /** 우리 파츠 이름: 범퍼 낱말이 있어도 범퍼로 보지 않는 작은 부품 낱말(그런 줄은 기타 부품) */
   notBumper: string[];
   /** 통계·평가 구분(대표 2026-12-07): common=차체 샌딩·조색/도장은 공통(판당 시간), rscOnly=우리 규칙으로는 생기지 않는 관제 칸은 관제만 */
@@ -258,8 +260,8 @@ export type CellCheckCfg = {
 };
 export const CELL_CHECK_EVERY = [10, 15, 20, 30, 60, 120] as const;
 export const DEFAULT_CELL_CHECK: CellCheckCfg = { band: true, notify: ["plant_manager"], everyMin: 10, missing: true, extra: true, startedExtra: true };
-export const DEFAULT_NOT_BUMPER = ["브라켓", "브래킷", "마크", "엠블럼", "엠블렘"];
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, allDetach: true, ownParts: true, notBumper: DEFAULT_NOT_BUMPER, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, cellCheck: DEFAULT_CELL_CHECK };
+export const DEFAULT_NOT_BUMPER = ["브라켓", "브래킷", "마크", "엠블럼", "엠블렘", "범퍼립", "프론트립"];
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, allDetach: true, exPaintOnly: true, ownParts: true, notBumper: DEFAULT_NOT_BUMPER, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, cellCheck: DEFAULT_CELL_CHECK };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 /** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */
@@ -327,6 +329,9 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
     return g;
   };
   const detachLike = (k: LineKind) => k === "detach" || k === "part";
+  // 부품 통째 교환 줄(작은 부품·'범퍼로 보지 않는 낱말' 아님): 그 부품을 칠하는 도장 줄은 샌딩 없이 도장만(대표 2026-12-19)
+  const wholeEx = (l: CellLine) => workKind(l) === "part" && !l.key.includes(":") && !(cfg.notBumper ?? DEFAULT_NOT_BUMPER).some((w) => w && l.name.replace(/\s+/g, "").includes(w));
+  const bodyOnly = rscParts.length > 0 && rscParts.every((p) => sameName(p.name, BODY_PART));
   // 떼는·교환 줄을 먼저 놓아 우리 파츠를 만든 뒤 나머지 줄(같은 이름 파츠로 감)
   const ordered = [...lines.filter((l) => detachLike(workKind(l))), ...lines.filter((l) => !detachLike(workKind(l)))];
   const etc: [G, CellLine][] = [];
@@ -344,8 +349,10 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
     let g: G;
     // 견적 줄이 이미 관제 파츠(차체 포함)에 들어 있으면 그 파츠, 어느 관제 파츠에도 없을 때만 우리 파츠로 뺀다(대표 2026-12-19).
     // 다만 관제가 차체 하나뿐인데 떼는·교환 줄이 있으면(차체 단독 탈거·장착은 모순) 그 줄은 우리 파츠로 뺀다
-    const bodyOnly = rscParts.length > 0 && rscParts.every((p) => sameName(p.name, BODY_PART));
-    if (rp && !(bodyOnly && detachLike(kind) && cfg.ownParts !== false)) g = groupOf(rp.id);
+    // 그렇게 뺀 교환 부품을 칠하는 줄(같은 진단 번호)도 그 파츠로 간다
+    const exOwn = bodyOnly && !detachLike(kind) && l.damageId ? [...ownKey.values()].find((x) => x.lines.some((y) => wholeEx(y) && y.damageId === l.damageId)) : undefined;
+    if (exOwn) g = exOwn;
+    else if (rp && !(bodyOnly && detachLike(kind) && cfg.ownParts !== false)) g = groupOf(rp.id);
     else {
       const same = groups.filter((x) => sameName(x.name, name));
       if (same.length) g = same[0];
@@ -360,6 +367,10 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
     if (kind === "etc") etc.push([g, l]);
     else g.lines.push(l);
   }
+  const pureEx = (g: G) => {
+    const ex = g.lines.filter(wholeEx);
+    return ex.length > 0 && g.lines.every((l) => workKind(l) === "paint" || ex.some((e) => e.key === l.key));
+  };
   const out: PlanCell[] = [];
   const cellsOf = new Map<G, Map<Process, PlanCell>>();
   const add = (g: G, p: Process, l: CellLine | null, minutes: number) => {
@@ -375,7 +386,9 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
     for (const l of g.lines) {
       const kind = workKind(l);
       const m = l.laborMinutes;
-      const tasks = tasksOf(g.name, kind, cfg).tasks;
+      let tasks = tasksOf(g.name, kind, cfg).tasks;
+      // 파츠 줄이 모두 통째 교환한 그 부품 것이면 도장 줄은 도장만, 다른 부품 줄이 섞이면 줄마다 켠 칸을 합친다(합집합, 대표 2026-12-19)
+      if (kind === "paint" && cfg.exPaintOnly !== false && pureEx(g)) tasks = tasks.filter((t) => t !== "putty");
       const main: Process | null = kind === "detach" ? null : kind === "part" ? "parts" : kind === "sheet" ? "sheet" : kind === "paint" ? "paint" : "assemble";
       for (const t of tasks) {
         let mins = 0;
