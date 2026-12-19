@@ -24,7 +24,7 @@ SRC = {'side': 'jeep-wrangler-unlimited-2019.png', 'top': 'jeep-wrangler-2018.pn
 SPEC = {
     # 옆: 바닥선(690) 위에서 자르고 오른쪽 아래 출처 글씨를 지운다. 앞이 오른쪽이라 뒤집는다(옆모습 기본은 앞이 왼쪽). 위: 앞이 오른쪽이라 180도 돌린다(앞이 왼쪽, 위쪽이 조수석)
     'side': ((0, 8, 1698, 687), [(1540, 670, 1698, 690)], None, True, False),
-    'top': ((279, 262, 917, 526), [(268, 380, 282, 410)], None, False, True),
+    'top': ((280, 262, 917, 526), [], None, False, True),
     'front': ((3, 2, 266, 250), [], None, False, False),
     'rear': ((3, 258, 266, 500), [], None, False, False),
 }
@@ -95,7 +95,8 @@ def silhouette(im, thr):
     lab, n = ndi.label(filled)
     if n > 1:
         sizes = ndi.sum(filled, lab, range(1, n + 1))
-        filled = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s > sizes.max() * 0.02])
+        # 위 모습 스페어 타이어(몸통의 약 2%)도 남긴다
+        filled = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s > sizes.max() * 0.01])
     return filled[4:-4, 4:-4]
 
 

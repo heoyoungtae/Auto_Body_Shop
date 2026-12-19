@@ -2530,7 +2530,25 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
     "f_bumper": {
      "3": [
       44.4,
-      83.7
+      84.0
+     ]
+    },
+    "trunk": {
+     "1": [
+      410.4,
+      73.0
+     ],
+     "2": [
+      422.7,
+      81.3
+     ],
+     "7": [
+      410.4,
+      128.0
+     ],
+     "8": [
+      422.7,
+      120.0
      ]
     },
     "r_f_fender": {
@@ -2583,12 +2601,6 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
       33.3
      ]
     },
-    "r_quarter": {
-     "2": [
-      378.5,
-      29.1
-     ]
-    },
     "l_f_fender": {
      "8": [
       134.5,
@@ -2602,12 +2614,6 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      ],
      "8": [
       199.0,
-      167.0
-     ]
-    },
-    "l_r_door": {
-     "6": [
-      276.0,
       167.0
      ]
     }
