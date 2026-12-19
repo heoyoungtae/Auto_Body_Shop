@@ -49,3 +49,17 @@ describe("대기 칸 시간은 출퇴근·업무 시간 상관없이 시작~지�
     expect(wait.get("p1")).toBe(24 * 60);
   });
 });
+
+describe("대기 셈 하나(작업 보드·28·25 같이, 대표 2026-12-19)", async () => {
+  const { cellWait } = await import("@/modules/repair/board-jam");
+  const car = { createdAt: T(0), cells: [cell("d1", "detach", "앞범퍼", 1, 2), cell("p1", "putty", "앞범퍼", 5, 6), cell("s1", "detach", "차체", 0, 1), cell("a1", "assemble", "앞범퍼")] };
+  it("시작한 칸 = 앞 칸 끝 → 시작, 앞 칸 없으면 지시서 만든 때부터", () => {
+    expect(cellWait(car, car.cells[1], T(9))).toBe(180); // 2시 → 5시
+    expect(cellWait(car, car.cells[0], T(9))).toBe(60); // 0시 → 1시
+    expect(cellWait(car, car.cells[2], T(9))).toBe(0);
+  });
+  it("기다리는 칸 = 지금까지, 끝난 칸이 시작 기록이 없으면 모름", () => {
+    expect(cellWait(car, car.cells[3], T(9))).toBe(180); // 6시 → 9시
+    expect(cellWait(car, cell("x", "paint", "앞범퍼", undefined, 7), T(9))).toBeNull();
+  });
+});

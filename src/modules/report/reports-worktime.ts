@@ -6,8 +6,9 @@
 import { and, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import { appUser, consultation, estimateLine, repairOrder, userRole, vehicle, workOrder, workStep } from "@/db/schema";
 import { noEval } from "@/modules/repair/parts-task";
+import { cellWait } from "@/modules/repair/board-jam";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
-import { breaksOf, processLabel, workMinutes } from "@/modules/repair/work-rules";
+import { breaksOf, processLabel } from "@/modules/repair/work-rules";
 import { BODY_TYPES, bodyOf } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { loadShopCalendar } from "@/modules/platform/calendar";
@@ -65,7 +66,7 @@ type Step = {
   /** 이 칸 몫 견적 공임(원)·견적 시간(분) */
   won: number;
   estMin: number;
-  /** 시작 전 기다린 업무 시간(분) */
+  /** 시작 전 기다린 시간(분, 시작~끝 그대로) */
   wait: number | null;
 };
 
@@ -85,7 +86,7 @@ async function loadSteps(c: Ctx, p: { from: string; to: string }, ctx: Shared): 
   if (!keep.length) return [];
   const woIds = [...new Set(keep.map((r) => r.s.workOrderId))];
   const sib = await c.db
-    .select({ id: workStep.id, wo: workStep.workOrderId, seq: workStep.seq, part: workStep.part, lineIds: workStep.lineIds, endedAt: workStep.endedAt })
+    .select({ id: workStep.id, wo: workStep.workOrderId, seq: workStep.seq, part: workStep.part, process: workStep.process, lineIds: workStep.lineIds, startedAt: workStep.startedAt, endedAt: workStep.endedAt })
     .from(workStep)
     .where(inArray(workStep.workOrderId, woIds));
   const lineIds = [...new Set(sib.flatMap((s) => s.lineIds))];
@@ -97,13 +98,11 @@ async function loadSteps(c: Ctx, p: { from: string; to: string }, ctx: Shared): 
   const est = splitLabor(sib, new Map(ok.map((l) => [l.id, l.min])));
   const byWo = new Map<string, typeof sib>();
   for (const s of sib) byWo.set(s.wo, [...(byWo.get(s.wo) ?? []), s]);
-  const minutes = (a: Date, b: Date) => workMinutes(a, b, ctx.hours, (iso) => isBusinessDay(ctx.cal, iso));
+  const now = new Date();
   return keep.map((r) => {
     const s = r.s;
-    // 시작할 수 있게 된 때: 같은 파츠(차 단위 칸은 모든 칸)의 앞 칸이 다 끝난 때, 앞 칸이 없으면 작업 지시서를 만든 때
-    const prev = (byWo.get(s.workOrderId) ?? []).filter((x) => x.seq < s.seq && (!s.part || !x.part || x.part === s.part));
-    const ready = prev.reduce<Date>((t, x) => (x.endedAt && x.endedAt > t ? x.endedAt : t), r.woAt);
-    const wait = s.startedAt && s.startedAt > ready ? minutes(ready, s.startedAt) : s.startedAt ? 0 : null;
+    // 대기 = 작업 보드와 같은 셈(cellWait): 같은 파츠 앞 칸이 다 끝난 때(없으면 지시서 만든 때)부터 시작까지 그대로(대표 2026-12-19)
+    const wait = cellWait({ createdAt: r.woAt, cells: byWo.get(s.workOrderId) ?? [] }, s, now);
     return {
       id: s.id,
       wo: s.workOrderId,
@@ -682,7 +681,7 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
       })),
       empty: "이 기간 끝낸 칸이 없습니다.",
       total: false,
-      note: "할 수 있는 사람 = 역량(인사 › 역량) 단계가 혼자 맡는 단계 이상인 기술자. 대기 = 앞 칸이 끝난 뒤 시작까지 업무 시간. 밀린 일 = 지금 남은 칸의 표준 시간 × (이 기간 실제 ÷ 표준), 표준 시간이 없는 칸(도장 등)은 같은 파츠·작업의 실제 작업 중앙값.",
+      note: "할 수 있는 사람 = 역량(인사 › 역량) 단계가 혼자 맡는 단계 이상인 기술자. 대기 = 앞 칸이 끝난 뒤 시작까지 시간(출퇴근·업무 시간 상관없이 그대로, 작업 보드와 같은 셈). 밀린 일 = 지금 남은 칸의 표준 시간 × (이 기간 실제 ÷ 표준), 표준 시간이 없는 칸(도장 등)은 같은 파츠·작업의 실제 작업 중앙값.",
     },
     {
       key: "sim",
