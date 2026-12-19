@@ -7,6 +7,7 @@
   - SUV: hyundai-santa-fe-2018 / 승합: hyundai-h-1-2008 / 소형 화물: kia-bongo-iii-2010(위 모습은 직접 그림)
   - 픽업트럭: chevrolet-colorado-zr2-2019 — `pickup.py` 로 따로 만듭니다(아래)
   - 3도어 해치백: mini-cooper-s-2007-2008 — `hatch3.py` 로 따로 만듭니다(아래)
+  - 지프(각진 SUV): jeep-wrangler-unlimited-2019(옆)·jeep-wrangler-2018(위·앞·뒤) — `jeep.py` 로 따로 만듭니다(아래)
 - 원본 그림은 저장소에 넣지 않습니다. 위 이름의 무료 PNG/GIF 를 받아 스크립트와 같은 폴더에 두고 돌립니다.
 
 ```
@@ -100,4 +101,17 @@ python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node scripts/car-art/rast.cjs /tmp/car-png
 python3 -I scripts/car-art/glass-lamp.py /tmp/car-png --label /tmp/car-lab    # 구역 번호 그림(고를 때)
 python3 -I scripts/car-art/glass-lamp.py /tmp/car-png src/modules/repair/car-art-mask.ts
+```
+
+## 지프(각진 SUV)
+
+원본: jeep-wrangler-unlimited-2019.png(옆, 해상도가 높음)·jeep-wrangler-2018.png(위·앞·뒤), 둘 다 getoutlines.com 4세대 JL 5도어, CC BY 4.0.
+옆·위 원본이 달라 위 모습 길이를 옆모습 길이에 맞춥니다. 넓게 까맣게 칠한 곳(바퀴 집 안쪽·그릴 구멍)은 테두리만 남깁니다.
+부위는 SUV 와 같고(앞·뒷도어, A~D필러), 위 모습엔 뒷유리·뒷범퍼가 없습니다(세워진 뒷문이라). 경계는 `jeep-zones.json`.
+
+```
+python3 -I jeep.py OUT ../../src/modules/repair/car-art-jeep.ts
+cp OUT/jeep-*.svg ../../public/car/
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
+node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts   # 유리·등·타이어(스페어 포함) 자리
 ```

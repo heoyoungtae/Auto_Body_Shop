@@ -183,6 +183,8 @@ export const normBodyWords = (raw: unknown): BodyWords => {
   // 3도어 해치백 차형이 생기기 전(2026-12-15)에 저장한 낱말: 해치백의 '미니'는 3도어로 옮긴다(해치백을 먼저 보므로 남기면 미니가 모두 해치백)
   const d = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   if (d && !("hatch3" in d) && w.hatch.includes("미니")) w.hatch = w.hatch.filter((x) => x !== "미니");
+  // 지프 차형이 생기기 전(2026-12-19)에 저장한 낱말: SUV 의 '랭글러'는 지프로 옮긴다(지프를 먼저 보므로 남겨도 지프지만 설정 화면에서 헷갈리지 않게)
+  if (d && !("jeep" in d) && w.suv.includes("랭글러")) w.suv = w.suv.filter((x) => x !== "랭글러");
   return w;
 };
 /** 줄 이름(띄어쓰기 뺀 것)에 그 구분의 낱말이 들었는가 */

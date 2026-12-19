@@ -233,6 +233,25 @@ describe("3도어 해치백 차형(대표 2026-12-15)", () => {
   });
 });
 
+describe("지프 차형(대표 2026-12-19)", () => {
+  it("SUV 와 같은 부위(앞·뒷도어·A~D필러·뒷문·뒷유리)를 가져 예전 SUV 그림 기록도 읽힌다", () => {
+    const ids = partsOf("jeep").map((p) => p.id);
+    expect([...ids].sort()).toEqual(partsOf("suv").map((p) => p.id).sort());
+  });
+  it("랭글러·브롱코·G클래스·디펜더는 지프, 체로키·글래디에이터는 그대로", () => {
+    expect(bodyOf({ maker: "포드", model: "뉴 브롱코" })).toBe("jeep");
+    expect(bodyOf({ maker: "지프", model: "랭글러 루비콘" })).toBe("jeep");
+    expect(bodyOf({ maker: "벤츠", model: "G클래스" })).toBe("jeep");
+    expect(bodyOf({ maker: "랜드로버", model: "디펜더 110" })).toBe("jeep");
+    expect(bodyOf({ maker: "지프", model: "그랜드 체로키" })).toBe("suv");
+    expect(bodyOf({ maker: "지프", model: "글래디에이터" })).toBe("pickup");
+    // 지프 차형 전에 저장한 낱말: SUV 의 '랭글러'는 빠지고 지프 낱말로 본다
+    const w = normBodyWords({ suv: ["싼타페", "랭글러"] });
+    expect(w.suv).toEqual(["싼타페"]);
+    expect(bodyGuess("랭글러", w)).toBe("jeep");
+  });
+});
+
 describe("진단 줄 자리·짐작 값(대표 2026-12-10)", () => {
   it("칸이 모두 한쪽이면 쪽 말, 가운데·섞임·전체면 없음", async () => {
     const { sideOfCells } = await import("@/modules/repair/body-map");
