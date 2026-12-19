@@ -11,6 +11,7 @@ import { loadShopCalendar } from "@/modules/platform/calendar";
 import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
+import { scheduledDay } from "@/modules/repair/parts-task";
 import type { ContractTerms } from "./contract-rules";
 import { LEAVE_KINDS, type LeaveKind } from "./leave-rules";
 import { actualDays, breaksForTerms, docsOn, scheduleFor } from "./punch";
@@ -158,12 +159,14 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
       const ots = on.filter((r) => r.data.leaveKind === "overtime" && r.data.fromDate === day.iso);
       const okOts = ots.filter((r) => r.done);
       const ot = okOts.reduce((x, r) => x + recognizedMinutes(r.data, a.span ?? null, brks), 0);
-      const un = unapprovedMinutes(span, sch.end, day.open, ots.map((r) => ({ from: hm(r.data.fromTime)!, to: hm(r.data.toTime)! })));
+      // 휴일 출근을 영업일처럼 셀지(설정 '휴일 출근', 대표 2026-12-19)
+      const counted = scheduledDay(day.open, pt.hours);
+      const un = unapprovedMinutes(span, sch.end, counted, ots.map((r) => ({ from: hm(r.data.fromTime)!, to: hm(r.data.toTime)! })));
       const le = span && day.open ? lateEarly(span, sch.start, sch.end) : { late: 0, early: 0 };
       // 영업일은 시작 시각 전에 와도 시작 시각부터 센다(그 전 승인 연장이 있으면 그 시작부터)
       // 인정 근무(대표 2026-12-18): 정해진 시작~끝(승인 연장까지), 이른 출근·승인 없는 연장·신청 없는 휴일 근무는 넣지 않음. 휴게 뺌
       const okSpans = okOts.map((r) => ({ from: hm(r.data.fromTime) ?? 0, to: hm(r.data.toTime) ?? 0 }));
-      const rs = a.span ? recognizedSpan(a.span, sch, day.open, okSpans) : null;
+      const rs = a.span ? recognizedSpan(a.span, sch, counted, okSpans) : null;
       const work = rs ? boardWorked(rs, brks) : 0;
       const cell: BoardCell = {
         kind: "work",
@@ -179,7 +182,7 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
         early: a.span ? le.early : 0,
         earlyOk: has(["early", "half_pm", "punch_fix"]),
         fixPending,
-        holidayWork: !day.open && !ots.length,
+        holidayWork: !counted && !ots.length,
         ...(half ? leaveOf(half) : {}),
       };
       sum.days++;

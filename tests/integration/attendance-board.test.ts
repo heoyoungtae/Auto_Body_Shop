@@ -8,6 +8,7 @@ import { act } from "@/modules/approval/service";
 import { attendanceBoard, boardWorked } from "@/modules/staff/attendance-board";
 import { actualDays, workerDays } from "@/modules/staff/punch";
 import { recognizedMinutes, recognizedSpan } from "@/modules/staff/punch-rules";
+import { DEFAULT_WORK_HOURS, scheduledDay } from "@/modules/repair/parts-task";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -23,6 +24,13 @@ const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
 const at = (day: string, hm: string) => new Date(`${day}T${hm}:00+09:00`);
 const NOW = at("2026-11-20", "10:00");
 
+describe("휴일 출근(대표 2026-12-19)", () => {
+  it("토요일 출근도 영업일처럼 09:00부터 세어 공정 칸 시간이 0이 아니다", async () => {
+    await db.insert(workDay).values({ userId: ids.tech1, day: "2026-11-21", inAt: at("2026-11-21", "07:50"), outAt: at("2026-11-21", "15:00") });
+    expect((await workerDays(db, ids.tech1, "2026-11-21", "2026-11-21")).get("2026-11-21")).toMatchObject({ from: 540, to: 900 });
+  });
+});
+
 describe("근태 표", () => {
   it("휴게를 빼고 근무 시간을 세고, 기록 빠진 날·지각을 잡는다", async () => {
     expect(boardWorked({ from: 540, to: 1080 }, [{ from: 720, to: 780 }])).toBe(480);
@@ -35,6 +43,10 @@ describe("근태 표", () => {
     expect(recognizedSpan({ from: 540, to: 1230 }, S, true, [{ from: 1110, to: 1200 }])).toEqual({ from: 540, to: 1200 }); // 18:30~20:00 승인
     expect(recognizedSpan({ from: 480, to: 900 }, S, false)).toBeNull(); // 쉬는 날 신청 없이 일함
     expect(recognizedSpan({ from: 480, to: 900 }, S, false, [{ from: 540, to: 780 }])).toEqual({ from: 540, to: 780 });
+    // 휴일 출근을 영업일처럼(대표 2026-12-19, 처음 값): 쉬는 날도 정해진 시간으로 본다
+    expect(scheduledDay(false, DEFAULT_WORK_HOURS)).toBe(true);
+    expect(scheduledDay(false, { holidayWork: "approved" })).toBe(false);
+    expect(scheduledDay(true, { holidayWork: "approved" })).toBe(true);
     await db.insert(workDay).values([
       { userId: ids.tech1, day: "2026-11-16", inAt: at("2026-11-16", "09:20"), outAt: at("2026-11-16", "18:00") },
       { userId: ids.tech1, day: "2026-11-18", inAt: at("2026-11-18", "08:50"), outAt: at("2026-11-18", "18:10") },

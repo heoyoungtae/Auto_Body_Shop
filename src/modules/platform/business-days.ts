@@ -108,6 +108,17 @@ export function closedReason(cal: ShopCalendar, iso: string): string | null {
 
 export const isBusinessDay = (cal: ShopCalendar, iso: string) => closedReason(cal, iso) == null;
 
+/**
+ * 일요일(주휴일)이 아닌 정기 쉬는 요일(토요일 등)이라서만 쉬는 날인지 — 공휴일·가게 휴무가 겹치면 아님.
+ * 이런 '휴무일' 출근은 휴일근로가 아니라 연장근로로 본다(대표 2026-12-19 "토요일 출근은 휴일수당이 없다")
+ */
+export function weeklyOffOnly(cal: ShopCalendar, iso: string): boolean {
+  if (cal.days[iso]) return false;
+  if (cal.excludeHolidays && holidayName(cal, iso)) return false;
+  const w = weekday(iso);
+  return w !== 0 && !cal.workdays.includes(w);
+}
+
 /** 영업일 n일 뒤. 쉬는 날은 세지 않는다 */
 export function addBusinessDays(iso: string, n: number, cal: ShopCalendar = DEFAULT_CALENDAR): string {
   let t = Date.parse(`${iso}T00:00:00Z`);

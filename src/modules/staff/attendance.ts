@@ -4,7 +4,7 @@ import { isLegal5 } from "./headcount";
 import { can } from "@/modules/auth/permissions";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, approvalDoc, staffProfile } from "@/db/schema";
+import { appUser, approvalDoc, staffProfile, userRole } from "@/db/schema";
 import { act, approveAsOwner, createDraft, submit, withdrawAndDiscard, type DocRow } from "@/modules/approval/service";
 import { notifyRole, notifyUser } from "@/modules/platform/notify";
 import { hm, hmText, overlap, seoulHM } from "./punch-rules";
@@ -230,9 +230,28 @@ async function changesEntered(db: Db, userId: string, day: string, kind: string,
   return docs.some((r) => r.done && r.data.leaveKind !== "overtime");
 }
 
-// ── 공장장의 연장근무 지시 → 직원 동의(근로기준법 제53조 '당사자 합의') ─────────────
+// ── 공장장의 연장근무 지시 ─────────────
+// 대표 2026-12-19 "지시는 직원 동의 없이 진행": 지시하면 직원 동의를 기다리지 않고 바로 올려 승인한다(직원에게는 알림만).
+// 예전에는 직원이 동의해야 상신됐다(answerOrder). 그때 남은 '동의 대기' 지시는 approveWaitingOrders 가 한 번 승인한다.
 
-/** 공장장(또는 대표)이 직원에게 연장근무를 지시한다. 직원이 동의하면 상신되고, 지시한 사람이 결재 담당이면 바로 승인된다 */
+/** 지시 문서를 올리고 지시한 사람이 승인한다. 지시한 사람이 그 단계 담당이 아니면 대표 권한으로, 그것도 안 되면 결재선대로 기다린다 */
+async function confirmOrder(db: Db, doc: DocRow, data: LeaveData, roles: readonly string[], now: Date) {
+  if (doc.status === "draft") await submit(db, doc.id, doc.drafterId!, now);
+  try {
+    const r = await act(db, doc.id, data.orderedBy!, "approve", "지시한 연장근무", now);
+    return r.status === "confirmed" || r.status === "checked";
+  } catch {
+    if (!roles.includes("owner")) return false;
+    try {
+      const r = await approveAsOwner(db, doc.id, data.orderedBy!, "지시한 연장근무", now);
+      return r.status === "confirmed" || r.status === "checked";
+    } catch {
+      return false;
+    }
+  }
+}
+
+/** 공장장(또는 대표)이 직원에게 연장근무를 지시한다. 바로 올려 승인한다(직원 동의 없이, 대표 2026-12-19) */
 export async function orderOvertime(
   db: Db,
   actor: Actor,
@@ -246,8 +265,25 @@ export async function orderOvertime(
   const [me] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
   const d: LeaveData = { ...data, orderedBy: actor.id, orderedByName: me?.name ?? "" };
   const doc = await createDraft(db, { formCode: LEAVE_FORM, title, data: d, drafterId: input.userId }, now);
-  await notifyUser(db, input.userId, `연장근무 지시: ${leaveSummary(d)} (${d.orderedByName}). 동의하거나 거절해 주세요`, `ot-order-${doc.id}`, "/attendance");
+  const done = await confirmOrder(db, doc, d, actor.roles, now);
+  await notifyUser(db, input.userId, `연장근무 지시: ${leaveSummary(d)} (${d.orderedByName})${done ? "" : " — 결재 중"}`, `ot-order-${doc.id}`, "/attendance");
   return doc;
+}
+
+/** 예전 방식(직원 동의)으로 '동의 대기'에 남은 지시를 승인한다(대표 2026-12-19). 승인한 수 */
+export async function approveWaitingOrders(db: Db, now = new Date()) {
+  const rows = await db
+    .select()
+    .from(approvalDoc)
+    .where(and(eq(approvalDoc.formCode, LEAVE_FORM), eq(approvalDoc.status, "draft"), isNull(approvalDoc.cancelsId)));
+  let n = 0;
+  for (const doc of rows) {
+    const data = doc.data as LeaveData;
+    if (!data?.orderedBy || !doc.drafterId) continue;
+    const roles = (await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, data.orderedBy))).map((r) => r.role);
+    if (await confirmOrder(db, doc, data, roles, now)) n++;
+  }
+  return n;
 }
 
 /** 받은 연장근무 지시(아직 답하지 않은 것) */

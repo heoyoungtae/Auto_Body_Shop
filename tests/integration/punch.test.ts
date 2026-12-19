@@ -4,12 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { notification } from "@/db/schema";
-import { act, getDoc } from "@/modules/approval/service";
+import { act, createDraft, getDoc } from "@/modules/approval/service";
 import { DEFAULT_CALENDAR } from "@/modules/platform/business-days";
-import { answerOrder, orderOvertime, pendingOrders, requestLeave } from "@/modules/staff/attendance";
+import { answerOrder, approveWaitingOrders, orderOvertime, pendingOrders, requestLeave } from "@/modules/staff/attendance";
 import { actualDays, dayStatus, loadPunchConfig, missingDays, noteTvIp, punchIn, punchOut, punchTodos, resetPunchCaches, savePunchConfig } from "@/modules/staff/punch";
 import { ipAllowed, recognizedMinutes, unapprovedMinutes, v6Prefix64, validIpRule } from "@/modules/staff/punch-rules";
 import { summarizeAttendance } from "@/modules/staff/payroll-rules";
+import { loadPartsTask, savePartsTask } from "@/modules/repair/parts-task-store";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -82,10 +83,13 @@ describe("출근·퇴근", () => {
     expect((await dayStatus(db, ids.tech1, "2026-11-10", at("20:40"))).recognized).toBe(100); // 30분 + 70분(저녁 휴게는 한 번만 뺌)
   });
 
-  it("쉬는 날 출근은 휴일근로 승인이 없으면 표시하고, 빠진 날은 앱 기록 시각으로 정정을 권한다", async () => {
+  it("쉬는 날 출근은 설정대로(처음 값 영업일처럼, '승인만'이면 승인 없을 때 표시), 빠진 날은 앱 기록 시각으로 정정을 권한다", async () => {
     await punchIn(db, tech(), null, at("09:00", "2026-11-09")); // 주소 미등록이면 어디서나
     const sat = await punchIn(db, tech(), null, at("10:00", "2026-11-14"));
-    expect(sat).toMatchObject({ business: false, holidayWork: true });
+    expect(sat).toMatchObject({ business: false, holidayWork: false }); // 대표 2026-12-19: 휴일 출근도 영업일처럼 셈
+    const cur = await loadPartsTask(db);
+    await savePartsTask(db, owner(), { ...cur, hours: { ...cur.hours, holidayWork: "approved" } }, at("10:01", "2026-11-14"));
+    expect(await dayStatus(db, ids.tech1, "2026-11-14", at("10:02", "2026-11-14"))).toMatchObject({ business: false, holidayWork: true });
     // 11-10(화) 출근 안 누름, 11-11(수)은 출근만
     await punchIn(db, tech(), null, at("08:55", "2026-11-11"));
     const miss = await missingDays(db, ids.tech1, at("09:00", "2026-11-16"));
@@ -158,18 +162,19 @@ describe("공업사 TV 현황판과 같은 인터넷(서버가 대표 자택에 
 });
 
 describe("연장근무 지시", () => {
-  it("공장장이 지시 → 직원 동의하면 바로 승인, 거절하면 이유와 함께 알림", async () => {
+  it("공장장이 지시하면 직원 동의 없이 바로 승인(대표 2026-12-19), 예전 동의 대기 지시도 승인", async () => {
     await expect(orderOvertime(db, tech(), { userId: ids.tech2, fromDate: "2026-11-10", fromTime: "18:00", toTime: "20:00", reason: "x" }, at("10:00"))).rejects.toThrow(/공장장/);
     const d = await orderOvertime(db, pm(), { userId: ids.tech1, fromDate: "2026-11-10", fromTime: "18:00", toTime: "20:00", reason: "보험 차량 출고" }, at("10:00"));
-    expect((await pendingOrders(db, ids.tech1)).map((o) => o.doc.id)).toEqual([d.id]);
-    await expect(answerOrder(db, { id: ids.tech2, roles: ["technician"] }, d.id, true, "", at("10:05"))).rejects.toThrow(/본인/);
-    expect(await answerOrder(db, tech(), d.id, true, "", at("10:05"))).toBe("approved");
     expect((await getDoc(db, d.id)).status).toBe("confirmed");
-    const d2 = await orderOvertime(db, pm(), { userId: ids.tech1, fromDate: "2026-11-11", fromTime: "18:00", toTime: "19:00", reason: "정리" }, at("10:00"));
-    await expect(answerOrder(db, tech(), d2.id, false, "", at("10:05"))).rejects.toThrow(/이유/);
-    expect(await answerOrder(db, tech(), d2.id, false, "병원 예약", at("10:05"))).toBe("declined");
-    const notes = await db.select().from(notification).where(eq(notification.userId, ids.manager));
-    expect(notes.some((n) => n.title.includes("병원 예약"))).toBe(true);
+    expect(await pendingOrders(db, ids.tech1)).toEqual([]);
+    const notes = await db.select().from(notification).where(eq(notification.userId, ids.tech1));
+    expect(notes.some((n) => n.title.includes("연장근무 지시"))).toBe(true);
+    // 예전 방식으로 남은 '동의 대기' 지시
+    const old = await createDraft(db, { formCode: "F-11-04", title: "연장근무 지시(예전)", data: { leaveKind: "overtime", fromDate: "2026-11-11", toDate: "2026-11-11", fromTime: "18:00", toTime: "19:00", days: 0, hours: 1, deduct: 0, reason: "정리", orderedBy: ids.manager, orderedByName: "공장장" }, drafterId: ids.tech1 }, at("10:00"));
+    expect(answerOrder).toBeTypeOf("function");
+    expect(await approveWaitingOrders(db, at("10:05"))).toBe(1);
+    expect((await getDoc(db, old.id)).status).toBe("confirmed");
+    expect(await approveWaitingOrders(db, at("10:06"))).toBe(0);
     // 지난 시각은 지시할 수 없다
     await expect(orderOvertime(db, pm(), { userId: ids.tech1, fromDate: "2026-11-10", fromTime: "08:00", toTime: "09:00", reason: "x" }, at("10:00"))).rejects.toThrow(/지난/);
   });
