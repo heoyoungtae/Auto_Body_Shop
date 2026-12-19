@@ -102,6 +102,18 @@ export function pairByText<A extends { key: string; content: string }, B extends
       }
     }
   }
+  // 재작업 주문(대표 2026-12-19 잇기 4번): 상품화 글 끝에 '(상품화 불량건)'처럼 꼬리가 붙고 관제는 처음 수리 때 글 그대로라
+  // 글이 같은 짝이 없으면 끝 괄호를 떼고 한 번 더 본다(양쪽 하나씩일 때만)
+  const bare = (t: string) => norm(t).replace(/\([^()]*\)$/, "");
+  for (const a of ours) {
+    if (out[a.key] || bare(a.content) === norm(a.content)) continue;
+    const cand = theirs.filter((b) => !taken.has(b.id) && bare(b.content) === bare(a.content));
+    const twins = ours.filter((x) => !out[x.key] && bare(x.content) === bare(a.content));
+    if (cand.length === 1 && twins.length === 1) {
+      out[a.key] = cand[0].id;
+      taken.add(cand[0].id);
+    }
+  }
   return out;
 }
 

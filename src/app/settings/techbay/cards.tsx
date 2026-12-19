@@ -11,7 +11,7 @@ import { WATCH_ROLES, watchAllDay } from "@/modules/partner/service";
 import type { tvLinkView } from "@/modules/dashboard/tv";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { CheckGroup, NumberField, RadioRow, TextField } from "../../_input";
+import { CheckGroup, NumberField, RadioRow, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, fmtTime } from "../../_ui";
 import { CopyButton } from "../../money/bank/copy-button";
@@ -589,7 +589,7 @@ export function CarInfoCard({ on, left, canEdit }: { on: boolean; left: number; 
 }
 
 /** 요청 항목 번호 잇기(대표 2026-12-06): 번호 규칙 설명과 점검 알림 켬·끔 */
-export function LinkCard({ o, canEdit, late }: { o: { diag: boolean; estimate: boolean; release: boolean; rematch: boolean }; canEdit: boolean; late?: { cars: number; requests: number; recent: { plate: string | null; n: number; at: string }[] } }) {
+export function LinkCard({ o, words, canEdit, late }: { o: { diag: boolean; estimate: boolean; release: boolean; rematch: boolean; block: boolean }; words: { small: string; panel: string }; canEdit: boolean; late?: { cars: number; requests: number; recent: { plate: string | null; n: number; at: string }[] } }) {
   const rows = [
     { v: "diag", label: "진단 확인 때", what: "요청이 진단에 없음(입고 뒤 상품화 앱에 새로 생긴 요청은 뒤 번호로 더해져 여기 나옴)" },
     { v: "estimate", label: "견적 검토 요청 때", what: "위 + 부위 번호에 견적 작업항목 없음" },
@@ -613,13 +613,20 @@ export function LinkCard({ o, canEdit, late }: { o: { diag: boolean; estimate: b
         <form action={techbayLinkAction} className="space-y-2">
           <p className="text-sm font-semibold">빠진 고리가 있으면 공장장에게 알림(막지 않음)</p>
           <CheckGroup help="set.tbLinkOn" name="on" options={rows.map((r) => ({ value: r.v, label: `${r.label}: ${r.what}` }))} defaultChecked={rows.filter((r) => o[r.v]).map((r) => r.v)} />
+          <p className="text-sm font-semibold">견적 검토 요청 막기</p>
+          <CheckGroup help="set.tbLinkBlock" name="on" options={[{ value: "block", label: "테크베이 차 견적 검토 요청 때 위 '견적 검토 요청 때' 빠진 고리가 있으면 검토 요청을 막음(번호를 고친 뒤 다시 누름)" }]} defaultChecked={o.block ? ["block"] : []} />
+          <p className="text-sm font-semibold">짜임 비교 낱말(한 줄에 이름=낱말,낱말)</p>
+          <div className="grid gap-2 @md:grid-cols-2">
+            <TextAreaField help="set.tbShapeSmall" name="small" rows={8} defaultValue={words.small} />
+            <TextAreaField help="set.tbShapePanel" name="panel" rows={8} defaultValue={words.panel} />
+          </div>
           <p className="text-sm font-semibold">견적 승인 뒤 상품화 요청이 바뀌면</p>
           <CheckGroup help="set.tbRematch" name="on" options={[{ value: "rematch", label: "요청 목록 전체를 입고 때 규칙으로 견적 줄에 다시 맞추고(요N 번호만 바뀜) 그 차 관제를 바로 읽음, 빠진 요청은 결과보고서에서 내림. 맞는 진단 줄이 둘 이상이면 세부 부위(가니쉬 등)까지 맞는 줄 → 작업(교환·도장·판금)까지 맞는 줄 → 요청이 안 붙은 줄 → 부위 차례로 고름. 맞는 줄이 없으면 요청만 결과보고서에 두고 공장장 알림" }]} defaultChecked={o.rematch ? ["rematch"] : []} />
           <SubmitButton variant="secondary">저장</SubmitButton>
         </form>
       ) : (
         <p className="text-xs text-[var(--muted)]">
-          알림: {rows.filter((r) => o[r.v]).map((r) => r.label).join(", ") || "모두 끔"} · 요청 바뀌면 다시 맞추기 {o.rematch ? "켬" : "끔"} · 켜고 끄기는 대표가 합니다.
+          알림: {rows.filter((r) => o[r.v]).map((r) => r.label).join(", ") || "모두 끔"} · 검토 요청 막기 {o.block ? "켬" : "끔"} · 요청 바뀌면 다시 맞추기 {o.rematch ? "켬" : "끔"} · 켜고 끄기는 대표가 합니다.
         </p>
       )}
     </Card>

@@ -194,3 +194,99 @@ export function neighborInGroup<T extends { id: string; damageId: string | null 
   const n = ordered[dir === "up" ? i - 1 : i + 1];
   return n && (n.damageId ?? null) === (ordered[i].damageId ?? null) ? n : null;
 }
+
+// ── 짜임 비교(대표 2026-12-19 잇기 2번): 글 닮음(textLike)은 '조수석 사이드실 복원'과 '조수석 사이드스커트 - 판금'처럼
+// 같은 일인데 글이 다르면 못 잡는다(실제 0.34~0.53). 줄 이름과 요청 글을 작은 부품·판·앞뒤·운전석/조수석으로 읽어 맞춰 본다.
+/** 짜임 낱말표: 이름 → 낱말들. 설정 › 테크베이 › 번호 잇기에서 고친다 */
+export type ShapeWords = { small: [string, string[]][]; panel: [string, string[]][] };
+export const SHAPE_WORDS: ShapeWords = {
+  small: [
+    ["가니시", ["가니시", "가니쉬"]],
+    ["캐치", ["캐치", "손잡이", "핸들"]],
+    ["미러", ["미러"]],
+    ["몰딩", ["몰딩"]],
+    ["스키드", ["스키드"]],
+    ["클래딩", ["클래딩"]],
+    ["립", ["립"]],
+    ["그릴", ["그릴"]],
+    ["램프", ["램프", "라이트"]],
+    ["엠블럼", ["엠블럼", "엠블렘", "마크"]],
+    ["스포일러", ["스포일러"]],
+    ["휠", ["휠"]],
+  ],
+  panel: [
+    ["범퍼", ["범퍼"]],
+    ["도어", ["도어"]],
+    ["펜더", ["펜더", "휀더", "휀다", "훼다", "쿼터"]],
+    ["사이드실", ["사이드실", "사이드스커트", "스커트", "사이드스텝", "사이드스테프"]],
+    ["후드", ["후드", "본넷", "보닛"]],
+    ["트렁크", ["트렁크", "테일게이트"]],
+    ["루프", ["루프", "지붕"]],
+  ],
+};
+/** 설정 글(한 줄에 '이름=낱말,낱말') ↔ 낱말표 */
+export const shapeText = (xs: [string, string[]][]) => xs.map(([k, ws]) => `${k}=${ws.join(",")}`).join("\n");
+export function parseShape(t: string): [string, string[]][] {
+  const out: [string, string[]][] = [];
+  for (const raw of t.split(/\n/)) {
+    const [k, v] = raw.split("=");
+    const name = (k ?? "").trim();
+    const ws = (v ?? k ?? "").split(/[,，]/).map((w) => w.replace(/\s+/g, "")).filter(Boolean);
+    if (name && ws.length) out.push([name, ws]);
+  }
+  return out;
+}
+// 앞뒤·좌우 낱말은 차 말 자체라 고정(운전석=왼쪽, 조수석=오른쪽: 대표 2026-12-07 표기)
+const POS: [string, RegExp][] = [["f", /앞|프런트|프론트|전면/], ["r", /뒤|뒷|리어|후면/]];
+const SIDE: [string, RegExp][] = [["L", /운전석|운|좌|왼/], ["R", /조수석|조|우|오른/]];
+export type Shape = { small: Set<string>; panel: Set<string>; pos: Set<string>; side: Set<string> };
+export function shapeOf(text: string, w: ShapeWords = SHAPE_WORDS): Shape {
+  const s = text.split(" - ")[0].replace(/\s+/g, "");
+  const pick = (xs: [string, string[]][]) => new Set(xs.filter(([, ws]) => ws.some((x) => s.includes(x))).map(([k]) => k));
+  const re = (xs: [string, RegExp][]) => new Set(xs.filter(([, r]) => r.test(s)).map(([k]) => k));
+  return { small: pick(w.small), panel: pick(w.panel), pos: re(POS), side: re(SIDE) };
+}
+const meets = (a: Set<string>, b: Set<string>) => [...a].some((x) => b.has(x));
+/** 줄과 요청이 같은 일일 수 있나: 작은 부품은 어느 한쪽에 있으면 겹쳐야, 판·앞뒤는 둘 다 있으면 겹쳐야, 좌우는 둘 다 한쪽일 때만 같아야 */
+export function shapeFits(a: Shape, b: Shape) {
+  if ((a.small.size || b.small.size) && !meets(a.small, b.small)) return false;
+  if (a.panel.size && b.panel.size && !meets(a.panel, b.panel)) return false;
+  if (a.pos.size === 1 && b.pos.size === 1 && !meets(a.pos, b.pos)) return false;
+  if (a.side.size === 1 && b.side.size === 1 && !meets(a.side, b.side)) return false;
+  return true;
+}
+/** 짜임으로 보는 줄: 작업이 있는 줄(교환·도장·부분 도장·판금·복원·범퍼). 탈부착 줄은 같은 판의 여러 요청에 걸쳐 있어 보지 않음 */
+const SHAPE_CATS = new Set(["part", "paint", "spot", "sheet", "restore", "bumper"]);
+const DETACH_NAME = /탈부착|탈착|탈거|장착/;
+/** 짜임으로 볼 줄인가 */
+export const shapeLine = (l: { name: string; category?: string }) => !!l.category && SHAPE_CATS.has(l.category) && !DETACH_NAME.test(l.name.replace(/\s+/g, ""));
+
+/**
+ * 줄이 묶인 번호의 요청 어느 것과도 짜임이 안 맞고, 맞는 요청이 다른 번호 하나에만 있으면 알린다(알림만).
+ * 실제 기록(TB 189건)에서 7줄을 잡았고 모두 맞음(202로4368·157다6745·30너3763 등)
+ */
+export function reqShapeMismatches<T extends D & { reqNos: number[] }>(lines: L[], damages: T[], reqs: { no: number; text: string }[], w: ShapeWords = SHAPE_WORDS): (LineMismatch & { now: T | null; suggest: T | null })[] {
+  const out: (LineMismatch & { now: T | null; suggest: T | null })[] = [];
+  if (!reqs.length) return out;
+  const rs = reqs.map((r) => ({ r, sh: shapeOf(r.text, w) }));
+  for (const l of lines) {
+    if (!shapeLine(l)) continue;
+    const now = (l.damageId && damages.find((d) => d.id === l.damageId)) || null;
+    if (!now || !now.reqNos.length) continue;
+    const sh = shapeOf(l.name, w);
+    const fit = rs.filter((x) => shapeFits(sh, x.sh));
+    if (fit.some((x) => now.reqNos.includes(x.r.no))) continue;
+    if (fit.length !== 1) continue;
+    const to = damages.filter((d) => d.reqNos.includes(fit[0].r.no));
+    if (to.length !== 1 || to[0].id === now.id) continue;
+    out.push({ lineId: l.id, name: l.name, now, suggest: to[0], req: fit[0].r });
+  }
+  return out;
+}
+
+/** 요청 어긋남 모두: 글 닮음으로 먼저, 못 잡은 줄은 짜임으로(줄마다 하나) */
+export function reqMismatchesAll<T extends D & { reqNos: number[] }>(lines: L[], damages: T[], reqs: { no: number; text: string }[], cut: { like: number; margin: number } = { like: REQ_LIKE, margin: REQ_MARGIN }, w: ShapeWords = SHAPE_WORDS) {
+  const a = reqMismatches(lines, damages, reqs, cut);
+  const got = new Set(a.map((m) => m.lineId));
+  return [...a, ...reqShapeMismatches(lines, damages, reqs, w).filter((m) => !got.has(m.lineId))];
+}

@@ -1,5 +1,5 @@
 // 요청 항목 번호 사슬: DB 에서 모아 진행표·빠짐 점검을 만든다(대표 2026-12-06). 읽기만 한다(번호 저장은 각 단계에서)
-import { reqMismatches } from "./line-damage";
+import { parseShape, reqMismatchesAll, SHAPE_WORDS, shapeText, type ShapeWords } from "./line-damage";
 import { loadPolicy, reqCut } from "@/modules/platform/policy";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -45,9 +45,8 @@ export async function itemLinkOf(db: Db, roId: string) {
   const damages = await db.select({ id: roDamage.id, seq: roDamage.seq, part: roDamage.part, subPart: roDamage.subPart, reqNos: roDamage.reqNos }).from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
   const [cur] = await db.select().from(estimate).where(and(eq(estimate.repairOrderId, roId), ne(estimate.status, "void"))).orderBy(desc(estimate.rev)).limit(1);
   const roots = await lineRoots(db, roId);
-  const lines: LinkLine[] | null = cur
-    ? (await db.select().from(estimateLine).where(eq(estimateLine.estimateId, cur.id)).orderBy(asc(estimateLine.seq))).map((l) => ({ id: l.id, root: roots.get(l.id) ?? l.id, damageId: l.damageId, subNo: l.subNo, name: l.name, approved: l.approved }))
-    : null;
+  const rawLines = cur ? await db.select().from(estimateLine).where(eq(estimateLine.estimateId, cur.id)).orderBy(asc(estimateLine.seq)) : null;
+  const lines: LinkLine[] | null = rawLines ? rawLines.map((l) => ({ id: l.id, root: roots.get(l.id) ?? l.id, damageId: l.damageId, subNo: l.subNo, name: l.name, approved: l.approved })) : null;
   const wos = await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.repairOrderId, roId));
   const steps = wos.length
     ? (await db.select().from(workStep).where(inArray(workStep.workOrderId, wos.map((w) => w.id)))).map((s) => ({ id: s.id, seq: s.seq, part: s.part, process: s.process, lineRoots: s.lineIds.map((i) => roots.get(i) ?? i), startedAt: s.startedAt, endedAt: s.endedAt, rscTaskId: s.rscTaskId, stat: s.stat, panels: s.panels }))
@@ -56,6 +55,7 @@ export async function itemLinkOf(db: Db, roId: string) {
   const checked = (po?.checked as { lines?: CheckedLine[] } | null)?.lines ?? [];
   const rules = po ? await loadRules(db) : null;
   const reqs = checked.map((l) => ({ no: l.no, text: l.text, skip: l.skip, kept: l.kept, ext: l.ext, rsc: l.rsc, workRequest: isWorkRequest(l.read || l.text, rules) }));
+  const opts = await linkOpts(db);
   const out = linkProgress({
     techbay: !!po,
     reqs,
@@ -67,8 +67,9 @@ export async function itemLinkOf(db: Db, roId: string) {
     rscItems: payload.rscItems ?? [],
   });
   // 줄 글이 다른 번호의 요청 글과 같음(대표 2026-12-06 08어8149 ①-3 그릴): 견적에서 번호 바꾸기를 안내
-  if (po && lines)
-    for (const m of reqMismatches(lines, damages, reqs.filter((r) => !r.skip), reqCut(await loadPolicy(db))))
+  // 글이 달라도 짜임(작은 부품·판·앞뒤·좌우)이 다른 번호의 요청과만 맞으면 알림(대표 2026-12-19 잇기 2번)
+  if (po && rawLines)
+    for (const m of reqMismatchesAll(rawLines.map((l) => ({ id: l.id, damageId: l.damageId, name: l.name, category: l.category as string })), damages, reqs.filter((r) => !r.skip), reqCut(await loadPolicy(db)), shapeWordsOf(opts)))
       out.issues.push({ at: "estimate", key: `요${m.req!.no}`, msg: `'${m.name}' 줄은 요${m.req!.no} 요청의 일로 보입니다. 견적에서 그 줄의 번호를 ${m.suggest!.seq}번으로 바꾸세요` });
   return { techbay: !!po, ...out };
 }
@@ -76,14 +77,22 @@ export async function itemLinkOf(db: Db, roId: string) {
 // ── 설정(대표 원칙: 규칙은 설정에서) ─────────────────────────────────
 export const LINK_KEY = "techbay.link";
 /** rematch = 견적 승인 뒤 상품화 요청이 바뀌면 저절로 다시 맞추기(대표 2026-12-15, 처음 켬) */
-export type LinkOpts = { diag: boolean; estimate: boolean; release: boolean; rematch: boolean };
-export const LINK_DEFAULTS: LinkOpts = { diag: true, estimate: true, release: true, rematch: true };
+/** block = 테크베이 차 견적 검토 요청 때 빠진 고리가 있으면 막기(대표 2026-12-19 처음 끔). small·panel = 짜임 비교 낱말표 글(빈 글이면 기본표) */
+export type LinkOpts = { diag: boolean; estimate: boolean; release: boolean; rematch: boolean; block: boolean; small?: string; panel?: string };
+export const LINK_DEFAULTS: LinkOpts = { diag: true, estimate: true, release: true, rematch: true, block: false };
+/** 설정 글 → 짜임 낱말표(비었거나 못 읽으면 기본표) */
+export function shapeWordsOf(o: Pick<LinkOpts, "small" | "panel">): ShapeWords {
+  const small = o.small?.trim() ? parseShape(o.small) : [];
+  const panel = o.panel?.trim() ? parseShape(o.panel) : [];
+  return { small: small.length ? small : SHAPE_WORDS.small, panel: panel.length ? panel : SHAPE_WORDS.panel };
+}
+export const SHAPE_TEXT_DEFAULT = { small: shapeText(SHAPE_WORDS.small), panel: shapeText(SHAPE_WORDS.panel) };
 export async function linkOpts(db: Db): Promise<LinkOpts> {
   const [c] = await db.select().from(appConfig).where(eq(appConfig.key, LINK_KEY));
   return { ...LINK_DEFAULTS, ...((c?.data ?? {}) as Partial<LinkOpts>) };
 }
 export async function saveLinkOpts(db: Db, by: string, o: LinkOpts) {
-  const data = { diag: !!o.diag, estimate: !!o.estimate, release: !!o.release };
+  const data = { diag: !!o.diag, estimate: !!o.estimate, release: !!o.release, rematch: !!o.rematch, block: !!o.block, small: o.small?.trim() || undefined, panel: o.panel?.trim() || undefined };
   await db.insert(appConfig).values({ key: LINK_KEY, data, updatedBy: by }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: by, updatedAt: new Date() } });
 }
 
@@ -93,6 +102,14 @@ export async function linkIssuesAt(db: Db, roId: string, moment: "diag" | "estim
   if (!o[moment]) return [];
   const r = await itemLinkOf(db, roId);
   return r.techbay ? issuesAt(r.issues, moment) : [];
+}
+
+/** 견적 검토 요청을 막을 빠짐: 설정 '막기'가 켜졌고 테크베이 차일 때만(알림 켬·끔과 따로) */
+export async function linkBlockIssues(db: Db, roId: string): Promise<LinkIssue[]> {
+  const o = await linkOpts(db);
+  if (!o.block) return [];
+  const r = await itemLinkOf(db, roId);
+  return r.techbay ? issuesAt(r.issues, "estimate") : [];
 }
 
 /** 안내 글에 붙일 한 마디 */

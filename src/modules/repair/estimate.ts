@@ -68,7 +68,7 @@ import { planSubNos } from "./item-link";
 import { syncWorks, syncWorksRo } from "./work-sync";
 import { wayOfWorks } from "./works";
 import { baseMethod } from "./method-reg";
-import { notifyLinkIssues } from "./item-link-store";
+import { linkBlockIssues, notifyLinkIssues } from "./item-link-store";
 import { fromWarranty, toWarranty, type Rework } from "./rework-rules";
 
 /** 보증 재작업 수리 건의 보증 방식(전부/일부). 보통 수리 건은 null */
@@ -561,10 +561,14 @@ export async function submitEstimate(db: Db, actor: Actor, id: string, now = new
   // 부품 같은 공임 줄(line-kind)은 알림만 하고 막지 않는다(대표 2026-12-04 "입력 도움은 도움이지 작업진행을 막아서는 안된다")
   const issues = [...estimateIssues(g.lines, { registeredOn: g.vehicle.registeredOn, mileage: g.ro.mileage }), ...lineDamageIssues(g.lines, dmg)];
   if (issues.length) throw new EstimateError(issues.map((i) => i.msg).join(" / "));
+  // 테크베이 차 요청 ↔ 진단 번호 ↔ 견적 줄 빠진 고리: 설정 '막기'를 켜면 검토 요청을 막는다(대표 2026-12-19 처음 끔, 알림은 아래에서)
+  const blocked = await linkBlockIssues(db, e.repairOrderId);
+  if (blocked.length) throw new EstimateError(`요청 항목 잇기 확인 ${blocked.length}건(설정 › 테크베이 › 번호 잇기 '막기'): ${blocked.map((i) => i.msg).join(" / ")}`);
   // 간소화 '테크베이 주문 한 번에 견적'(simple.techbay_fast, 대표 2026-12-03): 업체 주문은 항목·단가가 정해져 있어 내부 검토 없이 발급
   if (fast) {
     await db.update(estimate).set({ status: "approved", reviewedBy: null, reviewedAt: now, updatedAt: now }).where(eq(estimate.id, id));
     await writeAudit(db, { actorId: actor.id, action: "estimate.techbay_fast", entityType: "estimate", entityId: e.docNo, after: { total: e.totalWon } });
+    await notifyLinkIssues(db, e.repairOrderId, e.docNo, "estimate", now);
     return null;
   }
   // 간소화 '소액 견적 내부 검토 생략'(simple.estimate_small): 기준 이하면 검토 없이 바로 발급할 수 있게(STD-03 3절·부록 B)
