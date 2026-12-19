@@ -11,6 +11,7 @@ import {
   estimateLine,
   policySetting,
   repairOrder,
+  repairStatement,
   workOrder,
   workStep,
   workStepBackup,
@@ -147,7 +148,7 @@ describe("파츠×작업 공정", () => {
 
   it("지난 차량 공정 찾기(대표 2026-12-13): 끝난 지시서만, 차량번호·작업자 낱말로, 보드에서는 빠짐", async () => {
     await turnOn("simple.parts_task");
-    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { roId, estimateId } = await approvedRepair(db, ids, now, bumper);
     const { id } = await createWorkOrder(db, boss(), roId, now);
     const plate = (await partsBoard(db, now)).find((c) => c.id === id)!.plateNo;
     expect((await pastBoard(db, plate, now)).cars).toHaveLength(0); // 아직 진행 중
@@ -163,6 +164,13 @@ describe("파츠×작업 공정", () => {
     expect((await pastBoard(db, "5678", now)).cars.map((c) => c.id)).toEqual([id]); // 차량번호 12가3456 이 아니라 전화 끝 4자리
     expect((await pastBoard(db, "010-1234-5678", now)).cars.map((c) => c.id)).toEqual([id]);
     expect((await pastBoard(db, "010-1234-0000", now)).cars).toHaveLength(0);
+    // 출고일 거르기(대표 2026-12-20): 그날(한국 시각) 인도한 차만, 날짜만 넣어도 찾음
+    expect((await pastBoard(db, "", now, null, { out: "2026-12-19" })).cars).toHaveLength(0); // 아직 출고 전
+    await db.insert(repairStatement).values({ docNo: "RS-T-1", repairOrderId: roId, estimateId, issuedOn: "2026-12-19", deliveredAt: new Date("2026-12-18T16:30:00Z") }); // 한국 12-19 01:30
+    expect((await pastBoard(db, "", now, null, { out: "2026-12-19" })).cars.map((c) => c.id)).toEqual([id]);
+    expect((await pastBoard(db, plate.slice(-4), now, null, { out: "2026-12-19" })).cars.map((c) => c.id)).toEqual([id]);
+    expect((await pastBoard(db, plate.slice(-4), now, null, { out: "2026-12-18" })).cars).toHaveLength(0);
+    expect((await pastBoard(db, "없는말", now, null, { out: "2026-12-19" })).cars).toHaveLength(0);
   });
 
   it("칸이 다 끝나도 최종 검사·상품화 완료 합격 전(검사 대기)에는 보드에 남고, 공장장이 끝을 되돌릴 수 있다(대표 2026-12-13)", async () => {
